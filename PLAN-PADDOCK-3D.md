@@ -32,14 +32,29 @@ Los riesgos de verdad son tres, y todos se pueden controlar:
 
 ---
 
-## Decisiones de diseño propuestas (para confirmar)
+## Decisiones de diseño acordadas
 
-- **Cámara y control al estilo de Los Sims, adaptados al móvil en vertical.** Cámara orbital elevada, a unos 45°, con zoom con dos dedos y desplazamiento arrastrando. **Tocas el suelo y tu avatar va andando hasta allí**, buscando el camino. Tocas a alguien y sale un **menú radial** (Hablar, Preguntar por…, Provocar, Ignorar). Habría además un modo «a pie» opcional al estilo GTA: cámara detrás del avatar y joystick virtual. En vertical el joystick tapa media pantalla, así que no sería el control por defecto.
-- **Tú eres el jefe de equipo**, con un avatar que se puede personalizar a lo Sims: cuerpo, cabeza, peinado y ropa del equipo con su color.
+| Tema | Decisión |
+|---|---|
+| **Control** | Al estilo de Los Sims, con modo GTA opcional (ver abajo) |
+| **Personajes** | Estilizados, de paquetes **CC0** *low-poly* (Quaternius, KayKit o similar), con aspecto de muñeco, el color del equipo y casco o gorra. Sin parecido físico con las personas reales: solo el nombre, el número y los colores |
+| **Avatar** | **El jefe real del equipo** que llevas, en su versión estilizada. Los jefes ya están en `data/mercado-2026.json` (`market.ts`, `jefes`, con su `equipo`). En «crear equipo» eres el jefe que hayas fichado. Si cambia el jefe, cambia el avatar. No hay editor |
+| **Encuentros** | Con **efectos pequeños**: moral, reputación con la prensa y con cada rival, titulares y rumores de mercado |
+| **Cuándo hay paddock 3D** | En el **fin de semana de GP** (de jueves a domingo) y **fuera de temporada**: gala, test de Barcelona, mercado de fichajes y presentación del coche |
+| **Entre carreras** | **Salas en 2D**: la pantalla de temporada reorganizada en tarjetas por sitio (oficina, tablón, hospitality…). Es la misma versión plana que sirve de respaldo |
+| **Cómo pasa el tiempo** | **Por momentos**: el paddock es una foto de cada momento (jueves de prensa, antes de cada sesión, después de la carrera) y pasa al siguiente cuando empiezas o simulas la sesión. No hay reloj que corra ni prisa |
+| **Interiores** | **Interiores completos** que se recorren con el avatar: sala de prensa, tu garaje, tu hospitality, oficina técnica y dirección de carrera. Con gente y objetos con los que hacer cosas. Los menús se abren desde los objetos (por ejemplo, la pizarra de reglajes del garaje) |
+| **Rivales** | Se puede **hablar con sus pilotos** (piques, rivalidades, tantear un fichaje), **hablar con sus jefes** (rumores, alianzas, quejarse de una pieza ante la FIA) y **asomarse a su garaje** (ver su coche y a veces pillar una pista de su ritmo o de sus reglajes). En sus garajes no se entra hasta el fondo |
+| **Rueda de prensa del jueves** | **Obligatoria pero rápida**: se resuelve con 2 o 3 respuestas, y si no vas pierdes algo de reputación |
+| **Móvil de referencia** | **Android de gama alta** (Snapdragon 8 Gen 2 o superior). q2 a 60 fps es el objetivo. q0 y q1 siguen existiendo para gamas más bajas y para el respaldo |
+
+Detalle de lo que se ha decidido:
+
+- **Cámara y control al estilo de Los Sims, adaptados al móvil en vertical.** Cámara orbital elevada, a unos 45°, con zoom con dos dedos y desplazamiento arrastrando. **Tocas el suelo y tu avatar va andando hasta allí**, buscando el camino. Tocas a alguien y sale un **menú radial** (Hablar, Preguntar por…, Provocar, Ignorar). Habría además un modo «a pie» opcional al estilo GTA: cámara detrás del avatar y joystick virtual. En vertical el joystick tapa media pantalla, así que no es el control por defecto.
 - **Un paddock genérico, con el carácter de cada circuito**: el mismo trazado de recinto, y por circuito cambian el cielo, la hora (`skyGradient`/`lightAt`), el tiempo, la bandera, el monumento al fondo (`public/assets/landmarks`) y el suelo (asfalto, arena o hierba según el bioma de `trackVisuals.ts`). Mónaco y Las Vegas pueden tener variantes sencillas más adelante.
-- **El paddock está vivo según el momento del fin de semana**: jueves de prensa, viernes de libres, sábado de clasificación y domingo de carrera, y entre carreras la fábrica o el paddock vacío. La gente que hay y lo que hace dependen de ese momento.
+- **El paddock está vivo según el momento del fin de semana**: jueves de prensa, viernes de libres, sábado de clasificación y domingo de carrera. La gente que hay y lo que hace dependen de ese momento.
 - **Todo menú tiene su sitio físico**, y además está en la barra rápida (ver la tabla de abajo).
-- **Respaldo en 2D**: en móviles sin WebGL2 o con poca memoria, o si el jugador lo elige en Ajustes, se usa la pantalla actual de paneles, ya reorganizada por sitios. Así nunca se queda nadie sin poder jugar.
+- **Respaldo en 2D**: en móviles sin WebGL2 o con poca memoria, o si el jugador lo elige en Ajustes, se usan las salas en 2D. Así nunca se queda nadie sin poder jugar.
 
 ### De cada sitio a lo que ya existe
 
@@ -95,13 +110,13 @@ Presupuesto de descarga: unos **3 a 5 MB** del paddock, que se cargan la primera
 
 Sacar cada panel de `hubs.ts`, que ahora tiene 919 líneas y mezcla pantallas, a **«salas»** independientes que se abren como hoja con `sheet()` desde cualquier sitio. Es lo que permite que el 3D, la barra rápida y el respaldo en 2D usen el mismo código.
 
-### 4. Lo que necesito de ti
+### 4. Lo que suponen las decisiones
 
-1. **Cámara y control**: ¿te vale el planteamiento «Sims de base y GTA opcional» (tocar para andar en vertical y joystick como extra), o quieres sobre todo el control a lo GTA?
-2. **Personajes**: ¿te parecen bien los paquetes **CC0 estilizados** (aspecto de muñeco, sin parecido con los pilotos reales), o tienes modelos propios o quieres hacerlos en Blender?
-3. **¿Encuentros con consecuencias?** Que cambien la moral, la reputación, los titulares, el mercado o la confianza de los patrocinadores. Recomiendo que sí, con efectos pequeños.
-4. **¿Hasta dónde llega el paddock?** ¿Solo los fines de semana o también entre carreras? Por ejemplo, la fábrica como segundo escenario en una fase posterior.
-5. **El móvil de referencia** para fijar el límite de rendimiento (modelo concreto o gama).
+- **Interiores completos.** Es lo que más trabajo añade. Hace falta un kit de interiores (paredes, mesas, sillas, atril, banco de trabajo, pantallas, pizarras, nevera, sofás), cambiar de escena entre fuera y dentro (una escena por interior, cargada al cruzar la puerta) y una cuadrícula de navegación por cada interior. Las salas tienen que caber en unos 20 × 15 m para que la cámara de Los Sims funcione bien. Mientras tanto, el bloque 3 abre las salas como hoja, y los interiores llegan en su propio bloque (el 4).
+- **El jefe real como avatar.** Cada jefe necesita una «ficha visual» con complexión, pelo, gafas y ropa, para que se distingan, siempre estilizados y sin parecido. La ficha sale de su nombre igual que los cascos (con `helmetSvg`), o se puede ajustar a mano en un JSON.
+- **El garaje rival.** La «pista de ritmo» es una pequeña ventaja de información que se calcula en `sim/encuentros.ts`, con la misma lógica de error que la previsión del meteorólogo. Nunca revela datos exactos.
+- **Fuera de temporada.** Son cuatro escenas más, que reutilizan el motor y los personajes: la gala (un salón con escenario), el test de Barcelona (el paddock con poca gente), el mercado de fichajes (oficina o hotel) y la presentación del coche (escenario con el coche en `car3d.ts` y la librea nueva). Lo que ya hacen `offSeasonScreen`, `galaHtml` y el test se abre desde esas escenas.
+- **Gama alta de referencia.** El límite de personajes puede subir a unos **40 en q2**. Aun así, la prueba del bloque 1 mide también q0 en un móvil medio, para que el juego no deje de funcionar en otros móviles.
 
 ---
 
@@ -109,7 +124,7 @@ Sacar cada panel de `hubs.ts`, que ahora tiene 919 líneas y mezcla pantallas, a
 
 - **Primero el móvil en vertical**, y **todo en español**.
 - **La simulación no cambia** salvo `sim/encuentros.ts` y el estado nuevo. Antes y después de cada bloque hay que comprobar que sigue saliendo lo mismo (`npx tsx scripts/finde.ts silverstone 42 --resumen`, `npx tsx scripts/finde.ts monaco 42 --resumen`) y pasar `npm test`.
-- **Comprobación técnica**: `npm run check`, `npx vite build` sin errores en consola ni de WebGL, y **60 fps en q2 y 30 fps estables en q0** en el móvil de referencia, con 20 personajes en pantalla.
+- **Comprobación técnica**: `npm run check`, `npx vite build` sin errores en consola ni de WebGL, y **60 fps en q2** en el móvil de referencia (Android de gama alta) con 40 personajes, y **30 fps estables en q0** en un móvil medio.
 - **Siempre se puede omitir**: cualquier menú está como mucho a 2 toques de la barra rápida, y el respaldo 2D funciona en todo momento.
 
 ---
@@ -122,11 +137,13 @@ Sacar cada panel de `hubs.ts`, que ahora tiene 919 líneas y mezcla pantallas, a
 | 1. Prueba técnica: escena, un avatar, ir donde tocas y cámara | ⏳ Pendiente | M | `src/paddock/escena.ts`, `navegacion.ts`, `personajes.ts` |
 | 2. Recursos: personajes por piezas, animaciones y kit del paddock | ⏳ Pendiente | G | `scripts/prepara_personajes.py`, `public/assets/paddock/*`, licencias |
 | 3. El recinto: garajes, hospitalities, prensa, plaza y puertas a las salas | ⏳ Pendiente | G | `src/paddock/mundo.ts`, `data/paddock.json`, `interaccion.ts` |
-| 4. Vida: rutinas según el momento del fin de semana y gente de ambiente | ⏳ Pendiente | M | `src/paddock/agenda.ts` |
-| 5. Encuentros: reglas puras, diálogos y consecuencias | ⏳ Pendiente | G | `src/sim/encuentros.ts`, `src/paddock/dialogos.ts`, tests |
-| 6. Carácter por circuito, hora, tiempo y sonido | ⏳ Pendiente | M | luz y cielo, monumentos, biomas, `audio.ts` |
-| 7. Tu avatar: personalización, modo a pie y pulido | ⏳ Pendiente | M | editor de avatar, joystick opcional, transiciones |
-| 8. (Opcional) La fábrica entre carreras y variantes de Mónaco y Las Vegas | 💤 Más adelante | G | — |
+| 4. Interiores completos: prensa, garaje, hospitality, oficina y dirección de carrera | ⏳ Pendiente | G | `src/paddock/interiores/*.ts`, `data/interiores/*.json`, kit de interiores |
+| 5. Encuentros: reglas puras, diálogos y consecuencias (rivales incluidos) | ⏳ Pendiente | G | `src/sim/encuentros.ts`, `src/paddock/dialogos.ts`, tests |
+| 6. Vida: rutinas según el momento del fin de semana y gente de ambiente | ⏳ Pendiente | M | `src/paddock/agenda.ts` |
+| 7. Carácter por circuito, hora, tiempo y sonido | ⏳ Pendiente | M | luz y cielo, monumentos, biomas, `audio.ts` |
+| 8. Fuera de temporada: gala, test de Barcelona, mercado y presentación del coche | ⏳ Pendiente | G | `src/paddock/escenas/*.ts`, `nextSeason.ts`, `ritual.ts` |
+| 9. El jefe como avatar, modo a pie y pulido | ⏳ Pendiente | M | fichas visuales de jefes, joystick opcional, transiciones |
+| 10. (Opcional) La fábrica entre carreras y variantes de Mónaco y Las Vegas | 💤 Más adelante | G | — |
 
 ---
 
@@ -172,33 +189,63 @@ Objetivo: comprobar en el móvil de referencia que se puede jugar y cuánto cues
 
 **Hecho cuando** todos los menús son accesibles desde el 3D y desde la barra rápida.
 
-## Bloque 4 · Vida: rutinas según el momento del fin de semana (M)
+## Bloque 4 · Interiores completos (G)
 
-- `agenda.ts`: para cada rol y cada momento (jueves, antes o después de cada sesión, domingo después de la carrera), adónde va y qué hace. Las rutinas salen de la semilla del fin de semana.
-- Antes de una sesión los pilotos se van a su garaje. Después de la carrera, la prensa rodea al ganador y hay celebración en el hospitality del equipo ganador.
-- Si llueve, aparecen paraguas y la gente se queda bajo los toldos.
-- Esquivarse sin chocar, parar a saludar y formar corrillos de 2 o 3 personas en la plaza.
+Objetivo: entrar andando a tus edificios y que los menús salgan de los objetos que hay dentro.
+
+- Cada interior es una escena pequeña, de unos 20 × 15 m, descrita en `data/interiores/<sala>.json`: paredes, muebles, objetos que se tocan y puntos donde se coloca la gente. Se carga al cruzar la puerta, con un fundido de menos de un segundo, y el exterior queda congelado en memoria.
+- **Tu garaje:** tus dos coches con los mecánicos trabajando. La **pizarra de reglajes** abre los reglajes, los **carros de neumáticos** abren los juegos de neumáticos, el **banco de motores** abre las unidades de potencia y las **pantallas del muro** abren las tandas largas y lo que saben los ingenieros. Desde el **coche** se empieza o se simula la sesión.
+- **Hospitality** (planta baja y terraza): tus pilotos, con su ánimo visible, la vitrina de trofeos (la sala de trofeos) y una mesa de reunión para cambiar de piloto.
+- **Oficina técnica:** el director técnico, la mesa de planos (desarrollo), la pantalla del túnel de viento y el paquete del fin de semana.
+- **Sala de prensa:** el atril, filas de periodistas y el fondo de patrocinadores. Aquí se hace la rueda de prensa del jueves y las portadas se ven en un expositor.
+- **Dirección de carrera:** los comisarios, la parrilla con los cambios y las sanciones pendientes.
+- Un kit de interiores por script, con la misma técnica que el kit exterior.
+
+**Hecho cuando** todos los menús del fin de semana se abren desde un objeto de un interior, y siguen estando también en la barra rápida.
 
 ## Bloque 5 · Encuentros: reglas, diálogos y consecuencias (G)
 
-- `sim/encuentros.ts` (pura): `encuentrosDe(s, momento, semilla)` devuelve la lista de quién te busca y por qué, con prioridades: siempre se tratan antes las preguntas obligatorias de prensa y los avisos técnicos.
-- Cada encuentro tiene unas opciones de respuesta y sus efectos, con límites: moral, reputación con la prensa o con un jefe rival, un titular de la siguiente portada o la posibilidad de un rumor de mercado.
+- `sim/encuentros.ts` (pura): `encuentrosDe(s, momento, semilla)` devuelve la lista de quién te busca y por qué, con prioridades: siempre se tratan antes las preguntas de la rueda de prensa y los avisos técnicos.
+- Cada encuentro tiene unas opciones de respuesta y sus **efectos pequeños**, con límites: moral, reputación con la prensa o con un jefe rival, un titular de la siguiente portada o la posibilidad de un rumor de mercado.
+- **Rueda de prensa del jueves**, obligatoria y rápida: 2 o 3 preguntas. Si llega el viernes y no has ido, pierdes algo de reputación con la prensa y sale un titular.
+- **Rivales:**
+  - **Sus pilotos:** piques según la rivalidad y el carácter, y la opción de tantear un fichaje (que entra en el mercado de `market.ts` y `nextSeason.ts`).
+  - **Sus jefes:** rumores, alianzas (por ejemplo, apoyarse en una votación) o la denuncia de una pieza ante la FIA, con un resultado sacado de la semilla y un efecto pequeño.
+  - **Asomarte a su garaje:** de vez en cuando te llevas una pista con error de su ritmo o de su enfoque de reglajes, que va a «Lo que saben tus ingenieros».
 - Los encuentros pendientes se marcan con un icono encima del personaje (al estilo de las burbujas de Los Sims). También se pueden ignorar, y eso también tiene consecuencias.
 - Los textos van en `dialogos.ts`: originales, con la personalidad del carácter de cada uno, sin repetirse en el fin de semana y con variantes según tus resultados.
 - Tests: que con la misma semilla salga lo mismo, que los efectos no pasen de sus límites y que no se repitan.
 
-## Bloque 6 · Carácter por circuito, hora, tiempo y sonido (M)
+## Bloque 6 · Vida: rutinas según el momento del fin de semana (M)
+
+- `agenda.ts`: para cada rol y cada momento (jueves, antes o después de cada sesión, domingo después de la carrera), adónde va y qué hace. Las rutinas salen de la semilla del fin de semana. El tiempo va **por momentos**: no hay reloj que corra.
+- Antes de una sesión los pilotos se van a su garaje. Después de la carrera, la prensa rodea al ganador y hay celebración en el hospitality del equipo ganador.
+- Si llueve, aparecen paraguas y la gente se queda bajo los toldos.
+- Esquivarse sin chocar, parar a saludar y formar corrillos de 2 o 3 personas en la plaza.
+
+## Bloque 7 · Carácter por circuito, hora, tiempo y sonido (M)
 
 - La luz y el cielo según la hora local de cada sesión, y si es de noche (Baréin, Singapur, Las Vegas), focos.
 - El monumento del circuito como fondo (con lo que ya hay en `landmarks`) y el suelo y la vegetación según el bioma.
 - Lluvia en el paddock: suelo mojado, paraguas y charcos.
 - Ambiente sonoro y el altavoz del circuito anunciando las sesiones.
 
-## Bloque 7 · Tu avatar, modo a pie y pulido (M)
+## Bloque 8 · Fuera de temporada (G)
 
-- Editor de avatar al empezar la partida: cuerpo, cabeza, peinado, tono de piel y gafas. Se guarda en `s.paddock`.
+Usa el mismo motor, los mismos personajes y el mismo sistema de encuentros, en cuatro escenas:
+
+- **Gala de fin de año:** un salón con escenario y mesas por equipo. Se entregan los premios (`galaHtml`/`galaOf`) con el ganador subiendo al escenario, y hay encuentros sueltos en las mesas.
+- **Mercado de fichajes:** una oficina o un salón de hotel donde te reúnes con pilotos, agentes y técnicos. Ahí se resuelve lo que hoy hace `offSeasonScreen` (cambios de piloto, renovaciones), con lo que se haya tanteado durante el año.
+- **Presentación del coche:** un escenario con el coche nuevo (`car3d.ts`) y la librea del año, prensa delante y tus pilotos al lado. Se puede retocar la librea (`livery.ts`).
+- **Test de Barcelona:** el paddock normal con poca gente y luz de marzo. Desde el garaje se lanza el test que ya existe (`wirePreseason`).
+
+**Hecho cuando** se puede pasar de una temporada a la siguiente entera por estas escenas, y también por las salas en 2D.
+
+## Bloque 9 · El jefe como avatar, modo a pie y pulido (M)
+
+- **Ficha visual de cada jefe:** complexión, pelo, gafas y ropa, sacadas del nombre como los cascos y ajustables en `data/jefes-aspecto.json`. Siempre estilizados, sin parecido. Si cambia el jefe (fichaje o interino de `market.ts`), cambia el avatar.
 - Modo a pie opcional, al estilo GTA: cámara detrás del avatar y joystick virtual. Pensado sobre todo para tableta o móvil en horizontal.
-- Pulido de transiciones, en Ajustes la opción «Paddock 3D o menús» y respeto de `reducedMotion`.
+- Pulido de transiciones, en Ajustes la opción «Paddock 3D o salas 2D» y respeto de `reducedMotion`.
 
 ---
 
@@ -210,10 +257,11 @@ Objetivo: comprobar en el móvil de referencia que se puede jugar y cuánto cues
 | No aparecen personajes CC0 que encajen con el estilo | Personajes muy estilizados, tipo maniquí, hechos por script en Blender a partir de formas básicas, con el color del equipo. Es menos bonito pero funciona |
 | Ir andando a todo se hace pesado | La barra rápida y abrir el sitio con doble toque (se teletransporta) ya forman parte del diseño. Además, el jugador puede quitar el paddock por completo en Ajustes |
 | `hubs.ts` está muy acoplado | El bloque 0 va primero precisamente para desacoplarlo |
+| Los interiores completos multiplican el trabajo de recursos y escenas | El kit de interiores sale del mismo script que el exterior. Se empieza por el garaje, que es el que más se usa, y hasta entonces las salas se abren como hoja |
 | Quedarse en un paddock vacío por falta de contenido | Los encuentros (bloque 5) son prioritarios frente al detalle visual. Sin gente que tenga algo que decirte, el paddock no aporta |
 
 ## Orden recomendado
 
-**0 → 1 → (decidir si se sigue, según las medidas) → 2 → 3 → 5 → 4 → 6 → 7.**
+**0 → 1 → (decidir si se sigue, según las medidas) → 2 → 3 → 5 → 4 → 6 → 7 → 8 → 9.**
 
-Los encuentros (5) van antes que las rutinas (4) porque son lo que da sentido a pasear por el paddock. Con el bloque 3 terminado ya se puede jugar el juego entero desde el paddock.
+Los encuentros (5) van antes que los interiores (4) porque son lo que da sentido a pasear por el paddock, y sin ellos los interiores no aportan nada. Con el bloque 3 terminado ya se puede jugar el juego entero desde el paddock, con los menús como hojas. Los interiores (4) y la temporada baja (8) son los bloques más grandes. Se pueden hacer de uno en uno: primero el garaje y luego la sala de prensa, primero la gala y luego el mercado.
