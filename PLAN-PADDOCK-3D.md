@@ -37,7 +37,7 @@ Los riesgos de verdad son tres, y todos se pueden controlar:
 | Tema | Decisión |
 |---|---|
 | **Control** | Al estilo de Los Sims, con modo GTA opcional (ver abajo) |
-| **Personajes** | Estilizados, de paquetes **CC0** *low-poly* (Quaternius, KayKit o similar), con aspecto de muñeco, el color del equipo y casco o gorra. Sin parecido físico con las personas reales: solo el nombre, el número y los colores |
+| **Personajes** | Estilizados, de paquetes **CC0** *low-poly*: Quaternius Universal Base Characters y Universal Animation Library, con aspecto de muñeco, el color del equipo y casco o gorra. Sin parecido físico con las personas reales: solo el nombre, el número y los colores |
 | **Avatar** | **El jefe real del equipo** que llevas, en su versión estilizada. Los jefes ya están en `data/mercado-2026.json` (`market.ts`, `jefes`, con su `equipo`). En «crear equipo» eres el jefe que hayas fichado. Si cambia el jefe, cambia el avatar. No hay editor |
 | **Encuentros** | Con **efectos pequeños**: moral, reputación con la prensa y con cada rival, titulares y rumores de mercado |
 | **Cuándo hay paddock 3D** | En el **fin de semana de GP** (de jueves a domingo) y **fuera de temporada**: gala, test de Barcelona, mercado de fichajes y presentación del coche |
@@ -77,13 +77,44 @@ Detalle de lo que se ha decidido:
 
 | Recurso | Qué se necesita | De dónde sacarlo |
 |---|---|---|
-| **Personajes humanos con esqueleto** | 1 o 2 cuerpos base (hombre y mujer) con piezas intercambiables: cabeza, pelo, gorra, auriculares, polo del equipo, mono de piloto, chaleco de periodista. Unos 3 a 6 mil triángulos por persona | Paquetes **CC0** ya con esqueleto (Quaternius «Ultimate Modular Characters», KayKit, Kenney), o la cadena actual con Blender. Mejor CC0 que CC-BY para no acumular créditos |
-| **Animaciones** | Parado, andar, correr suave, hablar gesticulando, brazos cruzados, móvil en la oreja, sentarse, aplaudir, foto o entrevista, mecánicos trabajando. Unas 12 a 15 | Las de los mismos paquetes CC0, o Mixamo (se puede usar en juegos; habría que pasarlas a nuestro esqueleto). Todo se agrupa en un único `.glb` de animaciones compartidas |
-| **Kit del paddock** | Fachada de garaje modular, motorhome o hospitality de dos plantas, carpa, camión, sala de prensa, vallas, maceteros, bancos, pantallas, banderolas, scooters y bicis aparcados, carritos de neumáticos, focos | **Por script**, como el kit modular de `PLAN-3D-V2.md` (geometría limpia y texturas planas), más 3 o 4 piezas `.glb` |
+| **Personajes humanos con esqueleto** | 1 o 2 cuerpos base (hombre y mujer) con piezas intercambiables: cabeza, pelo, gorra, auriculares, polo del equipo, mono de piloto, chaleco de periodista. Unos 3 a 6 mil triángulos por persona | **Quaternius Universal Base Characters** (CC0, ver «Fuentes de recursos»). La ropa del paddock se hace como piezas sobre ese cuerpo |
+| **Animaciones** | Parado, andar, correr suave, hablar gesticulando, brazos cruzados, móvil en la oreja, sentarse, aplaudir, foto o entrevista, mecánicos trabajando. Unas 12 a 15 | **Quaternius Universal Animation Library** (CC0, el mismo esqueleto). Todo se agrupa en un único `.glb` de animaciones compartidas |
+| **Muebles e interiores** | Sillas, mesas, sofás, barra, estanterías, pantallas, cocina, pizarras | **KayKit Furniture Bits** y **Kenney Furniture Kit** (CC0) |
+| **Edificios con personalidad** | Hospitality de dos plantas, sala de prensa, camiones y salón de gala | ⚠️ **Decisión pendiente** (ver abajo) |
+| **Lo repetitivo del paddock** | Fila de garajes modular, vallas, carpas, suelo, banderolas, focos, paneles con el color del equipo | **Por script**, como el kit modular de `PLAN-3D-V2.md`, apoyado en piezas de Kenney (City Kit y Modular Buildings) |
 | **Decoración por equipo** | El color del equipo y su escudo en garajes, hospitalities y ropa | Materiales teñidos por código, sin texturas por equipo. Así funciona con los equipos que crea el jugador |
 | **Coches en el garaje** | Ya están (`car3d.ts`) | Se reutilizan |
 
 Presupuesto de descarga: unos **3 a 5 MB** del paddock, que se cargan la primera vez que entras y luego quedan en caché del service worker. Se reparten en personajes (unos 1,5 MB con Draco y texturas WebP), animaciones (unos 0,5 MB) y kit (unos 1 a 2 MB).
+
+#### Fuentes de recursos (comprobadas el 30-11-2026)
+
+| Qué | Licencia | Enlaces | Comentario |
+|---|---|---|---|
+| **Universal Base Characters** (Quaternius): 6 cuerpos base, hombre y mujer, en tres proporciones y con esqueleto humanoide | CC0 | [quaternius.com](https://quaternius.com/packs/universalbasecharacters.html) · [itch.io](https://quaternius.itch.io/universal-base-characters) | **La base elegida** |
+| **Modular Character Outfits – Fantasy** (Quaternius): 12 trajes en 62 piezas compatibles con esos cuerpos | CC0 | [quaternius.com](https://quaternius.com/packs/modularcharacteroutfitsfantasy.html) · [itch.io](https://quaternius.itch.io/modular-character-outfits-fantasy) | Solo como referencia de cómo se montan las piezas: la ropa del paddock se hace aparte |
+| **Universal Animation Library** (Quaternius): más de 120 animaciones | CC0 | [quaternius.com](https://quaternius.com/packs/universalanimationlibrary.html) · [itch.io](https://quaternius.itch.io/universal-animation-library) · [OpenGameArt](https://opengameart.org/content/universal-animation-library) | **Imprescindible** |
+| **Universal Animation Library 2** (Quaternius): más de 130 animaciones | CC0 | [quaternius.com](https://quaternius.com/packs/universalanimationlibrary2.html) · [itch.io](https://quaternius.itch.io/universal-animation-library-2) | Opcional. La versión gratuita trae alrededor del 70 % |
+| **KayKit Furniture Bits** | CC0 (la base es gratis) | [itch.io](https://kaylousberg.itch.io/furniture-bits) · [Godot Asset Library](https://godotengine.org/asset-library/asset/2125) | Interiores |
+| **Kenney Furniture Kit**: 140 modelos | CC0 | [kenney.nl](https://kenney.nl/assets/furniture-kit) · [OpenGameArt](https://opengameart.org/content/furniture-kit) | Interiores |
+| **Kenney City Kit (Commercial)** y **Modular Buildings** | CC0 | [kenney.nl](https://kenney.nl/assets/city-kit-commercial) · [itch.io](https://kenney-assets.itch.io/modular-buildings) | Fachadas, toldos y piezas de edificio |
+| **Synty POLYGON Office Pack** | De pago (unos 40-50 $) | [Synty](https://syntystore.com/products/polygon-office-pack) · [Unity](https://assetstore.unity.com/packages/3d/props/interior/polygon-office-low-poly-3d-art-by-synty-159492) | Alternativa más pulida. **No se puede subir a este repositorio, que es público** ([licencias](https://syntystore.com/pages/licences-overview)). Necesitaría un repositorio privado de recursos |
+| Garajes y pit lane de F1 en CGTrader | De pago (unos 45 $) | [garaje](https://www.cgtrader.com/3d-models/interior/other/formula-1-garage) · [pit lane](https://www.cgtrader.com/3d-models/exterior/public/f1-pitlane) · [kit de garaje](https://www.cgtrader.com/3d-models/interior/other/pitlane-garage-workshop-warehouse-gameready-kit) | Suelen ser realistas y pesados, y no casan con el estilo *low-poly*. Solo como referencia |
+
+**Cómo llegan los archivos:** desde el entorno en la nube no se puede descargar de quaternius.com, kenney.nl ni itch.io, porque la red lo bloquea. O los descargas tú y los subes a `fuentes/paddock/`, o se permiten esos dominios en el entorno cuando llegue el bloque 2. Para empezar bastan Universal Base Characters, Universal Animation Library, KayKit Furniture Bits y Kenney Furniture Kit.
+
+#### ⚠️ Decisión pendiente: los edificios con personalidad
+
+Por código salen bien las cosas rectas y repetidas (la fila de garajes, las vallas, las carpas). En cambio, un hospitality con terraza y cristaleras, o un interior acogedor, queda frío y de maqueta. Opciones:
+
+| Opción | Ventajas | Inconvenientes |
+|---|---|---|
+| **A. Generar con IA a partir de imagen** (como los monumentos de `PLAN-3D-V2.md`): Hunyuan3D (abierto), [Tripo](https://www.3daistudio.com/blog/hitem3d-vs-meshy-vs-tripo-comparison) o [Meshy](https://www.meshy.ai/de/compare) | Barato, rápido y ya probado en el proyecto | Hay que limpiar la malla y la escala, y no hay comparativas con edificios: hay que probar 2 o 3. Hace falta que pases los `.glb` o una clave de su API |
+| **B. Paquete de pago** (Synty Office y City) | El aspecto más pulido y coherente | Unos 60-70 $. No puede estar en el repositorio público: haría falta un repositorio privado de recursos y descargarlos al construir |
+| **C. Encargar 3 o 4 edificios** a un modelador | A medida y con estilo propio | Coste y plazos |
+| **D. Todo por script** | Sin dependencias | Probablemente el resultado menos convincente |
+
+Recomendación provisional: **A para los edificios con personalidad, con muebles CC0 y por script solo lo repetitivo**. Se decide antes de empezar el bloque 2, con una prueba de las opciones de IA.
 
 ### 2. Tecnología (código nuevo)
 
