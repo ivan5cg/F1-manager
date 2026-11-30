@@ -170,9 +170,9 @@ Sacar cada panel de `hubs.ts`, que ahora tiene 919 líneas y mezcla pantallas, a
 | Bloque | Estado | Tamaño | Alcance |
 |---|---|---|---|
 | 0. Salas: reorganizar la interfaz por sitios | ✅ Hecho | M | `src/ui/hubs.ts` → `src/ui/salas/*.ts`, barra rápida, respaldo 2D |
-| 1. Prueba técnica: escena, un avatar, ir donde tocas y cámara | 🧪 Listo para medir | M | `src/paddock/escena.ts`, `navegacion.ts`, `personajes.ts`, `prueba.ts` |
+| 1. Prueba técnica: escena, un avatar, ir donde tocas y cámara | ✅ Hecho | M | `src/paddock/escena.ts`, `navegacion.ts`, `personajes.ts`, `prueba.ts` |
 | 2. Recursos: personajes por piezas, animaciones y kit del paddock | ⏳ Pendiente | G | `scripts/prepara_personajes.py`, `public/assets/paddock/*`, licencias |
-| 3. El recinto: garajes, hospitalities, prensa, plaza y puertas a las salas | ⏳ Pendiente | G | `src/paddock/mundo.ts`, `data/paddock.json`, `interaccion.ts` |
+| 3. El recinto: garajes, hospitalities, prensa, plaza y puertas a las salas | ✅ Hecho | G | `src/paddock/mundo.ts`, `data/paddock.json`, `interaccion.ts` |
 | 4. Interiores completos: prensa, garaje, hospitality, oficina y dirección de carrera | ⏳ Pendiente | G | `src/paddock/interiores/*.ts`, `data/interiores/*.json`, kit de interiores |
 | 5. Encuentros: reglas puras, diálogos y consecuencias (rivales incluidos) | ⏳ Pendiente | G | `src/sim/encuentros.ts`, `src/paddock/dialogos.ts`, tests |
 | 6. Vida: rutinas según el momento del fin de semana y gente de ambiente | ⏳ Pendiente | M | `src/paddock/agenda.ts` |

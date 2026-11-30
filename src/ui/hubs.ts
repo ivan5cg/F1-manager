@@ -31,6 +31,8 @@ import {
   barraRapidaHtml,
   wireBarraRapida,
   abrirSala,
+  resumenSalas,
+  type SalaId,
 } from "./salas";
 
 export type { Nav };
@@ -342,20 +344,51 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
   $("#wk-pdk3d").onclick = () => {
     const luz = lightAt(heroClock);
     const hora = luz === "noche" ? "noche" : luz === "tarde" ? "tarde" : "dia";
+    const ordenConstructores = s.rounds.length
+      ? teamStandings(s, TEAMS).map((r) => r.team.id)
+      : TEAMS.map((t) => t.id);
+    let qhostRef: HTMLElement | null = null;
+    const refrescarBarra = () => {
+      if (!qhostRef || !qhostRef.isConnected) return;
+      qhostRef.innerHTML = barraRapidaHtml(s, "finde", pending);
+      wireBarraRapida(qhostRef, nav, s, "finde", pending, refrescarBarra);
+    };
     void import("../paddock/prueba").then((m) =>
       m.abrirPruebaPaddock({
         equipos: TEAMS.map((t) => ({ id: t.id, nombre: t.nombre, color: t.color })),
         equipoJugador: s.playerTeam,
+        ordenConstructores,
         titulo: `Paddock 3D · ${def.gp.replace("Gran Premio de ", "GP de ")}`,
         hora,
         onVolver: () => weekendScreen(nav, s, pending),
         barraHtml: () => barraRapidaHtml(s, "finde", pending),
         wireBarra: (qhost) => {
-          const refreshQ = () => {
-            qhost.innerHTML = barraRapidaHtml(s, "finde", pending);
-            wireBarraRapida(qhost, nav, s, "finde", pending, refreshQ);
-          };
-          wireBarraRapida(qhost, nav, s, "finde", pending, refreshQ);
+          qhostRef = qhost;
+          wireBarraRapida(qhost, nav, s, "finde", pending, refrescarBarra);
+        },
+        obtenerAvisos: () => {
+          const res = resumenSalas(s, "finde", pending);
+          const out: Partial<Record<SalaId, { icono: string; titulo: string; aviso?: string; urgente?: boolean }>> = {};
+          for (const id of Object.keys(res) as SalaId[]) {
+            out[id] = { icono: res[id].icono, titulo: res[id].corto, aviso: res[id].aviso, urgente: res[id].urgente };
+          }
+          return out;
+        },
+        onAbrirSala: (sala, seccion, onClose) => {
+          const handle = abrirSala(sala, nav, s, {
+            pending,
+            seccion,
+            onChange: () => { refrescarBarra(); },
+          });
+          // Detectar cuando la hoja se cierra (botón Cerrar, fondo o tecla atrás)
+          const obs = new MutationObserver(() => {
+            if (!handle.el.isConnected) {
+              obs.disconnect();
+              refrescarBarra();
+              onClose?.();
+            }
+          });
+          obs.observe(document.body, { childList: true });
         },
       }),
     );

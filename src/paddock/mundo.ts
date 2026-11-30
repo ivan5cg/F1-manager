@@ -1,0 +1,629 @@
+// @ts-nocheck (three no incluye declaraciones .d.ts en este proyecto; los tipos exportados sí se comprueban)
+// Montaje del recinto 3D del paddock (Bloque 3): lee data/paddock.json, ordena garajes y hospitalities
+// por clasificación de constructores, instancia las piezas repetidas (garajes, camiones, bancos, farolas,
+// maceteros, banderolas y coches en garajes) con InstancedMesh para bajar drásticamente las llamadas de dibujo,
+// y extrae las puertas interactivas desde las anclas PUERTA_* / USO_* del contrato (kit3d.ts).
+import * as THREE from "three";
+import paddockJson from "../../data/paddock.json";
+import { cargaPieza, clonaPieza, pintaEquipo, ancla, type Pieza } from "../ui/kit3d";
+import type { SalaId } from "../ui/salas/comun";
+import { bloquearPieza, type RejillaNav, type Punto2D } from "./navegacion";
+
+export interface EquipoMundo {
+  id: string;
+  nombre: string;
+  color: string;
+  color2?: string;
+}
+
+export type Caja3D = [[number, number, number], [number, number, number]];
+
+export interface ColocacionMundo {
+  id: string;
+  clave: string;
+  x: number;
+  z: number;
+  rotY: number;
+  color?: string;
+  color2?: string;
+  equipoId?: string;
+  equipoNombre?: string;
+  esJugador?: boolean;
+  cajaFallback: Caja3D;
+  sala?: SalaId;
+  seccion?: string;
+  ancla?: string;
+  etiqueta?: string;
+  esGaraje?: boolean;
+}
+
+export interface PuertaMundo {
+  id: string;
+  sala?: SalaId;
+  seccion?: string;
+  ancla: string;
+  etiqueta: string;
+  /** Punto exacto de la puerta / ancla en mundo (actualizado al cargar el .glb). */
+  pos: Punto2D;
+  /** Punto transitable frente a la puerta al que camina el avatar. */
+  umbral: Punto2D;
+  /** Altura para proyectar el rótulo flotante. */
+  alturaRotulo: number;
+  color: string;
+  esJugador?: boolean;
+  esRival?: boolean;
+  equipoNombre?: string;
+}
+
+export interface PlanoRecinto {
+  ancho: number;
+  fondo: number;
+  avatarInicio: Punto2D;
+  colocaciones: ColocacionMundo[];
+  puertas: PuertaMundo[];
+  puntosInteres: { id: string; x: number; z: number; radio: number }[];
+  puntosCharla: Punto2D[];
+  ordenEquipos: EquipoMundo[];
+}
+
+export interface RecintoMontado {
+  grupo: THREE.Group;
+  puertas: PuertaMundo[];
+  stats: { piezasTotal: number; piezasCargadas: number; gruposInstanciados: number; cochesGaraje: number };
+  fijarSombras: (on: boolean) => void;
+  dispose: () => void;
+}
+
+/**
+ * Construye el plano determinista del recinto a partir de data/paddock.json y el orden de constructores.
+ * Función pura (sin WebGL), comprobable en tests unitarios.
+ */
+export function construirPlanoRecinto(
+  equipos: EquipoMundo[],
+  equipoJugador: string,
+  ordenConstructores?: string[],
+): PlanoRecinto {
+  const baseList: EquipoMundo[] = equipos.length
+    ? equipos
+    : [{ id: "muro", nombre: "Tu equipo", color: "#e3261c", color2: "#f4f4f4" }];
+
+  // Ordenar equipos según el mundial de constructores del año anterior (como en la F1 real)
+  let ordenados: EquipoMundo[];
+  if (ordenConstructores?.length) {
+    const idx = new Map(ordenConstructores.map((id, i) => [id, i]));
+    ordenados = [...baseList].sort((a, b) => (idx.get(a.id) ?? 999) - (idx.get(b.id) ?? 999));
+  } else {
+    ordenados = [...baseList];
+  }
+
+  const jugador = ordenados.find((e) => e.id === equipoJugador) ?? ordenados[0];
+  const colocaciones: ColocacionMundo[] = [];
+  const puertas: PuertaMundo[] = [];
+
+  // 1. Fila de garajes al norte (en orden de constructores)
+  const gCfg = paddockJson.garajes;
+  const nGar = Math.min(gCfg.maxEquipos, ordenados.length);
+  const xIni = -(gCfg.anchoExtremo * 2 + nGar * gCfg.anchoModulo) / 2;
+
+  colocaciones.push({
+    id: "garaje_extremo_izq",
+    clave: gCfg.extremoIzq,
+    x: xIni,
+    z: gCfg.z,
+    rotY: gCfg.rotY,
+    cajaFallback: gCfg.cajaExtremo as Caja3D,
+  });
+
+  for (let i = 0; i < nGar; i++) {
+    const eq = ordenados[i];
+    const esJug = eq.id === jugador.id;
+    const gx = xIni + gCfg.anchoExtremo + i * gCfg.anchoModulo;
+    colocaciones.push({
+      id: `garaje_${eq.id}`,
+      clave: gCfg.modulo,
+      x: gx,
+      z: gCfg.z,
+      rotY: gCfg.rotY,
+      color: eq.color,
+      color2: eq.color2 ?? "#f4f4f4",
+      equipoId: eq.id,
+      equipoNombre: eq.nombre,
+      esJugador: esJug,
+      esGaraje: true,
+      cajaFallback: gCfg.cajaModulo as Caja3D,
+      sala: esJug ? (gCfg.sala as SalaId) : undefined,
+      ancla: gCfg.anclaPuerta,
+      etiqueta: esJug ? `Tu garaje · ${eq.nombre}` : `Garaje · ${eq.nombre}`,
+    });
+    puertas.push({
+      id: `garaje_${eq.id}`,
+      sala: esJug ? "garaje" : undefined,
+      ancla: gCfg.anclaPuerta,
+      etiqueta: esJug ? "Tu garaje" : eq.nombre,
+      pos: { x: gx + 5, z: gCfg.z + 10.1 },
+      umbral: { x: gx + 5, z: gCfg.z + 12.2 },
+      alturaRotulo: 6.8,
+      color: eq.color,
+      esJugador: esJug,
+      esRival: !esJug,
+      equipoNombre: eq.nombre,
+    });
+  }
+
+  colocaciones.push({
+    id: "garaje_extremo_der",
+    clave: gCfg.extremoDer,
+    x: xIni + gCfg.anchoExtremo + nGar * gCfg.anchoModulo,
+    z: gCfg.z,
+    rotY: gCfg.rotY,
+    cajaFallback: gCfg.cajaExtremo as Caja3D,
+  });
+
+  // 2. Hospitalities al sur (asegurando que el jugador siempre tenga su propia hospitality)
+  const hospSlots = paddockJson.hospitalities;
+  const equiposHosp = ordenados.slice(0, hospSlots.length);
+  if (!equiposHosp.some((e) => e.id === jugador.id) && equiposHosp.length > 0) {
+    equiposHosp[equiposHosp.length - 1] = jugador;
+  }
+  hospSlots.forEach((slot, i) => {
+    const eq = equiposHosp[i % equiposHosp.length];
+    const esJug = eq.id === jugador.id;
+    colocaciones.push({
+      id: `hosp_${eq.id}_${i}`,
+      clave: slot.clave,
+      x: slot.x,
+      z: slot.z,
+      rotY: slot.rotY,
+      color: eq.color,
+      color2: eq.color2 ?? "#f4f4f4",
+      equipoId: eq.id,
+      equipoNombre: eq.nombre,
+      esJugador: esJug,
+      cajaFallback: slot.caja as Caja3D,
+      sala: esJug ? "hospitality" : undefined,
+      ancla: "PUERTA_hospitality_baja",
+      etiqueta: esJug ? "Tu hospitality" : `Hospitality · ${eq.nombre}`,
+    });
+    if (esJug) {
+      puertas.push({
+        id: `hosp_${eq.id}_${i}`,
+        sala: "hospitality",
+        ancla: "PUERTA_hospitality_baja",
+        etiqueta: "Hospitality",
+        pos: { x: slot.x, z: slot.z - 6.8 },
+        umbral: { x: slot.x, z: slot.z - 9.0 },
+        alturaRotulo: slot.clave.includes("grande") ? 11.4 : slot.clave.includes("mediana") ? 8.0 : 4.8,
+        color: eq.color,
+        esJugador: true,
+        equipoNombre: eq.nombre,
+      });
+    }
+  });
+
+  // 3. Camiones técnicos al fondo sur (el del jugador abre la Oficina Técnica)
+  const camSlots = paddockJson.camiones;
+  const camTpl = paddockJson.camionPlantilla;
+  const jugCamIdx = Math.min(1, camSlots.length - 1);
+  const rivales = ordenados.filter((e) => e.id !== jugador.id);
+  let rIdx = 0;
+  camSlots.forEach((slot, i) => {
+    const esJug = i === jugCamIdx;
+    const eq = esJug ? jugador : (rivales[rIdx++ % Math.max(1, rivales.length)] ?? jugador);
+    colocaciones.push({
+      id: `camion_${i}_${eq.id}`,
+      clave: camTpl.clave,
+      x: slot.x,
+      z: slot.z,
+      rotY: slot.rotY,
+      color: eq.color,
+      color2: eq.color2 ?? "#f4f4f4",
+      equipoId: eq.id,
+      equipoNombre: eq.nombre,
+      esJugador: esJug,
+      cajaFallback: camTpl.caja as Caja3D,
+      sala: esJug ? (camTpl.sala as SalaId) : undefined,
+      ancla: camTpl.anclaPuerta,
+      etiqueta: esJug ? "Oficina técnica" : `Camión · ${eq.nombre}`,
+    });
+    if (esJug) {
+      puertas.push({
+        id: `camion_${i}_${eq.id}`,
+        sala: "oficina",
+        ancla: camTpl.anclaPuerta,
+        etiqueta: "Oficina técnica",
+        pos: { x: slot.x, z: slot.z - 2.3 },
+        umbral: { x: slot.x, z: slot.z - 4.4 },
+        alturaRotulo: 4.8,
+        color: eq.color,
+        esJugador: true,
+        equipoNombre: eq.nombre,
+      });
+    }
+  });
+
+  // 4. Edificios singulares (dirección de carrera, sala de prensa, tablón, pantallas, torniquetes...)
+  for (const ed of paddockJson.edificios) {
+    colocaciones.push({
+      id: ed.id,
+      clave: ed.clave,
+      x: ed.x,
+      z: ed.z,
+      rotY: ed.rotY,
+      color2: (ed as any).color2,
+      cajaFallback: ed.caja as Caja3D,
+      sala: ed.sala as SalaId | undefined,
+      seccion: (ed as any).seccion,
+      ancla: (ed as any).ancla,
+      etiqueta: ed.etiqueta,
+    });
+    if (ed.sala) {
+      // Dirección hacia la que mira el frente (+Z local rotado por rotY)
+      const fx = Math.sin(ed.rotY);
+      const fz = Math.cos(ed.rotY);
+      const caja = ed.caja as Caja3D;
+      const distFrente = Math.max(1.2, caja[1][2]) + 1.8;
+      puertas.push({
+        id: ed.id,
+        sala: ed.sala as SalaId,
+        seccion: (ed as any).seccion,
+        ancla: (ed as any).ancla ?? "",
+        etiqueta: ed.etiqueta,
+        pos: { x: ed.x + fx * Math.max(0.8, caja[1][2]), z: ed.z + fz * Math.max(0.8, caja[1][2]) },
+        umbral: { x: ed.x + fx * distFrente, z: ed.z + fz * distFrente },
+        alturaRotulo: caja[1][1] + 0.9,
+        color: ed.sala === "prensa" ? "#ffd84a" : ed.sala === "direccion" ? "#ff5c5c" : "#7dc4ff",
+      });
+    }
+  }
+
+  // 5. Mobiliario repetitivo (bancos, farolas, maceteros, banderolas) -> se instancian automáticamente
+  for (const grupoMob of paddockJson.mobiliario) {
+    grupoMob.instancias.forEach((inst, i) => {
+      const eqBand = grupoMob.clave === "exterior/banderola" ? ordenados[i % ordenados.length] : null;
+      colocaciones.push({
+        id: `${grupoMob.clave.replace("/", "_")}_${i}`,
+        clave: grupoMob.clave,
+        x: inst.x,
+        z: inst.z,
+        rotY: inst.rotY,
+        color: eqBand?.color,
+        color2: eqBand?.color2,
+        cajaFallback: grupoMob.caja as Caja3D,
+      });
+    });
+  }
+
+  return {
+    ancho: paddockJson.dimensiones[0],
+    fondo: paddockJson.dimensiones[1],
+    avatarInicio: { x: paddockJson.avatarInicio[0], z: paddockJson.avatarInicio[1] },
+    colocaciones,
+    puertas,
+    puntosInteres: paddockJson.puntosInteres,
+    puntosCharla: paddockJson.puntosCharla,
+    ordenEquipos: ordenados,
+  };
+}
+
+/** Bloquea todas las huellas de edificios y mobiliario del plano en la rejilla A*. */
+export function bloquearRecintoEnRejilla(rejilla: RejillaNav, plano: PlanoRecinto) {
+  for (const item of plano.colocaciones) {
+    bloquearPieza(rejilla, item.x, item.z, item.cajaFallback, item.rotY, 0.6);
+  }
+}
+
+/** Crea una caja de respaldo si una pieza .glb no está disponible. */
+function cajaRespaldo(caja: Caja3D, color?: string): THREE.Mesh {
+  const [lo, hi] = caja;
+  const geo = new THREE.BoxGeometry(Math.max(0.2, hi[0] - lo[0]), Math.max(0.2, hi[1] - lo[1]), Math.max(0.2, hi[2] - lo[2]));
+  const mat = new THREE.MeshStandardMaterial({ color: color ?? "#6c7380", roughness: 0.78, metalness: 0.12 });
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2);
+  m.castShadow = true;
+  m.receiveShadow = true;
+  return m;
+}
+
+/** Construye 2 InstancedMesh (carrocería + ruedas) para los coches aparcados en los garajes (2 draw calls total). */
+function construirCochesGaraje(
+  posiciones: { pos: THREE.Vector3; rotY: number; color: string }[],
+  sombras: boolean,
+): THREE.Group {
+  const g = new THREE.Group();
+  g.name = "coches_garaje";
+  if (!posiciones.length) return g;
+
+  // Silueta low-poly estilizada de monoplaza (4.9 m de largo, 1.9 m de ancho)
+  const bodyGeo = new THREE.BoxGeometry(1.55, 0.52, 4.7);
+  bodyGeo.translate(0, 0.44, 0);
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35, metalness: 0.35 });
+  const bodyInst = new THREE.InstancedMesh(bodyGeo, bodyMat, posiciones.length);
+  bodyInst.castShadow = sombras;
+  bodyInst.receiveShadow = true;
+
+  // 4 ruedas + cabina agrupadas en un bloque oscuro ligero
+  const trimGeo = new THREE.BoxGeometry(1.92, 0.42, 3.6);
+  trimGeo.translate(0, 0.25, 0.1);
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x171a20, roughness: 0.85, metalness: 0.1 });
+  const trimInst = new THREE.InstancedMesh(trimGeo, trimMat, posiciones.length);
+  trimInst.castShadow = sombras;
+  trimInst.receiveShadow = true;
+
+  const dummy = new THREE.Object3D();
+  const col = new THREE.Color();
+  posiciones.forEach((p, i) => {
+    dummy.position.copy(p.pos);
+    dummy.rotation.set(0, p.rotY, 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    bodyInst.setMatrixAt(i, dummy.matrix);
+    trimInst.setMatrixAt(i, dummy.matrix);
+    col.set(p.color);
+    bodyInst.setColorAt(i, col);
+  });
+  bodyInst.instanceMatrix.needsUpdate = true;
+  if (bodyInst.instanceColor) bodyInst.instanceColor.needsUpdate = true;
+  trimInst.instanceMatrix.needsUpdate = true;
+
+  g.add(bodyInst, trimInst);
+  return g;
+}
+
+/** Construye 1 solo InstancedMesh con los halos luminosos en el suelo frente a las puertas interactivas. */
+function construirHalosPuertas(puertas: PuertaMundo[]): THREE.InstancedMesh | null {
+  const activas = puertas.filter((p) => p.sala);
+  if (!activas.length) return null;
+
+  const geo = new THREE.RingGeometry(0.75, 1.05, 24);
+  geo.rotateX(-Math.PI / 2);
+  const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0.72 });
+  const inst = new THREE.InstancedMesh(geo, mat, activas.length);
+  inst.name = "halos_puertas";
+
+  const dummy = new THREE.Object3D();
+  const col = new THREE.Color();
+  activas.forEach((p, i) => {
+    dummy.position.set(p.umbral.x, 0.05, p.umbral.z);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    inst.setMatrixAt(i, dummy.matrix);
+    col.set(p.color);
+    inst.setColorAt(i, col);
+  });
+  inst.instanceMatrix.needsUpdate = true;
+  if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+  return inst;
+}
+
+/**
+ * Monta todas las piezas del recinto en Three.js usando InstancedMesh para cada clave que se repite (≥ 2 veces)
+ * y clonaPieza para piezas únicas. Actualiza las posiciones de puertas y coches desde las anclas reales de los .glb.
+ */
+export async function montarRecinto3D(
+  plano: PlanoRecinto,
+  sombrasIniciales: boolean,
+  estaVivo: () => boolean,
+  onListo?: () => void,
+): Promise<RecintoMontado> {
+  const grupo = new THREE.Group();
+  grupo.name = "paddock_edificios";
+
+  const stats = {
+    piezasTotal: plano.colocaciones.length,
+    piezasCargadas: 0,
+    gruposInstanciados: 0,
+    cochesGaraje: 0,
+  };
+  const materialesPropios: THREE.Material[] = [];
+  const geometriasPropias: THREE.BufferGeometry[] = [];
+  let sombras = sombrasIniciales;
+
+  const clavesUnicas = [...new Set(plano.colocaciones.map((c) => c.clave))];
+  const plantillas = new Map<string, Pieza>();
+  await Promise.all(
+    clavesUnicas.map(async (clave) => {
+      const p = await cargaPieza("paddock", clave);
+      if (p) plantillas.set(clave, p);
+    }),
+  );
+
+  if (!estaVivo()) {
+    return { grupo, puertas: plano.puertas, stats, fijarSombras: () => {}, dispose: () => {} };
+  }
+
+  // Encadenar la fila de garajes respetando el ancla SIG del contrato
+  const posAjustadas = new Map<string, { x: number; z: number }>();
+  let xSig: number | null = null;
+  for (const item of plano.colocaciones) {
+    const p = plantillas.get(item.clave);
+    if (item.clave === paddockJson.garajes.extremoIzq) {
+      posAjustadas.set(item.id, { x: item.x, z: item.z });
+      const sig = p ? ancla(p.plantilla, "SIG") : null;
+      xSig = item.x + (sig ? sig.position.x : paddockJson.garajes.anchoExtremo);
+    } else if ((item.clave === paddockJson.garajes.modulo || item.clave === paddockJson.garajes.extremoDer) && xSig !== null) {
+      posAjustadas.set(item.id, { x: xSig, z: item.z });
+      const sig = p ? ancla(p.plantilla, "SIG") : null;
+      xSig = sig ? xSig + sig.position.x : null;
+    } else {
+      posAjustadas.set(item.id, { x: item.x, z: item.z });
+    }
+  }
+
+  // Agrupar colocaciones por clave para instanciar automáticamente todo lo que se repita ≥ 2 veces
+  const porClave = new Map<string, ColocacionMundo[]>();
+  for (const item of plano.colocaciones) {
+    const arr = porClave.get(item.clave) ?? [];
+    arr.push(item);
+    porClave.set(item.clave, arr);
+  }
+
+  const puertaPorId = new Map(plano.puertas.map((p) => [p.id, p]));
+  const cochesGaraje: { pos: THREE.Vector3; rotY: number; color: string }[] = [];
+  const dummy = new THREE.Object3D();
+  const matWorld = new THREE.Matrix4();
+  const matItem = new THREE.Matrix4();
+  const colTmp = new THREE.Color();
+  const vecTmp = new THREE.Vector3();
+
+  for (const [clave, items] of porClave.entries()) {
+    const plantilla = plantillas.get(clave);
+
+    if (!plantilla) {
+      for (const item of items) {
+        const pos = posAjustadas.get(item.id)!;
+        const m = cajaRespaldo(item.cajaFallback, item.color);
+        m.position.set(pos.x, m.position.y, pos.z);
+        m.rotation.y = item.rotY;
+        grupo.add(m);
+        geometriasPropias.push(m.geometry);
+        materialesPropios.push(m.material as THREE.Material);
+        stats.piezasCargadas++;
+      }
+      continue;
+    }
+
+    plantilla.plantilla.updateMatrixWorld(true);
+
+    // Extraer anclas reales (puertas y coches) para cada colocación de esta clave
+    for (const item of items) {
+      const pos = posAjustadas.get(item.id)!;
+      dummy.position.set(pos.x, 0, pos.z);
+      dummy.rotation.set(0, item.rotY, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+
+      // Actualizar posición exacta de puerta/uso desde el ancla del .glb
+      const puerta = puertaPorId.get(item.id);
+      if (puerta && item.ancla) {
+        const anc = ancla(plantilla.plantilla, item.ancla);
+        if (anc) {
+          anc.getWorldPosition(vecTmp);
+          vecTmp.applyMatrix4(dummy.matrix);
+          puerta.pos = { x: vecTmp.x, z: vecTmp.z };
+          // Umbral 2.1 m delante del ancla en dirección +Z local de la pieza
+          const fx = Math.sin(item.rotY);
+          const fz = Math.cos(item.rotY);
+          puerta.umbral = { x: vecTmp.x + fx * 2.1, z: vecTmp.z + fz * 2.1 };
+        }
+      }
+
+      // Extraer anclas COCHE_1 y COCHE_2 de cada garaje
+      if (item.esGaraje) {
+        for (const cName of ["COCHE_1", "COCHE_2"]) {
+          const anc = ancla(plantilla.plantilla, cName);
+          if (anc) {
+            anc.getWorldPosition(vecTmp);
+            vecTmp.applyMatrix4(dummy.matrix);
+            cochesGaraje.push({ pos: vecTmp.clone(), rotY: item.rotY, color: item.color ?? "#e3261c" });
+          }
+        }
+      }
+    }
+
+    if (items.length >= 2) {
+      // INSTANCING: 1 InstancedMesh por sub-malla de la plantilla para todas las copias
+      const subMeshes: THREE.Mesh[] = [];
+      plantilla.plantilla.traverse((o: any) => {
+        if (o.isMesh && o.name !== "NAV") subMeshes.push(o);
+      });
+
+      for (const sm of subMeshes) {
+        const matOrig = Array.isArray(sm.material) ? sm.material[0] : sm.material;
+        const esEquipo1 = matOrig?.name === "EQUIPO";
+        const esEquipo2 = matOrig?.name === "EQUIPO_2";
+        let matUse = matOrig;
+        if (esEquipo1 || esEquipo2) {
+          // Para que instanceColor multiplique sin oscurecer, el color base debe ser blanco puro
+          matUse = matOrig.clone();
+          matUse.color?.setHex(0xffffff);
+          materialesPropios.push(matUse);
+        }
+
+        const inst = new THREE.InstancedMesh(sm.geometry, matUse, items.length);
+        inst.name = `inst_${clave}_${sm.name}`;
+        inst.castShadow = sombras;
+        inst.receiveShadow = true;
+
+        items.forEach((item, i) => {
+          const pos = posAjustadas.get(item.id)!;
+          dummy.position.set(pos.x, 0, pos.z);
+          dummy.rotation.set(0, item.rotY, 0);
+          dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix();
+          matWorld.multiplyMatrices(dummy.matrix, sm.matrixWorld);
+          inst.setMatrixAt(i, matWorld);
+          if (esEquipo1) {
+            colTmp.set(item.color ?? "#8a909b");
+            inst.setColorAt(i, colTmp);
+          } else if (esEquipo2) {
+            colTmp.set(item.color2 ?? "#f0f2f5");
+            inst.setColorAt(i, colTmp);
+          }
+        });
+        inst.instanceMatrix.needsUpdate = true;
+        if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+        grupo.add(inst);
+      }
+
+      stats.gruposInstanciados++;
+      stats.piezasCargadas += items.length;
+    } else {
+      // Pieza única: clonar normal
+      const item = items[0];
+      const pos = posAjustadas.get(item.id)!;
+      const obj = clonaPieza(plantilla);
+      if (item.color || item.color2) pintaEquipo(obj, item.color ?? "#888", item.color2);
+      obj.position.set(pos.x, 0, pos.z);
+      obj.rotation.y = item.rotY;
+      obj.traverse((o: any) => {
+        if (o.isMesh && o.name !== "NAV") {
+          o.castShadow = sombras;
+          o.receiveShadow = true;
+        }
+      });
+      grupo.add(obj);
+      stats.piezasCargadas++;
+    }
+  }
+
+  // Añadir los coches en todos los garajes (2 draw calls para 22 coches)
+  const gCoches = construirCochesGaraje(cochesGaraje, sombras);
+  grupo.add(gCoches);
+  stats.cochesGaraje = cochesGaraje.length;
+
+  // Añadir halos de las puertas interactivas (1 draw call para todas las puertas)
+  const halos = construirHalosPuertas(plano.puertas);
+  if (halos) grupo.add(halos);
+
+  onListo?.();
+
+  return {
+    grupo,
+    puertas: plano.puertas,
+    stats,
+    fijarSombras(on: boolean) {
+      sombras = on;
+      grupo.traverse((o: any) => {
+        if ((o.isMesh || o.isInstancedMesh) && o.name !== "NAV" && o.name !== "halos_puertas") {
+          o.castShadow = on;
+          o.receiveShadow = true;
+        }
+      });
+    },
+    dispose() {
+      for (const m of materialesPropios) m.dispose();
+      for (const g of geometriasPropias) g.dispose();
+      gCoches.traverse((o: any) => {
+        if (o.isMesh || o.isInstancedMesh) {
+          o.geometry?.dispose();
+          o.material?.dispose();
+        }
+      });
+      if (halos) {
+        halos.geometry.dispose();
+        (halos.material as THREE.Material).dispose();
+      }
+    },
+  };
+}
