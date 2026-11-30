@@ -43,7 +43,7 @@ import {
   resumenSalas,
   type SalaId,
 } from "./salas";
-import { empezarFueraDeTemporada } from "./finTemporada";
+import { empezarFueraDeTemporada, fueraDeTemporada3d, abrirTestBarcelona } from "./finTemporada";
 
 export type { Nav };
 export { setPills, knowledgeTable, weekendLongRuns, longRunsPanel, resultsTable, mineHeadline, resultsSheet };
@@ -251,7 +251,7 @@ export function seasonScreen(nav: Nav, s: SeasonState) {
       ${done ? `<div class="champ">${helmetSvg(champ!.team.color, champ!.d.numero, champ!.d.abrev, 72, champ!.d.nombre)}<div><span class="kick">Campeón del mundo</span><h1>🏆 ${esc(champ!.d.nombre)}</h1><div class="dim">${esc(champ!.team.nombre)} · ${ds[0].points} puntos</div></div></div>` : `<button class="red big-cta" id="go">${flagOf(ROUNDS_S[s.round])} ${s.weekend && s.weekend.round === s.round + 1 && s.weekend.next > 0 ? "Seguir en el" : "Ir al"} ${esc(CIRCUITS[ROUNDS_S[s.round]].gp)}</button>`}
       ${s.rounds.length ? `<div class="small" style="margin-top:8px">${esc(myTeam.nombre)}: <b>${ord(myPos)}</b> de constructores con ${ts[myPos - 1].points} pts · ${mine.map(({ x, i }) => `${esc(DRIVERS[x.id].d.abrev)} ${ord(i + 1)} (${x.points})`).join(" · ")}</div>` : `<div class="small dim" style="margin-top:6px">Ronda ${Math.min(s.round + 1, ROUNDS_S.length)} de ${ROUNDS_S.length} · ${esc(myTeam.nombre)}</div>`}
     </div></div>
-    ${preReady ? `<div class="notice" id="prenote"><div class="grow small">${flagHtml("🇪🇸")} <b>Test de Pretemporada · Barcelona (8 h)</b> listo en la Oficina técnica antes del GP 1.</div><button class="yellow" id="preopen">Abrir</button></div>` : ""}
+    ${preReady ? `<div class="notice" id="prenote"><div class="grow small">${flagHtml("🇪🇸")} <b>Test de Pretemporada · Barcelona (8 h)</b> listo en la Oficina técnica antes del GP 1.</div>${fueraDeTemporada3d() ? `<button id="pre3d" title="Ir al paddock de Barcelona">Paddock 3D</button>` : ""}<button class="yellow" id="preopen">Abrir</button></div>` : ""}
     ${exportDue(getActiveSlot(), s.rounds.length) ? `<div class="notice" id="expnote"><div class="grow small">Llevas ${s.rounds.length} carreras sin copia de seguridad. Como el juego no está instalado, el navegador podría borrar la partida: expórtala a un archivo.</div><button id="expnow">Exportar</button><button id="expx" title="No volver a recordarlo" aria-label="No volver a recordarlo">✕</button></div>` : ""}
     <div id="salas-host"></div>
     ${done ? `${galaHtml(galaOf(s), yearOf(s))}<div style="padding:0 10px 8px;display:grid;gap:8px"><button class="red big-cta" id="nextyear">Empezar la temporada ${yearOf(s) + 1}</button><button id="again">Otra partida</button></div>` : ""}
@@ -279,6 +279,8 @@ export function seasonScreen(nav: Nav, s: SeasonState) {
     const ny = document.getElementById("nextyear");
     if (ny) ny.onclick = () => empezarFueraDeTemporada(nav, s);
   }
+  const p3 = document.getElementById("pre3d");
+  if (p3) p3.onclick = () => abrirTestBarcelona(nav, s);
   const po = document.getElementById("preopen");
   if (po) po.onclick = () => abrirSala("oficina", nav, s, { seccion: "pretemporada", onChange: refreshHub });
   const en = document.getElementById("expnow");

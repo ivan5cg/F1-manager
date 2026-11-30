@@ -67,6 +67,8 @@ export interface EquipoPaddock {
   nombre: string;
   color: string;
   color2?: string;
+  /** Librea del equipo (dibujo, segundo color y patrocinadores) para el coche en 3D. */
+  librea?: import("../sim/session").Librea;
 }
 
 export interface MetricasPaddock {

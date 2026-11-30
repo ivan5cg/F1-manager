@@ -630,3 +630,27 @@
   color: #9aa3b1;
   white-space: nowrap;
 }
+.ft-livs, .ft-c2 {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+.ft-livs button {
+  padding: 4px 8px;
+  font-size: 11px;
+}
+.ft-livs button.on {
+  outline: 2px solid #ffd84a;
+}
+.ft-c2 .swatch {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, .35);
+}
+.ft-c2 .swatch.on {
+  border-color: #ffd84a;
+  box-shadow: 0 0 0 2px rgba(255, 216, 74, .5);
+}

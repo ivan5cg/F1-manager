@@ -15,6 +15,9 @@ import { jefeDeEquipo } from "./jefes";
 import type { AnimacionPersonaje, RolPersonaje } from "./personajes";
 import { mesasGala, ordenSillasGala, pasosGala, SILLAS_POR_MESA, type EquipoGala, type PasoGala, type PremioGala } from "./gala";
 import { repartoMercado, SITIOS_MESA, type CandidatoMercado } from "./mercado";
+import { LIV_STYLES, LIV_NAMES } from "../ui/livery";
+import type { Librea } from "../sim/session";
+import { SECOND } from "../ui/car3d";
 
 export type CalidadEscena = 0 | 1 | 2;
 
@@ -367,6 +370,156 @@ export async function abrirMercado3D(opts: OpcionesMercado3D): Promise<() => voi
   escena.alActivar((p) => {
     if (p.tipo === "puerta" && p.destino === "salida") salir(opts.onNegociar);
     else if (p.tipo === "uso") salir(opts.onNegociar);
+  });
+  return cerrar;
+}
+
+// =====================================================================================================
+// Presentación del coche (8c)
+// =====================================================================================================
+
+/** Segundos colores que se pueden elegir al retocar la librea (los mismos del creador de equipo). */
+export const COLORES_2_LIBREA = ["#16181c", "#F5F5F5", "#FFD60A", "#FF6B00", "#E10600", "#E91E63", "#8E24AA", "#1E88E5", "#00ACC1", "#43A047", "#8D6E63"];
+
+export interface OpcionesPresentacion3D {
+  /** El año que empieza. */
+  anio: number;
+  equipo: EquipoGala;
+  equipoId: string;
+  jefeJugador?: string;
+  equipoPropio?: { jefe?: string } | null;
+  /** Tus dos pilotos de la temporada nueva (nombre y abreviatura). */
+  pilotos: { nombre: string; abrev: string }[];
+  /** La librea actual (null: la del equipo, sin retocar). */
+  librea: Librea | null;
+  /** Segundo color que lleva ahora el coche (por defecto, el de la librea o el del equipo). */
+  color2?: string;
+  calidad?: CalidadEscena;
+  semilla?: number;
+  /** Guardar la librea retocada (la usan el paddock, los circuitos y las repeticiones). */
+  onLibrea: (l: Librea) => void;
+  /** Seguir: al test de Barcelona o a la temporada. */
+  onSeguir: () => void;
+}
+
+/** Abre el escenario de la presentación del coche nuevo. Devuelve una función que lo cierra. */
+export async function abrirPresentacion3D(opts: OpcionesPresentacion3D): Promise<() => void> {
+  const root = document.getElementById("app")!;
+  root.innerHTML = `
+  <div class="pdk-screen" id="ft-root">
+    <div class="pdk-stage" id="ft-stage"><div class="pdk-fade on" id="ft-fade"></div></div>
+    <div class="pdk-pins-int" id="ft-pins"></div>
+    <div class="pdk-top">
+      <div class="pdk-title">🎉 Presentación ${esc(opts.equipo.nombre)} ${opts.anio}</div>
+      <button class="red" id="ft-next" title="Seguir">Seguir ▶</button>
+    </div>
+    <div class="ft-card" id="ft-card"></div>
+    <div class="pdk-toast" id="ft-toast" hidden></div>
+  </div>`;
+  const stage = root.querySelector<HTMLElement>("#ft-stage")!;
+  const pins = root.querySelector<HTMLElement>("#ft-pins")!;
+  const card = root.querySelector<HTMLElement>("#ft-card")!;
+  const fade = root.querySelector<HTMLElement>("#ft-fade")!;
+  let vivo = true;
+  let cerrar = () => {};
+  const salir = (fn: () => void) => { if (!vivo) return; cerrar(); fn(); };
+  root.querySelector<HTMLButtonElement>("#ft-next")!.onclick = () => salir(opts.onSeguir);
+
+  const escena = crearVisorEscena({ contenedor: stage, capaPins: pins, calidad: opts.calidad ?? 2 });
+  let raf = 0;
+  cerrar = () => { vivo = false; cancelAnimationFrame(raf); escena.dispose(); };
+  const jefe = jefeDeEquipo(opts.equipoId, { equipoPropio: opts.equipoPropio, jefeOverride: opts.jefeJugador });
+  const color2 = opts.color2 ?? (opts.librea?.color2 || (SECOND as Record<string, string>)[opts.equipoId] || opts.equipo.color2 || "#16181c");
+  const equipo = { ...opts.equipo, id: opts.equipoId, librea: opts.librea ?? undefined, color2 };
+  const montado = await escena.montar("presentacion", equipo, jefe.ficha, opts.semilla ?? 2026);
+  if (!vivo) return cerrar;
+  if (!montado) { salir(opts.onSeguir); return () => {}; }
+  fade.classList.remove("on");
+
+  // el coche gira despacio sobre la plataforma (COCHE_1)
+  const coche = montado.anclaMundo("COCHE_1");
+  if (montado.grupoCoches && coche) {
+    const pivote = new THREE.Group();
+    pivote.position.set(coche.x, 0, coche.z);
+    montado.scene.add(pivote);
+    pivote.add(montado.grupoCoches);
+    montado.grupoCoches.position.set(-coche.x, 0, -coche.z);
+    let t0 = performance.now();
+    const gira = () => {
+      if (!vivo) return;
+      raf = requestAnimationFrame(gira);
+      const t = performance.now();
+      if (!reducedMotion()) pivote.rotation.y += Math.min(0.1, (t - t0) / 1000) * 0.35;
+      t0 = t;
+    };
+    raf = requestAnimationFrame(gira);
+  }
+
+  // gente: tus pilotos junto a la plataforma y la prensa delante
+  const sitio = new Map(montado.sitios.map((x) => [x.nombre, x] as [string, SitioMundo]));
+  type Puesto = { s: SitioMundo; rol: RolPersonaje; anim: AnimacionPersonaje; color: string; color2?: string };
+  const puestos: Puesto[] = [];
+  const rotulos: PersonaEscena[] = [];
+  opts.pilotos.slice(0, 2).forEach((p, i) => {
+    const s = sitio.get(`SITIO_piloto_${i + 1}`);
+    if (!s) return;
+    puestos.push({ s, rol: "piloto", anim: i ? "parado" : "hablar", color: opts.equipo.color, color2 });
+    rotulos.push({ id: `pil_${p.abrev}`, etiqueta: p.nombre, icono: "🏎️", color: opts.equipo.color, x: s.x, y: 0, z: s.z, alto: i ? 0.4 : 0, alTocar: () => escena.enfocar({ x: s.x, z: s.z }, 9, 0.5) });
+  });
+  const limite = configInterior("presentacion").maxNpcsPorCalidad[opts.calidad ?? 2] ?? 12;
+  for (let i = 1; i <= 14 && puestos.length < limite; i++) {
+    // primero la fila de delante, del centro hacia fuera
+    const orden = [4, 3, 5, 2, 6, 1, 7, 11, 10, 12, 9, 13, 8, 14];
+    const s = sitio.get(`SITIO_periodista_${orden[i - 1]}`);
+    if (s) puestos.push({ s, rol: i % 4 === 0 ? "fotografo" : "periodista", anim: i % 3 === 0 ? "sentado_hablar" : "sentado", color: "#3d4a5c", color2: "#d9dce2" });
+  }
+  montado.personajes.colocarEnSitios(puestos.map((p, i) => ({
+    x: p.s.x, y: p.s.y, z: p.s.z, yaw: p.s.yaw, rol: p.rol, animacion: p.anim, color: p.color, color2: p.color2 ?? "#f4f4f4",
+    genero: i % 3 === 2 ? "mujer" : "hombre",
+  })));
+  escena.fijarPersonas(rotulos);
+
+  // ---------------------------------------------------------------- tarjetas: presentación y librea
+  let actual: Librea = opts.librea ? { ...opts.librea, marcas: [...(opts.librea.marcas ?? [])] } : { estilo: "", color2, marcas: [] };
+  let guardada = JSON.stringify(actual);
+  const tarjetaInicio = () => {
+    escena.enfocar({ x: 0, z: -1.5 }, 21, 0.72);
+    card.innerHTML = `<div class="ft-award">
+      <div class="ft-k">Temporada ${opts.anio}</div>
+      <div class="ft-t">🎉 Así es el coche nuevo de ${esc(opts.equipo.nombre)}</div>
+      <div class="ft-d">${opts.pilotos.map((p) => esc(p.nombre)).join(" y ")} lo presentan ante la prensa. Antes de salir a pista puedes retocar la librea.</div>
+      <div class="ft-b"><button id="ft-liv">🎨 Retocar la librea</button><button class="red" id="ft-go">Seguir ▶</button></div>
+    </div>`;
+    card.querySelector<HTMLButtonElement>("#ft-liv")!.onclick = () => tarjetaLibrea();
+    card.querySelector<HTMLButtonElement>("#ft-go")!.onclick = () => salir(opts.onSeguir);
+  };
+  const tarjetaLibrea = () => {
+    if (coche) escena.enfocar({ x: coche.x, z: coche.z }, 10, 0.55);
+    const estilos = ["", ...LIV_STYLES];
+    card.innerHTML = `<div class="ft-award">
+      <div class="ft-k">🎨 La librea de ${opts.anio}</div>
+      <div class="ft-livs">${estilos.map((e) => `<button data-est="${e}" class="${actual.estilo === e ? "on" : ""}">${e ? esc(LIV_NAMES[e] ?? e) : "La del equipo"}</button>`).join("")}</div>
+      <div class="ft-c2">${COLORES_2_LIBREA.map((c) => `<button class="swatch${actual.color2.toLowerCase() === c.toLowerCase() ? " on" : ""}" data-c2="${c}" style="background:${c}" aria-label="Segundo color ${c}"></button>`).join("")}</div>
+      <div class="ft-b"><button id="ft-undo">Deshacer</button><button class="red" id="ft-save">Guardar la librea</button></div>
+    </div>`;
+    card.querySelectorAll<HTMLButtonElement>("[data-est]").forEach((b) => (b.onclick = () => { actual.estilo = b.dataset.est ?? ""; aplicar(); }));
+    card.querySelectorAll<HTMLButtonElement>("[data-c2]").forEach((b) => (b.onclick = () => { actual.color2 = b.dataset.c2!; aplicar(); }));
+    card.querySelector<HTMLButtonElement>("#ft-undo")!.onclick = () => { actual = JSON.parse(guardada); aplicar(); };
+    card.querySelector<HTMLButtonElement>("#ft-save")!.onclick = () => {
+      guardada = JSON.stringify(actual);
+      opts.onLibrea({ ...actual, marcas: [...actual.marcas] });
+      tarjetaInicio();
+    };
+  };
+  const aplicar = () => {
+    montado.cambiarLibrea({ ...actual }, actual.color2);
+    tarjetaLibrea();
+  };
+  tarjetaInicio();
+
+  escena.alActivar((p) => {
+    if (p.tipo === "puerta" && p.destino === "salida") salir(opts.onSeguir);
+    else if (p.tipo === "uso") tarjetaLibrea();
   });
   return cerrar;
 }

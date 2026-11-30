@@ -177,7 +177,7 @@ Sacar cada panel de `hubs.ts`, que ahora tiene 919 líneas y mezcla pantallas, a
 | 5. Encuentros: reglas puras, diálogos y consecuencias (rivales incluidos) | ✅ Hecho | G | `src/sim/encuentros.ts`, `src/paddock/dialogos.ts`, tests |
 | 6. Vida: rutinas según el momento del fin de semana y gente de ambiente | ✅ Hecho | M | `src/paddock/agenda.ts` |
 | 7. Carácter por circuito, hora, tiempo y sonido | ✅ Hecho | M | `src/paddock/entorno.ts`, `src/paddock/sonido.ts`, monumentos, biomas, focos y lluvia |
-| 8. Fuera de temporada: gala, test de Barcelona, mercado y presentación del coche | 🟡 En curso (hechos 8a, motor de escenas y gala, y 8b, mercado de fichajes; falta 8c, presentación y test de Barcelona). Lo hace Claude | G | `src/paddock/fueraTemporada.ts`, `src/paddock/gala.ts`, `src/paddock/mercado.ts`, `data/escenas.json`, `src/ui/finTemporada.ts`, `nextSeason.ts`, `ritual.ts` |
+| 8. Fuera de temporada: gala, test de Barcelona, mercado y presentación del coche | ✅ Hecho (8a, 8b y 8c; queda un detalle: encuentros en las mesas de la gala). Lo hizo Claude | G | `src/paddock/fueraTemporada.ts`, `src/paddock/gala.ts`, `src/paddock/mercado.ts`, `data/escenas.json`, `src/ui/finTemporada.ts`, `nextSeason.ts`, `ritual.ts` |
 | 9. El jefe como avatar, modo a pie y pulido | ✅ Hecho | M | `src/paddock/jefes.ts`, `data/jefes-aspecto.json`, `src/paddock/modoApie.ts`, ajuste Paddock 3D/2D y `reducedMotion` |
 | 10. (Opcional) La fábrica entre carreras y variantes de Mónaco y Las Vegas | 💤 Más adelante | G | — |
 
@@ -280,7 +280,13 @@ Objetivo: entrar andando a tus edificios y que los menús salgan de los objetos 
 - **La mesa** (`USO_mesa_negociacion`, la puerta o «Negociar») abre el fin de temporada de siempre (renovar o cambiar pilotos, personal e invierno), que ahora tiene «← Salón» para volver al mercado. Flujo completo: «Empezar la temporada siguiente» → gala → mercado → mesa → temporada nueva. En 2D, directamente la mesa.
 - `mercadoDeInvierno()` en `src/ui/nextSeason.ts` prepara los candidatos y tus pilotos sin tocar la temporada; la lógica pura (tanteos vivos, orden y reparto en el salón) está en `src/paddock/mercado.ts`.
 - **Prueba:** `?mercado=prueba` (con `&q=0|1|2` y `&equipo=<id>`). Tests en `tests/paddock-mercado.test.ts`.
-- **Pendiente para 8c:** la presentación del coche y el test de Barcelona. Y, de la gala, los encuentros sueltos en las mesas (ahora solo se pasea).
+
+**8c hecho (30-11-2026, Claude):**
+- **Presentación del coche** (`abrirPresentacion3D`, escena `escenas/presentacion`): el coche nuevo (el de `car3d.ts`, con la librea del equipo) gira despacio sobre la plataforma, con tus dos pilotos al lado y la prensa (periodistas y fotógrafos) delante. «Retocar la librea» (o el `USO_coche_presentacion`) deja elegir el dibujo y el segundo color y se ve en el coche al momento; al guardarla vale para toda la temporada (paddock, circuitos y repeticiones). En «crear equipo» se guarda en `equipo.librea`; en los equipos reales, en el campo nuevo `libreaPropia` de la temporada, que `gridOf()` aplica solo a tu equipo y solo cambia cómo se dibuja el coche (no la simulación: lo comprueba un test).
+- **Test de Barcelona** (`abrirTestBarcelona` en `src/ui/finTemporada.ts`): el paddock de siempre en Barcelona, con poca gente y una mañana de marzo. El coche de tu garaje y la oficina técnica abren el test de pretemporada de siempre (`wirePreseason`). Se abre solo después de la presentación si el test está pendiente, y también desde el aviso del test en la pantalla de la temporada («Paddock 3D»).
+- **Flujo completo de fuera de temporada:** «Empezar la temporada siguiente» → gala → mercado → mesa (fin de temporada) → temporada nueva → presentación del coche → test de Barcelona → temporada. Con el paddock en 2D o sin WebGL2, como antes: el fin de temporada en 2D y el test desde la oficina técnica.
+- **Pruebas:** `?presentacion=prueba` (con `&equipo=<id>`) y, para el paddock de Barcelona, `?paddock=prueba&circuito=barcelona&hora=9:40`. Tests en `tests/paddock-presentacion.test.ts`. Capturas en `docs/blender/capturas/presentacion_3d.webp`.
+- **Pendiente:** los encuentros sueltos en las mesas de la gala (ahora solo se pasea entre ellas).
 
 Plan original del bloque:
 

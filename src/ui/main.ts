@@ -276,6 +276,28 @@ void initStore().then(() => {
   season = loadSeason();
   useSeason(season);
   const params = new URLSearchParams(location.search);
+  // Prueba de la presentación del coche 3D (bloque 8c): ?presentacion=prueba (&q=0|1|2, &equipo=<id>)
+  if (params.get("presentacion") === "prueba") {
+    const qp = params.get("q");
+    const eqP = params.get("equipo");
+    const t = TEAMS.find((x) => x.id === eqP) ?? TEAMS.find((x) => x.id === season?.playerTeam) ?? TEAMS[0];
+    const pruebaVolver = () => { history.replaceState(null, "", location.pathname); enter(); };
+    void import("../paddock/fueraTemporada").then((m) =>
+      m.abrirPresentacion3D({
+        anio: (season?.year ?? 2026) + 1,
+        equipo: { id: t.id, nombre: t.nombre, color: t.color, color2: t.librea?.color2 },
+        equipoId: t.id,
+        equipoPropio: season?.equipo,
+        pilotos: t.pilotos.map((d) => ({ nombre: d.nombre, abrev: d.abrev })),
+        librea: t.librea ?? null,
+        calidad: qp === "0" ? 0 : qp === "1" ? 1 : 2,
+        semilla: 2028,
+        onLibrea: () => {},
+        onSeguir: pruebaVolver,
+      }),
+    );
+    return;
+  }
   // Prueba del mercado de fichajes 3D (bloque 8b): ?mercado=prueba (&q=0|1|2, &equipo=<id>)
   if (params.get("mercado") === "prueba") {
     const qm = params.get("q");

@@ -98,6 +98,12 @@ export function gridOf(s: SeasonState | null, round = s?.round ?? 0): { teams: T
     const myId = myTeamId(s);
     teams = teams.map((t) => (t.id === myId ? { ...t, fiabilidad: Math.round(t.fiabilidad * (1 - fb) * 1000) / 1000 } : t));
   }
+  // la librea retocada en la presentación del coche (equipos reales): solo cambia cómo se dibuja
+  if (s.libreaPropia && !s.equipo) {
+    const myId = myTeamId(s);
+    const lv = s.libreaPropia;
+    teams = teams.map((t) => (t.id === myId ? { ...t, librea: lv } : t));
+  }
   return { ...g, teams };
 }
 
