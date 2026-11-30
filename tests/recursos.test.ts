@@ -134,3 +134,22 @@ test("muebles, interiores, exterior y escenas buenos: mismas medidas, caja, ancl
     }
   }
 });
+
+// Bloque 3: edificios de ciudad. Cada estilo urbano tiene sus piezas y, las que no son torres, la altura de los forjados
+// que dibuja el sombreador (planta baja de 4 m y pisos de 3,1 m), porque el juego no las estira en alto.
+test("edificios de ciudad: unas quince piezas por estilo y alturas de forjado", () => {
+  const man = JSON.parse(readFileSync(join(ROOT, "public", "assets", "kit", "manifest.json"), "utf8"));
+  for (const estilo of ["mediterraneo", "bahia", "piedra", "neones"]) {
+    const ps = Object.entries<any>(man.piezas).filter(([k]) => k.startsWith(`ciudad/${estilo}_`));
+    assert.ok(ps.length >= 12, `${estilo}: ${ps.length} piezas`);
+    for (const [k, e] of ps) {
+      assert.equal(e.tipo, "modulo", k);
+      assert.ok(e.datos?.H > 0 && e.datos?.L > 0 && e.datos?.D > 0, `${k}: datos`);
+      assert.ok(e.materiales.includes("ACENTO"), `${k}: el color del edificio va en ACENTO`);
+      if (!e.datos.torre) {
+        const pisos = (e.datos.H - 4) / 3.1;
+        assert.ok(Math.abs(pisos - Math.round(pisos)) < 0.01, `${k}: ${e.datos.H} m no cuadra con los forjados`);
+      }
+    }
+  }
+});
