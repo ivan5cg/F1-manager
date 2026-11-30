@@ -70,3 +70,62 @@ test("las piezas buenas del paddock mantienen las medidas y las anclas de las pr
     assert.deepEqual(e.anclas, ref.anclas, `${clave}: anclas`);
   }
 });
+
+// Muebles (P2) e interiores (P3): las piezas buenas mantienen las medidas, las anclas (nombre, posición y giro) y el
+// NAV de las provisionales del bloque 0, guardados en scripts/blender/referencia_bloque0.json.
+function leeGlb(ruta: string): any {
+  const b = readFileSync(ruta);
+  const n = b.readUInt32LE(12);
+  return JSON.parse(b.subarray(20, 20 + n).toString("utf8"));
+}
+/** Anclas de un .glb: nombre → [x, y, z, giro en grados alrededor de y del eje +Z del ancla]. */
+function anclasGlb(j: any): Record<string, number[]> {
+  const out: Record<string, number[]> = {};
+  for (const nd of j.nodes ?? []) {
+    if (!ANCLA.test(nd.name ?? "")) continue;
+    const [x, y, z, w] = nd.rotation ?? [0, 0, 0, 1];
+    const grados = (Math.atan2(2 * (x * z + w * y), 1 - 2 * (x * x + y * y)) * 180) / Math.PI;
+    const giro = (Math.round(grados) + 360) % 360;
+    out[nd.name] = [...(nd.translation ?? [0, 0, 0]), giro];
+  }
+  return out;
+}
+function navGlb(j: any): { caja: number[][]; tris: number } | null {
+  const nd = (j.nodes ?? []).find((n: any) => n.name === "NAV");
+  if (!nd) return null;
+  const pr = j.meshes[nd.mesh].primitives[0];
+  const pa = j.accessors[pr.attributes.POSITION];
+  return { caja: [pa.min, pa.max], tris: j.accessors[pr.indices].count / 3 };
+}
+const cerca = (a: number, b: number, tol = 0.02) => Math.abs(a - b) <= tol;
+
+test("muebles e interiores buenos: mismas medidas, anclas y NAV que las provisionales", () => {
+  const dir = join(ROOT, "public", "assets", "paddock");
+  const man = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8"));
+  const ref = JSON.parse(readFileSync(join(ROOT, "scripts", "blender", "referencia_bloque0.json"), "utf8")).piezas;
+  for (const [clave, r] of Object.entries<any>(ref)) {
+    const e = man.piezas[clave];
+    assert.ok(e, `falta ${clave}`);
+    e.tam.forEach((v: number, k: number) => assert.ok(cerca(v, r.tam[k]), `${clave}: tam ${e.tam} (era ${r.tam})`));
+    const j = leeGlb(join(dir, e.glb));
+    const an = anclasGlb(j);
+    assert.deepEqual(Object.keys(an).sort(), Object.keys(r.anclas).sort(), `${clave}: anclas`);
+    for (const [n, v] of Object.entries<number[]>(r.anclas)) {
+      const w = an[n];
+      assert.ok(cerca(w[0], v[0]) && cerca(w[1], v[1]) && cerca(w[2], v[2]), `${clave}: ${n} en ${w.slice(0, 3)} (era ${v.slice(0, 3)})`);
+      const dg = Math.abs(w[3] - v[3]) % 360;
+      assert.ok(Math.min(dg, 360 - dg) <= 1, `${clave}: ${n} gira ${w[3]}° (era ${v[3]}°)`);
+    }
+    const nav = navGlb(j);
+    assert.equal(!!nav, !!r.nav, `${clave}: NAV`);
+    if (nav && r.nav) {
+      assert.equal(nav.tris, r.nav.tris, `${clave}: triángulos del NAV`);
+      nav.caja.flat().forEach((v: number, k: number) => assert.ok(cerca(v, r.nav.caja.flat()[k]), `${clave}: caja del NAV`));
+    }
+    if (!e.provisional && e.tipo === "interior") {
+      // sombras de contacto horneadas en los colores de vértice
+      const conColor = j.meshes.some((m: any) => m.name !== "NAV" && m.primitives.some((p: any) => "COLOR_0" in p.attributes));
+      assert.ok(conColor, `${clave}: sin sombras horneadas (COLOR_0)`);
+    }
+  }
+});

@@ -58,6 +58,7 @@ MATERIALES = {
     "LONA": ((0.93, 0.93, 0.90), 0.9, 0.0, 1.0, 0.0),
     "PLANTA": ((0.14, 0.38, 0.14), 0.8, 0.0, 1.0, 0.0),
     "CUERO": ((0.12, 0.10, 0.09), 0.5, 0.0, 1.0, 0.0),
+    "ORO": ((0.83, 0.64, 0.25), 0.3, 1.0, 1.0, 0.0),
     "NAV": ((0.2, 0.8, 0.3), 1.0, 0.0, 1.0, 0.0),
 }
 #: RÓTULO_1, RÓTULO_2… se crean a demanda con este aspecto
@@ -121,6 +122,8 @@ def en(pos=(0, 0, 0), giro=0.0):
         yield
     finally:
         _transformes.pop()
+        # las anclas (objetos vacíos) no tienen matrix_world al día hasta que se actualiza la escena
+        bpy.context.view_layer.update()
         m = Matrix.Translation(B(pos)) @ Matrix.Rotation(math.radians(giro), 4, "Z")
         for o in lista:
             if o.parent is None:
@@ -227,6 +230,58 @@ def cilindro(radio, alto, base=(0, 0, 0), mat="GRIS", lados=12, pat=None, nombre
     return _fin(o, nombre, mat, 0, pat)
 
 
+def cono(r_abajo, r_arriba, alto, base=(0, 0, 0), mat="GRIS", lados=12, nombre=None):
+    """Tronco de cono vertical apoyado en `base` (r_arriba = 0 hace un cono)."""
+    bx, by, bz = base
+    bpy.ops.mesh.primitive_cone_add(radius1=r_abajo, radius2=r_arriba, depth=alto, vertices=lados,
+                                    location=B((bx, by + alto / 2, bz)))
+    o = bpy.context.object
+    return _fin(o, nombre, mat, 0, None)
+
+
+def trocea(o, paso=0.5, xs=None, ys=None, zs=None, quita_abajo=False):
+    """Corta la malla con planos (coordenadas del juego) para que las sombras de contacto horneadas en los vértices
+    tengan dónde pintarse: cada `paso` metros en x y z, o en las listas xs, ys y zs que se den. quita_abajo borra
+    las caras que miran hacia abajo (la cara de debajo de un suelo, que no se ve)."""
+    import bmesh
+
+    bpy.ops.object.select_all(action="DESELECT")
+    o.select_set(True)
+    bpy.context.view_layer.objects.active = o
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    lo = [min(v.co[k] for v in bm.verts) for k in range(3)]
+    hi = [max(v.co[k] for v in bm.verts) for k in range(3)]
+
+    def cortes(k, lista):  # k: eje de Blender
+        if lista is None:
+            if paso is None:
+                return []
+            n = int((hi[k] - lo[k]) / paso)
+            lista = [lo[k] + paso * (i + 1) for i in range(n)]
+        return [c for c in lista if lo[k] + 1e-3 < c < hi[k] - 1e-3]
+
+    # juego (x, y, z) -> Blender (x, -z, y)
+    planos = [(0, c) for c in cortes(0, xs)]
+    planos += [(2, c) for c in cortes(2, ys)]
+    planos += [(1, c) for c in cortes(1, None if zs is None else [-z for z in zs])]
+    for k, c in planos:
+        co = [0.0, 0.0, 0.0]
+        co[k] = c
+        no = [0.0, 0.0, 0.0]
+        no[k] = 1.0
+        geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
+        bmesh.ops.bisect_plane(bm, geom=geom, plane_co=co, plane_no=no)
+    if quita_abajo:
+        bm.normal_update()
+        abajo = [f for f in bm.faces if f.normal.z < -0.9]
+        bmesh.ops.delete(bm, geom=abajo, context="FACES")
+    bm.to_mesh(o.data)
+    bm.free()
+    return o
+
+
 def esfera(radio, centro, mat="PLANTA", estira_y=1.0, nombre=None):
     bpy.ops.mesh.primitive_ico_sphere_add(radius=radio, subdivisions=1, location=B(centro))
     o = bpy.context.object
@@ -269,12 +324,21 @@ def viga(a, b, grosor=0.2, mat="METAL", pat=None, alto=None, nombre=None):
     return _fin(o, nombre, mat, 0, pat)
 
 
-def paredes(ancho, fondo, alto=3.5, grosor=0.2, puertas=(), mat="BLANCO", suelo="SUELO_CLARO"):
+#: alturas a las que se cortan las paredes troceadas (más juntas abajo, donde están las sombras de contacto)
+CORTES_PARED = (0.08, 0.25, 0.5, 0.9, 1.5, 2.3, 3.2, 4.2)
+
+
+def paredes(ancho, fondo, alto=3.5, grosor=0.2, puertas=(), mat="BLANCO", suelo="SUELO_CLARO", troceo=None, frente_aparte=False):
     """Suelo y cuatro paredes de una sala centrada en el origen, sin techo (cámara cenital).
 
     puertas: [(lado, centro, ancho)] o [(lado, centro, ancho, alto)] (2,4 m si no se dice) con lado en 'frente' (z+), 'fondo' (z-), 'izq' (x-), 'der' (x+);
-    centro es la posición a lo largo de esa pared (x en frente/fondo, z en los lados)."""
-    caja((ancho, 0.1, fondo), base=(0, -0.1, 0), mat=suelo)
+    centro es la posición a lo largo de esa pared (x en frente/fondo, z en los lados).
+    troceo: metros entre cortes del suelo y de las paredes, para hornear las sombras de contacto (None: sin cortar).
+    frente_aparte: la pared delantera (la que queda entre la cámara y la sala) sale como una malla aparte, MURO_frente,
+    para que el juego pueda ocultarla o hacerla transparente."""
+    s = caja((ancho, 0.1, fondo), base=(0, -0.1, 0), mat=suelo)
+    if troceo:
+        trocea(s, paso=troceo, ys=[], quita_abajo=True)
     hx, hz = ancho / 2, fondo / 2
     lados = {
         "frente": ((-hx, hx), lambda a, b: ((b - a), (a + b) / 2, hz - grosor / 2, "x")),
@@ -294,18 +358,30 @@ def paredes(ancho, fondo, alto=3.5, grosor=0.2, puertas=(), mat="BLANCO", suelo=
                 continue
             largo, medio, fijo, eje = fn(a, b)
             if eje == "x":
-                caja((largo, alto, grosor), base=(medio, 0, fijo), mat=mat)
+                o = caja((largo, alto, grosor), base=(medio, 0, fijo), mat=mat)
             else:
-                caja((grosor, alto, largo), base=(fijo, 0, medio), mat=mat)
+                o = caja((grosor, alto, largo), base=(fijo, 0, medio), mat=mat)
+            _pared(o, lado, eje, troceo, frente_aparte)
         # dintel sobre cada puerta
         for h0, h1, hp in huecos:
             if hp >= alto - 0.05:
                 continue
             largo, medio, fijo, eje = fn(h0, h1)
             if eje == "x":
-                caja((largo, alto - hp, grosor), base=(medio, hp, fijo), mat=mat)
+                o = caja((largo, alto - hp, grosor), base=(medio, hp, fijo), mat=mat)
             else:
-                caja((grosor, alto - hp, largo), base=(fijo, hp, medio), mat=mat)
+                o = caja((grosor, alto - hp, largo), base=(fijo, hp, medio), mat=mat)
+            _pared(o, lado, eje, troceo, frente_aparte)
+
+
+def _pared(o, lado, eje, troceo, frente_aparte):
+    if troceo:
+        if eje == "x":
+            trocea(o, paso=troceo, ys=CORTES_PARED, zs=[])
+        else:
+            trocea(o, paso=troceo, ys=CORTES_PARED, xs=[])
+    if frente_aparte and lado == "frente":
+        o.name = "MURO_frente"
 
 
 def ancla(prefijo: str, pos, mira=None, nombre_fijo=None):
@@ -372,6 +448,10 @@ def hornea_ao(muestras=24, distancia=1.5):
         sc.world = bpy.data.worlds.new("mundo")
     sc.world.light_settings.distance = distancia
     mallas = [o for o in sc.objects if o.type == "MESH" and o.name != "NAV"]
+    # el NAV está a ras del suelo: si cuenta como obstáculo, el suelo sale negro
+    for o in sc.objects:
+        if o.name == "NAV":
+            o.hide_render = True
     bpy.ops.object.select_all(action="DESELECT")
     for o in mallas:
         ca = o.data.color_attributes.new("ao", "BYTE_COLOR", "CORNER")
@@ -387,9 +467,22 @@ def hornea_ao(muestras=24, distancia=1.5):
 
 
 def _une_mallas():
-    """Aplica modificadores y junta todas las mallas (salvo NAV) en un único objeto con varios materiales."""
+    """Aplica modificadores y junta todas las mallas (salvo NAV) en un único objeto con varios materiales.
+
+    Las mallas MURO_<nombre> (la pared delantera de un interior) se juntan aparte, en un objeto con ese nombre."""
     sc = bpy.context.scene
-    mallas = [o for o in sc.objects if o.type == "MESH" and o.name != "NAV"]
+    todas = [o for o in sc.objects if o.type == "MESH" and o.name != "NAV"]
+    muros: dict[str, list] = {}
+    for o in todas:
+        if o.name.startswith("MURO_"):
+            muros.setdefault(o.name.split(".")[0], []).append(o)
+    for nombre, lista in muros.items():
+        _junta(lista, nombre)
+    mallas = [o for o in sc.objects if o.type == "MESH" and o.name != "NAV" and not o.name.startswith("MURO_")]
+    return _junta(mallas, "pieza")
+
+
+def _junta(mallas, nombre):
     if not mallas:
         return None
     dg = bpy.context.evaluated_depsgraph_get()
@@ -406,7 +499,7 @@ def _une_mallas():
     if len(mallas) > 1:
         bpy.ops.object.join()
     p = bpy.context.view_layer.objects.active
-    p.name = "pieza"
+    p.name = nombre
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
     return p
 

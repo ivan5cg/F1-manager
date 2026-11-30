@@ -8,6 +8,7 @@
 // Uso:
 //   const p = await cargaPieza("paddock", "interiores/garaje");
 //   if (p) { const obj = clonaPieza(p); pintaEquipo(obj, 0x00d7b6); scene.add(obj); anclas(obj, "SITIO_mecanico") ... }
+//   (sin segundo color, EQUIPO_2 lleva el tono oscuro del equipo: equipo2())
 //
 // Las piezas solo se cargan si figuran en el manifiesto; si no, se devuelve null y quien llama usa lo de siempre.
 // El suelo transitable NAV llega oculto (visible = false): sirve para la navegación, no se dibuja.
@@ -141,10 +142,20 @@ export function pintaMaterial(obj: THREE.Object3D, nombre: string, color: THREE.
   });
 }
 
-/** Pinta los colores del equipo (EQUIPO y, si se da, EQUIPO_2). */
+/** Casi negro con el que se mezcla el tono oscuro del equipo (color lineal; en sRGB es #1d1e22). */
+const CASI_NEGRO = new THREE.Color().setRGB(0.012, 0.013, 0.016, THREE.LinearSRGBColorSpace);
+
+/** Tono oscuro de EQUIPO, para EQUIPO_2 cuando el equipo no tiene segundo color (CONTRATO-RECURSOS.md): el color del
+ *  equipo por 0,18 y mezclado al 55 % con casi negro, en color lineal. Lo usan los circuitos (map3d.ts) y el paddock,
+ *  para que un garaje o un camión se vea igual en los dos sitios. `out` evita crear un color nuevo en los bucles. */
+export function equipo2(color: THREE.ColorRepresentation, out: THREE.Color = new THREE.Color()): THREE.Color {
+  return out.set(color).multiplyScalar(0.18).lerp(CASI_NEGRO, 0.55);
+}
+
+/** Pinta los colores del equipo: EQUIPO y EQUIPO_2 (su segundo color o, si no se da, el tono oscuro de EQUIPO). */
 export function pintaEquipo(obj: THREE.Object3D, color: THREE.ColorRepresentation, color2?: THREE.ColorRepresentation) {
   pintaMaterial(obj, "EQUIPO", color);
-  if (color2 !== undefined) pintaMaterial(obj, "EQUIPO_2", color2);
+  pintaMaterial(obj, "EQUIPO_2", color2 ?? equipo2(color));
 }
 
 /** Anclas de una copia cuyo nombre empieza por el prefijo (p. ej. "SITIO_sentado", "USO_", "PUERTA_"), en orden. */

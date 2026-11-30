@@ -28,6 +28,7 @@ import { helmetDesign } from "./visual";
 import { ENV_TRACK_IDS, getTrackVisual } from "./trackVisuals";
 import { LANDMARKS, buildLandmarkPlaceholder } from "./landmarks";
 import { createTrackKit } from "./trackKit";
+import { cargaManifiesto, cargaPieza, equipo2 } from "./kit3d";
 
 const ASSET = (p) => `${import.meta.env.BASE_URL}assets/${p}`;
 
@@ -62,7 +63,6 @@ let KIT_TPL = new Map(), kitTplP = null;
 function loadKitTemplates() {
   if (!kitTplP) kitTplP = (async () => {
     try {
-      const { cargaManifiesto, cargaPieza } = await import("./kit3d");
       const man = await cargaManifiesto("kit");
       const claves = Object.keys(man?.piezas ?? {}).filter((k) => k.startsWith("gradas/") || k.startsWith("boxes/"));
       const out = new Map();
@@ -3503,7 +3503,7 @@ function buildWorld() {
    */
   const kitPut = (tpl, x0, x1, D, H, zoc, lw, lm, seat, ci, cell, uo, flipU, eq = 0xffffff, zo = 0) => {
     const sx = (x1 - x0) / tpl.L, sy = H / tpl.H, sz = D / tpl.D, sy0 = zoc / 2.5, zf = tpl.zf;
-    kitSeat.set(seat); kitEq.set(eq); kitEq2.copy(kitEq).multiplyScalar(0.18).lerp(kitC.setRGB(0.012, 0.013, 0.016), 0.55);
+    kitSeat.set(seat); kitEq.set(eq); equipo2(eq, kitEq2);
     const X = [0, 0, 0], Y = [0, 0, 0], Z = [0, 0, 0];
     for (let li = 0; li < 3; li++) {
       const L = tpl.lv[li];
