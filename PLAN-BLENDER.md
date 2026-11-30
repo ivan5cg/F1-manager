@@ -8,12 +8,9 @@ Tamaño estimado: **P** pequeño (1 PR corto), **M** medio, **G** grande (varios
 
 ## Reparto del trabajo
 
-| Quién | Qué hace | Qué no toca |
-|---|---|---|
-| **Claude** | Todo lo de Blender: los scripts de `scripts/blender/`, los `.glb` de `public/assets/kit/` y `public/assets/paddock/`, los manifiestos, las imágenes de muestra de `docs/blender/` y **la integración en los circuitos** (`map3d.ts`, `trackKit.ts`, `landmarks.ts`), porque las piezas y su colocación a lo largo de la pista van de la mano | `src/paddock/`, `src/sim/encuentros.ts` y el resto del código del plan del paddock |
-| **Gemini** | El resto del plan del paddock: salas, escena, cámara, navegación, personajes, rutinas, encuentros, diálogos e interfaz. **Carga** los recursos de Blender siguiendo el contrato de abajo | `scripts/blender/` ni los `.glb` generados. Si necesita una pieza nueva o un cambio, lo pide en la tabla «Pedidos del paddock» |
+**Claude** hace todo lo de Blender (`scripts/blender/`, los `.glb` de `public/assets/kit/` y `public/assets/paddock/`, los manifiestos y las muestras de `docs/blender/`) y la integración en los circuitos (`map3d.ts`, `trackKit.ts`, `landmarks.ts`). **Gemini** hace el resto del [plan del paddock](PLAN-PADDOCK-3D.md).
 
-Los dos usan el **contrato de recursos** (abajo): es lo único que tienen que respetar para no pisarse. Gemini puede empezar antes de que existan las piezas buenas, porque el bloque 0 entrega **piezas provisionales** (cajas con las mismas medidas, nombres y anclas) en todas las rutas.
+El reparto completo, la forma de trabajar, el **contrato de recursos** que cumplen todas las piezas y la tabla de **pedidos del paddock** están en [CONTRATO-RECURSOS.md](CONTRATO-RECURSOS.md).
 
 ---
 
@@ -45,67 +42,6 @@ Capturas de Spielberg, Barcelona, Mónaco, Las Vegas y Monza en vistas aérea, m
 4. Cada pieza sale en `.glb` (Draco y WebP, con `gltf-transform` desde npm), con su versión ligera `_lo` cuando hace falta, **una imagen de muestra** en `docs/blender/` y su línea en el manifiesto.
 5. Un script de comprobación (`scripts/blender/comprueba.py`) revisa el contrato: triángulos, peso, anclas, nombres de material y origen.
 6. En el juego se comprueba con capturas de antes y después (`poc3d/prueba.html` y Playwright) en las mismas vistas.
-
----
-
-## Contrato de recursos (lo que comparten Claude y Gemini)
-
-Todo lo que sale de Blender cumple estas reglas. Si alguna cambia, se cambia aquí primero.
-
-### Medidas y orientación
-- **Metros**, escala real.
-- glTF con **Y hacia arriba** (Blender exporta Z arriba y el exportador convierte).
-- **El frente de la pieza mira hacia +Z**: es la fachada de un edificio, el lado de la pista de una grada o la entrada de una sala.
-- **Origen en el suelo** (y = 0), en el centro de la planta, salvo los módulos que se repiten, que lo tienen en su extremo izquierdo para encadenarlos sin cálculos.
-
-### Rutas y nombres
-- Circuitos: `public/assets/kit/<familia>/<pieza>.glb`, por ejemplo `kit/gradas/tramo_10m.glb`.
-- Paddock: `public/assets/paddock/<grupo>/<pieza>.glb`, con los grupos `exterior`, `interiores`, `muebles` y `escenas`.
-- Nombres en minúsculas, con guiones bajos y sin tildes. `_lo` es la versión ligera.
-- Manifiestos `public/assets/kit/manifest.json` y `public/assets/paddock/manifest.json`, con este formato por pieza:
-  ```json
-  "gradas/tramo_10m": { "glb": "gradas/tramo_10m.glb", "lo": "gradas/tramo_10m_lo.glb", "tam": [10, 9.5, 14], "tris": 2400, "kb": 38, "anclas": ["sig"], "version": 3 }
-  ```
-  El juego solo carga lo que figura en el manifiesto. Mientras una pieza no está, usa la provisional o lo que hay ahora (igual que funciona `landmarks/manifest.json`).
-
-### Materiales (por nombre, para que el código los cambie)
-| Material | Uso | Quién le da valor |
-|---|---|---|
-| `EQUIPO` | Partes con el color del equipo (garajes, hospitality, camiones, ropa de las salas) | El juego, según el equipo |
-| `EQUIPO_2` | Segundo color del equipo | El juego |
-| `CRISTAL` | Cristaleras, transparente y con reflejo | Fijo, de noche se enciende |
-| `RÓTULO_n` | Huecos para rótulos y publicidad, con UV de 0 a 1 en el hueco | El juego pinta la marca o el escudo |
-| `PÚBLICO` | Zona de asientos de las gradas | El sombreador de público actual |
-| `LUZ` | Focos y luces que se encienden de noche | El juego |
-| `PANTALLA` | Pantallas de TV o cronometraje | El juego (puede poner una textura viva) |
-| El resto | Hormigón, metal, blanco, madera, moqueta… con su color de fábrica | Fijo |
-
-En las piezas de circuito, además, cada vértice lleva el atributo **`_PAT`** con el dibujo que ya entiende el sombreador de `map3d.ts` (0 liso · 1 público · 2 cristal · 3 garaje · 4 rótulo · 5 fachada clásica · 6 muro cortina · 7 celosía · 8 cubierta · 9 hormigón · 10 foco). Así se mantienen el público de colores, los garajes con el color de cada equipo, los rótulos y las luces de noche sin rehacer el sombreador.
-
-### Anclas (objetos vacíos dentro del `.glb`)
-| Prefijo | Para qué | Ejemplo |
-|---|---|---|
-| `SIG` | Dónde se engancha el siguiente módulo de una fila | Final de un tramo de grada o de un garaje |
-| `PUERTA_<destino>` | Puerta que lleva a otra escena o sala | `PUERTA_interior_garaje` |
-| `USO_<objeto>` | Objeto que se toca y abre un menú | `USO_pizarra_reglajes`, `USO_mesa_planos`, `USO_atril` |
-| `SITIO_<acción>` | Dónde se coloca un personaje y qué hace allí | `SITIO_sentado`, `SITIO_de_pie`, `SITIO_mecanico`, `SITIO_periodista` |
-| `CAM_<nombre>` | Posición de cámara sugerida | `CAM_entrada` |
-| `COCHE_n` | Dónde va un coche (garajes) | `COCHE_1`, `COCHE_2` |
-
-### Suelo transitable (solo el paddock)
-Cada escena del paddock incluye un objeto **`NAV`**, una malla plana con el suelo por el que se puede andar. Gemini la convierte en la cuadrícula de 1 m de su navegación. No se dibuja.
-
-### Presupuestos
-| Tipo | Triángulos | Peso (Draco + WebP) |
-|---|---|---|
-| Módulo que se repite (tramo de grada, garaje, edificio de ciudad) | ≤ 3 000, y `_lo` ≤ 600 | ≤ 60 KB |
-| Edificio único (torre de control, hospitality, sala de prensa) | ≤ 15 000 | ≤ 250 KB |
-| Interior completo con sus muebles fijos | ≤ 40 000 | ≤ 600 KB |
-| Mueble u objeto suelto | ≤ 1 500 | ≤ 25 KB |
-| **Total de un circuito** (kit compartido más lo propio) | — | ≤ 2 MB extra |
-| **Total del paddock** (sin personajes) | — | ≤ 4 MB |
-
-Texturas: casi ninguna. El color va en el material y las sombras de contacto en los colores de vértice. Solo se usan texturas WebP de 512 px como máximo para rótulos o detalles imprescindibles.
 
 ---
 
@@ -142,12 +78,7 @@ Texturas: casi ninguna. El color va en el material y las sombras de contacto en 
 | P3. Interiores completos | ⏳ Pendiente | G | `public/assets/paddock/interiores/` |
 | P4. Escenas de fuera de temporada | ⏳ Pendiente | G | `public/assets/paddock/escenas/` |
 
-### Pedidos del paddock
-
-Gemini apunta aquí las piezas nuevas o los cambios que necesite, y Claude los marca cuando estén hechos.
-
-| Fecha | Pieza | Para qué | Estado |
-|---|---|---|---|
+---|---|---|---|
 | — | — | — | — |
 
 ---
@@ -283,5 +214,5 @@ Una escena por sala, de unos 20 × 15 m, con paredes, techo con hueco para la c�
 | La escala lateral exagerada de las vistas aéreas deforma los módulos | Desplazar los módulos sin estirarlos y, en vista aérea, usar `_lo` |
 | Las piezas nuevas no casan con el aspecto actual del sombreador | El atributo `_PAT` deja que el sombreador siga pintando el público, los garajes, los rótulos y las luces. Se ajusta con la grada antes de seguir |
 | La descarga crece demasiado | Presupuestos por pieza y por circuito, carga bajo demanda y caché del service worker |
-| Claude y Gemini tocan los mismos archivos | El reparto es claro: Gemini no toca `scripts/blender/` ni los `.glb`, y Claude no toca `src/paddock/`. Los cambios de contrato se hacen primero en este archivo |
+| Claude y Gemini tocan los mismos archivos | El reparto y la propiedad de cada archivo están en `CONTRATO-RECURSOS.md`, y los cambios de contrato van en un PR aparte que solo toca ese archivo |
 | Blender cambia de versión con pip | Fijar la versión en `scripts/blender/requirements.txt` (`bpy==5.3.0`) |
