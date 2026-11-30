@@ -363,6 +363,9 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
     };
     const pdk = asegurarEstadoPaddock(s);
     const momento = momentoDe(st, pdk);
+    const lluvia = (nextOl?.rain ?? 0) >= 0.45;
+    const ganadorRow = st.results.RACE?.[0];
+    const equipoGanador = ganadorRow ? DRIVERS[ganadorRow.id]?.team.id : undefined;
     const faltaPrensa = verificarFaltaPrensaJueves(s, momento);
     if (faltaPrensa.aplicada) saveSeason(s);
     const encuentros = encuentrosDe(s, momento, st.seed, TEAMS);
@@ -375,6 +378,10 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
         ordenConstructores,
         titulo: `Paddock 3D · ${def.gp.replace("Gran Premio de ", "GP de ")}`,
         hora,
+        momento,
+        lluvia,
+        equipoGanador,
+        semilla: st.seed,
         encuentros,
         dialogosUsados,
         avisoInicial: faltaPrensa.aplicada

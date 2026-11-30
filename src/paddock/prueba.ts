@@ -9,6 +9,7 @@ import type { CalidadPaddock, ControlEscena, EquipoPaddock, MetricasPaddock } fr
 import type { AnimacionPersonaje } from "./personajes";
 import type { PuertaMundo } from "./mundo";
 import type { AvisoSala3D } from "./interaccion";
+import type { MomentoFinDeSemana } from "./agenda";
 
 export interface OpcionesPruebaPaddock {
   equipos: EquipoPaddock[];
@@ -16,6 +17,10 @@ export interface OpcionesPruebaPaddock {
   ordenConstructores?: string[];
   titulo?: string;
   hora?: "dia" | "tarde" | "noche";
+  momento?: MomentoFinDeSemana;
+  lluvia?: boolean;
+  equipoGanador?: string;
+  semilla?: number;
   onVolver: () => void;
   /** Barra rápida opcional en la parte inferior (cuando se abre desde un fin de semana). */
   barraHtml?: () => string;
@@ -254,6 +259,10 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
     calidadInicial: 2,
     cantidadInicial: 40,
     hora: opts.hora ?? "dia",
+    momento: opts.momento ?? "jueves",
+    lluvia: !!opts.lluvia,
+    equipoGanador: opts.equipoGanador,
+    semilla: opts.semilla,
     onMetricas: pintarMetricas,
     obtenerAvisos: opts.obtenerAvisos,
     encuentros,
