@@ -173,7 +173,7 @@ Sacar cada panel de `hubs.ts`, que ahora tiene 919 líneas y mezcla pantallas, a
 | 1. Prueba técnica: escena, un avatar, ir donde tocas y cámara | ✅ Hecho | M | `src/paddock/escena.ts`, `navegacion.ts`, `personajes.ts`, `prueba.ts` |
 | 2. Recursos: personajes por piezas, animaciones y kit del paddock | ✅ Hecho | G | `scripts/prepara_personajes.py`, `public/assets/paddock/personajes/*`, licencias |
 | 3. El recinto: garajes, hospitalities, prensa, plaza y puertas a las salas | ✅ Hecho | G | `src/paddock/mundo.ts`, `data/paddock.json`, `interaccion.ts` |
-| 4. Interiores completos: prensa, garaje, hospitality, oficina y dirección de carrera | ⏳ Pendiente | G | `src/paddock/interiores/*.ts`, `data/interiores/*.json`, kit de interiores |
+| 4. Interiores completos: prensa, garaje, hospitality, oficina y dirección de carrera | ✅ Hecho | G | `src/paddock/interiores.ts`, `data/interiores.json`, navegación `NAV`, `MURO_frente`, coches en garaje |
 | 5. Encuentros: reglas puras, diálogos y consecuencias (rivales incluidos) | ✅ Hecho | G | `src/sim/encuentros.ts`, `src/paddock/dialogos.ts`, tests |
 | 6. Vida: rutinas según el momento del fin de semana y gente de ambiente | ✅ Hecho | M | `src/paddock/agenda.ts` |
 | 7. Carácter por circuito, hora, tiempo y sonido | ⏳ Pendiente | M | luz y cielo, monumentos, biomas, `audio.ts` |

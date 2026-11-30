@@ -210,7 +210,7 @@ export function crearInteraccionPaddock(opts: OpcionesInteraccion): ControlInter
 
     alCerrarSala() {
       capaEscena.classList.remove("pdk-blur");
-      bloqueadaHasta = performance.now() + 900;
+      bloqueadaHasta = performance.now() + 350;
       puertaObjetivo = null;
       encuentroObjetivo = null;
     },

@@ -5,7 +5,7 @@
 // y extrae las puertas interactivas desde las anclas PUERTA_* / USO_* del contrato (kit3d.ts).
 import * as THREE from "three";
 import paddockJson from "../../data/paddock.json";
-import { cargaPieza, clonaPieza, pintaEquipo, ancla, type Pieza } from "../ui/kit3d";
+import { cargaPieza, clonaPieza, equipo2, pintaEquipo, ancla, type Pieza } from "../ui/kit3d";
 import type { SalaId } from "../ui/salas/comun";
 import { bloquearPieza, type RejillaNav, type Punto2D } from "./navegacion";
 
@@ -126,7 +126,7 @@ export function construirPlanoRecinto(
       z: gCfg.z,
       rotY: gCfg.rotY,
       color: eq.color,
-      color2: eq.color2 ?? "#f4f4f4",
+      color2: eq.color2,
       equipoId: eq.id,
       equipoNombre: eq.nombre,
       esJugador: esJug,
@@ -177,7 +177,7 @@ export function construirPlanoRecinto(
       z: slot.z,
       rotY: slot.rotY,
       color: eq.color,
-      color2: eq.color2 ?? "#f4f4f4",
+      color2: eq.color2,
       equipoId: eq.id,
       equipoNombre: eq.nombre,
       esJugador: esJug,
@@ -218,7 +218,7 @@ export function construirPlanoRecinto(
       z: slot.z,
       rotY: slot.rotY,
       color: eq.color,
-      color2: eq.color2 ?? "#f4f4f4",
+      color2: eq.color2,
       equipoId: eq.id,
       equipoNombre: eq.nombre,
       esJugador: esJug,
@@ -559,7 +559,8 @@ export async function montarRecinto3D(
             colTmp.set(item.color ?? "#8a909b");
             inst.setColorAt(i, colTmp);
           } else if (esEquipo2) {
-            colTmp.set(item.color2 ?? "#f0f2f5");
+            if (item.color2) colTmp.set(item.color2);
+            else equipo2(item.color ?? "#8a909b", colTmp);
             inst.setColorAt(i, colTmp);
           }
         });

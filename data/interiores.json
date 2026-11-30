@@ -1,0 +1,182 @@
+{
+  "version": 1,
+  "nota": "Metadatos, etiquetas USO_, obstáculos de mobiliario y ocupación de los 6 interiores completos del paddock (Bloque 4 de PLAN-PADDOCK-3D.md).",
+  "puertaAInterior": {
+    "PUERTA_garaje": "garaje",
+    "PUERTA_hospitality_baja": "hospitality_baja",
+    "PUERTA_hospitality_terraza": "hospitality_terraza",
+    "PUERTA_oficina_tecnica": "oficina_tecnica",
+    "PUERTA_sala_prensa": "sala_prensa",
+    "PUERTA_direccion_carrera": "direccion_carrera"
+  },
+  "salas": {
+    "garaje": {
+      "clave": "interiores/garaje",
+      "titulo": "Tu garaje",
+      "subtitulo": "Box del equipo · Coches y reglajes",
+      "salaBase": "garaje",
+      "tieneMuroFrente": true,
+      "puertaEntrada": "PUERTA_paddock",
+      "umbralEntrada": [0, -5.8],
+      "camara": { "objetivo": [0, 0.5], "distancia": 19, "minDist": 8, "maxDist": 28, "azimut": 0.16, "inclinacion": 0.78 },
+      "maxNpcsPorCalidad": [6, 8, 10],
+      "usos": {
+        "USO_coche": { "etiqueta": "Sesión", "icono": "🏎️", "sala": "garaje", "seccion": "coche", "altura": 1.6 },
+        "USO_pizarra_reglajes": { "etiqueta": "Reglajes", "icono": "🔧", "sala": "garaje", "seccion": "pizarra_reglajes", "altura": 2.1 },
+        "USO_carro_neumaticos": { "etiqueta": "Neumáticos", "icono": "🛞", "sala": "garaje", "seccion": "carro_neumaticos", "altura": 1.7 },
+        "USO_banco_motores": { "etiqueta": "Motor (UP)", "icono": "⚙️", "sala": "garaje", "seccion": "banco_motores", "altura": 1.8 },
+        "USO_pantallas_muro": { "etiqueta": "Tandas e ingenieros", "icono": "📊", "sala": "garaje", "seccion": "pantallas_muro", "altura": 1.9 }
+      },
+      "puertas": {
+        "PUERTA_paddock": { "destino": "paddock", "etiqueta": "Salir al paddock", "icono": "🚪", "altura": 2.6 }
+      },
+      "obstaculos": [
+        [-6.1, -1.1, -3.9, 4.1],
+        [3.9, -1.1, 6.1, 4.1],
+        [-8.8, -6.4, -8.2, -4.6],
+        [-4.0, -6.9, -1.0, -6.1],
+        [2.1, -6.9, 3.9, -6.1],
+        [8.0, -5.5, 9.0, -3.5],
+        [-9.4, -2.0, -8.6, 4.0],
+        [8.7, -2.6, 9.7, 3.4],
+        [-7.6, -7.25, -4.6, -6.65],
+        [4.6, -7.25, 7.8, -6.65]
+      ]
+    },
+    "hospitality_baja": {
+      "clave": "interiores/hospitality_baja",
+      "titulo": "Hospitality · Planta baja",
+      "subtitulo": "Pilotos, trofeos y reuniones",
+      "salaBase": "hospitality",
+      "tieneMuroFrente": true,
+      "puertaEntrada": "PUERTA_paddock",
+      "umbralEntrada": [0, 4.8],
+      "camara": { "objetivo": [0, 0], "distancia": 17, "minDist": 7, "maxDist": 26, "azimut": 0.14, "inclinacion": 0.78 },
+      "maxNpcsPorCalidad": [6, 10, 14],
+      "usos": {
+        "USO_mesa_reunion": { "etiqueta": "Pilotos y moral", "icono": "👥", "sala": "hospitality", "seccion": "mesa_reunion", "altura": 1.4 },
+        "USO_vitrina_trofeos": { "etiqueta": "Trofeos e hitos", "icono": "🏆", "sala": "hospitality", "seccion": "vitrina_trofeos", "altura": 2.2 }
+      },
+      "puertas": {
+        "PUERTA_paddock": { "destino": "paddock", "etiqueta": "Salir al paddock", "icono": "🚪", "altura": 2.4 },
+        "PUERTA_hospitality_terraza": { "destino": "hospitality_terraza", "etiqueta": "Subir a la terraza", "icono": "⬆️", "altura": 2.4 }
+      },
+      "obstaculos": [
+        [-1.55, 3.2, 1.55, 4.0],
+        [-7.55, -5.8, -3.45, -3.85],
+        [-6.8, -0.8, -5.2, 0.8],
+        [-3.3, -2.3, -1.7, -0.7],
+        [0.7, -0.3, 2.3, 1.3],
+        [-8.7, 2.3, -8.1, 4.7],
+        [5.0, -4.15, 7.4, -3.05],
+        [5.4, 2.25, 7.6, 4.05]
+      ]
+    },
+    "hospitality_terraza": {
+      "clave": "interiores/hospitality_terraza",
+      "titulo": "Hospitality · Terraza",
+      "subtitulo": "Comedor superior y terraza panorámica",
+      "salaBase": "hospitality",
+      "tieneMuroFrente": false,
+      "puertaEntrada": "PUERTA_hospitality_baja",
+      "umbralEntrada": [-6.0, -3.5],
+      "camara": { "objetivo": [0, 0.5], "distancia": 18, "minDist": 7, "maxDist": 27, "azimut": 0.14, "inclinacion": 0.76 },
+      "maxNpcsPorCalidad": [6, 12, 16],
+      "usos": {},
+      "puertas": {
+        "PUERTA_hospitality_baja": { "destino": "hospitality_baja", "etiqueta": "Bajar a planta baja", "icono": "⬇️", "altura": 2.0 }
+      },
+      "obstaculos": [
+        [-6.3, 2.2, -4.7, 3.8],
+        [-2.3, 2.2, -0.7, 3.8],
+        [1.7, 2.2, 3.3, 3.8],
+        [5.7, 2.2, 7.3, 3.8],
+        [-5.8, -4.0, -4.2, -2.4],
+        [-1.2, -3.75, 1.2, -2.65],
+        [4.2, -4.0, 5.8, -2.4],
+        [-2.5, -5.9, 2.5, -5.2],
+        [-4.3, 5.25, -2.7, 5.75],
+        [2.7, 5.25, 4.3, 5.75]
+      ]
+    },
+    "oficina_tecnica": {
+      "clave": "interiores/oficina_tecnica",
+      "titulo": "Oficina técnica",
+      "subtitulo": "Desarrollo de piezas y túnel de viento",
+      "salaBase": "oficina",
+      "tieneMuroFrente": true,
+      "puertaEntrada": "PUERTA_paddock",
+      "umbralEntrada": [-3.0, 2.8],
+      "camara": { "objetivo": [0, 0], "distancia": 14, "minDist": 6, "maxDist": 22, "azimut": 0.12, "inclinacion": 0.78 },
+      "maxNpcsPorCalidad": [3, 3, 3],
+      "usos": {
+        "USO_mesa_planos": { "etiqueta": "Desarrollo", "icono": "📐", "sala": "oficina", "seccion": "mesa_planos", "altura": 1.5 },
+        "USO_tunel_viento": { "etiqueta": "Túnel y paquete", "icono": "🌬️", "sala": "oficina", "seccion": "tunel_viento", "altura": 2.2 }
+      },
+      "puertas": {
+        "PUERTA_paddock": { "destino": "paddock", "etiqueta": "Salir al paddock", "icono": "🚪", "altura": 2.3 }
+      },
+      "obstaculos": [
+        [-2.7, -0.7, -0.3, 0.7],
+        [1.6, -3.8, 5.4, -3.1],
+        [6.0, -3.6, 6.6, -3.0],
+        [-5.9, -3.7, -4.1, -2.9],
+        [-6.4, 3.0, -3.8, 3.8],
+        [0.6, 3.0, 3.2, 3.8],
+        [4.9, 1.8, 6.3, 2.6],
+        [6.35, 1.6, 6.8, 3.4]
+      ]
+    },
+    "sala_prensa": {
+      "clave": "interiores/sala_prensa",
+      "titulo": "Sala de prensa · FIA",
+      "subtitulo": "Rueda de prensa y portadas",
+      "salaBase": "prensa",
+      "tieneMuroFrente": true,
+      "puertaEntrada": "PUERTA_paddock",
+      "umbralEntrada": [5.5, 4.9],
+      "camara": { "objetivo": [0, -0.5], "distancia": 17, "minDist": 7, "maxDist": 26, "azimut": 0.12, "inclinacion": 0.76 },
+      "maxNpcsPorCalidad": [8, 16, 24],
+      "usos": {
+        "USO_atril": { "etiqueta": "Rueda de prensa", "icono": "🎙️", "sala": "prensa", "seccion": "atril", "altura": 1.9 },
+        "USO_expositor_portadas": { "etiqueta": "Portadas y noticias", "icono": "📰", "sala": "prensa", "seccion": "expositor_portadas", "altura": 2.1 }
+      },
+      "puertas": {
+        "PUERTA_paddock": { "destino": "paddock", "etiqueta": "Salir al paddock", "icono": "🚪", "altura": 2.4 }
+      },
+      "obstaculos": [
+        [-2.25, -4.8, 2.25, -4.0],
+        [-5.6, -1.35, -0.45, 3.55],
+        [0.45, -1.35, 5.6, 3.55],
+        [-5.8, 4.3, -5.2, 4.9],
+        [-0.3, 4.3, 0.3, 4.9],
+        [5.2, 4.3, 5.8, 4.9],
+        [-3.8, 5.15, -2.2, 5.75]
+      ]
+    },
+    "direccion_carrera": {
+      "clave": "interiores/direccion_carrera",
+      "titulo": "Dirección de carrera",
+      "subtitulo": "Comisarios, sanciones y parrilla",
+      "salaBase": "direccion",
+      "tieneMuroFrente": true,
+      "puertaEntrada": "PUERTA_paddock",
+      "umbralEntrada": [0, 3.8],
+      "camara": { "objetivo": [0, -0.5], "distancia": 13.5, "minDist": 6, "maxDist": 21, "azimut": 0.12, "inclinacion": 0.78 },
+      "maxNpcsPorCalidad": [3, 3, 3],
+      "usos": {
+        "USO_mesa_comisarios": { "etiqueta": "Sanciones", "icono": "⚖️", "sala": "direccion", "seccion": "mesa_comisarios", "altura": 1.6 },
+        "USO_parrilla": { "etiqueta": "Parrilla de salida", "icono": "🏁", "sala": "direccion", "seccion": "parrilla", "altura": 2.1 }
+      },
+      "puertas": {
+        "PUERTA_paddock": { "destino": "paddock", "etiqueta": "Salir al paddock", "icono": "🚪", "altura": 2.3 }
+      },
+      "obstaculos": [
+        [-1.8, -2.45, 1.8, -1.55],
+        [-4.5, -4.85, 4.5, -4.25],
+        [5.1, -3.7, 5.8, -1.5],
+        [-5.8, 2.6, -5.3, 4.8]
+      ]
+    }
+  }
+}

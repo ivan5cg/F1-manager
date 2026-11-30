@@ -17,6 +17,14 @@ import {
 } from "./mundo";
 import { crearInteraccionPaddock, type AvisoSala3D, type ControlInteraccion } from "./interaccion";
 import { PlanificadorAgenda, type MomentoFinDeSemana } from "./agenda";
+import { esc } from "../ui/common";
+import {
+  interiorDesdePuerta,
+  montarInterior3D,
+  type InteriorId,
+  type InteriorMontado,
+  type PuntoInteractivoInterior,
+} from "./interiores";
 
 export type CalidadPaddock = 0 | 1 | 2;
 
@@ -65,6 +73,8 @@ export interface OpcionesEscena {
   obtenerAvisos?: () => Partial<Record<SalaId, AvisoSala3D>>;
   encuentros?: Encuentro[];
   onAbrirPuerta?: (puerta: PuertaMundo) => void;
+  onAbrirUso?: (sala: SalaId, seccion: string, etiqueta: string) => void;
+  onCambioEscena?: (interiorId: InteriorId | null, titulo: string | null) => void;
   onAbrirEncuentro?: (enc: Encuentro) => void;
   onAsomarseGaraje?: (equipoId: string, equipoNombre: string) => void;
   onAviso?: (texto: string) => void;
@@ -75,13 +85,16 @@ export interface ControlEscena {
   fijarCantidad(n: number): void;
   centrarAvatar(): void;
   irA(destino: Punto2D): Punto2D[];
+  entrarInterior(id: InteriorId): Promise<void>;
+  salirAlPaddock(): Promise<void>;
+  interiorActual(): InteriorId | null;
   fijarModoMuestra(on: boolean, anim?: AnimacionPersonaje): void;
   fijarAnimacionMuestra(anim: AnimacionPersonaje): void;
   fijarAmbiente(momento: MomentoFinDeSemana, lluvia: boolean, equipoGanador?: string): void;
   fijarEncuentros(encuentros: Encuentro[]): void;
   refrescarAvisos(): void;
   alCerrarSala(): void;
-  estado(): { calidad: CalidadPaddock; cantidad: number; seguir: boolean; avatar: Punto2D };
+  estado(): { calidad: CalidadPaddock; cantidad: number; seguir: boolean; avatar: Punto2D; interior: InteriorId | null };
   dispose(): void;
 }
 
@@ -233,6 +246,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
         const pmrem = new THREE.PMREMGenerator(renderer);
         envRT = pmrem.fromEquirectangular(tex);
         scene.environment = envRT.texture;
+        if (interiorActivo && calidad >= 1) interiorActivo.aplicarCalidad(calidad, envRT.texture);
         tex.dispose();
         pmrem.dispose();
       },
@@ -329,10 +343,11 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
       lineaCamino.visible = false;
       return;
     }
+    const avatarAct = interiorActivo ? interiorActivo.personajes.avatar : personajes.avatar;
     const fin = camino[camino.length - 1];
     destinoGrupo.position.set(fin.x, 0, fin.z);
     destinoGrupo.visible = true;
-    const pts = [new THREE.Vector3(personajes.avatar.pos.x, 0.12, personajes.avatar.pos.z)];
+    const pts = [new THREE.Vector3(avatarAct.pos.x, 0.12, avatarAct.pos.z)];
     for (const p of camino) pts.push(new THREE.Vector3(p.x, 0.12, p.z));
     lineaCamino.geometry.dispose();
     lineaCamino.geometry = new THREE.BufferGeometry().setFromPoints(pts);
@@ -384,6 +399,191 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     interaccion?.fijarEncuentros(lista);
   };
 
+  // 7b. Gestor de interiores 3D (Bloque 4): carga bajo demanda, exterior congelado en memoria y fundido < 1 s
+  let interiorActivo: InteriorMontado | null = null;
+  const interioresCache = new Map<InteriorId, InteriorMontado>();
+  let enTransicion = false;
+  let camExteriorGuardada: { objetivo: Punto2D; distancia: number; azimut: number; inclinacion: number; seguir: boolean } | null = null;
+  let puntoInteriorObjetivo: PuntoInteractivoInterior | null = null;
+  let interiorBloqueadoHasta = 0;
+  const ultimoToqueInt = new Map<string, number>();
+  const chipsInterior = new Map<string, HTMLButtonElement>();
+  const v3Int = new THREE.Vector3();
+
+  const fadeEl = document.createElement("div");
+  fadeEl.className = "pdk-fade";
+  contenedor.appendChild(fadeEl);
+
+  let capaInteriorPins: HTMLDivElement | null = null;
+  if (opts.capaRotulos) {
+    capaInteriorPins = document.createElement("div");
+    capaInteriorPins.className = "pdk-pins-int";
+    capaInteriorPins.hidden = true;
+    opts.capaRotulos.parentElement?.insertBefore(capaInteriorPins, opts.capaRotulos.nextSibling);
+  }
+
+  const esperarMs = (ms: number) => new Promise<void>((res) => window.setTimeout(res, ms));
+
+  const activarPuntoInterior = (p: PuntoInteractivoInterior) => {
+    if (performance.now() < interiorBloqueadoHasta) return;
+    interiorBloqueadoHasta = performance.now() + 600;
+    puntoInteriorObjetivo = null;
+    mostrarCamino([]);
+    if (p.tipo === "puerta" && p.destino) {
+      if (p.destino === "paddock") void salirAlPaddock();
+      else void entrarInterior(p.destino, interiorActivo?.id ?? "paddock");
+    } else if (p.tipo === "uso" && p.sala && p.seccion) {
+      if (opts.onAbrirUso) {
+        opts.onAbrirUso(p.sala, p.seccion, p.etiqueta);
+      } else {
+        opts.onAviso?.(`${p.icono} ${p.etiqueta}`);
+      }
+    }
+  };
+
+  const reconstruirChipsInterior = (montado: InteriorMontado | null) => {
+    if (!capaInteriorPins) return;
+    capaInteriorPins.innerHTML = "";
+    chipsInterior.clear();
+    if (!montado) {
+      capaInteriorPins.hidden = true;
+      return;
+    }
+    capaInteriorPins.hidden = false;
+    for (const p of montado.puntos) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = p.tipo === "puerta" ? "pdk-pin puerta-int" : "pdk-pin uso";
+      btn.style.setProperty("--pin-col", p.color);
+      btn.dataset.intPin = p.id;
+      btn.innerHTML = `<span class="ico">${p.icono}</span><span class="nm">${esc(p.etiqueta)}</span>`;
+      btn.onclick = (ev) => {
+        ev.stopPropagation();
+        const ahora = performance.now();
+        const prev = ultimoToqueInt.get(p.id) ?? 0;
+        ultimoToqueInt.set(p.id, ahora);
+        if (ahora - prev < 420) {
+          activarPuntoInterior(p);
+          return;
+        }
+        const av = montado.personajes.avatar.pos;
+        if (Math.hypot(av.x - p.umbral.x, av.z - p.umbral.z) <= 1.8) {
+          activarPuntoInterior(p);
+          return;
+        }
+        puntoInteriorObjetivo = p;
+        const c = montado.personajes.irA(p.umbral);
+        mostrarCamino(c);
+        camState.seguir = true;
+      };
+      capaInteriorPins.appendChild(btn);
+      chipsInterior.set(p.id, btn);
+    }
+  };
+
+  const entrarInterior = async (id: InteriorId, desde: "paddock" | InteriorId = "paddock") => {
+    if (!vivo || enTransicion) return;
+    enTransicion = true;
+    puntoInteriorObjetivo = null;
+    mostrarCamino([]);
+    fadeEl.classList.add("on");
+
+    const fadeP = esperarMs(220);
+    let montado = interioresCache.get(id) ?? null;
+    if (!montado) {
+      montado = await montarInterior3D({
+        id,
+        equipoJugador: miEquipo,
+        calidad,
+        envTex: envRT?.texture ?? null,
+        semilla: semillaEscena,
+        desde,
+        estaVivo: () => vivo,
+      });
+      if (montado && vivo) interioresCache.set(id, montado);
+    }
+    await fadeP;
+
+    if (!vivo) return;
+    if (!montado) {
+      fadeEl.classList.remove("on");
+      enTransicion = false;
+      opts.onAviso?.("No se pudo cargar el interior de la sala.");
+      return;
+    }
+
+    if (!interiorActivo) {
+      // Congelar estado de cámara exterior al entrar por primera vez
+      camExteriorGuardada = {
+        objetivo: { x: camState.objetivo.x, z: camState.objetivo.z },
+        distancia: camState.distancia,
+        azimut: camState.azimut,
+        inclinacion: camState.inclinacion,
+        seguir: camState.seguir,
+      };
+    }
+
+    montado.situarEnEntrada(desde);
+    montado.aplicarCalidad(calidad, envRT?.texture ?? null);
+
+    // Mover indicadores de destino a la escena interior (el exterior queda congelado)
+    montado.scene.add(destinoGrupo);
+    montado.scene.add(lineaCamino);
+
+    interiorActivo = montado;
+    const factorPortrait = camera.aspect < 1 ? Math.min(2.25, 1.08 / Math.max(0.45, camera.aspect)) : 1;
+    camState.objetivo.set(montado.camaraInicial.objetivo.x, 0, montado.camaraInicial.objetivo.z);
+    camState.distancia = montado.camaraInicial.distancia * factorPortrait;
+    camState.azimut = montado.camaraInicial.azimut;
+    camState.inclinacion = montado.camaraInicial.inclinacion;
+    camState.seguir = false;
+    actualizarCamara();
+    montado.actualizarMuroFrente(camera.position);
+
+    if (opts.capaRotulos) opts.capaRotulos.hidden = true;
+    reconstruirChipsInterior(montado);
+    interiorBloqueadoHasta = performance.now() + 400;
+    opts.onCambioEscena?.(id, montado.config.titulo);
+
+    requestAnimationFrame(() => {
+      fadeEl.classList.remove("on");
+      enTransicion = false;
+    });
+  };
+
+  const salirAlPaddock = async () => {
+    if (!vivo || enTransicion || !interiorActivo) return;
+    enTransicion = true;
+    puntoInteriorObjetivo = null;
+    mostrarCamino([]);
+    fadeEl.classList.add("on");
+    await esperarMs(220);
+    if (!vivo) return;
+
+    scene.add(destinoGrupo);
+    scene.add(lineaCamino);
+    interiorActivo = null;
+
+    reconstruirChipsInterior(null);
+    if (opts.capaRotulos) opts.capaRotulos.hidden = false;
+    if (camExteriorGuardada) {
+      camState.objetivo.set(camExteriorGuardada.objetivo.x, 0, camExteriorGuardada.objetivo.z);
+      camState.distancia = camExteriorGuardada.distancia;
+      camState.azimut = camExteriorGuardada.azimut;
+      camState.inclinacion = camExteriorGuardada.inclinacion;
+      camState.seguir = camExteriorGuardada.seguir;
+      camExteriorGuardada = null;
+    }
+    actualizarCamara();
+    interaccion?.alCerrarSala();
+    opts.onCambioEscena?.(null, null);
+
+    requestAnimationFrame(() => {
+      fadeEl.classList.remove("on");
+      enTransicion = false;
+    });
+  };
+
   if (opts.capaRotulos) {
     interaccion = crearInteraccionPaddock({
       capaRotulos: opts.capaRotulos,
@@ -397,7 +597,15 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
         mostrarCamino(camino);
         camState.seguir = true;
       },
-      onAbrirPuerta: (puerta) => opts.onAbrirPuerta?.(puerta),
+      onAbrirPuerta: (puerta) => {
+        const destInt = interiorDesdePuerta(puerta.ancla);
+        if (destInt) {
+          interaccion?.alCerrarSala();
+          void entrarInterior(destInt, "paddock");
+          return;
+        }
+        opts.onAbrirPuerta?.(puerta);
+      },
       onAbrirEncuentro: (enc) => {
         personajes.iniciarCharlaEncuentro(enc.id);
         opts.onAbrirEncuentro?.(enc);
@@ -427,6 +635,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     aplicarSombrasEdificios(shadows);
     if (q >= 1) asegurarEnvHdr();
     else scene.environment = null;
+    if (interiorActivo) interiorActivo.aplicarCalidad(q, q >= 1 ? (envRT?.texture ?? null) : null);
     redimensionar();
   };
 
@@ -458,10 +667,24 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   let lastMidY = 0;
 
   const clampObjetivo = () => {
+    if (interiorActivo) {
+      const lim = interiorActivo.limites;
+      camState.objetivo.x = Math.max(lim.minX + 1, Math.min(lim.maxX - 1, camState.objetivo.x));
+      camState.objetivo.z = Math.max(lim.minZ + 1, Math.min(lim.maxZ - 1, camState.objetivo.z));
+      return;
+    }
     const mx = RECINTO_ANCHO / 2 - 8;
     const mz = RECINTO_FONDO / 2 - 8;
     camState.objetivo.x = Math.max(-mx, Math.min(mx, camState.objetivo.x));
     camState.objetivo.z = Math.max(-mz, Math.min(mz, camState.objetivo.z));
+  };
+
+  const clampDistancia = (d: number) => {
+    if (interiorActivo) {
+      const fp = camera.aspect < 1 ? Math.min(2.25, 1.08 / Math.max(0.45, camera.aspect)) : 1;
+      return Math.max(interiorActivo.camaraInicial.minDist, Math.min(interiorActivo.camaraInicial.maxDist * fp, d));
+    }
+    return Math.max(13, Math.min(95, d));
   };
 
   const panPantalla = (dxPx: number, dyPx: number) => {
@@ -518,7 +741,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
       const midX = (a.x + b.x) / 2;
       const midY = (a.y + b.y) / 2;
       if (lastPinchDist > 10 && dist > 10) {
-        camState.distancia = Math.max(13, Math.min(95, camState.distancia * (lastPinchDist / dist)));
+        camState.distancia = clampDistancia(camState.distancia * (lastPinchDist / dist));
       }
       let dAng = ang - lastPinchAngle;
       while (dAng > Math.PI) dAng -= Math.PI * 2;
@@ -541,7 +764,31 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
       raycaster.setFromCamera(ndc, camera);
       if (raycaster.ray.intersectPlane(planoSuelo, hitPt)) {
         const pt = { x: hitPt.x, z: hitPt.z };
-        if (!interaccion?.probarToqueEnSuelo(pt, personajes.avatar.pos)) {
+        if (interiorActivo) {
+          // Comprobar si tocó cerca de un USO_ o PUERTA_ interior
+          const av = interiorActivo.personajes.avatar.pos;
+          let tocado: PuntoInteractivoInterior | null = null;
+          for (const p of interiorActivo.puntos) {
+            if (Math.hypot(pt.x - p.pos.x, pt.z - p.pos.z) < 1.7 || Math.hypot(pt.x - p.umbral.x, pt.z - p.umbral.z) < 1.4) {
+              tocado = p;
+              break;
+            }
+          }
+          if (tocado) {
+            if (Math.hypot(av.x - tocado.umbral.x, av.z - tocado.umbral.z) <= 2.2) {
+              activarPuntoInterior(tocado);
+            } else {
+              puntoInteriorObjetivo = tocado;
+              mostrarCamino(interiorActivo.personajes.irA(tocado.umbral));
+              camState.seguir = true;
+            }
+          } else {
+            puntoInteriorObjetivo = null;
+            const camino = interiorActivo.personajes.irA(pt);
+            mostrarCamino(camino);
+            camState.seguir = true;
+          }
+        } else if (!interaccion?.probarToqueEnSuelo(pt, personajes.avatar.pos)) {
           const camino = personajes.irA(pt);
           mostrarCamino(camino);
           camState.seguir = true;
@@ -555,7 +802,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   const onWheel = (e: WheelEvent) => {
     e.preventDefault();
     const k = e.deltaY > 0 ? 1.1 : 0.91;
-    camState.distancia = Math.max(13, Math.min(95, camState.distancia * k));
+    camState.distancia = clampDistancia(camState.distancia * k);
   };
 
   const onContext = (e: MouseEvent) => e.preventDefault();
@@ -587,6 +834,10 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     dom.removeEventListener("wheel", onWheel);
     dom.removeEventListener("contextmenu", onContext);
     interaccion?.dispose();
+    for (const m of interioresCache.values()) m.dispose();
+    interioresCache.clear();
+    capaInteriorPins?.remove();
+    fadeEl.remove();
     recinto?.dispose();
     personajes.dispose();
     sueloGeo.dispose();
@@ -616,30 +867,69 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     if (dts.length > 60) dts.shift();
 
     // Seguimiento suave del avatar cuando está activo
+    const gestorActivo = interiorActivo ? interiorActivo.personajes : personajes;
     if (camState.seguir) {
       const k = 1 - Math.exp(-dt * 4.5);
-      camState.objetivo.x += (personajes.avatar.pos.x - camState.objetivo.x) * k;
-      camState.objetivo.z += (personajes.avatar.pos.z - camState.objetivo.z) * k;
+      camState.objetivo.x += (gestorActivo.avatar.pos.x - camState.objetivo.x) * k;
+      camState.objetivo.z += (gestorActivo.avatar.pos.z - camState.objetivo.z) * k;
       clampObjetivo();
     }
     actualizarCamara();
-
-    // Centrar el volumen de sombras cerca de la cámara para mantener nitidez en q1/q2
-    if (sol.castShadow) {
-      sol.target.position.set(camState.objetivo.x, 0, camState.objetivo.z);
-      sol.position.set(camState.objetivo.x + 55, 82, camState.objetivo.z + 48);
-    }
 
     camera.updateMatrixWorld();
     projScreen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     frustum.setFromProjectionMatrix(projScreen);
 
-    personajes.actualizar(dt, camera, frustum, modoMuestra);
-    interaccion?.actualizar(camera, personajes.avatar.pos, contenedor.clientWidth, contenedor.clientHeight);
+    if (interiorActivo) {
+      interiorActivo.actualizarMuroFrente(camera.position);
+      interiorActivo.personajes.actualizar(dt, camera, frustum, false);
+
+      // Comprobar llegada a USO_ o PUERTA_ interior
+      if (puntoInteriorObjetivo && now >= interiorBloqueadoHasta) {
+        const av = interiorActivo.personajes.avatar.pos;
+        if (Math.hypot(av.x - puntoInteriorObjetivo.umbral.x, av.z - puntoInteriorObjetivo.umbral.z) <= 1.8) {
+          activarPuntoInterior(puntoInteriorObjetivo);
+        }
+      }
+
+      // Proyectar rótulos de USO_ y PUERTA_ del interior
+      if (capaInteriorPins && interiorActivo) {
+        const ancho = contenedor.clientWidth;
+        const alto = contenedor.clientHeight;
+        for (const p of interiorActivo.puntos) {
+          const btn = chipsInterior.get(p.id);
+          if (!btn) continue;
+          v3Int.set(p.pos.x, p.altura, p.pos.z);
+          v3Int.project(camera);
+          if (v3Int.z < -1 || v3Int.z > 1) {
+            btn.style.display = "none";
+            continue;
+          }
+          const sx = (v3Int.x * 0.5 + 0.5) * ancho;
+          const sy = (-v3Int.y * 0.5 + 0.5) * alto;
+          if (sx < -60 || sx > ancho + 60 || sy < 52 || sy > alto - 40) {
+            btn.style.display = "none";
+            continue;
+          }
+          const sxClamped = Math.max(72, Math.min(ancho - 72, sx));
+          const syClamped = Math.max(80, sy);
+          btn.style.display = "";
+          btn.style.transform = `translate3d(${sxClamped.toFixed(1)}px, ${syClamped.toFixed(1)}px, 0) translate(-50%, -100%)`;
+        }
+      }
+    } else {
+      // Centrar el volumen de sombras cerca de la cámara para mantener nitidez en q1/q2
+      if (sol.castShadow) {
+        sol.target.position.set(camState.objetivo.x, 0, camState.objetivo.z);
+        sol.position.set(camState.objetivo.x + 55, 82, camState.objetivo.z + 48);
+      }
+      personajes.actualizar(dt, camera, frustum, modoMuestra);
+      interaccion?.actualizar(camera, personajes.avatar.pos, contenedor.clientWidth, contenedor.clientHeight);
+    }
 
     // Animar el marcador de destino y ocultarlo cuando el avatar llega
     if (destinoGrupo.visible) {
-      if (personajes.avatar.camino.length === 0) {
+      if (gestorActivo.avatar.camino.length === 0) {
         destinoGrupo.visible = false;
         lineaCamino.visible = false;
       } else {
@@ -649,14 +939,14 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
       }
     }
 
-    renderer.render(scene, camera);
+    renderer.render(interiorActivo ? interiorActivo.scene : scene, camera);
 
     if (opts.onMetricas && now - lastReport >= 250) {
       lastReport = now;
       const sum = dts.reduce((a, b) => a + b, 0);
       const avgDt = sum / dts.length;
       const maxDt = Math.max(...dts);
-      const st = personajes.estadisticas();
+      const st = gestorActivo.estadisticas();
       const mem = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory;
       opts.onMetricas({
         fps: Math.round(1 / dt),
@@ -694,10 +984,20 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
       camState.seguir = true;
     },
     irA(destino) {
-      const c = personajes.irA(destino);
+      const g = interiorActivo ? interiorActivo.personajes : personajes;
+      const c = g.irA(destino);
       mostrarCamino(c);
       camState.seguir = true;
       return c;
+    },
+    entrarInterior(id) {
+      return entrarInterior(id, interiorActivo?.id ?? "paddock");
+    },
+    salirAlPaddock() {
+      return salirAlPaddock();
+    },
+    interiorActual() {
+      return interiorActivo?.id ?? null;
     },
     fijarModoMuestra(on, anim) {
       modoMuestra = on;
@@ -737,13 +1037,16 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     },
     alCerrarSala() {
       interaccion?.alCerrarSala();
+      interiorBloqueadoHasta = performance.now() + 500;
     },
     estado() {
+      const av = interiorActivo ? interiorActivo.personajes.avatar.pos : personajes.avatar.pos;
       return {
         calidad,
         cantidad,
         seguir: camState.seguir,
-        avatar: { x: personajes.avatar.pos.x, z: personajes.avatar.pos.z },
+        avatar: { x: av.x, z: av.z },
+        interior: interiorActivo?.id ?? null,
       };
     },
     dispose,
