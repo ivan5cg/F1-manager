@@ -62,7 +62,7 @@ Capturas de Spielberg, Barcelona, Mónaco, Las Vegas y Monza en vistas aérea, m
 | Bloque | Estado | Tamaño | Alcance |
 |---|---|---|---|
 | 0. Infraestructura: librería, exportación, sombras precalculadas, muestras, comprobación, manifiestos y piezas provisionales | ✅ Hecho | M | `scripts/blender/kit.py`, `construye.py`, `comprueba.py`, `public/assets/kit/`, `public/assets/paddock/` |
-| 1. Gradas: tramos, extremos, tejados y estilos | ⏳ Pendiente | G | `scripts/blender/gradas.py`, `map3d.ts` |
+| 1. Gradas: tramos, extremos, tejados y estilos | ✅ Hecho | G | `scripts/blender/gradas.py`, `map3d.ts` |
 | 2. Edificio de boxes, torre de control y zona de equipos (compartido con el paddock) | ⏳ Pendiente | G | `scripts/blender/boxes.py`, `map3d.ts` |
 | 3. Edificios de ciudad por estilo | ⏳ Pendiente | G | `scripts/blender/ciudad.py`, `map3d.ts` (`cityMat` y manzanas) |
 | 4. Objetos de pista | ⏳ Pendiente | M | `scripts/blender/pista.py`, `map3d.ts`, `trackKit.ts` |
@@ -120,7 +120,23 @@ Objetivo: que fabricar una pieza nueva sea escribir solo su forma, y que Gemini 
 
 **Hecho cuando** `construye.py` genera las provisionales, `comprueba.py` las da por buenas, el juego no cambia y Gemini tiene las rutas.
 
-## Bloque 1 · Gradas (G)
+## Bloque 1 · Gradas (G) ✅
+
+**Hecho (30-11-2026).** Lo que hay:
+- `scripts/blender/gradas.py`: **cuatro estilos** de tramo de 10 m más dos extremos, con tres niveles de detalle.
+  - **Moderna:** cubierta en voladizo colgada de mástiles con tirantes, galería acristalada detrás y bocas de acceso.
+  - **Clásica:** tejado de chapa a un agua sobre las filas de atrás, apoyado en columnas con jabalcones.
+  - **Temporal:** graderío de andamio con valla de publicidad, lona trasera y banderines.
+  - **Principal:** dos anfiteatros con palcos acristalados en medio (el sombreador les pone interior) y una gran cubierta con cerchas y focos.
+  - **Extremos:** de hormigón (con torre y escalera) y de tubo.
+- `map3d.ts`: `loadTrackEnv` precarga las piezas (6 s como mucho; si no llegan, sale lo de siempre). `kitPut` las convierte en triángulos del `propBuilder`: el público, los rótulos, el color de cada grada, el detalle por distancia y la escala de maqueta funcionan igual que antes. Sirve para las gradas procedurales y para las de OpenStreetMap; la de OSM más cercana a la meta pasa a ser la principal.
+- `trackVisuals.ts`: campo `gradas` por circuito. Son «moderna» Shanghái, Sepang, Baréin, Lusail, Yas Marina, Austin y Madrid; los urbanos siempre «temporal»; el resto, «clásica».
+- **Coste:** lo que se dibuja siempre sube alrededor de un 15 % (Spielberg pasa de 14 850 a 17 666 triángulos). El detalle de cerca (nivel 1) y el fino (nivel 2, solo con calidad 2 o 3) solo se dibujan en los tramos cercanos a la cámara. En total, el decorado de Spielberg pasa de 21 182 a 53 732 triángulos.
+- **Comprobado:** `npm run check`, `npm test` (89), `npx vite build`, `comprueba.py` (55 de 55) y `finde.ts` en Silverstone y Mónaco, que da idéntico salvo los tiempos de cálculo. Hay capturas de antes y después en Spielberg, Barcelona, Mónaco y Yas Marina (`docs/blender/capturas/gradas_antes_despues.webp`) (en Yas Marina no se ve ninguna grada en la vista media).
+- **Pendiente:** medir los fps en el Android de referencia y ajustar los niveles de detalle si hiciera falta.
+
+Plan original del bloque:
+
 
 Objetivo: el cambio que más se nota en todas las vistas.
 

@@ -1,5 +1,12 @@
 {
  "version": 1,
  "nota": "Piezas de Blender para los circuitos (PLAN-BLENDER.md). Generado por scripts/blender/construye.py: no editar a mano.",
- "piezas": {}
+ "piezas": {
+  "gradas/clasica_tramo": {"glb": "gradas/clasica_tramo.glb", "tipo": "modulo", "tam": [10, 16.1, 14.67], "caja": [[0, -2.5, -14.63], [10, 13.6, 0.04]], "tris": 270, "kb": 14.2, "anclas": ["SIG"], "nav": false, "materiales": ["ACENTO", "CRISTAL", "GRIS", "GRIS_OSCURO", "HORMIGON", "LUZ", "METAL", "NEGRO", "PÚBLICO", "RÓTULO_1"], "enterrado": 2.5, "datos": {"L": 10.0, "D": 14.0, "H": 9.0}, "version": 2, "hash": "a074968376ce"},
+  "gradas/extremo_hormigon": {"glb": "gradas/extremo_hormigon.glb", "tipo": "modulo", "tam": [3, 13.7, 16.5], "caja": [[0, -2.5, -16.5], [3, 11.2, 0]], "tris": 138, "kb": 5.3, "anclas": [], "nav": false, "materiales": ["CRISTAL", "HORMIGON", "METAL"], "enterrado": 2.5, "datos": {"L": 3.0, "D": 16.0, "H": 10.0}, "version": 1, "hash": "0bfd4c5bfde1"},
+  "gradas/extremo_tubo": {"glb": "gradas/extremo_tubo.glb", "tipo": "modulo", "tam": [2.74, 10.1, 10.06], "caja": [[0.26, -1, -10.06], [3, 9.1, 0]], "tris": 170, "kb": 3.1, "anclas": [], "nav": false, "materiales": ["LONA", "METAL"], "enterrado": 2.5, "datos": {"L": 3.0, "D": 10.0, "H": 8.0}, "version": 1, "hash": "96f39d1df39d"},
+  "gradas/moderna_tramo": {"glb": "gradas/moderna_tramo.glb", "tipo": "modulo", "tam": [10, 23.43, 23.02], "caja": [[0, -2.5, -22.98], [10, 20.93, 0.04]], "tris": 318, "kb": 15.4, "anclas": ["SIG"], "nav": false, "materiales": ["ACENTO", "BLANCO", "CRISTAL", "GRIS", "GRIS_OSCURO", "HORMIGON", "LUZ", "METAL", "NEGRO", "PÚBLICO", "RÓTULO_1"], "enterrado": 2.5, "datos": {"L": 10.0, "D": 16.0, "H": 10.0}, "version": 2, "hash": "30fb01562646"},
+  "gradas/principal_tramo": {"glb": "gradas/principal_tramo.glb", "tipo": "modulo", "tam": [10, 24.92, 23.29], "caja": [[0, -2.5, -23.25], [10, 22.42, 0.04]], "tris": 368, "kb": 15.6, "anclas": ["SIG"], "nav": false, "materiales": ["ACENTO", "BLANCO", "CRISTAL", "GRIS", "GRIS_OSCURO", "HORMIGON", "LUZ", "METAL", "PÚBLICO", "RÓTULO_1"], "enterrado": 2.5, "datos": {"L": 10.0, "D": 22.0, "H": 15.0}, "version": 1, "hash": "d43a53901842"},
+  "gradas/temporal_tramo": {"glb": "gradas/temporal_tramo.glb", "tipo": "modulo", "tam": [10, 13.1, 10.1], "caja": [[0, -1, -10.1], [10, 12.1, 0]], "tris": 388, "kb": 10.8, "anclas": ["SIG"], "nav": false, "materiales": ["ACENTO", "GRIS_OSCURO", "METAL", "PÚBLICO", "RÓTULO_1"], "enterrado": 2.5, "datos": {"L": 10.0, "D": 10.0, "H": 8.0}, "version": 2, "hash": "78e84f00566c"}
+ }
 }

@@ -30,6 +30,7 @@ import kit  # noqa: E402
 
 # módulos con piezas (cada uno las declara con @kit.pieza al importarse)
 import paddock_provisional  # noqa: E402,F401
+import gradas  # noqa: E402,F401
 
 NOTA = {
     "kit": "Piezas de Blender para los circuitos (PLAN-BLENDER.md). Generado por scripts/blender/construye.py: no editar a mano.",
@@ -132,7 +133,7 @@ def main():
             kit.hornea_ao()
         e = kit.exportar(grupo, clave, tipo, lo=op.get("lo", False), provisional=op.get("provisional", False),
                          enterrado=op.get("enterrado", 0.0), nota=op.get("nota", ""),
-                         origen=op.get("origen", ""))
+                         origen=op.get("origen", ""), datos=op.get("datos"))
         ruta = e.pop("_ruta")
         h = _hash(ruta)
         viejo = mans[grupo]["piezas"].get(clave, {})

@@ -20,7 +20,7 @@ GRUPOS = {"kit": os.path.join(ROOT, "public", "assets", "kit"), "paddock": os.pa
 PRESUPUESTO = {"modulo": (3000, 60, 600), "edificio": (15000, 250, 3000), "interior": (40000, 600, None),
                "escena": (40000, 600, None), "mueble": (1500, 25, None)}
 ANCLAS = ("SIG", "PUERTA", "USO", "SITIO", "CAM", "COCHE")
-MAT_CONTRATO = re.compile(r"^(EQUIPO|EQUIPO_2|CRISTAL|PÚBLICO|LUZ|PANTALLA|RÓTULO_\d+)$")
+MAT_CONTRATO = re.compile(r"^(EQUIPO|EQUIPO_2|CRISTAL|PÚBLICO|LUZ|PANTALLA|ACENTO|RÓTULO_\d+)$")
 NOMBRE_ANCLA = re.compile(r"^(SIG|NAV|(PUERTA|USO|SITIO|CAM)_[a-z0-9_]+|COCHE_\d+)$")
 NOMBRE_CLAVE = re.compile(r"^[a-z0-9_]+/[a-z0-9_]+$")
 NECESITAN_NAV = ("interior", "escena")
