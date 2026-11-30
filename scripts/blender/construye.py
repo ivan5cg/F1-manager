@@ -29,12 +29,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import kit  # noqa: E402
 
 # módulos con piezas (cada uno las declara con @kit.pieza al importarse)
-import paddock_provisional  # noqa: E402,F401
 import gradas  # noqa: E402,F401
 import boxes  # noqa: E402,F401
 import muebles  # noqa: E402,F401
 import interiores  # noqa: E402,F401
 import exterior  # noqa: E402,F401
+import escenas  # noqa: E402,F401
 
 NOTA = {
     "kit": "Piezas de Blender para los circuitos (PLAN-BLENDER.md). Generado por scripts/blender/construye.py: no editar a mano.",
