@@ -317,8 +317,6 @@ def interior_hospitality_terraza():
     """Planta alta y terraza (18 × 12 m): comedor cerrado al fondo y terraza abierta al frente con barandilla."""
     _suelo(18, 5.5, (0, -3.25), "SUELO_CLARO")
     _suelo(18, 6.5, (0, 2.75), "MADERA")
-    for i in range(23):  # juntas de la tarima
-        caja((0.02, 0.004, 6.4), base=(-8.8 + i * 0.8, 0, 2.75), mat="GRIS_OSCURO")
     _muro((18, 3.2, 0.1), base=(0, 0, -6.0))
     for x in (-9.0, 9.0):
         _muro((0.1, 3.2, 5.6), base=(x, 0, -3.25))  # comedor: pared entera

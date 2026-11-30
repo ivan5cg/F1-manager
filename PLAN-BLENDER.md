@@ -256,7 +256,7 @@ Lo que no está en KayKit ni en Kenney, o tiene que ser «de F1»:
   |---|---|---|---|
   | `garaje` | 19 576 | 136 KB | Muro del fondo con paneles y franja del equipo, alfombrillas bajo los coches, estantería de neumáticos, carros de herramientas, banco de trabajo, taquillas, recambios, gatos, dos cerchas con focos y pantallas sobre los coches |
   | `hospitality_baja` | 15 128 | 129 KB | Hueco para la barra en la pared del fondo, taburetes, pared del equipo detrás de la vitrina, tele, sala de reuniones acristalada con sus sillas y pantalla, escalera a la terraza, rincón del sofá y plantas |
-  | `hospitality_terraza` | 12 388 | 105 KB | Comedor con bufé y pantalla grande, cristalera con la puerta abierta en el centro, tarima de madera con barandilla de cristal, jardineras y hueco de la escalera con barandilla |
+  | `hospitality_terraza` | 12 112 | 102 KB | Comedor con bufé y pantalla grande, cristalera con la puerta abierta en el centro, tarima de madera con barandilla de cristal, jardineras y hueco de la escalera con barandilla |
   | `oficina_tecnica` | 8 816 | 77 KB | Pantalla del túnel de viento con su consola, maqueta en una vitrina, puestos de ingenieros, pizarra, despacho acristalado del director técnico con estantería |
   | `sala_prensa` | 15 364 | 118 KB | Tarima con luz en el borde, mesa de ponentes con faldón y micros, 32 sillas de periodistas, focos sobre baúles, expositor de portadas empotrado, cercha de luces y mesa de acreditaciones |
   | `direccion_carrera` | 6 964 | 62 KB | Muro de pantallas con consola, la parrilla en la pared derecha, cabina acristalada del director de carrera, torre de tiempos y taquillas |
