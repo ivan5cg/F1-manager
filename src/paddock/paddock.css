@@ -396,3 +396,53 @@
   padding: 5px 10px;
   font-size: 11.5px;
 }
+
+/* ===================================================================================
+   BLOQUE 7 · Megafonía del circuito y respeto de reducedMotion
+   =================================================================================== */
+
+.pdk-pa {
+  position: absolute;
+  bottom: calc(40px + var(--safe-b));
+  left: 10px;
+  right: 10px;
+  z-index: 3;
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 6px 11px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(11, 16, 26, .9);
+  border: 1px solid rgba(125, 196, 255, .45);
+  border-left: 3px solid #7dc4ff;
+  border-radius: 8px;
+  color: #e8f2ff;
+  font-size: 11.5px;
+  line-height: 1.35;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .5);
+  pointer-events: none;
+}
+.pdk-screen.with-qbar .pdk-pa {
+  bottom: calc(104px + var(--safe-b));
+}
+.pdk-pa[hidden] {
+  display: none;
+}
+.pdk-pa .pa-ico {
+  font-size: 14px;
+  flex-shrink: 0;
+}
+.pdk-pa .pa-txt {
+  font-style: italic;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pdk-stage,
+  .pdk-fade {
+    transition: none;
+  }
+  .pdk-bubble.urg {
+    animation: none;
+  }
+}

@@ -4,6 +4,7 @@
 import { esc, setBack } from "../ui/common";
 import type { SalaId } from "../ui/salas/comun";
 import type { Encuentro, ResultadoEncuentro } from "../sim/encuentros";
+import type { WeatherState } from "../sim/weather";
 import { resolverDialogo, textoResultadoDialogo } from "./dialogos";
 import type { CalidadPaddock, ControlEscena, EquipoPaddock, MetricasPaddock } from "./escena";
 import type { AnimacionPersonaje } from "./personajes";
@@ -16,9 +17,20 @@ export interface OpcionesPruebaPaddock {
   equipoJugador: string;
   ordenConstructores?: string[];
   titulo?: string;
+  circuitoId?: string;
+  circuitoNombre?: string;
   hora?: "dia" | "tarde" | "noche";
+  horaMin?: number;
   momento?: MomentoFinDeSemana;
+  sesionSiguiente?: string;
   lluvia?: boolean;
+  lluviaIntensidad?: number;
+  nubosidad?: number;
+  vientoKmh?: number;
+  aguaPista?: number;
+  weather?: WeatherState | null;
+  calidadInicial?: CalidadPaddock;
+  mostrarBench?: boolean;
   equipoGanador?: string;
   semilla?: number;
   onVolver: () => void;
@@ -46,6 +58,7 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
   const root = document.getElementById("app")!;
   const conBarra = !!(opts.barraHtml && opts.wireBarra);
   const modoJuego = !!opts.onAbrirSala;
+  const mostrarBench = opts.mostrarBench ?? !modoJuego;
 
   root.innerHTML = `
   <div class="pdk-screen${conBarra ? " with-qbar" : ""}" id="pdk-root">
@@ -59,11 +72,13 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
       <button id="pdk-back">← 2D</button>
       <div class="pdk-title" id="pdk-title">${esc(opts.titulo ?? "Paddock 3D · Prueba técnica")}</div>
       <button id="pdk-enc-btn" hidden title="Atender el siguiente encuentro pendiente"></button>
+      <button id="pdk-snd" title="Activar o silenciar el ambiente y la megafonía del circuito">🔊</button>
       <button id="pdk-roles" title="Muestra de los 9 roles y animaciones">Roles</button>
       <button id="pdk-center" title="Centrar en tu avatar">◎</button>
-      <button id="pdk-toggle"${modoJuego ? "" : ' class="on"'} title="Mostrar u ocultar métricas">FPS</button>
+      <button id="pdk-toggle"${mostrarBench ? ' class="on"' : ""} title="Mostrar u ocultar métricas">FPS</button>
     </div>
-    <div class="pdk-bench" id="pdk-bench"${modoJuego ? " hidden" : ""}>
+    <div class="pdk-pa" id="pdk-pa" hidden></div>
+    <div class="pdk-bench" id="pdk-bench"${mostrarBench ? "" : " hidden"}>
       <div class="pdk-stats" id="pdk-stats">
         <div class="pdk-stat"><span>FPS</span><b id="st-fps">—</b></div>
         <div class="pdk-stat"><span>Mín</span><b id="st-min">—</b></div>
@@ -189,6 +204,15 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
     toastTimer = window.setTimeout(() => { toastEl.hidden = true; }, 2600);
   };
 
+  const paEl = document.getElementById("pdk-pa")!;
+  let paTimer: number | null = null;
+  const mostrarAnuncioPa = (texto: string) => {
+    paEl.innerHTML = `<span class="pa-ico" aria-hidden="true">📢</span><span class="pa-txt">«${esc(texto)}»</span>`;
+    paEl.hidden = false;
+    if (paTimer !== null) window.clearTimeout(paTimer);
+    paTimer = window.setTimeout(() => { paEl.hidden = true; }, 6500);
+  };
+
   const pinsEl = document.getElementById("pdk-pins")!;
   const dlgWrap = document.getElementById("pdk-dlg-wrap")!;
   const encBtn = document.getElementById("pdk-enc-btn") as HTMLButtonElement;
@@ -262,23 +286,34 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
   };
   if (opts.avisoInicial) mostrarAviso(opts.avisoInicial);
 
+  const calidadInicial: CalidadPaddock = opts.calidadInicial ?? 2;
   ctrl = mod.crearEscenaPaddock({
     contenedor: stage,
     capaRotulos: pinsEl,
     equipos: opts.equipos,
     equipoJugador: opts.equipoJugador,
     ordenConstructores: opts.ordenConstructores,
-    calidadInicial: 2,
-    cantidadInicial: 40,
+    calidadInicial,
+    cantidadInicial: calidadInicial === 0 ? 12 : calidadInicial === 1 ? 25 : 40,
+    circuitoId: opts.circuitoId,
+    circuitoNombre: opts.circuitoNombre,
     hora: opts.hora ?? "dia",
+    horaMin: opts.horaMin,
     momento: opts.momento ?? "jueves",
+    sesionSiguiente: opts.sesionSiguiente,
     lluvia: !!opts.lluvia,
+    lluviaIntensidad: opts.lluviaIntensidad,
+    nubosidad: opts.nubosidad,
+    vientoKmh: opts.vientoKmh,
+    aguaPista: opts.aguaPista,
+    weather: opts.weather,
     equipoGanador: opts.equipoGanador,
     semilla: opts.semilla,
     onMetricas: pintarMetricas,
     obtenerAvisos: opts.obtenerAvisos,
     encuentros,
     onAviso: mostrarAviso,
+    onAnuncioMegafonia: mostrarAnuncioPa,
     onAbrirEncuentro: abrirDialogoEncuentro,
     onAsomarseGaraje: opts.onAsomarseGaraje
       ? (eqId, eqNombre) => {
@@ -326,6 +361,20 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
 
   document.getElementById("pdk-center")!.onclick = () => ctrl?.centrarAvatar();
 
+  const sndBtn = document.getElementById("pdk-snd") as HTMLButtonElement;
+  const pintarBtnSonido = () => {
+    const off = ctrl?.estaSilenciado() ?? false;
+    sndBtn.textContent = off ? "🔇" : "🔊";
+    sndBtn.classList.toggle("on", !off);
+  };
+  pintarBtnSonido();
+  sndBtn.onclick = () => {
+    if (!ctrl) return;
+    ctrl.fijarSilencioSonido(!ctrl.estaSilenciado());
+    pintarBtnSonido();
+    if (!ctrl.estaSilenciado()) ctrl.anunciarMegafonia();
+  };
+
   const rolesBtn = document.getElementById("pdk-roles")!;
   const animsRow = document.getElementById("pdk-anims-row")!;
   let enRoles = false;
@@ -344,11 +393,14 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
   }));
 
   const qBtns = document.querySelectorAll<HTMLButtonElement>("[data-pq]");
-  qBtns.forEach((b) => (b.onclick = () => {
-    const q = Number(b.dataset.pq) as CalidadPaddock;
-    ctrl?.fijarCalidad(q, false);
-    qBtns.forEach((x) => x.classList.toggle("on", x === b));
-  }));
+  qBtns.forEach((b) => {
+    b.classList.toggle("on", Number(b.dataset.pq) === calidadInicial);
+    b.onclick = () => {
+      const q = Number(b.dataset.pq) as CalidadPaddock;
+      ctrl?.fijarCalidad(q, false);
+      qBtns.forEach((x) => x.classList.toggle("on", x === b));
+    };
+  });
 
   const nBtns = document.querySelectorAll<HTMLButtonElement>("[data-pn]");
   nBtns.forEach((b) => (b.onclick = () => {
