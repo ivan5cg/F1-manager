@@ -5,6 +5,7 @@
 import * as THREE from "three";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import type { SalaId } from "../ui/salas/comun";
+import type { Encuentro } from "../sim/encuentros";
 import { crearRejilla, bloquearCaja, type RejillaNav, type Punto2D } from "./navegacion";
 import { GestorPersonajes, TODOS_LOS_ROLES, type AnimacionPersonaje, type PersonajeInstancia, type RolPersonaje } from "./personajes";
 import {
@@ -57,7 +58,10 @@ export interface OpcionesEscena {
   hora?: "dia" | "tarde" | "noche";
   onMetricas?: (m: MetricasPaddock) => void;
   obtenerAvisos?: () => Partial<Record<SalaId, AvisoSala3D>>;
+  encuentros?: Encuentro[];
   onAbrirPuerta?: (puerta: PuertaMundo) => void;
+  onAbrirEncuentro?: (enc: Encuentro) => void;
+  onAsomarseGaraje?: (equipoId: string, equipoNombre: string) => void;
   onAviso?: (texto: string) => void;
 }
 
@@ -68,6 +72,7 @@ export interface ControlEscena {
   irA(destino: Punto2D): Punto2D[];
   fijarModoMuestra(on: boolean, anim?: AnimacionPersonaje): void;
   fijarAnimacionMuestra(anim: AnimacionPersonaje): void;
+  fijarEncuentros(encuentros: Encuentro[]): void;
   refrescarAvisos(): void;
   alCerrarSala(): void;
   estado(): { calidad: CalidadPaddock; cantidad: number; seguir: boolean; avatar: Punto2D };
@@ -348,21 +353,41 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   let muestraRoles: PersonajeInstancia[] = [];
   let animMuestra: AnimacionPersonaje = "parado";
 
+  const asignarEncuentrosEscena = (lista: Encuentro[]) => {
+    const pendientes = lista.filter((e) => e.resuelto === undefined);
+    personajes.asignarEncuentros(
+      pendientes.map((e, i) => ({
+        id: e.id,
+        rol: e.rolNpc,
+        posSugerida: plano.puntosCharla[i % Math.max(1, plano.puntosCharla.length)],
+      })),
+    );
+    interaccion?.fijarEncuentros(lista);
+  };
+
   if (opts.capaRotulos) {
     interaccion = crearInteraccionPaddock({
       capaRotulos: opts.capaRotulos,
       capaEscena: contenedor,
       puertas: plano.puertas,
+      encuentros: opts.encuentros,
       obtenerAvisos: opts.obtenerAvisos,
+      obtenerPosEncuentro: (id) => personajes.posicionDeEncuentro(id),
       onIrA: (destino) => {
         const camino = personajes.irA(destino);
         mostrarCamino(camino);
         camState.seguir = true;
       },
       onAbrirPuerta: (puerta) => opts.onAbrirPuerta?.(puerta),
+      onAbrirEncuentro: (enc) => {
+        personajes.iniciarCharlaEncuentro(enc.id);
+        opts.onAbrirEncuentro?.(enc);
+      },
+      onAsomarseGaraje: opts.onAsomarseGaraje,
       onAviso: opts.onAviso,
     });
   }
+  if (opts.encuentros?.length) asignarEncuentrosEscena(opts.encuentros);
 
   // 8. Calidad q0 / q1 / q2
   const aplicarCalidad = (q: CalidadPaddock) => {
@@ -681,6 +706,9 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     fijarAnimacionMuestra(anim) {
       animMuestra = anim;
       for (const m of muestraRoles) personajes.reproducirAnimacion(m, anim);
+    },
+    fijarEncuentros(lista) {
+      asignarEncuentrosEscena(lista);
     },
     refrescarAvisos() {
       interaccion?.refrescarAvisos();

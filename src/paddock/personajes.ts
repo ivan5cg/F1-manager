@@ -106,6 +106,8 @@ export interface PersonajeInstancia {
   visible: boolean;
   modelo: THREE.Object3D;
   usaGlb: boolean;
+  /** Si este NPC tiene un encuentro pendiente asignado (Bloque 5). */
+  encuentroId?: string;
 }
 
 /** 8 colores de la paleta UV del cuerpo (en el orden exacto de scripts/prepara_personajes.py). */
@@ -872,6 +874,42 @@ export class GestorPersonajes {
     const camino = buscarCamino(this.rejilla, this.avatar.pos, destino);
     this.avatar.camino = camino;
     return camino;
+  }
+
+  /** Asigna los encuentros activos a NPCs cercanos a la plaza/zona acorde a su rol. */
+  asignarEncuentros(lista: { id: string; rol: RolPersonaje; posSugerida?: Punto2D }[]) {
+    for (const p of this.todos) p.encuentroId = undefined;
+    const libres = this.todos.slice(1, this.activos);
+    const usados = new Set<number>();
+    for (const item of lista) {
+      let cand = libres.find((p) => !usados.has(p.id) && p.rol === item.rol);
+      if (!cand) cand = libres.find((p) => !usados.has(p.id));
+      if (!cand) break;
+      usados.add(cand.id);
+      cand.encuentroId = item.id;
+      if (item.posSugerida && esTransitable(this.rejilla, item.posSugerida.x, item.posSugerida.z)) {
+        cand.pos.x = item.posSugerida.x;
+        cand.pos.z = item.posSugerida.z;
+        cand.camino = [];
+        cand.espera = 14;
+      }
+    }
+  }
+
+  /** Devuelve la posición 2D actual del NPC asignado a un encuentro, o null si no está activo. */
+  posicionDeEncuentro(encId: string): Punto2D | null {
+    const p = this.todos.find((x) => x.encuentroId === encId && x.grupo.visible);
+    return p ? { x: p.pos.x, z: p.pos.z } : null;
+  }
+
+  /** Gira el NPC de un encuentro hacia el avatar y activa la animación de hablar. */
+  iniciarCharlaEncuentro(encId: string) {
+    const p = this.todos.find((x) => x.encuentroId === encId);
+    if (!p) return;
+    p.camino = [];
+    p.espera = 12;
+    p.yaw = Math.atan2(this.avatar.pos.x - p.pos.x, this.avatar.pos.z - p.pos.z);
+    this.reproducirAnimacion(p, "hablar", 1);
   }
 
   private fijarEstadoMovimiento(p: PersonajeInstancia, andando: boolean) {
