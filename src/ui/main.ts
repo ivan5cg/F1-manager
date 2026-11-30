@@ -297,10 +297,22 @@ void initStore().then(() => {
     const momParam = params.get("momento") as
       | "jueves" | "antes_libres" | "despues_libres" | "antes_clasi" | "despues_clasi" | "antes_carrera" | "despues_carrera"
       | null;
+    const eqParam = params.get("equipo");
+    const jefeParam = params.get("jefe") ?? undefined;
+    const modoAPie = params.get("modo") === "apie";
+    const muestraJefes = params.get("muestra") === "jefes";
+    const interiorParam = params.get("interior") as
+      | "garaje" | "hospitality_baja" | "hospitality_terraza" | "oficina_tecnica" | "sala_prensa" | "direccion_carrera"
+      | null;
     void import("../paddock/prueba").then((m) =>
       m.abrirPruebaPaddock({
-        equipos: TEAMS.map((t) => ({ id: t.id, nombre: t.nombre, color: t.color })),
-        equipoJugador: season?.playerTeam ?? TEAMS[0].id,
+        equipos: TEAMS.map((t) => ({ id: t.id, nombre: t.nombre, color: t.color, color2: t.librea?.color2 })),
+        equipoJugador: eqParam && TEAMS.some((t) => t.id === eqParam) ? eqParam : (season?.playerTeam ?? TEAMS[0].id),
+        jefeJugador: jefeParam,
+        equipoPropio: season?.equipo,
+        modoAPieInicial: modoAPie,
+        muestraJefesInicial: muestraJefes,
+        interiorInicial: interiorParam ?? undefined,
         titulo: `Paddock 3D · ${gpCorto}`,
         circuitoId: circId,
         circuitoNombre: gpCorto,

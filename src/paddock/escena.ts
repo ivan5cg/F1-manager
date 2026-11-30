@@ -9,7 +9,26 @@ import type { Encuentro } from "../sim/encuentros";
 import type { WeatherState } from "../sim/weather";
 import { reducedMotion, type Light } from "../ui/visual";
 import { crearRejilla, bloquearCaja, type RejillaNav, type Punto2D } from "./navegacion";
-import { GestorPersonajes, TODOS_LOS_ROLES, type AnimacionPersonaje, type PersonajeInstancia, type RolPersonaje } from "./personajes";
+import {
+  GestorPersonajes,
+  TODOS_LOS_ROLES,
+  opcionesDeJefe,
+  type AnimacionPersonaje,
+  type PersonajeInstancia,
+  type RolPersonaje,
+} from "./personajes";
+import {
+  fichaVisualJefe,
+  jefeDeEquipo,
+  jefesDeParrilla,
+  type JefeResuelto,
+} from "./jefes";
+import {
+  crearJoystickVirtual,
+  calcularDireccionMundo,
+  calcularCamaraAPie,
+  type ControlJoystick,
+} from "./modoApie";
 import {
   construirPlanoRecinto,
   bloquearRecintoEnRejilla,
@@ -72,6 +91,14 @@ export interface OpcionesEscena {
   capaRotulos?: HTMLElement;
   equipos: EquipoPaddock[];
   equipoJugador: string;
+  /** Nombre del jefe actual del jugador (si se omite, se deduce de mercado-2026.json / equipoPropio). */
+  jefeJugador?: string;
+  /** En «crear equipo», el jefe fichado (para resolver el avatar del jugador y los interinos rivales). */
+  equipoPropio?: { jefe?: string } | null;
+  /** Sobrescritura opcional de jefes por equipoId. */
+  jefesPorEquipo?: Record<string, string>;
+  /** Activar de inicio el modo a pie opcional estilo GTA (por defecto: false, cámara orbital Los Sims). */
+  modoAPieInicial?: boolean;
   ordenConstructores?: string[];
   calidadInicial?: CalidadPaddock;
   cantidadInicial?: number;
@@ -99,6 +126,8 @@ export interface OpcionesEscena {
   onAsomarseGaraje?: (equipoId: string, equipoNombre: string) => void;
   onAviso?: (texto: string) => void;
   onAnuncioMegafonia?: (texto: string) => void;
+  onCambioModoAPie?: (activo: boolean) => void;
+  onCambioJefe?: (jefe: JefeResuelto) => void;
 }
 
 export interface ControlEscena {
@@ -110,7 +139,12 @@ export interface ControlEscena {
   salirAlPaddock(): Promise<void>;
   interiorActual(): InteriorId | null;
   fijarModoMuestra(on: boolean, anim?: AnimacionPersonaje): void;
+  fijarModoMuestraJefes(on: boolean): void;
   fijarAnimacionMuestra(anim: AnimacionPersonaje): void;
+  fijarModoAPie(on: boolean): void;
+  estaEnModoAPie(): boolean;
+  fijarJefeAvatar(nombre: string, color?: string, color2?: string): JefeResuelto;
+  jefeActual(): JefeResuelto;
   fijarAmbiente(momento: MomentoFinDeSemana, lluvia: boolean, equipoGanador?: string, horaMin?: number): void;
   fijarSilencioSonido(silenciado: boolean): void;
   estaSilenciado(): boolean;
@@ -118,7 +152,7 @@ export interface ControlEscena {
   fijarEncuentros(encuentros: Encuentro[]): void;
   refrescarAvisos(): void;
   alCerrarSala(): void;
-  estado(): { calidad: CalidadPaddock; cantidad: number; seguir: boolean; avatar: Punto2D; interior: InteriorId | null };
+  estado(): { calidad: CalidadPaddock; cantidad: number; seguir: boolean; avatar: Punto2D; interior: InteriorId | null; modoAPie: boolean; jefe: string };
   dispose(): void;
 }
 
@@ -165,8 +199,8 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   scene.background = new THREE.Color(skyHex);
   scene.fog = new THREE.Fog(skyHex, 155, 460);
 
-  // 2. Cámara orbital estilo Los Sims (encuadre diagonal despejado entre hospitalities, mostrando plaza, garajes y horizonte)
-  const camera = new THREE.PerspectiveCamera(44, 1, 0.5, 680);
+  // 2. Cámara orbital estilo Los Sims + cámara en tercera persona detrás del avatar (modo a pie opcional)
+  const camera = new THREE.PerspectiveCamera(44, 1, 0.35, 680);
   const camState = {
     objetivo: new THREE.Vector3(0, 0, 4),
     distancia: 26,
@@ -174,7 +208,41 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     inclinacion: 0.34,
     seguir: true,
   };
-  const actualizarCamara = () => {
+  let modoAPie = !!opts.modoAPieInicial;
+  const camAPie = {
+    azimut: Math.PI, // detrás del avatar mirando hacia el paddock (-Z)
+    inclinacion: 0.28,
+    posActual: new THREE.Vector3(0, 2.8, 9.4),
+    miraActual: new THREE.Vector3(0, 1.48, 4),
+    iniciada: false,
+  };
+  const actualizarCamara = (dt = 0.016) => {
+    if (modoAPie) {
+      const av = (interiorActivo ? interiorActivo.personajes : personajes).avatar.pos;
+      const dest = calcularCamaraAPie(
+        av,
+        camAPie.azimut,
+        camAPie.inclinacion,
+        !!interiorActivo,
+        interiorActivo?.limites,
+      );
+      if (!camAPie.iniciada || reducedMotion()) {
+        camAPie.posActual.set(dest.pos[0], dest.pos[1], dest.pos[2]);
+        camAPie.miraActual.set(dest.mira[0], dest.mira[1], dest.mira[2]);
+        camAPie.iniciada = true;
+      } else {
+        const k = 1 - Math.exp(-dt * 10);
+        camAPie.posActual.x += (dest.pos[0] - camAPie.posActual.x) * k;
+        camAPie.posActual.y += (dest.pos[1] - camAPie.posActual.y) * k;
+        camAPie.posActual.z += (dest.pos[2] - camAPie.posActual.z) * k;
+        camAPie.miraActual.x += (dest.mira[0] - camAPie.miraActual.x) * k;
+        camAPie.miraActual.y += (dest.mira[1] - camAPie.miraActual.y) * k;
+        camAPie.miraActual.z += (dest.mira[2] - camAPie.miraActual.z) * k;
+      }
+      camera.position.copy(camAPie.posActual);
+      camera.lookAt(camAPie.miraActual);
+      return;
+    }
     const d = camState.distancia;
     const h = d * Math.sin(camState.inclinacion);
     const r = d * Math.cos(camState.inclinacion);
@@ -364,21 +432,68 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     lineaCamino.visible = true;
   };
 
-  // 7. Personajes (avatar del jugador + hasta 40 personajes con rutinas por momento)
+  // 7. Personajes (avatar = jefe real del equipo + jefes rivales con su ficha + resto de roles)
   const miEquipo = equipos.find((e) => e.id === equipoJugador) ?? equipos[0] ?? { id: "muro", nombre: "Equipo", color: "#e3261c", color2: "#ffffff" };
-  const rolesCiclo: readonly RolPersonaje[] = TODOS_LOS_ROLES;
-  const paletas = equipos.flatMap((e, i) => [
-    { color: e.color, color2: e.color2 ?? "#f4f4f4", rol: rolesCiclo[i % rolesCiclo.length], equipoId: e.id },
-    { color: e.color, color2: e.color2 ?? "#ffffff", rol: rolesCiclo[(i + 4) % rolesCiclo.length], equipoId: e.id },
-  ]);
+  let jefeJugadorActual: JefeResuelto = jefeDeEquipo(miEquipo.id, {
+    equipoPropio: opts.equipoPropio,
+    jefeOverride: opts.jefeJugador,
+  });
+  const mapaJefes = jefesDeParrilla(equipos, {
+    equipoPropio: opts.equipoPropio,
+    jefesPorEquipo: opts.jefesPorEquipo,
+  });
+
+  const rolesSinJefe: readonly RolPersonaje[] = TODOS_LOS_ROLES.filter((r) => r !== "jefe");
+  const paletas: (Partial<import("./personajes").OpcionesPersonaje> & { color: string; color2: string; rol: RolPersonaje; equipoId?: string })[] = [];
+  // Primero los jefes rivales con su ficha visual real (para que se distingan en el paddock)
+  for (const e of equipos) {
+    if (e.id === miEquipo.id) continue;
+    const jRival = mapaJefes.get(e.id);
+    if (jRival) {
+      paletas.push({
+        ...opcionesDeJefe(jRival.ficha, e.color, e.color2 ?? "#f4f4f4", { equipoId: e.id }),
+        color: e.color,
+        color2: e.color2 ?? "#f4f4f4",
+        rol: "jefe",
+        equipoId: e.id,
+      });
+    }
+  }
+  // Resto de roles del paddock repartidos por los equipos
+  equipos.forEach((e, i) => {
+    paletas.push(
+      { color: e.color, color2: e.color2 ?? "#f4f4f4", rol: rolesSinJefe[i % rolesSinJefe.length], equipoId: e.id },
+      { color: e.color, color2: e.color2 ?? "#ffffff", rol: rolesSinJefe[(i + 3) % rolesSinJefe.length], equipoId: e.id },
+    );
+  });
+
   const personajes = new GestorPersonajes(
     rejilla,
-    { color: miEquipo.color, color2: miEquipo.color2 ?? "#ffd84a", rol: "jefe", esJugador: true, equipoId: miEquipo.id },
+    opcionesDeJefe(jefeJugadorActual.ficha, miEquipo.color, miEquipo.color2 ?? "#ffd84a", {
+      esJugador: true,
+      equipoId: miEquipo.id,
+    }),
     paletas,
     semillaEscena,
   );
   scene.add(personajes.raiz);
   personajes.fijarCantidad(cantidad);
+
+  // Joystick virtual + botón contextual de interacción para el modo a pie (estilo GTA)
+  const joystickHost = contenedor.parentElement ?? contenedor;
+  const joystick: ControlJoystick = crearJoystickVirtual(joystickHost);
+  joystick.fijarVisible(modoAPie);
+
+  const actBtn = document.createElement("button");
+  actBtn.type = "button";
+  actBtn.className = "pdk-act-btn";
+  actBtn.hidden = true;
+  let accionCercana: (() => void) | null = null;
+  actBtn.onclick = (ev) => {
+    ev.stopPropagation();
+    accionCercana?.();
+  };
+  joystickHost.appendChild(actBtn);
 
   const aplicarAgenda = (momento: MomentoFinDeSemana, lluvia: boolean, equipoGanador?: string) => {
     const agenda = new PlanificadorAgenda({
@@ -394,6 +509,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
 
   let modoMuestra = false;
   let muestraRoles: PersonajeInstancia[] = [];
+  let muestraJefes: PersonajeInstancia[] = [];
   let animMuestra: AnimacionPersonaje = "parado";
 
   const asignarEncuentrosEscena = (lista: Encuentro[]) => {
@@ -495,14 +611,16 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     enTransicion = true;
     puntoInteriorObjetivo = null;
     mostrarCamino([]);
-    fadeEl.classList.add("on");
+    const sinMov = reducedMotion();
+    if (!sinMov) fadeEl.classList.add("on");
 
-    const fadeP = esperarMs(220);
+    const fadeP = sinMov ? Promise.resolve() : esperarMs(220);
     let montado = interioresCache.get(id) ?? null;
     if (!montado) {
       montado = await montarInterior3D({
         id,
         equipoJugador: miEquipo,
+        fichaAvatar: jefeJugadorActual.ficha,
         calidad,
         envTex: envRT?.texture ?? null,
         semilla: semillaEscena,
@@ -546,7 +664,9 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     camState.azimut = montado.camaraInicial.azimut;
     camState.inclinacion = montado.camaraInicial.inclinacion;
     camState.seguir = false;
-    actualizarCamara();
+    camAPie.azimut = montado.personajes.avatar.yaw + Math.PI;
+    camAPie.iniciada = false;
+    actualizarCamara(0.016);
     montado.actualizarMuroFrente(camera.position);
 
     if (opts.capaRotulos) opts.capaRotulos.hidden = true;
@@ -566,8 +686,11 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     enTransicion = true;
     puntoInteriorObjetivo = null;
     mostrarCamino([]);
-    fadeEl.classList.add("on");
-    await esperarMs(220);
+    const sinMov = reducedMotion();
+    if (!sinMov) {
+      fadeEl.classList.add("on");
+      await esperarMs(220);
+    }
     if (!vivo) return;
 
     scene.add(destinoGrupo);
@@ -584,7 +707,9 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
       camState.seguir = camExteriorGuardada.seguir;
       camExteriorGuardada = null;
     }
-    actualizarCamara();
+    camAPie.azimut = personajes.avatar.yaw + Math.PI;
+    camAPie.iniciada = false;
+    actualizarCamara(0.016);
     interaccion?.alCerrarSala();
     sonido.fijarEnInterior(false);
     opts.onCambioEscena?.(null, null);
@@ -740,7 +865,10 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
         tapCandidato = null;
       }
       if (!tapCandidato) {
-        if (e.buttons === 2 || e.shiftKey) {
+        if (modoAPie) {
+          camAPie.azimut -= dx * 0.0075;
+          camAPie.inclinacion = Math.max(0.16, Math.min(0.68, camAPie.inclinacion + dy * 0.0045));
+        } else if (e.buttons === 2 || e.shiftKey) {
           camState.azimut -= dx * 0.007;
           camState.inclinacion = Math.max(0.24, Math.min(1.18, camState.inclinacion + dy * 0.005));
         } else {
@@ -847,6 +975,8 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     dom.removeEventListener("wheel", onWheel);
     dom.removeEventListener("contextmenu", onContext);
     interaccion?.dispose();
+    joystick.dispose();
+    actBtn.remove();
     sonido.dispose();
     entorno.dispose();
     for (const m of interioresCache.values()) m.dispose();
@@ -881,15 +1011,76 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     dts.push(dt);
     if (dts.length > 60) dts.shift();
 
-    // Seguimiento suave del avatar cuando está activo
+    // Control directo del modo a pie (estilo GTA) respetando la rejilla A* exterior y el NAV interior
     const gestorActivo = interiorActivo ? interiorActivo.personajes : personajes;
-    if (camState.seguir) {
-      const k = 1 - Math.exp(-dt * 4.5);
-      camState.objetivo.x += (gestorActivo.avatar.pos.x - camState.objetivo.x) * k;
-      camState.objetivo.z += (gestorActivo.avatar.pos.z - camState.objetivo.z) * k;
+    if (modoAPie && !modoMuestra) {
+      const entrada = joystick.leer();
+      if (entrada.magnitud >= 0.05) {
+        const dir = calcularDireccionMundo(entrada, camAPie.azimut);
+        gestorActivo.moverAvatarDirecto(dir.vx, dir.vz, dt, dir.magnitud);
+        if (destinoGrupo.visible) mostrarCamino([]);
+        puntoInteriorObjetivo = null;
+      }
+    } else if (camState.seguir) {
+      if (reducedMotion()) {
+        camState.objetivo.x = gestorActivo.avatar.pos.x;
+        camState.objetivo.z = gestorActivo.avatar.pos.z;
+      } else {
+        const k = 1 - Math.exp(-dt * 4.5);
+        camState.objetivo.x += (gestorActivo.avatar.pos.x - camState.objetivo.x) * k;
+        camState.objetivo.z += (gestorActivo.avatar.pos.z - camState.objetivo.z) * k;
+      }
       clampObjetivo();
     }
-    actualizarCamara();
+    actualizarCamara(dt);
+
+    // Botón contextual de acción cercana en modo a pie (puertas, objetos USO_ o garajes)
+    if (modoAPie && !modoMuestra && !enTransicion) {
+      const av = gestorActivo.avatar.pos;
+      let etiquetaAct: string | null = null;
+      let fnAct: (() => void) | null = null;
+      if (interiorActivo) {
+        let bestD = 2.6;
+        for (const p of interiorActivo.puntos) {
+          const d = Math.hypot(av.x - p.umbral.x, av.z - p.umbral.z);
+          if (d < bestD) {
+            bestD = d;
+            etiquetaAct = `${p.icono} ${p.etiqueta}`;
+            fnAct = () => activarPuntoInterior(p);
+          }
+        }
+      } else {
+        let bestD = 3.6;
+        for (const p of plano.puertas) {
+          const d = Math.hypot(av.x - p.umbral.x, av.z - p.umbral.z);
+          if (d < bestD) {
+            bestD = d;
+            if (p.sala) {
+              etiquetaAct = `🚪 ${p.etiqueta}`;
+              fnAct = () => {
+                const destInt = interiorDesdePuerta(p.ancla);
+                if (destInt) void entrarInterior(destInt, "paddock");
+                else opts.onAbrirPuerta?.(p);
+              };
+            } else if (p.esRival && p.equipoId && opts.onAsomarseGaraje) {
+              etiquetaAct = `👀 ${p.etiqueta}`;
+              fnAct = () => opts.onAsomarseGaraje?.(p.equipoId!, p.equipoNombre ?? p.etiqueta);
+            }
+          }
+        }
+      }
+      if (etiquetaAct && fnAct) {
+        accionCercana = fnAct;
+        if (actBtn.textContent !== etiquetaAct) actBtn.textContent = etiquetaAct;
+        actBtn.hidden = false;
+      } else {
+        accionCercana = null;
+        actBtn.hidden = true;
+      }
+    } else if (!actBtn.hidden) {
+      accionCercana = null;
+      actBtn.hidden = true;
+    }
 
     camera.updateMatrixWorld();
     projScreen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
@@ -1021,7 +1212,13 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     },
     fijarModoMuestra(on, anim) {
       modoMuestra = on;
+      for (const j of muestraJefes) j.grupo.visible = false;
       if (on) {
+        if (modoAPie) {
+          modoAPie = false;
+          joystick.fijarVisible(false);
+          opts.onCambioModoAPie?.(false);
+        }
         if (!muestraRoles.length) {
           muestraRoles = personajes.crearMuestraRoles(miEquipo.color, miEquipo.color2 ?? "#f4f4f4", { x: 0, z: -2 });
         }
@@ -1042,9 +1239,90 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
         camState.inclinacion = 0.34;
       }
     },
+    fijarModoMuestraJefes(on) {
+      modoMuestra = on;
+      for (const m of muestraRoles) m.grupo.visible = false;
+      if (on) {
+        if (modoAPie) {
+          modoAPie = false;
+          joystick.fijarVisible(false);
+          opts.onCambioModoAPie?.(false);
+        }
+        if (!muestraJefes.length) {
+          const lista = equipos.slice(0, 6).map((e) => {
+            const j = mapaJefes.get(e.id) ?? jefeDeEquipo(e.id);
+            return { nombre: j.nombre, color: e.color, color2: e.color2 ?? "#f4f4f4", ficha: j.ficha };
+          });
+          muestraJefes = personajes.crearMuestraJefes(lista, { x: 0, z: 2 });
+        }
+        for (const j of muestraJefes) {
+          j.grupo.visible = true;
+          personajes.reproducirAnimacion(j, "parado");
+        }
+        camState.seguir = false;
+        camState.objetivo.set(0, 0, 2);
+        camState.distancia = 9.5;
+        camState.azimut = 0;
+        camState.inclinacion = 0.16;
+      } else {
+        for (const j of muestraJefes) j.grupo.visible = false;
+        personajes.fijarCantidad(cantidad);
+        camState.seguir = true;
+        camState.distancia = 26;
+        camState.azimut = 0.78;
+        camState.inclinacion = 0.34;
+      }
+    },
     fijarAnimacionMuestra(anim) {
       animMuestra = anim;
       for (const m of muestraRoles) personajes.reproducirAnimacion(m, anim);
+    },
+    fijarModoAPie(on) {
+      if (modoAPie === on) return;
+      modoAPie = on;
+      joystick.fijarVisible(on);
+      if (on) {
+        if (modoMuestra) {
+          modoMuestra = false;
+          for (const m of muestraRoles) m.grupo.visible = false;
+          for (const j of muestraJefes) j.grupo.visible = false;
+          personajes.fijarCantidad(cantidad);
+        }
+        const av = (interiorActivo ? interiorActivo.personajes : personajes).avatar;
+        camAPie.azimut = av.yaw + Math.PI;
+        camAPie.inclinacion = interiorActivo ? 0.30 : 0.26;
+        camAPie.iniciada = false;
+      } else {
+        camState.seguir = true;
+        actBtn.hidden = true;
+        accionCercana = null;
+      }
+      opts.onCambioModoAPie?.(on);
+    },
+    estaEnModoAPie() {
+      return modoAPie;
+    },
+    fijarJefeAvatar(nombre, color, color2) {
+      const ficha = fichaVisualJefe(nombre);
+      jefeJugadorActual = {
+        nombre: ficha.nombre,
+        equipoId: miEquipo.id,
+        esInterino: /interin/i.test(ficha.nombre),
+        ficha,
+      };
+      const col1 = color ?? miEquipo.color;
+      const col2 = color2 ?? miEquipo.color2 ?? "#ffd84a";
+      personajes.actualizarAvatar(
+        opcionesDeJefe(ficha, col1, col2, { esJugador: true, equipoId: miEquipo.id }),
+      );
+      for (const m of interioresCache.values()) {
+        m.actualizarJefeAvatar(ficha, col1, col2);
+      }
+      opts.onCambioJefe?.(jefeJugadorActual);
+      return jefeJugadorActual;
+    },
+    jefeActual() {
+      return jefeJugadorActual;
     },
     fijarAmbiente(momento, lluvia, equipoGanador, horaMin) {
       if (typeof horaMin === "number") horaMinActual = horaMin;
@@ -1090,6 +1368,8 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
         seguir: camState.seguir,
         avatar: { x: av.x, z: av.z },
         interior: interiorActivo?.id ?? null,
+        modoAPie,
+        jefe: jefeJugadorActual.nombre,
       };
     },
     dispose,

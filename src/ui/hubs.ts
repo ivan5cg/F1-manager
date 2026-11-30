@@ -15,6 +15,7 @@ import { yearOf, offSeasonScreen } from "./nextSeason";
 import { startAttract } from "./attract";
 import { canInstall, onInstallChange, promptInstall } from "./pwa";
 import { helmetSvg, skyGradient, lightAt, reducedMotion, forecastIcon, teamCrest } from "./visual";
+import { jefeDelJugador } from "../paddock/jefes";
 import { SESSION_NAMES, SessionKind, ResultRow, isRaceKind, TeamDef } from "../sim/session";
 import { gpWhere } from "./grandPrix";
 import { GP_SLOT, hasSession, saveSeason, loadSeason, slotList, getActiveSlot, deleteSlot, checkImport, importInto, SLOTS, storageUse, installed, isSafariLike, exportDue, loadPrefs, savePrefs } from "./store";
@@ -285,8 +286,17 @@ export function seasonScreen(nav: Nav, s: SeasonState) {
   if (ex) ex.onclick = () => { if (!confirm("¿No volver a recordar que exportes las partidas?")) return; const p = loadPrefs(); p.sinRecordatorio = true; savePrefs(p); document.getElementById("expnote")?.remove(); refreshHub(); };
 }
 
-// -------------------------------------------------------------- fin de semana (respaldo 2D por salas)
-export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot | null = null) {
+// -------------------------------------------------------------- fin de semana (paddock 3D o respaldo 2D por salas)
+function soportaWebGL2Rapido(): boolean {
+  try {
+    const cv = document.createElement("canvas");
+    return !!cv.getContext("webgl2");
+  } catch {
+    return false;
+  }
+}
+
+export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot | null = null, forzar2d = false) {
   const st = s.weekend!;
   if (!s.gp && !st.moral) { syncMood(s); saveSeason(s); }
   const def = CIRCUITS[st.circuitId];
@@ -302,9 +312,120 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
   const heroGloom = Math.min(1, (outlook.find((o) => o.kind === next)?.rain ?? 0) * 1.2);
   const nextOl = next ? outlook.find((o) => o.kind === next) : undefined;
 
+  const abrirPaddock3d = () => {
+    const luz = lightAt(heroClock);
+    const hora = luz === "noche" ? "noche" : luz === "tarde" ? "tarde" : "dia";
+    const ordenConstructores = s.rounds.length
+      ? teamStandings(s, TEAMS).map((r) => r.team.id)
+      : TEAMS.map((t) => t.id);
+    let qhostRef: HTMLElement | null = null;
+    const refrescarBarra = () => {
+      if (!qhostRef || !qhostRef.isConnected) return;
+      qhostRef.innerHTML = barraRapidaHtml(s, "finde", pending);
+      wireBarraRapida(qhostRef, nav, s, "finde", pending, refrescarBarra);
+    };
+    const pdk = asegurarEstadoPaddock(s);
+    const momento = momentoDe(st, pdk);
+    const sesDay = next ? wk.when(next).day : Math.min(2, st.days.length - 1);
+    const cond = wk.conditions(sesDay, heroClock);
+    const aguaPista = cond.water.length
+      ? cond.water.reduce((a, b) => a + b, 0) / cond.water.length
+      : 0;
+    const lluvia = aguaPista >= 0.35 || (nextOl?.rain ?? 0) >= 0.45;
+    const gpCorto = def.gp.replace("Gran Premio de ", "GP de ");
+    const ganadorRow = st.results.RACE?.[0];
+    const equipoGanador = ganadorRow ? DRIVERS[ganadorRow.id]?.team.id : undefined;
+    const faltaPrensa = verificarFaltaPrensaJueves(s, momento);
+    if (faltaPrensa.aplicada) saveSeason(s);
+    const encuentros = encuentrosDe(s, momento, st.seed, TEAMS);
+    const dialogosUsados = new Set<string>(pdk.dialogosUsados);
+    const jefeJugador = jefeDelJugador(s);
+    const qPref = loadPrefs().calidad3d;
+    const calidadInicial = (qPref === 0 || qPref === 1 || qPref === 2 ? qPref : 2) as 0 | 1 | 2;
+
+    void import("../paddock/prueba").then((m) =>
+      m.abrirPruebaPaddock({
+        equipos: TEAMS.map((t) => ({ id: t.id, nombre: t.nombre, color: t.color, color2: t.librea?.color2 })),
+        equipoJugador: s.playerTeam,
+        jefeJugador: jefeJugador.nombre,
+        equipoPropio: s.equipo,
+        ordenConstructores,
+        titulo: `Paddock 3D · ${gpCorto}`,
+        circuitoId: st.circuitId,
+        circuitoNombre: gpCorto,
+        hora,
+        horaMin: heroClock,
+        momento,
+        sesionSiguiente: next ? SESSION_NAMES[next] : undefined,
+        lluvia,
+        weather: cond.weather,
+        aguaPista,
+        calidadInicial,
+        equipoGanador,
+        semilla: st.seed,
+        encuentros,
+        dialogosUsados,
+        avisoInicial: faltaPrensa.aplicada
+          ? `Faltaste a la rueda de prensa del jueves · Prensa ${faltaPrensa.deltaRep}`
+          : undefined,
+        onResolverEncuentro: (enc, opcionIdx) => {
+          const res = aplicarEncuentro(s, enc, opcionIdx, st.seed);
+          pdk.dialogosUsados = [...dialogosUsados];
+          syncMood(s);
+          saveSeason(s);
+          refrescarBarra();
+          return res;
+        },
+        onAsomarseGaraje: (equipoId) => {
+          const rival = TEAMS.find((t) => t.id === equipoId);
+          if (!rival) return "No se puede ver el interior de este garaje.";
+          const res = asomarseGarajeRival(s, rival, team, st.seed);
+          saveSeason(s);
+          return res.mensaje;
+        },
+        onVolver: () => weekendScreen(nav, s, pending, true),
+        barraHtml: () => barraRapidaHtml(s, "finde", pending),
+        wireBarra: (qhost) => {
+          qhostRef = qhost;
+          wireBarraRapida(qhost, nav, s, "finde", pending, refrescarBarra);
+        },
+        obtenerAvisos: () => {
+          const res = resumenSalas(s, "finde", pending);
+          const out: Partial<Record<SalaId, { icono: string; titulo: string; aviso?: string; urgente?: boolean }>> = {};
+          for (const id of Object.keys(res) as SalaId[]) {
+            out[id] = { icono: res[id].icono, titulo: res[id].corto, aviso: res[id].aviso, urgente: res[id].urgente };
+          }
+          return out;
+        },
+        onAbrirSala: (sala, seccion, onClose) => {
+          const handle = abrirSala(sala, nav, s, {
+            pending,
+            seccion,
+            onChange: () => { refrescarBarra(); },
+          });
+          // Detectar cuando la hoja se cierra (botón Cerrar, fondo o tecla atrás)
+          const obs = new MutationObserver(() => {
+            if (!handle.el.isConnected) {
+              obs.disconnect();
+              refrescarBarra();
+              onClose?.();
+            }
+          });
+          obs.observe(document.body, { childList: true });
+        },
+      }),
+    );
+  };
+
+  // Respetar el ajuste «Paddock 3D o salas 2D» al entrar al fin de semana
+  if (!forzar2d && (loadPrefs().paddock ?? "3d") === "3d" && soportaWebGL2Rapido()) {
+    abrirPaddock3d();
+    return;
+  }
+
   app().innerHTML = `
   <div class="has-qbar">
-    <div class="panel"><div class="hd"><span class="t">${s.gp ? "Gran premio" : `Ronda ${st.round}`} · ${flagHtml(def.bandera)} ${esc(def.pais)}</span><button id="wk-pdk3d" title="Abrir prueba técnica del paddock 3D">Paddock 3D</button><button id="back" style="margin-left:4px">${s.gp ? "Inicio" : "Temporada"}</button></div><div class="bd gphero${lightAt(heroClock) === "noche" ? " night" : ""}" style="background:${skyGradient(heroClock, heroGloom)}">
+    <div class="panel"><div class="hd"><span class="t">${s.gp ? "Gran premio" : `Ronda ${st.round}`} · ${flagHtml(def.bandera)} ${esc(def.pais)}</span><button id="wk-pdk3d" title="Abrir el paddock 3D">Paddock 3D</button><button id="back" style="margin-left:4px">${s.gp ? "Inicio" : "Temporada"}</button></div><div class="bd gphero${lightAt(heroClock) === "noche" ? " night" : ""}" style="background:${skyGradient(heroClock, heroGloom)}">
       <canvas id="mini"></canvas>
       <div class="gpt"><h1>${esc(def.gp)}</h1>
       <div>${esc(def.nombre)} · ${(track.length / 1000).toFixed(3)} km · ${def.vueltas} vueltas${st.sprint ? ` · <span class="yellow">sprint (${sprintLapsOf(def, track.length)} v)</span>` : ""} · ${fmtDate(def.fecha)}</div></div>
@@ -349,104 +470,7 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
 
   setBack(() => (s.gp ? nav.home() : nav.season()));
   $("#back").onclick = () => (s.gp ? nav.home() : nav.season());
-  $("#wk-pdk3d").onclick = () => {
-    const luz = lightAt(heroClock);
-    const hora = luz === "noche" ? "noche" : luz === "tarde" ? "tarde" : "dia";
-    const ordenConstructores = s.rounds.length
-      ? teamStandings(s, TEAMS).map((r) => r.team.id)
-      : TEAMS.map((t) => t.id);
-    let qhostRef: HTMLElement | null = null;
-    const refrescarBarra = () => {
-      if (!qhostRef || !qhostRef.isConnected) return;
-      qhostRef.innerHTML = barraRapidaHtml(s, "finde", pending);
-      wireBarraRapida(qhostRef, nav, s, "finde", pending, refrescarBarra);
-    };
-    const pdk = asegurarEstadoPaddock(s);
-    const momento = momentoDe(st, pdk);
-    const sesDay = next ? wk.when(next).day : Math.min(2, st.days.length - 1);
-    const cond = wk.conditions(sesDay, heroClock);
-    const aguaPista = cond.water.length
-      ? cond.water.reduce((a, b) => a + b, 0) / cond.water.length
-      : 0;
-    const lluvia = aguaPista >= 0.35 || (nextOl?.rain ?? 0) >= 0.45;
-    const gpCorto = def.gp.replace("Gran Premio de ", "GP de ");
-    const ganadorRow = st.results.RACE?.[0];
-    const equipoGanador = ganadorRow ? DRIVERS[ganadorRow.id]?.team.id : undefined;
-    const faltaPrensa = verificarFaltaPrensaJueves(s, momento);
-    if (faltaPrensa.aplicada) saveSeason(s);
-    const encuentros = encuentrosDe(s, momento, st.seed, TEAMS);
-    const dialogosUsados = new Set<string>(pdk.dialogosUsados);
-
-    void import("../paddock/prueba").then((m) =>
-      m.abrirPruebaPaddock({
-        equipos: TEAMS.map((t) => ({ id: t.id, nombre: t.nombre, color: t.color })),
-        equipoJugador: s.playerTeam,
-        ordenConstructores,
-        titulo: `Paddock 3D · ${gpCorto}`,
-        circuitoId: st.circuitId,
-        circuitoNombre: gpCorto,
-        hora,
-        horaMin: heroClock,
-        momento,
-        sesionSiguiente: next ? SESSION_NAMES[next] : undefined,
-        lluvia,
-        weather: cond.weather,
-        aguaPista,
-        equipoGanador,
-        semilla: st.seed,
-        encuentros,
-        dialogosUsados,
-        avisoInicial: faltaPrensa.aplicada
-          ? `Faltaste a la rueda de prensa del jueves · Prensa ${faltaPrensa.deltaRep}`
-          : undefined,
-        onResolverEncuentro: (enc, opcionIdx) => {
-          const res = aplicarEncuentro(s, enc, opcionIdx, st.seed);
-          pdk.dialogosUsados = [...dialogosUsados];
-          syncMood(s);
-          saveSeason(s);
-          refrescarBarra();
-          return res;
-        },
-        onAsomarseGaraje: (equipoId) => {
-          const rival = TEAMS.find((t) => t.id === equipoId);
-          if (!rival) return "No se puede ver el interior de este garaje.";
-          const res = asomarseGarajeRival(s, rival, team, st.seed);
-          saveSeason(s);
-          return res.mensaje;
-        },
-        onVolver: () => weekendScreen(nav, s, pending),
-        barraHtml: () => barraRapidaHtml(s, "finde", pending),
-        wireBarra: (qhost) => {
-          qhostRef = qhost;
-          wireBarraRapida(qhost, nav, s, "finde", pending, refrescarBarra);
-        },
-        obtenerAvisos: () => {
-          const res = resumenSalas(s, "finde", pending);
-          const out: Partial<Record<SalaId, { icono: string; titulo: string; aviso?: string; urgente?: boolean }>> = {};
-          for (const id of Object.keys(res) as SalaId[]) {
-            out[id] = { icono: res[id].icono, titulo: res[id].corto, aviso: res[id].aviso, urgente: res[id].urgente };
-          }
-          return out;
-        },
-        onAbrirSala: (sala, seccion, onClose) => {
-          const handle = abrirSala(sala, nav, s, {
-            pending,
-            seccion,
-            onChange: () => { refrescarBarra(); },
-          });
-          // Detectar cuando la hoja se cierra (botón Cerrar, fondo o tecla atrás)
-          const obs = new MutationObserver(() => {
-            if (!handle.el.isConnected) {
-              obs.disconnect();
-              refrescarBarra();
-              onClose?.();
-            }
-          });
-          obs.observe(document.body, { childList: true });
-        },
-      }),
-    );
-  };
+  $("#wk-pdk3d").onclick = abrirPaddock3d;
   if (next && pending) $("#resume").onclick = () => nav.session(pending.kind, pending);
   else if (next) {
     $("#play").onclick = () => nav.session(next);

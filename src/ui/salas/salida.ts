@@ -63,7 +63,10 @@ export function abrir(nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaHa
           <label class="optrow"><input type="checkbox" id="s-pvozl" ${prefs.sonido.vozLobato ? "checked" : ""}><span><b>Voz de Lobato</b><br><span class="small dim">Sus comentarios en voz alta, con otra voz.</span></span></label>
           ${([["volumen", "Volumen general"], ["motores", "Motores"], ["ambiente", "Ambiente"], ["radio", "Radio"]] as const).map(([k, n]) => `<label class="optrow volrow"><span class="grow">${n}</span><input type="range" min="0" max="100" step="5" data-vol="${k}" value="${Math.round(prefs.sonido[k] * 100)}" aria-label="${n}"></label>`).join("")}
           <label class="optrow"><input type="checkbox" id="s-phap" ${prefs.haptica !== false ? "checked" : ""}><span><b>Vibración háptica</b><br><span class="small dim">Toque suave en Android con los semáforos, coche de seguridad y controles clave.</span></span></label>
-          <h2>Gráficos 3D</h2>
+          <h2>Paddock y gráficos 3D</h2>
+          <div class="optrow" style="display:block"><b>Paddock 3D o salas 2D</b><br><span class="small dim">En Paddock 3D recorres el recinto y los interiores con tu jefe de equipo; en Salas 2D ves las tarjetas en pantalla plana. Sin WebGL2 se usan siempre las salas 2D.</span>
+            <div class="row qsel" style="gap:4px;margin-top:6px">${([["3d", "Paddock 3D"], ["2d", "Salas 2D"]] as const).map(([v, n]) => `<button class="grow${(prefs.paddock ?? "3d") === v ? " on" : ""}" data-pdkmodo="${v}">${n}</button>`).join("")}</div>
+          </div>
           <label class="optrow"><input type="checkbox" id="s-pm3d" ${prefs.mapa3d ? "checked" : ""}><span><b>Abrir las sesiones en mapa 3D</b><br><span class="small dim">Se puede cambiar también dentro de cada sesión.</span></span></label>
           <label class="optrow"><input type="checkbox" id="s-pperf" ${prefs.rendimiento3d ? "checked" : ""}><span><b>Mostrar rendimiento del 3D</b><br><span class="small dim">Fotogramas por segundo, calidad, resolución y triángulos en una esquina.</span></span></label>
           <label class="optrow"><input type="checkbox" id="s-pahorro" ${prefs.ahorro3d ? "checked" : ""}><span><b>Ahorro de batería (30 fps)</b><br><span class="small dim">Limita el 3D a 30 fotogramas por segundo para gastar menos batería.</span></span></label>
@@ -112,6 +115,12 @@ export function abrir(nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaHa
     root.querySelectorAll<HTMLInputElement>("[data-vol]").forEach((r) => (r.oninput = () => {
       prefs.sonido[r.dataset.vol as "volumen" | "motores" | "ambiente" | "radio"] = Number(r.value) / 100;
       savePrefs(prefs);
+    }));
+    const pb = root.querySelectorAll<HTMLButtonElement>("[data-pdkmodo]");
+    pb.forEach((b) => (b.onclick = () => {
+      prefs.paddock = b.dataset.pdkmodo === "2d" ? "2d" : "3d";
+      savePrefs(prefs);
+      pb.forEach((x) => x.classList.toggle("on", x === b));
     }));
     const qb = root.querySelectorAll<HTMLButtonElement>("[data-q]");
     qb.forEach((b) => (b.onclick = () => {

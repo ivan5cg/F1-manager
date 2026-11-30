@@ -5,6 +5,7 @@
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import { createDracoGltfLoader } from "../ui/car3d";
+import { reducedMotion } from "../ui/visual";
 import {
   RejillaNav,
   Punto2D,
@@ -14,6 +15,13 @@ import {
   puntoAleatorioTransitable,
 } from "./navegacion";
 import type { EstadoRutina, PlanificadorAgenda } from "./agenda";
+import {
+  ESCALA_COMPLEXION,
+  type ComplexionJefe,
+  type FichaVisualJefe,
+  type GafasJefe,
+  type RopaJefe,
+} from "./jefes";
 
 export type RolPersonaje =
   | "jefe"
@@ -72,15 +80,43 @@ export interface OpcionesPersonaje {
   color: string;
   color2?: string;
   equipoId?: string;
+  nombre?: string;
   piel?: string;
   pantalon?: string;
   peloColor?: string;
   pelo?: PeloPersonaje;
   barba?: boolean;
+  gafas?: GafasJefe;
+  complexion?: ComplexionJefe;
+  ropaJefe?: RopaJefe;
   genero?: GeneroPersonaje;
   rol?: RolPersonaje;
   esJugador?: boolean;
   semilla?: number;
+}
+
+/** Convierte una FichaVisualJefe en OpcionesPersonaje listas para crear o actualizar un jefe 3D. */
+export function opcionesDeJefe(
+  ficha: FichaVisualJefe,
+  color: string,
+  color2?: string,
+  extra: Partial<OpcionesPersonaje> = {},
+): OpcionesPersonaje {
+  return {
+    color,
+    color2,
+    rol: "jefe",
+    nombre: ficha.nombre,
+    piel: ficha.piel,
+    pelo: ficha.pelo,
+    peloColor: ficha.peloColor,
+    barba: ficha.barba,
+    gafas: ficha.gafas,
+    complexion: ficha.complexion,
+    ropaJefe: ficha.ropa,
+    genero: ficha.genero,
+    ...extra,
+  };
 }
 
 export interface EstadisticasPersonajes {
@@ -95,7 +131,7 @@ export interface PersonajeInstancia {
   readonly esJugador: boolean;
   readonly rol: RolPersonaje;
   readonly equipoId?: string;
-  readonly opciones: OpcionesPersonaje;
+  opciones: OpcionesPersonaje;
   readonly grupo: THREE.Group;
   pos: Punto2D;
   posY: number;
@@ -157,9 +193,20 @@ export function paletaParaRol(o: OpcionesPersonaje): PaletaCuerpo {
     case "ingeniero":
       // Polo del equipo de manga corta + pantalón técnico oscuro
       return { piel, equipo: eq1, equipo2: eq2, mangaBaja: piel, pantalon: pant, zapatos: "#17191f", ojos: "#231c17", cejas: pelo };
-    case "jefe":
-      // Chaqueta/polo elegante del equipo con detalle secundario
+    case "jefe": {
+      // Ropa diferenciada por jefe (chaqueta, polo, chaleco o camisa elegante con detalle del equipo)
+      const ropa: RopaJefe = o.ropaJefe ?? "chaqueta";
+      if (ropa === "polo") {
+        return { piel, equipo: eq1, equipo2: eq2, mangaBaja: piel, pantalon: "#1d222b", zapatos: "#181a20", ojos: "#231c17", cejas: pelo };
+      }
+      if (ropa === "chaleco") {
+        return { piel, equipo: eq1, equipo2: eq2, mangaBaja: "#1e232c", pantalon: "#1a1e26", zapatos: "#15171d", ojos: "#231c17", cejas: pelo };
+      }
+      if (ropa === "camisa") {
+        return { piel, equipo: "#e9edf2", equipo2: eq1, mangaBaja: "#e9edf2", pantalon: "#171b24", zapatos: "#221c18", ojos: "#231c17", cejas: pelo };
+      }
       return { piel, equipo: eq1, equipo2: eq2, mangaBaja: eq1, pantalon: "#161920", zapatos: "#141518", ojos: "#231c17", cejas: pelo };
+    }
     case "periodista":
       // Chaqueta neutra de prensa con franja amarilla acreditada
       return { piel, equipo: "#2b323e", equipo2: "#ffd84a", mangaBaja: "#2b323e", pantalon: "#1e222b", zapatos: "#181a1f", ojos: "#231c17", cejas: pelo };
@@ -322,6 +369,21 @@ function geoGafas(): THREE.BufferGeometry {
   ]);
 }
 
+/** Gafas graduadas (montura fina y cristales claros) en espacio local de DEF-head. */
+function geoGafasVista(): THREE.BufferGeometry {
+  return combinarPartes([
+    // Montura superior y puente
+    { geo: new THREE.BoxGeometry(0.156, 0.010, 0.018), y: 0.120, z: 0.096, color: "#2b303a" },
+    { geo: new THREE.BoxGeometry(0.028, 0.008, 0.016), y: 0.106, z: 0.097, color: "#2b303a" },
+    // Cristales claros ligeramente azulados
+    { geo: new THREE.BoxGeometry(0.056, 0.028, 0.012), x: -0.042, y: 0.104, z: 0.095, color: "#c9dff5" },
+    { geo: new THREE.BoxGeometry(0.056, 0.028, 0.012), x: 0.042, y: 0.104, z: 0.095, color: "#c9dff5" },
+    // Patillas finas
+    { geo: new THREE.BoxGeometry(0.009, 0.009, 0.11), x: -0.076, y: 0.112, z: 0.044, color: "#3b414d" },
+    { geo: new THREE.BoxGeometry(0.009, 0.009, 0.11), x: 0.076, y: 0.112, z: 0.044, color: "#3b414d" },
+  ]);
+}
+
 /** Acreditación / pase de paddock colgando del pecho (espacio local de DEF-spine.003). */
 function geoPase(colorCordon: string, colorTarjeta: string): THREE.BufferGeometry {
   return combinarPartes([
@@ -386,7 +448,13 @@ function crearHuesosRespaldo(): THREE.Bone[] {
   return [raiz, cadera, torso, cabeza, brazoI, brazoD, piernaI, piernaD];
 }
 
-function construirGeometriaRespaldo(pal: PaletaCuerpo, conGorra: boolean): THREE.BufferGeometry {
+function construirGeometriaRespaldo(
+  pal: PaletaCuerpo,
+  conGorra: boolean,
+  pelo: PeloPersonaje = "corto",
+  gafas: GafasJefe = "ninguna",
+  barba = false,
+): THREE.BufferGeometry {
   const pos: number[] = [];
   const nor: number[] = [];
   const col: number[] = [];
@@ -421,8 +489,15 @@ function construirGeometriaRespaldo(pal: PaletaCuerpo, conGorra: boolean): THREE
   if (conGorra) {
     parte(new THREE.BoxGeometry(0.255, 0.10, 0.255), 0, 1.75, 0, pal.equipo, B_CABEZA);
     parte(new THREE.BoxGeometry(0.22, 0.03, 0.12), 0, 1.71, 0.15, pal.equipo2, B_CABEZA);
-  } else {
-    parte(new THREE.BoxGeometry(0.255, 0.09, 0.255), 0, 1.76, -0.01, pal.cejas, B_CABEZA);
+  } else if (pelo !== "ninguno") {
+    const hPelo = pelo === "rapado" ? 0.045 : pelo === "largo" ? 0.14 : 0.09;
+    parte(new THREE.BoxGeometry(0.255, hPelo, 0.255), 0, 1.74 + hPelo * 0.2, -0.01, pal.cejas, B_CABEZA);
+  }
+  if (gafas !== "ninguna") {
+    parte(new THREE.BoxGeometry(0.22, 0.05, 0.03), 0, 1.66, 0.13, gafas === "sol" ? "#111318" : "#c9dff5", B_CABEZA);
+  }
+  if (barba) {
+    parte(new THREE.BoxGeometry(0.21, 0.07, 0.08), 0, 1.54, 0.10, pal.cejas, B_CABEZA);
   }
   for (const [lado, hueso] of [[-1, B_BRAZO_I], [1, B_BRAZO_D]] as const) {
     const bx = lado * 0.27;
@@ -532,7 +607,7 @@ export class GestorPersonajes {
   private sombras = true;
   private rng: () => number;
   private rejilla: RejillaNav;
-  private paletas: { color: string; color2: string; rol: RolPersonaje; equipoId?: string }[];
+  private paletas: (Partial<OpcionesPersonaje> & { color: string; color2: string; rol: RolPersonaje; equipoId?: string })[];
   private agenda: PlanificadorAgenda | null = null;
   private stats: EstadisticasPersonajes = { activos: 1, visibles: 1, animados: 1, modeloReal: false };
   private tiempo = 0;
@@ -540,11 +615,12 @@ export class GestorPersonajes {
   private tmpSphere = new THREE.Sphere(new THREE.Vector3(), 1.5);
   private marcasExtra: THREE.Group | null = null;
   private vivo = true;
+  private movDirectoFrame = false;
 
   constructor(
     rejilla: RejillaNav,
     avatarOpts: OpcionesPersonaje,
-    paletas: { color: string; color2: string; rol: RolPersonaje; equipoId?: string }[],
+    paletas: (Partial<OpcionesPersonaje> & { color: string; color2: string; rol: RolPersonaje; equipoId?: string })[],
     semilla = 2026,
     inicioAvatar: Punto2D = { x: 0, z: 4 },
   ) {
@@ -667,9 +743,13 @@ export class GestorPersonajes {
       addMesh(head, this.geoAccesorio(`auric|${pal.equipo}`, () => geoAuriculares(pal.equipo)), this.matVertexColor, "acc_auriculares");
     }
 
-    // Gafas de sol para VIP y ocasionalmente jefes
-    if (rol === "vip" || (rol === "jefe" && (o.semilla ?? 0) % 3 === 0)) {
-      addMesh(head, this.geoAccesorio("gafas", () => geoGafas()), this.matVertexColor, "acc_gafas");
+    // Gafas: según la ficha del jefe (vista / sol / ninguna) o de sol para VIP
+    const tipoGafas: GafasJefe =
+      o.gafas ?? (rol === "vip" ? "sol" : rol === "jefe" && (o.semilla ?? 0) % 3 === 0 ? "sol" : "ninguna");
+    if (tipoGafas === "sol") {
+      addMesh(head, this.geoAccesorio("gafas_sol", () => geoGafas()), this.matVertexColor, "acc_gafas_sol");
+    } else if (tipoGafas === "vista") {
+      addMesh(head, this.geoAccesorio("gafas_vista", () => geoGafasVista()), this.matVertexColor, "acc_gafas_vista");
     }
 
     // Pase de paddock para periodista, VIP y FIA
@@ -698,11 +778,13 @@ export class GestorPersonajes {
     usaGlb: boolean;
   } {
     const pal = paletaParaRol(o);
+    const escComp = o.complexion ? ESCALA_COMPLEXION[o.complexion] : null;
 
     if (this.recursos) {
       const genero: GeneroPersonaje = o.genero ?? "hombre";
       const plantilla = genero === "mujer" ? this.recursos.cuerpos.mujer : this.recursos.cuerpos.hombre;
       const clon = cloneSkinned(plantilla);
+      if (escComp) clon.scale.set(escComp[0], escComp[1], escComp[2]);
       const mat = this.materialPaleta(pal);
       clon.traverse((obj: any) => {
         if (obj.isSkinnedMesh) {
@@ -725,15 +807,19 @@ export class GestorPersonajes {
     }
 
     // Respaldo procedural síncrono
-    const gorra = o.rol === "piloto" || o.rol === "mecanico" || o.rol === "comisario" || o.esJugador === true;
-    const key = `${pal.equipo}|${pal.equipo2}|${pal.piel}|${pal.pantalon}|${pal.mangaBaja}|${gorra ? 1 : 0}`;
+    const gorra = o.rol === "piloto" || o.rol === "mecanico" || o.rol === "comisario";
+    const peloResp = o.pelo ?? "corto";
+    const gafasResp: GafasJefe = o.gafas ?? (o.rol === "vip" ? "sol" : "ninguna");
+    const barbaResp = !!o.barba;
+    const key = `${pal.equipo}|${pal.equipo2}|${pal.piel}|${pal.pantalon}|${pal.mangaBaja}|${pal.cejas}|${gorra ? 1 : 0}|${peloResp}|${gafasResp}|${barbaResp ? 1 : 0}`;
     let geo = this.geoRespaldoCache.get(key);
     if (!geo) {
-      geo = construirGeometriaRespaldo(pal, gorra);
+      geo = construirGeometriaRespaldo(pal, gorra, peloResp, gafasResp, barbaResp);
       this.geoRespaldoCache.set(key, geo);
     }
     const huesos = crearHuesosRespaldo();
     const mesh = new THREE.SkinnedMesh(geo, this.matVertexColor);
+    if (escComp) mesh.scale.set(escComp[0], escComp[1], escComp[2]);
     mesh.castShadow = this.sombras;
     mesh.receiveShadow = true;
     mesh.frustumCulled = true;
@@ -861,6 +947,124 @@ export class GestorPersonajes {
     return out;
   }
 
+  /** Sustituye el aspecto y modelo 3D del avatar del jugador (p. ej. al cambiar de jefe de equipo). */
+  actualizarAvatar(nuevasOpts: Partial<OpcionesPersonaje>) {
+    const p = this.avatar;
+    const combinadas: OpcionesPersonaje = {
+      ...p.opciones,
+      ...nuevasOpts,
+      esJugador: true,
+      rol: nuevasOpts.rol ?? p.opciones.rol ?? "jefe",
+    };
+    p.opciones = combinadas;
+    p.mixer.stopAllAction();
+    p.grupo.remove(p.modelo);
+    const { modelo, mixer, acciones, usaGlb } = this.construirModelo(combinadas);
+    p.grupo.add(modelo);
+    p.modelo = modelo;
+    p.mixer = mixer;
+    p.acciones = acciones;
+    p.usaGlb = usaGlb;
+
+    // Actualizar color del rombo del jugador si cambia el color del equipo
+    if (this.marcasExtra && nuevasOpts.color) {
+      const rombo = this.marcasExtra.getObjectByName("rombo_jugador") as THREE.Mesh | undefined;
+      const mat = rombo?.material as THREE.MeshStandardMaterial | undefined;
+      if (mat) {
+        mat.color.set(nuevasOpts.color);
+        mat.emissive.set(nuevasOpts.color);
+      }
+    }
+
+    const accion = p.acciones[p.estado] ?? p.acciones.parado;
+    if (accion) {
+      accion.reset().setEffectiveWeight(1).play();
+      p.mixer.update(0.01);
+    }
+  }
+
+  /** Crea una fila de muestra con varios jefes distintos (Bloque 9) para inspección visual. */
+  crearMuestraJefes(
+    jefes: { nombre: string; color: string; color2?: string; ficha: FichaVisualJefe }[],
+    centro: Punto2D = { x: 0, z: 0 },
+  ): PersonajeInstancia[] {
+    const out: PersonajeInstancia[] = [];
+    const esp = 1.85;
+    const x0 = centro.x - ((jefes.length - 1) * esp) / 2;
+    jefes.forEach((j, i) => {
+      const inst = this.crearInstancia(
+        300 + i,
+        opcionesDeJefe(j.ficha, j.color, j.color2 ?? "#f4f4f4", { semilla: 300 + i }),
+        { x: x0 + i * esp, z: centro.z },
+      );
+      inst.yaw = 0;
+      inst.grupo.rotation.y = 0;
+      inst.espera = 99999;
+      this.todos.push(inst);
+      this.raiz.add(inst.grupo);
+      out.push(inst);
+    });
+    this.activos = this.todos.length;
+    return out;
+  }
+
+  /**
+   * Mueve directamente al avatar (modo a pie / GTA) respetando la rejilla navegable (NAV / A*).
+   * Aplica deslizamiento por paredes si una componente está bloqueada y actualiza animación y orientación.
+   */
+  moverAvatarDirecto(dirX: number, dirZ: number, dt: number, intensidad = 1): boolean {
+    const p = this.avatar;
+    const len = Math.hypot(dirX, dirZ);
+    if (len < 0.05 || intensidad < 0.05) {
+      if (p.camino.length === 0) this.fijarEstadoMovimiento(p, false);
+      return false;
+    }
+
+    const nxDir = dirX / len;
+    const nzDir = dirZ / len;
+    const mag = Math.min(1, Math.max(0, intensidad));
+    const vel = p.velocidad * (0.45 + 0.65 * mag);
+    const paso = vel * Math.min(0.1, Math.max(0, dt));
+
+    // Al usar control directo se cancela el camino A* previo
+    p.camino = [];
+
+    const cx = p.pos.x + nxDir * paso;
+    const cz = p.pos.z + nzDir * paso;
+    let movio = false;
+    if (esTransitable(this.rejilla, cx, cz)) {
+      p.pos.x = cx;
+      p.pos.z = cz;
+      movio = true;
+    } else {
+      // Deslizamiento suave contra paredes o muebles
+      if (Math.abs(nxDir) > 0.05 && esTransitable(this.rejilla, cx, p.pos.z)) {
+        p.pos.x = cx;
+        movio = true;
+      }
+      if (Math.abs(nzDir) > 0.05 && esTransitable(this.rejilla, p.pos.x, cz)) {
+        p.pos.z = cz;
+        movio = true;
+      }
+    }
+
+    const targetYaw = Math.atan2(nxDir, nzDir);
+    if (reducedMotion()) {
+      p.yaw = targetYaw;
+    } else {
+      let diff = targetYaw - p.yaw;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      p.yaw += diff * Math.min(1, dt * 14);
+    }
+
+    p.grupo.position.set(p.pos.x, p.posY ?? 0, p.pos.z);
+    p.grupo.rotation.y = p.yaw;
+    this.movDirectoFrame = movio;
+    this.fijarEstadoMovimiento(p, movio);
+    return movio;
+  }
+
   /** Cambia la animación activa de un personaje concreto (con transición suave crossFadeTo). */
   reproducirAnimacion(p: PersonajeInstancia, anim: AnimacionPersonaje, escalaTiempo = 1) {
     const next = p.acciones[anim] ?? p.acciones.parado;
@@ -868,7 +1072,7 @@ export class GestorPersonajes {
     if (p.estado === anim && next.isRunning()) return;
     const prev = p.acciones[p.estado];
     next.reset().setEffectiveTimeScale(escalaTiempo).setEffectiveWeight(1).play();
-    if (prev && prev !== next) prev.crossFadeTo(next, 0.2, false);
+    if (prev && prev !== next) prev.crossFadeTo(next, reducedMotion() ? 0 : 0.2, false);
     p.estado = anim;
   }
 
@@ -880,6 +1084,7 @@ export class GestorPersonajes {
       const pal = this.paletas[(idx - 1) % this.paletas.length];
       const p = puntoAleatorioTransitable(this.rejilla, this.rng, 6) ?? { x: (this.rng() - 0.5) * 40, z: (this.rng() - 0.5) * 20 };
       const inst = this.crearInstancia(idx, {
+        ...pal,
         color: pal.color,
         color2: pal.color2,
         rol: pal.rol,
@@ -1182,7 +1387,11 @@ export class GestorPersonajes {
             }
           }
         } else {
-          this.fijarEstadoMovimiento(p, false);
+          if (this.movDirectoFrame) {
+            this.movDirectoFrame = false;
+          } else {
+            this.fijarEstadoMovimiento(p, false);
+          }
         }
       }
 
@@ -1213,8 +1422,13 @@ export class GestorPersonajes {
     if (this.marcasExtra) {
       const rombo = this.marcasExtra.getObjectByName("rombo_jugador");
       if (rombo) {
-        rombo.position.y = 2.28 + Math.sin(this.tiempo * 3.2) * 0.09;
-        rombo.rotation.y = this.tiempo * 1.4;
+        if (reducedMotion()) {
+          rombo.position.y = 2.28;
+          rombo.rotation.y = 0;
+        } else {
+          rombo.position.y = 2.28 + Math.sin(this.tiempo * 3.2) * 0.09;
+          rombo.rotation.y = this.tiempo * 1.4;
+        }
       }
     }
 
