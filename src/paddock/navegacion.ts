@@ -6,6 +6,12 @@ export interface Punto2D {
   z: number;
 }
 
+/** Triángulo proyectado en el plano XZ: [x0, z0, x1, z1, x2, z2]. */
+export type Triangulo2D = readonly [number, number, number, number, number, number];
+
+/** Caja 2D alineada con los ejes en el plano XZ: [minX, minZ, maxX, maxZ]. */
+export type Obstaculo2D = readonly [number, number, number, number];
+
 export interface RejillaNav {
   readonly minX: number;
   readonly minZ: number;
@@ -295,6 +301,75 @@ export function puntoAleatorioTransitable(r: RejillaNav, rng: () => number = Mat
     if (esTransitableCelda(r, c, f)) return aMundo(r, c, f);
   }
   return null;
+}
+
+/** Comprueba si el punto (px, pz) cae dentro del triángulo 2D (con tolerancia para aristas compartidas). */
+function puntoEnTriangulo2D(px: number, pz: number, t: Triangulo2D): boolean {
+  const [x0, z0, x1, z1, x2, z2] = t;
+  const d1 = (px - x1) * (z0 - z1) - (x0 - x1) * (pz - z1);
+  const d2 = (px - x2) * (z1 - z2) - (x1 - x2) * (pz - z2);
+  const d3 = (px - x0) * (z2 - z0) - (x2 - x0) * (pz - z0);
+  const eps = 1e-4;
+  const hasNeg = d1 < -eps || d2 < -eps || d3 < -eps;
+  const hasPos = d1 > eps || d2 > eps || d3 > eps;
+  return !(hasNeg && hasPos);
+}
+
+/**
+ * Construye una rejilla de navegación a partir de los triángulos XZ de la malla `NAV` de un interior,
+ * descontando las cajas de los muebles fijos (`obstaculos`) y garantizando accesibles los puntos `libres`.
+ */
+export function crearRejillaDesdeNav(
+  triangulos: readonly Triangulo2D[],
+  paso = 0.5,
+  obstaculos: readonly Obstaculo2D[] = [],
+  margenObstaculo = 0.22,
+  libres: readonly Punto2D[] = [],
+): RejillaNav {
+  if (!triangulos.length) return crearRejilla(12, 10, paso);
+
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (const [x0, z0, x1, z1, x2, z2] of triangulos) {
+    if (x0 < minX) minX = x0; if (x0 > maxX) maxX = x0;
+    if (x1 < minX) minX = x1; if (x1 > maxX) maxX = x1;
+    if (x2 < minX) minX = x2; if (x2 > maxX) maxX = x2;
+    if (z0 < minZ) minZ = z0; if (z0 > maxZ) maxZ = z0;
+    if (z1 < minZ) minZ = z1; if (z1 > maxZ) maxZ = z1;
+    if (z2 < minZ) minZ = z2; if (z2 > maxZ) maxZ = z2;
+  }
+
+  const ancho = Math.max(paso, maxX - minX);
+  const fondo = Math.max(paso, maxZ - minZ);
+  const r = crearRejilla(ancho, fondo, paso, minX, minZ);
+  // Por defecto todo bloqueado; solo las celdas cuyo centro cae dentro de la malla NAV son transitables
+  r.celdas.fill(1);
+
+  for (let f = 0; f < r.filas; f++) {
+    const wz = r.minZ + (f + 0.5) * r.paso;
+    const row = f * r.cols;
+    for (let c = 0; c < r.cols; c++) {
+      const wx = r.minX + (c + 0.5) * r.paso;
+      for (let i = 0; i < triangulos.length; i++) {
+        if (puntoEnTriangulo2D(wx, wz, triangulos[i])) {
+          r.celdas[row + c] = 0;
+          break;
+        }
+      }
+    }
+  }
+
+  const enNav = new Uint8Array(r.celdas);
+  for (const [ox0, oz0, ox1, oz1] of obstaculos) {
+    bloquearCaja(r, ox0, oz0, ox1, oz1, margenObstaculo);
+  }
+
+  // Asegurar que las puertas y puntos de uso dentro del NAV no queden sellados por el margen de un mueble vecino
+  for (const p of libres) {
+    const [c, f] = aCelda(r, p.x, p.z);
+    if (enNav[f * r.cols + c] === 0) r.celdas[f * r.cols + c] = 0;
+  }
+
+  return r;
 }
 
 /** Vector de separación suave para que dos personajes que se cruzan se esquiven sin atravesarse. */

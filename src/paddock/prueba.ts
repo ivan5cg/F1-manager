@@ -57,7 +57,7 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
     <div class="pdk-pins" id="pdk-pins"></div>
     <div class="pdk-top">
       <button id="pdk-back">← 2D</button>
-      <div class="pdk-title">${esc(opts.titulo ?? "Paddock 3D · Prueba técnica")}</div>
+      <div class="pdk-title" id="pdk-title">${esc(opts.titulo ?? "Paddock 3D · Prueba técnica")}</div>
       <button id="pdk-enc-btn" hidden title="Atender el siguiente encuentro pendiente"></button>
       <button id="pdk-roles" title="Muestra de los 9 roles y animaciones">Roles</button>
       <button id="pdk-center" title="Centrar en tu avatar">◎</button>
@@ -103,7 +103,7 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
     </div>
     <div class="pdk-toast" id="pdk-toast" hidden></div>
     <div class="pdk-dlg-wrap" id="pdk-dlg-wrap" hidden></div>
-    <div class="pdk-hint"><span>Toca un sitio o el suelo para andar · Toca una burbuja para hablar</span></div>
+    <div class="pdk-hint"><span id="pdk-hint-txt">Toca un sitio o el suelo para andar · Toca una burbuja para hablar</span></div>
     ${conBarra ? `<div id="pdk-qbar"></div>` : ""}
   </div>`;
 
@@ -117,8 +117,20 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
     opts.onVolver();
   };
 
-  setBack(cerrar);
-  document.getElementById("pdk-back")!.onclick = cerrar;
+  const tituloBase = opts.titulo ?? "Paddock 3D · Prueba técnica";
+  const backBtn = document.getElementById("pdk-back") as HTMLButtonElement;
+  const titleEl = document.getElementById("pdk-title")!;
+  const hintTxtEl = document.getElementById("pdk-hint-txt")!;
+
+  const accionVolver = () => {
+    if (ctrl?.interiorActual()) {
+      void ctrl.salirAlPaddock();
+      return;
+    }
+    cerrar();
+  };
+  setBack(accionVolver);
+  backBtn.onclick = accionVolver;
 
   const benchEl = document.getElementById("pdk-bench")!;
   const togBtn = document.getElementById("pdk-toggle")!;
@@ -274,6 +286,30 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
           mostrarAviso(msg);
         }
       : undefined,
+    onAbrirUso: (sala, seccion, etiqueta) => {
+      if (opts.onAbrirSala) {
+        opts.onAbrirSala(sala, seccion, () => {
+          ctrl?.alCerrarSala();
+          ctrl?.refrescarAvisos();
+        });
+      } else {
+        mostrarAviso(`${etiqueta} (entra desde un fin de semana para abrir el menú)`);
+        ctrl?.alCerrarSala();
+      }
+    },
+    onCambioEscena: (interiorId, tituloInt) => {
+      if (interiorId && tituloInt) {
+        titleEl.textContent = tituloInt;
+        backBtn.textContent = "← Paddock";
+        hintTxtEl.textContent = "Toca un objeto para abrir su menú · Doble toque para ir al instante · Puerta para salir";
+        rolesBtn.hidden = true;
+      } else {
+        titleEl.textContent = tituloBase;
+        backBtn.textContent = "← 2D";
+        hintTxtEl.textContent = "Toca un sitio o el suelo para andar · Toca una burbuja para hablar";
+        rolesBtn.hidden = false;
+      }
+    },
     onAbrirPuerta: (puerta: PuertaMundo) => {
       if (!puerta.sala) return;
       if (opts.onAbrirSala) {

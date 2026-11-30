@@ -353,3 +353,46 @@
   opacity: .78;
   font-size: 12px;
 }
+
+/* ===================================================================================
+   BLOQUE 4 · Transición a interiores (< 1 s) y rótulos de objetos USO_ / PUERTA_
+   =================================================================================== */
+
+.pdk-fade {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  background: #0a0c12;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .22s ease;
+}
+.pdk-fade.on {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.pdk-pins-int {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+}
+.pdk-pins-int[hidden],
+.pdk-pins[hidden] {
+  display: none;
+}
+
+.pdk-pin.uso {
+  background: rgba(14, 18, 28, .92);
+  border-color: rgba(255, 255, 255, .28);
+  padding: 5px 10px;
+  font-size: 11.5px;
+}
+.pdk-pin.puerta-int {
+  background: rgba(20, 24, 34, .92);
+  border-color: rgba(255, 216, 74, .55);
+  padding: 5px 10px;
+  font-size: 11.5px;
+}

@@ -98,7 +98,10 @@ export interface PersonajeInstancia {
   readonly opciones: OpcionesPersonaje;
   readonly grupo: THREE.Group;
   pos: Punto2D;
+  posY: number;
   yaw: number;
+  /** Puesto fijo en un interior (ancla SITIO_*): no deambula y mantiene su animación. */
+  fijo?: boolean;
   camino: Punto2D[];
   velocidad: number;
   espera: number;
@@ -543,6 +546,7 @@ export class GestorPersonajes {
     avatarOpts: OpcionesPersonaje,
     paletas: { color: string; color2: string; rol: RolPersonaje; equipoId?: string }[],
     semilla = 2026,
+    inicioAvatar: Punto2D = { x: 0, z: 4 },
   ) {
     this.rejilla = rejilla;
     this.paletas = paletas.length ? paletas : [{ color: "#e3261c", color2: "#ffffff", rol: "piloto" }];
@@ -554,7 +558,7 @@ export class GestorPersonajes {
       metalness: 0.08,
     });
     this.raiz.name = "paddock_personajes";
-    this.avatar = this.crearInstancia(0, { ...avatarOpts, esJugador: true, rol: avatarOpts.rol ?? "jefe" }, { x: 0, z: 4 });
+    this.avatar = this.crearInstancia(0, { ...avatarOpts, esJugador: true, rol: avatarOpts.rol ?? "jefe" }, inicioAvatar);
     this.todos.push(this.avatar);
     this.raiz.add(this.avatar.grupo);
 
@@ -754,8 +758,10 @@ export class GestorPersonajes {
     p.mixer = mixer;
     p.acciones = acciones;
     p.usaGlb = usaGlb;
-    const accion = p.acciones[p.estado] ?? p.acciones.parado;
+    const animObjetivo = p.fijo ? p.animDestino : p.estado;
+    const accion = p.acciones[animObjetivo] ?? p.acciones.parado;
     if (accion) {
+      p.estado = animObjetivo;
       accion.reset().setEffectiveWeight(1).play();
       p.mixer.update(this.rng() * 2.0);
     }
@@ -801,6 +807,7 @@ export class GestorPersonajes {
       opciones: optsCompletas,
       grupo,
       pos: { x: inicio.x, z: inicio.z },
+      posY: 0,
       yaw: this.rng() * Math.PI * 2,
       camino: [],
       velocidad: optsCompletas.esJugador ? 3.6 : 1.65 + this.rng() * 0.55,
@@ -938,6 +945,66 @@ export class GestorPersonajes {
     }
   }
 
+  /** Sitúa al avatar en un punto concreto (p. ej. al cruzar una puerta) y limpia su camino. */
+  situarAvatar(pos: Punto2D, yaw?: number) {
+    this.avatar.pos.x = pos.x;
+    this.avatar.pos.z = pos.z;
+    this.avatar.posY = 0;
+    this.avatar.camino = [];
+    if (yaw !== undefined) this.avatar.yaw = yaw;
+    this.avatar.grupo.position.set(pos.x, 0, pos.z);
+    this.avatar.grupo.rotation.y = this.avatar.yaw;
+    this.fijarEstadoMovimiento(this.avatar, false);
+  }
+
+  /** Coloca NPCs en anclas SITIO_* fijas de un interior (sentados, trabajando, hablando, etc.). */
+  colocarEnSitios(
+    sitios: {
+      x: number;
+      y: number;
+      z: number;
+      yaw: number;
+      rol: RolPersonaje;
+      animacion: AnimacionPersonaje;
+      color: string;
+      color2?: string;
+      genero?: GeneroPersonaje;
+    }[],
+  ) {
+    // Limpiar NPCs anteriores (conservando solo el avatar en índice 0)
+    for (let i = 1; i < this.todos.length; i++) {
+      this.todos[i].mixer.stopAllAction();
+      this.raiz.remove(this.todos[i].grupo);
+    }
+    this.todos.length = 1;
+
+    sitios.forEach((s, idx) => {
+      const id = idx + 1;
+      const inst = this.crearInstancia(
+        id,
+        {
+          color: s.color,
+          color2: s.color2,
+          rol: s.rol,
+          genero: s.genero,
+          semilla: id * 17,
+        },
+        { x: s.x, z: s.z },
+      );
+      inst.posY = s.y;
+      inst.yaw = s.yaw;
+      inst.fijo = true;
+      inst.animDestino = s.animacion;
+      inst.espera = 999999;
+      inst.grupo.position.set(s.x, s.y, s.z);
+      inst.grupo.rotation.y = s.yaw;
+      this.reproducirAnimacion(inst, s.animacion, 1);
+      this.todos.push(inst);
+      this.raiz.add(inst.grupo);
+    });
+    this.activos = this.todos.length;
+  }
+
   /** Ordena al avatar del jugador caminar hasta `destino` por A*. Devuelve el camino calculado. */
   irA(destino: Punto2D): Punto2D[] {
     const camino = buscarCamino(this.rejilla, this.avatar.pos, destino);
@@ -1039,7 +1106,9 @@ export class GestorPersonajes {
       const p = this.todos[i];
 
       if (!modoMuestra) {
-        if (!p.esJugador && p.saludoRestante > 0) {
+        if (p.fijo) {
+          this.reproducirAnimacion(p, p.animDestino, 1);
+        } else if (!p.esJugador && p.saludoRestante > 0) {
           p.saludoRestante -= step;
           this.reproducirAnimacion(p, "hablar", 1);
         } else if (p.camino.length > 0) {
@@ -1117,11 +1186,11 @@ export class GestorPersonajes {
         }
       }
 
-      p.grupo.position.set(p.pos.x, 0, p.pos.z);
+      p.grupo.position.set(p.pos.x, p.posY ?? 0, p.pos.z);
       p.grupo.rotation.y = p.yaw;
 
       // Recorte por frustum + LOD de frecuencia de animación por distancia
-      this.tmpSphere.center.set(p.pos.x, 0.95, p.pos.z);
+      this.tmpSphere.center.set(p.pos.x, (p.posY ?? 0) + 0.95, p.pos.z);
       const enCamara = frustum.intersectsSphere(this.tmpSphere);
       p.visible = enCamara;
       if (!enCamara) {
