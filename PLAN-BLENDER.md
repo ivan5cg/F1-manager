@@ -74,8 +74,8 @@ Capturas de Spielberg, Barcelona, Mónaco, Las Vegas y Monza en vistas aérea, m
 | Bloque | Estado | Tamaño | Alcance |
 |---|---|---|---|
 | P1. Exterior del paddock | ⏳ Pendiente (ya están los garajes, sus extremos y el camión, del bloque 2) | G | `public/assets/paddock/exterior/` |
-| P2. Mobiliario arquitectónico | ⏳ Pendiente | M | `public/assets/paddock/muebles/` |
-| P3. Interiores completos | ⏳ Pendiente | G | `public/assets/paddock/interiores/` |
+| P2. Mobiliario arquitectónico | ✅ Hecho | M | `public/assets/paddock/muebles/` |
+| P3. Interiores completos | ✅ Hecho | G | `public/assets/paddock/interiores/` |
 | P4. Escenas de fuera de temporada | ⏳ Pendiente | G | `public/assets/paddock/escenas/` |
 
 
@@ -131,7 +131,7 @@ Objetivo: que fabricar una pieza nueva sea escribir solo su forma, y que Gemini 
 - `trackVisuals.ts`: campo `gradas` por circuito. Son «moderna» Shanghái, Sepang, Baréin, Lusail, Yas Marina, Austin y Madrid; los urbanos siempre «temporal»; el resto, «clásica».
 - **Coste:** lo que se dibuja siempre sube alrededor de un 15 % (Spielberg pasa de 14 850 a 17 666 triángulos). El detalle de cerca (nivel 1) y el fino (nivel 2, solo con calidad 2 o 3) solo se dibujan en los tramos cercanos a la cámara. En total, el decorado de Spielberg pasa de 21 182 a 53 732 triángulos.
 - **Comprobado:** `npm run check`, `npm test` (89), `npx vite build`, `comprueba.py` (55 de 55) y `finde.ts` en Silverstone y Mónaco, que da idéntico salvo los tiempos de cálculo. Hay capturas de antes y después en Spielberg, Barcelona, Mónaco y Yas Marina (`docs/blender/capturas/gradas_antes_despues.webp`) (en Yas Marina no se ve ninguna grada en la vista media).
-- **Pendiente:** medir los fps en el Android de referencia y ajustar los niveles de detalle si hiciera falta.
+- **Rendimiento:** validado en el Android de referencia (gama alta): los fps no bajan.
 
 Plan original del bloque:
 
@@ -159,7 +159,7 @@ Objetivo: el cambio que más se nota en todas las vistas.
   - **Solo circuitos** (`kit/boxes/`): tramo cerrado (persianas bajadas y cartel de marca), **planta moderna** (dos plantas de salas VIP, la de arriba con la cristalera inclinada hacia fuera, terraza volada y cubierta con el faldón del color del circuito), **planta clásica** (hormigón, ventana corrida, marquesina sobre la calle de boxes y azotea), **extremos** de los dos estilos con la escalera acristalada, **podio** volado sobre la calle de boxes, **torre de control** moderna (cabina de dirección de carrera con cristal inclinado) y clásica, y **motorhome** de dos plantas con terraza.
 - `map3d.ts`: si las piezas han llegado, la planta baja del edificio son los garajes (dos plazas por equipo si hay sitio, una por coche) y tramos cerrados de 10 m como mucho, con la planta alta del estilo del circuito encima, los extremos, el podio en el centro, la torre, los motorhomes y dos camiones por equipo. EQUIPO lleva el color de cada equipo y EQUIPO_2 su tono oscuro; el cartel del garaje, el del equipo. En los urbanos estrechos, el edificio se aplasta en fondo como antes. Si no llegan las piezas, sale lo de siempre.
 - `trackVisuals.ts`: campo `boxes` («moderna» o «clasica»). Por defecto, moderna donde las gradas lo son; además, moderna en Spielberg, Singapur, Bakú, Las Vegas y Miami.
-- **Arreglo del sombreador:** el dibujo 0 («liso») caía en la rama del cristal, así que todo lo liso salía como cristal oscuro sin su color. En las piezas de Blender lo liso va ahora como dibujo 17, que deja el color. Se nota también en las gradas del bloque 1: el faldón de la cubierta ya sale del color de la grada. El resto del decorado antiguo con dibujo 0 sigue igual (ver «Pendiente»).
+- **Dibujo liso de las piezas:** en `PROP_FB` de `map3d.ts` el dibujo 0 («liso») cae en la rama del cristal, así que todo lo liso sale como cristal oscuro sin su color. Las piezas de Blender lo esquivan con el dibujo 17, que deja el color (se nota también en las gradas del bloque 1: el faldón de la cubierta ya sale del color de la grada). El arreglo para todo el decorado antiguo pasa al bloque 4.
 - **Coste** (triángulos del decorado, calidad 2):
 
   | Circuito | Siempre (antes → después) | Total con el detalle de cerca (antes → después) |
@@ -171,10 +171,9 @@ Objetivo: el cambio que más se nota en todas las vistas.
 
   Sigue siendo una única llamada de dibujo (y otra para la sombra): todo entra por el `propBuilder`. El detalle de cerca solo se dibuja en los tramos cercanos a la cámara.
 - **Comprobado:** `npm run check`, `npm test` (98), `npx vite build`, `comprueba.py` (66 de 66) y `finde.ts` en Silverstone y Mónaco, que da idéntico salvo los tiempos de cálculo. Capturas de antes y después en Spielberg, Barcelona, Mónaco y Yas Marina: `docs/blender/capturas/boxes_antes_despues.webp` (vistas desde la grada de enfrente, desde la calle de boxes y desde el paddock) y `boxes_aereas.webp`.
+- **Rendimiento:** validado en el Android de referencia (gama alta): los fps no bajan.
 - **Pendiente:**
-  - medir los fps en el Android de referencia;
   - el **centro de medios** no se ha hecho: no hay sitio para él en el decorado actual (irá con el exterior del paddock, P1);
-  - el resto del decorado antiguo con dibujo 0 también sale como cristal oscuro (por ejemplo, el puesto de cada equipo en el muro del pit-lane); corregirlo en el sombreador cambia el aspecto de mucho decorado y conviene hacerlo aparte, con sus capturas;
   - el equipo que queda en el centro del edificio no lleva motorhome ni camiones, porque ahí están la torre y el helipuerto.
 
 Plan original del bloque:
@@ -204,6 +203,7 @@ Las piezas son **las mismas que la fila de garajes del paddock**: se hacen una v
 
 - Torre de televisión y de cronometraje, **pórtico de salida** con semáforo y pantalla, **puestos de comisarios** con su caseta y su escalera, **pantalla gigante** sobre estructura, **puentes de publicidad** (con hueco `RÓTULO`), carteles de frenada de 150, 100 y 50 m, **grúas** (ahora `kit_crane.glb`), **torres de focos** para las carreras de noche y casetas de servicio.
 - **Integración** en `map3d.ts` y `trackKit.ts` (los paneles LED de bandera mantienen su lógica, solo cambia el soporte).
+- **Arreglo del sombreador:** en `PROP_FB` de `map3d.ts` el dibujo 0 («liso») cae en la rama del cristal, así que todo lo liso del decorado antiguo sale como cristal oscuro (por ejemplo, el puesto de cada equipo en el muro del pit-lane). Las piezas de Blender ya lo esquivan con el dibujo 17. Aquí se corrige para todo el decorado, con capturas de antes y después, porque cambia el aspecto de mucho decorado.
 
 ## Bloque 5 · Estructuras especiales (M)
 
@@ -229,13 +229,50 @@ Las piezas son **las mismas que la fila de garajes del paddock**: se hacen una v
 - Variantes de ambiente: **toldos** para la lluvia y **focos** para la noche.
 - Todas con sus `PUERTA_*`, `SITIO_*`, `CAM_*` y `NAV`.
 
-## Bloque P2 · Mobiliario arquitectónico (M)
+## Bloque P2 · Mobiliario arquitectónico (M) ✅
+
+**Hecho (30-11-2026).** Lo que hay:
+- `scripts/blender/muebles.py`: los **19 muebles** buenos, una función por mueble, que sustituyen a los provisionales con la misma clave, medidas, anclas (nombre, posición y giro) y materiales del contrato. Entre 120 y 952 triángulos y entre 5 y 23 KB cada uno, con las sombras de contacto horneadas.
+  - **Garaje:** pizarra de reglajes con ruedas y lo escrito, puesto del muro de boxes con tres pantallas colgadas, unidad de potencia en su carro (bloque en V, turbo, escapes y MGU-K), carro con cuatro neumáticos en sus mantas del equipo, torre de neumáticos montados, mesa de telemetría y silla de ingeniero con el respaldo del equipo.
+  - **Hospitality:** recepción con el rótulo, barra con la estantería de botellas, la cafetera y los grifos, vitrina con copas (material de fábrica nuevo `ORO`) y un casco, sofá con cojines, mesa de reunión con portátiles y carpetas, y mesa de terraza con cuatro sillas.
+  - **Prensa y dirección de carrera:** atril con micrófono, fondo de patrocinadores en su bastidor, cámara de TV en trípode, foco con viseras y mesa de comisarios con tres pantallas, micros y tarjetas.
+  - **Oficina técnica:** mesa de luz con los planos, un alerón de muestra y planos enrollados.
+- `kit.py`: `cono()` y material `ORO`.
+- **Lo que cambia respecto a la provisional:** el carro de neumáticos apoya en el suelo (su caja empieza en y = 0 y no en 0,1, con el mismo tamaño).
+
+Plan original del bloque:
+
 
 Lo que no está en KayKit ni en Kenney, o tiene que ser «de F1»:
 - pizarra de reglajes, mesa de planos, pantallas del muro de boxes, banco de motores, **carros y torres de neumáticos con mantas**, mesa de telemetría, sillas de ingeniero, mostrador de hospitality, barra, atril y fondo de patrocinadores, mesa de comisarios, vitrina de trofeos, sofás de reunión, cámaras de TV con trípode y focos de rueda de prensa.
 - Todos con sus `USO_*` y `SITIO_*`.
 
-## Bloque P3 · Interiores completos (G)
+## Bloque P3 · Interiores completos (G) ✅
+
+**Hecho (30-11-2026).** Lo que hay:
+- `scripts/blender/interiores.py`: los **6 interiores** buenos, con la misma clave, medidas, anclas (nombre, posición y giro) y `NAV` que los provisionales. Los muebles son los de `muebles.py` con `kit.en()`, en el mismo sitio. Sin techo (las luces cuelgan de cerchas o van en las paredes), con la pared delantera aparte en la malla `MURO_frente` para que el juego pueda ocultarla, y con las sombras de contacto horneadas (el suelo y las paredes van troceados cada 0,5 m para que haya vértices donde pintarlas).
+
+  | Interior | Triángulos | Peso | Qué lleva además de los muebles |
+  |---|---|---|---|
+  | `garaje` | 19 576 | 136 KB | Muro del fondo con paneles y franja del equipo, alfombrillas bajo los coches, estantería de neumáticos, carros de herramientas, banco de trabajo, taquillas, recambios, gatos, dos cerchas con focos y pantallas sobre los coches |
+  | `hospitality_baja` | 15 128 | 129 KB | Hueco para la barra en la pared del fondo, taburetes, pared del equipo detrás de la vitrina, tele, sala de reuniones acristalada con sus sillas y pantalla, escalera a la terraza, rincón del sofá y plantas |
+  | `hospitality_terraza` | 12 388 | 105 KB | Comedor con bufé y pantalla grande, cristalera con la puerta abierta en el centro, tarima de madera con barandilla de cristal, jardineras y hueco de la escalera con barandilla |
+  | `oficina_tecnica` | 8 816 | 77 KB | Pantalla del túnel de viento con su consola, maqueta en una vitrina, puestos de ingenieros, pizarra, despacho acristalado del director técnico con estantería |
+  | `sala_prensa` | 15 364 | 118 KB | Tarima con luz en el borde, mesa de ponentes con faldón y micros, 32 sillas de periodistas, focos sobre baúles, expositor de portadas empotrado, cercha de luces y mesa de acreditaciones |
+  | `direccion_carrera` | 6 964 | 62 KB | Muro de pantallas con consola, la parrilla en la pared derecha, cabina acristalada del director de carrera, torre de tiempos y taquillas |
+
+- **Arreglo de `kit.en()`:** las anclas de los muebles colocados dentro de un interior se quedaban en el origen del mueble y sin su giro (por ejemplo, los cuatro sitios de una mesa de reunión caían en el centro). Ahora van donde dice el script. Iván dio el visto bueno; los nombres no cambian y lo apunta el historial del contrato. Las escenas (P4) lo recogerán cuando se rehagan.
+- **Medidas raras de las provisionales que se mantienen** (no se cambian sin preguntar):
+  - `direccion_carrera` mide 13,4 m de ancho porque la pantalla de la parrilla atravesaba la pared derecha. Se mantiene con una cabina acristalada que sale 1,4 m por la derecha (fuera del `NAV`).
+  - `hospitality_baja` llega a z = −6,8 porque la estantería de la barra atravesaba la pared del fondo. Se mantiene con un hueco en la pared para la barra.
+  - `sala_prensa` llega a x = −8,2 porque el expositor atravesaba la pared izquierda. Ahora es un expositor empotrado que sale 20 cm por fuera.
+  - El atril de la sala de prensa mira al fondo y `USO_atril` queda delante de la tarima (como en la provisional).
+- **`NAV`:** es el de las provisionales y no descuenta la huella de los muebles fijos (Iván prefirió mantenerlo; queda anotado en el contrato).
+- **Comprobado:** `npm run check`, `npm test` (108; `tests/recursos.test.ts` compara medidas, anclas con su posición y giro, y `NAV` con `scripts/blender/referencia_bloque0.json`), `npx vite build`, `comprueba.py` (66 de 66) y `finde.ts` en Silverstone y Mónaco, que da idéntico salvo los tiempos de cálculo. Capturas de antes y después de cada interior desde arriba (la cámara del paddock) y desde `CAM_entrada`: `docs/blender/capturas/interiores_arriba.webp` y `interiores_entrada.webp`. El visor tiene un modo de una sola pieza (`?clave=interiores/garaje&cam=arriba|entrada&marcas=0`).
+- `kit3d.ts`: `equipo2(color)`, el tono oscuro de `EQUIPO`. `pintaEquipo` lo usa cuando no recibe el segundo color, y `map3d.ts` lo usa en `kitPut` (antes lo calculaba a mano, con el mismo resultado).
+
+Plan original del bloque:
+
 
 Una escena por sala, de unos 20 × 15 m, con paredes, techo con hueco para la cámara cenital, mobiliario fijo, luz precalculada, `NAV` y anclas:
 - **tu garaje** (los dos coches, los mecánicos, la pizarra, los carros, el banco de motores y las pantallas);
@@ -255,11 +292,12 @@ Una escena por sala, de unos 20 × 15 m, con paredes, techo con hueco para la c�
 
 ## Orden recomendado
 
-**0 → 1 → 2 (sirve también para P1) → P1 → P2 → P3 → 3 → 4 → P4 → 5 → 6.**
+**0 → 1 → 2 → P2 → P3 → P1 → 3 → 4 → P4 → 5 → 6.**
 
 - El bloque 0 va primero para que **Gemini tenga las piezas provisionales** cuanto antes.
 - Las gradas (1) son la mejora más visible de los circuitos y sirven para ajustar el estilo, el horneado de sombras y la integración antes de hacer todo lo demás.
-- El edificio de boxes (2) y el exterior del paddock (P1) comparten piezas, así que van seguidos.
+- El edificio de boxes (2) ya dejó hechas las piezas del exterior que comparte con el paddock (garajes y camión).
+- El mobiliario (P2) y los interiores (P3) van antes que el resto del exterior (P1), porque son lo que desbloquea el bloque 4 de Gemini (interiores completos, hito H2 del contrato), y el paddock exterior ya funciona con las provisionales.
 - Las piezas del paddock (P1 a P3) van antes que el resto de los circuitos, para que Gemini no se quede sin recursos cuando llegue a los bloques 3 y 4 de su plan.
 
 ## Riesgos

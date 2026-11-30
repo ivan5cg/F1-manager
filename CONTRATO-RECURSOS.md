@@ -49,7 +49,7 @@ Los dos planes avanzan en paralelo, y en estos puntos uno espera al otro:
 |---|---|---|
 | **H0** ✅ | Claude: bloque 0 de Blender (infraestructura y **piezas provisionales** de todo el paddock con medidas, anclas y `NAV` definitivos) | Gemini puede montar escena, cámara y navegación (sus bloques 1 y 3) sobre las provisionales |
 | **H1** (bloque 2 ✅, falta P1) | Claude: bloque 2 (edificio de boxes) y P1 (exterior del paddock) | El paddock exterior de Gemini pasa a tener el aspecto definitivo, sin cambiar código |
-| **H2** | Claude: P2 (mobiliario) y P3 (interiores) | Bloque 4 de Gemini (interiores completos) |
+| **H2** ✅ | Claude: P2 (mobiliario) y P3 (interiores) | Bloque 4 de Gemini (interiores completos) |
 | **H3** | Claude: P4 (escenas de fuera de temporada) | Bloque 8 de Gemini (fuera de temporada) |
 
 El bloque 0 de Gemini (reorganizar los menús en salas) no depende de nada y puede empezar ya.
@@ -106,7 +106,7 @@ Todo lo que sale de Blender cumple estas reglas. Si alguna cambia, se cambia aqu
 | `ACENTO` | Color de acento de la pieza (en las gradas, el de los asientos y el faldón de la cubierta) | El juego, según el sitio |
 | El resto | Hormigón, metal, blanco, madera, moqueta… con su color de fábrica | Fijo |
 
-**Tono oscuro de `EQUIPO`** (cuando el equipo no tiene segundo color): el color del equipo multiplicado por 0,18 y mezclado al 55 % con casi negro (`#0b0c0d`), todo en color lineal. En código, `equipo2(color)` de `src/ui/kit3d.ts`, que usan tanto los circuitos (`map3d.ts`) como el paddock; `pintaEquipo(obj, color)` lo aplica solo cuando no se le pasa el segundo color. Así un garaje o un camión se ve igual en el circuito y en el paddock.
+**Tono oscuro de `EQUIPO`** (cuando el equipo no tiene segundo color): el color del equipo multiplicado por 0,18 y mezclado al 55 % con casi negro (0,012 · 0,013 · 0,016 en color lineal, que en sRGB es `#1d1e22`), todo en color lineal. En código, `equipo2(color)` de `src/ui/kit3d.ts`, que usan tanto los circuitos (`map3d.ts`) como el paddock; `pintaEquipo(obj, color)` lo aplica solo cuando no se le pasa el segundo color. Así un garaje o un camión se ve igual en el circuito y en el paddock.
 
 En las piezas de circuito, además, cada vértice lleva el atributo **`_PAT`** con el dibujo que ya entiende el sombreador de `map3d.ts` (0 liso · 1 público · 2 cristal · 3 garaje · 4 rótulo · 5 fachada clásica · 6 muro cortina · 7 celosía · 8 cubierta · 9 hormigón · 10 foco). Así se mantienen el público de colores, los garajes con el color de cada equipo, los rótulos y las luces de noche sin rehacer el sombreador.
 
@@ -133,7 +133,10 @@ Las piezas de circuito llevan también el atributo **`_LOD`** (nivel de detalle)
 - Los nombres van en minúsculas tras el prefijo, sin tildes ni puntos.
 
 ### Suelo transitable (solo el paddock)
-Cada **interior** y **escena** incluye un objeto **`NAV`**, una malla plana con el suelo por el que se puede andar (ya sin los muebles fijos). Gemini la convierte en la cuadrícula de 1 m de su navegación. `kit3d.ts` la deja oculta. Las piezas del **exterior** no llevan `NAV`: el recinto lo monta el plan del paddock y aparta la huella (`caja`) de cada pieza.
+Cada **interior** y **escena** incluye un objeto **`NAV`**, una malla plana con el suelo por el que se puede andar. Gemini la convierte en la cuadrícula de 1 m de su navegación. `kit3d.ts` la deja oculta. En los interiores el `NAV` es el de las provisionales del bloque 0 y **no descuenta la huella de los muebles fijos**: quien monta la navegación puede apartarla (los muebles de cada interior están en su `caja`), o pedir aquí un `NAV` que ya la descuente.
+
+### Pared delantera de los interiores (solo el paddock)
+Los interiores no tienen techo, para la cámara de arriba. Su pared delantera (la de +z, la que queda entre la cámara y la sala) va en una malla aparte llamada **`MURO_frente`**, para que el juego pueda ocultarla o hacerla transparente cuando la cámara está fuera. Todo lo demás de la pieza va junto en otra malla. Las piezas que no tienen pared delantera (la terraza del hospitality) no la llevan. Las piezas del **exterior** no llevan `NAV`: el recinto lo monta el plan del paddock y aparta la huella (`caja`) de cada pieza.
 
 ### Presupuestos
 | Tipo | Triángulos | Peso (Draco + WebP) |
@@ -151,7 +154,7 @@ Texturas: casi ninguna. El color va en el material y las sombras de contacto en 
 
 ## Catálogo del paddock
 
-Las 49 piezas del paddock. Salieron todas **provisionales** en el bloque 0 de `PLAN-BLENDER.md` (volúmenes sencillos con las medidas, anclas, materiales y `NAV` definitivos). Las marcadas con ✅ ya son las buenas, con la misma clave, medidas y anclas (y pueden llevar materiales nuevos del contrato o de fábrica). Las imágenes están en `docs/blender/catalogo.html`. Medidas en metros: ancho × alto × fondo.
+Las 49 piezas del paddock. Salieron todas **provisionales** en el bloque 0 de `PLAN-BLENDER.md` (volúmenes sencillos con las medidas, anclas, materiales y `NAV` definitivos). Las marcadas con ✅ ya son las buenas, con la misma clave, medidas y anclas (y pueden llevar materiales nuevos del contrato o de fábrica). Las de `muebles/` e `interiores/` mantienen además la posición y el giro de cada ancla y el mismo `NAV`; `tests/recursos.test.ts` lo comprueba contra `scripts/blender/referencia_bloque0.json`. Las imágenes están en `docs/blender/catalogo.html`. Medidas en metros: ancho × alto × fondo.
 
 | Pieza | Tipo | Medidas | Anclas | Sitios |
 |---|---|---|---|---|
@@ -179,31 +182,31 @@ Las 49 piezas del paddock. Salieron todas **provisionales** en el bloque 0 de `P
 | `exterior/toldo` | modulo | 6 × 2.95 × 3.2 | `SIG` | — |
 | `exterior/torniquetes` | mueble | 6.2 × 2.9 × 1.2 | `USO_salida` | — |
 | `exterior/valla_tramo` | modulo | 3 × 1.2 × 0.5 | `SIG` | — |
-| `interiores/direccion_carrera` | interior | 13.4 × 3.3 × 10 | `CAM_entrada`, `PUERTA_paddock`, `USO_mesa_comisarios`, `USO_parrilla` | `SITIO_comisario_n` |
-| `interiores/garaje` | interior | 20 × 5.6 × 15 | `CAM_entrada`, `COCHE_1`, `COCHE_2`, `PUERTA_paddock`, `USO_banco_motores`, `USO_carro_neumaticos`, `USO_coche`, `USO_pantallas_muro`, `USO_pizarra_reglajes` | `SITIO_ingeniero_n`, `SITIO_mecanico_n`, `SITIO_sentado_n` |
-| `interiores/hospitality_baja` | interior | 18 × 3.7 × 12.8 | `CAM_entrada`, `PUERTA_hospitality_terraza`, `PUERTA_paddock`, `USO_mesa_reunion`, `USO_vitrina_trofeos` | `SITIO_camarero_n`, `SITIO_de_pie_n`, `SITIO_sentado_n` |
-| `interiores/hospitality_terraza` | interior | 18.1 × 3.3 × 12.05 | `CAM_entrada`, `PUERTA_hospitality_baja` | `SITIO_de_pie_n`, `SITIO_sentado_n` |
-| `interiores/oficina_tecnica` | interior | 14 × 3.1 × 8 | `CAM_entrada`, `PUERTA_paddock`, `USO_mesa_planos`, `USO_tunel_viento` | `SITIO_director_tecnico_n`, `SITIO_sentado_n` |
-| `interiores/sala_prensa` | interior | 16.2 × 4.1 × 12.05 | `CAM_entrada`, `PUERTA_paddock`, `USO_atril`, `USO_expositor_portadas` | `SITIO_periodista_n`, `SITIO_ponente_n` |
-| `muebles/atril` | mueble | 0.6 × 1.1 × 0.47 | `USO_atril` | — |
-| `muebles/banco_motores` | mueble | 2 × 1.5 × 1 | `USO_banco_motores` | — |
-| `muebles/barra` | mueble | 4.1 × 2.2 × 1.95 | — | `SITIO_camarero_n`, `SITIO_de_pie_n` |
-| `muebles/camara_tv` | mueble | 0.56 × 1.6 × 0.62 | — | — |
-| `muebles/carro_neumaticos` | mueble | 1 × 1.37 × 0.7 | `USO_carro_neumaticos` | — |
-| `muebles/foco_rueda_prensa` | mueble | 0.4 × 2.1 × 0.2 | — | — |
-| `muebles/fondo_patrocinadores` | mueble | 6 × 2.6 × 0.5 | — | — |
-| `muebles/mesa_comisarios` | mueble | 3.6 × 1.2 × 0.9 | `USO_mesa_comisarios` | `SITIO_comisario_n` |
-| `muebles/mesa_planos` | mueble | 2.4 × 1.01 × 1.4 | `USO_mesa_planos` | — |
-| `muebles/mesa_reunion` | mueble | 2.4 × 0.78 × 1.1 | `USO_mesa_reunion` | `SITIO_sentado_n` |
-| `muebles/mesa_telemetria` | mueble | 1.8 × 1.15 × 0.8 | — | `SITIO_sentado_n` |
-| `muebles/mesa_terraza` | mueble | 2.12 × 0.76 × 2.12 | — | `SITIO_sentado_n` |
-| `muebles/mostrador_hospitality` | mueble | 3.1 × 1.16 × 0.8 | — | `SITIO_camarero_n` |
-| `muebles/pantallas_muro` | mueble | 3 × 1.5 × 0.8 | `USO_pantallas_muro` | — |
-| `muebles/pizarra_reglajes` | mueble | 1.8 × 1.9 × 0.5 | `USO_pizarra_reglajes` | — |
-| `muebles/silla_ingeniero` | mueble | 0.5 × 1.05 × 0.5 | — | — |
-| `muebles/sofa_reunion` | mueble | 2.2 × 0.87 × 0.86 | — | `SITIO_sentado_n` |
-| `muebles/torre_neumaticos` | mueble | 0.64 × 1.2 × 0.66 | — | — |
-| `muebles/vitrina_trofeos` | mueble | 2.4 × 2.1 × 0.6 | `USO_vitrina_trofeos` | — |
+| `interiores/direccion_carrera` ✅ | interior | 13.4 × 3.3 × 10 | `CAM_entrada`, `PUERTA_paddock`, `USO_mesa_comisarios`, `USO_parrilla` | `SITIO_comisario_n` |
+| `interiores/garaje` ✅ | interior | 20 × 5.6 × 15 | `CAM_entrada`, `COCHE_1`, `COCHE_2`, `PUERTA_paddock`, `USO_banco_motores`, `USO_carro_neumaticos`, `USO_coche`, `USO_pantallas_muro`, `USO_pizarra_reglajes` | `SITIO_ingeniero_n`, `SITIO_mecanico_n`, `SITIO_sentado_n` |
+| `interiores/hospitality_baja` ✅ | interior | 18 × 3.7 × 12.8 | `CAM_entrada`, `PUERTA_hospitality_terraza`, `PUERTA_paddock`, `USO_mesa_reunion`, `USO_vitrina_trofeos` | `SITIO_camarero_n`, `SITIO_de_pie_n`, `SITIO_sentado_n` |
+| `interiores/hospitality_terraza` ✅ | interior | 18.1 × 3.3 × 12.05 | `CAM_entrada`, `PUERTA_hospitality_baja` | `SITIO_de_pie_n`, `SITIO_sentado_n` |
+| `interiores/oficina_tecnica` ✅ | interior | 14 × 3.1 × 8 | `CAM_entrada`, `PUERTA_paddock`, `USO_mesa_planos`, `USO_tunel_viento` | `SITIO_director_tecnico_n`, `SITIO_sentado_n` |
+| `interiores/sala_prensa` ✅ | interior | 16.2 × 4.1 × 12.05 | `CAM_entrada`, `PUERTA_paddock`, `USO_atril`, `USO_expositor_portadas` | `SITIO_periodista_n`, `SITIO_ponente_n` |
+| `muebles/atril` ✅ | mueble | 0.6 × 1.1 × 0.47 | `USO_atril` | — |
+| `muebles/banco_motores` ✅ | mueble | 2 × 1.5 × 1 | `USO_banco_motores` | — |
+| `muebles/barra` ✅ | mueble | 4.1 × 2.2 × 1.95 | — | `SITIO_camarero_n`, `SITIO_de_pie_n` |
+| `muebles/camara_tv` ✅ | mueble | 0.56 × 1.6 × 0.62 | — | — |
+| `muebles/carro_neumaticos` ✅ | mueble | 1 × 1.37 × 0.7 | `USO_carro_neumaticos` | — |
+| `muebles/foco_rueda_prensa` ✅ | mueble | 0.4 × 2.1 × 0.2 | — | — |
+| `muebles/fondo_patrocinadores` ✅ | mueble | 6 × 2.6 × 0.5 | — | — |
+| `muebles/mesa_comisarios` ✅ | mueble | 3.6 × 1.2 × 0.9 | `USO_mesa_comisarios` | `SITIO_comisario_n` |
+| `muebles/mesa_planos` ✅ | mueble | 2.4 × 1.01 × 1.4 | `USO_mesa_planos` | — |
+| `muebles/mesa_reunion` ✅ | mueble | 2.4 × 0.78 × 1.1 | `USO_mesa_reunion` | `SITIO_sentado_n` |
+| `muebles/mesa_telemetria` ✅ | mueble | 1.8 × 1.15 × 0.8 | — | `SITIO_sentado_n` |
+| `muebles/mesa_terraza` ✅ | mueble | 2.12 × 0.76 × 2.12 | — | `SITIO_sentado_n` |
+| `muebles/mostrador_hospitality` ✅ | mueble | 3.1 × 1.16 × 0.8 | — | `SITIO_camarero_n` |
+| `muebles/pantallas_muro` ✅ | mueble | 3 × 1.5 × 0.8 | `USO_pantallas_muro` | — |
+| `muebles/pizarra_reglajes` ✅ | mueble | 1.8 × 1.9 × 0.5 | `USO_pizarra_reglajes` | — |
+| `muebles/silla_ingeniero` ✅ | mueble | 0.5 × 1.05 × 0.5 | — | — |
+| `muebles/sofa_reunion` ✅ | mueble | 2.2 × 0.87 × 0.86 | — | `SITIO_sentado_n` |
+| `muebles/torre_neumaticos` ✅ | mueble | 0.64 × 1.2 × 0.66 | — | — |
+| `muebles/vitrina_trofeos` ✅ | mueble | 2.4 × 2.1 × 0.6 | `USO_vitrina_trofeos` | — |
 
 ### Qué abre cada `USO_`
 
@@ -211,19 +214,19 @@ Es una propuesta, sacada de la tabla de sitios de `PLAN-PADDOCK-3D.md`. Gemini d
 
 | Ancla | Dónde | Menú |
 |---|---|---|
-| `USO_coche` | `interiores/garaje` | Empezar o simular la sesión |
-| `USO_pizarra_reglajes` | `interiores/garaje` | Reglajes |
-| `USO_carro_neumaticos` | `interiores/garaje` | Juegos de neumáticos |
-| `USO_banco_motores` | `interiores/garaje` | Unidades de potencia |
-| `USO_pantallas_muro` | `interiores/garaje` | Tandas largas y «Lo que saben tus ingenieros» |
-| `USO_mesa_planos` | `interiores/oficina_tecnica` | Desarrollo por piezas |
-| `USO_tunel_viento` | `interiores/oficina_tecnica` | Túnel de viento y paquete del fin de semana |
-| `USO_mesa_reunion` | `interiores/hospitality_baja` | Tus pilotos, moral del vestuario y cambiar un piloto |
-| `USO_vitrina_trofeos` | `interiores/hospitality_baja` | Sala de trofeos e hitos |
-| `USO_atril` | `interiores/sala_prensa` | Rueda de prensa |
-| `USO_expositor_portadas` | `interiores/sala_prensa` | Portadas y noticias |
-| `USO_mesa_comisarios` | `interiores/direccion_carrera` | Sanciones pendientes |
-| `USO_parrilla` | `interiores/direccion_carrera` | La parrilla con los cambios |
+| `USO_coche` | `interiores/garaje` ✅ | Empezar o simular la sesión |
+| `USO_pizarra_reglajes` | `interiores/garaje` ✅ | Reglajes |
+| `USO_carro_neumaticos` | `interiores/garaje` ✅ | Juegos de neumáticos |
+| `USO_banco_motores` | `interiores/garaje` ✅ | Unidades de potencia |
+| `USO_pantallas_muro` | `interiores/garaje` ✅ | Tandas largas y «Lo que saben tus ingenieros» |
+| `USO_mesa_planos` | `interiores/oficina_tecnica` ✅ | Desarrollo por piezas |
+| `USO_tunel_viento` | `interiores/oficina_tecnica` ✅ | Túnel de viento y paquete del fin de semana |
+| `USO_mesa_reunion` | `interiores/hospitality_baja` ✅ | Tus pilotos, moral del vestuario y cambiar un piloto |
+| `USO_vitrina_trofeos` | `interiores/hospitality_baja` ✅ | Sala de trofeos e hitos |
+| `USO_atril` | `interiores/sala_prensa` ✅ | Rueda de prensa |
+| `USO_expositor_portadas` | `interiores/sala_prensa` ✅ | Portadas y noticias |
+| `USO_mesa_comisarios` | `interiores/direccion_carrera` ✅ | Sanciones pendientes |
+| `USO_parrilla` | `interiores/direccion_carrera` ✅ | La parrilla con los cambios |
 | `USO_pantalla_crono` | `exterior/pantalla_crono` (plaza) | Mundiales y gráfica de rendimiento |
 | `USO_tablon` | `exterior/tablon` (plaza) | Calendario e historial |
 | `USO_salida` | `exterior/torniquetes` | Inicio, guardar o exportar, ajustes y temporada siguiente |
@@ -252,3 +255,4 @@ Gemini apunta aquí las piezas nuevas o los cambios que necesite, y Claude los m
 | 30-11-2026 | Bloque 1 de Blender: material `ACENTO`, atributo `_LOD` de las piezas de circuito, campo `datos` del manifiesto y coordenadas propias de las gradas | No (solo añade) |
 | 30-11-2026 | Bloque 2 de Blender: `exterior/garaje_modulo`, `garaje_extremo_izq`, `garaje_extremo_der` y `camion_equipo` pasan a ser las piezas buenas (misma clave, medidas y anclas; materiales de fábrica nuevos y `CRISTAL`, `LUZ` y `PANTALLA`). Dato `zf` en `datos` para las piezas de `kit/boxes/` | No (mismas medidas y anclas) |
 | 30-11-2026 | Color de `EQUIPO_2` por defecto: el segundo color del equipo si lo tiene y, si no, el tono oscuro de `EQUIPO` (`equipo2()` en `kit3d.ts`), en vez de un gris claro | Sí, de aspecto: donde falte el segundo color, `EQUIPO_2` pasa de gris claro a oscuro. No cambia ninguna clave, medida ni ancla |
+| 30-11-2026 | Bloques P2 y P3 de Blender: los 19 `muebles/` y los 6 `interiores/` pasan a ser las piezas buenas (misma clave, medidas, nombres de anclas y `NAV`; material de fábrica nuevo `ORO`; sombras de contacto horneadas en los colores de vértice). Pared delantera de los interiores en la malla `MURO_frente`. Arreglo de `kit.en()`: las anclas de los muebles colocados dentro de un interior (`USO_`, `SITIO_` de mesas, sillas, barra…) estaban en el origen de cada mueble y sin su giro, y pasan a su sitio de verdad (en las escenas, cuando se rehagan en P4). `carro_neumaticos` apoya en el suelo (su caja empieza en y = 0 y no en 0,1; mismo tamaño). El casi negro de `equipo2()` se escribe con su valor real (lineal 0,012 · 0,013 · 0,016, `#1d1e22` en sRGB), que es el que ya usaban los circuitos | Sí, de posición: se mueven las anclas de los muebles dentro de los interiores (mismos nombres). No cambia ninguna clave, medida ni `NAV` |

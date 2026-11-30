@@ -3,6 +3,8 @@
 Volúmenes sencillos con las **medidas, anclas, materiales y suelo transitable (NAV) definitivos**, para que el
 plan del paddock pueda montar escena, cámara, navegación e interacción antes de que lleguen las piezas buenas
 (bloques P1 a P4). Cuando una pieza buena sustituya a una provisional, mantendrá su clave, medidas y anclas.
+Ya no están aquí los muebles (P2, muebles.py), los interiores (P3, interiores.py) ni la fila de garajes y el camión
+(bloque 2, boxes.py).
 
 Coordenadas del juego: x derecha, y arriba, z hacia el frente de la pieza. Ver CONTRATO-RECURSOS.md.
 """
@@ -11,72 +13,10 @@ from kit import caja, cilindro, esfera, paredes, ancla, nav, en, pieza
 P = dict(provisional=True)
 
 # =====================================================================================================
-# Muebles (cada función construye el mueble con su base centrada en el origen y el frente hacia +z;
-# los interiores los colocan con `en(pos, giro)`).
+# Muebles: los buenos (bloque P2) están en muebles.py y los interiores buenos (P3) en interiores.py. Las escenas de
+# fuera de temporada (P4), todavía provisionales, usan aquí sus versiones de volúmenes de la mesa de reunión, el sofá
+# y la barra (las mismas medidas y anclas que los buenos).
 # =====================================================================================================
-
-
-def m_pizarra_reglajes():
-    caja((1.8, 1.1, 0.06), base=(0, 0.8, 0), mat="BLANCO")
-    for x in (-0.8, 0.8):
-        caja((0.05, 1.9, 0.05), base=(x, 0, -0.05), mat="METAL")
-    caja((1.8, 0.05, 0.5), base=(0, 0, -0.05), mat="METAL")
-    ancla("USO_pizarra_reglajes", (0, 0, 1.0), mira=(0, 0, 0))
-
-
-def m_mesa_planos():
-    caja((2.4, 0.08, 1.4), base=(0, 0.92, 0), mat="BLANCO")
-    for x in (-1.1, 1.1):
-        for z in (-0.6, 0.6):
-            caja((0.06, 0.92, 0.06), base=(x, 0, z), mat="METAL")
-    caja((1.8, 0.01, 1.0), base=(0, 1.0, 0), mat="RÓTULO_1")
-    ancla("USO_mesa_planos", (0, 0, 1.2), mira=(0, 0, 0))
-
-
-def m_pantallas_muro():
-    caja((3.0, 0.75, 0.8), base=(0, 0, 0), mat="GRIS_OSCURO")
-    for i, x in enumerate((-1.0, 0.0, 1.0)):
-        caja((0.9, 0.55, 0.05), base=(x, 0.95, -0.25), mat="PANTALLA")
-    ancla("USO_pantallas_muro", (0, 0, 1.0), mira=(0, 0, 0))
-
-
-def m_banco_motores():
-    caja((2.0, 0.9, 1.0), base=(0, 0, 0), mat="GRIS")
-    caja((0.9, 0.6, 0.6), base=(0, 0.9, 0), mat="METAL")
-    ancla("USO_banco_motores", (0, 0, 1.1), mira=(0, 0, 0))
-
-
-def m_carro_neumaticos():
-    caja((1.0, 0.15, 0.7), base=(0, 0.1, 0), mat="METAL")
-    for i in range(4):
-        cilindro(0.33, 0.3, base=(0, 0.25 + i * 0.3, 0), mat="NEGRO", lados=14)
-    caja((0.1, 0.02, 0.32), base=(0, 1.45, 0.0), mat="EQUIPO")
-    ancla("USO_carro_neumaticos", (0, 0, 0.9), mira=(0, 0, 0))
-
-
-def m_torre_neumaticos():
-    for i in range(4):
-        cilindro(0.33, 0.3, base=(0, i * 0.3, 0), mat="NEGRO", lados=14)
-
-
-def m_mesa_telemetria():
-    caja((1.8, 0.75, 0.8), base=(0, 0, 0), mat="GRIS_OSCURO")
-    caja((0.6, 0.4, 0.05), base=(-0.45, 0.75, -0.2), mat="PANTALLA")
-    caja((0.6, 0.4, 0.05), base=(0.45, 0.75, -0.2), mat="PANTALLA")
-    ancla("SITIO_sentado", (-0.45, 0, 0.75), mira=(-0.45, 0, 0))
-    ancla("SITIO_sentado", (0.45, 0, 0.75), mira=(0.45, 0, 0))
-
-
-def m_silla_ingeniero():
-    caja((0.5, 0.45, 0.5), base=(0, 0, 0), mat="NEGRO")
-    caja((0.5, 0.6, 0.08), base=(0, 0.45, -0.21), mat="EQUIPO_2")
-
-
-def m_mostrador_hospitality():
-    caja((3.0, 1.1, 0.7), base=(0, 0, 0), mat="EQUIPO")
-    caja((3.1, 0.06, 0.8), base=(0, 1.1, 0), mat="BLANCO")
-    caja((1.6, 0.4, 0.02), base=(0, 0.45, 0.36), mat="RÓTULO_1")
-    ancla("SITIO_camarero", (0, 0, -0.8), mira=(0, 0, 0))
 
 
 def m_barra():
@@ -86,33 +26,6 @@ def m_barra():
     ancla("SITIO_camarero", (0, 0, -0.75), mira=(0, 0, 0))
     for x in (-1.2, 0, 1.2):
         ancla("SITIO_de_pie", (x, 0, 0.75), mira=(x, 0, 0))
-
-
-def m_atril():
-    caja((0.6, 1.1, 0.45), base=(0, 0, 0), mat="EQUIPO_2")
-    caja((0.5, 0.25, 0.02), base=(0, 0.6, 0.23), mat="RÓTULO_1")
-    ancla("USO_atril", (0, 0, -0.6), mira=(0, 0, 0))
-
-
-def m_fondo_patrocinadores():
-    caja((6.0, 2.6, 0.08), base=(0, 0, 0), mat="RÓTULO_1")
-    caja((6.0, 0.1, 0.5), base=(0, 0, 0), mat="NEGRO")
-
-
-def m_mesa_comisarios():
-    caja((3.6, 0.75, 0.9), base=(0, 0, 0), mat="GRIS_OSCURO")
-    for x in (-1.2, 0, 1.2):
-        caja((0.7, 0.45, 0.05), base=(x, 0.75, -0.3), mat="PANTALLA")
-        ancla("SITIO_comisario", (x, 0, -0.8), mira=(x, 0, 0))
-    ancla("USO_mesa_comisarios", (0, 0, 1.0), mira=(0, 0, 0))
-
-
-def m_vitrina_trofeos():
-    caja((2.4, 0.9, 0.6), base=(0, 0, 0), mat="MADERA")
-    caja((2.4, 1.2, 0.6), base=(0, 0.9, 0), mat="CRISTAL")
-    for x in (-0.7, 0, 0.7):
-        cilindro(0.08, 0.35, base=(x, 0.95, 0), mat="METAL")
-    ancla("USO_vitrina_trofeos", (0, 0, 1.0), mira=(0, 0, 0))
 
 
 def m_sofa_reunion():
@@ -132,39 +45,6 @@ def m_mesa_reunion(uso="USO_mesa_reunion"):
     if uso:
         ancla(uso, (0, 0, 1.5), mira=(0, 0, 0))
 
-
-def m_mesa_terraza():
-    cilindro(0.5, 0.04, base=(0, 0.72, 0), mat="BLANCO", lados=16)
-    cilindro(0.05, 0.72, base=(0, 0, 0), mat="METAL", lados=8)
-    for x, z in ((0.85, 0), (-0.85, 0), (0, 0.85), (0, -0.85)):
-        caja((0.42, 0.45, 0.42), base=(x, 0, z), mat="GRIS_OSCURO")
-        ancla("SITIO_sentado", (x, 0, z), mira=(0, 0, 0))
-
-
-def m_camara_tv():
-    for a in range(3):
-        import math
-        ang = a * 2.094
-        caja((0.04, 1.3, 0.04), base=(0.3 * math.sin(ang), 0, 0.3 * math.cos(ang)), mat="NEGRO")
-    caja((0.3, 0.3, 0.6), base=(0, 1.3, 0), mat="GRIS_OSCURO")
-
-
-def m_foco_rueda_prensa():
-    cilindro(0.03, 1.8, base=(0, 0, 0), mat="NEGRO", lados=6)
-    caja((0.4, 0.3, 0.2), base=(0, 1.8, 0), mat="LUZ")
-
-
-MUEBLES = {
-    "pizarra_reglajes": m_pizarra_reglajes, "mesa_planos": m_mesa_planos, "pantallas_muro": m_pantallas_muro,
-    "banco_motores": m_banco_motores, "carro_neumaticos": m_carro_neumaticos, "torre_neumaticos": m_torre_neumaticos,
-    "mesa_telemetria": m_mesa_telemetria, "silla_ingeniero": m_silla_ingeniero,
-    "mostrador_hospitality": m_mostrador_hospitality, "barra": m_barra, "atril": m_atril,
-    "fondo_patrocinadores": m_fondo_patrocinadores, "mesa_comisarios": m_mesa_comisarios,
-    "vitrina_trofeos": m_vitrina_trofeos, "sofa_reunion": m_sofa_reunion, "mesa_reunion": m_mesa_reunion,
-    "mesa_terraza": m_mesa_terraza, "camara_tv": m_camara_tv, "foco_rueda_prensa": m_foco_rueda_prensa,
-}
-for _n, _f in MUEBLES.items():
-    pieza("paddock", f"muebles/{_n}", "mueble", **P)(lambda f=_f: f())
 
 # =====================================================================================================
 # Exterior del paddock (P1). Sin NAV: el recinto lo monta el plan del paddock y aparta la huella de cada pieza.
@@ -330,164 +210,6 @@ def banderola():
 def farola():
     cilindro(0.08, 5.0, base=(0, 0, 0), mat="GRIS_OSCURO", lados=8)
     caja((0.6, 0.15, 0.3), base=(0, 5.0, 0.2), mat="LUZ")
-
-
-# =====================================================================================================
-# Interiores (P3): 20 × 15 m como mucho, sin techo, con NAV, PUERTA_paddock y los USO_* de cada menú.
-# =====================================================================================================
-
-
-@pieza("paddock", "interiores/garaje", "interior", **P)
-def interior_garaje():
-    """Tu garaje por dentro (20 × 15 m): la calle de boxes al frente (+z), la puerta al paddock al fondo (-z)."""
-    paredes(20, 15, alto=5.5, puertas=[("frente", 0, 16, 4.6), ("fondo", 0, 2.4)], mat="BLANCO")
-    caja((19.6, 2.5, 0.1), base=(0, 0.5, -7.3), mat="EQUIPO_2")
-    caja((8, 0.8, 0.05), base=(0, 3.6, -7.3), mat="RÓTULO_1")
-    for x in (-5, 5):
-        ancla("COCHE", (x, 0, 1.5), mira=(x, 0, 8))
-    ancla("USO_coche", (0, 0, 3.5), mira=(0, 0, 0))
-    with en((-8.5, 0, -5.5), 90):
-        m_pizarra_reglajes()
-    with en((-2.5, 0, -6.5), 0):
-        m_pantallas_muro()
-    with en((3.0, 0, -6.5), 0):
-        m_mesa_telemetria()
-    with en((8.5, 0, -4.5), -90):
-        m_banco_motores()
-    for i, z in enumerate((-1.5, 1.0, 3.5)):
-        with en((-9.0, 0, z), 90):
-            if i == 0:
-                m_carro_neumaticos()
-            else:
-                m_torre_neumaticos()
-    with en((9.0, 0, 3.0), -90):
-        m_torre_neumaticos()
-    for x, z in ((-7, 0), (-3, 0), (3, 0), (7, 0), (-5, 4.5), (5, 4.5)):
-        ancla("SITIO_mecanico", (x, 0, z), mira=(-5 if x < 0 else 5, 0, 1.5))
-    ancla("SITIO_ingeniero", (-2.5, 0, -5.0), mira=(-2.5, 0, -7))
-    ancla("SITIO_ingeniero", (8.0, 0, 5.5), mira=(5, 0, 2))
-    ancla("PUERTA_paddock", (0, 0, -7.9), mira=(0, 0, -10))
-    ancla("CAM_entrada", (0, 14, 12), mira=(0, 0, 0))
-    nav((-9.6, -7.3, 9.6, 7.5), (-1.2, -7.6, 1.2, -7.3))
-
-
-@pieza("paddock", "interiores/hospitality_baja", "interior", **P)
-def interior_hospitality_baja():
-    """Planta baja del hospitality (18 × 12 m): mostrador, barra, mesas, vitrina de trofeos y sala de reuniones."""
-    paredes(18, 12, alto=3.6, puertas=[("frente", 0, 2.4), ("der", -4.0, 1.4)], mat="BLANCO", suelo="MOQUETA")
-    with en((0, 0, 3.6), 180):
-        m_mostrador_hospitality()
-    with en((-5.5, 0, -5.2), 0):
-        m_barra()
-    for x, z in ((-6, 0), (-2.5, -1.5), (1.5, 0.5)):
-        with en((x, 0, z)):
-            m_mesa_terraza()
-    with en((-8.4, 0, 3.5), 90):
-        m_vitrina_trofeos()
-    # sala de reuniones acristalada (cambiar de piloto)
-    caja((0.1, 3.0, 5.0), base=(3.6, 0, -3.5), mat="CRISTAL")
-    caja((5.3, 3.0, 0.1), base=(6.25, 0, -1.0), mat="CRISTAL")
-    with en((6.2, 0, -3.6)):
-        m_mesa_reunion()
-    with en((6.5, 0, 3.6), 180):
-        m_sofa_reunion()
-    caja((1.4, 3.6, 3.0), base=(8.2, 0, -4.0), mat="GRIS")  # hueco de escalera
-    ancla("PUERTA_paddock", (0, 0, 5.9), mira=(0, 0, 8))
-    ancla("PUERTA_hospitality_terraza", (8.7, 0, -4.0), mira=(10, 0, -4.0))
-    ancla("CAM_entrada", (0, 12, 10), mira=(0, 0, 0))
-    nav((-8.8, -5.8, 3.5, 5.8), (3.5, -0.9, 8.8, 5.8), (3.7, -5.8, 7.4, -1.1), (6.0, -1.2, 7.4, -0.9))
-
-
-@pieza("paddock", "interiores/hospitality_terraza", "interior", **P)
-def interior_hospitality_terraza():
-    """Planta alta y terraza (18 × 12 m): comedor cerrado al fondo y terraza abierta al frente con barandilla."""
-    caja((18, 0.1, 12), base=(0, -0.1, 0), mat="MADERA")
-    caja((18, 3.2, 0.1), base=(0, 0, -6.0), mat="BLANCO")
-    for x in (-9.0, 9.0):
-        caja((0.1, 3.2, 12), base=(x, 0, 0), mat="BLANCO")
-    caja((18, 3.2, 0.1), base=(0, 0, -0.5), mat="CRISTAL")
-    caja((18, 1.0, 0.06), base=(0, 0, 5.95), mat="CRISTAL")
-    caja((18, 0.06, 0.1), base=(0, 1.0, 5.95), mat="METAL")
-    for x in (-5.5, -1.5, 2.5, 6.5):
-        with en((x, 0, 3.0)):
-            m_mesa_terraza()
-    for x in (-5, 0, 5):
-        with en((x, 0, -3.2)):
-            m_mesa_reunion(uso=None) if x == 0 else m_mesa_terraza()
-    caja((1.6, 0.1, 2.4), base=(-7.8, 0, -3.5), mat="GRIS")  # salida de la escalera
-    ancla("PUERTA_hospitality_baja", (-7.8, 0, -3.5), mira=(-7.8, 0, 0))
-    for x in (-7, 0, 7):
-        ancla("SITIO_de_pie", (x, 0, 5.2), mira=(x, 0, 10))
-    ancla("CAM_entrada", (0, 12, 14), mira=(0, 0, 1))
-    nav((-8.9, 0.4, 8.9, 5.8), (-8.9, -5.9, 8.9, -0.6), (-1.2, -0.6, 1.2, 0.4))
-
-
-@pieza("paddock", "interiores/oficina_tecnica", "interior", **P)
-def interior_oficina_tecnica():
-    """Oficina técnica (dentro del remolque ampliado, 14 × 8 m): mesa de planos, túnel de viento y despacho."""
-    paredes(14, 8, alto=3.0, puertas=[("frente", -3.0, 1.2)], mat="BLANCO", suelo="MOQUETA")
-    with en((-1.5, 0, 0.0)):
-        m_mesa_planos()
-    # pantalla grande del túnel de viento
-    caja((3.6, 2.0, 0.1), base=(3.5, 0.6, -3.8), mat="PANTALLA")
-    caja((3.8, 0.6, 0.6), base=(3.5, 0, -3.6), mat="GRIS_OSCURO")
-    ancla("USO_tunel_viento", (3.5, 0, -2.2), mira=(3.5, 0, -4))
-    with en((-5.0, 0, -3.3)):
-        m_mesa_telemetria()
-    # despacho del director técnico
-    caja((0.1, 3.0, 4.0), base=(4.0, 0, 2.0), mat="CRISTAL")
-    caja((1.6, 0.75, 0.8), base=(5.6, 0, 2.2), mat="MADERA")
-    ancla("SITIO_director_tecnico", (5.6, 0, 1.4), mira=(5.6, 0, 3))
-    ancla("PUERTA_paddock", (-3.0, 0, 3.9), mira=(-3.0, 0, 6))
-    ancla("CAM_entrada", (0, 10, 9), mira=(0, 0, 0))
-    nav((-6.8, -3.8, 6.8, 0.0), (-6.8, 0.0, 3.9, 3.8), (4.1, 0.0, 6.8, 1.2))
-
-
-@pieza("paddock", "interiores/sala_prensa", "interior", **P)
-def interior_sala_prensa():
-    """Sala de prensa (16 × 12 m): mesa de ponentes al fondo, filas de periodistas, cámaras y expositor de portadas."""
-    paredes(16, 12, alto=4.0, puertas=[("frente", 5.5, 2.0)], mat="BLANCO", suelo="MOQUETA")
-    with en((0, 0.4, -5.8)):
-        m_fondo_patrocinadores()
-    caja((8, 0.4, 2.5), base=(0, 0, -4.6), mat="GRIS_OSCURO")  # tarima
-    caja((4.5, 0.75, 0.8), base=(0, 0.4, -4.4), mat="EQUIPO_2")
-    for x in (-1.5, 0, 1.5):
-        ancla("SITIO_ponente", (x, 0.4, -5.2), mira=(x, 0.4, 0))
-    with en((3.2, 0.4, -4.0), 180):
-        m_atril()
-    for fila in range(4):
-        for col in range(8):
-            x, z = -5.25 + col * 1.5, -1.0 + fila * 1.4
-            if abs(x) < 0.5:
-                continue
-            caja((0.5, 0.45, 0.5), base=(x, 0, z), mat="GRIS_OSCURO")
-            ancla("SITIO_periodista", (x, 0, z), mira=(x, 0, -6))
-    for x in (-5.5, 0, 5.5):
-        with en((x, 0, 4.6), 180):
-            m_camara_tv()
-    for x in (-3.5, 3.5):
-        with en((x, 0.4, -3.0), 180):
-            m_foco_rueda_prensa()
-    caja((2.4, 1.6, 0.1), base=(-7.0, 0.6, 4.0), mat="RÓTULO_2")
-    ancla("USO_expositor_portadas", (-6.0, 0, 4.0), mira=(-8, 0, 4.0))
-    ancla("PUERTA_paddock", (5.5, 0, 5.9), mira=(5.5, 0, 8))
-    ancla("CAM_entrada", (0, 11, 10), mira=(0, 0, -1))
-    nav((-7.8, -3.3, 7.8, 5.8), (-4.0, -5.8, 4.0, -3.3))
-
-
-@pieza("paddock", "interiores/direccion_carrera", "interior", **P)
-def interior_direccion_carrera():
-    """Dirección de carrera (12 × 10 m): mesa de comisarios, pantalla de la parrilla y muro de pantallas."""
-    paredes(12, 10, alto=3.2, puertas=[("frente", 0, 1.6)], mat="BLANCO", suelo="MOQUETA")
-    with en((0, 0, -2.0), 180):
-        m_mesa_comisarios()
-    for x in (-3.6, -1.2, 1.2, 3.6):
-        caja((2.2, 1.3, 0.08), base=(x, 1.2, -4.85), mat="PANTALLA")
-    caja((3.0, 1.8, 0.08), base=(5.9, 0.6, 1.5), mat="PANTALLA")
-    ancla("USO_parrilla", (4.8, 0, 1.5), mira=(6, 0, 1.5))
-    ancla("PUERTA_paddock", (0, 0, 4.9), mira=(0, 0, 7))
-    ancla("CAM_entrada", (0, 9, 8), mira=(0, 0, -1))
-    nav((-5.8, -0.5, 5.8, 4.8), (-5.8, -4.8, -2.4, -0.5), (2.4, -4.8, 5.8, -0.5))
 
 
 # =====================================================================================================
