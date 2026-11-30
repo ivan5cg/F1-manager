@@ -13,7 +13,7 @@ Aquí están el reparto, la forma de trabajar, el contrato que cumplen todas las
 
 | Quién | Qué hace | Archivos suyos | No toca |
 |---|---|---|---|
-| **Claude** | Todo lo de Blender, la integración de las piezas en los circuitos y las piezas del paddock (bloques P1 a P4 de `PLAN-BLENDER.md`) | `PLAN-BLENDER.md`, `scripts/blender/`, `scripts/paddock/`, `public/assets/kit/`, `public/assets/paddock/`, `docs/blender/`, `src/ui/map3d.ts`, `src/ui/trackKit.ts`, `src/ui/landmarks.ts`, `src/ui/trackVisuals.ts` | `src/paddock/`, `src/sim/encuentros.ts`, las salas y la interfaz del paddock |
+| **Claude** | Todo lo de Blender, la integración de las piezas en los circuitos y las piezas del paddock (bloques P1 a P4 de `PLAN-BLENDER.md`) | `PLAN-BLENDER.md`, `scripts/blender/`, `scripts/paddock/`, `public/assets/kit/`, `public/assets/paddock/`, `docs/blender/`, `src/ui/kit3d.ts`, `poc3d/piezas.*`, `tests/recursos.test.ts`, `src/ui/map3d.ts`, `src/ui/trackKit.ts`, `src/ui/landmarks.ts`, `src/ui/trackVisuals.ts` | `src/paddock/`, `src/sim/encuentros.ts`, las salas y la interfaz del paddock |
 | **Gemini** | El resto del plan del paddock: salas, escena, cámara, navegación, personajes, rutinas, encuentros, diálogos e interfaz. **Carga** las piezas de Blender según este contrato | `PLAN-PADDOCK-3D.md`, `src/paddock/`, `src/ui/salas/`, `src/sim/encuentros.ts`, `src/ui/hubs.ts`, `src/ui/main.ts`, los recursos de personajes y animaciones (`public/assets/paddock/personajes/`) y sus tests | `scripts/blender/`, los `.glb` generados por Blender, `map3d.ts` |
 | **Compartidos** | — | `CONTRATO-RECURSOS.md`, `package.json`, `public/sw.js`, `vite.config.ts`, `src/ui/audio.ts`, `src/sim/` (salvo `encuentros.ts`) | Se tocan solo en PRs pequeños que no lleven nada más, y explicando el porqué en el PR |
 
@@ -47,7 +47,7 @@ Los dos planes avanzan en paralelo, y en estos puntos uno espera al otro:
 
 | Hito | Lo entrega | Lo desbloquea |
 |---|---|---|
-| **H0** | Claude: bloque 0 de Blender (infraestructura y **piezas provisionales** de todo el paddock con medidas, anclas y `NAV` definitivos) | Gemini puede montar escena, cámara y navegación (sus bloques 1 y 3) sobre las provisionales |
+| **H0** ✅ | Claude: bloque 0 de Blender (infraestructura y **piezas provisionales** de todo el paddock con medidas, anclas y `NAV` definitivos) | Gemini puede montar escena, cámara y navegación (sus bloques 1 y 3) sobre las provisionales |
 | **H1** | Claude: bloque 2 (edificio de boxes) y P1 (exterior del paddock) | El paddock exterior de Gemini pasa a tener el aspecto definitivo, sin cambiar código |
 | **H2** | Claude: P2 (mobiliario) y P3 (interiores) | Bloque 4 de Gemini (interiores completos) |
 | **H3** | Claude: P4 (escenas de fuera de temporada) | Bloque 8 de Gemini (fuera de temporada) |
@@ -64,17 +64,33 @@ Todo lo que sale de Blender cumple estas reglas. Si alguna cambia, se cambia aqu
 - **Metros**, escala real.
 - glTF con **Y hacia arriba** (Blender exporta Z arriba y el exportador convierte).
 - **El frente de la pieza mira hacia +Z**: es la fachada de un edificio, el lado de la pista de una grada o la entrada de una sala.
-- **Origen en el suelo** (y = 0), en el centro de la planta, salvo los módulos que se repiten, que lo tienen en su extremo izquierdo para encadenarlos sin cálculos.
+- **Origen en el suelo** (y = 0), en el centro de la planta, salvo:
+  - los **módulos que se encadenan** (los que tienen `SIG`), que lo tienen en su **extremo izquierdo** (x = 0, mirando la fachada de frente) para engancharlos sin cálculos;
+  - los **mástiles** (banderolas), que lo tienen en el pie del mástil (`"origen": "pie"` en el manifiesto);
+  - las piezas con **zócalo enterrado** (edificios de ciudad en laderas), que bajan por debajo de y = 0 tantos metros como diga `"enterrado"`.
 
 ### Rutas y nombres
 - Circuitos: `public/assets/kit/<familia>/<pieza>.glb`, por ejemplo `kit/gradas/tramo_10m.glb`.
 - Paddock: `public/assets/paddock/<grupo>/<pieza>.glb`, con los grupos `exterior`, `interiores`, `muebles` y `escenas`.
 - Nombres en minúsculas, con guiones bajos y sin tildes. `_lo` es la versión ligera.
-- Manifiestos `public/assets/kit/manifest.json` y `public/assets/paddock/manifest.json`, con este formato por pieza:
+- Manifiestos `public/assets/kit/manifest.json` y `public/assets/paddock/manifest.json`, generados por `scripts/blender/construye.py` (no se editan a mano):
   ```json
-  "gradas/tramo_10m": { "glb": "gradas/tramo_10m.glb", "lo": "gradas/tramo_10m_lo.glb", "tam": [10, 9.5, 14], "tris": 2400, "kb": 38, "anclas": ["sig"], "version": 3 }
+  { "version": 1, "nota": "…", "piezas": {
+    "exterior/garaje_modulo": { "glb": "exterior/garaje_modulo.glb", "tipo": "modulo", "tam": [10, 6.1, 20.05],
+      "caja": [[0, -0.1, -10], [10, 6, 10.05]], "tris": 96, "kb": 5.5,
+      "anclas": ["COCHE_1", "COCHE_2", "PUERTA_garaje", "SIG"], "nav": false,
+      "materiales": ["BLANCO", "EQUIPO", "EQUIPO_2", "RÓTULO_1", "SUELO_CLARO"],
+      "provisional": true, "version": 1, "hash": "e83ce27e4113" } } }
   ```
-  El juego solo carga lo que figura en el manifiesto. Mientras una pieza no está, usa la provisional o lo que hay ahora (igual que funciona `landmarks/manifest.json`).
+  - `tipo`: `modulo`, `edificio`, `interior`, `escena` o `mueble` (decide el presupuesto).
+  - `tam`: ancho (x), alto (y) y fondo (z) en metros; `caja`: mínimo y máximo respecto al origen.
+  - `lo` y `tris_lo`: versión ligera, si la hay.
+  - `provisional`: pieza de volúmenes del bloque 0. La buena que la sustituya **mantiene la clave, las medidas y las anclas**.
+  - `version` sube sola cada vez que cambia el archivo, y `hash` identifica el archivo exacto.
+- El juego solo carga lo que figura en el manifiesto. Mientras una pieza no está, usa lo que hay ahora (igual que `landmarks/manifest.json`).
+- **Cargador común:** `src/ui/kit3d.ts` (`cargaManifiesto`, `cargaPieza`, `clonaPieza`, `pintaEquipo`, `pintaMaterial`, `anclas`, `ancla`, `navDe`). Lo usan los circuitos y el paddock. Pide el `.glb` con `?v=<hash>` para que el service worker no sirva una versión vieja y deja el `NAV` oculto.
+- **Visor:** `npm run dev` y abrir `/poc3d/piezas.html?g=paddock&f=interiores` (`g` = `kit` o `paddock`, `f` = prefijo de la clave). Pinta las anclas: amarillo `USO_`, verde `PUERTA_`, azul `SITIO_`, rojo `COCHE_`.
+- **Catálogo con imágenes:** `docs/blender/catalogo.html`.
 
 ### Materiales (por nombre, para que el código los cambie)
 | Material | Uso | Quién le da valor |
@@ -94,14 +110,18 @@ En las piezas de circuito, además, cada vértice lleva el atributo **`_PAT`** c
 | Prefijo | Para qué | Ejemplo |
 |---|---|---|
 | `SIG` | Dónde se engancha el siguiente módulo de una fila | Final de un tramo de grada o de un garaje |
-| `PUERTA_<destino>` | Puerta que lleva a otra escena o sala | `PUERTA_interior_garaje` |
+| `PUERTA_<destino>` | Puerta que lleva a otra escena o sala. `<destino>` es el nombre de una pieza de `interiores/` o `escenas/` (`PUERTA_garaje` lleva a `interiores/garaje`), `paddock` (volver al exterior) o `salida` (salir de una escena de fuera de temporada) | `PUERTA_garaje`, `PUERTA_paddock` |
 | `USO_<objeto>` | Objeto que se toca y abre un menú | `USO_pizarra_reglajes`, `USO_mesa_planos`, `USO_atril` |
 | `SITIO_<acción>` | Dónde se coloca un personaje y qué hace allí | `SITIO_sentado`, `SITIO_de_pie`, `SITIO_mecanico`, `SITIO_periodista` |
 | `CAM_<nombre>` | Posición de cámara sugerida | `CAM_entrada` |
 | `COCHE_n` | Dónde va un coche (garajes) | `COCHE_1`, `COCHE_2` |
 
+- `SITIO_<acción>` y `COCHE` **se numeran** (`SITIO_sentado_1`, `SITIO_sentado_2`…). El resto (`SIG`, `PUERTA_`, `USO_`, `CAM_`) **no se repiten** dentro de una pieza.
+- Las anclas apuntan con su eje **+Z** hacia donde mira el personaje o la cámara.
+- Los nombres van en minúsculas tras el prefijo, sin tildes ni puntos.
+
 ### Suelo transitable (solo el paddock)
-Cada escena del paddock incluye un objeto **`NAV`**, una malla plana con el suelo por el que se puede andar. Gemini la convierte en la cuadrícula de 1 m de su navegación. No se dibuja.
+Cada **interior** y **escena** incluye un objeto **`NAV`**, una malla plana con el suelo por el que se puede andar (ya sin los muebles fijos). Gemini la convierte en la cuadrícula de 1 m de su navegación. `kit3d.ts` la deja oculta. Las piezas del **exterior** no llevan `NAV`: el recinto lo monta el plan del paddock y aparta la huella (`caja`) de cada pieza.
 
 ### Presupuestos
 | Tipo | Triángulos | Peso (Draco + WebP) |
@@ -114,6 +134,90 @@ Cada escena del paddock incluye un objeto **`NAV`**, una malla plana con el suel
 | **Total del paddock** (sin personajes) | — | ≤ 4 MB |
 
 Texturas: casi ninguna. El color va en el material y las sombras de contacto en los colores de vértice. Solo se usan texturas WebP de 512 px como máximo para rótulos o detalles imprescindibles.
+
+---
+
+## Catálogo del paddock
+
+Las 49 piezas del paddock, todas **provisionales** desde el bloque 0 de `PLAN-BLENDER.md` (volúmenes sencillos con las medidas, anclas, materiales y `NAV` definitivos). Las imágenes están en `docs/blender/catalogo.html`. Medidas en metros: ancho × alto × fondo.
+
+| Pieza | Tipo | Medidas | Anclas | Sitios |
+|---|---|---|---|---|
+| `escenas/gala` | escena | 30 × 6.1 × 20 | `CAM_entrada`, `PUERTA_salida`, `USO_escenario` | `SITIO_premiado_n`, `SITIO_presentador_n`, `SITIO_sentado_n` |
+| `escenas/mercado` | escena | 16.05 × 3.5 × 12.4 | `CAM_entrada`, `PUERTA_salida`, `USO_mesa_negociacion` | `SITIO_camarero_n`, `SITIO_de_pie_n`, `SITIO_sentado_n` |
+| `escenas/presentacion` | escena | 24 × 7.1 × 18 | `CAM_entrada`, `COCHE_1`, `PUERTA_salida`, `USO_coche_presentacion` | `SITIO_periodista_n`, `SITIO_piloto_n` |
+| `exterior/banco` | mueble | 2 × 0.5 × 0.45 | — | `SITIO_sentado_n` |
+| `exterior/banderola` | mueble | 0.1 × 6 × 1.05 | — | — |
+| `exterior/camion_equipo` | edificio | 16.4 × 4 × 3.38 | `PUERTA_oficina_tecnica` | — |
+| `exterior/carpa` | edificio | 6.2 × 3.3 × 6.22 | — | — |
+| `exterior/centro_medico` | edificio | 10 × 4 × 8.07 | — | — |
+| `exterior/direccion_carrera` | edificio | 11.4 × 13.6 × 11.4 | `PUERTA_direccion_carrera` | — |
+| `exterior/farola` | mueble | 0.6 × 5.15 × 0.43 | — | — |
+| `exterior/garaje_extremo_der` | modulo | 4 × 6.6 × 20.1 | — | — |
+| `exterior/garaje_extremo_izq` | modulo | 4 × 6.6 × 20.1 | `SIG` | — |
+| `exterior/garaje_modulo` | modulo | 10 × 6.1 × 20.05 | `COCHE_1`, `COCHE_2`, `PUERTA_garaje`, `SIG` | — |
+| `exterior/hospitality_grande` | edificio | 25.65 × 11.1 × 13.55 | `CAM_entrada`, `PUERTA_hospitality_baja`, `PUERTA_hospitality_terraza` | `SITIO_de_pie_n` |
+| `exterior/hospitality_mediana` | edificio | 19.65 × 7.5 × 10.55 | `CAM_entrada`, `PUERTA_hospitality_baja`, `PUERTA_hospitality_terraza` | `SITIO_de_pie_n` |
+| `exterior/hospitality_pequena` | edificio | 15.65 × 4.05 × 9.55 | `CAM_entrada`, `PUERTA_hospitality_baja` | `SITIO_de_pie_n` |
+| `exterior/macetero` | mueble | 1.34 × 2.27 × 1.28 | — | — |
+| `exterior/pantalla_crono` | mueble | 3 × 3.8 × 0.31 | `USO_pantalla_crono` | — |
+| `exterior/quiosco` | edificio | 3.6 × 2.8 × 3.6 | — | `SITIO_camarero_n` |
+| `exterior/sala_prensa` | edificio | 14.3 × 5.5 × 10.3 | `CAM_entrada`, `PUERTA_sala_prensa` | — |
+| `exterior/tablon` | mueble | 3 × 2.4 × 0.1 | `USO_tablon` | — |
+| `exterior/toldo` | modulo | 6 × 2.95 × 3.2 | `SIG` | — |
+| `exterior/torniquetes` | mueble | 6.2 × 2.9 × 1.2 | `USO_salida` | — |
+| `exterior/valla_tramo` | modulo | 3 × 1.2 × 0.5 | `SIG` | — |
+| `interiores/direccion_carrera` | interior | 13.4 × 3.3 × 10 | `CAM_entrada`, `PUERTA_paddock`, `USO_mesa_comisarios`, `USO_parrilla` | `SITIO_comisario_n` |
+| `interiores/garaje` | interior | 20 × 5.6 × 15 | `CAM_entrada`, `COCHE_1`, `COCHE_2`, `PUERTA_paddock`, `USO_banco_motores`, `USO_carro_neumaticos`, `USO_coche`, `USO_pantallas_muro`, `USO_pizarra_reglajes` | `SITIO_ingeniero_n`, `SITIO_mecanico_n`, `SITIO_sentado_n` |
+| `interiores/hospitality_baja` | interior | 18 × 3.7 × 12.8 | `CAM_entrada`, `PUERTA_hospitality_terraza`, `PUERTA_paddock`, `USO_mesa_reunion`, `USO_vitrina_trofeos` | `SITIO_camarero_n`, `SITIO_de_pie_n`, `SITIO_sentado_n` |
+| `interiores/hospitality_terraza` | interior | 18.1 × 3.3 × 12.05 | `CAM_entrada`, `PUERTA_hospitality_baja` | `SITIO_de_pie_n`, `SITIO_sentado_n` |
+| `interiores/oficina_tecnica` | interior | 14 × 3.1 × 8 | `CAM_entrada`, `PUERTA_paddock`, `USO_mesa_planos`, `USO_tunel_viento` | `SITIO_director_tecnico_n`, `SITIO_sentado_n` |
+| `interiores/sala_prensa` | interior | 16.2 × 4.1 × 12.05 | `CAM_entrada`, `PUERTA_paddock`, `USO_atril`, `USO_expositor_portadas` | `SITIO_periodista_n`, `SITIO_ponente_n` |
+| `muebles/atril` | mueble | 0.6 × 1.1 × 0.47 | `USO_atril` | — |
+| `muebles/banco_motores` | mueble | 2 × 1.5 × 1 | `USO_banco_motores` | — |
+| `muebles/barra` | mueble | 4.1 × 2.2 × 1.95 | — | `SITIO_camarero_n`, `SITIO_de_pie_n` |
+| `muebles/camara_tv` | mueble | 0.56 × 1.6 × 0.62 | — | — |
+| `muebles/carro_neumaticos` | mueble | 1 × 1.37 × 0.7 | `USO_carro_neumaticos` | — |
+| `muebles/foco_rueda_prensa` | mueble | 0.4 × 2.1 × 0.2 | — | — |
+| `muebles/fondo_patrocinadores` | mueble | 6 × 2.6 × 0.5 | — | — |
+| `muebles/mesa_comisarios` | mueble | 3.6 × 1.2 × 0.9 | `USO_mesa_comisarios` | `SITIO_comisario_n` |
+| `muebles/mesa_planos` | mueble | 2.4 × 1.01 × 1.4 | `USO_mesa_planos` | — |
+| `muebles/mesa_reunion` | mueble | 2.4 × 0.78 × 1.1 | `USO_mesa_reunion` | `SITIO_sentado_n` |
+| `muebles/mesa_telemetria` | mueble | 1.8 × 1.15 × 0.8 | — | `SITIO_sentado_n` |
+| `muebles/mesa_terraza` | mueble | 2.12 × 0.76 × 2.12 | — | `SITIO_sentado_n` |
+| `muebles/mostrador_hospitality` | mueble | 3.1 × 1.16 × 0.8 | — | `SITIO_camarero_n` |
+| `muebles/pantallas_muro` | mueble | 3 × 1.5 × 0.8 | `USO_pantallas_muro` | — |
+| `muebles/pizarra_reglajes` | mueble | 1.8 × 1.9 × 0.5 | `USO_pizarra_reglajes` | — |
+| `muebles/silla_ingeniero` | mueble | 0.5 × 1.05 × 0.5 | — | — |
+| `muebles/sofa_reunion` | mueble | 2.2 × 0.87 × 0.86 | — | `SITIO_sentado_n` |
+| `muebles/torre_neumaticos` | mueble | 0.64 × 1.2 × 0.66 | — | — |
+| `muebles/vitrina_trofeos` | mueble | 2.4 × 2.1 × 0.6 | `USO_vitrina_trofeos` | — |
+
+### Qué abre cada `USO_`
+
+Es una propuesta, sacada de la tabla de sitios de `PLAN-PADDOCK-3D.md`. Gemini decide qué menú abre cada uno. Si necesita un `USO_` que no existe, lo pide en «Pedidos».
+
+| Ancla | Dónde | Menú |
+|---|---|---|
+| `USO_coche` | `interiores/garaje` | Empezar o simular la sesión |
+| `USO_pizarra_reglajes` | `interiores/garaje` | Reglajes |
+| `USO_carro_neumaticos` | `interiores/garaje` | Juegos de neumáticos |
+| `USO_banco_motores` | `interiores/garaje` | Unidades de potencia |
+| `USO_pantallas_muro` | `interiores/garaje` | Tandas largas y «Lo que saben tus ingenieros» |
+| `USO_mesa_planos` | `interiores/oficina_tecnica` | Desarrollo por piezas |
+| `USO_tunel_viento` | `interiores/oficina_tecnica` | Túnel de viento y paquete del fin de semana |
+| `USO_mesa_reunion` | `interiores/hospitality_baja` | Tus pilotos, moral del vestuario y cambiar un piloto |
+| `USO_vitrina_trofeos` | `interiores/hospitality_baja` | Sala de trofeos e hitos |
+| `USO_atril` | `interiores/sala_prensa` | Rueda de prensa |
+| `USO_expositor_portadas` | `interiores/sala_prensa` | Portadas y noticias |
+| `USO_mesa_comisarios` | `interiores/direccion_carrera` | Sanciones pendientes |
+| `USO_parrilla` | `interiores/direccion_carrera` | La parrilla con los cambios |
+| `USO_pantalla_crono` | `exterior/pantalla_crono` (plaza) | Mundiales y gráfica de rendimiento |
+| `USO_tablon` | `exterior/tablon` (plaza) | Calendario e historial |
+| `USO_salida` | `exterior/torniquetes` | Inicio, guardar o exportar, ajustes y temporada siguiente |
+| `USO_escenario` | `escenas/gala` | La gala y sus premios |
+| `USO_mesa_negociacion` | `escenas/mercado` | Mercado de fichajes |
+| `USO_coche_presentacion` | `escenas/presentacion` | Presentación del coche y librea |
 
 ---
 
@@ -132,3 +236,4 @@ Gemini apunta aquí las piezas nuevas o los cambios que necesite, y Claude los m
 | Fecha | Cambio | Rompe algo |
 |---|---|---|
 | 30-11-2026 | Primera versión (sacada de `PLAN-BLENDER.md`) | — |
+| 30-11-2026 | Bloque 0 de Blender: formato real del manifiesto, cargador `kit3d.ts`, visor, reglas de numeración de anclas, destinos de `PUERTA_`, excepciones del origen (`pie`, `enterrado`), `NAV` solo en interiores y escenas, catálogo de las 49 piezas provisionales y tabla de `USO_` | No (primera entrega de piezas) |
