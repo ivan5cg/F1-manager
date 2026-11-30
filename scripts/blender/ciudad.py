@@ -307,3 +307,58 @@ for _i, (_h, _f) in enumerate(_NEON, 1):
     pieza("kit", f"ciudad/neones_{_i:02d}", "modulo", datos=_datos(_h, torre=True), **G)(lambda h=_h, f=_f: hotel_casino(h, f))
 for _j, _h in enumerate((18, 21, 24), len(_NEON) + 1):
     pieza("kit", f"ciudad/neones_{_j:02d}", "modulo", datos=_datos(_h, torre=True), **G)(lambda h=_h: aparcamiento(h))
+
+
+# =====================================================================================================
+# Siluetas de las manzanas lejanas (3b): volúmenes muy ligeros, sin detalle, que el juego escala al ancho, alto y fondo
+# de cada manzana (como los cubos de siempre) y pinta con el mismo sombreador. Van en una caja de 20 × 20 × 20 m centrada
+# en x y z, con el suelo en y = 0 (el juego la normaliza a 1 × 1 × 1). «alta»: solo para manzanas de más de 25 m.
+# =====================================================================================================
+R = 20.0
+
+
+def _vol(x0, x1, z0, z1, y0, y1, mat="ACENTO"):
+    """Volumen de la silueta en coordenadas de 0 a 1 (fracciones de la caja de referencia)."""
+    caja(((x1 - x0) * R, (y1 - y0) * R, (z1 - z0) * R), base=((x0 + x1) / 2 * R - R / 2, y0 * R, (z0 + z1) / 2 * R - R / 2), mat=mat)
+
+
+def _lejana(forma):
+    if forma == "atico":  # bloque con el último piso retranqueado
+        _vol(0, 1, 0, 1, 0, 0.88)
+        _vol(0.12, 0.88, 0.08, 0.8, 0.88, 1)
+    elif forma == "ele":  # dos alas de distinta altura
+        _vol(0, 0.62, 0, 1, 0, 1)
+        _vol(0.62, 1, 0.35, 1, 0, 0.72)
+    elif forma == "torreon":  # bloque con un torreón en la esquina
+        _vol(0, 1, 0, 1, 0, 0.84)
+        _vol(0.7, 0.98, 0.04, 0.32, 0.84, 1)
+    elif forma == "podio":  # podio ancho y torre retranqueada
+        _vol(0, 1, 0, 1, 0, 0.3)
+        _vol(0.15, 0.85, 0.15, 0.85, 0.3, 1)
+    elif forma == "escalonada":  # torre en tres escalones
+        _vol(0, 1, 0, 1, 0, 0.5)
+        _vol(0.1, 0.9, 0.1, 0.9, 0.5, 0.8)
+        _vol(0.22, 0.78, 0.22, 0.78, 0.8, 1)
+    elif forma == "corona":  # torre entera con un remate más estrecho
+        _vol(0, 1, 0, 1, 0, 0.93)
+        _vol(0.2, 0.8, 0.2, 0.8, 0.93, 1)
+    elif forma == "lamina":  # torre-lámina sobre un basamento bajo
+        _vol(0, 1, 0, 1, 0, 0.2)
+        _vol(0.05, 0.95, 0.3, 0.7, 0.2, 1)
+    elif forma == "mansarda":  # bloque con el piso de la mansarda algo más estrecho
+        _vol(0, 1, 0, 1, 0, 0.86)
+        _vol(0.04, 0.96, 0.06, 0.94, 0.86, 1, mat="GRIS_OSCURO")
+
+
+_LEJANAS = {
+    "mediterraneo": [("atico", False), ("ele", False), ("torreon", False), ("corona", True)],
+    "bahia": [("podio", True), ("escalonada", True), ("corona", True), ("ele", False)],
+    "piedra": [("mansarda", False), ("ele", False), ("torreon", False), ("lamina", True)],
+    "neones": [("podio", True), ("escalonada", True), ("lamina", True), ("ele", False)],
+}
+for _est, _fs in _LEJANAS.items():
+    for _i, (_f, _alta) in enumerate(_fs, 1):
+        _d = {"L": R, "D": R, "H": R, "forma": _f}
+        if _alta:
+            _d["alta"] = 1
+        pieza("kit", f"ciudad/lejana_{_est}_{_i}", "modulo", datos=_d)(lambda f=_f: _lejana(f))
