@@ -294,7 +294,7 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
 
   app().innerHTML = `
   <div class="has-qbar">
-    <div class="panel"><div class="hd"><span class="t">${s.gp ? "Gran premio" : `Ronda ${st.round}`} · ${flagHtml(def.bandera)} ${esc(def.pais)}</span><button id="back">${s.gp ? "Inicio" : "Temporada"}</button></div><div class="bd gphero${lightAt(heroClock) === "noche" ? " night" : ""}" style="background:${skyGradient(heroClock, heroGloom)}">
+    <div class="panel"><div class="hd"><span class="t">${s.gp ? "Gran premio" : `Ronda ${st.round}`} · ${flagHtml(def.bandera)} ${esc(def.pais)}</span><button id="wk-pdk3d" title="Abrir prueba técnica del paddock 3D">Paddock 3D</button><button id="back" style="margin-left:4px">${s.gp ? "Inicio" : "Temporada"}</button></div><div class="bd gphero${lightAt(heroClock) === "noche" ? " night" : ""}" style="background:${skyGradient(heroClock, heroGloom)}">
       <canvas id="mini"></canvas>
       <div class="gpt"><h1>${esc(def.gp)}</h1>
       <div>${esc(def.nombre)} · ${(track.length / 1000).toFixed(3)} km · ${def.vueltas} vueltas${st.sprint ? ` · <span class="yellow">sprint (${sprintLapsOf(def, track.length)} v)</span>` : ""} · ${fmtDate(def.fecha)}</div></div>
@@ -339,6 +339,27 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
 
   setBack(() => (s.gp ? nav.home() : nav.season()));
   $("#back").onclick = () => (s.gp ? nav.home() : nav.season());
+  $("#wk-pdk3d").onclick = () => {
+    const luz = lightAt(heroClock);
+    const hora = luz === "noche" ? "noche" : luz === "tarde" ? "tarde" : "dia";
+    void import("../paddock/prueba").then((m) =>
+      m.abrirPruebaPaddock({
+        equipos: TEAMS.map((t) => ({ id: t.id, nombre: t.nombre, color: t.color })),
+        equipoJugador: s.playerTeam,
+        titulo: `Paddock 3D · ${def.gp.replace("Gran Premio de ", "GP de ")}`,
+        hora,
+        onVolver: () => weekendScreen(nav, s, pending),
+        barraHtml: () => barraRapidaHtml(s, "finde", pending),
+        wireBarra: (qhost) => {
+          const refreshQ = () => {
+            qhost.innerHTML = barraRapidaHtml(s, "finde", pending);
+            wireBarraRapida(qhost, nav, s, "finde", pending, refreshQ);
+          };
+          wireBarraRapida(qhost, nav, s, "finde", pending, refreshQ);
+        },
+      }),
+    );
+  };
   if (next && pending) $("#resume").onclick = () => nav.session(pending.kind, pending);
   else if (next) {
     $("#play").onclick = () => nav.session(next);

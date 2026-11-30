@@ -1,0 +1,159 @@
+/* ===================================================================================
+   BLOQUE 1 · Escena 3D del paddock y HUD de prueba técnica (móvil vertical primero)
+   =================================================================================== */
+
+.pdk-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  background: #0a0c10;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.pdk-stage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.pdk-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.pdk-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 600px;
+  margin: 0 auto;
+  padding: calc(8px + env(safe-area-inset-top, 0px)) 8px 6px;
+  pointer-events: none;
+}
+.pdk-top > * {
+  pointer-events: auto;
+}
+.pdk-title {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  background: rgba(12, 15, 22, .84);
+  border: 1px solid rgba(255, 255, 255, .16);
+  font-size: 12px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pdk-bench {
+  position: absolute;
+  top: calc(48px + env(safe-area-inset-top, 0px));
+  left: 8px;
+  right: 8px;
+  z-index: 2;
+  max-width: 584px;
+  margin: 0 auto;
+  padding: 8px 9px;
+  background: rgba(11, 14, 20, .88);
+  border: 1px solid rgba(255, 255, 255, .18);
+  backdrop-filter: blur(6px);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pdk-bench[hidden] {
+  display: none;
+}
+.pdk-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.pdk-stat {
+  background: rgba(255, 255, 255, .05);
+  border: 1px solid rgba(255, 255, 255, .08);
+  padding: 3px 5px;
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+}
+.pdk-stat span {
+  color: var(--dim);
+  text-transform: uppercase;
+  font-size: 9.5px;
+  letter-spacing: .04em;
+}
+.pdk-stat b {
+  font-weight: 900;
+}
+.pdk-ctrlrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.pdk-ctrlrow .lbl {
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  color: var(--dim);
+  min-width: 62px;
+}
+.pdk-ctrlrow .seg {
+  flex: 1;
+  margin: 0;
+}
+.pdk-ctrlrow .seg button {
+  padding: 5px 4px;
+  font-size: 11px;
+  min-width: 36px;
+}
+
+.pdk-hint {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: calc(10px + var(--safe-b));
+  z-index: 2;
+  max-width: 584px;
+  margin: 0 auto;
+  text-align: center;
+  pointer-events: none;
+}
+.pdk-screen.with-qbar .pdk-hint {
+  bottom: calc(74px + var(--safe-b));
+}
+.pdk-hint span {
+  display: inline-block;
+  padding: 4px 10px;
+  background: rgba(11, 14, 20, .82);
+  border: 1px solid rgba(255, 255, 255, .14);
+  font-size: 11px;
+  color: #d8dde6;
+}
+
+.pdk-fallback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 20px;
+  text-align: center;
+}
