@@ -1,10 +1,11 @@
 import { calendarOf } from "../data";
 import { esc, haptic, HAPTIC } from "../common";
 import type { SeasonState } from "../../sim/season";
-import { offSeasonScreen, yearOf } from "../nextSeason";
+import { yearOf } from "../nextSeason";
 import { getActiveSlot, exportDue, loadPrefs, savePrefs, type PausePrefs } from "../store";
 import { EXPERTA } from "../experta";
 import { Nav, SalaHandle, SalaOpciones, abrirSalaHoja, exportarPartida } from "./comun";
+import { empezarFueraDeTemporada } from "../finTemporada";
 
 const PAUSE_ITEMS: [keyof PausePrefs, string, string][] = [
   ["control", "Dirección de carrera", "Coche de seguridad, VSC, banderas rojas y relanzadas."],
@@ -79,7 +80,7 @@ export function abrir(nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaHa
 
   const wire = (root: HTMLElement, redraw: () => void, close: () => void) => {
     const ny = root.querySelector<HTMLButtonElement>("#s-nextyear");
-    if (ny) ny.onclick = () => { close(); offSeasonScreen(s, (next) => nav.nextSeason(next), () => nav.season()); };
+    if (ny) ny.onclick = () => { close(); empezarFueraDeTemporada(nav, s); };
     const sea = root.querySelector<HTMLButtonElement>("#s-season");
     if (sea) sea.onclick = () => { close(); nav.season(); };
     const home = root.querySelector<HTMLButtonElement>("#s-home");

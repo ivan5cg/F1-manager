@@ -138,6 +138,8 @@ export interface PersonajeInstancia {
   yaw: number;
   /** Puesto fijo en un interior (ancla SITIO_*): no deambula y mantiene su animación. */
   fijo?: boolean;
+  /** Al acabar su camino, el NPC se queda fijo aquí (bloque 8: el premiado que sube al escenario de la gala). */
+  alLlegar?: { x: number; y: number; z: number; yaw: number; animacion: AnimacionPersonaje };
   camino: Punto2D[];
   velocidad: number;
   espera: number;
@@ -1210,6 +1212,62 @@ export class GestorPersonajes {
     this.activos = this.todos.length;
   }
 
+  /** Deja un NPC fijo en un punto (con altura y giro) haciendo una animación, como los de colocarEnSitios. */
+  private fijarEn(p: PersonajeInstancia, f: { x: number; y: number; z: number; yaw: number; animacion: AnimacionPersonaje }) {
+    p.camino = [];
+    p.pos.x = f.x;
+    p.pos.z = f.z;
+    p.posY = f.y;
+    p.yaw = f.yaw;
+    p.fijo = true;
+    p.animDestino = f.animacion;
+    p.espera = 999999;
+    p.grupo.position.set(f.x, f.y, f.z);
+    p.grupo.rotation.y = f.yaw;
+    this.reproducirAnimacion(p, f.animacion, 1);
+  }
+
+  /**
+   * Lleva andando al NPC del sitio `indiceSitio` (el orden de colocarEnSitios) hasta `paso` por A* y lo deja fijo en
+   * `final`. Si no hay camino, aparece directamente en `final`. Devuelve si va andando.
+   */
+  llevarNpc(
+    indiceSitio: number,
+    paso: Punto2D,
+    final: { x: number; y: number; z: number; yaw: number; animacion: AnimacionPersonaje },
+  ): boolean {
+    const p = this.todos[indiceSitio + 1];
+    if (!p || p.esJugador) return false;
+    p.posY = 0;
+    const camino = buscarCamino(this.rejilla, p.pos, paso);
+    if (!camino.length) {
+      this.fijarEn(p, final);
+      return false;
+    }
+    p.fijo = false;
+    p.saludoRestante = 0;
+    p.camino = camino;
+    p.alLlegar = final;
+    p.velocidad = Math.max(p.velocidad, 1.6);
+    return true;
+  }
+
+  /** Devuelve un NPC a un sitio fijo al momento (sin andar), p. ej. el premiado anterior a su silla. */
+  devolverNpc(indiceSitio: number, sitio: { x: number; y: number; z: number; yaw: number; animacion: AnimacionPersonaje }) {
+    const p = this.todos[indiceSitio + 1];
+    if (!p || p.esJugador) return;
+    p.alLlegar = undefined;
+    this.fijarEn(p, sitio);
+  }
+
+  /** Cambia la animación de un NPC fijo (aplausos de una mesa, el presentador que habla). */
+  animarNpc(indiceSitio: number, animacion: AnimacionPersonaje) {
+    const p = this.todos[indiceSitio + 1];
+    if (!p || !p.fijo) return;
+    p.animDestino = animacion;
+    this.reproducirAnimacion(p, animacion, 1);
+  }
+
   /** Ordena al avatar del jugador caminar hasta `destino` por A*. Devuelve el camino calculado. */
   irA(destino: Punto2D): Punto2D[] {
     const camino = buscarCamino(this.rejilla, this.avatar.pos, destino);
@@ -1328,7 +1386,10 @@ export class GestorPersonajes {
             p.pos.z = meta.z;
             p.camino.shift();
             if (p.camino.length === 0) {
-              if (!p.esJugador && this.agenda) {
+              if (p.alLlegar) {
+                this.fijarEn(p, p.alLlegar);
+                p.alLlegar = undefined;
+              } else if (!p.esJugador && this.agenda) {
                 if (p.mirarA) p.yaw = Math.atan2(p.mirarA.x - p.pos.x, p.mirarA.z - p.pos.z);
                 this.reproducirAnimacion(p, p.animDestino, 1);
               } else {

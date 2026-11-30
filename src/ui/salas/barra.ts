@@ -7,7 +7,7 @@ import { SESSION_NAMES, SessionKind } from "../../sim/session";
 import { devLeft } from "../../sim/development";
 import { moralOf, moralLabel } from "../../sim/morale";
 import { puPenalty } from "../../sim/powerunit";
-import { offSeasonScreen, yearOf } from "../nextSeason";
+import { yearOf } from "../nextSeason";
 import { getActiveSlot, exportDue } from "../store";
 import { questions } from "../vestuario";
 import { weekendPkg } from "../tunel";
@@ -21,6 +21,7 @@ import * as prensa from "./prensa";
 import * as tablon from "./tablon";
 import * as direccion from "./direccion";
 import * as salida from "./salida";
+import { empezarFueraDeTemporada } from "../finTemporada";
 
 export type HubModo = "temporada" | "finde";
 
@@ -328,7 +329,7 @@ export function wireBarraRapida(
     ctaBtn.onclick = () => {
       const k = ctaBtn.dataset.qcta;
       if (k === "gp") empezarFinDeSemana(nav, s);
-      else if (k === "nextyear") offSeasonScreen(s, (next) => nav.nextSeason(next), () => nav.season());
+      else if (k === "nextyear") empezarFueraDeTemporada(nav, s);
       else if (k === "resume" && pending) nav.session(pending.kind, pending);
       else if (k === "session" && s.weekend) {
         const wk = new Weekend(s.weekend, getTrack(s.weekend.circuitId), TEAMS, s.playerTeam);

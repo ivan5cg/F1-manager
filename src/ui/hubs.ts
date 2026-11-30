@@ -11,7 +11,7 @@ import {
   verificarFaltaPrensaJueves,
   asomarseGarajeRival,
 } from "../sim/encuentros";
-import { yearOf, offSeasonScreen } from "./nextSeason";
+import { yearOf } from "./nextSeason";
 import { startAttract } from "./attract";
 import { canInstall, onInstallChange, promptInstall } from "./pwa";
 import { helmetSvg, skyGradient, lightAt, reducedMotion, forecastIcon, teamCrest } from "./visual";
@@ -43,6 +43,7 @@ import {
   resumenSalas,
   type SalaId,
 } from "./salas";
+import { empezarFueraDeTemporada } from "./finTemporada";
 
 export type { Nav };
 export { setPills, knowledgeTable, weekendLongRuns, longRunsPanel, resultsTable, mineHeadline, resultsSheet };
@@ -276,7 +277,7 @@ export function seasonScreen(nav: Nav, s: SeasonState) {
   else {
     $("#again").onclick = () => nav.home();
     const ny = document.getElementById("nextyear");
-    if (ny) ny.onclick = () => offSeasonScreen(s, (next) => nav.nextSeason(next), () => nav.season());
+    if (ny) ny.onclick = () => empezarFueraDeTemporada(nav, s);
   }
   const po = document.getElementById("preopen");
   if (po) po.onclick = () => abrirSala("oficina", nav, s, { seccion: "pretemporada", onChange: refreshHub });
