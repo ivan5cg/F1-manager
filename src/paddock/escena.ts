@@ -5,6 +5,7 @@
 import * as THREE from "three";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import type { SalaId } from "../ui/salas/comun";
+import type { Encuentro } from "../sim/encuentros";
 import { crearRejilla, bloquearCaja, type RejillaNav, type Punto2D } from "./navegacion";
 import { GestorPersonajes, TODOS_LOS_ROLES, type AnimacionPersonaje, type PersonajeInstancia, type RolPersonaje } from "./personajes";
 import {
@@ -15,6 +16,7 @@ import {
   type RecintoMontado,
 } from "./mundo";
 import { crearInteraccionPaddock, type AvisoSala3D, type ControlInteraccion } from "./interaccion";
+import { PlanificadorAgenda, type MomentoFinDeSemana } from "./agenda";
 
 export type CalidadPaddock = 0 | 1 | 2;
 
@@ -55,9 +57,16 @@ export interface OpcionesEscena {
   calidadInicial?: CalidadPaddock;
   cantidadInicial?: number;
   hora?: "dia" | "tarde" | "noche";
+  momento?: MomentoFinDeSemana;
+  lluvia?: boolean;
+  equipoGanador?: string;
+  semilla?: number;
   onMetricas?: (m: MetricasPaddock) => void;
   obtenerAvisos?: () => Partial<Record<SalaId, AvisoSala3D>>;
+  encuentros?: Encuentro[];
   onAbrirPuerta?: (puerta: PuertaMundo) => void;
+  onAbrirEncuentro?: (enc: Encuentro) => void;
+  onAsomarseGaraje?: (equipoId: string, equipoNombre: string) => void;
   onAviso?: (texto: string) => void;
 }
 
@@ -68,6 +77,8 @@ export interface ControlEscena {
   irA(destino: Punto2D): Punto2D[];
   fijarModoMuestra(on: boolean, anim?: AnimacionPersonaje): void;
   fijarAnimacionMuestra(anim: AnimacionPersonaje): void;
+  fijarAmbiente(momento: MomentoFinDeSemana, lluvia: boolean, equipoGanador?: string): void;
+  fijarEncuentros(encuentros: Encuentro[]): void;
   refrescarAvisos(): void;
   alCerrarSala(): void;
   estado(): { calidad: CalidadPaddock; cantidad: number; seguir: boolean; avatar: Punto2D };
@@ -328,41 +339,74 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     lineaCamino.visible = true;
   };
 
-  // 7. Personajes (avatar del jugador + hasta 40 personajes andando por A*)
+  // 7. Personajes (avatar del jugador + hasta 40 personajes con rutinas por momento)
   const miEquipo = equipos.find((e) => e.id === equipoJugador) ?? equipos[0] ?? { id: "muro", nombre: "Equipo", color: "#e3261c", color2: "#ffffff" };
   const rolesCiclo: readonly RolPersonaje[] = TODOS_LOS_ROLES;
   const paletas = equipos.flatMap((e, i) => [
-    { color: e.color, color2: e.color2 ?? "#f4f4f4", rol: rolesCiclo[i % rolesCiclo.length] },
-    { color: e.color, color2: e.color2 ?? "#ffffff", rol: rolesCiclo[(i + 4) % rolesCiclo.length] },
+    { color: e.color, color2: e.color2 ?? "#f4f4f4", rol: rolesCiclo[i % rolesCiclo.length], equipoId: e.id },
+    { color: e.color, color2: e.color2 ?? "#ffffff", rol: rolesCiclo[(i + 4) % rolesCiclo.length], equipoId: e.id },
   ]);
+  const semillaEscena = opts.semilla ?? 2026;
   const personajes = new GestorPersonajes(
     rejilla,
-    { color: miEquipo.color, color2: miEquipo.color2 ?? "#ffd84a", rol: "jefe", esJugador: true },
+    { color: miEquipo.color, color2: miEquipo.color2 ?? "#ffd84a", rol: "jefe", esJugador: true, equipoId: miEquipo.id },
     paletas,
-    2026,
+    semillaEscena,
   );
   scene.add(personajes.raiz);
   personajes.fijarCantidad(cantidad);
 
+  const aplicarAgenda = (momento: MomentoFinDeSemana, lluvia: boolean, equipoGanador?: string) => {
+    const agenda = new PlanificadorAgenda({
+      momento,
+      semilla: semillaEscena,
+      lluvia,
+      equipoGanador,
+      plano,
+    });
+    personajes.fijarAgenda(agenda);
+  };
+  aplicarAgenda(opts.momento ?? "jueves", !!opts.lluvia, opts.equipoGanador);
+
   let modoMuestra = false;
   let muestraRoles: PersonajeInstancia[] = [];
   let animMuestra: AnimacionPersonaje = "parado";
+
+  const asignarEncuentrosEscena = (lista: Encuentro[]) => {
+    const pendientes = lista.filter((e) => e.resuelto === undefined);
+    personajes.asignarEncuentros(
+      pendientes.map((e, i) => ({
+        id: e.id,
+        rol: e.rolNpc,
+        posSugerida: plano.puntosCharla[i % Math.max(1, plano.puntosCharla.length)],
+      })),
+    );
+    interaccion?.fijarEncuentros(lista);
+  };
 
   if (opts.capaRotulos) {
     interaccion = crearInteraccionPaddock({
       capaRotulos: opts.capaRotulos,
       capaEscena: contenedor,
       puertas: plano.puertas,
+      encuentros: opts.encuentros,
       obtenerAvisos: opts.obtenerAvisos,
+      obtenerPosEncuentro: (id) => personajes.posicionDeEncuentro(id),
       onIrA: (destino) => {
         const camino = personajes.irA(destino);
         mostrarCamino(camino);
         camState.seguir = true;
       },
       onAbrirPuerta: (puerta) => opts.onAbrirPuerta?.(puerta),
+      onAbrirEncuentro: (enc) => {
+        personajes.iniciarCharlaEncuentro(enc.id);
+        opts.onAbrirEncuentro?.(enc);
+      },
+      onAsomarseGaraje: opts.onAsomarseGaraje,
       onAviso: opts.onAviso,
     });
   }
+  if (opts.encuentros?.length) asignarEncuentrosEscena(opts.encuentros);
 
   // 8. Calidad q0 / q1 / q2
   const aplicarCalidad = (q: CalidadPaddock) => {
@@ -681,6 +725,12 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     fijarAnimacionMuestra(anim) {
       animMuestra = anim;
       for (const m of muestraRoles) personajes.reproducirAnimacion(m, anim);
+    },
+    fijarAmbiente(momento, lluvia, equipoGanador) {
+      aplicarAgenda(momento, lluvia, equipoGanador);
+    },
+    fijarEncuentros(lista) {
+      asignarEncuentrosEscena(lista);
     },
     refrescarAvisos() {
       interaccion?.refrescarAvisos();

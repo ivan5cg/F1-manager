@@ -3,6 +3,14 @@ import { TEAMS, BASE_TEAMS, CIRCUITS, ROUNDS, DRIVERS, getTrack, calendarOf, ens
 import { $, esc, fmtDate, sheet, flagHtml, setBack } from "./common";
 import { SeasonState, driverStandings, teamStandings } from "../sim/season";
 import { Weekend, sprintLapsOf } from "../sim/weekend";
+import {
+  asegurarEstadoPaddock,
+  momentoDe,
+  encuentrosDe,
+  aplicarEncuentro,
+  verificarFaltaPrensaJueves,
+  asomarseGarajeRival,
+} from "../sim/encuentros";
 import { yearOf, offSeasonScreen } from "./nextSeason";
 import { startAttract } from "./attract";
 import { canInstall, onInstallChange, promptInstall } from "./pwa";
@@ -353,6 +361,16 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
       qhostRef.innerHTML = barraRapidaHtml(s, "finde", pending);
       wireBarraRapida(qhostRef, nav, s, "finde", pending, refrescarBarra);
     };
+    const pdk = asegurarEstadoPaddock(s);
+    const momento = momentoDe(st, pdk);
+    const lluvia = (nextOl?.rain ?? 0) >= 0.45;
+    const ganadorRow = st.results.RACE?.[0];
+    const equipoGanador = ganadorRow ? DRIVERS[ganadorRow.id]?.team.id : undefined;
+    const faltaPrensa = verificarFaltaPrensaJueves(s, momento);
+    if (faltaPrensa.aplicada) saveSeason(s);
+    const encuentros = encuentrosDe(s, momento, st.seed, TEAMS);
+    const dialogosUsados = new Set<string>(pdk.dialogosUsados);
+
     void import("../paddock/prueba").then((m) =>
       m.abrirPruebaPaddock({
         equipos: TEAMS.map((t) => ({ id: t.id, nombre: t.nombre, color: t.color })),
@@ -360,6 +378,30 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
         ordenConstructores,
         titulo: `Paddock 3D · ${def.gp.replace("Gran Premio de ", "GP de ")}`,
         hora,
+        momento,
+        lluvia,
+        equipoGanador,
+        semilla: st.seed,
+        encuentros,
+        dialogosUsados,
+        avisoInicial: faltaPrensa.aplicada
+          ? `Faltaste a la rueda de prensa del jueves · Prensa ${faltaPrensa.deltaRep}`
+          : undefined,
+        onResolverEncuentro: (enc, opcionIdx) => {
+          const res = aplicarEncuentro(s, enc, opcionIdx, st.seed);
+          pdk.dialogosUsados = [...dialogosUsados];
+          syncMood(s);
+          saveSeason(s);
+          refrescarBarra();
+          return res;
+        },
+        onAsomarseGaraje: (equipoId) => {
+          const rival = TEAMS.find((t) => t.id === equipoId);
+          if (!rival) return "No se puede ver el interior de este garaje.";
+          const res = asomarseGarajeRival(s, rival, team, st.seed);
+          saveSeason(s);
+          return res.mensaje;
+        },
         onVolver: () => weekendScreen(nav, s, pending),
         barraHtml: () => barraRapidaHtml(s, "finde", pending),
         wireBarra: (qhost) => {
