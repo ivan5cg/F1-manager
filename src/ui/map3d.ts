@@ -709,23 +709,65 @@ const DET_U = {
   fachada: { value: DET.asfalto },
 };
 const loadedTexs = [];
-{
-  const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  for (const k of ["asfalto", "hierba", "grava", "hormigon", "fachada"]) {
-    modLoadTexImage(k).then((img) => {
-      if (!alive3d || !img) return;
-      const tex = new THREE.Texture(img);
-      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-      tex.magFilter = THREE.LinearFilter;
-      tex.minFilter = THREE.LinearMipmapLinearFilter;
-      tex.generateMipmaps = true;
-      tex.anisotropy = aniso;
-      tex.colorSpace = THREE.NoColorSpace;
-      tex.needsUpdate = true;
-      DET_U[k].value = tex;
-      loadedTexs.push(tex);
-    });
+const DET_KEYS = ["asfalto", "hierba", "grava", "hormigon", "fachada"];
+const detBase = {}; // las texturas de siempre (tex/*.webp), para volver a ellas tras la prueba de las altas
+let detAlta = null, texAltaOn = false; // la prueba de texturas altas (tex-alta/*.ktx2, solo en banco.html)
+const detAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+const detSetup = (tex) => {
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.anisotropy = detAniso;
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.needsUpdate = true;
+  loadedTexs.push(tex);
+  return tex;
+};
+for (const k of DET_KEYS) {
+  modLoadTexImage(k).then((img) => {
+    if (!alive3d || !img) return;
+    const tex = new THREE.Texture(img);
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.generateMipmaps = true;
+    detBase[k] = detSetup(tex);
+    if (!texAltaOn) DET_U[k].value = tex;
+  });
+}
+/** Memoria de GPU estimada de las texturas de detalle que se están usando (bytes, con mipmaps). */
+function detGpuBytes() {
+  let b = 0;
+  for (const k of DET_KEYS) {
+    const t = DET_U[k].value, img = t?.image;
+    if (!img || t === DET.asfalto || t === DET.hierba || t === DET.grava) continue;
+    const w = img.width ?? 0, h = img.height ?? 0;
+    // KTX2 transcodificada a ASTC/BC7/ETC2: 1 byte por píxel; si el móvil no tiene ninguna, RGBA sin comprimir (4)
+    const bpp = t.isCompressedTexture ? (t.format === THREE.RGBAFormat ? 4 : t.format === THREE.RGB_ETC1_Format || t.format === THREE.RGB_ETC2_Format || t.format === THREE.RGB_S3TC_DXT1_Format || t.format === THREE.RGBA_S3TC_DXT1_Format ? 0.5 : 1) : 4;
+    b += w * h * bpp * 4 / 3;
   }
+  return Math.round(b);
+}
+/** Cambia a las texturas altas (KTX2 de 1024 px) o vuelve a las de siempre. Devuelve el formato al que se han pasado. */
+async function setTexAlta(on) {
+  texAltaOn = !!on;
+  if (on && !detAlta) {
+    detAlta = (async () => {
+      const { KTX2Loader } = await import("three/addons/loaders/KTX2Loader.js");
+      // el transcodificador va junto a las texturas: la ruta por defecto (junto al cargador) no sobrevive al empaquetado de Vite
+      const ld = new KTX2Loader().setTranscoderPath(ASSET("tex-alta/")).detectSupport(renderer);
+      const out = {};
+      await Promise.all(DET_KEYS.map(async (k) => {
+        const t = await ld.loadAsync(ASSET(`tex-alta/${k}.ktx2`));
+        t.minFilter = t.mipmaps?.length > 1 ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
+        out[k] = detSetup(t);
+      }));
+      ld.dispose();
+      return out;
+    })();
+  }
+  const set = on ? await detAlta : detBase;
+  if (!alive3d) return null;
+  for (const k of DET_KEYS) if (set[k] && texAltaOn === !!on) DET_U[k].value = set[k];
+  const t = DET_U.asfalto.value;
+  return t?.isCompressedTexture ? ({ [THREE.RGBA_ASTC_4x4_Format]: "ASTC", [THREE.RGBA_BPTC_Format]: "BC7", [THREE.RGBA_ETC2_EAC_Format]: "ETC2", [THREE.RGBA_S3TC_DXT5_Format]: "DXT5", [THREE.RGBAFormat]: "RGBA sin comprimir" }[t.format] ?? `formato ${t.format}`) : "WebP (RGBA)";
 }
 
 // uniformes que comparten la pista, los coches y la lluvia
@@ -6853,6 +6895,9 @@ return {
   /** Para el medidor de rendimiento: fotogramas por segundo (media del último segundo; 0 en pausa), calidad, escala de
    *  resolución (sobre la de la calidad), llamadas de dibujo y triángulos del último fotograma, y si la calidad es fija. */
   stats: () => ({ fps, q, scale: q >= 2 ? prScale : 1, pr: renderer.getPixelRatio(), calls: lastInfo.calls, tris: lastInfo.tris, fixed: fixedQ !== undefined }),
+  /** Prueba de rendimiento (banco.html): texturas altas sí o no, y la memoria de GPU de texturas y geometría. */
+  setTexAlta,
+  gpuMem: () => ({ detalle: detGpuBytes(), texturas: renderer.info.memory.textures, geometrias: renderer.info.memory.geometries }),
   /** Fija la calidad (0 a 3) o la deja automática (undefined): la automática empieza en la que recuerda el dispositivo. */
   setQuality(v) {
     fixedQ = v === undefined || v === null ? undefined : clamp(Math.round(v), 0, 3);

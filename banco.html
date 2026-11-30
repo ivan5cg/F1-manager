@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <meta name="theme-color" content="#1b1f27" />
+  <title>Prueba de rendimiento 3D</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #1b1f27; color: #e8eaef; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+    * { box-sizing: border-box; }
+    #inicio, #fin { max-width: 560px; margin: 0 auto; padding: 20px 16px 40px; }
+    h1 { font-size: 20px; margin: 0 0 8px; }
+    p, li { color: #b9bfcb; }
+    label { display: block; margin: 14px 0 4px; font-weight: 600; }
+    select, button { width: 100%; font: inherit; padding: 11px 12px; border-radius: 8px; border: 1px solid #3a4150; background: #262b35; color: inherit; }
+    button { background: #d6402f; border-color: #d6402f; color: #fff; font-weight: 700; margin-top: 18px; }
+    button.sec { background: #262b35; border-color: #3a4150; }
+    .mapbox { position: fixed; inset: 0; display: none; }
+    .mapbox canvas { width: 100%; height: 100%; display: block; }
+    #hud { position: fixed; left: 8px; top: calc(8px + env(safe-area-inset-top)); display: none; padding: 6px 9px; border-radius: 6px; background: rgba(15, 18, 24, .78); font: 12px/1.4 ui-monospace, Menlo, monospace; pointer-events: none; z-index: 5; }
+    #hud b { color: #fff; }
+    #parar { position: fixed; right: 8px; top: calc(8px + env(safe-area-inset-top)); width: auto; margin: 0; padding: 6px 12px; display: none; z-index: 5; font-size: 13px; }
+    pre { white-space: pre-wrap; word-break: break-word; background: #11141a; border: 1px solid #2c323d; border-radius: 8px; padding: 12px; font: 12px/1.45 ui-monospace, Menlo, monospace; color: #dfe3ea; }
+    .ok { color: #6fd08c; } .mal { color: #f08a7a; }
+  </style>
+</head>
+<body>
+  <div id="inicio">
+    <h1>Prueba de rendimiento 3D</h1>
+    <p>Compara las texturas de ahora con las altas (1024 px en KTX2) durante una carrera de verdad, alternando las dos cada pocos minutos para que el calentamiento del móvil les afecte por igual.</p>
+    <ul>
+      <li>Con la batería por encima del 30 % y <b>sin cargar</b>, y sin el modo de ahorro de energía.</li>
+      <li>Brillo normal. La pantalla no se apaga sola durante la prueba.</li>
+      <li>No cambies de aplicación ni toques la pantalla hasta que acabe.</li>
+    </ul>
+    <label for="c">Circuito</label><select id="c"></select>
+    <label for="q">Calidad</label>
+    <select id="q"><option value="1">1 (baja)</option><option value="2" selected>2 (la normal en móvil)</option><option value="3">3 (alta)</option></select>
+    <label for="d">Duración</label>
+    <select id="d"><option value="15" selected>15 minutos (la buena)</option><option value="6">6 minutos (rápida)</option><option value="1.5">90 segundos (solo para probar que va)</option></select>
+    <button id="empezar">Empezar</button>
+  </div>
+  <div class="mapbox"><canvas id="c3d"></canvas><div id="lbl"></div></div>
+  <div id="hud"></div>
+  <button id="parar" class="sec">Parar</button>
+  <div id="fin" style="display:none">
+    <h1>Resultado</h1>
+    <div id="veredicto"></div>
+    <button id="copiar">Copiar el resultado</button>
+    <pre id="res"></pre>
+    <button id="otra" class="sec">Hacer otra</button>
+  </div>
+  <script type="module" src="/src/ui/banco.ts"></script>
+</body>
+</html>

@@ -52,8 +52,8 @@ def fetch_json(url: str) -> dict:
     return json.loads(fetch(url).decode("utf-8"))
 
 
-def pick_tex_url(files: dict, kind: str, prefer: tuple[str, ...]) -> str | None:
-    node = files.get(kind, {}).get("1k", {})
+def pick_tex_url(files: dict, kind: str, prefer: tuple[str, ...], res: str = "1k") -> str | None:
+    node = files.get(kind, {}).get(res, {})
     for fmt in prefer:
         if fmt in node and "url" in node[fmt]:
             return node[fmt]["url"]
@@ -88,19 +88,22 @@ def aplanar(dest: Path, sigma: float) -> None:
         c = highpass(x[..., i], sigma)
         out.append(recenter(c, float(np.std(x[..., i])), lo, hi))
     Image.fromarray(np.stack(out, axis=-1), mode="RGBA").save(dest, format="WEBP", lossless=True, exact=True, method=6)
-    print(f"  tex/{dest.name}: aplanada (sigma {sigma:g} px), {dest.stat().st_size / 1024:.1f} KB")
+    print(f"  {dest.parent.name}/{dest.name}: aplanada (sigma {sigma:g} px), {dest.stat().st_size / 1024:.1f} KB")
 
 
-def pack_texture(nombre: str, asset_id: str, dest: Path) -> None:
+def pack_texture(nombre: str, asset_id: str, dest: Path, escala: float = 1) -> None:
+    """escala 1: las del juego (512 px el asfalto, 384 el resto). Más: la prueba de texturas altas (tex-alta/)."""
+    src = "1k" if escala == 1 else "2k"
     files = fetch_json(f"https://api.polyhaven.com/files/{asset_id}")
-    u_diff = pick_tex_url(files, "Diffuse", ("jpg", "png"))
-    u_norm = pick_tex_url(files, "nor_gl", ("png", "jpg"))
-    u_rough = pick_tex_url(files, "Rough", ("jpg", "png"))
-    u_ao = pick_tex_url(files, "AO", ("jpg", "png"))
+    u_diff = pick_tex_url(files, "Diffuse", ("jpg", "png"), src)
+    u_norm = pick_tex_url(files, "nor_gl", ("png", "jpg"), src)
+    u_rough = pick_tex_url(files, "Rough", ("jpg", "png"), src)
+    u_ao = pick_tex_url(files, "AO", ("jpg", "png"), src)
     if not (u_diff and u_norm and u_rough):
         raise RuntimeError(f"Faltan mapas PBR en {asset_id}")
 
-    sz = (512, 512) if nombre == "asfalto" else (384, 384)
+    lado = round((512 if nombre == "asfalto" else 384) * escala)
+    sz = (lado, lado)
     res = Image.Resampling.LANCZOS
     diff = np.asarray(Image.open(io.BytesIO(fetch(u_diff))).convert("RGB").resize(sz, res), dtype=np.float32) / 255.0
     norm = np.asarray(Image.open(io.BytesIO(fetch(u_norm))).convert("RGB").resize(sz, res), dtype=np.float32) / 255.0
@@ -123,9 +126,9 @@ def pack_texture(nombre: str, asset_id: str, dest: Path) -> None:
     Image.fromarray(rgba, mode="RGBA").save(
         dest, format="WEBP", lossless=True, exact=True, method=6
     )
-    print(f"  tex/{nombre}.webp ({asset_id}): {dest.stat().st_size / 1024:.1f} KB")
+    print(f"  {dest.parent.name}/{nombre}.webp ({asset_id}, {lado} px): {dest.stat().st_size / 1024:.1f} KB")
     if nombre in APLANAR:
-        aplanar(dest, APLANAR[nombre])
+        aplanar(dest, APLANAR[nombre] * escala)
 
 
 def decode_hdr(raw: bytes) -> tuple[np.ndarray, int, int]:
@@ -320,7 +323,22 @@ def main() -> None:
 
 if __name__ == "__main__":
     import sys
-    if "--aplanar" in sys.argv:  # solo aplanar las que ya están, sin descargar nada
+    if "--alta" in sys.argv:  # prueba de texturas altas (banco.html): todas a 1024 px y en KTX2 (scripts/tex_ktx2.mjs)
+        import subprocess
+        import tempfile
+        dst = OUT / "tex-alta"
+        dst.mkdir(parents=True, exist_ok=True)
+        for f in ("basis_transcoder.js", "basis_transcoder.wasm"):  # el que pasa KTX2 al formato de cada GPU
+            shutil.copy2(ROOT / "node_modules" / "three" / "examples" / "jsm" / "libs" / "basis" / f, dst / f)
+        with tempfile.TemporaryDirectory() as tmp:
+            for k, v in TEXTURAS.items():
+                webp = Path(tmp) / f"{k}.webp"
+                pack_texture(k, v, webp, 1024 / (512 if k == "asfalto" else 384))
+                im = Image.open(webp).convert("RGBA")
+                (Path(tmp) / f"{k}.rgba").write_bytes(im.tobytes())
+                subprocess.run(["node", str(ROOT / "scripts" / "tex_ktx2.mjs"), str(Path(tmp) / f"{k}.rgba"),
+                                str(im.size[0]), str(dst / f"{k}.ktx2")], check=True, cwd=ROOT)
+    elif "--aplanar" in sys.argv:  # solo aplanar las que ya están, sin descargar nada
         for k, sg in APLANAR.items():
             aplanar(OUT / "tex" / f"{k}.webp", sg)
     else:

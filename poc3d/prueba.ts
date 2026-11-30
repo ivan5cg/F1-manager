@@ -1,4 +1,4 @@
-// Página de prueba del 3D (no se sube): ?c=circuito&q=calidad&h=hora&v=vista&s=punto&storm=1&sc=1&pit=1&lluvia=3
+// Página de prueba del 3D (no se sube): ?c=circuito&q=calidad&h=hora&v=vista&s=punto&storm=1&sc=1&pit=1&lluvia=3&alta=1
 import teamsJson from "../data/equipos-2026.json";
 import { CIRCUITS } from "../src/ui/data";
 import { buildTrack } from "../src/sim/track";
@@ -54,6 +54,8 @@ void (async () => {
     mine: () => sess.cars.filter((c: any) => c.team.id === TEAMS[0].id), selId: () => (pitCar ? pitCar.id : P.get("sc") ? sess.leaderId : sess.cars[0].id), alpha: () => 1, paused: () => true, speed: () => 1,
     ghosts: () => [], quality: q, debug });
   if (cam) m.setCamera(cam);
+  if (P.get("alta") === "1") await m.setTexAlta(true); // las texturas altas de banco.html (tex-alta/*.ktx2)
+  if (P.get("espera")) await new Promise((r) => setTimeout(r, +P.get("espera")!)); // a que carguen los modelos
   let n = 0, t0 = performance.now();
   let last = performance.now();
   const canvasEl = document.getElementById("c") as HTMLCanvasElement | null;
