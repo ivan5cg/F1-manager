@@ -89,6 +89,8 @@ export interface TrackVisualProfile {
   urban?: UrbanStyle;
   /** Estilo de las gradas hechas con Blender (PLAN-BLENDER.md): por defecto «temporal» en los urbanos y «clasica» en el resto. */
   gradas?: "moderna" | "clasica" | "temporal";
+  /** Estilo del edificio de boxes de Blender (PLAN-BLENDER.md, bloque 2): por defecto «moderna» donde las gradas lo son y «clasica» en el resto. */
+  boxes?: "moderna" | "clasica";
   /** Torres de focos alrededor del trazado (carreras nocturnas o al atardecer). */
   floodlights?: boolean;
   /** Yates amarrados en puerto deportivo junto al trazado (Mónaco, Singapur, Yas Marina). */
@@ -168,6 +170,7 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
     forestCorridors: [[1240, 2460], [3120, 4120]],
   },
   singapur: {
+    boxes: "moderna",
     biome: "tropical",
     kerbs: [0xc21f24, 0xdeddd8],
     runoff: { mode: "asfalto", color: 0x464b54, pattern: 0 },
@@ -248,6 +251,7 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
     gravelZones: [[595, 720], [1100, 1830], [1900, 2470], [2600, 2950], [3680, 4400]],
   },
   spielberg: {
+    boxes: "moderna",
     biome: "alpino",
     kerbs: [0xc81e1e, 0xe0b81c],
     runoff: { mode: "asfalto", color: 0x474d56, accent: 0xc02424, pattern: 1 },
@@ -329,6 +333,7 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
     ],
   },
   baku: {
+    boxes: "moderna",
     biome: "seco",
     kerbs: [0x207bc4, 0xdeddd8],
     runoff: { mode: "asfalto", color: 0x4e5259, pattern: 0 },
@@ -343,6 +348,7 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
 
   // ---- América ----
   miami: {
+    boxes: "moderna",
     biome: "tropical",
     kerbs: [0x1a7cc8, 0xe0e2e6],
     runoff: { mode: "asfalto", color: 0x26a2c4, accent: 0x155f88, pattern: 2 },
@@ -395,6 +401,7 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
     forestCorridors: [[620, 1460], [2420, 3160]],
   },
   lasvegas: {
+    boxes: "moderna",
     biome: "desierto",
     kerbs: [0xc21f26, 0xe0dfd9],
     runoff: { mode: "asfalto", color: 0x3c4048, pattern: 0 },

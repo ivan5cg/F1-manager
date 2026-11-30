@@ -48,7 +48,7 @@ Los dos planes avanzan en paralelo, y en estos puntos uno espera al otro:
 | Hito | Lo entrega | Lo desbloquea |
 |---|---|---|
 | **H0** ✅ | Claude: bloque 0 de Blender (infraestructura y **piezas provisionales** de todo el paddock con medidas, anclas y `NAV` definitivos) | Gemini puede montar escena, cámara y navegación (sus bloques 1 y 3) sobre las provisionales |
-| **H1** | Claude: bloque 2 (edificio de boxes) y P1 (exterior del paddock) | El paddock exterior de Gemini pasa a tener el aspecto definitivo, sin cambiar código |
+| **H1** (bloque 2 ✅, falta P1) | Claude: bloque 2 (edificio de boxes) y P1 (exterior del paddock) | El paddock exterior de Gemini pasa a tener el aspecto definitivo, sin cambiar código |
 | **H2** | Claude: P2 (mobiliario) y P3 (interiores) | Bloque 4 de Gemini (interiores completos) |
 | **H3** | Claude: P4 (escenas de fuera de temporada) | Bloque 8 de Gemini (fuera de temporada) |
 
@@ -87,7 +87,7 @@ Todo lo que sale de Blender cumple estas reglas. Si alguna cambia, se cambia aqu
   - `lo` y `tris_lo`: versión ligera, si la hay.
   - `provisional`: pieza de volúmenes del bloque 0. La buena que la sustituya **mantiene la clave, las medidas y las anclas**.
   - `version` sube sola cada vez que cambia el archivo, y `hash` identifica el archivo exacto.
-  - `datos` (opcional): medidas de referencia u otros datos que necesita quien coloca la pieza (por ejemplo `{"L": 10, "D": 16, "H": 10}` en las gradas).
+  - `datos` (opcional): medidas de referencia u otros datos que necesita quien coloca la pieza (por ejemplo `{"L": 10, "D": 16, "H": 10}` en las gradas, y además `"zf"`, la z del frente, en las piezas del edificio de boxes de `kit/boxes/`).
 - El juego solo carga lo que figura en el manifiesto. Mientras una pieza no está, usa lo que hay ahora (igual que `landmarks/manifest.json`).
 - **Cargador común:** `src/ui/kit3d.ts` (`cargaManifiesto`, `cargaPieza`, `clonaPieza`, `pintaEquipo`, `pintaMaterial`, `anclas`, `ancla`, `navDe`). Lo usan los circuitos y el paddock. Pide el `.glb` con `?v=<hash>` para que el service worker no sirva una versión vieja y deja el `NAV` oculto.
 - **Visor:** `npm run dev` y abrir `/poc3d/piezas.html?g=paddock&f=interiores` (`g` = `kit` o `paddock`, `f` = prefijo de la clave). Pinta las anclas: amarillo `USO_`, verde `PUERTA_`, azul `SITIO_`, rojo `COCHE_`.
@@ -149,7 +149,7 @@ Texturas: casi ninguna. El color va en el material y las sombras de contacto en 
 
 ## Catálogo del paddock
 
-Las 49 piezas del paddock, todas **provisionales** desde el bloque 0 de `PLAN-BLENDER.md` (volúmenes sencillos con las medidas, anclas, materiales y `NAV` definitivos). Las imágenes están en `docs/blender/catalogo.html`. Medidas en metros: ancho × alto × fondo.
+Las 49 piezas del paddock. Salieron todas **provisionales** en el bloque 0 de `PLAN-BLENDER.md` (volúmenes sencillos con las medidas, anclas, materiales y `NAV` definitivos). Las marcadas con ✅ ya son las buenas, con la misma clave, medidas y anclas (y pueden llevar materiales nuevos del contrato o de fábrica). Las imágenes están en `docs/blender/catalogo.html`. Medidas en metros: ancho × alto × fondo.
 
 | Pieza | Tipo | Medidas | Anclas | Sitios |
 |---|---|---|---|---|
@@ -158,14 +158,14 @@ Las 49 piezas del paddock, todas **provisionales** desde el bloque 0 de `PLAN-BL
 | `escenas/presentacion` | escena | 24 × 7.1 × 18 | `CAM_entrada`, `COCHE_1`, `PUERTA_salida`, `USO_coche_presentacion` | `SITIO_periodista_n`, `SITIO_piloto_n` |
 | `exterior/banco` | mueble | 2 × 0.5 × 0.45 | — | `SITIO_sentado_n` |
 | `exterior/banderola` | mueble | 0.1 × 6 × 1.05 | — | — |
-| `exterior/camion_equipo` | edificio | 16.4 × 4 × 3.38 | `PUERTA_oficina_tecnica` | — |
+| `exterior/camion_equipo` ✅ | edificio | 16.4 × 4 × 3.38 | `PUERTA_oficina_tecnica` | — |
 | `exterior/carpa` | edificio | 6.2 × 3.3 × 6.22 | — | — |
 | `exterior/centro_medico` | edificio | 10 × 4 × 8.07 | — | — |
 | `exterior/direccion_carrera` | edificio | 11.4 × 13.6 × 11.4 | `PUERTA_direccion_carrera` | — |
 | `exterior/farola` | mueble | 0.6 × 5.15 × 0.43 | — | — |
-| `exterior/garaje_extremo_der` | modulo | 4 × 6.6 × 20.1 | — | — |
-| `exterior/garaje_extremo_izq` | modulo | 4 × 6.6 × 20.1 | `SIG` | — |
-| `exterior/garaje_modulo` | modulo | 10 × 6.1 × 20.05 | `COCHE_1`, `COCHE_2`, `PUERTA_garaje`, `SIG` | — |
+| `exterior/garaje_extremo_der` ✅ | modulo | 4 × 6.6 × 20.1 | — | — |
+| `exterior/garaje_extremo_izq` ✅ | modulo | 4 × 6.6 × 20.1 | `SIG` | — |
+| `exterior/garaje_modulo` ✅ | modulo | 10 × 6.1 × 20.05 | `COCHE_1`, `COCHE_2`, `PUERTA_garaje`, `SIG` | — |
 | `exterior/hospitality_grande` | edificio | 25.65 × 11.1 × 13.55 | `CAM_entrada`, `PUERTA_hospitality_baja`, `PUERTA_hospitality_terraza` | `SITIO_de_pie_n` |
 | `exterior/hospitality_mediana` | edificio | 19.65 × 7.5 × 10.55 | `CAM_entrada`, `PUERTA_hospitality_baja`, `PUERTA_hospitality_terraza` | `SITIO_de_pie_n` |
 | `exterior/hospitality_pequena` | edificio | 15.65 × 4.05 × 9.55 | `CAM_entrada`, `PUERTA_hospitality_baja` | `SITIO_de_pie_n` |
@@ -248,3 +248,4 @@ Gemini apunta aquí las piezas nuevas o los cambios que necesite, y Claude los m
 | 30-11-2026 | Primera versión (sacada de `PLAN-BLENDER.md`) | — |
 | 30-11-2026 | Bloque 0 de Blender: formato real del manifiesto, cargador `kit3d.ts`, visor, reglas de numeración de anclas, destinos de `PUERTA_`, excepciones del origen (`pie`, `enterrado`), `NAV` solo en interiores y escenas, catálogo de las 49 piezas provisionales y tabla de `USO_` | No (primera entrega de piezas) |
 | 30-11-2026 | Bloque 1 de Blender: material `ACENTO`, atributo `_LOD` de las piezas de circuito, campo `datos` del manifiesto y coordenadas propias de las gradas | No (solo añade) |
+| 30-11-2026 | Bloque 2 de Blender: `exterior/garaje_modulo`, `garaje_extremo_izq`, `garaje_extremo_der` y `camion_equipo` pasan a ser las piezas buenas (misma clave, medidas y anclas; materiales de fábrica nuevos y `CRISTAL`, `LUZ` y `PANTALLA`). Dato `zf` en `datos` para las piezas de `kit/boxes/` | No (mismas medidas y anclas) |
