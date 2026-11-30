@@ -276,6 +276,33 @@ void initStore().then(() => {
   season = loadSeason();
   useSeason(season);
   const params = new URLSearchParams(location.search);
+  // Prueba de la gala 3D de fin de temporada (bloque 8): ?gala=prueba (&q=0|1|2, &equipo=<id>)
+  if (params.get("gala") === "prueba") {
+    const qg = params.get("q");
+    const eqG = params.get("equipo");
+    const jug = eqG && TEAMS.some((t) => t.id === eqG) ? eqG : (season?.playerTeam ?? TEAMS[0].id);
+    const eqs = TEAMS.map((t) => ({ id: t.id, nombre: t.nombre, color: t.color, color2: t.librea?.color2 }));
+    const mio = eqs.find((e) => e.id === jug)!;
+    void import("../paddock/fueraTemporada").then((m) =>
+      m.abrirGala3D({
+        anio: season?.year ?? 2026,
+        equipos: eqs,
+        equipoJugador: jug,
+        equipoPropio: season?.equipo,
+        premios: [
+          { icon: "👑", title: "Piloto del año", who: "Piloto de prueba", detail: "campeón con 412 puntos", equipoId: eqs[0].id },
+          { icon: "🚀", title: "Remontada del año", who: "Otro piloto", detail: "de 18.º a 4.º en Mónaco", equipoId: eqs[4].id },
+          { icon: "⭐", title: "El mejor de tu equipo", who: "Tu piloto", detail: "7.º del mundial", equipoId: mio.id },
+        ],
+        constructores: { equipo: eqs[0], puntos: 702 },
+        calidad: qg === "0" ? 0 : qg === "1" ? 1 : 2,
+        semilla: 2026,
+        onContinuar: () => { history.replaceState(null, "", location.pathname); enter(); },
+        onVolver: () => { history.replaceState(null, "", location.pathname); enter(); },
+      }),
+    );
+    return;
+  }
   if (params.get("paddock") === "prueba" || location.hash === "#paddock-prueba") {
     const circId = params.get("circuito") ?? "silverstone";
     const circDef = CIRCUITS[circId];

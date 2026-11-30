@@ -553,3 +553,80 @@
     bottom: calc(86px + var(--safe-b));
   }
 }
+
+/* ===================================================================================
+   BLOQUE 8 · Escenas de fuera de temporada (gala): tarjeta de la ceremonia
+   =================================================================================== */
+.ft-card {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: calc(12px + var(--safe-b, 0px));
+  z-index: 3;
+  max-width: 460px;
+  margin: 0 auto;
+}
+.ft-card:empty {
+  display: none;
+}
+.ft-award {
+  padding: 10px 12px;
+  background: rgba(12, 15, 24, .94);
+  border: 1px solid rgba(255, 216, 74, .45);
+  border-radius: 10px;
+  color: #f3f5f8;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .5);
+}
+.ft-award.mine {
+  border-color: #ffd84a;
+  box-shadow: 0 0 0 2px rgba(255, 216, 74, .35), 0 6px 18px rgba(0, 0, 0, .5);
+}
+.ft-k {
+  font-size: 11px;
+  color: #b9c0cc;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
+.ft-t {
+  margin-top: 2px;
+  font-size: 14px;
+  font-weight: 900;
+}
+.ft-i {
+  font-size: 18px;
+}
+.ft-w {
+  margin-top: 4px;
+  font-size: 20px;
+  font-weight: 900;
+  color: #ffd84a;
+}
+.ft-tuyo {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #ffd84a;
+  color: #11141b;
+  font-size: 10px;
+  vertical-align: middle;
+}
+.ft-d {
+  margin-top: 2px;
+  font-size: 12px;
+  color: #d7dbe3;
+}
+.ft-b {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+.ft-b button {
+  flex: 1;
+}
+.ft-n {
+  font-size: 11px;
+  color: #9aa3b1;
+  white-space: nowrap;
+}

@@ -1,0 +1,476 @@
+// @ts-nocheck (three no incluye declaraciones .d.ts en este proyecto; los tipos exportados sí se comprueban)
+// Escenas de fuera de temporada (bloque 8 de PLAN-PADDOCK-3D.md): un visor ligero para las escenas de Blender
+// (escenas/gala, mercado y presentacion) con la misma cámara de estilo Los Sims, el avatar del jefe que va donde
+// tocas y la gente colocada en los SITIO_*. No monta el recinto del paddock: solo la sala.
+//
+// 8a: el motor y la gala. La gala tiene las mesas por equipo (por la clasificación de constructores) y una ceremonia
+// con los premios del año: el presentador habla, el premiado sube al escenario desde la mesa de su equipo y su mesa
+// lo celebra. Al salir por la puerta (o con «Continuar») se pasa al fin de temporada.
+import * as THREE from "three";
+import { esc } from "../ui/common";
+import { reducedMotion } from "../ui/visual";
+import type { Punto2D } from "./navegacion";
+import { montarInterior3D, configInterior, type InteriorMontado, type PuntoInteractivoInterior, type SitioMundo } from "./interiores";
+import { jefeDeEquipo } from "./jefes";
+import type { AnimacionPersonaje, RolPersonaje } from "./personajes";
+import { mesasGala, ordenSillasGala, pasosGala, SILLAS_POR_MESA, type EquipoGala, type PasoGala, type PremioGala } from "./gala";
+
+export type CalidadEscena = 0 | 1 | 2;
+
+export interface OpcionesGala3D {
+  anio: number;
+  /** Los equipos en el orden del mundial de constructores (el campeón primero). */
+  equipos: EquipoGala[];
+  equipoJugador: string;
+  jefeJugador?: string;
+  equipoPropio?: { jefe?: string } | null;
+  /** Los premios de galaOf() con el equipo del premiado (si se sabe). */
+  premios: PremioGala[];
+  constructores?: { equipo: EquipoGala; puntos: number };
+  calidad?: CalidadEscena;
+  semilla?: number;
+  /** Salir de la gala hacia el fin de temporada (la puerta del salón o el botón «Continuar»). */
+  onContinuar: () => void;
+  /** Volver a la pantalla de la temporada sin seguir. */
+  onVolver: () => void;
+}
+
+/** Abre la gala 3D a pantalla completa. Devuelve una función que la cierra y libera todo. */
+export async function abrirGala3D(opts: OpcionesGala3D): Promise<() => void> {
+  const root = document.getElementById("app")!;
+  root.innerHTML = `
+  <div class="pdk-screen" id="ft-root">
+    <div class="pdk-stage" id="ft-stage"><div class="pdk-fade on" id="ft-fade"></div></div>
+    <div class="pdk-pins-int" id="ft-pins"></div>
+    <div class="pdk-top">
+      <button id="ft-back" title="Volver a la temporada">← Temporada</button>
+      <div class="pdk-title">🎬 Gala de fin de temporada ${opts.anio}</div>
+      <button class="red" id="ft-next" title="Ir al fin de temporada">Continuar ▶</button>
+    </div>
+    <div class="ft-card" id="ft-card"></div>
+    <div class="pdk-toast" id="ft-toast" hidden></div>
+  </div>`;
+  const stage = root.querySelector<HTMLElement>("#ft-stage")!;
+  const pins = root.querySelector<HTMLElement>("#ft-pins")!;
+  const card = root.querySelector<HTMLElement>("#ft-card")!;
+  const toast = root.querySelector<HTMLElement>("#ft-toast")!;
+  const fade = root.querySelector<HTMLElement>("#ft-fade")!;
+
+  let vivo = true;
+  let cerrar = () => {};
+  const salir = (fn: () => void) => { if (!vivo) return; cerrar(); fn(); };
+  root.querySelector<HTMLButtonElement>("#ft-back")!.onclick = () => salir(opts.onVolver);
+  root.querySelector<HTMLButtonElement>("#ft-next")!.onclick = () => salir(opts.onContinuar);
+
+  let toastT: number | null = null;
+  const aviso = (t: string) => {
+    toast.textContent = t;
+    toast.hidden = false;
+    if (toastT !== null) window.clearTimeout(toastT);
+    toastT = window.setTimeout(() => { toast.hidden = true; }, 2600);
+  };
+
+  const escena = crearVisorEscena({
+    contenedor: stage,
+    capaPins: pins,
+    calidad: opts.calidad ?? 2,
+    onAviso: aviso,
+  });
+  cerrar = () => {
+    vivo = false;
+    escena.dispose();
+    if (toastT !== null) window.clearTimeout(toastT);
+  };
+
+  const mio = opts.equipos.find((e) => e.id === opts.equipoJugador) ?? opts.equipos[0];
+  const jefe = jefeDeEquipo(mio.id, { equipoPropio: opts.equipoPropio, jefeOverride: opts.jefeJugador });
+  const montado = await escena.montar("gala", mio, jefe.ficha, opts.semilla ?? 2026);
+  if (!vivo) return cerrar;
+  if (!montado) {
+    // sin la pieza (o sin WebGL): la gala sigue en 2D, se pasa directamente al fin de temporada
+    salir(opts.onContinuar);
+    return () => {};
+  }
+  fade.classList.remove("on");
+
+  // ---------------------------------------------------------------- gente: mesas por equipo y presentador
+  const mesas = mesasGala(opts.equipos, opts.equipoJugador);
+  const sitio = new Map(montado.sitios.map((s) => [s.nombre, s] as [string, SitioMundo]));
+  const limite = configInterior("gala").maxNpcsPorCalidad[opts.calidad ?? 2] ?? 30;
+  type Puesto = { s: SitioMundo; rol: RolPersonaje; anim: AnimacionPersonaje; color: string; color2?: string; mesa?: number; silla?: number };
+  const puestos: Puesto[] = [];
+  const presentador = sitio.get("SITIO_presentador_1");
+  if (presentador) puestos.push({ s: presentador, rol: "fia", anim: "hablar", color: "#1b2a4a", color2: "#e8eaee" });
+  for (const nombre of ordenSillasGala()) {
+    if (puestos.length >= limite) break;
+    const n = Number(nombre.split("_").pop()) - 1;
+    const mesa = Math.floor(n / SILLAS_POR_MESA), silla = n % SILLAS_POR_MESA;
+    const eq = mesas[mesa];
+    const s = sitio.get(nombre);
+    if (!eq || !s) continue;
+    const rol: RolPersonaje = silla === 0 ? "piloto" : silla === 3 ? "jefe" : "vip";
+    puestos.push({ s, rol, anim: silla % 2 ? "sentado" : "sentado_hablar", color: eq.color, color2: eq.color2, mesa, silla });
+  }
+  const colocar = () => montado.personajes.colocarEnSitios(puestos.map((p, i) => ({
+    x: p.s.x, y: p.s.y, z: p.s.z, yaw: p.s.yaw, rol: p.rol, animacion: p.anim, color: p.color, color2: p.color2 ?? "#f4f4f4",
+    genero: i % 3 === 1 ? "mujer" : "hombre",
+  })));
+  colocar();
+  const indicePuesto = (mesa: number, silla: number) => puestos.findIndex((p) => p.mesa === mesa && p.silla === silla);
+  const mesaDe = (equipoId?: string) => (equipoId ? mesas.findIndex((m) => m?.id === equipoId) : -1);
+
+  // ---------------------------------------------------------------- ceremonia
+  const pasos = pasosGala(opts.premios, opts.equipoJugador, opts.constructores);
+  const premiado = montado.anclaMundo("SITIO_premiado_1");
+  let actual = -1;
+  let enEscena: number[] = []; // índices de puestos que se han levantado (el premiado y su mesa)
+
+  const restaurar = () => {
+    for (const i of enEscena) {
+      const p = puestos[i];
+      montado.personajes.devolverNpc(i, { x: p.s.x, y: p.s.y, z: p.s.z, yaw: p.s.yaw, animacion: p.anim });
+    }
+    enEscena = [];
+  };
+
+  const mostrarPaso = (i: number) => {
+    restaurar();
+    actual = i;
+    const paso: PasoGala | undefined = pasos[i];
+    if (!paso) { tarjetaFinal(); return; }
+    const mesa = mesaDe(paso.equipoId);
+    // sube el protagonista de la mesa del equipo: el piloto (silla 0), o el jefe (silla 3) si es el de constructores
+    const silla = paso.titulo === "Campeón de constructores" ? 3 : 0;
+    const idx = mesa >= 0 ? indicePuesto(mesa, silla) : -1;
+    if (idx >= 0 && premiado) {
+      const p = puestos[idx];
+      const pie: Punto2D = { x: p.s.x < 0 ? -4.5 : 4.5, z: -4.2 };
+      montado.personajes.llevarNpc(idx, pie, { x: premiado.x, y: premiado.y, z: premiado.z, yaw: premiado.yaw, animacion: "celebrar" });
+      enEscena.push(idx);
+      // su mesa se levanta a aplaudir
+      for (let k = 0; k < SILLAS_POR_MESA; k++) {
+        if (k === silla) continue;
+        const j = indicePuesto(mesa, k);
+        if (j >= 0) { montado.personajes.devolverNpc(j, { x: puestos[j].s.x, y: puestos[j].s.y, z: puestos[j].s.z, yaw: puestos[j].s.yaw, animacion: "celebrar" }); enEscena.push(j); }
+      }
+    }
+    escena.enfocar({ x: 0, z: -4.6 }, 15, 0.58);
+    const final = i === pasos.length - 1;
+    card.innerHTML = `<div class="ft-award${paso.esTuyo ? " mine" : ""}">
+      <div class="ft-k">${esc(paso.frase)}</div>
+      <div class="ft-t"><span class="ft-i">${paso.icono}</span> ${esc(paso.titulo)}</div>
+      <div class="ft-w">${esc(paso.quien)}${paso.esTuyo ? ` <span class="ft-tuyo">tu equipo</span>` : ""}</div>
+      <div class="ft-d">${esc(paso.detalle)}</div>
+      <div class="ft-b"><span class="ft-n">${i + 1} de ${pasos.length}</span><button id="ft-skip">Saltar</button><button class="red" id="ft-go">${final ? "Terminar la gala" : "Siguiente premio ▶"}</button></div>
+    </div>`;
+    card.querySelector<HTMLButtonElement>("#ft-go")!.onclick = () => mostrarPaso(i + 1);
+    card.querySelector<HTMLButtonElement>("#ft-skip")!.onclick = () => mostrarPaso(pasos.length);
+  };
+
+  const tarjetaFinal = () => {
+    actual = pasos.length;
+    escena.enfocar({ x: 0, z: 2 }, 30, 0.9);
+    card.innerHTML = `<div class="ft-award">
+      <div class="ft-k">Se acabó la gala</div>
+      <div class="ft-t">Toca la puerta del salón o «Continuar» para seguir</div>
+      <div class="ft-d">Renovaciones, mercado de fichajes y desarrollo de invierno para ${opts.anio + 1}.</div>
+      <div class="ft-b"><button id="ft-again">Ver otra vez</button><button class="red" id="ft-cont">Continuar ▶</button></div>
+    </div>`;
+    card.querySelector<HTMLButtonElement>("#ft-again")!.onclick = () => mostrarPaso(0);
+    card.querySelector<HTMLButtonElement>("#ft-cont")!.onclick = () => salir(opts.onContinuar);
+  };
+
+  const tarjetaInicio = () => {
+    card.innerHTML = `<div class="ft-award">
+      <div class="ft-k">Temporada ${opts.anio}</div>
+      <div class="ft-t">🎬 Bienvenido a la gala</div>
+      <div class="ft-d">Cada equipo tiene su mesa, por orden del mundial de constructores. Pasea entre las mesas o empieza la ceremonia: ${pasos.length} ${pasos.length === 1 ? "premio" : "premios"}.</div>
+      <div class="ft-b"><button id="ft-cont0">Ir al fin de temporada</button><button class="red" id="ft-start">Empezar la ceremonia</button></div>
+    </div>`;
+    card.querySelector<HTMLButtonElement>("#ft-start")!.onclick = () => mostrarPaso(0);
+    card.querySelector<HTMLButtonElement>("#ft-cont0")!.onclick = () => salir(opts.onContinuar);
+  };
+  tarjetaInicio();
+
+  escena.alActivar((p) => {
+    if (p.tipo === "puerta" && p.destino === "salida") salir(opts.onContinuar);
+    else if (p.tipo === "uso") {
+      if (actual < 0 || actual >= pasos.length) mostrarPaso(0);
+      else aviso("La ceremonia ya está en marcha");
+    }
+  });
+  return cerrar;
+}
+
+// =====================================================================================================
+// Visor genérico de escenas (lo usarán también el mercado y la presentación)
+// =====================================================================================================
+
+export interface VisorEscena {
+  montar(id: "gala" | "mercado" | "presentacion", equipo: EquipoGala, ficha: any, semilla: number): Promise<InteriorMontado | null>;
+  /** Lleva la cámara poco a poco a un punto (hasta que el jugador la mueva). */
+  enfocar(objetivo: Punto2D, distancia: number, inclinacion: number): void;
+  /** Qué hacer al llegar (o tocar dos veces) un USO_ o una PUERTA_ de la escena. */
+  alActivar(fn: (p: PuntoInteractivoInterior) => void): void;
+  dispose(): void;
+}
+
+export function crearVisorEscena(o: {
+  contenedor: HTMLElement;
+  capaPins: HTMLElement;
+  calidad: CalidadEscena;
+  onAviso?: (t: string) => void;
+}): VisorEscena {
+  const { contenedor, capaPins } = o;
+  const calidad = o.calidad;
+  let vivo = true;
+  let montado: InteriorMontado | null = null;
+  let alActivar: (p: PuntoInteractivoInterior) => void = () => {};
+
+  const renderer = new THREE.WebGLRenderer({ antialias: calidad > 0, powerPreference: "high-performance" });
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  renderer.shadowMap.enabled = calidad > 0;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, calidad === 0 ? 1 : calidad === 1 ? 1.5 : 2));
+  renderer.domElement.className = "pdk-canvas";
+  renderer.domElement.style.touchAction = "none";
+  contenedor.appendChild(renderer.domElement);
+
+  const camera = new THREE.PerspectiveCamera(44, 1, 0.35, 300);
+  const cam = { objetivo: new THREE.Vector3(0, 0, 0), distancia: 30, azimut: 0, inclinacion: 0.9, min: 8, max: 46 };
+  let enfoque: { objetivo: Punto2D; distancia: number; inclinacion: number } | null = null;
+  const lim = { minX: -15, maxX: 15, minZ: -10, maxZ: 10 };
+  const ponerCamara = () => {
+    const h = cam.distancia * Math.sin(cam.inclinacion), r = cam.distancia * Math.cos(cam.inclinacion);
+    camera.position.set(cam.objetivo.x + r * Math.sin(cam.azimut), h, cam.objetivo.z + r * Math.cos(cam.azimut));
+    camera.lookAt(cam.objetivo.x, 1.0, cam.objetivo.z);
+  };
+  const factorVertical = () => (camera.aspect < 1 ? Math.min(2.25, 1.08 / Math.max(0.45, camera.aspect)) : 1);
+
+  const redimensionar = () => {
+    const w = contenedor.clientWidth || 1, h = contenedor.clientHeight || 1;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  };
+  const ro = new ResizeObserver(redimensionar);
+  ro.observe(contenedor);
+  redimensionar();
+
+  // destino del avatar (aro) y camino
+  const aro = new THREE.Mesh(
+    new THREE.RingGeometry(0.35, 0.56, 28),
+    new THREE.MeshBasicMaterial({ color: 0xffd84a, side: THREE.DoubleSide, transparent: true, opacity: 0.9 }),
+  );
+  aro.rotation.x = -Math.PI / 2;
+  aro.position.y = 0.05;
+  aro.visible = false;
+
+  // chips de los USO_ y PUERTA_
+  const chips = new Map<string, HTMLButtonElement>();
+  let objetivoPunto: PuntoInteractivoInterior | null = null;
+  const ultimoToque = new Map<string, number>();
+  const activar = (p: PuntoInteractivoInterior) => { objetivoPunto = null; aro.visible = false; alActivar(p); };
+  const irA = (d: Punto2D) => {
+    if (!montado) return;
+    const c = montado.personajes.irA(d);
+    aro.visible = c.length > 0;
+    if (c.length) aro.position.set(c[c.length - 1].x, 0.05, c[c.length - 1].z);
+  };
+  const montarChips = () => {
+    capaPins.innerHTML = "";
+    chips.clear();
+    for (const p of montado!.puntos) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = p.tipo === "puerta" ? "pdk-pin puerta-int" : "pdk-pin uso";
+      b.style.setProperty("--pin-col", p.color);
+      b.innerHTML = `<span class="ico">${p.icono}</span><span class="nm">${esc(p.etiqueta)}</span>`;
+      b.onclick = (ev) => {
+        ev.stopPropagation();
+        const ahora = performance.now(), prev = ultimoToque.get(p.id) ?? 0;
+        ultimoToque.set(p.id, ahora);
+        const av = montado!.personajes.avatar.pos;
+        if (ahora - prev < 420 || Math.hypot(av.x - p.umbral.x, av.z - p.umbral.z) <= 1.8) { activar(p); return; }
+        objetivoPunto = p;
+        irA(p.umbral);
+      };
+      capaPins.appendChild(b);
+      chips.set(p.id, b);
+    }
+  };
+
+  // ---------------------------------------------------------------- entrada: arrastrar, pellizcar, rueda y tocar
+  const dom = renderer.domElement;
+  const punteros = new Map<number, { x: number; y: number }>();
+  let toque: { id: number; x0: number; y0: number; t0: number; boton: number } | null = null;
+  let pinza = 0;
+  const raycaster = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+  const plano = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  const hit = new THREE.Vector3();
+  const limitar = () => {
+    cam.objetivo.x = Math.max(lim.minX, Math.min(lim.maxX, cam.objetivo.x));
+    cam.objetivo.z = Math.max(lim.minZ, Math.min(lim.maxZ, cam.objetivo.z));
+  };
+  const pan = (dx: number, dy: number) => {
+    const k = (cam.distancia * 1.15) / Math.max(300, contenedor.clientHeight);
+    const c = Math.cos(cam.azimut), s = Math.sin(cam.azimut);
+    cam.objetivo.x -= (dx * c + dy * s) * k;
+    cam.objetivo.z -= (-dx * s + dy * c) * k;
+    limitar();
+    enfoque = null;
+  };
+  const onDown = (e: PointerEvent) => {
+    dom.setPointerCapture?.(e.pointerId);
+    punteros.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (punteros.size === 1) toque = { id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: performance.now(), boton: e.button };
+    else { toque = null; const [a, b] = [...punteros.values()]; pinza = Math.hypot(b.x - a.x, b.y - a.y); }
+  };
+  const onMove = (e: PointerEvent) => {
+    const prev = punteros.get(e.pointerId);
+    if (!prev) return;
+    const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
+    prev.x = e.clientX; prev.y = e.clientY;
+    if (punteros.size === 1) {
+      if (toque && Math.hypot(e.clientX - toque.x0, e.clientY - toque.y0) > 10) toque = null;
+      if (toque) return;
+      if (e.buttons === 2 || e.shiftKey) {
+        cam.azimut -= dx * 0.007;
+        cam.inclinacion = Math.max(0.45, Math.min(1.25, cam.inclinacion + dy * 0.005));
+        enfoque = null;
+      } else pan(dx, dy);
+    } else if (punteros.size === 2) {
+      const [a, b] = [...punteros.values()];
+      const d = Math.hypot(b.x - a.x, b.y - a.y);
+      if (pinza > 10 && d > 10) cam.distancia = Math.max(cam.min, Math.min(cam.max * factorVertical(), cam.distancia * (pinza / d)));
+      pinza = d;
+      enfoque = null;
+    }
+  };
+  const onUp = (e: PointerEvent) => {
+    punteros.delete(e.pointerId);
+    if (toque && toque.id === e.pointerId && toque.boton === 0 && performance.now() - toque.t0 < 380 && montado) {
+      const r = dom.getBoundingClientRect();
+      ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+      raycaster.setFromCamera(ndc, camera);
+      if (raycaster.ray.intersectPlane(plano, hit)) { objetivoPunto = null; irA({ x: hit.x, z: hit.z }); }
+    }
+    if (punteros.size === 0) toque = null;
+  };
+  const onWheel = (e: WheelEvent) => {
+    e.preventDefault();
+    cam.distancia = Math.max(cam.min, Math.min(cam.max * factorVertical(), cam.distancia * (e.deltaY > 0 ? 1.1 : 0.91)));
+    enfoque = null;
+  };
+  const noMenu = (e: Event) => e.preventDefault();
+  dom.addEventListener("pointerdown", onDown);
+  dom.addEventListener("pointermove", onMove);
+  dom.addEventListener("pointerup", onUp);
+  dom.addEventListener("pointercancel", onUp);
+  dom.addEventListener("wheel", onWheel, { passive: false });
+  dom.addEventListener("contextmenu", noMenu);
+
+  // ---------------------------------------------------------------- bucle
+  const frustum = new THREE.Frustum();
+  const m4 = new THREE.Matrix4();
+  const v3 = new THREE.Vector3();
+  let ultimo = performance.now();
+  let raf = 0;
+  const bucle = () => {
+    if (!vivo) return;
+    raf = requestAnimationFrame(bucle);
+    const ahora = performance.now();
+    const dt = Math.min(0.1, (ahora - ultimo) / 1000);
+    ultimo = ahora;
+    if (!montado) return;
+    if (enfoque) {
+      const k = reducedMotion() ? 1 : 1 - Math.exp(-dt * 3);
+      cam.objetivo.x += (enfoque.objetivo.x - cam.objetivo.x) * k;
+      cam.objetivo.z += (enfoque.objetivo.z - cam.objetivo.z) * k;
+      cam.distancia += (enfoque.distancia * factorVertical() - cam.distancia) * k;
+      cam.inclinacion += (enfoque.inclinacion - cam.inclinacion) * k;
+    }
+    ponerCamara();
+    camera.updateMatrixWorld();
+    m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    frustum.setFromProjectionMatrix(m4);
+    montado.actualizarMuroFrente(camera.position);
+    montado.personajes.actualizar(dt, camera, frustum, false);
+    // al llegar a un punto pedido, se activa
+    if (objetivoPunto) {
+      const av = montado.personajes.avatar.pos;
+      if (Math.hypot(av.x - objetivoPunto.umbral.x, av.z - objetivoPunto.umbral.z) <= 0.9) activar(objetivoPunto);
+    }
+    if (aro.visible && !montado.personajes.avatar.camino.length) aro.visible = false;
+    // chips proyectados sobre cada punto
+    const w = contenedor.clientWidth, h = contenedor.clientHeight;
+    for (const p of montado.puntos) {
+      const b = chips.get(p.id);
+      if (!b) continue;
+      v3.set(p.pos.x, p.altura, p.pos.z).project(camera);
+      const sx = (v3.x * 0.5 + 0.5) * w, sy = (-v3.y * 0.5 + 0.5) * h;
+      if (v3.z < -1 || v3.z > 1 || sx < -60 || sx > w + 60 || sy < 52 || sy > h - 40) { b.style.display = "none"; continue; }
+      b.style.display = "";
+      b.style.transform = `translate3d(${Math.max(72, Math.min(w - 72, sx)).toFixed(1)}px, ${Math.max(80, sy).toFixed(1)}px, 0) translate(-50%, -100%)`;
+    }
+    renderer.render(montado.scene, camera);
+  };
+  raf = requestAnimationFrame(bucle);
+
+  return {
+    async montar(id, equipo, ficha, semilla) {
+      const m = await montarInterior3D({
+        id,
+        equipoJugador: equipo,
+        fichaAvatar: ficha,
+        calidad,
+        envTex: null,
+        semilla,
+        estaVivo: () => vivo,
+        sinPoblar: true,
+      });
+      if (!m || !vivo) return null;
+      montado = m;
+      m.scene.add(aro);
+      m.aplicarCalidad(calidad, null);
+      const c = m.camaraInicial;
+      cam.objetivo.set(c.objetivo.x, 0, c.objetivo.z);
+      cam.distancia = c.distancia * factorVertical();
+      cam.azimut = c.azimut;
+      cam.inclinacion = c.inclinacion;
+      cam.min = c.minDist;
+      cam.max = c.maxDist;
+      Object.assign(lim, { minX: m.limites.minX + 1, maxX: m.limites.maxX - 1, minZ: m.limites.minZ + 1, maxZ: m.limites.maxZ - 1 });
+      m.situarEnEntrada("paddock");
+      montarChips();
+      ponerCamara();
+      return m;
+    },
+    enfocar(objetivo, distancia, inclinacion) {
+      enfoque = { objetivo, distancia, inclinacion };
+    },
+    alActivar(fn) {
+      alActivar = fn;
+    },
+    dispose() {
+      vivo = false;
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      dom.removeEventListener("pointerdown", onDown);
+      dom.removeEventListener("pointermove", onMove);
+      dom.removeEventListener("pointerup", onUp);
+      dom.removeEventListener("pointercancel", onUp);
+      dom.removeEventListener("wheel", onWheel);
+      dom.removeEventListener("contextmenu", noMenu);
+      aro.geometry.dispose();
+      (aro.material as THREE.Material).dispose();
+      montado?.dispose();
+      renderer.dispose();
+      renderer.domElement.remove();
+    },
+  };
+}
+

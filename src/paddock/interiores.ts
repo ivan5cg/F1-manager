@@ -6,6 +6,7 @@
 // y expone los puntos interactivos USO_* y PUERTA_* (paddock, hospitality_terraza, hospitality_baja).
 import * as THREE from "three";
 import interioresJson from "../../data/interiores.json";
+import escenasJson from "../../data/escenas.json";
 import { cargaPieza, clonaPieza, pintaEquipo, anclas, ancla, navDe } from "../ui/kit3d";
 import {
   SECOND,
@@ -44,6 +45,21 @@ export type InteriorId =
   | "sala_prensa"
   | "direccion_carrera";
 
+/** Escenas de fuera de temporada (bloque 8): se montan con el mismo motor que los interiores. */
+export type EscenaId = "gala" | "mercado" | "presentacion";
+
+/** Cualquier sala cerrada del paddock que se monta con montarInterior3D: interior o escena. */
+export type SalaPaddockId = InteriorId | EscenaId;
+
+/** Un ancla SITIO_* ya colocada en el mundo (para que quien monta la escena ponga a la gente a su manera). */
+export interface SitioMundo {
+  nombre: string;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+}
+
 export interface UsoInteriorConfig {
   etiqueta: string;
   icono: string;
@@ -53,7 +69,8 @@ export interface UsoInteriorConfig {
 }
 
 export interface PuertaInteriorConfig {
-  destino: "paddock" | InteriorId;
+  /** "salida": sale de una escena de fuera de temporada (lo resuelve quien la abre). */
+  destino: "paddock" | "salida" | InteriorId;
   etiqueta: string;
   icono: string;
   altura: number;
@@ -93,11 +110,11 @@ export interface PuntoInteractivoInterior {
   color: string;
   sala?: SalaId;
   seccion?: string;
-  destino?: "paddock" | InteriorId;
+  destino?: "paddock" | "salida" | InteriorId;
 }
 
 export interface InteriorMontado {
-  id: InteriorId;
+  id: SalaPaddockId;
   config: ConfigInterior;
   scene: THREE.Scene;
   rejilla: RejillaNav;
@@ -118,6 +135,10 @@ export interface InteriorMontado {
   aplicarCalidad: (q: CalidadPaddock, envTex: THREE.Texture | null) => void;
   /** Recoloca al avatar en el umbral de la puerta desde la que se entra. */
   situarEnEntrada: (desde?: "paddock" | InteriorId) => void;
+  /** Las anclas SITIO_* de la sala en coordenadas de mundo, en orden. */
+  sitios: SitioMundo[];
+  /** Un ancla cualquiera de la sala en coordenadas de mundo (con su giro), o null. */
+  anclaMundo: (nombre: string) => SitioMundo | null;
   /** Actualiza el aspecto 3D del avatar si cambia el jefe del equipo. */
   actualizarJefeAvatar: (ficha: FichaVisualJefe, color?: string, color2?: string) => void;
   dispose: () => void;
@@ -125,6 +146,7 @@ export interface InteriorMontado {
 
 const PUERTA_MAP = interioresJson.puertaAInterior as Record<string, InteriorId>;
 const SALAS_CFG = interioresJson.salas as unknown as Record<InteriorId, ConfigInterior>;
+const ESCENAS_CFG = escenasJson.escenas as unknown as Record<EscenaId, ConfigInterior>;
 
 export const TODOS_LOS_INTERIORES: readonly InteriorId[] = [
   "garaje",
@@ -142,16 +164,20 @@ export function interiorDesdePuerta(nombreAncla?: string): InteriorId | null {
 }
 
 /** Devuelve la configuración de un interior. */
-export function configInterior(id: InteriorId): ConfigInterior {
-  return SALAS_CFG[id];
+export function configInterior(id: SalaPaddockId): ConfigInterior {
+  return (SALAS_CFG as Record<string, ConfigInterior>)[id] ?? (ESCENAS_CFG as Record<string, ConfigInterior>)[id];
 }
 
 /** Determina el rol y la animación adecuados para un ancla SITIO_* dentro de cada sala. */
 export function rolYAnimacionDeSitio(
   nombreSitio: string,
-  interiorId: InteriorId,
+  interiorId: SalaPaddockId,
   indice: number,
 ): { rol: RolPersonaje; animacion: AnimacionPersonaje } {
+  // escenas de fuera de temporada (bloque 8)
+  if (nombreSitio.startsWith("SITIO_presentador")) return { rol: "fia", animacion: "hablar" };
+  if (nombreSitio.startsWith("SITIO_premiado")) return { rol: "piloto", animacion: "celebrar" };
+  if (nombreSitio.startsWith("SITIO_piloto")) return { rol: "piloto", animacion: indice % 2 === 0 ? "hablar" : "parado" };
   if (nombreSitio.startsWith("SITIO_mecanico")) {
     return { rol: "mecanico", animacion: indice % 2 === 0 ? "mecanico" : "agachado" };
   }
@@ -388,7 +414,7 @@ function construirHalosInterior(puntos: PuntoInteractivoInterior[]): THREE.Insta
  * Devuelve null si la pieza no existe en el manifiesto.
  */
 export async function montarInterior3D(opts: {
-  id: InteriorId;
+  id: SalaPaddockId;
   equipoJugador: EquipoPaddock;
   fichaAvatar?: FichaVisualJefe;
   calidad: CalidadPaddock;
@@ -396,6 +422,8 @@ export async function montarInterior3D(opts: {
   semilla: number;
   desde?: "paddock" | InteriorId;
   estaVivo: () => boolean;
+  /** No colocar a nadie en los SITIO_* (lo hace quien monta la sala con personajes.colocarEnSitios). */
+  sinPoblar?: boolean;
 }): Promise<InteriorMontado | null> {
   const cfg = configInterior(opts.id);
   const pieza = await cargaPieza("paddock", cfg.clave);
@@ -582,7 +610,17 @@ export async function montarInterior3D(opts: {
     personajes.colocarEnSitios(puestos);
     personajes.fijarSombras(q > 0);
   };
-  poblarSitios(opts.calidad);
+  if (!opts.sinPoblar) poblarSitios(opts.calidad);
+  const sitios: SitioMundo[] = sitiosAnclas.map((a) => {
+    a.getWorldPosition(v3);
+    return { nombre: a.name, x: v3.x, y: v3.y, z: v3.z, yaw: yawDeAncla(a) };
+  });
+  const anclaMundo = (nombre: string): SitioMundo | null => {
+    const a = ancla(obj, nombre);
+    if (!a) return null;
+    a.getWorldPosition(v3);
+    return { nombre, x: v3.x, y: v3.y, z: v3.z, yaw: yawDeAncla(a) };
+  };
 
   // Posicionar al avatar en el umbral correcto según desde qué puerta entramos
   const situarEnEntrada = (desde?: "paddock" | InteriorId) => {
@@ -591,7 +629,7 @@ export async function montarInterior3D(opts: {
       const pOrigen = puntos.find((p) => p.tipo === "puerta" && p.destino === desde);
       if (pOrigen) posIni = pOrigen.umbral;
     } else {
-      const pPad = puntos.find((p) => p.tipo === "puerta" && p.destino === "paddock");
+      const pPad = puntos.find((p) => p.tipo === "puerta" && (p.destino === "paddock" || p.destino === "salida"));
       if (pPad) posIni = pPad.umbral;
     }
     const yawCentro = Math.atan2(-posIni.x, -posIni.z);
@@ -653,12 +691,14 @@ export async function montarInterior3D(opts: {
       scene.environment = q >= 1 ? envTex : null;
       if (q !== calidadActual) {
         calidadActual = q;
-        poblarSitios(q);
+        if (!opts.sinPoblar) poblarSitios(q);
       } else {
         personajes.fijarSombras(shadows);
       }
     },
     situarEnEntrada,
+    sitios,
+    anclaMundo,
     actualizarJefeAvatar(ficha: FichaVisualJefe, color?: string, color2?: string) {
       personajes.actualizarAvatar(
         opcionesDeJefe(
