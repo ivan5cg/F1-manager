@@ -76,7 +76,7 @@ Capturas de Spielberg, Barcelona, Mónaco, Las Vegas y Monza en vistas aérea, m
 | P1. Exterior del paddock | ✅ Hecho | G | `scripts/blender/exterior.py`, `public/assets/paddock/exterior/` |
 | P2. Mobiliario arquitectónico | ✅ Hecho | M | `public/assets/paddock/muebles/` |
 | P3. Interiores completos | ✅ Hecho | G | `public/assets/paddock/interiores/` |
-| P4. Escenas de fuera de temporada | ⏳ Pendiente | G | `public/assets/paddock/escenas/` |
+| P4. Escenas de fuera de temporada | ✅ Hecho | G | `scripts/blender/escenas.py`, `public/assets/paddock/escenas/` |
 
 
 ---
@@ -87,7 +87,7 @@ Capturas de Spielberg, Barcelona, Mónaco, Las Vegas y Monza en vistas aérea, m
 - `scripts/blender/kit.py`: librería en coordenadas del juego (`caja`, `cilindro`, `esfera`, `paredes` con puertas, `ancla`, `nav`, `en(pos, giro)` para colocar muebles dentro de un interior), materiales del contrato, `_PAT`, horneado de sombras de contacto (`hornea_ao`, opción `--ao`), versión `_lo`, exportación con Draco e imágenes de muestra.
 - `scripts/blender/construye.py`: construye las piezas, sube la versión de la que cambia, escribe los manifiestos y `docs/blender/catalogo.html`. Toda la tanda tarda unos 2 minutos.
 - `scripts/blender/comprueba.py`: revisa el contrato sin Blender. Las 49 piezas lo cumplen.
-- `scripts/blender/paddock_provisional.py`: **las 49 piezas provisionales del paddock** (hoy solo quedan las 3 escenas de P4) (24 de exterior, 19 muebles, 6 interiores y 3 escenas), con sus 293 anclas y el `NAV` de los 9 interiores y escenas. El catálogo está en `CONTRATO-RECURSOS.md`.
+- `scripts/blender/paddock_provisional.py`: **las 49 piezas provisionales del paddock** (24 de exterior, 19 muebles, 6 interiores y 3 escenas), con sus 293 anclas y el `NAV` de los 9 interiores y escenas. Ya no existe: todas las piezas buenas las sustituyeron (la última, P4). El catálogo está en `CONTRATO-RECURSOS.md`.
 - `src/ui/kit3d.ts`: el cargador común para los circuitos y el paddock. `poc3d/piezas.html` es un visor y `tests/recursos.test.ts` revisa los manifiestos dentro de `npm test`.
 
 Lo que cambió respecto a lo previsto:
@@ -223,7 +223,7 @@ Las piezas son **las mismas que la fila de garajes del paddock**: se hacen una v
 ## Bloque P1 · Exterior del paddock (G) ✅
 
 **Hecho (30-11-2026).** Lo que hay:
-- `scripts/blender/exterior.py`: las **17 piezas de exterior** que quedaban provisionales, una función por pieza, con la misma clave, medidas, `caja` (la que copia `data/paddock.json` para apartar la huella de la navegación) y anclas (nombre, posición y giro) que las provisionales. Con las 4 del bloque 2 (garajes y camión), ya no queda ninguna provisional en `exterior/`; en `paddock_provisional.py` solo quedan las escenas de P4.
+- `scripts/blender/exterior.py`: las **17 piezas de exterior** que quedaban provisionales, una función por pieza, con la misma clave, medidas, `caja` (la que copia `data/paddock.json` para apartar la huella de la navegación) y anclas (nombre, posición y giro) que las provisionales. Con las 4 del bloque 2 (garajes y camión), ya no queda ninguna provisional en `exterior/`.
 
   | Pieza | Triángulos | Peso | Materiales | Qué lleva |
   |---|---|---|---|---|
@@ -312,7 +312,23 @@ Una escena por sala, de unos 20 × 15 m, con paredes, techo con hueco para la c�
 - **sala de prensa** (atril, filas de sillas, cámaras y fondo de patrocinadores);
 - **dirección de carrera** (mesa de comisarios y pantallas).
 
-## Bloque P4 · Escenas de fuera de temporada (G)
+## Bloque P4 · Escenas de fuera de temporada (G) ✅
+
+**Hecho (30-11-2026).** Lo que hay:
+- `scripts/blender/escenas.py`: las **3 escenas** buenas, con la misma clave, medidas, anclas (nombre, posición y giro) y `NAV` que las provisionales, salvo lo que mueve el arreglo de `kit.en()` y el recorte de `mercado` (abajo). Como los interiores: sin techo, con la pared delantera en la malla `MURO_frente` y con las sombras de contacto horneadas (suelo y paredes troceados cada 0,5 m). Los muebles con anclas son los de `muebles.py` con `kit.en()`; lo demás es decorado sin anclas. `paddock_provisional.py` desaparece: ya no queda ninguna pieza provisional.
+
+  | Escena | Triángulos | Peso | Qué lleva |
+  |---|---|---|---|
+  | `gala` | 28 728 | 158 KB | Escenario con el rótulo en el faldón, luz en el borde y escalones; pantalla grande con marco y telón rojo; atril, mesa de trofeos dorados; diez mesas redondas con mantel, flores y velas, y sus 60 sillas con funda; cerchas de focos, carteles en las paredes, alfombra roja desde la puerta y dos cámaras de TV |
+  | `mercado` | 10 020 | 79 KB | Salón de hotel con suelo de madera: mesa de negociación sobre una alfombra con sus sillas, pantalla del mercado sobre un mueble bajo, dos sofás con mesitas y lámparas, la barra contra la pared del fondo, ventanal, cuadros, lámparas de pie y plantas |
+  | `presentacion` | 19 016 | 101 KB | Plataforma giratoria con la tira de luz del canto y el anillo `EQUIPO`; tres pantallas con marco, rótulo y tiras de luz del equipo; cuatro torres y dos cerchas de focos; focos de prensa, 14 sillas de periodistas mirando a la plataforma sobre moqueta y dos cámaras en su tarima |
+
+- **Arreglo de `kit.en()`** en `mercado`: las anclas de la mesa de negociación (cuatro `SITIO_sentado` y `USO_mesa_negociacion`) y de los dos sofás pasan a su sitio de verdad (antes estaban todas en el origen de cada mueble). `gala` y `presentacion` no colocan muebles con anclas, así que no cambian.
+- **Medida recortada** (con el visto bueno de Iván): `mercado` medía 16,05 × 12,4 m porque la barra atravesaba la pared del fondo y la izquierda. Ahora mide 16 × 12: la barra pasa a (−5,75, −4,2) y se mueven `SITIO_camarero_1` y los tres `SITIO_de_pie`. Lo apunta el historial del contrato.
+- **Comprobado:** `npm run check`, `npm test` (`tests/recursos.test.ts` compara también las escenas con `scripts/blender/referencia_bloque0.json`, incluidos el `NAV` y las sombras horneadas, y comprueba que ya no hay piezas provisionales con referencia), `npx vite build`, `comprueba.py` (66 de 66) y `finde.ts` en Silverstone y Mónaco, idéntico salvo los tiempos de cálculo. Capturas de antes y después de cada escena desde arriba (la cámara del paddock) y desde `CAM_entrada`, en el visor: `docs/blender/capturas/escenas_arriba.webp` y `escenas_entrada.webp`.
+
+Plan original del bloque:
+
 
 - **Salón de gala** con escenario, mesas por equipo y pantalla.
 - **Oficina o salón de hotel** para el mercado de fichajes.
@@ -323,13 +339,13 @@ Una escena por sala, de unos 20 × 15 m, con paredes, techo con hueco para la c�
 
 ## Orden recomendado
 
-**0 → 1 → 2 → P2 → P3 → P1 → 3 → 4 → P4 → 5 → 6.**
+**0 → 1 → 2 → P2 → P3 → P1 → P4 → 3 → 4 → 5 → 6.**
 
 - El bloque 0 va primero para que **Gemini tenga las piezas provisionales** cuanto antes.
 - Las gradas (1) son la mejora más visible de los circuitos y sirven para ajustar el estilo, el horneado de sombras y la integración antes de hacer todo lo demás.
 - El edificio de boxes (2) ya dejó hechas las piezas del exterior que comparte con el paddock (garajes y camión).
 - El mobiliario (P2) y los interiores (P3) van antes que el resto del exterior (P1), porque son lo que desbloquea el bloque 4 de Gemini (interiores completos, hito H2 del contrato), y el paddock exterior ya funciona con las provisionales.
-- Las piezas del paddock (P1 a P3) van antes que el resto de los circuitos, para que Gemini no se quede sin recursos cuando llegue a los bloques 3 y 4 de su plan.
+- Las piezas del paddock (P1 a P4) van antes que el resto de los circuitos, para que Gemini no se quede sin recursos. P4 va justo después de P1 porque desbloquea el bloque 8 de Gemini (fuera de temporada, hito H3 del contrato).
 
 ## Riesgos
 
