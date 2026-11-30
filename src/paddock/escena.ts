@@ -6,6 +6,8 @@ import * as THREE from "three";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import type { SalaId } from "../ui/salas/comun";
 import type { Encuentro } from "../sim/encuentros";
+import type { WeatherState } from "../sim/weather";
+import { reducedMotion, type Light } from "../ui/visual";
 import { crearRejilla, bloquearCaja, type RejillaNav, type Punto2D } from "./navegacion";
 import { GestorPersonajes, TODOS_LOS_ROLES, type AnimacionPersonaje, type PersonajeInstancia, type RolPersonaje } from "./personajes";
 import {
@@ -25,6 +27,15 @@ import {
   type InteriorMontado,
   type PuntoInteractivoInterior,
 } from "./interiores";
+import {
+  crearEntornoPaddock,
+  crearTexturaSueloPaddock,
+  derivarTiempoPaddock,
+  horaMinPorDefecto,
+  perfilBiomaPaddock,
+  type ControlEntorno3D,
+} from "./entorno";
+import { crearSonidoPaddock, type ControlSonidoPaddock } from "./sonido";
 
 export type CalidadPaddock = 0 | 1 | 2;
 
@@ -64,9 +75,18 @@ export interface OpcionesEscena {
   ordenConstructores?: string[];
   calidadInicial?: CalidadPaddock;
   cantidadInicial?: number;
+  circuitoId?: string;
+  circuitoNombre?: string;
   hora?: "dia" | "tarde" | "noche";
+  horaMin?: number;
   momento?: MomentoFinDeSemana;
+  sesionSiguiente?: string;
   lluvia?: boolean;
+  lluviaIntensidad?: number;
+  nubosidad?: number;
+  vientoKmh?: number;
+  aguaPista?: number;
+  weather?: WeatherState | null;
   equipoGanador?: string;
   semilla?: number;
   onMetricas?: (m: MetricasPaddock) => void;
@@ -78,6 +98,7 @@ export interface OpcionesEscena {
   onAbrirEncuentro?: (enc: Encuentro) => void;
   onAsomarseGaraje?: (equipoId: string, equipoNombre: string) => void;
   onAviso?: (texto: string) => void;
+  onAnuncioMegafonia?: (texto: string) => void;
 }
 
 export interface ControlEscena {
@@ -90,7 +111,10 @@ export interface ControlEscena {
   interiorActual(): InteriorId | null;
   fijarModoMuestra(on: boolean, anim?: AnimacionPersonaje): void;
   fijarAnimacionMuestra(anim: AnimacionPersonaje): void;
-  fijarAmbiente(momento: MomentoFinDeSemana, lluvia: boolean, equipoGanador?: string): void;
+  fijarAmbiente(momento: MomentoFinDeSemana, lluvia: boolean, equipoGanador?: string, horaMin?: number): void;
+  fijarSilencioSonido(silenciado: boolean): void;
+  estaSilenciado(): boolean;
+  anunciarMegafonia(): string;
   fijarEncuentros(encuentros: Encuentro[]): void;
   refrescarAvisos(): void;
   alCerrarSala(): void;
@@ -108,77 +132,23 @@ export function soportaWebGL2(): boolean {
   }
 }
 
-/** Textura procedural del suelo de 250 × 120 m: asfalto del paddock, calle de boxes y plaza central. */
-function texturaSuelo(): THREE.CanvasTexture {
-  const cv = document.createElement("canvas");
-  cv.width = 1024;
-  cv.height = 512;
-  const g = cv.getContext("2d")!;
-
-  // Asfalto base
-  g.fillStyle = "#2b2f36";
-  g.fillRect(0, 0, cv.width, cv.height);
-
-  // Grano sutil
-  g.fillStyle = "rgba(255,255,255,0.025)";
-  for (let i = 0; i < 4000; i++) {
-    const x = ((i * 7919) % cv.width);
-    const y = ((i * 104729) % cv.height);
-    g.fillRect(x, y, 2, 2);
-  }
-
-  const toX = (wx: number) => ((wx + RECINTO_ANCHO / 2) / RECINTO_ANCHO) * cv.width;
-  const toY = (wz: number) => ((wz + RECINTO_FONDO / 2) / RECINTO_FONDO) * cv.height;
-
-  // Zona de pit lane al norte (z < -48)
-  g.fillStyle = "#21252b";
-  g.fillRect(0, 0, cv.width, toY(-48));
-  g.strokeStyle = "rgba(255,255,255,0.45)";
-  g.lineWidth = 3;
-  g.beginPath();
-  g.moveTo(0, toY(-51));
-  g.lineTo(cv.width, toY(-51));
-  g.stroke();
-
-  // Paseo principal frente a garajes y plaza central (hormigón claro)
-  g.fillStyle = "#3a404a";
-  g.fillRect(toX(-105), toY(-29), toX(105) - toX(-105), toY(18) - toY(-29));
-
-  // Plaza central destacada
-  g.fillStyle = "#454c58";
-  g.fillRect(toX(-32), toY(-18), toX(32) - toX(-32), toY(14) - toY(-18));
-  g.strokeStyle = "rgba(255,255,255,0.14)";
-  g.lineWidth = 2;
-  g.strokeRect(toX(-32), toY(-18), toX(32) - toX(-32), toY(14) - toY(-18));
-
-  // Paso de peatones de entrada desde los torniquetes (sur)
-  g.fillStyle = "#4d5460";
-  g.fillRect(toX(-5), toY(14), toX(5) - toX(-5), toY(54) - toY(14));
-
-  // Cuadrícula muy suave cada 10 m para leer la escala
-  g.strokeStyle = "rgba(255,255,255,0.035)";
-  g.lineWidth = 1;
-  for (let x = -120; x <= 120; x += 10) {
-    const px = toX(x);
-    g.beginPath(); g.moveTo(px, 0); g.lineTo(px, cv.height); g.stroke();
-  }
-  for (let z = -50; z <= 50; z += 10) {
-    const py = toY(z);
-    g.beginPath(); g.moveTo(0, py); g.lineTo(cv.width, py); g.stroke();
-  }
-
-  const tex = new THREE.CanvasTexture(cv);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  return tex;
-}
-
 /** Monta la escena 3D interactiva del paddock en `opts.contenedor`. */
 export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   const { contenedor, equipos, equipoJugador } = opts;
   let calidad: CalidadPaddock = opts.calidadInicial ?? 2;
   let cantidad = opts.cantidadInicial ?? LIMITE_POR_CALIDAD[calidad];
   let vivo = true;
+  const circuitoId = opts.circuitoId ?? "silverstone";
+  const semillaEscena = opts.semilla ?? 2026;
+  let horaMinActual = opts.horaMin ?? horaMinPorDefecto(opts.hora);
+  let tiempoActual = derivarTiempoPaddock({
+    weather: opts.weather,
+    aguaPista: opts.aguaPista,
+    lluvia: opts.lluvia,
+    lluviaIntensidad: opts.lluviaIntensidad,
+    nubosidad: opts.nubosidad,
+    vientoKmh: opts.vientoKmh,
+  });
 
   // 1. Renderizador WebGL
   const renderer = new THREE.WebGLRenderer({ antialias: calidad > 0, powerPreference: "high-performance" });
@@ -193,15 +163,15 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   const scene = new THREE.Scene();
   const skyHex = opts.hora === "noche" ? 0x0c111c : opts.hora === "tarde" ? 0x6f82a3 : 0x7da9d9;
   scene.background = new THREE.Color(skyHex);
-  scene.fog = new THREE.Fog(skyHex, 115, 290);
+  scene.fog = new THREE.Fog(skyHex, 155, 460);
 
-  // 2. Cámara orbital estilo Los Sims (~45°)
-  const camera = new THREE.PerspectiveCamera(44, 1, 0.5, 420);
+  // 2. Cámara orbital estilo Los Sims (encuadre diagonal despejado entre hospitalities, mostrando plaza, garajes y horizonte)
+  const camera = new THREE.PerspectiveCamera(44, 1, 0.5, 680);
   const camState = {
     objetivo: new THREE.Vector3(0, 0, 4),
-    distancia: 34,
-    azimut: 0.38,
-    inclinacion: 0.76,
+    distancia: 26,
+    azimut: 0.78,
+    inclinacion: 0.34,
     seguir: true,
   };
   const actualizarCamara = () => {
@@ -213,14 +183,14 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
       h,
       camState.objetivo.z + r * Math.cos(camState.azimut),
     );
-    camera.lookAt(camState.objetivo.x, 1.0, camState.objetivo.z);
+    camera.lookAt(camState.objetivo.x, interiorActivo ? 1.0 : 2.6, camState.objetivo.z);
   };
 
   // 3. Iluminación (cielo + sol direccional + HDR opcional en q1/q2)
-  const hemi = new THREE.HemisphereLight(opts.hora === "noche" ? 0x455880 : 0xddeeff, 0x3b3d42, opts.hora === "noche" ? 0.55 : 0.95);
+  const hemi = new THREE.HemisphereLight(0xddeeff, 0x3b3d42, 0.95);
   scene.add(hemi);
 
-  const sol = new THREE.DirectionalLight(opts.hora === "tarde" ? 0xffd5a6 : 0xfff8ec, opts.hora === "noche" ? 0.85 : 1.75);
+  const sol = new THREE.DirectionalLight(0xfff8ec, 1.75);
   sol.position.set(55, 82, 48);
   sol.shadow.camera.near = 10;
   sol.shadow.camera.far = 260;
@@ -234,19 +204,25 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   scene.add(sol.target);
 
   let envRT: THREE.WebGLRenderTarget | null = null;
+  let envFaseCargada: Light | null = null;
   let envCargando = false;
-  const asegurarEnvHdr = () => {
-    if (envRT || envCargando || !vivo) return;
+  const asegurarEnvHdr = (faseForzada?: Light) => {
+    const fase = faseForzada ?? entorno.luz.fase;
+    if ((envRT && envFaseCargada === fase) || envCargando || !vivo) return;
     envCargando = true;
-    const hdrFile = opts.hora === "noche" ? "noche.hdr" : opts.hora === "tarde" ? "tarde.hdr" : "dia.hdr";
+    const hdrFile = fase === "noche" ? "noche.hdr" : fase === "tarde" ? "tarde.hdr" : "dia.hdr";
     new HDRLoader().load(
       `${import.meta.env.BASE_URL}assets/env/${hdrFile}`,
       (tex: any) => {
+        envCargando = false;
         if (!vivo) { tex.dispose(); return; }
         const pmrem = new THREE.PMREMGenerator(renderer);
+        const prev = envRT;
         envRT = pmrem.fromEquirectangular(tex);
-        scene.environment = envRT.texture;
+        envFaseCargada = fase;
+        if (calidad >= 1) scene.environment = envRT.texture;
         if (interiorActivo && calidad >= 1) interiorActivo.aplicarCalidad(calidad, envRT.texture);
+        prev?.dispose();
         tex.dispose();
         pmrem.dispose();
       },
@@ -255,8 +231,9 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     );
   };
 
-  // 4. Suelo 250 × 120 m y borde del recinto
-  const texSuelo = texturaSuelo();
+  // 4. Suelo 250 × 120 m teñido según circuito/bioma y borde del recinto
+  const perfilBioma = perfilBiomaPaddock(circuitoId);
+  const texSuelo = crearTexturaSueloPaddock(perfilBioma, RECINTO_ANCHO, RECINTO_FONDO);
   const sueloGeo = new THREE.PlaneGeometry(RECINTO_ANCHO, RECINTO_FONDO);
   const sueloMat = new THREE.MeshStandardMaterial({ map: texSuelo, roughness: 0.92, metalness: 0.04 });
   const suelo = new THREE.Mesh(sueloGeo, sueloMat);
@@ -267,7 +244,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
 
   // Perímetro discreto en 1 solo InstancedMesh (1 draw call para los 4 muros)
   const muroGeo = new THREE.BoxGeometry(1, 1, 1);
-  const muroMat = new THREE.MeshStandardMaterial({ color: 0x3b404b, roughness: 0.8 });
+  const muroMat = new THREE.MeshStandardMaterial({ color: perfilBioma.bordeColor, roughness: 0.82 });
   const muros = new THREE.InstancedMesh(muroGeo, muroMat, 4);
   muros.receiveShadow = true;
   const muroDummy = new THREE.Object3D();
@@ -285,6 +262,38 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   });
   muros.instanceMatrix.needsUpdate = true;
   scene.add(muros);
+
+  // 4b. Entorno por circuito (Bloque 7): cielo/hora local, focos, monumentos, bioma/vegetación, charcos y lluvia
+  const entorno: ControlEntorno3D = crearEntornoPaddock({
+    scene,
+    renderer,
+    sol,
+    hemi,
+    sueloMat,
+    circuitoId,
+    horaMin: horaMinActual,
+    tiempo: tiempoActual,
+    calidad,
+    semilla: semillaEscena,
+    estaVivo: () => vivo,
+  });
+
+  // 4c. Ambiente sonoro y altavoz del circuito (Bloque 7)
+  const sonido: ControlSonidoPaddock = crearSonidoPaddock({
+    contexto: {
+      momento: opts.momento ?? "jueves",
+      circuitoNombre: opts.circuitoNombre ?? "el circuito",
+      sesionSiguiente: opts.sesionSiguiente,
+      lluviaIntensidad: tiempoActual.lluviaIntensidad,
+      vientoKmh: tiempoActual.vientoKmh,
+      esNoche: entorno.luz.esNoche,
+      enInterior: false,
+    },
+    onAnuncio: (texto) => {
+      if (opts.onAnuncioMegafonia) opts.onAnuncioMegafonia(texto);
+      else opts.onAviso?.(`📢 ${texto}`);
+    },
+  });
 
   // 5. Rejilla A* (1 m) + montaje del recinto desde data/paddock.json con InstancedMesh
   const rejilla: RejillaNav = crearRejilla(RECINTO_ANCHO, RECINTO_FONDO, 1);
@@ -307,6 +316,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     recinto = montado;
     scene.add(montado.grupo);
     montado.fijarSombras(calidad > 0);
+    entorno.aplicarSobreRecinto(montado.grupo);
   });
 
   const aplicarSombrasEdificios = (on: boolean) => {
@@ -361,7 +371,6 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     { color: e.color, color2: e.color2 ?? "#f4f4f4", rol: rolesCiclo[i % rolesCiclo.length], equipoId: e.id },
     { color: e.color, color2: e.color2 ?? "#ffffff", rol: rolesCiclo[(i + 4) % rolesCiclo.length], equipoId: e.id },
   ]);
-  const semillaEscena = opts.semilla ?? 2026;
   const personajes = new GestorPersonajes(
     rejilla,
     { color: miEquipo.color, color2: miEquipo.color2 ?? "#ffd84a", rol: "jefe", esJugador: true, equipoId: miEquipo.id },
@@ -381,7 +390,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     });
     personajes.fijarAgenda(agenda);
   };
-  aplicarAgenda(opts.momento ?? "jueves", !!opts.lluvia, opts.equipoGanador);
+  aplicarAgenda(opts.momento ?? "jueves", tiempoActual.llueve, opts.equipoGanador);
 
   let modoMuestra = false;
   let muestraRoles: PersonajeInstancia[] = [];
@@ -543,6 +552,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     if (opts.capaRotulos) opts.capaRotulos.hidden = true;
     reconstruirChipsInterior(montado);
     interiorBloqueadoHasta = performance.now() + 400;
+    sonido.fijarEnInterior(true);
     opts.onCambioEscena?.(id, montado.config.titulo);
 
     requestAnimationFrame(() => {
@@ -576,6 +586,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     }
     actualizarCamara();
     interaccion?.alCerrarSala();
+    sonido.fijarEnInterior(false);
     opts.onCambioEscena?.(null, null);
 
     requestAnimationFrame(() => {
@@ -633,6 +644,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     }
     personajes.fijarSombras(shadows);
     aplicarSombrasEdificios(shadows);
+    entorno.fijarCalidad(q);
     if (q >= 1) asegurarEnvHdr();
     else scene.environment = null;
     if (interiorActivo) interiorActivo.aplicarCalidad(q, q >= 1 ? (envRT?.texture ?? null) : null);
@@ -700,6 +712,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   const dom = renderer.domElement;
 
   const onPointerDown = (e: PointerEvent) => {
+    sonido.desbloquear();
     dom.setPointerCapture?.(e.pointerId);
     punteros.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (punteros.size === 1) {
@@ -729,7 +742,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
       if (!tapCandidato) {
         if (e.buttons === 2 || e.shiftKey) {
           camState.azimut -= dx * 0.007;
-          camState.inclinacion = Math.max(0.48, Math.min(1.18, camState.inclinacion + dy * 0.005));
+          camState.inclinacion = Math.max(0.24, Math.min(1.18, camState.inclinacion + dy * 0.005));
         } else {
           panPantalla(dx, dy);
         }
@@ -834,6 +847,8 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     dom.removeEventListener("wheel", onWheel);
     dom.removeEventListener("contextmenu", onContext);
     interaccion?.dispose();
+    sonido.dispose();
+    entorno.dispose();
     for (const m of interioresCache.values()) m.dispose();
     interioresCache.clear();
     capaInteriorPins?.remove();
@@ -918,24 +933,29 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
         }
       }
     } else {
-      // Centrar el volumen de sombras cerca de la cámara para mantener nitidez en q1/q2
+      // Centrar el volumen de sombras cerca de la cámara siguiendo la dirección solar real de la hora local
       if (sol.castShadow) {
+        const [sx, sy, sz] = entorno.luz.solPos;
         sol.target.position.set(camState.objetivo.x, 0, camState.objetivo.z);
-        sol.position.set(camState.objetivo.x + 55, 82, camState.objetivo.z + 48);
+        sol.position.set(camState.objetivo.x + sx, sy, camState.objetivo.z + sz);
       }
+      entorno.actualizar(dt, camState.objetivo, now);
       personajes.actualizar(dt, camera, frustum, modoMuestra);
       interaccion?.actualizar(camera, personajes.avatar.pos, contenedor.clientWidth, contenedor.clientHeight);
     }
 
-    // Animar el marcador de destino y ocultarlo cuando el avatar llega
+    // Animar el marcador de destino (respetando reducedMotion) y ocultarlo cuando el avatar llega
     if (destinoGrupo.visible) {
       if (gestorActivo.avatar.camino.length === 0) {
         destinoGrupo.visible = false;
         lineaCamino.visible = false;
-      } else {
+      } else if (!reducedMotion()) {
         const s = 1 + 0.28 * Math.sin(now * 0.007);
         destPulso.scale.set(s, s, 1);
         (destPulso.material as THREE.MeshBasicMaterial).opacity = 0.65 - 0.35 * Math.sin(now * 0.007);
+      } else {
+        destPulso.scale.set(1, 1, 1);
+        (destPulso.material as THREE.MeshBasicMaterial).opacity = 0.55;
       }
     }
 
@@ -1017,17 +1037,40 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
         for (const m of muestraRoles) m.grupo.visible = false;
         personajes.fijarCantidad(cantidad);
         camState.seguir = true;
-        camState.distancia = 34;
-        camState.azimut = 0.38;
-        camState.inclinacion = 0.76;
+        camState.distancia = 26;
+        camState.azimut = 0.78;
+        camState.inclinacion = 0.34;
       }
     },
     fijarAnimacionMuestra(anim) {
       animMuestra = anim;
       for (const m of muestraRoles) personajes.reproducirAnimacion(m, anim);
     },
-    fijarAmbiente(momento, lluvia, equipoGanador) {
-      aplicarAgenda(momento, lluvia, equipoGanador);
+    fijarAmbiente(momento, lluvia, equipoGanador, horaMin) {
+      if (typeof horaMin === "number") horaMinActual = horaMin;
+      tiempoActual = derivarTiempoPaddock({
+        lluvia,
+        lluviaIntensidad: lluvia ? Math.max(0.65, tiempoActual.lluviaIntensidad) : 0,
+        nubosidad: lluvia ? 0.82 : 0.18,
+      });
+      entorno.fijarEstado(horaMinActual, tiempoActual, recinto?.grupo ?? null);
+      if (calidad >= 1) asegurarEnvHdr(entorno.luz.fase);
+      sonido.actualizarContexto({
+        momento,
+        lluviaIntensidad: tiempoActual.lluviaIntensidad,
+        vientoKmh: tiempoActual.vientoKmh,
+        esNoche: entorno.luz.esNoche,
+      });
+      aplicarAgenda(momento, tiempoActual.llueve, equipoGanador);
+    },
+    fijarSilencioSonido(silenciado) {
+      sonido.fijarSilencio(silenciado);
+    },
+    estaSilenciado() {
+      return sonido.estaSilenciado();
+    },
+    anunciarMegafonia() {
+      return sonido.anunciarAhora();
     },
     fijarEncuentros(lista) {
       asignarEncuentrosEscena(lista);

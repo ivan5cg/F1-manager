@@ -363,7 +363,13 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
     };
     const pdk = asegurarEstadoPaddock(s);
     const momento = momentoDe(st, pdk);
-    const lluvia = (nextOl?.rain ?? 0) >= 0.45;
+    const sesDay = next ? wk.when(next).day : Math.min(2, st.days.length - 1);
+    const cond = wk.conditions(sesDay, heroClock);
+    const aguaPista = cond.water.length
+      ? cond.water.reduce((a, b) => a + b, 0) / cond.water.length
+      : 0;
+    const lluvia = aguaPista >= 0.35 || (nextOl?.rain ?? 0) >= 0.45;
+    const gpCorto = def.gp.replace("Gran Premio de ", "GP de ");
     const ganadorRow = st.results.RACE?.[0];
     const equipoGanador = ganadorRow ? DRIVERS[ganadorRow.id]?.team.id : undefined;
     const faltaPrensa = verificarFaltaPrensaJueves(s, momento);
@@ -376,10 +382,16 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
         equipos: TEAMS.map((t) => ({ id: t.id, nombre: t.nombre, color: t.color })),
         equipoJugador: s.playerTeam,
         ordenConstructores,
-        titulo: `Paddock 3D · ${def.gp.replace("Gran Premio de ", "GP de ")}`,
+        titulo: `Paddock 3D · ${gpCorto}`,
+        circuitoId: st.circuitId,
+        circuitoNombre: gpCorto,
         hora,
+        horaMin: heroClock,
         momento,
+        sesionSiguiente: next ? SESSION_NAMES[next] : undefined,
         lluvia,
+        weather: cond.weather,
+        aguaPista,
         equipoGanador,
         semilla: st.seed,
         encuentros,

@@ -534,11 +534,16 @@ export async function montarRecinto3D(
         const matOrig = Array.isArray(sm.material) ? sm.material[0] : sm.material;
         const esEquipo1 = matOrig?.name === "EQUIPO";
         const esEquipo2 = matOrig?.name === "EQUIPO_2";
+        const esDinamicoNoche = matOrig?.name === "LUZ" || matOrig?.name === "CRISTAL";
         let matUse = matOrig;
         if (esEquipo1 || esEquipo2) {
           // Para que instanceColor multiplique sin oscurecer, el color base debe ser blanco puro
           matUse = matOrig.clone();
           matUse.color?.setHex(0xffffff);
+          materialesPropios.push(matUse);
+        } else if (esDinamicoNoche) {
+          // Clonar LUZ y CRISTAL para poder encenderlos de noche sin mutar la plantilla de kit3d.ts
+          matUse = matOrig.clone();
           materialesPropios.push(matUse);
         }
 
@@ -583,6 +588,21 @@ export async function montarRecinto3D(
         if (o.isMesh && o.name !== "NAV") {
           o.castShadow = sombras;
           o.receiveShadow = true;
+          // Clonar LUZ y CRISTAL en piezas únicas para encenderlos de noche sin alterar la caché de kit3d.ts
+          if (Array.isArray(o.material)) {
+            o.material = o.material.map((m: any) => {
+              if (m?.name === "LUZ" || m?.name === "CRISTAL") {
+                const cl = m.clone();
+                materialesPropios.push(cl);
+                return cl;
+              }
+              return m;
+            });
+          } else if (o.material?.name === "LUZ" || o.material?.name === "CRISTAL") {
+            const cl = o.material.clone();
+            o.material = cl;
+            materialesPropios.push(cl);
+          }
         }
       });
       grupo.add(obj);

@@ -277,10 +277,41 @@ void initStore().then(() => {
   useSeason(season);
   const params = new URLSearchParams(location.search);
   if (params.get("paddock") === "prueba" || location.hash === "#paddock-prueba") {
+    const circId = params.get("circuito") ?? "silverstone";
+    const circDef = CIRCUITS[circId];
+    const gpCorto = circDef ? circDef.gp.replace("Gran Premio de ", "GP de ") : circId;
+    const horaParam = params.get("hora") ?? "";
+    let horaMin: number | undefined;
+    let hora: "dia" | "tarde" | "noche" = "dia";
+    if (horaParam === "noche" || horaParam === "tarde" || horaParam === "dia") {
+      hora = horaParam;
+    } else if (/^\d{1,2}:\d{2}$/.test(horaParam)) {
+      const [hh, mm] = horaParam.split(":").map(Number);
+      horaMin = hh * 60 + mm;
+      hora = horaMin < 7 * 60 || horaMin >= 19.25 * 60 ? "noche" : horaMin >= 17 * 60 ? "tarde" : "dia";
+    }
+    const llParam = params.get("lluvia");
+    const lluviaInt = llParam === "true" ? 0.75 : llParam ? Number(llParam) : 0;
+    const qParam = params.get("q");
+    const cal = qParam === "0" ? 0 : qParam === "1" ? 1 : 2;
+    const momParam = params.get("momento") as
+      | "jueves" | "antes_libres" | "despues_libres" | "antes_clasi" | "despues_clasi" | "antes_carrera" | "despues_carrera"
+      | null;
     void import("../paddock/prueba").then((m) =>
       m.abrirPruebaPaddock({
         equipos: TEAMS.map((t) => ({ id: t.id, nombre: t.nombre, color: t.color })),
         equipoJugador: season?.playerTeam ?? TEAMS[0].id,
+        titulo: `Paddock 3D · ${gpCorto}`,
+        circuitoId: circId,
+        circuitoNombre: gpCorto,
+        hora,
+        horaMin,
+        momento: momParam ?? "antes_carrera",
+        sesionSiguiente: params.get("sesion") ?? "Carrera",
+        lluvia: lluviaInt >= 0.2,
+        lluviaIntensidad: Number.isFinite(lluviaInt) ? lluviaInt : 0,
+        calidadInicial: cal,
+        mostrarBench: params.get("bench") === "0" ? false : undefined,
         onVolver: () => {
           history.replaceState(null, "", location.pathname);
           enter();
