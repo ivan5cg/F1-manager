@@ -87,6 +87,7 @@ Todo lo que sale de Blender cumple estas reglas. Si alguna cambia, se cambia aqu
   - `lo` y `tris_lo`: versión ligera, si la hay.
   - `provisional`: pieza de volúmenes del bloque 0. La buena que la sustituya **mantiene la clave, las medidas y las anclas**.
   - `version` sube sola cada vez que cambia el archivo, y `hash` identifica el archivo exacto.
+  - `datos` (opcional): medidas de referencia u otros datos que necesita quien coloca la pieza (por ejemplo `{"L": 10, "D": 16, "H": 10}` en las gradas).
 - El juego solo carga lo que figura en el manifiesto. Mientras una pieza no está, usa lo que hay ahora (igual que `landmarks/manifest.json`).
 - **Cargador común:** `src/ui/kit3d.ts` (`cargaManifiesto`, `cargaPieza`, `clonaPieza`, `pintaEquipo`, `pintaMaterial`, `anclas`, `ancla`, `navDe`). Lo usan los circuitos y el paddock. Pide el `.glb` con `?v=<hash>` para que el service worker no sirva una versión vieja y deja el `NAV` oculto.
 - **Visor:** `npm run dev` y abrir `/poc3d/piezas.html?g=paddock&f=interiores` (`g` = `kit` o `paddock`, `f` = prefijo de la clave). Pinta las anclas: amarillo `USO_`, verde `PUERTA_`, azul `SITIO_`, rojo `COCHE_`.
@@ -102,9 +103,18 @@ Todo lo que sale de Blender cumple estas reglas. Si alguna cambia, se cambia aqu
 | `PÚBLICO` | Zona de asientos de las gradas | El sombreador de público actual |
 | `LUZ` | Focos y luces que se encienden de noche | El juego |
 | `PANTALLA` | Pantallas de TV o cronometraje | El juego (puede poner una textura viva) |
+| `ACENTO` | Color de acento de la pieza (en las gradas, el de los asientos y el faldón de la cubierta) | El juego, según el sitio |
 | El resto | Hormigón, metal, blanco, madera, moqueta… con su color de fábrica | Fijo |
 
 En las piezas de circuito, además, cada vértice lleva el atributo **`_PAT`** con el dibujo que ya entiende el sombreador de `map3d.ts` (0 liso · 1 público · 2 cristal · 3 garaje · 4 rótulo · 5 fachada clásica · 6 muro cortina · 7 celosía · 8 cubierta · 9 hormigón · 10 foco). Así se mantienen el público de colores, los garajes con el color de cada equipo, los rótulos y las luces de noche sin rehacer el sombreador.
+
+Las piezas de circuito llevan también el atributo **`_LOD`** (nivel de detalle): 0 se ve siempre, 1 solo de cerca y 2 de cerca y con calidad 2 o 3. `map3d.ts` las convierte en triángulos de su `propBuilder` (`kitPut`), así que heredan el público, los rótulos, la escala de maqueta, el detalle por distancia y las sombras del decorado de siempre.
+
+**Gradas** (`kit/gradas/`): además del origen general, tienen su propio sistema de coordenadas.
+- x de 0 a `L` a lo largo de la pista, con el frente (el lado de la pista) en z = 0 y el fondo hacia z = −D.
+- El zócalo baja a y = −2,5.
+- El manifiesto lleva sus medidas de referencia en `"datos": {"L", "D", "H"}`. El juego escala alto y fondo a los de cada grada y estira el largo para seguir la curva.
+- Los extremos van de x = 0 (fuera) a x = `L` (la cara que toca la grada).
 
 ### Anclas (objetos vacíos dentro del `.glb`)
 | Prefijo | Para qué | Ejemplo |
@@ -237,3 +247,4 @@ Gemini apunta aquí las piezas nuevas o los cambios que necesite, y Claude los m
 |---|---|---|
 | 30-11-2026 | Primera versión (sacada de `PLAN-BLENDER.md`) | — |
 | 30-11-2026 | Bloque 0 de Blender: formato real del manifiesto, cargador `kit3d.ts`, visor, reglas de numeración de anclas, destinos de `PUERTA_`, excepciones del origen (`pie`, `enterrado`), `NAV` solo en interiores y escenas, catálogo de las 49 piezas provisionales y tabla de `USO_` | No (primera entrega de piezas) |
+| 30-11-2026 | Bloque 1 de Blender: material `ACENTO`, atributo `_LOD` de las piezas de circuito, campo `datos` del manifiesto y coordenadas propias de las gradas | No (solo añade) |

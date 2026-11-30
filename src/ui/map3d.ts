@@ -34,9 +34,11 @@ const ASSET = (p) => `${import.meta.env.BASE_URL}assets/${p}`;
 // Entornos 3D cargados bajo demanda (rejilla real de altitud y agua de cada circuito)
 const envTrackCache = new Map();
 
-/** Descarga y cachea el entorno 3D de un circuito si existe (null si no está o falla). */
+/** Descarga y cachea el entorno 3D de un circuito si existe (null si no está o falla). De paso deja cargadas las
+ *  piezas de Blender que el decorado necesita al montarse (gradas), sin esperar más de unos segundos por ellas. */
 export async function loadTrackEnv(id) {
-  if (!ENV_TRACK_IDS.has(id)) return null;
+  const kit = Promise.race([loadKitTemplates(), new Promise((r) => setTimeout(r, 6000))]);
+  if (!ENV_TRACK_IDS.has(id)) { await kit; return null; }
   if (!envTrackCache.has(id)) {
     envTrackCache.set(
       id,
@@ -45,7 +47,69 @@ export async function loadTrackEnv(id) {
         .catch(() => null),
     );
   }
-  return envTrackCache.get(id);
+  const [env] = await Promise.all([envTrackCache.get(id), kit]);
+  return env;
+}
+
+// ---- Piezas de Blender (PLAN-BLENDER.md, bloque 1). Las gradas entran por el propBuilder como triángulos, así que
+// heredan el público, los rótulos, el detalle por distancia, la escala de maqueta y las sombras del decorado de siempre.
+// KIT_TPL: clave del kit → plantilla { L, D, H (medidas de referencia), lv: [nivel 0, 1, 2] }, cada nivel con
+// P (9 floats por triángulo), C (color lineal, 9), K (tipo: 0 normal · 1 público · 2 rótulo · 3 acento), A (dibujo),
+// R (para los rótulos: número de rótulo y su franja de alturas [y0, y1]).
+let KIT_TPL = new Map(), kitTplP = null;
+function loadKitTemplates() {
+  if (!kitTplP) kitTplP = (async () => {
+    try {
+      const { cargaManifiesto, cargaPieza } = await import("./kit3d");
+      const man = await cargaManifiesto("kit");
+      const claves = Object.keys(man?.piezas ?? {}).filter((k) => k.startsWith("gradas/"));
+      const out = new Map();
+      await Promise.all(claves.map(async (k) => {
+        const pz = await cargaPieza("kit", k);
+        if (pz) out.set(k, kitTemplate(pz.plantilla, pz.entrada));
+      }));
+      KIT_TPL = out;
+    } catch (e) { console.warn("piezas de Blender:", e); }
+    return KIT_TPL;
+  })();
+  return kitTplP;
+}
+function kitTemplate(root, e) {
+  root.updateWorldMatrix(true, true);
+  const lv = [0, 1, 2].map(() => ({ P: [], C: [], K: [], A: [], R: [] })), v = new THREE.Vector3();
+  const rotY = new Map(); // franja de alturas de cada rótulo
+  const tris = [];
+  root.traverse((o) => {
+    if (!o.isMesh || o.name === "NAV") return;
+    const g = o.geometry, pos = g.attributes.position, pat = g.attributes._pat, lod = g.attributes._lod, idx = g.index;
+    const m = Array.isArray(o.material) ? o.material[0] : o.material, name = m?.name || "";
+    const kind = name === "PÚBLICO" ? 1 : name.startsWith("RÓTULO") ? 2 : name === "ACENTO" ? 3 : 0;
+    const rot = kind === 2 ? parseInt(name.split("_")[1] || "1", 10) || 1 : 0;
+    const n = idx ? idx.count : pos.count;
+    for (let i = 0; i + 2 < n; i += 3) {
+      const P = [];
+      let lvl = 0, pt = 0;
+      for (let j = 0; j < 3; j++) {
+        const q = idx ? idx.getX(i + j) : i + j;
+        v.fromBufferAttribute(pos, q).applyMatrix4(o.matrixWorld);
+        P.push(v.x, v.y, v.z);
+        if (lod) lvl = Math.max(lvl, Math.round(lod.getX(q)));
+        if (pat) pt = Math.round(pat.getX(q));
+        if (rot) { const r = rotY.get(rot) || [1e9, -1e9]; r[0] = Math.min(r[0], v.y); r[1] = Math.max(r[1], v.y); rotY.set(rot, r); }
+      }
+      tris.push({ P, lvl: Math.min(2, lvl), kind, pt, rot, c: m.color });
+    }
+  });
+  for (const t of tris) {
+    const L = lv[t.lvl];
+    L.P.push(...t.P);
+    for (let j = 0; j < 3; j++) L.C.push(t.c.r, t.c.g, t.c.b);
+    L.K.push(t.kind); L.A.push(t.pt);
+    const r = t.rot ? rotY.get(t.rot) : null;
+    L.R.push(t.rot, r ? r[0] : 0, r ? r[1] : 1);
+  }
+  const d = e.datos || {};
+  return { L: d.L || 10, D: d.D || 14, H: d.H || 10, lv: lv.map((L) => ({ P: new Float32Array(L.P), C: new Float32Array(L.C), K: L.K, A: L.A, R: L.R })) };
 }
 
 // Cachés compartidas entre sesiones (solo datos en CPU/plantillas; cada WebGLRenderer crea y libera sus propios recursos GPU)
@@ -3546,6 +3610,62 @@ function buildWorld() {
   // gradas: el perfil de verdad (muro con publicidad, asientos en pendiente con público, muro trasero y cubierta en
   // voladizo sobre pilares), hecho de tramos que siguen la curva
   const STAND_COL = [0x2f5fb0, 0xc8102e, 0x8a9099, 0xe9e9ea, 0x1f8a5b, 0xf2c230];
+  // Gradas de Blender (PLAN-BLENDER.md, bloque 1): si están cargadas, cada tramo y los extremos salen de las piezas del
+  // kit; si no, el perfil de siempre. Estilo: «temporal» en los urbanos, «principal» la de enfrente de boxes y en el
+  // resto el del circuito (trackVisuals: «moderna» o «clasica»).
+  const standStyle = (main) => (street ? "temporal" : main ? "principal" : vis.gradas || "clasica");
+  const kitTramo = (st) => KIT_TPL.get(`gradas/${st}_tramo`) || null;
+  const kitExtremo = (st) => KIT_TPL.get(st === "temporal" ? "gradas/extremo_tubo" : "gradas/extremo_hormigon") || null;
+  const kitC = new THREE.Color(), kitSeat = new THREE.Color();
+  /**
+   * Pone una pieza del kit en el marco actual del propBuilder, entre x0 y x1 a lo largo de la pista (x0 > x1 la
+   * refleja), con fondo D y alto H (escala la de referencia) y el zócalo hasta y = -zoc. seat: color de la grada;
+   * cell: casilla de rótulo; uo: u del público para que siga de un tramo al siguiente; flipU: rótulo del lado derecho.
+   */
+  const kitPut = (tpl, x0, x1, D, H, zoc, lw, lm, seat, ci, cell, uo, flipU) => {
+    const sx = (x1 - x0) / tpl.L, sy = H / tpl.H, sz = D / tpl.D, sy0 = zoc / 2.5;
+    kitSeat.set(seat);
+    const X = [0, 0, 0], Y = [0, 0, 0], Z = [0, 0, 0];
+    for (let li = 0; li < 3; li++) {
+      const L = tpl.lv[li];
+      if (!L.K.length) continue;
+      const put = () => {
+        for (let t = 0; t < L.K.length; t++) {
+          for (let j = 0; j < 3; j++) {
+            const b = t * 9 + j * 3, yp = L.P[b + 1];
+            X[j] = x0 + L.P[b] * sx; Y[j] = yp < 0 ? yp * sy0 : yp * sy; Z[j] = -L.P[b + 2] * sz;
+          }
+          // normal del triángulo ya colocado, para proyectar los dibujos (en metros) en su plano
+          const ax = Y[1] - Y[0], ay = Z[1] - Z[0], bx = Y[2] - Y[0], by = Z[2] - Z[0];
+          const ux = X[1] - X[0], vx = X[2] - X[0];
+          const nx = ax * by - ay * bx, ny = ay * vx - ux * by, nz = ux * bx - ax * vx, nl = Math.hypot(nx, ny, nz) || 1;
+          const kind = L.K[t], pat = kind === 1 ? 1 : kind === 2 ? 4 : L.A[t];
+          const rot = L.R[t * 3], ry0 = L.R[t * 3 + 1], ry1 = L.R[t * 3 + 2];
+          const cl = kind === 2 ? (cell + (rot - 1) * 5) % 16 : ci;
+          for (let j = 0; j < 3; j++) {
+            let u, w;
+            if (kind === 1) { u = uo + X[j]; w = Y[j] / Math.max(0.25, Math.sqrt(Math.max(0, 1 - (ny / nl) ** 2))); }
+            else if (kind === 2) { const up = (L.P[t * 9 + j * 3] / tpl.L); u = flipU ? -up : up; w = (L.P[t * 9 + j * 3 + 1] - ry0) / Math.max(0.01, ry1 - ry0); }
+            else {
+              const a = Math.abs(nx / nl), b = Math.abs(ny / nl), c = Math.abs(nz / nl);
+              if (b >= a && b >= c) { u = uo + X[j]; w = Z[j]; } else if (c >= a) { u = uo + X[j]; w = Y[j]; } else { u = Z[j]; w = Y[j]; }
+            }
+            const col = kind === 1 || kind === 3 ? kitSeat : kitC.setRGB(L.C[t * 9 + j * 3], L.C[t * 9 + j * 3 + 1], L.C[t * 9 + j * 3 + 2]);
+            B.v(X[j], Y[j], Z[j], lw, lm, col, pat, cl, u, w);
+          }
+        }
+      };
+      if (li === 0) put(); else if (li === 1) B.near(put); else B.fine(put);
+    }
+  };
+  /** Banderas de los aficionados sobre el graderío de un tramo (de cerca, ondean en el sombreador). */
+  const fanFlags = (L2, D, H, lw, lm, Q) => B.near(() => {
+    for (let fq = 0; fq < 2; fq++) if (rnd2() < 0.55) {
+      const fx0 = (rnd2() * 2 - 1) * (L2 - 1.5), ff = 0.15 + rnd2() * 0.75, fz = 0.5 + ff * (D - 0.5), fy = 2.4 + ff * (H - 2.4), seed = Math.floor(rnd2() * 40);
+      B.box(fx0 - 0.03, fx0 + 0.03, fy, fy + 2.3, fz - 0.03, fz + 0.03, lw, lm, 0x333333);
+      B.quad(Q(fx0, fy + 1.5, fz, 0, 0), Q(fx0 + 1.3, fy + 1.5, fz, 1, 0), Q(fx0 + 1.3, fy + 2.3, fz, 1, 1), Q(fx0, fy + 2.3, fz, 0, 1), 0xffffff, 11, seed);
+    }
+  });
   const grandstand = (s0, s1, sg, D, H, ci) => {
     if (isBusy(sg, s0, s1)) return;
     const nS = Math.max(1, Math.round((s1 - s0) / 10)), L2 = (s1 - s0) / nS / 2 + 0.15, sl = Math.hypot(D - 0.5, H - 2.4), seat = STAND_COL[ci % STAND_COL.length];
@@ -3554,6 +3674,15 @@ function buildWorld() {
       const sc = s0 + (k + 0.5) * (s1 - s0) / nS, lm = run(sg, iOf(sc)) + 4.5, lw = T.SH - 0.08, uo = k * 2 * L2;
       if (tryAdd(() => {
         B.at(sc, sg);
+        const st = standStyle(ci === 0), tT = kitTramo(st);
+        if (tT) {
+          kitPut(tT, -L2, L2, D, H, 2.5, lw, lm, seat, ci, (ci * 5 + k) % 16, uo, sg > 0);
+          const tE = kitExtremo(st);
+          if (tE && k === 0) kitPut(tE, -L2 - tE.L, -L2, D, H, 2.5, lw, lm, seat, ci, 0, 0, sg > 0);
+          if (tE && k === nS - 1) kitPut(tE, L2 + tE.L, L2, D, H, 2.5, lw, lm, seat, ci, 0, 0, sg > 0);
+          fanFlags(L2, D, H, lw, lm, (x, y, z, u, v) => [x, y, z, lw, lm, u, v]);
+          return;
+        }
         B.box(-L2, L2, -2.5, 2.4, 0, 0.5, lw, lm, 0xd5d9de, { front: [9, 0], top: [9, 0] }, uo);
         B.near(() => B.panel(-L2, L2, 0.55, 2.15, -0.02, lw, lm, (ci * 5 + k) % 16, 0, 1));
         const Q = (x, y, z, u, v) => [x, y, z, lw, lm, u, v];
@@ -3599,6 +3728,15 @@ function buildWorld() {
     }
     if (ok) { busy[sg === PS ? 0 : 1].push([s0, s1]); standS.push([(s0 + s1) / 2, sg, s1 - s0]); }
   };
+  // la grada de OSM más cercana a la línea de meta (a menos de 300 m) es la principal
+  let osmMain = -1;
+  if (osmGradas) {
+    let bestD = 300 * 300;
+    osmGradas.forEach(([gx, gy], ci) => {
+      const d2 = (gx - T.cx - T.X[0]) ** 2 + (-(gy - T.cy) - T.Z[0]) ** 2;
+      if (d2 < bestD) { bestD = d2; osmMain = ci; }
+    });
+  }
   if (osmGradas) {
     // Gradas reales extraídas de OpenStreetMap: posición, longitud, profundidad y orientación exactas (ej. Red Bull Tribüne, Start/Ziel, Steiermark, T3, Mitte, T10)
     osmGradas.forEach(([gx, gy, glen, gdep, ang, gname], ci) => {
@@ -3646,11 +3784,19 @@ function buildWorld() {
       const nS = Math.max(2, Math.round(glen / 12)), segL = glen / nS, L2 = segL * 0.5 + 0.15, sl = Math.hypot(D - 0.5, H - 2.4);
       const lw = 1.15, lm = -W_REAL * lw;
       const covered = true;
+      const st = standStyle(ci === osmMain), tT = kitTramo(st), tE = kitExtremo(st);
       for (let k = 0; k < nS; k++) {
         const offX = (k + 0.5 - nS * 0.5) * segL, uo = k * segL;
         const sx0 = fx0 + ux * offX, sz0 = fz0 + uz * offX;
         const wy = terr(sx0 + bx * D * 0.35, sz0 + bz * D * 0.35, 0).h;
         B.atWorld(sx0, wy, sz0, ux, uz, bx, bz, sNear);
+        if (tT) {
+          kitPut(tT, -L2, L2, D, H, 4.5, lw, lm, seat, ci, (ci * 5 + k) % 16, uo, true);
+          if (tE && k === 0) kitPut(tE, -L2 - tE.L, -L2, D, H, 4.5, lw, lm, seat, ci, 0, 0, true);
+          if (tE && k === nS - 1) kitPut(tE, L2 + tE.L, L2, D, H, 4.5, lw, lm, seat, ci, 0, 0, true);
+          fanFlags(L2, D, H, lw, lm, (x, y, z, u, v) => [x, y, z, lw, lm, u, v]);
+          continue;
+        }
         B.box(-L2, L2, -4.5, 2.4, 0, 0.5, lw, lm, 0xd5d9de, { front: [9, 0], top: [9, 0] }, uo);
         B.near(() => B.panel(-L2, L2, 0.55, 2.15, -0.02, lw, lm, (ci * 5 + k) % 16, 0, 1));
         const Q = (x, y, z, u, v) => [x, y, z, lw, lm, u, v];

@@ -43,6 +43,7 @@ MATERIALES = {
     "PÚBLICO": ((0.55, 0.45, 0.6), 0.8, 0.0, 1.0, 0.0),
     "LUZ": ((1.0, 0.92, 0.75), 0.5, 0.0, 1.0, 2.5),
     "PANTALLA": ((0.05, 0.07, 0.10), 0.2, 0.0, 1.0, 0.4),
+    "ACENTO": ((0.18, 0.37, 0.69), 0.45, 0.1, 1.0, 0.0),
     # de fábrica
     "BLANCO": ((0.90, 0.90, 0.91), 0.4, 0.0, 1.0, 0.0),
     "GRIS": ((0.45, 0.46, 0.48), 0.6, 0.0, 1.0, 0.0),
@@ -89,6 +90,7 @@ def B(p):
 
 _contadores: dict[str, int] = {}
 _transformes: list[list] = []  # pila de grupos abiertos con `en`
+_detalle = [0]  # nivel de detalle de lo que se crea (atributo _LOD): 0 siempre, 1 de cerca, 2 de cerca y calidad alta
 
 
 def nueva_escena():
@@ -96,6 +98,7 @@ def nueva_escena():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     _contadores.clear()
     _transformes.clear()
+    _detalle[:] = [0]
     sc = bpy.context.scene
     sc.unit_settings.system = "METRIC"
     return sc
@@ -122,6 +125,18 @@ def en(pos=(0, 0, 0), giro=0.0):
         for o in lista:
             if o.parent is None:
                 o.matrix_world = m @ o.matrix_world
+
+
+@contextlib.contextmanager
+def detalle(nivel: int):
+    """Lo creado dentro lleva el atributo _LOD = nivel (0 siempre, 1 solo de cerca, 2 de cerca y con calidad 2-3).
+
+    Lo usan las piezas de circuito que entran por el propBuilder de map3d.ts, que ya sabe esconder cada nivel."""
+    _detalle.append(nivel)
+    try:
+        yield
+    finally:
+        _detalle.pop()
 
 
 # ------------------------------------------------------------------ materiales
@@ -177,6 +192,10 @@ def _fin(o, nombre, mat, bisel, pat):
         v = float(PAT[pat] if isinstance(pat, str) else pat)
         for d in a.data:
             d.value = v
+    if _detalle[-1]:
+        a = o.data.attributes.new("_LOD", "FLOAT", "POINT")
+        for d in a.data:
+            d.value = float(_detalle[-1])
     return _registra(o)
 
 
@@ -214,6 +233,40 @@ def esfera(radio, centro, mat="PLANTA", estira_y=1.0, nombre=None):
     o.scale = (1, 1, estira_y)
     bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
     return _fin(o, nombre, mat, 0, None)
+
+
+def cuad(p0, p1, p2, p3, mat="GRIS", pat=None, nombre=None):
+    """Cuadrilátero (una cara) con las cuatro esquinas en coordenadas del juego, en orden."""
+    import bmesh
+
+    me = bpy.data.meshes.new(nombre or "cuad")
+    bm = bmesh.new()
+    vs = [bm.verts.new(B(p)) for p in (p0, p1, p2, p3)]
+    bm.faces.new(vs)
+    bm.normal_update()
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new(nombre or "cuad", me)
+    bpy.context.scene.collection.objects.link(o)
+    return _fin(o, None, mat, 0, pat)
+
+
+def viga(a, b, grosor=0.2, mat="METAL", pat=None, alto=None, nombre=None):
+    """Viga de sección rectangular (grosor × alto) entre los puntos a y b (coordenadas del juego)."""
+    import bmesh
+
+    va, vb = B(a), B(b)
+    d = vb - va
+    L = d.length
+    if L < 1e-4:
+        return None
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(va + vb) / 2)
+    o = bpy.context.object
+    o.scale = (grosor, grosor if alto is None else alto, L)
+    o.rotation_mode = "QUATERNION"
+    o.rotation_quaternion = d.normalized().to_track_quat("Z", "Y")
+    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+    return _fin(o, nombre, mat, 0, pat)
 
 
 def paredes(ancho, fondo, alto=3.5, grosor=0.2, puertas=(), mat="BLANCO", suelo="SUELO_CLARO"):
@@ -391,7 +444,7 @@ def info_glb(ruta):
     }
 
 
-def exportar(grupo: str, clave: str, tipo: str, lo=False, provisional=False, enterrado=0.0, nota="", origen=""):
+def exportar(grupo: str, clave: str, tipo: str, lo=False, provisional=False, enterrado=0.0, nota="", origen="", datos=None):
     """Junta, exporta a .glb (Draco con gltf-transform) y devuelve la entrada del manifiesto.
 
     grupo: 'kit' (circuitos) o 'paddock'. clave: 'familia/pieza'. tipo: clave de PRESUPUESTO."""
@@ -437,6 +490,8 @@ def exportar(grupo: str, clave: str, tipo: str, lo=False, provisional=False, ent
         entrada["enterrado"] = enterrado
     if nota:
         entrada["nota"] = nota
+    if datos:
+        entrada["datos"] = datos  # medidas de referencia u otros datos que necesita quien coloca la pieza
     if origen:
         entrada["origen"] = origen  # "pie": el origen está en el pie de un mástil, no en el centro de la planta
     entrada["_ruta"] = destino
@@ -487,6 +542,15 @@ def muestra(entrada, grupo: str, clave: str, ancho=480, alto=300):
         if o.name == "NAV":
             o.hide_render = True
     (x0, y0, z0), (x1, y1, z1) = entrada["caja"]
+    # los módulos encadenables se enseñan de tres en tres, como quedan en el juego
+    if "SIG" in entrada.get("anclas", []) and sc.objects.get("pieza") is not None:
+        paso = (entrada.get("datos") or {}).get("L", x1 - x0)
+        p0 = sc.objects["pieza"]
+        for k in (1, 2):
+            cp = p0.copy()
+            sc.collection.objects.link(cp)
+            cp.location = B((paso * k, 0, 0))
+        x1 = x1 + 2 * paso
     c = Vector(((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2))
     r = max(0.5, Vector((x1 - x0, y1 - y0, z1 - z0)).length / 2)
     d = Vector((-0.75, 0.62, 1.0)).normalized()
@@ -494,7 +558,7 @@ def muestra(entrada, grupo: str, clave: str, ancho=480, alto=300):
     cam_d.lens = 35
     cam = bpy.data.objects.new("cam", cam_d)
     sc.collection.objects.link(cam)
-    dist = r / math.sin(math.radians(25)) * 0.95
+    dist = r / math.sin(math.radians(25)) * 1.05
     cam.location = B(tuple(c + d * dist))
     mira = B(tuple(c)) - cam.location
     cam.rotation_euler = mira.to_track_quat("-Z", "Y").to_euler()

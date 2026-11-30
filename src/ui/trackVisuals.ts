@@ -87,6 +87,8 @@ export interface TrackVisualProfile {
   barrier?: readonly [number, number];
   /** Estilo arquitectónico en circuitos urbanos. */
   urban?: UrbanStyle;
+  /** Estilo de las gradas hechas con Blender (PLAN-BLENDER.md): por defecto «temporal» en los urbanos y «clasica» en el resto. */
+  gradas?: "moderna" | "clasica" | "temporal";
   /** Torres de focos alrededor del trazado (carreras nocturnas o al atardecer). */
   floodlights?: boolean;
   /** Yates amarrados en puerto deportivo junto al trazado (Mónaco, Singapur, Yas Marina). */
@@ -135,6 +137,7 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
     forestCorridors: [[720, 1620], [2480, 3680]],
   },
   shanghai: {
+    gradas: "moderna",
     biome: "tropical",
     kerbs: [0xc21f24, 0xdeddd8],
     runoff: { mode: "asfalto", color: 0x414751, accent: 0xb02626, pattern: 1 },
@@ -155,6 +158,7 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
     forestCorridors: [[740, 2320], [3260, 4420]],
   },
   sepang: {
+    gradas: "moderna",
     biome: "tropical",
     kerbs: [0xc21f24, 0xdeddd8],
     runoff: { mode: "grava", color: 0xbda97c },
@@ -178,6 +182,7 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
 
   // ---- Oriente Medio ----
   bahrein: {
+    gradas: "moderna",
     biome: "desierto",
     kerbs: [0xc21e26, 0xdeddd8],
     runoff: { mode: "asfalto", color: 0x3b4048, accent: 0x2372a4, pattern: 1 },
@@ -189,6 +194,7 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
     floodlights: true,
   },
   lusail: {
+    gradas: "moderna",
     biome: "desierto",
     kerbs: [0x7d1636, 0xdeddd8],
     runoff: { mode: "asfalto", color: 0x41454d, accent: 0x7d1636, pattern: 1 },
@@ -202,6 +208,7 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
     floodlights: true,
   },
   yasmarina: {
+    gradas: "moderna",
     biome: "desierto",
     kerbs: [0x1284cf, 0xe0e2e6],
     runoff: { mode: "asfalto", color: 0x0e84d1, accent: 0x0b4c8a, pattern: 1 },
@@ -309,6 +316,7 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
     forestCorridors: [[1120, 2360], [2680, 4860]],
   },
   madrid: {
+    gradas: "moderna",
     biome: "seco",
     kerbs: [0xc21e26, 0xdeddd8],
     runoff: { mode: "asfalto", color: 0x444952, accent: 0xb62a24, pattern: 2 },
@@ -356,6 +364,7 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
     gravelZones: [[265, 690], [2600, 2816]],
   },
   austin: {
+    gradas: "moderna",
     biome: "seco",
     kerbs: [0xbe1e26, 0xdeddd8, 0x1b4ca0],
     runoff: { mode: "asfalto", color: 0x1d4e96, accent: 0xbe242a, pattern: 2 },
