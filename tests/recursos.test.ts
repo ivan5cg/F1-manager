@@ -52,3 +52,21 @@ test("cada PUERTA_ del paddock lleva a una pieza que existe o al exterior", () =
     }
   }
 });
+
+// Las piezas buenas que sustituyen a las provisionales mantienen la clave, las medidas y las anclas del bloque 0, para
+// que el paddock cambie de aspecto sin tocar su código (CONTRATO-RECURSOS.md).
+const DEL_BLOQUE_0: Record<string, { tam: number[]; anclas: string[] }> = {
+  "exterior/garaje_modulo": { tam: [10, 6.1, 20.05], anclas: ["COCHE_1", "COCHE_2", "PUERTA_garaje", "SIG"] },
+  "exterior/garaje_extremo_izq": { tam: [4, 6.6, 20.1], anclas: ["SIG"] },
+  "exterior/garaje_extremo_der": { tam: [4, 6.6, 20.1], anclas: [] },
+  "exterior/camion_equipo": { tam: [16.4, 4, 3.38], anclas: ["PUERTA_oficina_tecnica"] },
+};
+test("las piezas buenas del paddock mantienen las medidas y las anclas de las provisionales", () => {
+  const man = JSON.parse(readFileSync(join(ROOT, "public", "assets", "paddock", "manifest.json"), "utf8"));
+  for (const [clave, ref] of Object.entries(DEL_BLOQUE_0)) {
+    const e = man.piezas[clave];
+    assert.ok(e, `falta ${clave}`);
+    e.tam.forEach((v: number, k: number) => assert.ok(Math.abs(v - ref.tam[k]) <= 0.02, `${clave}: tam ${e.tam} (era ${ref.tam})`));
+    assert.deepEqual(e.anclas, ref.anclas, `${clave}: anclas`);
+  }
+});

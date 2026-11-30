@@ -63,7 +63,7 @@ Capturas de Spielberg, Barcelona, Mónaco, Las Vegas y Monza en vistas aérea, m
 |---|---|---|---|
 | 0. Infraestructura: librería, exportación, sombras precalculadas, muestras, comprobación, manifiestos y piezas provisionales | ✅ Hecho | M | `scripts/blender/kit.py`, `construye.py`, `comprueba.py`, `public/assets/kit/`, `public/assets/paddock/` |
 | 1. Gradas: tramos, extremos, tejados y estilos | ✅ Hecho | G | `scripts/blender/gradas.py`, `map3d.ts` |
-| 2. Edificio de boxes, torre de control y zona de equipos (compartido con el paddock) | ⏳ Pendiente | G | `scripts/blender/boxes.py`, `map3d.ts` |
+| 2. Edificio de boxes, torre de control y zona de equipos (compartido con el paddock) | ✅ Hecho | G | `scripts/blender/boxes.py`, `map3d.ts` |
 | 3. Edificios de ciudad por estilo | ⏳ Pendiente | G | `scripts/blender/ciudad.py`, `map3d.ts` (`cityMat` y manzanas) |
 | 4. Objetos de pista | ⏳ Pendiente | M | `scripts/blender/pista.py`, `map3d.ts`, `trackKit.ts` |
 | 5. Estructuras especiales | ⏳ Pendiente | M | túnel de Mónaco, puente de Suzuka, hotel de Yas Marina, noria |
@@ -73,13 +73,11 @@ Capturas de Spielberg, Barcelona, Mónaco, Las Vegas y Monza en vistas aérea, m
 
 | Bloque | Estado | Tamaño | Alcance |
 |---|---|---|---|
-| P1. Exterior del paddock | ⏳ Pendiente | G | `public/assets/paddock/exterior/` |
+| P1. Exterior del paddock | ⏳ Pendiente (ya están los garajes, sus extremos y el camión, del bloque 2) | G | `public/assets/paddock/exterior/` |
 | P2. Mobiliario arquitectónico | ⏳ Pendiente | M | `public/assets/paddock/muebles/` |
 | P3. Interiores completos | ⏳ Pendiente | G | `public/assets/paddock/interiores/` |
 | P4. Escenas de fuera de temporada | ⏳ Pendiente | G | `public/assets/paddock/escenas/` |
 
----|---|---|---|
-| — | — | — | — |
 
 ---
 
@@ -152,7 +150,34 @@ Objetivo: el cambio que más se nota en todas las vistas.
 
 **Hecho cuando** Spielberg, Monza, Mónaco y Yas Marina tienen gradas nuevas con capturas de antes y después, y no bajan los fps en q0 ni en q2.
 
-## Bloque 2 · Edificio de boxes, torre de control y zona de equipos (G)
+## Bloque 2 · Edificio de boxes, torre de control y zona de equipos (G) ✅
+
+**Hecho (30-11-2026).** Lo que hay:
+- `scripts/blender/boxes.py`, con 15 piezas:
+  - **Compartidas con el paddock** (la misma función hace las dos): el garaje (`paddock/exterior/garaje_modulo` y `kit/boxes/garaje`) y el camión con remolque (`paddock/exterior/camion_equipo` y `kit/boxes/camion`). Sustituyen a las provisionales con la misma clave, medidas y anclas, igual que los dos extremos de la fila de garajes del paddock (vestíbulo acristalado con la escalera). El paddock de Gemini cambia de aspecto sin tocar su código, y `tests/recursos.test.ts` comprueba que las medidas y anclas siguen siendo las del bloque 0.
+  - **Garaje:** portón abierto con el tambor de la persiana, interior en penumbra con el fondo del equipo (estanterías y luces del sombreador), pórtico con pantallas, estanterías y torres de neumáticos con su manta, cartel del equipo sobre la puerta y, al paddock, la puerta y las ventanas de las oficinas.
+  - **Solo circuitos** (`kit/boxes/`): tramo cerrado (persianas bajadas y cartel de marca), **planta moderna** (dos plantas de salas VIP, la de arriba con la cristalera inclinada hacia fuera, terraza volada y cubierta con el faldón del color del circuito), **planta clásica** (hormigón, ventana corrida, marquesina sobre la calle de boxes y azotea), **extremos** de los dos estilos con la escalera acristalada, **podio** volado sobre la calle de boxes, **torre de control** moderna (cabina de dirección de carrera con cristal inclinado) y clásica, y **motorhome** de dos plantas con terraza.
+- `map3d.ts`: si las piezas han llegado, la planta baja del edificio son los garajes (dos plazas por equipo si hay sitio, una por coche) y tramos cerrados de 10 m como mucho, con la planta alta del estilo del circuito encima, los extremos, el podio en el centro, la torre, los motorhomes y dos camiones por equipo. EQUIPO lleva el color de cada equipo y EQUIPO_2 su tono oscuro; el cartel del garaje, el del equipo. En los urbanos estrechos, el edificio se aplasta en fondo como antes. Si no llegan las piezas, sale lo de siempre.
+- `trackVisuals.ts`: campo `boxes` («moderna» o «clasica»). Por defecto, moderna donde las gradas lo son; además, moderna en Spielberg, Singapur, Bakú, Las Vegas y Miami.
+- **Arreglo del sombreador:** el dibujo 0 («liso») caía en la rama del cristal, así que todo lo liso salía como cristal oscuro sin su color. En las piezas de Blender lo liso va ahora como dibujo 17, que deja el color. Se nota también en las gradas del bloque 1: el faldón de la cubierta ya sale del color de la grada. El resto del decorado antiguo con dibujo 0 sigue igual (ver «Pendiente»).
+- **Coste** (triángulos del decorado, calidad 2):
+
+  | Circuito | Siempre (antes → después) | Total con el detalle de cerca (antes → después) |
+  |---|---|---|
+  | Spielberg | 17 666 → 19 702 (+12 %) | 53 732 → 67 342 (+25 %) |
+  | Barcelona | 20 004 → 20 608 (+3 %) | 60 682 → 72 570 (+20 %) |
+  | Mónaco | 10 258 → 13 020 (+27 %) | 30 410 → 40 778 (+34 %) |
+  | Yas Marina | 16 524 → 17 356 (+5 %) | 36 838 → 49 658 (+35 %) |
+
+  Sigue siendo una única llamada de dibujo (y otra para la sombra): todo entra por el `propBuilder`. El detalle de cerca solo se dibuja en los tramos cercanos a la cámara.
+- **Comprobado:** `npm run check`, `npm test` (98), `npx vite build`, `comprueba.py` (66 de 66) y `finde.ts` en Silverstone y Mónaco, que da idéntico salvo los tiempos de cálculo. Capturas de antes y después en Spielberg, Barcelona, Mónaco y Yas Marina: `docs/blender/capturas/boxes_antes_despues.webp` (vistas desde la grada de enfrente, desde la calle de boxes y desde el paddock) y `boxes_aereas.webp`.
+- **Pendiente:**
+  - medir los fps en el Android de referencia;
+  - el **centro de medios** no se ha hecho: no hay sitio para él en el decorado actual (irá con el exterior del paddock, P1);
+  - el resto del decorado antiguo con dibujo 0 también sale como cristal oscuro (por ejemplo, el puesto de cada equipo en el muro del pit-lane); corregirlo en el sombreador cambia el aspecto de mucho decorado y conviene hacerlo aparte, con sus capturas;
+  - el equipo que queda en el centro del edificio no lleva motorhome ni camiones, porque ahí están la torre y el helipuerto.
+
+Plan original del bloque:
 
 Las piezas son **las mismas que la fila de garajes del paddock**: se hacen una vez y valen para los dos sitios.
 

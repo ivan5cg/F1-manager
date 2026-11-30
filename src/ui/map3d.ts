@@ -51,18 +51,20 @@ export async function loadTrackEnv(id) {
   return env;
 }
 
-// ---- Piezas de Blender (PLAN-BLENDER.md, bloque 1). Las gradas entran por el propBuilder como triángulos, así que
-// heredan el público, los rótulos, el detalle por distancia, la escala de maqueta y las sombras del decorado de siempre.
-// KIT_TPL: clave del kit → plantilla { L, D, H (medidas de referencia), lv: [nivel 0, 1, 2] }, cada nivel con
-// P (9 floats por triángulo), C (color lineal, 9), K (tipo: 0 normal · 1 público · 2 rótulo · 3 acento), A (dibujo),
-// R (para los rótulos: número de rótulo y su franja de alturas [y0, y1]).
+// ---- Piezas de Blender (PLAN-BLENDER.md, bloques 1 y 2). Las gradas y el edificio de boxes entran por el propBuilder
+// como triángulos, así que heredan el público, los rótulos, el detalle por distancia, la escala de maqueta y las sombras
+// del decorado de siempre.
+// KIT_TPL: clave del kit → plantilla { L, D, H, zf (medidas de referencia y la z del frente), lv: [nivel 0, 1, 2] }, cada
+// nivel con P (9 floats por triángulo), C (color lineal, 9), K (tipo: 0 normal · 1 público · 2 rótulo · 3 acento ·
+// 4 equipo · 5 equipo oscuro), A (dibujo), R (para los rótulos: número de rótulo y su franja de alturas [y0, y1]) y
+// RX (su franja a lo ancho [x0, x1]).
 let KIT_TPL = new Map(), kitTplP = null;
 function loadKitTemplates() {
   if (!kitTplP) kitTplP = (async () => {
     try {
       const { cargaManifiesto, cargaPieza } = await import("./kit3d");
       const man = await cargaManifiesto("kit");
-      const claves = Object.keys(man?.piezas ?? {}).filter((k) => k.startsWith("gradas/"));
+      const claves = Object.keys(man?.piezas ?? {}).filter((k) => k.startsWith("gradas/") || k.startsWith("boxes/"));
       const out = new Map();
       await Promise.all(claves.map(async (k) => {
         const pz = await cargaPieza("kit", k);
@@ -76,14 +78,14 @@ function loadKitTemplates() {
 }
 function kitTemplate(root, e) {
   root.updateWorldMatrix(true, true);
-  const lv = [0, 1, 2].map(() => ({ P: [], C: [], K: [], A: [], R: [] })), v = new THREE.Vector3();
-  const rotY = new Map(); // franja de alturas de cada rótulo
+  const lv = [0, 1, 2].map(() => ({ P: [], C: [], K: [], A: [], R: [], RX: [] })), v = new THREE.Vector3();
+  const rotY = new Map(), rotX = new Map(); // franja de alturas y de anchos de cada rótulo
   const tris = [];
   root.traverse((o) => {
     if (!o.isMesh || o.name === "NAV") return;
     const g = o.geometry, pos = g.attributes.position, pat = g.attributes._pat, lod = g.attributes._lod, idx = g.index;
     const m = Array.isArray(o.material) ? o.material[0] : o.material, name = m?.name || "";
-    const kind = name === "PÚBLICO" ? 1 : name.startsWith("RÓTULO") ? 2 : name === "ACENTO" ? 3 : 0;
+    const kind = name === "PÚBLICO" ? 1 : name.startsWith("RÓTULO") ? 2 : name === "ACENTO" ? 3 : name === "EQUIPO" ? 4 : name === "EQUIPO_2" ? 5 : 0;
     const rot = kind === 2 ? parseInt(name.split("_")[1] || "1", 10) || 1 : 0;
     const n = idx ? idx.count : pos.count;
     for (let i = 0; i + 2 < n; i += 3) {
@@ -95,7 +97,10 @@ function kitTemplate(root, e) {
         P.push(v.x, v.y, v.z);
         if (lod) lvl = Math.max(lvl, Math.round(lod.getX(q)));
         if (pat) pt = Math.round(pat.getX(q));
-        if (rot) { const r = rotY.get(rot) || [1e9, -1e9]; r[0] = Math.min(r[0], v.y); r[1] = Math.max(r[1], v.y); rotY.set(rot, r); }
+        if (rot) {
+          const r = rotY.get(rot) || [1e9, -1e9]; r[0] = Math.min(r[0], v.y); r[1] = Math.max(r[1], v.y); rotY.set(rot, r);
+          const rx = rotX.get(rot) || [1e9, -1e9]; rx[0] = Math.min(rx[0], v.x); rx[1] = Math.max(rx[1], v.x); rotX.set(rot, rx);
+        }
       }
       tris.push({ P, lvl: Math.min(2, lvl), kind, pt, rot, c: m.color });
     }
@@ -105,11 +110,12 @@ function kitTemplate(root, e) {
     L.P.push(...t.P);
     for (let j = 0; j < 3; j++) L.C.push(t.c.r, t.c.g, t.c.b);
     L.K.push(t.kind); L.A.push(t.pt);
-    const r = t.rot ? rotY.get(t.rot) : null;
+    const r = t.rot ? rotY.get(t.rot) : null, rx = t.rot ? rotX.get(t.rot) : null;
     L.R.push(t.rot, r ? r[0] : 0, r ? r[1] : 1);
+    L.RX.push(rx ? rx[0] : 0, rx ? rx[1] : 1);
   }
   const d = e.datos || {};
-  return { L: d.L || 10, D: d.D || 14, H: d.H || 10, lv: lv.map((L) => ({ P: new Float32Array(L.P), C: new Float32Array(L.C), K: L.K, A: L.A, R: L.R })) };
+  return { L: d.L || 10, D: d.D || 14, H: d.H || 10, zf: d.zf || 0, lv: lv.map((L) => ({ P: new Float32Array(L.P), C: new Float32Array(L.C), K: L.K, A: L.A, R: L.R, RX: L.RX })) };
 }
 
 // Cachés compartidas entre sesiones (solo datos en CPU/plantillas; cada WebGLRenderer crea y libera sus propios recursos GPU)
@@ -2105,6 +2111,7 @@ vec3 signAt(float cell, vec2 uv){
   return textureLod(uSigns, t, lod).rgb;
 }`;
 // 0 liso · 1 público · 2 cristal · 3 garaje · 4 rótulo · 5 fachada clásica · 6 muro cortina · 7 celosía · 8 cubierta · 9 hormigón · 10 foco
+// (el 0 cae en la rama del cristal: lo liso de las piezas de Blender va como 17, que no entra en ninguna y deja su color)
 const PROP_FB = `
 float P = floor(vPat.x + 0.5), sd = floor(vPat.y + 0.5); vec2 uv = vPat.zw; // enteros: la interpolación no los mueve
 float px = fwidth(uv.x) + fwidth(uv.y);
@@ -2406,7 +2413,7 @@ if (P > 0.5 && P < 1.5) {
   }
 }
 // oclusión de contacto donde los muros, fachadas y pilares apoyan en el suelo
-if (P < 0.5 || (P > 4.5 && P < 6.5) || (P > 8.5 && P < 9.5) || (P > 14.5 && P < 16.5)) {
+if (P < 0.5 || (P > 4.5 && P < 6.5) || (P > 8.5 && P < 9.5) || (P > 14.5 && P < 16.5) || P > 16.5) {
   col *= mix(0.62, 1.0, smoothstep(-0.1, 1.8, vGroundY));
 }
 col *= 1.0 - 0.35 * texture2D(uCloud, vWXZ / (2.0 * uTexR) + 0.5).g;
@@ -3486,18 +3493,104 @@ function buildWorld() {
   let rs = 4321 + n; const rnd2 = () => ((rs = (rs * 1664525 + 1013904223) >>> 0) / 4294967296);
   // el detalle fino tira de otro azar: así lo de siempre sale igual que antes
   let rs3 = 977 + n; const rnd3 = () => ((rs3 = (rs3 * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const kitC = new THREE.Color(), kitSeat = new THREE.Color(), kitEq = new THREE.Color(), kitEq2 = new THREE.Color();
+  /**
+   * Pone una pieza del kit en el marco actual del propBuilder, entre x0 y x1 a lo largo de la pista (x0 > x1 la
+   * refleja), con fondo D y alto H (escala la de referencia) y el zócalo hasta y = -zoc. seat: color de la grada (y
+   * de lo que lleva ACENTO); cell: casilla del RÓTULO_1 (los demás rótulos, las siguientes de 5 en 5); uo: u del
+   * público para que siga de un tramo al siguiente; flipU: rótulo del lado derecho. eq: color de EQUIPO (EQUIPO_2
+   * es su tono oscuro); la z del frente de la pieza (zf en sus datos; las gradas lo tienen en 0) queda en z = zo.
+   */
+  const kitPut = (tpl, x0, x1, D, H, zoc, lw, lm, seat, ci, cell, uo, flipU, eq = 0xffffff, zo = 0) => {
+    const sx = (x1 - x0) / tpl.L, sy = H / tpl.H, sz = D / tpl.D, sy0 = zoc / 2.5, zf = tpl.zf;
+    kitSeat.set(seat); kitEq.set(eq); kitEq2.copy(kitEq).multiplyScalar(0.18).lerp(kitC.setRGB(0.012, 0.013, 0.016), 0.55);
+    const X = [0, 0, 0], Y = [0, 0, 0], Z = [0, 0, 0];
+    for (let li = 0; li < 3; li++) {
+      const L = tpl.lv[li];
+      if (!L.K.length) continue;
+      const put = () => {
+        for (let t = 0; t < L.K.length; t++) {
+          for (let j = 0; j < 3; j++) {
+            const b = t * 9 + j * 3, yp = L.P[b + 1];
+            X[j] = x0 + L.P[b] * sx; Y[j] = yp < 0 ? yp * sy0 : yp * sy; Z[j] = (zf - L.P[b + 2]) * sz + zo;
+          }
+          // normal del triángulo ya colocado, para proyectar los dibujos (en metros) en su plano
+          const ax = Y[1] - Y[0], ay = Z[1] - Z[0], bx = Y[2] - Y[0], by = Z[2] - Z[0];
+          const ux = X[1] - X[0], vx = X[2] - X[0];
+          const nx = ax * by - ay * bx, ny = ay * vx - ux * by, nz = ux * bx - ax * vx, nl = Math.hypot(nx, ny, nz) || 1;
+          const kind = L.K[t], pat = kind === 1 ? 1 : kind === 2 ? 4 : L.A[t] || 17; // 17: liso de verdad (ver PROP_FB)
+          const rot = L.R[t * 3], ry0 = L.R[t * 3 + 1], ry1 = L.R[t * 3 + 2];
+          const cl = kind === 2 ? (rot === 1 ? cell : (cell + (rot - 1) * 5) % 16) : ci;
+          for (let j = 0; j < 3; j++) {
+            let u, w;
+            if (kind === 1) { u = uo + X[j]; w = Y[j] / Math.max(0.25, Math.sqrt(Math.max(0, 1 - (ny / nl) ** 2))); }
+            else if (kind === 2) {
+              const rx0 = L.RX[t * 2], up = (L.P[t * 9 + j * 3] - rx0) / Math.max(0.01, L.RX[t * 2 + 1] - rx0);
+              u = flipU ? -up : up; w = (L.P[t * 9 + j * 3 + 1] - ry0) / Math.max(0.01, ry1 - ry0);
+            }
+            else {
+              const a = Math.abs(nx / nl), b = Math.abs(ny / nl), c = Math.abs(nz / nl);
+              if (b >= a && b >= c) { u = uo + X[j]; w = Z[j]; } else if (c >= a) { u = uo + X[j]; w = Y[j]; } else { u = Z[j]; w = Y[j]; }
+            }
+            const col = kind === 1 || kind === 3 ? kitSeat : kind === 4 ? kitEq : kind === 5 ? kitEq2 : kitC.setRGB(L.C[t * 9 + j * 3], L.C[t * 9 + j * 3 + 1], L.C[t * 9 + j * 3 + 2]);
+            B.v(X[j], Y[j], Z[j], lw, lm, col, pat, cl, u, w);
+          }
+        }
+      };
+      if (li === 0) put(); else if (li === 1) B.near(put); else B.fine(put);
+    }
+  };
   // garajes: uno por equipo, en la parte recta de la calle de boxes (donde para el coche: gaV)
   const gM = Math.min(100, laneLen * 0.25), sA = track.pit.entry + gM, sB = track.pit.entry + laneLen - gM, slot = (sB - sA) / TEAMS.length;
   gaV = new Map(TEAMS.map((tm, k) => [tm.id, (gM + (k + 0.5) * slot) / laneLen])); gSlot = slot; DBG.gaV = gaV;
   busy[0].push([track.pit.entry - 40, track.pit.entry + laneLen + 40]);
   const wallLw = 1.0 + (PIT_OFF - 0.55 - 1.0) * 0.5;
+  const pitAccent = vis.runoff.accent ?? vis.kerbs[0] ?? 0xc81e1e;
+  // Edificio de boxes de Blender (PLAN-BLENDER.md, bloque 2): si están cargadas, la planta baja son garajes y tramos
+  // cerrados del kit, con la planta alta del estilo del circuito encima, los extremos, el podio, la torre de control, los
+  // motorhomes y los camiones. Si no, lo de siempre.
+  const bSt = vis.boxes || (vis.gradas === "moderna" ? "moderna" : "clasica");
+  const KB = (k) => KIT_TPL.get(`boxes/${k}`) || null;
+  const kGar = KB("garaje"), kCer = KB("cerrado"), kPla = KB(`planta_${bSt}`), kExt = KB(bSt === "moderna" ? "extremo_moderno" : "extremo_clasico");
+  const kPod = KB("podio"), kTor = KB(`torre_${bSt}`), kMot = KB("motorhome"), kCam = KB("camion");
+  const kitBoxes = !!(kGar && kCer && kPla);
+  if (kitBoxes) {
+    // la fila: los garajes de cada equipo (dos plazas si hay sitio, una por coche) y tramos cerrados de 10 m como mucho
+    const Wg = Math.min(19, slot * 0.84), nG = Wg >= 15 ? 2 : 1, pcs = [];
+    const closed = (a, b) => { const nn = Math.max(1, Math.ceil((b - a) / 10 - 0.05)); for (let i = 0; i < nn; i++) pcs.push([a + (b - a) * i / nn, a + (b - a) * (i + 1) / nn, -1]); };
+    let cur = sA - 24;
+    TEAMS.forEach((tm, ti) => {
+      const g0 = sA + (ti + 0.5) * slot - Wg / 2;
+      if (g0 - cur > 0.3) closed(cur, g0);
+      for (let i = 0; i < nG; i++) pcs.push([g0 + Wg * i / nG, g0 + Wg * (i + 1) / nG, ti]);
+      cur = g0 + Wg;
+    });
+    closed(cur, sB + 24);
+    const mid = (sA + sB) / 2;
+    let kPd = 0;
+    pcs.forEach(([a, b], k) => { if (Math.abs((a + b) / 2 - mid) < Math.abs((pcs[kPd][0] + pcs[kPd][1]) / 2 - mid)) kPd = k; });
+    pcs.forEach(([a, b, ti], k) => {
+      const sc = (a + b) / 2, h = (b - a) / 2, lw = ramp(sc) * PIT_OFF + 1.35, x0 = -h - 0.04, x1 = h + 0.04, uo = a - sA + 24;
+      const tm = ti >= 0 ? TEAMS[ti] : null;
+      // si no cabe entero (urbanos), un edificio menos profundo (las piezas se aplastan en fondo, no en alto)
+      for (const D of [18, 10, 5]) if (tryAdd(() => {
+        B.at(sc, PS);
+        B.box(x0, x1, -3, -0.05, 0, D, lw, 0, 0xc9ced4, { front: [9, 0], top: [9, 0] }, uo); // zócalo
+        kitPut(tm ? kGar : kCer, x0, x1, D, kGar.H, 2.5, lw, 0, pitAccent, 0, tm ? SIGN_TEAM0 + ti : (Math.floor(uo / 30) * 5) % 16, uo, PS > 0, tm ? tm.color : 0xffffff);
+        kitPut(kPla, x0, x1, D, kPla.H, 2.5, lw, 0, pitAccent, 0, 0, uo, PS > 0);
+        if (kExt && k === 0) kitPut(kExt, x0 - kExt.L, x0, D, kExt.H, 2.5, lw, 0, pitAccent, 0, 0, 0, PS > 0);
+        if (kExt && k === pcs.length - 1) kitPut(kExt, x1 + kExt.L, x1, D, kExt.H, 2.5, lw, 0, pitAccent, 0, 0, 0, PS > 0);
+        if (kPod && D > 8 && k === kPd) kitPut(kPod, x0, x1, kPod.D, kPod.H, 2.5, lw, 0, pitAccent, 0, 3, uo, PS > 0);
+      }, 1.5, D === 5)) break;
+    });
+  }
   { const b0 = sA - 24, nSeg = Math.max(1, Math.round((sB - sA + 48) / 6)), segL = (sB - sA + 48) / nSeg;
     for (let k = 0; k < nSeg; k++) {
       const sc = b0 + (k + 0.5) * segL, lw = ramp(sc) * PIT_OFF + 1.35, x0 = -segL / 2 - 0.04, x1 = segL / 2 + 0.04, uo = sc - b0;
       const ti = Math.floor((sc - sA) / slot), tc = sA + (ti + 0.5) * slot, tm = ti >= 0 && ti < TEAMS.length ? TEAMS[ti] : null;
       const open = !!tm && Math.abs(sc - tc) < Math.min(9.5, slot * 0.42);
       // si no cabe entero (urbanos), un edificio menos profundo
-      for (const D of [18, 10, 5]) if (tryAdd(() => {
+      if (!kitBoxes) for (const D of [18, 10, 5]) if (tryAdd(() => {
         B.at(sc, PS);
         // planta baja: la puerta del garaje (o muro), con un pilar en cada junta
         if (open) {
@@ -3522,7 +3615,6 @@ function buildWorld() {
           B.box(x0, x1, 10.4, 10.7, 0.2, D, lw, 0, 0xcfd3d8, { front: [9, 0], top: [9, 0] }, uo);
           B.box(x0, x1, 10.7, 14, 2.6, D, lw, 0, 0xffffff, { front: [2, k % 5 + 3], back: [9, 0], top: [9, 0] }, uo);
         }
-        const pitAccent = vis.runoff.accent ?? vis.kerbs[0] ?? 0xc81e1e;
         B.box(x0 - 0.05, x1 + 0.05, hT, hT + 0.55, -2.0, D + 1.5, lw, 0, 0xdce1e8, { front: [9, 0], top: [8, 0] }, uo);
         // Franja de color del circuito en alero delantero y trasero + costillas estructurales en cubierta (legible desde vista aérea)
         B.box(x0 - 0.05, x1 + 0.05, hT + 0.05, hT + 0.85, -2.18, -1.75, lw, 0, pitAccent, { front: [0, 0], top: [0, 0] }, uo);
@@ -3554,7 +3646,21 @@ function buildWorld() {
         B.box(-3.5, 3.5, 2.3, 2.6, -1.3, 1.4, wallLw, 0, tm.color, { front: [9, 0] });
       }));
       // motorhome moderno de 2 plantas y camión tráiler del equipo en el paddock, detrás de su garaje
-      if (open && Math.abs(sc - tc) < segL * 0.55) {
+      if (open && Math.abs(sc - tc) < segL * 0.55 && kMot) {
+        // las de Blender: el motorhome mirando a los garajes y dos camiones con el cartel del equipo hacia la pista (el
+        // equipo de en medio no los lleva: ahí están la torre de control y el helipuerto)
+        if (kTor && Math.abs(tc - (sA + sB) / 2) < 17) continue;
+        tryAdd(() => {
+          B.at(tc, PS);
+          B.box(-6.8, 6.8, -3, -0.05, 24.2, 33.6, lw, 0, 0xc9ced4, { front: [9, 0], top: [9, 0] });
+          kitPut(kMot, 0, kMot.L, kMot.D, kMot.H, 2.5, lw, 0, pitAccent, 0, SIGN_TEAM0 + ti, 0, PS > 0, tm.color, 28.9);
+        });
+        const k = Math.min(1, slot * 0.9 / kCam.L);
+        if (!street && kCam) for (const zo of [40, 44.6]) tryAdd(() => {
+          B.at(tc, PS);
+          kitPut(kCam, 0, kCam.L * k, kCam.D, kCam.H, 2.5, lw, 0, pitAccent, 0, SIGN_TEAM0 + ti, 0, PS > 0, tm.color, zo);
+        });
+      } else if (open && Math.abs(sc - tc) < segL * 0.55) {
         tryAdd(() => {
           B.at(tc, PS);
           B.box(-6.8, 6.8, -3, 3.4, 24, 33.5, lw, 0, tm.color, { front: [0, 0], top: [9, 0] });
@@ -3580,6 +3686,17 @@ function buildWorld() {
     const sc = (sA + sB) / 2, lw = ramp(sc) * PIT_OFF + 1.35;
     tryAdd(() => {
       B.at(sc, PS);
+      if (kTor) {
+        B.box(-4, 4, -3, -0.05, 22, 30, lw, 0, 0xc9ced4, { front: [9, 0], top: [9, 0] });
+        kitPut(kTor, 0, kTor.L, kTor.D, kTor.H, 2.5, lw, 0, pitAccent, 0, 3, 0, PS > 0, 0xffffff, 26);
+        if (!street) {
+          B.box(-8.5, 8.5, -2.5, 0.25, 36.5, 53.5, lw, 0, 0x383e46, { front: [9, 0], top: [9, 0] });
+          B.box(-3.0, -2.0, 0.26, 0.34, 41.5, 48.5, lw, 0, 0xf0c420, { top: [0, 0] });
+          B.box(2.0, 3.0, 0.26, 0.34, 41.5, 48.5, lw, 0, 0xf0c420, { top: [0, 0] });
+          B.box(-2.0, 2.0, 0.26, 0.34, 44.5, 45.5, lw, 0, 0xf0c420, { top: [0, 0] });
+        }
+        return;
+      }
       B.box(-5, 5, -3, 24, 21, 31, lw, 0, 0xe4e7ea, { front: [9, 0], top: [9, 0] });
       B.near(() => B.panel(-4.6, 4.6, 19.8, 22.6, 20.95, lw, 0, 3, 0, 1.6));
       B.box(-6.5, 6.5, 24, 29, 19.5, 32.5, lw, 0, 0xffffff, { front: [2, 3], top: [9, 0] });
@@ -3616,48 +3733,6 @@ function buildWorld() {
   const standStyle = (main) => (street ? "temporal" : main ? "principal" : vis.gradas || "clasica");
   const kitTramo = (st) => KIT_TPL.get(`gradas/${st}_tramo`) || null;
   const kitExtremo = (st) => KIT_TPL.get(st === "temporal" ? "gradas/extremo_tubo" : "gradas/extremo_hormigon") || null;
-  const kitC = new THREE.Color(), kitSeat = new THREE.Color();
-  /**
-   * Pone una pieza del kit en el marco actual del propBuilder, entre x0 y x1 a lo largo de la pista (x0 > x1 la
-   * refleja), con fondo D y alto H (escala la de referencia) y el zócalo hasta y = -zoc. seat: color de la grada;
-   * cell: casilla de rótulo; uo: u del público para que siga de un tramo al siguiente; flipU: rótulo del lado derecho.
-   */
-  const kitPut = (tpl, x0, x1, D, H, zoc, lw, lm, seat, ci, cell, uo, flipU) => {
-    const sx = (x1 - x0) / tpl.L, sy = H / tpl.H, sz = D / tpl.D, sy0 = zoc / 2.5;
-    kitSeat.set(seat);
-    const X = [0, 0, 0], Y = [0, 0, 0], Z = [0, 0, 0];
-    for (let li = 0; li < 3; li++) {
-      const L = tpl.lv[li];
-      if (!L.K.length) continue;
-      const put = () => {
-        for (let t = 0; t < L.K.length; t++) {
-          for (let j = 0; j < 3; j++) {
-            const b = t * 9 + j * 3, yp = L.P[b + 1];
-            X[j] = x0 + L.P[b] * sx; Y[j] = yp < 0 ? yp * sy0 : yp * sy; Z[j] = -L.P[b + 2] * sz;
-          }
-          // normal del triángulo ya colocado, para proyectar los dibujos (en metros) en su plano
-          const ax = Y[1] - Y[0], ay = Z[1] - Z[0], bx = Y[2] - Y[0], by = Z[2] - Z[0];
-          const ux = X[1] - X[0], vx = X[2] - X[0];
-          const nx = ax * by - ay * bx, ny = ay * vx - ux * by, nz = ux * bx - ax * vx, nl = Math.hypot(nx, ny, nz) || 1;
-          const kind = L.K[t], pat = kind === 1 ? 1 : kind === 2 ? 4 : L.A[t];
-          const rot = L.R[t * 3], ry0 = L.R[t * 3 + 1], ry1 = L.R[t * 3 + 2];
-          const cl = kind === 2 ? (cell + (rot - 1) * 5) % 16 : ci;
-          for (let j = 0; j < 3; j++) {
-            let u, w;
-            if (kind === 1) { u = uo + X[j]; w = Y[j] / Math.max(0.25, Math.sqrt(Math.max(0, 1 - (ny / nl) ** 2))); }
-            else if (kind === 2) { const up = (L.P[t * 9 + j * 3] / tpl.L); u = flipU ? -up : up; w = (L.P[t * 9 + j * 3 + 1] - ry0) / Math.max(0.01, ry1 - ry0); }
-            else {
-              const a = Math.abs(nx / nl), b = Math.abs(ny / nl), c = Math.abs(nz / nl);
-              if (b >= a && b >= c) { u = uo + X[j]; w = Z[j]; } else if (c >= a) { u = uo + X[j]; w = Y[j]; } else { u = Z[j]; w = Y[j]; }
-            }
-            const col = kind === 1 || kind === 3 ? kitSeat : kitC.setRGB(L.C[t * 9 + j * 3], L.C[t * 9 + j * 3 + 1], L.C[t * 9 + j * 3 + 2]);
-            B.v(X[j], Y[j], Z[j], lw, lm, col, pat, cl, u, w);
-          }
-        }
-      };
-      if (li === 0) put(); else if (li === 1) B.near(put); else B.fine(put);
-    }
-  };
   /** Banderas de los aficionados sobre el graderío de un tramo (de cerca, ondean en el sombreador). */
   const fanFlags = (L2, D, H, lw, lm, Q) => B.near(() => {
     for (let fq = 0; fq < 2; fq++) if (rnd2() < 0.55) {

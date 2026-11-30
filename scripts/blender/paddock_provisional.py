@@ -171,36 +171,8 @@ for _n, _f in MUEBLES.items():
 # =====================================================================================================
 
 
-@pieza("paddock", "exterior/garaje_modulo", "modulo", **P)
-def garaje_modulo():
-    """Una plaza de equipo: 10 m de ancho (x de 0 a 10), frente (+z) a la calle de boxes, fondo al paddock."""
-    caja((10, 0.1, 20), base=(5, -0.1, 0), mat="SUELO_CLARO")
-    caja((0.3, 6, 20), base=(0.15, 0, 0), mat="BLANCO")
-    caja((0.3, 6, 20), base=(9.85, 0, 0), mat="BLANCO")
-    caja((10, 0.6, 20), base=(5, 5.4, 0), mat="BLANCO")
-    caja((10, 1.0, 0.3), base=(5, 4.4, 9.85), mat="EQUIPO")
-    caja((5, 0.8, 0.05), base=(5, 4.5, 10.03), mat="RÓTULO_1")
-    caja((10, 6, 0.3), base=(5, 0, -9.85), mat="BLANCO")
-    caja((9.4, 3.0, 0.2), base=(5, 0, -9.5), mat="EQUIPO_2")
-    ancla("COCHE", (3, 0, 4), mira=(3, 0, 10))
-    ancla("COCHE", (7, 0, 4), mira=(7, 0, 10))
-    ancla("PUERTA_garaje", (5, 0, -10.2), mira=(5, 0, -12))
-    ancla("SIG", (10, 0, 0))
-
-
-@pieza("paddock", "exterior/garaje_extremo_izq", "modulo", **P)
-def garaje_extremo_izq():
-    """Cierre izquierdo de la fila (x de 0 a 4): se coloca antes del primer garaje."""
-    caja((4, 6.6, 20), base=(2, 0, 0), mat="BLANCO")
-    caja((4, 0.8, 0.1), base=(2, 4.5, 10.05), mat="GRIS_OSCURO")
-    ancla("SIG", (4, 0, 0))
-
-
-@pieza("paddock", "exterior/garaje_extremo_der", "modulo", **P)
-def garaje_extremo_der():
-    """Cierre derecho de la fila (x de 0 a 4): se coloca en el SIG del último garaje."""
-    caja((4, 6.6, 20), base=(2, 0, 0), mat="BLANCO")
-    caja((4, 0.8, 0.1), base=(2, 4.5, 10.05), mat="GRIS_OSCURO")
+# La fila de garajes (garaje_modulo y sus extremos) y el camión del equipo ya son las piezas buenas del
+# bloque 2: están en boxes.py.
 
 
 def _hospitality(ancho, fondo, plantas, alto_planta=3.6):
@@ -266,23 +238,6 @@ def direccion_carrera_ext():
 def centro_medico():
     caja((10, 4, 8), base=(0, 0, 0), mat="BLANCO")
     caja((3, 0.6, 0.06), base=(0, 3.0, 4.04), mat="RÓTULO_1")
-
-
-@pieza("paddock", "exterior/camion_equipo", "edificio", **P)
-def camion_equipo():
-    """Cabeza tractora y remolque (16,5 × 2,55 × 4 m) en el color del equipo; el lado largo (+z) da al paseo.
-
-    Dentro del remolque está la oficina técnica (PUERTA_oficina_tecnica)."""
-    caja((13.6, 2.9, 2.55), base=(-1.4, 1.1, 0), mat="EQUIPO")
-    caja((13.6, 0.4, 2.55), base=(-1.4, 0.7, 0), mat="GRIS_OSCURO")
-    caja((6, 0.7, 0.04), base=(-1.4, 2.4, 1.29), mat="RÓTULO_1")
-    caja((2.6, 2.9, 2.5), base=(6.9, 0.9, 0), mat="EQUIPO_2")
-    caja((2.4, 1.0, 0.04), base=(6.9, 2.6, 1.26), mat="CRISTAL")
-    for x in (-6.5, -5.2, -3.9, 5.5, 7.5):
-        for z in (-1.0, 1.0):
-            cilindro(0.5, 0.35, base=(x, 0.5, z * 1.0), mat="NEGRO", tumbado="z")
-    caja((1.0, 0.8, 0.8), base=(-3.0, 0, 1.7), mat="METAL")
-    ancla("PUERTA_oficina_tecnica", (-3.0, 0, 2.6), mira=(-3.0, 0, 5))
 
 
 @pieza("paddock", "exterior/carpa", "edificio", **P)
