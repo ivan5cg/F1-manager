@@ -1,4 +1,5 @@
 import "./style.css";
+import "./salas/salas.css";
 
 // tema visual (las fichas de color están en style.css)
 document.documentElement.dataset.tema = "grafito";
