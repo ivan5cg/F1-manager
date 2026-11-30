@@ -2,24 +2,33 @@
 // Permite probar cámara estilo Los Sims, navegación A* tocando el suelo y prueba de carga
 // con 1 / 12 / 25 / 40 personajes animados en calidades q0 / q1 / q2.
 import { esc, setBack } from "../ui/common";
+import type { SalaId } from "../ui/salas/comun";
 import type { CalidadPaddock, ControlEscena, EquipoPaddock, MetricasPaddock } from "./escena";
 import type { AnimacionPersonaje } from "./personajes";
+import type { PuertaMundo } from "./mundo";
+import type { AvisoSala3D } from "./interaccion";
 
 export interface OpcionesPruebaPaddock {
   equipos: EquipoPaddock[];
   equipoJugador: string;
+  ordenConstructores?: string[];
   titulo?: string;
   hora?: "dia" | "tarde" | "noche";
   onVolver: () => void;
   /** Barra rápida opcional en la parte inferior (cuando se abre desde un fin de semana). */
   barraHtml?: () => string;
-  wireBarra?: (host: HTMLElement) => void;
+  wireBarra?: (host: HTMLElement, onRefresh?: () => void) => void;
+  /** Avisos en vivo para los rótulos flotantes de las 7 salas. */
+  obtenerAvisos?: () => Partial<Record<SalaId, AvisoSala3D>>;
+  /** Abre la sala correspondiente al llegar a una puerta (devuelve el elemento de la hoja para detectar su cierre). */
+  onAbrirSala?: (sala: SalaId, seccion?: string, onClose?: () => void) => void;
 }
 
 /** Abre la vista 3D del paddock (carga Three.js bajo demanda) y devuelve una función para cerrarla. */
 export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<() => void> {
   const root = document.getElementById("app")!;
   const conBarra = !!(opts.barraHtml && opts.wireBarra);
+  const modoJuego = !!opts.onAbrirSala;
 
   root.innerHTML = `
   <div class="pdk-screen${conBarra ? " with-qbar" : ""}" id="pdk-root">
@@ -28,14 +37,15 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
         <div class="small dim">Cargando paddock 3D…</div>
       </div>
     </div>
+    <div class="pdk-pins" id="pdk-pins"></div>
     <div class="pdk-top">
       <button id="pdk-back">← 2D</button>
       <div class="pdk-title">${esc(opts.titulo ?? "Paddock 3D · Prueba técnica")}</div>
       <button id="pdk-roles" title="Muestra de los 9 roles y animaciones">Roles</button>
       <button id="pdk-center" title="Centrar en tu avatar">◎</button>
-      <button id="pdk-toggle" class="on" title="Mostrar u ocultar métricas">FPS</button>
+      <button id="pdk-toggle"${modoJuego ? "" : ' class="on"'} title="Mostrar u ocultar métricas">FPS</button>
     </div>
-    <div class="pdk-bench" id="pdk-bench">
+    <div class="pdk-bench" id="pdk-bench"${modoJuego ? " hidden" : ""}>
       <div class="pdk-stats" id="pdk-stats">
         <div class="pdk-stat"><span>FPS</span><b id="st-fps">—</b></div>
         <div class="pdk-stat"><span>Mín</span><b id="st-min">—</b></div>
@@ -73,7 +83,8 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
         </div>
       </div>
     </div>
-    <div class="pdk-hint"><span>Toca el suelo para andar · Arrastra para mover · Pellizca para zoom</span></div>
+    <div class="pdk-toast" id="pdk-toast" hidden></div>
+    <div class="pdk-hint"><span>Toca un sitio o el suelo para andar · Doble toque en un rótulo para abrir al instante</span></div>
     ${conBarra ? `<div id="pdk-qbar"></div>` : ""}
   </div>`;
 
@@ -138,14 +149,41 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
     elMem.textContent = m.memoriaMb !== null ? `${m.memoriaMb} MB` : `${m.piezasCargadas}/${m.piezasTotal} p.`;
   };
 
+  const toastEl = document.getElementById("pdk-toast")!;
+  let toastTimer: number | null = null;
+  const mostrarAviso = (texto: string) => {
+    toastEl.textContent = texto;
+    toastEl.hidden = false;
+    if (toastTimer !== null) window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => { toastEl.hidden = true; }, 2600);
+  };
+
+  const pinsEl = document.getElementById("pdk-pins")!;
+
   ctrl = mod.crearEscenaPaddock({
     contenedor: stage,
+    capaRotulos: pinsEl,
     equipos: opts.equipos,
     equipoJugador: opts.equipoJugador,
+    ordenConstructores: opts.ordenConstructores,
     calidadInicial: 2,
     cantidadInicial: 40,
     hora: opts.hora ?? "dia",
     onMetricas: pintarMetricas,
+    obtenerAvisos: opts.obtenerAvisos,
+    onAviso: mostrarAviso,
+    onAbrirPuerta: (puerta: PuertaMundo) => {
+      if (!puerta.sala) return;
+      if (opts.onAbrirSala) {
+        opts.onAbrirSala(puerta.sala, puerta.seccion, () => {
+          ctrl?.alCerrarSala();
+          ctrl?.refrescarAvisos();
+        });
+      } else {
+        mostrarAviso(`Puerta: ${puerta.etiqueta} (entra desde un fin de semana para abrir la sala)`);
+        ctrl?.alCerrarSala();
+      }
+    },
   });
 
   document.getElementById("pdk-center")!.onclick = () => ctrl?.centrarAvatar();

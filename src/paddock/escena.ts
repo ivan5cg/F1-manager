@@ -4,9 +4,17 @@
 // y telemetría en vivo para la prueba de carga con hasta 40 personajes animados.
 import * as THREE from "three";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
-import { cargaPieza, clonaPieza, pintaEquipo, ancla } from "../ui/kit3d";
-import { crearRejilla, bloquearCaja, bloquearPieza, type RejillaNav, type Punto2D } from "./navegacion";
+import type { SalaId } from "../ui/salas/comun";
+import { crearRejilla, bloquearCaja, type RejillaNav, type Punto2D } from "./navegacion";
 import { GestorPersonajes, TODOS_LOS_ROLES, type AnimacionPersonaje, type PersonajeInstancia, type RolPersonaje } from "./personajes";
+import {
+  construirPlanoRecinto,
+  bloquearRecintoEnRejilla,
+  montarRecinto3D,
+  type PuertaMundo,
+  type RecintoMontado,
+} from "./mundo";
+import { crearInteraccionPaddock, type AvisoSala3D, type ControlInteraccion } from "./interaccion";
 
 export type CalidadPaddock = 0 | 1 | 2;
 
@@ -40,12 +48,17 @@ export interface MetricasPaddock {
 
 export interface OpcionesEscena {
   contenedor: HTMLElement;
+  capaRotulos?: HTMLElement;
   equipos: EquipoPaddock[];
   equipoJugador: string;
+  ordenConstructores?: string[];
   calidadInicial?: CalidadPaddock;
   cantidadInicial?: number;
   hora?: "dia" | "tarde" | "noche";
   onMetricas?: (m: MetricasPaddock) => void;
+  obtenerAvisos?: () => Partial<Record<SalaId, AvisoSala3D>>;
+  onAbrirPuerta?: (puerta: PuertaMundo) => void;
+  onAviso?: (texto: string) => void;
 }
 
 export interface ControlEscena {
@@ -55,6 +68,8 @@ export interface ControlEscena {
   irA(destino: Punto2D): Punto2D[];
   fijarModoMuestra(on: boolean, anim?: AnimacionPersonaje): void;
   fijarAnimacionMuestra(anim: AnimacionPersonaje): void;
+  refrescarAvisos(): void;
+  alCerrarSala(): void;
   estado(): { calidad: CalidadPaddock; cantidad: number; seguir: boolean; avatar: Punto2D };
   dispose(): void;
 }
@@ -132,104 +147,6 @@ function texturaSuelo(): THREE.CanvasTexture {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
   return tex;
-}
-
-interface ColocacionPieza {
-  clave: string;
-  x: number;
-  z: number;
-  rotY: number;
-  color?: string;
-  color2?: string;
-  /** Caja provisional síncrona (metros locales) para bloquear A* al instante antes de cargar el .glb. */
-  cajaFallback: [[number, number, number], [number, number, number]];
-}
-
-/** Disposición de prueba del recinto de 250 × 120 m usando las piezas provisionales de public/assets/paddock/. */
-function planoDePrueba(equipos: EquipoPaddock[]): ColocacionPieza[] {
-  const out: ColocacionPieza[] = [];
-  const list = equipos.length ? equipos : [{ id: "muro", nombre: "Equipo", color: "#e3261c", color2: "#f4f4f4" }];
-
-  // 1. Fila de garajes al norte (z = -38, fachada mirando a +Z hacia la plaza)
-  const nGarajes = Math.min(11, list.length);
-  const xIni = -(4 + nGarajes * 10 + 4) / 2;
-  out.push({ clave: "exterior/garaje_extremo_izq", x: xIni, z: -38, rotY: 0, cajaFallback: [[0, 0, -10], [4, 6.6, 10.1]] });
-  for (let i = 0; i < nGarajes; i++) {
-    const eq = list[i];
-    out.push({
-      clave: "exterior/garaje_modulo",
-      x: xIni + 4 + i * 10,
-      z: -38,
-      rotY: 0,
-      color: eq.color,
-      color2: eq.color2 ?? "#f4f4f4",
-      cajaFallback: [[0, -0.1, -10], [10, 6, 10.05]],
-    });
-  }
-  out.push({ clave: "exterior/garaje_extremo_der", x: xIni + 4 + nGarajes * 10, z: -38, rotY: 0, cajaFallback: [[0, 0, -10], [4, 6.6, 10.1]] });
-
-  // 2. Dirección de carrera (oeste de los garajes) y centro médico (este de los garajes)
-  out.push({ clave: "exterior/direccion_carrera", x: xIni - 12, z: -38, rotY: 0, cajaFallback: [[-5.7, 0, -5.7], [5.7, 13.6, 5.7]] });
-  out.push({ clave: "exterior/centro_medico", x: xIni + 4 + nGarajes * 10 + 14, z: -38, rotY: 0, cajaFallback: [[-5, 0, -4], [5, 4, 4.07]] });
-
-  // 3. Sala de prensa al oeste de la plaza (mirando a +X)
-  out.push({ clave: "exterior/sala_prensa", x: -92, z: -4, rotY: Math.PI / 2, cajaFallback: [[-7.15, 0, -5.15], [7.15, 5.5, 5.15]] });
-
-  // 4. Fila de hospitalities al sur (z = +26, rotadas π para mirar al norte hacia la plaza)
-  const hospSpots: { x: number; clave: string; caja: [[number, number, number], [number, number, number]] }[] = [
-    { x: -78, clave: "exterior/hospitality_mediana", caja: [[-9.83, 0, -4.65], [9.83, 7.5, 5.9]] },
-    { x: -42, clave: "exterior/hospitality_grande", caja: [[-12.83, 0, -6.15], [12.83, 11.1, 7.4]] },
-    { x: 0, clave: "exterior/hospitality_grande", caja: [[-12.83, 0, -6.15], [12.83, 11.1, 7.4]] },
-    { x: 42, clave: "exterior/hospitality_mediana", caja: [[-9.83, 0, -4.65], [9.83, 7.5, 5.9]] },
-    { x: 76, clave: "exterior/hospitality_pequena", caja: [[-7.83, 0, -4.15], [7.83, 4.05, 5.4]] },
-  ];
-  hospSpots.forEach((h, i) => {
-    const eq = list[i % list.length];
-    out.push({ clave: h.clave, x: h.x, z: 26, rotY: Math.PI, color: eq.color, color2: eq.color2, cajaFallback: h.caja });
-  });
-
-  // 5. Camiones de equipo (oficina técnica) al fondo sur (z = +46)
-  for (let i = 0; i < 4; i++) {
-    const eq = list[(i + 5) % list.length];
-    out.push({
-      clave: "exterior/camion_equipo",
-      x: -66 + i * 44,
-      z: 46,
-      rotY: Math.PI,
-      color: eq.color,
-      color2: eq.color2 ?? "#f4f4f4",
-      cajaFallback: [[-8.2, 0, -1.27], [8.2, 4, 2.1]],
-    });
-  }
-
-  // 6. Plaza central: pantalla de cronometraje, tablón, quiosco, bancos, farolas y torniquetes
-  out.push({ clave: "exterior/pantalla_crono", x: -16, z: -8, rotY: 0.25, cajaFallback: [[-1.5, 0, -0.15], [1.5, 3.8, 0.16]] });
-  out.push({ clave: "exterior/tablon", x: 16, z: -8, rotY: -0.25, cajaFallback: [[-1.5, 0, -0.05], [1.5, 2.4, 0.05]] });
-  out.push({ clave: "exterior/quiosco", x: 38, z: -2, rotY: -Math.PI / 2, color2: "#ffd84a", cajaFallback: [[-1.8, 0, -1.8], [1.8, 2.8, 1.8]] });
-  for (const bx of [-24, -8, 8, 24]) {
-    out.push({ clave: "exterior/banco", x: bx, z: 10, rotY: Math.PI, cajaFallback: [[-1, 0, -0.22], [1, 0.5, 0.22]] });
-  }
-  for (const fx of [-55, -25, 25, 55]) {
-    out.push({ clave: "exterior/farola", x: fx, z: -20, rotY: 0, cajaFallback: [[-0.3, 0, -0.08], [0.3, 5.15, 0.35]] });
-  }
-  out.push({ clave: "exterior/torniquetes", x: 0, z: 54, rotY: Math.PI, cajaFallback: [[-3.1, 0, -0.6], [3.1, 2.9, 0.6]] });
-
-  return out;
-}
-
-/** Construye una caja sencilla de respaldo cuando una pieza .glb no está disponible. */
-function cajaRespaldo(caja: [[number, number, number], [number, number, number]], color?: string): THREE.Mesh {
-  const [lo, hi] = caja;
-  const sx = Math.max(0.2, hi[0] - lo[0]);
-  const sy = Math.max(0.2, hi[1] - lo[1]);
-  const sz = Math.max(0.2, hi[2] - lo[2]);
-  const geo = new THREE.BoxGeometry(sx, sy, sz);
-  const mat = new THREE.MeshStandardMaterial({ color: color ?? "#6c7380", roughness: 0.78, metalness: 0.12 });
-  const m = new THREE.Mesh(geo, mat);
-  m.position.set((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2);
-  m.castShadow = true;
-  m.receiveShadow = true;
-  return m;
 }
 
 /** Monta la escena 3D interactiva del paddock en `opts.contenedor`. */
@@ -323,89 +240,52 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   suelo.name = "paddock_suelo";
   scene.add(suelo);
 
-  // Perímetro discreto para delimitar los 250 × 120 m
+  // Perímetro discreto en 1 solo InstancedMesh (1 draw call para los 4 muros)
+  const muroGeo = new THREE.BoxGeometry(1, 1, 1);
   const muroMat = new THREE.MeshStandardMaterial({ color: 0x3b404b, roughness: 0.8 });
-  const muros = new THREE.Group();
-  const addMuro = (w: number, h: number, d: number, x: number, z: number) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), muroMat);
-    m.position.set(x, h / 2, z);
-    m.receiveShadow = true;
-    muros.add(m);
-  };
-  addMuro(RECINTO_ANCHO, 1.1, 0.5, 0, -RECINTO_FONDO / 2);
-  addMuro(RECINTO_ANCHO, 1.1, 0.5, 0, RECINTO_FONDO / 2);
-  addMuro(0.5, 1.1, RECINTO_FONDO, -RECINTO_ANCHO / 2, 0);
-  addMuro(0.5, 1.1, RECINTO_FONDO, RECINTO_ANCHO / 2, 0);
+  const muros = new THREE.InstancedMesh(muroGeo, muroMat, 4);
+  muros.receiveShadow = true;
+  const muroDummy = new THREE.Object3D();
+  const murosSpecs: [number, number, number, number, number][] = [
+    [RECINTO_ANCHO, 1.1, 0.5, 0, -RECINTO_FONDO / 2],
+    [RECINTO_ANCHO, 1.1, 0.5, 0, RECINTO_FONDO / 2],
+    [0.5, 1.1, RECINTO_FONDO, -RECINTO_ANCHO / 2, 0],
+    [0.5, 1.1, RECINTO_FONDO, RECINTO_ANCHO / 2, 0],
+  ];
+  murosSpecs.forEach(([w, h, d, x, z], i) => {
+    muroDummy.position.set(x, h / 2, z);
+    muroDummy.scale.set(w, h, d);
+    muroDummy.updateMatrix();
+    muros.setMatrixAt(i, muroDummy.matrix);
+  });
+  muros.instanceMatrix.needsUpdate = true;
   scene.add(muros);
 
-  // 5. Rejilla A* (1 m) + colocación de piezas provisionales via kit3d.ts
+  // 5. Rejilla A* (1 m) + montaje del recinto desde data/paddock.json con InstancedMesh
   const rejilla: RejillaNav = crearRejilla(RECINTO_ANCHO, RECINTO_FONDO, 1);
-  // Márgenes exteriores del perímetro (2 m)
   bloquearCaja(rejilla, -RECINTO_ANCHO / 2, -RECINTO_FONDO / 2, RECINTO_ANCHO / 2, -RECINTO_FONDO / 2 + 2, 0);
   bloquearCaja(rejilla, -RECINTO_ANCHO / 2, RECINTO_FONDO / 2 - 2, RECINTO_ANCHO / 2, RECINTO_FONDO / 2, 0);
   bloquearCaja(rejilla, -RECINTO_ANCHO / 2, -RECINTO_FONDO / 2, -RECINTO_ANCHO / 2 + 2, RECINTO_FONDO / 2, 0);
   bloquearCaja(rejilla, RECINTO_ANCHO / 2 - 2, -RECINTO_FONDO / 2, RECINTO_ANCHO / 2, RECINTO_FONDO / 2, 0);
 
-  const plano = planoDePrueba(equipos);
-  for (const item of plano) {
-    bloquearPieza(rejilla, item.x, item.z, item.cajaFallback, item.rotY, 0.65);
-  }
+  const plano = construirPlanoRecinto(equipos, equipoJugador, opts.ordenConstructores);
+  bloquearRecintoEnRejilla(rejilla, plano);
 
-  const grupoEdificios = new THREE.Group();
-  grupoEdificios.name = "paddock_edificios";
-  scene.add(grupoEdificios);
+  let recinto: RecintoMontado | null = null;
+  const piezasTotal = plano.colocaciones.length;
+  let interaccion: ControlInteraccion | null = null;
 
-  let piezasCargadas = 0;
-  const piezasTotal = plano.length;
-
-  void (async () => {
-    // Cargamos las plantillas únicas en paralelo a través del cargador común kit3d.ts
-    const clavesUnicas = [...new Set(plano.map((p) => p.clave))];
-    const cargadas = new Map<string, any>();
-    await Promise.all(clavesUnicas.map(async (clave) => {
-      const p = await cargaPieza("paddock", clave);
-      if (p) cargadas.set(clave, p);
-    }));
-    if (!vivo) return;
-
-    // Encadenamos garajes comprobando el ancla SIG (contrato de módulos)
-    let xSigGaraje: number | null = null;
-    for (const item of plano) {
-      const plantilla = cargadas.get(item.clave);
-      let obj: THREE.Object3D;
-      if (plantilla) {
-        obj = clonaPieza(plantilla);
-        if (item.color || item.color2) pintaEquipo(obj, item.color ?? "#888", item.color2);
-        if (item.clave === "exterior/garaje_extremo_izq") {
-          obj.position.set(item.x, 0, item.z);
-          const sig = ancla(obj, "SIG");
-          xSigGaraje = item.x + (sig ? sig.position.x : 4);
-        } else if ((item.clave === "exterior/garaje_modulo" || item.clave === "exterior/garaje_extremo_der") && xSigGaraje !== null) {
-          obj.position.set(xSigGaraje, 0, item.z);
-          const sig = ancla(obj, "SIG");
-          xSigGaraje = sig ? xSigGaraje + sig.position.x : null;
-        } else {
-          obj.position.set(item.x, 0, item.z);
-        }
-        obj.rotation.y = item.rotY;
-      } else {
-        obj = cajaRespaldo(item.cajaFallback, item.color);
-        obj.position.set(item.x, 0, item.z);
-        obj.rotation.y = item.rotY;
-      }
-      grupoEdificios.add(obj);
-      piezasCargadas++;
-    }
-    aplicarSombrasEdificios(calidad > 0);
-  })();
+  void montarRecinto3D(plano, calidad > 0, () => vivo, () => {
+    interaccion?.fijarPuertas(plano.puertas);
+  }).then((montado) => {
+    if (!vivo) { montado.dispose(); return; }
+    recinto = montado;
+    scene.add(montado.grupo);
+    montado.fijarSombras(calidad > 0);
+  });
 
   const aplicarSombrasEdificios = (on: boolean) => {
-    grupoEdificios.traverse((o: any) => {
-      if (o.isMesh && o.name !== "NAV") {
-        o.castShadow = on;
-        o.receiveShadow = true;
-      }
-    });
+    recinto?.fijarSombras(on);
   };
 
   // 6. Indicador visual de destino (anillo pulsante + línea del camino A*)
@@ -467,6 +347,22 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   let modoMuestra = false;
   let muestraRoles: PersonajeInstancia[] = [];
   let animMuestra: AnimacionPersonaje = "parado";
+
+  if (opts.capaRotulos) {
+    interaccion = crearInteraccionPaddock({
+      capaRotulos: opts.capaRotulos,
+      capaEscena: contenedor,
+      puertas: plano.puertas,
+      obtenerAvisos: opts.obtenerAvisos,
+      onIrA: (destino) => {
+        const camino = personajes.irA(destino);
+        mostrarCamino(camino);
+        camState.seguir = true;
+      },
+      onAbrirPuerta: (puerta) => opts.onAbrirPuerta?.(puerta),
+      onAviso: opts.onAviso,
+    });
+  }
 
   // 8. Calidad q0 / q1 / q2
   const aplicarCalidad = (q: CalidadPaddock) => {
@@ -600,9 +496,12 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
       ndc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(ndc, camera);
       if (raycaster.ray.intersectPlane(planoSuelo, hitPt)) {
-        const camino = personajes.irA({ x: hitPt.x, z: hitPt.z });
-        mostrarCamino(camino);
-        camState.seguir = true;
+        const pt = { x: hitPt.x, z: hitPt.z };
+        if (!interaccion?.probarToqueEnSuelo(pt, personajes.avatar.pos)) {
+          const camino = personajes.irA(pt);
+          mostrarCamino(camino);
+          camState.seguir = true;
+        }
       }
     }
     if (punteros.size < 2) lastPinchDist = 0;
@@ -643,11 +542,13 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     dom.removeEventListener("pointercancel", onPointerUp);
     dom.removeEventListener("wheel", onWheel);
     dom.removeEventListener("contextmenu", onContext);
+    interaccion?.dispose();
+    recinto?.dispose();
     personajes.dispose();
     sueloGeo.dispose();
     sueloMat.dispose();
     texSuelo.dispose();
-    muros.traverse((o: any) => { if (o.isMesh) o.geometry?.dispose(); });
+    muroGeo.dispose();
     muroMat.dispose();
     destAro.geometry.dispose();
     destAro.material.dispose();
@@ -690,6 +591,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     frustum.setFromProjectionMatrix(projScreen);
 
     personajes.actualizar(dt, camera, frustum, modoMuestra);
+    interaccion?.actualizar(camera, personajes.avatar.pos, contenedor.clientWidth, contenedor.clientHeight);
 
     // Animar el marcador de destino y ocultarlo cuando el avatar llega
     if (destinoGrupo.visible) {
@@ -725,7 +627,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
         personajesVisibles: st.visibles,
         personajesAnimados: st.animados,
         calidad,
-        piezasCargadas,
+        piezasCargadas: recinto?.stats.piezasCargadas ?? 0,
         piezasTotal,
       });
     }
@@ -779,6 +681,12 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     fijarAnimacionMuestra(anim) {
       animMuestra = anim;
       for (const m of muestraRoles) personajes.reproducirAnimacion(m, anim);
+    },
+    refrescarAvisos() {
+      interaccion?.refrescarAvisos();
+    },
+    alCerrarSala() {
+      interaccion?.alCerrarSala();
     },
     estado() {
       return {
