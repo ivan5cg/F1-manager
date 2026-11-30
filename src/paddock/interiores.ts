@@ -135,6 +135,10 @@ export interface InteriorMontado {
   aplicarCalidad: (q: CalidadPaddock, envTex: THREE.Texture | null) => void;
   /** Recoloca al avatar en el umbral de la puerta desde la que se entra. */
   situarEnEntrada: (desde?: "paddock" | InteriorId) => void;
+  /** Los coches colocados en las anclas COCHE_* (null si la sala no tiene). */
+  grupoCoches: THREE.Group | null;
+  /** Cambia la librea (y el segundo color) de esos coches al momento: la presentación del coche. */
+  cambiarLibrea: (librea: EquipoPaddock["librea"], color2?: string) => void;
   /** Las anclas SITIO_* de la sala en coordenadas de mundo, en orden. */
   sitios: SitioMundo[];
   /** Un ancla cualquiera de la sala en coordenadas de mundo (con su giro), o null. */
@@ -258,14 +262,14 @@ function montarCochesEnGaraje(
   anclasCoches: THREE.Object3D[],
   sombras: boolean,
   estaVivo: () => boolean,
-): { grupo: THREE.Group; fijarSombras: (on: boolean) => void; dispose: () => void } {
+): { grupo: THREE.Group; fijarSombras: (on: boolean) => void; cambiarLibrea: (l: EquipoPaddock["librea"], color2?: string) => void; dispose: () => void } {
   const grupo = new THREE.Group();
   grupo.name = "garaje_coches";
-  if (!anclasCoches.length) return { grupo, fijarSombras: () => {}, dispose: () => {} };
+  if (!anclasCoches.length) return { grupo, fijarSombras: () => {}, cambiarLibrea: () => {}, dispose: () => {} };
 
-  const color2 = equipo.color2 ?? (SECOND as Record<string, string>)[equipo.id] ?? "#f4f4f4";
+  const color2 = equipo.librea?.color2 ?? equipo.color2 ?? (SECOND as Record<string, string>)[equipo.id] ?? "#f4f4f4";
   const U = { uFlood: { value: 0 }, uLight: { value: 0 } };
-  const tex = liveryTexture([{ id: equipo.id, nombre: equipo.nombre, color: equipo.color }]);
+  let tex = liveryTexture([{ id: equipo.id, nombre: equipo.nombre, color: equipo.color, librea: equipo.librea }]);
   const mat = makeCarMaterial(tex, U);
   const wmat = makeWheelMaterial();
 
@@ -371,6 +375,19 @@ function montarCochesEnGaraje(
     fijarSombras(on: boolean) {
       cars.castShadow = on;
       wheels.castShadow = on;
+    },
+    cambiarLibrea(librea, c2) {
+      const nueva = liveryTexture([{ id: equipo.id, nombre: equipo.nombre, color: equipo.color, librea }]);
+      const u = mat.userData?.uLiv;
+      if (u) u.value = nueva;
+      tex.dispose();
+      tex = nueva;
+      if (c2) {
+        col2.set(c2);
+        const a = cars.geometry.getAttribute("aCol2");
+        for (let i = 0; i < a.count; i++) a.setXYZ(i, col2.r, col2.g, col2.b);
+        a.needsUpdate = true;
+      }
     },
     dispose() {
       tex.dispose();
@@ -697,6 +714,8 @@ export async function montarInterior3D(opts: {
       }
     },
     situarEnEntrada,
+    grupoCoches: anclasCoches.length ? coches.grupo : null,
+    cambiarLibrea: (l, c2) => coches.cambiarLibrea(l, c2),
     sitios,
     anclaMundo,
     actualizarJefeAvatar(ficha: FichaVisualJefe, color?: string, color2?: string) {

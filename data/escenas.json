@@ -263,6 +263,113 @@
           -4.95
         ]
       ]
+    },
+    "presentacion": {
+      "clave": "escenas/presentacion",
+      "titulo": "Presentación del coche",
+      "subtitulo": "El coche nuevo, tus pilotos y la prensa",
+      "salaBase": "salida",
+      "tieneMuroFrente": true,
+      "puertaEntrada": "PUERTA_salida",
+      "umbralEntrada": [
+        0,
+        8.0
+      ],
+      "camara": {
+        "objetivo": [
+          0,
+          -1.5
+        ],
+        "distancia": 21,
+        "minDist": 8,
+        "maxDist": 34,
+        "azimut": 0,
+        "inclinacion": 0.72
+      },
+      "maxNpcsPorCalidad": [
+        8,
+        12,
+        16
+      ],
+      "usos": {
+        "USO_coche_presentacion": {
+          "etiqueta": "La librea",
+          "icono": "🎨",
+          "sala": "salida",
+          "seccion": "presentacion",
+          "altura": 1.4
+        }
+      },
+      "puertas": {
+        "PUERTA_salida": {
+          "destino": "salida",
+          "etiqueta": "Empezar la temporada",
+          "icono": "🚪",
+          "altura": 3.6
+        }
+      },
+      "obstaculos": [
+        [
+          -3.3,
+          -6.3,
+          3.3,
+          0.3
+        ],
+        [
+          -7.85,
+          -6.95,
+          -7.15,
+          -6.25
+        ],
+        [
+          7.15,
+          -6.95,
+          7.85,
+          -6.25
+        ],
+        [
+          -7.85,
+          0.25,
+          -7.15,
+          0.95
+        ],
+        [
+          7.15,
+          0.25,
+          7.85,
+          0.95
+        ],
+        [
+          -6.4,
+          3.1,
+          6.4,
+          5.5
+        ],
+        [
+          -10.0,
+          4.5,
+          -8.0,
+          6.5
+        ],
+        [
+          8.0,
+          4.5,
+          10.0,
+          6.5
+        ],
+        [
+          -5.3,
+          -6.5,
+          -4.7,
+          -5.9
+        ],
+        [
+          4.7,
+          -6.5,
+          5.3,
+          -5.9
+        ]
+      ]
     }
   }
 }

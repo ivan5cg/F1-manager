@@ -36,6 +36,8 @@ export interface OpcionesPruebaPaddock {
   aguaPista?: number;
   weather?: WeatherState | null;
   calidadInicial?: CalidadPaddock;
+  /** Cuánta gente hay (por defecto, el máximo de la calidad): el test de Barcelona va con poca. */
+  cantidadInicial?: number;
   mostrarBench?: boolean;
   equipoGanador?: string;
   semilla?: number;
@@ -318,7 +320,7 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
     modoAPieInicial: opts.modoAPieInicial,
     ordenConstructores: opts.ordenConstructores,
     calidadInicial,
-    cantidadInicial: calidadInicial === 0 ? 12 : calidadInicial === 1 ? 25 : 40,
+    cantidadInicial: opts.cantidadInicial ?? (calidadInicial === 0 ? 12 : calidadInicial === 1 ? 25 : 40),
     circuitoId: opts.circuitoId,
     circuitoNombre: opts.circuitoNombre,
     hora: opts.hora ?? "dia",

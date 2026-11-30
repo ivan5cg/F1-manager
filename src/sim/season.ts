@@ -1,5 +1,5 @@
 // Minitemporada: calendario, puntos y clasificaciones de pilotos y constructores.
-import type { TeamDef, ResultRow, DriverDef, LongRun } from "./session";
+import type { TeamDef, ResultRow, DriverDef, LongRun, Librea } from "./session";
 import type { SeasonRecord } from "./career";
 import type { WeekendState } from "./weekend";
 import type { Compound } from "./tyres";
@@ -93,6 +93,9 @@ export interface SeasonState {
   /** Modo gran premio: un solo fin de semana (calendario de un circuito), con el tiempo que se eligió. */
   gp?: { tiempo: GpWeather };
   /** Test de pretemporada de 8 horas en Barcelona (marzo), antes de la Ronda 1 de cada temporada. */
+  /** Librea retocada en la presentación del coche (equipos reales; en «crear equipo» va en equipo.librea). Solo se
+   *  usa para dibujar el coche: no cambia nada de la simulación. */
+  libreaPropia?: Librea;
   preseason?: {
     done: boolean;
     skipped?: boolean;
