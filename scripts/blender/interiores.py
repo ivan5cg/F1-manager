@@ -257,22 +257,17 @@ def _carro_herramientas(x, z):
 
 @pieza("paddock", "interiores/hospitality_baja", "interior", **OPC)
 def interior_hospitality_baja():
-    """Planta baja del hospitality (18 × 12 m): mostrador, barra en su hueco, mesas, vitrina de trofeos y sala de
-    reuniones acristalada con la escalera a la terraza."""
-    paredes(18, 12, alto=3.6, puertas=[("frente", 0, 2.4), ("der", -4.0, 1.4), ("fondo", -5.5, 4.4, 3.6)],
+    """Planta baja del hospitality (18 × 12 m): mostrador, barra contra la pared del fondo, mesas, vitrina de trofeos
+    y sala de reuniones acristalada con la escalera a la terraza."""
+    paredes(18, 12, alto=3.6, puertas=[("frente", 0, 2.4), ("der", -4.0, 1.4)],
             mat="BLANCO", suelo="MOQUETA", troceo=TROCEO, frente_aparte=True)
-    # hueco de la barra en la pared del fondo (la estantería de la barra hace de pared)
-    _suelo(4.4, 0.8, (-5.5, -6.4), "MADERA")
-    for x in (-7.6, -3.4):
-        _muro((0.2, 3.6, 1.0), base=(x, 0, -6.3))
-    _muro((4.0, 1.4, 0.2), base=(-5.5, 2.2, -6.7))
-    _alfombra(5.2, 1.6, (-5.5, -5.0), "MADERA")  # tarima de madera delante de la barra
+    _alfombra(5.2, 3.6, (-5.5, -4.0), "MADERA")  # tarima de madera bajo la barra
     with en((0, 0, 3.6), 180):
         m_mostrador_hospitality()
-    with en((-5.5, 0, -5.2), 0):
+    with en((-5.5, 0, -4.2), 0):  # la estantería de atrás, contra la pared (z = -5,8)
         m_barra()
     for x in (-7.3, -3.7):
-        _taburete(x, -4.4)
+        _taburete(x, -3.4)
     for x, z in ((-6, 0), (-2.5, -1.5), (1.5, 0.5)):
         with en((x, 0, z)):
             m_mesa_terraza()
@@ -458,7 +453,7 @@ def interior_sala_prensa():
     caja((8, 0.4, 2.5), base=(0, 0, -4.6), mat="GRIS_OSCURO", bisel=0.01)
     caja((7.9, 0.02, 0.02), base=(0, 0.36, -3.34), mat="LUZ")
     caja((1.0, 0.2, 0.35), base=(-2.2, 0, -3.17), mat="GRIS_OSCURO", bisel=0.01)  # escalón
-    with en((0, 0.4, -5.8)):
+    with en((0, 0.4, -5.55)):
         m_fondo_patrocinadores()
     # mesa de ponentes con faldón y los micros
     caja((4.5, 0.04, 0.8), base=(0, 1.11, -4.4), mat="BLANCO")
@@ -475,7 +470,7 @@ def interior_sala_prensa():
             m_silla_ingeniero()
     for x in (-1.5, 0, 1.5):
         ancla("SITIO_ponente", (x, 0.4, -5.2), mira=(x, 0.4, 0))
-    with en((3.2, 0.4, -4.0), 180):
+    with en((3.2, 0.4, -4.0)):  # el rótulo, hacia los periodistas; el que habla, detrás
         m_atril()
     # periodistas: cuatro filas de sillas mirando a la tarima
     for fila in range(4):
@@ -495,13 +490,13 @@ def interior_sala_prensa():
         caja((0.52, 0.03, 0.44), base=(x, 0.2, -3.0), mat="METAL")
         with en((x, 0.4, -3.0), 180):
             m_foco_rueda_prensa()
-    # expositor de portadas empotrado en la pared izquierda (sale 20 cm por fuera)
-    caja((0.45, 1.8, 2.4), base=(-7.975, 0.5, 4.0), mat="NEGRO")
-    caja((0.01, 1.5, 2.2), base=(-7.745, 0.65, 4.0), mat="RÓTULO_2")
-    caja((0.06, 0.04, 2.4), base=(-7.75, 2.25, 4.0), mat="LUZ")
-    caja((0.3, 0.05, 2.2), base=(-7.6, 0.5, 4.0), mat="METAL")
+    # expositor de portadas colgado de la pared izquierda
+    caja((0.25, 1.8, 2.4), base=(-7.675, 0.5, 4.0), mat="NEGRO")
+    caja((0.01, 1.5, 2.2), base=(-7.545, 0.65, 4.0), mat="RÓTULO_2")
+    caja((0.06, 0.04, 2.4), base=(-7.55, 2.25, 4.0), mat="LUZ")
+    caja((0.3, 0.05, 2.2), base=(-7.4, 0.5, 4.0), mat="METAL")
     for i in range(6):
-        caja((0.22, 0.02, 0.3), base=(-7.6, 0.55 + 0.002 * i, 3.1 + i * 0.36), mat="BLANCO" if i % 2 else "EQUIPO")
+        caja((0.22, 0.02, 0.3), base=(-7.4, 0.55 + 0.002 * i, 3.1 + i * 0.36), mat="BLANCO" if i % 2 else "EQUIPO")
     ancla("USO_expositor_portadas", (-6.0, 0, 4.0), mira=(-8, 0, 4.0))
     # luces del techo: una cercha sobre la tarima y tiras en las paredes
     _cercha(-5.0, 5.0, 3.55, -3.4, luces=4)
@@ -525,8 +520,8 @@ def interior_sala_prensa():
 @pieza("paddock", "interiores/direccion_carrera", "interior", **OPC)
 def interior_direccion_carrera():
     """Dirección de carrera (12 × 10 m): mesa de comisarios frente al muro de pantallas, la pantalla de la parrilla en
-    la pared derecha y la cabina acristalada que da a la pista (sale 1,4 m por la derecha)."""
-    paredes(12, 10, alto=3.2, puertas=[("frente", 0, 1.6), ("der", -2.5, 4.0, 3.2)], mat="BLANCO",
+    la pared derecha y el puesto del director de carrera en el rincón del fondo."""
+    paredes(12, 10, alto=3.2, puertas=[("frente", 0, 1.6)], mat="BLANCO",
             suelo="MOQUETA", troceo=TROCEO, frente_aparte=True)
     with en((0, 0, -2.0), 180):
         m_mesa_comisarios()
@@ -547,23 +542,17 @@ def interior_direccion_carrera():
     caja((0.06, 1.9, 3.1), base=(5.77, 0.55, 1.5), mat="NEGRO")
     caja((0.005, 1.8, 3.0), base=(5.738, 0.6, 1.5), mat="PANTALLA")
     ancla("USO_parrilla", (4.8, 0, 1.5), mira=(6, 0, 1.5))
-    # cabina del director de carrera, acristalada, sobre la pista
-    _suelo(1.4, 4.0, (6.7, -2.5), "GRIS_OSCURO")
-    caja((0.05, 0.9, 4.0), base=(7.375, 0, -2.5), mat="BLANCO")
-    caja((0.04, 2.25, 4.0), base=(7.38, 0.9, -2.5), mat="CRISTAL")
-    caja((0.06, 0.06, 4.0), base=(7.37, 3.14, -2.5), mat="METAL")
-    for z in (-4.5, -0.5):
-        _muro((1.4, 3.2, 0.1), base=(6.7, 0, z))
-    caja((0.6, 0.04, 3.6), base=(7.0, 0.74, -2.5), mat="BLANCO")
-    caja((0.5, 0.7, 3.6), base=(7.05, 0, -2.5), mat="GRIS_OSCURO")
-    for z in (-3.4, -1.6):
-        with en((7.1, 0.78, z), -90):
+    # puesto del director de carrera contra la pared derecha, con sus pantallas y los pulsadores de bandera
+    caja((0.7, 0.04, 2.2), base=(5.45, 0.72, -2.6), mat="BLANCO")
+    caja((0.6, 0.7, 2.2), base=(5.5, 0, -2.6), mat="GRIS_OSCURO")
+    for z in (-3.2, -2.0):
+        with en((5.6, 0.76, z), -90):
             _monitor(0, 0, 0, 0.6, 0.34)
-    with en((6.4, 0, -2.5), 90):
+    with en((4.7, 0, -2.6), 90):
         m_silla_ingeniero()
-    caja((0.3, 0.03, 0.4), base=(7.0, 0.78, -2.5), mat="NEGRO")  # pulsadores de bandera
+    caja((0.3, 0.03, 0.4), base=(5.4, 0.76, -2.6), mat="NEGRO")
     for k, m in enumerate(("LUZ", "EQUIPO", "LUZ")):
-        caja((0.06, 0.02, 0.06), base=(7.0, 0.81, -2.62 + k * 0.12), mat=m)
+        caja((0.06, 0.02, 0.06), base=(5.4, 0.79, -2.72 + k * 0.12), mat=m)
     # pared izquierda: torre de tiempos y taquillas; plantas y luces
     caja((0.06, 2.2, 0.7), base=(-5.77, 0.4, 1.5), mat="NEGRO")
     caja((0.005, 2.1, 0.62), base=(-5.738, 0.45, 1.5), mat="PANTALLA")

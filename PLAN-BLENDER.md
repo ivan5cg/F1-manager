@@ -255,20 +255,20 @@ Lo que no está en KayKit ni en Kenney, o tiene que ser «de F1»:
   | Interior | Triángulos | Peso | Qué lleva además de los muebles |
   |---|---|---|---|
   | `garaje` | 19 576 | 136 KB | Muro del fondo con paneles y franja del equipo, alfombrillas bajo los coches, estantería de neumáticos, carros de herramientas, banco de trabajo, taquillas, recambios, gatos, dos cerchas con focos y pantallas sobre los coches |
-  | `hospitality_baja` | 15 128 | 129 KB | Hueco para la barra en la pared del fondo, taburetes, pared del equipo detrás de la vitrina, tele, sala de reuniones acristalada con sus sillas y pantalla, escalera a la terraza, rincón del sofá y plantas |
+  | `hospitality_baja` | 15 060 | 128 KB | Tarima de la barra, taburetes, pared del equipo detrás de la vitrina, tele, sala de reuniones acristalada con sus sillas y pantalla, escalera a la terraza, rincón del sofá y plantas |
   | `hospitality_terraza` | 12 112 | 102 KB | Comedor con bufé y pantalla grande, cristalera con la puerta abierta en el centro, tarima de madera con barandilla de cristal, jardineras y hueco de la escalera con barandilla |
   | `oficina_tecnica` | 8 816 | 77 KB | Pantalla del túnel de viento con su consola, maqueta en una vitrina, puestos de ingenieros, pizarra, despacho acristalado del director técnico con estantería |
   | `sala_prensa` | 15 364 | 118 KB | Tarima con luz en el borde, mesa de ponentes con faldón y micros, 32 sillas de periodistas, focos sobre baúles, expositor de portadas empotrado, cercha de luces y mesa de acreditaciones |
-  | `direccion_carrera` | 6 964 | 62 KB | Muro de pantallas con consola, la parrilla en la pared derecha, cabina acristalada del director de carrera, torre de tiempos y taquillas |
+  | `direccion_carrera` | 6 816 | 59 KB | Muro de pantallas con consola, la parrilla en la pared derecha, puesto del director de carrera, torre de tiempos y taquillas |
 
 - **Arreglo de `kit.en()`:** las anclas de los muebles colocados dentro de un interior se quedaban en el origen del mueble y sin su giro (por ejemplo, los cuatro sitios de una mesa de reunión caían en el centro). Ahora van donde dice el script. Iván dio el visto bueno; los nombres no cambian y lo apunta el historial del contrato. Las escenas (P4) lo recogerán cuando se rehagan.
-- **Medidas raras de las provisionales que se mantienen** (no se cambian sin preguntar):
-  - `direccion_carrera` mide 13,4 m de ancho porque la pantalla de la parrilla atravesaba la pared derecha. Se mantiene con una cabina acristalada que sale 1,4 m por la derecha (fuera del `NAV`).
-  - `hospitality_baja` llega a z = −6,8 porque la estantería de la barra atravesaba la pared del fondo. Se mantiene con un hueco en la pared para la barra.
-  - `sala_prensa` llega a x = −8,2 porque el expositor atravesaba la pared izquierda. Ahora es un expositor empotrado que sale 20 cm por fuera.
-  - El atril de la sala de prensa mira al fondo y `USO_atril` queda delante de la tarima (como en la provisional).
+- **Medidas recortadas** (con el visto bueno de Iván): tres provisionales medían de más porque un mueble atravesaba la pared, y ahora miden lo que la sala.
+  - `direccion_carrera`: de 13,4 a 12 m de ancho (la pantalla de la parrilla va en la pared derecha y el puesto del director de carrera, en el rincón del fondo).
+  - `hospitality_baja`: de 12,8 a 12 m de fondo (la barra se adelanta 1 m y su estantería queda contra la pared; se mueven `SITIO_camarero_2` y los tres `SITIO_de_pie`).
+  - `sala_prensa`: de 16,2 × 12,05 a 16 × 12 m (el expositor de portadas y el fondo de patrocinadores, dentro de la sala).
+  - El atril de la sala de prensa mira ahora a los periodistas, y `USO_atril` queda detrás de él.
 - **`NAV`:** es el de las provisionales y no descuenta la huella de los muebles fijos (Iván prefirió mantenerlo; queda anotado en el contrato).
-- **Comprobado:** `npm run check`, `npm test` (108; `tests/recursos.test.ts` compara medidas, anclas con su posición y giro, y `NAV` con `scripts/blender/referencia_bloque0.json`), `npx vite build`, `comprueba.py` (66 de 66) y `finde.ts` en Silverstone y Mónaco, que da idéntico salvo los tiempos de cálculo. Capturas de antes y después de cada interior desde arriba (la cámara del paddock) y desde `CAM_entrada`: `docs/blender/capturas/interiores_arriba.webp` y `interiores_entrada.webp`. El visor tiene un modo de una sola pieza (`?clave=interiores/garaje&cam=arriba|entrada&marcas=0`).
+- **Comprobado:** `npm run check`, `npm test` (122; `tests/recursos.test.ts` compara medidas, anclas con su posición y giro, y `NAV` con `scripts/blender/referencia_bloque0.json`), `npx vite build`, `comprueba.py` (66 de 66) y `finde.ts` en Silverstone y Mónaco, que da idéntico salvo los tiempos de cálculo. Capturas de antes y después de cada interior desde arriba (la cámara del paddock) y desde `CAM_entrada`: `docs/blender/capturas/interiores_arriba.webp` y `interiores_entrada.webp`. El visor tiene un modo de una sola pieza (`?clave=interiores/garaje&cam=arriba|entrada&marcas=0`).
 - `kit3d.ts`: `equipo2(color)`, el tono oscuro de `EQUIPO`. `pintaEquipo` lo usa cuando no recibe el segundo color, y `map3d.ts` lo usa en `kitPut` (antes lo calculaba a mano, con el mismo resultado).
 
 Plan original del bloque:
