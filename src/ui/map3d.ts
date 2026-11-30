@@ -65,7 +65,7 @@ function loadKitTemplates() {
   if (!kitTplP) kitTplP = (async () => {
     try {
       const man = await cargaManifiesto("kit");
-      const claves = Object.keys(man?.piezas ?? {}).filter((k) => k.startsWith("gradas/") || k.startsWith("boxes/"));
+      const claves = Object.keys(man?.piezas ?? {}).filter((k) => k.startsWith("gradas/") || k.startsWith("boxes/") || k.startsWith("pista/"));
       const out = new Map();
       await Promise.all(claves.map(async (k) => {
         const pz = await cargaPieza("kit", k);
@@ -161,7 +161,26 @@ function kitTemplate(root, e) {
   // zv: lo que la pieza vuela por delante de su frente (balcones, aleros, marquesinas)
   let zv = 0;
   for (const t of tris) for (let j = 2; j < 9; j += 3) zv = Math.max(zv, t.P[j] - (d.zf || 0));
-  return { L: d.L || 10, D: d.D || 14, H: d.H || 10, zf: d.zf || 0, zv, lv: lv.map((L) => ({ P: new Float32Array(L.P), C: new Float32Array(L.C), K: L.K, A: L.A, R: L.R, RX: L.RX })) };
+  return { L: d.L || 10, D: d.D || 14, H: d.H || 10, zf: d.zf || 0, zv, datos: d, lv: lv.map((L) => ({ P: new Float32Array(L.P), C: new Float32Array(L.C), K: L.K, A: L.A, R: L.R, RX: L.RX })) };
+}
+
+/**
+ * Malla suelta (con colores de vértice, en luz lineal) de una plantilla del kit, con los tres niveles de detalle. Para
+ * las piezas que no van por el propBuilder (pórtico de salida y soporte de los carteles de frenada). acento: color de
+ * lo que lleva ACENTO; mz: si se da, cambia la z de cada vértice (para estirar el pórtico al ancho de la pista).
+ */
+function kitGeo(tpl, acento = 0xc81e1e, mz = null) {
+  const pos = [], col = [], ca = new THREE.Color(acento);
+  for (const L of tpl.lv) for (let t = 0; t < L.K.length; t++) for (let j = 0; j < 3; j++) {
+    const b = t * 9 + j * 3, z = L.P[b + 2];
+    pos.push(L.P[b], L.P[b + 1], mz ? mz(z) : z);
+    if (L.K[t] === 3) col.push(ca.r, ca.g, ca.b); else col.push(L.C[b], L.C[b + 1], L.C[b + 2]);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return g;
 }
 
 // Cachés compartidas entre sesiones (solo datos en CPU/plantillas; cada WebGLRenderer crea y libera sus propios recursos GPU)
@@ -2199,7 +2218,7 @@ vec3 signAt(float cell, vec2 uv){
   return textureLod(uSigns, t, lod).rgb;
 }`;
 // 0 liso · 1 público · 2 cristal · 3 garaje · 4 rótulo · 5 fachada clásica · 6 muro cortina · 7 celosía · 8 cubierta · 9 hormigón · 10 foco
-// (el 0 cae en la rama del cristal: lo liso de las piezas de Blender va como 17, que no entra en ninguna y deja su color)
+// (el 0 y el 17, lo liso de las piezas de Blender, no entran en ninguna rama y dejan su color)
 const PROP_FB = `
 float P = floor(vPat.x + 0.5), sd = floor(vPat.y + 0.5); vec2 uv = vPat.zw; // enteros: la interpolación no los mueve
 float px = fwidth(uv.x) + fwidth(uv.y);
@@ -2237,6 +2256,8 @@ if (P > 0.5 && P < 1.5) {
   col = mix(det, mix(col, SR(vec3(0.36, 0.33, 0.31)), 0.82) * 0.85, farK);
   pDn = vec2(0.0, (step(0.18, mix(f.y, stp, aisle)) - 0.5) * 0.55 * (1.0 - farK)); // relieve de los escalones
   rough = 0.95;
+} else if (P < 0.5) {
+  // liso: su color tal cual (antes caía en la rama del cristal y todo lo liso salía como cristal oscuro)
 } else if (P < 2.5) {
   // cristal con montantes cada 1,6 m y forjados cada 3,4 m; de noche, luz dentro
   vec2 g = uv / vec2(1.6, 3.4), c = floor(g), f = fract(g);
@@ -3386,6 +3407,8 @@ function buildWorld() {
   const brakeBoards = [];
   const brakeGeo = new THREE.BoxGeometry(0.14, 1, 1).translate(0, 0.5, 0);
   envResDispose.push(brakeGeo);
+  // soporte de Blender (PLAN-BLENDER.md, bloque 4a): marco, patas y riostras, con la misma matriz que cada cartel
+  const kBrk = KIT_TPL.get("pista/cartel_frenada"), brkM = [];
   [150, 100, 50].forEach((d) => {
     const tex = numTex(String(d));
     const mat = new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.14, roughness: 0.48 });
@@ -3399,18 +3422,37 @@ function buildWorld() {
       const wLoc = W_REAL * T.wr[i2];
       const runLoc = sg === T.PS ? T.rP[i2] : T.rO[i2];
       const lat = sg * Math.min(wLoc + 2.35, Math.max(wLoc * 1.05, (SH - 0.14) * wLoc + runLoc));
-      bm.setMatrixAt(k, place(s, lat, 0.24, 1, 1.12, 1.56));
+      bm.setMatrixAt(k, place(s, lat, 0.24, 1, 1.12, 1.56)); brkM.push(m4.clone());
     });
     bm.frustumCulled = false;
     bm.castShadow = true;
     brakeBoards.push(bm);
   });
-  // pórtico de salida con el semáforo
-  { const gg = collect(), half = SH * W_REAL + 1.2;
-    for (const z of [half, -half]) gg.add(new THREE.BoxGeometry(0.3, 6.8, 0.3).translate(0, 3.4, z), [0.2, 0.22, 0.25]);
-    gg.add(new THREE.BoxGeometry(0.5, 0.7, half * 2).translate(0, 6.6, 0), [0.2, 0.22, 0.25]);
-    for (let k = -2; k <= 2; k++) gg.add(new THREE.BoxGeometry(0.25, 1.0, 0.5).translate(-0.3, 5.9, k * 0.8), [0.05, 0.05, 0.06]);
-    const gm = add(new THREE.Mesh(gg.done(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.4 })));
+  if (kBrk && brkM.length) {
+    const fg = kitGeo(kBrk); envResDispose.push(fg);
+    const fm = add(new THREE.InstancedMesh(fg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.3, side: THREE.DoubleSide }), brkM.length));
+    brkM.forEach((mm, k) => fm.setMatrixAt(k, mm));
+    fm.frustumCulled = false; fm.castShadow = true; fm.name = "soportes_frenada";
+    brakeBoards.push(fm);
+  }
+  // pórtico de salida con el semáforo: el de Blender (bloque 4a) estirado al ancho de la pista sin tocar los pilares
+  // ni las luces, o el de cajas si no ha llegado
+  { const half = SH * W_REAL + 1.2, kPor = KIT_TPL.get("pista/portico_salida");
+    let pg;
+    if (kPor) {
+      const d = kPor.datos || {}, h0 = d.h0 ?? 12, zc = d.zc ?? 2.5, ze = h0 - 0.6, k = (half - 0.6 - zc) / (ze - zc);
+      pg = kitGeo(kPor, vis.runoff.accent ?? vis.kerbs[0] ?? 0xc81e1e, (z) => {
+        const a = Math.abs(z), sz = Math.sign(z);
+        return a <= zc ? z : a <= ze ? sz * (zc + (a - zc) * k) : sz * (a + half - h0);
+      });
+    } else {
+      const gg = collect();
+      for (const z of [half, -half]) gg.add(new THREE.BoxGeometry(0.3, 6.8, 0.3).translate(0, 3.4, z), [0.2, 0.22, 0.25]);
+      gg.add(new THREE.BoxGeometry(0.5, 0.7, half * 2).translate(0, 6.6, 0), [0.2, 0.22, 0.25]);
+      for (let k = -2; k <= 2; k++) gg.add(new THREE.BoxGeometry(0.25, 1.0, 0.5).translate(-0.3, 5.9, k * 0.8), [0.05, 0.05, 0.06]);
+      pg = gg.done();
+    }
+    const gm = add(new THREE.Mesh(pg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.4, side: kPor ? THREE.DoubleSide : THREE.FrontSide })));
     sample(6, tmp); gm.matrixAutoUpdate = false;
     gm.matrix.set(tmp.tx, 0, tmp.rx, tmp.x, 0, 1, 0, tmp.y, tmp.tz, 0, tmp.rz, tmp.z, 0, 0, 0, 1); gm.castShadow = true; gm.frustumCulled = false;
     // las cinco luces (dos por caja), mirando a la parrilla
@@ -3429,7 +3471,21 @@ function buildWorld() {
     if (!B.clear(m, margin, true, true)) B.dropFine(m);
     return true;
   };
+  // Como tryAdd, pero el sitio lo decide lo de siempre (old), para que lo que se coloca después (las casas de la calle,
+  // el arbolado) no cambie; luego pone la pieza de Blender (kit) si también cabe y, si no, se queda lo de siempre.
+  // Devuelve 0 si no cabe, 1 si se queda lo de siempre y 2 si se queda la pieza de Blender.
+  const swapAdd = (old, kit, margin, near) => {
+    const m = B.mark();
+    if (!tryAdd(old, margin, near)) return 0;
+    if (!kit) return 1;
+    B.undo(m); kit();
+    let r = 2;
+    if (!B.clear(m, margin, near, false)) { B.undo(m); old(); r = 1; dObj.viejos++; }
+    if (!B.clear(m, margin, true, true)) B.dropFine(m);
+    return r;
+  };
   const busy = [[], []]; // tramos ya ocupados: [0] lado de boxes, [1] el otro
+  const dObj = (DBG.objs = { tv: [], puente: [], focos: [], comisarios: [], frenada: brakes.map((bi) => mod(bi * T.ds - 128, T.L)), viejos: 0 }); // solo para pruebas: dónde quedó cada objeto de pista
   // ---- Estructuras especiales del trazado: túnel de Mónaco (bocas arquitectónicas, pilares al mar y luz cálida) y puente en «8» de Suzuka
   if (vis.tunnel) {
     const tun = vis.tunnel, hT = tun.height ?? 6.4, openS = tun.openSide ?? -1;
@@ -3624,6 +3680,34 @@ function buildWorld() {
             }
             const col = kind === 1 || kind === 3 ? kitSeat : kind === 4 ? kitEq : kind === 5 ? kitEq2 : kitC.setRGB(L.C[t * 9 + j * 3], L.C[t * 9 + j * 3 + 1], L.C[t * 9 + j * 3 + 2]);
             B.v(X[j], Y[j], Z[j], lw, lm, col, pat, cl, u, w);
+          }
+        }
+      };
+      if (li === 0) put(); else if (li === 1) B.near(put); else B.fine(put);
+    }
+  };
+  /**
+   * Pone una pieza que cruza la pista (el tablero del puente): su x (de 0 a L) va de la orilla izquierda a la derecha,
+   * e0 = [lw, lm] y e1 = [lw, lm] de cada extremo (las anchuras siguen a la pista en cualquier escala); su z va a lo
+   * largo de la pista. Necesita B.at(s, 1). reps: cuántas veces se repite cada rótulo a lo ancho; ci: color de ACENTO;
+   * RÓTULO_1 es la cara que ven los coches que llegan (−z) y RÓTULO_2 la otra, con el texto del revés.
+   */
+  const kitSpan = (tpl, e0, e1, ci, cell, reps = 1) => {
+    kitSeat.set(ci);
+    for (let li = 0; li < 3; li++) {
+      const L = tpl.lv[li];
+      if (!L.K.length) continue;
+      const put = () => {
+        for (let t = 0; t < L.K.length; t++) {
+          const kind = L.K[t], pat = kind === 2 ? 4 : L.A[t] || 17, rot = L.R[t * 3], ry0 = L.R[t * 3 + 1], ry1 = L.R[t * 3 + 2];
+          const cl = kind === 2 ? (cell + (rot - 1) * 5) % 16 : 0, rx0 = L.RX[t * 2], rx1 = L.RX[t * 2 + 1];
+          for (let j = 0; j < 3; j++) {
+            const b = t * 9 + j * 3, px = L.P[b], py = L.P[b + 1], pz = L.P[b + 2], f = px / tpl.L;
+            let u, w;
+            if (kind === 2) { const up = (px - rx0) / Math.max(0.01, rx1 - rx0); u = (rot === 2 ? 1 - up : up) * reps; w = (py - ry0) / Math.max(0.01, ry1 - ry0); }
+            else { u = px; w = py; }
+            const col = kind === 3 ? kitSeat : kitC.setRGB(L.C[b], L.C[b + 1], L.C[b + 2]);
+            B.v(pz, py, 0, e0[0] + (e1[0] - e0[0]) * f, e0[1] + (e1[1] - e0[1]) * f, col, pat, cl, u, w);
           }
         }
       };
@@ -4095,20 +4179,27 @@ function buildWorld() {
     treeMesh.frustumCulled = false; treeMesh.castShadow = true; treeMesh.receiveShadow = true; treeMesh.name = "arboles";
     treeMesh.userData = { near: treeGeo, far: treeFar, aerialCount: aerialTreeCount, fullCount: trees.length };
   }
+  // Objetos de pista de Blender (PLAN-BLENDER.md, bloque 4a): torre de tele, puente, focos y comisarios. Si no han
+  // llegado, sale lo de siempre.
+  const KP = (k) => KIT_TPL.get(`pista/${k}`), kTv = KP("torre_tv"), kPil = KP("puente_pilar"), kTab = KP("puente_tablero");
+  const kFoc = KP("torre_focos"), kCom = KP("comisarios");
   // torres de las cámaras de tele (en el mismo sitio que la cámara «Tele» a velocidad normal)
   { const nCam = Math.max(3, Math.round(T.L / 360)), sp = T.L / nCam, h = 9 + sp * 0.012 - 1.5;
     for (let k = 0; k < nCam; k++) {
       const cs = k * sp, sg = -PS;
       if (isBusy(sg, cs - 8, cs + 8)) continue;
       const st = street, lm = st ? run(sg, iOf(cs)) + 2.3 : run(sg, iOf(cs)) + 0.9, lw = st ? T.SH - 0.08 : 1.7, a = st ? 0.6 : 1.2;
-      if (tryAdd(() => {
+      if (swapAdd(() => {
         B.at(cs, sg);
         B.box(-a, a, -2, h, -a, a, lw, lm, 0xffffff, { front: [7, 0], side: [7, 0], top: [9, 0] });
         B.near(() => {
           B.box(-a - 0.4, a + 0.4, h, h + 0.25, -a - 0.4, a + 0.4, lw, lm, 0x5b6169, { front: [9, 0], top: [9, 0] });
           B.box(-0.3, 0.5, h + 0.25, h + 0.9, -0.3, 0.3, lw, lm, 0x1a1c20);
         });
-      }, st ? -1 : 0.5) && st) busy[1].push([cs - 6, cs + 6]); // en la calle, las casas dejan sitio a la torre
+      }, kTv && (() => {
+        const sc = st ? 0.55 : 1;
+        B.at(cs, sg); kitPut(kTv, 0, kTv.L * sc, kTv.D * sc, (h + 0.25) * kTv.H / (kTv.H - 3), 2.5, lw, lm, pitAccent, 0, 0, 0, sg > 0, 0xffffff, 0.4 * sc);
+      }), st ? -1 : 0.5) && (dObj.tv.push([cs, sg]), st)) busy[1].push([cs - 6, cs + 6]); // en la calle, las casas dejan sitio a la torre
     } }
   // puentes y pórticos icónicos de publicidad sobre las rectas (explícitos por circuito + automáticos)
   { const bridges = (vis.bridges || []).map((b) => ({ s: mod(b.s, T.L), brand: b.brand }));
@@ -4120,24 +4211,38 @@ function buildWorld() {
       if (!ok || bridges.some((b) => dCirc(b.s, s) < T.L / 5)) continue;
       bridges.push({ s, brand: undefined });
     }
-    bridges.forEach(({ s, brand }, bk) => tryAdd(() => {
+    bridges.forEach(({ s, brand }, bk) => {
       const i = iOf(s), rR = (PS > 0 ? T.rP : T.rO)[i], rL = (PS > 0 ? T.rO : T.rP)[i], lw = T.SH + 0.02;
-      B.at(s, 1);
-      for (const [sg, r] of [[1, rR], [-1, rL]]) B.box(-0.7, 0.7, -2, 9.8, -0.7, 0.7, lw * sg, (r + 1.8) * sg, 0xd0d4d9, { front: [9, 0], top: [9, 0] });
-      const Lq = [-lw, -(rL + 1.8)], Rq = [lw, rR + 1.8], C = (x, y, e, u, v) => [x, y, 0, e[0], e[1], u, v], cell = brand !== undefined ? brand % 16 : (bk * 6 + 2) % 16;
-      B.quad(C(-0.75, 7, Lq, 0, 0), C(-0.75, 7, Rq, 3, 0), C(-0.75, 9.5, Rq, 3, 1), C(-0.75, 9.5, Lq, 0, 1), 0xffffff, 4, cell);
-      B.quad(C(0.75, 7, Rq, 0, 0), C(0.75, 7, Lq, 3, 0), C(0.75, 9.5, Lq, 3, 1), C(0.75, 9.5, Rq, 0, 1), 0xffffff, 4, (cell + 5) % 16);
-      B.quad(C(-0.75, 9.5, Lq, 0, 0), C(-0.75, 9.5, Rq, 9, 0), C(0.75, 9.5, Rq, 9, 1), C(0.75, 9.5, Lq, 0, 1), 0x8d949c, 8, 0);
-      B.quad(C(-0.75, 7, Lq, 0, 0), C(-0.75, 7, Rq, 0, 0), C(0.75, 7, Rq, 0, 0), C(0.75, 7, Lq, 0, 0), 0x5a6068, 0, 0);
-      // Cubierta superior de pasarela estilizada con arco/celosía y cristal lateral
-      B.quad(C(-0.95, 11.4, Lq, 0, 0), C(-0.95, 11.4, Rq, 9, 0), C(0.95, 11.4, Rq, 9, 1), C(0.95, 11.4, Lq, 0, 1), 0xe2e6ec, 8, 0);
-      for (const x of [-0.82, 0.82]) B.quad(C(x, 9.5, Lq, 0, 0), C(x, 9.5, Rq, 14, 0), C(x, 11.35, Rq, 14, 1.85), C(x, 11.35, Lq, 0, 1.85), 0xffffff, 2, bk % 5);
-      B.fine(() => {
-        // pasarela: barandilla a cada lado del tablero
-        const span = Math.round((rL + rR + 3.6 + 2 * lw * W_REAL) / 1.2) * 1.2;
-        for (const x of [-0.72, 0.72]) B.quad(C(x, 9.5, Lq, 0, 0), C(x, 9.5, Rq, span, 0), C(x, 10.6, Rq, span, 1), C(x, 10.6, Lq, 0, 1), 0xffffff, 13, 0);
+      const cell = brand !== undefined ? brand % 16 : (bk * 6 + 2) % 16;
+      // de Blender: los pilares (1 m hacia fuera: en las vistas aéreas el decorado crece y no deben pisar la pista) y,
+      // si caben, el tablero de uno a otro (va sobre la pista: no se comprueba), con un rótulo cada 10 m o así
+      const pilares = kPil && kTab && (() => {
+        for (const [sg, r] of [[1, rR], [-1, rL]]) { B.at(s, sg); kitPut(kPil, 0, kPil.L, kPil.D, kPil.H, 2.5, lw, r + 1.8, pitAccent, 0, 0, 0, sg > 0, 0xffffff, 1.0); }
       });
-    }, 0.2));
+      const r = swapAdd(() => {
+        B.at(s, 1);
+        for (const [sg, r] of [[1, rR], [-1, rL]]) B.box(-0.7, 0.7, -2, 9.8, -0.7, 0.7, lw * sg, (r + 1.8) * sg, 0xd0d4d9, { front: [9, 0], top: [9, 0] });
+        const Lq = [-lw, -(rL + 1.8)], Rq = [lw, rR + 1.8], C = (x, y, e, u, v) => [x, y, 0, e[0], e[1], u, v];
+        B.quad(C(-0.75, 7, Lq, 0, 0), C(-0.75, 7, Rq, 3, 0), C(-0.75, 9.5, Rq, 3, 1), C(-0.75, 9.5, Lq, 0, 1), 0xffffff, 4, cell);
+        B.quad(C(0.75, 7, Rq, 0, 0), C(0.75, 7, Lq, 3, 0), C(0.75, 9.5, Lq, 3, 1), C(0.75, 9.5, Rq, 0, 1), 0xffffff, 4, (cell + 5) % 16);
+        B.quad(C(-0.75, 9.5, Lq, 0, 0), C(-0.75, 9.5, Rq, 9, 0), C(0.75, 9.5, Rq, 9, 1), C(0.75, 9.5, Lq, 0, 1), 0x8d949c, 8, 0);
+        B.quad(C(-0.75, 7, Lq, 0, 0), C(-0.75, 7, Rq, 0, 0), C(0.75, 7, Rq, 0, 0), C(0.75, 7, Lq, 0, 0), 0x5a6068, 0, 0);
+        // Cubierta superior de pasarela estilizada con arco/celosía y cristal lateral
+        B.quad(C(-0.95, 11.4, Lq, 0, 0), C(-0.95, 11.4, Rq, 9, 0), C(0.95, 11.4, Rq, 9, 1), C(0.95, 11.4, Lq, 0, 1), 0xe2e6ec, 8, 0);
+        for (const x of [-0.82, 0.82]) B.quad(C(x, 9.5, Lq, 0, 0), C(x, 9.5, Rq, 14, 0), C(x, 11.35, Rq, 14, 1.85), C(x, 11.35, Lq, 0, 1.85), 0xffffff, 2, bk % 5);
+        B.fine(() => {
+          // pasarela: barandilla a cada lado del tablero
+          const span = Math.round((rL + rR + 3.6 + 2 * lw * W_REAL) / 1.2) * 1.2;
+          for (const x of [-0.72, 0.72]) B.quad(C(x, 9.5, Lq, 0, 0), C(x, 9.5, Rq, span, 0), C(x, 10.6, Rq, span, 1), C(x, 10.6, Lq, 0, 1), 0xffffff, 13, 0);
+        });
+      }, pilares, 0.2);
+      if (r === 2) {
+        B.at(s, 1);
+        const span = rL + rR + 5.6 + 2 * lw * W_REAL * arrAt(T.wr, s);
+        kitSpan(kTab, [-lw, -(rL + 2.8)], [lw, rR + 2.8], pitAccent, cell, Math.max(1, Math.round(span / 10)));
+      }
+      if (r) dObj.puente.push([s, 1]);
+    });
   }
   // Remate de un edificio de calle (solo de cerca y con calidad 2 o 3): tejado a dos aguas de teja con chimeneas
   // sobre el alero; azotea con pretil, casetón y depósito; en las torres, pretil metálico, máquinas de clima, antenas
@@ -4394,7 +4499,7 @@ function buildWorld() {
     const s = 40 + k * 85, sg = k % 2 ? PS : -PS;
     if (sg === PS && ramp(s) > 0.02) continue;
     const lw = T.SH - 0.08, lm = run(sg, iOf(s)) + 2.2;
-    if (tryAdd(() => {
+    if (swapAdd(() => {
       B.at(s, sg);
       B.box(-0.34, 0.34, -1, 1.2, -0.34, 0.34, lw, lm, 0x626872, { front: [9, 0], top: [9, 0] });
       B.box(-0.22, 0.22, 1.2, 13.4, -0.22, 0.22, lw, lm, 0x454b54, { front: [9, 0], top: [9, 0] });
@@ -4404,13 +4509,13 @@ function buildWorld() {
       });
       B.box(-1.35, 1.35, 12.15, 12.75, -3.75, -2.35, lw, lm, 0x24282e, { front: [9, 0], top: [9, 0] });
       B.box(-1.25, 1.25, 12.05, 12.15, -3.65, -2.45, lw, lm, 0xffffff, { front: [10, 0], top: [10, 0] });
-    }, -4.5, true)) towers.push({ s, sg, lw: lw * arrAt(T.wr, s), lm, z: -3.0, y: 12.0 });
+    }, kFoc && (() => { B.at(s, sg); kitPut(kFoc, 0, kFoc.L, kFoc.D, kFoc.H, 2.5, lw, lm, 0x454b54, 0, 0, 0, sg > 0); }), -4.5, true)) { towers.push({ s, sg, lw: lw * arrAt(T.wr, s), lm, z: -3.0, y: 12.0 }); dObj.focos.push([s, sg]); }
   }
   // puestos de comisarios estilizados (base hormigón, peto naranja, cubierta inclinada y pilares), cada 360 m
   const posts = [];
   for (let k = 0; k < Math.floor(T.L / 360); k++) {
     const s = 190 + k * 360, sg = -PS, lw = T.SH, lm = run(sg, iOf(s)) + 4.0;
-    if (tryAdd(() => {
+    if (swapAdd(() => {
       B.at(s, sg);
       B.box(-1.45, 1.45, -1, 0.35, -1.15, 1.15, lw, lm, 0x7a8088, { front: [9, 0], top: [9, 0] });
       B.box(-1.35, 1.35, 0.35, 1.65, -1.0, 1.0, lw, lm, 0xe8791f, { front: [9, 0], top: [9, 0] });
@@ -4420,7 +4525,7 @@ function buildWorld() {
           B.box(px - 0.08, px + 0.08, 1.65, 2.75, pz - 0.08, pz + 0.08, lw, lm, 0x383e46, { front: [9, 0] });
         }
       });
-    }, 0.5)) posts.push({ s, sg, lw: lw * arrAt(T.wr, s), lm });
+    }, kCom && (() => { B.at(s, sg); kitPut(kCom, 0, kCom.L, kCom.D, kCom.H, 2.5, lw, lm, 0xe8791f, 0, 0, 0, sg > 0, 0xffffff, 0.35); }), 0.5)) { posts.push({ s, sg, lw: lw * arrAt(T.wr, s), lm }); dObj.comisarios.push([s, sg]); }
   }
   const props = add(B.mesh());
   const flags = add(new THREE.InstancedMesh(FLAG_GEO, FLAG_MAT, Math.max(1, posts.length)));

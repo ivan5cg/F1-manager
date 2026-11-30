@@ -65,7 +65,7 @@ Capturas de Spielberg, Barcelona, Mónaco, Las Vegas y Monza en vistas aérea, m
 | 1. Gradas: tramos, extremos, tejados y estilos | ✅ Hecho | G | `scripts/blender/gradas.py`, `map3d.ts` |
 | 2. Edificio de boxes, torre de control y zona de equipos (compartido con el paddock) | ✅ Hecho | G | `scripts/blender/boxes.py`, `map3d.ts` |
 | 3. Edificios de ciudad por estilo | ✅ Hecho (3a, las calles, y 3b, las manzanas lejanas) | G | `scripts/blender/ciudad.py`, `map3d.ts` (`cityMat` y manzanas) |
-| 4. Objetos de pista | ⏳ Pendiente | M | `scripts/blender/pista.py`, `map3d.ts`, `trackKit.ts` |
+| 4. Objetos de pista | 🔶 4a hecho (lo que monta `map3d.ts`); falta 4b (lo de `trackKit.ts`) | M | `scripts/blender/pista.py`, `map3d.ts`, `trackKit.ts` |
 | 5. Estructuras especiales | ⏳ Pendiente | M | túnel de Mónaco, puente de Suzuka, hotel de Yas Marina, noria |
 | 6. Monumentos: revisión, rehacer los arquitectónicos y limpiar el resto | ⏳ Pendiente | G | `scripts/blender/hitos/*.py`, `landmarks/` |
 
@@ -222,6 +222,32 @@ Plan original del bloque:
 - **Integración**: sustituye a los cubos con `cityMat` por instancias elegidas por estilo, altura y huella, sin repetir el mismo edificio al lado.
 
 ## Bloque 4 · Objetos de pista (M)
+
+**4a hecho (30-11-2026): lo que monta `map3d.ts`.** Lo que hay:
+- `scripts/blender/pista.py`: **7 piezas** (`kit/pista/`), de 132 a 770 triángulos y de 4 a 19 KB:
+  - **torre de televisión**: fuste de celosía (el sombreador le hace huecos de verdad de cerca), plataforma con canto del color del circuito, barandilla, cámara con su operador, toldo, caseta de equipos al pie y escalera de gato con jaula;
+  - **puesto de comisarios**: plataforma de hormigón con escalones, cabina con el peto naranja, cubierta inclinada, mostrador con el teléfono, caja de banderas y extintor;
+  - **torre de focos** (carreras de noche): mástil de celosía troncocónico, brazo volado con tirante y un cajón de focos inclinado hacia la pista que se enciende de noche;
+  - **puente de publicidad**: dos pilares con la escalera acristalada y un tablero que el juego estira de uno a otro (rótulos por las dos caras, pasarela acristalada, cubierta y focos que iluminan los rótulos);
+  - **pórtico de salida**: pilares de dos montantes, viga cajón con el canto del color del circuito, viga de celosía encima, panel central y las cinco cajas de luces con visera, donde siguen encendiéndose las luces de siempre;
+  - **soporte de los carteles de frenada** (150, 100 y 50 m): marco, patas, riostras y chapa de atrás.
+- `map3d.ts`:
+  - la torre de tele, los comisarios, los focos y los pilares del puente entran por el `propBuilder` con `kitPut`. El tablero del puente entra con una función nueva, `kitSpan`, que lo estira de orilla a orilla y repite el rótulo cada 10 m o así;
+  - el sitio de cada objeto lo sigue decidiendo la forma de siempre (`swapAdd`), y la pieza de Blender la sustituye solo si también cabe. Así las casas de la calle y el resto del decorado no cambian de sitio (con la pieza nueva, en Singapur entraba una torre de tele más y movía toda la calle). En los circuitos revisados solo una pieza se queda con la forma de siempre (una en Bakú);
+  - las piezas que asoman hacia la pista van un poco retranqueadas (los pilares del puente 1 m, la torre de tele 0,4 m y los comisarios 0,35 m), porque en las vistas aéreas el decorado crece y no deben pisar la pista;
+  - el pórtico y el soporte de los carteles van en mallas propias a escala real (`kitGeo`). El pórtico se estira al ancho de cada pista sin tocar los pilares ni las luces;
+  - si no llegan las piezas, sale lo de siempre.
+- **Arreglo del sombreador:** en `PROP_FB`, el dibujo 0 («liso») ya no cae en la rama del cristal: lo liso del decorado antiguo sale con su color y no como cristal oscuro.
+- **Coste** (calidad 2):
+  - las llamadas de dibujo suben 2 (el soporte de los carteles y su sombra);
+  - los triángulos de toda la escena suben entre un 0,5 y un 2 %;
+  - los vértices del decorado suben: Spielberg de 202 000 a 208 000, Monza de 227 000 a 239 000 y Singapur de 248 000 a 316 000 (nueve torres de tele y 41 torres de focos).
+  - Falta medirlo en el Android de referencia.
+- **Comprobado:** `npm run check`, `npm test` (159), `npx vite build`, `comprueba.py` (149 de 149) y `finde.ts` en Silverstone y Mónaco, que da idéntico salvo los tiempos de cálculo. Capturas de antes y después: `docs/blender/capturas/pista_antes_despues.webp` (cada objeto en Spielberg, Monza, Singapur y Yas Marina), `pista_cerca.webp` (de cerca), `pista_noche.webp` (Yas Marina de noche, con los focos encendidos) y `pista_general.webp` (vistas generales, para el arreglo del sombreador). `poc3d/objetos.cjs` saca estas capturas apuntando a cada objeto.
+
+**4b, pendiente: lo de `trackKit.ts`.** Soportes de los paneles LED de bandera, pantallas gigantes, torre de clasificación de la recta, grúas (la de las frenadas y la de los accidentes, ahora `kit_crane.glb`) y casetas de servicio.
+
+Plan original del bloque:
 
 - Torre de televisión y de cronometraje, **pórtico de salida** con semáforo y pantalla, **puestos de comisarios** con su caseta y su escalera, **pantalla gigante** sobre estructura, **puentes de publicidad** (con hueco `RÓTULO`), carteles de frenada de 150, 100 y 50 m, **grúas** (ahora `kit_crane.glb`), **torres de focos** para las carreras de noche y casetas de servicio.
 - **Integración** en `map3d.ts` y `trackKit.ts` (los paneles LED de bandera mantienen su lógica, solo cambia el soporte).
