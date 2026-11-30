@@ -61,7 +61,7 @@ Capturas de Spielberg, Barcelona, Mónaco, Las Vegas y Monza en vistas aérea, m
 
 | Bloque | Estado | Tamaño | Alcance |
 |---|---|---|---|
-| 0. Infraestructura: librería, exportación, sombras precalculadas, muestras, comprobación, manifiestos y piezas provisionales | ⏳ Pendiente | M | `scripts/blender/kit.py`, `construye.py`, `comprueba.py`, `public/assets/kit/`, `public/assets/paddock/` |
+| 0. Infraestructura: librería, exportación, sombras precalculadas, muestras, comprobación, manifiestos y piezas provisionales | ✅ Hecho | M | `scripts/blender/kit.py`, `construye.py`, `comprueba.py`, `public/assets/kit/`, `public/assets/paddock/` |
 | 1. Gradas: tramos, extremos, tejados y estilos | ⏳ Pendiente | G | `scripts/blender/gradas.py`, `map3d.ts` |
 | 2. Edificio de boxes, torre de control y zona de equipos (compartido con el paddock) | ⏳ Pendiente | G | `scripts/blender/boxes.py`, `map3d.ts` |
 | 3. Edificios de ciudad por estilo | ⏳ Pendiente | G | `scripts/blender/ciudad.py`, `map3d.ts` (`cityMat` y manzanas) |
@@ -83,7 +83,22 @@ Capturas de Spielberg, Barcelona, Mónaco, Las Vegas y Monza en vistas aérea, m
 
 ---
 
-## Bloque 0 · Infraestructura (M)
+## Bloque 0 · Infraestructura (M) ✅
+
+**Hecho (30-11-2026).** Lo que hay:
+- `scripts/blender/kit.py`: librería en coordenadas del juego (`caja`, `cilindro`, `esfera`, `paredes` con puertas, `ancla`, `nav`, `en(pos, giro)` para colocar muebles dentro de un interior), materiales del contrato, `_PAT`, horneado de sombras de contacto (`hornea_ao`, opción `--ao`), versión `_lo`, exportación con Draco e imágenes de muestra.
+- `scripts/blender/construye.py`: construye las piezas, sube la versión de la que cambia, escribe los manifiestos y `docs/blender/catalogo.html`. Toda la tanda tarda unos 2 minutos.
+- `scripts/blender/comprueba.py`: revisa el contrato sin Blender. Las 49 piezas lo cumplen.
+- `scripts/blender/paddock_provisional.py`: **las 49 piezas provisionales del paddock** (24 de exterior, 19 muebles, 6 interiores y 3 escenas), con sus 293 anclas y el `NAV` de los 9 interiores y escenas. El catálogo está en `CONTRATO-RECURSOS.md`.
+- `src/ui/kit3d.ts`: el cargador común para los circuitos y el paddock. `poc3d/piezas.html` es un visor y `tests/recursos.test.ts` revisa los manifiestos dentro de `npm test`.
+
+Lo que cambió respecto a lo previsto:
+- **Draco** no viene en el `bpy` de pip, así que se comprime con `gltf-transform` (por `npx`, versión fija).
+- Las **muestras** se hacen con Cycles por CPU, porque Workbench y EEVEE necesitan tarjeta gráfica. Tarda unos 2 s por pieza.
+- El **cargador de `map3d.ts`** se ha sustituido por `kit3d.ts`, que comparten los circuitos y el paddock. `map3d.ts` lo empezará a usar en el bloque 1, con las primeras gradas; el manifiesto del kit sigue vacío, así que los circuitos no cambian.
+
+Plan original del bloque:
+
 
 Objetivo: que fabricar una pieza nueva sea escribir solo su forma, y que Gemini tenga ya todas las rutas con piezas provisionales.
 
