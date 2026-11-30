@@ -97,7 +97,7 @@ Todo lo que sale de Blender cumple estas reglas. Si alguna cambia, se cambia aqu
 | Material | Uso | Quién le da valor |
 |---|---|---|
 | `EQUIPO` | Partes con el color del equipo (garajes, hospitality, camiones, ropa de las salas) | El juego, según el equipo |
-| `EQUIPO_2` | Segundo color del equipo | El juego |
+| `EQUIPO_2` | Segundo color del equipo. En las piezas de Blender va en detalles y remates (zócalos, armarios, cabina del camión), pensado para un tono oscuro | El juego: el segundo color del equipo si lo tiene; si no, **el tono oscuro de `EQUIPO`** (ver abajo) |
 | `CRISTAL` | Cristaleras, transparente y con reflejo | Fijo, de noche se enciende |
 | `RÓTULO_n` | Huecos para rótulos y publicidad, con UV de 0 a 1 en el hueco | El juego pinta la marca o el escudo |
 | `PÚBLICO` | Zona de asientos de las gradas | El sombreador de público actual |
@@ -105,6 +105,8 @@ Todo lo que sale de Blender cumple estas reglas. Si alguna cambia, se cambia aqu
 | `PANTALLA` | Pantallas de TV o cronometraje | El juego (puede poner una textura viva) |
 | `ACENTO` | Color de acento de la pieza (en las gradas, el de los asientos y el faldón de la cubierta) | El juego, según el sitio |
 | El resto | Hormigón, metal, blanco, madera, moqueta… con su color de fábrica | Fijo |
+
+**Tono oscuro de `EQUIPO`** (cuando el equipo no tiene segundo color): el color del equipo multiplicado por 0,18 y mezclado al 55 % con casi negro (`#0b0c0d`), todo en color lineal. En código, `equipo2(color)` de `src/ui/kit3d.ts`, que usan tanto los circuitos (`map3d.ts`) como el paddock; `pintaEquipo(obj, color)` lo aplica solo cuando no se le pasa el segundo color. Así un garaje o un camión se ve igual en el circuito y en el paddock.
 
 En las piezas de circuito, además, cada vértice lleva el atributo **`_PAT`** con el dibujo que ya entiende el sombreador de `map3d.ts` (0 liso · 1 público · 2 cristal · 3 garaje · 4 rótulo · 5 fachada clásica · 6 muro cortina · 7 celosía · 8 cubierta · 9 hormigón · 10 foco). Así se mantienen el público de colores, los garajes con el color de cada equipo, los rótulos y las luces de noche sin rehacer el sombreador.
 
@@ -249,3 +251,4 @@ Gemini apunta aquí las piezas nuevas o los cambios que necesite, y Claude los m
 | 30-11-2026 | Bloque 0 de Blender: formato real del manifiesto, cargador `kit3d.ts`, visor, reglas de numeración de anclas, destinos de `PUERTA_`, excepciones del origen (`pie`, `enterrado`), `NAV` solo en interiores y escenas, catálogo de las 49 piezas provisionales y tabla de `USO_` | No (primera entrega de piezas) |
 | 30-11-2026 | Bloque 1 de Blender: material `ACENTO`, atributo `_LOD` de las piezas de circuito, campo `datos` del manifiesto y coordenadas propias de las gradas | No (solo añade) |
 | 30-11-2026 | Bloque 2 de Blender: `exterior/garaje_modulo`, `garaje_extremo_izq`, `garaje_extremo_der` y `camion_equipo` pasan a ser las piezas buenas (misma clave, medidas y anclas; materiales de fábrica nuevos y `CRISTAL`, `LUZ` y `PANTALLA`). Dato `zf` en `datos` para las piezas de `kit/boxes/` | No (mismas medidas y anclas) |
+| 30-11-2026 | Color de `EQUIPO_2` por defecto: el segundo color del equipo si lo tiene y, si no, el tono oscuro de `EQUIPO` (`equipo2()` en `kit3d.ts`), en vez de un gris claro | Sí, de aspecto: donde falte el segundo color, `EQUIPO_2` pasa de gris claro a oscuro. No cambia ninguna clave, medida ni ancla |
