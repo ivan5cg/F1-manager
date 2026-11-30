@@ -3,6 +3,7 @@
 // con 1 / 12 / 25 / 40 personajes animados en calidades q0 / q1 / q2.
 import { esc, setBack } from "../ui/common";
 import type { CalidadPaddock, ControlEscena, EquipoPaddock, MetricasPaddock } from "./escena";
+import type { AnimacionPersonaje } from "./personajes";
 
 export interface OpcionesPruebaPaddock {
   equipos: EquipoPaddock[];
@@ -30,6 +31,7 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
     <div class="pdk-top">
       <button id="pdk-back">← 2D</button>
       <div class="pdk-title">${esc(opts.titulo ?? "Paddock 3D · Prueba técnica")}</div>
+      <button id="pdk-roles" title="Muestra de los 9 roles y animaciones">Roles</button>
       <button id="pdk-center" title="Centrar en tu avatar">◎</button>
       <button id="pdk-toggle" class="on" title="Mostrar u ocultar métricas">FPS</button>
     </div>
@@ -57,6 +59,17 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
           <button data-pn="12">12</button>
           <button data-pn="25">25</button>
           <button data-pn="40" class="on">40</button>
+        </div>
+      </div>
+      <div class="pdk-ctrlrow" id="pdk-anims-row" hidden>
+        <span class="lbl">Anim</span>
+        <div class="seg">
+          <button data-panim="parado" class="on">Parado</button>
+          <button data-panim="andar">Andar</button>
+          <button data-panim="hablar">Hablar</button>
+          <button data-panim="sentado">Sentado</button>
+          <button data-panim="mecanico">Mecán.</button>
+          <button data-panim="celebrar">Celebr.</button>
         </div>
       </div>
     </div>
@@ -136,6 +149,23 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
   });
 
   document.getElementById("pdk-center")!.onclick = () => ctrl?.centrarAvatar();
+
+  const rolesBtn = document.getElementById("pdk-roles")!;
+  const animsRow = document.getElementById("pdk-anims-row")!;
+  let enRoles = false;
+  rolesBtn.onclick = () => {
+    enRoles = !enRoles;
+    rolesBtn.classList.toggle("on", enRoles);
+    animsRow.hidden = !enRoles;
+    ctrl?.fijarModoMuestra(enRoles);
+  };
+
+  const animBtns = document.querySelectorAll<HTMLButtonElement>("[data-panim]");
+  animBtns.forEach((b) => (b.onclick = () => {
+    const anim = b.dataset.panim as AnimacionPersonaje;
+    ctrl?.fijarAnimacionMuestra(anim);
+    animBtns.forEach((x) => x.classList.toggle("on", x === b));
+  }));
 
   const qBtns = document.querySelectorAll<HTMLButtonElement>("[data-pq]");
   qBtns.forEach((b) => (b.onclick = () => {

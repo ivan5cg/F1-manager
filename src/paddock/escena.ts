@@ -6,7 +6,7 @@ import * as THREE from "three";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import { cargaPieza, clonaPieza, pintaEquipo, ancla } from "../ui/kit3d";
 import { crearRejilla, bloquearCaja, bloquearPieza, type RejillaNav, type Punto2D } from "./navegacion";
-import { GestorPersonajes, type RolPersonaje } from "./personajes";
+import { GestorPersonajes, TODOS_LOS_ROLES, type AnimacionPersonaje, type PersonajeInstancia, type RolPersonaje } from "./personajes";
 
 export type CalidadPaddock = 0 | 1 | 2;
 
@@ -53,6 +53,8 @@ export interface ControlEscena {
   fijarCantidad(n: number): void;
   centrarAvatar(): void;
   irA(destino: Punto2D): Punto2D[];
+  fijarModoMuestra(on: boolean, anim?: AnimacionPersonaje): void;
+  fijarAnimacionMuestra(anim: AnimacionPersonaje): void;
   estado(): { calidad: CalidadPaddock; cantidad: number; seguir: boolean; avatar: Punto2D };
   dispose(): void;
 }
@@ -448,10 +450,10 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
 
   // 7. Personajes (avatar del jugador + hasta 40 personajes andando por A*)
   const miEquipo = equipos.find((e) => e.id === equipoJugador) ?? equipos[0] ?? { id: "muro", nombre: "Equipo", color: "#e3261c", color2: "#ffffff" };
-  const rolesCiclo: RolPersonaje[] = ["piloto", "ingeniero", "mecanico", "periodista", "jefe", "vip"];
+  const rolesCiclo: readonly RolPersonaje[] = TODOS_LOS_ROLES;
   const paletas = equipos.flatMap((e, i) => [
     { color: e.color, color2: e.color2 ?? "#f4f4f4", rol: rolesCiclo[i % rolesCiclo.length] },
-    { color: i % 3 === 0 ? "#2b303a" : e.color, color2: i % 3 === 0 ? "#ffd84a" : (e.color2 ?? "#ffffff"), rol: rolesCiclo[(i + 2) % rolesCiclo.length] },
+    { color: e.color, color2: e.color2 ?? "#ffffff", rol: rolesCiclo[(i + 4) % rolesCiclo.length] },
   ]);
   const personajes = new GestorPersonajes(
     rejilla,
@@ -461,6 +463,10 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   );
   scene.add(personajes.raiz);
   personajes.fijarCantidad(cantidad);
+
+  let modoMuestra = false;
+  let muestraRoles: PersonajeInstancia[] = [];
+  let animMuestra: AnimacionPersonaje = "parado";
 
   // 8. Calidad q0 / q1 / q2
   const aplicarCalidad = (q: CalidadPaddock) => {
@@ -683,7 +689,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     projScreen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     frustum.setFromProjectionMatrix(projScreen);
 
-    personajes.actualizar(dt, camera, frustum);
+    personajes.actualizar(dt, camera, frustum, modoMuestra);
 
     // Animar el marcador de destino y ocultarlo cuando el avatar llega
     if (destinoGrupo.visible) {
@@ -746,6 +752,33 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
       mostrarCamino(c);
       camState.seguir = true;
       return c;
+    },
+    fijarModoMuestra(on, anim) {
+      modoMuestra = on;
+      if (on) {
+        if (!muestraRoles.length) {
+          muestraRoles = personajes.crearMuestraRoles(miEquipo.color, miEquipo.color2 ?? "#f4f4f4", { x: 0, z: -2 });
+        }
+        for (const m of muestraRoles) m.grupo.visible = true;
+        if (anim) animMuestra = anim;
+        for (const m of muestraRoles) personajes.reproducirAnimacion(m, animMuestra);
+        camState.seguir = false;
+        camState.objetivo.set(0, 0, -2);
+        camState.distancia = 14;
+        camState.azimut = 0;
+        camState.inclinacion = 0.32;
+      } else {
+        for (const m of muestraRoles) m.grupo.visible = false;
+        personajes.fijarCantidad(cantidad);
+        camState.seguir = true;
+        camState.distancia = 34;
+        camState.azimut = 0.38;
+        camState.inclinacion = 0.76;
+      }
+    },
+    fijarAnimacionMuestra(anim) {
+      animMuestra = anim;
+      for (const m of muestraRoles) personajes.reproducirAnimacion(m, anim);
     },
     estado() {
       return {

@@ -1,0 +1,21 @@
+Modelos de personajes, peinados y animaciones de Quaternius bajo licencia CC0 1.0 Universal (Dominio Público)
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Autor: @Quaternius (https://quaternius.com)
+
+Paquetes originales (versión Standard gratuita, CC0):
+  - Universal Base Characters
+    https://quaternius.com/packs/universalbasecharacters.html
+    https://quaternius.itch.io/universal-base-characters
+
+  - Universal Animation Library
+    https://quaternius.com/packs/universalanimationlibrary.html
+    https://quaternius.itch.io/universal-animation-library
+    https://opengameart.org/content/universal-animation-library
+
+Archivos generados con scripts/prepara_personajes.py (en public/assets/paddock/personajes/):
+  - cuerpo_hombre.glb  <- Superhero_Male_FullBody.gltf (esqueleto canónico de 23 huesos y paleta UV de 8 zonas)
+  - cuerpo_mujer.glb   <- Superhero_Female_FullBody.gltf (esqueleto canónico de 23 huesos y paleta UV de 8 zonas)
+  - pelos.glb          <- Hair_SimpleParted, Hair_Buzzed, Hair_Long, Hair_Beard
+  - animaciones.glb    <- AnimationLibrary_Godot_Standard.glb (14 clips compartidos para el paddock)
+  - manifest.json      <- Metadatos, versiones y hashes de los recursos anteriores

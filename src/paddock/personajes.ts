@@ -1,7 +1,10 @@
 // @ts-nocheck (three no incluye declaraciones .d.ts en este proyecto; los tipos exportados sí se comprueban)
-// Personajes provisionales del paddock (bloque 1): malla estilizada con esqueleto real (SkinnedMesh),
-// AnimationMixer con dos clips ("parado" y "andar"), recorte por frustum y bajada de frecuencia a distancia.
+// Personajes del paddock (Bloque 2): cuerpos base hombre/mujer, peinados y 14 animaciones CC0 de Quaternius
+// (public/assets/paddock/personajes/), 1 único SkinnedMesh por personaje con paleta UV de 8 zonas,
+// ropa y accesorios por rol (9 roles), colores de equipo, recorte por frustum y LOD de animación por distancia.
 import * as THREE from "three";
+import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
+import { createDracoGltfLoader } from "../ui/car3d";
 import {
   RejillaNav,
   Punto2D,
@@ -11,13 +14,68 @@ import {
   puntoAleatorioTransitable,
 } from "./navegacion";
 
-export type RolPersonaje = "jefe" | "piloto" | "ingeniero" | "mecanico" | "periodista" | "vip";
+export type RolPersonaje =
+  | "jefe"
+  | "piloto"
+  | "ingeniero"
+  | "mecanico"
+  | "periodista"
+  | "fotografo"
+  | "vip"
+  | "comisario"
+  | "fia";
+
+export type GeneroPersonaje = "hombre" | "mujer";
+export type PeloPersonaje = "corto" | "rapado" | "largo" | "ninguno";
+
+export type AnimacionPersonaje =
+  | "parado"
+  | "andar"
+  | "andar_formal"
+  | "trotar"
+  | "hablar"
+  | "sentado"
+  | "sentado_hablar"
+  | "sentarse"
+  | "levantarse"
+  | "mecanico"
+  | "agachado"
+  | "interactuar"
+  | "celebrar";
+
+export const TODOS_LOS_ROLES: readonly RolPersonaje[] = [
+  "jefe",
+  "piloto",
+  "ingeniero",
+  "mecanico",
+  "periodista",
+  "fotografo",
+  "vip",
+  "comisario",
+  "fia",
+] as const;
+
+export const ETIQUETA_ROL: Record<RolPersonaje, string> = {
+  jefe: "Jefe de equipo",
+  piloto: "Piloto",
+  ingeniero: "Ingeniero",
+  mecanico: "Mecánico",
+  periodista: "Periodista",
+  fotografo: "Fotógrafo",
+  vip: "Invitado VIP",
+  comisario: "Comisario",
+  fia: "Personal FIA",
+};
 
 export interface OpcionesPersonaje {
   color: string;
   color2?: string;
   piel?: string;
   pantalon?: string;
+  peloColor?: string;
+  pelo?: PeloPersonaje;
+  barba?: boolean;
+  genero?: GeneroPersonaje;
   rol?: RolPersonaje;
   esJugador?: boolean;
   semilla?: number;
@@ -27,25 +85,259 @@ export interface EstadisticasPersonajes {
   activos: number;
   visibles: number;
   animados: number;
+  modeloReal: boolean;
 }
 
 export interface PersonajeInstancia {
   readonly id: number;
   readonly esJugador: boolean;
+  readonly rol: RolPersonaje;
+  readonly opciones: OpcionesPersonaje;
   readonly grupo: THREE.Group;
   pos: Punto2D;
   yaw: number;
   camino: Punto2D[];
   velocidad: number;
   espera: number;
-  estado: "parado" | "andar";
+  estado: AnimacionPersonaje;
   mixer: THREE.AnimationMixer;
-  acciones: { parado: THREE.AnimationAction; andar: THREE.AnimationAction };
+  acciones: Partial<Record<AnimacionPersonaje, THREE.AnimationAction>>;
   acumDt: number;
   visible: boolean;
+  modelo: THREE.Object3D;
+  usaGlb: boolean;
 }
 
-// Índices de los huesos del esqueleto compartido (8 huesos, todos los personajes usan el mismo)
+/** 8 colores de la paleta UV del cuerpo (en el orden exacto de scripts/prepara_personajes.py). */
+export interface PaletaCuerpo {
+  piel: string;
+  equipo: string;
+  equipo2: string;
+  mangaBaja: string;
+  pantalon: string;
+  zapatos: string;
+  ojos: string;
+  cejas: string;
+}
+
+const PIELES = ["#f2c9a5", "#e3b28b", "#c99268", "#9c6b49", "#f6d7bd"];
+const PANTALONES = ["#1b1e24", "#242934", "#2f333b", "#17191f"];
+const COLORES_PELO = ["#1f1916", "#3d2a1d", "#6e4c2e", "#b58b4c", "#4b4b52", "#8a8e94"];
+
+/** Calcula la paleta de 8 zonas de color para un rol y colores de equipo dados. */
+export function paletaParaRol(o: OpcionesPersonaje): PaletaCuerpo {
+  const rol: RolPersonaje = o.rol ?? "piloto";
+  const piel = o.piel ?? PIELES[0];
+  const eq1 = o.color || "#e3261c";
+  const eq2 = o.color2 ?? "#f4f4f4";
+  const pant = o.pantalon ?? PANTALONES[0];
+  const pelo = o.peloColor ?? COLORES_PELO[0];
+
+  switch (rol) {
+    case "piloto":
+      // Mono completo de manga larga del equipo con hombros en color secundario
+      return { piel, equipo: eq1, equipo2: eq2, mangaBaja: eq1, pantalon: eq1, zapatos: "#16181d", ojos: "#231c17", cejas: pelo };
+    case "mecanico":
+      // Mono técnico de boxes (manga larga + pantalón oscuro o de equipo)
+      return { piel, equipo: eq1, equipo2: eq2, mangaBaja: eq1, pantalon: "#181b21", zapatos: "#14161a", ojos: "#231c17", cejas: pelo };
+    case "ingeniero":
+      // Polo del equipo de manga corta + pantalón técnico oscuro
+      return { piel, equipo: eq1, equipo2: eq2, mangaBaja: piel, pantalon: pant, zapatos: "#17191f", ojos: "#231c17", cejas: pelo };
+    case "jefe":
+      // Chaqueta/polo elegante del equipo con detalle secundario
+      return { piel, equipo: eq1, equipo2: eq2, mangaBaja: eq1, pantalon: "#161920", zapatos: "#141518", ojos: "#231c17", cejas: pelo };
+    case "periodista":
+      // Chaqueta neutra de prensa con franja amarilla acreditada
+      return { piel, equipo: "#2b323e", equipo2: "#ffd84a", mangaBaja: "#2b323e", pantalon: "#1e222b", zapatos: "#181a1f", ojos: "#231c17", cejas: pelo };
+    case "fotografo":
+      // Chaleco de fotógrafo verde prensa con banda reflectante
+      return { piel, equipo: "#276942", equipo2: "#d8ef4c", mangaBaja: piel, pantalon: "#23262e", zapatos: "#181a1f", ojos: "#231c17", cejas: pelo };
+    case "vip":
+      // Ropa elegante clara/oscura con toque del equipo anfitrión
+      return { piel, equipo: "#e5e0d5", equipo2: eq1, mangaBaja: "#e5e0d5", pantalon: "#222733", zapatos: "#2a201b", ojos: "#231c17", cejas: pelo };
+    case "comisario":
+      // Mono de alta visibilidad naranja flúor + bandas reflectantes
+      return { piel, equipo: "#f26419", equipo2: "#e8ff3b", mangaBaja: "#f26419", pantalon: "#1b2845", zapatos: "#15171c", ojos: "#231c17", cejas: pelo };
+    case "fia":
+      // Chaqueta azul marino FIA con detalle celeste/blanco
+      return { piel, equipo: "#14316b", equipo2: "#d8e6ff", mangaBaja: "#14316b", pantalon: "#171b24", zapatos: "#14161a", ojos: "#231c17", cejas: pelo };
+  }
+}
+
+// =========================================================================
+// Cargador asíncrono de los recursos CC0 de Quaternius (caché de módulo)
+// =========================================================================
+
+interface ManifiestoPersonajes {
+  version: number;
+  cuerpos: {
+    hombre: { glb: string; hash: string };
+    mujer: { glb: string; hash: string };
+  };
+  pelos: { glb: string; hash: string; piezas: string[] };
+  animaciones: { glb: string; hash: string; clips: Record<string, number> };
+}
+
+interface RecursosPersonajes {
+  cuerpos: { hombre: THREE.Group; mujer: THREE.Group };
+  pelos: Map<string, THREE.BufferGeometry>;
+  clips: Map<AnimacionPersonaje, THREE.AnimationClip>;
+}
+
+let recursosPromise: Promise<RecursosPersonajes | null> | null = null;
+let recursosCacheados: RecursosPersonajes | null = null;
+
+function basePersonajes(): string {
+  const b = (import.meta as any).env?.BASE_URL ?? "/";
+  return `${b}assets/paddock/personajes/`;
+}
+
+/** Carga una sola vez los cuerpos base, peinados y 14 animaciones CC0 de Quaternius. */
+export function cargarRecursosPersonajes(): Promise<RecursosPersonajes | null> {
+  if (recursosCacheados) return Promise.resolve(recursosCacheados);
+  if (!recursosPromise) {
+    recursosPromise = (async () => {
+      try {
+        if (typeof fetch !== "function") return null;
+        const base = basePersonajes();
+        const r = await fetch(`${base}manifest.json`, { cache: "no-cache" });
+        if (!r.ok) return null;
+        const man: ManifiestoPersonajes = await r.json();
+        const { loader } = await createDracoGltfLoader();
+
+        const [gHombre, gMujer, gPelos, gAnims] = await Promise.all([
+          loader.loadAsync(`${base}${man.cuerpos.hombre.glb}?v=${man.cuerpos.hombre.hash}`),
+          loader.loadAsync(`${base}${man.cuerpos.mujer.glb}?v=${man.cuerpos.mujer.hash}`),
+          loader.loadAsync(`${base}${man.pelos.glb}?v=${man.pelos.hash}`),
+          loader.loadAsync(`${base}${man.animaciones.glb}?v=${man.animaciones.hash}`),
+        ]);
+
+        const pelos = new Map<string, THREE.BufferGeometry>();
+        gPelos.scene.traverse((o: any) => {
+          if (o.isMesh && o.geometry) pelos.set(o.name, o.geometry);
+        });
+
+        const clips = new Map<AnimacionPersonaje, THREE.AnimationClip>();
+        for (const clip of (gAnims.animations ?? []) as THREE.AnimationClip[]) {
+          clips.set(clip.name as AnimacionPersonaje, clip);
+        }
+
+        recursosCacheados = {
+          cuerpos: { hombre: gHombre.scene, mujer: gMujer.scene },
+          pelos,
+          clips,
+        };
+        return recursosCacheados;
+      } catch (err) {
+        console.warn("personajes .glb (se usa respaldo procedural):", err);
+        return null;
+      }
+    })();
+  }
+  return recursosPromise;
+}
+
+// =========================================================================
+// Accesorios ligeros por rol (geometrías combinadas con colores de vértice)
+// =========================================================================
+
+function combinarPartes(
+  partes: { geo: THREE.BufferGeometry; x?: number; y?: number; z?: number; rx?: number; ry?: number; rz?: number; color: string }[],
+): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const nor: number[] = [];
+  const col: number[] = [];
+  const tmpC = new THREE.Color();
+
+  for (const p of partes) {
+    const g = p.geo.index ? p.geo.toNonIndexed() : p.geo;
+    if (p.rx) g.rotateX(p.rx);
+    if (p.ry) g.rotateY(p.ry);
+    if (p.rz) g.rotateZ(p.rz);
+    if (p.x || p.y || p.z) g.translate(p.x ?? 0, p.y ?? 0, p.z ?? 0);
+    g.computeVertexNormals();
+    tmpC.set(p.color);
+    const pa = g.attributes.position.array;
+    const na = g.attributes.normal.array;
+    const count = g.attributes.position.count;
+    for (let i = 0; i < count; i++) {
+      const k = i * 3;
+      pos.push(pa[k], pa[k + 1], pa[k + 2]);
+      nor.push(na[k], na[k + 1], na[k + 2]);
+      col.push(tmpC.r, tmpC.g, tmpC.b);
+    }
+    g.dispose();
+  }
+
+  const out = new THREE.BufferGeometry();
+  out.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  out.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+  out.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  return out;
+}
+
+/** Gorra de equipo en espacio local de DEF-head (origen en base de cabeza, +Y arriba, +Z frente). */
+function geoGorra(color1: string, color2: string): THREE.BufferGeometry {
+  return combinarPartes([
+    { geo: new THREE.CylinderGeometry(0.095, 0.104, 0.085, 10), y: 0.175, z: -0.005, color: color1 },
+    { geo: new THREE.BoxGeometry(0.145, 0.016, 0.105), y: 0.142, z: 0.092, rx: 0.12, color: color2 },
+  ]);
+}
+
+/** Auriculares de ingeniero/mecánico con micrófono en espacio local de DEF-head. */
+function geoAuriculares(color: string): THREE.BufferGeometry {
+  return combinarPartes([
+    // Diadema superior
+    { geo: new THREE.BoxGeometry(0.21, 0.022, 0.032), y: 0.215, z: -0.005, color: "#1a1d24" },
+    { geo: new THREE.BoxGeometry(0.022, 0.11, 0.028), x: -0.102, y: 0.16, z: -0.005, color: "#1a1d24" },
+    { geo: new THREE.BoxGeometry(0.022, 0.11, 0.028), x: 0.102, y: 0.16, z: -0.005, color: "#1a1d24" },
+    // Orejeras con detalle del equipo
+    { geo: new THREE.CylinderGeometry(0.042, 0.042, 0.036, 8), x: -0.108, y: 0.10, z: -0.005, rz: Math.PI / 2, color },
+    { geo: new THREE.CylinderGeometry(0.042, 0.042, 0.036, 8), x: 0.108, y: 0.10, z: -0.005, rz: Math.PI / 2, color },
+    // Varilla de micrófono hacia la boca
+    { geo: new THREE.BoxGeometry(0.012, 0.012, 0.12), x: 0.085, y: 0.065, z: 0.06, ry: -0.35, color: "#262a33" },
+  ]);
+}
+
+/** Gafas de sol estilizadas en espacio local de DEF-head. */
+function geoGafas(): THREE.BufferGeometry {
+  return combinarPartes([
+    { geo: new THREE.BoxGeometry(0.155, 0.034, 0.022), y: 0.105, z: 0.095, color: "#111318" },
+    { geo: new THREE.BoxGeometry(0.012, 0.012, 0.11), x: -0.075, y: 0.108, z: 0.045, color: "#1f232c" },
+    { geo: new THREE.BoxGeometry(0.012, 0.012, 0.11), x: 0.075, y: 0.108, z: 0.045, color: "#1f232c" },
+  ]);
+}
+
+/** Acreditación / pase de paddock colgando del pecho (espacio local de DEF-spine.003). */
+function geoPase(colorCordon: string, colorTarjeta: string): THREE.BufferGeometry {
+  return combinarPartes([
+    { geo: new THREE.BoxGeometry(0.075, 0.105, 0.012), y: 0.02, z: 0.132, color: colorTarjeta },
+    { geo: new THREE.BoxGeometry(0.014, 0.12, 0.01), x: -0.035, y: 0.11, z: 0.115, rz: -0.22, color: colorCordon },
+    { geo: new THREE.BoxGeometry(0.014, 0.12, 0.01), x: 0.035, y: 0.11, z: 0.115, rz: 0.22, color: colorCordon },
+  ]);
+}
+
+/** Cámara réflex colgando en el pecho del fotógrafo (espacio local de DEF-spine.003). */
+function geoCamara(): THREE.BufferGeometry {
+  return combinarPartes([
+    { geo: new THREE.BoxGeometry(0.13, 0.085, 0.065), y: 0.01, z: 0.15, color: "#1a1c22" },
+    { geo: new THREE.CylinderGeometry(0.034, 0.036, 0.11, 8), y: 0.005, z: 0.21, rx: Math.PI / 2, color: "#2d323c" },
+    { geo: new THREE.CylinderGeometry(0.026, 0.026, 0.015, 8), y: 0.005, z: 0.268, rx: Math.PI / 2, color: "#5c88b8" },
+  ]);
+}
+
+/** Micrófono de prensa en la mano derecha (espacio local de DEF-hand.R). */
+function geoMicrofono(): THREE.BufferGeometry {
+  return combinarPartes([
+    { geo: new THREE.CylinderGeometry(0.014, 0.012, 0.16, 6), x: 0.02, y: 0.07, z: 0.04, rx: 0.4, color: "#1b1e24" },
+    { geo: new THREE.SphereGeometry(0.028, 7, 6), x: 0.02, y: 0.13, z: 0.075, color: "#e3261c" },
+  ]);
+}
+
+// =========================================================================
+// Respaldo procedural ligero (bloque 1) mientras cargan los .glb o en Node
+// =========================================================================
+
 const B_RAIZ = 0;
 const B_CADERA = 1;
 const B_TORSO = 2;
@@ -55,11 +347,7 @@ const B_BRAZO_D = 5;
 const B_PIERNA_I = 6;
 const B_PIERNA_D = 7;
 
-const PIELES = ["#f2c9a5", "#e3b28b", "#c99268", "#9c6b49", "#f6d7bd"];
-const PANTALONES = ["#1b1e24", "#242934", "#2f333b", "#17191f"];
-
-/** Crea la jerarquía de 8 huesos en pose neutra (pies en y = 0, frente hacia +Z). */
-function crearHuesos(): THREE.Bone[] {
+function crearHuesosRespaldo(): THREE.Bone[] {
   const raiz = new THREE.Bone(); raiz.name = "raiz"; raiz.position.set(0, 0, 0);
   const cadera = new THREE.Bone(); cadera.name = "cadera"; cadera.position.set(0, 0.90, 0);
   const torso = new THREE.Bone(); torso.name = "torso"; torso.position.set(0, 0.14, 0);
@@ -68,22 +356,13 @@ function crearHuesos(): THREE.Bone[] {
   const brazoD = new THREE.Bone(); brazoD.name = "brazoD"; brazoD.position.set(0.26, 0.36, 0);
   const piernaI = new THREE.Bone(); piernaI.name = "piernaI"; piernaI.position.set(-0.11, -0.02, 0);
   const piernaD = new THREE.Bone(); piernaD.name = "piernaD"; piernaD.position.set(0.11, -0.02, 0);
-
   raiz.add(cadera);
   cadera.add(torso, piernaI, piernaD);
   torso.add(cabeza, brazoI, brazoD);
-
   return [raiz, cadera, torso, cabeza, brazoI, brazoD, piernaI, piernaD];
 }
 
-/** Construye una geometría de personaje low-poly con pesos de esqueleto y colores de vértice. */
-function construirGeometriaPersonaje(
-  colEquipo: string,
-  colSec: string,
-  colPiel: string,
-  colPantalon: string,
-  conGorra: boolean,
-): THREE.BufferGeometry {
+function construirGeometriaRespaldo(pal: PaletaCuerpo, conGorra: boolean): THREE.BufferGeometry {
   const pos: number[] = [];
   const nor: number[] = [];
   const col: number[] = [];
@@ -110,32 +389,26 @@ function construirGeometriaPersonaje(
     g.dispose();
   };
 
-  // Pelvis / cadera
-  parte(new THREE.BoxGeometry(0.34, 0.16, 0.21), 0, 0.90, 0, colPantalon, B_CADERA);
-  // Torso (polo/chaqueta del equipo + franja en hombros)
-  parte(new THREE.BoxGeometry(0.40, 0.44, 0.23), 0, 1.22, 0, colEquipo, B_TORSO);
-  parte(new THREE.BoxGeometry(0.42, 0.08, 0.24), 0, 1.40, 0, colSec, B_TORSO);
-  // Cuello y cabeza
-  parte(new THREE.CylinderGeometry(0.06, 0.07, 0.10, 6), 0, 1.48, 0, colPiel, B_CABEZA);
-  parte(new THREE.BoxGeometry(0.24, 0.26, 0.24), 0, 1.64, 0, colPiel, B_CABEZA);
-  // Pelo o gorra (frente hacia +Z: la visera apunta hacia +Z)
+  parte(new THREE.BoxGeometry(0.34, 0.16, 0.21), 0, 0.90, 0, pal.pantalon, B_CADERA);
+  parte(new THREE.BoxGeometry(0.40, 0.44, 0.23), 0, 1.22, 0, pal.equipo, B_TORSO);
+  parte(new THREE.BoxGeometry(0.42, 0.08, 0.24), 0, 1.40, 0, pal.equipo2, B_TORSO);
+  parte(new THREE.CylinderGeometry(0.06, 0.07, 0.10, 6), 0, 1.48, 0, pal.piel, B_CABEZA);
+  parte(new THREE.BoxGeometry(0.24, 0.26, 0.24), 0, 1.64, 0, pal.piel, B_CABEZA);
   if (conGorra) {
-    parte(new THREE.BoxGeometry(0.255, 0.10, 0.255), 0, 1.75, 0, colEquipo, B_CABEZA);
-    parte(new THREE.BoxGeometry(0.22, 0.03, 0.12), 0, 1.71, 0.15, colSec, B_CABEZA);
+    parte(new THREE.BoxGeometry(0.255, 0.10, 0.255), 0, 1.75, 0, pal.equipo, B_CABEZA);
+    parte(new THREE.BoxGeometry(0.22, 0.03, 0.12), 0, 1.71, 0.15, pal.equipo2, B_CABEZA);
   } else {
-    parte(new THREE.BoxGeometry(0.255, 0.09, 0.255), 0, 1.76, -0.01, "#2a231e", B_CABEZA);
+    parte(new THREE.BoxGeometry(0.255, 0.09, 0.255), 0, 1.76, -0.01, pal.cejas, B_CABEZA);
   }
-  // Brazos (manga del equipo + antebrazo/mano)
   for (const [lado, hueso] of [[-1, B_BRAZO_I], [1, B_BRAZO_D]] as const) {
     const bx = lado * 0.27;
-    parte(new THREE.BoxGeometry(0.12, 0.30, 0.13), bx, 1.26, 0, colEquipo, hueso);
-    parte(new THREE.BoxGeometry(0.10, 0.28, 0.11), bx, 0.98, 0, colPiel, hueso);
+    parte(new THREE.BoxGeometry(0.12, 0.30, 0.13), bx, 1.26, 0, pal.equipo, hueso);
+    parte(new THREE.BoxGeometry(0.10, 0.28, 0.11), bx, 0.98, 0, pal.mangaBaja, hueso);
   }
-  // Piernas y zapatillas (la puntera apunta a +Z)
   for (const [lado, hueso] of [[-1, B_PIERNA_I], [1, B_PIERNA_D]] as const) {
     const px = lado * 0.11;
-    parte(new THREE.BoxGeometry(0.14, 0.78, 0.15), px, 0.49, 0, colPantalon, hueso);
-    parte(new THREE.BoxGeometry(0.14, 0.10, 0.24), px, 0.05, 0.04, "#15171c", hueso);
+    parte(new THREE.BoxGeometry(0.14, 0.78, 0.15), px, 0.49, 0, pal.pantalon, hueso);
+    parte(new THREE.BoxGeometry(0.14, 0.10, 0.24), px, 0.05, 0.04, pal.zapatos, hueso);
   }
 
   const out = new THREE.BufferGeometry();
@@ -144,7 +417,6 @@ function construirGeometriaPersonaje(
   out.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
   out.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(sIdx, 4));
   out.setAttribute("skinWeight", new THREE.Float32BufferAttribute(sWgt, 4));
-  // Esfera envolvente amplia para que el recorte por frustum no corte al moverse los brazos/piernas
   out.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.35);
   return out;
 }
@@ -161,8 +433,7 @@ function quatTrack(nombre: string, tiempos: number[], eulers: [number, number, n
   return new THREE.QuaternionKeyframeTrack(`${nombre}.quaternion`, tiempos, vals);
 }
 
-/** Clips de animación compartidos por todos los personajes: "parado" y "andar". */
-function crearClips(): { parado: THREE.AnimationClip; andar: THREE.AnimationClip } {
+function crearClipsRespaldo(): { parado: THREE.AnimationClip; andar: THREE.AnimationClip } {
   const parado = new THREE.AnimationClip("parado", 2.4, [
     new THREE.VectorKeyframeTrack("cadera.position", [0, 1.2, 2.4], [0, 0.90, 0, 0, 0.92, 0, 0, 0.90, 0]),
     quatTrack("torso", [0, 1.2, 2.4], [[0, -0.02, 0], [0.02, 0.02, 0], [0, -0.02, 0]]),
@@ -172,16 +443,9 @@ function crearClips(): { parado: THREE.AnimationClip; andar: THREE.AnimationClip
     quatTrack("piernaI", [0, 2.4], [[0, 0, 0], [0, 0, 0]]),
     quatTrack("piernaD", [0, 2.4], [[0, 0, 0], [0, 0, 0]]),
   ]);
-
   const T = [0, 0.18, 0.36, 0.54, 0.72];
   const andar = new THREE.AnimationClip("andar", 0.72, [
-    new THREE.VectorKeyframeTrack("cadera.position", T, [
-      0, 0.90, 0,
-      0, 0.945, 0,
-      0, 0.90, 0,
-      0, 0.945, 0,
-      0, 0.90, 0,
-    ]),
+    new THREE.VectorKeyframeTrack("cadera.position", T, [0, 0.90, 0, 0, 0.945, 0, 0, 0.90, 0, 0, 0.945, 0, 0, 0.90, 0]),
     quatTrack("torso", T, [[0.06, 0.06, 0], [0.04, 0, 0], [0.06, -0.06, 0], [0.04, 0, 0], [0.06, 0.06, 0]]),
     quatTrack("cabeza", T, [[-0.03, -0.04, 0], [-0.02, 0, 0], [-0.03, 0.04, 0], [-0.02, 0, 0], [-0.03, -0.04, 0]]),
     quatTrack("piernaI", T, [[0.52, 0, 0], [0, 0, 0], [-0.52, 0, 0], [0, 0, 0], [0.52, 0, 0]]),
@@ -192,7 +456,6 @@ function crearClips(): { parado: THREE.AnimationClip; andar: THREE.AnimationClip
   return { parado, andar };
 }
 
-/** Genera un anillo dorado y un rombo flotante al estilo Sims para distinguir el avatar del jugador. */
 function crearMarcaJugador(color: string): THREE.Group {
   const g = new THREE.Group();
   const ring = new THREE.Mesh(
@@ -215,7 +478,6 @@ function crearMarcaJugador(color: string): THREE.Group {
   return g;
 }
 
-/** Generador determinista ligero para los destinos y aspecto de la prueba de carga. */
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
@@ -228,24 +490,31 @@ function mulberry32(seed: number): () => number {
 
 /**
  * Gestiona el avatar del jugador y hasta 40 personajes con animación de esqueleto en el paddock.
- * Aplica recorte por frustum y bajada de frecuencia de animación con la distancia (15 / 10 fps).
+ * Carga los cuerpos, peinados y 14 animaciones CC0 de Quaternius en segundo plano y sustituye
+ * el respaldo procedural al instante. Aplica recorte por frustum y LOD de animación (15 / 10 fps).
  */
 export class GestorPersonajes {
   readonly raiz = new THREE.Group();
   readonly avatar: PersonajeInstancia;
   private todos: PersonajeInstancia[] = [];
   private activos = 1;
-  private geoCache = new Map<string, THREE.BufferGeometry>();
-  private material: THREE.MeshStandardMaterial;
-  private clips: { parado: THREE.AnimationClip; andar: THREE.AnimationClip };
+  private geoRespaldoCache = new Map<string, THREE.BufferGeometry>();
+  private geoAccesorioCache = new Map<string, THREE.BufferGeometry>();
+  private matPaletaCache = new Map<string, { mat: THREE.MeshStandardMaterial; tex: THREE.DataTexture }>();
+  private matPeloCache = new Map<string, THREE.MeshStandardMaterial>();
+  private matVertexColor: THREE.MeshStandardMaterial;
+  private clipsRespaldo: { parado: THREE.AnimationClip; andar: THREE.AnimationClip };
+  private recursos: RecursosPersonajes | null = recursosCacheados;
+  private sombras = true;
   private rng: () => number;
   private rejilla: RejillaNav;
   private paletas: { color: string; color2: string; rol: RolPersonaje }[];
-  private stats: EstadisticasPersonajes = { activos: 1, visibles: 1, animados: 1 };
+  private stats: EstadisticasPersonajes = { activos: 1, visibles: 1, animados: 1, modeloReal: false };
   private tiempo = 0;
   private tmpPos = new THREE.Vector3();
   private tmpSphere = new THREE.Sphere(new THREE.Vector3(), 1.5);
   private marcasExtra: THREE.Group | null = null;
+  private vivo = true;
 
   constructor(
     rejilla: RejillaNav,
@@ -256,76 +525,317 @@ export class GestorPersonajes {
     this.rejilla = rejilla;
     this.paletas = paletas.length ? paletas : [{ color: "#e3261c", color2: "#ffffff", rol: "piloto" }];
     this.rng = mulberry32(semilla);
-    this.clips = crearClips();
-    this.material = new THREE.MeshStandardMaterial({
+    this.clipsRespaldo = crearClipsRespaldo();
+    this.matVertexColor = new THREE.MeshStandardMaterial({
       vertexColors: true,
       roughness: 0.72,
       metalness: 0.08,
     });
     this.raiz.name = "paddock_personajes";
-    this.avatar = this.crearInstancia(0, { ...avatarOpts, esJugador: true }, { x: 0, z: 4 });
+    this.avatar = this.crearInstancia(0, { ...avatarOpts, esJugador: true, rol: avatarOpts.rol ?? "jefe" }, { x: 0, z: 4 });
     this.todos.push(this.avatar);
     this.raiz.add(this.avatar.grupo);
+
+    // Cargar modelos y animaciones CC0 de Quaternius en segundo plano y actualizar todas las instancias
+    if (!this.recursos) {
+      void cargarRecursosPersonajes().then((rec) => {
+        if (!rec || !this.vivo) return;
+        this.recursos = rec;
+        for (const p of this.todos) this.actualizarAModeloReal(p);
+      });
+    }
   }
 
-  private geometriaPara(o: OpcionesPersonaje): THREE.BufferGeometry {
-    const col1 = o.color;
-    const col2 = o.color2 ?? "#f4f4f4";
-    const piel = o.piel ?? PIELES[Math.floor(this.rng() * PIELES.length)];
-    const pant = o.pantalon ?? PANTALONES[Math.floor(this.rng() * PANTALONES.length)];
-    const gorra = o.rol === "piloto" || o.rol === "mecanico" || o.esJugador === true;
-    const key = `${col1}|${col2}|${piel}|${pant}|${gorra ? 1 : 0}`;
-    let g = this.geoCache.get(key);
+  /** Crea o reutiliza un MeshStandardMaterial con textura de paleta 8×1 (32 bytes) para 1 draw call. */
+  private materialPaleta(pal: PaletaCuerpo): THREE.MeshStandardMaterial {
+    const key = `${pal.piel}|${pal.equipo}|${pal.equipo2}|${pal.mangaBaja}|${pal.pantalon}|${pal.zapatos}|${pal.ojos}|${pal.cejas}`;
+    const hit = this.matPaletaCache.get(key);
+    if (hit) return hit.mat;
+
+    const hexes = [pal.piel, pal.equipo, pal.equipo2, pal.mangaBaja, pal.pantalon, pal.zapatos, pal.ojos, pal.cejas];
+    const data = new Uint8Array(hexes.length * 4);
+    const c = new THREE.Color();
+    for (let i = 0; i < hexes.length; i++) {
+      c.set(hexes[i]);
+      // DataTexture en SRGBColorSpace: pasamos componentes sRGB (0..255)
+      data[i * 4] = Math.round(Math.pow(c.r, 1 / 2.2) * 255);
+      data[i * 4 + 1] = Math.round(Math.pow(c.g, 1 / 2.2) * 255);
+      data[i * 4 + 2] = Math.round(Math.pow(c.b, 1 / 2.2) * 255);
+      data[i * 4 + 3] = 255;
+    }
+    const tex = new THREE.DataTexture(data, hexes.length, 1, THREE.RGBAFormat);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    tex.generateMipmaps = false;
+    tex.needsUpdate = true;
+
+    const mat = new THREE.MeshStandardMaterial({
+      map: tex,
+      roughness: 0.74,
+      metalness: 0.05,
+    });
+    this.matPaletaCache.set(key, { mat, tex });
+    return mat;
+  }
+
+  private materialPelo(hex: string): THREE.MeshStandardMaterial {
+    let m = this.matPeloCache.get(hex);
+    if (!m) {
+      m = new THREE.MeshStandardMaterial({ color: hex, roughness: 0.84, metalness: 0.02 });
+      this.matPeloCache.set(hex, m);
+    }
+    return m;
+  }
+
+  private geoAccesorio(key: string, build: () => THREE.BufferGeometry): THREE.BufferGeometry {
+    let g = this.geoAccesorioCache.get(key);
     if (!g) {
-      g = construirGeometriaPersonaje(col1, col2, piel, pant, gorra);
-      this.geoCache.set(key, g);
+      g = build();
+      this.geoAccesorioCache.set(key, g);
     }
     return g;
   }
 
-  private crearInstancia(id: number, o: OpcionesPersonaje, inicio: Punto2D): PersonajeInstancia {
-    const grupo = new THREE.Group();
-    grupo.name = o.esJugador ? "avatar_jugador" : `npc_${id}`;
-    grupo.position.set(inicio.x, 0, inicio.z);
+  /** Equipa pelo CC0 y accesorios del rol en los huesos del esqueleto Quaternius. */
+  private equiparAccesorios(raizGlb: THREE.Object3D, o: OpcionesPersonaje, pal: PaletaCuerpo) {
+    const rec = this.recursos;
+    if (!rec) return;
 
-    const huesos = crearHuesos();
-    const geo = this.geometriaPara(o);
-    const mesh = new THREE.SkinnedMesh(geo, this.material);
-    mesh.castShadow = true;
+    const head = raizGlb.getObjectByName("DEF-head");
+    const chest = raizGlb.getObjectByName("DEF-spine.003");
+    const handR = raizGlb.getObjectByName("DEF-hand.R");
+    const rol: RolPersonaje = o.rol ?? "piloto";
+    const peloHex = o.peloColor ?? pal.cejas;
+
+    const addMesh = (padre: THREE.Object3D | undefined, geo: THREE.BufferGeometry, mat: THREE.Material, nombre: string) => {
+      if (!padre) return;
+      const m = new THREE.Mesh(geo, mat);
+      m.name = nombre;
+      m.castShadow = this.sombras;
+      m.receiveShadow = true;
+      padre.add(m);
+    };
+
+    // Peinado o gorra en DEF-head
+    const llevaGorra = rol === "piloto" || rol === "fotografo" || rol === "comisario";
+    if (llevaGorra) {
+      const gCol1 = rol === "fotografo" ? "#1d222b" : pal.equipo;
+      const gCol2 = rol === "fotografo" ? "#d8ef4c" : pal.equipo2;
+      addMesh(head, this.geoAccesorio(`gorra|${gCol1}|${gCol2}`, () => geoGorra(gCol1, gCol2)), this.matVertexColor, "acc_gorra");
+    } else {
+      const peloTipo: PeloPersonaje = o.pelo ?? (o.genero === "mujer" ? "largo" : "corto");
+      if (peloTipo !== "ninguno") {
+        const gPelo = rec.pelos.get(peloTipo) ?? rec.pelos.get("corto");
+        if (gPelo) addMesh(head, gPelo, this.materialPelo(peloHex), `pelo_${peloTipo}`);
+      }
+    }
+
+    if (o.barba && o.genero !== "mujer") {
+      const gBarba = rec.pelos.get("barba");
+      if (gBarba) addMesh(head, gBarba, this.materialPelo(peloHex), "pelo_barba");
+    }
+
+    // Auriculares con micrófono para ingenieros y mecánicos
+    if (rol === "ingeniero" || rol === "mecanico") {
+      addMesh(head, this.geoAccesorio(`auric|${pal.equipo}`, () => geoAuriculares(pal.equipo)), this.matVertexColor, "acc_auriculares");
+    }
+
+    // Gafas de sol para VIP y ocasionalmente jefes
+    if (rol === "vip" || (rol === "jefe" && (o.semilla ?? 0) % 3 === 0)) {
+      addMesh(head, this.geoAccesorio("gafas", () => geoGafas()), this.matVertexColor, "acc_gafas");
+    }
+
+    // Pase de paddock para periodista, VIP y FIA
+    if (rol === "periodista" || rol === "vip" || rol === "fia") {
+      const cCord = rol === "periodista" ? "#ffd84a" : rol === "fia" ? "#1c56b8" : pal.equipo2;
+      const cTarj = rol === "periodista" ? "#ffffff" : rol === "fia" ? "#d8e6ff" : "#ffd84a";
+      addMesh(chest, this.geoAccesorio(`pase|${cCord}|${cTarj}`, () => geoPase(cCord, cTarj)), this.matVertexColor, "acc_pase");
+    }
+
+    // Cámara réflex para fotógrafo
+    if (rol === "fotografo") {
+      addMesh(chest, this.geoAccesorio("camara", () => geoCamara()), this.matVertexColor, "acc_camara");
+    }
+
+    // Micrófono para periodista
+    if (rol === "periodista") {
+      addMesh(handR, this.geoAccesorio("micro", () => geoMicrofono()), this.matVertexColor, "acc_micro");
+    }
+  }
+
+  /** Construye el modelo 3D (Quaternius CC0 si ya cargó, o respaldo procedural) y sus acciones. */
+  private construirModelo(o: OpcionesPersonaje): {
+    modelo: THREE.Object3D;
+    mixer: THREE.AnimationMixer;
+    acciones: Partial<Record<AnimacionPersonaje, THREE.AnimationAction>>;
+    usaGlb: boolean;
+  } {
+    const pal = paletaParaRol(o);
+
+    if (this.recursos) {
+      const genero: GeneroPersonaje = o.genero ?? "hombre";
+      const plantilla = genero === "mujer" ? this.recursos.cuerpos.mujer : this.recursos.cuerpos.hombre;
+      const clon = cloneSkinned(plantilla);
+      const mat = this.materialPaleta(pal);
+      clon.traverse((obj: any) => {
+        if (obj.isSkinnedMesh) {
+          obj.material = mat;
+          obj.castShadow = this.sombras;
+          obj.receiveShadow = true;
+          obj.frustumCulled = true;
+          // Esfera holgada para evitar recortes al animar
+          if (!obj.geometry.boundingSphere) obj.geometry.computeBoundingSphere();
+        }
+      });
+      this.equiparAccesorios(clon, o, pal);
+
+      const mixer = new THREE.AnimationMixer(clon);
+      const acciones: Partial<Record<AnimacionPersonaje, THREE.AnimationAction>> = {};
+      for (const [nombre, clip] of this.recursos.clips.entries()) {
+        acciones[nombre] = mixer.clipAction(clip);
+      }
+      return { modelo: clon, mixer, acciones, usaGlb: true };
+    }
+
+    // Respaldo procedural síncrono
+    const gorra = o.rol === "piloto" || o.rol === "mecanico" || o.rol === "comisario" || o.esJugador === true;
+    const key = `${pal.equipo}|${pal.equipo2}|${pal.piel}|${pal.pantalon}|${pal.mangaBaja}|${gorra ? 1 : 0}`;
+    let geo = this.geoRespaldoCache.get(key);
+    if (!geo) {
+      geo = construirGeometriaRespaldo(pal, gorra);
+      this.geoRespaldoCache.set(key, geo);
+    }
+    const huesos = crearHuesosRespaldo();
+    const mesh = new THREE.SkinnedMesh(geo, this.matVertexColor);
+    mesh.castShadow = this.sombras;
     mesh.receiveShadow = true;
     mesh.frustumCulled = true;
     mesh.add(huesos[B_RAIZ]);
-    const esqueleto = new THREE.Skeleton(huesos);
-    mesh.bind(esqueleto);
-    grupo.add(mesh);
+    mesh.bind(new THREE.Skeleton(huesos));
+    const mixer = new THREE.AnimationMixer(mesh);
+    const acciones: Partial<Record<AnimacionPersonaje, THREE.AnimationAction>> = {
+      parado: mixer.clipAction(this.clipsRespaldo.parado),
+      andar: mixer.clipAction(this.clipsRespaldo.andar),
+    };
+    return { modelo: mesh, mixer, acciones, usaGlb: false };
+  }
 
-    if (o.esJugador) {
-      this.marcasExtra = crearMarcaJugador(o.color);
+  /** Sustituye el respaldo procedural por el modelo Quaternius CC0 sin perder posición ni estado. */
+  private actualizarAModeloReal(p: PersonajeInstancia) {
+    if (p.usaGlb || !this.recursos) return;
+    p.mixer.stopAllAction();
+    p.grupo.remove(p.modelo);
+    const { modelo, mixer, acciones, usaGlb } = this.construirModelo(p.opciones);
+    p.grupo.add(modelo);
+    p.modelo = modelo;
+    p.mixer = mixer;
+    p.acciones = acciones;
+    p.usaGlb = usaGlb;
+    const accion = p.acciones[p.estado] ?? p.acciones.parado;
+    if (accion) {
+      accion.reset().setEffectiveWeight(1).play();
+      p.mixer.update(this.rng() * 2.0);
+    }
+  }
+
+  private crearInstancia(id: number, o: OpcionesPersonaje, inicio: Punto2D): PersonajeInstancia {
+    const rol: RolPersonaje = o.rol ?? "piloto";
+    const optsCompletas: OpcionesPersonaje = {
+      ...o,
+      rol,
+      genero: o.genero ?? (id % 3 === 1 && !o.esJugador ? "mujer" : "hombre"),
+      piel: o.piel ?? PIELES[id % PIELES.length],
+      pantalon: o.pantalon ?? PANTALONES[id % PANTALONES.length],
+      peloColor: o.peloColor ?? COLORES_PELO[id % COLORES_PELO.length],
+      pelo: o.pelo ?? (o.genero === "mujer" || (id % 3 === 1 && !o.esJugador) ? "largo" : id % 2 === 0 ? "corto" : "rapado"),
+      barba: o.barba ?? (id % 5 === 0 && !o.esJugador),
+      semilla: o.semilla ?? id,
+    };
+
+    const grupo = new THREE.Group();
+    grupo.name = optsCompletas.esJugador ? "avatar_jugador" : `npc_${id}_${rol}`;
+    grupo.position.set(inicio.x, 0, inicio.z);
+
+    const { modelo, mixer, acciones, usaGlb } = this.construirModelo(optsCompletas);
+    grupo.add(modelo);
+
+    if (optsCompletas.esJugador) {
+      this.marcasExtra = crearMarcaJugador(optsCompletas.color);
       grupo.add(this.marcasExtra);
     }
 
-    const mixer = new THREE.AnimationMixer(mesh);
-    const parado = mixer.clipAction(this.clips.parado);
-    const andar = mixer.clipAction(this.clips.andar);
-    parado.play();
-    // Desfase inicial para que los 40 personajes no respiren ni anden al unísono
-    mixer.update(this.rng() * 2.4);
+    const parado = acciones.parado;
+    if (parado) {
+      parado.play();
+      mixer.update(this.rng() * 2.4);
+    }
 
     return {
       id,
-      esJugador: !!o.esJugador,
+      esJugador: !!optsCompletas.esJugador,
+      rol,
+      opciones: optsCompletas,
       grupo,
       pos: { x: inicio.x, z: inicio.z },
       yaw: this.rng() * Math.PI * 2,
       camino: [],
-      velocidad: o.esJugador ? 3.6 : 1.65 + this.rng() * 0.55,
-      espera: o.esJugador ? 0 : this.rng() * 2.2,
+      velocidad: optsCompletas.esJugador ? 3.6 : 1.65 + this.rng() * 0.55,
+      espera: optsCompletas.esJugador ? 0 : this.rng() * 2.2,
       estado: "parado",
       mixer,
-      acciones: { parado, andar },
+      acciones,
       acumDt: 0,
       visible: true,
+      modelo,
+      usaGlb,
     };
+  }
+
+  /** Crea una fila de muestra con los 9 roles del paddock (para inspección visual del Bloque 2). */
+  crearMuestraRoles(
+    colorEquipo: string,
+    color2: string,
+    centro: Punto2D = { x: 0, z: 0 },
+  ): PersonajeInstancia[] {
+    const out: PersonajeInstancia[] = [];
+    const esp = 2.1;
+    const x0 = centro.x - ((TODOS_LOS_ROLES.length - 1) * esp) / 2;
+    TODOS_LOS_ROLES.forEach((rol, i) => {
+      const inst = this.crearInstancia(
+        100 + i,
+        {
+          color: colorEquipo,
+          color2,
+          rol,
+          genero: i % 3 === 1 ? "mujer" : "hombre",
+          piel: PIELES[i % PIELES.length],
+          peloColor: COLORES_PELO[i % COLORES_PELO.length],
+          barba: rol === "jefe" || rol === "comisario",
+          semilla: i,
+        },
+        { x: x0 + i * esp, z: centro.z },
+      );
+      inst.yaw = 0; // mirando hacia +Z (cámara)
+      inst.grupo.rotation.y = 0;
+      inst.espera = 99999; // quietos en la muestra
+      this.todos.push(inst);
+      this.raiz.add(inst.grupo);
+      out.push(inst);
+    });
+    this.activos = this.todos.length;
+    return out;
+  }
+
+  /** Cambia la animación activa de un personaje concreto (con transición suave crossFadeTo). */
+  reproducirAnimacion(p: PersonajeInstancia, anim: AnimacionPersonaje, escalaTiempo = 1) {
+    const next = p.acciones[anim] ?? p.acciones.parado;
+    if (!next) return;
+    if (p.estado === anim && next.isRunning()) return;
+    const prev = p.acciones[p.estado];
+    next.reset().setEffectiveTimeScale(escalaTiempo).setEffectiveWeight(1).play();
+    if (prev && prev !== next) prev.crossFadeTo(next, 0.2, false);
+    p.estado = anim;
   }
 
   /** Ajusta cuántos personajes (avatar incluido) están activos en escena (entre 1 y 40). */
@@ -339,8 +849,6 @@ export class GestorPersonajes {
         color: pal.color,
         color2: pal.color2,
         rol: pal.rol,
-        piel: PIELES[idx % PIELES.length],
-        pantalon: PANTALONES[idx % PANTALONES.length],
       }, p);
       this.todos.push(inst);
       this.raiz.add(inst.grupo);
@@ -353,8 +861,9 @@ export class GestorPersonajes {
 
   /** Activa o desactiva la proyección de sombras en todos los personajes (q0 sin sombras). */
   fijarSombras(on: boolean) {
+    this.sombras = on;
     for (const p of this.todos) {
-      p.grupo.traverse((o: any) => { if (o.isSkinnedMesh) o.castShadow = on; });
+      p.grupo.traverse((o: any) => { if (o.isMesh || o.isSkinnedMesh) o.castShadow = on; });
     }
   }
 
@@ -365,21 +874,26 @@ export class GestorPersonajes {
     return camino;
   }
 
-  private fijarEstado(p: PersonajeInstancia, nuevo: "parado" | "andar") {
-    if (p.estado === nuevo) return;
-    const prev = p.acciones[p.estado];
-    const next = p.acciones[nuevo];
-    next.reset().setEffectiveTimeScale(nuevo === "andar" ? p.velocidad / 1.9 : 1).setEffectiveWeight(1).play();
-    prev.crossFadeTo(next, 0.18, false);
-    p.estado = nuevo;
+  private fijarEstadoMovimiento(p: PersonajeInstancia, andando: boolean) {
+    if (!andando) {
+      this.reproducirAnimacion(p, "parado", 1);
+      return;
+    }
+    const clipAndar: AnimacionPersonaje =
+      p.rol === "jefe" || p.rol === "vip" || p.rol === "fia"
+        ? (p.acciones.andar_formal ? "andar_formal" : "andar")
+        : p.velocidad > 3.0 && p.acciones.trotar
+          ? "trotar"
+          : "andar";
+    const scale = clipAndar === "trotar" ? p.velocidad / 3.4 : p.velocidad / 1.8;
+    this.reproducirAnimacion(p, clipAndar, scale);
   }
 
   /** Avanza movimiento, A* de NPCs, esquiva y mezcla de animaciones con LOD por distancia y frustum. */
-  actualizar(dt: number, camara: THREE.Camera, frustum: THREE.Frustum) {
+  actualizar(dt: number, camara: THREE.Camera, frustum: THREE.Frustum, modoMuestra = false) {
     const step = Math.min(0.1, Math.max(0, dt));
     this.tiempo += step;
 
-    // Lista de posiciones activas para esquiva ligera
     const posiciones: Punto2D[] = new Array(this.activos);
     for (let i = 0; i < this.activos; i++) posiciones[i] = this.todos[i].pos;
 
@@ -390,68 +904,66 @@ export class GestorPersonajes {
     for (let i = 0; i < this.activos; i++) {
       const p = this.todos[i];
 
-      // 1. Movimiento a lo largo del camino
-      if (p.camino.length > 0) {
-        const meta = p.camino[0];
-        let dx = meta.x - p.pos.x;
-        let dz = meta.z - p.pos.z;
-        const dist = Math.hypot(dx, dz);
-        const paso = p.velocidad * step;
+      if (!modoMuestra) {
+        if (p.camino.length > 0) {
+          const meta = p.camino[0];
+          const dx = meta.x - p.pos.x;
+          const dz = meta.z - p.pos.z;
+          const dist = Math.hypot(dx, dz);
+          const paso = p.velocidad * step;
 
-        if (dist <= Math.max(0.18, paso)) {
-          p.pos.x = meta.x;
-          p.pos.z = meta.z;
-          p.camino.shift();
-          if (p.camino.length === 0) {
-            this.fijarEstado(p, "parado");
-            if (!p.esJugador) p.espera = 1.2 + this.rng() * 3.0;
+          if (dist <= Math.max(0.18, paso)) {
+            p.pos.x = meta.x;
+            p.pos.z = meta.z;
+            p.camino.shift();
+            if (p.camino.length === 0) {
+              this.fijarEstadoMovimiento(p, false);
+              if (!p.esJugador) p.espera = 1.2 + this.rng() * 3.0;
+            }
+          } else {
+            let vx = dx / dist;
+            let vz = dz / dist;
+            const sep = esquivarVecinos(p.pos, posiciones, 0.95);
+            vx += sep.x * 0.65;
+            vz += sep.z * 0.65;
+            const vlen = Math.hypot(vx, vz) || 1;
+            vx /= vlen;
+            vz /= vlen;
+
+            const nx = p.pos.x + vx * paso;
+            const nz = p.pos.z + vz * paso;
+            if (esTransitable(this.rejilla, nx, nz)) {
+              p.pos.x = nx;
+              p.pos.z = nz;
+            } else {
+              p.pos.x += (dx / dist) * paso;
+              p.pos.z += (dz / dist) * paso;
+            }
+
+            const targetYaw = Math.atan2(vx, vz);
+            let diff = targetYaw - p.yaw;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            p.yaw += diff * Math.min(1, step * 11);
+            this.fijarEstadoMovimiento(p, true);
+          }
+        } else if (!p.esJugador) {
+          this.fijarEstadoMovimiento(p, false);
+          p.espera -= step;
+          if (p.espera <= 0) {
+            const dest = puntoAleatorioTransitable(this.rejilla, this.rng, 6);
+            if (dest) p.camino = buscarCamino(this.rejilla, p.pos, dest);
+            if (!p.camino.length) p.espera = 1.5;
           }
         } else {
-          let vx = dx / dist;
-          let vz = dz / dist;
-          // Esquiva suave respecto a otros personajes cercanos
-          const sep = esquivarVecinos(p.pos, posiciones, 0.95);
-          vx += sep.x * 0.65;
-          vz += sep.z * 0.65;
-          const vlen = Math.hypot(vx, vz) || 1;
-          vx /= vlen;
-          vz /= vlen;
-
-          const nx = p.pos.x + vx * paso;
-          const nz = p.pos.z + vz * paso;
-          if (esTransitable(this.rejilla, nx, nz)) {
-            p.pos.x = nx;
-            p.pos.z = nz;
-          } else {
-            // Si la esquiva empuja a una pared, sigue la dirección directa del tramo A*
-            p.pos.x += (dx / dist) * paso;
-            p.pos.z += (dz / dist) * paso;
-          }
-
-          // Giro suave hacia el sentido de la marcha (+Z = frente)
-          const targetYaw = Math.atan2(vx, vz);
-          let diff = targetYaw - p.yaw;
-          while (diff > Math.PI) diff -= Math.PI * 2;
-          while (diff < -Math.PI) diff += Math.PI * 2;
-          p.yaw += diff * Math.min(1, step * 11);
-          this.fijarEstado(p, "andar");
+          this.fijarEstadoMovimiento(p, false);
         }
-      } else if (!p.esJugador) {
-        this.fijarEstado(p, "parado");
-        p.espera -= step;
-        if (p.espera <= 0) {
-          const dest = puntoAleatorioTransitable(this.rejilla, this.rng, 6);
-          if (dest) p.camino = buscarCamino(this.rejilla, p.pos, dest);
-          if (!p.camino.length) p.espera = 1.5;
-        }
-      } else {
-        this.fijarEstado(p, "parado");
       }
 
       p.grupo.position.set(p.pos.x, 0, p.pos.z);
       p.grupo.rotation.y = p.yaw;
 
-      // 2. Recorte por frustum + frecuencia adaptativa del AnimationMixer según distancia
+      // Recorte por frustum + LOD de frecuencia de animación por distancia
       this.tmpSphere.center.set(p.pos.x, 0.95, p.pos.z);
       const enCamara = frustum.intersectsSphere(this.tmpSphere);
       p.visible = enCamara;
@@ -463,7 +975,7 @@ export class GestorPersonajes {
 
       this.tmpPos.set(p.pos.x, 0.95, p.pos.z);
       const dCam = camPos.distanceTo(this.tmpPos);
-      const intervalo = p.esJugador || dCam < 35 ? 0 : dCam < 65 ? 1 / 15 : 1 / 10;
+      const intervalo = p.esJugador || modoMuestra || dCam < 35 ? 0 : dCam < 65 ? 1 / 15 : 1 / 10;
       p.acumDt += step;
       if (p.acumDt >= intervalo) {
         p.mixer.update(p.acumDt);
@@ -472,7 +984,6 @@ export class GestorPersonajes {
       }
     }
 
-    // Flotación suave del marcador del jugador
     if (this.marcasExtra) {
       const rombo = this.marcasExtra.getObjectByName("rombo_jugador");
       if (rombo) {
@@ -481,7 +992,7 @@ export class GestorPersonajes {
       }
     }
 
-    this.stats = { activos: this.activos, visibles, animados };
+    this.stats = { activos: this.activos, visibles, animados, modeloReal: !!this.recursos };
   }
 
   estadisticas(): EstadisticasPersonajes {
@@ -489,10 +1000,20 @@ export class GestorPersonajes {
   }
 
   dispose() {
+    this.vivo = false;
     for (const p of this.todos) p.mixer.stopAllAction();
-    for (const g of this.geoCache.values()) g.dispose();
-    this.geoCache.clear();
-    this.material.dispose();
+    for (const g of this.geoRespaldoCache.values()) g.dispose();
+    this.geoRespaldoCache.clear();
+    for (const g of this.geoAccesorioCache.values()) g.dispose();
+    this.geoAccesorioCache.clear();
+    for (const { mat, tex } of this.matPaletaCache.values()) {
+      mat.dispose();
+      tex.dispose();
+    }
+    this.matPaletaCache.clear();
+    for (const m of this.matPeloCache.values()) m.dispose();
+    this.matPeloCache.clear();
+    this.matVertexColor.dispose();
     if (this.marcasExtra) {
       this.marcasExtra.traverse((o: any) => {
         if (o.isMesh) {
