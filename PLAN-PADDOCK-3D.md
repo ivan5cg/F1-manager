@@ -175,7 +175,7 @@ Sacar cada panel de `hubs.ts`, que ahora tiene 919 líneas y mezcla pantallas, a
 | 3. El recinto: garajes, hospitalities, prensa, plaza y puertas a las salas | ✅ Hecho | G | `src/paddock/mundo.ts`, `data/paddock.json`, `interaccion.ts` |
 | 4. Interiores completos: prensa, garaje, hospitality, oficina y dirección de carrera | ⏳ Pendiente | G | `src/paddock/interiores/*.ts`, `data/interiores/*.json`, kit de interiores |
 | 5. Encuentros: reglas puras, diálogos y consecuencias (rivales incluidos) | ⏳ Pendiente | G | `src/sim/encuentros.ts`, `src/paddock/dialogos.ts`, tests |
-| 6. Vida: rutinas según el momento del fin de semana y gente de ambiente | ⏳ Pendiente | M | `src/paddock/agenda.ts` |
+| 6. Vida: rutinas según el momento del fin de semana y gente de ambiente | ✅ Hecho | M | `src/paddock/agenda.ts` |
 | 7. Carácter por circuito, hora, tiempo y sonido | ⏳ Pendiente | M | luz y cielo, monumentos, biomas, `audio.ts` |
 | 8. Fuera de temporada: gala, test de Barcelona, mercado y presentación del coche | ⏳ Pendiente | G | `src/paddock/escenas/*.ts`, `nextSeason.ts`, `ritual.ts` |
 | 9. El jefe como avatar, modo a pie y pulido | ⏳ Pendiente | M | fichas visuales de jefes, joystick opcional, transiciones |

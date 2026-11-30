@@ -15,6 +15,7 @@ import {
   type RecintoMontado,
 } from "./mundo";
 import { crearInteraccionPaddock, type AvisoSala3D, type ControlInteraccion } from "./interaccion";
+import { PlanificadorAgenda, type MomentoFinDeSemana } from "./agenda";
 
 export type CalidadPaddock = 0 | 1 | 2;
 
@@ -55,6 +56,10 @@ export interface OpcionesEscena {
   calidadInicial?: CalidadPaddock;
   cantidadInicial?: number;
   hora?: "dia" | "tarde" | "noche";
+  momento?: MomentoFinDeSemana;
+  lluvia?: boolean;
+  equipoGanador?: string;
+  semilla?: number;
   onMetricas?: (m: MetricasPaddock) => void;
   obtenerAvisos?: () => Partial<Record<SalaId, AvisoSala3D>>;
   onAbrirPuerta?: (puerta: PuertaMundo) => void;
@@ -68,6 +73,7 @@ export interface ControlEscena {
   irA(destino: Punto2D): Punto2D[];
   fijarModoMuestra(on: boolean, anim?: AnimacionPersonaje): void;
   fijarAnimacionMuestra(anim: AnimacionPersonaje): void;
+  fijarAmbiente(momento: MomentoFinDeSemana, lluvia: boolean, equipoGanador?: string): void;
   refrescarAvisos(): void;
   alCerrarSala(): void;
   estado(): { calidad: CalidadPaddock; cantidad: number; seguir: boolean; avatar: Punto2D };
@@ -328,21 +334,34 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     lineaCamino.visible = true;
   };
 
-  // 7. Personajes (avatar del jugador + hasta 40 personajes andando por A*)
+  // 7. Personajes (avatar del jugador + hasta 40 personajes con rutinas por momento)
   const miEquipo = equipos.find((e) => e.id === equipoJugador) ?? equipos[0] ?? { id: "muro", nombre: "Equipo", color: "#e3261c", color2: "#ffffff" };
   const rolesCiclo: readonly RolPersonaje[] = TODOS_LOS_ROLES;
   const paletas = equipos.flatMap((e, i) => [
-    { color: e.color, color2: e.color2 ?? "#f4f4f4", rol: rolesCiclo[i % rolesCiclo.length] },
-    { color: e.color, color2: e.color2 ?? "#ffffff", rol: rolesCiclo[(i + 4) % rolesCiclo.length] },
+    { color: e.color, color2: e.color2 ?? "#f4f4f4", rol: rolesCiclo[i % rolesCiclo.length], equipoId: e.id },
+    { color: e.color, color2: e.color2 ?? "#ffffff", rol: rolesCiclo[(i + 4) % rolesCiclo.length], equipoId: e.id },
   ]);
+  const semillaEscena = opts.semilla ?? 2026;
   const personajes = new GestorPersonajes(
     rejilla,
-    { color: miEquipo.color, color2: miEquipo.color2 ?? "#ffd84a", rol: "jefe", esJugador: true },
+    { color: miEquipo.color, color2: miEquipo.color2 ?? "#ffd84a", rol: "jefe", esJugador: true, equipoId: miEquipo.id },
     paletas,
-    2026,
+    semillaEscena,
   );
   scene.add(personajes.raiz);
   personajes.fijarCantidad(cantidad);
+
+  const aplicarAgenda = (momento: MomentoFinDeSemana, lluvia: boolean, equipoGanador?: string) => {
+    const agenda = new PlanificadorAgenda({
+      momento,
+      semilla: semillaEscena,
+      lluvia,
+      equipoGanador,
+      plano,
+    });
+    personajes.fijarAgenda(agenda);
+  };
+  aplicarAgenda(opts.momento ?? "jueves", !!opts.lluvia, opts.equipoGanador);
 
   let modoMuestra = false;
   let muestraRoles: PersonajeInstancia[] = [];
@@ -681,6 +700,9 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     fijarAnimacionMuestra(anim) {
       animMuestra = anim;
       for (const m of muestraRoles) personajes.reproducirAnimacion(m, anim);
+    },
+    fijarAmbiente(momento, lluvia, equipoGanador) {
+      aplicarAgenda(momento, lluvia, equipoGanador);
     },
     refrescarAvisos() {
       interaccion?.refrescarAvisos();

@@ -13,6 +13,7 @@ import {
   esquivarVecinos,
   puntoAleatorioTransitable,
 } from "./navegacion";
+import type { EstadoRutina, PlanificadorAgenda } from "./agenda";
 
 export type RolPersonaje =
   | "jefe"
@@ -70,6 +71,7 @@ export const ETIQUETA_ROL: Record<RolPersonaje, string> = {
 export interface OpcionesPersonaje {
   color: string;
   color2?: string;
+  equipoId?: string;
   piel?: string;
   pantalon?: string;
   peloColor?: string;
@@ -92,6 +94,7 @@ export interface PersonajeInstancia {
   readonly id: number;
   readonly esJugador: boolean;
   readonly rol: RolPersonaje;
+  readonly equipoId?: string;
   readonly opciones: OpcionesPersonaje;
   readonly grupo: THREE.Group;
   pos: Punto2D;
@@ -100,6 +103,12 @@ export interface PersonajeInstancia {
   velocidad: number;
   espera: number;
   estado: AnimacionPersonaje;
+  rutinaEstado: EstadoRutina;
+  animDestino: AnimacionPersonaje;
+  mirarA?: Punto2D;
+  saludoRestante: number;
+  llevaParaguas: boolean;
+  paraguas?: THREE.Mesh;
   mixer: THREE.AnimationMixer;
   acciones: Partial<Record<AnimacionPersonaje, THREE.AnimationAction>>;
   acumDt: number;
@@ -334,6 +343,16 @@ function geoMicrofono(): THREE.BufferGeometry {
   ]);
 }
 
+/** Paraguas ligero (Bloque 6: lluvia en el paddock) en el espacio del grupo del personaje. */
+function geoParaguas(colorTela: string): THREE.BufferGeometry {
+  return combinarPartes([
+    // Mango y mástil desplazado al hombro izquierdo
+    { geo: new THREE.CylinderGeometry(0.012, 0.012, 0.92, 6), x: -0.24, y: 1.56, z: 0.08, color: "#1f232c" },
+    // Copa cónica baja
+    { geo: new THREE.ConeGeometry(0.62, 0.22, 10), x: -0.24, y: 2.04, z: 0.08, color: colorTela },
+  ]);
+}
+
 // =========================================================================
 // Respaldo procedural ligero (bloque 1) mientras cargan los .glb o en Node
 // =========================================================================
@@ -508,7 +527,8 @@ export class GestorPersonajes {
   private sombras = true;
   private rng: () => number;
   private rejilla: RejillaNav;
-  private paletas: { color: string; color2: string; rol: RolPersonaje }[];
+  private paletas: { color: string; color2: string; rol: RolPersonaje; equipoId?: string }[];
+  private agenda: PlanificadorAgenda | null = null;
   private stats: EstadisticasPersonajes = { activos: 1, visibles: 1, animados: 1, modeloReal: false };
   private tiempo = 0;
   private tmpPos = new THREE.Vector3();
@@ -519,7 +539,7 @@ export class GestorPersonajes {
   constructor(
     rejilla: RejillaNav,
     avatarOpts: OpcionesPersonaje,
-    paletas: { color: string; color2: string; rol: RolPersonaje }[],
+    paletas: { color: string; color2: string; rol: RolPersonaje; equipoId?: string }[],
     semilla = 2026,
   ) {
     this.rejilla = rejilla;
@@ -775,6 +795,7 @@ export class GestorPersonajes {
       id,
       esJugador: !!optsCompletas.esJugador,
       rol,
+      equipoId: optsCompletas.equipoId,
       opciones: optsCompletas,
       grupo,
       pos: { x: inicio.x, z: inicio.z },
@@ -783,6 +804,10 @@ export class GestorPersonajes {
       velocidad: optsCompletas.esJugador ? 3.6 : 1.65 + this.rng() * 0.55,
       espera: optsCompletas.esJugador ? 0 : this.rng() * 2.2,
       estado: "parado",
+      rutinaEstado: "quedarse",
+      animDestino: "parado",
+      saludoRestante: 0,
+      llevaParaguas: false,
       mixer,
       acciones,
       acumDt: 0,
@@ -849,6 +874,7 @@ export class GestorPersonajes {
         color: pal.color,
         color2: pal.color2,
         rol: pal.rol,
+        equipoId: pal.equipoId,
       }, p);
       this.todos.push(inst);
       this.raiz.add(inst.grupo);
@@ -856,6 +882,49 @@ export class GestorPersonajes {
     this.activos = objetivo;
     for (let i = 0; i < this.todos.length; i++) {
       this.todos[i].grupo.visible = i < objetivo;
+    }
+    if (this.agenda) this.fijarAgenda(this.agenda);
+  }
+
+  private actualizarParaguas(p: PersonajeInstancia, activo: boolean) {
+    p.llevaParaguas = activo;
+    if (activo && !p.paraguas) {
+      const col = p.opciones.color || "#22304a";
+      const geo = this.geoAccesorio(`paraguas|${col}`, () => geoParaguas(col));
+      const m = new THREE.Mesh(geo, this.matVertexColor);
+      m.name = "acc_paraguas";
+      m.castShadow = this.sombras;
+      p.grupo.add(m);
+      p.paraguas = m;
+    }
+    if (p.paraguas) p.paraguas.visible = activo;
+  }
+
+  /** Asigna el planificador de rutinas del momento del fin de semana (Bloque 6). */
+  fijarAgenda(agenda: PlanificadorAgenda | null) {
+    this.agenda = agenda;
+    const npcs = this.todos.slice(1, this.activos);
+    if (!agenda) {
+      for (const p of this.todos) this.actualizarParaguas(p, false);
+      return;
+    }
+    agenda.prepararCorrillos(npcs.map((p) => ({ id: p.id, rol: p.rol, equipoId: p.equipoId })));
+    this.actualizarParaguas(this.avatar, agenda.ctx.lluvia);
+    for (const p of npcs) {
+      const dest = agenda.siguienteDestino(p.id, p.rol, p.equipoId);
+      p.rutinaEstado = dest.estado;
+      p.animDestino = dest.animacion;
+      p.mirarA = dest.mirarA;
+      p.espera = dest.duracion;
+      this.actualizarParaguas(p, dest.llevaParaguas);
+      const camino = buscarCamino(this.rejilla, p.pos, dest.pos);
+      if (camino.length) {
+        p.camino = camino;
+      } else if (esTransitable(this.rejilla, dest.pos.x, dest.pos.z)) {
+        p.pos.x = dest.pos.x;
+        p.pos.z = dest.pos.z;
+        p.camino = [];
+      }
     }
   }
 
@@ -897,6 +966,33 @@ export class GestorPersonajes {
     const posiciones: Punto2D[] = new Array(this.activos);
     for (let i = 0; i < this.activos; i++) posiciones[i] = this.todos[i].pos;
 
+    // Bloque 6: detectar saludos breves entre NPCs que se cruzan sin chocar
+    if (!modoMuestra && this.agenda && this.activos > 2) {
+      const info = [];
+      for (let i = 1; i < this.activos; i++) {
+        const p = this.todos[i];
+        info.push({
+          id: p.id,
+          rol: p.rol,
+          equipoId: p.equipoId,
+          pos: p.pos,
+          estado: p.rutinaEstado,
+          enCamino: p.camino.length > 0,
+          enSaludo: p.saludoRestante > 0,
+        });
+      }
+      const parejas = this.agenda.detectarSaludos(info, this.tiempo);
+      for (const par of parejas) {
+        const pa = this.todos[par.a];
+        const pb = this.todos[par.b];
+        if (!pa || !pb) continue;
+        pa.saludoRestante = par.duracion;
+        pb.saludoRestante = par.duracion;
+        pa.yaw = Math.atan2(pb.pos.x - pa.pos.x, pb.pos.z - pa.pos.z);
+        pb.yaw = Math.atan2(pa.pos.x - pb.pos.x, pa.pos.z - pb.pos.z);
+      }
+    }
+
     let visibles = 0;
     let animados = 0;
     const camPos = camara.position;
@@ -905,7 +1001,10 @@ export class GestorPersonajes {
       const p = this.todos[i];
 
       if (!modoMuestra) {
-        if (p.camino.length > 0) {
+        if (!p.esJugador && p.saludoRestante > 0) {
+          p.saludoRestante -= step;
+          this.reproducirAnimacion(p, "hablar", 1);
+        } else if (p.camino.length > 0) {
           const meta = p.camino[0];
           const dx = meta.x - p.pos.x;
           const dz = meta.z - p.pos.z;
@@ -917,8 +1016,13 @@ export class GestorPersonajes {
             p.pos.z = meta.z;
             p.camino.shift();
             if (p.camino.length === 0) {
-              this.fijarEstadoMovimiento(p, false);
-              if (!p.esJugador) p.espera = 1.2 + this.rng() * 3.0;
+              if (!p.esJugador && this.agenda) {
+                if (p.mirarA) p.yaw = Math.atan2(p.mirarA.x - p.pos.x, p.mirarA.z - p.pos.z);
+                this.reproducirAnimacion(p, p.animDestino, 1);
+              } else {
+                this.fijarEstadoMovimiento(p, false);
+                if (!p.esJugador) p.espera = 1.2 + this.rng() * 3.0;
+              }
             }
           } else {
             let vx = dx / dist;
@@ -948,12 +1052,27 @@ export class GestorPersonajes {
             this.fijarEstadoMovimiento(p, true);
           }
         } else if (!p.esJugador) {
-          this.fijarEstadoMovimiento(p, false);
+          if (this.agenda) {
+            this.reproducirAnimacion(p, p.animDestino, 1);
+          } else {
+            this.fijarEstadoMovimiento(p, false);
+          }
           p.espera -= step;
           if (p.espera <= 0) {
-            const dest = puntoAleatorioTransitable(this.rejilla, this.rng, 6);
-            if (dest) p.camino = buscarCamino(this.rejilla, p.pos, dest);
-            if (!p.camino.length) p.espera = 1.5;
+            if (this.agenda) {
+              const dest = this.agenda.siguienteDestino(p.id, p.rol, p.equipoId);
+              p.rutinaEstado = dest.estado;
+              p.animDestino = dest.animacion;
+              p.mirarA = dest.mirarA;
+              p.espera = dest.duracion;
+              this.actualizarParaguas(p, dest.llevaParaguas);
+              p.camino = buscarCamino(this.rejilla, p.pos, dest.pos);
+              if (!p.camino.length) p.espera = 2.0;
+            } else {
+              const dest = puntoAleatorioTransitable(this.rejilla, this.rng, 6);
+              if (dest) p.camino = buscarCamino(this.rejilla, p.pos, dest);
+              if (!p.camino.length) p.espera = 1.5;
+            }
           }
         } else {
           this.fijarEstadoMovimiento(p, false);

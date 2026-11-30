@@ -353,6 +353,20 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
       qhostRef.innerHTML = barraRapidaHtml(s, "finde", pending);
       wireBarraRapida(qhostRef, nav, s, "finde", pending, refrescarBarra);
     };
+    const momento = (() => {
+      if (st.results.RACE) return "despues_carrera" as const;
+      if (st.next === 0) return "jueves" as const;
+      const k = sessions[st.next];
+      if (!k) return "despues_carrera" as const;
+      if (k === "FP2" || k === "FP3") return "despues_libres" as const;
+      if (k === "SQ" || k === "Q") return "antes_clasi" as const;
+      if (k === "SPRINT") return "despues_clasi" as const;
+      return "antes_carrera" as const;
+    })();
+    const lluvia = (nextOl?.rain ?? 0) >= 0.45;
+    const ganadorRow = st.results.RACE?.[0];
+    const equipoGanador = ganadorRow ? DRIVERS[ganadorRow.id]?.team.id : undefined;
+
     void import("../paddock/prueba").then((m) =>
       m.abrirPruebaPaddock({
         equipos: TEAMS.map((t) => ({ id: t.id, nombre: t.nombre, color: t.color })),
@@ -360,6 +374,10 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
         ordenConstructores,
         titulo: `Paddock 3D · ${def.gp.replace("Gran Premio de ", "GP de ")}`,
         hora,
+        momento,
+        lluvia,
+        equipoGanador,
+        semilla: st.seed,
         onVolver: () => weekendScreen(nav, s, pending),
         barraHtml: () => barraRapidaHtml(s, "finde", pending),
         wireBarra: (qhost) => {
