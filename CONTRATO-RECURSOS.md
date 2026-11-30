@@ -48,7 +48,7 @@ Los dos planes avanzan en paralelo, y en estos puntos uno espera al otro:
 | Hito | Lo entrega | Lo desbloquea |
 |---|---|---|
 | **H0** ✅ | Claude: bloque 0 de Blender (infraestructura y **piezas provisionales** de todo el paddock con medidas, anclas y `NAV` definitivos) | Gemini puede montar escena, cámara y navegación (sus bloques 1 y 3) sobre las provisionales |
-| **H1** (bloque 2 ✅, falta P1) | Claude: bloque 2 (edificio de boxes) y P1 (exterior del paddock) | El paddock exterior de Gemini pasa a tener el aspecto definitivo, sin cambiar código |
+| **H1** ✅ | Claude: bloque 2 (edificio de boxes) y P1 (exterior del paddock) | El paddock exterior de Gemini pasa a tener el aspecto definitivo, sin cambiar código |
 | **H2** ✅ | Claude: P2 (mobiliario) y P3 (interiores) | Bloque 4 de Gemini (interiores completos) |
 | **H3** | Claude: P4 (escenas de fuera de temporada) | Bloque 8 de Gemini (fuera de temporada) |
 
@@ -154,34 +154,34 @@ Texturas: casi ninguna. El color va en el material y las sombras de contacto en 
 
 ## Catálogo del paddock
 
-Las 49 piezas del paddock. Salieron todas **provisionales** en el bloque 0 de `PLAN-BLENDER.md` (volúmenes sencillos con las medidas, anclas, materiales y `NAV` definitivos). Las marcadas con ✅ ya son las buenas, con la misma clave, medidas y anclas (y pueden llevar materiales nuevos del contrato o de fábrica). Las de `muebles/` e `interiores/` mantienen además la posición y el giro de cada ancla y el mismo `NAV` (salvo los recortes de P3 que apunta el historial); `tests/recursos.test.ts` lo comprueba contra `scripts/blender/referencia_bloque0.json`. Las imágenes están en `docs/blender/catalogo.html`. Medidas en metros: ancho × alto × fondo.
+Las 49 piezas del paddock. Ya solo quedan provisionales las 3 escenas (P4). Salieron todas **provisionales** en el bloque 0 de `PLAN-BLENDER.md` (volúmenes sencillos con las medidas, anclas, materiales y `NAV` definitivos). Las marcadas con ✅ ya son las buenas, con la misma clave, medidas y anclas (y pueden llevar materiales nuevos del contrato o de fábrica). Las de `muebles/`, `interiores/` y `exterior/` mantienen además la posición y el giro de cada ancla, y las de `interiores/` el mismo `NAV` (salvo los recortes de P3 que apunta el historial) y las de `exterior/` la misma `caja` (la que copia `data/paddock.json`); `tests/recursos.test.ts` lo comprueba contra `scripts/blender/referencia_bloque0.json`. Las imágenes están en `docs/blender/catalogo.html`. Medidas en metros: ancho × alto × fondo.
 
 | Pieza | Tipo | Medidas | Anclas | Sitios |
 |---|---|---|---|---|
 | `escenas/gala` | escena | 30 × 6.1 × 20 | `CAM_entrada`, `PUERTA_salida`, `USO_escenario` | `SITIO_premiado_n`, `SITIO_presentador_n`, `SITIO_sentado_n` |
 | `escenas/mercado` | escena | 16.05 × 3.5 × 12.4 | `CAM_entrada`, `PUERTA_salida`, `USO_mesa_negociacion` | `SITIO_camarero_n`, `SITIO_de_pie_n`, `SITIO_sentado_n` |
 | `escenas/presentacion` | escena | 24 × 7.1 × 18 | `CAM_entrada`, `COCHE_1`, `PUERTA_salida`, `USO_coche_presentacion` | `SITIO_periodista_n`, `SITIO_piloto_n` |
-| `exterior/banco` | mueble | 2 × 0.5 × 0.45 | — | `SITIO_sentado_n` |
-| `exterior/banderola` | mueble | 0.1 × 6 × 1.05 | — | — |
+| `exterior/banco` ✅ | mueble | 2 × 0.5 × 0.45 | — | `SITIO_sentado_n` |
+| `exterior/banderola` ✅ | mueble | 0.1 × 6 × 1.05 | — | — |
 | `exterior/camion_equipo` ✅ | edificio | 16.4 × 4 × 3.38 | `PUERTA_oficina_tecnica` | — |
-| `exterior/carpa` | edificio | 6.2 × 3.3 × 6.22 | — | — |
-| `exterior/centro_medico` | edificio | 10 × 4 × 8.07 | — | — |
-| `exterior/direccion_carrera` | edificio | 11.4 × 13.6 × 11.4 | `PUERTA_direccion_carrera` | — |
-| `exterior/farola` | mueble | 0.6 × 5.15 × 0.43 | — | — |
+| `exterior/carpa` ✅ | edificio | 6.2 × 3.3 × 6.22 | — | — |
+| `exterior/centro_medico` ✅ | edificio | 10 × 4 × 8.07 | — | — |
+| `exterior/direccion_carrera` ✅ | edificio | 11.4 × 13.6 × 11.4 | `PUERTA_direccion_carrera` | — |
+| `exterior/farola` ✅ | mueble | 0.6 × 5.15 × 0.43 | — | — |
 | `exterior/garaje_extremo_der` ✅ | modulo | 4 × 6.6 × 20.1 | — | — |
 | `exterior/garaje_extremo_izq` ✅ | modulo | 4 × 6.6 × 20.1 | `SIG` | — |
 | `exterior/garaje_modulo` ✅ | modulo | 10 × 6.1 × 20.05 | `COCHE_1`, `COCHE_2`, `PUERTA_garaje`, `SIG` | — |
-| `exterior/hospitality_grande` | edificio | 25.65 × 11.1 × 13.55 | `CAM_entrada`, `PUERTA_hospitality_baja`, `PUERTA_hospitality_terraza` | `SITIO_de_pie_n` |
-| `exterior/hospitality_mediana` | edificio | 19.65 × 7.5 × 10.55 | `CAM_entrada`, `PUERTA_hospitality_baja`, `PUERTA_hospitality_terraza` | `SITIO_de_pie_n` |
-| `exterior/hospitality_pequena` | edificio | 15.65 × 4.05 × 9.55 | `CAM_entrada`, `PUERTA_hospitality_baja` | `SITIO_de_pie_n` |
-| `exterior/macetero` | mueble | 1.34 × 2.27 × 1.28 | — | — |
-| `exterior/pantalla_crono` | mueble | 3 × 3.8 × 0.31 | `USO_pantalla_crono` | — |
-| `exterior/quiosco` | edificio | 3.6 × 2.8 × 3.6 | — | `SITIO_camarero_n` |
-| `exterior/sala_prensa` | edificio | 14.3 × 5.5 × 10.3 | `CAM_entrada`, `PUERTA_sala_prensa` | — |
-| `exterior/tablon` | mueble | 3 × 2.4 × 0.1 | `USO_tablon` | — |
-| `exterior/toldo` | modulo | 6 × 2.95 × 3.2 | `SIG` | — |
-| `exterior/torniquetes` | mueble | 6.2 × 2.9 × 1.2 | `USO_salida` | — |
-| `exterior/valla_tramo` | modulo | 3 × 1.2 × 0.5 | `SIG` | — |
+| `exterior/hospitality_grande` ✅ | edificio | 25.65 × 11.1 × 13.55 | `CAM_entrada`, `PUERTA_hospitality_baja`, `PUERTA_hospitality_terraza` | `SITIO_de_pie_n` |
+| `exterior/hospitality_mediana` ✅ | edificio | 19.65 × 7.5 × 10.55 | `CAM_entrada`, `PUERTA_hospitality_baja`, `PUERTA_hospitality_terraza` | `SITIO_de_pie_n` |
+| `exterior/hospitality_pequena` ✅ | edificio | 15.65 × 4.05 × 9.55 | `CAM_entrada`, `PUERTA_hospitality_baja` | `SITIO_de_pie_n` |
+| `exterior/macetero` ✅ | mueble | 1.34 × 2.27 × 1.28 | — | — |
+| `exterior/pantalla_crono` ✅ | mueble | 3 × 3.8 × 0.31 | `USO_pantalla_crono` | — |
+| `exterior/quiosco` ✅ | edificio | 3.6 × 2.8 × 3.6 | — | `SITIO_camarero_n` |
+| `exterior/sala_prensa` ✅ | edificio | 14.3 × 5.5 × 10.3 | `CAM_entrada`, `PUERTA_sala_prensa` | — |
+| `exterior/tablon` ✅ | mueble | 3 × 2.4 × 0.1 | `USO_tablon` | — |
+| `exterior/toldo` ✅ | modulo | 6 × 2.95 × 3.2 | `SIG` | — |
+| `exterior/torniquetes` ✅ | mueble | 6.2 × 2.9 × 1.2 | `USO_salida` | — |
+| `exterior/valla_tramo` ✅ | modulo | 3 × 1.2 × 0.5 | `SIG` | — |
 | `interiores/direccion_carrera` ✅ | interior | 12 × 3.3 × 10 | `CAM_entrada`, `PUERTA_paddock`, `USO_mesa_comisarios`, `USO_parrilla` | `SITIO_comisario_n` |
 | `interiores/garaje` ✅ | interior | 20 × 5.6 × 15 | `CAM_entrada`, `COCHE_1`, `COCHE_2`, `PUERTA_paddock`, `USO_banco_motores`, `USO_carro_neumaticos`, `USO_coche`, `USO_pantallas_muro`, `USO_pizarra_reglajes` | `SITIO_ingeniero_n`, `SITIO_mecanico_n`, `SITIO_sentado_n` |
 | `interiores/hospitality_baja` ✅ | interior | 18 × 3.7 × 12 | `CAM_entrada`, `PUERTA_hospitality_terraza`, `PUERTA_paddock`, `USO_mesa_reunion`, `USO_vitrina_trofeos` | `SITIO_camarero_n`, `SITIO_de_pie_n`, `SITIO_sentado_n` |
@@ -227,9 +227,9 @@ Es una propuesta, sacada de la tabla de sitios de `PLAN-PADDOCK-3D.md`. Gemini d
 | `USO_expositor_portadas` | `interiores/sala_prensa` ✅ | Portadas y noticias |
 | `USO_mesa_comisarios` | `interiores/direccion_carrera` ✅ | Sanciones pendientes |
 | `USO_parrilla` | `interiores/direccion_carrera` ✅ | La parrilla con los cambios |
-| `USO_pantalla_crono` | `exterior/pantalla_crono` (plaza) | Mundiales y gráfica de rendimiento |
-| `USO_tablon` | `exterior/tablon` (plaza) | Calendario e historial |
-| `USO_salida` | `exterior/torniquetes` | Inicio, guardar o exportar, ajustes y temporada siguiente |
+| `USO_pantalla_crono` | `exterior/pantalla_crono` ✅ (plaza) | Mundiales y gráfica de rendimiento |
+| `USO_tablon` | `exterior/tablon` ✅ (plaza) | Calendario e historial |
+| `USO_salida` | `exterior/torniquetes` ✅ | Inicio, guardar o exportar, ajustes y temporada siguiente |
 | `USO_escenario` | `escenas/gala` | La gala y sus premios |
 | `USO_mesa_negociacion` | `escenas/mercado` | Mercado de fichajes |
 | `USO_coche_presentacion` | `escenas/presentacion` | Presentación del coche y librea |
@@ -257,3 +257,4 @@ Gemini apunta aquí las piezas nuevas o los cambios que necesite, y Claude los m
 | 30-11-2026 | Color de `EQUIPO_2` por defecto: el segundo color del equipo si lo tiene y, si no, el tono oscuro de `EQUIPO` (`equipo2()` en `kit3d.ts`), en vez de un gris claro | Sí, de aspecto: donde falte el segundo color, `EQUIPO_2` pasa de gris claro a oscuro. No cambia ninguna clave, medida ni ancla |
 | 30-11-2026 | Bloques P2 y P3 de Blender: los 19 `muebles/` y los 6 `interiores/` pasan a ser las piezas buenas (misma clave, medidas, nombres de anclas y `NAV`; material de fábrica nuevo `ORO`; sombras de contacto horneadas en los colores de vértice). Pared delantera de los interiores en la malla `MURO_frente`. Arreglo de `kit.en()`: las anclas de los muebles colocados dentro de un interior (`USO_`, `SITIO_` de mesas, sillas, barra…) estaban en el origen de cada mueble y sin su giro, y pasan a su sitio de verdad (en las escenas, cuando se rehagan en P4). `carro_neumaticos` apoya en el suelo (su caja empieza en y = 0 y no en 0,1; mismo tamaño). El casi negro de `equipo2()` se escribe con su valor real (lineal 0,012 · 0,013 · 0,016, `#1d1e22` en sRGB), que es el que ya usaban los circuitos | Sí, de posición: se mueven las anclas de los muebles dentro de los interiores (mismos nombres). No cambia ninguna clave, medida ni `NAV` |
 | 30-11-2026 | P3: recortadas tres medidas de las provisionales que venían de un mueble que atravesaba la pared: `interiores/direccion_carrera` pasa de 13,4 a 12 m de ancho, `hospitality_baja` de 12,8 a 12 m de fondo (la barra se adelanta 1 m y queda dentro de la sala) y `sala_prensa` de 16,2 × 12,05 a 16 × 12 m (el expositor y el fondo de patrocinadores, dentro). El atril de la sala de prensa mira a los periodistas | Sí: cambian esas medidas, `USO_atril` (pasa detrás del atril, z = −4,6, mirando a +z) y en `hospitality_baja` `SITIO_camarero_2` y `SITIO_de_pie_1` a `_3` (1 m hacia +z). No cambia ningún nombre ni el `NAV` |
+| 30-11-2026 | Bloque P1 de Blender: las 17 piezas de `exterior/` que quedaban provisionales (las tres hospitality, sala de prensa, dirección de carrera, centro médico, carpa, quiosco, toldo, valla, banco, macetero, pantalla de tiempos, tablón, torniquetes, banderola y farola) pasan a ser las buenas, con la misma clave, medidas, `caja` y anclas (nombre, posición y giro). Material de fábrica nuevo `ROJO` (la cruz y la franja del centro médico). Las que más se repiten llevan dos materiales | No (mismas claves, medidas, cajas y anclas). Se añaden materiales: `EQUIPO_2` (marco de la puerta) y `LUZ` en las hospitality; `LUZ` en casi todos los edificios y en los torniquetes; `ROJO`, `CRISTAL`, `GRIS_OSCURO` y `LUZ` en el centro médico; `METAL` en la pantalla de tiempos y `GRIS_OSCURO` en el tablón. El quiosco cambia `CRISTAL` por `GRIS_OSCURO`, `METAL`, `RÓTULO_1` y `LUZ`, y lleva `EQUIPO_2` también en el frente del mostrador |

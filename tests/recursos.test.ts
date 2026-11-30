@@ -71,8 +71,9 @@ test("las piezas buenas del paddock mantienen las medidas y las anclas de las pr
   }
 });
 
-// Muebles (P2) e interiores (P3): las piezas buenas mantienen las medidas, las anclas (nombre, posición y giro) y el
-// NAV de las provisionales del bloque 0, guardados en scripts/blender/referencia_bloque0.json.
+// Muebles (P2), interiores (P3) y exterior (P1): las piezas buenas mantienen las medidas, las anclas (nombre, posición y
+// giro) y el NAV de las provisionales del bloque 0, guardados en scripts/blender/referencia_bloque0.json. Las del exterior
+// mantienen además la caja, que data/paddock.json copia para apartar su huella de la navegación.
 function leeGlb(ruta: string): any {
   const b = readFileSync(ruta);
   const n = b.readUInt32LE(12);
@@ -99,7 +100,7 @@ function navGlb(j: any): { caja: number[][]; tris: number } | null {
 }
 const cerca = (a: number, b: number, tol = 0.02) => Math.abs(a - b) <= tol;
 
-test("muebles e interiores buenos: mismas medidas, anclas y NAV que las provisionales", () => {
+test("muebles, interiores y exterior buenos: mismas medidas, caja, anclas y NAV que las provisionales", () => {
   const dir = join(ROOT, "public", "assets", "paddock");
   const man = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8"));
   const ref = JSON.parse(readFileSync(join(ROOT, "scripts", "blender", "referencia_bloque0.json"), "utf8")).piezas;
@@ -107,6 +108,10 @@ test("muebles e interiores buenos: mismas medidas, anclas y NAV que las provisio
     const e = man.piezas[clave];
     assert.ok(e, `falta ${clave}`);
     e.tam.forEach((v: number, k: number) => assert.ok(cerca(v, r.tam[k]), `${clave}: tam ${e.tam} (era ${r.tam})`));
+    if (r.caja) {
+      e.caja.flat().forEach((v: number, k: number) => assert.ok(cerca(v, r.caja.flat()[k]), `${clave}: caja ${JSON.stringify(e.caja)} (era ${JSON.stringify(r.caja)})`));
+    }
+    if (clave.startsWith("exterior/")) assert.ok(!e.provisional, `${clave}: sigue siendo provisional`);
     const j = leeGlb(join(dir, e.glb));
     const an = anclasGlb(j);
     assert.deepEqual(Object.keys(an).sort(), Object.keys(r.anclas).sort(), `${clave}: anclas`);
