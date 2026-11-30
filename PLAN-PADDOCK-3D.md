@@ -169,7 +169,7 @@ Sacar cada panel de `hubs.ts`, que ahora tiene 919 líneas y mezcla pantallas, a
 
 | Bloque | Estado | Tamaño | Alcance |
 |---|---|---|---|
-| 0. Salas: reorganizar la interfaz por sitios | ⏳ Pendiente | M | `src/ui/hubs.ts` → `src/ui/salas/*.ts`, barra rápida, respaldo 2D |
+| 0. Salas: reorganizar la interfaz por sitios | ✅ Hecho | M | `src/ui/hubs.ts` → `src/ui/salas/*.ts`, barra rápida, respaldo 2D |
 | 1. Prueba técnica: escena, un avatar, ir donde tocas y cámara | ⏳ Pendiente | M | `src/paddock/escena.ts`, `navegacion.ts`, `personajes.ts` |
 | 2. Recursos: personajes por piezas, animaciones y kit del paddock | ⏳ Pendiente | G | `scripts/prepara_personajes.py`, `public/assets/paddock/*`, licencias |
 | 3. El recinto: garajes, hospitalities, prensa, plaza y puertas a las salas | ⏳ Pendiente | G | `src/paddock/mundo.ts`, `data/paddock.json`, `interaccion.ts` |
