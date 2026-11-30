@@ -3,12 +3,12 @@
 Volúmenes sencillos con las **medidas, anclas, materiales y suelo transitable (NAV) definitivos**, para que el
 plan del paddock pueda montar escena, cámara, navegación e interacción antes de que lleguen las piezas buenas
 (bloques P1 a P4). Cuando una pieza buena sustituya a una provisional, mantendrá su clave, medidas y anclas.
-Ya no están aquí los muebles (P2, muebles.py), los interiores (P3, interiores.py) ni la fila de garajes y el camión
-(bloque 2, boxes.py).
+Ya no están aquí los muebles (P2, muebles.py), los interiores (P3, interiores.py), la fila de garajes y el camión
+(bloque 2, boxes.py) ni el resto del exterior (P1, exterior.py): solo quedan las escenas de fuera de temporada (P4).
 
 Coordenadas del juego: x derecha, y arriba, z hacia el frente de la pieza. Ver CONTRATO-RECURSOS.md.
 """
-from kit import caja, cilindro, esfera, paredes, ancla, nav, en, pieza
+from kit import caja, cilindro, paredes, ancla, nav, en, pieza
 
 P = dict(provisional=True)
 
@@ -44,172 +44,6 @@ def m_mesa_reunion(uso="USO_mesa_reunion"):
             ancla("SITIO_sentado", (x, 0, z), mira=(x, 0, mz))
     if uso:
         ancla(uso, (0, 0, 1.5), mira=(0, 0, 0))
-
-
-# =====================================================================================================
-# Exterior del paddock (P1). Sin NAV: el recinto lo monta el plan del paddock y aparta la huella de cada pieza.
-# =====================================================================================================
-
-
-# La fila de garajes (garaje_modulo y sus extremos) y el camión del equipo ya son las piezas buenas del
-# bloque 2: están en boxes.py.
-
-
-def _hospitality(ancho, fondo, plantas, alto_planta=3.6):
-    caja((ancho, 0.3, fondo), base=(0, 0, 0), mat="BLANCO")
-    for p in range(plantas):
-        y = 0.3 + p * alto_planta
-        retr = 2.0 if p > 0 else 0.0
-        caja((ancho - 0.6, alto_planta - 0.4, fondo - 0.6 - retr), base=(0, y, -retr / 2), mat="CRISTAL")
-        caja((ancho + 0.3, 0.4, fondo + 0.3), base=(0, y + alto_planta - 0.4, 0), mat="EQUIPO" if p == 0 else "BLANCO")
-    caja((ancho * 0.4, 0.5, 0.06), base=(0, 0.3 + alto_planta - 0.35, fondo / 2 + 0.2), mat="RÓTULO_1")
-    caja((2.2, 2.6, 0.1), base=(0, 0.3, fondo / 2 - 0.25), mat="GRIS_OSCURO")
-    ancla("PUERTA_hospitality_baja", (0, 0, fondo / 2 + 0.5), mira=(0, 0, fondo))
-    ancla("CAM_entrada", (0, 3.0, fondo / 2 + 12), mira=(0, 0, 0))
-    for x in (-ancho / 2 + 2, ancho / 2 - 2):
-        ancla("SITIO_de_pie", (x, 0, fondo / 2 + 1.5), mira=(x, 0, fondo / 2 + 3))
-    for x in (-ancho / 2 - 1.2, ancho / 2 + 1.2):
-        esfera(0.7, (x, 1.0, fondo / 2 + 0.8), mat="PLANTA", estira_y=1.3)
-        caja((1.1, 0.6, 1.1), base=(x, 0, fondo / 2 + 0.8), mat="GRIS_OSCURO")
-
-
-@pieza("paddock", "exterior/hospitality_pequena", "edificio", **P)
-def hospitality_pequena():
-    """Equipos pequeños: una planta, 12 × 8 m."""
-    _hospitality(12, 8, 1)
-
-
-@pieza("paddock", "exterior/hospitality_mediana", "edificio", **P)
-def hospitality_mediana():
-    """Dos plantas con terraza delantera, 16 × 9 m (como scripts/paddock/prueba_hospitality.py)."""
-    _hospitality(16, 9, 2)
-    ancla("PUERTA_hospitality_terraza", (5, 4.0, 2.0), mira=(5, 4.0, 5))
-
-
-@pieza("paddock", "exterior/hospitality_grande", "edificio", **P)
-def hospitality_grande():
-    """Equipos grandes: tres plantas, 22 × 12 m."""
-    _hospitality(22, 12, 3)
-    ancla("PUERTA_hospitality_terraza", (7, 4.0, 3.5), mira=(7, 4.0, 7))
-
-
-@pieza("paddock", "exterior/sala_prensa", "edificio", **P)
-def sala_prensa_ext():
-    """Sala de prensa de la FIA, 14 × 10 m."""
-    caja((14, 5, 10), base=(0, 0, 0), mat="BLANCO")
-    caja((14.3, 0.5, 10.3), base=(0, 5, 0), mat="GRIS_OSCURO")
-    caja((6, 0.7, 0.06), base=(0, 3.8, 5.04), mat="RÓTULO_1")
-    caja((2.4, 2.6, 0.1), base=(0, 0, 5.0), mat="CRISTAL")
-    ancla("PUERTA_sala_prensa", (0, 0, 5.6), mira=(0, 0, 10))
-    ancla("CAM_entrada", (0, 3, 17), mira=(0, 1, 0))
-
-
-@pieza("paddock", "exterior/direccion_carrera", "edificio", **P)
-def direccion_carrera_ext():
-    """Torre de dirección de carrera, 10 × 10 m y 14 m de alto (también sirve de torre de control)."""
-    caja((10, 9, 10), base=(0, 0, 0), mat="BLANCO")
-    caja((11, 4, 11), base=(0, 9, 0), mat="CRISTAL")
-    caja((11.4, 0.6, 11.4), base=(0, 13, 0), mat="GRIS_OSCURO")
-    caja((4, 0.6, 0.06), base=(0, 7.5, 5.04), mat="RÓTULO_1")
-    ancla("PUERTA_direccion_carrera", (0, 0, 5.6), mira=(0, 0, 10))
-
-
-@pieza("paddock", "exterior/centro_medico", "edificio", **P)
-def centro_medico():
-    caja((10, 4, 8), base=(0, 0, 0), mat="BLANCO")
-    caja((3, 0.6, 0.06), base=(0, 3.0, 4.04), mat="RÓTULO_1")
-
-
-@pieza("paddock", "exterior/carpa", "edificio", **P)
-def carpa():
-    """Carpa de 6 × 6 m con su lona."""
-    for x in (-2.9, 2.9):
-        for z in (-2.9, 2.9):
-            cilindro(0.05, 3.0, base=(x, 0, z), mat="METAL", lados=6)
-    caja((6.2, 0.3, 6.2), base=(0, 3.0, 0), mat="LONA")
-    caja((6.2, 0.5, 0.05), base=(0, 2.6, 3.1), mat="EQUIPO")
-
-
-@pieza("paddock", "exterior/toldo", "modulo", **P)
-def toldo():
-    """Toldo de 6 m para la lluvia (x de 0 a 6), encadenable."""
-    for x in (0.1, 5.9):
-        cilindro(0.05, 2.8, base=(x, 0, 2.8), mat="METAL", lados=6)
-    caja((6, 0.15, 3.2), base=(3, 2.8, 1.4), mat="LONA")
-    ancla("SIG", (6, 0, 0))
-
-
-@pieza("paddock", "exterior/banco", "mueble", **P)
-def banco():
-    caja((2.0, 0.08, 0.45), base=(0, 0.42, 0), mat="MADERA")
-    for x in (-0.85, 0.85):
-        caja((0.08, 0.42, 0.4), base=(x, 0, 0), mat="METAL")
-    for x in (-0.5, 0.5):
-        ancla("SITIO_sentado", (x, 0, 0.1), mira=(x, 0, 2))
-
-
-@pieza("paddock", "exterior/macetero", "mueble", **P)
-def macetero():
-    caja((1.2, 0.7, 1.2), base=(0, 0, 0), mat="GRIS_OSCURO")
-    esfera(0.75, (0, 1.3, 0), mat="PLANTA", estira_y=1.3)
-
-
-@pieza("paddock", "exterior/pantalla_crono", "mueble", **P)
-def pantalla_crono():
-    """Pantalla de tiempos en la plaza (abre clasificaciones)."""
-    caja((0.3, 2.0, 0.3), base=(0, 0, 0), mat="GRIS_OSCURO")
-    caja((3.0, 1.8, 0.25), base=(0, 2.0, 0), mat="GRIS_OSCURO")
-    caja((2.8, 1.6, 0.03), base=(0, 2.1, 0.14), mat="PANTALLA")
-    ancla("USO_pantalla_crono", (0, 0, 2.0), mira=(0, 0, 0))
-
-
-@pieza("paddock", "exterior/tablon", "mueble", **P)
-def tablon():
-    """Tablón de la plaza (calendario, mundiales, historial)."""
-    for x in (-1.4, 1.4):
-        caja((0.1, 2.4, 0.1), base=(x, 0, 0), mat="METAL")
-    caja((3.0, 1.5, 0.08), base=(0, 0.9, 0), mat="RÓTULO_1")
-    ancla("USO_tablon", (0, 0, 1.4), mira=(0, 0, 0))
-
-
-@pieza("paddock", "exterior/quiosco", "edificio", **P)
-def quiosco():
-    caja((3, 2.6, 3), base=(0, 0, 0), mat="BLANCO")
-    caja((3.6, 0.2, 3.6), base=(0, 2.6, 0), mat="EQUIPO_2")
-    caja((2.4, 1.0, 0.05), base=(0, 1.0, 1.52), mat="CRISTAL")
-    ancla("SITIO_camarero", (0, 0, 0.5), mira=(0, 0, 3))
-
-
-@pieza("paddock", "exterior/torniquetes", "mueble", **P)
-def torniquetes():
-    """Entrada y salida del paddock (abre el menú de salida: inicio, guardar, ajustes)."""
-    for i in range(5):
-        caja((0.25, 1.0, 1.0), base=(-2.4 + i * 1.2, 0, 0), mat="METAL")
-    caja((6.0, 0.3, 1.2), base=(0, 2.6, 0), mat="RÓTULO_1")
-    for x in (-3.0, 3.0):
-        caja((0.2, 2.6, 0.2), base=(x, 0, 0), mat="GRIS_OSCURO")
-    ancla("USO_salida", (0, 0, 1.5), mira=(0, 0, 0))
-
-
-@pieza("paddock", "exterior/valla_tramo", "modulo", **P)
-def valla_tramo():
-    """Valla de 3 m (x de 0 a 3), encadenable."""
-    caja((3.0, 1.1, 0.05), base=(1.5, 0.1, 0), mat="RÓTULO_1")
-    for x in (0.05, 2.95):
-        caja((0.08, 1.2, 0.5), base=(x, 0, 0), mat="METAL")
-    ancla("SIG", (3, 0, 0))
-
-
-@pieza("paddock", "exterior/banderola", "mueble", origen="pie", **P)
-def banderola():
-    cilindro(0.05, 6.0, base=(0, 0, 0), mat="METAL", lados=8)
-    caja((0.05, 3.2, 1.0), base=(0, 2.6, 0.5), mat="EQUIPO")
-
-
-@pieza("paddock", "exterior/farola", "mueble", **P)
-def farola():
-    cilindro(0.08, 5.0, base=(0, 0, 0), mat="GRIS_OSCURO", lados=8)
-    caja((0.6, 0.15, 0.3), base=(0, 5.0, 0.2), mat="LUZ")
 
 
 # =====================================================================================================

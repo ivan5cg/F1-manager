@@ -73,7 +73,7 @@ Capturas de Spielberg, Barcelona, Mónaco, Las Vegas y Monza en vistas aérea, m
 
 | Bloque | Estado | Tamaño | Alcance |
 |---|---|---|---|
-| P1. Exterior del paddock | ⏳ Pendiente (ya están los garajes, sus extremos y el camión, del bloque 2) | G | `public/assets/paddock/exterior/` |
+| P1. Exterior del paddock | ✅ Hecho | G | `scripts/blender/exterior.py`, `public/assets/paddock/exterior/` |
 | P2. Mobiliario arquitectónico | ✅ Hecho | M | `public/assets/paddock/muebles/` |
 | P3. Interiores completos | ✅ Hecho | G | `public/assets/paddock/interiores/` |
 | P4. Escenas de fuera de temporada | ⏳ Pendiente | G | `public/assets/paddock/escenas/` |
@@ -87,7 +87,7 @@ Capturas de Spielberg, Barcelona, Mónaco, Las Vegas y Monza en vistas aérea, m
 - `scripts/blender/kit.py`: librería en coordenadas del juego (`caja`, `cilindro`, `esfera`, `paredes` con puertas, `ancla`, `nav`, `en(pos, giro)` para colocar muebles dentro de un interior), materiales del contrato, `_PAT`, horneado de sombras de contacto (`hornea_ao`, opción `--ao`), versión `_lo`, exportación con Draco e imágenes de muestra.
 - `scripts/blender/construye.py`: construye las piezas, sube la versión de la que cambia, escribe los manifiestos y `docs/blender/catalogo.html`. Toda la tanda tarda unos 2 minutos.
 - `scripts/blender/comprueba.py`: revisa el contrato sin Blender. Las 49 piezas lo cumplen.
-- `scripts/blender/paddock_provisional.py`: **las 49 piezas provisionales del paddock** (24 de exterior, 19 muebles, 6 interiores y 3 escenas), con sus 293 anclas y el `NAV` de los 9 interiores y escenas. El catálogo está en `CONTRATO-RECURSOS.md`.
+- `scripts/blender/paddock_provisional.py`: **las 49 piezas provisionales del paddock** (hoy solo quedan las 3 escenas de P4) (24 de exterior, 19 muebles, 6 interiores y 3 escenas), con sus 293 anclas y el `NAV` de los 9 interiores y escenas. El catálogo está en `CONTRATO-RECURSOS.md`.
 - `src/ui/kit3d.ts`: el cargador común para los circuitos y el paddock. `poc3d/piezas.html` es un visor y `tests/recursos.test.ts` revisa los manifiestos dentro de `npm test`.
 
 Lo que cambió respecto a lo previsto:
@@ -220,7 +220,38 @@ Las piezas son **las mismas que la fila de garajes del paddock**: se hacen una v
   - **dejar** los que ya están bien.
 - Mantener el contrato de `optimiza_hito_glb.py`: base en y = 0, altura normalizada a 1 m y 300 KB como máximo.
 
-## Bloque P1 · Exterior del paddock (G)
+## Bloque P1 · Exterior del paddock (G) ✅
+
+**Hecho (30-11-2026).** Lo que hay:
+- `scripts/blender/exterior.py`: las **17 piezas de exterior** que quedaban provisionales, una función por pieza, con la misma clave, medidas, `caja` (la que copia `data/paddock.json` para apartar la huella de la navegación) y anclas (nombre, posición y giro) que las provisionales. Con las 4 del bloque 2 (garajes y camión), ya no queda ninguna provisional en `exterior/`; en `paddock_provisional.py` solo quedan las escenas de P4.
+
+  | Pieza | Triángulos | Peso | Materiales | Qué lleva |
+  |---|---|---|---|---|
+  | `hospitality_pequena` | 452 | 10 KB | 8 | Planta acristalada con montantes, costados del color del equipo, forjado volado `EQUIPO` con luz, entrada con marco `EQUIPO_2` y puertas de cristal, trasera blanca con ventanas, rótulo y jardineras |
+  | `hospitality_mediana` | 1 024 | 13 KB | 8 | Lo mismo en dos plantas; la de arriba retranqueada con terraza (tarima, barandilla de cristal, pilares, mesas altas y la puerta corredera de `PUERTA_hospitality_terraza`) |
+  | `hospitality_grande` | 2 040 | 16 KB | 8 | Tres plantas, con terraza en las dos de arriba |
+  | `sala_prensa` | 588 | 7 KB | 5 | Porche de entrada metido en la fachada (sin salirse de la caja), cristalera, ventanas corridas con montantes, cornisa y rótulo |
+  | `direccion_carrera` | 500 | 8 KB | 5 | Fuste blanco con ranuras de cristal, entrada con marquesina, cabina con el cristal inclinado hacia fuera y cubierta volada con luces |
+  | `centro_medico` | 276 | 7 KB | 6 | Módulo blanco con franja y cruces rojas, puertas correderas para las camillas y ventanas (material de fábrica nuevo `ROJO`) |
+  | `carpa` | 450 | 6 KB | 3 | Tejado a cuatro aguas de lona, faldones `EQUIPO` en los cuatro lados y mesas altas con mantel |
+  | `quiosco` | 284 | 8 KB | 6 | Cabina abierta al frente con mostrador, encimera, cafetera, rótulo, luz y taburetes; tejado y mostrador `EQUIPO_2` |
+  | `toldo` | 114 | 3 KB | 2 | Lona inclinada con faldón, riel de pared, vigas y dos postes |
+  | `valla_tramo` | 100 | 3 KB | 2 | Bastidor de tubo con pies y lona `RÓTULO_1` |
+  | `banco` | 120 | 3 KB | 2 | Listones de madera sobre patas de acero |
+  | `macetero` | 136 | 3 KB | 2 | Macetero cuadrado con arbolito |
+  | `pantalla_crono` | 116 | 4 KB | 3 | Pantalla sobre dos patas con visera |
+  | `tablon` | 60 | 4 KB | 3 | Hueco del rótulo en un marco sobre dos postes |
+  | `torniquetes` | 580 | 7 KB | 4 | Pórtico con el rótulo por las dos caras y cinco torniquetes de trípode con lector |
+  | `banderola` | 64 | 3 KB | 2 | Mástil cónico con dos brazos y la lona `EQUIPO` |
+  | `farola` | 124 | 3 KB | 2 | Fuste cónico con basa y luminaria plana con `LUZ` |
+
+- **Instanciado:** el paddock hace una `InstancedMesh` por material de cada pieza que se repite, así que las que más se repiten (bancos, farolas, maceteros, banderolas, vallas y toldos) llevan **dos materiales**, y las hospitality, ocho. Sin sombras horneadas en el exterior (como los garajes del bloque 2): sin suelo debajo y con caras grandes, el horneado en los vértices no aporta.
+- **Coste en el juego** (`?paddock=prueba`, calidad 2, misma cámara): las llamadas de dibujo suben de 242 a 267 en la vista inicial, de 258 a 284 en la general y de 209 a 229 y de 202 a 229 en las vistas de los lados (entre +10 y +13 %), sobre todo por los materiales nuevos de las hospitality y los edificios. Los triángulos del recinto suben poco (los personajes siguen siendo casi todo).
+- **Comprobado:** `npm run check`, `npm test` (`tests/recursos.test.ts` compara ahora también la `caja` y las anclas del exterior con `scripts/blender/referencia_bloque0.json`), `npx vite build`, `comprueba.py` (66 de 66) y `finde.ts` en Silverstone y Mónaco, idéntico salvo los tiempos de cálculo. Capturas de antes y después en el paddock: `docs/blender/capturas/exterior_antes_despues.webp`.
+- **Pendiente:** el **centro de medios** de los circuitos (bloque 2) sigue sin hacer; la sala de prensa del paddock es otra pieza. No hay variante de focos de noche aparte: las piezas llevan `LUZ` (luminarias, vuelos, marquesinas) para que el juego las encienda.
+
+Plan original del bloque:
+
 
 - **Fila de garajes** del paddock (el mismo módulo del bloque 2) con su parte trasera.
 - **Hospitality** en tres variantes según la categoría del equipo: la de dos plantas con terraza (la prueba de `prueba_hospitality.py`), una de tres plantas para los grandes y una más modesta para los pequeños. Todas con `EQUIPO` y `RÓTULO`.
