@@ -1,11 +1,13 @@
 // Fuera de temporada (bloque 8 de PLAN-PADDOCK-3D.md): el paso de una temporada a la siguiente por las escenas 3D.
-// 8a: la gala en 3D y, después, el fin de temporada de siempre (renovaciones, mercado e invierno). Sin WebGL2, o con
-// el paddock en 2D en Ajustes, se va directamente al fin de temporada (la gala sale en la pantalla de la temporada).
+// 8a: la gala en 3D. 8b: el salón del mercado de fichajes (tus pilotos y los candidatos, con los que tanteaste durante
+// el año delante) y, desde su mesa, el fin de temporada de siempre (renovaciones, fichajes, personal e invierno), del
+// que se puede volver al salón. Sin WebGL2, o con el paddock en 2D en Ajustes, se va directamente al fin de temporada
+// (la gala sale en la pantalla de la temporada).
 import type { SeasonState } from "../sim/season";
 import { driverStandings, teamStandings } from "../sim/season";
 import { TEAMS, DRIVERS, who } from "./data";
 import { galaOf } from "./ritual";
-import { offSeasonScreen, yearOf } from "./nextSeason";
+import { offSeasonScreen, yearOf, mercadoDeInvierno } from "./nextSeason";
 import { loadPrefs } from "./store";
 import { jefeDelJugador } from "../paddock/jefes";
 import type { PremioGala, EquipoGala } from "../paddock/gala";
@@ -36,15 +38,17 @@ export function premiosConEquipo(s: SeasonState): PremioGala[] {
   return galaOf(s).map((a) => ({ ...a, equipoId: equipoDe.get(a.who) }));
 }
 
-/** «Empezar la temporada siguiente»: la gala en 3D (si se puede) y después el fin de temporada. */
+/** «Empezar la temporada siguiente»: la gala y el mercado en 3D (si se puede) y después el fin de temporada. */
 export function empezarFueraDeTemporada(nav: Nav, s: SeasonState) {
-  const finTemporada = () => offSeasonScreen(s, (next) => nav.nextSeason(next), () => nav.season());
   if (!fueraDeTemporada3d()) {
-    finTemporada();
+    offSeasonScreen(s, (next) => nav.nextSeason(next), () => nav.season());
     return;
   }
   const ts = teamStandings(s, TEAMS);
   const q = loadPrefs().calidad3d;
+  const calidad = q === 0 || q === 1 || q === 2 ? q : 2;
+  // la mesa del mercado: el fin de temporada de siempre, y «volver» lleva otra vez al salón
+  const finTemporada = () => offSeasonScreen(s, (next) => nav.nextSeason(next), () => abrirMercado(nav, s, calidad), "← Salón");
   void import("../paddock/fueraTemporada")
     .then((m) =>
       m.abrirGala3D({
@@ -55,9 +59,32 @@ export function empezarFueraDeTemporada(nav: Nav, s: SeasonState) {
         equipoPropio: s.equipo,
         premios: premiosConEquipo(s),
         constructores: ts[0] ? { equipo: equipoGala(ts[0].team), puntos: ts[0].points } : undefined,
-        calidad: q === 0 || q === 1 || q === 2 ? q : 2,
+        calidad,
         semilla: s.seed,
-        onContinuar: finTemporada,
+        onContinuar: () => abrirMercado(nav, s, calidad),
+        onVolver: () => nav.season(),
+      }),
+    )
+    .catch(() => finTemporada());
+}
+
+/** El salón del mercado de fichajes (8b); su mesa lleva al fin de temporada. */
+export function abrirMercado(nav: Nav, s: SeasonState, calidad: 0 | 1 | 2) {
+  const finTemporada = () => offSeasonScreen(s, (next) => nav.nextSeason(next), () => abrirMercado(nav, s, calidad), "← Salón");
+  const { candidatos, mios } = mercadoDeInvierno(s);
+  void import("../paddock/fueraTemporada")
+    .then((m) =>
+      m.abrirMercado3D({
+        anio: yearOf(s),
+        equipos: teamStandings(s, TEAMS).map((r) => equipoGala(r.team)),
+        equipoJugador: s.playerTeam,
+        jefeJugador: jefeDelJugador(s).nombre,
+        equipoPropio: s.equipo,
+        mios,
+        candidatos,
+        calidad,
+        semilla: s.seed + 1,
+        onNegociar: finTemporada,
         onVolver: () => nav.season(),
       }),
     )

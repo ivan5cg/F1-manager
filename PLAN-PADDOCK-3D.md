@@ -177,7 +177,7 @@ Sacar cada panel de `hubs.ts`, que ahora tiene 919 líneas y mezcla pantallas, a
 | 5. Encuentros: reglas puras, diálogos y consecuencias (rivales incluidos) | ✅ Hecho | G | `src/sim/encuentros.ts`, `src/paddock/dialogos.ts`, tests |
 | 6. Vida: rutinas según el momento del fin de semana y gente de ambiente | ✅ Hecho | M | `src/paddock/agenda.ts` |
 | 7. Carácter por circuito, hora, tiempo y sonido | ✅ Hecho | M | `src/paddock/entorno.ts`, `src/paddock/sonido.ts`, monumentos, biomas, focos y lluvia |
-| 8. Fuera de temporada: gala, test de Barcelona, mercado y presentación del coche | 🟡 En curso (8a, motor de escenas y gala: hecho; faltan 8b, mercado, y 8c, presentación y test de Barcelona). Lo hace Claude | G | `src/paddock/fueraTemporada.ts`, `src/paddock/gala.ts`, `data/escenas.json`, `src/ui/finTemporada.ts`, `nextSeason.ts`, `ritual.ts` |
+| 8. Fuera de temporada: gala, test de Barcelona, mercado y presentación del coche | 🟡 En curso (hechos 8a, motor de escenas y gala, y 8b, mercado de fichajes; falta 8c, presentación y test de Barcelona). Lo hace Claude | G | `src/paddock/fueraTemporada.ts`, `src/paddock/gala.ts`, `src/paddock/mercado.ts`, `data/escenas.json`, `src/ui/finTemporada.ts`, `nextSeason.ts`, `ritual.ts` |
 | 9. El jefe como avatar, modo a pie y pulido | ✅ Hecho | M | `src/paddock/jefes.ts`, `data/jefes-aspecto.json`, `src/paddock/modoApie.ts`, ajuste Paddock 3D/2D y `reducedMotion` |
 | 10. (Opcional) La fábrica entre carreras y variantes de Mónaco y Las Vegas | 💤 Más adelante | G | — |
 
@@ -273,7 +273,14 @@ Objetivo: entrar andando a tus edificios y que los menús salgan de los objetos 
 - **Gala** (`abrirGala3D` y la lógica pura de `src/paddock/gala.ts`): cada equipo en su mesa por el orden del mundial de constructores (el campeón en el centro de la primera fila; tu equipo siempre tiene mesa), con la gente vestida del color de su equipo, y una ceremonia con los premios de `galaOf()`: abre el campeón de constructores, cierra el piloto del año, el presentador habla, el premiado (el piloto, o el jefe en el de constructores) baja de su mesa y sube al escenario, y su mesa lo celebra. Tarjeta con cada premio («Siguiente premio», «Saltar»), resaltada si es de tu equipo. `GestorPersonajes` sabe llevar a un personaje andando a un sitio y dejarlo fijo (`llevarNpc`, `devolverNpc`, `animarNpc`).
 - **Flujo:** «Empezar la temporada siguiente» (tablón de salida, barra rápida y pantalla de la temporada) pasa por `empezarFueraDeTemporada` (`src/ui/finTemporada.ts`): con el paddock en 3D y WebGL2 se abre la gala y, al salir por la puerta del salón o con «Continuar», el fin de temporada de siempre (renovaciones, mercado e invierno). Con el paddock en 2D, sin WebGL2 o si la escena no carga, se va directamente al fin de temporada (la gala sigue en la pantalla de la temporada).
 - **Prueba:** `?gala=prueba` (con `&q=0|1|2` y `&equipo=<id>`). Tests en `tests/paddock-gala.test.ts`.
-- **Pendiente para 8b y 8c:** encuentros sueltos en las mesas de la gala (ahora solo se pasea), el mercado de fichajes en su escena, la presentación del coche y el test de Barcelona.
+
+**8b hecho (30-11-2026, Claude):**
+- **Salón del mercado de fichajes** (`abrirMercado3D` en `src/paddock/fueraTemporada.ts`, escena `escenas/mercado`): tus dos pilotos en la mesa de negociación con sus representantes enfrente, y los candidatos en los sofás y la barra (como mucho siete), vestidos con el color de su equipo (dorado los de la F2, gris los libres). Cada uno lleva un rótulo que se toca y abre su ficha: edad, ritmo, equipo, lo que pide y su cláusula, y, en tus pilotos, el contrato y la moral (con aviso si no quiere renovar o se retira).
+- **Lo tanteado durante el año cuenta:** los pilotos rivales que tanteaste en los encuentros del paddock (`s.paddock.rumores`) son los primeros en venir al salón, con el rótulo resaltado (🤝 tanteado, 💬 rumor) y su interés, y también salen los primeros (y marcados) en las listas del fin de temporada, en 3D y en 2D. El sustituto que se propone solo, cuando uno de los tuyos no renueva, sigue siendo el mejor libre, como antes.
+- **La mesa** (`USO_mesa_negociacion`, la puerta o «Negociar») abre el fin de temporada de siempre (renovar o cambiar pilotos, personal e invierno), que ahora tiene «← Salón» para volver al mercado. Flujo completo: «Empezar la temporada siguiente» → gala → mercado → mesa → temporada nueva. En 2D, directamente la mesa.
+- `mercadoDeInvierno()` en `src/ui/nextSeason.ts` prepara los candidatos y tus pilotos sin tocar la temporada; la lógica pura (tanteos vivos, orden y reparto en el salón) está en `src/paddock/mercado.ts`.
+- **Prueba:** `?mercado=prueba` (con `&q=0|1|2` y `&equipo=<id>`). Tests en `tests/paddock-mercado.test.ts`.
+- **Pendiente para 8c:** la presentación del coche y el test de Barcelona. Y, de la gala, los encuentros sueltos en las mesas (ahora solo se pasea).
 
 Plan original del bloque:
 

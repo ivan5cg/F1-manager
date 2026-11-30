@@ -276,6 +276,44 @@ void initStore().then(() => {
   season = loadSeason();
   useSeason(season);
   const params = new URLSearchParams(location.search);
+  // Prueba del mercado de fichajes 3D (bloque 8b): ?mercado=prueba (&q=0|1|2, &equipo=<id>)
+  if (params.get("mercado") === "prueba") {
+    const qm = params.get("q");
+    const eqM = params.get("equipo");
+    const jug = eqM && TEAMS.some((t) => t.id === eqM) ? eqM : (season?.playerTeam ?? TEAMS[0].id);
+    const eqs = TEAMS.map((t) => ({ id: t.id, nombre: t.nombre, color: t.color, color2: t.librea?.color2 }));
+    const otros = eqs.filter((e) => e.id !== jug);
+    const cand = (abrev: string, nombre: string, i: number, extra: object = {}) => ({
+      abrev, nombre, edad: 22 + i, ritmo: 88 - i, equipo: otros[i % otros.length].nombre, equipoId: otros[i % otros.length].id,
+      pide: 6 - (i % 4), clausula: 4 + i, valoracion: 85 - i, ...extra,
+    });
+    const pruebaVolver = () => { history.replaceState(null, "", location.pathname); enter(); };
+    void import("../paddock/fueraTemporada").then((m) =>
+      m.abrirMercado3D({
+        anio: season?.year ?? 2026,
+        equipos: eqs,
+        equipoJugador: jug,
+        equipoPropio: season?.equipo,
+        mios: [
+          { abrev: "UNO", nombre: "Tu primer piloto", edad: 27, ritmo: 87, contratoHasta: 2027, acaba: false, seRetira: false, noRenueva: false, moral: 62 },
+          { abrev: "DOS", nombre: "Tu segundo piloto", edad: 31, ritmo: 83, contratoHasta: 2026, acaba: true, seRetira: false, noRenueva: true, moral: 18 },
+        ],
+        candidatos: [
+          cand("AAA", "Piloto tanteado", 0, { tanteo: { estado: "tanteado", interes: 75 } }),
+          cand("BBB", "Rumor del año", 1, { tanteo: { estado: "rumor", interes: 55 } }),
+          cand("CCC", "Promesa de la F2", 2, { equipo: null, equipoId: null, serie: "F2", clausula: 0 }),
+          cand("DDD", "Veterano libre", 3, { equipo: null, equipoId: null, clausula: 0 }),
+          cand("EEE", "Otro rival", 4),
+          cand("FFF", "Otro más", 5),
+        ],
+        calidad: qm === "0" ? 0 : qm === "1" ? 1 : 2,
+        semilla: 2027,
+        onNegociar: pruebaVolver,
+        onVolver: pruebaVolver,
+      }),
+    );
+    return;
+  }
   // Prueba de la gala 3D de fin de temporada (bloque 8): ?gala=prueba (&q=0|1|2, &equipo=<id>)
   if (params.get("gala") === "prueba") {
     const qg = params.get("q");
