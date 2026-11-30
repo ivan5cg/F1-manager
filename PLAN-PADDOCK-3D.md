@@ -4,6 +4,8 @@ La idea es sustituir los menús de la temporada y del fin de semana (las listas 
 
 No hace falta que sigan funcionando las partidas guardadas con versiones anteriores.
 
+> **Reparto del trabajo.** **Claude** fabrica con scripts de Blender todos los edificios, interiores, escenas y mobiliario arquitectónico del paddock, según [PLAN-BLENDER.md](PLAN-BLENDER.md) (bloques P1 a P4). **Gemini** hace el resto de este plan (salas, escena, cámara, navegación, personajes, rutinas, encuentros, diálogos e interfaz) y **carga** esas piezas siguiendo el **contrato de recursos** de [CONTRATO-RECURSOS.md](CONTRATO-RECURSOS.md): rutas, manifiesto, materiales `EQUIPO`/`RÓTULO`/`CRISTAL`, anclas `PUERTA_*`, `USO_*`, `SITIO_*`, `CAM_*`, `COCHE_n` y el suelo transitable `NAV`. Gemini no toca `scripts/blender/` ni los `.glb` generados. Si necesita una pieza o un cambio, lo pide en la tabla «Pedidos del paddock» de `CONTRATO-RECURSOS.md`, donde también están la propiedad de cada archivo, la forma de trabajar con ramas y PRs y los puntos de encuentro entre los dos planes. El bloque 0 de ese plan entrega piezas provisionales con las medidas y anclas definitivas para que este plan pueda avanzar en paralelo.
+
 Tamaño estimado: **P** pequeño (1 PR corto), **M** medio, **G** grande (varios PR).
 
 ---
@@ -80,8 +82,8 @@ Detalle de lo que se ha decidido:
 | **Personajes humanos con esqueleto** | 1 o 2 cuerpos base (hombre y mujer) con piezas intercambiables: cabeza, pelo, gorra, auriculares, polo del equipo, mono de piloto, chaleco de periodista. Unos 3 a 6 mil triángulos por persona | **Quaternius Universal Base Characters** (CC0, ver «Fuentes de recursos»). La ropa del paddock se hace como piezas sobre ese cuerpo |
 | **Animaciones** | Parado, andar, correr suave, hablar gesticulando, brazos cruzados, móvil en la oreja, sentarse, aplaudir, foto o entrevista, mecánicos trabajando. Unas 12 a 15 | **Quaternius Universal Animation Library** (CC0, el mismo esqueleto). Todo se agrupa en un único `.glb` de animaciones compartidas |
 | **Muebles e interiores** | Sillas, mesas, sofás, barra, estanterías, pantallas, cocina, pizarras | **KayKit Furniture Bits** y **Kenney Furniture Kit** (CC0) |
-| **Edificios con personalidad** | Hospitality de dos plantas, sala de prensa, camiones y salón de gala | ⚠️ **Decisión pendiente** (ver abajo) |
-| **Lo repetitivo del paddock** | Fila de garajes modular, vallas, carpas, suelo, banderolas, focos, paneles con el color del equipo | **Por script**, como el kit modular de `PLAN-3D-V2.md`, apoyado en piezas de Kenney (City Kit y Modular Buildings) |
+| **Edificios con personalidad** | Hospitality de dos plantas, sala de prensa, camiones y salón de gala | ✅ **Scripts de Blender, a cargo de Claude** ([PLAN-BLENDER.md](PLAN-BLENDER.md), bloques P1, P3 y P4) |
+| **Lo repetitivo del paddock** | Fila de garajes modular, vallas, carpas, suelo, banderolas, focos, paneles con el color del equipo | **Scripts de Blender** (si gana la opción E) o por script en el juego, como el kit modular de `PLAN-3D-V2.md`, apoyado en piezas de Kenney (City Kit y Modular Buildings) |
 | **Decoración por equipo** | El color del equipo y su escudo en garajes, hospitalities y ropa | Materiales teñidos por código, sin texturas por equipo. Así funciona con los equipos que crea el jugador |
 | **Coches en el garaje** | Ya están (`car3d.ts`) | Se reutilizan |
 
@@ -103,7 +105,7 @@ Presupuesto de descarga: unos **3 a 5 MB** del paddock, que se cargan la primera
 
 **Cómo llegan los archivos:** desde el entorno en la nube no se puede descargar de quaternius.com, kenney.nl ni itch.io, porque la red lo bloquea. O los descargas tú y los subes a `fuentes/paddock/`, o se permiten esos dominios en el entorno cuando llegue el bloque 2. Para empezar bastan Universal Base Characters, Universal Animation Library, KayKit Furniture Bits y Kenney Furniture Kit.
 
-#### ⚠️ Decisión pendiente: los edificios con personalidad
+#### ✅ Decidido: los edificios con personalidad (opción E, scripts de Blender)
 
 Por código salen bien las cosas rectas y repetidas (la fila de garajes, las vallas, las carpas). En cambio, un hospitality con terraza y cristaleras, o un interior acogedor, queda frío y de maqueta. Opciones:
 
@@ -112,9 +114,12 @@ Por código salen bien las cosas rectas y repetidas (la fila de garajes, las val
 | **A. Generar con IA a partir de imagen** (como los monumentos de `PLAN-3D-V2.md`): Hunyuan3D (abierto), [Tripo](https://www.3daistudio.com/blog/hitem3d-vs-meshy-vs-tripo-comparison) o [Meshy](https://www.meshy.ai/de/compare) | Barato, rápido y ya probado en el proyecto | Hay que limpiar la malla y la escala, y no hay comparativas con edificios: hay que probar 2 o 3. Hace falta que pases los `.glb` o una clave de su API |
 | **B. Paquete de pago** (Synty Office y City) | El aspecto más pulido y coherente | Unos 60-70 $. No puede estar en el repositorio público: haría falta un repositorio privado de recursos y descargarlos al construir |
 | **C. Encargar 3 o 4 edificios** a un modelador | A medida y con estilo propio | Coste y plazos |
-| **D. Todo por script** | Sin dependencias | Probablemente el resultado menos convincente |
+| **D. Todo por script en el juego** (geometría de Three.js) | Sin dependencias | Probablemente el resultado menos convincente: cajas sin biselar ni luz precalculada |
+| **E. Scripts de Blender** (sin ventana, con `pip install bpy`; Blender 5.3 funciona en el entorno en la nube) | Los genero yo entero: un script de Python describe el edificio, Blender lo construye (bordes redondeados, combinaciones de formas, repeticiones, materiales de cristal y metal, sombras precalculadas en la textura) y lo exporta en `.glb` con una imagen de muestra. Se cambia en segundos tocando números, cada equipo tiene sus colores sin coste extra y se puede abrir y retocar a mano en Blender. Encaja con la arquitectura recta y de cristal de un paddock | No sirve para formas orgánicas (personas, plantas) ni para detalle artístico pintado a mano: eso sigue saliendo de los paquetes CC0 o de la IA |
 
-Recomendación provisional: **A para los edificios con personalidad, con muebles CC0 y por script solo lo repetitivo**. Se decide antes de empezar el bloque 2, con una prueba de las opciones de IA.
+**Prueba de la opción E (30-11-2026):** `scripts/paddock/prueba_hospitality.py` genera un hospitality de dos plantas con cristalera, franja y banderolas del color del equipo, terraza con barandilla de cristal, mesas y sillas, y cubierta volada. Tarda unos 30 s (render Cycles incluido), el `.glb` pesa unos 260 KB y es una primera versión de 10 minutos, sin texturas ni sombras precalculadas. El resultado convence bastante más que la geometría hecha en el juego.
+
+**Decisión: E para todos los edificios, interiores y el mobiliario de estilo arquitectónico**, con personas, plantas y objetos orgánicos de los paquetes CC0, y la IA (A) solo para alguna pieza muy especial. Lo hace Claude según [PLAN-BLENDER.md](PLAN-BLENDER.md).
 
 ### 2. Tecnología (código nuevo)
 
