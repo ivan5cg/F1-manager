@@ -1,0 +1,155 @@
+// Pantalla de prueba técnica del Bloque 1 del paddock 3D (carga perezosa de escena.ts / Three.js).
+// Permite probar cámara estilo Los Sims, navegación A* tocando el suelo y prueba de carga
+// con 1 / 12 / 25 / 40 personajes animados en calidades q0 / q1 / q2.
+import { esc, setBack } from "../ui/common";
+import type { CalidadPaddock, ControlEscena, EquipoPaddock, MetricasPaddock } from "./escena";
+
+export interface OpcionesPruebaPaddock {
+  equipos: EquipoPaddock[];
+  equipoJugador: string;
+  titulo?: string;
+  hora?: "dia" | "tarde" | "noche";
+  onVolver: () => void;
+  /** Barra rápida opcional en la parte inferior (cuando se abre desde un fin de semana). */
+  barraHtml?: () => string;
+  wireBarra?: (host: HTMLElement) => void;
+}
+
+/** Abre la vista 3D del paddock (carga Three.js bajo demanda) y devuelve una función para cerrarla. */
+export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<() => void> {
+  const root = document.getElementById("app")!;
+  const conBarra = !!(opts.barraHtml && opts.wireBarra);
+
+  root.innerHTML = `
+  <div class="pdk-screen${conBarra ? " with-qbar" : ""}" id="pdk-root">
+    <div class="pdk-stage" id="pdk-stage">
+      <div class="pdk-fallback" id="pdk-load">
+        <div class="small dim">Cargando paddock 3D…</div>
+      </div>
+    </div>
+    <div class="pdk-top">
+      <button id="pdk-back">← 2D</button>
+      <div class="pdk-title">${esc(opts.titulo ?? "Paddock 3D · Prueba técnica")}</div>
+      <button id="pdk-center" title="Centrar en tu avatar">◎</button>
+      <button id="pdk-toggle" class="on" title="Mostrar u ocultar métricas">FPS</button>
+    </div>
+    <div class="pdk-bench" id="pdk-bench">
+      <div class="pdk-stats" id="pdk-stats">
+        <div class="pdk-stat"><span>FPS</span><b id="st-fps">—</b></div>
+        <div class="pdk-stat"><span>Mín</span><b id="st-min">—</b></div>
+        <div class="pdk-stat"><span>Draws</span><b id="st-calls">—</b></div>
+        <div class="pdk-stat"><span>Tris</span><b id="st-tris">—</b></div>
+        <div class="pdk-stat"><span>Gente</span><b id="st-ppl">—</b></div>
+        <div class="pdk-stat"><span>Mem</span><b id="st-mem">—</b></div>
+      </div>
+      <div class="pdk-ctrlrow">
+        <span class="lbl">Calidad</span>
+        <div class="seg">
+          <button data-pq="0">q0</button>
+          <button data-pq="1">q1</button>
+          <button data-pq="2" class="on">q2</button>
+        </div>
+      </div>
+      <div class="pdk-ctrlrow">
+        <span class="lbl">Carga</span>
+        <div class="seg">
+          <button data-pn="1">1</button>
+          <button data-pn="12">12</button>
+          <button data-pn="25">25</button>
+          <button data-pn="40" class="on">40</button>
+        </div>
+      </div>
+    </div>
+    <div class="pdk-hint"><span>Toca el suelo para andar · Arrastra para mover · Pellizca para zoom</span></div>
+    ${conBarra ? `<div id="pdk-qbar"></div>` : ""}
+  </div>`;
+
+  let ctrl: ControlEscena | null = null;
+  let cerrado = false;
+  const cerrar = () => {
+    if (cerrado) return;
+    cerrado = true;
+    ctrl?.dispose();
+    ctrl = null;
+    opts.onVolver();
+  };
+
+  setBack(cerrar);
+  document.getElementById("pdk-back")!.onclick = cerrar;
+
+  const benchEl = document.getElementById("pdk-bench")!;
+  const togBtn = document.getElementById("pdk-toggle")!;
+  togBtn.onclick = () => {
+    benchEl.hidden = !benchEl.hidden;
+    togBtn.classList.toggle("on", !benchEl.hidden);
+  };
+
+  if (conBarra) {
+    const qhost = document.getElementById("pdk-qbar")!;
+    qhost.innerHTML = opts.barraHtml!();
+    opts.wireBarra!(qhost);
+  }
+
+  const mod = await import("./escena");
+  if (cerrado) return cerrar;
+
+  const stage = document.getElementById("pdk-stage");
+  if (!stage) return cerrar;
+  document.getElementById("pdk-load")?.remove();
+
+  if (!mod.soportaWebGL2()) {
+    stage.innerHTML = `<div class="pdk-fallback">
+      <b>WebGL2 no disponible</b>
+      <div class="small dim">Este dispositivo no admite el paddock 3D. Puedes jugar con todas las funciones desde las salas en 2D.</div>
+      <button class="red" id="pdk-fb2d">Volver a las salas 2D</button>
+    </div>`;
+    document.getElementById("pdk-fb2d")!.onclick = cerrar;
+    return cerrar;
+  }
+
+  const fmtK = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1).replace(".", ",")}k` : String(n));
+  const elFps = document.getElementById("st-fps")!;
+  const elMin = document.getElementById("st-min")!;
+  const elCalls = document.getElementById("st-calls")!;
+  const elTris = document.getElementById("st-tris")!;
+  const elPpl = document.getElementById("st-ppl")!;
+  const elMem = document.getElementById("st-mem")!;
+
+  const pintarMetricas = (m: MetricasPaddock) => {
+    elFps.textContent = `${m.fpsMedio}`;
+    elFps.className = m.fpsMedio >= 55 ? "green" : m.fpsMedio >= 28 ? "yellow" : "redt";
+    elMin.textContent = `${m.fpsMin}`;
+    elCalls.textContent = String(m.llamadas);
+    elTris.textContent = fmtK(m.triangulos);
+    elPpl.textContent = `${m.personajesVisibles}/${m.personajesActivos}`;
+    elMem.textContent = m.memoriaMb !== null ? `${m.memoriaMb} MB` : `${m.piezasCargadas}/${m.piezasTotal} p.`;
+  };
+
+  ctrl = mod.crearEscenaPaddock({
+    contenedor: stage,
+    equipos: opts.equipos,
+    equipoJugador: opts.equipoJugador,
+    calidadInicial: 2,
+    cantidadInicial: 40,
+    hora: opts.hora ?? "dia",
+    onMetricas: pintarMetricas,
+  });
+
+  document.getElementById("pdk-center")!.onclick = () => ctrl?.centrarAvatar();
+
+  const qBtns = document.querySelectorAll<HTMLButtonElement>("[data-pq]");
+  qBtns.forEach((b) => (b.onclick = () => {
+    const q = Number(b.dataset.pq) as CalidadPaddock;
+    ctrl?.fijarCalidad(q, false);
+    qBtns.forEach((x) => x.classList.toggle("on", x === b));
+  }));
+
+  const nBtns = document.querySelectorAll<HTMLButtonElement>("[data-pn]");
+  nBtns.forEach((b) => (b.onclick = () => {
+    const n = Number(b.dataset.pn);
+    ctrl?.fijarCantidad(n);
+    nBtns.forEach((x) => x.classList.toggle("on", x === b));
+  }));
+
+  return cerrar;
+}

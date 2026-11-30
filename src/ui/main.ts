@@ -1,5 +1,6 @@
 import "./style.css";
 import "./salas/salas.css";
+import "../paddock/paddock.css";
 
 // tema visual (las fichas de color están en style.css)
 document.documentElement.dataset.tema = "grafito";
@@ -274,5 +275,19 @@ initPwa(__BUILD__);
 void initStore().then(() => {
   season = loadSeason();
   useSeason(season);
+  const params = new URLSearchParams(location.search);
+  if (params.get("paddock") === "prueba" || location.hash === "#paddock-prueba") {
+    void import("../paddock/prueba").then((m) =>
+      m.abrirPruebaPaddock({
+        equipos: TEAMS.map((t) => ({ id: t.id, nombre: t.nombre, color: t.color })),
+        equipoJugador: season?.playerTeam ?? TEAMS[0].id,
+        onVolver: () => {
+          history.replaceState(null, "", location.pathname);
+          enter();
+        },
+      }),
+    );
+    return;
+  }
   enter();
 });
