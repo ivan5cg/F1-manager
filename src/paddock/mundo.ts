@@ -52,6 +52,7 @@ export interface PuertaMundo {
   color: string;
   esJugador?: boolean;
   esRival?: boolean;
+  equipoId?: string;
   equipoNombre?: string;
 }
 
@@ -146,6 +147,7 @@ export function construirPlanoRecinto(
       color: eq.color,
       esJugador: esJug,
       esRival: !esJug,
+      equipoId: eq.id,
       equipoNombre: eq.nombre,
     });
   }
