@@ -5,7 +5,7 @@
 //
 // 8a: el motor y la gala. La gala tiene las mesas por equipo (por la clasificación de constructores) y una ceremonia
 // con los premios del año: el presentador habla, el premiado sube al escenario desde la mesa de su equipo y su mesa
-// lo celebra. Al salir por la puerta (o con «Continuar») se pasa al fin de temporada.
+// lo celebra. Al salir por la puerta (o con «Continuar») se pasa al mercado de fichajes (8b).
 import * as THREE from "three";
 import { esc } from "../ui/common";
 import { reducedMotion } from "../ui/visual";
@@ -14,6 +14,7 @@ import { montarInterior3D, configInterior, type InteriorMontado, type PuntoInter
 import { jefeDeEquipo } from "./jefes";
 import type { AnimacionPersonaje, RolPersonaje } from "./personajes";
 import { mesasGala, ordenSillasGala, pasosGala, SILLAS_POR_MESA, type EquipoGala, type PasoGala, type PremioGala } from "./gala";
+import { repartoMercado, SITIOS_MESA, type CandidatoMercado } from "./mercado";
 
 export type CalidadEscena = 0 | 1 | 2;
 
@@ -29,7 +30,7 @@ export interface OpcionesGala3D {
   constructores?: { equipo: EquipoGala; puntos: number };
   calidad?: CalidadEscena;
   semilla?: number;
-  /** Salir de la gala hacia el fin de temporada (la puerta del salón o el botón «Continuar»). */
+  /** Salir de la gala hacia el mercado de fichajes (la puerta del salón o el botón «Continuar»). */
   onContinuar: () => void;
   /** Volver a la pantalla de la temporada sin seguir. */
   onVolver: () => void;
@@ -45,7 +46,7 @@ export async function abrirGala3D(opts: OpcionesGala3D): Promise<() => void> {
     <div class="pdk-top">
       <button id="ft-back" title="Volver a la temporada">← Temporada</button>
       <div class="pdk-title">🎬 Gala de fin de temporada ${opts.anio}</div>
-      <button class="red" id="ft-next" title="Ir al fin de temporada">Continuar ▶</button>
+      <button class="red" id="ft-next" title="Ir al mercado de fichajes">Continuar ▶</button>
     </div>
     <div class="ft-card" id="ft-card"></div>
     <div class="pdk-toast" id="ft-toast" hidden></div>
@@ -172,7 +173,7 @@ export async function abrirGala3D(opts: OpcionesGala3D): Promise<() => void> {
     escena.enfocar({ x: 0, z: 2 }, 30, 0.9);
     card.innerHTML = `<div class="ft-award">
       <div class="ft-k">Se acabó la gala</div>
-      <div class="ft-t">Toca la puerta del salón o «Continuar» para seguir</div>
+      <div class="ft-t">Toca la puerta del salón o «Continuar» para ir al mercado de fichajes</div>
       <div class="ft-d">Renovaciones, mercado de fichajes y desarrollo de invierno para ${opts.anio + 1}.</div>
       <div class="ft-b"><button id="ft-again">Ver otra vez</button><button class="red" id="ft-cont">Continuar ▶</button></div>
     </div>`;
@@ -185,7 +186,7 @@ export async function abrirGala3D(opts: OpcionesGala3D): Promise<() => void> {
       <div class="ft-k">Temporada ${opts.anio}</div>
       <div class="ft-t">🎬 Bienvenido a la gala</div>
       <div class="ft-d">Cada equipo tiene su mesa, por orden del mundial de constructores. Pasea entre las mesas o empieza la ceremonia: ${pasos.length} ${pasos.length === 1 ? "premio" : "premios"}.</div>
-      <div class="ft-b"><button id="ft-cont0">Ir al fin de temporada</button><button class="red" id="ft-start">Empezar la ceremonia</button></div>
+      <div class="ft-b"><button id="ft-cont0">Ir al mercado</button><button class="red" id="ft-start">Empezar la ceremonia</button></div>
     </div>`;
     card.querySelector<HTMLButtonElement>("#ft-start")!.onclick = () => mostrarPaso(0);
     card.querySelector<HTMLButtonElement>("#ft-cont0")!.onclick = () => salir(opts.onContinuar);
@@ -203,13 +204,198 @@ export async function abrirGala3D(opts: OpcionesGala3D): Promise<() => void> {
 }
 
 // =====================================================================================================
+// Mercado de fichajes (8b)
+// =====================================================================================================
+
+export interface PilotoPropioMercado {
+  abrev: string;
+  nombre: string;
+  edad: number;
+  ritmo: number;
+  contratoHasta: number;
+  acaba: boolean;
+  seRetira: boolean;
+  noRenueva: boolean;
+  moral: number;
+}
+
+export interface OpcionesMercado3D {
+  /** El año que acaba (el mercado es para el siguiente). */
+  anio: number;
+  equipos: EquipoGala[];
+  equipoJugador: string;
+  jefeJugador?: string;
+  equipoPropio?: { jefe?: string } | null;
+  mios: PilotoPropioMercado[];
+  /** Candidatos ya ordenados (los tanteados primero): mercadoDeInvierno() de nextSeason.ts. */
+  candidatos: CandidatoMercado[];
+  calidad?: CalidadEscena;
+  semilla?: number;
+  /** Ir a la mesa: renovar, cambiar pilotos, personal e invierno (el fin de temporada de siempre). */
+  onNegociar: () => void;
+  onVolver: () => void;
+}
+
+const estadoContrato = (m: PilotoPropioMercado) =>
+  m.seRetira ? "se retira" : m.noRenueva ? "no quiere renovar" : m.acaba ? "acaba contrato" : `contrato hasta ${m.contratoHasta}`;
+
+/** Abre el salón del mercado de fichajes en 3D. Devuelve una función que lo cierra. */
+export async function abrirMercado3D(opts: OpcionesMercado3D): Promise<() => void> {
+  const root = document.getElementById("app")!;
+  const sig = opts.anio + 1;
+  root.innerHTML = `
+  <div class="pdk-screen" id="ft-root">
+    <div class="pdk-stage" id="ft-stage"><div class="pdk-fade on" id="ft-fade"></div></div>
+    <div class="pdk-pins-int" id="ft-pins"></div>
+    <div class="pdk-top">
+      <button id="ft-back" title="Volver a la temporada">← Temporada</button>
+      <div class="pdk-title">🤝 Mercado de fichajes ${sig}</div>
+      <button class="red" id="ft-next" title="Ir a la mesa de negociación">Negociar ▶</button>
+    </div>
+    <div class="ft-card" id="ft-card"></div>
+    <div class="pdk-toast" id="ft-toast" hidden></div>
+  </div>`;
+  const stage = root.querySelector<HTMLElement>("#ft-stage")!;
+  const pins = root.querySelector<HTMLElement>("#ft-pins")!;
+  const card = root.querySelector<HTMLElement>("#ft-card")!;
+  const toast = root.querySelector<HTMLElement>("#ft-toast")!;
+  const fade = root.querySelector<HTMLElement>("#ft-fade")!;
+  let vivo = true;
+  let cerrar = () => {};
+  const salir = (fn: () => void) => { if (!vivo) return; cerrar(); fn(); };
+  root.querySelector<HTMLButtonElement>("#ft-back")!.onclick = () => salir(opts.onVolver);
+  root.querySelector<HTMLButtonElement>("#ft-next")!.onclick = () => salir(opts.onNegociar);
+  let toastT: number | null = null;
+  const aviso = (t: string) => {
+    toast.textContent = t;
+    toast.hidden = false;
+    if (toastT !== null) window.clearTimeout(toastT);
+    toastT = window.setTimeout(() => { toast.hidden = true; }, 2600);
+  };
+
+  const escena = crearVisorEscena({ contenedor: stage, capaPins: pins, calidad: opts.calidad ?? 2, onAviso: aviso });
+  cerrar = () => {
+    vivo = false;
+    escena.dispose();
+    if (toastT !== null) window.clearTimeout(toastT);
+  };
+  const mio = opts.equipos.find((e) => e.id === opts.equipoJugador) ?? opts.equipos[0];
+  const jefe = jefeDeEquipo(mio.id, { equipoPropio: opts.equipoPropio, jefeOverride: opts.jefeJugador });
+  const montado = await escena.montar("mercado", mio, jefe.ficha, opts.semilla ?? 2026);
+  if (!vivo) return cerrar;
+  if (!montado) {
+    salir(opts.onNegociar);
+    return () => {};
+  }
+  fade.classList.remove("on");
+
+  // ---------------------------------------------------------------- gente
+  const sitio = new Map(montado.sitios.map((x) => [x.nombre, x] as [string, SitioMundo]));
+  const colorDe = (c: CandidatoMercado) => opts.equipos.find((e) => e.id === c.equipoId)?.color ?? (c.serie ? "#c9a227" : "#6b7686");
+  type Puesto = { s: SitioMundo; rol: RolPersonaje; anim: AnimacionPersonaje; color: string; color2?: string };
+  const puestos: Puesto[] = [];
+  const rotulos: PersonaEscena[] = [];
+  opts.mios.slice(0, 2).forEach((m, i) => {
+    const s = sitio.get(SITIOS_MESA.pilotos[i]);
+    if (!s) return;
+    puestos.push({ s, rol: "piloto", anim: i ? "sentado" : "sentado_hablar", color: mio.color, color2: mio.color2 });
+    rotulos.push({ id: `mio_${m.abrev}`, etiqueta: m.nombre, icono: m.noRenueva ? "⚠️" : "🏎️", color: mio.color, x: s.x, y: 0, z: s.z, destacado: m.noRenueva, alTocar: () => tarjetaMio(m) });
+  });
+  for (const nombre of SITIOS_MESA.agentes) {
+    const s = sitio.get(nombre);
+    if (s) puestos.push({ s, rol: "vip", anim: "sentado_hablar", color: "#2b2f3a", color2: "#d9dce2" });
+  }
+  const camarero = sitio.get("SITIO_camarero_1");
+  if (camarero) puestos.push({ s: camarero, rol: "vip", anim: "parado", color: "#e8eaee", color2: "#2b2f3a" });
+  const limite = configInterior("mercado").maxNpcsPorCalidad[opts.calidad ?? 2] ?? 12;
+  for (const { sitio: nombre, c } of repartoMercado(opts.candidatos)) {
+    const s = sitio.get(nombre);
+    if (!s || puestos.length >= limite) continue;
+    const dePie = nombre.startsWith("SITIO_de_pie");
+    puestos.push({ s, rol: "piloto", anim: dePie ? (puestos.length % 2 ? "hablar" : "parado") : "sentado", color: colorDe(c), color2: "#f4f4f4" });
+    rotulos.push({
+      id: `cand_${c.abrev}`, etiqueta: c.nombre, icono: c.tanteo?.estado === "tanteado" ? "🤝" : c.tanteo ? "💬" : "👤",
+      color: colorDe(c), x: s.x, y: 0, z: s.z, destacado: !!c.tanteo, alTocar: () => tarjetaCandidato(c),
+    });
+  }
+  montado.personajes.colocarEnSitios(puestos.map((p, i) => ({
+    x: p.s.x, y: p.s.y, z: p.s.z, yaw: p.s.yaw, rol: p.rol, animacion: p.anim, color: p.color, color2: p.color2 ?? "#f4f4f4",
+    genero: i % 4 === 3 ? "mujer" : "hombre",
+  })));
+  escena.fijarPersonas(rotulos.map((r, i) => ({ ...r, alto: i % 2 ? 0.55 : 0 })));
+
+  // ---------------------------------------------------------------- tarjetas
+  const botones = (extra = "") => `<div class="ft-b">${extra}<button class="red" data-neg>Negociar en la mesa ▶</button></div>`;
+  const cableado = () => {
+    card.querySelector<HTMLButtonElement>("[data-neg]")!.onclick = () => salir(opts.onNegociar);
+    const v = card.querySelector<HTMLButtonElement>("[data-volver]");
+    if (v) v.onclick = () => tarjetaInicio();
+  };
+  const tanteados = opts.candidatos.filter((c) => c.tanteo?.estado === "tanteado");
+  const tarjetaInicio = () => {
+    card.innerHTML = `<div class="ft-award">
+      <div class="ft-k">Temporada ${sig}</div>
+      <div class="ft-t">🤝 Salón del mercado de fichajes</div>
+      <div class="ft-d">${opts.mios.map((m) => `<b>${esc(m.nombre)}</b>: ${esc(estadoContrato(m))}`).join(" · ")}</div>
+      <div class="ft-d">${tanteados.length ? `Han venido los que tanteaste: ${tanteados.slice(0, 3).map((c) => esc(c.nombre)).join(", ")}. ` : ""}Toca a cualquiera para ver qué pide, o ve a la mesa a cerrar los contratos.</div>
+      ${botones()}
+    </div>`;
+    cableado();
+  };
+  const tarjetaMio = (m: PilotoPropioMercado) => {
+    card.innerHTML = `<div class="ft-award${m.noRenueva ? " mine" : ""}">
+      <div class="ft-k">Tu piloto</div>
+      <div class="ft-w">${esc(m.nombre)}</div>
+      <div class="ft-d">${m.edad} años en ${sig} · ritmo ${m.ritmo} · moral ${m.moral}</div>
+      <div class="ft-d">${esc(estadoContrato(m))}${m.noRenueva && !m.seRetira ? ": está harto del equipo, habrá que buscarle sustituto" : ""}</div>
+      ${botones(`<button data-volver>Volver</button>`)}
+    </div>`;
+    cableado();
+  };
+  const tarjetaCandidato = (c: CandidatoMercado) => {
+    card.innerHTML = `<div class="ft-award${c.tanteo ? " mine" : ""}">
+      <div class="ft-k">${c.tanteo?.estado === "tanteado" ? "🤝 Lo tanteaste durante el año" : c.tanteo ? "💬 Sonó para tu equipo" : "Candidato"}</div>
+      <div class="ft-w">${esc(c.nombre)}</div>
+      <div class="ft-d">${c.edad} años en ${sig} · ritmo ${c.ritmo} · ${c.equipo ? esc(c.equipo) : c.serie ? esc(c.serie) : "libre"}</div>
+      <div class="ft-d">Pide ${c.pide} M al año${c.clausula ? ` · cláusula ${c.clausula} M` : c.equipo ? " · acaba contrato" : ""}${c.tanteo ? ` · interés ${c.tanteo.interes}` : ""}</div>
+      ${botones(`<button data-volver>Volver</button>`)}
+    </div>`;
+    cableado();
+  };
+  tarjetaInicio();
+
+  escena.alActivar((p) => {
+    if (p.tipo === "puerta" && p.destino === "salida") salir(opts.onNegociar);
+    else if (p.tipo === "uso") salir(opts.onNegociar);
+  });
+  return cerrar;
+}
+
+// =====================================================================================================
 // Visor genérico de escenas (lo usarán también el mercado y la presentación)
 // =====================================================================================================
+
+export interface PersonaEscena {
+  id: string;
+  etiqueta: string;
+  icono: string;
+  color: string;
+  x: number;
+  y: number;
+  z: number;
+  /** Rótulo resaltado (p. ej. un piloto que tanteaste durante el año). */
+  destacado?: boolean;
+  /** Altura extra del rótulo (m), para que no se pisen los de dos personas juntas. */
+  alto?: number;
+  alTocar: () => void;
+}
 
 export interface VisorEscena {
   montar(id: "gala" | "mercado" | "presentacion", equipo: EquipoGala, ficha: any, semilla: number): Promise<InteriorMontado | null>;
   /** Lleva la cámara poco a poco a un punto (hasta que el jugador la mueva). */
   enfocar(objetivo: Punto2D, distancia: number, inclinacion: number): void;
+  /** Rótulos tocables sobre la gente de la escena (el mercado: tus pilotos y los candidatos). */
+  fijarPersonas(lista: PersonaEscena[]): void;
   /** Qué hacer al llegar (o tocar dos veces) un USO_ o una PUERTA_ de la escena. */
   alActivar(fn: (p: PuntoInteractivoInterior) => void): void;
   dispose(): void;
@@ -299,6 +485,25 @@ export function crearVisorEscena(o: {
       };
       capaPins.appendChild(b);
       chips.set(p.id, b);
+    }
+  };
+
+  // rótulos sobre la gente
+  let personas: PersonaEscena[] = [];
+  const chipsPersonas = new Map<string, HTMLButtonElement>();
+  const fijarPersonas = (lista: PersonaEscena[]) => {
+    for (const b of chipsPersonas.values()) b.remove();
+    chipsPersonas.clear();
+    personas = lista;
+    for (const p of lista) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = `pdk-pin ft-persona${p.destacado ? " urg" : ""}`;
+      b.style.setProperty("--pin-col", p.color);
+      b.innerHTML = `<span class="ico">${p.icono}</span><span class="nm">${esc(p.etiqueta)}</span>`;
+      b.onclick = (ev) => { ev.stopPropagation(); p.alTocar(); };
+      capaPins.appendChild(b);
+      chipsPersonas.set(p.id, b);
     }
   };
 
@@ -416,6 +621,15 @@ export function crearVisorEscena(o: {
       b.style.display = "";
       b.style.transform = `translate3d(${Math.max(72, Math.min(w - 72, sx)).toFixed(1)}px, ${Math.max(80, sy).toFixed(1)}px, 0) translate(-50%, -100%)`;
     }
+    for (const p of personas) {
+      const b = chipsPersonas.get(p.id);
+      if (!b) continue;
+      v3.set(p.x, p.y + 1.95 + (p.alto ?? 0), p.z).project(camera);
+      const sx = (v3.x * 0.5 + 0.5) * w, sy = (-v3.y * 0.5 + 0.5) * h;
+      if (v3.z < -1 || v3.z > 1 || sx < -60 || sx > w + 60 || sy < 52 || sy > h - 40) { b.style.display = "none"; continue; }
+      b.style.display = "";
+      b.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+    }
     renderer.render(montado.scene, camera);
   };
   raf = requestAnimationFrame(bucle);
@@ -452,6 +666,7 @@ export function crearVisorEscena(o: {
     enfocar(objetivo, distancia, inclinacion) {
       enfoque = { objetivo, distancia, inclinacion };
     },
+    fijarPersonas,
     alActivar(fn) {
       alActivar = fn;
     },

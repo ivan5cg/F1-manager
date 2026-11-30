@@ -13,6 +13,7 @@ import { Rng } from "../sim/rng";
 import { publicDriver, trueTech, NEW_TEAM, PLAYER_TEAM_ID, clauseOf } from "../sim/market";
 import { saveSeason } from "./store";
 import type { DriverDef, TeamDef } from "../sim/session";
+import { tanteosVivos, ordenarCandidatos, type CandidatoMercado } from "../paddock/mercado";
 
 export const yearOf = (s: SeasonState) => s.year ?? FIRST_YEAR;
 const app = () => document.getElementById("app")!;
@@ -236,8 +237,49 @@ export function buildNextSeason(s: SeasonState, choices: { keep: boolean; sign?:
   return next;
 }
 
+/**
+ * El mercado de invierno para la escena 3D (bloque 8b) y para el orden de las listas del fin de temporada: los
+ * candidatos (libres, de la F2 y de otros equipos) con lo que piden, su cláusula y si los tanteaste durante el año, y
+ * tus pilotos con su contrato y su moral. No cambia nada de la temporada.
+ */
+export function mercadoDeInvierno(s: SeasonState, n = 20): {
+  candidatos: CandidatoMercado[];
+  mios: { abrev: string; nombre: string; edad: number; ritmo: number; contratoHasta: number; acaba: boolean; seRetira: boolean; noRenueva: boolean; moral: number }[];
+} {
+  const y = yearOf(s);
+  const { ai, mine } = rosters(s);
+  const taken = new Set([...ai.flatMap((t) => t.pilotos.map((d) => d.abrev)), ...mine.map((d) => d.abrev)]);
+  const contracts = s.contracts ?? initialContracts([...ai, { ...ai[0], id: "_mios", pilotos: mine }], y, s.seed);
+  const sal = salariesOf(s, [...ai.flatMap((t) => t.pilotos), ...mine]);
+  const tanteos = tanteosVivos(s.paddock?.rumores);
+  const teamOf = new Map(ai.flatMap((t) => t.pilotos.map((d) => [d.abrev, t] as [string, TeamDef])));
+  const libres = poolOf(s, taken).sort((a, b) => rating(b) - rating(a)).slice(0, n);
+  const otros = ai.flatMap((t) => t.pilotos);
+  const cand = (d: DriverDef): CandidatoMercado => {
+    const t = teamOf.get(d.abrev);
+    return {
+      abrev: d.abrev, nombre: d.nombre, edad: ageOf(d, y + 1), ritmo: d.ritmo,
+      equipo: t?.nombre ?? null, equipoId: t?.id ?? null, serie: d.serie,
+      pide: salaryFor(d),
+      clausula: t ? clauseFor(sal[d.abrev] ?? salaryFor(d), contracts[d.abrev] ?? y, y + 1) : 0,
+      valoracion: Math.round(rating(d) * 10) / 10,
+      tanteo: tanteos.get(d.nombre),
+    };
+  };
+  const candidatos = ordenarCandidatos([...libres, ...otros].map(cand));
+  const mios = mine.map((d) => {
+    const hasta = contracts[d.abrev] ?? y;
+    const retira = ageOf(d, y + 1) > MAX_AGE;
+    return {
+      abrev: d.abrev, nombre: d.nombre, edad: ageOf(d, y + 1), ritmo: d.ritmo, contratoHasta: hasta, acaba: hasta <= y,
+      seRetira: retira, noRenueva: retira || (hasta <= y && !wantsRenew(s, d.nombre)), moral: Math.round(moralOf(s, d.nombre)),
+    };
+  });
+  return { candidatos, mios };
+}
+
 /** Pantalla de fin de temporada: lo que ha pasado y tus pilotos para el año que viene. */
-export function offSeasonScreen(s: SeasonState, onDone: (next: SeasonState) => void, onBack: () => void) {
+export function offSeasonScreen(s: SeasonState, onDone: (next: SeasonState) => void, onBack: () => void, etiquetaVolver = "Temporada") {
   const y = yearOf(s);
   const rec = seasonRecord(s);
   const { ai, mine } = rosters(s);
@@ -248,18 +290,26 @@ export function offSeasonScreen(s: SeasonState, onDone: (next: SeasonState) => v
   const pool = poolOf(s, taken).sort((a, b) => rating(b) - rating(a)).slice(0, 20);
   const teamOf = new Map(ai.flatMap((t) => t.pilotos.map((d) => [d.abrev, t.nombre] as [string, string])));
   const others = ai.flatMap((t) => t.pilotos).sort((a, b) => rating(b) - rating(a));
-  const options = [...pool, ...others];
+  // los que tanteaste durante el año (encuentros del paddock), los primeros de la lista y marcados
+  const tanteos = tanteosVivos(s.paddock?.rumores);
+  const tanteado = (d: DriverDef) => tanteos.get(d.nombre);
+  const options = [...pool, ...others].map((d, i) => ({ d, i })).sort((a, b) => {
+    const ta = tanteado(a.d), tb = tanteado(b.d);
+    const pa = ta ? (ta.estado === "tanteado" ? 2000 : 1000) + ta.interes : 0, pb = tb ? (tb.estado === "tanteado" ? 2000 : 1000) + tb.interes : 0;
+    return pb - pa || a.i - b.i;
+  }).map((x) => x.d);
   // con la moral por los suelos, alguno no quiere renovar: hay que buscarle sustituto
   // y con más de MAX_AGE años se retira: también hay que buscarle sustituto
   const retires = mine.map((d) => ageOf(d, y + 1) > MAX_AGE);
   const refuses = mine.map((d, i) => retires[i] || ((contracts[d.abrev] ?? y) <= y && !wantsRenew(s, d.nombre)));
   const choices = mine.map(() => ({ keep: true, sign: undefined as string | undefined }));
-  refuses.forEach((no, i) => { if (no) { choices[i].keep = false; choices[i].sign = options.find((p) => !choices.some((o) => !o.keep && o.sign === p.abrev))?.abrev; } });
+  refuses.forEach((no, i) => { if (no) { choices[i].keep = false; choices[i].sign = [...pool, ...others].find((p) => !choices.some((o) => !o.keep && o.sign === p.abrev))?.abrev; } });
   const cost = () => choices.reduce((a, c, i) => a + (c.keep ? 0 : swapCost(s, mine[i], c.sign, contracts, sal, ai)), 0);
   const optLabel = (p: DriverDef) => {
     const t = teamOf.get(p.abrev);
     const cl = t ? clauseFor(sal[p.abrev] ?? salaryFor(p), contracts[p.abrev] ?? y, y + 1) : 0;
-    return `${esc(p.nombre)} · ${ageOf(p, y + 1)} años · ritmo ${p.ritmo} · ${t ? `${esc(t)}${cl ? `, cláusula ${cl} M` : ", acaba contrato"}` : p.serie ? esc(p.serie) : "libre"}${p.debut === undefined ? " · sin experiencia en F1" : ""} · pide ${salaryFor(p)} M`;
+    const tq = tanteado(p);
+    return `${tq ? (tq.estado === "tanteado" ? "🤝 " : "💬 ") : ""}${esc(p.nombre)} · ${ageOf(p, y + 1)} años · ritmo ${p.ritmo} · ${t ? `${esc(t)}${cl ? `, cláusula ${cl} M` : ", acaba contrato"}` : p.serie ? esc(p.serie) : "libre"}${p.debut === undefined ? " · sin experiencia en F1" : ""} · pide ${salaryFor(p)} M`;
   };
   const card = (d: DriverDef, i: number) => {
     const until = contracts[d.abrev] ?? y;
@@ -336,7 +386,7 @@ export function offSeasonScreen(s: SeasonState, onDone: (next: SeasonState) => v
   };
   const render = () => {
     app().innerHTML = `<div style="padding-bottom:16px">
-      <div class="panel"><div class="hd"><span class="t">Fin de la temporada ${y}</span><button id="back">Temporada</button></div><div class="bd">
+      <div class="panel"><div class="hd"><span class="t">Fin de la temporada ${y}</span><button id="back">${esc(etiquetaVolver)}</button></div><div class="bd">
         <div>🏆 Campeón: <b>${esc(rec.champion.nombre)}</b> (${esc(rec.champion.equipo)}, ${rec.champion.puntos} pts) · constructores: <b>${esc(rec.constructores.equipo)}</b></div>
         <div class="small" style="margin-top:4px">${esc(rec.mine.equipo)}: ${rec.mine.pos}.º de constructores · ${rec.mine.pilotos.map((p) => `${esc(p.nombre)} ${p.pos}.º`).join(" · ")}</div>
       </div></div>
