@@ -6,6 +6,7 @@ import type { Compound } from "./tyres";
 import type { CustomTeam } from "./market";
 import type { PuState } from "./powerunit";
 import type { DevState } from "./development";
+import type { PaddockState } from "./encuentros";
 
 export const RACE_POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
 export const SPRINT_POINTS = [8, 7, 6, 5, 4, 3, 2, 1];
@@ -101,6 +102,8 @@ export interface SeasonState {
     /** Reducción de tasa de averías por rodaje en test (hasta 0,05 = −5 % al completar ≥ 160 vueltas). */
     fiabBonus?: number;
   };
+  /** Estado del paddock 3D: encuentros resueltos en el fin de semana, reputación, rumores y pistas de garajes rivales. */
+  paddock?: PaddockState;
 }
 
 /** Tiempo de un gran premio suelto: el del clima del circuito, o forzado. */

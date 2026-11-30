@@ -1,0 +1,240 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import equiposJson from "../data/equipos-2026.json";
+import type { SeasonState } from "../src/sim/season";
+import type { TeamDef } from "../src/sim/session";
+import {
+  LIMITES_EFECTO,
+  acotarEfecto,
+  aplicarEncuentro,
+  asegurarEstadoPaddock,
+  asomarseGarajeRival,
+  encuentrosDe,
+  momentoDe,
+  verificarFaltaPrensaJueves,
+  type MomentoPaddock,
+} from "../src/sim/encuentros";
+import { resolverDialogo, textoResultadoDialogo } from "../src/paddock/dialogos";
+
+const EQUIPOS = (equiposJson as unknown as { equipos: TeamDef[] }).equipos;
+
+function temporadaBase(overrides: Partial<SeasonState> = {}): SeasonState {
+  return {
+    v: 1,
+    playerTeam: "ferrari",
+    seed: 42,
+    round: 2,
+    weekend: null,
+    rounds: [],
+    grid: EQUIPOS,
+    ...overrides,
+  };
+}
+
+const MOMENTOS: MomentoPaddock[] = [
+  "jueves",
+  "antes_libres",
+  "despues_libres",
+  "antes_clasi",
+  "despues_clasi",
+  "antes_carrera",
+  "despues_carrera",
+];
+
+describe("Bloque 5 · Encuentros del paddock (reglas puras, límites y diálogos)", () => {
+  it("es determinista: misma semilla y estado producen exactamente los mismos encuentros", () => {
+    for (const m of MOMENTOS) {
+      const s1 = temporadaBase();
+      const s2 = temporadaBase();
+      const a = encuentrosDe(s1, m, 202605, EQUIPOS);
+      const b = encuentrosDe(s2, m, 202605, EQUIPOS);
+      assert.deepStrictEqual(a, b, `Los encuentros difieren con la misma semilla en '${m}'`);
+    }
+  });
+
+  it("prioriza siempre la rueda de prensa del jueves y los avisos técnicos antes que el resto", () => {
+    const s = temporadaBase({
+      dev: {
+        budget: 40,
+        parts: [{ id: 1, area: "aero", size: 2, cost: 8, ordered: 0, ready: 2, expect: 0.2, real: 0.2 }],
+      },
+    });
+    const encs = encuentrosDe(s, "jueves", 999, EQUIPOS);
+    assert.ok(encs.length >= 3, "Debería generar rueda de prensa + técnico + otros");
+
+    // Comprobar orden no decreciente de prioridad
+    for (let i = 1; i < encs.length; i++) {
+      assert.ok(
+        encs[i].prioridad >= encs[i - 1].prioridad,
+        `Orden de prioridad roto entre ${encs[i - 1].id} (${encs[i - 1].prioridad}) y ${encs[i].id} (${encs[i].prioridad})`,
+      );
+    }
+
+    const idxPrensa = encs.findIndex((e) => e.tipo === "prensa_jueves");
+    const idxTec = encs.findIndex((e) => e.tipo === "aviso_tecnico");
+    const idxPiloto = encs.findIndex((e) => e.tipo === "mi_piloto");
+    assert.equal(idxPrensa, 0, "La rueda de prensa del jueves debe ir primera");
+    assert.ok(idxTec > idxPrensa && idxTec < idxPiloto, "El aviso técnico debe ir tras prensa y antes que pilotos/rivales");
+  });
+
+  it("todos los efectos (de opciones e ignorar) están estrictamente dentro de LIMITES_EFECTO", () => {
+    // 1. Verificar acotarEfecto con extremos
+    const extremo = acotarEfecto({
+      moral: { "Charles Leclerc": 50, "Lewis Hamilton": -40 },
+      repPrensa: 99,
+      repRival: { equipoId: "mercedes", delta: -99 },
+      rival: { a: "Charles Leclerc", b: "Max Verstappen", k: 0.9 },
+      rumor: { piloto: "Max Verstappen", equipoOrigen: "Red Bull", deltaInteres: 80 },
+    });
+    assert.equal(extremo.moral!["Charles Leclerc"], LIMITES_EFECTO.moralMax);
+    assert.equal(extremo.moral!["Lewis Hamilton"], LIMITES_EFECTO.moralMin);
+    assert.equal(extremo.repPrensa, LIMITES_EFECTO.repPrensaMax);
+    assert.equal(extremo.repRival!.delta, LIMITES_EFECTO.repRivalMin);
+    assert.equal(extremo.rival!.k, LIMITES_EFECTO.rivalidadMax);
+    assert.equal(extremo.rumor!.deltaInteres, LIMITES_EFECTO.interesMercadoMax);
+
+    // 2. Verificar todos los encuentros generados en múltiples semillas y momentos
+    const s = temporadaBase({
+      rivals: [{ a: "Charles Leclerc", b: "Max Verstappen", k: 0.6 }],
+      moral: { "Charles Leclerc": 35, "Lewis Hamilton": 82 },
+    });
+    for (const sem of [1, 42, 777, 12345]) {
+      for (const m of MOMENTOS) {
+        const lista = encuentrosDe(s, m, sem, EQUIPOS);
+        for (const enc of lista) {
+          const efectos = [...enc.opciones.map((o) => o.efecto), enc.alIgnorar];
+          for (const ef of efectos) {
+            for (const d of Object.values(ef.moral ?? {})) {
+              assert.ok(d >= LIMITES_EFECTO.moralMin && d <= LIMITES_EFECTO.moralMax, `Moral fuera de límite: ${d}`);
+            }
+            if (ef.repPrensa !== undefined) {
+              assert.ok(ef.repPrensa >= LIMITES_EFECTO.repPrensaMin && ef.repPrensa <= LIMITES_EFECTO.repPrensaMax);
+            }
+            if (ef.repRival) {
+              assert.ok(
+                ef.repRival.delta >= LIMITES_EFECTO.repRivalMin && ef.repRival.delta <= LIMITES_EFECTO.repRivalMax,
+              );
+            }
+            if (ef.rival) {
+              assert.ok(ef.rival.k >= LIMITES_EFECTO.rivalidadMin && ef.rival.k <= LIMITES_EFECTO.rivalidadMax);
+            }
+          }
+        }
+      }
+    }
+  });
+
+  it("rueda de prensa del jueves: obligatoria (2-3 preguntas) y penaliza si llega el viernes sin ir", () => {
+    const s = temporadaBase();
+    const jueves = encuentrosDe(s, "jueves", 42, EQUIPOS).filter((e) => e.tipo === "prensa_jueves");
+    assert.ok(jueves.length >= 2 && jueves.length <= 3, `Se esperaban 2 o 3 preguntas, salieron ${jueves.length}`);
+    assert.ok(jueves.every((e) => e.obligatorio));
+
+    // Si llega el viernes sin responder, aplica penalización una sola vez
+    const repAntes = asegurarEstadoPaddock(s).repPrensa;
+    const falta1 = verificarFaltaPrensaJueves(s, "antes_libres");
+    assert.equal(falta1.aplicada, true);
+    assert.ok(falta1.deltaRep < 0);
+    assert.ok(falta1.titular && falta1.titular.length > 10);
+    assert.equal(s.paddock!.repPrensa, repAntes + falta1.deltaRep);
+
+    const falta2 = verificarFaltaPrensaJueves(s, "despues_libres");
+    assert.equal(falta2.aplicada, false, "La penalización no debe duplicarse en la misma ronda");
+
+    // Si se responde el jueves, no penaliza el viernes
+    const sOk = temporadaBase();
+    const qJ = encuentrosDe(sOk, "jueves", 42, EQUIPOS).filter((e) => e.tipo === "prensa_jueves");
+    for (const q of qJ) aplicarEncuentro(sOk, q, 0, 42);
+    assert.equal(sOk.paddock!.prensaJuevesHecha, true);
+    assert.equal(verificarFaltaPrensaJueves(sOk, "antes_libres").aplicada, false);
+  });
+
+  it("rivales: tanteo de fichaje, denuncia FIA determinista y consecuencias al ignorar", () => {
+    const s = temporadaBase({ rivals: [{ a: "Charles Leclerc", b: "Max Verstappen", k: 0.55 }] });
+    const encs = encuentrosDe(s, "despues_libres", 101, EQUIPOS);
+
+    // Tanteo de fichaje con piloto rival
+    const encPiloto = encs.find((e) => e.tipo === "piloto_rival");
+    assert.ok(encPiloto);
+    const idxTanteo = encPiloto.opciones.findIndex((o) => o.accionEspecial === "tantear_fichaje");
+    assert.ok(idxTanteo >= 0);
+    aplicarEncuentro(s, encPiloto, idxTanteo, 101);
+    assert.ok(s.paddock!.rumores.some((r) => r.piloto === encPiloto.quien && r.estado === "tanteado"));
+
+    // Denuncia FIA contra jefe rival (determinista)
+    const encJefe = encs.find((e) => e.tipo === "jefe_rival");
+    assert.ok(encJefe);
+    const idxFia = encJefe.opciones.findIndex((o) => o.accionEspecial === "denuncia_fia");
+    assert.ok(idxFia >= 0);
+    const sCopia = temporadaBase({ rivals: [{ a: "Charles Leclerc", b: "Max Verstappen", k: 0.55 }] });
+    const encJefeCopia = encuentrosDe(sCopia, "despues_libres", 101, EQUIPOS).find((e) => e.tipo === "jefe_rival")!;
+    const res1 = aplicarEncuentro(s, encJefe, idxFia, 101);
+    const res2 = aplicarEncuentro(sCopia, encJefeCopia, idxFia, 101);
+    assert.ok(res1.denuncia);
+    assert.deepStrictEqual(res1.denuncia, res2.denuncia);
+    assert.ok(textoResultadoDialogo(encJefe, res1).includes("FIA"));
+
+    // Ignorar a tu piloto baja ligeramente su moral
+    const encMio = encs.find((e) => e.tipo === "mi_piloto")!;
+    const moralAntes = s.moral?.[encMio.quien] ?? 60;
+    const resIgn = aplicarEncuentro(s, encMio, -1, 101);
+    assert.equal(resIgn.ignorado, true);
+    assert.ok((s.moral?.[encMio.quien] ?? 60) < moralAntes);
+  });
+
+  it("asomarse al garaje rival es determinista, incluye error y no duplica la pista en la misma ronda", () => {
+    const ferrari = EQUIPOS.find((t) => t.id === "ferrari")!;
+    const rivales = EQUIPOS.filter((t) => t.id !== "ferrari");
+
+    // Probar varios rivales hasta encontrar al menos una pista y un caso de biombos
+    let pistas = 0;
+    let biombos = 0;
+    for (const r of rivales) {
+      const sA = temporadaBase();
+      const sB = temporadaBase();
+      const resA = asomarseGarajeRival(sA, r, ferrari, 777);
+      const resB = asomarseGarajeRival(sB, r, ferrari, 777);
+      assert.deepStrictEqual(resA, resB, "Asomarse al mismo garaje con misma semilla debe ser determinista");
+      if (resA.pista) {
+        pistas++;
+        assert.ok(resA.pista.error > 0, "La pista nunca debe ser exacta (error > 0)");
+        // Segunda vez en la misma ronda marca yaVisto
+        const rep = asomarseGarajeRival(sA, r, ferrari, 777);
+        assert.equal(rep.yaVisto, true);
+        assert.equal(sA.paddock!.pistasGaraje.length, 1);
+      } else {
+        biombos++;
+      }
+    }
+    assert.ok(pistas > 0 && biombos > 0, `Se esperaba mezcla de pistas (${pistas}) y biombos (${biombos})`);
+  });
+
+  it("los diálogos interpolan todas las variables y no repiten frases en el mismo fin de semana", () => {
+    const s = temporadaBase();
+    const usados = new Set<string>();
+    const lineas: string[] = [];
+
+    for (const m of ["jueves", "despues_libres", "despues_clasi"] as MomentoPaddock[]) {
+      const encs = encuentrosDe(s, m, 333, EQUIPOS);
+      for (const enc of encs) {
+        const dlg = resolverDialogo(enc, usados);
+        assert.ok(!dlg.linea.includes("{"), `Placeholder sin interpolar en diálogo: ${dlg.linea}`);
+        assert.ok(dlg.opciones.length >= 2, `Encuentro ${enc.id} sin opciones suficientes`);
+        for (const o of dlg.opciones) {
+          assert.ok(!o.texto.includes("{"), `Placeholder sin interpolar en opción: ${o.texto}`);
+        }
+        lineas.push(dlg.clave);
+      }
+    }
+    assert.equal(new Set(lineas).size, lineas.length, "Se repitió una clave de diálogo en el mismo fin de semana");
+  });
+
+  it("momentoDe mapea correctamente el estado del fin de semana", () => {
+    assert.equal(momentoDe(null), "jueves");
+    assert.equal(momentoDe({ next: 0, sprint: false, results: {} } as any, { prensaJuevesHecha: false } as any), "jueves");
+    assert.equal(momentoDe({ next: 0, sprint: false, results: {} } as any, { prensaJuevesHecha: true } as any), "antes_libres");
+    assert.equal(momentoDe({ next: 3, sprint: false, results: {} } as any), "antes_clasi");
+    assert.equal(momentoDe({ next: 4, sprint: false, results: {} } as any), "antes_carrera");
+    assert.equal(momentoDe({ next: 5, sprint: false, results: { RACE: [] } } as any), "despues_carrera");
+  });
+});

@@ -3,6 +3,8 @@
 // con 1 / 12 / 25 / 40 personajes animados en calidades q0 / q1 / q2.
 import { esc, setBack } from "../ui/common";
 import type { SalaId } from "../ui/salas/comun";
+import type { Encuentro, ResultadoEncuentro } from "../sim/encuentros";
+import { resolverDialogo, textoResultadoDialogo } from "./dialogos";
 import type { CalidadPaddock, ControlEscena, EquipoPaddock, MetricasPaddock } from "./escena";
 import type { AnimacionPersonaje } from "./personajes";
 import type { PuertaMundo } from "./mundo";
@@ -27,6 +29,16 @@ export interface OpcionesPruebaPaddock {
   obtenerAvisos?: () => Partial<Record<SalaId, AvisoSala3D>>;
   /** Abre la sala correspondiente al llegar a una puerta (devuelve el elemento de la hoja para detectar su cierre). */
   onAbrirSala?: (sala: SalaId, seccion?: string, onClose?: () => void) => void;
+  /** Encuentros activos del momento del fin de semana (Bloque 5). */
+  encuentros?: Encuentro[];
+  /** Conjunto de claves de diálogo ya usadas en el fin de semana (evita repeticiones). */
+  dialogosUsados?: Set<string>;
+  /** Aviso inicial al entrar al paddock (p. ej. falta a la rueda de prensa del jueves). */
+  avisoInicial?: string;
+  /** Aplica la respuesta elegida (o -1 si se ignora) y devuelve el resultado. */
+  onResolverEncuentro?: (enc: Encuentro, opcionIdx: number) => ResultadoEncuentro;
+  /** Asomarse al garaje de un equipo rival y devolver el mensaje con la pista (o biombos). */
+  onAsomarseGaraje?: (equipoId: string, equipoNombre: string) => string;
 }
 
 /** Abre la vista 3D del paddock (carga Three.js bajo demanda) y devuelve una función para cerrarla. */
@@ -46,6 +58,7 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
     <div class="pdk-top">
       <button id="pdk-back">← 2D</button>
       <div class="pdk-title">${esc(opts.titulo ?? "Paddock 3D · Prueba técnica")}</div>
+      <button id="pdk-enc-btn" hidden title="Atender el siguiente encuentro pendiente"></button>
       <button id="pdk-roles" title="Muestra de los 9 roles y animaciones">Roles</button>
       <button id="pdk-center" title="Centrar en tu avatar">◎</button>
       <button id="pdk-toggle"${modoJuego ? "" : ' class="on"'} title="Mostrar u ocultar métricas">FPS</button>
@@ -89,7 +102,8 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
       </div>
     </div>
     <div class="pdk-toast" id="pdk-toast" hidden></div>
-    <div class="pdk-hint"><span>Toca un sitio o el suelo para andar · Doble toque en un rótulo para abrir al instante</span></div>
+    <div class="pdk-dlg-wrap" id="pdk-dlg-wrap" hidden></div>
+    <div class="pdk-hint"><span>Toca un sitio o el suelo para andar · Toca una burbuja para hablar</span></div>
     ${conBarra ? `<div id="pdk-qbar"></div>` : ""}
   </div>`;
 
@@ -164,6 +178,77 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
   };
 
   const pinsEl = document.getElementById("pdk-pins")!;
+  const dlgWrap = document.getElementById("pdk-dlg-wrap")!;
+  const encBtn = document.getElementById("pdk-enc-btn") as HTMLButtonElement;
+  const encuentros = opts.encuentros ?? [];
+  const dialogosUsados = opts.dialogosUsados ?? new Set<string>();
+
+  const actualizarBotonEncuentros = () => {
+    const pend = encuentros.filter((e) => e.resuelto === undefined);
+    if (!pend.length) {
+      encBtn.hidden = true;
+      return;
+    }
+    const urg = pend.some((e) => e.obligatorio);
+    encBtn.hidden = false;
+    encBtn.className = urg ? "red" : "";
+    encBtn.textContent = `${pend[0].icono} ${pend.length}`;
+  };
+
+  const abrirDialogoEncuentro = (enc: Encuentro) => {
+    if (enc.resuelto !== undefined) return;
+    const dlg = resolverDialogo(enc, dialogosUsados);
+    dlgWrap.hidden = false;
+    dlgWrap.innerHTML = `
+      <div class="pdk-dlg">
+        <div class="pdk-dlg-hd">
+          <div>
+            <div class="pdk-dlg-title">${esc(dlg.titulo)}</div>
+            <div class="pdk-dlg-sub">${esc(dlg.subtitulo)}${enc.obligatorio ? " · Obligatoria" : ""}</div>
+          </div>
+          <button type="button" id="pdk-dlg-x" aria-label="Cerrar">✕</button>
+        </div>
+        <div class="pdk-dlg-line">«${esc(dlg.linea)}»</div>
+        <div class="pdk-dlg-opts">
+          ${dlg.opciones.map((o, i) => `
+            <button type="button" class="pdk-dlg-opt" data-opt="${i}">
+              <span>${esc(o.texto)}</span>
+              ${o.pista ? `<small>${esc(o.pista)}</small>` : ""}
+            </button>`).join("")}
+          <button type="button" class="pdk-dlg-opt ign" data-opt="-1">${esc(dlg.textoIgnorar)}</button>
+        </div>
+      </div>`;
+
+    const cerrarDlg = () => {
+      dlgWrap.hidden = true;
+      dlgWrap.innerHTML = "";
+    };
+    dlgWrap.querySelector<HTMLButtonElement>("#pdk-dlg-x")!.onclick = cerrarDlg;
+    dlgWrap.onclick = (ev) => { if (ev.target === dlgWrap) cerrarDlg(); };
+    dlgWrap.querySelectorAll<HTMLButtonElement>("[data-opt]").forEach((b) => {
+      b.onclick = () => {
+        const idx = Number(b.dataset.opt);
+        cerrarDlg();
+        if (opts.onResolverEncuentro) {
+          const res = opts.onResolverEncuentro(enc, idx);
+          mostrarAviso(textoResultadoDialogo(enc, res));
+        } else {
+          enc.resuelto = idx;
+          mostrarAviso(idx < 0 ? `Ignoras a ${enc.quien}.` : `Respuesta anotada con ${enc.quien}.`);
+        }
+        ctrl?.fijarEncuentros(encuentros);
+        ctrl?.refrescarAvisos();
+        actualizarBotonEncuentros();
+      };
+    });
+  };
+
+  actualizarBotonEncuentros();
+  encBtn.onclick = () => {
+    const next = encuentros.find((e) => e.resuelto === undefined);
+    if (next) abrirDialogoEncuentro(next);
+  };
+  if (opts.avisoInicial) mostrarAviso(opts.avisoInicial);
 
   ctrl = mod.crearEscenaPaddock({
     contenedor: stage,
@@ -180,7 +265,15 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
     semilla: opts.semilla,
     onMetricas: pintarMetricas,
     obtenerAvisos: opts.obtenerAvisos,
+    encuentros,
     onAviso: mostrarAviso,
+    onAbrirEncuentro: abrirDialogoEncuentro,
+    onAsomarseGaraje: opts.onAsomarseGaraje
+      ? (eqId, eqNombre) => {
+          const msg = opts.onAsomarseGaraje!(eqId, eqNombre);
+          mostrarAviso(msg);
+        }
+      : undefined,
     onAbrirPuerta: (puerta: PuertaMundo) => {
       if (!puerta.sala) return;
       if (opts.onAbrirSala) {

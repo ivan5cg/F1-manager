@@ -3,6 +3,14 @@ import { TEAMS, BASE_TEAMS, CIRCUITS, ROUNDS, DRIVERS, getTrack, calendarOf, ens
 import { $, esc, fmtDate, sheet, flagHtml, setBack } from "./common";
 import { SeasonState, driverStandings, teamStandings } from "../sim/season";
 import { Weekend, sprintLapsOf } from "../sim/weekend";
+import {
+  asegurarEstadoPaddock,
+  momentoDe,
+  encuentrosDe,
+  aplicarEncuentro,
+  verificarFaltaPrensaJueves,
+  asomarseGarajeRival,
+} from "../sim/encuentros";
 import { yearOf, offSeasonScreen } from "./nextSeason";
 import { startAttract } from "./attract";
 import { canInstall, onInstallChange, promptInstall } from "./pwa";
@@ -353,19 +361,15 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
       qhostRef.innerHTML = barraRapidaHtml(s, "finde", pending);
       wireBarraRapida(qhostRef, nav, s, "finde", pending, refrescarBarra);
     };
-    const momento = (() => {
-      if (st.results.RACE) return "despues_carrera" as const;
-      if (st.next === 0) return "jueves" as const;
-      const k = sessions[st.next];
-      if (!k) return "despues_carrera" as const;
-      if (k === "FP2" || k === "FP3") return "despues_libres" as const;
-      if (k === "SQ" || k === "Q") return "antes_clasi" as const;
-      if (k === "SPRINT") return "despues_clasi" as const;
-      return "antes_carrera" as const;
-    })();
+    const pdk = asegurarEstadoPaddock(s);
+    const momento = momentoDe(st, pdk);
     const lluvia = (nextOl?.rain ?? 0) >= 0.45;
     const ganadorRow = st.results.RACE?.[0];
     const equipoGanador = ganadorRow ? DRIVERS[ganadorRow.id]?.team.id : undefined;
+    const faltaPrensa = verificarFaltaPrensaJueves(s, momento);
+    if (faltaPrensa.aplicada) saveSeason(s);
+    const encuentros = encuentrosDe(s, momento, st.seed, TEAMS);
+    const dialogosUsados = new Set<string>(pdk.dialogosUsados);
 
     void import("../paddock/prueba").then((m) =>
       m.abrirPruebaPaddock({
@@ -378,6 +382,26 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
         lluvia,
         equipoGanador,
         semilla: st.seed,
+        encuentros,
+        dialogosUsados,
+        avisoInicial: faltaPrensa.aplicada
+          ? `Faltaste a la rueda de prensa del jueves · Prensa ${faltaPrensa.deltaRep}`
+          : undefined,
+        onResolverEncuentro: (enc, opcionIdx) => {
+          const res = aplicarEncuentro(s, enc, opcionIdx, st.seed);
+          pdk.dialogosUsados = [...dialogosUsados];
+          syncMood(s);
+          saveSeason(s);
+          refrescarBarra();
+          return res;
+        },
+        onAsomarseGaraje: (equipoId) => {
+          const rival = TEAMS.find((t) => t.id === equipoId);
+          if (!rival) return "No se puede ver el interior de este garaje.";
+          const res = asomarseGarajeRival(s, rival, team, st.seed);
+          saveSeason(s);
+          return res.mensaje;
+        },
         onVolver: () => weekendScreen(nav, s, pending),
         barraHtml: () => barraRapidaHtml(s, "finde", pending),
         wireBarra: (qhost) => {
