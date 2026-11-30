@@ -264,6 +264,8 @@ export interface Prefs {
   sinRecordatorio?: boolean;
   /** Calendario de las temporadas nuevas: el corto (9 carreras, por defecto) o el completo de 2026. */
   calendario?: "corta" | "completa";
+  /** Vista del fin de semana: paddock 3D o salas en 2D (por defecto, «3d»). */
+  paddock?: "3d" | "2d";
   /** Modo escenario: las mejores estrellas (0 a 3) de cada escenario jugado. */
   escenarios?: Record<string, number>;
 }
@@ -304,6 +306,7 @@ export function loadPrefs(): Prefs {
       if (o.sinAvisoInstalar === true) p.sinAvisoInstalar = true;
       if (o.sinRecordatorio === true) p.sinRecordatorio = true;
       if (o.calendario === "completa" || o.calendario === "corta") p.calendario = o.calendario;
+      if (o.paddock === "3d" || o.paddock === "2d") p.paddock = o.paddock;
       if (o.escenarios && typeof o.escenarios === "object") p.escenarios = Object.fromEntries(Object.entries(o.escenarios).filter(([, v]) => typeof v === "number"));
       if (o.sonido && typeof o.sonido === "object") {
         const so = o.sonido as Partial<SoundPrefs>;

@@ -439,10 +439,117 @@
 
 @media (prefers-reduced-motion: reduce) {
   .pdk-stage,
-  .pdk-fade {
+  .pdk-fade,
+  .pdk-joy-knob,
+  .pdk-act-btn {
     transition: none;
   }
   .pdk-bubble.urg {
     animation: none;
+  }
+}
+
+/* ===================================================================================
+   BLOQUE 9 · Modo a pie opcional (joystick virtual estilo GTA y botón contextual)
+   =================================================================================== */
+
+.pdk-joy {
+  position: absolute;
+  left: calc(16px + env(safe-area-inset-left, 0px));
+  bottom: calc(44px + var(--safe-b));
+  z-index: 3;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.pdk-screen.with-qbar .pdk-joy {
+  bottom: calc(106px + var(--safe-b));
+}
+.pdk-joy[hidden] {
+  display: none;
+}
+.pdk-joy-base {
+  position: relative;
+  width: 112px;
+  height: 112px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(16, 20, 30, .52) 0%, rgba(10, 14, 22, .78) 100%);
+  border: 2px solid rgba(255, 255, 255, .26);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .48), inset 0 0 0 1px rgba(255, 216, 74, .18);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+}
+.pdk-joy.active .pdk-joy-base {
+  border-color: rgba(255, 216, 74, .75);
+}
+.pdk-joy-dir {
+  position: absolute;
+  font-size: 9px;
+  color: rgba(255, 255, 255, .34);
+  pointer-events: none;
+}
+.pdk-joy-dir.n { top: 8px; left: 50%; transform: translateX(-50%); }
+.pdk-joy-dir.s { bottom: 8px; left: 50%; transform: translateX(-50%); }
+.pdk-joy-dir.w { left: 9px; top: 50%; transform: translateY(-50%); }
+.pdk-joy-dir.e { right: 9px; top: 50%; transform: translateY(-50%); }
+
+.pdk-joy-knob {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffe680 0%, #f0b829 65%, #c28812 100%);
+  border: 2px solid rgba(255, 255, 255, .75);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, .55);
+  pointer-events: none;
+  will-change: transform;
+  transition: transform .08s ease-out;
+}
+.pdk-joy.active .pdk-joy-knob {
+  transition: none;
+}
+
+.pdk-act-btn {
+  position: absolute;
+  right: calc(16px + env(safe-area-inset-right, 0px));
+  bottom: calc(56px + var(--safe-b));
+  z-index: 3;
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: rgba(16, 22, 34, .92);
+  border: 1.5px solid #ffd84a;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .55);
+  cursor: pointer;
+  transition: transform .12s ease, opacity .12s ease;
+}
+.pdk-screen.with-qbar .pdk-act-btn {
+  bottom: calc(118px + var(--safe-b));
+}
+.pdk-act-btn[hidden] {
+  display: none;
+}
+
+/* Ergonomía mejorada en tableta o móvil en horizontal */
+@media (orientation: landscape) and (max-height: 540px) {
+  .pdk-joy {
+    bottom: calc(20px + var(--safe-b));
+    left: calc(20px + env(safe-area-inset-left, 0px));
+  }
+  .pdk-screen.with-qbar .pdk-joy {
+    bottom: calc(74px + var(--safe-b));
+  }
+  .pdk-joy-base {
+    width: 104px;
+    height: 104px;
+  }
+  .pdk-act-btn {
+    bottom: calc(32px + var(--safe-b));
+  }
+  .pdk-screen.with-qbar .pdk-act-btn {
+    bottom: calc(86px + var(--safe-b));
   }
 }

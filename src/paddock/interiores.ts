@@ -28,10 +28,12 @@ import {
 } from "./navegacion";
 import {
   GestorPersonajes,
+  opcionesDeJefe,
   type AnimacionPersonaje,
   type RolPersonaje,
   type GeneroPersonaje,
 } from "./personajes";
+import type { FichaVisualJefe } from "./jefes";
 import type { CalidadPaddock, EquipoPaddock } from "./escena";
 
 export type InteriorId =
@@ -116,6 +118,8 @@ export interface InteriorMontado {
   aplicarCalidad: (q: CalidadPaddock, envTex: THREE.Texture | null) => void;
   /** Recoloca al avatar en el umbral de la puerta desde la que se entra. */
   situarEnEntrada: (desde?: "paddock" | InteriorId) => void;
+  /** Actualiza el aspecto 3D del avatar si cambia el jefe del equipo. */
+  actualizarJefeAvatar: (ficha: FichaVisualJefe, color?: string, color2?: string) => void;
   dispose: () => void;
 }
 
@@ -386,6 +390,7 @@ function construirHalosInterior(puntos: PuntoInteractivoInterior[]): THREE.Insta
 export async function montarInterior3D(opts: {
   id: InteriorId;
   equipoJugador: EquipoPaddock;
+  fichaAvatar?: FichaVisualJefe;
   calidad: CalidadPaddock;
   envTex: THREE.Texture | null;
   semilla: number;
@@ -519,17 +524,23 @@ export async function montarInterior3D(opts: {
   );
   if (anclasCoches.length) scene.add(coches.grupo);
 
-  // Personajes: avatar del jugador + gente colocada en los anclas SITIO_*
+  // Personajes: avatar del jugador (con su ficha visual de jefe) + gente colocada en los anclas SITIO_*
   const inicio = haciaUmbral(cfg.umbralEntrada[0], cfg.umbralEntrada[1]);
+  const avatarOpts = opts.fichaAvatar
+    ? opcionesDeJefe(opts.fichaAvatar, opts.equipoJugador.color, opts.equipoJugador.color2 ?? "#ffd84a", {
+        esJugador: true,
+        equipoId: opts.equipoJugador.id,
+      })
+    : {
+        color: opts.equipoJugador.color,
+        color2: opts.equipoJugador.color2 ?? "#ffd84a",
+        rol: "jefe" as const,
+        esJugador: true,
+        equipoId: opts.equipoJugador.id,
+      };
   const personajes = new GestorPersonajes(
     rejilla,
-    {
-      color: opts.equipoJugador.color,
-      color2: opts.equipoJugador.color2 ?? "#ffd84a",
-      rol: "jefe",
-      esJugador: true,
-      equipoId: opts.equipoJugador.id,
-    },
+    avatarOpts,
     [],
     opts.semilla + opts.id.length * 31,
     inicio,
@@ -648,6 +659,16 @@ export async function montarInterior3D(opts: {
       }
     },
     situarEnEntrada,
+    actualizarJefeAvatar(ficha: FichaVisualJefe, color?: string, color2?: string) {
+      personajes.actualizarAvatar(
+        opcionesDeJefe(
+          ficha,
+          color ?? opts.equipoJugador.color,
+          color2 ?? opts.equipoJugador.color2 ?? "#ffd84a",
+          { esJugador: true, equipoId: opts.equipoJugador.id },
+        ),
+      );
+    },
     dispose() {
       vivoLocal = false;
       personajes.dispose();

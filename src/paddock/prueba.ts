@@ -15,6 +15,12 @@ import type { MomentoFinDeSemana } from "./agenda";
 export interface OpcionesPruebaPaddock {
   equipos: EquipoPaddock[];
   equipoJugador: string;
+  jefeJugador?: string;
+  equipoPropio?: { jefe?: string } | null;
+  jefesPorEquipo?: Record<string, string>;
+  modoAPieInicial?: boolean;
+  muestraJefesInicial?: boolean;
+  interiorInicial?: import("./interiores").InteriorId;
   ordenConstructores?: string[];
   titulo?: string;
   circuitoId?: string;
@@ -72,6 +78,7 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
       <button id="pdk-back">← 2D</button>
       <div class="pdk-title" id="pdk-title">${esc(opts.titulo ?? "Paddock 3D · Prueba técnica")}</div>
       <button id="pdk-enc-btn" hidden title="Atender el siguiente encuentro pendiente"></button>
+      <button id="pdk-apie" title="Alternar modo a pie opcional (cámara detrás del avatar y joystick)">🚶</button>
       <button id="pdk-snd" title="Activar o silenciar el ambiente y la megafonía del circuito">🔊</button>
       <button id="pdk-roles" title="Muestra de los 9 roles y animaciones">Roles</button>
       <button id="pdk-center" title="Centrar en tu avatar">◎</button>
@@ -287,11 +294,28 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
   if (opts.avisoInicial) mostrarAviso(opts.avisoInicial);
 
   const calidadInicial: CalidadPaddock = opts.calidadInicial ?? 2;
+  const apieBtn = document.getElementById("pdk-apie") as HTMLButtonElement;
+  const actualizarHint = (enInterior: boolean, aPie: boolean) => {
+    if (aPie) {
+      hintTxtEl.textContent = enInterior
+        ? "Modo a pie · Joystick o WASD para caminar · Arrastra para girar · Botón inferior para usar"
+        : "Modo a pie · Joystick o WASD para caminar · Arrastra para girar la cámara";
+    } else {
+      hintTxtEl.textContent = enInterior
+        ? "Toca un objeto para abrir su menú · Doble toque para ir al instante · Puerta para salir"
+        : "Toca un sitio o el suelo para andar · Toca una burbuja para hablar";
+    }
+  };
+
   ctrl = mod.crearEscenaPaddock({
     contenedor: stage,
     capaRotulos: pinsEl,
     equipos: opts.equipos,
     equipoJugador: opts.equipoJugador,
+    jefeJugador: opts.jefeJugador,
+    equipoPropio: opts.equipoPropio,
+    jefesPorEquipo: opts.jefesPorEquipo,
+    modoAPieInicial: opts.modoAPieInicial,
     ordenConstructores: opts.ordenConstructores,
     calidadInicial,
     cantidadInicial: calidadInicial === 0 ? 12 : calidadInicial === 1 ? 25 : 40,
@@ -332,16 +356,21 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
         ctrl?.alCerrarSala();
       }
     },
+    onCambioModoAPie: (activo) => {
+      apieBtn.classList.toggle("on", activo);
+      actualizarHint(!!ctrl?.interiorActual(), activo);
+    },
     onCambioEscena: (interiorId, tituloInt) => {
+      const aPie = ctrl?.estaEnModoAPie() ?? false;
       if (interiorId && tituloInt) {
         titleEl.textContent = tituloInt;
         backBtn.textContent = "← Paddock";
-        hintTxtEl.textContent = "Toca un objeto para abrir su menú · Doble toque para ir al instante · Puerta para salir";
+        actualizarHint(true, aPie);
         rolesBtn.hidden = true;
       } else {
         titleEl.textContent = tituloBase;
         backBtn.textContent = "← 2D";
-        hintTxtEl.textContent = "Toca un sitio o el suelo para andar · Toca una burbuja para hablar";
+        actualizarHint(false, aPie);
         rolesBtn.hidden = false;
       }
     },
@@ -360,6 +389,21 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
   });
 
   document.getElementById("pdk-center")!.onclick = () => ctrl?.centrarAvatar();
+
+  apieBtn.classList.toggle("on", !!opts.modoAPieInicial);
+  if (opts.modoAPieInicial) actualizarHint(false, true);
+  apieBtn.onclick = () => {
+    if (!ctrl) return;
+    ctrl.fijarModoAPie(!ctrl.estaEnModoAPie());
+  };
+
+  if (opts.muestraJefesInicial) {
+    ctrl.fijarModoMuestraJefes(true);
+    titleEl.textContent = "Jefes de equipo · Fichas visuales";
+    hintTxtEl.textContent = "Complexión, pelo, gafas y ropa estilizados · Cada jefe con su ficha visual";
+  } else if (opts.interiorInicial) {
+    void ctrl.entrarInterior(opts.interiorInicial);
+  }
 
   const sndBtn = document.getElementById("pdk-snd") as HTMLButtonElement;
   const pintarBtnSonido = () => {

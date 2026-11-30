@@ -4,6 +4,7 @@
 // transición corta con difuminado al abrir una sala y aviso al tocar un garaje rival.
 import * as THREE from "three";
 import { esc } from "../ui/common";
+import { reducedMotion } from "../ui/visual";
 import type { SalaId } from "../ui/salas/comun";
 import type { Encuentro } from "../sim/encuentros";
 import type { PuertaMundo } from "./mundo";
@@ -73,9 +74,16 @@ export function crearInteraccionPaddock(opts: OpcionesInteraccion): ControlInter
     puertaObjetivo = null;
     encuentroObjetivo = null;
 
-    // Transición corta: leve acercamiento/difuminado del 3D antes de abrir la hoja de sala
+    // Transición corta: leve acercamiento/difuminado del 3D antes de abrir la hoja de sala (instantánea con reducedMotion)
+    if (transicionTimer !== null) {
+      window.clearTimeout(transicionTimer);
+      transicionTimer = null;
+    }
+    if (reducedMotion()) {
+      opts.onAbrirPuerta(puerta);
+      return;
+    }
     capaEscena.classList.add("pdk-blur");
-    if (transicionTimer !== null) window.clearTimeout(transicionTimer);
     transicionTimer = window.setTimeout(() => {
       transicionTimer = null;
       opts.onAbrirPuerta(puerta);

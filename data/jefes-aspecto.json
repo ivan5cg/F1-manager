@@ -1,0 +1,93 @@
+{
+  "_nota": "Ajustes manuales de la ficha visual estilizada de cada jefe de equipo. Siempre estilizados (estilo muñeco low-poly) y sin parecido físico con personas reales: el objetivo es que se distingan bien entre sí en el paddock. Cualquier campo presente aquí manda sobre el valor calculado a partir del nombre.",
+  "jefes": {
+    "Toto Wolff": {
+      "complexion": "alta",
+      "pelo": "corto",
+      "peloColor": "#2a2420",
+      "barba": false,
+      "gafas": "ninguna",
+      "ropa": "camisa"
+    },
+    "Fred Vasseur": {
+      "complexion": "ancha",
+      "pelo": "rapado",
+      "peloColor": "#8a8e94",
+      "barba": false,
+      "gafas": "vista",
+      "ropa": "polo"
+    },
+    "Laurent Mekies": {
+      "complexion": "delgada",
+      "pelo": "corto",
+      "peloColor": "#4a382c",
+      "barba": false,
+      "gafas": "vista",
+      "ropa": "chaqueta"
+    },
+    "Andrea Stella": {
+      "complexion": "media",
+      "pelo": "corto",
+      "peloColor": "#2c2826",
+      "barba": true,
+      "gafas": "ninguna",
+      "ropa": "polo"
+    },
+    "Alan Permane": {
+      "complexion": "media",
+      "pelo": "ninguno",
+      "peloColor": "#7f848c",
+      "barba": false,
+      "gafas": "sol",
+      "ropa": "chaleco"
+    },
+    "Flavio Briatore": {
+      "complexion": "ancha",
+      "pelo": "largo",
+      "peloColor": "#b8bcc4",
+      "barba": false,
+      "gafas": "sol",
+      "ropa": "camisa"
+    },
+    "Ayao Komatsu": {
+      "complexion": "delgada",
+      "pelo": "corto",
+      "peloColor": "#1d1a18",
+      "barba": false,
+      "gafas": "vista",
+      "ropa": "chaleco"
+    },
+    "Jonathan Wheatley": {
+      "complexion": "alta",
+      "pelo": "rapado",
+      "peloColor": "#636770",
+      "barba": true,
+      "gafas": "ninguna",
+      "ropa": "chaqueta"
+    },
+    "James Vowles": {
+      "complexion": "alta",
+      "pelo": "corto",
+      "peloColor": "#4e3926",
+      "barba": false,
+      "gafas": "ninguna",
+      "ropa": "polo"
+    },
+    "Adrian Newey": {
+      "complexion": "delgada",
+      "pelo": "ninguno",
+      "peloColor": "#9aa0a8",
+      "barba": false,
+      "gafas": "vista",
+      "ropa": "camisa"
+    },
+    "Graeme Lowdon": {
+      "complexion": "media",
+      "pelo": "corto",
+      "peloColor": "#747982",
+      "barba": true,
+      "gafas": "sol",
+      "ropa": "chaleco"
+    }
+  }
+}

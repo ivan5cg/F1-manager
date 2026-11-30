@@ -7,7 +7,7 @@ import { quotaFor } from "../../sim/powerunit";
 import { SESSION_NAMES, SessionKind, ResultRow, isRaceKind, isQualiKind } from "../../sim/session";
 import { yearOf } from "../nextSeason";
 import { saveSeason, loadSeason, exportSlot, markExported } from "../store";
-import { saveFile, helmetSvg } from "../visual";
+import { saveFile, helmetSvg, reducedMotion } from "../visual";
 import { raceSummaryHtml, drawRaceSummary, photosHtml } from "../summary";
 import { headlines, portadaHtml } from "../prensa";
 import { syncMood } from "../vestuario";
@@ -116,7 +116,7 @@ export function abrirSalaHoja(
   if (opts.seccion) {
     requestAnimationFrame(() => {
       const target = body.querySelector<HTMLElement>(`[data-sec="${opts.seccion}"]`);
-      if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+      if (target) target.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
     });
   }
   return { el, close, redraw };
