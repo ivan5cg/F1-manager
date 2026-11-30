@@ -64,7 +64,7 @@ Capturas de Spielberg, Barcelona, Mónaco, Las Vegas y Monza en vistas aérea, m
 | 0. Infraestructura: librería, exportación, sombras precalculadas, muestras, comprobación, manifiestos y piezas provisionales | ✅ Hecho | M | `scripts/blender/kit.py`, `construye.py`, `comprueba.py`, `public/assets/kit/`, `public/assets/paddock/` |
 | 1. Gradas: tramos, extremos, tejados y estilos | ✅ Hecho | G | `scripts/blender/gradas.py`, `map3d.ts` |
 | 2. Edificio de boxes, torre de control y zona de equipos (compartido con el paddock) | ✅ Hecho | G | `scripts/blender/boxes.py`, `map3d.ts` |
-| 3. Edificios de ciudad por estilo | ⏳ Pendiente | G | `scripts/blender/ciudad.py`, `map3d.ts` (`cityMat` y manzanas) |
+| 3. Edificios de ciudad por estilo | 🟡 En curso (3a, las calles: hecho; falta 3b, las manzanas lejanas) | G | `scripts/blender/ciudad.py`, `map3d.ts` (`cityMat` y manzanas) |
 | 4. Objetos de pista | ⏳ Pendiente | M | `scripts/blender/pista.py`, `map3d.ts`, `trackKit.ts` |
 | 5. Estructuras especiales | ⏳ Pendiente | M | túnel de Mónaco, puente de Suzuka, hotel de Yas Marina, noria |
 | 6. Monumentos: revisión, rehacer los arquitectónicos y limpiar el resto | ⏳ Pendiente | G | `scripts/blender/hitos/*.py`, `landmarks/` |
@@ -188,6 +188,22 @@ Las piezas son **las mismas que la fila de garajes del paddock**: se hacen una v
 - **Integración**: sustituye a los bloques actuales en `map3d.ts` (el comentario «garajes: uno por equipo…»), con los colores y rótulos de cada equipo.
 
 ## Bloque 3 · Edificios de ciudad por estilo (G)
+
+**3a hecho (30-11-2026): las calles.** Lo que hay:
+- `scripts/blender/ciudad.py`: **60 edificios** (`kit/ciudad/<estilo>_NN`), 15 por estilo, con el color del edificio en `ACENTO` (el juego lo elige de la paleta de la ciudad) y el dibujo de la fachada en `_PAT` (el sombreador pinta ventanas, tiendas, persianas y balcones):
+  - **mediterráneo** (Mónaco): casas de 2 a 6 pisos con balcones corridos o alternos o con impostas, pilastras, cornisa y tejado de teja a cuatro aguas (material de fábrica nuevo `TEJA`) o azotea con casetón, depósito y macetas;
+  - **bahía** (Singapur): torres de muro cortina con podio o con corona (marco, franja de luz y jardín en altura) y shophouses de dos o tres pisos con soportal y alero de teja;
+  - **piedra** (Bakú): edificios señoriales de 2 a 5 pisos con balaustradas, pilastras, cornisa y azotea o mansarda con buhardillas, y torres de cristal con remate inclinado;
+  - **neones** (Las Vegas): hoteles casino (marquesina con luz, cartel corrido y torre recta o escalonada con corona de luz y cartel vertical) y aparcamientos en altura.
+  Entre 62 y 620 triángulos y entre 4 y 14 KB cada uno (unos 130 KB por estilo); el zócalo baja a y = −2,5 (`enterrado`).
+- **Las alturas no se estiran:** cada pieza se pone con su altura de verdad (`datos.H`), y las que no son torres miden lo que la planta baja de 4 m y los pisos de 3,1 m del sombreador de fachadas, así que balcones, impostas y cornisas caen en los forjados que dibuja. Los detalles van en bandas horizontales que aguantan que la pieza se estire a lo largo (y lo comprueba `tests/recursos.test.ts`).
+- `map3d.ts`: en los circuitos urbanos se cargan solo las piezas de su estilo (`loadCityTemplates`) y cada hueco de la calle lleva el edificio que mejor encaja con la altura buscada, sin repetir el de al lado (en Singapur, shophouses en las curvas del casco antiguo y torres en los bulevares; en Bakú, piedra y alguna torre de cristal). Entran por el propBuilder con `kitPut`, con un zócalo de 7 m, retranqueados lo que vuelan sus balcones y marquesinas. El azar de la ciudad es el mismo que antes (las manzanas de detrás no cambian de sitio por esto). Si no llegan las piezas, sale lo de siempre.
+- **Manzanas lejanas:** su zócalo baja de 3 a 8 m (`CITY_ZOC`), para que no floten en las laderas de Mónaco; el sombreador mide las alturas desde el suelo, así que las ventanas no se mueven.
+- **Coste** (vista horizonte, calidad 2): las llamadas de dibujo no cambian y los triángulos de toda la escena suben entre un 1 y un 4 %; los vértices del decorado suben bastante, porque hay más edificios en la calle y con más volumen: Mónaco de 122 000 a 192 000, Singapur de 187 000 a 248 000, Bakú de 151 000 a 232 000 y Las Vegas de 207 000 a 434 000. Hay que medirlo en el Android de referencia.
+- **Comprobado:** `npm run check`, `npm test`, `npx vite build`, `comprueba.py` y `finde.ts` en Silverstone y Mónaco (idéntico salvo los tiempos de cálculo). Capturas de antes y después: `docs/blender/capturas/ciudad_antes_despues.webp`.
+- **Pendiente (3b):** sustituir los cubos de las manzanas lejanas (`cityMat`) por versiones ligeras de estos edificios. El estilo «genérico» para los semiurbanos (Madrid, Miami, Melbourne y Montreal) no se ha hecho: esos circuitos no tienen calles con edificios.
+
+Plan original del bloque:
 
 - **Entre 15 y 25 edificios por estilo**, para los cuatro estilos urbanos actuales y uno genérico de ciudad para los circuitos semiurbanos (Madrid, Miami, Melbourne, Montreal):
   - **mediterráneo** (Mónaco): fachadas con balcones, persianas, cornisas, tejados de teja con volumen y planta baja con arcos;

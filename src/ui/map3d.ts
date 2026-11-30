@@ -38,7 +38,8 @@ const envTrackCache = new Map();
 /** Descarga y cachea el entorno 3D de un circuito si existe (null si no está o falla). De paso deja cargadas las
  *  piezas de Blender que el decorado necesita al montarse (gradas), sin esperar más de unos segundos por ellas. */
 export async function loadTrackEnv(id) {
-  const kit = Promise.race([loadKitTemplates(), new Promise((r) => setTimeout(r, 6000))]);
+  const urb = getTrackVisual(id).urban;
+  const kit = Promise.race([Promise.all([loadKitTemplates(), urb ? loadCityTemplates(urb) : null]), new Promise((r) => setTimeout(r, 6000))]);
   if (!ENV_TRACK_IDS.has(id)) { await kit; return null; }
   if (!envTrackCache.has(id)) {
     envTrackCache.set(
@@ -75,6 +76,26 @@ function loadKitTemplates() {
     return KIT_TPL;
   })();
   return kitTplP;
+}
+// Edificios de ciudad de Blender (PLAN-BLENDER.md, bloque 3): por estilo de ciudad y solo en los circuitos urbanos.
+// CITY_TPL: estilo → [{ k, tpl, torre }] (tpl como las de KIT_TPL; torre: va en los bulevares de torres).
+const CITY_TPL = new Map(), cityTplP = new Map();
+function loadCityTemplates(style) {
+  if (!cityTplP.has(style)) cityTplP.set(style, (async () => {
+    try {
+      const man = await cargaManifiesto("kit");
+      const claves = Object.keys(man?.piezas ?? {}).filter((k) => k.startsWith(`ciudad/${style}_`));
+      const out = [];
+      await Promise.all(claves.map(async (k) => {
+        const pz = await cargaPieza("kit", k);
+        if (pz) out.push({ k, tpl: kitTemplate(pz.plantilla, pz.entrada), torre: !!pz.entrada.datos?.torre });
+      }));
+      out.sort((a, b) => a.k.localeCompare(b.k));
+      CITY_TPL.set(style, out);
+    } catch (e) { console.warn("edificios de Blender:", e); }
+    return CITY_TPL.get(style) || [];
+  })());
+  return cityTplP.get(style);
 }
 function kitTemplate(root, e) {
   root.updateWorldMatrix(true, true);
@@ -115,7 +136,10 @@ function kitTemplate(root, e) {
     L.RX.push(rx ? rx[0] : 0, rx ? rx[1] : 1);
   }
   const d = e.datos || {};
-  return { L: d.L || 10, D: d.D || 14, H: d.H || 10, zf: d.zf || 0, lv: lv.map((L) => ({ P: new Float32Array(L.P), C: new Float32Array(L.C), K: L.K, A: L.A, R: L.R, RX: L.RX })) };
+  // zv: lo que la pieza vuela por delante de su frente (balcones, aleros, marquesinas)
+  let zv = 0;
+  for (const t of tris) for (let j = 2; j < 9; j += 3) zv = Math.max(zv, t.P[j] - (d.zf || 0));
+  return { L: d.L || 10, D: d.D || 14, H: d.H || 10, zf: d.zf || 0, zv, lv: lv.map((L) => ({ P: new Float32Array(L.P), C: new Float32Array(L.C), K: L.K, A: L.A, R: L.R, RX: L.RX })) };
 }
 
 // Cachés compartidas entre sesiones (solo datos en CPU/plantillas; cada WebGLRenderer crea y libera sus propios recursos GPU)
@@ -2646,17 +2670,19 @@ function trackDist(x, z) {
 }
 // Manzanas de ciudad lejos de la pista (Mónaco, Singapur, Bakú y Las Vegas): cajas repetidas cuyas fachadas salen del sombreador.
 // part: 0 el edificio; 1 tejado a dos aguas de teja (hastiales lisos); 2 azotea (pretil, casetón y máquinas).
+/** Lo que bajan las manzanas lejanas por debajo del suelo: así no flotan en las laderas (Mónaco). */
+const CITY_ZOC = 8;
 function cityMat(style, part = 0) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0 });
   const pat = part === 1 ? `wn.y > 0.3 ? vec4(12.0, sd, dot(lq.xz, normalize(instanceMatrix[0].xz)), abs(dot(lq.xz, normalize(instanceMatrix[2].xz))) * 1.15) : vec4(0.0, sd, 0.0, 0.0)`
     : part === 2 ? `abs(wn.y) > 0.5 ? vec4(8.0, sd, lq.x, lq.z) : vec4(9.0, sd, dot(lq.xz, tn), lq.y)`
-    : style === 16 ? `abs(wn.y) > 0.5 ? vec4(8.0, sd, lq.x, lq.z) : vec4(length(im3[1]) >= 28.0 ? 6.0 : 16.0, sd, dot(lq.xz, tn), lq.y - 3.0)`
-    : `abs(wn.y) > 0.5 ? vec4(8.0, sd, lq.x, lq.z) : vec4(${style}.0, sd, dot(lq.xz, tn), lq.y - 3.0)`;
+    : style === 16 ? `abs(wn.y) > 0.5 ? vec4(8.0, sd, lq.x, lq.z) : vec4(length(im3[1]) >= ${(25 + CITY_ZOC).toFixed(1)} ? 6.0 : 16.0, sd, dot(lq.xz, tn), lq.y - ${CITY_ZOC.toFixed(1)})`
+    : `abs(wn.y) > 0.5 ? vec4(8.0, sd, lq.x, lq.z) : vec4(${style}.0, sd, dot(lq.xz, tn), lq.y - ${CITY_ZOC.toFixed(1)})`;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uFlood: U.uFlood, uHiQ: U.uHiQ, uDay: U.uDay, uTime: U.uTime, uCloud: U.uCloud, uTexR: U.uTexR, uSigns: { value: signTex }, uFacDet: DET_U.fachada, uWallDet: DET_U.hormigon, uFanFlag: FAN_U.tex, uFanK: FAN_U.k });
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec4 vPat; varying vec2 vWXZ; varying float vGroundY;")
       .replace("#include <begin_vertex>", `#include <begin_vertex>
-        vec4 wq = instanceMatrix * vec4(position, 1.0); vec3 lq = wq.xyz - instanceMatrix[3].xyz; vWXZ = wq.xz; vGroundY = lq.y - 3.0;
+        vec4 wq = instanceMatrix * vec4(position, 1.0); vec3 lq = wq.xyz - instanceMatrix[3].xyz; vWXZ = wq.xz; vGroundY = lq.y - ${CITY_ZOC.toFixed(1)};
         mat3 im3 = mat3(instanceMatrix);
         vec3 wn = normalize(im3 * (normal / vec3(dot(im3[0], im3[0]), dot(im3[1], im3[1]), dot(im3[2], im3[2])))); vec2 tn = normalize(vec2(-wn.z, wn.x) + 1e-6);
         float sd = fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453) * 50.0;
@@ -4165,6 +4191,21 @@ function buildWorld() {
       : [0xe9dcc0, 0xd9b77e, 0xe3a68a, 0xefe2a8, 0xf1ede4, 0xe9b9a9, 0xcfc3a8, 0xf0d6b0];
     const BAKU_GLASS = [0x4e7392, 0x6486a0, 0x3f5e78, 0x7693a8];
     const cityPat = isNeon ? 15 : isBay ? 6 : isStone ? 16 : 5;
+    // edificios de Blender (bloque 3): el que mejor encaja con la altura buscada, sin repetir el de al lado
+    const cityK = CITY_TPL.get(urbanStyle) || [], cityT = cityK.filter((c) => c.torre), cityN = cityK.filter((c) => !c.torre);
+    let prevCity = null;
+    const hashS = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
+    const pickCity = (torre, h, j) => {
+      const pool = (torre ? cityT : cityN).length ? (torre ? cityT : cityN) : torre ? cityN : cityT;
+      let best = null, bd = 1e9;
+      for (const c of pool) {
+        if (c.k === prevCity) continue;
+        const d = Math.abs(c.tpl.H - h) + hashS(j, c.tpl.H) * 4;
+        if (d < bd) { bd = d; best = c; }
+      }
+      prevCity = best?.k ?? null;
+      return best;
+    };
     for (const sg of [1, -1]) {
       let s = 0;
       while (s < T.L) {
@@ -4183,7 +4224,16 @@ function buildWorld() {
           const lm = run(sg, iOf(sc)) + 3, lw = T.SH - 0.08;
           // en la orilla no hay edificio: se ve el agua
           const pc = sample(sc, mkS()), lat = sg * (lw * W_REAL + lm + D / 2), wet = T.env && T.env.wet(pc.x + pc.rx * lat, pc.z + pc.rz * lat);
-          if (!wet) for (const dd of [D, D * 0.5]) if (tryAdd(() => {
+          // Singapur: en las curvas (el casco antiguo), shophouses de soportales entre las torres
+          const ck = cityK.length ? pickCity(isT && !(isBay && curvy && hashS(sc, sg) < 0.6), h, sc * 0.37 + sg) : null;
+          if (!wet && ck) for (const dd of [D, D * 0.5]) { if (tryAdd(() => {
+            B.at(sc, sg);
+            // retranqueada lo que vuelan balcones, aleros y marquesinas (hasta 3 m), para no pisar la línea de fachada de siempre
+            const vuelo = (ck.tpl.zv ?? 0) * (dd / ck.tpl.D);
+            kitPut(ck.tpl, -len / 2, len / 2, dd, ck.tpl.H, 7, lw, lm, c, seed, Math.floor(hashS(sc, 3.1 * sg) * 16), 0, sg > 0, 0xffffff, vuelo);
+            if (!isT && !isStone) rnd2(); // el mismo azar que el edificio de siempre: el resto de la ciudad no se mueve
+          }, 1)) break; }
+          if (!wet && !ck) for (const dd of [D, D * 0.5]) if (tryAdd(() => {
             B.at(sc, sg);
             B.box(-len / 2, len / 2, -4, h, 0, dd, lw, lm, c, { front: [bPat, seed], top: [8, 0] });
             if (roof) B.box(-len / 2 - 0.3, len / 2 + 0.3, h, h + 0.7, -0.4, dd + 0.4, lw, lm, 0xa65a3a, { front: [9, 0], top: [8, 0] });
@@ -4231,7 +4281,7 @@ function buildWorld() {
       list.sort((a, b) => a[8] - b[8]);
       const city = add(new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), cityMat(cityPat), list.length));
       const qq = new THREE.Quaternion(), vv = new THREE.Vector3(), sc3 = new THREE.Vector3(), yAx = new THREE.Vector3(0, 1, 0);
-      list.forEach(([x, y, z, w, h, d, a, c], k) => { m4.compose(vv.set(x, y - 3, z), qq.setFromAxisAngle(yAx, a), sc3.set(w, h + 3, d)); city.setMatrixAt(k, m4); city.setColorAt(k, col.setHex(c)); });
+      list.forEach(([x, y, z, w, h, d, a, c], k) => { m4.compose(vv.set(x, y - CITY_ZOC, z), qq.setFromAxisAngle(yAx, a), sc3.set(w, h + CITY_ZOC, d)); city.setMatrixAt(k, m4); city.setColorAt(k, col.setHex(c)); });
       city.castShadow = false; city.receiveShadow = true; city.frustumCulled = false;
       const nNear = list.filter((b) => b[8] < 140).length;
       if (nNear) {

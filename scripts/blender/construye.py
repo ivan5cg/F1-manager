@@ -35,6 +35,7 @@ import muebles  # noqa: E402,F401
 import interiores  # noqa: E402,F401
 import exterior  # noqa: E402,F401
 import escenas  # noqa: E402,F401
+import ciudad  # noqa: E402,F401
 
 NOTA = {
     "kit": "Piezas de Blender para los circuitos (PLAN-BLENDER.md). Generado por scripts/blender/construye.py: no editar a mano.",
