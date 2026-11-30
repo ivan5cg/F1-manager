@@ -79,7 +79,22 @@ function loadKitTemplates() {
 }
 // Edificios de ciudad de Blender (PLAN-BLENDER.md, bloque 3): por estilo de ciudad y solo en los circuitos urbanos.
 // CITY_TPL: estilo → [{ k, tpl, torre }] (tpl como las de KIT_TPL; torre: va en los bulevares de torres).
-const CITY_TPL = new Map(), cityTplP = new Map();
+// CITY_FAR: estilo → [{ k, geo, alta }]: siluetas de las manzanas lejanas (3b), en la caja de 1 × 1 × 1 de los cubos.
+const CITY_TPL = new Map(), CITY_FAR = new Map(), cityTplP = new Map();
+/** Geometría de una silueta lejana, normalizada a la caja de 1 × 1 × 1 con el suelo en y = 0 (como los cubos). */
+function cityFarGeo(root, e) {
+  root.updateWorldMatrix(true, true);
+  const d = e.datos || {}, L = d.L || 20, H = d.H || 20, D = d.D || 20, pos = [], v = new THREE.Vector3();
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    const p = o.geometry.attributes.position, idx = o.geometry.index, n = idx ? idx.count : p.count;
+    for (let i = 0; i < n; i++) { v.fromBufferAttribute(p, idx ? idx.getX(i) : i).applyMatrix4(o.matrixWorld); pos.push(v.x / L, v.y / H, v.z / D); }
+  });
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.computeVertexNormals();
+  return geo;
+}
 function loadCityTemplates(style) {
   if (!cityTplP.has(style)) cityTplP.set(style, (async () => {
     try {
@@ -92,6 +107,13 @@ function loadCityTemplates(style) {
       }));
       out.sort((a, b) => a.k.localeCompare(b.k));
       CITY_TPL.set(style, out);
+      const lejanas = [];
+      await Promise.all(Object.keys(man?.piezas ?? {}).filter((k) => k.startsWith(`ciudad/lejana_${style}_`)).map(async (k) => {
+        const pz = await cargaPieza("kit", k);
+        if (pz) lejanas.push({ k, geo: cityFarGeo(pz.plantilla, pz.entrada), alta: !!pz.entrada.datos?.alta });
+      }));
+      lejanas.sort((a, b) => a.k.localeCompare(b.k));
+      CITY_FAR.set(style, lejanas);
     } catch (e) { console.warn("edificios de Blender:", e); }
     return CITY_TPL.get(style) || [];
   })());
@@ -4279,18 +4301,42 @@ function buildWorld() {
       // primero las que están cerca de la pista: solo esas dan sombra, con una copia que se dibuja únicamente en la
       // sombra (capa 1; la cámara solo ve la 0). Las de lejos no se ven con detalle y su sombra no se aprecia.
       list.sort((a, b) => a[8] - b[8]);
-      const city = add(new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), cityMat(cityPat), list.length));
+      const h21js = (x, z) => { const v = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return v - Math.floor(v); };
+      // siluetas de Blender (bloque 3b): las manzanas a menos de 250 m de la pista llevan una de las siluetas ligeras del
+      // estilo (las de más de 25 m, una «alta»); una de cada cuatro sigue siendo un bloque sencillo con su tejado, igual
+      // que las de teja. Las de más lejos, cubos.
+      const farV = CITY_FAR.get(urbanStyle) || [], cubo = [], porV = farV.map(() => []);
+      list.forEach((b, k) => {
+        // las de teja a dos aguas (Mónaco) se quedan como están: su tejado es lo que más se ve desde arriba
+        const teja = !tower && !isStone && h21js(b[0], b[2]) < 0.55;
+        if (!farV.length || b[8] >= 250 || teja || h21js(b[2], b[0]) < 0.25) { cubo.push(k); return; }
+        const alta = b[4] > 25, cand = farV.map((_, i) => i).filter((i) => farV[i].alta === alta);
+        const pool = cand.length ? cand : farV.map((_, i) => i);
+        porV[pool[Math.floor(h21js(b[0] + 1.3, b[2]) * pool.length) % pool.length]].push(k);
+      });
       const qq = new THREE.Quaternion(), vv = new THREE.Vector3(), sc3 = new THREE.Vector3(), yAx = new THREE.Vector3(0, 1, 0);
-      list.forEach(([x, y, z, w, h, d, a, c], k) => { m4.compose(vv.set(x, y - CITY_ZOC, z), qq.setFromAxisAngle(yAx, a), sc3.set(w, h + CITY_ZOC, d)); city.setMatrixAt(k, m4); city.setColorAt(k, col.setHex(c)); });
+      const pon = ([x, y, z, w, h, d, a]) => m4.compose(vv.set(x, y - CITY_ZOC, z), qq.setFromAxisAngle(yAx, a), sc3.set(w, h + CITY_ZOC, d));
+      const city = add(new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), cityMat(cityPat), Math.max(1, cubo.length)));
+      city.count = cubo.length;
+      cubo.forEach((k, j) => { pon(list[k]); city.setMatrixAt(j, m4); city.setColorAt(j, col.setHex(list[k][7])); });
       city.castShadow = false; city.receiveShadow = true; city.frustumCulled = false;
-      const nNear = list.filter((b) => b[8] < 140).length;
+      const nNear = cubo.filter((k) => list[k][8] < 140).length;
       if (nNear) {
         const cs = add(new THREE.InstancedMesh(city.geometry, city.material, nNear));
         cs.instanceMatrix = city.instanceMatrix; cs.instanceColor = city.instanceColor; cs.count = nNear; cs.layers.set(1); cs.castShadow = true; cs.frustumCulled = false;
       }
-      // tejados (calidad 2 y 3): en Mónaco algo más de la mitad a dos aguas y el resto azoteas; en torres, Las Vegas y Bakú, azoteas
-      const gab = [], top = [], h21js = (x, z) => { const v = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return v - Math.floor(v); };
-      list.forEach((b, k) => ((!tower && !isStone && h21js(b[0], b[2]) < 0.55) ? gab : top).push(k));
+      // una malla instanciada por silueta, con su sombra (están todas cerca de la pista)
+      farV.forEach((fv, i) => {
+        const idx = porV[i];
+        if (!idx.length) return;
+        const mm = add(new THREE.InstancedMesh(fv.geo, cityMat(cityPat), idx.length));
+        idx.forEach((k, j) => { pon(list[k]); mm.setMatrixAt(j, m4); mm.setColorAt(j, col.setHex(list[k][7])); });
+        mm.castShadow = true; mm.receiveShadow = true; mm.frustumCulled = false; mm.userData.sharedGeo = true; mm.name = "siluetas";
+      });
+      // tejados de los bloques sencillos (calidad 2 y 3): en Mónaco algo más de la mitad a dos aguas y el resto azoteas;
+      // en torres, Las Vegas y Bakú, azoteas
+      const gab = [], top = [];
+      cubo.forEach((k, j) => ((!tower && !isStone && h21js(list[k][0], list[k][2]) < 0.55) ? gab : top).push(j));
       for (const [geo, idx, part] of [[CITY_GABLE, gab, 1], [CITY_TOP, top, 2]]) {
         if (!idx.length) continue;
         const r = add(new THREE.InstancedMesh(geo, cityMat(cityPat, part), idx.length));

@@ -153,3 +153,19 @@ test("edificios de ciudad: unas quince piezas por estilo y alturas de forjado", 
     }
   }
 });
+
+// Bloque 3b: siluetas de las manzanas lejanas, en la caja de referencia que el juego normaliza a 1 × 1 × 1.
+test("siluetas lejanas: varias por estilo, ligeras y dentro de su caja", () => {
+  const man = JSON.parse(readFileSync(join(ROOT, "public", "assets", "kit", "manifest.json"), "utf8"));
+  for (const estilo of ["mediterraneo", "bahia", "piedra", "neones"]) {
+    const ps = Object.entries<any>(man.piezas).filter(([k]) => k.startsWith(`ciudad/lejana_${estilo}_`));
+    assert.ok(ps.length >= 3, `${estilo}: ${ps.length} siluetas`);
+    for (const [k, e] of ps) {
+      assert.ok(e.tris <= 60, `${k}: ${e.tris} triángulos`);
+      const { L, H, D } = e.datos;
+      const [[x0, y0, z0], [x1, y1, z1]] = e.caja;
+      assert.ok(x0 >= -L / 2 - 0.01 && x1 <= L / 2 + 0.01 && z0 >= -D / 2 - 0.01 && z1 <= D / 2 + 0.01, `${k}: se sale de la caja`);
+      assert.ok(Math.abs(y0) < 0.01 && Math.abs(y1 - H) < 0.01, `${k}: alto ${y0}..${y1} (debe ir de 0 a ${H})`);
+    }
+  }
+});

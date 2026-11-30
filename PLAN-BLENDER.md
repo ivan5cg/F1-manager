@@ -64,7 +64,7 @@ Capturas de Spielberg, Barcelona, Mónaco, Las Vegas y Monza en vistas aérea, m
 | 0. Infraestructura: librería, exportación, sombras precalculadas, muestras, comprobación, manifiestos y piezas provisionales | ✅ Hecho | M | `scripts/blender/kit.py`, `construye.py`, `comprueba.py`, `public/assets/kit/`, `public/assets/paddock/` |
 | 1. Gradas: tramos, extremos, tejados y estilos | ✅ Hecho | G | `scripts/blender/gradas.py`, `map3d.ts` |
 | 2. Edificio de boxes, torre de control y zona de equipos (compartido con el paddock) | ✅ Hecho | G | `scripts/blender/boxes.py`, `map3d.ts` |
-| 3. Edificios de ciudad por estilo | 🟡 En curso (3a, las calles: hecho; falta 3b, las manzanas lejanas) | G | `scripts/blender/ciudad.py`, `map3d.ts` (`cityMat` y manzanas) |
+| 3. Edificios de ciudad por estilo | ✅ Hecho (3a, las calles, y 3b, las manzanas lejanas) | G | `scripts/blender/ciudad.py`, `map3d.ts` (`cityMat` y manzanas) |
 | 4. Objetos de pista | ⏳ Pendiente | M | `scripts/blender/pista.py`, `map3d.ts`, `trackKit.ts` |
 | 5. Estructuras especiales | ⏳ Pendiente | M | túnel de Mónaco, puente de Suzuka, hotel de Yas Marina, noria |
 | 6. Monumentos: revisión, rehacer los arquitectónicos y limpiar el resto | ⏳ Pendiente | G | `scripts/blender/hitos/*.py`, `landmarks/` |
@@ -201,7 +201,13 @@ Las piezas son **las mismas que la fila de garajes del paddock**: se hacen una v
 - **Manzanas lejanas:** su zócalo baja de 3 a 8 m (`CITY_ZOC`), para que no floten en las laderas de Mónaco; el sombreador mide las alturas desde el suelo, así que las ventanas no se mueven.
 - **Coste** (vista horizonte, calidad 2): las llamadas de dibujo no cambian y los triángulos de toda la escena suben entre un 1 y un 4 %; los vértices del decorado suben bastante, porque hay más edificios en la calle y con más volumen: Mónaco de 122 000 a 192 000, Singapur de 187 000 a 248 000, Bakú de 151 000 a 232 000 y Las Vegas de 207 000 a 434 000. Hay que medirlo en el Android de referencia.
 - **Comprobado:** `npm run check`, `npm test`, `npx vite build`, `comprueba.py` y `finde.ts` en Silverstone y Mónaco (idéntico salvo los tiempos de cálculo). Capturas de antes y después: `docs/blender/capturas/ciudad_antes_despues.webp`.
-- **Pendiente (3b):** sustituir los cubos de las manzanas lejanas (`cityMat`) por versiones ligeras de estos edificios. El estilo «genérico» para los semiurbanos (Madrid, Miami, Melbourne y Montreal) no se ha hecho: esos circuitos no tienen calles con edificios.
+
+**3b hecho (30-11-2026): las manzanas lejanas.**
+- `ciudad.py`: **16 siluetas** (`kit/ciudad/lejana_<estilo>_N`, cuatro por estilo) de 24 a 36 triángulos: bloque con ático retranqueado, en L, con torreón, podio y torre, torre escalonada, con corona, torre-lámina y bloque con mansarda. Van en una caja de 20 × 20 × 20 m que el juego normaliza a la de 1 × 1 × 1 de los cubos (`datos.alta`: solo para manzanas de más de 25 m).
+- `map3d.ts`: las manzanas a menos de 250 m de la pista llevan una de las siluetas de su estilo (una instancia por manzana, una malla instanciada por silueta, con sombra), pintadas con el mismo sombreador de siempre (`cityMat`: fachada, cristal, neones o piedra según el estilo, y cubierta arriba). Una de cada cuatro sigue siendo un bloque sencillo con su tejado, y en Mónaco las de teja a dos aguas se quedan como estaban (su tejado es lo que más se ve desde arriba). Las de más lejos siguen siendo cubos.
+- **Coste:** cuatro mallas instanciadas más (8 llamadas de dibujo contando la sombra: Mónaco 84 → 92 en la vista aérea); los triángulos no cambian de forma apreciable (las siluetas tienen 24-36 frente a los 12 del cubo, y solo en las cercanas).
+- Capturas de antes y después desde el aire: `docs/blender/capturas/ciudad_lejana.webp`.
+- El estilo «genérico» para los semiurbanos (Madrid, Miami, Melbourne y Montreal) no se ha hecho: esos circuitos no tienen calles con edificios ni manzanas.
 
 Plan original del bloque:
 
