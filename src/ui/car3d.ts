@@ -336,7 +336,14 @@ export function liveryTexture(teams, size = 2048) {
       }
     }
   });
-  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  let outCv = cv;
+  if (size > 0 && size < 2048) {
+    outCv = document.createElement("canvas"); outCv.width = outCv.height = size;
+    const og = outCv.getContext("2d");
+    og.imageSmoothingEnabled = true; og.imageSmoothingQuality = "high";
+    og.drawImage(cv, 0, 0, size, size);
+  }
+  const t = new THREE.CanvasTexture(outCv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   return t;
 }
 /** Juntas de carrocería y branquias de refrigeración sobre la librea. */
