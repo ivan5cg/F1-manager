@@ -860,7 +860,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     const rowHtml = (c: Car) => {
       const pos = ord.indexOf(c) + 1;
       const badge = c.loc === "out" ? `<span class="mt-st">OUT</span>` : c.loc === "pit" || c.loc === "lane_in" || c.loc === "lane_out" ? `<span class="mt-st pit">PIT</span>` : c.tyres && tyreSeen(c) ? tyreHtml(c.tyres.c) : "";
-      return `<button type="button" class="mtr${c.player ? " me" : ""}${selId === c.id ? " sel" : ""}" data-id="${c.id}"><b class="mt-p">${pos}</b><i class="mt-c" style="background:${c.team.color}"></i><span class="mt-n">${esc(c.d.abrev)}</span>${badge}<span class="mt-g mono">${gapTxt(c, pos)}</span></button>`;
+      return `<button type="button" class="mtr${pos === 1 ? " lead" : ""}${c.player ? " me" : ""}${selId === c.id ? " sel" : ""}" data-id="${c.id}"><b class="mt-p">${pos}</b><i class="mt-c" style="background:${c.team.color}"></i><span class="mt-n">${esc(c.d.abrev)}</span>${badge}<span class="mt-g mono">${gapTxt(c, pos)}</span></button>`;
     };
     const needSep = extras.some((c) => ord.indexOf(c) > 3);
     const mtHtml = ord.slice(0, 3).map(rowHtml).join("") + (needSep ? `<div class="mt-sep"></div>` : "") + extras.map(rowHtml).join("");
@@ -1439,7 +1439,8 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
   });
   /** Al final de la fila: «P» si el coche está en boxes (garaje o pit-lane), una marca verde si está en pista. */
   function whereCell(c: Car): string {
-    if (c.loc === "out" || c.loc === "fin") return `<span class="lc"></span>`;
+    if (c.loc === "fin") return `<span class="lc chq" title="Ha visto la bandera a cuadros"></span>`;
+    if (c.loc === "out") return `<span class="lc"></span>`;
     return c.loc === "track" ? `<span class="lc trk" title="En pista"></span>` : `<span class="lc pit" title="En boxes">P</span>`;
   }
   function statusFlag(c: Car): string {
@@ -1500,6 +1501,9 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     if (race) head = `V${Math.min(sess.laps, sess.leaderLap + 1)}/${sess.laps}`; // corto: el contador grande ya está arriba
     else if (quali) head = `${part?.name ?? ""}`;
     else head = SESSION_NAMES[kind];
+    // neumático actual como en la tele: pastilla con el compuesto y las vueltas que lleva
+    const cmpName: Record<Compound, string> = { S: "Blando", M: "Medio", H: "Duro", I: "Inter", W: "Lluvia" };
+    const tyreNow = (c: Car) => (c.tyres && tyreSeen(c) && (race || c.loc !== "garage") ? `<span class="cmp fom-skew cmp-${c.tyres.c}" style="background:${COMPOUNDS[c.tyres.c].color}">${cmpName[c.tyres.c]}</span><small>${c.tyres.laps}</small>` : "");
     let html = `<div class="th"><span class="tab">${head}</span><span class="grow"></span>${wide ? "" : `<button>${names[mode]}</button>`}<button data-w="1">${wide ? "⤡ Mapa" : "⤢"}</button></div>`;
     if (wide) html += race
       ? `<div class="trh"><span class="p"></span><span class="n">Piloto</span><span class="w">Int.</span><span class="w">Líder</span><span class="l">Última</span><span class="s">S1</span><span class="s">S2</span><span class="s">S3</span><span class="t">Neu</span><span class="k">P</span></div>`
@@ -1513,7 +1517,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       // pelea: a menos de un segundo del de delante, los dos en pista y en la misma vuelta
       const prev = rows[i - 1];
       const fight = race && started && prev && c.loc === "track" && prev.car.loc === "track" && prev.lapsDown === lapsDown && interval > 0 && interval < 1;
-      const cls = `tr${i === 0 ? " lead" : ""}${c.player ? " me" : ""}${c.loc === "out" || c.eliminated ? " out" : ""}${wide ? " wide" : ""}${fight ? " fight" : ""}${c.id === selId ? " sel" : ""}`;
+      const cls = `tr${i === 0 ? " lead" : ""}${cutAt >= 0 && i >= cutAt ? " elim" : ""}${c.player ? " me" : ""}${c.loc === "out" || c.eliminated ? " out" : ""}${wide ? " wide" : ""}${fight ? " fight" : ""}${c.id === selId ? " sel" : ""}`;
       const gp = gridPos.get(c.id);
       const dl = gp && c.loc !== "out" && gp !== i + 1 ? `<span class="dl ${gp > i + 1 ? "upp" : "dn"}" title="Desde la parrilla (P${gp})">${gp > i + 1 ? "▲" : "▼"}${Math.abs(gp - i - 1)}</span>` : wide ? `<span class="dl"></span>` : ""; // en la tabla ancha siempre ocupa su sitio
       const pre = `<span class="p">${i + 1}</span><span class="c" style="background:${c.team.color}"></span><span class="body"><span class="n">${c.d.abrev}</span>${dl}${statusFlag(c)}`;
@@ -1535,13 +1539,13 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       if (mode === "last") g = lastLap(c);
       else if (race) {
         if (c.loc === "out") g = "OUT";
-        else if (mode === "tyre") g = `${c.tyres ? c.tyres.laps : ""}`;
+        else if (mode === "tyre") g = tyreNow(c);
         else if (i === 0) g = c.loc === "fin" ? "🏁" : mode === "int" ? "Intervalo" : "Líder";
         else if (lapsDown > 0) g = `+${lapsDown} V`;
         else g = `+${Math.max(0, mode === "int" ? interval : gap).toFixed(1)}`;
       } else {
         const b = quali ? c.bestByPart[c.eliminated ? c.elimPart! : sess.part] : c.best;
-        if (mode === "tyre") g = c.tyres ? `${c.tyres.laps}` : "";
+        if (mode === "tyre") g = tyreNow(c);
         else if (b === undefined || !isFinite(b)) g = c.eliminated ? "" : "—";
         else if (mode === "gap" && i > 0 && isFinite(gap)) g = `+${gap.toFixed(3)}`;
         else g = `<span class="${b === sessBest ? "purple" : ""}">${fmtLap(b)}</span>`;
@@ -1656,7 +1660,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     if (gpk.textContent !== tag) gpk.textContent = tag;
     // contador al estilo TV: [VUELTA][28/71][ESTADO]
     let k = "", v = "", st = "", cls = "";
-    if (race) { k = "Vuelta"; v = `${Math.min(sess.laps, sess.leaderLap + 1)}/${sess.laps}`; }
+    if (race) { k = "Vuelta"; v = `${Math.min(sess.laps, sess.leaderLap + 1)} / ${sess.laps}`; }
     else if (quali) { k = sess.parts[sess.part]?.name ?? ""; v = fmtClock(sess.inBreak > 0 ? sess.inBreak : sess.remaining()); }
     else { k = SESSION_NAMES[kind]; v = fmtClock(sess.remaining()); }
     const names: Record<string, string> = { vsc: "Coche de seguridad virtual", sc: "Coche de seguridad", sc_in: "El coche de seguridad entra", red: "Bandera roja" };
