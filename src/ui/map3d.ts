@@ -3563,6 +3563,11 @@ function buildWorld() {
     return r;
   };
   const busy = [[], []]; // tramos ya ocupados: [0] lado de boxes, [1] el otro
+  // los monumentos con plaza (el Casino de Montecarlo) dejan libre su tramo de calle, para que se vean desde la pista
+  for (const { spec, lx, lz } of lmPlaced) if (spec.plaza) {
+    const s = mod(spec.sFrac * T.L, T.L), q = sample(s, mkS()), sg = (lx - q.x) * q.rx + (lz - q.z) * q.rz > 0 ? 1 : -1;
+    busy[sg === PS ? 0 : 1].push([s - 55, s + 55]);
+  }
   const dObj = (DBG.objs = { tv: [], puente: [], focos: [], comisarios: [], frenada: brakes.map((bi) => mod(bi * T.ds - 128, T.L)), viejos: 0 }); // solo para pruebas: dónde quedó cada objeto de pista
   const kitC = new THREE.Color(), kitSeat = new THREE.Color(), kitEq = new THREE.Color(), kitEq2 = new THREE.Color();
   /**

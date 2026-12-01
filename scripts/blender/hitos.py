@@ -51,47 +51,117 @@ def _graderio(a0, b0, a1, b1, y0, y1, n=32, mat="ACENTO", t0=0.0, t1=2 * math.pi
 # =====================================================================================================
 
 
-@_h("monaco", "casino_montecarlo", 31.0, enterrado=1.0)
-def casino():
-    """Casino de Montecarlo: fachada de la plaza con las dos torres de las esquinas (cúpulas de cobre), el cuerpo
-    central con el gran arco de entrada y el reloj, cubiertas abuhardilladas de cobre y la terraza delantera."""
-    W, D = 64.0, 34.0
-    caja((W + 8, 1.5, D + 10), base=(0, -1.0, 0), mat="PIEDRA")  # terraza
-    caja((W, 15.0, D), base=(0, 0.5, -2), mat="PIEDRA", pat="hormigon")  # cuerpo
-    for x in (-W / 2 + 6, W / 2 - 6):  # torres
-        caja((12, 22.0, 12), base=(x, 0.5, D / 2 - 6), mat="PIEDRA", pat="hormigon")
-        caja((13, 1.0, 13), base=(x, 22.5, D / 2 - 6), mat="PIEDRA")
-        cono(6.0, 2.2, 5.5, base=(x, 23.5, D / 2 - 6), mat="COBRE", lados=8)
-        cilindro(1.2, 2.5, base=(x, 29.0, D / 2 - 6), mat="COBRE", lados=8)
-        cono(0.9, 0.0, 1.6, base=(x, 31.5, D / 2 - 6), mat="ORO", lados=8)
-    # cuerpo central adelantado con el arco de entrada, frontón con el reloj
-    caja((20, 19.0, 4.0), base=(0, 0.5, D / 2 + 1), mat="PIEDRA", pat="hormigon")
-    caja((9, 9.5, 0.3), base=(0, 1.0, D / 2 + 3.05), mat="GRIS_OSCURO")
-    cilindro(4.5, 0.3, base=(0, 10.5, D / 2 + 3.05), mat="GRIS_OSCURO", lados=16, tumbado="z")
-    cilindro(1.6, 0.4, base=(0, 15.5, D / 2 + 3.1), mat="ORO", lados=16, tumbado="z")  # reloj
-    caja((22, 1.0, 5.0), base=(0, 19.5, D / 2 + 1), mat="PIEDRA")
-    # cubiertas de cobre (abuhardilladas: tronco de pirámide)
-    cuad((-W / 2 + 12, 15.5, D / 2 - 2), (W / 2 - 12, 15.5, D / 2 - 2), (W / 2 - 14, 20.0, D / 2 - 8), (-W / 2 + 14, 20.0, D / 2 - 8), mat="COBRE")
-    caja((W - 28, 0.4, 14), base=(0, 19.8, -6), mat="COBRE")
-    caja((W - 24, 4.5, D - 10), base=(0, 15.5, -6), mat="COBRE")
-    # cornisa y balaustrada, columnas pareadas del piso noble
-    caja((W, 1.2, D + 0.6), base=(0, 15.0, -2), mat="PIEDRA")
-    for x in (-24, -18, -12, 12, 18, 24):
-        for dx in (-0.7, 0.7):
-            cilindro(0.45, 9.0, base=(x + dx, 5.5, D / 2 - 1.6), mat="PIEDRA", lados=8)
-    with detalle(1):
-        for x0, x1 in ((-W / 2 + 13, -11), (11, W / 2 - 13)):
-            _ventanas(x0, x1, 1.5, 4.5, D / 2 - 2.0, paso=6, alto=3.0, ancho=2.2)
-            _ventanas(x0, x1, 7.0, 13.0, D / 2 - 2.0, paso=6, alto=4.0, ancho=2.0)
-        for x in (-W / 2 + 6, W / 2 - 6):
-            for y in (7.0, 14.0):
-                caja((3.0, 4.2, 0.2), base=(x, y, D / 2 + 0.05), mat="CRISTAL")
-        # jardín y fuente de la plaza
-        cilindro(6.0, 0.6, base=(0, 0.5, D / 2 + 12), mat="PLANTA", lados=20)
-        cilindro(2.0, 1.2, base=(0, 0.5, D / 2 + 12), mat="PIEDRA", lados=12)
+def _arco(x, y, z, ancho, alto, mat="CRISTAL", marco="PIEDRA"):
+    """Ventana o puerta con arco de medio punto en una fachada (plano z): hueco, arco y moldura."""
+    caja((ancho, alto - ancho / 2, 0.15), base=(x, y, z), mat=mat)
+    cilindro(ancho / 2, 0.15, base=(x, y + alto - ancho / 2, z), mat=mat, lados=10, tumbado="z")
     with detalle(2):
-        for x in (-8, 8):
-            caja((0.8, 1.2, 0.5), base=(x, 9.5, D / 2 + 3.2), mat="LUZ", pat="foco")
+        cilindro(ancho / 2 + 0.25, 0.1, base=(x, y + alto - ancho / 2, z - 0.06), mat=marco, lados=10, tumbado="z")
+
+
+def _torre_casino(x, z, H):
+    """Torre de la esquina del Casino: cuerpo con almohadillado, ventanas en arco, cornisa con balaustrada, ático
+    con óculos, cúpula cuadrada de cobre, linterna y remate dorado; estatuas en las esquinas del ático."""
+    caja((11, H, 11), base=(x, 0.5, z), mat="PIEDRA", pat="hormigon")
+    caja((11.6, 2.2, 11.6), base=(x, 0.5, z), mat="PIEDRA")  # zócalo almohadillado
+    for y, h in ((3.2, 5.0), (10.5, 5.5)):
+        _arco(x, y, z + 5.55, 3.2, h)
+    caja((12.4, 1.0, 12.4), base=(x, H + 0.5, z), mat="PIEDRA")  # cornisa
+    caja((12.0, 1.0, 12.0), base=(x, H + 1.5, z), mat="PIEDRA")  # balaustrada
+    caja((9.0, 3.5, 9.0), base=(x, H + 2.5, z), mat="PIEDRA")  # ático
+    cilindro(1.2, 0.2, base=(x, H + 4.2, z + 4.5), mat="CRISTAL", lados=10, tumbado="z")  # óculo
+    cono(6.3, 2.2, 6.0, base=(x, H + 6.0, z), mat="COBRE", lados=4)
+    # linterna con columnillas y cupulín
+    caja((3.0, 2.6, 3.0), base=(x, H + 12.0, z), mat="PIEDRA")
+    cono(2.2, 0.4, 2.6, base=(x, H + 14.6, z), mat="COBRE", lados=4)
+    viga((x, H + 17.2, z), (x, H + 19.0, z), 0.2, mat="ORO")
+    with detalle(1):
+        for dx in (-5.2, 5.2):
+            for dz in (-5.2, 5.2):
+                caja((0.9, 2.2, 0.9), base=(x + dx, H + 2.5, z + dz), mat="PIEDRA")  # estatuas de las esquinas
+        for dx in (-5.3, 5.3):  # pilastras
+            caja((0.8, H - 2, 0.4), base=(x + dx, 2.7, z + 5.6), mat="PIEDRA")
+
+
+@_h("monaco", "casino_montecarlo", 39.5, enterrado=1.0)
+def casino():
+    """Casino de Montecarlo, la fachada de la plaza: las dos torres cuadradas de las esquinas con sus cúpulas de
+    cobre y linterna, el pabellón central con los tres grandes arcos, la marquesina de la entrada y el reloj entre dos
+    figuras bajo el frontón curvo, las cubiertas abuhardilladas de cobre con buhardillas, y delante el jardín ovalado
+    con la fuente y las palmeras."""
+    W, D, H = 62.0, 34.0, 15.0
+    zf = D / 2
+    caja((W + 10, 1.5, D + 12), base=(0, -1.0, 2), mat="PIEDRA")  # terraza
+    caja((W - 20, H, D), base=(0, 0.5, 0), mat="PIEDRA", pat="hormigon")  # cuerpo entre las torres
+    for x in (-W / 2 + 5.5, W / 2 - 5.5):
+        _torre_casino(x, zf - 5.5, 20.0)
+        caja((11, H, D - 11), base=(x, 0.5, -5.5), mat="PIEDRA", pat="hormigon")  # alas detrás de las torres
+    # alas entre torres y pabellón: dos pisos de ventanas en arco entre pilastras
+    for x0, x1 in ((-W / 2 + 11, -11.0), (11.0, W / 2 - 11)):
+        n = 3
+        for i in range(n):
+            x = x0 + (i + 0.5) * (x1 - x0) / n
+            _arco(x, 2.0, zf + 0.05, 2.6, 4.5)
+            _arco(x, 8.0, zf + 0.05, 2.4, 4.8)
+            with detalle(1):
+                for dx in (-2.4, 2.4):
+                    caja((0.6, H - 1.5, 0.35), base=(x + dx, 1.0, zf + 0.15), mat="PIEDRA")
+    caja((W - 20, 1.2, D + 0.8), base=(0, H + 0.5, 0), mat="PIEDRA")  # cornisa
+    caja((W - 21, 0.9, 0.6), base=(0, H + 1.7, zf + 0.1), mat="PIEDRA")  # balaustrada
+    # cubierta abuhardillada de cobre con buhardillas
+    cuad((-W / 2 + 11, H + 1.7, zf - 0.5), (W / 2 - 11, H + 1.7, zf - 0.5), (W / 2 - 13, H + 7.0, zf - 6), (-W / 2 + 13, H + 7.0, zf - 6), mat="COBRE")
+    caja((W - 26, 0.4, D - 12), base=(0, H + 6.8, -5), mat="COBRE")
+    caja((W - 22, 5.3, D - 6), base=(0, H + 1.7, -4), mat="COBRE")
+    for x in (-15, -9, 9, 15):
+        caja((2.4, 2.6, 2.0), base=(x, H + 3.2, zf - 2.8), mat="PIEDRA")  # buhardillas
+        cono(1.8, 0.2, 1.4, base=(x, H + 5.8, zf - 2.8), mat="COBRE", lados=4)
+        caja((1.4, 1.6, 0.1), base=(x, H + 3.6, zf - 1.75), mat="CRISTAL")
+    # pabellón central adelantado
+    zc = zf + 3.0
+    caja((22, 19.0, 6.0), base=(0, 0.5, zc - 3.0), mat="PIEDRA", pat="hormigon")
+    for x in (-6.5, 0.0, 6.5):
+        _arco(x, 1.5, zc + 0.05, 4.4, 10.5)
+    for x in (-10.0, -3.2, 3.2, 10.0):  # columnas pareadas
+        for dx in (-0.5, 0.5):
+            cilindro(0.45, 11.5, base=(x + dx, 1.0, zc + 0.6), mat="PIEDRA", lados=8)
+    caja((22.6, 1.0, 6.8), base=(0, 12.5, zc - 3.0), mat="PIEDRA")  # entablamento
+    # marquesina de cristal y hierro sobre la entrada
+    caja((12, 0.3, 4.0), base=(0, 4.6, zc + 2.0), mat="CRISTAL")
+    for x in (-5.8, 5.8):
+        viga((x, 4.6, zc + 3.9), (x, 6.0, zc + 0.1), 0.15, mat="GRIS_OSCURO")
+    # ático con el reloj entre dos figuras, frontón curvo y grupo escultórico
+    caja((14, 5.0, 4.0), base=(0, 13.5, zc - 2.0), mat="PIEDRA")
+    cilindro(1.8, 0.3, base=(0, 15.8, zc + 0.05), mat="ORO", lados=16, tumbado="z")  # reloj
+    cilindro(1.4, 0.35, base=(0, 15.8, zc + 0.1), mat="BLANCO", lados=16, tumbado="z")
+    for x in (-3.6, 3.6):
+        caja((3.0, 1.4, 1.6), base=(x, 14.0, zc + 0.6), mat="PIEDRA")  # figuras recostadas
+        caja((1.0, 1.4, 1.0), base=(x + (0.8 if x < 0 else -0.8), 15.4, zc + 0.6), mat="PIEDRA")
+    n = 10
+    for i in range(n):  # frontón curvo
+        t0, t1 = i / n, (i + 1) / n
+        xa, xb = -7 + 14 * t0, -7 + 14 * t1
+        ya, yb = 18.5 + 2.5 * math.sin(math.pi * t0), 18.5 + 2.5 * math.sin(math.pi * t1)
+        cuad((xa, 18.5, zc + 0.05), (xb, 18.5, zc + 0.05), (xb, yb, zc + 0.05), (xa, ya, zc + 0.05), mat="PIEDRA")
+        viga((xa, ya, zc + 0.2), (xb, yb, zc + 0.2), 0.5, mat="PIEDRA")
+    caja((2.0, 2.6, 1.6), base=(0, 21.0, zc - 0.6), mat="PIEDRA")  # grupo escultórico
+    cono(5.0, 1.5, 4.5, base=(0, 21.0, zc - 5.0), mat="COBRE", lados=4)  # cúpula del pabellón
+    with detalle(1):
+        # jardín ovalado de la plaza («el camembert») con la fuente y su espejo de agua, y palmeras
+        cilindro(9.0, 0.6, base=(0, 0.5, zf + 16), mat="PLANTA", lados=24)
+        cilindro(4.0, 0.7, base=(0, 0.5, zf + 16), mat="CRISTAL", lados=16)
+        cilindro(0.6, 2.5, base=(0, 0.5, zf + 16), mat="PIEDRA", lados=8)
+        for x, z in ((-12, 10), (12, 10), (-10, 24), (10, 24), (-20, 18), (20, 18)):
+            viga((x, 0.5, zf + z), (x + 0.4, 9.0, zf + z), 0.5, mat="MADERA")
+            for k in range(6):
+                a = 2 * math.pi * k / 6
+                viga((x + 0.4, 9.0, zf + z), (x + 0.4 + 2.6 * math.cos(a), 8.0, zf + z + 2.6 * math.sin(a)), 0.25, mat="PLANTA")
+        # farolas de la plaza
+        for x in (-15, 15):
+            viga((x, 0.5, zf + 5), (x, 5.5, zf + 5), 0.18, mat="GRIS_OSCURO")
+            caja((0.6, 0.8, 0.6), base=(x, 5.5, zf + 5), mat="LUZ", pat="foco")
+    with detalle(2):
+        for x in (-4, 4):
+            caja((0.6, 0.8, 0.4), base=(x, 9.0, zc + 0.9), mat="LUZ", pat="foco")
 
 
 @_h("monaco", "palacio_roca", 34.0, enterrado=2.0)
@@ -404,29 +474,79 @@ def hard_rock():
 
 @_h("mexico", "foro_sol", 34.0, enterrado=1.0)
 def foro_sol():
-    """Foro Sol: graderío en herradura abierto hacia la pista, con la grada del podio, las cubiertas sobre los
-    palcos, la fachada de colores (ACENTO) y el campo de béisbol dentro."""
+    """Foro Sol: herradura de gradas abierta hacia la pista (por donde entra el circuito al estadio).
+
+    - Fuera: la fachada de hormigón con costillas, la franja de color y las rampas.
+    - Gradas: dos anillos de asientos de colores con las filas marcadas, el pasillo con los vomitorios y las escaleras.
+    - La cubierta metálica sobre los palcos del fondo, con sus cerchas y pilares, y el videomarcador.
+    - Dentro: el campo de béisbol (diamante, bases, montículo, pista de aviso, líneas y banquillos).
+    - Delante: el podio de la F1. Alrededor: las torres de focos."""
     A, Bz = 95.0, 85.0
-    t0, t1 = math.radians(200), math.radians(520)  # herradura abierta hacia +z
-    _anillo(A, Bz, 0, 24, n=36, mat="HORMIGON", a0=t0, a1=t1, pat="hormigon")
-    _anillo(A + 0.3, Bz + 0.3, 18, 21, n=36, mat="ACENTO", a0=t0, a1=t1)  # franja de color de la fachada
-    # graderío en dos anillos (abajo los asientos de color, arriba el anillo de hormigón con su pasillo)
-    _graderio(48, 40, 72, 64, 1.0, 12.0, n=36, mat="ACENTO", t0=t0, t1=t1)
-    _graderio(72, 64, 74, 66, 12.0, 12.4, n=36, mat="HORMIGON", t0=t0, t1=t1)
-    _graderio(74, 66, A - 3, Bz - 3, 12.4, 23.0, n=36, mat="ROJO", t0=t0, t1=t1)
-    # campo: hierba y el diamante de tierra
-    cilindro(46, 0.3, base=(0, 0.2, -5), mat="PLANTA", lados=24)
-    cuad((0, 0.6, -40), (18, 0.6, -22), (0, 0.6, -4), (-18, 0.6, -22), mat="TEJA")
-    # cubiertas de los palcos (en el fondo de la herradura)
-    pi, po = _elipse(A - 20, Bz - 20, 12, math.radians(240), math.radians(300)), _elipse(A + 2, Bz + 2, 12, math.radians(240), math.radians(300))
-    for k in range(12):
-        cuad((po[k][0], 30, po[k][1]), (po[k + 1][0], 30, po[k + 1][1]), (pi[k + 1][0], 32, pi[k + 1][1]), (pi[k][0], 32, pi[k][1]), mat="BLANCO")
+    t0, t1 = math.radians(122), math.radians(418)  # herradura abierta hacia +z (de 58° a 122°)
+    n = 36
+    # fachada de hormigón, franja de color y costillas
+    _anillo(A, Bz, 0, 24, n=n, mat="HORMIGON", a0=t0, a1=t1, pat="hormigon")
+    _anillo(A + 0.3, Bz + 0.3, 18, 21, n=n, mat="ACENTO", a0=t0, a1=t1)
+    for k in range(n + 1):
+        t = t0 + (t1 - t0) * k / n
+        caja((1.2, 24, 1.2), base=((A + 0.6) * math.cos(t), 0, (Bz + 0.6) * math.sin(t)), mat="HORMIGON")
+    # gradas: anillo bajo (verde), pasillo, anillo alto (rojo), con las filas marcadas
+    _graderio(48, 40, 72, 64, 1.0, 12.0, n=n, mat="ACENTO", t0=t0, t1=t1)
+    _graderio(72, 64, 74, 66, 12.0, 12.4, n=n, mat="HORMIGON", t0=t0, t1=t1)
+    _graderio(74, 66, A - 3, Bz - 3, 12.4, 23.0, n=n, mat="ROJO", t0=t0, t1=t1)
+    _graderio(47, 39, 48, 40, 0.0, 1.0, n=n, mat="HORMIGON", t0=t0, t1=t1)  # murete del campo
+    # campo: hierba, pista de aviso, diamante de tierra con el césped interior, bases y montículo
+    cilindro(46, 0.3, base=(0, 0.2, -8), mat="PLANTA", lados=32)
+    _graderio(42, 42, 46, 46, 0.52, 0.52, n=32, mat="TEJA")  # pista de aviso
+    cuad((0, 0.55, -44), (22, 0.55, -22), (0, 0.55, 0), (-22, 0.55, -22), mat="TEJA")
+    cuad((0, 0.6, -37), (15, 0.6, -22), (0, 0.6, -7), (-15, 0.6, -22), mat="PLANTA")
+    cilindro(2.6, 0.5, base=(0, 0.6, -22), mat="TEJA", lados=12)  # montículo
+    for bx, bz in ((0, -42), (20, -22), (0, -2), (-20, -22)):
+        caja((0.9, 0.15, 0.9), base=(bx, 0.62, bz), mat="BLANCO")
+    for s in (-1, 1):  # líneas de foul y banquillos
+        viga((0, 0.6, -44), (s * 32, 0.6, -12), 0.25, mat="BLANCO")
+        caja((14, 2.2, 3.0), base=(s * 22, -0.6, -42), mat="GRIS_OSCURO")
     with detalle(1):
-        # el podio de la F1 en la boca de la herradura y los focos del estadio
-        caja((24, 3.0, 8), base=(0, 0, 30), mat="BLANCO")
-        caja((8, 2.0, 4), base=(0, 3.0, 30), mat="ACENTO")
-        for a in (215, 260, 300, 345, 400, 450, 500):
+        # filas de asientos (líneas oscuras), vomitorios del pasillo y escaleras radiales
+        for f in (0.25, 0.5, 0.75):
+            ai, bi = 48 + (72 - 48) * f, 40 + (64 - 40) * f
+            _anillo(ai, bi, 1.0 + 11 * f, 1.25 + 11 * f, n=n, mat="GRIS_OSCURO", a0=t0, a1=t1)
+            ai, bi = 74 + (A - 77) * f, 66 + (Bz - 69) * f
+            _anillo(ai, bi, 12.4 + 10.6 * f, 12.65 + 10.6 * f, n=n, mat="GRIS_OSCURO", a0=t0, a1=t1)
+        for k in range(1, n, 3):
+            t = t0 + (t1 - t0) * k / n
+            caja((3.0, 2.4, 0.6), base=(73 * math.cos(t), 10.0, 65 * math.sin(t)), mat="NEGRO")
+            viga((48 * math.cos(t), 1.2, 40 * math.sin(t)), ((A - 3) * math.cos(t), 23.2, (Bz - 3) * math.sin(t)), 0.6, mat="BLANCO")
+        # rampas exteriores
+        for t in (math.radians(150), math.radians(230), math.radians(310), math.radians(390)):
+            x, z = (A + 5) * math.cos(t), (Bz + 5) * math.sin(t)
+            viga((x, 0.5, z), (x * 0.97, 18, z * 0.97 - 6), 3.0, mat="HORMIGON")
+    # cubierta sobre los palcos del fondo: chapa, cerchas y pilares
+    ta, tb = math.radians(240), math.radians(300)
+    pi, po = _elipse(A - 22, Bz - 22, 12, ta, tb), _elipse(A + 2, Bz + 2, 12, ta, tb)
+    for k in range(12):
+        cuad((po[k][0], 31, po[k][1]), (po[k + 1][0], 31, po[k + 1][1]), (pi[k + 1][0], 33, pi[k + 1][1]), (pi[k][0], 33, pi[k][1]), mat="GRIS")
+    for k in range(0, 13, 2):
+        viga((po[k][0], 31, po[k][1]), (pi[k][0], 33.2, pi[k][1]), 0.8, mat="GRIS_OSCURO")
+        viga((po[k][0], 23, po[k][1]), (po[k][0], 31, po[k][1]), 1.0, mat="GRIS_OSCURO")
+    # videomarcador al fondo del campo, mirando a la grada
+    caja((26, 12, 1.5), base=(0, 20, -(Bz + 6)), mat="NEGRO")
+    caja((24, 10, 0.3), base=(0, 21, -(Bz + 5.2)), mat="PANTALLA")
+    for x in (-10, 10):
+        viga((x, 0, -(Bz + 6)), (x, 20, -(Bz + 6)), 1.2, mat="GRIS_OSCURO")
+    with detalle(1):
+        # el podio de la F1 en la boca de la herradura: plataforma, tres cajones y el fondo
+        caja((26, 3.0, 9), base=(0, 0, 30), mat="BLANCO")
+        for x, h in ((0, 2.0), (-4, 1.4), (4, 1.0)):
+            caja((3.4, h, 3.0), base=(x, 3.0, 30), mat="ACENTO" if x == 0 else "GRIS")
+        caja((20, 6.0, 0.6), base=(0, 3.0, 26), mat="ROJO")
+        # torres de focos (mástil de celosía y batería)
+        for a in (135, 180, 225, 270, 315, 360, 405):
             r = math.radians(a)
-            x, z = (A + 2) * math.cos(r), (Bz + 2) * math.sin(r)
-            viga((x, 0, z), (x, 40, z), 0.8, mat="GRIS_OSCURO")
-            caja((6, 3, 1.0), base=(x, 40, z), mat="LUZ", pat="foco")
+            x, z = (A + 3) * math.cos(r), (Bz + 3) * math.sin(r)
+            for d in (-0.6, 0.6):
+                viga((x + d, 0, z), (x + d * 0.5, 40, z), 0.35, mat="GRIS_OSCURO")
+            for y in range(4, 40, 6):
+                viga((x - 0.6, y, z), (x + 0.6, y + 6, z), 0.15, mat="GRIS_OSCURO")
+            caja((7, 3.5, 1.2), base=(x, 40, z), mat="GRIS_OSCURO")
+            caja((6.4, 2.9, 0.2), base=(x, 40.3, z - 0.6 * (1 if z > 0 else -1)), mat="LUZ", pat="foco")

@@ -38,6 +38,8 @@ export interface LandmarkSpec {
   closeTrack?: boolean;
   /** Coordenadas exactas [gx, gy] del juego (extraídas de OSM) para clavar hitos reales en su sitio exacto. */
   gameXY?: [number, number];
+  /** Si es true (circuitos urbanos), la calle deja libre su tramo: no se levantan edificios entre él y la pista. */
+  plaza?: boolean;
   /** Giro adicional en radianes respecto a la tangente del tramo. */
   rot?: number;
   /** Altura objetivo en metros (usada tanto por el placeholder como para normalizar el .glb). */
@@ -70,7 +72,7 @@ export const LANDMARKS: Record<string, readonly LandmarkSpec[]> = {
     { id: "biosfera", nombre: "Biosphère de Montreal", sFrac: 0.26, side: -1, dist: 64, closeTrack: true, height: 64, shape: "sphere", color: 0xbac4ce, accent: 0x627384, glow: 0x99d6ff, prompt: "Stylized low-poly Montreal Biosphere geodesic dome steel lattice sphere on concrete base" },
   ],
   monaco: [
-    { id: "casino_montecarlo", nombre: "Casino de Montecarlo", sFrac: 0.255, side: -1, dist: 46, closeTrack: true, height: 30, shape: "palace", color: 0xeadcc2, accent: 0x4c8a72, glow: 0xffd996, prompt: "Stylized low-poly Monte Carlo Casino Belle Epoque cream limestone palace with green copper domes and ornate facade" },
+    { id: "casino_montecarlo", nombre: "Casino de Montecarlo", sFrac: 0.255, side: -1, dist: 46, closeTrack: true, plaza: true, height: 30, shape: "palace", color: 0xeadcc2, accent: 0x4c8a72, glow: 0xffd996, prompt: "Stylized low-poly Monte Carlo Casino Belle Epoque cream limestone palace with green copper domes and ornate facade" },
     { id: "palacio_roca", nombre: "Palacio del Príncipe", sFrac: 0.88, side: 1, dist: 118, height: 34, shape: "castle_tower", color: 0xe2d2b5, accent: 0xb25c3c, prompt: "Stylized low-poly Prince Palace of Monaco Mediterranean stone castle fortress with battlements" },
   ],
   barcelona: [
