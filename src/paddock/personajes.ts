@@ -154,6 +154,8 @@ export interface PersonajeInstancia {
   acciones: Partial<Record<AnimacionPersonaje, THREE.AnimationAction>>;
   acumDt: number;
   visible: boolean;
+  /** Estado cacheado de proyección de sombra del personaje para culling por distancia/frustum. */
+  sombraActiva?: boolean;
   modelo: THREE.Object3D;
   usaGlb: boolean;
   /** Si este NPC tiene un encuentro pendiente asignado (Bloque 5). */
@@ -557,25 +559,17 @@ function crearClipsRespaldo(): { parado: THREE.AnimationClip; andar: THREE.Anima
   return { parado, andar };
 }
 
-function crearMarcaJugador(color: string): THREE.Group {
+function crearMarcaJugador(_color: string): THREE.Group {
   const g = new THREE.Group();
   const ring = new THREE.Mesh(
-    new THREE.RingGeometry(0.46, 0.62, 24),
-    new THREE.MeshBasicMaterial({ color: 0xffd84a, side: THREE.DoubleSide, transparent: true, opacity: 0.9 }),
+    new THREE.RingGeometry(0.46, 0.60, 32),
+    new THREE.MeshBasicMaterial({ color: 0xffd84a, side: THREE.DoubleSide, transparent: true, opacity: 0.78 }),
   );
   ring.rotation.x = -Math.PI / 2;
-  ring.position.y = 0.04;
+  ring.position.y = 0.035;
   ring.name = "anillo_jugador";
 
-  const rombo = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.20, 0),
-    new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.45, roughness: 0.25 }),
-  );
-  rombo.scale.set(0.85, 1.35, 0.85);
-  rombo.position.y = 2.28;
-  rombo.name = "rombo_jugador";
-
-  g.add(ring, rombo);
+  g.add(ring);
   return g;
 }
 
@@ -657,20 +651,46 @@ export class GestorPersonajes {
     if (hit) return hit.mat;
 
     const hexes = [pal.piel, pal.equipo, pal.equipo2, pal.mangaBaja, pal.pantalon, pal.zapatos, pal.ojos, pal.cejas];
-    const data = new Uint8Array(hexes.length * 4);
-    const c = new THREE.Color();
+    const bandW = 8;
+    const width = hexes.length * bandW;
+    const data = new Uint8Array(width * 4);
+    const cols = hexes.map((h) => {
+      const c = new THREE.Color(h);
+      return [
+        Math.round(Math.pow(c.r, 1 / 2.2) * 255),
+        Math.round(Math.pow(c.g, 1 / 2.2) * 255),
+        Math.round(Math.pow(c.b, 1 / 2.2) * 255),
+      ];
+    });
     for (let i = 0; i < hexes.length; i++) {
-      c.set(hexes[i]);
-      // DataTexture en SRGBColorSpace: pasamos componentes sRGB (0..255)
-      data[i * 4] = Math.round(Math.pow(c.r, 1 / 2.2) * 255);
-      data[i * 4 + 1] = Math.round(Math.pow(c.g, 1 / 2.2) * 255);
-      data[i * 4 + 2] = Math.round(Math.pow(c.b, 1 / 2.2) * 255);
-      data[i * 4 + 3] = 255;
+      const cur = cols[i];
+      const prev = i > 0 ? cols[i - 1] : cur;
+      const next = i + 1 < hexes.length ? cols[i + 1] : cur;
+      for (let bx = 0; bx < bandW; bx++) {
+        const px = i * bandW + bx;
+        let r = cur[0], g = cur[1], b = cur[2];
+        // Suavizado sutil en el borde de transición entre zonas adyacentes de ropa/piel
+        if (bx === 0 && i > 0 && i <= 4) {
+          r = Math.round(cur[0] * 0.72 + prev[0] * 0.28);
+          g = Math.round(cur[1] * 0.72 + prev[1] * 0.28);
+          b = Math.round(cur[2] * 0.72 + prev[2] * 0.28);
+        } else if (bx === bandW - 1 && i < 4) {
+          r = Math.round(cur[0] * 0.72 + next[0] * 0.28);
+          g = Math.round(cur[1] * 0.72 + next[1] * 0.28);
+          b = Math.round(cur[2] * 0.72 + next[2] * 0.28);
+        }
+        data[px * 4] = r;
+        data[px * 4 + 1] = g;
+        data[px * 4 + 2] = b;
+        data[px * 4 + 3] = 255;
+      }
     }
-    const tex = new THREE.DataTexture(data, hexes.length, 1, THREE.RGBAFormat);
+    const tex = new THREE.DataTexture(data, width, 1, THREE.RGBAFormat);
     tex.colorSpace = THREE.SRGBColorSpace;
-    tex.magFilter = THREE.NearestFilter;
-    tex.minFilter = THREE.NearestFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.minFilter = THREE.LinearFilter;
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
     tex.generateMipmaps = false;
     tex.needsUpdate = true;
 
@@ -968,16 +988,6 @@ export class GestorPersonajes {
     p.acciones = acciones;
     p.usaGlb = usaGlb;
 
-    // Actualizar color del rombo del jugador si cambia el color del equipo
-    if (this.marcasExtra && nuevasOpts.color) {
-      const rombo = this.marcasExtra.getObjectByName("rombo_jugador") as THREE.Mesh | undefined;
-      const mat = rombo?.material as THREE.MeshStandardMaterial | undefined;
-      if (mat) {
-        mat.color.set(nuevasOpts.color);
-        mat.emissive.set(nuevasOpts.color);
-      }
-    }
-
     const accion = p.acciones[p.estado] ?? p.acciones.parado;
     if (accion) {
       accion.reset().setEffectiveWeight(1).play();
@@ -1148,8 +1158,15 @@ export class GestorPersonajes {
   fijarSombras(on: boolean) {
     this.sombras = on;
     for (const p of this.todos) {
+      p.sombraActiva = on;
       p.grupo.traverse((o: any) => { if (o.isMesh || o.isSkinnedMesh) o.castShadow = on; });
     }
+  }
+
+  private actualizarSombraPersonaje(p: PersonajeInstancia, on: boolean) {
+    if (p.sombraActiva === on) return;
+    p.sombraActiva = on;
+    p.grupo.traverse((o: any) => { if (o.isMesh || o.isSkinnedMesh) o.castShadow = on; });
   }
 
   /** Sitúa al avatar en un punto concreto (p. ej. al cruzar una puerta) y limpia su camino. */
@@ -1459,11 +1476,12 @@ export class GestorPersonajes {
       p.grupo.position.set(p.pos.x, p.posY ?? 0, p.pos.z);
       p.grupo.rotation.y = p.yaw;
 
-      // Recorte por frustum + LOD de frecuencia de animación por distancia
+      // Recorte por frustum + LOD de frecuencia de animación y sombras por distancia
       this.tmpSphere.center.set(p.pos.x, (p.posY ?? 0) + 0.95, p.pos.z);
       const enCamara = frustum.intersectsSphere(this.tmpSphere);
       p.visible = enCamara;
       if (!enCamara) {
+        if (this.sombras && !p.esJugador) this.actualizarSombraPersonaje(p, false);
         p.acumDt = 0;
         continue;
       }
@@ -1471,25 +1489,15 @@ export class GestorPersonajes {
 
       this.tmpPos.set(p.pos.x, 0.95, p.pos.z);
       const dCam = camPos.distanceTo(this.tmpPos);
+      if (this.sombras && !p.esJugador) {
+        this.actualizarSombraPersonaje(p, modoMuestra || dCam <= 35);
+      }
       const intervalo = p.esJugador || modoMuestra || dCam < 35 ? 0 : dCam < 65 ? 1 / 15 : 1 / 10;
       p.acumDt += step;
       if (p.acumDt >= intervalo) {
         p.mixer.update(p.acumDt);
         p.acumDt = 0;
         animados++;
-      }
-    }
-
-    if (this.marcasExtra) {
-      const rombo = this.marcasExtra.getObjectByName("rombo_jugador");
-      if (rombo) {
-        if (reducedMotion()) {
-          rombo.position.y = 2.28;
-          rombo.rotation.y = 0;
-        } else {
-          rombo.position.y = 2.28 + Math.sin(this.tiempo * 3.2) * 0.09;
-          rombo.rotation.y = this.tiempo * 1.4;
-        }
       }
     }
 

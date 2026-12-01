@@ -191,7 +191,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.domElement.className = "pdk-canvas";
   renderer.domElement.style.touchAction = "none";
   contenedor.appendChild(renderer.domElement);
@@ -218,6 +218,75 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     miraActual: new THREE.Vector3(0, 1.48, 4),
     iniciada: false,
   };
+  interface CajaColisionCam {
+    minX: number;
+    maxX: number;
+    minZ: number;
+    maxZ: number;
+    maxY: number;
+  }
+  const cajasColisionCam: CajaColisionCam[] = [];
+  const recortarCamaraContraEdificios = (
+    ox: number,
+    oy: number,
+    oz: number,
+    cx: number,
+    cy: number,
+    cz: number,
+  ): [number, number, number] => {
+    const dx = cx - ox;
+    const dy = cy - oy;
+    const dz = cz - oz;
+    let tBest = 1.0;
+    for (let i = 0; i < cajasColisionCam.length; i++) {
+      const b = cajasColisionCam[i];
+      if (oy > b.maxY && cy > b.maxY) continue;
+      let tmin = 0.0;
+      let tmax = 1.0;
+      if (Math.abs(dx) < 1e-6) {
+        if (ox < b.minX || ox > b.maxX) continue;
+      } else {
+        const inv = 1 / dx;
+        let t1 = (b.minX - ox) * inv;
+        let t2 = (b.maxX - ox) * inv;
+        if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+        tmin = Math.max(tmin, t1);
+        tmax = Math.min(tmax, t2);
+        if (tmin > tmax) continue;
+      }
+      if (Math.abs(dy) < 1e-6) {
+        if (oy < 0 || oy > b.maxY) continue;
+      } else {
+        const inv = 1 / dy;
+        let t1 = (0 - oy) * inv;
+        let t2 = (b.maxY - oy) * inv;
+        if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+        tmin = Math.max(tmin, t1);
+        tmax = Math.min(tmax, t2);
+        if (tmin > tmax) continue;
+      }
+      if (Math.abs(dz) < 1e-6) {
+        if (oz < b.minZ || oz > b.maxZ) continue;
+      } else {
+        const inv = 1 / dz;
+        let t1 = (b.minZ - oz) * inv;
+        let t2 = (b.maxZ - oz) * inv;
+        if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+        tmin = Math.max(tmin, t1);
+        tmax = Math.min(tmax, t2);
+        if (tmin > tmax) continue;
+      }
+      if (tmax >= 0.05 && tmin > 0.04 && tmin < tBest) {
+        tBest = tmin;
+      }
+    }
+    if (tBest < 1.0) {
+      const tSafe = Math.max(0.24, tBest - 0.05);
+      return [ox + dx * tSafe, Math.max(1.15, oy + dy * tSafe), oz + dz * tSafe];
+    }
+    return [cx, cy, cz];
+  };
+
   const actualizarCamara = (dt = 0.016) => {
     if (modoAPie) {
       const av = (interiorActivo ? interiorActivo.personajes : personajes).avatar.pos;
@@ -228,6 +297,19 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
         !!interiorActivo,
         interiorActivo?.limites,
       );
+      if (!interiorActivo && cajasColisionCam.length) {
+        const [rx, ry, rz] = recortarCamaraContraEdificios(
+          av.x,
+          1.52,
+          av.z,
+          dest.pos[0],
+          dest.pos[1],
+          dest.pos[2],
+        );
+        dest.pos[0] = rx;
+        dest.pos[1] = ry;
+        dest.pos[2] = rz;
+      }
       if (!camAPie.iniciada || reducedMotion()) {
         camAPie.posActual.set(dest.pos[0], dest.pos[1], dest.pos[2]);
         camAPie.miraActual.set(dest.mira[0], dest.mira[1], dest.mira[2]);
@@ -248,12 +330,22 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     const d = camState.distancia;
     const h = d * Math.sin(camState.inclinacion);
     const r = d * Math.cos(camState.inclinacion);
-    camera.position.set(
-      camState.objetivo.x + r * Math.sin(camState.azimut),
-      h,
-      camState.objetivo.z + r * Math.cos(camState.azimut),
-    );
-    camera.lookAt(camState.objetivo.x, interiorActivo ? 1.0 : 2.6, camState.objetivo.z);
+    let cx = camState.objetivo.x + r * Math.sin(camState.azimut);
+    let cy = h;
+    let cz = camState.objetivo.z + r * Math.cos(camState.azimut);
+    const lookY = interiorActivo ? 1.0 : 2.6;
+    if (!interiorActivo && cajasColisionCam.length) {
+      [cx, cy, cz] = recortarCamaraContraEdificios(
+        camState.objetivo.x,
+        lookY,
+        camState.objetivo.z,
+        cx,
+        cy,
+        cz,
+      );
+    }
+    camera.position.set(cx, cy, cz);
+    camera.lookAt(camState.objetivo.x, lookY, camState.objetivo.z);
   };
 
   // 3. Iluminación (cielo + sol direccional + HDR opcional en q1/q2)
@@ -312,9 +404,45 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   suelo.name = "paddock_suelo";
   scene.add(suelo);
 
-  // Perímetro discreto en 1 solo InstancedMesh (1 draw call para los 4 muros)
+  // Perímetro discreto en 1 solo InstancedMesh (1 draw call para los 4 muros) con textura sutil de hormigón/panelado
+  let texMuro: THREE.CanvasTexture | null = null;
+  if (typeof document !== "undefined") {
+    const cvM = document.createElement("canvas");
+    cvM.width = 128;
+    cvM.height = 64;
+    const ctxM = cvM.getContext("2d");
+    if (ctxM) {
+      ctxM.fillStyle = "#c8cdd4";
+      ctxM.fillRect(0, 0, 128, 64);
+      for (let i = 0; i < 420; i++) {
+        const px = (i * 53) % 128;
+        const py = (i * 29) % 64;
+        ctxM.fillStyle = i % 2 ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.06)";
+        ctxM.fillRect(px, py, 2, 2);
+      }
+      ctxM.strokeStyle = "rgba(0,0,0,0.16)";
+      ctxM.lineWidth = 1;
+      for (let x = 0; x < 128; x += 32) {
+        ctxM.beginPath(); ctxM.moveTo(x + 0.5, 0); ctxM.lineTo(x + 0.5, 64); ctxM.stroke();
+      }
+      ctxM.fillStyle = "rgba(0,0,0,0.12)";
+      ctxM.fillRect(0, 56, 128, 8);
+      ctxM.fillStyle = "rgba(255,255,255,0.14)";
+      ctxM.fillRect(0, 0, 128, 3);
+      texMuro = new THREE.CanvasTexture(cvM);
+      texMuro.wrapS = THREE.RepeatWrapping;
+      texMuro.wrapT = THREE.ClampToEdgeWrapping;
+      texMuro.repeat.set(36, 1);
+      texMuro.colorSpace = THREE.SRGBColorSpace;
+    }
+  }
   const muroGeo = new THREE.BoxGeometry(1, 1, 1);
-  const muroMat = new THREE.MeshStandardMaterial({ color: perfilBioma.bordeColor, roughness: 0.82 });
+  const muroMat = new THREE.MeshStandardMaterial({
+    color: perfilBioma.bordeColor,
+    map: texMuro,
+    roughness: 0.84,
+    metalness: 0.06,
+  });
   const muros = new THREE.InstancedMesh(muroGeo, muroMat, 4);
   muros.receiveShadow = true;
   const muroDummy = new THREE.Object3D();
@@ -374,6 +502,34 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
 
   const plano = construirPlanoRecinto(equipos, equipoJugador, opts.ordenConstructores);
   bloquearRecintoEnRejilla(rejilla, plano);
+  // Precalcular AABBs de edificios altos para colisión de cámara orbital y modo a pie
+  for (const item of plano.colocaciones) {
+    const [lo, hi] = item.cajaFallback;
+    if (hi[1] <= 1.8) continue;
+    const c = Math.cos(item.rotY);
+    const s = Math.sin(item.rotY);
+    const xs = [lo[0], hi[0]];
+    const zs = [lo[2], hi[2]];
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (const lx of xs) {
+      for (const lz of zs) {
+        const wx = item.x + lx * c + lz * s;
+        const wz = item.z - lx * s + lz * c;
+        if (wx < minX) minX = wx;
+        if (wx > maxX) maxX = wx;
+        if (wz < minZ) minZ = wz;
+        if (wz > maxZ) maxZ = wz;
+      }
+    }
+    const margen = 0.55;
+    cajasColisionCam.push({
+      minX: minX - margen,
+      maxX: maxX + margen,
+      minZ: minZ - margen,
+      maxZ: maxZ + margen,
+      maxY: hi[1] + 0.4,
+    });
+  }
 
   let recinto: RecintoMontado | null = null;
   const piezasTotal = plano.colocaciones.length;
@@ -616,9 +772,14 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     const sinMov = reducedMotion();
     if (!sinMov) fadeEl.classList.add("on");
 
+    const MAX_INTERIORES_CACHE = 2;
     const fadeP = sinMov ? Promise.resolve() : esperarMs(220);
     let montado = interioresCache.get(id) ?? null;
-    if (!montado) {
+    if (montado) {
+      // Refrescar orden LRU al volver a entrar
+      interioresCache.delete(id);
+      interioresCache.set(id, montado);
+    } else {
       montado = await montarInterior3D({
         id,
         equipoJugador: miEquipo,
@@ -629,7 +790,22 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
         desde,
         estaVivo: () => vivo,
       });
-      if (montado && vivo) interioresCache.set(id, montado);
+      if (montado && vivo) {
+        interioresCache.set(id, montado);
+        // Desalojar LRU si se supera el límite de salas en VRAM móvil
+        while (interioresCache.size > MAX_INTERIORES_CACHE) {
+          let desalojado = false;
+          for (const [claveAnt, salaAnt] of interioresCache.entries()) {
+            if (claveAnt !== id && claveAnt !== interiorActivo?.id) {
+              interioresCache.delete(claveAnt);
+              salaAnt.dispose();
+              desalojado = true;
+              break;
+            }
+          }
+          if (!desalojado) break;
+        }
+      }
     }
     await fadeP;
 
@@ -961,6 +1137,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   const frustum = new THREE.Frustum();
   const projScreen = new THREE.Matrix4();
   const dts: number[] = [];
+  let tiempoBajoFps = 0;
   let prevT = performance.now();
   let lastReport = prevT;
   let raf = 0;
@@ -990,6 +1167,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     sueloGeo.dispose();
     sueloMat.dispose();
     texSuelo.dispose();
+    texMuro?.dispose();
     muroGeo.dispose();
     muroMat.dispose();
     destAro.geometry.dispose();
@@ -1126,11 +1304,15 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
         }
       }
     } else {
-      // Centrar el volumen de sombras cerca de la cámara siguiendo la dirección solar real de la hora local
+      // Centrar el volumen de sombras cerca de la cámara con texel-snapping para evitar shadow shimmering
       if (sol.castShadow) {
         const [sx, sy, sz] = entorno.luz.solPos;
-        sol.target.position.set(camState.objetivo.x, 0, camState.objetivo.z);
-        sol.position.set(camState.objetivo.x + sx, sy, camState.objetivo.z + sz);
+        const mapSize = sol.shadow.mapSize.width || 1024;
+        const texel = (2 * sLim) / mapSize;
+        const snapX = Math.round(camState.objetivo.x / texel) * texel;
+        const snapZ = Math.round(camState.objetivo.z / texel) * texel;
+        sol.target.position.set(snapX, 0, snapZ);
+        sol.position.set(snapX + sx, sy, snapZ + sz);
       }
       entorno.actualizar(dt, camState.objetivo, now);
       personajes.actualizar(dt, camera, frustum, modoMuestra);
@@ -1153,6 +1335,29 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     }
 
     renderer.render(interiorActivo ? interiorActivo.scene : scene, camera);
+
+    // Auto-degradación de calidad si fpsMedio < 28 durante 3 s consecutivos (presupuesto PWA móvil)
+    if (dts.length >= 30 && calidad > 0) {
+      let sumFps = 0;
+      for (let i = 0; i < dts.length; i++) sumFps += dts[i];
+      const fpsMedioAct = dts.length / Math.max(0.001, sumFps);
+      if (fpsMedioAct < 28) {
+        tiempoBajoFps += dt;
+        if (tiempoBajoFps >= 3.0) {
+          tiempoBajoFps = 0;
+          dts.length = 0;
+          const nuevaQ = (calidad - 1) as CalidadPaddock;
+          aplicarCalidad(nuevaQ);
+          const topeGente = nuevaQ === 1 ? 25 : 12;
+          if (!modoMuestra && cantidad > topeGente) {
+            cantidad = topeGente;
+            personajes.fijarCantidad(cantidad);
+          }
+        }
+      } else {
+        tiempoBajoFps = 0;
+      }
+    }
 
     if (opts.onMetricas && now - lastReport >= 250) {
       lastReport = now;

@@ -582,6 +582,24 @@ export async function abrirMercado3D(opts: OpcionesMercado3D): Promise<() => voi
       color: colorDe(c), x: s.x, y: 0, z: s.z, destacado: !!c.tanteo, alTocar: () => tarjetaCandidato(c),
     });
   }
+  // Garantizar al menos 3 agentes/directivos en el salón del mercado aunque la lista de candidatos venga vacía
+  if (puestos.length < 3) {
+    const ocupados = new Set(puestos.map((p) => p.s.nombre));
+    const respaldo: { nombre: string; rol: RolPersonaje; anim: AnimacionPersonaje; color: string }[] = [
+      { nombre: "SITIO_sentado_1", rol: "vip", anim: "sentado_hablar", color: "#2b3240" },
+      { nombre: "SITIO_sentado_5", rol: "jefe", anim: "sentado", color: "#1e3a5f" },
+      { nombre: "SITIO_de_pie_2", rol: "vip", anim: "parado", color: "#3b2f2f" },
+    ];
+    for (const r of respaldo) {
+      if (puestos.length >= 4) break;
+      if (ocupados.has(r.nombre)) continue;
+      const s = sitio.get(r.nombre);
+      if (s) {
+        puestos.push({ s, rol: r.rol, anim: r.anim, color: r.color, color2: "#e2e6ee" });
+        ocupados.add(r.nombre);
+      }
+    }
+  }
   montado.personajes.colocarEnSitios(puestos.map((p, i) => ({
     x: p.s.x, y: p.s.y, z: p.s.z, yaw: p.s.yaw, rol: p.rol, animacion: p.anim, color: p.color, color2: p.color2 ?? "#f4f4f4",
     genero: i % 4 === 3 ? "mujer" : "hombre",

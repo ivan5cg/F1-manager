@@ -631,15 +631,298 @@ def sha12(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()[:12]
 
 
+def _load_glb(path: Path) -> tuple[dict[str, Any], bytes]:
+    data = path.read_bytes()
+    c0_len, _ = struct.unpack_from("<II", data, 12)
+    gltf = json.loads(data[20 : 20 + c0_len].decode("utf-8"))
+    blob = data[20 + c0_len + 8 :]
+    return gltf, blob
+
+
+def _qnorm(q: np.ndarray) -> np.ndarray:
+    n = np.linalg.norm(q, axis=-1, keepdims=True)
+    return np.where(n > 1e-8, q / n, np.array([0.0, 0.0, 0.0, 1.0], dtype=np.float32))
+
+
+def _qslerp(q0: np.ndarray, q1: np.ndarray, t: float) -> np.ndarray:
+    """SLERP vectorizado para cuaterniones [x, y, z, w]."""
+    q0 = _qnorm(q0.astype(np.float64))
+    q1 = _qnorm(q1.astype(np.float64))
+    dot = np.sum(q0 * q1, axis=-1, keepdims=True)
+    q1 = np.where(dot < 0.0, -q1, q1)
+    dot = np.clip(np.abs(dot), 0.0, 1.0)
+    theta = np.arccos(dot)
+    sin_t = np.sin(theta)
+    w0 = np.where(sin_t > 1e-5, np.sin((1.0 - t) * theta) / np.where(sin_t > 1e-5, sin_t, 1.0), 1.0 - t)
+    w1 = np.where(sin_t > 1e-5, np.sin(t * theta) / np.where(sin_t > 1e-5, sin_t, 1.0), t)
+    return _qnorm(w0 * q0 + w1 * q1).astype(np.float32)
+
+
+def _qmul(q1: np.ndarray, q2: np.ndarray) -> np.ndarray:
+    x1, y1, z1, w1 = q1[..., 0], q1[..., 1], q1[..., 2], q1[..., 3]
+    x2, y2, z2, w2 = q2[..., 0], q2[..., 1], q2[..., 2], q2[..., 3]
+    return np.stack(
+        [
+            w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2,
+            w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2,
+            w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2,
+            w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2,
+        ],
+        axis=-1,
+    )
+
+
+def _qfrom_axis_angle(axis: np.ndarray, angle: float) -> np.ndarray:
+    a = np.asarray(axis, dtype=np.float64)
+    a = a / (np.linalg.norm(a) + 1e-12)
+    s = np.sin(angle * 0.5)
+    c = np.cos(angle * 0.5)
+    return np.array([a[0] * s, a[1] * s, a[2] * s, c], dtype=np.float64)
+
+
+def _recompute_normals(pos: np.ndarray, idx: np.ndarray) -> np.ndarray:
+    tris = idx.reshape(-1, 3)
+    v0 = pos[tris[:, 0]]
+    v1 = pos[tris[:, 1]]
+    v2 = pos[tris[:, 2]]
+    fn = np.cross(v1 - v0, v2 - v0)
+    nor = np.zeros_like(pos, dtype=np.float64)
+    np.add.at(nor, tris[:, 0], fn)
+    np.add.at(nor, tris[:, 1], fn)
+    np.add.at(nor, tris[:, 2], fn)
+    lens = np.linalg.norm(nor, axis=1, keepdims=True)
+    nor = np.where(lens > 1e-8, nor / np.where(lens > 1e-8, lens, 1.0), np.array([0.0, 1.0, 0.0]))
+    return nor.astype(np.float32)
+
+
+def _suavizar_silueta_hombre(pos: np.ndarray, idx: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Estrecha hombros/dorsales y rectifica cintura en V del cuerpo masculino para aspecto de ropa natural."""
+    p = pos.astype(np.float64).copy()
+    x, y, z = p[:, 0], p[:, 1], p[:, 2]
+
+    # 1) Estrechar hombros y caja torácica alta (y en [1.18, 1.60], pico en 1.42)
+    w_chest = np.exp(-0.5 * ((y - 1.42) / 0.11) ** 2) * np.clip((y - 1.16) / 0.10, 0.0, 1.0) * np.clip((1.62 - y) / 0.08, 0.0, 1.0)
+    torso_lim = 0.24
+    in_torso = np.abs(x) <= torso_lim
+    shrink = 0.11 * w_chest
+    x_new = np.where(
+        in_torso,
+        x * (1.0 - shrink),
+        x - np.sign(x) * torso_lim * shrink,
+    )
+    # Suavizar volumen pectoral frontal/trasero
+    z_new = np.where(in_torso, z * (1.0 - 0.05 * w_chest), z)
+
+    # 2) Rectificar cintura demasiado estrecha (y en [0.98, 1.24], pico en 1.11) para corte de polo/chaqueta
+    w_waist = np.exp(-0.5 * ((y - 1.11) / 0.085) ** 2) * np.clip((0.21 - np.abs(x)) / 0.05, 0.0, 1.0)
+    x_new = x_new * (1.0 + 0.085 * w_waist)
+    z_new = z_new * (1.0 + 0.055 * w_waist)
+
+    # 3) Afinar ligeramente muslos excesivamente gruesos (y en [0.55, 0.94])
+    w_thigh = np.exp(-0.5 * ((y - 0.74) / 0.13) ** 2) * np.clip((0.96 - y) / 0.06, 0.0, 1.0)
+    leg_cx = np.where(x >= 0.0, 0.105, -0.105)
+    x_new = leg_cx + (x_new - leg_cx) * (1.0 - 0.065 * w_thigh)
+    z_new = z_new * (1.0 - 0.05 * w_thigh)
+
+    p[:, 0] = x_new
+    p[:, 2] = z_new
+    p32 = p.astype(np.float32)
+    return p32, _recompute_normals(p32, idx)
+
+
+def _suavizar_bordes_uv_cuerpo(pos: np.ndarray, uv: np.ndarray, idx: np.ndarray) -> np.ndarray:
+    """Alisa los cortes de sierra en hombros/cuello alineando la transición de zona a curvas suaves por altura."""
+    uv_out = uv.astype(np.float32).copy()
+    n_zonas = len(ZONAS_PALETA)
+    tris = idx.reshape(-1, 3)
+    tri_c = pos[tris].mean(axis=1)
+    tri_u = uv_out[tris[:, 0], 0]
+    tri_z = np.clip(np.round(tri_u * n_zonas - 0.5).astype(np.int32), 0, n_zonas - 1)
+
+    z_piel = ZONA_INDEX["PIEL"]
+    z_eq1 = ZONA_INDEX["EQUIPO"]
+    z_eq2 = ZONA_INDEX["EQUIPO_2"]
+
+    # Detectar altura media de cuello y hombros en el cuerpo actual
+    mask_torso_alto = (tri_c[:, 1] > 1.25) & (tri_c[:, 1] < 1.62) & (np.abs(tri_c[:, 0]) < 0.28)
+    if not np.any(mask_torso_alto):
+        return uv_out
+
+    y_cuello = 1.505
+    y_hombro = 1.405
+
+    # Reasignar triángulos en la franja cuello/hombro según curva suave de collarín
+    for ti in np.where(mask_torso_alto)[0]:
+        z_cur = int(tri_z[ti])
+        if z_cur not in (z_piel, z_eq1, z_eq2):
+            continue
+        cx, cy, cz = float(tri_c[ti, 0]), float(tri_c[ti, 1]), float(tri_c[ti, 2])
+        # Curva suave del escote (ligeramente más bajo en el frente +z)
+        cuello_y = y_cuello - 0.018 * max(0.0, cz / 0.10) + 0.04 * (abs(cx) / 0.14) ** 2
+        if cy > cuello_y and abs(cx) < 0.125:
+            nz = z_piel
+        elif cy > y_hombro - 0.03 * (abs(cx) / 0.24):
+            nz = z_eq2
+        else:
+            nz = z_eq1
+        if nz != z_cur:
+            u_new = (nz + 0.5) / n_zonas
+            uv_out[tris[ti], 0] = u_new
+    return uv_out
+
+
+def refinar_cuerpo_glb(path: Path, es_hombre: bool) -> dict[str, Any]:
+    """Refina in-place un cuerpo_*.glb (silueta más natural en hombre y costuras UV limpias)."""
+    gltf, blob = _load_glb(path)
+    prim = gltf["meshes"][0]["primitives"][0]
+    attrs = prim["attributes"]
+
+    pos = read_accessor(gltf, blob, attrs["POSITION"]).astype(np.float32)
+    nor = read_accessor(gltf, blob, attrs["NORMAL"]).astype(np.float32)
+    uv = read_accessor(gltf, blob, attrs["TEXCOORD_0"]).astype(np.float32)
+    joints = read_accessor(gltf, blob, attrs["JOINTS_0"]).astype(np.uint8)
+    weights = read_accessor(gltf, blob, attrs["WEIGHTS_0"]).astype(np.float32)
+    idx = read_accessor(gltf, blob, prim["indices"]).astype(np.uint16)
+    ibms = read_accessor(gltf, blob, gltf["skins"][0]["inverseBindMatrices"]).astype(np.float32)
+
+    if es_hombre:
+        pos, nor = _suavizar_silueta_hombre(pos, idx)
+    uv = _suavizar_bordes_uv_cuerpo(pos, uv, idx)
+
+    bb = BinBuilder()
+    attrs["POSITION"] = bb.add_accessor(pos, 5126, "VEC3", target=34962, with_minmax=True)
+    attrs["NORMAL"] = bb.add_accessor(nor, 5126, "VEC3", target=34962)
+    attrs["TEXCOORD_0"] = bb.add_accessor(uv, 5126, "VEC2", target=34962)
+    attrs["JOINTS_0"] = bb.add_accessor(joints, 5121, "VEC4", target=34962)
+    attrs["WEIGHTS_0"] = bb.add_accessor(weights, 5126, "VEC4", target=34962)
+    prim["indices"] = bb.add_accessor(idx, 5123, "SCALAR", target=34963, with_minmax=True)
+    gltf["skins"][0]["inverseBindMatrices"] = bb.add_accessor(ibms, 5126, "MAT4")
+
+    gltf["buffers"] = [{"byteLength": len(bb.buf)}]
+    gltf["bufferViews"] = bb.buffer_views
+    gltf["accessors"] = bb.accessors
+    nbytes = write_glb(path, gltf, bytes(bb.buf))
+    return {"kb": round(nbytes / 1024, 1), "hash": sha12(path)}
+
+
+def refinar_animaciones_glb(path: Path) -> dict[str, Any]:
+    """Suaviza el clip `parado` en animaciones.glb hacia una postura relajada de paddock."""
+    gltf, blob = _load_glb(path)
+
+    # Extraer pose_t como referencia neutra de piernas/caderas erguidas
+    tpose_vals: dict[tuple[str, str], np.ndarray] = {}
+    for anim in gltf.get("animations", []):
+        if anim.get("name") == "pose_t":
+            for ch in anim["channels"]:
+                jn = gltf["nodes"][ch["target"]["node"]]["name"]
+                p = ch["target"]["path"]
+                v = read_accessor(gltf, blob, anim["samplers"][ch["sampler"]]["output"]).astype(np.float32)
+                tpose_vals[(jn, p)] = v[0]
+            break
+
+    # Pesos de mezcla hacia postura erguida/relajada (0 = original parado, 1 = pose_t)
+    blend_pose_t = {
+        ("DEF-hips", "translation"): 0.80,
+        ("DEF-hips", "rotation"): 0.78,
+        ("DEF-thigh.L", "rotation"): 0.82,
+        ("DEF-thigh.R", "rotation"): 0.82,
+        ("DEF-shin.L", "rotation"): 0.85,
+        ("DEF-shin.R", "rotation"): 0.85,
+        ("DEF-foot.L", "rotation"): 0.82,
+        ("DEF-foot.R", "rotation"): 0.82,
+        ("DEF-toe.L", "rotation"): 0.85,
+        ("DEF-toe.R", "rotation"): 0.85,
+        ("DEF-spine.001", "rotation"): 0.45,
+        ("DEF-spine.002", "rotation"): 0.45,
+        ("DEF-spine.003", "rotation"): 0.35,
+    }
+
+    # Relajar brazos acercándolos al costado (rotación local en upper_arm y codo relajado)
+    arm_relax_L = _qfrom_axis_angle([0.0, 0.0, 1.0], -0.24)
+    arm_relax_R = _qfrom_axis_angle([0.0, 0.0, 1.0], 0.24)
+    forearm_relax = _qfrom_axis_angle([1.0, 0.0, 0.0], -0.14)
+
+    bb = BinBuilder()
+    animations_out = []
+    clips_info: dict[str, float] = {}
+
+    for anim in gltf.get("animations", []):
+        name = anim["name"]
+        channels_out = []
+        samplers_out = []
+        dur = 0.0
+
+        for ch in anim["channels"]:
+            t_node = ch["target"]["node"]
+            p = ch["target"]["path"]
+            jn = gltf["nodes"][t_node]["name"]
+            smp = anim["samplers"][ch["sampler"]]
+            times = read_accessor(gltf, blob, smp["input"]).astype(np.float32)
+            vals = read_accessor(gltf, blob, smp["output"]).astype(np.float32)
+            if times.size > 0:
+                dur = max(dur, float(times[-1]))
+
+            if name == "parado":
+                key = (jn, p)
+                if key in blend_pose_t and key in tpose_vals:
+                    w = blend_pose_t[key]
+                    ref = np.broadcast_to(tpose_vals[key], vals.shape)
+                    if p == "rotation":
+                        vals = _qslerp(vals, ref, w)
+                    else:
+                        vals = ((1.0 - w) * vals + w * ref).astype(np.float32)
+                if p == "rotation":
+                    if jn == "DEF-upper_arm.L":
+                        vals = _qnorm(_qmul(vals.astype(np.float64), arm_relax_L)).astype(np.float32)
+                    elif jn == "DEF-upper_arm.R":
+                        vals = _qnorm(_qmul(vals.astype(np.float64), arm_relax_R)).astype(np.float32)
+                    elif jn in ("DEF-forearm.L", "DEF-forearm.R"):
+                        vals = _qnorm(_qmul(vals.astype(np.float64), forearm_relax)).astype(np.float32)
+
+            acc_t = bb.add_accessor(times, 5126, "SCALAR", with_minmax=True)
+            vtype = "VEC4" if p == "rotation" else "VEC3"
+            acc_v = bb.add_accessor(vals, 5126, vtype)
+            s_idx = len(samplers_out)
+            samplers_out.append({"input": acc_t, "interpolation": smp.get("interpolation", "LINEAR"), "output": acc_v})
+            channels_out.append({"sampler": s_idx, "target": {"node": t_node, "path": p}})
+
+        animations_out.append({"name": name, "channels": channels_out, "samplers": samplers_out})
+        clips_info[name] = round(dur, 2)
+
+    gltf["animations"] = animations_out
+    gltf["buffers"] = [{"byteLength": len(bb.buf)}]
+    gltf["bufferViews"] = bb.buffer_views
+    gltf["accessors"] = bb.accessors
+    nbytes = write_glb(path, gltf, bytes(bb.buf))
+    return {"kb": round(nbytes / 1024, 1), "hash": sha12(path), "clips": clips_info}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="Prepara personajes y animaciones CC0 de Quaternius para el paddock.")
-    ap.add_argument("--ubc", required=True, help="Ruta a Universal Base Characters[Standard].zip")
-    ap.add_argument("--ual", required=True, help="Ruta a universal_animation_librarystandard.zip")
+    ap.add_argument("--ubc", help="Ruta a Universal Base Characters[Standard].zip")
+    ap.add_argument("--ual", help="Ruta a universal_animation_librarystandard.zip")
+    ap.add_argument("--refinar", action="store_true", help="Refina in-place los GLB ya generados en --out")
     ap.add_argument("--out", default="public/assets/paddock/personajes", help="Carpeta de salida")
     args = ap.parse_args()
 
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
+
+    if args.refinar:
+        man_path = out_dir / "manifest.json"
+        manifest = json.loads(man_path.read_text(encoding="utf-8"))
+        h_ref = refinar_cuerpo_glb(out_dir / "cuerpo_hombre.glb", es_hombre=True)
+        m_ref = refinar_cuerpo_glb(out_dir / "cuerpo_mujer.glb", es_hombre=False)
+        a_ref = refinar_animaciones_glb(out_dir / "animaciones.glb")
+        manifest["cuerpos"]["hombre"].update(h_ref)
+        manifest["cuerpos"]["mujer"].update(m_ref)
+        manifest["animaciones"].update(a_ref)
+        man_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        print(f"Refinado in-place en {out_dir}: hombre={h_ref['hash']}, mujer={m_ref['hash']}, anims={a_ref['hash']}")
+        return
+
+    if not args.ubc or not args.ual:
+        ap.error("Se requiere --ubc y --ual (o bien --refinar para refinar los GLB existentes).")
 
     with zipfile.ZipFile(args.ubc) as z_ubc, zipfile.ZipFile(args.ual) as z_ual:
         hombre_info, head_ibm_m = build_body_glb(z_ubc, "Superhero_Male_FullBody", out_dir / "cuerpo_hombre.glb")
@@ -647,10 +930,10 @@ def main() -> None:
         pelos_info = build_hairs_glb(z_ubc, head_ibm_m, out_dir / "pelos.glb")
         anims_info = build_anims_glb(z_ual, out_dir / "animaciones.glb")
 
-    hombre_info["hash"] = sha12(out_dir / "cuerpo_hombre.glb")
-    mujer_info["hash"] = sha12(out_dir / "cuerpo_mujer.glb")
+    hombre_info.update(refinar_cuerpo_glb(out_dir / "cuerpo_hombre.glb", es_hombre=True))
+    mujer_info.update(refinar_cuerpo_glb(out_dir / "cuerpo_mujer.glb", es_hombre=False))
     pelos_info["hash"] = sha12(out_dir / "pelos.glb")
-    anims_info["hash"] = sha12(out_dir / "animaciones.glb")
+    anims_info.update(refinar_animaciones_glb(out_dir / "animaciones.glb"))
 
     manifest = {
         "version": 1,

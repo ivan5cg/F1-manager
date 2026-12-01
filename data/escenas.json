@@ -16,9 +16,9 @@
       "camara": {
         "objetivo": [
           0,
-          0
+          1.2
         ],
-        "distancia": 30,
+        "distancia": 32,
         "minDist": 10,
         "maxDist": 46,
         "azimut": 0,
@@ -278,13 +278,13 @@
       "camara": {
         "objetivo": [
           0,
-          -1.5
+          -0.2
         ],
-        "distancia": 21,
+        "distancia": 23,
         "minDist": 8,
         "maxDist": 34,
         "azimut": 0,
-        "inclinacion": 0.72
+        "inclinacion": 0.74
       },
       "maxNpcsPorCalidad": [
         8,

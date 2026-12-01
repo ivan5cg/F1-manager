@@ -1,18 +1,19 @@
 # Plan de Mejoras — Paddock 3D
 
+> **Estado**: ✅ **Completado** (las 4 fases implementadas y verificadas con `tsc --noEmit`, `vite build` y 89/89 tests).
 > Documento generado tras auditoría visual en **VIVO** (`calidad = 2`, exterior, `modo=apie`, `muestra=jefes`, `noche+lluvia`, 6 interiores y 3 escenas especiales) y análisis técnico de `src/paddock/*` y `public/assets/paddock/`.
 
 ---
 
-## 1. Personajes: Rombo tipo Sim, Cuerpos y Postura
+## 1. Personajes: Rombo tipo Sim, Cuerpos y Postura ✅
 
-### 1.1 Quitar el rombo de la cabeza (`rombo_jugador`)
+### 1.1 Quitar el rombo de la cabeza (`rombo_jugador`) ✅
 - **Estado actual**: `crearMarcaJugador()` (`src/paddock/personajes.ts:560-580`) crea un anillo dorado en el suelo (`anillo_jugador`) y un octaedro flotante sobre la cabeza (`rombo_jugador`, `y = 2.28`), animado en `personajes.ts:973` y `personajes.ts:1484`.
 - **Qué hacer**:
   - Eliminar `rombo` de `crearMarcaJugador()` y dejar únicamente `anillo_jugador` en el suelo (o un indicador sutil en el suelo), mucho más sobrio y acorde a un juego de gestión F1.
   - Limpiar las referencias a `getObjectByName("rombo_jugador")` en `personajes.ts:973` y `personajes.ts:1484`.
 
-### 1.2 Cuerpos "super musculados" y postura de "a punto de salir a correr"
+### 1.2 Cuerpos "super musculados" y postura de "a punto de salir a correr" ✅
 - **Por qué ocurre**:
   1. **Malla base Quaternius** (`public/assets/paddock/personajes/hombre.glb` y `mujer.glb`, procesados por `scripts/prepara_personajes.py`): tienen silueta estilizada con hombros/dorsales muy anchos, cintura estrecha y piernas gruesas, además de una textura UV de 8 zonas con cortes duros que refuerza el aspecto de "traje ceñido".
   2. **Escala `ancha` en `ESCALA_COMPLEXION`** (`src/paddock/jefes.ts:50-55`): `[1.13, 0.98, 1.1]` ensancha todavía más los hombros.
@@ -27,7 +28,7 @@
 
 ---
 
-## 2. Bugs Críticos en Exterior (`entorno.ts`, `escena.ts`, `modoApie.ts`)
+## 2. Bugs Críticos en Exterior (`entorno.ts`, `escena.ts`, `modoApie.ts`) ✅
 
 1. **Suelo quemado/blanco cegador de noche con lluvia (`singapur` noche + lluvia)**:
    - **Causa**: En `src/paddock/entorno.ts:1012-1022`, las `PointLight` de focos se ponen a `pt.intensity = 95` mientras el suelo mojado baja `sueloMat.roughness` a `~0.18` y sube `envMapIntensity = 1.85` sobre un color base claro (`0xb2bcc9`). Los charcos (`instCharcos`, `entorno.ts:904-919`) son `CircleGeometry` planos de borde duro.
@@ -43,7 +44,7 @@
 
 ---
 
-## 3. Interiores y Escenas Especiales (`interiores.ts`, `fueraTemporada.ts`)
+## 3. Interiores y Escenas Especiales (`interiores.ts`, `fueraTemporada.ts`) ✅
 
 ### Bugs transversales de interiores
 1. **Monitores y pantallas murales en negro**: En `garaje`, `hospitality_baja`, `oficina_tecnica`, `direccion_carrera`, `mercado` (TV y cuadros blancos) y `gala`/`presentacion` (paneles laterales grises).
@@ -61,7 +62,7 @@
 
 ---
 
-## 4. Optimización Técnica y Presupuesto PWA Móvil
+## 4. Optimización Técnica y Presupuesto PWA Móvil ✅
 
 1. **Auto-degradación de calidad (`escena.ts:1157-1180`)**: Si `fpsMedio < 28` durante 3 s consecutivos, bajar automáticamente `calidad` (`2 → 1 → 0`) y `cantidad` (`40 → 25 → 12`), igual que hace `lowerQuality()` en `map3d.ts:5454`.
 2. **Reducir `liveryTexture` en `garaje` (`interiores.ts:272`, `car3d.ts:285`)**: Pasar de `2048×2048` (~22.3 MB RGBA8) a `1024` o `512` en móvil/`q <= 1` (solo hay 2 coches en escena).
