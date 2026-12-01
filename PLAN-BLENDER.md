@@ -274,7 +274,7 @@ Plan original del bloque:
   - **noria de Suzuka** (patas en A, andén con marquesina y taquillas) y **Singapore Flyer** (patas a un lado con el eje en voladizo, terminal de tres plantas y cápsulas por fuera del aro). Cada una en dos piezas, la base y la rueda, para que gire solo la rueda.
 - `map3d.ts`:
   - el túnel, el puente y el hotel siguen por tramos en el `propBuilder`. `kitSpan` aprende a escalar a lo largo y en altura, a desplazarse y a darse la vuelta (bocas y estribos del final). Las alturas (túnel, pilas y cubierta) siguen las de cada circuito;
-  - las norias sustituyen a la forma provisional del monumento. `trackKit.ts` anima la rueda: antes giraba toda la noria alrededor del suelo, pero nunca llegaba a pasar porque no había modelo `.glb`;
+  - las norias sustituyen a sus monumentos (`landmarks/suzuka/noria.glb` y `singapur/singapore_flyer.glb`, que ya no se cargan). `trackKit.ts` anima solo la rueda; antes giraba el `.glb` entero alrededor de su base, así que la noria se iba tumbando durante la sesión;
   - si no llegan las piezas, sale lo de siempre.
 - Material de fábrica nuevo `PIEDRA` (caliza clara). Excepciones del origen nuevas en el contrato: `eje` (las ruedas) y `calzada` (lo que cuelga bajo el puente).
 - **Coste:** las mismas llamadas de dibujo en el túnel, el puente y el hotel. Cada noria pasa de una malla a dos.
