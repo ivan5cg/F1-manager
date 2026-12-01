@@ -9,6 +9,7 @@ export type LandmarkShape =
   | "sail_tower"
   | "sands"
   | "sphere"
+  | "geodesic"
   | "lattice_tower"
   | "flames"
   | "castle_tower"
@@ -55,7 +56,10 @@ export interface LandmarkSpec {
 }
 
 export const LANDMARKS: Record<string, readonly LandmarkSpec[]> = {
-  melbourne: [],
+  melbourne: [
+    { id: "skyline_melbourne", nombre: "Skyline de Melbourne", sFrac: 0.48, side: -1, dist: 185, height: 118, shape: "sands", color: 0x6e859c, accent: 0xcfd9e4, glow: 0xffe8b0, prompt: "Stylized low-poly Melbourne CBD glass skyscraper skyline seen across Albert Park" },
+    { id: "pabellon_albert_park", nombre: "Pabellón Albert Park", sFrac: 0.14, side: 1, dist: 74, height: 22, shape: "canopy", color: 0xeef2f5, accent: 0x1680b8, prompt: "Stylized low-poly lakeside white tensile pavilion at Albert Park Melbourne" },
+  ],
   shanghai: [
     { id: "loto_shanghai", nombre: "Pabellón del Loto", sFrac: 0.21, side: 1, dist: 96, height: 24, shape: "canopy", color: 0xebeef2, accent: 0xb82226, prompt: "Stylized low-poly lotus petal sculpted white race circuit grandstand canopy" },
   ],
@@ -69,7 +73,7 @@ export const LANDMARKS: Record<string, readonly LandmarkSpec[]> = {
     { id: "hard_rock_stadium", nombre: "Hard Rock Stadium", sFrac: 0.42, side: 1, dist: 92, closeTrack: true, height: 48, shape: "stadium", color: 0xeef2f5, accent: 0x1ea3c8, glow: 0x4de6ff, prompt: "Stylized low-poly Hard Rock Stadium Miami with open white roof canopy and four corner white cable-stayed spires" },
   ],
   montreal: [
-    { id: "biosfera", nombre: "Biosphère de Montreal", sFrac: 0.26, side: -1, dist: 64, closeTrack: true, height: 64, shape: "sphere", color: 0xbac4ce, accent: 0x627384, glow: 0x99d6ff, prompt: "Stylized low-poly Montreal Biosphere geodesic dome steel lattice sphere on concrete base" },
+    { id: "biosfera", nombre: "Biosphère de Montreal", sFrac: 0.26, side: -1, dist: 64, closeTrack: true, height: 64, shape: "geodesic", color: 0xc2ccd6, accent: 0x5d7082, glow: 0x99d6ff, prompt: "Stylized low-poly Montreal Biosphere geodesic dome steel lattice sphere on concrete base" },
   ],
   monaco: [
     { id: "casino_montecarlo", nombre: "Casino de Montecarlo", sFrac: 0.255, side: -1, dist: 46, closeTrack: true, plaza: true, height: 30, shape: "palace", color: 0xeadcc2, accent: 0x4c8a72, glow: 0xffd996, prompt: "Stylized low-poly Monte Carlo Casino Belle Epoque cream limestone palace with green copper domes and ornate facade" },
@@ -85,9 +89,15 @@ export const LANDMARKS: Record<string, readonly LandmarkSpec[]> = {
   silverstone: [
     { id: "the_wing", nombre: "The Wing Silverstone", sFrac: 0.01, side: 1, dist: 64, closeTrack: true, height: 26, shape: "wing_pavilion", color: 0xd0d6de, accent: 0x262a32, prompt: "Stylized low-poly Silverstone Wing pit complex with sharp angular silver metallic sawtooth roof" },
   ],
-  spa: [],
-  hungaroring: [],
-  zandvoort: [],
+  spa: [
+    { id: "chalet_eau_rouge", nombre: "Chalet de Eau Rouge", sFrac: 0.13, side: 1, dist: 58, closeTrack: true, height: 24, shape: "grand_hall", color: 0xe6e2da, accent: 0xc81e24, prompt: "Stylized low-poly Spa-Francorchamps Eau Rouge hilltop grandstand chalet in white, glass and crimson" },
+  ],
+  hungaroring: [
+    { id: "torre_hungaroring", nombre: "Torre de Control Hungaroring", sFrac: 0.03, side: 1, dist: 64, closeTrack: true, height: 34, shape: "tower", color: 0xebe8e0, accent: 0xc82228, prompt: "Stylized low-poly Hungaroring Budapest race control tower in white and red" },
+  ],
+  zandvoort: [
+    { id: "pabellon_dunas", nombre: "Pabellón de las Dunas", sFrac: 0.16, side: -1, dist: 72, height: 26, shape: "canopy", color: 0xf0ece4, accent: 0xf26b1d, prompt: "Stylized low-poly Zandvoort coastal dune race pavilion in white and Dutch orange" },
+  ],
   monza: [
     { id: "podio_monza", nombre: "Podio suspendido de Monza", sFrac: 0.015, side: 1, dist: 56, closeTrack: true, height: 22, shape: "wing_pavilion", color: 0xeceae4, accent: 0xc81e24, prompt: "Stylized low-poly Autodromo di Monza iconic cantilevered red and white podium structure" },
   ],
@@ -109,13 +119,21 @@ export const LANDMARKS: Record<string, readonly LandmarkSpec[]> = {
   mexico: [
     { id: "foro_sol", nombre: "Estadio Foro Sol", sFrac: 0.85, side: 1, dist: 54, closeTrack: true, height: 32, shape: "stadium", color: 0xdcd8d0, accent: 0x197d3a, glow: 0xffd26a, prompt: "Stylized low-poly Mexico City Foro Sol stadium bowl with concrete tiers and green red banners" },
   ],
-  interlagos: [],
+  interlagos: [
+    { id: "torre_interlagos", nombre: "Torre de Interlagos", sFrac: 0.04, side: 1, dist: 62, closeTrack: true, height: 32, shape: "tower", color: 0xeceae2, accent: 0x1a8f46, glow: 0xffd22b, prompt: "Stylized low-poly Interlagos Sao Paulo race control tower in white, green and yellow" },
+    { id: "skyline_saopaulo", nombre: "Skyline de São Paulo", sFrac: 0.52, side: -1, dist: 190, height: 112, shape: "sands", color: 0x768494, accent: 0xd0d6dc, glow: 0xffe09c, prompt: "Stylized low-poly Sao Paulo distant residential and office high-rise skyline behind Interlagos" },
+  ],
   lasvegas: [
     { id: "esfera", nombre: "The Sphere", sFrac: 0.34, side: 1, dist: 118, closeTrack: true, height: 96, shape: "sphere", color: 0x22d8ff, accent: 0xff2ea8, glow: 0xffd028, prompt: "Stylized low-poly Las Vegas MSG Sphere giant glowing LED exosphere arena with vibrant cyan and magenta patterns" },
     { id: "torre_paris", nombre: "Torre París Strip", sFrac: 0.68, side: -1, dist: 118, height: 118, shape: "lattice_tower", color: 0xd4a44a, accent: 0xffd24c, glow: 0xffc438, prompt: "Stylized low-poly Paris Las Vegas illuminated golden Eiffel lattice tower replica at night" },
   ],
-  lusail: [],
-  yasmarina: [],
+  lusail: [
+    { id: "pabellon_lusail", nombre: "Torre VIP de Lusail", sFrac: 0.04, side: 1, dist: 68, closeTrack: true, height: 46, shape: "sail_tower", color: 0xf0ece6, accent: 0x7a123e, glow: 0xffe2a8, prompt: "Stylized low-poly Lusail International Circuit Qatar VIP hospitality tower in white and maroon illuminated at night" },
+  ],
+  yasmarina: [
+    { id: "hotel_w_yas", nombre: "Hotel W Abu Dhabi", sFrac: 0.72, side: 1, dist: 58, closeTrack: true, height: 36, shape: "arch_hotel", color: 0xdce4ee, accent: 0x2084cc, glow: 0x6c5cff, prompt: "Stylized low-poly W Abu Dhabi Yas Marina hotel with illuminated LED grid shell canopy at night" },
+    { id: "torre_yas", nombre: "Torre del Puerto Yas", sFrac: 0.05, side: 1, dist: 76, height: 52, shape: "spire", color: 0xe4ebf2, accent: 0x1284cf, glow: 0x38c8ff, prompt: "Stylized low-poly Yas Marina Shams observation spire illuminated in cyan blue at night" },
+  ],
   sepang: [
     { id: "cubierta_sepang", nombre: "Cubierta Hibisco de Sepang", sFrac: 0.02, side: -1, dist: 98, height: 28, shape: "canopy", color: 0xf0f2f4, accent: 0xc21f24, prompt: "Stylized low-poly Sepang International Circuit iconic giant white undulating twin hibiscus-petal grandstand roof" },
   ],
@@ -225,6 +243,47 @@ export function buildLandmarkPlaceholder(THREE: any, spec: LandmarkSpec): any {
       // cubierta SkyPark en forma de barco coronando las 3 torres
       box(H * 0.96, H * 0.08, H * 0.24, H * 0.06, H * 0.92, 0, A, 0, 0, 0.25);
       box(H * 0.88, H * 0.03, H * 0.26, H * 0.06, H * 0.97, 0, G, 0, 0, 0.45);
+      break;
+    }
+    case "geodesic": {
+      // Malla geodésica abierta de acero (Biosphère de Montreal): aristas de icosaedro subdividido + núcleo interior
+      const r = H * 0.50, cy = r * 0.90;
+      const ico = new THREE.IcosahedronGeometry(r, 1);
+      const pos = ico.attributes.position;
+      const idx = ico.index;
+      const edges = new Set<string>();
+      const vA = new THREE.Vector3(), vB = new THREE.Vector3(), mid = new THREE.Vector3(), dir = new THREE.Vector3();
+      const up = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion();
+      const addEdge = (ia: number, ib: number) => {
+        vA.fromBufferAttribute(pos, ia); vB.fromBufferAttribute(pos, ib);
+        if (vA.y < -r * 0.72 && vB.y < -r * 0.72) return;
+        const ka = `${Math.round(vA.x * 10)},${Math.round(vA.y * 10)},${Math.round(vA.z * 10)}`;
+        const kb = `${Math.round(vB.x * 10)},${Math.round(vB.y * 10)},${Math.round(vB.z * 10)}`;
+        const key = ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`;
+        if (edges.has(key)) return;
+        edges.add(key);
+        dir.subVectors(vB, vA);
+        const len = dir.length();
+        if (len < 0.01) return;
+        mid.addVectors(vA, vB).multiplyScalar(0.5);
+        q.setFromUnitVectors(up, dir.normalize());
+        const strut = new THREE.CylinderGeometry(r * 0.018, r * 0.018, len, 4, 1);
+        strut.applyQuaternion(q);
+        strut.translate(mid.x, mid.y + cy, mid.z);
+        push(strut, C, 0.12);
+      };
+      const triCount = idx ? idx.count : pos.count;
+      for (let i = 0; i + 2 < triCount; i += 3) {
+        const i0 = idx ? idx.getX(i) : i, i1 = idx ? idx.getX(i + 1) : i + 1, i2 = idx ? idx.getX(i + 2) : i + 2;
+        addEdge(i0, i1); addEdge(i1, i2); addEdge(i2, i0);
+      }
+      ico.dispose();
+      // Pabellón interior de hormigón y anillos iluminados
+      box(r * 0.78, r * 0.42, r * 0.56, 0, r * 0.24, 0, A);
+      cyl(r * 0.72, r * 0.78, r * 0.12, 12, 0, r * 0.06, 0, A);
+      const ring = new THREE.TorusGeometry(r * 0.99, r * 0.024, 5, 18);
+      ring.rotateX(Math.PI / 2); ring.translate(0, cy, 0);
+      push(ring, G, 0.45);
       break;
     }
     case "sphere": {

@@ -412,7 +412,7 @@ function modLoadEnvTree(key) {
           const geo = o.geometry.clone();
           geo.applyMatrix4(o.matrixWorld);
           const m = o.material.clone();
-          if (m.alphaTest > 0) { m.transparent = false; m.depthWrite = true; m.side = THREE.DoubleSide; }
+          if (m.alphaTest > 0) { m.transparent = false; m.depthWrite = true; m.side = THREE.DoubleSide; m.alphaTest = Math.min(m.alphaTest, 0.35); }
           m.roughness = Math.max(m.roughness ?? 0.85, 0.85);
           m.metalness = 0;
           parts.push({ geo, mat: m, tintable: o.name !== "trunk" });
@@ -1112,9 +1112,9 @@ float cloudS = texture2D(uCloud, vXZ / (2.0 * uTexR) + 0.5).g;
     // variación sutil de tono por tramos reasfaltados y junta transversal de alquitrán a ras de suelo
     float patchCoord = vV / 115.0 + 0.35 * sin(vV * 0.009);
     float patchT = h21(vec2(floor(patchCoord), 19.3));
-    float patchSeam = (1.0 - smoothstep(0.0, 0.016, abs(fract(patchCoord) - 0.5) * 2.0)) * detFade * uDetail;
-    col *= (0.94 + 0.12 * patchT) * mix(vec3(1.0), vec3(0.96, 0.98, 1.03), step(0.55, patchT) * 0.45);
-    col *= 1.0 - 0.18 * patchSeam;
+    float patchSeam = (1.0 - smoothstep(0.0, 0.010, abs(fract(patchCoord) - 0.5) * 2.0)) * detFade * uDetail;
+    col *= (0.95 + 0.10 * patchT) * mix(vec3(1.0), vec3(0.96, 0.98, 1.03), step(0.55, patchT) * 0.45);
+    col *= 1.0 - 0.07 * patchSeam;
     rough += (patchT - 0.5) * 0.05;
     // la trazada: goma depositada, más oscura y más lisa; doble huella de frenada reforzada en brkZone
     float dl = (vU - vLine) / 0.30;
@@ -1215,10 +1215,10 @@ float cloudS = texture2D(uCloud, vXZ / (2.0 * uTexR) + 0.5).g;
       col = mix(col, SR(vec3(0.95, 0.86, 0.42)), dryDiff * 0.42);
       glow = max(glow, wLoc * 0.18 + dryDiff * 0.16);
     }
-    // línea de límite de pista fina de cerca (20-25 cm) y ancha de lejos para leerse en la vista general; arcén sucio por fuera
-    float jitt = (vn(vec2(vV * 0.9, vU * 3.0)) - 0.5) * 0.014 * uDetail;
-    float lineIn = mix(0.80, 0.885, uDetail), lineOut = mix(1.02, 0.922, uDetail);
-    float whiteLine = smoothstep(lineIn - 0.012, lineIn, a + jitt) * (1.0 - smoothstep(lineOut, lineOut + 0.015, a + jitt) * uDetail);
+    // línea de límite de pista fina de cerca (20-25 cm) y continua en rectas sin cortes ni jitter excesivo
+    float jitt = (vn(vec2(vV * 0.45, vU * 2.0)) - 0.5) * 0.005 * uDetail;
+    float lineIn = mix(0.80, 0.882, uDetail), lineOut = mix(1.02, 0.930, uDetail);
+    float whiteLine = smoothstep(lineIn - 0.010, lineIn, a + jitt) * (1.0 - smoothstep(lineOut, lineOut + 0.014, a + jitt) * uDetail);
     float isDash = step(0.5, vDash) * (1.0 - step(1.5, vDash));
     float isDrs = step(0.5, vDash);
     float dash = isDash > 0.5 ? step(0.45, fract(vV / (uW * 4.0))) : 1.0;
@@ -1236,8 +1236,8 @@ float cloudS = texture2D(uCloud, vXZ / (2.0 * uTexR) + 0.5).g;
     float outerDust = smoothstep(0.915, 0.995, a) * (1.0 - k) * uDetail;
     float vergeNoise = 0.65 + 0.7 * vn(vec2(vV * 0.85, a * 26.0));
     col = mix(col, mix(col * 0.78, uSlopeCol * 0.68, 0.34), clamp(outerDust * vergeNoise, 0.0, 1.0));
-    float lineWear = (0.12 + 0.28 * rub + 0.22 * k) * smoothstep(0.32, 0.86, vn(vec2(vV * 0.55, a * 18.0))) * detFade * uDetail;
-    float wm = whiteLine * dash * (1.0 - kMask * 0.85) * (1.0 - lineWear * 0.48);
+    float lineWear = (0.08 + 0.22 * rub + 0.18 * k) * smoothstep(0.36, 0.88, vn(vec2(vV * 0.55, a * 18.0))) * detFade * uDetail;
+    float wm = whiteLine * dash * (1.0 - kMask * 0.85) * (1.0 - lineWear * 0.24);
     col = mix(col, SR(vEdge) * (0.84 + 0.16 * d1.r) * (1.0 - 0.18 * lineWear), wm);
     float kerbSeam = smoothstep(0.955, 0.998, a) * kMask * detFade;
     kerb = mix(kerb, mix(kerb * 0.52, uSlopeCol * 0.55, 0.45), kerbSeam * (0.45 + 0.55 * vn(vec2(vV * 1.1, a * 22.0))));
@@ -1279,12 +1279,17 @@ float cloudS = texture2D(uCloud, vXZ / (2.0 * uTexR) + 0.5).g;
     col = mix(col, SR(vec3(0.88)), pEdge * (0.3 + 0.55 * uDetail));
   #endif
 #elif RMODE == 3
-  // hierba: franjas de siega suaves según el bioma, calvas secas y talud de tierra/roca sin estirar en vertical
-  vec4 d1 = texture2D(uDet, vXZ / 3.3), d2 = texture2D(uDet, vXZ / 41.0 + 0.31);
-  col *= 1.0 + (step(0.5, fract(vV / 16.0)) - 0.5) * 0.14 * uMow * clamp(1.0 - px * 0.13, 0.0, 1.0);
-  col *= (0.55 + 0.9 * d1.r) * (0.72 + 0.56 * d2.r) * (0.84 + 0.32 * vn(vXZ * 0.13));
+  // hierba: doble muestreo rotado 37° (sin cuadrícula en heli), franjas de siega suaves y transición difuminada al terreno
+  const mat2 GR_R = mat2(0.8, 0.6, -0.6, 0.8);
+  vec4 d1a = texture2D(uDet, vXZ / 3.5), d1b = texture2D(uDet, GR_R * vXZ / 4.7 + 0.37);
+  vec4 d2a = texture2D(uDet, vXZ / 39.0 + 0.31), d2b = texture2D(uDet, GR_R * vXZ / 53.0 + 0.63);
+  float gMix = smoothstep(0.25, 0.75, vn(vXZ * 0.09));
+  vec4 d1 = mix(d1a, d1b, gMix), d2 = mix(d2a, d2b, gMix);
+  float outerFade = 1.0 - smoothstep(0.25, 0.85, abs(vU));
+  col *= 1.0 + (step(0.5, fract(vV / 16.0)) - 0.5) * 0.13 * uMow * outerFade * clamp(1.0 - px * 0.13, 0.0, 1.0);
+  col *= (0.58 + 0.84 * d1.r) * (0.74 + 0.52 * d2.r) * (0.84 + 0.32 * vn(vXZ * 0.13)) * (0.88 + 0.24 * vn(vXZ * 0.014));
   col = mix(col, col * vec3(1.42, 1.12, 0.58), smoothstep(0.5, 0.88, vn(vXZ * 0.031 + 4.0)) * uDry);
-  dn = (d1.gb - 0.5) * 2.0 + (d2.gb - 0.5) * 0.8; rough = 0.93;
+  dn = (d1.gb - 0.5) * 1.8 + (d2.gb - 0.5) * 0.7; rough = 0.93;
   // en el talud (vU > 0) se mantiene hierba en la parte alta y solo aflora tierra/roca suavemente en la base
   float slope = smoothstep(0.42, 0.88, abs(vU) + (vn(vec2(vV * 0.14, vWY * 0.3)) - 0.5) * 0.08);
   if (slope > 0.01) {
@@ -1297,13 +1302,20 @@ float cloudS = texture2D(uCloud, vXZ / (2.0 * uTexR) + 0.5).g;
     rough = mix(rough, 0.96, slope);
   }
 #elif RMODE == 4
-  // grava o arena (y taludes en urbanos/desierto): surcos paralelos de rastrillo solo en escapatorias (vDash > 0.5)
-  vec4 d1 = texture2D(uDet, vXZ / 1.9), d2 = texture2D(uDet, vXZ / 13.0 + 0.31);
-  col *= (0.58 + 0.84 * d1.r) * (0.76 + 0.48 * d2.r) * (0.9 + 0.2 * vn(vXZ * 0.6));
-  float rakeK = step(0.5, vDash) * (1.0 - smoothstep(0.05, 0.22, px)) * (1.0 - smoothstep(0.01, 0.12, abs(vU)));
+  // grava o arena (y taludes en urbanos/desierto): doble muestreo rotado y surcos visibles a media distancia (heli)
+  const mat2 GV_R = mat2(0.8, 0.6, -0.6, 0.8);
+  vec4 d1a = texture2D(uDet, vXZ / 1.9), d1b = texture2D(uDet, GV_R * vXZ / 2.7 + 0.41);
+  vec4 d2a = texture2D(uDet, vXZ / 13.0 + 0.31), d2b = texture2D(uDet, GV_R * vXZ / 19.0 + 0.73);
+  float gvMix = smoothstep(0.25, 0.75, vn(vXZ * 0.14));
+  vec4 d1 = mix(d1a, d1b, gvMix), d2 = mix(d2a, d2b, gvMix);
+  float gvMacro = 0.84 + 0.32 * vn(vXZ * 0.085 + 2.3) * (0.75 + 0.5 * vn(vXZ * 0.42));
+  col *= (0.56 + 0.88 * d1.r) * (0.72 + 0.56 * d2.r) * (0.88 + 0.24 * vn(vXZ * 0.6)) * gvMacro;
+  float rakeNear = step(0.5, vDash) * (1.0 - smoothstep(0.08, 0.42, px)) * (1.0 - smoothstep(0.01, 0.12, abs(vU)));
+  float rakeMed = step(0.5, vDash) * (1.0 - smoothstep(0.35, 1.35, px)) * (1.0 - smoothstep(0.01, 0.12, abs(vU)));
   float rake = sin(dot(vXZ, vS) * 5.2 + vn(vXZ * 0.2) * 1.5);
-  col *= 1.0 + 0.06 * rake * rakeK;
-  dn = (d1.gb - 0.5) * 2.2 + (d2.gb - 0.5) * 1.0 + vS * cos(dot(vXZ, vS) * 5.2) * 0.42 * rakeK; rough = 0.96;
+  float rakeWide = sin(dot(vXZ, vS) * 1.65 + vn(vXZ * 0.09) * 1.8);
+  col *= 1.0 + 0.08 * rake * rakeNear + 0.065 * rakeWide * rakeMed;
+  dn = (d1.gb - 0.5) * 2.2 + (d2.gb - 0.5) * 1.2 + vS * (cos(dot(vXZ, vS) * 5.2) * 0.45 * rakeNear + cos(dot(vXZ, vS) * 1.65) * 0.32 * rakeMed); rough = 0.96;
   float slope = smoothstep(0.008, 0.095, abs(vU));
   if (slope > 0.01) {
     vec4 rk = texture2D(uRock, vec2(vV, vWY) / 3.8);
@@ -1543,12 +1555,21 @@ function drawMirrors(p, list) {
   }
   for (const side of [0, 1]) {
     const ox = side * 128, isR = side === 1;
-    // fondo: cielo arriba + asfalto abajo
+    // fondo: cielo arriba + asfalto en perspectiva con líneas blancas de borde y brillo suave de espejo
     const gr = g.createLinearGradient(0, 4, 0, H * 0.56);
     gr.addColorStop(0, skyTop); gr.addColorStop(1, skyHor);
     g.fillStyle = gr; g.fillRect(ox + 2, 2, 124, H * 0.54);
-    g.fillStyle = "#2b3038"; g.fillRect(ox + 2, H * 0.56, 124, H * 0.42);
-    g.fillStyle = "rgba(255,255,255,0.22)"; g.fillRect(ox + 2, H * 0.55, 124, 1.5);
+    const grA = g.createLinearGradient(0, H * 0.55, 0, H);
+    grA.addColorStop(0, "#3a414c"); grA.addColorStop(1, "#1e2229");
+    g.fillStyle = grA; g.fillRect(ox + 2, H * 0.56, 124, H * 0.42);
+    g.fillStyle = "rgba(255,255,255,0.28)"; g.fillRect(ox + 2, H * 0.55, 124, 1.5);
+    g.strokeStyle = "rgba(235,238,244,0.42)"; g.lineWidth = 1.4;
+    g.beginPath();
+    g.moveTo(ox + 50, H * 0.56); g.lineTo(ox + 14, H - 2);
+    g.moveTo(ox + 78, H * 0.56); g.lineTo(ox + 114, H - 2);
+    g.stroke();
+    // ligero reflejo de cristal y marco oscuro
+    g.strokeStyle = "rgba(12,15,20,0.85)"; g.lineWidth = 2; g.strokeRect(ox + 2, 2, 124, H - 4);
     // silueta del coche perseguidor si está en el cono del retrovisor (< 18 m)
     if (closeCar) {
       const sideMatch = isR ? closeLat > -0.35 : closeLat < 0.35;
@@ -2411,8 +2432,8 @@ if (P > 0.5 && P < 1.5) {
   // garaje abierto: en penumbra, con el color del equipo en los paneles del fondo, estanterías de ruedas y luces en el techo
   float lt = step(4.3, uv.y) * step(0.2, fract(uv.x / 2.2)) * step(uv.y, 4.7);
   float band = step(0.9, uv.y) * step(uv.y, 2.6), tyre = step(0.3, uv.y) * step(uv.y, 1.9) * step(0.7, fract(uv.x / 3.0)) * step(0.5, fract(uv.y / 0.4) + 0.2);
-  col = mix(vec3(0.012), col * 0.12, band); col = mix(col, vec3(0.01), tyre); rough = 0.9;
-  glowC = vColor.rgb * 0.02 * band + vec3(1.0, 0.97, 0.9) * lt * 1.9;
+  col = mix(vec3(0.045, 0.05, 0.06), col * 0.24, band); col = mix(col, vec3(0.025), tyre); rough = 0.82;
+  glowC = vColor.rgb * 0.06 * band + vec3(1.0, 0.96, 0.88) * (lt * 2.1 + 0.08 * smoothstep(0.0, 4.4, uv.y));
 } else if (P < 4.5) {
   col = signAt(sd, uv); rough = 0.5; glowC = col * (0.05 + 0.55 * uFlood);
 } else if (P < 5.5) {
@@ -3005,7 +3026,7 @@ function buildWorld() {
     return sstep(0, 26, p) * (1 - sstep(span - 26, span, p));
   };
   const rightEdge = (s) => Math.max(SH, pitApronRamp(s) * (PIT_OFF + 4.2));
-  const grassCol = street ? 0x7c8187 : bio.grass;
+  const grassCol = street ? (urbanStyle === "neones" ? 0x353942 : 0x7c8187) : bio.grass;
   // arcén con su talud suave (aU = 1 abajo: pasa a tierra/roca triplanar sin estirar la hierba), escapatoria (grava o asfalto pintado), boxes, asfalto y muros
   // En el puente de Suzuka, el talud se recoge para dejar totalmente libre el paso inferior.
   const ovp = vis.overpass, dCirc = (a, b) => Math.min(mod(a - b, T.L), mod(b - a, T.L));
@@ -3300,7 +3321,7 @@ function buildWorld() {
   const G = 160, R = E * 3.2, PW = 1.65, TR = U.uTexR.value = E * 1.5;
   const tp = new Float32Array((G + 1) * (G + 1) * 3), tc = new Float32Array((G + 1) * (G + 1) * 3), tuv = new Float32Array((G + 1) * (G + 1) * 2);
   const warp = (u) => Math.sign(u) * Math.pow(Math.abs(u), PW) * R;
-  const cA = new THREE.Color(street ? 0x6d7278 : bio.cA), cB = new THREE.Color(street ? 0x80858b : bio.cB), cC = new THREE.Color(street ? 0x8a8f95 : bio.cC), cc = new THREE.Color();
+  const cA = new THREE.Color(street ? (urbanStyle === "neones" ? 0x262a32 : 0x6d7278) : bio.cA), cB = new THREE.Color(street ? (urbanStyle === "neones" ? 0x323741 : 0x80858b) : bio.cB), cC = new THREE.Color(street ? (urbanStyle === "neones" ? 0x3c424e : 0x8a8f95) : bio.cC), cc = new THREE.Color();
   for (let a = 0; a <= G; a++) for (let b = 0; b <= G; b++) {
     const ua = (a / G) * 2 - 1, ub = (b / G) * 2 - 1, x = warp(ua), z = warp(ub), v = a * (G + 1) + b;
     const cell = R * PW * Math.pow(Math.max(Math.abs(ua), Math.abs(ub), 0.02), PW - 1) * (2 / G);
@@ -3335,10 +3356,14 @@ function buildWorld() {
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vTX; varying float vWY, vSlope;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvTX = position.xz; vWY = position.y; vSlope = 1.0 - clamp(normal.y, 0.0, 1.0);");
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vTX; varying float vWY, vSlope; uniform sampler2D uDet, uRock, uCloud; uniform float uTexR, uFlood, uDry, uCloudShade; uniform vec3 uSlopeCol;" + GLSL_NOISE)
-      .replace("vec4 diffuseColor = vec4( diffuse, opacity );", `vec4 t1 = texture2D(uDet, vTX / 3.3), t2 = texture2D(uDet, vTX / 41.0 + 0.31);
-        vec3 tcol = diffuse * (0.5 + 1.0 * t1.r) * (0.7 + 0.6 * t2.r) * (0.82 + 0.36 * vn(vTX * 0.13)) * (0.86 + 0.28 * vn(vTX * 0.011));
+      .replace("vec4 diffuseColor = vec4( diffuse, opacity );", `const mat2 TR_R = mat2(0.8, 0.6, -0.6, 0.8);
+        vec4 t1a = texture2D(uDet, vTX / 3.5), t1b = texture2D(uDet, TR_R * vTX / 4.7 + 0.37);
+        vec4 t2a = texture2D(uDet, vTX / 39.0 + 0.31), t2b = texture2D(uDet, TR_R * vTX / 53.0 + 0.63);
+        float tMix = smoothstep(0.25, 0.75, vn(vTX * 0.09));
+        vec4 t1 = mix(t1a, t1b, tMix), t2 = mix(t2a, t2b, tMix);
+        vec3 tcol = diffuse * (0.54 + 0.92 * t1.r) * (0.72 + 0.56 * t2.r) * (0.82 + 0.36 * vn(vTX * 0.13)) * (0.84 + 0.32 * vn(vTX * 0.011));
         ${street || bio.arid ? "" : "tcol = mix(tcol, tcol * vec3(1.42, 1.12, 0.58), smoothstep(0.5, 0.88, vn(vTX * 0.031 + 4.0)) * uDry);"}
-        vec2 tdn = (t1.gb - 0.5) * 2.0 + (t2.gb - 0.5) * 0.8;
+        vec2 tdn = (t1.gb - 0.5) * 1.9 + (t2.gb - 0.5) * 0.8;
         // laderas muy empinadas: roca/tierra con estratos en proyección vertical (mantiene verdes las colinas suaves)
         float slp = smoothstep(0.24, 0.48, vSlope + (vn(vTX * 0.025) - 0.5) * 0.06);
         if (slp > 0.01) {
@@ -3587,7 +3612,7 @@ function buildWorld() {
       if (sg === T.PS && pitGap(s)) sg = -T.PS;
       const wLoc = W_REAL * T.wr[i2];
       const runLoc = sg === T.PS ? T.rP[i2] : T.rO[i2];
-      const lat = sg * Math.min(wLoc + 2.35, Math.max(wLoc * 1.05, (SH - 0.14) * wLoc + runLoc));
+      const lat = sg * Math.max(wLoc + 2.35, (SH - 0.14) * wLoc + runLoc);
       bm.setMatrixAt(k, place(s, lat, 0.24, 1, 1.12, 1.56)); brkM.push(m4.clone());
     });
     bm.frustumCulled = false;
@@ -5373,7 +5398,9 @@ function updateLight(dt, now) {
     smoothRain += (rainHere - smoothRain) * (1 - Math.exp(-dt / 1.5));
   }
   const h = (isFinite(smoothClock) ? smoothClock : sess.weather.clock) / 60, lat = track.def.clima?.latitud ?? 45, DEG = Math.PI / 180;
-  let el = 62 * DEG * Math.sin(Math.PI * (h - 6.2) / 13.6), az = (h - 13) * 15 * DEG;
+  // En circuitos nocturnos/crepusculares con focos (Baréin, Yas Marina, Lusail, Singapur, Las Vegas), el ocaso llega hacia las 18:05
+  const dayLen = world?.night ? 11.9 : 13.6;
+  let el = 62 * DEG * Math.sin(Math.PI * (h - 6.2) / dayLen), az = (h - 13) * 15 * DEG;
   if (hourMode === "tarde") { el = 8 * DEG; az = 78 * DEG; }
   if (hourMode === "noche") { el = -25 * DEG; az = 120 * DEG; }
   const cloud = smoothCloud;
