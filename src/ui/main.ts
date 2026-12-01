@@ -29,6 +29,7 @@ import { hitosHtml, seatAt, gpOf } from "./ritual";
 import { runToEnd } from "./simulate";
 import { esc, setBack } from "./common";
 import { initPwa } from "./pwa";
+import { jefeDeEquipo } from "../paddock/jefes";
 
 // las partidas se cargan de IndexedDB antes de pintar nada (ver initStore, al final)
 let season: SeasonState | null = null;
@@ -341,7 +342,14 @@ void initStore().then(() => {
     const qg = params.get("q");
     const eqG = params.get("equipo");
     const jug = eqG && TEAMS.some((t) => t.id === eqG) ? eqG : (season?.playerTeam ?? TEAMS[0].id);
-    const eqs = TEAMS.map((t) => ({ id: t.id, nombre: t.nombre, color: t.color, color2: t.librea?.color2 }));
+    const eqs = TEAMS.map((t) => ({
+      id: t.id,
+      nombre: t.nombre,
+      color: t.color,
+      color2: t.librea?.color2,
+      jefe: jefeDeEquipo(t.id, { equipoPropio: season?.equipo }).nombre,
+      pilotos: t.pilotos.map((d) => ({ nombre: d.nombre, abrev: d.abrev })),
+    }));
     const mio = eqs.find((e) => e.id === jug)!;
     void import("../paddock/fueraTemporada").then((m) =>
       m.abrirGala3D({
@@ -350,9 +358,9 @@ void initStore().then(() => {
         equipoJugador: jug,
         equipoPropio: season?.equipo,
         premios: [
-          { icon: "👑", title: "Piloto del año", who: "Piloto de prueba", detail: "campeón con 412 puntos", equipoId: eqs[0].id },
-          { icon: "🚀", title: "Remontada del año", who: "Otro piloto", detail: "de 18.º a 4.º en Mónaco", equipoId: eqs[4].id },
-          { icon: "⭐", title: "El mejor de tu equipo", who: "Tu piloto", detail: "7.º del mundial", equipoId: mio.id },
+          { icon: "👑", title: "Piloto del año", who: eqs[0].pilotos[0]?.nombre ?? "Piloto de prueba", detail: "campeón con 412 puntos", equipoId: eqs[0].id },
+          { icon: "🚀", title: "Remontada del año", who: eqs[4]?.pilotos[0]?.nombre ?? "Otro piloto", detail: "de 18.º a 4.º en Mónaco", equipoId: eqs[4].id },
+          { icon: "⭐", title: "El mejor de tu equipo", who: mio.pilotos[0]?.nombre ?? "Tu piloto", detail: "7.º del mundial", equipoId: mio.id },
         ],
         constructores: { equipo: eqs[0], puntos: 702 },
         calidad: qg === "0" ? 0 : qg === "1" ? 1 : 2,
