@@ -3,6 +3,7 @@
 // Reutiliza en solo lectura trackVisuals.ts, landmarks.ts, visual.ts y weather.ts sin modificarlos.
 import * as THREE from "three";
 import { createDracoGltfLoader } from "../ui/car3d";
+import { cargaPieza, clonaPieza, pintaMaterial } from "../ui/kit3d";
 import { LANDMARKS, buildLandmarkPlaceholder, type LandmarkSpec } from "../ui/landmarks";
 import { getTrackVisual, type BiomeId } from "../ui/trackVisuals";
 import { lightAt, reducedMotion, type Light } from "../ui/visual";
@@ -544,6 +545,21 @@ async function cargarMonumento3D(circuitoId: string, spec: LandmarkSpec, alturaO
   const grp = new THREE.Group();
   grp.name = `landmark_${circuitoId}_${spec.id}`;
   const key = `${circuitoId}/${spec.id}`;
+
+  // Monumento rehecho en Blender (PLAN-BLENDER.md, bloque 6), si lo hay: kit/hitos/<circuito>_<id> (y su pantalla)
+  const ph = await cargaPieza("kit", `hitos/${circuitoId}_${spec.id}`).catch(() => null);
+  if (ph) {
+    const sc = alturaObjetivo / Math.max(1, Number(ph.entrada.datos?.alto) || spec.height);
+    const obj = clonaPieza(ph);
+    pintaMaterial(obj, "ACENTO", spec.accent);
+    obj.scale.setScalar(sc);
+    grp.add(obj);
+    const pp = await cargaPieza("kit", `hitos/${circuitoId}_${spec.id}_pantalla`).catch(() => null);
+    if (pp) { const o2 = clonaPieza(pp); o2.scale.setScalar(sc); grp.add(o2); }
+    grp.userData.glow = spec.glow ?? 0;
+    return grp;
+  }
+
   const man = await cargarManifiestoLandmarks();
 
   if (man?.glb?.[key]) {

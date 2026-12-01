@@ -1,0 +1,432 @@
+"""Monumentos de los circuitos rehechos en Blender (bloque 6 de PLAN-BLENDER.md).
+
+Cada monumento es una pieza `kit/hitos/<circuito>_<id>` a escala real, con el origen en el centro de la base
+(y = 0) y el frente (+z) hacia la pista. `datos.alto` es su altura total: el juego la escala a la del monumento en
+src/ui/landmarks.ts. ACENTO es el color de acento de ese monumento (también en landmarks.ts). Son versiones
+estilizadas, sin rótulos ni logos.
+
+La Esfera de Las Vegas va en dos piezas: la estructura y la pantalla (`..._pantalla`), que el juego pinta con un
+sombreador animado.
+"""
+import math
+
+from kit import caja, cilindro, cono, cuad, esfera, viga, detalle, pieza
+
+
+def _h(c, i, alto, **op):
+    """Declara un monumento: clave hitos/<c>_<i> y su altura."""
+    return pieza("kit", f"hitos/{c}_{i}", "edificio", datos={"alto": alto, "circuito": c, "hito": i}, **op)
+
+
+def _ventanas(x0, x1, y0, y1, z, paso=3.5, alto=1.8, ancho=1.2, mat="CRISTAL"):
+    """Huecos en una fachada (plano z): columnas cada `paso` m y filas cada 4,2 m entre y0 e y1."""
+    nx = max(1, int((x1 - x0) / paso))
+    ny = max(1, round((y1 - y0) / 4.2))
+    for i in range(nx):
+        x = x0 + (i + 0.5) * (x1 - x0) / nx
+        for j in range(ny):
+            caja((ancho, alto, 0.12), base=(x, y0 + j * (y1 - y0) / ny, z + 0.04), mat=mat)
+
+
+def _elipse(a, b, n, a0=0.0, a1=2 * math.pi):
+    return [(a * math.cos(a0 + (a1 - a0) * k / n), b * math.sin(a0 + (a1 - a0) * k / n)) for k in range(n + 1)]
+
+
+def _anillo(a, b, y0, y1, n=32, mat="HORMIGON", a0=0.0, a1=2 * math.pi, pat=None):
+    """Pared en elipse (de a0 a a1) entre las alturas y0 e y1."""
+    pts = _elipse(a, b, n, a0, a1)
+    for (xa, za), (xb, zb) in zip(pts, pts[1:]):
+        cuad((xa, y0, za), (xb, y0, zb), (xb, y1, zb), (xa, y1, za), mat=mat, pat=pat)
+
+
+def _graderio(a0, b0, a1, b1, y0, y1, n=32, mat="ACENTO", t0=0.0, t1=2 * math.pi):
+    """Graderío entre la elipse de dentro (a0, b0, a la altura y0) y la de fuera (a1, b1, a y1)."""
+    pi, po = _elipse(a0, b0, n, t0, t1), _elipse(a1, b1, n, t0, t1)
+    for k in range(n):
+        cuad((pi[k][0], y0, pi[k][1]), (pi[k + 1][0], y0, pi[k + 1][1]), (po[k + 1][0], y1, po[k + 1][1]), (po[k][0], y1, po[k][1]), mat=mat)
+
+
+# =====================================================================================================
+# Mónaco
+# =====================================================================================================
+
+
+@_h("monaco", "casino_montecarlo", 31.0, enterrado=1.0)
+def casino():
+    """Casino de Montecarlo: fachada de la plaza con las dos torres de las esquinas (cúpulas de cobre), el cuerpo
+    central con el gran arco de entrada y el reloj, cubiertas abuhardilladas de cobre y la terraza delantera."""
+    W, D = 64.0, 34.0
+    caja((W + 8, 1.5, D + 10), base=(0, -1.0, 0), mat="PIEDRA")  # terraza
+    caja((W, 15.0, D), base=(0, 0.5, -2), mat="PIEDRA", pat="hormigon")  # cuerpo
+    for x in (-W / 2 + 6, W / 2 - 6):  # torres
+        caja((12, 22.0, 12), base=(x, 0.5, D / 2 - 6), mat="PIEDRA", pat="hormigon")
+        caja((13, 1.0, 13), base=(x, 22.5, D / 2 - 6), mat="PIEDRA")
+        cono(6.0, 2.2, 5.5, base=(x, 23.5, D / 2 - 6), mat="COBRE", lados=8)
+        cilindro(1.2, 2.5, base=(x, 29.0, D / 2 - 6), mat="COBRE", lados=8)
+        cono(0.9, 0.0, 1.6, base=(x, 31.5, D / 2 - 6), mat="ORO", lados=8)
+    # cuerpo central adelantado con el arco de entrada, frontón con el reloj
+    caja((20, 19.0, 4.0), base=(0, 0.5, D / 2 + 1), mat="PIEDRA", pat="hormigon")
+    caja((9, 9.5, 0.3), base=(0, 1.0, D / 2 + 3.05), mat="GRIS_OSCURO")
+    cilindro(4.5, 0.3, base=(0, 10.5, D / 2 + 3.05), mat="GRIS_OSCURO", lados=16, tumbado="z")
+    cilindro(1.6, 0.4, base=(0, 15.5, D / 2 + 3.1), mat="ORO", lados=16, tumbado="z")  # reloj
+    caja((22, 1.0, 5.0), base=(0, 19.5, D / 2 + 1), mat="PIEDRA")
+    # cubiertas de cobre (abuhardilladas: tronco de pirámide)
+    cuad((-W / 2 + 12, 15.5, D / 2 - 2), (W / 2 - 12, 15.5, D / 2 - 2), (W / 2 - 14, 20.0, D / 2 - 8), (-W / 2 + 14, 20.0, D / 2 - 8), mat="COBRE")
+    caja((W - 28, 0.4, 14), base=(0, 19.8, -6), mat="COBRE")
+    caja((W - 24, 4.5, D - 10), base=(0, 15.5, -6), mat="COBRE")
+    # cornisa y balaustrada, columnas pareadas del piso noble
+    caja((W, 1.2, D + 0.6), base=(0, 15.0, -2), mat="PIEDRA")
+    for x in (-24, -18, -12, 12, 18, 24):
+        for dx in (-0.7, 0.7):
+            cilindro(0.45, 9.0, base=(x + dx, 5.5, D / 2 - 1.6), mat="PIEDRA", lados=8)
+    with detalle(1):
+        for x0, x1 in ((-W / 2 + 13, -11), (11, W / 2 - 13)):
+            _ventanas(x0, x1, 1.5, 4.5, D / 2 - 2.0, paso=6, alto=3.0, ancho=2.2)
+            _ventanas(x0, x1, 7.0, 13.0, D / 2 - 2.0, paso=6, alto=4.0, ancho=2.0)
+        for x in (-W / 2 + 6, W / 2 - 6):
+            for y in (7.0, 14.0):
+                caja((3.0, 4.2, 0.2), base=(x, y, D / 2 + 0.05), mat="CRISTAL")
+        # jardín y fuente de la plaza
+        cilindro(6.0, 0.6, base=(0, 0.5, D / 2 + 12), mat="PLANTA", lados=20)
+        cilindro(2.0, 1.2, base=(0, 0.5, D / 2 + 12), mat="PIEDRA", lados=12)
+    with detalle(2):
+        for x in (-8, 8):
+            caja((0.8, 1.2, 0.5), base=(x, 9.5, D / 2 + 3.2), mat="LUZ", pat="foco")
+
+
+@_h("monaco", "palacio_roca", 34.0, enterrado=2.0)
+def palacio():
+    """Palacio del Príncipe: ala larga de tres plantas de color ocre con la galería de arcos, el torreón almenado de
+    la esquina, la torre del reloj con su mástil y la muralla con el bastión sobre la roca."""
+    L = 90.0
+    caja((L + 16, 8.0, 46), base=(0, -2.0, -4), mat="PIEDRA", pat="hormigon")  # roca y muralla
+    caja((L, 14.0, 18), base=(0, 6.0, 0), mat="OCRE", pat="hormigon")
+    cuad((-L / 2, 20.0, 9), (L / 2, 20.0, 9), (L / 2, 23.0, 0), (-L / 2, 23.0, 0), mat="TEJA")
+    cuad((L / 2, 20.0, -9), (-L / 2, 20.0, -9), (-L / 2, 23.0, 0), (L / 2, 23.0, 0), mat="TEJA")
+    # ala de atrás formando el patio
+    caja((22, 14.0, 34), base=(-L / 2 + 11, 6.0, -26), mat="OCRE", pat="hormigon")
+    # torreón almenado de la esquina (Torre de Santa María)
+    tx = L / 2 - 4
+    caja((14, 26.0, 14), base=(tx, 6.0, 2), mat="PIEDRA", pat="hormigon")
+    for i in range(4):
+        for s in (-1, 1):
+            caja((2.0, 2.0, 1.2), base=(tx - 6 + i * 4, 32.0, 2 + s * 6.4), mat="PIEDRA")
+            caja((1.2, 2.0, 2.0), base=(tx + s * 6.4, 32.0, 2 - 6 + i * 4), mat="PIEDRA")
+    # torre del reloj sobre la entrada, con la bandera (ACENTO: rojo de Mónaco)
+    caja((8, 27.0, 8), base=(-6, 6.0, 4), mat="OCRE", pat="hormigon")
+    cono(5.8, 0.6, 4.0, base=(-6, 33.0, 4), mat="TEJA", lados=4)
+    viga((-6, 37.0, 4), (-6, 44.0, 4), 0.2, mat="BLANCO")
+    caja((4.2, 1.4, 0.1), base=(-3.8, 41.6, 4), mat="ACENTO")
+    caja((4.2, 1.4, 0.1), base=(-3.8, 40.2, 4), mat="BLANCO")
+    # galería de arcos de la planta baja hacia la plaza
+    with detalle(1):
+        for i in range(14):
+            x = -L / 2 + 6 + i * 5.5
+            caja((1.2, 5.0, 1.0), base=(x, 6.0, 9.4), mat="PIEDRA")
+        caja((L, 1.2, 1.4), base=(0, 11.0, 9.4), mat="PIEDRA")
+        _ventanas(-L / 2 + 4, L / 2 - 12, 12.5, 18.5, 9.0, paso=5.5, alto=2.6, ancho=1.4, mat="GRIS_OSCURO")
+        # cañones de la plaza
+        for x in (-20, -14, 14, 20):
+            cilindro(0.5, 3.0, base=(x, 6.6, 18), mat="GRIS_OSCURO", lados=8, tumbado="z")
+    with detalle(2):
+        for x in range(-40, 41, 10):
+            caja((0.6, 0.6, 0.6), base=(x, 6.0, 20.5), mat="LUZ", pat="foco")
+
+
+# =====================================================================================================
+# Singapur
+# =====================================================================================================
+
+
+@_h("singapur", "marina_sands", 200.0, enterrado=1.0)
+def marina_sands():
+    """Marina Bay Sands: tres torres de dos patas (la de delante inclinada hacia la de detrás) unidas arriba por el
+    SkyPark en forma de barco, que vuela por un extremo; y el podio de las tiendas delante."""
+    H = 190.0
+    for k, x in enumerate((-75.0, 0.0, 75.0)):
+        # pata trasera recta y pata delantera que se abre hacia abajo
+        cuad((x - 18, 0, -12), (x + 18, 0, -12), (x + 18, H, -12), (x - 18, H, -12), mat="CRISTAL", pat="muro_cortina")
+        cuad((x + 18, 0, -26), (x - 18, 0, -26), (x - 18, H, -26), (x + 18, H, -26), mat="CRISTAL", pat="muro_cortina")
+        cuad((x - 18, 0, 22), (x + 18, 0, 22), (x + 18, H, -4), (x - 18, H, -4), mat="CRISTAL", pat="muro_cortina")
+        for s in (-1, 1):
+            cuad((x + s * 18, 0, -26), (x + s * 18, 0, 22), (x + s * 18, H, -4), (x + s * 18, H, -26), mat="BLANCO")
+        cuad((x - 18, 0, -12), (x - 18, 0, 22), (x - 18, H, -4), (x - 18, H, -12), mat="BLANCO")
+        with detalle(1):
+            for y in range(20, int(H), 30):
+                f = y / H
+                zf = 22 - 26 * f
+                caja((36.2, 0.6, 0.3), base=(x, y, zf), mat="BLANCO")
+    # SkyPark: casco de barco que vuela por la derecha
+    xs0, xs1, ys = -110.0, 135.0, H
+    caja((xs1 - xs0, 6.0, 36), base=((xs0 + xs1) / 2, ys, -12), mat="BLANCO")
+    cuad((xs1, ys, 6), (xs1 + 25, ys + 3, -12), (xs1 + 25, ys + 6, -12), (xs1, ys + 6, 6), mat="BLANCO")
+    cuad((xs1, ys, -30), (xs1, ys + 6, -30), (xs1 + 25, ys + 6, -12), (xs1 + 25, ys + 3, -12), mat="BLANCO")
+    caja((xs1 - xs0 - 10, 0.5, 30), base=((xs0 + xs1) / 2, ys + 6.0, -12), mat="PLANTA")
+    caja((60, 0.6, 8), base=(80, ys + 6.1, -2), mat="ACENTO")  # la piscina
+    # podio de las tiendas y el museo en forma de flor de loto
+    caja((260, 14, 50), base=(0, 0, 50), mat="CRISTAL", pat="muro_cortina")
+    caja((262, 1.2, 52), base=(0, 14, 50), mat="BLANCO")
+    with detalle(1):
+        for i in range(8):
+            a = 2 * math.pi * i / 8
+            viga((-150, 4, 60), (-150 + 14 * math.cos(a), 24, 60 + 14 * math.sin(a)), 2.0, mat="BLANCO")
+        for x in range(-100, 101, 25):
+            caja((3, 1.0, 1.0), base=(x, ys + 6.5, 4), mat="LUZ", pat="foco")
+
+
+# =====================================================================================================
+# Las Vegas
+# =====================================================================================================
+
+
+def _celosia_pata(a, b, ancho, mat="ACENTO", n=6):
+    """Pata de celosía entre a y b (dos largueros y diagonales)."""
+    ax, ay, az = a
+    bx, by, bz = b
+    for s in (-1, 1):
+        viga((ax + s * ancho, ay, az), (bx + s * ancho * 0.4, by, bz), 0.6, mat=mat)
+    for i in range(n):
+        t0, t1 = i / n, (i + 1) / n
+        p0 = (ax + (bx - ax) * t0, ay + (by - ay) * t0, az + (bz - az) * t0)
+        p1 = (ax + (bx - ax) * t1, ay + (by - ay) * t1, az + (bz - az) * t1)
+        w0, w1 = ancho * (1 - 0.6 * t0), ancho * (1 - 0.6 * t1)
+        viga((p0[0] - w0, p0[1], p0[2]), (p1[0] + w1, p1[1], p1[2]), 0.3, mat=mat)
+
+
+@_h("lasvegas", "torre_paris", 165.0, enterrado=1.0)
+def torre_paris():
+    """La torre del Paris de Las Vegas: cuatro patas de celosía que se juntan en la primera plataforma, el fuste, la
+    segunda plataforma con el restaurante y la aguja; abajo, el hotel con su fachada y las cubiertas de pizarra."""
+    pie, p1, p2, top = 42.0, 50.0, 105.0, 165.0
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            _celosia_pata((sx * pie / 2, 18, sz * pie / 2), (sx * 7, p1, sz * 7), 2.6)
+    # arcos entre las patas, a la altura de la primera plataforma
+    for s in (-1, 1):
+        for k in range(8):
+            t0, t1 = k / 8, (k + 1) / 8
+            y0 = p1 - 10 * math.sin(math.pi * t0)
+            y1 = p1 - 10 * math.sin(math.pi * t1)
+            viga((-14 + 28 * t0, y0, s * 14), (-14 + 28 * t1, y1, s * 14), 0.8, mat="ACENTO")
+            viga((s * 14, y0, -14 + 28 * t0), (s * 14, y1, -14 + 28 * t1), 0.8, mat="ACENTO")
+    caja((30, 3.0, 30), base=(0, p1, 0), mat="ACENTO")
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            viga((sx * 7, p1 + 3, sz * 7), (sx * 2.5, p2, sz * 2.5), 1.2, mat="ACENTO")
+    caja((14, 4.0, 14), base=(0, p2, 0), mat="ACENTO")
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            viga((sx * 2.5, p2 + 4, sz * 2.5), (sx * 0.6, top - 12, sz * 0.6), 0.7, mat="ACENTO")
+    caja((3.5, 5.0, 3.5), base=(0, top - 14, 0), mat="ACENTO")
+    viga((0, top - 9, 0), (0, top, 0), 0.4, mat="ACENTO")
+    with detalle(1):
+        # diagonales del fuste y luces de la aguja
+        for k in range(6):
+            y0 = p1 + 3 + k * (p2 - p1 - 3) / 6
+            y1 = y0 + (p2 - p1 - 3) / 6
+            f0, f1 = 7 - 4.5 * (y0 - p1) / (p2 - p1), 7 - 4.5 * (y1 - p1) / (p2 - p1)
+            for s in (-1, 1):
+                viga((-f0, y0, s * f0), (f1, y1, s * f1), 0.25, mat="ACENTO")
+                viga((s * f0, y0, -f0), (s * f1, y1, f1), 0.25, mat="ACENTO")
+        caja((1.2, 1.2, 1.2), base=(0, top, 0), mat="LUZ", pat="foco")
+        caja((15, 0.6, 15), base=(0, p2 + 4, 0), mat="LUZ", pat="foco")
+    # el hotel: cuerpo bajo con fachada clásica que abraza el pie de la torre, y la torre del hotel detrás
+    caja((140, 18, 70), base=(0, 0, -30), mat="PIEDRA", pat="fachada")
+    caja((142, 1.5, 72), base=(0, 18, -30), mat="BLANCO")
+    for x in (-60, -20, 20, 60):
+        cono(9, 3, 8, base=(x, 19.5, -30), mat="GRIS_OSCURO", lados=4)
+    caja((90, 95, 22), base=(0, 0, -80), mat="PIEDRA", pat="fachada")
+    for y in range(24, 92, 5):  # franjas de ventanas de la torre del hotel y del cuerpo bajo
+        caja((86, 1.6, 0.3), base=(0, y, -68.9), mat="GRIS_OSCURO")
+    for y in (5, 11):
+        caja((136, 2.2, 0.3), base=(0, y, 5.1), mat="GRIS_OSCURO")
+    cuad((-45, 95, -69), (45, 95, -69), (45, 103, -80), (-45, 103, -80), mat="GRIS_OSCURO")
+    cuad((45, 95, -91), (-45, 95, -91), (-45, 103, -80), (45, 103, -80), mat="GRIS_OSCURO")
+    # globo aerostático decorativo delante (sin rótulo)
+    with detalle(1):
+        esfera(11, (52, 34, 18), mat="ACENTO", estira_y=1.15)
+        cono(3, 1.5, 6, base=(52, 18.5, 18), mat="ORO", lados=8)
+
+
+ER, EC = 78.0, 34.0  # radio de la pantalla y altura de su centro (queda enterrada 44 m: asoma 112 m)
+
+
+@_h("lasvegas", "esfera", 112.0)
+def esfera_estructura():
+    """La Esfera: lo que no es pantalla. El zócalo donde apoya, el vestíbulo de cristal que la rodea al pie con su
+    marquesina y la pasarela de entrada. La pantalla va aparte."""
+    rb = math.sqrt(ER * ER - EC * EC)  # radio de la esfera a ras de suelo (unos 70 m)
+    _anillo(rb + 2, rb + 2, 0, 3.0, n=48, mat="HORMIGON")
+    _anillo(rb + 5, rb + 5, 0, 8.0, n=48, mat="CRISTAL", pat="cristal")
+    pi, po = _elipse(rb + 1, rb + 1, 48), _elipse(rb + 12, rb + 12, 48)
+    for k in range(48):
+        cuad((po[k][0], 8.6, po[k][1]), (po[k + 1][0], 8.6, po[k + 1][1]), (pi[k + 1][0], 9.4, pi[k + 1][1]), (pi[k][0], 9.4, pi[k][1]), mat="BLANCO")
+    with detalle(1):
+        for k in range(24):
+            a = 2 * math.pi * (k + 0.5) / 24
+            caja((1.6, 0.4, 0.8), centro=((rb + 11) * math.cos(a), 8.2, (rb + 11) * math.sin(a)), mat="LUZ", pat="foco")
+        caja((14, 1.2, 40), base=(0, 8.0, rb + 30), mat="BLANCO")  # pasarela hacia la pista
+        for z in (rb + 16, rb + 30, rb + 44):
+            caja((2.0, 8.0, 2.0), base=(0, 0, z), mat="GRIS")
+
+
+@_h("lasvegas", "esfera_pantalla", 112.0, enterrado=ER - EC + 0.5)
+def esfera_pantalla():
+    """La pantalla de LED de la Esfera: 156 m de diámetro, con el centro a 34 m (la anima el sombreador de map3d.ts,
+    que la toma por su centro: (0, 34, 0))."""
+    import bpy
+    from kit import B, _fin
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=48, ring_count=28, radius=ER, location=B((0, EC, 0)))
+    _fin(bpy.context.object, "pantalla", "PANTALLA", 0, None)
+
+
+# =====================================================================================================
+# Austin (COTA)
+# =====================================================================================================
+
+
+@_h("austin", "torre_cota", 77.0, enterrado=1.0)
+def torre_cota():
+    """Torre de observación del COTA: núcleo blanco con los ascensores, la plataforma de arriba con su vidrio y el
+    «velo» de tubos rojos que baja en curva desde la plataforma hasta el suelo."""
+    H = 70.0
+    caja((26, 1.0, 26), base=(0, -1.0, 0), mat="HORMIGON")
+    caja((5.5, H, 5.5), base=(0, 0, 0), mat="BLANCO")
+    caja((5.6, H - 6, 0.2), base=(0, 3, 2.85), mat="CRISTAL", pat="cristal")
+    # plataforma de observación: losa circular con vidrio y techo
+    cilindro(9.0, 1.0, base=(0, H, 0), mat="BLANCO", lados=24)
+    cilindro(8.6, 3.2, base=(0, H + 1.0, 0), mat="CRISTAL", lados=24, pat="cristal")
+    cilindro(9.4, 0.8, base=(0, H + 4.2, 0), mat="BLANCO", lados=24)
+    cilindro(1.0, 2.0, base=(0, H + 5.0, 0), mat="GRIS_OSCURO", lados=8)
+    # el velo: 17 tubos que nacen del borde de la plataforma y bajan abriéndose en curva hacia el suelo
+    n = 17
+    for i in range(n):
+        f = i / (n - 1)
+        a = math.radians(-70 + 140 * f)  # de un lado al otro por detrás de la torre
+        pts = []
+        for k in range(9):
+            t = k / 8
+            r = 9.0 + 9.0 * math.sin(t * math.pi * 0.9) + 2.5 * t
+            y = H - t * (H - 1)
+            pts.append((r * math.sin(a), y, -r * math.cos(a)))
+        for p, q in zip(pts, pts[1:]):
+            viga(p, q, 0.45, mat="ACENTO")
+    with detalle(1):
+        # escalera de caracol junto al núcleo y aros que atan los tubos
+        for k in range(1, 6):
+            y = H * k / 6
+            caja((7.0, 0.3, 7.0), base=(0, y, 0), mat="GRIS")
+        caja((1.0, 1.0, 1.0), base=(0, H + 7.0, 0), mat="ROJO")
+
+
+@_h("austin", "anfiteatro_cota", 24.0, enterrado=0.5)
+def anfiteatro():
+    """Anfiteatro del COTA: escenario con la gran marquesina blanca en arco sobre cerchas, y el graderío de césped
+    en abanico delante del escenario (hacia +z)."""
+    # escenario y caja escénica
+    caja((40, 2.0, 18), base=(0, 0, -6), mat="GRIS_OSCURO")
+    caja((44, 14, 6), base=(0, 0, -17), mat="BLANCO")
+    # marquesina: arco de cerchas y la lona tensada
+    for x in range(-24, 25, 8):
+        pts = [(x, 6 + 16 * math.sin(math.pi * k / 10), -16 + 34 * k / 10) for k in range(11)]
+        for p, q in zip(pts, pts[1:]):
+            viga(p, q, 0.6, mat="GRIS")
+    for k in range(10):
+        z0, z1 = -16 + 34 * k / 10, -16 + 34 * (k + 1) / 10
+        y0, y1 = 6 + 16 * math.sin(math.pi * k / 10) + 0.4, 6 + 16 * math.sin(math.pi * (k + 1) / 10) + 0.4
+        cuad((-26, y0, z0), (26, y0, z0), (26, y1, z1), (-26, y1, z1), mat="LONA")
+    # graderío en abanico: asientos cerca y césped detrás
+    _graderio(26, 20, 60, 50, 0.5, 8.0, n=16, mat="ACENTO", t0=math.radians(15), t1=math.radians(165))
+    _graderio(60, 50, 85, 72, 8.0, 12.0, n=16, mat="PLANTA", t0=math.radians(15), t1=math.radians(165))
+    with detalle(1):
+        for x in (-20, 20):
+            caja((8, 10, 1.0), base=(x, 4, 6), mat="PANTALLA")  # pantallas a los lados
+        for x in range(-20, 21, 8):
+            caja((2.0, 0.8, 1.0), base=(x, 19.5, 2), mat="LUZ", pat="foco")
+
+
+# =====================================================================================================
+# Barcelona, Miami y México
+# =====================================================================================================
+
+
+@_h("barcelona", "torre_montmelo", 33.0, enterrado=1.0)
+def torre_montmelo():
+    """Torre de control del Circuit de Barcelona-Catalunya: fuste blanco de planta rectangular con la franja vertical
+    de vidrio, tres plantas de control acristaladas arriba que vuelan hacia la pista, cubierta plana con antena y el
+    edificio bajo al pie."""
+    H = 22.0
+    caja((30, 7.0, 14), base=(0, 0, -6), mat="BLANCO", pat="hormigon")  # edificio bajo
+    caja((32, 0.6, 15), base=(0, 7.0, -6), mat="GRIS_OSCURO")
+    caja((10, H, 10), base=(0, 0, 0), mat="BLANCO", pat="hormigon")
+    caja((2.4, H - 4, 0.2), base=(0, 3, 5.05), mat="CRISTAL", pat="cristal")
+    # plantas de control: tres losas que vuelan hacia la pista, con vidrio inclinado
+    for k in range(3):
+        y = H + k * 3.4
+        caja((15, 0.5, 15), base=(0, y, 1.5), mat="BLANCO")
+        cuad((-7, y + 0.5, 9.0), (7, y + 0.5, 9.0), (7, y + 3.4, 9.6), (-7, y + 3.4, 9.6), mat="CRISTAL", pat="cristal")
+        for s in (-1, 1):
+            cuad((s * 7, y + 0.5, -5), (s * 7, y + 0.5, 9.0), (s * 7, y + 3.4, 9.6), (s * 7, y + 3.4, -5), mat="CRISTAL", pat="cristal")
+    caja((16, 0.8, 16), base=(0, H + 10.2, 1.5), mat="ACENTO")
+    with detalle(1):
+        viga((3, H + 11, -3), (3, H + 17, -3), 0.2, mat="METAL")
+        caja((4, 1.5, 4), base=(-3, H + 11, -3), mat="GRIS")
+        for x in (-12, -6, 6, 12):
+            caja((4.0, 3.0, 0.15), base=(x, 2.0, 1.05), mat="CRISTAL", pat="cristal")
+
+
+@_h("miami", "hard_rock_stadium", 70.0, enterrado=1.0)
+def hard_rock():
+    """Hard Rock Stadium: el cuenco de gradas (ACENTO: el turquesa de Miami) con su fachada, la cubierta en anillo
+    que deja el campo al aire y los cuatro mástiles de las esquinas de los que cuelga, con sus tirantes."""
+    A, Bz = 120.0, 95.0
+    _anillo(A, Bz, 0, 32, n=40, mat="BLANCO", pat="hormigon")
+    _graderio(62, 40, A - 4, Bz - 4, 2.0, 30.0, n=40, mat="ACENTO")
+    caja((100, 0.3, 58), base=(0, 0.3, 0), mat="PLANTA")
+    # cubierta en anillo
+    pi, po = _elipse(A - 30, Bz - 30, 40), _elipse(A + 4, Bz + 4, 40)
+    for k in range(40):
+        cuad((po[k][0], 40, po[k][1]), (po[k + 1][0], 40, po[k + 1][1]), (pi[k + 1][0], 42, pi[k + 1][1]), (pi[k][0], 42, pi[k][1]), mat="BLANCO")
+    # mástiles de las esquinas y tirantes hasta el borde de dentro de la cubierta
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            top = (sx * 100, 72, sz * 76)
+            viga((sx * 110, 0, sz * 84), top, 2.4, mat="BLANCO")
+            a = math.atan2(sz * Bz, sx * A)
+            for d in (-0.3, 0.0, 0.3):
+                viga(top, ((A - 30) * math.cos(a + d), 42, (Bz - 30) * math.sin(a + d)), 0.35, mat="GRIS")
+    with detalle(1):
+        for k in range(0, 40, 2):
+            a = 2 * math.pi * k / 40
+            caja((2.0, 0.8, 2.0), centro=((A - 30) * math.cos(a), 41.4, (Bz - 30) * math.sin(a)), mat="LUZ", pat="foco")
+        _anillo(A + 0.4, Bz + 0.4, 4, 8, n=40, mat="ACENTO")
+
+
+@_h("mexico", "foro_sol", 34.0, enterrado=1.0)
+def foro_sol():
+    """Foro Sol: graderío en herradura abierto hacia la pista, con la grada del podio, las cubiertas sobre los
+    palcos, la fachada de colores (ACENTO) y el campo de béisbol dentro."""
+    A, Bz = 95.0, 85.0
+    t0, t1 = math.radians(200), math.radians(520)  # herradura abierta hacia +z
+    _anillo(A, Bz, 0, 24, n=36, mat="HORMIGON", a0=t0, a1=t1, pat="hormigon")
+    _anillo(A + 0.3, Bz + 0.3, 18, 21, n=36, mat="ACENTO", a0=t0, a1=t1)  # franja de color de la fachada
+    # graderío en dos anillos (abajo los asientos de color, arriba el anillo de hormigón con su pasillo)
+    _graderio(48, 40, 72, 64, 1.0, 12.0, n=36, mat="ACENTO", t0=t0, t1=t1)
+    _graderio(72, 64, 74, 66, 12.0, 12.4, n=36, mat="HORMIGON", t0=t0, t1=t1)
+    _graderio(74, 66, A - 3, Bz - 3, 12.4, 23.0, n=36, mat="ROJO", t0=t0, t1=t1)
+    # campo: hierba y el diamante de tierra
+    cilindro(46, 0.3, base=(0, 0.2, -5), mat="PLANTA", lados=24)
+    cuad((0, 0.6, -40), (18, 0.6, -22), (0, 0.6, -4), (-18, 0.6, -22), mat="TEJA")
+    # cubiertas de los palcos (en el fondo de la herradura)
+    pi, po = _elipse(A - 20, Bz - 20, 12, math.radians(240), math.radians(300)), _elipse(A + 2, Bz + 2, 12, math.radians(240), math.radians(300))
+    for k in range(12):
+        cuad((po[k][0], 30, po[k][1]), (po[k + 1][0], 30, po[k + 1][1]), (pi[k + 1][0], 32, pi[k + 1][1]), (pi[k][0], 32, pi[k][1]), mat="BLANCO")
+    with detalle(1):
+        # el podio de la F1 en la boca de la herradura y los focos del estadio
+        caja((24, 3.0, 8), base=(0, 0, 30), mat="BLANCO")
+        caja((8, 2.0, 4), base=(0, 3.0, 30), mat="ACENTO")
+        for a in (215, 260, 300, 345, 400, 450, 500):
+            r = math.radians(a)
+            x, z = (A + 2) * math.cos(r), (Bz + 2) * math.sin(r)
+            viga((x, 0, z), (x, 40, z), 0.8, mat="GRIS_OSCURO")
+            caja((6, 3, 1.0), base=(x, 40, z), mat="LUZ", pat="foco")

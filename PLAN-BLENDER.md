@@ -67,7 +67,7 @@ Capturas de Spielberg, Barcelona, Mónaco, Las Vegas y Monza en vistas aérea, m
 | 3. Edificios de ciudad por estilo | ✅ Hecho (3a, las calles, y 3b, las manzanas lejanas) | G | `scripts/blender/ciudad.py`, `map3d.ts` (`cityMat` y manzanas) |
 | 4. Objetos de pista | ✅ Hecho (4a, lo que monta `map3d.ts`, y 4b, lo de `trackKit.ts`) | M | `scripts/blender/pista.py`, `map3d.ts`, `trackKit.ts` |
 | 5. Estructuras especiales | ✅ Hecho | M | túnel de Mónaco, puente de Suzuka, hotel de Yas Marina, noria |
-| 6. Monumentos: revisión, rehacer los arquitectónicos y limpiar el resto | ⏳ Pendiente | G | `scripts/blender/hitos/*.py`, `landmarks/` |
+| 6. Monumentos: revisión, rehacer los arquitectónicos y limpiar el resto | 🔶 6a y 6b hechos; falta 6c | G | `scripts/blender/hitos.py`, `landmarks/` |
 
 ### Paddock (piezas para Gemini)
 
@@ -289,6 +289,34 @@ Plan original del bloque:
 - **Noria** de Suzuka y Singapur (la animación sigue en `trackKit.ts`, solo cambia el modelo).
 
 ## Bloque 6 · Monumentos (G)
+
+**Revisión (1-12-2026).** Se hizo una hoja de contactos con los 48 monumentos, cada uno de cerca y desde la pista, y en ella se decidió qué hacer con cada uno:
+- **quitar 25:** el relleno inventado (pabellones y torres sin referente real), el hotel W de Yas Marina (ya lo hace la cubierta del bloque 5), el perfil de Melbourne, el club de la BRDC, la Villa Reale de Monza y la Torre de La Monumental;
+- **rehacer 19;**
+- **limpiar 2** (el Toro de Spielberg y las Flame Towers);
+- las 2 norias ya estaban rehechas en el bloque 5.
+
+**6a hecho (1-12-2026): quitar los 25.** Salen de `src/ui/landmarks.ts`, de `public/assets/landmarks/` y de su manifiesto. Hungaroring, Interlagos, Lusail, Melbourne, Spa, Yas Marina y Zandvoort se quedan sin monumentos (y el paddock con ellos sin el suyo al fondo).
+
+**6b hecho (1-12-2026): rehacer los 10 que más se ven.**
+- `scripts/blender/hitos.py`: **11 piezas** (`kit/hitos/<circuito>_<id>`), de 186 a 2 592 triángulos y de 8 a 35 KB, a escala real y con el frente hacia la pista:
+  - **Mónaco:** el Casino (torres con cúpulas de cobre, cuerpo central con el arco, el reloj y las columnas pareadas, cubiertas de cobre y la plaza con la fuente) y el Palacio del Príncipe (ala ocre con la galería de arcos, el torreón almenado, la torre del reloj con la bandera y la muralla sobre la roca);
+  - **Singapur:** Marina Bay Sands (tres torres de dos patas, el SkyPark en forma de barco con la piscina y el podio con el museo en flor de loto);
+  - **Las Vegas:** la torre del Paris (patas de celosía, arcos, dos plataformas y aguja, el hotel y el globo) y la Esfera, con la pantalla aparte;
+  - **Austin:** la torre de observación del COTA (núcleo, plataforma y el velo de tubos rojos) y el anfiteatro (marquesina en arco y graderío en abanico);
+  - **Barcelona:** la torre de control de Montmeló, hecha de cero (la de antes era una torre de Montjuïc);
+  - **Miami:** el Hard Rock Stadium (cuenco, cubierta en anillo y los cuatro mástiles con sus tirantes);
+  - **México:** el Foro Sol (herradura abierta hacia la pista, el campo de béisbol, el podio y los focos).
+- **La Esfera, animada:** un sombreador en `map3d.ts` (`esferaMat`) cambia de imagen cada 14 s (un ojo que mira alrededor y parpadea, la Tierra girando, una bandera a cuadros que ondea y ondas de colores). De cerca se ven los puntos de LED, y de noche brilla más.
+- `map3d.ts` carga solo los monumentos del circuito (`loadHitoTemplates`) y los pone mirando a la pista. Si la huella del monumento pisa la pista, lo encoge hasta que quepa (como mucho a la mitad): con sus proporciones reales, el Hard Rock Stadium y el Foro Sol son mucho más anchos que los modelos de IA. El material de los monumentos pasa a ser de dos caras (las cubiertas son de una sola). `src/paddock/entorno.ts` también los usa, con el color de acento de cada uno. Los 10 `.glb` de IA que sustituyen se han borrado: `landmarks/` pasa de 2,9 MB a 0,9 MB.
+- Materiales de fábrica nuevos: `COBRE` (cobre envejecido) y `OCRE`.
+
+- **Comprobado:** `npm run check`, `npm test` (159), `npx vite build`, `comprueba.py` (179 de 179) y `finde.ts` en Silverstone y Mónaco, idéntico salvo los tiempos de cálculo. Capturas de antes y después de los 10, y de la Esfera de noche: `docs/blender/capturas/hitos_antes_despues.webp`.
+
+**6c, pendiente:** rehacer los 9 que quedan (la torre de Sakhir, la Torre de la Doncella, IFEMA, la Biosfera, el podio de Monza, la cubierta de Sepang, el loto de Shanghái, The Wing y las Voestalpine Wings) y limpiar el Toro y las Flame Towers.
+
+Plan original del bloque:
+
 
 - Revisar los **48 monumentos** con una captura de cada uno y clasificarlos:
   - **rehacer en Blender** los arquitectónicos (torres de control, pabellones, tribunas, la torre de Montmeló, el anfiteatro de Austin, Foro Sol, Biosfera, Hard Rock Stadium…), porque salen más nítidos y ligeros que con IA;

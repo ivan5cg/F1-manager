@@ -53,29 +53,21 @@ export interface LandmarkSpec {
 }
 
 export const LANDMARKS: Record<string, readonly LandmarkSpec[]> = {
-  melbourne: [
-    { id: "skyline_melbourne", nombre: "Torres de Melbourne", sFrac: 0.70, side: -1, dist: 195, height: 115, shape: "sands", color: 0x5c768d, accent: 0xcfd9e2, glow: 0xffd58a, prompt: "Stylized low-poly Melbourne modern glass skyline towers cluster, clean architectural silhouette, PBR textures" },
-    { id: "pabellon_lago", nombre: "Club náutico Albert Park", sFrac: 0.36, side: 1, dist: 72, height: 15, shape: "canopy", color: 0xe8ecef, accent: 0x1a7f46, prompt: "Stylized low-poly lakeside rowing club pavilion with white tensile canopy and timber deck" },
-  ],
+  melbourne: [],
   shanghai: [
-    { id: "puente_shanghai", nombre: "Pabellón puente de Shanghái", sFrac: 0.04, side: -1, dist: 58, closeTrack: true, height: 34, shape: "arch_hotel", color: 0xe6e9ee, accent: 0xc82026, glow: 0xff5a5a, prompt: "Stylized low-poly Shanghai International Circuit futuristic white and red arched paddock bridge pavilion" },
     { id: "loto_shanghai", nombre: "Pabellón del Loto", sFrac: 0.21, side: 1, dist: 96, height: 24, shape: "canopy", color: 0xebeef2, accent: 0xb82226, prompt: "Stylized low-poly lotus petal sculpted white race circuit grandstand canopy" },
   ],
   suzuka: [
     { id: "noria", nombre: "Noria de Suzuka", sFrac: 0.78, side: 1, dist: 62, closeTrack: true, height: 64, shape: "ferris", color: 0xedf0f4, accent: 0xd42228, glow: 0xffd978, prompt: "Stylized low-poly white and red Suzuka Circuit Ferris wheel with A-frame support and gondolas" },
-    { id: "torre_suzuka", nombre: "Torre de Suzuka", sFrac: 0.02, side: 1, dist: 68, closeTrack: true, height: 30, shape: "tower", color: 0xebebee, accent: 0xc81e24, prompt: "Stylized low-poly Japanese motorsport timing tower, white and red stripes, glass top cabin" },
   ],
   bahrein: [
     { id: "torre_sakhir", nombre: "Torre VIP de Sakhir", sFrac: 0.03, side: 1, dist: 64, closeTrack: true, height: 48, shape: "sail_tower", color: 0xf0eee8, accent: 0xc81d25, glow: 0xffe2a8, prompt: "Stylized low-poly Bahrain Sakhir VIP curved sail tower in white and crimson red, desert motorsport architecture" },
-    { id: "carpas_oasis", nombre: "Carpas del Oasis", sFrac: 0.50, side: 1, dist: 76, rot: 1.57, height: 18, shape: "canopy", color: 0xf2ede2, accent: 0xc89a4b, prompt: "Stylized low-poly white Bedouin desert tensile peak pavilions, clean architectural forms" },
   ],
   miami: [
     { id: "hard_rock_stadium", nombre: "Hard Rock Stadium", sFrac: 0.42, side: 1, dist: 92, closeTrack: true, height: 48, shape: "stadium", color: 0xeef2f5, accent: 0x1ea3c8, glow: 0x4de6ff, prompt: "Stylized low-poly Hard Rock Stadium Miami with open white roof canopy and four corner white cable-stayed spires" },
-    { id: "pabellon_miami", nombre: "Pabellón Marina Miami", sFrac: 0.66, side: -1, dist: 68, closeTrack: true, height: 19, shape: "canopy", color: 0xf2f5f7, accent: 0x1ea3c8, prompt: "Stylized low-poly Miami turquoise and white modern palm marina hospitality pavilion" },
   ],
   montreal: [
     { id: "biosfera", nombre: "Biosphère de Montreal", sFrac: 0.26, side: -1, dist: 64, closeTrack: true, height: 64, shape: "sphere", color: 0xbac4ce, accent: 0x627384, glow: 0x99d6ff, prompt: "Stylized low-poly Montreal Biosphere geodesic dome steel lattice sphere on concrete base" },
-    { id: "pabellon_olimpico", nombre: "Pabellón del Bassin Olympique", sFrac: 0.75, side: 1, dist: 72, height: 20, shape: "wing_pavilion", color: 0xe6eaee, accent: 0xc42026, prompt: "Stylized low-poly modern white concrete rowing basin grandstand pavilion" },
   ],
   monaco: [
     { id: "casino_montecarlo", nombre: "Casino de Montecarlo", sFrac: 0.255, side: -1, dist: 46, closeTrack: true, height: 30, shape: "palace", color: 0xeadcc2, accent: 0x4c8a72, glow: 0xffd996, prompt: "Stylized low-poly Monte Carlo Casino Belle Epoque cream limestone palace with green copper domes and ornate facade" },
@@ -83,7 +75,6 @@ export const LANDMARKS: Record<string, readonly LandmarkSpec[]> = {
   ],
   barcelona: [
     { id: "torre_montmelo", nombre: "Torre de Montmeló", sFrac: 0.03, side: 1, dist: 96, height: 28, shape: "tower", color: 0xebe6dc, accent: 0xc82424, prompt: "Stylized low-poly Circuit de Barcelona-Catalunya timing tower in white, red and ochre" },
-    { id: "tribuna_catalunya", nombre: "Pabellón Catalunya", sFrac: 0.42, side: 1, dist: 86, rot: 1.57, height: 20, shape: "canopy", color: 0xedeae2, accent: 0xd49c1e, prompt: "Stylized low-poly modern Spanish race circuit curved sunshade pavilion in white and ochre" },
   ],
   spielberg: [
     { id: "toro_acero", nombre: "Toro de Spielberg", sFrac: 0.72, side: 1, dist: 72, gameXY: [-382.0, 312.0], height: 38, rot: 0.4, shape: "bull_monument", color: 0xb4bcc6, accent: 0xc81e24, prompt: "Stylized low-poly giant stainless steel and crimson charging bull sculpture on stone plinth, Red Bull Ring landmark" },
@@ -91,27 +82,15 @@ export const LANDMARKS: Record<string, readonly LandmarkSpec[]> = {
   ],
   silverstone: [
     { id: "the_wing", nombre: "The Wing Silverstone", sFrac: 0.01, side: 1, dist: 64, closeTrack: true, height: 26, shape: "wing_pavilion", color: 0xd0d6de, accent: 0x262a32, prompt: "Stylized low-poly Silverstone Wing pit complex with sharp angular silver metallic sawtooth roof" },
-    { id: "torre_brdc", nombre: "Clubhouse BRDC", sFrac: 0.58, side: -1, dist: 72, height: 26, shape: "tower", color: 0xdce0e5, accent: 0x22262e, prompt: "Stylized low-poly British motorsport clubhouse tower in dark slate and white glass" },
   ],
-  spa: [
-    { id: "torre_eau_rouge", nombre: "Torre de Eau Rouge", sFrac: 0.145, side: -1, dist: 46, closeTrack: true, height: 38, shape: "tower", color: 0xe8eaee, accent: 0xc81e24, glow: 0xffd24c, prompt: "Stylized low-poly Spa-Francorchamps endurance race tower in white, red and yellow overlooking Eau Rouge" },
-    { id: "pabellon_raidillon", nombre: "Pabellón del Raidillon", sFrac: 0.175, side: 1, dist: 48, closeTrack: true, height: 28, shape: "grand_hall", color: 0x5c646e, accent: 0xd8b21c, prompt: "Stylized low-poly Spa-Francorchamps Raidillon hillside grandstand hall with dark slate roof and glass facade" },
-  ],
-  hungaroring: [
-    { id: "torre_hungaroring", nombre: "Torre de Hungaroring", sFrac: 0.03, side: 1, dist: 98, rot: 1.57, height: 26, shape: "tower", color: 0xebe9e4, accent: 0x1e7d3c, prompt: "Stylized low-poly Hungaroring timing tower with red white and green Hungarian accents" },
-    { id: "pabellon_mogyorod", nombre: "Pabellón de la Colina", sFrac: 0.62, side: 1, dist: 86, height: 18, shape: "canopy", color: 0xebe7de, accent: 0xc42226, prompt: "Stylized low-poly amphitheatre hillside motorsport pavilion with curved white roof" },
-  ],
-  zandvoort: [
-    { id: "faro_zandvoort", nombre: "Torre de las Dunas", sFrac: 0.16, side: -1, dist: 58, closeTrack: true, height: 36, shape: "sail_tower", color: 0xebe8e0, accent: 0xe66b1c, prompt: "Stylized low-poly Dutch coastal dunes lookout tower in white, orange and royal blue" },
-    { id: "club_playa", nombre: "Pabellón Tarzan", sFrac: 0.72, side: 1, dist: 76, height: 16, shape: "canopy", color: 0xf0ece2, accent: 0x1c5db8, prompt: "Stylized low-poly Dutch beach circuit hospitality pavilion in white, orange and blue" },
-  ],
+  spa: [],
+  hungaroring: [],
+  zandvoort: [],
   monza: [
     { id: "podio_monza", nombre: "Podio suspendido de Monza", sFrac: 0.015, side: 1, dist: 56, closeTrack: true, height: 22, shape: "wing_pavilion", color: 0xeceae4, accent: 0xc81e24, prompt: "Stylized low-poly Autodromo di Monza iconic cantilevered red and white podium structure" },
-    { id: "villa_parco", nombre: "Villa del Parco di Monza", sFrac: 0.48, side: 1, dist: 92, height: 24, shape: "palace", color: 0xe8d7b8, accent: 0x1c7d3c, prompt: "Stylized low-poly classic Italian neoclassical villa in warm ochre and terracotta roof" },
   ],
   madrid: [
     { id: "pabellon_ifema", nombre: "Pabellones IFEMA", sFrac: 0.06, side: 1, dist: 68, closeTrack: true, height: 26, shape: "grand_hall", color: 0xdce2e8, accent: 0xc21e26, prompt: "Stylized low-poly IFEMA Madrid modern glass and crimson steel exhibition hall" },
-    { id: "torre_monumental", nombre: "Torre de La Monumental", sFrac: 0.46, side: -1, dist: 60, closeTrack: true, height: 48, shape: "spire", color: 0xe6e9ee, accent: 0xc21e26, glow: 0xffc864, prompt: "Stylized low-poly modern Madrid motorsport landmark glass spire with crimson accents" },
   ],
   baku: [
     { id: "flame_towers", nombre: "Flame Towers", sFrac: 0.56, side: -1, dist: 195, height: 145, shape: "flames", color: 0x3b5875, accent: 0xff8c2b, glow: 0xff7824, prompt: "Stylized low-poly Baku Flame Towers trio of three curved flame-shaped glass skyscrapers glowing orange and blue" },
@@ -127,27 +106,16 @@ export const LANDMARKS: Record<string, readonly LandmarkSpec[]> = {
   ],
   mexico: [
     { id: "foro_sol", nombre: "Estadio Foro Sol", sFrac: 0.85, side: 1, dist: 54, closeTrack: true, height: 32, shape: "stadium", color: 0xdcd8d0, accent: 0x197d3a, glow: 0xffd26a, prompt: "Stylized low-poly Mexico City Foro Sol stadium bowl with concrete tiers and green red banners" },
-    { id: "pabellon_mexico", nombre: "Pabellón Tricolor", sFrac: 0.35, side: -1, dist: 74, height: 20, shape: "canopy", color: 0xefede8, accent: 0xc21f24, prompt: "Stylized low-poly Mexican race circuit modern pavilion with green white and red canopy" },
   ],
-  interlagos: [
-    { id: "torre_interlagos", nombre: "Torre S de Senna", sFrac: 0.08, side: -1, dist: 54, closeTrack: true, height: 32, shape: "tower", color: 0xebe9e4, accent: 0x198038, prompt: "Stylized low-poly Interlagos Sao Paulo motorsport control tower in white, green and yellow" },
-    { id: "pabellon_interlagos", nombre: "Pabellón Curva do Lago", sFrac: 0.56, side: 1, dist: 72, rot: 1.57, height: 18, shape: "canopy", color: 0xe8ece8, accent: 0xe0ba1c, prompt: "Stylized low-poly Brazilian race circuit cantilevered pavilion roof in white, green and yellow" },
-  ],
+  interlagos: [],
   lasvegas: [
     { id: "esfera", nombre: "The Sphere", sFrac: 0.34, side: 1, dist: 118, closeTrack: true, height: 96, shape: "sphere", color: 0x22d8ff, accent: 0xff2ea8, glow: 0xffd028, prompt: "Stylized low-poly Las Vegas MSG Sphere giant glowing LED exosphere arena with vibrant cyan and magenta patterns" },
     { id: "torre_paris", nombre: "Torre París Strip", sFrac: 0.68, side: -1, dist: 118, height: 118, shape: "lattice_tower", color: 0xd4a44a, accent: 0xffd24c, glow: 0xffc438, prompt: "Stylized low-poly Paris Las Vegas illuminated golden Eiffel lattice tower replica at night" },
   ],
-  lusail: [
-    { id: "arco_lusail", nombre: "Arco de Lusail", sFrac: 0.04, side: 1, dist: 72, closeTrack: true, height: 36, shape: "arch_hotel", color: 0xeeeae4, accent: 0x7d1636, glow: 0xff5a82, prompt: "Stylized low-poly Lusail Qatar sleek curved architectural arch in white and Qatari maroon illuminated at night" },
-    { id: "torre_lusail", nombre: "Torre del Desierto", sFrac: 0.52, side: 1, dist: 84, height: 56, shape: "spire", color: 0xe8e2d8, accent: 0x7d1636, glow: 0xffcf78, prompt: "Stylized low-poly modern Qatari desert glass spire tower with maroon geometric accent lighting" },
-  ],
-  yasmarina: [
-    { id: "hotel_w", nombre: "Hotel W Abu Dhabi", sFrac: 0.72, side: 1, dist: 48, closeTrack: true, height: 38, shape: "arch_hotel", color: 0xdce4ee, accent: 0x1884be, glow: 0x6a5aff, prompt: "Stylized low-poly W Abu Dhabi Yas Marina hotel curved gridshell glass canopy glowing blue and violet at night" },
-    { id: "torre_sol", nombre: "Torre Shams", sFrac: 0.28, side: -1, dist: 72, height: 60, shape: "spire", color: 0xe8eef4, accent: 0x1284cf, glow: 0x3ec8ff, prompt: "Stylized low-poly Yas Marina sleek white and blue illuminated glass observation spire" },
-  ],
+  lusail: [],
+  yasmarina: [],
   sepang: [
     { id: "cubierta_sepang", nombre: "Cubierta Hibisco de Sepang", sFrac: 0.02, side: -1, dist: 98, height: 28, shape: "canopy", color: 0xf0f2f4, accent: 0xc21f24, prompt: "Stylized low-poly Sepang International Circuit iconic giant white undulating twin hibiscus-petal grandstand roof" },
-    { id: "torre_sepang", nombre: "Torre de Sepang", sFrac: 0.52, side: -1, dist: 82, height: 38, shape: "spire", color: 0xebedf0, accent: 0xc21f24, prompt: "Stylized low-poly Sepang Malaysia motorsport observation spire in white and crimson" },
   ],
 };
 

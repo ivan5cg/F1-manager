@@ -41,7 +41,7 @@ const envTrackCache = new Map();
  *  piezas de Blender que el decorado necesita al montarse (gradas), sin esperar más de unos segundos por ellas. */
 export async function loadTrackEnv(id) {
   const urb = getTrackVisual(id).urban;
-  const kit = Promise.race([Promise.all([loadKitTemplates(), urb ? loadCityTemplates(urb) : null]), new Promise((r) => setTimeout(r, 6000))]);
+  const kit = Promise.race([Promise.all([loadKitTemplates(), urb ? loadCityTemplates(urb) : null, loadHitoTemplates(id)]), new Promise((r) => setTimeout(r, 6000))]);
   if (!ENV_TRACK_IDS.has(id)) { await kit; return null; }
   if (!envTrackCache.has(id)) {
     envTrackCache.set(
@@ -120,6 +120,79 @@ function loadCityTemplates(style) {
     return CITY_TPL.get(style) || [];
   })());
   return cityTplP.get(style);
+}
+// Monumentos rehechos en Blender (PLAN-BLENDER.md, bloque 6): kit/hitos/<circuito>_<id>, solo los del circuito que
+// se carga. HITO_TPL: "<circuito>_<id>" → plantilla (como las de KIT_TPL). Sustituyen al .glb de landmarks/.
+const HITO_TPL = new Map(), hitoTplP = new Map();
+function loadHitoTemplates(id) {
+  if (!hitoTplP.has(id)) hitoTplP.set(id, (async () => {
+    try {
+      const man = await cargaManifiesto("kit");
+      await Promise.all(Object.keys(man?.piezas ?? {}).filter((k) => k.startsWith(`hitos/${id}_`)).map(async (k) => {
+        const pz = await cargaPieza("kit", k);
+        if (pz) HITO_TPL.set(k.slice(6), kitTemplate(pz.plantilla, pz.entrada));
+      }));
+    } catch (e) { console.warn("monumentos de Blender:", e); }
+  })());
+  return hitoTplP.get(id);
+}
+/**
+ * Pantalla de LED de la Esfera de Las Vegas: cambia de imagen cada 14 s (un ojo que mira alrededor, la Tierra
+ * girando, una bandera a cuadros que ondea y ondas de colores), con los puntos de LED de cerca y más brillo de noche.
+ * c: centro de la esfera en las coordenadas de la pieza; uTime y uFlood, los uniformes de la escena (U).
+ */
+function esferaMat(c, uTime, uFlood) {
+  return new THREE.ShaderMaterial({
+    uniforms: { uTime, uFlood, uC: { value: new THREE.Vector3(...c) } },
+    vertexShader: `varying vec3 vD; varying vec3 vP; uniform vec3 uC;
+      void main(){ vD = normalize(position - uC); vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `uniform float uTime, uFlood; varying vec3 vD; varying vec3 vP;
+      float h3(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+      float n3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
+                   mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }
+      vec3 escena(float k, vec3 d, float t){
+        float lon = atan(d.z, d.x), lat = asin(clamp(d.y, -1.0, 1.0));
+        if (k < 0.5) { // ojo que mira alrededor y parpadea
+          vec3 mira = normalize(vec3(sin(t * 0.4) * 0.5, 0.1 + 0.15 * sin(t * 0.27), 1.0));
+          float a = acos(clamp(dot(d, mira), -1.0, 1.0));
+          vec3 c = vec3(0.92, 0.9, 0.86) * (1.0 - 0.5 * smoothstep(0.6, 1.4, a));
+          c = mix(c, mix(vec3(0.05, 0.45, 0.6), vec3(0.3, 0.75, 0.45), smoothstep(0.1, 0.45, a)), step(a, 0.5));
+          c = mix(c, vec3(0.02), step(a, 0.2));
+          c += vec3(1.0) * step(length(vec2(a * cos(lon), a) - vec2(0.12, 0.12)), 0.05) * step(a, 0.3);
+          float lid = 1.0 - step(0.97, fract(t / 4.0)) * step(abs(lat - 0.1), 0.9); // parpadeo
+          return c * lid;
+        }
+        if (k < 1.5) { // la Tierra girando
+          float ca = cos(t * 0.25), sa = sin(t * 0.25); vec3 q = vec3(ca * d.x + sa * d.z, d.y, -sa * d.x + ca * d.z);
+          float tierra = step(0.55, n3(q * 2.2) * 0.65 + n3(q * 5.0) * 0.35);
+          vec3 c = mix(vec3(0.03, 0.18, 0.55), mix(vec3(0.15, 0.5, 0.18), vec3(0.75, 0.65, 0.45), n3(q * 8.0)), tierra);
+          c = mix(c, vec3(0.95), step(0.86, abs(q.y)));
+          c = mix(c, vec3(1.0), smoothstep(0.62, 0.8, n3(q * 3.0 + vec3(t * 0.05, 0.0, 0.0))) * 0.7);
+          return c;
+        }
+        if (k < 2.5) { // bandera a cuadros que ondea
+          vec2 uv = vec2(lon * 2.5, lat * 5.0 + 0.6 * sin(lon * 3.0 - t * 2.0));
+          float ch = mod(floor(uv.x) + floor(uv.y), 2.0);
+          return mix(vec3(0.05), vec3(0.95), ch) * (0.75 + 0.25 * sin(lon * 3.0 - t * 2.0));
+        }
+        // ondas de colores que suben
+        float w = sin(lat * 9.0 - t * 1.6 + sin(lon * 2.0 + t * 0.5) * 1.5);
+        return 0.55 + 0.45 * cos(6.2831 * (vec3(0.0, 0.33, 0.67) + w * 0.25 + t * 0.05));
+      }
+      void main(){
+        vec3 d = normalize(vD);
+        float T = uTime / 14.0, k = mod(floor(T), 4.0), f = fract(T);
+        vec3 c = escena(k, d, uTime);
+        if (f > 0.93) c = mix(c, escena(mod(k + 1.0, 4.0), d, uTime), smoothstep(0.93, 1.0, f));
+        // puntos de LED: de cerca se ve la rejilla
+        vec2 g = vec2(atan(d.z, d.x) * 180.0, asin(clamp(d.y, -1.0, 1.0)) * 180.0);
+        float px = fwidth(g.x) + fwidth(g.y), dot_ = smoothstep(0.5, 0.3, length(fract(g) - 0.5));
+        c *= mix(1.0, 0.35 + 0.65 * dot_, 1.0 - smoothstep(0.3, 0.9, px));
+        gl_FragColor = vec4(c * (0.85 + 1.6 * uFlood), 1.0);
+        #include <colorspace_fragment>
+      }`,
+  });
 }
 function kitTemplate(root, e) {
   root.updateWorldMatrix(true, true);
@@ -3316,7 +3389,7 @@ function buildWorld() {
       const yaw = spec.gameXY ? (spec.rot ?? 0) : (Math.atan2(-lmTmp.tz, lmTmp.tx) + (spec.rot ?? 0));
       const clr = Math.max(30, spec.height * 0.85);
       lmClear.push([lx, lz, clr]);
-      lmPlaced.push({ spec, lx, lz, gy, yaw });
+      lmPlaced.push({ spec, lx, lz, gy, yaw, px: lmTmp.x, pz: lmTmp.z });
     }
   }
   // Áreas ocupadas por gradas reales de OSM (solo si hay >= 2 gradas mapeadas; si no, conserva las procedurales)
@@ -4330,7 +4403,8 @@ function buildWorld() {
   };
   // ---- Hitos icónicos del circuito (Bloque 5.4 / Plan 3D v2): silueta procedural inmediata + carga híbrida .glb bajo demanda
   if (lmPlaced.length) {
-    const lmMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0.14, flatShading: true });
+    // (de dos caras: los monumentos de Blender tienen cubiertas y lonas de una sola cara)
+    const lmMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0.14, flatShading: true, side: THREE.DoubleSide });
     lmMat.onBeforeCompile = (sh) => {
       sh.uniforms.uFlood = U.uFlood;
       sh.fragmentShader = sh.fragmentShader
@@ -4338,7 +4412,36 @@ function buildWorld() {
         .replace("vec3 totalEmissiveRadiance = emissive;", "vec3 totalEmissiveRadiance = emissive + vColor.rgb * (max(0.0, max(vColor.r, max(vColor.g, vColor.b)) - 0.95) * (0.45 + 1.15 * uFlood) + uFlood * 0.22);");
     };
     lmMat.customProgramCacheKey = () => "hito-placeholder";
-    for (const { spec, lx, lz, gy, yaw } of lmPlaced) {
+    for (const { spec, lx, lz, gy, yaw, px, pz } of lmPlaced) {
+      // monumentos rehechos en Blender (bloque 6): con el frente mirando a la pista
+      const kh = HITO_TPL.get(`${track.id}_${spec.id}`);
+      if (kh) {
+        const grp = new THREE.Group(), d = kh.datos, rot = Math.atan2(px - lx, pz - lz);
+        // huella de la pieza (elipse dentro de su caja): si pisa la pista, se encoge hasta que quepa (hasta la mitad)
+        let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+        for (const L of kh.lv) for (let i = 0; i < L.P.length; i += 3) { x0 = Math.min(x0, L.P[i]); x1 = Math.max(x1, L.P[i]); z0 = Math.min(z0, L.P[i + 2]); z1 = Math.max(z1, L.P[i + 2]); }
+        let sc = spec.height / (d.alto || kh.H);
+        const libre = (k) => {
+          for (let a = 0; a < 16; a++) {
+            const t = (a / 16) * Math.PI * 2, ex = ((x0 + x1) / 2 + Math.cos(t) * (x1 - x0) / 2) * k, ez = ((z0 + z1) / 2 + Math.sin(t) * (z1 - z0) / 2) * k;
+            const wx = lx + ex * Math.cos(rot) + ez * Math.sin(rot), wz = lz - ex * Math.sin(rot) + ez * Math.cos(rot);
+            if (trackDist(wx, wz) < T.SH * W_REAL + 8) return false;
+          }
+          return true;
+        };
+        for (let i = 0; i < 7 && !libre(sc); i++) sc *= 0.9;
+        grp.position.set(lx, gy, lz); grp.rotation.y = rot; grp.scale.setScalar(sc);
+        grp.name = `hito_${spec.id}`;
+        const g = kitGeo(kh, spec.accent); envResDispose.push(g);
+        const m = new THREE.Mesh(g, lmMat); m.castShadow = m.receiveShadow = true; grp.add(m);
+        const kp = HITO_TPL.get(`${track.id}_${spec.id}_pantalla`);
+        if (kp) {
+          const gp = kitGeo(kp), mp = esferaMat([0, 34, 0], U.uTime, U.uFlood); envResDispose.push(gp, mp);
+          grp.add(new THREE.Mesh(gp, mp));
+        }
+        add(grp);
+        continue;
+      }
       // norias de Blender (bloque 5): la base y la rueda van aparte para que gire solo la rueda (alrededor de su eje)
       if (spec.shape === "ferris") {
         const fl = spec.id === "singapore_flyer" ? "flyer" : "noria", kb = KE(`${fl}_base`), kr = KE(`${fl}_rueda`);
