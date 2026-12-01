@@ -45,6 +45,11 @@ export interface TrackKitInit {
   terrY: (x: number, z: number) => number;
   trackDist: (x: number, z: number) => number;
   isWet?: (x: number, z: number) => boolean;
+  /**
+   * Opcional: piezas de Blender (PLAN-BLENDER.md, bloque 4b), ya como geometrías con colores de vértice, en las mismas
+   * coordenadas que las de cajas a las que sustituyen. Las que falten salen como siempre.
+   */
+  piezas?: { led?: any; clasificacion?: any; pantalla?: any; grua?: any };
   /** Opcional: cargador de modelos .glb del manifest (kit.crane / kit.heli / kit.medical). */
   loadKitGlb?: (key: "crane" | "heli" | "medical") => Promise<any>;
 }
@@ -71,6 +76,8 @@ export interface TrackKitHandle {
   update: (u: TrackKitUpdate) => void;
   setFerrisTarget: (obj: any) => void;
   dispose: () => void;
+  /** Solo para pruebas: dónde quedó cada objeto ([s, lado] de la pista). */
+  sitios: { led: number[][]; clasificacion: number[][]; pantalla: number[][]; grua: number[][] };
 }
 
 const mod = (a: number, n: number) => ((a % n) + n) % n;
@@ -121,6 +128,10 @@ export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
   const trackMat = <T,>(m: T) => { mats.push(m); return m; };
   const trackTex = <T,>(t: T) => { texs.push(t); return t; };
   const boxGeo = (parts: { w: number; h: number; d: number; x: number; y: number; z: number; col: number; rx?: number; ry?: number; rz?: number }[]) => trackGeo(mergeBoxes(THREE, parts));
+  // pieza de Blender (si ha llegado) o la de cajas de siempre; las de Blender tienen caras sueltas: se ven por los dos lados
+  const PZ = cfg.piezas || {};
+  const pieza = (g: any, parts: Parameters<typeof boxGeo>[0]) => (g ? trackGeo(g) : boxGeo(parts));
+  const lado = (g: any) => (g ? THREE.DoubleSide : THREE.FrontSide);
 
   const tmp: TrackKitSample = { x: 0, y: 0, z: 0, tx: 1, ty: 0, tz: 0, rx: 0, rz: 1 };
   const m4 = new THREE.Matrix4();
@@ -164,7 +175,7 @@ export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
   // 1. PANELES LED FIA REACTIVOS (cada ~260 m alrededor del circuito)
   // =========================================================================
   const nLed = Math.max(8, Math.min(26, Math.round(cfg.L / 260)));
-  const ledSpots: { s: number; x: number; y: number; z: number; yaw: number }[] = [];
+  const ledSpots: { s: number; sg: number; x: number; y: number; z: number; yaw: number }[] = [];
   for (let k = 0; k < nLed; k++) {
     const s = mod(75 + (k * cfg.L) / nLed, cfg.L);
     const sg = k % 2 === 0 ? -cfg.PS : (inPitSpan(s) ? -cfg.PS : cfg.PS);
@@ -175,13 +186,13 @@ export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
     if (cfg.isWet?.(x, z)) continue;
     // Mirando hacia los coches que se acercan (-tx, -tz)
     const yaw = Math.atan2(-(tmp.tz), tmp.tx) + Math.PI;
-    ledSpots.push({ s, x, y: tmp.y, z, yaw });
+    ledSpots.push({ s, sg, x, y: tmp.y, z, yaw });
   }
-  const ledPoleGeo = boxGeo([
+  const ledPoleGeo = pieza(PZ.led, [
     { w: 0.22, h: 4.4, d: 0.22, x: 0, y: 2.2, z: 0, col: 0x2a2e35 },
     { w: 0.35, h: 1.55, d: 2.1, x: 0, y: 3.65, z: 0, col: 0x181b20 },
   ]);
-  const ledPoleMat = trackMat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35 }));
+  const ledPoleMat = trackMat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35, side: lado(PZ.led) }));
   const ledPoles = new THREE.InstancedMesh(ledPoleGeo, ledPoleMat, Math.max(1, ledSpots.length));
   ledPoles.frustumCulled = false;
   ledPoles.castShadow = false;
@@ -217,14 +228,14 @@ export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
   const towerTex = trackTex(new THREE.CanvasTexture(towerCv));
   towerTex.colorSpace = THREE.SRGBColorSpace;
 
-  const towerBodyGeo = boxGeo([
+  const towerBodyGeo = pieza(PZ.clasificacion, [
     { w: 2.2, h: 1.8, d: 2.2, x: 0, y: 0.9, z: 0, col: 0x262a32 },
     { w: 1.5, h: 13.8, d: 1.5, x: 0, y: 8.5, z: 0, col: 0x16191f },
     { w: 2.1, h: 0.65, d: 2.1, x: 0, y: 15.6, z: 0, col: 0xc81e24 },
   ]);
   const towerBody = new THREE.Mesh(
     towerBodyGeo,
-    trackMat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.4 })),
+    trackMat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.4, side: lado(PZ.clasificacion) })),
   );
   towerBody.castShadow = true;
   towerGroup.add(towerBody);
@@ -262,17 +273,17 @@ export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
   jumboTex.colorSpace = THREE.SRGBColorSpace;
   const jumboScreenMat = trackMat(new THREE.MeshBasicMaterial({ map: jumboTex, fog: false }));
 
-  const jumboFrameGeo = boxGeo([
+  const jumboFrameGeo = pieza(PZ.pantalla, [
     { w: 0.65, h: 7.2, d: 0.65, x: -5.4, y: 3.6, z: 0, col: 0x353b44 },
     { w: 0.65, h: 7.2, d: 0.65, x: 5.4, y: 3.6, z: 0, col: 0x353b44 },
     { w: 12.6, h: 6.4, d: 0.75, x: 0, y: 9.8, z: 0, col: 0x16191f },
     { w: 12.8, h: 0.45, d: 0.85, x: 0, y: 13.2, z: 0, col: 0xc81e24 },
   ]);
-  const jumboFrameMat = trackMat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.4 }));
+  const jumboFrameMat = trackMat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.4, side: lado(PZ.pantalla) }));
   const jumboFaceGeo = trackGeo(new THREE.PlaneGeometry(11.6, 5.6));
 
   const jumboGroup = new THREE.Group();
-  const jumboSpots: { x: number; y: number; z: number; yaw: number }[] = [];
+  const jumboSpots: { x: number; y: number; z: number; yaw: number; s: number; sg: number }[] = [];
   const candidateS: { s: number; sg: number }[] = [];
   for (const [s, sg] of cfg.standS.slice(0, 6)) {
     // Pantalla al lado contrario de la grada (para que el público la vea)
@@ -294,7 +305,7 @@ export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
     if (jumboSpots.some((o) => Math.hypot(o.x - x, o.z - z) < 280)) continue;
     // Cara mirando hacia la pista
     const yaw = Math.atan2(tmp.x - x, tmp.z - z);
-    jumboSpots.push({ x, y: tmp.y, z, yaw });
+    jumboSpots.push({ x, y: tmp.y, z, yaw, s: cand.s, sg: cand.sg });
   }
   for (const sp of jumboSpots) {
     const g = new THREE.Group();
@@ -313,7 +324,7 @@ export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
   // 4. GRÚAS TELESCÓPICAS DE RESCATE EN FRENADAS FUERTES (con hook .glb)
   // =========================================================================
   const craneGroup = new THREE.Group();
-  const craneGeo = boxGeo([
+  const craneGeo = pieza(PZ.grua, [
     // Chasis y ruedas
     { w: 2.6, h: 0.9, d: 6.2, x: 0, y: 1.05, z: 0, col: 0x262a30 },
     { w: 2.8, h: 0.85, d: 1.1, x: 0, y: 0.55, z: -2.0, col: 0x16181c },
@@ -329,8 +340,8 @@ export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
     // Baliza ámbar en cabina
     { w: 0.45, h: 0.28, d: 0.45, x: 0, y: 3.2, z: 2.1, col: 0xff8800 },
   ]);
-  const craneMat = trackMat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.3 }));
-  const craneSpots: { x: number; y: number; z: number; yaw: number }[] = [];
+  const craneMat = trackMat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.3, side: lado(PZ.grua) }));
+  const craneSpots: { x: number; y: number; z: number; yaw: number; s: number; sg: number }[] = [];
   if (!cfg.street) {
     for (const bi of cfg.brakes.slice(0, 6)) {
       if (craneSpots.length >= 3) break;
@@ -347,7 +358,7 @@ export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
       if (cfg.trackDist(x, z) < cfg.SH * cfg.W_REAL + 4) continue;
       if (craneSpots.some((o) => Math.hypot(o.x - x, o.z - z) < 220)) continue;
       const yaw = Math.atan2(tmp.x - x, tmp.z - z);
-      craneSpots.push({ x, y: Math.max(tmp.y - 0.5, cfg.terrY(x, z)), z, yaw });
+      craneSpots.push({ x, y: Math.max(tmp.y - 0.5, cfg.terrY(x, z)), z, yaw, s, sg });
     }
   }
   const craneMeshes: any[] = [];
@@ -611,7 +622,8 @@ export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
 
   // Hook opcional para reemplazar vehículos procedurales por .glb de Sketchfab si existen en manifest.json
   if (cfg.loadKitGlb) {
-    cfg.loadKitGlb("crane").then((tpl) => {
+    // (la grúa de Blender, si ha llegado, sustituye también al .glb)
+    if (!PZ.grua) cfg.loadKitGlb("crane").then((tpl) => {
       if (!tpl || !craneSpots.length) return;
       for (const old of craneMeshes) craneGroup.remove(old);
       for (const sp of craneSpots) {
@@ -724,6 +736,12 @@ export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
   }
 
   return {
+    sitios: {
+      led: ledSpots.map((p) => [p.s, p.sg]),
+      clasificacion: [[26, -cfg.PS]],
+      pantalla: jumboSpots.map((p) => [p.s, p.sg]),
+      grua: craneSpots.map((p) => [p.s, p.sg]),
+    },
     setFerrisTarget(obj) {
       ferrisObj = obj;
     },
