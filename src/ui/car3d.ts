@@ -281,7 +281,7 @@ export function wheelGeometry(hi) {
 const LIV_X0 = -2.8, LIV_X1 = 3.15, LIV_Y1 = 1.3, LIV_Z = 1.1;
 const LIV_STYLE = { mercedes: "degradado", ferrari: "bandas", redbull: "rayo", mclaren: "aguja", racingbulls: "ondas", alpine: "partido", haas: "bloques", audi: "chevron", williams: "rayas", astonmartin: "puntos", cadillac: "llama" };
 const THIRD = { mercedes: "#c9ced6", ferrari: "#ffd400", redbull: "#d8242c", mclaren: "#3a7be8", racingbulls: "#d8242c", alpine: "#ffffff", haas: "#16181c", audi: "#16181c", williams: "#0a2342", astonmartin: "#16181c", cadillac: "#c8a24a" };
-export function liveryTexture(teams) {
+export function liveryTexture(teams, size = 2048) {
   const cv = document.createElement("canvas"); cv.width = cv.height = 2048;
   const g = cv.getContext("2d");
   const SX = 512 / (LIV_X1 - LIV_X0), REG = [[0, 192], [192, 192], [384, 128]]; // [fila, alto] de cada vista
@@ -335,7 +335,14 @@ export function liveryTexture(teams) {
       }
     }
   });
-  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  let outCv = cv;
+  if (size > 0 && size < 2048) {
+    outCv = document.createElement("canvas"); outCv.width = outCv.height = size;
+    const og = outCv.getContext("2d");
+    og.imageSmoothingEnabled = true; og.imageSmoothingQuality = "high";
+    og.drawImage(cv, 0, 0, size, size);
+  }
+  const t = new THREE.CanvasTexture(outCv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   return t;
 }
 /** Juntas de carrocería y branquias de refrigeración sobre la librea. */
