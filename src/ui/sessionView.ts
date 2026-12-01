@@ -2112,10 +2112,29 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
   }
   const refBox = (r: FlyRef) => (r ? `<span class="fp ${r.pos === 1 ? "p1" : ""}">${r.pos}</span>` : "");
   const deltaBox = (d: number) => `<span class="fd mono ${d <= 0 ? "fast" : "slow"}">${d <= 0 ? "−" : "+"}${Math.abs(d).toFixed(3)}</span>`;
+  // Parada en carrera, como el «Pit Lane / Pit Stop» de la tele: tiempo en el pit-lane corriendo, tiempo
+  // parado (cuando ya ha cambiado las ruedas), la posición y, al salir, unos segundos más a la vista.
+  type PitFlySt = { lane: number; stop: number | null; pos: number; seen: number };
+  const pitFly = new Map<number, PitFlySt>();
+  function pitFlyHtml(): string {
+    const now = performance.now();
+    const sc = selCar();
+    const out: string[] = [];
+    for (const c of sc && !sc.player ? [sc, ...mine()] : mine()) {
+      let st = pitFly.get(c.id);
+      if (c.loc === "pit" && c.pit) {
+        st = { lane: c.pit.t, stop: c.pit.changed ? c.pit.stationary : null, pos: sess.order().indexOf(c) + 1, seen: now };
+        pitFly.set(c.id, st);
+      } else if (!st || now - st.seen > 5000) { pitFly.delete(c.id); continue; }
+      else if (c.loc === "track") st.pos = sess.order().indexOf(c) + 1;
+      out.push(`<div class="fly pitb"><div class="fn">${nameFlag(c)}</div><div class="pbr"><div class="pbrows"><div class="pbl"><span class="pk">Pit lane</span><span class="pv mono">${st.lane.toFixed(1)}</span></div><div class="pbl"><span class="pk">Parada</span><span class="pv stop mono">${st.stop === null ? "—" : st.stop.toFixed(1)}</span></div></div><span class="pbpos">${st.pos}</span></div></div>`);
+    }
+    return out.join("");
+  }
   function renderFly() {
     const box = document.getElementById("flyov");
     if (!box) return;
-    if (race) { if (box.innerHTML) box.innerHTML = ""; return; }
+    if (race) { const h = pitFlyHtml(); if (box.innerHTML !== h) box.innerHTML = h; return; }
     const now = performance.now();
     const out: string[] = [];
     // el piloto que sigues va encima de los tuyos
@@ -2144,7 +2163,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       if (showResult && r) {
         const d = r.valid && r.ref ? r.time - r.ref.time : null;
         out.push(`<div class="fly">${name}<div class="ft"><span class="mono">${fmtLap(r.time)}</span>${r.valid ? `<span class="fpos">${r.pos}</span>` : ""}</div>
-          <div class="fr">${!r.valid ? `<span class="fd bad">Vuelta anulada</span>` : r.pos === 1 ? `<span class="fd fast">Mejor tiempo</span>` : r.ref && r.ref.car !== c ? `${refBox(r.ref)}${deltaBox(d!)}` : ""}</div>${r.valid && tvOn() ? sectorsVsPole(c) : ""}</div>`);
+          <div class="fr">${!r.valid ? `<span class="fd bad">Vuelta anulada</span>` : r.pos === 1 ? `<span class="fd best">Mejor tiempo</span>` : r.ref && r.ref.car !== c ? `${refBox(r.ref)}${deltaBox(d!)}` : ""}</div>${r.valid && tvOn() ? sectorsVsPole(c) : ""}</div>`);
         continue;
       }
       if (!st.active) continue;

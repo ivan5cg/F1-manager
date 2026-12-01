@@ -44,7 +44,7 @@ Objetivo: adaptar los grafismos en pantalla del simulador ([src/ui/sessionView.t
    - Adaptar `.tower`, `.minitower`, badges de neumáticos (`CURRENT TYRES`) y cabecera `Lap X / Y` + `SC`.
 3. **Fase 3 — Rótulos de tele (`.tvbox` en `sessionView.ts` + `style.css`)** ✅ *hecha*:
    - Adaptar *Fastest Lap*, *Batalla*, *Neumáticos* y *Team Radio*.
-4. **Fase 4 — `RACE CONTROL` y cronómetros / Pit Stop**:
+4. **Fase 4 — `RACE CONTROL` y cronómetros / Pit Stop** ✅ *hecha*:
    - Adaptar `.toast` al formato de pestaña plateada `RACE CONTROL` y añadir/pulir el cronómetro de boxes y clasificación.
 5. **Fase 5 — Verificación visual**:
    - Comprobar en navegador (`npm run dev`) que no haya solapamientos en 2D/3D, que el texto contrainclinado sea nítido y que la compilación (`npm run build` / `tsc`) pase sin errores.
@@ -67,3 +67,10 @@ Objetivo: adaptar los grafismos en pantalla del simulador ([src/ui/sessionView.t
 - **Neumáticos (top 5):** estilo «CURRENT TYRES»: posición (líder en carmesí), barra de escudería, abreviatura, pastilla de compuesto y vueltas.
 - **Radio:** pestaña plateada `Radio · ABR` con onda de audio verde animada (sin animación con `prefers-reduced-motion`) y transcripción sobre negro brillante; la radio mítica conserva su pestaña dorada.
 - La pastilla `.cmp` es común a la torre y a estos rótulos.
+
+### Fase 4 (`RACE CONTROL` y cronómetros)
+
+- **Avisos (`.rm` / `.toast`):** pestaña plateada inclinada arriba (carmesí con bandera roja; las de Lobato, experto y radio mítica conservan su color) y barra negra brillante inclinada debajo, de 1 o 2 líneas. Sirve para dirección de carrera, meteo, comentarios y los mensajes de tus pilotos.
+- **Pit lane / Parada (nuevo, solo en carrera):** bloque `[piloto] / [Pit lane 17,3 | Parada 2,8 en oro] [posición]` sobre el mapa para tus pilotos y el que sigues. Lee `c.pit` del simulador (`t` y `stationary`; la parada aparece cuando ya han cambiado las ruedas) y se queda 5 s a la vista tras salir. Los rótulos `.tvg` suben mientras está visible para no taparse.
+- **Vuelta lanzada:** «Mejor tiempo» pasa a morado (antes verde); el resto (verde / oro frente a la referencia) ya seguía la semántica FOM.
+- Fase 5 (verificación visual) queda cubierta por las capturas hechas en cada fase.
