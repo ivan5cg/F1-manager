@@ -107,7 +107,7 @@
       "tieneMuroFrente": true,
       "puertaEntrada": "PUERTA_paddock",
       "umbralEntrada": [-3.0, 2.8],
-      "camara": { "objetivo": [0, 0], "distancia": 14, "minDist": 6, "maxDist": 22, "azimut": 0.12, "inclinacion": 0.78 },
+      "camara": { "objetivo": [0, 0.7], "distancia": 15.5, "minDist": 6, "maxDist": 22, "azimut": 0.12, "inclinacion": 0.78 },
       "maxNpcsPorCalidad": [3, 3, 3],
       "usos": {
         "USO_mesa_planos": { "etiqueta": "Desarrollo", "icono": "📐", "sala": "oficina", "seccion": "mesa_planos", "altura": 1.5 },
@@ -135,7 +135,7 @@
       "tieneMuroFrente": true,
       "puertaEntrada": "PUERTA_paddock",
       "umbralEntrada": [5.5, 4.9],
-      "camara": { "objetivo": [0, -0.5], "distancia": 17, "minDist": 7, "maxDist": 26, "azimut": 0.12, "inclinacion": 0.76 },
+      "camara": { "objetivo": [0, 0.4], "distancia": 18.5, "minDist": 7, "maxDist": 26, "azimut": 0.12, "inclinacion": 0.76 },
       "maxNpcsPorCalidad": [8, 16, 24],
       "usos": {
         "USO_atril": { "etiqueta": "Rueda de prensa", "icono": "🎙️", "sala": "prensa", "seccion": "atril", "altura": 1.9 },
@@ -162,7 +162,7 @@
       "tieneMuroFrente": true,
       "puertaEntrada": "PUERTA_paddock",
       "umbralEntrada": [0, 3.8],
-      "camara": { "objetivo": [0, -0.5], "distancia": 13.5, "minDist": 6, "maxDist": 21, "azimut": 0.12, "inclinacion": 0.78 },
+      "camara": { "objetivo": [0, 0.4], "distancia": 15.0, "minDist": 6, "maxDist": 21, "azimut": 0.12, "inclinacion": 0.78 },
       "maxNpcsPorCalidad": [3, 3, 3],
       "usos": {
         "USO_mesa_comisarios": { "etiqueta": "Sanciones", "icono": "⚖️", "sala": "direccion", "seccion": "mesa_comisarios", "altura": 1.6 },

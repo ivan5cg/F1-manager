@@ -398,6 +398,117 @@ function construirHalosPuertas(puertas: PuertaMundo[]): THREE.InstancedMesh | nu
   return inst;
 }
 
+/** Textura sutil de panelado arquitectónico (bumpMap) compartida para fachadas exteriores. */
+function crearTexturaPaneladoFachada(): THREE.CanvasTexture | null {
+  if (typeof document === "undefined") return null;
+  const cv = document.createElement("canvas");
+  cv.width = 128;
+  cv.height = 128;
+  const ctx = cv.getContext("2d");
+  if (!ctx) return null;
+  ctx.fillStyle = "#888888";
+  ctx.fillRect(0, 0, 128, 128);
+  // Grano sutil de panel compuesto / hormigón visto
+  for (let i = 0; i < 480; i++) {
+    const px = (i * 47) % 128;
+    const py = (i * 83) % 128;
+    ctx.fillStyle = i % 2 ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.05)";
+    ctx.fillRect(px, py, 2, 2);
+  }
+  // Juntas de panelado arquitectónico
+  ctx.strokeStyle = "rgba(0,0,0,0.28)";
+  ctx.lineWidth = 2;
+  for (let p = 0; p < 128; p += 32) {
+    ctx.beginPath(); ctx.moveTo(p + 1, 0); ctx.lineTo(p + 1, 128); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, p + 1); ctx.lineTo(128, p + 1); ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(4, 2);
+  return tex;
+}
+
+/** Construye señalética ligera (tótems direccionales del paddock) y arbustos redondeados para maceteros. */
+function construirDetallesPlaza(
+  maceteros: { x: number; z: number }[],
+  sombras: boolean,
+): THREE.Group {
+  const g = new THREE.Group();
+  g.name = "plaza_detalles";
+  const dummy = new THREE.Object3D();
+
+  // 1. Tótems de señalética F1 en puntos clave de la explanada (2 draw calls: cuerpo + franja luminosa)
+  const totems: [number, number, number][] = [
+    [-28, 1.5, 0],
+    [28, 1.5, 0],
+    [0, -14, 0],
+    [-68, 4, 0.25],
+    [68, 4, -0.25],
+  ];
+  const totGeo = new THREE.BoxGeometry(0.9, 2.85, 0.24);
+  totGeo.translate(0, 1.425, 0);
+  const totMat = new THREE.MeshStandardMaterial({ color: 0x1b2029, roughness: 0.48, metalness: 0.35 });
+  const totInst = new THREE.InstancedMesh(totGeo, totMat, totems.length);
+  totInst.castShadow = sombras;
+  totInst.receiveShadow = true;
+
+  const bandGeo = new THREE.BoxGeometry(0.94, 0.28, 0.27);
+  bandGeo.translate(0, 2.48, 0);
+  const bandMat = new THREE.MeshStandardMaterial({
+    color: 0xe10600,
+    emissive: 0xe10600,
+    emissiveIntensity: 0.32,
+    roughness: 0.35,
+  });
+  const bandInst = new THREE.InstancedMesh(bandGeo, bandMat, totems.length);
+  totems.forEach(([x, z, ry], i) => {
+    dummy.position.set(x, 0, z);
+    dummy.rotation.set(0, ry, 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    totInst.setMatrixAt(i, dummy.matrix);
+    bandInst.setMatrixAt(i, dummy.matrix);
+  });
+  totInst.instanceMatrix.needsUpdate = true;
+  bandInst.instanceMatrix.needsUpdate = true;
+  g.add(totInst, bandInst);
+
+  // 2. Copas orgánicas más suaves sobre cada macetero (sustituyen visualmente el aspecto icosaédrico duro)
+  if (maceteros.length) {
+    const copaGeo = new THREE.SphereGeometry(0.46, 12, 9);
+    const copaMat = new THREE.MeshStandardMaterial({ color: 0x3b6e3c, roughness: 0.88, metalness: 0.02 });
+    const count = maceteros.length * 3;
+    const copaInst = new THREE.InstancedMesh(copaGeo, copaMat, count);
+    copaInst.castShadow = sombras;
+    copaInst.receiveShadow = true;
+    const col = new THREE.Color();
+    const verdes = [0x356838, 0x3f7840, 0x2f5e34];
+    const offs: [number, number, number, number][] = [
+      [0, 1.05, 0, 1.05],
+      [-0.24, 0.92, 0.14, 0.78],
+      [0.24, 0.94, -0.14, 0.74],
+    ];
+    let idx = 0;
+    for (const m of maceteros) {
+      offs.forEach(([ox, oy, oz, sc], k) => {
+        dummy.position.set(m.x + ox, oy, m.z + oz);
+        dummy.rotation.set(0, k * 1.1, 0);
+        dummy.scale.set(sc, sc * 0.86, sc);
+        dummy.updateMatrix();
+        copaInst.setMatrixAt(idx, dummy.matrix);
+        col.setHex(verdes[k]);
+        copaInst.setColorAt(idx, col);
+        idx++;
+      });
+    }
+    copaInst.instanceMatrix.needsUpdate = true;
+    if (copaInst.instanceColor) copaInst.instanceColor.needsUpdate = true;
+    g.add(copaInst);
+  }
+  return g;
+}
+
 /**
  * Monta todas las piezas del recinto en Three.js usando InstancedMesh para cada clave que se repite (≥ 2 veces)
  * y clonaPieza para piezas únicas. Actualiza las posiciones de puertas y coches desde las anclas reales de los .glb.
@@ -419,6 +530,7 @@ export async function montarRecinto3D(
   };
   const materialesPropios: THREE.Material[] = [];
   const geometriasPropias: THREE.BufferGeometry[] = [];
+  const texPanel = crearTexturaPaneladoFachada();
   let sombras = sombrasIniciales;
 
   const clavesUnicas = [...new Set(plano.colocaciones.map((c) => c.clave))];
@@ -535,15 +647,24 @@ export async function montarRecinto3D(
         const esEquipo1 = matOrig?.name === "EQUIPO";
         const esEquipo2 = matOrig?.name === "EQUIPO_2";
         const esDinamicoNoche = matOrig?.name === "LUZ" || matOrig?.name === "CRISTAL";
+        const esFachada = !clave.startsWith("exterior/") && (esEquipo1 || esEquipo2 || /BLANCO|HORMIGON|PARED|MURO|FACHADA/i.test(matOrig?.name ?? ""));
         let matUse = matOrig;
         if (esEquipo1 || esEquipo2) {
           // Para que instanceColor multiplique sin oscurecer, el color base debe ser blanco puro
           matUse = matOrig.clone();
           matUse.color?.setHex(0xffffff);
+          if (esFachada && texPanel) {
+            matUse.bumpMap = texPanel;
+            matUse.bumpScale = 0.014;
+          }
           materialesPropios.push(matUse);
-        } else if (esDinamicoNoche) {
-          // Clonar LUZ y CRISTAL para poder encenderlos de noche sin mutar la plantilla de kit3d.ts
+        } else if (esDinamicoNoche || (esFachada && texPanel)) {
+          // Clonar LUZ/CRISTAL o fachadas con relieve para no mutar la plantilla compartida
           matUse = matOrig.clone();
+          if (esFachada && texPanel) {
+            matUse.bumpMap = texPanel;
+            matUse.bumpScale = 0.014;
+          }
           materialesPropios.push(matUse);
         }
 
@@ -588,20 +709,24 @@ export async function montarRecinto3D(
         if (o.isMesh && o.name !== "NAV") {
           o.castShadow = sombras;
           o.receiveShadow = true;
-          // Clonar LUZ y CRISTAL en piezas únicas para encenderlos de noche sin alterar la caché de kit3d.ts
-          if (Array.isArray(o.material)) {
-            o.material = o.material.map((m: any) => {
-              if (m?.name === "LUZ" || m?.name === "CRISTAL") {
-                const cl = m.clone();
-                materialesPropios.push(cl);
-                return cl;
+          const procesarMatUnica = (m: any) => {
+            const esDin = m?.name === "LUZ" || m?.name === "CRISTAL";
+            const esFach = !clave.startsWith("exterior/") && /EQUIPO|BLANCO|HORMIGON|PARED|MURO|FACHADA/i.test(m?.name ?? "");
+            if (esDin || (esFach && texPanel)) {
+              const cl = m.clone();
+              if (esFach && texPanel) {
+                cl.bumpMap = texPanel;
+                cl.bumpScale = 0.014;
               }
-              return m;
-            });
-          } else if (o.material?.name === "LUZ" || o.material?.name === "CRISTAL") {
-            const cl = o.material.clone();
-            o.material = cl;
-            materialesPropios.push(cl);
+              materialesPropios.push(cl);
+              return cl;
+            }
+            return m;
+          };
+          if (Array.isArray(o.material)) {
+            o.material = o.material.map(procesarMatUnica);
+          } else if (o.material) {
+            o.material = procesarMatUnica(o.material);
           }
         }
       });
@@ -614,6 +739,13 @@ export async function montarRecinto3D(
   const gCoches = construirCochesGaraje(cochesGaraje, sombras);
   grupo.add(gCoches);
   stats.cochesGaraje = cochesGaraje.length;
+
+  // Añadir señalética de la explanada y arbustos suaves sobre maceteros
+  const posMaceteros = plano.colocaciones
+    .filter((c) => c.clave === "exterior/macetero")
+    .map((c) => posAjustadas.get(c.id) ?? { x: c.x, z: c.z });
+  const gPlaza = construirDetallesPlaza(posMaceteros, sombras);
+  grupo.add(gPlaza);
 
   // Añadir halos de las puertas interactivas (1 draw call para todas las puertas)
   const halos = construirHalosPuertas(plano.puertas);
@@ -635,9 +767,16 @@ export async function montarRecinto3D(
       });
     },
     dispose() {
+      texPanel?.dispose();
       for (const m of materialesPropios) m.dispose();
       for (const g of geometriasPropias) g.dispose();
       gCoches.traverse((o: any) => {
+        if (o.isMesh || o.isInstancedMesh) {
+          o.geometry?.dispose();
+          o.material?.dispose();
+        }
+      });
+      gPlaza.traverse((o: any) => {
         if (o.isMesh || o.isInstancedMesh) {
           o.geometry?.dispose();
           o.material?.dispose();

@@ -282,13 +282,14 @@ const LIV_X0 = -2.8, LIV_X1 = 3.15, LIV_Y1 = 1.3, LIV_Z = 1.1;
 const LIV_STYLE = { mercedes: "degradado", ferrari: "bandas", redbull: "rayo", mclaren: "aguja", racingbulls: "ondas", alpine: "partido", haas: "bloques", audi: "chevron", williams: "rayas", astonmartin: "puntos", cadillac: "llama" };
 const THIRD = { mercedes: "#c9ced6", ferrari: "#ffd400", redbull: "#d8242c", mclaren: "#3a7be8", racingbulls: "#d8242c", alpine: "#ffffff", haas: "#16181c", audi: "#16181c", williams: "#0a2342", astonmartin: "#16181c", cadillac: "#c8a24a" };
 export function liveryTexture(teams, size = 2048) {
-  const cv = document.createElement("canvas"); cv.width = cv.height = 2048;
+  const cv = document.createElement("canvas"); cv.width = cv.height = size;
   const g = cv.getContext("2d");
-  const SX = 512 / (LIV_X1 - LIV_X0), REG = [[0, 192], [192, 192], [384, 128]]; // [fila, alto] de cada vista
+  const tile = size / 4;
+  const SX = tile / (LIV_X1 - LIV_X0), REG = [[0, tile * 0.375], [tile * 0.375, tile * 0.375], [tile * 0.75, tile * 0.25]]; // [fila, alto] de cada vista
   const lum = (hex) => { const c = new THREE.Color(hex); return 0.3 * c.r + 0.59 * c.g + 0.11 * c.b; };
   teams.forEach((tm, ti) => {
     if (ti >= 16) return;
-    const ox = (ti % 4) * 512, oy = Math.floor(ti / 4) * 512;
+    const ox = (ti % 4) * tile, oy = Math.floor(ti / 4) * tile;
     const c1 = tm.color, c2 = tm.librea?.color2 || SECOND[tm.id] || (lum(c1) > 0.5 ? "#1b1d22" : "#eef0f3"), c3 = THIRD[tm.id] || (lum(c1) > 0.5 ? "#16181c" : "#f4f4f4");
     let h = 0; for (const ch of String(tm.id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
     const lv = tm.librea || {};
@@ -298,7 +299,7 @@ export function liveryTexture(teams, size = 2048) {
     for (let reg = 0; reg < 3; reg++) {
       const [ry, rh] = REG[reg], top = reg === 2, SY = top ? rh / (2 * LIV_Z) : rh / LIV_Y1;
       g.save();
-      g.beginPath(); g.rect(ox, oy + ry, 512, rh); g.clip();
+      g.beginPath(); g.rect(ox, oy + ry, tile, rh); g.clip();
       // coordenadas del coche: x hacia delante; v = altura (costados) o lado (arriba)
       if (top) g.setTransform(SX, 0, 0, SY, ox - LIV_X0 * SX, oy + ry + rh / 2);
       else g.setTransform(SX, 0, 0, -SY, ox - LIV_X0 * SX, oy + ry + rh);

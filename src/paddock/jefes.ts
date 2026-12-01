@@ -50,7 +50,7 @@ const COLORES_PELO_JEFE = [
 export const ESCALA_COMPLEXION: Record<ComplexionJefe, [number, number, number]> = {
   delgada: [0.92, 0.99, 0.93],
   media: [1.0, 1.0, 1.0],
-  ancha: [1.13, 0.98, 1.1],
+  ancha: [1.06, 0.99, 1.06],
   alta: [1.02, 1.09, 1.02],
 };
 

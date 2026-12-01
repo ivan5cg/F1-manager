@@ -18,7 +18,7 @@
         "OJOS",
         "CEJAS"
       ],
-      "hash": "222585eab460"
+      "hash": "b2d8a6a3c219"
     },
     "mujer": {
       "glb": "cuerpo_mujer.glb",
@@ -36,7 +36,7 @@
         "OJOS",
         "CEJAS"
       ],
-      "hash": "a2da075ba005"
+      "hash": "110f6b4f96d3"
     }
   },
   "pelos": {
@@ -70,6 +70,6 @@
       "andar_formal": 1.33,
       "andar": 1.33
     },
-    "hash": "f41f0a096596"
+    "hash": "b38256a02834"
   }
 }

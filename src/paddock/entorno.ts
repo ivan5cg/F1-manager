@@ -841,10 +841,10 @@ export function crearEntornoPaddock(opts: OpcionesEntorno3D): ControlEntorno3D {
 
   // Luces puntuales de estadio (solo activas de noche en q1/q2; en q0 = 0 para mantener 30+ fps)
   const focosLuces: THREE.PointLight[] = [
-    new THREE.PointLight(0xfff1d4, 0, 120, 1.4),
-    new THREE.PointLight(0xfff1d4, 0, 120, 1.4),
-    new THREE.PointLight(0xeef4ff, 0, 110, 1.4),
-    new THREE.PointLight(0xeef4ff, 0, 110, 1.4),
+    new THREE.PointLight(0xfff1d4, 0, 95, 1.8),
+    new THREE.PointLight(0xfff1d4, 0, 95, 1.8),
+    new THREE.PointLight(0xeef4ff, 0, 88, 1.8),
+    new THREE.PointLight(0xeef4ff, 0, 88, 1.8),
   ];
   const lucesPos: [number, number, number][] = [
     [-48, 22, -24],
@@ -868,14 +868,23 @@ export function crearEntornoPaddock(opts: OpcionesEntorno3D): ControlEntorno3D {
   ];
   specs.slice(0, 2).forEach((spec, idx) => {
     const slot = lmSlots[idx];
-    const hObj = Math.max(24, Math.min(slot.maxH, spec.height * 0.65));
+    const esWing = spec.shape === "wing_pavilion";
+    const hObj = esWing
+      ? Math.max(15, Math.min(20, spec.height * 0.62))
+      : Math.max(24, Math.min(slot.maxH, spec.height * 0.65));
     void cargarMonumento3D(circuitoId, spec, hObj).then((obj) => {
       if (!estaVivo()) {
         obj.traverse((o: any) => { if (o.isMesh) { o.geometry?.dispose(); o.material?.dispose?.(); } });
         return;
       }
-      obj.position.set(slot.x, -0.15, slot.z);
-      obj.rotation.y = slot.rotY + (spec.rot ?? 0);
+      if (esWing) {
+        // Pabellones alargados (The Wing, Voestalpine Wing): centrados, paralelos al fondo y asentados en el suelo
+        obj.position.set(idx === 0 ? -40 : 12, -0.45, -126);
+        obj.rotation.y = 0.06;
+      } else {
+        obj.position.set(slot.x, -0.15, slot.z);
+        obj.rotation.y = slot.rotY + (spec.rot ?? 0);
+      }
       landmarksGrupo.add(obj);
       aplicarBrilloLandmarks(luz.intensidadFocos);
     });
@@ -898,17 +907,36 @@ export function crearEntornoPaddock(opts: OpcionesEntorno3D): ControlEntorno3D {
     });
   };
 
-  // 6. Charcos en el paddock (1 solo InstancedMesh) + lluvia cayendo (1 LineSegments)
+  // 6. Charcos en el paddock (1 solo InstancedMesh con máscara radial suave) + lluvia cayendo (1 LineSegments)
   const MAX_CHARCOS = 28;
   const charcosData = posicionesCharcos(semilla, MAX_CHARCOS);
-  const charcoGeo = new THREE.CircleGeometry(1, 14);
+  const charcoGeo = new THREE.CircleGeometry(1, 18);
   charcoGeo.rotateX(-Math.PI / 2);
+  let charcoAlphaTex: THREE.CanvasTexture | null = null;
+  if (typeof document !== "undefined") {
+    const cv = document.createElement("canvas");
+    cv.width = 64;
+    cv.height = 64;
+    const ctx = cv.getContext("2d");
+    if (ctx) {
+      const g = ctx.createRadialGradient(32, 32, 6, 32, 32, 31);
+      g.addColorStop(0.0, "rgba(255,255,255,1)");
+      g.addColorStop(0.55, "rgba(255,255,255,0.82)");
+      g.addColorStop(0.82, "rgba(255,255,255,0.28)");
+      g.addColorStop(1.0, "rgba(255,255,255,0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 64, 64);
+      charcoAlphaTex = new THREE.CanvasTexture(cv);
+    }
+  }
   const charcoMat = new THREE.MeshStandardMaterial({
-    color: 0x3b4d66,
-    roughness: 0.06,
-    metalness: 0.48,
+    color: 0x263447,
+    roughness: 0.14,
+    metalness: 0.32,
+    envMapIntensity: 0.95,
+    alphaMap: charcoAlphaTex,
     transparent: true,
-    opacity: 0.68,
+    opacity: 0.62,
     depthWrite: false,
   });
   const instCharcos = new THREE.InstancedMesh(charcoGeo, charcoMat, MAX_CHARCOS);
@@ -1008,18 +1036,18 @@ export function crearEntornoPaddock(opts: OpcionesEntorno3D): ControlEntorno3D {
 
     // Focos del paddock (torres visibles si el circuito tiene focos o si es de noche/atardecer)
     focosGrupo.visible = perfil.conFocos || luz.intensidadFocos > 0.05;
-    focoCabMat.emissiveIntensity = luz.intensidadFocos * 3.0;
+    focoCabMat.emissiveIntensity = luz.intensidadFocos * 2.4;
     const maxLuces = calidad === 0 ? 0 : calidad === 1 ? 2 : 4;
     focosLuces.forEach((pt, i) => {
-      pt.intensity = i < maxLuces ? luz.intensidadFocos * 95 : 0;
+      pt.intensity = i < maxLuces ? luz.intensidadFocos * 38 : 0;
     });
 
-    // Suelo mojado (roughness baja, metalness sube y tono más oscuro al mojarse)
+    // Suelo mojado (roughness >= 0.35, envMapIntensity <= 1.2 y color oscurecido para evitar brillos cegadores de noche)
     const hum = tiempo.humedadSuelo;
-    sueloMat.roughness = 0.92 - hum * 0.74;
-    sueloMat.metalness = 0.04 + hum * 0.2;
-    sueloMat.envMapIntensity = 1.0 + hum * 0.85;
-    sueloMat.color.setHex(mixHex(0xffffff, 0xb2bcc9, hum * 0.85));
+    sueloMat.roughness = Math.max(0.35, 0.92 - hum * 0.56);
+    sueloMat.metalness = 0.04 + hum * 0.12;
+    sueloMat.envMapIntensity = Math.min(1.2, 0.95 + hum * 0.25);
+    sueloMat.color.setHex(mixHex(0xffffff, 0x454c54, hum * 0.88));
 
     // Charcos
     instCharcos.visible = hum > 0.18;
@@ -1055,7 +1083,7 @@ export function crearEntornoPaddock(opts: OpcionesEntorno3D): ControlEntorno3D {
       }
       // Sutil brillo de ondas sobre los charcos en q2 cuando llueve (desactivado con reducedMotion)
       if (instCharcos.visible && tiempo.llueve && calidad === 2 && !reducedMotion()) {
-        charcoMat.roughness = 0.05 + 0.03 * Math.sin(now * 0.008);
+        charcoMat.roughness = 0.12 + 0.03 * Math.sin(now * 0.008);
       }
     },
     fijarCalidad(q) {
@@ -1072,6 +1100,7 @@ export function crearEntornoPaddock(opts: OpcionesEntorno3D): ControlEntorno3D {
       aplicarMaterialesNoche(raizRecinto, luz.intensidadFocos);
     },
     dispose() {
+      charcoAlphaTex?.dispose();
       for (const g of geos) g.dispose();
       for (const m of mats) m.dispose();
       landmarksGrupo.traverse((o: any) => {
