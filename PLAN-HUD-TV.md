@@ -42,7 +42,7 @@ Objetivo: adaptar los grafismos en pantalla del simulador ([src/ui/sessionView.t
    - Definir variables `--fom-*` (gradientes negro glossy, plateado cepillado, rojo P1, morado récord, verde personal, oro diferencia) y clases utilitarias de paralelogramo inclinado.
 2. **Fase 2 — Torre izquierda y cabecera de vuelta** ✅ *hecha*:
    - Adaptar `.tower`, `.minitower`, badges de neumáticos (`CURRENT TYRES`) y cabecera `Lap X / Y` + `SC`.
-3. **Fase 3 — Rótulos de tele (`.tvbox` en `sessionView.ts` + `style.css`)**:
+3. **Fase 3 — Rótulos de tele (`.tvbox` en `sessionView.ts` + `style.css`)** ✅ *hecha*:
    - Adaptar *Fastest Lap*, *Batalla*, *Neumáticos* y *Team Radio*.
 4. **Fase 4 — `RACE CONTROL` y cronómetros / Pit Stop**:
    - Adaptar `.toast` al formato de pestaña plateada `RACE CONTROL` y añadir/pulir el cronómetro de boxes y clasificación.
@@ -59,3 +59,11 @@ Objetivo: adaptar los grafismos en pantalla del simulador ([src/ui/sessionView.t
 - **Torre:** `P1` en carmesí, `P2+` en plata con cifra oscura, barra diagonal de escudería entre posición y abreviatura, zona de eliminación de Q1/Q2 (`.elim`) con la posición en carmesí, bandera a cuadros al final de la fila (`.lc.chq`) cuando el coche ha acabado, y modo «Neumático» con pastilla de compuesto (`BLANDO`, `MEDIO`, `DURO`, `INTER`, `LLUVIA`) más las vueltas del juego.
 - **Minitorre y contador:** misma geometría; contador `Vuelta 22 / 26` con la extensión de estado en ámbar (SC), carmesí (bandera roja), plata (cuenta atrás) o a cuadros.
 - **Textos:** se mantienen en español (`Vuelta`, `Coche de seguridad`, `Neumático`), como el resto del juego, en lugar de `Lap` / `SC` / `CURRENT TYRES`.
+
+### Fase 3 (rótulos `.tvbox`)
+
+- **Récord:** bloque 2×2 (piloto en negro | pestaña `Récord` en plata / escudería en plata | tiempo en morado) y, debajo, el récord anterior. La pestaña lleva el título completo en `title` porque el rótulo solo dispone de ~150 px.
+- **Batalla:** fila `[1] HAM  [2] VER` con barra diagonal de escudería y, debajo, la diferencia de las tres últimas vueltas en cajas doradas (la vuelta, en el `title`).
+- **Neumáticos (top 5):** estilo «CURRENT TYRES»: posición (líder en carmesí), barra de escudería, abreviatura, pastilla de compuesto y vueltas.
+- **Radio:** pestaña plateada `Radio · ABR` con onda de audio verde animada (sin animación con `prefers-reduced-motion`) y transcripción sobre negro brillante; la radio mítica conserva su pestaña dorada.
+- La pastilla `.cmp` es común a la torre y a estos rótulos.
