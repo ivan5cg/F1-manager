@@ -199,7 +199,7 @@ Las piezas son **las mismas que la fila de garajes del paddock**: se hacen una v
 - **Las alturas no se estiran:** cada pieza se pone con su altura de verdad (`datos.H`), y las que no son torres miden lo que la planta baja de 4 m y los pisos de 3,1 m del sombreador de fachadas, así que balcones, impostas y cornisas caen en los forjados que dibuja. Los detalles van en bandas horizontales que aguantan que la pieza se estire a lo largo (y lo comprueba `tests/recursos.test.ts`).
 - `map3d.ts`: en los circuitos urbanos se cargan solo las piezas de su estilo (`loadCityTemplates`) y cada hueco de la calle lleva el edificio que mejor encaja con la altura buscada, sin repetir el de al lado (en Singapur, shophouses en las curvas del casco antiguo y torres en los bulevares; en Bakú, piedra y alguna torre de cristal). Entran por el propBuilder con `kitPut`, con un zócalo de 7 m, retranqueados lo que vuelan sus balcones y marquesinas. El azar de la ciudad es el mismo que antes (las manzanas de detrás no cambian de sitio por esto). Si no llegan las piezas, sale lo de siempre.
 - **Manzanas lejanas:** su zócalo baja de 3 a 8 m (`CITY_ZOC`), para que no floten en las laderas de Mónaco; el sombreador mide las alturas desde el suelo, así que las ventanas no se mueven.
-- **Coste** (vista horizonte, calidad 2): las llamadas de dibujo no cambian y los triángulos de toda la escena suben entre un 1 y un 4 %; los vértices del decorado suben bastante, porque hay más edificios en la calle y con más volumen: Mónaco de 122 000 a 192 000, Singapur de 187 000 a 248 000, Bakú de 151 000 a 232 000 y Las Vegas de 207 000 a 434 000. Hay que medirlo en el Android de referencia.
+- **Coste** (vista horizonte, calidad 2): las llamadas de dibujo no cambian y los triángulos de toda la escena suben entre un 1 y un 4 %; los vértices del decorado suben bastante, porque hay más edificios en la calle y con más volumen: Mónaco de 122 000 a 192 000, Singapur de 187 000 a 248 000, Bakú de 151 000 a 232 000 y Las Vegas de 207 000 a 434 000. Medido después en el Android de referencia: rendimiento perfecto en máxima calidad (1-12-2026).
 - **Comprobado:** `npm run check`, `npm test`, `npx vite build`, `comprueba.py` y `finde.ts` en Silverstone y Mónaco (idéntico salvo los tiempos de cálculo). Capturas de antes y después: `docs/blender/capturas/ciudad_antes_despues.webp`.
 
 **3b hecho (30-11-2026): las manzanas lejanas.**
@@ -242,7 +242,7 @@ Plan original del bloque:
   - las llamadas de dibujo suben 2 (el soporte de los carteles y su sombra);
   - los triángulos de toda la escena suben entre un 0,5 y un 2 %;
   - los vértices del decorado suben: Spielberg de 202 000 a 208 000, Monza de 227 000 a 239 000 y Singapur de 248 000 a 316 000 (nueve torres de tele y 41 torres de focos).
-  - Falta medirlo en el Android de referencia.
+  - Medido en el Android de referencia: rendimiento perfecto en máxima calidad (1-12-2026).
 - **Comprobado:** `npm run check`, `npm test` (159), `npx vite build`, `comprueba.py` (149 de 149) y `finde.ts` en Silverstone y Mónaco, que da idéntico salvo los tiempos de cálculo. Capturas de antes y después: `docs/blender/capturas/pista_antes_despues.webp` (cada objeto en Spielberg, Monza, Singapur y Yas Marina), `pista_cerca.webp` (de cerca), `pista_noche.webp` (Yas Marina de noche, con los focos encendidos) y `pista_general.webp` (vistas generales, para el arreglo del sombreador). `poc3d/objetos.cjs` saca estas capturas apuntando a cada objeto.
 
 **4b hecho (1-12-2026): lo de `trackKit.ts`, las grúas y las casetas.**
