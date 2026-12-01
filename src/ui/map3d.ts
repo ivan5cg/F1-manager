@@ -4527,6 +4527,14 @@ function buildWorld() {
       });
     }, kCom && (() => { B.at(s, sg); kitPut(kCom, 0, kCom.L, kCom.D, kCom.H, 2.5, lw, lm, 0xe8791f, 0, 0, 0, sg > 0, 0xffffff, 0.35); }), 0.5)) { posts.push({ s, sg, lw: lw * arrAt(T.wr, s), lm }); dObj.comisarios.push([s, sg]); }
   }
+  // casetas de servicio de Blender (bloque 4b) junto a uno de cada dos puestos de comisarios, en los circuitos
+  // permanentes; van al final para no cambiar el sitio de nada de lo de antes
+  const kCas = KP("caseta"), casetas = [];
+  if (kCas && !street) posts.forEach((po, k) => {
+    if (k % 2) return;
+    const s = po.s + 7, lm = run(po.sg, iOf(s)) + 4.0;
+    if (tryAdd(() => { B.at(s, po.sg); kitPut(kCas, 0, kCas.L, kCas.D, kCas.H, 2.5, T.SH, lm, pitAccent, 0, 0, 0, po.sg > 0, 0xffffff, 0.6); }, 0.5)) casetas.push([s, po.sg]);
+  });
   const props = add(B.mesh());
   const flags = add(new THREE.InstancedMesh(FLAG_GEO, FLAG_MAT, Math.max(1, posts.length)));
   flags.frustumCulled = false; flags.castShadow = true; flags.count = 0;
@@ -4619,7 +4627,10 @@ function buildWorld() {
   const beams = inst(new THREE.BoxGeometry(1, 1, 1).translate(0, 0, 0.5), new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0.2 }), NC * 2, 10);
   for (let i = 0; i < NC * 2; i++) beams.setColorAt(i, col.set(0xf2c00d));
   beams.count = 0; beams.castShadow = true;
-  const marsh = inst(crewAttr(CREW_STAND.clone(), NC * 3, 0xf2f2f2), CREW_MAT, NC * 3, 10), crane = inst(CRANE_GEO, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.2 }), NC, 10);
+  // grúa de los accidentes: la de Blender (bloque 4b) si ha llegado; la pluma y el cable se dibujan aparte
+  const kGB = KIT_TPL.get("pista/grua_base"), craneGeo = kGB ? kitGeo(kGB, 0xf2c00d) : CRANE_GEO;
+  if (kGB) envResDispose.push(craneGeo);
+  const marsh = inst(crewAttr(CREW_STAND.clone(), NC * 3, 0xf2f2f2), CREW_MAT, NC * 3, 10), crane = inst(craneGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.2, side: THREE.DoubleSide }), NC, 10);
   for (let i = 0; i < NC * 7; i++) debris.setColorAt(i, col.set(0x222222));
   for (let i = 0; i < NC * 3; i++) marsh.setColorAt(i, col.set(0xff6a00));
   debris.count = marsh.count = crane.count = 0; marsh.castShadow = crane.castShadow = true;
@@ -4728,7 +4739,15 @@ function buildWorld() {
     sample, terrY: (x, z) => terr(x, z, 0).h, trackDist,
     isWet: T.env ? (x, z) => T.env.wet(x, z) : undefined,
     loadKitGlb: modLoadKitGlb,
+    // piezas de Blender del bloque 4b (las que no hayan llegado salen como siempre)
+    piezas: {
+      led: KP("soporte_led") && kitGeo(KP("soporte_led"), pitAccent),
+      clasificacion: KP("torre_clasificacion") && kitGeo(KP("torre_clasificacion"), pitAccent),
+      pantalla: KP("pantalla_gigante") && kitGeo(KP("pantalla_gigante"), pitAccent),
+      grua: KP("grua") && kitGeo(KP("grua"), 0xf2b71c),
+    },
   });
+  dObj.kit = trackKit.sitios; dObj.casetas = casetas;
   const curWorld = { all, trackKit, realPit, cityRoofs, brakeBoards, props, trees: treeMesh, treeMeshes: [treeMesh], treeLod: null, townLights, sparkMesh, fists, chk, beams, towers, night, lampPos, debris, marsh, crane, blank, gant, glit, markMesh, posts, flags, scCar, scBar, road, cars, wheels, crewS, crewC, jacks, loose, puffs, blobs, spray, discs, rings, ghostRings, lamps, poles, halos, decals, steer, torso, carIdx, c2src: c2a.slice(), hlsA: hla, hlsB: hlb, hlA: CAR_LO.attributes.aHelm, hlB: CAR_LO.attributes.aHelm2, hlAH: CAR_GEO.attributes.aHelm, hlBH: CAR_GEO.attributes.aHelm2, carsHi, wheelsHi, col2: CAR_LO.attributes.aCol2, livSrc, carData: CAR_LO.attributes.aCarData, col2H: CAR_GEO.attributes.aCol2, carDataH: CAR_GEO.attributes.aCarData, brakeH, brakeL, wheelFxH, wheelFxL, cell: dg.attributes.aCell };
   world = curWorld;
   syncTreeShadows();

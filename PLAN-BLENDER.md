@@ -65,7 +65,7 @@ Capturas de Spielberg, Barcelona, Mónaco, Las Vegas y Monza en vistas aérea, m
 | 1. Gradas: tramos, extremos, tejados y estilos | ✅ Hecho | G | `scripts/blender/gradas.py`, `map3d.ts` |
 | 2. Edificio de boxes, torre de control y zona de equipos (compartido con el paddock) | ✅ Hecho | G | `scripts/blender/boxes.py`, `map3d.ts` |
 | 3. Edificios de ciudad por estilo | ✅ Hecho (3a, las calles, y 3b, las manzanas lejanas) | G | `scripts/blender/ciudad.py`, `map3d.ts` (`cityMat` y manzanas) |
-| 4. Objetos de pista | 🔶 4a hecho (lo que monta `map3d.ts`); falta 4b (lo de `trackKit.ts`) | M | `scripts/blender/pista.py`, `map3d.ts`, `trackKit.ts` |
+| 4. Objetos de pista | ✅ Hecho (4a, lo que monta `map3d.ts`, y 4b, lo de `trackKit.ts`) | M | `scripts/blender/pista.py`, `map3d.ts`, `trackKit.ts` |
 | 5. Estructuras especiales | ⏳ Pendiente | M | túnel de Mónaco, puente de Suzuka, hotel de Yas Marina, noria |
 | 6. Monumentos: revisión, rehacer los arquitectónicos y limpiar el resto | ⏳ Pendiente | G | `scripts/blender/hitos/*.py`, `landmarks/` |
 
@@ -245,7 +245,18 @@ Plan original del bloque:
   - Falta medirlo en el Android de referencia.
 - **Comprobado:** `npm run check`, `npm test` (159), `npx vite build`, `comprueba.py` (149 de 149) y `finde.ts` en Silverstone y Mónaco, que da idéntico salvo los tiempos de cálculo. Capturas de antes y después: `docs/blender/capturas/pista_antes_despues.webp` (cada objeto en Spielberg, Monza, Singapur y Yas Marina), `pista_cerca.webp` (de cerca), `pista_noche.webp` (Yas Marina de noche, con los focos encendidos) y `pista_general.webp` (vistas generales, para el arreglo del sombreador). `poc3d/objetos.cjs` saca estas capturas apuntando a cada objeto.
 
-**4b, pendiente: lo de `trackKit.ts`.** Soportes de los paneles LED de bandera, pantallas gigantes, torre de clasificación de la recta, grúas (la de las frenadas y la de los accidentes, ahora `kit_crane.glb`) y casetas de servicio.
+**4b hecho (1-12-2026): lo de `trackKit.ts`, las grúas y las casetas.**
+- `pista.py`: **6 piezas más**, de 148 a 568 triángulos y de 7 a 15 KB:
+  - **soporte de los paneles LED** de banderas: dado, mástil con su caja eléctrica, carcasa con marco alrededor de la cara luminosa, visera, tornapuntas y baliza;
+  - **torre de clasificación** de la recta: base con la puerta, fuste con los marcos de las cuatro pantallas y corona con la franja del color del circuito;
+  - **pantalla gigante**: patas de celosía con tornapuntas, cajón con bisel, remate del color del circuito con focos y pasarela de mantenimiento por detrás;
+  - **grúa de las frenadas**: grúa telescópica de dos ejes con estabilizadores, cabina, contrapeso, pluma de tres tramos y gancho. Sustituye a `kit_crane.glb`, que solo se carga si no llega la pieza;
+  - **grúa de los accidentes** (la de orugas de `map3d.ts`): la pluma y el cable los sigue dibujando el juego desde el mismo pivote;
+  - **caseta de servicio**: módulo prefabricado con puerta, ventana, aire acondicionado, escalones y extintor.
+- `trackKit.ts`: recibe las piezas ya hechas geometría (`piezas` en su configuración, que `map3d.ts` saca con `kitGeo`). Las que no lleguen salen como siempre. La lógica de los paneles LED, las pantallas y la torre no cambia: solo el soporte. Para las pruebas devuelve dónde quedó cada objeto (`sitios`).
+- `map3d.ts`: una caseta junto a uno de cada dos puestos de comisarios en los circuitos permanentes. Se ponen al final del decorado, así que no mueven nada de lo de antes.
+- **Coste:** las mismas llamadas de dibujo (cada pieza sustituye a una malla que ya estaba) y unos cientos de triángulos más por objeto.
+- **Comprobado:** `npm run check`, `npm test` (159), `npx vite build`, `comprueba.py` (155 de 155) y `finde.ts` en Silverstone y Mónaco, idéntico salvo los tiempos de cálculo. Capturas de antes y después en Monza y Spielberg: `docs/blender/capturas/pista_4b_antes_despues.webp`. La grúa de los accidentes no sale en las capturas (solo aparece tras un accidente).
 
 Plan original del bloque:
 

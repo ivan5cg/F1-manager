@@ -325,3 +325,182 @@ def cartel_frenada():
     for z in (-0.515, 0.515):
         caja((0.18, 1.1, 0.03), base=(0, -0.05, z), mat="GRIS_OSCURO")
     caja((0.04, 0.9, 0.9), base=(0.11, 0.05, 0), mat="GRIS")  # chapa de atrás
+
+
+# =====================================================================================================
+# Bloque 4b: lo que monta trackKit.ts (mallas propias, a escala real, con el origen en el centro de la base).
+# El color de ACENTO lo pone el juego: el amarillo de las grúas y el color del circuito en el resto.
+# =====================================================================================================
+
+
+@pieza("kit", "pista/soporte_led", "mueble", datos={"L": 0.5, "D": 2.3, "H": 4.6}, enterrado=0.3)
+def soporte_led():
+    """Soporte de un panel LED de banderas. Aquí el frente es +x (hacia los coches que llegan): la cara luminosa es la
+    caja x 0,07..0,21, y 2,99..4,31, z −0,94..0,94 que dibuja trackKit.ts, y esto es lo de alrededor."""
+    caja((0.6, 0.3, 0.6), base=(-0.05, -0.3, 0), mat="HORMIGON")  # dado
+    caja((0.4, 0.06, 0.4), base=(-0.05, 0.0, 0), mat="GRIS_OSCURO")  # placa
+    viga((-0.05, 0.06, 0), (-0.05, 2.75, 0), 0.2, mat="GRIS_OSCURO")  # mástil
+    # carcasa (detrás de la cara) y el marco que la rodea
+    caja((0.3, 1.6, 2.16), base=(-0.08, 2.85, 0), mat="NEGRO")
+    caja((0.12, 0.12, 2.16), base=(0.13, 2.85, 0), mat="GRIS_OSCURO")
+    caja((0.12, 0.12, 2.16), base=(0.13, 4.33, 0), mat="GRIS_OSCURO")
+    for z in (-1.02, 1.02):
+        caja((0.12, 1.6, 0.12), base=(0.13, 2.85, z), mat="GRIS_OSCURO")
+    # visera contra el sol
+    cuad((0.55, 4.45, -1.08), (0.55, 4.45, 1.08), (-0.2, 4.6, 1.08), (-0.2, 4.6, -1.08), mat="GRIS_OSCURO")
+    with detalle(1):
+        # caja eléctrica en el mástil y tornapuntas de la carcasa
+        caja((0.25, 0.5, 0.35), base=(-0.25, 1.0, 0), mat="GRIS")
+        for z in (-0.6, 0.6):
+            viga((-0.05, 2.2, 0), (-0.15, 2.9, z), 0.06, mat="GRIS_OSCURO")
+        cilindro(0.06, 0.12, base=(-0.05, 4.6, 0.8), mat="ROJO", lados=8)  # baliza
+
+
+@pieza("kit", "pista/torre_clasificacion", "modulo", datos={"L": 2.6, "D": 2.6, "H": 16.6}, enterrado=0.5)
+def torre_clasificacion():
+    """Torre de la clasificación en la recta: las cuatro pantallas las pone trackKit.ts (planos de 1,42 × 11,4 m a
+    0,78 m del eje, centrados en y = 8,6). Aquí van el fuste, los marcos de las pantallas, la base y la corona."""
+    caja((2.6, 0.5, 2.6), base=(0, -0.5, 0), mat="HORMIGON")
+    caja((2.3, 2.4, 2.3), base=(0, 0, 0), mat="GRIS_OSCURO")  # base con la puerta de servicio
+    caja((1.5, 12.2, 1.5), base=(0, 2.4, 0), mat="NEGRO")  # fuste
+    # montantes de las esquinas (los marcos de las pantallas) y franjas de arriba y abajo
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            caja((0.14, 11.8, 0.14), base=(sx * 0.78, 2.7, sz * 0.78), mat="GRIS_OSCURO")
+    for y in (2.55, 14.35):
+        caja((1.72, 0.25, 1.72), base=(0, y, 0), mat="GRIS_OSCURO")
+    # corona: cajón con la franja del color del circuito, cornisa y mástil con la luz
+    caja((2.2, 1.0, 2.2), base=(0, 14.6, 0), mat="GRIS_OSCURO")
+    caja((2.24, 0.45, 2.24), base=(0, 15.0, 0), mat="ACENTO")
+    caja((2.4, 0.15, 2.4), base=(0, 15.6, 0), mat="GRIS_OSCURO")
+    viga((0, 15.75, 0), (0, 16.6, 0), 0.08, mat="METAL")
+    with detalle(1):
+        caja((0.9, 2.0, 0.05), base=(0, 0, 1.17), mat="GRIS")  # puerta
+        for z in (-1.17, 1.17):
+            caja((1.8, 0.4, 0.05), base=(0, 1.8, z), mat="ACENTO")
+        caja((0.2, 0.2, 0.2), base=(0, 16.6, 0), mat="ROJO")
+    with detalle(2):
+        # rejillas de ventilación de la base
+        for sx in (-1, 1):
+            caja((0.05, 0.6, 1.2), base=(sx * 1.16, 0.5, 0), mat="NEGRO")
+
+
+@pieza("kit", "pista/pantalla_gigante", "modulo", datos={"L": 13.4, "D": 3.0, "H": 14.4}, enterrado=1.0)
+def pantalla_gigante():
+    """Pantalla gigante: la imagen la pone trackKit.ts (plano de 11,6 × 5,6 m centrado en x = 0, y = 9,8, z = 0,42,
+    mirando a +z). Aquí van el marco, las dos patas de celosía, la pasarela de atrás y el remate."""
+    for x in (-5.4, 5.4):
+        caja((1.6, 1.3, 1.6), base=(x, -1.0, 0), mat="HORMIGON", pat="hormigon")
+        _celosia(x - 0.45, x + 0.45, 0.3, 6.9, -0.45, 0.45, mat="GRIS_OSCURO")
+    # cajón de la pantalla y el bisel alrededor de la imagen
+    caja((12.6, 6.4, 0.7), base=(0, 6.6, -0.05), mat="NEGRO")
+    caja((12.6, 0.4, 0.12), base=(0, 6.6, 0.36), mat="GRIS_OSCURO")
+    caja((12.6, 0.4, 0.12), base=(0, 12.6, 0.36), mat="GRIS_OSCURO")
+    for x in (-6.1, 6.1):
+        caja((0.4, 6.4, 0.12), base=(x, 6.6, 0.36), mat="GRIS_OSCURO")
+    # remate con el color del circuito y el canto de abajo
+    caja((12.9, 0.5, 0.95), base=(0, 13.0, 0), mat="ACENTO")
+    caja((12.9, 0.2, 1.1), base=(0, 13.5, 0), mat="GRIS_OSCURO")
+    with detalle(1):
+        # pasarela de mantenimiento por detrás, con barandilla, y la escalera de una pata
+        caja((12.6, 0.08, 1.0), base=(0, 6.5, -0.9), mat="METAL")
+        viga((-6.3, 7.6, -1.38), (6.3, 7.6, -1.38), 0.05, mat="METAL")
+        for k in range(7):
+            viga((-6.3 + k * 2.1, 6.58, -1.38), (-6.3 + k * 2.1, 7.6, -1.38), 0.04, mat="METAL")
+        for k in range(7):
+            viga((5.0, 0.6 + k * 0.9, -0.65), (5.8, 0.6 + k * 0.9, -0.65), 0.04, mat="METAL")
+        # tornapuntas de las patas
+        for x in (-5.4, 5.4):
+            viga((x, 0.3, -2.4), (x, 6.0, -0.4), 0.16, mat="GRIS_OSCURO")
+            caja((0.8, 0.6, 0.8), base=(x, -0.3, -2.4), mat="HORMIGON")
+    with detalle(2):
+        # focos bajo el remate y cajas de equipos detrás
+        for x in (-4.0, 0.0, 4.0):
+            caja((0.6, 0.15, 0.3), centro=(x, 12.95, 0.6), mat="LUZ", pat="foco")
+        caja((1.8, 1.0, 0.5), base=(-2.5, 7.0, -0.65), mat="GRIS")
+        caja((1.8, 1.0, 0.5), base=(2.5, 7.0, -0.65), mat="GRIS")
+
+
+def _rueda(x, z, r=0.55, ancho=0.5):
+    cilindro(r, ancho, base=(x, r, z), mat="NEGRO", lados=10, tumbado="z")
+    with detalle(2):
+        cilindro(r * 0.5, ancho + 0.04, base=(x, r, z), mat="GRIS", lados=8, tumbado="z")
+
+
+@pieza("kit", "pista/grua", "modulo", datos={"L": 3.0, "D": 13.0, "H": 8.2})
+def grua():
+    """Grúa telescópica de rescate aparcada junto a una frenada: chasis de dos ejes con estabilizadores, cabina, torreta
+    y la pluma levantada hacia la escapatoria (+z). ACENTO es su amarillo."""
+    # chasis, ruedas y estabilizadores apoyados
+    caja((2.5, 0.8, 6.4), base=(0, 0.75, 0), mat="GRIS_OSCURO")
+    for z in (-2.1, 2.0):
+        for x in (-1.15, 1.15):
+            _rueda(x, z)
+    for z in (-2.9, 2.8):
+        caja((3.6, 0.25, 0.35), base=(0, 0.9, z), mat="ACENTO")
+        for x in (-1.75, 1.75):
+            caja((0.25, 0.9, 0.25), base=(x, 0.1, z), mat="GRIS_OSCURO")
+            caja((0.6, 0.1, 0.6), base=(x, 0.0, z), mat="GRIS_OSCURO")
+    # carrocería, cabina (delante, +z) con su cristal y el contrapeso atrás
+    caja((2.5, 1.0, 3.6), base=(0, 1.55, -1.2), mat="ACENTO")
+    caja((2.3, 1.5, 1.8), base=(0, 1.55, 2.2), mat="ACENTO")
+    caja((2.2, 0.75, 0.06), base=(0, 2.1, 3.12), mat="CRISTAL", pat="cristal")
+    for x in (-1.16, 1.16):
+        caja((0.06, 0.7, 1.1), base=(x, 2.15, 2.3), mat="CRISTAL", pat="cristal")
+    caja((2.4, 1.1, 1.0), base=(0, 2.55, -2.6), mat="GRIS_OSCURO")
+    # torreta y pluma telescópica (tres tramos) levantada unos 25° hacia +z
+    caja((1.6, 0.6, 1.6), base=(0, 2.55, -1.2), mat="GRIS_OSCURO")
+    a = math.radians(25)
+    p0 = (0, 3.6, -1.6)
+    for k, (L, g) in enumerate(((6.0, 0.8), (4.0, 0.6), (3.0, 0.45))):
+        o = sum((6.0, 4.0, 3.0)[:k]) - 0.6 * k
+        a0 = (0, p0[1] + math.sin(a) * o, p0[2] + math.cos(a) * o)
+        a1 = (0, p0[1] + math.sin(a) * (o + L), p0[2] + math.cos(a) * (o + L))
+        viga(a0, a1, g, mat="ACENTO" if k == 0 else "GRIS")
+    viga((0, 2.9, -0.2), (0, 3.6 + math.sin(a) * 3.0, -1.6 + math.cos(a) * 3.0), 0.35, mat="GRIS_OSCURO")  # pistón
+    with detalle(1):
+        # gancho colgando de la punta, baliza ámbar en la cabina y franjas de aviso del contrapeso
+        tip = (0, p0[1] + math.sin(a) * 11.8, p0[2] + math.cos(a) * 11.8)
+        viga(tip, (0, tip[1] - 2.4, tip[2]), 0.04, mat="NEGRO")
+        caja((0.35, 0.45, 0.3), base=(0, tip[1] - 2.85, tip[2]), mat="ROJO")
+        caja((0.4, 0.2, 0.4), base=(0.6, 3.05, 2.2), mat="LUZ", pat="foco")
+        caja((2.42, 0.25, 0.05), base=(0, 2.7, -3.12), mat="ROJO")
+
+
+@pieza("kit", "pista/grua_base", "mueble", datos={"L": 4.4, "D": 2.8, "H": 3.2})
+def grua_base():
+    """Grúa de orugas que retira los coches tras un accidente (map3d.ts). La pluma y el cable los dibuja el juego en
+    cada fotograma desde el pivote (0, 2,6, 0) hasta el coche. x a lo largo, z a lo ancho; la cabina va en +x, +z."""
+    for z in (-1.0, 1.0):
+        caja((4.3, 0.75, 0.65), base=(0, 0.0, z), mat="NEGRO")  # orugas
+        for x in (-1.85, 1.85):
+            cilindro(0.36, 0.67, base=(x, 0.37, z), mat="GRIS_OSCURO", lados=10, tumbado="z")
+    caja((3.4, 0.4, 1.4), base=(0, 0.3, 0), mat="GRIS_OSCURO")  # bastidor
+    caja((3.2, 1.3, 2.3), base=(-0.1, 0.75, 0), mat="ACENTO")  # superestructura
+    caja((1.2, 1.0, 2.3), base=(-1.35, 0.75, 0), mat="GRIS_OSCURO")  # contrapeso
+    caja((1.3, 1.25, 1.0), base=(1.05, 2.05, 0.6), mat="ACENTO")  # cabina
+    caja((0.06, 0.7, 0.85), base=(1.71, 2.4, 0.6), mat="CRISTAL", pat="cristal")
+    caja((1.0, 0.7, 0.06), base=(1.05, 2.4, 1.11), mat="CRISTAL", pat="cristal")
+    caja((0.9, 0.55, 0.9), base=(0, 2.05, -0.3), mat="GRIS_OSCURO")  # pivote de la pluma
+    with detalle(1):
+        caja((0.3, 0.18, 0.3), base=(1.05, 3.3, 0.6), mat="LUZ", pat="foco")  # baliza
+        caja((1.22, 0.2, 2.32), base=(-1.35, 1.4, 0), mat="ROJO")  # franja del contrapeso
+
+
+@pieza("kit", "pista/caseta", "modulo", datos={"L": 3.4, "D": 2.6, "H": 3.0, "zf": 0.0}, **G)
+def caseta():
+    """Caseta de servicio prefabricada (con la puerta y la ventana mirando a la pista, +z) que va junto a algunos
+    puestos de comisarios: módulo con su zócalo, cubierta con vuelo, aire acondicionado y extintor."""
+    caja((3.2, 1.25, 2.4), base=(0, -1.0, 0), mat="HORMIGON", pat="hormigon")
+    caja((3.0, 2.5, 2.2), base=(0, 0.25, 0), mat="BLANCO")
+    caja((3.4, 0.2, 2.6), base=(0, 2.75, 0), mat="GRIS_OSCURO", pat="cubierta")
+    caja((3.42, 0.15, 0.05), base=(0, 2.6, 1.12), mat="ACENTO")
+    caja((0.9, 2.0, 0.05), base=(-0.8, 0.25, 1.11), mat="GRIS")  # puerta
+    caja((1.1, 0.8, 0.05), base=(0.7, 1.2, 1.11), mat="CRISTAL", pat="cristal")
+    with detalle(1):
+        caja((0.8, 0.6, 0.35), base=(0.7, 1.6, -1.28), mat="GRIS")  # máquina de aire
+        for k in range(2):
+            caja((0.8, 0.12, 0.3), base=(-0.8, 0.0 - k * 0.15 + 0.13, 1.35 + k * 0.3), mat="HORMIGON")  # escalones
+    with detalle(2):
+        cilindro(0.1, 0.5, base=(1.35, 0.25, 1.2), mat="ROJO", lados=8)
+        caja((0.25, 0.12, 0.25), base=(-0.8, 2.3, 1.2), mat="LUZ", pat="foco")
