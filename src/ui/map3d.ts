@@ -3270,7 +3270,7 @@ function buildWorld() {
   const pitSide = (s) => pitGap(s);
   // Recorta la valla alta cuando dos tramos paralelos quedan a < 25 m (horquilla de Shanghái) para evitar cruces en X sobre el césped
   const fenceBlocked = (i, s, sg) => {
-    const runM = sg === PS ? T.rP[i] : T.rO[i];
+    const runM = sg === T.PS ? T.rP[i] : T.rO[i];
     sample(s, tmp);
     const lat = sg * (wl * W_REAL * T.wr[i] + runM + 1.6);
     const fx = tmp.x + tmp.rx * lat, fz = tmp.z + tmp.rz * lat;
@@ -3278,8 +3278,8 @@ function buildWorld() {
     const sNear = tdNear * T.ds;
     return dCirc(mod(s, T.L), sNear) > 85 && td < 25;
   };
-  ribbon(0, n, (i, s) => { const h = fenceBlocked(i, s, -PS) ? 0 : 3.4; return [[-wl, -T.rO[i] - 1.6, 0, 0], [-wl, -T.rO[i] - 1.6, h, 1]]; }, fenceMat, 11);
-  ribbon(0, n, (i, s) => { const h = pitSide(s) || fenceBlocked(i, s, PS) ? 0 : 3.4; return [[wl, T.rP[i] + 1.6, 0, 0], [wl, T.rP[i] + 1.6, h, 1]]; }, fenceMat, 11);
+  ribbon(0, n, (i, s) => { const h = fenceBlocked(i, s, -T.PS) ? 0 : 3.4; return [[-wl, -T.rO[i] - 1.6, 0, 0], [-wl, -T.rO[i] - 1.6, h, 1]]; }, fenceMat, 11);
+  ribbon(0, n, (i, s) => { const h = pitSide(s) || fenceBlocked(i, s, T.PS) ? 0 : 3.4; return [[wl, T.rP[i] + 1.6, 0, 0], [wl, T.rP[i] + 1.6, h, 1]]; }, fenceMat, 11);
   // Publicidad continua también en curvas (clave para leer el radio en cámara a bordo); solo se abre en túnel, puente y boxes
   const adH = (i, s) => {
     const sm = mod(s, T.L);
