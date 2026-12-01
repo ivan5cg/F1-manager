@@ -69,7 +69,8 @@ Todo lo que sale de Blender cumple estas reglas. Si alguna cambia, se cambia aqu
 - **Origen en el suelo** (y = 0), en el centro de la planta, salvo:
   - los **módulos que se encadenan** (los que tienen `SIG`), que lo tienen en su **extremo izquierdo** (x = 0, mirando la fachada de frente) para engancharlos sin cálculos;
   - los **mástiles** (banderolas), que lo tienen en el pie del mástil (`"origen": "pie"` en el manifiesto);
-  - las piezas con **zócalo enterrado** (edificios de ciudad en laderas), que bajan por debajo de y = 0 tantos metros como diga `"enterrado"`.
+  - las piezas con **zócalo enterrado** (edificios de ciudad en laderas), que bajan por debajo de y = 0 tantos metros como diga `"enterrado"`;
+  - las **ruedas de las norias**, con el origen en el eje (`"origen": "eje"`), y las piezas que **cuelgan bajo la calzada** de un puente, con el origen a la altura de la calzada (`"origen": "calzada"`).
 
 ### Rutas y nombres
 - Circuitos: `public/assets/kit/<familia>/<pieza>.glb`, por ejemplo `kit/gradas/tramo_10m.glb`.
@@ -125,6 +126,11 @@ Las piezas de circuito llevan también el atributo **`_LOD`** (nivel de detalle)
 - `puente_tablero` cruza la pista: x de 0 (orilla izquierda) a `L` (derecha), y z a lo largo de la pista. El juego lo estira de un pilar al otro. `RÓTULO_1` es la cara que ven los coches que llegan (−z) y `RÓTULO_2` la de detrás.
 - `soporte_led`, `torre_clasificacion`, `pantalla_gigante` y `grua` van en mallas propias de `trackKit.ts` (y `grua_base` en la de los accidentes de `map3d.ts`), a escala real, en las coordenadas de las mallas de cajas a las que sustituyen: el soporte LED mira a +x; la grúa y la pantalla, a +z; la grúa de orugas tiene el pivote de la pluma en (0, 2,6, 0). La `caseta` entra por el `propBuilder`, como los comisarios.
 - `portico_salida` y `cartel_frenada` van en mallas propias de `map3d.ts`, a escala real. El pórtico tiene x a lo largo de la pista (con la parrilla hacia −x) y z a lo ancho. Su medio ancho de referencia (`datos.h0`) se estira al de cada pista sin tocar los pilares ni las cinco cajas de luces, que quedan a menos de `datos.zc` del centro. El soporte del cartel va en la caja del cartel (x de −0,07 a 0,07, y de 0 a 1 y z de −0,5 a 0,5), que el juego escala.
+
+**Estructuras especiales** (`kit/especiales/`): el túnel, el puente y el hotel van por tramos.
+- Las piezas de un lado (`tunel_galeria`, `tunel_muro`, `hotel_lado` y `puente8_pilas`) usan las coordenadas de las gradas: x a lo largo, +z hacia la pista y la línea del muro en z = 0.
+- Las que cruzan la pista (`tunel_techo`, `tunel_boca`, `puente8_tablero`, `puente8_estribo` y `hotel_cubierta`) usan las del tablero del puente de publicidad: x de 0 a `L` a lo ancho y z a lo largo. Las bocas y los estribos tienen la cara de fuera hacia −z.
+- Las norias van en dos piezas: `<noria>_base`, con el origen en el suelo, y `<noria>_rueda`, con el origen en el eje y la rueda en el plano x-y. `datos.eje` es la altura del eje y `datos.alto` la altura total.
 
 ### Anclas (objetos vacíos dentro del `.glb`)
 | Prefijo | Para qué | Ejemplo |
@@ -271,4 +277,5 @@ Gemini apunta aquí las piezas nuevas o los cambios que necesite, y Claude los m
 | 30-11-2026 | Bloque 3a de Blender: familia nueva `kit/ciudad/` (60 edificios, `<estilo>_NN`, con el color del edificio en `ACENTO`), dato `torre` en `datos` (va en las calles de torres) y material de fábrica nuevo `TEJA` | No (solo añade) |
 | 30-11-2026 | Bloque 3b de Blender: siluetas de las manzanas lejanas (`kit/ciudad/lejana_<estilo>_N`, en una caja de 20 × 20 × 20 m con el suelo en y = 0) y dato `alta` en `datos` | No (solo añade) |
 | 30-11-2026 | Bloque 4a de Blender: familia nueva `kit/pista/` (torre de tele, comisarios, torre de focos, pilar y tablero del puente, pórtico de salida y soporte de los carteles de frenada) con sus coordenadas, y datos `h0` y `zc` del pórtico | No (solo añade) |
+| 1-12-2026 | Bloque 5 de Blender: familia nueva `kit/especiales/` (túnel de Mónaco, puente de Suzuka, hotel de Yas Marina y las dos norias, en base y rueda), material de fábrica nuevo `PIEDRA`, excepciones del origen `eje` y `calzada`, y dato `eje` (altura del eje) y `alto` de las norias | No (solo añade) |
 | 1-12-2026 | Bloque 4b de Blender: `kit/pista/` suma el soporte de los paneles LED, la torre de clasificación, la pantalla gigante, las dos grúas y la caseta de servicio | No (solo añade) |
