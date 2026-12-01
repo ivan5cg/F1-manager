@@ -38,9 +38,9 @@ Objetivo: adaptar los grafismos en pantalla del simulador ([src/ui/sessionView.t
 
 ## 3. Fases de implementación (en próximos bloques)
 
-1. **Fase 1 — Base CSS FOM (`src/ui/style.css`)**:
+1. **Fase 1 — Base CSS FOM (`src/ui/style.css`)** ✅ *hecha*:
    - Definir variables `--fom-*` (gradientes negro glossy, plateado cepillado, rojo P1, morado récord, verde personal, oro diferencia) y clases utilitarias de paralelogramo inclinado.
-2. **Fase 2 — Torre izquierda y cabecera de vuelta**:
+2. **Fase 2 — Torre izquierda y cabecera de vuelta** ✅ *hecha*:
    - Adaptar `.tower`, `.minitower`, badges de neumáticos (`CURRENT TYRES`) y cabecera `Lap X / Y` + `SC`.
 3. **Fase 3 — Rótulos de tele (`.tvbox` en `sessionView.ts` + `style.css`)**:
    - Adaptar *Fastest Lap*, *Batalla*, *Neumáticos* y *Team Radio*.
@@ -48,3 +48,14 @@ Objetivo: adaptar los grafismos en pantalla del simulador ([src/ui/sessionView.t
    - Adaptar `.toast` al formato de pestaña plateada `RACE CONTROL` y añadir/pulir el cronómetro de boxes y clasificación.
 5. **Fase 5 — Verificación visual**:
    - Comprobar en navegador (`npm run dev`) que no haya solapamientos en 2D/3D, que el texto contrainclinado sea nítido y que la compilación (`npm run build` / `tsc`) pase sin errores.
+
+---
+
+## 4. Notas de implementación (fases 1 y 2)
+
+- **Dónde:** bloque «HUD DE TELE FOM 2011-2014» al final de `src/ui/style.css`; cambios mínimos de marcado en `renderTower()`, `renderTop()`, `whereCell()` y la minitorre de `src/ui/sessionView.ts`.
+- **Fichas:** `--fom-slant`, `--fom-body`, `--fom-body-me`, `--fom-silver`, `--fom-crimson`, `--fom-gold`, `--fom-amber`, `--fom-purple`, `--fom-green`, `--fom-hi`, `--fom-ink`.
+- **Utilidades:** `.fom-skew` / `.fom-skew-r` / `.fom-skew-l` (paralelogramo con `clip-path`, así el texto no se inclina y no hace falta contrainclinarlo), `.fom-chain` (pegar piezas con 1 px de diagonal) y acabados `.fom-gloss`, `.fom-silver`, `.fom-crimson`, `.fom-gold`, `.fom-amber`, `.fom-purple`, `.fom-green` (las usarán las fases 3 y 4).
+- **Torre:** `P1` en carmesí, `P2+` en plata con cifra oscura, barra diagonal de escudería entre posición y abreviatura, zona de eliminación de Q1/Q2 (`.elim`) con la posición en carmesí, bandera a cuadros al final de la fila (`.lc.chq`) cuando el coche ha acabado, y modo «Neumático» con pastilla de compuesto (`BLANDO`, `MEDIO`, `DURO`, `INTER`, `LLUVIA`) más las vueltas del juego.
+- **Minitorre y contador:** misma geometría; contador `Vuelta 22 / 26` con la extensión de estado en ámbar (SC), carmesí (bandera roja), plata (cuenta atrás) o a cuadros.
+- **Textos:** se mantienen en español (`Vuelta`, `Coche de seguridad`, `Neumático`), como el resto del juego, en lugar de `Lap` / `SC` / `CURRENT TYRES`.

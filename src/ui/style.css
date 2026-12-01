@@ -1227,3 +1227,93 @@ html[data-tema] .camb.on, html[data-tema] .m3b.on, html[data-tema] .bigb.on { ba
   color: var(--dim);
 }
 .camopt.compact { margin-top: 4px; padding-top: 0; border-top: 0; }
+
+/* ===================================================================================
+   HUD DE TELE FOM 2011-2014 (ver PLAN-HUD-TV.md). Va al final de la hoja para ganar a las
+   capas anteriores.
+   Fase 1: fichas --fom-* y utilidades de paralelogramo (clip-path, así el texto no se
+   inclina y no hace falta contrainclinarlo).
+   Fase 2: torre, minitorre y contador de vueltas.
+   =================================================================================== */
+:root {
+  --fom-slant: 7px;                 /* inclinación lateral (≈ skewX(-18°) en filas de ~22 px) */
+  --fom-ink: #0b0c0e;               /* texto oscuro sobre plata, oro y verde */
+  /* cuerpo carbón: reflejo en la mitad de arriba y corte nítido a media altura */
+  --fom-body: linear-gradient(180deg, #2c3037 0%, #20242a 46%, #0c0e12 54%, #181b20 100%);
+  --fom-body-me: linear-gradient(180deg, #6b6140 0%, #4a4326 46%, #231f0c 54%, #3b341a 100%);
+  /* plata cepillada (#c8cdd4 arriba, #8d9299 abajo): texto oscuro con buen contraste */
+  --fom-silver: linear-gradient(180deg, #dde0e5 0%, #c8cdd4 46%, #8d9299 54%, #a8adb4 100%);
+  --fom-silver-lo: #5d6269;
+  --fom-crimson: linear-gradient(180deg, #e53a2e 0%, #b31212 46%, #7e0a0a 54%, #5e0606 100%);
+  --fom-gold: linear-gradient(180deg, #ffeb8a 0%, #ffd84a 46%, #f2b300 54%, #f7c51f 100%);   /* diferencias, pit stop */
+  --fom-amber: linear-gradient(180deg, #ffd27a 0%, #ffb02e 46%, #e88a00 54%, #f09a12 100%);  /* SC, bandera amarilla */
+  --fom-purple: linear-gradient(180deg, #d08cff 0%, #a64cf0 46%, #7d22c8 54%, #8e34d6 100%); /* récord absoluto */
+  --fom-green: linear-gradient(180deg, #62da80 0%, #3cc461 46%, #27a849 54%, #2fb452 100%);  /* mejor marca personal, DRS */
+  --fom-hi: inset 0 1px 0 rgba(255, 255, 255, .22), inset 0 -1px 0 rgba(0, 0, 0, .5);        /* luz arriba, filo abajo */
+}
+/* forma: paralelogramo en ambos lados, solo a la derecha o solo a la izquierda */
+.fom-skew { clip-path: polygon(var(--fom-slant) 0, 100% 0, calc(100% - var(--fom-slant)) 100%, 0 100%); }
+.fom-skew-r { clip-path: polygon(0 0, 100% 0, calc(100% - var(--fom-slant)) 100%, 0 100%); }
+.fom-skew-l { clip-path: polygon(var(--fom-slant) 0, 100% 0, 100% 100%, 0 100%); }
+/* pegar una pieza inclinada a la anterior dejando 1 px de diagonal entre las dos */
+.fom-chain { margin-left: calc(1px - var(--fom-slant)); }
+/* acabados */
+.fom-gloss { background: var(--fom-body); box-shadow: var(--fom-hi); color: #fff; text-shadow: 0 1px 1px rgba(0, 0, 0, .9); }
+.fom-silver { background: var(--fom-silver); color: var(--fom-ink); text-shadow: 0 1px 0 rgba(255, 255, 255, .4); }
+.fom-crimson { background: var(--fom-crimson); color: #fff; text-shadow: 0 1px 1px rgba(0, 0, 0, .6); }
+.fom-gold { background: var(--fom-gold); color: var(--fom-ink); text-shadow: none; }
+.fom-amber { background: var(--fom-amber); color: var(--fom-ink); text-shadow: none; }
+.fom-purple { background: var(--fom-purple); color: #fff; text-shadow: 0 1px 1px rgba(0, 0, 0, .5); }
+.fom-green { background: var(--fom-green); color: var(--fom-ink); text-shadow: none; }
+
+/* --- torre: [posición][/ equipo][ABR  tiempo], todo en paralelogramo. Los selectores con #tower
+   ganan a las capas de tema anteriores sin tocarlas. --- */
+#tower .th .tab { background: var(--fom-silver); color: var(--fom-ink); clip-path: polygon(var(--fom-slant) 0, 100% 0, calc(100% - var(--fom-slant)) 100%, 0 100%); padding: 1px 10px; }
+#tower .tr { font-weight: 700; }
+#tower .tr .p { width: 25px; padding: 0; margin: 0; font-size: 12.5px; font-weight: 900; background: var(--fom-silver); color: var(--fom-ink); text-shadow: 0 1px 0 rgba(255, 255, 255, .4); box-shadow: none; clip-path: polygon(var(--fom-slant) 0, 100% 0, calc(100% - var(--fom-slant)) 100%, 0 100%); }
+/* barra diagonal con el color de la escudería (estilo 2014) */
+#tower .tr .c { width: 10px; margin-left: calc(1px - var(--fom-slant)); clip-path: polygon(var(--fom-slant) 0, 100% 0, calc(100% - var(--fom-slant)) 100%, 0 100%); }
+#tower .tr .body { margin-left: calc(1px - var(--fom-slant)); padding: 0 8px 0 6px; background: var(--fom-body); box-shadow: var(--fom-hi); color: #fff; text-shadow: 0 1px 1px rgba(0, 0, 0, .9); clip-path: polygon(var(--fom-slant) 0, 100% 0, calc(100% - var(--fom-slant)) 100%, 0 100%); }
+#tower .tr.wide .body { padding-right: 5px; clip-path: polygon(var(--fom-slant) 0, 100% 0, 100% 100%, 0 100%); }
+/* líder y zona de eliminación (Q1/Q2): posición en rojo carmesí */
+#tower .tr.lead .p, #tower .tr.elim .p { background: var(--fom-crimson); color: #fff; text-shadow: 0 1px 1px rgba(0, 0, 0, .6); }
+#tower .tr.lead .body { background: var(--fom-body); color: #fff; }
+#tower .tr.me .body, #tower .tr.lead.me .body { background: var(--fom-body-me); }
+#tower .tr.lead .purple { color: var(--purple-ink, var(--purple)); }
+#tower .tr.lead .green { color: var(--green-ink, var(--green)); }
+#tower .tr.fight .body { box-shadow: inset 3px 0 0 #ff9f1a, var(--fom-hi); }
+#tower .tr.sel .body { box-shadow: inset 0 0 0 2px #ffd84a; }
+#tower .tr.sel.fight .body { box-shadow: inset 3px 0 0 #ff9f1a, inset 0 0 0 2px #ffd84a; }
+#tower .cut { height: 2px; margin: 1px 0; background: var(--fom-crimson); }
+/* bandera a cuadros al final de la fila cuando el coche ya ha acabado */
+#tower .tr .lc.chq { width: 13px; margin-left: 2px; background: conic-gradient(#111 25%, #f4f4f4 0 50%, #111 0 75%, #f4f4f4 0) 0 0 / 6px 6px; clip-path: polygon(var(--fom-slant) 0, 100% 0, calc(100% - var(--fom-slant)) 100%, 0 100%); }
+/* modo «Neumáticos» (CURRENT TYRES): pastilla de compuesto y vueltas del juego */
+#tower .tr .g { white-space: nowrap; }
+#tower .tr .g .cmp { display: inline-block; padding: 0 5px 0 6px; margin-right: 2px; font-size: 9px; font-weight: 900; line-height: 14px; letter-spacing: .04em; text-transform: uppercase; vertical-align: middle; text-shadow: none; color: var(--fom-ink); }
+#tower .tr .g .cmp-S, #tower .tr .g .cmp-W { color: #fff; text-shadow: 0 1px 1px rgba(0, 0, 0, .55); }
+#tower .tr .g small { font-size: 10px; font-weight: 600; opacity: .85; }
+/* cabecera de la tabla ancha: mismas plata y diagonal */
+.trh > span { background: var(--fom-silver); border-right-color: var(--fom-silver-lo); }
+
+/* --- minitorre del mapa ampliado --- */
+html[data-tema] .minitower { padding: 0; gap: 1px; width: 156px; background: none; border: 0; }
+html[data-tema] .minitower .mtr { gap: 0; height: 21px; padding: 0 9px 0 0; border: 0; background: var(--fom-body); box-shadow: var(--fom-hi); color: #fff; text-shadow: 0 1px 1px rgba(0, 0, 0, .9); clip-path: polygon(var(--fom-slant) 0, 100% 0, calc(100% - var(--fom-slant)) 100%, 0 100%); }
+html[data-tema] .minitower .mtr.me { background: var(--fom-body-me); color: var(--gold1); }
+html[data-tema] .minitower .mtr.sel { box-shadow: inset 0 0 0 1.5px var(--gold1); }
+html[data-tema] .minitower .mtr .mt-p { width: 21px; margin: 0; align-self: stretch; display: flex; align-items: center; justify-content: center; background: var(--fom-silver); color: var(--fom-ink); text-shadow: 0 1px 0 rgba(255, 255, 255, .4); font-size: 11px; clip-path: polygon(var(--fom-slant) 0, 100% 0, calc(100% - var(--fom-slant)) 100%, 0 100%); }
+html[data-tema] .minitower .mtr.lead .mt-p { background: var(--fom-crimson); color: #fff; text-shadow: 0 1px 1px rgba(0, 0, 0, .6); }
+html[data-tema] .minitower .mtr .mt-c { width: 9px; margin-left: calc(1px - var(--fom-slant)); clip-path: polygon(var(--fom-slant) 0, 100% 0, calc(100% - var(--fom-slant)) 100%, 0 100%); }
+html[data-tema] .minitower .mtr .mt-n { margin-left: 2px; }
+html[data-tema] .minitower .mt-sep { height: 2px; background: var(--fom-silver); opacity: .6; }
+
+/* --- contador de vueltas: [Vuelta][22 / 26][SC], tres piezas en paralelogramo pegadas --- */
+#lapc { gap: 0; }
+#lapc > span { background: var(--fom-body); box-shadow: var(--fom-hi); color: #fff; text-shadow: 0 1px 1px rgba(0, 0, 0, .9); border: 0; padding: 1px 16px; clip-path: polygon(var(--fom-slant) 0, 100% 0, calc(100% - var(--fom-slant)) 100%, 0 100%); }
+#lapc > span + span { margin-left: calc(1px - var(--fom-slant)); }
+#lapc .k { background: var(--fom-silver); color: var(--fom-ink); text-shadow: 0 1px 0 rgba(255, 255, 255, .4); box-shadow: none; text-transform: none; }
+#lapc .v { font-weight: 900; }
+/* estado: SC en ámbar; bandera roja en carmesí; cuenta atrás de salida en plata */
+#lapc .s { background: var(--fom-silver); color: var(--fom-ink); text-shadow: none; box-shadow: none; font-size: 13px; margin-left: calc(1px - var(--fom-slant)); }
+#lapc .s.sc { background: var(--fom-amber); color: var(--fom-ink); }
+#lapc .s.red { background: var(--fom-crimson); color: #fff; text-shadow: 0 1px 1px rgba(0, 0, 0, .6); }
+#lapc .s.chq { background: linear-gradient(90deg, transparent 0 28px, #f4f4f4 28px), conic-gradient(#111 25%, #f4f4f4 0 50%, #111 0 75%, #f4f4f4 0) 0 0 / 8px 8px; color: var(--fom-ink); padding-left: 36px; }
