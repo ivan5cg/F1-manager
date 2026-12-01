@@ -1360,3 +1360,33 @@ html[data-tema] .minitower .mt-sep { height: 2px; background: var(--fom-silver);
 @keyframes tvwave { 0%, 100% { transform: scaleY(.3); } 50% { transform: scaleY(1); } }
 @media (prefers-reduced-motion: reduce) { .tvg .tvwave i { animation: none; transform: scaleY(.7); } }
 .tvg .tvtxt { padding: 3px 18px 3px 12px; background: var(--fom-body); box-shadow: var(--fom-hi); color: #fff; text-shadow: 0 1px 1px rgba(0, 0, 0, .9); clip-path: polygon(var(--fom-slant) 0, 100% 0, calc(100% - var(--fom-slant)) 100%, 0 100%); }
+
+/* ===================================================================================
+   HUD TV FOM, fase 4: «RACE CONTROL» en los avisos y cronómetros (pit lane / parada,
+   mejor tiempo de la vuelta lanzada). Fichas --fom-* de la fase 1.
+   =================================================================================== */
+/* avisos (dirección de carrera, meteo, comentarios, mensajes de tus pilotos): pestaña plateada
+   inclinada arriba y barra negra brillante, también inclinada, debajo (1 o 2 líneas) */
+#sess .rm .tab, #sess .toast .tab { padding: 0 14px 0 12px; clip-path: polygon(var(--fom-slant) 0, 100% 0, calc(100% - var(--fom-slant)) 100%, 0 100%); }
+#sess .rm:not(.red):not(.lob):not(.exp):not(.mit) .tab, #sess .toast .rm:not(.red):not(.lob):not(.exp):not(.mit) .tab { background: var(--fom-silver); color: var(--fom-ink); text-shadow: 0 1px 0 rgba(255, 255, 255, .4); }
+#sess .rm.red .tab { background: var(--fom-crimson); color: #fff; }
+#sess .rm.mit .tab { background: var(--fom-gold); color: #1b1400; }
+#sess .rm .bar, #sess .toast .bar { margin-top: 1px; padding-left: 14px; padding-right: 14px; background: var(--fom-body); box-shadow: var(--fom-hi); color: #fff; text-shadow: 0 1px 1px rgba(0, 0, 0, .9); clip-path: polygon(var(--fom-slant) 0, 100% 0, calc(100% - var(--fom-slant)) 100%, 0 100%); }
+/* el aviso que espera a que pulses ▶ lleva un filo dorado */
+#sess .rm.pend .bar, #sess .toast.show .bar { box-shadow: inset 0 0 0 1px rgba(255, 216, 74, .6), var(--fom-hi); }
+
+/* vuelta lanzada: «Mejor tiempo» en morado, como el récord */
+.fly .fd.best { background: var(--fom-purple); color: #fff; text-shadow: 0 1px 1px rgba(0, 0, 0, .5); }
+
+/* parada en carrera: [piloto] / [Pit lane 18,2 | Parada 4,0 en oro] [posición] */
+.fly.pitb .pbr { display: flex; align-items: stretch; }
+.fly.pitb .pbrows { display: flex; flex-direction: column; gap: 1px; }
+.fly.pitb .pbl { display: flex; align-items: stretch; }
+.fly.pitb .pk, .fly.pitb .pv { display: flex; align-items: center; padding: 1px 12px 1px 9px; font-size: 12px; font-weight: 700; color: #fff; background: var(--fom-body); box-shadow: var(--fom-hi); text-shadow: 0 1px 1px rgba(0, 0, 0, .9); clip-path: polygon(var(--fom-slant) 0, 100% 0, calc(100% - var(--fom-slant)) 100%, 0 100%); }
+.fly.pitb .pk { min-width: 70px; }
+.fly.pitb .pv { min-width: 54px; justify-content: center; margin-left: calc(1px - var(--fom-slant)); font-weight: 900; }
+.fly.pitb .pv.stop { background: var(--fom-gold); color: var(--fom-ink); text-shadow: none; }
+.fly.pitb .pbpos { display: flex; align-items: center; justify-content: center; min-width: 38px; margin-left: calc(1px - var(--fom-slant)); padding: 0 10px 0 14px; background: var(--fom-silver); color: var(--fom-ink); font-size: 20px; font-weight: 900; text-shadow: 0 1px 0 rgba(255, 255, 255, .4); clip-path: polygon(var(--fom-slant) 0, 100% 0, calc(100% - var(--fom-slant)) 100%, 0 100%); }
+/* los rótulos de tele (neumáticos, batalla, radio) suben para no taparse con el de la parada */
+.flyov:not(:empty) ~ .tvg { bottom: 82px; }
+.main.mapbig .flyov:not(:empty) ~ .tvg { bottom: 124px; }
