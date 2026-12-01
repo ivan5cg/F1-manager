@@ -425,7 +425,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     const rec = def.poleObjetivo as number | undefined;
     if (!recordShown && rec && sess.bestLap < rec) {
       const c = sess.cars.find((x) => Math.abs(x.best - sess.bestLap) < 1e-9);
-      if (c) { recordShown = true; tvShow(`<div class="tvbox rec"><span class="tvtab">Récord del circuito</span><div class="tvrow"><b>${nameFlag(c)}</b><span class="mono">${fmtLap(sess.bestLap)}</span></div><div class="tvsub">antes ${fmtLap(rec)}</div></div>`, 5000, 3); }
+      if (c) { recordShown = true; tvShow(`<div class="tvbox rec"><b class="tvdrv">${nameFlag(c)}</b><span class="tvtab" title="Récord del circuito">Récord</span><span class="tvteam">${esc(c.team.nombre)}</span><span class="tvtime mono">${fmtLap(sess.bestLap)}</span><div class="tvsub">antes ${fmtLap(rec)}</div></div>`, 5000, 3); }
     }
     if (race && started && sess.leaderLap !== tvLap) {
       tvLap = sess.leaderLap;
@@ -433,11 +433,11 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       // neumáticos de los cinco primeros, cada 10 vueltas
       if (tvLap >= 5 && tvLap % 10 === 0 && tvLap !== tvTyreLap && tvLap < sess.laps) {
         tvTyreLap = tvLap;
-        tvShow(`<div class="tvbox"><span class="tvtab">Neumáticos · vuelta ${tvLap}</span>${ord.slice(0, 5).map((c, i) => `<div class="tvrow"><span class="tvpos">${i + 1}</span><b>${esc(c.d.abrev)}</b>${c.tyres ? `${tyreHtml(c.tyres.c)}<span class="mono dim">${c.tyres.laps} v</span>` : ""}</div>`).join("")}</div>`, 8000, 1);
+        tvShow(`<div class="tvbox"><span class="tvtab">Neumáticos · vuelta ${tvLap}</span>${ord.slice(0, 5).map((c, i) => `<div class="tvrow"><span class="tvpos${i === 0 ? " p1" : ""}">${i + 1}</span><i class="tvc" style="background:${c.team.color}"></i><b>${esc(c.d.abrev)}</b>${c.tyres ? `<span class="cmp fom-skew cmp-${c.tyres.c}" style="background:${COMPOUNDS[c.tyres.c].color}">${COMPOUNDS[c.tyres.c].name}</span><span class="mono tvlaps" title="Vueltas con este juego">${c.tyres.laps}</span>` : ""}</div>`).join("")}</div>`, 8000, 1);
       }
       // batalla: dos coches seguidos a menos de 0,5 s en meta tres vueltas seguidas
       const N = sess.N;
-      let best: { a: Car; b: Car; gaps: number[]; pos: number; score: number } | null = null;
+      let best: { a: Car; b: Car; gaps: number[]; pos: number; score: number; lap: number } | null = null;
       for (let i = 0; i + 1 < Math.min(ord.length, 14); i++) {
         const a = ord[i], b = ord[i + 1], done = Math.floor(Math.max(0, b.msK) / N);
         if (done < 4) continue;
@@ -447,13 +447,13 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
         const key = `${a.id}-${b.id}`;
         if (tvLap - (battleSeen.get(key) ?? -99) < 8) continue;
         const score = (a.player || b.player ? 100 : 0) - i;
-        if (!best || score > best.score) best = { a, b, gaps, pos: i + 1, score };
+        if (!best || score > best.score) best = { a, b, gaps, pos: i + 1, score, lap: done };
       }
       // como mucho una batalla cada 4 vueltas, salvo si es de tus pilotos
       if (best && (best.score >= 100 || tvLap - lastBattle >= 4)) {
         lastBattle = tvLap;
         battleSeen.set(`${best.a.id}-${best.b.id}`, tvLap);
-        tvShow(`<div class="tvbox"><span class="tvtab">Batalla por la P${best.pos}</span><div class="tvrow"><span class="tvpos">${best.pos}</span><b>${esc(best.a.d.abrev)}</b><span class="tvpos">${best.pos + 1}</span><b>${esc(best.b.d.abrev)}</b></div><div class="tvsub mono">${best.gaps.map((g) => g.toFixed(2).replace(".", ",")).join(" · ")} s</div></div>`, 7000, best.a.player || best.b.player ? 2 : 1);
+        tvShow(`<div class="tvbox"><span class="tvtab">Batalla por la P${best.pos}</span><div class="tvrow"><span class="tvpos${best.pos === 1 ? " p1" : ""}">${best.pos}</span><i class="tvc" style="background:${best.a.team.color}"></i><b>${esc(best.a.d.abrev)}</b><span class="tvpos">${best.pos + 1}</span><i class="tvc" style="background:${best.b.team.color}"></i><b>${esc(best.b.d.abrev)}</b></div><div class="tvgaps mono">${best.gaps.map((g, k) => `<span class="tvgap fom-skew" title="Vuelta ${best.lap - best.gaps.length + 1 + k}">+${g.toFixed(2).replace(".", ",")}</span>`).join("")}</div></div>`, 7000, best.a.player || best.b.player ? 2 : 1);
       }
     }
     // el rótulo de ahora: dura lo suyo y pasa al siguiente
@@ -467,7 +467,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     if (e.kind !== "radio" || e.carId === undefined) return;
     const c = sess.carById(e.carId);
     if (!c.player && !e.mitica) return;
-    tvShow(`<div class="tvbox radio${e.mitica ? " mit" : ""}"><span class="tvtab">${e.mitica ? "Radio mítica" : "Radio"} · ${esc(c.d.abrev)}</span><div class="tvtxt">${esc(plain(e.text))}</div>${e.mitica ? `<div class="tvsub">${esc(e.mitica)}</div>` : ""}</div>`, e.mitica ? 7000 : 4500, e.mitica ? 3 : 2);
+    tvShow(`<div class="tvbox radio${e.mitica ? " mit" : ""}"><div class="tvhd"><span class="tvtab">${e.mitica ? "Radio mítica" : "Radio"} · ${esc(c.d.abrev)}</span><span class="tvwave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></div><div class="tvtxt">${esc(plain(e.text))}</div>${e.mitica ? `<div class="tvsub">${esc(e.mitica)}</div>` : ""}</div>`, e.mitica ? 7000 : 4500, e.mitica ? 3 : 2);
   }
 
   // ------------------------------------------------------------- semáforo

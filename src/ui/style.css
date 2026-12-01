@@ -1317,3 +1317,46 @@ html[data-tema] .minitower .mt-sep { height: 2px; background: var(--fom-silver);
 #lapc .s.sc { background: var(--fom-amber); color: var(--fom-ink); }
 #lapc .s.red { background: var(--fom-crimson); color: #fff; text-shadow: 0 1px 1px rgba(0, 0, 0, .6); }
 #lapc .s.chq { background: linear-gradient(90deg, transparent 0 28px, #f4f4f4 28px), conic-gradient(#111 25%, #f4f4f4 0 50%, #111 0 75%, #f4f4f4 0) 0 0 / 8px 8px; color: var(--fom-ink); padding-left: 36px; }
+
+/* ===================================================================================
+   HUD TV FOM, fase 3: rótulos de tele sobre el mapa (.tvbox). Récord en bloque 2×2,
+   batalla con las diferencias en oro, neumáticos como «CURRENT TYRES» y radio con la
+   onda de audio verde. Se apoyan en las fichas --fom-* de la fase 1.
+   =================================================================================== */
+.tvg .tvbox { gap: 1px; }
+/* pestaña plateada inclinada */
+.tvg .tvtab, .tvg .tvbox.rec .tvtab, .tvg .tvbox.radio .tvtab { white-space: nowrap; background: var(--fom-silver); color: var(--fom-ink); text-shadow: 0 1px 0 rgba(255, 255, 255, .4); letter-spacing: .06em; padding: 1px 16px 1px 14px; clip-path: polygon(var(--fom-slant) 0, 100% 0, calc(100% - var(--fom-slant)) 100%, 0 100%); }
+.tvg .tvbox.radio.mit .tvtab { background: var(--fom-gold); color: #1b1400; }
+/* filas: cuerpo carbón en paralelogramo con la posición en plata (líder en carmesí) y barra de escudería */
+.tvg .tvrow { gap: 0; white-space: nowrap; padding: 0 12px 0 0; min-height: 21px; background: var(--fom-body); box-shadow: var(--fom-hi); color: #fff; font-weight: 700; letter-spacing: .04em; text-shadow: 0 1px 1px rgba(0, 0, 0, .9); clip-path: polygon(var(--fom-slant) 0, 100% 0, calc(100% - var(--fom-slant)) 100%, 0 100%); }
+.tvg .tvrow > b { padding: 0 6px 0 5px; font-weight: 900; }
+.tvg .tvpos { align-self: stretch; display: flex; align-items: center; justify-content: center; min-width: 27px; padding: 0 5px 0 9px; background: var(--fom-silver); color: var(--fom-ink); font-weight: 900; text-shadow: 0 1px 0 rgba(255, 255, 255, .4); clip-path: polygon(var(--fom-slant) 0, 100% 0, calc(100% - var(--fom-slant)) 100%, 0 100%); }
+.tvg .tvpos.p1 { background: var(--fom-crimson); color: #fff; text-shadow: 0 1px 1px rgba(0, 0, 0, .6); }
+.tvg .tvpos ~ .tvpos { margin-left: 4px; }
+.tvg .tvc { align-self: stretch; flex: none; width: 10px; margin-left: calc(1px - var(--fom-slant)); clip-path: polygon(var(--fom-slant) 0, 100% 0, calc(100% - var(--fom-slant)) 100%, 0 100%); }
+.tvg .tvlaps { margin-left: 5px; font-size: 11px; font-weight: 600; color: #cfd3da; }
+/* pastilla de compuesto (la misma que el modo «Neumático» de la torre) */
+.cmp { display: inline-block; padding: 0 5px 0 6px; font-size: 9px; font-weight: 900; line-height: 14px; letter-spacing: .04em; text-transform: uppercase; color: var(--fom-ink); text-shadow: none; }
+.cmp-S, .cmp-W { color: #fff; text-shadow: 0 1px 1px rgba(0, 0, 0, .55); }
+/* batalla: las tres últimas vueltas, diferencia en oro */
+.tvg .tvgaps { display: flex; }
+.tvg .tvgap { padding: 1px 12px 1px 11px; background: var(--fom-gold); color: var(--fom-ink); font-size: 11.5px; font-weight: 900; text-shadow: none; clip-path: polygon(var(--fom-slant) 0, 100% 0, calc(100% - var(--fom-slant)) 100%, 0 100%); }
+.tvg .tvgap + .tvgap { margin-left: calc(1px - var(--fom-slant)); }
+/* récord / vuelta rápida: piloto | pestaña arriba, escudería | tiempo abajo */
+.tvg .tvbox.rec { display: grid; grid-template-columns: auto auto; justify-content: start; align-items: stretch; }
+.tvg .tvdrv, .tvg .tvteam, .tvg .tvtime { padding: 2px 14px 2px 11px; font-size: 11.5px; white-space: nowrap; clip-path: polygon(var(--fom-slant) 0, 100% 0, calc(100% - var(--fom-slant)) 100%, 0 100%); }
+.tvg .tvdrv { background: var(--fom-body); box-shadow: var(--fom-hi); color: #fff; font-weight: 900; letter-spacing: .05em; text-shadow: 0 1px 1px rgba(0, 0, 0, .9); }
+.tvg .tvteam { background: var(--fom-silver); color: var(--fom-ink); font-weight: 700; text-shadow: 0 1px 0 rgba(255, 255, 255, .4); }
+.tvg .tvbox.rec .tvtab { margin-left: calc(1px - var(--fom-slant)); text-align: center; }
+.tvg .tvtime { margin-left: calc(1px - var(--fom-slant)); background: var(--fom-purple); color: #fff; font-size: 14px; font-weight: 900; text-align: center; text-shadow: 0 1px 1px rgba(0, 0, 0, .5); }
+.tvg .tvbox.rec .tvsub { grid-column: 1 / -1; }
+.tvg .tvsub { background: var(--fom-body); box-shadow: var(--fom-hi); padding: 1px 16px 1px 10px; clip-path: polygon(0 0, 100% 0, calc(100% - var(--fom-slant)) 100%, 0 100%); }
+/* radio del equipo: pestaña plateada + onda de audio verde y la transcripción sobre negro brillante */
+.tvg .tvhd { display: flex; align-items: stretch; }
+.tvg .tvwave { display: flex; align-items: center; gap: 2px; padding: 0 14px 0 16px; margin-left: calc(1px - var(--fom-slant)); background: var(--fom-body); box-shadow: var(--fom-hi); clip-path: polygon(var(--fom-slant) 0, 100% 0, calc(100% - var(--fom-slant)) 100%, 0 100%); }
+.tvg .tvwave i { display: block; width: 3px; height: 11px; background: #3cc461; animation: tvwave .8s ease-in-out infinite; }
+.tvg .tvwave i:nth-child(2) { animation-delay: -.15s; } .tvg .tvwave i:nth-child(3) { animation-delay: -.3s; }
+.tvg .tvwave i:nth-child(4) { animation-delay: -.45s; } .tvg .tvwave i:nth-child(5) { animation-delay: -.6s; }
+@keyframes tvwave { 0%, 100% { transform: scaleY(.3); } 50% { transform: scaleY(1); } }
+@media (prefers-reduced-motion: reduce) { .tvg .tvwave i { animation: none; transform: scaleY(.7); } }
+.tvg .tvtxt { padding: 3px 18px 3px 12px; background: var(--fom-body); box-shadow: var(--fom-hi); color: #fff; text-shadow: 0 1px 1px rgba(0, 0, 0, .9); clip-path: polygon(var(--fom-slant) 0, 100% 0, calc(100% - var(--fom-slant)) 100%, 0 100%); }
