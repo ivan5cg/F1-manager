@@ -46,7 +46,7 @@ Objetivo: adaptar los grafismos en pantalla del simulador ([src/ui/sessionView.t
    - Adaptar *Fastest Lap*, *Batalla*, *Neumáticos* y *Team Radio*.
 4. **Fase 4 — `RACE CONTROL` y cronómetros / Pit Stop** ✅ *hecha*:
    - Adaptar `.toast` al formato de pestaña plateada `RACE CONTROL` y añadir/pulir el cronómetro de boxes y clasificación.
-5. **Fase 5 — Verificación visual**:
+5. **Fase 5 — Verificación visual** ✅ *hecha*:
    - Comprobar en navegador (`npm run dev`) que no haya solapamientos en 2D/3D, que el texto contrainclinado sea nítido y que la compilación (`npm run build` / `tsc`) pase sin errores.
 
 ---
@@ -73,4 +73,7 @@ Objetivo: adaptar los grafismos en pantalla del simulador ([src/ui/sessionView.t
 - **Avisos (`.rm` / `.toast`):** pestaña plateada inclinada arriba (carmesí con bandera roja; las de Lobato, experto y radio mítica conservan su color) y barra negra brillante inclinada debajo, de 1 o 2 líneas. Sirve para dirección de carrera, meteo, comentarios y los mensajes de tus pilotos.
 - **Pit lane / Parada (nuevo, solo en carrera):** bloque `[piloto] / [Pit lane 17,3 | Parada 2,8 en oro] [posición]` sobre el mapa para tus pilotos y el que sigues. Lee `c.pit` del simulador (`t` y `stationary`; la parada aparece cuando ya han cambiado las ruedas) y se queda 5 s a la vista tras salir. Los rótulos `.tvg` suben mientras está visible para no taparse.
 - **Vuelta lanzada:** «Mejor tiempo» pasa a morado (antes verde); el resto (verde / oro frente a la referencia) ya seguía la semántica FOM.
-- Fase 5 (verificación visual) queda cubierta por las capturas hechas en cada fase.
+
+### Fase 5 (verificación visual)
+
+Revisado en navegador a 360×740 y 390×800 px: carrera con coche de seguridad (Canadá 2011) en 2D, 3D y mapa ampliado, y libres con vueltas lanzadas. Sin solapamientos entre torre, rótulos y botones del mapa, texto nítido (el clip-path no inclina el texto) y sin errores en consola. Único ajuste: la pestaña de la torre («V41/70») se recortaba a 360 px, ahora es algo más compacta. `npm run check`, `vite build` y `npm run test:rapido` pasan.

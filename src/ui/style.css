@@ -1268,7 +1268,7 @@ html[data-tema] .camb.on, html[data-tema] .m3b.on, html[data-tema] .bigb.on { ba
 
 /* --- torre: [posición][/ equipo][ABR  tiempo], todo en paralelogramo. Los selectores con #tower
    ganan a las capas de tema anteriores sin tocarlas. --- */
-#tower .th .tab { background: var(--fom-silver); color: var(--fom-ink); clip-path: polygon(var(--fom-slant) 0, 100% 0, calc(100% - var(--fom-slant)) 100%, 0 100%); padding: 1px 10px; }
+#tower .th .tab { background: var(--fom-silver); color: var(--fom-ink); clip-path: polygon(var(--fom-slant) 0, 100% 0, calc(100% - var(--fom-slant)) 100%, 0 100%); padding: 1px 9px 1px 11px; font-size: 10.5px; }
 #tower .tr { font-weight: 700; }
 #tower .tr .p { width: 25px; padding: 0; margin: 0; font-size: 12.5px; font-weight: 900; background: var(--fom-silver); color: var(--fom-ink); text-shadow: 0 1px 0 rgba(255, 255, 255, .4); box-shadow: none; clip-path: polygon(var(--fom-slant) 0, 100% 0, calc(100% - var(--fom-slant)) 100%, 0 100%); }
 /* barra diagonal con el color de la escudería (estilo 2014) */
