@@ -93,7 +93,8 @@ def revisa(grupo, clave, e, carpeta):
         fallos.append("un interior o escena necesita al menos una PUERTA_")
     # origen: base en y = 0 (salvo enterrados); módulos que se encadenan con su extremo izquierdo en x = 0
     enterrado = e.get("enterrado", 0.0)
-    if lo[1] < -(enterrado + 0.15):
+    # ("eje": el origen está en el eje de una rueda; "calzada": la pieza cuelga bajo la calzada de un puente)
+    if e.get("origen") not in ("eje", "calzada") and lo[1] < -(enterrado + 0.15):
         fallos.append(f"la pieza baja a y = {lo[1]:.2f} (enterrado declarado: {enterrado})")
     if "SIG" in nodos:
         if abs(lo[0]) > 0.3:

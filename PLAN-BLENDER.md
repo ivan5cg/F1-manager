@@ -66,7 +66,7 @@ Capturas de Spielberg, Barcelona, Mónaco, Las Vegas y Monza en vistas aérea, m
 | 2. Edificio de boxes, torre de control y zona de equipos (compartido con el paddock) | ✅ Hecho | G | `scripts/blender/boxes.py`, `map3d.ts` |
 | 3. Edificios de ciudad por estilo | ✅ Hecho (3a, las calles, y 3b, las manzanas lejanas) | G | `scripts/blender/ciudad.py`, `map3d.ts` (`cityMat` y manzanas) |
 | 4. Objetos de pista | ✅ Hecho (4a, lo que monta `map3d.ts`, y 4b, lo de `trackKit.ts`) | M | `scripts/blender/pista.py`, `map3d.ts`, `trackKit.ts` |
-| 5. Estructuras especiales | ⏳ Pendiente | M | túnel de Mónaco, puente de Suzuka, hotel de Yas Marina, noria |
+| 5. Estructuras especiales | ✅ Hecho | M | túnel de Mónaco, puente de Suzuka, hotel de Yas Marina, noria |
 | 6. Monumentos: revisión, rehacer los arquitectónicos y limpiar el resto | ⏳ Pendiente | G | `scripts/blender/hitos/*.py`, `landmarks/` |
 
 ### Paddock (piezas para Gemini)
@@ -264,7 +264,24 @@ Plan original del bloque:
 - **Integración** en `map3d.ts` y `trackKit.ts` (los paneles LED de bandera mantienen su lógica, solo cambia el soporte).
 - **Arreglo del sombreador:** en `PROP_FB` de `map3d.ts` el dibujo 0 («liso») cae en la rama del cristal, así que todo lo liso del decorado antiguo sale como cristal oscuro (por ejemplo, el puesto de cada equipo en el muro del pit-lane). Las piezas de Blender ya lo esquivan con el dibujo 17. Aquí se corrige para todo el decorado, con capturas de antes y después, porque cambia el aspecto de mucho decorado.
 
-## Bloque 5 · Estructuras especiales (M)
+## Bloque 5 · Estructuras especiales (M) ✅
+
+**Hecho (1-12-2026).** Lo que hay:
+- `scripts/blender/especiales.py`: **13 piezas** (`kit/especiales/`), de 108 a 3 468 triángulos:
+  - **túnel de Mónaco**, por tramos de 10 m: galería del lado del mar (murete con balaustres, pilares de piedra con capitel, arcos rebajados y la cornisa del paseo), muro de la ladera (zócalo, costillas, franja reflectante, bandejas de cables y nichos de emergencia), techo (dos filas de luminarias con su carcasa, jácenas y el paseo de encima con pretiles, farolas y bancos) y las dos bocas (frontón de piedra con arco rebajado y dovelas, pilastras, cornisa, faroles y el rótulo);
+  - **puente en «8» de Suzuka**: tablero por tramos de 13 m (viga cajón, vigas de borde, pretiles, barandilla, goterones y farolas), los dos estribos con sus aletas y las pilas del paso inferior con el cabezal;
+  - **hotel de Yas Marina**, por tramos de 16 m: pabellones de muro cortina a los lados con la columna en V, y la cubierta curva sobre la pista con la malla de rombos y las costillas luminosas;
+  - **noria de Suzuka** (patas en A, andén con marquesina y taquillas) y **Singapore Flyer** (patas a un lado con el eje en voladizo, terminal de tres plantas y cápsulas por fuera del aro). Cada una en dos piezas, la base y la rueda, para que gire solo la rueda.
+- `map3d.ts`:
+  - el túnel, el puente y el hotel siguen por tramos en el `propBuilder`. `kitSpan` aprende a escalar a lo largo y en altura, a desplazarse y a darse la vuelta (bocas y estribos del final). Las alturas (túnel, pilas y cubierta) siguen las de cada circuito;
+  - las norias sustituyen a la forma provisional del monumento. `trackKit.ts` anima la rueda: antes giraba toda la noria alrededor del suelo, pero nunca llegaba a pasar porque no había modelo `.glb`;
+  - si no llegan las piezas, sale lo de siempre.
+- Material de fábrica nuevo `PIEDRA` (caliza clara). Excepciones del origen nuevas en el contrato: `eje` (las ruedas) y `calzada` (lo que cuelga bajo el puente).
+- **Coste:** las mismas llamadas de dibujo en el túnel, el puente y el hotel. Cada noria pasa de una malla a dos.
+- **Comprobado:** `npm run check`, `npm test` (159), `npx vite build`, `comprueba.py` (168 de 168) y `finde.ts` en Silverstone y Mónaco, idéntico salvo los tiempos de cálculo. Capturas de antes y después: `docs/blender/capturas/especiales_antes_despues.webp`.
+
+Plan original del bloque:
+
 
 - **Túnel de Mónaco**: bocas con su arquitectura, pilares hacia el mar e iluminación interior.
 - **Puente en «8» de Suzuka.**
