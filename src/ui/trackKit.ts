@@ -314,7 +314,8 @@ export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
     const frame = new THREE.Mesh(jumboFrameGeo, jumboFrameMat);
     frame.castShadow = true;
     const face = new THREE.Mesh(jumboFaceGeo, jumboScreenMat);
-    face.position.set(0, 9.8, 0.42);
+    // La pieza de Blender pista/pantalla_gigante llega hasta z = +0.80: adelantamos la pantalla para no quedar enterrada
+    face.position.set(0, 9.8, PZ.pantalla ? 0.84 : 0.42);
     g.add(frame, face);
     jumboGroup.add(g);
   }
