@@ -13,7 +13,22 @@ import type { Punto2D } from "./navegacion";
 import { montarInterior3D, configInterior, type InteriorMontado, type PuntoInteractivoInterior, type SitioMundo } from "./interiores";
 import { jefeDeEquipo } from "./jefes";
 import type { AnimacionPersonaje, RolPersonaje } from "./personajes";
-import { mesasGala, ordenSillasGala, pasosGala, SILLAS_POR_MESA, type EquipoGala, type PasoGala, type PremioGala } from "./gala";
+import {
+  centroMesaGala,
+  encuentrosGala,
+  mesasGala,
+  ordenSillasGala,
+  pasosGala,
+  puntoJuntoSillaGala,
+  sillaGala,
+  SILLAS_POR_MESA,
+  type EncuentroGala,
+  type EquipoGala,
+  type PasoGala,
+  type PremioGala,
+} from "./gala";
+import { resolverDialogo, textoResultadoDialogo } from "./dialogos";
+import type { Encuentro, ResultadoEncuentro } from "../sim/encuentros";
 import { repartoMercado, SITIOS_MESA, type CandidatoMercado } from "./mercado";
 import { LIV_STYLES, LIV_NAMES } from "../ui/livery";
 import type { Librea } from "../sim/session";
@@ -33,6 +48,13 @@ export interface OpcionesGala3D {
   constructores?: { equipo: EquipoGala; puntos: number };
   calidad?: CalidadEscena;
   semilla?: number;
+  /** Datos de la temporada para decidir los encuentros sueltos en las mesas. */
+  moralDe?: (nombre: string) => number;
+  rivalidadDe?: (a: string, b: string) => number;
+  repRivalDe?: (equipoId: string) => number;
+  resueltos?: Record<string, number>;
+  /** Aplica la respuesta elegida (o -1 al ignorar) sobre la temporada. */
+  onResolverEncuentro?: (enc: Encuentro, opcionIdx: number) => ResultadoEncuentro;
   /** Salir de la gala hacia el mercado de fichajes (la puerta del salón o el botón «Continuar»). */
   onContinuar: () => void;
   /** Volver a la pantalla de la temporada sin seguir. */
@@ -49,14 +71,18 @@ export async function abrirGala3D(opts: OpcionesGala3D): Promise<() => void> {
     <div class="pdk-top">
       <button id="ft-back" title="Volver a la temporada">← Temporada</button>
       <div class="pdk-title">🎬 Gala de fin de temporada ${opts.anio}</div>
+      <button id="ft-enc" hidden title="Charlas pendientes en las mesas"></button>
       <button class="red" id="ft-next" title="Ir al mercado de fichajes">Continuar ▶</button>
     </div>
     <div class="ft-card" id="ft-card"></div>
+    <div class="pdk-dlg-wrap" id="ft-dlg-wrap" hidden></div>
     <div class="pdk-toast" id="ft-toast" hidden></div>
   </div>`;
   const stage = root.querySelector<HTMLElement>("#ft-stage")!;
   const pins = root.querySelector<HTMLElement>("#ft-pins")!;
   const card = root.querySelector<HTMLElement>("#ft-card")!;
+  const dlgWrap = root.querySelector<HTMLElement>("#ft-dlg-wrap")!;
+  const encBtn = root.querySelector<HTMLButtonElement>("#ft-enc")!;
   const toast = root.querySelector<HTMLElement>("#ft-toast")!;
   const fade = root.querySelector<HTMLElement>("#ft-fade")!;
 
@@ -88,7 +114,8 @@ export async function abrirGala3D(opts: OpcionesGala3D): Promise<() => void> {
 
   const mio = opts.equipos.find((e) => e.id === opts.equipoJugador) ?? opts.equipos[0];
   const jefe = jefeDeEquipo(mio.id, { equipoPropio: opts.equipoPropio, jefeOverride: opts.jefeJugador });
-  const montado = await escena.montar("gala", mio, jefe.ficha, opts.semilla ?? 2026);
+  const semilla = opts.semilla ?? 2026;
+  const montado = await escena.montar("gala", mio, jefe.ficha, semilla);
   if (!vivo) return cerrar;
   if (!montado) {
     // sin la pieza (o sin WebGL): la gala sigue en 2D, se pasa directamente al fin de temporada
@@ -97,22 +124,41 @@ export async function abrirGala3D(opts: OpcionesGala3D): Promise<() => void> {
   }
   fade.classList.remove("on");
 
-  // ---------------------------------------------------------------- gente: mesas por equipo y presentador
+  // ---------------------------------------------------------------- gente: mesas por equipo, encuentros y presentador
   const mesas = mesasGala(opts.equipos, opts.equipoJugador);
+  const encuentros = encuentrosGala({
+    mesas,
+    equipoJugador: opts.equipoJugador,
+    semilla,
+    moralDe: opts.moralDe,
+    rivalidadDe: opts.rivalidadDe,
+    repRivalDe: opts.repRivalDe,
+    resueltos: opts.resueltos,
+  });
+
   const sitio = new Map(montado.sitios.map((s) => [s.nombre, s] as [string, SitioMundo]));
   const limite = configInterior("gala").maxNpcsPorCalidad[opts.calidad ?? 2] ?? 30;
   type Puesto = { s: SitioMundo; rol: RolPersonaje; anim: AnimacionPersonaje; color: string; color2?: string; mesa?: number; silla?: number };
   const puestos: Puesto[] = [];
   const presentador = sitio.get("SITIO_presentador_1");
   if (presentador) puestos.push({ s: presentador, rol: "fia", anim: "hablar", color: "#1b2a4a", color2: "#e8eaee" });
-  for (const nombre of ordenSillasGala()) {
+
+  // Priorizar las sillas de los interlocutores de encuentros para que siempre estén presentes incluso en q0
+  const ordenSillas = ordenSillasGala();
+  const sillasPrioritarias = encuentros.map((eg) => sillaGala(eg.mesa, eg.silla));
+  const sillasOrdenFinal = [
+    ...sillasPrioritarias,
+    ...ordenSillas.filter((n) => !sillasPrioritarias.includes(n)),
+  ];
+
+  for (const nombre of sillasOrdenFinal) {
     if (puestos.length >= limite) break;
     const n = Number(nombre.split("_").pop()) - 1;
     const mesa = Math.floor(n / SILLAS_POR_MESA), silla = n % SILLAS_POR_MESA;
     const eq = mesas[mesa];
     const s = sitio.get(nombre);
     if (!eq || !s) continue;
-    const rol: RolPersonaje = silla === 0 ? "piloto" : silla === 3 ? "jefe" : "vip";
+    const rol: RolPersonaje = silla === 0 || silla === 1 ? "piloto" : silla === 3 ? "jefe" : "vip";
     puestos.push({ s, rol, anim: silla % 2 ? "sentado" : "sentado_hablar", color: eq.color, color2: eq.color2, mesa, silla });
   }
   const colocar = () => montado.personajes.colocarEnSitios(puestos.map((p, i) => ({
@@ -123,12 +169,209 @@ export async function abrirGala3D(opts: OpcionesGala3D): Promise<() => void> {
   const indicePuesto = (mesa: number, silla: number) => puestos.findIndex((p) => p.mesa === mesa && p.silla === silla);
   const mesaDe = (equipoId?: string) => (equipoId ? mesas.findIndex((m) => m?.id === equipoId) : -1);
 
-  // ---------------------------------------------------------------- ceremonia
+  // ---------------------------------------------------------------- encuentros sueltos en las mesas
   const pasos = pasosGala(opts.premios, opts.equipoJugador, opts.constructores);
   const premiado = montado.anclaMundo("SITIO_premiado_1");
   let actual = -1;
   let enEscena: number[] = []; // índices de puestos que se han levantado (el premiado y su mesa)
+  const enCeremonia = () => actual >= 0 && actual < pasos.length;
 
+  const dialogosUsados = new Set<string>();
+  const ultimoToqueEnc = new Map<string, number>();
+  const acercados = new Map<string, number>(); // encuentro.id -> índice de puesto levantado para saludar
+  let encuentroObjetivo: EncuentroGala | null = null;
+  let encuentroAbierto: EncuentroGala | null = null;
+
+  const pendientes = () => encuentros.filter((eg) => eg.encuentro.resuelto === undefined);
+
+  const sentarAcercado = (encId: string) => {
+    const idx = acercados.get(encId);
+    if (idx === undefined) return;
+    acercados.delete(encId);
+    const p = puestos[idx];
+    if (p) montado.personajes.devolverNpc(idx, { x: p.s.x, y: p.s.y, z: p.s.z, yaw: p.s.yaw, animacion: p.anim });
+  };
+
+  const sentarTodosAcercados = () => {
+    for (const id of [...acercados.keys()]) sentarAcercado(id);
+  };
+
+  const abrirDialogo = (eg: EncuentroGala) => {
+    if (enCeremonia() || eg.encuentro.resuelto !== undefined || encuentroAbierto) return;
+    encuentroObjetivo = null;
+    encuentroAbierto = eg;
+    const enc = eg.encuentro;
+    const idx = indicePuesto(eg.mesa, eg.silla);
+    if (idx >= 0) {
+      const p = puestos[idx];
+      escena.enfocar({ x: p.s.x, z: p.s.z }, 12, 0.56);
+      montado.personajes.animarNpc(idx, "hablar");
+    }
+
+    const dlg = resolverDialogo(enc, dialogosUsados);
+    dlgWrap.hidden = false;
+    dlgWrap.innerHTML = `
+      <div class="pdk-dlg">
+        <div class="pdk-dlg-hd">
+          <div>
+            <div class="pdk-dlg-title">${esc(dlg.titulo)}</div>
+            <div class="pdk-dlg-sub">${esc(dlg.subtitulo)}</div>
+          </div>
+          <button type="button" id="pdk-dlg-x" aria-label="Cerrar">✕</button>
+        </div>
+        <div class="pdk-dlg-line">«${esc(dlg.linea)}»</div>
+        <div class="pdk-dlg-opts">
+          ${dlg.opciones.map((o, i) => `
+            <button type="button" class="pdk-dlg-opt" data-opt="${i}">
+              <span>${esc(o.texto)}</span>
+              ${o.pista ? `<small>${esc(o.pista)}</small>` : ""}
+            </button>`).join("")}
+          <button type="button" class="pdk-dlg-opt ign" data-opt="-1">${esc(dlg.textoIgnorar)}</button>
+        </div>
+      </div>`;
+
+    const cerrarDlg = () => {
+      dlgWrap.hidden = true;
+      dlgWrap.innerHTML = "";
+      encuentroAbierto = null;
+    };
+    dlgWrap.querySelector<HTMLButtonElement>("#pdk-dlg-x")!.onclick = cerrarDlg;
+    dlgWrap.onclick = (ev) => { if (ev.target === dlgWrap) cerrarDlg(); };
+    dlgWrap.querySelectorAll<HTMLButtonElement>("[data-opt]").forEach((b) => {
+      b.onclick = () => {
+        const optIdx = Number(b.dataset.opt);
+        cerrarDlg();
+        if (opts.onResolverEncuentro) {
+          const res = opts.onResolverEncuentro(enc, optIdx);
+          aviso(textoResultadoDialogo(enc, res));
+        } else {
+          enc.resuelto = optIdx;
+          aviso(optIdx < 0 ? `Dejas pasar la charla con ${enc.quien}.` : `${enc.quien} toma nota de tu respuesta.`);
+        }
+        sentarAcercado(enc.id);
+        if (idx >= 0) {
+          const p = puestos[idx];
+          montado.personajes.devolverNpc(idx, { x: p.s.x, y: p.s.y, z: p.s.z, yaw: p.s.yaw, animacion: p.anim });
+        }
+        refrescarEncuentrosUI();
+        if (actual < 0) tarjetaInicio();
+        else if (actual >= pasos.length) tarjetaFinal();
+      };
+    });
+  };
+
+  const acercarseAEncuentro = (eg: EncuentroGala, forzarAbrir = false) => {
+    if (enCeremonia()) {
+      aviso("La ceremonia está en marcha · Habla con las mesas al terminar");
+      return;
+    }
+    if (eg.encuentro.resuelto !== undefined) return;
+    const idx = indicePuesto(eg.mesa, eg.silla);
+    const p = idx >= 0 ? puestos[idx] : undefined;
+    if (!p) { abrirDialogo(eg); return; }
+    const destino = puntoJuntoSillaGala(eg.mesa, p.s);
+    const av = montado.personajes.avatar.pos;
+    if (forzarAbrir || Math.hypot(av.x - destino.x, av.z - destino.z) <= 2.4) {
+      abrirDialogo(eg);
+      return;
+    }
+    encuentroObjetivo = eg;
+    escena.irA(destino);
+  };
+
+  const refrescarEncuentrosUI = () => {
+    const pend = pendientes();
+    if (enCeremonia() || !pend.length) {
+      escena.fijarPersonas([]);
+      encBtn.hidden = true;
+      return;
+    }
+    encBtn.hidden = false;
+    encBtn.textContent = `${pend[0].encuentro.icono} ${pend.length}`;
+    const rotulos: PersonaEscena[] = [];
+    for (const eg of pend) {
+      const idx = indicePuesto(eg.mesa, eg.silla);
+      const p = idx >= 0 ? puestos[idx] : undefined;
+      const eq = mesas[eg.mesa];
+      if (!p || !eq) continue;
+      const ap = eg.encuentro.quien.split(" ").slice(1).join(" ") || eg.encuentro.quien;
+      rotulos.push({
+        id: eg.encuentro.id,
+        etiqueta: ap,
+        icono: eg.encuentro.icono,
+        color: eq.color,
+        x: p.s.x,
+        y: p.s.y,
+        z: p.s.z,
+        destacado: true,
+        alTocar: () => {
+          const ahora = performance.now();
+          const prev = ultimoToqueEnc.get(eg.encuentro.id) ?? 0;
+          ultimoToqueEnc.set(eg.encuentro.id, ahora);
+          acercarseAEncuentro(eg, ahora - prev < 420);
+        },
+      });
+    }
+    escena.fijarPersonas(rotulos);
+  };
+
+  encBtn.onclick = () => {
+    const sig = pendientes()[0];
+    if (sig) acercarseAEncuentro(sig, true);
+  };
+
+  // Tocar una mesa o a una persona con encuentro en el suelo 3D
+  escena.alTocarSuelo((punto) => {
+    if (encuentroAbierto) return true;
+    const pend = pendientes();
+    for (const eg of pend) {
+      const cm = centroMesaGala(eg.mesa);
+      const idx = indicePuesto(eg.mesa, eg.silla);
+      const p = idx >= 0 ? puestos[idx] : undefined;
+      const cercaMesa = Math.hypot(punto.x - cm.x, punto.z - cm.z) <= 2.15;
+      const cercaPersona = p ? Math.hypot(punto.x - p.s.x, punto.z - p.s.z) <= 1.4 : false;
+      if (cercaMesa || cercaPersona) {
+        acercarseAEncuentro(eg);
+        return true;
+      }
+    }
+    encuentroObjetivo = null;
+    return false;
+  });
+
+  // Llegada del avatar a la mesa objetivo o acercamiento espontáneo de un asistente cercano
+  escena.alActualizar((av) => {
+    if (enCeremonia() || encuentroAbierto) return;
+    if (encuentroObjetivo) {
+      const idx = indicePuesto(encuentroObjetivo.mesa, encuentroObjetivo.silla);
+      const p = idx >= 0 ? puestos[idx] : undefined;
+      if (!p) { abrirDialogo(encuentroObjetivo); return; }
+      const dest = puntoJuntoSillaGala(encuentroObjetivo.mesa, p.s);
+      const dist = Math.hypot(av.x - dest.x, av.z - dest.z);
+      if (dist <= 1.35 || (!montado.personajes.avatar.camino.length && dist <= 2.9)) {
+        abrirDialogo(encuentroObjetivo);
+        return;
+      }
+    }
+    // Si paseas junto a una mesa con encuentro pendiente, el asistente se levanta un paso a saludarte
+    for (const eg of pendientes()) {
+      if (acercados.has(eg.encuentro.id)) continue;
+      const idx = indicePuesto(eg.mesa, eg.silla);
+      const p = idx >= 0 ? puestos[idx] : undefined;
+      if (!p) continue;
+      const dist = Math.hypot(av.x - p.s.x, av.z - p.s.z);
+      if (dist <= 3.8) {
+        acercados.set(eg.encuentro.id, idx);
+        const borde = puntoJuntoSillaGala(eg.mesa, p.s, 1.85);
+        const yaw = Math.atan2(av.x - borde.x, av.z - borde.z);
+        montado.personajes.llevarNpc(idx, borde, { x: borde.x, y: 0, z: borde.z, yaw, animacion: "hablar" });
+        aviso(`${eg.encuentro.icono} ${eg.encuentro.quien} quiere hablar contigo en su mesa`);
+        break;
+      }
+    }
+  });
+
+  // ---------------------------------------------------------------- ceremonia
   const restaurar = () => {
     for (const i of enEscena) {
       const p = puestos[i];
@@ -139,7 +382,15 @@ export async function abrirGala3D(opts: OpcionesGala3D): Promise<() => void> {
 
   const mostrarPaso = (i: number) => {
     restaurar();
+    sentarTodosAcercados();
+    encuentroObjetivo = null;
+    if (encuentroAbierto) {
+      dlgWrap.hidden = true;
+      dlgWrap.innerHTML = "";
+      encuentroAbierto = null;
+    }
     actual = i;
+    refrescarEncuentrosUI();
     const paso: PasoGala | undefined = pasos[i];
     if (!paso) { tarjetaFinal(); return; }
     const mesa = mesaDe(paso.equipoId);
@@ -171,13 +422,22 @@ export async function abrirGala3D(opts: OpcionesGala3D): Promise<() => void> {
     card.querySelector<HTMLButtonElement>("#ft-skip")!.onclick = () => mostrarPaso(pasos.length);
   };
 
+  const notaEncuentros = () => {
+    const n = pendientes().length;
+    if (!n) return "";
+    return n === 1
+      ? " Queda 1 charla pendiente en las mesas: toca la burbuja o la mesa."
+      : ` Hay ${n} charlas pendientes en las mesas: toca una burbuja o acércate a su mesa.`;
+  };
+
   const tarjetaFinal = () => {
     actual = pasos.length;
+    refrescarEncuentrosUI();
     escena.enfocar({ x: 0, z: 2 }, 30, 0.9);
     card.innerHTML = `<div class="ft-award">
       <div class="ft-k">Se acabó la gala</div>
       <div class="ft-t">Toca la puerta del salón o «Continuar» para ir al mercado de fichajes</div>
-      <div class="ft-d">Renovaciones, mercado de fichajes y desarrollo de invierno para ${opts.anio + 1}.</div>
+      <div class="ft-d">Renovaciones, mercado de fichajes y desarrollo de invierno para ${opts.anio + 1}.${notaEncuentros()}</div>
       <div class="ft-b"><button id="ft-again">Ver otra vez</button><button class="red" id="ft-cont">Continuar ▶</button></div>
     </div>`;
     card.querySelector<HTMLButtonElement>("#ft-again")!.onclick = () => mostrarPaso(0);
@@ -185,10 +445,11 @@ export async function abrirGala3D(opts: OpcionesGala3D): Promise<() => void> {
   };
 
   const tarjetaInicio = () => {
+    refrescarEncuentrosUI();
     card.innerHTML = `<div class="ft-award">
       <div class="ft-k">Temporada ${opts.anio}</div>
       <div class="ft-t">🎬 Bienvenido a la gala</div>
-      <div class="ft-d">Cada equipo tiene su mesa, por orden del mundial de constructores. Pasea entre las mesas o empieza la ceremonia: ${pasos.length} ${pasos.length === 1 ? "premio" : "premios"}.</div>
+      <div class="ft-d">Cada equipo tiene su mesa, por orden del mundial de constructores. Pasea entre las mesas o empieza la ceremonia: ${pasos.length} ${pasos.length === 1 ? "premio" : "premios"}.${notaEncuentros()}</div>
       <div class="ft-b"><button id="ft-cont0">Ir al mercado</button><button class="red" id="ft-start">Empezar la ceremonia</button></div>
     </div>`;
     card.querySelector<HTMLButtonElement>("#ft-start")!.onclick = () => mostrarPaso(0);
@@ -547,10 +808,16 @@ export interface VisorEscena {
   montar(id: "gala" | "mercado" | "presentacion", equipo: EquipoGala, ficha: any, semilla: number): Promise<InteriorMontado | null>;
   /** Lleva la cámara poco a poco a un punto (hasta que el jugador la mueva). */
   enfocar(objetivo: Punto2D, distancia: number, inclinacion: number): void;
-  /** Rótulos tocables sobre la gente de la escena (el mercado: tus pilotos y los candidatos). */
+  /** Ordena al avatar caminar hasta un punto del suelo (A*). */
+  irA(destino: Punto2D): void;
+  /** Rótulos tocables sobre la gente de la escena (el mercado: tus pilotos y los candidatos; la gala: encuentros). */
   fijarPersonas(lista: PersonaEscena[]): void;
   /** Qué hacer al llegar (o tocar dos veces) un USO_ o una PUERTA_ de la escena. */
   alActivar(fn: (p: PuntoInteractivoInterior) => void): void;
+  /** Intercepta un toque en el suelo 3D (devolver true evita el caminar por defecto). */
+  alTocarSuelo(fn: (punto: Punto2D, avatarPos: Punto2D) => boolean): void;
+  /** Aviso en cada fotograma con la posición actual del avatar. */
+  alActualizar(fn: (avatarPos: Punto2D) => void): void;
   dispose(): void;
 }
 
@@ -565,6 +832,8 @@ export function crearVisorEscena(o: {
   let vivo = true;
   let montado: InteriorMontado | null = null;
   let alActivar: (p: PuntoInteractivoInterior) => void = () => {};
+  let alTocarSuelo: ((punto: Punto2D, avatarPos: Punto2D) => boolean) | null = null;
+  let alActualizar: ((avatarPos: Punto2D) => void) | null = null;
 
   const renderer = new THREE.WebGLRenderer({ antialias: calidad > 0, powerPreference: "high-performance" });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -714,7 +983,13 @@ export function crearVisorEscena(o: {
       const r = dom.getBoundingClientRect();
       ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
       raycaster.setFromCamera(ndc, camera);
-      if (raycaster.ray.intersectPlane(plano, hit)) { objetivoPunto = null; irA({ x: hit.x, z: hit.z }); }
+      if (raycaster.ray.intersectPlane(plano, hit)) {
+        objetivoPunto = null;
+        const punto = { x: hit.x, z: hit.z };
+        if (!alTocarSuelo || !alTocarSuelo(punto, montado.personajes.avatar.pos)) {
+          irA(punto);
+        }
+      }
     }
     if (punteros.size === 0) toque = null;
   };
@@ -762,6 +1037,7 @@ export function crearVisorEscena(o: {
       const av = montado.personajes.avatar.pos;
       if (Math.hypot(av.x - objetivoPunto.umbral.x, av.z - objetivoPunto.umbral.z) <= 0.9) activar(objetivoPunto);
     }
+    alActualizar?.(montado.personajes.avatar.pos);
     if (aro.visible && !montado.personajes.avatar.camino.length) aro.visible = false;
     // chips proyectados sobre cada punto
     const w = contenedor.clientWidth, h = contenedor.clientHeight;
@@ -819,9 +1095,16 @@ export function crearVisorEscena(o: {
     enfocar(objetivo, distancia, inclinacion) {
       enfoque = { objetivo, distancia, inclinacion };
     },
+    irA,
     fijarPersonas,
     alActivar(fn) {
       alActivar = fn;
+    },
+    alTocarSuelo(fn) {
+      alTocarSuelo = fn;
+    },
+    alActualizar(fn) {
+      alActualizar = fn;
     },
     dispose() {
       vivo = false;

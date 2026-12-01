@@ -3,7 +3,21 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { mesasGala, ordenSillasGala, pasosGala, sillaGala, MESAS_GALA, ORDEN_MESAS, type EquipoGala } from "../src/paddock/gala";
+import {
+  centroMesaGala,
+  encuentrosGala,
+  MAX_ENCUENTROS_GALA,
+  mesasGala,
+  ordenSillasGala,
+  pasosGala,
+  puntoJuntoSillaGala,
+  sillaGala,
+  MESAS_GALA,
+  ORDEN_MESAS,
+  type EquipoGala,
+} from "../src/paddock/gala";
+import { resolverDialogo } from "../src/paddock/dialogos";
+import { LIMITES_EFECTO, type EfectoEncuentro } from "../src/sim/encuentros";
 import { configInterior, rolYAnimacionDeSitio } from "../src/paddock/interiores";
 import { crearRejillaDesdeNav, buscarCamino, celdaTransitableCercana, type Triangulo2D } from "../src/paddock/navegacion";
 
@@ -87,6 +101,98 @@ describe("gala 3D: escena escenas/gala", () => {
       const x = -10 + (k % 5) * 5, z = -1 + Math.floor(k / 5) * 5.5;
       // la silla 0 de cada mesa está en el lado de +x, a 1,4 m del centro: el premiado sale de ahí
       assert.ok(buscarCamino(r, { x: x + 1.9, z }, { x: -4.5, z: -4.2 }).length > 0, `mesa ${k} sin salida`);
+      const junto = puntoJuntoSillaGala(k, { x: x + 1.4, z });
+      assert.ok(celdaTransitableCercana(r, junto.x, junto.z, 0.5), `punto junto a silla de mesa ${k} no transitable`);
     }
+  });
+});
+
+function comprobarLimites(ef: EfectoEncuentro) {
+  if (ef.moral) {
+    for (const v of Object.values(ef.moral)) {
+      assert.ok(v >= LIMITES_EFECTO.moralMin && v <= LIMITES_EFECTO.moralMax, `moral fuera de límites: ${v}`);
+    }
+  }
+  if (ef.repPrensa !== undefined) {
+    assert.ok(ef.repPrensa >= LIMITES_EFECTO.repPrensaMin && ef.repPrensa <= LIMITES_EFECTO.repPrensaMax);
+  }
+  if (ef.repRival) {
+    assert.ok(ef.repRival.delta >= LIMITES_EFECTO.repRivalMin && ef.repRival.delta <= LIMITES_EFECTO.repRivalMax);
+  }
+  if (ef.rival) {
+    assert.ok(ef.rival.k >= LIMITES_EFECTO.rivalidadMin && ef.rival.k <= LIMITES_EFECTO.rivalidadMax);
+  }
+  if (ef.rumor) {
+    assert.ok(
+      ef.rumor.deltaInteres >= LIMITES_EFECTO.interesMercadoMin &&
+        ef.rumor.deltaInteres <= LIMITES_EFECTO.interesMercadoMax,
+    );
+  }
+}
+
+describe("gala 3D: encuentros sueltos en las mesas", () => {
+  const equiposConGente = (n: number): EquipoGala[] =>
+    Array.from({ length: n }, (_, i) => ({
+      id: `e${i}`,
+      nombre: `Escudería ${i}`,
+      color: "#ffffff",
+      jefe: `Jefe ${i}`,
+      pilotos: [
+        { nombre: `Piloto Uno${i}`, abrev: `P${i}A` },
+        { nombre: `Piloto Dos${i}`, abrev: `P${i}B` },
+      ],
+    }));
+
+  it("no sale ningún encuentro si no hay asistentes en las mesas", () => {
+    assert.deepEqual(encuentrosGala({ mesas: new Array(MESAS_GALA).fill(null), equipoJugador: "e0", semilla: 2026 }), []);
+    // Equipos sin pilotos ni jefe
+    const sinGente = mesasGala(equipos(5), "e0");
+    assert.deepEqual(encuentrosGala({ mesas: sinGente, equipoJugador: "e0", semilla: 2026 }), []);
+  });
+
+  it("es determinista con la misma semilla y respeta el máximo de 2 o 3 encuentros en mesas distintas", () => {
+    const mesas = mesasGala(equiposConGente(10), "e3");
+    const a = encuentrosGala({ mesas, equipoJugador: "e3", semilla: 2026 });
+    const b = encuentrosGala({ mesas, equipoJugador: "e3", semilla: 2026 });
+    assert.deepEqual(a, b);
+    assert.ok(a.length >= 2 && a.length <= MAX_ENCUENTROS_GALA, `esperado 2..3 encuentros, salieron ${a.length}`);
+    assert.equal(new Set(a.map((x) => x.mesa)).size, a.length, "no puede haber dos encuentros en la misma mesa");
+    for (const eg of a) {
+      assert.ok(eg.encuentro.opciones.length >= 2 && eg.encuentro.opciones.length <= 3);
+      for (const op of eg.encuentro.opciones) comprobarLimites(op.efecto);
+      comprobarLimites(eg.encuentro.alIgnorar);
+    }
+  });
+
+  it("elige temas según rivalidad, moral extrema y tensión con jefes rivales", () => {
+    const mesas = mesasGala(equiposConGente(6), "e2");
+    const lista = encuentrosGala({
+      mesas,
+      equipoJugador: "e2",
+      semilla: 42,
+      moralDe: (n) => (n === "Piloto Uno2" ? 30 : 60),
+      rivalidadDe: (a, b) => (a === "Piloto Uno2" && b === "Piloto Uno0" ? 0.75 : 0),
+      repRivalDe: () => 25,
+    });
+    assert.equal(lista.length, MAX_ENCUENTROS_GALA);
+    const temas = new Set(lista.map((x) => x.encuentro.tema));
+    assert.ok(temas.has("gala_mi_piloto_molesto"));
+    assert.ok(temas.has("gala_rival_pique"));
+    assert.ok(temas.has("gala_jefe_tension"));
+
+    // Todos los diálogos resuelven texto en español sin repetir frases
+    const usados = new Set<string>();
+    for (const eg of lista) {
+      const dlg = resolverDialogo(eg.encuentro, usados);
+      assert.ok(dlg.linea.length > 15);
+      assert.equal(dlg.opciones.length, eg.encuentro.opciones.length);
+      for (const o of dlg.opciones) assert.ok(o.texto.length > 10 && o.texto !== "Responder");
+    }
+  });
+
+  it("centroMesaGala coincide con las 10 posiciones de escenas/gala", () => {
+    assert.deepEqual(centroMesaGala(0), { x: -10, z: -1 });
+    assert.deepEqual(centroMesaGala(2), { x: 0, z: -1 });
+    assert.deepEqual(centroMesaGala(9), { x: 10, z: 4.5 });
   });
 });

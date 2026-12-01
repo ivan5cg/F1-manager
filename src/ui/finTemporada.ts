@@ -12,7 +12,9 @@ import { offSeasonScreen, yearOf, mercadoDeInvierno } from "./nextSeason";
 import { loadPrefs, saveSeason } from "./store";
 import { abrirSala } from "./salas/barra";
 import { PLAYER_TEAM_ID } from "../sim/market";
-import { jefeDelJugador } from "../paddock/jefes";
+import { aplicarEncuentro } from "../sim/encuentros";
+import { moralOf, rivalryOf } from "../sim/morale";
+import { jefeDeEquipo, jefeDelJugador } from "../paddock/jefes";
 import type { PremioGala, EquipoGala } from "../paddock/gala";
 import type { Nav } from "./salas/comun";
 
@@ -29,7 +31,14 @@ export function fueraDeTemporada3d(): boolean {
   return (loadPrefs().paddock ?? "3d") === "3d" && hayWebGL2();
 }
 
-const equipoGala = (t: (typeof TEAMS)[number]): EquipoGala => ({ id: t.id, nombre: t.nombre, color: t.color, color2: t.librea?.color2 });
+const equipoGala = (t: (typeof TEAMS)[number], s?: SeasonState): EquipoGala => ({
+  id: t.id,
+  nombre: t.nombre,
+  color: t.color,
+  color2: t.librea?.color2,
+  jefe: s && t.id === s.playerTeam ? jefeDelJugador(s).nombre : jefeDeEquipo(t.id, { equipoPropio: s?.equipo }).nombre,
+  pilotos: t.pilotos.map((d) => ({ nombre: d.nombre, abrev: d.abrev })),
+});
 
 /** Los premios de la gala con el equipo de cada premiado (por su nombre, entre los pilotos de la temporada). */
 export function premiosConEquipo(s: SeasonState): PremioGala[] {
@@ -56,14 +65,23 @@ export function empezarFueraDeTemporada(nav: Nav, s: SeasonState) {
     .then((m) =>
       m.abrirGala3D({
         anio: yearOf(s),
-        equipos: ts.map((r) => equipoGala(r.team)),
+        equipos: ts.map((r) => equipoGala(r.team, s)),
         equipoJugador: s.playerTeam,
         jefeJugador: jefeDelJugador(s).nombre,
         equipoPropio: s.equipo,
         premios: premiosConEquipo(s),
-        constructores: ts[0] ? { equipo: equipoGala(ts[0].team), puntos: ts[0].points } : undefined,
+        constructores: ts[0] ? { equipo: equipoGala(ts[0].team, s), puntos: ts[0].points } : undefined,
         calidad,
         semilla: s.seed,
+        moralDe: (nombre) => moralOf(s, nombre),
+        rivalidadDe: (a, b) => rivalryOf(s, a, b),
+        repRivalDe: (equipoId) => s.paddock?.repRivales?.[equipoId] ?? 50,
+        resueltos: s.paddock?.resueltos,
+        onResolverEncuentro: (enc, idx) => {
+          const res = aplicarEncuentro(s, enc, idx, s.seed);
+          saveSeason(s);
+          return res;
+        },
         onContinuar: () => abrirMercado(nav, s, calidad),
         onVolver: () => nav.season(),
       }),

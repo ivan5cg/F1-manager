@@ -113,6 +113,18 @@ const LINEAS_TEMA: Record<string, string[]> = {
     "Varios fotógrafos te han visto charlando con rivales en la plaza. ¿Pura cortesía o hay negociación?",
     "¿Está cerrada vuestra alineación o todavía puede haber sorpresas antes de final de año?",
   ],
+  gala_jefe_tension: [
+    "Bonita fiesta, pero en {equipo} seguimos acordándonos de los roces de esta temporada. ¿Dejamos el hacha enterrada antes del invierno?",
+    "Entre brindis y fotos, toca hablar claro: este año ha habido demasiadas chispas con {equipo}. ¿Tregua o repetimos el año que viene?",
+    "Se acaba el campeonato y todavía nos miramos de reojo desde {equipo}. Tú dirás si cerramos el año en paz.",
+    "Con el esmoquin puesto todos sonreímos, pero en {equipo} sabemos lo duro que ha sido el pulso. ¿Qué tono quieres para la próxima temporada?",
+  ],
+  gala_jefe_balance: [
+    "Buen año para cerrar con una copa. En {equipo} estamos mirando ya las votaciones de invierno: si vamos de la mano, salimos ganando.",
+    "Qué noche más larga… Antes de que abra el mercado, en {equipo} queríamos tantear si podemos remar juntos en la próxima comisión.",
+    "Enhorabuena por sobrevivir a otra temporada entera. Desde {equipo} creemos que nos conviene coordinarnos antes de los test de Barcelona.",
+    "Entre mesa y mesa se arreglan más cosas que en las reuniones de la FIA. ¿Cómo ves el invierno desde vuestro garaje?",
+  ],
 };
 
 // Líneas específicas con carácter para tu piloto y pilotos rivales (estilo voces.ts)
@@ -199,6 +211,56 @@ const LINEAS_CARACTER: Record<string, Partial<Record<Caracter, string[]>> & { _:
     novato: ["¡Hola! Admiro mucho cómo trabajáis. Ojalá algún día pueda probar un proyecto tan sólido como el vuestro."],
     autocritico: ["Estoy centrado en mejorar en {equipo}, pero nunca viene mal saber qué planes tenéis para el futuro."],
   },
+  gala_mi_piloto_molesto: {
+    _: ["Qué larga se me ha hecho esta temporada, jefe. Antes de pensar en el año que viene necesito saber si vamos a dar un salto de verdad."],
+    calmado: ["Hoy toca sonreír por el equipo, pero el año ha sido muy duro. Necesito sentir que en invierno vamos a corregir el rumbo."],
+    quejica: ["Mucha gala y mucho brindis, pero hemos sufrido demasiado en pista. O cambia el coche en invierno o el año que viene lo pasamos fatal."],
+    volcanico: ["Me cuesta celebrar nada después de un año así. ¡Dame un coche con el que morder desde la primera carrera!"],
+    cerebral: ["He repasado los números de todo el año: nos han faltado herramientas en los momentos clave. ¿Cuál es el plan de invierno?"],
+    socarron: ["Al menos esta noche no hay que mirar el desgaste de las gomas… aunque ya toca hablar en serio del coche del año que viene."],
+    novato: ["Ha sido un año complicado para aprender, jefe. Solo necesito saber que seguís confiando en mí para la próxima temporada."],
+    autocritico: ["Sé que no ha sido mi mejor temporada, pero me voy con la espina clavada. ¿Arrancamos de cero en invierno?"],
+  },
+  gala_mi_piloto_euforia: {
+    _: ["¡Qué noche y qué temporada hemos cerrado, jefe! Así da gusto ponerse el traje y brindar con toda la mesa."],
+    calmado: ["Orgulloso de lo que hemos construido este año. Si mantenemos esta línea en invierno, el que viene será aún mejor."],
+    quejica: ["¡Por fin una gala en la que no nos toca mirar desde el fondo! No bajemos el ritmo ahora que hemos encontrado el camino."],
+    volcanico: ["¡Esta temporada ha sido brutal! Ya estoy contando los días para subirme al coche nuevo y volver a dar guerra."],
+    cerebral: ["Todo el trabajo del año se ha notado en la pista. Tenemos una base magnífica para exprimir el desarrollo de invierno."],
+    socarron: ["Mira qué bien nos sienta el esmoquin cuando salen los resultados. Esta ronda la paga el muro, ¿no?"],
+    novato: ["¡Todavía no me creo el año que hemos hecho! Gracias por confiar en mí desde el primer día, jefe."],
+    autocritico: ["Siento que he crecido muchísimo esta temporada. Qué alivio cerrar el año con tan buenas sensaciones."],
+  },
+  gala_mi_piloto_balance: {
+    _: ["Se acaba el año, jefe. Momento de respirar un poco y decidir dónde apretamos en invierno."],
+    calmado: ["Temporada de aprendizaje y momentos buenos. Si acertamos con el coche nuevo, podemos dar un paso claro."],
+    quejica: ["Hemos tenido días buenos y otros para olvidar. Ojalá el invierno nos traiga un poco más de estabilidad."],
+    volcanico: ["Me quedo con hambre de más. En cuanto abran el túnel de viento, quiero estar arriba desde Australia."],
+    cerebral: ["Buen cierre de ciclo. Si pulimos la degradación y la clasificación en invierno, el salto va a ser evidente."],
+    socarron: ["Otra temporada a la espalda y seguimos todos con ganas de pelea. ¿Qué nos tienes preparado para el mercado?"],
+    novato: ["Qué experiencia ver toda la parrilla reunida aquí. Tengo mil ganas de empezar la pretemporada en Barcelona."],
+    autocritico: ["Me llevo deberes apuntados para el invierno, pero estoy contento de cómo hemos trabajado juntos."],
+  },
+  gala_rival_pique: {
+    _: ["Vaya año de roces con {piloto}. Hoy vamos de gala, pero en la primera curva de la temporada que viene nos acordaremos."],
+    calmado: ["Con el traje puesto todo se ve más tranquilo, pero los duelos con {piloto} este año han sido al límite. Que siga la pelea limpia."],
+    quejica: ["Dile a {piloto} que esta noche no hace falta cerrarme el paso para llegar a la barra. ¡Menudo añito me ha dado!"],
+    volcanico: ["¡Aquí todo el mundo sonríe, pero lo de {piloto} este año no se olvida! El año que viene voy a ir el doble de fuerte."],
+    cerebral: ["Interesante temporada contra {piloto}. He tomado buena nota de vuestros puntos débiles para la próxima."],
+    socarron: ["Qué raro ver a vuestro equipo sin el casco puesto y sin intentar sacarme de la trazada. ¿Brindamos por la tregua?"],
+    novato: ["He aprendido mucho peleando rueda con rueda contra {piloto}, aunque alguna vez nos faltó pintura."],
+    autocritico: ["Nos hemos dado estopa todo el año con {piloto}, y yo también puse de mi parte. Al menos hemos dado espectáculo."],
+  },
+  gala_rival_mercado: {
+    _: ["Buenas noches, jefe. Antes de que abra el mercado mañana… siempre interesa saber qué planes tiene vuestro equipo."],
+    calmado: ["Enhorabuena por la temporada. En {equipo} estoy a gusto, pero una charla tranquila en la gala nunca sobra."],
+    quejica: ["A veces miro vuestro garaje y pienso que ahí sí que empujáis en la dirección correcta. Qué ganas de ver cómo se mueve el mercado."],
+    volcanico: ["Yo solo pienso en ganar. Si vuestro coche del año que viene da la talla, nunca se sabe dónde acaba cada uno."],
+    cerebral: ["Me ha llamado la atención vuestra evolución durante el año. Si buscáis ambición para el proyecto, podemos hablar."],
+    socarron: ["Aprovecha que mi jefe está mirando al escenario… ¿vienes a brindar o a hablar de asientos para el año que viene?"],
+    novato: ["¡Qué noche increíble! Me encantaría saber cómo trabajáis en vuestro equipo; desde fuera tenéis muy buena pinta."],
+    autocritico: ["Quiero dar un paso adelante la temporada que viene, sea en {equipo} o donde toque. Un placer coincidir aquí."],
+  },
 };
 
 // Textos de las opciones de respuesta por claveTexto
@@ -228,6 +290,17 @@ const TEXTOS_OPCION: Record<string, string> = {
   per_titular: "«Apunta esto: este fin de semana vamos a dar mucho que hablar en pista.»",
   per_templado: "«Estamos centrados en la estrategia y en sacar el máximo de cada tanda.»",
   per_sin_comentarios: "«Ahora mismo no puedo entretenerme, sin comentarios.»",
+  gala_rival_tregua: "«Hoy se brinda y punto. En la próxima temporada, duelo limpio en pista.»",
+  gala_rival_picar: "«Si te escuece lo de {piloto}, prepárate: el año que viene vamos a apretar todavía más.»",
+  gala_rival_tantear: "«Dejemos los roces atrás… mañana abre el mercado y en nuestro garaje encajarías muy bien.»",
+  gala_rival_brindar: "«Gran temporada por tu parte. Brindo por volver a vernos peleando arriba.»",
+  gala_rival_provocar: "«Disfruta la cena: en cuanto salgamos de Barcelona te tocará mirar nuestros escapes.»",
+  gala_jefe_alianza: "«Trato hecho. Coordinamos postura este invierno y nos apoyamos en las votaciones.»",
+  gala_jefe_dardo: "«En {equipo} habláis mucho en las galas, pero donde hay que hablar es en la pista.»",
+  gala_jefe_cortes: "«Buen cierre de campeonato. Que paséis un buen invierno y nos vemos en los test.»",
+  gala_piloto_prometer: "«Vamos a volcar todo el invierno en darte un coche mejor. Cuento contigo a tope.»",
+  gala_piloto_exigir: "«Disfruta la noche, pero en marzo te quiero al cien por cien y sin excusas.»",
+  gala_piloto_brindar: "«Gracias por el trabajo de todo el año. Brindemos hoy y mañana empezamos con la próxima.»",
 };
 
 const TITULO_TIPO: Record<Encuentro["tipo"], string> = {
