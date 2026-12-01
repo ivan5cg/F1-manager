@@ -120,6 +120,11 @@ Las piezas de circuito llevan también el atributo **`_LOD`** (nivel de detalle)
 - El manifiesto lleva sus medidas de referencia en `"datos": {"L", "D", "H"}`. El juego escala alto y fondo a los de cada grada y estira el largo para seguir la curva.
 - Los extremos van de x = 0 (fuera) a x = `L` (la cara que toca la grada).
 
+**Objetos de pista** (`kit/pista/`): x a lo largo de la pista, y arriba y +z hacia la pista, con el origen en el centro de la planta (`zf` = 0) y la zapata hasta y = −1.
+- `torre_tv`, `comisarios`, `torre_focos` y `puente_pilar` entran por el `propBuilder` como las gradas. `ACENTO` es un color que pone el juego: el naranja de los comisarios y el color del circuito en el resto.
+- `puente_tablero` cruza la pista: x de 0 (orilla izquierda) a `L` (derecha), y z a lo largo de la pista. El juego lo estira de un pilar al otro. `RÓTULO_1` es la cara que ven los coches que llegan (−z) y `RÓTULO_2` la de detrás.
+- `portico_salida` y `cartel_frenada` van en mallas propias de `map3d.ts`, a escala real. El pórtico tiene x a lo largo de la pista (con la parrilla hacia −x) y z a lo ancho. Su medio ancho de referencia (`datos.h0`) se estira al de cada pista sin tocar los pilares ni las cinco cajas de luces, que quedan a menos de `datos.zc` del centro. El soporte del cartel va en la caja del cartel (x de −0,07 a 0,07, y de 0 a 1 y z de −0,5 a 0,5), que el juego escala.
+
 ### Anclas (objetos vacíos dentro del `.glb`)
 | Prefijo | Para qué | Ejemplo |
 |---|---|---|
@@ -264,3 +269,4 @@ Gemini apunta aquí las piezas nuevas o los cambios que necesite, y Claude los m
 | 30-11-2026 | Reparto: Gemini queda en pausa y Claude se encarga de lo que queda de `PLAN-PADDOCK-3D.md` (bloque 8 y siguientes), con los archivos que eran de Gemini. Un bloque del paddock puede tocar `src/sim/` en su propio PR, con funciones puras, tests y `finde.ts` sin cambios | No (no cambia ninguna pieza, ruta, material ni ancla) |
 | 30-11-2026 | Bloque 3a de Blender: familia nueva `kit/ciudad/` (60 edificios, `<estilo>_NN`, con el color del edificio en `ACENTO`), dato `torre` en `datos` (va en las calles de torres) y material de fábrica nuevo `TEJA` | No (solo añade) |
 | 30-11-2026 | Bloque 3b de Blender: siluetas de las manzanas lejanas (`kit/ciudad/lejana_<estilo>_N`, en una caja de 20 × 20 × 20 m con el suelo en y = 0) y dato `alta` en `datos` | No (solo añade) |
+| 30-11-2026 | Bloque 4a de Blender: familia nueva `kit/pista/` (torre de tele, comisarios, torre de focos, pilar y tablero del puente, pórtico de salida y soporte de los carteles de frenada) con sus coordenadas, y datos `h0` y `zc` del pórtico | No (solo añade) |
