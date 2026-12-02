@@ -81,3 +81,7 @@ Revisado en navegador a 360×740 y 390×800 px: carrera con coche de seguridad (
 ### Ajuste posterior: rótulo de la vuelta lanzada
 
 Comparado con `2013_japan_q2_tower_y_qualifying_timers.png`, `2013_malaysia_qualy_stopwatch_y_tower.jpg` y `2014_q3_wet_tower_y_dual_timers.jpg`: el cronómetro (`.fly`) pasa de plata con cifras oscuras y solo el lado derecho inclinado a **piloto y cronómetro en negro brillante con cifras blancas, del mismo ancho y con los dos lados inclinados**. La fila de referencia lleva la posición en carmesí (líder) o plata y el tiempo en carmesí si es el líder; la diferencia va en oro (más lento), verde (más rápido) o morado (mejor tiempo), y la posición lograda al cruzar la meta en plata.
+
+### Ajuste posterior: tipografía de los rótulos
+
+Titillium Web en peso 900 resultaba ancha y pesada. Los rótulos (torre, minitorre, contador de vueltas, avisos, cronómetro de vuelta lanzada, pit lane, rótulos `.tvbox`, píldoras de compuesto, caja de meteo y banda de la última vuelta) usan ahora **Roboto Condensed** mediante `--font-tv`, la fuente abierta que más se parece a la DIN de la FOM (comparadas Barlow Semi Condensed, Barlow Condensed, Saira Semi Condensed y Roboto Condensed). Solo se cargan los pesos 400 y 700: las reglas con 600 a 900 caen en el 700. Botones, tarjetas de pilotos y menús siguen con Titillium Web (`--font`).
