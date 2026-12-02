@@ -18,6 +18,7 @@
   "author": "",
   "license": "ISC",
   "devDependencies": {
+    "@fontsource/roboto-condensed": "^5.3.0",
     "@fontsource/titillium-web": "^5.1.0",
     "@types/node": "^22.10.1",
     "tsx": "^4.19.2",

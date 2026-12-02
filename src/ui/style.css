@@ -6,6 +6,8 @@
 @import "@fontsource/titillium-web/600.css";
 @import "@fontsource/titillium-web/700.css";
 @import "@fontsource/titillium-web/900.css";
+@import "@fontsource/roboto-condensed/400.css";
+@import "@fontsource/roboto-condensed/700.css";
 
 :root {
   --bg: #050506;
@@ -1417,3 +1419,13 @@ html[data-tema] .minitower .mt-sep { height: 2px; background: var(--fom-silver);
 .flyov .fly .fsec span.pb { background: var(--fom-purple); color: #fff; }
 .flyov .fly .fsec span.ok { background: var(--fom-green); color: var(--fom-ink); }
 .flyov .fly .fsec span.slow { background: var(--fom-gold); color: var(--fom-ink); }
+
+/* ===================================================================================
+   Tipografía de los rótulos de tele. Titillium Web en peso 900 queda muy ancha y pesada;
+   la FOM usaba una DIN de trazo medio, y Roboto Condensed es la que más se le acerca
+   entre las abiertas. Solo se carga el 400 y el 700: los pesos 600 a 900 que ya usan las
+   reglas caen en el 700. Botones, tarjetas de pilotos y menús siguen con --font.
+   =================================================================================== */
+:root { --font-tv: "Roboto Condensed", "Arial Narrow", system-ui, sans-serif; }
+#tower .tr, #tower .th .tab, .trh, .minitower .mtr, #lapc, .rm, .toast .rm,
+.flyov .fly, .tvg, .cmp, .wxbox, .lapbanner { font-family: var(--font-tv); }
