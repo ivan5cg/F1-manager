@@ -1749,7 +1749,164 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     const tip = `Delanteros ${t.F.tBulk.toFixed(0)}° · ${Math.round((1 - t.F.wear) * 100)} % de banda — Traseros ${t.R.tBulk.toFixed(0)}° · ${Math.round((1 - t.R.wear) * 100)} %`;
     return `<svg class="tcar" viewBox="0 0 44 16" role="img" aria-label="${tip}"><title>${tip}</title><path d="M9 5.3h9.5l2.5 1.1h6.5l11 1v1.2l-11 1H21l-2.5 1.1H9l-1-1.3V6.6z" fill="#687082"/><path d="M17.5 6.8h6.2c.8 0 .8 2.4 0 2.4h-6.2z" fill="#171a21"/><path d="M35.5 2.4h2.8l.9 5.6-.9 5.6h-2.8l.4-5.6z" fill="#525868"/><rect x="2" y="4.2" width="3.8" height="7.6" rx="1" fill="#525868"/><path d="M7.5 7.4h12" stroke="#8992a6" stroke-width=".6" opacity=".55"/>${wheel(5.5, .4, 9.2, t.R)}${wheel(5.5, 10.8, 9.2, t.R)}${wheel(27, .4, 8.2, t.F)}${wheel(27, 10.8, 8.2, t.F)}</svg>`;
   }
-  function statsHtml(c: Car) {
+  // Tarjetas: cabecera, una línea de estado (con su barra), seis datos que cambian según la sesión y
+  // los botones. La altura es la de siempre; lo que cambia es qué se enseña en cada momento.
+  const PUSH_SHORT = ["Ahorro", "Gestión", "Normal", "Atacar", "Límite"];
+  const PUSH_COL = ["#3a8be8", "#33e05f", "#9da3ad", "#ff8a1f", "#ff4d4d"];
+  const RUN_SHORT: Record<string, string> = { inst: "Instalación", qsim: "Sim. clasif.", long: "Tanda larga", test: "Prueba piezas", quali: "Intento" };
+  const PHASE_SHORT: Record<string, string> = { out: "Salida", push: "Lanzada", cool: "Enfriando", in: "Entrando", long: "Tanda" };
+  const sumTo = (a: number[], j: number) => { let x = 0; for (let k = 0; k <= j; k++) x += a[k]; return x; };
+  const signed3 = (d: number) => `${d < 0 ? "−" : "+"}${Math.abs(d).toFixed(3)}`;
+  /** Error de lo que sabe el equipo de un compuesto (%, como en la radio de los ingenieros) y su color. */
+  const knowPct = (c: Car, comp: Compound) => Math.round(c.e.knowledge.noise[comp] * 100);
+  const knowCls = (p: number) => (p <= 8 ? "green" : p <= 16 ? "yellow" : "redt");
+  /** Vuelta lanzada en curso: diferencia con su mejor al cerrar el último sector (null si no hay con qué comparar). */
+  function liveDelta(c: Car): number | null {
+    if (c.loc !== "track" || c.run?.phase !== "push" || !c.lapValid) return null;
+    let j = -1;
+    for (let k = 0; k < 3; k++) if (!Number.isNaN(c.secCur[k])) j = k;
+    const ref = (sess.parts.length ? c.bestSecsByPart[sess.part] : c.bestSecs) ?? [];
+    if (j < 0 || ref.length < 3 || !ref.slice(0, j + 1).every((x) => Number.isFinite(x))) return null;
+    return sumTo(c.secCur, j) - sumTo(ref, j);
+  }
+  /** Clasificación con corte: si está dentro y el margen con el primero que cae (o lo que le falta para el último que pasa). */
+  function cutInfo(c: Car): { inside: boolean; d: number | null } | null {
+    const adv = sess.parts[sess.part]?.advance ?? null;
+    if (!adv || c.eliminated) return null;
+    const ord = sess.timingOrder().filter((x) => !x.eliminated);
+    if (ord.length <= adv) return { inside: true, d: null };
+    const mb = c.bestByPart[sess.part];
+    if (mb === undefined || !isFinite(mb)) return { inside: false, d: null };
+    const inside = ord.indexOf(c) < adv;
+    const ot = (inside ? ord[adv] : ord[adv - 1])?.bestByPart[sess.part];
+    return { inside, d: ot !== undefined && isFinite(ot) ? mb - ot : null };
+  }
+  /** Intentos que caben desde el garaje: salir y abrir vuelta antes de la bandera, y luego enfriar y otra lanzada. */
+  function attempts(c: Car): number {
+    const lap = isFinite(c.best) ? c.best : sess.lapRefRace;
+    const out = lap * 1.25;
+    const rem = sess.remaining();
+    if (rem < out) return 0;
+    return Math.min(3, Math.max(1, 1 + Math.floor((rem - out - lap) / (2 * lap))));
+  }
+  /** Carrera: el juego que toca según el plan para la próxima parada (null si el plan no dice nada o no queda). */
+  function planBox(c: Car): { comp: Compound; set: TyreSet } | null {
+    if (!c.tyres || !DRY.includes(c.tyres.c)) return null;
+    const next = c.plan.stints[c.stops + 1];
+    if (!next) return null;
+    const set = c.e.sets.filter((s) => s.c === next.c && s !== c.tyres && !s.returned && !s.punctured).sort((a, b) => setWear(a) - setWear(b))[0];
+    return set ? { comp: next.c, set } : null;
+  }
+  function requestBox(c: Car, set: TyreSet) {
+    c.pitRequest = set.id;
+    buzz(HAPTIC.pit);
+    showToast(`📻 "${c.d.abrev}, box, box. ${COMPOUNDS[set.c].name}${set.laps ? " usados" : ""}."`, 3000);
+    ordenRadio(c, "box");
+  }
+  /** Orden de dejar pasar al compañero: puede negarse (moral); si obedece, lo dice por radio. */
+  function letPass(c: Car) {
+    const n = sess.orders.length;
+    sess.letTeammatePass(c);
+    const o = sess.orders.length > n ? sess.orders[n] : null;
+    if (o && !o.obeyed) { showToast(`📻 ${c.d.abrev} se niega a dejar pasar a su compañero`, 2500); return; }
+    const l = voces.responde(c, "dejarPasar");
+    if (l) sess.log({ kind: "radio", carId: l.carId, text: l.text, important: l.important, voz: true });
+    showToast(l ? l.text : `📻 ${c.d.abrev}: "Entendido, dejo pasar a mi compañero."`, 2500);
+  }
+  /** Línea de estado bajo la cabecera: qué está haciendo, con una barra (progreso de la tanda o goma frente al plan). */
+  function lineHtml(c: Car): string {
+    const chip = (cls: string, t: string) => `<span class="chip k${cls}">${t}</span>`;
+    if (race) {
+      const t = c.tyres;
+      let bar = "";
+      if (t && (c.loc === "track" || c.loc === "lane_in" || c.loc === "lane_out")) {
+        const w = setWear(t), life = Math.max(0, 1 - w);
+        const sp = COMPOUNDS[t.c];
+        bar = `<i class="lnb" style="width:${(life * 100).toFixed(1)}%;background:${wearColor(t)}"></i><i class="lnm lnc" style="left:${((1 - sp.cliff) * 100).toFixed(1)}%" title="Donde la goma se cae"></i>`;
+        const rest = c.plan.stints.slice(c.stops);
+        if (DRY.includes(t.c) && rest.length >= 2 && t.laps > 0) {
+          const inLaps = Math.max(0, rest[0].endLap - sess.lapsDone(c));
+          const at = Math.max(0, 1 - (w + (w / t.laps) * inLaps));
+          bar += `<i class="lnm lnp" style="left:${(at * 100).toFixed(1)}%" title="Goma que quedará en la parada del plan"></i>`;
+        }
+      }
+      return `<span class="lt">${planLine(c)}</span>${bar}`;
+    }
+    const r = c.run;
+    const phase = c.loc === "track" && r ? PHASE_SHORT[r.phase] ?? phaseName(c) : phaseName(c);
+    let head = "", txt = "", right = "", bar = "";
+    if (quali) {
+      const ci = cutInfo(c);
+      if (c.eliminated) head = chip("d", "Eliminado");
+      else if (ci) { const b = c.bestByPart[sess.part]; head = b === undefined || !isFinite(b) ? chip("d", "Sin tiempo") : chip(ci.inside ? "g" : "o", ci.inside ? "Dentro" : "Fuera"); }
+      else { const ord = sess.timingOrder(); const p = ord.indexOf(c) + 1; const b = c.bestByPart[sess.part]; head = chip("y", b !== undefined && isFinite(b) ? (p === 1 ? "Pole" : `P${p}`) : "Sin tiempo"); }
+      txt = c.eliminated ? `Sale P${sess.timingOrder().indexOf(c) + 1}` : c.loc === "track" && r?.phase === "push" ? `Lanzada ${Math.min(r.done + 1, r.pushLaps)}/${r.pushLaps}` : phase;
+      if (ci && ci.d !== null) right = `<span class="mono ${ci.inside ? "green" : "orange"}">${signed3(ci.d)}</span>`;
+      else if (!ci && !c.eliminated) {
+        const ord = sess.timingOrder(); const pole = ord[0]?.bestByPart[sess.part]; const b = c.bestByPart[sess.part];
+        if (ord[0] !== c && pole !== undefined && b !== undefined && isFinite(pole) && isFinite(b)) right = `<span class="mono">${signed3(b - pole)}</span>`;
+      }
+    } else {
+      const onTrack = c.loc === "track" && !!r;
+      head = c.auto ? chip("b", onTrack ? phase : "Equipo") : chip(c.loc === "garage" ? "d" : r?.phase === "push" ? "p" : r?.phase === "long" ? "g" : "d", phase);
+      if (onTrack) {
+        txt = RUN_SHORT[r!.kind] ?? "";
+        if (r!.kind === "long" || r!.kind === "test") { right = `<span class="mono">${r!.done}/${r!.pushLaps}</span>`; bar = `<i class="lnb" style="width:${((r!.done / Math.max(1, r!.pushLaps)) * 100).toFixed(1)}%;background:var(--green)"></i>`; }
+      } else if (c.queue.length) {
+        const q = c.queue[0], st = c.e.sets.find((x) => x.id === q.setId);
+        txt = `${c.auto ? "Luego: " : "Sale: "}${RUN_SHORT[q.kind] ?? ""}${q.kind === "long" || q.kind === "test" ? ` ${q.pushLaps}v` : ""}`;
+        if (st) right = tyreHtml(st.c);
+      } else if (c.loc === "garage") txt = c.auto ? "Sin más tandas" : "Elige tanda";
+    }
+    return `${head}<span class="lt">${txt}</span>${right ? `<span class="lr">${right}</span>` : ""}${bar}`;
+  }
+  /**
+   * Carrera: la casilla que cambia según lo urgente. Por orden: lluvia que llega (o que se va con gomas de
+   * agua), daño o sanción, amenaza de undercut del de detrás, duelo apretado y, si no pasa nada, en qué
+   * posición saldría si parase ahora. Se recalcula como mucho una vez por segundo.
+   */
+  const alertMemo = new Map<number, { t: number; html: string }>();
+  function alertCell(c: Car, ord: Car[], pos: number, behind: Car | undefined, gb: number): string {
+    const now = performance.now();
+    const m = alertMemo.get(c.id);
+    if (m && now - m.t < 1000) return m.html;
+    const cell = (k: string, v: string, cls = "", tip = "") => `<div class="cl ${cls}"${tip ? ` title="${esc(tip)}"` : ""}><i>${k}</i><b>${v}</b></div>`;
+    const html = ((): string => {
+      if (c.loc !== "track" || sess.flag === "red") return cell("Si para", "—", "dim");
+      const dry = !!c.tyres && DRY.includes(c.tyres.c);
+      // 1. lluvia
+      if (rainAlert.kind === "start" && dry && rainAlert.minH <= 15) return cell("Lluvia", `${rainAlert.minH} min`, rainAlert.minH <= 5 ? "redt" : "yellow", `Tu meteorólogo: ${rainAlert.text}`);
+      if (rainAlert.kind === "stop" && !dry) return cell("Escampa", rainAlert.text.replace(/^escampa\s*/, ""), "yellow", "Tu meteorólogo: deja de llover en toda la pista");
+      // 2. daño, avería o sanción
+      if (c.penS) return cell("Sanción", `+${c.penS} s`, "redt", "Se cumple en la próxima parada o se suma al final");
+      if (c.fault) return cell("Avería", `${Math.round(c.fault.lvl * 100)} %`, "redt", c.fault.what);
+      if (c.wing > 0) return cell("Alerón", `−${sess.wingLoss(c).toFixed(1)} s`, "yellow", "Lo que cuesta por vuelta; se cambia en la parada");
+      if (c.floor > 0) return cell("Fondo", `−${(c.floor * 100 * sess.secPerGrip).toFixed(1)} s`, "redt", "No se puede arreglar en boxes");
+      // 3. undercut del de detrás (si aún no ha parado)
+      const mateBehind = !!behind && behind.team === c.team;
+      const u = !c.pitRequest && dry ? undercut(sess, c).defend : undefined;
+      if (u && !mateBehind && u.rival.loc === "track" && (u.rival.tyres?.laps ?? 0) > 2 && u.gapNow < 30 && u.after < -0.5)
+        return cell("Undercut", `−${(-u.after).toFixed(1)} s`, "redt", `Si ${u.rival.d.abrev} para ya y tú en la siguiente, te pasa por ${(-u.after).toFixed(1)} s`);
+      // 4. duelo: el de detrás encima, o el de delante a tiro
+      if (behind && !mateBehind && behind.loc === "track" && isFinite(gb) && gb < 1.2) {
+        const o = sess.passOutlook(behind, c);
+        if (o && o.p >= 0.3) return cell("Defensa", o.p >= 0.6 ? "te pasa" : "peligro", `t ${o.p >= 0.6 ? "redt" : "yellow"}`, `${behind.d.abrev} detrás: tiene ${o.adv.toFixed(1)} de ventaja; hacen falta ~${o.need.toFixed(1)}`);
+      }
+      const ahead = ord[pos - 2];
+      if (ahead && ahead.loc === "track" && ahead.team !== c.team) {
+        const ga = sess.gapBetween(ahead, c);
+        if (isFinite(ga) && ga < 1.2) { const o = sess.passOutlook(c, ahead); if (o && o.p >= 0.6) return cell("Ataque", "a tiro", "t green", `${ahead.d.abrev} delante: le puedes pasar`); }
+      }
+      // 5. si para ahora
+      const gh = ghosts.get(c.id);
+      if (!gh) return cell("Si para", "—", "dim");
+      const lost = gh.pos - pos;
+      return cell("Si para", `P${gh.pos}`, lost <= 0 ? "green" : lost <= 2 ? "yellow" : "redt", `Saldría P${gh.pos} si entra a boxes en esta vuelta`);
+    })();
+    alertMemo.set(c.id, { t: now, html });
+    return html;
+  }
+  function statsHtml(c: Car, i: number) {
     const t = c.tyres;
     const cell = (k: string, v: string, cls = "") => `<div class="cl ${cls}"><i>${k}</i><b>${v}</b></div>`;
     const lap1 = (x: number | undefined) => (x && isFinite(x) ? fmtMinSec(x, 1) : "—");
@@ -1764,18 +1921,43 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       const gb = behind && behind.loc === "track" ? sess.gapBetween(c, behind) : NaN;
       const f = (g: number) => (!isFinite(g) ? "—" : g > sess.lapRefRace * 0.95 ? "1V+" : g.toFixed(1));
       const d = c.fuel / sess.fuelLap(c) - (sess.laps - sess.lapsDone(c));
-      const soc = Math.round((c.soc / SOC_MAX) * 100);
+      // el compañero justo detrás: el hueco de atrás se convierte en la orden de dejarle pasar
+      const mate = behind && behind.team === c.team && behind.player && c.loc === "track" && isFinite(gb) && gb < 1.5 && !sess.autoPlayers ? behind : null;
+      const behindCell = !mate ? cell(`▼ ${behind ? behind.d.abrev : ""}`, f(gb), gapTrend(c.id * 2 + 1, behind?.id, gb, 1))
+        : c.letPass === mate.id ? cell(`▼ ${mate.d.abrev} ${f(gb)}`, "Cediendo", "green")
+        : `<button class="cl letp" data-a="let" data-i="${i}" title="Dejar pasar a ${esc(mate.d.abrev)}"><i>▼ ${mate.d.abrev} ${f(gb)}</i><b>Dejar pasar</b></button>`;
       // verde si el hueco mejora (te acercas al de delante o te alejas del de atrás), amarillo si empeora
-      return cell(`▲ ${ahead ? ahead.d.abrev : ""}`, f(ga), gapTrend(c.id * 2, ahead?.id, ga, -1)) + cell(`▼ ${behind ? behind.d.abrev : ""}`, f(gb), gapTrend(c.id * 2 + 1, behind?.id, gb, 1))
+      // modo adelantamiento / DRS (y aero activa X o Z): junto al de delante, que es contra quien se usa
+      const aid = c.drs ? ` · ${sess.aidShort ?? ""}` : sess.era.activeAero && sess.xModeWetOff ? " · Z" : sess.era.activeAero && c.xMode ? " · X" : "";
+      return cell(`▲ ${ahead ? ahead.d.abrev : ""}${aid}`, f(ga), gapTrend(c.id * 2, ahead?.id, ga, -1)) + behindCell
         + cell("Última", lap1(lt), ltCls)
         + cell("Ruedas", temps, "tc") + cell("Gasolina", `${d >= 0 ? "+" : ""}${d.toFixed(1)} v`, d < 0 ? "redt" : d < 0.4 ? "yellow" : "")
-        + (sess.ersLabel ? cell(c.drs ? `${sess.ersLabel} · ${sess.aidShort}` : sess.era.activeAero && sess.xModeWetOff ? `${sess.ersLabel} · Z` : sess.era.activeAero && c.xMode ? `${sess.ersLabel} · X` : sess.ersLabel, `${soc} %`, c.drs ? "green" : soc < 20 ? "yellow" : "") : cell(c.drs ? sess.aidShort ?? "" : "Ayuda", c.drs ? "abierto" : "—", c.drs ? "green" : "dim"));
+        + alertCell(c, ord, pos, behind, gb);
     }
     const best = quali ? c.bestByPart[c.eliminated ? c.elimPart! : sess.part] : c.best;
+    const bestTxt = best && isFinite(best) ? fmtLap(best) : "—";
+    const bestCls = best && isFinite(best) && best <= sess.bestLap + 1e-6 ? "purple t" : "t";
+    const dl = liveDelta(c);
+    const first = dl !== null ? cell("Δ vuelta", signed3(dl), `t ${dl < 0 ? "green" : "yellow"}`) : cell("Última", lt ? fmtLap(lt) : "—", `t ${ltCls}`);
     const secs = [0, 1, 2].map((j) => { const cur = !isNaN(c.secCur[j]); const v = cur ? c.secCur[j] : c.secLast[j]; return `<span class="${tcls(v, c.secBest[j], sess.secBest[j])}" style="${cur ? "" : "opacity:.6"}">●</span>`; }).join("");
-    return cell("Mejor", best && isFinite(best) ? fmtLap(best) : "—", "gold") + cell("Última", lap1(lt), ltCls)
-      + cell("Sectores", secs) + cell("Ruedas", temps, "tc")
-      + cell("Vueltas", String(c.sessionLaps)) + cell("Gasolina", `${c.fuel.toFixed(0)} kg`);
+    if (quali) {
+      const r = c.run;
+      let att = "—";
+      if (!c.eliminated && c.loc === "garage") { const n = attempts(c); att = n === 0 ? "no llega" : n === 1 ? "1 · último" : String(n); }
+      else if (c.loc === "track" && r) att = String(Math.max(0, r.pushLaps - r.done));
+      const nNew = c.e.sets.filter((s) => s.c === "S" && !s.returned && s.laps === 0).length;
+      return first + cell("Mejor", bestTxt, bestCls) + cell("Ruedas", temps, "tc")
+        + cell("Intentos", att, att === "1 · último" ? "yellow" : att === "no llega" ? "redt" : "")
+        + cell("Sectores", secs) + cell("Nuevos", `${tyreHtml("S")} ${nNew}`, nNew === 0 ? "redt" : "");
+    }
+    // libres: lo que sabe el equipo de cada compuesto es para lo que sirven
+    const comp = t && DRY.includes(t.c) ? t.c : null;
+    const know = comp ? cell(`Datos ${COMPOUNDS[comp].short}`, `±${knowPct(c, comp)} %`, knowCls(knowPct(c, comp)))
+      : cell("Datos", DRY.map((x) => `<span class="${knowCls(knowPct(c, x))}" title="${COMPOUNDS[x].name}: ±${knowPct(c, x)} %">${COMPOUNDS[x].short}</span>`).join(" "));
+    const ord = sess.order();
+    const pos = ord.indexOf(c) + 1;
+    return first + cell(best && isFinite(best) ? `Mejor · P${pos}` : "Mejor", bestTxt, bestCls) + cell("Ruedas", temps, "tc")
+      + know + cell("Vueltas", String(c.sessionLaps)) + cell("Gasolina", `${c.fuel.toFixed(0)} kg`);
   }
   function renderDrivers() {
     const ord = sess.order();
@@ -1783,44 +1965,53 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     const cars = mine();
     if (!drvEl.dataset.built) {
       drvEl.dataset.built = "1";
-      drvEl.innerHTML = cars.map((c) => `<div class="dcard" data-card="${c.id}"><div class="h"></div><div class="wear"><i></i></div>${race ? `<div class="planl"></div>` : ""}
-        <div class="mid"><div class="stats"></div></div><div class="b"></div></div>`).join("");
+      drvEl.innerHTML = cars.map((c) => `<div class="dcard" data-card="${c.id}"><div class="h"></div><div class="ln"></div><div class="mid"><div class="stats"></div></div><div class="b"></div></div>`).join("");
     }
+    const set = (el: Element, h: string) => { if (el.innerHTML !== h) el.innerHTML = h; };
     cars.forEach((c, i) => {
       const card = drvEl.querySelector<HTMLElement>(`[data-card="${c.id}"]`)!;
       const pos = ord.indexOf(c) + 1;
       const t = c.tyres;
-      const wear = t ? setWear(t) : 0;
-      const col = t ? wearColor(t) : "#444";
       const tyreInfo = t ? `${tyreHtml(t.c)}<span class="small mono">${t.laps}v ${lifeLeft(t)}%</span>` : `<span class="small dim">${phaseName(c)}</span>`;
-      card.querySelector(".h")!.innerHTML = `<span class="posbox mono">${pos}</span><span class="hm">${helmetSvg(c.team.color, c.d.numero, c.d.abrev, 21, c.d.nombre)}</span><span class="nm"><span class="dn">${nameFlag(c)}</span><span class="ti">${tyreInfo}</span></span>`;
-      const wi = card.querySelector<HTMLElement>(".wear i")!;
-      wi.style.width = `${(1 - wear) * 100}%`; wi.style.background = col;
-      const pl = card.querySelector<HTMLElement>(".planl");
-      if (pl) { const h = planLine(c); if (pl.innerHTML !== h) pl.innerHTML = h; }
-      card.querySelector(".stats")!.innerHTML = statsHtml(c);
+      set(card.querySelector(".h")!, `<span class="posbox mono">${pos}</span><span class="hm">${helmetSvg(c.team.color, c.d.numero, c.d.abrev, 21, c.d.nombre)}</span><span class="nm"><span class="dn">${nameFlag(c)}</span><span class="ti">${tyreInfo}</span></span>`);
+      set(card.querySelector(".ln")!, lineHtml(c));
+      set(card.querySelector(".stats")!, statsHtml(c, i));
       let btns = "";
       if (redRace) btns = c.loc !== "track" ? `<button disabled>Bandera roja</button>` : sess.redHeld(c) ? `<button class="yellow" data-a="red" data-i="${i}">Neumáticos${c.wing > 0 ? " y morro" : ""}</button>` : `<button disabled>Hacia el pit-lane…</button>`;
-      else if (race) btns = `<button data-a="minus" data-i="${i}" class="sq">−</button><span class="mode">${c.loc === "track" ? PUSH_NAMES[c.push] : phaseName(c)}</span><button data-a="plus" data-i="${i}" class="sq">+</button><button class="${c.pitRequest ? "yellow" : ""}" data-a="box" data-i="${i}" ${c.loc !== "track" ? "disabled" : ""}>${c.pitRequest ? "BOX ✓" : "BOX"}</button>`;
+      else if (race) {
+        // ritmo de un toque (el elegido lleva su nombre) y la parada: BOX con el juego del plan, ▾ para elegir otro
+        const pads = PUSH_SHORT.map((n, k) => `<button class="pd${k === c.push ? " sel" : ""}" style="--pc:${PUSH_COL[k]}" data-a="push" data-v="${k}" data-i="${i}" title="${PUSH_NAMES[k]}" aria-label="Ritmo: ${PUSH_NAMES[k]}" aria-pressed="${k === c.push}">${k === c.push ? n : ""}</button>`).join("");
+        const onTrack = c.loc === "track";
+        const pb = onTrack && !c.pitRequest ? planBox(c) : null;
+        const lbl = c.pitRequest ? "BOX ✓" : pb ? `BOX ${tyreHtml(pb.comp)}` : "BOX";
+        btns = `<div class="pads" role="group" aria-label="Ritmo">${pads}</div><button class="bx${c.pitRequest ? " yellow" : ""}" data-a="${pb ? "boxplan" : "box"}" data-i="${i}" ${onTrack ? "" : "disabled"} title="${pb ? `Parar al final de esta vuelta con ${COMPOUNDS[pb.comp].name.toLowerCase()}, como dice el plan` : "Parada"}">${lbl}</button><button class="bxm" data-a="box" data-i="${i}" ${onTrack ? "" : "disabled"} aria-label="Elegir los neumáticos de la parada" title="Elegir neumáticos y tipo de parada">▾</button>`;
+      } else if (c.auto) btns = `<button data-a="auto" data-i="${i}">Tomar el mando</button>`;
       else {
-        // en libres se puede dejar programada la siguiente tanda con el coche en pista
+        const team = `<button class="eq" data-a="auto" data-i="${i}" title="Que el equipo lleve el programa">Equipo</button>`;
         const canGo = !c.eliminated && sess.remaining() > 0 && sess.flag !== "red" && (c.loc === "garage" || (!quali && c.loc !== "out"));
-        const queued = !quali && !c.auto ? c.queue.length : 0;
-        const goLabel = quali ? "Salir" : c.loc === "garage" ? "Tanda" : queued ? `Después ✓` : "Después";
-        btns = `<button data-a="go" data-i="${i}" class="${queued && c.loc !== "garage" ? "yellow" : ""}" ${canGo ? "" : "disabled"}>${goLabel}</button><button data-a="in" data-i="${i}" ${c.loc !== "track" ? "disabled" : ""}>Boxes</button><button class="${c.auto ? "on" : ""}" data-a="auto" data-i="${i}">Auto</button>`;
+        if (quali) {
+          if (c.eliminated) btns = `<button disabled>Eliminado</button>`;
+          else if (c.loc === "garage") { const n = attempts(c); btns = `<button class="yellow" data-a="go" data-i="${i}" ${canGo ? "" : "disabled"}>${n === 0 ? "Salir" : n === 1 ? "Salir · último" : `Salir · ${n} intentos`}</button>${team}`; }
+          else btns = `<button data-a="in" data-i="${i}" ${c.loc !== "track" || c.run?.phase === "in" ? "disabled" : ""}>${c.run?.phase === "push" ? "Abortar y entrar" : "Entrar"}</button>${team}`;
+        } else if (c.loc === "garage") btns = `<button class="yellow" data-a="go" data-i="${i}" ${canGo ? "" : "disabled"}>Salir a pista</button>${team}`;
+        else {
+          const queued = c.queue.length;
+          btns = `<button data-a="go" data-i="${i}" class="${queued ? "yellow" : ""}" ${canGo ? "" : "disabled"} title="Programar la siguiente tanda: sale en cuanto vuelva al garaje">${queued ? `Cola (${queued})` : "Programar"}</button><button data-a="in" data-i="${i}" ${c.loc !== "track" ? "disabled" : ""} title="Cortar la tanda y volver al garaje">Entrar</button>${team}`;
+        }
       }
-      const b = card.querySelector(".b")!;
-      if (b.innerHTML !== btns) b.innerHTML = btns;
+      set(card.querySelector(".b")!, btns);
     });
   }
   drvEl.addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest("button") as HTMLButtonElement | null;
     if (!b || b.disabled) return;
     const c = mine()[Number(b.dataset.i)];
+    if (!c) return;
     const a = b.dataset.a;
-    if (a === "minus") { buzz(HAPTIC.tap); ritmoOrden(c, () => (c.push = Math.max(0, c.push - 1))); }
-    if (a === "plus") { buzz(HAPTIC.tap); ritmoOrden(c, () => (c.push = Math.min(4, c.push + 1))); }
+    if (a === "push") { buzz(HAPTIC.tap); ritmoOrden(c, () => (c.push = Number(b.dataset.v))); }
     if (a === "box") boxSheet(c);
+    if (a === "boxplan") { const pb = planBox(c); if (pb) requestBox(c, pb.set); else boxSheet(c); }
+    if (a === "let") letPass(c);
     if (a === "red") redSheet(c);
     if (a === "go") quali ? qualiSheet(c) : practiceSheet(c);
     if (a === "in") { sess.abortRun(c); showToast(`📻 ${c.d.abrev}: "Entendido, entro a boxes."`, 2500); }
@@ -1870,11 +2061,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       ${race ? (() => { const os = stopOptions(sess, c).filter((o) => fitsWater(o.c)); if (!os.length) return ""; const catches = os.filter((o) => o.catchLaps !== null); return `<div style="margin:-2px 0 8px">${exitLine(os[0])}${catches.length ? `<div class="small">${catches.map((o) => `${tyreHtml(o.c)} alcanza a ${o.ahead!.car.d.abrev} en ${o.catchLaps} v`).join(" · ")}</div>` : ""}<div class="small dim">Más detalle en «Muro».</div></div>`; })() : ""}
       <div class="btnrow" style="padding:0"><button data-close>${c.pitRequest ? "Mantener" : "Cerrar"}</button>${c.pitRequest ? `<button class="red" id="cancel">Anular parada</button>` : ""}</div>`, (el, close) => {
       el.querySelectorAll<HTMLButtonElement>("[data-set]").forEach((b) => (b.onclick = () => {
-        c.pitRequest = b.dataset.set!;
-        const set = c.e.sets.find((s) => s.id === c.pitRequest)!;
-        buzz(HAPTIC.pit);
-        showToast(`📻 "${c.d.abrev}, box, box. ${COMPOUNDS[set.c].name}${set.laps ? " usados" : ""}."`, 3000);
-        ordenRadio(c, "box");
+        requestBox(c, c.e.sets.find((s) => s.id === b.dataset.set)!);
         close();
       }));
       const cb = el.querySelector<HTMLButtonElement>("#cancel");
@@ -2048,14 +2235,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
         const b = (e.target as HTMLElement).closest("button") as HTMLButtonElement | null;
         if (!b) return;
         if (b.dataset.let !== undefined) {
-          const c = mine()[Number(b.dataset.let)];
-          sess.letTeammatePass(c);
-          // si se ha negado, lo dice él por radio (el mensaje de la sesión, con su voz)
-          const last = sess.orders[sess.orders.length - 1];
-          if (last?.carId === c.id && !last.obeyed) { showToast(`📻 ${c.d.abrev} se niega a dejar pasar a su compañero`, 2500); return; }
-          const l = voces.responde(c, "dejarPasar");
-          if (l) sess.log({ kind: "radio", carId: l.carId, text: l.text, important: l.important, voz: true });
-          showToast(l ? l.text : `📻 ${c.d.abrev}: "Entendido, dejo pasar a mi compañero."`, 2500);
+          letPass(mine()[Number(b.dataset.let)]);
           return;
         }
         const sg = b.closest<HTMLElement>(".seg");
