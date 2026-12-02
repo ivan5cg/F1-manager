@@ -1860,6 +1860,52 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     }
     return `${head}<span class="lt">${txt}</span>${right ? `<span class="lr">${right}</span>` : ""}${bar}`;
   }
+  /**
+   * Carrera: la casilla que cambia según lo urgente. Por orden: lluvia que llega (o que se va con gomas de
+   * agua), daño o sanción, amenaza de undercut del de detrás, duelo apretado y, si no pasa nada, en qué
+   * posición saldría si parase ahora. Se recalcula como mucho una vez por segundo.
+   */
+  const alertMemo = new Map<number, { t: number; html: string }>();
+  function alertCell(c: Car, ord: Car[], pos: number, behind: Car | undefined, gb: number): string {
+    const now = performance.now();
+    const m = alertMemo.get(c.id);
+    if (m && now - m.t < 1000) return m.html;
+    const cell = (k: string, v: string, cls = "", tip = "") => `<div class="cl ${cls}"${tip ? ` title="${esc(tip)}"` : ""}><i>${k}</i><b>${v}</b></div>`;
+    const html = ((): string => {
+      if (c.loc !== "track" || sess.flag === "red") return cell("Si para", "—", "dim");
+      const dry = !!c.tyres && DRY.includes(c.tyres.c);
+      // 1. lluvia
+      if (rainAlert.kind === "start" && dry && rainAlert.minH <= 15) return cell("Lluvia", `${rainAlert.minH} min`, rainAlert.minH <= 5 ? "redt" : "yellow", `Tu meteorólogo: ${rainAlert.text}`);
+      if (rainAlert.kind === "stop" && !dry) return cell("Escampa", rainAlert.text.replace(/^escampa\s*/, ""), "yellow", "Tu meteorólogo: deja de llover en toda la pista");
+      // 2. daño, avería o sanción
+      if (c.penS) return cell("Sanción", `+${c.penS} s`, "redt", "Se cumple en la próxima parada o se suma al final");
+      if (c.fault) return cell("Avería", `${Math.round(c.fault.lvl * 100)} %`, "redt", c.fault.what);
+      if (c.wing > 0) return cell("Alerón", `−${sess.wingLoss(c).toFixed(1)} s`, "yellow", "Lo que cuesta por vuelta; se cambia en la parada");
+      if (c.floor > 0) return cell("Fondo", `−${(c.floor * 100 * sess.secPerGrip).toFixed(1)} s`, "redt", "No se puede arreglar en boxes");
+      // 3. undercut del de detrás (si aún no ha parado)
+      const mateBehind = !!behind && behind.team === c.team;
+      const u = !c.pitRequest && dry ? undercut(sess, c).defend : undefined;
+      if (u && !mateBehind && u.rival.loc === "track" && (u.rival.tyres?.laps ?? 0) > 2 && u.gapNow < 30 && u.after < -0.5)
+        return cell("Undercut", `−${(-u.after).toFixed(1)} s`, "redt", `Si ${u.rival.d.abrev} para ya y tú en la siguiente, te pasa por ${(-u.after).toFixed(1)} s`);
+      // 4. duelo: el de detrás encima, o el de delante a tiro
+      if (behind && !mateBehind && behind.loc === "track" && isFinite(gb) && gb < 1.2) {
+        const o = sess.passOutlook(behind, c);
+        if (o && o.p >= 0.3) return cell("Defensa", o.p >= 0.6 ? "te pasa" : "peligro", `t ${o.p >= 0.6 ? "redt" : "yellow"}`, `${behind.d.abrev} detrás: tiene ${o.adv.toFixed(1)} de ventaja; hacen falta ~${o.need.toFixed(1)}`);
+      }
+      const ahead = ord[pos - 2];
+      if (ahead && ahead.loc === "track" && ahead.team !== c.team) {
+        const ga = sess.gapBetween(ahead, c);
+        if (isFinite(ga) && ga < 1.2) { const o = sess.passOutlook(c, ahead); if (o && o.p >= 0.6) return cell("Ataque", "a tiro", "t green", `${ahead.d.abrev} delante: le puedes pasar`); }
+      }
+      // 5. si para ahora
+      const gh = ghosts.get(c.id);
+      if (!gh) return cell("Si para", "—", "dim");
+      const lost = gh.pos - pos;
+      return cell("Si para", `P${gh.pos}`, lost <= 0 ? "green" : lost <= 2 ? "yellow" : "redt", `Saldría P${gh.pos} si entra a boxes en esta vuelta`);
+    })();
+    alertMemo.set(c.id, { t: now, html });
+    return html;
+  }
   function statsHtml(c: Car, i: number) {
     const t = c.tyres;
     const cell = (k: string, v: string, cls = "") => `<div class="cl ${cls}"><i>${k}</i><b>${v}</b></div>`;
@@ -1875,17 +1921,18 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       const gb = behind && behind.loc === "track" ? sess.gapBetween(c, behind) : NaN;
       const f = (g: number) => (!isFinite(g) ? "—" : g > sess.lapRefRace * 0.95 ? "1V+" : g.toFixed(1));
       const d = c.fuel / sess.fuelLap(c) - (sess.laps - sess.lapsDone(c));
-      const soc = Math.round((c.soc / SOC_MAX) * 100);
       // el compañero justo detrás: el hueco de atrás se convierte en la orden de dejarle pasar
       const mate = behind && behind.team === c.team && behind.player && c.loc === "track" && isFinite(gb) && gb < 1.5 && !sess.autoPlayers ? behind : null;
       const behindCell = !mate ? cell(`▼ ${behind ? behind.d.abrev : ""}`, f(gb), gapTrend(c.id * 2 + 1, behind?.id, gb, 1))
         : c.letPass === mate.id ? cell(`▼ ${mate.d.abrev} ${f(gb)}`, "Cediendo", "green")
         : `<button class="cl letp" data-a="let" data-i="${i}" title="Dejar pasar a ${esc(mate.d.abrev)}"><i>▼ ${mate.d.abrev} ${f(gb)}</i><b>Dejar pasar</b></button>`;
       // verde si el hueco mejora (te acercas al de delante o te alejas del de atrás), amarillo si empeora
-      return cell(`▲ ${ahead ? ahead.d.abrev : ""}`, f(ga), gapTrend(c.id * 2, ahead?.id, ga, -1)) + behindCell
+      // modo adelantamiento / DRS (y aero activa X o Z): junto al de delante, que es contra quien se usa
+      const aid = c.drs ? ` · ${sess.aidShort ?? ""}` : sess.era.activeAero && sess.xModeWetOff ? " · Z" : sess.era.activeAero && c.xMode ? " · X" : "";
+      return cell(`▲ ${ahead ? ahead.d.abrev : ""}${aid}`, f(ga), gapTrend(c.id * 2, ahead?.id, ga, -1)) + behindCell
         + cell("Última", lap1(lt), ltCls)
         + cell("Ruedas", temps, "tc") + cell("Gasolina", `${d >= 0 ? "+" : ""}${d.toFixed(1)} v`, d < 0 ? "redt" : d < 0.4 ? "yellow" : "")
-        + (sess.ersLabel ? cell(c.drs ? `${sess.ersLabel} · ${sess.aidShort}` : sess.era.activeAero && sess.xModeWetOff ? `${sess.ersLabel} · Z` : sess.era.activeAero && c.xMode ? `${sess.ersLabel} · X` : sess.ersLabel, `${soc} %`, c.drs ? "green" : soc < 20 ? "yellow" : "") : cell(c.drs ? sess.aidShort ?? "" : "Ayuda", c.drs ? "abierto" : "—", c.drs ? "green" : "dim"));
+        + alertCell(c, ord, pos, behind, gb);
     }
     const best = quali ? c.bestByPart[c.eliminated ? c.elimPart! : sess.part] : c.best;
     const bestTxt = best && isFinite(best) ? fmtLap(best) : "—";
