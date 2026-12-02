@@ -2280,7 +2280,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     return { car: ref, pos: 1, time: bestOf(ref)!, splits: splitsOf(ref).slice() };
   }
   const refBox = (r: FlyRef) => (r ? `<span class="fp">${r.pos}</span>` : "");
-  const deltaBox = (d: number) => `<span class="fd mono ${d <= 0 ? "fast" : "slow"}">${d <= 0 ? "−" : "+"}${Math.abs(d).toFixed(3)}</span>`;
+  const deltaBox = (d: number, best = false) => `<span class="fd mono ${best ? "best" : d <= 0 ? "fast" : "slow"}">${d <= 0 ? "−" : "+"}${Math.abs(d).toFixed(3)}</span>`;
   // Parada en carrera, como el «Pit Lane / Pit Stop» de la tele: tiempo en el pit-lane corriendo, tiempo
   // parado (cuando ya ha cambiado las ruedas), la posición y, al salir, unos segundos más a la vista.
   type PitFlySt = { lane: number; stop: number | null; pos: number; seen: number };
@@ -2329,11 +2329,11 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       const r = st.result;
       const showResult = r && (now - r.real < 4000 || sess.t - r.t < 10);
       const name = `<div class="fn">${nameFlag(c)}</div>`;
-      // meta: tiempo, posición y la diferencia con la referencia que tenía durante la vuelta
+      // meta: tiempo, posición y la diferencia con la referencia que tenía durante la vuelta (en morado si mejora la P1)
       if (showResult && r) {
         const d = r.valid && r.ref ? r.time - r.ref.time : null;
         out.push(`<div class="fly">${name}<div class="ft"><span class="mono">${fmtLap(r.time)}</span>${r.valid ? `<span class="fpos">${r.pos}</span>` : ""}</div>
-          <div class="fr">${!r.valid ? `<span class="fd bad">Vuelta anulada</span>` : r.ref && d !== null ? `${refBox(r.ref)}${deltaBox(d)}` : ""}</div></div>`);
+          <div class="fr">${!r.valid ? `<span class="fd bad">Vuelta anulada</span>` : r.ref && d !== null ? `${refBox(r.ref)}${deltaBox(d, r.pos === 1 && d < 0)}` : ""}</div></div>`);
         continue;
       }
       if (!st.active) continue;
