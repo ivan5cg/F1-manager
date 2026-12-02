@@ -407,13 +407,6 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     if (tvQueue.length > 4) tvQueue.length = 4;
   }
   const sgn = (x: number, d = 2) => `${x <= 0 ? "−" : "+"}${Math.abs(x).toFixed(d).replace(".", ",")}`;
-  /** Sectores de la vuelta que acaba de dar frente a los de la pole (morado: mejor que la pole). */
-  function sectorsVsPole(c: Car): string {
-    const pole = sess.timingOrder().filter((x) => !x.eliminated && Number.isFinite(x.best))[0];
-    const ps = pole?.bestSecs, ms = c.secLast;
-    if (!pole || pole === c || !ps || ps.length < 3 || ms.some((x) => !Number.isFinite(x))) return "";
-    return `<div class="fsec">${[0, 1, 2].map((j) => { const d = ms[j] - ps[j]; return `<span class="${d < 0 ? "pb" : d < 0.1 ? "ok" : "slow"}">S${j + 1} ${sgn(d)}</span>`; }).join("")}</div>`;
-  }
   let tvLap = -1, tvTyreLap = -1, recordShown = false, lastBattle = -99;
   const battleSeen = new Map<string, number>();
   function tvTick(now: number) {
@@ -2269,29 +2262,25 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     });
   }
   // ----------------------------------------- vuelta lanzada (como en la tele)
-  // Tiempo corriendo, parciales por sector comparados con una referencia y resultado al cruzar la
-  // meta. La referencia es el primero; si tu piloto está fuera del corte, el último que se salva.
+  // Durante la vuelta, solo el nombre y el tiempo corriendo. Al acercarse a cada punto de control (fin del
+  // S1, del S2 y meta) aparece el parcial de la vuelta más rápida hasta el momento (al día si alguien mejora);
+  // al pasarlo, la diferencia (verde mejor, amarillo peor), y en meta el tiempo, la posición y la diferencia.
   type FlyRef = { car: Car; pos: number; time: number; splits: number[] } | null;
-  type FlyState = { lapStart: number; laps: number; active: boolean; ref: FlyRef; splitN: number; splitReal: number; splitT: number; result?: { time: number; pos: number; ref: FlyRef; valid: boolean; real: number; t: number } };
+  type FlyState = { lapStart: number; laps: number; active: boolean; ref: FlyRef; splitN: number; splitReal: number; splitT: number; splitRef?: FlyRef; result?: { time: number; pos: number; ref: FlyRef; valid: boolean; real: number; t: number } };
   const fly = new Map<number, FlyState>();
   const bestOf = (c: Car) => (sess.parts.length ? c.bestByPart[sess.part] : c.best);
   const splitsOf = (c: Car) => (sess.parts.length ? c.bestSecsByPart[sess.part] : c.bestSecs) ?? [];
   const cum = (a: number[], j: number) => { let x = 0; for (let i = 0; i <= j; i++) x += a[i]; return x; };
   const fmtRun = (t: number) => fmtMinSec(t, 1);
   const fmtSplit = (t: number) => (Math.round(t * 1000) >= 60000 ? fmtMinSec(t) : t.toFixed(3));
-  function flyRef(c: Car): FlyRef {
-    const ord = sess.timingOrder().filter((x) => !x.eliminated && Number.isFinite(bestOf(x) ?? Infinity));
-    const others = ord.filter((x) => x !== c);
-    const cut = sess.parts.length ? sess.parts[sess.part]?.advance ?? null : null;
-    const myPos = ord.indexOf(c);
-    let ref: Car | undefined, pos = 1;
-    if (cut && (myPos < 0 || myPos >= cut) && others.length >= cut) { ref = others[cut - 1]; pos = cut; }
-    else ref = ord[0];
+  /** La referencia: la vuelta más rápida hasta el momento (P1), con sus parciales. */
+  function flyRef(_c: Car): FlyRef {
+    const ref = sess.timingOrder().filter((x) => !x.eliminated && Number.isFinite(bestOf(x) ?? Infinity))[0];
     if (!ref) return null;
-    return { car: ref, pos, time: bestOf(ref)!, splits: splitsOf(ref).slice() };
+    return { car: ref, pos: 1, time: bestOf(ref)!, splits: splitsOf(ref).slice() };
   }
-  const refBox = (r: FlyRef) => (r ? `<span class="fp ${r.pos === 1 ? "p1" : ""}">${r.pos}</span>` : "");
-  const deltaBox = (d: number) => `<span class="fd mono ${d <= 0 ? "fast" : "slow"}">${d <= 0 ? "−" : "+"}${Math.abs(d).toFixed(3)}</span>`;
+  const refBox = (r: FlyRef) => (r ? `<span class="fp">${r.pos}</span>` : "");
+  const deltaBox = (d: number, best = false) => `<span class="fd mono ${best ? "best" : d <= 0 ? "fast" : "slow"}">${d <= 0 ? "−" : "+"}${Math.abs(d).toFixed(3)}</span>`;
   // Parada en carrera, como el «Pit Lane / Pit Stop» de la tele: tiempo en el pit-lane corriendo, tiempo
   // parado (cuando ya ha cambiado las ruedas), la posición y, al salir, unos segundos más a la vista.
   type PitFlySt = { lane: number; stop: number | null; pos: number; seen: number };
@@ -2326,9 +2315,9 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       if (c.lapTimes.length > st.laps) {
         if (st.active) {
           const ord = sess.timingOrder().filter((x) => !x.eliminated);
-          // sin referencia al empezar (nadie tenía tiempo): se compara con el primero de ahora
-          // la referencia es la de ahora, no la de cuando empezó la vuelta: otro puede haber mejorado mientras tanto
-          st.result = { time: c.lapTimes[c.lapTimes.length - 1], pos: ord.indexOf(c) + 1, ref: flyRef(c) ?? st.ref, valid: c.lastLapValid, real: now, t: sess.t };
+          // contra la referencia que tenía al cruzar la meta (la de P1 o la del corte, puesta al día durante la
+          // vuelta); si nadie tenía tiempo, contra el primero de ahora
+          st.result = { time: c.lapTimes[c.lapTimes.length - 1], pos: ord.indexOf(c) + 1, ref: st.ref ?? flyRef(c), valid: c.lastLapValid, real: now, t: sess.t };
         }
         st.laps = c.lapTimes.length;
         st.active = false;
@@ -2340,33 +2329,39 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       const r = st.result;
       const showResult = r && (now - r.real < 4000 || sess.t - r.t < 10);
       const name = `<div class="fn">${nameFlag(c)}</div>`;
+      // meta: tiempo, posición y la diferencia con la referencia que tenía durante la vuelta (en morado si mejora la P1)
       if (showResult && r) {
         const d = r.valid && r.ref ? r.time - r.ref.time : null;
         out.push(`<div class="fly">${name}<div class="ft"><span class="mono">${fmtLap(r.time)}</span>${r.valid ? `<span class="fpos">${r.pos}</span>` : ""}</div>
-          <div class="fr">${!r.valid ? `<span class="fd bad">Vuelta anulada</span>` : r.pos === 1 ? `<span class="fd best">Mejor tiempo</span>` : r.ref && r.ref.car !== c ? `${refBox(r.ref)}${deltaBox(d!)}` : ""}</div>${r.valid && tvOn() ? sectorsVsPole(c) : ""}</div>`);
+          <div class="fr">${!r.valid ? `<span class="fd bad">Vuelta anulada</span>` : r.ref && d !== null ? `${refBox(r.ref)}${deltaBox(d, r.pos === 1 && d < 0)}` : ""}</div></div>`);
         continue;
       }
       if (!st.active) continue;
       const done = c.secCur.filter((x) => !Number.isNaN(x)).length;
-      if (done > st.splitN) { st.splitN = done; st.splitReal = now; st.splitT = sess.t; }
-      const showSplit = st.splitN > 0 && st.splitN < 3 && (now - st.splitReal < 1200 || sess.t - st.splitT < 7);
+      // al pasar el punto de control la referencia se queda fija: la diferencia no cambia aunque luego alguien mejore
+      if (done > st.splitN) { st.splitN = done; st.splitReal = now; st.splitT = sess.t; st.splitRef = st.ref && { ...st.ref, splits: st.ref.splits.slice() }; }
+      const showSplit = st.splitN > 0 && st.splitN < 3 && (now - st.splitReal < 1500 || sess.t - st.splitT < 6);
       const ref = st.ref;
-      let time: string, row: string;
-      if (!c.lapValid) { time = fmtRun(Math.max(0, sess.t - c.lapStart)); row = `<span class="fd bad">Vuelta anulada</span>`; }
+      const okSplits = !!ref && ref.splits.length === 3 && ref.splits.every((x) => Number.isFinite(x));
+      let time = fmtRun(Math.max(0, sess.t - c.lapStart)), row = "";
+      if (!c.lapValid) row = `<span class="fd bad">Vuelta anulada</span>`;
       else if (showSplit) {
+        // acaba de pasar por el punto de control: su parcial y la diferencia (verde mejor, amarillo peor)
         const j = st.splitN - 1;
         const mine = cum(c.secCur, j);
         time = fmtSplit(mine);
-        const rs = ref && ref.splits.length === 3 && ref.splits.every((x) => Number.isFinite(x)) ? cum(ref.splits, j) : null;
-        row = ref && rs !== null ? `${refBox(ref)}${deltaBox(mine - rs)}` : ref ? `${refBox(ref)}<span class="fd mono">${fmtLap(ref.time)}</span>` : "";
-      } else {
-        time = fmtRun(Math.max(0, sess.t - c.lapStart));
-        // la referencia del próximo punto: su parcial del sector 1, luego hasta el 2 y al final la vuelta
-        const okSplits = !!ref && ref.splits.length === 3 && ref.splits.every((x) => Number.isFinite(x));
-        const target = ref ? (okSplits && st.splitN < 2 ? fmtSplit(cum(ref.splits, st.splitN)) : fmtLap(ref.time)) : "";
-        row = ref ? `${refBox(ref)}<span class="fd mono">${target}</span>` : "";
+        const sr = st.splitRef;
+        if (sr && sr.splits.length === 3 && sr.splits.every((x) => Number.isFinite(x))) row = `${refBox(sr)}${deltaBox(mine - cum(sr.splits, j))}`;
+      } else if (ref) {
+        // llegando al siguiente punto de control: aparece el parcial de la referencia (al día si alguien mejora)
+        const j = Math.min(2, st.splitN);
+        const L = sess.L, pos = ((c.s % L) + L) % L;
+        const end = j < 2 ? sess.track.ms[sess.secStart[j + 1]].s0 : L;
+        const left = (end - pos) / Math.max(20, c.v);
+        const near = left >= 0 && left < Math.max(5, Math.min(25, speed * 1.5));
+        if (near && (j === 2 || okSplits)) row = `${refBox(ref)}<span class="fd mono">${j < 2 ? fmtSplit(cum(ref.splits, j)) : fmtLap(ref.time)}</span>`;
       }
-      out.push(`<div class="fly">${name}<div class="ft"><span class="mono">${time}</span></div><div class="fr">${row}</div></div>`);
+      out.push(`<div class="fly">${name}<div class="ft"><span class="mono">${time}</span></div>${row ? `<div class="fr">${row}</div>` : ""}</div>`);
     }
     const html = out.join("");
     if (box.innerHTML !== html) box.innerHTML = html;

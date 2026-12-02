@@ -945,11 +945,6 @@ html[data-tema] .dcard .cl i { color: #aab0ba; }
 .tvbox .tvsub { background: rgba(8, 9, 11, .85); color: #cfd3da; font-size: 11px; padding: 1px 10px 1px 6px; }
 .tvbox .tvtxt { background: var(--gl, rgba(20, 22, 26, .9)); color: #fff; font-size: 12px; padding: 3px 12px 3px 7px; max-width: 100%; }
 @keyframes tvin { from { transform: translateX(-12px); opacity: 0; } to { transform: none; opacity: 1; } }
-.fly .fsec { display: flex; gap: 1px; margin-top: 1px; }
-.fly .fsec span { font: 700 10.5px/1.5 ui-monospace, Menlo, Consolas, monospace; padding: 0 6px; color: #fff; background: var(--gl, rgba(20, 22, 26, .9)); }
-.fly .fsec .pb { background: linear-gradient(180deg, #a35bff 0%, #7a2fe0 100%); }
-.fly .fsec .ok { background: linear-gradient(180deg, #45cf6c 0%, #24a548 100%); }
-.fly .fsec .slow { background: var(--gl-gold, #f2c230); color: #000; }
 .side.timed .tvg { bottom: auto; top: 28px; } /* en libres y clasificación abajo va la vuelta lanzada */
 
 /* modo escenario: inicio, lista, previa y resultado */
@@ -1405,15 +1400,11 @@ html[data-tema] .minitower .mt-sep { height: 2px; background: var(--fom-silver);
 .flyov .fly .fp { min-width: 28px; padding: 0 8px 0 12px; background: var(--fom-silver); box-shadow: none; color: var(--fom-ink); font-weight: 900; text-shadow: 0 1px 0 rgba(255, 255, 255, .4); clip-path: polygon(var(--fom-slant) 0, 100% 0, calc(100% - var(--fom-slant)) 100%, 0 100%); }
 .flyov .fly .fp.p1 { background: var(--fom-crimson); color: #fff; text-shadow: 0 1px 1px rgba(0, 0, 0, .6); }
 .flyov .fly .fd { margin-left: calc(1px - var(--fom-slant)); padding: 0 16px 0 12px; background: var(--fom-body); box-shadow: var(--fom-hi); color: #fff; font-weight: 700; text-shadow: 0 1px 1px rgba(0, 0, 0, .9); clip-path: polygon(var(--fom-slant) 0, 100% 0, calc(100% - var(--fom-slant)) 100%, 0 100%); }
-.flyov .fly .fp.p1 + .fd:not(.fast):not(.slow):not(.bad):not(.best) { background: var(--fom-crimson); color: #fff; }
 .flyov .fly .fd.fast { background: var(--fom-green); color: var(--fom-ink); text-shadow: none; }
 .flyov .fly .fd.slow { background: var(--fom-gold); color: var(--fom-ink); text-shadow: none; }
 .flyov .fly .fd.bad { background: var(--fom-crimson); color: #fff; text-shadow: 0 1px 1px rgba(0, 0, 0, .6); }
 .flyov .fly .fd.best { background: var(--fom-purple); color: #fff; text-shadow: 0 1px 1px rgba(0, 0, 0, .5); }
 /* parciales frente a la pole */
-.flyov .fly .fsec span.pb { background: var(--fom-purple); color: #fff; }
-.flyov .fly .fsec span.ok { background: var(--fom-green); color: var(--fom-ink); }
-.flyov .fly .fsec span.slow { background: var(--fom-gold); color: var(--fom-ink); }
 
 /* ===================================================================================
    Tipografía de los rótulos de tele. Titillium Web en peso 900 queda muy ancha y pesada;
