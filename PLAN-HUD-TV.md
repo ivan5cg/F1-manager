@@ -77,3 +77,7 @@ Objetivo: adaptar los grafismos en pantalla del simulador ([src/ui/sessionView.t
 ### Fase 5 (verificación visual)
 
 Revisado en navegador a 360×740 y 390×800 px: carrera con coche de seguridad (Canadá 2011) en 2D, 3D y mapa ampliado, y libres con vueltas lanzadas. Sin solapamientos entre torre, rótulos y botones del mapa, texto nítido (el clip-path no inclina el texto) y sin errores en consola. Único ajuste: la pestaña de la torre («V41/70») se recortaba a 360 px, ahora es algo más compacta. `npm run check`, `vite build` y `npm run test:rapido` pasan.
+
+### Ajuste posterior: rótulo de la vuelta lanzada
+
+Comparado con `2013_japan_q2_tower_y_qualifying_timers.png`, `2013_malaysia_qualy_stopwatch_y_tower.jpg` y `2014_q3_wet_tower_y_dual_timers.jpg`: el cronómetro (`.fly`) pasa de plata con cifras oscuras y solo el lado derecho inclinado a **piloto y cronómetro en negro brillante con cifras blancas, del mismo ancho y con los dos lados inclinados**. La fila de referencia lleva la posición en carmesí (líder) o plata y el tiempo en carmesí si es el líder; la diferencia va en oro (más lento), verde (más rápido) o morado (mejor tiempo), y la posición lograda al cruzar la meta en plata.

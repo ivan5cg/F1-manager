@@ -1390,3 +1390,30 @@ html[data-tema] .minitower .mt-sep { height: 2px; background: var(--fom-silver);
 /* los rótulos de tele (neumáticos, batalla, radio) suben para no taparse con el de la parada */
 .flyov:not(:empty) ~ .tvg { bottom: 82px; }
 .main.mapbig .flyov:not(:empty) ~ .tvg { bottom: 124px; }
+
+/* ===================================================================================
+   HUD TV FOM: rótulo de la vuelta lanzada (cronómetro). Como en las referencias de
+   Japón 2013 y Malasia 2013: piloto y cronómetro en negro brillante con cifras blancas,
+   del mismo ancho y con los dos lados inclinados; debajo, la posición de la referencia
+   (roja si es el líder, plata si no) y su tiempo o la diferencia (oro: más lento, verde:
+   más rápido, morado: mejor tiempo). Fichas --fom-* de la fase 1.
+   =================================================================================== */
+.flyov .fly { align-items: stretch; width: max-content; min-width: 150px; }
+.flyov .fly .fn { padding: 2px 20px 2px 15px; background: var(--fom-body); box-shadow: var(--fom-hi); color: #fff; clip-path: polygon(var(--fom-slant) 0, 100% 0, calc(100% - var(--fom-slant)) 100%, 0 100%); }
+.flyov .fly .ft .mono { flex: 1; min-width: 0; padding: 1px 20px 1px 15px; background: var(--fom-body); box-shadow: var(--fom-hi); color: #fff; font-size: 17px; text-shadow: 0 1px 1px rgba(0, 0, 0, .9); clip-path: polygon(var(--fom-slant) 0, 100% 0, calc(100% - var(--fom-slant)) 100%, 0 100%); }
+/* posición lograda al cruzar la meta */
+.flyov .fly .fpos { margin-left: calc(1px - var(--fom-slant)); padding: 0 12px 0 14px; background: var(--fom-silver); box-shadow: none; color: var(--fom-ink); font-size: 17px; font-weight: 900; text-shadow: 0 1px 0 rgba(255, 255, 255, .4); clip-path: polygon(var(--fom-slant) 0, 100% 0, calc(100% - var(--fom-slant)) 100%, 0 100%); }
+/* fila de referencia */
+.flyov .fly .fr { height: 20px; }
+.flyov .fly .fp { min-width: 28px; padding: 0 8px 0 12px; background: var(--fom-silver); box-shadow: none; color: var(--fom-ink); font-weight: 900; text-shadow: 0 1px 0 rgba(255, 255, 255, .4); clip-path: polygon(var(--fom-slant) 0, 100% 0, calc(100% - var(--fom-slant)) 100%, 0 100%); }
+.flyov .fly .fp.p1 { background: var(--fom-crimson); color: #fff; text-shadow: 0 1px 1px rgba(0, 0, 0, .6); }
+.flyov .fly .fd { margin-left: calc(1px - var(--fom-slant)); padding: 0 16px 0 12px; background: var(--fom-body); box-shadow: var(--fom-hi); color: #fff; font-weight: 700; text-shadow: 0 1px 1px rgba(0, 0, 0, .9); clip-path: polygon(var(--fom-slant) 0, 100% 0, calc(100% - var(--fom-slant)) 100%, 0 100%); }
+.flyov .fly .fp.p1 + .fd:not(.fast):not(.slow):not(.bad):not(.best) { background: var(--fom-crimson); color: #fff; }
+.flyov .fly .fd.fast { background: var(--fom-green); color: var(--fom-ink); text-shadow: none; }
+.flyov .fly .fd.slow { background: var(--fom-gold); color: var(--fom-ink); text-shadow: none; }
+.flyov .fly .fd.bad { background: var(--fom-crimson); color: #fff; text-shadow: 0 1px 1px rgba(0, 0, 0, .6); }
+.flyov .fly .fd.best { background: var(--fom-purple); color: #fff; text-shadow: 0 1px 1px rgba(0, 0, 0, .5); }
+/* parciales frente a la pole */
+.flyov .fly .fsec span.pb { background: var(--fom-purple); color: #fff; }
+.flyov .fly .fsec span.ok { background: var(--fom-green); color: var(--fom-ink); }
+.flyov .fly .fsec span.slow { background: var(--fom-gold); color: var(--fom-ink); }
