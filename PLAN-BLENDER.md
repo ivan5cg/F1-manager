@@ -67,7 +67,7 @@ Capturas de Spielberg, Barcelona, Mónaco, Las Vegas y Monza en vistas aérea, m
 | 3. Edificios de ciudad por estilo | ✅ Hecho (3a, las calles, y 3b, las manzanas lejanas) | G | `scripts/blender/ciudad.py`, `map3d.ts` (`cityMat` y manzanas) |
 | 4. Objetos de pista | ✅ Hecho (4a, lo que monta `map3d.ts`, y 4b, lo de `trackKit.ts`) | M | `scripts/blender/pista.py`, `map3d.ts`, `trackKit.ts` |
 | 5. Estructuras especiales | ✅ Hecho | M | túnel de Mónaco, puente de Suzuka, hotel de Yas Marina, noria |
-| 6. Monumentos: revisión, rehacer los arquitectónicos y limpiar el resto | 🔶 6a y 6b hechos; falta 6c | G | `scripts/blender/hitos.py`, `landmarks/` |
+| 6. Monumentos: revisión, rehacer los arquitectónicos y limpiar el resto | ✅ Hecho (6a, 6b y 6c) | G | `scripts/blender/hitos.py`, `landmarks/` |
 
 ### Paddock (piezas para Gemini)
 
@@ -313,7 +313,21 @@ Plan original del bloque:
 
 - **Comprobado:** `npm run check`, `npm test` (159), `npx vite build`, `comprueba.py` (179 de 179) y `finde.ts` en Silverstone y Mónaco, idéntico salvo los tiempos de cálculo. Capturas de antes y después de los 10, y de la Esfera de noche: `docs/blender/capturas/hitos_antes_despues.webp`.
 
-**6c, pendiente:** rehacer los 9 que quedan (la torre de Sakhir, la Torre de la Doncella, IFEMA, la Biosfera, el podio de Monza, la cubierta de Sepang, el loto de Shanghái, The Wing y las Voestalpine Wings) y limpiar el Toro y las Flame Towers.
+**6c hecho (3-12-2026): los que quedaban.**
+- `hitos.py`: **11 piezas más**, de 108 a 5 444 triángulos:
+  - **Baréin:** la torre de Sakhir, con las plantas de cristal, las losas que vuelan y las dos velas blancas arriba;
+  - **Bakú:** la Torre de la Doncella, con el contrafuerte, las saeteras y la muralla almenada;
+  - **Madrid:** los pabellones de IFEMA, con las bóvedas en serie, la marquesina y la torre del acceso;
+  - **Montreal:** la Biosfera, una cúpula geodésica con la malla de tubos, la piel translúcida y el edificio de dentro;
+  - **Monza:** el podio, con los pórticos rojos y el voladizo, la plataforma colgada y los cajones;
+  - **Sepang:** la tribuna con las hojas de hibisco de lona, cada una colgada de su mástil;
+  - **Shanghái:** el pabellón del loto sobre el estanque, con dos coronas de pétalos con el canto rojo;
+  - **Silverstone:** The Wing, con la cubierta en ala que vuela hacia la pista y la punta levantada;
+  - **Spielberg:** las Voestalpine Wings, dos pabellones de chapa en ala angulosa.
+- **Flame Towers rehechas** en vez de limpiadas, porque son arquitectura: tres torres en llama sobre el podio, en una pieza aparte (`_pantalla`) con su sombreador (`llamasMat` en `map3d.ts`). De día pinta cristal azul con las plantas marcadas y de noche las pantallas de LED muestran llamas que suben, como las de verdad.
+- **El Toro de Spielberg, limpiado** con un script nuevo, `scripts/blender/limpia_hito.py`. Los 269 «trozos» del modelo eran las costuras de la textura y desaparecen al soldar los vértices repetidos. La textura con motas se cambia por acero liso y las normales se suavizan con un ángulo límite. Pasa de 51 a 31 KB.
+- Se borran los 10 `.glb` de IA sustituidos. En `landmarks/` quedan el Toro y las dos norias (el paddock usa estas como respaldo): 228 KB, frente a los 2,9 MB del principio del bloque.
+- **Comprobado:** `npm run check`, `npm test`, `npx vite build`, `comprueba.py` y `finde.ts` en Silverstone y Mónaco, idéntico salvo los tiempos de cálculo. Capturas de antes y después: `docs/blender/capturas/hitos_6c_antes_despues.webp`.
 
 Plan original del bloque:
 
