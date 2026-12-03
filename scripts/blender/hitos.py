@@ -550,3 +550,371 @@ def foro_sol():
                 viga((x - 0.6, y, z), (x + 0.6, y + 6, z), 0.15, mat="GRIS_OSCURO")
             caja((7, 3.5, 1.2), base=(x, 40, z), mat="GRIS_OSCURO")
             caja((6.4, 2.9, 0.2), base=(x, 40.3, z - 0.6 * (1 if z > 0 else -1)), mat="LUZ", pat="foco")
+
+
+# =====================================================================================================
+# Bloque 6c: los nueve que quedaban y las Flame Towers
+# =====================================================================================================
+
+
+def _malla(verts, caras, mat, nombre="malla", pat=None):
+    """Malla a partir de vértices (coordenadas del juego) y caras (listas de índices)."""
+    import bpy
+    import bmesh
+    from kit import B, _fin
+    me = bpy.data.meshes.new(nombre)
+    bm = bmesh.new()
+    vs = [bm.verts.new(B(v)) for v in verts]
+    for f in caras:
+        try:
+            bm.faces.new([vs[i] for i in f])
+        except ValueError:
+            pass
+    bm.normal_update()
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new(nombre, me)
+    bpy.context.scene.collection.objects.link(o)
+    return _fin(o, None, mat, 0, pat)
+
+
+def _loft(secciones, mat, tapa=True, pat=None):
+    """Sólido que une secciones horizontales: cada una (y, [(x, z), ...]) con el mismo número de puntos."""
+    verts, caras = [], []
+    m = len(secciones[0][1])
+    for y, pts in secciones:
+        verts += [(x, y, z) for x, z in pts]
+    for k in range(len(secciones) - 1):
+        a, b = k * m, (k + 1) * m
+        for i in range(m):
+            j = (i + 1) % m
+            caras.append([a + i, a + j, b + j, b + i])
+    if tapa:
+        caras.append(list(range((len(secciones) - 1) * m, len(secciones) * m))[::-1])
+    return _malla(verts, caras, mat, pat=pat)
+
+
+# ---------------------------------------------------------------------------------------- Baréin
+
+
+@_h("bahrein", "torre_sakhir", 52.0, enterrado=1.0)
+def torre_sakhir():
+    """Torre VIP de Sakhir: ocho plantas de cristal con las losas blancas que vuelan, la escalera adosada y, arriba,
+    las dos grandes velas blancas curvas de la cubierta (la tienda árabe) con el mástil."""
+    R, H = 11.0, 36.0
+    cilindro(R + 4, 1.0, base=(0, -1.0, 0), mat="HORMIGON", lados=16)
+    cilindro(R, H, base=(0, 0, 0), mat="CRISTAL", lados=16, pat="cristal")
+    for k in range(9):  # losas que vuelan
+        cilindro(R + 1.6 + (0.8 if k % 2 else 0), 0.5, base=(0, k * 4.2, 0), mat="BLANCO", lados=16)
+    caja((6, H + 2, 5), base=(0, 0, -R - 1.5), mat="BLANCO")  # núcleo de escaleras
+    # velas: dos superficies curvas que suben desde el borde de la azotea hasta el mástil
+    for s in (-1, 1):
+        n = 8
+        pts = []
+        for i in range(n + 1):
+            t = i / n
+            a = math.radians(-70 + 140 * t)
+            pts.append((R * 1.25 * math.sin(a), s * R * 1.25 * math.cos(a)))
+        verts = [(x, H + 0.5, z) for x, z in pts] + [(x * 0.15, H + 15.0 - 6 * abs(2 * i / n - 1), z * 0.15 + s * 2) for i, (x, z) in enumerate(pts)]
+        caras = [[i, i + 1, n + 2 + i, n + 1 + i] for i in range(n)]
+        _malla(verts, caras, "LONA")
+    viga((0, H, 0), (0, H + 16, 0), 0.4, mat="BLANCO")
+    caja((4.0, 1.6, 0.1), base=(2.0, H + 13.4, 0), mat="ACENTO")  # bandera
+    with detalle(1):
+        for k in range(1, 9):
+            cilindro(R + 1.8, 0.2, base=(0, k * 4.2 - 1.0, 0), mat="LUZ", lados=16, pat="foco") if k % 3 == 0 else None
+        caja((10, 4, 6), base=(0, 0, R + 4), mat="BLANCO")  # vestíbulo
+        caja((12, 0.4, 8), base=(0, 4, R + 4), mat="ACENTO")
+
+
+# ---------------------------------------------------------------------------------------- Bakú
+
+
+@_h("baku", "torre_doncella", 31.0, enterrado=2.0)
+def torre_doncella():
+    """Torre de la Doncella: torre cilíndrica de piedra de 29 m, algo más ancha abajo, con el contrafuerte que
+    sobresale hacia un lado, las saeteras, la azotea con su pretil y la muralla de la ciudad vieja al pie."""
+    R, H = 8.2, 29.0
+    cono(R + 0.6, R, H, base=(0, -2.0, 0), mat="OCRE", lados=20)
+    caja((9.0, H - 1.0, 8.0), base=(0, -2.0, -R - 2.5), mat="OCRE")  # contrafuerte
+    cilindro(4.5, H - 1.0, base=(0, -2.0, -R - 6.5), mat="OCRE", lados=12)  # su remate redondeado
+    for k in range(4):  # franjas de sillería
+        cilindro(R + 0.05, 0.4, base=(0, 4 + k * 6.5, 0), mat="PIEDRA", lados=20)
+    cilindro(R + 0.3, 1.4, base=(0, H - 2.0, 0), mat="PIEDRA", lados=20)  # pretil
+    with detalle(1):
+        for k in range(10):  # saeteras
+            a = 2 * math.pi * k / 10
+            y = 5 + (k % 3) * 7
+            caja((0.6, 2.2, 0.4), centro=((R + 0.05) * math.sin(a), y, (R + 0.05) * math.cos(a)), mat="NEGRO")
+        caja((2.2, 3.4, 0.4), base=(0, -0.5, R), mat="GRIS_OSCURO")  # puerta
+        # muralla de la ciudad vieja con almenas
+        caja((70, 9.0, 3.0), base=(0, -2.0, -26), mat="OCRE")
+        for k in range(18):
+            caja((2.0, 1.6, 3.0), base=(-34 + k * 4, 7.0, -26), mat="OCRE")
+        cilindro(5.0, 12, base=(-36, -2.0, -26), mat="OCRE", lados=12)
+        cilindro(5.0, 12, base=(36, -2.0, -26), mat="OCRE", lados=12)
+
+
+FT = ((-30.0, 0.0, 182.0, 1.0), (28.0, -14.0, 161.0, 0.9), (12.0, 30.0, 160.0, 0.9))  # x, z, alto, grosor
+
+
+def _llama(cx, cz, H, g, rot):
+    """Secciones de una torre en llama: planta en gota que se estrecha y se curva hacia la punta."""
+    secs = []
+    n = 14
+    for i in range(n + 1):
+        t = i / n
+        w = g * (22 * (1 - t ** 2.8) * (1 + 0.18 * math.sin(math.pi * t)) + 1.5)  # gruesa y se cierra en el último tercio
+        lean = 9 * t ** 3  # la punta se vence hacia delante
+        pts = []
+        for k in range(16):
+            a = 2 * math.pi * k / 16
+            r = w * (0.75 + 0.25 * math.cos(a))  # gota redondeada: algo más ancha detrás
+            x, z = r * math.cos(a) * 0.95, r * math.sin(a) * 0.7 + lean
+            c, s = math.cos(rot), math.sin(rot)
+            pts.append((cx + x * c - z * s, cz + x * s + z * c))
+        secs.append((t * H, pts))
+    return secs
+
+
+@_h("baku", "flame_towers", 182.0, enterrado=1.0)
+def flame_towers():
+    """Flame Towers: el podio sobre la colina donde nacen las tres torres. Las torres van aparte (`_pantalla`), con el
+    sombreador que de día pinta el cristal y de noche las llamas."""
+    caja((120, 8, 90), base=(0, -1.0, 0), mat="PIEDRA", pat="hormigon")
+    caja((122, 1.0, 92), base=(0, 7.0, 0), mat="BLANCO")
+    with detalle(1):
+        caja((40, 2, 0.4), base=(0, 1.5, 45.2), mat="CRISTAL")
+        for x in range(-50, 51, 20):
+            caja((1.0, 0.6, 1.0), base=(x, 8.0, 46), mat="LUZ", pat="foco")
+
+
+@_h("baku", "flame_towers_pantalla", 182.0)
+def flame_towers_pantalla():
+    """Las tres torres en llama (cristal y pantalla de LED a la vez), desde el podio (y = 8) hasta la punta."""
+    for i, (x, z, H, g) in enumerate(FT):
+        secs = [(y + 8.0, pts) for y, pts in _llama(x, z, H - 8.0, g, math.radians(-90 + 40 * i))]
+        _loft(secs, "PANTALLA")
+
+
+# ---------------------------------------------------------------------------------------- Madrid
+
+
+@_h("madrid", "pabellon_ifema", 26.0, enterrado=1.0)
+def pabellon_ifema():
+    """Pabellones de IFEMA: dos naves de exposición con las cubiertas de bóvedas en serie, fachadas de vidrio, la
+    entrada con la gran marquesina y la torre del acceso con el panel del color de IFEMA."""
+    for z0 in (-36.0, 30.0):
+        caja((140, 16, 56), base=(0, 0, z0), mat="BLANCO", pat="hormigon")
+        for k in range(10):  # bóvedas transversales
+            x = -63 + k * 14
+            n = 6
+            pts = [(x - 7 + 14 * i / n, 16 + 6 * math.sin(math.pi * i / n)) for i in range(n + 1)]
+            for (xa, ya), (xb, yb) in zip(pts, pts[1:]):
+                cuad((xa, ya, z0 - 28), (xb, yb, z0 - 28), (xb, yb, z0 + 28), (xa, ya, z0 + 28), mat="GRIS", pat="cubierta")
+            for zz in (z0 - 28, z0 + 28):
+                _malla([(px, 16, zz) for px, _ in pts] + [(px, py, zz) for px, py in pts][::-1], [list(range(2 * n + 2))], "BLANCO")
+        caja((140.4, 8, 0.4), base=(0, 4, z0 + 28.1), mat="CRISTAL", pat="cristal")
+    # acceso entre las dos naves: marquesina y torre con el panel
+    caja((40, 0.8, 30), base=(0, 12, 0), mat="BLANCO")
+    for x in (-18, 18):
+        for z in (-12, 12):
+            viga((x, 0, z), (x, 12, z), 0.8, mat="GRIS_OSCURO")
+    caja((8, 26, 8), base=(42, 0, 2), mat="BLANCO")
+    caja((8.2, 10, 8.2), base=(42, 14, 2), mat="ACENTO")
+    with detalle(1):
+        caja((30, 6, 0.4), base=(0, 0, 14.8), mat="CRISTAL", pat="cristal")
+        for x in range(-60, 61, 12):
+            caja((1.0, 0.6, 1.0), base=(x, 11.4, 58.4), mat="LUZ", pat="foco")
+
+
+# ---------------------------------------------------------------------------------------- Montreal
+
+
+@_h("montreal", "biosfera", 62.0, enterrado=1.0)
+def biosfera():
+    """Biosfera de Montreal: la cúpula geodésica (tres cuartos de esfera de 76 m) con la malla de tubos, la piel
+    translúcida y el edificio de dentro, sobre su zócalo."""
+    import bpy
+    from kit import B, _fin
+    R, C = 38.0, 24.0  # radio y altura del centro: asoma 62 m
+    cilindro(math.sqrt(R * R - C * C) + 3, 1.5, base=(0, -1.0, 0), mat="HORMIGON", lados=24)
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=3, radius=R, location=B((0, C, 0)))
+    o = bpy.context.object
+    me = o.data
+    aristas = []
+    for e in me.edges:
+        a, b = (o.matrix_world @ me.vertices[e.vertices[0]].co), (o.matrix_world @ me.vertices[e.vertices[1]].co)
+        if a.z >= -0.5 and b.z >= -0.5:
+            aristas.append(((a.x, a.z, -a.y), (b.x, b.z, -b.y)))
+    bpy.data.objects.remove(o)
+    # piel translúcida (casquete por encima del suelo)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=18, radius=R - 0.3, location=B((0, C, 0)))
+    piel = bpy.context.object
+    import bmesh
+    bm = bmesh.new()
+    bm.from_mesh(piel.data)
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if (piel.matrix_world @ v.co).z < 0.0], context="VERTS")
+    bm.to_mesh(piel.data)
+    bm.free()
+    _fin(piel, "piel", "CRISTAL", 0, None)
+    with detalle(1):
+        for a, b in aristas:
+            viga(a, b, 0.35, mat="METAL")
+        # el edificio de dentro: terrazas escalonadas
+        for k, (r, y) in enumerate(((20, 0), (15, 8), (10, 16))):
+            cilindro(r, 7.5, base=(0, y, 0), mat="BLANCO", lados=12)
+    with detalle(2):
+        cilindro(6, 10, base=(0, 24, 0), mat="ACENTO", lados=12)
+
+
+# ---------------------------------------------------------------------------------------- Monza
+
+
+@_h("monza", "podio_monza", 30.0, enterrado=1.0)
+def podio_monza():
+    """Podio de Monza: la estructura roja que vuela sobre la recta desde el edificio de boxes (aquí, su torre de
+    apoyo y el gran voladizo hacia la pista) con la plataforma del podio, los tres cajones y la pantalla."""
+    # apoyo: dos pórticos rojos y el núcleo
+    for x in (-9, 9):
+        for z in (-12, -2):
+            viga((x, 0, z), (x, 24, z), 1.4, mat="ACENTO")
+        viga((x, 24, -12), (x, 24, 26), 1.6, mat="ACENTO")  # viga en voladizo
+        viga((x, 6, -12), (x, 24, 8), 0.9, mat="ACENTO")  # tornapunta
+        for k in range(6):
+            z0 = -12 + k * 6.3
+            viga((x, 24, z0), (x, 19.5, z0 + 6.3), 0.35, mat="ACENTO")
+    caja((8, 24, 8), base=(0, 0, -16), mat="GRIS_OSCURO")
+    # plataforma colgada del voladizo, con los cajones y la barandilla de vidrio
+    caja((20, 1.2, 14), base=(0, 16, 18), mat="BLANCO")
+    for x in (-9, 9):
+        for z in (12, 24):
+            viga((x, 17.2, z), (x, 24, z), 0.3, mat="GRIS_OSCURO")
+    for x, h in ((0, 1.6), (-4, 1.1), (4, 0.8)):
+        caja((3.4, h, 3.0), base=(x, 17.2, 18), mat="GRIS_OSCURO")
+    caja((20, 1.2, 0.2), base=(0, 17.2, 25), mat="CRISTAL")
+    caja((18, 6, 0.6), base=(0, 18.5, 12), mat="PANTALLA")  # fondo del podio
+    with detalle(1):
+        caja((20.5, 0.4, 0.4), base=(0, 23.8, 25.8), mat="ACENTO")
+        for x in (-6, 0, 6):
+            caja((1.0, 0.5, 1.0), base=(x, 15.4, 18), mat="LUZ", pat="foco")
+
+
+# ---------------------------------------------------------------------------------------- Sepang
+
+
+@_h("sepang", "cubierta_sepang", 34.0, enterrado=1.0)
+def cubierta_sepang():
+    """Tribuna principal de Sepang con la cubierta de «hojas de hibisco»: una fila de hojas de lona tensada, cada
+    una colgada de su mástil, sobre el graderío."""
+    L, D = 150.0, 30.0
+    cuad((-L / 2, 2.0, 0), (L / 2, 2.0, 0), (L / 2, 20.0, -D), (-L / 2, 20.0, -D), mat="ACENTO")  # graderío
+    caja((L, 22, 2), base=(0, 0, -D - 1), mat="BLANCO")
+    caja((L, 2.0, 1.0), base=(0, 0, 0.5), mat="HORMIGON")
+    n = 10
+    for k in range(n):
+        x = -L / 2 + (k + 0.5) * L / n
+        w = L / n / 2 + 1.5
+        # hoja: dos mitades curvas que bajan desde el nervio central hacia los bordes y vuelan hacia la pista
+        nerv = [(x, 33 - 4 * t, -D + (D + 10) * t) for t in (0, 0.25, 0.5, 0.75, 1.0)]
+        for s in (-1, 1):
+            borde = [(x + s * w * math.sin(math.pi * (0.15 + 0.7 * t)), 31 - 4 * t - 1.2 * math.sin(math.pi * t), -D + (D + 10) * t) for t in (0, 0.25, 0.5, 0.75, 1.0)]
+            verts = nerv + borde
+            _malla(verts, [[i, i + 1, 6 + i, 5 + i] if s > 0 else [i, 5 + i, 6 + i, i + 1] for i in range(4)], "LONA")
+        viga((x, 0, -D - 3), (x, 36, -D - 2), 0.6, mat="GRIS")  # mástil
+        viga((x, 36, -D - 2), nerv[2], 0.12, mat="GRIS_OSCURO")
+        viga((x, 36, -D - 2), nerv[4], 0.12, mat="GRIS_OSCURO")
+    with detalle(1):
+        for k in range(1, 6):  # filas
+            t = k / 6
+            caja((L, 0.15, 0.6), base=(0, 2 + 18 * t, -D * t), mat="GRIS_OSCURO")
+        for k in range(n):
+            x = -L / 2 + (k + 0.5) * L / n
+            caja((1.0, 0.5, 1.0), base=(x, 26.5, 2), mat="LUZ", pat="foco")
+
+
+# ---------------------------------------------------------------------------------------- Shanghái
+
+
+@_h("shanghai", "loto_shanghai", 24.0, enterrado=0.5)
+def loto_shanghai():
+    """Pabellón del Loto: una flor de loto sobre el estanque, con dos coronas de pétalos blancos con el canto rojo
+    (ACENTO), el tambor de vidrio del centro y la pasarela de entrada."""
+    cilindro(48, 0.4, base=(0, -0.2, 0), mat="CRISTAL", lados=32)  # estanque
+    cilindro(14, 18, base=(0, 0, 0), mat="CRISTAL", lados=16, pat="cristal")
+    cilindro(15, 0.8, base=(0, 18, 0), mat="BLANCO", lados=16)
+    for corona, (n, r0, r1, y0, y1, ab) in enumerate(((12, 13, 34, 0.5, 16, 0.25), (12, 10, 22, 8, 24, 0.22))):
+        for k in range(n):
+            a = 2 * math.pi * (k + 0.5 * corona) / n
+            ca, sa = math.cos(a), math.sin(a)
+            # pétalo: abajo ancho junto al tambor, arriba se abre hacia fuera y termina en punta
+            p = []
+            for t, w in ((0.0, ab), (0.5, ab * 1.25), (1.0, 0.0)):
+                r, y = r0 + (r1 - r0) * t, y0 + (y1 - y0) * t
+                p.append([(r * math.cos(a - w), y, r * math.sin(a - w)), (r * math.cos(a + w), y, r * math.sin(a + w))])
+            verts = [p[0][0], p[0][1], p[1][1], p[2][1], p[1][0]]
+            _malla(verts, [[0, 1, 2, 4], [4, 2, 3]], "BLANCO")
+            viga(p[1][0], p[2][0], 0.25, mat="ACENTO")
+            viga(p[1][1], p[2][1], 0.25, mat="ACENTO")
+    with detalle(1):
+        caja((6, 0.8, 36), base=(0, 0.2, 32), mat="BLANCO")  # pasarela
+        for k in range(12):
+            a = 2 * math.pi * k / 12
+            caja((0.8, 0.6, 0.8), base=(30 * math.cos(a), 0.2, 30 * math.sin(a)), mat="LUZ", pat="foco")
+
+
+# ---------------------------------------------------------------------------------------- Silverstone
+
+
+@_h("silverstone", "the_wing", 26.0, enterrado=1.0)
+def the_wing():
+    """The Wing: el edificio largo de boxes y paddock con la cubierta en forma de ala que vuela hacia la pista, la
+    fachada de vidrio inclinada, la punta del ala levantada en el extremo y la torre de prensa."""
+    L = 160.0
+    caja((L, 10, 26), base=(0, 0, -6), mat="BLANCO", pat="hormigon")
+    caja((L, 4.5, 0.4), base=(0, 1.0, 7.2), mat="CRISTAL", pat="cristal")
+    # sección del ala (perfil curvo), extruida a lo largo
+    perfil = [(-22, 14), (-12, 21), (2, 24), (14, 22.5), (22, 18.5), (24, 17)]
+    abajo = [(24, 17), (16, 16.2), (2, 15), (-12, 13.5), (-22, 12.5)]
+    for (za, ya), (zb, yb) in zip(perfil, perfil[1:]):
+        cuad((-L / 2, ya, za), (L / 2, ya, za), (L / 2, yb, zb), (-L / 2, yb, zb), mat="ACENTO", pat="cubierta")
+    for (za, ya), (zb, yb) in zip(abajo, abajo[1:]):
+        cuad((-L / 2, ya, za), (L / 2, ya, za), (L / 2, yb, zb), (-L / 2, yb, zb), mat="BLANCO")
+    # fachada de vidrio inclinada entre la planta baja y el ala
+    cuad((-L / 2, 10, 7.0), (L / 2, 10, 7.0), (L / 2, 15.5, 12.0), (-L / 2, 15.5, 12.0), mat="CRISTAL", pat="cristal")
+    # punta levantada en un extremo y torre de prensa
+    caja((14, 30, 16), base=(L / 2 - 4, 0, -4), mat="BLANCO")
+    cuad((L / 2 - 11, 30, -12), (L / 2 + 3, 30, -12), (L / 2 + 3, 36, 6), (L / 2 - 11, 36, 6), mat="ACENTO")
+    with detalle(1):
+        for x in range(-75, 76, 10):
+            viga((x, 10, 6), (x, 15.4, 11.6), 0.3, mat="GRIS_OSCURO")
+        for x in range(-70, 71, 20):
+            caja((1.2, 0.5, 1.2), base=(x, 12.0, 20), mat="LUZ", pat="foco")
+
+
+# ---------------------------------------------------------------------------------------- Spielberg
+
+
+@_h("spielberg", "voestalpine_wing", 26.0, enterrado=1.0)
+def voestalpine_wing():
+    """Voestalpine Wings: dos pabellones de chapa plateada en forma de ala angulosa, con los faldones que se levantan
+    hacia la pista, la franja roja y el vidrio por debajo."""
+    def ala(x0, gira, largo, alto):
+        c, s = math.cos(gira), math.sin(gira)
+
+        def P(x, y, z):
+            return (x0 + x * c - z * s, y, x * s + z * c)
+        caja((largo * 0.8, 6, 16), base=(x0, 0, 0), mat="CRISTAL", pat="cristal")
+        top = [P(-largo / 2, alto * 0.5, -12), P(largo / 2, alto * 0.7, -12), P(largo / 2 + 6, alto, 14), P(-largo / 2 - 4, alto * 0.8, 16)]
+        base = [P(-largo / 2, 6, -9), P(largo / 2, 6, -9), P(largo / 2, 6, 9), P(-largo / 2, 6, 9)]
+        _malla(top, [[0, 1, 2, 3]], "METAL")
+        for i in range(4):
+            j = (i + 1) % 4
+            _malla([base[i], base[j], top[j], top[i]], [[0, 1, 2, 3]], "METAL" if i != 2 else "CRISTAL")
+        viga(top[3], top[2], 0.7, mat="ACENTO")
+    ala(-24, math.radians(8), 36, 24)
+    ala(22, math.radians(-12), 30, 20)
+    with detalle(1):
+        caja((90, 0.5, 30), base=(0, -0.5, 2), mat="HORMIGON")
+        for x in (-30, -10, 10, 30):
+            caja((1.0, 0.5, 1.0), base=(x, 0, 18), mat="LUZ", pat="foco")

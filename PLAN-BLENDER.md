@@ -67,7 +67,7 @@ Capturas de Spielberg, Barcelona, Mónaco, Las Vegas y Monza en vistas aérea, m
 | 3. Edificios de ciudad por estilo | ✅ Hecho (3a, las calles, y 3b, las manzanas lejanas) | G | `scripts/blender/ciudad.py`, `map3d.ts` (`cityMat` y manzanas) |
 | 4. Objetos de pista | ✅ Hecho (4a, lo que monta `map3d.ts`, y 4b, lo de `trackKit.ts`) | M | `scripts/blender/pista.py`, `map3d.ts`, `trackKit.ts` |
 | 5. Estructuras especiales | ✅ Hecho | M | túnel de Mónaco, puente de Suzuka, hotel de Yas Marina, noria |
-| 6. Monumentos: revisión, rehacer los arquitectónicos y limpiar el resto | 🔶 6a y 6b hechos; falta 6c | G | `scripts/blender/hitos.py`, `landmarks/` |
+| 6. Monumentos: revisión, rehacer los arquitectónicos y limpiar el resto | ✅ Hecho (6a, 6b y 6c) | G | `scripts/blender/hitos.py`, `landmarks/` |
 
 ### Paddock (piezas para Gemini)
 
@@ -308,12 +308,26 @@ Plan original del bloque:
   - **Miami:** el Hard Rock Stadium (cuenco, cubierta en anillo y los cuatro mástiles con sus tirantes);
   - **México:** el Foro Sol (herradura abierta hacia la pista por donde entra el circuito; fachada con costillas, franja de color y rampas; dos anillos de gradas con las filas, los vomitorios y las escaleras; la cubierta de los palcos con sus cerchas; el videomarcador; el campo de béisbol con el diamante, las bases, el montículo y los banquillos; el podio de la F1 y las torres de focos).
 - **La Esfera, animada:** un sombreador en `map3d.ts` (`esferaMat`) cambia de imagen cada 14 s (un ojo que mira alrededor y parpadea, la Tierra girando, una bandera a cuadros que ondea y ondas de colores). De cerca se ven los puntos de LED, y de noche brilla más.
-- `map3d.ts` carga solo los monumentos del circuito (`loadHitoTemplates`) y los pone mirando a la pista. Si la huella del monumento pisa la pista, lo encoge hasta que quepa (como mucho a la mitad): con sus proporciones reales, el Hard Rock Stadium y el Foro Sol son mucho más anchos que los modelos de IA. El material de los monumentos pasa a ser de dos caras (las cubiertas son de una sola). `src/paddock/entorno.ts` también los usa, con el color de acento de cada uno. Los 10 `.glb` de IA que sustituyen se han borrado: `landmarks/` pasa de 2,9 MB a 0,9 MB.
+- `map3d.ts` carga solo los monumentos del circuito (`loadHitoTemplates`) y los pone mirando a la pista. La huella del monumento no puede caer en la pista ni en su escapatoria, ni en el agua, ni encima de otro monumento (`sitioHito`). Si no cabe, se busca el sitio libre más cercano (hasta 220 m alrededor; los que tienen su sitio real, `gameXY`, no se mueven) y, si no lo hay, se encoge. Se decide al colocar los monumentos, antes que el arbolado, para que los árboles respeten el sitio. Hacía falta: con sus proporciones reales, el Hard Rock Stadium y el Foro Sol son mucho más anchos que los modelos de IA, y el loto de Shanghái quedaba en la escapatoria de una horquilla que pasa cerca. El material de los monumentos pasa a ser de dos caras (las cubiertas son de una sola). `src/paddock/entorno.ts` también los usa, con el color de acento de cada uno. Los 10 `.glb` de IA que sustituyen se han borrado: `landmarks/` pasa de 2,9 MB a 0,9 MB.
 - Materiales de fábrica nuevos: `COBRE` (cobre envejecido) y `OCRE`.
 
 - **Comprobado:** `npm run check`, `npm test` (159), `npx vite build`, `comprueba.py` (179 de 179) y `finde.ts` en Silverstone y Mónaco, idéntico salvo los tiempos de cálculo. Capturas de antes y después de los 10, y de la Esfera de noche: `docs/blender/capturas/hitos_antes_despues.webp`.
 
-**6c, pendiente:** rehacer los 9 que quedan (la torre de Sakhir, la Torre de la Doncella, IFEMA, la Biosfera, el podio de Monza, la cubierta de Sepang, el loto de Shanghái, The Wing y las Voestalpine Wings) y limpiar el Toro y las Flame Towers.
+**6c hecho (3-12-2026): los que quedaban.**
+- `hitos.py`: **11 piezas más**, de 108 a 5 444 triángulos:
+  - **Baréin:** la torre de Sakhir, con las plantas de cristal, las losas que vuelan y las dos velas blancas arriba;
+  - **Bakú:** la Torre de la Doncella, con el contrafuerte, las saeteras y la muralla almenada;
+  - **Madrid:** los pabellones de IFEMA, con las bóvedas en serie, la marquesina y la torre del acceso;
+  - **Montreal:** la Biosfera, una cúpula geodésica con la malla de tubos, la piel translúcida y el edificio de dentro;
+  - **Monza:** el podio, con los pórticos rojos y el voladizo, la plataforma colgada y los cajones;
+  - **Sepang:** la tribuna con las hojas de hibisco de lona, cada una colgada de su mástil;
+  - **Shanghái:** el pabellón del loto sobre el estanque, con dos coronas de pétalos con el canto rojo;
+  - **Silverstone:** The Wing, con la cubierta en ala que vuela hacia la pista y la punta levantada;
+  - **Spielberg:** las Voestalpine Wings, dos pabellones de chapa en ala angulosa.
+- **Flame Towers rehechas** en vez de limpiadas, porque son arquitectura: tres torres en llama sobre el podio, en una pieza aparte (`_pantalla`) con su sombreador (`llamasMat` en `map3d.ts`). De día pinta cristal azul con las plantas marcadas y de noche las pantallas de LED muestran llamas que suben, como las de verdad.
+- **El Toro de Spielberg, limpiado** con un script nuevo, `scripts/blender/limpia_hito.py`. Los 269 «trozos» del modelo eran las costuras de la textura y desaparecen al soldar los vértices repetidos. La textura con motas se cambia por acero liso y las normales se suavizan con un ángulo límite. Pasa de 51 a 31 KB.
+- Se borran los 10 `.glb` de IA sustituidos. En `landmarks/` quedan el Toro y las dos norias (el paddock usa estas como respaldo): 228 KB, frente a los 2,9 MB del principio del bloque.
+- **Comprobado:** `npm run check`, `npm test` (163), `npx vite build`, `comprueba.py` (190 de 190) y `finde.ts` en Silverstone y Mónaco, idéntico salvo los tiempos de cálculo. Capturas de antes y después (y las Flame Towers de noche): `docs/blender/capturas/hitos_6c_antes_despues.webp`.
 
 Plan original del bloque:
 
