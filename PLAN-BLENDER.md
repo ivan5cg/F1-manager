@@ -327,7 +327,7 @@ Plan original del bloque:
 - **Flame Towers rehechas** en vez de limpiadas, porque son arquitectura: tres torres en llama sobre el podio, en una pieza aparte (`_pantalla`) con su sombreador (`llamasMat` en `map3d.ts`). De día pinta cristal azul con las plantas marcadas y de noche las pantallas de LED muestran llamas que suben, como las de verdad.
 - **El Toro de Spielberg, limpiado** con un script nuevo, `scripts/blender/limpia_hito.py`. Los 269 «trozos» del modelo eran las costuras de la textura y desaparecen al soldar los vértices repetidos. La textura con motas se cambia por acero liso y las normales se suavizan con un ángulo límite. Pasa de 51 a 31 KB.
 - Se borran los 10 `.glb` de IA sustituidos. En `landmarks/` quedan el Toro y las dos norias (el paddock usa estas como respaldo): 228 KB, frente a los 2,9 MB del principio del bloque.
-- **Comprobado:** `npm run check`, `npm test`, `npx vite build`, `comprueba.py` y `finde.ts` en Silverstone y Mónaco, idéntico salvo los tiempos de cálculo. Capturas de antes y después: `docs/blender/capturas/hitos_6c_antes_despues.webp`.
+- **Comprobado:** `npm run check`, `npm test` (163), `npx vite build`, `comprueba.py` (190 de 190) y `finde.ts` en Silverstone y Mónaco, idéntico salvo los tiempos de cálculo. Capturas de antes y después (y las Flame Towers de noche): `docs/blender/capturas/hitos_6c_antes_despues.webp`.
 
 Plan original del bloque:
 

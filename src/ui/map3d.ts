@@ -194,6 +194,33 @@ function esferaMat(c, uTime, uFlood) {
       }`,
   });
 }
+/**
+ * Fachadas de las Flame Towers de Bakú: de día, cristal azul con las plantas marcadas y el reflejo del cielo arriba;
+ * de noche (uFlood), las pantallas de LED muestran llamas que suben por las torres.
+ */
+function llamasMat(uTime, uFlood) {
+  return new THREE.ShaderMaterial({
+    uniforms: { uTime, uFlood },
+    vertexShader: `varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `uniform float uTime, uFlood; varying vec3 vP;
+      float h3(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+      float n3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
+                   mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }
+      void main(){
+        float t = clamp(vP.y / 182.0, 0.0, 1.0);
+        float piso = step(0.12, fract(vP.y / 3.6));
+        vec3 dia = mix(vec3(0.10, 0.20, 0.32), vec3(0.50, 0.66, 0.82), smoothstep(0.2, 1.0, t)) * (0.75 + 0.25 * piso);
+        vec3 q = vec3(vP.x * 0.05, vP.y * 0.018 - uTime * 0.7, vP.z * 0.05);
+        float n = n3(q) * 0.55 + n3(q * 2.3 + 4.0) * 0.3 + n3(q * 5.1 + 9.0) * 0.15;
+        float llama = smoothstep(0.25, 0.75, n + 0.35 - t * 0.55);
+        vec3 fuego = mix(vec3(0.55, 0.04, 0.0), mix(vec3(1.0, 0.45, 0.02), vec3(1.0, 0.85, 0.35), smoothstep(0.7, 1.0, llama)), llama) * (0.2 + 1.8 * llama);
+        vec3 c = mix(dia, fuego * (0.7 + 0.3 * piso), smoothstep(0.15, 0.6, uFlood));
+        gl_FragColor = vec4(c, 1.0);
+        #include <colorspace_fragment>
+      }`,
+  });
+}
 function kitTemplate(root, e) {
   root.updateWorldMatrix(true, true);
   const lv = [0, 1, 2].map(() => ({ P: [], C: [], K: [], A: [], R: [], RX: [] })), v = new THREE.Vector3();
@@ -4562,7 +4589,8 @@ function buildWorld() {
         const m = new THREE.Mesh(g, lmMat); m.castShadow = m.receiveShadow = true; grp.add(m);
         const kp = HITO_TPL.get(`${track.id}_${spec.id}_pantalla`);
         if (kp) {
-          const gp = kitGeo(kp), mp = esferaMat([0, 34, 0], U.uTime, U.uFlood); envResDispose.push(gp, mp);
+          const gp = kitGeo(kp), mp = spec.id === "flame_towers" ? llamasMat(U.uTime, U.uFlood) : esferaMat([0, 34, 0], U.uTime, U.uFlood);
+          envResDispose.push(gp, mp);
           grp.add(new THREE.Mesh(gp, mp));
         }
         add(grp);
