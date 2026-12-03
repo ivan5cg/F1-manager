@@ -556,8 +556,29 @@ async function cargarMonumento3D(circuitoId: string, spec: LandmarkSpec, alturaO
     grp.add(obj);
     const pp = await cargaPieza("kit", `hitos/${circuitoId}_${spec.id}_pantalla`).catch(() => null);
     if (pp) { const o2 = clonaPieza(pp); o2.scale.setScalar(sc); grp.add(o2); }
+    grp.userData.kit = true;
     grp.userData.glow = spec.glow ?? 0;
     return grp;
+  }
+
+  // Norias (bloque 5 de PLAN-BLENDER.md): la base y la rueda de kit/especiales/, la rueda en su eje para que gire
+  if (spec.shape === "ferris") {
+    const fl = spec.id === "singapore_flyer" ? "flyer" : "noria";
+    const [pb, pr] = await Promise.all([cargaPieza("kit", `especiales/${fl}_base`), cargaPieza("kit", `especiales/${fl}_rueda`)]).catch(() => [null, null]);
+    if (pb && pr) {
+      const sc = alturaObjetivo / Math.max(1, Number(pr.entrada.datos?.alto) || spec.height);
+      const base = clonaPieza(pb), rueda = clonaPieza(pr);
+      pintaMaterial(base, "ACENTO", spec.accent);
+      pintaMaterial(rueda, "ACENTO", spec.accent);
+      base.scale.setScalar(sc);
+      rueda.scale.setScalar(sc);
+      rueda.position.y = (Number(pr.entrada.datos?.eje) || 0) * sc;
+      grp.add(base, rueda);
+      grp.userData.rueda = rueda;
+      grp.userData.kit = true;
+      grp.userData.glow = spec.glow ?? 0;
+      return grp;
+    }
   }
 
   const man = await cargarManifiestoLandmarks();
@@ -883,7 +904,8 @@ export function crearEntornoPaddock(opts: OpcionesEntorno3D): ControlEntorno3D {
         obj.rotation.y = 0.06;
       } else {
         obj.position.set(slot.x, -0.15, slot.z);
-        obj.rotation.y = slot.rotY + (spec.rot ?? 0);
+        // (las piezas de Blender ya miran al frente: el giro de la ficha era para el .glb de IA)
+        obj.rotation.y = slot.rotY + (obj.userData.kit ? 0 : spec.rot ?? 0);
       }
       landmarksGrupo.add(obj);
       aplicarBrilloLandmarks(luz.intensidadFocos);
@@ -1075,6 +1097,8 @@ export function crearEntornoPaddock(opts: OpcionesEntorno3D): ControlEntorno3D {
     get luz() { return luz; },
     get tiempo() { return tiempo; },
     actualizar(dt, focoCam, now) {
+      // la rueda de la noria gira despacio (como en el circuito)
+      if (!reducedMotion()) for (const lm of landmarksGrupo.children) if (lm.userData.rueda) lm.userData.rueda.rotation.z += Math.min(0.05, dt) * 0.06;
       if (lluviaMesh.visible) {
         const rm = reducedMotion();
         if (!rm) {
