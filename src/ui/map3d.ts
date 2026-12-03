@@ -3497,6 +3497,40 @@ function buildWorld() {
   const lmSpecs = LANDMARKS[track.id] || [];
   const lmClear = []; // [x, z, radio] para que ni árboles ni manzanas urbanas atraviesen los hitos
   const lmPlaced = [];
+  /**
+   * Sitio de un monumento de Blender: su huella (la elipse de su caja, girada para mirar a la pista) no puede caer en
+   * la pista ni en su escapatoria (la más ancha de los dos lados del punto más cercano), ni en el agua, ni encima de
+   * otro monumento. Se busca el sitio libre más cercano al previsto, hasta 220 m alrededor; si no hay ninguno, se
+   * queda en su sitio y se encoge hasta que quepa (como mucho a la mitad). Devuelve el sitio, la escala y el radio.
+   */
+  const sitioHito = (kh, spec, lx, lz, px, pz) => {
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+    for (const L of kh.lv) for (let i = 0; i < L.P.length; i += 3) { x0 = Math.min(x0, L.P[i]); x1 = Math.max(x1, L.P[i]); z0 = Math.min(z0, L.P[i + 2]); z1 = Math.max(z1, L.P[i + 2]); }
+    const sc0 = spec.height / (kh.datos?.alto || kh.H);
+    const libre = (k, ox, oz) => {
+      const rot = Math.atan2(px - ox, pz - oz);
+      for (const [cx, cz, cr] of lmClear) if ((cx - ox) ** 2 + (cz - oz) ** 2 < (cr + 10) ** 2) return false;
+      for (let a = 0; a < 16; a++) {
+        const t = (a / 16) * Math.PI * 2, ex = ((x0 + x1) / 2 + Math.cos(t) * (x1 - x0) / 2) * k, ez = ((z0 + z1) / 2 + Math.sin(t) * (z1 - z0) / 2) * k;
+        const wx = ox + ex * Math.cos(rot) + ez * Math.sin(rot), wz = oz - ex * Math.sin(rot) + ez * Math.cos(rot);
+        const td = trackDist(wx, wz);
+        if (td < T.SH * W_REAL * T.wr[tdNear] + Math.max(T.rP[tdNear], T.rO[tdNear]) + 6) return false;
+        if (T.env?.wet?.(wx, wz)) return false;
+      }
+      return true;
+    };
+    const rad = (k) => Math.hypot(Math.max(-x0, x1), Math.max(-z0, z1)) * k;
+    if (libre(sc0, lx, lz)) return { lx, lz, sc: sc0, rad: rad(sc0) };
+    for (let r = 15; !spec.gameXY && r <= 220; r += 15) { // los que tienen su sitio real (gameXY) no se mueven
+      for (let a = 0; a < 16; a++) {
+        const t = (a / 16) * Math.PI * 2, ox = lx + Math.cos(t) * r, oz = lz + Math.sin(t) * r;
+        if (libre(sc0, ox, oz)) return { lx: ox, lz: oz, sc: sc0, rad: rad(sc0) };
+      }
+    }
+    let sc = sc0;
+    for (let i = 0; i < 7 && !libre(sc, lx, lz); i++) sc *= 0.9;
+    return { lx, lz, sc, rad: rad(sc) };
+  };
   let ferrisWheel = null; // la rueda de la noria de Blender, que anima trackKit
   if (lmSpecs.length) {
     const lmTmp = mkS(), safeTrack = T.SH * T.Wov + 24;
@@ -3524,11 +3558,15 @@ function buildWorld() {
           if (attempt === 2) { sg = -sg; d = Math.max(spec.dist, safeLoc + 6); } else d += 26;
         }
       }
+      // monumento de Blender (bloque 6): con su huella real, el sitio libre más cercano (y, si no hay, más pequeño)
+      const kh = HITO_TPL.get(`${track.id}_${spec.id}`);
+      let sc = null, rad = 0;
+      if (kh) ({ lx, lz, sc, rad } = sitioHito(kh, spec, lx, lz, lmTmp.x, lmTmp.z));
       const gy = terr(lx, lz, 0).h;
       const yaw = spec.gameXY ? (spec.rot ?? 0) : (Math.atan2(-lmTmp.tz, lmTmp.tx) + (spec.rot ?? 0));
-      const clr = Math.max(30, spec.height * 0.85);
+      const clr = kh ? Math.max(30, rad) : Math.max(30, spec.height * 0.85);
       lmClear.push([lx, lz, clr]);
-      lmPlaced.push({ spec, lx, lz, gy, yaw, px: lmTmp.x, pz: lmTmp.z });
+      lmPlaced.push({ spec, lx, lz, gy, yaw, px: lmTmp.x, pz: lmTmp.z, sc });
     }
   }
   // Áreas ocupadas por gradas reales de OSM (solo si hay >= 2 gradas mapeadas; si no, conserva las procedurales)
@@ -4565,25 +4603,13 @@ function buildWorld() {
         .replace("vec3 totalEmissiveRadiance = emissive;", "vec3 totalEmissiveRadiance = emissive + vColor.rgb * (max(0.0, max(vColor.r, max(vColor.g, vColor.b)) - 0.95) * (0.45 + 1.15 * uFlood) + uFlood * 0.22);");
     };
     lmMat.customProgramCacheKey = () => "hito-placeholder";
-    for (const { spec, lx, lz, gy, yaw, px, pz } of lmPlaced) {
+    for (const { spec, lx, lz, gy, yaw, px, pz, sc } of lmPlaced) {
       // monumentos rehechos en Blender (bloque 6): con el frente mirando a la pista
       const kh = HITO_TPL.get(`${track.id}_${spec.id}`);
       if (kh) {
         const grp = new THREE.Group(), d = kh.datos, rot = Math.atan2(px - lx, pz - lz);
-        // huella de la pieza (elipse dentro de su caja): si pisa la pista, se encoge hasta que quepa (hasta la mitad)
-        let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
-        for (const L of kh.lv) for (let i = 0; i < L.P.length; i += 3) { x0 = Math.min(x0, L.P[i]); x1 = Math.max(x1, L.P[i]); z0 = Math.min(z0, L.P[i + 2]); z1 = Math.max(z1, L.P[i + 2]); }
-        let sc = spec.height / (d.alto || kh.H);
-        const libre = (k) => {
-          for (let a = 0; a < 16; a++) {
-            const t = (a / 16) * Math.PI * 2, ex = ((x0 + x1) / 2 + Math.cos(t) * (x1 - x0) / 2) * k, ez = ((z0 + z1) / 2 + Math.sin(t) * (z1 - z0) / 2) * k;
-            const wx = lx + ex * Math.cos(rot) + ez * Math.sin(rot), wz = lz - ex * Math.sin(rot) + ez * Math.cos(rot);
-            if (trackDist(wx, wz) < T.SH * W_REAL + 8) return false;
-          }
-          return true;
-        };
-        for (let i = 0; i < 7 && !libre(sc); i++) sc *= 0.9;
-        grp.position.set(lx, gy, lz); grp.rotation.y = rot; grp.scale.setScalar(sc);
+        // (el sitio y la escala salen de sitioHito, al colocar los monumentos)
+        grp.position.set(lx, gy, lz); grp.rotation.y = rot; grp.scale.setScalar(sc ?? spec.height / (d.alto || kh.H));
         grp.name = `hito_${spec.id}`;
         const g = kitGeo(kh, spec.accent); envResDispose.push(g);
         const m = new THREE.Mesh(g, lmMat); m.castShadow = m.receiveShadow = true; grp.add(m);
