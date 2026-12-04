@@ -159,6 +159,9 @@ export interface ResultadoEncuentro {
   resumen: string;
 }
 
+/** Cuántas frases de NPC se recuerdan al cambiar de ronda (unas 6 carreras). */
+export const MEMORIA_DIALOGOS = 120;
+
 /** Inicializa o actualiza el estado del paddock al cambiar de ronda. */
 export function asegurarEstadoPaddock(s: SeasonState): PaddockState {
   const ronda = s.round ?? 0;
@@ -184,7 +187,12 @@ export function asegurarEstadoPaddock(s: SeasonState): PaddockState {
     s.paddock.prensaJuevesFaltaAplicada = false;
     s.paddock.pistasGaraje = [];
     s.paddock.garajesVistos = [];
-    s.paddock.dialogosUsados = [];
+    // Las frases del NPC se recuerdan unas cuantas carreras (no solo el fin de semana) para no repetirse;
+    // las variantes de respuesta («op:»), las codas («coda:») y las marcas del fin de semana («wk:»)
+    // se olvidan al cambiar de ronda: son pocas y no cansan igual.
+    s.paddock.dialogosUsados = (s.paddock.dialogosUsados ?? [])
+      .filter((k) => !/^(op|coda|wk):/.test(k))
+      .slice(-MEMORIA_DIALOGOS);
   }
   return s.paddock;
 }
@@ -334,7 +342,7 @@ export function encuentrosDe(
     const temasJueves = ["jueves_expectativas", "jueves_duelo_interno", "jueves_rivales", "jueves_evoluciones"];
     for (let i = 0; i < nPreg; i++) {
       const tema = temasJueves[i];
-      const v = rng.int(0, 3);
+      const v = rng.int(0, 999);
       const id = `prensa_jueves_${i + 1}`;
       const opciones: OpcionEncuentro[] =
         tema === "jueves_expectativas"
@@ -458,7 +466,7 @@ export function encuentrosDe(
       equipoId: miEquipo.id,
       equipoNombre: miEquipo.nombre,
       tema: temaTec,
-      variante: rng.int(0, 3),
+      variante: rng.int(0, 999),
       contexto: { pieza, pilotoPropio: pA.nombre },
       opciones: [
         {
@@ -520,7 +528,7 @@ export function encuentrosDe(
       equipoNombre: miEquipo.nombre,
       caracter: caracterOf(elegido.nombre),
       tema: temaPiloto,
-      variante: rng.int(0, 3),
+      variante: rng.int(0, 999),
       contexto: { pilotoPropio: elegido.nombre, moral, posicionReciente: posReciente },
       opciones: [
         {
@@ -584,7 +592,7 @@ export function encuentrosDe(
       equipoNombre: rivalElegido.team.nombre,
       caracter: caracterOf(rivalElegido.nombre),
       tema: temaRival,
-      variante: rng.int(0, 3),
+      variante: rng.int(0, 999),
       contexto: {
         pilotoPropio: rivalElegido.mio,
         pilotoRival: rivalElegido.nombre,
@@ -677,7 +685,7 @@ export function encuentrosDe(
       equipoId: rt.id,
       equipoNombre: rt.nombre,
       tema: temaJefe,
-      variante: rng.int(0, 3),
+      variante: rng.int(0, 999),
       contexto: { pieza: piezaSospechosa, repRival: rep },
       opciones: [
         {
@@ -733,7 +741,7 @@ export function encuentrosDe(
       rolNpc: "periodista",
       quien: periodista(2),
       tema: temaPer,
-      variante: rng.int(0, 3),
+      variante: rng.int(0, 999),
       contexto: { pilotoPropio: pA.nombre, posicionReciente: posReciente },
       opciones: [
         {

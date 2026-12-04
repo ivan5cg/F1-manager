@@ -14,7 +14,8 @@ import {
   verificarFaltaPrensaJueves,
   type MomentoPaddock,
 } from "../src/sim/encuentros";
-import { resolverDialogo, textoResultadoDialogo } from "../src/paddock/dialogos";
+import { replicaDe, resolverDialogo, textoResultadoDialogo } from "../src/paddock/dialogos";
+import * as T from "../src/paddock/dialogosTextos";
 
 const EQUIPOS = (equiposJson as unknown as { equipos: TeamDef[] }).equipos;
 
@@ -236,5 +237,105 @@ describe("Bloque 5 · Encuentros del paddock (reglas puras, límites y diálogos
     assert.equal(momentoDe({ next: 3, sprint: false, results: {} } as any), "antes_clasi");
     assert.equal(momentoDe({ next: 4, sprint: false, results: {} } as any), "antes_carrera");
     assert.equal(momentoDe({ next: 5, sprint: false, results: { RACE: [] } } as any), "despues_carrera");
+  });
+
+  describe("textos de los diálogos (profundidad y variedad)", () => {
+    const todasLasCadenas = (): string[] => {
+      const out: string[] = [];
+      const lin = (l: T.Linea) => {
+        if (typeof l === "string") out.push(l);
+        else {
+          out.push(l.t);
+          out.push(...Object.values(l.o ?? {}));
+        }
+      };
+      for (const b of Object.values(T.LINEAS_TEMA)) b.forEach(lin);
+      for (const b of Object.values(T.LINEAS_CARACTER)) for (const xs of Object.values(b)) (xs as string[]).forEach((x) => out.push(x));
+      for (const b of Object.values(T.OPCIONES)) out.push(...b);
+      for (const b of Object.values(T.REPLICAS)) out.push(...b);
+      for (const b of Object.values(T.REPLICAS_CARACTER)) out.push(...Object.values(b));
+      for (const b of Object.values(T.REPLICAS_IGNORAR)) out.push(...b);
+      for (const b of Object.values(T.CODAS_MOMENTO)) out.push(...b);
+      return out;
+    };
+
+    it("solo usa marcadores que el intérprete sabe resolver", () => {
+      const validos = new Set(["quien", "equipo", "piloto", "rival", "pieza", "lapieza", "pos"]);
+      for (const t of todasLasCadenas()) {
+        for (const m of t.matchAll(/\{(\w+)\}/g)) assert.ok(validos.has(m[1]), `Marcador desconocido {${m[1]}} en: ${t}`);
+      }
+    });
+
+    it("toda opción de todo encuentro tiene respuesta y réplica propias, y ninguna cae en «Responder»", () => {
+      const claves = new Set<string>();
+      for (let ronda = 1; ronda <= 12; ronda++) {
+        const s = temporadaBase({ round: ronda });
+        for (const m of MOMENTOS) {
+          for (const enc of encuentrosDe(s, m, 11, EQUIPOS)) {
+            const d = resolverDialogo(enc, new Set());
+            d.opciones.forEach((o, i) => {
+              assert.notEqual(o.texto, "Responder", `Opción sin texto en ${enc.tema}/${enc.opciones[i].claveTexto}`);
+              assert.ok(replicaDe(enc, i), `Sin réplica para ${enc.tema}/${enc.opciones[i].claveTexto}`);
+              claves.add(enc.opciones[i].claveTexto);
+            });
+            assert.ok(replicaDe(enc, -1), `Sin reacción al ignorar un encuentro de tipo ${enc.tipo}`);
+          }
+        }
+      }
+      assert.ok(claves.size >= 15, `Se esperaba cubrir muchas opciones distintas, hubo ${claves.size}`);
+    });
+
+    it("las respuestas escritas a medida de una línea encajan con las opciones de su tema", () => {
+      const clavesPorTema: Record<string, Set<string>> = {};
+      for (let ronda = 1; ronda <= 12; ronda++) {
+        const s = temporadaBase({ round: ronda });
+        for (const m of MOMENTOS) {
+          for (const enc of encuentrosDe(s, m, 11, EQUIPOS)) {
+            (clavesPorTema[enc.tema] ??= new Set()).add(enc.opciones.map((o) => o.claveTexto).sort().join("|"));
+          }
+        }
+      }
+      for (const [tema, banco] of Object.entries(T.LINEAS_TEMA)) {
+        const reales = clavesPorTema[tema];
+        if (!reales) continue;
+        const [firma] = [...reales];
+        const validas = new Set(firma.split("|"));
+        for (const l of banco) {
+          if (typeof l === "string" || !l.o) continue;
+          for (const k of Object.keys(l.o)) assert.ok(validas.has(k), `${tema}: la respuesta a medida ${k} no existe en ese encuentro`);
+        }
+      }
+    });
+
+    it("una temporada entera no agota los bancos: muchas frases distintas y ninguna repetida en un mismo fin de semana", () => {
+      const s = temporadaBase({ round: 1 });
+      const distintas = new Set<string>();
+      for (let ronda = 1; ronda <= 24; ronda++) {
+        s.round = ronda;
+        const pdk = asegurarEstadoPaddock(s);
+        const usados = new Set<string>(pdk.dialogosUsados);
+        const claveRonda = new Set<string>();
+        for (const m of MOMENTOS) {
+          for (const enc of encuentrosDe(s, m, 5, EQUIPOS)) {
+            const d = resolverDialogo(enc, usados);
+            assert.ok(!claveRonda.has(d.clave), `Frase repetida en la ronda ${ronda}: ${d.clave}`);
+            claveRonda.add(d.clave);
+            distintas.add(d.linea);
+          }
+        }
+        pdk.dialogosUsados = [...usados];
+      }
+      assert.ok(distintas.size >= 150, `Muy poca variedad en 24 carreras: ${distintas.size} frases distintas`);
+    });
+
+    it("tras contestar, el NPC replica con su propia voz y la réplica es determinista", () => {
+      const s = temporadaBase();
+      const enc = encuentrosDe(s, "jueves", 99, EQUIPOS).find((e) => e.tipo === "aviso_tecnico" || e.tipo === "mi_piloto")!;
+      assert.ok(enc);
+      const res = aplicarEncuentro(s, enc, 0, 99);
+      const txt = textoResultadoDialogo(enc, res);
+      assert.ok(txt.includes("«"), "El resultado debería incluir la réplica entrecomillada");
+      assert.equal(textoResultadoDialogo(enc, res), txt);
+    });
   });
 });
