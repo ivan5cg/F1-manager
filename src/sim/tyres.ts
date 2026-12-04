@@ -235,8 +235,15 @@ export function steadyGrip(c: Compound, water: number, trackT = 22): number {
   return setGrip(t, water);
 }
 
-/** Lo que suma la goma depositada en la trazada: el mismo factor que Session.msTime (1 + 0,018 × goma, goma 0..1). */
-export const RUBBER_GRIP = 0.018;
+/**
+ * Agarre que da la goma depositada en la trazada (goma 0..1), el factor de Session.msTime. Con la pista engomada
+ * (1, la de la clasificación y la carrera de un fin de semana seco) vale 1 + 0,018, como siempre; con la pista
+ * verde (al empezar los libres, o tras una lluvia que lava la goma) pierde un 3 %: ~2 s por vuelta en un circuito
+ * medio, que se recuperan a medida que los coches vuelven a dejar goma. Antes la pista verde solo perdía un 1,8 %
+ * y al secarse tras la lluvia se volvía enseguida al ritmo de seco.
+ */
+export const RUBBER_GRIP = 0.018, RUBBER_GREEN = 0.03;
+export const rubberGrip = (rubber: number) => 1 + RUBBER_GRIP - RUBBER_GREEN * (1 - clamp(rubber, 0, 1));
 
 /** Mejor agarre estable con esa agua y ese asfalto, eligiendo el compuesto que mejor va. */
 function bestSteady(water: number, trackT: number): { g: number; c: Compound } {
@@ -247,7 +254,7 @@ function bestSteady(water: number, trackT: number): { g: number; c: Compound } {
 let gripRef = 0;
 /** Referencia del 100 %: pista seca a la temperatura de asfalto que mejor le va al mejor compuesto, con la goma a tope. */
 function trackGripRef(): number {
-  if (!gripRef) { for (let t = 10; t <= 60; t += 1) gripRef = Math.max(gripRef, bestSteady(0, t).g); gripRef *= 1 + RUBBER_GRIP; }
+  if (!gripRef) { for (let t = 10; t <= 60; t += 1) gripRef = Math.max(gripRef, bestSteady(0, t).g); gripRef *= rubberGrip(1); }
   return gripRef;
 }
 /**
@@ -258,7 +265,7 @@ function trackGripRef(): number {
  */
 export function trackGrip(water: number, trackT: number, rubber: number): { pct: number; best: Compound } {
   const b = bestSteady(Math.max(0, water), trackT);
-  return { pct: (b.g * (1 + RUBBER_GRIP * clamp(rubber, 0, 1))) / trackGripRef(), best: b.c };
+  return { pct: (b.g * rubberGrip(rubber)) / trackGripRef(), best: b.c };
 }
 
 function crossover(a: Compound, b: Compound): number {
