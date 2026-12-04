@@ -268,14 +268,14 @@ const JEFES_POR_DEFECTO: Record<string, string> = {
   cadillac: "Graeme Lowdon",
 };
 
-/** Habituales del paddock: tres periodistas conocidos y tres de ficción (cada uno con voz propia en dialogosPeriodistas.ts). */
+/** Habituales del paddock: seis rostros conocidos del paddock (cada uno con voz propia en dialogosPeriodistas.ts). */
 export const PERIODISTAS = [
   "Antonio Lobato",
   "Albert Fábrega",
   "Carlos Miquel",
-  "Elena Morales",
-  "Sofía Navarro",
-  "Marcos Vidal",
+  "Pedro de la Rosa",
+  "Marc Gené",
+  "Ted Kravitz",
 ];
 
 function jefeDe(team: TeamDef): string {
