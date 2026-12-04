@@ -210,11 +210,18 @@ canvas.radar { width: 100%; max-width: 420px; display: block; margin: 0 auto; }
 .tr .w, .trh .w { width: 46px; text-align: right; padding-right: 3px; }
 .tr .l, .trh .l { width: 60px; text-align: right; padding-right: 3px; }
 .tr .s, .trh .s { flex: 1; min-width: 30px; text-align: right; padding-right: 3px; }
-.tr.wide .t, .trh .t { width: 40px; display: flex; justify-content: flex-end; align-items: center; gap: 2px; padding-right: 2px; }
+.tr.wide .t, .trh .t { width: 54px; display: flex; justify-content: flex-end; align-items: center; gap: 2px; padding-right: 2px; }
 .tr .k, .trh .k { width: 20px; text-align: right; padding-right: 3px; }
 .tr.wide .w, .tr.wide .l, .tr.wide .s, .tr.wide .k { font-weight: 600; }
 .tr.wide .w:not(:empty), .tr.wide .l { }
 .trh .s, .trh .k, .trh .w, .trh .l, .trh .t { justify-content: flex-end; }
+
+/* columnas fijas: no se encogen, así la cabecera queda alineada con las filas (el neumático se salía de su columna) */
+.tr.wide .p, .tr.wide .c, .tr.wide .w, .tr.wide .l, .tr.wide .t, .tr.wide .k, .tr.wide .dl, .tr.wide .n, .trh > span:not(.s) { flex: none; }
+.tr.wide .t { box-sizing: border-box; white-space: nowrap; }
+.trh .t, .tr.wide .t { box-sizing: border-box; }
+.wxbox .wxg { white-space: nowrap; min-width: 70px; text-align: right; }
+.wxbox .wxg.wet { color: #6fb0ff; }
 
 /* telemetría en las tarjetas */
 .dcard .tel { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1px; font-size: 11px; }
