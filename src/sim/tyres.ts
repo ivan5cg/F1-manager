@@ -235,6 +235,32 @@ export function steadyGrip(c: Compound, water: number, trackT = 22): number {
   return setGrip(t, water);
 }
 
+/** Lo que suma la goma depositada en la trazada: el mismo factor que Session.msTime (1 + 0,018 × goma, goma 0..1). */
+export const RUBBER_GRIP = 0.018;
+
+/** Mejor agarre estable con esa agua y ese asfalto, eligiendo el compuesto que mejor va. */
+function bestSteady(water: number, trackT: number): { g: number; c: Compound } {
+  let g = 0, c: Compound = "M";
+  for (const x of ALL) { const v = steadyGrip(x, water, trackT); if (v > g) { g = v; c = x; } }
+  return { g, c };
+}
+let gripRef = 0;
+/** Referencia del 100 %: pista seca a la temperatura de asfalto que mejor le va al mejor compuesto, con la goma a tope. */
+function trackGripRef(): number {
+  if (!gripRef) { for (let t = 10; t <= 60; t += 1) gripRef = Math.max(gripRef, bestSteady(0, t).g); gripRef *= 1 + RUBBER_GRIP; }
+  return gripRef;
+}
+/**
+ * Agarre de la pista (para la interfaz), con el mismo modelo que la simulación: el agarre estable del compuesto que
+ * mejor va con esa agua y esa temperatura de asfalto (steadyGrip: ventana de temperatura de cada goma y pérdida por
+ * agua) por el factor de la goma depositada. `pct` es frente a la mejor pista posible (seca, a su temperatura y con
+ * toda la goma); `best`, el compuesto que mejor va ahí. Para pasarlo a segundos, (1 − pct) × 100 × Session.secPerGrip.
+ */
+export function trackGrip(water: number, trackT: number, rubber: number): { pct: number; best: Compound } {
+  const b = bestSteady(Math.max(0, water), trackT);
+  return { pct: (b.g * (1 + RUBBER_GRIP * clamp(rubber, 0, 1))) / trackGripRef(), best: b.c };
+}
+
 function crossover(a: Compound, b: Compound): number {
   let lo = 0, hi = 3;
   for (let i = 0; i < 40; i++) {
