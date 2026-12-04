@@ -235,6 +235,8 @@ canvas.radar { width: 100%; max-width: 420px; display: block; margin: 0 auto; }
 .wxbox .bar { min-width: 0; white-space: nowrap; overflow: hidden; }
 .wxbox .wxsky { text-transform: none; text-overflow: ellipsis; display: block; line-height: 17px; }
 .wxbox .wxsec { min-width: 24px; }
+/* fila Pista: cada sector lleva dentro el agua que tiene (mm) */
+.wxbox .wxsec div { height: 13px; display: flex; align-items: center; justify-content: center; overflow: hidden; font: 900 9.5px/1 var(--font-tv, inherit); color: #fff; text-shadow: 0 1px 1px rgba(0, 0, 0, .7); letter-spacing: 0; }
 .wxbox .wxg { white-space: nowrap; text-align: right; }
 .wxbox .wxg.wet { color: #6fb0ff; }
 .wxbox .bar .tyre { width: 14px; height: 14px; border-width: 2px; font-size: 8px; }
