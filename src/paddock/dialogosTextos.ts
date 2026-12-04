@@ -1401,7 +1401,6 @@ export const CODAS_MOMENTO: Record<string, string[]> = {
     "Mañana se corre con lo que hagamos hoy, así que no me temblará el pulso.",
   ],
   despues_clasi: [
-    "La clasificación me ha dejado un sabor raro: había más.",
     "Mañana va a ser una carrera de nervios con esta parrilla.",
     "He visto huecos que podemos aprovechar en la salida.",
     "Los de delante no están tan lejos como parece. Eso me da que pensar.",
@@ -1416,5 +1415,32 @@ export const CODAS_MOMENTO: Record<string, string[]> = {
     "El muro y yo tenemos que hablar de la estrategia con calma, pero no hoy.",
     "Algo me dice que lo de hoy va a salir en todos los resúmenes.",
     "Ahora, a descansar y a pensar en la siguiente.",
+  ],
+};
+
+/**
+ * Lo que dice tu piloto al salir de la clasificación (la del sprint), según dónde haya quedado:
+ * pole, podio, zona media o atrás. Sin la posición se usan las frases neutras de CODAS_MOMENTO.
+ */
+export const CODAS_CLASI: Record<"pole" | "podio" | "medio" | "atras", string[]> = {
+  pole: [
+    "¡Pole! Mañana toca no tirarlo en la primera curva.",
+    "Salir primero es un lujo, pero lo difícil es llegar primero a la curva uno. Cuento con tu cabeza fría.",
+    "Esa vuelta ha salido redonda. Ahora hay que defender el sitio.",
+  ],
+  podio: [
+    "Ahí delante se puede soñar. Con una buena salida, la cosa se pone interesante.",
+    "Salgo en las primeras posiciones; mañana voy a por quien tenga delante desde la salida.",
+    "Ha quedado muy cerca de lo máximo. Mañana toca apretar desde el primer metro.",
+  ],
+  medio: [
+    "Se me ha escapado algo en la vuelta; veo huecos que podemos aprovechar en la salida.",
+    "Con esta parrilla toca pelear con inteligencia: nada de cruzar los dedos.",
+    "Los de delante no están tan lejos como parece. Eso me da que pensar.",
+  ],
+  atras: [
+    "La clasificación me ha dejado un sabor raro: había más.",
+    "Salgo atrás, así que toca remontar con paciencia y sin locuras.",
+    "Mal día en la vuelta. Mañana lo compenso con estrategia y salida.",
   ],
 };

@@ -340,7 +340,7 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
     const equipoGanador = ganadorRow ? DRIVERS[ganadorRow.id]?.team.id : undefined;
     const faltaPrensa = verificarFaltaPrensaJueves(s, momento);
     if (faltaPrensa.aplicada) saveSeason(s);
-    const encuentros = encuentrosDe(s, momento, st.seed, TEAMS);
+    const encuentros = encuentrosDe(s, momento, st.seed, TEAMS, st);
     const dialogosUsados = new Set<string>(pdk.dialogosUsados);
     const jefeJugador = jefeDelJugador(s);
     const qPref = loadPrefs().calidad3d;
