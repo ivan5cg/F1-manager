@@ -16,6 +16,7 @@ import {
 } from "../src/sim/encuentros";
 import { replicaDe, resolverDialogo, textoResultadoDialogo } from "../src/paddock/dialogos";
 import * as T from "../src/paddock/dialogosTextos";
+import { TEMA_VOZ, VOCES } from "../src/paddock/dialogosPilotos";
 
 const EQUIPOS = (equiposJson as unknown as { equipos: TeamDef[] }).equipos;
 
@@ -256,6 +257,10 @@ describe("Bloque 5 · Encuentros del paddock (reglas puras, límites y diálogos
       for (const b of Object.values(T.REPLICAS_CARACTER)) out.push(...Object.values(b));
       for (const b of Object.values(T.REPLICAS_IGNORAR)) out.push(...b);
       for (const b of Object.values(T.CODAS_MOMENTO)) out.push(...b);
+      for (const v of Object.values(VOCES)) {
+        for (const k of Object.keys(TEMA_VOZ)) out.push(...v[TEMA_VOZ[k]]);
+        out.push(...Object.values(v.r));
+      }
       return out;
     };
 
@@ -326,6 +331,52 @@ describe("Bloque 5 · Encuentros del paddock (reglas puras, límites y diálogos
         pdk.dialogosUsados = [...usados];
       }
       assert.ok(distintas.size >= 150, `Muy poca variedad en 24 carreras: ${distintas.size} frases distintas`);
+    });
+
+    it("cada piloto de la parrilla tiene voz propia completa y distinta de la de los demás", () => {
+      const nombres = EQUIPOS.flatMap((t) => t.pilotos.map((p) => p.nombre));
+      const vistas = new Set<string>();
+      for (const n of nombres) {
+        const v = VOCES[n];
+        assert.ok(v, `Falta la voz de ${n}`);
+        for (const campo of new Set(Object.values(TEMA_VOZ))) assert.ok(v[campo].length >= 1, `${n}: sin frases de ${campo}`);
+        assert.ok(v.molesto.length >= 2, `${n}: pocas frases de enfado`);
+        assert.equal(Object.keys(v.r).length, 5, `${n}: faltan réplicas`);
+        for (const t of [...v.molesto, ...v.motivado, ...v.peticion, ...v.euforia, ...v.balance, ...v.pique, ...v.tanteo, ...Object.values(v.r)]) {
+          assert.ok(!vistas.has(t), `Frase repetida entre pilotos: ${t}`);
+          vistas.add(t);
+        }
+      }
+    });
+
+    it("un piloto con voz propia suena a sí mismo (frases y réplica) y los equipos no fijan nombres de equipo", () => {
+      const s = temporadaBase({ playerTeam: "mclaren" });
+      let propias = 0;
+      let replicas = 0;
+      for (let ronda = 1; ronda <= 12; ronda++) {
+        s.round = ronda;
+        for (const m of MOMENTOS) {
+          for (const enc of encuentrosDe(s, m, 3, EQUIPOS)) {
+            if (enc.tipo !== "mi_piloto" && enc.tipo !== "piloto_rival") continue;
+            const campo = TEMA_VOZ[enc.tema];
+            const v = VOCES[enc.quien];
+            if (!campo || !v) continue;
+            const d = resolverDialogo(enc, new Set());
+            if (v[campo].some((f) => d.linea.startsWith(f.replace(/\{piloto\}/g, "").slice(0, 12)) || d.linea.includes(f.slice(0, 20)))) propias++;
+            enc.opciones.forEach((o, i) => {
+              const r = (v.r as Record<string, string>)[o.claveTexto];
+              if (r && replicaDe(enc, i)?.includes(r.slice(0, 15))) replicas++;
+            });
+          }
+        }
+      }
+      assert.ok(propias > 5, `Casi nunca suena la voz propia (${propias})`);
+      assert.ok(replicas > 5, `Casi nunca replica con su voz (${replicas})`);
+      for (const [n, v] of Object.entries(VOCES)) {
+        for (const f of [...v.molesto, ...v.pique, ...v.tanteo]) {
+          assert.ok(!/McLaren|Ferrari|Mercedes|Red Bull|Alpine|Williams|Audi|Haas|Cadillac|Aston/.test(f), `${n}: nombre de equipo fijo en «${f}»`);
+        }
+      }
     });
 
     it("tras contestar, el NPC replica con su propia voz y la réplica es determinista", () => {

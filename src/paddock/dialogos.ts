@@ -6,6 +6,7 @@
 // a medida de esa línea) y la réplica del NPC una vez contestas.
 import { hash } from "../sim/caracter";
 import type { Encuentro, OpcionEncuentro, ResultadoEncuentro } from "../sim/encuentros";
+import { TEMA_VOZ, VOCES } from "./dialogosPilotos";
 import {
   CODAS_MOMENTO,
   LINEAS_CARACTER,
@@ -114,7 +115,12 @@ export function resolverDialogo(enc: Encuentro, usados?: Set<string>): DialogoRe
   if (bancoCar) {
     const car = enc.caracter;
     const propias = car ? (bancoCar[car] ?? []) : [];
-    cands.push(...rotar(propias.map((l, i) => ({ l, k: `${enc.tema}:${car}:${i}` })), enc.variante));
+    const delCaracter = rotar(propias.map((l, i) => ({ l, k: `${enc.tema}:${car}:${i}` })), enc.variante);
+    // Voz propia del piloto (dialogosPilotos.ts): dos de cada tres veces pasa por delante del carácter.
+    const campo = TEMA_VOZ[enc.tema];
+    const propiasVoz = enc.tipo === "mi_piloto" || enc.tipo === "piloto_rival" ? VOCES[enc.quien]?.[campo] : undefined;
+    const delPiloto = rotar((propiasVoz ?? []).map((l, i) => ({ l, k: `${enc.tema}:@${enc.quien}:${i}` })), enc.variante);
+    cands.push(...(enc.variante % 3 !== 0 ? [...delPiloto, ...delCaracter] : [...delCaracter, ...delPiloto]));
     cands.push(...rotar(bancoCar._.map((l, i) => ({ l, k: `${enc.tema}:_:${i}` })), enc.variante));
   } else {
     const pool: Linea[] = LINEAS_TEMA[enc.tema] ?? ["Tenemos un momento para hablar antes de la siguiente sesión."];
@@ -182,7 +188,8 @@ export function replicaDe(enc: Encuentro, opcionIdx: number): string | undefined
     const banco = REPLICAS_IGNORAR[enc.tipo];
     return banco?.length ? banco[(enc.variante + hash(enc.id)) % banco.length] : undefined;
   }
-  const propia = enc.caracter ? REPLICAS_CARACTER[op.claveTexto]?.[enc.caracter] : undefined;
+  const deVoz = VOCES[enc.quien]?.r as Record<string, string> | undefined;
+  const propia = deVoz?.[op.claveTexto] ?? (enc.caracter ? REPLICAS_CARACTER[op.claveTexto]?.[enc.caracter] : undefined);
   if (propia) return interpolar(propia, enc);
   const banco = REPLICAS[`${enc.tema}/${op.claveTexto}`] ?? REPLICAS[op.claveTexto];
   return banco?.length ? interpolar(banco[(enc.variante + hash(enc.id)) % banco.length], enc) : undefined;
