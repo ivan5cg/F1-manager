@@ -16,15 +16,15 @@ export type BancoCaracter = Partial<Record<Caracter, string[]>> & { _: string[] 
 
 // ------------------------------------------------------------------ constructores de línea con respuestas propias
 
-const exp = (t: string, ambicioso: string, prudente: string, esquivo: string): Linea => ({
+export const exp = (t: string, ambicioso: string, prudente: string, esquivo: string): Linea => ({
   t,
   o: { jueves_exp_ambicioso: ambicioso, jueves_exp_prudente: prudente, jueves_exp_esquivo: esquivo },
 });
-const duelo = (t: string, igualdad: string, respaldo: string, pista: string): Linea => ({
+export const duelo = (t: string, igualdad: string, respaldo: string, pista: string): Linea => ({
   t,
   o: { jueves_duelo_igualdad: igualdad, jueves_duelo_respaldo: respaldo, jueves_duelo_pista: pista },
 });
-const riv = (t: string, picante: string, respeto: string): Linea => ({
+export const riv = (t: string, picante: string, respeto: string): Linea => ({
   t,
   o: { jueves_riv_picante: picante, jueves_riv_respeto: respeto },
 });
@@ -36,7 +36,7 @@ export const jefe = (t: string, alianza: string, denunciar: string, desmarcarse:
   t,
   o: { jefe_alianza_si: alianza, jefe_denunciar_fia: denunciar, jefe_desmarcarse: desmarcarse },
 });
-const per = (t: string, titular: string, templado: string, sin: string): Linea => ({
+export const per = (t: string, titular: string, templado: string, sin: string): Linea => ({
   t,
   o: { per_titular: titular, per_templado: templado, per_sin_comentarios: sin },
 });

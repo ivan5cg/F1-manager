@@ -268,12 +268,13 @@ const JEFES_POR_DEFECTO: Record<string, string> = {
   cadillac: "Graeme Lowdon",
 };
 
-const PERIODISTAS = [
+/** Habituales del paddock: tres periodistas conocidos y tres de ficción (cada uno con voz propia en dialogosPeriodistas.ts). */
+export const PERIODISTAS = [
+  "Antonio Lobato",
+  "Albert Fábrega",
+  "Carlos Miquel",
   "Elena Morales",
-  "Carlos Menéndez",
   "Sofía Navarro",
-  "Javier Herrero",
-  "Lucía Serrano",
   "Marcos Vidal",
 ];
 

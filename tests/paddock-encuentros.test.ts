@@ -19,6 +19,8 @@ import * as T from "../src/paddock/dialogosTextos";
 import { TEMA_VOZ, VOCES } from "../src/paddock/dialogosPilotos";
 import { VOCES_GALA, TEMA_VOZ_GALA } from "../src/paddock/dialogosPilotosGala";
 import { claveJefe, TEMA_VOZ_JEFE, VOCES_JEFES } from "../src/paddock/dialogosJefes";
+import { PERIODISTAS } from "../src/sim/encuentros";
+import { TEMA_VOZ_PERIODISTA, VOCES_PERIODISTAS } from "../src/paddock/dialogosPeriodistas";
 import mercadoJson from "../data/mercado-2026.json";
 
 const EQUIPOS = (equiposJson as unknown as { equipos: TeamDef[] }).equipos;
@@ -274,6 +276,10 @@ describe("Bloque 5 · Encuentros del paddock (reglas puras, límites y diálogos
         }
         out.push(...Object.values(v.r));
       }
+      for (const v of Object.values(VOCES_PERIODISTAS)) {
+        for (const campo of Object.values(TEMA_VOZ_PERIODISTA)) v[campo].forEach(lin);
+        out.push(...Object.values(v.r));
+      }
       return out;
     };
 
@@ -412,6 +418,64 @@ describe("Bloque 5 · Encuentros del paddock (reglas puras, límites y diálogos
           vistas.add(f);
         }
       }
+    });
+
+    it("cada periodista del paddock tiene voz completa, respuestas a medida coherentes y frases únicas", () => {
+      const todas = todasLasCadenas();
+      const cuenta = new Map<string, number>();
+      for (const t of todas) cuenta.set(t, (cuenta.get(t) ?? 0) + 1);
+      const esperadas: Record<string, string[]> = {
+        expectativas: ["jueves_exp_ambicioso", "jueves_exp_esquivo", "jueves_exp_prudente"],
+        duelo: ["jueves_duelo_igualdad", "jueves_duelo_pista", "jueves_duelo_respaldo"],
+        rivales: ["jueves_riv_picante", "jueves_riv_respeto"],
+        postCarrera: ["per_sin_comentarios", "per_templado", "per_titular"],
+        clasi: ["per_sin_comentarios", "per_templado", "per_titular"],
+        rumor: ["per_sin_comentarios", "per_templado", "per_titular"],
+      };
+      assert.deepEqual([...PERIODISTAS].sort(), Object.keys(VOCES_PERIODISTAS).sort(), "Periodistas sin voz (o voces sin periodista)");
+      for (const nombre of PERIODISTAS) {
+        const v = VOCES_PERIODISTAS[nombre];
+        assert.equal(Object.keys(v.r).length, 3, `${nombre}: faltan réplicas`);
+        for (const campo of Object.values(TEMA_VOZ_PERIODISTA)) {
+          assert.ok(v[campo].length >= 1, `${nombre}: sin frases de ${campo}`);
+          for (const l of v[campo]) {
+            assert.ok(typeof l !== "string", `${nombre}/${campo}: sin respuestas a medida`);
+            if (typeof l === "string") continue;
+            assert.deepEqual(Object.keys(l.o ?? {}).sort(), esperadas[campo], `${nombre}/${campo}: respuestas a medida incorrectas`);
+            for (const f of [l.t, ...Object.values(l.o ?? {})]) {
+              assert.equal(cuenta.get(f), 1, `Frase de periodista repetida: ${f}`);
+              assert.ok(!/McLaren|Ferrari|Mercedes|Red Bull|Alpine|Williams|Audi|Haas|Cadillac|Aston/.test(f), `${nombre}: equipo fijo en «${f}»`);
+            }
+          }
+        }
+        for (const f of Object.values(v.r)) assert.equal(cuenta.get(f), 1, `Réplica de periodista repetida: ${f}`);
+      }
+    });
+
+    it("el periodista de turno suena a sí mismo al preguntar y al replicar", () => {
+      const s = temporadaBase({ playerTeam: "mclaren" });
+      let propias = 0;
+      let replicas = 0;
+      const vistos = new Set<string>();
+      for (let ronda = 1; ronda <= 24; ronda++) {
+        s.round = ronda;
+        for (const m of MOMENTOS) {
+          for (const enc of encuentrosDe(s, m, 21, EQUIPOS)) {
+            const campo = TEMA_VOZ_PERIODISTA[enc.tema];
+            const v = VOCES_PERIODISTAS[enc.quien];
+            if ((enc.tipo !== "periodista" && enc.tipo !== "prensa_jueves") || !campo || !v) continue;
+            vistos.add(enc.quien);
+            const d = resolverDialogo(enc, new Set());
+            if (v[campo].some((l) => d.linea.startsWith((typeof l === "string" ? l : l.t).slice(0, 25)))) propias++;
+            enc.opciones.forEach((o, i) => {
+              if (Object.values(v.r).includes(replicaDe(enc, i) ?? "")) replicas++;
+            });
+          }
+        }
+      }
+      assert.ok(propias > 5, `Casi nunca suena la voz del periodista (${propias})`);
+      assert.ok(replicas > 5, `Casi nunca replica con su voz (${replicas})`);
+      assert.ok(vistos.size >= 3, `Salen pocos periodistas distintos (${vistos.size})`);
     });
 
     it("«Fred» y «Frédéric» Vasseur son el mismo jefe, y el jefe rival suena a sí mismo al hablarte y al replicarte", () => {
