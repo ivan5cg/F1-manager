@@ -1,0 +1,41 @@
+# Pendientes
+
+Lista viva de lo que queda por hacer. Lo que no aparece aquí está hecho (o es una decisión tomada).
+Cuando algo se termine, quítalo de aquí y anótalo en el plan correspondiente.
+
+## 3D · Blender (`PLAN-BLENDER.md`)
+
+- [ ] **Centro de medios de los circuitos** (bloque 2). No se ha hecho: no hay sitio para él en el decorado actual.
+      Irá con el exterior del paddock (P1).
+- [ ] **Equipo del centro del edificio**: no lleva motorhome ni camiones, porque ahí están la torre y el helipuerto.
+
+## Simulación · anchos de pista (`docs/PLAN-LATERAL.md`)
+
+- [ ] **Anchos reales** de Bakú, Las Vegas, Lusail, Madrid, Miami, Mónaco y Singapur (`scripts/anchos_osm.py`).
+
+## Mejoras de carrera (`PLAN-MEJORAS.md`, «Lo que mejoraría después»)
+
+- [ ] **Sanciones de carrera**: 5 y 10 s por causar un toque, por límites de pista repetidos o por pasarse en el pit-lane. Se cumplen en la parada o se suman al final.
+- [ ] **Relanzadas**: el líder marca el ritmo; coches doblados que se desdoblan; salida parada tras bandera roja.
+- [ ] **Banderas amarillas por sector** en clasificación y doble amarilla en carrera (hoy solo VSC/SC).
+- [ ] **Vuelta de formación y calentamiento**: gomas y frenos fríos según el compuesto y el asfalto.
+- [ ] **Defensa activa del jugador**: orden «defender» / «no pelear» por piloto, con coste en gomas y tiempo.
+- [ ] **Pilotos con carácter en carrera**: rachas de confianza, pilotos que se vienen abajo tras un error, novatos que fallan más en mojado, rivalidades que suben la agresividad.
+- [ ] **Fiabilidad con aviso**: averías que se anuncian (temperaturas, presión) y se pueden llevar hasta meta bajando el motor.
+- [ ] **Paradas con más juego**: tiempo de reacción del equipo y salida insegura.
+
+## Mejoras de gestión y temporada (`PLAN-MEJORAS.md`)
+
+- [ ] **Varias pestañas abiertas**: cada pestaña trabaja con su copia en memoria. Avisar si da problemas.
+- [ ] **Contratos reales de 2026**: hoy son una estimación.
+- [ ] **Calendario**: faltan Yeda y Sakhir (cancelados en 2026), Imola, Portimão y otros.
+- [ ] **Pantalla de libres**: no enseña la horquilla (solo la del fin de semana).
+
+## Opcional (no bloquea nada)
+
+- [ ] **Paddock · bloque 10** (`PLAN-PADDOCK-3D.md`, 💤 Más adelante): la fábrica entre carreras y variantes de Mónaco y Las Vegas.
+- [ ] **Hitos 3D reales** (`PLAN-3D-UX.md`): sustituir las siluetas procedurales de `src/ui/landmarks.ts` por `.glb` generados en Colab, si se quiere.
+
+## Ya cerrado
+
+- Auditoría 3D de 24 circuitos (`PLAN-AUDITORIA-3D.md`): marcada como hecha.
