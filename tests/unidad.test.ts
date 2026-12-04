@@ -10,6 +10,7 @@ import {
 import { developPlayerWinter, DEFAULT_WINTER, normalizeGridScale } from "../src/sim/career";
 import { randomSprintsFor } from "../src/ui/nextSeason";
 import { CIRCUITS, CALENDARS } from "../src/ui/data";
+import { trackGrip, WET } from "../src/sim/tyres";
 import { carLevel } from "../src/ui/rendimiento";
 
 test("la simulación es determinista: la misma carrera da lo mismo dos veces", () => {
@@ -216,4 +217,15 @@ test("bandera roja: los doblados salen primero del pit-lane, se desdoblan y se p
   const laps = new Set(grid.map((c) => Math.round((c.s + 12) / L)));
   assert.equal(laps.size, 1, "todos en la misma vuelta: desdoblados");
   assert.ok(s.t - (s as unknown as { gridFormT: number }).gridFormT < 2.5 * s.lapRefRace + 60, "llegan a la parrilla sin forzarlos");
+});
+
+test("agarre de la pista: baja con el agua, sube con la goma y elige el compuesto que mejor va", () => {
+  const seco = trackGrip(0, 35, 0.5);
+  assert.ok(seco.pct > 0.97 && seco.pct <= 1, `seco ${seco.pct}`);
+  assert.ok(["S", "M", "H"].includes(seco.best));
+  assert.ok(trackGrip(0, 35, 1).pct > trackGrip(0, 35, 0).pct, "la goma suma");
+  let prev = 2;
+  for (const w of [0, 0.1, 0.3, 0.8, 1.5, 3]) { const p = trackGrip(w, 30, 0.5).pct; assert.ok(p < prev, `agua ${w}`); prev = p; }
+  assert.equal(trackGrip(WET.si + 0.1, 30, 0.5).best, "I");
+  assert.equal(trackGrip(WET.iw + 0.3, 30, 0.5).best, "W");
 });

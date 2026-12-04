@@ -6,7 +6,7 @@ import { knowledgeTable, longRunsPanel, weekendLongRuns, setPills } from "./hubs
 import { runToEnd } from "./simulate";
 import { Weekend } from "../sim/weekend";
 import { Session, Car, RaceEvent, SESSION_NAMES, SessionKind, isRaceKind, isQualiKind, PUSH_NAMES, ENGINE_NAMES, ERS_NAMES, SOC_MAX, fmtMinSec, GRAIN_WORDS, PIT_MODE_NAMES, RISK_NAMES } from "../sim/session";
-import { COMPOUNDS, Compound, DRY, ALL, setWear, TyreSet, WET } from "../sim/tyres";
+import { COMPOUNDS, Compound, DRY, ALL, setWear, TyreSet, WET, trackGrip } from "../sim/tyres";
 import { rainAt, forecast, RadarFrame, windNow } from "../sim/weather";
 import { renderField, colorize, terrain, RADAR_STEPS, fmtHour } from "./radar";
 import { helmetSvg, reducedMotion, lightAt, skyIcon, driverFlag } from "./visual";
@@ -128,7 +128,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       <div class="leftcol"><div class="tower" id="tower"></div><div class="toast" id="toast" title="Dirección de carrera y meteo"></div></div>
       <div class="side${race ? "" : " timed"}">
         <div class="mapbox"><canvas id="map" title="Toca un coche para seguirlo.${sess.aidShort ? ` Línea discontinua: zona de ${sess.aidShort === "DRS" ? "DRS" : "modo adelantamiento"} ·` : ""} naranja: frenada donde se adelanta${race ? " · círculo discontinuo: dónde estaría tu piloto si parase ahora" : ""}"></canvas><canvas id="map3d" hidden aria-label="Mapa 3D"></canvas><div class="lbl3d" id="lbl3d" hidden></div><div class="drvchips" id="drvchips"></div><div class="selchip" id="selchip"></div><button class="perf3" id="perf3" hidden title="Rendimiento del mapa 3D. Toca para cambiar la calidad (automática, 0, 1, 2, 3)"></button><div class="flyov" id="flyov"></div><div class="tvg" id="tvg" hidden></div><div class="bighud" id="bighud" hidden><div class="minitower" id="minitower"></div><div class="bigbar" id="bigbar"></div></div><button class="camb" id="camb" title="Cámara: en 2D sigue al coche; en 3D abre el menú de cámaras" aria-label="Cámara" aria-expanded="false"><svg viewBox="0 0 20 16" width="20" height="16" aria-hidden="true"><rect x="1" y="3" width="13" height="10" rx="2" fill="currentColor"/><path d="M14.5 7 19 4.5v7L14.5 9z" fill="currentColor"/></svg><span id="camn"></span></button><div class="campop" id="campop" hidden role="menu" aria-label="Cámaras 3D"></div><button class="repb" id="repb" hidden title="Volver a ver el último percance a cámara lenta" aria-label="Repetición del último percance">↺</button><button class="m3b" id="m3b" title="Cambia entre el mapa 2D y el 3D" aria-label="Mapa en 3D" aria-pressed="false">3D</button><button class="bigb" id="bigb" title="Amplía el mapa sobre la clasificación" aria-label="Ampliar el mapa" aria-pressed="false"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="2"/></svg></button></div>
-        <canvas id="gapstrip" class="gapstrip" title="${race ? "Toda la parrilla en una vuelta: el líder a la izquierda. El círculo discontinuo es dónde saldría tu piloto si parase ahora." : "Coches en pista alrededor de tu piloto (en segundos): los de delante a la derecha, los de detrás a la izquierda. Brillantes: en vuelta lanzada; apagados: vuelta de salida, de enfriamiento o de entrada."}"></canvas>
+        <canvas id="gapstrip" class="gapstrip" title="${race ? "Toda la parrilla en una vuelta: el líder a la izquierda. El círculo discontinuo es dónde saldría tu piloto si parase ahora." : "Coches en pista alrededor de tu piloto, o de la salida de boxes si los tuyos están en el garaje (en segundos): los de delante a la derecha, los de detrás a la izquierda. Brillantes: en vuelta lanzada; apagados: vuelta de salida, de enfriamiento o de entrada."}"></canvas>
         <div class="wxbox" id="wx"></div>
         <div id="lapban"></div>
         <div class="ticker" id="ticker"></div>
@@ -1328,13 +1328,14 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     g.strokeStyle = "#2c3038"; g.lineWidth = 1;
     for (let t = -Math.floor(lap / 20) * 10; t <= lap / 2; t += 10) { if (!t) continue; const x = Math.round(X(t)) + 0.5; g.beginPath(); g.moveTo(x, y0 - 2); g.lineTo(x, y1 + 2); g.stroke(); }
     g.font = `900 9px "Titillium Web", sans-serif`; g.textAlign = "center"; g.textBaseline = "alphabetic";
-    if (!ref) { stripPts = []; g.fillStyle = "#8b8f97"; g.fillText("Ningún coche tuyo en pista", cx, 21); return; }
+    // sin coche tuyo en pista, el centro es la salida del pit-lane: para elegir cuándo salir con la pista libre
+    const refS = ref ? ref.s : track.pit.exit;
     const L = track.length;
     const pts: typeof stripPts = [];
     const near: { c: Car; dt: number }[] = [];
     for (const c of onTrack) {
       if (c === ref) continue;
-      let d = (((c.s - ref.s) / L) % 1 + 1) % 1; if (d >= 0.5) d -= 1;
+      let d = (((c.s - refS) / L) % 1 + 1) % 1; if (d >= 0.5) d -= 1;
       const dt = d * lap;
       const push = c.run?.phase === "push" || c.run?.phase === "long";
       const big = c.player || c === sel;
@@ -1344,25 +1345,39 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       g.fillStyle = c.team.color;
       g.fillRect(x - (big ? 2 : 1.25), big ? y0 - 3 : y0, big ? 4 : 2.5, big ? y1 - y0 + 6 : y1 - y0);
       g.globalAlpha = 1;
-      if (Math.abs(dt) < 20) near.push({ c, dt });
+      near.push({ c, dt });
     }
-    // el propio coche, en el centro
-    g.fillStyle = ref.team.color; g.fillRect(cx - 2.5, y0 - 4, 5, y1 - y0 + 8);
-    g.strokeStyle = "#fff"; g.lineWidth = 1.2; g.strokeRect(cx - 2.5, y0 - 4, 5, y1 - y0 + 8);
-    pts.push({ id: ref.id, x: cx });
-    g.fillStyle = "#ffd84a"; g.fillText(ref.d.abrev, cx, H - 1);
-    // etiquetas con los segundos de los más cercanos (sin pisarse)
-    const used: number[] = [cx];
+    // el propio coche (o la salida de boxes), en el centro
+    if (ref) {
+      g.fillStyle = ref.team.color; g.fillRect(cx - 2.5, y0 - 4, 5, y1 - y0 + 8);
+      g.strokeStyle = "#fff"; g.lineWidth = 1.2; g.strokeRect(cx - 2.5, y0 - 4, 5, y1 - y0 + 8);
+      pts.push({ id: ref.id, x: cx });
+      g.fillStyle = "#ffd84a"; g.fillText(ref.d.abrev, cx, H - 1);
+    } else {
+      g.save(); g.setLineDash([2, 2]); g.strokeStyle = "#ffd84a"; g.lineWidth = 1.5;
+      g.beginPath(); g.moveTo(cx + 0.5, y0 - 4); g.lineTo(cx + 0.5, y1 + 4); g.stroke(); g.restore();
+      g.fillStyle = "#ffd84a"; g.fillText("SALIDA DE BOXES", cx, H - 1);
+    }
+    // abajo, el nombre de tus pilotos y del que sigues; arriba, los segundos de los más cercanos (hasta 5, sin pisarse)
+    const free = (used: number[], x: number, w: number) => { const lx = Math.max(w / 2, Math.min(W - w / 2, x)); if (used.some((u) => Math.abs(u - lx) < w)) return null; used.push(lx); return lx; };
+    const bottom: number[] = [cx - 12, cx + 12];
+    g.font = `900 9px "Titillium Web", sans-serif`;
+    for (const { c, dt } of near) {
+      if (!(c.player || c === sel)) continue;
+      const lx = free(bottom, X(dt), 24);
+      if (lx !== null) { g.fillStyle = c === sel ? "#ffd84a" : "#fff"; g.fillText(c.d.abrev, lx, H - 1); }
+    }
+    const top: number[] = [];
     near.sort((a, b) => Math.abs(a.dt) - Math.abs(b.dt));
     g.font = `900 8.5px "Titillium Web", sans-serif`;
-    for (const { c, dt } of near.slice(0, 6)) {
-      const txt = `${c.d.abrev} ${dt > 0 ? "+" : "−"}${Math.abs(dt).toFixed(0)}`;
-      const w = 38;
-      let lx = Math.max(w / 2, Math.min(W - w / 2, X(dt)));
-      if (used.some((u) => Math.abs(u - lx) < w)) continue;
-      used.push(lx);
+    let n = 0;
+    for (const { c, dt } of near) {
+      if (n >= 5) break;
+      const lx = free(top, X(dt), 40);
+      if (lx === null) continue;
+      n++;
       g.fillStyle = c.run?.phase === "push" ? "#fff" : "#8b8f97";
-      g.fillText(txt, lx, 8);
+      g.fillText(`${c.d.abrev} ${dt > 0 ? "+" : "−"}${Math.abs(dt).toFixed(0)}`, lx, 8);
     }
     stripPts = pts;
   }
@@ -1702,6 +1717,8 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
   // ------------------------------------------------------------ cabecera
   /** Siglas de la sesión para la barra de arriba: FP1, Q2 (la parte en curso), S o R. */
   const sessTag = () => (kind === "RACE" ? "R" : kind === "SPRINT" ? "S" : quali ? sess.parts[sess.part]?.name ?? kind : kind);
+  const gripMemo = new Map<string, { pct: number; best: Compound }>();
+  const secMs = [0, 1, 2].map((j) => track.ms.filter((m) => m.sector === j));
   function renderTop() {
     const tag = sessTag(), gpk = $("#gpk");
     if (gpk.textContent !== tag) gpk.textContent = tag;
@@ -1726,18 +1743,28 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     const wn = windNow(w);
     // flecha: hacia dónde sopla, en el mismo sentido que el mapa (norte arriba)
     const arrow = `<svg class="wind" viewBox="0 0 16 16" style="transform:rotate(${(-wn.dir * 180) / Math.PI}deg)"><path d="M2 8h10M8.5 4.5 12 8l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-    // agarre de la pista: el agua de cada sector manda y la goma depositada lo mejora en seco
+    // agarre de la pista con el modelo de la simulación (trackGrip): agua de cada minisector, temperatura del asfalto
+    // con el compuesto que mejor va y goma depositada; la media de la vuelta se pasa a segundos con secPerGrip
     const rub = Math.max(0, Math.min(1, sess.rubber));
-    const gripOf = (x: number) => Math.round(100 * (0.6 + 0.4 * rub) * (1 - 0.7 * Math.min(1, x / 1.5)));
+    const T = Math.round(w.trackT);
+    const gripOf = (x: number) => { const k = `${x.toFixed(2)}|${T}|${rub.toFixed(2)}`; let r = gripMemo.get(k); if (!r) { r = trackGrip(x, T, rub); if (gripMemo.size > 4000) gripMemo.clear(); gripMemo.set(k, r); } return r; };
+    const secPct = [0, 1, 2].map((j) => { const ms = secMs[j]; return ms.length ? ms.reduce((a, m) => a + gripOf(sess.water[m.i]).pct, 0) / ms.length : 1; });
+    const lapPct = track.ms.reduce((a, m) => a + gripOf(sess.water[m.i]).pct, 0) / track.ms.length;
+    const lossS = Math.max(0, (1 - lapPct) * 100 * sess.secPerGrip);
     const wMax = Math.max(...sw);
-    const wState = wMax > 1 ? "Encharcada" : wMax > 0.3 ? "Mojada" : wMax > 0.05 ? "Húmeda" : "Seca";
-    const gAvg = Math.round(sw.reduce((a, x) => a + gripOf(x), 0) / sw.length);
+    const best = gripOf(wMax).best;
+    const wState = wMax > 1 ? "Encharcada" : wMax > 0.3 ? "Mojada" : wMax > 0.05 ? "Húmeda" : rub < 0.3 ? "Sucia" : rub < 0.7 ? "Seca" : "Engomada";
+    const pctTxt = (x: number) => `${(x * 100).toFixed(1).replace(".", ",")} %`;
+    // color de cada sector por agarre: verde (≥ 98,5 %), amarillo, naranja y azul cuando ya manda el agua
+    const segCol = (x: number, p: number) => x > 0.05 ? `rgba(58,139,232,${Math.min(1, 0.35 + x).toFixed(2)})` : p >= 0.985 ? "#3fb860" : p >= 0.975 ? "#a8c23a" : "#d9a32b";
     const sub = (t: string) => `<span class="small" style="text-transform:none">${t}</span>`;
     const skyTxt = rMax > 0.15
       ? rainAlert.kind === "stop" ? `Lluvia ${f1(rAvg)}${sub("&nbsp;mm/h")}&nbsp;<span class="yellow" title="Previsión de tu meteorólogo">· ${rainAlert.text}</span>` : `<span title="Lluvia media ${f1(rAvg)} mm/h · máxima ${f1(rMax)} mm/h">Lluvia ${f1(rAvg)}–${f1(rMax)}${sub("&nbsp;mm/h")}</span>`
       : rainAlert.kind === "start" ? `<span class="yellow" title="Previsión de tu meteorólogo">${rainAlert.text}</span>` : w.cloud > 0.6 ? "Cubierto" : w.cloud > 0.3 ? "Nubes" : "Sol";
-    $("#wx").innerHTML = `<span class="tab">Hora</span><span class="bar mono"><span class="sky">${fmtHour(w.clock)}${skyIcon(w.cloud, rAvg, w.clock)}<span style="text-transform:none">${skyTxt}</span></span><span class="grow"></span><span title="Temperatura del aire y de la pista">${w.airT.toFixed(0)}°<span class="dim"> / </span>${w.trackT.toFixed(0)}°${sub("&nbsp;pista")}</span><span class="sky" title="Viento">${arrow}${Math.round(wn.speed)}${sub("&nbsp;km/h")}</span></span>
-      <span class="tab">Agarre</span><span class="bar" title="Agarre de la pista: agua en cada sector y goma depositada (${Math.round(rub * 100)} %)"><span class="wxsec grow">${sw.map((x, k) => `<div title="S${k + 1}: ${x.toFixed(2)} mm · agarre ${gripOf(x)} %" style="background:${x > 0.05 ? `rgba(58,139,232,${Math.min(1, 0.35 + x)})` : `rgba(96,200,120,${(0.18 + 0.7 * rub).toFixed(2)})`}"></div>`).join("")}</span><span class="mono small wxg ${wMax > 0.05 ? "wet" : ""}">${wState} ${gAvg}%</span></span>`;
+    // tres filas cortas que caben en el lateral del móvil; lo que sobra (unidades, estado, segundos) solo con sitio (.wxw)
+    $("#wx").innerHTML = `<span class="tab">Hora</span><span class="bar mono"><span class="sky">${fmtHour(w.clock)}${skyIcon(w.cloud, rAvg, w.clock)}</span><span title="Temperatura del aire">${w.airT.toFixed(0)}°<span class="wxw dim"> aire</span></span><span class="grow"></span><span class="sky" title="Viento">${arrow}${Math.round(wn.speed)}<span class="wxw">${sub("&nbsp;km/h")}</span></span></span>
+      <span class="tab">Cielo</span><span class="bar wxsky">${skyTxt}</span>
+      <span class="tab">Pista</span><span class="bar" title="Agarre de la pista frente a la mejor posible (seca, a su temperatura y con toda la goma), con el compuesto que mejor va: ${COMPOUNDS[best].name.toLowerCase()}. ${wState}: ${lossS >= 0.05 ? `+${lossS.toFixed(1)} s por vuelta` : "lo mejor posible"}. Goma en la trazada: ${Math.round(rub * 100)} %. Asfalto a ${T} °C."><span class="mono" title="Temperatura del asfalto">${T}°</span><span class="wxsec grow">${sw.map((x, k) => `<div title="S${k + 1}: ${x.toFixed(2)} mm · agarre ${pctTxt(secPct[k])}" style="background:${segCol(x, secPct[k])}"></div>`).join("")}</span><span class="mono small wxg${wMax > 0.05 ? " wet" : ""}"><span class="wxw">${wState} </span>${pctTxt(lapPct)}${lossS >= 0.05 ? `<span class="wxw dim"> +${lossS.toFixed(1).replace(".", ",")}s</span>` : ""}</span>${wMax > 0.05 ? tyreHtml(best) : ""}</span>`;
     // última vuelta de tu piloto (libres/clasificación): [P][NOMBRE][TIEMPO][+DIF]
     const lb = $("#lapban");
     if (!race) {

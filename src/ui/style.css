@@ -216,12 +216,30 @@ canvas.radar { width: 100%; max-width: 420px; display: block; margin: 0 auto; }
 .tr.wide .w:not(:empty), .tr.wide .l { }
 .trh .s, .trh .k, .trh .w, .trh .l, .trh .t { justify-content: flex-end; }
 
-/* columnas fijas: no se encogen, así la cabecera queda alineada con las filas (el neumático se salía de su columna) */
-.tr.wide .p, .tr.wide .c, .tr.wide .w, .tr.wide .l, .tr.wide .t, .tr.wide .k, .tr.wide .dl, .tr.wide .n, .trh > span:not(.s) { flex: none; }
-.tr.wide .t { box-sizing: border-box; white-space: nowrap; }
-.trh .t, .tr.wide .t { box-sizing: border-box; }
-.wxbox .wxg { white-space: nowrap; min-width: 70px; text-align: right; }
+/* Alineación de la tabla ancha. Las columnas de ancho fijo no se encogen (solo los sectores ceden sitio) y la cabecera
+   lleva al final un hueco del ancho de lo que las filas tienen tras sus celdas: el relleno derecho de la fila y la
+   casilla de dónde está el coche (P / punto verde). Sin ese hueco los sectores de la cabecera salían más anchos y
+   NEU y P quedaban corridos a la derecha de su columna. */
+.tr.wide .w, .tr.wide .l, .tr.wide .t, .tr.wide .k, .tr.wide .dl, .tr.wide .n, .trh > span:not(.s) { flex: none; box-sizing: border-box; }
+.tr.wide .s, .trh .s { min-width: 0; overflow: hidden; }
+.tr.wide .t { white-space: nowrap; }
+.trh::after { content: ""; flex: none; width: 19px; }
+/* móvil en vertical: columnas más estrechas para que la tabla quepa sin cortarse */
+@media (max-width: 480px) {
+  .tr.wide { font-size: 11px; }
+  .tr.wide .n { width: 32px; } .tr.wide .dl { width: 22px; } .trh .n { width: 58px; }
+  .tr .w, .trh .w { width: 38px; } .tr .l, .trh .l { width: 50px; } .tr.wide .t, .trh .t { width: 40px; } .tr .k, .trh .k { width: 15px; }
+  .trh { font-size: 9px; letter-spacing: 0; }
+}
+.wxbox { container-type: inline-size; }
+.wxbox .bar { min-width: 0; white-space: nowrap; overflow: hidden; }
+.wxbox .wxsky { text-transform: none; text-overflow: ellipsis; display: block; line-height: 17px; }
+.wxbox .wxsec { min-width: 24px; }
+.wxbox .wxg { white-space: nowrap; text-align: right; }
 .wxbox .wxg.wet { color: #6fb0ff; }
+.wxbox .bar .tyre { width: 14px; height: 14px; border-width: 2px; font-size: 8px; }
+/* en el lateral estrecho del móvil, sin unidades, estado ni segundos (siguen en el título) */
+@container (max-width: 300px) { .wxbox .wxw { display: none; } }
 
 /* telemetría en las tarjetas */
 .dcard .tel { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1px; font-size: 11px; }
