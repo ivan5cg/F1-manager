@@ -3,7 +3,7 @@
 
   python3 scripts/optimiza_hito_glb.py entrada.glb <circuito> <id_hito> [--tris 4500] [--tex 512] [--sin-draco]
 
-Contrato de hitos (PLAN-3D-UX.md · Bloque 5.4):
+Contrato de hitos (docs/archivo/PLAN-3D-UX.md · Bloque 5.4):
   - Pivote normalizado: base exacta en y = 0, centrado en X/Z y altura normalizada a 1,0 m
     (map3d.ts lo escala automáticamente a `spec.height` según src/ui/landmarks.ts).
   - Geometría simplificada a ~3 000–6 000 triángulos (por defecto 4 500).

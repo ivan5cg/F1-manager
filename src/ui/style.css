@@ -1221,7 +1221,7 @@ html[data-tema] .camb.on, html[data-tema] .m3b.on, html[data-tema] .bigb.on { ba
 .camopt.compact { margin-top: 4px; padding-top: 0; border-top: 0; }
 
 /* ===================================================================================
-   HUD DE TELE FOM 2011-2014 (ver PLAN-HUD-TV.md). Va al final de la hoja para ganar a las
+   HUD DE TELE FOM 2011-2014 (ver docs/archivo/PLAN-HUD-TV.md). Va al final de la hoja para ganar a las
    capas anteriores.
    Fase 1: fichas --fom-* y utilidades de paralelogramo (clip-path, así el texto no se
    inclina y no hace falta contrainclinarlo).

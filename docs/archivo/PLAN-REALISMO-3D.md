@@ -1,6 +1,6 @@
 # Plan de Realismo 3D · Cámara a bordo y circuitos reconocibles · Muro de Boxes
 
-Plan sucesor de `PLAN-3D-V2.md` enfocado en llevar la cámara **A bordo (`abordo`)** y la lectura a ras de pista a un nivel inmersivo, rápido y reconocible circuito a circuito, manteniendo la arquitectura **PWA + Three.js**, el presupuesto móvil y la simulación determinista intacta.
+Plan sucesor de `docs/archivo/PLAN-3D-V2.md` enfocado en llevar la cámara **A bordo (`abordo`)** y la lectura a ras de pista a un nivel inmersivo, rápido y reconocible circuito a circuito, manteniendo la arquitectura **PWA + Three.js**, el presupuesto móvil y la simulación determinista intacta.
 
 Tamaño estimado: **P** pequeño (1 PR corto), **M** medio, **G** grande (varios PR).
 

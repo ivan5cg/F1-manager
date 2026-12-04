@@ -34,8 +34,8 @@ Cuando algo se termine, quítalo de aquí y anótalo en el plan correspondiente.
 ## Opcional (no bloquea nada)
 
 - [ ] **Paddock · bloque 10** (`PLAN-PADDOCK-3D.md`, 💤 Más adelante): la fábrica entre carreras y variantes de Mónaco y Las Vegas.
-- [ ] **Hitos 3D reales** (`PLAN-3D-UX.md`): sustituir las siluetas procedurales de `src/ui/landmarks.ts` por `.glb` generados en Colab, si se quiere.
+- [ ] **Hitos 3D reales** (`docs/archivo/PLAN-3D-UX.md`): sustituir las siluetas procedurales de `src/ui/landmarks.ts` por `.glb` generados en Colab, si se quiere.
 
 ## Ya cerrado
 
-- Auditoría 3D de 24 circuitos (`PLAN-AUDITORIA-3D.md`): marcada como hecha.
+- Auditoría 3D de 24 circuitos (`docs/archivo/PLAN-AUDITORIA-3D.md`): marcada como hecha.
