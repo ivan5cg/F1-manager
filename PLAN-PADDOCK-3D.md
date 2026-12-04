@@ -18,7 +18,7 @@ Tamaño estimado: **P** pequeño (1 PR corto), **M** medio, **G** grande (varios
 |---|---|
 | Un recinto cerrado de unos 250 × 120 m: una fila de garajes, el pit lane al fondo, hospitalities, sala de prensa y una plaza central | Una ciudad abierta, vehículos que se conducen o físicas complejas |
 | Un avatar propio (el jefe de equipo) y de 20 a 40 personajes a la vez, con animaciones sencillas (andar, estar de pie, hablar, gesticular, sentarse) | Cientos de personajes o animación facial |
-| Estilo *low-poly* estilizado, en la línea del plan `PLAN-3D-V2.md` | Fotorrealismo |
+| Estilo *low-poly* estilizado, en la línea del plan `docs/archivo/PLAN-3D-V2.md` | Fotorrealismo |
 | Interiores de las salas como escenas pequeñas, o hojas de interfaz encima del 3D | Edificios enteros con varias plantas que se puedan recorrer |
 
 Puntos a favor que ya están en el proyecto:
@@ -83,7 +83,7 @@ Detalle de lo que se ha decidido:
 | **Animaciones** | Parado, andar, correr suave, hablar gesticulando, brazos cruzados, móvil en la oreja, sentarse, aplaudir, foto o entrevista, mecánicos trabajando. Unas 12 a 15 | **Quaternius Universal Animation Library** (CC0, el mismo esqueleto). Todo se agrupa en un único `.glb` de animaciones compartidas |
 | **Muebles e interiores** | Sillas, mesas, sofás, barra, estanterías, pantallas, cocina, pizarras | **KayKit Furniture Bits** y **Kenney Furniture Kit** (CC0) |
 | **Edificios con personalidad** | Hospitality de dos plantas, sala de prensa, camiones y salón de gala | ✅ **Scripts de Blender, a cargo de Claude** ([PLAN-BLENDER.md](PLAN-BLENDER.md), bloques P1, P3 y P4) |
-| **Lo repetitivo del paddock** | Fila de garajes modular, vallas, carpas, suelo, banderolas, focos, paneles con el color del equipo | **Scripts de Blender** (si gana la opción E) o por script en el juego, como el kit modular de `PLAN-3D-V2.md`, apoyado en piezas de Kenney (City Kit y Modular Buildings) |
+| **Lo repetitivo del paddock** | Fila de garajes modular, vallas, carpas, suelo, banderolas, focos, paneles con el color del equipo | **Scripts de Blender** (si gana la opción E) o por script en el juego, como el kit modular de `docs/archivo/PLAN-3D-V2.md`, apoyado en piezas de Kenney (City Kit y Modular Buildings) |
 | **Decoración por equipo** | El color del equipo y su escudo en garajes, hospitalities y ropa | Materiales teñidos por código, sin texturas por equipo. Así funciona con los equipos que crea el jugador |
 | **Coches en el garaje** | Ya están (`car3d.ts`) | Se reutilizan |
 
@@ -111,7 +111,7 @@ Por código salen bien las cosas rectas y repetidas (la fila de garajes, las val
 
 | Opción | Ventajas | Inconvenientes |
 |---|---|---|
-| **A. Generar con IA a partir de imagen** (como los monumentos de `PLAN-3D-V2.md`): Hunyuan3D (abierto), [Tripo](https://www.3daistudio.com/blog/hitem3d-vs-meshy-vs-tripo-comparison) o [Meshy](https://www.meshy.ai/de/compare) | Barato, rápido y ya probado en el proyecto | Hay que limpiar la malla y la escala, y no hay comparativas con edificios: hay que probar 2 o 3. Hace falta que pases los `.glb` o una clave de su API |
+| **A. Generar con IA a partir de imagen** (como los monumentos de `docs/archivo/PLAN-3D-V2.md`): Hunyuan3D (abierto), [Tripo](https://www.3daistudio.com/blog/hitem3d-vs-meshy-vs-tripo-comparison) o [Meshy](https://www.meshy.ai/de/compare) | Barato, rápido y ya probado en el proyecto | Hay que limpiar la malla y la escala, y no hay comparativas con edificios: hay que probar 2 o 3. Hace falta que pases los `.glb` o una clave de su API |
 | **B. Paquete de pago** (Synty Office y City) | El aspecto más pulido y coherente | Unos 60-70 $. No puede estar en el repositorio público: haría falta un repositorio privado de recursos y descargarlos al construir |
 | **C. Encargar 3 o 4 edificios** a un modelador | A medida y con estilo propio | Coste y plazos |
 | **D. Todo por script en el juego** (geometría de Three.js) | Sin dependencias | Probablemente el resultado menos convincente: cajas sin biselar ni luz precalculada |

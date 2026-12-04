@@ -1,6 +1,6 @@
 # Plan 3D v2 · Circuitos vivos y reconocibles (PWA + Three.js) · Muro de Boxes
 
-Plan sucesor de `PLAN-3D-UX.md` enfocado en eliminar el aspecto de «cartón piedra» y llevar los circuitos 3D a un estilo **mánager moderno limpio y estilizado** (referencia: *Motorsport Manager* / *F1 Clash*), manteniendo la arquitectura actual en **PWA + Three.js** y sin alterar la simulación.
+Plan sucesor de `docs/archivo/PLAN-3D-UX.md` enfocado en eliminar el aspecto de «cartón piedra» y llevar los circuitos 3D a un estilo **mánager moderno limpio y estilizado** (referencia: *Motorsport Manager* / *F1 Clash*), manteniendo la arquitectura actual en **PWA + Three.js** y sin alterar la simulación.
 
 Tamaño estimado: **P** pequeño (1 PR corto), **M** medio, **G** grande (varios PR).
 

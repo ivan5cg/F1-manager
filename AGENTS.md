@@ -29,7 +29,7 @@ El repo pesa unos 37 MB, la mayoría en binarios. Sigue estas reglas:
 | `poc3d/` | Prototipos de 3D. No forman parte del juego. |
 | `docs/` | Guías y auditorías (`AUDITORIA-SIMULACION.md`, `PRUEBAS-TEMPORADA.md`, `GUIA-BLENDER-COCHE.md`). |
 
-Ficheros de la raíz: `README.md` (documentación del juego), `PENDIENTES.md` (lo que queda), `PLAN-*.md` (históricos).
+Ficheros de la raíz: `README.md` (documentación del juego), `PENDIENTES.md` (lo que queda), `PLAN-*.md` (planes con pendientes todavía). Los planes terminados están en `docs/archivo/`.
 
 ## Comandos
 
