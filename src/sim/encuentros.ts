@@ -81,6 +81,8 @@ export interface ContextoEncuentro {
   moral?: number;
   pieza?: string;
   posicionReciente?: number;
+  /** Dónde ha quedado este piloto en la última clasificación del fin de semana (sprint o carrera), si ya se corrió. */
+  posicionClasi?: number;
   repRival?: number;
 }
 
@@ -301,6 +303,22 @@ function ultimaPosicionEquipo(s: SeasonState, team: TeamDef, teams: TeamDef[]): 
   return idx >= 0 ? idx + 1 : undefined;
 }
 
+/** Posición de un piloto en la última clasificación ya corrida del fin de semana (la del sprint o la de la carrera). */
+function posicionClasi(st: WeekendState | null | undefined, teams: TeamDef[], nombre: string): number | undefined {
+  const filas = st?.results.Q ?? st?.results.SQ;
+  if (!filas?.length) return undefined;
+  let id = 0;
+  for (const t of teams) {
+    for (const p of t.pilotos) {
+      if (p.nombre === nombre) {
+        return filas.find((r) => r.id === id)?.pos;
+      }
+      id++;
+    }
+  }
+  return undefined;
+}
+
 /**
  * Genera de forma pura y determinista los encuentros del paddock para un momento y semilla.
  * Ordenados siempre por prioridad: 1 rueda de prensa jueves, 2 avisos técnicos, 3..6 resto.
@@ -310,6 +328,7 @@ export function encuentrosDe(
   momento: MomentoPaddock,
   semilla: number,
   equipos?: TeamDef[],
+  st?: WeekendState | null,
 ): Encuentro[] {
   const teams = equipos?.length ? equipos : (s.grid ?? []);
   const miEquipo = teams.find((t) => t.id === s.playerTeam) ?? teams[0];
@@ -530,7 +549,12 @@ export function encuentrosDe(
       caracter: caracterOf(elegido.nombre),
       tema: temaPiloto,
       variante: rng.int(0, 999),
-      contexto: { pilotoPropio: elegido.nombre, moral, posicionReciente: posReciente },
+      contexto: {
+        pilotoPropio: elegido.nombre,
+        moral,
+        posicionReciente: posReciente,
+        posicionClasi: posicionClasi(st, teams, elegido.nombre),
+      },
       opciones: [
         {
           id: "apoyar",

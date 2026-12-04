@@ -262,6 +262,7 @@ describe("Bloque 5 · Encuentros del paddock (reglas puras, límites y diálogos
       for (const b of Object.values(T.REPLICAS_CARACTER)) out.push(...Object.values(b));
       for (const b of Object.values(T.REPLICAS_IGNORAR)) out.push(...b);
       for (const b of Object.values(T.CODAS_MOMENTO)) out.push(...b);
+      for (const b of Object.values(T.CODAS_CLASI)) out.push(...b);
       for (const v of Object.values(VOCES)) {
         for (const k of Object.keys(TEMA_VOZ)) out.push(...v[TEMA_VOZ[k]]);
         out.push(...Object.values(v.r));
@@ -476,6 +477,48 @@ describe("Bloque 5 · Encuentros del paddock (reglas puras, límites y diálogos
       assert.ok(propias > 5, `Casi nunca suena la voz del periodista (${propias})`);
       assert.ok(replicas > 5, `Casi nunca replica con su voz (${replicas})`);
       assert.ok(vistos.size >= 3, `Salen pocos periodistas distintos (${vistos.size})`);
+    });
+
+    it("tras la clasificación tu piloto habla de dónde ha quedado de verdad (no dice «había más» tras una pole)", () => {
+      const ids = EQUIPOS.flatMap((t, _i, todos) =>
+        t.pilotos.map((_p, j) => ({ team: t.id, id: todos.slice(0, todos.indexOf(t)).reduce((a, x) => a + x.pilotos.length, 0) + j })),
+      );
+      const n = ids.length;
+      const mios = ids.filter((x) => x.team === "mclaren").map((x) => x.id);
+      // tabla con tus coches delante (pos 1 y 2) o detrás (últimos puestos)
+      const tabla = (delante: boolean) => {
+        const orden = [...mios.slice().sort((a, b) => a - b), ...ids.map((x) => x.id).filter((id) => !mios.includes(id))];
+        const fin = delante ? orden : [...orden.slice(mios.length), ...orden.slice(0, mios.length)];
+        return { results: { SQ: fin.map((id, k) => ({ id, pos: k + 1 })) } } as any;
+      };
+      const s = temporadaBase({ playerTeam: "mclaren" });
+      const nivelDe = (pos: number) => (pos === 1 ? "pole" : pos <= 3 ? "podio" : pos <= 10 ? "medio" : "atras") as keyof typeof T.CODAS_CLASI;
+      let vistos = 0;
+      let poles = 0;
+      for (const delante of [true, false]) {
+        for (let semilla = 1; semilla <= 60; semilla++) {
+          for (const enc of encuentrosDe(s, "despues_clasi", semilla, EQUIPOS, tabla(delante))) {
+            if (enc.tipo !== "mi_piloto") continue;
+            const pos = enc.contexto.posicionClasi;
+            assert.ok(pos !== undefined && pos <= n, "Falta la posición de clasificación en el contexto");
+            const nivel = nivelDe(pos);
+            const linea = resolverDialogo(enc, new Set()).linea;
+            assert.ok(T.CODAS_CLASI[nivel].some((c) => linea.endsWith(c)), `P${pos}: la coda no corresponde a «${nivel}»: ${linea}`);
+            for (const otro of Object.keys(T.CODAS_CLASI) as (keyof typeof T.CODAS_CLASI)[]) {
+              if (otro !== nivel) assert.ok(!T.CODAS_CLASI[otro].some((c) => linea.includes(c)), `P${pos}: coda de «${otro}» en: ${linea}`);
+            }
+            if (nivel === "pole") poles++;
+            vistos++;
+          }
+        }
+      }
+      assert.ok(vistos > 10 && poles > 0, `Casi no salen encuentros de tu piloto tras la clasi (${vistos}, ${poles} poles)`);
+      // sin resultado de clasificación, solo frases neutras (nunca «había más»)
+      for (let semilla = 1; semilla <= 30; semilla++) {
+        for (const enc of encuentrosDe(s, "despues_clasi", semilla, EQUIPOS)) {
+          if (enc.tipo === "mi_piloto") assert.ok(!resolverDialogo(enc, new Set()).linea.includes("había más"));
+        }
+      }
     });
 
     it("«Fred» y «Frédéric» Vasseur son el mismo jefe, y el jefe rival suena a sí mismo al hablarte y al replicarte", () => {

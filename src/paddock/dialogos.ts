@@ -11,6 +11,7 @@ import { ALIAS_REPLICA_PERIODISTA, TEMA_VOZ_PERIODISTA, VOCES_PERIODISTAS } from
 import { TEMA_VOZ, VOCES } from "./dialogosPilotos";
 import { ALIAS_REPLICA_GALA, TEMA_VOZ_GALA, VOCES_GALA } from "./dialogosPilotosGala";
 import {
+  CODAS_CLASI,
   CODAS_MOMENTO,
   LINEAS_CARACTER,
   LINEAS_TEMA,
@@ -159,9 +160,13 @@ export function resolverDialogo(enc: Encuentro, usados?: Set<string>): DialogoRe
   // Tu piloto remata hablando de lo que toca en ese punto del fin de semana (el id acaba en el momento).
   if (enc.tipo === "mi_piloto") {
     const momento = Object.keys(CODAS_MOMENTO).find((m) => enc.id.endsWith(`_${m}`));
-    const codas = momento ? CODAS_MOMENTO[momento] : undefined;
+    // Tras la clasificación habla de dónde ha quedado de verdad (pole, podio, medio, atrás).
+    const pos = enc.contexto.posicionClasi;
+    const nivel = pos === undefined ? undefined : pos === 1 ? "pole" : pos <= 3 ? "podio" : pos <= 10 ? "medio" : "atras";
+    const codas = momento === "despues_clasi" && nivel ? CODAS_CLASI[nivel] : momento ? CODAS_MOMENTO[momento] : undefined;
+    const ambito = momento === "despues_clasi" && nivel ? `${momento}_${nivel}` : momento;
     if (momento && codas) {
-      const { idx } = elegirLibre(codas.length, enc.variante >> 3, (i) => `coda:${momento}:${i}`, usados);
+      const { idx } = elegirLibre(codas.length, enc.variante >> 3, (i) => `coda:${ambito}:${i}`, usados);
       linea = `${linea} ${codas[idx]}`;
     }
   }
