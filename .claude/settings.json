@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./public/assets/**)",
+      "Read(./docs/blender/**)",
+      "Read(./docs/f1-hud-2011-2014/**)",
+      "Read(./docs/paddock/capturas/**)",
+      "Read(./docs/archivo/**)",
+      "Read(./scripts/partidas/**)"
+    ]
+  }
+}
