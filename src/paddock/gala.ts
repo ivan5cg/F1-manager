@@ -345,7 +345,7 @@ export function encuentrosGala(entrada: EntradaEncuentrosGala): EncuentroGala[] 
       equipoNombre: elegido.equipo.nombre,
       caracter: caracterOf(elegido.piloto.nombre),
       tema: hayRivalidadFuerte ? "gala_rival_pique" : "gala_rival_mercado",
-      variante: rng.int(0, 3),
+      variante: rng.int(0, 999),
       contexto: {
         pilotoPropio: mio,
         pilotoRival: elegido.piloto.nombre,
@@ -380,7 +380,7 @@ export function encuentrosGala(entrada: EntradaEncuentrosGala): EncuentroGala[] 
       equipoId: r.equipo.id,
       equipoNombre: r.equipo.nombre,
       tema,
-      variante: rng.int(0, 3),
+      variante: rng.int(0, 999),
       contexto: { repRival: rep },
       opciones: [
         {
@@ -452,7 +452,7 @@ export function encuentrosGala(entrada: EntradaEncuentrosGala): EncuentroGala[] 
       equipoNombre: mia.equipo.nombre,
       caracter: caracterOf(pil.nombre),
       tema,
-      variante: rng.int(0, 3),
+      variante: rng.int(0, 999),
       contexto: { pilotoPropio: pil.nombre, moral },
       opciones: [
         {
