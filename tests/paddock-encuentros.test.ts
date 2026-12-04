@@ -18,6 +18,8 @@ import { replicaDe, resolverDialogo, textoResultadoDialogo } from "../src/paddoc
 import * as T from "../src/paddock/dialogosTextos";
 import { TEMA_VOZ, VOCES } from "../src/paddock/dialogosPilotos";
 import { VOCES_GALA, TEMA_VOZ_GALA } from "../src/paddock/dialogosPilotosGala";
+import { claveJefe, TEMA_VOZ_JEFE, VOCES_JEFES } from "../src/paddock/dialogosJefes";
+import mercadoJson from "../data/mercado-2026.json";
 
 const EQUIPOS = (equiposJson as unknown as { equipos: TeamDef[] }).equipos;
 
@@ -266,6 +268,12 @@ describe("Bloque 5 · Encuentros del paddock (reglas puras, límites y diálogos
         for (const k of Object.keys(TEMA_VOZ_GALA)) out.push(v[TEMA_VOZ_GALA[k]]);
         out.push(...Object.values(v.r));
       }
+      for (const v of Object.values(VOCES_JEFES)) {
+        for (const k of Object.keys(TEMA_VOZ_JEFE)) {
+          for (const l of v[TEMA_VOZ_JEFE[k]]) lin(l);
+        }
+        out.push(...Object.values(v.r));
+      }
       return out;
     };
 
@@ -371,6 +379,65 @@ describe("Bloque 5 · Encuentros del paddock (reglas puras, límites y diálogos
           assert.ok(!/McLaren|Ferrari|Mercedes|Red Bull|Alpine|Williams|Audi|Haas|Cadillac|Aston/.test(f), `${n}: equipo fijo en «${f}»`);
         }
       }
+    });
+
+    it("cada jefe de equipo del mercado tiene voz propia completa, con respuestas a medida y sin repetirse", () => {
+      const vistas = new Set<string>();
+      for (const v of Object.values(VOCES)) {
+        for (const k of Object.keys(TEMA_VOZ)) v[TEMA_VOZ[k]].forEach((f) => vistas.add(f));
+        Object.values(v.r).forEach((f) => vistas.add(f));
+      }
+      const jefes = (mercadoJson as unknown as { jefes: { nombre: string }[] }).jefes;
+      assert.ok(jefes.length >= 11);
+      for (const { nombre } of jefes) {
+        const v = VOCES_JEFES[claveJefe(nombre)];
+        assert.ok(v, `Falta la voz del jefe ${nombre}`);
+        assert.equal(Object.keys(v.r).length, 6, `${nombre}: faltan réplicas`);
+        for (const campo of Object.values(TEMA_VOZ_JEFE)) {
+          assert.ok(v[campo].length >= 1, `${nombre}: sin frases de ${campo}`);
+          for (const l of v[campo]) {
+            const textos = typeof l === "string" ? [l] : [l.t, ...Object.values(l.o ?? {})];
+            if (typeof l !== "string" && !campo.startsWith("gala")) {
+              assert.deepEqual(Object.keys(l.o ?? {}).sort(), ["jefe_alianza_si", "jefe_denunciar_fia", "jefe_desmarcarse"], `${nombre}/${campo}: respuestas a medida incompletas`);
+            }
+            for (const f of textos) {
+              assert.ok(!vistas.has(f), `Frase de jefe repetida: ${f}`);
+              vistas.add(f);
+              assert.ok(!/McLaren|Ferrari|Mercedes|Red Bull|Alpine|Williams|Audi|Haas|Cadillac|Aston/.test(f), `${nombre}: equipo fijo en «${f}»`);
+            }
+          }
+        }
+        for (const f of Object.values(v.r)) {
+          assert.ok(!vistas.has(f), `Réplica de jefe repetida: ${f}`);
+          vistas.add(f);
+        }
+      }
+    });
+
+    it("«Fred» y «Frédéric» Vasseur son el mismo jefe, y el jefe rival suena a sí mismo al hablarte y al replicarte", () => {
+      assert.equal(claveJefe("Fred Vasseur"), claveJefe("Frédéric Vasseur"));
+      assert.equal(claveJefe("Günther Steiner"), "steiner");
+      const s = temporadaBase({ playerTeam: "mclaren" });
+      let propias = 0;
+      let replicas = 0;
+      for (let ronda = 1; ronda <= 24; ronda++) {
+        s.round = ronda;
+        for (const m of MOMENTOS) {
+          for (const enc of encuentrosDe(s, m, 17, EQUIPOS)) {
+            const campo = TEMA_VOZ_JEFE[enc.tema];
+            const v = VOCES_JEFES[claveJefe(enc.quien)];
+            if (enc.tipo !== "jefe_rival" || !campo || !v) continue;
+            const d = resolverDialogo(enc, new Set());
+            if (v[campo].some((l) => d.linea.startsWith((typeof l === "string" ? l : l.t).slice(0, 25)))) propias++;
+            enc.opciones.forEach((o, i) => {
+              const r = (v.r as Record<string, string>)[o.claveTexto];
+              if (r && replicaDe(enc, i) === r) replicas++;
+            });
+          }
+        }
+      }
+      assert.ok(propias > 5, `Casi nunca suena la voz del jefe (${propias})`);
+      assert.ok(replicas > 5, `Casi nunca replica con su voz (${replicas})`);
     });
 
     it("un piloto con voz propia suena a sí mismo (frases y réplica) y los equipos no fijan nombres de equipo", () => {

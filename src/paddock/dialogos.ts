@@ -6,6 +6,7 @@
 // a medida de esa línea) y la réplica del NPC una vez contestas.
 import { hash } from "../sim/caracter";
 import type { Encuentro, OpcionEncuentro, ResultadoEncuentro } from "../sim/encuentros";
+import { claveJefe, TEMA_VOZ_JEFE, VOCES_JEFES } from "./dialogosJefes";
 import { TEMA_VOZ, VOCES } from "./dialogosPilotos";
 import { ALIAS_REPLICA_GALA, TEMA_VOZ_GALA, VOCES_GALA } from "./dialogosPilotosGala";
 import {
@@ -130,7 +131,12 @@ export function resolverDialogo(enc: Encuentro, usados?: Set<string>): DialogoRe
     cands.push(...rotar(bancoCar._.map((l, i) => ({ l, k: `${enc.tema}:_:${i}` })), enc.variante));
   } else {
     const pool: Linea[] = LINEAS_TEMA[enc.tema] ?? ["Tenemos un momento para hablar antes de la siguiente sesión."];
-    cands.push(...rotar(pool.map((l, i) => ({ l, k: `${enc.tema}:_:${i}` })), enc.variante));
+    const generales = rotar(pool.map((l, i) => ({ l, k: `${enc.tema}:_:${i}` })), enc.variante);
+    // Voz propia del jefe rival (dialogosJefes.ts), con el mismo reparto que la de los pilotos.
+    const campoJefe = TEMA_VOZ_JEFE[enc.tema];
+    const lineasJefe = enc.tipo === "jefe_rival" && campoJefe ? (VOCES_JEFES[claveJefe(enc.quien)]?.[campoJefe] ?? []) : [];
+    const delJefe = rotar(lineasJefe.map((l, i) => ({ l, k: `${enc.tema}:@${enc.quien}:${i}` })), enc.variante);
+    cands.push(...(enc.variante % 3 !== 0 ? [...delJefe, ...generales] : [...generales, ...delJefe]));
   }
   // 1.º una frase que no se haya oído en las últimas carreras; 2.º si todas suenan, al menos una
   // que no haya salido este fin de semana (la marca «wk:» se olvida al cambiar de ronda); 3.º la primera.
@@ -194,7 +200,7 @@ export function replicaDe(enc: Encuentro, opcionIdx: number): string | undefined
     const banco = REPLICAS_IGNORAR[enc.tipo];
     return banco?.length ? banco[(enc.variante + hash(enc.id)) % banco.length] : undefined;
   }
-  const deVoz = { ...VOCES[enc.quien]?.r, ...VOCES_GALA[enc.quien]?.r } as Record<string, string>;
+  const deVoz = { ...VOCES[enc.quien]?.r, ...VOCES_GALA[enc.quien]?.r, ...VOCES_JEFES[claveJefe(enc.quien)]?.r } as Record<string, string>;
   const propia = deVoz[ALIAS_REPLICA_GALA[op.claveTexto] ?? op.claveTexto] ?? (enc.caracter ? REPLICAS_CARACTER[op.claveTexto]?.[enc.caracter] : undefined);
   if (propia) return interpolar(propia, enc);
   const banco = REPLICAS[`${enc.tema}/${op.claveTexto}`] ?? REPLICAS[op.claveTexto];

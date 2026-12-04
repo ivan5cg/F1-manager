@@ -32,7 +32,7 @@ const tec = (t: string, arriesgar: string, validar: string, conservador: string)
   t,
   o: { tec_arriesgar: arriesgar, tec_validar: validar, tec_conservador: conservador },
 });
-const jefe = (t: string, alianza: string, denunciar: string, desmarcarse: string): Linea => ({
+export const jefe = (t: string, alianza: string, denunciar: string, desmarcarse: string): Linea => ({
   t,
   o: { jefe_alianza_si: alianza, jefe_denunciar_fia: denunciar, jefe_desmarcarse: desmarcarse },
 });
