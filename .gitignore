@@ -25,3 +25,6 @@ __pycache__/
 # datos reales de telemetría y caché de FastF1 (pesan cientos de MB / GB)
 /datos-reales/
 /f1_cache/
+
+# logs de ejecución de scripts/partidas (no se versionan)
+*.log
