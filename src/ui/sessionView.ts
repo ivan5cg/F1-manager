@@ -1753,7 +1753,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     const lossS = Math.max(0, (1 - lapPct) * 100 * sess.secPerGrip);
     const wMax = Math.max(...sw);
     const best = gripOf(wMax).best;
-    const wState = wMax > 1 ? "Encharcada" : wMax > 0.3 ? "Mojada" : wMax > 0.05 ? "Húmeda" : rub < 0.3 ? "Sucia" : rub < 0.7 ? "Seca" : "Engomada";
+    const wState = wMax > 1 ? "Encharcada" : wMax > 0.3 ? "Mojada" : wMax > 0.05 ? "Húmeda" : rub < 0.3 ? "Verde" : rub < 0.7 ? "Seca" : "Engomada";
     const pctTxt = (x: number) => `${(x * 100).toFixed(1).replace(".", ",")} %`;
     // color de cada sector por agarre: verde (≥ 98,5 %), amarillo, naranja y azul cuando ya manda el agua
     const segCol = (x: number, p: number) => x > 0.05 ? `rgba(58,139,232,${Math.min(1, 0.35 + x).toFixed(2)})` : p >= 0.985 ? "#3fb860" : p >= 0.975 ? "#a8c23a" : "#d9a32b";
