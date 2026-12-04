@@ -17,6 +17,7 @@ import {
 import { replicaDe, resolverDialogo, textoResultadoDialogo } from "../src/paddock/dialogos";
 import * as T from "../src/paddock/dialogosTextos";
 import { TEMA_VOZ, VOCES } from "../src/paddock/dialogosPilotos";
+import { VOCES_GALA, TEMA_VOZ_GALA } from "../src/paddock/dialogosPilotosGala";
 
 const EQUIPOS = (equiposJson as unknown as { equipos: TeamDef[] }).equipos;
 
@@ -261,6 +262,10 @@ describe("Bloque 5 · Encuentros del paddock (reglas puras, límites y diálogos
         for (const k of Object.keys(TEMA_VOZ)) out.push(...v[TEMA_VOZ[k]]);
         out.push(...Object.values(v.r));
       }
+      for (const v of Object.values(VOCES_GALA)) {
+        for (const k of Object.keys(TEMA_VOZ_GALA)) out.push(v[TEMA_VOZ_GALA[k]]);
+        out.push(...Object.values(v.r));
+      }
       return out;
     };
 
@@ -345,6 +350,25 @@ describe("Bloque 5 · Encuentros del paddock (reglas puras, límites y diálogos
         for (const t of [...v.molesto, ...v.motivado, ...v.peticion, ...v.euforia, ...v.balance, ...v.pique, ...v.tanteo, ...Object.values(v.r)]) {
           assert.ok(!vistas.has(t), `Frase repetida entre pilotos: ${t}`);
           vistas.add(t);
+        }
+      }
+    });
+
+    it("cada piloto tiene también voz propia de gala, completa y sin repetirse con ninguna otra frase", () => {
+      const vistas = new Set<string>();
+      for (const v of Object.values(VOCES)) {
+        for (const k of Object.keys(TEMA_VOZ)) v[TEMA_VOZ[k]].forEach((f) => vistas.add(f));
+        Object.values(v.r).forEach((f) => vistas.add(f));
+      }
+      for (const n of EQUIPOS.flatMap((t) => t.pilotos.map((p) => p.nombre))) {
+        const g = VOCES_GALA[n];
+        assert.ok(g, `Falta la voz de gala de ${n}`);
+        assert.equal(Object.keys(g.r).length, 5, `${n}: faltan réplicas de gala`);
+        for (const f of [g.molesto, g.euforia, g.balance, g.pique, g.mercado, ...Object.values(g.r)]) {
+          assert.ok(f.length > 10, `${n}: frase de gala vacía`);
+          assert.ok(!vistas.has(f), `Frase de gala repetida: ${f}`);
+          vistas.add(f);
+          assert.ok(!/McLaren|Ferrari|Mercedes|Red Bull|Alpine|Williams|Audi|Haas|Cadillac|Aston/.test(f), `${n}: equipo fijo en «${f}»`);
         }
       }
     });

@@ -7,6 +7,7 @@
 import { hash } from "../sim/caracter";
 import type { Encuentro, OpcionEncuentro, ResultadoEncuentro } from "../sim/encuentros";
 import { TEMA_VOZ, VOCES } from "./dialogosPilotos";
+import { ALIAS_REPLICA_GALA, TEMA_VOZ_GALA, VOCES_GALA } from "./dialogosPilotosGala";
 import {
   CODAS_MOMENTO,
   LINEAS_CARACTER,
@@ -117,8 +118,13 @@ export function resolverDialogo(enc: Encuentro, usados?: Set<string>): DialogoRe
     const propias = car ? (bancoCar[car] ?? []) : [];
     const delCaracter = rotar(propias.map((l, i) => ({ l, k: `${enc.tema}:${car}:${i}` })), enc.variante);
     // Voz propia del piloto (dialogosPilotos.ts): dos de cada tres veces pasa por delante del carácter.
-    const campo = TEMA_VOZ[enc.tema];
-    const propiasVoz = enc.tipo === "mi_piloto" || enc.tipo === "piloto_rival" ? VOCES[enc.quien]?.[campo] : undefined;
+    const esPiloto = enc.tipo === "mi_piloto" || enc.tipo === "piloto_rival";
+    const campoGala = TEMA_VOZ_GALA[enc.tema];
+    const propiasVoz = !esPiloto
+      ? undefined
+      : campoGala
+        ? [VOCES_GALA[enc.quien]?.[campoGala]].filter((f): f is string => !!f)
+        : VOCES[enc.quien]?.[TEMA_VOZ[enc.tema]];
     const delPiloto = rotar((propiasVoz ?? []).map((l, i) => ({ l, k: `${enc.tema}:@${enc.quien}:${i}` })), enc.variante);
     cands.push(...(enc.variante % 3 !== 0 ? [...delPiloto, ...delCaracter] : [...delCaracter, ...delPiloto]));
     cands.push(...rotar(bancoCar._.map((l, i) => ({ l, k: `${enc.tema}:_:${i}` })), enc.variante));
@@ -188,8 +194,8 @@ export function replicaDe(enc: Encuentro, opcionIdx: number): string | undefined
     const banco = REPLICAS_IGNORAR[enc.tipo];
     return banco?.length ? banco[(enc.variante + hash(enc.id)) % banco.length] : undefined;
   }
-  const deVoz = VOCES[enc.quien]?.r as Record<string, string> | undefined;
-  const propia = deVoz?.[op.claveTexto] ?? (enc.caracter ? REPLICAS_CARACTER[op.claveTexto]?.[enc.caracter] : undefined);
+  const deVoz = { ...VOCES[enc.quien]?.r, ...VOCES_GALA[enc.quien]?.r } as Record<string, string>;
+  const propia = deVoz[ALIAS_REPLICA_GALA[op.claveTexto] ?? op.claveTexto] ?? (enc.caracter ? REPLICAS_CARACTER[op.claveTexto]?.[enc.caracter] : undefined);
   if (propia) return interpolar(propia, enc);
   const banco = REPLICAS[`${enc.tema}/${op.claveTexto}`] ?? REPLICAS[op.claveTexto];
   return banco?.length ? interpolar(banco[(enc.variante + hash(enc.id)) % banco.length], enc) : undefined;
