@@ -2,6 +2,8 @@
 
 > Documento de traspaso generado tras auditoría en **VIVO** (cámaras `heli` y `abordo`, calidad `q = 3`) sobre los 24 circuitos y análisis técnico del motor 3D/PWA, sin modificar archivos del repositorio.
 
+**Estado: ✅ Hecho.** Los hallazgos de esta auditoría están resueltos. Lo que queda del 3D está en `PLAN-BLENDER.md`.
+
 ---
 
 ## 1. Resumen Ejecutivo: Prioridades de Corrección
