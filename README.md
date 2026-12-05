@@ -557,7 +557,8 @@ el contexto WebGL al cambiar de aplicación y no logra restaurarlo al volver, la
 evitar la pantalla negra.
 
 Alrededor de la pista hay edificio de boxes con un garaje por equipo (con su cartel), puestos en el muro y
-motorhomes en el paddock, torre de control, tribunas con su perfil de verdad (gradas en pendiente con público y cubierta
+motorhomes y camiones en el paddock, la zona de la FIA al final del paddock (torre de control, centro de medios y
+helipuerto), tribunas con su perfil de verdad (gradas en pendiente con público y cubierta
 en voladizo) que siguen la curva, torres de las cámaras de tele y puentes de publicidad sobre las rectas. Cada uno de los
 24 circuitos tiene además su identidad a pie de pista (`src/ui/trackVisuals.ts`): paleta de pianos propia de 2 o 3 colores
 (rojo/amarillo en Spa y Spielberg, tricolor en Monza, México, Austin, Interlagos y Hungaroring, negro/blanco en Silverstone,
