@@ -1,8 +1,9 @@
-// Tests rápidos del modelo de neumáticos: la gama de Pirelli de 2027 (C1 a C6) y la nominación de cada circuito.
+// Tests rápidos del modelo de neumáticos: la gama de Pirelli de 2027 (C1 a C6), la nominación de cada circuito y el
+// desgaste de 2027.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "fs";
-import { COMPOUNDS, RANGE, PIRELLI, applyNomination } from "../src/sim/tyres";
+import { COMPOUNDS, RANGE, PIRELLI, DRY, DESGASTE_2027, applyNomination, baseWear, newSet, setWear, updateSet } from "../src/sim/tyres";
 
 const DEFS = readdirSync("data/circuitos").filter((f) => f.endsWith(".json")).map((f) => JSON.parse(readFileSync(`data/circuitos/${f}`, "utf8")));
 
@@ -69,4 +70,41 @@ test("nominación de los circuitos: tres compuestos seguidos de la gama; el C6, 
     }
   }
   assert.deepEqual(c6.sort(), ["baku", "hungaroring", "lasvegas", "monaco", "singapur"]);
+});
+
+test("desgaste de 2027: un factor global sobre los tres de seco; los de agua y el agarre con goma nueva, igual", () => {
+  assert.ok(DESGASTE_2027 >= 1.3 && DESGASTE_2027 <= 1.5, `×${DESGASTE_2027}`);
+  for (const c of DRY) assert.equal(baseWear(c), COMPOUNDS[c].wear * DESGASTE_2027, c);
+  assert.equal(baseWear("I"), COMPOUNDS.I.wear);
+  assert.equal(baseWear("W"), COMPOUNDS.W.wear);
+  // la ficha de cada compuesto no cambia: la vuelta rápida con goma nueva (la pole) es la de siempre
+  assert.deepEqual([COMPOUNDS.S.base, COMPOUNDS.S.opt, COMPOUNDS.S.window, COMPOUNDS.S.slope], [1, 95, 12, 0.068]);
+});
+
+test("desgaste de 2027: vidas hasta el precipicio en un circuito medio (C2-C4, abrasividad 1, asfalto a 34 °C)", () => {
+  const hidden = { wearMult: { S: 1, M: 1, H: 1, I: 1, W: 1 }, thermalOffset: 0, grainProne: 1 };
+  const life = (c: "S" | "M" | "H", trackT: number) => {
+    const t = newSet(c);
+    let laps = 0;
+    while (setWear(t) < COMPOUNDS[c].cliff && laps < 100) {
+      for (let i = 0; i < 180; i++) updateSet(t, { trackT, airT: 24, water: 0, eF: 1, eR: 1, push: 1, carWear: 1, abrasiveness: 1, rubber: 1 }, 0.5, 90, hidden);
+      laps++;
+    }
+    return laps;
+  };
+  try {
+    applyNomination(["C2", "C3", "C4"]);
+    const [s, m, h] = (["S", "M", "H"] as const).map((c) => life(c, 34));
+    // con el desgaste de 2026 eran 21 / 39 / 55: ~28 % menos en los tres hasta el precipicio (en las tandas de carrera,
+    // que es lo que se calibró con los datos de 2026, el blando un 18 % y el duro un 10 %: ver DESGASTE_2027)
+    assert.ok(s >= 13 && s <= 17, `blando ${s} vueltas`);
+    assert.ok(m >= 24 && m <= 32, `medio ${m} vueltas`);
+    assert.ok(h >= 35 && h <= 45, `duro ${h} vueltas`);
+    // el duro dura más que el medio, pero no tanto como para barrerlo en las tandas largas
+    assert.ok(h / s >= 2.2 && h / s <= 3.2 && h > m * 1.2, `duro/blando ${(h / s).toFixed(2)}`);
+    // con calor, menos; con frío, más
+    assert.ok(life("S", 45) < s && life("S", 25) > s);
+  } finally {
+    applyNomination(null);
+  }
 });

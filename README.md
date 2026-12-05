@@ -282,6 +282,7 @@ Todo es determinista a partir de la semilla de la temporada.
 **Neumáticos** (`src/sim/tyres.ts`). Duro, medio, blando, intermedio y lluvia. Por eje: temperatura de carcasa y de superficie, ventana de cada compuesto, desgaste con precipicio, graining y ampollas.
 
 - **Gama de Pirelli de 2027** (sustituye a la de 2026): seis slicks, del C1 (el más duro) al C6. Cada circuito lleva tres (`compuestos` en su JSON), que hacen de duro, medio y blando. Entre compuestos hay ~1,2 % de agarre por escalón, algo menos entre C4 y C5 y ~0,6 % entre C5 y C6; cada escalón más blando trabaja ~8 °C más frío, se rasga más y hace menos ampollas. El C6 es el de más rendimiento a una vuelta: óptima de ~80 °C, ventana algo más estrecha, el que más graining tiene. Es la alternativa al C5 en los fines de semana de blandos: en el juego lo llevan de blando (C4-C5-C6) Mónaco, Bakú y Las Vegas (urbanos de abrasividad 0,6-0,75) y Singapur y Hungaroring (0,9, lentos y de poca energía: el urbano más lento y el permanente con más carga). Montreal (0,72) sería candidato, pero sus rectas y frenadas cargan mucho el tren trasero y se queda con C3-C4-C5. Los valores del C6 y estas nominaciones son una suposición del juego hasta que Pirelli publique las suyas. El agarre se cuenta frente al blando del circuito, así que la pole no cambia por llevar el C6; lo que dura cada papel (desgaste y precipicio) es el del blando, medio y duro genéricos, escalado por la abrasividad.
+- **Más desgaste en 2027** (`DESGASTE_2027`, ×1,4 sobre el desgaste de los tres de seco, y el precipicio del blando en 0,72 en vez de 0,74). Pirelli ha hecho la gama para que haya más degradación y más estrategia; como no hay datos reales de 2027, está calibrado contra un objetivo de diseño, no contra datos: de ~1,4 paradas por piloto (el 55 % de los coches a una) a ~1,85 (el 69 % a dos y un 8 % a tres), con las tandas de carrera del blando un 18 % más cortas, las del medio un 17 % y las del duro un 10 %. A una parada se sigue yendo en las pistas poco abrasivas o frías (Las Vegas, Yas Marina, Bakú, Monza); a tres, sobre todo en Barcelona y Sepang. El ritmo a una vuelta no cambia. `npx tsx scripts/tandas.ts [circuito ...]` enseña las tandas, las paradas y las estrategias más usadas; `npx tsx scripts/vida.ts` las vueltas hasta el precipicio de cada compuesto.
 
 - **Graining:** la goma de la banda, demasiado fría para lo que se le pide, desliza en vez de agarrar y se rasga en rollitos. Hace falta frío y deslizamiento a la vez: pista verde (sin goma: viernes, o tras la lluvia; en carrera también se engoma vuelta a vuelta), aire sucio que hace deslizar el tren delantero, apretar con el neumático aún frío o un piloto brusco. Los blandos se rasgan más; los duros, al costarles llegar a temperatura, lo sufren más en frío. Se limpia sola cuando la banda trabaja caliente y con carga, antes en un asfalto abrasivo, pero esa goma ya no vuelve: cuesta banda. Si es por frío, ir más despacio lo empeora; hay que meterle temperatura.
 - **Ampollas:** la banda se calienta por dentro más deprisa de lo que suelta el calor y se forman bolsas de gas que arrancan trozos. Mandan la temperatura de la banda en los picos de energía (curvas largas, tracción, bloqueos) con la carcasa ya caliente. Son permanentes, quitan agarre y aceleran el desgaste; los duros (banda gruesa) son los más propensos si se pasan de temperatura.
@@ -695,13 +696,14 @@ npm test             # tipos (tsc) y todos los tests: ~3 min con 4 núcleos
 npm run test:rapido  # solo los rápidos (unidad y neumáticos, ~1 s)
 ```
 
-- `tests/neumaticos.test.ts`: la gama de 2027 (el C6 frente al C5 y el orden de toda la gama) y la nominación de los
-  circuitos (tres compuestos seguidos; el C6 solo en pistas poco abrasivas).
+- `tests/neumaticos.test.ts`: la gama de 2027 (el C6 frente al C5 y el orden de toda la gama), la nominación de los
+  circuitos (tres compuestos seguidos; el C6 solo en pistas poco abrasivas) y el desgaste de 2027 (el factor solo en
+  los de seco y las vidas hasta el precipicio en un circuito medio).
 - `tests/unidad.test.ts`: que la simulación es determinista, el túnel de viento (paquetes malos, reparto, reserva,
   medida), el programa de libres con paquete y el orden de los coches de 2026.
 - `tests/banco-*.test.ts` (en paralelo): dos carreras en seco por circuito en Mónaco, Monza, Hungaroring,
   Silverstone, Spa, Suzuka, Las Vegas y Baréin (parrilla por ritmo, como `scripts/auditoria/rapida.ts`). Los
-  adelantamientos de cada uno, ±35 % de su calibración; nadie descalificado; entre 0,9 y 2 cambios de neumáticos
+  adelantamientos de cada uno, ±35 % de su calibración; nadie descalificado; entre 0,9 y 2,6 cambios de neumáticos
   por coche (las paradas y los cambios con bandera roja, que no son parada: con dos rojas, en Las Vegas casi nadie
   para); como mucho 12 doblados; al menos 12 coches en meta. Con el umbral viejo de Mónaco (2,2) el test falla: 5
   adelantamientos por carrera.
@@ -739,12 +741,15 @@ npx tsx scripts/carrera.ts silverstone 6             # varias carreras en seco: 
 npx tsx scripts/calibra.ts monza --escribe           # calibra el umbral de adelantamiento de un circuito
 npx tsx scripts/realismo.ts --carreras=8             # banco de realismo: coches de seguridad, abandonos, quién gana, sanciones…
 npx tsx scripts/pista.ts spa                         # análisis del circuito
+npx tsx scripts/tandas.ts barcelona --carreras=4      # tandas por compuesto, paradas y estrategias más usadas
+npx tsx scripts/vida.ts                              # vueltas hasta el precipicio de cada compuesto en cada circuito
 ```
 
 `realismo.ts` corre clasificación y carrera en todos los circuitos (o los que se le digan) y compara cada cifra con un
 margen de referencia (aproximado, de las temporadas 2022–2025): carreras con coche de seguridad, virtual o bandera roja,
 abandonos, toques, sanciones, cuántas gana el de la pole, margen del ganador, diferencia del 1.º al 10.º, paradas y
-adelantamientos frente al objetivo de cada circuito. Con `--json=a.json` guarda las cifras y con `--antes=a.json` las
+adelantamientos frente al objetivo de cada circuito. Las paradas se comparan con el objetivo de la gama de 2027
+(1,7-2,1 por piloto), no con un dato real. Con `--json=a.json` guarda las cifras y con `--antes=a.json` las
 enseña al lado de las nuevas; `--clima` corre con el tiempo de cada semilla en vez de en seco, y `--rapido` se salta la
 clasificación.
 

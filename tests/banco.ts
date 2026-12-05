@@ -5,7 +5,7 @@ import { circuitStats, around } from "./comun";
 
 export interface CircuitRef {
   id: string;
-  /** Adelantamientos por carrera sin la primera vuelta (rapida.ts, semillas 1-2, noviembre de 2026). */
+  /** Adelantamientos por carrera sin la primera vuelta (rapida.ts, semillas 1-2, diciembre de 2026, con la gama de 2027). */
   pass: number;
 }
 
@@ -24,8 +24,9 @@ export function benchCircuits(refs: CircuitRef[]) {
       });
       await t.test("nadie descalificado (regla de los dos compuestos)", () => assert.equal(st.dsq, 0));
       // cuenta también los cambios con bandera roja: con una o dos rojas muchos cumplen la regla de los dos compuestos
-      // sin parar (Las Vegas, semilla 2: dos rojas y 0,17 paradas por coche, pero 1,22 cambios)
-      await t.test("cambios de neumáticos por coche (paradas y con bandera roja) entre 0,9 y 2", () => assert.ok(st.changes >= 0.9 && st.changes <= 2, `${st.changes.toFixed(2)} cambios (${st.stops.toFixed(2)} paradas)`));
+      // sin parar (Las Vegas, semilla 2: dos rojas y 0,17 paradas por coche, pero 1,22 cambios). Hasta 2,6 desde la gama
+      // de 2027, que se gasta más: la mayoría de carreras son a dos paradas y en las pistas más duras algunos hacen tres
+      await t.test("cambios de neumáticos por coche (paradas y con bandera roja) entre 0,9 y 2,6", () => assert.ok(st.changes >= 0.9 && st.changes <= 2.6, `${st.changes.toFixed(2)} cambios (${st.stops.toFixed(2)} paradas)`));
       await t.test("doblados por carrera entre 0 y 14", () => assert.ok(st.lapped >= 0 && st.lapped <= 14, `${st.lapped} doblados`));
       await t.test("acaban al menos 12 coches", () => assert.ok(st.finished >= 12, `acaban ${st.finished}`));
     });

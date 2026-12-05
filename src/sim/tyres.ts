@@ -49,8 +49,9 @@ const SLICK_WATER = [[0, 1], [0.05, 0.945], [0.1, 0.895], [0.2, 0.825], [0.3, 0.
 // Calibrado con el perfil global de la temporada 2026 (21 GP): vidas típicas ~20-25 / 27-32 / 34-40 vueltas
 // (relación S/H ~1,7×, en vez de 3×) para que el blando sea un neumático real de carrera (salida y último stint)
 // y el duro no sea eterno en cualquier asfalto, combinando carreras a 1 y 2 paradas según abrasividad y calor.
+// Desde 2027 se gastan más (DESGASTE_2027) y el precipicio del blando está en 0,72 (era 0,74).
 export const COMPOUNDS: Record<Compound, CompoundSpec> = {
-  S: { name: "Blando", short: "S", color: "#E8452C", base: 1.0, opt: 95, window: 12, slope: 0.068, wear: 0.0275, cliff: 0.74, water: SLICK_WATER, cooling: 1, grainK: 1.35, blisterK: 0.8 },
+  S: { name: "Blando", short: "S", color: "#E8452C", base: 1.0, opt: 95, window: 12, slope: 0.068, wear: 0.0275, cliff: 0.72, water: SLICK_WATER, cooling: 1, grainK: 1.35, blisterK: 0.8 },
   M: { name: "Medio", short: "M", color: "#F2D23C", base: 0.987, opt: 103, window: 13, slope: 0.075, wear: 0.0195, cliff: 0.75, water: SLICK_WATER, cooling: 1, grainK: 1.0, blisterK: 1.0 },
   H: { name: "Duro", short: "H", color: "#F2F2F2", base: 0.978, opt: 111, window: 14, slope: 0.068, wear: 0.0140, cliff: 0.77, water: SLICK_WATER, cooling: 1, grainK: 0.75, blisterK: 1.25 },
   I: { name: "Intermedio", short: "I", color: "#3CC35A", base: 1.0, opt: 88, window: 16, slope: 0.035, wear: 0.03, cliff: 0.75,
@@ -119,6 +120,27 @@ export function applyNomination(cs?: readonly string[] | null) {
   WET.si = crossover("M", "I");
   WET.iw = crossover("I", "W");
 }
+
+/**
+ * Más desgaste en seco con la gama de 2027. Pirelli la ha pensado para que haya más degradación y más estrategia: con la
+ * de 2026 la carrera típica era a una parada (~1,35 paradas por piloto, el 64 % de las carreras a una). No hay datos
+ * reales de 2027, así que esto es una INTENCIÓN DE DISEÑO calibrada contra objetivos supuestos: ~1,8-2,0 paradas de
+ * media con la mayoría de carreras a dos, el blando ~20 % más corto, el medio y el duro algo menos, y la relación de
+ * vidas duro/blando como en 2026 (que el duro no vuelva a barrer al medio en las tandas largas).
+ * Multiplica el desgaste de los tres de seco por igual y nada más: el agarre con la goma nueva, la ventana de
+ * temperatura y la pendiente siguen igual, así que la clasificación y la pole no cambian. Los de agua no se tocan (el
+ * intermedio cálido tiene su propio desgaste). Además, el precipicio del blando baja de 0,74 a 0,72.
+ * Medido en diciembre de 2026 (scripts/tandas.ts, 3 carreras en seco por circuito, parrilla por ritmo), de 2026 a 2027:
+ * - paradas por piloto 1,40 → 1,85; carreras a 0/1/2/3+ paradas 3/55/40/1 % → 0/23/69/8 %. A una parada siguen
+ *   Las Vegas (95 %), Yas Marina (81 %), Bakú (71 %) y Monza (55 %): poco abrasivas o frías;
+ * - tandas que acaban en boxes (la «vida» de los datos reales de 2026): blando 16,5 → 13,6 vueltas (−18 %), medio
+ *   20,6 → 17,1 (−17 %), duro 26,3 → 23,6 (−10 %); duro/blando 1,60 → 1,73;
+ * - vueltas hasta el precipicio en un circuito medio a ritmo constante (scripts/vida.ts y tests/neumaticos.test.ts):
+ *   ~28 % menos en los tres (21 / 39 / 55 → 15 / 28 / 40). Es lo que enseña el garaje como «vida».
+ */
+export const DESGASTE_2027 = 1.4;
+/** Desgaste por vuelta de referencia de un compuesto (el de la ficha, con el de 2027 en los de seco). */
+export const baseWear = (c: Compound) => COMPOUNDS[c].wear * (DRY.includes(c) ? DESGASTE_2027 : 1);
 
 export interface Axle {
   tSurf: number;
@@ -366,7 +388,7 @@ export function updateSet(t: TyreSet, env: TyreEnv, dt: number, lapRef: number, 
     const trackHeatW = DRY.includes(t.c) ? clamp(1 + (env.trackT - 34) * 0.013, 0.74, 1.35) : 1;
     const waterW = waterWear(t.c, env.water);
     const axleShare = front ? env.eF : env.eR;
-    const rate = (sp.wear * hidden.wearMult[t.c] * env.abrasiveness * env.carWear * axleShare * Math.pow(env.push, 1.6) * wMult * trackHeatW * waterW) / lapRef;
+    const rate = (baseWear(t.c) * hidden.wearMult[t.c] * env.abrasiveness * env.carWear * axleShare * Math.pow(env.push, 1.6) * wMult * trackHeatW * waterW) / lapRef;
     // con ampollas se arrancan trozos; con graining la banda patina sobre los rollitos y se gasta más
     a.wear = clamp(a.wear + rate * dt * (1 + 0.8 * a.blister + 0.3 * a.grain), 0, 1);
 
