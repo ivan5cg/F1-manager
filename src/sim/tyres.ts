@@ -35,7 +35,7 @@ export interface CompoundSpec {
   cooling: number; // cuánto le enfría el agua
   grainK: number; // tendencia de la goma a rasgarse en frío (los compuestos blandos, más)
   blisterK: number; // tendencia a las ampollas (banda gruesa y de compuesto duro: retiene más el calor)
-  /** Compuesto de la gama de Pirelli que hace este papel en el circuito (C1 … C5); sin él, el genérico. */
+  /** Compuesto de la gama de Pirelli que hace este papel en el circuito (C1 … C6); sin él, el genérico. */
   pirelli?: Pirelli;
 }
 
@@ -60,20 +60,23 @@ export const COMPOUNDS: Record<Compound, CompoundSpec> = {
 };
 
 /**
- * Gama de Pirelli (2026: cinco slicks, del C1, el más duro, al C5; el C6 de 2025 desapareció). Cada circuito lleva
+ * Gama de Pirelli (2027: seis slicks, del C1, el más duro, al C6; en 2026 eran cinco, sin el C6). Cada circuito lleva
  * tres, que hacen de duro, medio y blando (`compuestos` en su JSON). De cada compuesto sale:
- * - el agarre: ~1,2 % por escalón (~0,45 s), algo menos entre C4 y C5 (Pirelli quitó el C6 porque no daba diferencia);
- *   se cuenta frente al blando del circuito, que es con el que está calibrada la pole;
- * - la ventana de temperatura: ~8 °C más baja por escalón. Se corre hacia la del papel genérico: del todo con una
- *   elección dura (Pirelli la lleva donde la pista mete mucha energía, que el modelo de temperatura no ve porque la
- *   mide relativa a la vuelta) y solo en parte con una blanda (pistas de poca energía: un C3 de duro calienta mejor
- *   que un duro genérico en una pista fría);
- * - la tendencia al graining (más en los blandos) y a las ampollas (más en los duros).
+ * - el agarre: ~1,2 % por escalón (~0,45 s), algo menos entre C4 y C5 y menos aún entre C5 y C6 (~0,6 %: el C6 de 2025
+ *   apenas se distinguía del C5 y Pirelli lo quitó en 2026; el de 2027 vuelve como el de más rendimiento a una vuelta,
+ *   pero los valores son una suposición del juego mientras no haya datos reales); se cuenta frente al blando del
+ *   circuito, que es con el que está calibrada la pole, así que la pole no cambia al nominar el C6;
+ * - la ventana de temperatura: ~8 °C más baja por escalón (el C6, ~80 °C, y algo más estrecha). Se corre hacia la del
+ *   papel genérico: del todo con una elección dura (Pirelli la lleva donde la pista mete mucha energía, que el modelo de
+ *   temperatura no ve porque la mide relativa a la vuelta) y solo en parte con una blanda (pistas de poca energía: un C3
+ *   de duro calienta mejor que un duro genérico en una pista fría);
+ * - la tendencia al graining (más en los blandos; el C6, la que más) y a las ampollas (más en los duros).
  * Lo que dura cada papel (desgaste, pendiente y precipicio) es el del blando, el medio y el duro genéricos, escalado
  * por la abrasividad del circuito: Pirelli elige los tres para que funcionen en esa pista, y la abrasividad ya dice lo
  * dura que es (con el desgaste de cada compuesto se contaba dos veces y en las tandas largas el duro barría al medio).
+ * Por eso nominar el C6 no acorta la vida del blando: cambia su agarre, su temperatura y su graining.
  */
-export type Pirelli = "C1" | "C2" | "C3" | "C4" | "C5";
+export type Pirelli = "C1" | "C2" | "C3" | "C4" | "C5" | "C6";
 type RangeSpec = Pick<CompoundSpec, "base" | "opt" | "window" | "grainK" | "blisterK">;
 export const RANGE: Record<Pirelli, RangeSpec> = {
   C1: { base: 0.964, opt: 119, window: 15, grainK: 0.65, blisterK: 1.35 },
@@ -81,9 +84,14 @@ export const RANGE: Record<Pirelli, RangeSpec> = {
   C3: { base: 0.988, opt: 103, window: 13, grainK: 1.0, blisterK: 1.0 },
   C4: { base: 1.0, opt: 95, window: 12, grainK: 1.35, blisterK: 0.8 },
   C5: { base: 1.009, opt: 88, window: 11.5, grainK: 1.6, blisterK: 0.7 },
+  // suposición: +0,6 % sobre el C5 (la mitad de un escalón normal), 8 °C más fría, medio grado más estrecha, un 15 %
+  // más de graining y algo menos de ampollas (banda fina y blanda: suelta el calor antes)
+  C6: { base: 1.015, opt: 80, window: 11, grainK: 1.85, blisterK: 0.6 },
 };
+/** Orden de la gama, del más duro al más blando. */
+export const PIRELLI: readonly Pirelli[] = ["C1", "C2", "C3", "C4", "C5", "C6"];
 /** Cuánto se corre la ventana de temperatura hacia la del papel genérico (0: nada; 1: del todo), con una elección
- * más dura que la genérica (C2-C4) y con una más blanda. */
+ * más dura que la genérica (C2-C4) y con una más blanda (C5-C6). */
 const RANGE_HEAT = { hard: 1, soft: 0.5 };
 const GENERIC: Record<Compound, CompoundSpec> = JSON.parse(JSON.stringify(COMPOUNDS));
 let nominated = "";
@@ -97,8 +105,12 @@ export function applyNomination(cs?: readonly string[] | null) {
   if (key === nominated) return;
   nominated = key;
   for (const c of DRY) Object.assign(COMPOUNDS[c], GENERIC[c], { pirelli: undefined });
-  if (cs && cs.length === 3 && cs.every((x) => x in RANGE)) {
+  // tres compuestos distintos de la gama; se ordenan de duro a blando por si el JSON los trae en otro orden
+  if (cs && cs.length === 3 && cs.every((x) => x in RANGE) && new Set(cs).size === 3) {
+    cs = [...cs].sort((a, b) => PIRELLI.indexOf(a as Pirelli) - PIRELLI.indexOf(b as Pirelli));
     const [h, m, sf] = cs.map((x) => RANGE[x as Pirelli]);
+    // la ventana se corre según el medio: con el C5 de medio (gama C4-C5-C6) sube 7,5 °C (con el C4, 4 °C), y la gama
+    // entera queda ~3,5 °C más fría que la C3-C4-C5 (el blando, en 87,5 °C frente a 92 °C): es para pistas de poca energía
     const shift = (m.opt > GENERIC.M.opt ? RANGE_HEAT.hard : RANGE_HEAT.soft) * (GENERIC.M.opt - m.opt);
     ([["H", h, cs[0]], ["M", m, cs[1]], ["S", sf, cs[2]]] as const).forEach(([role, r, id]) => {
       Object.assign(COMPOUNDS[role], { ...r, base: r.base / sf.base, opt: r.opt + shift, pirelli: id as Pirelli });

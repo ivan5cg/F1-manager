@@ -281,6 +281,8 @@ Todo es determinista a partir de la semilla de la temporada.
 
 **Neumáticos** (`src/sim/tyres.ts`). Duro, medio, blando, intermedio y lluvia. Por eje: temperatura de carcasa y de superficie, ventana de cada compuesto, desgaste con precipicio, graining y ampollas.
 
+- **Gama de Pirelli de 2027** (sustituye a la de 2026): seis slicks, del C1 (el más duro) al C6. Cada circuito lleva tres (`compuestos` en su JSON), que hacen de duro, medio y blando. Entre compuestos hay ~1,2 % de agarre por escalón, algo menos entre C4 y C5 y ~0,6 % entre C5 y C6; cada escalón más blando trabaja ~8 °C más frío, se rasga más y hace menos ampollas. El C6 es el de más rendimiento a una vuelta: óptima de ~80 °C, ventana algo más estrecha, el que más graining tiene. Es la alternativa al C5 en los fines de semana de blandos: en el juego lo llevan de blando (C4-C5-C6) Mónaco, Bakú y Las Vegas (urbanos de abrasividad 0,6-0,75) y Singapur y Hungaroring (0,9, lentos y de poca energía: el urbano más lento y el permanente con más carga). Montreal (0,72) sería candidato, pero sus rectas y frenadas cargan mucho el tren trasero y se queda con C3-C4-C5. Los valores del C6 y estas nominaciones son una suposición del juego hasta que Pirelli publique las suyas. El agarre se cuenta frente al blando del circuito, así que la pole no cambia por llevar el C6; lo que dura cada papel (desgaste y precipicio) es el del blando, medio y duro genéricos, escalado por la abrasividad.
+
 - **Graining:** la goma de la banda, demasiado fría para lo que se le pide, desliza en vez de agarrar y se rasga en rollitos. Hace falta frío y deslizamiento a la vez: pista verde (sin goma: viernes, o tras la lluvia; en carrera también se engoma vuelta a vuelta), aire sucio que hace deslizar el tren delantero, apretar con el neumático aún frío o un piloto brusco. Los blandos se rasgan más; los duros, al costarles llegar a temperatura, lo sufren más en frío. Se limpia sola cuando la banda trabaja caliente y con carga, antes en un asfalto abrasivo, pero esa goma ya no vuelve: cuesta banda. Si es por frío, ir más despacio lo empeora; hay que meterle temperatura.
 - **Ampollas:** la banda se calienta por dentro más deprisa de lo que suelta el calor y se forman bolsas de gas que arrancan trozos. Mandan la temperatura de la banda en los picos de energía (curvas largas, tracción, bloqueos) con la carcasa ya caliente. Son permanentes, quitan agarre y aceleran el desgaste; los duros (banda gruesa) son los más propensos si se pasan de temperatura.
 - **Nadie lo ve directamente.** El piloto nota el graining (con más o menos acierto según lo fino que sea) y las ampollas cuando ya vibran; la telemetría avisa de que la banda va pasada de temperatura (riesgo de ampollas). Lo que hay de verdad se ve al quitar el juego. `npx tsx scripts/neumaticos.ts <circuito>` resume graining y ampollas de un fin de semana. Entre compuestos hay ~1 s por vuelta con neumático nuevo en un circuito como Silverstone. Asignación real de juegos: 13 de seco (8 blandos, 3 medios, 2 duros), 4 intermedios y 3 de lluvia; en sprint, 12 de seco (6/4/2), 6 intermedios y 3 de lluvia. Tras cada libre se devuelven los más gastados. En carrera en seco hay que usar dos compuestos. Los juegos usados conservan su desgaste.
@@ -690,9 +692,11 @@ volumen general, de motores, de ambiente y de radio, y las voces de la radio y d
 
 ```bash
 npm test             # tipos (tsc) y todos los tests: ~3 min con 4 núcleos
-npm run test:rapido  # solo los rápidos (~1 s)
+npm run test:rapido  # solo los rápidos (unidad y neumáticos, ~1 s)
 ```
 
+- `tests/neumaticos.test.ts`: la gama de 2027 (el C6 frente al C5 y el orden de toda la gama) y la nominación de los
+  circuitos (tres compuestos seguidos; el C6 solo en pistas poco abrasivas).
 - `tests/unidad.test.ts`: que la simulación es determinista, el túnel de viento (paquetes malos, reparto, reserva,
   medida), el programa de libres con paquete y el orden de los coches de 2026.
 - `tests/banco-*.test.ts` (en paralelo): dos carreras en seco por circuito en Mónaco, Monza, Hungaroring,
