@@ -3050,7 +3050,8 @@ function buildWorld() {
   U.uRunAcc.value.setHex(vis.runoff.accent ?? vis.runoff.color);
   U.uRunPat.value = vis.runoff.pattern ?? 0;
   const urbanStyle = vis.urban || "mediterraneo";
-  const dsmFlat = urbanStyle === "bahia" || urbanStyle === "neones";
+  // el DSM de Singapur y Las Vegas mide las torres: se aplana. Con un DTM de suelo desnudo («suelo»: "dtm") no hace falta
+  const dsmFlat = (urbanStyle === "bahia" || urbanStyle === "neones") && T.env?.en?.suelo !== "dtm";
   const ramp = (s) => pitRamp(s);
   const hasRealPit = !street && !!(T.env?.pitPts && T.env.pitPts.length >= 6);
   // Cuando hay polilínea real de pit-lane (OSM), la zona de garajes y paddock queda estrictamente en el tramo recto
