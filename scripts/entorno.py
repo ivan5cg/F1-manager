@@ -540,13 +540,18 @@ def fetch_overture(cid, s, w, n, e):
     return path
 
 
+def gers_id(feature):
+    """Id GERS del edificio: en el GeoJSON del CLI va en la raíz de la «feature», no en «properties»."""
+    return str(feature.get("id") or (feature.get("properties") or {}).get("id") or "")
+
+
 def hash01(txt):
     """Número estable en [0, 1) a partir de un texto (el id GERS de Overture): misma entrada, mismo resultado."""
     import zlib
     return (zlib.crc32(txt.encode("utf8")) & 0xFFFFFFFF) / 4294967296.0
 
 
-def altura_edificio(props):
+def altura_edificio(props, gid):
     """Altura en metros: «height» medida, si no «num_floors» × 3,3 m, si no la de su clase con variación estable."""
     hgt = props.get("height")
     if hgt is not None and float(hgt) > 2:
@@ -555,7 +560,7 @@ def altura_edificio(props):
     if nf is not None and float(nf) > 0:
         return float(nf) * 3.3
     lo, hi = ALTURA_CLASE.get(props.get("class") or "", (12, 12))
-    var = hash01(str(props.get("id") or ""))
+    var = hash01(gid)
     if lo == hi:
         return lo * (0.85 + 0.3 * var)
     return lo + (hi - lo) * var
@@ -587,6 +592,7 @@ def extract_overture_buildings(cid, geojson_path, pts, pit_side, pit_ent, pit_sa
 
     for f in gj.get("features", []):
         geom, props = f.get("geometry") or {}, f.get("properties") or {}
+        gid = gers_id(f)
         if props.get("is_underground"):
             fuera("subterráneo"); continue
         if (props.get("class") or "") in CLASES_FUERA:
@@ -639,9 +645,9 @@ def extract_overture_buildings(cid, geojson_path, pts, pit_side, pit_ent, pit_sa
             fuera("boxes"); continue
         if any((ctr[0] - gx) ** 2 + (ctr[1] - gy) ** 2 < (gr + rad) ** 2 for gx, gy, gr in gclear):
             fuera("grada"); continue
-        h = min(max(altura_edificio(props), 3.0), 320.0)
+        h = min(max(altura_edificio(props, gid), 3.0), 320.0)
         ang = math.atan2(float(u[1]), float(u[0]))
-        out.append((dist_tr, str(props.get("id") or ""), [
+        out.append((dist_tr, gid, [
             round(float(ctr[0]), 1), round(float(ctr[1]), 1), round(w, 1), round(d, 1), round(h, 1), round(ang, 3),
         ]))
     # los más cercanos a la pista primero (desempate estable por id GERS)
@@ -654,7 +660,7 @@ def extract_overture_buildings(cid, geojson_path, pts, pit_side, pit_ent, pit_sa
     fuentes = {}
     for f in gj.get("features", []):
         props = f.get("properties") or {}
-        if str(props.get("id") or "") in ids:
+        if gers_id(f) in ids:
             for s in props.get("sources") or []:
                 k = f"{s.get('dataset')} ({s.get('license')})"
                 fuentes[k] = fuentes.get(k, 0) + 1
