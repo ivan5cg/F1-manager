@@ -6,7 +6,7 @@ import { knowledgeTable, longRunsPanel, weekendLongRuns, setPills } from "./hubs
 import { runToEnd } from "./simulate";
 import { Weekend } from "../sim/weekend";
 import { Session, Car, RaceEvent, SESSION_NAMES, SessionKind, isRaceKind, isQualiKind, PUSH_NAMES, ENGINE_NAMES, ERS_NAMES, SOC_MAX, fmtMinSec, GRAIN_WORDS, PIT_MODE_NAMES, RISK_NAMES } from "../sim/session";
-import { COMPOUNDS, Compound, DRY, ALL, setWear, TyreSet, WET, trackGrip } from "../sim/tyres";
+import { COMPOUNDS, Compound, DRY, ALL, setWear, TyreSet, WET, trackGrip, compoundTag } from "../sim/tyres";
 import { rainAt, forecast, RadarFrame, windNow } from "../sim/weather";
 import { renderField, colorize, terrain, RADAR_STEPS, fmtHour } from "./radar";
 import { helmetSvg, reducedMotion, lightAt, skyIcon, driverFlag } from "./visual";
@@ -1798,7 +1798,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     if (c.loc === "out") return `<span class="dim">Fuera de carrera</span>`;
     if (c.loc === "fin") return `<span class="dim">En meta</span>`;
     if (c.pitRequest) { const set = c.e.sets.find((x) => x.id === c.pitRequest); return set ? `<span class="yellow">Box esta vuelta →</span> ${tyreHtml(set.c)}` : ""; }
-    if (c.tyres && !DRY.includes(c.tyres.c)) return `<span class="dim">Con ${COMPOUNDS[c.tyres.c].name.toLowerCase()}: parada según la pista</span>`;
+    if (c.tyres && !DRY.includes(c.tyres.c)) return `<span class="dim">Con ${COMPOUNDS[c.tyres.c].name.toLowerCase()}${COMPOUNDS[c.tyres.c].variante ? ` ${COMPOUNDS[c.tyres.c].variante}` : ""}: parada según la pista</span>`;
     const rest = c.plan.stints.slice(c.stops);
     if (rest.length < 2) return `<span class="dim">Plan: hasta el final sin parar</span>`;
     const inLaps = rest[0].endLap - sess.lapsDone(c) - 1;
@@ -2118,7 +2118,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     const btn = (g: (typeof groups)[number]) => {
       const sel = g.sets.find((s) => s.id === selected);
       const s = sel ?? g.sets[0];
-      return `<button data-set="${s.id}" class="${sel ? "on" : ""}">${tyreHtml(g.c, true)}<span>${COMPOUNDS[g.c].name}${COMPOUNDS[g.c].pirelli ? ` <small class="dim">${COMPOUNDS[g.c].pirelli}</small>` : ""}</span><span class="dim">${setLabel(s)}</span>${g.sets.length > 1 ? `<span class="cnt">×${g.sets.length}</span>` : ""}<i class="lifebar"><i style="width:${lifeLeft(s)}%;background:${wearColor(s)}"></i></i></button>`;
+      return `<button data-set="${s.id}" class="${sel ? "on" : ""}">${tyreHtml(g.c, true)}<span>${COMPOUNDS[g.c].name}${compoundTag(g.c) ? ` <small class="dim">${compoundTag(g.c)}</small>` : ""}</span><span class="dim">${setLabel(s)}</span>${g.sets.length > 1 ? `<span class="cnt">×${g.sets.length}</span>` : ""}<i class="lifebar"><i style="width:${lifeLeft(s)}%;background:${wearColor(s)}"></i></i></button>`;
     };
     const fold = !wetNow();
     const main = groups.filter((g) => !fold || DRY.includes(g.c) || g.sets.some((s) => s.id === selected));

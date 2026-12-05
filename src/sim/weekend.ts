@@ -149,7 +149,7 @@ export const horarioFor = (def: any, sprint: boolean) => {
 };
 
 export function newWeekend(round: number, def: any, teams: TeamDef[], seed: number): WeekendState {
-  applyNomination(def.compuestos);
+  applyNomination(def.compuestos, def.intermedio);
   const rng = new Rng(seed);
   const sprint = def.formato === "sprint";
   const hr = rng.fork();
@@ -176,7 +176,7 @@ export function newWeekend(round: number, def: any, teams: TeamDef[], seed: numb
 export class Weekend {
   /** opts.setups = false: todos con el coche de referencia, sin reglajes (para comparar en los scripts). */
   constructor(public st: WeekendState, public track: Track, public teams: TeamDef[], public playerTeam: string, public opts: { setups?: boolean } = {}) {
-    applyNomination(track.def.compuestos);
+    applyNomination(track.def.compuestos, track.def.intermedio);
     // fines de semana de antes de los reglajes (o recién creados): se crean aquí, con su propio azar
     if (opts.setups !== false && !st.setup) st.setup = newSetupState(track, teams, st.seed);
   }

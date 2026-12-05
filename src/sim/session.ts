@@ -824,7 +824,7 @@ export class Session {
     this.era = opt.era ?? ERA_2026;
     this.kind = opt.kind;
     this.track = opt.track;
-    applyNomination(this.track.def.compuestos);
+    applyNomination(this.track.def.compuestos, this.track.def.intermedio);
     this.N = this.track.ms.length;
     this.rng = new Rng(opt.seed);
     this.moodS = ((opt.seed ^ 0x5bd1e995) >>> 0) || 1;

@@ -14,7 +14,7 @@
   "cl": 1.05,
   "cd": 1.0
  },
- "abrasividad": 1.15, "compuestos": ["C2", "C3", "C4"], "compuestosFuente": "Pirelli 2026: duro, medio, blando",
+ "abrasividad": 1.15, "compuestos": ["C2", "C3", "C4"], "compuestosFuente": "Pirelli 2026: duro, medio, blando", "intermedio": "calido", "intermedioFuente": "Pirelli 2027, suposición del juego: el intermedio cálido donde la máxima media del fin de semana llega a 28 °C",
  "boxes": {"lado":"derecha","entrada": 420,
   "salida": 280,
   "perdida": 26.5,

@@ -37,6 +37,10 @@ export interface CompoundSpec {
   blisterK: number; // tendencia a las ampollas (banda gruesa y de compuesto duro: retiene más el calor)
   /** Compuesto de la gama de Pirelli que hace este papel en el circuito (C1 … C6); sin él, el genérico. */
   pirelli?: Pirelli;
+  /** Intermedio: la especificación que ha traído Pirelli este fin de semana (ver INTERMEDIOS). */
+  variante?: string;
+  /** Cuánto más se gasta un neumático de agua en pista casi seca, recalentado (ver waterWear). */
+  overheat?: number;
 }
 
 // Agarre según el agua en la trazada (mm). Calibrado con las referencias de Pirelli: el
@@ -54,10 +58,12 @@ export const COMPOUNDS: Record<Compound, CompoundSpec> = {
   S: { name: "Blando", short: "S", color: "#E8452C", base: 1.0, opt: 95, window: 12, slope: 0.068, wear: 0.0275, cliff: 0.72, water: SLICK_WATER, cooling: 1, grainK: 1.35, blisterK: 0.8 },
   M: { name: "Medio", short: "M", color: "#F2D23C", base: 0.987, opt: 103, window: 13, slope: 0.075, wear: 0.0195, cliff: 0.75, water: SLICK_WATER, cooling: 1, grainK: 1.0, blisterK: 1.0 },
   H: { name: "Duro", short: "H", color: "#F2F2F2", base: 0.978, opt: 111, window: 14, slope: 0.068, wear: 0.0140, cliff: 0.77, water: SLICK_WATER, cooling: 1, grainK: 0.75, blisterK: 1.25 },
+  // el intermedio «fresco» de 2027 (el de siempre): ver INTERMEDIOS para el «cálido»
   I: { name: "Intermedio", short: "I", color: "#3CC35A", base: 1.0, opt: 88, window: 16, slope: 0.035, wear: 0.03, cliff: 0.75,
-    water: [[0, 0.875], [0.1, 0.835], [0.2, 0.8], [0.35, 0.77], [0.5, 0.748], [0.8, 0.718], [1.2, 0.675], [1.8, 0.605], [2.5, 0.535], [3, 0.485]], cooling: 0.55, grainK: 1.1, blisterK: 1.1 },
+    water: [[0, 0.875], [0.1, 0.835], [0.2, 0.8], [0.35, 0.77], [0.5, 0.748], [0.8, 0.718], [1.2, 0.675], [1.8, 0.605], [2.5, 0.535], [3, 0.485]], cooling: 0.55, grainK: 1.1, blisterK: 1.1,
+    variante: "fresco", overheat: 2.8 },
   W: { name: "Lluvia", short: "W", color: "#3A7BE8", base: 1.0, opt: 80, window: 18, slope: 0.03, wear: 0.026, cliff: 0.78,
-    water: [[0, 0.79], [0.3, 0.755], [0.6, 0.725], [1, 0.695], [1.5, 0.667], [2, 0.638], [2.5, 0.605], [3, 0.575]], cooling: 0.35, grainK: 0.7, blisterK: 1.2 },
+    water: [[0, 0.79], [0.3, 0.755], [0.6, 0.725], [1, 0.695], [1.5, 0.667], [2, 0.638], [2.5, 0.605], [3, 0.575]], cooling: 0.35, grainK: 0.7, blisterK: 1.2, overheat: 4.5 },
 };
 
 /**
@@ -98,13 +104,41 @@ const GENERIC: Record<Compound, CompoundSpec> = JSON.parse(JSON.stringify(COMPOU
 let nominated = "";
 
 /**
- * Pone en duro, medio y blando los tres compuestos del circuito (de duro a blando, p. ej. ["C1","C2","C3"]). Sin
- * ellos, los genéricos. Se llama al montar el fin de semana y cada sesión (solo hay un circuito a la vez).
+ * Los dos intermedios de 2027. Pirelli lleva uno u otro según las condiciones previstas, igual que nomina los tres
+ * slicks (nunca los dos a la vez), y en el juego va en el JSON del circuito (`intermedio`; sin él, el fresco). Es un
+ * dato del circuito y no de la temperatura de cada fin de semana porque Pirelli decide con semanas de antelación, con
+ * el clima de esa pista en esa fecha, no con la previsión del jueves.
+ * - fresco (el de siempre, el que se lleva por defecto): condiciones húmedas y frías;
+ * - cálido (SUPOSICIÓN del juego, a falta de datos de la homologación): óptima ~8 °C más alta (96 °C) para que no se
+ *   pase de temperatura con calor, ~30 % menos desgaste, menos tendencia a deshacerse cuando la pista se seca y, como
+ *   la banda es más dura y evacúa peor, algo menos de agarre con mucha agua (~0,3 % con 0,8 mm, ~2,5 % con 3 mm, y
+ *   más fría por el agua: el de lluvia compensa antes, con ~0,85 mm en vez de ~1 mm). Con poca agua agarra igual que el fresco a su temperatura.
+ * Se lleva el cálido donde la máxima media del fin de semana es de 28 °C o más (`clima.maxima` del circuito).
  */
-export function applyNomination(cs?: readonly string[] | null) {
-  const key = cs?.join(",") ?? "";
+export type Intermedio = "fresco" | "calido";
+export const INTERMEDIOS: Record<Intermedio, Partial<CompoundSpec>> = {
+  fresco: {},
+  calido: {
+    variante: "cálido", opt: 96, wear: 0.021, overheat: 1.8, grainK: 0.95,
+    water: [[0, 0.875], [0.1, 0.835], [0.2, 0.8], [0.35, 0.769], [0.5, 0.747], [0.8, 0.716], [1.2, 0.67], [1.8, 0.597], [2.5, 0.525], [3, 0.473]],
+  },
+};
+/** Máxima media (°C) a partir de la cual Pirelli lleva el intermedio cálido. */
+export const INTERMEDIO_CALIDO_T = 28;
+export const intermedioFor = (maxima: number): Intermedio => (maxima >= INTERMEDIO_CALIDO_T ? "calido" : "fresco");
+
+/**
+ * Pone en duro, medio y blando los tres compuestos del circuito (de duro a blando, p. ej. ["C1","C2","C3"]) y el
+ * intermedio que lleva ese fin de semana. Sin ellos, los genéricos y el fresco. Se llama al montar el fin de semana y
+ * cada sesión (solo hay un circuito a la vez). El intermedio sigue siendo «I»: la estrategia y las partidas guardadas
+ * no cambian, solo su ficha.
+ */
+export function applyNomination(cs?: readonly string[] | null, inter?: string | null) {
+  const it: Intermedio = inter === "calido" ? "calido" : "fresco";
+  const key = `${cs?.join(",") ?? ""}|${it}`;
   if (key === nominated) return;
   nominated = key;
+  Object.assign(COMPOUNDS.I, GENERIC.I, INTERMEDIOS[it]);
   for (const c of DRY) Object.assign(COMPOUNDS[c], GENERIC[c], { pirelli: undefined });
   // tres compuestos distintos de la gama; se ordenan de duro a blando por si el JSON los trae en otro orden
   if (cs && cs.length === 3 && cs.every((x) => x in RANGE) && new Set(cs).size === 3) {
@@ -141,6 +175,9 @@ export function applyNomination(cs?: readonly string[] | null) {
 export const DESGASTE_2027 = 1.4;
 /** Desgaste por vuelta de referencia de un compuesto (el de la ficha, con el de 2027 en los de seco). */
 export const baseWear = (c: Compound) => COMPOUNDS[c].wear * (DRY.includes(c) ? DESGASTE_2027 : 1);
+
+/** Lo que se enseña junto al nombre: el compuesto de Pirelli de un slick (C1 … C6) o la especificación del intermedio. */
+export const compoundTag = (c: Compound): string | undefined => COMPOUNDS[c].pirelli ?? COMPOUNDS[c].variante;
 
 export interface Axle {
   tSurf: number;
@@ -233,8 +270,8 @@ export function setGrip(t: TyreSet, water: number): number {
  * recalientan y se deshacen (el intermedio por debajo de ~0,3 mm, el de lluvia por debajo de ~0,7 mm). */
 export function waterWear(c: Compound, water: number): number {
   let w = 1 - 0.65 * Math.min(1, water / 0.8);
-  if (c === "I") w *= 1 + (2.8 * Math.max(0, 0.3 - water)) / 0.3;
-  if (c === "W") w *= 1 + (4.5 * Math.max(0, 0.7 - water)) / 0.7;
+  if (c === "I") w *= 1 + ((COMPOUNDS.I.overheat ?? 2.8) * Math.max(0, 0.3 - water)) / 0.3;
+  if (c === "W") w *= 1 + ((COMPOUNDS.W.overheat ?? 4.5) * Math.max(0, 0.7 - water)) / 0.7;
   return w;
 }
 

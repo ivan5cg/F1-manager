@@ -36,6 +36,7 @@ Cuando algo se termine, quítalo de aquí y anótalo en el plan correspondiente.
 La gama de 2027 está hecha con suposiciones, a falta de la homologación. Cuando haya datos:
 - [ ] **Nominaciones reales de 2027**: hoy cada circuito lleva la terna de 2026, salvo el C6 de blando (C4-C5-C6) en Mónaco, Bakú, Las Vegas, Singapur y Hungaroring.
 - [ ] **Valores del C6** (agarre, ventana, graining) con las primeras carreras.
+- [ ] **Intermedio cálido**: sus valores (óptima, desgaste, agarre con mucha agua) y qué circuitos lo llevan (hoy, donde la máxima media llega a 28 °C).
 - [ ] **Recalibrar `DESGASTE_2027`** con las paradas y las tandas reales de 2027 (hoy, objetivo de diseño: ~1,85 paradas). Con ellas, volver a poner en `scripts/realismo.ts` un rango de paradas medido.
 
 ## Opcional (no bloquea nada)

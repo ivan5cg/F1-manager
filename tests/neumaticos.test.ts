@@ -1,9 +1,12 @@
-// Tests rápidos del modelo de neumáticos: la gama de Pirelli de 2027 (C1 a C6), la nominación de cada circuito y el
-// desgaste de 2027.
+// Tests rápidos del modelo de neumáticos: la gama de Pirelli de 2027 (C1 a C6), la nominación de cada circuito, el
+// desgaste de 2027 y los dos intermedios.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "fs";
-import { COMPOUNDS, RANGE, PIRELLI, DRY, DESGASTE_2027, applyNomination, baseWear, newSet, setWear, updateSet } from "../src/sim/tyres";
+import {
+  COMPOUNDS, RANGE, PIRELLI, DRY, DESGASTE_2027, WET, INTERMEDIO_CALIDO_T, applyNomination, baseWear, compoundTag, newSet, setWear,
+  steadyGrip, updateSet, waterGrip, waterWear,
+} from "../src/sim/tyres";
 
 const DEFS = readdirSync("data/circuitos").filter((f) => f.endsWith(".json")).map((f) => JSON.parse(readFileSync(`data/circuitos/${f}`, "utf8")));
 
@@ -108,3 +111,52 @@ test("desgaste de 2027: vidas hasta el precipicio en un circuito medio (C2-C4, a
     applyNomination(null);
   }
 });
+
+test("intermedios: Pirelli lleva el fresco o el cálido; el cálido trabaja más caliente, dura más y con mucha agua agarra menos", () => {
+  try {
+    applyNomination(["C2", "C3", "C4"]);
+    const f = { ...COMPOUNDS.I, si: WET.si, iw: WET.iw, dryWear: waterWear("I", 0.05) };
+    assert.equal(compoundTag("I"), "fresco");
+    applyNomination(["C2", "C3", "C4"], "calido");
+    const c = COMPOUNDS.I;
+    assert.equal(compoundTag("I"), "cálido");
+    assert.equal(c.name, f.name, "sigue siendo el intermedio («I»): ni la estrategia ni las partidas cambian");
+    assert.ok(c.opt >= 94 && c.opt <= 98, `óptima ${c.opt} °C`);
+    assert.ok(Math.abs(c.wear / f.wear - 0.7) < 0.03, `desgaste ×${(c.wear / f.wear).toFixed(2)}`);
+    // con poca agua, igual; con mucha, menos
+    assert.equal(waterGrip("I", 0.2), interpFresco(f.water, 0.2));
+    assert.ok(waterGrip("I", 2) < interpFresco(f.water, 2) * 0.99, "con 2 mm agarra menos");
+    // se recalienta menos en una pista que se seca
+    assert.ok(waterWear("I", 0.05) < f.dryWear, "menos desgaste en pista casi seca");
+    // los cruces se recalculan: el de lluvia compensa antes; el paso de slicks a intermedios, casi igual
+    assert.ok(WET.iw < f.iw - 0.1 && WET.iw > 0.7, `intermedio → lluvia con ${WET.iw.toFixed(2)} mm (fresco: ${f.iw.toFixed(2)})`);
+    assert.ok(Math.abs(WET.si - f.si) < 0.03, `slick → intermedio con ${WET.si.toFixed(3)} mm (fresco: ${f.si.toFixed(3)})`);
+    // con calor y poca agua no pierde nada frente al fresco
+    applyNomination(["C2", "C3", "C4"]);
+    const hotF = steadyGrip("I", 0.2, 45);
+    applyNomination(["C2", "C3", "C4"], "calido");
+    assert.ok(steadyGrip("I", 0.2, 45) >= hotF, "con calor, al menos igual");
+    // y se vuelve al fresco sin arrastrar nada
+    applyNomination(["C2", "C3", "C4"], "fresco");
+    assert.equal(COMPOUNDS.I.opt, f.opt);
+    assert.equal(COMPOUNDS.I.wear, f.wear);
+    assert.equal(WET.iw, f.iw);
+  } finally {
+    applyNomination(null);
+  }
+});
+
+test("intermedio de cada circuito: el cálido donde la máxima media llega a 28 °C; si no, el fresco (sin campo)", () => {
+  const warm: string[] = [];
+  for (const d of DEFS) {
+    if (d.intermedio !== undefined) assert.equal(d.intermedio, "calido", d.id);
+    assert.equal(d.intermedio === "calido", d.clima.maxima >= INTERMEDIO_CALIDO_T, `${d.id}: máxima ${d.clima.maxima} °C`);
+    if (d.intermedio) warm.push(d.id);
+  }
+  assert.deepEqual(warm.sort(), ["bahrein", "hungaroring", "lusail", "miami", "sepang", "singapur"]);
+});
+
+function interpFresco(pts: readonly (readonly [number, number])[], x: number) {
+  for (let i = 1; i < pts.length; i++) if (x <= pts[i][0]) { const [x0, y0] = pts[i - 1], [x1, y1] = pts[i]; return y0 + ((y1 - y0) * (x - x0)) / (x1 - x0); }
+  return pts[pts.length - 1][1];
+}

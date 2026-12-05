@@ -4,7 +4,7 @@ import type { SeasonState } from "../../sim/season";
 import { Weekend, WeekendState } from "../../sim/weekend";
 import { puPenalty } from "../../sim/powerunit";
 import { SESSION_NAMES, SessionKind, isRaceKind, isQualiKind, Car, Session, LongRun, TeamDef, DriverDef } from "../../sim/session";
-import { COMPOUNDS, DRY, ALL, setWear, Compound, TyreSet } from "../../sim/tyres";
+import { COMPOUNDS, DRY, ALL, setWear, Compound, TyreSet, compoundTag } from "../../sim/tyres";
 import { stintProfile } from "../../sim/strategy";
 import { setupEstimate, carSetup, proposedSetup, WET_SHIFT, SETUP_MIN, SETUP_MAX, type Setup } from "../../sim/setup";
 import { msTimeAtGrip, type Track } from "../../sim/track";
@@ -38,7 +38,7 @@ export function knowledgeTable(st: WeekendState, track: Track, team: TeamDef, dr
     const deg = (p.dt[10] - p.dt[2]) / 8;
     const n = k.noise[c];
     const meas = k.measured[c];
-    return `<tr><td>${tyreHtml(c)} ${COMPOUNDS[c].name}${COMPOUNDS[c].pirelli ? ` <span class="dim">${COMPOUNDS[c].pirelli}</span>` : ""}</td><td class="mono">${pace >= 0 ? "+" : ""}${pace.toFixed(2)} s</td><td class="mono">+${deg.toFixed(2)} s</td><td class="mono">${life < 0 ? "60+" : `${Math.round(life * (1 - n))}–${Math.round(life * (1 + n))}`}</td><td class="mono ${n < 0.05 ? "green" : n > 0.12 ? "redt" : ""}">±${Math.round(n * 100)} %${meas ? " 📊" : ""}</td></tr>`;
+    return `<tr><td>${tyreHtml(c)} ${COMPOUNDS[c].name}${compoundTag(c) ? ` <span class="dim">${compoundTag(c)}</span>` : ""}</td><td class="mono">${pace >= 0 ? "+" : ""}${pace.toFixed(2)} s</td><td class="mono">+${deg.toFixed(2)} s</td><td class="mono">${life < 0 ? "60+" : `${Math.round(life * (1 - n))}–${Math.round(life * (1 + n))}`}</td><td class="mono ${n < 0.05 ? "green" : n > 0.12 ? "redt" : ""}">±${Math.round(n * 100)} %${meas ? " 📊" : ""}</td></tr>`;
   }).join("");
   return `<table class="tv"><tr><th>Compuesto</th><th>Nuevo</th><th>Pierde/v</th><th>Vida (v)</th><th>Error</th></tr>${rows}</table>
     <div class="small dim" style="padding:6px 10px">Cada tanda larga en libres mide el desgaste real y reduce el error (📊 = ya medido). El desgaste puede salir mayor o menor de lo previsto.</div>`;
@@ -92,7 +92,9 @@ export function nextSteps(wk: Weekend, team: TeamDef, mine: { id: number; d: Dri
   if (ol && ol.rain >= 0.4) {
     const pct = Math.round(ol.rain * 100);
     const what = next.startsWith("FP") ? "las tandas en seco pueden quedarse sin hacer: aprovecha los ratos secos" : isQualiKind(next) ? "conviene marcar tiempo pronto, por si empeora" : "en la parrilla verás con qué neumático recomienda salir el equipo";
-    out.push(`Tu meteorólogo da un <b>${pct} %</b> de lluvia en ${nameLow}: ${what}.`);
+    // el intermedio que ha traído Pirelli: el cálido dura más, pero con mucha agua agarra menos (el de lluvia compensa antes)
+    const inter = COMPOUNDS.I.variante === "cálido" ? " Pirelli ha traído el <b>intermedio cálido</b>: dura más y aguanta mejor una pista que se seca, pero con mucha agua agarra menos." : "";
+    out.push(`Tu meteorólogo da un <b>${pct} %</b> de lluvia en ${nameLow}: ${what}.${inter}`);
   }
   const k = st.knowledge[team.id];
   const fresh = (c: Compound) => Math.min(...mine.map((e) => e.sets.filter((x) => x.c === c && x.laps === 0 && !x.returned).length));
