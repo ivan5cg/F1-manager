@@ -11,7 +11,10 @@ Cuando algo se termine, quítalo de aquí y anótalo en el plan correspondiente.
 
 ## 3D · Relieve DTM (`PLAN-OVERTURE-DTM.md`, sección 3)
 
-- [ ] **DTM del resto de circuitos** con fuente abierta: Barcelona y Madrid (CNIG), Silverstone (DEFRA), Spa (Valonia), Nürburgring (NRW/BKG), Monza, Imola y Mugello (INGV o regionales), Spielberg (BEV), Suzuka y Fuji (GSI), Melbourne (ELVIS), Montreal (NRCan HRDEM), Interlagos (GeoSampa) y Mónaco (IGN Francia, comprobar cobertura). Basta con dejar `dtm-<id>.tif` en la caché o añadir su descarga a `scripts/dtm.py`. Sus portales no son accesibles desde el entorno de la nube. Zandvoort, Austin, Miami y Las Vegas ya están hechos.
+- [ ] **DTM de los circuitos que faltan** (13 hechos, ver el plan):
+      - Silverstone: la descarga de DEFRA ya está en `scripts/dtm.py`, pero su WCS devuelve 429 desde la nube. Reintentar más tarde o desde otra red.
+      - Fuji: la fuente GSI ya está; falta `osm-148622740.xml` en la caché (`api.openstreetmap.org` no está permitido en la nube).
+      - Spa (Valonia, sin WCS), Nürburgring (Renania-Palatinado), Melbourne (ELVIS, 403 del WAF) e Interlagos (GeoSampa, reto antibots): basta con dejar `dtm-<id>.tif` en la caché, con su `.json` al lado.
 
 ## Simulación · anchos de pista (`docs/PLAN-LATERAL.md`)
 
