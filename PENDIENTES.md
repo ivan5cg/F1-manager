@@ -18,7 +18,30 @@ Cuando algo se termine, quítalo de aquí y anótalo en el plan correspondiente.
 
 ## Simulación · anchos de pista (`docs/PLAN-LATERAL.md`)
 
-- [ ] **Anchos reales** de Bakú, Las Vegas, Lusail, Madrid, Miami, Mónaco y Singapur (`scripts/anchos_osm.py`).
+- [ ] **Anchos reales** de Miami y Lusail (`scripts/anchos_osm.py`). Bakú, Las Vegas, Madrid, Mónaco y Singapur ya tienen `"ancho"` de OpenStreetMap.
+      Desde la nube no se llega a Overpass (corta la conexión): hacerlo desde el PC (ver «Para hacer desde el PC»).
+
+## Para hacer desde el PC
+
+Tareas que piden una red sin el proxy de la nube. Necesitan Python 3 con `numpy`, y para el DTM también `rasterio`, `pyproj` y `pillow`.
+Usa una carpeta de caché cualquiera fuera del repo (aquí, `/tmp/cache`).
+
+- [ ] **Anchos de Miami y Lusail** (Overpass):
+      ```
+      python3 scripts/anchos_osm.py /tmp/cache miami lusail
+      npm run check && npm test
+      ```
+      Cambia `"ancho"` y `"anchoFuente"` de `data/circuitos/miami.json` y `lusail.json`. Mueve resultados de la simulación en esos dos circuitos: dilo en el commit.
+- [ ] **DTM de Fuji** (falta el trazado de OpenStreetMap en la caché):
+      ```
+      curl -A "muro-de-boxes/1.0" -o /tmp/cache/osm-148622740.xml https://api.openstreetmap.org/api/0.6/way/148622740/full
+      python3 scripts/dtm.py /tmp/cache fuji
+      python3 scripts/relieve.py /tmp/cache fuji
+      python3 scripts/entorno.py /tmp/cache fuji --solo-relieve
+      ```
+- [ ] **DTM de Silverstone** (el WCS de DEFRA da 429 desde la nube): lo mismo con `silverstone`, sin el `curl`.
+      Después de los dos DTM: licencias en `public/assets/LICENCIA-OVERTURE-DTM.txt` (DEFRA, OGL v3.0; GSI ya está),
+      `npm run check`, `npm test` y `npm run build`.
 
 ## Mejoras de carrera (`PLAN-MEJORAS.md`, «Lo que mejoraría después»)
 

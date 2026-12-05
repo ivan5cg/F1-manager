@@ -515,7 +515,8 @@ un paso sin que haya habido toque (es una prueba barata de que la geometría fun
   - Tiempo por paso: igual que antes.
 
 ### Lo que queda (noviembre de 2026)
-- La anchura real de Bakú, Las Vegas, Lusail, Madrid, Miami, Mónaco y Singapur (`scripts/anchos_osm.py`).
+- La anchura real de Miami y Lusail (`scripts/anchos_osm.py`). Bakú, Las Vegas, Madrid, Mónaco y Singapur ya la tienen de
+  OpenStreetMap (diciembre de 2026), estimada sobre todo por los carriles; en Madrid, más de la mitad de la vuelta va con la mediana.
 
 ---
 
