@@ -2256,7 +2256,7 @@ function buildTrackData(tr, id, envData) {
       const i = clamp(Math.floor(gx), 0, N - 2), j = clamp(Math.floor(gy), 0, N - 2), fx = clamp(gx - i, 0, 1), fy = clamp(gy - j, 0, 1);
       return (fMask[j * N + i] * (1 - fx) + fMask[j * N + i + 1] * fx) * (1 - fy) + (fMask[(j + 1) * N + i] * (1 - fx) + fMask[(j + 1) * N + i + 1] * fx) * fy;
     };
-    env = { en, abs, at: (x, z) => abs(x, z) - off, sea: wLvl - off, hasWater, wMask, wet, hasForest, forest, pitPts: en.pit || null, gradas: en.gradas || null };
+    env = { en, abs, at: (x, z) => abs(x, z) - off, sea: wLvl - off, hasWater, wMask, wet, hasForest, forest, pitPts: en.pit || null, gradas: en.gradas || null, buildings: en.edificios || null };
   }
   let sxx = 0, szz = 0, sxz = 0;
   for (let i = 0; i < n; i++) { sxx += X[i] * X[i]; szz += Z[i] * Z[i]; sxz += X[i] * Z[i]; }
@@ -3616,6 +3616,18 @@ function buildWorld() {
   // Áreas ocupadas por gradas reales de OSM (solo si hay >= 2 gradas mapeadas; si no, conserva las procedurales)
   const osmGradas = !street && T.env?.gradas && T.env.gradas.length >= 2 ? T.env.gradas : null;
   const gradaClear = osmGradas ? osmGradas.map(([gx, gy, gl, gd]) => [gx - T.cx, -(gy - T.cy), Math.max(gl, gd) * 0.52 + 12]) : [];
+  // Huellas de los edificios reales de Overture («edificios» de env-tracks): celdas de 6 m que ocupan, para que el
+  // arbolado no salga de dentro de un edificio. [x, y, ancho, fondo, alto, ángulo] en el plano 2D del mapa (Z = -Y).
+  const realBld = T.env?.buildings?.length ? T.env.buildings : null;
+  const bldCells = new Set(), BC = 6;
+  if (realBld) for (const [gx, gy, w, d, , ang] of realBld) {
+    const x = gx - T.cx, z = -(gy - T.cy), ux = Math.cos(ang), uz = -Math.sin(ang), r = Math.hypot(w, d) / 2 + 2;
+    for (let a = Math.floor((x - r) / BC); a <= Math.floor((x + r) / BC); a++) for (let b2 = Math.floor((z - r) / BC); b2 <= Math.floor((z + r) / BC); b2++) {
+      const px = (a + 0.5) * BC - x, pz = (b2 + 0.5) * BC - z;
+      if (Math.abs(px * ux + pz * uz) <= w / 2 + 2 && Math.abs(-px * uz + pz * ux) <= d / 2 + 2) bldCells.add(a + "," + b2);
+    }
+  }
+  const inRealBld = (x, z) => bldCells.size > 0 && bldCells.has(Math.floor(x / BC) + "," + Math.floor(z / BC));
 
   // ---- arbolado (malla integrada al instante; los .glb por bioma la sustituyen en cuanto llegan)
   const trees = [], rnd = (() => { let s = 12345 + T.n; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); })();
@@ -3645,6 +3657,7 @@ function buildWorld() {
     if (t.wet || t.d < minDist) continue;
     if (lmClear.some(([lx, lz, lr]) => (x - lx) ** 2 + (z - lz) ** 2 < (lr + 12) ** 2)) continue;
     if (gradaClear.some(([gx, gz, gr]) => (x - gx) ** 2 + (z - gz) ** 2 < gr * gr)) continue;
+    if (inRealBld(x, z)) continue;
     if (realPit && realPit.dist(x, z) < 16) continue;
     const sz = street || bio.arid ? (0.75 + rnd() * 0.7) : (0.95 + rnd() * 0.95);
     // [x, y, z, escala, mezclaTinte, rotY, especieRnd, visibleEnAerea]
@@ -4520,6 +4533,7 @@ function buildWorld() {
           if (t.wet) continue;
           if (lmClear.some(([lx, lz, lr]) => (x - lx) ** 2 + (z - lz) ** 2 < (lr + 10) ** 2)) continue;
           if (gradaClear.some(([gx, gz, gr]) => (x - gx) ** 2 + (z - gz) ** 2 < (gr + 6) ** 2)) continue;
+          if (inRealBld(x, z)) continue;
           if (nearPts.some(([px, pz]) => (px - x) ** 2 + (pz - z) ** 2 < 8.5 * 8.5)) continue;
           // Altura realista en metros reales (arbustos 6..10 m pegados a valla, árboles 12..21 m detrás)
           const realH = band < 11.5 ? (6.5 + nearRnd() * 4.8) : (12.0 + nearRnd() * 9.5);
@@ -4773,16 +4787,136 @@ function buildWorld() {
       });
     }
   }
+  // paleta y textura de las manzanas de cada ciudad (también para los edificios reales de Overture de los semiurbanos)
+  const isBay = urbanStyle === "bahia", isNeon = urbanStyle === "neones", isStone = urbanStyle === "piedra";
+  const tower = isBay || isNeon;
+  const PAL = isNeon ? [0x242834, 0x352e2a, 0x2a3344, 0x3b2c36, 0x2e353d, 0x453a2c, 0x1f2530]
+    : isBay ? [0x6f8fa6, 0x8aa5b5, 0x5c7a8c, 0xaab8c2, 0x7d9aa0, 0xd9dcdf, 0x9bb7c9]
+    : isStone ? [0xe4d5b7, 0xd8c39e, 0xcfb68e, 0xe8ddc6, 0xcab087, 0xdfd0b2]
+    : [0xe9dcc0, 0xd9b77e, 0xe3a68a, 0xefe2a8, 0xf1ede4, 0xe9b9a9, 0xcfc3a8, 0xf0d6b0];
+  const BAKU_GLASS = [0x4e7392, 0x6486a0, 0x3f5e78, 0x7693a8];
+  const cityPat = isNeon ? 15 : isBay ? 6 : isStone ? 16 : 5;
+  const h21js = (x, z) => { const v = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return v - Math.floor(v); };
+  /**
+   * Edificios reales de Overture (env-tracks/<id>.json, «edificios»: [x, y, ancho, fondo, alto, ángulo] en el plano
+   * 2D del mapa) al formato de las manzanas: [x, y, z, ancho, alto, fondo, ángulo, color, holgura]. Pasan los mismos
+   * filtros que las manzanas procedurales, comprobados en el centro y en el contorno de la huella (cada 12 m como
+   * mucho): lejos de la pista y su escapatoria, de las gradas y de los boxes, fuera del agua y de los hitos. El ángulo
+   * se conserva al pasar a 3D: el eje u = (cos a, sen a) del mapa es (cos a, -sen a) en XZ, que es el giro +a en Y.
+   */
+  const realCity = () => {
+    const out = [], sq = mkS();
+    const pitZone = (sm) => sm >= track.pit.entry - 40 || sm <= track.pit.exit + 40;
+    for (const [gx, gy, w, d, h0, ang] of realBld) {
+      const x = gx - T.cx, z = -(gy - T.cy), rad = Math.hypot(w, d) / 2;
+      if (lmClear.some(([lx, lz, lr]) => Math.hypot(x - lx, z - lz) < lr + rad)) continue;
+      if (gradaClear.some(([qx, qz, qr]) => Math.hypot(x - qx, z - qz) < qr + rad)) continue;
+      const ux = Math.cos(ang), uz = -Math.sin(ang), vx = -uz, vz = ux;
+      // centro y contorno de la huella
+      const P = [[x, z]], nu = Math.max(1, Math.ceil(w / 12)), nv = Math.max(1, Math.ceil(d / 12));
+      for (let k = 0; k <= nu; k++) for (const sv of [-1, 1]) { const a2 = (k / nu - 0.5) * w; P.push([x + ux * a2 + vx * sv * d / 2, z + uz * a2 + vz * sv * d / 2]); }
+      for (let k = 1; k < nv; k++) for (const su of [-1, 1]) { const b3 = (k / nv - 0.5) * d; P.push([x + ux * su * w / 2 + vx * b3, z + uz * su * w / 2 + vz * b3]); }
+      let ok = true, slack = 1e9, yMin = 1e9;
+      for (const [px, pz] of P) {
+        const td = trackDist(px, pz), i = tdNear, sm = i * T.ds;
+        const need = Math.max(T.SH * T.Wov + 8, T.SH * W_REAL * T.wr[i] + Math.max(T.rP[i], T.rO[i]) + 32);
+        if (td < need || T.env.wet(px, pz)) { ok = false; break; }
+        if (realPit && realPit.dist(px, pz) < 25) { ok = false; break; }
+        sample(sm, sq);
+        const sg = (px - sq.x) * sq.rx + (pz - sq.z) * sq.rz >= 0 ? 1 : -1, run0 = T.SH * W_REAL * T.wr[i] + (sg === PS ? T.rP[i] : T.rO[i]);
+        // gradas del lado del punto (las temporales de las calles y las procedurales) y edificio de boxes
+        if (td < run0 + 50 && standS.some(([sc, ssg, slen]) => ssg === sg && dCirc(sm, sc) < slen * 0.5 + 20)) { ok = false; break; }
+        if (sg === PS && pitZone(sm) && td < run0 + 70) { ok = false; break; }
+        slack = Math.min(slack, td - need);
+        yMin = Math.min(yMin, terr(px, pz, 0).h);
+      }
+      if (!ok) continue;
+      // la base en el punto más bajo de la huella (en ladera no flota) y la azotea a su altura sobre el centro
+      const yC = terr(x, z, 0).h, h = h0 + Math.min(30, Math.max(0, yC - yMin));
+      const hc = h21js(x + 0.7, z - 1.9);
+      const bCol = isStone && h0 >= 25 ? BAKU_GLASS[Math.floor(hc * BAKU_GLASS.length)] : PAL[Math.floor(hc * PAL.length)];
+      out.push([x, yMin, z, w, h, d, ang, bCol, slack]);
+    }
+    return out;
+  };
+  /** Dibuja las manzanas (cubos con tejado y siluetas de Blender, en 4 cuadrantes). Sin calle: cubos de azotea plana. */
+  const drawCity = (list, conCalle) => {
+    if (!list.length) return;
+    // primero las que están cerca de la pista: solo esas dan sombra, con una copia que se dibuja únicamente en la
+    // sombra (capa 1; la cámara solo ve la 0). Las de lejos no se ven con detalle y su sombra no se aprecia.
+    list.sort((a, b) => a[8] - b[8]);
+    // siluetas de Blender (bloque 3b): las manzanas a menos de 250 m de la pista llevan una de las siluetas ligeras del
+    // estilo (las de más de 25 m, una «alta»); una de cada cuatro sigue siendo un bloque sencillo con su tejado, igual
+    // que las de teja. Las de más lejos, cubos.
+    const farV = conCalle ? CITY_FAR.get(urbanStyle) || [] : [], cubo = [], porV = farV.map(() => []);
+    list.forEach((b, k) => {
+      // las de teja a dos aguas (Mónaco) se quedan como están: su tejado es lo que más se ve desde arriba
+      const teja = conCalle && !tower && !isStone && h21js(b[0], b[2]) < 0.55;
+      if (!farV.length || b[8] >= 250 || teja || h21js(b[2], b[0]) < 0.25) { cubo.push(k); return; }
+      const alta = b[4] > 25, cand = farV.map((_, i) => i).filter((i) => farV[i].alta === alta);
+      const pool = cand.length ? cand : farV.map((_, i) => i);
+      porV[pool[Math.floor(h21js(b[0] + 1.3, b[2]) * pool.length) % pool.length]].push(k);
+    });
+    const qq = new THREE.Quaternion(), vv = new THREE.Vector3(), sc3 = new THREE.Vector3(), yAx = new THREE.Vector3(0, 1, 0);
+    const pon = ([x, y, z, w, h, d, a]) => m4.compose(vv.set(x, y - CITY_ZOC, z), qq.setFromAxisAngle(yAx, a), sc3.set(w, h + CITY_ZOC, d));
+    const setCityBounds = (im, idxs) => {
+      const bb = new THREE.Box3();
+      for (const k of idxs) {
+        const [x, y, z, w, h, d] = list[k], r = Math.hypot(w, d) * 0.55;
+        bb.expandByPoint(vv.set(x - r, y - CITY_ZOC, z - r));
+        bb.expandByPoint(vv.set(x + r, y + h + 4, z + r));
+      }
+      im.boundingSphere = bb.getBoundingSphere(new THREE.Sphere());
+      im.frustumCulled = true;
+    };
+    const quadOf = (x, z) => (x >= 0 ? 1 : 0) + (z >= 0 ? 2 : 0);
+    // Dividir cubos, tejados y siluetas en 4 cuadrantes espaciales (2×2) con boundingSphere y frustumCulled = true
+    const boxGeo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+    const cMatBase = cityMat(cityPat);
+    const rMatGab = cityMat(cityPat, 1), rMatTop = cityMat(cityPat, 2);
+    envResDispose.push(boxGeo, cMatBase, rMatGab, rMatTop);
+    const cuboQ = [[], [], [], []];
+    cubo.forEach((k) => cuboQ[quadOf(list[k][0], list[k][2])].push(k));
+    for (const qIdx of cuboQ) {
+      if (!qIdx.length) continue;
+      const city = add(new THREE.InstancedMesh(boxGeo, cMatBase, qIdx.length));
+      city.userData.sharedGeo = true; city.userData.sharedMat = true;
+      qIdx.forEach((k, j) => { pon(list[k]); city.setMatrixAt(j, m4); city.setColorAt(j, col.setHex(list[k][7])); });
+      city.castShadow = false; city.receiveShadow = true; setCityBounds(city, qIdx);
+      const nNear = qIdx.filter((k) => list[k][8] < 140).length;
+      if (nNear) {
+        const cs = add(new THREE.InstancedMesh(boxGeo, cMatBase, nNear));
+        cs.userData.sharedGeo = true; cs.userData.sharedMat = true;
+        cs.instanceMatrix = city.instanceMatrix; cs.instanceColor = city.instanceColor; cs.count = nNear; cs.layers.set(1); cs.castShadow = true;
+        setCityBounds(cs, qIdx.slice(0, nNear));
+      }
+      const gab = [], top = [];
+      qIdx.forEach((k, j) => ((conCalle && !tower && !isStone && h21js(list[k][0], list[k][2]) < 0.55) ? gab : top).push([k, j]));
+      for (const [geo, pairs, rMat] of [[CITY_GABLE, gab, rMatGab], [CITY_TOP, top, rMatTop]]) {
+        if (!pairs.length) continue;
+        const r = add(new THREE.InstancedMesh(geo, rMat, pairs.length));
+        pairs.forEach(([, jSrc], j) => { city.getMatrixAt(jSrc, m4); r.setMatrixAt(j, m4); city.getColorAt(jSrc, col); r.setColorAt(j, col); });
+        r.receiveShadow = true; r.visible = q >= 2; r.name = "tejados"; r.userData.sharedGeo = true; r.userData.sharedMat = true;
+        setCityBounds(r, pairs.map(([k]) => k));
+        cityRoofs.push(r);
+      }
+    }
+    // una malla instanciada por silueta y cuadrante, con su sombra y culling espacial
+    farV.forEach((fv, i) => {
+      const idx = porV[i];
+      if (!idx.length) return;
+      const silQ = [[], [], [], []];
+      idx.forEach((k) => silQ[quadOf(list[k][0], list[k][2])].push(k));
+      for (const qIdx of silQ) {
+        if (!qIdx.length) continue;
+        const mm = add(new THREE.InstancedMesh(fv.geo, cMatBase, qIdx.length));
+        qIdx.forEach((k, j) => { pon(list[k]); mm.setMatrixAt(j, m4); mm.setColorAt(j, col.setHex(list[k][7])); });
+        mm.castShadow = true; mm.receiveShadow = true; setCityBounds(mm, qIdx); mm.userData.sharedGeo = true; mm.userData.sharedMat = true; mm.name = "siluetas";
+      }
+    });
+  };
   // calles: una fila de edificios a cada lado, pegados a la acera, y manzanas detrás con identidad por ciudad
   if (street) {
-    const isBay = urbanStyle === "bahia", isNeon = urbanStyle === "neones", isStone = urbanStyle === "piedra";
-    const tower = isBay || isNeon;
-    const PAL = isNeon ? [0x242834, 0x352e2a, 0x2a3344, 0x3b2c36, 0x2e353d, 0x453a2c, 0x1f2530]
-      : isBay ? [0x6f8fa6, 0x8aa5b5, 0x5c7a8c, 0xaab8c2, 0x7d9aa0, 0xd9dcdf, 0x9bb7c9]
-      : isStone ? [0xe4d5b7, 0xd8c39e, 0xcfb68e, 0xe8ddc6, 0xcab087, 0xdfd0b2]
-      : [0xe9dcc0, 0xd9b77e, 0xe3a68a, 0xefe2a8, 0xf1ede4, 0xe9b9a9, 0xcfc3a8, 0xf0d6b0];
-    const BAKU_GLASS = [0x4e7392, 0x6486a0, 0x3f5e78, 0x7693a8];
-    const cityPat = isNeon ? 15 : isBay ? 6 : isStone ? 16 : 5;
     // edificios de Blender (bloque 3): el que mejor encaja con la altura buscada, sin repetir el de al lado
     const cityK = CITY_TPL.get(urbanStyle) || [], cityT = cityK.filter((c) => c.torre), cityN = cityK.filter((c) => !c.torre);
     let prevCity = null;
@@ -4848,10 +4982,11 @@ function buildWorld() {
     }
     // manzanas lejos de la pista (no se ensanchan). Las calles siguen la pista (cada bloque se orienta como el tramo
     // más cercano); Mónaco crece ladera arriba, Singapur y Las Vegas usan el DSM y Bakú combina piedra histórica y torres.
-    const list = [], ext = E * 0.72 + 260, used = new Set(), CS = 12;
+    // con edificios reales de Overture se usan esos; si no, las manzanas procedurales de siempre
+    const list = realBld ? realCity() : [], ext = E * 0.72 + 260, used = new Set(), CS = 12;
     const free = (x, z, r) => { for (let a = Math.floor((x - r) / CS); a <= Math.floor((x + r) / CS); a++) for (let b2 = Math.floor((z - r) / CS); b2 <= Math.floor((z + r) / CS); b2++) if (used.has(a + "," + b2)) return false; return true; };
     const take = (x, z, r) => { for (let a = Math.floor((x - r) / CS); a <= Math.floor((x + r) / CS); a++) for (let b2 = Math.floor((z - r) / CS); b2 <= Math.floor((z + r) / CS); b2++) used.add(a + "," + b2); };
-    for (let t = 0; t < 14000 && list.length < 2600; t++) {
+    for (let t = 0; !realBld && t < 14000 && list.length < 2600; t++) {
       const x = (rnd2() * 2 - 1) * ext, z = (rnd2() * 2 - 1) * ext, w = 12 + rnd2() * 20, d = 12 + rnd2() * 18;
       const dist = trackDist(x, z), near = tdNear, need = Math.max(T.SH * T.Wov + 8, T.SH * W_REAL + 32) + Math.hypot(w, d) / 2;
       const rad = Math.max(w, d) * 0.58;
@@ -4879,81 +5014,10 @@ function buildWorld() {
       take(x, z, rad);
       list.push([x, terr(x, z, 0).h, z, w, h, d, ang, bCol, dist - need]);
     }
-    if (list.length) {
-      // primero las que están cerca de la pista: solo esas dan sombra, con una copia que se dibuja únicamente en la
-      // sombra (capa 1; la cámara solo ve la 0). Las de lejos no se ven con detalle y su sombra no se aprecia.
-      list.sort((a, b) => a[8] - b[8]);
-      const h21js = (x, z) => { const v = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return v - Math.floor(v); };
-      // siluetas de Blender (bloque 3b): las manzanas a menos de 250 m de la pista llevan una de las siluetas ligeras del
-      // estilo (las de más de 25 m, una «alta»); una de cada cuatro sigue siendo un bloque sencillo con su tejado, igual
-      // que las de teja. Las de más lejos, cubos.
-      const farV = CITY_FAR.get(urbanStyle) || [], cubo = [], porV = farV.map(() => []);
-      list.forEach((b, k) => {
-        // las de teja a dos aguas (Mónaco) se quedan como están: su tejado es lo que más se ve desde arriba
-        const teja = !tower && !isStone && h21js(b[0], b[2]) < 0.55;
-        if (!farV.length || b[8] >= 250 || teja || h21js(b[2], b[0]) < 0.25) { cubo.push(k); return; }
-        const alta = b[4] > 25, cand = farV.map((_, i) => i).filter((i) => farV[i].alta === alta);
-        const pool = cand.length ? cand : farV.map((_, i) => i);
-        porV[pool[Math.floor(h21js(b[0] + 1.3, b[2]) * pool.length) % pool.length]].push(k);
-      });
-      const qq = new THREE.Quaternion(), vv = new THREE.Vector3(), sc3 = new THREE.Vector3(), yAx = new THREE.Vector3(0, 1, 0);
-      const pon = ([x, y, z, w, h, d, a]) => m4.compose(vv.set(x, y - CITY_ZOC, z), qq.setFromAxisAngle(yAx, a), sc3.set(w, h + CITY_ZOC, d));
-      const setCityBounds = (im, idxs) => {
-        const bb = new THREE.Box3();
-        for (const k of idxs) {
-          const [x, y, z, w, h, d] = list[k], r = Math.hypot(w, d) * 0.55;
-          bb.expandByPoint(vv.set(x - r, y - CITY_ZOC, z - r));
-          bb.expandByPoint(vv.set(x + r, y + h + 4, z + r));
-        }
-        im.boundingSphere = bb.getBoundingSphere(new THREE.Sphere());
-        im.frustumCulled = true;
-      };
-      const quadOf = (x, z) => (x >= 0 ? 1 : 0) + (z >= 0 ? 2 : 0);
-      // Dividir cubos, tejados y siluetas en 4 cuadrantes espaciales (2×2) con boundingSphere y frustumCulled = true
-      const boxGeo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
-      const cMatBase = cityMat(cityPat);
-      const rMatGab = cityMat(cityPat, 1), rMatTop = cityMat(cityPat, 2);
-      envResDispose.push(boxGeo, cMatBase, rMatGab, rMatTop);
-      const cuboQ = [[], [], [], []];
-      cubo.forEach((k) => cuboQ[quadOf(list[k][0], list[k][2])].push(k));
-      for (const qIdx of cuboQ) {
-        if (!qIdx.length) continue;
-        const city = add(new THREE.InstancedMesh(boxGeo, cMatBase, qIdx.length));
-        city.userData.sharedGeo = true; city.userData.sharedMat = true;
-        qIdx.forEach((k, j) => { pon(list[k]); city.setMatrixAt(j, m4); city.setColorAt(j, col.setHex(list[k][7])); });
-        city.castShadow = false; city.receiveShadow = true; setCityBounds(city, qIdx);
-        const nNear = qIdx.filter((k) => list[k][8] < 140).length;
-        if (nNear) {
-          const cs = add(new THREE.InstancedMesh(boxGeo, cMatBase, nNear));
-          cs.userData.sharedGeo = true; cs.userData.sharedMat = true;
-          cs.instanceMatrix = city.instanceMatrix; cs.instanceColor = city.instanceColor; cs.count = nNear; cs.layers.set(1); cs.castShadow = true;
-          setCityBounds(cs, qIdx.slice(0, nNear));
-        }
-        const gab = [], top = [];
-        qIdx.forEach((k, j) => ((!tower && !isStone && h21js(list[k][0], list[k][2]) < 0.55) ? gab : top).push([k, j]));
-        for (const [geo, pairs, rMat] of [[CITY_GABLE, gab, rMatGab], [CITY_TOP, top, rMatTop]]) {
-          if (!pairs.length) continue;
-          const r = add(new THREE.InstancedMesh(geo, rMat, pairs.length));
-          pairs.forEach(([, jSrc], j) => { city.getMatrixAt(jSrc, m4); r.setMatrixAt(j, m4); city.getColorAt(jSrc, col); r.setColorAt(j, col); });
-          r.receiveShadow = true; r.visible = q >= 2; r.name = "tejados"; r.userData.sharedGeo = true; r.userData.sharedMat = true;
-          setCityBounds(r, pairs.map(([k]) => k));
-          cityRoofs.push(r);
-        }
-      }
-      // una malla instanciada por silueta y cuadrante, con su sombra y culling espacial
-      farV.forEach((fv, i) => {
-        const idx = porV[i];
-        if (!idx.length) return;
-        const silQ = [[], [], [], []];
-        idx.forEach((k) => silQ[quadOf(list[k][0], list[k][2])].push(k));
-        for (const qIdx of silQ) {
-          if (!qIdx.length) continue;
-          const mm = add(new THREE.InstancedMesh(fv.geo, cMatBase, qIdx.length));
-          qIdx.forEach((k, j) => { pon(list[k]); mm.setMatrixAt(j, m4); mm.setColorAt(j, col.setHex(list[k][7])); });
-          mm.castShadow = true; mm.receiveShadow = true; setCityBounds(mm, qIdx); mm.userData.sharedGeo = true; mm.userData.sharedMat = true; mm.name = "siluetas";
-        }
-      });
-    }
+    drawCity(list, true);
+  } else if (realBld) {
+    // semiurbanos (Miami, Madrid, Melbourne, Montreal): pabellones y edificios reales, sin aceras pegadas a la pista
+    drawCity(realCity(), false);
   }
   // torres de focos de las carreras de noche: celosía estilizada con batería LED inclinada sobre la pista
   const towers = [], night = !!vis.floodlights;
