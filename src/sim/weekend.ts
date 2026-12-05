@@ -360,6 +360,9 @@ export class Weekend {
     if (isPracticeKind(sess.kind) && sess.kind !== "TEST") {
       // las vueltas de libres afinan lo que sabe cada equipo del reglaje
       if (this.st.setup) for (const c of sess.cars) { const k = this.st.setup.teams[c.team.id]; if (k) k.laps += c.sessionLaps; }
+      // y el jugador vuelve a lo que propone el ingeniero con lo aprendido: el centro de la nueva horquilla, al paso
+      // más cercano (`proposedSetup`). Lo que cambie a mano dura hasta el siguiente libre.
+      if (this.st.setup && !this.st.setup.locked) this.st.setup.cars = {};
       // reglamento FIA: en fin de semana normal se devuelven 2 juegos de seco tras cada libre (6 en total → 7 para Q+carrera);
       // en sprint, 1 tras FP1 (quedan 11). Se priorizan los más usados sin tocar la reserva de carrera (≥1 H, ≥1 M y ≥3 M+H) ni los 4 blandos de Q.
       const n = this.st.sprint ? 1 : 2;

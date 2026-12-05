@@ -446,8 +446,13 @@ Lo que decía la tarea:
   - Fallar dos pasos en las dos cosas cuesta casi un segundo.
   - `scripts/reglajes.ts <id> [semillas]` compara fines de semana con y sin reglajes; con `--vuelta`, la tabla de
     vuelta por reglaje.
-- Ideas sin hacer: la pantalla de libres no enseña la horquilla (solo la del fin de semana); el riesgo de tocar
-  en baches es tiempo, no un percance con azar.
+- La pantalla de libres enseña la horquilla en directo: en la casilla «Vueltas · reglaje» de cada piloto (±pasos,
+  con el detalle al pasar el ratón) y en «Datos del fin de semana». Suma las vueltas de tu equipo en la sesión en
+  curso, que el fin de semana solo apunta al terminarla (`setupEstimate(ss, team, extraLaps)`).
+- Al acabar cada libre (`Weekend.finish`) se borra el reglaje elegido a mano y el coche vuelve a lo que propone el
+  ingeniero: el centro de la nueva horquilla, al paso entero más cercano. Lo que se cambie a mano dura hasta el
+  siguiente libre; con parque cerrado no se toca. Solo cambia el coche del jugador si lo había tocado.
+- Idea sin hacer: el riesgo de tocar en baches es tiempo, no un percance con azar.
 
 ### 3.3 Desarrollo del coche (M) · ✅ Hecho (cambia resultados en temporadas nuevas)
 - `SeasonState.dev` (`DevState`): presupuesto (40 M con equipo real; en «crear equipo», 25 + la mitad de lo que

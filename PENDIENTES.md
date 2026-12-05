@@ -29,7 +29,6 @@ Cuando algo se termine, quítalo de aquí y anótalo en el plan correspondiente.
 - [ ] **Varias pestañas abiertas**: cada pestaña trabaja con su copia en memoria. Avisar si da problemas.
 - [ ] **Contratos reales de 2026**: hoy son una estimación.
 - [ ] **Calendario**: faltan Yeda y Sakhir (cancelados en 2026), Imola, Portimão y otros.
-- [ ] **Pantalla de libres**: no enseña la horquilla (solo la del fin de semana).
 
 ## Neumáticos 2027 (`src/sim/tyres.ts`, sección del README «Neumáticos»)
 

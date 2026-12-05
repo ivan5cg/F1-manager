@@ -1,12 +1,12 @@
 import { CIRCUITS, TEAMS, DRIVERS, getTrack, calendarOf } from "../data";
-import { esc, fmtLap, tyreHtml, setLabel, groupSets } from "../common";
+import { esc, fmtLap, tyreHtml, setLabel, groupSets, fmtStep, fmtStepRange } from "../common";
 import type { SeasonState } from "../../sim/season";
 import { Weekend, WeekendState } from "../../sim/weekend";
 import { puPenalty } from "../../sim/powerunit";
 import { SESSION_NAMES, SessionKind, isRaceKind, isQualiKind, Car, Session, LongRun, TeamDef, DriverDef } from "../../sim/session";
 import { COMPOUNDS, DRY, ALL, setWear, Compound, TyreSet, compoundTag } from "../../sim/tyres";
 import { stintProfile } from "../../sim/strategy";
-import { setupEstimate, carSetup, proposedSetup, WET_SHIFT, SETUP_MIN, SETUP_MAX, type Setup } from "../../sim/setup";
+import { setupEstimate, setupHalfRange, carSetup, proposedSetup, WET_SHIFT, SETUP_MIN, SETUP_MAX, type Setup } from "../../sim/setup";
 import { msTimeAtGrip, type Track } from "../../sim/track";
 import { SCENARIO_NAMES } from "../../sim/weather";
 import { forecastIcon } from "../visual";
@@ -121,7 +121,6 @@ export function nextSteps(wk: Weekend, team: TeamDef, mine: { id: number; d: Dri
 }
 
 // ------------------------------------------------------------ reglajes
-const fmtStep = (x: number) => { const r = Math.round(x * 10) / 10; return (r > 0 ? "+" : r < 0 ? "−" : "") + Math.abs(r).toFixed(1).replace(".", ","); };
 const SETUP_ROWS: { k: keyof Setup; name: string; lo: string; hi: string }[] = [
   { k: "a", name: "Carga aerodinámica", lo: "Menos", hi: "Más" },
   { k: "r", name: "Altura", lo: "Baja", hi: "Alta" },
@@ -132,8 +131,8 @@ function setupPanel(wk: Weekend, team: TeamDef, mine: { id: number; name: string
   const ss = wk.st.setup;
   if (!ss) return "";
   const locked = wk.setupLocked(), est = setupEstimate(ss, team), prop = proposedSetup(ss, team);
-  const laps = ss.teams[team.id]?.laps ?? 0, h = 1.3 * est.sigma;
-  const range = (x: number) => `entre ${fmtStep(Math.max(-2.5, x - h))} y ${fmtStep(Math.min(2.5, x + h))}`;
+  const laps = ss.teams[team.id]?.laps ?? 0, h = setupHalfRange(est.sigma);
+  const range = (x: number) => fmtStepRange(x, h);
   const steps = Array.from({ length: SETUP_MAX - SETUP_MIN + 1 }, (_, i) => SETUP_MIN + i);
   const can = !locked && !pending;
   return `<div class="panel"><div class="hd"><span class="t">Reglajes</span>${locked ? `<span class="small yellow">Parque cerrado</span>` : ""}</div><div class="bd">
@@ -144,7 +143,7 @@ function setupPanel(wk: Weekend, team: TeamDef, mine: { id: number; name: string
         `<button data-su="${id}" data-k="${k}" data-v="${v}" class="${cur[k] === v ? "on" : ""}${prop[k] === v ? " prop" : ""}"${can ? "" : " disabled"}>${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v)}</button>`).join("")}</div><span class="small dim">${hi}</span></div>`).join("")}</div>`;
     }).join("")}
     ${can && mine.some(({ id }) => ss.cars[id]) ? `<button id="suprop" style="width:100%">Volver a lo que propone el ingeniero</button>` : ""}
-    <div class="small dim" style="margin-top:6px">${locked ? "Desde la clasificación el coche no se toca: es el mismo para la carrera." : pending ? "Termina la sesión a medias para cambiar el reglaje." : "El punto marca la propuesta del ingeniero. Más carga: más paso por curva y menos punta, gasta menos goma y sufre más detrás de otro. Más baja: más agarre en las curvas rápidas, pero toca el suelo en las lentas y gasta más. Se fija al empezar la clasificación."}</div>
+    <div class="small dim" style="margin-top:6px">${locked ? "Desde la clasificación el coche no se toca: es el mismo para la carrera." : pending ? "Termina la sesión a medias para cambiar el reglaje." : "El punto marca la propuesta del ingeniero. Más carga: más paso por curva y menos punta, gasta menos goma y sufre más detrás de otro. Más baja: más agarre en las curvas rápidas, pero toca el suelo en las lentas y gasta más. Al acabar cada libre el ingeniero vuelve a montar su propuesta con lo aprendido. Se fija al empezar la clasificación."}</div>
   </div></div>`;
 }
 

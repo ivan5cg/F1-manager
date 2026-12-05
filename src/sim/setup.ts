@@ -59,12 +59,16 @@ export function setupSigma(team: TeamDef, laps: number): number {
   return s0 / Math.sqrt(1 + laps / 15);
 }
 
-/** Dónde cree el equipo que está el óptimo en seco, y su error típico. */
-export function setupEstimate(ss: SetupState, team: TeamDef): { a: number; r: number; sigma: number } {
+/** Dónde cree el equipo que está el óptimo en seco, y su error típico. `extraLaps`: vueltas de la sesión en curso,
+ *  que solo se suman al terminarla (`Weekend.finish`); sirve para enseñar en directo cómo afina. */
+export function setupEstimate(ss: SetupState, team: TeamDef, extraLaps = 0): { a: number; r: number; sigma: number } {
   const k = ss.teams[team.id] ?? { za: 0, zr: 0, laps: 0 };
-  const sigma = setupSigma(team, k.laps);
+  const sigma = setupSigma(team, k.laps + extraLaps);
   return { a: ss.opt.a + k.za * sigma, r: ss.opt.r + k.zr * sigma, sigma };
 }
+
+/** Media anchura de la horquilla que enseña el ingeniero (en pasos), según el error típico. */
+export const setupHalfRange = (sigma: number) => 1.3 * sigma;
 
 const step = (x: number) => clamp(Math.round(x), SETUP_MIN, SETUP_MAX);
 
