@@ -366,6 +366,13 @@ def ign(cid, bbox, tr, W, H):
             borde[:, 1:] |= malo[:, :-1]; borde[:, :-1] |= malo[:, 1:]
             a[borde | (a < -5)] = np.nan
             out[j0:j0 + hj, i0:i0 + wi] = a
+    # RGE ALTI rellena cada lámina de agua (mar, puertos) con una cota fija, por encima de 0 en algunos puertos
+    # (Port Hercule, 1,20 m): esas superficies planas quedan sin dato y relieve/entorno usan ahí terrarium (agua)
+    cm = np.round(out * 100)
+    ok = ~np.isnan(cm) & (cm < 300)
+    vals, cnt = np.unique(cm[ok], return_counts=True)
+    for v in vals[cnt > 5000]:
+        out[cm == v] = np.nan
     return out, ["Géoplateforme WMS-R, ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHRES (RGE ALTI)"]
 
 
