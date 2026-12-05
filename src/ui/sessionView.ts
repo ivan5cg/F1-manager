@@ -1,11 +1,12 @@
-import { $, esc, fmtLap, fmtClock, tyreHtml, setLabel, sheet, dirName, flagHtml, lifeLeft, wearColor, groupSets, keepAwake, setBack, closeTopSheet, closeAllSheets, anySheetOpen, haptic, HAPTIC } from "./common";
+import { $, esc, fmtLap, fmtStep, fmtStepRange, fmtClock, tyreHtml, setLabel, sheet, dirName, flagHtml, lifeLeft, wearColor, groupSets, keepAwake, setBack, closeTopSheet, closeAllSheets, anySheetOpen, haptic, HAPTIC } from "./common";
 import { setLastPhotos, type Photo } from "./photos";
 import { CIRCUITS } from "./data";
 import { puLife } from "../sim/powerunit";
 import { knowledgeTable, longRunsPanel, weekendLongRuns, setPills } from "./hubs";
 import { runToEnd } from "./simulate";
 import { Weekend } from "../sim/weekend";
-import { Session, Car, RaceEvent, SESSION_NAMES, SessionKind, isRaceKind, isQualiKind, PUSH_NAMES, ENGINE_NAMES, ERS_NAMES, SOC_MAX, fmtMinSec, GRAIN_WORDS, PIT_MODE_NAMES, RISK_NAMES } from "../sim/session";
+import { setupEstimate, setupHalfRange } from "../sim/setup";
+import { Session, Car, RaceEvent, SESSION_NAMES, SessionKind, isRaceKind, isQualiKind, isPracticeKind, PUSH_NAMES, ENGINE_NAMES, ERS_NAMES, SOC_MAX, fmtMinSec, GRAIN_WORDS, PIT_MODE_NAMES, RISK_NAMES } from "../sim/session";
 import { COMPOUNDS, Compound, DRY, ALL, setWear, TyreSet, WET, trackGrip, compoundTag } from "../sim/tyres";
 import { rainAt, forecast, RadarFrame, windNow } from "../sim/weather";
 import { renderField, colorize, terrain, RADAR_STEPS, fmtHour } from "./radar";
@@ -1840,6 +1841,20 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
   /** Error de lo que sabe el equipo de un compuesto (%, como en la radio de los ingenieros) y su color. */
   const knowPct = (c: Car, comp: Compound) => Math.round(c.e.knowledge.noise[comp] * 100);
   const knowCls = (p: number) => (p <= 8 ? "green" : p <= 16 ? "yellow" : "redt");
+  /** Horquilla del reglaje en directo (libres, no test): suma las vueltas que lleva tu equipo en esta sesión,
+   *  que el fin de semana solo apunta al terminarla. Null fuera de libres o en parque cerrado. */
+  const setupLive = () => {
+    const ss = wk.st.setup;
+    if (!ss || ss.locked || !isPracticeKind(kind) || kind === "TEST" || scn) return null;
+    const team = wk.teams.find((t) => t.id === wk.playerTeam)!;
+    const now = sess.cars.reduce((n, c) => n + (c.team.id === team.id ? c.sessionLaps : 0), 0);
+    const est = setupEstimate(ss, team, now);
+    const laps = (ss.teams[team.id]?.laps ?? 0) + now;
+    return { est, h: setupHalfRange(est.sigma), laps };
+  };
+  const setupCls = (h: number) => (h <= 0.6 ? "green" : h <= 1.1 ? "yellow" : "redt");
+  const setupTip = (s: NonNullable<ReturnType<typeof setupLive>>) =>
+    `Óptimo en seco según el ingeniero: carga ${fmtStepRange(s.est.a, s.h)}, altura ${fmtStepRange(s.est.r, s.h)} (${s.laps} vueltas de libres del equipo; cuantas más, más afina)`;
   /** Vuelta lanzada en curso: diferencia con su mejor al cerrar el último sector (null si no hay con qué comparar). */
   function liveDelta(c: Car): number | null {
     if (c.loc !== "track" || c.run?.phase !== "push" || !c.lapValid) return null;
@@ -2036,8 +2051,14 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       : cell("Datos", DRY.map((x) => `<span class="${knowCls(knowPct(c, x))}" title="${COMPOUNDS[x].name}: ±${knowPct(c, x)} %">${COMPOUNDS[x].short}</span>`).join(" "));
     const ord = sess.order();
     const pos = ord.indexOf(c) + 1;
+    // vueltas del piloto y, al lado, la horquilla del reglaje (±pasos), que se estrecha con las del equipo
+    const lapsCell = (car: Car) => {
+      const s = setupLive();
+      if (!s) return cell("Vueltas", String(car.sessionLaps));
+      return `<div class="cl" title="${esc(setupTip(s))}"><i>Vueltas · reglaje</i><b>${car.sessionLaps} · <span class="${setupCls(s.h)}">±${fmtStep(s.h).replace("+", "")}</span></b></div>`;
+    };
     return first + cell(best && isFinite(best) ? `Mejor · P${pos}` : "Mejor", bestTxt, bestCls) + cell("Ruedas", temps, "tc")
-      + know + cell("Vueltas", String(c.sessionLaps)) + cell("Gasolina", `${c.fuel.toFixed(0)} kg`);
+      + know + lapsCell(c) + cell("Gasolina", `${c.fuel.toFixed(0)} kg`);
   }
   function renderDrivers() {
     const ord = sess.order();
@@ -2738,6 +2759,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     open(`<div class="row"><span class="tab">Datos del fin de semana</span><span class="grow"></span><button data-close>Cerrar</button></div>
       <h2>Lo que saben tus ingenieros</h2>
       ${knowledgeTable(wk.st, track, team, me[0].d, sess.weather.trackT, sess.weather.airT, sess.rubber)}
+      ${(() => { const s = setupLive(); return s ? `<h2>Reglaje</h2><div class="small">El ingeniero cree que el óptimo en seco está en carga <b>${fmtStepRange(s.est.a, s.h)}</b> y en altura <b>${fmtStepRange(s.est.r, s.h)}</b> <span class="${setupCls(s.h)}">(±${fmtStep(s.h).replace("+", "")})</span>, con ${s.laps} vueltas de libres del equipo. Cuantas más, más afina; el reglaje se cambia en el garaje entre sesiones.</div>` : ""; })()}
       <div class="insheet">${longRunsPanel(runs, wk.playerTeam) || `<h2>Tandas largas</h2><div class="dim small">Todavía no hay tandas largas en seco.</div>`}</div>
       <h2>Juegos de neumáticos</h2>
       ${me.map((c) => `<div style="margin-bottom:6px"><b>${esc(c.d.nombre)}</b><div class="row wrap small" style="gap:4px;margin-top:3px">${setPills(c.e.sets)}</div></div>`).join("")}

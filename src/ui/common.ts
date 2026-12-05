@@ -4,7 +4,11 @@ import { fmtMinSec } from "../sim/session";
 
 export const $ = <T extends HTMLElement = HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector(sel) as T;
 export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
-export const fmtLap = (t: number | null | undefined) => (t && isFinite(t) && t > 0 ? fmtMinSec(t) : "—");
+/** Paso de reglaje con signo y una decimal: «+1,5», «−0,5», «0,0». */
+export const fmtStep = (x: number) => { const r = Math.round(x * 10) / 10; return (r > 0 ? "+" : r < 0 ? "−" : "") + Math.abs(r).toFixed(1).replace(".", ","); };
+/** «entre −0,5 y +1,5»: la horquilla del ingeniero alrededor de `x`, dentro de la escala. */
+export const fmtStepRange = (x: number, h: number) => `entre ${fmtStep(Math.max(-2.5, x - h))} y ${fmtStep(Math.min(2.5, x + h))}`;
+export const fmtLap =(t: number | null | undefined) => (t && isFinite(t) && t > 0 ? fmtMinSec(t) : "—");
 export const fmtClock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
 export const fmtRace = (t: number) => { const u = Math.round(t * 1000) / 1000; const h = Math.floor(u / 3600); const ms = fmtMinSec(u - h * 3600); return h ? `${h}:${ms.padStart(9, "0")}` : ms; };
 export const tyreHtml = (c: Compound, big = false) => `<span class="tyre${big ? " big" : ""}" style="border-color:${COMPOUNDS[c].color}">${c}</span>`;
