@@ -3,7 +3,7 @@
 // en libres. Con lo que sabe simula stints con el mismo modelo de neumáticos que la carrera y
 // busca la mejor combinación de paradas con los juegos que le quedan.
 import { Rng, clamp } from "./rng";
-import { Compound, COMPOUNDS, DRY, HiddenTyre, TyreSet, newSet, updateSet, setGrip, setWear, WET, driverRough, steadyGrip, bestWaterGrip, waterWear, wearGrip } from "./tyres";
+import { Compound, COMPOUNDS, DRY, HiddenTyre, TyreSet, newSet, updateSet, setGrip, setWear, WET, driverRough, steadyGrip, bestWaterGrip, waterWear, wearGrip, baseWear } from "./tyres";
 import { msTimeAtGrip } from "./track";
 import { forecast, Forecast } from "./weather";
 import type { Session, Car, TeamDef, Run } from "./session";
@@ -416,7 +416,7 @@ function weatherCall(sess: Session, car: Car): Compound | null {
   const endBest = bestAt(water[water.length - 1] * bias);
   // el juego con el que se haría cada tipo (el montado, o el menos gastado del garaje) y lo que se gasta por minuto
   // con esa agua: un intermedio usado o uno de lluvia con poca agua se deshacen en pocas vueltas, y eso es otra parada
-  const perMin = (c: Compound, w: number) => (COMPOUNDS[c].wear * k.hidden.wearMult[c] * sess.track.abrasiveness * waterWear(c, w)) / lapMin;
+  const perMin = (c: Compound, w: number) => (baseWear(c) * k.hidden.wearMult[c] * sess.track.abrasiveness * waterWear(c, w)) / lapMin;
   const total = (c: Compound) => {
     const same = c === kindOf(cur);
     let t = same ? 0 : stop;
@@ -475,7 +475,7 @@ function wetWearCall(sess: Session, car: Car, left: number, adviceOnly: boolean)
   const t = car.tyres!;
   const w = setWear(t);
   const n = t.laps - car.stintL0;
-  const rate = n >= 2 ? Math.max(0.004, (w - car.stintW0) / n) : COMPOUNDS[t.c].wear;
+  const rate = n >= 2 ? Math.max(0.004, (w - car.stintW0) / n) : baseWear(t.c);
   // llega a meta sin pinchar (con algo de margen): no se toca
   if (w + rate * left < 0.93) return null;
   // aún le quedan vueltas: se para cuando entre en la zona de riesgo (o un poco antes, si gasta mucho)
@@ -497,7 +497,7 @@ function wetWearCall(sess: Session, car: Car, left: number, adviceOnly: boolean)
     const s = avail[c][0];
     // que el cambio merezca la pena: un juego con bastante más goma que el que lleva
     if (!s || setWear(s) >= Math.min(0.7, w - 0.2)) continue;
-    const g = steadyGrip(c, water, tT) * wearGrip(c, setWear(s) + 0.5 * COMPOUNDS[c].wear * waterWear(c, water) * Math.min(left, 10));
+    const g = steadyGrip(c, water, tT) * wearGrip(c, setWear(s) + 0.5 * baseWear(c) * waterWear(c, water) * Math.min(left, 10));
     if (g > bestG + 1e-9) { bestG = g; set = s; }
   }
   if (!set) return null;
@@ -567,6 +567,12 @@ export function aiDecide(sess: Session, car: Car, adviceOnly = false): string | 
   const sp = COMPOUNDS[cur];
   const age = tyreAge(sess, car, k);
   const prof = stintProfile(sess, car, k, cur);
+  // lo que gasta por vuelta este juego a su edad, según el equipo. Alargar la tanda se mide por lo que queda hasta el
+  // precipicio, no por vueltas: con el desgaste de 2027 una vuelta de blando en un asfalto abrasivo gasta ~0,07 y
+  // las cuatro vueltas de más que antes cabían de sobra lo llevaban al precipicio
+  const perLap = Math.max(0.004, prof.wear[Math.min(MAX_AGE - 1, age + 1)] - prof.wear[Math.min(MAX_AGE - 1, age)]);
+  /** Vueltas que aguanta aún antes de llegar a 0,02 del precipicio. */
+  const roomLaps = Math.floor((sp.cliff - 0.02 - wear) / perLap);
   const next = car.plan.stints[car.stops + 1];
   // lo que se gana por vuelta con el juego nuevo frente al que lleva (ya descontado calentarlo)
   const freshGain = () => {
@@ -625,7 +631,7 @@ export function aiDecide(sess: Session, car: Car, adviceOnly = false): string | 
     // aguantan, una vuelta más (los muros buenos lo ven; no se alarga más de tres vueltas)
     const hold = car.plan.hold ?? 0;
     const tr = traffic(lossGreen);
-    if (!adviceOnly && hold < 3 && wear < sp.cliff - 0.04 && (tr > 2 || stack > 1.5) && sess.flag === "green" && left > 6 && sess.rng.chance(sharp)) {
+    if (!adviceOnly && hold < 3 && roomLaps >= 1 && (tr > 2 || stack > 1.5) && sess.flag === "green" && left > 6 && sess.rng.chance(sharp)) {
       box = false; why = "";
       car.plan.hold = hold + 1;
     }
@@ -670,9 +676,9 @@ export function aiDecide(sess: Session, car: Car, adviceOnly = false): string | 
         if (eff < -1.5 || eff > 3.5) continue;
         if (!sess.rng.chance(sharp)) break;
         if (eff > 0.4 + freshGain()) { box = true; why = "cubrir undercut"; say = `${o.d.abrev} acaba de parar y nos puede pasar en boxes: hay que cubrirle`; }
-        else if (!adviceOnly && wear < sp.cliff - 0.08 && plannedEnd - done < 4 && plannedEnd + 3 < total - 4) {
-          // ya está perdida: tres o cuatro vueltas más para tener gomas mejores que él al final
-          car.plan.stints[car.stops] = { ...car.plan.stints[car.stops], endLap: done + 4 };
+        else if (!adviceOnly && roomLaps >= 3 && plannedEnd - done < Math.min(4, roomLaps) && plannedEnd + 3 < total - 4) {
+          // ya está perdida: tres o cuatro vueltas más (las que aguanten las gomas) para tenerlas mejores que él al final
+          car.plan.stints[car.stops] = { ...car.plan.stints[car.stops], endLap: done + Math.min(4, roomLaps) };
         }
         break;
       }
@@ -786,7 +792,7 @@ export function aiModes(sess: Session, car: Car, left: number) {
   let cap = 4;
   const n = car.tyres.laps - car.stintL0;
   if (toEnd > 0 && DRY.includes(car.tyres.c)) {
-    const rate = n >= 3 ? ((wear - car.stintW0) / n) / PUSH_WEAR[car.push] : COMPOUNDS[car.tyres.c].wear * 0.9;
+    const rate = n >= 3 ? ((wear - car.stintW0) / n) / PUSH_WEAR[car.push] : baseWear(car.tyres.c) * 0.9;
     const limit = sp.cliff - (toEnd > 8 ? 0.03 : 0);
     while (cap > 0 && wear + rate * PUSH_WEAR[cap] * toEnd > limit) cap--;
     // a un par de vueltas de parar, lo que quede se puede gastar

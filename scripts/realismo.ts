@@ -7,6 +7,7 @@
 // no es la de verdad y «gana el de la pole» sale bajo).
 // --json: guarda las cifras para comparar luego con --antes=archivo (enseña la diferencia de cada fila).
 // Los márgenes son aproximados, de las temporadas 2022–2025 a ojo: no son datos medidos, son para ver si algo se va.
+// Las paradas, no: son el objetivo de la gama de neumáticos de 2027 (ver METRICS).
 import { execFile } from "child_process";
 import { readdirSync, readFileSync, writeFileSync } from "fs";
 import { benchRace, circuit } from "./banco";
@@ -81,7 +82,9 @@ const METRICS: { k: string; name: string; ref: [number, number] | null; f: (r: R
   { k: "marg", name: "margen del ganador (s)", ref: [2, 12], f: (r) => mean(r.map((x) => x.margin)), dec: 1 },
   { k: "gap10", name: "del 1.º al 10.º (s)", ref: [30, 95], f: (r) => mean(r.map((x) => x.gap10)), dec: 0 },
   { k: "lapd", name: "doblados por carrera", ref: null, f: (r) => mean(r.map((x) => x.lapped)), dec: 1 },
-  { k: "stops", name: "paradas medias", ref: [1, 2.3], f: (r) => mean(r.flatMap((x) => x.stops)), dec: 2 },
+  // paradas: ya no es el dato real (2026: ~1,35, el 64 % de las carreras a una parada) sino el OBJETIVO de diseño de la
+  // gama de 2027, que Pirelli quiere con más degradación y estrategia: ~1,8-2,0, la mayoría a dos (tyres.ts, DESGASTE_2027)
+  { k: "stops", name: "paradas medias (objetivo 2027)", ref: [1.7, 2.1], f: (r) => mean(r.flatMap((x) => x.stops)), dec: 2 },
   {
     k: "pass", name: "adelantamientos / objetivo del circuito", ref: [0.65, 1.35], dec: 2,
     f: (r, id) => mean(r.map((x) => x.passes)) / ((circuit(id!).def.adelantamientos?.objetivo ?? 35) * 2.4),

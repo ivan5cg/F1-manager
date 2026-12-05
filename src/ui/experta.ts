@@ -3,7 +3,7 @@
 // coche de seguridad, el compuesto que monta cada uno y si le llega, las estrategias distintas de los de delante y el
 // cruce entre lluvia y slicks. Solo interfaz: Math.random y lo que ya hay en la sesión; no cambia ningún resultado.
 import { Session, Car, RaceEvent, isRaceKind, isQualiKind } from "../sim/session";
-import { COMPOUNDS, DRY, WET } from "../sim/tyres";
+import { COMPOUNDS, DRY, WET, baseWear } from "../sim/tyres";
 import type { Comment } from "./lobato";
 
 export const EXPERTA = "Toni Cuquerella";
@@ -83,7 +83,7 @@ export function createExperta(sess: Session) {
       stops.set(c.id, n);
       const p = pos(c), left = lapsLeft(c);
       if (p > 8 && !c.player) continue;
-      const t = c.tyres, life = DRY.includes(t.c) ? Math.round(0.72 / (COMPOUNDS[t.c].wear * sess.track.abrasiveness * 0.9)) : 0;
+      const t = c.tyres, life = DRY.includes(t.c) ? Math.round(0.72 / (baseWear(t.c) * sess.track.abrasiveness * 0.9)) : 0;
       const txt = !DRY.includes(t.c) ? `${sur(c)} monta ${nm(t)}: apuesta a que el agua se queda.`
         : life >= left + 3 ? `${sur(c)} sale con ${nm(t)}${t.laps ? " usados" : ""} y le quedan ${left} vueltas: le llega de sobra, ya no vuelve a parar.`
           : life >= left - 3 ? `${sur(c)} con ${nm(t)} para ${left} vueltas: justo, justo. Tendrá que cuidar las gomas al final.`

@@ -35,8 +35,12 @@ export interface CompoundSpec {
   cooling: number; // cuánto le enfría el agua
   grainK: number; // tendencia de la goma a rasgarse en frío (los compuestos blandos, más)
   blisterK: number; // tendencia a las ampollas (banda gruesa y de compuesto duro: retiene más el calor)
-  /** Compuesto de la gama de Pirelli que hace este papel en el circuito (C1 … C5); sin él, el genérico. */
+  /** Compuesto de la gama de Pirelli que hace este papel en el circuito (C1 … C6); sin él, el genérico. */
   pirelli?: Pirelli;
+  /** Intermedio: la especificación que ha traído Pirelli este fin de semana (ver INTERMEDIOS). */
+  variante?: string;
+  /** Cuánto más se gasta un neumático de agua en pista casi seca, recalentado (ver waterWear). */
+  overheat?: number;
 }
 
 // Agarre según el agua en la trazada (mm). Calibrado con las referencias de Pirelli: el
@@ -49,31 +53,37 @@ const SLICK_WATER = [[0, 1], [0.05, 0.945], [0.1, 0.895], [0.2, 0.825], [0.3, 0.
 // Calibrado con el perfil global de la temporada 2026 (21 GP): vidas típicas ~20-25 / 27-32 / 34-40 vueltas
 // (relación S/H ~1,7×, en vez de 3×) para que el blando sea un neumático real de carrera (salida y último stint)
 // y el duro no sea eterno en cualquier asfalto, combinando carreras a 1 y 2 paradas según abrasividad y calor.
+// Desde 2027 se gastan más (DESGASTE_2027) y el precipicio del blando está en 0,72 (era 0,74).
 export const COMPOUNDS: Record<Compound, CompoundSpec> = {
-  S: { name: "Blando", short: "S", color: "#E8452C", base: 1.0, opt: 95, window: 12, slope: 0.068, wear: 0.0275, cliff: 0.74, water: SLICK_WATER, cooling: 1, grainK: 1.35, blisterK: 0.8 },
+  S: { name: "Blando", short: "S", color: "#E8452C", base: 1.0, opt: 95, window: 12, slope: 0.068, wear: 0.0275, cliff: 0.72, water: SLICK_WATER, cooling: 1, grainK: 1.35, blisterK: 0.8 },
   M: { name: "Medio", short: "M", color: "#F2D23C", base: 0.987, opt: 103, window: 13, slope: 0.075, wear: 0.0195, cliff: 0.75, water: SLICK_WATER, cooling: 1, grainK: 1.0, blisterK: 1.0 },
   H: { name: "Duro", short: "H", color: "#F2F2F2", base: 0.978, opt: 111, window: 14, slope: 0.068, wear: 0.0140, cliff: 0.77, water: SLICK_WATER, cooling: 1, grainK: 0.75, blisterK: 1.25 },
+  // el intermedio «fresco» de 2027 (el de siempre): ver INTERMEDIOS para el «cálido»
   I: { name: "Intermedio", short: "I", color: "#3CC35A", base: 1.0, opt: 88, window: 16, slope: 0.035, wear: 0.03, cliff: 0.75,
-    water: [[0, 0.875], [0.1, 0.835], [0.2, 0.8], [0.35, 0.77], [0.5, 0.748], [0.8, 0.718], [1.2, 0.675], [1.8, 0.605], [2.5, 0.535], [3, 0.485]], cooling: 0.55, grainK: 1.1, blisterK: 1.1 },
+    water: [[0, 0.875], [0.1, 0.835], [0.2, 0.8], [0.35, 0.77], [0.5, 0.748], [0.8, 0.718], [1.2, 0.675], [1.8, 0.605], [2.5, 0.535], [3, 0.485]], cooling: 0.55, grainK: 1.1, blisterK: 1.1,
+    variante: "fresco", overheat: 2.8 },
   W: { name: "Lluvia", short: "W", color: "#3A7BE8", base: 1.0, opt: 80, window: 18, slope: 0.03, wear: 0.026, cliff: 0.78,
-    water: [[0, 0.79], [0.3, 0.755], [0.6, 0.725], [1, 0.695], [1.5, 0.667], [2, 0.638], [2.5, 0.605], [3, 0.575]], cooling: 0.35, grainK: 0.7, blisterK: 1.2 },
+    water: [[0, 0.79], [0.3, 0.755], [0.6, 0.725], [1, 0.695], [1.5, 0.667], [2, 0.638], [2.5, 0.605], [3, 0.575]], cooling: 0.35, grainK: 0.7, blisterK: 1.2, overheat: 4.5 },
 };
 
 /**
- * Gama de Pirelli (2026: cinco slicks, del C1, el más duro, al C5; el C6 de 2025 desapareció). Cada circuito lleva
+ * Gama de Pirelli (2027: seis slicks, del C1, el más duro, al C6; en 2026 eran cinco, sin el C6). Cada circuito lleva
  * tres, que hacen de duro, medio y blando (`compuestos` en su JSON). De cada compuesto sale:
- * - el agarre: ~1,2 % por escalón (~0,45 s), algo menos entre C4 y C5 (Pirelli quitó el C6 porque no daba diferencia);
- *   se cuenta frente al blando del circuito, que es con el que está calibrada la pole;
- * - la ventana de temperatura: ~8 °C más baja por escalón. Se corre hacia la del papel genérico: del todo con una
- *   elección dura (Pirelli la lleva donde la pista mete mucha energía, que el modelo de temperatura no ve porque la
- *   mide relativa a la vuelta) y solo en parte con una blanda (pistas de poca energía: un C3 de duro calienta mejor
- *   que un duro genérico en una pista fría);
- * - la tendencia al graining (más en los blandos) y a las ampollas (más en los duros).
+ * - el agarre: ~1,2 % por escalón (~0,45 s), algo menos entre C4 y C5 y menos aún entre C5 y C6 (~0,6 %: el C6 de 2025
+ *   apenas se distinguía del C5 y Pirelli lo quitó en 2026; el de 2027 vuelve como el de más rendimiento a una vuelta,
+ *   pero los valores son una suposición del juego mientras no haya datos reales); se cuenta frente al blando del
+ *   circuito, que es con el que está calibrada la pole, así que la pole no cambia al nominar el C6;
+ * - la ventana de temperatura: ~8 °C más baja por escalón (el C6, ~80 °C, y algo más estrecha). Se corre hacia la del
+ *   papel genérico: del todo con una elección dura (Pirelli la lleva donde la pista mete mucha energía, que el modelo de
+ *   temperatura no ve porque la mide relativa a la vuelta) y solo en parte con una blanda (pistas de poca energía: un C3
+ *   de duro calienta mejor que un duro genérico en una pista fría);
+ * - la tendencia al graining (más en los blandos; el C6, la que más) y a las ampollas (más en los duros).
  * Lo que dura cada papel (desgaste, pendiente y precipicio) es el del blando, el medio y el duro genéricos, escalado
  * por la abrasividad del circuito: Pirelli elige los tres para que funcionen en esa pista, y la abrasividad ya dice lo
  * dura que es (con el desgaste de cada compuesto se contaba dos veces y en las tandas largas el duro barría al medio).
+ * Por eso nominar el C6 no acorta la vida del blando: cambia su agarre, su temperatura y su graining.
  */
-export type Pirelli = "C1" | "C2" | "C3" | "C4" | "C5";
+export type Pirelli = "C1" | "C2" | "C3" | "C4" | "C5" | "C6";
 type RangeSpec = Pick<CompoundSpec, "base" | "opt" | "window" | "grainK" | "blisterK">;
 export const RANGE: Record<Pirelli, RangeSpec> = {
   C1: { base: 0.964, opt: 119, window: 15, grainK: 0.65, blisterK: 1.35 },
@@ -81,24 +91,61 @@ export const RANGE: Record<Pirelli, RangeSpec> = {
   C3: { base: 0.988, opt: 103, window: 13, grainK: 1.0, blisterK: 1.0 },
   C4: { base: 1.0, opt: 95, window: 12, grainK: 1.35, blisterK: 0.8 },
   C5: { base: 1.009, opt: 88, window: 11.5, grainK: 1.6, blisterK: 0.7 },
+  // suposición: +0,6 % sobre el C5 (la mitad de un escalón normal), 8 °C más fría, medio grado más estrecha, un 15 %
+  // más de graining y algo menos de ampollas (banda fina y blanda: suelta el calor antes)
+  C6: { base: 1.015, opt: 80, window: 11, grainK: 1.85, blisterK: 0.6 },
 };
+/** Orden de la gama, del más duro al más blando. */
+export const PIRELLI: readonly Pirelli[] = ["C1", "C2", "C3", "C4", "C5", "C6"];
 /** Cuánto se corre la ventana de temperatura hacia la del papel genérico (0: nada; 1: del todo), con una elección
- * más dura que la genérica (C2-C4) y con una más blanda. */
+ * más dura que la genérica (C2-C4) y con una más blanda (C5-C6). */
 const RANGE_HEAT = { hard: 1, soft: 0.5 };
 const GENERIC: Record<Compound, CompoundSpec> = JSON.parse(JSON.stringify(COMPOUNDS));
 let nominated = "";
 
 /**
- * Pone en duro, medio y blando los tres compuestos del circuito (de duro a blando, p. ej. ["C1","C2","C3"]). Sin
- * ellos, los genéricos. Se llama al montar el fin de semana y cada sesión (solo hay un circuito a la vez).
+ * Los dos intermedios de 2027. Pirelli lleva uno u otro según las condiciones previstas, igual que nomina los tres
+ * slicks (nunca los dos a la vez), y en el juego va en el JSON del circuito (`intermedio`; sin él, el fresco). Es un
+ * dato del circuito y no de la temperatura de cada fin de semana porque Pirelli decide con semanas de antelación, con
+ * el clima de esa pista en esa fecha, no con la previsión del jueves.
+ * - fresco (el de siempre, el que se lleva por defecto): condiciones húmedas y frías;
+ * - cálido (SUPOSICIÓN del juego, a falta de datos de la homologación): óptima ~8 °C más alta (96 °C) para que no se
+ *   pase de temperatura con calor, ~30 % menos desgaste, menos tendencia a deshacerse cuando la pista se seca y, como
+ *   la banda es más dura y evacúa peor, algo menos de agarre con mucha agua (~0,3 % con 0,8 mm, ~2,5 % con 3 mm, y
+ *   más fría por el agua: el de lluvia compensa antes, con ~0,85 mm en vez de ~1 mm). Con poca agua agarra igual que el fresco a su temperatura.
+ * Se lleva el cálido donde la máxima media del fin de semana es de 28 °C o más (`clima.maxima` del circuito).
  */
-export function applyNomination(cs?: readonly string[] | null) {
-  const key = cs?.join(",") ?? "";
+export type Intermedio = "fresco" | "calido";
+export const INTERMEDIOS: Record<Intermedio, Partial<CompoundSpec>> = {
+  fresco: {},
+  calido: {
+    variante: "cálido", opt: 96, wear: 0.021, overheat: 1.8, grainK: 0.95,
+    water: [[0, 0.875], [0.1, 0.835], [0.2, 0.8], [0.35, 0.769], [0.5, 0.747], [0.8, 0.716], [1.2, 0.67], [1.8, 0.597], [2.5, 0.525], [3, 0.473]],
+  },
+};
+/** Máxima media (°C) a partir de la cual Pirelli lleva el intermedio cálido. */
+export const INTERMEDIO_CALIDO_T = 28;
+export const intermedioFor = (maxima: number): Intermedio => (maxima >= INTERMEDIO_CALIDO_T ? "calido" : "fresco");
+
+/**
+ * Pone en duro, medio y blando los tres compuestos del circuito (de duro a blando, p. ej. ["C1","C2","C3"]) y el
+ * intermedio que lleva ese fin de semana. Sin ellos, los genéricos y el fresco. Se llama al montar el fin de semana y
+ * cada sesión (solo hay un circuito a la vez). El intermedio sigue siendo «I»: la estrategia y las partidas guardadas
+ * no cambian, solo su ficha.
+ */
+export function applyNomination(cs?: readonly string[] | null, inter?: string | null) {
+  const it: Intermedio = inter === "calido" ? "calido" : "fresco";
+  const key = `${cs?.join(",") ?? ""}|${it}`;
   if (key === nominated) return;
   nominated = key;
+  Object.assign(COMPOUNDS.I, GENERIC.I, INTERMEDIOS[it]);
   for (const c of DRY) Object.assign(COMPOUNDS[c], GENERIC[c], { pirelli: undefined });
-  if (cs && cs.length === 3 && cs.every((x) => x in RANGE)) {
+  // tres compuestos distintos de la gama; se ordenan de duro a blando por si el JSON los trae en otro orden
+  if (cs && cs.length === 3 && cs.every((x) => x in RANGE) && new Set(cs).size === 3) {
+    cs = [...cs].sort((a, b) => PIRELLI.indexOf(a as Pirelli) - PIRELLI.indexOf(b as Pirelli));
     const [h, m, sf] = cs.map((x) => RANGE[x as Pirelli]);
+    // la ventana se corre según el medio: con el C5 de medio (gama C4-C5-C6) sube 7,5 °C (con el C4, 4 °C), y la gama
+    // entera queda ~3,5 °C más fría que la C3-C4-C5 (el blando, en 87,5 °C frente a 92 °C): es para pistas de poca energía
     const shift = (m.opt > GENERIC.M.opt ? RANGE_HEAT.hard : RANGE_HEAT.soft) * (GENERIC.M.opt - m.opt);
     ([["H", h, cs[0]], ["M", m, cs[1]], ["S", sf, cs[2]]] as const).forEach(([role, r, id]) => {
       Object.assign(COMPOUNDS[role], { ...r, base: r.base / sf.base, opt: r.opt + shift, pirelli: id as Pirelli });
@@ -107,6 +154,30 @@ export function applyNomination(cs?: readonly string[] | null) {
   WET.si = crossover("M", "I");
   WET.iw = crossover("I", "W");
 }
+
+/**
+ * Más desgaste en seco con la gama de 2027. Pirelli la ha pensado para que haya más degradación y más estrategia: con la
+ * de 2026 la carrera típica era a una parada (~1,35 paradas por piloto, el 64 % de las carreras a una). No hay datos
+ * reales de 2027, así que esto es una INTENCIÓN DE DISEÑO calibrada contra objetivos supuestos: ~1,8-2,0 paradas de
+ * media con la mayoría de carreras a dos, el blando ~20 % más corto, el medio y el duro algo menos, y la relación de
+ * vidas duro/blando como en 2026 (que el duro no vuelva a barrer al medio en las tandas largas).
+ * Multiplica el desgaste de los tres de seco por igual y nada más: el agarre con la goma nueva, la ventana de
+ * temperatura y la pendiente siguen igual, así que la clasificación y la pole no cambian. Los de agua no se tocan (el
+ * intermedio cálido tiene su propio desgaste). Además, el precipicio del blando baja de 0,74 a 0,72.
+ * Medido en diciembre de 2026 (scripts/tandas.ts, 3 carreras en seco por circuito, parrilla por ritmo), de 2026 a 2027:
+ * - paradas por piloto 1,40 → 1,85; carreras a 0/1/2/3+ paradas 3/55/40/1 % → 0/23/69/8 %. A una parada siguen
+ *   Las Vegas (95 %), Yas Marina (81 %), Bakú (71 %) y Monza (55 %): poco abrasivas o frías;
+ * - tandas que acaban en boxes (la «vida» de los datos reales de 2026): blando 16,5 → 13,6 vueltas (−18 %), medio
+ *   20,6 → 17,1 (−17 %), duro 26,3 → 23,6 (−10 %); duro/blando 1,60 → 1,73;
+ * - vueltas hasta el precipicio en un circuito medio a ritmo constante (scripts/vida.ts y tests/neumaticos.test.ts):
+ *   ~28 % menos en los tres (21 / 39 / 55 → 15 / 28 / 40). Es lo que enseña el garaje como «vida».
+ */
+export const DESGASTE_2027 = 1.4;
+/** Desgaste por vuelta de referencia de un compuesto (el de la ficha, con el de 2027 en los de seco). */
+export const baseWear = (c: Compound) => COMPOUNDS[c].wear * (DRY.includes(c) ? DESGASTE_2027 : 1);
+
+/** Lo que se enseña junto al nombre: el compuesto de Pirelli de un slick (C1 … C6) o la especificación del intermedio. */
+export const compoundTag = (c: Compound): string | undefined => COMPOUNDS[c].pirelli ?? COMPOUNDS[c].variante;
 
 export interface Axle {
   tSurf: number;
@@ -199,8 +270,8 @@ export function setGrip(t: TyreSet, water: number): number {
  * recalientan y se deshacen (el intermedio por debajo de ~0,3 mm, el de lluvia por debajo de ~0,7 mm). */
 export function waterWear(c: Compound, water: number): number {
   let w = 1 - 0.65 * Math.min(1, water / 0.8);
-  if (c === "I") w *= 1 + (2.8 * Math.max(0, 0.3 - water)) / 0.3;
-  if (c === "W") w *= 1 + (4.5 * Math.max(0, 0.7 - water)) / 0.7;
+  if (c === "I") w *= 1 + ((COMPOUNDS.I.overheat ?? 2.8) * Math.max(0, 0.3 - water)) / 0.3;
+  if (c === "W") w *= 1 + ((COMPOUNDS.W.overheat ?? 4.5) * Math.max(0, 0.7 - water)) / 0.7;
   return w;
 }
 
@@ -354,7 +425,7 @@ export function updateSet(t: TyreSet, env: TyreEnv, dt: number, lapRef: number, 
     const trackHeatW = DRY.includes(t.c) ? clamp(1 + (env.trackT - 34) * 0.013, 0.74, 1.35) : 1;
     const waterW = waterWear(t.c, env.water);
     const axleShare = front ? env.eF : env.eR;
-    const rate = (sp.wear * hidden.wearMult[t.c] * env.abrasiveness * env.carWear * axleShare * Math.pow(env.push, 1.6) * wMult * trackHeatW * waterW) / lapRef;
+    const rate = (baseWear(t.c) * hidden.wearMult[t.c] * env.abrasiveness * env.carWear * axleShare * Math.pow(env.push, 1.6) * wMult * trackHeatW * waterW) / lapRef;
     // con ampollas se arrancan trozos; con graining la banda patina sobre los rollitos y se gasta más
     a.wear = clamp(a.wear + rate * dt * (1 + 0.8 * a.blister + 0.3 * a.grain), 0, 1);
 
