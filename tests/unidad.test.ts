@@ -16,6 +16,8 @@ import { buildTrack } from "../src/sim/track";
 import { trackGrip, WET } from "../src/sim/tyres";
 import { carLevel } from "../src/ui/rendimiento";
 import { ENV_TRACK_IDS, TRACK_VISUALS } from "../src/ui/trackVisuals";
+import { carSetup, proposedSetup } from "../src/sim/setup";
+import { isPracticeKind } from "../src/sim/session";
 
 test("la simulación es determinista: la misma carrera da lo mismo dos veces", () => {
   const run = () => {
@@ -82,6 +84,27 @@ test("libres: el programa «validar» cambia las tandas largas de tus pilotos po
   assert.ok(!n.mine.includes("test") && n.mine.includes("long"), `neumáticos: ${n.mine}`);
   assert.deepEqual(none.mine, n.mine, "sin paquete, como priorizar neumáticos");
   assert.ok(!v.rival.includes("test"), "los rivales no cambian");
+});
+
+test("reglajes: tras cada libre el coche vuelve a lo que propone el ingeniero; el parque cerrado no se toca", () => {
+  const { def, track } = circuit("silverstone");
+  const st = newWeekend(def.ronda, def, TEAMS, 1017);
+  const wk = new Weekend(st, track, TEAMS, "williams");
+  const team = TEAMS.find((t) => t.id === "williams")!;
+  const ss = st.setup!;
+  const fp = wk.build("FP1");
+  const id = fp.cars.find((c) => c.player)!.id;
+  ss.cars[id] = { a: -2, r: 2 };
+  wk.finish(fp);
+  assert.deepEqual(ss.cars, {}, "el cambio a mano se borra al acabar el libre");
+  assert.deepEqual(carSetup(ss, id, team, true), proposedSetup(ss, team));
+  // en la clasificación (parque cerrado) se queda lo que haya
+  for (let k = wk.nextKind(); k && isPracticeKind(k); k = wk.nextKind()) wk.finish(wk.build(k));
+  ss.cars[id] = { a: 2, r: -2 };
+  const q = wk.build(wk.nextKind()!);
+  assert.deepEqual(carSetup(ss, id, team, true), { a: 2, r: -2 }, "parque cerrado con el reglaje elegido");
+  wk.finish(q);
+  assert.deepEqual(carSetup(ss, id, team, true), { a: 2, r: -2 });
 });
 
 test("rendimiento: el orden de los coches de 2026 (Mercedes delante, Aston Martin detrás)", () => {
