@@ -43,17 +43,6 @@ Usa una carpeta de caché cualquiera fuera del repo (aquí, `/tmp/cache`).
       Después de los dos DTM: licencias en `public/assets/LICENCIA-OVERTURE-DTM.txt` (DEFRA, OGL v3.0; GSI ya está),
       `npm run check`, `npm test` y `npm run build`.
 
-## Mejoras de carrera (`PLAN-MEJORAS.md`, «Lo que mejoraría después»)
-
-- [ ] **Sanciones de carrera**: 5 y 10 s por causar un toque, por límites de pista repetidos o por pasarse en el pit-lane. Se cumplen en la parada o se suman al final.
-- [ ] **Relanzadas**: el líder marca el ritmo; coches doblados que se desdoblan; salida parada tras bandera roja.
-- [ ] **Banderas amarillas por sector** en clasificación y doble amarilla en carrera (hoy solo VSC/SC).
-- [ ] **Vuelta de formación y calentamiento**: gomas y frenos fríos según el compuesto y el asfalto.
-- [ ] **Defensa activa del jugador**: orden «defender» / «no pelear» por piloto, con coste en gomas y tiempo.
-- [ ] **Pilotos con carácter en carrera**: rachas de confianza, pilotos que se vienen abajo tras un error, novatos que fallan más en mojado, rivalidades que suben la agresividad.
-- [ ] **Fiabilidad con aviso**: averías que se anuncian (temperaturas, presión) y se pueden llevar hasta meta bajando el motor.
-- [ ] **Paradas con más juego**: tiempo de reacción del equipo y salida insegura.
-
 ## Mejoras de gestión y temporada (`PLAN-MEJORAS.md`)
 
 - [ ] **Varias pestañas abiertas**: cada pestaña trabaja con su copia en memoria. Avisar si da problemas.
@@ -76,3 +65,5 @@ La gama de 2027 está hecha con suposiciones, a falta de la homologación. Cuand
 ## Ya cerrado
 
 - Auditoría 3D de 24 circuitos (`docs/archivo/PLAN-AUDITORIA-3D.md`): marcada como hecha.
+- Mejoras de carrera (`PLAN-MEJORAS.md`, Bloque 6, «Lo que mejoraría después»): las ocho estaban hechas con el Bloque 7.
+  Comprobado con una simulación en diciembre de 2026.
