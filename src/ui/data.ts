@@ -24,6 +24,13 @@ import mexico from "../../data/circuitos/mexico.json";
 import lasvegas from "../../data/circuitos/lasvegas.json";
 import lusail from "../../data/circuitos/lusail.json";
 import yasmarina from "../../data/circuitos/yasmarina.json";
+import jeddah from "../../data/circuitos/jeddah.json";
+import portimao from "../../data/circuitos/portimao.json";
+import estambul from "../../data/circuitos/estambul.json";
+import imola from "../../data/circuitos/imola.json";
+import nurburgring from "../../data/circuitos/nurburgring.json";
+import mugello from "../../data/circuitos/mugello.json";
+import fuji from "../../data/circuitos/fuji.json";
 import market from "../../data/mercado-2026.json";
 import { buildTrack, Track } from "../sim/track";
 import type { TeamDef, DriverDef } from "../sim/session";
@@ -38,7 +45,10 @@ export const MARKET = market as unknown as Market;
 export let TEAMS: TeamDef[] = BASE_TEAMS;
 /** Quién ha tenido que cubrir a quién por tus fichajes. */
 export let GRID_CHANGES: GridChange[] = [];
-export const CIRCUITS: Record<string, any> = { silverstone, spa, monza, interlagos, suzuka, monaco, singapur, bahrein, sepang, melbourne, shanghai, miami, montreal, barcelona, spielberg, hungaroring, zandvoort, madrid, baku, austin, mexico, lasvegas, lusail, yasmarina };
+export const CIRCUITS: Record<string, any> = {
+  silverstone, spa, monza, interlagos, suzuka, monaco, singapur, bahrein, sepang, melbourne, shanghai, miami, montreal, barcelona, spielberg, hungaroring, zandvoort, madrid, baku, austin, mexico, lasvegas, lusail, yasmarina,
+  jeddah, portimao, estambul, imola, nurburgring, mugello, fuji,
+};
 /** Calendario corto (el de siempre, 9 carreras): el de las temporadas nuevas si no se elige el completo. */
 export const ROUNDS: string[] = cal.rondas;
 type CalEntry = string | { id: string; formato?: "normal" | "sprint" };

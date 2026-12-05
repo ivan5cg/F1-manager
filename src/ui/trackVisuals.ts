@@ -27,6 +27,17 @@ export interface TrackTunnel {
   openSide?: -1 | 0 | 1;
 }
 
+export interface TrackPitTunnel {
+  /** Inicio del portal de entrada (m) tras el final de los garajes, donde el carril desciende bajo tierra. */
+  s0: number;
+  /** Fin del portal de salida (m), donde el carril vuelve a la cota de pista. */
+  s1: number;
+  /** Distancia s (m) en la que el carril de salida termina de reincorporarse a la pista. */
+  sMerge: number;
+  /** Profundidad subterránea del túnel bajo la cota de pista en metros (por defecto 3,8). */
+  depth?: number;
+}
+
 export interface TrackOverpass {
   /** Distancia s del paso superior (puente) y del paso inferior en el cruce en «8». */
   sOver: number;
@@ -97,6 +108,8 @@ export interface TrackVisualProfile {
   yachts?: boolean;
   /** Túnel cubierto sobre el trazado (p. ej. Mónaco). */
   tunnel?: TrackTunnel;
+  /** Túnel subterráneo de salida de boxes bajo la curva 1 (p. ej. Yas Marina). */
+  pitTunnel?: TrackPitTunnel;
   /** Puente de cruce en «8» sobre la propia pista (p. ej. Suzuka). */
   overpass?: TrackOverpass;
   /** Bóveda/arco icónico sobre el trazado (p. ej. Hotel W en Yas Marina). */
@@ -135,7 +148,7 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
     runoff: { mode: "grava", color: 0xc4b18a },
     asphaltColor: 0x575e68, // asfalto semiurbano parque Albert Park
     adBrands: [2, 4, 0, 1, 6, 12, 3, 14, 2, 11, 8, 15, 0, 4, 7, 1],
-    bridges: [{ s: 1220, brand: 2 }, { s: 3320, brand: 4 }],
+    bridges: [{ s: 1635, brand: 2 }, { s: 2935, brand: 4 }],
     forestCorridors: [[720, 1620], [2480, 3680]],
   },
   shanghai: {
@@ -156,7 +169,7 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
     asphaltColor: 0x4a4e56, // asfalto clásico abrasivo de Suzuka
     adBrands: [8, 1, 0, 3, 6, 14, 2, 15, 8, 4, 7, 11, 1, 0, 3, 8],
     overpass: { sOver: 4924, sUnder: 2548, halfSpan: 52, liftOver: 4.4, dipUnder: 2.6 },
-    bridges: [{ s: 1460, brand: 8 }, { s: 4380, brand: 1 }],
+    bridges: [{ s: 2185, brand: 8 }, { s: 4380, brand: 1 }],
     forestCorridors: [[740, 2320], [3260, 4420]],
   },
   sepang: {
@@ -166,7 +179,7 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
     runoff: { mode: "grava", color: 0xbda97c },
     asphaltColor: 0x4c5056, // asfalto tropical cálido y desgastado
     adBrands: [0, 1, 5, 3, 6, 14, 8, 15, 0, 2, 4, 11, 1, 5, 3, 9],
-    bridges: [{ s: 4720, brand: 0 }, { s: 1580, brand: 1 }],
+    bridges: [{ s: 4720, brand: 0 }, { s: 1355, brand: 1 }],
     forestCorridors: [[1240, 2460], [3120, 4120]],
   },
   singapur: {
@@ -191,7 +204,7 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
     runoff: { mode: "asfalto", color: 0x3b4048, accent: 0x2372a4, pattern: 1 },
     asphaltColor: 0x484d55, // asfalto muy abrasivo del desierto de Sakhir
     adBrands: [0, 5, 1, 3, 6, 15, 10, 14, 0, 5, 2, 11, 1, 7, 3, 9],
-    bridges: [{ s: 1040, brand: 0 }, { s: 3560, brand: 5 }],
+    bridges: [{ s: 1040, brand: 0 }, { s: 3095, brand: 5 }],
     // Trampas de grava exteriores reales en Sakhir: T4, horquilla T8 y T11
     gravelZones: [[1400, 1670], [2510, 2880], [3730, 4050]],
     floodlights: true,
@@ -203,7 +216,7 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
     runoff: { mode: "asfalto", color: 0x41454d, accent: 0x7d1636, pattern: 1 },
     asphaltColor: 0x464b54, // asfalto oscuro reasfaltado bajo focos en Catar
     adBrands: [5, 0, 1, 3, 12, 15, 6, 14, 5, 5, 2, 7, 0, 1, 10, 5],
-    bridges: [{ s: 680, brand: 5 }, { s: 4320, brand: 0 }],
+    bridges: [{ s: 680, brand: 5 }, { s: 4485, brand: 0 }],
     // Trampas de grava y tiras FIA 2024-2026 en Lusail (T1, T4, T6, T10, T12-T14, T16)
     gravelZones: [[335, 655], [1315, 1750], [1825, 2085], [2810, 3270], [3410, 4045], [4550, 4900]],
     gravelStrips: [[2165, 2490], [4140, 4400]],
@@ -219,6 +232,8 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
     adBrands: [0, 9, 1, 5, 10, 12, 6, 15, 0, 4, 2, 14, 9, 7, 3, 11],
     // Arco luminoso del Hotel W Abu Dhabi cruzando sobre el trazado en la zona del puerto
     overArch: { s0: 3920, s1: 4070, height: 12.2, color: 0x2084cc, glow: 0x6c5cff },
+    // Túnel subterráneo de salida de boxes bajo T1 y reincorporación por el lado izquierdo antes de T2
+    pitTunnel: { s0: 230, s1: 355, sMerge: 445, depth: 3.8 },
     bridges: [{ s: 1920, brand: 0 }, { s: 3120, brand: 9 }],
     barrier: [0x1284cf, 0xe0e2e6],
     floodlights: true,
@@ -270,7 +285,7 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
     runoff: { mode: "grava", color: 0xbeb08d },
     asphaltColor: 0x4e535b, // asfalto británico clásico gris oscuro
     adBrands: [5, 0, 1, 2, 6, 3, 4, 15, 5, 14, 11, 7, 0, 1, 8, 12],
-    bridges: [{ s: 1580, brand: 5 }, { s: 4160, brand: 0 }],
+    bridges: [{ s: 1580, brand: 5 }, { s: 2820, brand: 1 }, { s: 3400, brand: 2 }, { s: 4560, brand: 0 }],
     forestCorridors: [[2950, 3850], [4500, 5150]],
   },
   spa: {
@@ -281,8 +296,8 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
     // Identidad GP de Bélgica: Aramco, Pirelli, DHL, Heineken 0.0, AWS, Lenovo, P Zero, Qatar Airways
     adBrands: [0, 1, 3, 4, 6, 8, 14, 15, 0, 1, 2, 5, 3, 4, 6, 11],
     barrier: [0xc81e1e, 0xe8e8e6],
-    // Pórticos icónicos: entrada de Eau Rouge, recta de Kemmel y aproximación a Blanchimont
-    bridges: [{ s: 820, brand: 0 }, { s: 1620, brand: 1 }, { s: 6080, brand: 3 }],
+    // Pórticos icónicos: entrada de Eau Rouge, recta de Kemmel, Malmedy, Paul Frère y aproximación a Blanchimont
+    bridges: [{ s: 820, brand: 0 }, { s: 1620, brand: 1 }, { s: 2120, brand: 4 }, { s: 4305, brand: 6 }, { s: 6080, brand: 3 }],
     // Corredores cerrados de coníferas pegados a la valla en Kemmel, Les Combes y Blanchimont
     forestCorridors: [[1260, 2240], [2340, 3060], [4980, 6280]],
   },
@@ -292,7 +307,7 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
     runoff: { mode: "asfalto", color: 0x4a5058, accent: 0x25743c, pattern: 1 },
     asphaltColor: 0x545860, // asfalto polvoriento de colina centroeuropea
     adBrands: [8, 1, 0, 4, 3, 6, 14, 15, 8, 2, 9, 11, 0, 1, 4, 13],
-    bridges: [{ s: 1220, brand: 8 }, { s: 2820, brand: 1 }],
+    bridges: [{ s: 1575, brand: 8 }, { s: 2820, brand: 1 }],
     // Trampas de grava reales en Hungaroring: T4 Mansell, T5, T11 y T12
     gravelZones: [[1930, 2345], [3420, 3585], [3655, 3915]],
   },
@@ -302,7 +317,7 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
     runoff: { mode: "grava", color: 0xd8c89e },
     asphaltColor: 0x525760, // asfalto costero con arena fina de las dunas
     adBrands: [4, 1, 0, 3, 6, 14, 15, 2, 4, 4, 8, 9, 0, 1, 11, 4],
-    bridges: [{ s: 1460, brand: 4 }, { s: 3220, brand: 1 }],
+    bridges: [{ s: 1460, brand: 4 }, { s: 2905, brand: 1 }],
     bankings: [
       { s0: 805, s1: 995, angle: 0.34, ramp: 35 },   // Hugenholtzbocht (Curva 3, ~19°)
       { s0: 3540, s1: 3970, angle: -0.32, ramp: 55 }, // Arie Luyendykbocht (Curva 14, ~18°)
@@ -314,8 +329,8 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
     runoff: { mode: "grava", color: 0xc2b28b },
     asphaltColor: 0x494e56, // asfalto clásico oscuro del Parco di Monza
     adBrands: [1, 14, 4, 0, 9, 8, 13, 15, 1, 3, 2, 6, 14, 4, 1, 7],
-    // Puentes/pórticos clásicos en Curva Grande, recta de Serraglio y aproximación a Parabolica
-    bridges: [{ s: 1740, brand: 1 }, { s: 3420, brand: 14 }, { s: 4720, brand: 4 }],
+    // Puentes/pórticos clásicos en recta principal, Curva Grande, Serraglio, Ascari y aproximación a Parabolica
+    bridges: [{ s: 680, brand: 0 }, { s: 1740, brand: 1 }, { s: 3080, brand: 13 }, { s: 3420, brand: 14 }, { s: 4720, brand: 4 }],
     // Arboleda densa del Parco di Monza flanqueando las largas rectas
     forestCorridors: [[1120, 2360], [2680, 4860]],
   },
@@ -326,7 +341,7 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
     runoff: { mode: "asfalto", color: 0x444952, accent: 0xb62a24, pattern: 2 },
     asphaltColor: 0x565c66, // asfalto semiurbano nuevo de IFEMA/Valdebebas
     adBrands: [13, 0, 1, 4, 12, 6, 15, 14, 13, 3, 7, 11, 0, 13, 8, 9],
-    bridges: [{ s: 1220, brand: 13 }, { s: 3820, brand: 0 }],
+    bridges: [{ s: 1220, brand: 13 }, { s: 3915, brand: 0 }],
     gravelZones: [[2260, 2845]], // Grava exterior en el peralte de La Monumental (T12)
     bankings: [
       { s0: 2285, s1: 2750, angle: -0.38, ramp: 65 }, // La Monumental (Curva 12, ~22°)
@@ -376,7 +391,7 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
     runoff: { mode: "asfalto", color: 0x1d4e96, accent: 0xbe242a, pattern: 2 },
     asphaltColor: 0x4f555f, // asfalto tejano oscuro con contraste de escapatorias tricolor
     adBrands: [1, 6, 11, 10, 0, 3, 15, 14, 6, 11, 4, 8, 1, 0, 10, 7],
-    bridges: [{ s: 2860, brand: 6 }, { s: 4620, brand: 1 }],
+    bridges: [{ s: 2860, brand: 6 }, { s: 4415, brand: 1 }],
     // Grava en T12 y T19 + tiras de grava FIA 2024-2026 en T6 y T11
     gravelZones: [[3675, 3835], [4970, 5200]],
     gravelStrips: [[1405, 1635], [2445, 2720]],
@@ -397,7 +412,7 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
     runoff: { mode: "grava", color: 0xbba87e },
     asphaltColor: 0x4b4f57, // asfalto clásico abrasivo de São Paulo
     adBrands: [8, 4, 1, 0, 3, 13, 15, 14, 8, 6, 9, 2, 1, 4, 11, 0],
-    bridges: [{ s: 1020, brand: 8 }, { s: 3860, brand: 4 }],
+    bridges: [{ s: 1020, brand: 8 }, { s: 3520, brand: 4 }],
     forestCorridors: [[620, 1460], [2420, 3160]],
   },
   lasvegas: {
@@ -407,15 +422,96 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
     runoff: { mode: "asfalto", color: 0x3c4048, pattern: 0 },
     asphaltColor: 0x454a54, // asfalto nocturno recién asfaltado del Strip de Las Vegas
     adBrands: [4, 10, 12, 11, 1, 0, 15, 7, 4, 10, 6, 14, 12, 3, 9, 4],
-    bridges: [{ s: 4480, brand: 4 }, { s: 5120, brand: 10 }],
+    bridges: [{ s: 4480, brand: 4 }, { s: 5505, brand: 10 }],
     tecproZones: [[620, 960], [2180, 2640], [5460, 5840]],
     urban: "neones",
     floodlights: true,
   },
+  // ---- Circuitos futuros (2027+) ----
+  jeddah: {
+    boxes: "moderna",
+    biome: "desierto",
+    kerbs: [0x148244, 0xe2e4e8],
+    runoff: { mode: "asfalto", color: 0x3e444e, pattern: 0 },
+    asphaltColor: 0x4b515c,
+    adBrands: [0, 5, 1, 3, 6, 15, 10, 14, 0, 8, 2, 11, 1, 7, 3, 9],
+    bridges: [{ s: 2120, brand: 0 }, { s: 3455, brand: 5 }, { s: 5190, brand: 1 }],
+    bankings: [
+      { s0: 2335, s1: 2535, angle: 0.21, ramp: 40 }, // Curva 13 peraltada (12°, horquilla a izquierdas)
+    ],
+    urban: "bahia",
+    floodlights: true,
+    yachts: true,
+    tecproZones: [[220, 420], [2950, 3250], [5450, 5750]],
+  },
+  portimao: {
+    gradas: "moderna",
+    biome: "seco",
+    kerbs: [0xc21e26, 0xdeddd8],
+    runoff: { mode: "asfalto", color: 0x464b54, accent: 0xc22026, pattern: 1 },
+    asphaltColor: 0x525760,
+    adBrands: [0, 1, 4, 3, 6, 15, 14, 2, 8, 11, 9, 13, 0, 1, 4, 7],
+    bridges: [{ s: 1165, brand: 0 }, { s: 2580, brand: 1 }, { s: 3680, brand: 4 }],
+    gravelZones: [[420, 680], [2050, 2380], [3450, 3800]],
+  },
+  estambul: {
+    gradas: "moderna",
+    biome: "seco",
+    kerbs: [0xc21e26, 0xdeddd8],
+    runoff: { mode: "asfalto", color: 0x454a52, accent: 0xb62424, pattern: 1 },
+    asphaltColor: 0x4e535c,
+    adBrands: [0, 1, 5, 3, 6, 15, 14, 8, 4, 2, 11, 9, 0, 1, 5, 3],
+    bridges: [{ s: 1640, brand: 0 }, { s: 3000, brand: 5 }, { s: 4020, brand: 1 }],
+    gravelZones: [[250, 480], [2250, 2750], [4200, 4550]],
+  },
+  imola: {
+    biome: "bosque",
+    kerbs: [0x197d3a, 0xdeddd8, 0xc21f24],
+    runoff: { mode: "grava", color: 0xc0b08a },
+    asphaltColor: 0x4c5159,
+    adBrands: [1, 14, 4, 0, 9, 8, 13, 15, 1, 3, 2, 6, 14, 4, 1, 7],
+    bridges: [{ s: 2035, brand: 1 }, { s: 3130, brand: 14 }, { s: 3855, brand: 4 }],
+    forestCorridors: [[1200, 2100], [2600, 3450]],
+  },
+  nurburgring: {
+    biome: "alpino",
+    kerbs: [0xc21e26, 0xdeddd8],
+    runoff: { mode: "grava", color: 0xb9a882 },
+    asphaltColor: 0x4c5058,
+    adBrands: [0, 1, 3, 4, 6, 8, 14, 15, 0, 1, 2, 5, 3, 4, 6, 11],
+    bridges: [{ s: 2450, brand: 0 }, { s: 3000, brand: 1 }, { s: 4095, brand: 3 }],
+    forestCorridors: [[1600, 2600], [3100, 4100]],
+  },
+  mugello: {
+    biome: "bosque",
+    kerbs: [0x197d3a, 0xdeddd8, 0xc21f24],
+    runoff: { mode: "grava", color: 0xc4b38c },
+    asphaltColor: 0x4f545c,
+    adBrands: [1, 14, 4, 0, 9, 8, 13, 15, 1, 3, 2, 6, 14, 4, 1, 7],
+    bridges: [{ s: 1325, brand: 1 }, { s: 2880, brand: 14 }, { s: 4230, brand: 4 }],
+    forestCorridors: [[900, 2100], [2700, 3800]],
+  },
+  fuji: {
+    gradas: "moderna",
+    biome: "alpino",
+    kerbs: [0xc21e26, 0xdeddd8],
+    runoff: { mode: "asfalto", color: 0x474c55, accent: 0x1e5ca8, pattern: 1 },
+    asphaltColor: 0x4c5058,
+    adBrands: [8, 1, 0, 3, 6, 14, 2, 15, 8, 4, 7, 11, 1, 0, 3, 8],
+    bridges: [{ s: 560, brand: 8 }, { s: 1235, brand: 1 }, { s: 2815, brand: 0 }],
+    gravelZones: [[520, 740], [1850, 2200]],
+    forestCorridors: [[1400, 2400]],
+  },
 };
 
 /** Circuitos con rejilla de entorno 3D bajo demanda en public/assets/env-tracks/<id>.json. */
-export const ENV_TRACK_IDS = new Set<string>(Object.keys(TRACK_VISUALS));
+export const ENV_TRACK_IDS = new Set<string>([
+  "melbourne", "shanghai", "suzuka", "sepang", "singapur",
+  "bahrein", "lusail", "yasmarina",
+  "monaco", "barcelona", "spielberg", "silverstone", "spa", "hungaroring", "zandvoort", "monza", "madrid", "baku",
+  "miami", "montreal", "austin", "mexico", "interlagos", "lasvegas",
+  "jeddah", "portimao", "estambul", "imola", "nurburgring", "mugello", "fuji",
+]);
 
 /** Devuelve el perfil visual del circuito (o el estándar si el id no está registrado). */
 export function getTrackVisual(id: string): TrackVisualProfile {

@@ -100,6 +100,42 @@ C = {
    fecha="2026-12-06", formato="normal", vueltas=58, pole25=82.207, poleNota="Verstappen 1:22.207 en 2025", aero=(1.0, 1.0), abr=0.8,
    boxes=("izquierda", 420, 300, 22.0, 80), horario={"fp1": "V 13:30", "fp2": "V 17:00", "fp3": "S 14:30", "q": "S 18:00", "carrera": "D 17:00"},
    adel=adel(30), clima=clima(24.47, 27.0, 19.0, 1.5, 22, 12, 0.2, 96, 2, 1, 1, 0.1, "Diciembre en Abu Dabi: máxima ~27 °C, mínima ~19 °C, casi nunca llueve (medias aproximadas)")),
+ # Circuitos para temporadas futuras (2027+)
+ "jeddah": dict(bac="sa-2021", largo=6174, nombre="Jeddah Corniche", gp="Gran Premio de Arabia Saudí", pais="Arabia Saudí", bandera="🇸🇦",
+   fecha="2027-04-18", formato="normal", vueltas=50, pole25=87.294, poleNota="Verstappen 1:27.294 en 2025", aero=(0.84, 0.88), abr=0.72,
+   compuestos=["C3", "C4", "C5"], intermedio="calido", urbano=True,
+   boxes=("izquierda", 360, 260, 20.5, 80), horario={"fp1": "V 16:30", "fp2": "V 20:00", "fp3": "S 16:30", "q": "S 20:00", "carrera": "D 20:00"},
+   adel=adel(36), clima=clima(21.63, 29.0, 22.0, 1.5, 22, 16, 0.2, 96, 2, 1, 1, 0.0, "Abril en Yeda: máxima ~29 °C, mínima ~22 °C, de noche y seco (medias aproximadas)")),
+ "portimao": dict(bac="pt-2008", largo=4653, nombre="Portimão", gp="Gran Premio de Portugal", pais="Portugal", bandera="🇵🇹",
+   fecha="2027-06-06", formato="normal", vueltas=66, pole25=78.348, poleNota="Bottas 1:18.348 en 2021", aero=(1.04, 1.02), abr=0.95,
+   compuestos=["C2", "C3", "C4"],
+   boxes=("derecha", 380, 250, 21.5, 80), horario=NORMAL,
+   adel=adel(34), clima=clima(37.23, 26.0, 16.5, 2.5, 22, 18, 0.3, 86, 8, 4, 2, 0.2, "Junio en el Algarve: máxima ~26 °C, mínima ~16-17 °C, viento atlántico y poco riesgo de lluvia (medias aproximadas)")),
+ "estambul": dict(bac="tr-2005", largo=5338, nombre="Istanbul Park", gp="Gran Premio de Turquía", pais="Turquía", bandera="🇹🇷",
+   fecha="2027-10-03", formato="normal", vueltas=58, pole25=82.868, poleNota="Hamilton 1:22.868 en 2021", aero=(1.06, 1.02), abr=1.15,
+   compuestos=["C1", "C2", "C3"],
+   boxes=("izquierda", 400, 260, 22.0, 80), horario=NORMAL,
+   adel=adel(42), clima=clima(40.95, 20.0, 12.0, 3.5, 16, 16, 0.4, 62, 18, 14, 6, 0.3, "Octubre en Estambul: máxima ~20 °C, mínima ~12 °C, posibles chubascos otoñales (medias aproximadas)")),
+ "imola": dict(bac="it-1953", largo=4909, nombre="Imola", gp="Gran Premio de Emilia-Romaña", pais="Italia", bandera="🇮🇹",
+   fecha="2027-05-16", formato="normal", vueltas=63, pole25=74.670, poleNota="Piastri 1:14.670 en 2025", aero=(1.04, 1.01), abr=0.85,
+   compuestos=["C3", "C4", "C5"],
+   boxes=("izquierda", 420, 280, 27.0, 80), horario=NORMAL,
+   adel=adel(24), clima=clima(44.34, 23.0, 12.5, 3.5, 18, 12, 0.5, 62, 22, 10, 6, 0.5, "Mayo en Imola: máxima ~23 °C, mínima ~12-13 °C, tiempo cambiante de primavera (medias aproximadas)")),
+ "nurburgring": dict(tum="Nuerburgring", bac="de-1927", largo=5148, nombre="Nürburgring", gp="Gran Premio de Alemania", pais="Alemania", bandera="🇩🇪",
+   fecha="2027-07-18", formato="normal", vueltas=60, pole25=85.269, poleNota="Bottas 1:25.269 en 2020", aero=(1.05, 1.02), abr=0.95,
+   compuestos=["C2", "C3", "C4"],
+   boxes=("derecha", 380, 250, 21.5, 80), horario=NORMAL,
+   adel=adel(34), clima=clima(50.33, 21.0, 11.5, 4.0, 15, 16, 0.6, 46, 30, 16, 8, 0.7, "Julio en el Eifel (620 m): máxima ~21 °C, mínima ~11-12 °C, lluvia frecuente (medias aproximadas)")),
+ "mugello": dict(bac="it-1914", largo=5245, nombre="Mugello", gp="Gran Premio de la Toscana", pais="Italia", bandera="🇮🇹",
+   fecha="2027-09-12", formato="normal", vueltas=59, pole25=75.144, poleNota="Hamilton 1:15.144 en 2020", aero=(1.1, 1.05), abr=1.25,
+   compuestos=["C1", "C2", "C3"],
+   boxes=("derecha", 380, 260, 22.0, 80), horario=NORMAL,
+   adel=adel(26), clima=clima(43.99, 25.0, 13.5, 3.0, 20, 12, 0.4, 72, 18, 6, 4, 0.4, "Septiembre en la Toscana: máxima ~25 °C, mínima ~13-14 °C, clima templado (medias aproximadas)")),
+ "fuji": dict(osm="138.918,35.363,138.936,35.380", osmWay="148622740", osmPit="148621414", largo=4563, nombre="Fuji Speedway", gp="Gran Premio del Pacífico", pais="Japón", bandera="🇯🇵",
+   fecha="2027-10-17", formato="normal", vueltas=67, pole25=77.500, poleNota="estimación del juego sobre la vuelta rápida en Fuji (1:17.5)", aero=(0.92, 0.94), abr=1.0,
+   compuestos=["C2", "C3", "C4"],
+   boxes=("derecha", 420, 280, 22.5, 80), horario={"fp1": "V 11:30", "fp2": "V 15:00", "fp3": "S 11:30", "q": "S 15:00", "carrera": "D 14:00"},
+   adel=adel(40), clima=clima(35.37, 19.0, 10.5, 3.5, 15, 14, 0.5, 52, 22, 18, 8, 0.3, "Octubre al pie del monte Fuji (580 m): máxima ~19 °C, mínima ~10-11 °C, niebla y lluvia frecuentes (medias aproximadas)")),
 }
 
 def fetch(url, name):
@@ -114,7 +150,46 @@ def tum_points(name):
     return [[round(float(r[0]), 1), round(float(r[1]), 1)] for r in rows]
 
 # sentido real de los que vienen de bacinger (el GeoJSON no siempre va en el sentido de la carrera)
-SENTIDO = {"melbourne": "horario", "yasmarina": "antihorario", "madrid": "horario", "miami": "antihorario", "baku": "antihorario", "lasvegas": "antihorario", "lusail": "horario"}
+SENTIDO = {
+    "melbourne": "horario", "yasmarina": "antihorario", "madrid": "horario", "miami": "antihorario",
+    "baku": "antihorario", "lasvegas": "antihorario", "lusail": "horario",
+    "jeddah": "antihorario", "portimao": "horario", "estambul": "antihorario",
+    "imola": "antihorario", "mugello": "horario", "fuji": "horario",
+}
+
+def osm_points(bbox, way_id, pit_id, largo, sentido):
+    import xml.etree.ElementTree as ET
+    path = os.path.join(CACHE, f"osm-{way_id}.xml")
+    if not os.path.exists(path):
+        req = urllib.request.Request(f"https://api.openstreetmap.org/api/0.6/map?bbox={bbox}", headers={"User-Agent": "muro-de-boxes/1.0"})
+        with urllib.request.urlopen(req, timeout=30) as r, open(path, "wb") as f:
+            f.write(r.read())
+    root = ET.parse(path).getroot()
+    nodes = {n.attrib["id"]: (float(n.attrib["lon"]), float(n.attrib["lat"])) for n in root.findall("node")}
+    ways = {w.attrib["id"]: [nd.attrib["ref"] for nd in w.findall("nd")] for w in root.findall("way")}
+    tr_ll = [nodes[r] for r in ways[way_id]][:-1]
+    pit_ll = [nodes[r] for r in ways[pit_id]]
+    lat0 = sum(p[1] for p in tr_ll) / len(tr_ll); lon0 = sum(p[0] for p in tr_ll) / len(tr_ll)
+    mlat, mlon = 111132.0, 111320.0 * math.cos(math.radians(lat0))
+    pts = [[(p[0] - lon0) * mlon, (p[1] - lat0) * mlat] for p in tr_ll]
+    area = 0.5 * sum(pts[i - 1][0] * pts[i][1] - pts[i][0] * pts[i - 1][1] for i in range(len(pts)))
+    if (area < 0) != (sentido == "horario"):
+        pts = [pts[0]] + pts[1:][::-1]
+    # Subdividir tramos largos (>35 m) para evitar combado de Catmull-Rom en rectas largas
+    dense = []
+    for i in range(len(pts)):
+        a, b = pts[i], pts[(i + 1) % len(pts)]
+        steps = max(1, int(math.ceil(math.hypot(b[0] - a[0], b[1] - a[1]) / 35.0)))
+        for k in range(steps):
+            t = k / steps
+            dense.append([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t])
+    # Alinear el punto 0 al centro de la recta de meta (junto al punto medio del pit-lane)
+    pm_ll = pit_ll[len(pit_ll) // 2]
+    pm = [(pm_ll[0] - lon0) * mlon, (pm_ll[1] - lat0) * mlat]
+    bi = min(range(len(dense)), key=lambda i: (dense[i][0] - pm[0]) ** 2 + (dense[i][1] - pm[1]) ** 2)
+    dense = dense[bi:] + dense[:bi]
+    L = sum(math.dist(dense[i], dense[i - 1]) for i in range(len(dense)))
+    return [[round(x, 1), round(y, 1)] for x, y in dense], round(largo / L, 4)
 
 def bac_points(bac, largo, sentido=None):
     gj = json.load(open(fetch(f"https://raw.githubusercontent.com/bacinger/f1-circuits/master/circuits/{bac}.geojson", bac + ".geojson")))
@@ -135,6 +210,9 @@ for cid, c in C.items():
         continue
     if "tum" in c:
         pts, esc, fuente = tum_points(c["tum"]), 1.0, "TUMFTM racetrack-database (LGPL-3.0): línea central del trazado"
+    elif "osm" in c:
+        pts, esc = osm_points(c["osm"], c["osmWay"], c["osmPit"], c["largo"], SENTIDO[cid])
+        fuente = "OpenStreetMap (ODbL): trazado de Fuji Speedway, convertido a metros y escalado a la longitud real"
     else:
         pts, esc = bac_points(c["bac"], c["largo"], SENTIDO.get(cid))
         fuente = "bacinger/f1-circuits (MIT): trazado en GeoJSON, convertido a metros y escalado a la longitud real"
@@ -150,6 +228,11 @@ for cid, c in C.items():
         d["poleFuente"] = f"estimada: {c['poleNota']}, más lo que han perdido de mediana los coches de 2026 (×{POLE_2026})"
     d["aero"] = {"cl": c["aero"][0], "cd": c["aero"][1]}
     d["abrasividad"] = c["abr"]
+    if "compuestos" in c:
+        d["compuestos"] = c["compuestos"]
+        d["compuestosFuente"] = "Pirelli 2026: duro, medio, blando"
+    if "intermedio" in c: d["intermedio"] = c["intermedio"]
+    if "urbano" in c: d["urbano"] = c["urbano"]
     d["boxes"] = {"lado": lado, "entrada": entrada, "salida": salida, "perdida": perdida, "limite": limite}
     if "dias" in c: d["dias"] = c["dias"]
     d["horario"] = c["horario"]

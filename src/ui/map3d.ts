@@ -2273,6 +2273,9 @@ function buildTrackData(tr, id, envData) {
   const wr = tr.wr;
   W_REAL = tr.wReal;
   const PS = tr.def.boxes.lado === "izquierda" ? -1 : 1; // lado de los boxes: +1 derecha
+  const pitInv = !!tr.def.boxes.invertido;
+  const pitOff = pitInv ? 4.75 : PIT_OFF;
+  const pitTunnel = vis0.pitTunnel || null;
   const absk = new Float32Array(n);
   for (let i = 0; i < n; i++) absk[i] = wide[i];
   const sw = blur(absk, Math.round(40 / ds), n);
@@ -2319,7 +2322,7 @@ function buildTrackData(tr, id, envData) {
     }
   }
   const rP = PS > 0 ? rR : rL, rO = PS > 0 ? rL : rR; // escapatoria del lado de boxes y del otro
-  return { dip, env, bank, SH: street ? 1.22 : 1.7, n, ds, L, E, Ex: maxx - minx, Ez: maxy - miny, cx, cy, X, Z, H, hmean, axis, line, rP, rO, PS, wr, street, Wov: Math.max(16, E * 0.0115) };
+  return { dip, env, bank, SH: street ? 1.22 : 1.7, n, ds, L, E, Ex: maxx - minx, Ez: maxy - miny, cx, cy, X, Z, H, hmean, axis, line, rP, rO, PS, pitInv, pitOff, pitTunnel, wr, street, Wov: Math.max(16, E * 0.0115) };
 }
 const _cr = { v: 0, d: 0 };
 function cr(a, i, t, n) {
@@ -2344,10 +2347,18 @@ function sample(s, o) {
 const arrAt = (a, s) => { const f = mod(s, T.L) / T.ds, i = Math.min(T.n - 1, Math.floor(f)), t = f - i; return a[i] + (a[(i + 1) % T.n] - a[i]) * t; };
 const mkS = () => ({ x: 0, y: 0, z: 0, tx: 1, ty: 0, tz: 0, rx: 0, rz: 1 });
 function pitRamp(s) {
-  const p = mod(s, T.L), ent = track.pit.entry, ex = track.pit.exit, R = 90;
+  const p = mod(s, T.L), ent = track.pit.entry, ex = T.pitTunnel ? T.pitTunnel.sMerge : track.pit.exit, R = 90;
   if (p >= ent) return sstep(0, 1, (p - ent) / R);
   if (p <= ex) return sstep(0, 1, (ex - p) / R);
   return 0;
+}
+function pitTunnelY(s) {
+  const pt = T.pitTunnel;
+  if (!pt) return 0;
+  const p = mod(s, T.L);
+  if (p <= pt.s0 || p >= pt.s1) return 0;
+  const d = pt.depth ?? 3.8, rampL = 38;
+  return -d * sstep(pt.s0, pt.s0 + rampL, p) * (1 - sstep(pt.s1 - rampL, pt.s1, p));
 }
 
 // ------------------------------------------------------------------ decorado pegado a la pista
@@ -3052,7 +3063,15 @@ function buildWorld() {
     if (p > span) return 0;
     return sstep(0, 26, p) * (1 - sstep(span - 26, span, p));
   };
-  const rightEdge = (s) => Math.max(SH, pitApronRamp(s) * (PIT_OFF + 4.2));
+  const rightEdge = (s) => {
+    let e = Math.max(SH, pitApronRamp(s) * (T.pitOff + (T.pitInv ? 2.1 : 4.2)));
+    if (T.pitTunnel) {
+      const sm = mod(s, T.L), pt = T.pitTunnel;
+      const cover = sstep(pt.s0 + 4, pt.s0 + 24, sm) * (1 - sstep(pt.s1 - 24, pt.s1 - 4, sm));
+      e = e * (1 - cover) + SH * cover;
+    }
+    return e;
+  };
   const grassCol = street ? (urbanStyle === "neones" ? 0x353942 : 0x7c8187) : bio.grass;
   // arcén con su talud suave (aU = 1 abajo: pasa a tierra/roca triplanar sin estirar la hierba), escapatoria (grava o asfalto pintado), boxes, asfalto y muros
   // En el puente de Suzuka, el talud se recoge para dejar totalmente libre el paso inferior.
@@ -3109,7 +3128,14 @@ function buildWorld() {
   }
   // ---- Calle de boxes real (OSM) o paralela sintética
   let realPit = null;
-  const pitI0 = Math.floor(track.pit.entry / T.ds), pitN = Math.ceil((T.L - track.pit.entry + track.pit.exit) / T.ds);
+  const pitExitEnd = T.pitTunnel ? T.pitTunnel.sMerge : track.pit.exit;
+  const pitI0 = Math.floor(track.pit.entry / T.ds), pitN = Math.ceil((T.L - track.pit.entry + pitExitEnd) / T.ds);
+  const apronR = (s) => {
+    const r = ramp(s);
+    if (!T.pitTunnel) return r;
+    const sm = mod(s, T.L);
+    return sm <= T.pitTunnel.s0 + 10 ? r * (1 - sstep(T.pitTunnel.s0 - 24, T.pitTunnel.s0 - 4, sm)) : 0;
+  };
   if (hasRealPit) {
     const rawPts = T.env.pitPts.map(([gx, gy]) => [gx - T.cx, -(gy - T.cy)]);
     // Remuestreo suave cada ~7 m a lo largo de la polilínea real de OSM
@@ -3152,7 +3178,7 @@ function buildWorld() {
       const dTr = Math.sqrt(bd2);
       const endK = sstep(0, 60, ps[k]) * sstep(0, 60, totL - ps[k]);
       // En la recta junto a boxes (dTr ~ 12 m), se abre con uW igual que PIT_OFF; en el atajo de curva 10 (dTr > 28 m) mantiene la isleta verde real
-      pushW[k] = PIT_OFF * endK * (1 - sstep(16, 36, dTr));
+      pushW[k] = T.pitOff * endK * (1 - sstep(16, 36, dTr));
     }
     for (let pass = 0; pass < 4; pass++) {
       const ny = py.slice();
@@ -3257,13 +3283,19 @@ function buildWorld() {
     // Zona de trabajo delante de garajes y plataforma de paddock solo en el tramo recto
     const apI0 = Math.floor(mod(track.pit.entry + gM0 - 36, T.L) / T.ds);
     const apN = Math.ceil((laneLen0 - 2 * gM0 + 84) / T.ds);
-    ribbon(apI0, apN, (i, s) => { const r = pitApronRamp(s), o = PIT_OFF; return [[o + 0.55, 0, 0, 0], [o + 0.55 + r * 0.8, 0, 0, 0]]; }, ribbonMat(0x9a9fa6, 8, -2), 3);
-    ribbon(apI0, apN, (i, s) => { const r = pitApronRamp(s), o = PIT_OFF; return [[o + 1.35 * r + 0.55 * (1 - r), 0, 0, 0], [o + (1.35 + 2.6) * r + 0.55 * (1 - r), 10 * r, 0, 0]]; }, ribbonMat(0x8a9097, 8, -1), 2);
+    ribbon(apI0, apN, (i, s) => { const r = pitApronRamp(s), o = T.pitOff; return [[o + 0.55, 0, 0, 0], [o + 0.55 + r * 0.8, 0, 0, 0]]; }, ribbonMat(0x9a9fa6, 8, -2), 3);
+    ribbon(apI0, apN, (i, s) => { const r = pitApronRamp(s), o = T.pitOff; return [[o + 1.35 * r + 0.55 * (1 - r), 0, 0, 0], [o + (1.35 + 2.6) * r + 0.55 * (1 - r), 10 * r, 0, 0]]; }, ribbonMat(0x8a9097, 8, -1), 2);
   } else {
-    ribbon(pitI0, pitN, (i, s) => { const o = ramp(s) * PIT_OFF; return [[o - 0.55, 0, 0.018, -1], [o + 0.55, 0, 0.018, 1]]; }, ribbonMat(0x6d747e, 2, -3), 3);
-    // zona de trabajo delante de los garajes y paddock detrás
-    ribbon(pitI0, pitN, (i, s) => { const o = ramp(s) * PIT_OFF, r = ramp(s); return [[o + 0.55, 0, 0.012, 0], [o + 0.55 + r * 0.8, 0, 0.012, 0]]; }, ribbonMat(0x9a9fa6, 8, -2), 3);
-    ribbon(pitI0, pitN, (i, s) => { const o = ramp(s) * PIT_OFF, r = ramp(s); return [[o + 1.35 * r + 0.55 * (1 - r), 0, 0.008, 0], [o + (1.35 + 2.6) * r + 0.55 * (1 - r), 10 * r, 0.008, 0]]; }, ribbonMat(0x8a9097, 8, -1), 2);
+    ribbon(pitI0, pitN, (i, s) => { const o = ramp(s) * T.pitOff, dy = pitTunnelY(s); return [[o - 0.55, 0, 0.018 + dy, -1], [o + 0.55, 0, 0.018 + dy, 1]]; }, ribbonMat(0x6d747e, 2, -3), 3);
+    // zona de trabajo delante de los garajes y paddock detrás (en boxes invertidos, los garajes miran hacia fuera desde entre pista y pit-lane)
+    if (T.pitInv) {
+      ribbon(pitI0, pitN, (i, s) => { const o = ramp(s) * T.pitOff, r = apronR(s); return [[o - 0.55 - r * 0.8, 0, 0.012, 0], [o - 0.55, 0, 0.012, 0]]; }, ribbonMat(0x9a9fa6, 8, -2), 3);
+      ribbon(pitI0, pitN, (i, s) => { const o = ramp(s) * T.pitOff, r = apronR(s); return [[Math.max(1.22, o - 3.1 * r), 0, 0.008, 0], [o - 1.35 * r - 0.55 * (1 - r), 0, 0.008, 0]]; }, ribbonMat(0x8a9097, 8, -1), 2);
+      ribbon(pitI0, pitN, (i, s) => { const o = ramp(s) * T.pitOff, r = apronR(s); return [[o + 0.60, 0, 0.010, 0], [o + 0.60 + r * 1.35, 0, 0.010, 0]]; }, ribbonMat(0x9a9fa6, 8, -2), 3);
+    } else {
+      ribbon(pitI0, pitN, (i, s) => { const o = ramp(s) * T.pitOff, r = apronR(s); return [[o + 0.55, 0, 0.012, 0], [o + 0.55 + r * 0.8, 0, 0.012, 0]]; }, ribbonMat(0x9a9fa6, 8, -2), 3);
+      ribbon(pitI0, pitN, (i, s) => { const o = ramp(s) * T.pitOff, r = apronR(s); return [[o + 1.35 * r + 0.55 * (1 - r), 0, 0.008, 0], [o + (1.35 + 2.6) * r + 0.55 * (1 - r), 10 * r, 0.008, 0]]; }, ribbonMat(0x8a9097, 8, -1), 2);
+    }
   }
   const road = ribbon(0, n, () => [[-1, 0, 0.03, -1], [1, 0, 0.03, 1]], ribbonMat(vis.asphaltColor ?? 0x5a606a, 1, -4), 4, true);
   // barrera a cada lado: neumáticos/Tecpro bicolores en escapatorias y curvas urbanas clave, guardarraíl en el resto
@@ -3278,7 +3310,14 @@ function buildWorld() {
     return Math.abs(track.curv[i]) > 0.013;
   };
   const pitGap = (s) => {
-    if (!realPit) return ramp(s) > 0.02;
+    if (!realPit) {
+      if (ramp(s) <= 0.02) return false;
+      if (T.pitTunnel) {
+        const sm = mod(s, T.L);
+        if (sm >= T.pitTunnel.s0 + 10 && sm <= T.pitTunnel.s1 - 10) return false;
+      }
+      return true;
+    }
     const sm = mod(s, T.L);
     const idx = Math.min(n - 1, Math.floor(sm / T.ds));
     // Abrir huecos limpios donde el pit-lane real discurre pegado a la pista (< 17 m), en la entrada/salida real y en la recta de boxes (manteniendo barrera en islas anchas como T10 en Spielberg)
@@ -3290,8 +3329,13 @@ function buildWorld() {
   };
   ribbon(0, n, (i) => [[-wl, -T.rO[i], 0, 0], [-wl, -T.rO[i], 1.05, 1]], wallMat, 5, false, (i, s, c) => [T.rO[i] > 3 || inTecpro(i, s) ? 1 : 0, sideOf(c)]);
   ribbon(0, n, (i, s) => { const h = pitGap(s) ? 0 : 1.05; return [[wl, T.rP[i], 0, 0], [wl, T.rP[i], h, 1]]; }, wallMat, 5, false, (i, s, c) => [T.rP[i] > 3 || inTecpro(i, s) ? 1 : 0, sideOf(c)]);
-  // muro del pit-lane, entre la pista y los boxes
-  ribbon(pitI0, pitN, (i, s) => { const r = hasRealPit ? pitApronRamp(s) : ramp(s), o = 1.0 + (PIT_OFF - 0.55 - 1.0) * 0.5, h = r > 0.92 ? 0.9 : 0; return [[o, 0, 0, 0], [o, 0, h, 1]]; }, ribbonMat(0xcfd4db, 0, 0), 5);
+  // muro del pit-lane, entre la pista y los boxes (en boxes invertidos, barrera entre pista y edificio y guardarraíl exterior del pit-lane)
+  if (T.pitInv) {
+    ribbon(pitI0, pitN, (i, s) => { const r = apronR(s), h = r > 0.05 ? 0.95 : 0; return [[wl, 0, 0, 0], [wl, 0, h, 1]]; }, ribbonMat(0xcfd4db, 0, 0), 5);
+    ribbon(pitI0, pitN, (i, s) => { const r = apronR(s), o = T.pitOff + 0.60, h = r > 0.92 ? 0.9 : 0; return [[o, 0, 0, 0], [o, 0, h, 1]]; }, ribbonMat(0xcfd4db, 0, 0), 5);
+  } else {
+    ribbon(pitI0, pitN, (i, s) => { const r = hasRealPit ? pitApronRamp(s) : apronR(s), o = 1.0 + (T.pitOff - 0.55 - 1.0) * 0.5, h = r > 0.92 ? 0.9 : 0; return [[o, 0, 0, 0], [o, 0, h, 1]]; }, ribbonMat(0xcfd4db, 0, 0), 5);
+  }
   // valla alta translúcida (tras los coches para mezclarse bien sobre ellos si quedan detrás) y paneles de publicidad
   const fenceMat = ribbonMat(0x80868e, 6, 0), adMat = ribbonMat(0xffffff, 7, 0);
   const pitSide = (s) => pitGap(s);
@@ -4014,6 +4058,38 @@ function buildWorld() {
       }
     }
   }
+  // Túnel subterráneo de salida de boxes (p. ej. Yas Marina bajo T1)
+  if (T.pitTunnel) {
+    const pt = T.pitTunnel, depth = pt.depth ?? 3.8, pitAcc = vis.runoff.accent ?? vis.kerbs[0] ?? 0x1284cf;
+    const lwIn = Math.max(T.SH + 0.05, T.pitOff - 0.44), lwOut = T.pitOff + 0.52;
+    const Q = (x, y, z, lw, u, v) => [x, y, z, lw, 0, u, v];
+    const buildRampPortal = (sStart, sEnd, isEntry) => {
+      const nSeg = 5, segL = (sEnd - sStart) / nSeg;
+      for (let k = 0; k < nSeg; k++) {
+        const sc = sStart + (k + 0.5) * segL, x0 = -segL / 2 - 0.15, x1 = segL / 2 + 0.15, uo = k * segL;
+        const yBot = -depth - 0.6, yTop = 0.06;
+        B.at(sc, PS);
+        // muros laterales de contención en rampa (interior pegado a pista y exterior)
+        B.box(x0, x1, yBot, yTop + 0.72, -0.35, 0.35, lwIn, 0, 0xcad0d8, { front: [9, 0], top: [9, 0] }, uo);
+        B.box(x0, x1, yBot, yTop + 0.72, -0.35, 0.35, lwOut, 0, 0xcad0d8, { front: [9, 0], top: [9, 0] }, uo);
+        // cubierta y boca del túnel en el tramo profundo (deja >2 m de gálibo libre)
+        const covered = isEntry ? k >= 3 : k <= 1;
+        if (covered) {
+          B.quad(Q(x0, yTop + 0.12, 0, lwIn, uo, 0), Q(x1, yTop + 0.12, 0, lwIn, uo + segL, 0), Q(x1, yTop + 0.12, 0, lwOut, uo + segL, 8), Q(x0, yTop + 0.12, 0, lwOut, uo, 8), 0xd4dae2, 9, 0);
+          B.quad(Q(x0, -0.25, 0, lwIn, 0, 0), Q(x1, -0.25, 0, lwIn, 1, 0), Q(x1, -0.25, 0, lwOut, 1, 1), Q(x0, -0.25, 0, lwOut, 0, 1), 0x1a1e26, 0, 0);
+        }
+        // dintel arquitectónico con acento azul en la embocadura del portal
+        if ((isEntry && k === 3) || (!isEntry && k === 1)) {
+          const xe = isEntry ? x0 : x1, sgn = isEntry ? -1 : 1;
+          B.quad(Q(xe, -0.25, 0, lwIn, 0, 0), Q(xe, -0.25, 0, lwOut, 6, 0), Q(xe, 0.95, 0, lwOut, 6, 1.2), Q(xe, 0.95, 0, lwIn, 0, 1.2), 0xd8dee6, 9, 0);
+          B.quad(Q(xe + sgn * 0.08, 0.58, 0, lwIn, 0, 0), Q(xe + sgn * 0.08, 0.58, 0, lwOut, 6, 0), Q(xe + sgn * 0.08, 0.95, 0, lwOut, 6, 0.4), Q(xe + sgn * 0.08, 0.95, 0, lwIn, 0, 0.4), pitAcc, 0, 0);
+          B.quad(Q(xe - sgn * 0.08, yBot + 0.5, 0, lwIn + 0.05, 0, 0), Q(xe - sgn * 0.08, yBot + 0.5, 0, lwOut - 0.05, 1, 0), Q(xe - sgn * 0.08, -0.22, 0, lwOut - 0.05, 1, 1), Q(xe - sgn * 0.08, -0.22, 0, lwIn + 0.05, 0, 1), 0x10141b, 0, 0);
+        }
+      }
+    };
+    buildRampPortal(pt.s0, pt.s0 + 38, true);
+    buildRampPortal(pt.s1 - 38, pt.s1, false);
+  }
   const isBusy = (sg, s0, s1) => busy[sg === PS ? 0 : 1].some(([a, b]) => mod(s0 - a, T.L) < b - a || mod(a - s0, T.L) < s1 - s0);
   let rs = 4321 + n; const rnd2 = () => ((rs = (rs * 1664525 + 1013904223) >>> 0) / 4294967296);
   // el detalle fino tira de otro azar: así lo de siempre sale igual que antes
@@ -4021,8 +4097,11 @@ function buildWorld() {
   // garajes: uno por equipo, en la parte recta de la calle de boxes (donde para el coche: gaV)
   const gM = Math.min(100, laneLen * 0.25), sA = track.pit.entry + gM, sB = track.pit.entry + laneLen - gM, slot = (sB - sA) / TEAMS.length;
   gaV = new Map(TEAMS.map((tm, k) => [tm.id, (gM + (k + 0.5) * slot) / laneLen])); gSlot = slot; DBG.gaV = gaV;
-  busy[0].push([track.pit.entry - 40, track.pit.entry + laneLen + 40]);
-  const wallLw = 1.0 + (PIT_OFF - 0.55 - 1.0) * 0.5;
+  busy[0].push([track.pit.entry - 40, track.pit.entry + (T.pitTunnel ? T.L - track.pit.entry + T.pitTunnel.sMerge + 30 : laneLen + 40)]);
+  const wallLw = 1.0 + (T.pitOff - 0.55 - 1.0) * 0.5;
+  const boxSide = T.pitInv ? -PS : PS;
+  const boxLw = (sc) => (T.pitInv ? -(ramp(sc) * T.pitOff - 1.35) : ramp(sc) * T.pitOff + 1.35);
+  const boxDepths = T.pitInv ? [8, 6.5, 5] : [18, 10, 5];
   const pitAccent = vis.runoff.accent ?? vis.kerbs[0] ?? 0xc81e1e;
   // Edificio de boxes de Blender (PLAN-BLENDER.md, bloque 2): si están cargadas, la planta baja son garajes y tramos
   // cerrados del kit, con la planta alta del estilo del circuito encima, los extremos, el podio, la torre de control, los
@@ -4048,28 +4127,28 @@ function buildWorld() {
     let kPd = 0;
     pcs.forEach(([a, b], k) => { if (Math.abs((a + b) / 2 - mid) < Math.abs((pcs[kPd][0] + pcs[kPd][1]) / 2 - mid)) kPd = k; });
     pcs.forEach(([a, b, ti], k) => {
-      const sc = (a + b) / 2, h = (b - a) / 2, lw = ramp(sc) * PIT_OFF + 1.35, x0 = -h - 0.04, x1 = h + 0.04, uo = a - sA + 24;
+      const sc = (a + b) / 2, h = (b - a) / 2, lw = boxLw(sc), x0 = -h - 0.04, x1 = h + 0.04, uo = a - sA + 24;
       const tm = ti >= 0 ? TEAMS[ti] : null;
       // si no cabe entero (urbanos), un edificio menos profundo (las piezas se aplastan en fondo, no en alto)
-      for (const D of [18, 10, 5]) if (tryAdd(() => {
-        B.at(sc, PS);
+      for (const D of boxDepths) if (tryAdd(() => {
+        B.at(sc, boxSide);
         B.box(x0, x1, -3, -0.05, 0, D, lw, 0, 0xc9ced4, { front: [9, 0], top: [9, 0] }, uo); // zócalo
-        kitPut(tm ? kGar : kCer, x0, x1, D, kGar.H, 2.5, lw, 0, pitAccent, 0, tm ? SIGN_TEAM0 + ti : (Math.floor(uo / 30) * 5) % 16, uo, PS > 0, tm ? tm.color : 0xffffff);
-        kitPut(kPla, x0, x1, D, kPla.H, 2.5, lw, 0, pitAccent, 0, 0, uo, PS > 0);
-        if (kExt && k === 0) kitPut(kExt, x0 - kExt.L, x0, D, kExt.H, 2.5, lw, 0, pitAccent, 0, 0, 0, PS > 0);
-        if (kExt && k === pcs.length - 1) kitPut(kExt, x1 + kExt.L, x1, D, kExt.H, 2.5, lw, 0, pitAccent, 0, 0, 0, PS > 0);
-        if (kPod && D > 8 && k === kPd) kitPut(kPod, x0, x1, kPod.D, kPod.H, 2.5, lw, 0, pitAccent, 0, 3, uo, PS > 0);
-      }, 1.5, D === 5)) break;
+        kitPut(tm ? kGar : kCer, x0, x1, D, kGar.H, 2.5, lw, 0, pitAccent, 0, tm ? SIGN_TEAM0 + ti : (Math.floor(uo / 30) * 5) % 16, uo, boxSide > 0, tm ? tm.color : 0xffffff);
+        kitPut(kPla, x0, x1, D, kPla.H, 2.5, lw, 0, pitAccent, 0, 0, uo, boxSide > 0);
+        if (kExt && k === 0) kitPut(kExt, x0 - kExt.L, x0, D, kExt.H, 2.5, lw, 0, pitAccent, 0, 0, 0, boxSide > 0);
+        if (kExt && k === pcs.length - 1) kitPut(kExt, x1 + kExt.L, x1, D, kExt.H, 2.5, lw, 0, pitAccent, 0, 0, 0, boxSide > 0);
+        if (kPod && D > 8 && k === kPd) kitPut(kPod, x0, x1, kPod.D, kPod.H, 2.5, lw, 0, pitAccent, 0, 3, uo, boxSide > 0);
+      }, 1.5, D === boxDepths[boxDepths.length - 1])) break;
     });
   }
   { const b0 = sA - 24, nSeg = Math.max(1, Math.round((sB - sA + 48) / 6)), segL = (sB - sA + 48) / nSeg;
     for (let k = 0; k < nSeg; k++) {
-      const sc = b0 + (k + 0.5) * segL, lw = ramp(sc) * PIT_OFF + 1.35, x0 = -segL / 2 - 0.04, x1 = segL / 2 + 0.04, uo = sc - b0;
+      const sc = b0 + (k + 0.5) * segL, lw = boxLw(sc), x0 = -segL / 2 - 0.04, x1 = segL / 2 + 0.04, uo = sc - b0;
       const ti = Math.floor((sc - sA) / slot), tc = sA + (ti + 0.5) * slot, tm = ti >= 0 && ti < TEAMS.length ? TEAMS[ti] : null;
       const open = !!tm && Math.abs(sc - tc) < Math.min(9.5, slot * 0.42);
       // si no cabe entero (urbanos), un edificio menos profundo
-      if (!kitBoxes) for (const D of [18, 10, 5]) if (tryAdd(() => {
-        B.at(sc, PS);
+      if (!kitBoxes) for (const D of boxDepths) if (tryAdd(() => {
+        B.at(sc, boxSide);
         // planta baja: la puerta del garaje (o muro), con un pilar en cada junta
         if (open) {
           // garaje abierto: suelo claro, fondo con los paneles del equipo, techo con luces (los coches de libres se ven dentro)
@@ -4116,13 +4195,17 @@ function buildWorld() {
             if (k === 0 || k === nSeg - 1) for (const x of [x0, x1]) B.quad(Q(x, 10.7, zb, 0, 0), Q(x, 10.7, 2.6, 0, 0), Q(x, 14, 2.6, 0, 0), Q(x, 14, zt, 0, 0), 0x5f666e, 9, 0);
           }
         });
-      }, 1.5, D === 5)) break; // el último intento (urbanos estrechos) solo tiene que caber de cerca
-      // el puesto de cada equipo en el muro del pit-lane, delante de su garaje
+      }, 1.5, D === boxDepths[boxDepths.length - 1])) break; // el último intento (urbanos estrechos) solo tiene que caber de cerca
+      // el puesto de cada equipo en el muro del pit-lane (en boxes invertidos, en el muro exterior hacia el puerto)
       if (open && Math.abs(sc - tc) < segL * 0.55) tryAdd(() => B.near(() => {
         B.at(tc, PS);
-        B.box(-3.2, 3.2, 0, 2.3, -0.6, 0.8, wallLw, 0, 0x2a2e34, { front: [9, 0] });
-        B.box(-3.5, 3.5, 2.3, 2.6, -1.3, 1.4, wallLw, 0, tm.color, { front: [9, 0] });
+        const standLw = T.pitInv ? T.pitOff + 0.78 : wallLw;
+        const z0Base = T.pitInv ? 0.0 : -0.6, z1Base = T.pitInv ? 1.4 : 0.8;
+        const z0Visor = T.pitInv ? -0.7 : -1.3, z1Visor = T.pitInv ? 1.9 : 1.4;
+        B.box(-3.2, 3.2, 0, 2.3, z0Base, z1Base, standLw, 0, 0x2a2e34, { front: [9, 0] });
+        B.box(-3.5, 3.5, 2.3, 2.6, z0Visor, z1Visor, standLw, 0, tm.color, { front: [9, 0] });
       }));
+      if (!T.pitInv) {
       // motorhome moderno de 2 plantas y camión tráiler del equipo en el paddock, detrás de su garaje
       if (open && Math.abs(sc - tc) < segL * 0.55 && kMot) {
         // las de Blender: el motorhome mirando a los garajes y dos camiones con el cartel del equipo hacia la pista (el
@@ -4159,10 +4242,11 @@ function buildWorld() {
           B.box(-5.2, 3.2, 3.4, 4.1, 43.1, 46.1, lw, 0, tm.color, { front: [0, 0], top: [0, 0] });
         });
       }
+      }
     }
     // torre de control, detrás del centro del edificio
-    const sc = (sA + sB) / 2, lw = ramp(sc) * PIT_OFF + 1.35;
-    tryAdd(() => {
+    const sc = (sA + sB) / 2, lw = ramp(sc) * T.pitOff + 1.35;
+    if (!T.pitInv) tryAdd(() => {
       B.at(sc, PS);
       if (kTor) {
         B.box(-4, 4, -3, -0.05, 22, 30, lw, 0, 0xc9ced4, { front: [9, 0], top: [9, 0] });
@@ -6021,7 +6105,7 @@ function latAt(p, s, W, far) {
   // (la trazada de ahora: en mojado, la simulación la aparta del vértice)
   const line = arrAt(T.line, s) * (sess.lineFactor ? sess.lineFactor(s) : 1) * (1 - 0.45 * far) * (1 - Math.min(1, Math.abs(p.lat) / 0.3) * 0.65);
   // (la calle de boxes arranca de donde iba el coche: la simulación ya le lleva hacia el lado de boxes antes de entrar)
-  if (p.c.loc === "pit" || p.c.loc === "lane_out" || p.c.loc === "lane_in" || p.gar || p.lane2) { const r = pitRamp(s); return clamp(line + p.lat, -0.82, 0.82) * (1 - r) + T.PS * (r * PIT_OFF + p.box * 0.95); }
+  if (p.c.loc === "pit" || p.c.loc === "lane_out" || p.c.loc === "lane_in" || p.gar || p.lane2 || p.pitExitTrack) { const r = pitRamp(s); return clamp(line + p.lat, -0.82, 0.82) * (1 - r) + T.PS * (r * T.pitOff + (T.pitInv ? -1 : 1) * p.box * 0.95); }
   return clamp(line + p.lat, -0.82, 0.82);
 }
 function updatePoses(dtReal) {
@@ -6092,6 +6176,13 @@ function updatePoses(dtReal) {
       p.lane2 = true;
       if (world?.realPit) p.pitU = world.realPit.uOfS(track.pit.entry + (p.s - c.redQ.entry));
     }
+    if (T.pitTunnel) {
+      if (c.loc === "pit" || c.loc === "lane_out" || p.lane2) p.pitExitTrack = true;
+      else if (c.loc === "track" && p.pitExitTrack) {
+        const sm = mod(p.s, T.L);
+        if (jump || (sm > T.pitTunnel.sMerge && sm < track.pit.entry - 50)) p.pitExitTrack = false;
+      } else p.pitExitTrack = false;
+    } else p.pitExitTrack = false;
     // percances (trompo, salida, bloqueo, accidente): solo dibujo, con el reloj de la sesión
     const fx = c.fx, tau = fx ? tNow - fx.t : -1;
     p.fxK = null;
@@ -6130,7 +6221,7 @@ function placeCars(list, W) {
   for (const p of list) {
     if (world?.realPit && p.pitU >= 0 && p.gar < 0.02 && !p.rp) {
       const rp = world.realPit.sample(p.pitU, W, _a);
-      const boxLat = T.PS * p.box * 0.95 * W;
+      const boxLat = (T.pitInv ? -1 : 1) * T.PS * p.box * 0.95 * W;
       p.x = rp.x; p.y = rp.y; p.z = rp.z; p.tx = rp.tx; p.tz = rp.tz; p.rx = rp.rx; p.rz = rp.rz;
       p.px = rp.x + rp.rx * boxLat; p.py = rp.y; p.pz = rp.z + rp.rz * boxLat;
       p.fx = rp.tx; p.fy = 0; p.fz = rp.tz; p.sx = rp.rx; p.sz = rp.rz;
@@ -6150,18 +6241,22 @@ function placeCars(list, W) {
     }
     if (p.gar > 0) {
       // dentro del garaje, con el morro hacia el pit-lane
-      const kk = carK(W), lg = T.PS * ((pitRamp(p.s) * PIT_OFF + 1.35) * W * arrAt(T.wr, p.s) + 1.0 * Math.max(1, W / W_REAL) + 2.9 * kk);
-      l0 += (lg - l0) * p.gar; p.yaw = -T.PS * Math.PI / 2 * p.gar;
+      const dir = T.pitInv ? -1 : 1;
+      const kk = carK(W), lg = T.PS * ((pitRamp(p.s) * T.pitOff + dir * 1.35) * W * arrAt(T.wr, p.s) + dir * (1.0 * Math.max(1, W / W_REAL) + 2.9 * kk));
+      l0 += (lg - l0) * p.gar; p.yaw = -dir * T.PS * Math.PI / 2 * p.gar;
     }
     if (p.rp) { l0 = p.rp.l * W * arrAt(T.wr, p.s); p.yaw = p.rp.yaw; p.gnd = p.rp.gnd; p.yUp = p.rp.yUp * Math.max(1, W / W_REAL); }
     p.l0 = l0;
     const bk = arrAt(T.bank, p.s);
     p.bank = bk;
     const bankY = Math.abs(bk) > 1e-4 ? clamp(l0 / Math.max(1, W / W_REAL), -10, 10) * Math.sin(bk) : 0;
-    p.px = p.x + p.rx * l0; p.py = p.y + bankY; p.pz = p.z + p.rz * l0;
+    const inPitLane = p.c.loc === "pit" || p.c.loc === "lane_out" || p.c.loc === "lane_in" || p.lane2 || !!p.pitExitTrack;
+    const tunY = inPitLane && p.gar < 0.05 ? pitTunnelY(p.s) : 0;
+    p.px = p.x + p.rx * l0; p.py = p.y + bankY + tunY; p.pz = p.z + p.rz * l0;
     sample(p.s + 2.5, _a); sample(p.s - 2.5, _b);
     const la = latAt(p, p.s + 2.5, W, far) * W * arrAt(T.wr, p.s + 2.5), lb = latAt(p, p.s - 2.5, W, far) * W * arrAt(T.wr, p.s - 2.5);
-    let fx = _a.x + _a.rx * la - (_b.x + _b.rx * lb), fy = _a.y - _b.y, fz = _a.z + _a.rz * la - (_b.z + _b.rz * lb);
+    const dyTun = inPitLane && p.gar < 0.05 ? pitTunnelY(p.s + 2.5) - pitTunnelY(p.s - 2.5) : 0;
+    let fx = _a.x + _a.rx * la - (_b.x + _b.rx * lb), fy = _a.y - _b.y + dyTun, fz = _a.z + _a.rz * la - (_b.z + _b.rz * lb);
     const fl = Math.hypot(fx, fy, fz) || 1; fx /= fl; fy /= fl; fz /= fl;
     const hl = Math.hypot(fx, fz) || 1;
     p.fx = fx; p.fy = fy; p.fz = fz; p.sx = -fz / hl; p.sz = fx / hl;
@@ -6441,7 +6536,7 @@ function updateCamera(dt, now) {
     // pit-lane: fija en el muro, frente al garaje de su equipo, mirando al coche
     const laneLen = T.L - track.pit.entry + track.pit.exit, gs = track.pit.entry + laneLen * (gaV.get(p.c.team.id) ?? 0.5);
     sample(gs - 14, _tq);
-    const wl = (1.0 + (PIT_OFF - 0.55 - 1.0) * 0.5) * curW * arrAt(T.wr, gs) * T.PS;
+    const wl = (T.pitInv ? T.pitOff + 0.72 : 1.0 + (T.pitOff - 0.55 - 1.0) * 0.5) * curW * arrAt(T.wr, gs) * T.PS;
     want.pos.set(_tq.x + _tq.rx * wl, _tq.y + 2.6, _tq.z + _tq.rz * wl);
     want.look.set(p.px, p.py + 0.7, p.pz);
     want.fov = clamp(2 * Math.atan(5 / want.pos.distanceTo(want.look)) * 180 / Math.PI, 18, 55);
@@ -6821,7 +6916,7 @@ function drawFlags(now, W, k) {
     const ss = lp.s + 40 + 7 * k, pm = mod(ss, L), inLane = (fl === "sc_in" || sess.gridForm) && pm >= track.pit.entry, r = inLane ? pitRamp(ss) : 0;
     show = !(inLane && r > 0.97);
     if (show) {
-      const latOf = (s2) => (arrAt(T.line, s2) * 0.5 * (1 - r) + T.PS * r * PIT_OFF) * W * arrAt(T.wr, s2);
+      const latOf = (s2) => (arrAt(T.line, s2) * 0.5 * (1 - r) + T.PS * r * T.pitOff) * W * arrAt(T.wr, s2);
       sample(ss, _sa); sample(ss + 3, _sb);
       const la = latOf(ss), lb = latOf(ss + 3);
       const x0 = _sa.x + _sa.rx * la, z0 = _sa.z + _sa.rz * la, x1 = _sb.x + _sb.rx * lb, z1 = _sb.z + _sb.rz * lb;
@@ -6841,7 +6936,7 @@ function drawFlags(now, W, k) {
   chk.visible = !!on;
   if (on) {
     sample(0, _sa);
-    const lat = T.PS * (1.0 + (PIT_OFF - 0.55 - 1.0) * 0.5) * W * arrAt(T.wr, 0);
+    const lat = T.PS * (T.pitInv ? T.SH - 0.08 : 1.0 + (T.pitOff - 0.55 - 1.0) * 0.5) * W * arrAt(T.wr, 0);
     chk.position.set(_sa.x + _sa.rx * lat, _sa.y + 0.9 * us, _sa.z + _sa.rz * lat);
     chk.scale.setScalar(us); chk.rotation.y = Math.atan2(-_sa.rz * T.PS, _sa.rx * T.PS) + Math.PI;
     chk.getObjectByName("brazo").rotation.x = Math.sin(now / 160) * 0.7;
@@ -6989,7 +7084,7 @@ function draw3d(dt, now) {
       // mecánicos: salen corriendo del garaje antes de que llegue el coche, esperan en su sitio (las pistolas,
       // agachados) y vuelven corriendo cuando se va. Encima del morro, el semáforo de salida.
       mG.set(fx * k, 0, rx * k, p.px, 0, k, 0, p.py, fz * k, 0, rz * k, p.pz, 0, 0, 0, 1);
-      const tc = _col.set(c.team.color), gs = T.PS, gz = gs * (0.42 * W * arrAt(T.wr, p.s) + 4) / k;
+      const tc = _col.set(c.team.color), gs = T.pitInv ? -T.PS : T.PS, gz = gs * (0.42 * W * arrAt(T.wr, p.s) + 4) / k;
       const ci2 = world.carIdx.get(c.id) * 3, c2 = world.c2src.subarray(ci2, ci2 + 3); // segundo color del equipo
       const e = u < 0.5 ? sstep(-0.45, -0.1, u) : 1 - sstep(1.02, 1.35, u), moving = e > 0.001 && e < 0.999, ph = u * 40;
       const put = (mesh, idx, lx, lz, yw, colr = tc) => {

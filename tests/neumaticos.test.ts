@@ -153,7 +153,7 @@ test("intermedio de cada circuito: el cálido donde la máxima media llega a 28 
     assert.equal(d.intermedio === "calido", d.clima.maxima >= INTERMEDIO_CALIDO_T, `${d.id}: máxima ${d.clima.maxima} °C`);
     if (d.intermedio) warm.push(d.id);
   }
-  assert.deepEqual(warm.sort(), ["bahrein", "hungaroring", "lusail", "miami", "sepang", "singapur"]);
+  assert.deepEqual(warm.sort(), ["bahrein", "hungaroring", "jeddah", "lusail", "miami", "sepang", "singapur"]);
 });
 
 function interpFresco(pts: readonly (readonly [number, number])[], x: number) {
