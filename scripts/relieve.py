@@ -56,18 +56,26 @@ CIRCUITS = {
     "melbourne": ("au-1953", None, "horario", "derecha"),
     "shanghai": ("cn-2004", "Shanghai", "horario", "derecha"),
     "miami": ("us-2022", None, "antihorario", "derecha"),
-    "montreal": ("ca-1978", "Montreal", "horario", "derecha"),
+    "montreal": ("ca-1978", "Montreal", "horario", "izquierda"),
     "barcelona": ("es-1991", None, "horario", "derecha"),
     "spielberg": ("at-1969", "Spielberg", "horario", "derecha"),
     "hungaroring": ("hu-1986", "Budapest", "horario", "derecha"),
     "zandvoort": ("nl-1948", None, "horario", "derecha"),
     "madrid": ("es-2026", None, "horario", "derecha"),
     "baku": ("az-2016", None, "antihorario", "izquierda"),
-    "austin": ("us-2012", "Austin", "antihorario", "derecha"),
+    "austin": ("us-2012", "Austin", "antihorario", "izquierda"),
     "mexico": ("mx-1962", "MexicoCity", "horario", "derecha"),
-    "lasvegas": ("us-2023", None, "antihorario", "derecha"),
+    "lasvegas": ("us-2023", None, "antihorario", "izquierda"),
     "lusail": ("qa-2004", None, "horario", "derecha"),
     "yasmarina": ("ae-2009", None, "antihorario", "izquierda"),
+    # circuitos futuros (2027+)
+    "jeddah": ("sa-2021", None, "antihorario", "izquierda"),
+    "portimao": ("pt-2008", None, "horario", "derecha"),
+    "estambul": ("tr-2005", None, "antihorario", "izquierda"),
+    "imola": ("it-1953", None, "antihorario", "izquierda"),
+    "nurburgring": ("de-1927", "Nuerburgring", "horario", "derecha"),
+    "mugello": ("it-1914", None, "horario", "derecha"),
+    "fuji": ("osm-148622740", None, "horario", "derecha"),
 }
 # python3 scripts/relieve.py <caché> <id> ...: solo esos circuitos
 ONLY = sys.argv[2:]
@@ -177,8 +185,16 @@ for cid, (bac, tum, sentido_real, lado) in CIRCUITS.items():
     d = json.load(open(path, encoding="utf8"))
     esc = d.get("escala", 1)
     pts = np.asarray(d["puntos"], float)[:, :2] * esc
-    gj = json.load(open(fetch(f"https://raw.githubusercontent.com/bacinger/f1-circuits/master/circuits/{bac}.geojson", bac + ".geojson")))
-    ll = np.asarray(gj["features"][0]["geometry"]["coordinates"], float)[:, :2]
+    if bac.startswith("osm-"):
+        import xml.etree.ElementTree as ET
+        way_id = bac.split("-", 1)[1]
+        root = ET.parse(os.path.join(CACHE, f"osm-{way_id}.xml")).getroot()
+        nodes = {nd.attrib["id"]: (float(nd.attrib["lon"]), float(nd.attrib["lat"])) for nd in root.findall("node")}
+        w = next(w for w in root.findall("way") if w.attrib["id"] == way_id)
+        ll = np.asarray([nodes[nd.attrib["ref"]] for nd in w.findall("nd")][:-1], float)
+    else:
+        gj = json.load(open(fetch(f"https://raw.githubusercontent.com/bacinger/f1-circuits/master/circuits/{bac}.geojson", bac + ".geojson")))
+        ll = np.asarray(gj["features"][0]["geometry"]["coordinates"], float)[:, :2]
     lat0, lon0 = ll[:, 1].mean(), ll[:, 0].mean()
     mlat, mlon = 111132.0, 111320.0 * math.cos(math.radians(lat0))
     geo = np.column_stack([(ll[:, 0] - lon0) * mlon, (ll[:, 1] - lat0) * mlat])

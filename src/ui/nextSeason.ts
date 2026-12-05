@@ -130,6 +130,79 @@ export function staffCost(s: SeasonState, st: StaffChoice): number {
   return Math.round(c * 10) / 10;
 }
 
+/** Orden maestro geográfico de los 31 circuitos para mantener siempre la estructura de las giras en 2027+. */
+const MASTER_CALENDAR = [
+  "melbourne", "shanghai", "suzuka", "bahrein", "jeddah",
+  "miami", "montreal",
+  "imola", "monaco", "portimao", "barcelona", "spielberg", "silverstone", "nurburgring", "spa", "hungaroring", "zandvoort", "monza", "mugello", "madrid",
+  "baku", "estambul", "sepang", "fuji", "singapur",
+  "austin", "mexico", "interlagos", "lasvegas",
+  "lusail", "yasmarina",
+] as const;
+
+const FIXED_CALENDAR = [
+  "melbourne", "suzuka", "bahrein", "jeddah", "miami", "montreal", "monaco", "silverstone", "spa",
+  "monza", "madrid", "singapur", "austin", "mexico", "interlagos", "lasvegas", "lusail", "yasmarina",
+] as const;
+
+const ROTATION_BLOCKS: readonly { ids: readonly string[]; slots: number; first2027: readonly string[]; pool2027: readonly string[] }[] = [
+  {
+    // Bloque europeo (9 circuitos → 5 plazas; en 2027 entran Portimão y Estambul y descansan Barcelona y Zandvoort)
+    ids: ["imola", "portimao", "barcelona", "spielberg", "nurburgring", "hungaroring", "zandvoort", "mugello", "estambul"],
+    slots: 5,
+    first2027: ["portimao", "estambul", "spielberg", "hungaroring"],
+    pool2027: ["imola", "nurburgring", "mugello"],
+  },
+  {
+    // Bloque Eurasia/Asia (4 circuitos → 2 plazas)
+    ids: ["shanghai", "baku", "sepang", "fuji"],
+    slots: 2,
+    first2027: ["shanghai"],
+    pool2027: ["fuji", "baku", "sepang"],
+  },
+];
+
+function shuffleWithRng<T>(arr: readonly T[], rng: Rng): T[] {
+  const out = [...arr];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = rng.int(0, i);
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+/**
+ * Calendario de una temporada: 2026 (y calendario corto de 9 carreras) se mantienen intactos.
+ * Desde 2027, el calendario completo pasa a 25 carreras conservando la estructura por giras con rotación determinista.
+ */
+export function calendarForSeason(prevCal: string[], year: number, seed: number): { ids: string[]; added: string[]; dropped: string[] } {
+  if (prevCal.length < 12 || year < 2027) return { ids: [...prevCal], added: [], dropped: [] };
+  const rng = new Rng(((seed * 31) ^ (year * 977) ^ 0x2027) >>> 0);
+  const prevSet = new Set(prevCal);
+  const picked = new Set<string>(FIXED_CALENDAR);
+
+  for (const blk of ROTATION_BLOCKS) {
+    if (year === 2027) {
+      for (const id of blk.first2027) picked.add(id);
+      const extra = shuffleWithRng(blk.pool2027, rng);
+      for (const id of extra) {
+        if ([...picked].filter((x) => blk.ids.includes(x)).length >= blk.slots) break;
+        picked.add(id);
+      }
+    } else {
+      const rested = shuffleWithRng(blk.ids.filter((id) => !prevSet.has(id)), rng);
+      const active = shuffleWithRng(blk.ids.filter((id) => prevSet.has(id)), rng);
+      for (const id of [...rested, ...active].slice(0, blk.slots)) picked.add(id);
+    }
+  }
+
+  const ids: string[] = MASTER_CALENDAR.filter((id) => picked.has(id));
+  const nextSet = new Set(ids);
+  const added = ids.filter((id) => !prevSet.has(id));
+  const dropped = prevCal.filter((id) => !nextSet.has(id));
+  return { ids, added, dropped };
+}
+
 /** Sortea los fines de semana sprint de una temporada desde 2027 (10 al azar en calendario completo; proporcional en corto). */
 export function randomSprintsFor(cal: string[], year: number, seed: number): { formatos: Record<string, "normal" | "sprint">; sprintIds: string[] } {
   const n = cal.length >= 12 ? Math.min(10, cal.length) : Math.min(cal.length, Math.max(2, Math.round((10 * cal.length) / 23)));
@@ -194,7 +267,15 @@ export function buildNextSeason(s: SeasonState, choices: { keep: boolean; sign?:
 
   const rec = seasonRecord(s);
   const seed = (s.seed * 7 + 13) % 1_000_000;
-  const cal = s.calendar ? [...s.calendar] : [...CALENDARS.corta.ids];
+  const baseCal = s.calendar ? [...s.calendar] : [...CALENDARS.corta.ids];
+  const calRes = calendarForSeason(baseCal, y, seed);
+  const cal = calRes.ids;
+  if (calRes.added.length || calRes.dropped.length) {
+    const gpShort = (id: string) => CIRCUITS[id]?.gp.replace("Gran Premio de ", "").replace("Gran Premio del ", "").replace(/ \(.*\)$/, "") ?? id;
+    const alt = calRes.added.length ? `entran ${calRes.added.map(gpShort).join(", ")}` : "";
+    const baj = calRes.dropped.length ? `salen ${calRes.dropped.map(gpShort).join(", ")}` : "";
+    winterNews.push(`🗺️ Calendario ${y} (${cal.length} carreras): ${[alt, baj].filter(Boolean).join("; ")}.`);
+  }
   // 2026 mantiene los 6 sprints reales; desde 2027 se sortean 10 sprints al azar (proporcional en calendario corto)
   const spr = y >= 2027 ? randomSprintsFor(cal, y, seed) : null;
   if (spr) {

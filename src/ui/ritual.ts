@@ -39,6 +39,13 @@ const KEYS: Record<string, string> = {
   interlagos: "Corta, en subida y con lluvias de repente: aquí pasa de todo.",
   baku: "La recta más larga del año y una curva del castillo donde no cabe un error.",
   lasvegas: "Noche y frío: calentar las gomas es la mitad del trabajo.",
+  jeddah: "Muros pegados y curvas ciegas a más de 250 km/h de media bajo los focos.",
+  portimao: "Montaña rusa de curvas ciegas y cambios de rasante que sueltan el coche.",
+  estambul: "La cuádruple curva 8 a izquierdas castiga el neumático delantero derecho.",
+  imola: "Estrecho, rápido y con grava: aquí se clasifica delante y se sufre para adelantar.",
+  nurburgring: "Altitud, tiempo impredecible en el Eifel y frenadas muy fuertes tras las rectas.",
+  mugello: "Enlazadas rapidísimas con mucho apoyo lateral y desnivel entre colinas toscanas.",
+  fuji: "Recta interminable de kilómetro y medio y un tercer sector lento donde se decide la puesta a punto.",
 };
 
 /** La clave estratégica del circuito, de sus datos: adelantar, desgaste, paradas, muros y formato. */

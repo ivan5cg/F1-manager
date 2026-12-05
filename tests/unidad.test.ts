@@ -1,6 +1,8 @@
 // Tests rápidos de piezas concretas (unos segundos).
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import { benchRace, circuit, TEAMS } from "../scripts/banco";
 import { Weekend, newWeekend, newPreseasonWeekend, sprintLapsOf, horarioFor, BARCELONA_MARCH_CLIMA } from "../src/sim/weekend";
 import {
@@ -8,10 +10,12 @@ import {
   newDev, devLeft, AERO_BAD, DRAG_PER_GRIP, aduoMult, motorCapFor, catchUpMult, carLevel as simCarLevel,
 } from "../src/sim/development";
 import { developPlayerWinter, DEFAULT_WINTER, normalizeGridScale } from "../src/sim/career";
-import { randomSprintsFor } from "../src/ui/nextSeason";
+import { randomSprintsFor, calendarForSeason } from "../src/ui/nextSeason";
 import { CIRCUITS, CALENDARS } from "../src/ui/data";
+import { buildTrack } from "../src/sim/track";
 import { trackGrip, WET } from "../src/sim/tyres";
 import { carLevel } from "../src/ui/rendimiento";
+import { ENV_TRACK_IDS, TRACK_VISUALS } from "../src/ui/trackVisuals";
 import { carSetup, proposedSetup } from "../src/sim/setup";
 import { isPracticeKind } from "../src/sim/session";
 
@@ -251,4 +255,121 @@ test("agarre de la pista: baja con el agua, sube con la goma y elige el compuest
   for (const w of [0, 0.1, 0.3, 0.8, 1.5, 3]) { const p = trackGrip(w, 30, 0.5).pct; assert.ok(p < prev, `agua ${w}`); prev = p; }
   assert.equal(trackGrip(WET.si + 0.1, 30, 0.5).best, "I");
   assert.equal(trackGrip(WET.iw + 0.3, 30, 0.5).best, "W");
+});
+
+test("circuitos 3D: trazado, sentido y configuración de boxes de los 31 circuitos", () => {
+  const dir = path.join(process.cwd(), "data", "circuitos");
+  const envDir = path.join(process.cwd(), "public", "assets", "env-tracks");
+  const files = fs.readdirSync(dir).filter((f) => f.endsWith(".json")).sort();
+  assert.equal(files.length, 31, "deben existir 31 circuitos");
+  const leftPits = new Set(["austin", "baku", "estambul", "imola", "interlagos", "jeddah", "lasvegas", "montreal", "singapur", "yasmarina"]);
+
+  for (const f of files) {
+    const id = f.replace(/\.json$/, "");
+    const d = JSON.parse(fs.readFileSync(path.join(dir, f), "utf8"));
+    assert.ok(typeof d.fuenteTrazado === "string" && d.fuenteTrazado.length > 0, `${id}: falta fuenteTrazado`);
+    assert.ok(CIRCUITS[id], `${id}: debe estar registrado en CIRCUITS`);
+    const tr = buildTrack(d);
+    assert.ok(tr.length > 3000 && tr.refLap > 55, `${id}: buildTrack válido (${tr.length} m, ${tr.refLap} s)`);
+
+    // Sentido geométrico mediante área signada de puntos
+    const pts: number[][] = d.puntos;
+    let area = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const [x0, y0] = pts[i], [x1, y1] = pts[(i + 1) % pts.length];
+      area += x0 * y1 - x1 * y0;
+    }
+    const sentidoGeom = area < 0 ? "horario" : "antihorario";
+    assert.equal(d.sentido, sentidoGeom, `${id}: sentido declarado (${d.sentido}) != geométrico (${sentidoGeom})`);
+
+    // Lado de boxes esperado y coherente con OSM si existe polilínea de pit-lane
+    const expectedSide = leftPits.has(id) ? "izquierda" : "derecha";
+    assert.equal(d.boxes?.lado, expectedSide, `${id}: boxes.lado debe ser ${expectedSide}`);
+
+    if (id === "monaco") assert.equal(d.boxes?.invertido, true, "monaco debe tener boxes.invertido=true");
+    else assert.ok(!d.boxes?.invertido, `${id}: solo monaco lleva boxes.invertido`);
+
+    const pt = TRACK_VISUALS[id]?.pitTunnel;
+    if (pt) {
+      assert.ok(pt.s0 < pt.s1 && pt.s1 < pt.sMerge, `${id}: pitTunnel debe cumplir s0 < s1 < sMerge`);
+      const laneLen = d.boxes.entrada + d.boxes.salida;
+      const gM = Math.min(100, laneLen * 0.25);
+      const pitBuildingEnd = d.boxes.salida - gM + 24;
+      assert.ok(pt.s0 > pitBuildingEnd, `${id}: portal de entrada (${pt.s0}) debe quedar tras fin de garajes (${pitBuildingEnd})`);
+    }
+
+    assert.ok(ENV_TRACK_IDS.has(id), `${id}: debe estar en ENV_TRACK_IDS`);
+
+    const vis = TRACK_VISUALS[id];
+    const bridges = vis?.bridges ?? [];
+    if (bridges.length > 0) {
+      const nPts = tr.curv.length, win = Math.round(45 / tr.ds);
+      for (const br of bridges) {
+        const sMod = ((br.s % tr.length) + tr.length) % tr.length;
+        assert.ok(sMod < tr.length - d.boxes.entrada && sMod > d.boxes.salida, `${id}: pórtico s=${br.s} cae en la zona de boxes`);
+        const center = Math.floor(sMod / tr.ds) % nPts;
+        let acc = 0;
+        for (let k = -win; k <= win; k++) acc += Math.abs(tr.curv[(center + k + nPts) % nPts]);
+        const kAbs = acc / (2 * win + 1);
+        assert.ok(kAbs <= 0.0045, `${id}: pórtico s=${br.s} supera curvatura máxima (kAbs=${kAbs.toFixed(5)})`);
+      }
+    }
+
+    if (id === "jeddah") {
+      const banks = vis?.bankings ?? [];
+      assert.ok(banks.length >= 1 && banks[0].angle > 0.15, "jeddah debe tener peralte positivo en T13");
+      const b0 = banks[0];
+      let sumCurv = 0, cCnt = 0;
+      for (let i = 0; i < tr.curv.length; i++) {
+        const s = i * tr.ds;
+        if (s >= b0.s0 && s <= b0.s1) { sumCurv += tr.curv[i]; cCnt++; }
+      }
+      assert.ok(cCnt > 0 && sumCurv / cCnt > 0, "jeddah: el peralte de T13 debe corresponder a una curva a izquierdas (curv > 0)");
+    }
+
+    const envPath = path.join(envDir, f);
+    assert.ok(fs.existsSync(envPath), `${id}: debe existir public/assets/env-tracks/${f}`);
+    const en = JSON.parse(fs.readFileSync(envPath, "utf8"));
+    if (Array.isArray(en.pit) && en.pit.length >= 6) {
+      let sumLat = 0, cnt = 0;
+      const m0 = Math.floor(en.pit.length * 0.25), m1 = Math.ceil(en.pit.length * 0.75);
+      for (let k = m0; k < m1; k++) {
+        const [px, py] = en.pit[k];
+        let bestI = 0, bestD = 1e18;
+        for (let i = 0; i < pts.length; i++) {
+          const dd = (pts[i][0] - px) ** 2 + (pts[i][1] - py) ** 2;
+          if (dd < bestD) { bestD = dd; bestI = i; }
+        }
+        const p0 = pts[(bestI - 1 + pts.length) % pts.length], p1 = pts[(bestI + 1) % pts.length];
+        const tx = p1[0] - p0[0], ty = p1[1] - p0[1], tl = Math.hypot(tx, ty) || 1;
+        sumLat += ((px - pts[bestI][0]) * ty - (py - pts[bestI][1]) * tx) / tl;
+        cnt++;
+      }
+      const osmSide = sumLat / Math.max(1, cnt) > 0 ? "derecha" : "izquierda";
+      assert.equal(d.boxes.lado, osmSide, `${id}: boxes.lado (${d.boxes.lado}) != OSM (${osmSide})`);
+    }
+  }
+});
+
+test("rotación de calendario 2027+: 2026 intacto, 25 carreras desde 2027 y rotación real entre años", () => {
+  const cal26 = CALENDARS.completa.ids;
+  assert.equal(cal26.length, 23, "2026 mantiene sus 23 carreras");
+  const same26 = calendarForSeason(cal26, 2026, 42);
+  assert.deepEqual(same26.ids, cal26);
+  assert.equal(same26.added.length, 0);
+
+  const corta = CALENDARS.corta.ids;
+  assert.deepEqual(calendarForSeason(corta, 2027, 42).ids, corta, "calendario corto no cambia");
+
+  const c27 = calendarForSeason(cal26, 2027, 42);
+  assert.equal(c27.ids.length, 25, "2027 pasa a 25 carreras");
+  for (const req of ["bahrein", "jeddah", "portimao", "estambul"]) {
+    assert.ok(c27.ids.includes(req), `2027 debe incluir ${req}`);
+  }
+  assert.ok(c27.ids.indexOf("melbourne") < c27.ids.indexOf("monaco") && c27.ids.indexOf("monaco") < c27.ids.indexOf("yasmarina"), "mantiene el orden por giras");
+
+  const c28 = calendarForSeason(c27.ids, 2028, 42);
+  assert.equal(c28.ids.length, 25, "2028 mantiene 25 carreras");
+  assert.ok(c28.added.length >= 4 && c28.dropped.length >= 4, "rotación real entre 2027 y 2028");
+  assert.deepEqual(calendarForSeason(c27.ids, 2028, 42), c28, "rotación determinista");
 });

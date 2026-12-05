@@ -22,7 +22,7 @@ Escribe "ancho" (metros, 256 puntos) y "anchoFuente" con lo que se ha medido de 
 la anchura de la pista (`widthProfile` en src/sim/track.ts) y el 3D para dibujarla.
 Datos de OpenStreetMap © colaboradores de OpenStreetMap (ODbL).
 """
-import json, math, os, re, sys, urllib.parse, urllib.request, time
+import json, math, os, re, sys, urllib.parse, urllib.request, time, xml.etree.ElementTree as ET
 import numpy as np
 
 ROOT = os.path.join(os.path.dirname(__file__), "..", "data", "circuitos")
@@ -32,6 +32,8 @@ N = 256
 NEAR = 12
 CIRCUITS = {"monaco": "mc-1929", "singapur": "sg-2008", "baku": "az-2016", "lasvegas": "us-2023",
             "miami": "us-2022", "lusail": "qa-2004", "madrid": "es-2026",
+            "jeddah": "sa-2021", "portimao": "pt-2008", "estambul": "tr-2005",
+            "imola": "it-1953", "mugello": "it-1914", "fuji": "osm-148622740",
             # solo para --calibrar: tienen anchura de TUMFTM y pasan por calles
             "melbourne": "au-1953", "montreal": "ca-1978"}
 CALIBRAR = "--calibrar" in sys.argv[2:]
@@ -149,11 +151,58 @@ def inside(pt, P):
         if (y1 > y) != (y2 > y) and x < x1 + (y - y1) * (x2 - x1) / (y2 - y1): c = not c
     return c
 
+OVERPASS_URLS = [
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+]
+
+def fetch_osm_elements(cid, q):
+    """Obtiene vías y áreas de Overpass (2 mirrors) o, si fallan, desde osm-<cid>.xml en CACHE."""
+    json_path = os.path.join(CACHE, f"osm-{cid}.json")
+    if os.path.exists(json_path):
+        return json.load(open(json_path, encoding="utf8"))["elements"]
+    data = urllib.parse.urlencode({"data": q}).encode()
+    last_err = None
+    for attempt in range(4):
+        url = OVERPASS_URLS[attempt % len(OVERPASS_URLS)]
+        try:
+            req = urllib.request.Request(url, data=data, headers={"User-Agent": "muro-de-boxes/1.0"})
+            with urllib.request.urlopen(req, timeout=45) as r:
+                body = r.read()
+            parsed = json.loads(body.decode("utf8"))
+            with open(json_path, "wb") as f: f.write(body)
+            return parsed["elements"]
+        except Exception as e:
+            last_err = e
+            print(f"   reintento Overpass ({cid}, {attempt + 1}): {e}", flush=True)
+            time.sleep(3 * (attempt + 1))
+    xml_path = os.path.join(CACHE, f"osm-{cid}.xml")
+    if os.path.exists(xml_path):
+        print(f"   usando respaldo local OSM XML ({cid})", flush=True)
+        root = ET.parse(xml_path).getroot()
+        nodes = {nd.attrib["id"]: {"lat": float(nd.attrib["lat"]), "lon": float(nd.attrib["lon"])} for nd in root.findall("node")}
+        elements = []
+        for w in root.findall("way"):
+            tags = {t.attrib["k"]: t.attrib["v"] for t in w.findall("tag")}
+            if "area:highway" in tags or ("highway" in tags and ("width" in tags or "lanes" in tags or tags.get("highway") == "raceway")):
+                geom = [nodes[nd.attrib["ref"]] for nd in w.findall("nd") if nd.attrib["ref"] in nodes]
+                if len(geom) >= 2:
+                    elements.append({"tags": tags, "geometry": geom})
+        return elements
+    raise last_err
+
 def medir(cid, bac, d):
     """Anchura por punto (NaN donde no hay dato), cómo se ha medido, las partes de los carriles, y el error del ajuste."""
     pts = np.asarray(d["puntos"], float)[:, :2] * d.get("escala", 1)
-    gj = json.load(open(fetch(f"https://raw.githubusercontent.com/bacinger/f1-circuits/master/circuits/{bac}.geojson", bac + ".geojson")))
-    ll = np.asarray(gj["features"][0]["geometry"]["coordinates"], float)[:, :2]
+    if bac.startswith("osm-"):
+        way_id = bac.split("-", 1)[1]
+        root = ET.parse(os.path.join(CACHE, f"osm-{way_id}.xml")).getroot()
+        nodes = {nd.attrib["id"]: (float(nd.attrib["lon"]), float(nd.attrib["lat"])) for nd in root.findall("node")}
+        w_el = next(w for w in root.findall("way") if w.attrib["id"] == way_id)
+        ll = np.asarray([nodes[nd.attrib["ref"]] for nd in w_el.findall("nd")][:-1], float)
+    else:
+        gj = json.load(open(fetch(f"https://raw.githubusercontent.com/bacinger/f1-circuits/master/circuits/{bac}.geojson", bac + ".geojson")))
+        ll = np.asarray(gj["features"][0]["geometry"]["coordinates"], float)[:, :2]
     lat0, lon0 = ll[:, 1].mean(), ll[:, 0].mean()
     mlat, mlon = 111132.0, 111320.0 * math.cos(math.radians(lat0))
     geo = np.column_stack([(ll[:, 0] - lon0) * mlon, (ll[:, 1] - lat0) * mlat])
@@ -165,12 +214,12 @@ def medir(cid, bac, d):
     nrm = np.column_stack([-tang[:, 1], tang[:, 0]])
     pad = 0.0008
     bb = f"{ll[:, 1].min() - pad},{ll[:, 0].min() - pad},{ll[:, 1].max() + pad},{ll[:, 0].max() + pad}"
-    q = (f'[out:json][timeout:120];(way["area:highway"]({bb});way["highway"]["width"]({bb});'
+    q = (f'[out:json][timeout:45];(way["area:highway"]({bb});way["highway"]["width"]({bb});'
          f'way["highway"]["lanes"]({bb});way["highway"="raceway"]({bb}););out tags geom;')
-    osm = json.load(open(fetch("https://overpass-api.de/api/interpreter", f"osm-{cid}.json", urllib.parse.urlencode({"data": q}).encode())))
+    elements = fetch_osm_elements(cid, q)
     tomet = lambda g: np.array([[(x["lon"] - lon0) * mlon, (x["lat"] - lat0) * mlat] for x in g])
     areas, ways = [], []   # ways: (a, b, ancho, cómo, partes)
-    for e in osm["elements"]:
+    for e in elements:
         if "geometry" not in e: continue
         t, g = e.get("tags", {}), tomet(e["geometry"])
         if "area:highway" in t and len(g) >= 4 and np.hypot(*(g[0] - g[-1])) < 0.5:
@@ -244,7 +293,8 @@ for cid in ONLY:
     med = float(np.median(W[got]))
     W[~got] = med
     ancho = [round(float(x), 1) for x in np.clip(suavizar(W, L), 7, 22)]
-    fuente = (f"OpenStreetMap (ODbL) con el trazado situado sobre bacinger/f1-circuits (error medio {rms:.1f} m): "
+    fuente_traz = "OpenStreetMap" if bac.startswith("osm-") else "bacinger/f1-circuits"
+    fuente = (f"OpenStreetMap (ODbL) con el trazado situado sobre {fuente_traz} (error medio {rms:.1f} m): "
               f"{cnt['superficie']} de {N} puntos medidos sobre la calzada, {cnt['width']} por la anchura de la vía, "
               f"{cnt['lanes']} estimados por los carriles y lo que hay a los lados, y {N - int(got.sum())} con la mediana ({med:.1f} m)")
     txt = open(path, encoding="utf8").read()

@@ -32,7 +32,7 @@ ENV_DIR = os.path.join(os.path.dirname(os.path.dirname(ROOT)), "public", "assets
 
 N = 72
 SEA = {"baku": -27.0}
-URBANOS = {"monaco", "singapur", "baku", "lasvegas"}
+URBANOS = {"monaco", "singapur", "baku", "lasvegas", "jeddah"}
 SEMIURBANOS = {"melbourne", "montreal", "miami", "madrid"}
 # Circuitos con lagos/ríos interiores o marinas que conviene extraer de OSM
 OSM_WATER = {"melbourne", "montreal", "interlagos", "yasmarina"}
@@ -520,10 +520,17 @@ def main():
         path = os.path.join(ROOT, cid + ".json")
         d = json.load(open(path, encoding="utf8"))
         pts = np.asarray(d["puntos"], float)[:, :2] * d.get("escala", 1)
-        gj = json.load(
-            open(fetch(f"https://raw.githubusercontent.com/bacinger/f1-circuits/master/circuits/{bac}.geojson", bac + ".geojson"))
-        )
-        ll = np.asarray(gj["features"][0]["geometry"]["coordinates"], float)[:, :2]
+        if bac.startswith("osm-"):
+            way_id = bac.split("-", 1)[1]
+            osm_root = ET.parse(os.path.join(CACHE, f"osm-{way_id}.xml")).getroot()
+            osm_nodes = {nd.attrib["id"]: (float(nd.attrib["lon"]), float(nd.attrib["lat"])) for nd in osm_root.findall("node")}
+            osm_w = next(w for w in osm_root.findall("way") if w.attrib["id"] == way_id)
+            ll = np.asarray([osm_nodes[nd.attrib["ref"]] for nd in osm_w.findall("nd")][:-1], float)
+        else:
+            gj = json.load(
+                open(fetch(f"https://raw.githubusercontent.com/bacinger/f1-circuits/master/circuits/{bac}.geojson", bac + ".geojson"))
+            )
+            ll = np.asarray(gj["features"][0]["geometry"]["coordinates"], float)[:, :2]
         lat0, lon0 = ll[:, 1].mean(), ll[:, 0].mean()
         mlat, mlon = 111132.0, 111320.0 * math.cos(math.radians(lat0))
         geo = np.column_stack([(ll[:, 0] - lon0) * mlon, (ll[:, 1] - lat0) * mlat])
@@ -637,7 +644,8 @@ def main():
             )
 
         val = {
-            "fuente": "Mapzen/AWS Terrain Tiles (terrarium, z14) con el trazado situado con bacinger/f1-circuits"
+            "fuente": "Mapzen/AWS Terrain Tiles (terrarium, z14) con el trazado situado con "
+            + ("OpenStreetMap" if bac.startswith("osm-") else "bacinger/f1-circuits")
             + (" y agua de OpenStreetMap" if water_mask else "")
             + (" + geometría real de OpenStreetMap (pit-lane, gradas, bosques)" if osm_real else ""),
             "tipo": tipo,
