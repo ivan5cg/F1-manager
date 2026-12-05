@@ -7,8 +7,9 @@ Para cada circuito:
   1. Sitúa el trazado del juego (metros locales) sobre el mapa: lo ajusta al trazado
      georreferenciado de bacinger/f1-circuits (giro, traslado y escala; prueba también
      el espejo y el sentido contrario, y avisa si alguno encaja mejor).
-  2. Lee la altitud en 256 puntos de la vuelta de las teselas «terrarium» de
-     Mapzen/AWS Terrain Tiles y la suaviza (el modelo incluye árboles y edificios).
+  2. Lee la altitud en 256 puntos de la vuelta y la suaviza. Si hay un DTM de suelo desnudo en la caché
+     (dtm-<id>.tif, de scripts/dtm.py) lo usa con un suavizado fino; si no, o donde no tiene dato, las
+     teselas «terrarium» de Mapzen/AWS Terrain Tiles, con más suavizado (incluyen árboles y edificios).
   3. Si el trazado viene de TUMFTM/racetrack-database, guarda también la anchura.
   4. Anota el sentido de giro medido y el lado de los boxes.
 
@@ -32,6 +33,9 @@ SUAVE = {
     "baku": 120,
     "monaco": 55,
 }
+# Con DTM de suelo desnudo (scripts/dtm.py) no hay árboles ni tejados que tapar: basta un suavizado fino
+SUAVE_DTM_DEFECTO = 25
+SUAVE_DTM = {}
 # Tramos cubiertos donde el satélite (DSM) mide el edificio/techo encima del túnel en lugar de la calzada (s0, s1 en m)
 TUNNELS = {
     "monaco": [(1500, 2000)],
@@ -122,7 +126,48 @@ def fit(p, q):
     return rms, abs(a), math.degrees(np.angle(a)), mirror, rev, to_map
 
 _tiles = {}
+# DTM local opcional (scripts/dtm.py): CACHE/dtm-<id>.tif en EPSG:4326 con NaN donde no hay dato
+_dtm = {"a": None, "tr": None}
+DTM_INFO = None
+
+
+def usar_dtm(cid):
+    """Activa el DTM de ese circuito si está en la caché (devuelve su ficha) o vuelve a terrarium (None)."""
+    global DTM_INFO
+    _dtm.update(a=None, tr=None)
+    DTM_INFO = None
+    path = os.path.join(CACHE, f"dtm-{cid}.tif")
+    if not os.path.exists(path):
+        return None
+    import rasterio
+    with rasterio.open(path) as s:
+        _dtm.update(a=s.read(1).astype(float), tr=~s.transform)
+    meta = path[:-4] + ".json"
+    DTM_INFO = json.load(open(meta, encoding="utf8")) if os.path.exists(meta) else {"fuente": "DTM local"}
+    return DTM_INFO
+
+
+def dtm_at(lat, lon):
+    """Altitud bilineal del DTM activo, o None fuera del recorte o si falta alguna de las 4 celdas."""
+    a = _dtm["a"]
+    if a is None:
+        return None
+    c, r = _dtm["tr"] * (lon, lat)
+    c, r = c - 0.5, r - 0.5  # centros de celda
+    i0, j0 = math.floor(c), math.floor(r)
+    if i0 < 0 or j0 < 0 or i0 + 1 >= a.shape[1] or j0 + 1 >= a.shape[0]:
+        return None
+    q = a[j0:j0 + 2, i0:i0 + 2]
+    if np.isnan(q).any():
+        return None
+    fx, fy = c - i0, r - j0
+    return float((q[0, 0] * (1 - fx) + q[0, 1] * fx) * (1 - fy) + (q[1, 0] * (1 - fx) + q[1, 1] * fx) * fy)
+
+
 def elevation(lat, lon):
+    v = dtm_at(lat, lon)
+    if v is not None:
+        return v
     n = 2 ** ZOOM
     x = (lon + 180) / 360 * n
     y = (1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * n
@@ -201,16 +246,18 @@ for cid, (bac, tum, sentido_real, lado) in CIRCUITS.items():
     p, Lp = resample(pts, 360)
     q, Lq = resample(geo, 360)
     rms, scale, rot, mirror, rev, to_map = fit(p, q)
+    info = usar_dtm(cid)
     # altitud en N puntos de la vuelta del juego
     pn, _ = resample(pts, N)
     m = to_map(pn)
     h = np.array([elevation(lat0 + y / mlat, lon0 + x / mlon) for x, y in m])
+    n_dtm = sum(dtm_at(lat0 + y / mlat, lon0 + x / mlon) is not None for x, y in m) if info else 0
     raw_range = h.max() - h.min()
     # filtrar picos puntuales de árboles/edificios/puentes y suavizar conservando compresiones y rampas reales
-    sm_m = SUAVE.get(cid, SUAVE_DEFECTO)
+    sm_m = SUAVE_DTM.get(cid, SUAVE_DTM_DEFECTO) if info else SUAVE.get(cid, SUAVE_DEFECTO)
     hd = despike(h, win=7, max_dev=3.5)
     ds_m = Lp / N
-    for s0, s1, max_rel in QUAY_CLAMP.get(cid, []):
+    for s0, s1, max_rel in ([] if info else QUAY_CLAMP.get(cid, [])):
         i0, i1 = max(0, int(s0 / ds_m)), min(N - 1, int(s1 / ds_m))
         base = float(np.percentile(hd[i0:i1 + 1], 15))
         hd[i0:i1 + 1] = np.minimum(hd[i0:i1 + 1], base + max_rel)
@@ -239,8 +286,14 @@ for cid, (bac, tum, sentido_real, lado) in CIRCUITS.items():
             ancho = [round(float(x), 1) for x in np.interp(np.linspace(0, s[-1], N, endpoint=False), s, np.concatenate([w, w[:1]]))]
         else:
             print(f"   ! {cid}: los puntos no coinciden con {tum}.csv ({len(t)} vs {len(pts)}); sin anchura")
-    nota = f"Mapzen/AWS Terrain Tiles (terrarium, z14), filtro antipicos + suavizado {sm_m} m; trazado situado con bacinger/f1-circuits"
+    if info:
+        nota = (f"{info['fuente']} ({info.get('licencia', '')})"
+                + ("" if n_dtm == N else f" en {n_dtm} de {N} puntos y Mapzen/AWS Terrain Tiles (terrarium, z14) en el resto")
+                + f", filtro antipicos + suavizado {sm_m} m; trazado situado con bacinger/f1-circuits")
+    else:
+        nota = f"Mapzen/AWS Terrain Tiles (terrarium, z14), filtro antipicos + suavizado {sm_m} m; trazado situado con bacinger/f1-circuits"
     write_fields(path, [round(float(x), 1) for x in hs], ancho, medido, lado, nota)
     flags = ("  ESPEJO" if mirror else "") + ("" if medido == sentido_real else f"  ! SENTIDO {medido}, se esperaba {sentido_real}")
     print(f"{cid:12s} ajuste {rms:5.1f} m  escala {scale:.3f}  giro {rot:7.1f}°  largo juego {Lp:6.0f} / mapa {Lq:6.0f} m  desnivel {hs.max():5.1f} m (bruto {raw_range:5.1f})  {medido}  boxes {lado}"
-          + (f"  ancho {min(ancho):.1f}-{max(ancho):.1f} m" if ancho else "  sin anchura") + flags)
+          + (f"  ancho {min(ancho):.1f}-{max(ancho):.1f} m" if ancho else "  sin anchura") + flags
+          + (f"  DTM {n_dtm}/{N}" if info else ""))

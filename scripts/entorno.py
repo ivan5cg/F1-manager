@@ -3,6 +3,11 @@
 
   python3 scripts/entorno.py [carpeta-de-caché] [id ... | --todos] [--semiurbano] [--sin-agua] [--edificios]
   python3 scripts/entorno.py [carpeta-de-caché] id ... --solo-edificios
+  python3 scripts/entorno.py [carpeta-de-caché] id ... --solo-relieve
+
+Si en la caché hay un DTM del circuito (dtm-<id>.tif, de scripts/dtm.py), la altitud sale de él y, donde no
+tiene dato, de terrarium; el JSON lleva entonces "suelo": "dtm". --solo-relieve recalcula solo "h" (y
+"aguaNivel" si hay agua) con ese DTM, sin tocar el resto de claves.
 
 Sitúa el trazado del juego sobre el mapa igual que scripts/relieve.py y lee en una rejilla
 de N × N puntos (en coordenadas del juego, centrada en el circuito) la altitud de las teselas
@@ -31,6 +36,8 @@ exec(compile(lib, lib_path, "exec"), g)
 ROOT, CACHE, fetch, resample, fit, elevation, CIRCUITS = (
     g["ROOT"], g["CACHE"], g["fetch"], g["resample"], g["fit"], g["elevation"], g["CIRCUITS"]
 )
+usar_dtm, dtm_at = g["usar_dtm"], g["dtm_at"]
+TERRARIUM = "Mapzen/AWS Terrain Tiles (terrarium, z14)"
 ENV_DIR = os.path.join(os.path.dirname(os.path.dirname(ROOT)), "public", "assets", "env-tracks")
 
 N = 72
@@ -235,6 +242,32 @@ def pack_mask_b64(mask_flat):
         if v:
             buf[k >> 3] |= 1 << (k & 7)
     return base64.b64encode(bytes(buf)).decode("ascii")
+
+
+def unpack_mask_b64(txt, n):
+    """Inverso de pack_mask_b64: n booleanos."""
+    raw = base64.b64decode(txt)
+    return np.array([(raw[k >> 3] >> (k & 7)) & 1 for k in range(n)], dtype=bool)
+
+
+def nivel_agua(cid, h_grid, wm, pts, to_map, lat0, lon0, mlat, mlon):
+    """Cota de la lámina de agua: mediana de sus celdas, 0 m si es mar y, si es interior, bajo la pista."""
+    tr_samp, _ = resample(pts, 360)
+    tr_m = to_map(tr_samp[::4])
+    tr_h = np.array([elevation(lat0 + y / mlat, lon0 + x / mlon) for x, y in tr_m]) - SEA.get(cid, 0.0)
+    med_w = float(np.median(h_grid[wm]))
+    if med_w <= 1.0 and cid in (SEA_ALL | SEA_BORDER_ONLY | {"yasmarina"}):
+        return 0
+    return int(round(min(med_w, float(np.percentile(tr_h, 5)) - 2.0)))
+
+
+def fuente_relieve(info, n_dtm, n_tot):
+    """Texto de la fuente de la altitud: el DTM (y terrarium donde no llega) o solo terrarium."""
+    if not info:
+        return TERRARIUM
+    if n_dtm >= n_tot:
+        return f"{info['fuente']} ({info.get('licencia', '')})"
+    return f"{info['fuente']} ({info.get('licencia', '')}) en el {n_dtm * 100 // n_tot} % de la rejilla y {TERRARIUM} en el resto"
 
 
 def fetch_osm_xml(cid, s, w, n, e):
@@ -712,6 +745,8 @@ def main():
     # --solo-edificios: solo añade «edificios» de Overture al JSON existente (no recalcula h, agua, gradas, bosque ni pit)
     # --edificios: en la regeneración completa, añade también «edificios»
     solo_edif = "--solo-edificios" in raw_args
+    # --solo-relieve: recalcula solo «h» (y «aguaNivel» si hay agua) con el DTM de scripts/dtm.py; el resto no cambia
+    solo_rel = "--solo-relieve" in raw_args
     con_edif = "--edificios" in raw_args or solo_edif
     if solo_osm:
         osm_real = True
@@ -747,6 +782,35 @@ def main():
         pit_side = -1 if d.get("boxes", {}).get("lado") == "izquierda" else 1
         pit_ent = float(d.get("boxes", {}).get("entrada", 300))
         pit_sal = float(d.get("boxes", {}).get("salida", 250))
+
+        info = usar_dtm(cid)
+        if solo_rel:
+            if not info:
+                print(f"{cid:12s} [relieve   ] sin DTM en la caché ({CACHE}/dtm-{cid}.tif): no cambia", flush=True)
+                continue
+            val = json.load(open(out_env, encoding="utf8"))
+            x0, y0, paso, n_ = float(val["x0"]), float(val["y0"]), float(val["paso"]), int(val["n"])
+            grid = np.array([[x0 + i * paso, y0 + j * paso] for j in range(n_) for i in range(n_)])
+            m = to_map(grid)
+            lats, lons = lat0 + m[:, 1] / mlat, lon0 + m[:, 0] / mlon
+            h = np.array([elevation(la, lo) for la, lo in zip(lats, lons)]) - SEA.get(cid, 0.0)
+            n_dtm = sum(dtm_at(la, lo) is not None for la, lo in zip(lats, lons))
+            h_old = np.array(val["h"], float)
+            val["h"] = [int(round(max(-5.0, float(v)))) for v in h]
+            val["suelo"] = "dtm"  # suelo desnudo: map3d no aplana el terreno como con el DSM
+            if val.get("agua"):
+                wm = unpack_mask_b64(val["agua"], n_ * n_).reshape(n_, n_)
+                if wm.any():
+                    val["aguaNivel"] = nivel_agua(cid, h.reshape(n_, n_), wm, pts, to_map, lat0, lon0, mlat, mlon)
+            fu = val.get("fuente", "")
+            nueva = fuente_relieve(info, n_dtm, n_ * n_)
+            val["fuente"] = nueva + fu[len(TERRARIUM):] if fu.startswith(TERRARIUM) else re.sub(r"^.*?(?= con el trazado situado)", nueva, fu, count=1)
+            open(out_env, "w", encoding="utf8").write(json.dumps(val, separators=(",", ":"), ensure_ascii=False) + "\n")
+            dif = np.array(val["h"]) - h_old
+            print(f"{cid:12s} [relieve   ] DTM en {n_dtm}/{n_ * n_} celdas, min/máx {min(val['h'])}/{max(val['h'])} m, "
+                  f"cambio medio {np.mean(np.abs(dif)):.1f} m (máx {np.max(np.abs(dif)):.0f} m)"
+                  + (f", aguaNivel {val['aguaNivel']}" if "aguaNivel" in val else ""), flush=True)
+            continue
 
         if solo_edif:
             val = json.load(open(out_env, encoding="utf8"))
@@ -859,8 +923,9 @@ def main():
                 cid, raw_xml, pts, pit_side, pit_ent, pit_sal, lat0, lon0, mlat, mlon, from_map, x0, y0, paso
             )
 
+        n_dtm = sum(dtm_at(la, lo) is not None for la, lo in zip(lats, lons)) if info else 0
         val = {
-            "fuente": "Mapzen/AWS Terrain Tiles (terrarium, z14) con el trazado situado con "
+            "fuente": fuente_relieve(info, n_dtm, N * N) + " con el trazado situado con "
             + ("OpenStreetMap" if bac.startswith("osm-") else "bacinger/f1-circuits")
             + (" y agua de OpenStreetMap" if water_mask else "")
             + (" + geometría real de OpenStreetMap (pit-lane, gradas, bosques)" if osm_real else ""),
@@ -871,6 +936,8 @@ def main():
             "n": N,
             "h": hh,
         }
+        if info:
+            val["suelo"] = "dtm"
         if water_mask is not None:
             val["aguaNivel"] = water_lvl
             val["agua"] = water_mask
