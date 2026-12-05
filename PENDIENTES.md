@@ -18,7 +18,8 @@ Cuando algo se termine, quítalo de aquí y anótalo en el plan correspondiente.
 
 ## Simulación · anchos de pista (`docs/PLAN-LATERAL.md`)
 
-- [ ] **Anchos reales** de Bakú, Las Vegas, Lusail, Madrid, Miami, Mónaco y Singapur (`scripts/anchos_osm.py`).
+- [ ] **Anchos reales** de Miami y Lusail (`scripts/anchos_osm.py`). Bakú, Las Vegas, Madrid, Mónaco y Singapur ya tienen `"ancho"` de OpenStreetMap.
+      Desde la nube no se llega a Overpass (corta la conexión): hay que lanzarlo desde otra red.
 
 ## Mejoras de carrera (`PLAN-MEJORAS.md`, «Lo que mejoraría después»)
 
