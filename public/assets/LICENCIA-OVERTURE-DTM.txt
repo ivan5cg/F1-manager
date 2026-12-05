@@ -33,8 +33,21 @@ Fuentes de los registros conservados, según el campo "sources" de cada edificio
     © Instituto Geográfico Nacional de España (Madrid)
   - USGS Lidar (dominio público de EE. UU.): un edificio en Miami
 
-Relieve DTM / LiDAR
--------------------
-Todavía no se usa ningún modelo digital del terreno nacional (bloque B de
-PLAN-OVERTURE-DTM.md). El relieve sigue saliendo de Mapzen/AWS Terrain Tiles. Cuando se
-añada un DTM, su licencia y su atribución irán en este fichero.
+
+Relieve DTM / LiDAR (campo "relieve" de data/circuitos/<id>.json y "h" de env-tracks)
+=====================================================================================
+
+Modelos digitales del terreno (suelo desnudo, sin árboles ni edificios) recortados por
+scripts/dtm.py a la rejilla de entorno de cada circuito y remuestreados a celdas de 2 m.
+Donde no tienen dato (el mar en Zandvoort) se sigue usando Mapzen/AWS Terrain Tiles.
+
+  - zandvoort: AHN (Actueel Hoogtebestand Nederland), DTM 0,5 m, servicio WCS de PDOK
+    (https://service.pdok.nl/rws/ahn/wcs/v1_0). Licencia CC0 1.0
+    (https://creativecommons.org/publicdomain/zero/1.0/), declarada en las capacidades del
+    servicio. Fuente: AHN, Rijkswaterstaat y Het Waterschapshuis.
+  - austin, miami, lasvegas: USGS 3D Elevation Program (3DEP), DEM de 1 m, a través de
+    The National Map (https://apps.nationalmap.gov). Dominio público en EE. UU., por ser datos
+    del Gobierno federal. Atribución: "U.S. Geological Survey, 3D Elevation Program".
+
+Datum vertical: NAP en los Países Bajos y NAVD88 en EE. UU. En el juego se toman como nivel del
+mar, igual que terrarium.

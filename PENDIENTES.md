@@ -11,7 +11,7 @@ Cuando algo se termine, quítalo de aquí y anótalo en el plan correspondiente.
 
 ## 3D · Relieve DTM (`PLAN-OVERTURE-DTM.md`, sección 3)
 
-- [ ] **Bloque B: relieve con DTM/LiDAR nacionales** en lugar de «terrarium», empezando por Zandvoort y Austin. El bloque A (edificios de Overture) está hecho.
+- [ ] **DTM del resto de circuitos** con fuente abierta: Barcelona y Madrid (CNIG), Silverstone (DEFRA), Spa (Valonia), Nürburgring (NRW/BKG), Monza, Imola y Mugello (INGV o regionales), Spielberg (BEV), Suzuka y Fuji (GSI), Melbourne (ELVIS), Montreal (NRCan HRDEM), Interlagos (GeoSampa) y Mónaco (IGN Francia, comprobar cobertura). Basta con dejar `dtm-<id>.tif` en la caché o añadir su descarga a `scripts/dtm.py`. Sus portales no son accesibles desde el entorno de la nube. Zandvoort, Austin, Miami y Las Vegas ya están hechos.
 
 ## Simulación · anchos de pista (`docs/PLAN-LATERAL.md`)
 

@@ -129,6 +129,15 @@ Añadir una función `extract_overture_buildings(cid, geojson_path, pts, pit_sid
 
 ## 3. Bloque B — Relieve real con DTM/LiDAR nacionales abiertos
 
+> [!NOTE]
+> **Hecho en 4 circuitos (diciembre de 2026)**: `zandvoort` (AHN vía PDOK) y `austin`, `miami` y `lasvegas` (USGS 3DEP 1 m). Flujo: `python3 scripts/dtm.py <caché> <id>` deja `dtm-<id>.tif` (EPSG:4326, celdas de 2 m, NaN sin dato) y `dtm-<id>.json` (fuente, licencia, datum y productos). Después, `scripts/relieve.py <caché> <id>` (perfil de la pista) y `scripts/entorno.py <caché> <id> --solo-relieve` (solo `h`, `aguaNivel` y `"suelo": "dtm"`). Licencias en `public/assets/LICENCIA-OVERTURE-DTM.txt`. Lo que cambió respecto a este plan:
+> - `elevation(lat, lon)` conserva su firma: `usar_dtm(cid)` activa el DTM del circuito y `elevation` vuelve a terrarium fuera del recorte o donde falta dato. No hace falta `rasterio` si no hay DTM.
+> - Los GeoTIFF de 3DEP son COG: se leen por HTTP solo las ventanas del circuito, sin bajar los ficheros enteros (~400 MB cada uno). Si se solapan proyectos, manda el publicado más tarde.
+> - `SUAVE_DTM_DEFECTO = 25` m; `QUAY_CLAMP` solo se aplica con DSM y `TUNNELS` se conserva siempre.
+> - En `map3d.ts`, `dsmFlat` (que aplanaba el terreno del DSM de Singapur y Las Vegas por sus torres) no se aplica si el entorno es `"suelo": "dtm"`.
+> - Desnivel de la pista, de terrarium a DTM: Zandvoort de 4,5 a 8,5 m, Austin de 31,3 a 30,0 m, Miami de 0,5 a 2,9 m y Las Vegas de 11,3 a 16,1 m.
+> - Pendientes: el resto de la tabla. Desde el entorno de la nube solo se llega a PDOK y USGS; CNIG, DEFRA, Valonia, NRW, GSI, ELVIS, IGN Francia, BEV e INGV los rechaza el proxy, y el HRDEM de Canadá no se puede listar sin su STAC.
+
 ### 3.1. Por qué aquí no hay una única lista cerrada (sino un mapa por país)
 
 A diferencia de Overture Maps (global), **no existe un DTM LiDAR global de 1 m abierto sin cláusula `NC`**. Cada país publica su modelo de terreno («suelo desnudo», sin árboles ni tejados) en su propio geoportal nacional. Por eso `scripts/relieve.py` debe soportar un sistema **opcional y acumulativo**: cualquier circuito al que se le añada un GeoTIFF local (`CACHE/dtm-<cid>.tif`) pasa a usar DTM de alta resolución, y el resto sigue usando `terrarium z14` automáticamente.
