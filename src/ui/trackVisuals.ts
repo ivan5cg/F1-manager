@@ -168,7 +168,8 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
     runoff: { mode: "grava", color: 0xc0b08a },
     asphaltColor: 0x4a4e56, // asfalto clásico abrasivo de Suzuka
     adBrands: [8, 1, 0, 3, 6, 14, 2, 15, 8, 4, 7, 11, 1, 0, 3, 8],
-    overpass: { sOver: 4924, sUnder: 2548, halfSpan: 52, liftOver: 4.4, dipUnder: 2.6 },
+    // El DTM del GSI ya da 4,2 m entre los dos pasos (terrarium daba 1,8): con esto la separación total sigue en ~8,8 m
+    overpass: { sOver: 4924, sUnder: 2548, halfSpan: 52, liftOver: 2.9, dipUnder: 1.7 },
     bridges: [{ s: 2185, brand: 8 }, { s: 4380, brand: 1 }],
     forestCorridors: [[740, 2320], [3260, 4420]],
   },

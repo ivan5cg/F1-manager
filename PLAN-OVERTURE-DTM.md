@@ -136,7 +136,11 @@ Añadir una función `extract_overture_buildings(cid, geojson_path, pts, pit_sid
 > - `SUAVE_DTM_DEFECTO = 25` m; `QUAY_CLAMP` solo se aplica con DSM y `TUNNELS` se conserva siempre.
 > - En `map3d.ts`, `dsmFlat` (que aplanaba el terreno del DSM de Singapur y Las Vegas por sus torres) no se aplica si el entorno es `"suelo": "dtm"`.
 > - Desnivel de la pista, de terrarium a DTM: Zandvoort de 4,5 a 8,5 m, Austin de 31,3 a 30,0 m, Miami de 0,5 a 2,9 m y Las Vegas de 11,3 a 16,1 m.
-> - Pendientes: el resto de la tabla. Desde el entorno de la nube solo se llega a PDOK y USGS; CNIG, DEFRA, Valonia, NRW, GSI, ELVIS, IGN Francia, BEV e INGV los rechaza el proxy, y el HRDEM de Canadá no se puede listar sin su STAC.
+> - **Segunda tanda (diciembre de 2026), 9 circuitos más**: `barcelona` y `madrid` (MDT05 del CNIG por el WCS de la IDEE, 5 m en metros enteros), `monaco` (RGE ALTI del IGN por el WMS-R de la Géoplateforme, flotante de 32 bits), `spielberg` (ALS DTM 1 m del BEV, COG de 50 km en EPSG:3035), `montreal` (HRDEM Mosaic 1 m, STAC de geo.ca y COG en S3), `suzuka` (teselas PNG DEM5A del GSI a z15, con DEM5B de relleno) y `monza`, `imola` y `mugello` (TINITALY 1.1 del INGV, zips de 50 km a 10 m).
+> - Desniveles de terrarium a DTM: Barcelona de 31,3 a 29,5 m, Madrid de 31,6 a 24,6 m, Mónaco de 49,8 a 41,4 m, Spielberg de 62,8 a 63,4 m, Montreal de 1,8 a 5,2 m, Suzuka de 42,3 a 40,3 m, Monza de 17,3 a 11,9 m, Imola de 33,5 a 30,9 m y Mugello de 43,5 a 41,2 m.
+> - Mónaco: el RGE ALTI rellena cada lámina de agua con una cota fija (Port Hercule a 1,20 m), y el puerto dejaba de verse como agua en el 3D. `dtm.py` deja sin dato esas superficies planas y los bordes mezclados con el nodata del mar; ahí se usa terrarium.
+> - Suzuka: el DTM ya separa 4,2 m los dos pasos del cruce (terrarium, 1,8 m). En `trackVisuals.ts`, `liftOver`/`dipUnder` bajan de 4,4/2,6 a 2,9/1,7 m para que el puente siga en ~8,8 m.
+> - Sin hacer: Silverstone (el WCS de la Environment Agency devuelve 429 a GetCoverage desde la nube, aunque GetCapabilities responde; la descarga está en `dtm.py`), Fuji (falta `osm-148622740.xml` en la caché y `api.openstreetmap.org` no está permitido; la fuente GSI ya sirve), Spa (Valonia solo publica MapServer, sin WCS), Nürburgring (está en Renania-Palatinado, fuera de NRW, y no hay servicio abierto de RLP accesible), Melbourne (Geoscience Australia/ELVIS devuelve 403 del WAF) e Interlagos (GeoSampa tiene un reto antibots).
 
 ### 3.1. Por qué aquí no hay una única lista cerrada (sino un mapa por país)
 

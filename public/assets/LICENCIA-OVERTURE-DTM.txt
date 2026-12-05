@@ -51,3 +51,19 @@ Donde no tienen dato (el mar en Zandvoort) se sigue usando Mapzen/AWS Terrain Ti
 
 Datum vertical: NAP en los Países Bajos y NAVD88 en EE. UU. En el juego se toman como nivel del
 mar, igual que terrarium.
+
+DTM de otros países (scripts/dtm.py; mismo uso: perfil de relieve en data/circuitos/*.json y
+campo "h" de public/assets/env-tracks/*.json)
+-------------------------------------------------------------------------------------------------
+- Barcelona, Madrid: MDT05 del Instituto Geográfico Nacional / CNIG (PNOA-LiDAR), servido por el
+  WCS de la IDEE. Licencia CC BY 4.0, «© Instituto Geográfico Nacional» (scne.es).
+- Mónaco: RGE ALTI del IGN (Géoplateforme, data.geopf.fr). Licence Ouverte / Open Licence 2.0
+  (Etalab). «IGN – RGE ALTI».
+- Spielberg: ALS DTM Höhenraster 1 m del Bundesamt für Eich- und Vermessungswesen (BEV).
+  Licencia CC BY 4.0, «© BEV».
+- Montreal: HRDEM Mosaic 1 m (DTM) de Natural Resources Canada. Open Government Licence – Canada
+  (contiene información con licencia de la Open Government Licence – Canada).
+- Suzuka: DEM5A del Geospatial Information Authority of Japan (国土地理院), teselas de elevación.
+  Términos de uso del GSI (compatibles con CC BY 4.0), «出典：国土地理院».
+- Monza, Imola, Mugello: TINITALY 1.1 del Istituto Nazionale di Geofisica e Vulcanologia (INGV),
+  Tarquini et al., doi:10.13127/tinitaly/1.1. Licencia CC BY 4.0.

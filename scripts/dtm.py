@@ -16,6 +16,13 @@ Fuentes que se descargan solas:
   - EE. UU., USGS 3DEP 1 m (API de The National Map y COG en prd-tnm, dominio público): austin, miami,
     lasvegas. Se leen solo las ventanas que hacen falta de cada GeoTIFF; si hay varios proyectos, manda el
     publicado más tarde y los demás rellenan sus huecos.
+  - España, MDT05 del IGN/CNIG (WCS de la IDEE, 5 m, CC BY 4.0): barcelona, madrid.
+  - Reino Unido, LIDAR Composite DTM 1 m de la Environment Agency (WCS, OGL v3.0): silverstone.
+  - Japón, DEM5A del GSI (teselas de elevación PNG, 5 m, términos de uso del GSI): suzuka, fuji.
+  - Canadá, HRDEM Mosaic 1 m de NRCan (STAC de geo.ca y COG, OGL-Canadá 2.0): montreal.
+  - Austria, ALS DTM 1 m del BEV (COG de 50 km, CC BY 4.0): spielberg.
+  - Italia, TINITALY 1.1 del INGV (teselas zip de 50 km, 10 m, CC BY 4.0): monza, imola, mugello.
+  - Francia y Mónaco, RGE ALTI 1 m del IGN (WMS-R de la Géoplateforme, Licence Ouverte 2.0): monaco.
 """
 import json, math, os, sys, urllib.parse, urllib.request
 import numpy as np
@@ -29,7 +36,12 @@ ROOT, CACHE, fetch, resample, fit, CIRCUITS = g["ROOT"], g["CACHE"], g["fetch"],
 
 RES_M = 2.0
 MARGEN = 300.0
-FUENTES = {"zandvoort": "ahn", "austin": "3dep", "miami": "3dep", "lasvegas": "3dep"}
+FUENTES = {
+    "zandvoort": "ahn", "austin": "3dep", "miami": "3dep", "lasvegas": "3dep",
+    "barcelona": "cnig", "madrid": "cnig", "silverstone": "defra", "suzuka": "gsi", "fuji": "gsi",
+    "montreal": "nrcan", "spielberg": "bev", "monza": "tinitaly", "imola": "tinitaly", "mugello": "tinitaly",
+    "monaco": "ign",
+}
 INFO = {
     "ahn": {
         "fuente": "AHN (Actueel Hoogtebestand Nederland), DTM 0,5 m, vía PDOK",
@@ -40,6 +52,41 @@ INFO = {
         "fuente": "USGS 3D Elevation Program (3DEP), DEM 1 m",
         "licencia": "dominio público en EE. UU.",
         "datum": "NAVD88",
+    },
+    "cnig": {
+        "fuente": "MDT05 del IGN/CNIG (PNOA-LiDAR), 5 m, vía WCS de la IDEE",
+        "licencia": "CC BY 4.0, scne.es",
+        "datum": "nivel medio del mar en Alicante",
+    },
+    "defra": {
+        "fuente": "LIDAR Composite DTM 1 m de la Environment Agency (DEFRA)",
+        "licencia": "Open Government Licence v3.0",
+        "datum": "ODN (Newlyn)",
+    },
+    "gsi": {
+        "fuente": "DEM5A del Geospatial Information Authority of Japan (GSI), 5 m",
+        "licencia": "términos de uso del GSI, compatibles con CC BY 4.0",
+        "datum": "T.P. (Tokio)",
+    },
+    "nrcan": {
+        "fuente": "HRDEM Mosaic 1 m (DTM) de Natural Resources Canada",
+        "licencia": "Open Government Licence – Canada",
+        "datum": "CGVD2013",
+    },
+    "bev": {
+        "fuente": "ALS DTM Höhenraster 1 m del BEV (Austria)",
+        "licencia": "CC BY 4.0",
+        "datum": "GHA (Adria)",
+    },
+    "tinitaly": {
+        "fuente": "TINITALY 1.1 del INGV, 10 m",
+        "licencia": "CC BY 4.0",
+        "datum": "nivel medio del mar (Génova)",
+    },
+    "ign": {
+        "fuente": "RGE ALTI 1 m del IGN (Géoplateforme)",
+        "licencia": "Licence Ouverte 2.0 (Etalab)",
+        "datum": "NGF-IGN69",
     },
 }
 UA = {"User-Agent": "muro-de-boxes/1.0"}
@@ -125,6 +172,210 @@ def ahn(cid, bbox, tr, W, H):
     return a_rejilla(raw_path, tr, W, H), [f"PDOK AHN dtm_05m, RD New x {x0}-{x1}, y {y0}-{y1}, remuestreado a 2 m"]
 
 
+def descarga(url, nombre, tipo_ok=None):
+    """Descarga a la caché (una vez) con reintentos; rechaza respuestas HTML/XML de error."""
+    import time
+    path = os.path.join(CACHE, nombre)
+    if os.path.exists(path):
+        return path
+    for intento in range(5):
+        try:
+            raw = urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=600).read()
+        except urllib.error.HTTPError as exc:
+            if exc.code in (429, 502, 503, 504) and intento < 4:
+                print(f"   HTTP {exc.code}, reintento en {30 * (intento + 1)} s", flush=True)
+                time.sleep(30 * (intento + 1))
+                continue
+            raise
+        if raw[:5] in (b"<?xml", b"<html", b"<HTML", b"<!DOC") or (tipo_ok and not tipo_ok(raw)):
+            msg = raw[:300].decode("utf8", "replace")
+            if ("too many" in msg.lower() or "try again" in msg.lower()) and intento < 4:
+                print(f"   el servidor pide esperar, reintento en {60 * (intento + 1)} s", flush=True)
+                time.sleep(60 * (intento + 1))
+                continue
+            raise RuntimeError(f"respuesta inesperada de {url}: {msg}")
+        open(path + ".part", "wb").write(raw)
+        os.replace(path + ".part", path)
+        return path
+    raise RuntimeError(f"sin respuesta válida de {url}")
+
+
+def cnig(cid, bbox, tr, W, H):
+    w, s, e, n = bbox
+    url = ("https://servicios.idee.es/wcs-inspire/mdt?service=WCS&version=2.0.1&request=GetCoverage"
+           f"&CoverageId=Elevacion4258_5&format=image/tiff&subset=Lat({s:.6f},{n:.6f})&subset=Long({w:.6f},{e:.6f})")
+    print("   " + url, flush=True)
+    return a_rejilla(descarga(url, f"dtm-raw-{cid}-cnig.tif"), tr, W, H), ["IDEE WCS mdt, Elevacion4258_5 (MDT05)"]
+
+
+def defra(cid, bbox, tr, W, H):
+    from pyproj import Transformer
+    t = Transformer.from_crs("EPSG:4326", "EPSG:27700", always_xy=True)
+    w, s, e, n = bbox
+    xs, ys = zip(*[t.transform(x, y) for x in (w, e) for y in (s, n)])
+    x0, x1 = math.floor(min(xs)) - 10, math.ceil(max(xs)) + 10
+    y0, y1 = math.floor(min(ys)) - 10, math.ceil(max(ys)) + 10
+    url = ("https://environment.data.gov.uk/spatialdata/lidar-composite-digital-terrain-model-dtm-1m/wcs?service=WCS"
+           "&version=2.0.1&request=GetCoverage&CoverageId=13787b9a-26a4-4775-8523-806d13af58fc__Lidar_Composite_Elevation_DTM_1m"
+           f"&format=image/tiff&subset=E({x0},{x1})&subset=N({y0},{y1})&SCALEFACTOR=0.5")
+    print("   " + url, flush=True)
+    return a_rejilla(descarga(url, f"dtm-raw-{cid}-defra.tif"), tr, W, H), [f"EA LIDAR Composite DTM 1 m, BNG E {x0}-{x1}, N {y0}-{y1}, a 2 m"]
+
+
+def gsi(cid, bbox, tr, W, H):
+    """Teselas PNG de elevación del GSI (z15, DEM5A y, donde falta, DEM5B) en un mosaico Web Mercator."""
+    import rasterio
+    from rasterio.io import MemoryFile
+    from rasterio.transform import from_origin
+    from PIL import Image
+    z = 15
+    w, s, e, n = bbox
+    def txy(lon, lat):
+        k = 2 ** z
+        return (lon + 180) / 360 * k, (1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * k
+    xa, ya = txy(w, n)
+    xb, yb = txy(e, s)
+    tx0, tx1, ty0, ty1 = int(xa), int(xb), int(ya), int(yb)
+    nx, ny = tx1 - tx0 + 1, ty1 - ty0 + 1
+    mos = np.full((ny * 256, nx * 256), np.nan, dtype="float32")
+    usados = set()
+    for capa in ("dem5a_png", "dem5b_png"):
+        for ty in range(ty0, ty1 + 1):
+            for tx in range(tx0, tx1 + 1):
+                blk = mos[(ty - ty0) * 256:(ty - ty0 + 1) * 256, (tx - tx0) * 256:(tx - tx0 + 1) * 256]
+                if not np.isnan(blk).any():
+                    continue
+                try:
+                    path = descarga(f"https://cyberjapandata.gsi.go.jp/xyz/{capa}/{z}/{tx}/{ty}.png", f"gsi-{capa}-{z}-{tx}-{ty}.png")
+                except urllib.error.HTTPError as exc:
+                    if exc.code == 404:
+                        continue
+                    raise
+                a = np.asarray(Image.open(path).convert("RGB")).astype(np.int64)
+                v = a[:, :, 0] * 65536 + a[:, :, 1] * 256 + a[:, :, 2]
+                h = np.where(v >= 2 ** 23, v - 2 ** 24, v).astype("float64") * 0.01
+                h[v == 2 ** 23] = np.nan
+                hueco = np.isnan(blk) & ~np.isnan(h)
+                if hueco.any():
+                    blk[hueco] = h[hueco]
+                    usados.add(capa)
+    R = 20037508.342789244
+    res = 2 * R / (256 * 2 ** z)
+    trm = from_origin(-R + tx0 * 256 * res, R - ty0 * 256 * res, res, res)
+    with MemoryFile() as mf:
+        with mf.open(driver="GTiff", width=mos.shape[1], height=mos.shape[0], count=1, dtype="float32",
+                     crs="EPSG:3857", transform=trm, nodata=np.nan) as ds:
+            ds.write(mos, 1)
+        out = a_rejilla(mf.name, tr, W, H)
+    return out, [f"GSI teselas {', '.join(sorted(usados))} z{z}, x {tx0}-{tx1}, y {ty0}-{ty1}"]
+
+
+def nrcan(cid, bbox, tr, W, H):
+    w, s, e, n = bbox
+    q = urllib.parse.urlencode({"collections": "hrdem-mosaic-1m", "bbox": f"{w:.6f},{s:.6f},{e:.6f},{n:.6f}", "limit": "50"})
+    lista = descarga("https://datacube.services.geo.ca/stac/api/search?" + q, f"dtm-raw-{cid}-nrcan.json",
+                     tipo_ok=lambda raw: raw[:1] == b"{")
+    feats = json.load(open(lista, encoding="utf8"))["features"]
+    feats.sort(key=lambda f: (f["properties"].get("datetime") or "", f["id"]), reverse=True)
+    out = np.full((H, W), np.nan, dtype="float32")
+    usados = []
+    for f in feats:
+        if not np.isnan(out).any():
+            break
+        href = f["assets"]["dtm"]["href"]
+        print(f"   {f['id']} {href}", flush=True)
+        a = a_rejilla("/vsicurl/" + href, tr, W, H)
+        hueco = np.isnan(out) & ~np.isnan(a)
+        if hueco.any():
+            out[hueco] = a[hueco]
+            usados.append(f"{f['id']} ({f['properties'].get('datetime')}) {href}")
+    return out, usados
+
+
+BEV_FECHAS = ("20250915", "20240915", "20230915", "20220915", "20210401", "20190915")
+
+
+def bev(cid, bbox, tr, W, H):
+    """Teselas COG de 50 km en EPSG:3035 (nombre: esquina inferior izquierda), la de fecha de corte más reciente."""
+    import rasterio
+    from pyproj import Transformer
+    t = Transformer.from_crs("EPSG:4326", "EPSG:3035", always_xy=True)
+    w, s, e, n = bbox
+    xs, ys = zip(*[t.transform(x, y) for x in (w, e) for y in (s, n)])
+    out = np.full((H, W), np.nan, dtype="float32")
+    usados = []
+    for N_ in range(int(min(ys) // 50000) * 50000, int(max(ys) // 50000) * 50000 + 1, 50000):
+        for E_ in range(int(min(xs) // 50000) * 50000, int(max(xs) // 50000) * 50000 + 1, 50000):
+            for fecha in BEV_FECHAS:
+                url = f"https://data.bev.gv.at/download/ALS/DTM/{fecha}/ALS_DTM_CRS3035RES50000mN{N_}E{E_}.tif"
+                try:
+                    a = a_rejilla("/vsicurl/" + url, tr, W, H)
+                except rasterio.errors.RasterioIOError:
+                    continue
+                print(f"   {url}", flush=True)
+                hueco = np.isnan(out) & ~np.isnan(a)
+                out[hueco] = a[hueco]
+                usados.append(url)
+                break
+    return out, usados
+
+
+def tinitaly(cid, bbox, tr, W, H):
+    """Teselas zip de 50 km (UTM 32 «w» o UTM 33 «e»; nombre: norte y este de la esquina inferior izquierda en km/10)."""
+    from pyproj import Transformer
+    w, s, e, n = bbox
+    lon_c = (w + e) / 2
+    zona, pre = (32632, "w") if lon_c < 12 else (32633, "e")
+    t = Transformer.from_crs("EPSG:4326", f"EPSG:{zona}", always_xy=True)
+    xs, ys = zip(*[t.transform(x, y) for x in (w, e) for y in (s, n)])
+    out = np.full((H, W), np.nan, dtype="float32")
+    usados = []
+    for N_ in range(int(min(ys) // 50000) * 50000, int(max(ys) // 50000) * 50000 + 1, 50000):
+        for E_ in range(int(min(xs) // 50000) * 50000, int(max(xs) // 50000) * 50000 + 1, 50000):
+            nom = f"{pre}{N_ // 10000:03d}{E_ // 10000:02d}_s10"
+            url = f"https://tinitaly.pi.ingv.it/data_1.1/{nom}/{nom}.zip"
+            print(f"   {url}", flush=True)
+            z = descarga(url, f"tinitaly-{nom}.zip", tipo_ok=lambda raw: raw[:2] == b"PK")
+            a = a_rejilla(f"/vsizip/{z}/{nom}/{nom}.tif", tr, W, H)
+            hueco = np.isnan(out) & ~np.isnan(a)
+            out[hueco] = a[hueco]
+            usados.append(url)
+    return out, usados
+
+
+def ign(cid, bbox, tr, W, H):
+    """RGE ALTI por WMS-R en flotantes de 32 bits, directamente en la rejilla de destino (trozos de 2.000 px)."""
+    out = np.full((H, W), np.nan, dtype="float32")
+    dlon, dlat = tr.a, -tr.e
+    w0, n0 = tr.c, tr.f
+    B = 2000
+    for j0 in range(0, H, B):
+        for i0 in range(0, W, B):
+            wi, hj = min(B, W - i0), min(B, H - j0)
+            lon0, lon1 = w0 + i0 * dlon, w0 + (i0 + wi) * dlon
+            lat1, lat0 = n0 - j0 * dlat, n0 - (j0 + hj) * dlat
+            url = ("https://data.geopf.fr/wms-r?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap"
+                   "&LAYERS=ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHRES&STYLES=&CRS=EPSG:4326"
+                   f"&BBOX={lat0:.7f},{lon0:.7f},{lat1:.7f},{lon1:.7f}&WIDTH={wi}&HEIGHT={hj}&FORMAT=image/x-bil;bits=32")
+            path = descarga(url, f"dtm-raw-{cid}-ign-{j0}-{i0}.bil", tipo_ok=lambda raw, n_=wi * hj * 4: len(raw) == n_)
+            a = np.fromfile(path, "<f4").reshape(hj, wi).astype("float32")
+            # El servidor remuestrea mezclando la costa con el nodata del mar (-99999): fuera también sus vecinos.
+            malo = (a < -1000) | (a > 9000)
+            borde = malo.copy()
+            borde[1:] |= malo[:-1]; borde[:-1] |= malo[1:]
+            borde[:, 1:] |= malo[:, :-1]; borde[:, :-1] |= malo[:, 1:]
+            a[borde | (a < -5)] = np.nan
+            out[j0:j0 + hj, i0:i0 + wi] = a
+    # RGE ALTI rellena cada lámina de agua (mar, puertos) con una cota fija, por encima de 0 en algunos puertos
+    # (Port Hercule, 1,20 m): esas superficies planas quedan sin dato y relieve/entorno usan ahí terrarium (agua)
+    cm = np.round(out * 100)
+    ok = ~np.isnan(cm) & (cm < 300)
+    vals, cnt = np.unique(cm[ok], return_counts=True)
+    for v in vals[cnt > 5000]:
+        out[cm == v] = np.nan
+    return out, ["Géoplateforme WMS-R, ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHRES (RGE ALTI)"]
+
+
 def usgs_3dep(cid, bbox, tr, W, H):
     w, s, e, n = bbox
     q = urllib.parse.urlencode({
@@ -165,7 +416,9 @@ def main():
             continue
         bbox = caja(cid)
         tr, W, H = rejilla(bbox)
-        a, usados = (ahn if tipo == "ahn" else usgs_3dep)(cid, bbox, tr, W, H)
+        fn = {"ahn": ahn, "3dep": usgs_3dep, "cnig": cnig, "defra": defra, "gsi": gsi, "nrcan": nrcan,
+              "bev": bev, "tinitaly": tinitaly, "ign": ign}[tipo]
+        a, usados = fn(cid, bbox, tr, W, H)
         out = os.path.join(CACHE, f"dtm-{cid}.tif")
         with rasterio.open(out, "w", driver="GTiff", width=W, height=H, count=1, dtype="float32", crs="EPSG:4326",
                            transform=tr, nodata=np.nan, compress="deflate", predictor=3, tiled=True) as dst:
