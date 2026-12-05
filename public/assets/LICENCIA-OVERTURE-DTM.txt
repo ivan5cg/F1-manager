@@ -1,0 +1,40 @@
+Edificios reales de Overture Maps (clave "edificios" de public/assets/env-tracks/<id>.json)
+=========================================================================================
+
+Circuitos: monaco, singapur, baku, lasvegas, jeddah, miami, madrid, melbourne y montreal.
+
+Origen
+------
+Overture Maps Foundation, tema "buildings", tipo "building", versión 2026-11-18.0
+(https://overturemaps.org, catálogo STAC https://stac.overturemaps.org/2026-11-18.0/catalog.json).
+Descargados con el CLI oficial "overturemaps" (scripts/entorno.py --solo-edificios) en la caja
+del radio urbano de cada circuito y convertidos a cajas orientadas [x, y, ancho, fondo, alto,
+ángulo] en coordenadas del juego.
+
+Licencia
+--------
+El catálogo STAC de esa versión declara la colección buildings/building con licencia
+ODbL-1.0 (Open Database License 1.0, https://opendatacommons.org/licenses/odbl/1-0/).
+Las cajas "edificios" son una base de datos derivada de esos datos y se distribuyen con la
+misma licencia ODbL 1.0. La licencia cubre esas cajas, no el resto del juego.
+
+Atribución
+----------
+© OpenStreetMap contributors, Overture Maps Foundation.
+
+Fuentes de los registros conservados, según el campo "sources" de cada edificio de Overture
+(conjunto de datos y licencia que Overture declara para cada uno):
+
+  - OpenStreetMap (ODbL-1.0): © OpenStreetMap contributors, https://www.openstreetmap.org/copyright
+  - Microsoft ML Buildings (ODbL-1.0): huellas y alturas de Microsoft
+  - Google Open Buildings (ODbL-1.0): huellas de Google (Singapur)
+  - Esri Community Maps (CC-BY-4.0): huellas de Esri Community Maps contributors (Singapur)
+  - Instituto Geográfico Nacional (España) (CC-BY-4.0): huellas del IGN,
+    © Instituto Geográfico Nacional de España (Madrid)
+  - USGS Lidar (dominio público de EE. UU.): un edificio en Miami
+
+Relieve DTM / LiDAR
+-------------------
+Todavía no se usa ningún modelo digital del terreno nacional (bloque B de
+PLAN-OVERTURE-DTM.md). El relieve sigue saliendo de Mapzen/AWS Terrain Tiles. Cuando se
+añada un DTM, su licencia y su atribución irán en este fichero.

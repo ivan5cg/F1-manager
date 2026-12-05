@@ -29,6 +29,14 @@ pip install numpy pillow overturemaps duckdb pyproj rasterio
 
 ## 2. Bloque A — Edificios reales con Overture Maps (`buildings`)
 
+> [!NOTE]
+> **Hecho (diciembre de 2026)** en los 9 circuitos: `monaco`, `singapur`, `baku`, `lasvegas` y `jeddah` (urbanos), y `miami`, `madrid`, `melbourne` y `montreal` (semiurbanos). Se genera con `python3 scripts/entorno.py <caché> <id> --solo-edificios`, que solo añade `"edificios"` y la fuente al JSON. Licencia en `public/assets/LICENCIA-OVERTURE-DTM.txt`. Lo que cambió respecto a este plan:
+> - La descarga usa el CLI `overturemaps` (opción 1) con la versión fija `2026-11-18.0`, para que el resultado sea reproducible. DuckDB no sirvió porque necesita bajar sus extensiones de `extensions.duckdb.org`.
+> - El giro en 3D es `+ang`, no `-ang`: el eje u = (cos a, sen a) del mapa es (cos a, −sen a) en XZ, que es el giro +a en Y (igual que las gradas de OSM).
+> - El id GERS va en la raíz de cada *feature* del GeoJSON, no en `properties`. Es la semilla estable de la variación de altura. Sin clase ni altura, 12 m ± 15 %. Las alturas se limitan a 320 m.
+> - En `map3d.ts`, los filtros de seguridad se comprueban en el centro y en el contorno de cada huella, no solo en el centro. También se apartan de las gradas, del pit-lane y de la zona de boxes. El arbolado evita las huellas reales. En los semiurbanos, cubos de azotea plana sin siluetas.
+> - Cajas por circuito: Mónaco 1.913, Singapur 1.881, Bakú 2.200, Las Vegas 1.457, Yeda 2.200, Miami 2.200, Madrid 2.013, Melbourne 2.200 y Montreal 2.200. Cada JSON pesa ahora entre 72 y 92 KB.
+
 **Ventaja clave:** es una **única fuente global** (`CDLA-Permissive-2.0` / `ODbL v1.0`), por lo que sirve con el mismo código para todos los circuitos urbanos y semiurbanos (`monaco`, `singapur`, `baku`, `lasvegas`, `jeddah`, `miami`, `madrid`, `melbourne`, `montreal`).
 
 ### 2.1. Dónde encaja en la arquitectura actual

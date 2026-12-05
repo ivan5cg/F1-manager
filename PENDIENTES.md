@@ -9,6 +9,10 @@ Cuando algo se termine, quítalo de aquí y anótalo en el plan correspondiente.
       Irá con el exterior del paddock (P1).
 - [ ] **Equipo del centro del edificio**: no lleva motorhome ni camiones, porque ahí están la torre y el helipuerto.
 
+## 3D · Relieve DTM (`PLAN-OVERTURE-DTM.md`, sección 3)
+
+- [ ] **Bloque B: relieve con DTM/LiDAR nacionales** en lugar de «terrarium», empezando por Zandvoort y Austin. El bloque A (edificios de Overture) está hecho.
+
 ## Simulación · anchos de pista (`docs/PLAN-LATERAL.md`)
 
 - [ ] **Anchos reales** de Bakú, Las Vegas, Lusail, Madrid, Miami, Mónaco y Singapur (`scripts/anchos_osm.py`).

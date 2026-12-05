@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Altitud real y máscaras de agua (mar, lagos, ríos y embalses) de los 24 circuitos.
 
-  python3 scripts/entorno.py [carpeta-de-caché] [id ... | --todos] [--semiurbano] [--sin-agua]
+  python3 scripts/entorno.py [carpeta-de-caché] [id ... | --todos] [--semiurbano] [--sin-agua] [--edificios]
+  python3 scripts/entorno.py [carpeta-de-caché] id ... --solo-edificios
 
 Sitúa el trazado del juego sobre el mapa igual que scripts/relieve.py y lee en una rejilla
 de N × N puntos (en coordenadas del juego, centrada en el circuito) la altitud de las teselas
@@ -12,7 +13,9 @@ una máscara compacta en base64 ("agua") junto a su cota ("aguaNivel").
 
 Escribe el resultado en public/assets/env-tracks/<id>.json (cargado bajo demanda en el 3D)
 con "tipo": "urbano" | "semiurbano" | "circuito", "x0", "y0", "paso", "n", "h" y, si hay agua
-explícita, "aguaNivel" y "agua". La simulación no lee este archivo: solo usa "urbano" en el
+explícita, "aguaNivel" y "agua". Con --edificios (o --solo-edificios, que solo añade esa clave al JSON que ya
+existe) descarga los edificios de Overture Maps del radio urbano con el CLI `overturemaps` y los guarda como cajas
+orientadas "edificios": [[x, y, ancho, fondo, alto, ángulo]] en coordenadas del juego. La simulación no lee este archivo: solo usa "urbano" en el
 JSON del circuito.
 """
 import base64, json, math, os, re, sys, time, urllib.parse, urllib.request, xml.etree.ElementTree as ET
@@ -499,6 +502,206 @@ def extract_osm_circuit(cid, raw_xml, pts, pit_side, pit_ent, pit_sal, lat0, lon
     return pit_out, gradas, forest_b64, f_pct
 
 
+# ---- Edificios reales de Overture Maps (tema «buildings», tipo «building»)
+# Versión fija para que la extracción sea reproducible: cambiarla mueve los edificios a propósito.
+OVERTURE_RELEASE = "2026-11-18.0"
+FUENTE_OVERTURE = f"edificios de Overture Maps Foundation (buildings {OVERTURE_RELEASE}, ODbL 1.0)"
+EDIF_MAX = 2200
+# Altura por defecto (mín., máx.) según la clase de Overture cuando no hay «height» ni «num_floors»
+ALTURA_CLASE = {
+    "house": (9, 12), "detached": (9, 12), "semidetached_house": (9, 12), "terrace": (9, 12),
+    "residential": (9, 12), "bungalow": (9, 12), "apartments": (12, 20),
+    "commercial": (18, 26), "office": (18, 26), "retail": (10, 16),
+    "hotel": (24, 38),
+    "garage": (3, 4), "garages": (3, 4), "shed": (3, 5), "hut": (3, 5),
+    "industrial": (10, 14), "warehouse": (10, 14),
+}
+CLASES_FUERA = {"roof", "carport", "construction", "ruins", "bridge_structure"}
+
+
+def fetch_overture(cid, s, w, n, e):
+    """Descarga y cachea los edificios de Overture dentro de la caja (lon/lat) con el CLI oficial `overturemaps`."""
+    os.makedirs(CACHE, exist_ok=True)
+    path = os.path.join(CACHE, f"overture-{OVERTURE_RELEASE}-{cid}.geojson")
+    if os.path.exists(path) and os.path.getsize(path) > 0:
+        return path
+    import subprocess
+    tmp = path + ".part"
+    cmd = [
+        "overturemaps", "download", f"--bbox={w:.6f},{s:.6f},{e:.6f},{n:.6f}",
+        "-f", "geojson", "--type=building", "-r", OVERTURE_RELEASE, "-o", tmp,
+    ]
+    print("   " + " ".join(cmd), flush=True)
+    subprocess.run(cmd, check=True)
+    os.replace(tmp, path)
+    st = tmp + ".state"
+    if os.path.exists(st):
+        os.remove(st)
+    return path
+
+
+def gers_id(feature):
+    """Id GERS del edificio: en el GeoJSON del CLI va en la raíz de la «feature», no en «properties»."""
+    return str(feature.get("id") or (feature.get("properties") or {}).get("id") or "")
+
+
+def hash01(txt):
+    """Número estable en [0, 1) a partir de un texto (el id GERS de Overture): misma entrada, mismo resultado."""
+    import zlib
+    return (zlib.crc32(txt.encode("utf8")) & 0xFFFFFFFF) / 4294967296.0
+
+
+def altura_edificio(props, gid):
+    """Altura en metros: «height» medida, si no «num_floors» × 3,3 m, si no la de su clase con variación estable."""
+    hgt = props.get("height")
+    if hgt is not None and float(hgt) > 2:
+        return float(hgt)
+    nf = props.get("num_floors")
+    if nf is not None and float(nf) > 0:
+        return float(nf) * 3.3
+    lo, hi = ALTURA_CLASE.get(props.get("class") or "", (12, 12))
+    var = hash01(gid)
+    if lo == hi:
+        return lo * (0.85 + 0.3 * var)
+    return lo + (hi - lo) * var
+
+
+def extract_overture_buildings(cid, geojson_path, pts, pit_side, pit_ent, pit_sal, gradas, lat0, lon0, mlat, mlon, from_map, E):
+    """Edificios de Overture -> cajas orientadas por PCA en coordenadas del juego: [[x, y, w, d, h, ang]].
+
+    Mismo esquema que las gradas de OSM: huella exterior proyectada con from_map, ejes propios de la covarianza y
+    centro en el del rectángulo orientado. Descarta huellas diminutas o gigantes, las que se salen del radio visual,
+    las que pisan la pista, la zona de boxes o una grada real, y se queda con las EDIF_MAX más cercanas a la pista."""
+    gj = json.load(open(geojson_path, encoding="utf8"))
+    lo, hi = pts.min(0), pts.max(0)
+    c = (lo + hi) / 2
+    ext = E * 0.72 + 260
+    # pista densa (cada ~2 m) para la distancia, y la original para la abscisa s / el lado (boxes), como proj_pt
+    dense, _ = resample(pts, max(360, int(len(pts) * 4)))
+    S = np.zeros(len(pts))
+    for i in range(1, len(pts)):
+        S[i] = S[i - 1] + math.hypot(pts[i, 0] - pts[i - 1, 0], pts[i, 1] - pts[i - 1, 1])
+    L = float(S[-1] + math.hypot(pts[0, 0] - pts[-1, 0], pts[0, 1] - pts[-1, 1]))
+    gclear = [(g[0], g[1], max(g[2], g[3]) * 0.52 + 12) for g in (gradas or [])]
+
+    out, n_in = [], 0
+    motivos = {}
+
+    def fuera(m):
+        motivos[m] = motivos.get(m, 0) + 1
+
+    for f in gj.get("features", []):
+        geom, props = f.get("geometry") or {}, f.get("properties") or {}
+        gid = gers_id(f)
+        if props.get("is_underground"):
+            fuera("subterráneo"); continue
+        if (props.get("class") or "") in CLASES_FUERA:
+            fuera("clase"); continue
+        if geom.get("type") == "Polygon":
+            ring = geom["coordinates"][0]
+        elif geom.get("type") == "MultiPolygon":
+            # el polígono con más vértices exteriores (casi siempre el mayor)
+            ring = max((p[0] for p in geom["coordinates"]), key=len)
+        else:
+            fuera("geometría"); continue
+        n_in += 1
+        arr = np.asarray(ring, float)[:, :2]
+        if len(arr) >= 4 and np.allclose(arr[0], arr[-1]):
+            arr = arr[:-1]
+        if len(arr) < 3:
+            fuera("geometría"); continue
+        mxy = np.column_stack([(arr[:, 0] - lon0) * mlon, (arr[:, 1] - lat0) * mlat])
+        gpts = from_map(mxy)
+        ctr = gpts.mean(axis=0)
+        rel = gpts - ctr
+        eigvals, eigvecs = np.linalg.eigh(np.cov(rel.T))
+        u = eigvecs[:, 1]
+        # signo canónico del eje (eigh puede devolver u o -u): la caja es la misma, el ángulo queda en (-90°, 90°]
+        if u[0] < -1e-12 or (abs(u[0]) <= 1e-12 and u[1] < 0):
+            u = -u
+        v = np.array([-u[1], u[0]])
+        pu, pv = rel @ u, rel @ v
+        w, d = float(pu.max() - pu.min()), float(pv.max() - pv.min())
+        if w < 5 or d < 5:
+            fuera("pequeño"); continue
+        if w > 180 or d > 180:
+            fuera("gigante"); continue
+        ctr = ctr + u * (0.5 * (pu.max() + pu.min())) + v * (0.5 * (pv.max() + pv.min()))
+        if abs(ctr[0] - c[0]) > ext or abs(ctr[1] - c[1]) > ext:
+            fuera("lejos"); continue
+        rad = 0.5 * math.hypot(w, d)
+        dist_tr = float(np.sqrt(((dense - ctr) ** 2).sum(1).min()))
+        if dist_tr < max(16.0, rad + 12):
+            fuera("pista"); continue
+        # boxes: del lado de pit_side, entre la entrada y la salida del pit-lane (con 25 m de margen)
+        i = int(np.argmin(((pts - ctr) ** 2).sum(1)))
+        p0, p1 = pts[i], pts[(i + 1) % len(pts)]
+        tx, ty = p1[0] - p0[0], p1[1] - p0[1]
+        tl = math.hypot(tx, ty) or 1.0
+        lat = ((ctr[0] - p0[0]) * ty - (ctr[1] - p0[1]) * tx) / tl
+        s_tr = float(S[i])
+        rel_s = s_tr - L if s_tr > L * 0.5 else s_tr
+        if lat * pit_side > 0 and (-pit_ent - 25 <= rel_s <= pit_sal + 25) and dist_tr < 100 + rad:
+            fuera("boxes"); continue
+        if any((ctr[0] - gx) ** 2 + (ctr[1] - gy) ** 2 < (gr + rad) ** 2 for gx, gy, gr in gclear):
+            fuera("grada"); continue
+        h = min(max(altura_edificio(props, gid), 3.0), 320.0)
+        ang = math.atan2(float(u[1]), float(u[0]))
+        out.append((dist_tr, gid, [
+            round(float(ctr[0]), 1), round(float(ctr[1]), 1), round(w, 1), round(d, 1), round(h, 1), round(ang, 3),
+        ]))
+    # los más cercanos a la pista primero (desempate estable por id GERS)
+    out.sort(key=lambda t: (round(t[0], 3), t[1]))
+    if len(out) > EDIF_MAX:
+        motivos["tope"] = len(out) - EDIF_MAX
+    eds = [b for _, _, b in out[:EDIF_MAX]]
+    # fuentes de los registros conservados (para la atribución)
+    ids = {i for _, i, _ in out[:EDIF_MAX]}
+    fuentes = {}
+    for f in gj.get("features", []):
+        props = f.get("properties") or {}
+        if gers_id(f) in ids:
+            for s in props.get("sources") or []:
+                k = f"{s.get('dataset')} ({s.get('license')})"
+                fuentes[k] = fuentes.get(k, 0) + 1
+    return eds, n_in, motivos, fuentes
+
+
+def overture_bbox(pts, to_map, lat0, lon0, mlat, mlon):
+    """Caja lon/lat que cubre el radio urbano del juego (E · 0,72 + 280 m alrededor del centro del trazado)."""
+    lo, hi = pts.min(0), pts.max(0)
+    c, E = (lo + hi) / 2, float((hi - lo).max())
+    ext = E * 0.72 + 280
+    corners = np.array([[c[0] + sx * ext, c[1] + sy * ext] for sx in (-1, 1) for sy in (-1, 1)])
+    m = to_map(corners)
+    la, lo_ = lat0 + m[:, 1] / mlat, lon0 + m[:, 0] / mlon
+    return float(la.min()), float(lo_.min()), float(la.max()), float(lo_.max()), E
+
+
+def anade_edificios(cid, val, pts, to_map, from_map, lat0, lon0, mlat, mlon, pit_side, pit_ent, pit_sal):
+    """Añade «edificios» (y su fuente) a un JSON de entorno ya cargado, sin tocar el resto de claves."""
+    s, w, n, e, E = overture_bbox(pts, to_map, lat0, lon0, mlat, mlon)
+    gpath = fetch_overture(cid, s, w, n, e)
+    eds, n_in, motivos, fuentes = extract_overture_buildings(
+        cid, gpath, pts, pit_side, pit_ent, pit_sal, val.get("gradas"), lat0, lon0, mlat, mlon, from_map, E
+    )
+    val.pop("edificios", None)
+    if eds:
+        val["edificios"] = eds
+        if "Overture Maps" not in val.get("fuente", ""):
+            val["fuente"] = val.get("fuente", "") + " + " + FUENTE_OVERTURE
+    hs = np.array([b[4] for b in eds]) if eds else np.zeros(1)
+    print(f"   Overture {cid}: {n_in} huellas -> {len(eds)} cajas; descartes {motivos}", flush=True)
+    if eds:
+        q = np.percentile(hs, [10, 50, 90])
+        bins = [0, 8, 12, 20, 30, 50, 80, 1e9]
+        hist = np.histogram(hs, bins=bins)[0]
+        rang = ", ".join(f"{int(bins[k])}-{int(bins[k + 1]) if bins[k + 1] < 1e8 else '+'} m: {hist[k]}" for k in range(len(hist)))
+        print(f"   alturas p10/p50/p90 {q[0]:.1f}/{q[1]:.1f}/{q[2]:.1f} m, máx {hs.max():.1f} m; {rang}", flush=True)
+        print(f"   fuentes: {fuentes}", flush=True)
+    return eds
+
+
 def main():
     raw_args = sys.argv[2:]
     all_flag = "--todos" in raw_args
@@ -506,6 +709,10 @@ def main():
     force_semi = "--semiurbano" in raw_args
     osm_real = "--osm-real" in raw_args
     solo_osm = "--solo-osm" in raw_args
+    # --solo-edificios: solo añade «edificios» de Overture al JSON existente (no recalcula h, agua, gradas, bosque ni pit)
+    # --edificios: en la regeneración completa, añade también «edificios»
+    solo_edif = "--solo-edificios" in raw_args
+    con_edif = "--edificios" in raw_args or solo_edif
     if solo_osm:
         osm_real = True
     cids = [a for a in raw_args if not a.startswith("--")]
@@ -540,6 +747,15 @@ def main():
         pit_side = -1 if d.get("boxes", {}).get("lado") == "izquierda" else 1
         pit_ent = float(d.get("boxes", {}).get("entrada", 300))
         pit_sal = float(d.get("boxes", {}).get("salida", 250))
+
+        if solo_edif:
+            val = json.load(open(out_env, encoding="utf8"))
+            kb0 = os.path.getsize(out_env) / 1024.0
+            anade_edificios(cid, val, pts, to_map, from_map, lat0, lon0, mlat, mlon, pit_side, pit_ent, pit_sal)
+            open(out_env, "w", encoding="utf8").write(json.dumps(val, separators=(",", ":"), ensure_ascii=False) + "\n")
+            kb1 = os.path.getsize(out_env) / 1024.0
+            print(f"{cid:12s} [edificios ] ajuste {rms:4.1f} m, {len(val.get('edificios', []))} cajas -> {kb0:.1f} KB -> {kb1:.1f} KB", flush=True)
+            continue
 
         if solo_osm and os.path.exists(out_env):
             val = json.load(open(out_env, encoding="utf8"))
@@ -664,6 +880,8 @@ def main():
             val["gradas"] = gradas_out
         if forest_b64 is not None:
             val["bosque"] = forest_b64
+        if con_edif:
+            anade_edificios(cid, val, pts, to_map, from_map, lat0, lon0, mlat, mlon, pit_side, pit_ent, pit_sal)
 
         out_env = os.path.join(ENV_DIR, cid + ".json")
         open(out_env, "w", encoding="utf8").write(json.dumps(val, separators=(",", ":"), ensure_ascii=False) + "\n")
