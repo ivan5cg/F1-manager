@@ -309,6 +309,56 @@ def torre_clasica():
 
 
 # =====================================================================================================
+# Centro de medios (en la zona de la FIA, junto a la torre de control, al final del paddock)
+# =====================================================================================================
+
+
+@pieza("kit", "boxes/centro_medios", "edificio", datos={"L": 26.0, "D": 15.0, "H": 14.0, "zf": 0.0})
+def centro_medios():
+    """Centro de medios de dos plantas (26 × 14 m): planta baja con la entrada y el vestíbulo acristalados, primera
+    planta con la sala de trabajo de los periodistas tras una cristalera corrida, cubierta volada con la franja del
+    circuito y, encima, las parábolas y el mástil de las retransmisiones. Frente (+z) a la pista."""
+    y1, y2 = 4.6, 9.4  # forjado de la primera planta y cubierta
+    caja((26, y1, 14), base=(0, 0, 0), mat="BLANCO")
+    caja((26, 0.35, 14.6), base=(0, y1 - 0.35, 0.3), mat="BLANCO")  # forjado, un poco volado al frente
+    caja((25, y2 - y1, 12.6), base=(0, y1, -0.7), mat="BLANCO")  # de z = -7 a 5,6
+    # la cristalera corrida de la sala de prensa, retranqueada bajo la cubierta, y los testeros macizos
+    cuad((-12.5, y1, 6.0), (12.5, y1, 6.0), (12.5, y2, 6.0), (-12.5, y2, 6.0), mat="CRISTAL", pat="cristal")
+    # planta baja: vestíbulo de cristal en el centro, rótulo y ventanas a los lados
+    caja((9.0, 3.6, 0.06), base=(0, 0, 7.03), mat="CRISTAL", pat="cristal")
+    caja((8.0, 1.6, 0.06), base=(-8.6, 1.0, 7.03), mat="CRISTAL", pat="cristal")
+    caja((8.0, 1.6, 0.06), base=(8.6, 1.0, 7.03), mat="CRISTAL", pat="cristal")
+    caja((7.0, 1.2, 0.06), base=(0, y1, 6.9), mat="RÓTULO_1", pat="rotulo")  # sobre el antepecho del forjado
+    # cubierta volada sobre la cristalera, con el faldón del color del circuito
+    caja((27, 0.5, 16.0), base=(0, y2, 0.5), mat="GRIS_OSCURO", pat="cubierta")
+    caja((27, 0.7, 0.2), base=(0, y2 - 0.1, 8.5), mat="ACENTO")
+    caja((26, 0.4, 0.1), base=(0, y1 - 0.4, 7.62), mat="ACENTO")
+    with detalle(1):
+        # lamas verticales sobre la cristalera, ventanas de la trasera y la marquesina de la entrada
+        for k in range(11):
+            x = -12.5 + k * 2.5
+            caja((0.12, y2 - y1, 0.3), base=(x, y1, 6.15), mat="GRIS_OSCURO")
+        caja((10.0, 0.25, 2.2), base=(0, 3.6, 8.1), mat="GRIS_OSCURO")
+        for y in (1.0, y1 + 1.0):
+            caja((22, 1.6, 0.04), base=(0, y, -7.02), mat="CRISTAL", pat="cristal")
+        # en la cubierta: tres parábolas sobre su pie y el cuarto de equipos
+        for x, giro in ((-8.0, 1.0), (-3.0, 0.6), (9.0, 0.8)):
+            yb = y2 + 0.5
+            caja((0.8, 1.2, 0.8), base=(x, yb, -3.0), mat="GRIS")
+            d = 1.3
+            cuad((x - d, yb + 1.2, -3.0 + giro), (x + d, yb + 1.2, -3.0 + giro), (x + d, yb + 3.4, -3.0), (x - d, yb + 3.4, -3.0), mat="BLANCO")
+            cuad((x + d, yb + 1.2, -3.0 + giro), (x - d, yb + 1.2, -3.0 + giro), (x - d, yb + 3.4, -3.0), (x + d, yb + 3.4, -3.0), mat="GRIS")
+        caja((6.0, 2.4, 4.0), base=(3.0, y2 + 0.5, -3.5), mat="GRIS")
+        viga((-12.0, y2 + 0.5, -5.5), (-12.0, y2 + 7.0, -5.5), 0.1, mat="METAL")  # mástil
+    with detalle(2):
+        # barandilla de la azotea y la luz del mástil
+        for x in (-13.4, 13.4):
+            caja((0.08, 0.08, 15.6), base=(x, y2 + 1.5, 0.5), mat="METAL")
+        caja((26.8, 0.08, 0.08), base=(0, y2 + 1.5, 8.3), mat="METAL")
+        caja((0.35, 0.35, 0.35), base=(-12.0, y2 + 7.0, -5.5), mat="LUZ", pat="foco")
+
+
+# =====================================================================================================
 # Zona de equipos (detrás de los garajes): motorhome y camión con remolque, en el color de cada equipo
 # =====================================================================================================
 

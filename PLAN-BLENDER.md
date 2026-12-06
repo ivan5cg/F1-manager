@@ -172,9 +172,24 @@ Objetivo: el cambio que más se nota en todas las vistas.
   Sigue siendo una única llamada de dibujo (y otra para la sombra): todo entra por el `propBuilder`. El detalle de cerca solo se dibuja en los tramos cercanos a la cámara.
 - **Comprobado:** `npm run check`, `npm test` (98), `npx vite build`, `comprueba.py` (66 de 66) y `finde.ts` en Silverstone y Mónaco, que da idéntico salvo los tiempos de cálculo. Capturas de antes y después en Spielberg, Barcelona, Mónaco y Yas Marina: `docs/blender/capturas/boxes_antes_despues.webp` (vistas desde la grada de enfrente, desde la calle de boxes y desde el paddock) y `boxes_aereas.webp`.
 - **Rendimiento:** validado en el Android de referencia (gama alta): los fps no bajan.
-- **Pendiente:**
-  - el **centro de medios** no se ha hecho: no hay sitio para él en el decorado actual (irá con el exterior del paddock, P1);
-  - el equipo que queda en el centro del edificio no lleva motorhome ni camiones, porque ahí están la torre y el helipuerto.
+- **Zona de la FIA (05-12-2026).** Cerrados los dos pendientes del bloque: el centro de medios no tenía sitio y el equipo
+  del centro del edificio se quedaba sin motorhome ni camiones porque ahí estaban la torre y el helipuerto.
+  - `boxes.py`: pieza nueva **`kit/boxes/centro_medios`** (26 × 14 m, 410 triángulos, 14 KB). Planta baja con el vestíbulo
+    acristalado, primera planta con la sala de trabajo de los periodistas tras una cristalera corrida con lamas, cubierta
+    volada con el faldón del color del circuito, el rótulo de FORMULA 1 y, en la cubierta, tres parábolas, el cuarto de
+    equipos y el mástil. Una sola pieza para los dos estilos: blanco y cristal, como las torres.
+  - `map3d.ts`: la torre de control, el helipuerto detrás de ella y el centro de medios a su lado van juntos **al final
+    del paddock**, pasado el último equipo, como en Montmeló o Spielberg. Se prueba primero hacia la salida de boxes y,
+    si la torre no cabe, hacia la entrada. Así **los 11 equipos** llevan su motorhome y sus dos camiones. Si la zona no
+    cabe en ninguno de los dos extremos, la torre y el helipuerto vuelven al centro como antes (y el equipo de en medio
+    se queda sin motorhome). En los urbanos no hay helipuerto, como antes. Para las pruebas, `DBG.objs.fia` dice dónde
+    quedó cada pieza.
+  - Dónde queda: hacia la salida en 21 circuitos y hacia la entrada en Austin, Bakú, Las Vegas y Zandvoort. Sin centro
+    de medios (no cabe) en Miami, Nürburgring, Spa y Yas Marina. Hungaroring, Yeda, Monza, Portimão y Suzuka no caben
+    en ningún sitio y siguen sin torre de Blender, igual que antes; Mónaco tampoco la lleva (boxes invertidos).
+  - **Comprobado:** `npm run check`, `npm test` (187), `comprueba.py` (191 de 191) y `finde.ts` en Silverstone y Mónaco,
+    idéntico salvo los tiempos de cálculo. Capturas de antes y después en Spielberg, Barcelona y Silverstone:
+    `docs/blender/capturas/fia_antes_despues.webp`.
 
 Plan original del bloque:
 
@@ -367,7 +382,7 @@ Plan original del bloque:
 - **Instanciado:** el paddock hace una `InstancedMesh` por material de cada pieza que se repite, así que las que más se repiten (bancos, farolas, maceteros, banderolas, vallas y toldos) llevan **dos materiales**, y las hospitality, ocho. Sin sombras horneadas en el exterior (como los garajes del bloque 2): sin suelo debajo y con caras grandes, el horneado en los vértices no aporta.
 - **Coste en el juego** (`?paddock=prueba`, calidad 2, misma cámara): las llamadas de dibujo suben de 242 a 267 en la vista inicial, de 258 a 284 en la general y de 209 a 229 y de 202 a 229 en las vistas de los lados (entre +10 y +13 %), sobre todo por los materiales nuevos de las hospitality y los edificios. Los triángulos del recinto suben poco (los personajes siguen siendo casi todo).
 - **Comprobado:** `npm run check`, `npm test` (`tests/recursos.test.ts` compara ahora también la `caja` y las anclas del exterior con `scripts/blender/referencia_bloque0.json`), `npx vite build`, `comprueba.py` (66 de 66) y `finde.ts` en Silverstone y Mónaco, idéntico salvo los tiempos de cálculo. Capturas de antes y después en el paddock: `docs/blender/capturas/exterior_antes_despues.webp`.
-- **Pendiente:** el **centro de medios** de los circuitos (bloque 2) sigue sin hacer; la sala de prensa del paddock es otra pieza. No hay variante de focos de noche aparte: las piezas llevan `LUZ` (luminarias, vuelos, marquesinas) para que el juego las encienda.
+- El **centro de medios** de los circuitos se hizo después, en el bloque 2 (`kit/boxes/centro_medios`); la sala de prensa del paddock es otra pieza. No hay variante de focos de noche aparte: las piezas llevan `LUZ` (luminarias, vuelos, marquesinas) para que el juego las encienda.
 
 Plan original del bloque:
 
