@@ -4155,6 +4155,53 @@ function buildWorld() {
       }, 1.5, D === boxDepths[boxDepths.length - 1])) break;
     });
   }
+  // Zona de la FIA con las piezas de Blender: la torre de control con el helipuerto detrás y, a su lado, el centro de
+  // medios, al final del paddock (pasado el último equipo, como en Montmeló o Spielberg). Se prueba primero hacia la
+  // salida de boxes y, si la torre no cabe, hacia la entrada. Si no cabe en ninguno de los dos (la pista pasa cerca
+  // de los extremos), la torre y el helipuerto van detrás del centro del edificio, como antes, y el equipo de en
+  // medio se queda sin motorhome ni camiones (fiaCentro).
+  const kMed = KB("centro_medios");
+  const helipad = (lw) => {
+    B.box(-8.5, 8.5, -2.5, 0.25, 36.5, 53.5, lw, 0, 0x383e46, { front: [9, 0], top: [9, 0] });
+    B.box(-3.0, -2.0, 0.26, 0.34, 41.5, 48.5, lw, 0, 0xf0c420, { top: [0, 0] });
+    B.box(2.0, 3.0, 0.26, 0.34, 41.5, 48.5, lw, 0, 0xf0c420, { top: [0, 0] });
+    B.box(-2.0, 2.0, 0.26, 0.34, 44.5, 45.5, lw, 0, 0xf0c420, { top: [0, 0] });
+  };
+  const fiaTower = (s, lw) => {
+    B.at(s, PS);
+    B.box(-4, 4, -3, -0.05, 22, 30, lw, 0, 0xc9ced4, { front: [9, 0], top: [9, 0] });
+    kitPut(kTor, 0, kTor.L, kTor.D, kTor.H, 2.5, lw, 0, pitAccent, 0, 3, 0, PS > 0, 0xffffff, 26);
+  };
+  let fiaCentro = false;
+  dObj.fia = null;
+  if (!T.pitInv && kTor) {
+    const lwAt = (s) => ramp(s) * T.pitOff + 1.35;
+    // del centro del último equipo al borde de la zona: medio motorhome (o medio camión) y un paso de 3 m
+    const half = Math.max(6.8, kCam ? Math.min(kCam.L, slot * 0.9) / 2 : 0) + 3;
+    for (const dir of [1, -1]) {
+      const e = dir > 0 ? sB - slot / 2 + half : sA + slot / 2 - half;
+      const sT = e + dir * 8.5, lwT = lwAt(sT);
+      if (!tryAdd(() => fiaTower(sT, lwT), 1)) continue;
+      const fia = (dObj.fia = { torre: sT, sg: PS, lado: dir > 0 ? "salida" : "entrada", helipuerto: null, medios: null });
+      if (!street && tryAdd(() => { B.at(sT, PS); helipad(lwT); }, 1)) fia.helipuerto = sT;
+      if (kMed) {
+        const sM = e + dir * (17 + 4 + kMed.L / 2), lwM = lwAt(sM);
+        if (tryAdd(() => {
+          B.at(sM, PS);
+          B.box(-kMed.L / 2, kMed.L / 2, -3, -0.05, 22.5, 37, lwM, 0, 0xc9ced4, { front: [9, 0], top: [9, 0] });
+          kitPut(kMed, 0, kMed.L, kMed.D, kMed.H, 2.5, lwM, 0, pitAccent, 0, 15, 0, PS > 0, 0xffffff, 30); // rótulo de FORMULA 1
+        }, 1)) fia.medios = sM;
+      }
+      break;
+    }
+    if (!dObj.fia) {
+      const sT = (sA + sB) / 2, lwT = lwAt(sT);
+      if (tryAdd(() => {
+        fiaTower(sT, lwT);
+        if (!street) helipad(lwT);
+      }, 1)) { fiaCentro = true; dObj.fia = { torre: sT, sg: PS, lado: "centro", helipuerto: street ? null : sT, medios: null }; }
+    }
+  }
   { const b0 = sA - 24, nSeg = Math.max(1, Math.round((sB - sA + 48) / 6)), segL = (sB - sA + 48) / nSeg;
     for (let k = 0; k < nSeg; k++) {
       const sc = b0 + (k + 0.5) * segL, lw = boxLw(sc), x0 = -segL / 2 - 0.04, x1 = segL / 2 + 0.04, uo = sc - b0;
@@ -4222,9 +4269,10 @@ function buildWorld() {
       if (!T.pitInv) {
       // motorhome moderno de 2 plantas y camión tráiler del equipo en el paddock, detrás de su garaje
       if (open && Math.abs(sc - tc) < segL * 0.55 && kMot) {
-        // las de Blender: el motorhome mirando a los garajes y dos camiones con el cartel del equipo hacia la pista (el
-        // equipo de en medio no los lleva: ahí están la torre de control y el helipuerto)
-        if (kTor && Math.abs(tc - (sA + sB) / 2) < 17) continue;
+        // las de Blender: el motorhome mirando a los garajes y dos camiones con el cartel del equipo hacia la pista (todos
+        // los equipos: la torre de control, el centro de medios y el helipuerto van al final del paddock; si no caben
+        // allí y van al centro, el equipo de en medio no los lleva)
+        if (fiaCentro && Math.abs(tc - (sA + sB) / 2) < 17) continue;
         tryAdd(() => {
           B.at(tc, PS);
           B.box(-6.8, 6.8, -3, -0.05, 24.2, 33.6, lw, 0, 0xc9ced4, { front: [9, 0], top: [9, 0] });
@@ -4258,32 +4306,16 @@ function buildWorld() {
       }
       }
     }
-    // torre de control, detrás del centro del edificio
+    // torre de control de siempre (sin las piezas de Blender), detrás del centro del edificio
     const sc = (sA + sB) / 2, lw = ramp(sc) * T.pitOff + 1.35;
-    if (!T.pitInv) tryAdd(() => {
+    if (!T.pitInv && !kTor) tryAdd(() => {
       B.at(sc, PS);
-      if (kTor) {
-        B.box(-4, 4, -3, -0.05, 22, 30, lw, 0, 0xc9ced4, { front: [9, 0], top: [9, 0] });
-        kitPut(kTor, 0, kTor.L, kTor.D, kTor.H, 2.5, lw, 0, pitAccent, 0, 3, 0, PS > 0, 0xffffff, 26);
-        if (!street) {
-          B.box(-8.5, 8.5, -2.5, 0.25, 36.5, 53.5, lw, 0, 0x383e46, { front: [9, 0], top: [9, 0] });
-          B.box(-3.0, -2.0, 0.26, 0.34, 41.5, 48.5, lw, 0, 0xf0c420, { top: [0, 0] });
-          B.box(2.0, 3.0, 0.26, 0.34, 41.5, 48.5, lw, 0, 0xf0c420, { top: [0, 0] });
-          B.box(-2.0, 2.0, 0.26, 0.34, 44.5, 45.5, lw, 0, 0xf0c420, { top: [0, 0] });
-        }
-        return;
-      }
       B.box(-5, 5, -3, 24, 21, 31, lw, 0, 0xe4e7ea, { front: [9, 0], top: [9, 0] });
       B.near(() => B.panel(-4.6, 4.6, 19.8, 22.6, 20.95, lw, 0, 3, 0, 1.6));
       B.box(-6.5, 6.5, 24, 29, 19.5, 32.5, lw, 0, 0xffffff, { front: [2, 3], top: [9, 0] });
       B.box(-7, 7, 29, 29.6, 19, 33, lw, 0, 0x6d747c, { front: [9, 0], top: [8, 0] });
       // Helipuerto del paddock detrás de la torre de control (en circuitos permanentes)
-      if (!street) {
-        B.box(-8.5, 8.5, -2.5, 0.25, 36.5, 53.5, lw, 0, 0x383e46, { front: [9, 0], top: [9, 0] });
-        B.box(-3.0, -2.0, 0.26, 0.34, 41.5, 48.5, lw, 0, 0xf0c420, { top: [0, 0] });
-        B.box(2.0, 3.0, 0.26, 0.34, 41.5, 48.5, lw, 0, 0xf0c420, { top: [0, 0] });
-        B.box(-2.0, 2.0, 0.26, 0.34, 44.5, 45.5, lw, 0, 0xf0c420, { top: [0, 0] });
-      }
+      if (!street) helipad(lw);
       B.near(() => {
         B.box(-0.15, 0.15, 29.6, 36, 25.8, 26.2, lw, 0, 0xb8bec5);
         B.box(-0.5, 0.5, 36, 36.6, 25.5, 26.5, lw, 0, 0xffffff, { front: [10, 0], top: [10, 0] });

@@ -3,12 +3,6 @@
 Lista viva de lo que queda por hacer. Lo que no aparece aquí está hecho (o es una decisión tomada).
 Cuando algo se termine, quítalo de aquí y anótalo en el plan correspondiente.
 
-## 3D · Blender (`PLAN-BLENDER.md`)
-
-- [ ] **Centro de medios de los circuitos** (bloque 2). No se ha hecho: no hay sitio para él en el decorado actual.
-      Irá con el exterior del paddock (P1).
-- [ ] **Equipo del centro del edificio**: no lleva motorhome ni camiones, porque ahí están la torre y el helipuerto.
-
 ## 3D · Relieve DTM (`PLAN-OVERTURE-DTM.md`, sección 3)
 
 - [ ] **DTM de los circuitos que faltan** (13 hechos, ver el plan):
@@ -65,5 +59,6 @@ La gama de 2027 está hecha con suposiciones, a falta de la homologación. Cuand
 ## Ya cerrado
 
 - Auditoría 3D de 24 circuitos (`docs/archivo/PLAN-AUDITORIA-3D.md`): marcada como hecha.
+- 3D · Blender, bloque 2: el centro de medios y el motorhome del equipo del centro (zona de la FIA al final del paddock, ver `PLAN-BLENDER.md`).
 - Mejoras de carrera (`PLAN-MEJORAS.md`, Bloque 6, «Lo que mejoraría después»): las ocho estaban hechas con el Bloque 7.
   Comprobado con una simulación en diciembre de 2026.
