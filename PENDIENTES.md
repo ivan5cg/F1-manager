@@ -47,7 +47,7 @@ La gama de 2027 está hecha con suposiciones, a falta de la homologación. Cuand
 
 ## Opcional (no bloquea nada)
 
-- [ ] **Paddock · bloque 10** (`PLAN-PADDOCK-3D.md`, 💤 Más adelante): la fábrica entre carreras y variantes de Mónaco y Las Vegas.
+- [ ] **Paddock · bloque 10** (`PLAN-PADDOCK-3D.md`, 💤 Más adelante): la fábrica entre carreras. Sin diseñar: antes hay que decidir qué es y qué se hace allí.
 - [ ] **Hitos 3D reales** (`docs/archivo/PLAN-3D-UX.md`): sustituir las siluetas procedurales de `src/ui/landmarks.ts` por `.glb` generados en Colab, si se quiere.
 
 ## Ya cerrado
@@ -60,3 +60,4 @@ La gama de 2027 está hecha con suposiciones, a falta de la homologación. Cuand
   con rotación desde 2027 en `src/ui/nextSeason.ts`. Comprobado en diciembre de 2026.
 - Contratos reales de 2026: se quedan como estimación (decisión tomada).
 - Varias pestañas abiertas: solo juega una a la vez (`src/ui/pestanas.ts`, ver `PLAN-MEJORAS.md`, 1.1).
+- Paddock · variantes de Mónaco y Las Vegas (bloque 10): descartadas (diciembre de 2026). Todos los circuitos usan el paddock genérico.
