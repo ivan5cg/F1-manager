@@ -60,6 +60,12 @@ export const CALENDARS: Record<"corta" | "completa", { ids: string[]; formatos: 
     formatos: Object.fromEntries((cal.completa as CalEntry[]).filter((e): e is { id: string; formato: "normal" | "sprint" } => typeof e !== "string" && !!e.formato).map((e) => [e.id, e.formato])),
   },
 };
+/** El calendario oficial de 2027 (24 carreras, 10 sprints, con sus fechas): lo usan las partidas de calendario completo. */
+export const CALENDARIO_2027: { ids: string[]; formatos: Record<string, "normal" | "sprint">; fechas: Record<string, string> } = {
+  ids: cal.completa2027.map((e) => e.id),
+  formatos: Object.fromEntries(cal.completa2027.map((e) => [e.id, e.formato as "normal" | "sprint"])),
+  fechas: Object.fromEntries(cal.completa2027.map((e) => [e.id, e.fecha])),
+};
 /**
  * Calendario de una temporada: las empezadas antes de ampliar el calendario siguen con el suyo (las primeras, de 4
  * carreras). Se quitan los circuitos que ya no están en el juego (Sierra Norte, el ficticio de las primeras versiones).
@@ -68,10 +74,12 @@ export function calendarOf(s: { calendar?: string[] } | null | undefined): strin
   return (s?.calendar ?? (s ? cal.rondasV1 : cal.rondas)).filter((id) => id in CIRCUITS);
 }
 /** Datos de un circuito tal como corre en esa temporada (el formato puede no ser el suyo). */
-export function circuitOf(s: { formatos?: Record<string, string> } | null | undefined, id: string): any {
+export function circuitOf(s: { formatos?: Record<string, string>; fechas?: Record<string, string> } | null | undefined, id: string): any {
   const def = CIRCUITS[id];
   const f = s?.formatos?.[id];
-  return f && f !== def.formato ? { ...def, formato: f } : def;
+  const fecha = s?.fechas?.[id];
+  if ((!f || f === def.formato) && !fecha) return def;
+  return { ...def, ...(f ? { formato: f } : {}), ...(fecha ? { fecha } : {}) };
 }
 /** Cuánto de una temporada de evoluciones se ha hecho tras `round` rondas: la temporada corta tiene 8 rondas de
  *  evoluciones y una larga reparte las mismas entre todas sus carreras. */

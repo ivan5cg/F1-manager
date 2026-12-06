@@ -5,7 +5,7 @@ import "../paddock/paddock.css";
 // tema visual (las fichas de color están en style.css)
 document.documentElement.dataset.tema = "grafito";
 import { TEAMS, CIRCUITS, ROUNDS, DRIVERS, getTrack, useSeason, devContext, CALENDARS, circuitOf, calendarOf, gridOf } from "./data";
-import { applyMidSeason, yearOf } from "./nextSeason";
+import { applyMidSeason, yearOf, ajustaCalendario2027 } from "./nextSeason";
 import { newDev, newAeroPlan } from "../sim/development";
 import { builderScreen, PLAYER_TEAM_ID } from "./teamBuilder";
 import { GP_SLOT, loadSeason, saveSeason, loadSession, clearSession, isParked, setActiveSlot, deleteSlot, initStore, roomyStorage, askPersist, slotList, loadPrefs, getActiveSlot } from "./store";
@@ -144,6 +144,7 @@ function finishSession(wk: Weekend, kind: SessionKind, sess: Session) {
 function activate(slot: number) {
   setActiveSlot(slot);
   season = loadSeason();
+  if (ajustaCalendario2027(season, !!loadSession())) saveSeason(season!);
   useSeason(season);
 }
 
@@ -276,6 +277,7 @@ declare const __BUILD__: string;
 initPwa(__BUILD__);
 void claimTab().then(initStore).then(() => {
   season = loadSeason();
+  if (ajustaCalendario2027(season, !!loadSession())) saveSeason(season!);
   useSeason(season);
   const params = new URLSearchParams(location.search);
   // Prueba de la presentación del coche 3D (bloque 8c): ?presentacion=prueba (&q=0|1|2, &equipo=<id>)

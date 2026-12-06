@@ -1,6 +1,6 @@
 // Fin de temporada y paso a la siguiente: lo que ha pasado, tus pilotos (renovar o cambiar) y el
 // mercado de los demás (career.ts).
-import { BASE_TEAMS, MARKET, DRIVERS, TEAMS, CALENDARS, CIRCUITS, calendarOf, gridOf, who, atrPlan, devContext } from "./data";
+import { BASE_TEAMS, MARKET, DRIVERS, TEAMS, CALENDARS, CALENDARIO_2027, CIRCUITS, calendarOf, gridOf, who, atrPlan, devContext } from "./data";
 import { $, esc, setBack, sheet } from "./common";
 import type { SeasonState, SeatSwap } from "../sim/season";
 import { driverStandings, teamStandings, pointsFor, RACE_POINTS, SPRINT_POINTS } from "../sim/season";
@@ -145,21 +145,11 @@ const FIXED_CALENDAR = [
   "monza", "madrid", "singapur", "austin", "mexico", "interlagos", "lasvegas", "lusail", "yasmarina",
 ] as const;
 
-const ROTATION_BLOCKS: readonly { ids: readonly string[]; slots: number; first2027: readonly string[]; pool2027: readonly string[] }[] = [
-  {
-    // Bloque europeo (9 circuitos → 5 plazas; en 2027 entran Portimão y Estambul y descansan Barcelona y Zandvoort)
-    ids: ["imola", "portimao", "barcelona", "spielberg", "nurburgring", "hungaroring", "zandvoort", "mugello", "estambul"],
-    slots: 5,
-    first2027: ["portimao", "estambul", "spielberg", "hungaroring"],
-    pool2027: ["imola", "nurburgring", "mugello"],
-  },
-  {
-    // Bloque Eurasia/Asia (4 circuitos → 2 plazas)
-    ids: ["shanghai", "baku", "sepang", "fuji"],
-    slots: 2,
-    first2027: ["shanghai"],
-    pool2027: ["fuji", "baku", "sepang"],
-  },
+const ROTATION_BLOCKS: readonly { ids: readonly string[]; slots: number }[] = [
+  // Bloque europeo (9 circuitos → 5 plazas)
+  { ids: ["imola", "portimao", "barcelona", "spielberg", "nurburgring", "hungaroring", "zandvoort", "mugello", "estambul"], slots: 5 },
+  // Bloque Eurasia/Asia (4 circuitos → 2 plazas)
+  { ids: ["shanghai", "baku", "sepang", "fuji"], slots: 2 },
 ];
 
 function shuffleWithRng<T>(arr: readonly T[], rng: Rng): T[] {
@@ -172,35 +162,56 @@ function shuffleWithRng<T>(arr: readonly T[], rng: Rng): T[] {
 }
 
 /**
- * Calendario de una temporada: 2026 (y calendario corto de 9 carreras) se mantienen intactos.
- * Desde 2027, el calendario completo pasa a 25 carreras conservando la estructura por giras con rotación determinista.
+ * Calendario de una temporada: 2026 (y el calendario corto de 9 carreras) se mantienen intactos. En 2027, el
+ * calendario completo es el oficial (24 carreras, `CALENDARIO_2027`). Desde 2028 pasa a 25 carreras conservando la
+ * estructura por giras, con rotación determinista a partir del año anterior.
  */
 export function calendarForSeason(prevCal: string[], year: number, seed: number): { ids: string[]; added: string[]; dropped: string[] } {
   if (prevCal.length < 12 || year < 2027) return { ids: [...prevCal], added: [], dropped: [] };
-  const rng = new Rng(((seed * 31) ^ (year * 977) ^ 0x2027) >>> 0);
   const prevSet = new Set(prevCal);
-  const picked = new Set<string>(FIXED_CALENDAR);
-
-  for (const blk of ROTATION_BLOCKS) {
-    if (year === 2027) {
-      for (const id of blk.first2027) picked.add(id);
-      const extra = shuffleWithRng(blk.pool2027, rng);
-      for (const id of extra) {
-        if ([...picked].filter((x) => blk.ids.includes(x)).length >= blk.slots) break;
-        picked.add(id);
-      }
-    } else {
+  let ids: string[];
+  if (year === 2027) ids = [...CALENDARIO_2027.ids];
+  else {
+    const rng = new Rng(((seed * 31) ^ (year * 977) ^ 0x2027) >>> 0);
+    const picked = new Set<string>(FIXED_CALENDAR);
+    for (const blk of ROTATION_BLOCKS) {
       const rested = shuffleWithRng(blk.ids.filter((id) => !prevSet.has(id)), rng);
       const active = shuffleWithRng(blk.ids.filter((id) => prevSet.has(id)), rng);
       for (const id of [...rested, ...active].slice(0, blk.slots)) picked.add(id);
     }
+    ids = MASTER_CALENDAR.filter((id) => picked.has(id));
   }
-
-  const ids: string[] = MASTER_CALENDAR.filter((id) => picked.has(id));
   const nextSet = new Set(ids);
   const added = ids.filter((id) => !prevSet.has(id));
   const dropped = prevCal.filter((id) => !nextSet.has(id));
   return { ids, added, dropped };
+}
+
+/**
+ * Partidas ya empezadas: si una temporada 2027 de calendario completo no lleva el calendario oficial (se generó con
+ * la rotación de antes), lo cambia. Se quedan como estaban las carreras ya corridas y el fin de semana en curso si
+ * ya ha empezado; el resto pasa a ser el oficial, en su orden, sin repetir circuito. Devuelve true si ha cambiado algo (hay que guardar).
+ */
+export function ajustaCalendario2027(s: SeasonState | null, sesionEnCurso = false): boolean {
+  if (!s || s.gp || yearOf(s) !== 2027) return false;
+  const cal = calendarOf(s);
+  if (cal.length < 12) return false;
+  const oficial = CALENDARIO_2027.ids;
+  if (cal.length === oficial.length && cal.every((id, i) => id === oficial[i]) && s.fechas) return false;
+  // el fin de semana en curso se queda si ya tiene alguna sesión (hecha o a medias); si no, se tira y se empieza el nuevo
+  const empezado = !!s.weekend && (sesionEnCurso || Object.keys(s.weekend.results ?? {}).length > 0);
+  const hechas = cal.slice(0, s.round + (empezado ? 1 : 0));
+  const resto = oficial.filter((id) => !hechas.includes(id));
+  const nuevo = [...hechas, ...resto];
+  const formatos: Record<string, "normal" | "sprint"> = {};
+  const fechas: Record<string, string> = {};
+  for (const id of hechas) { const f = s.formatos?.[id]; if (f) formatos[id] = f; const d = s.fechas?.[id]; if (d) fechas[id] = d; }
+  for (const id of resto) { formatos[id] = CALENDARIO_2027.formatos[id]; fechas[id] = CALENDARIO_2027.fechas[id]; }
+  if (s.weekend && !empezado && nuevo[s.round] !== cal[s.round]) s.weekend = null;
+  s.calendar = nuevo;
+  s.formatos = formatos;
+  s.fechas = fechas;
+  return true;
 }
 
 /** Sortea los fines de semana sprint de una temporada desde 2027 (10 al azar en calendario completo; proporcional en corto). */
@@ -276,17 +287,22 @@ export function buildNextSeason(s: SeasonState, choices: { keep: boolean; sign?:
     const baj = calRes.dropped.length ? `salen ${calRes.dropped.map(gpShort).join(", ")}` : "";
     winterNews.push(`🗺️ Calendario ${y} (${cal.length} carreras): ${[alt, baj].filter(Boolean).join("; ")}.`);
   }
-  // 2026 mantiene los 6 sprints reales; desde 2027 se sortean 10 sprints al azar (proporcional en calendario corto)
-  const spr = y >= 2027 ? randomSprintsFor(cal, y, seed) : null;
+  // 2026 mantiene los 6 sprints reales; 2027 (calendario completo), los 10 oficiales; si no, se sortean 10 al azar
+  // (proporcional en el calendario corto)
+  const oficial27 = y === 2027 && cal.length >= 12;
+  const spr = oficial27
+    ? { formatos: Object.fromEntries(cal.map((id) => [id, CALENDARIO_2027.formatos[id]])) as Record<string, "normal" | "sprint">, sprintIds: cal.filter((id) => CALENDARIO_2027.formatos[id] === "sprint") }
+    : y >= 2027 ? randomSprintsFor(cal, y, seed) : null;
   if (spr) {
     const names = spr.sprintIds.map((id) => CIRCUITS[id]?.gp.replace("Gran Premio de ", "").replace(/ \(.*\)$/, "") ?? id);
-    winterNews.push(`📅 Sprints ${y} (${spr.sprintIds.length} al azar): ${names.join(", ")}.`);
+    winterNews.push(`📅 Sprints ${y} (${spr.sprintIds.length}${oficial27 ? ", los del calendario oficial" : " al azar"}): ${names.join(", ")}.`);
   }
 
   const next: SeasonState = {
     v: 1, playerTeam: s.playerTeam, seed, round: 0, weekend: null, rounds: [],
     calendar: cal,
     ...(spr ? { formatos: spr.formatos } : s.formatos ? { formatos: { ...s.formatos } } : {}),
+    ...(oficial27 ? { fechas: { ...CALENDARIO_2027.fechas } } : {}),
     year: y, trueSeed: s.trueSeed ?? s.seed, pool: out.pool, contracts: out.contracts, salaries: out.salaries, news: [...winterNews, ...out.news],
     history: [...(s.history ?? []), rec],
     // el reparto ATR del año que viene sale de la clasificación de constructores de este

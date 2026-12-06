@@ -1,5 +1,5 @@
 import type { SessionSnapshot } from "../sim/snapshot";
-import { TEAMS, BASE_TEAMS, CIRCUITS, ROUNDS, DRIVERS, getTrack, calendarOf, ensureAeroPkgs, CALENDARS, person, useSeason } from "./data";
+import { TEAMS, BASE_TEAMS, CIRCUITS, ROUNDS, DRIVERS, getTrack, calendarOf, ensureAeroPkgs, CALENDARS, person, useSeason, circuitOf } from "./data";
 import { $, esc, fmtDate, sheet, flagHtml, setBack } from "./common";
 import { SeasonState, driverStandings, teamStandings } from "../sim/season";
 import { Weekend, sprintLapsOf } from "../sim/weekend";
@@ -431,7 +431,7 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
     <div class="panel"><div class="hd"><span class="t">${s.gp ? "Gran premio" : `Ronda ${st.round}`} · ${flagHtml(def.bandera)} ${esc(def.pais)}</span><button id="wk-pdk3d" title="Abrir el paddock 3D">Paddock 3D</button><button id="back" style="margin-left:4px">${s.gp ? "Inicio" : "Temporada"}</button></div><div class="bd gphero${lightAt(heroClock) === "noche" ? " night" : ""}" style="background:${skyGradient(heroClock, heroGloom)}">
       <canvas id="mini"></canvas>
       <div class="gpt"><h1>${esc(def.gp)}</h1>
-      <div>${esc(def.nombre)} · ${(track.length / 1000).toFixed(3)} km · ${def.vueltas} vueltas${st.sprint ? ` · <span class="yellow">sprint (${sprintLapsOf(def, track.length)} v)</span>` : ""} · ${fmtDate(def.fecha)}</div></div>
+      <div>${esc(def.nombre)} · ${(track.length / 1000).toFixed(3)} km · ${def.vueltas} vueltas${st.sprint ? ` · <span class="yellow">sprint (${sprintLapsOf(def, track.length)} v)</span>` : ""} · ${fmtDate(circuitOf(s, st.circuitId).fecha)}</div></div>
       ${next ? `<div class="gpnext">${forecastIcon(nextOl?.rain ?? 0, heroClock)}<span><b>${wk.dayName(wk.when(next).day)} ${String(Math.floor(heroClock / 60)).padStart(2, "0")}:${String(heroClock % 60).padStart(2, "0")}</b> · ${SESSION_NAMES[next]}</span></div>` : ""}
       <div class="tline">${sessions.map((k, i) => {
         const res = st.results[k];

@@ -46,6 +46,8 @@ export interface SeasonState {
   calendar?: string[]; // ids de los circuitos, en orden (las temporadas antiguas no lo tienen: 5 carreras)
   /** Formato de los fines de semana que no corren con el de su circuito (calendario completo: Silverstone sprint, Interlagos normal). */
   formatos?: Record<string, "normal" | "sprint">;
+  /** Fecha (domingo de carrera) de los circuitos que no corren en la suya de 2026 (calendario oficial de 2027). */
+  fechas?: Record<string, string>;
   weekend: WeekendState | null;
   rounds: RoundResult[];
   /** Modo «crear equipo»: lo que fichó el jugador (su equipo es el último de la parrilla). */

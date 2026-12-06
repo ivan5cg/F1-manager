@@ -10,8 +10,9 @@ import {
   newDev, devLeft, AERO_BAD, DRAG_PER_GRIP, aduoMult, motorCapFor, catchUpMult, carLevel as simCarLevel,
 } from "../src/sim/development";
 import { developPlayerWinter, DEFAULT_WINTER, normalizeGridScale } from "../src/sim/career";
-import { randomSprintsFor, calendarForSeason } from "../src/ui/nextSeason";
-import { CIRCUITS, CALENDARS } from "../src/ui/data";
+import { randomSprintsFor, calendarForSeason, ajustaCalendario2027 } from "../src/ui/nextSeason";
+import { CIRCUITS, CALENDARS, CALENDARIO_2027 } from "../src/ui/data";
+import type { SeasonState } from "../src/sim/season";
 import { buildTrack } from "../src/sim/track";
 import { trackGrip, WET } from "../src/sim/tyres";
 import { carLevel } from "../src/ui/rendimiento";
@@ -351,7 +352,7 @@ test("circuitos 3D: trazado, sentido y configuración de boxes de los 31 circuit
   }
 });
 
-test("rotación de calendario 2027+: 2026 intacto, 25 carreras desde 2027 y rotación real entre años", () => {
+test("calendario: 2026 intacto, 2027 el oficial (24 carreras) y rotación de 25 desde 2028", () => {
   const cal26 = CALENDARS.completa.ids;
   assert.equal(cal26.length, 23, "2026 mantiene sus 23 carreras");
   const same26 = calendarForSeason(cal26, 2026, 42);
@@ -362,14 +363,37 @@ test("rotación de calendario 2027+: 2026 intacto, 25 carreras desde 2027 y rota
   assert.deepEqual(calendarForSeason(corta, 2027, 42).ids, corta, "calendario corto no cambia");
 
   const c27 = calendarForSeason(cal26, 2027, 42);
-  assert.equal(c27.ids.length, 25, "2027 pasa a 25 carreras");
-  for (const req of ["bahrein", "jeddah", "portimao", "estambul"]) {
-    assert.ok(c27.ids.includes(req), `2027 debe incluir ${req}`);
-  }
-  assert.ok(c27.ids.indexOf("melbourne") < c27.ids.indexOf("monaco") && c27.ids.indexOf("monaco") < c27.ids.indexOf("yasmarina"), "mantiene el orden por giras");
+  assert.deepEqual(c27.ids, CALENDARIO_2027.ids, "2027 es el calendario oficial");
+  assert.equal(c27.ids.length, 24);
+  assert.equal(c27.ids[0], "bahrein");
+  assert.equal(c27.ids[23], "yasmarina");
+  for (const id of c27.ids) assert.ok(id in CIRCUITS, `${id} está en el juego`);
+  assert.deepEqual(Object.keys(CALENDARIO_2027.formatos).filter((id) => CALENDARIO_2027.formatos[id] === "sprint"),
+    ["bahrein", "melbourne", "suzuka", "montreal", "monaco", "silverstone", "monza", "interlagos", "lusail", "yasmarina"]);
+  assert.equal(CALENDARIO_2027.fechas.hungaroring, "2027-08-01");
 
   const c28 = calendarForSeason(c27.ids, 2028, 42);
-  assert.equal(c28.ids.length, 25, "2028 mantiene 25 carreras");
+  assert.equal(c28.ids.length, 25, "2028 pasa a 25 carreras");
   assert.ok(c28.added.length >= 4 && c28.dropped.length >= 4, "rotación real entre 2027 y 2028");
   assert.deepEqual(calendarForSeason(c27.ids, 2028, 42), c28, "rotación determinista");
+});
+
+test("partidas ya empezadas en 2027: pasan al calendario oficial sin tocar lo corrido", () => {
+  const viejo = ["melbourne", "shanghai", "suzuka", "bahrein", "jeddah", "miami", "montreal", "imola", "monaco", "zandvoort", "spielberg", "silverstone", "spa", "hungaroring", "monza", "madrid", "fuji", "singapur", "austin", "mexico", "interlagos", "lasvegas", "lusail", "yasmarina", "barcelona"];
+  const base = { v: 1, playerTeam: "williams", seed: 1, year: 2027, weekend: null, rounds: [] } as unknown as SeasonState;
+  // sin empezar: el oficial entero
+  const a = { ...base, round: 0, calendar: [...viejo], formatos: { melbourne: "sprint" } as Record<string, "normal" | "sprint"> };
+  assert.equal(ajustaCalendario2027(a), true);
+  assert.deepEqual(a.calendar, CALENDARIO_2027.ids);
+  assert.equal(a.formatos!.melbourne, "sprint");
+  assert.equal(a.formatos!.shanghai, "normal");
+  assert.equal(ajustaCalendario2027(a), false, "ya está ajustada");
+  // con dos carreras corridas: se quedan y el resto es el oficial sin repetir
+  const b = { ...base, round: 2, calendar: [...viejo] };
+  assert.equal(ajustaCalendario2027(b), true);
+  assert.deepEqual(b.calendar!.slice(0, 2), ["melbourne", "shanghai"]);
+  assert.deepEqual(b.calendar!.slice(2), CALENDARIO_2027.ids.filter((id) => id !== "melbourne" && id !== "shanghai"));
+  // 2026 y el calendario corto no se tocan
+  assert.equal(ajustaCalendario2027({ ...base, year: 2026, round: 0, calendar: [...viejo] }), false);
+  assert.equal(ajustaCalendario2027({ ...base, round: 0, calendar: [...CALENDARS.corta.ids] }), false);
 });
