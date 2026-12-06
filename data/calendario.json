@@ -1,5 +1,5 @@
 {
- "_nota": "rondas: la temporada corta (9 grandes premios, la de siempre). completa: la de 2026 tal como es (Baréin y Arabia Saudí se cancelaron en marzo; el GP de Baréin se corrió en Sepang el 4 de octubre), con el formato de cada fin de semana si no es el de su circuito. rondasV1: las primeras partidas (eran 5 carreras; el circuito ficticio de Sierra Norte ya no está).",
+ "_nota": "rondas: la temporada corta (9 grandes premios, la de siempre). completa: la de 2026 tal como es (Baréin y Arabia Saudí se cancelaron en marzo; el GP de Baréin se corrió en Sepang el 4 de octubre), con el formato de cada fin de semana si no es el de su circuito. rondasV1: las primeras partidas (eran 5 carreras; el circuito ficticio de Sierra Norte ya no está). completa2027: el calendario oficial de 2027 (24 carreras, 10 sprints), con la fecha del domingo (el sábado en Las Vegas); las partidas de calendario completo corren con él su temporada 2027.",
  "temporada": 2026,
  "rondas": [
   "suzuka",
@@ -48,5 +48,127 @@
   "spa",
   "monza",
   "interlagos"
+ ],
+ "completa2027": [
+  {
+   "id": "bahrein",
+   "fecha": "2027-03-14",
+   "formato": "sprint"
+  },
+  {
+   "id": "jeddah",
+   "fecha": "2027-03-21",
+   "formato": "normal"
+  },
+  {
+   "id": "melbourne",
+   "fecha": "2027-04-04",
+   "formato": "sprint"
+  },
+  {
+   "id": "suzuka",
+   "fecha": "2027-04-11",
+   "formato": "sprint"
+  },
+  {
+   "id": "shanghai",
+   "fecha": "2027-04-18",
+   "formato": "normal"
+  },
+  {
+   "id": "miami",
+   "fecha": "2027-05-02",
+   "formato": "normal"
+  },
+  {
+   "id": "montreal",
+   "fecha": "2027-05-23",
+   "formato": "sprint"
+  },
+  {
+   "id": "monaco",
+   "fecha": "2027-06-06",
+   "formato": "sprint"
+  },
+  {
+   "id": "portimao",
+   "fecha": "2027-06-20",
+   "formato": "normal"
+  },
+  {
+   "id": "silverstone",
+   "fecha": "2027-07-04",
+   "formato": "sprint"
+  },
+  {
+   "id": "spielberg",
+   "fecha": "2027-07-11",
+   "formato": "normal"
+  },
+  {
+   "id": "spa",
+   "fecha": "2027-07-25",
+   "formato": "normal"
+  },
+  {
+   "id": "hungaroring",
+   "fecha": "2027-08-01",
+   "formato": "normal"
+  },
+  {
+   "id": "monza",
+   "fecha": "2027-09-05",
+   "formato": "sprint"
+  },
+  {
+   "id": "madrid",
+   "fecha": "2027-09-12",
+   "formato": "normal"
+  },
+  {
+   "id": "baku",
+   "fecha": "2027-09-26",
+   "formato": "normal"
+  },
+  {
+   "id": "estambul",
+   "fecha": "2027-10-03",
+   "formato": "normal"
+  },
+  {
+   "id": "singapur",
+   "fecha": "2027-10-10",
+   "formato": "normal"
+  },
+  {
+   "id": "austin",
+   "fecha": "2027-10-24",
+   "formato": "normal"
+  },
+  {
+   "id": "mexico",
+   "fecha": "2027-10-31",
+   "formato": "normal"
+  },
+  {
+   "id": "interlagos",
+   "fecha": "2027-11-07",
+   "formato": "sprint"
+  },
+  {
+   "id": "lasvegas",
+   "fecha": "2027-11-20",
+   "formato": "normal"
+  },
+  {
+   "id": "lusail",
+   "fecha": "2027-12-05",
+   "formato": "sprint"
+  },
+  {
+   "id": "yasmarina",
+   "fecha": "2027-12-12",
+   "formato": "sprint"
+  }
  ]
 }

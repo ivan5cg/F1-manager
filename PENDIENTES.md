@@ -40,7 +40,7 @@ La gama de 2027 está hecha con suposiciones, a falta de la homologación. Cuand
 - Mejoras de carrera (`PLAN-MEJORAS.md`, Bloque 6, «Lo que mejoraría después»): las ocho estaban hechas con el Bloque 7.
   Comprobado con una simulación en diciembre de 2026.
 - Calendario: los 31 circuitos están en el juego (Yeda, Portimão, Estambul, Imola, Nürburgring, Mugello y Fuji incluidos),
-  con rotación desde 2027 en `src/ui/nextSeason.ts`. Comprobado en diciembre de 2026.
+  con el calendario oficial en 2027 y rotación desde 2028 en `src/ui/nextSeason.ts`. Comprobado en diciembre de 2026.
 - Contratos reales de 2026: se quedan como estimación (decisión tomada).
 - Varias pestañas abiertas: solo juega una a la vez (`src/ui/pestanas.ts`, ver `PLAN-MEJORAS.md`, 1.1).
 - Paddock · variantes de Mónaco y Las Vegas (bloque 10): descartadas (diciembre de 2026). Todos los circuitos usan el paddock genérico.
