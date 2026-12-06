@@ -1469,3 +1469,10 @@ html[data-tema] .minitower .mt-sep { height: 2px; background: var(--fom-silver);
 .dcard .b button.bx { flex: .9; display: flex; align-items: center; justify-content: center; gap: 3px; padding-left: 2px; padding-right: 2px; }
 .dcard .b button.bx .tyre { width: 15px; height: 15px; border-width: 2px; font-size: 8px; }
 .dcard .b button.bxm { flex: 0 0 22px; padding: 0; font-size: 12px; }
+
+/* Aviso de «abierto en otra pestaña» (pestanas.ts): sale antes de cargar nada */
+.tab-otra { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
+.tab-otra-c { max-width: 420px; display: flex; flex-direction: column; gap: 10px; padding: 18px; background: var(--gl, linear-gradient(var(--bar1), var(--bar2))); border-top: 3px solid var(--red1); }
+.tab-otra-c b { font-size: 18px; }
+.tab-otra-c p { margin: 0; line-height: 1.4; }
+.tab-otra-c button { margin-top: 6px; }

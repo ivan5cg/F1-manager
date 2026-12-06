@@ -37,10 +37,6 @@ Usa una carpeta de caché cualquiera fuera del repo (aquí, `/tmp/cache`).
       Después de los dos DTM: licencias en `public/assets/LICENCIA-OVERTURE-DTM.txt` (DEFRA, OGL v3.0; GSI ya está),
       `npm run check`, `npm test` y `npm run build`.
 
-## Mejoras de gestión y temporada (`PLAN-MEJORAS.md`)
-
-- [ ] **Varias pestañas abiertas**: cada pestaña trabaja con su copia en memoria. Avisar si da problemas.
-
 ## Neumáticos 2027 (`src/sim/tyres.ts`, sección del README «Neumáticos»)
 
 La gama de 2027 está hecha con suposiciones, a falta de la homologación. Cuando haya datos:
@@ -63,3 +59,4 @@ La gama de 2027 está hecha con suposiciones, a falta de la homologación. Cuand
 - Calendario: los 31 circuitos están en el juego (Yeda, Portimão, Estambul, Imola, Nürburgring, Mugello y Fuji incluidos),
   con rotación desde 2027 en `src/ui/nextSeason.ts`. Comprobado en diciembre de 2026.
 - Contratos reales de 2026: se quedan como estimación (decisión tomada).
+- Varias pestañas abiertas: solo juega una a la vez (`src/ui/pestanas.ts`, ver `PLAN-MEJORAS.md`, 1.1).
