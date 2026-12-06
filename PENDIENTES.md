@@ -5,37 +5,20 @@ Cuando algo se termine, quítalo de aquí y anótalo en el plan correspondiente.
 
 ## 3D · Relieve DTM (`PLAN-OVERTURE-DTM.md`, sección 3)
 
-- [ ] **DTM de los circuitos que faltan** (13 hechos, ver el plan):
-      - Silverstone: la descarga de DEFRA ya está en `scripts/dtm.py`, pero su WCS devuelve 429 desde la nube. Reintentar más tarde o desde otra red.
-      - Fuji: la fuente GSI ya está; falta `osm-148622740.xml` en la caché (`api.openstreetmap.org` no está permitido en la nube).
-      - Spa (Valonia, sin WCS), Nürburgring (Renania-Palatinado), Melbourne (ELVIS, 403 del WAF) e Interlagos (GeoSampa, reto antibots): basta con dejar `dtm-<id>.tif` en la caché, con su `.json` al lado.
+- [ ] **DTM de los circuitos que faltan** (14 hechos, ver el plan):
+      - Silverstone: la descarga de DEFRA está en `scripts/dtm.py`, pero su WCS devuelve 429 a GetCoverage desde la nube
+        y también desde el PC (diciembre de 2026: con peticiones de 200 × 200 m y tras esperar 20 minutos; GetCapabilities sí responde).
+        Alternativa: bajar a mano las teselas de 5 km del portal de descarga de la Environment Agency (LIDAR Composite DTM 1 m)
+        y dejar `dtm-silverstone.tif` en la caché, con su `.json`; después `relieve.py` y `entorno.py --solo-relieve`.
+      - Spa (Valonia, sin WCS), Nürburgring (Renania-Palatinado), Melbourne (ELVIS, 403 del WAF) e Interlagos (GeoSampa, reto antibots):
+        basta con dejar `dtm-<id>.tif` en la caché, con su `.json` al lado. Piden descargas a mano en cada portal.
 
 ## Simulación · anchos de pista (`docs/PLAN-LATERAL.md`)
 
-- [ ] **Anchos reales** de Miami y Lusail (`scripts/anchos_osm.py`). Bakú, Las Vegas, Madrid, Mónaco y Singapur ya tienen `"ancho"` de OpenStreetMap.
-      Desde la nube no se llega a Overpass (corta la conexión): hacerlo desde el PC (ver «Para hacer desde el PC»).
-
-## Para hacer desde el PC
-
-Tareas que piden una red sin el proxy de la nube. Necesitan Python 3 con `numpy`, y para el DTM también `rasterio`, `pyproj` y `pillow`.
-Usa una carpeta de caché cualquiera fuera del repo (aquí, `/tmp/cache`).
-
-- [ ] **Anchos de Miami y Lusail** (Overpass):
-      ```
-      python3 scripts/anchos_osm.py /tmp/cache miami lusail
-      npm run check && npm test
-      ```
-      Cambia `"ancho"` y `"anchoFuente"` de `data/circuitos/miami.json` y `lusail.json`. Mueve resultados de la simulación en esos dos circuitos: dilo en el commit.
-- [ ] **DTM de Fuji** (falta el trazado de OpenStreetMap en la caché):
-      ```
-      curl -A "muro-de-boxes/1.0" -o /tmp/cache/osm-148622740.xml https://api.openstreetmap.org/api/0.6/way/148622740/full
-      python3 scripts/dtm.py /tmp/cache fuji
-      python3 scripts/relieve.py /tmp/cache fuji
-      python3 scripts/entorno.py /tmp/cache fuji --solo-relieve
-      ```
-- [ ] **DTM de Silverstone** (el WCS de DEFRA da 429 desde la nube): lo mismo con `silverstone`, sin el `curl`.
-      Después de los dos DTM: licencias en `public/assets/LICENCIA-OVERTURE-DTM.txt` (DEFRA, OGL v3.0; GSI ya está),
-      `npm run check`, `npm test` y `npm run build`.
+- [ ] **Anchos reales** de Miami y Lusail. Bakú, Las Vegas, Madrid, Mónaco y Singapur ya tienen `"ancho"` de OpenStreetMap.
+      Desde el PC sí se llega a Overpass, pero OpenStreetMap no tiene anchura de ninguno de los dos (son `highway=raceway`
+      sin `width`, `lanes` ni `area:highway`), así que `scripts/anchos_osm.py` no escribe nada. Hace falta otra fuente
+      (medir sobre ortofoto, o un trazado con anchura).
 
 ## Neumáticos 2027 (`src/sim/tyres.ts`, sección del README «Neumáticos»)
 
@@ -61,3 +44,4 @@ La gama de 2027 está hecha con suposiciones, a falta de la homologación. Cuand
 - Contratos reales de 2026: se quedan como estimación (decisión tomada).
 - Varias pestañas abiertas: solo juega una a la vez (`src/ui/pestanas.ts`, ver `PLAN-MEJORAS.md`, 1.1).
 - Paddock · variantes de Mónaco y Las Vegas (bloque 10): descartadas (diciembre de 2026). Todos los circuitos usan el paddock genérico.
+- 3D · Relieve DTM de Fuji (DEM5A del GSI): desnivel de la pista de 51,2 m (terrarium) a 37,1 m. Ver `PLAN-OVERTURE-DTM.md`, sección 3.

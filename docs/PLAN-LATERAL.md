@@ -82,8 +82,8 @@ Anchura de cada circuito (noviembre de 2026):
   trazado del juego (`scripts/anchos.py`; en Yas Marina, TUM es el trazado anterior a 2021 y el 27 % de la vuelta va
   con la mediana).
 - **Constante, por defecto (7):** Bakú, Las Vegas, Lusail, Madrid, Miami, Mónaco y Singapur, pendientes de
-  `scripts/anchos_osm.py` (OpenStreetMap; desde el entorno en la nube no se llega a overpass-api.de). Funcionan con el
-  valor por defecto. (Sierra Norte, el ficticio, ya no está en el juego.)
+  `scripts/anchos_osm.py` (OpenStreetMap). Funcionan con el valor por defecto. Bakú, Las Vegas, Madrid, Mónaco y
+  Singapur ya lo tienen; Miami y Lusail no tienen anchura en OpenStreetMap (ver «Lo que queda»). (Sierra Norte, el ficticio, ya no está en el juego.)
 
 ### 3.2 Estado nuevo del coche (`Car`)
 
@@ -515,8 +515,12 @@ un paso sin que haya habido toque (es una prueba barata de que la geometría fun
   - Tiempo por paso: igual que antes.
 
 ### Lo que queda (noviembre de 2026)
-- La anchura real de Miami y Lusail (`scripts/anchos_osm.py`). Bakú, Las Vegas, Madrid, Mónaco y Singapur ya la tienen de
-  OpenStreetMap (diciembre de 2026), estimada sobre todo por los carriles; en Madrid, más de la mitad de la vuelta va con la mediana.
+- La anchura real de Miami y Lusail. Bakú, Las Vegas, Madrid, Mónaco y Singapur ya la tienen de OpenStreetMap (diciembre
+  de 2026), estimada sobre todo por los carriles; en Madrid, más de la mitad de la vuelta va con la mediana.
+  En Miami y Lusail, `scripts/anchos_osm.py` sí llega a Overpass desde el PC (diciembre de 2026), pero OpenStreetMap no
+  tiene con qué medir: los dos son circuitos cerrados dibujados como `highway=raceway` sin `width`, sin `lanes` (solo el
+  pit lane) y sin superficies `area:highway`. El script no escribe nada (Miami, 2 puntos de 256; Lusail, 4) y siguen con
+  el valor por defecto. Haría falta otra fuente (medir sobre ortofoto o un trazado con anchura).
 
 ---
 
