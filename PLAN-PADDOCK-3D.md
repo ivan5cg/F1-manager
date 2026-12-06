@@ -53,7 +53,7 @@ Los riesgos de verdad son tres, y todos se pueden controlar:
 Detalle de lo que se ha decidido:
 
 - **Cámara y control al estilo de Los Sims, adaptados al móvil en vertical.** Cámara orbital elevada, a unos 45°, con zoom con dos dedos y desplazamiento arrastrando. **Tocas el suelo y tu avatar va andando hasta allí**, buscando el camino. Tocas a alguien y sale un **menú radial** (Hablar, Preguntar por…, Provocar, Ignorar). Habría además un modo «a pie» opcional al estilo GTA: cámara detrás del avatar y joystick virtual. En vertical el joystick tapa media pantalla, así que no es el control por defecto.
-- **Un paddock genérico, con el carácter de cada circuito**: el mismo trazado de recinto, y por circuito cambian el cielo, la hora (`skyGradient`/`lightAt`), el tiempo, la bandera, el monumento al fondo (`public/assets/landmarks`) y el suelo (asfalto, arena o hierba según el bioma de `trackVisuals.ts`). Mónaco y Las Vegas pueden tener variantes sencillas más adelante.
+- **Un paddock genérico, con el carácter de cada circuito**: el mismo trazado de recinto, y por circuito cambian el cielo, la hora (`skyGradient`/`lightAt`), el tiempo, la bandera, el monumento al fondo (`public/assets/landmarks`) y el suelo (asfalto, arena o hierba según el bioma de `trackVisuals.ts`). Las variantes de Mónaco y Las Vegas se descartaron (diciembre de 2026).
 - **El paddock está vivo según el momento del fin de semana**: jueves de prensa, viernes de libres, sábado de clasificación y domingo de carrera. La gente que hay y lo que hace dependen de ese momento.
 - **Todo menú tiene su sitio físico**, y además está en la barra rápida (ver la tabla de abajo).
 - **Respaldo en 2D**: en móviles sin WebGL2 o con poca memoria, o si el jugador lo elige en Ajustes, se usan las salas en 2D. Así nunca se queda nadie sin poder jugar.
@@ -179,7 +179,7 @@ Sacar cada panel de `hubs.ts`, que ahora tiene 919 líneas y mezcla pantallas, a
 | 7. Carácter por circuito, hora, tiempo y sonido | ✅ Hecho | M | `src/paddock/entorno.ts`, `src/paddock/sonido.ts`, monumentos, biomas, focos y lluvia |
 | 8. Fuera de temporada: gala, test de Barcelona, mercado y presentación del coche | ✅ Hecho | G | `src/paddock/fueraTemporada.ts`, `src/paddock/gala.ts`, `src/paddock/mercado.ts`, `data/escenas.json`, `src/ui/finTemporada.ts`, `nextSeason.ts`, `ritual.ts` |
 | 9. El jefe como avatar, modo a pie y pulido | ✅ Hecho | M | `src/paddock/jefes.ts`, `data/jefes-aspecto.json`, `src/paddock/modoApie.ts`, ajuste Paddock 3D/2D y `reducedMotion` |
-| 10. (Opcional) La fábrica entre carreras y variantes de Mónaco y Las Vegas | 💤 Más adelante | G | — |
+| 10. (Opcional) La fábrica entre carreras (las variantes de Mónaco y Las Vegas, descartadas) | 💤 Más adelante | G | — |
 
 ---
 
