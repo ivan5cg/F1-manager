@@ -339,8 +339,9 @@ daños, defender, averías con aviso, paradas, carácter de los pilotos y vuelta
 - Sin IndexedDB, todo en `localStorage` como antes (`roomyStorage()` dice cuál se usa).
 - `askPersist()` al crear la primera partida; `storageUse()` enseña en el inicio lo que ocupan.
 - Fotos: `RaceSummary.photos` (máx. 10), solo si `roomyStorage()`; se ven en `roundSheet` del calendario.
-- Pendiente de verdad: varias pestañas abiertas a la vez trabajan cada una con su copia en memoria (antes
-  `localStorage` era «en vivo»). No se ha tocado; avisar si da guerra.
+- Varias pestañas: cada una trabajaba con su copia en memoria y podía pisar la partida de la otra. ✅ Hecho
+  (diciembre de 2026): solo juega una (`src/ui/pestanas.ts`, Web Locks). La nueva avisa y ofrece «Jugar aquí»; la
+  otra deja de escribir (`tabBlocked()` en `store.ts`) y se recarga en el aviso.
 
 ### 1.2 Aviso de copia de seguridad (P) · ✅ Hecho
 - Inicio: si `isSafariLike()` (Safari o cualquier navegador de iPhone/iPad) y no está instalada (`installed()`),

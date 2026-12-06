@@ -13,6 +13,7 @@ import type { SessionSnapshot } from "../sim/snapshot";
 import { startScreen, seasonScreen, weekendScreen, resultsScreen, longRunsPanel, teamPickerScreen, Nav } from "./hubs";
 import { settlePkg } from "./tunel";
 import { sessionView } from "./sessionView";
+import { claimTab } from "./pestanas";
 import { scenariosScreen } from "./scenarios";
 import { gpSetupScreen, gpSeason, gpWeekend, gpDoneScreen, gpPickOf, type GpPick } from "./grandPrix";
 import { SeasonState, driverStandings, teamStandings, pointsFor, RACE_POINTS, SPRINT_POINTS } from "../sim/season";
@@ -273,7 +274,7 @@ const nav: Nav = {
 
 declare const __BUILD__: string;
 initPwa(__BUILD__);
-void initStore().then(() => {
+void claimTab().then(initStore).then(() => {
   season = loadSeason();
   useSeason(season);
   const params = new URLSearchParams(location.search);

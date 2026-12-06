@@ -3,6 +3,7 @@ import { stripForSave } from "../sim/weekend";
 import { parseSnapshot, SessionSnapshot, replacer, reviver } from "../sim/snapshot";
 import * as db from "./db";
 import { DEFAULT_SOUND, type SoundPrefs } from "./audio";
+import { tabBlocked } from "./pestanas";
 
 // ---------------------------------------------------------------- partidas
 // Hay SLOTS partidas guardadas, cada una con su temporada, su sesión a medias y su marca de
@@ -28,17 +29,20 @@ const SLOT_KEYS = Array.from({ length: SLOTS }, (_, i) => [seasonKey(i + 1), ses
 let cache: Map<string, string> | null = null;
 
 const lsGet = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
-const lsDel = (k: string) => { try { localStorage.removeItem(k); } catch { /* nada */ } };
-const lsSet = (k: string, v: string) => { try { localStorage.setItem(k, v); return true; } catch { return false; } };
+const lsDel = (k: string) => { if (tabBlocked()) return; try { localStorage.removeItem(k); } catch { /* nada */ } };
+const lsSet = (k: string, v: string) => { if (tabBlocked()) return false; try { localStorage.setItem(k, v); return true; } catch { return false; } };
 
 const get = (k: string) => (cache ? cache.get(k) ?? null : lsGet(k));
+// Si otra pestaña ha pasado a jugar (pestanas.ts), esta ya no escribe: pisaría su partida.
 const del = (k: string) => {
+  if (tabBlocked()) return;
   if (!cache) return lsDel(k);
   cache.delete(k);
   db.del(k).catch(() => { /* se queda en memoria hasta cerrar */ });
 };
 /** Guarda una clave. false solo si no hay sitio en localStorage (con IndexedDB no se espera a saberlo). */
 const put = (k: string, v: string) => {
+  if (tabBlocked()) return false;
   if (!cache) return lsSet(k, v);
   cache.set(k, v);
   db.set(k, v).catch(() => { /* sin sitio: dura lo que la pestaña */ });
@@ -93,6 +97,7 @@ export function getActiveSlot(): number {
   return raw !== null && n >= GP_SLOT && n <= SLOTS ? n : 1;
 }
 export function setActiveSlot(n: number) {
+  if (tabBlocked()) return;
   try { localStorage.setItem(ACTIVE, String(n)); } catch { /* nada */ }
 }
 
@@ -323,5 +328,6 @@ export function loadPrefs(): Prefs {
   return p;
 }
 export function savePrefs(p: Prefs) {
+  if (tabBlocked()) return;
   try { localStorage.setItem(PKEY, JSON.stringify(p)); } catch { /* nada */ }
 }
