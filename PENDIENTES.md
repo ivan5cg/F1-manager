@@ -40,8 +40,6 @@ Usa una carpeta de caché cualquiera fuera del repo (aquí, `/tmp/cache`).
 ## Mejoras de gestión y temporada (`PLAN-MEJORAS.md`)
 
 - [ ] **Varias pestañas abiertas**: cada pestaña trabaja con su copia en memoria. Avisar si da problemas.
-- [ ] **Contratos reales de 2026**: hoy son una estimación.
-- [ ] **Calendario**: faltan Yeda y Sakhir (cancelados en 2026), Imola, Portimão y otros.
 
 ## Neumáticos 2027 (`src/sim/tyres.ts`, sección del README «Neumáticos»)
 
@@ -62,3 +60,6 @@ La gama de 2027 está hecha con suposiciones, a falta de la homologación. Cuand
 - 3D · Blender, bloque 2: el centro de medios y el motorhome del equipo del centro (zona de la FIA al final del paddock, ver `PLAN-BLENDER.md`).
 - Mejoras de carrera (`PLAN-MEJORAS.md`, Bloque 6, «Lo que mejoraría después»): las ocho estaban hechas con el Bloque 7.
   Comprobado con una simulación en diciembre de 2026.
+- Calendario: los 31 circuitos están en el juego (Yeda, Portimão, Estambul, Imola, Nürburgring, Mugello y Fuji incluidos),
+  con rotación desde 2027 en `src/ui/nextSeason.ts`. Comprobado en diciembre de 2026.
+- Contratos reales de 2026: se quedan como estimación (decisión tomada).
