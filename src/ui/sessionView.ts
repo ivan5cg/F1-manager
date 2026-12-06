@@ -12,7 +12,7 @@ import { rainAt, forecast, RadarFrame, windNow } from "../sim/weather";
 import { renderField, colorize, terrain, RADAR_STEPS, fmtHour } from "./radar";
 import { helmetSvg, reducedMotion, lightAt, skyIcon, driverFlag } from "./visual";
 
-import { makeRun, planOptions, teamTakesOver } from "../sim/strategy";
+import { makeRun, planOptions, teamTakesOver, NOSE_TIME } from "../sim/strategy";
 import { Rng } from "../sim/rng";
 import { snapshotSession, SessionSnapshot } from "../sim/snapshot";
 import { stopOptions, undercut, gapHistory, pitLoss, StopOption } from "../sim/pitwall";
@@ -2159,6 +2159,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       <div class="small dim">Para al final de esta vuelta. Usados: ${used}.${kind === "RACE" ? " En seco hay que usar dos compuestos." : ""} El % es la goma que queda.</div>
       ${setButtons(c, (s) => s !== c.tyres && !s.punctured, c.pitRequest ?? undefined)}
       ${race ? `<div class="row small" style="gap:6px;margin:2px 0 4px"><span class="dim">Parada</span><div class="seg">${PIT_MODE_NAMES.map((n, i) => `<button data-pm="${i}" class="${(c.pitMode ?? 1) === i ? "on" : ""}">${n}</button>`).join("")}</div></div><div class="small dim" style="margin-bottom:6px">Segura: +0,4 s y casi nunca sale mal. Rápida: −0,25 s, pero sale mal el doble de veces y es más fácil una salida insegura (5 s). Pídela con tiempo: a menos de ~2,5 s de la entrada ya no llega.</div>` : ""}
+      ${race && c.wing > 0 ? noseRow(c, left) : ""}
       ${race ? (() => { const os = stopOptions(sess, c).filter((o) => fitsWater(o.c)); if (!os.length) return ""; const catches = os.filter((o) => o.catchLaps !== null); return `<div style="margin:-2px 0 8px">${exitLine(os[0])}${catches.length ? `<div class="small">${catches.map((o) => `${tyreHtml(o.c)} alcanza a ${o.ahead!.car.d.abrev} en ${o.catchLaps} v`).join(" · ")}</div>` : ""}<div class="small dim">Más detalle en «Muro».</div></div>`; })() : ""}
       <div class="btnrow" style="padding:0"><button data-close>${c.pitRequest ? "Mantener" : "Cerrar"}</button>${c.pitRequest ? `<button class="red" id="cancel">Anular parada</button>` : ""}</div>`, (el, close) => {
       el.querySelectorAll<HTMLButtonElement>("[data-set]").forEach((b) => (b.onclick = () => {
@@ -2168,7 +2169,16 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       const cb = el.querySelector<HTMLButtonElement>("#cancel");
       if (cb) cb.onclick = () => { buzz(HAPTIC.tap); c.pitRequest = null; ordenRadio(c, "anula"); close(); };
       el.querySelectorAll<HTMLButtonElement>("[data-pm]").forEach((b) => (b.onclick = () => { c.pitMode = Number(b.dataset.pm); el.querySelectorAll<HTMLElement>("[data-pm]").forEach((x) => x.classList.toggle("on", x === b)); }));
+      el.querySelectorAll<HTMLButtonElement>("[data-nose]").forEach((b) => (b.onclick = () => { buzz(HAPTIC.tap); c.nose = b.dataset.nose as Car["nose"]; el.querySelectorAll<HTMLElement>("[data-nose]").forEach((x) => x.classList.toggle("on", x === b)); }));
     });
+  }
+  /** Alerón dañado: cambiar el morro en esta parada o no (el mismo mando que en la hoja de pilotos). */
+  function noseRow(c: Car, left: number) {
+    const loss = sess.wingLoss(c);
+    const cur = c.nose ?? "auto";
+    const autoDoes = loss * left > NOSE_TIME ? "lo cambia" : "no lo cambia";
+    const opts: [NonNullable<Car["nose"]>, string][] = [["auto", "Auto"], ["yes", "Cambiar"], ["no", "Dejar"]];
+    return `<div class="row small" style="gap:6px;margin:2px 0 4px"><span class="dim">Morro</span><div class="seg">${opts.map(([v, n]) => `<button data-nose="${v}" class="${cur === v ? "on" : ""}">${n}</button>`).join("")}</div></div><div class="small dim" style="margin-bottom:6px">Alerón dañado: <b class="yellow">−${loss.toFixed(1).replace(".", ",")} s</b> por vuelta (~${(loss * left).toFixed(0)} s hasta el final). Cambiar el morro suma ${String(NOSE_TIME).replace(".", ",")} s a la parada. En automático, el equipo ${autoDoes}.</div>`;
   }
   // bandera roja: con el coche parado en la fila del pit-lane, neumáticos y morro sin perder nada
   function redSheet(c: Car) {
