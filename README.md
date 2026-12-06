@@ -348,7 +348,8 @@ más coches de seguridad).
 los dos se van largos y en los bordillos si el coche va más bajo de lo que pide el circuito (ver «Reglajes»). Los dos
 quitan carga: la tarjeta del piloto dice cuánto cuesta cada uno por vuelta. El fondo no se arregla en una parada y
 sube algo el riesgo de avería. El morro sí, pero cuesta 7,5 s más: en automático el equipo lo cambia si lo que queda
-de carrera con el alerón dañado cuesta más que eso, y tú puedes elegir «Cambiar» o «Dejar» en la tarjeta. Con el
+de carrera con el alerón dañado cuesta más que eso, y tú puedes elegir «Cambiar» o «Dejar» en la tarjeta o en el
+menú de la parada (▾ junto a BOX). Con el
 alerón muy tocado la IA adelanta la parada, o hace una de más si le sale a cuenta.
 
 **Pelear o no.** En la tarjeta de cada piloto, «Pelea»: **Defender** cierra la puerta (el que ataca necesita

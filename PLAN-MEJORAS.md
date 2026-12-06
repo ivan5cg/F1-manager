@@ -691,7 +691,9 @@ de los equipos»).
 8. **Paradas con más juego:** tiempo de reacción del equipo (pedir la parada tarde y no llegar), salida insegura,
    y elegir entre parada rápida con riesgo o segura.
 
-Esta lista está reordenada, con medidas y con lo que falla, en el **Bloque 7**.
+Esta lista está reordenada, con medidas y con lo que falla, en el **Bloque 7**. **✅ Hechas las ocho** (comprobado en diciembre de 2026 con
+fines de semana simulados: sanciones, relanzadas, amarillas, vuelta de formación, defensa, confianza, averías con aviso
+y paradas).
 
 ## Bloque 7 · Motor de simulación · ✅ Hecho (cambia resultados a propósito)
 
