@@ -89,37 +89,57 @@ export function wirePkgWeekend(s: SeasonState, wk: Weekend, redraw: () => void) 
   }));
 }
 
-/** Pantalla de temporada: horas de túnel, reparto del periodo y los paquetes del año. */
-export function tunnelHtml(s: SeasonState, done: boolean): string {
-  const a = s.dev?.aero;
-  if (!a) return "";
+/** Colores de las cuatro bandas del túnel (lenta, media, rápida, recta). */
+export const BAND_COLORS = ["#ff8a3d", "#ffd84a", "#3ac3ff", "#c07cff"];
+
+/** Los datos del túnel de esta ronda: cuota ATR, periodo y el paquete que viene. */
+export function tunnelFacts(s: SeasonState) {
   const cal = calendarOf(s).length, L = aeroPeriodLen(cal);
   const per = aeroPeriodOf(Math.min(s.round, cal - 1), cal);
   const atr = myAtr(s, per * L);
   const nextR = aeroPkgRound(per, cal);
-  const split = splitAt(a, per);
-  const ctx = devContext(s);
   const { catchUpK } = devBonuses(s);
-  const exp = aeroExpect(cal, atr, ctx.pubK, catchUpK);
+  const exp = aeroExpect(cal, atr, devContext(s).pubK, catchUpK);
   const midR = atrMidRound(cal);
-  const can = !done && nextR !== null;
-  const rows = AERO_BANDS.map((b, i) => `<div class="tunrow"><div><b>${b.name}</b> <span class="mono">${pct(split[i])}</span><br><span class="small dim">${b.what}</span></div>
+  return { cal, L, per, atr, nextR, exp, midR, fmtExp: fmtS(exp), nextGp: nextR === null ? null : gpName(s, nextR), reviewGp: midR !== null && s.round < midR ? gpName(s, midR - 1) : null };
+}
+
+/** Lo que se explica del túnel (va plegado en «¿Cómo funciona?»). */
+export function tunnelHelp(s: SeasonState): string {
+  const f = tunnelFacts(s);
+  return `<p>La aerodinámica no se compra: tu cuota ATR (las horas de túnel de viento y CFD) va del 70 % del primero del año anterior al 120 % del último${f.reviewGp ? `, y se revisa tras el ${esc(f.reviewGp)}` : ""}. Con el 80 % las piezas rinden ×${atrMult(80).toFixed(2).replace(".", ",")}; con la tuya, ×${atrMult(f.atr).toFixed(2).replace(".", ",")}.</p>
+    <p>Cada periodo de ${f.L} rondas repartes las horas entre los cuatro tipos de curva, y al acabar sale un paquete. Concentrar da más donde concentras (y menos en el resto).</p>
+    <p>Uno de cada ocho paquetes sale mal: en los libres del gran premio en que llega se mide y decides si se monta. En el último periodo las horas van al coche del año siguiente; todos hacen lo mismo, así que cuenta la diferencia.</p>`;
+}
+
+/** Pantalla de temporada: reparto de horas del periodo (barra y mandos) y los paquetes del año. */
+export function tunnelHtml(s: SeasonState, done: boolean): string {
+  const a = s.dev?.aero;
+  if (!a) return "";
+  const f = tunnelFacts(s);
+  const split = splitAt(a, f.per);
+  const can = !done && f.nextR !== null;
+  const mix = `<div class="tun-mix">${AERO_BANDS.map((b, i) => split[i] >= 0.005 ? `<i style="flex:${split[i]};background:${BAND_COLORS[i]}"><span>${split[i] >= 0.12 ? `${b.short} ` : ""}${pct(split[i])}</span></i>` : "").join("")}</div>`;
+  const rows = AERO_BANDS.map((b, i) => `<div class="tun-row"><i class="sw" style="background:${BAND_COLORS[i]}"></i><div class="tun-n"><b>${b.name}</b><span>${b.what.replace(/^[^:]*: /, "")}</span></div><b class="tun-p">${pct(split[i])}</b>
     <div class="seg"><button data-tun="${i}" data-d="-1"${can && split[i] > 0.001 ? "" : " disabled"} aria-label="Menos horas a ${b.name}">−</button><button data-tun="${i}" data-d="1"${can && split[i] < 0.999 ? "" : " disabled"} aria-label="Más horas a ${b.name}">+</button></div></div>`).join("");
   const pkgs = a.pkgs.slice().sort((x, y) => y.period - x.period).map((p) => {
     // con carreras corridas con él, los datos de carrera dicen lo que da de verdad
     const raced = p.montar !== false && p.ready < s.round;
-    const res = p.medido === undefined
-      ? `<span class="dim">se prueba en el ${gpName(s, p.ready)}</span>`
-      : p.montar === false ? `<span class="dim">descartado (medido ${fmtS(p.medido)})</span>`
-      : raced ? `montado: en carrera da <b>${fmtS(p.real)}</b>/vuelta${p.real < p.expect * 0.7 ? ` <span class="redt">(ha salido malo)</span>` : p.real > p.expect * 1.15 ? ` <span class="green">(mejor de lo esperado)</span>` : ""}`
-      : `montado: medido <b>${fmtS(p.medido)}</b>/vuelta`;
-    return `<div class="devpart"><b>Paquete ${p.period + 1}</b> <span class="dim">· ATR ${p.atr} % · ${AERO_BANDS.map((b, i) => (p.split[i] >= 0.05 ? `${b.short} ${pct(p.split[i])}` : "")).filter(Boolean).join(", ")} · se esperaba ${fmtS(p.expect)}</span><br><span class="small">${res}</span></div>`;
+    const bad = raced && p.real < p.expect * 0.7, good = raced && p.real > p.expect * 1.15;
+    const [icon, val, cls, note] = p.medido === undefined ? ["🧪", fmtS(p.expect), "dim", `se prueba en el ${gpName(s, p.ready)}`]
+      : p.montar === false ? ["✖", fmtS(p.medido), "dim", "descartado"]
+      : raced ? [bad ? "⚠️" : "✓", fmtS(p.real), bad ? "redt" : good ? "green" : "", bad ? "ha salido malo" : good ? "mejor de lo esperado" : "en carrera"]
+      : ["✓", fmtS(p.medido), "", "medido en libres"];
+    const bar = `<span class="pk-mix">${AERO_BANDS.map((_, i) => p.split[i] >= 0.005 ? `<i style="flex:${p.split[i]};background:${BAND_COLORS[i]}"></i>` : "").join("")}</span>`;
+    return `<div class="pk"><span class="pk-n">P${p.period + 1}</span>${bar}<span class="pk-r"><b class="${cls}">${icon} ${val}</b><small>${note} · esperado ${fmtS(p.expect)} · ATR ${p.atr} %</small></span></div>`;
   }).join("");
+  const head = f.nextR === null
+    ? `<div class="tun-hd"><b>Túnel de viento</b><span>último periodo: para el coche del año que viene (${f.fmtExp}/vuelta)</span></div>`
+    : `<div class="tun-hd"><b>Reparto de horas</b><span>periodo ${f.per + 1} · rondas ${f.per * f.L + 1}–${Math.min(f.cal, (f.per + 1) * f.L)}</span></div>`;
   return `<div class="devtun">
-    <div class="small" style="margin-bottom:6px">Tu cuota ATR: <b>${atr} %</b> de las horas de túnel de viento y CFD (el primero del año anterior tiene el 70 %; el último, el 120 %)${midR !== null && s.round < midR ? `, que se revisa tras el ${gpName(s, midR - 1)}` : ""}. La aerodinámica no se compra: reparte las horas de este periodo (rondas ${per * L + 1}–${Math.min(cal, (per + 1) * L)}) y al acabar sale un paquete. Concentrar da más donde concentras.</div>
-    ${nextR === null ? `<div class="small" style="margin-bottom:6px">Las horas de este último periodo van al <b>coche del año que viene</b>: unos <b>${fmtS(exp)}/vuelta</b> con tu ATR. Todos hacen lo mismo, así que lo que cuenta es la diferencia: el que acaba peor trabaja más horas y empieza el año más cerca.</div>` : `<div class="small" style="margin-bottom:6px">Paquete del periodo ${per + 1}: llega al <b>${gpName(s, nextR)}</b>, unos <b>${fmtS(exp)}/vuelta</b> en un circuito medio (×${atrMult(atr).toFixed(2).replace(".", ",")} por tu ATR). Uno de cada ocho sale mal: en los libres se mide y decides si se monta.</div>`}
-    ${nextR === null ? "" : rows}
-    ${pkgs ? `<div class="devparts">${pkgs}</div>` : ""}
+    ${head}
+    ${f.nextR === null ? "" : mix + rows}
+    ${pkgs ? `<div class="tun-hd" style="margin-top:10px"><b>Paquetes del año</b></div><div class="pks">${pkgs}</div>` : ""}
   </div>`;
 }
 
