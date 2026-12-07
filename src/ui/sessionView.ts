@@ -12,7 +12,7 @@ import { rainAt, forecast, RadarFrame, windNow } from "../sim/weather";
 import { renderField, colorize, terrain, RADAR_STEPS, fmtHour } from "./radar";
 import { helmetSvg, reducedMotion, lightAt, skyIcon, driverFlag } from "./visual";
 
-import { makeRun, planOptions, teamTakesOver, NOSE_TIME } from "../sim/strategy";
+import { makeRun, planOptions, teamTakesOver, NOSE_TIME, ruleSatisfied } from "../sim/strategy";
 import { Rng } from "../sim/rng";
 import { snapshotSession, SessionSnapshot } from "../sim/snapshot";
 import { stopOptions, undercut, gapHistory, pitLoss, StopOption } from "../sim/pitwall";
@@ -2501,67 +2501,105 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
 
   // ------------------------------------------------------- muro de boxes
   const SERIES = { ahead: "#bd860e", behind: "#3a8be8", mate: "#e94f8a" }; // validados para fondo oscuro y daltonismo
-  const signed = (x: number) => `${x >= 0 ? "+" : "−"}${Math.abs(x).toFixed(1)}`;
+  const n1 = (x: number) => x.toFixed(1).replace(".", ",");
+  const signed = (x: number) => `${x >= 0 ? "+" : "−"}${n1(Math.abs(x))}`;
   /** Compuestos que tiene sentido ofrecer con el agua que hay. */
   const fitsWater = (c: Compound) => { const w = sess.avgWater(); return w < WET.si * 0.6 ? DRY.includes(c) : w > WET.si * 1.5 ? !DRY.includes(c) : true; };
   function exitLine(o: StopOption) {
-    const who = o.ahead ? `detrás de <b>${o.ahead.car.d.abrev}</b>${o.ahead.tyre ? ` ${tyreHtml(o.ahead.tyre)}<span class="dim">${o.ahead.age} v</span>` : ""} a <b>${o.ahead.gap.toFixed(1)} s</b>` : "en cabeza";
-    const back = o.behind ? ` · <b>${o.behind.car.d.abrev}</b> a ${o.behind.gap.toFixed(1)} s detrás` : "";
+    const who = o.ahead ? `detrás de <b>${o.ahead.car.d.abrev}</b>${o.ahead.tyre ? ` ${tyreHtml(o.ahead.tyre)}<span class="dim">${o.ahead.age} v</span>` : ""} a <b>${n1(o.ahead.gap)} s</b>` : "en cabeza";
+    const back = o.behind ? ` · <b>${o.behind.car.d.abrev}</b> a ${n1(o.behind.gap)} s detrás` : "";
     return `<div class="mw-exit">Sale <b class="mw-p">P${o.pos}</b> ${who}${back}</div>`;
   }
-  function optionLine(o: StopOption) {
-    const gain = Number.isFinite(o.lapGain) ? `<span class="${o.lapGain > 0 ? "green" : "redt"}">${signed(o.lapGain)} s/v</span>` : `<span class="dim">—</span>`;
-    const cat = !o.ahead ? "" : o.catchLaps !== null ? `<span class="green">alcanza a ${o.ahead.car.d.abrev} en ${o.catchLaps} v</span>` : Number.isFinite(o.lapGain) ? `<span class="dim">no le alcanza en 15 v</span>` : "";
-    const pace = Number.isFinite(o.lapGain) ? `ritmo ${gain} <span class="dim small">frente a seguir</span>` : `<span class="dim small">sin estimación de ritmo con la pista mojada</span>`;
-    return `<div class="mw-row"><span class="mw-t">${tyreHtml(o.c)}<span class="dim small">${o.setLaps ? `usado ${o.setLaps} v` : "nuevo"}</span></span><span class="mw-w">${pace}${cat ? `<br>${cat}` : ""}</span><button data-stop="${o.setId}">Parar</button></div>`;
+  /** Una opción de parada: compuesto, ritmo frente a seguir, si alcanza al de delante y el botón. */
+  function optionLine(o: StopOption, planned: Compound | undefined) {
+    const pace = !Number.isFinite(o.lapGain) ? `<span class="dim">sin estimación de ritmo con la pista mojada</span>`
+      : Math.abs(o.lapGain) < 0.05 ? `<span class="dim">mismo ritmo que seguir</span>`
+      : o.lapGain > 0 ? `<span class="green">▲ ${n1(o.lapGain)} s/v</span> <span class="dim">más rápido que seguir</span>`
+      : `<span class="redt">▼ ${n1(-o.lapGain)} s/v</span> <span class="dim">más lento que seguir</span>`;
+    const chip = !o.ahead ? "" : o.catchLaps !== null ? `<span class="mw-chip ok">alcanza a ${o.ahead.car.d.abrev} en ${o.catchLaps} v</span>` : Number.isFinite(o.lapGain) ? `<span class="mw-chip">no alcanza a ${o.ahead.car.d.abrev}</span>` : "";
+    return `<div class="mw-opt${o.c === planned ? " plan" : ""}">${tyreHtml(o.c, true)}<div class="mw-od"><b>${COMPOUNDS[o.c].name}</b> <span class="dim small">${o.setLaps ? `usado ${o.setLaps} v` : "nuevo"}</span>${o.c === planned ? ` <span class="mw-chip plan">plan</span>` : ""}<div class="small">${pace}</div>${chip}</div><button data-stop="${o.setId}">Parar</button></div>`;
   }
+  /** Dónde sale si para ahora: los coches de alrededor con su hueco y su neumático, y tú entre ellos. */
+  function exitStrip(c: Car, pos: number) {
+    const rows = sess.intervals().filter((r) => r.car.loc !== "out" && r.car.loc !== "fin");
+    const mineR = rows.find((r) => r.car === c);
+    if (!mineR) return "";
+    const at = mineR.gap + pitLoss(sess, c);
+    const others = rows.filter((r) => r.car !== c).sort((a, b) => a.gap - b.gap);
+    const k = others.filter((r) => r.gap < at).length;
+    const chip = (r: (typeof rows)[number]) => {
+      const d = r.gap - at;
+      return `<div class="mw-car${r.car.player ? " mate" : ""}"><span class="teamdot" style="background:${r.car.team.color}"></span><b>${r.car.d.abrev}</b>${r.car.tyres ? `<span>${tyreHtml(r.car.tyres.c)}${Math.max(0, r.car.tyres.laps - 1)}</span>` : ""}<em class="${Math.abs(d) < 1.5 ? "close" : ""}">${n1(Math.abs(d))} s</em></div>`;
+    };
+    const before = others.slice(Math.max(0, k - 2), k), after = others.slice(k, k + 2);
+    return `<div class="mw-strip">${before.map(chip).join("")}<div class="mw-car me"><b>P${pos}</b><span>${esc(c.d.abrev)}</span><em>tú</em></div>${after.map(chip).join("")}</div>`;
+  }
+  /** Lo que haría el muro ahora: la parada pedida, el consejo del estratega o lo que dice el plan. */
+  function verdictHtml(c: Car, idx: number) {
+    const done = sess.lapsDone(c), left = sess.laps - done;
+    const card = (cls: string, icon: string, title: string, sub: string, btn = "") => `<div class="mw-verdict ${cls}"><span class="mw-vi">${icon}</span><div class="grow"><b>${title}</b>${sub ? `<div class="small">${sub}</div>` : ""}</div>${btn}</div>`;
+    const req = c.pitRequest ? c.e.sets.find((x) => x.id === c.pitRequest) : null;
+    if (req) return card("pend", "🟡", `Parada pedida: ${COMPOUNDS[req.c].name.toLowerCase()} ${req.laps ? "usados" : "nuevos"}`, "Entra al final de esta vuelta.", `<button data-cancel="${idx}">Anular</button>`);
+    if (c.loc !== "track") return card("pend", "🔧", c.loc === "pit" ? "En boxes" : "En el pit-lane", "");
+    const adv = c.advice && done - c.advice.lap <= 1 ? c.e.sets.find((x) => x.id === c.advice!.setId && x !== c.tyres && !x.returned) : undefined;
+    if (adv) return card("stop", "🔴", `Parar ya con ${COMPOUNDS[adv.c].name.toLowerCase()} ${adv.laps ? "usados" : "nuevos"}`, `El estratega lo recomienda${c.adviceWhy ? `: ${esc(c.adviceWhy)}` : "."}`, `<button class="red" data-stop="${adv.id}">Parar</button>`);
+    const curSt = c.plan.stints[c.stops], next = c.plan.stints[c.stops + 1];
+    if (!next) {
+      if (kind === "RACE" && sess.avgWater() < WET.si && !ruleSatisfied(c)) return card("stop", "⛔", "Falta usar otro compuesto de seco", `Hay que parar antes de la meta o te descalifican. Quedan ${left} v.`);
+      return card("go", "🟢", "Seguir hasta la meta", `Sin más paradas en el plan: ${left} v con estos ${COMPOUNDS[c.tyres?.c ?? "M"].name.toLowerCase()}s.`);
+    }
+    const inLaps = (curSt?.endLap ?? done) - done;
+    const pb = planBox(c);
+    if (inLaps <= 0) return card("stop", "🔴", `Toca parar: ${COMPOUNDS[next.c].name.toLowerCase()}`, "Es la vuelta del plan.", pb ? `<button class="red" data-stop="${pb.set.id}">Parar</button>` : "");
+    return card("go", "🟢", "Seguir", `El plan es parar en la V${curSt.endLap} (dentro de ${inLaps} ${inLaps === 1 ? "vuelta" : "vueltas"}) a ${tyreHtml(next.c)} ${COMPOUNDS[next.c].name.toLowerCase()}.`);
+  }
+  let muroCur = 0;
   function muroBody() {
-    return mine().map((c, idx) => {
-      if (c.loc === "out" || c.loc === "fin") return `<div class="panel" style="margin:6px 0"><div class="hd"><span class="t">${esc(c.d.nombre)}</span></div><div class="bd dim">${c.loc === "fin" ? "Ha terminado." : "Fuera de carrera."}</div></div>`;
-      const opts = stopOptions(sess, c);
-      const uc = undercut(sess, c);
-      const ucLine = (k: "defend" | "attack") => {
-        const u = uc[k];
-        if (!u) return "";
-        const r = u.rival.d.abrev;
-        const gapNow = Math.max(0, u.gapNow);
-        if ((u.rival.tyres?.laps ?? 99) <= 2 || u.rival.loc === "pit") return `<div class="mw-uc"><span class="tab">${k === "defend" ? "Defensa" : "Ataque"}</span> <b>${r}</b> acaba de parar${u.rival.tyres ? ` (${tyreHtml(u.rival.tyres.c)})` : ""}: no hay undercut posible.</div>`;
-        if (gapNow > 30) return "";
-        void gapNow;
-        if (k === "defend") return `<div class="mw-uc"><span class="tab">Defensa</span> Si <b>${r}</b> (a ${Math.max(0, u.gapNow).toFixed(1)} s, para a ${tyreHtml(u.rivalTyre)}) para ya y tú en la siguiente: ${u.after > 0 ? `<span class="green">sigues delante por ${u.after.toFixed(1)} s</span>` : `<span class="redt">te pasa por ${(-u.after).toFixed(1)} s</span>`}.</div>`;
-        return `<div class="mw-uc"><span class="tab">Ataque</span> Si paras ya con ${tyreHtml(u.myTyre)} y <b>${r}</b> (a ${Math.max(0, u.gapNow).toFixed(1)} s) en la siguiente: ${u.after < 0 ? `<span class="green">le pasas por ${(-u.after).toFixed(1)} s</span>` : `<span class="redt">sigue delante por ${u.after.toFixed(1)} s</span>`}.</div>`;
-      };
-      // duelo en pista: la ventaja sobre el de delante (y la del de detrás sobre ti) frente a la que pide el circuito
-      const duel = (k: "attack" | "defend") => {
-        const ordNow = sess.order();
-        const i = ordNow.indexOf(c);
-        const o = k === "attack" ? ordNow[i - 1] : ordNow[i + 1];
-        if (!o || o.loc !== "track" || sess.lapsDone(o) !== sess.lapsDone(c)) return "";
-        const gap = k === "attack" ? sess.gapBetween(o, c) : sess.gapBetween(c, o);
-        if (!(gap > 0) || gap > 4) return "";
-        const out = k === "attack" ? sess.passOutlook(c, o) : sess.passOutlook(o, c);
-        if (!out) return "";
-        const word = out.p < 0.08 ? "muy difícil" : out.p < 0.3 ? "difícil" : out.p < 0.6 ? "posible" : "probable";
-        const good = k === "attack" ? out.p >= 0.3 : out.p < 0.3;
-        const adv = `${out.adv >= 0 ? "+" : "−"}${Math.abs(out.adv).toFixed(1)} s/v`;
-        return k === "attack"
-          ? `<div class="mw-uc"><span class="tab">En pista</span> Pasar a <b>${o.d.abrev}</b> (a ${gap.toFixed(1)} s): ventaja <b>${adv}</b> llegando pegado${sess.hard(c) ? " (en duro)" : ""}; aquí hacen falta ~${out.need.toFixed(1)} · <span class="${good ? "green" : "redt"}">${word}</span></div>`
-          : `<div class="mw-uc"><span class="tab">En pista</span> <b>${o.d.abrev}</b> (a ${gap.toFixed(1)} s detrás) tiene <b>${adv}</b> sobre ti; hacen falta ~${out.need.toFixed(1)}${sess.fightMode(c) === "defend" ? " (cerrando la puerta)" : sess.fightMode(c) === "yield" ? " (no peleas: le dejas pasar)" : ""}${sess.hard(c) && sess.fightMode(c) !== "yield" ? " (en duro)" : ""} · <span class="${good ? "green" : "redt"}">${out.p < 0.08 ? "aguantas sin problema" : out.p < 0.3 ? "puedes aguantarle" : out.p < 0.6 ? "te puede pasar" : "te va a pasar"}</span></div>`;
-      };
-      const req = c.pitRequest ? c.e.sets.find((x) => x.id === c.pitRequest) : null;
-      return `<div class="panel" style="margin:6px 0"><div class="hd"><span class="t"><span class="teamdot" style="background:${c.team.color}"></span>${esc(c.d.nombre)} · P${sess.order().indexOf(c) + 1}</span>${c.tyres ? `${tyreHtml(c.tyres.c)}<span class="small dim">${c.tyres.laps} v</span>` : ""}</div><div class="bd">
-        <h2>Si para ahora <span class="dim small" style="text-transform:none">· pierde ${pitLoss(sess, c).toFixed(1)} s en boxes${sess.flag === "sc" || sess.flag === "sc_in" ? " (coche de seguridad)" : sess.flag === "vsc" ? " (VSC)" : ""}</span></h2>
-        ${req ? `<div class="small yellow">Parada pedida: ${COMPOUNDS[req.c].name.toLowerCase()} ${req.laps ? "usado" : "nuevo"}. <button data-cancel="${idx}" style="padding:2px 8px">Anular</button></div>` : ""}
-        ${opts[0] ? exitLine(opts[0]) : ""}
-        <div data-car="${idx}">${opts.filter((o) => fitsWater(o.c)).map(optionLine).join("") || `<div class="dim small">Sin juegos para cambiar.</div>`}</div>
-        ${duel("attack")}${duel("defend")}
-        ${ucLine("defend")}${ucLine("attack")}
-        ${gapHistory(sess, c, [], 15).length >= 2 ? `<h2>Huecos en meta <span class="dim small" style="text-transform:none">· últimas 15 vueltas, ${esc(c.d.abrev)} en el 0</span></h2>
+    const cars = mine();
+    muroCur = Math.min(muroCur, cars.length - 1);
+    const tabs = cars.length > 1 ? `<div class="pr-tabs">${cars.map((c, i) => `<button data-mt="${i}" class="${i === muroCur ? "on" : ""}"><span class="pr-tp">P${sess.order().indexOf(c) + 1}</span><b>${esc(c.d.abrev)}</b>${c.tyres ? `${tyreHtml(c.tyres.c)}<span class="dim">${c.tyres.laps} v</span>` : ""}${c.pitRequest ? " 🟡" : ""}</button>`).join("")}</div>` : "";
+    const c = cars[muroCur], idx = muroCur;
+    if (c.loc === "out" || c.loc === "fin") return tabs + `<div class="mw-verdict"><span class="mw-vi">🏁</span><div class="grow"><b>${esc(c.d.nombre)}</b><div class="small">${c.loc === "fin" ? "Ha terminado." : "Fuera de carrera."}</div></div></div><button data-close style="width:100%">Cerrar</button>`;
+    const opts = stopOptions(sess, c);
+    const uc = undercut(sess, c);
+    const planned = c.plan.stints[c.stops + 1]?.c;
+    // duelos: una palabra grande (bien o mal) y las cifras debajo
+    const duelCard = (title: string, ok: boolean, word: string, sub: string) => `<div class="mw-duel ${ok ? "ok" : "bad"}"><i>${title}</i><b>${word}</b><span>${sub}</span></div>`;
+    const duels: string[] = [];
+    const ordNow = sess.order();
+    const i = ordNow.indexOf(c);
+    for (const k of ["attack", "defend"] as const) {
+      const o = k === "attack" ? ordNow[i - 1] : ordNow[i + 1];
+      if (!o || o.loc !== "track" || sess.lapsDone(o) !== sess.lapsDone(c)) continue;
+      const gap = k === "attack" ? sess.gapBetween(o, c) : sess.gapBetween(c, o);
+      if (!(gap > 0) || gap > 4) continue;
+      const out = k === "attack" ? sess.passOutlook(c, o) : sess.passOutlook(o, c);
+      if (!out) continue;
+      const adv = `${out.adv >= 0 ? "+" : "−"}${n1(Math.abs(out.adv))} s/v`;
+      if (k === "attack") duels.push(duelCard(`Adelantar a ${o.d.abrev}`, out.p >= 0.3, out.p < 0.08 ? "Muy difícil" : out.p < 0.3 ? "Difícil" : out.p < 0.6 ? "Posible" : "Probable", `a ${n1(gap)} s · llega con ${adv}, hacen falta ~${n1(out.need)}${sess.hard(c) ? " · en duro" : ""}`));
+      else duels.push(duelCard(`Te ataca ${o.d.abrev}`, out.p < 0.3, out.p < 0.08 ? "Aguantas" : out.p < 0.3 ? "Puedes aguantar" : out.p < 0.6 ? "Te puede pasar" : "Te va a pasar", `a ${n1(gap)} s · llega con ${adv}, hacen falta ~${n1(out.need)}${sess.fightMode(c) === "yield" ? " · no peleas" : ""}`));
+    }
+    for (const k of ["attack", "defend"] as const) {
+      const u = uc[k];
+      if (!u || Math.max(0, u.gapNow) > 30) continue;
+      const r = u.rival.d.abrev;
+      if ((u.rival.tyres?.laps ?? 99) <= 2 || u.rival.loc === "pit") { duels.push(duelCard(k === "attack" ? `Undercut a ${r}` : `Undercut de ${r}`, true, "Ya ha parado", `${r} acaba de parar: no hay undercut`)); continue; }
+      if (k === "attack") duels.push(duelCard(`Undercut a ${r}`, u.after < 0, u.after < 0 ? `Le pasas` : "No le pasas", `si paras ya a ${tyreHtml(u.myTyre)} y ${r} (a ${n1(Math.max(0, u.gapNow))} s) en la siguiente: ${u.after < 0 ? "por" : "sigue delante por"} ${n1(Math.abs(u.after))} s`));
+      else duels.push(duelCard(`Undercut de ${r}`, u.after > 0, u.after > 0 ? "Sigues delante" : "Te pasa", `si ${r} (a ${n1(Math.max(0, u.gapNow))} s) para ya a ${tyreHtml(u.rivalTyre)} y tú en la siguiente: por ${n1(Math.abs(u.after))} s`));
+    }
+    const flag = sess.flag === "sc" || sess.flag === "sc_in" ? " · coche de seguridad" : sess.flag === "vsc" ? " · VSC" : "";
+    const fits = opts.filter((o) => fitsWater(o.c));
+    return `${tabs}
+      ${verdictHtml(c, idx)}
+      <div class="mw-hd"><b>Si paras ahora</b><span>pierdes ${n1(pitLoss(sess, c))} s en boxes${flag}${opts[0] ? ` · sales <b>P${opts[0].pos}</b> (ahora P${i + 1}), entre estos coches:` : ""}</span></div>
+      ${opts[0] ? exitStrip(c, opts[0].pos) : ""}
+      <div data-car="${idx}">${fits.map((o) => optionLine(o, planned)).join("") || `<div class="dim small">Sin juegos para cambiar.</div>`}</div>
+      ${duels.length ? `<div class="mw-hd"><b>Duelos</b><span>cómo están las peleas de ahora</span></div><div class="mw-duels">${duels.join("")}</div>` : ""}
+      ${gapHistory(sess, c, [], 15).length >= 2 ? `<div class="mw-hd"><b>Huecos en meta</b><span>últimas 15 vueltas · ${esc(c.d.abrev)} en el 0 · arriba, los que van delante</span></div>
         <div class="mw-leg" id="leg${idx}"></div>
         <canvas class="gapchart" id="gc${idx}"></canvas>
-        <div class="small dim mono" id="gt${idx}">Toca la gráfica para ver los huecos de una vuelta.</div>` : `<div class="small dim" style="margin-top:8px">La gráfica de huecos con los de alrededor sale a partir de la segunda vuelta.</div>`}
-      </div></div>`;
-    }).join("") + `<div class="small dim" style="margin:4px 0 8px">Estimación del equipo: ritmo de las últimas vueltas, su modelo de neumáticos (con su error) y la pérdida en boxes del circuito. No sabe qué harán los rivales ni si saldrá el coche de seguridad.</div><button data-close style="width:100%">Cerrar</button>`;
+        <div class="small dim" id="gt${idx}">Toca la gráfica para ver los huecos de una vuelta. P: vuelta en la que paró.</div>` : `<div class="small dim" style="margin-top:8px">La gráfica de huecos sale a partir de la segunda vuelta.</div>`}
+      <div class="small dim" style="margin:10px 0 8px">Estimación del equipo: ritmo de las últimas vueltas, su modelo de neumáticos (con su error) y la pérdida en boxes del circuito. No sabe qué harán los rivales ni si saldrá el coche de seguridad.</div><button data-close style="width:100%">Cerrar</button>`;
   }
   /** Gráfica de huecos: una línea por coche (delante, detrás, compañero), tu piloto en el 0. */
   function drawGapChart(idx: number, me: Car) {
@@ -2577,15 +2615,16 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     const hist = gapHistory(sess, me, series.map((sr) => sr.car), 15);
     const leg = document.getElementById(`leg${idx}`);
     if (leg) leg.innerHTML = series.map((sr) => `<span><i style="background:${sr.color}"></i>${sr.role}: <b>${sr.car.d.abrev}</b></span>`).join("");
-    const W = cv.clientWidth || 300, H = 150, dpr = window.devicePixelRatio || 1;
+    const W = cv.clientWidth || 300, H = 132, dpr = window.devicePixelRatio || 1;
     cv.width = W * dpr; cv.height = H * dpr; cv.style.height = `${H}px`;
     const g = cv.getContext("2d")!;
     g.scale(dpr, dpr);
     g.fillStyle = "#161b22"; g.fillRect(0, 0, W, H);
     if (hist.length < 2) { g.fillStyle = "#9da3ad"; g.font = '600 12px "Titillium Web", sans-serif'; g.fillText("Hacen falta al menos dos vueltas.", 10, H / 2); return; }
     const vals = hist.flatMap((h) => h.gaps.filter((x): x is number => x !== null && Math.abs(x) < 120));
-    let lim = Math.max(2, ...vals.map(Math.abs)) * 1.15;
-    lim = Math.ceil(lim / 2) * 2;
+    // escala redonda: ±4, 10, 20, 30, 40, 60… (con marcas en la mitad)
+    const want = Math.max(2, ...vals.map(Math.abs)) * 1.1;
+    const lim = [4, 10, 20, 30, 40, 60, 80, 120].find((v) => v >= want) ?? 120;
     const padL = 32, padR = 66, padT = 8, padB = 18;
     const FONT = (w: number, px: number) => `${w} ${px}px "Titillium Web", "Arial Narrow", sans-serif`;
     const x = (k: number) => padL + ((W - padL - padR) * k) / (hist.length - 1);
@@ -2597,6 +2636,23 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       g.beginPath(); g.moveTo(padL, y(v)); g.lineTo(W - padR, y(v)); g.stroke();
       g.fillStyle = "#9da3ad"; g.fillText(v === 0 ? me.d.abrev : `${v > 0 ? "+" : "−"}${Math.abs(v).toFixed(0)}`, padL - 4, y(v));
     }
+    // vueltas en las que paró cada uno (tú, en blanco): una P sobre la vuelta
+    const lap0 = hist[0].lap, lapN = hist[hist.length - 1].lap;
+    const who = [{ car: me, color: "#ffffff" }, ...series];
+    let row = 0;
+    for (const sw of who) {
+      const laps = sess.events.filter((e) => e.kind === "pit" && e.carId === sw.car.id && /entra a boxes/.test(e.text) && e.lap >= lap0 && e.lap <= lapN).map((e) => e.lap);
+      if (!laps.length) continue;
+      for (const L of laps) {
+        const xx = x(hist.findIndex((h) => h.lap >= L));
+        g.strokeStyle = sw.color; g.globalAlpha = 0.45; g.setLineDash([3, 3]); g.lineWidth = 1;
+        g.beginPath(); g.moveTo(xx, padT); g.lineTo(xx, H - padB); g.stroke(); g.setLineDash([]); g.globalAlpha = 1;
+        g.fillStyle = sw.color; g.fillRect(xx - 6, padT + row * 13, 12, 12);
+        g.fillStyle = "#000"; g.font = FONT(900, 9); g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("P", xx, padT + row * 13 + 6.5);
+      }
+      row++;
+    }
+    g.font = FONT(600, 11);
     g.textAlign = "center"; g.textBaseline = "top";
     for (let k = 0; k < hist.length; k += Math.max(1, Math.ceil(hist.length / 6))) g.fillText(`V${hist[k].lap}`, x(k), H - padB + 4);
     const ends: { j: number; k: number; y: number }[] = [];
@@ -2627,7 +2683,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       const r = cv.getBoundingClientRect();
       const k = Math.max(0, Math.min(hist.length - 1, Math.round(((ev.clientX - r.left - padL) / (W - padL - padR)) * (hist.length - 1))));
       const t = document.getElementById(`gt${idx}`);
-      if (t) t.innerHTML = `V${hist[k].lap}: ` + series.map((sr, j) => `${sr.car.d.abrev} ${hist[k].gaps[j] === null ? "—" : `${signed(hist[k].gaps[j]!)} s`}`).join(" · ") + ` <span class="dim">(+ va delante de ${me.d.abrev})</span>`;
+      if (t) t.innerHTML = `V${hist[k].lap}: ` + series.map((sr, j) => `<b>${sr.car.d.abrev}</b> ${hist[k].gaps[j] === null ? "—" : `${signed(hist[k].gaps[j]!)} s`}`).join(" · ") + ` <span class="dim">(+: va delante de ${me.d.abrev})</span>`;
     };
   }
   function muroSheet() {
@@ -2636,8 +2692,8 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
         el.querySelector("#mbody")!.innerHTML = muroBody();
         mine().forEach((c, i) => drawGapChart(i, c));
         el.querySelectorAll<HTMLButtonElement>("[data-stop]").forEach((b) => (b.onclick = () => {
-          const c = mine()[Number(b.closest<HTMLElement>("[data-car]")!.dataset.car)];
-          if (c.loc !== "track") return;
+          const c = mine()[muroCur];
+          if (!c || c.loc !== "track") return;
           c.pitRequest = b.dataset.stop!;
           const set = c.e.sets.find((x) => x.id === c.pitRequest)!;
           buzz(HAPTIC.pit);
@@ -2647,6 +2703,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
         }));
         el.querySelectorAll<HTMLButtonElement>("[data-cancel]").forEach((b) => (b.onclick = () => { buzz(HAPTIC.tap); const c = mine()[Number(b.dataset.cancel)]; c.pitRequest = null; ordenRadio(c, "anula"); draw(); updateSideBadges(); }));
         el.querySelectorAll<HTMLElement>("[data-close]").forEach((b) => (b.onclick = () => close()));
+        el.querySelectorAll<HTMLButtonElement>("[data-mt]").forEach((b) => (b.onclick = () => { buzz(HAPTIC.tap); muroCur = Number(b.dataset.mt); draw(); }));
       };
       draw();
       // se refresca sola mientras está abierta (la carrera sigue)
