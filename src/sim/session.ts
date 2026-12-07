@@ -390,6 +390,8 @@ export interface Run {
   pushLaps: number; // vueltas lanzadas (qsim/quali) o de tanda (long)
   fuel: number; // kg
   at?: number; // segundos de sesión a los que sale (programa)
+  /** Clasificación elegida a mano: en seco, siempre una vuelta de enfriamiento entre lanzadas. */
+  cool?: boolean;
 }
 
 export interface Car {
@@ -2550,7 +2552,8 @@ export class Session {
       if (ruined && run.kind === "quali" && c.auto && run.done >= run.pushLaps && run.pushLaps < 4 && this.remaining() > lapT * 2.3 && !c.tyres!.punctured && this.retryWorthIt(c)) run.pushLaps++;
       if (run.done >= run.pushLaps || this.remaining() <= 0) run.phase = "in";
       // en mojado se encadenan las vueltas; en seco, a veces dos seguidas
-      else run.phase = run.kind === "quali" && run.pushLaps > 1 && (this.avgWater() > WET.si * 0.5 || this.rng.chance(0.5)) ? "push" : "cool";
+      // (las elegidas a mano enfrían siempre en seco: es lo que el menú promete y cuenta en el reloj)
+      else run.phase = run.kind === "quali" && run.pushLaps > 1 && (this.avgWater() > WET.si * 0.5 || (!run.cool && this.rng.chance(0.5))) ? "push" : "cool";
       // la lluvia arrecia: si con la pista como va a estar ya no puede bajar su tiempo, a boxes a guardar las gomas
       if (run.phase === "push" && run.kind === "quali" && c.auto && !qualiCanImprove(this, c, 0, this.retryWorthIt(c))) run.phase = "in";
     } else if (run.phase === "cool") run.phase = this.remaining() > 0 ? "push" : "in";

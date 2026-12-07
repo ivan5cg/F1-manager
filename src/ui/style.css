@@ -1615,3 +1615,7 @@ html[data-tema] .minitower .mt-sep { height: 2px; background: var(--fom-silver);
 .tab-otra-c b { font-size: 18px; }
 .tab-otra-c p { margin: 0; line-height: 1.4; }
 .tab-otra-c button { margin-top: 6px; }
+
+/* contador de vueltas o de tiempo teñido con la bandera: amarilla (SC, VSC o amarilla en una zona) o roja */
+html #lapc > span.v.fy { background: linear-gradient(180deg, #ffe684 0%, #fbd348 46%, #eeb821 54%, #f4c536 100%); color: #000; text-shadow: none; }
+html #lapc > span.v.fr { background: linear-gradient(180deg, #f25a4e 0%, #df3a2e 46%, #c1241a 54%, #cd2c21 100%); color: #fff; text-shadow: 0 1px 1px rgba(0, 0, 0, .6); }
