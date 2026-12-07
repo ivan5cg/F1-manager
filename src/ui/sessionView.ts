@@ -1782,7 +1782,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     // contador al estilo TV: [VUELTA][28/71][ESTADO]
     let k = "", v = "", st = "", cls = "";
     if (race) { k = "Vuelta"; v = `${Math.min(sess.laps, sess.leaderLap + 1)} / ${sess.laps}`; }
-    else if (quali) { k = sess.parts[sess.part]?.name ?? ""; v = fmtClock(sess.inBreak > 0 ? sess.inBreak : sess.remaining()); }
+    else if (quali) { k = sess.parts[sess.part]?.name ?? ""; v = fmtClock(sess.remaining()); }
     else { k = SESSION_NAMES[kind]; v = fmtClock(sess.remaining()); }
     const names: Record<string, string> = { vsc: "Coche de seguridad virtual", sc: "Coche de seguridad", sc_in: "El coche de seguridad entra", red: "Bandera roja" };
     if (sess.inBreak > 0) { st = `Empieza en ${fmtClock(sess.inBreak)}`; }
@@ -1790,7 +1790,9 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     else if (sess.chequered) { st = "Bandera a cuadros"; cls = "chq"; }
     // el contador se tiñe con la bandera: roja, o amarilla (coche de seguridad, VSC o amarilla en alguna zona)
     const fl = sess.flag === "red" ? " fr" : sess.flag !== "green" || sess.yellows.some((y) => y.until > sess.t) ? " fy" : "";
-    $("#lapc").innerHTML = `<span class="k">${k}</span><span class="v${fl}">${v}</span>${st ? `<span class="s ${cls}">${st}</span>` : ""}`;
+    // en la pausa entre partes ya lo dice «Empieza en …»: sin el reloj repetido al lado
+    const vHtml = sess.inBreak > 0 ? "" : `<span class="v${fl}">${v}</span>`;
+    $("#lapc").innerHTML = `<span class="k">${k}</span>${vHtml}${st ? `<span class="s ${cls}">${st}</span>` : ""}`;
     const w = sess.weather;
     // noche, tarde o día según la hora local de la sesión (Singapur y Baréin, de noche)
     const luz = lightAt(w.clock), sessEl = document.getElementById("sess");
