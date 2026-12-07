@@ -1,0 +1,369 @@
+// Libreas de los equipos reales de la parrilla de 2026, dibujadas a imitación de las de verdad (colores, reparto de
+// zonas, emblemas, dorsales y fibra de carbono en los alerones). Coordenadas del coche: x hacia delante (−2,8 zaga a
+// 3,15 punta del morro); en costados v es altura (0..1,3) y arriba v es el lado z (z > 0 derecha del piloto).
+
+type G = CanvasRenderingContext2D;
+type Pt = [number, number];
+
+/** Polígono de bordes suaves (curvas por los puntos medios) o recto si sharp. */
+function shape(g: G, pts: Pt[], fill: string | CanvasGradient, sharp = false) {
+  g.fillStyle = fill; g.beginPath();
+  if (sharp || pts.length < 3) pts.forEach(([x, v], i) => (i ? g.lineTo(x, v) : g.moveTo(x, v)));
+  else {
+    const n = pts.length, mid = (a: Pt, b: Pt): Pt => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const m0 = mid(pts[n - 1], pts[0]); g.moveTo(m0[0], m0[1]);
+    for (let i = 0; i < n; i++) { const p = pts[i], m = mid(p, pts[(i + 1) % n]); g.quadraticCurveTo(p[0], p[1], m[0], m[1]); }
+  }
+  g.closePath(); g.fill();
+}
+/** Línea suave por los puntos (franjas y filetes). */
+function line(g: G, pts: Pt[], w: number, col: string) {
+  g.strokeStyle = col; g.lineWidth = w; g.lineCap = "butt"; g.lineJoin = "round"; g.beginPath();
+  g.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length - 1; i++) { const m: Pt = [(pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2]; g.quadraticCurveTo(pts[i][0], pts[i][1], m[0], m[1]); }
+  const l = pts[pts.length - 1]; g.lineTo(l[0], l[1]); g.stroke();
+}
+const below = (cur: Pt[]): Pt[] => [[3.4, -0.4], ...cur, [cur[cur.length - 1][0], -0.4]];
+const sym = (f: (s: number) => void) => { f(1); f(-1); };
+const mir = (pts: Pt[], s: number): Pt[] => pts.map(([x, v]) => [x, v * s]);
+const fwLE = (z: number) => 3.0 - 0.3 * Math.abs(z) / 0.95;
+const gradX = (g: G, x0: number, c0: string, x1: number, c1: string) => { const gr = g.createLinearGradient(x0, 0, x1, 0); gr.addColorStop(0, c0); gr.addColorStop(1, c1); return gr; };
+const gradV = (g: G, v0: number, c0: string, v1: number, c1: string) => { const gr = g.createLinearGradient(0, v0, 0, v1); gr.addColorStop(0, c0); gr.addColorStop(1, c1); return gr; };
+/** Fibra de carbono en los bajos del costado. */
+const floorEdge = (g: G, top: boolean) => { if (!top) { g.fillStyle = "#101114"; g.fillRect(-4, -1, 8, 1.17); } };
+
+/** En la vista superior, deja las láminas del alerón delantero en fibra de carbono vista (fuera del morro) con un acento opcional. */
+function carbonFrontWing(g: G, top: boolean, accent?: string, tipCol?: string) {
+  if (!top) return;
+  sym((s) => {
+    shape(g, mir([[3.3, 0.165], [3.3, 1.25], [2.05, 1.25], [2.05, 0.165]], s), "#131418", true);
+    if (accent) line(g, [[fwLE(0.18), 0.18 * s], [fwLE(0.97), 0.97 * s]], 0.032, accent);
+    if (tipCol) shape(g, mir([[2.95, 0.72], [2.95, 1.1], [2.1, 1.1], [2.1, 0.72]], s), tipCol, true);
+  });
+}
+
+/** Dorsal de competición sobre el morro (arriba) o la aleta dorsal (costado). */
+function raceNumber(g: G, top: boolean, num: string, col: string, outlineCol?: string) {
+  g.save();
+  if (top) {
+    g.translate(1.9, 0); g.rotate(Math.PI / 2); g.scale(0.0016, 0.0016);
+  } else {
+    g.translate(-1.26, 0.87); g.scale(0.0018, -0.0018);
+  }
+  g.font = "italic 900 100px 'Titillium Web', 'Arial Narrow', sans-serif";
+  g.textAlign = "center"; g.textBaseline = "middle";
+  if (outlineCol) { g.lineWidth = 14; g.strokeStyle = outlineCol; g.strokeText(num, 0, 0); }
+  g.fillStyle = col; g.fillText(num, 0, 0);
+  g.restore();
+}
+
+/** Estrella de tres puntas (Mercedes). */
+function drawStar(g: G, x: number, v: number, r: number, col: string) {
+  g.fillStyle = col;
+  for (let k = 0; k < 3; k++) {
+    const a = -Math.PI / 2 + (k * Math.PI * 2) / 3;
+    g.beginPath(); g.moveTo(x + Math.cos(a) * r, v + Math.sin(a) * r);
+    g.lineTo(x + Math.cos(a + 0.5) * r * 0.22, v + Math.sin(a + 0.5) * r * 0.22);
+    g.lineTo(x + Math.cos(a - 0.5) * r * 0.22, v + Math.sin(a - 0.5) * r * 0.22);
+    g.closePath(); g.fill();
+  }
+}
+
+/** Toro embistiendo (Red Bull). */
+function drawBull(g: G, cx: number, cy: number, sc: number, dir: number, col: string) {
+  g.save(); g.translate(cx, cy); g.scale(sc * dir, sc);
+  shape(g, [[0.14, -0.02], [0.16, 0.05], [0.06, 0.1], [-0.06, 0.09], [-0.14, 0.04], [-0.19, -0.02], [-0.11, -0.06], [0.02, -0.04]], col);
+  shape(g, [[-0.12, 0.03], [-0.2, 0.06], [-0.26, 0.12], [-0.18, 0.02]], col, true);
+  shape(g, [[0.12, -0.02], [0.19, -0.11], [0.14, -0.11], [0.07, -0.03]], col, true);
+  shape(g, [[-0.08, -0.04], [-0.15, -0.11], [-0.19, -0.09], [-0.12, -0.02]], col, true);
+  line(g, [[0.15, 0.04], [0.23, 0.09], [0.27, 0.05]], 0.022, col);
+  g.restore();
+}
+
+export interface RealLivery {
+  paint(g: G, top: boolean, side: number): void;
+  noPod?: boolean;
+}
+
+export const REAL_LIVERIES: Record<string, RealLivery> = {
+  // 1. Mercedes W17: plata brillante delante que funde a negro carbono, gran banda turquesa Petronas, detalle rojo
+  // INEOS en la toma de aire y estrellas plateadas en la tapa del motor.
+  mercedes: {
+    paint(g, top) {
+      const SIL = "#dfe4ea", BLK = "#0e1013", TEAL = "#00e5cc", RED = "#d81920";
+      g.fillStyle = BLK; g.fillRect(-4, -2, 8, 4);
+      if (!top) {
+        shape(g, [[3.4, -0.1], [3.4, 1.6], [-0.4, 1.6], [-1.3, 1.0], [-0.5, 0.72], [0.5, 0.5], [1.6, 0.25], [2.6, 0.1]], gradX(g, 0.5, SIL, -1.2, "#1c1f24"));
+        g.fillStyle = RED; g.fillRect(-0.55, 0.98, 0.58, 0.28); // toma de aire INEOS
+        line(g, [[3.2, 0.155], [2.1, 0.215], [1.1, 0.295], [0.2, 0.36], [-0.7, 0.43], [-1.6, 0.53], [-1.9, 0.58]], 0.045, TEAL);
+        line(g, [[1.8, 0.28], [0.8, 0.36], [-0.2, 0.44], [-1.2, 0.54]], 0.012, "#ffffff");
+        for (const [sx, sy] of [[-0.95, 0.78], [-1.2, 0.68], [-1.45, 0.76], [-1.32, 0.58]]) drawStar(g, sx, sy, 0.042, "#9ea6b0");
+        floorEdge(g, top);
+        g.fillStyle = TEAL; g.fillRect(-2.65, 0.58, 0.07, 0.48);
+        raceNumber(g, false, "63", TEAL);
+      } else {
+        sym((s) => shape(g, mir([[3.4, 0], [3.4, 0.15], [2.0, 0.19], [0.9, 0.35], [0.2, 0.44], [-0.6, 0.3], [-1.4, 0.1], [-1.7, 0]], s), gradX(g, 0.4, SIL, -1.3, "#1c1f24")));
+        g.fillStyle = RED; g.fillRect(-0.55, -0.12, 0.58, 0.24);
+        sym((s) => line(g, mir([[0.65, 0.48], [-0.3, 0.45], [-1.4, 0.28]], s), 0.036, TEAL));
+        carbonFrontWing(g, top, TEAL);
+        raceNumber(g, true, "63", "#101214");
+      }
+    },
+  },
+
+  // 2. Ferrari SF-26: rojo Scuderia brillante, gran zona blanca curva en la tapa del motor con filete azul/negro,
+  // escudo amarillo Scuderia en el morro y dorsal blanco.
+  ferrari: {
+    paint(g, top) {
+      const RED = "#e00011", WHT = "#f5f5f3", BLK = "#111214", YEL = "#ffd100", BLU = "#005eb8";
+      g.fillStyle = RED; g.fillRect(-4, -2, 8, 4);
+      if (!top) {
+        const edge: Pt[] = [[0.26, 1.1], [-0.04, 0.92], [-0.72, 0.84], [-1.48, 0.7], [-1.86, 0.62]];
+        shape(g, [[0.38, 1.6], ...edge, [-1.86, 1.6]], WHT);
+        line(g, edge, 0.018, BLK);
+        line(g, edge.map(([x, v]) => [x, v + 0.025]), 0.012, BLU);
+        line(g, [[2.95, 0.19], [1.9, 0.26], [0.95, 0.34]], 0.014, WHT);
+        floorEdge(g, top);
+        g.fillStyle = WHT; g.fillRect(-2.8, 0.88, 0.92, 0.34); g.fillStyle = BLK; g.fillRect(-2.8, 0.42, 0.92, 0.12);
+        raceNumber(g, false, "16", RED);
+      } else {
+        sym((s) => shape(g, mir([[0.22, 0], [0.08, 0.2], [-0.65, 0.18], [-1.4, 0.12], [-1.86, 0.07], [-1.86, 0]], s), WHT));
+        g.fillStyle = YEL; g.fillRect(2.38, -0.055, 0.13, 0.11); // escudo Scuderia en el morro
+        g.fillStyle = WHT; g.fillRect(-2.65, -0.58, 0.72, 1.16); // plano superior del alerón trasero blanco
+        carbonFrontWing(g, top, WHT, RED);
+        raceNumber(g, true, "16", WHT, BLK);
+      }
+    },
+  },
+
+  // 3. Red Bull RB22: azul marino mate con el sol amarillo y los dos toros rojos GRANDES tanto en la tapa del motor
+  // como en el pontón, morro amarillo y franja roja en los bajos.
+  redbull: {
+    noPod: true,
+    paint(g, top) {
+      const NAVY = "#141f48", RED = "#e2183d", YEL = "#ffd000";
+      g.fillStyle = NAVY; g.fillRect(-4, -2, 8, 4);
+      if (!top) {
+        floorEdge(g, top);
+        line(g, [[2.7, 0.205], [1.4, 0.25], [0.0, 0.285], [-1.0, 0.31], [-1.85, 0.36]], 0.03, RED);
+        shape(g, [[2.88, -1], [2.88, 1], [3.4, 1], [3.4, -1]], YEL, true);
+        // gran sol amarillo y toro rojo en la tapa del motor (icónico de Red Bull)
+        g.fillStyle = YEL; g.beginPath(); g.arc(-0.92, 0.92, 0.19, 0, Math.PI * 2); g.fill();
+        drawBull(g, -0.96, 0.93, 1.45, 1, RED);
+        // sol y dos toros en el pontón
+        g.fillStyle = YEL; g.beginPath(); g.arc(-0.02, 0.47, 0.105, 0, Math.PI * 2); g.fill();
+        drawBull(g, -0.2, 0.47, 0.95, -1, RED);
+        drawBull(g, 0.16, 0.47, 0.95, 1, RED);
+        g.fillStyle = RED; g.fillRect(-2.8, 0.64, 0.92, 0.11);
+        raceNumber(g, false, "1", YEL);
+      } else {
+        shape(g, [[2.9, -0.13], [3.4, -0.13], [3.4, 0.13], [2.9, 0.13]], YEL, true);
+        g.fillStyle = YEL; g.beginPath(); g.arc(-1.02, 0, 0.12, 0, Math.PI * 2); g.fill();
+        sym((s) => shape(g, [[-0.98, 0.05 * s], [-1.2, 0.16 * s], [-1.32, 0.07 * s], [-1.16, 0.02 * s]], RED));
+        carbonFrontWing(g, top, RED);
+        raceNumber(g, true, "1", YEL, NAVY);
+      }
+    },
+  },
+
+  // 4. McLaren MCL40: naranja papaya vibrante arriba con morro, halo y zaga en negro carbono, más acento azul celeste.
+  mclaren: {
+    paint(g, top) {
+      const PAP = "#ff8000", ANT = "#141518", CYAN = "#00b8f0";
+      g.fillStyle = PAP; g.fillRect(-4, -2, 8, 4);
+      if (!top) {
+        const edge: Pt[] = [[3.4, 0.13], [2.4, 0.21], [1.4, 0.34], [0.7, 0.44], [0.0, 0.48], [-0.8, 0.56], [-1.45, 0.68], [-1.88, 0.76]];
+        shape(g, below(edge), ANT);
+        line(g, edge.slice(1, 6).map(([x, v]) => [x, v + 0.015]), 0.014, CYAN);
+        shape(g, [[2.88, -1], [2.88, 1], [3.4, 1], [3.4, -1]], ANT, true); // punta del morro negra
+        g.fillStyle = ANT; g.fillRect(-2.8, -1, 0.92, 1.88);
+        g.fillStyle = PAP; g.fillRect(-2.8, 0.88, 0.92, 0.25);
+        raceNumber(g, false, "4", ANT);
+      } else {
+        shape(g, [[2.88, -0.14], [3.4, -0.14], [3.4, 0.14], [2.88, 0.14]], ANT, true);
+        sym((s) => shape(g, mir([[-0.65, 1.3], [-0.65, 0.4], [-1.3, 0.26], [-1.9, 0.2], [-3, 0.18], [-3, 1.3]], s), ANT));
+        g.fillStyle = ANT; g.fillRect(-3, -0.62, 1.1, 1.24);
+        carbonFrontWing(g, top, PAP, PAP);
+        raceNumber(g, true, "4", ANT, PAP);
+      }
+    },
+  },
+
+  // 5. Racing Bulls VCARB 03: blanco dominante con bajos en carbono oscuro, líneas azul Ford y el toro azul/rojo en la tapa.
+  racingbulls: {
+    paint(g, top) {
+      const WHT = "#f5f6f8", BLK = "#14161a", BLU = "#0055e6", RED = "#e4002b";
+      g.fillStyle = WHT; g.fillRect(-4, -2, 8, 4);
+      if (!top) {
+        const edge: Pt[] = [[3.4, 0.12], [2.2, 0.19], [1.2, 0.29], [0.5, 0.37], [-0.4, 0.41], [-1.25, 0.56], [-1.88, 0.72]];
+        shape(g, below(edge), BLK);
+        line(g, edge.map(([x, v]) => [x, v + 0.022]), 0.026, BLU);
+        line(g, [[2.95, 0.19], [1.8, 0.27], [0.7, 0.38]], 0.012, RED);
+        // toro azul en la tapa del motor
+        drawBull(g, -0.55, 0.85, 1.1, 1, BLU);
+        g.fillStyle = WHT; g.fillRect(-2.8, 0.42, 0.92, 0.68);
+        g.fillStyle = BLU; g.fillRect(-2.8, 0.42, 0.92, 0.12);
+        floorEdge(g, top);
+        raceNumber(g, false, "30", BLU);
+      } else {
+        sym((s) => {
+          shape(g, mir([[-0.9, 1.3], [-0.9, 0.38], [-1.5, 0.26], [-3, 0.2], [-3, 1.3]], s), BLK);
+          line(g, mir([[1.6, 0.12], [0.75, 0.36], [-0.1, 0.45], [-1.2, 0.28]], s), 0.028, BLU);
+        });
+        g.fillStyle = WHT; g.fillRect(-2.7, -0.58, 0.78, 1.16); // alerón trasero blanco
+        carbonFrontWing(g, top, BLU, WHT);
+        raceNumber(g, true, "30", BLU);
+      }
+    },
+  },
+
+  // 6. Alpine A526: azul eléctrico francés con bandas rosa BWT dinámicas por los pontones, zaga y alerón.
+  alpine: {
+    paint(g, top) {
+      const BLU = "#005ce6", PINK = "#ff66b2", WHT = "#ffffff";
+      g.fillStyle = BLU; g.fillRect(-4, -2, 8, 4);
+      if (!top) {
+        const edge: Pt[] = [[1.55, 0.22], [0.8, 0.32], [0.1, 0.46], [-0.65, 0.65], [-1.4, 0.88], [-1.88, 1.05]];
+        shape(g, [...edge, [-1.88, 0.25], [0.2, 0.15]], PINK);
+        line(g, edge.map(([x, v]) => [x, v + 0.018]), 0.018, WHT);
+        g.fillStyle = PINK; g.fillRect(-2.8, 0.45, 0.92, 0.65);
+        floorEdge(g, top);
+        raceNumber(g, false, "10", WHT);
+      } else {
+        sym((s) => {
+          shape(g, mir([[1.3, 0.22], [0.4, 0.52], [-0.4, 0.65], [-1.4, 0.4], [-1.9, 0.25], [-1.2, 0.14], [0.4, 0.28]], s), PINK);
+          line(g, mir([[1.3, 0.22], [0.4, 0.28], [-1.2, 0.14]], s), 0.018, WHT);
+        });
+        carbonFrontWing(g, top, PINK, PINK);
+        raceNumber(g, true, "10", WHT, "#082d6e");
+      }
+    },
+  },
+
+  // 7. Haas VF-26 (TGR Haas F1 Team): blanco limpio, bajos y zaga en negro carbono, franja roja limpia y punta del morro roja.
+  haas: {
+    paint(g, top) {
+      const WHT = "#f4f4f4", BLK = "#121316", RED = "#e60012";
+      g.fillStyle = WHT; g.fillRect(-4, -2, 8, 4);
+      if (!top) {
+        const edge: Pt[] = [[3.4, 0.12], [2.0, 0.18], [1.0, 0.27], [0.4, 0.33], [-0.45, 0.39], [-1.15, 0.58], [-1.88, 0.78]];
+        shape(g, below(edge), BLK);
+        line(g, edge.map(([x, v]) => [x, v + 0.024]), 0.028, RED);
+        line(g, [[-0.25, 0.95], [-1.1, 0.88], [-1.88, 0.72]], 0.032, RED);
+        g.fillStyle = BLK; g.fillRect(-2.8, -1, 0.92, 1.6); g.fillStyle = RED; g.fillRect(-2.8, 0.88, 0.92, 0.32);
+        shape(g, [[2.92, -1], [2.92, 1], [3.4, 1], [3.4, -1]], RED, true);
+        raceNumber(g, false, "31", RED);
+      } else {
+        sym((s) => {
+          shape(g, mir([[-0.9, 1.3], [-0.9, 0.36], [-1.5, 0.22], [-3, 0.16], [-3, 1.3]], s), BLK);
+          line(g, mir([[-0.2, 0.14], [-1.0, 0.28], [-1.8, 0.2]], s), 0.03, RED);
+        });
+        shape(g, [[2.92, -0.12], [3.4, -0.12], [3.4, 0.12], [2.92, 0.12]], RED, true);
+        carbonFrontWing(g, top, RED, RED);
+        raceNumber(g, true, "31", BLK);
+      }
+    },
+  },
+
+  // 8. Audi R26: titanio claro metalizado delante, negro carbono detrás, corte rojo lava y los cuatro aros en la tapa.
+  audi: {
+    paint(g, top) {
+      const TI = "#cfd3d8", TI2 = "#9da2a8", BLK = "#111215", RED = "#ff0838";
+      g.fillStyle = BLK; g.fillRect(-4, -2, 8, 4);
+      if (!top) {
+        const edge: Pt[] = [[0.85, -0.4], [0.58, 0.32], [0.18, 0.8], [-0.04, 1.6]];
+        shape(g, [[3.4, -0.4], ...edge, [3.4, 1.6]], gradV(g, 1.0, TI, 0.15, TI2));
+        line(g, edge.map(([x, v]) => [x - 0.04, v]), 0.08, RED);
+        g.fillStyle = RED; g.fillRect(-0.52, 0.96, 0.58, 0.4);
+        // cuatro aros de Audi en la cubierta del motor
+        g.strokeStyle = "#e6e8eb"; g.lineWidth = 0.016;
+        for (let k = 0; k < 4; k++) { g.beginPath(); g.arc(-0.95 - k * 0.07, 0.85, 0.045, 0, Math.PI * 2); g.stroke(); }
+        floorEdge(g, top);
+        g.fillStyle = RED; g.fillRect(-2.8, 0.95, 0.92, 0.12);
+        raceNumber(g, false, "27", RED);
+      } else {
+        const edge: Pt[] = [[0.18, 0], [0.38, 0.6], [0.64, 1.3]];
+        sym((s) => { shape(g, mir([...edge, [3.4, 1.3], [3.4, 0]], s), gradX(g, 2.5, TI, 0.2, TI2)); line(g, mir(edge.map(([x, v]) => [x - 0.04, v]), s), 0.08, RED); });
+        g.fillStyle = RED; g.fillRect(-0.52, -0.13, 0.58, 0.26);
+        carbonFrontWing(g, top, RED, RED);
+        raceNumber(g, true, "27", RED);
+      }
+    },
+  },
+
+  // 9. Williams FW48: azul cobalto brillante, negro carbono en bajos y zaga, franja blanca y filete rojo/blanco clásico
+  // (homenaje FW14B/FW18) + toma de aire pila Duracell (negro y cobre).
+  williams: {
+    paint(g, top) {
+      const ROY = "#0055e6", BLK = "#101216", LBLU = "#00b8ff", COP = "#d4843a", WHT = "#f4f6f8", RED = "#e41828";
+      g.fillStyle = ROY; g.fillRect(-4, -2, 8, 4);
+      if (!top) {
+        const edge: Pt[] = [[3.4, 0.12], [2.2, 0.19], [1.2, 0.3], [0.4, 0.38], [-0.5, 0.45], [-1.3, 0.64], [-1.88, 0.82]];
+        shape(g, below(edge), BLK);
+        line(g, edge.map(([x, v]) => [x, v + 0.025]), 0.032, WHT);
+        line(g, edge.map(([x, v]) => [x, v + 0.055]), 0.014, RED);
+        line(g, [[2.8, 0.21], [1.6, 0.28], [0.5, 0.41], [-0.8, 0.56]], 0.022, LBLU);
+        // pila Duracell en la toma de aire: cuerpo negro y cabeza cobre
+        g.fillStyle = BLK; g.fillRect(-0.62, 0.94, 0.66, 0.28);
+        g.fillStyle = COP; g.fillRect(-0.22, 0.94, 0.26, 0.28);
+        g.fillStyle = WHT; g.fillRect(-2.8, 0.92, 0.92, 0.16);
+        raceNumber(g, false, "55", WHT);
+      } else {
+        g.fillStyle = BLK; g.fillRect(-0.62, -0.13, 0.66, 0.26);
+        g.fillStyle = COP; g.fillRect(-0.22, -0.13, 0.26, 0.26);
+        sym((s) => {
+          shape(g, mir([[-0.9, 1.3], [-0.9, 0.35], [-1.5, 0.22], [-3, 0.16], [-3, 1.3]], s), BLK);
+          line(g, mir([[0.8, 0.46], [-0.2, 0.46], [-1.4, 0.26]], s), 0.038, WHT);
+          line(g, mir([[0.8, 0.42], [-0.2, 0.42], [-1.4, 0.22]], s), 0.016, RED);
+        });
+        g.fillStyle = WHT; g.fillRect(-2.65, -0.58, 0.72, 1.16);
+        carbonFrontWing(g, top, WHT, LBLU);
+        raceNumber(g, true, "55", WHT);
+      }
+    },
+  },
+
+  // 10. Aston Martin AMR26: verde esmeralda británico vivo con franjas lima neón bien visibles en costado, morro y alerones.
+  astonmartin: {
+    paint(g, top) {
+      const GRN = "#006e58", BLK = "#0f1112", LIME = "#d8f000";
+      g.fillStyle = GRN; g.fillRect(-4, -2, 8, 4);
+      if (!top) {
+        const edge: Pt[] = [[3.4, 0.12], [2.0, 0.19], [1.0, 0.27], [-0.5, 0.34], [-1.88, 0.46]];
+        shape(g, below(edge), BLK);
+        line(g, edge.map(([x, v]) => [x, v + 0.035]), 0.032, LIME);
+        line(g, [[0.15, 0.98], [-0.7, 0.92], [-1.6, 0.72]], 0.022, LIME); // filete lima en la cubierta del motor
+        g.fillStyle = LIME; g.fillRect(-2.66, 0.56, 0.07, 0.5);
+        raceNumber(g, false, "14", LIME);
+      } else {
+        sym((s) => line(g, mir([[0.15, 0.17], [-0.8, 0.14], [-1.7, 0.06]], s), 0.028, LIME));
+        carbonFrontWing(g, top, LIME, LIME);
+        raceNumber(g, true, "14", LIME);
+      }
+    },
+  },
+
+  // 11. Cadillac: partido en blanco y negro (blanco izquierda, negro derecha), con franja blanca en el morro/alerón y
+  // galón cromado para que se distinga al instante desde cualquier ángulo.
+  cadillac: {
+    paint(g, top, side) {
+      const WHT = "#f3f4f6", BLK = "#0f1013", CHR = "#a8aeb6";
+      if (!top) {
+        const base = side < 0 ? WHT : BLK, opp = side < 0 ? BLK : WHT;
+        g.fillStyle = base; g.fillRect(-4, -2, 8, 4);
+        // galón/franja del color opuesto en el costado para que incluso el lado negro tenga contraste blanco
+        line(g, [[3.15, 0.17], [2.0, 0.25], [1.0, 0.34], [0.0, 0.43], [-1.0, 0.52], [-1.88, 0.62]], 0.024, CHR);
+        shape(g, [[0.3, 1.6], [-0.45, 1.6], [-1.1, 0.95], [-0.55, 0.95]], opp, true);
+        g.fillStyle = opp; g.fillRect(-2.8, 0.88, 0.92, 0.34);
+        if (side < 0) floorEdge(g, top);
+        raceNumber(g, false, "11", opp);
+      } else {
+        g.fillStyle = BLK; g.fillRect(-4, 0, 8, 2);
+        g.fillStyle = WHT; g.fillRect(-4, -2, 8, 2);
+        line(g, [[3.4, 0], [-3, 0]], 0.024, CHR);
+        carbonFrontWing(g, top, WHT);
+        raceNumber(g, true, "11", CHR, BLK);
+      }
+    },
+  },
+};

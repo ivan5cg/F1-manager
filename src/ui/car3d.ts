@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import { BRANDS, FONT, LIV_STYLES } from "./livery";
+import { REAL_LIVERIES } from "./libreasReales";
 export { BRANDS, FONT, LIV_STYLES, LIV_NAMES } from "./livery";
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -13,11 +14,11 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 // ------------------------------------------------------------------ coche
 // color de vértice: r = cuánto color del equipo, g = gris fijo, b = luz roja trasera
 // color de vértice: r = cuánto color del equipo, g = gris fijo (−1 = luz roja trasera), b = cuánto del segundo color del equipo
-const TEAM = [1, 0, 0], TEAM2 = [0.5, 0.02, 0], BLACK = [0, 0.04, 0], WHITE = [0, 0.85, 0], RED = [0, -1, 0];
+const TEAM = [1, 0, 0], TEAM2 = [0.94, 0.01, 0], BLACK = [0, 0.04, 0], WHITE = [0, 0.85, 0], RED = [0, -1, 0];
 // casco del piloto: g = 2, su color (aHelm); g = 3, la franja (aHelm2); g = 4, visera espejo; g = 5, cámara en T (negra o amarilla flúor).
 const HELM = [0, 2, 0], HELM2 = [0, 3, 0], VISOR = [0, 4, 0], TCAM = [0, 5, 0];
 // equipos con pintura satinada/mate (el resto usa acabado metálico brillante)
-export const MATTE_TEAMS = new Set(["redbull", "ferrari", "haas", "cadillac"]);
+export const MATTE_TEAMS = new Set(["redbull", "haas", "audi", "cadillac"]);
 // segundo color de cada equipo (para la línea del costado y un plano del alerón); el resto usa un gris claro
 export const SECOND = { mercedes: "#16181c", ferrari: "#f4f4f4", redbull: "#f0c020", mclaren: "#16181c", racingbulls: "#f4f4f4", alpine: "#f078b4", haas: "#d8242c", audi: "#c4c8cc", williams: "#f4f4f4", astonmartin: "#cfe22a", cadillac: "#16181c" };
 export function collect() {
@@ -296,6 +297,8 @@ export function liveryTexture(teams, size = 2048) {
     const st = lv.estilo || LIV_STYLE[tm.id] || LIV_STYLES[h % LIV_STYLES.length];
     const spIdx = lv.marcas?.length === 3 ? lv.marcas.map((m) => m % BRANDS.length) : [0, 7, 11].map((d) => (ti * 5 + d) % BRANDS.length);
     const sp = spIdx.map((idx) => [idx, BRANDS[idx]]);
+    // los equipos reales llevan la librea a imitación de la de verdad (salvo que el jugador le haya puesto otra)
+    const real = !lv.estilo ? REAL_LIVERIES[tm.id] : null;
     for (let reg = 0; reg < 3; reg++) {
       const [ry, rh] = REG[reg], top = reg === 2, SY = top ? rh / (2 * LIV_Z) : rh / LIV_Y1;
       g.save();
@@ -303,13 +306,21 @@ export function liveryTexture(teams, size = 2048) {
       // coordenadas del coche: x hacia delante; v = altura (costados) o lado (arriba)
       if (top) g.setTransform(SX, 0, 0, SY, ox - LIV_X0 * SX, oy + ry + rh / 2);
       else g.setTransform(SX, 0, 0, -SY, ox - LIV_X0 * SX, oy + ry + rh);
-      paintDesign(g, st, top, c1, c2, c3);
+      if (real) real.paint(g, top, reg === 1 ? -1 : 1);
+      else paintDesign(g, st, top, c1, c2, c3);
       paintCarDetails(g, top);
       g.restore();
       // patrocinadores: [marca, x, v, ancho, alto, estilo] (estilo 0: letras del color que contrasta; 1: en su recuadro)
-      const fg = lum(c1) > 0.55 ? "#121418" : "#ffffff";
+      let fg = lum(c1) > 0.55 ? "#121418" : "#ffffff";
       const put = ([bi, b], x, v, w, hh, boxed) => {
         const px = ox + (x - LIV_X0) * SX, py = top ? oy + ry + rh / 2 + v * SY : oy + ry + rh - v * SY;
+        if (real) {
+          // en las libreas reales, letras sueltas del color que contrasta con lo que haya debajo (como los vinilos de verdad)
+          boxed = false;
+          const d = g.getImageData(Math.round(px - w * SX * 0.4), Math.round(py - 1), Math.max(1, Math.round(w * SX * 0.8)), 3).data;
+          let L = 0; for (let k = 0; k < d.length; k += 4) L += 0.3 * d[k] + 0.59 * d[k + 1] + 0.11 * d[k + 2];
+          fg = L / (d.length / 4) > 140 ? "#121418" : "#ffffff";
+        }
         g.save(); g.translate(px, py); g.scale((reg === 1 ? -1 : 1) * SX / 100, SY / 100);
         if (top && v < -0.1) g.rotate(Math.PI); // el de la izquierda se lee desde la izquierda
         const W = w * 100, H = hh * 100, ic = boxed ? b[2] : fg, ms = H * 0.66;
@@ -325,7 +336,8 @@ export function liveryTexture(teams, size = 2048) {
         g.restore();
       };
       if (!top) {
-        put(sp[0], 0.0, 0.47, 1.15, 0.17, false);   // pontón
+        if (real?.noPod) put(sp[0], -0.75, 0.8, 0.62, 0.12, false); // tapa del motor (el pontón lleva el dibujo)
+        else put(sp[0], 0.0, 0.47, 1.15, 0.17, false);   // pontón
         put(sp[0], -2.28, 0.8, 0.62, 0.15, false);  // deriva del alerón trasero
         put(sp[1], 1.85, 0.3, 0.55, 0.085, true);   // morro
         put(sp[2], -0.85, 0.8, 0.42, 0.1, true);    // aleta de la tapa del motor
@@ -599,7 +611,7 @@ float isHaloZone = step(0.76, vLP.y) * step(-0.45, vLP.x) * step(vLP.x, 1.32) * 
 float isPodCarb = step(-0.35, vLP.x) * step(vLP.x, 0.92) * step(0.32, abs(vLP.z)) * step(0.50, vLP.y) * (1.0 - step(0.5, vHelm));
 if (isCarb > 0.5) {
   cw = carbonWeave(vLP, nL, vNearCar);
-  diffuseColor.rgb = mix(vec3(0.0045), vec3(0.022 + 0.010 * vNearCar), cw);
+  diffuseColor.rgb = mix(vec3(0.005), vec3(0.018 + 0.008 * vNearCar), cw);
 } else if (vNearCar > 0.01 && (isHaloZone > 0.5 || isPodCarb > 0.5)) {
   // detalle cercano de trama de fibra de carbono en halo y bordes de pontones visibles desde a bordo
   cw = carbonWeave(vLP, nL, 1.0);
@@ -607,10 +619,16 @@ if (isCarb > 0.5) {
   diffuseColor.rgb *= mix(1.0, 0.72 + 0.46 * cw, trimK);
   isCarb = max(isCarb, trimK * 0.65);
 }
+if (vPaint > 0.5) {
+  // sombreado suave en los bajos y el socavado de los pontones para dar volumen sin cortes duros
+  float lowAO = mix(0.76, 1.0, smoothstep(0.08, 0.34, vLP.y));
+  float underCut = 1.0 - 0.16 * (1.0 - smoothstep(0.18, 0.38, vLP.y)) * step(0.30, abs(vLP.z)) * smoothstep(0.15, -0.35, nL.y);
+  diffuseColor.rgb *= lowAO * underCut;
+}
 drop = uDrops > 0.01 ? dropsAt(vLP, nL) * uDrops : vec2(0.0); diffuseColor.rgb *= 1.0 - 0.3 * drop.x;`)
-    .replace("#include <roughnessmap_fragment>", "float pRough = mix(0.24, 0.48, vMatte); float baseR = mix(mix(0.62, 0.30 + 0.22 * (1.0 - cw), isCarb), pRough, vPaint); baseR = mix(baseR, mix(0.12, 0.06, step(1.5, vHelm)), step(0.5, vHelm)); float roughnessFactor = mix(baseR, 0.04, drop.x);")
-    .replace("#include <metalnessmap_fragment>", "float pMetal = mix(0.42, 0.12, vMatte); float metalnessFactor = mix(pMetal * vPaint, 0.85, step(1.5, vHelm));")
-    .replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>\nfloat pCoat = mix(1.0, 0.35, vMatte); material.clearcoat *= max(mix((0.36 + 0.24 * vNearCar) * isCarb, pCoat, vPaint), step(0.5, vHelm));")
+    .replace("#include <roughnessmap_fragment>", "float pRough = mix(0.14, 0.42, vMatte); float baseR = mix(mix(0.64, 0.50 + 0.16 * (1.0 - cw), isCarb), pRough, vPaint); baseR = mix(baseR, mix(0.12, 0.06, step(1.5, vHelm)), step(0.5, vHelm)); float roughnessFactor = mix(baseR, 0.04, drop.x);")
+    .replace("#include <metalnessmap_fragment>", "float pMetal = mix(0.20, 0.10, vMatte); float metalnessFactor = mix(max(pMetal * vPaint, 0.08 * isCarb), 0.85, step(1.5, vHelm));")
+    .replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>\nfloat pCoat = mix(1.0, 0.22, vMatte); material.clearcoat *= max(mix((0.10 + 0.12 * vNearCar) * isCarb, pCoat, vPaint), step(0.5, vHelm));")
     .replace("vec3 totalEmissiveRadiance = emissive;", "vec2 drop = vec2(0.0); float isCarb = 0.0, cw = 0.5;\nvec3 totalEmissiveRadiance = emissive + vColor.rgb * uFlood * 0.28 + vec3(3.2, 0.16, 0.06) * vGlow;")
     .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(0.9, 0.95, 1.0) * drop.y * (0.15 + 0.6 * uFlood);");
 };
