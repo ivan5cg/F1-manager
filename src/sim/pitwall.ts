@@ -3,7 +3,7 @@
 // Son estimaciones del equipo: usan su modelo de neumáticos (con su error), el ritmo reciente de
 // cada coche y la pérdida en boxes del circuito; no saben qué harán los rivales.
 import type { Session, Car } from "./session";
-import { Compound, DRY, WET } from "./tyres";
+import { Compound, DRY, WET, TyreSet, setWear } from "./tyres";
 import { stintProfile, availableSets, NOSE_TIME, pitLossUnder } from "./strategy";
 
 /** Calentar el juego nuevo en la vuelta de salida (s): los duros tardan más. */
@@ -21,38 +21,67 @@ export function pitLoss(sess: Session, c: Car): number {
   return loss + (nose ? NOSE_TIME : 0) + (c.penS ?? 0);
 }
 
-/** Ritmo reciente: mediana de las últimas vueltas limpias (sin la de boxes ni las lentas). */
+/**
+ * Ritmo reciente: mediana de las últimas vueltas limpias. Fuera las de boxes y las lentas: se comparan
+ * con su vuelta rápida de la carrera, para que las de detrás del coche de seguridad (o del VSC) no
+ * cuenten como ritmo (antes, al relanzar, un coche con vueltas de 95 s se comparaba con otro de 132 s).
+ */
 function recentLap(sess: Session, c: Car): number {
-  const last = c.lapTimes.slice(-5);
-  if (last.length >= 2) {
-    const min = Math.min(...last);
-    const clean = last.filter((x) => x < min * 1.035).slice(-3).sort((a, b) => a - b);
-    if (clean.length) return clean[Math.floor(clean.length / 2)];
-  }
+  const best = Number.isFinite(c.best) && c.best > 0 ? c.best : Infinity;
+  const all = c.lapTimes;
+  const clean: number[] = [];
+  for (let i = all.length - 1; i >= Math.max(0, all.length - 12) && clean.length < 3; i--) if (all[i] < best * 1.06) clean.push(all[i]);
+  if (clean.length) return clean.sort((a, b) => a - b)[Math.floor(clean.length / 2)];
   return sess.estLap(c);
 }
 
 // perfiles de neumático calculados para el muro: caché propia, para que mirar el muro no cambie
 // nada de lo que usa la simulación (la caché del equipo es por compuesto, no por coche)
-const cache = new WeakMap<Session, Map<string, number[]>>();
+const cache = new WeakMap<Session, Map<string, { dt: number[]; wear: number[]; last: number }>>();
 
-/** Estimador de vueltas de un coche con un compuesto y una edad, según lo que sabe tu equipo. */
+/**
+ * Estimador de vueltas de un coche con un compuesto y una edad, según lo que sabe tu equipo.
+ * La edad de un juego es la que corresponde a su desgaste real (no a sus vueltas: un juego que ha
+ * rodado tras el coche de seguridad, o con calma, está más entero), y no se pasa de la última vuelta
+ * que el perfil calcula de verdad: después el planificador rellena con un coste de castigo (+5 s por
+ * vuelta) que no es ritmo.
+ */
 function lapModel(sess: Session, me: Car) {
   const k = me.e.knowledge;
   let mine = cache.get(sess);
   if (!mine) { mine = new Map(); cache.set(sess, mine); }
   const store = mine;
-  const age = (c: Car) => Math.max(0, (c.tyres?.laps ?? 1) - 1);
-  const dt = (c: Car, comp: Compound, a: number) => {
-    if (!DRY.includes(comp)) return 0;
+  const prof = (c: Car, comp: Compound) => {
     const key = `${c.id}${comp}${Math.round(sess.weather.trackT / 3)}`;
     let p = store.get(key);
-    if (!p) { p = stintProfile(sess, c, { ...k, profile: {} }, comp).dt; store.set(key, p); }
-    return p[Math.min(p.length - 1, Math.max(0, a))];
+    if (!p) {
+      const sp = stintProfile(sess, c, { ...k, profile: {} }, comp);
+      const done = sp.wear.findIndex((w) => w > 0.985);
+      p = { dt: sp.dt, wear: sp.wear, last: done < 0 ? sp.dt.length - 1 : done };
+      store.set(key, p);
+    }
+    return p;
+  };
+  /** Edad equivalente de un juego: la vuelta del perfil con su mismo desgaste. */
+  const setAge = (c: Car, set: TyreSet) => {
+    if (!DRY.includes(set.c)) return Math.max(0, set.laps - 1);
+    const w = setWear(set);
+    if (w <= 0) return 0;
+    const p = prof(c, set.c);
+    let a = 0;
+    while (a < p.last && p.wear[a] < w) a++;
+    return a;
+  };
+  const age = (c: Car) => (c.tyres ? setAge(c, c.tyres) : 0);
+  const dt = (c: Car, comp: Compound, a: number) => {
+    if (!DRY.includes(comp)) return 0;
+    const p = prof(c, comp);
+    return p.dt[Math.min(p.last, Math.max(0, a))];
   };
   const base = (c: Car) => recentLap(sess, c) - (c.tyres ? dt(c, c.tyres.c, age(c)) : 0);
   return {
     age,
+    setAge,
     /** vuelta de c con el compuesto comp y edad a */
     lap: (c: Car, comp: Compound, a: number) => base(c) + dt(c, comp, a),
     /** su próxima vuelta con lo que lleva puesto */
@@ -99,7 +128,7 @@ export function stopOptions(sess: Session, me: Car): StopOption[] {
     const ahead = [...others].reverse().find((r) => r.gap < at);
     const behind = others.find((r) => r.gap >= at);
     const pos = others.filter((r) => r.gap < at).length + 1;
-    const a0 = Math.max(0, set.laps - 1);
+    const a0 = m.setAge(me, set);
     const myLap = m.lap(me, comp, a0);
     let catchLaps: number | null = null;
     if (ahead && !wet) {
