@@ -501,7 +501,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
   function onEventShow(e: RaceEvent) {
     bannerFor(e);
     if (e.kind === "control" || e.kind === "weather") lastCtlReal = performance.now();
-    if (e.kind === "control" && /COCHE DE SEGURIDAD|BANDERA ROJA/.test(e.text)) buzz(HAPTIC.alert);
+    if ((e.kind === "control" && /COCHE DE SEGURIDAD|BANDERA ROJA/.test(e.text)) || e.code === "gasolina") buzz(HAPTIC.alert);
     if (prefs.lobato !== false) lob.onEvent(e);
     if (prefs.experta !== false) exp.onEvent(e);
     soundEvent(e);
@@ -2001,6 +2001,17 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     alertMemo.set(c.id, { t: now, html });
     return html;
   }
+  /**
+   * Gasolina al ver la bandera con el ritmo y el motor de ahora. Si no llega, la casilla se pone roja
+   * y parpadea, y un toque pasa a ritmo «Conservar» y motor «Ahorro».
+   */
+  function fuelCell(c: Car, d: number, i: number, cell: (k: string, v: string, cls?: string) => string) {
+    const v = `${d >= 0 ? "+" : "−"}${Math.abs(d).toFixed(1)} v`;
+    if (!sess.fuelAlert(c)) return cell("Gasolina", v, d < 0 ? "redt" : d < 0.4 ? "yellow" : "");
+    const saving = c.push === 0 && c.engine === 0;
+    if (saving) return cell("⛽ Ahorrando", v, "fuelbad");
+    return `<button class="cl fuelbad" data-a="ahorro" data-i="${i}" title="Ritmo Conservar y motor Ahorro (llegaría con ${sess.fuelProjection(c, true).toFixed(1)} v)"><i>⛽ ${v}</i><b>Ahorrar</b></button>`;
+  }
   function statsHtml(c: Car, i: number) {
     const t = c.tyres;
     const cell = (k: string, v: string, cls = "") => `<div class="cl ${cls}"><i>${k}</i><b>${v}</b></div>`;
@@ -2015,7 +2026,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       const ga = ahead && c.loc === "track" ? sess.gapBetween(ahead, c) : NaN;
       const gb = behind && behind.loc === "track" ? sess.gapBetween(c, behind) : NaN;
       const f = (g: number) => (!isFinite(g) ? "—" : g > sess.lapRefRace * 0.95 ? "1V+" : g.toFixed(1));
-      const d = c.fuel / sess.fuelLap(c) - (sess.laps - sess.lapsDone(c));
+      const d = sess.fuelProjection(c);
       // el compañero justo detrás: el hueco de atrás se convierte en la orden de dejarle pasar
       const mate = behind && behind.team === c.team && behind.player && c.loc === "track" && isFinite(gb) && gb < 1.5 && !sess.autoPlayers ? behind : null;
       const behindCell = !mate ? cell(`▼ ${behind ? behind.d.abrev : ""}`, f(gb), gapTrend(c.id * 2 + 1, behind?.id, gb, 1))
@@ -2026,7 +2037,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       const aid = c.drs ? ` · ${sess.aidShort ?? ""}` : sess.era.activeAero && sess.xModeWetOff ? " · Z" : sess.era.activeAero && c.xMode ? " · X" : "";
       return cell(`▲ ${ahead ? ahead.d.abrev : ""}${aid}`, f(ga), gapTrend(c.id * 2, ahead?.id, ga, -1)) + behindCell
         + cell("Última", lap1(lt), ltCls)
-        + cell("Ruedas", temps, "tc") + cell("Gasolina", `${d >= 0 ? "+" : ""}${d.toFixed(1)} v`, d < 0 ? "redt" : d < 0.4 ? "yellow" : "")
+        + cell("Ruedas", temps, "tc") + fuelCell(c, d, i, cell)
         + alertCell(c, ord, pos, behind, gb);
     }
     const best = quali ? c.bestByPart[c.eliminated ? c.elimPart! : sess.part] : c.best;
@@ -2075,6 +2086,8 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       const t = c.tyres;
       const tyreInfo = t ? `${tyreHtml(t.c)}<span class="small mono">${t.laps}v ${lifeLeft(t)}%</span>` : `<span class="small dim">${phaseName(c)}</span>`;
       set(card.querySelector(".h")!, `<span class="posbox mono">${pos}</span><span class="hm">${helmetSvg(c.team.color, c.d.numero, c.d.abrev, 21, c.d.nombre)}</span><span class="nm"><span class="dn">${nameFlag(c)}</span><span class="ti">${tyreInfo}</span></span>`);
+      const fuelBad = race && sess.fuelAlert(c);
+      if (card.classList.contains("fuelbad") !== fuelBad) card.classList.toggle("fuelbad", fuelBad);
       set(card.querySelector(".ln")!, lineHtml(c));
       set(card.querySelector(".stats")!, statsHtml(c, i));
       let btns = "";
@@ -2113,6 +2126,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     if (a === "box") boxSheet(c);
     if (a === "boxplan") { const pb = planBox(c); if (pb) requestBox(c, pb.set); else boxSheet(c); }
     if (a === "let") letPass(c);
+    if (a === "ahorro") { buzz(HAPTIC.tap); ritmoOrden(c, () => { c.push = 0; c.engine = 0; }); }
     if (a === "red") redSheet(c);
     if (a === "go") quali ? qualiSheet(c) : practiceSheet(c);
     if (a === "in") { sess.abortRun(c); showToast(`📻 ${c.d.abrev}: "Entendido, entro a boxes."`, 2500); }
@@ -2327,7 +2341,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
         </div>`;
       };
       const seg = (key: string, label: string, names: string[], cur: number, auto?: boolean) => `<span class="sl">${label}</span><div class="seg" data-k="${key}" data-i="${idx}">${auto !== undefined ? `<button data-v="auto" class="${auto ? "on" : ""}">Auto</button>` : ""}${names.map((n, i) => `<button data-v="${i}" class="${!auto && cur === i ? "on" : ""}" title="${n}">${n}</button>`).join("")}</div>`;
-      const fuelDelta = race ? c.fuel / sess.fuelLap(c) - (sess.laps - sess.lapsDone(c)) : 0;
+      const fuelDelta = race ? sess.fuelProjection(c) : 0;
       const plan = race ? c.plan.stints.slice(c.stops).map((s, i, arr) => `${tyreHtml(s.c)}${i < arr.length - 1 ? ` v${s.endLap}` : ""}`).join(" → ") : "";
       const cell = (k: string, v: string, wide = false) => `<div class="${wide ? "w2" : ""}"><i>${k}</i><b class="mono">${v}</b></div>`;
       return `<div class="pcard">

@@ -397,3 +397,24 @@ test("partidas ya empezadas en 2027: pasan al calendario oficial sin tocar lo co
   assert.equal(ajustaCalendario2027({ ...base, year: 2026, round: 0, calendar: [...viejo] }), false);
   assert.equal(ajustaCalendario2027({ ...base, round: 0, calendar: [...CALENDARS.corta.ids] }), false);
 });
+
+test("gasolina: la proyección sigue al ritmo y al motor, y el aviso para la sesión una sola vez", () => {
+  const s = benchRace("monza", 3);
+  s.laps = 6; // carrera corta: todo está dentro de la ventana del aviso (las 8 últimas vueltas)
+  const c = s.cars[0];
+  c.player = true;
+  s.autoFight = false;
+  c.push = 2; c.engine = 1;
+  c.fuel = s.fuelLap(c) * 5.6; // sin moverse aún, faltan ~0,4 vueltas
+  const now = s.fuelProjection(c), save = s.fuelProjection(c, true);
+  assert.ok(Math.abs(now - -0.4) < 0.05, `proyección ${now}`);
+  assert.ok(save > 0.2, `ahorrando debería llegar: ${save}`);
+  c.push = 4; c.engine = 2;
+  assert.ok(s.fuelProjection(c) < now, "atacar gasta más");
+  c.push = 2; c.engine = 1;
+  const avisos: string[] = [];
+  s.onEvent = (e) => { if (e.code === "gasolina") { avisos.push(e.text); assert.ok(e.pause); } };
+  for (let i = 0; i < 40000 && s.lapsDone(c) < 3 && c.loc !== "out"; i++) s.step();
+  assert.equal(avisos.length, 1, avisos.join(" | "));
+  assert.match(avisos[0], /no llegamos/);
+});
