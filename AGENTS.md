@@ -46,6 +46,7 @@ Simular sin interfaz:
 ```bash
 npx tsx scripts/finde.ts silverstone 42 --resumen   # fin de semana completo
 npx tsx scripts/realismo.ts --carreras=8            # banco de realismo de todos los circuitos
+npx tsx scripts/muro.ts --carreras=8                # aciertos de las previsiones del muro de boxes
 ```
 
 ## Reglas de trabajo

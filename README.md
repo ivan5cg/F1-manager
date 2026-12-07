@@ -190,7 +190,7 @@ En la realidad, en 2026 el GP de Baréin no se corrió en Sakhir: se trasladó a
   - gráfica de posiciones vuelta a vuelta (el ganador y tus pilotos en color);
   - tandas de neumáticos de cada piloto;
   - momentos clave: coches de seguridad, banderas, abandonos, tus paradas y la vuelta rápida.
-- **Muro de boxes** (botón «Muro» en carrera), con estimaciones del equipo: su modelo de neumáticos con su error, el ritmo reciente de cada coche y la pérdida en boxes del circuito (menor con coche de seguridad o VSC). No sabe qué harán los rivales.
+- **Muro de boxes** (botón «Muro» en carrera), con estimaciones del equipo: su modelo de neumáticos con su error, el ritmo reciente de cada coche (sus últimas vueltas limpias: sin las de boxes ni las de detrás del coche de seguridad o el VSC), el desgaste real de cada juego y la pérdida en boxes del circuito (menor con coche de seguridad o VSC). No sabe qué harán los rivales.
   - **Si para ahora:** en qué posición sale, detrás de quién y a cuánto, y quién queda detrás. Con cada juego disponible, cuánto ritmo gana frente a seguir y si alcanza al de delante. Se puede parar desde ahí.
   - **En pista:** la ventaja de tu piloto sobre el de delante si llega pegado (agarre, recta y manos, en s/vuelta), la que pide la mejor frenada del circuito y si pasarle es muy difícil, difícil, posible o probable. Y lo mismo del de detrás contigo. Sirve para decidir si pelear en pista o buscarle en boxes.
   - **Undercut:** si el de detrás para ya y tú respondes en la vuelta siguiente, ¿te pasa? Y al revés con el de delante.
@@ -759,6 +759,7 @@ npx tsx scripts/realismo.ts --carreras=8             # banco de realismo: coches
 npx tsx scripts/pista.ts spa                         # análisis del circuito
 npx tsx scripts/tandas.ts barcelona --carreras=4      # tandas por compuesto, paradas y estrategias más usadas
 npx tsx scripts/vida.ts                              # vueltas hasta el precipicio de cada compuesto en cada circuito
+npx tsx scripts/muro.ts --carreras=8                 # aciertos de las previsiones del muro de boxes
 ```
 
 `realismo.ts` corre clasificación y carrera en todos los circuitos (o los que se le digan) y compara cada cifra con un
@@ -773,6 +774,15 @@ clasificación.
 lluvia, y mide lo que `realismo.ts` no mira: ritmo de carrera y de libres frente a la pole, evolución de la
 clasificación, degradación por compuesto, regularidad, doblados y uso de cada compuesto. Las conclusiones de la
 auditoría de noviembre de 2026 están en [docs/AUDITORIA-SIMULACION.md](docs/AUDITORIA-SIMULACION.md).
+
+`muro.ts` corre carreras con todos los coches de la IA, apunta lo que el muro de boxes prevé cada vez que alguien pide
+parar y lo compara con lo que pasa: pérdida en boxes, puesto y hueco al salir (solo en las paradas sin nadie de
+alrededor parando entre medias), ritmo frente a seguir (sin las paradas con coche de seguridad o VSC cerca), si alcanza
+al de delante y en cuántas vueltas, y los valores fuera de rango (ritmos de más de 4 s/v, huecos imposibles, undercuts
+que se alejan más de 40 s del hueco actual). Con `--circuitos=a,b` elige circuitos y con `--detalle` lista cada parada.
+En diciembre de 2026 (8 carreras): puesto al salir exacto en 55 de 63 y a ±1 en todas; ritmo frente a seguir con
+mediana de error de 0,44 s/v; pérdida en boxes −0,8 s de media; alcance del de delante 1,6 vueltas antes de lo previsto
+de media (mediana 1); ningún valor fuera de rango.
 
 ## Fuentes
 
