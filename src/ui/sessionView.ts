@@ -128,7 +128,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     <div class="main"><div class="bigban" id="bigban" aria-live="polite"></div>
       <div class="leftcol"><div class="tower" id="tower"></div><div class="toast" id="toast" title="Dirección de carrera y meteo"></div></div>
       <div class="side${race ? "" : " timed"}">
-        <div class="mapbox"><canvas id="map" title="Toca un coche para seguirlo.${sess.aidShort ? ` Línea discontinua: zona de ${sess.aidShort === "DRS" ? "DRS" : "modo adelantamiento"} ·` : ""} naranja: frenada donde se adelanta${race ? " · círculo discontinuo: dónde estaría tu piloto si parase ahora" : ""}"></canvas><canvas id="map3d" hidden aria-label="Mapa 3D"></canvas><div class="lbl3d" id="lbl3d" hidden></div><div class="drvchips" id="drvchips"></div><div class="selchip" id="selchip"></div><button class="perf3" id="perf3" hidden title="Rendimiento del mapa 3D. Toca para cambiar la calidad (automática, 0, 1, 2, 3)"></button><div class="flyov" id="flyov"></div><div class="tvg" id="tvg" hidden></div><div class="bighud" id="bighud" hidden><div class="minitower" id="minitower"></div><div class="bigbar" id="bigbar"></div></div><button class="camb" id="camb" title="Cámara: en 2D sigue al coche; en 3D abre el menú de cámaras" aria-label="Cámara" aria-expanded="false"><svg viewBox="0 0 20 16" width="20" height="16" aria-hidden="true"><rect x="1" y="3" width="13" height="10" rx="2" fill="currentColor"/><path d="M14.5 7 19 4.5v7L14.5 9z" fill="currentColor"/></svg><span id="camn"></span></button><div class="campop" id="campop" hidden role="menu" aria-label="Cámaras 3D"></div><button class="repb" id="repb" hidden title="Volver a ver el último percance a cámara lenta" aria-label="Repetición del último percance">↺</button><button class="m3b" id="m3b" title="Cambia entre el mapa 2D y el 3D" aria-label="Mapa en 3D" aria-pressed="false">3D</button><button class="bigb" id="bigb" title="Amplía el mapa sobre la clasificación" aria-label="Ampliar el mapa" aria-pressed="false"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="2"/></svg></button></div>
+        <div class="mapbox"><canvas id="map" title="Toca un coche para seguirlo.${sess.aidShort ? ` Línea discontinua: zona de ${sess.aidShort === "DRS" ? "DRS" : "modo adelantamiento"} ·` : ""} naranja: frenada donde se adelanta${race ? " · círculo discontinuo: dónde estaría tu piloto si parase ahora" : ""}"></canvas><canvas id="map3d" hidden aria-label="Mapa 3D"></canvas><div class="lbl3d" id="lbl3d" hidden></div><div class="drvchips" id="drvchips"></div><div class="selchip" id="selchip"></div><button class="perf3" id="perf3" hidden title="Rendimiento del mapa 3D. Toca para cambiar la calidad (automática, 0, 1, 2, 3)"></button><div class="flyov" id="flyov"></div><div class="tvg" id="tvg" hidden></div><div class="bighud" id="bighud" hidden><div class="minitower" id="minitower"></div><div class="bigbar" id="bigbar"></div></div><div class="obmini" id="obmini" hidden aria-hidden="true"></div><button class="camb" id="camb" title="Cámara: en 2D sigue al coche; en 3D abre el menú de cámaras" aria-label="Cámara" aria-expanded="false"><svg viewBox="0 0 20 16" width="20" height="16" aria-hidden="true"><rect x="1" y="3" width="13" height="10" rx="2" fill="currentColor"/><path d="M14.5 7 19 4.5v7L14.5 9z" fill="currentColor"/></svg><span id="camn"></span></button><div class="campop" id="campop" hidden role="menu" aria-label="Cámaras 3D"></div><button class="repb" id="repb" hidden title="Volver a ver el último percance a cámara lenta" aria-label="Repetición del último percance">↺</button><button class="m3b" id="m3b" title="Cambia entre el mapa 2D y el 3D" aria-label="Mapa en 3D" aria-pressed="false">3D</button><button class="bigb" id="bigb" title="Amplía el mapa sobre la clasificación" aria-label="Ampliar el mapa" aria-pressed="false"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="2"/></svg></button></div>
         <canvas id="gapstrip" class="gapstrip" title="${race ? "Toda la parrilla en una vuelta: el líder a la izquierda. El círculo discontinuo es dónde saldría tu piloto si parase ahora." : "Coches en pista alrededor de tu piloto, o de la salida de boxes si los tuyos están en el garaje (en segundos): los de delante a la derecha, los de detrás a la izquierda. Brillantes: en vuelta lanzada; apagados: vuelta de salida, de enfriamiento o de entrada."}"></canvas>
         <div class="wxbox" id="wx"></div>
         <div id="lapban"></div>
@@ -970,6 +970,62 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
   }
   const L = track.length;
   const modL = (s: number) => ((s % L) + L) % L;
+
+  // Minimapa ligero en SVG solo para vistas a bordo (T-Cam / Piloto / Alerón):
+  // trazado generado una sola vez; por fotograma solo mueve cx/cy del punto del piloto seguido.
+  const obMiniEl = document.getElementById("obmini");
+  let obMiniDot: SVGCircleElement | null = null;
+  let obMiniRing: SVGCircleElement | null = null;
+  let obMiniCol = "";
+  if (obMiniEl && track.xs.length >= 4) {
+    const xs = track.xs, ys = track.ys, nPts = xs.length;
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (let i = 0; i < nPts; i++) {
+      const x = xs[i], y = -ys[i];
+      if (x < minX) minX = x; if (x > maxX) maxX = x;
+      if (y < minY) minY = y; if (y > maxY) maxY = y;
+    }
+    const span = Math.max(maxX - minX, maxY - minY, 1);
+    const pad = span * 0.13;
+    const sw = span * 0.036;
+    const step = Math.max(1, Math.floor(nPts / 120));
+    let d = "";
+    for (let i = 0; i < nPts; i += step) {
+      d += `${i === 0 ? "M" : "L"}${xs[i].toFixed(1)} ${(-ys[i]).toFixed(1)}`;
+    }
+    d += "Z";
+    // Marca transversal en línea de meta
+    const t0x = xs[1] - xs[0], t0y = -(ys[1] - ys[0]);
+    const t0l = Math.hypot(t0x, t0y) || 1;
+    const nx = (-t0y / t0l) * sw * 1.35, ny = (t0x / t0l) * sw * 1.35;
+    const sfLine = `M${(xs[0] - nx).toFixed(1)} ${(-ys[0] - ny).toFixed(1)}L${(xs[0] + nx).toFixed(1)} ${(-ys[0] + ny).toFixed(1)}`;
+    obMiniEl.innerHTML = `<svg viewBox="${(minX - pad).toFixed(1)} ${(minY - pad).toFixed(1)} ${(maxX - minX + pad * 2).toFixed(1)} ${(maxY - minY + pad * 2).toFixed(1)}" preserveAspectRatio="xMidYMid meet"><path d="${d}" fill="none" stroke="rgba(0,0,0,.65)" stroke-width="${(sw * 1.9).toFixed(1)}" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="rgba(255,255,255,.68)" stroke-width="${sw.toFixed(1)}" stroke-linejoin="round"/><path d="${sfLine}" stroke="#fff" stroke-width="${(sw * 0.85).toFixed(1)}" stroke-linecap="round"/><circle id="obmini-ring" r="${(sw * 2.15).toFixed(1)}" fill="none" stroke="#fff" stroke-width="${(sw * 0.55).toFixed(1)}" opacity=".85"/><circle id="obmini-dot" r="${(sw * 1.35).toFixed(1)}" fill="#ffd43b"/></svg>`;
+    obMiniDot = obMiniEl.querySelector("#obmini-dot");
+    obMiniRing = obMiniEl.querySelector("#obmini-ring");
+  }
+  const updateObMini = (in3d: boolean) => {
+    if (!obMiniEl || !obMiniDot || !obMiniRing) return;
+    const cam = in3d && m3 ? m3.cam() : "";
+    const isOb = cam === "abordo" || cam === "piloto" || cam === "trasera";
+    const tgt = isOb ? camTarget() : null;
+    const show = isOb && !!tgt;
+    if (obMiniEl.hidden === show) obMiniEl.hidden = !show;
+    if (!show || !tgt) return;
+    const sm = modL(tgt.s);
+    const f = (sm / track.ds) % track.xs.length;
+    const i0 = Math.floor(f), i1 = (i0 + 1) % track.xs.length, t = f - i0;
+    const x = (track.xs[i0] + (track.xs[i1] - track.xs[i0]) * t).toFixed(1);
+    const y = (-(track.ys[i0] + (track.ys[i1] - track.ys[i0]) * t)).toFixed(1);
+    obMiniDot.setAttribute("cx", x);
+    obMiniDot.setAttribute("cy", y);
+    obMiniRing.setAttribute("cx", x);
+    obMiniRing.setAttribute("cy", y);
+    const col = tgt.team.color || "#ffd43b";
+    if (obMiniCol !== col) {
+      obMiniCol = col;
+      obMiniDot.setAttribute("fill", col);
+    }
+  };
   // tiempo de referencia acumulado a lo largo de la vuelta: para pasar segundos de pérdida a metros de pista
   const NP = Math.min(track.xs.length, track.vref.length);
   const tCum = new Float64Array(NP + 1);
@@ -3351,7 +3407,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
         m3!.draw(Math.min(0.1, (now - last3d) / 1000), now);
         last3d = now;
       }
-      if (!skipping && due) { lastDraw = now; if (!in3d) drawMap(); drawStrip(); renderFly(); }
+      if (!skipping && due) { lastDraw = now; if (!in3d) drawMap(); drawStrip(); renderFly(); updateObMini(in3d); }
       if (now - lastUi > (busy ? 250 : 500) && !skipping) {
         lastUi = now;
         updateGhosts(); updateRainAlert(); fastestLapCheck();

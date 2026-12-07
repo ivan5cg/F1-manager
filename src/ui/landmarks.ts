@@ -20,7 +20,8 @@ export type LandmarkShape =
   | "tower"
   | "spire"
   | "canopy"
-  | "grand_hall";
+  | "grand_hall"
+  | "skyline";
 
 export interface LandmarkSpec {
   /** Identificador único dentro del circuito (coincide con public/assets/landmarks/<circuito>/<id>.glb). */
@@ -57,7 +58,7 @@ export interface LandmarkSpec {
 
 export const LANDMARKS: Record<string, readonly LandmarkSpec[]> = {
   melbourne: [
-    { id: "skyline_melbourne", nombre: "Skyline de Melbourne", sFrac: 0.48, side: -1, dist: 185, height: 118, shape: "sands", color: 0x6e859c, accent: 0xcfd9e4, glow: 0xffe8b0, prompt: "Stylized low-poly Melbourne CBD glass skyscraper skyline seen across Albert Park" },
+    { id: "skyline_melbourne", nombre: "Skyline de Melbourne", sFrac: 0.50, side: -1, dist: 235, height: 132, shape: "skyline", color: 0x5c738a, accent: 0xa6bacd, glow: 0xf2c94c, prompt: "Stylized low-poly Melbourne CBD glass skyscraper skyline with Eureka Tower seen across Albert Park Lake" },
     { id: "pabellon_albert_park", nombre: "Pabellón Albert Park", sFrac: 0.14, side: 1, dist: 74, height: 22, shape: "canopy", color: 0xeef2f5, accent: 0x1680b8, prompt: "Stylized low-poly lakeside white tensile pavilion at Albert Park Melbourne" },
   ],
   shanghai: [
@@ -243,6 +244,32 @@ export function buildLandmarkPlaceholder(THREE: any, spec: LandmarkSpec): any {
       // cubierta SkyPark en forma de barco coronando las 3 torres
       box(H * 0.96, H * 0.08, H * 0.24, H * 0.06, H * 0.92, 0, A, 0, 0, 0.25);
       box(H * 0.88, H * 0.03, H * 0.26, H * 0.06, H * 0.97, 0, G, 0, 0, 0.45);
+      break;
+    }
+    case "skyline": {
+      // Silueta de rascacielos de cristal (Melbourne CBD visto sobre Albert Park Lake: torre Eureka protagonista + torres escalonadas)
+      const C2 = new THREE.Color(C).multiplyScalar(0.84).getHex();
+      const C3 = new THREE.Color(C).lerp(new THREE.Color(A), 0.35).getHex();
+      const towers: readonly [number, number, number, number, number, number][] = [
+        [-0.78, -0.10, 0.17, 0.56, 0.16, C2],
+        [-0.56,  0.08, 0.19, 0.72, 0.18, C],
+        [-0.35, -0.06, 0.16, 0.64, 0.16, C3],
+        [-0.14,  0.04, 0.21, 0.84, 0.20, C],
+        [ 0.10,  0.00, 0.18, 1.00, 0.18, C3], // Torre protagonista (Eureka Tower)
+        [ 0.34,  0.09, 0.19, 0.76, 0.17, C2],
+        [ 0.56, -0.08, 0.18, 0.62, 0.18, C],
+        [ 0.76,  0.05, 0.16, 0.48, 0.16, C2],
+      ];
+      for (const [ox, oz, w, h, d, col] of towers) {
+        box(H * w, H * h, H * d, H * ox, H * h * 0.5, H * oz, col);
+        // remate superior / cubierta técnica
+        box(H * w * 0.82, H * 0.025, H * d * 0.82, H * ox, H * h + H * 0.012, H * oz, A, 0, 0, 0.15);
+      }
+      // franja dorada superior y aguja de la torre protagonista (Eureka)
+      box(H * 0.185, H * 0.09, H * 0.185, H * 0.10, H * 0.91, 0, G, 0, 0, 0.38);
+      cyl(H * 0.008, H * 0.018, H * 0.16, 6, H * 0.10, H * 1.08, 0, A, 0, 0, 0.22);
+      // podio bajo conectando la base del distrito financiero
+      box(H * 1.72, H * 0.14, H * 0.34, 0, H * 0.07, 0, C2);
       break;
     }
     case "geodesic": {
