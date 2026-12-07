@@ -496,6 +496,7 @@ export interface Car {
   auto: boolean; // en libres/clasificación: la IA lleva el programa
   wetWarned?: boolean; // ya se avisó al jugador de que va con el neumático equivocado
   cliffWarned?: string; // id del juego del que ya se avisó que se acaba
+  fuelWarned?: number; // aviso de gasolina ya dado: 1 = corto, 2 = ni ahorrando llega
   /** Segundos de la vuelta en curso con la banda por encima de la temperatura de ampollas (del., tras.): lo ve la telemetría. */
   tyreHeat?: [number, number];
   /** Lo que el equipo sabe del juego montado: nadie ve el graining ni las ampollas, solo lo que nota el piloto y la telemetría. */
@@ -625,7 +626,9 @@ export type EventCode = "fondo" | "limites" | "abandono" | "pinchazo" | "tarde" 
   // posición en juego) y el de delante que tapa el interior (carId el que defiende, other el que ataca)
   | "paralelo" | "cierra"
   // se mueve otra vez en la frenada (carId el que defiende, other el que ataca)
-  | "frenada";
+  | "frenada"
+  // tu piloto no llega a la bandera con la gasolina que le queda
+  | "gasolina";
 
 export interface SessionOptions {
   kind: SessionKind;
@@ -1092,6 +1095,21 @@ export class Session {
   }
   fuelMargin(c: Car) {
     return (c.fuel - 0.5) / this.fuelLap(c) - this.laps;
+  }
+  /**
+   * Vueltas de gasolina que sobrarán (o faltarán, en negativo) al ver la bandera con el ritmo y el
+   * motor de ahora; con `ahorro`, en «Conservar» y motor «Ahorro». Con coche de seguridad se gasta la
+   * mitad, así que es la cuenta prudente.
+   */
+  fuelProjection(c: Car, ahorro = false): number {
+    const rate = this.fuelLap(c) * (ahorro ? ENGINE_FUEL[0] * PUSH_FUEL[0] : ENGINE_FUEL[c.engine] * PUSH_FUEL[c.push]);
+    return c.fuel / rate - Math.max(0, this.laps - c.s / this.L);
+  }
+  /** ¿Hay que avisar a lo grande de la gasolina? En el último tercio de carrera (o las 8 últimas vueltas) y si no llega. */
+  fuelAlert(c: Car): boolean {
+    if (!isRaceKind(this.kind) || !c.player || this.autoPlayers || this.chequered || c.loc !== "track") return false;
+    const left = this.laps - this.lapsDone(c);
+    return left <= Math.max(8, Math.round(this.laps / 3)) && this.fuelProjection(c) < -0.15;
   }
 
   /** Orden: carreras por distancia; libres/clasificación por mejor vuelta. */
@@ -2452,11 +2470,24 @@ export class Session {
       this.log({ kind: "radio", carId: c.id, text: `📻 ${c.d.abrev}: "Los neumáticos se están acabando, noto cómo caen."`, pause: true, important: true, code: "gomas" });
     }
     const lapsLeft = this.laps - lap;
-    const fuelLaps = c.fuel / this.fuelLap(c);
     // regla de los dos compuestos: se avisa a tiempo de parar (y otra vez al final)
     if (this.kind === "RACE" && !this.autoPlayers && (lapsLeft === 12 || lapsLeft === 4) && !ruleSatisfied(c))
       this.log({ kind: "radio", carId: c.id, text: `📻 Ingeniero: ${c.d.abrev} aún no ha usado un segundo compuesto de seco. Si no para a montar otro, le descalifican.`, important: true, pause: true });
-    if (lapsLeft > 3 && fuelLaps < lapsLeft - 0.3 && lap % 3 === 0) this.log({ kind: "radio", carId: c.id, text: `📻 Ingeniero: ${c.d.abrev} va ${(lapsLeft - fuelLaps).toFixed(1)} vueltas corto de combustible. Hay que ahorrar.`, important: true });
+    // gasolina: con el ritmo y el motor de ahora, ¿llega? Se avisa una vez (parando la sesión) y otra si
+    // ni ahorrando al máximo llega; si se recupera margen, el aviso vuelve a quedar armado
+    if (isRaceKind(this.kind) && !this.autoPlayers && lapsLeft >= 1) {
+      const now = this.fuelProjection(c), save = this.fuelProjection(c, true);
+      const fmtV = (x: number) => `${x >= 0 ? "+" : "−"}${Math.abs(x).toFixed(1).replace(".", ",")} v`;
+      if (now > 0.3) c.fuelWarned = 0;
+      else if (!this.fuelAlert(c)) { /* aún no: lejos del final o por poco */ }
+      else if (save < -0.1 && (c.fuelWarned ?? 0) < 2) {
+        c.fuelWarned = 2;
+        this.log({ kind: "radio", carId: c.id, text: `⛽ Ingeniero: ${c.d.abrev}, ni ahorrando al máximo llegamos a la bandera (${fmtV(save)}). Conservar y motor en Ahorro ya: solo nos salvaría un coche de seguridad.`, important: true, pause: true, code: "gasolina" });
+      } else if (!(c.fuelWarned ?? 0)) {
+        c.fuelWarned = 1;
+        this.log({ kind: "radio", carId: c.id, text: `⛽ Ingeniero: ${c.d.abrev}, con este ritmo no llegamos: faltan ${fmtV(now).slice(1)} de gasolina. En Conservar y motor Ahorro acabaríamos con ${fmtV(save)}.`, important: true, pause: true, code: "gasolina" });
+      }
+    }
   }
 
   private playerAdvice(c: Car) {

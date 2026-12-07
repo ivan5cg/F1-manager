@@ -1503,6 +1503,14 @@ html[data-tema] .minitower .mt-sep { height: 2px; background: var(--fom-silver);
 .dcard .cl.orange b { color: #ff8a1f; }
 .dcard .cl b .tyre { width: 14px; height: 14px; border-width: 2px; font-size: 8px; vertical-align: -2px; }
 .dcard button.cl.letp { border: 1px solid var(--green); border-radius: 0; text-transform: none; letter-spacing: 0; cursor: pointer; text-align: left; }
+/* gasolina: no llega a la bandera con el ritmo y el motor de ahora */
+.dcard.fuelbad { box-shadow: 0 0 0 2px var(--red1); animation: fuelPulse 1.1s ease-in-out infinite; }
+.dcard .cl.fuelbad { background: var(--red2); }
+.dcard .cl.fuelbad i, .dcard .cl.fuelbad b { color: #fff; }
+.dcard button.cl.fuelbad { border: 1px solid #ff6a4a; border-radius: 0; text-transform: none; letter-spacing: 0; cursor: pointer; text-align: left; animation: fuelBlink 1.1s steps(2, jump-none) infinite; }
+@keyframes fuelPulse { 50% { box-shadow: 0 0 0 2px rgba(227, 38, 28, .25); } }
+@keyframes fuelBlink { 50% { background: var(--red1); } }
+@media (prefers-reduced-motion: reduce) { .dcard.fuelbad, .dcard button.cl.fuelbad { animation: none; } }
 .dcard button.cl.letp b { font-size: 10px; letter-spacing: -.01em; white-space: nowrap; color: var(--green); }
 .dcard .b button.eq { flex: 0 0 auto; padding-left: 7px; padding-right: 7px; font-size: 10.5px; color: #8fc0f5; }
 .dcard .b .pads { flex: 1.6; min-width: 0; display: flex; gap: 2px; }
