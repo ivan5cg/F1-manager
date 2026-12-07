@@ -526,7 +526,11 @@ export function aiDecide(sess: Session, car: Car, adviceOnly = false): string | 
   const wc = weatherCall(sess, car);
   if (adviceOnly) car.adviceWhy = undefined;
   if (wc && wc !== car.tyres.c) {
-    if (adviceOnly) car.adviceWhy = DRY.includes(wc) ? "la pista ya está para slicks" : wc === "W" ? "hay demasiada agua para lo que llevamos" : "viene agua y los slicks no van a aguantar";
+    // el motivo depende de lo que lleva: de lluvia a intermedios no es lo mismo que de slicks a intermedios
+    const onDry = DRY.includes(car.tyres.c);
+    if (adviceOnly) car.adviceWhy = DRY.includes(wc) ? "la pista ya está para slicks"
+      : wc === "W" ? (onDry ? "hay demasiada agua para los slicks" : "hay demasiada agua para los intermedios")
+      : onDry ? "viene agua y los slicks no van a aguantar" : "ya no hay agua para los de lluvia: con intermedios iremos más rápido";
     if (!adviceOnly && DRY.includes(wc)) car.plan = { stints: [...car.plan.stints.slice(0, car.stops + 1), { c: wc, endLap: total }] };
     return decideC(wc);
   }
