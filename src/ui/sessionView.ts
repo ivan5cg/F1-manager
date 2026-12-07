@@ -2640,7 +2640,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     });
   }
 
-  function weatherSheet() {
+  function weatherSheet(onClosed?: () => void) {
     const team = wk.teams.find((t) => t.id === wk.playerTeam)!;
     const w = sess.weather;
     const pts = track.ms.filter((_, i) => i % 3 === 0).map((m) => [m.x / 1000, m.y / 1000] as [number, number]);
@@ -2745,7 +2745,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
         el.querySelectorAll("#rv button").forEach((x) => x.classList.toggle("on", x === b));
         draw();
       }));
-    });
+    }, onClosed);
   }
   function radioSheet() {
     unreadRadio = 0;
@@ -2762,7 +2762,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
 
   // ------------------------------------------------- menú, datos y ajustes
   /** Datos del fin de semana, a mano dentro de la sesión (y en la parrilla, que es cuando hacen falta). */
-  function dataSheet() {
+  function dataSheet(onClosed?: () => void) {
     const team = wk.teams.find((t) => t.id === wk.playerTeam)!;
     const me = mine();
     const runs = weekendLongRuns(wk.st).concat(sess.longRuns.map((r) => ({ kind, r })));
@@ -2774,7 +2774,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       <h2>Juegos de neumáticos</h2>
       ${me.map((c) => `<div style="margin-bottom:6px"><b>${esc(c.d.nombre)}</b><div class="row wrap small" style="gap:4px;margin-top:3px">${setPills(c.e.sets)}</div></div>`).join("")}
       <div class="small dim">El porcentaje es la goma que le queda a cada juego; tachados, los devueltos.</div>
-      <button data-close style="width:100%;margin-top:8px">Cerrar</button>`, () => {});
+      <button data-close style="width:100%;margin-top:8px">Cerrar</button>`, () => {}, onClosed);
   }
   /** Qué momentos paran la sesión sola, cada uno por separado. */
   function settingsSheet() {
@@ -2862,31 +2862,155 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
   }
 
   // -------------------------------------------------- previa de carrera
+  /**
+   * Parrilla: condiciones de pista (con el radar a un toque), y por piloto la estrategia, el neumático
+   * de salida y el combustible. Con dos pilotos se ve uno cada vez, con una pestaña por piloto que ya
+   * resume lo elegido (neumático y paradas), para no tener que bajar media pantalla hasta el segundo.
+   */
   function preRace(start: () => void) {
     const me = mine();
+    const team = wk.teams.find((t) => t.id === wk.playerTeam)!;
     // estrategias para elegir: las mejores distintas según lo que sabe el equipo
     const plansOf = new Map(me.map((c) => [c.id, planOptions(sess, c, c.e.knowledge, 3)]));
     const sigOf = (p: { stints: { c: string; endLap: number }[] }) => p.stints.map((x) => `${x.c}${x.endLap}`).join("-");
     const grid = sess.order();
-    const html = () => `<div class="row"><b class="up grow">Parrilla · ${SESSION_NAMES[kind]}</b><button id="predata" title="Lo que saben tus ingenieros, tandas largas y juegos">Datos</button></div>
-      <div class="small dim">${kind === "RACE" ? "En seco hay que usar dos compuestos distintos. " : "Sin parada obligatoria. "}Sin repostaje: el combustible que cargues es el que hay.</div>
-      ${sess.flag === "sc" ? `<div class="small yellow" style="margin-top:4px">🟨 Salida detrás del coche de seguridad: hay demasiada agua (${sess.avgWater().toFixed(1)} mm). Sigue en pista hasta que se pueda correr.</div>` : ""}
-      ${me.map((c, i) => `<div class="panel" style="margin:6px 0"><div class="hd"><span class="t">P${grid.indexOf(c) + 1} · ${esc(c.d.nombre)}</span></div><div class="bd">
-        ${(() => { const w = sess.startWater(c);
-          return w > WET.si ? `<div class="small">Con agua (${w.toFixed(2)} mm previstos al empezar): el equipo recomienda salir con ${tyreHtml(w > WET.iw * 1.05 ? "W" : "I")}. <span class="dim">Las estrategias de abajo son para cuando se seque.</span></div>` : ""; })()}
-        <h2>Estrategia</h2>
-        <div class="plans" data-plans="${i}">${(plansOf.get(c.id) ?? []).map((o, j) => {
-          const seq = o.plan.stints.map((x) => `${tyreHtml(x.c)}${x.endLap < sess.laps ? `<span class="dim small"> v${x.endLap} </span>` : ""}`).join(`<span class="dim">›</span>`);
-          const on = sigOf(c.plan) === sigOf(o.plan);
-          return `<button data-plan="${j}" class="plan${on ? " on" : ""}"><span class="pl-s">${seq}</span><span class="pl-d">${o.stops} ${o.stops === 1 ? "parada" : "paradas"} · ${o.delta < 0.05 ? "la más rápida" : `+${o.delta.toFixed(1)} s`}</span><span class="pl-r">si se gastan un 15 % más: +${o.ifWorse.toFixed(1)} s</span></button>`;
-        }).join("")}</div>
-        <h2>Neumático de salida <span class="dim small" style="text-transform:none">· el % es la goma que queda</span></h2><div data-start="${i}">${setButtons(c, () => true, c.tyres?.id)}</div>
-        <h2>Combustible</h2><div class="seg" data-fuel="${i}">${[[-1.2, "Muy justo"], [-0.5, "Justo"], [0, "Exacto"], [0.6, "Con margen"]].map(([v, n]) => `<button data-v="${v}" class="${Math.abs(sess.fuelMargin(c) - (v as number)) < 0.05 ? "on" : ""}">${n}</button>`).join("")}</div>
-      </div></div>`).join("")}
+    let cur = 0;
+
+    // ---- condiciones: lo mismo que ve el meteorólogo en el radar, resumido
+    const w = sess.weather;
+    const raceMin = (sess.laps * track.refLap) / 60;
+    const HZ = [0, 10, 20, 30, 45, 60, 90].filter((h, i, a) => i < 2 || a[i - 1] < raceMin);
+    const pts = track.ms.filter((_, i) => i % 3 === 0).map((m) => [m.x / 1000, m.y / 1000] as [number, number]);
+    // con su propio generador: mirar la previsión no puede cambiar la carrera
+    const fc = forecast(w, team.meteo, new Rng(Math.floor(sess.wall) + 11), 30, HZ, pts);
+    const lapAt = (min: number) => Math.min(sess.laps, Math.max(1, Math.round((min * 60) / track.refLap) + 1));
+    const water = sess.avgWater(), rainNow = sess.rainOnTrack();
+    const state = water > WET.iw ? ["Muy mojada", "W", "wet2"] : water > WET.si ? ["Mojada", "I", "wet1"] : water > 0.03 ? ["Húmeda", "", "damp"] : ["Seca", "", "dry"];
+    const peak = fc.prob.reduce((k, p, i) => (p > fc.prob[k] ? i : k), 0);
+    const dryFrom = fc.prob.findIndex((p) => p < 0.3);
+    const outlook = fc.prob[peak] < 0.12 ? "Sin lluvia a la vista"
+      : fc.prob[0] >= 0.5 ? (dryFrom > 0 && lapAt(HZ[dryFrom]) < sess.laps * 0.9 ? `Debería dejar de llover hacia la vuelta ${lapAt(HZ[dryFrom])}` : "Lluvia casi toda la carrera, si nada cambia")
+      : `Puede llover hacia la vuelta ${lapAt(HZ[peak])} (${Math.round(fc.prob[peak] * 100)} %)`;
+    const wind = windNow(w);
+    const wxHtml = `<div class="pr-wx">
+      <button class="pr-mini" id="preradar" title="Abrir el radar meteorológico"><canvas></canvas><span>Radar ›</span></button>
+      <div class="pr-wxd">
+        <div class="pr-st"><b class="pr-pill ${state[2]}">${state[0]}</b>${water > 0.03 ? `<span>${water.toFixed(2)} mm de agua</span>` : ""}${rainNow > 0.1 ? `<span>llueve ${rainNow.toFixed(1)} mm/h</span>` : ""}</div>
+        <div class="pr-nums"><span><small>Asfalto</small>${w.trackT.toFixed(0)}°</span><span><small>Aire</small>${w.airT.toFixed(0)}°</span><span><small>Viento</small>${wind.speed.toFixed(0)} km/h ${dirName(wind.dir)}</span></div>
+        <div class="pr-out">${outlook}</div>
+        <div class="pr-fc" title="Probabilidad de lluvia en algún punto del circuito, según tu meteorólogo">${HZ.map((h, i) => `<div><b>${Math.round(fc.prob[i] * 100)}</b><i><i style="height:${Math.max(4, fc.prob[i] * 100)}%;opacity:${0.45 + Math.min(0.55, fc.p50[i] / 6)}"></i></i><span>${h === 0 ? "ya" : `+${h}′`}</span><span class="dim">v${lapAt(h)}</span></div>`).join("")}</div>
+      </div>
+    </div>`;
+
+    // ---- estrategia: cada plan como una barra con sus tandas a escala
+    const planBar = (stints: { c: Compound; endLap: number }[]) => {
+      let from = 0;
+      const segs = stints.map((x) => {
+        const n = x.endLap - from;
+        const seg = `<i style="flex:${n};--tc:${COMPOUNDS[x.c].color}"><b>${x.c}</b><span>${n} v</span></i>`;
+        from = x.endLap;
+        return seg;
+      }).join("");
+      const marks = stints.slice(0, -1).map((x) => `<span style="left:${(x.endLap / sess.laps) * 100}%">v${x.endLap}</span>`).join("");
+      return `<div class="pr-bar">${segs}</div><div class="pr-ax">${marks}</div>`;
+    };
+    const riskOf = (x: number) => (x < 4 ? ["bajo", "ok"] : x < 9 ? ["medio", "mid"] : ["alto", "bad"]);
+    const planCard = (c: Car, i: number) => {
+      const opts = plansOf.get(c.id) ?? [];
+      const sel = opts.findIndex((o) => sigOf(o.plan) === sigOf(c.plan));
+      const cards = opts.map((o, j) => {
+        const [rw, rc] = riskOf(o.ifWorse);
+        return `<button data-plan="${j}" class="pr-plan${j === sel ? " on" : ""}">
+          <div class="pr-ph"><b>${o.stops} ${o.stops === 1 ? "parada" : "paradas"}</b><span class="${o.delta < 0.05 ? "best" : ""}">${o.delta < 0.05 ? "la más rápida" : `+${o.delta.toFixed(1)} s`}</span></div>
+          ${planBar(o.plan.stints)}
+          <div class="pr-risk ${rc}" title="Lo que perdería este plan si los neumáticos se gastan un 15 % más de lo que cree el equipo">Riesgo si gastan más: <b>${rw}</b> · +${o.ifWorse.toFixed(1)} s</div>
+        </button>`;
+      }).join("");
+      // con un neumático de salida que no es el de ningún plan, el equipo rehace el plan: se ve aquí
+      const own = sel < 0 && c.plan.stints.length ? `<div class="pr-plan on own"><div class="pr-ph"><b>${c.plan.stints.length - 1} ${c.plan.stints.length === 2 ? "parada" : "paradas"}</b><span>el plan del equipo con el neumático montado</span></div>${planBar(c.plan.stints)}</div>` : "";
+      return `<div class="pr-plans" data-plans="${i}">${own}${cards}</div>`;
+    };
+
+    // ---- neumático de salida y combustible
+    const FUEL: [number, string, string][] = [
+      [-1.2, "Muy justo", "Lo más ligero al salir, pero habrá que levantar el pie en las últimas vueltas."],
+      [-0.5, "Justo", "Algo más ligero. Con un coche de seguridad (se gasta la mitad) suele llegar sin ahorrar."],
+      [0, "Exacto", "Llega a ritmo normal. Si atacas o usas mucho motor, no sobra nada."],
+      [0.6, "Con margen", "Más seguro para atacar y defender; pesa algo más al principio."],
+    ];
+    const wetStart = (c: Car) => {
+      const sw = sess.startWater(c);
+      if (sw <= WET.si) return "";
+      const rc: Compound = sw > WET.iw * 1.05 ? "W" : "I";
+      const has = c.tyres?.c === rc;
+      const set = has ? undefined : c.e.sets.filter((s) => s.c === rc && !s.returned && !s.punctured).sort((a, b) => setWear(a) - setWear(b))[0];
+      return `<div class="pr-wet">${tyreHtml(rc, true)}<div class="grow"><b>Salida en mojado</b><div class="small">Con ${sw.toFixed(2)} mm previstos al empezar, el equipo recomienda ${COMPOUNDS[rc].name.toLowerCase()}s. Las estrategias de abajo son para cuando se seque.</div></div>${set ? `<button data-wet="${set.id}">Montar</button>` : has ? `<span class="small green">Montados</span>` : ""}</div>`;
+    };
+    const driverHtml = (c: Car, i: number) => {
+      const fm = sess.fuelMargin(c);
+      const fsel = FUEL.find(([v]) => Math.abs(fm - v) < 0.05);
+      return `<div class="pr-drv">
+        ${wetStart(c)}
+        <h2>Estrategia <span class="dim small">· toca una para elegirla</span></h2>
+        ${planCard(c, i)}
+        <h2>Neumático de salida <span class="dim small">· el % es la goma que queda</span></h2>
+        <div data-start="${i}">${setButtons(c, () => true, c.tyres?.id)}</div>
+        <h2>Combustible <span class="dim small">· ${c.fuel.toFixed(0)} kg</span></h2>
+        <div class="seg" data-fuel="${i}">${FUEL.map(([v, n]) => `<button data-v="${v}" class="${fsel?.[0] === v ? "on" : ""}">${n}</button>`).join("")}</div>
+        <div class="small dim" style="margin-top:-4px">${fsel ? fsel[2] : ""}</div>
+      </div>`;
+    };
+    const tabHtml = (c: Car, i: number) => {
+      const stops = Math.max(0, c.plan.stints.length - 1);
+      return `<button data-drv="${i}" class="${i === cur ? "on" : ""}"><span class="pr-tp">P${grid.indexOf(c) + 1}</span><b>${esc(c.d.abrev)}</b>${c.tyres ? tyreHtml(c.tyres.c) : ""}<span class="dim">${stops} ${stops === 1 ? "parada" : "paradas"}</span></button>`;
+    };
+    const html = () => `<div class="row"><b class="up grow">Parrilla · ${SESSION_NAMES[kind]} · ${sess.laps} vueltas</b><button id="predata" title="Lo que saben tus ingenieros, tandas largas y juegos">Datos</button></div>
+      ${wxHtml}
+      <div class="small dim" style="margin:6px 0 4px">${kind === "RACE" ? "En seco hay que usar dos compuestos distintos. " : "Sin parada obligatoria. "}Sin repostaje: el combustible que cargues es el que hay.</div>
+      ${sess.flag === "sc" ? `<div class="small yellow" style="margin-top:4px">🟨 Salida detrás del coche de seguridad: hay demasiada agua (${water.toFixed(1)} mm). Sigue en pista hasta que se pueda correr.</div>` : ""}
+      ${me.length > 1 ? `<div class="pr-tabs">${me.map(tabHtml).join("")}</div>` : `<div class="pr-tabs one">${tabHtml(me[0], 0)}</div>`}
+      ${driverHtml(me[cur], cur)}
       <details class="fold"><summary>Parrilla completa · ${grid.length} coches</summary>
         <table class="tv">${grid.map((c, i) => `<tr class="${c.player ? "me" : ""}"><td><span class="pos">${i + 1}</span></td><td><span class="teamdot" style="background:${c.team.color}"></span>${esc(c.d.nombre)}</td><td>${c.player && c.tyres ? tyreHtml(c.tyres.c) : ""}</td></tr>`).join("")}</table>
         <div class="small dim" style="padding:4px 2px">Con qué neumático sale cada rival no se sabe hasta que se apagan los semáforos.</div>
       </details>`;
+
+    /** Radar en pequeño: la lluvia de ahora alrededor del circuito, con el trazado y el viento. */
+    const drawMini = () => {
+      const cv = el.querySelector<HTMLCanvasElement>("#preradar canvas");
+      if (!cv) return;
+      let minx = 1e9, maxx = -1e9, miny = 1e9, maxy = -1e9;
+      for (let i = 0; i < track.xs.length; i++) { minx = Math.min(minx, track.xs[i]); maxx = Math.max(maxx, track.xs[i]); miny = Math.min(miny, track.ys[i]); maxy = Math.max(maxy, track.ys[i]); }
+      const cx = (minx + maxx) / 2000, cy = (miny + maxy) / 2000;
+      const R = Math.max(8, (Math.max(maxx - minx, maxy - miny) / 2000) * 3);
+      const S = 96;
+      const now: RadarFrame = { clock: w.clock, cells: w.cells, drizzle: w.drizzle };
+      const src = document.createElement("canvas");
+      src.width = S; src.height = S;
+      src.getContext("2d")!.putImageData(colorize(renderField(now, cx, cy, R, S), S, S, terrain(cx, cy, R, S)), 0, 0);
+      const dpr = window.devicePixelRatio || 1;
+      const Wp = Math.round(cv.clientWidth * dpr) || S;
+      cv.width = Wp; cv.height = Wp;
+      const g = cv.getContext("2d")!;
+      g.imageSmoothingEnabled = true;
+      g.drawImage(src, 0, 0, Wp, Wp);
+      const k = Wp / (2 * R);
+      const px = (x: number) => Wp / 2 + (x - cx) * k, py = (y: number) => Wp / 2 - (y - cy) * k;
+      g.lineJoin = "round";
+      for (const [col, lw] of [["rgba(0,0,0,.8)", 3.5], ["#fff", 1.6]] as const) {
+        g.strokeStyle = col; g.lineWidth = lw * dpr; g.beginPath();
+        for (let i = 0; i < track.xs.length; i += 4) { const x = px(track.xs[i] / 1000), y = py(track.ys[i] / 1000); if (i) g.lineTo(x, y); else g.moveTo(x, y); }
+        g.closePath(); g.stroke();
+      }
+      // flecha del viento en altura (hacia dónde se mueven los chubascos)
+      const ax = Wp - 14 * dpr, ay = 14 * dpr, L = 9 * dpr, ux = Math.cos(w.windDir), uy = -Math.sin(w.windDir);
+      g.strokeStyle = "#fff"; g.fillStyle = "#fff"; g.lineWidth = 2 * dpr;
+      g.beginPath(); g.moveTo(ax - ux * L, ay - uy * L); g.lineTo(ax + ux * L, ay + uy * L); g.stroke();
+      g.beginPath(); g.moveTo(ax + ux * (L + 3 * dpr), ay + uy * (L + 3 * dpr)); g.lineTo(ax + ux * L - uy * 4 * dpr, ay + uy * L + ux * 4 * dpr); g.lineTo(ax + ux * L + uy * 4 * dpr, ay + uy * L - ux * 4 * dpr); g.closePath(); g.fill();
+      g.font = `700 ${9 * dpr}px "Titillium Web", sans-serif`; g.fillStyle = "rgba(255,255,255,.8)";
+      g.fillText(`${Math.round(R)} km`, 4 * dpr, 12 * dpr);
+    };
+
     sheetOpen = true;
     // obligatoria: no se cierra tocando fuera ni con «atrás» (antes se podía cerrar sin dar la salida
     // y la carrera se quedaba muerta). La salida está siempre a la vista, en el pie.
@@ -2899,25 +3023,30 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       el.querySelectorAll<HTMLDetailsElement>("#pre details").forEach((d, i) => { d.open = !!opened[i]; });
       wire();
     };
+    // las hojas que se abren encima (radar, datos) no cierran esta
+    const reopen = () => { sheetOpen = true; };
     const wire = () => {
-      el.querySelectorAll<HTMLElement>("[data-plans]").forEach((box) => box.querySelectorAll<HTMLButtonElement>("[data-plan]").forEach((b) => (b.onclick = () => {
-        const c = me[Number(box.dataset.plans)];
+      const c = me[cur];
+      el.querySelectorAll<HTMLButtonElement>("[data-drv]").forEach((b) => (b.onclick = () => { cur = Number(b.dataset.drv); buzz(HAPTIC.tap); rerender(); }));
+      el.querySelectorAll<HTMLButtonElement>("[data-plan]").forEach((b) => (b.onclick = () => {
         const o = plansOf.get(c.id)![Number(b.dataset.plan)];
         // en seco, se sale con el neumático del plan elegido (montarlo recalcula el plan: va antes)
         const first = o.plan.stints[0];
         if (sess.startWater(c) <= WET.si && first.setId && c.tyres?.c !== first.c) sess.setStartTyre(c, first.setId);
         c.plan = { stints: o.plan.stints.map((x) => ({ ...x })), total: o.plan.total };
         rerender();
-      })));
-      el.querySelectorAll<HTMLElement>("[data-start]").forEach((box) => box.querySelectorAll<HTMLButtonElement>("[data-set]").forEach((b) => (b.onclick = () => {
-        sess.setStartTyre(me[Number(box.dataset.start)], b.dataset.set!);
+      }));
+      el.querySelectorAll<HTMLButtonElement>("[data-start] [data-set], [data-wet]").forEach((b) => (b.onclick = () => {
+        sess.setStartTyre(c, (b.dataset.set ?? b.dataset.wet)!);
         rerender();
-      })));
-      el.querySelectorAll<HTMLElement>("[data-fuel]").forEach((sg) => sg.querySelectorAll<HTMLButtonElement>("button").forEach((b) => (b.onclick = () => {
-        sess.setFuel(me[Number(sg.dataset.fuel)], Number(b.dataset.v));
+      }));
+      el.querySelectorAll<HTMLButtonElement>("[data-fuel] button").forEach((b) => (b.onclick = () => {
+        sess.setFuel(c, Number(b.dataset.v));
         rerender();
-      })));
-      el.querySelector<HTMLButtonElement>("#predata")!.onclick = () => dataSheet();
+      }));
+      el.querySelector<HTMLButtonElement>("#predata")!.onclick = () => dataSheet(reopen);
+      el.querySelector<HTMLButtonElement>("#preradar")!.onclick = () => weatherSheet(reopen);
+      drawMini();
     };
     wire();
     el.querySelector<HTMLButtonElement>("#lights")!.onclick = () => { unlockAudio(); close(); lightsOut(start); };
