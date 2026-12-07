@@ -1732,7 +1732,9 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     if (sess.inBreak > 0) { st = `Empieza en ${fmtClock(sess.inBreak)}`; }
     else if (sess.flag !== "green") { st = names[sess.flag]; cls = sess.flag === "red" ? "red" : "sc"; }
     else if (sess.chequered) { st = "Bandera a cuadros"; cls = "chq"; }
-    $("#lapc").innerHTML = `<span class="k">${k}</span><span class="v">${v}</span>${st ? `<span class="s ${cls}">${st}</span>` : ""}`;
+    // el contador se tiñe con la bandera: roja, o amarilla (coche de seguridad, VSC o amarilla en alguna zona)
+    const fl = sess.flag === "red" ? " fr" : sess.flag !== "green" || sess.yellows.some((y) => y.until > sess.t) ? " fy" : "";
+    $("#lapc").innerHTML = `<span class="k">${k}</span><span class="v${fl}">${v}</span>${st ? `<span class="s ${cls}">${st}</span>` : ""}`;
     const w = sess.weather;
     // noche, tarde o día según la hora local de la sesión (Singapur y Baréin, de noche)
     const luz = lightAt(w.clock), sessEl = document.getElementById("sess");
@@ -2235,19 +2237,36 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     let laps = 1;
     let setId: string | undefined;
     const water = sess.avgWater();
+    // ¿da tiempo? La última lanzada tiene que empezar antes de que el reloj llegue a cero
+    const wetChain = water > WET.si * 0.5;
+    const lap = isFinite(c.best) ? c.best : sess.lapRefRace;
+    const out = lap * 1.25, cool = wetChain ? 0 : lap * 1.25;
+    /** Margen (s) con que empezaría la última de n lanzadas; negativo: no da tiempo. */
+    const fits = (n: number) => sess.remaining() - (out + (n - 1) * (lap + cool));
+    const fitText = (n: number) => {
+      const m = fits(n);
+      const plan = n === 1 ? "salida y lanzada" : wetChain ? `salida y ${n} lanzadas seguidas` : `salida, ${n} lanzadas y ${n - 1} de enfriamiento`;
+      if (m < 0) return `<span class="redt">✗ No da tiempo (${plan}): la última lanzada empezaría con la bandera ya fuera.</span>`;
+      if (m < lap * 0.15) return `<span class="yellow">⚠ Muy justo (${plan}): abriría la última lanzada con ${Math.round(m)} s de margen.</span>`;
+      return `<span class="green">✓ Da tiempo (${plan}): ${fmtClock(m)} de margen para abrir la última lanzada.</span>`;
+    };
     open(`<b class="up">${esc(c.d.nombre)} · ${part.name}</b>
       <div class="small dim">${part.compound ? `Obligatorio: ${COMPOUNDS[part.compound].name.toLowerCase()} (salvo en mojado). ` : ""}Agua en pista ${water.toFixed(2)} mm. Quedan ${fmtClock(sess.remaining())}.</div>
       ${setButtons(c, (s) => !part.compound || water > WET.si || s.c === part.compound)}
-      <h2>Vueltas lanzadas</h2><div class="seg" id="laps">${[1, 2, 3].map((n) => `<button data-n="${n}" class="${n === laps ? "on" : ""}">${n}</button>`).join("")}</div>
+      <h2>Vueltas lanzadas <span class="dim small" style="text-transform:none">· ${wetChain ? "en mojado se encadenan" : "con una de enfriamiento entre medias"}</span></h2><div class="seg" id="laps">${[1, 2, 3].map((n) => `<button data-n="${n}" class="${n === laps ? "on" : ""}">${n}${fits(n) < 0 ? " ✗" : ""}</button>`).join("")}</div>
+      <div class="small" id="lapsinfo" style="margin:4px 0 8px">${fitText(laps)}</div>
       <div class="btnrow" style="padding:0"><button data-close>Cancelar</button><button class="red" id="go" disabled>Salir ahora</button></div>`, (el, close) => {
       el.querySelectorAll<HTMLButtonElement>("[data-set]").forEach((b) => (b.onclick = () => {
         setId = b.dataset.set; el.querySelectorAll("[data-set]").forEach((x) => x.classList.toggle("on", x === b));
         el.querySelector<HTMLButtonElement>("#go")!.disabled = false;
       }));
-      el.querySelectorAll<HTMLButtonElement>("#laps button").forEach((b) => (b.onclick = () => { laps = Number(b.dataset.n); el.querySelectorAll("#laps button").forEach((x) => x.classList.toggle("on", x === b)); }));
+      el.querySelectorAll<HTMLButtonElement>("#laps button").forEach((b) => (b.onclick = () => {
+        laps = Number(b.dataset.n); el.querySelectorAll("#laps button").forEach((x) => x.classList.toggle("on", x === b));
+        el.querySelector("#lapsinfo")!.innerHTML = fitText(laps);
+      }));
       el.querySelector<HTMLButtonElement>("#go")!.onclick = () => {
         c.auto = false;
-        const ok = sess.startRun(c, { kind: "quali", setId: setId!, pushLaps: laps, fuel: 10 + laps * 2 * sess.fuelPerLap });
+        const ok = sess.startRun(c, { kind: "quali", setId: setId!, pushLaps: laps, fuel: 10 + laps * 2 * sess.fuelPerLap, cool: true });
         showToast(ok ? `📻 ${c.d.abrev} sale a pista.` : "No puede salir ahora.", 2500);
         close();
       };
