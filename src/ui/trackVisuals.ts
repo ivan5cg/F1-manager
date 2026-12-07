@@ -128,6 +128,10 @@ export interface TrackVisualProfile {
   gravelZones?: readonly (readonly [number, number])[];
   /** Tramos [s0, s1] con tira estrecha de grava FIA (~2,5 m) pegada al piano exterior delante del asfalto pintado (p. ej. T9-T10 en Spielberg 2024-2026). */
   gravelStrips?: readonly (readonly [number, number])[];
+  /** Zonas explícitas de escapatoria [s0, s1, lado (-1 izq, 0 ambos, +1 der), ancho m] para chicanas o zonas donde la curvatura suavizada se cancela (p. ej. T1-T2 Melbourne). */
+  runoffZones?: readonly (readonly [number, number, -1 | 0 | 1, number])[];
+  /** Metros extra de carril visual de entrada al pit-lane antes de boxes.entrada (solo 3D, sin tocar la simulación). */
+  pitEntryLead?: number;
 }
 
 export const DEFAULT_TRACK_VISUAL: TrackVisualProfile = {
@@ -143,13 +147,25 @@ export const DEFAULT_TRACK_VISUAL: TrackVisualProfile = {
 export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
   // ---- Oceanía y Asia ----
   melbourne: {
+    gradas: "temporal",
     biome: "tropical",
-    kerbs: [0x197b3c, 0xdeddd8],
-    runoff: { mode: "grava", color: 0xc4b18a },
-    asphaltColor: 0x575e68, // asfalto semiurbano parque Albert Park
-    adBrands: [2, 4, 0, 1, 6, 12, 3, 14, 2, 11, 8, 15, 0, 4, 7, 1],
-    bridges: [{ s: 1635, brand: 2 }, { s: 2935, brand: 4 }],
-    forestCorridors: [[720, 1620], [2480, 3680]],
+    kerbs: [0x147a3d, 0xebc026], // verde y amarillo oro icónicos de Albert Park
+    runoff: { mode: "asfalto", color: 0x5c1d2b, accent: 0x166838, pattern: 0 }, // escapatoria pintada granate (T1-T2) + borde verde
+    gravelZones: [[970, 1140], [1780, 1930], [4020, 4190]], // trampas de grava reales en T3, T6 y T11
+    runoffZones: [
+      [295, 445, -1, 16], // Exterior de T1-T2 (gran escapatoria pintada granate)
+      [350, 465,  1, 10], // Interior de T2 (zona pintada granate de la chicana)
+      [1000, 1130, -1, 18], // Trampa de grava T3
+      [1790, 1915, -1, 14], // Trampa de grava T6
+      [2960, 3250, -1, 8],  // Exterior rápida T9-T10
+      [4035, 4175, -1, 16], // Trampa de grava T11
+      [4540, 4760, -1, 10], // Exterior T13-T14
+    ],
+    pitEntryLead: 85, // abre el carril visual de entrada a boxes justo a la salida de T14
+    asphaltColor: 0x535a64, // asfalto semiurbano parque Albert Park
+    adBrands: [5, 1, 4, 12, 9, 5, 1, 4, 15, 12, 4, 9, 5, 1, 15, 4], // Qatar Airways, Pirelli, Heineken, LVMH, MSC, F1
+    bridges: [{ s: 1635, brand: 4 }, { s: 2880, brand: 4 }, { s: 4460, brand: 5 }],
+    forestCorridors: [[480, 1020], [1260, 1780], [3340, 4050]], // túneles de eucaliptos en T2-T3, T4-T6 y bajada a T11
   },
   shanghai: {
     gradas: "moderna",

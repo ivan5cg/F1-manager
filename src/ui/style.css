@@ -1267,9 +1267,16 @@ html[data-tema] .camb.on, html[data-tema] .m3b.on, html[data-tema] .bigb.on { ba
 .main.mapbig .flyov, .main.mapbig .tvg { top: auto; bottom: 46px; }
 .main.mapbig .perf3 { top: auto; bottom: 4px; left: 4px; max-width: calc(100% - 175px); }
 
+/* minimapa muy pequeño en vista a bordo (posición del piloto en el circuito) */
+.obmini[hidden] { display: none; }
+.obmini { position: absolute; right: 6px; bottom: 6px; width: 84px; height: 62px; padding: 4px; z-index: 3; pointer-events: none; background: rgba(10, 12, 16, .58); border: 1px solid rgba(255, 255, 255, .16); border-radius: 4px; backdrop-filter: blur(3px); box-shadow: 0 2px 10px rgba(0, 0, 0, .45); }
+.obmini svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.main.mapbig .obmini { bottom: 46px; }
+@media (max-width: 520px) { .obmini { width: 72px; height: 54px; padding: 3px; } }
+
 /* toque limpio en el modo ampliado: oculta todo el HUD flotante sin estorbar la imagen */
 .mapbox .drvchips, .mapbox .selchip, .mapbox .perf3, .mapbox .camb, .mapbox .m3b, .mapbox .bigb,
-.mapbox .repb, .mapbox .campop, .mapbox .flyov, .mapbox .tvg, .mapbox .lbl3d, .mapbox .bighud {
+.mapbox .repb, .mapbox .campop, .mapbox .flyov, .mapbox .tvg, .mapbox .lbl3d, .mapbox .bighud, .mapbox .obmini {
   transition: opacity .18s ease;
 }
 .main.mapbig .mapbox.hudclean .drvchips,
@@ -1284,7 +1291,8 @@ html[data-tema] .camb.on, html[data-tema] .m3b.on, html[data-tema] .bigb.on { ba
 .main.mapbig .mapbox.hudclean .tvg,
 .main.mapbig .mapbox.hudclean .lbl3d,
 .main.mapbig .mapbox.hudclean .lbl3,
-.main.mapbig .mapbox.hudclean .bighud {
+.main.mapbig .mapbox.hudclean .bighud,
+.main.mapbig .mapbox.hudclean .obmini {
   opacity: 0;
   pointer-events: none;
 }
