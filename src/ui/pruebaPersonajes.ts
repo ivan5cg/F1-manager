@@ -1,7 +1,7 @@
 // @ts-nocheck (three no incluye declaraciones .d.ts en este proyecto)
-// Prueba lado a lado de los personajes (P2 de PLAN-PERSONAJES.md, personajes.html): cada rol del paddock con los
-// cuerpos de ahora junto a su equivalente vestido de los paquetes modulares de Quaternius, en una fila y cara a cara a
-// la altura de los ojos. Los .gltf originales están en /prueba-personajes/ (no se suben al repo), así que esta página
+// Prueba lado a lado de los personajes (P2-P6 de PLAN-PERSONAJES.md, personajes.html): cada rol del paddock tal como
+// lo monta el juego (izquierda; desde P6, ya con la ropa modular y sus accesorios) junto a su versión P3/P4 montada
+// aquí o al original del paquete, en una fila y cara a cara a la altura de los ojos. Los .gltf originales están en /prueba-personajes/ (no se suben al repo), así que esta página
 // solo funciona con `npm run dev`. No forma parte del juego ni de la compilación.
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -75,6 +75,7 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 document.body.prepend(renderer.domElement);
 
 const scene = new THREE.Scene();
+(window as any).__escenaPrueba = scene; // para inspeccionar desde la consola (página de prueba)
 scene.background = new THREE.Color(0xa9c3de);
 scene.add(new THREE.HemisphereLight(0xddeeff, 0x3b3d42, 0.95));
 const sol = new THREE.DirectionalLight(0xfff8ec, 1.75);
@@ -327,7 +328,7 @@ function vista(m: "fila" | "cara" | "var" | "anim") {
     const x = xPar(par);
     camera.position.set(x + 1.6, 1.25, 3.6);
     controles.target.set(x, 0.85, 0);
-    $("par").innerHTML = `<b>${ETIQUETA_ROL[TODOS_LOS_ROLES[par]]}</b> · ${clipActual ?? "parado"}<br>izq.: ahora · dcha.: nuevo`;
+    $("par").innerHTML = `<b>${ETIQUETA_ROL[TODOS_LOS_ROLES[par]]}</b> · ${clipActual ?? "parado"}<br>izq.: juego · dcha.: nuevo`;
     controles.update();
     return;
   }
@@ -350,7 +351,7 @@ function vista(m: "fila" | "cara" | "var" | "anim") {
     controles.target.set(x, 1.45, 0);
     const rol = TODOS_LOS_ROLES[par];
     const piezas = atuendoPara(opcionesRol(par, 0)).piezas.join(" + ");
-    $("par").innerHTML = `<b>${ETIQUETA_ROL[rol]}</b><br>izq.: ahora · dcha.: ${verP3 ? piezas : POR_ROL[rol].nombre}<br>detrás: 3 variantes`;
+    $("par").innerHTML = `<b>${ETIQUETA_ROL[rol]}</b><br>izq.: juego · dcha.: ${verP3 ? piezas : POR_ROL[rol].nombre}<br>detrás: 3 variantes`;
   }
   controles.update();
 }
@@ -421,7 +422,7 @@ function medirCoste() {
   });
   const a = media(actuales.slice(0, TODOS_LOS_ROLES.length).map((p) => coste(p.grupo)));
   const n = media((verP3 ? modulares : nuevos).slice(0, TODOS_LOS_ROLES.length).map((p) => coste(p.raiz)));
-  textoCoste = `\npor persona · ahora: ${a.llamadas.toFixed(1)} llamadas, ${(a.tris / 1000).toFixed(1)} k tri` +
+  textoCoste = `\npor persona · juego: ${a.llamadas.toFixed(1)} llamadas, ${(a.tris / 1000).toFixed(1)} k tri` +
     ` · nuevos: ${n.llamadas.toFixed(1)} llamadas, ${(n.tris / 1000).toFixed(1)} k tri`;
 }
 

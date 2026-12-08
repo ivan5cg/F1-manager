@@ -2,7 +2,7 @@
 
 Sustituir los personajes del paddock (cuerpos base desnudos con la ropa pintada encima) por personajes que **ya vienen vestidos**. Con la primera persona (J2 de `docs/archivo/PLAN-PADDOCK-JUGABILIDAD.md`) los NPC se ven a la altura de los ojos y sus fallos saltan a la vista.
 
-Estado: **P1 a P5 hechos** (8-12-2026). Estilo elegido: los paquetes modulares de Quaternius, que el jugador da por buenos. Los modelos están preparados con paleta, normales suaves y Draco, y se pintan con 1 llamada de dibujo por persona. Cada oficio tiene ya su ropa (`src/paddock/atuendos.ts`), y los 13 clips del juego están pasados al esqueleto nuevo. Siguiente: P6 (meterlos en el juego).
+Estado: **P1 a P6 hechos** (8-12-2026). Estilo elegido: los paquetes modulares de Quaternius, que el jugador da por buenos. Los modelos están preparados con paleta, normales suaves y Draco, y se pintan con 1 llamada de dibujo por persona. Cada oficio tiene ya su ropa (`src/paddock/atuendos.ts`), y los 13 clips del juego están pasados al esqueleto nuevo. Desde P6 el juego ya usa los personajes vestidos. Falta medirlo en el móvil (q2, 40 personas).
 
 ---
 
@@ -149,6 +149,33 @@ Cómo funciona:
 **Revisado en `personajes.html`** (botón «Clip», encuadre de cuerpo entero con la pareja): los 13 clips salen con la misma postura que los personajes de ahora, en hombre y en mujer, y la altura al sentarse coincide. Las diferencias en las capturas son de fase (los dos no arrancan a la vez). `tests/paddock-atuendos.test.ts` comprueba que los dos `.glb` traen los 13 clips.
 
 **Pendiente para P6**: las sillas de los interiores se colocaron para el esqueleto viejo. Hay que verlas con los nuevos a la escala del juego. Los dedos quedan rectos, como en la T, porque los clips viejos no los mueven. Si se notan, se pueden curvar un poco en la postura de reposo.
+
+## P6 · En el juego (hecho, 8-12-2026)
+
+`src/paddock/personajes.ts` usa ya los personajes vestidos en todo el paddock: plaza, interiores, gala y mercado de fuera de temporada, porque todos pasan por `GestorPersonajes`.
+
+- **Carga**: `cargarRecursosPersonajes()` lee `ropa.json` y los dos `ropa_<sexo>.glb` (1,3 MB en total, frente a los 1,7 MB que cargaban cuerpos, peinados y animaciones).
+- **Montaje** (`construirModelo`): `atuendoPara()` elige piezas y colores, se clona la escena del sexo y se funden las 4 piezas en una geometría compartida por combinación (caché de módulo `geoFundidas`, con la esfera de recorte un 25 % más holgada). Se pinta con una paleta de 128x1 por combinación de colores (`materialRopa`, con caché). Las mujeres se escalan al 95 % (en el paquete miden lo mismo que los hombres) y la complexión de los jefes se aplica encima.
+- **Pelo**: viene en la cabeza, así que se quitan los peinados y la barba sueltos. El color de la ficha solo cuenta en jefes y en el avatar; los figurantes usan el del atuendo, con canas solo de vez en cuando (~14 %, comprobado con 400 periodistas).
+- **Accesorios**: cuelgan de `Head`, `Chest` y `WristR` del esqueleto nuevo. `GLTFLoader` quita el punto de los nombres de nodo, así que «Wrist.R» se busca como `WristR`. La gorra, los auriculares y los dos tipos de gafas se rehicieron a la medida de las cabezas nuevas, que son más grandes (coronilla a 0,24-0,29 m del hueso, ojos a 0,11 m, cara a 0,12-0,13 m por delante). El pase, la cámara y el micrófono valen tal cual.
+- **Primera persona**: la cabeza del avatar se oculta encogiendo el hueso `Head`.
+- **Respaldo**: el procedural de cajas, mientras carga o en Node, no cambia.
+- **Retirados**: `cuerpo_hombre.glb`, `cuerpo_mujer.glb`, `pelos.glb` y `manifest.json`. `animaciones.glb` se queda como fuente de los clips para `prepara_personajes_modulares.py`, y `prepara_personajes.py` queda como histórico.
+
+**Comprobado en el PC**:
+
+- Avatar en primera y tercera persona.
+- Muestra de roles con sus accesorios: gorra en pilotos, auriculares en ingenieros y mecánicos, gafas, pase, cámara y micrófono.
+- Sala de prensa: los periodistas se sientan bien en sus sillas, sin atravesarlas, y los pilotos están en la mesa.
+- `personajes.html`: los personajes del juego salen a **2,2 llamadas de dibujo y 6.500 triángulos por persona**, accesorios incluidos, frente a 2,6 llamadas y 16.300 triángulos de los anteriores.
+
+**Sin comprobar**: los FPS en el móvil (q0, q1 y q2 con 40 personas); el panel de vista previa del PC está en segundo plano y no da FPS fiables. Tampoco la gala ni el mercado de fuera de temporada, aunque usan el mismo código.
+
+**Ideas si hace falta** después de probarlo en el móvil:
+
+- curvar un poco los dedos en reposo (los clips no los mueven);
+- subdividir solo la cabeza si se ve demasiado *low poly*;
+- un LOD con menos triángulos para los que están lejos.
 
 ## Pasos (cuando estén los ficheros)
 

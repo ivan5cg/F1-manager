@@ -27,39 +27,29 @@ describe("Bloque 2 · Personajes y animaciones CC0 del paddock", () => {
     assert.match(txt, /Quaternius/);
   });
 
-  it("manifest.json y los 4 .glb de personajes existen con hashes válidos y 1 solo primitivo por cuerpo", () => {
-    const manPath = path.join(DIR_PERS, "manifest.json");
-    assert.ok(fs.existsSync(manPath), "Falta manifest.json de personajes");
-    const man = JSON.parse(fs.readFileSync(manPath, "utf8"));
+  it("ropa.json y los 2 .glb de ropa existen con hashes válidos, esqueleto de 62 huesos y los clips esenciales", () => {
+    // P6 de PLAN-PERSONAJES.md: personajes vestidos de los paquetes modulares (antes: manifest.json y 4 .glb)
+    const ropaPath = path.join(DIR_PERS, "ropa.json");
+    assert.ok(fs.existsSync(ropaPath), "Falta ropa.json de personajes");
+    const ropa = JSON.parse(fs.readFileSync(ropaPath, "utf8"));
 
-    const entradas = [
-      man.cuerpos.hombre,
-      man.cuerpos.mujer,
-      man.pelos,
-      man.animaciones,
-    ];
-    for (const e of entradas) {
+    for (const sexo of ["hombre", "mujer"]) {
+      const e = ropa[sexo];
       const fpath = path.join(DIR_PERS, e.glb);
       assert.ok(fs.existsSync(fpath), `Falta ${e.glb}`);
       const buf = fs.readFileSync(fpath);
       assert.equal(buf.subarray(0, 4).toString("ascii"), "glTF", `${e.glb} no es un GLB válido`);
       const sha = crypto.createHash("sha256").update(buf).digest("hex").slice(0, 12);
       assert.equal(e.hash, sha, `Hash desactualizado en ${e.glb}`);
+      assert.equal(e.huesos, 62, `${sexo}: esqueleto de ${e.huesos} huesos`);
+      for (const parte of ["Head", "Body", "Legs", "Feet"])
+        assert.ok(e.piezas.some((p: { parte: string }) => p.parte === parte), `${sexo}: no hay piezas ${parte}`);
+      for (const req of ["parado", "andar", "hablar", "sentado", "mecanico", "celebrar"]) {
+        assert.ok(e.clips.includes(req), `${sexo}: falta el clip esencial '${req}'`);
+      }
     }
-
-    // Cada cuerpo es un único SkinnedMesh (1 primitivo = 1 draw call) con 23 huesos canónicos
-    assert.equal(man.cuerpos.hombre.primitivos, 1);
-    assert.equal(man.cuerpos.mujer.primitivos, 1);
-    assert.equal(man.cuerpos.hombre.huesos, 23);
-    assert.equal(man.cuerpos.mujer.huesos, 23);
-    assert.equal(man.cuerpos.hombre.zonas.length, 8);
-
-    // Al menos 12 animaciones compartidas incluyendo las esenciales del paddock
-    const clips = Object.keys(man.animaciones.clips);
-    assert.ok(clips.length >= 12, `Se esperaban >= 12 clips, hay ${clips.length}`);
-    for (const req of ["parado", "andar", "hablar", "sentado", "mecanico", "celebrar"]) {
-      assert.ok(clips.includes(req), `Falta el clip esencial '${req}'`);
-    }
+    // animaciones.glb se conserva como fuente de los clips (scripts/prepara_personajes_modulares.py)
+    assert.ok(fs.existsSync(path.join(DIR_PERS, "animaciones.glb")), "Falta animaciones.glb");
   });
 
   it("el presupuesto total de public/assets/paddock/ no supera los 5 MB", () => {

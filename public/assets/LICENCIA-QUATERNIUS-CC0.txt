@@ -19,12 +19,10 @@ Paquetes originales (versión Standard gratuita, CC0):
   - Ultimate Modular Women Pack (carpeta Individual Characters/glTF)
     https://quaternius.com/packs/ultimatemodularwomen.html
 
-Archivos generados con scripts/prepara_personajes.py (en public/assets/paddock/personajes/):
-  - cuerpo_hombre.glb  <- Superhero_Male_FullBody.gltf (esqueleto canónico de 23 huesos y paleta UV de 8 zonas)
-  - cuerpo_mujer.glb   <- Superhero_Female_FullBody.gltf (esqueleto canónico de 23 huesos y paleta UV de 8 zonas)
-  - pelos.glb          <- Hair_SimpleParted, Hair_Buzzed, Hair_Long, Hair_Beard
+Archivo generado con scripts/prepara_personajes.py (en public/assets/paddock/personajes/), que se conserva como
+fuente de las animaciones de los personajes modulares:
   - animaciones.glb    <- AnimationLibrary_Godot_Standard.glb (14 clips compartidos para el paddock)
-  - manifest.json      <- Metadatos, versiones y hashes de los recursos anteriores
+  (cuerpo_hombre.glb, cuerpo_mujer.glb, pelos.glb y manifest.json se retiraron al pasar a los personajes vestidos)
 
 Archivos generados con scripts/prepara_personajes_modulares.py (en public/assets/paddock/personajes/):
   - ropa_hombre.glb    <- Adventurer, Beach, Casual_2, Casual_Hoodie, Farmer, Punk, Suit, Swat, Worker (piezas Head,

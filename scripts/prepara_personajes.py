@@ -2,6 +2,10 @@
 """
 Prepara los recursos 3D de personajes y animaciones del paddock (Bloque 2 de PLAN-PADDOCK-3D.md).
 
+HISTÓRICO: desde P6 de PLAN-PERSONAJES.md el juego usa los personajes vestidos de
+scripts/prepara_personajes_modulares.py (ropa_hombre.glb, ropa_mujer.glb). De lo que genera este script solo
+queda en el repo animaciones.glb, que es la fuente de los 13 clips que el script modular pasa al esqueleto nuevo.
+
 Lee los paquetes CC0 de Quaternius:
   - Universal Base Characters [Standard] (cuerpos base hombre/mujer y peinados)
   - Universal Animation Library [Standard] (animaciones compartidas)
