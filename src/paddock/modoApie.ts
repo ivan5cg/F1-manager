@@ -77,6 +77,87 @@ export function calcularCamaraAPie(
   };
 }
 
+// ------------------------------------------------------------------ J2 · Primera persona
+
+/** Vista del paddock: primera persona (por defecto), tercera persona detrás del avatar o desde arriba. */
+export type VistaPaddock = "primera" | "tercera" | "arriba";
+
+/** Altura de los ojos (m) y adelanto respecto al centro del avatar, para ver el torso y los pies al mirar abajo. */
+export const OJOS_ALTURA = 1.64;
+export const OJOS_ADELANTO = 0.14;
+/** Límites del cabeceo en primera persona (rad): negativo, mirar abajo. */
+export const PITCH_MIN = -1.3;
+export const PITCH_MAX = 0.6;
+/** Campo de visión vertical en primera persona (grados). En vertical se ve poco de lado: por eso es amplio. */
+export const FOV_PRIMERA = 76;
+
+/** Vector «adelante» en el suelo para un azimut de cámara (la cámara mira hacia -sin(az), -cos(az)). */
+export function adelanteDe(camAzimut: number): Punto2D {
+  return { x: -Math.sin(camAzimut), z: -Math.cos(camAzimut) };
+}
+
+/** Yaw del cuerpo del avatar que mira hacia donde mira la cámara. */
+export function yawDeAzimut(camAzimut: number): number {
+  const f = adelanteDe(camAzimut);
+  return Math.atan2(f.x, f.z);
+}
+
+/** Posición de los ojos y punto de mira en primera persona. */
+export function calcularCamaraPrimeraPersona(
+  avatar: Punto2D,
+  camAzimut: number,
+  pitch: number,
+): { pos: [number, number, number]; mira: [number, number, number] } {
+  const f = adelanteDe(camAzimut);
+  const pp = Math.max(PITCH_MIN, Math.min(PITCH_MAX, pitch));
+  const ex = avatar.x + f.x * OJOS_ADELANTO;
+  const ez = avatar.z + f.z * OJOS_ADELANTO;
+  const c = Math.cos(pp);
+  return {
+    pos: [ex, OJOS_ALTURA, ez],
+    mira: [ex + f.x * c * 4, OJOS_ALTURA + Math.sin(pp) * 4, ez + f.z * c * 4],
+  };
+}
+
+/** Algo con lo que se puede interactuar: una puerta, un objeto de un interior o una persona. */
+export interface CandidatoMirada {
+  pos: Punto2D;
+  /** Distancia máxima a la que se puede usar (m). */
+  alcance: number;
+}
+
+/** Ángulo máximo (rad) entre lo que miras y el objeto para elegirlo en primera persona. */
+export const ANGULO_MIRADA = 0.7;
+
+/**
+ * Elige el candidato que tienes delante: dentro de su alcance y, en primera persona, dentro del cono de
+ * la mirada (a menos de 1,2 m vale cualquiera). Puntúa la distancia penalizada por el ángulo.
+ * Devuelve el índice o -1. Sin `adelante` (tercera persona) elige solo por distancia.
+ */
+export function elegirObjetivoMirada(candidatos: CandidatoMirada[], origen: Punto2D, adelante?: Punto2D): number {
+  let mejor = -1;
+  let mejorPunt = Infinity;
+  for (let i = 0; i < candidatos.length; i++) {
+    const c = candidatos[i];
+    const dx = c.pos.x - origen.x;
+    const dz = c.pos.z - origen.z;
+    const d = Math.hypot(dx, dz);
+    if (d > c.alcance) continue;
+    let ang = 0;
+    if (adelante && d > 1.2) {
+      const cos = (dx * adelante.x + dz * adelante.z) / (d || 1);
+      ang = Math.acos(Math.max(-1, Math.min(1, cos)));
+      if (ang > ANGULO_MIRADA) continue;
+    }
+    const punt = d * (1 + ang * 2);
+    if (punt < mejorPunt) {
+      mejorPunt = punt;
+      mejor = i;
+    }
+  }
+  return mejor;
+}
+
 /** Crea el joystick virtual táctil (más WASD/flechas en escritorio) para el modo a pie. */
 export function crearJoystickVirtual(contenedor: HTMLElement): ControlJoystick {
   const wrap = document.createElement("div");

@@ -28,6 +28,12 @@ La gama de 2027 está hecha con suposiciones, a falta de la homologación. Cuand
 - [ ] **Intermedio cálido**: sus valores (óptima, desgaste, agarre con mucha agua) y qué circuitos lo llevan (hoy, donde la máxima media llega a 28 °C).
 - [ ] **Recalibrar `DESGASTE_2027`** con las paradas y las tandas reales de 2027 (hoy, objetivo de diseño: ~1,85 paradas). Con ellas, volver a poner en `scripts/realismo.ts` un rango de paradas medido.
 
+## Paddock · jugabilidad (`PLAN-PADDOCK-JUGABILIDAD.md`)
+
+Decisiones cerradas. J1 (encuentros que te abordan y rueda de prensa automática) J2 (primera persona) y J3 (viaje rápido y barra plegada) están hechos.
+- [ ] **J4** · Paddock compacto con tu equipo en el centro.
+- [ ] **J5 a J7** · Charlar con tu gente y espiar, mercado desde el paddock, patrocinadores y VIP.
+
 ## Opcional (no bloquea nada)
 
 - [ ] **Paddock · bloque 10** (`PLAN-PADDOCK-3D.md`, 💤 Más adelante): la fábrica entre carreras. Sin diseñar: antes hay que decidir qué es y qué se hace allí.

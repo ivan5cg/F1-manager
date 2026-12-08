@@ -160,7 +160,26 @@ export interface PersonajeInstancia {
   usaGlb: boolean;
   /** Si este NPC tiene un encuentro pendiente asignado (Bloque 5). */
   encuentroId?: string;
+  /** J1: el NPC viene a buscar al avatar (abordaje) y lo sigue hasta pararlo. */
+  persigue?: boolean;
+  /** Segundos hasta recalcular el camino hacia el avatar mientras lo persigue. */
+  repath?: number;
+  /** Velocidad que tenía antes de salir a buscar al avatar. */
+  velocidadPrevia?: number;
+  /** Está hablando con el avatar (diálogo abierto). */
+  charlando?: boolean;
 }
+
+/** J2: velocidad del avatar andando (m/s) y corriendo con el joystick al borde. */
+export const VEL_AVATAR = 4.5;
+export const VEL_AVATAR_CORRER = 7;
+/** J2: a partir de esta intensidad del joystick, el avatar corre. */
+const UMBRAL_CORRER = 0.92;
+
+/** J1: distancia a la que el NPC que te busca se queda parado delante del avatar. */
+const DIST_PARADA_ABORDAJE = 1.9;
+/** J1: velocidad del NPC que sale a buscarte (trote corto). */
+const VEL_ABORDAJE = 3.1;
 
 /** 8 colores de la paleta UV del cuerpo (en el orden exacto de scripts/prepara_personajes.py). */
 export interface PaletaCuerpo {
@@ -612,6 +631,8 @@ export class GestorPersonajes {
   private marcasExtra: THREE.Group | null = null;
   private vivo = true;
   private movDirectoFrame = false;
+  /** J2: primera persona: se oculta la cabeza del avatar (encogiendo su hueso) para no verla desde dentro. */
+  private cabezaAvatarOculta = false;
 
   constructor(
     rejilla: RejillaNav,
@@ -918,7 +939,7 @@ export class GestorPersonajes {
       posY: 0,
       yaw: this.rng() * Math.PI * 2,
       camino: [],
-      velocidad: optsCompletas.esJugador ? 3.6 : 1.65 + this.rng() * 0.55,
+      velocidad: optsCompletas.esJugador ? VEL_AVATAR : 1.65 + this.rng() * 0.55,
       espera: optsCompletas.esJugador ? 0 : this.rng() * 2.2,
       estado: "parado",
       rutinaEstado: "quedarse",
@@ -1035,7 +1056,9 @@ export class GestorPersonajes {
     const nxDir = dirX / len;
     const nzDir = dirZ / len;
     const mag = Math.min(1, Math.max(0, intensidad));
-    const vel = p.velocidad * (0.45 + 0.65 * mag);
+    const vel = mag >= UMBRAL_CORRER
+      ? Math.max(p.velocidad, VEL_AVATAR_CORRER)
+      : p.velocidad * (0.4 + 0.6 * (mag / UMBRAL_CORRER));
     const paso = vel * Math.min(0.1, Math.max(0, dt));
 
     // Al usar control directo se cancela el camino A* previo
@@ -1285,6 +1308,56 @@ export class GestorPersonajes {
     this.reproducirAnimacion(p, animacion, 1);
   }
 
+  /** J2: si la cabeza del avatar está oculta (primera persona). */
+  cabezaOculta(): boolean {
+    return this.cabezaAvatarOculta;
+  }
+
+  /** J2: oculta (o vuelve a mostrar) la cabeza del avatar, con su pelo, gorra y gafas. */
+  fijarCabezaAvatarOculta(oculta: boolean) {
+    this.cabezaAvatarOculta = oculta;
+    this.aplicarCabezaOculta(this.avatar);
+  }
+
+  private cacheCabeza: { modelo: unknown; hueso: THREE.Object3D | null; anillo: THREE.Object3D | null } | null = null;
+
+  /** Encoge el hueso de la cabeza y oculta el anillo de los pies en primera persona (tras cada paso de animación). */
+  private aplicarCabezaOculta(p: PersonajeInstancia) {
+    if (!this.cacheCabeza || this.cacheCabeza.modelo !== p.modelo) {
+      this.cacheCabeza = {
+        modelo: p.modelo,
+        hueso: p.modelo.getObjectByName("DEF-head") ?? p.modelo.getObjectByName("cabeza") ?? null,
+        anillo: p.grupo.getObjectByName("anillo_jugador") ?? null,
+      };
+    }
+    const { hueso, anillo } = this.cacheCabeza;
+    if (hueso) hueso.scale.setScalar(this.cabezaAvatarOculta ? 0.001 : 1);
+    if (anillo) anillo.visible = !this.cabezaAvatarOculta;
+  }
+
+  /** J2: gira el cuerpo del avatar hacia `yaw` (en primera persona, hacia donde miras). */
+  orientarAvatar(yaw: number) {
+    const a = this.avatar;
+    a.yaw = yaw;
+    a.grupo.rotation.y = yaw;
+  }
+
+  /** J3: pone al avatar en `destino` al instante (viaje rápido), mirando hacia `mirarA` si se da. */
+  teletransportarAvatar(destino: Punto2D, mirarA?: Punto2D) {
+    const a = this.avatar;
+    a.camino = [];
+    if (mirarA) a.yaw = Math.atan2(mirarA.x - destino.x, mirarA.z - destino.z);
+    a.pos.x = destino.x;
+    a.pos.z = destino.z;
+    a.grupo.position.set(a.pos.x, a.posY ?? 0, a.pos.z);
+    a.grupo.rotation.y = a.yaw;
+  }
+
+  /** J3: si el punto es transitable en la rejilla exterior. */
+  transitable(p: Punto2D): boolean {
+    return esTransitable(this.rejilla, p.x, p.z);
+  }
+
   /** Ordena al avatar del jugador caminar hasta `destino` por A*. Devuelve el camino calculado. */
   irA(destino: Punto2D): Punto2D[] {
     const camino = buscarCamino(this.rejilla, this.avatar.pos, destino);
@@ -1292,12 +1365,26 @@ export class GestorPersonajes {
     return camino;
   }
 
-  /** Asigna los encuentros activos a NPCs cercanos a la plaza/zona acorde a su rol. */
+  /**
+   * Asigna los encuentros activos a NPCs cercanos a la plaza/zona acorde a su rol. Los NPC que ya tenían
+   * un encuentro que sigue en la lista lo conservan (no se recolocan): así quien viene a buscarte no cambia.
+   */
   asignarEncuentros(lista: { id: string; rol: RolPersonaje; posSugerida?: Punto2D }[]) {
-    for (const p of this.todos) p.encuentroId = undefined;
-    const libres = this.todos.slice(1, this.activos);
+    const ids = new Set(lista.map((x) => x.id));
     const usados = new Set<number>();
+    const yaAsignados = new Set<string>();
+    for (const p of this.todos) {
+      if (!p.encuentroId) continue;
+      if (ids.has(p.encuentroId) && p.id < this.activos) {
+        usados.add(p.id);
+        yaAsignados.add(p.encuentroId);
+      } else {
+        this.liberarNpc(p);
+      }
+    }
+    const libres = this.todos.slice(1, this.activos).filter((p) => !p.fijo);
     for (const item of lista) {
+      if (yaAsignados.has(item.id)) continue;
       let cand = libres.find((p) => !usados.has(p.id) && p.rol === item.rol);
       if (!cand) cand = libres.find((p) => !usados.has(p.id));
       if (!cand) break;
@@ -1324,8 +1411,84 @@ export class GestorPersonajes {
     if (!p) return;
     p.camino = [];
     p.espera = 12;
+    p.charlando = true;
     p.yaw = Math.atan2(this.avatar.pos.x - p.pos.x, this.avatar.pos.z - p.pos.z);
     this.reproducirAnimacion(p, "hablar", 1);
+  }
+
+  /** J1: el NPC del encuentro sale a buscar al avatar y lo sigue hasta tenerlo delante. */
+  perseguirAvatar(encId: string): boolean {
+    const p = this.todos.find((x) => x.encuentroId === encId);
+    if (!p || p.esJugador) return false;
+    if (!p.persigue) p.velocidadPrevia = p.velocidad;
+    p.persigue = true;
+    p.charlando = false;
+    p.repath = 0;
+    p.fijo = false;
+    p.alLlegar = undefined;
+    p.saludoRestante = 0;
+    p.velocidad = VEL_ABORDAJE;
+    return true;
+  }
+
+  /** J1: el NPC deja de hablar con el avatar pero sigue a su lado (le has dicho «Ahora no»). */
+  terminarCharlaEncuentro(encId: string) {
+    const p = this.todos.find((x) => x.encuentroId === encId);
+    if (p) p.charlando = false;
+  }
+
+  /** J1: suelta al NPC del encuentro (atendido o perdido) y lo devuelve a su rutina. */
+  soltarEncuentro(encId: string) {
+    const p = this.todos.find((x) => x.encuentroId === encId);
+    if (p) this.liberarNpc(p);
+  }
+
+  private liberarNpc(p: PersonajeInstancia) {
+    p.encuentroId = undefined;
+    if (p.persigue && p.velocidadPrevia !== undefined) p.velocidad = p.velocidadPrevia;
+    p.persigue = false;
+    p.charlando = false;
+    p.velocidadPrevia = undefined;
+    p.espera = Math.min(p.espera, 1.5);
+  }
+
+  /** J1: distancia en el suelo entre el NPC de un encuentro y el avatar (null si no hay NPC). */
+  distanciaEncuentroAvatar(encId: string): number | null {
+    const p = this.todos.find((x) => x.encuentroId === encId);
+    if (!p || p.id >= this.activos) return null;
+    return Math.hypot(p.pos.x - this.avatar.pos.x, p.pos.z - this.avatar.pos.z);
+  }
+
+  /** J1: para al avatar y lo gira hacia el NPC de un encuentro. */
+  detenerAvatarHacia(encId: string) {
+    const a = this.avatar;
+    a.camino = [];
+    const p = this.todos.find((x) => x.encuentroId === encId);
+    if (p) a.yaw = Math.atan2(p.pos.x - a.pos.x, p.pos.z - a.pos.z);
+  }
+
+  /** J1: recalcula el camino del NPC que persigue al avatar. Devuelve true si ya está delante y debe esperar. */
+  private pasoPersecucion(p: PersonajeInstancia, step: number): boolean {
+    const a = this.avatar.pos;
+    const dx = a.x - p.pos.x;
+    const dz = a.z - p.pos.z;
+    const d = Math.hypot(dx, dz);
+    if (d <= DIST_PARADA_ABORDAJE) {
+      p.camino = [];
+      p.yaw = Math.atan2(dx, dz);
+      return true;
+    }
+    p.repath = (p.repath ?? 0) - step;
+    if (p.repath <= 0 || p.camino.length === 0) {
+      p.repath = 0.7;
+      const k = (d - DIST_PARADA_ABORDAJE * 0.8) / d;
+      const meta = { x: p.pos.x + dx * k, z: p.pos.z + dz * k };
+      const camino = esTransitable(this.rejilla, meta.x, meta.z)
+        ? buscarCamino(this.rejilla, p.pos, meta)
+        : buscarCamino(this.rejilla, p.pos, a);
+      p.camino = camino;
+    }
+    return p.camino.length === 0;
   }
 
   private fijarEstadoMovimiento(p: PersonajeInstancia, andando: boolean) {
@@ -1386,7 +1549,10 @@ export class GestorPersonajes {
       const p = this.todos[i];
 
       if (!modoMuestra) {
-        if (p.fijo) {
+        const esperandoAvatar = !p.esJugador && p.persigue ? this.pasoPersecucion(p, step) : false;
+        if (esperandoAvatar || (p.charlando && p.camino.length === 0)) {
+          this.reproducirAnimacion(p, p.charlando ? "hablar" : "parado", 1);
+        } else if (p.fijo) {
           this.reproducirAnimacion(p, p.animDestino, 1);
         } else if (!p.esJugador && p.saludoRestante > 0) {
           p.saludoRestante -= step;
@@ -1496,6 +1662,7 @@ export class GestorPersonajes {
       p.acumDt += step;
       if (p.acumDt >= intervalo) {
         p.mixer.update(p.acumDt);
+        if (p.esJugador) this.aplicarCabezaOculta(p);
         p.acumDt = 0;
         animados++;
       }

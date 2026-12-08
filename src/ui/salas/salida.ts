@@ -68,6 +68,10 @@ export function abrir(nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaHa
           <div class="optrow" style="display:block"><b>Paddock 3D o salas 2D</b><br><span class="small dim">En Paddock 3D recorres el recinto y los interiores con tu jefe de equipo; en Salas 2D ves las tarjetas en pantalla plana. Sin WebGL2 se usan siempre las salas 2D.</span>
             <div class="row qsel" style="gap:4px;margin-top:6px">${([["3d", "Paddock 3D"], ["2d", "Salas 2D"]] as const).map(([v, n]) => `<button class="grow${(prefs.paddock ?? "3d") === v ? " on" : ""}" data-pdkmodo="${v}">${n}</button>`).join("")}</div>
           </div>
+          <div class="optrow" style="display:block"><b>Cámara del paddock</b><br><span class="small dim">Primera persona: joystick para andar y arrastrar para mirar. También se cambia dentro del paddock con el botón de la vista.</span>
+            <div class="row qsel" style="gap:4px;margin-top:6px">${([["primera", "Primera persona"], ["tercera", "Tercera persona"], ["arriba", "Desde arriba"]] as const).map(([v, n]) => `<button class="grow${(prefs.camaraPaddock ?? "primera") === v ? " on" : ""}" data-pdkcam="${v}">${n}</button>`).join("")}</div>
+          </div>
+          <label class="optrow volrow"><span class="grow">Sensibilidad al mirar (paddock)</span><input type="range" min="50" max="200" step="10" id="s-pdksens" value="${Math.round((prefs.sensibilidadPaddock ?? 1) * 100)}" aria-label="Sensibilidad al mirar en el paddock"></label>
           <label class="optrow"><input type="checkbox" id="s-pm3d" ${prefs.mapa3d ? "checked" : ""}><span><b>Abrir las sesiones en mapa 3D</b><br><span class="small dim">Se puede cambiar también dentro de cada sesión.</span></span></label>
           <label class="optrow"><input type="checkbox" id="s-pperf" ${prefs.rendimiento3d ? "checked" : ""}><span><b>Mostrar rendimiento del 3D</b><br><span class="small dim">Fotogramas por segundo, calidad, resolución y triángulos en una esquina.</span></span></label>
           <label class="optrow"><input type="checkbox" id="s-pahorro" ${prefs.ahorro3d ? "checked" : ""}><span><b>Ahorro de batería (30 fps)</b><br><span class="small dim">Limita el 3D a 30 fotogramas por segundo para gastar menos batería.</span></span></label>
@@ -123,6 +127,18 @@ export function abrir(nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaHa
       savePrefs(prefs);
       pb.forEach((x) => x.classList.toggle("on", x === b));
     }));
+    const pcam = root.querySelectorAll<HTMLButtonElement>("[data-pdkcam]");
+    pcam.forEach((b) => (b.onclick = () => {
+      const v = b.dataset.pdkcam;
+      prefs.camaraPaddock = v === "tercera" || v === "arriba" ? v : "primera";
+      savePrefs(prefs);
+      pcam.forEach((x) => x.classList.toggle("on", x === b));
+    }));
+    const sens = root.querySelector<HTMLInputElement>("#s-pdksens");
+    if (sens) sens.oninput = () => {
+      prefs.sensibilidadPaddock = Number(sens.value) / 100;
+      savePrefs(prefs);
+    };
     const qb = root.querySelectorAll<HTMLButtonElement>("[data-q]");
     qb.forEach((b) => (b.onclick = () => {
       prefs.calidad3d = b.dataset.q === "auto" ? undefined : Number(b.dataset.q);

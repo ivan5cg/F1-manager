@@ -13,7 +13,7 @@ import { questions } from "../vestuario";
 import { weekendPkg } from "../tunel";
 import { allTrofeos } from "../../sim/hitos";
 import { seatAt, gpOf } from "../ritual";
-import { Nav, SalaHandle, SalaId, SalaOpciones, USO_A_SALA, empezarFinDeSemana, ord, seasonTeam } from "./comun";
+import { Nav, SalaHandle, SalaId, SalaOpciones, USO_A_SALA, empezarFinDeSemana, lanzarConGuarda, ord, seasonTeam } from "./comun";
 import * as garaje from "./garaje";
 import * as oficina from "./oficina";
 import * as hospitality from "./hospitality";
@@ -334,7 +334,7 @@ export function wireBarraRapida(
       else if (k === "session" && s.weekend) {
         const wk = new Weekend(s.weekend, getTrack(s.weekend.circuitId), TEAMS, s.playerTeam);
         const next = wk.nextKind();
-        if (next) nav.session(next);
+        if (next) lanzarConGuarda(() => nav.session(next));
       } else if (k === "back") {
         if (s.gp) nav.home(); else nav.season();
       }

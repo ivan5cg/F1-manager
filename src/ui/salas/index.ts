@@ -13,6 +13,8 @@ export {
   type SalaHandle,
   USO_A_SALA,
   empezarFinDeSemana,
+  fijarGuardaSesion,
+  lanzarConGuarda,
   exportarPartida,
   seasonTeam,
   resultsTable,

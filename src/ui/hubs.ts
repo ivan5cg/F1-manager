@@ -25,6 +25,7 @@ import { settlePkg } from "./tunel";
 import {
   type Nav,
   empezarFinDeSemana,
+  fijarGuardaSesion,
   exportarPartida,
   seasonTeam,
   resultsTable,
@@ -343,6 +344,23 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
     const encuentros = encuentrosDe(s, momento, st.seed, TEAMS, st);
     const dialogosUsados = new Set<string>(pdk.dialogosUsados);
     const jefeJugador = jefeDelJugador(s);
+    // J1: si alguien sigue queriendo hablar contigo al lanzar la sesión, se pregunta y, si sigues, se pierde.
+    fijarGuardaSesion((lanzar) => {
+      const quedan = encuentros.filter((e) => !e.obligatorio && e.resuelto === undefined);
+      if (quedan.length) {
+        const nombres = quedan.map((e) => e.quien).join(", ");
+        const texto = quedan.length === 1
+          ? `${nombres} quiere hablar contigo. Si lanzas la sesión ahora, esa charla se pierde. ¿Lanzar igualmente?`
+          : `${nombres} quieren hablar contigo. Si lanzas la sesión ahora, esas charlas se pierden. ¿Lanzar igualmente?`;
+        if (!confirm(texto)) return;
+        for (const e of quedan) aplicarEncuentro(s, e, -1, st.seed);
+        pdk.dialogosUsados = [...dialogosUsados];
+        syncMood(s);
+        saveSeason(s);
+      }
+      fijarGuardaSesion(null);
+      lanzar();
+    });
     const qPref = loadPrefs().calidad3d;
     const calidadInicial = (qPref === 0 || qPref === 1 || qPref === 2 ? qPref : 2) as 0 | 1 | 2;
 
@@ -368,6 +386,13 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
         semilla: st.seed,
         encuentros,
         dialogosUsados,
+        vistaInicial: loadPrefs().camaraPaddock ?? "primera",
+        sensibilidad: loadPrefs().sensibilidadPaddock ?? 1,
+        onCambioVista: (vista) => {
+          const pr = loadPrefs();
+          pr.camaraPaddock = vista;
+          savePrefs(pr);
+        },
         avisoInicial: faltaPrensa.aplicada
           ? `Faltaste a la rueda de prensa del jueves · Prensa ${faltaPrensa.deltaRep}`
           : undefined,
@@ -386,7 +411,10 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
           saveSeason(s);
           return res.mensaje;
         },
-        onVolver: () => weekendScreen(nav, s, pending, true),
+        onVolver: () => {
+          fijarGuardaSesion(null);
+          weekendScreen(nav, s, pending, true);
+        },
         barraHtml: () => barraRapidaHtml(s, "finde", pending),
         wireBarra: (qhost) => {
           qhostRef = qhost;

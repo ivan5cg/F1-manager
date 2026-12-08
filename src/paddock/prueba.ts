@@ -11,6 +11,17 @@ import type { AnimacionPersonaje } from "./personajes";
 import type { PuertaMundo } from "./mundo";
 import type { AvisoSala3D } from "./interaccion";
 import type { MomentoFinDeSemana } from "./agenda";
+import type { VistaPaddock } from "./modoApie";
+import {
+  abordajeActivo,
+  abordarYa,
+  ahoraNo,
+  crearDirector,
+  faseDe,
+  marcarAtendido,
+  pasoDirector,
+  pendientes as abordajesPendientes,
+} from "./abordajes";
 
 export interface OpcionesPruebaPaddock {
   equipos: EquipoPaddock[];
@@ -19,6 +30,12 @@ export interface OpcionesPruebaPaddock {
   equipoPropio?: { jefe?: string } | null;
   jefesPorEquipo?: Record<string, string>;
   modoAPieInicial?: boolean;
+  /** J2: vista inicial (primera persona, tercera o desde arriba). */
+  vistaInicial?: VistaPaddock;
+  /** J2: sensibilidad al arrastrar para mirar. */
+  sensibilidad?: number;
+  /** J2: el jugador ha cambiado de vista con el botón (para guardarla). */
+  onCambioVista?: (vista: VistaPaddock) => void;
   muestraJefesInicial?: boolean;
   interiorInicial?: import("./interiores").InteriorId;
   ordenConstructores?: string[];
@@ -79,12 +96,12 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
     <div class="pdk-top">
       <button id="pdk-back">← 2D</button>
       <div class="pdk-title" id="pdk-title">${esc(opts.titulo ?? "Paddock 3D · Prueba técnica")}</div>
-      <button id="pdk-enc-btn" hidden title="Atender el siguiente encuentro pendiente"></button>
-      <button id="pdk-apie" title="Alternar modo a pie opcional (cámara detrás del avatar y joystick)">🚶</button>
+      <button id="pdk-enc-btn" hidden title="Gente que quiere hablar contigo: toca para atender a la siguiente"></button>
+      <button id="pdk-apie" title="Cambiar de vista: primera persona, tercera persona o desde arriba">👁</button>
       <button id="pdk-snd" title="Activar o silenciar el ambiente y la megafonía del circuito">🔊</button>
-      <button id="pdk-roles" title="Muestra de los 9 roles y animaciones">Roles</button>
+      <button id="pdk-roles"${modoJuego ? " hidden" : ""} title="Muestra de los 9 roles y animaciones">Roles</button>
       <button id="pdk-center" title="Centrar en tu avatar">◎</button>
-      <button id="pdk-toggle"${mostrarBench ? ' class="on"' : ""} title="Mostrar u ocultar métricas">FPS</button>
+      <button id="pdk-toggle"${mostrarBench ? ' class="on"' : ""}${modoJuego ? " hidden" : ""} title="Mostrar u ocultar métricas">FPS</button>
     </div>
     <div class="pdk-pa" id="pdk-pa" hidden></div>
     <div class="pdk-bench" id="pdk-bench"${mostrarBench ? "" : " hidden"}>
@@ -127,8 +144,13 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
     </div>
     <div class="pdk-toast" id="pdk-toast" hidden></div>
     <div class="pdk-dlg-wrap" id="pdk-dlg-wrap" hidden></div>
-    <div class="pdk-hint"><span id="pdk-hint-txt">Toca un sitio o el suelo para andar · Toca una burbuja para hablar</span></div>
-    ${conBarra ? `<div id="pdk-qbar"></div>` : ""}
+    <div class="pdk-hint"><span id="pdk-hint-txt">Toca un sitio para ir (si está lejos, apareces allí) · Toca el suelo para andar</span></div>
+    ${conBarra ? `<div class="pdk-qbar-wrap plegada" id="pdk-qbar-wrap">
+      <button type="button" class="pdk-qbar-tab" id="pdk-qbar-tab" aria-expanded="false" aria-controls="pdk-qbar">
+        <span class="qi" aria-hidden="true">☰</span><span class="ql">Menús</span>
+      </button>
+      <div id="pdk-qbar"></div>
+    </div>` : ""}
   </div>`;
 
   let ctrl: ControlEscena | null = null;
@@ -167,6 +189,20 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
     const qhost = document.getElementById("pdk-qbar")!;
     qhost.innerHTML = opts.barraHtml!();
     opts.wireBarra!(qhost);
+    // J3 · Barra rápida plegada: solo «Lanzar sesión» y la pestaña «Menús». Al elegir un menú se vuelve a plegar.
+    const wrap = document.getElementById("pdk-qbar-wrap")!;
+    const tab = document.getElementById("pdk-qbar-tab") as HTMLButtonElement;
+    const fijarPlegada = (plegada: boolean) => {
+      wrap.classList.toggle("plegada", plegada);
+      tab.setAttribute("aria-expanded", String(!plegada));
+      tab.querySelector(".qi")!.textContent = plegada ? "☰" : "▾";
+      tab.querySelector(".ql")!.textContent = plegada ? "Menús" : "Plegar";
+    };
+    tab.onclick = () => fijarPlegada(!wrap.classList.contains("plegada"));
+    qhost.addEventListener("click", (ev) => {
+      const b = (ev.target as HTMLElement).closest("[data-qsala],[data-qmore]");
+      if (b) fijarPlegada(true);
+    }, true);
   }
 
   const mod = await import("./escena");
@@ -228,20 +264,58 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
   const encuentros = opts.encuentros ?? [];
   const dialogosUsados = opts.dialogosUsados ?? new Set<string>();
 
+  // J1 · Los encuentros vienen a buscarte (abordajes.ts). Los obligatorios (rueda de prensa del jueves)
+  // no van por el director: te llevan a la sala de prensa al entrar.
+  const aBuscar = encuentros
+    .filter((e) => !e.obligatorio && e.resuelto === undefined)
+    .sort((a, b) => a.prioridad - b.prioridad);
+  const director = crearDirector(aBuscar.map((e) => e.id), opts.semilla ?? 2026);
+  const encPorId = new Map(encuentros.map((e) => [e.id, e] as const));
+  let dlgAbiertoId: string | null = null;
+  let salaAbierta = false;
+  let prensaEnCurso = false;
+
+  const LLAMADAS: Record<string, string> = {
+    periodista: "¡Jefe! ¿Dos preguntas rápidas?",
+    ingeniero: "Jefe, ¿tiene un minuto? Es importante.",
+    piloto: "¡Eh, jefe! ¿Hablamos un momento?",
+    jefe: "¿Tienes un momento? Quería comentarte algo.",
+    fia: "Disculpe, ¿puede atenderme un momento?",
+  };
+
   const actualizarBotonEncuentros = () => {
-    const pend = encuentros.filter((e) => e.resuelto === undefined);
-    if (!pend.length) {
+    const pend = abordajesPendientes(director);
+    if (!pend || prensaEnCurso) {
       encBtn.hidden = true;
       return;
     }
-    const urg = pend.some((e) => e.obligatorio);
     encBtn.hidden = false;
-    encBtn.className = urg ? "red" : "";
-    encBtn.textContent = `${pend[0].icono} ${pend.length}`;
+    encBtn.className = "";
+    encBtn.textContent = `👋 ${pend}`;
+    encBtn.title = pend === 1 ? "Una persona quiere hablar contigo" : `${pend} personas quieren hablar contigo`;
+  };
+
+  /** Resuelve el encuentro (respuesta elegida o -1 si se ignora) y devuelve el NPC a su rutina. */
+  const resolverEncuentro = (enc: Encuentro, idx: number, prefijo = "") => {
+    if (faseDe(director, enc.id) !== undefined) marcarAtendido(director, enc.id);
+    ctrl?.soltarEncuentro(enc.id);
+    if (opts.onResolverEncuentro) {
+      const res = opts.onResolverEncuentro(enc, idx);
+      mostrarAviso(prefijo + textoResultadoDialogo(enc, res));
+    } else {
+      enc.resuelto = idx;
+      mostrarAviso(prefijo + (idx < 0 ? `Ignoras a ${enc.quien}.` : `Respuesta anotada con ${enc.quien}.`));
+    }
+    ctrl?.fijarEncuentros(encuentros);
+    ctrl?.refrescarAvisos();
+    actualizarBotonEncuentros();
   };
 
   const abrirDialogoEncuentro = (enc: Encuentro) => {
-    if (enc.resuelto !== undefined) return;
+    if (enc.resuelto !== undefined || dlgAbiertoId) return;
+    const enDirector = faseDe(director, enc.id) !== undefined;
+    if (enDirector) abordarYa(director, enc.id);
+    dlgAbiertoId = enc.id;
     const dlg = resolverDialogo(enc, dialogosUsados);
     dlgWrap.hidden = false;
     dlgWrap.innerHTML = `
@@ -251,7 +325,7 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
             <div class="pdk-dlg-title">${esc(dlg.titulo)}</div>
             <div class="pdk-dlg-sub">${esc(dlg.subtitulo)}${enc.obligatorio ? " · Obligatoria" : ""}</div>
           </div>
-          <button type="button" id="pdk-dlg-x" aria-label="Cerrar">✕</button>
+          ${enc.obligatorio ? "" : `<button type="button" id="pdk-dlg-x" class="pdk-dlg-luego">Ahora no</button>`}
         </div>
         <div class="pdk-dlg-line">«${esc(dlg.linea)}»</div>
         <div class="pdk-dlg-opts">
@@ -267,45 +341,131 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
     const cerrarDlg = () => {
       dlgWrap.hidden = true;
       dlgWrap.innerHTML = "";
+      dlgAbiertoId = null;
     };
-    dlgWrap.querySelector<HTMLButtonElement>("#pdk-dlg-x")!.onclick = cerrarDlg;
-    dlgWrap.onclick = (ev) => { if (ev.target === dlgWrap) cerrarDlg(); };
+    /** «Ahora no»: insiste un rato siguiéndote o, si ya le diste largas, se va. */
+    const aplazar = () => {
+      cerrarDlg();
+      if (!enDirector) {
+        ctrl?.aplazarEncuentro(enc.id);
+        return;
+      }
+      if (ahoraNo(director, enc.id)) {
+        resolverEncuentro(enc, -1, `${enc.quien} se ha ido. `);
+      } else {
+        ctrl?.aplazarEncuentro(enc.id);
+        mostrarAviso(`${enc.quien} insiste: «Jefe, solo será un minuto…»`);
+      }
+      actualizarBotonEncuentros();
+    };
+    const xBtn = dlgWrap.querySelector<HTMLButtonElement>("#pdk-dlg-x");
+    if (xBtn) xBtn.onclick = aplazar;
+    dlgWrap.onclick = (ev) => { if (ev.target === dlgWrap && !enc.obligatorio) aplazar(); };
     dlgWrap.querySelectorAll<HTMLButtonElement>("[data-opt]").forEach((b) => {
       b.onclick = () => {
         const idx = Number(b.dataset.opt);
         cerrarDlg();
-        if (opts.onResolverEncuentro) {
-          const res = opts.onResolverEncuentro(enc, idx);
-          mostrarAviso(textoResultadoDialogo(enc, res));
-        } else {
-          enc.resuelto = idx;
-          mostrarAviso(idx < 0 ? `Ignoras a ${enc.quien}.` : `Respuesta anotada con ${enc.quien}.`);
-        }
-        ctrl?.fijarEncuentros(encuentros);
-        ctrl?.refrescarAvisos();
-        actualizarBotonEncuentros();
+        resolverEncuentro(enc, idx);
+        if (enc.tipo === "prensa_jueves") siguientePregunta();
       };
     });
   };
 
+  /** Rueda de prensa del jueves: las preguntas salen una tras otra; al acabar vuelves al paddock. */
+  const siguientePregunta = () => {
+    const sig = encuentros.find((e) => e.tipo === "prensa_jueves" && e.resuelto === undefined);
+    if (sig) {
+      window.setTimeout(() => { if (!cerrado) abrirDialogoEncuentro(sig); }, 900);
+      return;
+    }
+    if (!prensaEnCurso) return;
+    window.setTimeout(() => {
+      if (cerrado) return;
+      prensaEnCurso = false;
+      mostrarAviso("Rueda de prensa terminada. El paddock es tuyo.");
+      if (ctrl?.interiorActual() === "sala_prensa") void ctrl.salirAlPaddock();
+      actualizarBotonEncuentros();
+    }, 2400);
+  };
+
   actualizarBotonEncuentros();
   encBtn.onclick = () => {
-    const next = encuentros.find((e) => e.resuelto === undefined);
-    if (next) abrirDialogoEncuentro(next);
+    const id = abordajeActivo(director) ?? aBuscar.find((e) => e.resuelto === undefined)?.id;
+    const enc = id ? encPorId.get(id) : undefined;
+    if (!enc) return;
+    const abrir = () => {
+      ctrl?.abordarConEncuentro(enc.id);
+      abrirDialogoEncuentro(enc);
+    };
+    // J3 · Viaje rápido hasta esa persona; si no está en el paddock exterior, se abre directamente.
+    if (!ctrl?.viajarAEncuentro(enc.id, abrir)) abrir();
   };
+
+  /** Abre una sala (menú) y pausa los abordajes mientras está abierta. */
+  const abrirSalaJuego = (sala: SalaId, seccion: string | undefined) => {
+    salaAbierta = true;
+    opts.onAbrirSala!(sala, seccion, () => {
+      salaAbierta = false;
+      ctrl?.alCerrarSala();
+      ctrl?.refrescarAvisos();
+    });
+  };
+
+  // Paso del director cada 250 ms: quién sale a buscarte, quién te llama, quién te para y quién se va.
+  const PASO_MS = 250;
+  const tickAbordajes = window.setInterval(() => {
+    if (cerrado || !ctrl) {
+      if (cerrado) window.clearInterval(tickAbordajes);
+      return;
+    }
+    const pausado = !!dlgAbiertoId || salaAbierta || prensaEnCurso || document.hidden || !!ctrl.interiorActual();
+    const eventos = pasoDirector(director, PASO_MS / 1000, {
+      pausado,
+      distancia: (id) => ctrl?.distanciaEncuentro(id) ?? null,
+    });
+    for (const ev of eventos) {
+      const enc = encPorId.get(ev.id);
+      if (!enc) continue;
+      if (ev.tipo === "sale") {
+        if (!ctrl.perseguirConEncuentro(enc.id)) {
+          // Sin NPC que lo represente (poca gente en calidad baja): te para directamente.
+          abrirDialogoEncuentro(enc);
+        }
+      } else if (ev.tipo === "llama") {
+        mostrarAviso(`${enc.icono} ${enc.quien}: «${LLAMADAS[enc.rolNpc] ?? "¡Jefe! ¿Tiene un momento?"}»`);
+      } else if (ev.tipo === "aborda") {
+        ctrl.abordarConEncuentro(enc.id);
+        abrirDialogoEncuentro(enc);
+      } else if (ev.tipo === "perdido") {
+        resolverEncuentro(enc, -1, `${enc.quien} se ha ido. `);
+      }
+    }
+    if (eventos.length) actualizarBotonEncuentros();
+  }, PASO_MS);
   if (opts.avisoInicial) mostrarAviso(opts.avisoInicial);
 
   const calidadInicial: CalidadPaddock = opts.calidadInicial ?? 2;
   const apieBtn = document.getElementById("pdk-apie") as HTMLButtonElement;
+  /** El botón muestra la vista actual; al tocarlo pasa a la siguiente. */
+  function pintarBtnVista(vista: VistaPaddock) {
+    apieBtn.textContent = ICONO_VISTA[vista];
+    apieBtn.title = `${NOMBRE_VISTA[vista]} · Toca para cambiar de vista`;
+    apieBtn.classList.toggle("on", vista !== "arriba");
+  }
+  const ICONO_VISTA: Record<VistaPaddock, string> = { primera: "👁", tercera: "🚶", arriba: "🗺" };
+  const NOMBRE_VISTA: Record<VistaPaddock, string> = { primera: "Primera persona", tercera: "Tercera persona", arriba: "Vista desde arriba" };
+  const SIGUIENTE_VISTA: Record<VistaPaddock, VistaPaddock> = { primera: "tercera", tercera: "arriba", arriba: "primera" };
   const actualizarHint = (enInterior: boolean, aPie: boolean) => {
-    if (aPie) {
+    if (aPie && ctrl?.vistaActual() === "primera") {
+      hintTxtEl.textContent = "Joystick para andar (al borde, corres) · Arrastra para mirar · Mira algo y pulsa el botón";
+    } else if (aPie) {
       hintTxtEl.textContent = enInterior
         ? "Modo a pie · Joystick o WASD para caminar · Arrastra para girar · Botón inferior para usar"
         : "Modo a pie · Joystick o WASD para caminar · Arrastra para girar la cámara";
     } else {
       hintTxtEl.textContent = enInterior
         ? "Toca un objeto para abrir su menú · Doble toque para ir al instante · Puerta para salir"
-        : "Toca un sitio o el suelo para andar · Toca una burbuja para hablar";
+        : "Toca un sitio para ir (si está lejos, apareces allí) · Toca el suelo para andar";
     }
   };
 
@@ -318,6 +478,8 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
     equipoPropio: opts.equipoPropio,
     jefesPorEquipo: opts.jefesPorEquipo,
     modoAPieInicial: opts.modoAPieInicial,
+    vistaInicial: opts.vistaInicial,
+    sensibilidad: opts.sensibilidad,
     ordenConstructores: opts.ordenConstructores,
     calidadInicial,
     cantidadInicial: opts.cantidadInicial ?? (calidadInicial === 0 ? 12 : calidadInicial === 1 ? 25 : 40),
@@ -349,18 +511,18 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
       : undefined,
     onAbrirUso: (sala, seccion, etiqueta) => {
       if (opts.onAbrirSala) {
-        opts.onAbrirSala(sala, seccion, () => {
-          ctrl?.alCerrarSala();
-          ctrl?.refrescarAvisos();
-        });
+        abrirSalaJuego(sala, seccion);
       } else {
         mostrarAviso(`${etiqueta} (entra desde un fin de semana para abrir el menú)`);
         ctrl?.alCerrarSala();
       }
     },
     onCambioModoAPie: (activo) => {
-      apieBtn.classList.toggle("on", activo);
       actualizarHint(!!ctrl?.interiorActual(), activo);
+    },
+    onCambioVista: (vista) => {
+      pintarBtnVista(vista);
+      actualizarHint(!!ctrl?.interiorActual(), vista !== "arriba");
     },
     onCambioEscena: (interiorId, tituloInt) => {
       const aPie = ctrl?.estaEnModoAPie() ?? false;
@@ -373,16 +535,13 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
         titleEl.textContent = tituloBase;
         backBtn.textContent = "← 2D";
         actualizarHint(false, aPie);
-        rolesBtn.hidden = false;
+        rolesBtn.hidden = modoJuego;
       }
     },
     onAbrirPuerta: (puerta: PuertaMundo) => {
       if (!puerta.sala) return;
       if (opts.onAbrirSala) {
-        opts.onAbrirSala(puerta.sala, puerta.seccion, () => {
-          ctrl?.alCerrarSala();
-          ctrl?.refrescarAvisos();
-        });
+        abrirSalaJuego(puerta.sala, puerta.seccion);
       } else {
         mostrarAviso(`Puerta: ${puerta.etiqueta} (entra desde un fin de semana para abrir la sala)`);
         ctrl?.alCerrarSala();
@@ -392,11 +551,14 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
 
   document.getElementById("pdk-center")!.onclick = () => ctrl?.centrarAvatar();
 
-  apieBtn.classList.toggle("on", !!opts.modoAPieInicial);
-  if (opts.modoAPieInicial) actualizarHint(false, true);
+  pintarBtnVista(ctrl.vistaActual());
+  actualizarHint(false, ctrl.vistaActual() !== "arriba");
   apieBtn.onclick = () => {
     if (!ctrl) return;
-    ctrl.fijarModoAPie(!ctrl.estaEnModoAPie());
+    const sig = SIGUIENTE_VISTA[ctrl.vistaActual()];
+    ctrl.fijarVista(sig);
+    mostrarAviso(NOMBRE_VISTA[sig]);
+    opts.onCambioVista?.(sig);
   };
 
   if (opts.muestraJefesInicial) {
@@ -405,6 +567,17 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
     hintTxtEl.textContent = "Complexión, pelo, gafas y ropa estilizados · Cada jefe con su ficha visual";
   } else if (opts.interiorInicial) {
     void ctrl.entrarInterior(opts.interiorInicial);
+  } else if (encuentros.some((e) => e.tipo === "prensa_jueves" && e.resuelto === undefined)) {
+    // J1 · Rueda de prensa del jueves: la jefa de prensa te lleva a la sala y las preguntas salen solas.
+    prensaEnCurso = true;
+    actualizarBotonEncuentros();
+    mostrarAviso("Jefa de prensa: «Jefe, empezamos ya en la sala de prensa.»");
+    window.setTimeout(() => {
+      if (cerrado || !ctrl) return;
+      void ctrl.entrarInterior("sala_prensa").then(() => {
+        if (!cerrado) siguientePregunta();
+      });
+    }, 1600);
   }
 
   const sndBtn = document.getElementById("pdk-snd") as HTMLButtonElement;
