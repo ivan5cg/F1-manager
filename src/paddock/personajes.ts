@@ -649,7 +649,7 @@ export class GestorPersonajes {
     avatarOpts: OpcionesPersonaje,
     paletas: (Partial<OpcionesPersonaje> & { color: string; color2: string; rol: RolPersonaje; equipoId?: string })[],
     semilla = 2026,
-    inicioAvatar: Punto2D = { x: 0, z: 4 },
+    inicioAvatar: Punto2D = { x: 0, z: -11 },
   ) {
     this.rejilla = rejilla;
     this.paletas = paletas.length ? paletas : [{ color: "#e3261c", color2: "#ffffff", rol: "piloto" }];

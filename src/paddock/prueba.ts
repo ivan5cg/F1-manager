@@ -243,7 +243,34 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
     }, true);
   }
 
-  const mod = await import("./escena");
+  let mod: typeof import("./escena");
+  try {
+    mod = await import("./escena");
+    try { sessionStorage.removeItem("pdk_chunk_reload"); } catch { /* noop */ }
+  } catch {
+    try {
+      if (sessionStorage.getItem("pdk_chunk_reload") !== "1") {
+        sessionStorage.setItem("pdk_chunk_reload", "1");
+        location.reload();
+        return cerrar;
+      }
+      sessionStorage.removeItem("pdk_chunk_reload");
+    } catch { /* sin sessionStorage */ }
+    const stageErr = document.getElementById("pdk-stage");
+    if (stageErr) {
+      stageErr.innerHTML = `<div class="pdk-fallback">
+        <b>No se pudo cargar el paddock 3D</b>
+        <div class="small dim">Puede haber una versión nueva publicada o faltarte conexión. Recarga para actualizar o entra en las salas 2D.</div>
+        <div class="row" style="gap:8px;justify-content:center;flex-wrap:wrap">
+          <button id="pdk-retry-reload">Recargar</button>
+          <button class="red" id="pdk-fb2d">Volver a las salas 2D</button>
+        </div>
+      </div>`;
+      document.getElementById("pdk-retry-reload")!.onclick = () => location.reload();
+      document.getElementById("pdk-fb2d")!.onclick = cerrar;
+    }
+    return cerrar;
+  }
   if (cerrado) return cerrar;
 
   const stage = document.getElementById("pdk-stage");

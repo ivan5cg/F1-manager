@@ -4,6 +4,16 @@ import "../paddock/paddock.css";
 
 // tema visual (las fichas de color están en style.css)
 document.documentElement.dataset.tema = "grafito";
+
+// Si hay un despliegue nuevo y un chunk dinámico antiguo ya no existe en el servidor, recargar una vez
+window.addEventListener("vite:preloadError", (ev) => {
+  try {
+    if (sessionStorage.getItem("pdk_chunk_reload") === "1") return;
+    sessionStorage.setItem("pdk_chunk_reload", "1");
+    ev.preventDefault();
+    location.reload();
+  } catch { /* sin sessionStorage */ }
+});
 import { TEAMS, CIRCUITS, ROUNDS, DRIVERS, getTrack, useSeason, devContext, CALENDARS, circuitOf, calendarOf, gridOf } from "./data";
 import { applyMidSeason, yearOf, ajustaCalendario2027 } from "./nextSeason";
 import { newDev, newAeroPlan } from "../sim/development";

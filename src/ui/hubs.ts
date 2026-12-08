@@ -371,8 +371,10 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
     const qPref = loadPrefs().calidad3d;
     const calidadInicial = (qPref === 0 || qPref === 1 || qPref === 2 ? qPref : 2) as 0 | 1 | 2;
 
-    void import("../paddock/prueba").then((m) =>
-      m.abrirPruebaPaddock({
+    void import("../paddock/prueba")
+      .then((m) => {
+        try { sessionStorage.removeItem("pdk_chunk_reload"); } catch { /* noop */ }
+        return m.abrirPruebaPaddock({
         equipos: TEAMS.map((t) => ({ id: t.id, nombre: t.nombre, color: t.color, color2: t.librea?.color2 })),
         equipoJugador: s.playerTeam,
         jefeJugador: jefeJugador.nombre,
@@ -502,8 +504,19 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
           });
           obs.observe(document.body, { childList: true });
         },
-      }),
-    );
+      });
+      })
+      .catch(() => {
+        try {
+          if (sessionStorage.getItem("pdk_chunk_reload") !== "1") {
+            sessionStorage.setItem("pdk_chunk_reload", "1");
+            location.reload();
+            return;
+          }
+          sessionStorage.removeItem("pdk_chunk_reload");
+        } catch { /* sin sessionStorage */ }
+        weekendScreen(nav, s, pending, true);
+      });
   };
 
   // Respetar el ajuste «Paddock 3D o salas 2D» al entrar al fin de semana

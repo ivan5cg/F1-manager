@@ -629,6 +629,8 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
 
   const plano = construirPlanoRecinto(equipos, equipoJugador, opts.ordenConstructores);
   camState.objetivo.set(plano.avatarInicio.x, 0, plano.avatarInicio.z);
+  camAPie.posActual.set(plano.avatarInicio.x, 2.8, plano.avatarInicio.z + 5.4);
+  camAPie.miraActual.set(plano.avatarInicio.x, 1.48, plano.avatarInicio.z);
   bloquearRecintoEnRejilla(rejilla, plano);
   // Precalcular AABBs de edificios altos para colisión de cámara orbital y modo a pie
   for (const item of plano.colocaciones) {
@@ -761,6 +763,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     }),
     paletas,
     semillaEscena,
+    plano.avatarInicio,
   );
   scene.add(personajes.raiz);
   personajes.fijarCantidad(cantidad);
@@ -1743,13 +1746,13 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
           opts.onCambioVista?.("arriba");
         }
         if (!muestraRoles.length) {
-          muestraRoles = personajes.crearMuestraRoles(miEquipo.color, miEquipo.color2 ?? "#f4f4f4", { x: 0, z: -2 });
+          muestraRoles = personajes.crearMuestraRoles(miEquipo.color, miEquipo.color2 ?? "#f4f4f4", { x: 0, z: -11 });
         }
         for (const m of muestraRoles) m.grupo.visible = true;
         if (anim) animMuestra = anim;
         for (const m of muestraRoles) personajes.reproducirAnimacion(m, animMuestra);
         camState.seguir = false;
-        camState.objetivo.set(0, 0, -2);
+        camState.objetivo.set(0, 0, -11);
         camState.distancia = 14;
         camState.azimut = 0;
         camState.inclinacion = 0.32;
@@ -1778,14 +1781,14 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
             const j = mapaJefes.get(e.id) ?? jefeDeEquipo(e.id);
             return { nombre: j.nombre, color: e.color, color2: e.color2 ?? "#f4f4f4", ficha: j.ficha };
           });
-          muestraJefes = personajes.crearMuestraJefes(lista, { x: 0, z: 2 });
+          muestraJefes = personajes.crearMuestraJefes(lista, { x: 0, z: -11 });
         }
         for (const j of muestraJefes) {
           j.grupo.visible = true;
           personajes.reproducirAnimacion(j, "parado");
         }
         camState.seguir = false;
-        camState.objetivo.set(0, 0, 2);
+        camState.objetivo.set(0, 0, -11);
         camState.distancia = 9.5;
         camState.azimut = 0;
         camState.inclinacion = 0.16;
