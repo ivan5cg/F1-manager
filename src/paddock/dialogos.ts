@@ -63,6 +63,7 @@ const TITULO_TIPO: Record<Encuentro["tipo"], string> = {
   piloto_rival: "Piloto rival",
   jefe_rival: "Jefe de equipo rival",
   periodista: "Prensa del paddock",
+  invitado_vip: "Invitado de tu patrocinador",
 };
 
 function pistaEfecto(op: OpcionEncuentro): string {
@@ -77,6 +78,7 @@ function pistaEfecto(op: OpcionEncuentro): string {
   if (op.efecto.repRival) parts.push(op.efecto.repRival.delta > 0 ? "relación ↑" : "relación ↓");
   if (op.efecto.rival) parts.push(op.efecto.rival.k > 0 ? "rivalidad ↑" : "rivalidad ↓");
   if (op.accionEspecial === "tantear_fichaje") parts.push("mercado");
+  else if (op.efecto.rumor) parts.push("rumor de mercado");
   if (op.accionEspecial === "denuncia_fia") parts.push("revisión FIA");
   if (op.accionEspecial === "alianza") parts.push("alianza");
   return parts.join(" · ");
@@ -193,7 +195,9 @@ export function resolverDialogo(enc: Encuentro, usados?: Set<string>): DialogoRe
       ? "Salir sin contestar (baja la reputación con la prensa)"
       : enc.tipo === "mi_piloto"
         ? "«Ahora no puedo, hablamos luego» (baja un poco su moral)"
-        : "Seguir tu camino (ignorar)";
+        : enc.tipo === "invitado_vip"
+          ? "Excusarte con prisas (un plantón así sale en la prensa)"
+          : "Seguir tu camino (ignorar)";
 
   return {
     clave,

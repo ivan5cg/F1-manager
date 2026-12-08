@@ -759,11 +759,13 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   const asignarEncuentrosEscena = (lista: Encuentro[]) => {
     encuentrosActuales = lista;
     const pendientes = lista.filter((e) => e.resuelto === undefined);
+    // J7: el invitado VIP sale de tu hospitality
+    const hospPropia = plano.puertas.find((p) => p.sala === "hospitality")?.umbral;
     personajes.asignarEncuentros(
       pendientes.map((e, i) => ({
         id: e.id,
         rol: e.rolNpc,
-        posSugerida: plano.puntosCharla[i % Math.max(1, plano.puntosCharla.length)],
+        posSugerida: e.rolNpc === "vip" && hospPropia ? hospPropia : plano.puntosCharla[i % Math.max(1, plano.puntosCharla.length)],
       })),
     );
     interaccion?.fijarEncuentros(lista);

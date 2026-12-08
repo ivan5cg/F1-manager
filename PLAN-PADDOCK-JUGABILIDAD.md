@@ -2,7 +2,7 @@
 
 Este plan revisa **cómo se juega** en el paddock 3D. El recinto, los personajes, los interiores y los encuentros ya existen (`PLAN-PADDOCK-3D.md`, bloques 0 a 9 hechos). Aquí cambian el control, la cámara, la forma en que te llegan los encuentros y lo que se puede hacer allí.
 
-Estado: **decisiones cerradas** (8-12-2026). J1 a J6 hechos; lo siguiente es J7 (patrocinadores y VIP).
+Estado: **decisiones cerradas** (8-12-2026). J1 a J7 hechos: el plan está completo. Quedan los ajustes que salgan al probarlo en el móvil.
 
 ---
 
@@ -141,7 +141,7 @@ Todo con **efectos pequeños y acotados** (`LIMITES_EFECTO`) y determinista por 
 | **J4. Paddock compacto** ✅ | M | Nuevo `data/paddock.json`, tu equipo en el centro, rehacer rutinas y puntos de charla, medir tiempos de recorrido |
 | **J5. Charlar con tu gente y espiar** ✅ | M | Gente siempre disponible en tu garaje y hospitality; escuchar corrillos y fotografiar piezas con riesgo |
 | **J6. Mercado desde el paddock** ✅ | M | Tanteos que inicias tú, sitio de reunión, rumores |
-| **J7. Patrocinadores y VIP** | M | Invitados en tu hospitality con efectos de reputación, moral e información, sin dinero |
+| **J7. Patrocinadores y VIP** ✅ | M | Invitados en tu hospitality con efectos de reputación, moral e información, sin dinero |
 
 ### J1 · Hecho (8-12-2026)
 
@@ -210,6 +210,17 @@ Reglas puras en `src/sim/encuentros.ts` (tests en `tests/paddock-charlas.test.ts
 - **Riesgo**: un 25 % de las veces se filtra. Titular en la prensa, reputación con su equipo −4 y moral −2 a tus pilotos, que se sienten amenazados.
 - **Efecto en el mercado de invierno** (`factorClausulaTanteo` en `src/paddock/mercado.ts`): si lo tanteaste y su interés llega a 65, su cláusula de salida baja al 80 %; desde 80, al 60 %. Se ve en la lista de fin de temporada y en la escena del mercado («rebajada: quiere venir»). Los rumores que no son tanteos tuyos no rebajan nada.
 - Tests en `tests/paddock-reuniones.test.ts`.
+
+### J7 · Hecho (8-12-2026)
+
+- Un **invitado de tu patrocinador** viene a buscarte el domingo antes de la carrera (encuentro `invitado_vip` en `encuentrosDe`, con el abordaje de J1). Sale de tu hospitality.
+- **Según el circuito** (`VIP_POR_CIRCUITO`): una estrella de cine (Mónaco, Las Vegas, Miami, Abu Dabi, Singapur), una leyenda del automovilismo (Silverstone, Monza, Spa, Interlagos, Suzuka, Nürburgring, Imola), una campeona olímpica (Barcelona, Madrid, Melbourne, Austin, México) o la directora del patrocinador en el resto. Sin nombres de personas reales.
+- **Sin dinero**:
+  - Enseñarle el garaje: prensa +3, moral +1 a tus pilotos y titular.
+  - Preguntarle por rumores: prensa +1 y un rumor de mercado sobre un piloto rival, que sale en la lista del mercado de invierno.
+  - Saludo rápido: prensa +1.
+  - Darle plantón: prensa −3 y titular.
+- Textos en `dialogosTextos.ts` (`vip_*`) y tests en `tests/paddock-reuniones.test.ts`.
 
 ### Publicado
 

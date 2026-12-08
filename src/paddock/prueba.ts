@@ -294,6 +294,7 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
     piloto: "¡Eh, jefe! ¿Hablamos un momento?",
     jefe: "¿Tienes un momento? Quería comentarte algo.",
     fia: "Disculpe, ¿puede atenderme un momento?",
+    vip: "¡Por fin le encuentro! ¿Tiene un minuto para sus invitados?",
   };
 
   const actualizarBotonEncuentros = () => {
