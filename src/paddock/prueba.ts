@@ -103,12 +103,24 @@ function categoriaEncuentro(enc: Encuentro): { texto: string; tono: string } {
   return { texto: "Ingeniería · Encuentro", tono: "tecnico" };
 }
 
-/** Clasifica una pista táctica para darle color de píldora en los botones de respuesta. */
-function clasePistaDialogo(pista: string): string {
-  if (/moral|ánimo|confianza|vestuario/i.test(pista)) return "verde";
-  if (/reglaje|setup|técnic|datos|coche|ritmo/i.test(pista)) return "azul";
-  if (/sanción|riesgo|tensión|enfado|penaliz|denuncia/i.test(pista)) return "rojo";
-  return "ambar";
+/** Clasifica una ficha individual de efecto en positivo, negativo o neutro/técnico para el estilo HUD. */
+function tonoFichaDialogo(parte: string): "pos" | "neg" | "tec" {
+  const s = parte.trim();
+  if (/rivalidad\s*↑|riesgo|sanción|tensión|penaliz|denuncia/i.test(s)) return "neg";
+  if (/rivalidad\s*↓/i.test(s)) return "pos";
+  if (s.includes("↓")) return "neg";
+  if (s.includes("↑") || /alianza/i.test(s)) return "pos";
+  if (/promesa|reglaje|fia|mercado|rumor/i.test(s)) return "tec";
+  return "tec";
+}
+
+/** Desglosa la cadena de consecuencias (`" · "`) en fichas compactas independientes. */
+function renderPistasDialogo(pista: string): string {
+  const partes = pista.split(" · ").map((p) => p.trim()).filter(Boolean);
+  if (!partes.length) return "";
+  return `<div class="pdk-pistas">${partes
+    .map((p) => `<span class="pdk-tag ${tonoFichaDialogo(p)}">${esc(p)}</span>`)
+    .join("")}</div>`;
 }
 
 /** Abre la vista 3D del paddock (carga Three.js bajo demanda) y devuelve una función para cerrarla. */
@@ -401,7 +413,7 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
           ${dlg.opciones.map((o, i) => `
             <button type="button" class="pdk-dlg-opt" data-opt="${i}">
               <span class="opt-txt">${esc(o.texto)}</span>
-              ${o.pista ? `<small class="pdk-pill ${clasePistaDialogo(o.pista)}">${esc(o.pista)}</small>` : ""}
+              ${o.pista ? renderPistasDialogo(o.pista) : ""}
             </button>`).join("")}
           <button type="button" class="pdk-dlg-opt ign" data-opt="-1">${esc(dlg.textoIgnorar)}</button>
         </div>

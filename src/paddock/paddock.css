@@ -347,12 +347,12 @@
 .pdk-dlg-wrap {
   position: absolute;
   inset: 0;
-  z-index: 5;
+  z-index: 10;
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  padding: 12px 10px calc(16px + var(--safe-b));
-  background: linear-gradient(to top, rgba(6, 9, 15, .86) 0%, rgba(6, 9, 15, .42) 44%, rgba(6, 9, 15, 0) 70%);
+  padding: 12px 10px calc(14px + var(--safe-b));
+  background: linear-gradient(to top, rgba(5, 6, 9, .92) 0%, rgba(5, 6, 9, .5) 42%, rgba(5, 6, 9, 0) 70%);
 }
 .pdk-dlg-wrap[hidden] {
   display: none;
@@ -360,16 +360,18 @@
 .pdk-dlg {
   width: 100%;
   max-width: 520px;
-  background: rgba(14, 18, 28, .86);
+  max-height: calc(100dvh - 76px - env(safe-area-inset-top, 0px));
+  background: linear-gradient(180deg, rgba(24, 26, 32, .95) 0%, rgba(10, 11, 15, .97) 100%);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   border: 1px solid rgba(255, 255, 255, .14);
-  border-radius: 16px;
-  padding: 14px;
-  box-shadow: 0 16px 36px rgba(0, 0, 0, .68);
+  border-top: 2px solid rgba(255, 255, 255, .82);
+  border-radius: 6px;
+  padding: 12px;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, .75);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 9px;
 }
 .pdk-dlg-hd {
   display: flex;
@@ -380,55 +382,50 @@
 .pdk-dlg-tag {
   display: inline-block;
   margin-bottom: 4px;
-  padding: 2px 8px;
-  border-radius: 6px;
+  padding: 2px 7px;
+  border-radius: 3px;
   font-size: 10px;
   font-weight: 900;
   letter-spacing: .06em;
   text-transform: uppercase;
-  background: rgba(255, 138, 36, .18);
-  border: 1px solid rgba(255, 138, 36, .48);
-  color: #ffb86b;
+  background: rgba(255, 255, 255, .08);
+  border: 1px solid rgba(255, 255, 255, .16);
+  border-left: 3px solid #9da3ad;
+  color: #e4e8f0;
 }
 .pdk-dlg-tag.prensa {
-  background: rgba(255, 138, 36, .2);
-  border-color: rgba(255, 138, 36, .55);
-  color: #ffb35c;
+  border-left-color: #f0a800;
+  color: #ffd875;
 }
 .pdk-dlg-tag.piloto {
-  background: rgba(52, 199, 128, .18);
-  border-color: rgba(52, 199, 128, .48);
-  color: #6ee7aa;
+  border-left-color: var(--green);
+  color: #7df09a;
 }
 .pdk-dlg-tag.rival {
-  background: rgba(235, 77, 75, .18);
-  border-color: rgba(235, 77, 75, .5);
-  color: #ff8f8f;
+  border-left-color: var(--red1);
+  color: #ff8e88;
 }
 .pdk-dlg-tag.fia {
-  background: rgba(92, 165, 255, .18);
-  border-color: rgba(92, 165, 255, .5);
+  border-left-color: var(--blue);
   color: #8cc4ff;
 }
 .pdk-dlg-tag.vip {
-  background: rgba(212, 175, 55, .2);
-  border-color: rgba(212, 175, 55, .55);
-  color: #ffe07d;
+  border-left-color: var(--gold1);
+  color: #ffe282;
 }
 .pdk-dlg-tag.tecnico {
-  background: rgba(56, 189, 248, .18);
-  border-color: rgba(56, 189, 248, .48);
-  color: #7dd3fc;
+  border-left-color: #38bdf8;
+  color: #8be0ff;
 }
 .pdk-dlg-luego {
   flex: none;
-  font-size: 12px;
-  padding: 5px 10px;
-  border-radius: 8px;
+  font-size: 11px;
+  padding: 5px 9px;
+  border-radius: 4px;
   opacity: .88;
 }
 .pdk-dlg-title {
-  font-size: 15.5px;
+  font-size: 15px;
   font-weight: 900;
   color: #f4f7fb;
 }
@@ -439,71 +436,94 @@
   letter-spacing: .04em;
 }
 .pdk-dlg-line {
-  font-size: 13.5px;
-  line-height: 1.45;
+  font-size: 13px;
+  line-height: 1.4;
   color: #eef2f8;
-  background: rgba(255, 255, 255, .05);
-  border-left: 3px solid #ffd84a;
-  padding: 8px 10px;
-  border-radius: 6px;
+  background: rgba(255, 255, 255, .04);
+  border-left: 3px solid var(--red1);
+  padding: 7px 10px;
+  border-radius: 4px;
 }
 .pdk-dlg-opts {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 6px;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
 }
 .pdk-dlg-opt {
   text-align: left;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, .06);
-  border: 1px solid rgba(255, 255, 255, .12);
+  padding: 9px 11px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, rgba(34, 36, 42, .85), rgba(14, 15, 19, .94));
+  border: 1px solid #32353d;
   display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  line-height: 1.32;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.pdk-dlg-opt .opt-txt,
+.pdk-dlg-opt > span {
+  font-size: 13px;
+  font-weight: 600;
+  color: #f2f5fa;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.pdk-pistas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.pdk-tag {
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  line-height: 1.3;
-}
-.pdk-dlg-opt .opt-txt {
-  flex: 1;
-  min-width: 0;
-}
-.pdk-dlg-opt small,
-.pdk-pill {
-  flex: none;
-  font-size: 10.5px;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: rgba(7, 8, 11, .9);
+  border: 1px solid #2b2e36;
+  border-left: 2.5px solid #6b7280;
+  font-size: 10px;
   font-weight: 800;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: rgba(255, 216, 74, .14);
-  border: 1px solid rgba(255, 216, 74, .42);
-  color: #ffd84a;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: #cbd2de;
   white-space: nowrap;
 }
-.pdk-pill.verde {
-  background: rgba(46, 204, 113, .16);
-  border-color: rgba(46, 204, 113, .45);
-  color: #6ee7a0;
+.pdk-tag.pos {
+  border-left-color: var(--green);
+  color: #69f08a;
 }
-.pdk-pill.ambar {
-  background: rgba(255, 193, 7, .16);
-  border-color: rgba(255, 193, 7, .45);
-  color: #ffd86b;
+.pdk-tag.neg {
+  border-left-color: #ff5a50;
+  color: #ff867e;
 }
-.pdk-pill.azul {
-  background: rgba(66, 153, 225, .18);
-  border-color: rgba(66, 153, 225, .48);
-  color: #7cc4ff;
+.pdk-tag.tec {
+  border-left-color: var(--blue);
+  color: #8ec2ff;
 }
-.pdk-pill.rojo {
-  background: rgba(245, 101, 101, .18);
-  border-color: rgba(245, 101, 101, .48);
-  color: #ff9494;
+.pdk-dlg-opt small {
+  align-self: flex-start;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #9bb8dd;
+  text-transform: uppercase;
+  letter-spacing: .04em;
 }
 .pdk-dlg-opt.ign {
-  opacity: .76;
-  font-size: 12px;
-  justify-content: center;
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, .12);
+  color: var(--dim);
+  padding: 7px 10px;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  text-align: center;
 }
 
 /* ===================================================================================
