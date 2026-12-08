@@ -9,6 +9,8 @@ dist
 /mecanico.glb
 /yate.glb
 /descargas/
+# personajes originales de Quaternius para la prueba lado a lado (personajes.html); no se suben
+/prueba-personajes/
 *.blend
 *.blend1
 public/assets/models/_tmp_*.glb

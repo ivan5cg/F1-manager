@@ -13,9 +13,21 @@ Paquetes originales (versión Standard gratuita, CC0):
     https://quaternius.itch.io/universal-animation-library
     https://opengameart.org/content/universal-animation-library
 
+  - Ultimate Modular Men Pack (carpeta Individual Characters/glTF)
+    https://quaternius.com/packs/ultimatemodularcharacters.html
+
+  - Ultimate Modular Women Pack (carpeta Individual Characters/glTF)
+    https://quaternius.com/packs/ultimatemodularwomen.html
+
 Archivos generados con scripts/prepara_personajes.py (en public/assets/paddock/personajes/):
   - cuerpo_hombre.glb  <- Superhero_Male_FullBody.gltf (esqueleto canónico de 23 huesos y paleta UV de 8 zonas)
   - cuerpo_mujer.glb   <- Superhero_Female_FullBody.gltf (esqueleto canónico de 23 huesos y paleta UV de 8 zonas)
   - pelos.glb          <- Hair_SimpleParted, Hair_Buzzed, Hair_Long, Hair_Beard
   - animaciones.glb    <- AnimationLibrary_Godot_Standard.glb (14 clips compartidos para el paddock)
   - manifest.json      <- Metadatos, versiones y hashes de los recursos anteriores
+
+Archivos generados con scripts/prepara_personajes_modulares.py (en public/assets/paddock/personajes/):
+  - ropa_hombre.glb    <- Adventurer, Beach, Casual_2, Casual_Hoodie, Farmer, Punk, Suit, Swat, Worker (piezas Head,
+                          Body, Legs y Feet; paleta de 64 colores, normales suavizadas, 6 clips propios del paquete)
+  - ropa_mujer.glb     <- Adventurer, Casual, Formal, Punk, SciFi, Soldier, Suit, Worker (lo mismo)
+  - ropa.json          <- Piezas, paletas, clips, pesos y hashes de los dos anteriores

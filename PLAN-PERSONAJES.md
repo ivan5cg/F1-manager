@@ -2,7 +2,7 @@
 
 Sustituir los personajes del paddock (cuerpos base desnudos con la ropa pintada encima) por personajes que **ya vienen vestidos**. Con la primera persona (J2 de `docs/archivo/PLAN-PADDOCK-JUGABILIDAD.md`) los NPC se ven a la altura de los ojos y sus fallos saltan a la vista.
 
-Estado: **sin empezar** (8-12-2026). Falta que el jugador elija el estilo y pase los ficheros (ver «Lo que hace falta»).
+Estado: **P1, P2 y P3 hechos** (8-12-2026). Estilo elegido: los paquetes modulares de Quaternius, que el jugador da por buenos. Los modelos están preparados con paleta, normales suaves y Draco, y se pintan con 1 llamada de dibujo por persona. Siguiente: P4 (ropa por oficio).
 
 ---
 
@@ -26,20 +26,88 @@ Lo que sí funciona: proporciones, caras (correctas aunque sin expresión), mano
 
 **Camino B: cambiar a personajes vestidos** (8-12-2026), en vez de solo parchear los actuales (camino A). Los arreglos rápidos de la tabla (pies, pelo, pose, gorra) solo se hacen si B se retrasa mucho.
 
-## Opciones de estilo (falta elegir)
+## Opciones de estilo (elegida: semirrealista con ropa)
 
 | Opción | Qué es | A favor | En contra |
 |---|---|---|---|
 | **Semirrealista con ropa** (recomendada) | *Ultimate Modular Men Pack* y *Ultimate Modular Women Pack*, de Quaternius: 10 hombres y 10 mujeres vestidos (traje, ropa de calle, de trabajo…), cada uno en 4 piezas intercambiables, con unas 24 animaciones | Mismo autor que los actuales y el mismo tono que el resto del juego. Se acaba lo de «cuerpo pintado». Combinando piezas: jefes con traje, periodistas de calle, mecánicos con mono | Su esqueleto no es el de los actuales: o se adaptan las animaciones de la *Universal Animation Library* o se usan las suyas. La licencia solo la confirman páginas de terceros (una dice CC0): hay que verla en el paquete original |
 | **Caricaturesco** | Muñecos de proporciones exageradas, vestidos y sencillos | No cae en el «valle inquietante»: de cerca se ve bien | Cambia el tono del juego. Hay que encontrar un paquete libre con ropa de oficio contemporánea (el de trajes de Quaternius para sus cuerpos base es de fantasía: armaduras, túnicas) |
 
-## Lo que hace falta (del jugador)
+## Elección y ficheros (hecho, 8-12-2026)
 
-1. **Elegir el estilo** (tabla de arriba).
-2. **Los ficheros.** Desde el entorno en la nube no se llega a Quaternius, itch.io, Poly Pizza, Kenney ni OpenGameArt (la red lo bloquea; comprobado el 8-12-2026), y las descargas de itch.io o Google Drive piden pulsar botones en un navegador. Así que hay que descargarlos a mano (son gratis o «paga lo que quieras») en formato **glTF** y subirlos a la conversación:
-   - `Ultimate Modular Men Pack` (.zip)
-   - `Ultimate Modular Women Pack` (.zip)
-3. **La licencia**: el fichero de licencia que viene en el .zip, o una captura de la página de descarga. Las normas del repositorio piden guardar la licencia de todo recurso de terceros (`public/assets/LICENCIA-*.txt`).
+- **Estilo**: semirrealista con ropa, los dos paquetes modulares de Quaternius.
+- **De dónde salen**: las páginas oficiales [Ultimate Modular Men Pack](https://quaternius.com/packs/ultimatemodularcharacters.html) y [Ultimate Modular Women Pack](https://quaternius.com/packs/ultimatemodularwomen.html) enlazan a carpetas públicas de Google Drive. Drive rechaza las descargas anónimas con un script («cuota superada», hasta en un `.txt`), así que se bajan desde un navegador con sesión de Google iniciada. Solo hace falta la carpeta `Individual Characters/glTF` de cada paquete (unos 6 MB comprimida cada una), más `License.txt`.
+- **Licencia: CC0 1.0**, tanto en las páginas oficiales como en el `License.txt` de los dos paquetes (el de mujeres pone por error «Ultimate Modular Males» en la cabecera). Cuando entren en el repo, la licencia va a `public/assets/LICENCIA-*.txt`.
+- **Los originales no se suben al repo** (pesan unos 3 MB cada `.gltf`): solo los `.glb` que genere P3.
+
+## P1 · Qué traen los paquetes (8-12-2026)
+
+| | Hombres | Mujeres |
+|---|---|---|
+| Personajes | 11: `Adventurer`, `Beach`, `Casual_2`, `Casual_Hoodie`, `Farmer`, `King`, `Punk`, `Spacesuit`, `Suit`, `Swat`, `Worker` | 10: `Adventurer`, `Casual`, `Formal` (vestido), `Medieval`, `Punk`, `SciFi`, `Soldier`, `Suit`, `Witch`, `Worker` |
+| Triángulos por personaje | 5.200-11.100 (`Suit`: 7.700, con una pistola de 1.040 que sobra) | 5.900-8.000 (`Suit`: 6.500) |
+| Piezas | 4 mallas con esqueleto: `Head`, `Body`, `Legs`, `Feet` (algunos traen un arma o una mochila aparte) | Igual |
+| Materiales | 5-11 por personaje, **color liso sin texturas** (`Skin`, `Suit`, `Tie`, `Hair`…) | Igual |
+| Esqueleto | **62 huesos, los mismos nombres en los 21 personajes** (`Hips`, `Abdomen`, `Torso`, `Chest`, `Neck`, `Head`, `Shoulder`, `UpperArm`, `LowerArm`, `Wrist`, dedos, `UpperLeg`, `LowerLeg`, `Foot`, `PT`). Las piezas de hombre y de mujer se pueden mezclar con las mismas animaciones | Igual |
+| Animaciones | 24, iguales en todos: `Idle`, `Idle_Neutral`, `Walk`, `Run`, `Interact`, `Wave` y otras de pelea o disparo que no sirven | Igual |
+
+Lo que se deduce para los pasos siguientes:
+
+- **Faltan casi todas las animaciones del juego.** De los 14 clips (`CLIPS_PADDOCK` en `scripts/prepara_personajes.py`) solo hay equivalente para `parado` (`Idle_Neutral`), `andar` (`Walk`), `trotar` (`Run`), `interactuar` (`Interact`) y, a medias, `celebrar` (`Wave`). No hay nada para sentarse, estar sentado, hablar, agacharse ni arrodillarse a trabajar. **P5 tiene que pasar las animaciones actuales de la *Universal Animation Library* (23 huesos) al esqueleto nuevo**: los 23 huesos tienen equivalente directo, y los dedos se quedan quietos. Hay que corregir la diferencia de postura de reposo entre los dos esqueletos.
+- **Rendimiento**: hoy cada persona es 1 malla con 1 material (1 llamada de dibujo). Cargados tal cual, serían 4 mallas con 2-5 materiales cada una (12-16 llamadas por persona; más de 500 con 40 personas). **P3 tiene que fundir las 4 piezas en una sola malla con una paleta de colores**, igual que ahora. Como los materiales ya son colores lisos, la paleta sale directa: cada material es un color, y la ropa de equipo es cambiar el color de `Suit`, `Body` y similares.
+- **Triángulos**: 6.000-8.000 por persona; con 40 personas, unos 300.000. Hay que medirlo en q2 en P2; si no aguanta, se simplifican las caras y las manos (los dedos se llevan buena parte).
+- **Estilo**: los modelos son *low poly* con caras planas y sombreado facetado (se ve en las vistas previas), más «de juguete» que los cuerpos actuales. Es justo lo que tiene que decidir P2 con capturas.
+- **Ropa por oficio con lo que hay**: `Suit` (jefes, ambos sexos), `Worker` (mecánicos: chaleco y casco de obra, hay que quitar el casco y recolorear), `Casual`, `Casual_2`, `Casual_Hoodie`, `Beach` y `Formal` (periodistas, fotógrafos, invitados VIP). No hay mono de piloto ni polo de equipo: saldrán de recolorear `Swat`/`Soldier` o `Casual`. Combinando cabezas, torsos, piernas y pies entre personajes hay mucha más variedad.
+
+## P2 · Prueba lado a lado (montada el 8-12-2026)
+
+`personajes.html` (código en `src/ui/pruebaPersonajes.ts`). Solo funciona con `npm run dev`: lee los `.gltf` originales de `prueba-personajes/hombres/` y `prueba-personajes/mujeres/`, una carpeta que no se sube al repo (está en `.gitignore`). Para montarla en otro equipo, se copia allí la carpeta `glTF` de cada paquete. Para verla en el móvil: `npx vite --host` y abrir `http://<IP del PC>:5173/personajes.html` en la misma wifi.
+
+- **Fila**: cada uno de los 9 roles con el cuerpo de ahora (izquierda) y su equivalente nuevo (derecha), a la altura de los ojos. Al fondo, los 21 personajes nuevos tal cual.
+- **Cara a cara** (◀ ▶): cada pareja a 1,9 m y a la altura de los ojos, como en primera persona.
+- **Andar**: todos andan (los nuevos con su propio `Walk`).
+- **Carga**: añade 36 personajes de ahora y 40 nuevos, para ver llamadas de dibujo y fps.
+- Los nuevos se escalan a la altura media de los de ahora y usan el mismo acabado del material (rugosidad 0,72, metal 0,08). Se ocultan las armas que traen algunos.
+
+Equivalencias de la prueba, con colores de equipo donde toca: jefe → `Suit` (corbata del equipo); piloto → `Soldier` de mujer recoloreado de mono; ingeniero → `Casual_2` con polo del equipo; mecánico → `Worker` recoloreado; periodista → `Casual` de mujer; fotógrafo → `Casual_Hoodie`; VIP → `Formal` con vestido azul; comisario → `Swat` en blanco y azul; FIA → `Suit` de mujer.
+
+**Lo que se ve en el PC** (capturas en el panel de vista previa, 8-12-2026):
+
+- **Se acaba el «cuerpo pintado»**: los nuevos llevan ropa con volumen, cuello, corbata y calzado. La diferencia es enorme sobre todo en la piloto y la periodista, que hoy parecen desnudas con el cuerpo de colores.
+- **Estilo**: las caras son planas y facetadas, más «de juguete», pero a 1,9 m se leen mejor que las de ahora, y el pelo está completo.
+- **Rendimiento**: **los nuevos pesan menos triángulos que los de ahora**: 6,5 mil por persona frente a 16,3 mil. Lo que se dispara son las llamadas de dibujo: 10,2 por persona frente a 2,6 (con 45 + 70 personas, unas 1.860 llamadas contando las sombras). En P3 se arregla fundiendo las piezas en una malla con paleta.
+- **Decisión del jugador (8-12-2026)**: le convencen los personajes nuevos, aunque los ve «demasiado low poly».
+
+**Suavizado (probado el 8-12-2026, botón «Suavizar»)**: casi todo el aspecto *low poly* venía de las **normales planas** (cada cara se ilumina aparte). Recalculándolas suaves, pero manteniendo las aristas de más de 70° (`toCreasedNormals`), la ropa y la piel se ven lisas, **sin añadir ni un triángulo**. Lo que queda anguloso es la silueta: la mandíbula, la nariz y los mechones de pelo.
+
+- **P3 lo hace al preparar los modelos**: normales suaves con ángulo de arista, calculadas en Python y guardadas en el `.glb` (con la malla indexada, sin duplicar vértices como hace `toCreasedNormals`).
+- **Si después sigue pareciendo poco**: subdividir solo la cabeza (unos 2.500 triángulos que pasarían a unos 10.000) redondea cara y pelo. Cada persona quedaría en unos 14.000 triángulos, todavía menos que los 16.300 de ahora. Es más trabajo y hay que verlo, porque los mechones de pelo pueden quedar como borrones. Solo si hace falta.
+
+**Cambios de casting para P4**: el `Swat` como comisario parece un antidisturbios (mejor un `Suit` o `Casual_2` en los colores de la FIA). Al mecánico hay que quitarle el casco de obra (va en la malla de la cabeza, con su propio material: se puede separar por material). El `Soldier` como piloto queda bien de lejos, pero el chaleco táctico se nota: estaría mejor un mono hecho con `Casual` + `Legs` de otro personaje.
+
+## P3 · Modelos preparados (hecho, 8-12-2026)
+
+`scripts/prepara_personajes_modulares.py` (Python con numpy, sin Blender):
+
+```bash
+python scripts/prepara_personajes_modulares.py --hombres prueba-personajes/hombres --mujeres prueba-personajes/mujeres
+```
+
+Genera en `public/assets/paddock/personajes/`:
+
+| Fichero | Qué lleva | Peso |
+|---|---|---|
+| `ropa_hombre.glb` | Esqueleto de 62 huesos y 36 piezas (cabeza, torso, piernas y pies de `Adventurer`, `Beach`, `Casual_2`, `Casual_Hoodie`, `Farmer`, `Punk`, `Suit`, `Swat` y `Worker`); 57.600 triángulos en total | 726 KB con Draco |
+| `ropa_mujer.glb` | Lo mismo con 32 piezas (`Adventurer`, `Casual`, `Formal`, `Punk`, `SciFi`, `Soldier`, `Suit` y `Worker`); 52.800 triángulos | 689 KB con Draco |
+| `ropa.json` | Cada pieza con sus triángulos y los colores que usa; la paleta de cada sexo (nombre del material original y color); clips, pesos y hashes | |
+
+- **Esqueleto compartido**: los 11 hombres tienen exactamente el mismo esqueleto (mismos huesos y matrices de reposo), y las 10 mujeres también. Por eso las piezas de un mismo sexo se combinan libremente: el mecánico de la prueba lleva la cabeza de `Casual_2` y el torso, las piernas y los pies de `Worker` (así no lleva casco de obra).
+- **Paleta**: cada material del original es un color liso con nombre (`Skin`, `Suit`, `Tie`, `Hair`, `Worker_Vest`…). Cada uno pasa a una casilla de una paleta de 64 por sexo (29 colores en hombres, 24 en mujeres), y U apunta a su casilla. Para recolorear se cambia el color de esa casilla por su nombre: `Tie` a color de equipo, `Skin` a otro tono de piel, `Hair` a otro pelo…
+- **Normales suaves** con aristas de más de 70°, calculadas en el script, con la malla indexada y soldada (44.000 vértices para 57.600 triángulos en hombres).
+- **Se descartan** las armas, la mochila y los personajes de fantasía o ciencia ficción (`King`, `Spacesuit`, `Witch`, `Medieval`).
+- **Clips**: van los 6 que pueden servir (`Idle_Neutral`, `Idle`, `Walk`, `Run`, `Interact`, `Wave`), unos 110 KB por sexo sin comprimir. P5 decide si se quedan o se sustituyen por los de la *Universal Animation Library* adaptados.
+
+**Montaje en el juego** (probado en `personajes.html`, botón «Nuevos: P3»): se clona la escena del `.glb` con `SkeletonUtils.clone`, se funden las geometrías de las 4 piezas con `mergeGeometries` (con caché por combinación) y se ponen en una sola `SkinnedMesh` con un `MeshStandardMaterial` cuya textura es la paleta de 64x1 (`NearestFilter`, sRGB). Resultado: **1 llamada de dibujo y 6.400 triángulos por persona**, frente a 2,6 llamadas y 16.300 triángulos de los personajes de ahora. Con la carga puesta (45 de ahora, 49 de P3 y los 30 originales al fondo), 750 llamadas en lugar de 1.860. Las animaciones funcionan con la malla fundida.
 
 ## Pasos (cuando estén los ficheros)
 

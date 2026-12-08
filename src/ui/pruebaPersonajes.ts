@@ -1,0 +1,421 @@
+// @ts-nocheck (three no incluye declaraciones .d.ts en este proyecto)
+// Prueba lado a lado de los personajes (P2 de PLAN-PERSONAJES.md, personajes.html): cada rol del paddock con los
+// cuerpos de ahora junto a su equivalente vestido de los paquetes modulares de Quaternius, en una fila y cara a cara a
+// la altura de los ojos. Los .gltf originales están en /prueba-personajes/ (no se suben al repo), así que esta página
+// solo funciona con `npm run dev`. No forma parte del juego ni de la compilación.
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
+import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
+import { mergeGeometries, toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
+import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
+import { crearRejilla } from "../paddock/navegacion";
+import {
+  ETIQUETA_ROL,
+  GestorPersonajes,
+  TODOS_LOS_ROLES,
+  cargarRecursosPersonajes,
+  type PersonajeInstancia,
+  type RolPersonaje,
+} from "../paddock/personajes";
+import { createDracoGltfLoader } from "./car3d";
+
+const $ = (id: string) => document.getElementById(id)!;
+const EQUIPO = "#e3261c", EQUIPO_2 = "#f4f4f4", OSCURO = "#23262d";
+const OJOS = 1.65; // altura de la cámara en primera persona (m)
+const SEP_PAR = 0.95; // distancia entre el personaje de ahora y el nuevo de cada pareja
+const ESP_PAR = 3.2; // distancia entre parejas
+
+/** Personaje nuevo: fichero, colores por material y mallas que sobran (armas). */
+interface Nuevo { fichero: string; nombre: string; colores?: Record<string, string> }
+
+/** El equivalente nuevo de cada rol, con el género de la muestra actual (i % 3 === 1 → mujer). */
+const POR_ROL: Record<RolPersonaje, Nuevo> = {
+  jefe: { fichero: "hombres/Suit", nombre: "Suit (corbata de equipo)", colores: { Tie: EQUIPO } },
+  piloto: { fichero: "mujeres/Soldier", nombre: "Soldier (recoloreado de mono)", colores: { Swat: EQUIPO, Black: OSCURO } },
+  ingeniero: { fichero: "hombres/Casual_2", nombre: "Casual_2 (polo de equipo)", colores: { LightBrown: EQUIPO, LightBlue: OSCURO } },
+  mecanico: { fichero: "hombres/Worker", nombre: "Worker (recoloreado)", colores: { Worker_Vest: EQUIPO, Worker_Yellow: EQUIPO_2, LightBrown: EQUIPO_2, Brown: OSCURO, Brown2: OSCURO } },
+  periodista: { fichero: "mujeres/Casual", nombre: "Casual (tal cual)" },
+  fotografo: { fichero: "hombres/Casual_Hoodie", nombre: "Casual_Hoodie (tal cual)" },
+  vip: { fichero: "mujeres/Formal", nombre: "Formal (vestido azul)", colores: { LimeGreen: "#1d2f5c", Red: "#161616" } },
+  comisario: { fichero: "hombres/Swat", nombre: "Swat (recoloreado)", colores: { Swat: "#f2f2f2", Swat_Black: "#1b2a4a" } },
+  fia: { fichero: "mujeres/Suit", nombre: "Suit (tal cual)" },
+};
+
+/** P3: cada rol montado con 4 piezas de ropa_<sexo>.glb (se pueden mezclar personajes) y colores por material. */
+interface Modular { sexo: "hombre" | "mujer"; piezas: [string, string, string, string]; nombre: string; colores?: Record<string, string> }
+const entero = (p: string): [string, string, string, string] => [`${p}_Head`, `${p}_Body`, `${p}_Legs`, `${p}_Feet`];
+const POR_ROL_P3: Record<RolPersonaje, Modular> = {
+  jefe: { sexo: "hombre", piezas: entero("Suit"), nombre: "Suit", colores: { Tie: EQUIPO } },
+  piloto: { sexo: "mujer", piezas: entero("Soldier"), nombre: "Soldier", colores: { Swat: EQUIPO, Black: OSCURO } },
+  ingeniero: { sexo: "hombre", piezas: entero("Casual_2"), nombre: "Casual_2", colores: { LightBrown: EQUIPO, LightBlue: OSCURO } },
+  mecanico: {
+    sexo: "hombre", piezas: ["Casual_2_Head", "Worker_Body", "Worker_Legs", "Worker_Feet"], nombre: "cabeza Casual_2 + Worker",
+    colores: { Worker_Vest: EQUIPO, Worker_Yellow: EQUIPO_2, LightBrown: EQUIPO_2, Brown: OSCURO, Brown2: OSCURO },
+  },
+  periodista: { sexo: "mujer", piezas: entero("Casual"), nombre: "Casual" },
+  fotografo: { sexo: "hombre", piezas: entero("Casual_Hoodie"), nombre: "Casual_Hoodie" },
+  vip: { sexo: "mujer", piezas: entero("Formal"), nombre: "Formal", colores: { LimeGreen: "#1d2f5c", Red: "#161616" } },
+  comisario: {
+    sexo: "hombre", piezas: ["Casual_2_Head", "Suit_Body", "Suit_Legs", "Suit_Feet"], nombre: "cabeza Casual_2 + Suit azul",
+    colores: { Suit: "#1b2a4a", Tie: "#f39c12" },
+  },
+  fia: { sexo: "mujer", piezas: entero("Suit"), nombre: "Suit" },
+};
+
+const TODOS_NUEVOS = [
+  "hombres/Adventurer", "hombres/Beach", "hombres/Casual_2", "hombres/Casual_Hoodie", "hombres/Farmer", "hombres/King",
+  "hombres/Punk", "hombres/Spacesuit", "hombres/Suit", "hombres/Swat", "hombres/Worker",
+  "mujeres/Adventurer", "mujeres/Casual", "mujeres/Formal", "mujeres/Medieval", "mujeres/Punk", "mujeres/SciFi",
+  "mujeres/Soldier", "mujeres/Suit", "mujeres/Witch", "mujeres/Worker",
+];
+const SOBRAN = /^(Pistol|Sword)$/;
+
+// ---------- escena, como el paddock (escena.ts): ACES, cielo + sol, sombras y HDR de día ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xa9c3de);
+scene.add(new THREE.HemisphereLight(0xddeeff, 0x3b3d42, 0.95));
+const sol = new THREE.DirectionalLight(0xfff8ec, 1.75);
+sol.position.set(18, 26, 15);
+sol.castShadow = true;
+sol.shadow.mapSize.set(2048, 2048);
+Object.assign(sol.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 1, far: 80 });
+sol.shadow.bias = -0.0005;
+scene.add(sol);
+new HDRLoader().load(`${import.meta.env.BASE_URL}assets/env/dia.hdr`, (tex: THREE.DataTexture) => {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromEquirectangular(tex).texture;
+  tex.dispose();
+  pmrem.dispose();
+});
+
+const suelo = new THREE.Mesh(
+  new THREE.PlaneGeometry(120, 120),
+  new THREE.MeshStandardMaterial({ color: 0x5b5f66, roughness: 0.92 }),
+);
+suelo.rotation.x = -Math.PI / 2;
+suelo.receiveShadow = true;
+scene.add(suelo);
+
+const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 200);
+const controles = new OrbitControls(camera, renderer.domElement);
+controles.enableDamping = true;
+
+function ajustarTamano() {
+  renderer.setSize(innerWidth, innerHeight, false);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+}
+addEventListener("resize", ajustarTamano);
+ajustarTamano();
+
+// ---------- personajes nuevos ----------
+const loader = new GLTFLoader();
+const cacheGltf = new Map<string, Promise<GLTF>>();
+const cargarGltf = (f: string) => {
+  let p = cacheGltf.get(f);
+  if (!p) cacheGltf.set(f, (p = loader.loadAsync(`/prueba-personajes/${f}.gltf`)));
+  return p;
+};
+
+interface InstNueva { raiz: THREE.Object3D; mixer: THREE.AnimationMixer; parado: THREE.AnimationAction; andar: THREE.AnimationAction }
+
+/** Altura a la que se escalan los nuevos (la media de los de ahora, medida al cargar). */
+let alturaObjetivo = 0;
+const alturaPropia = new Map<string, number>();
+
+async function crearNuevo(n: Nuevo, x: number, z: number): Promise<InstNueva> {
+  const g = await cargarGltf(n.fichero);
+  const raiz = cloneSkinned(g.scene);
+  raiz.traverse((o) => {
+    if (SOBRAN.test(o.name)) o.visible = false; // el arma puede ser un grupo con varias mallas
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    m.castShadow = true;
+    m.frustumCulled = false;
+    m.userData.geoPlana = m.geometry;
+    if (suavizado) m.geometry = geoSuave(m.geometry);
+    const mats = (Array.isArray(m.material) ? m.material : [m.material]).map((mat) => {
+      const c = (mat as THREE.MeshStandardMaterial).clone();
+      c.roughness = 0.72; // como el material de paleta de los de ahora
+      c.metalness = 0.08;
+      const hex = n.colores?.[mat.name];
+      if (hex) c.color.set(hex);
+      return c;
+    });
+    m.material = Array.isArray(m.material) ? mats : mats[0];
+  });
+  if (!alturaPropia.has(n.fichero)) {
+    raiz.updateMatrixWorld(true);
+    alturaPropia.set(n.fichero, new THREE.Box3().setFromObject(raiz, true).max.y);
+  }
+  if (alturaObjetivo > 0) raiz.scale.setScalar(alturaObjetivo / alturaPropia.get(n.fichero)!);
+  raiz.position.set(x, 0, z);
+  scene.add(raiz);
+  const mixer = new THREE.AnimationMixer(raiz);
+  const clip = (nom: string) => g.animations.find((a) => a.name === nom)!;
+  const parado = mixer.clipAction(clip("Idle_Neutral"));
+  const andar = mixer.clipAction(clip("Walk"));
+  parado.time = Math.random() * 1.5;
+  parado.play();
+  return { raiz, mixer, parado, andar };
+}
+
+// ---------- P3: piezas de ropa_<sexo>.glb fundidas en 1 malla con paleta ----------
+interface RopaJson { anchoPaleta: number; hombre: { glb: string; hash: string; paleta: { nombre: string; color: string }[] }; mujer: RopaJson["hombre"] }
+let ropa: RopaJson;
+const gltfRopa: Partial<Record<"hombre" | "mujer", GLTF>> = {};
+const cacheFundidas = new Map<string, THREE.BufferGeometry>();
+
+async function cargarRopa() {
+  const base = `${import.meta.env.BASE_URL}assets/paddock/personajes/`;
+  ropa = await (await fetch(`${base}ropa.json`, { cache: "no-cache" })).json();
+  const { loader: draco } = await createDracoGltfLoader();
+  for (const sexo of ["hombre", "mujer"] as const)
+    gltfRopa[sexo] = await draco.loadAsync(`${base}${ropa[sexo].glb}?v=${ropa[sexo].hash}`);
+}
+
+function texturaPaleta(sexo: "hombre" | "mujer", colores: Record<string, string> = {}): THREE.DataTexture {
+  const ancho = ropa.anchoPaleta;
+  const datos = new Uint8Array(ancho * 4);
+  const c = new THREE.Color();
+  ropa[sexo].paleta.forEach((p, i) => {
+    c.setStyle(colores[p.nombre] ?? p.color, THREE.NoColorSpace); // en sRGB, como una textura de color
+    datos.set([Math.round(c.r * 255), Math.round(c.g * 255), Math.round(c.b * 255), 255], i * 4);
+  });
+  const tex = new THREE.DataTexture(datos, ancho, 1);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.magFilter = tex.minFilter = THREE.NearestFilter;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function crearModular(m: Modular, x: number, z: number): InstNueva {
+  const g = gltfRopa[m.sexo]!;
+  const raiz = cloneSkinned(g.scene);
+  const mallas: Record<string, THREE.SkinnedMesh> = {};
+  raiz.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) mallas[o.name] = o as THREE.SkinnedMesh; });
+  const clave = `${m.sexo}|${m.piezas.join("|")}`;
+  let geo = cacheFundidas.get(clave);
+  if (!geo) {
+    geo = mergeGeometries(m.piezas.map((p) => { if (!mallas[p]) throw new Error(`No hay pieza ${p}`); return mallas[p].geometry; }));
+    geo.computeBoundingSphere();
+    cacheFundidas.set(clave, geo!);
+  }
+  const base = mallas[m.piezas[1]];
+  for (const malla of Object.values(mallas)) if (malla !== base) malla.removeFromParent();
+  base.geometry = geo;
+  base.material = new THREE.MeshStandardMaterial({ map: texturaPaleta(m.sexo, m.colores), roughness: 0.72, metalness: 0.08 });
+  base.castShadow = true;
+  base.frustumCulled = false;
+  raiz.updateMatrixWorld(true);
+  const alto = new THREE.Box3().setFromObject(raiz, true).max.y;
+  if (alturaObjetivo > 0 && alto > 0) raiz.scale.setScalar(alturaObjetivo / alto);
+  raiz.position.set(x, 0, z);
+  scene.add(raiz);
+  const mixer = new THREE.AnimationMixer(raiz);
+  const clip = (nom: string) => g.animations.find((a) => a.name === nom)!;
+  const parado = mixer.clipAction(clip("Idle_Neutral"));
+  const andar = mixer.clipAction(clip("Walk"));
+  parado.time = Math.random() * 1.5;
+  parado.play();
+  return { raiz, mixer, parado, andar };
+}
+
+// ---------- montaje ----------
+const modulares: InstNueva[] = [];
+let verP3 = true;
+const nuevos: InstNueva[] = [];
+let actuales: PersonajeInstancia[] = [];
+let gestor: GestorPersonajes;
+const xPar = (i: number) => (i - (TODOS_LOS_ROLES.length - 1) / 2) * ESP_PAR;
+
+async function montar() {
+  await cargarRecursosPersonajes();
+  const rejilla = crearRejilla(120, 120);
+  gestor = new GestorPersonajes(rejilla, { color: EQUIPO, color2: EQUIPO_2, rol: "jefe" }, [], 7, { x: 0, z: -50 });
+  gestor.avatar.grupo.visible = false;
+  scene.add(gestor.raiz);
+  actuales = gestor.crearMuestraRoles(EQUIPO, EQUIPO_2);
+  actuales.forEach((p, i) => {
+    p.pos = { x: xPar(i) - SEP_PAR / 2, z: 0 };
+    p.grupo.position.set(p.pos.x, 0, p.pos.z);
+  });
+  gestor.fijarSombras(true);
+
+  // la altura de los de ahora, para que los nuevos midan lo mismo
+  gestor.actualizar(0.016, camera, new THREE.Frustum(), true);
+  gestor.raiz.updateMatrixWorld(true);
+  const alturas = actuales.map((p) => new THREE.Box3().setFromObject(p.grupo, true).max.y).filter((h) => h > 1);
+  const medH = alturas.reduce((a, b) => a + b, 0) / Math.max(1, alturas.length);
+
+  // los nuevos se cargan antes de escalarlos, para medir su altura propia
+  await Promise.all(TODOS_NUEVOS.map(cargarGltf));
+  for (const f of TODOS_NUEVOS) {
+    const r = (await cargarGltf(f)).scene;
+    r.updateMatrixWorld(true);
+    alturaPropia.set(f, new THREE.Box3().setFromObject(r, true).max.y);
+  }
+  const propiasPares = TODOS_LOS_ROLES.map((r) => alturaPropia.get(POR_ROL[r].fichero)!);
+  alturaObjetivo = medH;
+  console.log("[personajes] altura de los de ahora (m):", alturas.map((h) => h.toFixed(2)).join(" "), "media", medH.toFixed(2));
+  console.log("[personajes] altura propia de los nuevos (m):", [...alturaPropia].map(([f, h]) => `${f} ${h.toFixed(2)}`).join(", "));
+  console.log("[personajes] pares:", propiasPares.map((h) => h.toFixed(2)).join(" "));
+
+  for (let i = 0; i < TODOS_LOS_ROLES.length; i++)
+    nuevos.push(await crearNuevo(POR_ROL[TODOS_LOS_ROLES[i]], xPar(i) + SEP_PAR / 2, 0));
+  // al fondo, los 21 tal cual
+  for (let i = 0; i < TODOS_NUEVOS.length; i++)
+    nuevos.push(await crearNuevo({ fichero: TODOS_NUEVOS[i], nombre: TODOS_NUEVOS[i] }, (i - 10) * 1.3, -6));
+  await cargarRopa();
+  for (let i = 0; i < TODOS_LOS_ROLES.length; i++)
+    modulares.push(crearModular(POR_ROL_P3[TODOS_LOS_ROLES[i]], xPar(i) + SEP_PAR / 2, 0));
+  aplicarFuente();
+  vista("fila");
+}
+
+/** Muestra en las parejas los nuevos de P3 (1 malla con paleta) o los originales (4 mallas, varios materiales). */
+function aplicarFuente() {
+  $("fuente").textContent = verP3 ? "Nuevos: P3" : "Nuevos: originales";
+  $("fuente").classList.toggle("on", verP3);
+  for (let i = 0; i < TODOS_LOS_ROLES.length; i++) {
+    modulares[i].raiz.visible = verP3;
+    nuevos[i].raiz.visible = !verP3;
+  }
+  medirCoste();
+  if (modo === "cara") vista("cara");
+}
+$("fuente").onclick = () => { verP3 = !verP3; aplicarFuente(); };
+
+// ---------- vistas y botones ----------
+let modo: "fila" | "cara" = "fila";
+let par = 0;
+let andando = false;
+let cargaPuesta = false;
+
+function vista(m: "fila" | "cara") {
+  modo = m;
+  $("v-fila").classList.toggle("on", m === "fila");
+  $("v-cara").classList.toggle("on", m === "cara");
+  if (m === "fila") {
+    camera.position.set(0, OJOS, 12);
+    controles.target.set(0, 1.1, 0);
+    $("par").textContent = "Delante: rol a rol, ahora (izq.) y nuevo (dcha.). Al fondo: los 21 tal cual.";
+  } else {
+    const x = xPar(par);
+    camera.position.set(x, OJOS, 1.9);
+    controles.target.set(x, 1.45, 0);
+    const rol = TODOS_LOS_ROLES[par];
+    $("par").innerHTML = `<b>${ETIQUETA_ROL[rol]}</b><br>izq.: ahora · dcha.: ${verP3 ? `P3: ${POR_ROL_P3[rol].nombre}` : POR_ROL[rol].nombre}`;
+  }
+  controles.update();
+}
+
+$("v-fila").onclick = () => vista("fila");
+$("v-cara").onclick = () => vista("cara");
+$("ant").onclick = () => { par = (par + TODOS_LOS_ROLES.length - 1) % TODOS_LOS_ROLES.length; vista("cara"); };
+$("sig").onclick = () => { par = (par + 1) % TODOS_LOS_ROLES.length; vista("cara"); };
+$("anim").onclick = () => {
+  andando = !andando;
+  $("anim").textContent = andando ? "Parado" : "Andar";
+  for (const p of actuales) gestor.reproducirAnimacion(p, andando ? "andar" : "parado");
+  for (const n of [...nuevos, ...modulares]) {
+    const [de, a] = andando ? [n.parado, n.andar] : [n.andar, n.parado];
+    a.reset().play();
+    de.crossFadeTo(a, 0.25, false);
+  }
+};
+/** Prueba de carga: 36 de ahora más y 40 nuevos más, al fondo, para ver llamadas de dibujo y triángulos. */
+$("carga").onclick = async () => {
+  if (cargaPuesta) return;
+  cargaPuesta = true;
+  $("carga").classList.add("on");
+  for (let k = 0; k < 4; k++) actuales.push(...gestor.crearMuestraRoles(EQUIPO, EQUIPO_2, { x: -12, z: -12 - k * 2.5 }));
+  for (let i = 0; i < 40; i++) {
+    const x = 4 + (i % 10) * 2.1, z = -12 - Math.floor(i / 10) * 2.5;
+    if (verP3) modulares.push(crearModular(POR_ROL_P3[TODOS_LOS_ROLES[i % TODOS_LOS_ROLES.length]], x, z));
+    else nuevos.push(await crearNuevo({ fichero: TODOS_NUEVOS[i % TODOS_NUEVOS.length], nombre: "" }, x, z));
+  }
+};
+
+/** Llamadas de dibujo (mallas × materiales visibles) y triángulos de un personaje, sin contar sombras. */
+function coste(raiz: THREE.Object3D): { llamadas: number; tris: number } {
+  let llamadas = 0, tris = 0;
+  raiz.traverseVisible((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    const g = m.geometry;
+    const n = g.index ? g.index.count : g.attributes.position.count;
+    llamadas += Array.isArray(m.material) ? Math.max(1, g.groups.length) : 1;
+    tris += n / 3;
+  });
+  return { llamadas, tris };
+}
+let textoCoste = "";
+function medirCoste() {
+  const media = (xs: { llamadas: number; tris: number }[]) => ({
+    llamadas: xs.reduce((a, c) => a + c.llamadas, 0) / xs.length,
+    tris: xs.reduce((a, c) => a + c.tris, 0) / xs.length,
+  });
+  const a = media(actuales.slice(0, TODOS_LOS_ROLES.length).map((p) => coste(p.grupo)));
+  const n = media((verP3 ? modulares : nuevos).slice(0, TODOS_LOS_ROLES.length).map((p) => coste(p.raiz)));
+  textoCoste = `\npor persona · ahora: ${a.llamadas.toFixed(1)} llamadas, ${(a.tris / 1000).toFixed(1)} k tri` +
+    ` · nuevos: ${n.llamadas.toFixed(1)} llamadas, ${(n.tris / 1000).toFixed(1)} k tri`;
+}
+
+/** Normales suavizadas (sin cambiar triángulos), respetando las aristas de más de ANGULO_ARISTA. */
+const ANGULO_ARISTA = (70 * Math.PI) / 180;
+const cacheSuave = new Map<THREE.BufferGeometry, THREE.BufferGeometry>();
+function geoSuave(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  let s = cacheSuave.get(g);
+  if (!s) cacheSuave.set(g, (s = toCreasedNormals(g, ANGULO_ARISTA)));
+  return s;
+}
+let suavizado = false;
+$("suave").onclick = () => {
+  suavizado = !suavizado;
+  $("suave").classList.toggle("on", suavizado);
+  for (const n of nuevos)
+    n.raiz.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh && m.userData.geoPlana) m.geometry = suavizado ? geoSuave(m.userData.geoPlana) : m.userData.geoPlana;
+    });
+};
+
+// ---------- bucle ----------
+const reloj = new THREE.Clock();
+const frustum = new THREE.Frustum();
+const tmpM = new THREE.Matrix4();
+let fpsAcum = 0, fpsN = 0, fps = 0;
+
+function bucle() {
+  const dt = Math.min(0.1, reloj.getDelta());
+  controles.update();
+  if (gestor) {
+    tmpM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    frustum.setFromProjectionMatrix(tmpM);
+    gestor.actualizar(dt, camera, frustum, true);
+  }
+  for (const n of nuevos) n.mixer.update(dt);
+  for (const n of modulares) n.mixer.update(dt);
+  renderer.render(scene, camera);
+  fpsAcum += dt; fpsN++;
+  if (fpsAcum >= 0.5) { fps = fpsN / fpsAcum; fpsAcum = 0; fpsN = 0; }
+  const inf = renderer.info.render;
+  $("hud").textContent =
+    `${fps.toFixed(0)} fps · ${inf.calls} llamadas · ${(inf.triangles / 1000).toFixed(0)} k triángulos\n` +
+    `ahora: ${actuales.length} · nuevos: ${nuevos.length} originales + ${modulares.length} P3${cargaPuesta ? " (con carga)" : ""}` + textoCoste;
+  requestAnimationFrame(bucle);
+}
+
+montar().catch((e) => { $("hud").textContent = `Error: ${e?.message ?? e}`; console.error(e); });
+bucle();
