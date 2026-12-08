@@ -313,7 +313,8 @@ export function crearInteraccionPaddock(opts: OpcionesInteraccion): ControlInter
           continue;
         }
 
-        v3.set(p.pos.x, p.alturaRotulo, p.pos.z);
+        if (p.rotulo) v3.set(p.rotulo.x, p.rotulo.y, p.rotulo.z);
+        else v3.set(p.pos.x, p.alturaRotulo, p.pos.z);
         v3.project(camara);
         if (v3.z < -1 || v3.z > 1) {
           btn.style.display = "none";

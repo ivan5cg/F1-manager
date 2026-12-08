@@ -15,7 +15,7 @@ Los circuitos las meten por el propBuilder de map3d.ts (como las gradas), así q
   - _PAT 3 (garaje) pinta el fondo del garaje en penumbra, con estanterías y luces; 2 (cristal), las salas VIP;
   - _LOD: 0 se ve siempre, 1 de cerca y 2 de cerca con calidad 2 o 3.
 """
-from kit import caja, cuad, viga, ancla, detalle, pieza
+from kit import caja, cilindro, cuad, viga, ancla, detalle, pieza
 
 W = 10.0  # ancho de una plaza (un módulo)
 ZF, ZB = 10.0, -10.0  # frente (calle de boxes) y fondo (paddock)
@@ -36,20 +36,37 @@ def _datos(H, D=20.0, L=W, zf=ZF):
 
 def garaje():
     """Una plaza de equipo de 10 × 20 m: portón abierto a la calle de boxes (+z) y puerta al paddock (-z)."""
-    caja((W, 0.1, 20), base=(W / 2, -0.1, 0), mat="SUELO_CLARO")
-    # muros medianeros (por dentro, en penumbra) y forjado
-    caja((0.3, HP, 20), base=(0.15, 0, 0), mat="GRIS_OSCURO")
-    caja((0.3, HP, 20), base=(W - 0.15, 0, 0), mat="GRIS_OSCURO")
+    # el suelo asoma 2 cm sobre el del paddock y la calle de boxes (a ras, las dos caras parpadeaban)
+    caja((W, 0.1, 20), base=(W / 2, -0.08, 0), mat="SUELO_CLARO")
+    # muros medianeros (por dentro, en penumbra) y forjado. Los muros se quedan detrás de los pilares: si llegaban
+    # al frente, su canto (gris oscuro) caía en el mismo plano que la cara del pilar y parpadeaba en rayas.
+    caja((0.3, HP, 19.6), base=(0.15, 0, -0.2), mat="GRIS_OSCURO")
+    caja((0.3, HP, 19.6), base=(W - 0.15, 0, -0.2), mat="GRIS_OSCURO")
     caja((W, HG - HP, 20 - 0.3), base=(W / 2, HP, -0.15), mat="BLANCO", pat="cubierta")
     # pilares y dintel del frente, la franja del equipo y el cartel (4:1, como la lámina de rótulos)
     for x in (0.25, W - 0.25):
         caja((0.5, HP, 0.4), base=(x, 0, ZF - 0.2), mat="BLANCO")
+        # pilar vestido: franja vertical del equipo y zócalo oscuro
+        caja((0.22, HP - 0.9, 0.03), base=(x, 0.6, ZF + 0.015), mat="EQUIPO")
+        caja((0.46, 0.45, 0.03), base=(x, 0, ZF + 0.015), mat="EQUIPO_2")
     caja((W, HG - HP, 0.3), base=(W / 2, HP, ZF - 0.15), mat="BLANCO")
     caja((W, 0.28, 0.05), base=(W / 2, HP, ZF + 0.025), mat="EQUIPO")
-    caja((4.8, 1.2, 0.05), base=(W / 2, HP + 0.36, ZF + 0.025), mat="RÓTULO_1", pat="rotulo")
+    caja((5.2, HG - HP - 0.28, 0.04), base=(W / 2, HP + 0.28, ZF + 0.02), mat="EQUIPO_2")  # marco del cartel
+    caja((4.8, 1.2, 0.05), base=(W / 2, HP + 0.36, ZF + 0.045), mat="RÓTULO_1", pat="rotulo")
     # techo del garaje (oscuro) y el fondo con los paneles del equipo: el sombreador pinta estanterías y luces
     cuad((0.3, HP, ZR), (W - 0.3, HP, ZR), (W - 0.3, HP, ZF - 0.4), (0.3, HP, ZF - 0.4), mat="GRIS_OSCURO")
     cuad((0.3, 0, ZR), (W - 0.3, 0, ZR), (W - 0.3, HP, ZR), (0.3, HP, ZR), mat="EQUIPO", pat="garaje")
+    # suelo de resina del box, con las plazas de los dos coches marcadas
+    cuad((0.3, 0.03, ZR), (W - 0.3, 0.03, ZR), (W - 0.3, 0.03, ZF - 0.4), (0.3, 0.03, ZF - 0.4), mat="GRIS_OSCURO")
+    for x in (3.0, 7.0):
+        for dx in (-1.25, 1.25):
+            caja((0.08, 0.01, 6.0), base=(x + dx, 0.03, 4.5), mat="BLANCO")
+        caja((2.58, 0.01, 0.08), base=(x, 0.03, 1.5), mat="BLANCO")
+    # cajón oscuro bajo el dintel, entre los pilares, con la fila de focos debajo (no sale de la fachada: el módulo
+    # mantiene las medidas del contrato)
+    caja((W - 1.0, 0.3, 0.9), base=(W / 2, HP - 0.3, ZF - 0.45), mat="GRIS_OSCURO")
+    for x in (1.5, 3.75, 6.25, 8.5):
+        caja((0.9, 0.02, 0.22), base=(x, HP - 0.32, ZF - 0.3), mat="LUZ", pat="foco")
     # fachada al paddock
     caja((W, HG, 0.3), base=(W / 2, 0, ZB + 0.2), mat="BLANCO")
     with detalle(1):
@@ -67,13 +84,21 @@ def garaje():
         caja((W - 0.6, 0.15, 0.15), centro=(W / 2, HP - 0.6, 1.0), mat="GRIS_OSCURO")
         for x in (3.0, 7.0):
             caja((1.1, 0.65, 0.06), centro=(x, HP - 1.05, 1.0), mat="PANTALLA")
+        # paneles del equipo en los muros, carros de herramientas y pantallas en el fondo
+        for x, s in ((0.31, 1), (W - 0.31, -1)):
+            caja((0.04, 2.2, 6.5), base=(x, 1.0, 4.6), mat="EQUIPO_2")
+            caja((0.03, 0.12, 6.5), base=(x + s * 0.02, 3.2, 4.6), mat="EQUIPO")
+            caja((0.6, 0.95, 1.0), base=(x + s * 0.45, 0, 6.3), mat="EQUIPO")
+            caja((0.62, 0.05, 1.02), base=(x + s * 0.45, 0.95, 6.3), mat="GRIS")
+        for x in (3.2, 6.8):
+            caja((1.5, 0.85, 0.05), base=(x, 2.0, ZR + 0.03), mat="PANTALLA")
     with detalle(2):
         # luces del techo y torres de neumáticos con su manta del equipo
         for x in (2.5, 7.5):
             cuad((x - 0.15, HP - 0.02, -2.0), (x + 0.15, HP - 0.02, -2.0), (x + 0.15, HP - 0.02, 8.0), (x - 0.15, HP - 0.02, 8.0), mat="LUZ", pat="foco")
         for x in (1.3, W - 1.3):
-            caja((0.66, 1.2, 0.66), base=(x, 0, ZF - 1.4), mat="NEGRO")
-            caja((0.7, 0.12, 0.7), base=(x, 1.2, ZF - 1.4), mat="EQUIPO")
+            cilindro(0.33, 1.2, base=(x, 0, ZF - 1.4), mat="NEGRO", lados=10)
+            cilindro(0.35, 0.12, base=(x, 1.2, ZF - 1.4), mat="EQUIPO", lados=10)
     ancla("COCHE", (3, 0, 4), mira=(3, 0, 10))
     ancla("COCHE", (7, 0, 4), mira=(7, 0, 10))
     ancla("PUERTA_garaje", (5, 0, -10.2), mira=(5, 0, -12))
