@@ -610,7 +610,7 @@ function construirDetallesPlaza(
   const totems: [number, number, number][] = [
     [-28, 1.5, 0],
     [28, 1.5, 0],
-    [0, -14, 0],
+    [-12, -15, 0.35], // a un lado: en el eje (x = 0) tapaba tu garaje desde el centro de la plaza
     [-68, 4, 0.25],
     [68, 4, -0.25],
   ];

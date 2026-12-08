@@ -48,7 +48,7 @@ def garaje():
         caja((0.5, HP, 0.4), base=(x, 0, ZF - 0.2), mat="BLANCO")
         # pilar vestido: franja vertical del equipo y zócalo oscuro
         caja((0.22, HP - 0.9, 0.03), base=(x, 0.6, ZF + 0.015), mat="EQUIPO")
-        caja((0.54, 0.45, 0.44), base=(x, 0, ZF - 0.2), mat="EQUIPO_2")
+        caja((0.46, 0.45, 0.03), base=(x, 0, ZF + 0.015), mat="EQUIPO_2")
     caja((W, HG - HP, 0.3), base=(W / 2, HP, ZF - 0.15), mat="BLANCO")
     caja((W, 0.28, 0.05), base=(W / 2, HP, ZF + 0.025), mat="EQUIPO")
     caja((5.2, HG - HP - 0.28, 0.04), base=(W / 2, HP + 0.28, ZF + 0.02), mat="EQUIPO_2")  # marco del cartel
@@ -62,10 +62,11 @@ def garaje():
         for dx in (-1.25, 1.25):
             caja((0.08, 0.01, 6.0), base=(x + dx, 0.03, 4.5), mat="BLANCO")
         caja((2.58, 0.01, 0.08), base=(x, 0.03, 1.5), mat="BLANCO")
-    # visera sobre el portón con la fila de focos debajo: se ve desde lejos y da sombra al hueco
-    caja((W, 0.14, 0.9), base=(W / 2, HP - 0.14, ZF + 0.45), mat="GRIS_OSCURO")
+    # cajón oscuro bajo el dintel, entre los pilares, con la fila de focos debajo (no sale de la fachada: el módulo
+    # mantiene las medidas del contrato)
+    caja((W - 1.0, 0.3, 0.9), base=(W / 2, HP - 0.3, ZF - 0.45), mat="GRIS_OSCURO")
     for x in (1.5, 3.75, 6.25, 8.5):
-        caja((0.9, 0.02, 0.22), base=(x, HP - 0.16, ZF + 0.5), mat="LUZ", pat="foco")
+        caja((0.9, 0.02, 0.22), base=(x, HP - 0.32, ZF - 0.3), mat="LUZ", pat="foco")
     # fachada al paddock
     caja((W, HG, 0.3), base=(W / 2, 0, ZB + 0.2), mat="BLANCO")
     with detalle(1):
