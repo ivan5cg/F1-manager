@@ -1,126 +1,510 @@
 {
  "version": 1,
  "fuente": "Quaternius Ultimate Modular Men Pack + Ultimate Modular Women Pack (CC0 1.0)",
- "anchoPaleta": 64,
+ "anchoPaleta": 128,
  "anguloArista": 70.0,
  "hombre": {
   "glb": "ropa_hombre.glb",
   "paleta": [
    {
-    "nombre": "Beige",
-    "color": "#9c977c"
-   },
-   {
-    "nombre": "Black",
-    "color": "#242424"
-   },
-   {
-    "nombre": "Brown",
-    "color": "#756440"
-   },
-   {
-    "nombre": "Brown2",
-    "color": "#5c4e32"
-   },
-   {
-    "nombre": "DarkBrown",
-    "color": "#4b3e36"
-   },
-   {
-    "nombre": "Earrings",
-    "color": "#af8749"
-   },
-   {
-    "nombre": "Eye",
-    "color": "#31251c"
-   },
-   {
-    "nombre": "Eyebrows",
-    "color": "#3e3429"
-   },
-   {
-    "nombre": "Gold",
-    "color": "#907438"
-   },
-   {
-    "nombre": "Green",
-    "color": "#464025"
-   },
-   {
-    "nombre": "Grey",
-    "color": "#3f3f3f"
-   },
-   {
-    "nombre": "Hair",
-    "color": "#492e18"
-   },
-   {
-    "nombre": "LightBlue",
-    "color": "#333f47"
-   },
-   {
-    "nombre": "LightBrown",
-    "color": "#969083"
-   },
-   {
-    "nombre": "LightGreen",
-    "color": "#585236"
-   },
-   {
-    "nombre": "Moustache",
-    "color": "#704104"
-   },
-   {
-    "nombre": "Purple",
-    "color": "#47375b"
-   },
-   {
-    "nombre": "Red",
-    "color": "#7c0f1f"
-   },
-   {
-    "nombre": "Red_Dark",
-    "color": "#7d2734"
-   },
-   {
-    "nombre": "Skin",
+    "pieza": "Adventurer_Body",
+    "material": "Skin",
     "color": "#cead86"
    },
    {
-    "nombre": "Skin_Darker",
-    "color": "#b99c79"
+    "pieza": "Adventurer_Body",
+    "material": "Green",
+    "color": "#464025"
    },
    {
-    "nombre": "Suit",
-    "color": "#21282e"
+    "pieza": "Adventurer_Body",
+    "material": "LightGreen",
+    "color": "#585236"
    },
    {
-    "nombre": "Swat",
-    "color": "#4f535a"
+    "pieza": "Adventurer_Feet",
+    "material": "Grey",
+    "color": "#3f3f3f"
    },
    {
-    "nombre": "Swat_Black",
-    "color": "#312e2b"
+    "pieza": "Adventurer_Feet",
+    "material": "Black",
+    "color": "#242424"
    },
    {
-    "nombre": "Tie",
-    "color": "#494f5a"
+    "pieza": "Adventurer_Head",
+    "material": "Skin",
+    "color": "#cead86"
    },
    {
-    "nombre": "Visor",
-    "color": "#161616"
+    "pieza": "Adventurer_Head",
+    "material": "Eyebrows",
+    "color": "#3e3429"
    },
    {
-    "nombre": "White",
+    "pieza": "Adventurer_Head",
+    "material": "Hair",
+    "color": "#492e18"
+   },
+   {
+    "pieza": "Adventurer_Head",
+    "material": "Eye",
+    "color": "#31251c"
+   },
+   {
+    "pieza": "Adventurer_Legs",
+    "material": "Brown",
+    "color": "#756440"
+   },
+   {
+    "pieza": "Adventurer_Legs",
+    "material": "Brown2",
+    "color": "#5c4e32"
+   },
+   {
+    "pieza": "Beach_Body",
+    "material": "Skin",
+    "color": "#cead86"
+   },
+   {
+    "pieza": "Beach_Body",
+    "material": "LightBrown",
+    "color": "#969083"
+   },
+   {
+    "pieza": "Beach_Feet",
+    "material": "Skin",
+    "color": "#cead86"
+   },
+   {
+    "pieza": "Beach_Feet",
+    "material": "Red_Dark",
+    "color": "#7d2734"
+   },
+   {
+    "pieza": "Beach_Head",
+    "material": "Skin",
+    "color": "#cead86"
+   },
+   {
+    "pieza": "Beach_Head",
+    "material": "Eyebrows",
+    "color": "#3e3429"
+   },
+   {
+    "pieza": "Beach_Head",
+    "material": "Eye",
+    "color": "#31251c"
+   },
+   {
+    "pieza": "Beach_Head",
+    "material": "Hair",
+    "color": "#492e18"
+   },
+   {
+    "pieza": "Beach_Head",
+    "material": "Earrings",
+    "color": "#af8749"
+   },
+   {
+    "pieza": "Beach_Legs",
+    "material": "Skin",
+    "color": "#cead86"
+   },
+   {
+    "pieza": "Beach_Legs",
+    "material": "Red_Dark",
+    "color": "#7d2734"
+   },
+   {
+    "pieza": "Beach_Legs",
+    "material": "White",
     "color": "#b4b4b4"
    },
    {
-    "nombre": "Worker_Vest",
+    "pieza": "Casual_2_Body",
+    "material": "Skin",
+    "color": "#cead86"
+   },
+   {
+    "pieza": "Casual_2_Body",
+    "material": "LightBrown",
+    "color": "#969083"
+   },
+   {
+    "pieza": "Casual_2_Feet",
+    "material": "Red_Dark",
+    "color": "#7d2734"
+   },
+   {
+    "pieza": "Casual_2_Feet",
+    "material": "White",
+    "color": "#b4b4b4"
+   },
+   {
+    "pieza": "Casual_2_Head",
+    "material": "Skin",
+    "color": "#cead86"
+   },
+   {
+    "pieza": "Casual_2_Head",
+    "material": "Skin_Darker",
+    "color": "#b99c79"
+   },
+   {
+    "pieza": "Casual_2_Head",
+    "material": "Eyebrows",
+    "color": "#3e3429"
+   },
+   {
+    "pieza": "Casual_2_Head",
+    "material": "Hair",
+    "color": "#492e18"
+   },
+   {
+    "pieza": "Casual_2_Head",
+    "material": "Eye",
+    "color": "#31251c"
+   },
+   {
+    "pieza": "Casual_2_Legs",
+    "material": "LightBlue",
+    "color": "#333f47"
+   },
+   {
+    "pieza": "Casual_Hoodie_Body",
+    "material": "Skin",
+    "color": "#cead86"
+   },
+   {
+    "pieza": "Casual_Hoodie_Body",
+    "material": "Purple",
+    "color": "#47375b"
+   },
+   {
+    "pieza": "Casual_Hoodie_Feet",
+    "material": "Purple",
+    "color": "#47375b"
+   },
+   {
+    "pieza": "Casual_Hoodie_Feet",
+    "material": "White",
+    "color": "#b4b4b4"
+   },
+   {
+    "pieza": "Casual_Hoodie_Head",
+    "material": "Skin",
+    "color": "#cead86"
+   },
+   {
+    "pieza": "Casual_Hoodie_Head",
+    "material": "Eyebrows",
+    "color": "#3e3429"
+   },
+   {
+    "pieza": "Casual_Hoodie_Head",
+    "material": "Eye",
+    "color": "#31251c"
+   },
+   {
+    "pieza": "Casual_Hoodie_Head",
+    "material": "Hair",
+    "color": "#492e18"
+   },
+   {
+    "pieza": "Casual_Hoodie_Legs",
+    "material": "Skin",
+    "color": "#cead86"
+   },
+   {
+    "pieza": "Casual_Hoodie_Legs",
+    "material": "LightBlue",
+    "color": "#333f47"
+   },
+   {
+    "pieza": "Farmer_Body",
+    "material": "Skin",
+    "color": "#cead86"
+   },
+   {
+    "pieza": "Farmer_Body",
+    "material": "LightBlue",
+    "color": "#333f47"
+   },
+   {
+    "pieza": "Farmer_Body",
+    "material": "Brown",
+    "color": "#756440"
+   },
+   {
+    "pieza": "Farmer_Body",
+    "material": "Beige",
+    "color": "#9c977c"
+   },
+   {
+    "pieza": "Farmer_Feet",
+    "material": "Brown",
+    "color": "#756440"
+   },
+   {
+    "pieza": "Farmer_Feet",
+    "material": "Brown2",
+    "color": "#5c4e32"
+   },
+   {
+    "pieza": "Farmer_Head",
+    "material": "Skin",
+    "color": "#cead86"
+   },
+   {
+    "pieza": "Farmer_Head",
+    "material": "Eyebrows",
+    "color": "#3e3429"
+   },
+   {
+    "pieza": "Farmer_Head",
+    "material": "Beige",
+    "color": "#9c977c"
+   },
+   {
+    "pieza": "Farmer_Head",
+    "material": "Red",
+    "color": "#7c0f1f"
+   },
+   {
+    "pieza": "Farmer_Head",
+    "material": "Eye",
+    "color": "#31251c"
+   },
+   {
+    "pieza": "Farmer_Legs",
+    "material": "LightBlue",
+    "color": "#333f47"
+   },
+   {
+    "pieza": "Punk_Body",
+    "material": "Skin",
+    "color": "#cead86"
+   },
+   {
+    "pieza": "Punk_Body",
+    "material": "White",
+    "color": "#b4b4b4"
+   },
+   {
+    "pieza": "Punk_Body",
+    "material": "Black",
+    "color": "#242424"
+   },
+   {
+    "pieza": "Punk_Feet",
+    "material": "Skin",
+    "color": "#cead86"
+   },
+   {
+    "pieza": "Punk_Feet",
+    "material": "Black",
+    "color": "#242424"
+   },
+   {
+    "pieza": "Punk_Head",
+    "material": "Skin",
+    "color": "#cead86"
+   },
+   {
+    "pieza": "Punk_Head",
+    "material": "Eye",
+    "color": "#31251c"
+   },
+   {
+    "pieza": "Punk_Head",
+    "material": "Eyebrows",
+    "color": "#3e3429"
+   },
+   {
+    "pieza": "Punk_Head",
+    "material": "Red_Dark",
+    "color": "#7d2734"
+   },
+   {
+    "pieza": "Punk_Head",
+    "material": "Red",
+    "color": "#7c0f1f"
+   },
+   {
+    "pieza": "Punk_Head",
+    "material": "Earrings",
+    "color": "#af8749"
+   },
+   {
+    "pieza": "Punk_Legs",
+    "material": "Skin",
+    "color": "#cead86"
+   },
+   {
+    "pieza": "Punk_Legs",
+    "material": "LightBlue",
+    "color": "#333f47"
+   },
+   {
+    "pieza": "Suit_Body",
+    "material": "Skin",
+    "color": "#cead86"
+   },
+   {
+    "pieza": "Suit_Body",
+    "material": "Tie",
+    "color": "#494f5a"
+   },
+   {
+    "pieza": "Suit_Body",
+    "material": "Suit",
+    "color": "#21282e"
+   },
+   {
+    "pieza": "Suit_Body",
+    "material": "White",
+    "color": "#b4b4b4"
+   },
+   {
+    "pieza": "Suit_Feet",
+    "material": "Black",
+    "color": "#242424"
+   },
+   {
+    "pieza": "Suit_Head",
+    "material": "Skin",
+    "color": "#cead86"
+   },
+   {
+    "pieza": "Suit_Head",
+    "material": "Eyebrows",
+    "color": "#3e3429"
+   },
+   {
+    "pieza": "Suit_Head",
+    "material": "Hair",
+    "color": "#492e18"
+   },
+   {
+    "pieza": "Suit_Head",
+    "material": "Eye",
+    "color": "#31251c"
+   },
+   {
+    "pieza": "Suit_Legs",
+    "material": "Suit",
+    "color": "#21282e"
+   },
+   {
+    "pieza": "Swat_Body",
+    "material": "Skin",
+    "color": "#cead86"
+   },
+   {
+    "pieza": "Swat_Body",
+    "material": "Swat",
+    "color": "#4f535a"
+   },
+   {
+    "pieza": "Swat_Body",
+    "material": "Swat_Black",
+    "color": "#312e2b"
+   },
+   {
+    "pieza": "Swat_Feet",
+    "material": "Swat_Black",
+    "color": "#312e2b"
+   },
+   {
+    "pieza": "Swat_Head",
+    "material": "Swat_Black",
+    "color": "#312e2b"
+   },
+   {
+    "pieza": "Swat_Head",
+    "material": "Swat",
+    "color": "#4f535a"
+   },
+   {
+    "pieza": "Swat_Head",
+    "material": "Visor",
+    "color": "#161616"
+   },
+   {
+    "pieza": "Swat_Legs",
+    "material": "Swat",
+    "color": "#4f535a"
+   },
+   {
+    "pieza": "Swat_Legs",
+    "material": "Swat_Black",
+    "color": "#312e2b"
+   },
+   {
+    "pieza": "Worker_Body",
+    "material": "Skin",
+    "color": "#cead86"
+   },
+   {
+    "pieza": "Worker_Body",
+    "material": "Worker_Yellow",
+    "color": "#b49413"
+   },
+   {
+    "pieza": "Worker_Body",
+    "material": "Worker_Vest",
     "color": "#b9642a"
    },
    {
-    "nombre": "Worker_Yellow",
+    "pieza": "Worker_Body",
+    "material": "LightBrown",
+    "color": "#969083"
+   },
+   {
+    "pieza": "Worker_Feet",
+    "material": "Grey",
+    "color": "#3f3f3f"
+   },
+   {
+    "pieza": "Worker_Feet",
+    "material": "Black",
+    "color": "#242424"
+   },
+   {
+    "pieza": "Worker_Head",
+    "material": "Skin",
+    "color": "#cead86"
+   },
+   {
+    "pieza": "Worker_Head",
+    "material": "Eyebrows",
+    "color": "#3e3429"
+   },
+   {
+    "pieza": "Worker_Head",
+    "material": "Worker_Yellow",
     "color": "#b49413"
+   },
+   {
+    "pieza": "Worker_Head",
+    "material": "Moustache",
+    "color": "#704104"
+   },
+   {
+    "pieza": "Worker_Head",
+    "material": "Eye",
+    "color": "#31251c"
+   },
+   {
+    "pieza": "Worker_Legs",
+    "material": "Brown",
+    "color": "#756440"
+   },
+   {
+    "pieza": "Worker_Legs",
+    "material": "Brown2",
+    "color": "#5c4e32"
    }
   ],
   "piezas": [
@@ -558,107 +942,491 @@
    "Wave"
   ],
   "huesos": 62,
-  "kb": 726.2,
-  "hash": "0d069bc437df"
+  "kb": 726.3,
+  "hash": "0d550a8b12f2"
  },
  "mujer": {
   "glb": "ropa_mujer.glb",
   "paleta": [
    {
-    "nombre": "Black",
-    "color": "#312e2b"
-   },
-   {
-    "nombre": "Blue",
-    "color": "#104e6d"
-   },
-   {
-    "nombre": "Brown",
-    "color": "#31251c"
-   },
-   {
-    "nombre": "Brown2",
-    "color": "#5c4e32"
-   },
-   {
-    "nombre": "Brown_02",
-    "color": "#756440"
-   },
-   {
-    "nombre": "DarkBrown",
-    "color": "#492e18"
-   },
-   {
-    "nombre": "Gold",
-    "color": "#af8749"
-   },
-   {
-    "nombre": "Green",
-    "color": "#464025"
-   },
-   {
-    "nombre": "Grey",
-    "color": "#3f3f3f"
-   },
-   {
-    "nombre": "Hair_Black",
-    "color": "#292829"
-   },
-   {
-    "nombre": "Hair_Blond",
-    "color": "#8b7547"
-   },
-   {
-    "nombre": "Hair_Brown",
-    "color": "#3e3429"
-   },
-   {
-    "nombre": "LightBlue",
-    "color": "#217b94"
-   },
-   {
-    "nombre": "LightGreen",
-    "color": "#585236"
-   },
-   {
-    "nombre": "LimeGreen",
-    "color": "#466843"
-   },
-   {
-    "nombre": "Metal",
-    "color": "#747474"
-   },
-   {
-    "nombre": "Orange",
-    "color": "#9e6238"
-   },
-   {
-    "nombre": "Pink",
-    "color": "#681d65"
-   },
-   {
-    "nombre": "Red",
-    "color": "#68220c"
-   },
-   {
-    "nombre": "Skin",
+    "pieza": "Adventurer_Body",
+    "material": "Skin",
     "color": "#cead86"
    },
    {
-    "nombre": "Swat",
-    "color": "#4f535a"
-   },
-   {
-    "nombre": "White",
+    "pieza": "Adventurer_Body",
+    "material": "White",
     "color": "#b4b4b4"
    },
    {
-    "nombre": "Worker_Vest",
+    "pieza": "Adventurer_Body",
+    "material": "Brown2",
+    "color": "#5c4e32"
+   },
+   {
+    "pieza": "Adventurer_Body",
+    "material": "LightGreen",
+    "color": "#585236"
+   },
+   {
+    "pieza": "Adventurer_Body",
+    "material": "Gold",
+    "color": "#af8749"
+   },
+   {
+    "pieza": "Adventurer_Body",
+    "material": "Green",
+    "color": "#464025"
+   },
+   {
+    "pieza": "Adventurer_Feet",
+    "material": "Brown_02",
+    "color": "#756440"
+   },
+   {
+    "pieza": "Adventurer_Feet",
+    "material": "Brown2",
+    "color": "#5c4e32"
+   },
+   {
+    "pieza": "Adventurer_Head",
+    "material": "Skin",
+    "color": "#cead86"
+   },
+   {
+    "pieza": "Adventurer_Head",
+    "material": "Hair_Brown",
+    "color": "#3e3429"
+   },
+   {
+    "pieza": "Adventurer_Head",
+    "material": "Brown",
+    "color": "#31251c"
+   },
+   {
+    "pieza": "Adventurer_Legs",
+    "material": "Skin",
+    "color": "#cead86"
+   },
+   {
+    "pieza": "Adventurer_Legs",
+    "material": "Brown_02",
+    "color": "#756440"
+   },
+   {
+    "pieza": "Adventurer_Legs",
+    "material": "White",
+    "color": "#b4b4b4"
+   },
+   {
+    "pieza": "Adventurer_Legs",
+    "material": "Brown2",
+    "color": "#5c4e32"
+   },
+   {
+    "pieza": "Adventurer_Legs",
+    "material": "LightGreen",
+    "color": "#585236"
+   },
+   {
+    "pieza": "Adventurer_Legs",
+    "material": "Gold",
+    "color": "#af8749"
+   },
+   {
+    "pieza": "Casual_Body",
+    "material": "Skin",
+    "color": "#cead86"
+   },
+   {
+    "pieza": "Casual_Body",
+    "material": "White",
+    "color": "#b4b4b4"
+   },
+   {
+    "pieza": "Casual_Feet",
+    "material": "Skin",
+    "color": "#cead86"
+   },
+   {
+    "pieza": "Casual_Feet",
+    "material": "Grey",
+    "color": "#3f3f3f"
+   },
+   {
+    "pieza": "Casual_Head",
+    "material": "Skin",
+    "color": "#cead86"
+   },
+   {
+    "pieza": "Casual_Head",
+    "material": "Hair_Brown",
+    "color": "#3e3429"
+   },
+   {
+    "pieza": "Casual_Head",
+    "material": "Brown",
+    "color": "#31251c"
+   },
+   {
+    "pieza": "Casual_Head",
+    "material": "Hair_Blond",
+    "color": "#8b7547"
+   },
+   {
+    "pieza": "Casual_Legs",
+    "material": "Orange",
+    "color": "#9e6238"
+   },
+   {
+    "pieza": "Formal_Head",
+    "material": "Skin",
+    "color": "#cead86"
+   },
+   {
+    "pieza": "Formal_Head",
+    "material": "Brown",
+    "color": "#31251c"
+   },
+   {
+    "pieza": "Formal_Head",
+    "material": "Red",
+    "color": "#68220c"
+   },
+   {
+    "pieza": "Formal_Body",
+    "material": "Skin",
+    "color": "#cead86"
+   },
+   {
+    "pieza": "Formal_Body",
+    "material": "LimeGreen",
+    "color": "#466843"
+   },
+   {
+    "pieza": "Formal_Body",
+    "material": "Gold",
+    "color": "#af8749"
+   },
+   {
+    "pieza": "Formal_Feet",
+    "material": "Skin",
+    "color": "#cead86"
+   },
+   {
+    "pieza": "Formal_Feet",
+    "material": "Red",
+    "color": "#68220c"
+   },
+   {
+    "pieza": "Formal_Legs",
+    "material": "Skin",
+    "color": "#cead86"
+   },
+   {
+    "pieza": "Formal_Legs",
+    "material": "LimeGreen",
+    "color": "#466843"
+   },
+   {
+    "pieza": "Punk_Body",
+    "material": "Skin",
+    "color": "#cead86"
+   },
+   {
+    "pieza": "Punk_Body",
+    "material": "Pink",
+    "color": "#681d65"
+   },
+   {
+    "pieza": "Punk_Body",
+    "material": "Black",
+    "color": "#312e2b"
+   },
+   {
+    "pieza": "Punk_Feet",
+    "material": "Black",
+    "color": "#312e2b"
+   },
+   {
+    "pieza": "Punk_Feet",
+    "material": "Grey",
+    "color": "#3f3f3f"
+   },
+   {
+    "pieza": "Punk_Head",
+    "material": "Skin",
+    "color": "#cead86"
+   },
+   {
+    "pieza": "Punk_Head",
+    "material": "Pink",
+    "color": "#681d65"
+   },
+   {
+    "pieza": "Punk_Head",
+    "material": "Black",
+    "color": "#312e2b"
+   },
+   {
+    "pieza": "Punk_Head",
+    "material": "Hair_Brown",
+    "color": "#3e3429"
+   },
+   {
+    "pieza": "Punk_Head",
+    "material": "Brown",
+    "color": "#31251c"
+   },
+   {
+    "pieza": "Punk_Legs",
+    "material": "Skin",
+    "color": "#cead86"
+   },
+   {
+    "pieza": "Punk_Legs",
+    "material": "Black",
+    "color": "#312e2b"
+   },
+   {
+    "pieza": "SciFi_Body",
+    "material": "Skin",
+    "color": "#cead86"
+   },
+   {
+    "pieza": "SciFi_Body",
+    "material": "Black",
+    "color": "#312e2b"
+   },
+   {
+    "pieza": "SciFi_Body",
+    "material": "Metal",
+    "color": "#747474"
+   },
+   {
+    "pieza": "SciFi_Body",
+    "material": "LightBlue",
+    "color": "#217b94"
+   },
+   {
+    "pieza": "SciFi_Body",
+    "material": "Blue",
+    "color": "#104e6d"
+   },
+   {
+    "pieza": "SciFi_Feet",
+    "material": "Black",
+    "color": "#312e2b"
+   },
+   {
+    "pieza": "SciFi_Feet",
+    "material": "Metal",
+    "color": "#747474"
+   },
+   {
+    "pieza": "SciFi_Head",
+    "material": "Skin",
+    "color": "#cead86"
+   },
+   {
+    "pieza": "SciFi_Head",
+    "material": "Black",
+    "color": "#312e2b"
+   },
+   {
+    "pieza": "SciFi_Head",
+    "material": "Brown",
+    "color": "#31251c"
+   },
+   {
+    "pieza": "SciFi_Head",
+    "material": "Hair_Black",
+    "color": "#292829"
+   },
+   {
+    "pieza": "SciFi_Head",
+    "material": "Blue",
+    "color": "#104e6d"
+   },
+   {
+    "pieza": "SciFi_Legs",
+    "material": "Black",
+    "color": "#312e2b"
+   },
+   {
+    "pieza": "SciFi_Legs",
+    "material": "Metal",
+    "color": "#747474"
+   },
+   {
+    "pieza": "SciFi_Legs",
+    "material": "LightBlue",
+    "color": "#217b94"
+   },
+   {
+    "pieza": "Soldier_Body",
+    "material": "Black",
+    "color": "#312e2b"
+   },
+   {
+    "pieza": "Soldier_Body",
+    "material": "Swat",
+    "color": "#4f535a"
+   },
+   {
+    "pieza": "Soldier_Body",
+    "material": "Skin",
+    "color": "#cead86"
+   },
+   {
+    "pieza": "Soldier_Feet",
+    "material": "Grey",
+    "color": "#3f3f3f"
+   },
+   {
+    "pieza": "Soldier_Feet",
+    "material": "Black",
+    "color": "#312e2b"
+   },
+   {
+    "pieza": "Soldier_Head",
+    "material": "Skin",
+    "color": "#cead86"
+   },
+   {
+    "pieza": "Soldier_Head",
+    "material": "Hair_Brown",
+    "color": "#3e3429"
+   },
+   {
+    "pieza": "Soldier_Head",
+    "material": "Brown",
+    "color": "#31251c"
+   },
+   {
+    "pieza": "Soldier_Legs",
+    "material": "Grey",
+    "color": "#3f3f3f"
+   },
+   {
+    "pieza": "Soldier_Legs",
+    "material": "Black",
+    "color": "#312e2b"
+   },
+   {
+    "pieza": "Soldier_Legs",
+    "material": "Swat",
+    "color": "#4f535a"
+   },
+   {
+    "pieza": "Suit_Body",
+    "material": "Skin",
+    "color": "#cead86"
+   },
+   {
+    "pieza": "Suit_Body",
+    "material": "Black",
+    "color": "#312e2b"
+   },
+   {
+    "pieza": "Suit_Body",
+    "material": "White",
+    "color": "#b4b4b4"
+   },
+   {
+    "pieza": "Suit_Feet",
+    "material": "Skin",
+    "color": "#cead86"
+   },
+   {
+    "pieza": "Suit_Feet",
+    "material": "Black",
+    "color": "#312e2b"
+   },
+   {
+    "pieza": "Suit_Head",
+    "material": "Skin",
+    "color": "#cead86"
+   },
+   {
+    "pieza": "Suit_Head",
+    "material": "Hair_Brown",
+    "color": "#3e3429"
+   },
+   {
+    "pieza": "Suit_Head",
+    "material": "Brown",
+    "color": "#31251c"
+   },
+   {
+    "pieza": "Suit_Head",
+    "material": "Hair_Blond",
+    "color": "#8b7547"
+   },
+   {
+    "pieza": "Suit_Legs",
+    "material": "Black",
+    "color": "#312e2b"
+   },
+   {
+    "pieza": "Worker_Body",
+    "material": "Skin",
+    "color": "#cead86"
+   },
+   {
+    "pieza": "Worker_Body",
+    "material": "Worker_Vest",
     "color": "#b9642a"
    },
    {
-    "nombre": "Worker_Yellow",
+    "pieza": "Worker_Body",
+    "material": "White",
+    "color": "#b4b4b4"
+   },
+   {
+    "pieza": "Worker_Body",
+    "material": "Worker_Yellow",
     "color": "#b49413"
+   },
+   {
+    "pieza": "Worker_Feet",
+    "material": "Skin",
+    "color": "#cead86"
+   },
+   {
+    "pieza": "Worker_Feet",
+    "material": "Black",
+    "color": "#312e2b"
+   },
+   {
+    "pieza": "Worker_Head",
+    "material": "Skin",
+    "color": "#cead86"
+   },
+   {
+    "pieza": "Worker_Head",
+    "material": "DarkBrown",
+    "color": "#492e18"
+   },
+   {
+    "pieza": "Worker_Head",
+    "material": "Brown",
+    "color": "#31251c"
+   },
+   {
+    "pieza": "Worker_Head",
+    "material": "Worker_Yellow",
+    "color": "#b49413"
+   },
+   {
+    "pieza": "Worker_Legs",
+    "material": "Brown_02",
+    "color": "#756440"
+   },
+   {
+    "pieza": "Worker_Legs",
+    "material": "Brown2",
+    "color": "#5c4e32"
    }
   ],
   "piezas": [
@@ -1056,7 +1824,7 @@
    "Wave"
   ],
   "huesos": 62,
-  "kb": 689.4,
-  "hash": "02f4efef348e"
+  "kb": 689.6,
+  "hash": "db21e9273bac"
  }
 }

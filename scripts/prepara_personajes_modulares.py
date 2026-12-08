@@ -12,9 +12,11 @@ Genera en --out (por defecto public/assets/paddock/personajes/):
   - ropa.json        piezas (triángulos y colores que usan), paleta de cada sexo, clips, pesos y hashes
 
 Cada pieza es un único primitivo con POSITION, NORMAL, TEXCOORD_0, JOINTS_0 y WEIGHTS_0. La ropa no lleva texturas:
-cada material del original es un color liso, y aquí se convierte en una casilla de una paleta de 64 colores por sexo
-(U = (casilla + 0,5) / 64). En el juego se funden 4 piezas en una sola malla y se pinta con una textura de paleta de
-64x1 por combinación de colores (piel, pelo, colores de equipo…): una sola llamada de dibujo por persona.
+cada material del original es un color liso, y aquí cada material de cada pieza («Suit_Body:Black») se convierte en
+una casilla de una paleta de 128 colores por sexo (U = (casilla + 0,5) / 128). Así se puede pintar la chaqueta sin
+pintar el pantalón aunque en el original compartan material. En el juego se funden 4 piezas en una sola malla y se
+pinta con una textura de paleta de 128x1 por combinación de colores (piel, pelo, colores de equipo…): una sola llamada
+de dibujo por persona.
 
 Las normales del original son planas (cada cara se ilumina aparte: aspecto facetado). Aquí se recalculan suaves,
 respetando como aristas los ángulos de más de ANGULO_ARISTA, sin cambiar la geometría.
@@ -40,7 +42,7 @@ from typing import Any
 import numpy as np
 
 ANGULO_ARISTA = 70.0  # grados: entre caras con más ángulo que esto, la arista se mantiene marcada
-ANCHO_PALETA = 64
+ANCHO_PALETA = 128
 
 # Personajes que se aprovechan (los de fantasía o ciencia ficción no pintan nada en un paddock de F1)
 PERSONAJES = {
@@ -240,16 +242,23 @@ def construir_sexo(carpeta: Path, sexo: str, salida: Path) -> dict[str, Any]:
     if faltan:
         raise SystemExit(f"Faltan ficheros: {faltan}")
 
-    # paleta: todos los materiales del sexo, por nombre (en el paquete, un nombre = un color)
+    # paleta: una casilla por cada material de cada pieza («Suit_Body:Black» y «Suit_Legs:Black» son casillas
+    # distintas), para poder pintar la chaqueta sin pintar también el pantalón y los zapatos
     paleta: dict[str, str] = {}
     for f in ficheros:
         g = json.loads(f.read_text(encoding="utf-8"))
-        for m in g["materials"]:
-            paleta.setdefault(m["name"], lineal_a_srgb_hex(m["pbrMetallicRoughness"]["baseColorFactor"]))
-    nombres_paleta = sorted(paleta)
+        for n in g["nodes"]:
+            sufijo = n.get("name", "").rsplit("_", 1)[-1]
+            if "mesh" not in n or sufijo not in PARTES:
+                continue
+            for p in g["meshes"][n["mesh"]]["primitives"]:
+                m = g["materials"][p["material"]]
+                clave = f"{f.stem}_{PARTES[sufijo]}:{m['name']}"
+                paleta.setdefault(clave, lineal_a_srgb_hex(m["pbrMetallicRoughness"]["baseColorFactor"]))
+    nombres_paleta = list(paleta)
     if len(nombres_paleta) > ANCHO_PALETA:
-        raise SystemExit(f"{sexo}: {len(nombres_paleta)} colores, más que la paleta ({ANCHO_PALETA})")
-    casilla = {n: i for i, n in enumerate(nombres_paleta)}
+        raise SystemExit(f"{sexo}: {len(nombres_paleta)} casillas, más que la paleta ({ANCHO_PALETA})")
+    casilla_global = {n: i for i, n in enumerate(nombres_paleta)}
 
     # esqueleto y clips: del primer personaje (todos son iguales)
     g0, b0 = cargar_gltf(ficheros[0])
@@ -286,6 +295,7 @@ def construir_sexo(carpeta: Path, sexo: str, salida: Path) -> dict[str, Any]:
             parte = PARTES[sufijo]
             nombre = f"{f.stem}_{parte}"
             malla = g["meshes"][n["mesh"]]
+            casilla = {k.split(":", 1)[1]: i for k, i in casilla_global.items() if k.startswith(nombre + ":")}
             d = preparar_pieza(g, bufs, malla, casilla)
             idx = d["idx"].astype(np.uint16) if len(d["pos"]) < 65536 else d["idx"]
             prim = {
@@ -340,7 +350,7 @@ def construir_sexo(carpeta: Path, sexo: str, salida: Path) -> dict[str, Any]:
     glb.escribir(salida, gltf)
     return {
         "glb": salida.name,
-        "paleta": [{"nombre": n, "color": paleta[n]} for n in nombres_paleta],
+        "paleta": [{"pieza": n.split(":")[0], "material": n.split(":")[1], "color": paleta[n]} for n in nombres_paleta],
         "piezas": piezas,
         "clips": [a["name"] for a in anims],
         "huesos": len(articulaciones),

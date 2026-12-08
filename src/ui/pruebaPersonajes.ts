@@ -18,6 +18,7 @@ import {
   type PersonajeInstancia,
   type RolPersonaje,
 } from "../paddock/personajes";
+import { atuendoPara, coloresPaleta, type Atuendo, type CasillaPaleta } from "../paddock/atuendos";
 import { createDracoGltfLoader } from "./car3d";
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -42,26 +43,18 @@ const POR_ROL: Record<RolPersonaje, Nuevo> = {
   fia: { fichero: "mujeres/Suit", nombre: "Suit (tal cual)" },
 };
 
-/** P3: cada rol montado con 4 piezas de ropa_<sexo>.glb (se pueden mezclar personajes) y colores por material. */
-interface Modular { sexo: "hombre" | "mujer"; piezas: [string, string, string, string]; nombre: string; colores?: Record<string, string> }
-const entero = (p: string): [string, string, string, string] => [`${p}_Head`, `${p}_Body`, `${p}_Legs`, `${p}_Feet`];
-const POR_ROL_P3: Record<RolPersonaje, Modular> = {
-  jefe: { sexo: "hombre", piezas: entero("Suit"), nombre: "Suit", colores: { Tie: EQUIPO } },
-  piloto: { sexo: "mujer", piezas: entero("Soldier"), nombre: "Soldier", colores: { Swat: EQUIPO, Black: OSCURO } },
-  ingeniero: { sexo: "hombre", piezas: entero("Casual_2"), nombre: "Casual_2", colores: { LightBrown: EQUIPO, LightBlue: OSCURO } },
-  mecanico: {
-    sexo: "hombre", piezas: ["Casual_2_Head", "Worker_Body", "Worker_Legs", "Worker_Feet"], nombre: "cabeza Casual_2 + Worker",
-    colores: { Worker_Vest: EQUIPO, Worker_Yellow: EQUIPO_2, LightBrown: EQUIPO_2, Brown: OSCURO, Brown2: OSCURO },
-  },
-  periodista: { sexo: "mujer", piezas: entero("Casual"), nombre: "Casual" },
-  fotografo: { sexo: "hombre", piezas: entero("Casual_Hoodie"), nombre: "Casual_Hoodie" },
-  vip: { sexo: "mujer", piezas: entero("Formal"), nombre: "Formal", colores: { LimeGreen: "#1d2f5c", Red: "#161616" } },
-  comisario: {
-    sexo: "hombre", piezas: ["Casual_2_Head", "Suit_Body", "Suit_Legs", "Suit_Feet"], nombre: "cabeza Casual_2 + Suit azul",
-    colores: { Suit: "#1b2a4a", Tie: "#f39c12" },
-  },
-  fia: { sexo: "mujer", piezas: entero("Suit"), nombre: "Suit" },
-};
+/** P4: colores de equipo de prueba (botón «Equipo»). */
+const EQUIPOS: [string, string][] = [
+  ["#e3261c", "#f4f4f4"], ["#00a19c", "#1b1e24"], ["#ff8000", "#1e3a5f"], ["#00594f", "#cedc00"], ["#0067b9", "#ff87bc"],
+];
+let equipoIdx = 0;
+const ROPAS_JEFE = ["chaqueta", "polo", "chaleco", "camisa"] as const;
+/** Opciones de la persona de un rol: variante 0 es la de la pareja (mismo sexo que la muestra de ahora). */
+function opcionesRol(i: number, variante: number) {
+  const [color, color2] = EQUIPOS[equipoIdx];
+  const genero = variante === 0 ? (i % 3 === 1 ? "mujer" : "hombre") : variante % 2 ? "mujer" : "hombre";
+  return { rol: TODOS_LOS_ROLES[i], genero, color, color2, semilla: i * 10 + variante, ropaJefe: ROPAS_JEFE[variante % 4] } as const;
+}
 
 const TODOS_NUEVOS = [
   "hombres/Adventurer", "hombres/Beach", "hombres/Casual_2", "hombres/Casual_Hoodie", "hombres/Farmer", "hombres/King",
@@ -171,7 +164,7 @@ async function crearNuevo(n: Nuevo, x: number, z: number): Promise<InstNueva> {
 }
 
 // ---------- P3: piezas de ropa_<sexo>.glb fundidas en 1 malla con paleta ----------
-interface RopaJson { anchoPaleta: number; hombre: { glb: string; hash: string; paleta: { nombre: string; color: string }[] }; mujer: RopaJson["hombre"] }
+interface RopaJson { anchoPaleta: number; hombre: { glb: string; hash: string; paleta: CasillaPaleta[] }; mujer: RopaJson["hombre"] }
 let ropa: RopaJson;
 const gltfRopa: Partial<Record<"hombre" | "mujer", GLTF>> = {};
 const cacheFundidas = new Map<string, THREE.BufferGeometry>();
@@ -184,12 +177,12 @@ async function cargarRopa() {
     gltfRopa[sexo] = await draco.loadAsync(`${base}${ropa[sexo].glb}?v=${ropa[sexo].hash}`);
 }
 
-function texturaPaleta(sexo: "hombre" | "mujer", colores: Record<string, string> = {}): THREE.DataTexture {
+function texturaPaleta(a: Atuendo): THREE.DataTexture {
   const ancho = ropa.anchoPaleta;
   const datos = new Uint8Array(ancho * 4);
   const c = new THREE.Color();
-  ropa[sexo].paleta.forEach((p, i) => {
-    c.setStyle(colores[p.nombre] ?? p.color, THREE.NoColorSpace); // en sRGB, como una textura de color
+  coloresPaleta(ropa[a.sexo].paleta, a).forEach((hex, i) => {
+    c.setStyle(hex, THREE.NoColorSpace); // en sRGB, como una textura de color
     datos.set([Math.round(c.r * 255), Math.round(c.g * 255), Math.round(c.b * 255), 255], i * 4);
   });
   const tex = new THREE.DataTexture(datos, ancho, 1);
@@ -199,7 +192,7 @@ function texturaPaleta(sexo: "hombre" | "mujer", colores: Record<string, string>
   return tex;
 }
 
-function crearModular(m: Modular, x: number, z: number): InstNueva {
+function crearModular(m: Atuendo, x: number, z: number): InstNueva {
   const g = gltfRopa[m.sexo]!;
   const raiz = cloneSkinned(g.scene);
   const mallas: Record<string, THREE.SkinnedMesh> = {};
@@ -214,7 +207,7 @@ function crearModular(m: Modular, x: number, z: number): InstNueva {
   const base = mallas[m.piezas[1]];
   for (const malla of Object.values(mallas)) if (malla !== base) malla.removeFromParent();
   base.geometry = geo;
-  base.material = new THREE.MeshStandardMaterial({ map: texturaPaleta(m.sexo, m.colores), roughness: 0.72, metalness: 0.08 });
+  base.material = new THREE.MeshStandardMaterial({ map: texturaPaleta(m), roughness: 0.72, metalness: 0.08 });
   base.castShadow = true;
   base.frustumCulled = false;
   raiz.updateMatrixWorld(true);
@@ -228,7 +221,16 @@ function crearModular(m: Modular, x: number, z: number): InstNueva {
   const andar = mixer.clipAction(clip("Walk"));
   parado.time = Math.random() * 1.5;
   parado.play();
+  if (andando) { parado.stop(); andar.play(); }
   return { raiz, mixer, parado, andar };
+}
+
+/** Personas de P3/P4: las 9 de las parejas, 3 variantes por rol detrás y la carga. Se rehacen al cambiar de equipo. */
+const especP3: { i: number; variante: number; x: number; z: number }[] = [];
+function rehacerModulares() {
+  for (const m of modulares) m.raiz.removeFromParent();
+  modulares.length = 0;
+  for (const e of especP3) modulares.push(crearModular(atuendoPara(opcionesRol(e.i, e.variante)), e.x, e.z));
 }
 
 // ---------- montaje ----------
@@ -277,8 +279,10 @@ async function montar() {
   for (let i = 0; i < TODOS_NUEVOS.length; i++)
     nuevos.push(await crearNuevo({ fichero: TODOS_NUEVOS[i], nombre: TODOS_NUEVOS[i] }, (i - 10) * 1.3, -6));
   await cargarRopa();
+  for (let i = 0; i < TODOS_LOS_ROLES.length; i++) especP3.push({ i, variante: 0, x: xPar(i) + SEP_PAR / 2, z: 0 });
   for (let i = 0; i < TODOS_LOS_ROLES.length; i++)
-    modulares.push(crearModular(POR_ROL_P3[TODOS_LOS_ROLES[i]], xPar(i) + SEP_PAR / 2, 0));
+    for (let v = 1; v <= 3; v++) especP3.push({ i, variante: v, x: xPar(i) + (v - 2) * 0.85, z: -3 });
+  rehacerModulares();
   aplicarFuente();
   vista("fila");
 }
@@ -292,20 +296,36 @@ function aplicarFuente() {
     nuevos[i].raiz.visible = !verP3;
   }
   medirCoste();
-  if (modo === "cara") vista("cara");
+  if (modo !== "fila") vista(modo);
 }
 $("fuente").onclick = () => { verP3 = !verP3; aplicarFuente(); };
+$("equipo").onclick = () => {
+  equipoIdx = (equipoIdx + 1) % EQUIPOS.length;
+  $("equipo").style.borderColor = EQUIPOS[equipoIdx][0];
+  rehacerModulares();
+  aplicarFuente();
+};
 
 // ---------- vistas y botones ----------
-let modo: "fila" | "cara" = "fila";
+let modo: "fila" | "cara" | "var" = "fila";
 let par = 0;
 let andando = false;
 let cargaPuesta = false;
 
-function vista(m: "fila" | "cara") {
+function vista(m: "fila" | "cara" | "var") {
   modo = m;
   $("v-fila").classList.toggle("on", m === "fila");
   $("v-cara").classList.toggle("on", m === "cara");
+  $("v-var").classList.toggle("on", m === "var");
+  if (m === "var") {
+    const x = xPar(par);
+    camera.position.set(x, 1.55, -0.4);
+    controles.target.set(x, 1.05, -3);
+    const pzs = [1, 2, 3].map((v) => atuendoPara(opcionesRol(par, v)).piezas[1].replace("_Body", "")).join(" · ");
+    $("par").innerHTML = `<b>${ETIQUETA_ROL[TODOS_LOS_ROLES[par]]}</b>: 3 variantes<br>${pzs}`;
+    controles.update();
+    return;
+  }
   if (m === "fila") {
     camera.position.set(0, OJOS, 12);
     controles.target.set(0, 1.1, 0);
@@ -315,15 +335,17 @@ function vista(m: "fila" | "cara") {
     camera.position.set(x, OJOS, 1.9);
     controles.target.set(x, 1.45, 0);
     const rol = TODOS_LOS_ROLES[par];
-    $("par").innerHTML = `<b>${ETIQUETA_ROL[rol]}</b><br>izq.: ahora · dcha.: ${verP3 ? `P3: ${POR_ROL_P3[rol].nombre}` : POR_ROL[rol].nombre}`;
+    const piezas = atuendoPara(opcionesRol(par, 0)).piezas.join(" + ");
+    $("par").innerHTML = `<b>${ETIQUETA_ROL[rol]}</b><br>izq.: ahora · dcha.: ${verP3 ? piezas : POR_ROL[rol].nombre}<br>detrás: 3 variantes`;
   }
   controles.update();
 }
 
 $("v-fila").onclick = () => vista("fila");
 $("v-cara").onclick = () => vista("cara");
-$("ant").onclick = () => { par = (par + TODOS_LOS_ROLES.length - 1) % TODOS_LOS_ROLES.length; vista("cara"); };
-$("sig").onclick = () => { par = (par + 1) % TODOS_LOS_ROLES.length; vista("cara"); };
+$("v-var").onclick = () => vista("var");
+$("ant").onclick = () => { par = (par + TODOS_LOS_ROLES.length - 1) % TODOS_LOS_ROLES.length; vista(modo === "var" ? "var" : "cara"); };
+$("sig").onclick = () => { par = (par + 1) % TODOS_LOS_ROLES.length; vista(modo === "var" ? "var" : "cara"); };
 $("anim").onclick = () => {
   andando = !andando;
   $("anim").textContent = andando ? "Parado" : "Andar";
@@ -342,7 +364,10 @@ $("carga").onclick = async () => {
   for (let k = 0; k < 4; k++) actuales.push(...gestor.crearMuestraRoles(EQUIPO, EQUIPO_2, { x: -12, z: -12 - k * 2.5 }));
   for (let i = 0; i < 40; i++) {
     const x = 4 + (i % 10) * 2.1, z = -12 - Math.floor(i / 10) * 2.5;
-    if (verP3) modulares.push(crearModular(POR_ROL_P3[TODOS_LOS_ROLES[i % TODOS_LOS_ROLES.length]], x, z));
+    if (verP3) {
+      especP3.push({ i: i % TODOS_LOS_ROLES.length, variante: 4 + i, x, z });
+      modulares.push(crearModular(atuendoPara(opcionesRol(i % TODOS_LOS_ROLES.length, 4 + i)), x, z));
+    }
     else nuevos.push(await crearNuevo({ fichero: TODOS_NUEVOS[i % TODOS_NUEVOS.length], nombre: "" }, x, z));
   }
 };

@@ -2,7 +2,7 @@
 
 Sustituir los personajes del paddock (cuerpos base desnudos con la ropa pintada encima) por personajes que **ya vienen vestidos**. Con la primera persona (J2 de `docs/archivo/PLAN-PADDOCK-JUGABILIDAD.md`) los NPC se ven a la altura de los ojos y sus fallos saltan a la vista.
 
-Estado: **P1, P2 y P3 hechos** (8-12-2026). Estilo elegido: los paquetes modulares de Quaternius, que el jugador da por buenos. Los modelos están preparados con paleta, normales suaves y Draco, y se pintan con 1 llamada de dibujo por persona. Siguiente: P4 (ropa por oficio).
+Estado: **P1 a P4 hechos** (8-12-2026). Estilo elegido: los paquetes modulares de Quaternius, que el jugador da por buenos. Los modelos están preparados con paleta, normales suaves y Draco, y se pintan con 1 llamada de dibujo por persona. Cada oficio tiene ya su ropa (`src/paddock/atuendos.ts`). Siguiente: P5 (animaciones).
 
 ---
 
@@ -102,12 +102,36 @@ Genera en `public/assets/paddock/personajes/`:
 | `ropa.json` | Cada pieza con sus triángulos y los colores que usa; la paleta de cada sexo (nombre del material original y color); clips, pesos y hashes | |
 
 - **Esqueleto compartido**: los 11 hombres tienen exactamente el mismo esqueleto (mismos huesos y matrices de reposo), y las 10 mujeres también. Por eso las piezas de un mismo sexo se combinan libremente: el mecánico de la prueba lleva la cabeza de `Casual_2` y el torso, las piernas y los pies de `Worker` (así no lleva casco de obra).
-- **Paleta**: cada material del original es un color liso con nombre (`Skin`, `Suit`, `Tie`, `Hair`, `Worker_Vest`…). Cada uno pasa a una casilla de una paleta de 64 por sexo (29 colores en hombres, 24 en mujeres), y U apunta a su casilla. Para recolorear se cambia el color de esa casilla por su nombre: `Tie` a color de equipo, `Skin` a otro tono de piel, `Hair` a otro pelo…
+- **Paleta**: cada material del original es un color liso con nombre (`Skin`, `Suit`, `Tie`, `Hair`, `Worker_Vest`…). Cada material de cada pieza pasa a una casilla de una paleta de 128 por sexo (100 casillas en hombres y 96 en mujeres; al principio era una por material, 64 de ancho, y se cambió en P4), y U apunta a su casilla. Para recolorear se cambia el color de esa casilla: `Body:Tie` a color de equipo, `Skin` a otro tono de piel, `Head:Hair` a otro pelo…
 - **Normales suaves** con aristas de más de 70°, calculadas en el script, con la malla indexada y soldada (44.000 vértices para 57.600 triángulos en hombres).
 - **Se descartan** las armas, la mochila y los personajes de fantasía o ciencia ficción (`King`, `Spacesuit`, `Witch`, `Medieval`).
 - **Clips**: van los 6 que pueden servir (`Idle_Neutral`, `Idle`, `Walk`, `Run`, `Interact`, `Wave`), unos 110 KB por sexo sin comprimir. P5 decide si se quedan o se sustituyen por los de la *Universal Animation Library* adaptados.
 
-**Montaje en el juego** (probado en `personajes.html`, botón «Nuevos: P3»): se clona la escena del `.glb` con `SkeletonUtils.clone`, se funden las geometrías de las 4 piezas con `mergeGeometries` (con caché por combinación) y se ponen en una sola `SkinnedMesh` con un `MeshStandardMaterial` cuya textura es la paleta de 64x1 (`NearestFilter`, sRGB). Resultado: **1 llamada de dibujo y 6.400 triángulos por persona**, frente a 2,6 llamadas y 16.300 triángulos de los personajes de ahora. Con la carga puesta (45 de ahora, 49 de P3 y los 30 originales al fondo), 750 llamadas en lugar de 1.860. Las animaciones funcionan con la malla fundida.
+**Montaje en el juego** (probado en `personajes.html`, botón «Nuevos: P3»): se clona la escena del `.glb` con `SkeletonUtils.clone`, se funden las geometrías de las 4 piezas con `mergeGeometries` (con caché por combinación) y se ponen en una sola `SkinnedMesh` con un `MeshStandardMaterial` cuya textura es la paleta de 128x1 (`NearestFilter`, sRGB). Resultado: **1 llamada de dibujo y 6.400 triángulos por persona**, frente a 2,6 llamadas y 16.300 triángulos de los personajes de ahora. Con la carga puesta (45 de ahora, 49 de P3 y los 30 originales al fondo), 750 llamadas en lugar de 1.860. Las animaciones funcionan con la malla fundida.
+
+## P4 · Ropa por oficio (hecho, 8-12-2026)
+
+`src/paddock/atuendos.ts`, puro (sin Three.js): `atuendoPara(opciones)` devuelve las 4 piezas (cabeza, torso, piernas y pies) y los colores de una persona según rol, sexo, colores del equipo y semilla. Con la misma semilla sale siempre lo mismo. `coloresPaleta(paleta, atuendo)` convierte eso en los colores de la paleta, casilla a casilla. Test en `tests/paddock-atuendos.test.ts`: piezas que existen y en su orden, ninguna cabeza con casco o gorro, cada color apunta a un material que esa prenda tiene (ya cazó una errata), determinismo, variedad y color de equipo en el mono.
+
+**Cambio en P3**: la paleta pasa a tener **una casilla por material de cada pieza** (`Suit_Body:Black` y `Suit_Legs:Black` son distintas), 128 de ancho: 100 casillas en hombres y 96 en mujeres. En el original, chaqueta, pantalón y zapatos del traje de mujer comparten el material `Black`, y no se podían pintar por separado. Los colores se dan como `Parte:Material` (solo esa prenda) o `Material` (todas).
+
+| Rol | Hombre | Mujer | Colores |
+|---|---|---|---|
+| Jefe | `Suit` o, con ropa «polo» o «camisa», camiseta `Casual_2` y pantalón de traje; con barba, cabeza de `Adventurer` | `Suit`, o `Casual` con pantalón de traje | Según la ficha (`ropaJefe`): chaqueta del equipo, chaleco oscuro con corbata del equipo, polo del equipo o camisa blanca |
+| Piloto | Sudadera de `Casual_Hoodie` y pantalón largo de `Casual_2`: mono de manga larga | `SciFi` completo (chaqueta y pantalón con paneles): queda como un mono de carreras | Color del equipo, detalles en el secundario, botas oscuras o blancas |
+| Mecánico | `Worker` sin la cabeza del casco | `Worker` sin casco | Camisa y chaleco del equipo, franjas en el secundario, pantalón oscuro |
+| Ingeniero | Camiseta `Casual_2` y pantalón de traje | Camiseta `Casual` y pantalón de traje | Polo del equipo, pantalón oscuro |
+| Periodista | Camiseta, sudadera, camisa de `Beach` o traje sin corbata, con vaqueros | Camiseta `Casual` o chaqueta `Suit` con vaqueros | Ropa de calle variada (10 colores) y 5 tonos de vaquero |
+| Fotógrafo | Como el periodista o, el 70 %, el chaleco de bolsillos de `Adventurer` | Lo mismo, con el chaleco sobre vaqueros | |
+| VIP | Traje de un tono elegante y corbata del equipo anfitrión | Vestido `Formal` (70 %) o traje | Burdeos, azul noche, negro, crudo… |
+| Comisario | `Worker` en naranja de alta visibilidad con franjas amarillas | Igual | Pantalón azul marino |
+| FIA | Traje azul marino con corbata celeste | Traje azul marino | |
+
+Las cabezas de figurantes salen de las que no llevan casco ni gorro: hombre `Suit`, `Casual_2`, `Casual_Hoodie` y `Beach`; mujer `Suit`, `Casual`, `Formal`, `Soldier` y `Adventurer`. La piel sale de 6 tonos y el pelo de los figurantes es sobre todo castaño, moreno o rubio (canas, 1 de cada 8). Los jefes conservan los de su ficha.
+
+**Prueba** (`personajes.html`): las parejas usan `atuendoPara`. Detrás de cada una hay 3 variantes del mismo rol (vista «Variantes» con ◀ ▶), y el botón «Equipo» cambia entre 5 combinaciones de colores. Revisadas una a una en el PC. Arreglos que salieron de la revisión: el piloto llevaba bermudas (las piernas de `Casual_Hoodie` son cortas), la fotógrafa iba en pantalón corto de excursión y había demasiadas canas.
+
+**Para P6**: la ficha de los jefes también tiene `pelo` (corto, rapado, largo), `gafas` y `complexion`. De momento solo se usan `barba`, `piel`, `peloColor`, `genero` y `ropaJefe`. Las gafas y los accesorios (gorras, auriculares, pase) de `personajes.ts` habrá que colgarlos del hueso `Head` del esqueleto nuevo.
 
 ## Pasos (cuando estén los ficheros)
 
