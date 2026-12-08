@@ -7,10 +7,10 @@
 // (escuchar un corrillo rival o hacer una foto a su coche), con riesgo de que te pillen.
 // J6: reuniones discretas que tú propones a un piloto rival (tanteo de fichaje) en el rincón de detrás de los camiones.
 import { Rng, clamp } from "./rng";
-import type { SeasonState } from "./season";
-import type { TeamDef } from "./session";
+import { teamStandings, type SeasonState } from "./season";
+import type { ResultRow, TeamDef } from "./session";
 import type { WeekendState } from "./weekend";
-import { applyPress, moralOf, rivalryOf } from "./morale";
+import { applyPress, carRank, expectedPos, moralOf, rivalryOf } from "./morale";
 import { caracterOf, hash, type Caracter } from "./caracter";
 import { carLevel, type DevArea } from "./development";
 import { setupSigma } from "./setup";
@@ -56,6 +56,36 @@ export const LIMITES_EFECTO = {
   interesMercadoMax: 30,
 } as const;
 
+export interface PromesaPaddock {
+  id: string;
+  ronda: number;
+  tipo: "podio" | "puntos" | "prioridad" | "mejora";
+  piloto?: string;
+  origen: "prensa" | "piloto";
+  estado: "pendiente" | "cumplida" | "incumplida";
+}
+
+export interface DirectivaFia {
+  equipoId: string;
+  equipoNombre: string;
+  pieza: string;
+  hastaRonda: number;
+  penalizacion: number;
+}
+
+export interface AlianzaJefe {
+  equipoId: string;
+  hastaRonda: number;
+}
+
+export interface AjusteTecnicoPaddock {
+  ronda: number;
+  modo: "arriesgar" | "validar" | "conservador";
+  deltaAgarre: number;
+  multFiab: number;
+  vueltasSetup: number;
+}
+
 export interface EfectoEncuentro {
   /** Cambio de moral de tus pilotos (por nombre), acotado a [-8, +8]. */
   moral?: Record<string, number>;
@@ -69,6 +99,10 @@ export interface EfectoEncuentro {
   titular?: string;
   /** Rumor o tanteo de mercado generado. */
   rumor?: { piloto: string; equipoOrigen: string; deltaInteres: number };
+  /** Efecto técnico real en el fin de semana actual (agarre, fiabilidad o setup). */
+  ajusteTecnico?: "arriesgar" | "validar" | "conservador";
+  /** Promesa pública o privada que se evalúa al terminar la carrera. */
+  promesa?: { tipo: PromesaPaddock["tipo"]; piloto?: string; origen: "prensa" | "piloto" };
 }
 
 export interface OpcionEncuentro {
@@ -82,6 +116,7 @@ export interface OpcionEncuentro {
 export interface ContextoEncuentro {
   pilotoPropio?: string;
   pilotoRival?: string;
+  companero?: string;
   rivalidad?: number;
   moral?: number;
   pieza?: string;
@@ -89,6 +124,12 @@ export interface ContextoEncuentro {
   /** Dónde ha quedado este piloto en la última clasificación del fin de semana (sprint o carrera), si ya se corrió. */
   posicionClasi?: number;
   repRival?: number;
+  circuitoId?: string;
+  posicionMundial?: number;
+  ultimoResultado?: "victoria" | "podio" | "puntos" | "fuera" | "dnf";
+  promesaRota?: PromesaPaddock["tipo"];
+  alianzaActiva?: boolean;
+  directivaActiva?: string;
 }
 
 export interface Encuentro {
@@ -160,6 +201,16 @@ export interface PaddockState {
   /** J5: lo que has sacado espiando en la ronda (se ve en el garaje con las pistas de los garajes rivales). */
   notasEspionaje?: string[];
   ropaAvatar?: { chaqueta?: string; gafas?: boolean };
+  /** Directivas técnicas de la FIA que frenan temporalmente a un rival tras una denuncia. */
+  directivasFia?: DirectivaFia[];
+  /** Alianzas políticas activas con jefes de equipos rivales. */
+  alianzas?: AlianzaJefe[];
+  /** Ajuste técnico elegido para el fin de semana actual (arriesgar/validar/conservador). */
+  ajusteTecnico?: AjusteTecnicoPaddock;
+  /** Promesas pendientes o resueltas en el paddock. */
+  promesas?: PromesaPaddock[];
+  /** Última promesa incumplida, para que pilotos o prensa te la recuerden. */
+  ultimaPromesaRota?: { ronda: number; tipo: PromesaPaddock["tipo"]; piloto?: string };
 }
 
 export interface ResultadoEncuentro {
@@ -200,6 +251,14 @@ export function asegurarEstadoPaddock(s: SeasonState): PaddockState {
     s.paddock.garajesVistos = [];
     s.paddock.acciones = [];
     s.paddock.notasEspionaje = [];
+    s.paddock.directivasFia = (s.paddock.directivasFia ?? []).filter((d) => d.hastaRonda >= ronda);
+    s.paddock.alianzas = (s.paddock.alianzas ?? []).filter((a) => a.hastaRonda >= ronda);
+    if (s.paddock.ajusteTecnico && s.paddock.ajusteTecnico.ronda !== ronda) {
+      s.paddock.ajusteTecnico = undefined;
+    }
+    if (s.paddock.ultimaPromesaRota && ronda - s.paddock.ultimaPromesaRota.ronda > 2) {
+      s.paddock.ultimaPromesaRota = undefined;
+    }
     // Las frases del NPC se recuerdan unas cuantas carreras (no solo el fin de semana) para no repetirse;
     // las variantes de respuesta («op:»), las codas («coda:») y las marcas del fin de semana («wk:»)
     // se olvidan al cambiar de ronda: son pocas y no cansan igual.
@@ -264,6 +323,8 @@ export function acotarEfecto(e: EfectoEncuentro): EfectoEncuentro {
       ),
     };
   }
+  if (e.ajusteTecnico) out.ajusteTecnico = e.ajusteTecnico;
+  if (e.promesa) out.promesa = { ...e.promesa };
   return out;
 }
 
@@ -314,6 +375,61 @@ function invitadoVip(circuitId: string | undefined, rng: Rng): { tipo: "estrella
 
 function semillaDe(semilla: number, ronda: number, momento: MomentoPaddock, extra = ""): number {
   return ((semilla * 2654435761) ^ hash(`${ronda}|${momento}|${extra}`)) >>> 0;
+}
+
+function posicionMundialEquipo(s: SeasonState, team: TeamDef, teams: TeamDef[]): number {
+  if (s.rounds.length > 0) {
+    const idx = teamStandings(s, teams).findIndex((x) => x.team.id === team.id);
+    if (idx >= 0) return idx + 1;
+  }
+  return carRank(teams, team.id);
+}
+
+function resultadoRecientePiloto(
+  s: SeasonState,
+  teams: TeamDef[],
+  nombre: string,
+): "victoria" | "podio" | "puntos" | "fuera" | "dnf" | undefined {
+  const last = s.rounds[s.rounds.length - 1]?.race;
+  if (!last?.length) return undefined;
+  let id = 0;
+  for (const t of teams) {
+    for (const p of t.pilotos) {
+      if (p.nombre === nombre) {
+        const idx = last.findIndex((r) => r.id === id);
+        if (idx < 0) return undefined;
+        const row = last[idx];
+        if (row.status !== "fin") return "dnf";
+        const pos = idx + 1;
+        return pos === 1 ? "victoria" : pos <= 3 ? "podio" : pos <= 10 ? "puntos" : "fuera";
+      }
+      id++;
+    }
+  }
+  return undefined;
+}
+
+function resultadoRecienteEquipo(
+  s: SeasonState,
+  team: TeamDef,
+  teams: TeamDef[],
+): "victoria" | "podio" | "puntos" | "fuera" | "dnf" | undefined {
+  const last = s.rounds[s.rounds.length - 1]?.race;
+  if (!last?.length) return undefined;
+  let id = 0;
+  const misIds = new Set<number>();
+  for (const t of teams) {
+    for (const _ of t.pilotos) {
+      if (t.id === team.id) misIds.add(id);
+      id++;
+    }
+  }
+  const rows = last.map((r, i) => ({ r, pos: i + 1 })).filter((x) => misIds.has(x.r.id));
+  if (!rows.length) return undefined;
+  const fin = rows.filter((x) => x.r.status === "fin");
+  if (!fin.length) return "dnf";
+  const best = fin[0].pos;
+  return best === 1 ? "victoria" : best <= 3 ? "podio" : best <= 10 ? "puntos" : "fuera";
 }
 
 function ultimaPosicionEquipo(s: SeasonState, team: TeamDef, teams: TeamDef[]): number | undefined {
@@ -370,6 +486,15 @@ export function encuentrosDe(
   const resueltos = s.paddock?.rondaActual === (s.round ?? 0) ? s.paddock.resueltos : {};
   const repRivales = s.paddock?.repRivales ?? {};
   const posReciente = ultimaPosicionEquipo(s, miEquipo, teams);
+  const posMundial = posicionMundialEquipo(s, miEquipo, teams);
+  const resEquipo = resultadoRecienteEquipo(s, miEquipo, teams);
+  const circuitoId = st?.circuitId ?? s.weekend?.circuitId ?? s.calendar?.[s.round ?? 0];
+  const rondaActual = s.round ?? 0;
+  const posEsperada = expectedPos(carRank(teams, miEquipo.id));
+  const promesaRotaGlobal =
+    s.paddock?.ultimaPromesaRota && rondaActual - s.paddock.ultimaPromesaRota.ronda <= 1
+      ? s.paddock.ultimaPromesaRota
+      : undefined;
 
   const lista: Encuentro[] = [];
   const usadoTema = new Set<string>();
@@ -388,6 +513,8 @@ export function encuentrosDe(
   if (momento === "jueves" && !s.gp) {
     const nPreg = rng.next() < 0.45 ? 3 : 2;
     const temasJueves = ["jueves_expectativas", "jueves_duelo_interno", "jueves_rivales", "jueves_evoluciones"];
+    const tieneMate = pB.nombre !== pA.nombre;
+    const tipoPromesaPrensa: PromesaPaddock["tipo"] = posEsperada <= 4 ? "podio" : "puntos";
     for (let i = 0; i < nPreg; i++) {
       const tema = temasJueves[i];
       const v = rng.int(0, 999);
@@ -400,9 +527,10 @@ export function encuentrosDe(
                 claveTexto: "jueves_exp_ambicioso",
                 tono: "agresivo",
                 efecto: acotarEfecto({
-                  moral: { [pA.nombre]: 3, [pB.nombre]: 2 },
+                  moral: { [pA.nombre]: 3, ...(tieneMate ? { [pB.nombre]: 2 } : {}) },
                   repPrensa: 4,
                   titular: `${miEquipo.nombre} avisa el jueves: «Venimos a pelear arriba»`,
+                  promesa: { tipo: tipoPromesaPrensa, origen: "prensa" },
                 }),
               },
               {
@@ -410,7 +538,7 @@ export function encuentrosDe(
                 claveTexto: "jueves_exp_prudente",
                 tono: "diplomatico",
                 efecto: acotarEfecto({
-                  moral: { [pA.nombre]: 1, [pB.nombre]: 2 },
+                  moral: { [pA.nombre]: 1, ...(tieneMate ? { [pB.nombre]: 2 } : {}) },
                   repPrensa: 2,
                 }),
               },
@@ -428,7 +556,7 @@ export function encuentrosDe(
                   claveTexto: "jueves_duelo_igualdad",
                   tono: "diplomatico",
                   efecto: acotarEfecto({
-                    moral: { [pA.nombre]: -1, [pB.nombre]: 4 },
+                    moral: { [pA.nombre]: -1, ...(tieneMate ? { [pB.nombre]: 4 } : {}) },
                     repPrensa: 3,
                   }),
                 },
@@ -437,9 +565,10 @@ export function encuentrosDe(
                   claveTexto: "jueves_duelo_respaldo",
                   tono: "estrategico",
                   efecto: acotarEfecto({
-                    moral: { [pA.nombre]: 5, [pB.nombre]: -5 },
+                    moral: { [pA.nombre]: 5, ...(tieneMate ? { [pB.nombre]: -5 } : {}) },
                     repPrensa: 4,
                     titular: `${miEquipo.nombre} cierra filas en torno a ${pA.nombre.split(" ").slice(1).join(" ") || pA.nombre}`,
+                    promesa: { tipo: "prioridad", piloto: pA.nombre, origen: "prensa" },
                   }),
                 },
                 {
@@ -447,7 +576,7 @@ export function encuentrosDe(
                   claveTexto: "jueves_duelo_pista",
                   tono: "cercano",
                   efecto: acotarEfecto({
-                    moral: { [pA.nombre]: 2, [pB.nombre]: 1 },
+                    moral: { [pA.nombre]: 2, ...(tieneMate ? { [pB.nombre]: 1 } : {}) },
                     repPrensa: 2,
                   }),
                 },
@@ -483,7 +612,12 @@ export function encuentrosDe(
         variante: v,
         contexto: {
           pilotoPropio: pA.nombre,
+          companero: tieneMate ? pB.nombre : undefined,
           posicionReciente: posReciente,
+          posicionMundial: posMundial,
+          ultimoResultado: resEquipo,
+          circuitoId,
+          promesaRota: promesaRotaGlobal && !promesaRotaGlobal.piloto ? promesaRotaGlobal.tipo : undefined,
         },
         opciones,
         alIgnorar: acotarEfecto({ repPrensa: -4 }),
@@ -515,28 +649,41 @@ export function encuentrosDe(
       equipoNombre: miEquipo.nombre,
       tema: temaTec,
       variante: rng.int(0, 999),
-      contexto: { pieza, pilotoPropio: pA.nombre },
+      contexto: {
+        pieza,
+        pilotoPropio: pA.nombre,
+        companero: pB.nombre !== pA.nombre ? pB.nombre : undefined,
+        circuitoId,
+        ultimoResultado: resEquipo,
+      },
       opciones: [
         {
           id: "arriesgar",
           claveTexto: "tec_arriesgar",
           tono: "agresivo",
           efecto: acotarEfecto({
-            moral: { [pA.nombre]: 3, [pB.nombre]: 2 },
+            moral: { [pA.nombre]: 3, ...(pB.nombre !== pA.nombre ? { [pB.nombre]: 2 } : {}) },
             titular: `${miEquipo.nombre} apuesta fuerte con su evolución de ${pieza.toLowerCase()}`,
+            ajusteTecnico: "arriesgar",
           }),
         },
         {
           id: "validar",
           claveTexto: "tec_validar",
           tono: "estrategico",
-          efecto: acotarEfecto({ moral: { [pA.nombre]: 2, [pB.nombre]: 2 } }),
+          efecto: acotarEfecto({
+            moral: { [pA.nombre]: 2, ...(pB.nombre !== pA.nombre ? { [pB.nombre]: 1 } : {}) },
+            ajusteTecnico: "validar",
+          }),
         },
         {
           id: "conservador",
           claveTexto: "tec_conservador",
           tono: "diplomatico",
-          efecto: acotarEfecto({ moral: { [pA.nombre]: -1, [pB.nombre]: 1 } }),
+          efecto: acotarEfecto({
+            moral: { [pA.nombre]: -2, ...(pB.nombre !== pA.nombre ? { [pB.nombre]: -1 } : {}) },
+            ajusteTecnico: "conservador",
+          }),
         },
       ],
       alIgnorar: acotarEfecto({ moral: { [pA.nombre]: -1 } }),
@@ -544,7 +691,7 @@ export function encuentrosDe(
   }
 
   // ------------------------------------------------------------------
-  // PRIORIDAD 3 · Tu piloto (ánimo, peticiones o euforia tras resultado)
+  // PRIORIDAD 3 · Tu piloto (ánimo, peticiones, promesas rotas o euforia tras resultado)
   // ------------------------------------------------------------------
   if (misPilotos.length > 0) {
     // Elegimos al piloto con moral más extrema (o por semilla)
@@ -552,24 +699,43 @@ export function encuentrosDe(
       misPilotos.length > 1 && Math.abs(moralOf(s, pB.nombre) - 60) > Math.abs(moralOf(s, pA.nombre) - 60)
         ? pB
         : misPilotos[rng.int(0, misPilotos.length - 1)];
+    const companero = misPilotos.find((p) => p.nombre !== elegido.nombre);
     const moral = moralOf(s, elegido.nombre);
+    const resPiloto = resultadoRecientePiloto(s, teams, elegido.nombre) ?? resEquipo;
+    const tienePromesaRota =
+      momento !== "despues_carrera" &&
+      !!promesaRotaGlobal &&
+      (!promesaRotaGlobal.piloto || promesaRotaGlobal.piloto === elegido.nombre);
     const temaPiloto =
       momento === "despues_carrera"
         ? posReciente && posReciente <= 3
           ? "mi_piloto_euforia"
           : "mi_piloto_balance"
-        : moral <= 42
-          ? "mi_piloto_molesto"
-          : moral >= 75
-            ? "mi_piloto_motivado"
-            : "mi_piloto_peticion";
+        : tienePromesaRota
+          ? "mi_piloto_promesa_rota"
+          : moral <= 42
+            ? "mi_piloto_molesto"
+            : moral >= 75
+              ? "mi_piloto_motivado"
+              : "mi_piloto_peticion";
+
+    const promesaPiloto =
+      temaPiloto === "mi_piloto_molesto" || temaPiloto === "mi_piloto_promesa_rota"
+        ? ({ tipo: "mejora", piloto: elegido.nombre, origen: "piloto" } as const)
+        : temaPiloto === "mi_piloto_peticion"
+          ? ({ tipo: "prioridad", piloto: elegido.nombre, origen: "piloto" } as const)
+          : undefined;
+    const picaCompanero =
+      companero && (temaPiloto === "mi_piloto_molesto" || temaPiloto === "mi_piloto_peticion" || temaPiloto === "mi_piloto_promesa_rota")
+        ? { [companero.nombre]: -2 }
+        : {};
 
     add({
       id: `mi_piloto_${elegido.abrev}_${momento}`,
       tipo: "mi_piloto",
       prioridad: 3,
       obligatorio: false,
-      icono: moral <= 42 ? "😠" : moral >= 75 ? "😄" : "💬",
+      icono: tienePromesaRota ? "🤨" : moral <= 42 ? "😠" : moral >= 75 ? "😄" : "💬",
       rolNpc: "piloto",
       quien: elegido.nombre,
       equipoId: miEquipo.id,
@@ -579,23 +745,31 @@ export function encuentrosDe(
       variante: rng.int(0, 999),
       contexto: {
         pilotoPropio: elegido.nombre,
+        companero: companero?.nombre,
         moral,
         posicionReciente: posReciente,
         posicionClasi: posicionClasi(st, teams, elegido.nombre),
+        posicionMundial: posMundial,
+        ultimoResultado: resPiloto,
+        circuitoId,
+        promesaRota: tienePromesaRota ? promesaRotaGlobal?.tipo : undefined,
       },
       opciones: [
         {
           id: "apoyar",
           claveTexto: "piloto_apoyar",
           tono: "cercano",
-          efecto: acotarEfecto({ moral: { [elegido.nombre]: 5 } }),
+          efecto: acotarEfecto({
+            moral: { [elegido.nombre]: 5, ...picaCompanero },
+            ...(promesaPiloto ? { promesa: promesaPiloto } : {}),
+          }),
         },
         {
           id: "exigir",
           claveTexto: "piloto_exigir",
           tono: "agresivo",
           efecto: acotarEfecto({
-            moral: { [elegido.nombre]: moral >= 60 ? 2 : -4 },
+            moral: { [elegido.nombre]: moral >= 60 ? 3 : -4 },
           }),
         },
         {
@@ -650,6 +824,7 @@ export function encuentrosDe(
         pilotoPropio: rivalElegido.mio,
         pilotoRival: rivalElegido.nombre,
         rivalidad: rivalElegido.k,
+        circuitoId,
       },
       opciones: hayPique
         ? [
@@ -726,6 +901,8 @@ export function encuentrosDe(
     const rt = rivales[rng.int(0, rivales.length - 1)];
     const rep = repRivales[rt.id] ?? 50;
     const piezaSospechosa = ["alerón trasero flexible", "fondo plano", "conducto de frenos", "difusor"][rng.int(0, 3)];
+    const alianzaActiva = (s.paddock?.alianzas ?? []).some((a) => a.equipoId === rt.id && a.hastaRonda >= rondaActual);
+    const directivaActiva = (s.paddock?.directivasFia ?? []).find((d) => d.equipoId === rt.id && d.hastaRonda >= rondaActual)?.pieza;
     const temaJefe = rep < 40 ? "jefe_tension" : rng.next() < 0.5 ? "jefe_alianza" : "jefe_sospecha_fia";
     add({
       id: `jefe_rival_${rt.id}_${momento}`,
@@ -739,7 +916,14 @@ export function encuentrosDe(
       equipoNombre: rt.nombre,
       tema: temaJefe,
       variante: rng.int(0, 999),
-      contexto: { pieza: piezaSospechosa, repRival: rep },
+      contexto: {
+        pieza: piezaSospechosa,
+        repRival: rep,
+        circuitoId,
+        alianzaActiva,
+        directivaActiva,
+        posicionReciente: posReciente,
+      },
       opciones: [
         {
           id: "alianza",
@@ -795,7 +979,15 @@ export function encuentrosDe(
       quien: periodista(2),
       tema: temaPer,
       variante: rng.int(0, 999),
-      contexto: { pilotoPropio: pA.nombre, posicionReciente: posReciente },
+      contexto: {
+        pilotoPropio: pA.nombre,
+        companero: pB.nombre !== pA.nombre ? pB.nombre : undefined,
+        posicionReciente: posReciente,
+        posicionMundial: posMundial,
+        ultimoResultado: resEquipo,
+        circuitoId,
+        promesaRota: promesaRotaGlobal && !promesaRotaGlobal.piloto ? promesaRotaGlobal.tipo : undefined,
+      },
       opciones: [
         {
           id: "titular",
@@ -841,7 +1033,7 @@ export function encuentrosDe(
       quien: vip.quien,
       tema: `vip_${vip.tipo}`,
       variante: rng.int(0, 999),
-      contexto: { pilotoPropio: pA.nombre, pilotoRival: pilotoRumor?.nombre },
+      contexto: { pilotoPropio: pA.nombre, pilotoRival: pilotoRumor?.nombre, circuitoId },
       opciones: [
         {
           id: "garaje",
@@ -891,9 +1083,25 @@ export function aplicarEncuentro(
   semilla: number,
 ): ResultadoEncuentro {
   const pdk = asegurarEstadoPaddock(s);
+  const ronda = s.round ?? 0;
   const ignorado = opcionIdx < 0 || opcionIdx >= encuentro.opciones.length;
   const opcion = ignorado ? null : encuentro.opciones[opcionIdx];
   const efecto = acotarEfecto(ignorado ? encuentro.alIgnorar : opcion!.efecto);
+
+  // Amplificador político de la prensa: con buena relación en prensa tus palabras pesan más en el vestuario;
+  // con mala prensa, el ruido externo erosiona tu crédito.
+  if (!ignorado && (encuentro.tipo === "prensa_jueves" || encuentro.tipo === "periodista") && efecto.moral) {
+    const mult = pdk.repPrensa >= 70 ? 1 : pdk.repPrensa <= 30 ? -1 : 0;
+    if (mult !== 0) {
+      const ajustado: Record<string, number> = {};
+      for (const [n, d] of Object.entries(efecto.moral)) {
+        const paso = mult > 0 ? (d > 0 ? d + 1 : d - 1) : (d > 0 ? Math.max(0, d - 1) : d - 1);
+        const v = Math.round(clamp(paso, LIMITES_EFECTO.moralMin, LIMITES_EFECTO.moralMax) * 10) / 10;
+        if (v !== 0) ajustado[n] = v;
+      }
+      efecto.moral = Object.keys(ajustado).length ? ajustado : undefined;
+    }
+  }
 
   // Moral y rivalidades (reutilizando applyPress de morale.ts)
   if (efecto.moral || efecto.rival) {
@@ -920,11 +1128,11 @@ export function aplicarEncuentro(
     const exist = pdk.rumores.find((r) => r.piloto === efecto.rumor!.piloto);
     if (exist) {
       exist.interes = clamp(exist.interes + efecto.rumor.deltaInteres, 0, 100);
-      exist.ronda = s.round ?? 0;
+      exist.ronda = ronda;
       if (opcion?.accionEspecial === "tantear_fichaje") exist.estado = "tanteado";
     } else {
       pdk.rumores.push({
-        ronda: s.round ?? 0,
+        ronda,
         piloto: efecto.rumor.piloto,
         equipoOrigen: efecto.rumor.equipoOrigen,
         interes: clamp(40 + efecto.rumor.deltaInteres, 0, 100),
@@ -933,23 +1141,79 @@ export function aplicarEncuentro(
     }
   }
 
-  // Denuncia ante la FIA (resultado determinista desde la semilla)
+  // Ajuste técnico con efecto real en el fin de semana actual (~±0,10-0,15 s/v)
+  if (!ignorado && efecto.ajusteTecnico) {
+    pdk.ajusteTecnico =
+      efecto.ajusteTecnico === "arriesgar"
+        ? { ronda, modo: "arriesgar", deltaAgarre: 0.16, multFiab: 1.15, vueltasSetup: 0 }
+        : efecto.ajusteTecnico === "validar"
+          ? { ronda, modo: "validar", deltaAgarre: 0, multFiab: 1, vueltasSetup: 4 }
+          : { ronda, modo: "conservador", deltaAgarre: -0.1, multFiab: 0.88, vueltasSetup: 0 };
+  }
+
+  // Promesa pendiente que se evaluará tras la carrera
+  if (!ignorado && efecto.promesa) {
+    const lista = (pdk.promesas ??= []);
+    const idProm = `${encuentro.id}_r${ronda}`;
+    if (!lista.some((p) => p.id === idProm)) {
+      lista.push({
+        id: idProm,
+        ronda,
+        tipo: efecto.promesa.tipo,
+        piloto: efecto.promesa.piloto,
+        origen: efecto.promesa.origen,
+        estado: "pendiente",
+      });
+      if (lista.length > 16) lista.shift();
+    }
+  }
+
+  // Alianza política con un jefe rival (dura 4 rondas)
+  if (opcion?.accionEspecial === "alianza" && encuentro.equipoId) {
+    const alianzas = (pdk.alianzas ??= []).filter((a) => a.equipoId !== encuentro.equipoId && a.hastaRonda >= ronda);
+    alianzas.push({ equipoId: encuentro.equipoId, hastaRonda: ronda + 4 });
+    pdk.alianzas = alianzas;
+  }
+
+  // Denuncia ante la FIA (determinista; la presión mediática y tus alianzas empujan la resolución)
   let denuncia: DenunciaFia | undefined;
   if (opcion?.accionEspecial === "denuncia_fia" && encuentro.equipoId) {
-    const rng = new Rng(semillaDe(semilla, s.round ?? 0, "jueves", `fia:${encuentro.equipoId}`));
-    const roll = rng.next();
+    if (pdk.alianzas?.some((a) => a.equipoId === encuentro.equipoId)) {
+      pdk.alianzas = pdk.alianzas.filter((a) => a.equipoId !== encuentro.equipoId);
+    }
+    const rng = new Rng(semillaDe(semilla, ronda, "jueves", `fia:${encuentro.equipoId}`));
+    const alianzasActivas = (pdk.alianzas ?? []).filter(
+      (a) => a.hastaRonda >= ronda && a.equipoId !== encuentro.equipoId,
+    ).length;
+    const bonusPrensa = ((pdk.repPrensa - 50) / 50) * 0.14;
+    const bonusAlianza = Math.min(2, alianzasActivas) * 0.05;
+    const roll = clamp(rng.next() + bonusPrensa + bonusAlianza, 0, 0.9999);
     const resultado: DenunciaFia["resultado"] =
       roll < 0.45 ? "desestimada" : roll < 0.8 ? "advertencia" : "aclaracion_tecnica";
     const extraRep = resultado === "aclaracion_tecnica" ? 4 : resultado === "advertencia" ? 1 : -2;
     pdk.repPrensa = clamp(pdk.repPrensa + extraRep, 0, 100);
+    const pieza = encuentro.contexto.pieza ?? "componente aerodinámico";
     denuncia = {
-      ronda: s.round ?? 0,
+      ronda,
       equipoObjetivo: encuentro.equipoNombre ?? encuentro.equipoId,
-      pieza: encuentro.contexto.pieza ?? "componente aerodinámico",
+      pieza,
       resultado,
       efectoReputacion: extraRep,
     };
     pdk.denuncias.push(denuncia);
+    if (resultado !== "desestimada") {
+      const dirs = (pdk.directivasFia ??= []).filter(
+        (d) => d.equipoId !== encuentro.equipoId && d.hastaRonda >= ronda,
+      );
+      dirs.push({
+        equipoId: encuentro.equipoId,
+        equipoNombre: encuentro.equipoNombre ?? encuentro.equipoId,
+        pieza,
+        hastaRonda: ronda + (resultado === "aclaracion_tecnica" ? 2 : 1),
+        penalizacion: resultado === "aclaracion_tecnica" ? 0.2 : 0.1,
+      });
+      pdk.directivasFia = dirs;
+    }
   }
 
   pdk.resueltos[encuentro.id] = ignorado ? -1 : opcionIdx;
@@ -974,12 +1238,33 @@ export function aplicarEncuentro(
   }
   if (efecto.rival) partes.push(efecto.rival.k > 0 ? "más rivalidad" : "menos rivalidad");
   if (efecto.rumor) partes.push(`rumor: ${efecto.rumor.piloto}`);
+  if (!ignorado && efecto.ajusteTecnico) {
+    partes.push(
+      efecto.ajusteTecnico === "arriesgar"
+        ? "coche más agresivo (+ritmo, +riesgo)"
+        : efecto.ajusteTecnico === "validar"
+          ? "reglaje más preciso en libres"
+          : "coche protegido (−riesgo, −ritmo)",
+    );
+  }
+  if (!ignorado && efecto.promesa) {
+    const txtP =
+      efecto.promesa.tipo === "podio"
+        ? "podio"
+        : efecto.promesa.tipo === "puntos"
+          ? "puntos"
+          : efecto.promesa.tipo === "prioridad"
+            ? "prioridad en pista"
+            : "mejora inmediata";
+    partes.push(`promesa: ${txtP}`);
+  }
+  if (opcion?.accionEspecial === "alianza") partes.push("alianza activa (4 rondas)");
   if (denuncia) {
     partes.push(
       denuncia.resultado === "aclaracion_tecnica"
-        ? "FIA: directiva técnica"
+        ? "FIA: directiva técnica (frena al rival)"
         : denuncia.resultado === "advertencia"
-          ? "FIA: advertencia"
+          ? "FIA: advertencia oficial"
           : "FIA: desestimada",
     );
   }
@@ -991,6 +1276,147 @@ export function aplicarEncuentro(
     denuncia,
     resumen: partes.join(" · ") || (ignorado ? "Ignorado sin consecuencias" : "Sin cambios"),
   };
+}
+
+/**
+ * Aplica al rendimiento de los equipos los efectos vivos del paddock (ajuste técnico de la ronda
+ * y directivas FIA vigentes). Si no hay efectos activos, devuelve el array sin cambios.
+ */
+export function aplicarEfectosPaddockAEquipos(
+  s: SeasonState,
+  teams: TeamDef[],
+  round = s.round ?? 0,
+): TeamDef[] {
+  const pdk = s.paddock;
+  if (!pdk) return teams;
+  const ajuste = pdk.ajusteTecnico?.ronda === round ? pdk.ajusteTecnico : undefined;
+  const directivas = (pdk.directivasFia ?? []).filter((d) => d.hastaRonda >= round);
+  if (!ajuste && !directivas.length) return teams;
+
+  const miId = s.equipo ? "__jugador__" : s.playerTeam;
+  const dirPorEquipo = new Map<string, number>();
+  for (const d of directivas) {
+    dirPorEquipo.set(d.equipoId, (dirPorEquipo.get(d.equipoId) ?? 0) + d.penalizacion);
+  }
+
+  return teams.map((t) => {
+    let agarre = t.agarre;
+    let fiabilidad = t.fiabilidad;
+    let touched = false;
+    if (ajuste && (t.id === miId || t.id === s.playerTeam)) {
+      agarre = Math.round((agarre + ajuste.deltaAgarre) * 100) / 100;
+      fiabilidad = Math.round(clamp(fiabilidad * ajuste.multFiab, 0.3, 2.5) * 1000) / 1000;
+      touched = true;
+    }
+    const pen = dirPorEquipo.get(t.id);
+    if (pen) {
+      agarre = Math.round((agarre - pen) * 100) / 100;
+      touched = true;
+    }
+    return touched ? { ...t, agarre, fiabilidad } : t;
+  });
+}
+
+/**
+ * Aplica al setup del fin de semana las vueltas de validación ganadas con un aviso técnico
+ * (una sola vez por ronda si el parque cerrado no está echado).
+ */
+export function aplicarSetupTecnicoPaddock(
+  s: SeasonState,
+  st: WeekendState | null | undefined,
+): boolean {
+  const pdk = s.paddock;
+  if (!pdk?.ajusteTecnico || pdk.ajusteTecnico.ronda !== (s.round ?? 0) || pdk.ajusteTecnico.vueltasSetup <= 0) {
+    return false;
+  }
+  const ss = st?.setup;
+  const miId = s.equipo ? "__jugador__" : s.playerTeam;
+  const teamSetup = ss?.teams[miId] ?? ss?.teams[s.playerTeam];
+  if (!ss || !teamSetup || ss.locked) return false;
+  if (!registrarAccion(s, `tec_setup:${pdk.ajusteTecnico.ronda}`)) return false;
+  teamSetup.laps += pdk.ajusteTecnico.vueltasSetup;
+  return true;
+}
+
+/**
+ * Evalúa al acabar una carrera las promesas pendientes hechas en el paddock (prensa o pilotos).
+ * Cumplirlas da un empujón moral; incumplirlas golpea fuerte la moral y deja memoria para la siguiente ronda.
+ */
+export function evaluarPromesasTrasCarrera(
+  s: SeasonState,
+  rows: ResultRow[],
+  myCars: { id: number; nombre: string }[],
+): { cumplidas: string[]; incumplidas: string[]; moralDelta: Record<string, number> } {
+  const pdk = s.paddock;
+  if (!pdk?.promesas?.length) return { cumplidas: [], incumplidas: [], moralDelta: {} };
+  const rondaActual = s.round ?? 0;
+  const pendientes = pdk.promesas.filter((p) => p.estado === "pendiente" && p.ronda <= rondaActual);
+  if (!pendientes.length) return { cumplidas: [], incumplidas: [], moralDelta: {} };
+
+  const posDe = (id: number) => rows.findIndex((r) => r.id === id) + 1;
+  const finDe = (id: number) => rows.find((r) => r.id === id)?.status === "fin";
+  const mejores = myCars
+    .filter((c) => finDe(c.id))
+    .map((c) => posDe(c.id))
+    .filter((p) => p > 0);
+  const mejorPos = mejores.length ? Math.min(...mejores) : 99;
+
+  const cumplidas: string[] = [];
+  const incumplidas: string[] = [];
+  const moralDelta: Record<string, number> = {};
+  const sumarMoral = (nombre: string, d: number) => {
+    moralDelta[nombre] = (moralDelta[nombre] ?? 0) + d;
+  };
+
+  for (const prom of pendientes) {
+    let ok = false;
+    if (prom.tipo === "podio") ok = mejorPos <= 3;
+    else if (prom.tipo === "puntos") ok = mejorPos <= 10;
+    else if (prom.tipo === "mejora") {
+      const huboPieza = !!s.dev?.parts?.some((pt) => pt.ready === prom.ronda);
+      ok = huboPieza || mejorPos <= 10;
+    } else if (prom.tipo === "prioridad") {
+      const mio = myCars.find((c) => c.nombre === prom.piloto);
+      const otro = myCars.find((c) => c.nombre !== prom.piloto);
+      if (mio && finDe(mio.id)) {
+        const pMio = posDe(mio.id);
+        const pOtro = otro && finDe(otro.id) ? posDe(otro.id) : 99;
+        ok = pMio <= 10 || pMio < pOtro;
+      }
+    }
+
+    prom.estado = ok ? "cumplida" : "incumplida";
+    const descTipo =
+      prom.tipo === "podio"
+        ? "el podio prometido"
+        : prom.tipo === "puntos"
+          ? "los puntos prometidos"
+          : prom.tipo === "prioridad"
+            ? `la prioridad prometida a ${prom.piloto?.split(" ").slice(1).join(" ") || prom.piloto}`
+            : "la mejora prometida";
+
+    if (ok) {
+      cumplidas.push(`Cumpliste ${descTipo}`);
+      if (prom.piloto) sumarMoral(prom.piloto, 4);
+      else for (const c of myCars) sumarMoral(c.nombre, 3);
+      if (prom.origen === "prensa") pdk.repPrensa = clamp(pdk.repPrensa + 3, 0, 100);
+    } else {
+      incumplidas.push(`Incumpliste ${descTipo}`);
+      if (prom.piloto) sumarMoral(prom.piloto, -9);
+      else for (const c of myCars) sumarMoral(c.nombre, -6);
+      if (prom.origen === "prensa") {
+        pdk.repPrensa = clamp(pdk.repPrensa - 5, 0, 100);
+        const tit = `Factura en el paddock: se quedó sin ${descTipo}`;
+        if (!pdk.titulares.includes(tit)) pdk.titulares.push(tit);
+      }
+      pdk.ultimaPromesaRota = { ronda: prom.ronda, tipo: prom.tipo, piloto: prom.piloto };
+    }
+  }
+
+  if (Object.keys(moralDelta).length) {
+    applyPress(s, { moral: moralDelta });
+  }
+  return { cumplidas, incumplidas, moralDelta };
 }
 
 /**
@@ -1167,19 +1593,37 @@ export function animarMecanicos(s: SeasonState, miEquipo: TeamDef): ResultadoAcc
   return { hecha: true, mensaje: `Tus mecánicos: «¡Vamos, equipo!» · Buen ambiente en el garaje: moral +${MORAL_ANIMAR_MECANICOS} a tus pilotos` };
 }
 
-/** Hablar con uno de tus pilotos (una vez por ronda y piloto): moral +2; lo que dice depende de su moral. */
+/** Hablar con uno de tus pilotos (una vez por ronda y piloto): moral +2; lo que dice depende de su moral y carácter. */
 export function charlarConPiloto(s: SeasonState, miEquipo: TeamDef, indicePiloto: number): ResultadoAccionPaddock {
   const piloto = miEquipo.pilotos[indicePiloto % Math.max(1, miEquipo.pilotos.length)];
   if (!piloto) return { hecha: false, mensaje: "No hay piloto con quien hablar." };
   const corto = piloto.nombre.split(" ").slice(1).join(" ") || piloto.nombre;
   if (!registrarAccion(s, `pil:${piloto.nombre}`)) {
-    return { hecha: false, mensaje: `${corto}: «Tranquilo, jefe, ya lo hablamos. Estoy centrado.»` };
+    return { hecha: false, mensaje: `${corto}: «Tranquilo, jefe, ya lo hablamos. Ahora déjame mirar la telemetría.»` };
   }
   const m = moralOf(s, piloto.nombre);
+  const car = caracterOf(piloto.nombre);
+  const idx = hash(`${piloto.nombre}|${s.round ?? 0}|${s.seed}`) % 2;
   const frase =
-    m >= 70 ? "Me siento muy bien con el coche. Este fin de semana podemos hacer algo grande."
-      : m >= 45 ? "Gracias por venir. Hay cosas que mejorar, pero confío en el equipo."
-        : "Necesitaba hablar. No estoy contento, pero agradezco que me escuches.";
+    m >= 70
+      ? car === "socarron"
+        ? "El coche va tan fino que casi sospecho de los mecánicos. Hoy damos guerra."
+        : car === "volcanico"
+          ? "¡Estoy enchufadísimo! Suelta los frenos y verás qué vuelta saco."
+          : idx === 0
+            ? "El coche está en la ventana buena. Si el muro no se lía, hoy pescamos gordo."
+            : "Me siento comodísimo con el balance. Vamos a morder desde la primera salida."
+      : m >= 45
+        ? car === "cerebral"
+          ? "Faltan dos décimas en curva lenta, pero con el ajuste de batería lo sacamos."
+          : idx === 0
+            ? "Hay margen en el sector dos y las gomas sufren, pero confío en el plan."
+            : "Gracias por pasarte. Mientras no hagamos inventos raros por radio, todo bien."
+        : car === "quejica"
+          ? "Parece que conduzco un tractor con alas, jefe, pero al menos vienes a dar la cara."
+          : idx === 0
+            ? "Necesitaba oírte. No me como el marrón solo otro domingo más."
+            : "Estoy quemado, no te voy a mentir, pero agradezco que me escuches sin cámaras.";
   applyPress(s, { moral: { [piloto.nombre]: MORAL_CHARLA_PILOTO } });
   return { hecha: true, mensaje: `${corto}: «${frase}» · Moral de ${corto} +${MORAL_CHARLA_PILOTO}` };
 }
@@ -1268,6 +1712,12 @@ export function interesBaseReunion(s: SeasonState, miEquipo: TeamDef, rival: Tea
   const rep = s.paddock?.repRivales[rival.id] ?? 50;
   if (rep < 35) d -= 5; // su equipo y tú no os lleváis bien: se lo piensa
   else if (rep > 65) d += 3;
+  const repPrensa = s.paddock?.repPrensa ?? 50;
+  d += clamp(Math.round((repPrensa - 50) / 12), -4, 4); // escaparate mediático del equipo
+  const ronda = s.round ?? 0;
+  if (s.paddock?.alianzas?.some((a) => a.equipoId === rival.id && a.hastaRonda >= ronda)) {
+    d += 4;
+  }
   return d;
 }
 

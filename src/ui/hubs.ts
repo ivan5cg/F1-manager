@@ -8,6 +8,7 @@ import {
   momentoDe,
   encuentrosDe,
   aplicarEncuentro,
+  aplicarSetupTecnicoPaddock,
   verificarFaltaPrensaJueves,
   asomarseGarajeRival,
   charlarConIngeniero,
@@ -404,6 +405,10 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
           : undefined,
         onResolverEncuentro: (enc, opcionIdx) => {
           const res = aplicarEncuentro(s, enc, opcionIdx, st.seed);
+          aplicarSetupTecnicoPaddock(s, s.weekend);
+          if (res.efectoAplicado.ajusteTecnico || (res.denuncia && res.denuncia.resultado !== "desestimada")) {
+            useSeason(s);
+          }
           pdk.dialogosUsados = [...dialogosUsados];
           syncMood(s);
           saveSeason(s);

@@ -83,11 +83,11 @@ export function ordenSillasGala(): string[] {
 }
 
 const FRASES = [
-  "Y el premio es para…",
-  "Con todos ustedes…",
-  "Un aplauso para…",
-  "Esta temporada ha sido suya:",
-  "El jurado lo tenía claro:",
+  "Con permiso del reglamento y tras revisar las cámaras… el premio es para…",
+  "Sin necesidad de pasar por comisarios ni de llamar a «we are checking»…",
+  "Un aplauso enorme en la sala para…",
+  "Esta temporada nadie pudo seguir su estela:",
+  "El jurado del paddock lo tuvo cristalino:",
 ];
 
 /**
@@ -459,13 +459,16 @@ export function encuentrosGala(entrada: EntradaEncuentrosGala): EncuentroGala[] 
           id: "prometer",
           claveTexto: "gala_piloto_prometer",
           tono: "cercano",
-          efecto: acotarEfecto({ moral: { [pil.nombre]: 5 } }),
+          efecto: acotarEfecto({
+            moral: { [pil.nombre]: 5 },
+            promesa: { tipo: "mejora", piloto: pil.nombre, origen: "piloto" },
+          }),
         },
         {
           id: "exigir",
           claveTexto: "gala_piloto_exigir",
           tono: "agresivo",
-          efecto: acotarEfecto({ moral: { [pil.nombre]: moral >= 60 ? 2 : -4 } }),
+          efecto: acotarEfecto({ moral: { [pil.nombre]: moral >= 60 ? 3 : -4 } }),
         },
         {
           id: "brindar",

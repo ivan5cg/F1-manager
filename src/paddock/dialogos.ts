@@ -11,7 +11,9 @@ import { ALIAS_REPLICA_PERIODISTA, TEMA_VOZ_PERIODISTA, VOCES_PERIODISTAS } from
 import { TEMA_VOZ, VOCES } from "./dialogosPilotos";
 import { ALIAS_REPLICA_GALA, TEMA_VOZ_GALA, VOCES_GALA } from "./dialogosPilotosGala";
 import {
+  CODAS_CIRCUITO,
   CODAS_CLASI,
+  CODAS_CONTEXTO,
   CODAS_MOMENTO,
   LINEAS_CARACTER,
   LINEAS_TEMA,
@@ -40,6 +42,40 @@ export interface DialogoResuelto {
 
 const apellido = (nombre?: string) => (nombre ? nombre.split(" ").slice(1).join(" ") || nombre : "tu piloto");
 
+const NOMBRE_CIRCUITO: Record<string, string> = {
+  silverstone: "Silverstone",
+  spa: "Spa",
+  monza: "Monza",
+  interlagos: "Interlagos",
+  suzuka: "Suzuka",
+  monaco: "Mónaco",
+  singapur: "Singapur",
+  bahrein: "Bahréin",
+  sepang: "Sepang",
+  melbourne: "Melbourne",
+  shanghai: "Shanghái",
+  miami: "Miami",
+  montreal: "Montreal",
+  barcelona: "Montmeló",
+  spielberg: "Spielberg",
+  hungaroring: "Hungaroring",
+  zandvoort: "Zandvoort",
+  madrid: "Madring",
+  baku: "Bakú",
+  austin: "Austin",
+  mexico: "México",
+  lasvegas: "Las Vegas",
+  lusail: "Lusail",
+  yasmarina: "Abu Dabi",
+  jeddah: "Yeda",
+  portimao: "Portimão",
+  estambul: "Estambul",
+  imola: "Imola",
+  nurburgring: "Nürburgring",
+  mugello: "Mugello",
+  fuji: "Fuji",
+};
+
 /** «el paquete aerodinámico», «la evolución de motor», «el difusor»: la pieza con su artículo. */
 function conArticulo(pieza: string): string {
   return `${/^(evoluci|mejora)/.test(pieza) ? "la" : "el"} ${pieza}`;
@@ -51,8 +87,10 @@ function interpolar(tpl: string, enc: Encuentro): string {
     .replace(/\{quien\}/g, enc.quien)
     .replace(/\{equipo\}/g, enc.equipoNombre ?? "el equipo")
     .replace(/\{piloto\}/g, apellido(enc.contexto.pilotoPropio))
+    .replace(/\{companero\}/g, apellido(enc.contexto.companero))
     .replace(/\{rival\}/g, apellido(enc.contexto.pilotoRival))
     .replace(/\{pieza\}/g, enc.contexto.pieza ?? "la evolución")
+    .replace(/\{circuito\}/g, NOMBRE_CIRCUITO[enc.contexto.circuitoId ?? ""] ?? "este trazado")
     .replace(/\{pos\}/g, enc.contexto.posicionReciente ? `P${enc.contexto.posicionReciente}` : "la última carrera");
 }
 
@@ -69,18 +107,43 @@ const TITULO_TIPO: Record<Encuentro["tipo"], string> = {
 function pistaEfecto(op: OpcionEncuentro): string {
   const parts: string[] = [];
   if (op.efecto.moral) {
-    const vals = Object.values(op.efecto.moral);
-    const suma = vals.reduce((a, b) => a + b, 0);
-    if (suma > 0) parts.push("moral ↑");
-    else if (suma < 0) parts.push("moral ↓");
+    const entries = Object.entries(op.efecto.moral).filter(([, d]) => d !== 0);
+    if (entries.length === 1) {
+      const [nombre, d] = entries[0];
+      parts.push(`${apellido(nombre)} ${d > 0 ? "↑" : "↓"}`);
+    } else if (entries.length >= 2) {
+      const pos = entries.filter(([, d]) => d > 0);
+      const neg = entries.filter(([, d]) => d < 0);
+      if (pos.length && neg.length) {
+        parts.push(`${pos.map(([n]) => apellido(n)).join("/")} ↑ · ${neg.map(([n]) => apellido(n)).join("/")} ↓`);
+      } else if (pos.length) {
+        parts.push("moral ↑");
+      } else if (neg.length) {
+        parts.push("moral ↓");
+      }
+    }
+  }
+  if (op.efecto.ajusteTecnico === "arriesgar") parts.push("ritmo ↑ · riesgo avería");
+  else if (op.efecto.ajusteTecnico === "validar") parts.push("reglaje más preciso");
+  else if (op.efecto.ajusteTecnico === "conservador") parts.push("fiabilidad ↑ · ritmo ↓");
+  if (op.efecto.promesa) {
+    const label =
+      op.efecto.promesa.tipo === "podio"
+        ? "promesa: podio"
+        : op.efecto.promesa.tipo === "puntos"
+          ? "promesa: puntos"
+          : op.efecto.promesa.tipo === "prioridad"
+            ? "promesa: prioridad"
+            : "promesa: mejora";
+    parts.push(label);
   }
   if (op.efecto.repPrensa) parts.push(op.efecto.repPrensa > 0 ? "prensa ↑" : "prensa ↓");
   if (op.efecto.repRival) parts.push(op.efecto.repRival.delta > 0 ? "relación ↑" : "relación ↓");
   if (op.efecto.rival) parts.push(op.efecto.rival.k > 0 ? "rivalidad ↑" : "rivalidad ↓");
   if (op.accionEspecial === "tantear_fichaje") parts.push("mercado");
   else if (op.efecto.rumor) parts.push("rumor de mercado");
-  if (op.accionEspecial === "denuncia_fia") parts.push("revisión FIA");
-  if (op.accionEspecial === "alianza") parts.push("alianza");
+  if (op.accionEspecial === "denuncia_fia") parts.push("revisión FIA (puede frenar rival)");
+  if (op.accionEspecial === "alianza") parts.push("alianza (4 rondas)");
   return parts.join(" · ");
 }
 
@@ -125,11 +188,14 @@ export function resolverDialogo(enc: Encuentro, usados?: Set<string>): DialogoRe
     // Voz propia del piloto (dialogosPilotos.ts): dos de cada tres veces pasa por delante del carácter.
     const esPiloto = enc.tipo === "mi_piloto" || enc.tipo === "piloto_rival";
     const campoGala = TEMA_VOZ_GALA[enc.tema];
+    const campoVoz = TEMA_VOZ[enc.tema];
     const propiasVoz = !esPiloto
       ? undefined
       : campoGala
         ? [VOCES_GALA[enc.quien]?.[campoGala]].filter((f): f is string => !!f)
-        : VOCES[enc.quien]?.[TEMA_VOZ[enc.tema]];
+        : campoVoz
+          ? VOCES[enc.quien]?.[campoVoz]
+          : undefined;
     const delPiloto = rotar((propiasVoz ?? []).map((l, i) => ({ l, k: `${enc.tema}:@${enc.quien}:${i}` })), enc.variante);
     cands.push(...(enc.variante % 3 !== 0 ? [...delPiloto, ...delCaracter] : [...delCaracter, ...delPiloto]));
     cands.push(...rotar(bancoCar._.map((l, i) => ({ l, k: `${enc.tema}:_:${i}` })), enc.variante));
@@ -165,11 +231,43 @@ export function resolverDialogo(enc: Encuentro, usados?: Set<string>): DialogoRe
     // Tras la clasificación habla de dónde ha quedado de verdad (pole, podio, medio, atrás).
     const pos = enc.contexto.posicionClasi;
     const nivel = pos === undefined ? undefined : pos === 1 ? "pole" : pos <= 3 ? "podio" : pos <= 10 ? "medio" : "atras";
-    const codas = momento === "despues_clasi" && nivel ? CODAS_CLASI[nivel] : momento ? CODAS_MOMENTO[momento] : undefined;
-    const ambito = momento === "despues_clasi" && nivel ? `${momento}_${nivel}` : momento;
-    if (momento && codas) {
-      const { idx } = elegirLibre(codas.length, enc.variante >> 3, (i) => `coda:${ambito}:${i}`, usados);
+    if (momento === "despues_clasi" && nivel) {
+      const codas = CODAS_CLASI[nivel];
+      const { idx } = elegirLibre(codas.length, enc.variante >> 3, (i) => `coda:${momento}_${nivel}:${i}`, usados);
       linea = `${linea} ${codas[idx]}`;
+    } else if (momento) {
+      const circId = enc.contexto.circuitoId;
+      const codasCirc = circId ? CODAS_CIRCUITO[circId] : undefined;
+      const resUlt = enc.contexto.ultimoResultado;
+      const codasCtx = resUlt ? CODAS_CONTEXTO[resUlt] : undefined;
+      if (codasCirc?.length && (momento === "jueves" || momento === "antes_libres") && enc.variante % 2 === 0) {
+        const { idx } = elegirLibre(codasCirc.length, enc.variante >> 3, (i) => `coda:circ_${circId}:${i}`, usados);
+        linea = `${linea} ${codasCirc[idx]}`;
+      } else if (codasCtx?.length && (momento === "jueves" || momento === "antes_libres") && !enc.contexto.promesaRota && enc.variante % 3 === 1) {
+        const { idx } = elegirLibre(codasCtx.length, enc.variante >> 3, (i) => `coda:ctx_${resUlt}:${i}`, usados);
+        linea = `${linea} ${codasCtx[idx]}`;
+      } else {
+        const codas = CODAS_MOMENTO[momento];
+        if (codas) {
+          const { idx } = elegirLibre(codas.length, enc.variante >> 3, (i) => `coda:${momento}:${i}`, usados);
+          linea = `${linea} ${codas[idx]}`;
+        }
+      }
+    }
+  } else if (enc.tipo === "prensa_jueves" || enc.tipo === "periodista") {
+    if (enc.contexto.promesaRota && enc.tema === "jueves_expectativas") {
+      linea = `${linea} (Y ojo: todavía colea lo que prometisteis en la última ronda y no salió.)`;
+    } else if (enc.contexto.circuitoId && CODAS_CIRCUITO[enc.contexto.circuitoId] && enc.variante % 4 === 0) {
+      const circId = enc.contexto.circuitoId;
+      const codasCirc = CODAS_CIRCUITO[circId];
+      const { idx } = elegirLibre(codasCirc.length, enc.variante >> 3, (i) => `coda:circ_${circId}:${i}`, usados);
+      linea = `${linea} ${codasCirc[idx]}`;
+    }
+  } else if (enc.tipo === "jefe_rival") {
+    if (enc.contexto.directivaActiva) {
+      linea = `${linea} (Todavía están escocidos por la revisión FIA sobre su ${enc.contexto.directivaActiva}.)`;
+    } else if (enc.contexto.alianzaActiva && enc.tema === "jefe_alianza") {
+      linea = `${linea} (Ya tenéis pacto vigente; toca decidir si lo renováis.)`;
     }
   }
   const opciones: OpcionDialogo[] = enc.opciones.map((op) => {

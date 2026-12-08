@@ -24,6 +24,7 @@ import { raceSummaryHtml, drawRaceSummary, buildSummary, photosHtml } from "./su
 import { takeLastPhotos } from "./photos";
 import { headlines, portadaHtml } from "./prensa";
 import { moraleAfterRace, rivalsAfterRace, expectedPos, carRank } from "../sim/morale";
+import { evaluarPromesasTrasCarrera } from "../sim/encuentros";
 import { vestuarioHtml } from "./vestuario";
 import { hitosAfterRace } from "../sim/hitos";
 import { hitosHtml, seatAt, gpOf } from "./ritual";
@@ -96,7 +97,15 @@ function finishSession(wk: Weekend, kind: SessionKind, sess: Session) {
     const myCars = sess.cars.filter((c) => c.player).map((c) => ({ id: c.id, nombre: c.d.nombre }));
     // lo que se espera según lo bueno que era tu coche frente a la parrilla al empezar el año
     const changes = moraleAfterRace(s, rows0, myCars, sess.orders, expectedPos(carRank(gridOf(s, 0).teams, s.playerTeam)));
+    const promRes = evaluarPromesasTrasCarrera(s, rows0, myCars);
     const born = rivalsAfterRace(s, Object.entries(sess.duels).map(([k, v]) => { const [a, b] = k.split("-").map(Number); return { a: sess.carById(a).d.nombre, b: sess.carById(b).d.nombre, ...v }; }));
+    if (promRes.cumplidas.length || promRes.incumplidas.length) {
+      const lineas = [
+        ...promRes.cumplidas.map((t) => `<div>✅ ${esc(t)}</div>`),
+        ...promRes.incumplidas.map((t) => `<div>💥 ${esc(t)}</div>`),
+      ].join("");
+      extra = `<div class="panel"><div class="hd"><span class="t">Palabra en el paddock</span></div><div class="bd small">${lineas}</div></div>` + extra;
+    }
     extra = vestuarioHtml(changes, born, s) + extra;
     // la parrilla de la siguiente ronda (con lo que ha desarrollado cada equipo)
     useSeason(s);
