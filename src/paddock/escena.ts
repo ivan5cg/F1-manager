@@ -442,6 +442,8 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   sol.shadow.camera.top = sLim;
   sol.shadow.camera.bottom = -sLim;
   sol.shadow.bias = -0.0005;
+  // sin desplazamiento por la normal, las caras verticales de los garajes se rayaban (acné de sombra) al moverse
+  sol.shadow.normalBias = 0.04;
   scene.add(sol);
   scene.add(sol.target);
 
