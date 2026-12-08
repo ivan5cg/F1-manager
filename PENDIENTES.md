@@ -28,25 +28,30 @@ La gama de 2027 está hecha con suposiciones, a falta de la homologación. Cuand
 - [ ] **Intermedio cálido**: sus valores (óptima, desgaste, agarre con mucha agua) y qué circuitos lo llevan (hoy, donde la máxima media llega a 28 °C).
 - [ ] **Recalibrar `DESGASTE_2027`** con las paradas y las tandas reales de 2027 (hoy, objetivo de diseño: ~1,85 paradas). Con ellas, volver a poner en `scripts/realismo.ts` un rango de paradas medido.
 
-## Paddock · jugabilidad (`PLAN-PADDOCK-JUGABILIDAD.md`)
+## Paddock · personajes nuevos con ropa (`PLAN-PERSONAJES.md`)
 
-Decisiones cerradas. J1 (encuentros que te abordan y rueda de prensa automática) J2 (primera persona), J3 (viaje rápido y barra plegada) J4 (paddock compacto) J5 (charlar con tu gente y espiar), J6 (mercado desde el paddock) y J7 (invitados VIP) están hechos.
+- [ ] **Elegir estilo y pasar los ficheros**: semirrealista (*Ultimate Modular Men/Women Pack* de Quaternius, recomendado) o caricaturesco. Hay que subir los .zip en glTF y su licencia: desde la nube no se pueden descargar.
+- [ ] **P1 a P6**: revisar los paquetes, prueba lado a lado, preparar los modelos, ropa por oficio, animaciones y sustituirlos en el juego.
+
+## Paddock · jugabilidad (`docs/archivo/PLAN-PADDOCK-JUGABILIDAD.md`, plan terminado)
+
+J1 a J7 hechos (encuentros que te abordan, primera persona, viaje rápido, paddock compacto, charlas y espionaje, mercado e invitados VIP).
 - [ ] **Ajustes tras probarlo en el móvil**: distancias y tiempos de los abordajes, sensibilidad al mirar y, si marea, el giro a saltos de 30° (no hecho).
 
 ## Opcional (no bloquea nada)
 
-- [ ] **Paddock · bloque 10** (`PLAN-PADDOCK-3D.md`, 💤 Más adelante): la fábrica entre carreras. Sin diseñar: antes hay que decidir qué es y qué se hace allí.
+- [ ] **Paddock · bloque 10** (`docs/archivo/PLAN-PADDOCK-3D.md`, 💤 Más adelante): la fábrica entre carreras. Sin diseñar: antes hay que decidir qué es y qué se hace allí.
 - [ ] **Hitos 3D reales** (`docs/archivo/PLAN-3D-UX.md`): sustituir las siluetas procedurales de `src/ui/landmarks.ts` por `.glb` generados en Colab, si se quiere.
 
 ## Ya cerrado
 
 - Auditoría 3D de 24 circuitos (`docs/archivo/PLAN-AUDITORIA-3D.md`): marcada como hecha.
-- 3D · Blender, bloque 2: el centro de medios y el motorhome del equipo del centro (zona de la FIA al final del paddock, ver `PLAN-BLENDER.md`).
-- Mejoras de carrera (`PLAN-MEJORAS.md`, Bloque 6, «Lo que mejoraría después»): las ocho estaban hechas con el Bloque 7.
+- 3D · Blender, bloque 2: el centro de medios y el motorhome del equipo del centro (zona de la FIA al final del paddock, ver `docs/archivo/PLAN-BLENDER.md`).
+- Mejoras de carrera (`docs/archivo/PLAN-MEJORAS.md`, Bloque 6, «Lo que mejoraría después»): las ocho estaban hechas con el Bloque 7.
   Comprobado con una simulación en diciembre de 2026.
 - Calendario: los 31 circuitos están en el juego (Yeda, Portimão, Estambul, Imola, Nürburgring, Mugello y Fuji incluidos),
   con el calendario oficial en 2027 y rotación desde 2028 en `src/ui/nextSeason.ts`. Comprobado en diciembre de 2026.
 - Contratos reales de 2026: se quedan como estimación (decisión tomada).
-- Varias pestañas abiertas: solo juega una a la vez (`src/ui/pestanas.ts`, ver `PLAN-MEJORAS.md`, 1.1).
+- Varias pestañas abiertas: solo juega una a la vez (`src/ui/pestanas.ts`, ver `docs/archivo/PLAN-MEJORAS.md`, 1.1).
 - Paddock · variantes de Mónaco y Las Vegas (bloque 10): descartadas (diciembre de 2026). Todos los circuitos usan el paddock genérico.
 - 3D · Relieve DTM de Fuji (DEM5A del GSI): desnivel de la pista de 51,2 m (terrarium) a 37,1 m. Ver `PLAN-OVERTURE-DTM.md`, sección 3.

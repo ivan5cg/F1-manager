@@ -2,8 +2,8 @@
 
 Este es el único documento que comparten los dos planes del 3D:
 
-- [PLAN-PADDOCK-3D.md](PLAN-PADDOCK-3D.md), el paddock como centro de la temporada, a cargo de **Gemini**.
-- [PLAN-BLENDER.md](PLAN-BLENDER.md), la arquitectura de circuitos y del paddock con scripts de Blender, a cargo de **Claude**.
+- [PLAN-PADDOCK-3D.md](docs/archivo/PLAN-PADDOCK-3D.md), el paddock como centro de la temporada, a cargo de **Gemini**.
+- [PLAN-BLENDER.md](docs/archivo/PLAN-BLENDER.md), la arquitectura de circuitos y del paddock con scripts de Blender, a cargo de **Claude**.
 
 Aquí están el reparto, la forma de trabajar, el contrato que cumplen todas las piezas de Blender y los pedidos del paddock. Es corto a propósito: si cambia algo de aquí, los dos tienen que enterarse.
 
