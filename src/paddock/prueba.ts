@@ -78,6 +78,13 @@ export interface OpcionesPruebaPaddock {
   onCharla?: (tipo: "ingeniero" | "mecanicos" | "piloto", indicePiloto: number) => string;
   /** J5: escuchar un corrillo de un equipo rival. Devuelve el mensaje. */
   onEspiarCorrillo?: (equipoId: string, equipoNombre: string) => string;
+  /** J6: pilotos rivales a los que puedes citar en el rincón discreto, y si ya tuviste la reunión de esta ronda. */
+  datosReunion?: () => {
+    usada: boolean;
+    candidatos: { nombre: string; equipoId: string; equipoNombre: string; ritmo: number; interes?: number; tanteado?: boolean }[];
+  };
+  /** J6: citar a un piloto rival. Devuelve el mensaje. */
+  onCitar?: (nombre: string, equipoId: string) => string;
   /** J5: hacer una foto al coche de un rival desde la puerta de su garaje. Devuelve el mensaje. */
   onFotografiarCoche?: (equipoId: string, equipoNombre: string) => string;
   /** Asomarse al garaje de un equipo rival y devolver el mensaje con la pista (o biombos). */
@@ -442,6 +449,54 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
     };
   };
 
+  /** J6: el rincón discreto: eliges a qué piloto rival citas para tantear su fichaje (una vez por ronda). */
+  const abrirReunion = () => {
+    if (dlgAbiertoId) return;
+    const datos = opts.datosReunion?.();
+    if (!datos || !opts.onCitar) {
+      mostrarAviso("Rincón discreto: entra desde un fin de semana para citar a alguien.");
+      return;
+    }
+    if (datos.usada) {
+      mostrarAviso("Ya has tenido una reunión discreta este fin de semana: otra llamaría demasiado la atención.");
+      return;
+    }
+    dlgAbiertoId = "reunion";
+    const lista = [...datos.candidatos].sort((a, b) => (b.tanteado ? 1 : 0) - (a.tanteado ? 1 : 0) || b.ritmo - a.ritmo);
+    dlgWrap.hidden = false;
+    dlgWrap.innerHTML = `
+      <div class="pdk-dlg pdk-dlg-lista">
+        <div class="pdk-dlg-hd">
+          <div>
+            <div class="pdk-dlg-title">🤫 Rincón discreto</div>
+            <div class="pdk-dlg-sub">Una reunión por fin de semana · se puede filtrar a la prensa</div>
+          </div>
+          <button type="button" id="pdk-dlg-x" class="pdk-dlg-luego">Ahora no</button>
+        </div>
+        <div class="pdk-dlg-line">¿A quién citas para tantear su fichaje? Cuanto más interés tenga en venir, más barata saldrá su cláusula en el mercado de invierno.</div>
+        <div class="pdk-dlg-opts">
+          ${lista.map((c) => `
+            <button type="button" class="pdk-dlg-opt" data-cita="${esc(c.nombre)}" data-eq="${esc(c.equipoId)}">
+              <span>${c.tanteado ? "🤝 " : ""}${esc(c.nombre)} · ${esc(c.equipoNombre)}</span>
+              <small>Ritmo ${c.ritmo}${c.interes !== undefined ? ` · interés ${c.interes}` : ""}</small>
+            </button>`).join("")}
+        </div>
+      </div>`;
+    const cerrarR = () => {
+      dlgWrap.hidden = true;
+      dlgWrap.innerHTML = "";
+      dlgAbiertoId = null;
+    };
+    dlgWrap.querySelector<HTMLButtonElement>("#pdk-dlg-x")!.onclick = cerrarR;
+    dlgWrap.onclick = (ev) => { if (ev.target === dlgWrap) cerrarR(); };
+    dlgWrap.querySelectorAll<HTMLButtonElement>("[data-cita]").forEach((b) => {
+      b.onclick = () => {
+        cerrarR();
+        mostrarAviso(opts.onCitar!(b.dataset.cita!, b.dataset.eq!));
+      };
+    });
+  };
+
   /** Abre una sala (menú) y pausa los abordajes mientras está abierta. */
   const abrirSalaJuego = (sala: SalaId, seccion: string | undefined) => {
     salaAbierta = true;
@@ -554,6 +609,7 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
     onCharla: (tipo, idx) => {
       mostrarAviso(opts.onCharla ? opts.onCharla(tipo, idx) : "Charla de prueba (entra desde un fin de semana para que cuente).");
     },
+    onReunion: () => abrirReunion(),
     onEspiarCorrillo: (eqId, eqNombre) => {
       mostrarAviso(opts.onEspiarCorrillo ? opts.onEspiarCorrillo(eqId, eqNombre) : `Escuchas a los de ${eqNombre} (entra desde un fin de semana para que cuente).`);
     },

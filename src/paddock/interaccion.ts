@@ -28,6 +28,8 @@ export interface OpcionesInteraccion {
   onAbrirPuerta: (puerta: PuertaMundo) => void;
   onAbrirEncuentro?: (enc: Encuentro) => void;
   onAsomarseGaraje?: (equipoId: string, equipoNombre: string) => void;
+  /** J6: al llegar al rincón discreto, abrir la reunión de mercado. */
+  onAbrirReunion?: () => void;
   onAviso?: (texto: string) => void;
 }
 
@@ -60,6 +62,13 @@ export function crearInteraccionPaddock(opts: OpcionesInteraccion): ControlInter
   const v3 = new THREE.Vector3();
 
   const dispararApertura = (puerta: PuertaMundo) => {
+    if (puerta.reunion) {
+      puertaObjetivo = null;
+      if (performance.now() < bloqueadaHasta) return;
+      bloqueadaHasta = performance.now() + 900;
+      opts.onAbrirReunion?.();
+      return;
+    }
     if (!puerta.sala) {
       if (puerta.esRival && puerta.equipoId && opts.onAsomarseGaraje) {
         puertaObjetivo = null;
@@ -150,6 +159,16 @@ export function crearInteraccionPaddock(opts: OpcionesInteraccion): ControlInter
         const prev = ultimoToque.get(p.id) ?? 0;
         ultimoToque.set(p.id, ahora);
 
+        if (p.reunion) {
+          if (ahora - prev < DOBLE_TOQUE_MS) {
+            dispararApertura(p);
+            return;
+          }
+          puertaObjetivo = p;
+          encuentroObjetivo = null;
+          opts.onIrA(p.umbral);
+          return;
+        }
         if (!p.sala) {
           if (p.esRival && p.equipoId && opts.onAsomarseGaraje) {
             if (ahora - prev < DOBLE_TOQUE_MS) {
@@ -229,6 +248,12 @@ export function crearInteraccionPaddock(opts: OpcionesInteraccion): ControlInter
         const dPos = Math.hypot(punto.x - p.pos.x, punto.z - p.pos.z);
         const dUmb = Math.hypot(punto.x - p.umbral.x, punto.z - p.umbral.z);
         if (dPos < 2.8 || dUmb < 2.2) {
+          if (p.reunion) {
+            const dAv = Math.hypot(avatarPos.x - p.umbral.x, avatarPos.z - p.umbral.z);
+            if (dAv <= DIST_CERCA) dispararApertura(p);
+            else { puertaObjetivo = p; encuentroObjetivo = null; opts.onIrA(p.umbral); }
+            return true;
+          }
           if (!p.sala) {
             if (p.esRival && p.equipoId && opts.onAsomarseGaraje) {
               const dAv = Math.hypot(avatarPos.x - p.umbral.x, avatarPos.z - p.umbral.z);

@@ -2,7 +2,7 @@
 
 Este plan revisa **cómo se juega** en el paddock 3D. El recinto, los personajes, los interiores y los encuentros ya existen (`PLAN-PADDOCK-3D.md`, bloques 0 a 9 hechos). Aquí cambian el control, la cámara, la forma en que te llegan los encuentros y lo que se puede hacer allí.
 
-Estado: **decisiones cerradas** (8-12-2026). J1 a J5 hechos; lo siguiente es J6 (mercado desde el paddock).
+Estado: **decisiones cerradas** (8-12-2026). J1 a J6 hechos; lo siguiente es J7 (patrocinadores y VIP).
 
 ---
 
@@ -140,7 +140,7 @@ Todo con **efectos pequeños y acotados** (`LIMITES_EFECTO`) y determinista por 
 | **J3. Viaje rápido y barra** ✅ | P | Fundido a puertas y personas, «Ir allí» en la barra rápida, limpiar la barra superior |
 | **J4. Paddock compacto** ✅ | M | Nuevo `data/paddock.json`, tu equipo en el centro, rehacer rutinas y puntos de charla, medir tiempos de recorrido |
 | **J5. Charlar con tu gente y espiar** ✅ | M | Gente siempre disponible en tu garaje y hospitality; escuchar corrillos y fotografiar piezas con riesgo |
-| **J6. Mercado desde el paddock** | M | Tanteos que inicias tú, sitio de reunión, rumores |
+| **J6. Mercado desde el paddock** ✅ | M | Tanteos que inicias tú, sitio de reunión, rumores |
 | **J7. Patrocinadores y VIP** | M | Invitados en tu hospitality con efectos de reputación, moral e información, sin dinero |
 
 ### J1 · Hecho (8-12-2026)
@@ -202,6 +202,14 @@ Reglas puras en `src/sim/encuentros.ts` (tests en `tests/paddock-charlas.test.ts
 - Arreglos de la primera persona dentro de las salas: los ojos no atraviesan las paredes, y por la abertura del garaje se ven cielo y asfalto en vez del vacío.
 - La charla con el ingeniero cambia los resultados solo si el jugador la usa: con la misma semilla y sin usarla, todo sigue igual.
 - No hecho: las charlas desde las salas en 2D (solo en el paddock 3D).
+
+### J6 · Hecho (8-12-2026)
+
+- **Rincón discreto** (`data/paddock.json`, `rinconReuniones`): detrás de las hospitalities, entre los camiones, con un banco y su rótulo. Se llega con el viaje rápido, y al llegar (o con el botón de usar) se abre la reunión.
+- **Citar a un piloto rival** (`citarParaTantear` en `src/sim/encuentros.ts`, una reunión por ronda): eliges en una lista de todos los pilotos rivales (primero los que ya tanteaste). Su interés por venir sube unos 15 puntos, ajustado por lo bueno que es tu coche frente al suyo, si está descontento (moral baja) y cómo te llevas con su equipo, más un poco de azar; queda como «tanteado».
+- **Riesgo**: un 25 % de las veces se filtra. Titular en la prensa, reputación con su equipo −4 y moral −2 a tus pilotos, que se sienten amenazados.
+- **Efecto en el mercado de invierno** (`factorClausulaTanteo` en `src/paddock/mercado.ts`): si lo tanteaste y su interés llega a 65, su cláusula de salida baja al 80 %; desde 80, al 60 %. Se ve en la lista de fin de temporada y en la escena del mercado («rebajada: quiere venir»). Los rumores que no son tanteos tuyos no rebajan nada.
+- Tests en `tests/paddock-reuniones.test.ts`.
 
 ### Publicado
 

@@ -146,6 +146,8 @@ export interface OpcionesEscena {
   onCambioModoAPie?: (activo: boolean) => void;
   /** J5: charla con tu gente en tu garaje o tu hospitality (piloto: 0 o 1). */
   onCharla?: (tipo: "ingeniero" | "mecanicos" | "piloto", indicePiloto: number) => void;
+  /** J6: en el rincón discreto, citar a un piloto rival para tantear su fichaje. */
+  onReunion?: () => void;
   /** J5: escuchar un corrillo en el que hay gente de un equipo rival. */
   onEspiarCorrillo?: (equipoId: string, equipoNombre: string) => void;
   /** J2: se llama al cambiar de vista (primera, tercera o desde arriba). */
@@ -1062,6 +1064,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
         opts.onAbrirEncuentro?.(enc);
       },
       onAsomarseGaraje: opts.onAsomarseGaraje,
+      onAbrirReunion: () => opts.onReunion?.(),
       onAviso: opts.onAviso,
     });
   }
@@ -1398,6 +1401,8 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
                 else opts.onAbrirPuerta?.(p);
               },
             });
+          } else if (p.reunion && opts.onReunion) {
+            cands.push({ pos: p.umbral, alcance: 3.6, etiqueta: "🤫 Citar a alguien en secreto", fn: () => opts.onReunion?.() });
           } else if (p.esRival && p.equipoId && opts.onAsomarseGaraje) {
             cands.push({
               pos: p.umbral,

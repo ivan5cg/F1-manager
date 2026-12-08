@@ -29,7 +29,7 @@ import {
 } from "./gala";
 import { resolverDialogo, textoResultadoDialogo } from "./dialogos";
 import type { Encuentro, ResultadoEncuentro } from "../sim/encuentros";
-import { repartoMercado, SITIOS_MESA, type CandidatoMercado } from "./mercado";
+import { factorClausulaTanteo, repartoMercado, SITIOS_MESA, type CandidatoMercado } from "./mercado";
 import { LIV_STYLES, LIV_NAMES } from "../ui/livery";
 import type { Librea } from "../sim/session";
 import { SECOND } from "../ui/car3d";
@@ -639,7 +639,7 @@ export async function abrirMercado3D(opts: OpcionesMercado3D): Promise<() => voi
       <div class="ft-k">${c.tanteo?.estado === "tanteado" ? "🤝 Lo tanteaste durante el año" : c.tanteo ? "💬 Sonó para tu equipo" : "Candidato"}</div>
       <div class="ft-w">${esc(c.nombre)}</div>
       <div class="ft-d">${c.edad} años en ${sig} · ritmo ${c.ritmo} · ${c.equipo ? esc(c.equipo) : c.serie ? esc(c.serie) : "libre"}</div>
-      <div class="ft-d">Pide ${c.pide} M al año${c.clausula ? ` · cláusula ${c.clausula} M` : c.equipo ? " · acaba contrato" : ""}${c.tanteo ? ` · interés ${c.tanteo.interes}` : ""}</div>
+      <div class="ft-d">Pide ${c.pide} M al año${c.clausula ? ` · cláusula ${c.clausula} M${factorClausulaTanteo(c.tanteo) < 1 ? " (rebajada: quiere venir)" : ""}` : c.equipo ? " · acaba contrato" : ""}${c.tanteo ? ` · interés ${c.tanteo.interes}` : ""}</div>
       ${botones(`<button data-volver>Volver</button>`)}
     </div>`;
     cableado();

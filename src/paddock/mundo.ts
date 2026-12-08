@@ -52,6 +52,8 @@ export interface PuertaMundo {
   color: string;
   esJugador?: boolean;
   esRival?: boolean;
+  /** J6: el rincón discreto de detrás de los camiones, donde citas a un piloto rival. */
+  reunion?: boolean;
   equipoId?: string;
   equipoNombre?: string;
 }
@@ -282,6 +284,21 @@ export function construirPlanoRecinto(
         color: ed.sala === "prensa" ? "#ffd84a" : ed.sala === "direccion" ? "#ff5c5c" : "#7dc4ff",
       });
     }
+  }
+
+  // J6 · Rincón discreto para reuniones de mercado (detrás de las hospitalities, entre los camiones)
+  const rincon = (paddockJson as { rinconReuniones?: { x: number; z: number } }).rinconReuniones;
+  if (rincon) {
+    puertas.push({
+      id: "rincon_reuniones",
+      ancla: "",
+      etiqueta: "Rincón discreto",
+      pos: { x: rincon.x, z: rincon.z + 1.6 },
+      umbral: { x: rincon.x, z: rincon.z },
+      alturaRotulo: 2.6,
+      color: "#9b8cff",
+      reunion: true,
+    });
   }
 
   // 5. Mobiliario repetitivo (bancos, farolas, maceteros, banderolas) -> se instancian automáticamente

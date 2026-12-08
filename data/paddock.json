@@ -41,6 +41,7 @@
     { "x": 72, "z": 46, "rotY": 3.141593 }
   ],
   "camionJugador": { "x": -21, "z": 26, "rotY": 1.570796 },
+  "rinconReuniones": { "x": -54, "z": 39.5 },
   "camionPlantilla": {
     "clave": "exterior/camion_equipo",
     "anclaPuerta": "PUERTA_oficina_tecnica",
@@ -145,6 +146,7 @@
         { "x": 8, "z": 10, "rotY": 3.141593 },
         { "x": 24, "z": 10, "rotY": 3.141593 },
         { "x": -60, "z": -6, "rotY": 0 },
+        { "x": -54, "z": 41.6, "rotY": 3.141593 },
         { "x": 58, "z": -6, "rotY": 0 }
       ]
     },

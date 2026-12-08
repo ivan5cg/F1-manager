@@ -15,6 +15,7 @@ import {
   charlarConPiloto,
   escucharCorrillo,
   fotografiarCocheRival,
+  citarParaTantear,
 } from "../sim/encuentros";
 import { yearOf } from "./nextSeason";
 import { startAttract } from "./attract";
@@ -425,6 +426,27 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
           if (!rival) return "No reconoces a nadie en ese corrillo.";
           const res = escucharCorrillo(s, team, rival, st.seed, momento);
           saveSeason(s);
+          return res.mensaje;
+        },
+        datosReunion: () => {
+          const pdkAhora = asegurarEstadoPaddock(s);
+          const rumores = new Map(pdkAhora.rumores.map((r) => [r.piloto, r]));
+          return {
+            usada: (pdkAhora.acciones ?? []).includes("reunion"),
+            candidatos: TEAMS.filter((t) => t.id !== s.playerTeam).flatMap((t) =>
+              t.pilotos.map((p) => {
+                const r = rumores.get(p.nombre);
+                return { nombre: p.nombre, equipoId: t.id, equipoNombre: t.nombre, ritmo: p.ritmo, interes: r?.interes, tanteado: r?.estado === "tanteado" };
+              })),
+          };
+        },
+        onCitar: (nombre, equipoId) => {
+          const rival = TEAMS.find((t) => t.id === equipoId);
+          if (!rival) return "No encuentras a nadie con ese nombre.";
+          const res = citarParaTantear(s, team, rival, nombre, st.seed, momento);
+          syncMood(s);
+          saveSeason(s);
+          refrescarBarra();
           return res.mensaje;
         },
         onFotografiarCoche: (equipoId) => {
