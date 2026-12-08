@@ -934,16 +934,23 @@
    }
   ],
   "clips": [
-   "Idle",
-   "Idle_Neutral",
-   "Interact",
-   "Run",
-   "Walk",
-   "Wave"
+   "agachado",
+   "celebrar",
+   "mecanico",
+   "parado",
+   "hablar",
+   "interactuar",
+   "trotar",
+   "sentarse",
+   "levantarse",
+   "sentado",
+   "sentado_hablar",
+   "andar_formal",
+   "andar"
   ],
   "huesos": 62,
-  "kb": 726.3,
-  "hash": "0d550a8b12f2"
+  "kb": 651.4,
+  "hash": "38e4dcd604f6"
  },
  "mujer": {
   "glb": "ropa_mujer.glb",
@@ -1816,15 +1823,22 @@
    }
   ],
   "clips": [
-   "Idle",
-   "Idle_Neutral",
-   "Interact",
-   "Run",
-   "Walk",
-   "Wave"
+   "agachado",
+   "celebrar",
+   "mecanico",
+   "parado",
+   "hablar",
+   "interactuar",
+   "trotar",
+   "sentarse",
+   "levantarse",
+   "sentado",
+   "sentado_hablar",
+   "andar_formal",
+   "andar"
   ],
   "huesos": 62,
-  "kb": 689.6,
-  "hash": "db21e9273bac"
+  "kb": 616.6,
+  "hash": "859683e301a6"
  }
 }

@@ -30,8 +30,8 @@ La gama de 2027 está hecha con suposiciones, a falta de la homologación. Cuand
 
 ## Paddock · personajes nuevos con ropa (`PLAN-PERSONAJES.md`)
 
-Estilo elegido (paquetes modulares de Quaternius, CC0); P1, P2 (`personajes.html`), P3 (`ropa_hombre.glb`, `ropa_mujer.glb`) y P4 (`atuendos.ts`) hechos: ver el plan.
-- [ ] **P5 y P6**: pasar las animaciones actuales al esqueleto nuevo y sustituir los personajes en el juego (con gafas y accesorios colgados del hueso `Head`).
+Estilo elegido (paquetes modulares de Quaternius, CC0); P1, P2 (`personajes.html`), P3 (`ropa_hombre.glb`, `ropa_mujer.glb`), P4 (`atuendos.ts`) y P5 (13 clips pasados al esqueleto nuevo) hechos: ver el plan.
+- [ ] **P6**: sustituir los personajes en el juego (con gafas y accesorios colgados del hueso `Head`) y revisar las sillas.
 - [ ] **Medir en el móvil** (q2, 40 personas) con `personajes.html` y `npx vite --host`.
 
 ## Paddock · jugabilidad (`docs/archivo/PLAN-PADDOCK-JUGABILIDAD.md`, plan terminado)

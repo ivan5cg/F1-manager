@@ -2,7 +2,7 @@
 
 Sustituir los personajes del paddock (cuerpos base desnudos con la ropa pintada encima) por personajes que **ya vienen vestidos**. Con la primera persona (J2 de `docs/archivo/PLAN-PADDOCK-JUGABILIDAD.md`) los NPC se ven a la altura de los ojos y sus fallos saltan a la vista.
 
-Estado: **P1 a P4 hechos** (8-12-2026). Estilo elegido: los paquetes modulares de Quaternius, que el jugador da por buenos. Los modelos están preparados con paleta, normales suaves y Draco, y se pintan con 1 llamada de dibujo por persona. Cada oficio tiene ya su ropa (`src/paddock/atuendos.ts`). Siguiente: P5 (animaciones).
+Estado: **P1 a P5 hechos** (8-12-2026). Estilo elegido: los paquetes modulares de Quaternius, que el jugador da por buenos. Los modelos están preparados con paleta, normales suaves y Draco, y se pintan con 1 llamada de dibujo por persona. Cada oficio tiene ya su ropa (`src/paddock/atuendos.ts`), y los 13 clips del juego están pasados al esqueleto nuevo. Siguiente: P6 (meterlos en el juego).
 
 ---
 
@@ -105,7 +105,7 @@ Genera en `public/assets/paddock/personajes/`:
 - **Paleta**: cada material del original es un color liso con nombre (`Skin`, `Suit`, `Tie`, `Hair`, `Worker_Vest`…). Cada material de cada pieza pasa a una casilla de una paleta de 128 por sexo (100 casillas en hombres y 96 en mujeres; al principio era una por material, 64 de ancho, y se cambió en P4), y U apunta a su casilla. Para recolorear se cambia el color de esa casilla: `Body:Tie` a color de equipo, `Skin` a otro tono de piel, `Head:Hair` a otro pelo…
 - **Normales suaves** con aristas de más de 70°, calculadas en el script, con la malla indexada y soldada (44.000 vértices para 57.600 triángulos en hombres).
 - **Se descartan** las armas, la mochila y los personajes de fantasía o ciencia ficción (`King`, `Spacesuit`, `Witch`, `Medieval`).
-- **Clips**: van los 6 que pueden servir (`Idle_Neutral`, `Idle`, `Walk`, `Run`, `Interact`, `Wave`), unos 110 KB por sexo sin comprimir. P5 decide si se quedan o se sustituyen por los de la *Universal Animation Library* adaptados.
+- **Clips**: al principio iban los 6 propios del paquete que podían servir (`Idle_Neutral`, `Walk`…). Desde P5 van, en su lugar, los 13 del juego pasados a este esqueleto (ver «P5»).
 
 **Montaje en el juego** (probado en `personajes.html`, botón «Nuevos: P3»): se clona la escena del `.glb` con `SkeletonUtils.clone`, se funden las geometrías de las 4 piezas con `mergeGeometries` (con caché por combinación) y se ponen en una sola `SkinnedMesh` con un `MeshStandardMaterial` cuya textura es la paleta de 128x1 (`NearestFilter`, sRGB). Resultado: **1 llamada de dibujo y 6.400 triángulos por persona**, frente a 2,6 llamadas y 16.300 triángulos de los personajes de ahora. Con la carga puesta (45 de ahora, 49 de P3 y los 30 originales al fondo), 750 llamadas en lugar de 1.860. Las animaciones funcionan con la malla fundida.
 
@@ -132,6 +132,23 @@ Las cabezas de figurantes salen de las que no llevan casco ni gorro: hombre `Sui
 **Prueba** (`personajes.html`): las parejas usan `atuendoPara`. Detrás de cada una hay 3 variantes del mismo rol (vista «Variantes» con ◀ ▶), y el botón «Equipo» cambia entre 5 combinaciones de colores. Revisadas una a una en el PC. Arreglos que salieron de la revisión: el piloto llevaba bermudas (las piernas de `Casual_Hoodie` son cortas), la fotógrafa iba en pantalón corto de excursión y había demasiadas canas.
 
 **Para P6**: la ficha de los jefes también tiene `pelo` (corto, rapado, largo), `gafas` y `complexion`. De momento solo se usan `barba`, `piel`, `peloColor`, `genero` y `ropaJefe`. Las gafas y los accesorios (gorras, auriculares, pase) de `personajes.ts` habrá que colgarlos del hueso `Head` del esqueleto nuevo.
+
+## P5 · Animaciones (hecho, 8-12-2026)
+
+Los paquetes modulares no traen casi ninguna animación del juego, así que `scripts/prepara_personajes_modulares.py` **pasa los 14 clips de `animaciones.glb` (Universal Animation Library, 23 huesos) al esqueleto nuevo de 62 huesos** y los guarda en `ropa_hombre.glb` y `ropa_mujer.glb`, con los mismos nombres: `parado`, `andar`, `andar_formal`, `trotar`, `hablar`, `sentarse`, `sentado`, `sentado_hablar`, `levantarse`, `mecanico`, `agachado`, `interactuar` y `celebrar`. `pose_t` solo sirve de referencia. Los clips propios del paquete se quitan. Con todo, los dos `.glb` pesan menos que antes: 651 y 617 KB.
+
+Cómo funciona:
+
+- **Postura de referencia común**: el clip `pose_t` del esqueleto viejo y la postura de enlace del nuevo (sacada de las `inverseBindMatrices`) son la misma T. Los brazos, las piernas y el tronco apuntan en las mismas direcciones, con menos de 0,15 de diferencia en el vector unitario.
+- **Rotaciones**: cada hueso nuevo gira en el mundo lo mismo que su equivalente viejo respecto a la T (`R_nuevo(t) = R_viejo(t) · R_viejo(T)ᵀ · R_nuevo(enlace)`). Equivalencias en `MAPA_HUESOS`: `DEF-hips` → `Body`, las tres vértebras → `Abdomen`, `Torso` y `Chest`, y cuello, cabeza, hombros, brazos, manos (`Wrist`), muslos, espinillas y pies.
+- **Cadera**: se desplaza como la vieja, escalada por la altura de la cadera (0,865 m en hombre y 0,974 m en mujer, frente a 0,917 m). Así se mantiene la altura del asiento.
+- **Pies**: en el esqueleto nuevo son de IK (cuelgan de `Root`, no de la pierna). Se colocan al final de la espinilla, con el giro del pie viejo.
+- **Reposo**: los nodos del original estaban en el primer fotograma de una de sus animaciones. Ahora se guardan en la postura de enlace, para que lo que no se anima (`Hips`, dedos y polos de IK) quede en su sitio.
+- **`sentado_hablar`**: en el original lleva las manos juntas sobre el pecho, uno de los fallos de la revisión. Ahora toma los brazos de `sentado` (manos en los muslos), y la cabeza y el tronco siguen los de hablar (`BRAZOS_DE`).
+
+**Revisado en `personajes.html`** (botón «Clip», encuadre de cuerpo entero con la pareja): los 13 clips salen con la misma postura que los personajes de ahora, en hombre y en mujer, y la altura al sentarse coincide. Las diferencias en las capturas son de fase (los dos no arrancan a la vez). `tests/paddock-atuendos.test.ts` comprueba que los dos `.glb` traen los 13 clips.
+
+**Pendiente para P6**: las sillas de los interiores se colocaron para el esqueleto viejo. Hay que verlas con los nuevos a la escala del juego. Los dedos quedan rectos, como en la T, porque los clips viejos no los mueven. Si se notan, se pueden curvar un poco en la postura de reposo.
 
 ## Pasos (cuando estén los ficheros)
 

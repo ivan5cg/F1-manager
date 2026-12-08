@@ -59,6 +59,15 @@ describe("ropa por oficio (atuendos.ts)", () => {
     assert.ok(distintos.size > 15, `poca variedad en periodistas: ${distintos.size}`);
   });
 
+  it("los dos esqueletos traen los 13 clips del juego (P5)", () => {
+    const juego = ["parado", "andar", "andar_formal", "trotar", "hablar", "sentado", "sentado_hablar", "sentarse",
+      "levantarse", "mecanico", "agachado", "interactuar", "celebrar"];
+    for (const genero of SEXOS) {
+      const clips = (ropa[genero] as unknown as { clips: string[] }).clips;
+      assert.deepEqual([...clips].sort(), [...juego].sort(), `${genero}: clips ${clips}`);
+    }
+  });
+
   it("el piloto viste el color de su equipo y la paleta sale completa", () => {
     for (const genero of SEXOS) {
       const a = atuendoPara({ rol: "piloto", genero, color: "#00a19c", color2: "#ffffff", semilla: 1 });

@@ -120,7 +120,7 @@ const cargarGltf = (f: string) => {
   return p;
 };
 
-interface InstNueva { raiz: THREE.Object3D; mixer: THREE.AnimationMixer; parado: THREE.AnimationAction; andar: THREE.AnimationAction }
+interface InstNueva { raiz: THREE.Object3D; mixer: THREE.AnimationMixer; parado: THREE.AnimationAction; andar: THREE.AnimationAction; clips?: THREE.AnimationClip[] }
 
 /** Altura a la que se escalan los nuevos (la media de los de ahora, medida al cargar). */
 let alturaObjetivo = 0;
@@ -217,12 +217,14 @@ function crearModular(m: Atuendo, x: number, z: number): InstNueva {
   scene.add(raiz);
   const mixer = new THREE.AnimationMixer(raiz);
   const clip = (nom: string) => g.animations.find((a) => a.name === nom)!;
-  const parado = mixer.clipAction(clip("Idle_Neutral"));
-  const andar = mixer.clipAction(clip("Walk"));
+  const parado = mixer.clipAction(clip("parado")); // P5: los clips del juego, pasados a este esqueleto
+  const andar = mixer.clipAction(clip("andar"));
   parado.time = Math.random() * 1.5;
-  parado.play();
-  if (andando) { parado.stop(); andar.play(); }
-  return { raiz, mixer, parado, andar };
+  const inst = { raiz, mixer, parado, andar, clips: g.animations };
+  if (clipActual) mixer.clipAction(clip(clipActual)).play();
+  else if (andando) andar.play();
+  else parado.play();
+  return inst;
 }
 
 /** Personas de P3/P4: las 9 de las parejas, 3 variantes por rol detrás y la carga. Se rehacen al cambiar de equipo. */
@@ -307,16 +309,28 @@ $("equipo").onclick = () => {
 };
 
 // ---------- vistas y botones ----------
-let modo: "fila" | "cara" | "var" = "fila";
+let modo: "fila" | "cara" | "var" | "anim" = "fila";
 let par = 0;
 let andando = false;
+/** P5: clip que se está probando con el botón «Clip» (todos a la vez, los de ahora y los nuevos de P3). */
+const CLIPS_JUEGO = ["parado", "andar", "andar_formal", "trotar", "hablar", "sentarse", "sentado", "sentado_hablar",
+  "levantarse", "mecanico", "agachado", "interactuar", "celebrar"] as const;
+let clipActual: (typeof CLIPS_JUEGO)[number] | null = null;
 let cargaPuesta = false;
 
-function vista(m: "fila" | "cara" | "var") {
+function vista(m: "fila" | "cara" | "var" | "anim") {
   modo = m;
   $("v-fila").classList.toggle("on", m === "fila");
   $("v-cara").classList.toggle("on", m === "cara");
   $("v-var").classList.toggle("on", m === "var");
+  if (m === "anim") { // cuerpo entero de la pareja, algo de lado, para revisar los clips
+    const x = xPar(par);
+    camera.position.set(x + 1.6, 1.25, 3.6);
+    controles.target.set(x, 0.85, 0);
+    $("par").innerHTML = `<b>${ETIQUETA_ROL[TODOS_LOS_ROLES[par]]}</b> · ${clipActual ?? "parado"}<br>izq.: ahora · dcha.: nuevo`;
+    controles.update();
+    return;
+  }
   if (m === "var") {
     const x = xPar(par);
     camera.position.set(x, 1.55, -0.4);
@@ -344,8 +358,8 @@ function vista(m: "fila" | "cara" | "var") {
 $("v-fila").onclick = () => vista("fila");
 $("v-cara").onclick = () => vista("cara");
 $("v-var").onclick = () => vista("var");
-$("ant").onclick = () => { par = (par + TODOS_LOS_ROLES.length - 1) % TODOS_LOS_ROLES.length; vista(modo === "var" ? "var" : "cara"); };
-$("sig").onclick = () => { par = (par + 1) % TODOS_LOS_ROLES.length; vista(modo === "var" ? "var" : "cara"); };
+$("ant").onclick = () => { par = (par + TODOS_LOS_ROLES.length - 1) % TODOS_LOS_ROLES.length; vista(modo === "fila" ? "cara" : modo); };
+$("sig").onclick = () => { par = (par + 1) % TODOS_LOS_ROLES.length; vista(modo === "fila" ? "cara" : modo); };
 $("anim").onclick = () => {
   andando = !andando;
   $("anim").textContent = andando ? "Parado" : "Andar";
@@ -354,6 +368,20 @@ $("anim").onclick = () => {
     const [de, a] = andando ? [n.parado, n.andar] : [n.andar, n.parado];
     a.reset().play();
     de.crossFadeTo(a, 0.25, false);
+  }
+};
+$("clip").onclick = () => {
+  const k = clipActual ? CLIPS_JUEGO.indexOf(clipActual) + 1 : 0;
+  clipActual = CLIPS_JUEGO[k % CLIPS_JUEGO.length];
+  $("clip").textContent = `Clip: ${clipActual}`;
+  $("clip").classList.add("on");
+  vista("anim");
+  for (const p of actuales) gestor.reproducirAnimacion(p, clipActual);
+  for (const n of modulares) {
+    const c = n.clips?.find((x) => x.name === clipActual);
+    if (!c) continue;
+    n.mixer.stopAllAction();
+    n.mixer.clipAction(c).reset().play();
   }
 };
 /** Prueba de carga: 36 de ahora más y 40 nuevos más, al fondo, para ver llamadas de dibujo y triángulos. */

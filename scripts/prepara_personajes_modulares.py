@@ -7,7 +7,7 @@ Todos los personajes de un mismo sexo comparten el mismo esqueleto (62 huesos, m
 sus piezas se pueden combinar libremente: cabeza de uno, torso de otro, piernas y pies de otros dos.
 
 Genera en --out (por defecto public/assets/paddock/personajes/):
-  - ropa_hombre.glb  esqueleto + 1 malla por pieza (`<Personaje>_<Head|Body|Legs|Feet>`) + clips propios del paquete
+  - ropa_hombre.glb  esqueleto + 1 malla por pieza (`<Personaje>_<Head|Body|Legs|Feet>`) + los 13 clips del juego (P5)
   - ropa_mujer.glb   lo mismo para las mujeres
   - ropa.json        piezas (triángulos y colores que usan), paleta de cada sexo, clips, pesos y hashes
 
@@ -51,8 +51,24 @@ PERSONAJES = {
 }
 # Sufijo de la malla original → parte normalizada
 PARTES = {"Head": "Head", "Body": "Body", "Legs": "Legs", "Pants": "Legs", "Feet": "Feet"}
-# Clips propios del paquete que pueden servir (el resto son de pelea o disparo); P5 decide cuáles se usan
-CLIPS = ["Idle_Neutral", "Idle", "Walk", "Run", "Interact", "Wave"]
+# P5: los 14 clips del juego (animaciones.glb, de la Universal Animation Library) se pasan a este esqueleto.
+# Hueso viejo (23 huesos) → hueso nuevo. `Hips` del nuevo (entre `Body` y `Abdomen`), los dedos y los polos de IK
+# (`PT.*`) no tienen equivalente y se quedan en su postura de enlace. Los pies (`Foot.*`) son de IK: cuelgan de `Root`
+# y se colocan al final de la pierna.
+MAPA_HUESOS = {
+    "DEF-hips": "Body", "DEF-spine.001": "Abdomen", "DEF-spine.002": "Torso", "DEF-spine.003": "Chest",
+    "DEF-neck": "Neck", "DEF-head": "Head",
+    "DEF-shoulder.L": "Shoulder.L", "DEF-upper_arm.L": "UpperArm.L", "DEF-forearm.L": "LowerArm.L", "DEF-hand.L": "Wrist.L",
+    "DEF-shoulder.R": "Shoulder.R", "DEF-upper_arm.R": "UpperArm.R", "DEF-forearm.R": "LowerArm.R", "DEF-hand.R": "Wrist.R",
+    "DEF-thigh.L": "UpperLeg.L", "DEF-shin.L": "LowerLeg.L", "DEF-foot.L": "Foot.L",
+    "DEF-thigh.R": "UpperLeg.R", "DEF-shin.R": "LowerLeg.R", "DEF-foot.R": "Foot.R",
+}
+PIERNA_DE_PIE = {"Foot.L": "LowerLeg.L", "Foot.R": "LowerLeg.R"}
+# Clips cuyos brazos salen de otro: en `sentado_hablar` original las manos van juntas sobre el pecho (queda raro);
+# con los brazos de `sentado` apoyan las manos en los muslos y la cabeza y el tronco siguen hablando
+BRAZOS_DE = {"sentado_hablar": "sentado"}
+HUESOS_BRAZO = [f"DEF-{h}.{l}" for l in "LR" for h in ("shoulder", "upper_arm", "forearm", "hand")]
+CLIP_REFERENCIA = "pose_t"  # postura en T del esqueleto viejo; el nuevo está en T en su postura de enlace
 
 DT = {5120: np.int8, 5121: np.uint8, 5122: np.int16, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
 NC = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
@@ -236,7 +252,193 @@ class Glb:
         )
 
 
-def construir_sexo(carpeta: Path, sexo: str, salida: Path) -> dict[str, Any]:
+# ---------------------------------------------------------------- matemáticas de rotaciones
+
+def quat_a_mat(q: np.ndarray) -> np.ndarray:
+    x, y, z, w = q
+    return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+                     [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                     [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+
+
+def mat_a_quat(m: np.ndarray) -> np.ndarray:
+    t = np.trace(m)
+    if t > 0:
+        s = math.sqrt(t + 1.0) * 2
+        q = [(m[2, 1] - m[1, 2]) / s, (m[0, 2] - m[2, 0]) / s, (m[1, 0] - m[0, 1]) / s, 0.25 * s]
+    elif m[0, 0] > m[1, 1] and m[0, 0] > m[2, 2]:
+        s = math.sqrt(1.0 + m[0, 0] - m[1, 1] - m[2, 2]) * 2
+        q = [0.25 * s, (m[0, 1] + m[1, 0]) / s, (m[0, 2] + m[2, 0]) / s, (m[2, 1] - m[1, 2]) / s]
+    elif m[1, 1] > m[2, 2]:
+        s = math.sqrt(1.0 + m[1, 1] - m[0, 0] - m[2, 2]) * 2
+        q = [(m[0, 1] + m[1, 0]) / s, 0.25 * s, (m[1, 2] + m[2, 1]) / s, (m[0, 2] - m[2, 0]) / s]
+    else:
+        s = math.sqrt(1.0 + m[2, 2] - m[0, 0] - m[1, 1]) * 2
+        q = [(m[0, 2] + m[2, 0]) / s, (m[1, 2] + m[2, 1]) / s, 0.25 * s, (m[1, 0] - m[0, 1]) / s]
+    q = np.array(q)
+    return q / np.linalg.norm(q)
+
+
+def slerp(a: np.ndarray, b: np.ndarray, f: float) -> np.ndarray:
+    d = float(np.dot(a, b))
+    if d < 0:
+        b, d = -b, -d
+    if d > 0.9995:
+        r = a + f * (b - a)
+        return r / np.linalg.norm(r)
+    th = math.acos(d)
+    return (math.sin((1 - f) * th) * a + math.sin(f * th) * b) / math.sin(th)
+
+
+def matriz(t: Any, q: Any) -> np.ndarray:
+    m = np.eye(4)
+    m[:3, :3] = quat_a_mat(np.asarray(q, float))
+    m[:3, 3] = t
+    return m
+
+
+def leer_glb(ruta: Path) -> tuple[dict[str, Any], list[bytes]]:
+    b = ruta.read_bytes()
+    n = struct.unpack("<I", b[12:16])[0]
+    g = json.loads(b[20:20 + n])
+    o = 20 + n
+    m = struct.unpack("<I", b[o:o + 4])[0]
+    return g, [b[o + 8:o + 8 + m]]
+
+
+# ---------------------------------------------------------------- P5: pasar las animaciones al esqueleto nuevo
+
+def retargetear(ruta_anims: Path, nombres: list[str], padre: list[int], enlace: np.ndarray) -> list[dict[str, Any]]:
+    """Pasa los clips de animaciones.glb (23 huesos) al esqueleto nuevo.
+
+    nombres/padre/enlace: huesos del esqueleto nuevo en orden de la skin (padre antes que hijo; -1 = armadura) y sus
+    matrices de mundo en la postura de enlace (que es una T, como el clip `pose_t` del viejo).
+
+    Para cada hueso con equivalente: giro en el mundo respecto a la T del viejo, aplicado sobre la T del nuevo
+    (R_nuevo = R_viejo(t) · R_viejo(T)ᵀ · R_nuevo(enlace)). La cadera se desplaza como la vieja, escalada por la
+    diferencia de altura; los pies de IK se colocan al final de la pierna. Devuelve, por clip, tiempos y canales
+    (índice de hueso, "rotation" o "translation", valores).
+    """
+    g, bufs = leer_glb(ruta_anims)
+    nodos = g["nodes"]
+    padre_v = {c: i for i, n in enumerate(nodos) for c in n.get("children", [])}
+    orden_v: list[int] = []
+    def dfs(i: int) -> None:
+        orden_v.append(i)
+        for c in nodos[i].get("children", []):
+            dfs(c)
+    for r in g["scenes"][g.get("scene", 0)]["nodes"]:
+        dfs(r)
+    idx_v = {n["name"]: i for i, n in enumerate(nodos)}
+    idx_n = {n: i for i, n in enumerate(nombres)}
+    reposo_v = {i: (np.asarray(n.get("translation", [0, 0, 0]), float), np.asarray(n.get("rotation", [0, 0, 0, 1]), float))
+                for i, n in enumerate(nodos)}
+
+    def muestreador(a: dict[str, Any]) -> tuple[np.ndarray, Any]:
+        canales = []
+        tiempos = set()
+        for ch in a["channels"]:
+            smp = a["samplers"][ch["sampler"]]
+            if smp.get("interpolation", "LINEAR") == "CUBICSPLINE":
+                raise SystemExit(f"{a['name']}: interpolación CUBICSPLINE no soportada")
+            t = leer_accesor(g, bufs, smp["input"])[:, 0].astype(float)
+            v = leer_accesor(g, bufs, smp["output"]).astype(float)
+            canales.append((ch["target"]["node"], ch["target"]["path"], t, v, smp.get("interpolation", "LINEAR")))
+            tiempos.update(np.round(t, 4).tolist())
+        def local(tt: float) -> dict[int, tuple[np.ndarray, np.ndarray]]:
+            res = dict(reposo_v)
+            for nodo, ruta, t, v, interp in canales:
+                k = int(np.searchsorted(t, tt, side="right")) - 1
+                if k < 0:
+                    val = v[0]
+                elif k >= len(t) - 1 or interp == "STEP":
+                    val = v[min(k, len(t) - 1)]
+                else:
+                    f = (tt - t[k]) / max(t[k + 1] - t[k], 1e-9)
+                    val = slerp(v[k], v[k + 1], f) if ruta == "rotation" else v[k] + f * (v[k + 1] - v[k])
+                tr, rot = res[nodo]
+                res[nodo] = (val, rot) if ruta == "translation" else (tr, val)
+            return res
+        return np.array(sorted(tiempos)), local
+
+    def mundo_v(loc: dict[int, tuple[np.ndarray, np.ndarray]]) -> dict[int, np.ndarray]:
+        w: dict[int, np.ndarray] = {}
+        for i in orden_v:
+            m = matriz(*loc[i])
+            w[i] = w[padre_v[i]] @ m if i in padre_v else m
+        return w
+
+    ref = next(a for a in g["animations"] if a["name"] == CLIP_REFERENCIA)
+    _, loc_ref = muestreador(ref)
+    w_ref = mundo_v(loc_ref(0.0))
+    cadera_v = w_ref[idx_v["DEF-hips"]][:3, 3]
+    escala = enlace[idx_n["Body"]][1, 3] / cadera_v[1]  # altura de cadera nueva / vieja
+
+    # enlace local de cada hueso nuevo (postura de reposo) y desfase del pie respecto a la pierna
+    local_enlace = [np.linalg.inv(enlace[p]) @ enlace[i] if p >= 0 else enlace[i] for i, p in enumerate(padre)]
+    desfase_pie = {pie: (np.linalg.inv(enlace[idx_n[pierna]]) @ enlace[idx_n[pie]])[:3, 3]
+                   for pie, pierna in PIERNA_DE_PIE.items()}
+    de_nuevo_a_viejo = {idx_n[n]: idx_v[v] for v, n in MAPA_HUESOS.items()}
+    rot_ref_inv = {j: w_ref[v][:3, :3].T for j, v in de_nuevo_a_viejo.items()}
+
+    por_nombre = {a["name"]: a for a in g["animations"]}
+    clips = []
+    for a in g["animations"]:
+        if a["name"] == CLIP_REFERENCIA:
+            continue
+        tiempos, loc = muestreador(a)
+        if a["name"] in BRAZOS_DE:
+            t_brazos, loc_brazos = muestreador(por_nombre[BRAZOS_DE[a["name"]]])
+            dur_brazos = float(t_brazos[-1]) or 1.0
+            loc_cuerpo = loc
+            def loc(tt: float, _c=loc_cuerpo, _b=loc_brazos, _d=dur_brazos) -> dict[int, tuple[np.ndarray, np.ndarray]]:
+                res = _c(tt)
+                brazos = _b(tt % _d)
+                for h in HUESOS_BRAZO:
+                    res[idx_v[h]] = brazos[idx_v[h]]
+                return res
+        rot = {j: [] for j in de_nuevo_a_viejo}
+        tra = {idx_n["Body"]: [], idx_n["Foot.L"]: [], idx_n["Foot.R"]: []}
+        for tt in tiempos:
+            wv = mundo_v(loc(tt))
+            w = [np.eye(4)] * len(nombres)
+            pies = []
+            for i, p in enumerate(padre):
+                mp = w[p] if p >= 0 else np.eye(4)
+                if nombres[i] in PIERNA_DE_PIE:
+                    pies.append(i)
+                    continue
+                m = mp @ local_enlace[i]
+                if i in de_nuevo_a_viejo:
+                    v = de_nuevo_a_viejo[i]
+                    m = m.copy()
+                    m[:3, :3] = wv[v][:3, :3] @ rot_ref_inv[i] @ enlace[i][:3, :3]
+                    if nombres[i] == "Body":
+                        m[:3, 3] = enlace[i][:3, 3] + escala * (wv[v][:3, 3] - cadera_v)
+                w[i] = m
+            for i in pies:  # después de las piernas
+                v = de_nuevo_a_viejo[i]
+                pierna = w[idx_n[PIERNA_DE_PIE[nombres[i]]]]
+                m = np.eye(4)
+                m[:3, :3] = wv[v][:3, :3] @ rot_ref_inv[i] @ enlace[i][:3, :3]
+                m[:3, 3] = (pierna @ np.append(desfase_pie[nombres[i]], 1.0))[:3]
+                w[i] = m
+            for j in rot:
+                p = padre[j]
+                l = (np.linalg.inv(w[p]) @ w[j]) if p >= 0 else w[j]
+                q = mat_a_quat(l[:3, :3])
+                if rot[j] and float(np.dot(rot[j][-1], q)) < 0:
+                    q = -q  # continuidad del signo para que la interpolación no dé la vuelta larga
+                rot[j].append(q)
+                if j in tra:
+                    tra[j].append(l[:3, 3])
+        canales = [(j, "rotation", np.array(v, np.float32)) for j, v in rot.items()]
+        canales += [(j, "translation", np.array(v, np.float32)) for j, v in tra.items()]
+        clips.append({"name": a["name"], "tiempos": tiempos.astype(np.float32), "canales": canales})
+    return clips
+
+
+def construir_sexo(carpeta: Path, sexo: str, salida: Path, ruta_anims: Path) -> dict[str, Any]:
     ficheros = [carpeta / f"{p}.gltf" for p in PERSONAJES[sexo]]
     faltan = [str(f) for f in ficheros if not f.exists()]
     if faltan:
@@ -269,16 +471,33 @@ def construir_sexo(carpeta: Path, sexo: str, salida: Path) -> dict[str, Any]:
     for j in articulaciones:
         viejo_a_nuevo[j] = len(viejo_a_nuevo)
 
+    ibm = leer_accesor(g0, b0, skin0["inverseBindMatrices"]).astype(np.float32)
+    # postura de enlace (mundo) de cada hueso: los nodos del original están en el primer fotograma de alguna
+    # animación, así que se ponen en la de enlace para que los huesos sin animar (dedos, IK) queden en reposo
+    enlace = np.linalg.inv(ibm.reshape(-1, 4, 4).transpose(0, 2, 1).astype(float))
+    pos_en_skin = {j: k for k, j in enumerate(articulaciones)}
+    padre_orig = {c: i for i, n in enumerate(g0["nodes"]) for c in n.get("children", [])}
+    padre_skin = [pos_en_skin.get(padre_orig.get(j, -1), -1) for j in articulaciones]
+    if any(p >= k for k, p in enumerate(padre_skin)):
+        raise SystemExit("Los huesos de la skin no están en orden padre → hijo")
+
     glb = Glb()
     nodos: list[dict[str, Any]] = []
     for viejo in [raiz] + articulaciones:
         n = g0["nodes"][viejo]
-        nuevo = {k: n[k] for k in ("name", "translation", "rotation", "scale") if k in n}
+        nuevo: dict[str, Any] = {"name": n["name"]}
+        if viejo == raiz:
+            nuevo.update({k: n[k] for k in ("translation", "rotation", "scale") if k in n})
+        else:
+            k = pos_en_skin[viejo]
+            p = padre_skin[k]
+            loc = np.linalg.inv(enlace[p]) @ enlace[k] if p >= 0 else enlace[k]
+            nuevo["translation"] = [round(float(x), 6) for x in loc[:3, 3]]
+            nuevo["rotation"] = [round(float(x), 7) for x in mat_a_quat(loc[:3, :3])]
         hijos = [viejo_a_nuevo[h] for h in n.get("children", []) if h in viejo_a_nuevo]
         if hijos:
             nuevo["children"] = hijos
         nodos.append(nuevo)
-    ibm = leer_accesor(g0, b0, skin0["inverseBindMatrices"]).astype(np.float32)
     skin = {"joints": [viejo_a_nuevo[j] for j in articulaciones], "skeleton": viejo_a_nuevo[articulaciones[0]],
             "inverseBindMatrices": glb.accesor(ibm, "MAT4")}
 
@@ -316,25 +535,17 @@ def construir_sexo(carpeta: Path, sexo: str, salida: Path) -> dict[str, Any]:
             piezas.append({"nombre": nombre, "personaje": f.stem, "parte": parte, "tris": int(len(d["idx"]) // 3),
                            "vertices": int(len(d["pos"])), "colores": usados})
 
-    # clips propios del paquete (solo huesos; mismo esqueleto en todos)
+    # P5: los 14 clips del juego, pasados a este esqueleto (nodo = 1 + índice del hueso en la skin)
     anims = []
-    for a in g0.get("animations", []):
-        if a["name"] not in CLIPS:
-            continue
+    nombres = [g0["nodes"][j]["name"] for j in articulaciones]
+    for c in retargetear(ruta_anims, nombres, padre_skin, enlace):
+        entrada = glb.accesor(c["tiempos"], "SCALAR", minmax=True)
         samplers, canales = [], []
-        for ch in a["channels"]:
-            t = ch["target"]
-            if t.get("node") not in viejo_a_nuevo:
-                continue
-            s = a["samplers"][ch["sampler"]]
-            entrada = leer_accesor(g0, b0, s["input"]).astype(np.float32)
-            valores = leer_accesor(g0, b0, s["output"]).astype(np.float32)
-            tipo = "VEC4" if t["path"] == "rotation" else "VEC3"
-            samplers.append({"input": glb.accesor(entrada, "SCALAR", minmax=True),
-                             "output": glb.accesor(valores, tipo),
-                             "interpolation": s.get("interpolation", "LINEAR")})
-            canales.append({"sampler": len(samplers) - 1, "target": {"node": viejo_a_nuevo[t["node"]], "path": t["path"]}})
-        anims.append({"name": a["name"], "samplers": samplers, "channels": canales})
+        for j, ruta, valores in c["canales"]:
+            samplers.append({"input": entrada, "output": glb.accesor(valores, "VEC4" if ruta == "rotation" else "VEC3"),
+                             "interpolation": "LINEAR"})
+            canales.append({"sampler": len(samplers) - 1, "target": {"node": 1 + j, "path": ruta}})
+        anims.append({"name": c["name"], "samplers": samplers, "channels": canales})
 
     gltf = {
         "asset": {"version": "2.0", "generator": "prepara_personajes_modulares.py (Quaternius CC0)"},
@@ -376,6 +587,8 @@ def main() -> None:
     ap.add_argument("--mujeres", required=True, help="Carpeta glTF de Ultimate Modular Women Pack (Individual Characters)")
     ap.add_argument("--out", default="public/assets/paddock/personajes", help="Carpeta de salida")
     ap.add_argument("--sin-draco", action="store_true", help="No comprimir con Draco")
+    ap.add_argument("--animaciones", default="public/assets/paddock/personajes/animaciones.glb",
+                    help="Clips del juego (Universal Animation Library) que se pasan al esqueleto nuevo")
     args = ap.parse_args()
 
     out = Path(args.out)
@@ -387,7 +600,7 @@ def main() -> None:
     }
     for sexo, carpeta in (("hombre", args.hombres), ("mujer", args.mujeres)):
         ruta = out / f"ropa_{sexo}.glb"
-        datos = construir_sexo(Path(carpeta), sexo, ruta)
+        datos = construir_sexo(Path(carpeta), sexo, ruta, Path(args.animaciones))
         kb_sin = ruta.stat().st_size / 1024
         if not args.sin_draco:
             comprimir_draco(ruta)
