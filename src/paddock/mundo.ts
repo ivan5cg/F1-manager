@@ -368,6 +368,130 @@ function cajaRespaldo(caja: Caja3D, color?: string): THREE.Mesh {
   return m;
 }
 
+interface RotuloGaraje {
+  x: number;
+  z: number;
+  rotY: number;
+  nombre: string;
+  color: string;
+  color2?: string;
+}
+
+/** Caja (en el espacio de la pieza) de las mallas de un material del contrato, p. ej. el cartel RÓTULO_1. */
+function cajaMaterial(raiz: THREE.Object3D, nombreMat: string): THREE.Box3 | null {
+  const caja = new THREE.Box3();
+  const tmp = new THREE.Box3();
+  raiz.updateMatrixWorld(true);
+  raiz.traverse((o: any) => {
+    if (!o.isMesh) return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    if (!mats.some((m: any) => m?.name === nombreMat)) return;
+    o.geometry.computeBoundingBox();
+    tmp.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld);
+    caja.union(tmp);
+  });
+  return caja.isEmpty() ? null : caja;
+}
+
+/** Dibuja el cartel de un equipo en su franja del atlas: fondo en su tono oscuro, nombre en blanco y su color debajo. */
+function pintaRotulo(g: CanvasRenderingContext2D, r: RotuloGaraje, y: number, w: number, h: number) {
+  const fondo = r.color2 ? new THREE.Color(r.color2) : equipo2(r.color);
+  // si el segundo color es claro, el nombre en blanco no se leería: se oscurece
+  const hsl = { h: 0, s: 0, l: 0 };
+  fondo.getHSL(hsl);
+  if (hsl.l > 0.32) fondo.setHSL(hsl.h, hsl.s, 0.18);
+  g.fillStyle = `#${fondo.getHexString()}`;
+  g.fillRect(0, y, w, h);
+  g.fillStyle = r.color;
+  g.fillRect(0, y + h - h * 0.14, w, h * 0.14);
+  const texto = r.nombre.toUpperCase();
+  let px = Math.round(h * 0.56);
+  const fuente = (t: number) => `900 ${t}px "Titillium Web", "Arial Narrow", system-ui, sans-serif`;
+  g.font = fuente(px);
+  const maxW = w * 0.88;
+  const ancho = g.measureText(texto).width;
+  if (ancho > maxW) {
+    px = Math.max(12, Math.floor(px * (maxW / ancho)));
+    g.font = fuente(px);
+  }
+  g.fillStyle = "#ffffff";
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillText(texto, w / 2, y + h * 0.45);
+}
+
+/**
+ * El nombre de cada equipo en el cartel (RÓTULO_1) de su garaje. Los garajes van instanciados y comparten el
+ * material del cartel, así que los nombres van en un atlas (una franja por equipo) sobre una sola malla con un
+ * cuadro delante de cada cartel.
+ */
+function construirRotulosGaraje(rotulos: RotuloGaraje[], caja: THREE.Box3) {
+  if (!rotulos.length || typeof document === "undefined") return null;
+  const W = 512;
+  const H = 128; // 4:1, como el cartel
+  const cv = document.createElement("canvas");
+  cv.width = W;
+  cv.height = H * rotulos.length;
+  const g = cv.getContext("2d");
+  if (!g) return null;
+  const pintar = () => rotulos.forEach((r, i) => pintaRotulo(g, r, i * H, W, H));
+  pintar();
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  // la fuente del juego puede llegar después: se repinta al cargarse
+  document.fonts?.ready.then(() => {
+    pintar();
+    tex.needsUpdate = true;
+  });
+
+  const n = rotulos.length;
+  const pos = new Float32Array(n * 12);
+  const nor = new Float32Array(n * 12);
+  const uv = new Float32Array(n * 8);
+  const idx: number[] = [];
+  const m = new THREE.Matrix4();
+  const v = new THREE.Vector3();
+  const nrm = new THREE.Vector3();
+  // un poco por dentro del borde del cartel y 6 mm por delante de su cara
+  const x0 = caja.min.x + 0.04, x1 = caja.max.x - 0.04;
+  const y0 = caja.min.y + 0.04, y1 = caja.max.y - 0.04;
+  const zf = caja.max.z + 0.006;
+  const esquinas = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+  rotulos.forEach((r, i) => {
+    m.makeRotationY(r.rotY).setPosition(r.x, 0, r.z);
+    nrm.set(Math.sin(r.rotY), 0, Math.cos(r.rotY));
+    const vb = 1 - (i + 1) / n;
+    const vt = 1 - i / n;
+    const uvs = [[0, vb], [1, vb], [1, vt], [0, vt]];
+    esquinas.forEach(([x, y], k) => {
+      v.set(x, y, zf).applyMatrix4(m);
+      pos.set([v.x, v.y, v.z], i * 12 + k * 3);
+      nor.set([nrm.x, nrm.y, nrm.z], i * 12 + k * 3);
+      uv.set(uvs[k], i * 8 + k * 2);
+    });
+    const b = i * 4;
+    idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+  });
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
+  geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  const mat = new THREE.MeshStandardMaterial({
+    map: tex,
+    roughness: 0.5,
+    metalness: 0,
+    emissive: 0xffffff,
+    emissiveMap: tex,
+    emissiveIntensity: 0.22,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.name = "rotulos_garaje";
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
 /** Construye 2 InstancedMesh (carrocería + ruedas) para los coches aparcados en los garajes (2 draw calls total). */
 function construirCochesGaraje(
   posiciones: { pos: THREE.Vector3; rotY: number; color: string }[],
@@ -616,6 +740,8 @@ export async function montarRecinto3D(
 
   const puertaPorId = new Map(plano.puertas.map((p) => [p.id, p]));
   const cochesGaraje: { pos: THREE.Vector3; rotY: number; color: string }[] = [];
+  const rotulosGaraje: RotuloGaraje[] = [];
+  let cajaRotulo: THREE.Box3 | null = null;
   const dummy = new THREE.Object3D();
   const matWorld = new THREE.Matrix4();
   const matItem = new THREE.Matrix4();
@@ -666,6 +792,10 @@ export async function montarRecinto3D(
 
       // Extraer anclas COCHE_1 y COCHE_2 de cada garaje
       if (item.esGaraje) {
+        cajaRotulo ??= cajaMaterial(plantilla.plantilla, "RÓTULO_1");
+        if (item.equipoNombre) {
+          rotulosGaraje.push({ x: pos.x, z: pos.z, rotY: item.rotY, nombre: item.equipoNombre, color: item.color ?? "#8a909b", color2: item.color2 });
+        }
         for (const cName of ["COCHE_1", "COCHE_2"]) {
           const anc = ancla(plantilla.plantilla, cName);
           if (anc) {
@@ -782,6 +912,10 @@ export async function montarRecinto3D(
   grupo.add(gCoches);
   stats.cochesGaraje = cochesGaraje.length;
 
+  // El nombre de cada equipo en el cartel de su garaje (1 draw call para todos)
+  const rotulos = cajaRotulo ? construirRotulosGaraje(rotulosGaraje, cajaRotulo) : null;
+  if (rotulos) grupo.add(rotulos);
+
   // Añadir señalética de la explanada y arbustos suaves sobre maceteros
   const posMaceteros = plano.colocaciones
     .filter((c) => c.clave === "exterior/macetero")
@@ -824,6 +958,11 @@ export async function montarRecinto3D(
           o.material?.dispose();
         }
       });
+      if (rotulos) {
+        rotulos.geometry.dispose();
+        rotulos.material.map?.dispose();
+        rotulos.material.dispose();
+      }
       if (halos) {
         halos.geometry.dispose();
         (halos.material as THREE.Material).dispose();
