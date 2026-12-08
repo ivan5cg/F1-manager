@@ -42,17 +42,18 @@ describe("Bloque 3 · Recinto del paddock, instancing y puertas a las salas", ()
     }
   });
 
-  it("ordena los garajes según el mundial de constructores y da acceso al garaje del jugador", () => {
+  it("pone tu garaje en el centro y los rivales a los lados en orden de constructores", () => {
     const orden = ["mclaren", "ferrari", "redbull", "mercedes", "williams", "alpine", "astonmartin", "haas", "audi", "racingbulls", "cadillac"];
     const plano = construirPlanoRecinto(EQUIPOS_DEMO, "williams", orden);
 
     const garajes = plano.colocaciones.filter((c) => c.esGaraje);
     assert.equal(garajes.length, 11);
-    assert.equal(garajes[0].equipoId, "mclaren");
-    assert.equal(garajes[1].equipoId, "ferrari");
-    assert.equal(garajes[4].equipoId, "williams");
-    assert.equal(garajes[4].esJugador, true);
-    assert.equal(garajes[4].sala, "garaje");
+    assert.deepEqual(
+      garajes.map((g) => g.equipoId),
+      ["cadillac", "audi", "astonmartin", "mercedes", "ferrari", "williams", "mclaren", "redbull", "alpine", "haas", "racingbulls"],
+    );
+    assert.equal(garajes[5].esJugador, true);
+    assert.equal(garajes[5].sala, "garaje");
 
     // Los garajes rivales no abren la sala garaje del jugador
     const garajeRival = plano.puertas.find((p) => p.id === "garaje_ferrari");
@@ -80,6 +81,33 @@ describe("Bloque 3 · Recinto del paddock, instancing y puertas a las salas", ()
       if (!puerta.sala) continue;
       const camino = buscarCamino(rejilla, plano.avatarInicio, puerta.umbral);
       assert.ok(camino.length > 0, `No hay camino A* desde el inicio hasta la puerta '${puerta.id}' (${puerta.umbral.x}, ${puerta.umbral.z})`);
+    }
+  });
+
+  it("J4 · lo importante queda cerca de la plaza: garaje, hospitality, oficina técnica, prensa y dirección", () => {
+    for (const jugador of ["mclaren", "cadillac", "williams"]) {
+      const plano = construirPlanoRecinto(EQUIPOS_DEMO, jugador);
+      const rejilla = crearRejilla(plano.ancho, plano.fondo, 1);
+      bloquearRecintoEnRejilla(rejilla, plano);
+      const plaza = { x: 0, z: -2 };
+      for (const sala of ["garaje", "hospitality", "oficina", "prensa", "direccion"] as SalaId[]) {
+        const puerta = plano.puertas.find((p) => p.sala === sala);
+        assert.ok(puerta, `Falta la puerta de '${sala}'`);
+        const camino = buscarCamino(rejilla, plaza, puerta.umbral);
+        assert.ok(camino.length > 0, `Sin camino a '${sala}'`);
+        let largo = 0;
+        let prev = plaza;
+        for (const q of camino) {
+          largo += Math.hypot(q.x - prev.x, q.z - prev.z);
+          prev = q;
+        }
+        assert.ok(largo <= 45, `'${sala}' queda a ${largo.toFixed(1)} m de la plaza con ${jugador} (máximo 45)`);
+      }
+      // Tu hospitality es la del hueco central y tu camión está a su lado
+      const hosp = plano.colocaciones.find((c) => c.esJugador && c.sala === "hospitality");
+      assert.equal(hosp?.x, 0);
+      const camion = plano.colocaciones.find((c) => c.esJugador && c.sala === "oficina");
+      assert.ok(camion && Math.abs(camion.x - hosp!.x) < 25 && Math.abs(camion.z - hosp!.z) < 2);
     }
   });
 

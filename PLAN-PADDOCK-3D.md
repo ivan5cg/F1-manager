@@ -218,7 +218,7 @@ Objetivo: comprobar en el móvil de referencia que se puede jugar y cuánto cues
 
 ## Bloque 3 · El recinto y las puertas a las salas (G)
 
-- `data/paddock.json`: zonas, edificios, puertas, puntos de interés, bancos y puntos de charla, y en qué sitio va cada equipo. Los garajes van en el orden del mundial de constructores del año anterior, como en la F1 real.
+- `data/paddock.json`: zonas, edificios, puertas, puntos de interés, bancos y puntos de charla, y en qué sitio va cada equipo. Los garajes van en el orden del mundial de constructores del año anterior, como en la F1 real, salvo el tuyo, que va en el centro (J4 de `PLAN-PADDOCK-JUGABILIDAD.md`).
 - Puertas: tocarlas, o llegar andando hasta ellas, abre la sala (hoja) del bloque 0, con una transición corta (la cámara se acerca y la escena se difumina).
 - Los garajes de los rivales también se ven, con su coche y sus colores. Se puede entrar al tuyo.
 - Rótulos flotantes encima de cada sitio (por ejemplo, «Sala de prensa · 1 pregunta pendiente») con su aviso.
