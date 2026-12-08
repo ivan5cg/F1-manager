@@ -13,13 +13,6 @@ Cuando algo se termine, quítalo de aquí y anótalo en el plan correspondiente.
       - Spa (Valonia, sin WCS), Nürburgring (Renania-Palatinado), Melbourne (ELVIS, 403 del WAF) e Interlagos (GeoSampa, reto antibots):
         basta con dejar `dtm-<id>.tif` en la caché, con su `.json` al lado. Piden descargas a mano en cada portal.
 
-## Simulación · anchos de pista (`docs/PLAN-LATERAL.md`)
-
-- [ ] **Anchos reales** de Miami y Lusail. Bakú, Las Vegas, Madrid, Mónaco y Singapur ya tienen `"ancho"` de OpenStreetMap.
-      Desde el PC sí se llega a Overpass, pero OpenStreetMap no tiene anchura de ninguno de los dos (son `highway=raceway`
-      sin `width`, `lanes` ni `area:highway`), así que `scripts/anchos_osm.py` no escribe nada. Hace falta otra fuente
-      (medir sobre ortofoto, o un trazado con anchura).
-
 ## Neumáticos 2027 (`src/sim/tyres.ts`, sección del README «Neumáticos»)
 
 La gama de 2027 está hecha con suposiciones, a falta de la homologación. Cuando haya datos:

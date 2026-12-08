@@ -25,7 +25,7 @@ let ids = args.filter((a) => !a.startsWith("--"));
 if (!ids.length) ids = readdirSync("data/circuitos").filter((f) => f.endsWith(".json")).map((f) => f.replace(".json", ""));
 
 function run(id: string, t: number): number {
-  const out = execFileSync("npx", ["tsx", "scripts/carrera.ts", id, String(n), "101", `--umbral=${t}`, ...(quali ? ["--clasif"] : [])], { encoding: "utf8" });
+  const out = execFileSync(process.execPath, ["--import", "tsx", "scripts/carrera.ts", id, String(n), "101", `--umbral=${t}`, ...(quali ? ["--clasif"] : [])], { encoding: "utf8" });
   const m = out.match(/adelantamientos por carrera: ([\d.]+) \(([\d.]+) en la primera vuelta\)/);
   if (!m) throw new Error("sin resultado: " + out.slice(-300));
   return Number(m[1]) - Number(m[2]);
