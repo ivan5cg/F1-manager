@@ -1298,6 +1298,22 @@ export class GestorPersonajes {
     this.reproducirAnimacion(p, animacion, 1);
   }
 
+  /** J3: pone al avatar en `destino` al instante (viaje rápido), mirando hacia `mirarA` si se da. */
+  teletransportarAvatar(destino: Punto2D, mirarA?: Punto2D) {
+    const a = this.avatar;
+    a.camino = [];
+    if (mirarA) a.yaw = Math.atan2(mirarA.x - destino.x, mirarA.z - destino.z);
+    a.pos.x = destino.x;
+    a.pos.z = destino.z;
+    a.grupo.position.set(a.pos.x, a.posY ?? 0, a.pos.z);
+    a.grupo.rotation.y = a.yaw;
+  }
+
+  /** J3: si el punto es transitable en la rejilla exterior. */
+  transitable(p: Punto2D): boolean {
+    return esTransitable(this.rejilla, p.x, p.z);
+  }
+
   /** Ordena al avatar del jugador caminar hasta `destino` por A*. Devuelve el camino calculado. */
   irA(destino: Punto2D): Punto2D[] {
     const camino = buscarCamino(this.rejilla, this.avatar.pos, destino);

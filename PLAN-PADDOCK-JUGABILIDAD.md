@@ -2,7 +2,7 @@
 
 Este plan revisa **cómo se juega** en el paddock 3D. El recinto, los personajes, los interiores y los encuentros ya existen (`PLAN-PADDOCK-3D.md`, bloques 0 a 9 hechos). Aquí cambian el control, la cámara, la forma en que te llegan los encuentros y lo que se puede hacer allí.
 
-Estado: **decisiones cerradas** (8-12-2026). J1 hecho; lo siguiente es J3.
+Estado: **decisiones cerradas** (8-12-2026). J1 y J3 hechos; lo siguiente es J2 (primera persona).
 
 ---
 
@@ -137,7 +137,7 @@ Todo con **efectos pequeños y acotados** (`LIMITES_EFECTO`) y determinista por 
 |---|---|---|
 | **J1. Encuentros que te abordan y prensa** ✅ | M | Director de encuentros (cola, escalonado, insistir y perder), NPC que te busca, diálogo que se abre solo, rueda de prensa automática del jueves, aviso al lanzar la sesión con encuentros pendientes. Funciona también con la cámara actual. Tests de la parte pura |
 | **J2. Primera persona y controles** | M | Cámara en primera persona, joystick y arrastrar en vertical, punto de mira y botón [Usar], ajustes (cámara, sensibilidad, giro a saltos), ocultar el avatar, revisar los interiores |
-| **J3. Viaje rápido y barra** | P | Fundido a puertas y personas, «Ir allí» en la barra rápida, limpiar la barra superior |
+| **J3. Viaje rápido y barra** ✅ | P | Fundido a puertas y personas, «Ir allí» en la barra rápida, limpiar la barra superior |
 | **J4. Paddock compacto** | M | Nuevo `data/paddock.json`, tu equipo en el centro, rehacer rutinas y puntos de charla, medir tiempos de recorrido |
 | **J5. Charlar con tu gente y espiar** | M | Gente siempre disponible en tu garaje y hospitality; escuchar corrillos y fotografiar piezas con riesgo |
 | **J6. Mercado desde el paddock** | M | Tanteos que inicias tú, sitio de reunión, rumores |
@@ -151,6 +151,14 @@ Todo con **efectos pequeños y acotados** (`LIMITES_EFECTO`) y determinista por 
 - Rueda de prensa del jueves: al entrar, la jefa de prensa te lleva a la sala y las preguntas salen solas; al terminar vuelves al paddock. Todavía no te sienta en la mesa.
 - Al lanzar o simular la sesión desde la barra o el garaje con gente esperando, se pregunta y, si sigues, se aplica su efecto de ignorarlos (`fijarGuardaSesion` en `salas/comun.ts`).
 - Para probarlo sin jugar: `?paddock=prueba&encuentros=1&momento=jueves` (o cualquier otro momento).
+
+### J3 · Hecho (8-12-2026)
+
+- Viaje rápido (`escena.ts`, `viajarA`): tocar un rótulo, una puerta o una burbuja a más de 14 m (`DIST_VIAJE_RAPIDO`) hace un fundido de 0,23 s y te deja a 1,2 m del sitio, mirándolo; si era una puerta, se abre al llegar. Con `reducedMotion`, corte directo. Tocar el suelo sigue siendo andar.
+- El contador «👋 N» te lleva con viaje rápido hasta la persona y abre el diálogo.
+- Barra rápida plegada en el paddock: solo «Lanzar sesión» y la pestaña «☰ Menús» (con punto si algún menú tiene aviso). Al elegir un menú se vuelve a plegar; desplegada, «▾ Plegar» la recoge sin elegir.
+- Barra superior: «Roles» y «FPS» solo salen en la prueba técnica, no en la partida. «🚶» y «◎» se quedan hasta J2.
+- Queda fuera: el «Ir allí» dentro de la barra (los rótulos ya hacen de viaje rápido).
 
 **Orden recomendado**: J1 primero, porque arregla lo que más molesta hoy (perderse la prensa y los diálogos escondidos) y no depende de la cámara. Después J3 y J2, que juntos cambian la sensación de juego. J4 cuando estén J2 y J3, para ajustar distancias ya en primera persona. Después J5, J6 y J7.
 

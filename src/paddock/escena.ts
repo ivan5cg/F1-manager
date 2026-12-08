@@ -61,6 +61,8 @@ export type CalidadPaddock = 0 | 1 | 2;
 export const RECINTO_ANCHO = 250;
 export const RECINTO_FONDO = 120;
 export const LIMITE_POR_CALIDAD: Record<CalidadPaddock, number> = { 0: 12, 1: 25, 2: 40 };
+/** J3: más allá de esta distancia (m), tocar un rótulo, una puerta o una burbuja te lleva con viaje rápido. */
+export const DIST_VIAJE_RAPIDO = 14;
 
 export interface EquipoPaddock {
   id: string;
@@ -152,6 +154,8 @@ export interface ControlEscena {
   estaSilenciado(): boolean;
   anunciarMegafonia(): string;
   fijarEncuentros(encuentros: Encuentro[]): void;
+  /** J3: viaje rápido hasta el NPC de un encuentro. Devuelve false si no está en el paddock exterior. */
+  viajarAEncuentro(encId: string, alLlegar?: () => void): boolean;
   /** J1: el NPC del encuentro sale a buscar al avatar. */
   perseguirConEncuentro(encId: string): boolean;
   /** J1: distancia entre el NPC del encuentro y el avatar (null si no está en el paddock exterior). */
@@ -908,6 +912,39 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     });
   };
 
+  // J3 · Viaje rápido con fundido corto (corte directo con reducedMotion). Te deja a 1,2 m del destino,
+  // del lado por el que venías, mirándolo: así no apareces encima de una persona ni dentro de una puerta.
+  let viajando = false;
+  const viajarA = (destino: Punto2D, alLlegar?: () => void) => {
+    if (viajando || enTransicion || interiorActivo) return;
+    const av = personajes.avatar.pos;
+    const d = Math.hypot(destino.x - av.x, destino.z - av.z) || 1;
+    const k = Math.min(1.2, d) / d;
+    const cerca = { x: destino.x + (av.x - destino.x) * k, z: destino.z + (av.z - destino.z) * k };
+    const llegada = personajes.transitable(cerca) ? cerca : destino;
+    const hacer = () => {
+      personajes.teletransportarAvatar(llegada, destino);
+      mostrarCamino([]);
+      camState.seguir = true;
+      camState.objetivo.set(llegada.x, 0, llegada.z);
+      alLlegar?.();
+    };
+    if (reducedMotion()) {
+      hacer();
+      return;
+    }
+    viajando = true;
+    fadeEl.classList.add("on");
+    window.setTimeout(() => {
+      if (!vivo) return;
+      hacer();
+      requestAnimationFrame(() => {
+        fadeEl.classList.remove("on");
+        viajando = false;
+      });
+    }, 230);
+  };
+
   if (opts.capaRotulos) {
     interaccion = crearInteraccionPaddock({
       capaRotulos: opts.capaRotulos,
@@ -917,6 +954,12 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
       obtenerAvisos: opts.obtenerAvisos,
       obtenerPosEncuentro: (id) => personajes.posicionDeEncuentro(id),
       onIrA: (destino) => {
+        // J3 · Viaje rápido: si el sitio queda lejos, fundido y apareces allí en vez de ir andando.
+        const av = personajes.avatar.pos;
+        if (Math.hypot(destino.x - av.x, destino.z - av.z) > DIST_VIAJE_RAPIDO) {
+          viajarA(destino);
+          return;
+        }
         const camino = personajes.irA(destino);
         mostrarCamino(camino);
         camState.seguir = true;
@@ -1566,6 +1609,13 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     },
     anunciarMegafonia() {
       return sonido.anunciarAhora();
+    },
+    viajarAEncuentro(encId, alLlegar) {
+      if (interiorActivo) return false;
+      const pos = personajes.posicionDeEncuentro(encId);
+      if (!pos) return false;
+      viajarA(pos, alLlegar);
+      return true;
     },
     perseguirConEncuentro(encId) {
       return personajes.perseguirAvatar(encId);

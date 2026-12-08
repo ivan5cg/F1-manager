@@ -92,9 +92,9 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
       <button id="pdk-enc-btn" hidden title="Gente que quiere hablar contigo: toca para atender a la siguiente"></button>
       <button id="pdk-apie" title="Alternar modo a pie opcional (cámara detrás del avatar y joystick)">🚶</button>
       <button id="pdk-snd" title="Activar o silenciar el ambiente y la megafonía del circuito">🔊</button>
-      <button id="pdk-roles" title="Muestra de los 9 roles y animaciones">Roles</button>
+      <button id="pdk-roles"${modoJuego ? " hidden" : ""} title="Muestra de los 9 roles y animaciones">Roles</button>
       <button id="pdk-center" title="Centrar en tu avatar">◎</button>
-      <button id="pdk-toggle"${mostrarBench ? ' class="on"' : ""} title="Mostrar u ocultar métricas">FPS</button>
+      <button id="pdk-toggle"${mostrarBench ? ' class="on"' : ""}${modoJuego ? " hidden" : ""} title="Mostrar u ocultar métricas">FPS</button>
     </div>
     <div class="pdk-pa" id="pdk-pa" hidden></div>
     <div class="pdk-bench" id="pdk-bench"${mostrarBench ? "" : " hidden"}>
@@ -137,8 +137,13 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
     </div>
     <div class="pdk-toast" id="pdk-toast" hidden></div>
     <div class="pdk-dlg-wrap" id="pdk-dlg-wrap" hidden></div>
-    <div class="pdk-hint"><span id="pdk-hint-txt">Toca un sitio o el suelo para andar · Toca una burbuja para hablar</span></div>
-    ${conBarra ? `<div id="pdk-qbar"></div>` : ""}
+    <div class="pdk-hint"><span id="pdk-hint-txt">Toca un sitio para ir (si está lejos, apareces allí) · Toca el suelo para andar</span></div>
+    ${conBarra ? `<div class="pdk-qbar-wrap plegada" id="pdk-qbar-wrap">
+      <button type="button" class="pdk-qbar-tab" id="pdk-qbar-tab" aria-expanded="false" aria-controls="pdk-qbar">
+        <span class="qi" aria-hidden="true">☰</span><span class="ql">Menús</span>
+      </button>
+      <div id="pdk-qbar"></div>
+    </div>` : ""}
   </div>`;
 
   let ctrl: ControlEscena | null = null;
@@ -177,6 +182,20 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
     const qhost = document.getElementById("pdk-qbar")!;
     qhost.innerHTML = opts.barraHtml!();
     opts.wireBarra!(qhost);
+    // J3 · Barra rápida plegada: solo «Lanzar sesión» y la pestaña «Menús». Al elegir un menú se vuelve a plegar.
+    const wrap = document.getElementById("pdk-qbar-wrap")!;
+    const tab = document.getElementById("pdk-qbar-tab") as HTMLButtonElement;
+    const fijarPlegada = (plegada: boolean) => {
+      wrap.classList.toggle("plegada", plegada);
+      tab.setAttribute("aria-expanded", String(!plegada));
+      tab.querySelector(".qi")!.textContent = plegada ? "☰" : "▾";
+      tab.querySelector(".ql")!.textContent = plegada ? "Menús" : "Plegar";
+    };
+    tab.onclick = () => fijarPlegada(!wrap.classList.contains("plegada"));
+    qhost.addEventListener("click", (ev) => {
+      const b = (ev.target as HTMLElement).closest("[data-qsala],[data-qmore]");
+      if (b) fijarPlegada(true);
+    }, true);
   }
 
   const mod = await import("./escena");
@@ -367,8 +386,12 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
     const id = abordajeActivo(director) ?? aBuscar.find((e) => e.resuelto === undefined)?.id;
     const enc = id ? encPorId.get(id) : undefined;
     if (!enc) return;
-    ctrl?.abordarConEncuentro(enc.id);
-    abrirDialogoEncuentro(enc);
+    const abrir = () => {
+      ctrl?.abordarConEncuentro(enc.id);
+      abrirDialogoEncuentro(enc);
+    };
+    // J3 · Viaje rápido hasta esa persona; si no está en el paddock exterior, se abre directamente.
+    if (!ctrl?.viajarAEncuentro(enc.id, abrir)) abrir();
   };
 
   /** Abre una sala (menú) y pausa los abordajes mientras está abierta. */
@@ -424,7 +447,7 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
     } else {
       hintTxtEl.textContent = enInterior
         ? "Toca un objeto para abrir su menú · Doble toque para ir al instante · Puerta para salir"
-        : "Toca un sitio o el suelo para andar · Toca una burbuja para hablar";
+        : "Toca un sitio para ir (si está lejos, apareces allí) · Toca el suelo para andar";
     }
   };
 
@@ -489,7 +512,7 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
         titleEl.textContent = tituloBase;
         backBtn.textContent = "← 2D";
         actualizarHint(false, aPie);
-        rolesBtn.hidden = false;
+        rolesBtn.hidden = modoJuego;
       }
     },
     onAbrirPuerta: (puerta: PuertaMundo) => {

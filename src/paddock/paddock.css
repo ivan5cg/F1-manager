@@ -660,3 +660,58 @@
   border-color: #ffd84a;
   box-shadow: 0 0 0 2px rgba(255, 216, 74, .5);
 }
+
+/* ===================================================================================
+   J3 · Barra rápida plegada en el paddock: «Lanzar sesión» y la pestaña «Menús»
+   =================================================================================== */
+.pdk-qbar-tab {
+  position: fixed;
+  right: max(6px, calc(50% - 294px));
+  bottom: calc(6px + var(--safe-b));
+  z-index: 9;
+  width: 92px;
+  min-height: 46px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 4px 2px;
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: .03em;
+}
+.pdk-qbar-tab .qi {
+  font-size: 16px;
+  line-height: 1;
+}
+.pdk-qbar-wrap.plegada .qbar {
+  grid-template-columns: 1fr;
+  padding-right: 104px;
+}
+.pdk-qbar-wrap.plegada .qbar > button:not(.qcta) {
+  display: none;
+}
+/* Desplegada: la pestaña sube encima de la barra para poder plegarla sin elegir nada. */
+.pdk-qbar-wrap:not(.plegada) .pdk-qbar-tab {
+  bottom: calc(64px + var(--safe-b));
+  min-height: 34px;
+  flex-direction: row;
+  gap: 6px;
+  background: rgba(11, 13, 18, .96);
+}
+/* Aviso en la pestaña plegada si algún menú tiene algo pendiente. */
+.pdk-qbar-wrap.plegada:has(.qbar > button:not(.qcta) .qdot) .pdk-qbar-tab::after {
+  content: "";
+  position: absolute;
+  top: 6px;
+  right: 14px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ffd84a;
+}
+.pdk-qbar-wrap.plegada:has(.qbar > button:not(.qcta) .qdot.red) .pdk-qbar-tab::after {
+  background: #ff3b3b;
+}
