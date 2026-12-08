@@ -30,8 +30,7 @@ La gama de 2027 está hecha con suposiciones, a falta de la homologación. Cuand
 
 ## Paddock · jugabilidad (`PLAN-PADDOCK-JUGABILIDAD.md`)
 
-Decisiones cerradas; se empieza por J1.
-- [ ] **J1** · Encuentros que te abordan y rueda de prensa automática.
+Decisiones cerradas. J1 (encuentros que te abordan y rueda de prensa automática) está hecho.
 - [ ] **J2** · Primera persona con joystick y arrastrar (móvil en vertical).
 - [ ] **J3** · Viaje rápido y limpieza de la barra.
 - [ ] **J4** · Paddock compacto con tu equipo en el centro.

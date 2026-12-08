@@ -402,10 +402,24 @@ void claimTab().then(initStore).then(() => {
     const interiorParam = params.get("interior") as
       | "garaje" | "hospitality_baja" | "hospitality_terraza" | "oficina_tecnica" | "sala_prensa" | "direccion_carrera"
       | null;
-    void import("../paddock/prueba").then((m) =>
+    const equipoPrueba = eqParam && TEAMS.some((t) => t.id === eqParam) ? eqParam : (season?.playerTeam ?? TEAMS[0].id);
+    const semillaPrueba = Number(params.get("semilla") ?? 2026) || 2026;
+    // ?encuentros=1: encuentros reales del momento con una temporada de prueba (para probar los abordajes, J1).
+    const encuentrosPrueba = params.get("encuentros") === "1"
+      ? import("../sim/encuentros").then((e) =>
+          e.encuentrosDe(
+            { v: 1, playerTeam: equipoPrueba, seed: semillaPrueba, round: 2, weekend: null, rounds: [], grid: TEAMS } as unknown as SeasonState,
+            momParam ?? "antes_carrera",
+            semillaPrueba,
+            TEAMS,
+          ))
+      : Promise.resolve(undefined);
+    void Promise.all([import("../paddock/prueba"), encuentrosPrueba]).then(([m, encuentros]) =>
       m.abrirPruebaPaddock({
+        encuentros,
+        semilla: semillaPrueba,
         equipos: TEAMS.map((t) => ({ id: t.id, nombre: t.nombre, color: t.color, color2: t.librea?.color2 })),
-        equipoJugador: eqParam && TEAMS.some((t) => t.id === eqParam) ? eqParam : (season?.playerTeam ?? TEAMS[0].id),
+        equipoJugador: equipoPrueba,
         jefeJugador: jefeParam,
         equipoPropio: season?.equipo,
         modoAPieInicial: modoAPie,

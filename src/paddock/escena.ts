@@ -152,6 +152,16 @@ export interface ControlEscena {
   estaSilenciado(): boolean;
   anunciarMegafonia(): string;
   fijarEncuentros(encuentros: Encuentro[]): void;
+  /** J1: el NPC del encuentro sale a buscar al avatar. */
+  perseguirConEncuentro(encId: string): boolean;
+  /** J1: distancia entre el NPC del encuentro y el avatar (null si no está en el paddock exterior). */
+  distanciaEncuentro(encId: string): number | null;
+  /** J1: el NPC del encuentro te para: el avatar se detiene y ambos se miran. */
+  abordarConEncuentro(encId: string): void;
+  /** J1: le has dicho «Ahora no»: deja de hablar pero te sigue. */
+  aplazarEncuentro(encId: string): void;
+  /** J1: el encuentro se ha atendido o perdido: el NPC vuelve a su rutina. */
+  soltarEncuentro(encId: string): void;
   refrescarAvisos(): void;
   alCerrarSala(): void;
   estado(): { calidad: CalidadPaddock; cantidad: number; seguir: boolean; avatar: Punto2D; interior: InteriorId | null; modoAPie: boolean; jefe: string };
@@ -1556,6 +1566,23 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     },
     anunciarMegafonia() {
       return sonido.anunciarAhora();
+    },
+    perseguirConEncuentro(encId) {
+      return personajes.perseguirAvatar(encId);
+    },
+    distanciaEncuentro(encId) {
+      if (interiorActivo) return null;
+      return personajes.distanciaEncuentroAvatar(encId);
+    },
+    abordarConEncuentro(encId) {
+      personajes.detenerAvatarHacia(encId);
+      personajes.iniciarCharlaEncuentro(encId);
+    },
+    aplazarEncuentro(encId) {
+      personajes.terminarCharlaEncuentro(encId);
+    },
+    soltarEncuentro(encId) {
+      personajes.soltarEncuentro(encId);
     },
     fijarEncuentros(lista) {
       asignarEncuentrosEscena(lista);

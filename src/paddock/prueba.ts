@@ -11,6 +11,16 @@ import type { AnimacionPersonaje } from "./personajes";
 import type { PuertaMundo } from "./mundo";
 import type { AvisoSala3D } from "./interaccion";
 import type { MomentoFinDeSemana } from "./agenda";
+import {
+  abordajeActivo,
+  abordarYa,
+  ahoraNo,
+  crearDirector,
+  faseDe,
+  marcarAtendido,
+  pasoDirector,
+  pendientes as abordajesPendientes,
+} from "./abordajes";
 
 export interface OpcionesPruebaPaddock {
   equipos: EquipoPaddock[];
@@ -79,7 +89,7 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
     <div class="pdk-top">
       <button id="pdk-back">← 2D</button>
       <div class="pdk-title" id="pdk-title">${esc(opts.titulo ?? "Paddock 3D · Prueba técnica")}</div>
-      <button id="pdk-enc-btn" hidden title="Atender el siguiente encuentro pendiente"></button>
+      <button id="pdk-enc-btn" hidden title="Gente que quiere hablar contigo: toca para atender a la siguiente"></button>
       <button id="pdk-apie" title="Alternar modo a pie opcional (cámara detrás del avatar y joystick)">🚶</button>
       <button id="pdk-snd" title="Activar o silenciar el ambiente y la megafonía del circuito">🔊</button>
       <button id="pdk-roles" title="Muestra de los 9 roles y animaciones">Roles</button>
@@ -228,20 +238,58 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
   const encuentros = opts.encuentros ?? [];
   const dialogosUsados = opts.dialogosUsados ?? new Set<string>();
 
+  // J1 · Los encuentros vienen a buscarte (abordajes.ts). Los obligatorios (rueda de prensa del jueves)
+  // no van por el director: te llevan a la sala de prensa al entrar.
+  const aBuscar = encuentros
+    .filter((e) => !e.obligatorio && e.resuelto === undefined)
+    .sort((a, b) => a.prioridad - b.prioridad);
+  const director = crearDirector(aBuscar.map((e) => e.id), opts.semilla ?? 2026);
+  const encPorId = new Map(encuentros.map((e) => [e.id, e] as const));
+  let dlgAbiertoId: string | null = null;
+  let salaAbierta = false;
+  let prensaEnCurso = false;
+
+  const LLAMADAS: Record<string, string> = {
+    periodista: "¡Jefe! ¿Dos preguntas rápidas?",
+    ingeniero: "Jefe, ¿tiene un minuto? Es importante.",
+    piloto: "¡Eh, jefe! ¿Hablamos un momento?",
+    jefe: "¿Tienes un momento? Quería comentarte algo.",
+    fia: "Disculpe, ¿puede atenderme un momento?",
+  };
+
   const actualizarBotonEncuentros = () => {
-    const pend = encuentros.filter((e) => e.resuelto === undefined);
-    if (!pend.length) {
+    const pend = abordajesPendientes(director);
+    if (!pend || prensaEnCurso) {
       encBtn.hidden = true;
       return;
     }
-    const urg = pend.some((e) => e.obligatorio);
     encBtn.hidden = false;
-    encBtn.className = urg ? "red" : "";
-    encBtn.textContent = `${pend[0].icono} ${pend.length}`;
+    encBtn.className = "";
+    encBtn.textContent = `👋 ${pend}`;
+    encBtn.title = pend === 1 ? "Una persona quiere hablar contigo" : `${pend} personas quieren hablar contigo`;
+  };
+
+  /** Resuelve el encuentro (respuesta elegida o -1 si se ignora) y devuelve el NPC a su rutina. */
+  const resolverEncuentro = (enc: Encuentro, idx: number, prefijo = "") => {
+    if (faseDe(director, enc.id) !== undefined) marcarAtendido(director, enc.id);
+    ctrl?.soltarEncuentro(enc.id);
+    if (opts.onResolverEncuentro) {
+      const res = opts.onResolverEncuentro(enc, idx);
+      mostrarAviso(prefijo + textoResultadoDialogo(enc, res));
+    } else {
+      enc.resuelto = idx;
+      mostrarAviso(prefijo + (idx < 0 ? `Ignoras a ${enc.quien}.` : `Respuesta anotada con ${enc.quien}.`));
+    }
+    ctrl?.fijarEncuentros(encuentros);
+    ctrl?.refrescarAvisos();
+    actualizarBotonEncuentros();
   };
 
   const abrirDialogoEncuentro = (enc: Encuentro) => {
-    if (enc.resuelto !== undefined) return;
+    if (enc.resuelto !== undefined || dlgAbiertoId) return;
+    const enDirector = faseDe(director, enc.id) !== undefined;
+    if (enDirector) abordarYa(director, enc.id);
+    dlgAbiertoId = enc.id;
     const dlg = resolverDialogo(enc, dialogosUsados);
     dlgWrap.hidden = false;
     dlgWrap.innerHTML = `
@@ -251,7 +299,7 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
             <div class="pdk-dlg-title">${esc(dlg.titulo)}</div>
             <div class="pdk-dlg-sub">${esc(dlg.subtitulo)}${enc.obligatorio ? " · Obligatoria" : ""}</div>
           </div>
-          <button type="button" id="pdk-dlg-x" aria-label="Cerrar">✕</button>
+          ${enc.obligatorio ? "" : `<button type="button" id="pdk-dlg-x" class="pdk-dlg-luego">Ahora no</button>`}
         </div>
         <div class="pdk-dlg-line">«${esc(dlg.linea)}»</div>
         <div class="pdk-dlg-opts">
@@ -267,32 +315,103 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
     const cerrarDlg = () => {
       dlgWrap.hidden = true;
       dlgWrap.innerHTML = "";
+      dlgAbiertoId = null;
     };
-    dlgWrap.querySelector<HTMLButtonElement>("#pdk-dlg-x")!.onclick = cerrarDlg;
-    dlgWrap.onclick = (ev) => { if (ev.target === dlgWrap) cerrarDlg(); };
+    /** «Ahora no»: insiste un rato siguiéndote o, si ya le diste largas, se va. */
+    const aplazar = () => {
+      cerrarDlg();
+      if (!enDirector) {
+        ctrl?.aplazarEncuentro(enc.id);
+        return;
+      }
+      if (ahoraNo(director, enc.id)) {
+        resolverEncuentro(enc, -1, `${enc.quien} se ha ido. `);
+      } else {
+        ctrl?.aplazarEncuentro(enc.id);
+        mostrarAviso(`${enc.quien} insiste: «Jefe, solo será un minuto…»`);
+      }
+      actualizarBotonEncuentros();
+    };
+    const xBtn = dlgWrap.querySelector<HTMLButtonElement>("#pdk-dlg-x");
+    if (xBtn) xBtn.onclick = aplazar;
+    dlgWrap.onclick = (ev) => { if (ev.target === dlgWrap && !enc.obligatorio) aplazar(); };
     dlgWrap.querySelectorAll<HTMLButtonElement>("[data-opt]").forEach((b) => {
       b.onclick = () => {
         const idx = Number(b.dataset.opt);
         cerrarDlg();
-        if (opts.onResolverEncuentro) {
-          const res = opts.onResolverEncuentro(enc, idx);
-          mostrarAviso(textoResultadoDialogo(enc, res));
-        } else {
-          enc.resuelto = idx;
-          mostrarAviso(idx < 0 ? `Ignoras a ${enc.quien}.` : `Respuesta anotada con ${enc.quien}.`);
-        }
-        ctrl?.fijarEncuentros(encuentros);
-        ctrl?.refrescarAvisos();
-        actualizarBotonEncuentros();
+        resolverEncuentro(enc, idx);
+        if (enc.tipo === "prensa_jueves") siguientePregunta();
       };
     });
   };
 
+  /** Rueda de prensa del jueves: las preguntas salen una tras otra; al acabar vuelves al paddock. */
+  const siguientePregunta = () => {
+    const sig = encuentros.find((e) => e.tipo === "prensa_jueves" && e.resuelto === undefined);
+    if (sig) {
+      window.setTimeout(() => { if (!cerrado) abrirDialogoEncuentro(sig); }, 900);
+      return;
+    }
+    if (!prensaEnCurso) return;
+    window.setTimeout(() => {
+      if (cerrado) return;
+      prensaEnCurso = false;
+      mostrarAviso("Rueda de prensa terminada. El paddock es tuyo.");
+      if (ctrl?.interiorActual() === "sala_prensa") void ctrl.salirAlPaddock();
+      actualizarBotonEncuentros();
+    }, 2400);
+  };
+
   actualizarBotonEncuentros();
   encBtn.onclick = () => {
-    const next = encuentros.find((e) => e.resuelto === undefined);
-    if (next) abrirDialogoEncuentro(next);
+    const id = abordajeActivo(director) ?? aBuscar.find((e) => e.resuelto === undefined)?.id;
+    const enc = id ? encPorId.get(id) : undefined;
+    if (!enc) return;
+    ctrl?.abordarConEncuentro(enc.id);
+    abrirDialogoEncuentro(enc);
   };
+
+  /** Abre una sala (menú) y pausa los abordajes mientras está abierta. */
+  const abrirSalaJuego = (sala: SalaId, seccion: string | undefined) => {
+    salaAbierta = true;
+    opts.onAbrirSala!(sala, seccion, () => {
+      salaAbierta = false;
+      ctrl?.alCerrarSala();
+      ctrl?.refrescarAvisos();
+    });
+  };
+
+  // Paso del director cada 250 ms: quién sale a buscarte, quién te llama, quién te para y quién se va.
+  const PASO_MS = 250;
+  const tickAbordajes = window.setInterval(() => {
+    if (cerrado || !ctrl) {
+      if (cerrado) window.clearInterval(tickAbordajes);
+      return;
+    }
+    const pausado = !!dlgAbiertoId || salaAbierta || prensaEnCurso || document.hidden || !!ctrl.interiorActual();
+    const eventos = pasoDirector(director, PASO_MS / 1000, {
+      pausado,
+      distancia: (id) => ctrl?.distanciaEncuentro(id) ?? null,
+    });
+    for (const ev of eventos) {
+      const enc = encPorId.get(ev.id);
+      if (!enc) continue;
+      if (ev.tipo === "sale") {
+        if (!ctrl.perseguirConEncuentro(enc.id)) {
+          // Sin NPC que lo represente (poca gente en calidad baja): te para directamente.
+          abrirDialogoEncuentro(enc);
+        }
+      } else if (ev.tipo === "llama") {
+        mostrarAviso(`${enc.icono} ${enc.quien}: «${LLAMADAS[enc.rolNpc] ?? "¡Jefe! ¿Tiene un momento?"}»`);
+      } else if (ev.tipo === "aborda") {
+        ctrl.abordarConEncuentro(enc.id);
+        abrirDialogoEncuentro(enc);
+      } else if (ev.tipo === "perdido") {
+        resolverEncuentro(enc, -1, `${enc.quien} se ha ido. `);
+      }
+    }
+    if (eventos.length) actualizarBotonEncuentros();
+  }, PASO_MS);
   if (opts.avisoInicial) mostrarAviso(opts.avisoInicial);
 
   const calidadInicial: CalidadPaddock = opts.calidadInicial ?? 2;
@@ -349,10 +468,7 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
       : undefined,
     onAbrirUso: (sala, seccion, etiqueta) => {
       if (opts.onAbrirSala) {
-        opts.onAbrirSala(sala, seccion, () => {
-          ctrl?.alCerrarSala();
-          ctrl?.refrescarAvisos();
-        });
+        abrirSalaJuego(sala, seccion);
       } else {
         mostrarAviso(`${etiqueta} (entra desde un fin de semana para abrir el menú)`);
         ctrl?.alCerrarSala();
@@ -379,10 +495,7 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
     onAbrirPuerta: (puerta: PuertaMundo) => {
       if (!puerta.sala) return;
       if (opts.onAbrirSala) {
-        opts.onAbrirSala(puerta.sala, puerta.seccion, () => {
-          ctrl?.alCerrarSala();
-          ctrl?.refrescarAvisos();
-        });
+        abrirSalaJuego(puerta.sala, puerta.seccion);
       } else {
         mostrarAviso(`Puerta: ${puerta.etiqueta} (entra desde un fin de semana para abrir la sala)`);
         ctrl?.alCerrarSala();
@@ -405,6 +518,17 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
     hintTxtEl.textContent = "Complexión, pelo, gafas y ropa estilizados · Cada jefe con su ficha visual";
   } else if (opts.interiorInicial) {
     void ctrl.entrarInterior(opts.interiorInicial);
+  } else if (encuentros.some((e) => e.tipo === "prensa_jueves" && e.resuelto === undefined)) {
+    // J1 · Rueda de prensa del jueves: la jefa de prensa te lleva a la sala y las preguntas salen solas.
+    prensaEnCurso = true;
+    actualizarBotonEncuentros();
+    mostrarAviso("Jefa de prensa: «Jefe, empezamos ya en la sala de prensa.»");
+    window.setTimeout(() => {
+      if (cerrado || !ctrl) return;
+      void ctrl.entrarInterior("sala_prensa").then(() => {
+        if (!cerrado) siguientePregunta();
+      });
+    }, 1600);
   }
 
   const sndBtn = document.getElementById("pdk-snd") as HTMLButtonElement;

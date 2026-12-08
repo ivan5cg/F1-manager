@@ -311,6 +311,12 @@
   justify-content: space-between;
   gap: 8px;
 }
+.pdk-dlg-luego {
+  flex: none;
+  font-size: 12px;
+  padding: 5px 10px;
+  opacity: .85;
+}
 .pdk-dlg-title {
   font-size: 15px;
   font-weight: 900;

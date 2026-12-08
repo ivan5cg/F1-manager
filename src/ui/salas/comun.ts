@@ -226,3 +226,20 @@ export function roundSheet(r: RoundResult, playerTeam: string, hitosOf?: SeasonS
     }
   });
 }
+
+// ------------------------------------------------------- guarda al lanzar una sesión (paddock · J1)
+// El paddock 3D la fija mientras hay gente que quiere hablar contigo: antes de lanzar o simular la sesión
+// pregunta y, si sigues, esos encuentros se pierden (se aplica su efecto de ignorarlos).
+let guardaSesion: ((lanzar: () => void) => void) | null = null;
+
+/** Fija (o quita, con null) la guarda que se consulta antes de lanzar o simular la siguiente sesión. */
+export function fijarGuardaSesion(fn: ((lanzar: () => void) => void) | null): void {
+  guardaSesion = fn;
+}
+
+/** Lanza la sesión pasando por la guarda del paddock, si la hay. */
+export function lanzarConGuarda(lanzar: () => void): void {
+  const g = guardaSesion;
+  if (g) g(lanzar);
+  else lanzar();
+}

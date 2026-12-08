@@ -2,7 +2,7 @@
 
 Este plan revisa **cómo se juega** en el paddock 3D. El recinto, los personajes, los interiores y los encuentros ya existen (`PLAN-PADDOCK-3D.md`, bloques 0 a 9 hechos). Aquí cambian el control, la cámara, la forma en que te llegan los encuentros y lo que se puede hacer allí.
 
-Estado: **decisiones cerradas** (8-12-2026). No hay código todavía; se empieza por J1.
+Estado: **decisiones cerradas** (8-12-2026). J1 hecho; lo siguiente es J3.
 
 ---
 
@@ -135,13 +135,22 @@ Todo con **efectos pequeños y acotados** (`LIMITES_EFECTO`) y determinista por 
 
 | Bloque | Tamaño | Contenido |
 |---|---|---|
-| **J1. Encuentros que te abordan y prensa** | M | Director de encuentros (cola, escalonado, insistir y perder), NPC que te busca, diálogo que se abre solo, rueda de prensa automática del jueves, aviso al lanzar la sesión con encuentros pendientes. Funciona también con la cámara actual. Tests de la parte pura |
+| **J1. Encuentros que te abordan y prensa** ✅ | M | Director de encuentros (cola, escalonado, insistir y perder), NPC que te busca, diálogo que se abre solo, rueda de prensa automática del jueves, aviso al lanzar la sesión con encuentros pendientes. Funciona también con la cámara actual. Tests de la parte pura |
 | **J2. Primera persona y controles** | M | Cámara en primera persona, joystick y arrastrar en vertical, punto de mira y botón [Usar], ajustes (cámara, sensibilidad, giro a saltos), ocultar el avatar, revisar los interiores |
 | **J3. Viaje rápido y barra** | P | Fundido a puertas y personas, «Ir allí» en la barra rápida, limpiar la barra superior |
 | **J4. Paddock compacto** | M | Nuevo `data/paddock.json`, tu equipo en el centro, rehacer rutinas y puntos de charla, medir tiempos de recorrido |
 | **J5. Charlar con tu gente y espiar** | M | Gente siempre disponible en tu garaje y hospitality; escuchar corrillos y fotografiar piezas con riesgo |
 | **J6. Mercado desde el paddock** | M | Tanteos que inicias tú, sitio de reunión, rumores |
 | **J7. Patrocinadores y VIP** | M | Invitados en tu hospitality con efectos de reputación, moral e información, sin dinero |
+
+### J1 · Hecho (8-12-2026)
+
+- `src/paddock/abordajes.ts`: director puro (cola por prioridad, uno a la vez, primera salida a los 3 s y huecos de 20 a 40 s según la semilla; te llama a 8 m, te para a 2,2 m, insiste 10 s y se va si estás a más de 6 m; un solo «Ahora no»). Tests en `tests/paddock-abordajes.test.ts`.
+- `personajes.ts`: el NPC del encuentro te persigue al trote (3,1 m/s) y se para delante. Al resolver un encuentro, los demás NPC conservan el suyo y ya no se recolocan.
+- `prueba.ts`: el diálogo se abre solo al pararte; «Ahora no» sustituye a la ✕ (los obligatorios no la tienen); el botón de arriba pasa a ser un contador «👋 N». Pausa mientras hay un menú abierto, estás en un interior o en la rueda de prensa.
+- Rueda de prensa del jueves: al entrar, la jefa de prensa te lleva a la sala y las preguntas salen solas; al terminar vuelves al paddock. Todavía no te sienta en la mesa.
+- Al lanzar o simular la sesión desde la barra o el garaje con gente esperando, se pregunta y, si sigues, se aplica su efecto de ignorarlos (`fijarGuardaSesion` en `salas/comun.ts`).
+- Para probarlo sin jugar: `?paddock=prueba&encuentros=1&momento=jueves` (o cualquier otro momento).
 
 **Orden recomendado**: J1 primero, porque arregla lo que más molesta hoy (perderse la prensa y los diálogos escondidos) y no depende de la cámara. Después J3 y J2, que juntos cambian la sensación de juego. J4 cuando estén J2 y J3, para ajustar distancias ya en primera persona. Después J5, J6 y J7.
 
