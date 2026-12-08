@@ -1,0 +1,181 @@
+{
+  "_nota": "Ficha visual estilizada de cada piloto (muñeco low-poly, sin parecido facial con personas reales): sexo, tono de piel, pelo, barba y complexión para que se reconozcan en el paddock. Los pilotos que no estén aquí (cantera, mercado, equipo propio) salen de un cálculo determinista por nombre.",
+  "pilotos": {
+    "George Russell": {
+      "complexion": "delgada",
+      "pelo": "corto",
+      "peloColor": "#6e4c2e",
+      "barba": false,
+      "gafas": "ninguna",
+      "piel": "#f2c9a5"
+    },
+    "Kimi Antonelli": {
+      "complexion": "delgada",
+      "pelo": "corto",
+      "peloColor": "#3d2a1d",
+      "barba": false,
+      "gafas": "ninguna",
+      "piel": "#e3b28b"
+    },
+    "Charles Leclerc": {
+      "complexion": "delgada",
+      "pelo": "corto",
+      "peloColor": "#3d2a1d",
+      "barba": false,
+      "gafas": "ninguna",
+      "piel": "#e3b28b"
+    },
+    "Lewis Hamilton": {
+      "complexion": "media",
+      "pelo": "corto",
+      "peloColor": "#1f1916",
+      "barba": true,
+      "gafas": "ninguna",
+      "piel": "#6f4a33"
+    },
+    "Max Verstappen": {
+      "complexion": "media",
+      "pelo": "corto",
+      "peloColor": "#6e4c2e",
+      "barba": false,
+      "gafas": "ninguna",
+      "piel": "#f2c9a5"
+    },
+    "Isack Hadjar": {
+      "complexion": "delgada",
+      "pelo": "corto",
+      "peloColor": "#1f1916",
+      "barba": false,
+      "gafas": "ninguna",
+      "piel": "#e3b28b"
+    },
+    "Lando Norris": {
+      "complexion": "delgada",
+      "pelo": "corto",
+      "peloColor": "#6e4c2e",
+      "barba": false,
+      "gafas": "ninguna",
+      "piel": "#f6d7bd"
+    },
+    "Oscar Piastri": {
+      "complexion": "delgada",
+      "pelo": "corto",
+      "peloColor": "#3d2a1d",
+      "barba": false,
+      "gafas": "ninguna",
+      "piel": "#f2c9a5"
+    },
+    "Liam Lawson": {
+      "complexion": "delgada",
+      "pelo": "corto",
+      "peloColor": "#b58b4c",
+      "barba": false,
+      "gafas": "ninguna",
+      "piel": "#f6d7bd"
+    },
+    "Arvid Lindblad": {
+      "complexion": "delgada",
+      "pelo": "corto",
+      "peloColor": "#3d2a1d",
+      "barba": false,
+      "gafas": "ninguna",
+      "piel": "#f2c9a5"
+    },
+    "Pierre Gasly": {
+      "complexion": "delgada",
+      "pelo": "corto",
+      "peloColor": "#1f1916",
+      "barba": false,
+      "gafas": "ninguna",
+      "piel": "#e3b28b"
+    },
+    "Franco Colapinto": {
+      "complexion": "delgada",
+      "pelo": "corto",
+      "peloColor": "#1f1916",
+      "barba": true,
+      "gafas": "ninguna",
+      "piel": "#e3b28b"
+    },
+    "Esteban Ocon": {
+      "complexion": "delgada",
+      "pelo": "corto",
+      "peloColor": "#3d2a1d",
+      "barba": false,
+      "gafas": "ninguna",
+      "piel": "#f2c9a5"
+    },
+    "Oliver Bearman": {
+      "complexion": "delgada",
+      "pelo": "corto",
+      "peloColor": "#3d2a1d",
+      "barba": false,
+      "gafas": "ninguna",
+      "piel": "#f6d7bd"
+    },
+    "Nico Hülkenberg": {
+      "complexion": "alta",
+      "pelo": "corto",
+      "peloColor": "#6e4c2e",
+      "barba": true,
+      "gafas": "ninguna",
+      "piel": "#f6d7bd"
+    },
+    "Gabriel Bortoleto": {
+      "complexion": "delgada",
+      "pelo": "corto",
+      "peloColor": "#1f1916",
+      "barba": false,
+      "gafas": "ninguna",
+      "piel": "#c99268"
+    },
+    "Carlos Sainz": {
+      "complexion": "media",
+      "pelo": "corto",
+      "peloColor": "#1f1916",
+      "barba": false,
+      "gafas": "ninguna",
+      "piel": "#e3b28b"
+    },
+    "Alexander Albon": {
+      "complexion": "delgada",
+      "pelo": "corto",
+      "peloColor": "#1f1916",
+      "barba": false,
+      "gafas": "ninguna",
+      "piel": "#c99268"
+    },
+    "Fernando Alonso": {
+      "complexion": "media",
+      "pelo": "corto",
+      "peloColor": "#4b4b52",
+      "barba": true,
+      "gafas": "ninguna",
+      "piel": "#e3b28b"
+    },
+    "Lance Stroll": {
+      "complexion": "media",
+      "pelo": "corto",
+      "peloColor": "#1f1916",
+      "barba": true,
+      "gafas": "ninguna",
+      "piel": "#f2c9a5"
+    },
+    "Sergio Pérez": {
+      "complexion": "media",
+      "pelo": "corto",
+      "peloColor": "#1f1916",
+      "barba": true,
+      "gafas": "ninguna",
+      "piel": "#c99268"
+    },
+    "Valtteri Bottas": {
+      "complexion": "media",
+      "pelo": "corto",
+      "peloColor": "#b58b4c",
+      "barba": true,
+      "gafas": "ninguna",
+      "piel": "#f6d7bd"
+    }
+  }
+}

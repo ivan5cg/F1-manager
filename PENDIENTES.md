@@ -31,6 +31,7 @@ La gama de 2027 está hecha con suposiciones, a falta de la homologación. Cuand
 ## Paddock · personajes nuevos con ropa (`PLAN-PERSONAJES.md`)
 
 P1 a P6 hechos: el paddock usa ya los personajes vestidos de los paquetes modulares de Quaternius (CC0).
+Pilotos y jefes reconocibles (8-12-2026): cada piloto tiene su ficha en `data/pilotos-aspecto.json` (`src/paddock/pilotos.ts`), siempre hombre y con el mono y la gorra de su equipo; los encuentros, el mercado, la presentación y la gala los sacan con su cara.
 - [ ] **Medir en el móvil** (q0, q1 y q2 con 40 personas), mirar la gala y el mercado, y decidir si hacen falta los retoques del plan (dedos, cabeza más redonda, LOD).
 
 ## Paddock · jugabilidad (`docs/archivo/PLAN-PADDOCK-JUGABILIDAD.md`, plan terminado)

@@ -13,6 +13,7 @@ import {
   GestorPersonajes,
   TODOS_LOS_ROLES,
   opcionesDeJefe,
+  type OpcionesPersonaje,
   type AnimacionPersonaje,
   type PersonajeInstancia,
   type RolPersonaje,
@@ -23,6 +24,7 @@ import {
   jefesDeParrilla,
   type JefeResuelto,
 } from "./jefes";
+import { opcionesDePiloto } from "./pilotos";
 import {
   crearJoystickVirtual,
   calcularDireccionMundo,
@@ -756,6 +758,15 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   let animMuestra: AnimacionPersonaje = "parado";
 
   let encuentrosActuales: Encuentro[] = opts.encuentros ?? [];
+  // Pilotos y jefes con nombre: salen con su aspecto y los colores de su equipo (no con los de un figurante cualquiera)
+  const aspectoDeEncuentro = (e: Encuentro): Partial<OpcionesPersonaje> | undefined => {
+    const eq = e.equipoId ? equipos.find((x) => x.id === e.equipoId) : undefined;
+    if (!eq) return undefined;
+    const c2 = eq.color2 ?? "#f4f4f4";
+    if (e.tipo === "mi_piloto" || e.tipo === "piloto_rival") return opcionesDePiloto(e.quien, eq.color, c2, { equipoId: eq.id });
+    if (e.tipo === "jefe_rival") return opcionesDeJefe(fichaVisualJefe(e.quien), eq.color, c2, { equipoId: eq.id });
+    return undefined;
+  };
   const asignarEncuentrosEscena = (lista: Encuentro[]) => {
     encuentrosActuales = lista;
     const pendientes = lista.filter((e) => e.resuelto === undefined);
@@ -765,6 +776,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
       pendientes.map((e, i) => ({
         id: e.id,
         rol: e.rolNpc,
+        aspecto: aspectoDeEncuentro(e),
         posSugerida: e.rolNpc === "vip" && hospPropia ? hospPropia : plano.puntosCharla[i % Math.max(1, plano.puntosCharla.length)],
       })),
     );
