@@ -30,8 +30,8 @@ La gama de 2027 está hecha con suposiciones, a falta de la homologación. Cuand
 
 ## Paddock · personajes nuevos con ropa (`PLAN-PERSONAJES.md`)
 
-- [ ] **Elegir estilo y pasar los ficheros**: semirrealista (*Ultimate Modular Men/Women Pack* de Quaternius, recomendado) o caricaturesco. Hay que subir los .zip en glTF y su licencia: desde la nube no se pueden descargar.
-- [ ] **P1 a P6**: revisar los paquetes, prueba lado a lado, preparar los modelos, ropa por oficio, animaciones y sustituirlos en el juego.
+P1 a P6 hechos: el paddock usa ya los personajes vestidos de los paquetes modulares de Quaternius (CC0).
+- [ ] **Medir en el móvil** (q0, q1 y q2 con 40 personas), mirar la gala y el mercado, y decidir si hacen falta los retoques del plan (dedos, cabeza más redonda, LOD).
 
 ## Paddock · jugabilidad (`docs/archivo/PLAN-PADDOCK-JUGABILIDAD.md`, plan terminado)
 
