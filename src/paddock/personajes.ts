@@ -170,8 +170,14 @@ export interface PersonajeInstancia {
   charlando?: boolean;
 }
 
+/** J2: velocidad del avatar andando (m/s) y corriendo con el joystick al borde. */
+export const VEL_AVATAR = 4.5;
+export const VEL_AVATAR_CORRER = 7;
+/** J2: a partir de esta intensidad del joystick, el avatar corre. */
+const UMBRAL_CORRER = 0.92;
+
 /** J1: distancia a la que el NPC que te busca se queda parado delante del avatar. */
-const DIST_PARADA_ABORDAJE = 1.6;
+const DIST_PARADA_ABORDAJE = 1.9;
 /** J1: velocidad del NPC que sale a buscarte (trote corto). */
 const VEL_ABORDAJE = 3.1;
 
@@ -625,6 +631,8 @@ export class GestorPersonajes {
   private marcasExtra: THREE.Group | null = null;
   private vivo = true;
   private movDirectoFrame = false;
+  /** J2: primera persona: se oculta la cabeza del avatar (encogiendo su hueso) para no verla desde dentro. */
+  private cabezaAvatarOculta = false;
 
   constructor(
     rejilla: RejillaNav,
@@ -931,7 +939,7 @@ export class GestorPersonajes {
       posY: 0,
       yaw: this.rng() * Math.PI * 2,
       camino: [],
-      velocidad: optsCompletas.esJugador ? 3.6 : 1.65 + this.rng() * 0.55,
+      velocidad: optsCompletas.esJugador ? VEL_AVATAR : 1.65 + this.rng() * 0.55,
       espera: optsCompletas.esJugador ? 0 : this.rng() * 2.2,
       estado: "parado",
       rutinaEstado: "quedarse",
@@ -1048,7 +1056,9 @@ export class GestorPersonajes {
     const nxDir = dirX / len;
     const nzDir = dirZ / len;
     const mag = Math.min(1, Math.max(0, intensidad));
-    const vel = p.velocidad * (0.45 + 0.65 * mag);
+    const vel = mag >= UMBRAL_CORRER
+      ? Math.max(p.velocidad, VEL_AVATAR_CORRER)
+      : p.velocidad * (0.4 + 0.6 * (mag / UMBRAL_CORRER));
     const paso = vel * Math.min(0.1, Math.max(0, dt));
 
     // Al usar control directo se cancela el camino A* previo
@@ -1296,6 +1306,40 @@ export class GestorPersonajes {
     if (!p || !p.fijo) return;
     p.animDestino = animacion;
     this.reproducirAnimacion(p, animacion, 1);
+  }
+
+  /** J2: si la cabeza del avatar está oculta (primera persona). */
+  cabezaOculta(): boolean {
+    return this.cabezaAvatarOculta;
+  }
+
+  /** J2: oculta (o vuelve a mostrar) la cabeza del avatar, con su pelo, gorra y gafas. */
+  fijarCabezaAvatarOculta(oculta: boolean) {
+    this.cabezaAvatarOculta = oculta;
+    this.aplicarCabezaOculta(this.avatar);
+  }
+
+  private cacheCabeza: { modelo: unknown; hueso: THREE.Object3D | null; anillo: THREE.Object3D | null } | null = null;
+
+  /** Encoge el hueso de la cabeza y oculta el anillo de los pies en primera persona (tras cada paso de animación). */
+  private aplicarCabezaOculta(p: PersonajeInstancia) {
+    if (!this.cacheCabeza || this.cacheCabeza.modelo !== p.modelo) {
+      this.cacheCabeza = {
+        modelo: p.modelo,
+        hueso: p.modelo.getObjectByName("DEF-head") ?? p.modelo.getObjectByName("cabeza") ?? null,
+        anillo: p.grupo.getObjectByName("anillo_jugador") ?? null,
+      };
+    }
+    const { hueso, anillo } = this.cacheCabeza;
+    if (hueso) hueso.scale.setScalar(this.cabezaAvatarOculta ? 0.001 : 1);
+    if (anillo) anillo.visible = !this.cabezaAvatarOculta;
+  }
+
+  /** J2: gira el cuerpo del avatar hacia `yaw` (en primera persona, hacia donde miras). */
+  orientarAvatar(yaw: number) {
+    const a = this.avatar;
+    a.yaw = yaw;
+    a.grupo.rotation.y = yaw;
   }
 
   /** J3: pone al avatar en `destino` al instante (viaje rápido), mirando hacia `mirarA` si se da. */
@@ -1618,6 +1662,7 @@ export class GestorPersonajes {
       p.acumDt += step;
       if (p.acumDt >= intervalo) {
         p.mixer.update(p.acumDt);
+        if (p.esJugador) this.aplicarCabezaOculta(p);
         p.acumDt = 0;
         animados++;
       }

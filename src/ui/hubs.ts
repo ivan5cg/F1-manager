@@ -386,6 +386,13 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
         semilla: st.seed,
         encuentros,
         dialogosUsados,
+        vistaInicial: loadPrefs().camaraPaddock ?? "primera",
+        sensibilidad: loadPrefs().sensibilidadPaddock ?? 1,
+        onCambioVista: (vista) => {
+          const pr = loadPrefs();
+          pr.camaraPaddock = vista;
+          savePrefs(pr);
+        },
         avisoInicial: faltaPrensa.aplicada
           ? `Faltaste a la rueda de prensa del jueves · Prensa ${faltaPrensa.deltaRep}`
           : undefined,

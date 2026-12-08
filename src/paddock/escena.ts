@@ -27,7 +27,16 @@ import {
   crearJoystickVirtual,
   calcularDireccionMundo,
   calcularCamaraAPie,
+  calcularCamaraPrimeraPersona,
+  adelanteDe,
+  elegirObjetivoMirada,
+  yawDeAzimut,
+  FOV_PRIMERA,
+  PITCH_MAX,
+  PITCH_MIN,
+  type CandidatoMirada,
   type ControlJoystick,
+  type VistaPaddock,
 } from "./modoApie";
 import {
   construirPlanoRecinto,
@@ -103,6 +112,10 @@ export interface OpcionesEscena {
   jefesPorEquipo?: Record<string, string>;
   /** Activar de inicio el modo a pie opcional estilo GTA (por defecto: false, cámara orbital Los Sims). */
   modoAPieInicial?: boolean;
+  /** J2: vista inicial (manda sobre modoAPieInicial si se da). */
+  vistaInicial?: VistaPaddock;
+  /** J2: sensibilidad al arrastrar para mirar (1 = normal). */
+  sensibilidad?: number;
   ordenConstructores?: string[];
   calidadInicial?: CalidadPaddock;
   cantidadInicial?: number;
@@ -131,6 +144,8 @@ export interface OpcionesEscena {
   onAviso?: (texto: string) => void;
   onAnuncioMegafonia?: (texto: string) => void;
   onCambioModoAPie?: (activo: boolean) => void;
+  /** J2: se llama al cambiar de vista (primera, tercera o desde arriba). */
+  onCambioVista?: (vista: VistaPaddock) => void;
   onCambioJefe?: (jefe: JefeResuelto) => void;
 }
 
@@ -147,6 +162,10 @@ export interface ControlEscena {
   fijarAnimacionMuestra(anim: AnimacionPersonaje): void;
   fijarModoAPie(on: boolean): void;
   estaEnModoAPie(): boolean;
+  /** J2: cambia la vista: primera persona, tercera persona o desde arriba. */
+  fijarVista(vista: VistaPaddock): void;
+  vistaActual(): VistaPaddock;
+  fijarSensibilidad(s: number): void;
   fijarJefeAvatar(nombre: string, color?: string, color2?: string): JefeResuelto;
   jefeActual(): JefeResuelto;
   fijarAmbiente(momento: MomentoFinDeSemana, lluvia: boolean, equipoGanador?: string, horaMin?: number): void;
@@ -217,6 +236,8 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
 
   // 2. Cámara orbital estilo Los Sims + cámara en tercera persona detrás del avatar (modo a pie opcional)
   const camera = new THREE.PerspectiveCamera(44, 1, 0.35, 680);
+  const FOV_NORMAL = 44;
+  const NEAR_NORMAL = 0.35;
   const camState = {
     objetivo: new THREE.Vector3(0, 0, 4),
     distancia: 26,
@@ -224,9 +245,26 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     inclinacion: 0.34,
     seguir: true,
   };
-  let modoAPie = !!opts.modoAPieInicial;
+  let modoAPie = opts.vistaInicial ? opts.vistaInicial !== "arriba" : !!opts.modoAPieInicial;
+  /** J2: con modoAPie, primera persona (true) o tercera (false). */
+  let primera = opts.vistaInicial === "primera";
+  let sensibilidad = Math.max(0.3, Math.min(3, opts.sensibilidad ?? 1));
+  const vistaDe = (): VistaPaddock => (!modoAPie ? "arriba" : primera ? "primera" : "tercera");
+  /** Ajusta campo de visión y plano cercano: en primera persona, amplio y muy cerca para verte el cuerpo. */
+  const aplicarProyeccion = () => {
+    const pp = modoAPie && primera;
+    const fov = pp ? FOV_PRIMERA : FOV_NORMAL;
+    const near = pp ? 0.06 : NEAR_NORMAL;
+    if (camera.fov !== fov || camera.near !== near) {
+      camera.fov = fov;
+      camera.near = near;
+      camera.updateProjectionMatrix();
+    }
+  };
   const camAPie = {
-    azimut: Math.PI, // detrás del avatar mirando hacia el paddock (-Z)
+    /** J2: cabeceo en primera persona (negativo, mirar abajo). */
+    pitch: -0.1,
+    azimut: 0, // mirando hacia la plaza y los garajes (-Z)
     inclinacion: 0.28,
     posActual: new THREE.Vector3(0, 2.8, 9.4),
     miraActual: new THREE.Vector3(0, 1.48, 4),
@@ -302,6 +340,15 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   };
 
   const actualizarCamara = (dt = 0.016) => {
+    if (modoAPie && primera) {
+      const av = (interiorActivo ? interiorActivo.personajes : personajes).avatar.pos;
+      const dest = calcularCamaraPrimeraPersona(av, camAPie.azimut, camAPie.pitch);
+      camera.position.set(dest.pos[0], dest.pos[1], dest.pos[2]);
+      camera.lookAt(dest.mira[0], dest.mira[1], dest.mira[2]);
+      camAPie.posActual.copy(camera.position);
+      camAPie.miraActual.set(dest.mira[0], dest.mira[1], dest.mira[2]);
+      return;
+    }
     if (modoAPie) {
       const av = (interiorActivo ? interiorActivo.personajes : personajes).avatar.pos;
       const dest = calcularCamaraAPie(
@@ -656,6 +703,13 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   const joystick: ControlJoystick = crearJoystickVirtual(joystickHost);
   joystick.fijarVisible(modoAPie);
 
+  // J2: punto de mira en el centro (solo en primera persona)
+  const miraEl = document.createElement("div");
+  miraEl.className = "pdk-mira";
+  miraEl.hidden = true;
+  miraEl.setAttribute("aria-hidden", "true");
+  contenedor.appendChild(miraEl);
+
   const actBtn = document.createElement("button");
   actBtn.type = "button";
   actBtn.className = "pdk-act-btn";
@@ -684,7 +738,9 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   let muestraJefes: PersonajeInstancia[] = [];
   let animMuestra: AnimacionPersonaje = "parado";
 
+  let encuentrosActuales: Encuentro[] = opts.encuentros ?? [];
   const asignarEncuentrosEscena = (lista: Encuentro[]) => {
+    encuentrosActuales = lista;
     const pendientes = lista.filter((e) => e.resuelto === undefined);
     personajes.asignarEncuentros(
       pendientes.map((e, i) => ({
@@ -912,6 +968,18 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     });
   };
 
+  /** J2: en las vistas a pie, gira la cámara hacia un punto (quien te aborda, el sitio al que llegas). */
+  const mirarHacia = (pt: Punto2D) => {
+    if (!modoAPie) return;
+    const av = personajes.avatar.pos;
+    const dx = pt.x - av.x;
+    const dz = pt.z - av.z;
+    if (Math.hypot(dx, dz) < 0.05) return;
+    camAPie.azimut = Math.atan2(-dx, -dz);
+    camAPie.pitch = -0.08;
+    camAPie.iniciada = false;
+  };
+
   // J3 · Viaje rápido con fundido corto (corte directo con reducedMotion). Te deja a 1,2 m del destino,
   // del lado por el que venías, mirándolo: así no apareces encima de una persona ni dentro de una puerta.
   let viajando = false;
@@ -924,6 +992,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     const llegada = personajes.transitable(cerca) ? cerca : destino;
     const hacer = () => {
       personajes.teletransportarAvatar(llegada, destino);
+      mirarHacia(destino);
       mostrarCamino([]);
       camState.seguir = true;
       camState.objetivo.set(llegada.x, 0, llegada.z);
@@ -1019,6 +1088,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   const ro = new ResizeObserver(redimensionar);
   ro.observe(contenedor);
   aplicarCalidad(calidad);
+  aplicarProyeccion();
   actualizarCamara();
 
   // 10. Interacción táctil y de ratón (estilo Los Sims)
@@ -1096,7 +1166,10 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
         tapCandidato = null;
       }
       if (!tapCandidato) {
-        if (modoAPie) {
+        if (modoAPie && primera) {
+          camAPie.azimut -= dx * 0.0055 * sensibilidad;
+          camAPie.pitch = Math.max(PITCH_MIN, Math.min(PITCH_MAX, camAPie.pitch - dy * 0.0042 * sensibilidad));
+        } else if (modoAPie) {
           camAPie.azimut -= dx * 0.0075;
           camAPie.inclinacion = Math.max(0.16, Math.min(0.68, camAPie.inclinacion + dy * 0.0045));
         } else if (e.buttons === 2 || e.shiftKey) {
@@ -1209,6 +1282,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     interaccion?.dispose();
     joystick.dispose();
     actBtn.remove();
+    miraEl.remove();
     sonido.dispose();
     entorno.dispose();
     for (const m of interioresCache.values()) m.dispose();
@@ -1254,6 +1328,8 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
         if (destinoGrupo.visible) mostrarCamino([]);
         puntoInteriorObjetivo = null;
       }
+      // J2: en primera persona el cuerpo mira siempre hacia donde miras (al bajar la vista ves tu frente).
+      if (primera && gestorActivo.avatar.camino.length === 0) gestorActivo.orientarAvatar(yawDeAzimut(camAPie.azimut));
     } else if (camState.seguir) {
       if (reducedMotion()) {
         camState.objetivo.x = gestorActivo.avatar.pos.x;
@@ -1265,6 +1341,9 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
       }
       clampObjetivo();
     }
+    const quiereCabezaOculta = modoAPie && primera;
+    if (gestorActivo.cabezaOculta() !== quiereCabezaOculta) gestorActivo.fijarCabezaAvatarOculta(quiereCabezaOculta);
+    if (miraEl.hidden === quiereCabezaOculta) miraEl.hidden = !quiereCabezaOculta;
     actualizarCamara(dt);
 
     // Botón contextual de acción cercana en modo a pie (puertas, objetos USO_ o garajes)
@@ -1272,35 +1351,55 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
       const av = gestorActivo.avatar.pos;
       let etiquetaAct: string | null = null;
       let fnAct: (() => void) | null = null;
+      // J2: lo que tienes delante (primera persona) o lo más cercano (tercera): puertas, objetos y personas.
+      const cands: (CandidatoMirada & { etiqueta: string; fn: () => void })[] = [];
       if (interiorActivo) {
-        let bestD = 2.6;
         for (const p of interiorActivo.puntos) {
-          const d = Math.hypot(av.x - p.umbral.x, av.z - p.umbral.z);
-          if (d < bestD) {
-            bestD = d;
-            etiquetaAct = `${p.icono} ${p.etiqueta}`;
-            fnAct = () => activarPuntoInterior(p);
-          }
+          cands.push({ pos: p.umbral, alcance: 2.6, etiqueta: `${p.icono} ${p.etiqueta}`, fn: () => activarPuntoInterior(p) });
         }
       } else {
-        let bestD = 3.6;
         for (const p of plano.puertas) {
-          const d = Math.hypot(av.x - p.umbral.x, av.z - p.umbral.z);
-          if (d < bestD) {
-            bestD = d;
-            if (p.sala) {
-              etiquetaAct = `🚪 ${p.etiqueta}`;
-              fnAct = () => {
+          if (p.sala) {
+            cands.push({
+              pos: p.umbral,
+              alcance: 3.6,
+              etiqueta: `🚪 ${p.etiqueta}`,
+              fn: () => {
                 const destInt = interiorDesdePuerta(p.ancla);
                 if (destInt) void entrarInterior(destInt, "paddock");
                 else opts.onAbrirPuerta?.(p);
-              };
-            } else if (p.esRival && p.equipoId && opts.onAsomarseGaraje) {
-              etiquetaAct = `👀 ${p.etiqueta}`;
-              fnAct = () => opts.onAsomarseGaraje?.(p.equipoId!, p.equipoNombre ?? p.etiqueta);
-            }
+              },
+            });
+          } else if (p.esRival && p.equipoId && opts.onAsomarseGaraje) {
+            cands.push({
+              pos: p.umbral,
+              alcance: 3.6,
+              etiqueta: `👀 ${p.etiqueta}`,
+              fn: () => opts.onAsomarseGaraje?.(p.equipoId!, p.equipoNombre ?? p.etiqueta),
+            });
           }
         }
+        if (opts.onAbrirEncuentro) {
+          for (const enc of encuentrosActuales) {
+            if (enc.resuelto !== undefined) continue;
+            const pos = personajes.posicionDeEncuentro(enc.id);
+            if (!pos) continue;
+            cands.push({
+              pos,
+              alcance: 4,
+              etiqueta: `${enc.icono} Hablar con ${enc.quien}`,
+              fn: () => {
+                personajes.iniciarCharlaEncuentro(enc.id);
+                opts.onAbrirEncuentro?.(enc);
+              },
+            });
+          }
+        }
+      }
+      const idx = elegirObjetivoMirada(cands, av, primera ? adelanteDe(camAPie.azimut) : undefined);
+      if (idx >= 0) {
+        etiquetaAct = cands[idx].etiqueta;
+        fnAct = cands[idx].fn;
       }
       if (etiquetaAct && fnAct) {
         accionCercana = fnAct;
@@ -1476,8 +1575,10 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
       if (on) {
         if (modoAPie) {
           modoAPie = false;
+          aplicarProyeccion();
           joystick.fijarVisible(false);
           opts.onCambioModoAPie?.(false);
+          opts.onCambioVista?.("arriba");
         }
         if (!muestraRoles.length) {
           muestraRoles = personajes.crearMuestraRoles(miEquipo.color, miEquipo.color2 ?? "#f4f4f4", { x: 0, z: -2 });
@@ -1505,8 +1606,10 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
       if (on) {
         if (modoAPie) {
           modoAPie = false;
+          aplicarProyeccion();
           joystick.fijarVisible(false);
           opts.onCambioModoAPie?.(false);
+          opts.onCambioVista?.("arriba");
         }
         if (!muestraJefes.length) {
           const lista = equipos.slice(0, 6).map((e) => {
@@ -1537,9 +1640,32 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
       animMuestra = anim;
       for (const m of muestraRoles) personajes.reproducirAnimacion(m, anim);
     },
+    fijarVista(vista) {
+      const antes = vistaDe();
+      if (antes === vista) return;
+      const nuevaPrimera = vista === "primera";
+      if (vista !== "arriba" && modoAPie) {
+        // Entre primera y tercera: solo cambia la cámara.
+        primera = nuevaPrimera;
+        camAPie.iniciada = false;
+        if (primera) camAPie.pitch = -0.1;
+        aplicarProyeccion();
+        opts.onCambioVista?.(vistaDe());
+        return;
+      }
+      primera = nuevaPrimera;
+      this.fijarModoAPie(vista !== "arriba");
+    },
+    vistaActual() {
+      return vistaDe();
+    },
+    fijarSensibilidad(v) {
+      sensibilidad = Math.max(0.3, Math.min(3, v));
+    },
     fijarModoAPie(on) {
       if (modoAPie === on) return;
       modoAPie = on;
+      aplicarProyeccion();
       joystick.fijarVisible(on);
       if (on) {
         if (modoMuestra) {
@@ -1551,6 +1677,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
         const av = (interiorActivo ? interiorActivo.personajes : personajes).avatar;
         camAPie.azimut = av.yaw + Math.PI;
         camAPie.inclinacion = interiorActivo ? 0.30 : 0.26;
+        camAPie.pitch = -0.1;
         camAPie.iniciada = false;
       } else {
         camState.seguir = true;
@@ -1558,6 +1685,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
         accionCercana = null;
       }
       opts.onCambioModoAPie?.(on);
+      opts.onCambioVista?.(vistaDe());
     },
     estaEnModoAPie() {
       return modoAPie;
@@ -1627,6 +1755,8 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     abordarConEncuentro(encId) {
       personajes.detenerAvatarHacia(encId);
       personajes.iniciarCharlaEncuentro(encId);
+      const pos = personajes.posicionDeEncuentro(encId);
+      if (pos) mirarHacia(pos);
     },
     aplazarEncuentro(encId) {
       personajes.terminarCharlaEncuentro(encId);

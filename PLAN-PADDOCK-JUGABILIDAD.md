@@ -2,7 +2,7 @@
 
 Este plan revisa **cómo se juega** en el paddock 3D. El recinto, los personajes, los interiores y los encuentros ya existen (`PLAN-PADDOCK-3D.md`, bloques 0 a 9 hechos). Aquí cambian el control, la cámara, la forma en que te llegan los encuentros y lo que se puede hacer allí.
 
-Estado: **decisiones cerradas** (8-12-2026). J1 y J3 hechos; lo siguiente es J2 (primera persona).
+Estado: **decisiones cerradas** (8-12-2026). J1, J2 y J3 hechos; lo siguiente es J4 (paddock compacto).
 
 ---
 
@@ -136,7 +136,7 @@ Todo con **efectos pequeños y acotados** (`LIMITES_EFECTO`) y determinista por 
 | Bloque | Tamaño | Contenido |
 |---|---|---|
 | **J1. Encuentros que te abordan y prensa** ✅ | M | Director de encuentros (cola, escalonado, insistir y perder), NPC que te busca, diálogo que se abre solo, rueda de prensa automática del jueves, aviso al lanzar la sesión con encuentros pendientes. Funciona también con la cámara actual. Tests de la parte pura |
-| **J2. Primera persona y controles** | M | Cámara en primera persona, joystick y arrastrar en vertical, punto de mira y botón [Usar], ajustes (cámara, sensibilidad, giro a saltos), ocultar el avatar, revisar los interiores |
+| **J2. Primera persona y controles** ✅ | M | Cámara en primera persona, joystick y arrastrar en vertical, punto de mira y botón [Usar], ajustes (cámara, sensibilidad, giro a saltos), ocultar el avatar, revisar los interiores |
 | **J3. Viaje rápido y barra** ✅ | P | Fundido a puertas y personas, «Ir allí» en la barra rápida, limpiar la barra superior |
 | **J4. Paddock compacto** | M | Nuevo `data/paddock.json`, tu equipo en el centro, rehacer rutinas y puntos de charla, medir tiempos de recorrido |
 | **J5. Charlar con tu gente y espiar** | M | Gente siempre disponible en tu garaje y hospitality; escuchar corrillos y fotografiar piezas con riesgo |
@@ -159,6 +159,16 @@ Todo con **efectos pequeños y acotados** (`LIMITES_EFECTO`) y determinista por 
 - Barra rápida plegada en el paddock: solo «Lanzar sesión» y la pestaña «☰ Menús» (con punto si algún menú tiene aviso). Al elegir un menú se vuelve a plegar; desplegada, «▾ Plegar» la recoge sin elegir.
 - Barra superior: «Roles» y «FPS» solo salen en la prueba técnica, no en la partida. «🚶» y «◎» se quedan hasta J2.
 - Queda fuera: el «Ir allí» dentro de la barra (los rótulos ya hacen de viaje rápido).
+
+### J2 · Hecho (8-12-2026)
+
+- Primera persona por defecto en la partida (`Prefs.camaraPaddock`, ajustable en la sala «Salida»). El botón de la vista arriba pasa por 👁 primera → 🚶 tercera → 🗺 desde arriba, y se guarda la elegida.
+- Cámara (`modoApie.ts`, `calcularCamaraPrimeraPersona`): ojos a 1,64 m y 14 cm por delante del cuerpo, campo de visión vertical de 76° y plano cercano de 6 cm. Se empieza mirando a la plaza y los garajes.
+- Tu cuerpo: se encoge el hueso de la cabeza (con pelo, gorra y gafas) y se oculta el anillo de los pies; el cuerpo gira hacia donde miras. Al mirar abajo se ven el pecho, las manos y los zapatos.
+- Control: joystick para andar a 4,5 m/s, y al borde se corre a 7 m/s; arrastrar para mirar (cabeceo de −75° a +34°), con sensibilidad ajustable en «Salida» (0,5 a 2).
+- Punto de mira en el centro y botón de usar a la derecha: elige lo que tienes delante (cono de 40°; a menos de 1,2 m vale cualquiera) entre puertas, objetos de los interiores, garajes rivales y personas que quieren hablar contigo («Hablar con…»). En tercera persona, lo más cercano.
+- Quien te aborda y el sitio al que llegas con el viaje rápido: la cámara se gira hacia ellos.
+- Queda pendiente: el giro a saltos de 30° contra el mareo (solo si hace falta al probarlo en el móvil).
 
 **Orden recomendado**: J1 primero, porque arregla lo que más molesta hoy (perderse la prensa y los diálogos escondidos) y no depende de la cámara. Después J3 y J2, que juntos cambian la sensación de juego. J4 cuando estén J2 y J3, para ajustar distancias ya en primera persona. Después J5, J6 y J7.
 

@@ -11,6 +11,7 @@ import type { AnimacionPersonaje } from "./personajes";
 import type { PuertaMundo } from "./mundo";
 import type { AvisoSala3D } from "./interaccion";
 import type { MomentoFinDeSemana } from "./agenda";
+import type { VistaPaddock } from "./modoApie";
 import {
   abordajeActivo,
   abordarYa,
@@ -29,6 +30,12 @@ export interface OpcionesPruebaPaddock {
   equipoPropio?: { jefe?: string } | null;
   jefesPorEquipo?: Record<string, string>;
   modoAPieInicial?: boolean;
+  /** J2: vista inicial (primera persona, tercera o desde arriba). */
+  vistaInicial?: VistaPaddock;
+  /** J2: sensibilidad al arrastrar para mirar. */
+  sensibilidad?: number;
+  /** J2: el jugador ha cambiado de vista con el botón (para guardarla). */
+  onCambioVista?: (vista: VistaPaddock) => void;
   muestraJefesInicial?: boolean;
   interiorInicial?: import("./interiores").InteriorId;
   ordenConstructores?: string[];
@@ -90,7 +97,7 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
       <button id="pdk-back">← 2D</button>
       <div class="pdk-title" id="pdk-title">${esc(opts.titulo ?? "Paddock 3D · Prueba técnica")}</div>
       <button id="pdk-enc-btn" hidden title="Gente que quiere hablar contigo: toca para atender a la siguiente"></button>
-      <button id="pdk-apie" title="Alternar modo a pie opcional (cámara detrás del avatar y joystick)">🚶</button>
+      <button id="pdk-apie" title="Cambiar de vista: primera persona, tercera persona o desde arriba">👁</button>
       <button id="pdk-snd" title="Activar o silenciar el ambiente y la megafonía del circuito">🔊</button>
       <button id="pdk-roles"${modoJuego ? " hidden" : ""} title="Muestra de los 9 roles y animaciones">Roles</button>
       <button id="pdk-center" title="Centrar en tu avatar">◎</button>
@@ -439,8 +446,19 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
 
   const calidadInicial: CalidadPaddock = opts.calidadInicial ?? 2;
   const apieBtn = document.getElementById("pdk-apie") as HTMLButtonElement;
+  /** El botón muestra la vista actual; al tocarlo pasa a la siguiente. */
+  function pintarBtnVista(vista: VistaPaddock) {
+    apieBtn.textContent = ICONO_VISTA[vista];
+    apieBtn.title = `${NOMBRE_VISTA[vista]} · Toca para cambiar de vista`;
+    apieBtn.classList.toggle("on", vista !== "arriba");
+  }
+  const ICONO_VISTA: Record<VistaPaddock, string> = { primera: "👁", tercera: "🚶", arriba: "🗺" };
+  const NOMBRE_VISTA: Record<VistaPaddock, string> = { primera: "Primera persona", tercera: "Tercera persona", arriba: "Vista desde arriba" };
+  const SIGUIENTE_VISTA: Record<VistaPaddock, VistaPaddock> = { primera: "tercera", tercera: "arriba", arriba: "primera" };
   const actualizarHint = (enInterior: boolean, aPie: boolean) => {
-    if (aPie) {
+    if (aPie && ctrl?.vistaActual() === "primera") {
+      hintTxtEl.textContent = "Joystick para andar (al borde, corres) · Arrastra para mirar · Mira algo y pulsa el botón";
+    } else if (aPie) {
       hintTxtEl.textContent = enInterior
         ? "Modo a pie · Joystick o WASD para caminar · Arrastra para girar · Botón inferior para usar"
         : "Modo a pie · Joystick o WASD para caminar · Arrastra para girar la cámara";
@@ -460,6 +478,8 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
     equipoPropio: opts.equipoPropio,
     jefesPorEquipo: opts.jefesPorEquipo,
     modoAPieInicial: opts.modoAPieInicial,
+    vistaInicial: opts.vistaInicial,
+    sensibilidad: opts.sensibilidad,
     ordenConstructores: opts.ordenConstructores,
     calidadInicial,
     cantidadInicial: opts.cantidadInicial ?? (calidadInicial === 0 ? 12 : calidadInicial === 1 ? 25 : 40),
@@ -498,8 +518,11 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
       }
     },
     onCambioModoAPie: (activo) => {
-      apieBtn.classList.toggle("on", activo);
       actualizarHint(!!ctrl?.interiorActual(), activo);
+    },
+    onCambioVista: (vista) => {
+      pintarBtnVista(vista);
+      actualizarHint(!!ctrl?.interiorActual(), vista !== "arriba");
     },
     onCambioEscena: (interiorId, tituloInt) => {
       const aPie = ctrl?.estaEnModoAPie() ?? false;
@@ -528,11 +551,14 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
 
   document.getElementById("pdk-center")!.onclick = () => ctrl?.centrarAvatar();
 
-  apieBtn.classList.toggle("on", !!opts.modoAPieInicial);
-  if (opts.modoAPieInicial) actualizarHint(false, true);
+  pintarBtnVista(ctrl.vistaActual());
+  actualizarHint(false, ctrl.vistaActual() !== "arriba");
   apieBtn.onclick = () => {
     if (!ctrl) return;
-    ctrl.fijarModoAPie(!ctrl.estaEnModoAPie());
+    const sig = SIGUIENTE_VISTA[ctrl.vistaActual()];
+    ctrl.fijarVista(sig);
+    mostrarAviso(NOMBRE_VISTA[sig]);
+    opts.onCambioVista?.(sig);
   };
 
   if (opts.muestraJefesInicial) {

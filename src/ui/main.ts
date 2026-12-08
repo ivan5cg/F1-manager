@@ -398,6 +398,7 @@ void claimTab().then(initStore).then(() => {
     const eqParam = params.get("equipo");
     const jefeParam = params.get("jefe") ?? undefined;
     const modoAPie = params.get("modo") === "apie";
+    const vistaPrueba = params.get("modo") === "primera" ? "primera" as const : params.get("modo") === "tercera" ? "tercera" as const : undefined;
     const muestraJefes = params.get("muestra") === "jefes";
     const interiorParam = params.get("interior") as
       | "garaje" | "hospitality_baja" | "hospitality_terraza" | "oficina_tecnica" | "sala_prensa" | "direccion_carrera"
@@ -423,6 +424,7 @@ void claimTab().then(initStore).then(() => {
         jefeJugador: jefeParam,
         equipoPropio: season?.equipo,
         modoAPieInicial: modoAPie,
+        vistaInicial: vistaPrueba,
         muestraJefesInicial: muestraJefes,
         interiorInicial: interiorParam ?? undefined,
         titulo: `Paddock 3D · ${gpCorto}`,

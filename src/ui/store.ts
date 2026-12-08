@@ -271,6 +271,10 @@ export interface Prefs {
   calendario?: "corta" | "completa";
   /** Vista del fin de semana: paddock 3D o salas en 2D (por defecto, «3d»). */
   paddock?: "3d" | "2d";
+  /** Cámara del paddock 3D: primera persona (por defecto), tercera persona o desde arriba. */
+  camaraPaddock?: "primera" | "tercera" | "arriba";
+  /** Sensibilidad al arrastrar para mirar en el paddock (0,5 a 2; por defecto, 1). */
+  sensibilidadPaddock?: number;
   /** Modo escenario: las mejores estrellas (0 a 3) de cada escenario jugado. */
   escenarios?: Record<string, number>;
 }
@@ -312,6 +316,8 @@ export function loadPrefs(): Prefs {
       if (o.sinRecordatorio === true) p.sinRecordatorio = true;
       if (o.calendario === "completa" || o.calendario === "corta") p.calendario = o.calendario;
       if (o.paddock === "3d" || o.paddock === "2d") p.paddock = o.paddock;
+      if (o.camaraPaddock === "primera" || o.camaraPaddock === "tercera" || o.camaraPaddock === "arriba") p.camaraPaddock = o.camaraPaddock;
+      if (typeof o.sensibilidadPaddock === "number" && o.sensibilidadPaddock >= 0.5 && o.sensibilidadPaddock <= 2) p.sensibilidadPaddock = o.sensibilidadPaddock;
       if (o.escenarios && typeof o.escenarios === "object") p.escenarios = Object.fromEntries(Object.entries(o.escenarios).filter(([, v]) => typeof v === "number"));
       if (o.sonido && typeof o.sonido === "object") {
         const so = o.sonido as Partial<SoundPrefs>;
