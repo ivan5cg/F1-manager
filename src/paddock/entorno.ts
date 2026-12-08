@@ -196,29 +196,29 @@ export function calcularLuzSolar(
     solInt = conFocosCircuito ? 0.58 : 0.42;
     hemiCielo = 0x2d426c;
     hemiSuelo = 0x161922;
-    hemiInt = conFocosCircuito ? 0.44 : 0.34;
+    hemiInt = conFocosCircuito ? 0.38 : 0.28;
     exposicion = conFocosCircuito ? 1.06 : 0.94;
   } else if (fase === "tarde") {
     const kTarde = clamp01((m - 17 * 60) / (2.25 * 60));
     zenitBase = mixHex(0x2d5894, 0x262138, kTarde);
     horizBase = mixHex(0xd48a54, 0xb85232, kTarde);
-    solColor = mixHex(0xffe0b2, 0xff9a52, kTarde);
-    solInt = 1.65 - 0.55 * kTarde;
-    hemiCielo = mixHex(0xe8d5c0, 0x9b7268, kTarde);
-    hemiSuelo = 0x3a3234;
-    hemiInt = 0.85 - 0.22 * kTarde;
-    exposicion = 1.04;
+    solColor = mixHex(0xffd296, 0xff8a3d, kTarde);
+    solInt = 2.1 - 0.55 * kTarde;
+    hemiCielo = mixHex(0xb4c4dc, 0x735f78, kTarde);
+    hemiSuelo = 0x2b2428;
+    hemiInt = 0.52 - 0.14 * kTarde;
+    exposicion = 1.06;
   } else {
-    // Día (7:00 a 17:00): mañana más fresca, mediodía neutro
+    // Día (7:00 a 17:00): sol cálido lateral con contraste nítido y hemisférica contenida
     const kMed = clamp01(1 - Math.abs(m - 13 * 60) / (6 * 60));
     zenitBase = mixHex(0x3a6fa8, 0x2962a6, kMed);
     horizBase = mixHex(0xa8c8e4, 0x8bb8e0, kMed);
-    solColor = mixHex(0xfff1dc, 0xfffaf0, kMed);
-    solInt = 1.55 + 0.3 * kMed;
-    hemiCielo = 0xdceeff;
-    hemiSuelo = 0x424448;
-    hemiInt = 0.95;
-    exposicion = 1.05;
+    solColor = mixHex(0xffe6c2, 0xfff3de, kMed);
+    solInt = 2.05 + 0.35 * kMed;
+    hemiCielo = 0xc2dcf8;
+    hemiSuelo = 0x2b2e36;
+    hemiInt = 0.56;
+    exposicion = 1.04;
   }
 
   // Mezcla con cielo nublado / lluvioso
@@ -234,7 +234,7 @@ export function calcularLuzSolar(
     hemiInt *= 1 - 0.16 * gloom;
   }
 
-  // Posición solar según la hora local (de este a oeste)
+  // Posición solar según la hora local (de este a oeste), más rasante para proyectar sombras con volumen
   let solPos: [number, number, number];
   if (esNoche) {
     solPos = [-45, 78, 52];
@@ -243,7 +243,7 @@ export function calcularLuzSolar(
     const elev = Math.max(0.2, Math.sin(fracDia * Math.PI));
     const az = (fracDia - 0.5) * Math.PI * 0.85;
     const dist = 110;
-    const y = Math.max(24, elev * dist * 0.82);
+    const y = Math.max(22, elev * dist * 0.56);
     const r = Math.sqrt(Math.max(1, dist * dist - y * y));
     solPos = [Math.sin(az) * r, y, Math.cos(az) * r * 0.72];
   }
@@ -329,24 +329,24 @@ export function perfilBiomaPaddock(circuitoId?: string): PerfilBiomaPaddock {
   };
 }
 
-/** Genera posiciones deterministas de charcos en las zonas abiertas del paddock (plaza, paseo y pit lane). */
+/** Genera posiciones deterministas de charcos en las zonas abiertas del pasillo compacto. */
 export function posicionesCharcos(semilla: number, cantidad: number): PosicionCharco[] {
   const rnd = rngMulberry(semilla ^ 0x5a3c91d);
   const out: PosicionCharco[] = [];
-  // Zonas abiertas: paseo principal (z: -26..-14), plaza central (x: -28..28, z: -14..12), entrada sur (x: -4..4, z: 16..46)
+  // Zonas abiertas: franja norte junto a garajes (z: -21..-13), centro del pasillo (z: -13..-4) y callejón trasero (z: 15..19)
   for (let i = 0; i < cantidad; i++) {
     let x: number;
     let z: number;
     const zona = i % 3;
     if (zona === 0) {
-      x = (rnd() * 2 - 1) * 86;
-      z = -24 + rnd() * 11;
+      x = (rnd() * 2 - 1) * 84;
+      z = -21 + rnd() * 8;
     } else if (zona === 1) {
-      x = (rnd() * 2 - 1) * 28;
-      z = -12 + rnd() * 22;
+      x = (rnd() * 2 - 1) * 44;
+      z = -13 + rnd() * 9;
     } else {
-      x = (rnd() * 2 - 1) * 70;
-      z = 12 + rnd() * 6;
+      x = (rnd() * 2 - 1) * 68;
+      z = 15 + rnd() * 4;
     }
     const base = 0.85 + rnd() * 1.45;
     out.push({
@@ -420,82 +420,150 @@ function hexCss(n: number): string {
   return `#${(n & 0xffffff).toString(16).padStart(6, "0")}`;
 }
 
-/** Genera la textura del suelo interior del paddock teñida según el circuito y el bioma. */
+/** Genera la textura tileable de asfalto oscuro del paddock teñida según circuito y bioma. */
 export function crearTexturaSueloPaddock(
   perfil: PerfilBiomaPaddock,
   ancho = 250,
   fondo = 120,
 ): THREE.CanvasTexture {
   const cv = document.createElement("canvas");
-  cv.width = 1024;
+  cv.width = 512;
   cv.height = 512;
   const g = cv.getContext("2d")!;
 
-  // Asfalto base oscurecido desde asphaltColor del circuito
-  const baseAsf = mixHex(perfil.asfaltoColor, 0x1b1e24, 0.42);
+  const baseAsf = mixHex(perfil.asfaltoColor, 0x161920, 0.56);
   g.fillStyle = hexCss(baseAsf);
   g.fillRect(0, 0, cv.width, cv.height);
 
-  // Grano sutil del asfalto (y polvo arenoso en biomas secos/desierto)
-  g.fillStyle = perfil.bioma === "desierto" || perfil.bioma === "dunas"
-    ? "rgba(218,195,152,0.06)"
-    : "rgba(255,255,255,0.028)";
-  for (let i = 0; i < 4200; i++) {
+  // Variación orgánica de parcheado de asfalto (tileable)
+  for (let i = 0; i < 24; i++) {
+    const px = (i * 197) % cv.width;
+    const py = (i * 313) % cv.height;
+    const r = 28 + (i % 5) * 14;
+    const claro = i % 2 === 0;
+    const grad = g.createRadialGradient(px, py, 2, px, py, r);
+    grad.addColorStop(0, claro ? "rgba(255,255,255,0.025)" : "rgba(0,0,0,0.05)");
+    grad.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = grad;
+    g.beginPath();
+    g.arc(px, py, r, 0, Math.PI * 2);
+    g.fill();
+  }
+
+  // Grano fino de árido del asfalto + polvo sutil en biomas secos/desierto
+  const esSeco = perfil.bioma === "desierto" || perfil.bioma === "dunas";
+  for (let i = 0; i < 6500; i++) {
     const x = (i * 7919) % cv.width;
     const y = (i * 104729) % cv.height;
-    g.fillRect(x, y, 2, 2);
-  }
-
-  const toX = (wx: number) => ((wx + ancho / 2) / ancho) * cv.width;
-  const toY = (wz: number) => ((wz + fondo / 2) / fondo) * cv.height;
-
-  // Franja de borde natural del bioma junto al perímetro
-  g.strokeStyle = hexCss(perfil.terrenoColor);
-  g.lineWidth = 14;
-  g.strokeRect(4, 4, cv.width - 8, cv.height - 8);
-
-  // Zona de pit lane al norte (z < -48)
-  g.fillStyle = hexCss(mixHex(baseAsf, 0x101318, 0.32));
-  g.fillRect(0, 0, cv.width, toY(-48));
-  g.strokeStyle = "rgba(255,255,255,0.48)";
-  g.lineWidth = 3;
-  g.beginPath();
-  g.moveTo(0, toY(-51));
-  g.lineTo(cv.width, toY(-51));
-  g.stroke();
-
-  // Paseo principal frente a garajes y plaza central
-  const paseoCol = mixHex(perfil.plazaColor, baseAsf, 0.35);
-  g.fillStyle = hexCss(paseoCol);
-  g.fillRect(toX(-105), toY(-29), toX(105) - toX(-105), toY(18) - toY(-29));
-
-  // Plaza central destacada con tono del bioma
-  g.fillStyle = hexCss(perfil.plazaColor);
-  g.fillRect(toX(-32), toY(-18), toX(32) - toX(-32), toY(14) - toY(-18));
-  g.strokeStyle = "rgba(255,255,255,0.16)";
-  g.lineWidth = 2;
-  g.strokeRect(toX(-32), toY(-18), toX(32) - toX(-32), toY(14) - toY(-18));
-
-  // Paso de peatones de entrada desde los torniquetes (sur)
-  g.fillStyle = hexCss(mixHex(perfil.plazaColor, 0x626a76, 0.25));
-  g.fillRect(toX(-5), toY(14), toX(5) - toX(-5), toY(54) - toY(14));
-
-  // Cuadrícula muy suave cada 10 m
-  g.strokeStyle = "rgba(255,255,255,0.032)";
-  g.lineWidth = 1;
-  for (let x = -120; x <= 120; x += 10) {
-    const px = toX(x);
-    g.beginPath(); g.moveTo(px, 0); g.lineTo(px, cv.height); g.stroke();
-  }
-  for (let z = -50; z <= 50; z += 10) {
-    const py = toY(z);
-    g.beginPath(); g.moveTo(0, py); g.lineTo(cv.width, py); g.stroke();
+    if (i % 3 === 0) g.fillStyle = "rgba(0,0,0,0.12)";
+    else if (esSeco && i % 5 === 0) g.fillStyle = "rgba(218,195,152,0.08)";
+    else g.fillStyle = "rgba(255,255,255,0.04)";
+    g.fillRect(x, y, i % 4 === 0 ? 2 : 1, i % 4 === 0 ? 2 : 1);
   }
 
   const tex = new THREE.CanvasTexture(cv);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(Math.max(1, Math.round(ancho / 8)), Math.max(1, Math.round(fondo / 8)));
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
   return tex;
+}
+
+/** Genera el roughnessMap tileable del asfalto (variación sutil de rugosidad seco/húmedo). */
+export function crearRoughnessSueloPaddock(ancho = 250, fondo = 120): THREE.CanvasTexture {
+  const cv = document.createElement("canvas");
+  cv.width = 256;
+  cv.height = 256;
+  const g = cv.getContext("2d")!;
+  g.fillStyle = "#e6e6e6";
+  g.fillRect(0, 0, 256, 256);
+
+  for (let i = 0; i < 2200; i++) {
+    const x = (i * 4999) % 256;
+    const y = (i * 8191) % 256;
+    const v = 210 + (i % 46);
+    g.fillStyle = `rgb(${v},${v},${v})`;
+    g.fillRect(x, y, 2, 2);
+  }
+
+  const tex = new THREE.CanvasTexture(cv);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(Math.max(1, Math.round(ancho / 8)), Math.max(1, Math.round(fondo / 8)));
+  return tex;
+}
+
+/** Crea las líneas viales del paddock (amarillas y blancas) en 2 InstancedMesh sobre el suelo. */
+export function crearMarcasVialesPaddock(): { grupo: THREE.Group; dispose: () => void } {
+  const grupo = new THREE.Group();
+  grupo.name = "paddock_marcas_viales";
+
+  const geo = new THREE.PlaneGeometry(1, 1);
+  geo.rotateX(-Math.PI / 2);
+
+  const amarillas: [number, number, number, number][] = [
+    [0, -21.2, 124, 0.22], // franja junto a los garajes
+    [0, -2.4, 214, 0.22], // franja junto a las tarimas de hospitalities/prensa
+  ];
+  const blancas: [number, number, number, number][] = [
+    [0, -48, 240, 0.28], // línea del pit lane al norte
+  ];
+
+  // Línea discontinua central del pasillo
+  for (let x = -96; x <= 96; x += 7) {
+    blancas.push([x, -11.8, 3.2, 0.14]);
+  }
+  // Línea discontinua peatonal junto a las hospitalities
+  for (let x = -102; x <= 102; x += 4.5) {
+    blancas.push([x, -3.1, 2.2, 0.12]);
+  }
+  // Pasos de peatones frente a tu plaza (x = 0) y en el acceso sur
+  for (let i = -2; i <= 2; i++) {
+    blancas.push([i * 1.1, -18.5, 0.5, 2.4]);
+    blancas.push([i * 1.1, 36.5, 0.5, 2.4]);
+  }
+
+  const mkMat = (color: number) =>
+    new THREE.MeshStandardMaterial({
+      color,
+      roughness: 0.78,
+      metalness: 0.04,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
+
+  const matAm = mkMat(0xe4b82c);
+  const matBl = mkMat(0xdde2eb);
+
+  const poblar = (lista: [number, number, number, number][], mat: THREE.Material, nombre: string) => {
+    const inst = new THREE.InstancedMesh(geo, mat, lista.length);
+    inst.name = nombre;
+    inst.receiveShadow = true;
+    const dummy = new THREE.Object3D();
+    lista.forEach(([x, z, w, d], i) => {
+      dummy.position.set(x, 0.02, z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(w, 1, d);
+      dummy.updateMatrix();
+      inst.setMatrixAt(i, dummy.matrix);
+    });
+    inst.instanceMatrix.needsUpdate = true;
+    grupo.add(inst);
+  };
+
+  poblar(amarillas, matAm, "marcas_amarillas");
+  poblar(blancas, matBl, "marcas_blancas");
+
+  return {
+    grupo,
+    dispose() {
+      geo.dispose();
+      matAm.dispose();
+      matBl.dispose();
+    },
+  };
 }
 
 /** Aplica el encendido nocturno de materiales `LUZ` y `CRISTAL` sobre un objeto/recinto sin mutar plantillas compartidas. */

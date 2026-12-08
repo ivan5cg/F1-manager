@@ -30,6 +30,7 @@ import {
   calcularDireccionMundo,
   calcularCamaraAPie,
   calcularCamaraPrimeraPersona,
+  calcularEncuadreEncuentro,
   adelanteDe,
   elegirObjetivoMirada,
   yawDeAzimut,
@@ -59,6 +60,8 @@ import {
 } from "./interiores";
 import {
   crearEntornoPaddock,
+  crearMarcasVialesPaddock,
+  crearRoughnessSueloPaddock,
   crearTexturaSueloPaddock,
   derivarTiempoPaddock,
   horaMinPorDefecto,
@@ -193,6 +196,8 @@ export interface ControlEscena {
   aplazarEncuentro(encId: string): void;
   /** J1: el encuentro se ha atendido o perdido: el NPC vuelve a su rutina. */
   soltarEncuentro(encId: string): void;
+  /** Enfoca la cámara en un plano medio 3/4 sobre el encuentro activo (o vuelve a la cámara normal con null). */
+  enfocarEncuentro(encId: string | null): void;
   refrescarAvisos(): void;
   alCerrarSala(): void;
   estado(): { calidad: CalidadPaddock; cantidad: number; seguir: boolean; avatar: Punto2D; interior: InteriorId | null; modoAPie: boolean; jefe: string; camara?: number[]; limites?: { minX: number; maxX: number; minZ: number; maxZ: number } | null };
@@ -260,15 +265,23 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   const vistaDe = (): VistaPaddock => (!modoAPie ? "arriba" : primera ? "primera" : "tercera");
   /** Ajusta campo de visión y plano cercano: en primera persona, amplio y muy cerca para verte el cuerpo. */
   const aplicarProyeccion = () => {
-    const pp = modoAPie && primera;
-    const fov = pp ? FOV_PRIMERA : FOV_NORMAL;
-    const near = pp ? 0.06 : NEAR_NORMAL;
+    const pp = !camEncuentro && modoAPie && primera;
+    const fov = camEncuentro ? 40 : pp ? FOV_PRIMERA : FOV_NORMAL;
+    const near = camEncuentro ? 0.2 : pp ? 0.06 : NEAR_NORMAL;
     if (camera.fov !== fov || camera.near !== near) {
       camera.fov = fov;
       camera.near = near;
       camera.updateProjectionMatrix();
     }
   };
+  let camEncuentro: {
+    encId: string;
+    posDest: THREE.Vector3;
+    miraDest: THREE.Vector3;
+    posActual: THREE.Vector3;
+    miraActual: THREE.Vector3;
+    iniciada: boolean;
+  } | null = null;
   const camAPie = {
     /** J2: cabeceo en primera persona (negativo, mirar abajo). */
     pitch: -0.1,
@@ -348,6 +361,26 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   };
 
   const actualizarCamara = (dt = 0.016) => {
+    if (camEncuentro) {
+      if (!camEncuentro.iniciada) {
+        camEncuentro.posActual.copy(camera.position);
+        const dirActual = new THREE.Vector3();
+        camera.getWorldDirection(dirActual);
+        camEncuentro.miraActual.copy(camera.position).addScaledVector(dirActual, 3);
+        camEncuentro.iniciada = true;
+      }
+      if (reducedMotion()) {
+        camEncuentro.posActual.copy(camEncuentro.posDest);
+        camEncuentro.miraActual.copy(camEncuentro.miraDest);
+      } else {
+        const k = 1 - Math.exp(-dt * 8);
+        camEncuentro.posActual.lerp(camEncuentro.posDest, k);
+        camEncuentro.miraActual.lerp(camEncuentro.miraDest, k);
+      }
+      camera.position.copy(camEncuentro.posActual);
+      camera.lookAt(camEncuentro.miraActual);
+      return;
+    }
     if (modoAPie && primera) {
       const av = (interiorActivo ? interiorActivo.personajes : personajes).avatar.pos;
       const dest = calcularCamaraPrimeraPersona(av, camAPie.azimut, camAPie.pitch);
@@ -436,7 +469,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   sol.position.set(55, 82, 48);
   sol.shadow.camera.near = 10;
   sol.shadow.camera.far = 260;
-  const sLim = 95;
+  const sLim = 52;
   sol.shadow.camera.left = -sLim;
   sol.shadow.camera.right = sLim;
   sol.shadow.camera.top = sLim;
@@ -464,7 +497,10 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
         const prev = envRT;
         envRT = pmrem.fromEquirectangular(tex);
         envFaseCargada = fase;
-        if (calidad >= 1) scene.environment = envRT.texture;
+        if (calidad >= 1) {
+          scene.environment = envRT.texture;
+          scene.environmentIntensity = 0.52;
+        }
         if (interiorActivo && calidad >= 1) interiorActivo.aplicarCalidad(calidad, envRT.texture);
         prev?.dispose();
         tex.dispose();
@@ -478,13 +514,22 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   // 4. Suelo 250 × 120 m teñido según circuito/bioma y borde del recinto
   const perfilBioma = perfilBiomaPaddock(circuitoId);
   const texSuelo = crearTexturaSueloPaddock(perfilBioma, RECINTO_ANCHO, RECINTO_FONDO);
+  const texRoughness = crearRoughnessSueloPaddock(RECINTO_ANCHO, RECINTO_FONDO);
   const sueloGeo = new THREE.PlaneGeometry(RECINTO_ANCHO, RECINTO_FONDO);
-  const sueloMat = new THREE.MeshStandardMaterial({ map: texSuelo, roughness: 0.92, metalness: 0.04 });
+  const sueloMat = new THREE.MeshStandardMaterial({
+    map: texSuelo,
+    roughnessMap: texRoughness,
+    roughness: 0.92,
+    metalness: 0.04,
+  });
   const suelo = new THREE.Mesh(sueloGeo, sueloMat);
   suelo.rotation.x = -Math.PI / 2;
   suelo.receiveShadow = true;
   suelo.name = "paddock_suelo";
   scene.add(suelo);
+
+  const marcasViales = crearMarcasVialesPaddock();
+  scene.add(marcasViales.grupo);
 
   // Perímetro discreto en 1 solo InstancedMesh (1 draw call para los 4 muros) con textura sutil de hormigón/panelado
   let texMuro: THREE.CanvasTexture | null = null;
@@ -583,6 +628,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   bloquearCaja(rejilla, RECINTO_ANCHO / 2 - 2, -RECINTO_FONDO / 2, RECINTO_ANCHO / 2, RECINTO_FONDO / 2, 0);
 
   const plano = construirPlanoRecinto(equipos, equipoJugador, opts.ordenConstructores);
+  camState.objetivo.set(plano.avatarInicio.x, 0, plano.avatarInicio.z);
   bloquearRecintoEnRejilla(rejilla, plano);
   // Precalcular AABBs de edificios altos para colisión de cámara orbital y modo a pie
   for (const item of plano.colocaciones) {
@@ -869,6 +915,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
 
   const entrarInterior = async (id: InteriorId, desde: "paddock" | InteriorId = "paddock") => {
     if (!vivo || enTransicion) return;
+    if (camEncuentro) enfocarEncuentro(null);
     enTransicion = true;
     puntoInteriorObjetivo = null;
     mostrarCamino([]);
@@ -1011,6 +1058,44 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     camAPie.azimut = Math.atan2(-dx, -dz);
     camAPie.pitch = -0.08;
     camAPie.iniciada = false;
+  };
+
+  /** Enfoca la cámara en un plano medio 3/4 sobre un encuentro activo o devuelve el control normal. */
+  const enfocarEncuentro = (encId: string | null) => {
+    if (!encId || interiorActivo) {
+      if (!camEncuentro) return;
+      camEncuentro = null;
+      aplicarProyeccion();
+      if (opts.capaRotulos) opts.capaRotulos.style.visibility = "";
+      joystick.fijarVisible(modoAPie);
+      if (modoAPie) camAPie.iniciada = false;
+      return;
+    }
+    const npcPos = personajes.posicionDeEncuentro(encId);
+    if (!npcPos) {
+      enfocarEncuentro(null);
+      return;
+    }
+    const avPos = personajes.avatar.pos;
+    const { pos, mira } = calcularEncuadreEncuentro(avPos, npcPos);
+    const [rx, ry, rz] = cajasColisionCam.length
+      ? recortarCamaraContraEdificios(mira[0], mira[1], mira[2], pos[0], pos[1], pos[2])
+      : pos;
+    camEncuentro = {
+      encId,
+      posDest: new THREE.Vector3(rx, ry, rz),
+      miraDest: new THREE.Vector3(mira[0], mira[1], mira[2]),
+      posActual: camera.position.clone(),
+      miraActual: new THREE.Vector3(mira[0], mira[1], mira[2]),
+      iniciada: false,
+    };
+    punteros.clear();
+    tapCandidato = null;
+    if (opts.capaRotulos) opts.capaRotulos.style.visibility = "hidden";
+    joystick.fijarVisible(false);
+    actBtn.hidden = true;
+    miraEl.hidden = true;
+    aplicarProyeccion();
   };
 
   // J3 · Viaje rápido con fundido corto (corte directo con reducedMotion). Te deja a 1,2 m del destino,
@@ -1173,6 +1258,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
 
   const onPointerDown = (e: PointerEvent) => {
     sonido.desbloquear();
+    if (camEncuentro) return;
     dom.setPointerCapture?.(e.pointerId);
     punteros.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (punteros.size === 1) {
@@ -1188,6 +1274,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   };
 
   const onPointerMove = (e: PointerEvent) => {
+    if (camEncuentro) return;
     const prev = punteros.get(e.pointerId);
     if (!prev) return;
     const dx = e.clientX - prev.x;
@@ -1236,6 +1323,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
 
   const onPointerUp = (e: PointerEvent) => {
     punteros.delete(e.pointerId);
+    if (camEncuentro) return;
     if (tapCandidato && tapCandidato.id === e.pointerId && tapCandidato.boton === 0 && performance.now() - tapCandidato.t0 < 380) {
       const rect = dom.getBoundingClientRect();
       ndc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
@@ -1280,6 +1368,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
 
   const onWheel = (e: WheelEvent) => {
     e.preventDefault();
+    if (camEncuentro) return;
     const k = e.deltaY > 0 ? 1.1 : 0.91;
     camState.distancia = clampDistancia(camState.distancia * k);
   };
@@ -1313,12 +1402,15 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     dom.removeEventListener("pointercancel", onPointerUp);
     dom.removeEventListener("wheel", onWheel);
     dom.removeEventListener("contextmenu", onContext);
+    if (opts.capaRotulos) opts.capaRotulos.style.visibility = "";
+    camEncuentro = null;
     interaccion?.dispose();
     joystick.dispose();
     actBtn.remove();
     miraEl.remove();
     sonido.dispose();
     entorno.dispose();
+    marcasViales.dispose();
     for (const m of interioresCache.values()) m.dispose();
     interioresCache.clear();
     capaInteriorPins?.remove();
@@ -1328,6 +1420,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     sueloGeo.dispose();
     sueloMat.dispose();
     texSuelo.dispose();
+    texRoughness.dispose();
     texMuro?.dispose();
     muroGeo.dispose();
     muroMat.dispose();
@@ -1354,7 +1447,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
 
     // Control directo del modo a pie (estilo GTA) respetando la rejilla A* exterior y el NAV interior
     const gestorActivo = interiorActivo ? interiorActivo.personajes : personajes;
-    if (modoAPie && !modoMuestra) {
+    if (modoAPie && !modoMuestra && !camEncuentro) {
       const entrada = joystick.leer();
       if (entrada.magnitud >= 0.05) {
         const dir = calcularDireccionMundo(entrada, camAPie.azimut);
@@ -1364,7 +1457,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
       }
       // J2: en primera persona el cuerpo mira siempre hacia donde miras (al bajar la vista ves tu frente).
       if (primera && gestorActivo.avatar.camino.length === 0) gestorActivo.orientarAvatar(yawDeAzimut(camAPie.azimut));
-    } else if (camState.seguir) {
+    } else if (!camEncuentro && camState.seguir) {
       if (reducedMotion()) {
         camState.objetivo.x = gestorActivo.avatar.pos.x;
         camState.objetivo.z = gestorActivo.avatar.pos.z;
@@ -1375,13 +1468,13 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
       }
       clampObjetivo();
     }
-    const quiereCabezaOculta = modoAPie && primera;
+    const quiereCabezaOculta = modoAPie && primera && !camEncuentro;
     if (gestorActivo.cabezaOculta() !== quiereCabezaOculta) gestorActivo.fijarCabezaAvatarOculta(quiereCabezaOculta);
     if (miraEl.hidden === quiereCabezaOculta) miraEl.hidden = !quiereCabezaOculta;
     actualizarCamara(dt);
 
     // Botón contextual de acción cercana en modo a pie (puertas, objetos USO_ o garajes)
-    if (modoAPie && !modoMuestra && !enTransicion) {
+    if (modoAPie && !modoMuestra && !enTransicion && !camEncuentro) {
       const av = gestorActivo.avatar.pos;
       let etiquetaAct: string | null = null;
       let fnAct: (() => void) | null = null;
@@ -1520,17 +1613,22 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
         }
       }
     } else {
-      // Centrar el volumen de sombras cerca de la cámara con texel-snapping para evitar shadow shimmering
+      // Centrar el volumen de sombras cerca del jugador/encuentro con texel-snapping para evitar shadow shimmering
+      const focoSombras = camEncuentro
+        ? { x: camEncuentro.miraDest.x, z: camEncuentro.miraDest.z }
+        : modoAPie
+          ? gestorActivo.avatar.pos
+          : camState.objetivo;
       if (sol.castShadow) {
         const [sx, sy, sz] = entorno.luz.solPos;
         const mapSize = sol.shadow.mapSize.width || 1024;
         const texel = (2 * sLim) / mapSize;
-        const snapX = Math.round(camState.objetivo.x / texel) * texel;
-        const snapZ = Math.round(camState.objetivo.z / texel) * texel;
+        const snapX = Math.round(focoSombras.x / texel) * texel;
+        const snapZ = Math.round(focoSombras.z / texel) * texel;
         sol.target.position.set(snapX, 0, snapZ);
         sol.position.set(snapX + sx, sy, snapZ + sz);
       }
-      entorno.actualizar(dt, camState.objetivo, now);
+      entorno.actualizar(dt, focoSombras, now);
       personajes.actualizar(dt, camera, frustum, modoMuestra);
       interaccion?.actualizar(camera, personajes.avatar.pos, contenedor.clientWidth, contenedor.clientHeight);
     }
@@ -1827,6 +1925,9 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     },
     soltarEncuentro(encId) {
       personajes.soltarEncuentro(encId);
+    },
+    enfocarEncuentro(encId) {
+      enfocarEncuentro(encId);
     },
     fijarEncuentros(lista) {
       asignarEncuentrosEscena(lista);

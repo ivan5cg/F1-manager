@@ -91,6 +91,26 @@ export interface OpcionesPruebaPaddock {
   onAsomarseGaraje?: (equipoId: string, equipoNombre: string) => string;
 }
 
+/** Etiqueta de categoría y acento visual para la tarjeta de encuentro según el interlocutor. */
+function categoriaEncuentro(enc: Encuentro): { texto: string; tono: string } {
+  if (enc.tipo === "prensa_jueves" || enc.rolNpc === "periodista") {
+    return { texto: "Sala de prensa · Encuentro", tono: "prensa" };
+  }
+  if (enc.rolNpc === "piloto") return { texto: "Piloto · Encuentro", tono: "piloto" };
+  if (enc.rolNpc === "jefe") return { texto: "Jefe rival · Encuentro", tono: "rival" };
+  if (enc.rolNpc === "fia") return { texto: "Dirección · FIA", tono: "fia" };
+  if (enc.rolNpc === "vip") return { texto: "Invitado VIP · Encuentro", tono: "vip" };
+  return { texto: "Ingeniería · Encuentro", tono: "tecnico" };
+}
+
+/** Clasifica una pista táctica para darle color de píldora en los botones de respuesta. */
+function clasePistaDialogo(pista: string): string {
+  if (/moral|ánimo|confianza|vestuario/i.test(pista)) return "verde";
+  if (/reglaje|setup|técnic|datos|coche|ritmo/i.test(pista)) return "azul";
+  if (/sanción|riesgo|tensión|enfado|penaliz|denuncia/i.test(pista)) return "rojo";
+  return "ambar";
+}
+
 /** Abre la vista 3D del paddock (carga Three.js bajo demanda) y devuelve una función para cerrarla. */
 export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<() => void> {
   const root = document.getElementById("app")!;
@@ -108,7 +128,7 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
     <div class="pdk-pins" id="pdk-pins"></div>
     <div class="pdk-top">
       <button id="pdk-back">← 2D</button>
-      <div class="pdk-title" id="pdk-title">${esc(opts.titulo ?? "Paddock 3D · Prueba técnica")}</div>
+      <div class="pdk-title" id="pdk-title"></div>
       <button id="pdk-enc-btn" hidden title="Gente que quiere hablar contigo: toca para atender a la siguiente"></button>
       <button id="pdk-apie" title="Cambiar de vista: primera persona, tercera persona o desde arriba">👁</button>
       <button id="pdk-snd" title="Activar o silenciar el ambiente y la megafonía del circuito">🔊</button>
@@ -177,9 +197,14 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
   };
 
   const tituloBase = opts.titulo ?? "Paddock 3D · Prueba técnica";
+  const subtituloBase = opts.sesionSiguiente ? `Paddock 3D · Próx: ${opts.sesionSiguiente}` : "Paddock 3D";
   const backBtn = document.getElementById("pdk-back") as HTMLButtonElement;
   const titleEl = document.getElementById("pdk-title")!;
   const hintTxtEl = document.getElementById("pdk-hint-txt")!;
+  const pintarTitulo = (principal: string, sub?: string) => {
+    titleEl.innerHTML = `<span class="pdk-title-main">${esc(principal)}</span>${sub ? `<span class="pdk-title-sub">${esc(sub)}</span>` : ""}`;
+  };
+  pintarTitulo(tituloBase, subtituloBase);
 
   const accionVolver = () => {
     if (ctrl?.interiorActual()) {
@@ -330,14 +355,17 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
     const enDirector = faseDe(director, enc.id) !== undefined;
     if (enDirector) abordarYa(director, enc.id);
     dlgAbiertoId = enc.id;
+    ctrl?.enfocarEncuentro(enc.id);
     const dlg = resolverDialogo(enc, dialogosUsados);
+    const cat = categoriaEncuentro(enc);
     dlgWrap.hidden = false;
     dlgWrap.innerHTML = `
-      <div class="pdk-dlg">
+      <div class="pdk-dlg pdk-dlg-enc">
         <div class="pdk-dlg-hd">
           <div>
+            <div class="pdk-dlg-tag ${cat.tono}">${esc(cat.texto)}${enc.obligatorio ? " · Obligatoria" : ""}</div>
             <div class="pdk-dlg-title">${esc(dlg.titulo)}</div>
-            <div class="pdk-dlg-sub">${esc(dlg.subtitulo)}${enc.obligatorio ? " · Obligatoria" : ""}</div>
+            <div class="pdk-dlg-sub">${esc(dlg.subtitulo)}</div>
           </div>
           ${enc.obligatorio ? "" : `<button type="button" id="pdk-dlg-x" class="pdk-dlg-luego">Ahora no</button>`}
         </div>
@@ -345,14 +373,15 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
         <div class="pdk-dlg-opts">
           ${dlg.opciones.map((o, i) => `
             <button type="button" class="pdk-dlg-opt" data-opt="${i}">
-              <span>${esc(o.texto)}</span>
-              ${o.pista ? `<small>${esc(o.pista)}</small>` : ""}
+              <span class="opt-txt">${esc(o.texto)}</span>
+              ${o.pista ? `<small class="pdk-pill ${clasePistaDialogo(o.pista)}">${esc(o.pista)}</small>` : ""}
             </button>`).join("")}
           <button type="button" class="pdk-dlg-opt ign" data-opt="-1">${esc(dlg.textoIgnorar)}</button>
         </div>
       </div>`;
 
     const cerrarDlg = () => {
+      ctrl?.enfocarEncuentro(null);
       dlgWrap.hidden = true;
       dlgWrap.innerHTML = "";
       dlgAbiertoId = null;
@@ -632,12 +661,12 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
     onCambioEscena: (interiorId, tituloInt) => {
       const aPie = ctrl?.estaEnModoAPie() ?? false;
       if (interiorId && tituloInt) {
-        titleEl.textContent = tituloInt;
+        pintarTitulo(tituloInt, tituloBase);
         backBtn.textContent = "← Paddock";
         actualizarHint(true, aPie);
         rolesBtn.hidden = true;
       } else {
-        titleEl.textContent = tituloBase;
+        pintarTitulo(tituloBase, subtituloBase);
         backBtn.textContent = "← 2D";
         actualizarHint(false, aPie);
         rolesBtn.hidden = modoJuego;
@@ -670,7 +699,7 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
 
   if (opts.muestraJefesInicial) {
     ctrl.fijarModoMuestraJefes(true);
-    titleEl.textContent = "Jefes de equipo · Fichas visuales";
+    pintarTitulo("Jefes de equipo", "Fichas visuales");
     hintTxtEl.textContent = "Complexión, pelo, gafas y ropa estilizados · Cada jefe con su ficha visual";
   } else if (opts.interiorInicial) {
     void ctrl.entrarInterior(opts.interiorInicial);

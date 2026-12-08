@@ -303,18 +303,24 @@ export function construirPlanoRecinto(
     });
   }
 
-  // 5. Mobiliario repetitivo (bancos, farolas, maceteros, banderolas) -> se instancian automáticamente
+  // 5. Mobiliario repetitivo (bancos, farolas, maceteros, banderolas, carros, torres, terrazas, cámaras) -> se instancian automáticamente
+  const xCentroPrimerGaraje = xIni + gCfg.anchoExtremo + gCfg.anchoModulo / 2;
   for (const grupoMob of paddockJson.mobiliario) {
     grupoMob.instancias.forEach((inst, i) => {
       const eqBand = grupoMob.clave === "exterior/banderola" ? ordenados[i % ordenados.length] : null;
+      const eqCarro =
+        grupoMob.clave === "muebles/carro_neumaticos"
+          ? ordenGarajes[Math.min(nGar - 1, Math.max(0, Math.round((inst.x - xCentroPrimerGaraje) / gCfg.anchoModulo)))]
+          : null;
+      const eq = eqBand ?? eqCarro;
       colocaciones.push({
         id: `${grupoMob.clave.replace("/", "_")}_${i}`,
         clave: grupoMob.clave,
         x: inst.x,
         z: inst.z,
         rotY: inst.rotY,
-        color: eqBand?.color,
-        color2: eqBand?.color2,
+        color: eq?.color,
+        color2: eq?.color2,
         cajaFallback: grupoMob.caja as Caja3D,
       });
     });
@@ -351,10 +357,23 @@ export function ordenarConJugadorEnMedio(ordenados: EquipoMundo[], jugador: Equi
   return fila;
 }
 
+/** Carritos de servicio aparcados en el pasillo del paddock (renderizados en 3 InstancedMesh). */
+export const CARRITOS_PADDOCK: readonly { x: number; z: number; rotY: number }[] = [
+  { x: -26, z: -4.5, rotY: 0.18 },
+  { x: 15.2, z: -5.2, rotY: -0.22 },
+  { x: 48, z: -17.5, rotY: 1.52 },
+  { x: -48, z: -17.5, rotY: -1.48 },
+];
+
+const CAJA_CARRITO: Caja3D = [[-1.15, 0, -0.68], [1.15, 1.75, 0.68]];
+
 /** Bloquea todas las huellas de edificios y mobiliario del plano en la rejilla A*. */
 export function bloquearRecintoEnRejilla(rejilla: RejillaNav, plano: PlanoRecinto) {
   for (const item of plano.colocaciones) {
     bloquearPieza(rejilla, item.x, item.z, item.cajaFallback, item.rotY, 0.6);
+  }
+  for (const cart of CARRITOS_PADDOCK) {
+    bloquearPieza(rejilla, cart.x, cart.z, CAJA_CARRITO, cart.rotY, 0.55);
   }
 }
 
@@ -597,22 +616,52 @@ function crearTexturaPaneladoFachada(): THREE.CanvasTexture | null {
   return tex;
 }
 
-/** Construye señalética ligera (tótems direccionales del paddock) y arbustos redondeados para maceteros. */
+/** Textura procedural de listones de madera para las tarimas frontales de hospitalities y prensa. */
+function crearTexturaTarimaMadera(): THREE.CanvasTexture | null {
+  if (typeof document === "undefined") return null;
+  const cv = document.createElement("canvas");
+  cv.width = 128;
+  cv.height = 128;
+  const ctx = cv.getContext("2d");
+  if (!ctx) return null;
+  ctx.fillStyle = "#6e4e35";
+  ctx.fillRect(0, 0, 128, 128);
+  for (let y = 0; y < 128; y += 16) {
+    ctx.fillStyle = (y / 16) % 2 === 0 ? "#7a583d" : "#684830";
+    ctx.fillRect(0, y, 128, 14);
+    ctx.fillStyle = "rgba(25, 14, 8, 0.55)";
+    ctx.fillRect(0, y + 14, 128, 2);
+  }
+  for (let i = 0; i < 320; i++) {
+    const px = (i * 53) % 128;
+    const py = (i * 29) % 128;
+    ctx.fillStyle = i % 2 ? "rgba(255,235,205,0.05)" : "rgba(0,0,0,0.06)";
+    ctx.fillRect(px, py, 12, 1);
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(6, 2);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** Construye señalética ligera, arbustos, tarimas de madera, cajas de herramientas y carritos de servicio. */
 function construirDetallesPlaza(
   maceteros: { x: number; z: number }[],
+  tarimas: { x: number; z: number; ancho: number; fondo: number }[],
   sombras: boolean,
 ): THREE.Group {
   const g = new THREE.Group();
   g.name = "plaza_detalles";
   const dummy = new THREE.Object3D();
 
-  // 1. Tótems de señalética F1 en puntos clave de la explanada (2 draw calls: cuerpo + franja luminosa)
+  // 1. Tótems de señalética F1 en el pasillo compacto (2 draw calls: cuerpo + franja luminosa)
   const totems: [number, number, number][] = [
-    [-28, 1.5, 0],
-    [28, 1.5, 0],
-    [-12, -15, 0.35], // a un lado: en el eje (x = 0) tapaba tu garaje desde el centro de la plaza
-    [-68, 4, 0.25],
-    [68, 4, -0.25],
+    [-15, -3.2, 0.25],
+    [15, -3.2, -0.25],
+    [-50, -12, 0.3],
+    [50, -12, -0.3],
   ];
   const totGeo = new THREE.BoxGeometry(0.9, 2.85, 0.24);
   totGeo.translate(0, 1.425, 0);
@@ -674,6 +723,86 @@ function construirDetallesPlaza(
     if (copaInst.instanceColor) copaInst.instanceColor.needsUpdate = true;
     g.add(copaInst);
   }
+
+  // 3. Tarimas de madera frente a hospitalities y sala de prensa (1 draw call)
+  if (tarimas.length) {
+    const tarGeo = new THREE.BoxGeometry(1, 0.08, 1);
+    const texTar = crearTexturaTarimaMadera();
+    const tarMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: texTar,
+      roughness: 0.82,
+      metalness: 0.04,
+    });
+    const tarInst = new THREE.InstancedMesh(tarGeo, tarMat, tarimas.length);
+    tarInst.receiveShadow = true;
+    tarimas.forEach((t, i) => {
+      dummy.position.set(t.x, 0.04, t.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(t.ancho, 1, t.fondo);
+      dummy.updateMatrix();
+      tarInst.setMatrixAt(i, dummy.matrix);
+    });
+    tarInst.instanceMatrix.needsUpdate = true;
+    g.add(tarInst);
+  }
+
+  // 4. Cajas de herramientas rodantes pegadas a los pilares de garajes (1 draw call)
+  const cajasX = [-44.2, -34.2, -24.2, -14.2, -4.2, 14.2, 24.2, 44.2];
+  const cajaGeo = new THREE.BoxGeometry(0.95, 0.86, 0.54);
+  cajaGeo.translate(0, 0.43, 0);
+  const cajaMat = new THREE.MeshStandardMaterial({ color: 0x252b35, roughness: 0.5, metalness: 0.45 });
+  const cajaInst = new THREE.InstancedMesh(cajaGeo, cajaMat, cajasX.length);
+  cajaInst.castShadow = sombras;
+  cajaInst.receiveShadow = true;
+  cajasX.forEach((cx, i) => {
+    dummy.position.set(cx, 0, -24.3);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    cajaInst.setMatrixAt(i, dummy.matrix);
+  });
+  cajaInst.instanceMatrix.needsUpdate = true;
+  g.add(cajaInst);
+
+  // 5. Carritos de servicio / golf carts low-poly en bordes despejados del pasillo (3 draw calls)
+  if (CARRITOS_PADDOCK.length) {
+    const chasisGeo = new THREE.BoxGeometry(2.05, 0.34, 1.15);
+    chasisGeo.translate(0, 0.28, 0);
+    const chasisMat = new THREE.MeshStandardMaterial({ color: 0x1a1e26, roughness: 0.78, metalness: 0.2 });
+    const chasisInst = new THREE.InstancedMesh(chasisGeo, chasisMat, CARRITOS_PADDOCK.length);
+    chasisInst.castShadow = sombras;
+    chasisInst.receiveShadow = true;
+
+    const cuerpoGeo = new THREE.BoxGeometry(1.78, 0.56, 1.06);
+    cuerpoGeo.translate(0, 0.62, 0);
+    const cuerpoMat = new THREE.MeshStandardMaterial({ color: 0xedf1f6, roughness: 0.42, metalness: 0.12 });
+    const cuerpoInst = new THREE.InstancedMesh(cuerpoGeo, cuerpoMat, CARRITOS_PADDOCK.length);
+    cuerpoInst.castShadow = sombras;
+    cuerpoInst.receiveShadow = true;
+
+    const techoGeo = new THREE.BoxGeometry(1.52, 0.1, 1.08);
+    techoGeo.translate(-0.08, 1.66, 0);
+    const techoMat = new THREE.MeshStandardMaterial({ color: 0xc8d0dc, roughness: 0.52, metalness: 0.18 });
+    const techoInst = new THREE.InstancedMesh(techoGeo, techoMat, CARRITOS_PADDOCK.length);
+    techoInst.castShadow = sombras;
+    techoInst.receiveShadow = true;
+
+    CARRITOS_PADDOCK.forEach((c, i) => {
+      dummy.position.set(c.x, 0, c.z);
+      dummy.rotation.set(0, c.rotY, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      chasisInst.setMatrixAt(i, dummy.matrix);
+      cuerpoInst.setMatrixAt(i, dummy.matrix);
+      techoInst.setMatrixAt(i, dummy.matrix);
+    });
+    chasisInst.instanceMatrix.needsUpdate = true;
+    cuerpoInst.instanceMatrix.needsUpdate = true;
+    techoInst.instanceMatrix.needsUpdate = true;
+    g.add(chasisInst, cuerpoInst, techoInst);
+  }
+
   return g;
 }
 
@@ -924,11 +1053,19 @@ export async function montarRecinto3D(
   const rotulos = cajaRotulo ? construirRotulosGaraje(rotulosGaraje, cajaRotulo) : null;
   if (rotulos) grupo.add(rotulos);
 
-  // Añadir señalética de la explanada y arbustos suaves sobre maceteros
+  // Añadir señalética de la explanada, tarimas, herramientas, carritos y arbustos suaves sobre maceteros
   const posMaceteros = plano.colocaciones
     .filter((c) => c.clave === "exterior/macetero")
     .map((c) => posAjustadas.get(c.id) ?? { x: c.x, z: c.z });
-  const gPlaza = construirDetallesPlaza(posMaceteros, sombras);
+  const tarimas = plano.colocaciones
+    .filter((c) => c.clave.startsWith("exterior/hospitality_") || c.clave === "exterior/sala_prensa")
+    .map((c) => {
+      const [lo, hi] = c.cajaFallback;
+      const ancho = Math.max(4, hi[0] - lo[0] - 0.8);
+      const frenteZ = c.z - hi[2];
+      return { x: c.x, z: frenteZ - 1.35, ancho, fondo: 2.9 };
+    });
+  const gPlaza = construirDetallesPlaza(posMaceteros, tarimas, sombras);
   grupo.add(gPlaza);
 
   // Añadir halos de las puertas interactivas (1 draw call para todas las puertas)
@@ -963,6 +1100,7 @@ export async function montarRecinto3D(
       gPlaza.traverse((o: any) => {
         if (o.isMesh || o.isInstancedMesh) {
           o.geometry?.dispose();
+          o.material?.map?.dispose();
           o.material?.dispose();
         }
       });

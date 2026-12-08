@@ -8,6 +8,7 @@ import {
   adelanteDe,
   calcularCamaraPrimeraPersona,
   calcularDireccionMundo,
+  calcularEncuadreEncuentro,
   elegirObjetivoMirada,
   yawDeAzimut,
 } from "../src/paddock/modoApie";
@@ -64,5 +65,18 @@ describe("Paddock · J2 · primera persona", () => {
     const lado = Math.tan(ANGULO_MIRADA + 0.1) * 3;
     assert.equal(elegirObjetivoMirada([{ pos: { x: lado, z: -3 }, alcance: 6 }], origen, adelante), -1);
     assert.equal(elegirObjetivoMirada([{ pos: { x: 0, z: 1 }, alcance: 4 }], origen, adelante), 0);
+  });
+
+  it("calcularEncuadreEncuentro: plano medio 3/4 sesgado hacia el interlocutor y estable si coinciden", () => {
+    const enc = calcularEncuadreEncuentro({ x: 0, z: 0 }, { x: 0, z: -2 });
+    // Con NPC al norte (-Z), fx = 0, fz = -1 -> rx = 1, rz = 0; mx = 0, mz = -1.36
+    assert.ok(cerca(enc.mira[0], 0) && cerca(enc.mira[1], 1.04) && cerca(enc.mira[2], -1.36));
+    assert.ok(enc.pos[0] > 0.5, "cámara desplazada lateralmente en 3/4");
+    assert.ok(enc.pos[2] > enc.mira[2], "cámara detrás del plano medio respecto al NPC");
+    assert.ok(cerca(enc.pos[1], 1.58));
+
+    const coinciden = calcularEncuadreEncuentro({ x: 4, z: -3 }, { x: 4, z: -3 });
+    assert.ok(Number.isFinite(coinciden.pos[0]) && Number.isFinite(coinciden.pos[2]));
+    assert.ok(cerca(coinciden.mira[0], 4) && cerca(coinciden.mira[2], -3));
   });
 });

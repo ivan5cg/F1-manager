@@ -120,15 +120,15 @@ export function extraerZonas(plano: PlanoRecinto): MapaZonasPaddock {
     return f ? { x: f.x, z: f.z } : fallback;
   };
 
-  const prensa = poi("frente_prensa", { x: -80, z: -4 });
-  const direccion = poi("frente_direccion", { x: -72, z: -26 });
-  const quiosco = poi("frente_quiosco", { x: 36, z: -2 });
-  const carpa = { x: 86, z: -4 };
-  const plaza = poi("centro_plaza", { x: 0, z: -2 });
+  const prensa = poi("frente_prensa", { x: 23.5, z: -4 });
+  const direccion = poi("frente_direccion", { x: -34, z: -4 });
+  const quiosco = poi("frente_quiosco", { x: 34, z: -8 });
+  const carpa = { x: 64, z: -12 };
+  const plaza = poi("centro_plaza", { x: 0, z: -10 });
   const paseoGarajes = [
-    poi("paseo_garajes_izq", { x: -35, z: -23 }),
-    poi("paseo_garajes_der", { x: 35, z: -23 }),
-    { x: 0, z: -23 },
+    poi("paseo_garajes_izq", { x: -28, z: -18 }),
+    poi("paseo_garajes_der", { x: 28, z: -18 }),
+    { x: 0, z: -18 },
   ];
 
   // Si hay pocos refugios, aseguramos al menos la carpa, quiosco y frente de prensa
@@ -145,7 +145,7 @@ export function extraerZonas(plano: PlanoRecinto): MapaZonasPaddock {
     carpa,
     plaza,
     paseoGarajes,
-    camiones: camiones.length ? camiones : [{ x: -36, z: 41 }, { x: 36, z: 41 }],
+    camiones: camiones.length ? camiones : [{ x: -32, z: 25 }, { x: 32, z: 25 }],
     puntosCharla: plano.puntosCharla.length ? plano.puntosCharla : [plaza],
     refugiosLluvia,
   };

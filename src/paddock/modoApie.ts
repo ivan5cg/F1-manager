@@ -119,6 +119,29 @@ export function calcularCamaraPrimeraPersona(
   };
 }
 
+/**
+ * Calcula un plano medio 3/4 escorado hacia el hombro del jugador para encuadrar un encuentro
+ * en la mitad superior de la pantalla, dejando espacio abajo para el bottom sheet.
+ */
+export function calcularEncuadreEncuentro(
+  avatarPos: Punto2D,
+  npcPos: Punto2D,
+): { pos: [number, number, number]; mira: [number, number, number] } {
+  const dx = npcPos.x - avatarPos.x;
+  const dz = npcPos.z - avatarPos.z;
+  const d = Math.hypot(dx, dz);
+  const fx = d >= 0.15 ? dx / d : 0;
+  const fz = d >= 0.15 ? dz / d : -1;
+  const rx = -fz;
+  const rz = fx;
+  const mx = avatarPos.x * 0.32 + npcPos.x * 0.68;
+  const mz = avatarPos.z * 0.32 + npcPos.z * 0.68;
+  return {
+    pos: [mx - fx * 2.45 + rx * 1.35, 1.58, mz - fz * 2.45 + rz * 1.35],
+    mira: [mx, 1.04, mz],
+  };
+}
+
 /** Algo con lo que se puede interactuar: una puerta, un objeto de un interior o una persona. */
 export interface CandidatoMirada {
   pos: Punto2D;
