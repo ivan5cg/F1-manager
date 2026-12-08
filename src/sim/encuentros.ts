@@ -36,9 +36,10 @@ export type TipoEncuentro =
   | "mi_piloto"
   | "piloto_rival"
   | "jefe_rival"
-  | "periodista";
+  | "periodista"
+  | "invitado_vip";
 
-export type RolEncuentro = "periodista" | "ingeniero" | "piloto" | "jefe" | "fia";
+export type RolEncuentro = "periodista" | "ingeniero" | "piloto" | "jefe" | "fia" | "vip";
 export type TonoOpcion = "diplomatico" | "agresivo" | "cercano" | "estrategico" | "evasivo";
 
 /** Límites estrictos de los efectos pequeños de cualquier encuentro del paddock. */
@@ -292,6 +293,23 @@ export const PERIODISTAS = [
 
 function jefeDe(team: TeamDef): string {
   return JEFES_POR_DEFECTO[team.id] ?? `Jefe de ${team.nombre}`;
+}
+
+/** J7: qué tipo de invitado viene a cada circuito (sin nombres reales: solo quién es). */
+const VIP_POR_CIRCUITO: Record<string, "estrella" | "leyenda" | "deportista" | "patrocinador"> = {
+  monaco: "estrella", lasvegas: "estrella", miami: "estrella", yasmarina: "estrella", singapur: "estrella",
+  silverstone: "leyenda", monza: "leyenda", spa: "leyenda", interlagos: "leyenda", suzuka: "leyenda", nurburgring: "leyenda", imola: "leyenda",
+  barcelona: "deportista", madrid: "deportista", melbourne: "deportista", austin: "deportista", mexico: "deportista",
+};
+
+function invitadoVip(circuitId: string | undefined, rng: Rng): { tipo: "estrella" | "leyenda" | "deportista" | "patrocinador"; quien: string; titular: string } {
+  const tipo = (circuitId && VIP_POR_CIRCUITO[circuitId]) || (rng.next() < 0.6 ? "patrocinador" : "deportista");
+  switch (tipo) {
+    case "estrella": return { tipo, quien: "Estrella de cine invitada", titular: "Una estrella de cine se pasea" };
+    case "leyenda": return { tipo, quien: "Leyenda del automovilismo", titular: "Una leyenda del automovilismo, de visita" };
+    case "deportista": return { tipo, quien: "Campeona olímpica invitada", titular: "Una campeona olímpica, de visita" };
+    default: return { tipo: "patrocinador", quien: "Directora del patrocinador", titular: "La directiva del patrocinador principal, de visita" };
+  }
 }
 
 function semillaDe(semilla: number, ronda: number, momento: MomentoPaddock, extra = ""): number {
@@ -803,6 +821,57 @@ export function encuentrosDe(
         },
       ],
       alIgnorar: acotarEfecto({ repPrensa: -2 }),
+    });
+  }
+
+  // ------------------------------------------------------------------
+  // PRIORIDAD 6 · J7: invitado VIP de tu patrocinador (el domingo antes de la carrera, sin dinero de por medio)
+  // ------------------------------------------------------------------
+  if (momento === "antes_carrera") {
+    const vip = invitadoVip(st?.circuitId ?? s.weekend?.circuitId, rng);
+    const rivalRumor = rivales[rng.int(0, rivales.length - 1)];
+    const pilotoRumor = rivalRumor?.pilotos[rng.int(0, Math.max(0, rivalRumor.pilotos.length - 1))];
+    add({
+      id: `vip_${vip.tipo}_${momento}`,
+      tipo: "invitado_vip",
+      prioridad: 6,
+      obligatorio: false,
+      icono: "🥂",
+      rolNpc: "vip",
+      quien: vip.quien,
+      tema: `vip_${vip.tipo}`,
+      variante: rng.int(0, 999),
+      contexto: { pilotoPropio: pA.nombre, pilotoRival: pilotoRumor?.nombre },
+      opciones: [
+        {
+          id: "garaje",
+          claveTexto: "vip_garaje",
+          tono: "cercano",
+          efecto: acotarEfecto({
+            repPrensa: 3,
+            moral: { [pA.nombre]: 1, [pB.nombre]: 1 },
+            titular: `${vip.titular} en el garaje de ${miEquipo.nombre}`,
+          }),
+        },
+        ...(pilotoRumor && rivalRumor
+          ? [{
+              id: "contactos",
+              claveTexto: "vip_contactos",
+              tono: "estrategico" as TonoOpcion,
+              efecto: acotarEfecto({
+                repPrensa: 1,
+                rumor: { piloto: pilotoRumor.nombre, equipoOrigen: rivalRumor.nombre, deltaInteres: 5 },
+              }),
+            }]
+          : []),
+        {
+          id: "saludo",
+          claveTexto: "vip_saludo",
+          tono: "diplomatico",
+          efecto: acotarEfecto({ repPrensa: 1 }),
+        },
+      ],
+      alIgnorar: acotarEfecto({ repPrensa: -3, titular: `Plantón de ${miEquipo.nombre} a sus invitados el domingo` }),
     });
   }
 

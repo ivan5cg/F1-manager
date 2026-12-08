@@ -413,6 +413,7 @@ void claimTab().then(initStore).then(() => {
             momParam ?? "antes_carrera",
             semillaPrueba,
             TEAMS,
+            { circuitId: circId, results: {} } as unknown as import("../sim/weekend").WeekendState,
           ))
       : Promise.resolve(undefined);
     void Promise.all([import("../paddock/prueba"), encuentrosPrueba]).then(([m, encuentros]) =>

@@ -44,6 +44,31 @@ export const per = (t: string, titular: string, templado: string, sin: string): 
 // ------------------------------------------------------------------ 1 · lo que te dice el NPC (por tema)
 
 export const LINEAS_TEMA: Record<string, Linea[]> = {
+  // J7 · Invitados VIP de tu patrocinador (el domingo antes de la carrera)
+  vip_estrella: [
+    "¡Qué ambiente! Es mi primera carrera desde dentro. ¿Me cuentas qué se cuece hoy en el equipo?",
+    "Me han dicho que eres quien manda aquí. Tengo mil preguntas y un rato antes de que empiece todo.",
+    "Vengo de un rodaje y no me lo quería perder. ¿Qué tal pinta el domingo para vosotros?",
+    "Todo el mundo me mira a mí, pero yo solo quiero ver vuestro coche de cerca. ¿Se puede?",
+  ],
+  vip_leyenda: [
+    "Cuando yo corría, el domingo se decidía en la primera curva. ¿Sigue siendo así?",
+    "Hacía años que no pisaba este paddock. Huele igual: a goma y a nervios. ¿Cómo lo ves hoy?",
+    "Me han invitado vuestros patrocinadores, pero vengo por el coche. ¿Qué tal se porta?",
+    "Un consejo de viejo: el domingo se gana con la cabeza fría. ¿Cómo están tus pilotos?",
+  ],
+  vip_deportista: [
+    "Yo sé lo que es jugarse todo en un día. ¿Cómo se prepara un equipo como el vuestro para el domingo?",
+    "Es increíble la coordinación que hay aquí. ¿Me enseñas cómo trabajáis antes de la carrera?",
+    "Me encanta la presión de antes de competir, y aquí se respira. ¿Qué esperáis de hoy?",
+    "Vengo con la directiva del patrocinador y no quería irme sin saludar al jefe. ¿Cómo va el fin de semana?",
+  ],
+  vip_patrocinador: [
+    "Los del consejo quieren saber cómo va todo. Y yo quiero ver por qué ponemos nuestro logo en vuestro coche.",
+    "Hoy he traído a varios invitados de la empresa. Un detalle con ellos vale mucho para nosotros.",
+    "Estamos muy contentos con la temporada, pero un domingo bueno siempre ayuda a renovar. ¿Qué tal pinta?",
+    "Me han dicho que hoy hay ambiente de los buenos. ¿Me das cinco minutos antes de la carrera?",
+  ],
   jueves_expectativas: [
     "Arranca el fin de semana y el paddock os mira de cerca. ¿Cuál es el objetivo real para el domingo?",
     "Tras lo visto en {pos}, ¿venís aquí a atacar desde el viernes o a salvar los muebles?",
@@ -947,6 +972,21 @@ export const LINEAS_CARACTER: Record<string, BancoCaracter> = {
 // ------------------------------------------------------------------ 2 · tu respuesta, por opción (el primer texto es el original)
 
 export const OPCIONES: Record<string, string[]> = {
+  vip_garaje: [
+    "«Ven, que te enseño el garaje por dentro. Y saluda a los chicos, que les hará ilusión.»",
+    "«Acompáñame al garaje: verás el coche y a los mecánicos preparando la carrera.»",
+    "«Nada como verlo de cerca. Vamos al garaje y te presento al equipo.»",
+  ],
+  vip_contactos: [
+    "«Tú que te mueves por todo el paddock… ¿has oído algo interesante estos días?»",
+    "«Cuéntame: ¿qué se dice por ahí de los otros equipos?»",
+    "«Seguro que hoy has hablado con medio paddock. ¿Algún rumor que deba saber?»",
+  ],
+  vip_saludo: [
+    "«Un placer tenerte aquí. Disfruta de la carrera, que hoy toca sufrir un poco.»",
+    "«Gracias por venir. Te dejo en buenas manos con nuestro equipo de hospitality.»",
+    "«Encantado. Ahora tengo que volver al muro, pero luego hablamos con calma.»",
+  ],
   jueves_exp_ambicioso: [
     "«Venimos a pelear arriba desde el viernes. No nos escondemos.»",
     "«Vamos a por el podio y me da igual quién se ponga delante. Que tiemblen.»",
@@ -1165,6 +1205,21 @@ export const OPCIONES: Record<string, string[]> = {
 // ------------------------------------------------------------------ 3 · lo que contesta el NPC a tu respuesta
 
 export const REPLICAS: Record<string, string[]> = {
+  vip_garaje: [
+    "¡Qué pasada! No me imaginaba tanto ruido ni tanta gente alrededor de un coche. Gracias, de verdad.",
+    "Los mecánicos son geniales. Ya me he hecho una foto con {piloto}. Esto lo voy a contar mucho tiempo.",
+    "Increíble. Ahora entiendo por qué os jugáis tanto en cada parada.",
+  ],
+  vip_contactos: [
+    "Pues dicen por ahí que {rival} no está nada a gusto donde está. Yo no te he dicho nada.",
+    "Lo que más se oye es que {rival} escucharía ofertas. Haz con eso lo que quieras.",
+    "Me han contado, muy bajito, que {rival} está buscando equipo para el año que viene.",
+  ],
+  vip_saludo: [
+    "Claro, ve, ve. Mucha suerte hoy.",
+    "Gracias por el rato. ¡A por todas!",
+    "Te dejo trabajar. Ya me contarás cómo ha ido.",
+  ],
   // Réplicas según el tema (clave «tema/claveTexto»): la misma opción suena distinta según qué te preguntaron.
   "jefe_sospecha_fia/jefe_alianza_si": [
     "Vale, lo dejamos ahí. Pero a la próxima, esta conversación no será tan amable.",
@@ -1344,6 +1399,10 @@ export const REPLICAS_CARACTER: Record<string, Record<Caracter, string>> = {
 
 /** Cuando dejas plantado al NPC, por tipo de encuentro. */
 export const REPLICAS_IGNORAR: Record<string, string[]> = {
+  invitado_vip: [
+    "Se queda con la palabra en la boca. Tu patrocinador lo ha visto, y la prensa también.",
+    "Te vas con prisas y el invitado se queda solo en la hospitality. Alguien ya lo está contando.",
+  ],
   prensa_jueves: [
     "Dejas el atril y los periodistas murmuran. Mañana tendrán su propia versión.",
     "Te vas sin contestar y alguien ya está redactando lo que no has dicho.",

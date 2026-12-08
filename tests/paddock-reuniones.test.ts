@@ -78,3 +78,46 @@ describe("Paddock · J6 · reuniones discretas de mercado", () => {
     assert.ok(buscarCamino(rejilla, plano.avatarInicio, rincon!.umbral).length > 0);
   });
 });
+
+import { encuentrosDe } from "../src/sim/encuentros";
+import { resolverDialogo, replicaDe } from "../src/paddock/dialogos";
+
+describe("Paddock · J7 · invitados VIP", () => {
+  const st = (circuitId: string) => ({ circuitId, results: {} }) as unknown as import("../src/sim/weekend").WeekendState;
+
+  it("viene un invitado el domingo antes de la carrera, y solo entonces", () => {
+    for (const m of ["jueves", "antes_libres", "despues_libres", "antes_clasi", "despues_clasi", "despues_carrera"] as const) {
+      assert.ok(!encuentrosDe(temporada(), m, 3, EQUIPOS).some((e) => e.tipo === "invitado_vip"), m);
+    }
+    const vip = encuentrosDe(temporada(), "antes_carrera", 3, EQUIPOS, st("monaco")).filter((e) => e.tipo === "invitado_vip");
+    assert.equal(vip.length, 1);
+    assert.equal(vip[0].rolNpc, "vip");
+    assert.equal(vip[0].obligatorio, false);
+  });
+
+  it("el tipo de invitado depende del circuito y no lleva nombres de personas reales", () => {
+    const tema = (c: string) => encuentrosDe(temporada(), "antes_carrera", 3, EQUIPOS, st(c)).find((e) => e.tipo === "invitado_vip")!.tema;
+    assert.equal(tema("monaco"), "vip_estrella");
+    assert.equal(tema("silverstone"), "vip_leyenda");
+    assert.equal(tema("madrid"), "vip_deportista");
+    for (const c of ["monaco", "silverstone", "madrid", "bahrein"]) {
+      const e = encuentrosDe(temporada(), "antes_carrera", 3, EQUIPOS, st(c)).find((x) => x.tipo === "invitado_vip")!;
+      assert.ok(!/^[A-Z][a-z]+ [A-Z][a-z]+$/.test(e.quien), `parece un nombre propio: ${e.quien}`);
+    }
+  });
+
+  it("sin dinero: atenderlo da prensa y moral o un rumor; darle plantón, titular y prensa −3", () => {
+    const e = encuentrosDe(temporada(), "antes_carrera", 3, EQUIPOS, st("silverstone")).find((x) => x.tipo === "invitado_vip")!;
+    const garaje = e.opciones.find((o) => o.id === "garaje")!;
+    assert.ok((garaje.efecto.repPrensa ?? 0) > 0 && garaje.efecto.moral);
+    const contactos = e.opciones.find((o) => o.id === "contactos")!;
+    assert.ok(contactos.efecto.rumor, "contactos deja un rumor de mercado");
+    assert.equal(e.alIgnorar.repPrensa, -3);
+    assert.ok(e.alIgnorar.titular);
+    const d = resolverDialogo(e, new Set());
+    assert.ok(d.linea.length > 20);
+    e.opciones.forEach((_, i) => assert.ok(replicaDe(e, i)));
+    assert.ok(replicaDe(e, -1));
+    assert.ok(/[A-Z]/.test(replicaDe(e, e.opciones.indexOf(contactos))!), "la réplica de contactos nombra al piloto");
+  });
+});
