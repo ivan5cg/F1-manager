@@ -3,6 +3,8 @@
 // con qué prioridad y qué efectos acotados tiene cada respuesta (o ignorarlo).
 // También gestiona la rueda de prensa obligatoria del jueves, denuncias ante la FIA, tanteos de
 // mercado y la pista con error al asomarse a un garaje rival.
+// J5 (PLAN-PADDOCK-JUGABILIDAD.md): charlas con tu gente (ingeniero, mecánicos y pilotos) y espionaje
+// (escuchar un corrillo rival o hacer una foto a su coche), con riesgo de que te pillen.
 import { Rng, clamp } from "./rng";
 import type { SeasonState } from "./season";
 import type { TeamDef } from "./session";
@@ -10,6 +12,7 @@ import type { WeekendState } from "./weekend";
 import { applyPress, moralOf, rivalryOf } from "./morale";
 import { caracterOf, hash, type Caracter } from "./caracter";
 import { carLevel, type DevArea } from "./development";
+import { setupSigma } from "./setup";
 
 const AREA_PIEZA: Record<DevArea, string> = {
   aero: "paquete aerodinámico",
@@ -150,6 +153,10 @@ export interface PaddockState {
   garajesVistos: string[];
   denuncias: DenunciaFia[];
   dialogosUsados: string[];
+  /** J5: acciones ya hechas en la ronda (charlas y espionaje), para no repetirlas. */
+  acciones?: string[];
+  /** J5: lo que has sacado espiando en la ronda (se ve en el garaje con las pistas de los garajes rivales). */
+  notasEspionaje?: string[];
   ropaAvatar?: { chaqueta?: string; gafas?: boolean };
 }
 
@@ -189,6 +196,8 @@ export function asegurarEstadoPaddock(s: SeasonState): PaddockState {
     s.paddock.prensaJuevesFaltaAplicada = false;
     s.paddock.pistasGaraje = [];
     s.paddock.garajesVistos = [];
+    s.paddock.acciones = [];
+    s.paddock.notasEspionaje = [];
     // Las frases del NPC se recuerdan unas cuantas carreras (no solo el fin de semana) para no repetirse;
     // las variantes de respuesta («op:»), las codas («coda:») y las marcas del fin de semana («wk:»)
     // se olvidan al cambiar de ronda: son pocas y no cansan igual.
@@ -967,10 +976,21 @@ export function asomarseGarajeRival(
     };
   }
 
+  const pista = estimarRival(miEquipo, equipoRival, rng, 1);
+  pista.ronda = s.round ?? 0;
+  pdk.pistasGaraje.push(pista);
+  return { pista, yaVisto: false, mensaje: `Pista anotada para tus ingenieros · ${pista.nota}` };
+}
+
+/**
+ * Lo que se saca de mirar un coche rival: diferencia de ritmo y enfoque de reglaje, con un error que depende
+ * de tu gente (estrategia y meteo) multiplicado por `factorError` (una foto, menos; un corrillo, más).
+ */
+function estimarRival(miEquipo: TeamDef, equipoRival: TeamDef, rng: Rng, factorError: number): PistaGarajeRival {
   // Diferencia real de nivel convertida a décimas aproximadas + ruido según tu capacidad de análisis
   const diffReal = (carLevel(miEquipo) - carLevel(equipoRival)) * 0.8;
   const calidadOjo = clamp((miEquipo.estrategia + miEquipo.meteo) / 200, 0.3, 0.95);
-  const sigma = 0.25 + (1 - calidadOjo) * 0.45; // ±0.27 s a ±0.56 s de error
+  const sigma = (0.25 + (1 - calidadOjo) * 0.45) * factorError; // ±0.27 s a ±0.56 s de error al asomarse
   const ruido = clamp(rng.gauss() * sigma, -1.1, 1.1);
   const ritmoEstimado = Math.round((diffReal + ruido) * 10) / 10;
   const error = Math.round(sigma * 10) / 10;
@@ -994,8 +1014,8 @@ export function asomarseGarajeRival(
         ? `parecen unos ${ritmoEstimado.toFixed(1).replace(".", ",")} s/v más lentos`
         : "ritmo muy parejo al vuestro";
 
-  const pista: PistaGarajeRival = {
-    ronda: s.round ?? 0,
+  return {
+    ronda: 0,
     equipoId: equipoRival.id,
     equipoNombre: equipoRival.nombre,
     ritmoEstimado,
@@ -1004,6 +1024,160 @@ export function asomarseGarajeRival(
     fiable: sigma < 0.42,
     nota: `${equipoRival.nombre}: ${txtRitmo} (±${error.toFixed(1).replace(".", ",")} s) y llevan ${txtReglaje}.`,
   };
+}
+
+// ------------------------------------------------------------------ J5 · Charlar con tu gente y espiar
+
+/** Resultado de una charla o de un intento de espionaje. */
+export interface ResultadoAccionPaddock {
+  /** false si ya se hizo en esta ronda (o en este momento) y no tiene efecto. */
+  hecha: boolean;
+  mensaje: string;
+  /** Espionaje: te han pillado. */
+  pillado?: boolean;
+}
+
+/** Vueltas de libres que «vale» repasar datos con tu ingeniero de pista (afina la estimación del reglaje). */
+export const VUELTAS_CHARLA_INGENIERO = 3;
+/** Moral que da hablar con un piloto (una vez por ronda) y animar a los mecánicos (a los dos pilotos). */
+export const MORAL_CHARLA_PILOTO = 2;
+export const MORAL_ANIMAR_MECANICOS = 1;
+/** Probabilidad de que te pillen escuchando un corrillo o haciendo una foto a un coche rival. */
+export const RIESGO_CORRILLO = 0.3;
+export const RIESGO_FOTO = 0.4;
+
+function registrarAccion(s: SeasonState, clave: string): boolean {
+  const pdk = asegurarEstadoPaddock(s);
+  const hechas = (pdk.acciones ??= []);
+  if (hechas.includes(clave)) return false;
+  hechas.push(clave);
+  return true;
+}
+
+const fmtPasos = (x: number) => x.toFixed(1).replace(".", ",");
+
+/**
+ * Charla con tu ingeniero de pista (una vez por momento): repasáis datos y la estimación del reglaje afina
+ * como si hubieras dado `VUELTAS_CHARLA_INGENIERO` vueltas más. Con el parque cerrado ya no se toca nada.
+ */
+export function charlarConIngeniero(
+  s: SeasonState,
+  miEquipo: TeamDef,
+  st: WeekendState | null | undefined,
+  momento: MomentoPaddock,
+): ResultadoAccionPaddock {
+  if (!registrarAccion(s, `ing:${momento}`)) {
+    return { hecha: false, mensaje: "Tu ingeniero de pista: «Ya lo hemos repasado, jefe. Hablamos después de la siguiente sesión.»" };
+  }
+  const ss = st?.setup;
+  const k = ss?.teams[miEquipo.id];
+  if (!ss || !k || ss.locked) {
+    return {
+      hecha: true,
+      mensaje: "Tu ingeniero de pista: «Con el parque cerrado no se toca el reglaje. Repasamos la estrategia y los neumáticos, y todo cuadra.»",
+    };
+  }
+  const antes = setupSigma(miEquipo, k.laps);
+  k.laps += VUELTAS_CHARLA_INGENIERO;
+  const despues = setupSigma(miEquipo, k.laps);
+  return {
+    hecha: true,
+    mensaje: `Tu ingeniero de pista: «Hemos cruzado los datos con el simulador: el reglaje bueno lo tenemos más claro.» · Error del reglaje: ±${fmtPasos(antes * 1.3)} → ±${fmtPasos(despues * 1.3)} pasos`,
+  };
+}
+
+/** Animar a los mecánicos (una vez por ronda): el buen ambiente del garaje sube un poco la moral de tus dos pilotos. */
+export function animarMecanicos(s: SeasonState, miEquipo: TeamDef): ResultadoAccionPaddock {
+  if (!registrarAccion(s, "mec")) {
+    return { hecha: false, mensaje: "Tus mecánicos: «¡Que sí, jefe, que vamos a por todas!» (ya los animaste este fin de semana)." };
+  }
+  const moral: Record<string, number> = {};
+  for (const p of miEquipo.pilotos.slice(0, 2)) moral[p.nombre] = MORAL_ANIMAR_MECANICOS;
+  applyPress(s, { moral });
+  return { hecha: true, mensaje: `Tus mecánicos: «¡Vamos, equipo!» · Buen ambiente en el garaje: moral +${MORAL_ANIMAR_MECANICOS} a tus pilotos` };
+}
+
+/** Hablar con uno de tus pilotos (una vez por ronda y piloto): moral +2; lo que dice depende de su moral. */
+export function charlarConPiloto(s: SeasonState, miEquipo: TeamDef, indicePiloto: number): ResultadoAccionPaddock {
+  const piloto = miEquipo.pilotos[indicePiloto % Math.max(1, miEquipo.pilotos.length)];
+  if (!piloto) return { hecha: false, mensaje: "No hay piloto con quien hablar." };
+  const corto = piloto.nombre.split(" ").slice(1).join(" ") || piloto.nombre;
+  if (!registrarAccion(s, `pil:${piloto.nombre}`)) {
+    return { hecha: false, mensaje: `${corto}: «Tranquilo, jefe, ya lo hablamos. Estoy centrado.»` };
+  }
+  const m = moralOf(s, piloto.nombre);
+  const frase =
+    m >= 70 ? "Me siento muy bien con el coche. Este fin de semana podemos hacer algo grande."
+      : m >= 45 ? "Gracias por venir. Hay cosas que mejorar, pero confío en el equipo."
+        : "Necesitaba hablar. No estoy contento, pero agradezco que me escuches.";
+  applyPress(s, { moral: { [piloto.nombre]: MORAL_CHARLA_PILOTO } });
+  return { hecha: true, mensaje: `${corto}: «${frase}» · Moral de ${corto} +${MORAL_CHARLA_PILOTO}` };
+}
+
+function ajustarRepRival(s: SeasonState, equipoId: string, delta: number): number {
+  const pdk = asegurarEstadoPaddock(s);
+  const prev = pdk.repRivales[equipoId] ?? 50;
+  pdk.repRivales[equipoId] = clamp(prev + delta, 0, 100);
+  return pdk.repRivales[equipoId] - prev;
+}
+
+/**
+ * Escuchar un corrillo de un equipo rival (una vez por ronda y equipo). Con un 30 % te pillan: su reputación
+ * contigo baja 3. Si no, te enteras de su ritmo y su reglaje, con más error que asomándote a su garaje.
+ */
+export function escucharCorrillo(
+  s: SeasonState,
+  miEquipo: TeamDef,
+  rival: TeamDef,
+  semilla: number,
+  momento: MomentoPaddock,
+): ResultadoAccionPaddock {
+  if (!registrarAccion(s, `esc:${rival.id}`)) {
+    return { hecha: false, mensaje: `La gente de ${rival.nombre} ya te ha visto rondar: hoy no sueltan prenda.` };
+  }
+  const rng = new Rng(semillaDe(semilla, s.round ?? 0, momento, `esc:${rival.id}`));
+  if (rng.next() < RIESGO_CORRILLO) {
+    const d = ajustarRepRival(s, rival.id, -3);
+    return { hecha: true, pillado: true, mensaje: `Te han pillado con la oreja puesta. En ${rival.nombre} no les ha gustado nada (reputación ${d}).` };
+  }
+  const pista = estimarRival(miEquipo, rival, rng, 1.35);
+  pista.ronda = s.round ?? 0;
+  const nota = `👂 Oído en un corrillo · ${pista.nota}`;
+  (asegurarEstadoPaddock(s).notasEspionaje ??= []).push(nota);
+  return { hecha: true, mensaje: `${nota} Anotado para tus ingenieros.` };
+}
+
+/**
+ * Hacer una foto al coche de un rival desde la puerta de su garaje (una vez por ronda y equipo). Es la pista más
+ * fiable, pero con un 40 % te pillan: reputación con ese equipo −5 y, a veces, sale en la prensa (prensa −2).
+ */
+export function fotografiarCocheRival(
+  s: SeasonState,
+  miEquipo: TeamDef,
+  rival: TeamDef,
+  semilla: number,
+  momento: MomentoPaddock,
+): ResultadoAccionPaddock {
+  if (!registrarAccion(s, `foto:${rival.id}`)) {
+    return { hecha: false, mensaje: `En ${rival.nombre} ya han subido los biombos: no hay otra foto que hacer.` };
+  }
+  const pdk = asegurarEstadoPaddock(s);
+  const rng = new Rng(semillaDe(semilla, s.round ?? 0, momento, `foto:${rival.id}`));
+  if (rng.next() < RIESGO_FOTO) {
+    const d = ajustarRepRival(s, rival.id, -5);
+    let extra = "";
+    if (rng.next() < 0.35) {
+      pdk.repPrensa = clamp(pdk.repPrensa - 2, 0, 100);
+      pdk.titulares.push(`Pillan a ${miEquipo.nombre} fotografiando el coche de ${rival.nombre}`);
+      extra = " Y ya circula por la sala de prensa (prensa −2).";
+    }
+    return { hecha: true, pillado: true, mensaje: `¡Te han pillado con el móvil! ${rival.nombre} protesta (reputación ${d}).${extra}` };
+  }
+  const pista = estimarRival(miEquipo, rival, rng, 0.45);
+  pista.ronda = s.round ?? 0;
+  pista.fiable = true;
+  pista.nota = `📷 ${pista.nota}`;
+  pdk.pistasGaraje = pdk.pistasGaraje.filter((p) => p.equipoId !== rival.id);
   pdk.pistasGaraje.push(pista);
-  return { pista, yaVisto: false, mensaje: `Pista anotada para tus ingenieros · ${pista.nota}` };
+  return { hecha: true, mensaje: `Foto hecha sin que nadie se dé cuenta · ${pista.nota}` };
 }

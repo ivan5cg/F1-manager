@@ -588,6 +588,21 @@ export async function montarInterior3D(opts: {
     extraDisposables.push(cieloGeo, cieloMat, horizGeo, horizMat);
   }
 
+  // J5 · En primera persona se ve por la abertura del garaje hacia la calle de boxes: cielo y asfalto fuera,
+  // en vez del vacío oscuro (desde arriba no se veía).
+  if (opts.id === "garaje") {
+    scene.background = new THREE.Color(0x8fb3d9);
+    const asfaltoGeo = new THREE.PlaneGeometry(160, 160);
+    const asfaltoMat = new THREE.MeshStandardMaterial({ color: 0x3b3e45, roughness: 0.95, metalness: 0 });
+    const asfalto = new THREE.Mesh(asfaltoGeo, asfaltoMat);
+    asfalto.name = "garaje_asfalto_exterior";
+    asfalto.rotation.x = -Math.PI / 2;
+    asfalto.position.y = -0.03;
+    asfalto.receiveShadow = true;
+    scene.add(asfalto);
+    extraDisposables.push(asfaltoGeo, asfaltoMat);
+  }
+
   // Iluminación interior limpia (sin techo, pensada para cámara cenital estilo Los Sims)
   const hemi = new THREE.HemisphereLight(
     esTerraza ? 0xe8f3ff : 0xf2f6ff,

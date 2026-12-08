@@ -2,7 +2,7 @@
 
 Este plan revisa **cómo se juega** en el paddock 3D. El recinto, los personajes, los interiores y los encuentros ya existen (`PLAN-PADDOCK-3D.md`, bloques 0 a 9 hechos). Aquí cambian el control, la cámara, la forma en que te llegan los encuentros y lo que se puede hacer allí.
 
-Estado: **decisiones cerradas** (8-12-2026). J1 a J4 hechos; lo siguiente es J5 (charlar con tu gente y espiar).
+Estado: **decisiones cerradas** (8-12-2026). J1 a J5 hechos; lo siguiente es J6 (mercado desde el paddock).
 
 ---
 
@@ -139,7 +139,7 @@ Todo con **efectos pequeños y acotados** (`LIMITES_EFECTO`) y determinista por 
 | **J2. Primera persona y controles** ✅ | M | Cámara en primera persona, joystick y arrastrar en vertical, punto de mira y botón [Usar], ajustes (cámara, sensibilidad, giro a saltos), ocultar el avatar, revisar los interiores |
 | **J3. Viaje rápido y barra** ✅ | P | Fundido a puertas y personas, «Ir allí» en la barra rápida, limpiar la barra superior |
 | **J4. Paddock compacto** ✅ | M | Nuevo `data/paddock.json`, tu equipo en el centro, rehacer rutinas y puntos de charla, medir tiempos de recorrido |
-| **J5. Charlar con tu gente y espiar** | M | Gente siempre disponible en tu garaje y hospitality; escuchar corrillos y fotografiar piezas con riesgo |
+| **J5. Charlar con tu gente y espiar** ✅ | M | Gente siempre disponible en tu garaje y hospitality; escuchar corrillos y fotografiar piezas con riesgo |
 | **J6. Mercado desde el paddock** | M | Tanteos que inicias tú, sitio de reunión, rumores |
 | **J7. Patrocinadores y VIP** | M | Invitados en tu hospitality con efectos de reputación, moral e información, sin dinero |
 
@@ -185,6 +185,23 @@ Se acercan a la plaza los sitios a los que vas, sin cambiar el contorno del reci
 - Test nuevo en `tests/paddock-recinto.test.ts`: todo eso a 45 m o menos con varios equipos.
 - La salida del paddock sigue al fondo (63 m), detrás de las hospitalities; se llega con el viaje rápido o desde la barra («Más»).
 - No se ha hecho: juntar más los garajes rivales ni recortar la calle de boxes, porque tocaría el entorno de los 24 circuitos y con el viaje rápido ya no hace falta.
+
+### J5 · Hecho (8-12-2026)
+
+Reglas puras en `src/sim/encuentros.ts` (tests en `tests/paddock-charlas.test.ts`); se usan con el botón de usar en primera o tercera persona.
+
+| Acción | Dónde | Efecto | Límite |
+|---|---|---|---|
+| 🎧 Charlar con tu ingeniero | Tu garaje | El error del reglaje baja como si dieras 3 vueltas más de libres; con el parque cerrado, solo conversación | Una vez por momento |
+| 🔧 Animar a los mecánicos | Tu garaje | Moral +1 a tus dos pilotos | Una vez por ronda |
+| 🏎 Hablar con tu piloto | Tu garaje o tu hospitality | Moral +2 a ese piloto; lo que dice depende de su moral | Una vez por ronda y piloto |
+| 👂 Escuchar a los de un rival | Corrillos de la plaza con gente de otro equipo | Pista de su ritmo y su reglaje, con más error que asomarse. Riesgo 30 %: reputación con ellos −3 | Una vez por ronda y equipo |
+| 📷 Foto a su coche | Al asomarte a un garaje rival, en el mismo diálogo | La pista más fiable (sustituye a la de asomarse). Riesgo 40 %: reputación −5 y, a veces, titular y prensa −2 | Una vez por ronda y equipo |
+
+- Lo que sacas espiando sale en el garaje, en «Lo que saben tus ingenieros» → «Pistas de los rivales».
+- Arreglos de la primera persona dentro de las salas: los ojos no atraviesan las paredes, y por la abertura del garaje se ven cielo y asfalto en vez del vacío.
+- La charla con el ingeniero cambia los resultados solo si el jugador la usa: con la misma semilla y sin usarla, todo sigue igual.
+- No hecho: las charlas desde las salas en 2D (solo en el paddock 3D).
 
 ### Publicado
 

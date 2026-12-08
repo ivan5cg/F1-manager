@@ -144,6 +144,10 @@ export interface OpcionesEscena {
   onAviso?: (texto: string) => void;
   onAnuncioMegafonia?: (texto: string) => void;
   onCambioModoAPie?: (activo: boolean) => void;
+  /** J5: charla con tu gente en tu garaje o tu hospitality (piloto: 0 o 1). */
+  onCharla?: (tipo: "ingeniero" | "mecanicos" | "piloto", indicePiloto: number) => void;
+  /** J5: escuchar un corrillo en el que hay gente de un equipo rival. */
+  onEspiarCorrillo?: (equipoId: string, equipoNombre: string) => void;
   /** J2: se llama al cambiar de vista (primera, tercera o desde arriba). */
   onCambioVista?: (vista: VistaPaddock) => void;
   onCambioJefe?: (jefe: JefeResuelto) => void;
@@ -187,7 +191,7 @@ export interface ControlEscena {
   soltarEncuentro(encId: string): void;
   refrescarAvisos(): void;
   alCerrarSala(): void;
-  estado(): { calidad: CalidadPaddock; cantidad: number; seguir: boolean; avatar: Punto2D; interior: InteriorId | null; modoAPie: boolean; jefe: string };
+  estado(): { calidad: CalidadPaddock; cantidad: number; seguir: boolean; avatar: Punto2D; interior: InteriorId | null; modoAPie: boolean; jefe: string; camara?: number[]; limites?: { minX: number; maxX: number; minZ: number; maxZ: number } | null };
   dispose(): void;
 }
 
@@ -343,6 +347,17 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     if (modoAPie && primera) {
       const av = (interiorActivo ? interiorActivo.personajes : personajes).avatar.pos;
       const dest = calcularCamaraPrimeraPersona(av, camAPie.azimut, camAPie.pitch);
+      // Dentro de una sala, los ojos (que van algo por delante del cuerpo) no atraviesan las paredes.
+      const lim = interiorActivo?.limites;
+      if (lim) {
+        const m = 0.3;
+        const ex = Math.max(lim.minX + m, Math.min(lim.maxX - m, dest.pos[0]));
+        const ez = Math.max(lim.minZ + m, Math.min(lim.maxZ - m, dest.pos[2]));
+        dest.mira[0] += ex - dest.pos[0];
+        dest.mira[2] += ez - dest.pos[2];
+        dest.pos[0] = ex;
+        dest.pos[2] = ez;
+      }
       camera.position.set(dest.pos[0], dest.pos[1], dest.pos[2]);
       camera.lookAt(dest.mira[0], dest.mira[1], dest.mira[2]);
       camAPie.posActual.copy(camera.position);
@@ -1357,6 +1372,19 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
         for (const p of interiorActivo.puntos) {
           cands.push({ pos: p.umbral, alcance: 2.6, etiqueta: `${p.icono} ${p.etiqueta}`, fn: () => activarPuntoInterior(p) });
         }
+        // J5: tu gente en tu garaje y tu hospitality
+        const deTuEquipo = interiorActivo.id === "garaje" || interiorActivo.id.startsWith("hospitality");
+        if (deTuEquipo && opts.onCharla) {
+          for (const n of interiorActivo.personajes.npcsCerca(av, 3.2)) {
+            if (n.rol === "ingeniero") {
+              cands.push({ pos: n.pos, alcance: 3, etiqueta: "🎧 Charlar con tu ingeniero", fn: () => opts.onCharla?.("ingeniero", 0) });
+            } else if (n.rol === "mecanico") {
+              cands.push({ pos: n.pos, alcance: 3, etiqueta: "🔧 Animar a los mecánicos", fn: () => opts.onCharla?.("mecanicos", 0) });
+            } else if (n.rol === "piloto") {
+              cands.push({ pos: n.pos, alcance: 3, etiqueta: "🏎 Hablar con tu piloto", fn: () => opts.onCharla?.("piloto", n.ordenRol % 2) });
+            }
+          }
+        }
       } else {
         for (const p of plano.puertas) {
           if (p.sala) {
@@ -1376,6 +1404,21 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
               alcance: 3.6,
               etiqueta: `👀 ${p.etiqueta}`,
               fn: () => opts.onAsomarseGaraje?.(p.equipoId!, p.equipoNombre ?? p.etiqueta),
+            });
+          }
+        }
+        // J5: corrillos con gente de un equipo rival: «Escuchar»
+        if (opts.onEspiarCorrillo) {
+          for (const c of personajes.corrillosActuales()) {
+            const rival = c.equipos.find((id) => id !== equipoJugador);
+            if (!rival) continue;
+            const eq = equipos.find((e) => e.id === rival);
+            if (!eq) continue;
+            cands.push({
+              pos: c.centro,
+              alcance: 4,
+              etiqueta: `👂 Escuchar a los de ${eq.nombre}`,
+              fn: () => opts.onEspiarCorrillo?.(eq.id, eq.nombre),
             });
           }
         }
@@ -1784,6 +1827,8 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
         interior: interiorActivo?.id ?? null,
         modoAPie,
         jefe: jefeJugadorActual.nombre,
+        camara: [camera.position.x, camera.position.y, camera.position.z],
+        limites: interiorActivo?.limites ?? null,
       };
     },
     dispose,
