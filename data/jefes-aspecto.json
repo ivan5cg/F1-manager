@@ -7,7 +7,8 @@
       "peloColor": "#2a2420",
       "barba": false,
       "gafas": "ninguna",
-      "ropa": "camisa"
+      "ropa": "camisa",
+      "piel": "#f6d7bd"
     },
     "Fred Vasseur": {
       "complexion": "ancha",
@@ -15,7 +16,8 @@
       "peloColor": "#8a8e94",
       "barba": false,
       "gafas": "vista",
-      "ropa": "polo"
+      "ropa": "polo",
+      "piel": "#f2c9a5"
     },
     "Laurent Mekies": {
       "complexion": "delgada",
@@ -23,7 +25,8 @@
       "peloColor": "#4a382c",
       "barba": false,
       "gafas": "vista",
-      "ropa": "chaqueta"
+      "ropa": "chaqueta",
+      "piel": "#e3b28b"
     },
     "Andrea Stella": {
       "complexion": "media",
@@ -31,7 +34,8 @@
       "peloColor": "#2c2826",
       "barba": true,
       "gafas": "ninguna",
-      "ropa": "polo"
+      "ropa": "polo",
+      "piel": "#e3b28b"
     },
     "Alan Permane": {
       "complexion": "media",
@@ -39,7 +43,8 @@
       "peloColor": "#7f848c",
       "barba": false,
       "gafas": "sol",
-      "ropa": "chaleco"
+      "ropa": "chaleco",
+      "piel": "#f6d7bd"
     },
     "Flavio Briatore": {
       "complexion": "ancha",
@@ -47,7 +52,8 @@
       "peloColor": "#b8bcc4",
       "barba": false,
       "gafas": "sol",
-      "ropa": "camisa"
+      "ropa": "camisa",
+      "piel": "#c99268"
     },
     "Ayao Komatsu": {
       "complexion": "delgada",
@@ -55,7 +61,8 @@
       "peloColor": "#1d1a18",
       "barba": false,
       "gafas": "vista",
-      "ropa": "chaleco"
+      "ropa": "chaleco",
+      "piel": "#e3b28b"
     },
     "Jonathan Wheatley": {
       "complexion": "alta",
@@ -63,7 +70,8 @@
       "peloColor": "#636770",
       "barba": true,
       "gafas": "ninguna",
-      "ropa": "chaqueta"
+      "ropa": "chaqueta",
+      "piel": "#f6d7bd"
     },
     "James Vowles": {
       "complexion": "alta",
@@ -71,7 +79,8 @@
       "peloColor": "#4e3926",
       "barba": false,
       "gafas": "ninguna",
-      "ropa": "polo"
+      "ropa": "polo",
+      "piel": "#f2c9a5"
     },
     "Adrian Newey": {
       "complexion": "delgada",
@@ -79,7 +88,8 @@
       "peloColor": "#9aa0a8",
       "barba": false,
       "gafas": "vista",
-      "ropa": "camisa"
+      "ropa": "camisa",
+      "piel": "#f6d7bd"
     },
     "Graeme Lowdon": {
       "complexion": "media",
@@ -87,7 +97,8 @@
       "peloColor": "#747982",
       "barba": true,
       "gafas": "sol",
-      "ropa": "chaleco"
+      "ropa": "chaleco",
+      "piel": "#f2c9a5"
     }
   }
 }

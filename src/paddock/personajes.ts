@@ -171,6 +171,8 @@ export interface PersonajeInstancia {
   velocidadPrevia?: number;
   /** Está hablando con el avatar (diálogo abierto). */
   charlando?: boolean;
+  /** Aspecto de figurante que tenía antes de «ser» un piloto o jefe concreto en un encuentro (se restaura al soltarlo). */
+  opcionesBase?: OpcionesPersonaje;
 }
 
 /** J2: velocidad del avatar andando (m/s) y corriendo con el joystick al borde. */
@@ -833,9 +835,9 @@ export class GestorPersonajes {
     const escComp = o.complexion ? ESCALA_COMPLEXION[o.complexion] : null;
 
     if (this.recursos) {
-      // P6: piezas y colores por oficio. El color de pelo de la ficha solo cuenta en jefes y en el avatar; los
+      // P6: piezas y colores por oficio. El color de pelo de la ficha solo cuenta en jefes, pilotos con nombre y el avatar; los
       // figurantes eligen el suyo (sobre todo castaño, moreno o rubio)
-      const a = atuendoPara(o.rol === "jefe" || o.esJugador ? o : { ...o, peloColor: undefined });
+      const a = atuendoPara(o.rol === "jefe" || o.esJugador || o.nombre ? o : { ...o, peloColor: undefined });
       const ropa = this.recursos.ropa[a.sexo];
       const clon = cloneSkinned(ropa.escena);
       const mallas = new Map<string, THREE.SkinnedMesh>();
@@ -921,11 +923,12 @@ export class GestorPersonajes {
     const optsCompletas: OpcionesPersonaje = {
       ...o,
       rol,
-      genero: o.genero ?? (id % 3 === 1 && !o.esJugador ? "mujer" : "hombre"),
+      // los pilotos de la parrilla son todos hombres; en el resto de oficios se reparte
+      genero: o.genero ?? (id % 3 === 1 && !o.esJugador && rol !== "piloto" ? "mujer" : "hombre"),
       piel: o.piel ?? PIELES[id % PIELES.length],
       pantalon: o.pantalon ?? PANTALONES[id % PANTALONES.length],
       peloColor: o.peloColor ?? COLORES_PELO[id % COLORES_PELO.length],
-      pelo: o.pelo ?? (o.genero === "mujer" || (id % 3 === 1 && !o.esJugador) ? "largo" : id % 2 === 0 ? "corto" : "rapado"),
+      pelo: o.pelo ?? (o.genero === "mujer" || (id % 3 === 1 && !o.esJugador && rol !== "piloto") ? "largo" : id % 2 === 0 ? "corto" : "rapado"),
       barba: o.barba ?? (id % 5 === 0 && !o.esJugador),
       semilla: o.semilla ?? id,
     };
@@ -1236,6 +1239,8 @@ export class GestorPersonajes {
       color: string;
       color2?: string;
       genero?: GeneroPersonaje;
+      /** Aspecto concreto (piloto o jefe con nombre): manda sobre el de figurante. */
+      opciones?: Partial<OpcionesPersonaje>;
     }[],
   ) {
     // Limpiar NPCs anteriores (conservando solo el avatar en índice 0)
@@ -1253,8 +1258,10 @@ export class GestorPersonajes {
           color: s.color,
           color2: s.color2,
           rol: s.rol,
-          genero: s.genero,
+          // pilotos y jefes de la parrilla: siempre hombres (no dependen del reparto de figurantes)
+          genero: s.rol === "piloto" || s.rol === "jefe" ? "hombre" : s.genero,
           semilla: id * 17,
+          ...s.opciones,
         },
         { x: s.x, z: s.z },
       );
@@ -1422,7 +1429,7 @@ export class GestorPersonajes {
    * Asigna los encuentros activos a NPCs cercanos a la plaza/zona acorde a su rol. Los NPC que ya tenían
    * un encuentro que sigue en la lista lo conservan (no se recolocan): así quien viene a buscarte no cambia.
    */
-  asignarEncuentros(lista: { id: string; rol: RolPersonaje; posSugerida?: Punto2D }[]) {
+  asignarEncuentros(lista: { id: string; rol: RolPersonaje; posSugerida?: Punto2D; aspecto?: Partial<OpcionesPersonaje> }[]) {
     const ids = new Set(lista.map((x) => x.id));
     const usados = new Set<number>();
     const yaAsignados = new Set<string>();
@@ -1438,11 +1445,16 @@ export class GestorPersonajes {
     const libres = this.todos.slice(1, this.activos).filter((p) => !p.fijo);
     for (const item of lista) {
       if (yaAsignados.has(item.id)) continue;
-      let cand = libres.find((p) => !usados.has(p.id) && p.rol === item.rol);
+      // si el jefe rival ya está paseando por el paddock, es él quien te aborda (no se clona)
+      const eq = item.aspecto?.equipoId;
+      let cand = (eq && libres.find((p) => !usados.has(p.id) && p.rol === item.rol && p.equipoId === eq))
+        || libres.find((p) => !usados.has(p.id) && p.rol === item.rol);
       if (!cand) cand = libres.find((p) => !usados.has(p.id));
       if (!cand) break;
       usados.add(cand.id);
       cand.encuentroId = item.id;
+      // un piloto o jefe con nombre sale con SU cara, su pelo y los colores de SU equipo, no con los de un figurante
+      if (item.aspecto) this.vestirComo(cand, item.aspecto);
       if (item.posSugerida && esTransitable(this.rejilla, item.posSugerida.x, item.posSugerida.z)) {
         cand.pos.x = item.posSugerida.x;
         cand.pos.z = item.posSugerida.z;
@@ -1496,7 +1508,36 @@ export class GestorPersonajes {
     if (p) this.liberarNpc(p);
   }
 
+  /** Cambia el aspecto de un NPC (guarda el de figurante para devolvérselo luego) y rehace su modelo sin mover nada. */
+  private vestirComo(p: PersonajeInstancia, aspecto: Partial<OpcionesPersonaje>) {
+    p.opcionesBase ??= p.opciones;
+    this.reconstruirModelo(p, { ...p.opcionesBase, ...aspecto, esJugador: false });
+  }
+
+  private reconstruirModelo(p: PersonajeInstancia, opciones: OpcionesPersonaje) {
+    p.opciones = opciones;
+    p.mixer.stopAllAction();
+    p.grupo.remove(p.modelo);
+    const { modelo, mixer, acciones, usaGlb } = this.construirModelo(opciones);
+    p.grupo.add(modelo);
+    p.modelo = modelo;
+    p.mixer = mixer;
+    p.acciones = acciones;
+    p.usaGlb = usaGlb;
+    const accion = p.acciones[p.fijo ? p.animDestino : p.estado] ?? p.acciones.parado;
+    if (accion) {
+      p.estado = p.fijo ? p.animDestino : p.estado;
+      accion.reset().setEffectiveWeight(1).play();
+      p.mixer.update(this.rng() * 2.0);
+    }
+  }
+
   private liberarNpc(p: PersonajeInstancia) {
+    if (p.opcionesBase) {
+      const base = p.opcionesBase;
+      p.opcionesBase = undefined;
+      this.reconstruirModelo(p, base);
+    }
     p.encuentroId = undefined;
     if (p.persigue && p.velocidadPrevia !== undefined) p.velocidad = p.velocidadPrevia;
     p.persigue = false;

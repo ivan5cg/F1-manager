@@ -59,7 +59,7 @@ const AJUSTES_BASE: Record<string, AjusteJefeJson> =
   ((aspectosJson as { jefes?: Record<string, AjusteJefeJson> }).jefes ?? {});
 
 /** Hash FNV-1a de 32 bits (mismo algoritmo que `helmetDesign` en src/ui/visual.ts). */
-function hashNombre(s: string): number {
+export function hashNombre(s: string): number {
   const norm = s.trim().toLowerCase();
   let h = 2166136261;
   for (let i = 0; i < norm.length; i++) {

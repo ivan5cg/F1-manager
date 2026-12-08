@@ -33,7 +33,9 @@ import {
   type AnimacionPersonaje,
   type RolPersonaje,
   type GeneroPersonaje,
+  type OpcionesPersonaje,
 } from "./personajes";
+import { opcionesDePiloto, pilotosDeEquipo } from "./pilotos";
 import type { FichaVisualJefe } from "./jefes";
 import type { CalidadPaddock, EquipoPaddock } from "./escena";
 
@@ -804,6 +806,7 @@ export async function montarInterior3D(opts: {
     });
 
     const elegidos = ordenados.slice(0, limite);
+    let pilotoSitio = 0;
     const puestos = elegidos.map((anc, i) => {
       anc.getWorldPosition(v3);
       let px = v3.x;
@@ -826,6 +829,12 @@ export async function montarInterior3D(opts: {
         yaw = 0;
       }
       const genero: GeneroPersonaje = i % 3 === 1 ? "mujer" : "hombre";
+      // los pilotos del sitio son los de tu equipo, con su aspecto y su mono (el 1.º y el 2.º que aparezcan)
+      let opciones: Partial<OpcionesPersonaje> | undefined;
+      if (rol === "piloto") {
+        const nombre = pilotosDeEquipo(opts.equipoJugador.id)[pilotoSitio++];
+        if (nombre) opciones = opcionesDePiloto(nombre, opts.equipoJugador.color, opts.equipoJugador.color2 ?? "#f4f4f4", { equipoId: opts.equipoJugador.id });
+      }
       return {
         x: px,
         y: py,
@@ -836,6 +845,7 @@ export async function montarInterior3D(opts: {
         color: opts.equipoJugador.color,
         color2: opts.equipoJugador.color2 ?? "#f4f4f4",
         genero,
+        opciones,
       };
     });
     personajes.colocarEnSitios(puestos);

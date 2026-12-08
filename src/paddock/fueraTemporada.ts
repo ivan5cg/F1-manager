@@ -12,7 +12,8 @@ import { reducedMotion } from "../ui/visual";
 import type { Punto2D } from "./navegacion";
 import { montarInterior3D, configInterior, type InteriorMontado, type PuntoInteractivoInterior, type SitioMundo } from "./interiores";
 import { jefeDeEquipo } from "./jefes";
-import type { AnimacionPersonaje, RolPersonaje } from "./personajes";
+import { opcionesDeJefe, type AnimacionPersonaje, type OpcionesPersonaje, type RolPersonaje } from "./personajes";
+import { opcionesDePiloto, pilotosDeEquipo } from "./pilotos";
 import {
   centroMesaGala,
   encuentrosGala,
@@ -138,7 +139,7 @@ export async function abrirGala3D(opts: OpcionesGala3D): Promise<() => void> {
 
   const sitio = new Map(montado.sitios.map((s) => [s.nombre, s] as [string, SitioMundo]));
   const limite = configInterior("gala").maxNpcsPorCalidad[opts.calidad ?? 2] ?? 30;
-  type Puesto = { s: SitioMundo; rol: RolPersonaje; anim: AnimacionPersonaje; color: string; color2?: string; mesa?: number; silla?: number };
+  type Puesto = { s: SitioMundo; rol: RolPersonaje; anim: AnimacionPersonaje; color: string; color2?: string; mesa?: number; silla?: number; opciones?: Partial<OpcionesPersonaje> };
   const puestos: Puesto[] = [];
   const presentador = sitio.get("SITIO_presentador_1");
   if (presentador) puestos.push({ s: presentador, rol: "fia", anim: "hablar", color: "#1b2a4a", color2: "#e8eaee" });
@@ -159,10 +160,18 @@ export async function abrirGala3D(opts: OpcionesGala3D): Promise<() => void> {
     const s = sitio.get(nombre);
     if (!eq || !s) continue;
     const rol: RolPersonaje = silla === 0 || silla === 1 ? "piloto" : silla === 3 ? "jefe" : "vip";
-    puestos.push({ s, rol, anim: silla % 2 ? "sentado" : "sentado_hablar", color: eq.color, color2: eq.color2, mesa, silla });
+    // en cada mesa, sus dos pilotos (sillas 0 y 1) y su jefe (silla 3), con su cara y los colores de su equipo
+    let opciones: Partial<OpcionesPersonaje> | undefined;
+    if (rol === "piloto") {
+      const nombre = pilotosDeEquipo(eq.id)[silla];
+      if (nombre) opciones = opcionesDePiloto(nombre, eq.color, eq.color2 ?? "#f4f4f4", { equipoId: eq.id });
+    } else if (rol === "jefe") {
+      opciones = opcionesDeJefe(jefeDeEquipo(eq.id).ficha, eq.color, eq.color2 ?? "#f4f4f4", { equipoId: eq.id });
+    }
+    puestos.push({ s, rol, anim: silla % 2 ? "sentado" : "sentado_hablar", color: eq.color, color2: eq.color2, mesa, silla, opciones });
   }
   const colocar = () => montado.personajes.colocarEnSitios(puestos.map((p, i) => ({
-    x: p.s.x, y: p.s.y, z: p.s.z, yaw: p.s.yaw, rol: p.rol, animacion: p.anim, color: p.color, color2: p.color2 ?? "#f4f4f4",
+    x: p.s.x, y: p.s.y, z: p.s.z, yaw: p.s.yaw, rol: p.rol, animacion: p.anim, color: p.color, color2: p.color2 ?? "#f4f4f4", opciones: p.opciones,
     genero: i % 3 === 1 ? "mujer" : "hombre",
   })));
   colocar();
@@ -556,13 +565,13 @@ export async function abrirMercado3D(opts: OpcionesMercado3D): Promise<() => voi
   // ---------------------------------------------------------------- gente
   const sitio = new Map(montado.sitios.map((x) => [x.nombre, x] as [string, SitioMundo]));
   const colorDe = (c: CandidatoMercado) => opts.equipos.find((e) => e.id === c.equipoId)?.color ?? (c.serie ? "#c9a227" : "#6b7686");
-  type Puesto = { s: SitioMundo; rol: RolPersonaje; anim: AnimacionPersonaje; color: string; color2?: string };
+  type Puesto = { s: SitioMundo; rol: RolPersonaje; anim: AnimacionPersonaje; color: string; color2?: string; opciones?: Partial<OpcionesPersonaje> };
   const puestos: Puesto[] = [];
   const rotulos: PersonaEscena[] = [];
   opts.mios.slice(0, 2).forEach((m, i) => {
     const s = sitio.get(SITIOS_MESA.pilotos[i]);
     if (!s) return;
-    puestos.push({ s, rol: "piloto", anim: i ? "sentado" : "sentado_hablar", color: mio.color, color2: mio.color2 });
+    puestos.push({ s, rol: "piloto", anim: i ? "sentado" : "sentado_hablar", color: mio.color, color2: mio.color2, opciones: opcionesDePiloto(m.nombre, mio.color, mio.color2 ?? "#f4f4f4", { equipoId: mio.id }) });
     rotulos.push({ id: `mio_${m.abrev}`, etiqueta: m.nombre, icono: m.noRenueva ? "⚠️" : "🏎️", color: mio.color, x: s.x, y: 0, z: s.z, destacado: m.noRenueva, alTocar: () => tarjetaMio(m) });
   });
   for (const nombre of SITIOS_MESA.agentes) {
@@ -576,7 +585,7 @@ export async function abrirMercado3D(opts: OpcionesMercado3D): Promise<() => voi
     const s = sitio.get(nombre);
     if (!s || puestos.length >= limite) continue;
     const dePie = nombre.startsWith("SITIO_de_pie");
-    puestos.push({ s, rol: "piloto", anim: dePie ? (puestos.length % 2 ? "hablar" : "parado") : "sentado", color: colorDe(c), color2: "#f4f4f4" });
+    puestos.push({ s, rol: "piloto", anim: dePie ? (puestos.length % 2 ? "hablar" : "parado") : "sentado", color: colorDe(c), color2: "#f4f4f4", opciones: opcionesDePiloto(c.nombre, colorDe(c), "#f4f4f4", { equipoId: c.equipoId }) });
     rotulos.push({
       id: `cand_${c.abrev}`, etiqueta: c.nombre, icono: c.tanteo?.estado === "tanteado" ? "🤝" : c.tanteo ? "💬" : "👤",
       color: colorDe(c), x: s.x, y: 0, z: s.z, destacado: !!c.tanteo, alTocar: () => tarjetaCandidato(c),
@@ -601,7 +610,7 @@ export async function abrirMercado3D(opts: OpcionesMercado3D): Promise<() => voi
     }
   }
   montado.personajes.colocarEnSitios(puestos.map((p, i) => ({
-    x: p.s.x, y: p.s.y, z: p.s.z, yaw: p.s.yaw, rol: p.rol, animacion: p.anim, color: p.color, color2: p.color2 ?? "#f4f4f4",
+    x: p.s.x, y: p.s.y, z: p.s.z, yaw: p.s.yaw, rol: p.rol, animacion: p.anim, color: p.color, color2: p.color2 ?? "#f4f4f4", opciones: p.opciones,
     genero: i % 4 === 3 ? "mujer" : "hombre",
   })));
   escena.fijarPersonas(rotulos.map((r, i) => ({ ...r, alto: i % 2 ? 0.55 : 0 })));
@@ -736,13 +745,13 @@ export async function abrirPresentacion3D(opts: OpcionesPresentacion3D): Promise
 
   // gente: tus pilotos junto a la plataforma y la prensa delante
   const sitio = new Map(montado.sitios.map((x) => [x.nombre, x] as [string, SitioMundo]));
-  type Puesto = { s: SitioMundo; rol: RolPersonaje; anim: AnimacionPersonaje; color: string; color2?: string };
+  type Puesto = { s: SitioMundo; rol: RolPersonaje; anim: AnimacionPersonaje; color: string; color2?: string; opciones?: Partial<OpcionesPersonaje> };
   const puestos: Puesto[] = [];
   const rotulos: PersonaEscena[] = [];
   opts.pilotos.slice(0, 2).forEach((p, i) => {
     const s = sitio.get(`SITIO_piloto_${i + 1}`);
     if (!s) return;
-    puestos.push({ s, rol: "piloto", anim: i ? "parado" : "hablar", color: opts.equipo.color, color2 });
+    puestos.push({ s, rol: "piloto", anim: i ? "parado" : "hablar", color: opts.equipo.color, color2, opciones: opcionesDePiloto(p.nombre, opts.equipo.color, color2, { equipoId: opts.equipo.id }) });
     rotulos.push({ id: `pil_${p.abrev}`, etiqueta: p.nombre, icono: "🏎️", color: opts.equipo.color, x: s.x, y: 0, z: s.z, alto: i ? 0.4 : 0, alTocar: () => escena.enfocar({ x: s.x, z: s.z }, 9, 0.5) });
   });
   const limite = configInterior("presentacion").maxNpcsPorCalidad[opts.calidad ?? 2] ?? 12;
@@ -753,7 +762,7 @@ export async function abrirPresentacion3D(opts: OpcionesPresentacion3D): Promise
     if (s) puestos.push({ s, rol: i % 4 === 0 ? "fotografo" : "periodista", anim: i % 3 === 0 ? "sentado_hablar" : "sentado", color: "#3d4a5c", color2: "#d9dce2" });
   }
   montado.personajes.colocarEnSitios(puestos.map((p, i) => ({
-    x: p.s.x, y: p.s.y, z: p.s.z, yaw: p.s.yaw, rol: p.rol, animacion: p.anim, color: p.color, color2: p.color2 ?? "#f4f4f4",
+    x: p.s.x, y: p.s.y, z: p.s.z, yaw: p.s.yaw, rol: p.rol, animacion: p.anim, color: p.color, color2: p.color2 ?? "#f4f4f4", opciones: p.opciones,
     genero: i % 3 === 2 ? "mujer" : "hombre",
   })));
   escena.fijarPersonas(rotulos);
