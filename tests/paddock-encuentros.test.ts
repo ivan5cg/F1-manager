@@ -6,10 +6,14 @@ import type { TeamDef } from "../src/sim/session";
 import {
   LIMITES_EFECTO,
   acotarEfecto,
+  aplicarEfectosPaddockAEquipos,
   aplicarEncuentro,
+  aplicarSetupTecnicoPaddock,
   asegurarEstadoPaddock,
   asomarseGarajeRival,
   encuentrosDe,
+  evaluarPromesasTrasCarrera,
+  interesBaseReunion,
   momentoDe,
   verificarFaltaPrensaJueves,
   type MomentoPaddock,
@@ -285,7 +289,7 @@ describe("Bloque 5 · Encuentros del paddock (reglas puras, límites y diálogos
     };
 
     it("solo usa marcadores que el intérprete sabe resolver", () => {
-      const validos = new Set(["quien", "equipo", "piloto", "rival", "pieza", "lapieza", "pos"]);
+      const validos = new Set(["quien", "equipo", "piloto", "companero", "rival", "pieza", "lapieza", "pos", "circuito"]);
       for (const t of todasLasCadenas()) {
         for (const m of t.matchAll(/\{(\w+)\}/g)) assert.ok(validos.has(m[1]), `Marcador desconocido {${m[1]}} en: ${t}`);
       }
@@ -585,6 +589,134 @@ describe("Bloque 5 · Encuentros del paddock (reglas puras, límites y diálogos
       const txt = textoResultadoDialogo(enc, res);
       assert.ok(txt.includes("«"), "El resultado debería incluir la réplica entrecomillada");
       assert.equal(textoResultadoDialogo(enc, res), txt);
+    });
+  });
+
+  describe("efectos mecánicos reales, promesas, alianzas y pistas honestas", () => {
+    it("avisos técnicos afectan al rendimiento o al setup del fin de semana sin romper temporadas sin paddock", () => {
+      // Sin estado de paddock, aplicarEfectosPaddockAEquipos es no-op
+      const sVacio = temporadaBase();
+      assert.strictEqual(aplicarEfectosPaddockAEquipos(sVacio, EQUIPOS, 2), EQUIPOS);
+
+      // Arriesgar sube agarre (+1.2) y multiplica fiabilidad (*1.15); conservar hace lo contrario
+      const sArr = temporadaBase({
+        dev: {
+          budget: 40,
+          parts: [{ id: 1, area: "aero", size: 2, cost: 8, ordered: 0, ready: 2, expect: 0.2, real: 0.2 }],
+        },
+      });
+      const encTec = encuentrosDe(sArr, "jueves", 7, EQUIPOS).find((e) => e.tipo === "aviso_tecnico")!;
+      assert.ok(encTec);
+      const dlgTec = resolverDialogo(encTec, new Set());
+      assert.ok(dlgTec.opciones[0].pista.includes("ritmo ↑"));
+      assert.ok(dlgTec.opciones[1].pista.includes("reglaje"));
+      assert.ok(dlgTec.opciones[2].pista.includes("fiabilidad ↑"));
+
+      const baseFerrari = EQUIPOS.find((t) => t.id === "ferrari")!;
+      aplicarEncuentro(sArr, encTec, 0, 7);
+      const trasArriesgar = aplicarEfectosPaddockAEquipos(sArr, EQUIPOS, 2).find((t) => t.id === "ferrari")!;
+      assert.ok(trasArriesgar.agarre > baseFerrari.agarre);
+      assert.ok(trasArriesgar.fiabilidad > baseFerrari.fiabilidad);
+
+      // Validar suma vueltas de setup cuando el parque cerrado está abierto
+      const sVal = temporadaBase({
+        dev: {
+          budget: 40,
+          parts: [{ id: 1, area: "aero", size: 2, cost: 8, ordered: 0, ready: 2, expect: 0.2, real: 0.2 }],
+        },
+      });
+      const encVal = encuentrosDe(sVal, "jueves", 7, EQUIPOS).find((e) => e.tipo === "aviso_tecnico")!;
+      aplicarEncuentro(sVal, encVal, 1, 7);
+      const stMock = {
+        setup: { opt: { a: 0, r: 0 }, teams: { ferrari: { za: 1, zr: 1, laps: 2 } }, cars: {} },
+      } as any;
+      assert.equal(aplicarSetupTecnicoPaddock(sVal, stMock), true);
+      assert.equal(stMock.setup.teams.ferrari.laps, 6);
+      assert.equal(aplicarSetupTecnicoPaddock(sVal, stMock), false, "No debe sumarse dos veces en la misma ronda");
+    });
+
+    it("repPrensa mejora el interés de mercado y aumenta la eficacia de las denuncias FIA (que frenan al rival)", () => {
+      const ferrari = EQUIPOS.find((t) => t.id === "ferrari")!;
+      const mclaren = EQUIPOS.find((t) => t.id === "mclaren")!;
+      const sBaja = temporadaBase();
+      asegurarEstadoPaddock(sBaja).repPrensa = 10;
+      const sAlta = temporadaBase();
+      asegurarEstadoPaddock(sAlta).repPrensa = 95;
+      assert.ok(
+        interesBaseReunion(sAlta, ferrari, mclaren, mclaren.pilotos[0].nombre) >
+          interesBaseReunion(sBaja, ferrari, mclaren, mclaren.pilotos[0].nombre),
+      );
+
+      // Con prensa alta + alianzas activas salen más directivas/advertencias FIA que con prensa baja
+      let exitosBaja = 0;
+      let exitosAlta = 0;
+      for (let sem = 1; sem <= 60; sem++) {
+        const a = temporadaBase();
+        asegurarEstadoPaddock(a).repPrensa = 5;
+        const b = temporadaBase();
+        const pb = asegurarEstadoPaddock(b);
+        pb.repPrensa = 95;
+        pb.alianzas = [{ equipoId: "haas", hastaRonda: 6 }];
+        const encA = encuentrosDe(a, "despues_libres", sem, EQUIPOS).find((e) => e.tipo === "jefe_rival");
+        const encB = encuentrosDe(b, "despues_libres", sem, EQUIPOS).find((e) => e.tipo === "jefe_rival");
+        if (!encA || !encB) continue;
+        const idxA = encA.opciones.findIndex((o) => o.accionEspecial === "denuncia_fia");
+        const idxB = encB.opciones.findIndex((o) => o.accionEspecial === "denuncia_fia");
+        const rA = aplicarEncuentro(a, encA, idxA, sem);
+        const rB = aplicarEncuentro(b, encB, idxB, sem);
+        if (rA.denuncia && rA.denuncia.resultado !== "desestimada") exitosBaja++;
+        if (rB.denuncia && rB.denuncia.resultado !== "desestimada") exitosAlta++;
+      }
+      assert.ok(exitosAlta > exitosBaja, `Se esperaba más éxito FIA con prensa alta (${exitosAlta} vs ${exitosBaja})`);
+
+      // Una directiva FIA activa penaliza el agarre del equipo rival y caduca tras hastaRonda
+      const sDir = temporadaBase();
+      asegurarEstadoPaddock(sDir).directivasFia = [
+        { equipoId: "mclaren", equipoNombre: "McLaren", pieza: "fondo plano", hastaRonda: 3, penalizacion: 0.2 },
+      ];
+      const baseMc = mclaren.agarre;
+      const enRonda2 = aplicarEfectosPaddockAEquipos(sDir, EQUIPOS, 2).find((t) => t.id === "mclaren")!;
+      const enRonda4 = aplicarEfectosPaddockAEquipos(sDir, EQUIPOS, 4).find((t) => t.id === "mclaren")!;
+      assert.equal(enRonda2.agarre, Math.round((baseMc - 0.2) * 100) / 100);
+      assert.equal(enRonda4.agarre, baseMc);
+    });
+
+    it("alianzas y trade-offs de pilotos se reflejan en pistas honestas y evaluación de promesas", () => {
+      const s = temporadaBase();
+      const jueves = encuentrosDe(s, "jueves", 42, EQUIPOS);
+      const expEnc = jueves.find((e) => e.tema === "jueves_expectativas")!;
+      const dueloEnc = jueves.find((e) => e.tema === "jueves_duelo_interno");
+      const dlgExp = resolverDialogo(expEnc, new Set());
+      assert.ok(dlgExp.opciones[0].pista.includes("promesa:"));
+      if (dueloEnc) {
+        const dlgDuelo = resolverDialogo(dueloEnc, new Set());
+        const resOp = dlgDuelo.opciones.find((o) => o.id === "respaldo_a")!;
+        assert.ok(resOp.pista.includes("↑") && resOp.pista.includes("↓"), `Se esperaba trade-off explícito: ${resOp.pista}`);
+      }
+
+      // Promesa incumplida golpea fuerte la moral y activa reproche en la siguiente ronda
+      aplicarEncuentro(s, expEnc, 0, 42);
+      assert.ok(s.paddock!.promesas!.some((p) => p.estado === "pendiente"));
+      const ferrariIds = [2, 3]; // Leclerc (2) y Hamilton (3) en equipos-2026
+      const rowsMal = Array.from({ length: 22 }, (_, id) => ({ id, status: "fin" as const }))
+        .filter((r) => !ferrariIds.includes(r.id))
+        .concat(ferrariIds.map((id) => ({ id, status: "fin" as const })));
+      const myCars = [
+        { id: 2, nombre: "Charles Leclerc" },
+        { id: 3, nombre: "Lewis Hamilton" },
+      ];
+      const evalMal = evaluarPromesasTrasCarrera(s, rowsMal as any, myCars);
+      assert.equal(evalMal.incumplidas.length, 1);
+      assert.ok(evalMal.moralDelta["Charles Leclerc"] <= -6);
+      assert.ok(s.paddock!.ultimaPromesaRota);
+
+      // En la ronda siguiente, tu piloto saca el tema de promesa rota
+      s.round = 3;
+      asegurarEstadoPaddock(s);
+      const encSig = encuentrosDe(s, "jueves", 42, EQUIPOS).find((e) => e.tipo === "mi_piloto")!;
+      assert.equal(encSig.tema, "mi_piloto_promesa_rota");
+      const dlgSig = resolverDialogo(encSig, new Set());
+      assert.ok(!dlgSig.linea.includes("{"), `Placeholder sin interpolar: ${dlgSig.linea}`);
     });
   });
 });

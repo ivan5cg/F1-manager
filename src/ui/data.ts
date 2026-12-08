@@ -37,6 +37,7 @@ import type { TeamDef, DriverDef } from "../sim/session";
 import { buildGrid, GridChange, Market, PLAYER_TEAM_ID, costOf, trueTech } from "../sim/market";
 import { applyDev, applyGridDev, AtrPlan, atrAt, atrCarOrder, atrMidRound, atrOrderByPoints, aeroPkgCount, aeroPkgRound, aeroPeriodLen, makeAeroPkg, carLevel, catchUpMult, aduoMult, isWorks } from "../sim/development";
 import { type SeasonState, type SeatSwap, personId, teamStandings } from "../sim/season";
+import { aplicarEfectosPaddockAEquipos } from "../sim/encuentros";
 
 /** Los 11 equipos reales (modo clásico y base del modo «crear equipo»). */
 export const BASE_TEAMS = teamsJson.equipos as unknown as TeamDef[];
@@ -116,6 +117,8 @@ export function gridOf(s: SeasonState | null, round = s?.round ?? 0): { teams: T
     const myId = myTeamId(s);
     teams = teams.map((t) => (t.id === myId ? { ...t, fiabilidad: Math.round(t.fiabilidad * (1 - fb) * 1000) / 1000 } : t));
   }
+  // efectos vivos del paddock (ajuste técnico y directivas FIA)
+  teams = aplicarEfectosPaddockAEquipos(s, teams, round);
   // la librea retocada en la presentación del coche (equipos reales): solo cambia cómo se dibuja
   if (s.libreaPropia && !s.equipo) {
     const myId = myTeamId(s);
