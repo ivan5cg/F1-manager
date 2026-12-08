@@ -94,7 +94,7 @@ En la realidad, en 2026 el GP de Baréin no se corrió en Sakhir: se trasladó a
   - **Los rivales** traen paquetes según su ATR (2 a 4 en la temporada, con aciertos y fallos), la evolución de su
     motorista y algo de fiabilidad; en «crea tu equipo», además según su director técnico. También miden sus
     paquetes: uno que sale mal no lo montan («En el paddock» lo cuenta).
-  - **La pantalla** (Oficina técnica): arriba, tres fichas con el presupuesto que queda, la cuota ATR (en una escala del 70 al 120 %) y lo que se espera del próximo paquete. Debajo, el reparto de horas del periodo en una barra de colores con un mando por tipo de curva, los paquetes del año (con su reparto y lo que han dado), los planos, las piezas pedidas y lo que han avanzado los rivales en barras. Las explicaciones van plegadas en «¿Cómo funciona?».
+  - **La pantalla** (Oficina técnica): arriba, tres fichas con el presupuesto que queda, la cuota ATR (en una escala del 70 al 120 %) y lo que se espera del próximo paquete. Debajo, el reparto de horas del periodo en una barra de colores con un mando por tipo de curva, los paquetes del año (con su reparto y lo que han dado), los planos, las piezas pedidas la gráfica del hueco de cada coche al más rápido, ronda a ronda (la misma del Tablón), y lo que han avanzado los rivales en barras. Las explicaciones van plegadas en «¿Cómo funciona?».
   - Las temporadas empezadas antes del túnel de viento siguen con la aerodinámica por piezas (una de cada cuatro
     decepciona) y sus rivales como estaban.
 - **Sin directiva ni objetivos** (desde noviembre de 2026): eran demasiado arbitrarios (con uno de los dos mejores
