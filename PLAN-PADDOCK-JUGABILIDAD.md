@@ -2,7 +2,7 @@
 
 Este plan revisa **cómo se juega** en el paddock 3D. El recinto, los personajes, los interiores y los encuentros ya existen (`PLAN-PADDOCK-3D.md`, bloques 0 a 9 hechos). Aquí cambian el control, la cámara, la forma en que te llegan los encuentros y lo que se puede hacer allí.
 
-Estado: **borrador para revisar** (8-12-2026). No hay código todavía.
+Estado: **decisiones cerradas** (8-12-2026). No hay código todavía; se empieza por J1.
 
 ---
 
@@ -33,6 +33,10 @@ Estas decisiones **sustituyen** a las de «Control» y «Cámara» de `PLAN-PADD
 | **Rueda de prensa del jueves** | **Te lleva sola**: al entrar el jueves, la jefa de prensa te aborda y te lleva a la sala. Las preguntas salen directamente |
 | **Tiempo** | **Sin reloj**, como ahora: el paddock es una foto de cada momento y nada caduca mientras paseas (salvo lo de «insiste y se va») |
 | **Contenido nuevo** | Espiar a los rivales, charlar con tu gente, patrocinadores y VIP, y mercado y fichajes |
+| **Dinero** | **No se añade economía.** Los patrocinadores y los VIP dan reputación, moral e información (punto 6) |
+| **Tu cuerpo en primera persona** | **Lo que ve una persona de sí misma**: al mirar abajo ves tu torso, tus piernas y tus pies con la ropa del equipo; tus manos aparecen al gesticular en los diálogos. La cabeza no se ve |
+| **Barra rápida** | **Plegada por defecto**: una pestaña pequeña abajo; al tocarla se despliega con los sitios y «Lanzar sesión», y se recoge al elegir |
+| **Fuera de temporada** | **Se queda como está** (gala, test, mercado y presentación con sus cámaras de escena) |
 
 ---
 
@@ -57,7 +61,7 @@ En móvil en vertical, de arriba abajo:
 └───────────────────────────┘
 ```
 
-- La **barra rápida** que ya existe (`barraRapidaHtml`) es la entrada principal a la gestión. Tocar «Garaje» abre el menú del garaje al momento, sin andar.
+- La **barra rápida** que ya existe (`barraRapidaHtml`) es la entrada principal a la gestión. Está **plegada** en una pestaña («☰ Menús · ▶ Sesión») para dejar sitio al joystick y a [Usar]. Al tocarla se despliega; tocar «Garaje» abre el menú del garaje al momento, sin andar, y la barra se vuelve a plegar.
 - Desde la barra también hay un **«Ir allí»**, el viaje rápido, para quien quiera ver el sitio.
 - Se quitan de la barra superior los botones de pruebas (`Roles`, `FPS`, `◎`, `🚶`) y se pasan a Ajustes o al modo de pruebas.
 - El botón `#pdk-enc-btn` desaparece: los encuentros vienen a ti (punto 4). Queda solo un **contador discreto** («2 personas te buscan») que, al tocarlo, te lleva a la siguiente con el viaje rápido.
@@ -72,7 +76,7 @@ En móvil en vertical, de arriba abajo:
 - **Mareo**: sin cabeceo al andar si `reducedMotion` está activo, giro suavizado y, en Ajustes, sensibilidad y la opción «girar a saltos de 30°».
 - La **vista orbital** actual sigue en Ajustes («Cámara del paddock: primera persona / desde arriba»).
 
-Código: `modoApie.ts` ya tiene el joystick y el cálculo de dirección. Hace falta una `calcularCamaraPrimeraPersona` y ocultar el modelo del avatar, dejando quizá las manos o la tablilla. Los interiores ya tienen `NAV` y `MURO_frente`, pero hay que comprobar que en primera persona no se ve a través de paredes ni de techos.
+Código: `modoApie.ts` ya tiene el joystick y el cálculo de dirección. Hace falta una `calcularCamaraPrimeraPersona` y que el avatar se vea como se ve uno mismo: se oculta la cabeza (o se recorta con el plano cercano de la cámara) y la cámara va a la altura de los ojos, algo adelantada, para que al mirar abajo se vean el torso y los pies sin atravesar el modelo. Las animaciones de andar y de hablar del avatar ya existen. Los interiores ya tienen `NAV` y `MURO_frente`, pero hay que comprobar que en primera persona no se ve a través de paredes ni de techos.
 
 ### 3. Moverse: viaje rápido y paddock compacto
 
@@ -121,7 +125,7 @@ Por orden de lo que ya hay hecho:
 | **Espiar a los rivales** | Asomarte a su garaje, escuchar una conversación en un corrillo o fotografiar una pieza. Si te ve alguien de ese equipo: reputación con ese rival −, y a veces una queja ante la FIA | `asomarseGarajeRival` (pista con posible error), corrillos de `agenda.ts`, `repRival` | Escuchar en corrillos y la foto de una pieza; la probabilidad de que te pillen según lo cerca que estés y a quién tengas de frente |
 | **Charlar con tu gente** | Hablar con tu ingeniero de pista, tu jefe de mecánicos y tus pilotos en tu garaje y en tu hospitality. Dan pistas de reglaje y de estrategia (con más acierto cuanto mejor es tu equipo) o puedes motivarlos (moral +) | Encuentros `aviso_tecnico` y `mi_piloto`, «Lo que saben tus ingenieros», moral | Que estén **siempre disponibles** en tu garaje (una vez por momento) y no solo cuando te buscan |
 | **Mercado y fichajes** | Reunión discreta con un piloto o un ingeniero rival en un sitio apartado (detrás de los camiones). Sube su interés y hay riesgo de rumor en la prensa | Tanteos de mercado en `encuentros.ts` y el mercado de fuera de temporada (`mercado.ts`) | Que el jugador **inicie** el tanteo (hoy solo te lo ofrecen) y que haya un sitio de reunión |
-| **Patrocinadores y VIP** | Atender a invitados en tu hospitality para conseguir dinero o un bonus | **Nada**: no hay patrocinadores en la simulación | Hay que decidir si el juego tiene dinero (ver «Preguntas abiertas») |
+| **Patrocinadores y VIP** | Atender a invitados en tu hospitality, **sin dinero**. Según lo bien que lo hagas: reputación con la prensa (un invitado contento habla bien de ti), moral del equipo (un patrocinador que visita el garaje anima a los mecánicos) e información (un VIP bien relacionado suelta un rumor de mercado o del ritmo de un rival). Si lo haces mal o lo ignoras, titular negativo | Hospitality con interior, diálogos, `repPrensa`, moral, rumores de mercado | Personajes de invitado y su diálogo; qué tipo de invitado viene según el circuito |
 
 Todo con **efectos pequeños y acotados** (`LIMITES_EFECTO`) y determinista por semilla.
 
@@ -137,17 +141,13 @@ Todo con **efectos pequeños y acotados** (`LIMITES_EFECTO`) y determinista por 
 | **J4. Paddock compacto** | M | Nuevo `data/paddock.json`, tu equipo en el centro, rehacer rutinas y puntos de charla, medir tiempos de recorrido |
 | **J5. Charlar con tu gente y espiar** | M | Gente siempre disponible en tu garaje y hospitality; escuchar corrillos y fotografiar piezas con riesgo |
 | **J6. Mercado desde el paddock** | M | Tanteos que inicias tú, sitio de reunión, rumores |
-| **J7. Patrocinadores y VIP** | G | Depende de la pregunta abierta sobre el dinero |
+| **J7. Patrocinadores y VIP** | M | Invitados en tu hospitality con efectos de reputación, moral e información, sin dinero |
 
 **Orden recomendado**: J1 primero, porque arregla lo que más molesta hoy (perderse la prensa y los diálogos escondidos) y no depende de la cámara. Después J3 y J2, que juntos cambian la sensación de juego. J4 cuando estén J2 y J3, para ajustar distancias ya en primera persona. Después J5, J6 y J7.
 
-## Preguntas abiertas
+## Nota sobre el aspecto
 
-1. **Dinero**: el juego no tiene patrocinadores ni presupuesto. ¿Se añade una economía (aunque sea sencilla: un presupuesto que limita el desarrollo) o los VIP dan otra cosa, como moral, reputación o un empujón al desarrollo?
-2. **¿Qué ve tu avatar de sí mismo?** En primera persona: nada, las manos o una tablilla o tableta con los datos del fin de semana (que podría ser la propia barra rápida dentro del mundo).
-3. **Tres botones**: con joystick, [Usar] y la barra rápida abajo, el pulgar derecho anda justo. ¿Barra rápida plegable (un botón que la despliega) o siempre visible?
-4. **Fuera de temporada** (gala, test, mercado y presentación): ¿pasan también a primera persona o se quedan con sus cámaras de escena?
-5. **Diseño visual**: este plan no toca el aspecto. Si después queremos mejorar el 3D, conviene hacerlo **después de J4**, cuando el recinto compacto esté fijo.
+Este plan no toca el aspecto. Si después queremos mejorar el 3D, conviene hacerlo **después de J4**, cuando el recinto compacto esté fijo.
 
 ## Riesgos
 
