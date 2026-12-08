@@ -13,7 +13,7 @@ import { Rng } from "../sim/rng";
 import { publicDriver, trueTech, NEW_TEAM, PLAYER_TEAM_ID, clauseOf } from "../sim/market";
 import { saveSeason } from "./store";
 import type { DriverDef, TeamDef } from "../sim/session";
-import { tanteosVivos, ordenarCandidatos, type CandidatoMercado } from "../paddock/mercado";
+import { tanteosVivos, ordenarCandidatos, factorClausulaTanteo, type CandidatoMercado } from "../paddock/mercado";
 
 export const yearOf = (s: SeasonState) => s.year ?? FIRST_YEAR;
 const app = () => document.getElementById("app")!;
@@ -113,7 +113,8 @@ function swapCost(s: SeasonState, out: DriverDef, inAbrev: string | undefined, c
   const y = yearOf(s) + 1;
   let c = clauseFor(sal[out.abrev] ?? salaryFor(out), contracts[out.abrev] ?? y - 1, y);
   const other = ai.flatMap((t) => t.pilotos).find((d) => d.abrev === inAbrev);
-  if (other) c += clauseFor(sal[other.abrev] ?? salaryFor(other), contracts[other.abrev] ?? y - 1, y);
+  // J6: si lo tanteaste y quiere venir, su cláusula baja
+  if (other) c += clauseFor(sal[other.abrev] ?? salaryFor(other), contracts[other.abrev] ?? y - 1, y) * factorClausulaTanteo(tanteosVivos(s.paddock?.rumores).get(other.nombre));
   return Math.round(c * 10) / 10;
 }
 
@@ -358,7 +359,7 @@ export function mercadoDeInvierno(s: SeasonState, n = 20): {
       abrev: d.abrev, nombre: d.nombre, edad: ageOf(d, y + 1), ritmo: d.ritmo,
       equipo: t?.nombre ?? null, equipoId: t?.id ?? null, serie: d.serie,
       pide: salaryFor(d),
-      clausula: t ? clauseFor(sal[d.abrev] ?? salaryFor(d), contracts[d.abrev] ?? y, y + 1) : 0,
+      clausula: t ? Math.round(clauseFor(sal[d.abrev] ?? salaryFor(d), contracts[d.abrev] ?? y, y + 1) * factorClausulaTanteo(tanteos.get(d.nombre)) * 10) / 10 : 0,
       valoracion: Math.round(rating(d) * 10) / 10,
       tanteo: tanteos.get(d.nombre),
     };
@@ -404,9 +405,10 @@ export function offSeasonScreen(s: SeasonState, onDone: (next: SeasonState) => v
   const cost = () => choices.reduce((a, c, i) => a + (c.keep ? 0 : swapCost(s, mine[i], c.sign, contracts, sal, ai)), 0);
   const optLabel = (p: DriverDef) => {
     const t = teamOf.get(p.abrev);
-    const cl = t ? clauseFor(sal[p.abrev] ?? salaryFor(p), contracts[p.abrev] ?? y, y + 1) : 0;
     const tq = tanteado(p);
-    return `${tq ? (tq.estado === "tanteado" ? "🤝 " : "💬 ") : ""}${esc(p.nombre)} · ${ageOf(p, y + 1)} años · ritmo ${p.ritmo} · ${t ? `${esc(t)}${cl ? `, cláusula ${cl} M` : ", acaba contrato"}` : p.serie ? esc(p.serie) : "libre"}${p.debut === undefined ? " · sin experiencia en F1" : ""} · pide ${salaryFor(p)} M`;
+    const rebaja = factorClausulaTanteo(tq);
+    const cl = t ? Math.round(clauseFor(sal[p.abrev] ?? salaryFor(p), contracts[p.abrev] ?? y, y + 1) * rebaja * 10) / 10 : 0;
+    return `${tq ? (tq.estado === "tanteado" ? "🤝 " : "💬 ") : ""}${esc(p.nombre)} · ${ageOf(p, y + 1)} años · ritmo ${p.ritmo} · ${t ? `${esc(t)}${cl ? `, cláusula ${cl} M${rebaja < 1 ? " (rebajada: quiere venir)" : ""}` : ", acaba contrato"}` : p.serie ? esc(p.serie) : "libre"}${p.debut === undefined ? " · sin experiencia en F1" : ""} · pide ${salaryFor(p)} M`;
   };
   const card = (d: DriverDef, i: number) => {
     const until = contracts[d.abrev] ?? y;

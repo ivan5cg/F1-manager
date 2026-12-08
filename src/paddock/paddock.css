@@ -742,3 +742,13 @@
 .pdk-mira[hidden] {
   display: none;
 }
+
+/* J6 · Lista de pilotos en el rincón discreto: que quepa en el móvil y se pueda desplazar */
+.pdk-dlg-lista {
+  max-height: calc(100% - 24px);
+}
+.pdk-dlg-lista .pdk-dlg-opts {
+  max-height: 52vh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}

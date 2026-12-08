@@ -42,6 +42,15 @@ export function tanteosVivos(rumores: readonly RumorAnio[] | undefined): Map<str
 }
 
 /**
+ * J6: rebaja de la cláusula de un piloto que tanteaste y quiere venir. Con interés 65 o más, paga el 80 %;
+ * con 80 o más, el 60 %. Los rumores (sin tanteo tuyo) no rebajan nada.
+ */
+export function factorClausulaTanteo(t: { estado: "tanteado" | "rumor"; interes: number } | undefined): number {
+  if (!t || t.estado !== "tanteado") return 1;
+  return t.interes >= 80 ? 0.6 : t.interes >= 65 ? 0.8 : 1;
+}
+
+/**
  * Orden de los candidatos: primero los que tanteaste (los tanteos antes que los rumores, y de más a menos interés),
  * y luego el resto por valoración. Es el orden en que salen en la escena y en las listas del fin de temporada.
  */

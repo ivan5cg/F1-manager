@@ -5,6 +5,7 @@
 // mercado y la pista con error al asomarse a un garaje rival.
 // J5 (PLAN-PADDOCK-JUGABILIDAD.md): charlas con tu gente (ingeniero, mecánicos y pilotos) y espionaje
 // (escuchar un corrillo rival o hacer una foto a su coche), con riesgo de que te pillen.
+// J6: reuniones discretas que tú propones a un piloto rival (tanteo de fichaje) en el rincón de detrás de los camiones.
 import { Rng, clamp } from "./rng";
 import type { SeasonState } from "./season";
 import type { TeamDef } from "./session";
@@ -1180,4 +1181,73 @@ export function fotografiarCocheRival(
   pdk.pistasGaraje = pdk.pistasGaraje.filter((p) => p.equipoId !== rival.id);
   pdk.pistasGaraje.push(pista);
   return { hecha: true, mensaje: `Foto hecha sin que nadie se dé cuenta · ${pista.nota}` };
+}
+
+// ------------------------------------------------------------------ J6 · Mercado desde el paddock
+
+/** Probabilidad de que una reunión discreta se filtre a la prensa. */
+export const RIESGO_FILTRACION_REUNION = 0.25;
+
+/** Lo que cambia el interés de un piloto rival al citarlo, antes del azar (para enseñarlo y para los tests). */
+export function interesBaseReunion(s: SeasonState, miEquipo: TeamDef, rival: TeamDef, nombrePiloto: string): number {
+  let d = 15;
+  const dif = carLevel(miEquipo) - carLevel(rival);
+  d += clamp(Math.round(dif * 4), -8, 10); // tu coche, mejor o peor que el suyo
+  const moral = moralOf(s, nombrePiloto);
+  if (moral < 40) d += 8; // no está contento donde está
+  else if (moral > 75) d -= 5;
+  const rep = s.paddock?.repRivales[rival.id] ?? 50;
+  if (rep < 35) d -= 5; // su equipo y tú no os lleváis bien: se lo piensa
+  else if (rep > 65) d += 3;
+  return d;
+}
+
+/**
+ * Citar en secreto a un piloto rival para tantear su fichaje (una reunión por ronda). Sube su interés por venir
+ * (lo que cuenta en el mercado de invierno: con mucho interés, su cláusula baja). Con un 25 % se filtra: titular,
+ * reputación con su equipo −4 y moral −2 a tus pilotos, que se sienten amenazados.
+ */
+export function citarParaTantear(
+  s: SeasonState,
+  miEquipo: TeamDef,
+  rival: TeamDef,
+  nombrePiloto: string,
+  semilla: number,
+  momento: MomentoPaddock,
+): ResultadoAccionPaddock & { interesAntes?: number; interesDespues?: number; filtrada?: boolean } {
+  const pdk = asegurarEstadoPaddock(s);
+  if (!rival.pilotos.some((p) => p.nombre === nombrePiloto)) {
+    return { hecha: false, mensaje: `${nombrePiloto} no corre en ${rival.nombre}.` };
+  }
+  if (!registrarAccion(s, "reunion")) {
+    return { hecha: false, mensaje: "Ya has tenido una reunión discreta este fin de semana: otra llamaría demasiado la atención." };
+  }
+  const rng = new Rng(semillaDe(semilla, s.round ?? 0, momento, `reunion:${nombrePiloto}`));
+  const delta = clamp(interesBaseReunion(s, miEquipo, rival, nombrePiloto) + rng.int(-4, 4), 2, 30);
+  const previo = pdk.rumores.find((r) => r.piloto === nombrePiloto);
+  const antes = previo ? previo.interes : 40;
+  const despues = clamp(antes + delta, 0, 100);
+  if (previo) {
+    previo.interes = despues;
+    previo.ronda = s.round ?? 0;
+    previo.estado = "tanteado";
+  } else {
+    pdk.rumores.push({ ronda: s.round ?? 0, piloto: nombrePiloto, equipoOrigen: rival.nombre, interes: despues, estado: "tanteado" });
+  }
+  const corto = nombrePiloto.split(" ").slice(1).join(" ") || nombrePiloto;
+  const frase = delta >= 20 ? "Me interesa mucho. Hablemos en serio a final de año." : delta >= 12 ? "Puede encajar. Me lo pensaré." : "Estoy a gusto donde estoy, pero te escucho.";
+  let mensaje = `${corto}: «${frase}» · Interés ${antes} → ${despues}`;
+  let filtrada = false;
+  if (rng.next() < RIESGO_FILTRACION_REUNION) {
+    filtrada = true;
+    const d = ajustarRepRival(s, rival.id, -4);
+    const moral: Record<string, number> = {};
+    for (const p of miEquipo.pilotos.slice(0, 2)) moral[p.nombre] = -2;
+    applyPress(s, { moral });
+    pdk.titulares.push(`Reunión secreta en el paddock: ${miEquipo.nombre} tantea a ${nombrePiloto}`);
+    mensaje += ` · ¡Se ha filtrado! ${rival.nombre} no está contento (reputación ${d}) y tus pilotos se sienten amenazados (moral −2).`;
+  } else {
+    mensaje += " · Nadie os ha visto.";
+  }
+  return { hecha: true, mensaje, interesAntes: antes, interesDespues: despues, filtrada };
 }
