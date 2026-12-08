@@ -49,6 +49,8 @@ export interface PuertaMundo {
   umbral: Punto2D;
   /** Altura para proyectar el rótulo flotante. */
   alturaRotulo: number;
+  /** Punto exacto del rótulo flotante en mundo, si no va sobre `pos` (garajes: encima de su cartel, al frente). */
+  rotulo?: { x: number; y: number; z: number };
   color: string;
   esJugador?: boolean;
   esRival?: boolean;
@@ -793,6 +795,12 @@ export async function montarRecinto3D(
       // Extraer anclas COCHE_1 y COCHE_2 de cada garaje
       if (item.esGaraje) {
         cajaRotulo ??= cajaMaterial(plantilla.plantilla, "RÓTULO_1");
+        // La etiqueta flotante, justo encima del cartel y en el frente: sobre el ancla de la puerta (al fondo,
+        // 20 m detrás) la perspectiva la bajaba hasta tapar el cartel con el nombre.
+        if (puerta && cajaRotulo) {
+          vecTmp.set((cajaRotulo.min.x + cajaRotulo.max.x) / 2, cajaRotulo.max.y + 0.45, cajaRotulo.max.z).applyMatrix4(dummy.matrix);
+          puerta.rotulo = { x: vecTmp.x, y: vecTmp.y, z: vecTmp.z };
+        }
         if (item.equipoNombre) {
           rotulosGaraje.push({ x: pos.x, z: pos.z, rotY: item.rotY, nombre: item.equipoNombre, color: item.color ?? "#8a909b", color2: item.color2 });
         }
