@@ -82,8 +82,8 @@ Anchura de cada circuito (noviembre de 2026):
   trazado del juego (`scripts/anchos.py`; en Yas Marina, TUM es el trazado anterior a 2021 y el 27 % de la vuelta va
   con la mediana).
 - **Constante, por defecto (7):** Bakú, Las Vegas, Lusail, Madrid, Miami, Mónaco y Singapur, pendientes de
-  `scripts/anchos_osm.py` (OpenStreetMap). Funcionan con el valor por defecto. Bakú, Las Vegas, Madrid, Mónaco y
-  Singapur ya lo tienen; Miami y Lusail no tienen anchura en OpenStreetMap (ver «Lo que queda»). (Sierra Norte, el ficticio, ya no está en el juego.)
+  `scripts/anchos_osm.py` (OpenStreetMap). Bakú, Las Vegas, Madrid, Mónaco y Singapur ya lo tienen de OpenStreetMap.
+  Miami y Lusail, que no tienen anchura en OpenStreetMap, la tienen medida a mano (diciembre de 2026, ver «Lo que queda»). (Sierra Norte, el ficticio, ya no está en el juego.)
 
 ### 3.2 Estado nuevo del coche (`Car`)
 
@@ -515,12 +515,20 @@ un paso sin que haya habido toque (es una prueba barata de que la geometría fun
   - Tiempo por paso: igual que antes.
 
 ### Lo que queda (noviembre de 2026)
-- La anchura real de Miami y Lusail. Bakú, Las Vegas, Madrid, Mónaco y Singapur ya la tienen de OpenStreetMap (diciembre
-  de 2026), estimada sobre todo por los carriles; en Madrid, más de la mitad de la vuelta va con la mediana.
-  En Miami y Lusail, `scripts/anchos_osm.py` sí llega a Overpass desde el PC (diciembre de 2026), pero OpenStreetMap no
-  tiene con qué medir: los dos son circuitos cerrados dibujados como `highway=raceway` sin `width`, sin `lanes` (solo el
-  pit lane) y sin superficies `area:highway`. El script no escribe nada (Miami, 2 puntos de 256; Lusail, 4) y siguen con
-  el valor por defecto. Haría falta otra fuente (medir sobre ortofoto o un trazado con anchura).
+- Nada de anchuras: todos los circuitos tienen la suya.
+  - Bakú, Las Vegas, Madrid, Mónaco y Singapur la tienen de OpenStreetMap (diciembre de 2026), estimada sobre todo por los carriles; en Madrid, más de la mitad de la vuelta va con la mediana.
+  - Miami y Lusail, que en OpenStreetMap son `highway=raceway` sin `width`, `lanes` ni `area:highway`, la tienen **medida a mano por el jugador** (diciembre de 2026). Está en `"ancho"` y `"anchoFuente"` de sus JSON:
+    - **Miami:** 15 m en las rectas y 12 m en el resto. Las 4 rectas se localizaron sobre el trazado del juego (radio > 400 m durante más de 180 m): la de meta (de 5.245 m a 192 m, cruzando la línea), 723-942 m, 2.512-2.932 m y la larga de 3.514-4.717 m. Media de 13,3 m (antes, por defecto de semiurbano, 11,5 m).
+    - **Lusail:** 13 m en la recta de meta (de 4.831 m a 406 m) y 12 m en el resto. Media de 12,2 m (antes, 13 m).
+    - En los dos, rampas de 40 m entre tramos.
+  - Banco de realismo, Miami y Lusail con 20 carreras cada uno, antes → después:
+    - abandonos por carrera: 3,0 → 2,6 (menos salidas y trompos en Miami, más ancho: 1,4 → 1,2);
+    - banderas rojas: 23 % → 15 %;
+    - gana el de la pole: 38 % → 50 %;
+    - margen del ganador: 14,2 → 10,0 s;
+    - adelantamientos sobre el objetivo: 0,54 → 0,55.
+
+    Como solo cambian 2 de 24 circuitos, en el total del calendario se nota muy poco (los abandonos bajan unos 0,03 por carrera), y no hace falta recalibrar.
 
 ---
 

@@ -8,7 +8,7 @@
 // --json: guarda las cifras para comparar luego con --antes=archivo (enseña la diferencia de cada fila).
 // Los márgenes son aproximados, de las temporadas 2022–2025 a ojo: no son datos medidos, son para ver si algo se va.
 // Las paradas, no: son el objetivo de la gama de neumáticos de 2027 (ver METRICS).
-import { execFile } from "child_process";
+import { execFile } from "child_process"; // con process.execPath y --import tsx: «npx» no se encuentra sin consola en Windows
 import { readdirSync, readFileSync, writeFileSync } from "fs";
 import { benchRace, circuit } from "./banco";
 
@@ -56,7 +56,7 @@ if (!ids.length) ids = readdirSync("data/circuitos").filter((f) => f.endsWith(".
 
 function child(id: string): Promise<Race[]> {
   return new Promise((ok, ko) => {
-    execFile("npx", ["tsx", "scripts/realismo.ts", "--hijo", id, String(nRaces), String(seed0), clima ? "1" : "0", fast ? "1" : "0"], { maxBuffer: 1 << 24 }, (err, stdout) => {
+    execFile(process.execPath, ["--import", "tsx", "scripts/realismo.ts", "--hijo", id, String(nRaces), String(seed0), clima ? "1" : "0", fast ? "1" : "0"], { maxBuffer: 1 << 24 }, (err, stdout) => {
       if (err) return ko(err);
       ok(JSON.parse(stdout.trim().split("\n").pop()!));
     });
