@@ -6,15 +6,15 @@ Estado: **decisiones cerradas** (8-12-2026). J1 a J4 hechos; lo siguiente es J5 
 
 ---
 
-## Qué falla hoy
+## Qué fallaba (diagnóstico del 8-12-2026)
 
-| Problema | Por qué pasa (código actual) |
-|---|---|
-| Los diálogos no salen si no pulsas el botón de arriba | Los encuentros son burbujas sobre las personas y el botón `#pdk-enc-btn` (`prueba.ts`). Nada se abre solo |
-| Te puedes perder la rueda de prensa sin enterarte | Es obligatoria, pero solo te avisan **después**, al entrar en el momento siguiente (`verificarFaltaPrensaJueves`, Prensa −4) |
-| El avatar va muy lento a los sitios | El recinto mide 250 × 120 m (`data/paddock.json`) y el avatar anda a 3,6 m/s (`personajes.ts`). Cruzarlo lleva más de un minuto |
-| La vista no mete en el paddock | La cámara por defecto es orbital desde arriba, como en Los Sims. La tercera persona es opcional (🚶) y no hay primera persona |
-| No está claro para qué pasear | Casi todo lo útil está en los menús. El paddock solo añade los encuentros, que además salen por un botón |
+| Problema | Por qué pasaba | Estado |
+|---|---|---|
+| Los diálogos no salen si no pulsas el botón de arriba | Los encuentros eran burbujas sobre las personas y el botón `#pdk-enc-btn` (`prueba.ts`). Nada se abría solo | ✅ Resuelto en J1: te abordan y el diálogo se abre solo |
+| Te puedes perder la rueda de prensa sin enterarte | Era obligatoria, pero solo te avisaban **después** (`verificarFaltaPrensaJueves`, Prensa −4) | ✅ Resuelto en J1: te lleva sola a la sala |
+| El avatar va muy lento a los sitios | Recinto de 250 × 120 m y avatar a 3,6 m/s: cruzarlo llevaba más de un minuto | ✅ Resuelto en J2 (4,5 m/s y correr a 7), J3 (viaje rápido) y J4 (todo a 45 m o menos de la plaza) |
+| La vista no mete en el paddock | La cámara por defecto era orbital desde arriba; la tercera persona, opcional, y no había primera persona | ✅ Resuelto en J2: primera persona por defecto |
+| No está claro para qué pasear | Casi todo lo útil estaba en los menús | En parte: J1 da sentido a pasear; el resto, con J5 a J7 |
 
 ## Decisiones (respuestas del 8-12-2026)
 
@@ -157,7 +157,7 @@ Todo con **efectos pequeños y acotados** (`LIMITES_EFECTO`) y determinista por 
 - Viaje rápido (`escena.ts`, `viajarA`): tocar un rótulo, una puerta o una burbuja a más de 14 m (`DIST_VIAJE_RAPIDO`) hace un fundido de 0,23 s y te deja a 1,2 m del sitio, mirándolo; si era una puerta, se abre al llegar. Con `reducedMotion`, corte directo. Tocar el suelo sigue siendo andar.
 - El contador «👋 N» te lleva con viaje rápido hasta la persona y abre el diálogo.
 - Barra rápida plegada en el paddock: solo «Lanzar sesión» y la pestaña «☰ Menús» (con punto si algún menú tiene aviso). Al elegir un menú se vuelve a plegar; desplegada, «▾ Plegar» la recoge sin elegir.
-- Barra superior: «Roles» y «FPS» solo salen en la prueba técnica, no en la partida. «🚶» y «◎» se quedan hasta J2.
+- Barra superior: «Roles» y «FPS» solo salen en la prueba técnica, no en la partida. Con J2, «🚶» pasó a ser el botón de la vista (👁 / 🚶 / 🗺); «◎» (centrar) se queda para la vista desde arriba.
 - Queda fuera: el «Ir allí» dentro de la barra (los rótulos ya hacen de viaje rápido).
 
 ### J2 · Hecho (8-12-2026)
@@ -185,6 +185,11 @@ Se acercan a la plaza los sitios a los que vas, sin cambiar el contorno del reci
 - Test nuevo en `tests/paddock-recinto.test.ts`: todo eso a 45 m o menos con varios equipos.
 - La salida del paddock sigue al fondo (63 m), detrás de las hospitalities; se llega con el viaje rápido o desde la barra («Más»).
 - No se ha hecho: juntar más los garajes rivales ni recortar la calle de boxes, porque tocaría el entorno de los 24 circuitos y con el viaje rápido ya no hace falta.
+
+### Publicado
+
+- J1, J2 y J3: PR #139, fusionada en `main` y publicada en GitHub Pages el 8-12-2026.
+- J4: PR #140.
 
 **Orden recomendado**: J1 primero, porque arregla lo que más molesta hoy (perderse la prensa y los diálogos escondidos) y no depende de la cámara. Después J3 y J2, que juntos cambian la sensación de juego. J4 cuando estén J2 y J3, para ajustar distancias ya en primera persona. Después J5, J6 y J7.
 

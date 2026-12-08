@@ -38,7 +38,7 @@ Los riesgos de verdad son tres, y todos se pueden controlar:
 
 | Tema | Decisión |
 |---|---|
-| **Control** | Al estilo de Los Sims, con modo GTA opcional (ver abajo) |
+| **Control** | ~~Al estilo de Los Sims, con modo GTA opcional (ver abajo)~~ Sustituido por `PLAN-PADDOCK-JUGABILIDAD.md` (J2): primera persona por defecto, con tercera persona y vista desde arriba como opciones |
 | **Personajes** | Estilizados, de paquetes **CC0** *low-poly*: Quaternius Universal Base Characters y Universal Animation Library, con aspecto de muñeco, el color del equipo y casco o gorra. Sin parecido físico con las personas reales: solo el nombre, el número y los colores |
 | **Avatar** | **El jefe real del equipo** que llevas, en su versión estilizada. Los jefes ya están en `data/mercado-2026.json` (`market.ts`, `jefes`, con su `equipo`). En «crear equipo» eres el jefe que hayas fichado. Si cambia el jefe, cambia el avatar. No hay editor |
 | **Encuentros** | Con **efectos pequeños**: moral, reputación con la prensa y con cada rival, titulares y rumores de mercado |
