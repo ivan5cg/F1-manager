@@ -30,8 +30,8 @@ La gama de 2027 está hecha con suposiciones, a falta de la homologación. Cuand
 
 ## Paddock · jugabilidad (`PLAN-PADDOCK-JUGABILIDAD.md`)
 
-Decisiones cerradas. J1 (encuentros que te abordan y rueda de prensa automática) J2 (primera persona), J3 (viaje rápido y barra plegada) y J4 (paddock compacto) están hechos.
-- [ ] **J5 a J7** · Charlar con tu gente y espiar, mercado desde el paddock, patrocinadores y VIP.
+Decisiones cerradas. J1 (encuentros que te abordan y rueda de prensa automática) J2 (primera persona), J3 (viaje rápido y barra plegada) J4 (paddock compacto) y J5 (charlar con tu gente y espiar) están hechos.
+- [ ] **J6 y J7** · Mercado desde el paddock, y patrocinadores y VIP.
 - [ ] **Ajustes tras probarlo en el móvil**: distancias y tiempos de los abordajes, sensibilidad al mirar y, si marea, el giro a saltos de 30° (no hecho).
 
 ## Opcional (no bloquea nada)

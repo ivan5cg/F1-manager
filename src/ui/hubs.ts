@@ -10,6 +10,11 @@ import {
   aplicarEncuentro,
   verificarFaltaPrensaJueves,
   asomarseGarajeRival,
+  charlarConIngeniero,
+  animarMecanicos,
+  charlarConPiloto,
+  escucharCorrillo,
+  fotografiarCocheRival,
 } from "../sim/encuentros";
 import { yearOf } from "./nextSeason";
 import { startAttract } from "./attract";
@@ -403,6 +408,32 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
           saveSeason(s);
           refrescarBarra();
           return res;
+        },
+        onCharla: (tipo, indicePiloto) => {
+          const res = tipo === "ingeniero"
+            ? charlarConIngeniero(s, team, s.weekend, momento)
+            : tipo === "mecanicos"
+              ? animarMecanicos(s, team)
+              : charlarConPiloto(s, team, indicePiloto);
+          syncMood(s);
+          saveSeason(s);
+          refrescarBarra();
+          return res.mensaje;
+        },
+        onEspiarCorrillo: (equipoId) => {
+          const rival = TEAMS.find((t) => t.id === equipoId);
+          if (!rival) return "No reconoces a nadie en ese corrillo.";
+          const res = escucharCorrillo(s, team, rival, st.seed, momento);
+          saveSeason(s);
+          return res.mensaje;
+        },
+        onFotografiarCoche: (equipoId) => {
+          const rival = TEAMS.find((t) => t.id === equipoId);
+          if (!rival) return "No hay coche que fotografiar.";
+          const res = fotografiarCocheRival(s, team, rival, st.seed, momento);
+          saveSeason(s);
+          refrescarBarra();
+          return res.mensaje;
         },
         onAsomarseGaraje: (equipoId) => {
           const rival = TEAMS.find((t) => t.id === equipoId);

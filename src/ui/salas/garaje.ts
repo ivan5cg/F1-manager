@@ -224,8 +224,8 @@ export function abrir(nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaHa
         ${longRunsPanel(weekendLongRuns(st), s.playerTeam)}
         <div class="panel"><div class="hd"><span class="t">Lo que saben tus ingenieros</span></div><div class="bd" style="padding:0">
           ${knowledgeTable(st, track, team, mine[0].d, outlook[0]?.track ?? 30, outlook[0]?.air[1] ?? 20)}
-          ${(s.paddock?.rondaActual === (s.round ?? 0) && s.paddock.pistasGaraje.length)
-            ? `<div style="padding:6px 10px;border-top:1px solid rgba(255,255,255,.08)" class="small"><b>Pistas de garajes rivales</b>${s.paddock.pistasGaraje.map((p) => `<div style="margin-top:3px">👀 ${esc(p.nota)}</div>`).join("")}</div>`
+          ${(s.paddock?.rondaActual === (s.round ?? 0) && (s.paddock.pistasGaraje.length || s.paddock.notasEspionaje?.length))
+            ? `<div style="padding:6px 10px;border-top:1px solid rgba(255,255,255,.08)" class="small"><b>Pistas de los rivales</b>${s.paddock.pistasGaraje.map((p) => `<div style="margin-top:3px">${p.nota.startsWith("📷") ? "" : "👀 "}${esc(p.nota)}</div>`).join("")}${(s.paddock.notasEspionaje ?? []).map((n) => `<div style="margin-top:3px">${esc(n)}</div>`).join("")}</div>`
             : ""}
         </div></div>
       </div>

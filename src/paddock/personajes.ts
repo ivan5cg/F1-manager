@@ -1308,6 +1308,39 @@ export class GestorPersonajes {
     this.reproducirAnimacion(p, animacion, 1);
   }
 
+  /**
+   * J5: los NPC activos a menos de `radio` metros de `pos`, con su rol y su orden dentro de ese rol
+   * (el primer piloto de la sala es el 0, el segundo el 1...).
+   */
+  npcsCerca(pos: Punto2D, radio: number): { indice: number; rol: RolPersonaje; ordenRol: number; pos: Punto2D; equipoId?: string }[] {
+    const out: { indice: number; rol: RolPersonaje; ordenRol: number; pos: Punto2D; equipoId?: string }[] = [];
+    const cuenta = new Map<RolPersonaje, number>();
+    for (let i = 1; i < this.activos; i++) {
+      const p = this.todos[i];
+      if (!p || !p.grupo.visible) continue;
+      const orden = cuenta.get(p.rol) ?? 0;
+      cuenta.set(p.rol, orden + 1);
+      if (Math.hypot(p.pos.x - pos.x, p.pos.z - pos.z) > radio) continue;
+      out.push({ indice: i, rol: p.rol, ordenRol: orden, pos: { x: p.pos.x, z: p.pos.z }, equipoId: p.equipoId });
+    }
+    return out;
+  }
+
+  /** J5: corrillos de la plaza con su centro y el equipo de cada miembro que sigue allí charlando. */
+  corrillosActuales(): { centro: Punto2D; equipos: string[] }[] {
+    if (!this.agenda) return [];
+    return this.agenda.obtenerCorrillos().map((c) => {
+      const equipos: string[] = [];
+      for (const m of c.miembros) {
+        const p = this.todos[m.npcId];
+        if (!p || p.id >= this.activos || p.camino.length > 0 || p.persigue) continue;
+        if (Math.hypot(p.pos.x - m.pos.x, p.pos.z - m.pos.z) > 1.5) continue;
+        if (p.equipoId) equipos.push(p.equipoId);
+      }
+      return { centro: c.centro, equipos };
+    });
+  }
+
   /** J2: si la cabeza del avatar está oculta (primera persona). */
   cabezaOculta(): boolean {
     return this.cabezaAvatarOculta;

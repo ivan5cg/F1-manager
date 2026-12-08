@@ -74,6 +74,12 @@ export interface OpcionesPruebaPaddock {
   avisoInicial?: string;
   /** Aplica la respuesta elegida (o -1 si se ignora) y devuelve el resultado. */
   onResolverEncuentro?: (enc: Encuentro, opcionIdx: number) => ResultadoEncuentro;
+  /** J5: charla con tu gente (ingeniero, mecánicos o uno de tus pilotos). Devuelve el mensaje. */
+  onCharla?: (tipo: "ingeniero" | "mecanicos" | "piloto", indicePiloto: number) => string;
+  /** J5: escuchar un corrillo de un equipo rival. Devuelve el mensaje. */
+  onEspiarCorrillo?: (equipoId: string, equipoNombre: string) => string;
+  /** J5: hacer una foto al coche de un rival desde la puerta de su garaje. Devuelve el mensaje. */
+  onFotografiarCoche?: (equipoId: string, equipoNombre: string) => string;
   /** Asomarse al garaje de un equipo rival y devolver el mensaje con la pista (o biombos). */
   onAsomarseGaraje?: (equipoId: string, equipoNombre: string) => string;
 }
@@ -246,7 +252,7 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
     toastEl.textContent = texto;
     toastEl.hidden = false;
     if (toastTimer !== null) window.clearTimeout(toastTimer);
-    toastTimer = window.setTimeout(() => { toastEl.hidden = true; }, 2600);
+    toastTimer = window.setTimeout(() => { toastEl.hidden = true; }, Math.min(7000, 2600 + texto.length * 30));
   };
 
   const paEl = document.getElementById("pdk-pa")!;
@@ -401,6 +407,41 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
     if (!ctrl?.viajarAEncuentro(enc.id, abrir)) abrir();
   };
 
+  /** J5: al asomarte a un garaje rival, lo que ves y la opción de hacer una foto (con riesgo de que te pillen). */
+  const abrirEspionajeGaraje = (eqId: string, eqNombre: string, mensaje: string) => {
+    if (dlgAbiertoId) {
+      mostrarAviso(mensaje);
+      return;
+    }
+    dlgAbiertoId = `espionaje:${eqId}`;
+    dlgWrap.hidden = false;
+    dlgWrap.innerHTML = `
+      <div class="pdk-dlg">
+        <div class="pdk-dlg-hd">
+          <div>
+            <div class="pdk-dlg-title">👀 Garaje de ${esc(eqNombre)}</div>
+            <div class="pdk-dlg-sub">Te asomas desde la puerta</div>
+          </div>
+        </div>
+        <div class="pdk-dlg-line">${esc(mensaje)}</div>
+        <div class="pdk-dlg-opts">
+          <button type="button" class="pdk-dlg-opt" data-esp="foto"><span>📷 Hacer una foto al coche</span><small>Pista más fiable · te pueden pillar</small></button>
+          <button type="button" class="pdk-dlg-opt ign" data-esp="no">Disimular y seguir</button>
+        </div>
+      </div>`;
+    const cerrarEsp = () => {
+      dlgWrap.hidden = true;
+      dlgWrap.innerHTML = "";
+      dlgAbiertoId = null;
+    };
+    dlgWrap.onclick = (ev) => { if (ev.target === dlgWrap) cerrarEsp(); };
+    dlgWrap.querySelector<HTMLButtonElement>('[data-esp="no"]')!.onclick = cerrarEsp;
+    dlgWrap.querySelector<HTMLButtonElement>('[data-esp="foto"]')!.onclick = () => {
+      cerrarEsp();
+      mostrarAviso(opts.onFotografiarCoche!(eqId, eqNombre));
+    };
+  };
+
   /** Abre una sala (menú) y pausa los abordajes mientras está abierta. */
   const abrirSalaJuego = (sala: SalaId, seccion: string | undefined) => {
     salaAbierta = true;
@@ -506,9 +547,16 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
     onAsomarseGaraje: opts.onAsomarseGaraje
       ? (eqId, eqNombre) => {
           const msg = opts.onAsomarseGaraje!(eqId, eqNombre);
-          mostrarAviso(msg);
+          if (opts.onFotografiarCoche) abrirEspionajeGaraje(eqId, eqNombre, msg);
+          else mostrarAviso(msg);
         }
       : undefined,
+    onCharla: (tipo, idx) => {
+      mostrarAviso(opts.onCharla ? opts.onCharla(tipo, idx) : "Charla de prueba (entra desde un fin de semana para que cuente).");
+    },
+    onEspiarCorrillo: (eqId, eqNombre) => {
+      mostrarAviso(opts.onEspiarCorrillo ? opts.onEspiarCorrillo(eqId, eqNombre) : `Escuchas a los de ${eqNombre} (entra desde un fin de semana para que cuente).`);
+    },
     onAbrirUso: (sala, seccion, etiqueta) => {
       if (opts.onAbrirSala) {
         abrirSalaJuego(sala, seccion);
@@ -550,6 +598,8 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
   });
 
   document.getElementById("pdk-center")!.onclick = () => ctrl?.centrarAvatar();
+  // Solo en la prueba técnica: el control de la escena a mano, para depurar desde la consola o con Playwright.
+  if (!modoJuego) (window as unknown as { __pdk?: ControlEscena }).__pdk = ctrl;
 
   pintarBtnVista(ctrl.vistaActual());
   actualizarHint(false, ctrl.vistaActual() !== "arriba");
