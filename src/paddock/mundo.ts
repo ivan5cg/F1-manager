@@ -101,9 +101,11 @@ export function construirPlanoRecinto(
   const colocaciones: ColocacionMundo[] = [];
   const puertas: PuertaMundo[] = [];
 
-  // 1. Fila de garajes al norte (en orden de constructores)
+  // 1. Fila de garajes al norte. J4: tu garaje siempre en el centro, frente a la plaza; los rivales,
+  // en orden de constructores, a los lados.
   const gCfg = paddockJson.garajes;
   const nGar = Math.min(gCfg.maxEquipos, ordenados.length);
+  const ordenGarajes = ordenarConJugadorEnMedio(ordenados, jugador, nGar);
   const xIni = -(gCfg.anchoExtremo * 2 + nGar * gCfg.anchoModulo) / 2;
 
   colocaciones.push({
@@ -116,7 +118,7 @@ export function construirPlanoRecinto(
   });
 
   for (let i = 0; i < nGar; i++) {
-    const eq = ordenados[i];
+    const eq = ordenGarajes[i];
     const esJug = eq.id === jugador.id;
     const gx = xIni + gCfg.anchoExtremo + i * gCfg.anchoModulo;
     colocaciones.push({
@@ -161,14 +163,16 @@ export function construirPlanoRecinto(
     cajaFallback: gCfg.cajaExtremo as Caja3D,
   });
 
-  // 2. Hospitalities al sur (asegurando que el jugador siempre tenga su propia hospitality)
+  // 2. Hospitalities al sur. J4: la tuya, en el hueco más cercano a la plaza (el central); los rivales,
+  // en orden de constructores, en los demás.
   const hospSlots = paddockJson.hospitalities;
-  const equiposHosp = ordenados.slice(0, hospSlots.length);
-  if (!equiposHosp.some((e) => e.id === jugador.id) && equiposHosp.length > 0) {
-    equiposHosp[equiposHosp.length - 1] = jugador;
-  }
+  const slotCentral = hospSlots.reduce((mejor, s, i) => (Math.abs(s.x) < Math.abs(hospSlots[mejor].x) ? i : mejor), 0);
+  const rivalesHosp = ordenados.filter((e) => e.id !== jugador.id);
+  let rH = 0;
+  const equiposHosp = hospSlots.map((_, i) =>
+    i === slotCentral ? jugador : (rivalesHosp[rH++ % Math.max(1, rivalesHosp.length)] ?? jugador));
   hospSlots.forEach((slot, i) => {
-    const eq = equiposHosp[i % equiposHosp.length];
+    const eq = equiposHosp[i];
     const esJug = eq.id === jugador.id;
     colocaciones.push({
       id: `hosp_${eq.id}_${i}`,
@@ -202,10 +206,11 @@ export function construirPlanoRecinto(
     }
   });
 
-  // 3. Camiones técnicos al fondo sur (el del jugador abre la Oficina Técnica)
-  const camSlots = paddockJson.camiones;
+  // 3. Camiones técnicos. J4: el tuyo, que abre la Oficina técnica, junto a tu hospitality y con la puerta
+  // hacia ella; los de los rivales, al fondo sur.
   const camTpl = paddockJson.camionPlantilla;
-  const jugCamIdx = Math.min(1, camSlots.length - 1);
+  const camSlots = [paddockJson.camionJugador, ...paddockJson.camiones];
+  const jugCamIdx = 0;
   const rivales = ordenados.filter((e) => e.id !== jugador.id);
   let rIdx = 0;
   camSlots.forEach((slot, i) => {
@@ -233,8 +238,9 @@ export function construirPlanoRecinto(
         sala: "oficina",
         ancla: camTpl.anclaPuerta,
         etiqueta: "Oficina técnica",
-        pos: { x: slot.x, z: slot.z - 2.3 },
-        umbral: { x: slot.x, z: slot.z - 4.4 },
+        // Puerta en la cara +Z local del camión (girada por rotY)
+        pos: { x: slot.x + Math.sin(slot.rotY) * 2.3, z: slot.z + Math.cos(slot.rotY) * 2.3 },
+        umbral: { x: slot.x + Math.sin(slot.rotY) * 4.4, z: slot.z + Math.cos(slot.rotY) * 4.4 },
         alturaRotulo: 4.8,
         color: eq.color,
         esJugador: true,
@@ -305,6 +311,25 @@ export function construirPlanoRecinto(
     puntosCharla: paddockJson.puntosCharla,
     ordenEquipos: ordenados,
   };
+}
+
+/**
+ * J4: los `n` primeros equipos para la fila de garajes, con el del jugador en la posición central y los
+ * rivales en su orden alternando a izquierda y derecha (el mejor clasificado, más cerca de ti).
+ */
+export function ordenarConJugadorEnMedio(ordenados: EquipoMundo[], jugador: EquipoMundo, n: number): EquipoMundo[] {
+  const rivales = ordenados.filter((e) => e.id !== jugador.id).slice(0, Math.max(0, n - 1));
+  const total = rivales.length + 1;
+  const centro = Math.floor((total - 1) / 2);
+  const fila: EquipoMundo[] = new Array(total);
+  fila[centro] = jugador;
+  let izq = centro - 1;
+  let der = centro + 1;
+  for (const r of rivales) {
+    if ((der - centro <= centro - izq && der < total) || izq < 0) fila[der++] = r;
+    else fila[izq--] = r;
+  }
+  return fila;
 }
 
 /** Bloquea todas las huellas de edificios y mobiliario del plano en la rejilla A*. */
