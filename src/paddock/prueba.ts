@@ -197,7 +197,12 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
   const cerrar = () => {
     if (cerrado) return;
     cerrado = true;
-    ctrl?.dispose();
+    // Si la limpieza falla, hay que salir igual: si no, la pantalla se queda bloqueada.
+    try {
+      ctrl?.dispose();
+    } catch (e) {
+      console.error("Paddock: error al liberar la escena", e);
+    }
     ctrl = null;
     opts.onVolver();
   };
