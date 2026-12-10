@@ -4,6 +4,7 @@
 // maceteros, banderolas y coches en garajes) con InstancedMesh para bajar drásticamente las llamadas de dibujo,
 // y extrae las puertas interactivas desde las anclas PUERTA_* / USO_* del contrato (kit3d.ts).
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import paddockJson from "../../data/paddock.json";
 import { cargaPieza, clonaPieza, equipo2, pintaEquipo, ancla, type Pieza } from "../ui/kit3d";
 import type { SalaId } from "../ui/salas/comun";
@@ -396,6 +397,81 @@ interface RotuloGaraje {
   nombre: string;
   color: string;
   color2?: string;
+}
+
+/** Materiales del contrato que no se fusionan: llevan color de equipo, cambian de noche o tienen rótulo encima. */
+const MATS_SIN_FUSIONAR = new Set(["EQUIPO", "EQUIPO_2", "LUZ", "CRISTAL", "PANTALLA", "RÓTULO_1"]);
+
+interface SubmallaFusionada {
+  nombre: string;
+  geometria: THREE.BufferGeometry;
+  /** Material original de referencia (para los que no se fusionan) o null si es un grupo fusionado. */
+  matOrig: THREE.Material | null;
+  /** Sólo en los fusionados: metálico y si lleva el relieve de panel de las fachadas. */
+  metal?: boolean;
+  rugosidad?: number;
+  conRelieve?: boolean;
+  /** true si la geometría ya está en el espacio de la pieza (fusionadas) y no hay que aplicar `matriz`. */
+  horneada: boolean;
+  matriz?: THREE.Matrix4;
+}
+
+/**
+ * M8 · Junta en una sola geometría, con el color del material pasado a color de vértice, las sub-mallas de
+ * una pieza que solo se distinguen por el color (gris, blanco, negro, madera, planta…). Se agrupan por
+ * metálico / mate y por si llevan relieve de fachada. Así una hospitality pasa de 8 a 5 draw calls y un
+ * módulo de garaje de 11 a 7. Las de equipo, luz, cristal, pantalla y rótulo siguen aparte.
+ */
+function fusionarSubmallas(subMeshes: THREE.Mesh[], conRelieve: (nombreMat: string) => boolean): SubmallaFusionada[] {
+  const salida: SubmallaFusionada[] = [];
+  const grupos = new Map<string, { geos: THREE.BufferGeometry[]; metal: boolean; relieve: boolean; rug: number[] }>();
+  for (const sm of subMeshes) {
+    const mat = (Array.isArray(sm.material) ? sm.material[0] : sm.material) as THREE.MeshStandardMaterial;
+    const nombre = mat?.name ?? "";
+    const fusionable =
+      mat?.isMeshStandardMaterial && !mat.map && !mat.transparent && !MATS_SIN_FUSIONAR.has(nombre) &&
+      mat.emissive.getHex() === 0;
+    if (!fusionable) {
+      salida.push({ nombre: sm.name, geometria: sm.geometry, matOrig: mat, horneada: false, matriz: sm.matrixWorld });
+      continue;
+    }
+    const g = (sm.geometry.index ? sm.geometry.toNonIndexed() : sm.geometry.clone());
+    for (const k of Object.keys(g.attributes)) if (k !== "position" && k !== "normal" && k !== "color") g.deleteAttribute(k);
+    g.applyMatrix4(sm.matrixWorld);
+    const n = g.attributes.position.count;
+    const previo = mat.vertexColors ? (g.attributes.color as THREE.BufferAttribute | undefined) : undefined;
+    const col = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const f = previo ? [previo.getX(i), previo.getY(i), previo.getZ(i)] : [1, 1, 1];
+      col[i * 3] = mat.color.r * f[0];
+      col[i * 3 + 1] = mat.color.g * f[1];
+      col[i * 3 + 2] = mat.color.b * f[2];
+    }
+    g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    if (!g.attributes.normal) g.computeVertexNormals();
+    const metal = mat.metalness > 0.5;
+    const relieve = conRelieve(nombre);
+    const clave = `${metal}|${relieve}`;
+    let gr = grupos.get(clave);
+    if (!gr) grupos.set(clave, (gr = { geos: [], metal, relieve, rug: [] }));
+    gr.geos.push(g);
+    gr.rug.push(mat.roughness);
+  }
+  for (const [clave, gr] of grupos) {
+    const geometria = gr.geos.length === 1 ? gr.geos[0] : mergeGeometries(gr.geos, false);
+    if (gr.geos.length > 1) for (const g of gr.geos) g.dispose();
+    if (!geometria) continue;
+    salida.push({
+      nombre: `fusion_${clave}`,
+      geometria,
+      matOrig: null,
+      metal: gr.metal,
+      rugosidad: gr.rug.reduce((a, b) => a + b, 0) / gr.rug.length,
+      conRelieve: gr.relieve,
+      horneada: true,
+    });
+  }
+  return salida;
 }
 
 /** Caja (en el espacio de la pieza) de las mallas de un material del contrato, p. ej. el cartel RÓTULO_1. */
@@ -951,34 +1027,57 @@ export async function montarRecinto3D(
         if (o.isMesh && o.name !== "NAV") subMeshes.push(o);
       });
 
-      for (const sm of subMeshes) {
-        const matOrig = Array.isArray(sm.material) ? sm.material[0] : sm.material;
+      const esExterior = clave.startsWith("exterior/");
+      const partes = fusionarSubmallas(
+        subMeshes,
+        (n) => !esExterior && !!texPanel && /BLANCO|HORMIGON|PARED|MURO|FACHADA/i.test(n),
+      );
+      for (const sm of partes) {
+        if (sm.horneada) geometriasPropias.push(sm.geometria);
+        const matOrig = sm.matOrig as THREE.MeshStandardMaterial | null;
         const esEquipo1 = matOrig?.name === "EQUIPO";
         const esEquipo2 = matOrig?.name === "EQUIPO_2";
         const esDinamicoNoche = matOrig?.name === "LUZ" || matOrig?.name === "CRISTAL";
-        const esFachada = !clave.startsWith("exterior/") && (esEquipo1 || esEquipo2 || /BLANCO|HORMIGON|PARED|MURO|FACHADA/i.test(matOrig?.name ?? ""));
-        let matUse = matOrig;
-        if (esEquipo1 || esEquipo2) {
-          // Para que instanceColor multiplique sin oscurecer, el color base debe ser blanco puro
-          matUse = matOrig.clone();
-          matUse.color?.setHex(0xffffff);
-          if (esFachada && texPanel) {
-            matUse.bumpMap = texPanel;
-            matUse.bumpScale = 0.014;
+        const esFachada = !esExterior && (esEquipo1 || esEquipo2 || /BLANCO|HORMIGON|PARED|MURO|FACHADA/i.test(matOrig?.name ?? ""));
+        let matUse: THREE.Material;
+        if (!matOrig) {
+          const m = new THREE.MeshStandardMaterial({
+            name: "FUSION",
+            vertexColors: true,
+            roughness: sm.rugosidad ?? 0.5,
+            metalness: sm.metal ? 1 : 0,
+          });
+          if (sm.conRelieve && texPanel) {
+            m.bumpMap = texPanel;
+            m.bumpScale = 0.014;
           }
+          matUse = m;
+          materialesPropios.push(matUse);
+        } else if (esEquipo1 || esEquipo2) {
+          // Para que instanceColor multiplique sin oscurecer, el color base debe ser blanco puro
+          const m = matOrig.clone();
+          m.color?.setHex(0xffffff);
+          if (esFachada && texPanel) {
+            m.bumpMap = texPanel;
+            m.bumpScale = 0.014;
+          }
+          matUse = m;
           materialesPropios.push(matUse);
         } else if (esDinamicoNoche || (esFachada && texPanel)) {
           // Clonar LUZ/CRISTAL o fachadas con relieve para no mutar la plantilla compartida
-          matUse = matOrig.clone();
+          const m = matOrig.clone();
           if (esFachada && texPanel) {
-            matUse.bumpMap = texPanel;
-            matUse.bumpScale = 0.014;
+            m.bumpMap = texPanel;
+            m.bumpScale = 0.014;
           }
+          matUse = m;
           materialesPropios.push(matUse);
+        } else {
+          matUse = matOrig;
         }
 
-        const inst = new THREE.InstancedMesh(sm.geometry, matUse, items.length);
-        inst.name = `inst_${clave}_${sm.name}`;
+        const inst = new THREE.InstancedMesh(sm.geometria, matUse, items.length);
+        inst.name = `inst_${clave}_${sm.nombre}`;
         inst.castShadow = sombras;
         inst.receiveShadow = true;
 
@@ -988,7 +1087,8 @@ export async function montarRecinto3D(
           dummy.rotation.set(0, item.rotY, 0);
           dummy.scale.set(1, 1, 1);
           dummy.updateMatrix();
-          matWorld.multiplyMatrices(dummy.matrix, sm.matrixWorld);
+          matWorld.copy(dummy.matrix);
+          if (sm.matriz) matWorld.multiply(sm.matriz);
           inst.setMatrixAt(i, matWorld);
           if (esEquipo1) {
             colTmp.set(item.color ?? "#8a909b");

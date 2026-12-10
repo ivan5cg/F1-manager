@@ -252,6 +252,8 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
 
   // 2. Cámara orbital estilo Los Sims + cámara en tercera persona detrás del avatar (modo a pie opcional)
   const camera = new THREE.PerspectiveCamera(44, 1, 0.35, 680);
+  // Banco de pruebas: con ?bench=1 en desarrollo deja la escena a mano para medir draw calls por grupo.
+  if (import.meta.env.DEV) (window as unknown as { __pdkEscena?: unknown }).__pdkEscena = { scene, renderer, camera };
   const FOV_NORMAL = 44;
   const NEAR_NORMAL = 0.35;
   const camState = {
