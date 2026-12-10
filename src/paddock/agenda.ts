@@ -6,6 +6,7 @@
 //  - paraguas y refugio bajo toldos/aleros cuando llueve,
 //  - corrillos de 2 o 3 personas en la plaza y saludos breves al cruzarse sin chocar.
 import { Rng } from "../sim/rng";
+import paddockJson from "../../data/paddock.json";
 import type { PlanoRecinto } from "./mundo";
 import type { Punto2D } from "./navegacion";
 import type { AnimacionPersonaje, RolPersonaje } from "./personajes";
@@ -44,6 +45,8 @@ export interface DestinoAgenda {
   mirarA?: Punto2D;
   corrilloId?: number;
   llevaParaguas: boolean;
+  /** P4: al llegar se sienta aquí (el asiento puede estar fuera de la rejilla transitable, p. ej. en un banco). */
+  asiento?: { x: number; z: number; yaw: number };
 }
 
 export interface NpcAgendaInfo {
@@ -67,6 +70,48 @@ export interface ParejaSaludo {
   b: number;
   duracion: number;
 }
+
+/** Zonas de la agenda que no se cambian por una rutina (prensa en tu garaje, fotos al garaje, garajes y oficinas). */
+const ZONAS_FIJAS = new Set(["prensa_garaje_jugador", "fotos_garaje", "refugio_toldo", "corrillo_plaza", "direccion_carrera"]);
+const PANTALLA = (() => {
+  const e = paddockJson.edificios.find((x) => x.clave === "exterior/pantalla_crono");
+  return { x: e?.x ?? -9, z: e?.z ?? -12, rotY: e?.rotY ?? 0 };
+})();
+/** Peana del coche de exposición (detalles3d.ts). */
+const PEANA_EXPO = { x: 0, z: 50.2 };
+type Instancia = { x: number; z: number; rotY: number };
+const instanciasDe = (clave: string) => (paddockJson.mobiliario.find((m) => m.clave === clave)?.instancias ?? []) as Instancia[];
+/**
+ * P4: asientos del exterior. Bancos (dos plazas, de cara a donde mira el banco) y sillas de las mesas de terraza
+ * (cuatro, a 0,85 m del centro, mirando a la mesa). `ax, az`: punto de llegada por fuera, ya transitable.
+ */
+const ASIENTOS = (() => {
+  const out: { clave: string; x: number; z: number; yaw: number; ax: number; az: number; terraza: boolean }[] = [];
+  instanciasDe("exterior/banco").forEach((b, i) => {
+    const c = Math.cos(b.rotY);
+    const sn = Math.sin(b.rotY);
+    const fx = Math.sin(b.rotY);
+    const fz = Math.cos(b.rotY);
+    for (const lado of [-0.45, 0.45]) {
+      const x = b.x + c * lado;
+      const z = b.z - sn * lado;
+      out.push({ clave: `banco|${i}|${lado}`, x, z, yaw: b.rotY, ax: x + fx, az: z + fz, terraza: false });
+    }
+  });
+  instanciasDe("muebles/mesa_terraza").forEach((m, i) => {
+    const c = Math.cos(m.rotY);
+    const sn = Math.sin(m.rotY);
+    for (const [lx, lz] of [[0.85, 0], [-0.85, 0], [0, 0.85], [0, -0.85]]) {
+      const dx = c * lx + sn * lz;
+      const dz = -sn * lx + c * lz;
+      const x = m.x + dx;
+      const z = m.z + dz;
+      // Mira al centro de la mesa; llega desde fuera, 1 m más allá de la silla
+      out.push({ clave: `mesa|${i}|${lx}|${lz}`, x, z, yaw: Math.atan2(-dx, -dz), ax: x + dx * 1.25, az: z + dz * 1.25, terraza: true });
+    }
+  });
+  return out;
+})();
 
 function hashStr(s: string): number {
   let h = 2166136261;
@@ -242,7 +287,12 @@ export class PlanificadorAgenda {
    * equipo y el momento actual del fin de semana.
    */
   siguienteDestino(npcId: number, rol: RolPersonaje, equipoId?: string): DestinoAgenda {
-    const d = this.destinoBase(npcId, rol, equipoId);
+    // P4: suelta el asiento que tuviera y, a veces, cambia el plan por una rutina (pantalla, fotos al coche, banco)
+    for (const [k, id] of this.asientos) if (id === npcId) this.asientos.delete(k);
+    let d = this.destinoBase(npcId, rol, equipoId);
+    if (!this.ctx.lluvia && !d.corrilloId && (d.estado === "ir_a" || d.estado === "quedarse") && !ZONAS_FIJAS.has(d.zona)) {
+      d = this.rutinaExtra(npcId, rol) ?? d;
+    }
     // P3: el ánimo de tu equipo se nota. Si llegáis eufóricos, celebran a veces al llegar a su sitio; en crisis, apenas charlan.
     const propio = !!equipoId && equipoId === this.ctx.equipoJugador && (rol === "mecanico" || rol === "ingeniero" || rol === "piloto");
     if (propio && d.estado !== "ocupado") {
@@ -251,6 +301,67 @@ export class PlanificadorAgenda {
       if (this.ctx.tono === "crisis" && d.animacion === "hablar") return { ...d, animacion: "parado" };
     }
     return d;
+  }
+
+  /** Asientos de banco ocupados: clave → NPC. */
+  private asientos = new Map<string, number>();
+
+  private rutinaExtra(npcId: number, rol: RolPersonaje): DestinoAgenda | null {
+    const paso = this.pasoPorNpc.get(npcId) ?? 0;
+    const rng = new Rng(((this.ctx.semilla * 40503) ^ hashStr(`${npcId}|${paso}|extra`)) >>> 0);
+    const t = rng.next();
+    // Ver la pantalla de crono
+    if (rol !== "mecanico" && rol !== "comisario" && t < 0.1) {
+      const p = PANTALLA;
+      const nx = Math.sin(p.rotY);
+      const nz = Math.cos(p.rotY);
+      const d = 2.6 + rng.next() * 1.6;
+      const lado = (rng.next() - 0.5) * 3;
+      return {
+        estado: "quedarse",
+        pos: { x: p.x + nx * d + nz * lado, z: p.z + nz * d - nx * lado },
+        animacion: rng.next() < 0.3 ? "hablar" : "parado",
+        duracion: 6 + rng.next() * 6,
+        zona: "pantalla_crono",
+        mirarA: { x: p.x, z: p.z },
+        llevaParaguas: false,
+      };
+    }
+    // Fotos al coche de exposición (aficionados, y algún invitado)
+    const pFotos = rol === "aficionado" ? 0.32 : rol === "vip" ? 0.08 : 0;
+    if (t >= 0.1 && t < 0.1 + pFotos) {
+      const ang = Math.PI + 0.45 + rng.next() * (Math.PI - 0.9);
+      const r = 4.2 + rng.next() * 0.8;
+      return {
+        estado: "quedarse",
+        pos: { x: PEANA_EXPO.x + Math.cos(ang) * r, z: PEANA_EXPO.z + Math.sin(ang) * r },
+        animacion: "interactuar",
+        duracion: 5 + rng.next() * 5,
+        zona: "fotos_coche",
+        mirarA: PEANA_EXPO,
+        llevaParaguas: false,
+      };
+    }
+    // Sentarse un rato: en un banco del paseo o en una silla de terraza (invitados y jefes prefieren las terrazas)
+    const pSentarse = rol === "vip" || rol === "jefe" ? 0.2 : rol === "aficionado" || rol === "periodista" || rol === "fia" ? 0.13 : 0;
+    if (t >= 0.5 && t < 0.5 + pSentarse) {
+      const terraza = rol === "vip" || rol === "jefe" ? rng.next() < 0.75 : rng.next() < 0.35;
+      const libres = ASIENTOS.filter((a) => a.terraza === terraza && !this.asientos.has(a.clave));
+      if (!libres.length) return null;
+      const a = libres[Math.floor(rng.next() * libres.length) % libres.length];
+      this.asientos.set(a.clave, npcId);
+      return {
+        estado: "quedarse",
+        // Se acerca por fuera y, al llegar, da el último paso hasta el asiento
+        pos: { x: a.ax, z: a.az },
+        animacion: rng.next() < (terraza ? 0.6 : 0.35) ? "sentado_hablar" : "sentado",
+        duracion: 12 + rng.next() * 12,
+        zona: terraza ? "terraza" : "banco",
+        llevaParaguas: false,
+        asiento: { x: a.x, z: a.z, yaw: a.yaw },
+      };
+    }
+    return null;
   }
 
   private destinoBase(npcId: number, rol: RolPersonaje, equipoId?: string): DestinoAgenda {
