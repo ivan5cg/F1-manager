@@ -777,7 +777,8 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     jefesPorEquipo: opts.jefesPorEquipo,
   });
 
-  const rolesSinJefe: readonly RolPersonaje[] = TODOS_LOS_ROLES.filter((r) => r !== "jefe");
+  // Los aficionados van aparte, uno por equipo al final: solo salen con la carga alta (25-40 personas).
+  const rolesSinJefe: readonly RolPersonaje[] = TODOS_LOS_ROLES.filter((r) => r !== "jefe" && r !== "aficionado");
   const paletas: (Partial<import("./personajes").OpcionesPersonaje> & { color: string; color2: string; rol: RolPersonaje; equipoId?: string })[] = [];
   // Primero los jefes rivales con su ficha visual real (para que se distingan en el paddock)
   for (const e of equipos) {
@@ -800,6 +801,8 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
       { color: e.color, color2: e.color2 ?? "#ffffff", rol: rolesSinJefe[(i + 3) % rolesSinJefe.length], equipoId: e.id },
     );
   });
+  // M1: aficionados con la camiseta de su equipo y pase de invitado
+  for (const e of equipos) paletas.push({ color: e.color, color2: e.color2 ?? "#ffffff", rol: "aficionado", equipoId: e.id });
 
   const personajes = new GestorPersonajes(
     rejilla,

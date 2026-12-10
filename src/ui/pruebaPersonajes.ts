@@ -41,6 +41,7 @@ const POR_ROL: Record<RolPersonaje, Nuevo> = {
   vip: { fichero: "mujeres/Formal", nombre: "Formal (vestido azul)", colores: { LimeGreen: "#1d2f5c", Red: "#161616" } },
   comisario: { fichero: "hombres/Swat", nombre: "Swat (recoloreado)", colores: { Swat: "#f2f2f2", Swat_Black: "#1b2a4a" } },
   fia: { fichero: "mujeres/Suit", nombre: "Suit (tal cual)" },
+  aficionado: { fichero: "hombres/Casual_2", nombre: "Casual_2 (camiseta del equipo)", colores: { LightBrown: EQUIPO } },
 };
 
 /** P4: colores de equipo de prueba (botón «Equipo»). */

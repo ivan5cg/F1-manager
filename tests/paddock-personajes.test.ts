@@ -58,8 +58,8 @@ describe("Bloque 2 · Personajes y animaciones CC0 del paddock", () => {
     assert.ok(mb <= 5.0, `public/assets/paddock/ pesa ${mb.toFixed(2)} MB (> 5 MB)`);
   });
 
-  it("todos los 9 roles tienen etiqueta en español y paleta UV válida de 8 colores", () => {
-    assert.equal(TODOS_LOS_ROLES.length, 9);
+  it("todos los 10 roles tienen etiqueta en español y paleta UV válida de 8 colores", () => {
+    assert.equal(TODOS_LOS_ROLES.length, 10);
     const hexRe = /^#[0-9a-f]{6}$/i;
     for (const rol of TODOS_LOS_ROLES) {
       assert.ok(ETIQUETA_ROL[rol]?.length > 0, `Falta etiqueta para ${rol}`);

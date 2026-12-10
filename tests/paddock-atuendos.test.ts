@@ -78,4 +78,15 @@ describe("ropa por oficio (atuendos.ts)", () => {
       assert.ok(delTorso.includes("#00a19c"), `${genero}: el mono no lleva el color del equipo`);
     }
   });
+
+  it("el aficionado lleva la camiseta del color de su equipo", () => {
+    for (const genero of SEXOS) {
+      for (let semilla = 0; semilla < 6; semilla++) {
+        const a = atuendoPara({ rol: "aficionado", genero, color: "#ff8000", color2: "#1e3a5f", semilla });
+        const cols = coloresPaleta(ropa[genero].paleta, a);
+        const delTorso = ropa[genero].paleta.map((c, i) => (c.pieza === a.piezas[1] ? cols[i] : null)).filter(Boolean);
+        assert.ok(delTorso.includes("#ff8000"), `${genero}/${semilla}: la camiseta no lleva el color del equipo`);
+      }
+    }
+  });
 });

@@ -32,7 +32,7 @@ Quedan: medir en móvil (M8), la gente de prensa y aficionados (M1) y el estilo 
 - **M7 · Cámara en los encuentros**: encuadre de los dos interlocutores según el aspecto de pantalla y proyección desplazada (`setViewOffset`) para dejar libre la zona del panel; en horizontal el panel va a la derecha.
 - **M8 (parte)**: fusión de las submallas de color liso de cada pieza instanciada (`mundo.ts`, `fusionarSubmallas`). Silverstone q2 a 1280×720: de 279 a 247 draws; con M1-M5, 270. Medidor: `node scripts/paddock/draws.cjs "<url>" ancho alto puerto`.
 
-**Queda de M1**: prensa con cámaras, fotógrafos y aficionados con acreditación (no añadidos).
+**Resto de M1 (hecho)**: la mitad de los periodistas llevan cámara de TV al hombro (la otra mitad, micrófono; los fotógrafos ya llevaban réflex) y hay un aficionado por equipo (rol `aficionado`) con la camiseta o sudadera de su equipo, gorra y pase verde de invitado, que pasea por delante de los garajes, la plaza y el quiosco. Salen con la carga alta (25-40 personas).
 
 ## M8 · Rendimiento (medido en móvil el 10-12-2026)
 
