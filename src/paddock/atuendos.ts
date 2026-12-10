@@ -29,6 +29,9 @@ const VAQUEROS = ["#2c3e57", "#1f2a3a", "#3b4d66", "#22252b", "#4a4e57"];
 const OSCUROS = ["#1b1e24", "#242934", "#2f333b", "#17191f"];
 const ZAPATOS = ["#16181d", "#2a201b", "#3a3a3a", "#e8e8e8"];
 const ELEGANTES = ["#1d2f5c", "#161616", "#5b1a2b", "#e5e0d5", "#2f4f4f", "#6d1f3a"];
+/** M4: camisas claras de los jefes (no todas blancas) y pantalones de vestir o chinos. */
+const CAMISAS = ["#e9edf2", "#cfe0f2", "#f0e2dc", "#dfe3e8", "#d8e6d6", "#c7d3e6", "#f3efe4"];
+const PANTALON_JEFE = ["#1d222b", "#2b3140", "#3a3f4a", "#a89a80", "#1f2a3d", "#4a4036"];
 
 /** Materiales de pelo de las cabezas (en la de hombre de Adventurer, `Hair` incluye la barba). */
 const PELO = ["Hair", "Hair_Brown", "Hair_Blond", "Hair_Black", "Moustache"];
@@ -120,10 +123,11 @@ export function atuendoPara(o: OpcionesPersonaje): Atuendo {
     case "jefe": {
       const ropa = o.ropaJefe ?? "chaqueta";
       if (ropa === "polo" || ropa === "camisa") {
-        const top = ropa === "polo" ? eq1 : "#e9edf2";
+        const top = ropa === "polo" ? eq1 : elegir(CAMISAS);
+        const pant = elegir(PANTALON_JEFE);
         return h
-          ? vestir(["Casual_2_Body", "Suit_Legs", "Suit_Feet"], { "Body:LightBrown": top, "Legs:Suit": "#1d222b", "Feet:Black": "#181a20" })
-          : vestir(["Casual_Body", "Suit_Legs", "Suit_Feet"], { "Body:White": top, "Legs:Black": "#1d222b", "Feet:Black": "#181a20" });
+          ? vestir(["Casual_2_Body", "Suit_Legs", "Suit_Feet"], { "Body:LightBrown": top, "Legs:Suit": pant, "Feet:Black": "#181a20" })
+          : vestir(["Casual_Body", "Suit_Legs", "Suit_Feet"], { "Body:White": top, "Legs:Black": pant, "Feet:Black": "#181a20" });
       }
       // chaqueta del equipo, o chaleco: traje oscuro con corbata del equipo
       const chaqueta = ropa === "chaleco" ? "#1e232c" : eq1;
