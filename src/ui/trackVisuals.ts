@@ -670,32 +670,180 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
     pitRampOut: 85,
   },
   spielberg: {
+    gradas: "moderna",
     boxes: "moderna",
     biome: "alpino",
-    kerbs: [0xc81e1e, 0xe0b81c],
-    runoff: { mode: "asfalto", color: 0x474d56, accent: 0xc02424, pattern: 1 },
+    kerbs: [0xc81e1e, 0xebedf0],
+    kerbWidth: 1.3,
+    kerbAstroturf: false,
+    kerbZones: [
+      { s0: 420, s1: 520, side: 0, style: "sawtooth", width: 1.3 },     // T1 Castrol
+      { s0: 1355, s1: 1445, side: 0, style: "sawtooth", width: 1.3 },   // T3 Remus
+      { s0: 2170, s1: 2265, side: 0, style: "sawtooth", width: 1.3 },   // T4 Rauch
+      { s0: 2700, s1: 3145, side: 0, style: "sawtooth", width: 1.3 },   // T6-T7
+      { s0: 3755, s1: 3845, side: 0, style: "flat", width: 1.25 },      // T9 rápida
+      { s0: 3955, s1: 4055, side: 0, style: "flat", width: 1.25 },      // T10 final
+    ],
+    sausageKerbs: [
+      { s: 453, side: 1, offset: 0.9, color: 0xe6b81c, bollard: true },
+      { s: 1389, side: 1, offset: 0.9, color: 0xe6b81c },
+      { s: 2204, side: 1, offset: 0.9, color: 0xe6b81c },
+      { s: 2741, side: -1, offset: 0.9, color: 0xe6b81c },
+      { s: 3791, side: 1, offset: 0.9, color: 0xe6b81c },
+      { s: 3992, side: 1, offset: 0.9, color: 0xe6b81c, bollard: true },
+    ],
+    runoff: { mode: "asfalto", color: 0x454b54, accent: 0xc02424, pattern: 1 },
     asphaltColor: 0x4c5159, // asfalto alpino nítido de Estiria
     adBrands: [9, 1, 0, 3, 6, 4, 2, 15, 9, 14, 8, 11, 0, 1, 3, 7],
     bridges: [{ s: 940, brand: 9 }, { s: 1860, brand: 1 }],
     forestCorridors: [[1560, 2140], [2420, 3240]],
-    // Trampas de grava reales FIA 2024-2026: salida de T3 (frenada asfaltada), T4 completa y T6+T7 continuas
-    gravelZones: [[1415, 1545], [2120, 2340], [2580, 3175]],
-    // Tiras estrechas de grava de 2,5 m tras el piano exterior en T9 y T10 manteniendo el gran asfalto pintado detrás
-    gravelStrips: [[3740, 4070]],
+    runoffZones: [
+      [415, 550, -1, 30],   // T1
+      [1330, 1495, -1, 36], // T3 frenada y salida
+      [2135, 2310, -1, 36], // T4
+      [2675, 3180, 1, 32],  // T6-T7 exterior
+      [3735, 4095, -1, 28], // T9-T10 gran asfalto pintado
+    ],
+    // Trampas de grava reales FIA 2024-2026: salida T3 con asfalto delante, T4 y T6+T7 directas
+    gravelZones: [
+      { s0: 1350, s1: 1485, side: -1, startOffset: 6 },
+      { s0: 2145, s1: 2305, side: -1, startOffset: 0 },
+      { s0: 2680, s1: 3175, side: 1, startOffset: 0 },
+    ],
+    // Tira estrecha de grava FIA 2024-2026 de 2,6 m tras el piano exterior en T9 y T10
+    gravelStrips: [{ s0: 3745, s1: 4085, side: -1, width: 2.6 }],
+    shoulderBase: 1.55,
+    barrierZones: [
+      { s0: 415, s1: 550, side: -1, type: "tecpro" },
+      { s0: 1330, s1: 1495, side: -1, type: "tecpro" },
+      { s0: 2135, s1: 2310, side: -1, type: "tecpro" },
+      { s0: 2675, s1: 3180, side: 1, type: "tyres" },
+      { s0: 3735, s1: 4095, side: -1, type: "tecpro" },
+    ],
+    pitBoxRange: [4140, 175],
+    pitRampIn: 60,
+    pitRampOut: 55,
   },
   silverstone: {
+    boxes: "moderna",
     biome: "bosque",
-    kerbs: [0x22252b, 0xdeddd8],
-    runoff: { mode: "grava", color: 0xbeb08d },
+    kerbs: [0x22252b, 0xebedf0], // icónicos pianos negro y blanco
+    kerbWidth: 1.35,
+    kerbAstroturf: true,
+    kerbZones: [
+      { s0: 365, s1: 685, side: 0, style: "flat", width: 1.3 },        // Abbey-Farm
+      { s0: 865, s1: 1280, side: 0, style: "sawtooth", width: 1.35 },  // Village-Loop-Aintree
+      { s0: 1895, s1: 2300, side: 0, style: "flat", width: 1.3 },      // Brooklands-Luffield
+      { s0: 2995, s1: 3175, side: 0, style: "flat", width: 1.3 },      // Copse
+      { s0: 3680, s1: 4225, side: 0, style: "sawtooth", width: 1.4 },  // Maggotts-Becketts-Chapel
+      { s0: 4970, s1: 5140, side: 0, style: "sawtooth", width: 1.35 }, // Stowe
+      { s0: 5490, s1: 5805, side: 0, style: "high", width: 1.4 },      // Vale-Club
+    ],
+    sausageKerbs: [
+      { s: 897, side: 1, offset: 0.95, bollard: true },
+      { s: 1041, side: -1, offset: 0.95 },
+      { s: 3895, side: -1, offset: 0.95, bollard: true },
+      { s: 4024, side: 1, offset: 0.95, bollard: true },
+      { s: 5524, side: -1, offset: 0.95, bollard: true },
+    ],
+    runoff: { mode: "asfalto", color: 0x454a52, accent: 0x353a42, pattern: 0 },
     asphaltColor: 0x4e535b, // asfalto británico clásico gris oscuro
     adBrands: [5, 0, 1, 2, 6, 3, 4, 15, 5, 14, 11, 7, 0, 1, 8, 12],
     bridges: [{ s: 1580, brand: 5 }, { s: 2820, brand: 1 }, { s: 3400, brand: 2 }, { s: 4560, brand: 0 }],
     forestCorridors: [[2950, 3850], [4500, 5150]],
+    runoffZones: [
+      [355, 490, -1, 34],   // Abbey
+      [850, 955, -1, 28],   // Village
+      [1885, 2065, 1, 32],  // Brooklands
+      [2130, 2315, -1, 28], // Luffield
+      [2985, 3205, -1, 40], // Copse
+      [3675, 4130, 0, 32],  // Maggotts-Becketts
+      [4960, 5175, -1, 42], // Stowe
+      [5555, 5810, -1, 34], // Club
+    ],
+    gravelZones: [
+      { s0: 360, s1: 480, side: -1, startOffset: 4 },   // Abbey
+      { s0: 855, s1: 945, side: -1, startOffset: 5 },   // Village
+      { s0: 1890, s1: 2060, side: 1, startOffset: 3 },  // Brooklands
+      { s0: 2135, s1: 2310, side: -1, startOffset: 4 }, // Luffield
+      { s0: 2990, s1: 3195, side: -1, startOffset: 5 }, // Copse
+      { s0: 3680, s1: 3840, side: -1, startOffset: 4 }, // Maggotts
+      { s0: 3850, s1: 4115, side: 1, startOffset: 4 },  // Becketts
+      { s0: 4965, s1: 5165, side: -1, startOffset: 2 }, // Stowe
+      { s0: 5560, s1: 5800, side: -1, startOffset: 4 }, // Club
+    ],
+    shoulderBase: 1.75,
+    barrierZones: [
+      { s0: 355, s1: 490, side: -1, type: "tyres" },
+      { s0: 1885, s1: 2065, side: 1, type: "tyres" },
+      { s0: 2130, s1: 2315, side: -1, type: "tyres" },
+      { s0: 2985, s1: 3205, side: -1, type: "tyres" },
+      { s0: 3675, s1: 4130, side: 0, type: "tyres" },
+      { s0: 4960, s1: 5175, side: -1, type: "tyres" },
+      { s0: 5555, s1: 5810, side: -1, type: "tyres" },
+    ],
+    pitBoxRange: [5880, 218],
+    pitRampIn: 65,
+    pitRampOut: 50,
   },
   spa: {
     biome: "alpino",
-    kerbs: [0xc81e1e, 0xe0b81c],
+    kerbs: [0xc81e1e, 0xe8bc1c], // rojo y amarillo clásicos de Valonia
+    kerbWidth: 1.35,
+    kerbAstroturf: false,
+    kerbZones: [
+      { s0: 355, s1: 440, side: 0, style: "sawtooth", width: 1.35 },  // La Source
+      { s0: 1055, s1: 1225, side: 0, style: "sawtooth", width: 1.4 }, // Eau Rouge-Raidillon
+      { s0: 2395, s1: 2705, side: 0, style: "high", width: 1.4 },     // Les Combes-Malmedy
+      { s0: 2980, s1: 3340, side: 0, style: "sawtooth", width: 1.35 },// Bruxelles-T9
+      { s0: 3800, s1: 3930, side: 0, style: "sawtooth", width: 1.35 },// Pouhon
+      { s0: 4500, s1: 4720, side: 0, style: "high", width: 1.35 },    // Fagnes
+      { s0: 4915, s1: 5255, side: 0, style: "sawtooth", width: 1.35 },// Stavelot
+      { s0: 6165, s1: 6280, side: 0, style: "sawtooth", width: 1.35 },// Blanchimont
+      { s0: 6720, s1: 6850, side: 0, style: "high", width: 1.45 },    // Bus Stop
+    ],
+    sausageKerbs: [
+      { s: 2433, side: 1, offset: 0.95, bollard: true },
+      { s: 2505, side: -1, offset: 0.95 },
+      { s: 4537, side: 1, offset: 0.95 },
+      { s: 4660, side: -1, offset: 0.95 },
+      { s: 6754, side: 1, offset: 0.95, bollard: true },
+      { s: 6808, side: -1, offset: 0.95, bollard: true },
+    ],
     runoff: { mode: "grava", color: 0xbba986 },
+    paintZones: [
+      { s0: 340, s1: 465, side: -1, color: 0x3b4048, accent: 0xc81e1e, pattern: 0 },  // La Source asfalto
+      { s0: 980, s1: 1285, side: 0, color: 0x383d45, accent: 0xe2b41a, pattern: 1 },  // Eau Rouge-Raidillon asfalto belga
+      { s0: 6700, s1: 6865, side: 0, color: 0x3b4048, accent: 0xc81e1e, pattern: 0 }, // Bus Stop asfalto
+    ],
+    runoffZones: [
+      [340, 470, -1, 24],   // La Source
+      [1020, 1280, -1, 28], // Raidillon exterior ampliado
+      [1080, 1260, 1, 18],  // Raidillon interior
+      [2380, 2720, -1, 32], // Les Combes grava
+      [2965, 3165, -1, 34], // Bruxelles grava
+      [3770, 3960, 1, 36],  // Pouhon grava
+      [4490, 4740, 0, 28],  // Fagnes grava
+      [4900, 5265, -1, 32], // Stavelot grava
+      [6145, 6295, 1, 30],  // Blanchimont grava
+      [6700, 6865, 0, 22],  // Bus Stop
+    ],
+    shoulderBase: 1.55,
+    wallMargins: [
+      { s0: 520, s1: 920, side: 0, margin: -1.3 },   // Bajada a Eau Rouge
+      { s0: 1350, s1: 2280, side: 0, margin: -1.4 }, // Recta Kemmel entre guardarraíles
+      { s0: 5350, s1: 6080, side: 0, margin: -1.2 }, // Aproximación rápida a Blanchimont
+    ],
+    barrierZones: [
+      { s0: 1020, s1: 1290, side: 0, type: "tecpro" },
+      { s0: 340, s1: 470, side: -1, type: "tyres" },
+      { s0: 2380, s1: 2720, side: -1, type: "tyres" },
+      { s0: 2965, s1: 3165, side: -1, type: "tyres" },
+      { s0: 3770, s1: 3960, side: 1, type: "tyres" },
+      { s0: 4490, s1: 4740, side: 0, type: "tyres" },
+      { s0: 4900, s1: 5265, side: -1, type: "tyres" },
+      { s0: 6145, s1: 6295, side: 1, type: "tyres" },
+    ],
     asphaltColor: 0x4b5058, // asfalto clásico oscuro y gastado de las Ardenas
     // Identidad GP de Bélgica: Aramco, Pirelli, DHL, Heineken 0.0, AWS, Lenovo, P Zero, Qatar Airways
     adBrands: [0, 1, 3, 4, 6, 8, 14, 15, 0, 1, 2, 5, 3, 4, 6, 11],
@@ -704,16 +852,68 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
     bridges: [{ s: 820, brand: 0 }, { s: 1620, brand: 1 }, { s: 2120, brand: 4 }, { s: 4305, brand: 6 }, { s: 6080, brand: 3 }],
     // Corredores cerrados de coníferas pegados a la valla en Kemmel, Les Combes y Blanchimont
     forestCorridors: [[1260, 2240], [2340, 3060], [4980, 6280]],
+    pitBoxRange: [6925, 315],
+    pitRampIn: 60,
+    pitRampOut: 85,
   },
   hungaroring: {
+    gradas: "moderna",
+    boxes: "moderna", // nuevo complejo de boxes y grada principal 2025-2026
     biome: "seco",
-    kerbs: [0xc21f24, 0xdeddd8, 0x1c7a3c],
-    runoff: { mode: "asfalto", color: 0x4a5058, accent: 0x25743c, pattern: 1 },
-    asphaltColor: 0x545860, // asfalto polvoriento de colina centroeuropea
+    kerbs: [0xc41e24, 0xebedf0, 0x1c7a3c], // tricolor húngaro
+    kerbWidth: 1.3,
+    kerbAstroturf: true,
+    kerbZones: [
+      { s0: 600, s1: 690, side: 0, style: "sawtooth", width: 1.35 },  // T1
+      { s0: 1085, s1: 1185, side: 0, style: "sawtooth", width: 1.3 }, // T2
+      { s0: 1785, s1: 1870, side: 0, style: "sawtooth", width: 1.3 }, // T4 Mansell
+      { s0: 2005, s1: 2150, side: 0, style: "sawtooth", width: 1.3 }, // T5
+      { s0: 2365, s1: 2470, side: 0, style: "high", width: 1.4 },     // Chicane T6-T7
+      { s0: 2580, s1: 3155, side: 0, style: "sawtooth", width: 1.3 }, // T8-T11
+      { s0: 3510, s1: 3850, side: 0, style: "high", width: 1.4 },     // T12-T13
+      { s0: 3995, s1: 4165, side: 0, style: "sawtooth", width: 1.35 },// T14
+    ],
+    sausageKerbs: [
+      { s: 636, side: 1, offset: 0.9, bollard: true },
+      { s: 2391, side: 1, offset: 0.9, bollard: true },
+      { s: 2436, side: -1, offset: 0.9, bollard: true },
+      { s: 3540, side: 1, offset: 0.9 },
+      { s: 3790, side: -1, offset: 0.9, bollard: true },
+    ],
+    runoff: { mode: "asfalto", color: 0x454b53, accent: 0x227038, pattern: 1 },
+    asphaltColor: 0x4c515a, // reasfaltado de recta principal 2025-2026
     adBrands: [8, 1, 0, 4, 3, 6, 14, 15, 8, 2, 9, 11, 0, 1, 4, 13],
     bridges: [{ s: 1575, brand: 8 }, { s: 2820, brand: 1 }],
-    // Trampas de grava reales en Hungaroring: T4 Mansell, T5, T11 y T12
-    gravelZones: [[1930, 2345], [3420, 3585], [3655, 3915]],
+    runoffZones: [
+      [585, 715, -1, 36],   // T1
+      [1070, 1210, 1, 28],  // T2
+      [1765, 1905, 1, 28],  // T4 Mansell
+      [1990, 2170, -1, 30], // T5
+      [3050, 3195, -1, 28], // T11
+      [3485, 3625, -1, 30], // T12
+      [3735, 3875, 1, 28],  // T13
+      [3985, 4185, -1, 28], // T14
+    ],
+    // Trampas de grava reales en Hungaroring por lado y con startOffset
+    gravelZones: [
+      { s0: 595, s1: 705, side: -1, startOffset: 8 },  // T1
+      { s0: 1775, s1: 1895, side: 1, startOffset: 2 }, // T4 Mansell
+      { s0: 1995, s1: 2165, side: -1, startOffset: 0 },// T5 grava directa
+      { s0: 3060, s1: 3185, side: -1, startOffset: 3 },// T11
+      { s0: 3495, s1: 3615, side: -1, startOffset: 2 },// T12
+    ],
+    shoulderBase: 1.5,
+    barrierZones: [
+      { s0: 585, s1: 715, side: -1, type: "tyres" },
+      { s0: 1765, s1: 1905, side: 1, type: "tyres" },
+      { s0: 1990, s1: 2170, side: -1, type: "tyres" },
+      { s0: 3050, s1: 3195, side: -1, type: "tyres" },
+      { s0: 3485, s1: 3625, side: -1, type: "tyres" },
+      { s0: 3735, s1: 4185, side: 0, type: "tecpro" },
+    ],
+    pitBoxRange: [4235, 200],
+    pitRampIn: 65,
+    pitRampOut: 55,
   },
   zandvoort: {
     biome: "dunas",

@@ -2,6 +2,12 @@
 
 Plan vivo de revisión geométrica y visual de los **31 circuitos** en **8 bloques** (cámaras `abordo` y `heli`, referencia real 2025–2026), comenzando por una **Fase 0** de mejora del motor 3D.
 
+## Estado actual
+
+- **Progreso**: **12 / 31 circuitos** completados (Fase 0, revisión general de boxes y Bloques 1–3 fusionados en `main`).
+- **Último bloque cerrado**: **Bloque 3** (`spielberg`, `silverstone`, `spa`, `hungaroring`) con corrección general de `realPit` para atajos de entrada.
+- **Siguiente bloque**: **Bloque 4** (`zandvoort`, `monza`, `madrid`, `baku`).
+
 ---
 
 ## Decisiones acordadas con el usuario
@@ -38,7 +44,7 @@ Plan vivo de revisión geométrica y visual de los **31 circuitos** en **8 bloqu
 
 - [x] `src/ui/trackVisuals.ts` y `src/ui/map3d.ts` (`pitBoxRange`, `pitRampIn`, `pitRampOut`, `pitApronRamp`): colocación estricta del edificio, muro de boxes (hormigón 3D) y zona de trabajo en el tramo recto principal, con detección automática cuando no se indica rango manual.
 - [x] Alineación sin clipping entre coche, mecánicos, pórtico/mangueras y fachada de garajes (`boxLw` constante, parada en `0,82 * W` con margen libre, pórtico y mecánicos anclados en el cajón fijo `gaV` sin arrastrarse en entrada/salida, cámara `boxes` acotada a `W_REAL`, dirección angulada en entrada/salida y orientación de mecánicos según la tangente del carril).
-- [x] `realPit` (polilínea OSM en `suzuka`, `bahrein`, etc.): enlace suave hacia la recta de garajes sin escalones ni z-fighting con la zona de trabajo de hormigón (`apron`).
+- [x] `realPit` (polilínea OSM en `suzuka`, `bahrein`, `silverstone`, etc.): enlace suave hacia la recta de garajes sin escalones ni z-fighting con la zona de trabajo de hormigón (`apron`), filtrando por distancia (`rawMix` / `rawD`) y penalizando atajos lejanos en `uOfS` para evitar cortes diagonales en la entrada a boxes.
 - [x] Visor 3D (`src/ui/visor3d.ts`, `?pit=entrada|parada|salida`, cámara `Boxes`, botón `Parada`, cámara `heli` situada en el lado pista cuando un coche está en boxes).
 - [x] Ajuste de `boxes.entrada` y `boxes.salida` reales en `data/circuitos/{melbourne,shanghai,suzuka,bahrein}.json` conservando `perdida` y `limite`.
 
@@ -58,11 +64,11 @@ Plan vivo de revisión geométrica y visual de los **31 circuitos** en **8 bloqu
 - [x] `monaco` — pianos planos urbanos y altos en Nouvelle Chicane y Piscina con salchichas/bolardos, escapatorias urbanas, `wallMargins` y `tecproZones`/`barrierZones` alineadas a las curvas reales, boxes invertidos junto al puerto con cámara `boxes` estable en `entrada`, `pitBoxRange: [3165, 115]` y calibración original `250/160` conservada.
 - [x] `barcelona` — trazado moderno sin chicane final, pianos de sierra/altos con astroturf en T3/T9 y sin astroturf en T13–T14 New Holland, grava por lado con `startOffset`, barreras de neumáticos exteriores, `pitBoxRange: [4355, 225]` y `salida: 360`.
 
-### Bloque 3 (Calendario principal)
-- [ ] `spielberg`
-- [ ] `silverstone`
-- [ ] `spa`
-- [ ] `hungaroring`
+### Bloque 3 (Calendario principal) (✅ Completado)
+- [x] `spielberg` — complejo moderno de boxes y gradas, pianos rojo/blanco, sector T9–T10 plano con salchichas amarillas/bolardos y tiras de grava (`gravelStrips`), escapatorias de grava en `T3`, `T4` y `T6–T7`, barreras `tecpro`/`tyres`, `pitBoxRange: [4140, 175]` y parada verificada.
+- [x] `silverstone` — edificio moderno Silverstone Wing, icónicos pianos negro/blanco con astroturf, escapatorias de asfalto + grava con `startOffset` (Abbey a Club), barreras de neumáticos, `pitBoxRange: [5880, 218]` y entrada OSM continua tras corregir el ajuste por distancia de `realPit`.
+- [x] `spa` — pianos rojo/amarillo de Valonia, pintura belga en La Source, Eau Rouge–Raidillon y Bus Stop, grava oscura de las Árdenas en Les Combes, Bruxelles, Pouhon, Fagnes, Stavelot y Blanchimont, márgenes cerrados en bajada a Eau Rouge / Kemmel / Blanchimont, barreras `tecpro`/`tyres` y `pitBoxRange: [6925, 315]`.
+- [x] `hungaroring` — complejo moderno de boxes y grada principal 2025–2026, pianos tricolor húngaro con astroturf, escapatorias asfalto + grava con `startOffset` (`T1`, `T4`, `T5`, `T11`, `T12`), `pitBoxRange: [4235, 200]` y parada verificada.
 
 ### Bloque 4 (Calendario principal)
 - [ ] `zandvoort`
