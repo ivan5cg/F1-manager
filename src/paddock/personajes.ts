@@ -96,6 +96,8 @@ export interface OpcionesPersonaje {
   gafas?: GafasJefe;
   complexion?: ComplexionJefe;
   ropaJefe?: RopaJefe;
+  /** P3: acompaña al NPC anterior del reparto (el fisio que va con su piloto). */
+  acompana?: boolean;
   genero?: GeneroPersonaje;
   rol?: RolPersonaje;
   esJugador?: boolean;
@@ -1288,6 +1290,7 @@ export class GestorPersonajes {
     agenda.prepararCorrillos(npcs.map((p) => ({ id: p.id, rol: p.rol, equipoId: p.equipoId })));
     this.actualizarParaguas(this.avatar, agenda.ctx.lluvia);
     for (const p of npcs) {
+      if (p.opciones.acompana) continue;
       const dest = agenda.siguienteDestino(p.id, p.rol, p.equipoId);
       this.aplicarDestino(p, dest, true);
     }
@@ -1762,6 +1765,7 @@ export class GestorPersonajes {
     for (let i = 0; i < this.activos; i++) {
       const p = this.todos[i];
 
+      if (!modoMuestra && p.opciones.acompana && !p.persigue && !p.charlando) this.pasoAcompanante(p, step);
       if (!modoMuestra) {
         const esperandoAvatar = !p.esJugador && p.persigue ? this.pasoPersecucion(p, step) : false;
         if (esperandoAvatar || (p.charlando && p.camino.length === 0)) {
@@ -1882,7 +1886,8 @@ export class GestorPersonajes {
           p.espera -= step;
           if (p.espera <= 0) {
             if (this.agenda) {
-              this.aplicarDestino(p, this.agenda.siguienteDestino(p.id, p.rol, p.equipoId));
+              if (p.opciones.acompana) p.espera = 1;
+              else this.aplicarDestino(p, this.agenda.siguienteDestino(p.id, p.rol, p.equipoId));
             } else {
               const dest = puntoAleatorioTransitable(this.rejilla, this.rng, 6);
               if (dest) p.camino = buscarCamino(this.rejilla, p.pos, dest);
@@ -1932,6 +1937,40 @@ export class GestorPersonajes {
 
   estadisticas(): EstadisticasPersonajes {
     return this.stats;
+  }
+
+  /**
+   * P3: el acompañante (fisio) va al lado de su piloto, un paso por detrás y a su derecha; cuando el piloto se para,
+   * se queda junto a él mirándolo. No sigue la agenda.
+   */
+  private pasoAcompanante(p: PersonajeInstancia, step: number) {
+    const lider = this.todos[p.id - 1];
+    if (!lider || lider === p || !lider.grupo.visible) return;
+    const fx = Math.sin(lider.yaw);
+    const fz = Math.cos(lider.yaw);
+    const mueve = lider.camino.length > 0 && (lider.velActual ?? 0) > 0.2;
+    // a la derecha del piloto (−fz, fx) y algo por detrás si anda
+    const tx = lider.pos.x - fz * 0.95 - (mueve ? fx * 0.5 : 0);
+    const tz = lider.pos.z + fx * 0.95 - (mueve ? fz * 0.5 : 0);
+    const d = Math.hypot(tx - p.pos.x, tz - p.pos.z);
+    p.espera = 1;
+    p.velocidad = Math.max(1.7, (lider.velocidad ?? 1.8) * (d > 3 ? 1.35 : 1.05));
+    p.repath = (p.repath ?? 0) - step;
+    if (d > 0.45) {
+      if (p.repath <= 0 || !p.camino.length) {
+        p.repath = 0.8;
+        p.camino = tieneLineaLibre(this.rejilla, p.pos, { x: tx, z: tz }) ? [{ x: tx, z: tz }] : buscarCamino(this.rejilla, p.pos, { x: tx, z: tz });
+      } else {
+        // Ajusta el punto final al sitio actual del piloto
+        p.camino[p.camino.length - 1] = { x: tx, z: tz };
+      }
+      p.animDestino = "parado";
+      p.mirarA = { x: lider.pos.x + fx * 3, z: lider.pos.z + fz * 3 };
+    } else if (!p.camino.length) {
+      // Parados: mira al piloto y, a ratos, habla con él
+      p.yaw = Math.atan2(lider.pos.x - p.pos.x, lider.pos.z - p.pos.z);
+      p.animDestino = Math.sin(this.tiempo * 0.4 + p.id) > 0.2 ? "hablar" : "parado";
+    }
   }
 
   /** P3: personas activas a menos de `radio` m de `pos` que pueden decir algo al pasar (ni el avatar ni quien ya habla). */

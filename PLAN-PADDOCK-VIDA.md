@@ -27,7 +27,7 @@ se atraviesan y los pies patinan.
 
 ## P3 · Tu equipo (hecho en parte)
 
-Hecho: comentarios al pasar (`frases.ts`, `comentarios.ts`) según rol, equipo, rival y tono; tus mecánicos, ingenieros y pilotos celebran si llegáis eufóricos y apenas charlan en crisis. Queda: acompañante del piloto y mecánicos empujando el coche.
+Hecho: comentarios al pasar (`frases.ts`, `comentarios.ts`) según rol, equipo, rival y tono; tus mecánicos, ingenieros y pilotos celebran si llegáis eufóricos y apenas charlan en crisis; tus dos pilotos pasean por el paddock con su cara y su mono, cada uno con su fisio al lado (`pasoAcompanante`). Queda: mecánicos empujando el coche.
 
 - Tus pilotos, ingenieros y mecánicos reconocibles: chaqueta o polo del equipo, nombre al acercarte, acompañante del piloto.
 - Ánimo visible: celebran o van cabizbajos según su moral y el último resultado.

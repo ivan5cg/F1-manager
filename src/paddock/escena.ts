@@ -28,7 +28,7 @@ import {
   jefesDeParrilla,
   type JefeResuelto,
 } from "./jefes";
-import { opcionesDePiloto } from "./pilotos";
+import { opcionesDePiloto, pilotosDeEquipo } from "./pilotos";
 import {
   crearJoystickVirtual,
   calcularDireccionMundo,
@@ -832,6 +832,14 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   // Los aficionados van aparte, uno por equipo al final: solo salen con la carga alta (25-40 personas).
   const rolesSinJefe: readonly RolPersonaje[] = TODOS_LOS_ROLES.filter((r) => r !== "jefe" && r !== "aficionado");
   const paletas: (Partial<import("./personajes").OpcionesPersonaje> & { color: string; color2: string; rol: RolPersonaje; equipoId?: string })[] = [];
+  // P3: primero tus dos pilotos, cada uno con su fisio al lado (salen incluso con poca gente)
+  for (const nombre of pilotosDeEquipo(miEquipo.id).slice(0, 2)) {
+    const c2 = miEquipo.color2 ?? "#f4f4f4";
+    paletas.push(
+      { ...opcionesDePiloto(nombre, miEquipo.color, c2, { equipoId: miEquipo.id }), color: miEquipo.color, color2: c2, rol: "piloto", equipoId: miEquipo.id },
+      { color: miEquipo.color, color2: c2, rol: "ingeniero", equipoId: miEquipo.id, acompana: true },
+    );
+  }
   // Primero los jefes rivales con su ficha visual real (para que se distingan en el paddock)
   for (const e of equipos) {
     if (e.id === miEquipo.id) continue;
