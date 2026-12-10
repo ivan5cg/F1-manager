@@ -11,6 +11,7 @@ import { rainAt, type WeatherState } from "../sim/weather";
 import { FONDOS_PADDOCK, enElMar, planificarFondo } from "./fondo";
 import { montarFondo } from "./fondo3d";
 import { montarLucesNoche } from "./noche3d";
+import { montarNubes } from "./cielo3d";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 /**
@@ -616,7 +617,11 @@ export function aplicarMaterialesNoche(raiz: THREE.Object3D, intensidadFocos: nu
     for (const m of mats) {
       if (!m || !m.emissive) continue;
       if (m.name === "LUZ") {
-        if (k > 0.02) {
+        if (/garaje/.test(o.name ?? "")) {
+          // V3: dentro del garaje las luces del techo están encendidas también de día
+          m.emissive.setHex(0xf4f8ff);
+          m.emissiveIntensity = 1.6 + k * 1.2;
+        } else if (k > 0.02) {
           m.emissive.setHex(0xfff1c9);
           m.emissiveIntensity = 0.25 + k * 2.35;
         } else {
@@ -792,6 +797,10 @@ export function crearEntornoPaddock(opts: OpcionesEntorno3D): ControlEntorno3D {
   grupo.add(skyDome);
   geos.push(skyGeo);
   mats.push(skyMat);
+
+  // V4: capa de nubes que se mueve con el viento
+  const nubes = montarNubes(semilla);
+  if (nubes) grupo.add(nubes.malla);
 
   const actualizarCielo = (l: ParametrosLuzPaddock) => {
     const cZen = new THREE.Color(l.cieloZenit);
@@ -1163,6 +1172,13 @@ export function crearEntornoPaddock(opts: OpcionesEntorno3D): ControlEntorno3D {
   const aplicarTodo = (raizRecinto?: THREE.Object3D | null) => {
     luz = calcularLuzSolar(luz.horaMin, tiempo.nubosidad, perfil.conFocos);
     actualizarCielo(luz);
+    nubes?.aplicar({
+      nubosidad: tiempo.nubosidad,
+      llueve: tiempo.llueve,
+      esNoche: luz.esNoche,
+      atardecer: luz.fase === "tarde",
+      horizonte: luz.cieloHorizonte,
+    });
 
     // Sol y hemisférica
     sol.color.setHex(luz.solColor);
@@ -1223,6 +1239,7 @@ export function crearEntornoPaddock(opts: OpcionesEntorno3D): ControlEntorno3D {
     get luz() { return luz; },
     get tiempo() { return tiempo; },
     actualizar(dt, focoCam, now) {
+      if (nubes && !reducedMotion()) nubes.actualizar(dt, tiempo.vientoKmh);
       // la rueda de la noria gira despacio (como en el circuito)
       if (!reducedMotion()) for (const lm of landmarksGrupo.children) if (lm.userData.rueda) lm.userData.rueda.rotation.z += Math.min(0.05, dt) * 0.06;
       if (lluviaMesh.visible) {
@@ -1253,6 +1270,7 @@ export function crearEntornoPaddock(opts: OpcionesEntorno3D): ControlEntorno3D {
       charcoAlphaTex?.dispose();
       fondo?.dispose();
       lucesNoche?.dispose();
+      nubes?.dispose();
       for (const g of geos) g.dispose();
       for (const m of mats) m.dispose();
       landmarksGrupo.traverse((o: any) => {

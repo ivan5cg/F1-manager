@@ -10,6 +10,7 @@ import { cargaPieza, clonaPieza, equipo2, pintaEquipo, ancla, type Pieza } from 
 import type { SalaId } from "../ui/salas/comun";
 import { bloquearPieza, type RejillaNav, type Punto2D } from "./navegacion";
 import { construirGarajesVivos } from "./garajes3d";
+import { montarDetalleGarajes, type ModuloGaraje } from "./garajesDetalle3d";
 
 export interface EquipoMundo {
   id: string;
@@ -922,6 +923,7 @@ export async function montarRecinto3D(
 
   const puertaPorId = new Map(plano.puertas.map((p) => [p.id, p]));
   const cochesGaraje: { pos: THREE.Vector3; rotY: number; color: string; esJugador?: boolean }[] = [];
+  const modulosGaraje: ModuloGaraje[] = [];
   const rotulosGaraje: RotuloGaraje[] = [];
   let cajaRotulo: THREE.Box3 | null = null;
   const dummy = new THREE.Object3D();
@@ -992,6 +994,18 @@ export async function montarRecinto3D(
             cochesGaraje.push({ pos: vecTmp.clone(), rotY: item.rotY, color: item.color ?? "#e3261c", esJugador: item.esJugador });
           }
         }
+      }
+    }
+
+    // V3: posición y color de cada módulo de garaje, para el detalle instanciado (monitores, LED, reflejo)
+    if (clave === paddockJson.garajes.modulo) {
+      for (const item of items) {
+        const pos = posAjustadas.get(item.id)!;
+        dummy.position.set(pos.x, 0, pos.z);
+        dummy.rotation.set(0, item.rotY, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        modulosGaraje.push({ matriz: dummy.matrix.clone(), color: item.color ?? "#8a909b", esJugador: item.esJugador });
       }
     }
 
@@ -1123,6 +1137,8 @@ export async function montarRecinto3D(
   const garajesVivos = construirGarajesVivos(cochesGaraje, plano.colocaciones.length * 7919, sombras);
   grupo.add(garajesVivos.grupo);
   stats.cochesGaraje = cochesGaraje.length;
+  const detalleGarajes = montarDetalleGarajes(modulosGaraje);
+  if (detalleGarajes) grupo.add(detalleGarajes.grupo);
 
   // El nombre de cada equipo en el cartel de su garaje (1 draw call para todos)
   const rotulos = cajaRotulo ? construirRotulosGaraje(rotulosGaraje, cajaRotulo) : null;
@@ -1164,9 +1180,11 @@ export async function montarRecinto3D(
     },
     actualizar(t: number) {
       garajesVivos.actualizar(t);
+      detalleGarajes?.actualizar(t);
     },
     dispose() {
       garajesVivos.dispose();
+      detalleGarajes?.dispose();
       texPanel?.dispose();
       for (const m of materialesPropios) m.dispose();
       for (const g of geometriasPropias) g.dispose();
