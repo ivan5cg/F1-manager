@@ -223,6 +223,21 @@
 .pdk-bench[hidden] {
   display: none;
 }
+.pdk-ctrlrow[hidden] {
+  display: none;
+}
+/* Con un diálogo abierto el banco de pruebas estorba: se oculta hasta que se cierre. */
+.pdk-screen:has(.pdk-dlg-wrap:not([hidden])) .pdk-bench {
+  display: none;
+}
+/* Móvil estrecho: botones más compactos para que el título no quede reducido a «P…». */
+@media (max-width: 480px) {
+  .pdk-top { gap: 4px; padding-left: 6px; padding-right: 6px; }
+  .pdk-top button { padding: 5px 7px; min-width: 34px; }
+  .pdk-title { min-width: 84px; padding: 4px 8px; }
+  .pdk-title-main { font-size: 10.5px; }
+  .pdk-bench { top: calc(48px + env(safe-area-inset-top, 0px)); }
+}
 .pdk-stats {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

@@ -116,7 +116,8 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
   const root = document.getElementById("app")!;
   const conBarra = !!(opts.barraHtml && opts.wireBarra);
   const modoJuego = !!opts.onAbrirSala;
-  const mostrarBench = opts.mostrarBench ?? !modoJuego;
+  // El banco de pruebas (FPS, draws, calidad, carga) sale plegado: se abre con el botón FPS o con ?bench=1.
+  const mostrarBench = opts.mostrarBench ?? false;
 
   root.innerHTML = `
   <div class="pdk-screen${conBarra ? " with-qbar" : ""}" id="pdk-root">
@@ -132,7 +133,6 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
       <button id="pdk-enc-btn" hidden title="Gente que quiere hablar contigo: toca para atender a la siguiente"></button>
       <button id="pdk-apie" title="Cambiar de vista: primera persona, tercera persona o desde arriba">👁</button>
       <button id="pdk-snd" title="Activar o silenciar el ambiente y la megafonía del circuito">🔊</button>
-      <button id="pdk-roles"${modoJuego ? " hidden" : ""} title="Muestra de los 9 roles y animaciones">Roles</button>
       <button id="pdk-center" title="Centrar en tu avatar">◎</button>
       <button id="pdk-toggle"${mostrarBench ? ' class="on"' : ""}${modoJuego ? " hidden" : ""} title="Mostrar u ocultar métricas">FPS</button>
     </div>
@@ -161,6 +161,12 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
           <button data-pn="12">12</button>
           <button data-pn="25">25</button>
           <button data-pn="40" class="on">40</button>
+        </div>
+      </div>
+      <div class="pdk-ctrlrow" id="pdk-roles-row"${modoJuego ? " hidden" : ""}>
+        <span class="lbl">Muestra</span>
+        <div class="seg">
+          <button id="pdk-roles" title="Muestra de los 9 roles y animaciones">Roles</button>
         </div>
       </div>
       <div class="pdk-ctrlrow" id="pdk-anims-row" hidden>
@@ -691,12 +697,12 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
         pintarTitulo(tituloInt, tituloBase);
         backBtn.textContent = "← Paddock";
         actualizarHint(true, aPie);
-        rolesBtn.hidden = true;
+        rolesRow.hidden = true;
       } else {
         pintarTitulo(tituloBase, subtituloBase);
         backBtn.textContent = "← 2D";
         actualizarHint(false, aPie);
-        rolesBtn.hidden = modoJuego;
+        rolesRow.hidden = modoJuego;
       }
     },
     onAbrirPuerta: (puerta: PuertaMundo) => {
@@ -758,6 +764,7 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
   };
 
   const rolesBtn = document.getElementById("pdk-roles")!;
+  const rolesRow = document.getElementById("pdk-roles-row")!;
   const animsRow = document.getElementById("pdk-anims-row")!;
   let enRoles = false;
   rolesBtn.onclick = () => {
