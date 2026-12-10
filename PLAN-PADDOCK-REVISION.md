@@ -34,15 +34,12 @@ Quedan: medir en móvil (M8), la gente de prensa y aficionados (M1) y el estilo 
 
 **Queda de M1**: prensa con cámaras, fotógrafos y aficionados con acreditación (no añadidos).
 
-## M8 · Rendimiento (pendiente de medir en móvil)
+## M8 · Rendimiento (medido en móvil el 10-12-2026)
 
-Ya anotado en `PENDIENTES.md` («Medir en el móvil»). Datos de esta revisión en software: ~250-290 draw calls y 150-245k triángulos.
+Medido en el móvil del autor (Android, PWA instalada) en Arabia Saudí, calidad q2 y carga de 40 personas: **60-67 FPS, mínimo 60**, 301-325 draws, 390-450k triángulos y 26 MB de memoria. Va sobrado; no hace falta bajar nada.
+Las cifras salen con el botón FPS: en partida, con Ajustes → «Mostrar rendimiento del 3D» (o `?bench=1`, que se recuerda hasta `?bench=0`).
 
-**Qué hacer.**
-- Medir en un móvil real con q0, q1, q2 y 40 personas. Las cifras salen con el botón FPS: en partida se activa con Ajustes → «Mostrar rendimiento del 3D» (o `?bench=1`, que se recuerda hasta `?bench=0`).
-- Instanciar los props repetidos y fusionar geometría estática: hecho (ver arriba).
-- Revisar si las 240k de triángulos del garaje bajan con LOD de coches.
-
+Queda, solo si un móvil más modesto no llega: LOD de los coches del garaje propio y bajar la densidad de la calle en q0.
 
 ## M9 · Interfaz de diálogos (ya hecho el 10-12-2026)
 
