@@ -152,7 +152,7 @@ export function abrirPresentacion(nav: Nav, s: SeasonState, calidad: 0 | 1 | 2) 
  */
 export function abrirTestBarcelona(nav: Nav, s: SeasonState) {
   const q = loadPrefs().calidad3d;
-  const calidad = q === 0 || q === 1 || q === 2 ? q : 2;
+  const calidad = q === 0 || q === 1 || q === 2 || q === 3 ? q : 2;
   void import("../paddock/prueba")
     .then((m) =>
       m.abrirPruebaPaddock({

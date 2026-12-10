@@ -369,7 +369,7 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
       lanzar();
     });
     const qPref = loadPrefs().calidad3d;
-    const calidadInicial = (qPref === 0 || qPref === 1 || qPref === 2 ? qPref : 2) as 0 | 1 | 2;
+    const calidadInicial = (qPref === 0 || qPref === 1 || qPref === 2 || qPref === 3 ? qPref : 2) as 0 | 1 | 2 | 3;
 
     void import("../paddock/prueba")
       .then((m) => {

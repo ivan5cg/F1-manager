@@ -34,6 +34,18 @@ Quedan: medir en móvil (M8), la gente de prensa y aficionados (M1) y el estilo 
 
 **Resto de M1 (hecho)**: la mitad de los periodistas llevan cámara de TV al hombro (la otra mitad, micrófono; los fotógrafos ya llevaban réflex) y hay un aficionado por equipo (rol `aficionado`) con la camiseta o sudadera de su equipo, gorra y pase verde de invitado, que pasea por delante de los garajes, la plaza y el quiosco. Salen con la carga alta (25-40 personas).
 
+## Mejora visual V1-V4 (10-12-2026)
+
+Tras medir en el móvil (60 FPS con q2 y 40 personas), salto de calidad visual sin tocar la simulación:
+
+- **V1 · Posprocesado** (`post3d.ts`): en q2, búfer HDR con resplandor y gradación de color (curva suave, tinte por hora y clima, viñeta ligera); en q3, nuevo nivel, además oclusión ambiental GTAO a media resolución. La calidad 3 de Ajustes llega al paddock. Si el móvil no admite el búfer HDR, se desactiva solo; si baja de 28 FPS, la calidad baja sola.
+- **V2 · Suelo** (`suelo3d.ts`): textura macro de todo el recinto pintada por zonas de `data/paddock.json` (pit lane con boxes, losas y rejilla delante de los garajes, losas de piedra en plaza y acceso, rodadas, parches, grietas y registros en el paseo, plazas pintadas bajo los camiones, suciedad junto a los muros) y árido en relieve que se repite cada 4 m.
+- **Noche** (`noche3d.ts`): la luz del cielo HDR iluminaba de noche como una tarde. Ahora baja, los focos del estadio iluminan de verdad y cada farola tiene halo y charco de luz cálida en el suelo.
+- **V3 · Garajes** (`garajesDetalle3d.ts`): monitores con telemetría en movimiento, tira LED del color del equipo en el dintel y luces del techo encendidas también de día.
+- **V4 · Cielo** (`cielo3d.ts`): capa de nubes que se mueve con el viento y cambia de color con la hora y el clima.
+
+Queda medir en el móvil el coste de q2 y q3 con estos cambios.
+
 ## M8 · Rendimiento (medido en móvil el 10-12-2026)
 
 Medido en el móvil del autor (Android, PWA instalada) en Arabia Saudí, calidad q2 y carga de 40 personas: **60-67 FPS, mínimo 60**, 301-325 draws, 390-450k triángulos y 26 MB de memoria. Va sobrado; no hace falta bajar nada.

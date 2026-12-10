@@ -410,7 +410,7 @@ void claimTab().then(initStore).then(() => {
     const llParam = params.get("lluvia");
     const lluviaInt = llParam === "true" ? 0.75 : llParam ? Number(llParam) : 0;
     const qParam = params.get("q");
-    const cal = qParam === "0" ? 0 : qParam === "1" ? 1 : 2;
+    const cal = qParam === "0" ? 0 : qParam === "1" ? 1 : qParam === "3" ? 3 : 2;
     const momParam = params.get("momento") as
       | "jueves" | "antes_libres" | "despues_libres" | "antes_clasi" | "despues_clasi" | "antes_carrera" | "despues_carrera"
       | null;
