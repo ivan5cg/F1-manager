@@ -29,6 +29,7 @@ J1 a J7 hechos (encuentros que te abordan, primera persona, viaje rápido, paddo
 ## Paddock · revisión (`PLAN-PADDOCK-REVISION.md`)
 
 M1 a M8 hechos el 10-12-2026 (en el móvil, q2 con 40 personas: 60-67 FPS, mínimo 60).
+- [ ] **Medir en el móvil la mejora visual V1-V4** (q2 y q3 con 40 personas, de día y de noche con lluvia).
 - [ ] **Estilo plano** en `fueraTemporada.ts`, gala y mercado (resto de M9).
 
 ## Opcional (no bloquea nada)
