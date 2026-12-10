@@ -39,7 +39,7 @@ Quedan: medir en móvil (M8), la gente de prensa y aficionados (M1) y el estilo 
 Ya anotado en `PENDIENTES.md` («Medir en el móvil»). Datos de esta revisión en software: ~250-290 draw calls y 150-245k triángulos.
 
 **Qué hacer.**
-- Medir en un móvil real con q0, q1, q2 y 40 personas.
+- Medir en un móvil real con q0, q1, q2 y 40 personas. Las cifras salen con el botón FPS: en partida se activa con Ajustes → «Mostrar rendimiento del 3D» (o `?bench=1`, que se recuerda hasta `?bench=0`).
 - Instanciar los props repetidos y fusionar geometría estática: hecho (ver arriba).
 - Revisar si las 240k de triángulos del garaje bajan con LOD de coches.
 
