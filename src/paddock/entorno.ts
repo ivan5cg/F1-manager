@@ -10,6 +10,43 @@ import { lightAt, reducedMotion, type Light } from "../ui/visual";
 import { rainAt, type WeatherState } from "../sim/weather";
 import { FONDOS_PADDOCK, enElMar, planificarFondo } from "./fondo";
 import { montarFondo } from "./fondo3d";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+
+/**
+ * Copa de palmera: 10 hojas largas, estrechas y caídas en abanico, más un penacho central.
+ * Origen en la punta del tronco (y = 3,2 en el tronco sin escalar). Una sola geometría para instanciar.
+ */
+function geometriaCopaPalmera(): THREE.BufferGeometry {
+  const hojas: THREE.BufferGeometry[] = [];
+  const N = 10;
+  const LARGO = 2.9;
+  for (let i = 0; i < N; i++) {
+    // Caja fina segmentada a lo largo (+Z), que se estrecha hacia la punta y se curva hacia abajo.
+    const g = new THREE.BoxGeometry(0.82, 0.07, LARGO, 1, 1, 4);
+    g.translate(0, 0, LARGO / 2);
+    const pos = g.attributes.position;
+    const subida = i % 2 ? 0.55 : 0.25; // hojas altas y bajas alternas
+    for (let v = 0; v < pos.count; v++) {
+      const t = pos.getZ(v) / LARGO;
+      const ancho = t < 0.25 ? 0.45 + t * 2.2 : 1 - (t - 0.25) * 1.15;
+      pos.setX(v, pos.getX(v) * Math.max(0.12, ancho));
+      pos.setY(v, pos.getY(v) + subida * t - 1.7 * t * t);
+    }
+    g.computeVertexNormals();
+    g.rotateY((i / N) * Math.PI * 2 + (i % 2) * 0.2);
+    hojas.push(g.index ? g.toNonIndexed() : g);
+  }
+  const penacho = new THREE.DodecahedronGeometry(0.42, 0);
+  penacho.translate(0, 0.08, 0);
+  hojas.push(penacho.index ? penacho.toNonIndexed() : penacho);
+  for (const h of hojas) {
+    h.deleteAttribute("uv");
+  }
+  const geo = mergeGeometries(hojas, false);
+  for (const h of hojas) h.dispose();
+  geo.translate(0, 3.2, 0);
+  return geo;
+}
 
 export type CalidadEntorno = 0 | 1 | 2;
 
@@ -834,9 +871,7 @@ export function crearEntornoPaddock(opts: OpcionesEntorno3D): ControlEntorno3D {
   pineGeo.translate(0, 5.2, 0);
   const leafGeo = new THREE.DodecahedronGeometry(2.3, 0);
   leafGeo.translate(0, 4.4, 0);
-  const palmGeo = new THREE.ConeGeometry(3.1, 1.6, 7);
-  palmGeo.rotateX(Math.PI);
-  palmGeo.translate(0, 4.8, 0);
+  const palmGeo = geometriaCopaPalmera();
   const copaMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88 });
   geos.push(troncoGeo, pineGeo, leafGeo, palmGeo);
   mats.push(troncoMat, copaMat);
@@ -871,7 +906,9 @@ export function crearEntornoPaddock(opts: OpcionesEntorno3D): ControlEntorno3D {
     list.forEach((a, i) => {
       dummy.position.set(a.x, -0.15, a.z);
       dummy.rotation.set(0, a.rot, 0);
-      dummy.scale.set(a.escala, palm ? a.escala * 1.35 : a.escala, a.escala);
+      // La copa de palmera va en la punta del tronco, que en las palmeras se estira ×1,45.
+      if (palm) dummy.position.y += 3.2 * a.escala * 0.45;
+      dummy.scale.set(a.escala, a.escala, a.escala);
       dummy.updateMatrix();
       inst.setMatrixAt(i, dummy.matrix);
       cTmp.copy(cA).lerp(cB, a.tono);
