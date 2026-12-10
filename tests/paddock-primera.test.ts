@@ -10,6 +10,7 @@ import {
   calcularDireccionMundo,
   calcularEncuadreEncuentro,
   elegirObjetivoMirada,
+  fovEncuentro,
   yawDeAzimut,
 } from "../src/paddock/modoApie";
 
@@ -75,8 +76,22 @@ describe("Paddock · J2 · primera persona", () => {
     assert.ok(enc.pos[2] > enc.mira[2], "cámara detrás del plano medio respecto al NPC");
     assert.ok(cerca(enc.pos[1], 1.58));
 
+    // M7: en un móvil vertical la cámara se aleja y sube para que quepan los dos.
+    const vertical = calcularEncuadreEncuentro({ x: 0, z: 0 }, { x: 0, z: -2 }, 412 / 880);
+    assert.ok(vertical.pos[2] - vertical.mira[2] > enc.pos[2] - enc.mira[2], "más lejos en vertical");
+    assert.ok(Math.abs(vertical.pos[0]) < Math.abs(enc.pos[0]), "menos desplazada de lado en vertical");
+
     const coinciden = calcularEncuadreEncuentro({ x: 4, z: -3 }, { x: 4, z: -3 });
     assert.ok(Number.isFinite(coinciden.pos[0]) && Number.isFinite(coinciden.pos[2]));
     assert.ok(cerca(coinciden.mira[0], 4) && cerca(coinciden.mira[2], -3));
+  });
+
+  it("fovEncuentro: 40° en pantallas anchas y más abierto si el panel deja una franja estrecha", () => {
+    assert.equal(fovEncuentro(720, 720, 720), 40);
+    const movil = fovEncuentro(412, 390, 880 + 490);
+    assert.ok(movil > 80 && movil <= 100, `fov ${movil}`);
+    // La zona libre abarca al menos 36° de ancho.
+    const focal = 1370 / 2 / Math.tan(((movil / 2) * Math.PI) / 180);
+    assert.ok(2 * Math.atan(206 / focal) >= ((36 - 0.01) * Math.PI) / 180);
   });
 });

@@ -387,6 +387,19 @@
   gap: 10px;
   max-height: 78dvh;
 }
+/* M7 · En horizontal el encuentro va a la derecha y la cámara encuadra a los dos en la mitad izquierda. */
+@media (orientation: landscape) and (min-width: 700px) {
+  .pdk-dlg-wrap:has(.pdk-dlg-enc) {
+    align-items: center;
+    justify-content: flex-end;
+    padding: calc(58px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px)) calc(12px + var(--safe-b));
+    background: linear-gradient(to left, rgba(6, 9, 15, .82) 0%, rgba(6, 9, 15, .36) 38%, rgba(6, 9, 15, 0) 60%);
+  }
+  .pdk-dlg-wrap:has(.pdk-dlg-enc) .pdk-dlg {
+    max-width: min(440px, 46vw);
+    max-height: 100%;
+  }
+}
 .pdk-dlg-hd {
   display: flex;
   align-items: flex-start;

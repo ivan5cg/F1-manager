@@ -412,6 +412,17 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
           <button type="button" class="pdk-dlg-opt ign" data-opt="-1">${esc(dlg.textoIgnorar)}</button>
         </div>
       </div>`;
+    // M7: el encuadre del encuentro sube por encima del panel (en móvil ocupa casi la mitad de abajo).
+    const medirHueco = () => {
+      const panel = dlgWrap.querySelector<HTMLElement>(".pdk-dlg");
+      if (!panel || dlgWrap.hidden) return;
+      const caja = dlgWrap.getBoundingClientRect();
+      const p = panel.getBoundingClientRect();
+      // Panel a la derecha (horizontal) o abajo (vertical).
+      if (p.left > caja.left + caja.width * 0.3) ctrl?.fijarHuecoPanel("derecha", caja.right - p.left + 12);
+      else ctrl?.fijarHuecoPanel("abajo", caja.bottom - p.top + 12);
+    };
+    medirHueco();
 
     const cerrarDlg = () => {
       ctrl?.enfocarEncuentro(null);
