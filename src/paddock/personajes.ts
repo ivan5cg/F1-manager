@@ -179,6 +179,8 @@ export interface PersonajeInstancia {
   opcionesBase?: OpcionesPersonaje;
   /** P1: velocidad real en este momento (acelera y frena hacia `velocidad`). */
   velActual?: number;
+  /** P4: al llegar, se sienta aquí (banco). */
+  asiento?: { x: number; z: number; yaw: number };
 }
 
 
@@ -473,6 +475,57 @@ function geoCamaraTv(): THREE.BufferGeometry {
     { geo: new THREE.BoxGeometry(0.03, 0.04, 0.26), x: -0.15, y: 0.27, z: 0.05, color: "#3a3f49" },
     { geo: new THREE.BoxGeometry(0.15, 0.02, 0.08), x: -0.15, y: 0.08, z: -0.12, color: "#e3261c" },
   ]);
+}
+
+/** P4: objeto en la mano derecha según el rol (espacio local del hueso `Wrist.R`), o null. Por semilla. */
+export function objetoEnMano(o: { rol?: RolPersonaje; semilla?: number; esJugador?: boolean }): "movil" | "cafe" | "tableta" | "carpeta" | null {
+  if (o.esJugador) return null;
+  const k = ((o.semilla ?? 0) * 2654435761) >>> 0;
+  const t = (k % 100) / 100;
+  switch (o.rol) {
+    case "vip":
+      return t < 0.4 ? "movil" : t < 0.7 ? "cafe" : null;
+    case "jefe":
+      return t < 0.3 ? "movil" : null;
+    case "aficionado":
+      return t < 0.45 ? "movil" : t < 0.6 ? "cafe" : null;
+    case "ingeniero":
+      return t < 0.45 ? "tableta" : t < 0.65 ? "cafe" : null;
+    case "comisario":
+    case "fia":
+      return t < 0.5 ? "carpeta" : null;
+    case "mecanico":
+      return t < 0.15 ? "cafe" : null;
+    default:
+      return null;
+  }
+}
+
+// Ejes del hueso Wrist.R con el brazo colgando: +Y hacia las yemas (abajo), +Z hacia fuera del cuerpo, +X hacia atrás.
+// Los objetos van paralelos a la palma (grosor en Z), a lo largo de los dedos y algo hacia dentro (−Z).
+function geoObjetoMano(tipo: "movil" | "cafe" | "tableta" | "carpeta"): THREE.BufferGeometry {
+  switch (tipo) {
+    case "movil":
+      return combinarPartes([
+        { geo: new THREE.BoxGeometry(0.075, 0.15, 0.012), x: 0.0, y: 0.09, z: -0.03, color: "#15171c" },
+        { geo: new THREE.BoxGeometry(0.065, 0.135, 0.004), x: 0.0, y: 0.09, z: -0.038, color: "#5d86c8" },
+      ]);
+    case "cafe":
+      return combinarPartes([
+        { geo: new THREE.CylinderGeometry(0.034, 0.042, 0.11, 10), x: 0.0, y: 0.075, z: -0.035, color: "#f2efe8" },
+        { geo: new THREE.CylinderGeometry(0.044, 0.044, 0.018, 10), x: 0.0, y: 0.017, z: -0.035, color: "#2b2522" },
+      ]);
+    case "tableta":
+      return combinarPartes([
+        { geo: new THREE.BoxGeometry(0.19, 0.26, 0.012), x: 0.0, y: 0.13, z: -0.03, color: "#1a1d23" },
+        { geo: new THREE.BoxGeometry(0.17, 0.24, 0.004), x: 0.0, y: 0.13, z: -0.038, color: "#3cb07a" },
+      ]);
+    case "carpeta":
+      return combinarPartes([
+        { geo: new THREE.BoxGeometry(0.24, 0.32, 0.015), x: 0.0, y: 0.15, z: -0.03, color: "#8a6a44" },
+        { geo: new THREE.BoxGeometry(0.2, 0.26, 0.004), x: 0.0, y: 0.15, z: -0.039, color: "#f4f4f0" },
+      ]);
+  }
 }
 
 /** Micrófono de prensa en la mano derecha (espacio local del hueso `Wrist.R`). */
@@ -862,6 +915,10 @@ export class GestorPersonajes {
       if (esCamarografo(o)) addMesh(chest, this.geoAccesorio("camara_tv", () => geoCamaraTv()), this.matVertexColor, "acc_camara_tv");
       else addMesh(handR, this.geoAccesorio("micro", () => geoMicrofono()), this.matVertexColor, "acc_micro");
     }
+
+    // P4: móvil, café, tableta o carpeta en la mano según el rol
+    const obj = objetoEnMano(o);
+    if (obj) addMesh(handR, this.geoAccesorio(`mano|${obj}`, () => geoObjetoMano(obj)), this.matVertexColor, `acc_${obj}`);
   }
 
   /** Construye el modelo 3D (Quaternius CC0 si ya cargó, o respaldo procedural) y sus acciones. */
@@ -1232,19 +1289,33 @@ export class GestorPersonajes {
     this.actualizarParaguas(this.avatar, agenda.ctx.lluvia);
     for (const p of npcs) {
       const dest = agenda.siguienteDestino(p.id, p.rol, p.equipoId);
-      p.rutinaEstado = dest.estado;
-      p.animDestino = dest.animacion;
-      p.mirarA = dest.mirarA;
-      p.espera = dest.duracion;
-      this.actualizarParaguas(p, dest.llevaParaguas);
-      const camino = buscarCamino(this.rejilla, p.pos, dest.pos);
-      if (camino.length) {
-        p.camino = camino;
-      } else if (esTransitable(this.rejilla, dest.pos.x, dest.pos.z)) {
-        p.pos.x = dest.pos.x;
-        p.pos.z = dest.pos.z;
-        p.camino = [];
-      }
+      this.aplicarDestino(p, dest, true);
+    }
+  }
+
+  /**
+   * Pone en marcha a un NPC hacia un destino de la agenda. Con `inicial`, si no hay camino lo deja ya en el destino.
+   * P4: si el destino tiene asiento, el último tramo va hasta él; sin camino, no se sienta en el suelo.
+   */
+  private aplicarDestino(p: PersonajeInstancia, dest: import("./agenda").DestinoAgenda, inicial = false) {
+    p.rutinaEstado = dest.estado;
+    p.animDestino = dest.animacion;
+    p.mirarA = dest.mirarA;
+    p.asiento = dest.asiento;
+    p.espera = dest.duracion;
+    this.actualizarParaguas(p, dest.llevaParaguas);
+    p.camino = buscarCamino(this.rejilla, p.pos, dest.pos);
+    if (!p.camino.length && inicial && esTransitable(this.rejilla, dest.pos.x, dest.pos.z)) {
+      p.pos.x = dest.pos.x;
+      p.pos.z = dest.pos.z;
+    }
+    if (p.asiento) {
+      if (p.camino.length) p.camino.push({ x: p.asiento.x, z: p.asiento.z });
+      else p.asiento = undefined;
+    }
+    if (!p.camino.length) {
+      if (!inicial) p.espera = 2.0;
+      if (p.animDestino === "sentado" || p.animDestino === "sentado_hablar") p.animDestino = "parado";
     }
   }
 
@@ -1725,7 +1796,12 @@ export class GestorPersonajes {
                 this.fijarEn(p, p.alLlegar);
                 p.alLlegar = undefined;
               } else if (!p.esJugador && this.agenda) {
-                if (p.mirarA) p.yaw = Math.atan2(p.mirarA.x - p.pos.x, p.mirarA.z - p.pos.z);
+                if (p.asiento) {
+                  // P4: se sienta en el banco (el asiento queda fuera de la rejilla transitable)
+                  p.pos.x = p.asiento.x;
+                  p.pos.z = p.asiento.z;
+                  p.yaw = p.asiento.yaw;
+                } else if (p.mirarA) p.yaw = Math.atan2(p.mirarA.x - p.pos.x, p.mirarA.z - p.pos.z);
                 this.reproducirAnimacion(p, p.animDestino, 1);
               } else {
                 this.fijarEstadoMovimiento(p, false);
@@ -1806,14 +1882,7 @@ export class GestorPersonajes {
           p.espera -= step;
           if (p.espera <= 0) {
             if (this.agenda) {
-              const dest = this.agenda.siguienteDestino(p.id, p.rol, p.equipoId);
-              p.rutinaEstado = dest.estado;
-              p.animDestino = dest.animacion;
-              p.mirarA = dest.mirarA;
-              p.espera = dest.duracion;
-              this.actualizarParaguas(p, dest.llevaParaguas);
-              p.camino = buscarCamino(this.rejilla, p.pos, dest.pos);
-              if (!p.camino.length) p.espera = 2.0;
+              this.aplicarDestino(p, this.agenda.siguienteDestino(p.id, p.rol, p.equipoId));
             } else {
               const dest = puntoAleatorioTransitable(this.rejilla, this.rng, 6);
               if (dest) p.camino = buscarCamino(this.rejilla, p.pos, dest);

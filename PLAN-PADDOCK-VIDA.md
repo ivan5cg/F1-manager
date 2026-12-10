@@ -33,7 +33,9 @@ Hecho: comentarios al pasar (`frases.ts`, `comentarios.ts`) según rol, equipo, 
 - Ánimo visible: celebran o van cabizbajos según su moral y el último resultado.
 - En tu garaje, mecánicos trabajando de verdad (empujar el coche, cambiar neumáticos).
 
-## P4 · Rutinas creíbles
+## P4 · Rutinas creíbles (hecho)
+
+Hecho: móvil, café, tableta o carpeta en la mano según el rol (`objetoEnMano`); gente que se para a mirar la pantalla de crono, aficionados haciendo fotos al coche de exposición y gente sentada en los bancos del paseo y en las sillas de las terrazas (asientos reservados, último paso hasta la silla).
 
 - Gestos y objetos: hablar por teléfono, mirar el móvil, café o botella, fotos al coche de exposición y a los garajes.
 - Sentarse en las terrazas de las hospitalities, mirar las pantallas de crono, mecánicos con carros de neumáticos.
