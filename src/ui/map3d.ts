@@ -3581,7 +3581,7 @@ function buildWorld() {
     const M = Math.max(40, Math.round(totL / 7));
     const px = new Float32Array(M + 1), pz = new Float32Array(M + 1), py = new Float32Array(M + 1);
     const ptx = new Float32Array(M + 1), ptz = new Float32Array(M + 1), prx = new Float32Array(M + 1), prz = new Float32Array(M + 1);
-    const ps = new Float32Array(M + 1), pushW = new Float32Array(M + 1), nearS = new Float32Array(M + 1), distTr = new Float32Array(M + 1);
+    const ps = new Float32Array(M + 1), pushW = new Float32Array(M + 1), nearS = new Float32Array(M + 1), distTr = new Float32Array(M + 1), rawMix = new Float32Array(M + 1);
     for (let k = 0; k <= M; k++) {
       const dist = (k / M) * totL;
       ps[k] = dist;
@@ -3609,10 +3609,12 @@ function buildWorld() {
         const d2 = (T.X[i] - px[k]) ** 2 + (T.Z[i] - pz[k]) ** 2;
         if (d2 < bd2) { bd2 = d2; bi = i; }
       }
+      const rawD = Math.sqrt(bd2);
       nearS[k] = bi * T.ds;
       sample(nearS[k], tmp);
       py[k] = tmp.y;
-      const mixK = pitApronRamp(nearS[k]);
+      const mixK = pitApronRamp(nearS[k]) * (1 - sstep(32, 48, rawD));
+      rawMix[k] = mixK;
       if (mixK > 0.001) {
         const synX = tmp.x + tmp.rx * T.PS * T.pitOff * W_REAL * T.wr[bi];
         const synZ = tmp.z + tmp.rz * T.PS * T.pitOff * W_REAL * T.wr[bi];
@@ -3635,14 +3637,14 @@ function buildWorld() {
       distTr[k] = dTr;
       const endK = sstep(0, 60, ps[k]) * sstep(0, 60, totL - ps[k]);
       // En la recta junto a boxes se abre igual que PIT_OFF incluso con calzadas anchas (Suzuka wr~1,5); en islas amplias (T10) respeta el desvío real
-      const mixApr = pitApronRamp(nearS[k]);
+      const mixApr = rawMix[k];
       pushW[k] = T.pitOff * endK * Math.max(mixApr, 1 - sstep(22, 42, dTr));
     }
     for (let pass = 0; pass < 4; pass++) {
       const ny = py.slice();
       for (let k = 1; k < M; k++) ny[k] = (py[k - 1] + 2 * py[k] + py[k + 1]) * 0.25;
       for (let k = 1; k < M; k++) {
-        const mixApr = pitApronRamp(nearS[k]);
+        const mixApr = rawMix[k];
         if (mixApr > 0.01) ny[k] = ny[k] * (1 - mixApr) + sample(nearS[k], tmp).y * mixApr;
       }
       py.set(ny);
@@ -3701,7 +3703,7 @@ function buildWorld() {
     };
     // Muro divisor interior del carril de entrada (isla de T10) y del carril de salida (interior T1 hasta antes de la incorporación)
     addPitWall(-0.62 * T.PS, (k) => {
-      const apr = pitApronRamp(nearS[k]);
+      const apr = rawMix[k];
       if (apr > 0.85) return 0;
       const inEnt = ps[k] > 55 && ps[k] < totL * 0.45;
       const inEx = ps[k] > totL * 0.5 && ps[k] < totL - 105;
@@ -3709,7 +3711,7 @@ function buildWorld() {
     }, ribbonMat(0xcfd4db, 0, 0));
     // Guardarraíl exterior protegiendo entrada y salida de boxes fuera de la zona de garajes
     addPitWall(0.62 * T.PS, (k) => {
-      const apr = pitApronRamp(nearS[k]);
+      const apr = rawMix[k];
       if (apr > 0.04) return 0;
       return ps[k] > 42 && ps[k] < totL - 48 ? 1.0 : 0;
     }, ribbonMat(0xcfd4db, 5, 0));
@@ -3726,7 +3728,10 @@ function buildWorld() {
     const uOfS = (s) => {
       const sm = mod(s, T.L);
       let bk = 0, bd = 1e9;
-      for (let k = 0; k <= M; k++) { const d = Math.min(mod(nearS[k] - sm, T.L), mod(sm - nearS[k], T.L)); if (d < bd) { bd = d; bk = k; } }
+      for (let k = 0; k <= M; k++) {
+        const d = Math.min(mod(nearS[k] - sm, T.L), mod(sm - nearS[k], T.L)) + Math.max(0, distTr[k] - 32) * 2.0;
+        if (d < bd) { bd = d; bk = k; }
+      }
       return bk / M;
     };
     const pitNear = new Uint8Array(n);

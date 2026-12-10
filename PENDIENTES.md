@@ -3,6 +3,10 @@
 Lista viva de lo que queda por hacer. Lo que no aparece aquí está hecho (o es una decisión tomada).
 Cuando algo se termine, quítalo de aquí y anótalo en el plan correspondiente.
 
+## 3D · Revisión de circuitos (`PLAN-REVISION-3D-CIRCUITOS.md`)
+
+- [ ] **Circuitos 3D pendientes (12/31 completados · Bloques 1–3 cerrados)**: faltan **19 circuitos** divididos en los bloques 4–8 (siguiente: **Bloque 4** con `zandvoort`, `monza`, `madrid`, `baku`).
+
 ## 3D · Relieve DTM (`PLAN-OVERTURE-DTM.md`, sección 3)
 
 - [ ] **DTM de los circuitos que faltan** (14 hechos, ver el plan):
