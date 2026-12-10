@@ -3,7 +3,8 @@
 //  - D1: coche de exposición del equipo del jugador en una peana giratoria tras los torniquetes, con anillo LED y placa.
 //  - D2: banderas de los equipos ondeando con el viento a ambos lados del acceso (InstancedMesh con onda en el
 //    sombreador de vértices: una llamada para las once telas).
-//  - D3: carritos eléctricos que recorren el carril de servicio del paseo y paran si el jugador se les cruza.
+//  - D3: carritos eléctricos con conductor que recorren el carril de servicio, a los lados de la plaza, y frenan si
+//    alguien se les cruza.
 //  - D4: arco de entrada sobre los torniquetes con el nombre del GP.
 // Las piezas que ocupan suelo se bloquean en la rejilla de navegación.
 import * as THREE from "three";
@@ -20,7 +21,8 @@ export interface EquipoDetalle {
 
 export interface DetallesRecinto {
   grupo: THREE.Group;
-  actualizar(t: number, dt: number, avatar: Punto2D | null, vientoKmh: number, movimiento: boolean): void;
+  /** `gente`: posiciones de todas las personas (avatar incluido); los carritos frenan ante cualquiera. */
+  actualizar(t: number, dt: number, gente: readonly Punto2D[], vientoKmh: number, movimiento: boolean): void;
   fijarSombras(on: boolean): void;
   dispose(): void;
 }
@@ -252,6 +254,13 @@ export function montarDetalles(opts: {
     pieza(B(1.1, 0.45, 0.12), 0x1d2026, 0, 1.0, -0.25), // respaldo
     pieza(B(1.1, 0.12, 0.5), 0x1d2026, 0, 0.85, -0.05), // asiento
     pieza(B(1.0, 0.5, 0.04), 0x9fc3e6, 0, 1.45, 0.68), // parabrisas
+    // Conductor sentado a la izquierda: piernas, torso con polo oscuro, brazos al volante y cabeza
+    pieza(B(0.3, 0.16, 0.5), 0x23262d, 0.27, 0.98, 0.2),
+    pieza(B(0.38, 0.5, 0.24), 0x2d3a52, 0.27, 1.25, -0.1),
+    pieza(B(0.1, 0.1, 0.42), 0x2d3a52, 0.1, 1.3, 0.15),
+    pieza(B(0.1, 0.1, 0.42), 0x2d3a52, 0.44, 1.3, 0.15),
+    pieza(new THREE.SphereGeometry(0.13, 10, 8), 0xc99a78, 0.27, 1.64, -0.08),
+    pieza(new THREE.CylinderGeometry(0.15, 0.15, 0.03, 12), 0x15171b, 0.27, 1.25, 0.42, Math.PI / 2.6),
     ...[[0.6, 0.75], [-0.6, 0.75], [0.6, -0.75], [-0.6, -0.75]].map(([x, z]) =>
       pieza(new THREE.CylinderGeometry(0.24, 0.24, 0.18, 10), 0x15171b, x, 0.24, z, 0, 0, Math.PI / 2)),
   ]);
@@ -268,16 +277,16 @@ export function montarDetalles(opts: {
   grupo.add(carros);
   conSombra.push(carros);
 
-  // Bucle del carril de servicio: hacia el este por z = -15, curva, hacia el oeste por z = -8,6, curva
-  const X0 = -92;
-  const X1 = 92;
+  // Dos bucles por el carril de servicio, uno a cada lado de la plaza (allí la gente se para a charlar):
+  // hacia el este por z = -15,2, curva, hacia el oeste por z = -8,4, curva
   const ZA = -15.2;
   const ZB = -8.4;
   const R = (ZB - ZA) / 2;
-  const recta = X1 - X0;
   const curva = Math.PI * R;
-  const largo = 2 * recta + 2 * curva;
-  const posEn = (s: number, out: { x: number; z: number; rumbo: number }) => {
+  const BUCLES = [{ x0: -92, x1: -32 }, { x0: 32, x1: 92 }].map((b) => ({ ...b, largo: 2 * (b.x1 - b.x0) + 2 * curva }));
+  const posEn = (bucle: { x0: number; x1: number; largo: number }, s: number, out: { x: number; z: number; rumbo: number }) => {
+    const { x0: X0, x1: X1, largo } = bucle;
+    const recta = X1 - X0;
     s = ((s % largo) + largo) % largo;
     if (s < recta) { out.x = X0 + s; out.z = ZA; out.rumbo = Math.PI / 2; return out; }
     s -= recta;
@@ -293,12 +302,14 @@ export function montarDetalles(opts: {
     out.x = X0 + Math.cos(a) * R; out.z = ZA + R + Math.sin(a) * R; out.rumbo = -Math.PI / 2 - s / R;
     return out;
   };
-  const sCarro = Array.from({ length: N_CARROS }, (_, i) => (largo / N_CARROS) * i + 17);
+  // Carrito 0 al oeste; 1 y 2 al este, en lados opuestos del bucle
+  const bucleDe = (i: number) => BUCLES[i === 0 ? 0 : 1];
+  const sCarro = Array.from({ length: N_CARROS }, (_, i) => (i === 2 ? bucleDe(i).largo / 2 : 0) + 11);
   const velCarro = Array.from({ length: N_CARROS }, () => 0);
   const tmpPos = { x: 0, z: 0, rumbo: 0 };
   const colocarCarros = () => {
     for (let i = 0; i < N_CARROS; i++) {
-      posEn(sCarro[i], tmpPos);
+      posEn(bucleDe(i), sCarro[i], tmpPos);
       d.position.set(tmpPos.x, 0, tmpPos.z);
       d.rotation.set(0, tmpPos.rumbo, 0);
       d.scale.set(1, 1, 1);
@@ -350,24 +361,35 @@ export function montarDetalles(opts: {
 
   return {
     grupo,
-    actualizar(t, dt, avatar, vientoKmh, movimiento) {
+    actualizar(t, dt, gente, vientoKmh, movimiento) {
       uTiempo.value = movimiento ? t : 0;
       uViento.value = Math.min(1, Math.max(0.15, vientoKmh / 35));
       if (movimiento) coche.rotation.y = t * 0.25;
-      // Carritos: avanzan a 3,6 m/s y frenan si el jugador está delante a menos de 4 m
+      // Carritos: avanzan a 3,6 m/s y frenan si hay alguien delante a menos de 4,5 m (o de lado, muy cerca)
       if (!movimiento) return;
       const paso = Math.min(0.1, dt);
       for (let i = 0; i < N_CARROS; i++) {
-        posEn(sCarro[i], tmpPos);
+        posEn(bucleDe(i), sCarro[i], tmpPos);
         let objetivo = 3.6;
-        if (avatar) {
-          const fx = Math.sin(tmpPos.rumbo);
-          const fz = Math.cos(tmpPos.rumbo);
-          const dx = avatar.x - tmpPos.x;
-          const dz = avatar.z - tmpPos.z;
+        const fx = Math.sin(tmpPos.rumbo);
+        const fz = Math.cos(tmpPos.rumbo);
+        for (const g of gente) {
+          const dx = g.x - tmpPos.x;
+          const dz = g.z - tmpPos.z;
+          if (dx * dx + dz * dz > 30) continue;
           const delante = dx * fx + dz * fz;
           const lado = Math.abs(dx * fz - dz * fx);
-          if (delante > 0 && delante < 4.5 && lado < 1.6) objetivo = 0;
+          if (delante > -0.5 && delante < 4.5 && lado < 1.7) {
+            objetivo = 0;
+            break;
+          }
+        }
+        // Tampoco se echa encima del carrito de delante
+        for (let j = 0; j < N_CARROS; j++) {
+          if (j === i || bucleDe(j) !== bucleDe(i)) continue;
+          const L = bucleDe(i).largo;
+          const dd = (((sCarro[j] - sCarro[i]) % L) + L) % L;
+          if (dd < 5) objetivo = 0;
         }
         velCarro[i] += (objetivo - velCarro[i]) * Math.min(1, paso * 3);
         sCarro[i] += velCarro[i] * paso;

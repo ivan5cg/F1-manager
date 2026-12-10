@@ -1721,7 +1721,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
       entorno.actualizar(dt, focoSombras, now);
       personajes.actualizar(dt, camera, frustum, modoMuestra);
       if (!reducedMotion()) recinto?.actualizar?.(now / 1000);
-      detalles?.actualizar(now / 1000, dt, personajes.avatar.pos, tiempoActual.vientoKmh, !reducedMotion());
+      detalles?.actualizar(now / 1000, dt, personajes.posicionesActivas(), tiempoActual.vientoKmh, !reducedMotion());
       interaccion?.actualizar(camera, personajes.avatar.pos, contenedor.clientWidth, contenedor.clientHeight);
     }
 
@@ -1786,8 +1786,9 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
         fps: Math.round(1 / dt),
         fpsMedio: Math.round(1 / avgDt),
         fpsMin: Math.round(1 / maxDt),
-        llamadas: renderer.info.render.calls,
-        triangulos: renderer.info.render.triangles,
+        // Con posprocesado, renderer.info solo guarda la última pasada: se cuenta el dibujo de la escena
+        llamadas: post.infoEscena().llamadas,
+        triangulos: post.infoEscena().triangulos,
         geometrias: renderer.info.memory.geometries,
         texturas: renderer.info.memory.textures,
         memoriaMb: mem ? Math.round((mem.usedJSHeapSize / 1048576) * 10) / 10 : null,
