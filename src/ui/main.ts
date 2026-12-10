@@ -484,5 +484,27 @@ void claimTab().then(initStore).then(() => {
     );
     return;
   }
+  if (params.get("circuito3d") === "prueba") {
+    const qParam = params.get("q");
+    const qVal = qParam === "0" ? 0 : qParam === "1" ? 1 : qParam === "2" ? 2 : 3;
+    const sVal = Number(params.get("s") ?? 250);
+    void import("./visor3d").then((m) =>
+      m.abrirVisorCircuitos3D({
+        circuito: params.get("circuito") ?? "melbourne",
+        cam: params.get("cam") ?? "abordo",
+        s: Number.isFinite(sVal) ? sVal : 250,
+        q: qVal,
+        hora: params.get("hora"),
+        pausa: params.get("pausa") !== "0",
+        hud: params.get("hud") !== "0",
+        pit: params.get("pit"),
+        onVolver: () => {
+          history.replaceState(null, "", location.pathname);
+          enter();
+        },
+      }),
+    );
+    return;
+  }
   enter();
 });
