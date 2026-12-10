@@ -1668,6 +1668,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
       }
       entorno.actualizar(dt, focoSombras, now);
       personajes.actualizar(dt, camera, frustum, modoMuestra);
+      if (!reducedMotion()) recinto?.actualizar?.(now / 1000);
       interaccion?.actualizar(camera, personajes.avatar.pos, contenedor.clientWidth, contenedor.clientHeight);
     }
 
