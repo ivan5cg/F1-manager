@@ -1170,12 +1170,6 @@ export async function montarRecinto3D(
       texPanel?.dispose();
       for (const m of materialesPropios) m.dispose();
       for (const g of geometriasPropias) g.dispose();
-      gCoches.traverse((o: any) => {
-        if (o.isMesh || o.isInstancedMesh) {
-          o.geometry?.dispose();
-          o.material?.dispose();
-        }
-      });
       gPlaza.traverse((o: any) => {
         if (o.isMesh || o.isInstancedMesh) {
           o.geometry?.dispose();
