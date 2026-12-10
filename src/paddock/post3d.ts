@@ -166,7 +166,7 @@ export function crearPostPaddock(renderer: THREE.WebGLRenderer, escritorio: bool
       u.uCalido.value = ambiente.calido;
       u.uGris.value = ambiente.gris;
       u.uNoche.value = ambiente.noche;
-      p.bloom.strength = 0.26 + 0.3 * ambiente.noche;
+      p.bloom.strength = 0.26 + 0.1 * ambiente.noche;
       p.composer.render();
     },
     dispose: liberar,

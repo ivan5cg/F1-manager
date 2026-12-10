@@ -46,6 +46,12 @@ Tras medir en el móvil (60 FPS con q2 y 40 personas), salto de calidad visual s
 
 Queda medir en el móvil el coste de q2 y q3 con estos cambios.
 
+Detalles y vida (`detalles3d.ts`, una llamada de dibujo por tipo):
+- **D1**: coche de exposición del equipo del jugador en una peana giratoria con anillo LED y placa, tras los torniquetes.
+- **D2**: banderas de los equipos ondeando con el viento a ambos lados del acceso (onda en el sombreador de vértices).
+- **D3**: tres carritos eléctricos que recorren el carril de servicio y frenan si el jugador se les cruza.
+- **D4**: arco de entrada con el nombre del GP sobre los torniquetes, y césped con textura fuera del recinto.
+
 ## M8 · Rendimiento (medido en móvil el 10-12-2026)
 
 Medido en el móvil del autor (Android, PWA instalada) en Arabia Saudí, calidad q2 y carga de 40 personas: **60-67 FPS, mínimo 60**, 301-325 draws, 390-450k triángulos y 26 MB de memoria. Va sobrado; no hace falta bajar nada.

@@ -76,6 +76,7 @@ import {
 import { crearSonidoPaddock, type ControlSonidoPaddock } from "./sonido";
 import { crearPostPaddock } from "./post3d";
 import { crearTexturasSuelo } from "./suelo3d";
+import { montarDetalles } from "./detalles3d";
 
 /** 0: básica · 1: sombras · 2: + resplandor y gradación de color · 3: + oclusión ambiental (V1). */
 export type CalidadPaddock = 0 | 1 | 2 | 3;
@@ -782,6 +783,15 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
 
   // 7. Personajes (avatar = jefe real del equipo + jefes rivales con su ficha + resto de roles)
   const miEquipo = equipos.find((e) => e.id === equipoJugador) ?? equipos[0] ?? { id: "muro", nombre: "Equipo", color: "#e3261c", color2: "#ffffff" };
+  // D1-D4: coche de exposición, banderas de los equipos, carritos eléctricos y arco de entrada
+  const detalles = montarDetalles({
+    equipos,
+    equipoJugador: miEquipo,
+    gpNombre: opts.circuitoNombre ?? "Gran Premio",
+    rejilla,
+    sombras: calidad > 0,
+  });
+  if (detalles) scene.add(detalles.grupo);
   let jefeJugadorActual: JefeResuelto = jefeDeEquipo(miEquipo.id, {
     equipoPropio: opts.equipoPropio,
     jefeOverride: opts.jefeJugador,
@@ -1261,6 +1271,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     aplicarSombrasEdificios(shadows);
     calle.fijarCalidad(qBase);
     calle.fijarSombras(shadows);
+    detalles?.fijarSombras(shadows);
     entorno.fijarCalidad(qBase);
     post.fijarCalidad(q);
     if (q >= 1) asegurarEnvHdr();
@@ -1492,6 +1503,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     fadeEl.remove();
     recinto?.dispose();
     calle.dispose();
+    detalles?.dispose();
     lonas?.dispose();
     pantallas?.dispose();
     personajes.dispose();
@@ -1709,6 +1721,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
       entorno.actualizar(dt, focoSombras, now);
       personajes.actualizar(dt, camera, frustum, modoMuestra);
       if (!reducedMotion()) recinto?.actualizar?.(now / 1000);
+      detalles?.actualizar(now / 1000, dt, personajes.avatar.pos, tiempoActual.vientoKmh, !reducedMotion());
       interaccion?.actualizar(camera, personajes.avatar.pos, contenedor.clientWidth, contenedor.clientHeight);
     }
 

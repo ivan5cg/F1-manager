@@ -845,7 +845,39 @@ export function crearEntornoPaddock(opts: OpcionesEntorno3D): ControlEntorno3D {
 
   // 2. Terreno exterior del bioma (1 draw call) + franja de mar si el circuito tiene puerto deportivo
   const terGeo = new THREE.PlaneGeometry(820, 620);
-  const terMat = new THREE.MeshStandardMaterial({ color: perfil.terrenoColor, roughness: 0.96, metalness: 0.02 });
+  // D4: textura de césped/terreno (manchas, matas y tierra) que se repite cada 12 m; tiñe el color del bioma
+  let texTerreno: THREE.CanvasTexture | null = null;
+  if (typeof document !== "undefined") {
+    const N = 256;
+    const cvT = document.createElement("canvas");
+    cvT.width = cvT.height = N;
+    const gT = cvT.getContext("2d")!;
+    gT.fillStyle = "#c8c8c8";
+    gT.fillRect(0, 0, N, N);
+    const rT = rngMulberry(semilla ^ 0x51f15e);
+    for (let i = 0; i < 60; i++) {
+      const x = rT() * N, y = rT() * N, r = 10 + rT() * 40;
+      const claro = rT() < 0.5;
+      for (const dx of [-N, 0, N]) for (const dy of [-N, 0, N]) {
+        const gr = gT.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r);
+        gr.addColorStop(0, claro ? "rgba(255,255,255,0.22)" : "rgba(0,0,0,0.2)");
+        gr.addColorStop(1, "rgba(0,0,0,0)");
+        gT.fillStyle = gr;
+        gT.fillRect(x + dx - r, y + dy - r, r * 2, r * 2);
+      }
+    }
+    for (let i = 0; i < 5000; i++) {
+      const v = Math.floor(150 + rT() * 105);
+      gT.fillStyle = `rgba(${v},${v},${v},0.5)`;
+      gT.fillRect(Math.floor(rT() * N), Math.floor(rT() * N), 1, 2 + Math.floor(rT() * 2));
+    }
+    texTerreno = new THREE.CanvasTexture(cvT);
+    texTerreno.wrapS = texTerreno.wrapT = THREE.RepeatWrapping;
+    texTerreno.repeat.set(820 / 12, 620 / 12);
+    texTerreno.colorSpace = THREE.SRGBColorSpace;
+    texTerreno.anisotropy = 4;
+  }
+  const terMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(perfil.terrenoColor).multiplyScalar(1.22), map: texTerreno, roughness: 0.96, metalness: 0.02 });
   const terreno = new THREE.Mesh(terGeo, terMat);
   terreno.rotation.x = -Math.PI / 2;
   terreno.position.y = -0.18;
@@ -1270,6 +1302,7 @@ export function crearEntornoPaddock(opts: OpcionesEntorno3D): ControlEntorno3D {
       charcoAlphaTex?.dispose();
       fondo?.dispose();
       lucesNoche?.dispose();
+      texTerreno?.dispose();
       nubes?.dispose();
       for (const g of geos) g.dispose();
       for (const m of mats) m.dispose();
