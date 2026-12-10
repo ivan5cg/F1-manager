@@ -175,8 +175,6 @@ export interface PersonajeInstancia {
   opcionesBase?: OpcionesPersonaje;
 }
 
-/** M4: como mucho, cuántos pilotos y jefes llevan marcador a la vez. */
-const MAX_MARCADORES = 48;
 
 /**
  * M4: estatura y complexión de cada figurante, a partir de su id (sin tocar el generador aleatorio).
@@ -654,10 +652,6 @@ export class GestorPersonajes {
   private tmpPos = new THREE.Vector3();
   private tmpSphere = new THREE.Sphere(new THREE.Vector3(), 1.5);
   private marcasExtra: THREE.Group | null = null;
-  /** M4: chapa flotante con el color del equipo sobre pilotos y jefes, para distinguirlos de lejos. */
-  private marcadores: THREE.InstancedMesh;
-  private tmpMat = new THREE.Matrix4();
-  private tmpCol = new THREE.Color();
   private vivo = true;
   private movDirectoFrame = false;
   /** J2: primera persona: se oculta la cabeza del avatar (encogiendo su hueso) para no verla desde dentro. */
@@ -680,19 +674,6 @@ export class GestorPersonajes {
       metalness: 0.08,
     });
     this.raiz.name = "paddock_personajes";
-    // Rombo pequeño, sin luz ni sombra, que siempre se ve aunque esté entre la gente.
-    const geoMarca = new THREE.OctahedronGeometry(0.13, 0);
-    geoMarca.scale(1, 1.5, 1);
-    this.marcadores = new THREE.InstancedMesh(
-      geoMarca,
-      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.92 }),
-      MAX_MARCADORES,
-    );
-    this.marcadores.name = "marcadores_pilotos_jefes";
-    this.marcadores.count = 0;
-    this.marcadores.frustumCulled = false;
-    this.marcadores.renderOrder = 2;
-    this.raiz.add(this.marcadores);
     this.avatar = this.crearInstancia(0, { ...avatarOpts, esJugador: true, rol: avatarOpts.rol ?? "jefe" }, inicioAvatar);
     this.todos.push(this.avatar);
     this.raiz.add(this.avatar.grupo);
@@ -1673,7 +1654,6 @@ export class GestorPersonajes {
 
     let visibles = 0;
     let animados = 0;
-    let nMarcas = 0;
     const camPos = camara.position;
 
     for (let i = 0; i < this.activos; i++) {
@@ -1786,16 +1766,6 @@ export class GestorPersonajes {
 
       this.tmpPos.set(p.pos.x, 0.95, p.pos.z);
       const dCam = camPos.distanceTo(this.tmpPos);
-      const rolActual = p.opciones.rol ?? p.rol;
-      if (!p.esJugador && !modoMuestra && (rolActual === "piloto" || rolActual === "jefe") && dCam > 7 && nMarcas < MAX_MARCADORES) {
-        // Crece con la distancia para que se vea igual de lejos; flota sobre la cabeza.
-        const k = Math.min(2.4, Math.max(0.8, dCam * 0.028));
-        const y = (p.posY ?? 0) + p.grupo.scale.y * 2.05 + 0.12 * k + Math.sin(this.tiempo * 2 + p.id) * 0.04;
-        this.tmpMat.makeScale(k, k, k).setPosition(p.pos.x, y, p.pos.z);
-        this.marcadores.setMatrixAt(nMarcas, this.tmpMat);
-        this.marcadores.setColorAt(nMarcas, this.tmpCol.set(p.opciones.color || "#e3261c"));
-        nMarcas++;
-      }
       if (this.sombras && !p.esJugador) {
         this.actualizarSombraPersonaje(p, modoMuestra || dCam <= 35);
       }
@@ -1809,11 +1779,6 @@ export class GestorPersonajes {
       }
     }
 
-    this.marcadores.count = nMarcas;
-    if (nMarcas) {
-      this.marcadores.instanceMatrix.needsUpdate = true;
-      if (this.marcadores.instanceColor) this.marcadores.instanceColor.needsUpdate = true;
-    }
     this.stats = { activos: this.activos, visibles, animados, modeloReal: !!this.recursos };
   }
 
@@ -1834,8 +1799,6 @@ export class GestorPersonajes {
     }
     this.matPaletaCache.clear();
     this.matVertexColor.dispose();
-    this.marcadores.geometry.dispose();
-    (this.marcadores.material as THREE.Material).dispose();
     if (this.marcasExtra) {
       this.marcasExtra.traverse((o: any) => {
         if (o.isMesh) {
