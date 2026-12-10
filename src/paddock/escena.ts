@@ -11,6 +11,7 @@ import { reducedMotion, type Light } from "../ui/visual";
 import { crearRejilla, bloquearCaja, bloquearPieza, type RejillaNav, type Punto2D } from "./navegacion";
 import { CAJAS_CALLE, planificarCalle } from "./calle";
 import { montarCalle } from "./calle3d";
+import { montarLonasGP } from "./fondo3d";
 import {
   GestorPersonajes,
   TODOS_LOS_ROLES,
@@ -603,6 +604,9 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   });
   muros.instanceMatrix.needsUpdate = true;
   scene.add(muros);
+  // M2 · El nombre del GP en lonas por la cara interior de los muros.
+  const lonas = montarLonasGP(opts.circuitoNombre ?? "Gran Premio", RECINTO_ANCHO, RECINTO_FONDO);
+  if (lonas) scene.add(lonas.malla);
 
   // 4b. Entorno por circuito (Bloque 7): cielo/hora local, focos, monumentos, bioma/vegetación, charcos y lluvia
   const entorno: ControlEntorno3D = crearEntornoPaddock({
@@ -1449,6 +1453,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     fadeEl.remove();
     recinto?.dispose();
     calle.dispose();
+    lonas?.dispose();
     personajes.dispose();
     sueloGeo.dispose();
     sueloMat.dispose();

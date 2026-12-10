@@ -12,7 +12,7 @@ const { chromium } = require("playwright");
   const pag = await nav.newPage({ viewport: { width: +ancho, height: +alto } });
   await pag.goto(`http://localhost:${puerto}${url}`);
   await pag.waitForFunction(() => window.__pdkEscena, null, { timeout: 60000 });
-  await pag.waitForTimeout(6000);
+  await pag.waitForTimeout(Number(process.env.ESPERA ?? 8000));
   const r = await pag.evaluate(() => {
     const { scene, renderer } = window.__pdkEscena;
     const grupos = {};
