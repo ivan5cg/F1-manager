@@ -112,12 +112,29 @@ function clasePistaDialogo(pista: string): string {
 }
 
 /** Abre la vista 3D del paddock (carga Three.js bajo demanda) y devuelve una función para cerrarla. */
+const CLAVE_BENCH = "pdk_bench";
+
+/** ?bench=1 activa el banco de pruebas y lo deja recordado; ?bench=0 lo quita. */
+function leerBenchActivado(): boolean {
+  try {
+    const p = new URLSearchParams(location.search).get("bench");
+    if (p === "1") localStorage.setItem(CLAVE_BENCH, "1");
+    else if (p === "0") localStorage.removeItem(CLAVE_BENCH);
+    return localStorage.getItem(CLAVE_BENCH) === "1";
+  } catch {
+    return false;
+  }
+}
+
 export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<() => void> {
   const root = document.getElementById("app")!;
   const conBarra = !!(opts.barraHtml && opts.wireBarra);
   const modoJuego = !!opts.onAbrirSala;
   // El banco de pruebas (FPS, draws, calidad, carga) sale plegado: se abre con el botón FPS o con ?bench=1.
-  const mostrarBench = opts.mostrarBench ?? false;
+  // En partida, el botón FPS solo aparece si se ha pedido con ?bench=1, que se recuerda en este
+  // dispositivo hasta abrir el juego con ?bench=0.
+  const benchActivado = leerBenchActivado();
+  const mostrarBench = opts.mostrarBench ?? benchActivado;
 
   root.innerHTML = `
   <div class="pdk-screen${conBarra ? " with-qbar" : ""}" id="pdk-root">
@@ -134,7 +151,7 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
       <button id="pdk-apie" title="Cambiar de vista: primera persona, tercera persona o desde arriba">👁</button>
       <button id="pdk-snd" title="Activar o silenciar el ambiente y la megafonía del circuito">🔊</button>
       <button id="pdk-center" title="Centrar en tu avatar">◎</button>
-      <button id="pdk-toggle"${mostrarBench ? ' class="on"' : ""}${modoJuego ? " hidden" : ""} title="Mostrar u ocultar métricas">FPS</button>
+      <button id="pdk-toggle"${mostrarBench ? ' class="on"' : ""}${modoJuego && !benchActivado ? " hidden" : ""} title="Mostrar u ocultar métricas">FPS</button>
     </div>
     <div class="pdk-pa" id="pdk-pa" hidden></div>
     <div class="pdk-bench" id="pdk-bench"${mostrarBench ? "" : " hidden"}>
