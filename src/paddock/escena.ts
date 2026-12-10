@@ -74,12 +74,15 @@ import {
   type ControlEntorno3D,
 } from "./entorno";
 import { crearSonidoPaddock, type ControlSonidoPaddock } from "./sonido";
+import { crearPostPaddock } from "./post3d";
+import { crearTexturasSuelo } from "./suelo3d";
 
-export type CalidadPaddock = 0 | 1 | 2;
+/** 0: básica · 1: sombras · 2: + resplandor y gradación de color · 3: + oclusión ambiental (V1). */
+export type CalidadPaddock = 0 | 1 | 2 | 3;
 
 export const RECINTO_ANCHO = 250;
 export const RECINTO_FONDO = 120;
-export const LIMITE_POR_CALIDAD: Record<CalidadPaddock, number> = { 0: 12, 1: 25, 2: 40 };
+export const LIMITE_POR_CALIDAD: Record<CalidadPaddock, number> = { 0: 12, 1: 25, 2: 40, 3: 40 };
 /** J3: más allá de esta distancia (m), tocar un rótulo, una puerta o una burbuja te lleva con viaje rápido. */
 export const DIST_VIAJE_RAPIDO = 14;
 
@@ -248,6 +251,8 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   renderer.domElement.className = "pdk-canvas";
   renderer.domElement.style.touchAction = "none";
   contenedor.appendChild(renderer.domElement);
+  const esEscritorio = typeof matchMedia === "function" && !matchMedia("(pointer: coarse)").matches;
+  const post = crearPostPaddock(renderer, esEscritorio);
 
   const scene = new THREE.Scene();
   const skyHex = opts.hora === "noche" ? 0x0c111c : opts.hora === "tarde" ? 0x6f82a3 : 0x7da9d9;
@@ -257,7 +262,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   // 2. Cámara orbital estilo Los Sims + cámara en tercera persona detrás del avatar (modo a pie opcional)
   const camera = new THREE.PerspectiveCamera(44, 1, 0.35, 680);
   // Banco de pruebas: con ?bench=1 en desarrollo deja la escena a mano para medir draw calls por grupo.
-  if (import.meta.env.DEV) (window as unknown as { __pdkEscena?: unknown }).__pdkEscena = { scene, renderer, camera };
+  if (import.meta.env.DEV) (window as unknown as { __pdkEscena?: unknown }).__pdkEscena = { scene, renderer, camera, post };
   const FOV_NORMAL = 44;
   const NEAR_NORMAL = 0.35;
   const camState = {
@@ -522,7 +527,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
           scene.environment = envRT.texture;
           scene.environmentIntensity = 0.52;
         }
-        if (interiorActivo && calidad >= 1) interiorActivo.aplicarCalidad(calidad, envRT.texture);
+        if (interiorActivo && calidad >= 1) interiorActivo.aplicarCalidad(Math.min(2, calidad) as CalidadPaddock, envRT.texture);
         prev?.dispose();
         tex.dispose();
         pmrem.dispose();
@@ -534,12 +539,21 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
 
   // 4. Suelo 250 × 120 m teñido según circuito/bioma y borde del recinto
   const perfilBioma = perfilBiomaPaddock(circuitoId);
-  const texSuelo = crearTexturaSueloPaddock(perfilBioma, RECINTO_ANCHO, RECINTO_FONDO);
-  const texRoughness = crearRoughnessSueloPaddock(RECINTO_ANCHO, RECINTO_FONDO);
+  // V2: suelo pintado por zonas (macro sin repeticiones) + árido en relieve que se repite cada 4 m
+  const texSuelo = crearTexturasSuelo({
+    asfalto: perfilBioma.asfaltoColor,
+    seco: perfilBioma.bioma === "desierto" || perfilBioma.bioma === "dunas",
+    ancho: RECINTO_ANCHO,
+    fondo: RECINTO_FONDO,
+    semilla: semillaEscena,
+    baja: calidad === 0,
+  });
   const sueloGeo = new THREE.PlaneGeometry(RECINTO_ANCHO, RECINTO_FONDO);
   const sueloMat = new THREE.MeshStandardMaterial({
-    map: texSuelo,
-    roughnessMap: texRoughness,
+    map: texSuelo.map,
+    bumpMap: texSuelo.bump,
+    bumpScale: 0.9,
+    roughnessMap: texSuelo.rough,
     roughness: 0.92,
     metalness: 0.04,
   });
@@ -986,7 +1000,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
         id,
         equipoJugador: miEquipo,
         fichaAvatar: jefeJugadorActual.ficha,
-        calidad,
+        calidad: Math.min(2, calidad) as CalidadPaddock,
         envTex: envRT?.texture ?? null,
         semilla: semillaEscena,
         desde,
@@ -1031,7 +1045,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     }
 
     montado.situarEnEntrada(desde);
-    montado.aplicarCalidad(calidad, envRT?.texture ?? null);
+    montado.aplicarCalidad(Math.min(2, calidad) as CalidadPaddock, envRT?.texture ?? null);
 
     // Mover indicadores de destino a la escena interior (el exterior queda congelado)
     montado.scene.add(destinoGrupo);
@@ -1230,13 +1244,14 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   // 8. Calidad q0 / q1 / q2
   const aplicarCalidad = (q: CalidadPaddock) => {
     calidad = q;
+    const qBase = Math.min(2, q) as CalidadPaddock; // los módulos de escenario solo distinguen 0-2
     const dprMax = q === 0 ? 1 : q === 1 ? 1.5 : 2;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprMax));
     const shadows = q > 0;
     renderer.shadowMap.enabled = shadows;
     sol.castShadow = shadows;
     if (shadows) {
-      const sz = q === 2 ? 2048 : 1024;
+      const sz = q >= 2 ? 2048 : 1024;
       if (sol.shadow.mapSize.width !== sz) {
         sol.shadow.mapSize.set(sz, sz);
         if (sol.shadow.map) { sol.shadow.map.dispose(); sol.shadow.map = null; }
@@ -1244,12 +1259,13 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     }
     personajes.fijarSombras(shadows);
     aplicarSombrasEdificios(shadows);
-    calle.fijarCalidad(q);
+    calle.fijarCalidad(qBase);
     calle.fijarSombras(shadows);
-    entorno.fijarCalidad(q);
+    entorno.fijarCalidad(qBase);
+    post.fijarCalidad(q);
     if (q >= 1) asegurarEnvHdr();
     else scene.environment = null;
-    if (interiorActivo) interiorActivo.aplicarCalidad(q, q >= 1 ? (envRT?.texture ?? null) : null);
+    if (interiorActivo) interiorActivo.aplicarCalidad(qBase, q >= 1 ? (envRT?.texture ?? null) : null);
     redimensionar();
   };
 
@@ -1260,6 +1276,8 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     const h = Math.max(1, contenedor.clientHeight);
     aplicarProyeccion();
     renderer.setSize(w, h, false);
+    const pr = renderer.getPixelRatio();
+    post.fijarTamano(w * pr, h * pr);
   };
   const ro = new ResizeObserver(redimensionar);
   ro.observe(contenedor);
@@ -1480,7 +1498,6 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     sueloGeo.dispose();
     sueloMat.dispose();
     texSuelo.dispose();
-    texRoughness.dispose();
     texMuro?.dispose();
     muroGeo.dispose();
     muroMat.dispose();
@@ -1491,6 +1508,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     lineaCamino.geometry.dispose();
     lineaMat.dispose();
     if (envRT) envRT.dispose();
+    post.dispose();
     renderer.dispose();
     dom.remove();
   };
@@ -1709,7 +1727,17 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
       }
     }
 
-    renderer.render(interiorActivo ? interiorActivo.scene : scene, camera);
+    {
+      const l = entorno.luz;
+      // V2: de noche la luz de entorno (cielo HDR) ilumina como una tarde: la luz la ponen focos y farolas
+      if (scene.environment) scene.environmentIntensity = l.esNoche ? 0.12 : l.fase === "tarde" ? 0.45 : 0.52;
+      post.fijarAmbiente({
+        calido: l.fase === "tarde" ? 0.8 : 0,
+        gris: tiempoActual.llueve ? 1 : Math.max(0, (tiempoActual.nubosidad - 0.5) * 1.6),
+        noche: l.esNoche ? 1 : 0,
+      });
+    }
+    post.render(interiorActivo ? interiorActivo.scene : scene, camera);
 
     // Auto-degradación de calidad si fpsMedio < 28 durante 3 s consecutivos (presupuesto PWA móvil)
     if (dts.length >= 30 && calidad > 0) {

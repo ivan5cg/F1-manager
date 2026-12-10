@@ -10,6 +10,7 @@ import { lightAt, reducedMotion, type Light } from "../ui/visual";
 import { rainAt, type WeatherState } from "../sim/weather";
 import { FONDOS_PADDOCK, enElMar, planificarFondo } from "./fondo";
 import { montarFondo } from "./fondo3d";
+import { montarLucesNoche } from "./noche3d";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 /**
@@ -551,6 +552,7 @@ export function crearMarcasVialesPaddock(): { grupo: THREE.Group; dispose: () =>
 
   // Línea discontinua central del pasillo
   for (let x = -96; x <= 96; x += 7) {
+    if (Math.abs(x) < 28) continue; // V2: la plaza es de losas de piedra, sin pintura de calzada
     blancas.push([x, -11.8, 3.2, 0.14]);
   }
   // Línea discontinua peatonal junto a las hospitalities
@@ -970,11 +972,12 @@ export function crearEntornoPaddock(opts: OpcionesEntorno3D): ControlEntorno3D {
   mats.push(posteMat, focoCabMat);
 
   // Luces puntuales de estadio (solo activas de noche en q1/q2; en q0 = 0 para mantener 30+ fps)
+  // V2: con la luz de entorno rebajada de noche, los focos son la luz principal del recinto (decaimiento suave)
   const focosLuces: THREE.PointLight[] = [
-    new THREE.PointLight(0xfff1d4, 0, 95, 1.8),
-    new THREE.PointLight(0xfff1d4, 0, 95, 1.8),
-    new THREE.PointLight(0xeef4ff, 0, 88, 1.8),
-    new THREE.PointLight(0xeef4ff, 0, 88, 1.8),
+    new THREE.PointLight(0xfff1d4, 0, 150, 1.25),
+    new THREE.PointLight(0xfff1d4, 0, 150, 1.25),
+    new THREE.PointLight(0xeef4ff, 0, 140, 1.25),
+    new THREE.PointLight(0xeef4ff, 0, 140, 1.25),
   ];
   const lucesPos: [number, number, number][] = [
     [-48, 22, -24],
@@ -986,6 +989,10 @@ export function crearEntornoPaddock(opts: OpcionesEntorno3D): ControlEntorno3D {
     pt.position.set(lucesPos[i][0], lucesPos[i][1], lucesPos[i][2]);
     grupo.add(pt);
   });
+
+  // V2: charcos de luz bajo las farolas y halo en la lámpara
+  const lucesNoche = montarLucesNoche();
+  if (lucesNoche) grupo.add(lucesNoche.grupo);
 
   // 5. Monumentos del circuito de fondo (desde public/assets/landmarks + src/ui/landmarks.ts)
   const landmarksGrupo = new THREE.Group();
@@ -1176,16 +1183,18 @@ export function crearEntornoPaddock(opts: OpcionesEntorno3D): ControlEntorno3D {
     focosGrupo.visible = perfil.conFocos || luz.intensidadFocos > 0.05;
     focoCabMat.emissiveIntensity = luz.intensidadFocos * 2.4;
     fondo?.aplicarNoche(luz.intensidadFocos);
+    lucesNoche?.aplicar(luz.intensidadFocos, tiempo.humedadSuelo);
     const maxLuces = calidad === 0 ? 0 : calidad === 1 ? 2 : 4;
     focosLuces.forEach((pt, i) => {
-      pt.intensity = i < maxLuces ? luz.intensidadFocos * 38 : 0;
+      pt.intensity = i < maxLuces ? luz.intensidadFocos * 160 : 0;
     });
 
     // Suelo mojado (roughness >= 0.35, envMapIntensity <= 1.2 y color oscurecido para evitar brillos cegadores de noche)
     const hum = tiempo.humedadSuelo;
     sueloMat.roughness = Math.max(0.35, 0.92 - hum * 0.56);
     sueloMat.metalness = 0.04 + hum * 0.12;
-    sueloMat.envMapIntensity = Math.min(1.2, 0.95 + hum * 0.25);
+    // De noche el cielo HDR reflejado en el asfalto lo aclara de más: el brillo lo ponen los focos, no el cielo
+    sueloMat.envMapIntensity = Math.min(1.2, 0.95 + hum * 0.25) * (luz.esNoche ? 0.22 : 1);
     sueloMat.color.setHex(mixHex(0xffffff, 0x454c54, hum * 0.88));
 
     // Charcos
@@ -1243,6 +1252,7 @@ export function crearEntornoPaddock(opts: OpcionesEntorno3D): ControlEntorno3D {
     dispose() {
       charcoAlphaTex?.dispose();
       fondo?.dispose();
+      lucesNoche?.dispose();
       for (const g of geos) g.dispose();
       for (const m of mats) m.dispose();
       landmarksGrupo.traverse((o: any) => {

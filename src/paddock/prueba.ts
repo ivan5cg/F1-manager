@@ -170,6 +170,7 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
           <button data-pq="0">q0</button>
           <button data-pq="1">q1</button>
           <button data-pq="2" class="on">q2</button>
+          <button data-pq="3">q3</button>
         </div>
       </div>
       <div class="pdk-ctrlrow">
