@@ -9,8 +9,15 @@ export interface InfoPantallaCrono {
   horaMin: number;
   lluvia: number;
   vientoKmh: number;
-  /** Equipos en el orden del mundial de constructores (solo si se conoce). */
-  constructores?: { nombre: string; color: string }[];
+  /** Equipos en el orden del mundial de constructores (solo si se conoce); con puntos si hay carreras. */
+  constructores?: { nombre: string; color: string; puntos?: number }[];
+  /** P2: los cinco primeros del mundial de pilotos. */
+  pilotos?: { nombre: string; color: string; puntos: number }[];
+  /** P2: ganador de la última carrera. */
+  ultimoGanador?: { nombre: string; color: string };
+  /** P2: tu equipo y su puesto en constructores (0 si aún no hay carreras). */
+  equipoJugador?: string;
+  posicionPropia?: number;
 }
 
 const hhmm = (m: number) => {
@@ -46,8 +53,58 @@ export function pintarPantallaCrono(g: CanvasRenderingContext2D, w: number, h: n
   const cielo = info.lluvia >= 0.5 ? "LLUVIA FUERTE" : info.lluvia >= 0.15 ? "LLUVIA" : "SECO";
   g.fillText(`PISTA: ${cielo} · VIENTO ${Math.round(info.vientoKmh)} KM/H`, w * 0.03, h * 0.41);
 
-  const lista = info.constructores?.slice(0, 10) ?? [];
-  if (lista.length) {
+  // P2: ganador de la última carrera, a la derecha de la próxima sesión
+  if (info.ultimoGanador) {
+    g.textAlign = "right";
+    g.fillStyle = "#9fb0c6";
+    g.font = `700 ${Math.round(h * 0.055)}px system-ui, sans-serif`;
+    g.fillText("ÚLTIMO GANADOR", w * 0.97, h * 0.2);
+    g.fillStyle = info.ultimoGanador.color;
+    g.fillRect(w * 0.97 - w * 0.012, h * 0.255, w * 0.012, h * 0.09);
+    g.fillStyle = "#ffffff";
+    g.font = `900 ${Math.round(h * 0.075)}px system-ui, sans-serif`;
+    g.fillText(info.ultimoGanador.nombre.toUpperCase(), w * 0.95, h * 0.3, w * 0.45);
+  }
+
+  const columna = (titulo: string, filas: { nombre: string; color: string; puntos?: number }[], x0: number, resaltar?: string) => {
+    g.textAlign = "left";
+    g.fillStyle = "#9fb0c6";
+    g.font = `700 ${Math.round(h * 0.048)}px system-ui, sans-serif`;
+    g.fillText(titulo, x0, h * 0.52);
+    const alto = (h * 0.4) / 5;
+    filas.slice(0, 5).forEach((e, i) => {
+      const y = h * 0.6 + i * alto;
+      const propio = resaltar && e.nombre === resaltar;
+      g.fillStyle = propio ? "#2c3a55" : "#1a2232";
+      g.fillRect(x0, y - alto * 0.42, w * 0.455, alto * 0.84);
+      g.fillStyle = e.color;
+      g.fillRect(x0, y - alto * 0.42, w * 0.012, alto * 0.84);
+      g.fillStyle = "#ffffff";
+      g.font = `800 ${Math.round(alto * 0.5)}px system-ui, sans-serif`;
+      g.textAlign = "left";
+      g.fillText(`${i + 1}`, x0 + w * 0.022, y);
+      g.fillText(e.nombre.toUpperCase(), x0 + w * 0.06, y, w * 0.3);
+      if (e.puntos !== undefined) {
+        g.textAlign = "right";
+        g.fillStyle = "#ffd84a";
+        g.fillText(`${e.puntos}`, x0 + w * 0.445, y);
+      }
+    });
+  };
+
+  const cons = info.constructores ?? [];
+  if (info.pilotos?.length && cons.length) {
+    columna("CONSTRUCTORES", cons, w * 0.03, info.equipoJugador);
+    columna("PILOTOS", info.pilotos, w * 0.515);
+    // Tu equipo, si no está entre los cinco primeros
+    if (info.equipoJugador && info.posicionPropia && info.posicionPropia > 5) {
+      g.textAlign = "left";
+      g.fillStyle = "#ffd84a";
+      g.font = `800 ${Math.round(h * 0.045)}px system-ui, sans-serif`;
+      g.fillText(`${info.equipoJugador.toUpperCase()}: ${info.posicionPropia}.º`, w * 0.03, h * 0.975);
+    }
+  } else if (cons.length) {
+    const lista = cons.slice(0, 10);
     g.fillStyle = "#9fb0c6";
     g.fillText("MUNDIAL DE CONSTRUCTORES", w * 0.03, h * 0.52);
     const fila = (h * 0.43) / 5;

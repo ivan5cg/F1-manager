@@ -131,6 +131,8 @@ export interface OpcionesEscena {
   /** J2: sensibilidad al arrastrar para mirar (1 = normal). */
   sensibilidad?: number;
   ordenConstructores?: string[];
+  /** P2: resumen de la partida (mundial, última carrera, moral, tono). */
+  partida?: import("./partida").ContextoPartida;
   calidadInicial?: CalidadPaddock;
   cantidadInicial?: number;
   circuitoId?: string;
@@ -727,10 +729,20 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
       horaMin: horaMinActual,
       lluvia: tiempoActual.lluviaIntensidad,
       vientoKmh: tiempoActual.vientoKmh,
-      constructores: opts.ordenConstructores
-        ?.map((id) => porId.get(id))
-        .filter((e) => !!e)
-        .map((e) => ({ nombre: e.nombre, color: e.color })),
+      constructores: opts.partida?.rondas
+        ? opts.partida.constructores.map((e) => ({ nombre: e.nombre, color: e.color, puntos: e.puntos }))
+        : opts.ordenConstructores
+          ?.map((id) => porId.get(id))
+          .filter((e) => !!e)
+          .map((e) => ({ nombre: e.nombre, color: e.color })),
+      pilotos: opts.partida?.rondas
+        ? opts.partida.pilotos.slice(0, 5).map((p) => ({ nombre: p.nombre, color: porId.get(p.equipoId)?.color ?? "#8a909b", puntos: p.puntos }))
+        : undefined,
+      ultimoGanador: opts.partida?.ultimaCarrera
+        ? { nombre: opts.partida.ultimaCarrera.ganador, color: porId.get(opts.partida.ultimaCarrera.ganadorEquipoId)?.color ?? "#ffffff" }
+        : undefined,
+      equipoJugador: miEquipo.nombre,
+      posicionPropia: opts.partida?.posicionPropia,
     });
     montado.fijarSombras(calidad > 0);
     entorno.aplicarSobreRecinto(montado.grupo);
@@ -871,6 +883,10 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
       lluvia,
       equipoGanador,
       plano,
+      // P2: la prensa y la afición van donde hay noticia (tu garaje según cómo llegas, el líder del mundial)
+      equipoJugador: miEquipo.id,
+      tono: opts.partida?.tono,
+      liderEquipoId: opts.partida?.liderEquipoId,
     });
     personajes.fijarAgenda(agenda);
   };

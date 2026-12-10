@@ -1,7 +1,8 @@
 import type { SessionSnapshot } from "../sim/snapshot";
 import { TEAMS, BASE_TEAMS, CIRCUITS, ROUNDS, DRIVERS, getTrack, calendarOf, ensureAeroPkgs, CALENDARS, person, useSeason, circuitOf } from "./data";
 import { $, esc, fmtDate, sheet, flagHtml, setBack } from "./common";
-import { SeasonState, driverStandings, teamStandings } from "../sim/season";
+import { SeasonState, driverStandings, teamStandings, personId } from "../sim/season";
+import { construirContextoPartida, type ContextoPartida } from "../paddock/partida";
 import { Weekend, sprintLapsOf } from "../sim/weekend";
 import {
   asegurarEstadoPaddock,
@@ -307,6 +308,35 @@ function soportaWebGL2Rapido(): boolean {
   }
 }
 
+/** P2: resumen de la temporada para el paddock (solo lectura). */
+function contextoPartidaDe(s: SeasonState): ContextoPartida {
+  const pilotos = driverStandings(s, DRIVERS.length)
+    .slice(0, 10)
+    .map((x) => {
+      const p = person(x.id);
+      return { nombre: p.d.nombre, equipoId: p.team.id, puntos: x.points };
+    });
+  const constructores = teamStandings(s, TEAMS).map((x) => ({ equipoId: x.team.id, nombre: x.team.nombre, color: x.team.color, puntos: x.points }));
+  const ri = s.rounds.length - 1;
+  const ultima = ri >= 0 ? s.rounds[ri] : undefined;
+  let ultimaCarrera: ContextoPartida["ultimaCarrera"];
+  if (ultima?.race?.length) {
+    const g = person(personId(s, ri, ultima.race[0].id));
+    const propios = ultima.race.filter((r) => DRIVERS[r.id]?.team.id === s.playerTeam && (r.status === "fin" || r.status === "ok"));
+    ultimaCarrera = {
+      gp: CIRCUITS[ultima.circuitId]?.gp ?? "",
+      ganador: g.d.nombre,
+      ganadorEquipoId: g.team.id,
+      mejorPropio: propios.length ? Math.min(...propios.map((r) => r.pos)) : null,
+    };
+  }
+  const moral = DRIVERS.filter((d) => d.team.id === s.playerTeam).map((d) => ({
+    nombre: d.d.nombre,
+    moral: s.weekend?.moral?.[d.id] ?? 60,
+  }));
+  return construirContextoPartida({ rondas: s.rounds.length, pilotos, constructores, equipoJugador: s.playerTeam, ultimaCarrera, moral });
+}
+
 export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot | null = null, forzar2d = false) {
   const st = s.weekend!;
   if (!s.gp && !st.moral) { syncMood(s); saveSeason(s); }
@@ -380,6 +410,7 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
         jefeJugador: jefeJugador.nombre,
         equipoPropio: s.equipo,
         ordenConstructores,
+        partida: contextoPartidaDe(s),
         titulo: `Paddock 3D · ${gpCorto}`,
         circuitoId: st.circuitId,
         circuitoNombre: gpCorto,
