@@ -242,6 +242,18 @@ export class PlanificadorAgenda {
    * equipo y el momento actual del fin de semana.
    */
   siguienteDestino(npcId: number, rol: RolPersonaje, equipoId?: string): DestinoAgenda {
+    const d = this.destinoBase(npcId, rol, equipoId);
+    // P3: el ánimo de tu equipo se nota. Si llegáis eufóricos, celebran a veces al llegar a su sitio; en crisis, apenas charlan.
+    const propio = !!equipoId && equipoId === this.ctx.equipoJugador && (rol === "mecanico" || rol === "ingeniero" || rol === "piloto");
+    if (propio && d.estado !== "ocupado") {
+      const h = hashStr(`${npcId}|${this.pasoPorNpc.get(npcId) ?? 0}|animo`) % 100;
+      if (this.ctx.tono === "euforia" && h < 35) return { ...d, animacion: "celebrar", duracion: Math.min(d.duracion, 4) };
+      if (this.ctx.tono === "crisis" && d.animacion === "hablar") return { ...d, animacion: "parado" };
+    }
+    return d;
+  }
+
+  private destinoBase(npcId: number, rol: RolPersonaje, equipoId?: string): DestinoAgenda {
     const paso = (this.pasoPorNpc.get(npcId) ?? 0) + 1;
     this.pasoPorNpc.set(npcId, paso);
     const rng = new Rng(

@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import { construirPlanoRecinto } from "../src/paddock/mundo";
 import { PlanificadorAgenda } from "../src/paddock/agenda";
 import { construirContextoPartida, tonoDe, type TonoPartida } from "../src/paddock/partida";
+import { fraseAlPasar } from "../src/paddock/frases";
+import { rngDe } from "../src/paddock/calle";
+import { TODOS_LOS_ROLES } from "../src/paddock/personajes";
 
 const EQUIPOS = [
   { id: "mercedes", nombre: "Mercedes", color: "#00d7b6" },
@@ -53,5 +56,44 @@ describe("Paddock · P2 · la partida en el paddock", () => {
     const normal = enGaraje("normal");
     assert.ok(euforia > normal * 2, `euforia ${euforia} frente a normal ${normal}`);
     assert.ok(enGaraje("crisis") > normal * 2);
+  });
+});
+
+
+describe("Paddock · P3 · lo que dice la gente al pasar", () => {
+  const estado = (tono: TonoPartida) => ({ tono, tuEquipo: "Alpine", lider: "Verstappen", ganador: "Norris", moral: 60 });
+
+  it("tus mecánicos hablan según cómo llega el equipo", () => {
+    const r = rngDe(1);
+    const q = { rol: "mecanico" as const, propio: true, rival: false };
+    const euforia = new Set(Array.from({ length: 20 }, () => fraseAlPasar(q, estado("euforia"), r)));
+    const crisis = new Set(Array.from({ length: 20 }, () => fraseAlPasar(q, estado("crisis"), r)));
+    for (const f of euforia) assert.ok(!crisis.has(f), `misma frase en euforia y crisis: ${f}`);
+  });
+
+  it("todos los roles tienen algo que decir alguna vez, en todos los tonos, y es corto", () => {
+    const r = rngDe(7);
+    for (const tono of ["euforia", "bien", "normal", "mal", "crisis"] as const) {
+      for (const rol of TODOS_LOS_ROLES) {
+        let alguna = false;
+        for (let k = 0; k < 30; k++) {
+          for (const propio of [true, false]) {
+            const f = fraseAlPasar({ rol, propio, rival: false }, estado(tono), r);
+            if (f) {
+              alguna = true;
+              assert.ok(f.length <= 60, `frase larga (${rol}): ${f}`);
+            }
+          }
+        }
+        assert.ok(alguna, `${rol} no dice nada con tono ${tono}`);
+      }
+    }
+  });
+
+  it("la afición nombra al líder del mundial o al último ganador", () => {
+    const r = rngDe(3);
+    const frases = Array.from({ length: 40 }, () => fraseAlPasar({ rol: "aficionado", propio: false, rival: false }, estado("normal"), r) ?? "");
+    assert.ok(frases.some((f) => f.includes("Verstappen")));
+    assert.ok(frases.some((f) => f.includes("Norris")));
   });
 });

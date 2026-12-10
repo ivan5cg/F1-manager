@@ -6,7 +6,7 @@ no hacen nada creíble y los de su equipo no se distinguen.
 
 Todo el trabajo es del paddock (`src/paddock/`). No toca `src/sim/`: los datos de la partida se leen y no se modifican.
 
-## P1 · Movimiento natural
+## P1 · Movimiento natural (hecho)
 
 **Problema.** Los NPC siguen la rejilla A* casilla a casilla (giros en seco cada metro), arrancan y frenan de golpe,
 se atraviesan y los pies patinan.
@@ -15,7 +15,7 @@ se atraviesan y los pies patinan.
 - Aceleración y frenada, giro progresivo y la animación de andar al ritmo de la velocidad (sin patinar).
 - Esquivar mejor: desvío lateral temprano en vez de empujarse, y ceder el paso.
 
-## P2 · La partida en el paddock
+## P2 · La partida en el paddock (hecho)
 
 **Problema.** El paddock apenas sabe cómo va la temporada (solo el orden de constructores y el último ganador).
 
@@ -25,7 +25,9 @@ se atraviesan y los pies patinan.
 - Ambiente según resultado: más prensa y aficionados en tu garaje si vienes de ganar; preguntas incómodas si vienes de un
   mal resultado; el líder del mundial con más ambiente; rivales directos que te miran.
 
-## P3 · Tu equipo
+## P3 · Tu equipo (hecho en parte)
+
+Hecho: comentarios al pasar (`frases.ts`, `comentarios.ts`) según rol, equipo, rival y tono; tus mecánicos, ingenieros y pilotos celebran si llegáis eufóricos y apenas charlan en crisis. Queda: acompañante del piloto y mecánicos empujando el coche.
 
 - Tus pilotos, ingenieros y mecánicos reconocibles: chaqueta o polo del equipo, nombre al acercarte, acompañante del piloto.
 - Ánimo visible: celebran o van cabizbajos según su moral y el último resultado.
@@ -40,6 +42,11 @@ se atraviesan y los pies patinan.
 
 - Luz de recorte en los personajes, más variedad de piel, pelo y complementos (mochilas, cascos en la mano de los pilotos).
 - Límite: el aspecto de muñeco viene de los modelos CC0 de Quaternius; cambiarlo del todo pide modelos nuevos.
+
+## Hecho (10-12-2026)
+
+- **P1**: aceleración y frenada, giro limitado (curvas en vez de quiebros), esquinas recortadas, esquiva anticipada por la derecha y paso de la animación según la velocidad real.
+- **P2**: `partida.ts` (mundial, última carrera, moral y tono: euforia, bien, normal, mal o crisis), pantallas de crono con el mundial y el último ganador, prensa de guardia en tu garaje si eres noticia y aficionados en el garaje del líder. Prueba: `?paddock=prueba&partida=euforia&equipo=alpine`.
 
 ## Orden
 

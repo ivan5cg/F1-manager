@@ -1865,6 +1865,21 @@ export class GestorPersonajes {
     return this.stats;
   }
 
+  /** P3: personas activas a menos de `radio` m de `pos` que pueden decir algo al pasar (ni el avatar ni quien ya habla). */
+  cercanosPara(pos: Punto2D, radio: number): { id: number; pos: Punto2D; alto: number; rol: RolPersonaje; equipoId?: string }[] {
+    const out = [];
+    const r2 = radio * radio;
+    for (let i = 1; i < this.activos; i++) {
+      const p = this.todos[i];
+      if (p.charlando || p.persigue || !p.grupo.visible) continue;
+      const dx = p.pos.x - pos.x;
+      const dz = p.pos.z - pos.z;
+      if (dx * dx + dz * dz > r2) continue;
+      out.push({ id: p.id, pos: p.pos, alto: (p.posY ?? 0) + 1.85 * p.grupo.scale.y, rol: p.opciones.rol ?? p.rol, equipoId: p.equipoId });
+    }
+    return out;
+  }
+
   /** Posiciones de todas las personas activas, el avatar incluido (D3: los carritos frenan ante cualquiera). */
   posicionesActivas(): Punto2D[] {
     const out: Punto2D[] = [];
