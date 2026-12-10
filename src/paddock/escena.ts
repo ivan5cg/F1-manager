@@ -553,6 +553,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     fondo: RECINTO_FONDO,
     semilla: semillaEscena,
     baja: calidad === 0,
+    nEquipos: equipos.length,
   });
   const sueloGeo = new THREE.PlaneGeometry(RECINTO_ANCHO, RECINTO_FONDO);
   const sueloMat = new THREE.MeshStandardMaterial({
