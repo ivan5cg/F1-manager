@@ -57,6 +57,8 @@ export interface PostPaddock {
   fijarCalidad(q: number): void;
   fijarTamano(anchoPx: number, altoPx: number): void;
   fijarAmbiente(a: AmbientePost): void;
+  /** Llamadas de dibujo y triángulos del último dibujo de la escena (sin contar las pasadas de efectos). */
+  infoEscena(): { llamadas: number; triangulos: number };
   /** Dibuja la escena con efectos; si no hay efectos, directo a pantalla. */
   render(scene: THREE.Scene, camera: THREE.Camera): void;
   dispose(): void;
@@ -72,6 +74,13 @@ export function crearPostPaddock(renderer: THREE.WebGLRenderer, escritorio: bool
     rt: THREE.WebGLRenderTarget; composer: EffectComposer; ao: GTAOPass; bloom: UnrealBloomPass; grado: ShaderPass; comprobado: boolean;
   } = null;
   const ambiente: AmbientePost = { calido: 0, gris: 0, noche: 0 };
+  const info = { llamadas: 0, triangulos: 0 };
+  const anotar = () => {
+    info.llamadas = renderer.info.render.calls;
+    info.triangulos = renderer.info.render.triangles;
+  };
+  // En móvil la oclusión va a un tercio de resolución y con menos muestras (en escritorio, a la mitad)
+  const escalaAo = escritorio ? 0.5 : 0.34;
 
   const crear = () => {
     const prof = new THREE.DepthTexture(2, 2, THREE.FloatType);
@@ -80,8 +89,8 @@ export function crearPostPaddock(renderer: THREE.WebGLRenderer, escritorio: bool
     // La escena y la cámara del GTAO se cambian en cada render (paddock o interior)
     const ao = new GTAOPass(new THREE.Scene(), new THREE.PerspectiveCamera(), 2, 2, { depthTexture: prof });
     ao.blendIntensity = 1.0;
-    ao.updateGtaoMaterial({ samples: escritorio ? 12 : 8, distanceExponent: 1.4, distanceFallOff: 1, thickness: 1.2, scale: 1.35, radius: 1.8, screenSpaceRadius: false });
-    ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 5, rings: 2, samples: 8 });
+    ao.updateGtaoMaterial({ samples: escritorio ? 12 : 6, distanceExponent: 1.4, distanceFallOff: 1, thickness: 1.2, scale: 1.35, radius: 1.8, screenSpaceRadius: false });
+    ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 5, rings: 2, samples: escritorio ? 8 : 5 });
     // Umbral alto: solo resplandecen luces de verdad (pantallas, focos, ventanas de noche), no la pintura blanca
     const bloom = new UnrealBloomPass(new THREE.Vector2(2, 2), 0.32, 0.5, 1.6);
     bloom.materialHighPassFilter.fragmentShader = bloom.materialHighPassFilter.fragmentShader.replace(
@@ -97,8 +106,8 @@ export function crearPostPaddock(renderer: THREE.WebGLRenderer, escritorio: bool
     if (!p) return;
     p.rt.setSize(ancho, alto);
     p.composer.setSize(ancho, alto);
-    // GTAO a media resolución: ~4 veces menos coste con el filtro bilateral manteniendo el contacto suave
-    p.ao.setSize(Math.max(2, Math.floor(ancho * 0.5)), Math.max(2, Math.floor(alto * 0.5)));
+    // GTAO a resolución reducida (mitad en escritorio, un tercio en móvil) con el filtro bilateral manteniendo el contacto suave
+    p.ao.setSize(Math.max(2, Math.floor(ancho * escalaAo)), Math.max(2, Math.floor(alto * escalaAo)));
   };
 
   const desactivar = (motivo: string, e?: unknown) => {
@@ -141,10 +150,12 @@ export function crearPostPaddock(renderer: THREE.WebGLRenderer, escritorio: bool
     render(scene, camera) {
       if (!puede || q < 2 || !p) {
         renderer.render(scene, camera);
+        anotar();
         return;
       }
       renderer.setRenderTarget(p.rt);
       renderer.render(scene, camera);
+      anotar();
       if (!p.comprobado) {
         // Hay móviles que no dibujan en un búfer HDR con suavizado: no da error, se nota aquí
         p.comprobado = true;
@@ -169,6 +180,7 @@ export function crearPostPaddock(renderer: THREE.WebGLRenderer, escritorio: bool
       p.bloom.strength = 0.26 + 0.1 * ambiente.noche;
       p.composer.render();
     },
+    infoEscena: () => info,
     dispose: liberar,
   };
 }

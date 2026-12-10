@@ -1810,6 +1810,13 @@ export class GestorPersonajes {
     return this.stats;
   }
 
+  /** Posiciones de todas las personas activas, el avatar incluido (D3: los carritos frenan ante cualquiera). */
+  posicionesActivas(): Punto2D[] {
+    const out: Punto2D[] = [];
+    for (let i = 0; i < this.activos; i++) out.push(this.todos[i].pos);
+    return out;
+  }
+
   dispose() {
     this.vivo = false;
     for (const p of this.todos) p.mixer.stopAllAction();
