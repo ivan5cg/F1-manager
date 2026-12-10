@@ -37,7 +37,7 @@ Plan vivo de revisión geométrica y visual de los **31 circuitos** en **8 bloqu
 ## Revisión de boxes y parada en pit-lane (✅ Completada)
 
 - [x] `src/ui/trackVisuals.ts` y `src/ui/map3d.ts` (`pitBoxRange`, `pitRampIn`, `pitRampOut`, `pitApronRamp`): colocación estricta del edificio, muro de boxes (hormigón 3D) y zona de trabajo en el tramo recto principal, con detección automática cuando no se indica rango manual.
-- [x] Alineación sin clipping entre coche, mecánicos, pórtico/mangueras y fachada de garajes (`boxLw` constante, parada en `0,82 * W` con margen libre, dirección angulada en entrada/salida del cajón y orientación de mecánicos según la tangente del carril).
+- [x] Alineación sin clipping entre coche, mecánicos, pórtico/mangueras y fachada de garajes (`boxLw` constante, parada en `0,82 * W` con margen libre, pórtico y mecánicos anclados en el cajón fijo `gaV` sin arrastrarse en entrada/salida, cámara `boxes` acotada a `W_REAL`, dirección angulada en entrada/salida y orientación de mecánicos según la tangente del carril).
 - [x] `realPit` (polilínea OSM en `suzuka`, `bahrein`, etc.): enlace suave hacia la recta de garajes sin escalones ni z-fighting con la zona de trabajo de hormigón (`apron`).
 - [x] Visor 3D (`src/ui/visor3d.ts`, `?pit=entrada|parada|salida`, cámara `Boxes`, botón `Parada`, cámara `heli` situada en el lado pista cuando un coche está en boxes).
 - [x] Ajuste de `boxes.entrada` y `boxes.salida` reales en `data/circuitos/{melbourne,shanghai,suzuka,bahrein}.json` conservando `perdida` y `limite`.
@@ -52,11 +52,11 @@ Plan vivo de revisión geométrica y visual de los **31 circuitos** en **8 bloqu
 - [x] `suzuka` — reasfaltado oscuro 2025–2026, grava sustituyendo el antiguo astroturf, doble piano alto en Degner 2, zonas de asfalto en 130R y Casio, cruce en «8» verificado, carril OSM enlazado y edificios suavizados sin escalones.
 - [x] `bahrein` — pianos rojo/blanco hueso y arcén azul Sakhir, grava trasera con `startOffset` tras asfalto, zona de boxes con firme continuo y mangueras despejadas, torres de focos y `pitBoxRange` real.
 
-### Bloque 2 (Calendario principal)
-- [ ] `miami`
-- [ ] `montreal`
-- [ ] `monaco`
-- [ ] `barcelona`
+### Bloque 2 (Calendario principal) (✅ Completado)
+- [x] `miami` — pianos rojos/blancos FIA sobre escapatoria azul agua, salchichas/bolardos en chicana T14–T15 y horquilla T17, `wallMargins` semiurbanos y barreras `concrete`/`tecpro` azules/blancas alineadas, edificio moderno con remate azul, `pitBoxRange` y `salida: 225`.
+- [x] `montreal` — reasfaltado oscuro 2024–2026, pianos altos con salchichas/bolardos en chicanes, grava trasera con `startOffset` en T2 Senna y horquilla T10, Muro de los Campeones (`concrete` a `-1,8 m`), transición `inPit` ajustada (`p.exit + 18`), boxes en lado izquierdo verificados y `entrada: 460`, `salida: 270`.
+- [x] `monaco` — pianos planos urbanos y altos en Nouvelle Chicane y Piscina con salchichas/bolardos, escapatorias urbanas, `wallMargins` y `tecproZones`/`barrierZones` alineadas a las curvas reales, boxes invertidos junto al puerto con cámara `boxes` estable en `entrada`, `pitBoxRange: [3165, 115]` y calibración original `250/160` conservada.
+- [x] `barcelona` — trazado moderno sin chicane final, pianos de sierra/altos con astroturf en T3/T9 y sin astroturf en T13–T14 New Holland, grava por lado con `startOffset`, barreras de neumáticos exteriores, `pitBoxRange: [4355, 225]` y `salida: 360`.
 
 ### Bloque 3 (Calendario principal)
 - [ ] `spielberg`

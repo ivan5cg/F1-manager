@@ -2358,7 +2358,7 @@ function buildTrackData(tr, id, envData) {
     return Math.max(1 - sstep(0, rIn, dBefore), 1 - sstep(0, rOut, dAfter));
   };
   for (let i = 0; i < n; i++) {
-    const s = i * ds, p = tr.pit, inPit = s >= p.entry - 60 - pitLead || s <= p.exit + 60;
+    const s = i * ds, p = tr.pit, inPit = s >= p.entry - 45 - pitLead || s <= p.exit + 18;
     const r = street ? 0 : clamp((Math.abs(sw[i]) - 0.09) * 65, 0, 34);
     if (sw[i] > 0) rR[i] = r; else rL[i] = r; // a izquierdas: el exterior es la derecha
     if (vis0.runoffZones?.length) {
@@ -7195,11 +7195,12 @@ function updateCamera(dt, now) {
     want.pos.copy(heliPos); want.look.set(p.px + ax * 6, p.py, p.pz + az * 6);
     want.fov = clamp(2 * Math.atan(22 * fast / want.pos.distanceTo(want.look)) * 180 / Math.PI, 6, 30);
   } else if (mode === "boxes") {
-    // pit-lane: junto al muro frente al garaje de su equipo (lado interior hacia boxes), mirando al coche
+    // pit-lane: junto al muro frente al garaje de su equipo (con anchura real para no salir fuera en el 1.er fotograma)
     const laneLen = T.L - track.pit.entry + track.pit.exit, gs = track.pit.entry + laneLen * (gaV.get(p.c.team.id) ?? 0.5);
     sample(gs - 16, _tq);
-    const wl = (T.pitInv ? T.pitOff + 0.65 : T.pitOff - 0.58) * curW * arrAt(T.wr, gs) * T.PS;
-    want.pos.set(_tq.x + _tq.rx * wl, _tq.y + 3.2, _tq.z + _tq.rz * wl);
+    const boxW = Math.min(curW, W_REAL * 1.25);
+    const wl = (T.pitInv ? T.pitOff + 0.42 : T.pitOff - 0.58) * boxW * arrAt(T.wr, gs) * T.PS;
+    want.pos.set(_tq.x + _tq.rx * wl, _tq.y + 3.0, _tq.z + _tq.rz * wl);
     want.look.set(p.px, p.py + 0.7, p.pz);
     want.fov = clamp(2 * Math.atan(5 / want.pos.distanceTo(want.look)) * 180 / Math.PI, 18, 55);
   } else if (mode === "trasera") {
@@ -7745,10 +7746,23 @@ function draw3d(dt, now) {
       if (p.gar >= 0.999) { blank.setMatrixAt(nB, mW); blank.setColorAt(nB++, _c3.set(c.team.color)); } // en el garaje, con las mantas puestas
     }
     if (crewOn) {
-      // mecánicos: salen corriendo del garaje antes de que llegue el coche, esperan en su sitio (las pistolas,
-      // agachados) y vuelven corriendo cuando se va. Encima del morro, el semáforo de salida.
-      mG.set(p.fx * k, 0, p.sx * k, p.px, 0, k, 0, p.py, p.fz * k, 0, p.sz * k, p.pz, 0, 0, 0, 1);
-      const tc = _col.set(c.team.color), gs = T.pitInv ? -T.PS : T.PS, gz = gs * (0.83 * W * arrAt(T.wr, p.s) + 3.2) / k;
+      // mecánicos y pórtico: anclados siempre al cajón fijo del equipo (gaV) para que no se deslicen con el coche al entrar/salir
+      const laneLenC = T.L - track.pit.entry + track.pit.exit, ga = gaV.get(c.team.id) ?? sess.garageAt(c), sBox = track.pit.entry + laneLenC * ga;
+      let bx0, by0, bz0, bfx, bfz, brx, brz;
+      if (world?.realPit) {
+        const rp = world.realPit.sample(world.realPit.uOfS(sBox), W, _sa);
+        const bLat = (T.pitInv ? -1 : 1) * T.PS * 0.82 * W;
+        bx0 = rp.x + rp.rx * bLat; by0 = rp.y; bz0 = rp.z + rp.rz * bLat;
+        bfx = rp.tx; bfz = rp.tz; brx = rp.rx; brz = rp.rz;
+      } else {
+        sample(sBox, _sa);
+        const bLat = T.PS * (pitRamp(sBox) * T.pitOff + (T.pitInv ? -1 : 1) * 0.82) * W * arrAt(T.wr, sBox);
+        bx0 = _sa.x + _sa.rx * bLat; by0 = _sa.y; bz0 = _sa.z + _sa.rz * bLat;
+        const bl = Math.hypot(_sa.tx, _sa.tz) || 1;
+        bfx = _sa.tx / bl; bfz = _sa.tz / bl; brx = _sa.rx; brz = _sa.rz;
+      }
+      mG.set(bfx * k, 0, brx * k, bx0, 0, k, 0, by0, bfz * k, 0, brz * k, bz0, 0, 0, 0, 1);
+      const tc = _col.set(c.team.color), gs = T.pitInv ? -T.PS : T.PS, gz = gs * (0.83 * W * arrAt(T.wr, sBox) + 3.2) / k;
       const ci2 = world.carIdx.get(c.id) * 3, c2 = world.c2src.subarray(ci2, ci2 + 3); // segundo color del equipo
       const e = u < 0.5 ? sstep(-0.45, -0.1, u) : 1 - sstep(1.02, 1.35, u), moving = e > 0.001 && e < 0.999, ph = u * 40;
       const put = (mesh, idx, lx, lz, yw, colr = tc) => {

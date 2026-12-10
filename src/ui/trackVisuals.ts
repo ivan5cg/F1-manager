@@ -548,8 +548,39 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
   // ---- Europa y Cáucaso ----
   monaco: {
     biome: "mediterraneo",
-    kerbs: [0xc21f24, 0xdeddd8],
+    kerbs: [0xc61f24, 0xebedf0],
+    kerbWidth: 0.78,
+    kerbAstroturf: false,
+    kerbZones: [
+      { s0: 215, s1: 275, side: 0, style: "flat", width: 0.8 },     // Ste Dévote
+      { s0: 785, s1: 955, side: 0, style: "flat", width: 0.75 },    // Massenet-Casino
+      { s0: 1135, s1: 1500, side: 0, style: "flat", width: 0.75 },  // Mirabeau-Portier
+      { s0: 2100, s1: 2215, side: 0, style: "high", width: 0.95 },  // Nouvelle Chicane
+      { s0: 2390, s1: 2440, side: 0, style: "flat", width: 0.78 },  // Tabac
+      { s0: 2540, s1: 2795, side: 0, style: "high", width: 0.95 },  // Piscina
+      { s0: 2925, s1: 3070, side: 0, style: "flat", width: 0.8 },   // Rascasse-Anthony Noghes
+    ],
+    sausageKerbs: [
+      { s: 2124, side: -1, offset: 0.65, bollard: true },
+      { s: 2157, side: 1, offset: 0.65 },
+      { s: 2565, side: -1, offset: 0.65 },
+      { s: 2604, side: 1, offset: 0.65 },
+      { s: 2733, side: 1, offset: 0.65 },
+      { s: 2763, side: -1, offset: 0.65, bollard: true },
+    ],
     runoff: { mode: "asfalto", color: 0x4c5159, pattern: 0 },
+    runoffZones: [
+      [215, 275, -1, 11],   // Escapatoria Ste Dévote
+      [1135, 1185, -1, 9],  // Escapatoria Mirabeau
+      [2100, 2170, 1, 13],  // Escapatoria Nouvelle Chicane
+      [2930, 2980, -1, 8],  // Escapatoria Rascasse
+    ],
+    shoulderBase: 1.18,
+    wallMargins: [
+      { s0: 300, s1: 760, side: 0, margin: -0.6 },   // Subida Beau Rivage
+      { s0: 1520, s1: 2050, side: 0, margin: -0.6 }, // Túnel y bajada hacia chicane
+      { s0: 2230, s1: 2520, side: 0, margin: -0.5 }, // Recta del puerto y Tabac
+    ],
     asphaltColor: 0x626a76, // asfalto urbano gris-azulado más claro y pulido
     // Identidad Mónaco GP: TAG Heuer, Rolex, LVMH, Aramco, Pirelli/P Zero, Heineken 0.0 y MSC Cruises
     adBrands: [7, 2, 12, 0, 1, 7, 2, 14, 4, 9, 15, 7, 2, 12, 0, 1],
@@ -557,18 +588,86 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
     urban: "mediterraneo",
     yachts: true,
     tunnel: { s0: 1560, s1: 1900, height: 6.4, openSide: -1 },
-    // Barreras Tecpro bicolores en curvas icónicas: Ste Devote, Nouvelle Chicane, Tabac, Piscina y Rascasse
-    tecproZones: [[150, 265], [1905, 2065], [2220, 2360], [2445, 2765], [2835, 3050]],
+    // Barreras Tecpro bicolores en curvas reales: Ste Dévote, Casino, Mirabeau, Nouvelle Chicane, Tabac, Piscina y Rascasse
+    tecproZones: [[185, 290], [850, 960], [1125, 1200], [2070, 2225], [2375, 2465], [2530, 2810], [2920, 3075]],
+    barrierZones: [
+      { s0: 185, s1: 290, side: 0, type: "tecpro", colors: [0xc81e24, 0xebedf0] },
+      { s0: 850, s1: 960, side: 0, type: "tecpro", colors: [0xc81e24, 0xebedf0] },
+      { s0: 1125, s1: 1200, side: -1, type: "tecpro", colors: [0xc81e24, 0xebedf0] },
+      { s0: 2070, s1: 2225, side: 0, type: "tecpro", colors: [0xc81e24, 0xebedf0] },
+      { s0: 2375, s1: 2465, side: 1, type: "tecpro", colors: [0xc81e24, 0xebedf0] },
+      { s0: 2530, s1: 2810, side: 0, type: "tecpro", colors: [0xc81e24, 0xebedf0] },
+      { s0: 2920, s1: 3075, side: 0, type: "tecpro", colors: [0xc81e24, 0xebedf0] },
+    ],
+    pitBoxRange: [3165, 115],
+    pitRampIn: 48,
+    pitRampOut: 40,
   },
   barcelona: {
     biome: "seco",
-    kerbs: [0xc21f24, 0xdeddd8],
-    runoff: { mode: "asfalto", color: 0x484e57, accent: 0xc9961e, pattern: 1 },
+    kerbs: [0xc61e24, 0xebedf0],
+    kerbWidth: 1.35,
+    kerbAstroturf: true,
+    kerbZones: [
+      { s0: 680, s1: 865, side: 0, style: "sawtooth", width: 1.4 },                     // T1-T2
+      { s0: 920, s1: 1185, side: 0, style: "sawtooth", width: 1.35, astroturf: true },  // T3 Renault
+      { s0: 1540, s1: 1710, side: 0, style: "sawtooth", width: 1.4 },                   // T4 Repsol
+      { s0: 1995, s1: 2075, side: 0, style: "high", width: 1.45 },                      // T5
+      { s0: 2395, s1: 2540, side: 0, style: "high", width: 1.4 },                       // T7-T8
+      { s0: 2715, s1: 2865, side: 0, style: "sawtooth", width: 1.4, astroturf: true },  // T9 Campsa
+      { s0: 3335, s1: 3420, side: 0, style: "high", width: 1.45 },                      // T10 La Caixa
+      { s0: 3590, s1: 3775, side: 0, style: "sawtooth", width: 1.4 },                   // T12
+      { s0: 3895, s1: 4305, side: 0, style: "sawtooth", width: 1.4, astroturf: false }, // T13-T14 New Holland
+    ],
+    sausageKerbs: [
+      { s: 714, side: 1, offset: 0.95, bollard: true },
+      { s: 815, side: -1, offset: 0.95, bollard: true },
+      { s: 2029, side: -1, offset: 0.95, bollard: true },
+      { s: 2428, side: -1, offset: 0.95 },
+      { s: 3370, side: -1, offset: 0.95, bollard: true },
+    ],
+    runoff: { mode: "asfalto", color: 0x454b53, accent: 0xc9961e, pattern: 1 },
     asphaltColor: 0x52565e, // asfalto mediterráneo soleado y gris medio
     adBrands: [0, 13, 1, 4, 3, 9, 6, 15, 0, 13, 2, 14, 1, 8, 11, 4],
     bridges: [{ s: 3020, brand: 0 }, { s: 410, brand: 13 }],
-    // Trampas de grava reales del trazado 2023-2026 (sin chicane final): T1-T2, T3-T4 Repsol, T5, T7-T9 Campsa y T12-T14
-    gravelZones: [[595, 720], [1100, 1830], [1900, 2470], [2600, 2950], [3680, 4400]],
+    runoffZones: [
+      [655, 860, -1, 36],   // T1-T2
+      [920, 1200, -1, 32],  // T3
+      [1505, 1740, -1, 38], // T4 Repsol
+      [1965, 2120, 1, 30],  // T5
+      [2375, 2520, 1, 28],  // T7-T8
+      [2695, 2900, -1, 34], // T9 Campsa
+      [3295, 3470, 1, 38],  // T10 La Caixa
+      [3570, 3820, -1, 34], // T12
+      [3875, 4305, -1, 34], // T13-T14 New Holland
+    ],
+    // Trampas de grava reales del trazado 2023-2026 (sin chicane final) por lado y con startOffset
+    gravelZones: [
+      { s0: 665, s1: 775, side: -1, startOffset: 5 },    // T1: asfalto + grava trasera
+      { s0: 930, s1: 1190, side: -1, startOffset: 6 },   // T3
+      { s0: 1510, s1: 1730, side: -1, startOffset: 0 },  // T4 Repsol grava directa
+      { s0: 1975, s1: 2110, side: 1, startOffset: 0 },   // T5 grava directa
+      { s0: 2380, s1: 2495, side: 1, startOffset: 1.5 }, // T7
+      { s0: 2700, s1: 2890, side: -1, startOffset: 3 },  // T9 Campsa
+      { s0: 3305, s1: 3460, side: 1, startOffset: 5 },   // T10 La Caixa
+      { s0: 3580, s1: 3810, side: -1, startOffset: 0 },  // T12 grava directa
+      { s0: 3880, s1: 4295, side: -1, startOffset: 2 },  // T13-T14 grava extendida 2024-2026
+    ],
+    shoulderBase: 1.65,
+    barrierZones: [
+      { s0: 655, s1: 860, side: -1, type: "tyres" },
+      { s0: 920, s1: 1200, side: -1, type: "tyres" },
+      { s0: 1505, s1: 1740, side: -1, type: "tyres" },
+      { s0: 1965, s1: 2120, side: 1, type: "tyres" },
+      { s0: 2375, s1: 2520, side: 1, type: "tyres" },
+      { s0: 2695, s1: 2900, side: -1, type: "tyres" },
+      { s0: 3295, s1: 3470, side: 1, type: "tyres" },
+      { s0: 3570, s1: 3820, side: -1, type: "tyres" },
+      { s0: 3875, s1: 4305, side: -1, type: "tyres" },
+    ],
+    pitBoxRange: [4355, 225],
+    pitRampIn: 65,
+    pitRampOut: 85,
   },
   spielberg: {
     boxes: "moderna",
@@ -670,24 +769,123 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
   miami: {
     boxes: "moderna",
     biome: "tropical",
-    kerbs: [0x1a7cc8, 0xe0e2e6],
-    runoff: { mode: "asfalto", color: 0x26a2c4, accent: 0x155f88, pattern: 2 },
+    kerbs: [0xc82026, 0xebedf0], // rojo y blanco FIA sobre escapatorias azul agua
+    kerbWidth: 1.2,
+    kerbAstroturf: false,
+    kerbZones: [
+      { s0: 210, s1: 490, side: 0, style: "sawtooth", width: 1.25 },    // T1-T3
+      { s0: 945, s1: 1625, side: 0, style: "sawtooth", width: 1.25 },   // T4-T8 Marina
+      { s0: 2970, s1: 3270, side: 0, style: "sawtooth", width: 1.25 },  // T11-T13
+      { s0: 3305, s1: 3485, side: 0, style: "high", width: 1.35 },      // T14-T15 chicane bajo autopista
+      { s0: 4735, s1: 4830, side: 0, style: "high", width: 1.3 },       // T17 horquilla
+    ],
+    sausageKerbs: [
+      { s: 252, side: 1, offset: 0.9, bollard: true },
+      { s: 1533, side: -1, offset: 0.9 },
+      { s: 3004, side: -1, offset: 0.9, bollard: true },
+      { s: 3331, side: -1, offset: 0.9, bollard: true },
+      { s: 3361, side: 1, offset: 0.9, bollard: true },
+      { s: 4777, side: -1, offset: 0.9, bollard: true },
+    ],
+    runoff: { mode: "asfalto", color: 0x1eb0d4, accent: 0x146e98, pattern: 2 },
+    runoffZones: [
+      [205, 315, -1, 24],   // T1 exterior
+      [320, 395, 1, 14],    // T2-T3
+      [1470, 1615, 1, 22],  // T7-T8 Marina exterior
+      [2960, 3055, 1, 26],  // T11 exterior
+      [3295, 3490, 0, 10],  // T14-T15 chicane
+      [4710, 4845, 1, 30],  // T17 horquilla exterior
+    ],
+    shoulderBase: 1.24,
+    wallMargins: [
+      { s0: 520, s1: 920, side: 0, margin: -1.1 },   // Curvón rápido tras T3
+      { s0: 1650, s1: 2900, side: 0, margin: -1.2 }, // Recta trasera hacia T11
+      { s0: 3160, s1: 3510, side: 0, margin: -1.2 }, // Sección estrecha bajo puente
+      { s0: 3550, s1: 4680, side: 0, margin: -1.3 }, // Recta larga hacia T17
+    ],
     asphaltColor: 0x545b66, // asfalto moderno de campus Hard Rock Stadium
     adBrands: [10, 11, 6, 0, 1, 4, 15, 14, 10, 12, 7, 3, 10, 11, 9, 8],
     bridges: [{ s: 2920, brand: 10 }, { s: 4520, brand: 11 }],
-    tecproZones: [[2200, 2660], [3620, 3980]],
-    barrier: [0x1a7cc8, 0xe0e2e6],
+    barrierZones: [
+      { s0: 520, s1: 920, side: 0, type: "concrete" },
+      { s0: 1650, s1: 2920, side: 0, type: "concrete" },
+      { s0: 3240, s1: 3520, side: 0, type: "concrete" },
+      { s0: 3540, s1: 4690, side: 0, type: "concrete" },
+      { s0: 200, s1: 330, side: -1, type: "tecpro", colors: [0x1a7cc8, 0xebedf0] },
+      { s0: 1470, s1: 1620, side: 1, type: "tecpro", colors: [0x1a7cc8, 0xebedf0] },
+      { s0: 2955, s1: 3060, side: 1, type: "tecpro", colors: [0x1a7cc8, 0xebedf0] },
+      { s0: 3300, s1: 3495, side: 0, type: "tecpro", colors: [0x1a7cc8, 0xebedf0] },
+      { s0: 4705, s1: 4850, side: 1, type: "tecpro", colors: [0x1a7cc8, 0xebedf0] },
+    ],
+    barrier: [0x1a7cc8, 0xebedf0],
+    pitBoxRange: [5245, 145],
+    pitRampIn: 60,
+    pitRampOut: 65,
   },
   montreal: {
     biome: "bosque",
-    kerbs: [0xc21f24, 0xdeddd8],
-    runoff: { mode: "asfalto", color: 0x464c54, accent: 0x2c6b3a, pattern: 0 },
-    asphaltColor: 0x535962, // asfalto semiurbano de la Île Notre-Dame
+    kerbs: [0xc41e24, 0xebedf0],
+    kerbWidth: 1.22,
+    kerbAstroturf: false,
+    kerbZones: [
+      { s0: 225, s1: 405, side: 0, style: "sawtooth", width: 1.25 },  // S de Senna T1-T2
+      { s0: 700, s1: 825, side: 0, style: "high", width: 1.35 },      // T3-T4
+      { s0: 1230, s1: 1365, side: 0, style: "high", width: 1.35 },    // T6-T7
+      { s0: 1980, s1: 2105, side: 0, style: "high", width: 1.35 },    // T8-T9
+      { s0: 2670, s1: 2755, side: 0, style: "sawtooth", width: 1.25 },// Horquilla T10
+      { s0: 3865, s1: 3985, side: 0, style: "high", width: 1.4 },     // Chicane T13-T14 Muro de los Campeones
+    ],
+    sausageKerbs: [
+      { s: 351, side: 1, offset: 0.9, bollard: true },
+      { s: 732, side: 1, offset: 0.9, bollard: true },
+      { s: 786, side: -1, offset: 0.9, bollard: true },
+      { s: 1263, side: -1, offset: 0.9, bollard: true },
+      { s: 2012, side: 1, offset: 0.9, bollard: true },
+      { s: 2066, side: -1, offset: 0.9, bollard: true },
+      { s: 3899, side: 1, offset: 0.9, bollard: true },
+      { s: 3944, side: -1, offset: 0.9, bollard: true },
+    ],
+    runoff: { mode: "asfalto", color: 0x40464e, accent: 0x266436, pattern: 0 },
+    asphaltColor: 0x474c54, // reasfaltado integral 2024-2026 de la Île Notre-Dame
     adBrands: [1, 0, 6, 4, 11, 3, 15, 14, 1, 2, 7, 10, 0, 8, 9, 1],
     bridges: [{ s: 1960, brand: 1 }, { s: 3320, brand: 6 }],
     forestCorridors: [[720, 1860], [2180, 2980]],
-    // Trampas de grava reales en Montreal: S de Senna (T1-T2) y Horquilla (T10)
-    gravelZones: [[265, 690], [2600, 2816]],
+    runoffZones: [
+      [220, 310, 1, 22],   // T1
+      [295, 425, -1, 24],  // T2 exterior Senna
+      [1220, 1310, 1, 14], // T6 exterior
+      [1970, 2055, -1, 16],// T8 exterior
+      [2635, 2785, -1, 34],// Horquilla T10
+      [3875, 3960, -1, 12],// T13-T14 escapatoria izquierda
+    ],
+    // Trampas de grava reales en Montreal: S de Senna (T2) y Horquilla (T10) tras el asfalto
+    gravelZones: [
+      { s0: 295, s1: 420, side: -1, startOffset: 5 },  // T2 Senna
+      { s0: 2640, s1: 2780, side: -1, startOffset: 9 },// Horquilla T10
+    ],
+    shoulderBase: 1.32,
+    wallMargins: [
+      { s0: 450, s1: 690, side: 0, margin: -1.3 },   // Muros cercanos tras T2
+      { s0: 840, s1: 1200, side: 0, margin: -1.4 },  // Recta hasta T6
+      { s0: 1380, s1: 1950, side: 0, margin: -1.3 }, // Subida hacia T8
+      { s0: 2800, s1: 3840, side: 0, margin: -1.4 }, // Recta del Casino hacia T13
+      { s0: 3945, s1: 4050, side: 1, margin: -1.8 }, // Muro de los Campeones pegado a la salida de T14
+    ],
+    barrierZones: [
+      { s0: 450, s1: 690, side: 0, type: "concrete" },
+      { s0: 840, s1: 1200, side: 0, type: "concrete" },
+      { s0: 1380, s1: 1950, side: 0, type: "concrete" },
+      { s0: 2800, s1: 3840, side: 0, type: "concrete" },
+      { s0: 3940, s1: 4100, side: 1, type: "concrete" }, // Muro de los Campeones
+      { s0: 220, s1: 310, side: 1, type: "tecpro" },
+      { s0: 295, s1: 425, side: -1, type: "tecpro" },
+      { s0: 1220, s1: 1315, side: 1, type: "tecpro" },
+      { s0: 1970, s1: 2060, side: -1, type: "tecpro" },
+      { s0: 2635, s1: 2790, side: -1, type: "tecpro" },
+    ],
+    pitBoxRange: [4015, 145],
+    pitRampIn: 55,
+    pitRampOut: 75,
   },
   austin: {
     gradas: "moderna",
