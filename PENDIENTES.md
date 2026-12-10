@@ -29,7 +29,7 @@ J1 a J7 hechos (encuentros que te abordan, primera persona, viaje rápido, paddo
 ## Paddock · revisión (`PLAN-PADDOCK-REVISION.md`)
 
 M1 a M7 hechos el 10-12-2026.
-- [ ] **Medir en el móvil** (M8): q0, q1 y q2 con 40 personas tras los cambios (en Chromium por software, Silverstone q2: 270 draws).
+- [ ] **Medir en el móvil** (M8): q0, q1 y q2 con 40 personas tras los cambios (en Chromium por software, Silverstone q2: 270 draws). Para ver las cifras en partida: Ajustes → «Mostrar rendimiento del 3D» y botón FPS del paddock (o `?bench=1` en el navegador).
 - [ ] **Prensa y aficionados** en la calle (resto de M1).
 - [ ] **Estilo plano** en `fueraTemporada.ts`, gala y mercado (resto de M9).
 
