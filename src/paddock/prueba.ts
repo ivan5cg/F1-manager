@@ -2,6 +2,7 @@
 // Permite probar cámara estilo Los Sims, navegación A* tocando el suelo y prueba de carga
 // con 1 / 12 / 25 / 40 personajes animados en calidades q0 / q1 / q2.
 import { esc, setBack } from "../ui/common";
+import { loadPrefs } from "../ui/store";
 import type { SalaId } from "../ui/salas/comun";
 import type { Encuentro, ResultadoEncuentro } from "../sim/encuentros";
 import type { WeatherState } from "../sim/weather";
@@ -131,9 +132,9 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
   const conBarra = !!(opts.barraHtml && opts.wireBarra);
   const modoJuego = !!opts.onAbrirSala;
   // El banco de pruebas (FPS, draws, calidad, carga) sale plegado: se abre con el botón FPS o con ?bench=1.
-  // En partida, el botón FPS solo aparece si se ha pedido con ?bench=1, que se recuerda en este
-  // dispositivo hasta abrir el juego con ?bench=0.
-  const benchActivado = leerBenchActivado();
+  // En partida, el botón FPS aparece con «Mostrar rendimiento del 3D» en Ajustes (o con ?bench=1,
+  // que se recuerda en este dispositivo hasta abrir el juego con ?bench=0).
+  const benchActivado = leerBenchActivado() || !!loadPrefs().rendimiento3d;
   const mostrarBench = opts.mostrarBench ?? benchActivado;
 
   root.innerHTML = `
