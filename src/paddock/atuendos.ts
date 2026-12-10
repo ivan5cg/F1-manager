@@ -194,6 +194,18 @@ export function atuendoPara(o: OpcionesPersonaje): Atuendo {
           "Body:Suit": "#14316b", "Body:Tie": "#d8e6ff", "Body:White": "#f2f2f2", "Legs:Suit": "#171b24", "Feet:Black": "#14161a",
         })
         : vestir(["Suit_Body", "Suit_Legs", "Suit_Feet"], { "Body:Black": "#14316b", "Legs:Black": "#171b24", "Feet:Black": "#14161a" });
+    case "aficionado": {
+      // Camiseta o sudadera del equipo al que anima, vaqueros y zapatillas
+      const vaq = elegir(VAQUEROS);
+      const zap = elegir(ZAPATOS);
+      if (h) {
+        const sudadera = r() < 0.4;
+        return sudadera
+          ? vestir(["Casual_Hoodie_Body", "Casual_2_Legs", "Casual_2_Feet"], { "Body:Purple": eq1, "Legs:LightBlue": vaq, "Feet:Red_Dark": zap, "Feet:White": "#e8e8e8" })
+          : vestir(["Casual_2_Body", "Casual_2_Legs", "Casual_2_Feet"], { "Body:LightBrown": eq1, "Legs:LightBlue": vaq, "Feet:Red_Dark": zap, "Feet:White": "#e8e8e8" });
+      }
+      return vestir(["Casual_Body", "Casual_Legs", "Casual_Feet"], { "Body:White": eq1, "Legs:Orange": vaq, "Feet:Grey": zap });
+    }
   }
 }
 

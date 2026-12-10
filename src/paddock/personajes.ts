@@ -35,7 +35,8 @@ export type RolPersonaje =
   | "fotografo"
   | "vip"
   | "comisario"
-  | "fia";
+  | "fia"
+  | "aficionado";
 
 export type GeneroPersonaje = "hombre" | "mujer";
 export type PeloPersonaje = "corto" | "rapado" | "largo" | "ninguno";
@@ -65,6 +66,7 @@ export const TODOS_LOS_ROLES: readonly RolPersonaje[] = [
   "vip",
   "comisario",
   "fia",
+  "aficionado",
 ] as const;
 
 export const ETIQUETA_ROL: Record<RolPersonaje, string> = {
@@ -77,6 +79,7 @@ export const ETIQUETA_ROL: Record<RolPersonaje, string> = {
   vip: "Invitado VIP",
   comisario: "Comisario",
   fia: "Personal FIA",
+  aficionado: "Aficionado",
 };
 
 export interface OpcionesPersonaje {
@@ -263,6 +266,9 @@ export function paletaParaRol(o: OpcionesPersonaje): PaletaCuerpo {
     case "fia":
       // Chaqueta azul marino FIA con detalle celeste/blanco
       return { piel, equipo: "#14316b", equipo2: "#d8e6ff", mangaBaja: "#14316b", pantalon: "#171b24", zapatos: "#14161a", ojos: "#231c17", cejas: pelo };
+    case "aficionado":
+      // Camiseta del equipo al que anima, de manga corta, y vaqueros
+      return { piel, equipo: eq1, equipo2: eq2, mangaBaja: piel, pantalon: "#2c3e57", zapatos: "#e8e8e8", ojos: "#231c17", cejas: pelo };
   }
 }
 
@@ -446,6 +452,23 @@ function geoCamara(): THREE.BufferGeometry {
     { geo: new THREE.BoxGeometry(0.13, 0.085, 0.065), y: 0.01, z: 0.15, color: "#1a1c22" },
     { geo: new THREE.CylinderGeometry(0.034, 0.036, 0.11, 8), y: 0.005, z: 0.21, rx: Math.PI / 2, color: "#2d323c" },
     { geo: new THREE.CylinderGeometry(0.026, 0.026, 0.015, 8), y: 0.005, z: 0.268, rx: Math.PI / 2, color: "#5c88b8" },
+  ]);
+}
+
+/** La mitad de los periodistas son cámaras de TV (por semilla, siempre los mismos). */
+export function esCamarografo(o: { rol?: RolPersonaje; semilla?: number }): boolean {
+  return o.rol === "periodista" && (o.semilla ?? 0) % 2 === 1;
+}
+
+/** Cámara de TV al hombro derecho (espacio local del hueso `Chest`): cuerpo, objetivo, visor y asa. */
+function geoCamaraTv(): THREE.BufferGeometry {
+  return combinarPartes([
+    { geo: new THREE.BoxGeometry(0.15, 0.17, 0.42), x: -0.15, y: 0.16, z: 0.05, color: "#22252c" },
+    { geo: new THREE.CylinderGeometry(0.06, 0.07, 0.2, 8), x: -0.15, y: 0.15, z: 0.33, rx: Math.PI / 2, color: "#14161a" },
+    { geo: new THREE.CylinderGeometry(0.05, 0.05, 0.02, 8), x: -0.15, y: 0.15, z: 0.435, rx: Math.PI / 2, color: "#5c88b8" },
+    { geo: new THREE.BoxGeometry(0.05, 0.05, 0.12), x: -0.07, y: 0.21, z: 0.2, color: "#14161a" },
+    { geo: new THREE.BoxGeometry(0.03, 0.04, 0.26), x: -0.15, y: 0.27, z: 0.05, color: "#3a3f49" },
+    { geo: new THREE.BoxGeometry(0.15, 0.02, 0.08), x: -0.15, y: 0.08, z: -0.12, color: "#e3261c" },
   ]);
 }
 
@@ -798,7 +821,7 @@ export class GestorPersonajes {
     };
 
     // Gorra de equipo (el pelo de la cabeza queda debajo)
-    const llevaGorra = rol === "piloto" || rol === "fotografo" || rol === "comisario";
+    const llevaGorra = rol === "piloto" || rol === "fotografo" || rol === "comisario" || (rol === "aficionado" && (o.semilla ?? 0) % 3 !== 0);
     if (llevaGorra) {
       const gCol1 = rol === "fotografo" ? "#1d222b" : pal.equipo;
       const gCol2 = rol === "fotografo" ? "#d8ef4c" : pal.equipo2;
@@ -819,10 +842,10 @@ export class GestorPersonajes {
       addMesh(head, this.geoAccesorio("gafas_vista", () => geoGafasVista()), this.matVertexColor, "acc_gafas_vista");
     }
 
-    // Pase de paddock para periodista, VIP y FIA
-    if (rol === "periodista" || rol === "vip" || rol === "fia") {
-      const cCord = rol === "periodista" ? "#ffd84a" : rol === "fia" ? "#1c56b8" : pal.equipo2;
-      const cTarj = rol === "periodista" ? "#ffffff" : rol === "fia" ? "#d8e6ff" : "#ffd84a";
+    // Pase de paddock para periodista, VIP, FIA y aficionados (acreditación de invitado, verde)
+    if (rol === "periodista" || rol === "vip" || rol === "fia" || rol === "aficionado") {
+      const cCord = rol === "periodista" ? "#ffd84a" : rol === "fia" ? "#1c56b8" : rol === "aficionado" ? "#2fbf71" : pal.equipo2;
+      const cTarj = rol === "periodista" ? "#ffffff" : rol === "fia" ? "#d8e6ff" : rol === "aficionado" ? "#ffffff" : "#ffd84a";
       addMesh(chest, this.geoAccesorio(`pase|${cCord}|${cTarj}`, () => geoPase(cCord, cTarj)), this.matVertexColor, "acc_pase");
     }
 
@@ -831,9 +854,10 @@ export class GestorPersonajes {
       addMesh(chest, this.geoAccesorio("camara", () => geoCamara()), this.matVertexColor, "acc_camara");
     }
 
-    // Micrófono para periodista
+    // Periodista: la mitad lleva micrófono y la otra mitad, cámara de TV al hombro
     if (rol === "periodista") {
-      addMesh(handR, this.geoAccesorio("micro", () => geoMicrofono()), this.matVertexColor, "acc_micro");
+      if (esCamarografo(o)) addMesh(chest, this.geoAccesorio("camara_tv", () => geoCamaraTv()), this.matVertexColor, "acc_camara_tv");
+      else addMesh(handR, this.geoAccesorio("micro", () => geoMicrofono()), this.matVertexColor, "acc_micro");
     }
   }
 

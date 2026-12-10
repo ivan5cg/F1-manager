@@ -408,6 +408,19 @@ export class PlanificadorAgenda {
           llevaParaguas: false,
         };
       }
+      case "aficionado": {
+        // Pasean por delante de los garajes (fotos al coche) y por la plaza; a veces al quiosco
+        const t = rng.next();
+        const dest = t < 0.55 ? this.zonas.paseoGarajes[(npcId + paso) % this.zonas.paseoGarajes.length] : t < 0.85 ? this.zonas.plaza : this.zonas.quiosco;
+        return {
+          estado: "ir_a",
+          pos: jitter(dest, 3.2, rng),
+          animacion: rng.next() < 0.5 ? "interactuar" : "parado",
+          duracion: 4 + rng.next() * 4,
+          zona: dest === this.zonas.plaza ? "plaza" : dest === this.zonas.quiosco ? "quiosco" : "paseo_garajes",
+          llevaParaguas: false,
+        };
+      }
       case "jefe":
       case "vip": {
         const dest = rng.next() < 0.45 ? hospPropio : rng.next() < 0.75 ? this.zonas.plaza : this.zonas.quiosco;
