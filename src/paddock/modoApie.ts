@@ -126,6 +126,8 @@ export function calcularCamaraPrimeraPersona(
 export function calcularEncuadreEncuentro(
   avatarPos: Punto2D,
   npcPos: Punto2D,
+  /** Ancho/alto de la pantalla: en vertical la cámara se aleja y se cierra hacia el eje para que quepan los dos. */
+  aspecto = 16 / 9,
 ): { pos: [number, number, number]; mira: [number, number, number] } {
   const dx = npcPos.x - avatarPos.x;
   const dz = npcPos.z - avatarPos.z;
@@ -134,12 +136,31 @@ export function calcularEncuadreEncuentro(
   const fz = d >= 0.15 ? dz / d : -1;
   const rx = -fz;
   const rz = fx;
-  const mx = avatarPos.x * 0.32 + npcPos.x * 0.68;
-  const mz = avatarPos.z * 0.32 + npcPos.z * 0.68;
+  // 0 en horizontal, 1 en un móvil vertical típico (≈ 0,47).
+  const t = Math.max(0, Math.min(1, (1 - aspecto) / 0.5));
+  const peso = 0.68 - 0.12 * t;
+  const mx = avatarPos.x * (1 - peso) + npcPos.x * peso;
+  const mz = avatarPos.z * (1 - peso) + npcPos.z * peso;
+  const atras = 2.45 + 1.0 * t;
+  const lado = 1.35 - 0.45 * t;
   return {
-    pos: [mx - fx * 2.45 + rx * 1.35, 1.58, mz - fz * 2.45 + rz * 1.35],
-    mira: [mx, 1.04, mz],
+    pos: [mx - fx * atras + rx * lado, 1.58 + 0.12 * t, mz - fz * atras + rz * lado],
+    mira: [mx, 1.04 + 0.26 * t, mz],
   };
+}
+
+/**
+ * Campo de visión vertical (grados) de la imagen completa (`altoTotal` px) para un encuentro: la zona libre
+ * que deja el panel (`anchoLibre` × `altoLibre`) debe abarcar al menos 36° en horizontal y 28° en vertical.
+ * Nunca baja de 40°, el plano medio de siempre en pantallas anchas.
+ */
+export function fovEncuentro(anchoLibre: number, altoLibre: number, altoTotal: number): number {
+  const focal = Math.min(
+    Math.max(1, anchoLibre) / 2 / Math.tan((18 * Math.PI) / 180),
+    Math.max(1, altoLibre) / 2 / Math.tan((14 * Math.PI) / 180),
+  );
+  const v = (2 * Math.atan(altoTotal / 2 / focal) * 180) / Math.PI;
+  return Math.min(100, Math.max(40, v));
 }
 
 /** Algo con lo que se puede interactuar: una puerta, un objeto de un interior o una persona. */

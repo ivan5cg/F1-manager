@@ -8,7 +8,11 @@ import type { SalaId } from "../ui/salas/comun";
 import type { Encuentro } from "../sim/encuentros";
 import type { WeatherState } from "../sim/weather";
 import { reducedMotion, type Light } from "../ui/visual";
-import { crearRejilla, bloquearCaja, type RejillaNav, type Punto2D } from "./navegacion";
+import { crearRejilla, bloquearCaja, bloquearPieza, type RejillaNav, type Punto2D } from "./navegacion";
+import { CAJAS_CALLE, planificarCalle } from "./calle";
+import { montarCalle } from "./calle3d";
+import { montarLonasGP } from "./fondo3d";
+import { montarPantallasCrono } from "./pantallas3d";
 import {
   GestorPersonajes,
   TODOS_LOS_ROLES,
@@ -31,6 +35,7 @@ import {
   calcularCamaraAPie,
   calcularCamaraPrimeraPersona,
   calcularEncuadreEncuentro,
+  fovEncuentro,
   adelanteDe,
   elegirObjetivoMirada,
   yawDeAzimut,
@@ -198,6 +203,8 @@ export interface ControlEscena {
   soltarEncuentro(encId: string): void;
   /** Enfoca la cámara en un plano medio 3/4 sobre el encuentro activo (o vuelve a la cámara normal con null). */
   enfocarEncuentro(encId: string | null): void;
+  /** M7: lo que tapa el panel de diálogo (abajo o a la derecha), para encuadrar el encuentro en la zona libre. */
+  fijarHuecoPanel(lado: "abajo" | "derecha", px: number): void;
   refrescarAvisos(): void;
   alCerrarSala(): void;
   estado(): { calidad: CalidadPaddock; cantidad: number; seguir: boolean; avatar: Punto2D; interior: InteriorId | null; modoAPie: boolean; jefe: string; camara?: number[]; limites?: { minX: number; maxX: number; minZ: number; maxZ: number } | null };
@@ -249,6 +256,8 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
 
   // 2. Cámara orbital estilo Los Sims + cámara en tercera persona detrás del avatar (modo a pie opcional)
   const camera = new THREE.PerspectiveCamera(44, 1, 0.35, 680);
+  // Banco de pruebas: con ?bench=1 en desarrollo deja la escena a mano para medir draw calls por grupo.
+  if (import.meta.env.DEV) (window as unknown as { __pdkEscena?: unknown }).__pdkEscena = { scene, renderer, camera };
   const FOV_NORMAL = 44;
   const NEAR_NORMAL = 0.35;
   const camState = {
@@ -264,15 +273,24 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   let sensibilidad = Math.max(0.3, Math.min(3, opts.sensibilidad ?? 1));
   const vistaDe = (): VistaPaddock => (!modoAPie ? "arriba" : primera ? "primera" : "tercera");
   /** Ajusta campo de visión y plano cercano: en primera persona, amplio y muy cerca para verte el cuerpo. */
+  // M7 · Lo que tapa el panel del diálogo: en un encuentro el centro óptico se desplaza a la zona libre.
+  let huecoPanel: { lado: "abajo" | "derecha"; px: number } = { lado: "abajo", px: 0 };
   const aplicarProyeccion = () => {
     const pp = !camEncuentro && modoAPie && primera;
-    const fov = camEncuentro ? 40 : pp ? FOV_PRIMERA : FOV_NORMAL;
-    const near = camEncuentro ? 0.2 : pp ? 0.06 : NEAR_NORMAL;
-    if (camera.fov !== fov || camera.near !== near) {
-      camera.fov = fov;
-      camera.near = near;
-      camera.updateProjectionMatrix();
-    }
+    const w = Math.max(1, contenedor.clientWidth);
+    const h = Math.max(1, contenedor.clientHeight);
+    const abajo = camEncuentro && huecoPanel.lado === "abajo" ? Math.min(h * 0.7, huecoPanel.px) : 0;
+    const derecha = camEncuentro && huecoPanel.lado === "derecha" ? Math.min(w * 0.6, huecoPanel.px) : 0;
+    const anchoTotal = w + derecha;
+    const altoTotal = h + abajo;
+    camera.fov = camEncuentro ? fovEncuentro(w - derecha, h - abajo, altoTotal) : pp ? FOV_PRIMERA : FOV_NORMAL;
+    camera.near = camEncuentro ? 0.2 : pp ? 0.06 : NEAR_NORMAL;
+    camera.aspect = anchoTotal / altoTotal;
+    // Imagen virtual más grande que la pantalla de la que solo se pinta una parte: así el punto al que
+    // mira la cámara queda centrado en la zona que el panel deja libre.
+    if (abajo > 0 || derecha > 0) camera.setViewOffset(anchoTotal, altoTotal, derecha, abajo, w, h);
+    else camera.clearViewOffset();
+    camera.updateProjectionMatrix();
   };
   let camEncuentro: {
     encId: string;
@@ -477,6 +495,9 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   sol.shadow.bias = -0.0005;
   // sin desplazamiento por la normal, las caras verticales de los garajes se rayaban (acné de sombra) al moverse
   sol.shadow.normalBias = 0.04;
+  // M5 · Sombras menos negras y con el borde suavizado (radio de PCF); la luz del cielo rellena el resto.
+  sol.shadow.intensity = 0.74;
+  sol.shadow.radius = 3;
   scene.add(sol);
   scene.add(sol.target);
 
@@ -587,6 +608,9 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   });
   muros.instanceMatrix.needsUpdate = true;
   scene.add(muros);
+  // M2 · El nombre del GP en lonas por la cara interior de los muros.
+  const lonas = montarLonasGP(opts.circuitoNombre ?? "Gran Premio", RECINTO_ANCHO, RECINTO_FONDO);
+  if (lonas) scene.add(lonas.malla);
 
   // 4b. Entorno por circuito (Bloque 7): cielo/hora local, focos, monumentos, bioma/vegetación, charcos y lluvia
   const entorno: ControlEntorno3D = crearEntornoPaddock({
@@ -632,6 +656,14 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   camAPie.posActual.set(plano.avatarInicio.x, 2.8, plano.avatarInicio.z + 5.4);
   camAPie.miraActual.set(plano.avatarInicio.x, 1.48, plano.avatarInicio.z);
   bloquearRecintoEnRejilla(rejilla, plano);
+  // M1 · Vida en la calle: maletas, carros, cables, conos, vallas, palés, scooters y marcas en el asfalto.
+  const planCalle = planificarCalle(plano, semillaEscena);
+  for (const o of planCalle.objetos) {
+    const caja = CAJAS_CALLE[o.tipo];
+    if (caja && o.y === 0) bloquearPieza(rejilla, o.x, o.z, caja, o.rotY, 0.3);
+  }
+  const calle = montarCalle(planCalle, calidad, calidad > 0);
+  scene.add(calle.grupo);
   // Precalcular AABBs de edificios altos para colisión de cámara orbital y modo a pie
   for (const item of plano.colocaciones) {
     const [lo, hi] = item.cajaFallback;
@@ -662,6 +694,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   }
 
   let recinto: RecintoMontado | null = null;
+  let pantallas: { dispose(): void } | null = null;
   const piezasTotal = plano.colocaciones.length;
   let interaccion: ControlInteraccion | null = null;
 
@@ -671,6 +704,19 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     if (!vivo) { montado.dispose(); return; }
     recinto = montado;
     scene.add(montado.grupo);
+    // M5 · Contenido de las pantallas de crono (GP, próxima sesión, hora, pista y constructores).
+    const porId = new Map(equipos.map((e) => [e.id, e]));
+    pantallas = montarPantallasCrono(montado.grupo, {
+      gp: opts.circuitoNombre ?? "Gran Premio",
+      sesion: opts.sesionSiguiente,
+      horaMin: horaMinActual,
+      lluvia: tiempoActual.lluviaIntensidad,
+      vientoKmh: tiempoActual.vientoKmh,
+      constructores: opts.ordenConstructores
+        ?.map((id) => porId.get(id))
+        .filter((e) => !!e)
+        .map((e) => ({ nombre: e.nombre, color: e.color })),
+    });
     montado.fijarSombras(calidad > 0);
     entorno.aplicarSobreRecinto(montado.grupo);
   });
@@ -1080,7 +1126,11 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
       return;
     }
     const avPos = personajes.avatar.pos;
-    const { pos, mira } = calcularEncuadreEncuentro(avPos, npcPos);
+    const { pos, mira } = calcularEncuadreEncuentro(
+      avPos,
+      npcPos,
+      huecoPanel.lado === "derecha" ? 16 / 9 : Math.max(1, contenedor.clientWidth) / Math.max(1, contenedor.clientHeight),
+    );
     const [rx, ry, rz] = cajasColisionCam.length
       ? recortarCamaraContraEdificios(mira[0], mira[1], mira[2], pos[0], pos[1], pos[2])
       : pos;
@@ -1191,6 +1241,8 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     }
     personajes.fijarSombras(shadows);
     aplicarSombrasEdificios(shadows);
+    calle.fijarCalidad(q);
+    calle.fijarSombras(shadows);
     entorno.fijarCalidad(q);
     if (q >= 1) asegurarEnvHdr();
     else scene.environment = null;
@@ -1203,8 +1255,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     if (!vivo) return;
     const w = Math.max(1, contenedor.clientWidth);
     const h = Math.max(1, contenedor.clientHeight);
-    camera.aspect = w / h;
-    camera.updateProjectionMatrix();
+    aplicarProyeccion();
     renderer.setSize(w, h, false);
   };
   const ro = new ResizeObserver(redimensionar);
@@ -1419,6 +1470,9 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     capaInteriorPins?.remove();
     fadeEl.remove();
     recinto?.dispose();
+    calle.dispose();
+    lonas?.dispose();
+    pantallas?.dispose();
     personajes.dispose();
     sueloGeo.dispose();
     sueloMat.dispose();
@@ -1633,6 +1687,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
       }
       entorno.actualizar(dt, focoSombras, now);
       personajes.actualizar(dt, camera, frustum, modoMuestra);
+      if (!reducedMotion()) recinto?.actualizar?.(now / 1000);
       interaccion?.actualizar(camera, personajes.avatar.pos, contenedor.clientWidth, contenedor.clientHeight);
     }
 
@@ -1928,6 +1983,10 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     },
     soltarEncuentro(encId) {
       personajes.soltarEncuentro(encId);
+    },
+    fijarHuecoPanel(lado, px) {
+      huecoPanel = { lado, px: Math.max(0, px) };
+      if (camEncuentro) aplicarProyeccion();
     },
     enfocarEncuentro(encId) {
       enfocarEncuentro(encId);

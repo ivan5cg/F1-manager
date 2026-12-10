@@ -1,0 +1,59 @@
+# Plan: revisión del paddock 3D (10-12-2026)
+
+Revisión hecha jugando `?paddock=prueba` en Chromium (WebGL por software, 1280×720 y 412×880) con vista aérea, tercera y primera persona, garaje, terraza del hospitality, noche con lluvia y un encuentro con piloto. Sin errores de consola.
+Los FPS que marcó el panel (10-19) no son representativos: eran de render por software. Hay que medir en móvil real.
+
+Lo que se ve bien y no hay que tocar: interiores (garaje y hospitality), libreas por equipo, cielos y clima, textos de los encuentros, controles táctiles.
+
+URLs de prueba útiles:
+
+```
+/?paddock=prueba&circuito=silverstone&q=2                           vista aérea
+/?paddock=prueba&circuito=arabia&q=0&modo=tercera&encuentros=1      encuentro con piloto
+/?paddock=prueba&circuito=monaco&q=2&modo=primera&hora=tarde        primera persona
+/?paddock=prueba&circuito=singapur&hora=noche&lluvia=true           noche y lluvia
+/?paddock=prueba&interior=garaje   (también hospitality_terraza, oficina_tecnica, sala_prensa, direccion_carrera)
+```
+
+Ficheros principales: `src/paddock/escena.ts` (escena), `entorno.ts` (suelo, vegetación, cielo, líneas), `mundo.ts` (garajes y edificios), `personajes.ts` y `atuendos.ts` (gente), `interiores.ts`, `prueba.ts` (diálogos y banco de pruebas), `paddock.css` (interfaz).
+
+Quedan: medir en móvil (M8), la gente de prensa y aficionados (M1) y el estilo plano del resto de paneles (M9).
+
+---
+
+## Hecho (10-12-2026, rama `claude/lucid-davinci-dv8d52`)
+
+- **M1 · Calle del paddock**: `calle.ts` (plan determinista) y `calle3d.ts` (un `InstancedMesh` por tipo): maletas con el color del equipo, carros, cables, conos, scooters, palets, vallas y ~90 marcas de suelo (goma, manchas, parches). Las puertas de los garajes quedan libres y el A* sigue llegando a todas (`tests/paddock-calle.test.ts`). Densidad de marcas ligada a la calidad.
+- **M2 · Identidad por circuito**: `fondo.ts` y `fondo3d.ts`. Skyline con ventanas que se encienden de noche, puerto y yates en Mónaco, mar en Yeda, casinos en Las Vegas, montes, y lonas «GP de … · 2026» en los muros del recinto (`tests/paddock-fondo.test.ts`).
+- **M3 · Garajes ajenos**: `garajes3d.ts`, un monoplaza instanciado por plaza y 1-2 mecánicos con dos posturas y balanceo desfasado (5 draws en total). Rótulos más grandes con contorno; el del jugador, con fondo del color del equipo y marco blanco.
+- **M4 · Gente**: polos y camisas de jefe con más tonos, altura y complexión variables por figurante y un rombo flotante sobre pilotos y jefes visible de lejos.
+- **M5 · Luz**: sombra más suave y algo más de luz ambiente de día, pantallas de crono con GP, hora, próxima sesión, pista y orden de constructores, y sombras de contacto bajo objetos de la calle y monoplazas.
+- **M6 · Panel de FPS**: solo con el botón FPS o `?bench=1`; el botón «Roles» pasa al panel; barra superior compacta a 412 px; el panel se oculta con un diálogo abierto.
+- **M7 · Cámara en los encuentros**: encuadre de los dos interlocutores según el aspecto de pantalla y proyección desplazada (`setViewOffset`) para dejar libre la zona del panel; en horizontal el panel va a la derecha.
+- **M8 (parte)**: fusión de las submallas de color liso de cada pieza instanciada (`mundo.ts`, `fusionarSubmallas`). Silverstone q2 a 1280×720: de 279 a 247 draws; con M1-M5, 270. Medidor: `node scripts/paddock/draws.cjs "<url>" ancho alto puerto`.
+
+**Queda de M1**: prensa con cámaras, fotógrafos y aficionados con acreditación (no añadidos).
+
+## M8 · Rendimiento (pendiente de medir en móvil)
+
+Ya anotado en `PENDIENTES.md` («Medir en el móvil»). Datos de esta revisión en software: ~250-290 draw calls y 150-245k triángulos.
+
+**Qué hacer.**
+- Medir en un móvil real con q0, q1, q2 y 40 personas.
+- Instanciar los props repetidos y fusionar geometría estática: hecho (ver arriba).
+- Revisar si las 240k de triángulos del garaje bajan con LOD de coches.
+
+
+## M9 · Interfaz de diálogos (ya hecho el 10-12-2026)
+
+Etiquetas de efecto planas bajo el texto de cada opción, sin reborde lateral ni degradado, línea del piloto fija y scroll solo en las opciones (`paddock.css`, clases `.pdk-dlg-*` y `.pdk-pill`).
+Queda por decidir si las etiquetas deben ser solo texto de color sin fondo, y revisar el resto de paneles del paddock (`fueraTemporada.ts`, gala, mercado) con el mismo criterio plano. La píldora de `fueraTemporada.ts:236` usa otro estilo.
+
+---
+
+## Pautas para quien lo haga
+
+- Seguir `AGENTS.md`: todo en español, simulación determinista (el paddock no debería tocar `src/sim/`), `npm run check` y el test que toque.
+- No añadir modelos grandes: `.glb` con Draco y texturas en WebP o KTX2.
+- Comprobar visualmente con las URLs de arriba, en desktop y en 412 px de ancho.
+- Al terminar un bloque, quitarlo de este plan y anotarlo en `PENDIENTES.md` o en el plan que corresponda.

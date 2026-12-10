@@ -223,6 +223,21 @@
 .pdk-bench[hidden] {
   display: none;
 }
+.pdk-ctrlrow[hidden] {
+  display: none;
+}
+/* Con un diálogo abierto el banco de pruebas estorba: se oculta hasta que se cierre. */
+.pdk-screen:has(.pdk-dlg-wrap:not([hidden])) .pdk-bench {
+  display: none;
+}
+/* Móvil estrecho: botones más compactos para que el título no quede reducido a «P…». */
+@media (max-width: 480px) {
+  .pdk-top { gap: 4px; padding-left: 6px; padding-right: 6px; }
+  .pdk-top button { padding: 5px 7px; min-width: 34px; }
+  .pdk-title { min-width: 84px; padding: 4px 8px; }
+  .pdk-title-main { font-size: 10.5px; }
+  .pdk-bench { top: calc(48px + env(safe-area-inset-top, 0px)); }
+}
 .pdk-stats {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -360,7 +375,7 @@
 .pdk-dlg {
   width: 100%;
   max-width: 520px;
-  background: rgba(14, 18, 28, .86);
+  background: rgba(14, 18, 28, .9);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   border: 1px solid rgba(255, 255, 255, .14);
@@ -370,6 +385,20 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
+  max-height: 78dvh;
+}
+/* M7 · En horizontal el encuentro va a la derecha y la cámara encuadra a los dos en la mitad izquierda. */
+@media (orientation: landscape) and (min-width: 700px) {
+  .pdk-dlg-wrap:has(.pdk-dlg-enc) {
+    align-items: center;
+    justify-content: flex-end;
+    padding: calc(58px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px)) calc(12px + var(--safe-b));
+    background: linear-gradient(to left, rgba(6, 9, 15, .82) 0%, rgba(6, 9, 15, .36) 38%, rgba(6, 9, 15, 0) 60%);
+  }
+  .pdk-dlg-wrap:has(.pdk-dlg-enc) .pdk-dlg {
+    max-width: min(440px, 46vw);
+    max-height: 100%;
+  }
 }
 .pdk-dlg-hd {
   display: flex;
@@ -443,26 +472,33 @@
   line-height: 1.45;
   color: #eef2f8;
   background: rgba(255, 255, 255, .05);
-  border-left: 3px solid #ffd84a;
   padding: 8px 10px;
   border-radius: 6px;
+  flex: none;
 }
 .pdk-dlg-opts {
   display: flex;
   flex-direction: column;
   gap: 7px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .pdk-dlg-opt {
   text-align: left;
   padding: 10px 12px;
   border-radius: 10px;
-  background: rgba(255, 255, 255, .06);
-  border: 1px solid rgba(255, 255, 255, .12);
+  background: rgba(255, 255, 255, .07);
+  background-image: none;
+  border: 0;
+  box-shadow: none;
+  text-shadow: none;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
   line-height: 1.3;
+  flex: none;
 }
 .pdk-dlg-opt .opt-txt {
   flex: 1;
@@ -470,37 +506,36 @@
 }
 .pdk-dlg-opt small,
 .pdk-pill {
-  flex: none;
+  align-self: flex-start;
   font-size: 10.5px;
   font-weight: 800;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: rgba(255, 216, 74, .14);
-  border: 1px solid rgba(255, 216, 74, .42);
-  color: #ffd84a;
-  white-space: nowrap;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, .08);
+  border: 0;
+  color: #dfe4ec;
+  white-space: normal;
 }
 .pdk-pill.verde {
-  background: rgba(46, 204, 113, .16);
-  border-color: rgba(46, 204, 113, .45);
-  color: #6ee7a0;
+  background: rgba(51, 224, 95, .12);
+  color: #8df0a6;
 }
 .pdk-pill.ambar {
-  background: rgba(255, 193, 7, .16);
-  border-color: rgba(255, 193, 7, .45);
-  color: #ffd86b;
+  background: rgba(240, 168, 0, .12);
+  color: #ffd27a;
 }
 .pdk-pill.azul {
-  background: rgba(66, 153, 225, .18);
-  border-color: rgba(66, 153, 225, .48);
-  color: #7cc4ff;
+  background: rgba(58, 139, 232, .14);
+  color: #9cc8ff;
 }
 .pdk-pill.rojo {
-  background: rgba(245, 101, 101, .18);
-  border-color: rgba(245, 101, 101, .48);
-  color: #ff9494;
+  background: rgba(227, 38, 28, .16);
+  color: #ff9a92;
 }
 .pdk-dlg-opt.ign {
+  text-align: center;
   opacity: .76;
   font-size: 12px;
   justify-content: center;

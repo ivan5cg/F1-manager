@@ -8,6 +8,8 @@ import { LANDMARKS, buildLandmarkPlaceholder, type LandmarkSpec } from "../ui/la
 import { getTrackVisual, type BiomeId } from "../ui/trackVisuals";
 import { lightAt, reducedMotion, type Light } from "../ui/visual";
 import { rainAt, type WeatherState } from "../sim/weather";
+import { FONDOS_PADDOCK, enElMar, planificarFondo } from "./fondo";
+import { montarFondo } from "./fondo3d";
 
 export type CalidadEntorno = 0 | 1 | 2;
 
@@ -805,7 +807,8 @@ export function crearEntornoPaddock(opts: OpcionesEntorno3D): ControlEntorno3D {
   geos.push(terGeo);
   mats.push(terMat);
 
-  if (perfil.conMar) {
+  // M2: si el horizonte del circuito ya tiene su mar (fondo.ts), no se pone esta franja al norte.
+  if (perfil.conMar && !FONDOS_PADDOCK[circuitoId]?.mar) {
     const marGeo = new THREE.PlaneGeometry(820, 260);
     const marMat = new THREE.MeshStandardMaterial({ color: perfil.marColor, roughness: 0.22, metalness: 0.35 });
     const mar = new THREE.Mesh(marGeo, marMat);
@@ -818,7 +821,8 @@ export function crearEntornoPaddock(opts: OpcionesEntorno3D): ControlEntorno3D {
 
   // 3. Vegetación perimetral por bioma (2-3 InstancedMesh, sin invadir el recinto)
   const MAX_ARBOLES = 90;
-  const arbolesData = posicionesVegetacion(semilla, MAX_ARBOLES, perfil.especies);
+  // M2: en los circuitos con puerto no crecen árboles en el mar.
+  const arbolesData = posicionesVegetacion(semilla, MAX_ARBOLES, perfil.especies).filter((a) => !enElMar(circuitoId, a.x, a.z));
   const vegGrupo = new THREE.Group();
   vegGrupo.name = "paddock_vegetacion";
   grupo.add(vegGrupo);
@@ -980,6 +984,11 @@ export function crearEntornoPaddock(opts: OpcionesEntorno3D): ControlEntorno3D {
     });
   });
 
+  // 5b. M2 · Horizonte del circuito: ciudad, puerto con yates o casinos (0-4 draw calls, sin sombras).
+  const planFondo = planificarFondo(circuitoId, semilla);
+  const fondo = planFondo ? montarFondo(planFondo, semilla) : null;
+  if (fondo) grupo.add(fondo.grupo);
+
   const aplicarBrilloLandmarks = (kFocos: number) => {
     landmarksGrupo.children.forEach((lm) => {
       const glowHex = lm.userData.glow as number;
@@ -1117,7 +1126,9 @@ export function crearEntornoPaddock(opts: OpcionesEntorno3D): ControlEntorno3D {
     sol.position.set(luz.solPos[0], luz.solPos[1], luz.solPos[2]);
     hemi.color.setHex(luz.hemiCielo);
     hemi.groundColor.setHex(luz.hemiSuelo);
-    hemi.intensity = luz.hemiIntensidad;
+    // M5: algo más de luz de cielo de día para levantar las zonas en sombra (de noche, la de siempre).
+    hemi.intensity = luz.hemiIntensidad * (luz.esNoche ? 1 : 1.12);
+    sol.shadow.intensity = luz.esNoche ? 0.62 : 0.74;
     renderer.toneMappingExposure = luz.exposicion;
 
     // Estrellas
@@ -1127,6 +1138,7 @@ export function crearEntornoPaddock(opts: OpcionesEntorno3D): ControlEntorno3D {
     // Focos del paddock (torres visibles si el circuito tiene focos o si es de noche/atardecer)
     focosGrupo.visible = perfil.conFocos || luz.intensidadFocos > 0.05;
     focoCabMat.emissiveIntensity = luz.intensidadFocos * 2.4;
+    fondo?.aplicarNoche(luz.intensidadFocos);
     const maxLuces = calidad === 0 ? 0 : calidad === 1 ? 2 : 4;
     focosLuces.forEach((pt, i) => {
       pt.intensity = i < maxLuces ? luz.intensidadFocos * 38 : 0;
@@ -1193,6 +1205,7 @@ export function crearEntornoPaddock(opts: OpcionesEntorno3D): ControlEntorno3D {
     },
     dispose() {
       charcoAlphaTex?.dispose();
+      fondo?.dispose();
       for (const g of geos) g.dispose();
       for (const m of mats) m.dispose();
       landmarksGrupo.traverse((o: any) => {

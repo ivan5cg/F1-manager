@@ -457,7 +457,7 @@ void claimTab().then(initStore).then(() => {
         lluvia: lluviaInt >= 0.2,
         lluviaIntensidad: Number.isFinite(lluviaInt) ? lluviaInt : 0,
         calidadInicial: cal,
-        mostrarBench: params.get("bench") === "0" ? false : undefined,
+        mostrarBench: params.get("bench") === "1",
         onVolver: () => {
           history.replaceState(null, "", location.pathname);
           enter();
