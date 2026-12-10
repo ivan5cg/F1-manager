@@ -150,7 +150,12 @@ export function planificarCalle(plano: PlanoRecinto, semilla: number): PlanCalle
   // Paso libre delante de cada puerta y en los sitios donde se para la gente.
   for (const p of plano.puertas) {
     // Garajes: el ancho del portón hasta 2 m por delante del umbral. Resto de puertas: un círculo.
-    if (p.id.startsWith("garaje_")) occ.marcar(p.umbral.x - 1.9, p.pos.z, p.umbral.x + 1.9, p.umbral.z + 2.2);
+    if (p.id.startsWith("garaje_")) {
+      // hacia donde abre el portón (sur o norte, según el giro de la fila de garajes)
+      const s = Math.sign(p.umbral.z - p.pos.z) || 1;
+      const zFin = p.umbral.z + s * 2.2;
+      occ.marcar(p.umbral.x - 1.9, Math.min(p.pos.z, zFin), p.umbral.x + 1.9, Math.max(p.pos.z, zFin));
+    }
     else occ.marcarCirculo(p.umbral, 2.4);
   }
   for (const p of plano.puntosCharla) occ.marcarCirculo(p, 2.2);
@@ -181,17 +186,20 @@ export function planificarCalle(plano: PlanoRecinto, semilla: number): PlanCalle
 
   // 1. Delante de cada garaje: maletas de transporte del equipo, un carro, cables y mangueras.
   const gCfg = paddockJson.garajes;
-  const frente = gCfg.z + gCfg.cajaModulo[1][2];
+  // R1: el portón mira al sur (paseo) o al norte (pit lane) según el giro; «hacia fuera» es +dz
+  const dz = Math.cos(gCfg.rotY) >= 0 ? 1 : -1;
+  const frente = gCfg.z + dz * gCfg.cajaModulo[1][2];
+  const fuera = (a: number, b: number) => frente + dz * U(a, b);
   for (const item of plano.colocaciones) {
     if (!item.id.startsWith("garaje_") || item.id.startsWith("garaje_extremo")) continue;
-    const cx = item.x + gCfg.anchoModulo / 2;
+    const cx = item.x + Math.cos(item.rotY) * (gCfg.anchoModulo / 2);
     const puerta = plano.puertas.find((p) => p.id === item.id);
     const color = puerta?.color;
     const lado = rnd() < 0.5 ? -1 : 1;
     // Pila de 1 a 3 maletas a un lado de la puerta.
     const alto = 1 + Math.floor(rnd() * 3);
     const base = probar(5, () => ({
-      tipo: "maleta", x: cx + lado * U(2.35, 2.5), z: frente + U(1.3, 3.2), y: 0, rotY: Math.PI / 2 + U(-0.12, 0.12), color,
+      tipo: "maleta", x: cx + lado * U(2.35, 2.5), z: fuera(1.3, 3.2), y: 0, rotY: Math.PI / 2 + U(-0.12, 0.12), color,
     }));
     if (base) {
       for (let k = 1; k < alto; k++) {
@@ -199,17 +207,17 @@ export function planificarCalle(plano: PlanoRecinto, semilla: number): PlanCalle
       }
     }
     if (rnd() < 0.7) {
-      probar(6, () => ({ tipo: "carro", x: cx - lado * U(2.4, 2.5), z: frente + U(1.4, 3.4), y: 0, rotY: Math.PI / 2 + U(-0.1, 0.1), color }));
+      probar(6, () => ({ tipo: "carro", x: cx - lado * U(2.4, 2.5), z: fuera(1.4, 3.4), y: 0, rotY: Math.PI / 2 + U(-0.1, 0.1), color }));
     }
     // Cables y mangueras que salen del garaje y cruzan el asfalto.
     const nCables = 1 + Math.floor(rnd() * 2);
     for (let k = 0; k < nCables; k++) {
-      objetos.push({ tipo: "cable", x: cx + U(-2.6, 2.6), z: frente + 0.05, y: 0, rotY: U(-0.5, 0.5), largo: U(2.8, 5.2) });
+      objetos.push({ tipo: "cable", x: cx + U(-2.6, 2.6), z: frente + dz * 0.05, y: 0, rotY: U(-0.5, 0.5) + (dz < 0 ? Math.PI : 0), largo: U(2.8, 5.2) });
     }
     if (rnd() < 0.35) {
       const conoX = cx + lado * U(3.6, 4.2);
-      intentar({ tipo: "cono", x: conoX, z: frente + U(3.2, 4), y: 0, rotY: 0 }, 0.2);
-      intentar({ tipo: "cono", x: conoX + U(-0.9, 0.9), z: frente + U(4.4, 5.2), y: 0, rotY: 0 }, 0.2);
+      intentar({ tipo: "cono", x: conoX, z: fuera(3.2, 4), y: 0, rotY: 0 }, 0.2);
+      intentar({ tipo: "cono", x: conoX + U(-0.9, 0.9), z: fuera(4.4, 5.2), y: 0, rotY: 0 }, 0.2);
     }
   }
 
@@ -249,7 +257,7 @@ export function planificarCalle(plano: PlanoRecinto, semilla: number): PlanCalle
     const r = rnd();
     const tipo: TipoMarcaSuelo = r < 0.45 ? "goma" : r < 0.85 ? "mancha" : "parche";
     // Las manchas, sobre todo delante de los garajes y en la zona de camiones; el resto, por todo el paseo.
-    const z = tipo === "mancha" && rnd() < 0.6 ? frente + U(0.4, 6) : rnd() < 0.75 ? U(paseo[1] + 0.5, paseo[3] - 1) : U(17, 35);
+    const z = tipo === "mancha" && rnd() < 0.6 ? fuera(0.4, 6) : rnd() < 0.75 ? U(paseo[1] + 0.5, paseo[3] - 1) : U(17, 35);
     const x = U(-100, 100);
     const ancho = tipo === "goma" ? U(0.45, 0.6) : tipo === "mancha" ? U(0.6, 1.5) : U(1.4, 3.2);
     const fondo = tipo === "goma" ? U(2.5, 6) : tipo === "mancha" ? ancho * U(0.7, 1.2) : U(1.2, 2.6);

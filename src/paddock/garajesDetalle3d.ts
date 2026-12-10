@@ -123,6 +123,55 @@ export function montarDetalleGarajes(modulos: ModuloGaraje[]): DetalleGarajes | 
   if (leds.instanceColor) leds.instanceColor.needsUpdate = true;
   grupo.add(leds);
 
+  // 3. R1: cartel «PIT LANE» sobre cada pasillo entre garajes, en la fachada que da al paddock
+  const traseras = modulos
+    .map((mod) => {
+      const c = new THREE.Vector3(5, 0, -10.05).applyMatrix4(mod.matriz);
+      const n = new THREE.Vector3(0, 0, -1).transformDirection(mod.matriz);
+      return { c, n };
+    })
+    .sort((a, b) => a.c.x - b.c.x);
+  const huecos: { x: number; z: number; n: THREE.Vector3 }[] = [];
+  for (let i = 0; i + 1 < traseras.length; i++) {
+    const a = traseras[i];
+    const b = traseras[i + 1];
+    const hueco = b.c.x - a.c.x - 10;
+    if (hueco > 1.5) huecos.push({ x: (a.c.x + b.c.x) / 2, z: (a.c.z + b.c.z) / 2, n: a.n });
+  }
+  if (huecos.length) {
+    const cv = document.createElement("canvas");
+    cv.width = 256;
+    cv.height = 64;
+    const g = cv.getContext("2d")!;
+    g.fillStyle = "#14171d";
+    g.fillRect(0, 0, 256, 64);
+    g.fillStyle = "#ffd84a";
+    g.fillRect(0, 56, 256, 8);
+    g.fillStyle = "#ffffff";
+    g.font = "900 34px system-ui, sans-serif";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillText("PIT LANE  ↑", 128, 30);
+    const texCartel = new THREE.CanvasTexture(cv);
+    texCartel.colorSpace = THREE.SRGBColorSpace;
+    texs.push(texCartel);
+    const geoCartel = new THREE.PlaneGeometry(2.6, 0.65);
+    geos.push(geoCartel);
+    const matCartel = new THREE.MeshBasicMaterial({ map: texCartel, color: new THREE.Color(1.15, 1.15, 1.15), side: THREE.DoubleSide });
+    mats.push(matCartel);
+    const carteles = new THREE.InstancedMesh(geoCartel, matCartel, huecos.length);
+    carteles.name = "garajes_carteles_pitlane";
+    const d = new THREE.Object3D();
+    huecos.forEach((h, i) => {
+      d.position.set(h.x, 3.4, h.z + h.n.z * 0.05);
+      d.rotation.set(0, Math.atan2(h.n.x, h.n.z), 0);
+      d.updateMatrix();
+      carteles.setMatrixAt(i, d.matrix);
+    });
+    carteles.instanceMatrix.needsUpdate = true;
+    grupo.add(carteles);
+  }
+
   return {
     grupo,
     actualizar(t: number) {

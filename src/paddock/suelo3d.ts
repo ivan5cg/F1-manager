@@ -42,6 +42,8 @@ export function crearTexturasSuelo(opts: {
   fondo: number;
   semilla: number;
   baja?: boolean;
+  /** Equipos en la fila de garajes (para alinear las marcas de cada box). */
+  nEquipos?: number;
 }): TexturasSuelo {
   const { ancho, fondo } = opts;
   const W = opts.baja ? 1024 : 2048;
@@ -89,12 +91,14 @@ export function crearTexturasSuelo(opts: {
   if (pit) {
     rect(pit, hex(nuevo));
     g.fillStyle = "rgba(255,255,255,0.75)";
-    for (let x = pit[0] + 4; x < pit[2] - 4; x += 6) g.fillRect(px(x), pz(-53.2), 3 * sx, 0.18 * sz);
+    for (let x = pit[0] + 4; x < pit[2] - 4; x += 6) g.fillRect(px(x), pz(-56.2), 3 * sx, 0.18 * sz);
+    // Mismo reparto que la fila de garajes de mundo.ts (con los pasillos entre equipos)
     const gar = paddockJson.garajes;
-    const nMod = gar.maxEquipos;
-    const inicio = -((nMod * gar.anchoModulo) / 2);
+    const nMod = Math.min(gar.maxEquipos, opts.nEquipos ?? gar.maxEquipos);
+    const pasillo = (gar as { pasillo?: number }).pasillo ?? 0;
+    const inicio = -(gar.anchoExtremo * 2 + nMod * gar.anchoModulo + Math.max(0, nMod - 1) * pasillo) / 2 + gar.anchoExtremo;
     for (let i = 0; i < nMod; i++) {
-      const cx = inicio + gar.anchoModulo * (i + 0.5);
+      const cx = inicio + i * (gar.anchoModulo + pasillo) + gar.anchoModulo / 2;
       // Recuadro del box: líneas laterales amarillas y la de parada blanca
       g.fillStyle = "rgba(230,184,44,0.85)";
       g.fillRect(px(cx - 3.2), pz(-51.5), 0.14 * sx, 6 * sz);
@@ -113,9 +117,11 @@ export function crearTexturasSuelo(opts: {
     }
   }
 
-  // 3. Delante de los garajes: losas de hormigón de 2 × 2 m con juntas
+  // 3. Delante de los garajes: losas de hormigón de 2 × 2 m con juntas. R1: también en los pasillos entre equipos,
+  // que cruzan el edificio hasta el pit lane (bajo los garajes no se ve).
   const garajes = zona("garajes");
   if (garajes) {
+    rect([garajes[0], garajes[1], garajes[2], garajes[3]], hex(mezcla(hormigon, base, 0.15)));
     const losa: Caja = [garajes[0], garajes[3], garajes[2], -21.2];
     rect(losa, hex(hormigon));
     for (let x = losa[0]; x <= losa[2]; x += 2) {

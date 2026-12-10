@@ -112,15 +112,25 @@ export function construirPlanoRecinto(
 
   // 1. Fila de garajes al norte. J4: tu garaje siempre en el centro, frente a la plaza; los rivales,
   // en orden de constructores, a los lados.
+  // R1: como en un circuito de verdad, los portones dan al pit lane (rotY = π, hacia el norte) y la trasera, con las
+  // cristaleras, al paddock. Entre dos equipos queda un pasillo de `pasillo` metros para cruzar al pit lane.
   const gCfg = paddockJson.garajes;
   const nGar = Math.min(gCfg.maxEquipos, ordenados.length);
   const ordenGarajes = ordenarConJugadorEnMedio(ordenados, jugador, nGar);
-  const xIni = -(gCfg.anchoExtremo * 2 + nGar * gCfg.anchoModulo) / 2;
+  const girado = Math.abs(Math.cos(gCfg.rotY) + 1) < 1e-3;
+  const pasillo = (gCfg as { pasillo?: number }).pasillo ?? 0;
+  const frenteZ = Math.cos(gCfg.rotY); // +1: portones al sur (paseo); −1: al norte (pit lane)
+  const anchoFila = gCfg.anchoExtremo * 2 + nGar * gCfg.anchoModulo + Math.max(0, nGar - 1) * pasillo;
+  const xIni = -anchoFila / 2;
+  // Con la pieza girada 180°, su origen local queda en el borde derecho: x de la colocación = borde izquierdo + ancho
+  const origenX = (izq: number, ancho: number) => (girado ? izq + ancho : izq);
+  const centrosGaraje: number[] = [];
 
   colocaciones.push({
     id: "garaje_extremo_izq",
-    clave: gCfg.extremoIzq,
-    x: xIni,
+    // girada, la pieza del extremo derecho es la que queda a la izquierda
+    clave: girado ? gCfg.extremoDer : gCfg.extremoIzq,
+    x: origenX(xIni, gCfg.anchoExtremo),
     z: gCfg.z,
     rotY: gCfg.rotY,
     cajaFallback: gCfg.cajaExtremo as Caja3D,
@@ -129,11 +139,13 @@ export function construirPlanoRecinto(
   for (let i = 0; i < nGar; i++) {
     const eq = ordenGarajes[i];
     const esJug = eq.id === jugador.id;
-    const gx = xIni + gCfg.anchoExtremo + i * gCfg.anchoModulo;
+    const izq = xIni + gCfg.anchoExtremo + i * (gCfg.anchoModulo + pasillo);
+    const cx = izq + gCfg.anchoModulo / 2;
+    centrosGaraje.push(cx);
     colocaciones.push({
       id: `garaje_${eq.id}`,
       clave: gCfg.modulo,
-      x: gx,
+      x: origenX(izq, gCfg.anchoModulo),
       z: gCfg.z,
       rotY: gCfg.rotY,
       color: eq.color,
@@ -152,8 +164,8 @@ export function construirPlanoRecinto(
       sala: esJug ? "garaje" : undefined,
       ancla: gCfg.anclaPuerta,
       etiqueta: esJug ? "Tu garaje" : eq.nombre,
-      pos: { x: gx + 5, z: gCfg.z + 10.1 },
-      umbral: { x: gx + 5, z: gCfg.z + 12.2 },
+      pos: { x: cx, z: gCfg.z + frenteZ * 10.1 },
+      umbral: { x: cx, z: gCfg.z + frenteZ * 12.2 },
       alturaRotulo: 6.8,
       color: eq.color,
       esJugador: esJug,
@@ -165,8 +177,8 @@ export function construirPlanoRecinto(
 
   colocaciones.push({
     id: "garaje_extremo_der",
-    clave: gCfg.extremoDer,
-    x: xIni + gCfg.anchoExtremo + nGar * gCfg.anchoModulo,
+    clave: girado ? gCfg.extremoIzq : gCfg.extremoDer,
+    x: origenX(xIni + anchoFila - gCfg.anchoExtremo, gCfg.anchoExtremo),
     z: gCfg.z,
     rotY: gCfg.rotY,
     cajaFallback: gCfg.cajaExtremo as Caja3D,
@@ -309,21 +321,22 @@ export function construirPlanoRecinto(
   }
 
   // 5. Mobiliario repetitivo (bancos, farolas, maceteros, banderolas, carros, torres, terrazas, cámaras) -> se instancian automáticamente
-  const xCentroPrimerGaraje = xIni + gCfg.anchoExtremo + gCfg.anchoModulo / 2;
   for (const grupoMob of paddockJson.mobiliario) {
     grupoMob.instancias.forEach((inst, i) => {
       const eqBand = grupoMob.clave === "exterior/banderola" ? ordenados[i % ordenados.length] : null;
-      const eqCarro =
-        grupoMob.clave === "muebles/carro_neumaticos"
-          ? ordenGarajes[Math.min(nGar - 1, Math.max(0, Math.round((inst.x - xCentroPrimerGaraje) / gCfg.anchoModulo)))]
-          : null;
+      // R1: carros y torres de neumáticos van delante del portón de cada garaje (en el pit lane si están girados)
+      const deBox = grupoMob.clave === "muebles/carro_neumaticos" || grupoMob.clave === "muebles/torre_neumaticos";
+      if (deBox && i >= nGar) return;
+      const eqCarro = grupoMob.clave === "muebles/carro_neumaticos" ? ordenGarajes[i] : null;
       const eq = eqBand ?? eqCarro;
+      const x = deBox ? centrosGaraje[i] + (grupoMob.clave === "muebles/carro_neumaticos" ? 3.7 : -3.7) : inst.x;
+      const z = deBox ? gCfg.z + frenteZ * (gCfg.cajaModulo[1][2] + 1.4) : inst.z;
       colocaciones.push({
         id: `${grupoMob.clave.replace("/", "_")}_${i}`,
         clave: grupoMob.clave,
-        x: inst.x,
-        z: inst.z,
-        rotY: inst.rotY,
+        x,
+        z,
+        rotY: deBox ? inst.rotY + gCfg.rotY : inst.rotY,
         color: eq?.color,
         color2: eq?.color2,
         cajaFallback: grupoMob.caja as Caja3D,
@@ -895,23 +908,9 @@ export async function montarRecinto3D(
     return { grupo, puertas: plano.puertas, stats, fijarSombras: () => {}, dispose: () => {} };
   }
 
-  // Encadenar la fila de garajes respetando el ancla SIG del contrato
+  // R1: las posiciones del plano ya cuadran los anchos de las piezas y los pasillos entre garajes
   const posAjustadas = new Map<string, { x: number; z: number }>();
-  let xSig: number | null = null;
-  for (const item of plano.colocaciones) {
-    const p = plantillas.get(item.clave);
-    if (item.clave === paddockJson.garajes.extremoIzq) {
-      posAjustadas.set(item.id, { x: item.x, z: item.z });
-      const sig = p ? ancla(p.plantilla, "SIG") : null;
-      xSig = item.x + (sig ? sig.position.x : paddockJson.garajes.anchoExtremo);
-    } else if ((item.clave === paddockJson.garajes.modulo || item.clave === paddockJson.garajes.extremoDer) && xSig !== null) {
-      posAjustadas.set(item.id, { x: xSig, z: item.z });
-      const sig = p ? ancla(p.plantilla, "SIG") : null;
-      xSig = sig ? xSig + sig.position.x : null;
-    } else {
-      posAjustadas.set(item.id, { x: item.x, z: item.z });
-    }
-  }
+  for (const item of plano.colocaciones) posAjustadas.set(item.id, { x: item.x, z: item.z });
 
   // Agrupar colocaciones por clave para instanciar automáticamente todo lo que se repita ≥ 2 veces
   const porClave = new Map<string, ColocacionMundo[]>();
@@ -985,6 +984,17 @@ export async function montarRecinto3D(
         }
         if (item.equipoNombre) {
           rotulosGaraje.push({ x: pos.x, z: pos.z, rotY: item.rotY, nombre: item.equipoNombre, color: item.color ?? "#8a909b", color2: item.color2, esJugador: item.esJugador });
+          // R1: el mismo cartel en la trasera (la fachada que da al paddock): la pieza girada 180° sobre su centro
+          const ancho = paddockJson.garajes.anchoModulo;
+          rotulosGaraje.push({
+            x: pos.x + Math.cos(item.rotY) * ancho,
+            z: pos.z - Math.sin(item.rotY) * ancho,
+            rotY: item.rotY + Math.PI,
+            nombre: item.equipoNombre,
+            color: item.color ?? "#8a909b",
+            color2: item.color2,
+            esJugador: item.esJugador,
+          });
         }
         for (const cName of ["COCHE_1", "COCHE_2"]) {
           const anc = ancla(plantilla.plantilla, cName);

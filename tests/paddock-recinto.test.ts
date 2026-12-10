@@ -101,7 +101,9 @@ describe("Bloque 3 · Recinto del paddock, instancing y puertas a las salas", ()
           largo += Math.hypot(q.x - prev.x, q.z - prev.z);
           prev = q;
         }
-        assert.ok(largo <= 45, `'${sala}' queda a ${largo.toFixed(1)} m de la plaza con ${jugador} (máximo 45)`);
+        // R1: al garaje se entra por el pit lane, cruzando el pasillo que hay junto a él (algo más lejos)
+        const maximo = sala === "garaje" ? 55 : 45;
+        assert.ok(largo <= maximo, `'${sala}' queda a ${largo.toFixed(1)} m de la plaza con ${jugador} (máximo ${maximo})`);
       }
       // Tu hospitality es la del hueco central y tu camión está a su lado
       const hosp = plano.colocaciones.find((c) => c.esJugador && c.sala === "hospitality");

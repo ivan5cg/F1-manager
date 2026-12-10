@@ -4,7 +4,7 @@
   "avatarInicio": [0, -11],
   "zonas": [
     { "id": "pit_lane", "nombre": "Calle de boxes", "caja": [-125, -60, 125, -45] },
-    { "id": "garajes", "nombre": "Edificio de garajes", "caja": [-64, -45, 64, -24] },
+    { "id": "garajes", "nombre": "Edificio de garajes", "caja": [-75, -45, 75, -24] },
     { "id": "paseo", "nombre": "Paseo del paddock", "caja": [-108, -24, 108, 2] },
     { "id": "plaza", "nombre": "Plaza central", "caja": [-26, -18, 26, 0] },
     { "id": "hospitalities", "nombre": "Hospitalities", "caja": [-114, 2, 114, 16] },
@@ -13,7 +13,8 @@
   ],
   "garajes": {
     "z": -35,
-    "rotY": 0,
+    "rotY": 3.141593,
+    "pasillo": 3,
     "extremoIzq": "exterior/garaje_extremo_izq",
     "modulo": "exterior/garaje_modulo",
     "extremoDer": "exterior/garaje_extremo_der",

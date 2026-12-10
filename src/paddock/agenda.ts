@@ -138,6 +138,8 @@ export interface MapaZonasPaddock {
   camiones: Punto2D[];
   puntosCharla: Punto2D[];
   refugiosLluvia: Punto2D[];
+  /** R1: hacia dónde abren los portones de los garajes (+1 al sur, −1 al norte, al pit lane). */
+  frenteGarajes: number;
 }
 
 export function extraerZonas(plano: PlanoRecinto): MapaZonasPaddock {
@@ -146,11 +148,13 @@ export function extraerZonas(plano: PlanoRecinto): MapaZonasPaddock {
   const camiones: Punto2D[] = [];
   const refugiosLluvia: Punto2D[] = [];
 
+  let frenteGarajes = 1;
   for (const p of plano.puertas) {
     if (p.id.startsWith("garaje_")) {
       const eqId = p.id.slice("garaje_".length);
+      frenteGarajes = Math.sign(p.umbral.z - p.pos.z) || 1;
       garajePorEquipo.set(eqId, { x: p.umbral.x, z: p.umbral.z });
-      refugiosLluvia.push({ x: p.umbral.x, z: p.umbral.z - 0.8 });
+      refugiosLluvia.push({ x: p.umbral.x, z: p.umbral.z - frenteGarajes * 0.8 });
     }
   }
 
@@ -199,6 +203,7 @@ export function extraerZonas(plano: PlanoRecinto): MapaZonasPaddock {
     camiones: camiones.length ? camiones : [{ x: -32, z: 25 }, { x: 32, z: 25 }],
     puntosCharla: plano.puntosCharla.length ? plano.puntosCharla : [plaza],
     refugiosLluvia,
+    frenteGarajes,
   };
 }
 
@@ -426,12 +431,12 @@ export class PlanificadorAgenda {
           estado: "hablar_con",
           pos: {
             x: Math.round((garajeGanador.x + Math.cos(ang) * rad) * 100) / 100,
-            z: Math.round((garajeGanador.z + 2.5 + Math.sin(ang) * rad) * 100) / 100,
+            z: Math.round((garajeGanador.z + this.zonas.frenteGarajes * 2.5 + Math.sin(ang) * rad) * 100) / 100,
           },
           animacion: rol === "periodista" ? "hablar" : "interactuar",
           duracion: 8 + rng.next() * 5,
           zona: "prensa_ganador",
-          mirarA: { x: garajeGanador.x, z: garajeGanador.z + 2.5 },
+          mirarA: { x: garajeGanador.x, z: garajeGanador.z + this.zonas.frenteGarajes * 2.5 },
           llevaParaguas: false,
         };
       }
@@ -518,7 +523,7 @@ export class PlanificadorAgenda {
           const ang = rng.next() * Math.PI;
           return {
             estado: "quedarse",
-            pos: { x: Math.round((garajeJugador.x + Math.cos(ang) * 3.2) * 100) / 100, z: Math.round((garajeJugador.z + 2.2 + Math.sin(ang) * 1.6) * 100) / 100 },
+            pos: { x: Math.round((garajeJugador.x + Math.cos(ang) * 3.2) * 100) / 100, z: Math.round((garajeJugador.z + this.zonas.frenteGarajes * (2.2 + Math.sin(ang) * 1.6)) * 100) / 100 },
             animacion: rol === "periodista" ? "hablar" : "interactuar",
             duracion: 6 + rng.next() * 6,
             zona: "prensa_garaje_jugador",
@@ -561,7 +566,7 @@ export class PlanificadorAgenda {
         if (fotoGaraje) {
           return {
             estado: "quedarse",
-            pos: jitter({ x: fotoGaraje.x, z: fotoGaraje.z + 3 }, 2.2, rng),
+            pos: jitter({ x: fotoGaraje.x, z: fotoGaraje.z + this.zonas.frenteGarajes * 3 }, 2.2, rng),
             animacion: "interactuar",
             duracion: 5 + rng.next() * 5,
             zona: "fotos_garaje",

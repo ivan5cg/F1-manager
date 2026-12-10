@@ -548,7 +548,7 @@ export function crearMarcasVialesPaddock(): { grupo: THREE.Group; dispose: () =>
     [0, -2.4, 214, 0.22], // franja junto a las tarimas de hospitalities/prensa
   ];
   const blancas: [number, number, number, number][] = [
-    [0, -48, 240, 0.28], // línea del pit lane al norte
+    [0, -52, 240, 0.28], // R1: línea entre el carril de trabajo (delante de los boxes) y el carril rápido
   ];
 
   // Línea discontinua central del pasillo

@@ -50,6 +50,15 @@ Hecho: móvil, café, tableta o carpeta en la mano según el rol (`objetoEnMano`
 - **P1**: aceleración y frenada, giro limitado (curvas en vez de quiebros), esquinas recortadas, esquiva anticipada por la derecha y paso de la animación según la velocidad real.
 - **P2**: `partida.ts` (mundial, última carrera, moral y tono: euforia, bien, normal, mal o crisis), pantallas de crono con el mundial y el último ganador, prensa de guardia en tu garaje si eres noticia y aficionados en el garaje del líder. Prueba: `?paddock=prueba&partida=euforia&equipo=alpine`.
 
+## R1 · Garajes de cara al pit lane (hecho, 10-12-2026)
+
+A petición del usuario, para que sea realista: los portones de los garajes dan al pit lane (rotY = π en
+`data/paddock.json`) y la trasera, con cristaleras, puerta y cartel del equipo, al paddock. Entre dos equipos queda un
+pasillo de 3 m con un cartel «PIT LANE ↑» para cruzar. A tu garaje se entra por el pit lane. Carros y torres de
+neumáticos, maletas, cables y conos van delante de cada portón; la línea del pit lane separa el carril de trabajo del
+rápido; la prensa y los aficionados se colocan delante del portón. Esto deja preparado el bloque de los mecánicos
+empujando el coche por el pit lane.
+
 ## Orden
 
 P1 → P2 → P3 → P4 → P5. Medir en el móvil tras cada bloque (calidad 2, 40 personas).
