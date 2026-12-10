@@ -77,6 +77,9 @@ import { crearSonidoPaddock, type ControlSonidoPaddock } from "./sonido";
 import { crearPostPaddock } from "./post3d";
 import { crearTexturasSuelo } from "./suelo3d";
 import { montarDetalles } from "./detalles3d";
+import { crearComentarios } from "./comentarios";
+import { fraseAlPasar } from "./frases";
+import { rngDe } from "./calle";
 
 /** 0: básica · 1: sombras · 2: + resplandor y gradación de color · 3: + oclusión ambiental (V1). */
 export type CalidadPaddock = 0 | 1 | 2 | 3;
@@ -131,6 +134,8 @@ export interface OpcionesEscena {
   /** J2: sensibilidad al arrastrar para mirar (1 = normal). */
   sensibilidad?: number;
   ordenConstructores?: string[];
+  /** P2: resumen de la partida (mundial, última carrera, moral, tono). */
+  partida?: import("./partida").ContextoPartida;
   calidadInicial?: CalidadPaddock;
   cantidadInicial?: number;
   circuitoId?: string;
@@ -727,10 +732,20 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
       horaMin: horaMinActual,
       lluvia: tiempoActual.lluviaIntensidad,
       vientoKmh: tiempoActual.vientoKmh,
-      constructores: opts.ordenConstructores
-        ?.map((id) => porId.get(id))
-        .filter((e) => !!e)
-        .map((e) => ({ nombre: e.nombre, color: e.color })),
+      constructores: opts.partida?.rondas
+        ? opts.partida.constructores.map((e) => ({ nombre: e.nombre, color: e.color, puntos: e.puntos }))
+        : opts.ordenConstructores
+          ?.map((id) => porId.get(id))
+          .filter((e) => !!e)
+          .map((e) => ({ nombre: e.nombre, color: e.color })),
+      pilotos: opts.partida?.rondas
+        ? opts.partida.pilotos.slice(0, 5).map((p) => ({ nombre: p.nombre, color: porId.get(p.equipoId)?.color ?? "#8a909b", puntos: p.puntos }))
+        : undefined,
+      ultimoGanador: opts.partida?.ultimaCarrera
+        ? { nombre: opts.partida.ultimaCarrera.ganador, color: porId.get(opts.partida.ultimaCarrera.ganadorEquipoId)?.color ?? "#ffffff" }
+        : undefined,
+      equipoJugador: miEquipo.nombre,
+      posicionPropia: opts.partida?.posicionPropia,
     });
     montado.fijarSombras(calidad > 0);
     entorno.aplicarSobreRecinto(montado.grupo);
@@ -792,6 +807,19 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     sombras: calidad > 0,
   });
   if (detalles) scene.add(detalles.grupo);
+
+  // P3: lo que dice la gente al pasar a tu lado (según su rol, su equipo y cómo va la partida)
+  const comentarios = crearComentarios(contenedor);
+  const rngFrases = rngDe(semillaEscena * 97 + 13);
+  const nombrePorEquipo = new Map(equipos.map((e) => [e.id, e.nombre]));
+  const estadoFrases = {
+    tono: opts.partida?.tono ?? "normal",
+    tuEquipo: miEquipo.nombre,
+    lider: opts.partida?.pilotos[0]?.nombre,
+    ganador: opts.partida?.ultimaCarrera?.ganador,
+    moral: opts.partida?.moral.length ? opts.partida.moral.reduce((s, m) => s + m.moral, 0) / opts.partida.moral.length : undefined,
+  } as const;
+  const pantallaPaddock = contenedor.closest(".pdk-screen");
   let jefeJugadorActual: JefeResuelto = jefeDeEquipo(miEquipo.id, {
     equipoPropio: opts.equipoPropio,
     jefeOverride: opts.jefeJugador,
@@ -840,6 +868,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   );
   scene.add(personajes.raiz);
   personajes.fijarCantidad(cantidad);
+  if (import.meta.env.DEV) Object.assign((window as unknown as { __pdkEscena: object }).__pdkEscena, { personajes });
 
   // Joystick virtual + botón contextual de interacción para el modo a pie (estilo GTA)
   const joystickHost = contenedor.parentElement ?? contenedor;
@@ -871,6 +900,10 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
       lluvia,
       equipoGanador,
       plano,
+      // P2: la prensa y la afición van donde hay noticia (tu garaje según cómo llegas, el líder del mundial)
+      equipoJugador: miEquipo.id,
+      tono: opts.partida?.tono,
+      liderEquipoId: opts.partida?.liderEquipoId,
     });
     personajes.fijarAgenda(agenda);
   };
@@ -1504,6 +1537,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     recinto?.dispose();
     calle.dispose();
     detalles?.dispose();
+    comentarios.dispose();
     lonas?.dispose();
     pantallas?.dispose();
     personajes.dispose();
@@ -1702,6 +1736,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
           btn.style.transform = `translate3d(${sxClamped.toFixed(1)}px, ${syClamped.toFixed(1)}px, 0) translate(-50%, -100%)`;
         }
       }
+      comentarios.actualizar(now / 1000, camera, personajes.avatar.pos, 0, [], false);
     } else {
       // Centrar el volumen de sombras cerca del jugador/encuentro con texel-snapping para evitar shadow shimmering
       const focoSombras = camEncuentro
@@ -1722,6 +1757,28 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
       personajes.actualizar(dt, camera, frustum, modoMuestra);
       if (!reducedMotion()) recinto?.actualizar?.(now / 1000);
       detalles?.actualizar(now / 1000, dt, personajes.posicionesActivas(), tiempoActual.vientoKmh, !reducedMotion());
+      {
+        const av = personajes.avatar;
+        const dialogo = !!pantallaPaddock?.querySelector(".pdk-dlg-wrap:not([hidden])");
+        const cerca = modoAPie && !dialogo
+          ? personajes.cercanosPara(av.pos, 5).map((c) => ({
+            id: c.id,
+            pos: c.pos,
+            alto: c.alto,
+            frase: () => fraseAlPasar(
+              {
+                rol: c.rol,
+                propio: c.equipoId === miEquipo.id,
+                rival: !!c.equipoId && c.equipoId === opts.partida?.rivalEquipoId,
+                equipo: c.equipoId ? nombrePorEquipo.get(c.equipoId) : undefined,
+              },
+              estadoFrases,
+              rngFrases,
+            ),
+          }))
+          : [];
+        comentarios.actualizar(now / 1000, camera, av.pos, av.yaw, cerca, modoAPie && !dialogo);
+      }
       interaccion?.actualizar(camera, personajes.avatar.pos, contenedor.clientWidth, contenedor.clientHeight);
     }
 

@@ -458,6 +458,24 @@ void claimTab().then(initStore).then(() => {
         lluviaIntensidad: Number.isFinite(lluviaInt) ? lluviaInt : 0,
         calidadInicial: cal,
         mostrarBench: params.get("bench") === "1",
+        // ?partida=euforia|bien|normal|mal|crisis: temporada de prueba (P2) con tu equipo 3.º de constructores
+        partida: (() => {
+          const tono = params.get("partida");
+          if (!tono) return undefined;
+          const mejor = tono === "euforia" ? 1 : tono === "bien" ? 3 : tono === "normal" ? 7 : null;
+          const orden = [...TEAMS].sort((a, b) => (a.id === equipoPrueba ? 2 : 0) - (b.id === equipoPrueba ? 2 : 0));
+          return {
+            rondas: 6,
+            pilotos: DRIVERS.slice(0, 5).map((d, i) => ({ nombre: d.d.nombre, equipoId: d.team.id, puntos: 120 - i * 17 })),
+            constructores: orden.map((t, i) => ({ equipoId: t.id, nombre: t.nombre, color: t.color, puntos: 210 - i * 19 })),
+            posicionPropia: orden.findIndex((t) => t.id === equipoPrueba) + 1,
+            ultimaCarrera: { gp: gpCorto, ganador: DRIVERS[0].d.nombre, ganadorEquipoId: DRIVERS[0].team.id, mejorPropio: mejor },
+            moral: [{ nombre: "Piloto", moral: tono === "crisis" ? 20 : 65 }],
+            tono: tono as "euforia" | "bien" | "normal" | "mal" | "crisis",
+            liderEquipoId: orden[0].id,
+            rivalEquipoId: orden[1].id,
+          };
+        })(),
         onVolver: () => {
           history.replaceState(null, "", location.pathname);
           enter();

@@ -40,6 +40,8 @@ export interface OpcionesPruebaPaddock {
   muestraJefesInicial?: boolean;
   interiorInicial?: import("./interiores").InteriorId;
   ordenConstructores?: string[];
+  /** P2: resumen de la partida (mundial, última carrera, moral, tono). */
+  partida?: import("./partida").ContextoPartida;
   titulo?: string;
   circuitoId?: string;
   circuitoNombre?: string;
@@ -675,6 +677,7 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
     vistaInicial: opts.vistaInicial,
     sensibilidad: opts.sensibilidad,
     ordenConstructores: opts.ordenConstructores,
+    partida: opts.partida,
     calidadInicial,
     cantidadInicial: opts.cantidadInicial ?? (calidadInicial === 0 ? 12 : calidadInicial === 1 ? 25 : 40),
     circuitoId: opts.circuitoId,

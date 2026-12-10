@@ -9,6 +9,7 @@ import { Rng } from "../sim/rng";
 import type { PlanoRecinto } from "./mundo";
 import type { Punto2D } from "./navegacion";
 import type { AnimacionPersonaje, RolPersonaje } from "./personajes";
+import { interesPrensa, type TonoPartida } from "./partida";
 
 export type MomentoFinDeSemana =
   | "jueves"
@@ -27,6 +28,11 @@ export interface ContextoAgenda {
   lluvia: boolean;
   equipoGanador?: string;
   plano: PlanoRecinto;
+  /** P2: tu equipo y cómo llega (la prensa acude a tu garaje si hay noticia, buena o mala). */
+  equipoJugador?: string;
+  tono?: TonoPartida;
+  /** P2: equipo líder del mundial (más aficionados en su garaje). */
+  liderEquipoId?: string;
 }
 
 export interface DestinoAgenda {
@@ -236,6 +242,18 @@ export class PlanificadorAgenda {
    * equipo y el momento actual del fin de semana.
    */
   siguienteDestino(npcId: number, rol: RolPersonaje, equipoId?: string): DestinoAgenda {
+    const d = this.destinoBase(npcId, rol, equipoId);
+    // P3: el ánimo de tu equipo se nota. Si llegáis eufóricos, celebran a veces al llegar a su sitio; en crisis, apenas charlan.
+    const propio = !!equipoId && equipoId === this.ctx.equipoJugador && (rol === "mecanico" || rol === "ingeniero" || rol === "piloto");
+    if (propio && d.estado !== "ocupado") {
+      const h = hashStr(`${npcId}|${this.pasoPorNpc.get(npcId) ?? 0}|animo`) % 100;
+      if (this.ctx.tono === "euforia" && h < 35) return { ...d, animacion: "celebrar", duracion: Math.min(d.duracion, 4) };
+      if (this.ctx.tono === "crisis" && d.animacion === "hablar") return { ...d, animacion: "parado" };
+    }
+    return d;
+  }
+
+  private destinoBase(npcId: number, rol: RolPersonaje, equipoId?: string): DestinoAgenda {
     const paso = (this.pasoPorNpc.get(npcId) ?? 0) + 1;
     this.pasoPorNpc.set(npcId, paso);
     const rng = new Rng(
@@ -383,6 +401,20 @@ export class PlanificadorAgenda {
       }
       case "periodista":
       case "fotografo": {
+        // P2: si tu equipo es noticia, parte de la prensa hace guardia delante de tu garaje
+        const garajeJugador = this.ctx.equipoJugador ? this.zonas.garajePorEquipo.get(this.ctx.equipoJugador) : undefined;
+        if (garajeJugador && this.ctx.tono && rng.next() < interesPrensa(this.ctx.tono)) {
+          const ang = rng.next() * Math.PI;
+          return {
+            estado: "quedarse",
+            pos: { x: Math.round((garajeJugador.x + Math.cos(ang) * 3.2) * 100) / 100, z: Math.round((garajeJugador.z + 2.2 + Math.sin(ang) * 1.6) * 100) / 100 },
+            animacion: rol === "periodista" ? "hablar" : "interactuar",
+            duracion: 6 + rng.next() * 6,
+            zona: "prensa_garaje_jugador",
+            mirarA: garajeJugador,
+            llevaParaguas: false,
+          };
+        }
         const dest =
           momento === "jueves"
             ? (rng.next() < 0.65 ? this.zonas.prensa : this.zonas.plaza)
@@ -409,6 +441,23 @@ export class PlanificadorAgenda {
         };
       }
       case "aficionado": {
+        // P2: el garaje del líder del mundial atrae aficionados; el tuyo también si llegas en racha
+        const garajeLider = this.ctx.liderEquipoId ? this.zonas.garajePorEquipo.get(this.ctx.liderEquipoId) : undefined;
+        const garajeJugador = this.ctx.equipoJugador ? this.zonas.garajePorEquipo.get(this.ctx.equipoJugador) : undefined;
+        const tiron = this.ctx.tono === "euforia" ? 0.45 : this.ctx.tono === "bien" ? 0.25 : 0;
+        const ir = (g: Punto2D | undefined, p: number) => !!g && rng.next() < p;
+        const fotoGaraje = ir(garajeJugador, tiron) ? garajeJugador : ir(garajeLider, 0.3) ? garajeLider : undefined;
+        if (fotoGaraje) {
+          return {
+            estado: "quedarse",
+            pos: jitter({ x: fotoGaraje.x, z: fotoGaraje.z + 3 }, 2.2, rng),
+            animacion: "interactuar",
+            duracion: 5 + rng.next() * 5,
+            zona: "fotos_garaje",
+            mirarA: fotoGaraje,
+            llevaParaguas: false,
+          };
+        }
         // Pasean por delante de los garajes (fotos al coche) y por la plaza; a veces al quiosco
         const t = rng.next();
         const dest = t < 0.55 ? this.zonas.paseoGarajes[(npcId + paso) % this.zonas.paseoGarajes.length] : t < 0.85 ? this.zonas.plaza : this.zonas.quiosco;

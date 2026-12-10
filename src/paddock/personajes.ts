@@ -15,6 +15,7 @@ import {
   buscarCamino,
   esTransitable,
   esquivarVecinos,
+  tieneLineaLibre,
   puntoAleatorioTransitable,
 } from "./navegacion";
 import type { EstadoRutina, PlanificadorAgenda } from "./agenda";
@@ -176,6 +177,8 @@ export interface PersonajeInstancia {
   charlando?: boolean;
   /** Aspecto de figurante que tenía antes de «ser» un piloto o jefe concreto en un encuentro (se restaura al soltarlo). */
   opcionesBase?: OpcionesPersonaje;
+  /** P1: velocidad real en este momento (acelera y frena hacia `velocidad`). */
+  velActual?: number;
 }
 
 
@@ -1168,7 +1171,11 @@ export class GestorPersonajes {
   reproducirAnimacion(p: PersonajeInstancia, anim: AnimacionPersonaje, escalaTiempo = 1) {
     const next = p.acciones[anim] ?? p.acciones.parado;
     if (!next) return;
-    if (p.estado === anim && next.isRunning()) return;
+    if (p.estado === anim && next.isRunning()) {
+      // P1: el paso de la animación sigue a la velocidad real (sin patinar al acelerar o frenar)
+      if (Math.abs(next.getEffectiveTimeScale() - escalaTiempo) > 0.02) next.setEffectiveTimeScale(escalaTiempo);
+      return;
+    }
     const prev = p.acciones[p.estado];
     next.reset().setEffectiveTimeScale(escalaTiempo).setEffectiveWeight(1).play();
     if (prev && prev !== next) prev.crossFadeTo(next, reducedMotion() ? 0 : 0.2, false);
@@ -1637,7 +1644,8 @@ export class GestorPersonajes {
         : p.velocidad > 3.0 && p.acciones.trotar
           ? "trotar"
           : "andar";
-    const scale = clipAndar === "trotar" ? p.velocidad / 3.4 : p.velocidad / 1.8;
+    const v = p.velActual ?? p.velocidad;
+    const scale = Math.max(0.35, clipAndar === "trotar" ? v / 3.4 : v / 1.8);
     this.reproducirAnimacion(p, clipAndar, scale);
   }
 
@@ -1693,17 +1701,26 @@ export class GestorPersonajes {
           p.saludoRestante -= step;
           this.reproducirAnimacion(p, "hablar", 1);
         } else if (p.camino.length > 0) {
+          // P1: andar natural. Acelera y frena, gira con velocidad limitada (traza curvas en vez de quiebros),
+          // recorta las esquinas, frena antes de llegar y esquiva con antelación hacia su derecha.
+          // Esquina: cerca de un punto intermedio con vista libre al siguiente, se pasa ya al siguiente
+          while (
+            p.camino.length > 1 &&
+            Math.hypot(p.camino[0].x - p.pos.x, p.camino[0].z - p.pos.z) < 0.9 &&
+            tieneLineaLibre(this.rejilla, p.pos, p.camino[1])
+          ) p.camino.shift();
           const meta = p.camino[0];
+          const final = p.camino.length === 1;
           const dx = meta.x - p.pos.x;
           const dz = meta.z - p.pos.z;
           const dist = Math.hypot(dx, dz);
-          const paso = p.velocidad * step;
-
-          if (dist <= Math.max(0.18, paso)) {
+          let vAct = p.velActual ?? 0;
+          if (dist <= Math.max(final ? 0.12 : 0.3, vAct * step)) {
             p.pos.x = meta.x;
             p.pos.z = meta.z;
             p.camino.shift();
             if (p.camino.length === 0) {
+              p.velActual = 0;
               if (p.alLlegar) {
                 this.fijarEn(p, p.alLlegar);
                 p.alLlegar = undefined;
@@ -1718,15 +1735,59 @@ export class GestorPersonajes {
           } else {
             let vx = dx / dist;
             let vz = dz / dist;
-            const sep = esquivarVecinos(p.pos, posiciones, 0.95);
-            vx += sep.x * 0.65;
-            vz += sep.z * 0.65;
+            // Esquiva anticipada: si alguien viene de frente o está delante cerca, se abre hacia la derecha
+            const fx = Math.sin(p.yaw);
+            const fz = Math.cos(p.yaw);
+            let lateral = 0;
+            for (let k = 0; k < posiciones.length; k++) {
+              if (k === i) continue;
+              const o = posiciones[k];
+              const ox = o.x - p.pos.x;
+              const oz = o.z - p.pos.z;
+              const d2 = ox * ox + oz * oz;
+              if (d2 > 9 || d2 < 1e-4) continue;
+              const delante = ox * fx + oz * fz;
+              if (delante <= 0) continue;
+              const lado = ox * fz - oz * fx; // > 0: el otro está a la izquierda
+              if (Math.abs(lado) > 1.0) continue;
+              const peso = (1 - Math.sqrt(d2) / 3) * (1 - Math.abs(lado));
+              lateral += (lado >= 0 ? 1 : 0.6) * peso;
+            }
+            if (lateral > 0) {
+              // a su derecha: (-fz, fx) gira hacia la derecha del que camina (yaw medido desde +Z)
+              vx += -fz * lateral * 0.9;
+              vz += fx * lateral * 0.9;
+            }
+            const sep = esquivarVecinos(p.pos, posiciones, 0.8);
+            vx += sep.x * 0.45;
+            vz += sep.z * 0.45;
             const vlen = Math.hypot(vx, vz) || 1;
             vx /= vlen;
             vz /= vlen;
 
-            const nx = p.pos.x + vx * paso;
-            const nz = p.pos.z + vz * paso;
+            // Giro con velocidad limitada; en un giro cerrado frena (no camina de lado)
+            const targetYaw = Math.atan2(vx, vz);
+            let diff = targetYaw - p.yaw;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            const giroMax = (p.esJugador ? 9 : 4.2) * step;
+            p.yaw += Math.max(-giroMax, Math.min(giroMax, diff));
+            const alineado = Math.max(0.25, Math.cos(Math.min(Math.PI / 2, Math.abs(diff))));
+
+            // Acelera hasta su velocidad y frena en los últimos metros del camino
+            let vObjetivo = p.velocidad * alineado;
+            if (final) vObjetivo = Math.min(vObjetivo, Math.max(0.45, dist * 1.1));
+            const acel = p.esJugador ? 8 : 2.4;
+            vAct += Math.max(-acel * 1.6 * step, Math.min(acel * step, vObjetivo - vAct));
+            p.velActual = vAct;
+            const paso = vAct * step;
+
+            // Avanza hacia donde mira (mezclado con la dirección deseada para no salirse en las curvas)
+            const mx = Math.sin(p.yaw) * 0.7 + vx * 0.3;
+            const mz = Math.cos(p.yaw) * 0.7 + vz * 0.3;
+            const ml = Math.hypot(mx, mz) || 1;
+            const nx = p.pos.x + (mx / ml) * paso;
+            const nz = p.pos.z + (mz / ml) * paso;
             if (esTransitable(this.rejilla, nx, nz)) {
               p.pos.x = nx;
               p.pos.z = nz;
@@ -1734,12 +1795,6 @@ export class GestorPersonajes {
               p.pos.x += (dx / dist) * paso;
               p.pos.z += (dz / dist) * paso;
             }
-
-            const targetYaw = Math.atan2(vx, vz);
-            let diff = targetYaw - p.yaw;
-            while (diff > Math.PI) diff -= Math.PI * 2;
-            while (diff < -Math.PI) diff += Math.PI * 2;
-            p.yaw += diff * Math.min(1, step * 11);
             this.fijarEstadoMovimiento(p, true);
           }
         } else if (!p.esJugador) {
@@ -1808,6 +1863,21 @@ export class GestorPersonajes {
 
   estadisticas(): EstadisticasPersonajes {
     return this.stats;
+  }
+
+  /** P3: personas activas a menos de `radio` m de `pos` que pueden decir algo al pasar (ni el avatar ni quien ya habla). */
+  cercanosPara(pos: Punto2D, radio: number): { id: number; pos: Punto2D; alto: number; rol: RolPersonaje; equipoId?: string }[] {
+    const out = [];
+    const r2 = radio * radio;
+    for (let i = 1; i < this.activos; i++) {
+      const p = this.todos[i];
+      if (p.charlando || p.persigue || !p.grupo.visible) continue;
+      const dx = p.pos.x - pos.x;
+      const dz = p.pos.z - pos.z;
+      if (dx * dx + dz * dz > r2) continue;
+      out.push({ id: p.id, pos: p.pos, alto: (p.posY ?? 0) + 1.85 * p.grupo.scale.y, rol: p.opciones.rol ?? p.rol, equipoId: p.equipoId });
+    }
+    return out;
   }
 
   /** Posiciones de todas las personas activas, el avatar incluido (D3: los carritos frenan ante cualquiera). */
