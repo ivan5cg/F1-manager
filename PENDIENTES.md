@@ -21,12 +21,6 @@ La gama de 2027 está hecha con suposiciones, a falta de la homologación. Cuand
 - [ ] **Intermedio cálido**: sus valores (óptima, desgaste, agarre con mucha agua) y qué circuitos lo llevan (hoy, donde la máxima media llega a 28 °C).
 - [ ] **Recalibrar `DESGASTE_2027`** con las paradas y las tandas reales de 2027 (hoy, objetivo de diseño: ~1,85 paradas). Con ellas, volver a poner en `scripts/realismo.ts` un rango de paradas medido.
 
-## Paddock · personajes nuevos con ropa (`PLAN-PERSONAJES.md`)
-
-P1 a P6 hechos: el paddock usa ya los personajes vestidos de los paquetes modulares de Quaternius (CC0).
-Pilotos y jefes reconocibles (8-12-2026): cada piloto tiene su ficha en `data/pilotos-aspecto.json` (`src/paddock/pilotos.ts`), siempre hombre y con el mono y la gorra de su equipo; los encuentros, el mercado, la presentación y la gala los sacan con su cara.
-- [ ] **Medir en el móvil** (q0, q1 y q2 con 40 personas), mirar la gala y el mercado, y decidir si hacen falta los retoques del plan (dedos, cabeza más redonda, LOD).
-
 ## Paddock · jugabilidad (`docs/archivo/PLAN-PADDOCK-JUGABILIDAD.md`, plan terminado)
 
 J1 a J7 hechos (encuentros que te abordan, primera persona, viaje rápido, paddock compacto, charlas y espionaje, mercado e invitados VIP).
@@ -39,6 +33,7 @@ J1 a J7 hechos (encuentros que te abordan, primera persona, viaje rápido, paddo
 
 ## Ya cerrado
 
+- Paddock · personajes nuevos con ropa (`docs/archivo/PLAN-PERSONAJES.md`): P1 a P6 hechos y medido en el móvil (q0, q1 y q2 con 40 personas) el 10-12-2026, todo bien.
 - Auditoría 3D de 24 circuitos (`docs/archivo/PLAN-AUDITORIA-3D.md`): marcada como hecha.
 - 3D · Blender, bloque 2: el centro de medios y el motorhome del equipo del centro (zona de la FIA al final del paddock, ver `docs/archivo/PLAN-BLENDER.md`).
 - Mejoras de carrera (`docs/archivo/PLAN-MEJORAS.md`, Bloque 6, «Lo que mejoraría después»): las ocho estaban hechas con el Bloque 7.
