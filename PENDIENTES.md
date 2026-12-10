@@ -26,6 +26,13 @@ La gama de 2027 está hecha con suposiciones, a falta de la homologación. Cuand
 J1 a J7 hechos (encuentros que te abordan, primera persona, viaje rápido, paddock compacto, charlas y espionaje, mercado e invitados VIP).
 - [ ] **Ajustes tras probarlo en el móvil**: distancias y tiempos de los abordajes, sensibilidad al mirar y, si marea, el giro a saltos de 30° (no hecho).
 
+## Paddock · revisión (`PLAN-PADDOCK-REVISION.md`)
+
+M1 a M7 hechos el 10-12-2026.
+- [ ] **Medir en el móvil** (M8): q0, q1 y q2 con 40 personas tras los cambios (en Chromium por software, Silverstone q2: 270 draws).
+- [ ] **Prensa y aficionados** en la calle (resto de M1).
+- [ ] **Estilo plano** en `fueraTemporada.ts`, gala y mercado (resto de M9).
+
 ## Opcional (no bloquea nada)
 
 - [ ] **Paddock · bloque 10** (`docs/archivo/PLAN-PADDOCK-3D.md`, 💤 Más adelante): la fábrica entre carreras. Sin diseñar: antes hay que decidir qué es y qué se hace allí.

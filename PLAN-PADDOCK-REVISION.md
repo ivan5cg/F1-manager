@@ -17,81 +17,22 @@ URLs de prueba útiles:
 
 Ficheros principales: `src/paddock/escena.ts` (escena), `entorno.ts` (suelo, vegetación, cielo, líneas), `mundo.ts` (garajes y edificios), `personajes.ts` y `atuendos.ts` (gente), `interiores.ts`, `prueba.ts` (diálogos y banco de pruebas), `paddock.css` (interfaz).
 
-Orden recomendado: M1 → M2 → M3 son lo que más sube la sensación de «paddock real». El resto, por valor decreciente.
+Quedan: medir en móvil (M8), la gente de prensa y aficionados (M1) y el estilo plano del resto de paneles (M9).
 
 ---
 
-## M1 · La calle del paddock está vacía
+## Hecho (10-12-2026, rama `claude/lucid-davinci-dv8d52`)
 
-**Problema.** Los interiores están llenos de detalle y la calle es un asfalto plano con pocos props y poca gente (10-12 personas visibles de 25-40).
+- **M1 · Calle del paddock**: `calle.ts` (plan determinista) y `calle3d.ts` (un `InstancedMesh` por tipo): maletas con el color del equipo, carros, cables, conos, scooters, palets, vallas y ~90 marcas de suelo (goma, manchas, parches). Las puertas de los garajes quedan libres y el A* sigue llegando a todas (`tests/paddock-calle.test.ts`). Densidad de marcas ligada a la calidad.
+- **M2 · Identidad por circuito**: `fondo.ts` y `fondo3d.ts`. Skyline con ventanas que se encienden de noche, puerto y yates en Mónaco, mar en Yeda, casinos en Las Vegas, montes, y lonas «GP de … · 2026» en los muros del recinto (`tests/paddock-fondo.test.ts`).
+- **M3 · Garajes ajenos**: `garajes3d.ts`, un monoplaza instanciado por plaza y 1-2 mecánicos con dos posturas y balanceo desfasado (5 draws en total). Rótulos más grandes con contorno; el del jugador, con fondo del color del equipo y marco blanco.
+- **M4 · Gente**: polos y camisas de jefe con más tonos, altura y complexión variables por figurante y un rombo flotante sobre pilotos y jefes visible de lejos.
+- **M5 · Luz**: sombra más suave y algo más de luz ambiente de día, pantallas de crono con GP, hora, próxima sesión, pista y orden de constructores, y sombras de contacto bajo objetos de la calle y monoplazas.
+- **M6 · Panel de FPS**: solo con el botón FPS o `?bench=1`; el botón «Roles» pasa al panel; barra superior compacta a 412 px; el panel se oculta con un diálogo abierto.
+- **M7 · Cámara en los encuentros**: encuadre de los dos interlocutores según el aspecto de pantalla y proyección desplazada (`setViewOffset`) para dejar libre la zona del panel; en horizontal el panel va a la derecha.
+- **M8 (parte)**: fusión de las submallas de color liso de cada pieza instanciada (`mundo.ts`, `fusionarSubmallas`). Silverstone q2 a 1280×720: de 279 a 247 draws; con M1-M5, 270. Medidor: `node scripts/paddock/draws.cjs "<url>" ancho alto puerto`.
 
-**Qué hacer.**
-- Añadir props de pit lane con `InstancedMesh`: carros de neumáticos, cables y mangueras en el suelo, cajas de herramientas, conos, vallas, carros de equipo.
-- Vehículos de servicio (carritos eléctricos, scooters) parados o con rutas cortas.
-- Prensa y TV con cámaras al hombro, fotógrafos, aficionados con acreditación al fondo.
-- Detalle en el suelo: marcas de goma, manchas de aceite, charcos (con lluvia), parches de asfalto.
-- Densidad ligada a `calidad` (q0/q1/q2) para no pasarse en móvil.
-
-**Hecho cuando.** Una captura aérea del pit lane tiene, a ojo, el mismo nivel de detalle que el garaje propio, y el coste en draw calls sube menos de 30 sobre el actual (~250-290).
-
-## M2 · El paddock no tiene identidad por circuito
-
-**Problema.** Silverstone, Mónaco, Singapur y Arabia Saudí muestran el mismo pit lane; solo cambian cielo y vegetación. En Singapur apenas asoma una noria en una esquina.
-
-**Qué hacer.**
-- Un fondo reconocible por circuito en `data/paddock.json` (o junto a los datos del circuito): puerto con yates en Mónaco, skyline en Singapur, rascacielos y palmeras en Yeda, campo abierto en Silverstone, etc.
-- Reutilizar las siluetas de `src/ui/landmarks.ts` si encajan; si no, bloques procedurales con paleta del circuito.
-- Banderas, patrocinadores y vallas con la marca del GP (texto del `CIRCUITS[id]`).
-
-**Hecho cuando.** Sin leer el título, se distingue Mónaco de Silverstone en una captura.
-
-## M3 · Los garajes de los otros equipos son cajas muertas
-
-**Problema.** Solo el garaje propio tiene coches y mecánicos. Los demás son huecos con cajas, y los rótulos de Cadillac y Haas casi no se leen.
-
-**Qué hacer.**
-- Un coche y 2-3 mecánicos en cada garaje ajeno, con LOD (instanciado o modelo simple lejos, el real cerca).
-- Rótulos legibles (contraste, tamaño, orden) y que el equipo del jugador destaque.
-- Animaciones de trabajo desfasadas para que no parezcan clones sincronizados.
-
-**Hecho cuando.** Mirando el pit lane de lejos, cada garaje parece ocupado y el del jugador sigue destacando.
-
-## M4 · La gente se parece demasiado
-
-**Problema.** En vista aérea predominan camisa blanca y pantalón negro; los pilotos y jefes no se distinguen a distancia.
-
-**Qué hacer.**
-- Más variedad de ropa y colores en `atuendos.ts` (no solo por oficio: tonos, gorras, chalecos de prensa, acreditaciones).
-- Marcador flotante discreto para pilotos y jefes (nombre o chapa con el color del equipo) visible a distancia.
-- Variar altura y complexión dentro de un rango pequeño.
-
-## M5 · Iluminación y sombras duras
-
-**Problema.** De día las sombras son muy negras y planas; los paneles de pantalla del paddock se ven como huecos negros.
-
-**Qué hacer.**
-- Suavizar sombra (bias, radio, intensidad) y subir la luz ambiental o el rebote del suelo.
-- Dar contenido a las pantallas de crono (textura canvas con la tabla de tiempos del momento) o una luz emisiva tenue.
-- Probar oclusión ambiental falsa (sombras de contacto bajo coches y props) en lugar de AO real.
-
-**Cuidado.** No perder rendimiento en q0/q1.
-
-## M6 · Panel de FPS y calidad
-
-**Problema.** El panel de depuración (FPS, MÍN, DRAWS, TRIS, calidad, carga, anim) ocupa una esquina entera, y con el diálogo abierto tapa la mitad de la barra superior en móvil.
-
-**Qué hacer.**
-- Plegado por defecto en producción; que solo aparezca con el botón FPS o con `?bench=1`.
-- En móvil, que no se solape con la barra superior (se vio el título del paddock cortado como «P…»).
-- Dejar la calidad (q0/q1/q2) como ajuste normal del juego y el resto como banco de pruebas.
-
-## M7 · Cámara en tercera persona durante los encuentros
-
-**Problema.** El personaje del jugador tapa media pantalla cuando se abre el diálogo, y la cámara queda muy pegada.
-
-**Qué hacer.**
-- Al abrir un diálogo, alejar y desplazar la cámara lateralmente para enmarcar a los dos interlocutores, con un travelling corto.
-- Reservar la mitad inferior de la pantalla para el panel (en móvil el panel ya ocupa ~45 %).
+**Queda de M1**: prensa con cámaras, fotógrafos y aficionados con acreditación (no añadidos).
 
 ## M8 · Rendimiento (pendiente de medir en móvil)
 
@@ -99,10 +40,9 @@ Ya anotado en `PENDIENTES.md` («Medir en el móvil»). Datos de esta revisión 
 
 **Qué hacer.**
 - Medir en un móvil real con q0, q1, q2 y 40 personas.
-- Instanciar los props repetidos (barriles, neumáticos, sillas, mesas) y fusionar geometría estática por zona.
+- Instanciar los props repetidos y fusionar geometría estática: hecho (ver arriba).
 - Revisar si las 240k de triángulos del garaje bajan con LOD de coches.
 
-Hacerlo **antes** de M1 y M3, que añaden carga, para tener el presupuesto claro.
 
 ## M9 · Interfaz de diálogos (ya hecho el 10-12-2026)
 
