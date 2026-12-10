@@ -5,6 +5,102 @@
 export type BiomeId = "alpino" | "bosque" | "tropical" | "seco" | "mediterraneo" | "dunas" | "desierto";
 export type RunoffMode = "grava" | "asfalto";
 export type UrbanStyle = "mediterraneo" | "bahia" | "neones" | "piedra";
+export type KerbStyle = "flat" | "sawtooth" | "high" | "none";
+export type BarrierType = "concrete" | "armco" | "tecpro" | "tyres";
+
+export interface TrackKerbZone {
+  /** Inicio y fin del piano en metros a lo largo de la vuelta (s). */
+  s0: number;
+  s1: number;
+  /** Lado de la pista: -1 izquierda, 0 ambos lados, +1 derecha (en sentido de marcha). */
+  side: -1 | 0 | 1;
+  /** Perfil del piano: plano ("flat"), dientes de sierra ("sawtooth"), alto ("high") o sin piano ("none"). */
+  style?: KerbStyle;
+  /** Anchura del piano en metros (por defecto ~1,35 en permanentes, ~0,90 en urbanos). */
+  width?: number;
+  /** Paleta propia de 2 o 3 colores para este tramo. */
+  colors?: readonly [number, number] | readonly [number, number, number];
+  /** Astroturf verde tras el piano (true = 1,4 m, o anchura explícita en metros, false = desactivado). */
+  astroturf?: boolean | number;
+  /** Longitud de cada bloque de color en metros (por defecto ~2,1 m). */
+  blockLen?: number;
+}
+
+export interface TrackSausageKerb {
+  /** Posición longitudinal s en metros donde va la salchicha/bolardo. */
+  s: number;
+  /** Lado respecto al eje de pista (-1 izquierda, +1 derecha en sentido de marcha). */
+  side: -1 | 1;
+  /** Desplazamiento desde el borde exterior del asfalto hacia fuera en metros (por defecto ~0,9 m). */
+  offset?: number;
+  /** Longitud longitudinal de la salchicha en metros (por defecto 3,6 m). */
+  length?: number;
+  /** Anchura transversal en metros (por defecto 0,48 m). */
+  width?: number;
+  /** Altura en metros (por defecto 0,09 m). */
+  height?: number;
+  /** Color de la salchicha (por defecto amarillo FIA o naranja). */
+  color?: number;
+  /** Añadir bolardo flexible FIA junto a la salchicha/vértice. */
+  bollard?: boolean;
+}
+
+export interface TrackGravelZone {
+  /** Inicio y fin de la trampa de grava en metros (s). */
+  s0: number;
+  s1: number;
+  /** Lado afectado (-1 izquierda, 0 ambos, +1 derecha; por defecto 0 = según escapatoria). */
+  side?: -1 | 0 | 1;
+  /** Distancia inicial en metros desde el borde de pista donde empieza la grava (deja asfalto pintado delante). */
+  startOffset?: number;
+  /** Color propio opcional de la grava en este tramo. */
+  color?: number;
+}
+
+export interface TrackGravelStrip {
+  /** Inicio y fin de la tira estrecha de grava FIA tras el piano (s). */
+  s0: number;
+  s1: number;
+  /** Lado afectado (-1 izquierda, 0 ambos, +1 derecha; por defecto 0). */
+  side?: -1 | 0 | 1;
+  /** Anchura de la tira en metros (por defecto 2,8 m). */
+  width?: number;
+}
+
+export interface TrackPaintZone {
+  /** Inicio y fin del tramo con asfalto pintado localizado (s). */
+  s0: number;
+  s1: number;
+  /** Lado afectado (-1 izquierda, 0 ambos, +1 derecha). */
+  side: -1 | 0 | 1;
+  /** Color principal y color de acento opcionales. */
+  color: number;
+  accent?: number;
+  /** Dibujo: 0 uniforme, 1 bandas paralelas, 2 franjas diagonales. */
+  pattern?: 0 | 1 | 2;
+}
+
+export interface TrackWallMargin {
+  /** Inicio y fin del ajuste de distancia al muro en metros (s). */
+  s0: number;
+  s1: number;
+  /** Lado afectado (-1 izquierda, 0 ambos, +1 derecha). */
+  side: -1 | 0 | 1;
+  /** Margen adicional en metros (positivo aleja el muro, negativo lo acerca sin invadir la pista/piano). */
+  margin: number;
+}
+
+export interface TrackBarrierZone {
+  /** Inicio y fin del tramo de barrera en metros (s). */
+  s0: number;
+  s1: number;
+  /** Lado afectado (-1 izquierda, 0 ambos, +1 derecha). */
+  side: -1 | 0 | 1;
+  /** Tipo de barrera 3D: hormigón, guardarraíl Armco, Tecpro o pilas de neumáticos. */
+  type: BarrierType;
+  /** Pareja de colores opcional para Tecpro o neumáticos. */
+  colors?: readonly [number, number];
+}
 
 export interface TrackRunoff {
   /** "grava" usa grava rastrillada clásica; "asfalto" usa escapatoria de asfalto pintado. */
@@ -124,14 +220,35 @@ export interface TrackVisualProfile {
   forestCorridors?: readonly (readonly [number, number])[];
   /** Curvas con peralte transversal visible (p. ej. Zandvoort y Madrid). */
   bankings?: readonly TrackBank[];
-  /** Tramos [s0, s1] en metros con trampa de grava real en circuitos cuya escapatoria base es asfalto pintado. */
-  gravelZones?: readonly (readonly [number, number])[];
-  /** Tramos [s0, s1] con tira estrecha de grava FIA (~2,5 m) pegada al piano exterior delante del asfalto pintado (p. ej. T9-T10 en Spielberg 2024-2026). */
-  gravelStrips?: readonly (readonly [number, number])[];
-  /** Zonas explícitas de escapatoria [s0, s1, lado (-1 izq, 0 ambos, +1 der), ancho m] para chicanas o zonas donde la curvatura suavizada se cancela (p. ej. T1-T2 Melbourne). */
+  /** Tramos [s0, s1] en metros con trampa de grava real (o TrackGravelZone con lado y startOffset). */
+  gravelZones?: readonly (readonly [number, number] | TrackGravelZone)[];
+  /** Tramos [s0, s1] con tira estrecha de grava FIA (~2,8 m) pegada al piano exterior delante del asfalto pintado. */
+  gravelStrips?: readonly (readonly [number, number] | TrackGravelStrip)[];
+  /** Zonas explícitas de asfalto pintado localizado (por lado y tramo). */
+  paintZones?: readonly TrackPaintZone[];
+  /** Zonas explícitas de escapatoria [s0, s1, lado (-1 izq, 0 ambos, +1 der), ancho m] para chicanas o urbanos. */
   runoffZones?: readonly (readonly [number, number, -1 | 0 | 1, number])[];
+  /** Anchura base del piano en metros (por defecto ~1,35 en permanentes, ~0,90 en urbanos). */
+  kerbWidth?: number;
+  /** Activa astroturf verde sintético tras los pianos exteriores en circuitos permanentes. */
+  kerbAstroturf?: boolean;
+  /** Definición explícita de pianos por tramo, lado, estilo y astroturf. */
+  kerbZones?: readonly TrackKerbZone[];
+  /** Salchichas 3D disuasorias y bolardos flexibles FIA en vértices o chicanes. */
+  sausageKerbs?: readonly TrackSausageKerb[];
+  /** Margen base del arcén en medias anchuras de pista (anula el cálculo automático si se especifica). */
+  shoulderBase?: number;
+  /** Ajustes locales de distancia al muro por tramo y lado (en metros). */
+  wallMargins?: readonly TrackWallMargin[];
+  /** Tipo explícito de barrera 3D por tramo y lado (hormigón, guardarraíl, Tecpro o neumáticos). */
+  barrierZones?: readonly TrackBarrierZone[];
   /** Metros extra de carril visual de entrada al pit-lane antes de boxes.entrada (solo 3D, sin tocar la simulación). */
   pitEntryLead?: number;
+  /** Tramo [sStart, sEnd] en metros (puede cruzar meta) donde se ubica el edificio de boxes en la recta principal. */
+  pitBoxRange?: readonly [number, number];
+  /** Longitud en metros de las rampas de apertura y cierre de la calle de boxes (por defecto 72 y 80 m). */
+  pitRampIn?: number;
+  pitRampOut?: number;
 }
 
 export const DEFAULT_TRACK_VISUAL: TrackVisualProfile = {
@@ -149,20 +266,65 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
   melbourne: {
     gradas: "temporal",
     biome: "tropical",
-    kerbs: [0x147a3d, 0xebc026], // verde y amarillo oro icónicos de Albert Park
-    runoff: { mode: "asfalto", color: 0x5c1d2b, accent: 0x166838, pattern: 0 }, // escapatoria pintada granate (T1-T2) + borde verde
-    gravelZones: [[970, 1140], [1780, 1930], [4020, 4190]], // trampas de grava reales en T3, T6 y T11
-    runoffZones: [
-      [295, 445, -1, 16], // Exterior de T1-T2 (gran escapatoria pintada granate)
-      [350, 465,  1, 10], // Interior de T2 (zona pintada granate de la chicana)
-      [1000, 1130, -1, 18], // Trampa de grava T3
-      [1790, 1915, -1, 14], // Trampa de grava T6
-      [2960, 3250, -1, 8],  // Exterior rápida T9-T10
-      [4035, 4175, -1, 16], // Trampa de grava T11
-      [4540, 4760, -1, 10], // Exterior T13-T14
+    kerbs: [0x1565b8, 0xeaecef], // estándar FIA 2025-2026 azul y blanco tras retirar el verde y amarillo
+    kerbWidth: 1.25,
+    kerbAstroturf: false,
+    kerbZones: [
+      { s0: 300, s1: 445, side: 0, style: "sawtooth", width: 1.35 },  // T1-T2
+      { s0: 1025, s1: 1125, side: 0, style: "sawtooth", width: 1.3 }, // T3
+      { s0: 1825, s1: 1985, side: 0, style: "flat", width: 1.15 },    // T6-T7: piano plano/negativo FIA 2025
+      { s0: 3240, s1: 3475, side: 0, style: "sawtooth", width: 1.35 },// T9-T10 rápida del lago
+      { s0: 4055, s1: 4155, side: 0, style: "sawtooth", width: 1.3 }, // T11
+      { s0: 4585, s1: 4660, side: 0, style: "high", width: 1.35 },    // T13
+      { s0: 4735, s1: 4835, side: 0, style: "sawtooth", width: 1.3 }, // T14
     ],
-    pitEntryLead: 85, // abre el carril visual de entrada a boxes justo a la salida de T14
-    asphaltColor: 0x535a64, // asfalto semiurbano parque Albert Park
+    sausageKerbs: [
+      { s: 333, side: 1, offset: 0.95, bollard: true },
+      { s: 381, side: -1, offset: 0.95, bollard: true },
+      { s: 3301, side: -1, offset: 0.95, bollard: true },
+      { s: 3412, side: 1, offset: 0.95, bollard: true },
+      { s: 4618, side: -1, offset: 0.95, bollard: true },
+    ],
+    runoff: { mode: "asfalto", color: 0x3f454e, accent: 0x1c6b3c, pattern: 0 }, // asfalto semiurbano oscuro con acento verde parque
+    gravelZones: [
+      { s0: 295, s1: 440, side: -1, startOffset: 6 },   // T1-T2: asfalto delante y grava al fondo
+      { s0: 1000, s1: 1140, side: -1, startOffset: 0 }, // T3 grava directa
+      { s0: 1815, s1: 1955, side: -1, startOffset: 0.6 }, // T6-T7: grava extendida casi hasta el piano (2025)
+      { s0: 4030, s1: 4180, side: -1, startOffset: 0 }, // T11 grava directa
+      { s0: 4320, s1: 4435, side: -1, startOffset: 2.5 }, // T12 grava exterior
+    ],
+    runoffZones: [
+      [290, 455, -1, 22],  // Exterior T1-T2
+      [345, 455,  1,  9],  // Interior T2
+      [995, 1145, -1, 24], // Exterior T3
+      [1175, 1255, 1, 12], // Exterior T4
+      [1810, 1965, -1, 18],// Exterior T6-T7
+      [3230, 3480, 1, 12], // Salida T9
+      [3350, 3500, -1, 14],// Salida T10
+      [4025, 4185, -1, 24],// Exterior T11
+      [4315, 4445, -1, 14],// Exterior T12
+      [4575, 4685, 1, 16], // Exterior T13
+    ],
+    shoulderBase: 1.32,
+    wallMargins: [
+      { s0: 1260, s1: 1680, side: 0, margin: -1.5 }, // Muros cercanos de parque T4-T5
+      { s0: 2010, s1: 2900, side: 0, margin: -1.6 }, // Recta rápida del lago T7-T8
+      { s0: 3520, s1: 3960, side: 0, margin: -1.4 }, // Bajada T10 -> T11
+      { s0: 4660, s1: 4830, side: -1, margin: -1.3 },// Interior T13-T14
+    ],
+    barrierZones: [
+      { s0: 290, s1: 460, side: -1, type: "tecpro" },
+      { s0: 995, s1: 1150, side: -1, type: "tecpro" },
+      { s0: 1810, s1: 1970, side: -1, type: "tecpro" },
+      { s0: 2010, s1: 2900, side: 0, type: "concrete" },
+      { s0: 3240, s1: 3500, side: 0, type: "tecpro" },
+      { s0: 4020, s1: 4185, side: -1, type: "tecpro" },
+      { s0: 4570, s1: 4690, side: 1, type: "tecpro" },
+    ],
+    pitBoxRange: [4985, 165],
+    pitRampIn: 65,
+    pitRampOut: 80,
+    asphaltColor: 0x4f5660, // asfalto semiurbano parque Albert Park
     adBrands: [5, 1, 4, 12, 9, 5, 1, 4, 15, 12, 4, 9, 5, 1, 15, 4], // Qatar Airways, Pirelli, Heineken, LVMH, MSC, F1
     bridges: [{ s: 1635, brand: 4 }, { s: 2880, brand: 4 }, { s: 4460, brand: 5 }],
     forestCorridors: [[480, 1020], [1260, 1780], [3340, 4050]], // túneles de eucaliptos en T2-T3, T4-T6 y bajada a T11
@@ -170,24 +332,114 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
   shanghai: {
     gradas: "moderna",
     biome: "tropical",
-    kerbs: [0xc21f24, 0xdeddd8],
-    runoff: { mode: "asfalto", color: 0x414751, accent: 0xb02626, pattern: 1 },
-    asphaltColor: 0x4a4f58, // asfalto oscuro moderno de Shanghái
+    kerbs: [0xc61f26, 0xe8e9ec],
+    kerbWidth: 1.45,
+    kerbAstroturf: true,
+    kerbZones: [
+      { s0: 1565, s1: 1630, side: 1, style: "high", width: 1.55, astroturf: false },   // vértice T6
+      { s0: 2525, s1: 2700, side: -1, style: "high", width: 1.5, astroturf: false },   // vértices T9-T10
+      { s0: 3120, s1: 3180, side: -1, style: "high", width: 1.5, astroturf: false },   // vértice T11
+      { s0: 4760, s1: 4845, side: 1, style: "high", width: 1.55, astroturf: false },   // horquilla T14
+      { s0: 5150, s1: 5225, side: -1, style: "high", width: 1.5, astroturf: false },   // vértice T16
+    ],
+    sausageKerbs: [
+      { s: 1596, side: 1, offset: 0.95 },
+      { s: 3150, side: -1, offset: 0.95 },
+      { s: 4800, side: 1, offset: 0.95, bollard: true },
+      { s: 5184, side: -1, offset: 0.95, bollard: true },
+    ],
+    runoff: { mode: "asfalto", color: 0x3c4149, accent: 0x32373f, pattern: 0 }, // asfalto oscuro moderno de Shanghái
+    asphaltColor: 0x484d56,
     adBrands: [8, 0, 1, 3, 6, 15, 4, 14, 8, 11, 5, 2, 0, 1, 8, 9],
     bridges: [{ s: 3920, brand: 8 }, { s: 4480, brand: 0 }],
-    // Trampas de grava reales en Shanghái: horquilla T6, enlazadas T7-T8, T11-T13 y horquilla T14
-    gravelZones: [[1860, 2195], [2240, 2800], [3160, 3670], [4685, 4975]],
+    runoffZones: [
+      [490, 860, -1, 36],   // T1-T2 caracol exterior
+      [850, 1060, 1, 28],   // T3-T4 salida
+      [1520, 1700, -1, 38], // T6 horquilla
+      [1920, 2220, 1, 30],  // T7 rápida
+      [2260, 2450, -1, 32], // T8
+      [2500, 2740, 1, 30],  // T9-T10
+      [3090, 3205, 1, 28],  // T11 exterior
+      [3210, 3560, -1, 34], // T12-T13 parabólica
+      [4700, 4910, -1, 44], // T14 horquilla tras recta larga
+      [5045, 5135, 1, 22],  // Entrada boxes antes del muro divisor
+    ],
+    gravelZones: [
+      { s0: 1530, s1: 1690, side: -1, startOffset: 6 },  // T6 con escapatoria mixta asfalto+grava
+      { s0: 1930, s1: 2200, side: 1, startOffset: 3 },   // T7
+      { s0: 2270, s1: 2440, side: -1, startOffset: 3 },  // T8
+      { s0: 2510, s1: 2730, side: 1, startOffset: 4 },   // T9-T10
+      { s0: 3100, s1: 3195, side: 1, startOffset: 3 },   // T11
+      { s0: 3220, s1: 3550, side: -1, startOffset: 4 },  // T12-T13
+      { s0: 4710, s1: 4900, side: -1, startOffset: 10 }, // T14: gran escapatoria asfalto + grava al fondo
+      { s0: 5050, s1: 5130, side: 1, startOffset: 2 },   // Grava exterior junto a entrada de boxes
+    ],
+    shoulderBase: 1.85,
+    barrierZones: [
+      { s0: 490, s1: 860, side: -1, type: "tecpro" },
+      { s0: 1520, s1: 1700, side: -1, type: "tecpro" },
+      { s0: 3090, s1: 3205, side: 1, type: "tecpro" },
+      { s0: 4700, s1: 4910, side: -1, type: "tecpro" },
+    ],
+    pitBoxRange: [5270, 290],
+    pitRampIn: 65,
+    pitRampOut: 85,
   },
   suzuka: {
     biome: "bosque",
-    kerbs: [0xc21f24, 0xdeddd8],
-    runoff: { mode: "grava", color: 0xc0b08a },
-    asphaltColor: 0x4a4e56, // asfalto clásico abrasivo de Suzuka
+    kerbs: [0xc81e24, 0xebebea],
+    kerbWidth: 1.25,
+    kerbAstroturf: false, // retirado en 2025-2026 y sustituido por grava real
+    kerbZones: [
+      { s0: 1080, s1: 1820, side: 0, style: "sawtooth", width: 1.2 }, // Eses T3-T7
+      { s0: 2420, s1: 2500, side: 0, style: "high", width: 1.65 },    // Degner 2 (doble piano alto 2025-2026)
+      { s0: 3770, s1: 4020, side: 0, style: "sawtooth", width: 1.3 }, // Spoon T13-T14
+      { s0: 5365, s1: 5480, side: 0, style: "high", width: 1.5 },     // Casio Triangle T16-T17
+    ],
+    sausageKerbs: [
+      { s: 2454, side: 1, offset: 0.95 },
+      { s: 5392, side: 1, offset: 0.95, bollard: true },
+      { s: 5446, side: -1, offset: 0.95, bollard: true },
+    ],
+    runoff: { mode: "grava", color: 0xc2b390 },
+    asphaltColor: 0x454a52, // reasfaltado integral 2025-2026
     adBrands: [8, 1, 0, 3, 6, 14, 2, 15, 8, 4, 7, 11, 1, 0, 3, 8],
+    runoffZones: [
+      [660, 920, -1, 32],   // T1-T2 grava exterior
+      [1690, 1860, 1, 22],  // Salida Eses T7 grava
+      [2260, 2510, -1, 24], // Degner 1-2 grava
+      [2860, 2995, 1, 26],  // Horquilla T11 grava
+      [3760, 4050, 1, 32],  // Spoon T13-T14 grava
+      [4915, 5055, 1, 34],  // 130R escapatoria asfaltada
+      [5355, 5435, -1, 18], // Casio T16 entrada
+      [5425, 5515, 1, 20],  // Casio T17 salida grava
+    ],
+    paintZones: [
+      { s0: 4920, s1: 5050, side: 1, color: 0x3e434b, accent: 0x353a42, pattern: 0 }, // 130R asfalto
+      { s0: 5360, s1: 5430, side: -1, color: 0x3e434b, pattern: 0 },                 // Casio T16 asfalto
+    ],
+    shoulderBase: 1.55,
+    wallMargins: [
+      { s0: 2525, s1: 2750, side: 0, margin: -1.6 }, // Bajada estrecha bajo puente hacia Horquilla
+      { s0: 3030, s1: 3650, side: 0, margin: -1.3 }, // Enlazada rápida hacia Spoon
+      { s0: 5110, s1: 5320, side: 0, margin: -1.1 }, // Bajada de 130R a Casio
+    ],
+    barrierZones: [
+      { s0: 660, s1: 920, side: -1, type: "tyres" },
+      { s0: 1690, s1: 1860, side: 1, type: "tyres" },
+      { s0: 2260, s1: 2510, side: -1, type: "tyres" },
+      { s0: 2860, s1: 2995, side: 1, type: "tyres" },
+      { s0: 3760, s1: 4050, side: 1, type: "tyres" },
+      { s0: 4915, s1: 5055, side: 1, type: "tyres" },
+      { s0: 5355, s1: 5515, side: 0, type: "tyres" },
+    ],
     // El DTM del GSI ya da 4,2 m entre los dos pasos (terrarium daba 1,8): con esto la separación total sigue en ~8,8 m
     overpass: { sOver: 4924, sUnder: 2548, halfSpan: 52, liftOver: 2.9, dipUnder: 1.7 },
     bridges: [{ s: 2185, brand: 8 }, { s: 4380, brand: 1 }],
     forestCorridors: [[740, 2320], [3260, 4420]],
+    pitBoxRange: [5765, 395],
+    pitRampIn: 60,
+    pitRampOut: 85,
   },
   sepang: {
     gradas: "moderna",
@@ -217,14 +469,50 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
   bahrein: {
     gradas: "moderna",
     biome: "desierto",
-    kerbs: [0xc21e26, 0xdeddd8],
-    runoff: { mode: "asfalto", color: 0x3b4048, accent: 0x2372a4, pattern: 1 },
-    asphaltColor: 0x484d55, // asfalto muy abrasivo del desierto de Sakhir
+    kerbs: [0xc81e26, 0xedeae2],
+    kerbWidth: 1.45,
+    kerbAstroturf: false,
+    kerbZones: [
+      { s0: 715, s1: 880, side: 0, style: "high", width: 1.55 },     // T1-T2
+      { s0: 1500, s1: 1605, side: 0, style: "high", width: 1.55 },   // T4
+      { s0: 2235, s1: 2325, side: 0, style: "sawtooth", width: 1.45 }, // T8
+      { s0: 2695, s1: 2790, side: 0, style: "high", width: 1.5 },    // T10
+      { s0: 4095, s1: 4175, side: 0, style: "sawtooth", width: 1.45 }, // T13
+      { s0: 4895, s1: 5045, side: 0, style: "sawtooth", width: 1.45 }, // T14-T15
+    ],
+    sausageKerbs: [
+      { s: 741, side: 1, offset: 0.95 },
+      { s: 1536, side: 1, offset: 0.95 },
+      { s: 2268, side: 1, offset: 0.95 },
+      { s: 2733, side: -1, offset: 0.95 },
+    ],
+    runoff: { mode: "asfalto", color: 0x3b4048, accent: 0x1c79b5, pattern: 0 }, // gran asfalto gris con borde azul turquesa de Sakhir
+    asphaltColor: 0x454a52, // asfalto muy abrasivo del desierto de Sakhir
     adBrands: [0, 5, 1, 3, 6, 15, 10, 14, 0, 5, 2, 11, 1, 7, 3, 9],
     bridges: [{ s: 1040, brand: 0 }, { s: 3095, brand: 5 }],
-    // Trampas de grava exteriores reales en Sakhir: T4, horquilla T8 y T11
-    gravelZones: [[1400, 1670], [2510, 2880], [3730, 4050]],
+    runoffZones: [
+      [685, 910, -1, 46],   // T1-T2
+      [1470, 1630, -1, 42], // T4
+      [1820, 2060, 0, 26],  // Eses T5-T7
+      [2205, 2345, -1, 40], // T8 horquilla
+      [2615, 2825, 1, 42],  // T9-T10
+      [3395, 3555, 1, 38],  // T11
+      [3820, 4185, -1, 34], // T12-T13
+      [4875, 5060, -1, 42], // T14-T15
+    ],
+    gravelZones: [
+      { s0: 695, s1: 820, side: -1, startOffset: 12 },   // T1: asfalto + grava trasera
+      { s0: 1480, s1: 1620, side: -1, startOffset: 5 },  // T4
+      { s0: 2215, s1: 2335, side: -1, startOffset: 6 },  // T8
+      { s0: 2680, s1: 2815, side: 1, startOffset: 10 },  // T10
+      { s0: 3405, s1: 3545, side: 1, startOffset: 4 },   // T11
+    ],
+    shoulderBase: 1.95,
+    barrier: [0xc81e26, 0xedeae2],
     floodlights: true,
+    pitBoxRange: [5245, 360],
+    pitRampIn: 60,
+    pitRampOut: 90,
   },
   lusail: {
     gradas: "moderna",

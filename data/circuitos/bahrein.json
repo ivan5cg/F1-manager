@@ -15,11 +15,7 @@
   "cd": 1.0
  },
  "abrasividad": 1.25, "compuestos": ["C1", "C2", "C3"], "compuestosFuente": "Pirelli 2025 (en 2026 el GP de Baréin se corrió en Sepang): duro, medio, blando", "intermedio": "calido", "intermedioFuente": "Pirelli 2027, suposición del juego: el intermedio cálido donde la máxima media del fin de semana llega a 28 °C",
- "boxes": {"lado":"derecha","entrada": 380,
-  "salida": 300,
-  "perdida": 23.0,
-  "limite": 80
- },
+ "boxes":{"lado":"derecha","entrada":240,"salida":530,"perdida":23,"limite":80},
  "horario": {
   "fp1": "V 14:30",
   "fp2": "V 18:00",
