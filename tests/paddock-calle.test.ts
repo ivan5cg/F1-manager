@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { construirPlanoRecinto, bloquearRecintoEnRejilla } from "../src/paddock/mundo";
 import { crearRejilla, esTransitable, buscarCamino, bloquearPieza } from "../src/paddock/navegacion";
 import { CAJAS_CALLE, FRACCION_MARCAS, aabbGirada, planificarCalle } from "../src/paddock/calle";
+import { bloquearDetalles } from "../src/paddock/detalles3d";
 
 const EQUIPOS = ["mercedes", "ferrari", "redbull", "mclaren", "astonmartin", "alpine", "williams", "haas", "audi", "racingbulls", "cadillac"].map(
   (id, i) => ({ id, nombre: id, color: `#${(0x203040 + i * 0x101010).toString(16)}` }),
@@ -51,6 +52,8 @@ describe("Paddock · M1 · vida en la calle", () => {
         const caja = CAJAS_CALLE[o.tipo];
         if (caja && o.y === 0) bloquearPieza(rejilla, o.x, o.z, caja, o.rotY, 0.3);
       }
+      // D1-D4: peana del coche de exposición, mástiles de las banderas y pilares del arco de entrada
+      bloquearDetalles(rejilla, EQUIPOS.length);
       assert.ok(esTransitable(rejilla, plano.avatarInicio.x, plano.avatarInicio.z));
       for (const p of plano.puertas) {
         if (!p.sala) continue;
