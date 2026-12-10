@@ -12,6 +12,7 @@ import { crearRejilla, bloquearCaja, bloquearPieza, type RejillaNav, type Punto2
 import { CAJAS_CALLE, planificarCalle } from "./calle";
 import { montarCalle } from "./calle3d";
 import { montarLonasGP } from "./fondo3d";
+import { montarPantallasCrono } from "./pantallas3d";
 import {
   GestorPersonajes,
   TODOS_LOS_ROLES,
@@ -494,6 +495,9 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   sol.shadow.bias = -0.0005;
   // sin desplazamiento por la normal, las caras verticales de los garajes se rayaban (acné de sombra) al moverse
   sol.shadow.normalBias = 0.04;
+  // M5 · Sombras menos negras y con el borde suavizado (radio de PCF); la luz del cielo rellena el resto.
+  sol.shadow.intensity = 0.74;
+  sol.shadow.radius = 3;
   scene.add(sol);
   scene.add(sol.target);
 
@@ -690,6 +694,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   }
 
   let recinto: RecintoMontado | null = null;
+  let pantallas: { dispose(): void } | null = null;
   const piezasTotal = plano.colocaciones.length;
   let interaccion: ControlInteraccion | null = null;
 
@@ -699,6 +704,19 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     if (!vivo) { montado.dispose(); return; }
     recinto = montado;
     scene.add(montado.grupo);
+    // M5 · Contenido de las pantallas de crono (GP, próxima sesión, hora, pista y constructores).
+    const porId = new Map(equipos.map((e) => [e.id, e]));
+    pantallas = montarPantallasCrono(montado.grupo, {
+      gp: opts.circuitoNombre ?? "Gran Premio",
+      sesion: opts.sesionSiguiente,
+      horaMin: horaMinActual,
+      lluvia: tiempoActual.lluviaIntensidad,
+      vientoKmh: tiempoActual.vientoKmh,
+      constructores: opts.ordenConstructores
+        ?.map((id) => porId.get(id))
+        .filter((e) => !!e)
+        .map((e) => ({ nombre: e.nombre, color: e.color })),
+    });
     montado.fijarSombras(calidad > 0);
     entorno.aplicarSobreRecinto(montado.grupo);
   });
@@ -1454,6 +1472,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     recinto?.dispose();
     calle.dispose();
     lonas?.dispose();
+    pantallas?.dispose();
     personajes.dispose();
     sueloGeo.dispose();
     sueloMat.dispose();

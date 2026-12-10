@@ -5,6 +5,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { rngDe } from "./calle";
+import { crearSombrasContacto } from "./calle3d";
 
 /** Pieza con color de vértice, sin UV, para fusionar. */
 function pieza(g: THREE.BufferGeometry, color: number, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0): THREE.BufferGeometry {
@@ -193,6 +194,14 @@ export function construirGarajesVivos(coches: CocheGaraje[], semilla: number, so
     grupo.add(inst);
   }
 
+  // M5: sombra de contacto bajo cada coche (el suelo del garaje está 2 cm por encima del asfalto).
+  const contacto = crearSombrasContacto(
+    coches.map((c) => ({ x: c.pos.x, y: c.pos.y + 0.022, z: c.pos.z, rotY: c.rotY, ancho: 3.1, fondo: 6.6 })),
+    "monoplazas_sombra_contacto",
+    0.7,
+  );
+  if (contacto) grupo.add(contacto.malla);
+
   const mecanicos = colocarMecanicos(coches, semilla);
   const matRopa = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0 });
   mats.push(matRopa);
@@ -251,6 +260,7 @@ export function construirGarajesVivos(coches: CocheGaraje[], semilla: number, so
     dispose() {
       for (const g of geos) g.dispose();
       for (const m of mats) m.dispose();
+      contacto?.dispose();
     },
   };
 }

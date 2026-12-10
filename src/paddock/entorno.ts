@@ -1126,7 +1126,9 @@ export function crearEntornoPaddock(opts: OpcionesEntorno3D): ControlEntorno3D {
     sol.position.set(luz.solPos[0], luz.solPos[1], luz.solPos[2]);
     hemi.color.setHex(luz.hemiCielo);
     hemi.groundColor.setHex(luz.hemiSuelo);
-    hemi.intensity = luz.hemiIntensidad;
+    // M5: algo más de luz de cielo de día para levantar las zonas en sombra (de noche, la de siempre).
+    hemi.intensity = luz.hemiIntensidad * (luz.esNoche ? 1 : 1.12);
+    sol.shadow.intensity = luz.esNoche ? 0.62 : 0.74;
     renderer.toneMappingExposure = luz.exposicion;
 
     // Estrellas

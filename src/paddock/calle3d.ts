@@ -2,7 +2,7 @@
 // PLAN-PADDOCK-REVISION M1 · Montaje 3D de la vida en la calle que decide `planificarCalle` (calle.ts).
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { FRACCION_MARCAS, rngDe, type ObjetoCalle, type PlanCalle, type TipoMarcaSuelo, type TipoObjetoCalle } from "./calle";
+import { CAJAS_CALLE, FRACCION_MARCAS, rngDe, type ObjetoCalle, type PlanCalle, type TipoMarcaSuelo, type TipoObjetoCalle } from "./calle";
 
 /** Pinta una geometría de un color (color de vértice) y la mueve; quita las UV para poder fusionarla. */
 function pieza(geo: THREE.BufferGeometry, color: number, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0): THREE.BufferGeometry {
@@ -158,6 +158,61 @@ function texturaMarca(tipo: TipoMarcaSuelo): THREE.CanvasTexture | null {
   return tex;
 }
 
+
+/**
+ * M5 · Sombras de contacto falsas: una mancha difusa bajo cada objeto (1 draw call). Asientan los objetos en el
+ * suelo también en q0, que va sin mapa de sombras.
+ */
+export function crearSombrasContacto(
+  huellas: { x: number; y?: number; z: number; rotY: number; ancho: number; fondo: number }[],
+  nombre: string,
+  opacidad = 0.55,
+) {
+  if (!huellas.length || typeof document === "undefined") return null;
+  const cv = document.createElement("canvas");
+  cv.width = cv.height = 64;
+  const g = cv.getContext("2d");
+  if (!g) return null;
+  const grad = g.createRadialGradient(32, 32, 4, 32, 32, 32);
+  grad.addColorStop(0, `rgba(0,0,0,${opacidad})`);
+  grad.addColorStop(0.6, `rgba(0,0,0,${(opacidad * 0.45).toFixed(3)})`);
+  grad.addColorStop(1, "rgba(0,0,0,0)");
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(cv);
+  const geo = new THREE.PlaneGeometry(1, 1);
+  geo.rotateX(-Math.PI / 2);
+  const mat = new THREE.MeshBasicMaterial({
+    map: tex,
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  const inst = new THREE.InstancedMesh(geo, mat, huellas.length);
+  inst.name = nombre;
+  inst.renderOrder = -1;
+  const d = new THREE.Object3D();
+  huellas.forEach((h, i) => {
+    d.position.set(h.x, (h.y ?? 0) + 0.014, h.z);
+    d.rotation.set(0, h.rotY, 0);
+    d.scale.set(h.ancho, 1, h.fondo);
+    d.updateMatrix();
+    inst.setMatrixAt(i, d.matrix);
+  });
+  inst.instanceMatrix.needsUpdate = true;
+  inst.computeBoundingSphere();
+  return {
+    malla: inst,
+    dispose() {
+      geo.dispose();
+      mat.dispose();
+      tex.dispose();
+    },
+  };
+}
+
 export interface CalleMontada {
   grupo: THREE.Group;
   /** Draw calls que añade (sin contar sombras). */
@@ -248,6 +303,15 @@ export function montarCalle(plan: PlanCalle, calidad: 0 | 1 | 2, sombras: boolea
     marcasInst.push({ inst, total: lista.length });
   }
 
+  const huellas = plan.objetos
+    .filter((o) => o.y === 0 && CAJAS_CALLE[o.tipo])
+    .map((o) => {
+      const c = CAJAS_CALLE[o.tipo]!;
+      return { x: o.x, z: o.z, rotY: o.rotY, ancho: (c[1][0] - c[0][0]) * 1.5, fondo: (c[1][2] - c[0][2]) * 1.6 };
+    });
+  const contacto = crearSombrasContacto(huellas, "calle_sombras_contacto");
+  if (contacto) grupo.add(contacto.malla);
+
   const fijarCalidad = (q: 0 | 1 | 2) => {
     for (const { inst, total } of marcasInst) inst.count = Math.max(1, Math.round(total * FRACCION_MARCAS[q]));
   };
@@ -266,6 +330,7 @@ export function montarCalle(plan: PlanCalle, calidad: 0 | 1 | 2, sombras: boolea
       for (const g of geos) g.dispose();
       for (const m of mats) m.dispose();
       for (const t of texs) t.dispose();
+      contacto?.dispose();
     },
   };
 }
