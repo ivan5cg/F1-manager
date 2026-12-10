@@ -8,7 +8,9 @@ import type { SalaId } from "../ui/salas/comun";
 import type { Encuentro } from "../sim/encuentros";
 import type { WeatherState } from "../sim/weather";
 import { reducedMotion, type Light } from "../ui/visual";
-import { crearRejilla, bloquearCaja, type RejillaNav, type Punto2D } from "./navegacion";
+import { crearRejilla, bloquearCaja, bloquearPieza, type RejillaNav, type Punto2D } from "./navegacion";
+import { CAJAS_CALLE, planificarCalle } from "./calle";
+import { montarCalle } from "./calle3d";
 import {
   GestorPersonajes,
   TODOS_LOS_ROLES,
@@ -646,6 +648,14 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   camAPie.posActual.set(plano.avatarInicio.x, 2.8, plano.avatarInicio.z + 5.4);
   camAPie.miraActual.set(plano.avatarInicio.x, 1.48, plano.avatarInicio.z);
   bloquearRecintoEnRejilla(rejilla, plano);
+  // M1 · Vida en la calle: maletas, carros, cables, conos, vallas, palés, scooters y marcas en el asfalto.
+  const planCalle = planificarCalle(plano, semillaEscena);
+  for (const o of planCalle.objetos) {
+    const caja = CAJAS_CALLE[o.tipo];
+    if (caja && o.y === 0) bloquearPieza(rejilla, o.x, o.z, caja, o.rotY, 0.3);
+  }
+  const calle = montarCalle(planCalle, calidad, calidad > 0);
+  scene.add(calle.grupo);
   // Precalcular AABBs de edificios altos para colisión de cámara orbital y modo a pie
   for (const item of plano.colocaciones) {
     const [lo, hi] = item.cajaFallback;
@@ -1209,6 +1219,8 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     }
     personajes.fijarSombras(shadows);
     aplicarSombrasEdificios(shadows);
+    calle.fijarCalidad(q);
+    calle.fijarSombras(shadows);
     entorno.fijarCalidad(q);
     if (q >= 1) asegurarEnvHdr();
     else scene.environment = null;
@@ -1436,6 +1448,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     capaInteriorPins?.remove();
     fadeEl.remove();
     recinto?.dispose();
+    calle.dispose();
     personajes.dispose();
     sueloGeo.dispose();
     sueloMat.dispose();
