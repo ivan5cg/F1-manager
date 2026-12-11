@@ -5,7 +5,7 @@ Cuando algo se termine, quítalo de aquí y anótalo en el plan correspondiente.
 
 ## Simulación en pista y fin de semana
 
-- [ ] Continuar el [plan de realismo en pista](PLAN-REALISMO-EN-PISTA.md). El diagnóstico de Mónaco 45 distingue 25 maniobras con lado registrado y 19 pases a coches lentos. Falta reconstruir los intentos fallidos y comprobar dónde se consolida cada pase antes de cambiar la física.
+- [ ] Continuar el [plan de realismo en pista](PLAN-REALISMO-EN-PISTA.md) con el bloque 3 (duelo en tres zonas). La sonda de Mónaco 45 (`scripts/adelantamientos.ts`) muestra que los pases se deciden sin solape y salen por la demora artificial del defensor (`grantPass()`). Después, bloques 4 a 9.
 
 ## 3D · Revisión de circuitos (`PLAN-REVISION-3D-CIRCUITOS.md`)
 
