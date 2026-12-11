@@ -325,6 +325,37 @@ export const SQ_PARTS: QPart[] = [
 const Q_BREAKS = [7, 8];
 const SQ_BREAKS = [7, 5];
 
+/**
+ * Sonda de adelantamientos (banco, bloque 2 de PLAN-REALISMO-EN-PISTA.md): un aviso en cada momento de una pelea.
+ * Solo lee el estado; no tira dados ni cambia nada, así que con o sin ella la carrera es la misma.
+ * - `evalua`: llega a una zona pegado al de delante y no lo intenta (o levanta antes de comprometerse).
+ * - `falla`: se mete y no le da (maniobra sin pase). `toque`: se tocan. `pasa`: maniobra con pase.
+ * - `cede`: el de delante no pelea y le deja pasar. `orden`: el compañero le deja pasar.
+ * - `lento`: el de delante va lento (error, avería o pinchazo) y se le pasa sin pelea.
+ * - `confirma`: el contador da el pase por hecho (`passCount`). `fin`: termina la maniobra.
+ */
+export type SondaFase = "evalua" | "falla" | "toque" | "pasa" | "cede" | "orden" | "lento" | "confirma" | "fin";
+export interface SondaEvento {
+  fase: SondaFase;
+  t: number;
+  /** Atacante y defensor (ids). */
+  c: number;
+  a: number;
+  /** Vuelta del atacante (1 = la primera). */
+  vuelta: number;
+  /** Metros desde la meta y minisector del atacante. */
+  m: number;
+  ms: number;
+  /** Hueco (s) y distancia (m, entre los puntos de referencia: >0, el defensor va delante) al defensor. */
+  hueco: number;
+  dist: number;
+  /** Separación lateral (m, atacante menos defensor, + a la derecha). */
+  lat: number;
+  vC: number;
+  vA: number;
+  datos?: Record<string, number | string | boolean | undefined>;
+}
+
 export interface TeamDef {
   id: string; nombre: string; motor: string; color: string;
   agarre: number; potencia: number; resistencia: number; desgaste: number;
@@ -738,6 +769,8 @@ export class Session {
   autoPlayers = false; // carrera simulada hasta el final: la IA decide también por el jugador
   /** Tus pilotos, en plena pelea (a menos de 0,7 s), suben solos el motor y el ritmo como hace la IA (Ajustes). */
   autoFight = true;
+  /** Sonda de adelantamientos (solo bancos): ver SondaEvento. */
+  sonda?: (e: SondaEvento) => void;
   passCount = 0; // adelantamientos completados en pista (sin contar doblados ni los de boxes)
   passLap1 = 0; // de ellos, los de la primera vuelta
   /** Recuento de lo que ha pasado (solo para medir: scripts/realismo.ts). No cambia nada de la sesión. */
@@ -952,6 +985,16 @@ export class Session {
   /** Combustible por vuelta de un coche (kg): el de referencia del circuito por el consumo de su equipo. */
   fuelLap(c: Car) { return this.fuelPerLap * (c.team.consumo ?? 1); }
   carById(id: number) { return this.cars.find((c) => c.id === id)!; }
+
+  /** Avisa a la sonda de adelantamientos, si la hay (solo lee: ver SondaEvento). */
+  private sondear(fase: SondaFase, c: Car, a: Car, datos?: SondaEvento["datos"]) {
+    if (!this.sonda) return;
+    const L = this.L, tr = this.track;
+    const m = ((c.s % L) + L) % L;
+    let dist = (((a.s - c.s) % L) + L) % L;
+    if (dist > L / 2) dist -= L;
+    this.sonda({ fase, t: this.t, c: c.id, a: a.id, vuelta: this.lapsDone(c) + 1, m, ms: tr.msOfPoint[Math.min(tr.msOfPoint.length - 1, Math.floor(m / tr.ds))], hueco: c.followGap, dist, lat: (c.lat ?? 0) - (a.lat ?? 0), vC: c.v, vA: a.v, datos });
+  }
 
   log(e: Omit<RaceEvent, "t" | "lap">) {
     // en carrera, tras la bandera a cuadros, los mensajes son de la última vuelta (no de una más)
@@ -2860,6 +2903,7 @@ export class Session {
     if (a.team === c.team && a.letPass === c.id) {
       this.grantPass(c, a, 0.4);
       a.letPass = undefined;
+      this.sondear("orden", c, a);
       this.log({ kind: "info", text: `🔁 ${a.d.abrev} deja pasar a ${c.d.abrev}`, carId: c.id });
       return;
     }
@@ -2892,9 +2936,12 @@ export class Session {
     const near = clamp((PASS_REACH - c.followGap) / (PASS_REACH - 0.2), 0.25, 1);
     // el de delante puede no pelear (deja pasar al que va más rápido) o cerrar la puerta (cuesta tiempo y gomas)
     const mode = this.fightMode(a);
+    // lo que ha decidido el que ataca (para la sonda)
+    const why = this.sonda ? { zona: zone, extra, agarre: grip, recta: straight, pericia: skill, ventaja: adv, cerca: near, modo: mode, v1: lap1, duroC: hardC, duroA: hardA } : undefined;
     if (mode === "yield" && adv > 0 && !lap1) {
       this.grantPass(c, a, this.rng.range(0.15, 0.3));
       const outside = this.startManeuver(c, a, true);
+      this.sondear("cede", c, a, { ...why, fuera: outside });
       c.passLog = { a: a.id, until: this.t + 10, outside };
       a.passedBy = { id: c.id, t: this.t };
       c.stuck = undefined;
@@ -2916,7 +2963,7 @@ export class Session {
       const wetSpray = wAtt > 0.18 ? 1 + Math.min(1.2, wAtt) * 1.9 * (1.25 - c.d.lluvia / 100) : 1 + Math.min(1, wAtt) * 1.5;
       const wetScale = !real && will <= 0.5 ? 0.28 : 1;
       const contactP = 0.004 * wetScale * (0.5 + c.d.agresividad / 100) * (0.5 + a.d.agresividad / 120) * (lap1 ? 2.2 : 1) * wetSpray * (1.4 - will) * (defend ? 1.4 : 1) * (rivals(c, a) ? 1.7 : 1) * (1 + RIVAL_CONTACT * this.rivalOf(c, a)) ;
-      if (this.rng.chance(contactP)) { c.lastTry = this.t; this.duel(c, a).touch++; return this.startTouch(c, a); }
+      if (this.rng.chance(contactP)) { c.lastTry = this.t; this.duel(c, a).touch++; this.startTouch(c, a); this.sondear("toque", c, a, { ...why, ganas: will, real, fuera: c.maneuver?.outside }); return; }
     }
     if (!this.rng.chance(Math.min(0.92, near * will))) {
       // intento fallido: el de delante tapa el hueco y los dos pierden algo; a veces el que ataca se pasa de frenada
@@ -2932,7 +2979,8 @@ export class Session {
           c.tyres!.F.tSurf += this.rng.range(20, 50);
           if (c.player || a.player) this.log({ kind: "incident", carId: c.id, text: `💨 ${c.d.abrev} se pasa de frenada intentando adelantar a ${a.d.abrev}` });
         }
-      }
+        this.sondear("falla", c, a, { ...why, ganas: will, real, fuera: c.maneuver?.outside, bloqueo: c.fx?.k === "lock" && c.fx.t === this.t });
+      } else this.sondear("evalua", c, a, { ...why, ganas: will, real, espera: !cooldownOk });
       return;
     }
     // pasa: el de delante pierde lo justo para que el otro salga por delante de la frenada
@@ -2941,6 +2989,7 @@ export class Session {
     c.passLog = { a: a.id, until: this.t + 10, outside };
     a.passedBy = { id: c.id, t: this.t };
     c.stuck = undefined;
+    this.sondear("pasa", c, a, { ...why, ganas: will, fuera: outside, cubre: c.maneuver?.cover });
   }
 
   /**
@@ -3126,7 +3175,7 @@ export class Session {
         continue;
       }
       const done = a.loc !== "track" || this.flag !== "green" || age > MV_MAX_T || (mv.pass ? rel > MV_CLEAR : age > MV_FAIL_T && rel < -MV_CLEAR);
-      if (done) { c.maneuver = undefined; continue; }
+      if (done) { this.sondear("fin", c, a, { pase: mv.pass, azul: mv.blue, duracion: age, motivo: a.loc !== "track" ? "fuera" : this.flag !== "green" ? "bandera" : age > MV_MAX_T ? "tiempo" : mv.pass ? "despejado" : "detrás" }); c.maneuver = undefined; continue; }
       // el intento que no sale: se mete, no le da y vuelve detrás
       const back = !mv.pass && age > MV_FAIL_T;
       const hc = this.hard(c, a), ha = this.hard(a, c);
@@ -3377,7 +3426,9 @@ export class Session {
       if (gapM < minGap + 25 && slowAhead) {
         // pasar a uno que sale de boxes o que vuelve con un pinchazo no es un adelantamiento
         const limping = a.slowPuncture || !!a.tyres?.punctured || this.t - (a.pitOutT ?? -99) < 8;
-        if (!limping && !(b.grant === a.id && this.t < b.grantUntil) && this.lapsDone(b) === this.lapsDone(a)) b.passLog = { a: a.id, until: this.t + 10 };
+        const fresh = !(b.grant === a.id && this.t < b.grantUntil);
+        if (!limping && fresh && this.lapsDone(b) === this.lapsDone(a)) b.passLog = { a: a.id, until: this.t + 10 };
+        if (fresh && this.sonda) this.sondear("lento", b, a, { demora: a.delay, efecto: a.fx?.k, efectoT: a.fx?.t, pinchazo: a.slowPuncture || !!a.tyres?.punctured, deBoxes: this.t - (a.pitOutT ?? -99) < 8, ritmo: rel(a) / rel(b), cuenta: !limping && this.lapsDone(b) === this.lapsDone(a) });
         this.grantPass(b, a, 0);
         continue;
       }
@@ -3407,6 +3458,7 @@ export class Session {
         if (c.passLog.outside !== undefined) { if (c.passLog.outside) this.stats.passOut++; else this.stats.passIn++; }
         const lado = c.passLog.outside === undefined ? undefined : c.passLog.outside ? "fuera" as const : "dentro" as const;
         if (c.player || a.player || pos <= 3) this.log({ kind: "info", text: `⚔️ ${c.d.abrev} adelanta a ${a.d.abrev}${how} por la P${pos}`, carId: c.id, code: "adelanta", other: a.id, n: pos, lado });
+        this.sondear("confirma", c, a, { puesto: pos, lado, delante: ahead });
         c.conf = clamp((c.conf ?? 0) + 0.12, -1, 1);
         a.conf = clamp((a.conf ?? 0) - 0.05, -1, 1);
         c.passLog = undefined;
