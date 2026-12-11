@@ -917,8 +917,50 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
   },
   zandvoort: {
     biome: "dunas",
-    kerbs: [0x1a5cb8, 0xe2bc1c],
+    kerbs: [0xe86a12, 0xebedf0], // icónicos pianos naranja y blanco del GP de Países Bajos
+    kerbWidth: 1.3,
+    kerbAstroturf: false,
+    kerbZones: [
+      { s0: 375, s1: 530, side: 0, style: "sawtooth", width: 1.3 },    // Tarzanbocht T1
+      { s0: 725, s1: 815, side: 0, style: "flat", width: 1.25 },       // Gerlachbocht T2
+      { s0: 845, s1: 960, side: 0, style: "flat", width: 1.25 },       // Hugenholtzbocht T3 peraltada
+      { s0: 1670, s1: 1885, side: 0, style: "flat", width: 1.3 },      // Hunserug–Scheivlak T7
+      { s0: 2065, s1: 2635, side: 0, style: "sawtooth", width: 1.35 }, // Masters–T9–T10
+      { s0: 3140, s1: 3295, side: 0, style: "high", width: 1.4 },      // Chicane Hans Ernst T11–T12
+      { s0: 3535, s1: 3910, side: 0, style: "flat", width: 1.25 },     // Kumho–Arie Luyendykbocht T13–T14
+    ],
+    sausageKerbs: [
+      { s: 445, side: 1, offset: 0.9, bollard: true },
+      { s: 3174, side: 1, offset: 0.95, bollard: true },
+      { s: 3230, side: -1, offset: 0.95, bollard: true },
+    ],
     runoff: { mode: "grava", color: 0xd8c89e },
+    runoffZones: [
+      [365, 545, -1, 34],   // Tarzanbocht grava
+      [720, 815, -1, 20],   // Gerlachbocht grava
+      [1670, 1890, -1, 28], // Scheivlak grava
+      [2055, 2165, -1, 28], // Masters T8
+      [2285, 2425, -1, 26], // T9
+      [2525, 2645, 1, 26],  // T10 Vodafone
+      [3130, 3295, 0, 22],  // Hans Ernst
+      [3525, 3665, -1, 24], // Kumho T13
+    ],
+    shoulderBase: 1.45,
+    wallMargins: [
+      { s0: 825, s1: 975, side: 1, margin: -1.4 },   // Muro exterior del peralte en Hugenholtz
+      { s0: 1030, s1: 1620, side: 0, margin: -1.0 }, // Bajada rápida entre dunas hacia Scheivlak
+      { s0: 2680, s1: 3100, side: 0, margin: -1.1 }, // Enlace rápido hacia Hans Ernst
+      { s0: 3680, s1: 3960, side: -1, margin: -1.6 },// Muro exterior peraltado de Arie Luyendyk
+    ],
+    barrierZones: [
+      { s0: 365, s1: 545, side: -1, type: "tyres" },
+      { s0: 815, s1: 985, side: 1, type: "tecpro" },
+      { s0: 1670, s1: 1890, side: -1, type: "tyres" },
+      { s0: 2055, s1: 2425, side: -1, type: "tyres" },
+      { s0: 2525, s1: 2645, side: 1, type: "tyres" },
+      { s0: 3130, s1: 3295, side: 0, type: "tyres" },
+      { s0: 3540, s1: 3965, side: -1, type: "tecpro" },
+    ],
     asphaltColor: 0x525760, // asfalto costero con arena fina de las dunas
     adBrands: [4, 1, 0, 3, 6, 14, 15, 2, 4, 4, 8, 9, 0, 1, 11, 4],
     bridges: [{ s: 1460, brand: 4 }, { s: 2905, brand: 1 }],
@@ -926,42 +968,193 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
       { s0: 805, s1: 995, angle: 0.34, ramp: 35 },   // Hugenholtzbocht (Curva 3, ~19°)
       { s0: 3540, s1: 3970, angle: -0.32, ramp: 55 }, // Arie Luyendykbocht (Curva 14, ~18°)
     ],
+    pitBoxRange: [4025, 165],
+    pitRampIn: 55,
+    pitRampOut: 55,
   },
   monza: {
+    boxes: "moderna",
+    gradas: "clasica",
     biome: "bosque",
-    kerbs: [0x197d3a, 0xdeddd8, 0xc21f24],
+    kerbs: [0x197d3a, 0xebedf0, 0xc21f24], // tricolor italiano verde, blanco y rojo
+    kerbWidth: 1.35,
+    kerbAstroturf: false,
+    kerbZones: [
+      { s0: 895, s1: 1020, side: 0, style: "flat", width: 1.4 },     // Rettifilo T1–T2 (pianos planos 2024–2026)
+      { s0: 2115, s1: 2235, side: 0, style: "flat", width: 1.4 },    // Variante della Roggia T4–T5
+      { s0: 2495, s1: 2635, side: 0, style: "sawtooth", width: 1.3 },// Curva di Lesmo 1
+      { s0: 2845, s1: 2945, side: 0, style: "sawtooth", width: 1.3 },// Curva di Lesmo 2
+      { s0: 3925, s1: 4195, side: 0, style: "flat", width: 1.4 },    // Variante Ascari T8–T10 (sin escalón interior)
+      { s0: 5100, s1: 5325, side: 0, style: "sawtooth", width: 1.35 },// Curva Alboreto (Parabolica)
+    ],
+    sausageKerbs: [
+      { s: 932, side: 1, offset: 0.9, bollard: true },
+      { s: 972, side: -1, offset: 0.9, bollard: true },
+      { s: 2148, side: -1, offset: 0.9, bollard: true },
+      { s: 2188, side: 1, offset: 0.9, bollard: true },
+      { s: 3960, side: -1, offset: 0.9, bollard: true },
+    ],
     runoff: { mode: "grava", color: 0xc2b28b },
-    asphaltColor: 0x494e56, // asfalto clásico oscuro del Parco di Monza
+    asphaltColor: 0x3f444c, // reasfaltado negro oscuro integral 2024–2026 del Parco di Monza
     adBrands: [1, 14, 4, 0, 9, 8, 13, 15, 1, 3, 2, 6, 14, 4, 1, 7],
     // Puentes/pórticos clásicos en recta principal, Curva Grande, Serraglio, Ascari y aproximación a Parabolica
     bridges: [{ s: 680, brand: 0 }, { s: 1740, brand: 1 }, { s: 3080, brand: 13 }, { s: 3420, brand: 14 }, { s: 4720, brand: 4 }],
     // Arboleda densa del Parco di Monza flanqueando las largas rectas
     forestCorridors: [[1120, 2360], [2680, 4860]],
+    paintZones: [
+      { s0: 885, s1: 975, side: -1, color: 0x3c4149, accent: 0x2a6638, pattern: 0 },  // Escapatoria recta de Rettifilo
+      { s0: 2105, s1: 2195, side: 1, color: 0x3c4149, accent: 0x2a6638, pattern: 0 }, // Escapatoria recta della Roggia
+      { s0: 5125, s1: 5285, side: 1, color: 0x3c4149, accent: 0x3c4149, pattern: 0 }, // Franja asfáltica Parabolica
+    ],
+    runoffZones: [
+      [885, 1030, 0, 32],   // Rettifilo T1–T2
+      [2105, 2245, 0, 28],  // Della Roggia T4–T5
+      [2490, 2645, -1, 26], // Lesmo 1 grava
+      [2840, 2955, -1, 28], // Lesmo 2 grava
+      [3920, 4215, 0, 32],  // Ascari
+      [5095, 5330, -1, 38], // Alboreto / Parabolica grava exterior
+    ],
+    gravelStrips: [
+      { s0: 970, s1: 1055, side: 1, width: 2.6 },   // Tira de grava salida de T2
+      { s0: 2185, s1: 2270, side: -1, width: 2.6 }, // Tira de grava salida de T5
+      { s0: 4135, s1: 4240, side: 1, width: 2.8 },  // Tira de grava salida de Ascari
+    ],
+    shoulderBase: 1.55,
+    wallMargins: [
+      { s0: 1180, s1: 2040, side: 0, margin: -1.1 }, // Curva Grande–Serraglio
+      { s0: 3040, s1: 3860, side: 0, margin: -1.3 }, // Serraglio hacia Ascari
+      { s0: 4270, s1: 5020, side: 0, margin: -1.2 }, // Recta hacia Parabolica
+    ],
+    barrierZones: [
+      { s0: 880, s1: 1035, side: 0, type: "tecpro" },
+      { s0: 2100, s1: 2250, side: 0, type: "tecpro" },
+      { s0: 2490, s1: 2645, side: -1, type: "tyres" },
+      { s0: 2840, s1: 2955, side: -1, type: "tyres" },
+      { s0: 3920, s1: 4220, side: 0, type: "tecpro" },
+      { s0: 5090, s1: 5335, side: -1, type: "tecpro" },
+    ],
+    pitBoxRange: [5685, 250],
+    pitRampIn: 65,
+    pitRampOut: 50,
   },
   madrid: {
     gradas: "moderna",
+    boxes: "moderna", // nuevo edificio modular IFEMA de 3 plantas y terraces Paddock Club
     biome: "seco",
-    kerbs: [0xc21e26, 0xdeddd8],
+    kerbs: [0xc41e26, 0xebedf0], // rojo y blanco FIA
+    kerbWidth: 1.25,
+    kerbAstroturf: false,
+    kerbZones: [
+      { s0: 175, s1: 430, side: 0, style: "sawtooth", width: 1.25 },  // T1–T3 IFEMA
+      { s0: 1275, s1: 1890, side: 0, style: "sawtooth", width: 1.25 }, // T5–T9 Subida de las Cárcavas
+      { s0: 2270, s1: 2770, side: 0, style: "flat", width: 1.3 },      // T12 La Monumental peraltada
+      { s0: 3060, s1: 3340, side: 0, style: "sawtooth", width: 1.25 }, // T13–T15
+      { s0: 3710, s1: 3840, side: 0, style: "high", width: 1.35 },     // Chicane T17–T18
+      { s0: 4570, s1: 5090, side: 0, style: "sawtooth", width: 1.25 }, // Sector final IFEMA T20–T22
+    ],
+    sausageKerbs: [
+      { s: 204, side: -1, offset: 0.9, bollard: true },
+      { s: 252, side: 1, offset: 0.9, bollard: true },
+      { s: 1305, side: -1, offset: 0.9, bollard: true },
+      { s: 3093, side: -1, offset: 0.9, bollard: true },
+      { s: 3799, side: 1, offset: 0.9, bollard: true },
+      { s: 4600, side: -1, offset: 0.9, bollard: true },
+      { s: 5059, side: 1, offset: 0.9, bollard: true },
+    ],
     runoff: { mode: "asfalto", color: 0x444952, accent: 0xb62a24, pattern: 2 },
+    runoffZones: [
+      [175, 232, 1, 18],    // T1 exterior (IFEMA curva 1)
+      [238, 295, -1, 22],   // T2 exterior escapatoria roja/gris
+      [1265, 1332, 1, 26],  // Frenada T5 tras recta Hortaleza (sin invadir T6)
+      [1990, 2080, -1, 18], // T10–T11
+      [2260, 2815, -1, 30], // Exterior de La Monumental
+      [3055, 3150, 1, 24],  // T13
+      [3745, 3850, -1, 22], // T18
+      [4570, 4675, 1, 20],  // T20
+    ],
+    gravelZones: [
+      { s0: 1270, s1: 1328, side: 1, startOffset: 5 },  // T5 exterior (sin solapar con T6)
+      { s0: 2260, s1: 2810, side: -1, startOffset: 3 }, // Trampa de grava exterior en La Monumental (T12)
+      { s0: 3060, s1: 3145, side: 1, startOffset: 4 },  // T13
+      { s0: 3760, s1: 3845, side: -1, startOffset: 4 }, // T18
+    ],
+    shoulderBase: 1.28,
+    wallMargins: [
+      { s0: 460, s1: 1240, side: 0, margin: -1.1 },  // Recta larga hacia Hortaleza T5
+      { s0: 2790, s1: 3040, side: 0, margin: -1.0 }, // Enlace rápido tras La Monumental
+      { s0: 3860, s1: 4540, side: 0, margin: -1.2 }, // Corredor estrecho junto a pabellones IFEMA
+    ],
+    barrierZones: [
+      { s0: 175, s1: 295, side: 0, type: "tecpro" },
+      { s0: 460, s1: 1240, side: 0, type: "concrete" },
+      { s0: 1270, s1: 1415, side: 1, type: "tecpro" },
+      { s0: 2260, s1: 2815, side: -1, type: "tecpro" },
+      { s0: 3055, s1: 3150, side: 1, type: "tecpro" },
+      { s0: 3745, s1: 3850, side: -1, type: "tecpro" },
+      { s0: 3860, s1: 4540, side: 0, type: "concrete" },
+    ],
     asphaltColor: 0x565c66, // asfalto semiurbano nuevo de IFEMA/Valdebebas
     adBrands: [13, 0, 1, 4, 12, 6, 15, 14, 13, 3, 7, 11, 0, 13, 8, 9],
     bridges: [{ s: 1220, brand: 13 }, { s: 3915, brand: 0 }],
-    gravelZones: [[2260, 2845]], // Grava exterior en el peralte de La Monumental (T12)
     bankings: [
-      { s0: 2285, s1: 2750, angle: -0.38, ramp: 65 }, // La Monumental (Curva 12, ~22°)
+      { s0: 2285, s1: 2750, angle: -0.24, ramp: 65 }, // La Monumental (Curva 12, peralte real 24% ≈ 13,7°)
     ],
+    pitBoxRange: [5170, 120],
+    pitRampIn: 55,
+    pitRampOut: 65,
   },
   baku: {
     boxes: "moderna",
     biome: "seco",
-    kerbs: [0x207bc4, 0xdeddd8],
-    runoff: { mode: "asfalto", color: 0x4e5259, pattern: 0 },
+    kerbs: [0xc82026, 0xebedf0], // rojo y blanco FIA urbanos
+    kerbWidth: 1.05,
+    kerbAstroturf: false,
+    kerbZones: [
+      { s0: 155, s1: 210, side: -1, style: "flat", width: 0.95 }, // T1 solo vértice interior (salida pintada desde 2025)
+      { s0: 155, s1: 215, side: 1, style: "none" },               // T1 sin piano exterior (evita piano automático en salida T1)
+      { s0: 495, s1: 555, side: 0, style: "flat", width: 0.95 },  // T2
+      { s0: 1370, s1: 1425, side: 0, style: "flat", width: 0.9 },  // T3
+      { s0: 1605, s1: 1660, side: 0, style: "flat", width: 0.9 },  // T4
+      { s0: 1935, s1: 2045, side: 0, style: "flat", width: 0.9 },  // T5–T6
+      { s0: 2590, s1: 2810, side: 0, style: "flat", width: 0.85 }, // Subida estrecha del Castillo T8–T10
+      { s0: 3610, s1: 3670, side: 0, style: "flat", width: 0.95 }, // T15
+      { s0: 3965, s1: 4025, side: 0, style: "flat", width: 0.95 }, // T16 acceso recta costera
+    ],
+    runoff: { mode: "asfalto", color: 0x4e5259, accent: 0x3b3f47, pattern: 0 },
+    runoffZones: [
+      [155, 225, 1, 22],   // Vía de escape T1
+      [495, 565, 1, 20],   // Vía de escape T2
+      [1360, 1440, 1, 24], // Vía de escape T3
+      [1595, 1675, -1, 18],// Vía de escape T4
+      [2375, 2455, -1, 22],// Vía de escape T7
+      [3605, 3685, 1, 22], // Vía de escape T15
+      [3960, 4040, 1, 18], // Salida T16
+    ],
+    shoulderBase: 1.18,
+    wallMargins: [
+      { s0: 600, s1: 1330, side: 0, margin: -1.1 },  // Avenida Rashid Behbudov
+      { s0: 2560, s1: 3120, side: 0, margin: -1.4 }, // Cuello estrecho de la muralla T8–T10
+      { s0: 4060, s1: 5680, side: 0, margin: -1.1 }, // Recta costera a fondo de Neftchilar
+    ],
     asphaltColor: 0x5f6672, // asfalto urbano claro del bulevar y casco viejo de Bakú
     adBrands: [5, 0, 1, 3, 4, 6, 15, 14, 5, 9, 10, 2, 0, 1, 8, 11],
     // Muralla medieval almenada del castillo en la estrecha subida del casco histórico (T8–T10)
     castleWall: { s0: 2560, s1: 3120, side: 1 },
     bridges: [{ s: 1180, brand: 5 }, { s: 5280, brand: 0 }],
-    tecproZones: [[1420, 1680], [2540, 3140], [3980, 4280]],
+    tecproZones: [[155, 230], [495, 570], [1360, 1450], [1595, 1680], [2375, 2460], [2540, 3140], [3605, 3690], [3960, 4045]],
+    barrierZones: [
+      { s0: 155, s1: 230, side: 1, type: "tecpro" },
+      { s0: 495, s1: 570, side: 1, type: "tecpro" },
+      { s0: 1360, s1: 1450, side: 1, type: "tecpro" },
+      { s0: 1595, s1: 1680, side: -1, type: "tecpro" },
+      { s0: 2375, s1: 2460, side: -1, type: "tecpro" },
+      { s0: 2540, s1: 3140, side: 0, type: "tecpro" },
+      { s0: 3605, s1: 3690, side: 1, type: "tecpro" },
+      { s0: 3960, s1: 4045, side: 1, type: "tecpro" },
+    ],
+    pitBoxRange: [5765, 115],
+    pitRampIn: 50,
+    pitRampOut: 55,
     urban: "piedra",
   },
 
