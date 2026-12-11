@@ -1,6 +1,7 @@
 // Reconstrucción de los adelantamientos de una carrera (bloque 2 de PLAN-REALISMO-EN-PISTA.md).
-//   npx tsx scripts/adelantamientos.ts [circuito] [semilla] [--parrilla] [--clima] [--pareja=NOR-PIA] [--json=archivo]
+//   npx tsx scripts/adelantamientos.ts [circuito] [semilla] [--parrilla] [--clima] [--duelo] [--pareja=NOR-PIA] [--json=archivo]
 // Por defecto, Mónaco 45 en seco y con la clasificación simulada (--parrilla: parrilla por ritmo, más rápida).
+// --duelo: con el duelo en tres zonas (bloque 3), que decide antes de cada frenada y resuelve el pase en pista.
 // Corre la carrera dos veces, sin sonda y con ella, y comprueba que el resultado es el mismo. Después cuenta:
 // - cada pase que da por hecho el contador (`passCount`) y de dónde viene: maniobra (dentro/fuera), el de delante
 //   que cede, orden de equipo o coche lento (con la causa);
@@ -9,7 +10,7 @@
 import { writeFileSync } from "fs";
 import { benchRace } from "./banco";
 import type { Session, SondaEvento } from "../src/sim/session";
-import type { Track } from "../src/sim/track";
+import type { Curva } from "../src/sim/track";
 
 const args = process.argv.slice(2);
 const opt = (k: string) => args.find((a) => a.startsWith(`--${k}=`))?.split("=")[1];
@@ -19,29 +20,11 @@ const seed = Number(pos[1] ?? 45);
 const quali = !args.includes("--parrilla");
 const dry = !args.includes("--clima");
 const pareja = opt("pareja")?.toUpperCase().split("-");
+const duelo = args.includes("--duelo");
 const CAR_LEN = 5.6; // como en session.ts: el solape se mide del morro del que ataca a la trasera del otro
 
 // ---------------------------------------------------------------- geometría de las curvas
-/** Una curva: dónde empieza a frenar, el vértice (velocidad mínima) y la salida (recupera el 60 % de lo perdido). */
-interface Curva { frena: number; vertice: number; salida: number; vMax: number; vMin: number }
-function curvas(tr: Track): Curva[] {
-  const v = tr.vref, n = v.length, ds = tr.ds, out: Curva[] = [];
-  const at = (i: number) => v[((i % n) + n) % n];
-  // vértices: mínimos locales en ±40 m con al menos 8 m/s de frenada desde el máximo anterior
-  const win = Math.max(1, Math.round(40 / ds));
-  for (let i = 0; i < n; i++) {
-    let min = true;
-    for (let k = 1; k <= win && min; k++) if (at(i - k) < v[i] || at(i + k) <= v[i]) min = false;
-    if (!min) continue;
-    let j = i, vMax = v[i];
-    while (j > i - n / 2 && at(j - 1) >= at(j)) { j--; vMax = at(j); }
-    if (vMax - v[i] < 8) continue;
-    let e = i;
-    while (e < i + n / 2 && at(e) - v[i] < 0.6 * (vMax - v[i])) e++;
-    out.push({ frena: (((j * ds) % tr.length) + tr.length) % tr.length, vertice: i * ds, salida: (e * ds) % tr.length, vMax, vMin: v[i] });
-  }
-  return out;
-}
+// (las curvas son las de `Track.curvas`: frenada, vértice y salida, donde recupera el 60 % de lo perdido)
 /** Distancia (m) hacia delante de a a b en una vuelta. */
 const fwd = (a: number, b: number, L: number) => (((b - a) % L) + L) % L;
 /** La próxima curva desde el metro m (la que se está frenando o la siguiente). */
@@ -55,6 +38,7 @@ function proxima(cs: Curva[], m: number, L: number): Curva {
 /** La misma carrera sin sonda: para comprobar que la sonda no cambia nada. */
 function correr() {
   const s = benchRace(id, seed, dry, quali);
+  s.duelo = duelo;
   while (!s.finished && s.wall < 6 * 3600) s.step();
   return s;
 }
@@ -63,7 +47,8 @@ const base = { s: correr() };
 const huella = (s: Session) => JSON.stringify({ r: s.results().map((r) => [r.id, r.pos, r.time, r.laps, r.status]), n: s.passCount, st: s.stats });
 // la segunda ejecución, con la sonda y con el seguimiento a la salida de cada curva
 const s = benchRace(id, seed, dry, quali);
-const tr = s.track, L = tr.length, cs = curvas(tr);
+s.duelo = duelo;
+const tr = s.track, L = tr.length, cs = tr.curvas;
 const ab = (i: number) => s.carById(i).d.abrev;
 type Ev = SondaEvento & { sC: number; sA: number };
 const ev: Ev[] = [];
@@ -81,7 +66,7 @@ s.sonda = (e) => {
   const ultimo = () => [...todos].reverse().find((i) => i.ev.c === x.c && i.ev.a === x.a);
   if (x.fase === "confirma") { const it = ultimo(); if (it && !it.confirma && x.t - it.ev.t < 12) it.confirma = x; }
   if (x.fase === "fin") { const it = ultimo(); if (it && !it.fin) it.fin = String(x.datos?.motivo); }
-  if (x.fase === "pasa" || x.fase === "falla" || x.fase === "toque" || x.fase === "cede") {
+  if (x.fase === "pasa" || x.fase === "falla" || x.fase === "toque" || x.fase === "cede" || x.fase === "duelo") {
     // un intento nuevo de la misma pareja cierra el anterior, que aún no había salido de la curva
     const k = abiertos.findIndex((i) => i.ev.c === x.c && i.ev.a === x.a);
     if (k >= 0) { abiertos[k].resultado = "relevado"; cerrados.push(abiertos[k]); abiertos.splice(k, 1); }
@@ -123,20 +108,20 @@ const RESULTADOS = [["conservado", "conserv"], ["devuelto", "devuelto"], ["pasa 
 
 // ---------------------------------------------------------------- informe
 const f1 = (x: number) => x.toFixed(1);
-console.log(`${tr.name} · semilla ${seed} · ${dry ? "seco" : "con el tiempo de la semilla"} · ${quali ? "clasificación simulada" : "parrilla por ritmo"}`);
+console.log(`${tr.name} · semilla ${seed} · ${dry ? "seco" : "con el tiempo de la semilla"} · ${quali ? "clasificación simulada" : "parrilla por ritmo"}${duelo ? " · duelo en tres zonas" : ""}`);
 console.log(`Con sonda y sin ella: ${igual ? "mismo resultado, contador y estadísticas" : "¡DISTINTO! la sonda cambia la carrera"} · contador ${s.passCount} (sin sonda ${base.s.passCount})`);
 console.log(`Curvas (frenada → vértice → salida, m): ${cs.map((c) => `${c.frena.toFixed(0)}→${c.vertice.toFixed(0)}→${c.salida.toFixed(0)}`).join("  ")}`);
 
 // de dónde viene cada pase del contador: el último aviso de la pareja antes de confirmarlo
 const origen = (x: Ev) => {
   let o: Ev | undefined;
-  for (const e of ev) { if (e.t > x.t) break; if (e.c === x.c && e.a === x.a && e.fase !== "confirma" && e.fase !== "fin" && e.fase !== "evalua") o = e; }
+  for (const e of ev) { if (e.t > x.t) break; if (e.c === x.c && e.a === x.a && e.fase !== "confirma" && e.fase !== "fin" && e.fase !== "evalua" && e.fase !== "espera") o = e; }
   return o;
 };
 const conf = ev.filter((e) => e.fase === "confirma");
 const tipo = (o?: Ev) => {
   if (!o) return "sin origen";
-  if (o.fase === "pasa") return o.datos?.fuera ? "maniobra por fuera" : "maniobra por dentro";
+  if (o.fase === "pasa" || o.fase === "duelo") return `${o.fase === "duelo" ? "duelo" : "maniobra"} por ${o.datos?.fuera ? "fuera" : "dentro"}`;
   if (o.fase === "lento") return o.datos?.pinchazo ? "lento: pinchazo" : o.datos?.efecto ? `lento: ${o.datos.efecto}` : (o.datos?.demora as number) > 0.8 ? "lento: demora" : "lento: ritmo";
   return o.fase;
 };
@@ -146,18 +131,19 @@ console.log(`\nPases confirmados por origen (${conf.length}):`);
 for (const [k, n] of [...porTipo].sort((a, b) => b[1] - a[1])) console.log(`  ${k.padEnd(22)} ${n}`);
 
 // intentos por curva
-const fases = ["pasa", "cede", "falla", "toque"] as const;
+const fases = (duelo ? ["duelo", "cede", "toque"] : ["pasa", "cede", "falla", "toque"]) as readonly string[];
 const porCurva = new Map<number, Intento[]>();
 for (const it of cerrados) { const k = it.curva.vertice; porCurva.set(k, [...(porCurva.get(k) ?? []), it]); }
-const evalua = ev.filter((e) => e.fase === "evalua");
-console.log(`\nIntentos por curva (evalúa: llega pegado y no se mete; solape en m al empezar a frenar, + = morro por delante de la trasera):`);
+const evalua = ev.filter((e) => e.fase === "evalua"), espera = ev.filter((e) => e.fase === "espera");
+console.log(`\nIntentos por curva (evalúa: llega pegado y no se mete;${duelo ? " espera: quiere, pero no llegará metido;" : ""} solape en m al empezar a frenar, + = morro por delante de la trasera):`);
 console.log(`Resultado a la salida: conserv/devuelto (el contador ya lo había dado), tras_sal (lo da después), sin_conf (delante sin que lo dé), no_compl (pase decidido que no llega), abortado, relevado (otro intento de la pareja), interr (boxes, bandera, abandono).`);
-console.log(`  ${"vértice".padStart(7)} ${"evalúa".padStart(6)} ${fases.map((f) => f.padStart(5)).join(" ")}  ${RESULTADOS.map(([, h]) => h.padStart(8)).join(" ")}  solape medio`);
+console.log(`  ${"vértice".padStart(7)} ${"evalúa".padStart(6)}${duelo ? " espera" : ""} ${fases.map((f) => f.padStart(5)).join(" ")}  ${RESULTADOS.map(([, h]) => h.padStart(8)).join(" ")}  solape medio`);
 for (const [k, its] of [...porCurva].sort((a, b) => b[1].length - a[1].length)) {
   const cnt = (r: string) => its.filter((i) => i.resultado === r).length;
   const sol = its.filter((i) => i.solapeFrena !== undefined).map((i) => i.solapeFrena!);
   const ne = evalua.filter((e) => proxima(cs, e.m, L).vertice === k).length;
-  console.log(`  ${k.toFixed(0).padStart(7)} ${String(ne).padStart(6)} ${fases.map((f) => String(its.filter((i) => i.ev.fase === f).length).padStart(5)).join(" ")}  ${RESULTADOS.map(([r]) => String(cnt(r)).padStart(8)).join(" ")}  ${sol.length ? f1(sol.reduce((x, y) => x + y, 0) / sol.length) : "-"}`);
+  const nw = espera.filter((e) => e.datos?.vertice === k).length;
+  console.log(`  ${k.toFixed(0).padStart(7)} ${String(ne).padStart(6)}${duelo ? String(nw).padStart(7) : ""} ${fases.map((f) => String(its.filter((i) => i.ev.fase === f).length).padStart(5)).join(" ")}  ${RESULTADOS.map(([r]) => String(cnt(r)).padStart(8)).join(" ")}  ${sol.length ? f1(sol.reduce((x, y) => x + y, 0) / sol.length) : "-"}`);
 }
 
 // pases a coches lentos: quién, cuándo y por qué

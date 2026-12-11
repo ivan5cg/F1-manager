@@ -5,7 +5,7 @@ Cuando algo se termine, quítalo de aquí y anótalo en el plan correspondiente.
 
 ## Simulación en pista y fin de semana
 
-- [ ] Continuar el [plan de realismo en pista](PLAN-REALISMO-EN-PISTA.md) con el bloque 3 (duelo en tres zonas). La sonda de Mónaco 45 (`scripts/adelantamientos.ts`) muestra que los pases se deciden sin solape y salen por la demora artificial del defensor (`grantPass()`). Después, bloques 4 a 9.
+- [ ] Continuar el [plan de realismo en pista](PLAN-REALISMO-EN-PISTA.md) con el bloque 4: encender el duelo en tres zonas (`Session.duelo`, hecho y medido en el bloque 3 con `scripts/duelo.ts`) y recalibrar los adelantamientos (con él, Mónaco 45 da 30 pases y Silverstone 42, 80). Después, bloques 5 a 9.
 
 ## 3D · Revisión de circuitos (`PLAN-REVISION-3D-CIRCUITOS.md`)
 

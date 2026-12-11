@@ -723,6 +723,9 @@ npm run test:rapido  # solo los rápidos (unidad y neumáticos, ~1 s)
   por coche (las paradas y los cambios con bandera roja, que no son parada: con dos rojas, en Las Vegas casi nadie
   para); como mucho 12 doblados; al menos 12 coches en meta. Con el umbral viejo de Mónaco (2,2) el test falla: 5
   adelantamientos por carrera.
+- `tests/sonda-adelantamientos.test.ts` y `tests/duelo.test.ts`: la sonda de adelantamientos no cambia la carrera y
+  explica el contador; el mapa de curvas (frenada, vértice y lado de dentro) en Santa Devota, la primera variante de
+  Monza y Brooklands–Luffield; con el duelo en tres zonas, misma semilla, misma carrera.
 - Si un cambio mueve los adelantamientos a propósito, se recalibra el circuito y se actualiza su referencia en el
   fichero del banco (`pass`, de `rapida.ts 1-2 <circuito>`).
 - `tests/temporada.test.ts`: el modo temporada a lo largo de 4 temporadas, con equipo real (8 equipos × 5 semillas)
@@ -760,6 +763,8 @@ npx tsx scripts/pista.ts spa                         # análisis del circuito
 npx tsx scripts/tandas.ts barcelona --carreras=4      # tandas por compuesto, paradas y estrategias más usadas
 npx tsx scripts/vida.ts                              # vueltas hasta el precipicio de cada compuesto en cada circuito
 npx tsx scripts/muro.ts --carreras=8                 # aciertos de las previsiones del muro de boxes
+npx tsx scripts/adelantamientos.ts monaco 45         # de dónde sale cada adelantamiento de una carrera (--duelo: con el duelo)
+npx tsx scripts/duelo.ts                             # duelo en tres zonas: dos coches, aproximación fija (bloque 3 del plan de realismo)
 ```
 
 `realismo.ts` corre clasificación y carrera en todos los circuitos (o los que se le digan) y compara cada cifra con un

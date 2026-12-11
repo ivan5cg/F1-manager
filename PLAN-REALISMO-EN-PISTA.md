@@ -10,8 +10,8 @@ Lo que queda por hacer se lleva en `PENDIENTES.md`. Aquí van el diseño de cada
 |---|---|
 | 1 · Clasificación deportiva y puntos | ✅ Hecho (11-12-2026, #174) |
 | 2 · Reconstruir Mónaco 45 | ✅ Hecho (11-12-2026): sonda y diagnóstico |
-| 3 · Duelo en tres zonas | Siguiente |
-| 4 · Extensión al calendario | Pendiente (necesita el bloque 3) |
+| 3 · Duelo en tres zonas | ✅ Hecho (11-12-2026): modelo y banco de dos coches, apagado por defecto |
+| 4 · Extensión al calendario | Siguiente: encender el duelo y recalibrar |
 | 5 a 9 · Decisiones desde el muro | Pendientes, independientes entre sí |
 
 Referencias de medida: Silverstone 42 (fin de semana normal), Miami 42 (sprint) y Mónaco 45 (en seco, con clasificación simulada). Junto a cada medición, anotar formato, opciones y semilla.
@@ -79,6 +79,31 @@ El piloto sigue decidiendo si intenta la maniobra. La frenada y la salida se res
 Se acepta con repeticiones comparables en las tres zonas, incluidos los intentos fallidos y el tiempo que pierden ambos pilotos.
 
 Cómo hacerlo: empezar con dos coches y una aproximación fija por zona (hueco, combustible, gomas, batería y órdenes), y medir también a cada coche en aire limpio. En `overtakeCheck()`, decidir comprometerse, esperar o levantar según el hueco proyectado al inicio de frenada y la anchura libre (`vref`, `curv`, `line`, anchura de `Track`). En `moveCar()` y `lateral()`, mantener la velocidad y el lado durante el duelo. Cambiar la demora artificial que `grantPass()` impone al defensor por la pérdida real de su línea, sin tocar los otros usos (doblajes, averías y órdenes de equipo). El criterio de éxito es poder señalar el metro y la decisión que explican cada resultado.
+
+**Hecho (11-12-2026).** El duelo va detrás de `Session.duelo`, apagado por defecto: sin él, la carrera es idéntica (Mónaco 45 da los mismos 44 pases con el mismo reparto, y pasan las 254 pruebas). Lo enciende el bloque 4, con la recalibración.
+
+- **Curvas** (`Track.curvas`, `curvasDe()` en `track.ts`): frenada, vértice, salida, radio y lado de dentro, sacados de `vref`. La frenada se busca hacia atrás hasta caer 8 m/s por debajo del máximo, así que una chicane o las Lesmo son una sola frenada (antes, la primera variante de Monza «frenaba» en 951 m y la chicane del puerto de Mónaco no salía). El radio y el lado salen del primer vértice: en una chicane, el que decide quién va por dentro. La sonda (`scripts/adelantamientos.ts`) usa este mismo mapa.
+- **Decisión**: ya no se toma al entrar en un minisector, sino 40 m antes de cada frenada (`duelCheck()`). Las ganas de atacar (`will`) son las de antes. Si quiere, el piloto proyecta el solape a la entrada de la curva: el hueco, lo que se acerca hasta la frenada, lo que gana frenando más tarde (del 3 al 8 % de la frenada, según su ventaja), lo que perderá el otro (su demora pendiente) y lo que pierde el otro si tapa el interior. Se compromete con 0,5 m de solape (2 m si iba con pocas ganas) y por fuera de una curva lenta le hace falta más (2,5 m × 60/R, hasta 5 m). Si no, espera (aviso `espera`). Si al empezar a frenar el de delante aún tiene más de 0,15 s por perder (bloqueo, mala salida), puede reaccionar allí, sin frenada tardía.
+- **Duelo** (`duelSpeed()`, `duelStep()`): en la frenada, el que ataca va más deprisa (los metros que gana) y el que tapa el interior frena un 2 % antes. En la curva, cada uno va por su radio según lo que se aparta de la trazada: por dentro, √((R−δ)/R) más lento pero con menos camino; por fuera, con más camino. La velocidad mínima se recupera en 70 m a la salida. Mientras van uno al lado del otro (más de 2,2 m de separación lateral), `interactions()` no empuja hacia atrás al de detrás. Si siguen rueda con rueda y la curva siguiente frena a menos de 250 m, el duelo continúa en ella, cada uno por su lado. Acaba cuando los dos han pasado la salida y están a más de 7 m, si el que ataca queda 20 m atrás o a los 12 s. El pase se cuenta al acabar, si el que ataca va delante. `grantPass()` sigue para doblajes, coches lentos, órdenes de equipo y el defensor que cede.
+- **Banco** (`scripts/duelo.ts`): dos coches solos (ALB ataca a SAI, medio nuevo contra medio al 35 %, batería al 60 %), puestos a la salida de la curva anterior. Cada caso se corre con los dos y con cada uno en aire limpio, en tres semillas. Saca la decisión, el solape previsto, el metro en el que el morro llega al eje trasero del otro y lo que falta hasta la frenada, el solape al frenar, el lado, quién sale delante y lo que pierde cada uno. Las ganas de atacar se fuerzan (umbral muy bajo, `--umbral-real` para el del circuito) para ver solo lo que decide la geometría; `--sin-duelo` corre el modelo de antes. Pruebas: `tests/duelo.test.ts`.
+
+Resultados del banco (semillas 42-44; «pierde» es frente al aire limpio, en la semilla 42):
+
+| Zona y caso | Modelo de antes | Con el duelo |
+|---|---|---|
+| Santa Devota, hueco 0,10-0,35 s | Pasa en 12 de 12. Llega al eje trasero del otro 54-85 m después de empezar a frenar, ya en el vértice, y el defensor pierde 0,5-0,6 s | Espera en 8 de 12 y en 4 no lo intenta. El hueco a la decisión es de 13 m o más: a 0,10 s, solape previsto −5,2 m |
+| Santa Devota, tapa el interior | Pasa en 2 de 3, por fuera | Espera en 3 de 3 (solape previsto 1,7 m, le hacen falta 7 m por fuera) |
+| Santa Devota, bloqueo del defensor (0,5 s) | Pasa en 3 de 3 | Pasa en 2 de 3: reacciona al empezar a frenar. El defensor pierde 0,15 s |
+| Primera variante, salida de Parabólica a 0,30 / 0,45 / 0,60 / 0,80 s | Pase contado en 3 / 3 / 3 / 1, aunque a 0,30 y 0,45 s sale delante en solo 2 de 3. A 0,60 s llega al eje 91 m después de empezar a frenar y el defensor pierde 0,75 s | Pasa en 3 / 1 / 0 / 0. A 0,30 s llega al eje 29,5 m después de empezar a frenar, gracias a la frenada tardía (7 m), y sale 10 m por delante; el defensor pierde 0,10 s |
+| Primera variante, batería del que ataca 15 / 50 / 95 % | Pasa en 1 / 3 / 3 | 0 / 0 / 0: espera o no llega. La batería apenas acerca en la recta (ver abajo) |
+| Brooklands, hueco 0,20 / 0,30 / 0,40 / 0,50 s | Pasa en 2 de 3 en todos, también a 0,50 s (en la semilla 42, intento fallido que le cuesta 0,9 s al que ataca) | Pasa en 3 / 0 / 0 / 0. A 0,20 s, por dentro; llega al eje en 1895 m (29 m de frenada) y sale 22 m por delante; el defensor pierde 0,20 s |
+| Brooklands, tapa el interior (0,30 s) | Pasa en 3 de 3, por fuera | 3 duelos por fuera, 0 pases: el defensor aguanta y el que ataca pierde 0,05 s |
+
+Lo que queda para el bloque 4:
+- **Volumen**: con el duelo, las carreras cambian. Mónaco 45 pasa de 44 a 30 pases contados, todos de duelo (objetivo 8,8), y Silverstone 42 de 62 a 80 (objetivo 34,5). La causa: las ganas de atacar se calibraron para un pase casi seguro y ahora se evalúan en cada frenada. Hay que recalibrar los umbrales con `scripts/calibra.ts` y comprobar los bancos (`tests/banco-*.test.ts`) con el duelo encendido. En la sonda de carrera, los pases de duelo salen como «sin confirmar» a la salida de la curva, porque se cuentan al acabar el duelo.
+- **Aproximación**: en la recta, el que va detrás apenas recorta. En Monza, de 0,45 s a la salida de Parabólica a 0,42 s en la frenada. La batería del que ataca no cambia el resultado, y el mínimo de 7 m de `interactions()` frena el acercamiento hasta que se compromete. Lo de la batería es del bloque 6.
+- **Luffield**: en ninguna repetición el defensor que cede Brooklands recupera el puesto en Luffield. El duelo sigue en Luffield con los lados cambiados, pero allí no hay frenada tardía y la ventaja de 22 m de salida pesa más. Falta un caso con menos ventaja.
+- **Sin probar**: la primera vuelta en Santa Devota (el banco no reproduce la salida) y trenes de tres o más coches (bloque 4).
 
 ### 4. Extensión al calendario
 
