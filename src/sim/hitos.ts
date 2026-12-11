@@ -1,7 +1,7 @@
 // El ritual de la temporada (9.4 y 9.6): hitos de tu equipo, récords de cada circuito, trofeos y la gala de fin de año.
 // Todo sale de lo que ya guarda la temporada (rondas con sus resultados y resúmenes) y de las temporadas anteriores
 // (SeasonRecord.trofeos, ganadores y gala). Sin azar y sin tocar la simulación.
-import type { SeasonState, RoundResult } from "./season";
+import { isClassified, type SeasonState, type RoundResult } from "./season";
 import type { SeasonRecord } from "./career";
 import { fmt } from "./session";
 
@@ -16,14 +16,14 @@ export interface CircuitRecord { t: number; nombre: string; year: number }
 const yearOf = (s: SeasonState) => s.year ?? 2026;
 const short = (gp: string) => gp.replace(/^Gran Premio (de |del |de la |de los )?/i, "");
 const ordinal = (n: number) => ["", "primera", "segunda", "tercera", "cuarta", "quinta", "sexta", "séptima", "octava", "novena", "décima"][n] ?? `${n}.ª`;
-const fin = (r: RoundResult, i: number) => r.race?.[i]?.status === "fin";
+const fin = (r: RoundResult, i: number) => isClassified(r.race?.[i]);
 
 /** Tus podios de la temporada en curso (para la sala de trofeos y para contar). */
 export function seasonTrofeos(s: SeasonState, at: SeatAt, gpOf: (id: string) => string): Trofeo[] {
   const out: Trofeo[] = [];
   s.rounds.forEach((r, ri) => (r.race ?? []).slice(0, 3).forEach((row, i) => {
     const w = at(ri, row.id);
-    if (w.mine && row.status === "fin") out.push({ year: yearOf(s), round: r.round, circuitId: r.circuitId, gp: gpOf(r.circuitId), nombre: w.nombre, pos: i + 1 });
+    if (w.mine && isClassified(row)) out.push({ year: yearOf(s), round: r.round, circuitId: r.circuitId, gp: gpOf(r.circuitId), nombre: w.nombre, pos: i + 1 });
   }));
   return out;
 }
@@ -71,7 +71,7 @@ export function hitosAfterRace(s: SeasonState, at: SeatAt, gpOf: (id: string) =>
   // el primer podio de un piloto, solo si el equipo ya tenía (si no, ya lo dice el del equipo)
   if (before.length) podium.filter((i) => i > 0).forEach((i) => { const w = name(i); if (!before.some((t) => t.nombre === w)) add("🥂", `Primer podio de ${w} con ${team}`); });
   // primeros puntos (partida entera)
-  const prevPts = (s.history ?? []).reduce((a, h) => a + h.mine.puntos, 0) + s.rounds.slice(0, ri).reduce((a, x) => a + (x.race ?? []).slice(0, 10).filter((row, i) => row.status === "fin" && at(s.rounds.indexOf(x), row.id).mine && i < 10).length, 0);
+  const prevPts = (s.history ?? []).reduce((a, h) => a + h.mine.puntos, 0) + s.rounds.slice(0, ri).reduce((a, x) => a + (x.race ?? []).slice(0, 10).filter((row, i) => isClassified(row) && at(s.rounds.indexOf(x), row.id).mine && i < 10).length, 0);
   if (prevPts === 0 && !podium.length && r.race.slice(0, 10).some((row, i) => fin(r, i) && at(ri, row.id).mine)) add("✨", `Primeros puntos de ${team}`);
   // carreras redondas
   const races = (s.history ?? []).reduce((a, h) => a + h.carreras, 0) + s.rounds.length;

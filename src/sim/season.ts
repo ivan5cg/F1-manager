@@ -129,10 +129,15 @@ export function personId(s: SeasonState, round: number, seat: number): number {
   return 1000 + (s.swaps ?? []).findIndex((x) => x.seat === seat && x.out.abrev === holder.abrev);
 }
 
+/** Las rondas archivadas antes del criterio del 90 % conservan los puntos originales. */
+export function isClassified(row: ResultRow | undefined): boolean {
+  return row?.classified ?? (row?.status === "fin");
+}
+
 export function pointsFor(rows: ResultRow[] | undefined, table: number[]): Map<number, number> {
   const m = new Map<number, number>();
   if (!rows) return m;
-  rows.forEach((r, i) => { if (r.status === "fin" && i < table.length) m.set(r.id, table[i]); });
+  rows.forEach((r, i) => { if (isClassified(r) && i < table.length) m.set(r.id, table[i]); });
   return m;
 }
 
@@ -147,8 +152,8 @@ export function driverStandings(s: SeasonState, nDrivers: number): Standing[] {
     for (const [id, p] of pointsFor(r.sprint, r.sprintTable ?? SPRINT_POINTS)) at(ri, id).points += p;
     r.race?.forEach((row, i) => {
       const x = at(ri, row.id);
-      if (i === 0 && row.status === "fin") x.wins++;
-      if (row.status === "fin") x.best = Math.min(x.best, i + 1);
+      if (i === 0 && isClassified(row)) x.wins++;
+      if (isClassified(row)) x.best = Math.min(x.best, i + 1);
     });
   });
   return [...by.values()].sort((a, b) => b.points - a.points || b.wins - a.wins || a.best - b.best);

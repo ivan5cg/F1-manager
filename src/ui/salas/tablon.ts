@@ -1,6 +1,6 @@
 import { TEAMS, DRIVERS, calendarOf, circuitOf, person, whoAt } from "../data";
 import { esc, fmtDate, flagHtml } from "../common";
-import { SeasonState, driverStandings, teamStandings } from "../../sim/season";
+import { isClassified, SeasonState, driverStandings, teamStandings } from "../../sim/season";
 import { SESSION_NAMES, SessionKind } from "../../sim/session";
 import { historyPanel, yearOf } from "../nextSeason";
 import { helmetSvg, circuitSvg, reducedMotion, teamCrest } from "../visual";
@@ -97,8 +97,8 @@ export function abrir(_nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaH
           <div class="calstrip" id="calstrip">${cal.map((id, i) => {
             const c = circuitOf(s, id);
             const r = s.rounds.find((x) => x.round === i + 1);
-            const win = r?.race?.find((x) => x.status === "fin");
-            const best = r?.race ? r.race.map((row, k) => ({ row, k })).filter(({ row }) => DRIVERS[row.id].team.id === s.playerTeam && row.status === "fin").map(({ k }) => k + 1) : [];
+            const win = r?.race?.find(isClassified);
+            const best = r?.race ? r.race.map((row, k) => ({ row, k })).filter(({ row }) => DRIVERS[row.id].team.id === s.playerTeam && isClassified(row)).map(({ k }) => k + 1) : [];
             const b = best[0];
             const badge = !r ? "" : b ? `<span class="cbadge ${b <= 3 ? "pod" : b <= 10 ? "pts" : ""}">P${b}</span>` : `<span class="cbadge out">—</span>`;
             const cls = r ? " done" : i === s.round ? " next" : "";

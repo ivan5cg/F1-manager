@@ -27,7 +27,7 @@ export function buildSummary(sess: Session): RaceSummary {
   for (const r of res) {
     const car = sess.carById(r.id);
     stints[r.id] = car.stintLog.map((s) => ({ c: s.c, from: s.from }));
-    ends[r.id] = r.status === "fin" ? r.laps : Math.max(0, sess.lapsDone(car));
+    ends[r.id] = r.laps;
   }
   return {
     laps: sess.laps,
