@@ -3357,8 +3357,34 @@ function buildWorld() {
     if (p > span) return 0;
     return sstep(0, 24, p) * (1 - sstep(span - 24, span, p));
   };
-  const rightEdge = (s) => {
-    let e = Math.max(SH, pitApronRamp(s) * (T.pitOff + (T.pitInv ? 2.1 : 4.5)));
+  const dCirc = (a, b) => Math.min(mod(a - b, T.L), mod(b - a, T.L));
+  // Acotar la plataforma trasera del paddock cuando otra curva pasa cerca detrás de boxes (p. ej. Hugenholtzbocht en Zandvoort)
+  const pitPadMax = new Float32Array(n);
+  const padStep = Math.max(1, Math.round(9 / T.ds));
+  for (let i = 0; i < n; i++) {
+    const s = i * T.ds;
+    const defaultMax = (T.pitOff + 4.45) * W_REAL * T.wr[i] + 10;
+    if (pitApronRamp(s) <= 0.001 && ramp(s) <= 0.001) { pitPadMax[i] = defaultMax; continue; }
+    sample(s, tmp);
+    let maxLat = defaultMax;
+    for (let j = 0; j < n; j += padStep) {
+      const sj = j * T.ds;
+      if (dCirc(s, sj) < 160) continue;
+      const dx = T.X[j] - tmp.x, dz = T.Z[j] - tmp.z;
+      if (dx * dx + dz * dz > (defaultMax + 20) * (defaultMax + 20)) continue;
+      const sideLat = (dx * tmp.rx + dz * tmp.rz) * T.PS;
+      const along = Math.abs(dx * tmp.tx + dz * tmp.tz);
+      if (sideLat > 0 && along < 18) {
+        const clear = Math.max((T.pitOff + 1.65) * W_REAL * T.wr[i] + 1.5, sideLat - (W_REAL * T.wr[j] + 5.5));
+        if (clear < maxLat) maxLat = clear;
+      }
+    }
+    pitPadMax[i] = maxLat;
+  }
+  const smPadMax = blur(pitPadMax, Math.round(24 / T.ds), n);
+  const rightEdge = (i, s) => {
+    const maxEdge = Math.min(T.pitOff + (T.pitInv ? 2.1 : 4.5), Math.max(SH, smPadMax[i] / Math.max(1, W_REAL * T.wr[i])));
+    let e = Math.max(SH, pitApronRamp(s) * maxEdge);
     if (T.pitTunnel) {
       const sm = mod(s, T.L), pt = T.pitTunnel;
       const cover = sstep(pt.s0 + 4, pt.s0 + 24, sm) * (1 - sstep(pt.s1 - 24, pt.s1 - 4, sm));
@@ -3369,7 +3395,7 @@ function buildWorld() {
   const grassCol = street ? (urbanStyle === "neones" ? 0x353942 : 0x7c8187) : bio.grass;
   // arcén con su talud suave (aU = 1 abajo: pasa a tierra/roca triplanar sin estirar la hierba), escapatoria (grava o asfalto pintado), pianos 3D, boxes, asfalto y muros
   // En el puente de Suzuka, el talud se recoge para dejar totalmente libre el paso inferior.
-  const ovp = vis.overpass, dCirc = (a, b) => Math.min(mod(a - b, T.L), mod(b - a, T.L));
+  const ovp = vis.overpass;
   const bridgeK = (s) => (ovp ? 1 - sstep((ovp.halfSpan ?? 52) - 8, (ovp.halfSpan ?? 52) + 14, dCirc(s, ovp.sOver)) : 0);
   const wl = SH - 0.08;
   const inTecpro = (i, s) => {
@@ -3441,14 +3467,14 @@ function buildWorld() {
   const wallOutP = (i) => Math.max(0, T.rP[i] + T.wOffP[i]);
   const bankW = street ? 10 : 36, bankH = street ? -28 : -16;
   ribbon(0, n, (i, s) => {
-    const re = rightEdge(s), bk = bridgeK(s);
+    const re = rightEdge(i, s), bk = bridgeK(s);
     const wpO = wallPos(i, "O"), wpP = wallPos(i, "P");
     const shL = Math.min(SH, wpO.lw + 0.08) * (1 - bk) + 1.12 * bk;
     const shRBase = pitApronRamp(s) <= 0.01 ? Math.min(SH, wpP.lw + 0.08) : Math.max(re, wpP.lw + 0.08);
     const shR = shRBase * (1 - bk) + 1.12 * bk;
     const bw = bankW * (1 - bk), bh = bankH * (1 - bk) - 1.3 * bk;
     const outO = wpO.lm + wpO.thick * (1 - bk), outP = Math.max(wallOutP(i), wpP.lm + wpP.thick * (1 - bk));
-    return [[-(shL + 1.3 * (1 - bk)), -(outO + bw), bh, 1 - bk], [-shL, -outO, 0, 0], [shR, outP, 0, 0], [shR + 1.3 * (1 - bk), outP + bw, bh, 1 - bk]];
+    return [[-(shL + 1.3 * (1 - bk)), -(outO + bw), bh, 1 - bk], [-shL, -outO, 0, 0], [-1.0, 0, 0, 0], [1.0, 0, 0, 0], [shR, outP, 0, 0], [shR + 1.3 * (1 - bk), outP + bw, bh, 1 - bk]];
   }, ribbonMat(grassCol, street || bio.arid ? 4 : 3, 0), 1);
   if (!street || vis.runoffZones?.length) {
     const painted = vis.runoff.mode === "asfalto";
@@ -3502,12 +3528,12 @@ function buildWorld() {
         span: Math.max(0, wScale - effOff),
       };
     };
-    const rOCols = (i, kFrac, y = 0.010, startOff = 0) => {
+    const rOCols = (i, kFrac, y = 0.014, startOff = 0) => {
       const sp = runSpan(i, "O", kFrac, startOff);
       if (!sp.active) return [[-1.0, 0, 0.004, 0], [-1.0, 0, 0.004, 0]];
       return [[-sp.x1, -sp.m1, y, sp.span], [-sp.x0, -sp.m0, y, 0]];
     };
-    const rPCols = (i, kFrac, y = 0.010, startOff = 0) => {
+    const rPCols = (i, kFrac, y = 0.014, startOff = 0) => {
       const sp = runSpan(i, "P", kFrac, startOff);
       if (!sp.active) return [[1.0, 0, 0.004, 0], [1.0, 0, 0.004, 0]];
       return [[sp.x0, sp.m0, y, 0], [sp.x1, sp.m1, y, sp.span]];
@@ -3515,26 +3541,26 @@ function buildWorld() {
     if (painted && hasCustomGravel) {
       const gMat = ribbonMat(bio.gravel, 4, -2);
       const paintFrac = (r, ga) => (r <= 0.15 ? 0 : ga.startOffset > 0.1 && ga.k > 0.05 ? Math.min(1, ((ga.startOffset + 0.6) / Math.max(1, r)) * ga.k + (1 - ga.k)) : pOf(ga.k));
-      ribbon(0, n, (i, s) => { const ga = gravelAt(s, absO); return rOCols(i, paintFrac(T.rO[i], ga), 0.010); }, rMat, 2, false, () => [0, 1]);
-      ribbon(0, n, (i, s) => { const ga = gravelAt(s, absP); return rPCols(i, paintFrac(T.rP[i], ga), 0.010); }, rMat, 2, false, () => [0, 1]);
-      ribbon(0, n, (i, s) => { const ga = gravelAt(s, absO); return rOCols(i, gOf(ga.k), 0.012, ga.startOffset); }, gMat, 2, false, () => [0, 1]);
-      ribbon(0, n, (i, s) => { const ga = gravelAt(s, absP); return rPCols(i, gOf(ga.k), 0.012, ga.startOffset); }, gMat, 2, false, () => [0, 1]);
+      ribbon(0, n, (i, s) => { const ga = gravelAt(s, absO); return rOCols(i, paintFrac(T.rO[i], ga), 0.014); }, rMat, 2, false, () => [0, 1]);
+      ribbon(0, n, (i, s) => { const ga = gravelAt(s, absP); return rPCols(i, paintFrac(T.rP[i], ga), 0.014); }, rMat, 2, false, () => [0, 1]);
+      ribbon(0, n, (i, s) => { const ga = gravelAt(s, absO); return rOCols(i, gOf(ga.k), 0.016, ga.startOffset); }, gMat, 2, false, () => [0, 1]);
+      ribbon(0, n, (i, s) => { const ga = gravelAt(s, absP); return rPCols(i, gOf(ga.k), 0.016, ga.startOffset); }, gMat, 2, false, () => [0, 1]);
       if (normStrips.length) {
         const sMat = ribbonMat(bio.gravel, 4, -3);
-        ribbon(0, n, (i, s) => { const st = stripAt(s, absO), ga = gravelAt(s, absO), w = (T.rO[i] > 0.2 ? T.kWO[i] + st.width : 0) * st.k * pOf(ga.k); return w > 0.2 ? [[-1.0, -w, 0.015, 0], [-1.0, -T.kWO[i] * 0.85, 0.015, 0]] : [[-1.0, 0, 0.004, 0], [-1.0, 0, 0.004, 0]]; }, sMat, 3, false, () => [0, 1]);
-        ribbon(0, n, (i, s) => { const st = stripAt(s, absP), ga = gravelAt(s, absP), w = (T.rP[i] > 0.2 ? T.kWP[i] + st.width : 0) * st.k * pOf(ga.k); return w > 0.2 ? [[1.0, T.kWP[i] * 0.85, 0.015, 0], [1.0, w, 0.015, 0]] : [[1.0, 0, 0.004, 0], [1.0, 0, 0.004, 0]]; }, sMat, 3, false, () => [0, 1]);
+        ribbon(0, n, (i, s) => { const st = stripAt(s, absO), ga = gravelAt(s, absO), w = (T.rO[i] > 0.2 ? T.kWO[i] + st.width : 0) * st.k * pOf(ga.k); return w > 0.2 ? [[-1.0, -w, 0.018, 0], [-1.0, -T.kWO[i] * 0.85, 0.018, 0]] : [[-1.0, 0, 0.004, 0], [-1.0, 0, 0.004, 0]]; }, sMat, 3, false, () => [0, 1]);
+        ribbon(0, n, (i, s) => { const st = stripAt(s, absP), ga = gravelAt(s, absP), w = (T.rP[i] > 0.2 ? T.kWP[i] + st.width : 0) * st.k * pOf(ga.k); return w > 0.2 ? [[1.0, T.kWP[i] * 0.85, 0.018, 0], [1.0, w, 0.018, 0]] : [[1.0, 0, 0.004, 0], [1.0, 0, 0.004, 0]]; }, sMat, 3, false, () => [0, 1]);
       }
     } else if (painted) {
-      ribbon(0, n, (i) => rOCols(i, 1, 0.010), rMat, 2, false, () => [0, 1]);
-      ribbon(0, n, (i) => rPCols(i, 1, 0.010), rMat, 2, false, () => [0, 1]);
+      ribbon(0, n, (i) => rOCols(i, 1, 0.014), rMat, 2, false, () => [0, 1]);
+      ribbon(0, n, (i) => rPCols(i, 1, 0.014), rMat, 2, false, () => [0, 1]);
       if (normStrips.length) {
         const sMat = ribbonMat(bio.gravel, 4, -3);
-        ribbon(0, n, (i, s) => { const st = stripAt(s, absO), w = (T.rO[i] > 0.2 ? T.kWO[i] + st.width : 0) * st.k; return w > 0.2 ? [[-1.0, -w, 0.015, 0], [-1.0, -T.kWO[i] * 0.85, 0.015, 0]] : [[-1.0, 0, 0.004, 0], [-1.0, 0, 0.004, 0]]; }, sMat, 3, false, () => [0, 1]);
-        ribbon(0, n, (i, s) => { const st = stripAt(s, absP), w = (T.rP[i] > 0.2 ? T.kWP[i] + st.width : 0) * st.k; return w > 0.2 ? [[1.0, T.kWP[i] * 0.85, 0.015, 0], [1.0, w, 0.015, 0]] : [[1.0, 0, 0.004, 0], [1.0, 0, 0.004, 0]]; }, sMat, 3, false, () => [0, 1]);
+        ribbon(0, n, (i, s) => { const st = stripAt(s, absO), w = (T.rO[i] > 0.2 ? T.kWO[i] + st.width : 0) * st.k; return w > 0.2 ? [[-1.0, -w, 0.018, 0], [-1.0, -T.kWO[i] * 0.85, 0.018, 0]] : [[-1.0, 0, 0.004, 0], [-1.0, 0, 0.004, 0]]; }, sMat, 3, false, () => [0, 1]);
+        ribbon(0, n, (i, s) => { const st = stripAt(s, absP), w = (T.rP[i] > 0.2 ? T.kWP[i] + st.width : 0) * st.k; return w > 0.2 ? [[1.0, T.kWP[i] * 0.85, 0.018, 0], [1.0, w, 0.018, 0]] : [[1.0, 0, 0.004, 0], [1.0, 0, 0.004, 0]]; }, sMat, 3, false, () => [0, 1]);
       }
     } else {
-      ribbon(0, n, (i, s) => { const pk = normPaint.length ? paintAt(s, absO) : 0; return rOCols(i, 1 - pk, 0.010); }, rMat, 2, false, () => [0, 1]);
-      ribbon(0, n, (i, s) => { const pk = normPaint.length ? paintAt(s, absP) : 0; return rPCols(i, 1 - pk, 0.010); }, rMat, 2, false, () => [0, 1]);
+      ribbon(0, n, (i, s) => { const pk = normPaint.length ? paintAt(s, absO) : 0; return rOCols(i, 1 - pk, 0.014); }, rMat, 2, false, () => [0, 1]);
+      ribbon(0, n, (i, s) => { const pk = normPaint.length ? paintAt(s, absP) : 0; return rPCols(i, 1 - pk, 0.014); }, rMat, 2, false, () => [0, 1]);
     }
     if (normPaint.length) {
       for (const pz of normPaint) {
@@ -3545,10 +3571,10 @@ function buildWorld() {
         const span = pz.s0 <= pz.s1 ? (pz.s1 - pz.s0 + 40) : (T.L - pz.s0 + pz.s1 + 40);
         const iStart = Math.floor(mod(pz.s0 - 20, T.L) / T.ds), iCnt = Math.min(n, Math.ceil(span / T.ds));
         if (pz.side <= 0) {
-          ribbon(iStart, iCnt, (i, s) => { const k = sSpan(s, pz.s0, pz.s1, 12, 12); return absO < 0 ? rOCols(i, k, 0.012) : rPCols(i, k, 0.012); }, pMat, 2, false, () => [0, 1]);
+          ribbon(iStart, iCnt, (i, s) => { const k = sSpan(s, pz.s0, pz.s1, 12, 12); return absO < 0 ? rOCols(i, k, 0.016) : rPCols(i, k, 0.016); }, pMat, 2, false, () => [0, 1]);
         }
         if (pz.side >= 0) {
-          ribbon(iStart, iCnt, (i, s) => { const k = sSpan(s, pz.s0, pz.s1, 12, 12); return absP > 0 ? rPCols(i, k, 0.012) : rOCols(i, k, 0.012); }, pMat, 2, false, () => [0, 1]);
+          ribbon(iStart, iCnt, (i, s) => { const k = sSpan(s, pz.s0, pz.s1, 12, 12); return absP > 0 ? rPCols(i, k, 0.016) : rOCols(i, k, 0.016); }, pMat, 2, false, () => [0, 1]);
         }
       }
     }
@@ -3750,7 +3776,12 @@ function buildWorld() {
     const apI0 = Math.floor(mod(track.pit.entry + T.pitBoxA - 32, T.L) / T.ds);
     const apN = Math.ceil((T.pitBoxB - T.pitBoxA + 64) / T.ds);
     ribbon(apI0, apN, (i, s) => { const r = pitApronRamp(s), o = T.pitOff; return [[o + 0.52, 0, 0.016, 0], [o + 0.55 + r * 1.10, 0, 0.016, r]]; }, ribbonMat(0x9a9fa6, 8, -2), 3);
-    ribbon(apI0, apN, (i, s) => { const r = pitApronRamp(s), o = T.pitOff; return [[o + 1.65 * r + 0.55 * (1 - r), 0, 0.005, 0], [o + (1.65 + 2.8) * r + 0.55 * (1 - r), 10 * r, 0.005, 1]]; }, ribbonMat(0x8a9097, 8, -1), 2);
+    ribbon(apI0, apN, (i, s) => {
+      const r = pitApronRamp(s), o = T.pitOff;
+      const padOuterM = Math.max(0, smPadMax[i] - (o + 1.65) * W_REAL * T.wr[i]);
+      const padFrac = clamp(padOuterM / Math.max(1, 2.8 * W_REAL * T.wr[i] + 10), 0, 1);
+      return [[o + 1.65 * r + 0.55 * (1 - r), 0, 0.005, 0], [o + (1.65 + 2.8 * padFrac) * r + 0.55 * (1 - r), 10 * r * padFrac, 0.005, 1]];
+    }, ribbonMat(0x8a9097, 8, -1), 2);
     if (vis.biome === "desierto") {
       ribbon(apI0, apN, (i, s) => { const r = pitApronRamp(s), o = T.pitOff; return [[1.0, 0, 0.009, 0], [Math.max(1.05, o - 0.48) * r + 1.0 * (1 - r), 0, 0.009, r]]; }, ribbonMat(0x50565f, 8, -2), 3);
     }
@@ -3763,7 +3794,12 @@ function buildWorld() {
       ribbon(pitI0, pitN, (i, s) => { const o = ramp(s) * T.pitOff, r = apronR(s); return [[o + 0.60, 0, 0.010, 0], [o + 0.60 + r * 1.35, 0, 0.010, 1]]; }, ribbonMat(0x9a9fa6, 8, -2), 3);
     } else {
       ribbon(pitI0, pitN, (i, s) => { const o = ramp(s) * T.pitOff, r = apronR(s); return [[o + 0.55, 0, 0.012, 0], [o + 0.55 + r * 1.10, 0, 0.012, r]]; }, ribbonMat(0x9a9fa6, 8, -2), 3);
-      ribbon(pitI0, pitN, (i, s) => { const o = ramp(s) * T.pitOff, r = apronR(s); return [[o + 1.65 * r + 0.55 * (1 - r), 0, 0.008, 0], [o + (1.65 + 2.8) * r + 0.55 * (1 - r), 10 * r, 0.008, 1]]; }, ribbonMat(0x8a9097, 8, -1), 2);
+      ribbon(pitI0, pitN, (i, s) => {
+        const o = ramp(s) * T.pitOff, r = apronR(s);
+        const padOuterM = Math.max(0, smPadMax[i] - (o + 1.65) * W_REAL * T.wr[i]);
+        const padFrac = clamp(padOuterM / Math.max(1, 2.8 * W_REAL * T.wr[i] + 10), 0, 1);
+        return [[o + 1.65 * r + 0.55 * (1 - r), 0, 0.008, 0], [o + (1.65 + 2.8 * padFrac) * r + 0.55 * (1 - r), 10 * r * padFrac, 0.008, 1]];
+      }, ribbonMat(0x8a9097, 8, -1), 2);
     }
   }
   const road = ribbon(0, n, () => [[-1, 0, 0.03, -1], [1, 0, 0.03, 1]], ribbonMat(vis.asphaltColor ?? 0x5a606a, 1, -4), 4, true);
@@ -7327,7 +7363,7 @@ function updateCamera(dt, now) {
   sky.position.copy(cur.pos); sky.scale.setScalar(camera.far * 0.5); skyU.uCam.value.set(cur.pos.x, cur.pos.z);
   // escala de maqueta: de lejos la pista y los coches engordan para leerse; de cerca, tamaño real
   const halfH = dist * Math.tan(cur.fov * Math.PI / 360);
-  const wT = onboard || replay ? W_REAL : clamp(halfH * 0.0195, W_REAL, T.Wov);
+  const wT = onboard || replay || mode === "boxes" ? W_REAL : clamp(halfH * 0.0195, W_REAL, T.Wov);
   curW = cut || camSnap ? wT : curW + (wT - curW) * (1 - Math.exp(-dt / 0.2));
   // calima atmosférica exponencial: despega los planos lejanos según clima y lluvia; en vista general se abre para leer todo
   const wxHaze = 1 + 0.55 * (lightInit ? smoothCloud : clamp(sess.weather.cloud ?? 0, 0, 1)) + 0.8 * clamp((lightInit ? smoothRain : rainHere) / 2, 0, 1);
@@ -7645,6 +7681,7 @@ function propLod(uS) {
 let screenPts = [], rainClock = 0;
 function draw3d(dt, now) {
   const list = updatePoses(dt);
+  if (camSnap && (camMode === "abordo" || camMode === "piloto" || camMode === "trasera" || camMode === "boxes")) curW = W_REAL;
   placeCars(list, curW);
   const halfH = updateCamera(dt, now);
   const W = curW, k = carK(W);

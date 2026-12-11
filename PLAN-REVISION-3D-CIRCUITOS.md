@@ -4,9 +4,9 @@ Plan vivo de revisión geométrica y visual de los **31 circuitos** en **8 bloqu
 
 ## Estado actual
 
-- **Progreso**: **12 / 31 circuitos** completados (Fase 0, revisión general de boxes y Bloques 1–3 fusionados en `main`).
-- **Último bloque cerrado**: **Bloque 3** (`spielberg`, `silverstone`, `spa`, `hungaroring`) con corrección general de `realPit` para atajos de entrada.
-- **Siguiente bloque**: **Bloque 4** (`zandvoort`, `monza`, `madrid`, `baku`).
+- **Progreso**: **16 / 31 circuitos** completados (Fase 0, revisión general de boxes y Bloques 1–4 fusionados en `main`).
+- **Último bloque cerrado**: **Bloque 4** (`zandvoort`, `monza`, `madrid`, `baku`) junto con ajustes de motor (`smPadMax` del delantal del paddock para curvas cercanas, `curW = W_REAL` en el primer fotograma de `cam=boxes` y malla de terreno `grass` de 6 columnas + cota `rOCols`/`rPCols` para evitar triángulos radiales en peraltes/curvas cerradas).
+- **Siguiente bloque**: **Bloque 5** (`singapur`, `austin`, `mexico`, `interlagos`).
 
 ---
 
@@ -70,11 +70,11 @@ Plan vivo de revisión geométrica y visual de los **31 circuitos** en **8 bloqu
 - [x] `spa` — pianos rojo/amarillo de Valonia, pintura belga en La Source, Eau Rouge–Raidillon y Bus Stop, grava oscura de las Árdenas en Les Combes, Bruxelles, Pouhon, Fagnes, Stavelot y Blanchimont, márgenes cerrados en bajada a Eau Rouge / Kemmel / Blanchimont, barreras `tecpro`/`tyres` y `pitBoxRange: [6925, 315]`.
 - [x] `hungaroring` — complejo moderno de boxes y grada principal 2025–2026, pianos tricolor húngaro con astroturf, escapatorias asfalto + grava con `startOffset` (`T1`, `T4`, `T5`, `T11`, `T12`), `pitBoxRange: [4235, 200]` y parada verificada.
 
-### Bloque 4 (Calendario principal)
-- [ ] `zandvoort`
-- [ ] `monza`
-- [ ] `madrid`
-- [ ] `baku`
+### Bloque 4 (Calendario principal) (✅ Completado)
+- [x] `zandvoort` — pianos naranja holandés/blanco (`[0xe86a12, 0xebedf0]`), grava en dunas, `tecpro`/`tyres`, peraltes de Hugenholtz/Luyendyk (`0.34`, `-0.32`), `pitBoxRange: [4025, 165]` y corrección general de estrechamiento `smPadMax` del paddock ante curvas traseras y `curW = W_REAL` en el arranque de `cam=boxes`.
+- [x] `monza` — edificios de `boxes: "moderna"` y `gradas: "clasica"`, reasfaltado oscuro 2024–2026 (`0x3f444c`), pianos tricolor italiano (`[0x197d3a, 0xebedf0, 0xc21f24]`) planos en Rettifilo/Roggia/Ascari, `gravelStrips` + `paintZones` + `runoffZones` y `pitBoxRange: [5685, 250]`.
+- [x] `madrid` — `gradas: "moderna"`, `boxes: "moderna"`, peralte real de La Monumental ajustado a `-0.24` (24 % ≈ 13,7°), `pitBoxRange: [5170, 120]`, pabellones IFEMA reubicados (`side: -1, dist: 120`) fuera de T1–T2 y escapatoria/grava de T5 acotada (`1265..1332` / `1270..1328`) sin solapar con T6.
+- [x] `baku` — pianos rojo/blanco urbanos (`[0xc82026, 0xebedf0]`), muralla medieval del Castillo en T8–T10, sin piano automático en salida de T1 (`side: 1, style: "none"`), `pitBoxRange: [5765, 115]` a la izquierda y malla de terreno `grass` de 6 columnas + cota de escapatoria (`0.014`/`0.016`/`0.018`) para eliminar triángulos radiales en T15.
 
 ### Bloque 5 (Calendario principal)
 - [ ] `singapur`
