@@ -136,7 +136,7 @@ export const LANDMARKS: Record<string, readonly LandmarkSpec[]> = {
     { id: "torre_yas", nombre: "Torre del Puerto Yas", sFrac: 0.05, side: 1, dist: 76, height: 52, shape: "spire", color: 0xe4ebf2, accent: 0x1284cf, glow: 0x38c8ff, prompt: "Stylized low-poly Yas Marina Shams observation spire illuminated in cyan blue at night" },
   ],
   sepang: [
-    { id: "cubierta_sepang", nombre: "Cubierta Hibisco de Sepang", sFrac: 0.02, side: -1, dist: 98, height: 28, shape: "canopy", color: 0xf0f2f4, accent: 0xc21f24, prompt: "Stylized low-poly Sepang International Circuit iconic giant white undulating twin hibiscus-petal grandstand roof" },
+    { id: "cubierta_sepang", nombre: "Cubierta Hibisco de Sepang", sFrac: 0.02, side: -1, dist: 57, height: 28, shape: "canopy", color: 0xf0f2f4, accent: 0xc21f24, prompt: "Stylized low-poly Sepang International Circuit iconic giant white undulating twin hibiscus-petal grandstand roof" },
   ],
 };
 

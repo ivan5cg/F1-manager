@@ -3474,7 +3474,15 @@ function buildWorld() {
     const shR = shRBase * (1 - bk) + 1.12 * bk;
     const bw = bankW * (1 - bk), bh = bankH * (1 - bk) - 1.3 * bk;
     const outO = wpO.lm + wpO.thick * (1 - bk), outP = Math.max(wallOutP(i), wpP.lm + wpP.thick * (1 - bk));
-    return [[-(shL + 1.3 * (1 - bk)), -(outO + bw), bh, 1 - bk], [-shL, -outO, 0, 0], [-1.0, 0, 0, 0], [1.0, 0, 0, 0], [shR, outP, 0, 0], [shR + 1.3 * (1 - bk), outP + bw, bh, 1 - bk]];
+    let shRY = 0;
+    if (T.pitTunnel) {
+      const sm = mod(s, T.L), pt = T.pitTunnel;
+      const openEnt = sstep(pt.s0 - 4, pt.s0 + 8, sm) * (1 - sstep(pt.s0 + 22, pt.s0 + 32, sm));
+      const openEx = sstep(pt.s1 - 32, pt.s1 - 22, sm) * (1 - sstep(pt.s1 - 8, pt.s1 + 4, sm));
+      const tunOpen = Math.max(openEnt, openEx);
+      if (tunOpen > 0.001) shRY = (pitTunnelY(s) - 0.25) * tunOpen;
+    }
+    return [[-(shL + 1.3 * (1 - bk)), -(outO + bw), bh, 1 - bk], [-shL, -outO, 0, 0], [-1.0, 0, 0, 0], [1.0, 0, 0, 0], [shR, outP, shRY, 0], [shR + 1.3 * (1 - bk), outP + bw, bh, 1 - bk]];
   }, ribbonMat(grassCol, street || bio.arid ? 4 : 3, 0), 1);
   if (!street || vis.runoffZones?.length) {
     const painted = vis.runoff.mode === "asfalto";
@@ -3596,6 +3604,7 @@ function buildWorld() {
     const r = ramp(s);
     if (!T.pitTunnel) return r;
     const sm = mod(s, T.L);
+    if (sm >= track.pit.entry - 60) return r;
     return sm <= T.pitTunnel.s0 + 10 ? r * (1 - sstep(T.pitTunnel.s0 - 24, T.pitTunnel.s0 - 4, sm)) : 0;
   };
   if (hasRealPit) {
@@ -3800,6 +3809,9 @@ function buildWorld() {
         const padFrac = clamp(padOuterM / Math.max(1, 2.8 * W_REAL * T.wr[i] + 10), 0, 1);
         return [[o + 1.65 * r + 0.55 * (1 - r), 0, 0.008, 0], [o + (1.65 + 2.8 * padFrac) * r + 0.55 * (1 - r), 10 * r * padFrac, 0.008, 1]];
       }, ribbonMat(0x8a9097, 8, -1), 2);
+      if (vis.biome === "desierto") {
+        ribbon(pitI0, pitN, (i, s) => { const r = apronR(s), o = T.pitOff; return [[1.0, 0, 0.009, 0], [Math.max(1.05, o - 0.50) * r + 1.0 * (1 - r), 0, 0.009, r]]; }, ribbonMat(0x50565f, 8, -2), 3);
+      }
     }
   }
   const road = ribbon(0, n, () => [[-1, 0, 0.03, -1], [1, 0, 0.03, 1]], ribbonMat(vis.asphaltColor ?? 0x5a606a, 1, -4), 4, true);

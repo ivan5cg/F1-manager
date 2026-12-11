@@ -4,9 +4,9 @@ Plan vivo de revisión geométrica y visual de los **31 circuitos** en **8 bloqu
 
 ## Estado actual
 
-- **Progreso**: **20 / 31 circuitos** completados (Fase 0, revisión general de boxes y Bloques 1–5 fusionados en `main`).
-- **Último bloque cerrado**: **Bloque 5** (`singapur`, `austin`, `mexico`, `interlagos`).
-- **Siguiente bloque**: **Bloque 6** (`lasvegas`, `lusail`, `yasmarina`, `sepang`).
+- **Progreso**: **24 / 31 circuitos** completados (Fase 0, revisión general de boxes y Bloques 1–6 fusionados en `main`).
+- **Último bloque cerrado**: **Bloque 6** (`lasvegas`, `lusail`, `yasmarina`, `sepang`) junto con las correcciones de `apronR`, franja de pavimento en boxes de desierto y rampas excavadas de `pitTunnel` en `src/ui/map3d.ts`.
+- **Siguiente bloque**: **Bloque 7** (`jeddah`, `imola`, `portimao`, `estambul`).
 
 ---
 
@@ -82,11 +82,11 @@ Plan vivo de revisión geométrica y visual de los **31 circuitos** en **8 bloqu
 - [x] `mexico` — `gradas: "moderna"` y `boxes: "moderna"`, pianos tricolor verde/blanco/rojo (`[0x197d3a, 0xebedf0, 0xc21f24]`), escapatorias verdes en sectores clave, barreras `tecpro` verde/blancas + `tyres` en Eses, `foro_sol` retirado a `sFrac: 0.855, dist: 64` sin invadir T13 y `pitBoxRange: [3985, 175]` por la derecha.
 - [x] `interlagos` — `boxes: "moderna"` y `gradas: "clasica"`, reasfaltado oscuro 2024–2026 (`0x41464e`), pianos verde/amarillo/blanco (`[0x198038, 0xe8be1a, 0xebedf0]`), escapatorias asfalto + grava tras offset (`T1`, `T4`, `T6–T7`, `T10`, `T12`) evitando el pit exit OSM interior de la S de Senna, `tecpro` verde/amarillo + `tyres` y `pitBoxRange: [4205, 250]` alineado con el edificio moderno de boxes tras la curva junto a Laranjinha.
 
-### Bloque 6 (Calendario principal)
-- [ ] `lasvegas`
-- [ ] `lusail`
-- [ ] `yasmarina`
-- [ ] `sepang`
+### Bloque 6 (Calendario principal) (✅ Completado)
+- [x] `lasvegas` — trazado nocturno con `boxes: "moderna"`, pianos urbanos rojo/blanco (`[0xc81f26, 0xebedf0]`), salchichas/bolardos en T1, T7 y chicane T14–T15, escapatorias asfaltadas (`T1`, `T5`, `T12`, `T14`), márgenes estrechos en Koval/Strip/Harmon, barreras `tecpro`/`concrete` y `pitBoxRange: [5985, 78]` alineado en la recta de Harmon Ave tras `T17`.
+- [x] `lusail` — `gradas: "moderna"` y `boxes: "moderna"`, pianos granate/blanco (`[0x821638, 0xebedf0]`), patrón Sadu granate/oscuro en escapatorias más trampas de grava (`gravelZones`) y tiras FIA (`gravelStrips`), barreras `tecpro` granate/blancas + `tyres` y `pitBoxRange: [5065, 255]` sobre la recta de meta.
+- [x] `yasmarina` — `gradas: "moderna"` y `boxes: "moderna"`, pianos azules/blancos (`[0x1284cf, 0xebedf0]`), escapatorias Marina azules respetando `pitTunnel` (`s0: 230`), `overArch` del Hotel W, `pitBoxRange: [5065, 195]` y correcciones generales en `src/ui/map3d.ts` (`apronR` en recta previa a meta, franja oscura en boxes de desierto y descenso `shRY` en rampas excavadas del túnel).
+- [x] `sepang` — `gradas: "moderna"` y `boxes: "moderna"`, pianos rojo/blanco (`[0xc61f24, 0xebedf0]`), escapatorias asfalto + grava (`T1`, `T2`, `T4`, `T5–T6`, `T9`, `T11`, `T14`), barreras de neumáticos, `cubierta_sepang` centrada (`dist: 57`) entre recta principal y trasera y `pitBoxRange: [5395, 220]` con entrada/salida OSM verificadas.
 
 ### Bloque 7 (Rotación)
 - [ ] `jeddah`
