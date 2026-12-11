@@ -7,10 +7,6 @@ Cuando algo se termine, quítalo de aquí y anótalo en el plan correspondiente.
 
 - [ ] Continuar el [plan de realismo en pista](PLAN-REALISMO-EN-PISTA.md) con el bloque 3 (duelo en tres zonas). La sonda de Mónaco 45 (`scripts/adelantamientos.ts`) muestra que los pases se deciden sin solape y salen por la demora artificial del defensor (`grantPass()`). Después, bloques 4 a 9.
 
-## 3D · Revisión de circuitos (`PLAN-REVISION-3D-CIRCUITOS.md`)
-
-- [ ] **Circuitos 3D pendientes (28/31 completados · Bloques 1–7 cerrados)**: faltan **3 circuitos** correspondientes al **Bloque 8** (`nurburgring`, `mugello`, `fuji`).
-
 ## 3D · Relieve DTM (`PLAN-OVERTURE-DTM.md`, sección 3)
 
 - [ ] **DTM de los circuitos que faltan** (14 hechos, ver el plan):

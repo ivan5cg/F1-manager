@@ -1963,33 +1963,188 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
     pitRampOut: 60,
   },
   nurburgring: {
+    boxes: "moderna",
+    gradas: "clasica",
     biome: "alpino",
-    kerbs: [0xc21e26, 0xdeddd8],
+    kerbs: [0xc61f24, 0xebedf0],
+    kerbWidth: 1.35,
+    kerbAstroturf: false,
+    kerbZones: [
+      { s0: 355, s1: 450, side: 0, style: "sawtooth", width: 1.4 },    // T1 Yokohama-S
+      { s0: 520, s1: 1010, side: 0, style: "sawtooth", width: 1.35 },  // Mercedes Arena (T2-T4)
+      { s0: 1395, s1: 1695, side: 0, style: "sawtooth", width: 1.35 }, // Ford-Kurve (T5-T6)
+      { s0: 2155, s1: 2330, side: 0, style: "sawtooth", width: 1.4 },  // Dunlop-Kehre (T7)
+      { s0: 2575, s1: 2790, side: 0, style: "sawtooth", width: 1.35 }, // Michael-Schumacher-S (T8-T9)
+      { s0: 3145, s1: 3475, side: 0, style: "sawtooth", width: 1.35 }, // Bit / Warsteiner (T10-T11)
+      { s0: 4285, s1: 4420, side: 0, style: "high", width: 1.45 },     // Chicane NGK (T13-T14)
+      { s0: 4545, s1: 4700, side: 0, style: "sawtooth", width: 1.4 },  // Coca-Cola-Kurve (T15)
+    ],
+    sausageKerbs: [
+      { s: 402, side: 1, offset: 0.9, bollard: true },  // T1 interior
+      { s: 846, side: -1, offset: 0.9 },                // T3
+      { s: 960, side: 1, offset: 0.9 },                 // T4
+      { s: 2199, side: 1, offset: 0.9, bollard: true }, // Dunlop interior
+      { s: 4322, side: -1, offset: 0.9, bollard: true }, // NGK 1
+      { s: 4379, side: 1, offset: 0.9, bollard: true },  // NGK 2
+    ],
     runoff: { mode: "grava", color: 0xb9a882 },
-    asphaltColor: 0x4c5058,
+    paintZones: [
+      { s0: 355, s1: 455, side: -1, color: 0x424750, accent: 0xc61f24, pattern: 0 },   // T1 asfalto frontal
+      { s0: 4285, s1: 4425, side: 1, color: 0x424750, accent: 0xc61f24, pattern: 0 },  // NGK chicane
+    ],
+    runoffZones: [
+      [355, 455, -1, 36],   // T1 exterior
+      [770, 915, 1, 28],    // T3
+      [925, 1015, -1, 28],  // T4
+      [1565, 1695, -1, 30], // T6
+      [2150, 2335, -1, 36], // Dunlop T7
+      [2570, 2690, 1, 26],  // Schumacher-S entrada
+      [3140, 3240, 1, 32],  // Bit-Kurve T10
+      [3330, 3475, -1, 30], // Warsteiner T11
+      [4285, 4345, 1, 22],  // NGK entrada (separada por lado para no cruzar vallas)
+      [4355, 4420, -1, 18], // NGK salida
+      [4545, 4700, -1, 32], // Coca-Cola T15
+    ],
+    shoulderBase: 1.6,
+    barrierZones: [
+      { s0: 355, s1: 460, side: -1, type: "tecpro" },
+      { s0: 770, s1: 1020, side: 0, type: "tyres" },
+      { s0: 1565, s1: 1700, side: -1, type: "tyres" },
+      { s0: 2150, s1: 2340, side: -1, type: "tecpro" },
+      { s0: 2570, s1: 2695, side: 1, type: "tyres" },
+      { s0: 3140, s1: 3480, side: 0, type: "tyres" },
+      { s0: 4285, s1: 4425, side: 0, type: "tecpro" },
+      { s0: 4545, s1: 4705, side: -1, type: "tecpro" },
+    ],
+    asphaltColor: 0x4b5058,
     adBrands: [0, 1, 3, 4, 6, 8, 14, 15, 0, 1, 2, 5, 3, 4, 6, 11],
     bridges: [{ s: 2450, brand: 0 }, { s: 3000, brand: 1 }, { s: 4095, brand: 3 }],
     forestCorridors: [[1600, 2600], [3100, 4100]],
+    pitBoxRange: [4830, 175],
+    pitRampIn: 55,
+    pitRampOut: 60,
   },
   mugello: {
+    boxes: "moderna",
+    gradas: "clasica",
     biome: "bosque",
-    kerbs: [0x197d3a, 0xdeddd8, 0xc21f24],
+    kerbs: [0x197d3a, 0xebedf0, 0xc21f24], // tricolore italiano verde-blanco-rojo
+    kerbWidth: 1.35,
+    kerbAstroturf: false,
+    kerbZones: [
+      { s0: 655, s1: 825, side: 0, style: "sawtooth", width: 1.4 },    // San Donato T1
+      { s0: 940, s1: 1165, side: 0, style: "sawtooth", width: 1.35 },  // Luco-Poggio Secco
+      { s0: 1475, s1: 1660, side: 0, style: "sawtooth", width: 1.35 }, // Materassi-Borgo San Lorenzo
+      { s0: 1925, s1: 2190, side: 0, style: "sawtooth", width: 1.35 }, // Casanova-Savelli
+      { s0: 2335, s1: 2745, side: 0, style: "flat", width: 1.35 },     // Arrabbiata 1-2
+      { s0: 3015, s1: 3230, side: 0, style: "sawtooth", width: 1.35 }, // Scarperia-Palagio
+      { s0: 3530, s1: 3775, side: 0, style: "sawtooth", width: 1.35 }, // Correntaio
+      { s0: 3870, s1: 4025, side: 0, style: "sawtooth", width: 1.35 }, // Biondetti 1-2
+      { s0: 4395, s1: 4685, side: 0, style: "sawtooth", width: 1.4 },  // Bucine
+    ],
+    sausageKerbs: [
+      { s: 714, side: 1, offset: 0.9, bollard: true },  // San Donato interior
+      { s: 969, side: -1, offset: 0.9 },                // Luco
+      { s: 1506, side: -1, offset: 0.9 },               // Materassi
+      { s: 3042, side: 1, offset: 0.9 },                // Scarperia
+      { s: 4553, side: -1, offset: 0.9, bollard: true }, // Bucine interior
+    ],
     runoff: { mode: "grava", color: 0xc4b38c },
-    asphaltColor: 0x4f545c,
+    runoffZones: [
+      [655, 830, -1, 38],   // San Donato T1
+      [935, 1015, 1, 26],   // Luco
+      [1050, 1170, -1, 28], // Poggio Secco
+      [1475, 1555, 1, 28],  // Materassi
+      [1575, 1665, -1, 28], // Borgo San Lorenzo
+      [1925, 2005, -1, 28], // Casanova
+      [2065, 2195, 1, 28],  // Savelli
+      [2335, 2750, -1, 36], // Arrabbiata 1-2
+      [3010, 3100, -1, 30], // Scarperia
+      [3135, 3235, 1, 28],  // Palagio
+      [3525, 3780, -1, 34], // Correntaio
+      [3870, 3935, 1, 24],  // Biondetti 1
+      [3970, 4030, -1, 22], // Biondetti 2
+      [4390, 4690, 1, 38],  // Bucine
+    ],
+    shoulderBase: 1.6,
+    barrierZones: [
+      { s0: 655, s1: 835, side: -1, type: "tecpro" },
+      { s0: 935, s1: 1175, side: 0, type: "tyres" },
+      { s0: 1475, s1: 1670, side: 0, type: "tyres" },
+      { s0: 1925, s1: 2200, side: 0, type: "tyres" },
+      { s0: 2335, s1: 2755, side: -1, type: "tecpro" },
+      { s0: 3010, s1: 3240, side: 0, type: "tyres" },
+      { s0: 3525, s1: 3785, side: -1, type: "tyres" },
+      { s0: 4390, s1: 4695, side: 1, type: "tecpro" },
+    ],
+    asphaltColor: 0x4e535b,
     adBrands: [1, 14, 4, 0, 9, 8, 13, 15, 1, 3, 2, 6, 14, 4, 1, 7],
     bridges: [{ s: 1325, brand: 1 }, { s: 2880, brand: 14 }, { s: 4230, brand: 4 }],
     forestCorridors: [[900, 2100], [2700, 3800]],
+    pitBoxRange: [5125, 210], // empieza tras el tramo más cercano a Biondetti en s=5079
+    pitRampIn: 60,
+    pitRampOut: 50,
   },
   fuji: {
     gradas: "moderna",
+    boxes: "moderna",
     biome: "alpino",
-    kerbs: [0xc21e26, 0xdeddd8],
-    runoff: { mode: "asfalto", color: 0x474c55, accent: 0x1e5ca8, pattern: 1 },
-    asphaltColor: 0x4c5058,
+    kerbs: [0xc61f24, 0xebedf0],
+    kerbWidth: 1.4,
+    kerbAstroturf: false,
+    kerbZones: [
+      { s0: 810, s1: 920, side: 0, style: "sawtooth", width: 1.45 },   // TGR Corner (T1)
+      { s0: 1380, s1: 1460, side: 0, style: "sawtooth", width: 1.4 },  // Coca-Cola Corner
+      { s0: 1690, s1: 1945, side: 0, style: "flat", width: 1.4 },      // 100R
+      { s0: 2070, s1: 2220, side: 0, style: "sawtooth", width: 1.4 },  // Advan Hairpin
+      { s0: 2905, s1: 3120, side: 0, style: "high", width: 1.4 },      // Dunlop Chicane
+      { s0: 3195, s1: 3580, side: 0, style: "sawtooth", width: 1.35 }, // Sector técnico 300R-T13
+      { s0: 3685, s1: 3875, side: 0, style: "sawtooth", width: 1.4 },  // Panasonic final
+    ],
+    sausageKerbs: [
+      { s: 858, side: 1, offset: 0.95, bollard: true },  // T1 interior
+      { s: 1419, side: -1, offset: 0.95 },               // Coca-Cola interior
+      { s: 2115, side: -1, offset: 0.95, bollard: true }, // Advan interior
+      { s: 2946, side: 1, offset: 0.95, bollard: true },  // Dunlop 1
+      { s: 3012, side: -1, offset: 0.95, bollard: true }, // Dunlop 2
+      { s: 3819, side: 1, offset: 0.95 },                 // Panasonic interior
+    ],
+    runoff: { mode: "asfalto", color: 0x454b55, accent: 0x1e5ca8, pattern: 1 },
+    runoffZones: [
+      [805, 930, -1, 38],   // TGR Corner T1
+      [1375, 1470, 1, 34],  // Coca-Cola
+      [1690, 1950, -1, 32], // 100R
+      [2065, 2225, 1, 36],  // Advan
+      [2905, 2975, -1, 26], // Dunlop entrada
+      [2985, 3055, 1, 20],  // Dunlop salida
+      [3345, 3585, 1, 28],  // T13
+      [3685, 3880, -1, 32], // Panasonic
+    ],
+    gravelZones: [
+      { s0: 815, s1: 920, side: -1, startOffset: 3 },   // TGR T1: grava directa 2024-2025
+      { s0: 1380, s1: 1465, side: 1, startOffset: 5 },  // Coca-Cola
+      { s0: 1700, s1: 1940, side: -1, startOffset: 6 }, // 100R
+      { s0: 2070, s1: 2220, side: 1, startOffset: 5 },  // Advan
+      { s0: 2910, s1: 2970, side: -1, startOffset: 5 }, // Dunlop
+      { s0: 3690, s1: 3875, side: -1, startOffset: 6 }, // Panasonic
+    ],
+    shoulderBase: 1.7,
+    barrierZones: [
+      { s0: 805, s1: 935, side: -1, type: "tecpro" },
+      { s0: 1375, s1: 1475, side: 1, type: "tyres" },
+      { s0: 1690, s1: 1955, side: -1, type: "tyres" },
+      { s0: 2065, s1: 2230, side: 1, type: "tecpro" },
+      { s0: 2905, s1: 3060, side: 0, type: "tecpro" },
+      { s0: 3345, s1: 3590, side: 1, type: "tyres" },
+      { s0: 3685, s1: 3885, side: -1, type: "tecpro" },
+    ],
+    asphaltColor: 0x4b5058,
     adBrands: [8, 1, 0, 3, 6, 14, 2, 15, 8, 4, 7, 11, 1, 0, 3, 8],
     bridges: [{ s: 560, brand: 8 }, { s: 1235, brand: 1 }, { s: 2815, brand: 0 }],
-    gravelZones: [[520, 740], [1850, 2200]],
     forestCorridors: [[1400, 2400]],
+    pitBoxRange: [4225, 220],
+    pitRampIn: 60,
+    pitRampOut: 60,
   },
 };
 
