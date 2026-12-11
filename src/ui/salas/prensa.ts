@@ -37,10 +37,10 @@ export function abrir(_nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaH
       const c0 = CIRCUITS[latest.circuitId];
       const older = withPortada.slice(1);
       portadasHtml = `
-        ${portadaHtml(headlines(latest.summary!, latest.race, c0.gp, s.playerTeam), `Edición del lunes · ${c0.gp.replace("Gran Premio de ", "GP de ")}`)}
+        ${portadaHtml(headlines(latest.summary!, latest.race, c0.gp, s.playerTeam, latest.raceTable), `Edición del lunes · ${c0.gp.replace("Gran Premio de ", "GP de ")}`)}
         ${older.length ? `<details class="panel fold"><summary>📰 Portadas anteriores (${older.length})</summary><div class="bd" style="padding:6px 0 0">${older.map((r) => {
           const c = CIRCUITS[r.circuitId];
-          return `<div style="margin-bottom:8px">${portadaHtml(headlines(r.summary!, r.race, c.gp, s.playerTeam), `${flagHtml(c.bandera)} Ronda ${r.round} · ${c.gp.replace("Gran Premio de ", "GP de ")}`)}</div>`;
+          return `<div style="margin-bottom:8px">${portadaHtml(headlines(r.summary!, r.race, c.gp, s.playerTeam, r.raceTable), `${flagHtml(c.bandera)} Ronda ${r.round} · ${c.gp.replace("Gran Premio de ", "GP de ")}`)}</div>`;
         }).join("")}</div></details>` : ""}`;
     }
 

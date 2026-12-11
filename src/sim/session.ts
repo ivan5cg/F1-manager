@@ -65,8 +65,6 @@ const RED_PACE = 0.55;
 const RED_VMAX = 40;
 const RED_Q_HEAD = 25; // del primero de la fila a la salida del pit-lane
 const RED_Q_GAP = 9; // entre coches de la fila
-/** Sprint suspendida y no reanudada por debajo del 75 %: mitad de puntos. */
-const SPRINT_HALF = [4, 3.5, 3, 2.5, 2, 1.5, 1, 0.5];
 /** Fracción del agua de la trazada que aparta cada coche al pasar (a ritmo de carrera). */
 const CAR_DRY = 0.0035;
 const ENGINE_FAIL = [0.6, 1, 2.2];
@@ -669,6 +667,7 @@ export interface ResultRow {
   laps: number;
   status: "fin" | "out" | "dns" | "dsq" | "ok";
   reason?: string;
+  classified?: boolean; // resultado deportivo; ausente en resultados anteriores
   stops: number;
   part?: string; // clasificación: en qué parte quedó
   grid?: number; // carreras: posición de salida
@@ -785,7 +784,7 @@ export class Session {
   suspended = 0; // tiempo total con la carrera suspendida (s)
   greenLeaderLaps = 0; // vueltas que el líder ha completado con bandera verde
   /** Carrera suspendida y no reanudada: vueltas que cuentan para la clasificación. */
-  shortened: { laps: number; order: number[]; fin: number[] } | null = null;
+  shortened: { laps: number; order: number[]; fin: number[]; lapsByCar?: Record<number, number> } | null = null;
   onEvent?: (e: RaceEvent) => void;
   private weatherAcc = 0;
   private lastRainMsg = -999;
@@ -1669,20 +1668,30 @@ export class Session {
   /** Suspendida y no reanudada: clasificación al final de la penúltima vuelta antes de la suspensión. */
   private abandon(why: string) {
     const L = Math.max(0, this.redLap - 2);
-    const k = L * this.N;
     const ran = this.cars.filter((c) => c.retireReason !== "no sale");
-    // orden: más vueltas completadas en L y, a igualdad, quien cruzó antes la línea
-    const done = (c: Car) => { let n = Math.min(L, Math.floor(Math.max(0, c.msK) / this.N)); while (n > 0 && c.cross[n * this.N] === undefined) n--; return n; };
+    // Antes del primer paso del líder al cierre de L+1: descartar también las vueltas que
+    // un doblado haya ganado después, incluso durante el regreso al pit-lane.
+    const cutoff = Math.min(...ran.map((c) => c.cross[(L + 1) * this.N] ?? Infinity));
+    const lapsByCar: Record<number, number> = {};
+    for (const c of ran) {
+      let n = Math.min(L, this.lapsDone(c));
+      while (n > 0 && (c.cross[n * this.N] ?? Infinity) >= cutoff) n--;
+      lapsByCar[c.id] = n;
+    }
+    const done = (c: Car) => lapsByCar[c.id];
+    const paso = (c: Car) => c.cross[done(c) * this.N] ?? Infinity;
+    const tiempoOficial = (c: Car) => paso(c) + (c.loc === "out" ? 0 : c.penS ?? 0);
     const order = [...ran].sort((a, b) => {
       const na = done(a), nb = done(b);
       if (na !== nb) return nb - na;
-      return (a.cross[na * this.N] ?? Infinity) - (b.cross[nb * this.N] ?? Infinity);
+      return tiempoOficial(a) - tiempoOficial(b);
     });
-    // clasificados: los que seguían en carrera en esa vuelta (aunque abandonaran después)
+    // Coches que llegaron a la vuelta válida. La elegibilidad para puntos se calcula en results().
     const fin = order.filter((c) => c.loc !== "out" || done(c) >= L);
-    this.shortened = { laps: L, order: order.map((c) => c.id), fin: fin.map((c) => c.id) };
-    for (const c of fin) { c.finishT = c.cross[done(c) * this.N] ?? c.finishT; if (c.loc !== "out") c.loc = "fin"; }
-    void k;
+    this.shortened = { laps: L, order: order.map((c) => c.id), fin: fin.map((c) => c.id), lapsByCar };
+    for (const c of fin) {
+      if (c.loc !== "out") this.finishCar(c, c.cross[done(c) * this.N] ?? c.finishT);
+    }
     const pct = this.laps ? L / this.laps : 0;
     const table = this.pointsTable();
     this.chequered = true;
@@ -1695,7 +1704,7 @@ export class Session {
     if (!this.shortened) return null;
     if (this.greenLeaderLaps < 2 || this.shortened.laps < 2) return [];
     const pct = this.shortened.laps / this.laps;
-    if (this.kind === "SPRINT") return pct < 0.75 ? SPRINT_HALF : null;
+    if (this.kind === "SPRINT") return pct < 0.5 ? [] : null;
     if (pct < 0.25) return [6, 4, 3, 2, 1];
     if (pct < 0.5) return [13, 10, 8, 6, 5, 4, 3, 2, 1];
     if (pct < 0.75) return [19, 14, 12, 9, 8, 6, 5, 3, 2, 1];
@@ -3660,17 +3669,28 @@ export class Session {
     const dsq = this.ruleBreakers();
     // los descalificados, al final de la clasificación
     if (dsq.size) ord = [...ord.filter((c) => !dsq.has(c.id)), ...ord.filter((c) => dsq.has(c.id))];
+    const finalRace = this.finished && isRaceKind(this.kind);
+    const laps = (c: Car) => sh ? sh.lapsByCar?.[c.id] ?? Math.min(sh.laps, this.lapsDone(c)) : this.lapsDone(c);
+    // El retirado conserva el instante de su último cruce. El tiempo de llegada incluye las sanciones sumadas en meta.
+    const lineTime = (c: Car) => c.loc === "fin" ? c.finishT : c.cross[laps(c) * this.N] ?? Infinity;
+    if (finalRace && !sh) {
+      const group = (c: Car) => dsq.has(c.id) ? 2 : c.retireReason === "no sale" ? 1 : 0;
+      ord.sort((a, b) => group(a) - group(b) || laps(b) - laps(a) || lineTime(a) - lineTime(b));
+    }
+    const winnerLaps = ord.length ? laps(ord[0]) : 0;
+    const minLaps = Math.floor(winnerLaps * 9 / 10);
     return ord.map((c, i) => dsq.has(c.id) ? {
       id: c.id, pos: i + 1, best: c.best, time: c.finishT, laps: this.lapsDone(c), status: "dsq" as const,
-      reason: "descalificado (dos compuestos)", stops: c.stops,
+      reason: "descalificado (dos compuestos)", stops: c.stops, classified: false,
       grid: this.lapOrder[0]?.includes(c.id) ? this.lapOrder[0].indexOf(c.id) + 1 : undefined,
     } : ({
       id: c.id,
       pos: i + 1,
       best: this.parts.length ? (c.bestByPart[c.eliminated ? c.elimPart! : this.part] ?? Infinity) : c.best,
-      time: c.finishT,
-      laps: isRaceKind(this.kind) ? (sh ? Math.min(sh.laps, this.lapsDone(c)) : this.lapsDone(c)) : c.sessionLaps,
-      status: sh?.fin.includes(c.id) ? "fin" : c.loc === "out" ? (c.retireReason === "no sale" ? "dns" : "out") : isRaceKind(this.kind) ? "fin" : "ok",
+      time: finalRace && c.loc === "out" && Number.isFinite(lineTime(c)) ? lineTime(c) : c.finishT,
+      laps: isRaceKind(this.kind) ? laps(c) : c.sessionLaps,
+      classified: finalRace ? winnerLaps > 0 && c.retireReason !== "no sale" && laps(c) >= minLaps : undefined,
+      status: c.loc === "out" ? (c.retireReason === "no sale" ? "dns" : "out") : isRaceKind(this.kind) ? "fin" : "ok",
       reason: c.retireReason,
       stops: c.stops,
       part: this.parts.length ? this.parts[c.eliminated ? c.elimPart! : this.part]?.name : undefined,

@@ -123,7 +123,7 @@ function finishSession(wk: Weekend, kind: SessionKind, sess: Session) {
   if (kind.startsWith("FP") && sess.longRuns.length) extra = longRunsPanel(sess.longRuns.map((r) => ({ kind, r })), s.playerTeam) + extra;
   if (sess.shortened) {
     const t = sess.pointsTable();
-    extra = `<div class="panel"><div class="hd"><span class="t">Carrera acortada</span></div><div class="bd small">Suspendida y no reanudada: cuenta la clasificación al final de la vuelta ${sess.shortened.laps} de ${sess.laps} (${Math.round((100 * sess.shortened.laps) / sess.laps)} %). ${!t ? "Puntos completos (más del 75 %)." : t.length ? `Puntos reducidos: ${t.join("-")}.` : "Sin puntos: no se completaron dos vueltas en verde."}</div></div>` + extra;
+    extra = `<div class="panel"><div class="hd"><span class="t">Carrera acortada</span></div><div class="bd small">Suspendida y no reanudada: cuenta la clasificación al final de la vuelta ${sess.shortened.laps} de ${sess.laps} (${Math.round((100 * sess.shortened.laps) / sess.laps)} %). ${!t ? "Puntos completos." : t.length ? `Puntos reducidos: ${t.join("-")}.` : "Sin puntos según la distancia y las vueltas en verde."}</div></div>` + extra;
   }
   // fotos de la carrera (si se vio en 3D): se guardan con su resumen (si hay sitio) para verlas desde el calendario
   const pics = sum ? takeLastPhotos().slice(0, 10) : [];
@@ -133,7 +133,7 @@ function finishSession(wk: Weekend, kind: SessionKind, sess: Session) {
   }
   if (sum) extra = raceSummaryHtml(sum) + extra;
   // la portada del periódico del lunes
-  if (sum && kind === "RACE") extra = portadaHtml(headlines(sum, sess.results(), gp, s.playerTeam), "Edición del lunes") + extra;
+  if (sum && kind === "RACE") extra = portadaHtml(headlines(sum, sess.results(), gp, s.playerTeam, sess.pointsTable() ?? undefined), "Edición del lunes") + extra;
   saveSeason(s);
   const rows = sess.results();
   // carrera o sprint: podio con confeti y la tarjeta para compartir

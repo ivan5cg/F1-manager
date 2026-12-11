@@ -3,6 +3,10 @@
 Lista viva de lo que queda por hacer. Lo que no aparece aquí está hecho (o es una decisión tomada).
 Cuando algo se termine, quítalo de aquí y anótalo en el plan correspondiente.
 
+## Simulación en pista y fin de semana
+
+- [ ] Continuar el [plan de realismo en pista](PLAN-REALISMO-EN-PISTA.md). El diagnóstico de Mónaco 45 distingue 25 maniobras con lado registrado y 19 pases a coches lentos. Falta reconstruir los intentos fallidos y comprobar dónde se consolida cada pase antes de cambiar la física.
+
 ## 3D · Revisión de circuitos (`PLAN-REVISION-3D-CIRCUITOS.md`)
 
 - [ ] **Circuitos 3D pendientes (20/31 completados · Bloques 1–5 cerrados)**: faltan **11 circuitos** divididos en los bloques 6–8 (siguiente: **Bloque 6** con `lasvegas`, `lusail`, `yasmarina`, `sepang`).

@@ -1,7 +1,7 @@
 import type { SessionSnapshot } from "../../sim/snapshot";
 import { CIRCUITS, BASE_TEAMS, TEAMS, DRIVERS, calendarOf, circuitOf } from "../data";
 import { esc, fmtLap, fmtRace, flagHtml, sheet } from "../common";
-import { SeasonState, RoundResult, RaceSummary, RACE_POINTS, SPRINT_POINTS } from "../../sim/season";
+import { isClassified, SeasonState, RoundResult, RaceSummary, RACE_POINTS, SPRINT_POINTS } from "../../sim/season";
 import { newWeekend, preparePu } from "../../sim/weekend";
 import { quotaFor } from "../../sim/powerunit";
 import { SESSION_NAMES, SessionKind, ResultRow, isRaceKind, isQualiKind } from "../../sim/session";
@@ -177,8 +177,8 @@ export function resultsTable(kind: SessionKind, rows: ResultRow[], playerTeam: s
       const t = race
         ? r.status === "out" || r.status === "dns" || r.status === "dsq" ? `<span class="redt">${esc(r.reason ?? "abandono")}</span>` : (i === 0 ? fmtRace(r.time) : r.laps < lead.laps ? `+${lead.laps - r.laps} v` : `+${(r.time - lead.time).toFixed(3)}`) + (r.pen ? ` <span class="redt small" title="Sanción sumada al tiempo">(+${r.pen} s)</span>` : "")
         : `${fmtLap(r.best)} <span class="dim small">${r.part ?? ""}</span>`;
-      const p = race && r.status === "fin" ? pts[i] ?? "" : "";
-      return `<tr class="${d.team.id === playerTeam ? "me" : ""}"><td><span class="pos">${i + 1}</span></td><td class="nm"><span class="teamdot" style="background:${d.team.color}"></span>${esc(d.d.nombre)}${r.best === bestLap && isFinite(bestLap) && race ? ' <span class="purple">⏱</span>' : ""}</td><td class="mono">${t}</td>${race ? `${hasGrid ? `<td class="mono small">${gainHtml(r, i + 1)}</td>` : ""}<td class="mono">${r.stops}</td><td class="mono"><b>${p}</b></td>` : `<td class="mono">${r.laps}</td>`}</tr>`;
+      const p = race && isClassified(r) ? pts[i] ?? "" : "";
+      return `<tr class="${d.team.id === playerTeam ? "me" : ""}"><td><span class="pos">${r.classified === false ? "—" : i + 1}</span></td><td class="nm"><span class="teamdot" style="background:${d.team.color}"></span>${esc(d.d.nombre)}${r.best === bestLap && isFinite(bestLap) && race ? ' <span class="purple">⏱</span>' : ""}</td><td class="mono">${t}${r.classified === false && r.status !== "dns" && r.status !== "dsq" ? " · sin clasificar" : ""}</td>${race ? `${hasGrid ? `<td class="mono small">${gainHtml(r, i + 1)}</td>` : ""}<td class="mono">${r.stops}</td><td class="mono"><b>${p}</b></td>` : `<td class="mono">${r.laps}</td>`}</tr>`;
     }).join("")}</table>`;
 }
 
@@ -191,14 +191,14 @@ export function mineHeadline(kind: SessionKind, rows: ResultRow[], playerTeam: s
     let detail: string;
     if (race) {
       const out = r.status === "out" || r.status === "dns" || r.status === "dsq";
-      const p = r.status === "fin" ? pts[i] ?? 0 : 0;
+      const p = isClassified(r) ? pts[i] ?? 0 : 0;
       detail = `${out ? `<span class="redt">${esc(r.reason ?? "abandono")}</span>` : r.grid ? `salía P${r.grid} ${gainHtml(r, i + 1)}` : ""} · <b class="${p ? "yellow" : "dim"}">${p ? `+${p} pts` : "sin puntos"}</b>`;
     } else if (isQualiKind(kind)) {
       detail = `${fmtLap(r.best)} · ${r.part && !/3$/.test(r.part) ? `<span class="redt">eliminado en ${r.part}</span>` : `<span class="green">en ${r.part ?? "la última parte"}</span>`}`;
     } else {
       detail = `${fmtLap(r.best)}${i > 0 && isFinite(r.best) && isFinite(rows[0].best) ? ` (+${(r.best - rows[0].best).toFixed(3)})` : ""} · ${r.laps} v`;
     }
-    return `<div class="row mineline"><span class="posbox mono">${i + 1}</span>${helmetSvg(d.team.color, d.d.numero, d.d.abrev, 30, d.d.nombre)}<b class="up">${esc(d.d.nombre)}</b><span class="grow small" style="text-align:right">${detail}</span></div>`;
+    return `<div class="row mineline"><span class="posbox mono">${r.classified === false ? "—" : i + 1}</span>${helmetSvg(d.team.color, d.d.numero, d.d.abrev, 30, d.d.nombre)}<b class="up">${esc(d.d.nombre)}</b><span class="grow small" style="text-align:right">${detail}</span></div>`;
   });
   return lines.length ? `<div class="panel"><div class="hd"><span class="t">Tus pilotos</span></div><div class="bd">${lines.join("")}</div></div>` : "";
 }
@@ -215,7 +215,7 @@ export function roundSheet(r: RoundResult, playerTeam: string, hitosOf?: SeasonS
     `<h2 style="margin-top:14px">${SESSION_NAMES[kind]}</h2>${resultsTable(kind, rows, playerTeam, table)}${sum ? `<div class="sumwrap" data-sumwrap="${kind}">${sum.photos?.length ? photosHtml(sum.photos) : ""}${raceSummaryHtml(sum)}</div>` : ""}`;
   const { el } = sheet(`<div class="row"><h1 class="grow" style="font-size:18px">${flagHtml(c.bandera)} ${esc(c.gp)}</h1><button data-close>Cerrar</button></div>
     ${hitosHtml((hitosOf ?? []).filter((h) => h.round === r.round && h.circuitId === r.circuitId))}
-    ${r.summary ? portadaHtml(headlines(r.summary, r.race, c.gp, playerTeam), "Edición del lunes") : ""}
+    ${r.summary ? portadaHtml(headlines(r.summary, r.race, c.gp, playerTeam, r.raceTable), "Edición del lunes") : ""}
     ${block("RACE", r.race, r.raceTable, r.summary)}${block("SPRINT", r.sprint, r.sprintTable, r.sprintSummary)}${block("Q", r.q)}
     ${!r.summary ? `<div class="small dim" style="margin-top:8px">De esta carrera no se guardaron las gráficas (se corrió con una versión anterior).</div>` : ""}
     <button data-close style="width:100%;margin-top:10px">Cerrar</button>`);

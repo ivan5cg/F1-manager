@@ -1,7 +1,7 @@
 import type { SessionSnapshot } from "../sim/snapshot";
 import { TEAMS, BASE_TEAMS, CIRCUITS, ROUNDS, DRIVERS, getTrack, calendarOf, ensureAeroPkgs, CALENDARS, person, useSeason, circuitOf } from "./data";
 import { $, esc, fmtDate, sheet, flagHtml, setBack } from "./common";
-import { SeasonState, driverStandings, teamStandings, personId } from "../sim/season";
+import { isClassified, SeasonState, driverStandings, teamStandings, personId } from "../sim/season";
 import { construirContextoPartida, type ContextoPartida } from "../paddock/partida";
 import { Weekend, sprintLapsOf } from "../sim/weekend";
 import {
@@ -322,7 +322,7 @@ function contextoPartidaDe(s: SeasonState): ContextoPartida {
   let ultimaCarrera: ContextoPartida["ultimaCarrera"];
   if (ultima?.race?.length) {
     const g = person(personId(s, ri, ultima.race[0].id));
-    const propios = ultima.race.filter((r) => DRIVERS[r.id]?.team.id === s.playerTeam && (r.status === "fin" || r.status === "ok"));
+    const propios = ultima.race.filter((r) => DRIVERS[r.id]?.team.id === s.playerTeam && (isClassified(r) || r.status === "ok"));
     ultimaCarrera = {
       gp: CIRCUITS[ultima.circuitId]?.gp ?? "",
       ganador: g.d.nombre,

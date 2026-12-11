@@ -1,7 +1,7 @@
 // Después de una carrera: podio con confeti, puntos del mundial que suben y una tarjeta vertical
 // (1080×1920, formato «story») con tu resultado para compartir.
 import type { ResultRow } from "../sim/session";
-import type { RaceSummary, Standing } from "../sim/season";
+import { isClassified, type RaceSummary, type Standing } from "../sim/season";
 import { DRIVERS, CIRCUITS, person } from "./data";
 import { esc, sheet } from "./common";
 import { helmetSvg, circuitPoints, reducedMotion, saveFile, shade } from "./visual";
@@ -11,7 +11,7 @@ const CONFETTI = ["#ffd84a", "#ffffff", "#e3261c", "#3cc35a", "#3a8be8", "#b25cf
 
 /** Podio (2.º, 1.º, 3.º) con el casco de cada uno y confeti cayendo. Vacío si no hay tres clasificados. */
 export function podiumHtml(rows: ResultRow[], title: string, playerTeam: string): string {
-  const top = rows.filter((r) => r.status === "fin").slice(0, 3);
+  const top = rows.filter(isClassified).slice(0, 3);
   if (top.length < 3) return "";
   const col = (r: ResultRow, place: number) => {
     const d = DRIVERS[r.id];
@@ -125,13 +125,13 @@ export async function drawShareCard(info: ShareInfo): Promise<HTMLCanvasElement>
   g.fillStyle = tc; g.fillRect(70, y - 26, 90, 8);
   for (const { r, i } of mine) {
     const d = DRIVERS[r.id];
-    const out = r.status !== "fin";
+    const out = !isClassified(r);
     // caja de posición
     g.fillStyle = out ? "#3a3f48" : i < 3 ? "#ffd84a" : "#e3261c";
     g.fillRect(70, y, 190, 170);
     g.fillStyle = out ? "#c9ccd2" : i < 3 ? "#111" : "#fff";
     g.font = F(900, out ? 64 : 110); g.textAlign = "center";
-    g.fillText(out ? (r.status === "dsq" ? "DSQ" : "OUT") : `P${i + 1}`, 165, y + (out ? 110 : 128));
+    g.fillText(out ? (r.status === "dsq" ? "DSQ" : r.status === "dns" ? "DNS" : r.status === "fin" ? "NC" : "OUT") : `P${i + 1}`, 165, y + (out ? 110 : 128));
     g.textAlign = "left";
     const hel = await svgImage(helmetSvg(d.team.color, d.d.numero, d.d.abrev, 120, d.d.nombre));
     g.drawImage(hel, 290, y + 18, 150, 120);
@@ -140,7 +140,7 @@ export async function drawShareCard(info: ShareInfo): Promise<HTMLCanvasElement>
     const pts = info.points.get(r.id) ?? 0;
     const gain = r.grid && !out ? r.grid - (i + 1) : 0;
     g.font = F(700, 38); g.fillStyle = "rgba(255,255,255,.8)";
-    const line = out ? (r.reason ?? "abandono") : `${pts ? `+${pts} pts` : "sin puntos"}${r.grid ? ` · salía P${r.grid}` : ""}`;
+    const line = out ? (r.reason ?? "sin clasificar") : `${pts ? `+${pts} pts` : "sin puntos"}${r.grid ? ` · salía P${r.grid}` : ""}${r.status === "out" ? " · abandono" : ""}`;
     g.fillText(line, 460, y + 130);
     if (gain) { g.fillStyle = gain > 0 ? "#3cdc6e" : "#ff5a50"; g.fillText(`${gain > 0 ? "▲" : "▼"}${Math.abs(gain)}`, 460 + g.measureText(line + "  ").width, y + 130); }
     y += 200;
@@ -149,7 +149,7 @@ export async function drawShareCard(info: ShareInfo): Promise<HTMLCanvasElement>
   y = Math.max(y + 30, 1500);
   g.fillStyle = "rgba(255,255,255,.65)"; g.font = F(700, 32);
   g.fillText("PODIO", 70, y);
-  const top = info.rows.filter((r) => r.status === "fin").slice(0, 3);
+  const top = info.rows.filter(isClassified).slice(0, 3);
   top.forEach((r, k) => {
     const d = DRIVERS[r.id];
     const yy = y + 30 + k * 72;

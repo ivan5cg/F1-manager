@@ -3,7 +3,7 @@
 // volver a ver en el calendario. (El mensaje de la directiva y sus objetivos se quitaron en noviembre de 2026.)
 // Solo interfaz: no toca la simulación.
 import type { RaceSummary, SeasonState } from "../sim/season";
-import { pointsFor, RACE_POINTS } from "../sim/season";
+import { isClassified, pointsFor, RACE_POINTS } from "../sim/season";
 import type { TeamDef, ResultRow } from "../sim/session";
 import { DRIVERS } from "./data";
 import { esc } from "./common";
@@ -32,13 +32,14 @@ const ord = (n: number) => `${n}.º`;
 export interface Portada { paper: string; title: string; sub: string; side: string[] }
 
 /** Titulares de una carrera terminada. rows: resultado (con el estado de cada coche). */
-export function headlines(sum: RaceSummary, rows: ResultRow[] | undefined, gp: string, playerTeam: string): Portada {
+export function headlines(sum: RaceSummary, rows: ResultRow[] | undefined, gp: string, playerTeam: string, table = RACE_POINTS): Portada {
   const pick = chooser(gp + sum.order.join(",") + sum.laps);
   const P = place(gp);
   const grid = sum.lapOrder[0] ?? [];
   const startOf = (id: number) => grid.indexOf(id) + 1 || sum.order.length;
   const finOf = (id: number) => sum.order.indexOf(id) + 1;
   const status = (id: number) => rows?.find((r) => r.id === id)?.status ?? "fin";
+  const classified = (id: number) => rows ? isClassified(rows.find((r) => r.id === id)) : true;
   const reason = (id: number) => rows?.find((r) => r.id === id)?.reason;
   const w = sum.order[0], wT = teamOf(w);
   const wStart = startOf(w);
@@ -50,7 +51,8 @@ export function headlines(sum: RaceSummary, rows: ResultRow[] | undefined, gp: s
   const mine = sum.mine.slice().sort((a, b) => finOf(a) - finOf(b));
   const best = mine[0];
   const myTeam = best !== undefined ? teamOf(best) : undefined;
-  const myPts = (() => { const pts = pointsFor(rows, RACE_POINTS); return mine.reduce((a, id) => a + (pts.get(id) ?? 0), 0); })();
+  const pts = pointsFor(rows, table);
+  const myPts = mine.reduce((a, id) => a + (pts.get(id) ?? 0), 0);
   const gained = (id: number) => (status(id) === "fin" ? startOf(id) - finOf(id) : 0);
   // la remontada de la carrera (sin contar al ganador, que tiene su propio titular)
   const climber = sum.order.filter((id) => id !== w && status(id) === "fin").sort((a, b) => gained(b) - gained(a))[0];
@@ -63,7 +65,7 @@ export function headlines(sum: RaceSummary, rows: ResultRow[] | undefined, gp: s
   if (mineWon) {
     title = pick([`¡${sur(best)} conquista ${P}!`, `${myTeam?.nombre ?? "El equipo"} celebra en ${P}`, `Victoria de ${sur(best)}: ${P} es suyo`]);
     sub = wStart > 3 ? `Salía ${ord(wStart)} y acabó arriba del todo. El muro acertó de lleno.` : stops(best) !== usual ? `Una estrategia distinta a la del resto (${stops(best)} ${stops(best) === 1 ? "parada" : "paradas"}) y una carrera sin fallos.` : "Carrera redonda de principio a fin, sin dar opción a los rivales.";
-  } else if (best !== undefined && finOf(best) <= 3 && status(best) === "fin") {
+  } else if (best !== undefined && finOf(best) <= 3 && classified(best)) {
     title = pick([`Podio para ${sur(best)} en ${P}`, `${myTeam?.nombre ?? "El equipo"} sube al cajón en ${P}`, `${sur(best)}, ${ord(finOf(best))}: alegría en el box`]);
     sub = `${sur(w)} gana con el ${wT?.nombre ?? "?"}, pero el ${myTeam?.nombre ?? "equipo"} se lleva ${myPts} puntos de oro.`;
   } else if (red || sc + vsc >= 3) {
@@ -93,7 +95,7 @@ export function headlines(sum: RaceSummary, rows: ResultRow[] | undefined, gp: s
     else if (strat) side.push(pick([`Golpe de estrategia: ${sur(strat)} gana ${gained(strat)} puestos con ${stops(strat)} ${stops(strat) === 1 ? "parada" : "paradas"}`, `El muro de ${myTeam?.nombre ?? "su equipo"} acierta con ${sur(strat)}: de ${ord(startOf(strat))} a ${ord(finOf(strat))}`]));
     else if (myPts === 0 && myGrid <= 8) side.push(pick(["El muro, otra vez en entredicho", `${myTeam?.nombre ?? "El equipo"} sale entre los ocho primeros y se va sin puntos`]));
     else if (myFin > startOf(best) + 3 && myFin > 3) side.push(pick([`${sur(best)} se hunde: de ${ord(startOf(best))} a ${ord(myFin)}`, `Tarde para olvidar de ${sur(best)}`]));
-    else if (myPts > 0) side.push(`${myTeam?.nombre ?? "El equipo"} suma ${myPts} ${myPts === 1 ? "punto" : "puntos"}: ${mine.filter((id) => status(id) === "fin" && finOf(id) <= 10).map((id) => `${sur(id)} ${ord(finOf(id))}`).join(", ")}`);
+    else if (myPts > 0) side.push(`${myTeam?.nombre ?? "El equipo"} suma ${myPts} ${myPts === 1 ? "punto" : "puntos"}: ${mine.filter((id) => pts.has(id)).map((id) => `${sur(id)} ${ord(finOf(id))}`).join(", ")}`);
     else side.push(`Sin puntos para ${myTeam?.nombre ?? "el equipo"} en ${P}`);
   }
   if (climber !== undefined && gained(climber) >= 6) side.push(`La remontada del día: ${sur(climber)}, de ${ord(startOf(climber))} a ${ord(finOf(climber))}`);
