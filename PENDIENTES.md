@@ -5,7 +5,7 @@ Cuando algo se termine, quítalo de aquí y anótalo en el plan correspondiente.
 
 ## 3D · Revisión de circuitos (`PLAN-REVISION-3D-CIRCUITOS.md`)
 
-- [ ] **Circuitos 3D pendientes (16/31 completados · Bloques 1–4 cerrados)**: faltan **15 circuitos** divididos en los bloques 5–8 (siguiente: **Bloque 5** con `singapur`, `austin`, `mexico`, `interlagos`).
+- [ ] **Circuitos 3D pendientes (20/31 completados · Bloques 1–5 cerrados)**: faltan **11 circuitos** divididos en los bloques 6–8 (siguiente: **Bloque 6** con `lasvegas`, `lusail`, `yasmarina`, `sepang`).
 
 ## 3D · Relieve DTM (`PLAN-OVERTURE-DTM.md`, sección 3)
 

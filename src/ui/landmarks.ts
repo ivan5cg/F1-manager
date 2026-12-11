@@ -115,10 +115,10 @@ export const LANDMARKS: Record<string, readonly LandmarkSpec[]> = {
   ],
   austin: [
     { id: "torre_cota", nombre: "Torre COTA", sFrac: 0.62, side: 1, dist: 56, closeTrack: true, height: 82, shape: "cota_tower", color: 0xebedf0, accent: 0xc81e24, glow: 0xff4048, prompt: "Stylized low-poly Circuit of the Americas COTA observation tower with sweeping red tubular steel veil and white top deck" },
-    { id: "anfiteatro_cota", nombre: "Anfiteatro COTA", sFrac: 0.45, side: -1, dist: 82, height: 22, shape: "canopy", color: 0xedf0f4, accent: 0x1b4ca0, prompt: "Stylized low-poly COTA Austin white tensile amphitheatre pavilion with blue accents" },
+    { id: "anfiteatro_cota", nombre: "Anfiteatro COTA", sFrac: 0.38, side: -1, dist: 130, height: 22, shape: "canopy", color: 0xedf0f4, accent: 0x1b4ca0, prompt: "Stylized low-poly COTA Austin white tensile amphitheatre pavilion with blue accents" },
   ],
   mexico: [
-    { id: "foro_sol", nombre: "Estadio Foro Sol", sFrac: 0.85, side: 1, dist: 54, closeTrack: true, height: 32, shape: "stadium", color: 0xdcd8d0, accent: 0x197d3a, glow: 0xffd26a, prompt: "Stylized low-poly Mexico City Foro Sol stadium bowl with concrete tiers and green red banners" },
+    { id: "foro_sol", nombre: "Estadio Foro Sol", sFrac: 0.855, side: 1, dist: 64, closeTrack: true, height: 32, shape: "stadium", color: 0xdcd8d0, accent: 0x197d3a, glow: 0xffd26a, prompt: "Stylized low-poly Mexico City Foro Sol stadium bowl with concrete tiers and green red banners" },
   ],
   interlagos: [
     { id: "torre_interlagos", nombre: "Torre de Interlagos", sFrac: 0.04, side: 1, dist: 62, closeTrack: true, height: 32, shape: "tower", color: 0xeceae2, accent: 0x1a8f46, glow: 0xffd22b, prompt: "Stylized low-poly Interlagos Sao Paulo race control tower in white, green and yellow" },

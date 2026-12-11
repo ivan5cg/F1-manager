@@ -454,15 +454,65 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
   singapur: {
     boxes: "moderna",
     biome: "tropical",
-    kerbs: [0xc21f24, 0xdeddd8],
-    runoff: { mode: "asfalto", color: 0x464b54, pattern: 0 },
-    asphaltColor: 0x565e69, // asfalto urbano nocturno brillante bajo focos
+    kerbs: [0xc81f24, 0xebedf0],
+    kerbWidth: 0.92,
+    kerbAstroturf: false,
+    kerbZones: [
+      { s0: 130, s1: 350, side: 0, style: "high", width: 0.95 },    // T1-T3
+      { s0: 620, s1: 755, side: 0, style: "flat", width: 0.9 },     // T5
+      { s0: 1495, s1: 1550, side: 0, style: "flat", width: 0.95 },  // T7
+      { s0: 1710, s1: 1985, side: 0, style: "flat", width: 0.9 },   // T8-T9
+      { s0: 2355, s1: 2610, side: 0, style: "high", width: 0.95 },  // T10-T12
+      { s0: 2755, s1: 2830, side: 0, style: "flat", width: 0.95 },  // T13 horquilla
+      { s0: 3250, s1: 3375, side: 0, style: "flat", width: 0.95 },  // T14
+      { s0: 4050, s1: 4180, side: 0, style: "high", width: 0.95 },  // T16-T17
+      { s0: 4415, s1: 4545, side: 0, style: "flat", width: 0.9 },   // T18-T19
+    ],
+    sausageKerbs: [
+      { s: 204, side: 1, offset: 0.85, bollard: true },
+      { s: 2511, side: 1, offset: 0.85, bollard: true },
+      { s: 4074, side: 1, offset: 0.85, bollard: true },
+      { s: 4144, side: -1, offset: 0.85, bollard: true },
+    ],
+    runoff: { mode: "asfalto", color: 0x454a53, accent: 0x363b43, pattern: 0 },
+    runoffZones: [
+      [125, 180, 1, 16],   // T1
+      [1490, 1555, 1, 18], // T7 escapatoria tras Raffles Blvd
+      [1705, 1760, -1, 14],// T8
+      [2750, 2835, 1, 16], // T13 horquilla
+      [3245, 3375, -1, 18],// T14 exterior
+      [4045, 4100, -1, 16],// T16
+    ],
+    shoulderBase: 1.15,
+    wallMargins: [
+      { s0: 790, s1: 1460, side: 0, margin: -1.2 },  // Raffles Blvd
+      { s0: 2860, s1: 3210, side: 0, margin: -1.2 }, // Esplanade
+      { s0: 3640, s1: 4010, side: 0, margin: -1.3 }, // Nueva recta Marina
+    ],
+    tecproZones: [[125, 360], [1490, 1560], [1705, 1990], [2355, 2615], [2750, 2840], [3245, 3380], [4045, 4185], [4415, 4545]],
+    barrierZones: [
+      { s0: 125, s1: 185, side: 1, type: "tecpro" },
+      { s0: 185, s1: 360, side: 0, type: "tecpro" },
+      { s0: 1490, s1: 1560, side: 1, type: "tecpro" },
+      { s0: 1705, s1: 1990, side: 0, type: "tecpro" },
+      { s0: 2355, s1: 2615, side: 0, type: "tecpro" },
+      { s0: 2750, s1: 2840, side: 1, type: "tecpro" },
+      { s0: 3245, s1: 3380, side: -1, type: "tecpro" },
+      { s0: 4045, s1: 4185, side: 0, type: "tecpro" },
+      { s0: 4415, s1: 4545, side: 0, type: "tecpro" },
+      { s0: 790, s1: 1460, side: 0, type: "concrete" },
+      { s0: 2860, s1: 3210, side: 0, type: "concrete" },
+      { s0: 3640, s1: 4010, side: 0, type: "concrete" },
+    ],
+    asphaltColor: 0x545c68, // asfalto urbano nocturno brillante bajo focos
     adBrands: [5, 10, 0, 4, 1, 12, 7, 15, 6, 11, 3, 14, 5, 2, 10, 8],
     bridges: [{ s: 1380, brand: 5 }, { s: 3260, brand: 10 }],
-    tecproZones: [[420, 620], [1860, 2140], [3480, 3820]],
     urban: "bahia",
     floodlights: true,
     yachts: true,
+    pitBoxRange: [4565, 115],
+    pitRampIn: 55,
+    pitRampOut: 55,
   },
 
   // ---- Oriente Medio ----
@@ -1282,34 +1332,184 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
   },
   austin: {
     gradas: "moderna",
+    boxes: "moderna",
     biome: "seco",
-    kerbs: [0xbe1e26, 0xdeddd8, 0x1b4ca0],
-    runoff: { mode: "asfalto", color: 0x1d4e96, accent: 0xbe242a, pattern: 2 },
-    asphaltColor: 0x4f555f, // asfalto tejano oscuro con contraste de escapatorias tricolor
+    kerbs: [0xc21e26, 0xebedf0, 0x1b4ca0],
+    kerbWidth: 1.35,
+    kerbAstroturf: false,
+    kerbZones: [
+      { s0: 620, s1: 710, side: 0, style: "sawtooth", width: 1.4 },    // T1
+      { s0: 1245, s1: 2020, side: 0, style: "sawtooth", width: 1.35 }, // Eses T2-T6
+      { s0: 2155, s1: 2225, side: 0, style: "sawtooth", width: 1.3 },  // T8-T9
+      { s0: 2545, s1: 2635, side: 0, style: "high", width: 1.4 },      // T11
+      { s0: 3745, s1: 3835, side: 0, style: "sawtooth", width: 1.4 },  // T12
+      { s0: 3975, s1: 4335, side: 0, style: "high", width: 1.4 },      // Estadio T13-T15
+      { s0: 4580, s1: 4780, side: 0, style: "sawtooth", width: 1.35 }, // T16-T18
+      { s0: 5020, s1: 5095, side: 0, style: "sawtooth", width: 1.35 }, // T19
+      { s0: 5315, s1: 5395, side: 0, style: "sawtooth", width: 1.4 },  // T20
+    ],
+    sausageKerbs: [
+      { s: 665, side: -1, offset: 0.95, bollard: true },
+      { s: 2594, side: -1, offset: 0.95, bollard: true },
+      { s: 3779, side: -1, offset: 0.95, bollard: true },
+      { s: 4019, side: 1, offset: 0.95 },
+      { s: 4298, side: -1, offset: 0.95, bollard: true },
+      { s: 5363, side: -1, offset: 0.95, bollard: true },
+    ],
+    runoff: { mode: "asfalto", color: 0x1c4f99, accent: 0xc22026, pattern: 2 },
+    runoffZones: [
+      [620, 725, 1, 36],   // T1
+      [1255, 2020, 0, 26], // Eses T2-T6
+      [2545, 2655, 1, 34], // T11
+      [3740, 3850, 1, 38], // T12
+      [3970, 4145, -1, 30],// Estadio T13-T14
+      [4225, 4345, 1, 32], // T15
+      [4580, 4790, -1, 28],// T16-T18
+      [5010, 5115, 1, 30], // T19
+      [5310, 5405, 1, 28], // T20
+    ],
+    gravelZones: [
+      { s0: 3745, s1: 3840, side: 1, startOffset: 9 }, // T12 exterior
+      { s0: 5015, s1: 5110, side: 1, startOffset: 6 }, // T19 exterior
+    ],
+    gravelStrips: [
+      { s0: 1700, s1: 1790, side: 1, width: 2.6 }, // T6 exterior
+      { s0: 2560, s1: 2645, side: 1, width: 2.6 }, // T11 salida
+    ],
+    shoulderBase: 1.7,
+    barrier: [0x1b4ca0, 0xebedf0],
+    barrierZones: [
+      { s0: 620, s1: 730, side: 1, type: "tecpro", colors: [0x1b4ca0, 0xebedf0] },
+      { s0: 2545, s1: 2660, side: 1, type: "tecpro", colors: [0x1b4ca0, 0xebedf0] },
+      { s0: 3740, s1: 3855, side: 1, type: "tecpro", colors: [0x1b4ca0, 0xebedf0] },
+      { s0: 3970, s1: 4350, side: 0, type: "tecpro", colors: [0x1b4ca0, 0xebedf0] },
+      { s0: 5010, s1: 5120, side: 1, type: "tecpro", colors: [0x1b4ca0, 0xebedf0] },
+      { s0: 5310, s1: 5405, side: 1, type: "tecpro", colors: [0x1b4ca0, 0xebedf0] },
+      { s0: 1255, s1: 2020, side: 0, type: "tyres" },
+    ],
+    asphaltColor: 0x4c525c, // asfalto tejano oscuro con contraste de escapatorias tricolor
     adBrands: [1, 6, 11, 10, 0, 3, 15, 14, 6, 11, 4, 8, 1, 0, 10, 7],
     bridges: [{ s: 2860, brand: 6 }, { s: 4415, brand: 1 }],
-    // Grava en T12 y T19 + tiras de grava FIA 2024-2026 en T6 y T11
-    gravelZones: [[3675, 3835], [4970, 5200]],
-    gravelStrips: [[1405, 1635], [2445, 2720]],
-    barrier: [0x1b4ca0, 0xe0e2e6],
+    pitBoxRange: [5410, 290],
+    pitRampIn: 55,
+    pitRampOut: 65,
   },
   mexico: {
+    gradas: "moderna",
+    boxes: "moderna",
     biome: "seco",
-    kerbs: [0x197d3a, 0xdeddd8, 0xc21f24],
-    runoff: { mode: "asfalto", color: 0x1f763d, accent: 0x15522a, pattern: 1 },
-    asphaltColor: 0x555961, // asfalto pulido de altitud del Autódromo Hermanos Rodríguez
+    kerbs: [0x197d3a, 0xebedf0, 0xc21f24],
+    kerbWidth: 1.3,
+    kerbAstroturf: false,
+    kerbZones: [
+      { s0: 955, s1: 1155, side: 0, style: "high", width: 1.35 },     // T1-T3
+      { s0: 1795, s1: 2090, side: 0, style: "high", width: 1.35 },    // T4-T6
+      { s0: 2350, s1: 2810, side: 0, style: "sawtooth", width: 1.3 }, // Eses T7-T11
+      { s0: 3400, s1: 3465, side: 0, style: "high", width: 1.35 },    // T12
+      { s0: 3580, s1: 3725, side: 0, style: "flat", width: 1.2 },     // Foro Sol T13-T15
+      { s0: 3765, s1: 3830, side: 0, style: "sawtooth", width: 1.3 }, // Peraltada T17
+    ],
+    sausageKerbs: [
+      { s: 985, side: 1, offset: 0.9, bollard: true },
+      { s: 1080, side: -1, offset: 0.9, bollard: true },
+      { s: 1125, side: 1, offset: 0.9, bollard: true },
+      { s: 1825, side: -1, offset: 0.9, bollard: true },
+      { s: 1899, side: 1, offset: 0.9, bollard: true },
+      { s: 3424, side: 1, offset: 0.9, bollard: true },
+      { s: 3603, side: -1, offset: 0.9 },
+    ],
+    runoff: { mode: "asfalto", color: 0x1e763c, accent: 0x145028, pattern: 1 },
+    runoffZones: [
+      [950, 1040, -1, 36],  // T1
+      [1050, 1155, 1, 22],  // T2-T3
+      [1790, 1875, 1, 34],  // T4
+      [1880, 2090, -1, 28], // T5-T6
+      [2350, 2815, 0, 24],  // Eses T7-T11
+      [3395, 3475, -1, 32], // T12
+      [3765, 3835, -1, 24], // Peraltada T17
+    ],
+    shoulderBase: 1.55,
+    wallMargins: [
+      { s0: 2900, s1: 3360, side: 0, margin: -1.0 }, // Recta hacia Foro Sol
+      { s0: 3560, s1: 3735, side: 0, margin: -1.1 }, // Foro Sol
+    ],
+    barrierZones: [
+      { s0: 950, s1: 1155, side: 0, type: "tecpro", colors: [0x197d3a, 0xebedf0] },
+      { s0: 1790, s1: 2090, side: 0, type: "tecpro", colors: [0x197d3a, 0xebedf0] },
+      { s0: 3395, s1: 3480, side: -1, type: "tecpro", colors: [0x197d3a, 0xebedf0] },
+      { s0: 3565, s1: 3730, side: 0, type: "tecpro", colors: [0x197d3a, 0xebedf0] },
+      { s0: 3765, s1: 3840, side: -1, type: "tecpro", colors: [0x197d3a, 0xebedf0] },
+      { s0: 2350, s1: 2815, side: 0, type: "tyres" },
+    ],
+    asphaltColor: 0x525760, // asfalto pulido de altitud del Autódromo Hermanos Rodríguez
     adBrands: [4, 13, 1, 0, 3, 6, 15, 14, 4, 9, 11, 8, 13, 1, 2, 4],
     bridges: [{ s: 580, brand: 4 }, { s: 1620, brand: 13 }],
     forestCorridors: [[1820, 2780]],
+    pitBoxRange: [3985, 175],
+    pitRampIn: 55,
+    pitRampOut: 70,
   },
   interlagos: {
+    boxes: "moderna",
+    gradas: "clasica",
     biome: "tropical",
-    kerbs: [0x198038, 0xe0ba1c, 0xdeddd8],
-    runoff: { mode: "grava", color: 0xbba87e },
-    asphaltColor: 0x4b4f57, // asfalto clásico abrasivo de São Paulo
+    kerbs: [0x198038, 0xe8be1a, 0xebedf0],
+    kerbWidth: 1.3,
+    kerbAstroturf: false,
+    kerbZones: [
+      { s0: 320, s1: 495, side: 0, style: "sawtooth", width: 1.35 },  // S do Senna T1-T2
+      { s0: 710, s1: 890, side: 0, style: "flat", width: 1.25 },      // Curva do Sol T3
+      { s0: 1395, s1: 1475, side: 0, style: "sawtooth", width: 1.35 },// Descida do Lago T4
+      { s0: 2010, s1: 2080, side: 0, style: "sawtooth", width: 1.3 }, // Ferradura T6-T7
+      { s0: 2305, s1: 2540, side: 0, style: "high", width: 1.35 },    // Laranjinha-Pinheirinho T8-T9
+      { s0: 2715, s1: 2810, side: 0, style: "high", width: 1.35 },    // Bico de Pato T10
+      { s0: 3225, s1: 3305, side: 0, style: "sawtooth", width: 1.35 },// Junção T12
+    ],
+    sausageKerbs: [
+      { s: 375, side: -1, offset: 0.9, bollard: true },
+      { s: 469, side: 1, offset: 0.9 },
+      { s: 1419, side: -1, offset: 0.9, bollard: true },
+      { s: 2323, side: 1, offset: 0.9 },
+      { s: 2781, side: 1, offset: 0.9, bollard: true },
+      { s: 3271, side: -1, offset: 0.9, bollard: true },
+    ],
+    runoff: { mode: "asfalto", color: 0x444952, accent: 0x198038, pattern: 0 },
+    runoffZones: [
+      [315, 420, 1, 32],   // T1 S do Senna exterior (sin tocar lado -1 por pit-exit interior)
+      [680, 910, 1, 22],   // Curva do Sol exterior
+      [1385, 1485, 1, 34], // Descida do Lago T4
+      [2005, 2100, -1, 28],// Ferradura T6-T7
+      [2300, 2395, -1, 24],// Laranjinha T8
+      [2420, 2540, 1, 24], // Pinheirinho T9
+      [2710, 2820, -1, 30],// Bico de Pato T10
+      [3220, 3315, 1, 32], // Junção T12
+    ],
+    gravelZones: [
+      { s0: 325, s1: 415, side: 1, startOffset: 8 },   // T1 S do Senna tras asfalto
+      { s0: 1390, s1: 1480, side: 1, startOffset: 4 }, // T4 Descida do Lago
+      { s0: 2010, s1: 2090, side: -1, startOffset: 5 },// T6-T7 Ferradura
+      { s0: 2715, s1: 2815, side: -1, startOffset: 5 },// T10 Bico de Pato
+      { s0: 3225, s1: 3310, side: 1, startOffset: 5 }, // T12 Junção
+    ],
+    shoulderBase: 1.55,
+    wallMargins: [
+      { s0: 3420, s1: 3920, side: 0, margin: -1.2 }, // Subida dos Boxes
+    ],
+    barrierZones: [
+      { s0: 315, s1: 425, side: 1, type: "tecpro", colors: [0x198038, 0xe8be1a] },
+      { s0: 1385, s1: 1490, side: 1, type: "tecpro", colors: [0x198038, 0xe8be1a] },
+      { s0: 3220, s1: 3320, side: 1, type: "tecpro", colors: [0x198038, 0xe8be1a] },
+      { s0: 3420, s1: 3920, side: 1, type: "tecpro", colors: [0x198038, 0xe8be1a] },
+      { s0: 680, s1: 910, side: 1, type: "tyres" },
+      { s0: 2005, s1: 2825, side: 0, type: "tyres" },
+    ],
+    asphaltColor: 0x41464e, // reasfaltado integral 2024-2026 de São Paulo
     adBrands: [8, 4, 1, 0, 3, 13, 15, 14, 8, 6, 9, 2, 1, 4, 11, 0],
     bridges: [{ s: 1020, brand: 8 }, { s: 3520, brand: 4 }],
     forestCorridors: [[620, 1460], [2420, 3160]],
+    pitBoxRange: [4205, 250],
+    pitRampIn: 60,
+    pitRampOut: 65,
   },
   lasvegas: {
     boxes: "moderna",

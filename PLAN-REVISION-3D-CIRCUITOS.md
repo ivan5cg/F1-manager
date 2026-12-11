@@ -4,9 +4,9 @@ Plan vivo de revisión geométrica y visual de los **31 circuitos** en **8 bloqu
 
 ## Estado actual
 
-- **Progreso**: **16 / 31 circuitos** completados (Fase 0, revisión general de boxes y Bloques 1–4 fusionados en `main`).
-- **Último bloque cerrado**: **Bloque 4** (`zandvoort`, `monza`, `madrid`, `baku`) junto con ajustes de motor (`smPadMax` del delantal del paddock para curvas cercanas, `curW = W_REAL` en el primer fotograma de `cam=boxes` y malla de terreno `grass` de 6 columnas + cota `rOCols`/`rPCols` para evitar triángulos radiales en peraltes/curvas cerradas).
-- **Siguiente bloque**: **Bloque 5** (`singapur`, `austin`, `mexico`, `interlagos`).
+- **Progreso**: **20 / 31 circuitos** completados (Fase 0, revisión general de boxes y Bloques 1–5 fusionados en `main`).
+- **Último bloque cerrado**: **Bloque 5** (`singapur`, `austin`, `mexico`, `interlagos`).
+- **Siguiente bloque**: **Bloque 6** (`lasvegas`, `lusail`, `yasmarina`, `sepang`).
 
 ---
 
@@ -76,11 +76,11 @@ Plan vivo de revisión geométrica y visual de los **31 circuitos** en **8 bloqu
 - [x] `madrid` — `gradas: "moderna"`, `boxes: "moderna"`, peralte real de La Monumental ajustado a `-0.24` (24 % ≈ 13,7°), `pitBoxRange: [5170, 120]`, pabellones IFEMA reubicados (`side: -1, dist: 120`) fuera de T1–T2 y escapatoria/grava de T5 acotada (`1265..1332` / `1270..1328`) sin solapar con T6.
 - [x] `baku` — pianos rojo/blanco urbanos (`[0xc82026, 0xebedf0]`), muralla medieval del Castillo en T8–T10, sin piano automático en salida de T1 (`side: 1, style: "none"`), `pitBoxRange: [5765, 115]` a la izquierda y malla de terreno `grass` de 6 columnas + cota de escapatoria (`0.014`/`0.016`/`0.018`) para eliminar triángulos radiales en T15.
 
-### Bloque 5 (Calendario principal)
-- [ ] `singapur`
-- [ ] `austin`
-- [ ] `mexico`
-- [ ] `interlagos`
+### Bloque 5 (Calendario principal) (✅ Completado)
+- [x] `singapur` — trazado nocturno con `boxes: "moderna"`, pianos rojo/blanco urbanos (`[0xc81f24, 0xebedf0]`), salchichas/bolardos en chicanes T2/T11/T16–T17, escapatorias de asfalto en frenadas clave (`T1`, `T7`, `T8`, `T13`, `T14`, `T16`), márgenes cerrados en Raffles Blvd/Esplanade/recta Marina, barreras `tecpro`/`concrete` y `pitBoxRange: [4565, 115]` a la izquierda.
+- [x] `austin` — `gradas: "moderna"` y `boxes: "moderna"`, pianos tricolor rojo/blanco/azul (`[0xc21e26, 0xebedf0, 0x1b4ca0]`), escapatorias pintadas de estrellas y franjas azules/rojas, grava trasera en T12/T19 (`gravelZones`), tiras de grava FIA en T6/T11 (`gravelStrips`), barreras `tecpro` azules/blancas + `tyres` en Eses, `anfiteatro_cota` reubicado (`sFrac: 0.38, dist: 130`) fuera de la recta trasera y `pitBoxRange: [5410, 290]`.
+- [x] `mexico` — `gradas: "moderna"` y `boxes: "moderna"`, pianos tricolor verde/blanco/rojo (`[0x197d3a, 0xebedf0, 0xc21f24]`), escapatorias verdes en sectores clave, barreras `tecpro` verde/blancas + `tyres` en Eses, `foro_sol` retirado a `sFrac: 0.855, dist: 64` sin invadir T13 y `pitBoxRange: [3985, 175]` por la derecha.
+- [x] `interlagos` — `boxes: "moderna"` y `gradas: "clasica"`, reasfaltado oscuro 2024–2026 (`0x41464e`), pianos verde/amarillo/blanco (`[0x198038, 0xe8be1a, 0xebedf0]`), escapatorias asfalto + grava tras offset (`T1`, `T4`, `T6–T7`, `T10`, `T12`) evitando el pit exit OSM interior de la S de Senna, `tecpro` verde/amarillo + `tyres` y `pitBoxRange: [4205, 250]` alineado con el edificio moderno de boxes tras la curva junto a Laranjinha.
 
 ### Bloque 6 (Calendario principal)
 - [ ] `lasvegas`
