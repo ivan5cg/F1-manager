@@ -5059,6 +5059,9 @@ function buildWorld() {
       }
       if (pushBack > 0) { fx0 += bx * pushBack; fz0 += bz * pushBack; }
       const sNear = nearI * T.ds;
+      const ni1 = (nearI + 1) % n, ntx = T.X[ni1] - T.X[nearI], ntz = T.Z[ni1] - T.Z[nearI], ntl = Math.hypot(ntx, ntz) || 1;
+      const nearSideS = ((wx - T.X[nearI]) * (-ntz / ntl) + (wz - T.Z[nearI]) * (ntx / ntl)) >= 0 ? 1 : -1;
+      if (nearSideS === PS && Math.sqrt(bd2) < (T.pitOff + 3.5) * W_REAL + D * 0.6 && isBusy(PS, sNear - glen * 0.45, sNear + glen * 0.45)) return;
       const nS = Math.max(2, Math.round(glen / 12)), segL = glen / nS, L2 = segL * 0.5 + 0.15, sl = Math.hypot(D - 0.5, H - 2.4);
       const lw = 1.15, lm = -W_REAL * lw;
       const covered = true;

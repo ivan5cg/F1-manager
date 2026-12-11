@@ -9,7 +9,7 @@ Cuando algo se termine, quítalo de aquí y anótalo en el plan correspondiente.
 
 ## 3D · Revisión de circuitos (`PLAN-REVISION-3D-CIRCUITOS.md`)
 
-- [ ] **Circuitos 3D pendientes (24/31 completados · Bloques 1–6 cerrados)**: faltan **7 circuitos** divididos en los bloques 7–8 (siguiente: **Bloque 7** con `jeddah`, `imola`, `portimao`, `estambul`).
+- [ ] **Circuitos 3D pendientes (28/31 completados · Bloques 1–7 cerrados)**: faltan **3 circuitos** correspondientes al **Bloque 8** (`nurburgring`, `mugello`, `fuji`).
 
 ## 3D · Relieve DTM (`PLAN-OVERTURE-DTM.md`, sección 3)
 

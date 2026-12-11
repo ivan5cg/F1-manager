@@ -4,9 +4,9 @@ Plan vivo de revisión geométrica y visual de los **31 circuitos** en **8 bloqu
 
 ## Estado actual
 
-- **Progreso**: **24 / 31 circuitos** completados (Fase 0, revisión general de boxes y Bloques 1–6 fusionados en `main`).
-- **Último bloque cerrado**: **Bloque 6** (`lasvegas`, `lusail`, `yasmarina`, `sepang`) junto con las correcciones de `apronR`, franja de pavimento en boxes de desierto y rampas excavadas de `pitTunnel` en `src/ui/map3d.ts`.
-- **Siguiente bloque**: **Bloque 7** (`jeddah`, `imola`, `portimao`, `estambul`).
+- **Progreso**: **28 / 31 circuitos** completados (Fase 0, revisión general de boxes y Bloques 1–7 fusionados en `main`).
+- **Último bloque cerrado**: **Bloque 7** (`jeddah`, `imola`, `portimao`, `estambul`) junto con la guarda en `src/ui/map3d.ts` (`osmGradas`) para impedir que gradas de OpenStreetMap invadan el edificio de boxes en el lado `PS`.
+- **Siguiente bloque**: **Bloque 8** (`nurburgring`, `mugello`, `fuji`).
 
 ---
 
@@ -88,11 +88,11 @@ Plan vivo de revisión geométrica y visual de los **31 circuitos** en **8 bloqu
 - [x] `yasmarina` — `gradas: "moderna"` y `boxes: "moderna"`, pianos azules/blancos (`[0x1284cf, 0xebedf0]`), escapatorias Marina azules respetando `pitTunnel` (`s0: 230`), `overArch` del Hotel W, `pitBoxRange: [5065, 195]` y correcciones generales en `src/ui/map3d.ts` (`apronR` en recta previa a meta, franja oscura en boxes de desierto y descenso `shRY` en rampas excavadas del túnel).
 - [x] `sepang` — `gradas: "moderna"` y `boxes: "moderna"`, pianos rojo/blanco (`[0xc61f24, 0xebedf0]`), escapatorias asfalto + grava (`T1`, `T2`, `T4`, `T5–T6`, `T9`, `T11`, `T14`), barreras de neumáticos, `cubierta_sepang` centrada (`dist: 57`) entre recta principal y trasera y `pitBoxRange: [5395, 220]` con entrada/salida OSM verificadas.
 
-### Bloque 7 (Rotación)
-- [ ] `jeddah`
-- [ ] `imola`
-- [ ] `portimao`
-- [ ] `estambul`
+### Bloque 7 (Rotación) (✅ Completado)
+- [x] `jeddah` — trazado urbano nocturno de alta velocidad con `boxes: "moderna"`, pianos planos verde/blanco (`[0x148244, 0xebedf0]`), salchichas/bolardos en chicanes T1–T2/T4/T16/T27, peralte real en T13 (`0.21`), márgenes cerrados de muro de hormigón en sectores rápidos, `tecpro` verde/blanco y `pitBoxRange: [5890, 150]`.
+- [x] `imola` — `boxes: "moderna"` y `gradas: "clasica"`, pianos tricolor (`[0x197d3a, 0xebedf0, 0xc21f24]`), escapatorias asfalto + grava 2024–2025 (Tamburello, Villeneuve, Tosa, Piratella, Acque Minerali, Variante Alta acotada por lado exterior y Rivazza), `tecpro`/`tyres`, `pitBoxRange: [4665, 200]` y guarda anti-solape de `osmGradas` en `src/ui/map3d.ts` frente al edificio de boxes (`Tribuna I`).
+- [x] `portimao` — `gradas: "moderna"` y `boxes: "moderna"`, pianos rojo/blanco (`[0xc61f24, 0xebedf0]`), escapatorias asfalto + grava exterior por lado (`T1`, `T3`, `T5`, `T8`, `T10–T11`, `T13`, `T14`), `tecpro`/`tyres` y `pitBoxRange: [4355, 195]`.
+- [x] `estambul` — `gradas: "moderna"` y `boxes: "moderna"`, pianos rojo/blanco (`[0xc61f24, 0xebedf0]`), Curva 8 cuádruple ápice con piano plano y grava trasera tras offset, frenadas T1, T4, T7, T9–T10 y T12–T14 con `tecpro`/`tyres` y `pitBoxRange: [5045, 165]`.
 
 ### Bloque 8 (Rotación)
 - [ ] `nurburgring`

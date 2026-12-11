@@ -1720,47 +1720,247 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
   jeddah: {
     boxes: "moderna",
     biome: "desierto",
-    kerbs: [0x148244, 0xe2e4e8],
-    runoff: { mode: "asfalto", color: 0x3e444e, pattern: 0 },
+    kerbs: [0x148244, 0xebedf0],
+    kerbWidth: 0.98,
+    kerbAstroturf: false,
+    kerbZones: [
+      { s0: 415, s1: 550, side: 0, style: "flat", width: 1.0 },   // T1-T2 chicane
+      { s0: 930, s1: 1715, side: 0, style: "flat", width: 0.95 }, // Eses rápidas T4-T10
+      { s0: 2305, s1: 2570, side: 0, style: "flat", width: 1.0 }, // T13 peraltada 12°
+      { s0: 3015, s1: 3190, side: 0, style: "flat", width: 0.95 },// T16-T17
+      { s0: 4225, s1: 4520, side: 0, style: "flat", width: 0.95 },// T22-T24
+      { s0: 5475, s1: 5585, side: 0, style: "flat", width: 1.0 }, // T27 horquilla final
+    ],
+    sausageKerbs: [
+      { s: 444, side: -1, offset: 0.85, bollard: true },
+      { s: 495, side: 1, offset: 0.85, bollard: true },
+      { s: 960, side: -1, offset: 0.85 },
+      { s: 3039, side: 1, offset: 0.85 },
+      { s: 5552, side: -1, offset: 0.85, bollard: true },
+    ],
+    runoff: { mode: "asfalto", color: 0x3b414b, accent: 0x148244, pattern: 0 },
+    runoffZones: [
+      [415, 475, 1, 20],   // T1
+      [930, 990, 1, 16],   // T4
+      [2300, 2575, 1, 20], // T13 peraltada
+      [5470, 5590, 1, 24], // T27 horquilla
+    ],
+    shoulderBase: 1.15,
+    wallMargins: [
+      { s0: 570, s1: 910, side: 0, margin: -1.2 },
+      { s0: 1740, s1: 2260, side: 0, margin: -1.2 },
+      { s0: 3220, s1: 4180, side: 0, margin: -1.3 },
+      { s0: 4560, s1: 5430, side: 0, margin: -1.3 },
+    ],
+    tecproZones: [[415, 550], [930, 990], [1380, 1720], [2300, 2575], [3010, 3195], [4220, 4520], [5470, 5595]],
+    barrier: [0x148244, 0xebedf0],
+    barrierZones: [
+      { s0: 415, s1: 550, side: 0, type: "tecpro", colors: [0x148244, 0xebedf0] },
+      { s0: 930, s1: 990, side: 1, type: "tecpro", colors: [0x148244, 0xebedf0] },
+      { s0: 1380, s1: 1720, side: 0, type: "tecpro", colors: [0x148244, 0xebedf0] },
+      { s0: 2300, s1: 2575, side: 1, type: "tecpro", colors: [0x148244, 0xebedf0] },
+      { s0: 3010, s1: 3195, side: 0, type: "tecpro", colors: [0x148244, 0xebedf0] },
+      { s0: 4220, s1: 4520, side: 0, type: "tecpro", colors: [0x148244, 0xebedf0] },
+      { s0: 5470, s1: 5595, side: 1, type: "tecpro", colors: [0x148244, 0xebedf0] },
+      { s0: 570, s1: 910, side: 0, type: "concrete" },
+      { s0: 1740, s1: 2260, side: 0, type: "concrete" },
+      { s0: 3220, s1: 4180, side: 0, type: "concrete" },
+      { s0: 4560, s1: 5430, side: 0, type: "concrete" },
+    ],
     asphaltColor: 0x4b515c,
     adBrands: [0, 5, 1, 3, 6, 15, 10, 14, 0, 8, 2, 11, 1, 7, 3, 9],
     bridges: [{ s: 2120, brand: 0 }, { s: 3455, brand: 5 }, { s: 5190, brand: 1 }],
     bankings: [
-      { s0: 2335, s1: 2535, angle: 0.21, ramp: 40 }, // Curva 13 peraltada (12°, horquilla a izquierdas)
+      { s0: 2310, s1: 2560, angle: 0.21, ramp: 40 }, // Curva 13 peraltada (12°, horquilla a izquierdas)
     ],
     urban: "bahia",
     floodlights: true,
     yachts: true,
-    tecproZones: [[220, 420], [2950, 3250], [5450, 5750]],
+    pitBoxRange: [5890, 150],
+    pitRampIn: 55,
+    pitRampOut: 65,
   },
   portimao: {
     gradas: "moderna",
+    boxes: "moderna",
     biome: "seco",
-    kerbs: [0xc21e26, 0xdeddd8],
+    kerbs: [0xc61f24, 0xebedf0],
+    kerbWidth: 1.35,
+    kerbAstroturf: false,
+    kerbZones: [
+      { s0: 375, s1: 445, side: 0, style: "flat", width: 1.35 },     // T1
+      { s0: 535, s1: 775, side: 0, style: "sawtooth", width: 1.35 }, // T2-T3
+      { s0: 825, s1: 920, side: 0, style: "flat", width: 1.3 },      // T4
+      { s0: 1415, s1: 1505, side: 0, style: "sawtooth", width: 1.4 },// T5 horquilla bajada
+      { s0: 1890, s1: 2135, side: 0, style: "sawtooth", width: 1.35 },// T7-T8
+      { s0: 2645, s1: 2810, side: 0, style: "flat", width: 1.35 },   // T10-T11 ciega
+      { s0: 3155, s1: 3580, side: 0, style: "sawtooth", width: 1.35 },// T13-T14
+      { s0: 3745, s1: 4065, side: 0, style: "flat", width: 1.35 },   // T15 Galp
+    ],
+    sausageKerbs: [
+      { s: 408, side: 1, offset: 0.9, bollard: true },
+      { s: 732, side: 1, offset: 0.9, bollard: true },
+      { s: 1455, side: -1, offset: 0.9, bollard: true },
+      { s: 2097, side: 1, offset: 0.9 },
+      { s: 3216, side: -1, offset: 0.9, bollard: true },
+    ],
     runoff: { mode: "asfalto", color: 0x464b54, accent: 0xc22026, pattern: 1 },
-    asphaltColor: 0x525760,
+    runoffZones: [
+      [375, 455, -1, 36],   // T1
+      [690, 785, -1, 36],   // T3
+      [825, 925, 1, 28],    // T4
+      [1415, 1515, 1, 38],  // T5 horquilla
+      [1890, 2140, -1, 32], // T7-T8
+      [2645, 2815, -1, 32], // T10-T11
+      [3150, 3270, 1, 30],  // T13
+      [3370, 3585, -1, 32], // T14
+      [3740, 4070, -1, 30], // T15 Galp
+    ],
+    gravelZones: [
+      { s0: 380, s1: 450, side: -1, startOffset: 7 },  // T1
+      { s0: 695, s1: 780, side: -1, startOffset: 5 },  // T3
+      { s0: 1420, s1: 1510, side: 1, startOffset: 6 }, // T5
+      { s0: 2030, s1: 2135, side: -1, startOffset: 5 },// T8
+      { s0: 2650, s1: 2810, side: -1, startOffset: 5 },// T10-T11
+      { s0: 3155, s1: 3265, side: 1, startOffset: 5 }, // T13
+      { s0: 3375, s1: 3580, side: -1, startOffset: 5 },// T14
+    ],
+    shoulderBase: 1.7,
+    barrierZones: [
+      { s0: 375, s1: 460, side: -1, type: "tecpro" },
+      { s0: 690, s1: 790, side: -1, type: "tecpro" },
+      { s0: 1415, s1: 1520, side: 1, type: "tecpro" },
+      { s0: 3740, s1: 4075, side: -1, type: "tecpro" },
+      { s0: 1890, s1: 2145, side: -1, type: "tyres" },
+      { s0: 2645, s1: 2820, side: -1, type: "tyres" },
+      { s0: 3150, s1: 3590, side: 0, type: "tyres" },
+    ],
+    asphaltColor: 0x4f545e,
     adBrands: [0, 1, 4, 3, 6, 15, 14, 2, 8, 11, 9, 13, 0, 1, 4, 7],
     bridges: [{ s: 1165, brand: 0 }, { s: 2580, brand: 1 }, { s: 3680, brand: 4 }],
-    gravelZones: [[420, 680], [2050, 2380], [3450, 3800]],
+    pitBoxRange: [4355, 195],
+    pitRampIn: 55,
+    pitRampOut: 55,
   },
   estambul: {
     gradas: "moderna",
+    boxes: "moderna",
     biome: "seco",
-    kerbs: [0xc21e26, 0xdeddd8],
-    runoff: { mode: "asfalto", color: 0x454a52, accent: 0xb62424, pattern: 1 },
-    asphaltColor: 0x4e535c,
+    kerbs: [0xc61f24, 0xebedf0],
+    kerbWidth: 1.38,
+    kerbAstroturf: false,
+    kerbZones: [
+      { s0: 225, s1: 295, side: 0, style: "sawtooth", width: 1.4 },  // T1
+      { s0: 1110, s1: 1435, side: 0, style: "sawtooth", width: 1.35 },// T3-T5
+      { s0: 1840, s1: 2035, side: 0, style: "sawtooth", width: 1.35 },// T7
+      { s0: 2280, s1: 2740, side: 0, style: "flat", width: 1.4 },   // Curva 8 cuádruple ápice
+      { s0: 3250, s1: 3410, side: 0, style: "high", width: 1.4 },   // T9-T10
+      { s0: 4630, s1: 4930, side: 0, style: "high", width: 1.4 },   // T12-T14 complejo final
+    ],
+    sausageKerbs: [
+      { s: 261, side: -1, offset: 0.95, bollard: true },
+      { s: 1152, side: 1, offset: 0.95 },
+      { s: 3300, side: -1, offset: 0.95, bollard: true },
+      { s: 4661, side: -1, offset: 0.95, bollard: true },
+      { s: 4781, side: 1, offset: 0.95, bollard: true },
+      { s: 4898, side: -1, offset: 0.95, bollard: true },
+    ],
+    runoff: { mode: "asfalto", color: 0x444952, accent: 0xb62424, pattern: 1 },
+    runoffZones: [
+      [220, 300, 1, 34],   // T1
+      [1105, 1195, -1, 30],// T4
+      [1255, 1435, 1, 30], // T5
+      [1840, 2040, -1, 34],// T7
+      [2275, 2750, 1, 38], // T8
+      [3245, 3345, 1, 32], // T9
+      [4625, 4745, 1, 36], // T12
+      [4745, 4820, -1, 24],// T13
+    ],
+    gravelZones: [
+      { s0: 225, s1: 295, side: 1, startOffset: 6 },  // T1
+      { s0: 1110, s1: 1190, side: -1, startOffset: 5 },// T4
+      { s0: 1845, s1: 2035, side: -1, startOffset: 5 },// T7
+      { s0: 2285, s1: 2740, side: 1, startOffset: 8 }, // T8
+      { s0: 3250, s1: 3340, side: 1, startOffset: 5 }, // T9
+      { s0: 4630, s1: 4740, side: 1, startOffset: 8 }, // T12
+    ],
+    shoulderBase: 1.7,
+    barrierZones: [
+      { s0: 220, s1: 305, side: 1, type: "tecpro" },
+      { s0: 2275, s1: 2755, side: 1, type: "tecpro" },
+      { s0: 4625, s1: 4930, side: 0, type: "tecpro" },
+      { s0: 1105, s1: 1440, side: 0, type: "tyres" },
+      { s0: 1840, s1: 2045, side: -1, type: "tyres" },
+      { s0: 3245, s1: 3410, side: 0, type: "tyres" },
+    ],
+    asphaltColor: 0x4b5059,
     adBrands: [0, 1, 5, 3, 6, 15, 14, 8, 4, 2, 11, 9, 0, 1, 5, 3],
     bridges: [{ s: 1640, brand: 0 }, { s: 3000, brand: 5 }, { s: 4020, brand: 1 }],
-    gravelZones: [[250, 480], [2250, 2750], [4200, 4550]],
+    pitBoxRange: [5045, 165],
+    pitRampIn: 60,
+    pitRampOut: 65,
   },
   imola: {
+    boxes: "moderna",
+    gradas: "clasica",
     biome: "bosque",
-    kerbs: [0x197d3a, 0xdeddd8, 0xc21f24],
+    kerbs: [0x197d3a, 0xebedf0, 0xc21f24],
+    kerbWidth: 1.35,
+    kerbAstroturf: false,
+    kerbZones: [
+      { s0: 660, s1: 915, side: 0, style: "high", width: 1.4 },      // Tamburello
+      { s0: 1305, s1: 1450, side: 0, style: "high", width: 1.4 },    // Villeneuve
+      { s0: 1660, s1: 1770, side: 0, style: "sawtooth", width: 1.35 },// Tosa
+      { s0: 2290, s1: 2390, side: 0, style: "sawtooth", width: 1.35 },// Piratella
+      { s0: 2715, s1: 2935, side: 0, style: "sawtooth", width: 1.35 },// Acque Minerali
+      { s0: 3335, s1: 3425, side: 0, style: "high", width: 1.45 },   // Variante Alta
+      { s0: 4110, s1: 4315, side: 0, style: "sawtooth", width: 1.35 },// Rivazza 1-2
+    ],
+    sausageKerbs: [
+      { s: 696, side: -1, offset: 0.9, bollard: true },
+      { s: 753, side: 1, offset: 0.9, bollard: true },
+      { s: 1332, side: -1, offset: 0.9, bollard: true },
+      { s: 1416, side: 1, offset: 0.9, bollard: true },
+      { s: 3360, side: 1, offset: 0.9, bollard: true },
+      { s: 3393, side: -1, offset: 0.9, bollard: true },
+    ],
     runoff: { mode: "grava", color: 0xc0b08a },
-    asphaltColor: 0x4c5159,
+    paintZones: [
+      { s0: 665, s1: 785, side: -1, color: 0x3f444c, accent: 0x197d3a, pattern: 0 },  // Vía de escape interior Tamburello
+      { s0: 3335, s1: 3420, side: -1, color: 0x3f444c, accent: 0x197d3a, pattern: 0 },// Variante Alta
+    ],
+    runoffZones: [
+      [660, 920, 0, 30],   // Tamburello
+      [1305, 1455, 0, 28], // Villeneuve
+      [1655, 1775, 1, 34], // Tosa
+      [2290, 2395, 1, 32], // Piratella 2024-2025
+      [2710, 2895, -1, 36],// Acque Minerali
+      [3335, 3372, -1, 14],// Variante Alta entrada
+      [3382, 3428, 1, 14], // Variante Alta salida
+      [4105, 4325, 1, 38], // Rivazza
+    ],
+    shoulderBase: 1.55,
+    wallMargins: [
+      { s0: 960, s1: 1270, side: 0, margin: -1.1 },
+      { s0: 1820, s1: 2250, side: 0, margin: -1.1 },
+      { s0: 3480, s1: 4050, side: 0, margin: -1.1 },
+    ],
+    barrierZones: [
+      { s0: 660, s1: 925, side: 0, type: "tecpro" },
+      { s0: 1305, s1: 1460, side: 0, type: "tecpro" },
+      { s0: 2710, s1: 2900, side: -1, type: "tecpro" },
+      { s0: 3335, s1: 3435, side: 0, type: "tecpro" },
+      { s0: 1655, s1: 1780, side: 1, type: "tyres" },
+      { s0: 2290, s1: 2400, side: 1, type: "tyres" },
+      { s0: 4105, s1: 4330, side: 1, type: "tyres" },
+    ],
+    asphaltColor: 0x4b5058,
     adBrands: [1, 14, 4, 0, 9, 8, 13, 15, 1, 3, 2, 6, 14, 4, 1, 7],
     bridges: [{ s: 2035, brand: 1 }, { s: 3130, brand: 14 }, { s: 3855, brand: 4 }],
     forestCorridors: [[1200, 2100], [2600, 3450]],
+    pitBoxRange: [4665, 200],
+    pitRampIn: 60,
+    pitRampOut: 60,
   },
   nurburgring: {
     biome: "alpino",
