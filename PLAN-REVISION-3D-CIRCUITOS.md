@@ -4,9 +4,9 @@ Plan vivo de revisión geométrica y visual de los **31 circuitos** en **8 bloqu
 
 ## Estado actual
 
-- **Progreso**: **28 / 31 circuitos** completados (Fase 0, revisión general de boxes y Bloques 1–7 fusionados en `main`).
-- **Último bloque cerrado**: **Bloque 7** (`jeddah`, `imola`, `portimao`, `estambul`) junto con la guarda en `src/ui/map3d.ts` (`osmGradas`) para impedir que gradas de OpenStreetMap invadan el edificio de boxes en el lado `PS`.
-- **Siguiente bloque**: **Bloque 8** (`nurburgring`, `mugello`, `fuji`).
+- **Progreso**: **31 / 31 circuitos (100 % completado)** (Fase 0, revisión general de boxes y Bloques 1–8 fusionados en `main`).
+- **Último bloque cerrado**: **Bloque 8** (`nurburgring`, `mugello`, `fuji`).
+- **Siguiente bloque**: ninguno (plan completado al 100 % y fusionado en `main`).
 
 ---
 
@@ -94,10 +94,10 @@ Plan vivo de revisión geométrica y visual de los **31 circuitos** en **8 bloqu
 - [x] `portimao` — `gradas: "moderna"` y `boxes: "moderna"`, pianos rojo/blanco (`[0xc61f24, 0xebedf0]`), escapatorias asfalto + grava exterior por lado (`T1`, `T3`, `T5`, `T8`, `T10–T11`, `T13`, `T14`), `tecpro`/`tyres` y `pitBoxRange: [4355, 195]`.
 - [x] `estambul` — `gradas: "moderna"` y `boxes: "moderna"`, pianos rojo/blanco (`[0xc61f24, 0xebedf0]`), Curva 8 cuádruple ápice con piano plano y grava trasera tras offset, frenadas T1, T4, T7, T9–T10 y T12–T14 con `tecpro`/`tyres` y `pitBoxRange: [5045, 165]`.
 
-### Bloque 8 (Rotación)
-- [ ] `nurburgring`
-- [ ] `mugello`
-- [ ] `fuji`
+### Bloque 8 (Rotación) (✅ Completado)
+- [x] `nurburgring` — `boxes: "moderna"` y `gradas: "clasica"`, pianos rojo/blanco (`[0xc61f24, 0xebedf0]`), salchichas/bolardos en T1, Mercedes Arena, Dunlop y chicane NGK, escapatorias de grava más zonas pintadas en T1 y NGK (chicane NGK separada por lado exterior para evitar cruces de vallas), `tecpro`/`tyres` y `pitBoxRange: [4830, 175]` alineado con el pit OSM.
+- [x] `mugello` — `boxes: "moderna"` y `gradas: "clasica"`, pianos tricolore (`[0x197d3a, 0xebedf0, 0xc21f24]`), Arrabbiata 1–2 con piano plano y grava exterior, salchichas/bolardos en San Donato, Luco, Materassi, Scarperia y Bucine, `tecpro`/`tyres` y `pitBoxRange: [5125, 210]` (`pitRampIn: 60`, `pitRampOut: 50`) evitando la proximidad de Biondetti.
+- [x] `fuji` — `gradas: "moderna"` y `boxes: "moderna"`, pianos rojo/blanco (`[0xc61f24, 0xebedf0]`), T1 TGR Corner con grava directa tras offset reducido (`startOffset: 3`), asfalto azul paralelo + grava en Coca-Cola, 100R, Advan, Dunlop (chicanas separadas) y Panasonic, `tecpro`/`tyres` y `pitBoxRange: [4225, 220]` alineado con el pit OSM.
 
 ---
 
