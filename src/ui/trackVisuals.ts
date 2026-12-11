@@ -443,13 +443,62 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
   },
   sepang: {
     gradas: "moderna",
+    boxes: "moderna",
     biome: "tropical",
-    kerbs: [0xc21f24, 0xdeddd8],
-    runoff: { mode: "grava", color: 0xbda97c },
+    kerbs: [0xc61f24, 0xebedf0],
+    kerbWidth: 1.4,
+    kerbAstroturf: false,
+    kerbZones: [
+      { s0: 610, s1: 840, side: 0, style: "sawtooth", width: 1.45 },  // T1-T2
+      { s0: 1565, s1: 1630, side: 0, style: "sawtooth", width: 1.4 }, // T4
+      { s0: 2555, s1: 2720, side: 0, style: "sawtooth", width: 1.4 }, // Eses rápidas T5-T6
+      { s0: 3140, s1: 3210, side: 0, style: "high", width: 1.45 },    // T9 horquilla lenta
+      { s0: 3500, s1: 3570, side: 0, style: "sawtooth", width: 1.4 }, // T11
+      { s0: 4190, s1: 4270, side: 0, style: "sawtooth", width: 1.4 }, // T14
+      { s0: 5100, s1: 5225, side: 0, style: "sawtooth", width: 1.45 },// T15 horquilla final
+    ],
+    sausageKerbs: [
+      { s: 630, side: 1, offset: 0.95, bollard: true },
+      { s: 795, side: -1, offset: 0.95 },
+      { s: 1604, side: 1, offset: 0.95, bollard: true },
+      { s: 3158, side: -1, offset: 0.95, bollard: true },
+      { s: 5198, side: -1, offset: 0.95, bollard: true },
+    ],
+    runoff: { mode: "asfalto", color: 0x474c54, accent: 0xc61f24, pattern: 0 },
+    runoffZones: [
+      [605, 735, -1, 38],  // T1
+      [755, 845, 1, 32],   // T2
+      [1560, 1640, -1, 36],// T4
+      [2550, 2725, -1, 32],// T5-T6
+      [3135, 3220, 1, 34], // T9
+      [3495, 3575, -1, 30],// T11
+      [4185, 4275, -1, 34],// T14
+    ],
+    gravelZones: [
+      { s0: 615, s1: 730, side: -1, startOffset: 7 },  // T1
+      { s0: 760, s1: 840, side: 1, startOffset: 5 },   // T2
+      { s0: 1565, s1: 1635, side: -1, startOffset: 5 },// T4
+      { s0: 2555, s1: 2720, side: -1, startOffset: 4 },// T5-T6
+      { s0: 3140, s1: 3215, side: 1, startOffset: 4 }, // T9
+      { s0: 3500, s1: 3570, side: -1, startOffset: 5 },// T11
+      { s0: 4190, s1: 4270, side: -1, startOffset: 5 },// T14
+    ],
+    shoulderBase: 1.75,
+    barrierZones: [
+      { s0: 605, s1: 845, side: 0, type: "tyres" },
+      { s0: 1560, s1: 1645, side: -1, type: "tyres" },
+      { s0: 2550, s1: 2730, side: -1, type: "tyres" },
+      { s0: 3135, s1: 3225, side: 1, type: "tyres" },
+      { s0: 3495, s1: 3580, side: -1, type: "tyres" },
+      { s0: 4185, s1: 4280, side: -1, type: "tyres" },
+    ],
     asphaltColor: 0x4c5056, // asfalto tropical cálido y desgastado
     adBrands: [0, 1, 5, 3, 6, 14, 8, 15, 0, 2, 4, 11, 1, 5, 3, 9],
     bridges: [{ s: 4720, brand: 0 }, { s: 1355, brand: 1 }],
     forestCorridors: [[1240, 2460], [3120, 4120]],
+    pitBoxRange: [5395, 220],
+    pitRampIn: 60,
+    pitRampOut: 65,
   },
   singapur: {
     boxes: "moderna",
@@ -566,23 +615,123 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
   },
   lusail: {
     gradas: "moderna",
+    boxes: "moderna",
     biome: "desierto",
-    kerbs: [0x7d1636, 0xdeddd8],
-    runoff: { mode: "asfalto", color: 0x41454d, accent: 0x7d1636, pattern: 1 },
-    asphaltColor: 0x464b54, // asfalto oscuro reasfaltado bajo focos en Catar
+    kerbs: [0x821638, 0xebedf0],
+    kerbWidth: 1.4,
+    kerbAstroturf: false,
+    kerbZones: [
+      { s0: 440, s1: 600, side: 0, style: "sawtooth", width: 1.45 },  // T1
+      { s0: 760, s1: 900, side: 0, style: "sawtooth", width: 1.4 },   // T2
+      { s0: 1415, s1: 1695, side: 0, style: "sawtooth", width: 1.4 }, // T4-T5
+      { s0: 1885, s1: 1995, side: 0, style: "high", width: 1.45 },    // T6 horquilla
+      { s0: 2260, s1: 2435, side: 0, style: "sawtooth", width: 1.4 }, // T7
+      { s0: 2855, s1: 3245, side: 0, style: "sawtooth", width: 1.4 }, // T10
+      { s0: 3485, s1: 3980, side: 0, style: "sawtooth", width: 1.4 }, // Triple derecha rápida T12-T14
+      { s0: 4210, s1: 4300, side: 0, style: "sawtooth", width: 1.4 }, // T15
+      { s0: 4650, s1: 4745, side: 0, style: "sawtooth", width: 1.45 },// T16
+    ],
+    sausageKerbs: [
+      { s: 569, side: 1, offset: 0.95, bollard: true },
+      { s: 1912, side: -1, offset: 0.95, bollard: true },
+      { s: 2940, side: -1, offset: 0.95 },
+      { s: 4682, side: 1, offset: 0.95, bollard: true },
+    ],
+    runoff: { mode: "asfalto", color: 0x40454e, accent: 0x821638, pattern: 1 },
+    runoffZones: [
+      [435, 610, -1, 38],  // T1
+      [760, 905, 1, 28],   // T2
+      [1415, 1700, -1, 32],// T4-T5
+      [1880, 2005, 1, 24], // T6 horquilla
+      [2255, 2440, -1, 30],// T7
+      [2850, 3250, 1, 34], // T10
+      [3485, 3985, -1, 36],// T12-T14
+      [4205, 4305, 1, 28], // T15
+      [4645, 4745, -1, 32],// T16
+    ],
+    gravelZones: [
+      { s0: 440, s1: 605, side: -1, startOffset: 7 },  // T1
+      { s0: 1420, s1: 1695, side: -1, startOffset: 5 },// T4-T5
+      { s0: 1885, s1: 2000, side: 1, startOffset: 4 }, // T6
+      { s0: 2860, s1: 3240, side: 1, startOffset: 5 }, // T10
+      { s0: 3490, s1: 3980, side: -1, startOffset: 6 },// T12-T14
+      { s0: 4650, s1: 4745, side: -1, startOffset: 5 },// T16
+    ],
+    gravelStrips: [
+      { s0: 2875, s1: 3020, side: 1, width: 2.6 }, // T10
+      { s0: 4215, s1: 4300, side: 1, width: 2.6 }, // T14-T15
+      { s0: 4660, s1: 4740, side: -1, width: 2.6 },// T16
+    ],
+    shoulderBase: 1.75,
+    barrier: [0x821638, 0xebedf0],
+    barrierZones: [
+      { s0: 435, s1: 615, side: -1, type: "tecpro", colors: [0x821638, 0xebedf0] },
+      { s0: 1880, s1: 2010, side: 1, type: "tecpro", colors: [0x821638, 0xebedf0] },
+      { s0: 2850, s1: 3255, side: 1, type: "tecpro", colors: [0x821638, 0xebedf0] },
+      { s0: 3485, s1: 3990, side: -1, type: "tecpro", colors: [0x821638, 0xebedf0] },
+      { s0: 4645, s1: 4745, side: -1, type: "tecpro", colors: [0x821638, 0xebedf0] },
+      { s0: 760, s1: 905, side: 1, type: "tyres" },
+      { s0: 1415, s1: 1705, side: -1, type: "tyres" },
+      { s0: 2255, s1: 2445, side: -1, type: "tyres" },
+    ],
+    asphaltColor: 0x454a54, // asfalto oscuro reasfaltado bajo focos en Catar
     adBrands: [5, 0, 1, 3, 12, 15, 6, 14, 5, 5, 2, 7, 0, 1, 10, 5],
     bridges: [{ s: 680, brand: 5 }, { s: 4485, brand: 0 }],
-    // Trampas de grava y tiras FIA 2024-2026 en Lusail (T1, T4, T6, T10, T12-T14, T16)
-    gravelZones: [[335, 655], [1315, 1750], [1825, 2085], [2810, 3270], [3410, 4045], [4550, 4900]],
-    gravelStrips: [[2165, 2490], [4140, 4400]],
-    barrier: [0x7d1636, 0xdeddd8],
     floodlights: true,
+    pitBoxRange: [5065, 255],
+    pitRampIn: 60,
+    pitRampOut: 55,
   },
   yasmarina: {
     gradas: "moderna",
+    boxes: "moderna",
     biome: "desierto",
-    kerbs: [0x1284cf, 0xe0e2e6],
+    kerbs: [0x1284cf, 0xebedf0],
+    kerbWidth: 1.3,
+    kerbAstroturf: false,
+    kerbZones: [
+      { s0: 245, s1: 310, side: 0, style: "sawtooth", width: 1.35 }, // T1
+      { s0: 470, s1: 815, side: 0, style: "sawtooth", width: 1.3 },  // T2-T3
+      { s0: 1265, s1: 1385, side: 0, style: "high", width: 1.35 },   // T5 horquilla
+      { s0: 2500, s1: 2610, side: 0, style: "high", width: 1.35 },   // Chicane T6-T7
+      { s0: 3470, s1: 3755, side: 0, style: "sawtooth", width: 1.35 },// T9 peraltada norte
+      { s0: 3950, s1: 4265, side: 0, style: "flat", width: 1.2 },    // Zona Hotel W T11-T14
+      { s0: 4325, s1: 4540, side: 0, style: "sawtooth", width: 1.3 },// Marina T15
+      { s0: 4715, s1: 5000, side: 0, style: "sawtooth", width: 1.35 },// T16 final
+    ],
+    sausageKerbs: [
+      { s: 255, side: -1, offset: 0.9, bollard: true },
+      { s: 1343, side: -1, offset: 0.9, bollard: true },
+      { s: 2525, side: -1, offset: 0.9, bollard: true },
+      { s: 2589, side: 1, offset: 0.9, bollard: true },
+      { s: 4237, side: 1, offset: 0.9, bollard: true },
+      { s: 4997, side: 1, offset: 0.9 },
+    ],
     runoff: { mode: "asfalto", color: 0x0e84d1, accent: 0x0b4c8a, pattern: 1 },
+    runoffZones: [
+      [245, 320, 1, 32],   // T1 exterior (sin lado -1 para no interferir con pitTunnel)
+      [470, 560, 1, 24],   // T2
+      [1260, 1390, 1, 36], // T5 horquilla
+      [2495, 2560, 1, 34], // T6
+      [2565, 2620, -1, 22],// T7
+      [3465, 3760, 1, 36], // T9 norte
+      [4220, 4270, -1, 22],// T14
+      [4325, 4540, 1, 26], // Marina T15
+      [4915, 5000, -1, 26],// T16
+    ],
+    shoulderBase: 1.5,
+    wallMargins: [
+      { s0: 3900, s1: 4220, side: 0, margin: -1.1 }, // Paso urbano bajo el Hotel W
+    ],
+    barrier: [0x1284cf, 0xebedf0],
+    barrierZones: [
+      { s0: 245, s1: 325, side: 1, type: "tecpro", colors: [0x1284cf, 0xebedf0] },
+      { s0: 1260, s1: 1395, side: 1, type: "tecpro", colors: [0x1284cf, 0xebedf0] },
+      { s0: 2495, s1: 2625, side: 0, type: "tecpro", colors: [0x1284cf, 0xebedf0] },
+      { s0: 3465, s1: 3765, side: 1, type: "tecpro", colors: [0x1284cf, 0xebedf0] },
+      { s0: 3920, s1: 4545, side: 0, type: "tecpro", colors: [0x1284cf, 0xebedf0] },
+      { s0: 4915, s1: 5005, side: -1, type: "tecpro", colors: [0x1284cf, 0xebedf0] },
+    ],
     asphaltColor: 0x4b515c, // asfalto moderno azulado de Yas Marina
     adBrands: [0, 9, 1, 5, 10, 12, 6, 15, 0, 4, 2, 14, 9, 7, 3, 11],
     // Arco luminoso del Hotel W Abu Dhabi cruzando sobre el trazado en la zona del puerto
@@ -590,9 +739,11 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
     // Túnel subterráneo de salida de boxes bajo T1 y reincorporación por el lado izquierdo antes de T2
     pitTunnel: { s0: 230, s1: 355, sMerge: 445, depth: 3.8 },
     bridges: [{ s: 1920, brand: 0 }, { s: 3120, brand: 9 }],
-    barrier: [0x1284cf, 0xe0e2e6],
     floodlights: true,
     yachts: true,
+    pitBoxRange: [5065, 195],
+    pitRampIn: 55,
+    pitRampOut: 40,
   },
 
   // ---- Europa y Cáucaso ----
@@ -1514,14 +1665,56 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
   lasvegas: {
     boxes: "moderna",
     biome: "desierto",
-    kerbs: [0xc21f26, 0xe0dfd9],
-    runoff: { mode: "asfalto", color: 0x3c4048, pattern: 0 },
-    asphaltColor: 0x454a54, // asfalto nocturno recién asfaltado del Strip de Las Vegas
+    kerbs: [0xc81f26, 0xebedf0],
+    kerbWidth: 0.95,
+    kerbAstroturf: false,
+    kerbZones: [
+      { s0: 95, s1: 300, side: 0, style: "flat", width: 0.95 },    // T1 horquilla
+      { s0: 335, s1: 555, side: 0, style: "flat", width: 0.9 },     // T2-T4
+      { s0: 1395, s1: 1445, side: 0, style: "flat", width: 0.95 },  // T5
+      { s0: 1655, s1: 2160, side: 0, style: "high", width: 0.95 },  // Zona Sphere T6-T9
+      { s0: 2525, s1: 2635, side: 0, style: "flat", width: 0.9 },   // T10-T11
+      { s0: 2820, s1: 3095, side: 0, style: "flat", width: 0.95 },  // T12 acceso al Strip
+      { s0: 5010, s1: 5190, side: 0, style: "high", width: 1.0 },   // Chicane T14-T16 final del Strip
+    ],
+    sausageKerbs: [
+      { s: 133, side: -1, offset: 0.85, bollard: true },
+      { s: 1936, side: 1, offset: 0.85, bollard: true },
+      { s: 5029, side: -1, offset: 0.85, bollard: true },
+      { s: 5056, side: 1, offset: 0.85, bollard: true },
+    ],
+    runoff: { mode: "asfalto", color: 0x3b4048, accent: 0xc81f26, pattern: 0 },
+    runoffZones: [
+      [95, 195, 1, 20],    // T1
+      [1390, 1455, -1, 18],// T5
+      [2815, 3095, 1, 18], // T12
+      [5005, 5075, 1, 22], // T14 tras recta del Strip
+    ],
+    shoulderBase: 1.15,
+    wallMargins: [
+      { s0: 600, s1: 1360, side: 0, margin: -1.2 },  // Koval Lane
+      { s0: 3140, s1: 4960, side: 0, margin: -1.3 }, // The Strip
+      { s0: 5220, s1: 5580, side: 0, margin: -1.2 }, // Harmon Ave
+    ],
+    tecproZones: [[95, 310], [1390, 1460], [1655, 2165], [2815, 3100], [5005, 5195]],
+    barrierZones: [
+      { s0: 95, s1: 200, side: 1, type: "tecpro" },
+      { s0: 1390, s1: 1460, side: -1, type: "tecpro" },
+      { s0: 1655, s1: 2165, side: 0, type: "tecpro" },
+      { s0: 2815, s1: 3100, side: 1, type: "tecpro" },
+      { s0: 5005, s1: 5195, side: 0, type: "tecpro" },
+      { s0: 600, s1: 1360, side: 0, type: "concrete" },
+      { s0: 3140, s1: 4960, side: 0, type: "concrete" },
+      { s0: 5220, s1: 5580, side: 0, type: "concrete" },
+    ],
+    asphaltColor: 0x424852, // asfalto nocturno recién asfaltado del Strip de Las Vegas
     adBrands: [4, 10, 12, 11, 1, 0, 15, 7, 4, 10, 6, 14, 12, 3, 9, 4],
     bridges: [{ s: 4480, brand: 4 }, { s: 5505, brand: 10 }],
-    tecproZones: [[620, 960], [2180, 2640], [5460, 5840]],
     urban: "neones",
     floodlights: true,
+    pitBoxRange: [5985, 78],
+    pitRampIn: 55,
+    pitRampOut: 55,
   },
   // ---- Circuitos futuros (2027+) ----
   jeddah: {
