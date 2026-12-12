@@ -14,6 +14,7 @@
 // El suelo transitable NAV llega oculto (visible = false): sirve para la navegación, no se dibuja.
 import * as THREE from "three";
 import { createDracoGltfLoader } from "./car3d";
+import { renovarPlantas } from "../paddock/plantasEdificios";
 
 export type GrupoPiezas = "kit" | "paddock";
 export type TipoPieza = "modulo" | "edificio" | "interior" | "escena" | "mueble";
@@ -98,6 +99,7 @@ export function cargaPieza(grupo: GrupoPiezas, clave: string, opt: { lo?: boolea
         const gltf = await loader.loadAsync(`${base(grupo)}${file}?v=${e.hash}`);
         const plantilla: THREE.Group = gltf.scene;
         plantilla.traverse((o: any) => {
+          if (grupo === "paddock" && o.isMesh) renovarPlantas(o, clave);
           if (o.name === "NAV") o.visible = false;
           else if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; }
         });

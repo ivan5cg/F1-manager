@@ -423,7 +423,7 @@ interface RotuloGaraje {
 }
 
 /** Materiales del contrato que no se fusionan: llevan color de equipo, cambian de noche o tienen rótulo encima. */
-const MATS_SIN_FUSIONAR = new Set(["EQUIPO", "EQUIPO_2", "LUZ", "CRISTAL", "PANTALLA", "RÓTULO_1"]);
+const MATS_SIN_FUSIONAR = new Set(["PLANTA", "EQUIPO", "EQUIPO_2", "LUZ", "CRISTAL", "PANTALLA", "RÓTULO_1"]);
 
 interface SubmallaFusionada {
   nombre: string;

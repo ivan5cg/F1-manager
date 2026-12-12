@@ -200,7 +200,7 @@ export function rolYAnimacionDeSitio(
     return { rol: "periodista", animacion: indice % 4 === 0 ? "sentado_hablar" : "sentado" };
   }
   if (nombreSitio.startsWith("SITIO_ponente")) {
-    return { rol: indice === 1 ? "piloto" : "jefe", animacion: indice === 1 ? "hablar" : "sentado_hablar" };
+    return { rol: indice === 1 ? "piloto" : "jefe", animacion: "sentado_hablar" };
   }
   if (nombreSitio.startsWith("SITIO_camarero")) {
     return { rol: "vip", animacion: "parado" };
@@ -546,6 +546,7 @@ export async function montarInterior3D(opts: {
   id: SalaPaddockId;
   equipoJugador: EquipoPaddock;
   fichaAvatar?: FichaVisualJefe;
+  ropaExterior?: import("./atuendos").PrendaEquipo;
   calidad: CalidadPaddock;
   envTex: THREE.Texture | null;
   semilla: number;
@@ -788,6 +789,8 @@ export async function montarInterior3D(opts: {
     [],
     opts.semilla + opts.id.length * 31,
     inicio,
+    esTerraza ? opts.ropaExterior : opts.id === "hospitality_baja" || opts.id === "oficina_tecnica" ? "camiseta" : undefined,
+    new Map([[opts.equipoJugador.id, opts.equipoJugador.nombre]]),
   );
   personajes.fijarSombras(opts.calidad > 0);
   scene.add(personajes.raiz);
@@ -828,6 +831,15 @@ export async function montarInterior3D(opts: {
         py = Math.max(py, 0.42);
         yaw = 0;
       }
+      // Altura hasta la cara superior del asiento según scripts/blender/muebles.py.
+      const numero = Number(anc.name.split("_").pop());
+      let alturaAsiento = .5;
+      if (opts.id === "oficina_tecnica" || opts.id === "garaje" || opts.id === "direccion_carrera") alturaAsiento = .52;
+      if (opts.id === "hospitality_baja") {
+        if (anc.name.startsWith("SITIO_de_pie") || numero <= 12) alturaAsiento = .44;
+        else if (numero <= 16) alturaAsiento = .52;
+      }
+      if (opts.id === "hospitality_terraza" && (numero <= 20 || numero > 24)) alturaAsiento = .44;
       const genero: GeneroPersonaje = i % 3 === 1 ? "mujer" : "hombre";
       // los pilotos del sitio son los de tu equipo, con su aspecto y su mono (el 1.º y el 2.º que aparezcan)
       let opciones: Partial<OpcionesPersonaje> | undefined;
@@ -842,6 +854,7 @@ export async function montarInterior3D(opts: {
         yaw,
         rol,
         animacion,
+        alturaAsiento,
         color: opts.equipoJugador.color,
         color2: opts.equipoJugador.color2 ?? "#f4f4f4",
         genero,

@@ -1,0 +1,323 @@
+// @ts-nocheck (Three.js sin declaraciones en este proyecto)
+import * as T from "three";
+import type { OpcionesPersonaje } from "./personajes";
+
+// Perfiles estables. El ancho de hombros, cintura y caderas cambia por zonas
+// en la pose de reposo y las articulaciones conservan sus pesos originales.
+const perfiles = [
+  [1, 1, 1, 1],
+  [1.09, 0.94, 1, 1.02],
+  [1.04, 1.16, 1.09, 1.14],
+  [0.94, 0.91, 0.96, 0.93],
+  [0.98, 1.03, 1.11, 1.06],
+];
+export function perfilCuerpo(o: OpcionesPersonaje) {
+  if (o.complexion === "ancha") return 2;
+  if (o.complexion === "delgada") return 3;
+  if (o.rol === "piloto") return 1;
+  return (Math.imul(o.semilla ?? 0, 2654435761) >>> 0) % perfiles.length;
+}
+
+export function modelarCuerpo(g: T.BufferGeometry, perfil: number) {
+  const [hombro, cintura, cadera, fondo] = perfiles[perfil];
+  const p = g.attributes.position;
+  const suave = T.MathUtils.smoothstep;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i),
+      y = p.getY(i),
+      z = p.getZ(i);
+    const peso = suave(y, 0.33, 0.84) * (1 - suave(y, 1.4, 1.54));
+    const arriba = suave(y, 1.12, 1.38);
+    const ancho = T.MathUtils.lerp(T.MathUtils.lerp(cadera, cintura, suave(y, 0.9, 1.08)), hombro, arriba);
+    const centro = 1 - suave(Math.abs(x), 0.16, 0.27);
+    p.setX(i, x * (1 + peso * (ancho - 1)));
+    p.setZ(i, z + (z - 0.035) * (fondo - 1) * peso * centro);
+  }
+  if (perfil) g.computeVertexNormals();
+}
+
+// Modelo original en metros, en coordenadas del hueso Head. Anillos desde el
+// mentón hasta la coronilla. El frente de la cara es +Z.
+export function rostro(o: OpcionesPersonaje, gorra: boolean) {
+  const seed = Math.imul(o.semilla ?? 0, 2654435761) >>> 0,
+    mujer = o.genero === "mujer";
+  const piel = new T.Color(o.piel ?? "#cf9a76"),
+    pelo = new T.Color(o.peloColor ?? "#362419");
+  const barba = !mujer && o.barba,
+    largo = o.pelo === "largo";
+  const mandibula = (mujer ? 0.78 : 0.86) + (seed % 6) * 0.039;
+  const ancho = 0.94 + ((seed >>> 3) % 5) * 0.03;
+  const pos = [],
+    rgb = [],
+    idx = [];
+  function punto(x, y, z, c) {
+    pos.push(x, y, z);
+    rgb.push(c.r, c.g, c.b);
+  }
+  function banda(filas, n, crear, polos = false) {
+    const base = pos.length / 3;
+    for (let j = 0; j < filas; j++)
+      for (let i = 0; i < n; i++) {
+        crear(j, (2 * Math.PI * i) / n);
+        if (!j) continue;
+        const a = base + (j - 1) * n + i,
+          b = base + (j - 1) * n + ((i + 1) % n);
+        if (!polos || j > 1) idx.push(a, b, a + n);
+        if (!polos || j < filas - 1) idx.push(b, b + n, a + n);
+      }
+  }
+  function ovalo(x, y, z, w, h, d, c, rot = 0, n = 6) {
+    banda(
+      6,
+      n,
+      (j, a) => {
+        const v = (j * Math.PI) / 5 - Math.PI / 2;
+        const dx = w * Math.cos(v) * Math.sin(a),
+          dy = h * Math.sin(v);
+        punto(
+          x + dx * Math.cos(rot) - dy * Math.sin(rot),
+          y + dx * Math.sin(rot) + dy * Math.cos(rot),
+          z + d * Math.cos(v) * Math.cos(a),
+          c,
+        );
+      },
+      true,
+    );
+  }
+  // El relieve de pómulos, cuencas y mentón cambia con cada identidad.
+  const pomulo = 0.003 + ((seed >>> 16) % 6) * 0.0015;
+  const menton = 0.004 + ((seed >>> 21) % 5) * 0.002;
+  const ojos: number[][] = [];
+  const perfil = [
+    [-0.016, 0, 0, 0.067],
+    [-0.008, 0.044 * mandibula, 0.054, 0.054],
+    [0.018, 0.076 * mandibula, 0.081, 0.033],
+    [0.061, 0.087, 0.102, 0.016],
+    [0.087, 0.096, 0.113, 0.008],
+    [0.11, 0.094, 0.109, 0.005],
+    [0.134, 0.096, 0.114, 0.006],
+    [0.163, 0.098, 0.117, 0.004],
+    [0.204, 0.091, 0.106, -0.002],
+    [0.236, 0.066, 0.079, -0.008],
+    [0.251, 0.032, 0.038, -0.01],
+    [0.255, 0, 0, -0.01],
+  ];
+  banda(perfil.length, 20, (j, a) => {
+    const [y, w, d, z] = perfil[j],
+      f = Math.cos(a);
+    const vello = barba && (j < 2 || (j === 2 && f < 0.85) || (j === 3 && f < 0.55) || (j === 4 && f < 0.22));
+    const mejilla = Math.exp(-((f - 0.83) ** 2) / 0.024);
+    const centro = Math.max(0, f) ** 8;
+    const fondo = j === 4 ? pomulo * mejilla : j < 3 ? menton * centro : 0;
+    const tono = piel.clone();
+    if (vello) tono.lerp(pelo, j < 2 ? 0.92 : 0.72);
+    if (j === 4) tono.lerp(new T.Color(0.55, 0.14, 0.08), 0.13 * mejilla);
+    if (j === 5) tono.multiplyScalar(1 - 0.27 * Math.max(0, f));
+    if (gorra && j >= 6) tono.multiplyScalar(0.72);
+    punto(w * ancho * Math.sin(a), y, z + d * f + fondo, tono.multiplyScalar(0.66 + 0.34 * Math.min(1, j / 4)));
+  });
+  // Cuello, pabellones, párpados, iris y arco de las cejas.
+  ovalo(0, -0.041, -0.008, 0.057, 0.091, 0.061, piel);
+  const ceja = pelo.clone().multiplyScalar(0.64);
+  const labio = piel.clone().multiply(new T.Color(0.52, 0.25, 0.26));
+  const iris = new T.Color([0x30251e, 0x384636, 0x322722, 0x24384a][(seed >>> 7) % 4]);
+  const nariz = 0.011 + ((seed >>> 12) % 5) * 0.0014;
+  for (const lado of [-1, 1]) {
+    ovalo(lado * 0.095 * ancho, 0.088, 0, 0.014, 0.028, 0.018, piel);
+    const x = lado * (0.032 + (seed % 4) * 0.0014);
+    const inicio = pos.length / 3;
+    const ojo = 0.0065 + ((seed >>> 11) % 4) * 0.00065;
+    ovalo(x, 0.11, 0.109, 0.018, ojo, 0.006, new T.Color(0xe4d9ca), lado * 0.055);
+    ovalo(x, 0.11, 0.114, 0.0068, ojo * 0.97, 0.003, iris);
+    ovalo(x - 0.001, 0.111, 0.117, 0.0039, 0.004, 0.0015, new T.Color(0x171719), 0, 5);
+    ovalo(x + 0.001, 0.112, 0.1185, 0.0015, 0.0015, 0.001, new T.Color(0xfafafa), 0, 4);
+    ovalo(x, 0.117, 0.112, 0.017, 0.0018, 0.003, ceja, lado * 0.04, 6);
+    ojos.push([inicio, pos.length / 3]);
+    ovalo(x, 0.13, 0.114, 0.022, 0.0045, 0.007, ceja, lado * (0.04 + 0.045 * (seed % 4)));
+    ovalo(x + lado * 0.021, 0.128, 0.103, 0.012, 0.003, 0.006, ceja, -lado * 0.25, 5);
+  }
+  ovalo(0, 0.098, 0.116, 0.01, 0.031, 0.011, piel);
+  ovalo(0, 0.075, 0.124, nariz, 0.011, nariz, piel);
+  const sonrisa = 0.045 + menton * 8;
+  const frenteBoca = 0.118 + menton * 0.41;
+  for (const lado of [-1, 1]) {
+    ovalo(lado * 0.012, 0.044, frenteBoca, 0.014, 0.0038, 0.005, labio, lado * sonrisa);
+    if (barba) ovalo(lado * 0.014, 0.054, 0.118, 0.018, 0.005, 0.006, pelo, -lado * 0.25, 6);
+  }
+  ovalo(0, 0.038, frenteBoca, 0.019, 0.003, 0.003, labio.clone().lerp(piel, 0.47), 0, 6);
+  if (o.pelo !== "ninguno") {
+    const corto = gorra || o.pelo === "rapado";
+    const volumen = corto ? 0.004 : 0.013;
+    banda(8, 20, (j, a) => {
+      const f = Math.cos(a),
+        s = Math.sin(a),
+        t = j / 7;
+      const linea = 0.087 + 0.089 * f + 0.009 * Math.sin(3 * a + seed) * Math.max(0, f);
+      const v = T.MathUtils.lerp(Math.asin((linea - 0.131) / 0.145), Math.PI / 2, t);
+      const mechon = volumen * (1 + 0.2 * Math.sin(9 * a + 3 * t));
+      const r = Math.cos(v);
+      punto(
+        (0.105 * ancho + mechon) * s * r,
+        0.131 + (0.134 + mechon) * Math.sin(v),
+        -0.008 + (0.132 + mechon) * f * r,
+        pelo.clone().multiplyScalar(0.61 + 0.49 * t + 0.19 * Math.sin(a * 10 + 2 * t)),
+      );
+    });
+    const estilo = (seed >>> 5) % 3;
+    if (largo && estilo === 1 && !gorra && o.rol !== "ingeniero" && o.rol !== "mecanico") {
+      // Melena por detrás de las orejas, sin invadir el arco de los cascos.
+      for (const lado of [-1, 1]) {
+        ovalo(lado * 0.088, 0.064, -0.048, 0.038, 0.132, 0.064, pelo, lado * 0.08);
+        ovalo(lado * 0.056, 0.04, -0.094, 0.066, 0.128, 0.06, pelo);
+      }
+    } else if (largo && estilo === 2) {
+      ovalo(0, 0.158, -0.131, 0.068, 0.069, 0.059, pelo);
+    } else if (largo) {
+      ovalo(0, 0.102, -0.116, 0.081, 0.087, 0.054, pelo);
+      ovalo(0, 0.033, -0.135, 0.045, 0.089, 0.041, pelo);
+    } else if (!corto && estilo === 1) {
+      for (let i = 0; i < 4; i++)
+        ovalo(0.016, 0.203 + i * 0.011, 0.094 - i * 0.018, 0.096 - i * 0.006, 0.021, 0.034, pelo, -0.14);
+    } else if (!corto && estilo === 2) {
+      for (let i = 0; i < 8; i++)
+        ovalo(
+          (i - 3.5) * 0.021,
+          0.209 + 0.014 * Math.sin(i * 2),
+          0.077 - 0.002 * (i - 4) ** 2,
+          0.035,
+          0.038,
+          0.045,
+          pelo,
+          0,
+          6,
+        );
+    } else if (!corto) {
+      for (let i = 0; i < 5; i++) {
+        const sentido = seed % 2 ? 1 : -1;
+        ovalo(
+          (i - 2) * 0.025,
+          0.218 + 0.009 * Math.sin(i),
+          0.063,
+          0.053,
+          0.029,
+          0.053,
+          pelo.clone().multiplyScalar(0.96 + 0.04 * i),
+          sentido * 0.39,
+          6,
+        );
+      }
+    }
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
+  g.setAttribute("color", new T.Float32BufferAttribute(rgb, 3));
+  const parpado = new Uint8Array(pos.length / 3);
+  for (const [a, b] of ojos) parpado.fill(1 + (seed % 254), a, b);
+  g.setAttribute("parpado", new T.BufferAttribute(parpado, 1, true));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+// El clip desplaza la cadera hacia -Z. La compensación se aplica en el eje
+// local del cuerpo antes de girar la silla, ponderada por la mezcla de clips.
+export function apoyoSentado(mujer: boolean, escalaY: number, escalaZ: number, altura: number, peso: number) {
+  return { y: peso * (altura - (mujer ? 0.533 : 0.503) * escalaY), z: peso * (mujer ? 0.221 : 0.206) * escalaZ };
+}
+
+// La mano original mide casi 26 cm extendida. Las falanges no tienen pistas
+// propias, por lo que podemos relajar los dedos una vez al vestir el modelo.
+export function prepararManos(modelo: T.Object3D, camara: boolean, objeto: boolean) {
+  for (const lado of ["R", "L"]) {
+    const mano = modelo.getObjectByName("Wrist" + lado);
+    if (!mano) continue;
+    mano.scale.set(0.93, 0.79, 0.94);
+    const cerrar = lado === "R" && (objeto || camara);
+    mano.traverse((h) => {
+      if (/^(Index|Middle|Ring|Pinky)[234]/.test(h.name)) {
+        h.rotateX(cerrar ? -0.82 : -0.21);
+      }
+    });
+  }
+  if (!camara) return;
+  // Fijar el brazo en el espacio del pecho permite que acompañe el movimiento
+  // del hombro al caminar sin que la mano suelte la empuñadura.
+  const brazo = modelo.getObjectByName("UpperArmR"),
+    ante = modelo.getObjectByName("LowerArmR"),
+    mano = modelo.getObjectByName("WristR");
+  if (!brazo || !ante || !mano) return;
+  const giro = (x, y, z) =>
+    new T.Quaternion()
+      .setFromUnitVectors(new T.Vector3(0, 1, 0), new T.Vector3(x, y, z).normalize())
+      .multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), -Math.PI / 2));
+  const b = giro(-0.63, -0.82, -0.21),
+    a = giro(0.06, 0.46, 0.91),
+    m = giro(0.03, 0.94, 0.13);
+  const codo = b.clone().invert().multiply(a),
+    muneca = a.clone().invert().multiply(m);
+  return () => {
+    brazo.quaternion.copy(brazo.parent.quaternion).invert().multiply(b);
+    ante.quaternion.copy(codo);
+    mano.quaternion.copy(muneca);
+  };
+}
+
+// La decoración del mono se calcula en la pose de reposo y se deforma junto
+// con la tela. Comparte el material de la ropa y su pasada de dibujo.
+export function decorarMono(mat: T.MeshStandardMaterial, acento: string) {
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uVivo = { value: new T.Color(acento) };
+    shader.vertexShader =
+      "varying vec3 vPrenda;\n" +
+      shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        `
+   #include <begin_vertex>
+   vPrenda = position;
+  `,
+      );
+    shader.fragmentShader =
+      "varying vec3 vPrenda; uniform vec3 uVivo;\n" +
+      shader.fragmentShader.replace(
+        "#include <map_fragment>",
+        `
+   #include <map_fragment>
+   vec3 p = vPrenda;
+   float x = abs(p.x);
+   if(p.y > .87 && p.y < 1.49 && x < .33){
+     if(abs(p.y-1.355-.21*x)<.014 || (x>.184 && p.y>1.376)) diffuseColor.rgb=uVivo;
+     if(abs(p.y-.94)<.036 && x<.171) diffuseColor.rgb*=.23;
+     if(x<.005 && p.z>.065) diffuseColor.rgb*=.26;
+     if(abs(x-.085)<.043 && abs(p.y-1.298)<.021 && p.z>.065) diffuseColor.rgb=uVivo;
+     if(abs(x-.085)<.026 && abs(p.y-1.298)<.007 && p.z>.065) diffuseColor.rgb*=.23;
+   }
+   if(x>.145 && x<.22 && p.y>.24 && p.y<.86 && abs(p.z-.04)<.019) diffuseColor.rgb=uVivo;
+  `,
+      );
+  };
+}
+
+// El atributo solo marca los vértices de ojo y párpado. Un reloj para toda
+// la escena y una fase diferente por cara, sin crear animadores por persona.
+export function materialCara(reloj: { value: number }) {
+  const mat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.79, metalness: 0 });
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uAhora = reloj;
+    shader.vertexShader =
+      "uniform float uAhora; attribute float parpado;\n" +
+      shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        `
+     #include <begin_vertex>
+     if(parpado>0. && uAhora>0.){
+       float ciclo=3.12+2.35*parpado;
+       float fase=mod(uAhora+parpado*7.7,ciclo);
+       float cerrado=1.-smoothstep(.012,.098,abs(fase-.11));
+       transformed.y=mix(position.y,.109, .94*cerrado);
+       transformed.z-=.002*cerrado;
+     }
+   `,
+      );
+  };
+  return mat;
+}

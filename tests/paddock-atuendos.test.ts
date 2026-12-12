@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { PARTES_ROPA, atuendoPara, coloresPaleta, type CasillaPaleta } from "../src/paddock/atuendos";
+import { PARTES_ROPA, atuendoDelDia, prendaExterior, atuendoPara, coloresPaleta, type CasillaPaleta } from "../src/paddock/atuendos";
 import { TODOS_LOS_ROLES, type GeneroPersonaje } from "../src/paddock/personajes";
 
 interface RopaJson {
@@ -86,6 +86,42 @@ describe("ropa por oficio (atuendos.ts)", () => {
         const cols = coloresPaleta(ropa[genero].paleta, a);
         const delTorso = ropa[genero].paleta.map((c, i) => (c.pieza === a.piezas[1] ? cols[i] : null)).filter(Boolean);
         assert.ok(delTorso.includes("#ff8000"), `${genero}/${semilla}: la camiseta no lleva el color del equipo`);
+      }
+    }
+  });
+});
+
+describe("Uniformes del paddock según el tiempo", () => {
+  it("prioriza lluvia, considera viento y resuelve los límites térmicos", () => {
+    const elegir = (aire: number, vientoKmh = 3, llueve = false) => prendaExterior({ aire, vientoKmh, llueve });
+    assert.equal(elegir(22), "camiseta");
+    assert.equal(elegir(21.9), "sudadera");
+    assert.equal(elegir(14), "sudadera");
+    assert.equal(elegir(13.9), "chaqueta");
+    assert.equal(elegir(17, 40), "chaqueta");
+    assert.equal(elegir(32, 0, true), "chaqueta");
+    assert.equal(elegir(NaN), "sudadera");
+  });
+
+  it("conserva la identidad y solo usa materiales y piezas del GLB de cada sexo", () => {
+    for (const rol of TODOS_LOS_ROLES) for (const genero of SEXOS) {
+      const o = { rol, genero, color: "#0f654a", color2: "#ffe813", semilla: 27 };
+      const base = atuendoPara(o);
+      assert.deepEqual(atuendoDelDia(o), base);
+      for (const prenda of ["camiseta", "sudadera", "chaqueta"] as const) {
+        const a = atuendoDelDia(o, prenda);
+        if (!["jefe", "ingeniero", "piloto", "mecanico"].includes(rol)) {
+          assert.deepEqual(a, base);
+          continue;
+        }
+        assert.equal(a.piezas[0], base.piezas[0]);
+        assert.equal(a.colores.Skin, base.colores.Skin);
+        assert.deepEqual(a.piezas.slice(2), base.piezas.slice(2));
+        const cuerpo = ropa[genero].piezas.find(p => p.nombre === a.piezas[1]);
+        assert.ok(cuerpo);
+        const torso = Object.entries(a.colores).filter(([k]) => k.startsWith("Body:"));
+        assert.ok(torso.some(([, color]) => color === o.color));
+        for (const [k] of torso) assert.ok(cuerpo.colores.includes(k.slice(5)), k);
       }
     }
   });
