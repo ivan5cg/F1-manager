@@ -5,6 +5,7 @@
 // y extrae las puertas interactivas desde las anclas PUERTA_* / USO_* del contrato (kit3d.ts).
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { plantar } from "./vegetacion3d";
 import paddockJson from "../../data/paddock.json";
 import { cargaPieza, clonaPieza, equipo2, pintaEquipo, ancla, type Pieza } from "../ui/kit3d";
 import type { SalaId } from "../ui/salas/comun";
@@ -760,37 +761,14 @@ function construirDetallesPlaza(
   bandInst.instanceMatrix.needsUpdate = true;
   g.add(totInst, bandInst);
 
-  // 2. Copas orgánicas más suaves sobre cada macetero (sustituyen visualmente el aspecto icosaédrico duro)
+  // Jardinera, sustrato y olivo comparten un solo lote en toda la plaza.
   if (maceteros.length) {
-    const copaGeo = new THREE.SphereGeometry(0.46, 12, 9);
-    const copaMat = new THREE.MeshStandardMaterial({ color: 0x3b6e3c, roughness: 0.88, metalness: 0.02 });
-    const count = maceteros.length * 3;
-    const copaInst = new THREE.InstancedMesh(copaGeo, copaMat, count);
-    copaInst.castShadow = sombras;
-    copaInst.receiveShadow = true;
-    const col = new THREE.Color();
-    const verdes = [0x356838, 0x3f7840, 0x2f5e34];
-    const offs: [number, number, number, number][] = [
-      [0, 1.05, 0, 1.05],
-      [-0.24, 0.92, 0.14, 0.78],
-      [0.24, 0.94, -0.14, 0.74],
-    ];
-    let idx = 0;
-    for (const m of maceteros) {
-      offs.forEach(([ox, oy, oz, sc], k) => {
-        dummy.position.set(m.x + ox, oy, m.z + oz);
-        dummy.rotation.set(0, k * 1.1, 0);
-        dummy.scale.set(sc, sc * 0.86, sc);
-        dummy.updateMatrix();
-        copaInst.setMatrixAt(idx, dummy.matrix);
-        col.setHex(verdes[k]);
-        copaInst.setColorAt(idx, col);
-        idx++;
-      });
-    }
-    copaInst.instanceMatrix.needsUpdate = true;
-    if (copaInst.instanceColor) copaInst.instanceColor.needsUpdate = true;
-    g.add(copaInst);
+    const olivos = plantar("olivo", maceteros.map((m,i) => ({
+      ...m, especie:"leaf", escala:1, rot:i*2.4, tono:(i*.618)%1,
+    })));
+    olivos.castShadow = sombras;
+    olivos.receiveShadow = true;
+    g.add(olivos);
   }
 
   // 3. Tarimas de madera frente a hospitalities y sala de prensa (1 draw call)
@@ -903,6 +881,7 @@ export async function montarRecinto3D(
   const plantillas = new Map<string, Pieza>();
   await Promise.all(
     clavesUnicas.map(async (clave) => {
+      if (clave === "exterior/macetero") return;
       const p = await cargaPieza("paddock", clave);
       if (p) plantillas.set(clave, p);
     }),
@@ -936,6 +915,7 @@ export async function montarRecinto3D(
   const vecTmp = new THREE.Vector3();
 
   for (const [clave, items] of porClave.entries()) {
+    if (clave === "exterior/macetero") { stats.piezasCargadas += items.length; continue; }
     const plantilla = plantillas.get(clave);
 
     if (!plantilla) {
@@ -1204,6 +1184,7 @@ export async function montarRecinto3D(
       for (const g of geometriasPropias) g.dispose();
       gPlaza.traverse((o: any) => {
         if (o.isMesh || o.isInstancedMesh) {
+          if (o.isInstancedMesh) o.dispose();
           o.geometry?.dispose();
           o.material?.map?.dispose();
           o.material?.dispose();
