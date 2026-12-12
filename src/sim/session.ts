@@ -468,7 +468,13 @@ export interface Car {
   engine: number;
   ers: number;
   pitRequest: string | null; // id del juego a montar
-  pit?: { noseChange: boolean; t: number; total: number; entryS: number; dist: number; stationary: number; setId: string; changed: boolean; pen?: number };
+  /**
+   * Parada en carrera (bloque 5 de PLAN-REALISMO-EN-PISTA.md): `t` segundos desde la entrada, de `total`. Las fases salen
+   * de `inT` (hasta su cajón), `wait` (cola: el cajón aún ocupado por el compañero), `stationary` (servicio) y lo que
+   * queda hasta la salida; `svcEnd` es el instante (s de sesión) en que deja libre el cajón. Sin `inT` (una parada
+   * empezada en una partida antigua), el coche cruza el pit-lane a velocidad constante con los tiempos que tenía.
+   */
+  pit?: { noseChange: boolean; t: number; total: number; entryS: number; dist: number; stationary: number; setId: string; changed: boolean; pen?: number; inT?: number; wait?: number; svcEnd?: number; box?: number };
   lane?: { t: number; total: number }; // calle de boxes en libres/clasificación
   /**
    * Bandera roja en carrera: dónde entra al pit-lane (`entry`, s absoluta), su sitio en la fila del fast lane (`at`) y
@@ -671,7 +677,7 @@ export interface RaceEvent {
 /** Sucesos con código (ver RaceEvent.code). */
 export type EventCode = "fondo" | "limites" | "abandono" | "pinchazo" | "tarde" | "amarilla" | "meta" | "gomas" | "estratega"
   | "agua" | "aguaPregunta" | "vuelta" | "eliminado" | "trompo" | "salida" | "plano" | "toque" | "alerón" | "trafico" | "adelanta"
-  | "parada" | "sale" | "pole"
+  | "parada" | "cola" | "sale" | "pole"
   // dirección de carrera y meteo (para Lobato)
   | "vsc" | "sc" | "roja" | "verde" | "cuadros" | "empieza" | "eliminados" | "sancion" | "sinSancion" | "blancaNegra"
   | "desdoblar" | "liderAcelera" | "salidaParada" | "banderaAmarilla" | "descalificado" | "anulada" | "lluvia" | "seca" | "boxes"
@@ -819,6 +825,11 @@ export class Session {
   blueS = 1;
   /** Azar propio de los dobles movimientos en la frenada (así no mueven el azar del resto de la carrera). */
   moveS = 1;
+  /**
+   * Azar propio de las salidas inseguras del box: solo se tira si hay alguien cerca, y eso depende de dónde está cada
+   * coche en el pit-lane. Con el azar de la sesión, cualquier cambio en las paradas movía toda la carrera.
+   */
+  pitOutS = 1;
   /** Tras una bandera roja por lluvia: cuando se retire el coche de seguridad, salida parada (si la pista lo permite). */
   standAfterSc = false;
   /** Tras la bandera roja: el coche de seguridad lleva a todos a la parrilla y se paran en su casilla. */
@@ -899,6 +910,7 @@ export class Session {
     this.moodS = ((opt.seed ^ 0x5bd1e995) >>> 0) || 1;
     this.blueS = ((opt.seed ^ 0x1b873593) >>> 0) || 1;
     this.moveS = ((opt.seed ^ 0x85ebca6b) >>> 0) || 1;
+    this.pitOutS = ((opt.seed ^ 0x27d4eb2f) >>> 0) || 1;
     for (const [a, b, k] of opt.rivals ?? []) this.rivalK[pairKey(a, b)] = clamp(k, 0, 1);
     this.weather = opt.weather;
     this.water = Float64Array.from(opt.water.length === this.N ? opt.water : new Array(this.N).fill(0));
@@ -3730,6 +3742,26 @@ export class Session {
     return no;
   }
 
+  /**
+   * Espera en el cajón (s) si c llega a él en el instante `arrive` (s de sesión; por defecto, si entra en la próxima
+   * entrada del pit-lane): lo que le quede al compañero de servicio, si aún lo ocupa. Si el compañero aún no ha entrado
+   * pero ha pedido parar y llegará antes, se cuenta con su parada normal. La usan la parada y el muro (`pitLoss()` y la
+   * IA): el mismo cálculo. Sin azar.
+   */
+  boxWait(c: Car, arrive?: number): number {
+    if (!isRaceKind(this.kind)) return 0;
+    const tr = this.track, L = this.L, inT = (tr.pit.laneLength / tr.pit.limit) * this.garageAt(c);
+    const toEntry = (x: Car) => ((((tr.pit.entry - x.s) % L) + L) % L) / Math.max(30, x.v || 30);
+    const mine = arrive ?? this.t + toEntry(c) + inT;
+    let free = -Infinity;
+    for (const o of this.cars) {
+      if (o === c || o.team !== c.team) continue;
+      if (o.loc === "pit" && o.pit?.svcEnd !== undefined) free = Math.max(free, o.pit.svcEnd);
+      else if (arrive === undefined && o.loc === "track" && o.pitRequest && toEntry(o) < toEntry(c)) free = Math.max(free, this.t + toEntry(o) + inT + Math.max(1.9, o.team.boxes));
+    }
+    return Math.max(0, free - mine);
+  }
+
   private enterPit(c: Car, entryS: number) {
     c.pitHold = undefined;
     // un duelo no sigue en el pit-lane (si defendía, lo cierra el que ataca en `duelStep()`)
@@ -3753,10 +3785,12 @@ export class Session {
       c.penS = 0;
       this.log({ kind: "pit", carId: c.id, text: `⚖️ ${c.d.abrev} cumple ${pen} s de sanción en la parada`, important: c.player });
     }
-    const mate = this.cars.find((o) => o !== c && o.team === c.team && o.loc === "pit");
     const setId = c.pitRequest!;
-    c.pit = { noseChange, t: 0, total: tr.pit.laneLength / tr.pit.limit + stationary, entryS: entryAbs, dist: exitAbs - entryAbs, stationary, setId, changed: false, pen };
-    if (mate && mate.pit) c.pit.total += Math.max(0, mate.pit.total - mate.pit.t - tr.pit.laneLength / tr.pit.limit / 2) + 0.5;
+    // por fases: hasta su cajón, cola si el compañero aún lo ocupa al llegar, servicio y hasta la salida
+    const box = this.garageAt(c), lane = tr.pit.laneLength / tr.pit.limit;
+    const inT = lane * box, wait = this.boxWait(c, this.t + inT);
+    c.pit = { noseChange, t: 0, total: lane + wait + stationary, entryS: entryAbs, dist: exitAbs - entryAbs, stationary, setId, changed: false, pen, inT, wait, svcEnd: this.t + inT + wait + stationary, box };
+    if (wait > 0) this.log({ kind: "pit", carId: c.id, text: `⏳ ${c.d.abrev} espera ${wait.toFixed(1)} s a que su compañero deje libre el cajón`, important: c.player, code: "cola", n: wait });
     c.loc = "pit";
     c.s = entryAbs;
     if (this.rng.chance(0.004)) this.penalize(c, 5, "exceso de velocidad en el pit-lane", "pitlane");
@@ -3770,10 +3804,22 @@ export class Session {
     const p = c.pit!;
     p.t += dt;
     const frac = Math.min(1, p.t / p.total);
-    c.s = p.entryS + p.dist * frac;
-    c.v = this.track.pit.limit;
+    let svcDone = frac > 0.5;
+    if (p.inT === undefined) {
+      // parada de una partida antigua: a velocidad constante, como entonces
+      c.s = p.entryS + p.dist * frac;
+      c.v = this.track.pit.limit;
+    } else {
+      // entrada, cola, servicio y salida (la distancia del pit-lane, repartida como el tiempo a velocidad límite)
+      const lane = p.total - (p.wait ?? 0) - p.stationary, box = p.box ?? 0.5;
+      const t1 = p.inT, t2 = t1 + (p.wait ?? 0), t3 = t2 + p.stationary;
+      const g = p.t < t1 ? (box * p.t) / Math.max(1e-6, t1) : p.t < t3 ? box : box + ((1 - box) * Math.min(1, (p.t - t3) / Math.max(1e-6, lane - t1)));
+      c.s = p.entryS + p.dist * g;
+      c.v = p.t >= t1 && p.t < t3 ? 0 : this.track.pit.limit;
+      svcDone = p.t >= t3;
+    }
     c.fuel -= ((0.2 * this.fuelLap(c)) / this.lapRefRace) * dt;
-    if (!p.changed && frac > 0.5) {
+    if (!p.changed && svcDone) {
       p.changed = true;
       const set = c.e.sets.find((s) => s.id === p.setId)!;
       this.mount(c, set);
@@ -3821,7 +3867,11 @@ export class Session {
       // salida insegura: lo sueltan justo cuando llega otro por la calle o por la pista
       const mode = c.player && !this.autoPlayers ? c.pitMode ?? 1 : 1;
       const near = this.cars.some((o) => o !== c && (o.loc === "track" || o.loc === "pit") && c.s - o.s > 0 && c.s - o.s < 35);
-      if (near && this.rng.chance(UNSAFE_P[mode])) this.penalize(c, 5, "salida insegura del box", "insegura");
+      if (near) {
+        const x = new Rng(this.pitOutS).next();
+        this.pitOutS = ((this.pitOutS >>> 0 || 1) + 0x6d2b79f5) >>> 0;
+        if (x < UNSAFE_P[mode]) this.penalize(c, 5, "salida insegura del box", "insegura");
+      }
       if (c.player) this.log({ kind: "pit", carId: c.id, text: `↪️ ${c.d.abrev} sale de boxes P${this.order().indexOf(c) + 1}`, important: true, code: "sale", n: this.order().indexOf(c) + 1 });
     }
   }

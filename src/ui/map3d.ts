@@ -6733,7 +6733,7 @@ function pickPhoto() {
     const r = photoQ[j], p = pose.get(r.id);
     if (t > r.until) { photoQ.splice(j--, 1); continue; }
     if (!p || t < r.due) continue;
-    if (r.pit && !(p.pf > PIT_A + 0.04 && p.pf < PIT_B - 0.03)) continue; // la parada: con el coche en los gatos
+    if (r.pit && !(p.pf > (p.pA ?? PIT_A) + 0.04 && p.pf < (p.pB ?? PIT_B) - 0.03)) continue; // la parada: con el coche en los gatos
     photoQ.splice(j, 1);
     return r;
   }
@@ -6837,9 +6837,16 @@ function updatePoses(dtReal) {
     let boxT = 0, pitU = -1, pitSteer = 0;
     p.pf = -1;
     if (c.loc === "pit" && c.pit) {
-      // la simulación cruza el pit-lane a velocidad constante: aquí el coche frena, se para delante de su garaje y sale
-      const f = clamp((c.pit.t - (1 - alpha) * sess.dt) / c.pit.total, 0, 1), ga = gaV.get(c.team.id) ?? sess.garageAt(c), A = PIT_A, B = PIT_B;
-      const g = f < A ? ga * (1 - (1 - f / A) ** 2) : f < B ? ga : ga + (1 - ga) * ((f - B) / (1 - B)) ** 2;
+      // la parada va por fases (Car.pit: hasta el cajón, cola, servicio y salida): aquí el coche frena, espera detrás
+      // del compañero si hace falta, se para delante de su garaje y sale. Una parada de una partida antigua (sin fases)
+      // tiene la parada entre PIT_A y PIT_B
+      const P = c.pit, f = clamp((P.t - (1 - alpha) * sess.dt) / P.total, 0, 1), ga = gaV.get(c.team.id) ?? sess.garageAt(c);
+      let A = PIT_A, B = PIT_B, fq = PIT_A;
+      if (P.inT !== undefined) { fq = P.inT / P.total; A = (P.inT + (P.wait ?? 0)) / P.total; B = A + P.stationary / P.total; }
+      // en la cola, unos metros antes del cajón; al quedar libre, avanza hasta él
+      const gq = (P.wait ?? 0) > 0 ? ga - 8 / Math.max(50, P.dist) : ga;
+      const g = f < fq ? gq * (1 - (1 - f / fq) ** 2) : f < A ? gq : f < B ? gq + (ga - gq) * Math.min(1, (f - A) / Math.max(1e-6, (B - A) * 0.2)) : ga + (1 - ga) * ((f - B) / (1 - B)) ** 2;
+      p.pA = A; p.pB = B;
       p.s = c.pit.entryS + c.pit.dist * g;
       boxT = sstep(A - 0.1, A, f) - sstep(B, B + 0.1, f);
       if (f >= A - 0.11 && f <= A) pitSteer = Math.sin(Math.PI * clamp((f - (A - 0.11)) / 0.11, 0, 1)) * 0.34;
@@ -6848,10 +6855,11 @@ function updatePoses(dtReal) {
       if (world?.realPit) {
         const laneLen2 = T.L - track.pit.entry + track.pit.exit;
         const uGar = world.realPit.uOfS(track.pit.entry + laneLen2 * ga);
-        pitU = f < A ? uGar * (1 - (1 - f / A) ** 2) : f < B ? uGar : uGar + (1 - uGar) * ((f - B) / (1 - B)) ** 2;
+        const uQ = (P.wait ?? 0) > 0 ? world.realPit.uOfS(track.pit.entry + laneLen2 * gq) : uGar;
+        pitU = f < fq ? uQ * (1 - (1 - f / fq) ** 2) : f < A ? uQ : f < B ? uQ + (uGar - uQ) * Math.min(1, (f - A) / Math.max(1e-6, (B - A) * 0.2)) : uGar + (1 - uGar) * ((f - B) / (1 - B)) ** 2;
       }
-      // el compuesto que traía: la simulación cambia el juego a mitad de la parada
-      if (f < 0.49 && c.tyres) p.oldC = c.tyres.c;
+      // el compuesto que traía: la simulación cambia el juego al acabar el servicio (antes, a mitad de la parada)
+      if (!P.changed && c.tyres) p.oldC = c.tyres.c;
       p.newC = c.e.sets.find((x) => x.id === c.pit.setId)?.c ?? c.tyres?.c;
     } else if (c.tyres) p.oldC = c.tyres.c;
     // garaje y calle de boxes de libres/clasificación: sale de su garaje marcha atrás… de frente, y vuelve a él
@@ -7769,7 +7777,8 @@ function draw3d(dt, now) {
       rx = rx * cy - fx * sy; rz = rz * cy - fz * sy; fx = nfx; fz = nfz;
     }
     // parada: u va de 0 (se para) a 1 (sale); el coche sube en los gatos mientras cambian las ruedas
-    const u = p.pf >= 0 ? (p.pf - PIT_A) / (PIT_B - PIT_A) : -9, stop = u > -0.3 && u < 1.15;
+    const pA = p.pA ?? PIT_A, pB = p.pB ?? PIT_B;
+    const u = p.pf >= 0 ? (p.pf - pA) / Math.max(1e-6, pB - pA) : -9, stop = u > -0.3 && u < 1.15;
     const lift = stop ? sstep(0, 0.1, u) * (1 - sstep(0.86, 0.95, u)) : 0, off = stop && u >= 0.12 && u <= 0.62, crewOn = u > -0.45 && u < 1.35;
     let ux = -rz * fy, uy = rz * fx - rx * fz, uz = rx * fy;
     const bx = rx, bz = rz;
@@ -8191,7 +8200,7 @@ function audioView(now) {
     const dx = p.px - lx, dy = p.py - ly, dz = p.pz - lz, d = Math.max(fp === p ? 6 : 1, Math.hypot(dx, dy, dz)), v = p.c.v || 0;
     const vx = p.fx * v * sp - auVel.x, vy = p.fy * v * sp - auVel.y, vz = p.fz * v * sp - auVel.z;
     const pan = (dx * rx + dz * rz) / d;
-    if (p.pf >= 0) stops.push({ id: p.c.id, u: (p.pf - PIT_A) / (PIT_B - PIT_A), dist: d, pan });
+    if (p.pf >= 0) stops.push({ id: p.c.id, u: (p.pf - (p.pA ?? PIT_A)) / Math.max(1e-6, (p.pB ?? PIT_B) - (p.pA ?? PIT_A)), dist: d, pan });
     if (p.c.loc === "out") continue;
     cars.push({ id: p.c.id, dist: d, closing: -(vx * dx + vy * dy + vz * dz) / d, pan, v, onboard: !!tgt && tgt.id === p.c.id });
   }

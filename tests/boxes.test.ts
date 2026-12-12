@@ -1,0 +1,91 @@
+// Boxes por fases y dobles paradas (bloque 5 de PLAN-REALISMO-EN-PISTA.md): el segundo coche solo espera si el cajón
+// sigue ocupado cuando llega, y la espera es la misma que calcula el muro (`Session.boxWait()`).
+import test from "node:test";
+import assert from "node:assert/strict";
+import { benchRace } from "../scripts/banco";
+import type { Car, Session } from "../src/sim/session";
+
+interface Medida { s: Session; A: Car; B: Car; tA: number; tB: number; waitB: number; arriveB: number; svcEndA: number; aviso: number; laneT: number }
+
+/** Dos compañeros llegan a la entrada del pit-lane separados por `gap` s y paran los dos. `atasco`: s de más para A. */
+function doble(gap: number, atasco = 0): Medida {
+  const s = benchRace("silverstone", 42);
+  while (s.leaderLap < 5 || s.flag !== "green") s.step();
+  const tr = s.track, L = s.L;
+  const A = s.cars.find((c) => c.d.abrev === "ALB")!, B = s.cars.find((c) => c.d.abrev === "SAI")!;
+  const base = (s.lapsDone(A) + 1) * L + tr.pit.entry - 150;
+  const vAt = (x: number) => tr.vref[Math.floor((((x % L) + L) % L) / tr.ds)];
+  for (const [c, x] of [[A, base], [B, base - gap * vAt(base)]] as [Car, number][]) {
+    c.loc = "track"; c.s = x; c.msK = Math.floor(x / L) * s.N + s.msIndexAt(x); c.v = vAt(x); c.delay = 0;
+    c.pitRequest = c.e.sets.find((k) => k !== c.tyres && !k.returned && (k.c === "M" || k.c === "H"))!.id;
+  }
+  // el muro, justo antes: lo que esperaría B si entra (con A ya pidiendo parar)
+  let aviso = NaN, tA = NaN, tB = NaN, waitB = NaN, arriveB = NaN, svcEndA = NaN, atascado = false;
+  const t0 = s.t;
+  for (let n = 0; n < 4000 && (isNaN(tA) || isNaN(tB)); n++) {
+    s.step();
+    if (A.loc === "pit" && atasco && !atascado) { atascado = true; A.pit!.stationary += atasco; A.pit!.total += atasco; A.pit!.svcEnd! += atasco; }
+    if (A.loc === "pit" && isNaN(svcEndA)) svcEndA = A.pit!.svcEnd!;
+    if (A.loc === "pit" && B.loc === "track" && isNaN(aviso)) aviso = s.boxWait(B);
+    if (B.loc === "pit" && isNaN(waitB)) { waitB = B.pit!.wait!; arriveB = s.t + B.pit!.inT!; }
+    if (isNaN(tA) && A.loc === "track" && A.stops > 0 && A.pitOutT !== undefined) tA = A.pitOutT - t0;
+    if (isNaN(tB) && B.loc === "track" && B.stops > 0 && B.pitOutT !== undefined) tB = B.pitOutT - t0;
+  }
+  if (atasco) svcEndA = A.pit?.svcEnd ?? svcEndA;
+  return { s, A, B, tA, tB, waitB, arriveB, svcEndA, aviso, laneT: s.track.pit.laneLength / s.track.pit.limit };
+}
+
+test("doble parada: el segundo solo espera si el cajón sigue ocupado cuando llega", () => {
+  const w: Record<string, number> = {};
+  for (const gap of [1, 3, 6]) {
+    const m = doble(gap);
+    assert.ok(!isNaN(m.tA) && !isNaN(m.tB), `separados ${gap} s: los dos paran y salen`);
+    // la espera es lo que le queda a A de servicio cuando B llega a su cajón (los dos van al mismo)
+    assert.ok(Math.abs(m.waitB - Math.max(0, m.svcEndA - m.arriveB)) < 0.06, `separados ${gap} s: espera ${m.waitB.toFixed(2)} s`);
+    // el muro lo veía venir: misma cuenta, con A ya en el pit-lane
+    assert.ok(Math.abs(m.aviso - m.waitB) < 0.6, `separados ${gap} s: el muro decía ${m.aviso.toFixed(2)} s, espera ${m.waitB.toFixed(2)} s`);
+    w[gap] = m.waitB;
+  }
+  assert.ok(w[1] > 0.5, `a 1 s espera (${w[1].toFixed(2)} s)`);
+  assert.equal(w[6], 0, "a 6 s el cajón ya está libre");
+  assert.ok(w[1] >= w[3] && w[3] >= w[6]);
+});
+
+test("doble parada con una rueda atascada: el retraso del primero pasa al segundo solo si llega con el cajón ocupado", () => {
+  const n1 = doble(1), a1 = doble(1, 4);
+  // B, a 1 s, espera los 4 s de más de A (llega con el cajón ocupado)
+  assert.ok(Math.abs(a1.waitB - n1.waitB - 4) < 0.1, `a 1 s: ${n1.waitB.toFixed(2)} → ${a1.waitB.toFixed(2)} s`);
+  // a 6 s, con 4 s de más, solo espera lo que aún le quede a A cuando llega
+  const a6 = doble(6, 4);
+  assert.ok(Math.abs(a6.waitB - Math.max(0, a6.svcEndA - a6.arriveB)) < 0.06 && a6.waitB < 4, `a 6 s: espera ${a6.waitB.toFixed(2)} s`);
+});
+
+test("una parada sola: pit-lane a su límite más el servicio, y el coche está parado durante el servicio", () => {
+  const s = benchRace("silverstone", 42);
+  while (s.leaderLap < 5 || s.flag !== "green") s.step();
+  const c = s.cars.find((x) => x.d.abrev === "ALB")!;
+  c.pitRequest = c.e.sets.find((k) => k !== c.tyres && !k.returned && k.c === "H")!.id;
+  let parado = 0, p: NonNullable<Car["pit"]> | undefined;
+  for (let n = 0; n < 6000 && !(p && c.loc === "track"); n++) { s.step(); if (c.loc === "pit") { p = c.pit; if (c.v === 0) parado += s.dt; } }
+  assert.ok(p, "ha parado");
+  const lane = s.track.pit.laneLength / s.track.pit.limit;
+  assert.ok(Math.abs(p!.total - (lane + p!.stationary + (p!.wait ?? 0))) < 1e-9);
+  assert.ok(Math.abs(parado - p!.stationary - (p!.wait ?? 0)) < 0.11, `parado ${parado.toFixed(2)} s, servicio ${p!.stationary.toFixed(2)} s`);
+});
+
+test("una parada empezada en una partida antigua (sin fases) termina con los tiempos que tenía", () => {
+  const s = benchRace("silverstone", 42);
+  while (s.leaderLap < 5 || s.flag !== "green") s.step();
+  const c = s.cars.find((x) => x.d.abrev === "ALB")!;
+  c.pitRequest = c.e.sets.find((k) => k !== c.tyres && !k.returned && k.c === "H")!.id;
+  while (c.loc !== "pit") s.step();
+  // como la guardaba la versión anterior: sin inT, wait, svcEnd ni box
+  const p = c.pit!;
+  delete p.inT; delete p.wait; delete p.svcEnd; delete p.box;
+  const t0 = s.t - p.t, total = p.total;
+  let movio = true, s0 = c.s;
+  while (c.loc === "pit") { s.step(); if (c.loc === "pit" && c.s <= s0) movio = false; s0 = c.s; }
+  assert.ok(movio, "cruza el pit-lane a velocidad constante, como antes");
+  assert.ok(Math.abs(c.pitOutT! - t0 - total) < 0.06, `sale a los ${(c.pitOutT! - t0).toFixed(2)} s de ${total.toFixed(2)}`);
+  assert.equal(c.stops, 1);
+});

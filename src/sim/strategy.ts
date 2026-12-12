@@ -607,9 +607,9 @@ export function aiDecide(sess: Session, car: Car, adviceOnly = false): string | 
     }
     return cost;
   };
-  const mate = sess.cars.find((o) => o !== car && o.team === car.team && o.loc === "track");
-  // doble parada: si el compañero va justo delante y también entra, hay que esperar a que le acaben
-  const stack = mate && mate.pitRequest && mate.s > car.s ? Math.max(0, car.team.boxes + 2.5 - sess.gapBetween(mate, car)) : 0;
+  // doble parada: si el compañero está parando o entra justo antes, hay que esperar a que le acaben (la misma cuenta que
+  // hace la parada, `Session.boxWait()`)
+  const stack = sess.boxWait(car);
 
   let box = false;
   let why = "";

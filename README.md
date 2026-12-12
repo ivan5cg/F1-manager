@@ -190,7 +190,7 @@ En la realidad, en 2026 el GP de Baréin no se corrió en Sakhir: se trasladó a
   - gráfica de posiciones vuelta a vuelta (el ganador y tus pilotos en color);
   - tandas de neumáticos de cada piloto;
   - momentos clave: coches de seguridad, banderas, abandonos, tus paradas y la vuelta rápida.
-- **Muro de boxes** (botón «Muro» en carrera), con estimaciones del equipo: su modelo de neumáticos con su error, el ritmo reciente de cada coche (sus últimas vueltas limpias: sin las de boxes ni las de detrás del coche de seguridad o el VSC), el desgaste real de cada juego y la pérdida en boxes del circuito (menor con coche de seguridad o VSC). No sabe qué harán los rivales.
+- **Muro de boxes** (botón «Muro» en carrera), con estimaciones del equipo: su modelo de neumáticos con su error, el ritmo reciente de cada coche (sus últimas vueltas limpias: sin las de boxes ni las de detrás del coche de seguridad o el VSC), el desgaste real de cada juego y la pérdida en boxes del circuito (menor con coche de seguridad o VSC; con la cola en el cajón si tu compañero está parando o entra justo antes). No sabe qué harán los rivales.
   - **Si para ahora:** en qué posición sale, detrás de quién y a cuánto, y quién queda detrás. Con cada juego disponible, cuánto ritmo gana frente a seguir y si alcanza al de delante. Se puede parar desde ahí.
   - **En pista:** la ventaja de tu piloto sobre el de delante si llega pegado (agarre, recta y manos, en s/vuelta), la que pide la mejor frenada del circuito y si pasarle es muy difícil, difícil, posible o probable. Y lo mismo del de detrás contigo. Sirve para decidir si pelear en pista o buscarle en boxes.
   - **Undercut:** si el de detrás para ya y tú respondes en la vuelta siguiente, ¿te pasa? Y al revés con el de delante.
@@ -393,6 +393,13 @@ tarjeta del piloto enseña cómo va (⚠️ y el %) y la IA cuida las suyas.
 puede meterse y para en la vuelta siguiente. En la hoja de la parada se elige cómo: **segura** (+0,4 s, casi nunca sale
 mal), **normal** o **rápida** (−0,25 s, sale mal el doble de veces y es más fácil soltar el coche justo cuando llega
 otro: salida insegura, 5 s). Si el compañero acaba de parar, los mecánicos van con prisa y sale mal más a menudo.
+
+La parada va por fases (`Car.pit`): por el pit-lane a su límite hasta el cajón del equipo, **cola** si el compañero
+aún lo ocupa, servicio parado y hasta la salida. En una doble parada, el segundo solo espera lo que le quede al primero
+cuando llega: con un servicio de 2,5 s y llegando 1 s después, espera 1,5 s; a 3 s ya no espera, y si al primero se le
+atasca una rueda, ese retraso solo pasa al segundo si llega con el cajón ocupado. El muro y la IA cuentan la misma
+espera (`Session.boxWait()`) en la pérdida en boxes. Antes, el segundo cargaba con una espera fija de 11-22 s aunque el
+cajón estuviera libre.
 
 **Pilotos con carácter.** Cada piloto lleva su confianza durante la sesión: sube con las vueltas limpias y los
 adelantamientos y cae tras un error (más en los menos regulares), y con ella cambian un poco su ritmo y lo que se
@@ -740,6 +747,9 @@ npm run test:rapido  # solo los rápidos (unidad y neumáticos, ~1 s)
   por coche (las paradas y los cambios con bandera roja, que no son parada: con dos rojas, en Las Vegas casi nadie
   para); como mucho 12 doblados; al menos 12 coches en meta. Con el umbral viejo de Mónaco (2,2) el test falla: 5
   adelantamientos por carrera.
+- `tests/boxes.test.ts`: la parada por fases (parado durante el servicio), dobles paradas con los compañeros a 1, 3 y
+  6 s, con servicio normal y con una rueda atascada (el segundo solo espera si el cajón sigue ocupado, y el muro lo
+  prevé igual), y una parada empezada en una partida antigua, que termina con sus tiempos.
 - `tests/sonda-adelantamientos.test.ts` y `tests/duelo.test.ts`: la sonda de adelantamientos no cambia la carrera y
   explica el contador; el mapa de curvas (frenada, vértice y lado de dentro) en Santa Devota, la primera variante de
   Monza y Brooklands–Luffield; con el duelo en tres zonas, misma semilla, misma carrera.
@@ -802,9 +812,10 @@ parar y lo compara con lo que pasa: pérdida en boxes, puesto y hueco al salir (
 alrededor parando entre medias), ritmo frente a seguir (sin las paradas con coche de seguridad o VSC cerca), si alcanza
 al de delante y en cuántas vueltas, y los valores fuera de rango (ritmos de más de 4 s/v, huecos imposibles, undercuts
 que se alejan más de 40 s del hueco actual). Con `--circuitos=a,b` elige circuitos y con `--detalle` lista cada parada.
-En diciembre de 2026 (8 carreras): puesto al salir exacto en 55 de 63 y a ±1 en todas; ritmo frente a seguir con
-mediana de error de 0,44 s/v; pérdida en boxes −0,8 s de media; alcance del de delante 1,6 vueltas antes de lo previsto
-de media (mediana 1); ningún valor fuera de rango.
+Con el duelo y las paradas por fases (12 de diciembre de 2026, 8 carreras, 243 paradas): puesto al salir exacto en
+64 de 73 y a ±1 en 70; ritmo frente a seguir con mediana de error de 0,42 s/v; pérdida en boxes −1,4 s de media (la
+real, algo menor que la prevista); alcance del de delante 1,1 vueltas antes de lo previsto de media (mediana 1); ningún
+valor fuera de rango. Antes del duelo y de las fases (principios de diciembre): 55 de 63 exactos, todos a ±1 y −0,8 s de pérdida.
 
 ## Fuentes
 

@@ -5,10 +5,13 @@ Cuando algo se termine, quítalo de aquí y anótalo en el plan correspondiente.
 
 ## Simulación en pista y fin de semana
 
-- [ ] Continuar el [plan de realismo en pista](PLAN-REALISMO-EN-PISTA.md) con los bloques 5 a 9 (independientes entre sí). Del bloque 4 queda:
+- [ ] Continuar el [plan de realismo en pista](PLAN-REALISMO-EN-PISTA.md) con los bloques 6 a 9 (independientes entre sí). Del bloque 4 queda:
       medir en el móvil el coste por paso y la fluidez con el duelo y toda la parrilla, y revisar los cinco circuitos que con el duelo
       no llegan a su objetivo de adelantamientos ni con el umbral al mínimo (Austin, Spa, Sepang, Spielberg y Portimão).
       La ficha «adelantar» del muro (`passOutlook()`) sigue con la probabilidad del modelo de antes.
+- [ ] **Banco de circuitos más estable** (`tests/banco-*.test.ts`): con 2 semillas, cualquier cambio que mueva el azar de una
+      carrera (una parada en otro sitio) saca el resultado del margen de ±35 % aunque la media no cambie. Baréin, tras el bloque 5:
+      145 de media en las semillas 1-3 y 103 en las 1-6. Más semillas, o referencias de 6 y un margen acorde.
 
 ## 3D · Relieve DTM (`PLAN-OVERTURE-DTM.md`, sección 3)
 

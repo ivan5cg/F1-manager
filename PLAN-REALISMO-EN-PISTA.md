@@ -12,7 +12,8 @@ Lo que queda por hacer se lleva en `PENDIENTES.md`. Aquí van el diseño de cada
 | 2 · Reconstruir Mónaco 45 | ✅ Hecho (11-12-2026): sonda y diagnóstico |
 | 3 · Duelo en tres zonas | ✅ Hecho (11-12-2026): modelo y banco de dos coches |
 | 4 · Extensión al calendario | ✅ Hecho (12-12-2026): duelo encendido y 31 circuitos recalibrados |
-| 5 a 9 · Decisiones desde el muro | Pendientes, independientes entre sí |
+| 5 · Boxes y dobles paradas | ✅ Hecho (12-12-2026) |
+| 6 a 9 · Decisiones desde el muro | Pendientes, independientes entre sí |
 
 Referencias de medida: Silverstone 42 (fin de semana normal), Miami 42 (sprint) y Mónaco 45 (en seco, con clasificación simulada). Junto a cada medición, anotar formato, opciones y semilla.
 
@@ -132,6 +133,27 @@ Pendiente del bloque 4: medir en el móvil el coste por paso y la fluidez con to
 Representar entrada, llegada al cajón, cola, servicio, incorporación al carril rápido y salida, con el mismo cálculo para el movimiento y para el consejo del muro (`pitLoss()`, `stopOptions()`). Hay que probar compañeros separados por 1, 3 y 6 s, con servicio normal y con una rueda atascada. El retraso del primero solo pasa al segundo si el cajón sigue ocupado cuando llega: con un servicio de 4 s y el segundo llegando 1 s después, espera 3 s.
 
 Cómo hacerlo: medir primero una parada actual (`enterPit()` → `pitStep()`) como referencia. Después separar las fases, guardar la fase y el tiempo restante en la instantánea y reconstruir la ocupación de los cajones al cargar. Una parada empezada en una partida antigua termina con los tiempos que ya tenía guardados.
+
+**Hecho (12-12-2026).**
+
+- **Referencia de antes**: la parada era una sola interpolación en el tiempo. El coche cruzaba el pit-lane a velocidad constante, con el servicio repartido por todo el recorrido, y cambiaba de gomas a mitad de tiempo. En una doble parada, el segundo sumaba lo que le quedaba al compañero (salida incluida) menos medio pit-lane, más 0,5 s. Con el banco de abajo, eso eran 11-18 s con el servicio normal, separados por 1, 3 o 6 s, aunque el cajón ya estuviera libre. La IA calculaba otra cosa: `team.boxes` + 2,5 s menos el hueco, y solo si el compañero iba delante en pista (si ya estaba en el pit-lane, nada).
+- **Por fases** (`enterPit()`, `pitStep()`): hasta el cajón del equipo (`garageAt()`, la misma posición que en libres) a velocidad límite; cola si el cajón está ocupado; servicio, parado (las gomas se montan al acabar); y hasta la salida. Todo se calcula al entrar (`inT`, `wait`, `svcEnd`, `box` en `Car.pit`), así que la instantánea lo guarda y la ocupación de los cajones se reconstruye al cargar. Una parada sola dura lo mismo que antes (pit-lane a su límite más el servicio). Una parada de una partida antigua (sin `inT`) termina con la interpolación de antes y sus tiempos.
+- **La misma espera para todos** (`Session.boxWait()`): lo que le queda de servicio al compañero cuando llegas al cajón. Si aún no ha entrado pero ha pedido parar y llegará antes, cuenta con su parada normal. La usan la parada, la pérdida en boxes del muro (`pitwall.pitLoss()`, y con ella `stopOptions()`) y la IA (`stack` en `aiDecide`).
+- **3D** (`map3d.ts`): el coche se para en su cajón el tiempo del servicio, espera 8 m antes si hay cola y avanza cuando queda libre. Antes, la parada se pintaba siempre entre el 40 y el 60 % del tiempo.
+- **Banco** (`tests/boxes.test.ts`, Silverstone 42, ALB y SAI):
+
+| Compañeros separados | Servicio del primero | Espera del segundo | Lo que preveía el muro | Fórmula de antes |
+|---|---:|---:|---:|---:|
+| 1 s | 2,52 s | 1,42 s | 1,52 s | 18,0 s |
+| 3 s | 2,33 s | 0 | 0 | 15,0 s |
+| 6 s | 2,33 s | 0 | 0 | 11,4 s |
+| 1 s, rueda atascada (+4 s) | 6,52 s | 5,42 s | 5,52 s | 22,0 s |
+| 3 s, rueda atascada | 6,33 s | 2,38 s | 1,84 s | 19,0 s |
+| 6 s, rueda atascada | 6,33 s | 0 | 0 | 15,4 s |
+
+- **Azar propio para la salida insegura** (`pitOutS`): solo se tira el dado si hay alguien cerca, y eso depende de dónde está cada coche en el pit-lane. Con el azar de la sesión, cambiar las paradas descolocaba toda la carrera.
+- **Muro** (`scripts/muro.ts --carreras=8`, 243 paradas): puesto al salir exacto en 64 de 73 y a ±1 en 70; pérdida en boxes −1,4 s de media (antes del duelo, −0,8 s); ritmo frente a seguir con mediana de error de 0,42 s/v; ningún valor fuera de rango.
+- **Bancos** (`tests/banco-*.test.ts`): las medias de 6 semillas no se mueven (Las Vegas 69,3 → 68,7; Mónaco 14,2 → 15,2; Baréin 90 → 103), pero las 2 semillas del banco sí. Las Vegas pasa de 71,5 a 48,5 y Baréin de 107 a 116, porque la carrera toma otro camino en cuanto cambia una parada. Referencias nuevas de `rapida.ts 1-2`. El banco de 2 semillas es frágil: Baréin da 145 de media en las semillas 1-3 y 103 en las 1-6.
 
 ### 6. Energía en ataque y defensa
 

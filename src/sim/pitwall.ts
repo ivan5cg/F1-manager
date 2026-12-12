@@ -17,8 +17,9 @@ export function pitLoss(sess: Session, c: Car): number {
   let loss = def.boxes.perdida + (c.team.boxes - 2.4);
   if (sess.flag === "sc" || sess.flag === "sc_in") loss *= pitLossUnder(sess, "sc");
   else if (sess.flag === "vsc") loss *= pitLossUnder(sess, "vsc");
-  // el cambio de morro y la sanción se cumplen parados: la neutralización no los acorta
-  return loss + (nose ? NOSE_TIME : 0) + (c.penS ?? 0);
+  // el cambio de morro, la sanción y la cola en el cajón (si para también el compañero) se cumplen parados: la
+  // neutralización no los acorta
+  return loss + (nose ? NOSE_TIME : 0) + (c.penS ?? 0) + sess.boxWait(c);
 }
 
 /**
