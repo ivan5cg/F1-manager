@@ -40,8 +40,10 @@ def garaje():
     caja((W, 0.1, 20), base=(W / 2, -0.08, 0), mat="SUELO_CLARO")
     # muros medianeros (por dentro, en penumbra) y forjado. Los muros se quedan detrás de los pilares: si llegaban
     # al frente, su canto (gris oscuro) caía en el mismo plano que la cara del pilar y parpadeaba en rayas.
-    caja((0.3, HP, 19.6), base=(0.15, 0, -0.2), mat="GRIS_OSCURO")
-    caja((0.3, HP, 19.6), base=(W - 0.15, 0, -0.2), mat="GRIS_OSCURO")
+    # El canto exterior queda 1,2 cm dentro de los planos x = 0 y x = 10: a ras coincidía con las caras blancas del
+    # forjado, los pilares y la fachada, y en el pasillo entre garajes parpadeaba entre blanco y negro.
+    caja((0.288, HP, 19.6), base=(0.156, 0, -0.2), mat="GRIS_OSCURO")
+    caja((0.288, HP, 19.6), base=(W - 0.156, 0, -0.2), mat="GRIS_OSCURO")
     caja((W, HG - HP, 20 - 0.3), base=(W / 2, HP, -0.15), mat="BLANCO", pat="cubierta")
     # pilares y dintel del frente, la franja del equipo y el cartel (4:1, como la lámina de rótulos)
     for x in (0.25, W - 0.25):

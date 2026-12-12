@@ -497,36 +497,6 @@ function fusionarSubmallas(subMeshes: THREE.Mesh[], conRelieve: (nombreMat: stri
   return salida;
 }
 
-/**
- * Las medianeras oscuras del módulo de garaje (GRIS_OSCURO) acaban en los planos x = 0 y x = 10, los mismos que
- * las caras blancas del forjado, los pilares y la fachada. Donde el módulo queda a la vista (el pasillo «PIT LANE»
- * entre garajes) las dos caras coplanares se peleaban por el búfer de profundidad y la esquina parpadeaba entre
- * blanco y negro. No se puede regenerar la pieza con Blender aquí, así que el canto exterior de las medianeras se
- * mete 1,2 cm hacia dentro; las caras blancas quedan por delante y la medianera se ve solo donde no hay blanco.
- */
-const SEPARACION_MEDIANERA = 0.012;
-function separarMedianerasGaraje(raiz: THREE.Object3D) {
-  if (raiz.userData.medianerasSeparadas) return;
-  raiz.userData.medianerasSeparadas = true;
-  const ancho = 10;
-  raiz.traverse((o: any) => {
-    if (!o.isMesh || Array.isArray(o.material) || o.material?.name !== "GRIS_OSCURO") return;
-    const pos = (o.geometry as THREE.BufferGeometry).attributes.position;
-    if (!pos) return;
-    let cambio = false;
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i);
-      if (Math.abs(x) < 0.003) { pos.setX(i, SEPARACION_MEDIANERA); cambio = true; }
-      else if (Math.abs(x - ancho) < 0.003) { pos.setX(i, ancho - SEPARACION_MEDIANERA); cambio = true; }
-    }
-    if (cambio) {
-      pos.needsUpdate = true;
-      o.geometry.computeBoundingBox();
-      o.geometry.computeBoundingSphere();
-    }
-  });
-}
-
 /** Caja (en el espacio de la pieza) de las mallas de un material del contrato, p. ej. el cartel RÓTULO_1. */
 function cajaMaterial(raiz: THREE.Object3D, nombreMat: string): THREE.Box3 | null {
   const caja = new THREE.Box3();
@@ -1025,7 +995,6 @@ export async function montarRecinto3D(
       continue;
     }
 
-    if (clave === paddockJson.garajes.modulo) separarMedianerasGaraje(plantilla.plantilla);
     plantilla.plantilla.updateMatrixWorld(true);
 
     // Extraer anclas reales (puertas y coches) para cada colocación de esta clave
