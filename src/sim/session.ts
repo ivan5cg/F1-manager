@@ -237,6 +237,12 @@ const MV_DELAY_RATE = 0.1;
  * frenada tardía; el solape previsto siempre cuenta lo que le queda por perder al otro hasta el vértice.
  */
 const DUEL_DEC = 40, DUEL_OV_GO = 0.5, DUEL_OV_TRY = 2, DUEL_OV_OUT = 2.5, DUEL_R_SLOW = 60;
+/**
+ * El muro, con el duelo: el hueco con el que se supone que llega a la decisión un coche pegado (s), lo que se suaviza
+ * la probabilidad de llegar metido alrededor del solape que hace falta (m: el hueco real varía de vuelta a vuelta) y la
+ * parte de los duelos comprometidos que acaban en pase.
+ */
+const OUT_GAP = 0.2, OUT_OV_W = 1.5, OUT_WIN = 0.65;
 const DUEL_LATE = 0.03, DUEL_LATE_ADV = 0.012, DUEL_LATE_MAX = 0.08, DUEL_COVER = 0.02, DUEL_EXIT = 70, DUEL_MAX_T = 12, DUEL_LINK = 250, DUEL_LOST = 20, DUEL_REACT = 0.15;
 /** Segundos rueda con rueda a partir de los que se cuenta en la radio y en la tele. */
 const PARALLEL_T = 1.0;
@@ -284,9 +290,22 @@ const RIVAL_DEF = 0.18, RIVAL_CONTACT = 0.8;
 const BLUE_IGNORE_P = 0.02;
 
 type IncidentKind = "crash" | "failure" | "debris";
+/**
+ * Dirección de carrera (bloque 8 de PLAN-REALISMO-EN-PISTA.md). Cada incidente deja tareas: retirar el coche
+ * (RM_T0 + RM_TA s según lo difícil que sea llegar a él, más RM_BLOCK si se ha quedado en la trazada), limpiar restos y,
+ * tras un golpe fuerte contra un muro, reparar barreras. Lo difícil (0 a 1) va con la escapatoria del punto: con
+ * ACCESS_RO m o más se empuja tras la barrera por una apertura; sin escapatoria hace falta la grúa. La bandera dura
+ * mientras queden tareas: el virtual, VSC_T0 s más las tareas; el coche de seguridad, dos vueltas más una por cada
+ * SC_LAP_K vueltas de referencia de tareas. Con el coche en la trazada, al menos virtual. Las barreras solo se reparan
+ * con bandera roja (con el coche de seguridad, después). Lo difícil del sitio frente a la media del circuito mueve la
+ * elección entre amarillas, virtual y coche de seguridad (× ACCESS_K), sin cambiar la media.
+ */
+const RM_T0 = 20, RM_TA = 50, RM_BLOCK = 30, ACCESS_RO = 20, VSC_T0 = 60, SC_LAP_K = 1.3, ACCESS_K = 0.5;
 const ERS_POWER = [-3.5, 0, 2.0, 4.5];
 const ERS_NET = [1.1, 0, -0.9, -2.4];
 export const SOC_MAX = 4;
+/** Lo que se recupera de la energía cinética de una frenada (el resto, frenos de fricción) y peso del levantar sin frenar. */
+const ERS_ETA = 0.4, ERS_LIFT = 0.25;
 const MO_POWER = 5.2; // % extra del modo adelantamiento (2026, escalado por velocidad) o del DRS (2011-2025)
 /**
  * Aerodinámica activa 2026 (Modo X / Modo Z): en seco todos abren alerones (Modo X) en las rectas rápidas, que ya es
@@ -436,6 +455,13 @@ export interface Entrant {
 
 export type Loc = "garage" | "lane_out" | "track" | "lane_in" | "pit" | "out" | "fin";
 export type RunPhase = "out" | "push" | "cool" | "in" | "long";
+/** Las preguntas de los libres (bloque 9 de PLAN-REALISMO-EN-PISTA.md). */
+export type Pregunta = "medio" | "duro" | "trafico";
+/** Una vuelta lanzada de libres: tiempo y lo que la puede estropear para medir el neumático. */
+export interface LapInfo { t: number; traffic: boolean; error: boolean; wet: boolean; fuel: number; rubber: number; tBulk: number }
+/** La respuesta de una tanda (bloque 9): con datos (`ok`) o sin ellos, y por qué. */
+export interface Respuesta { carId: number; kind: SessionKind; pregunta?: Pregunta; c: Compound; ok: boolean; text: string; n: number; valid: number; life?: number; lo?: number; hi?: number; deg?: number }
+
 export interface Run {
   kind: "inst" | "qsim" | "long" | "quali" | "test"; // test: prueba de piezas (vueltas a ritmo constante, sin datos de neumáticos)
   setId: string;
@@ -462,6 +488,15 @@ export interface Car {
   stops: number;
   fuel: number;
   soc: number;
+  /**
+   * Cuentas de la batería (MJ, bloque 6 de PLAN-REALISMO-EN-PISTA.md): la carga con la que empezó a contarse
+   * (`ersSoc0`), lo recuperado que ha entrado (`ersRec`), lo entregado al motor eléctrico (`ersDep`) y lo recuperado que
+   * se ha perdido por ir con la batería llena (`ersLost`). Siempre: ersSoc0 + ersRec − ersDep = soc.
+   */
+  ersSoc0?: number;
+  ersRec?: number;
+  ersDep?: number;
+  ersLost?: number;
   /** Batería media reciente (la instantánea sube y baja en cada recta y cada frenada). */
   socAvg?: number;
   push: number;
@@ -568,7 +603,11 @@ export interface Car {
   letPass?: number;
   advice?: { lap: number; setId: string };
   // libres / clasificación
-  run?: Run & { phase: RunPhase; done: number; startT: number; lapsData: number[] };
+  run?: Run & { phase: RunPhase; done: number; startT: number; lapsData: number[]; lapsInfo?: LapInfo[] };
+  /** Lo que el jugador quiere saber de los libres de este piloto (bloque 9): el equipo monta el programa para ello. */
+  pregunta?: Pregunta;
+  /** Segundos de esta vuelta pegado a otro (libres: con más de un cuarto de vuelta, no sirve para medir el neumático). */
+  lapTraffic?: number;
   queue: Run[];
   eliminated: boolean;
   elimPart?: number;
@@ -752,6 +791,13 @@ export class Session {
   flag: FlagState = "green";
   flagTimer = 0;
   scLapsLeft = 0;
+  /**
+   * Dirección de carrera (bloque 8): cada bandera con su causa, el sitio (minisector, escapatoria, si el coche estorba la
+   * trazada), las tareas que la mantienen y cuándo empezó y acabó (s de sesión). Hasta `clearAt` quedan tareas en pista.
+   */
+  flagLog: { flag: "yellow" | "vsc" | "sc" | "red"; t0: number; t1?: number; cause: string; ms?: number; runoff?: number; blocks?: boolean; tasks: { what: string; secs: number }[] }[] = [];
+  clearAt = 0;
+  private flagSeen: FlagState = "green";
   scWet = false; // coche de seguridad por agua: no se retira hasta que se pueda correr
   /** Ya se ha dado la orden de desdoblarse en este coche de seguridad (y cuántas vueltas de más se les ha esperado). */
   unlapCalled = false;
@@ -809,6 +855,8 @@ export class Session {
    * apagado, el modelo de antes (`--sin-duelo` en los bancos).
    */
   duelo = true;
+  /** Lo que han respondido las tandas de libres (bloque 9): con datos o sin ellos, y por qué. */
+  answers: Respuesta[] = [];
   passCount = 0; // adelantamientos completados en pista (sin contar doblados ni los de boxes)
   passLap1 = 0; // de ellos, los de la primera vuelta
   /** Recuento de lo que ha pasado (solo para medir: scripts/realismo.ts). No cambia nada de la sesión. */
@@ -943,12 +991,23 @@ export class Session {
     // Batería dentro de la vuelta: se recupera donde se frena o se levanta y se gasta donde se va a fondo
     // (menos al final de las rectas, donde el reglamento recorta la potencia eléctrica). El saldo de la
     // vuelta sigue siendo el del modo elegido (ERS_NET): solo cambia cuándo entra y cuándo sale la energía.
+    // Lo que se recupera en cada minisector sale de la frenada de verdad (bloque 6): la energía cinética que se pierde
+    // frenando, con el tope de 350 kW mientras dura la frenada, más algo al levantar sin frenar.
     {
-      const ms = this.track.ms, off = ms.map((m, i) => (1 - m.throttle) * this.tRef[i]);
+      const ms = this.track.ms, tr = this.track, nP = tr.vref.length;
+      const brake = ms.map(() => 0);
+      for (let i = 0; i < nP; i++) {
+        const v0 = tr.vref[i], v1 = tr.vref[(i + 1) % nP];
+        if (v1 >= v0) continue;
+        const ke = 0.5 * (MIN_MASS + 30) * (v0 * v0 - v1 * v1), cap = 350e3 * (tr.ds / Math.max(10, (v0 + v1) / 2));
+        brake[tr.msOfPoint[i]] += Math.min(ERS_ETA * ke, cap) / 1e6;
+      }
+      const lift = ms.map((m, i) => 0.35 * (1 - m.throttle) * this.tRef[i]);
+      const off = ms.map((_, i) => brake[i] + ERS_LIFT * lift[i]);
       const on = ms.map((m, i) => m.throttle * clamp((345 - m.vAvg) / 60, 0.3, 1) * this.tRef[i]);
       const sOff = off.reduce((a, b) => a + b, 0) || 1, sOn = on.reduce((a, b) => a + b, 0) || 1;
-      // lo que da de sí el circuito: 350 kW el 55 % del tiempo sin gas, con el tope de 8,5 MJ por vuelta
-      this.ersLap = clamp(0.35 * 0.55 * sOff, 2.5, 8.5);
+      // lo que da de sí el circuito: 350 kW el 55 % del tiempo sin gas, con el tope de 8,5 MJ por vuelta (lo de siempre)
+      this.ersLap = clamp(0.55 * lift.reduce((a, b) => a + b, 0), 2.5, 8.5);
       this.ersIn = off.map((x) => x / sOff);
       this.ersOut = on.map((x) => x / sOn);
       this.drsTime = Math.max(4, ms.reduce((a, m, i) => a + (m.drs ? this.tRef[i] : 0), 0));
@@ -1321,6 +1380,7 @@ export class Session {
       for (const x of due) x.fn();
     }
     this.updateFlags(dt);
+    this.flagWatch();
 
     let leader: Car | null = null;
     for (const c of this.cars) if ((c.loc === "track" || c.loc === "pit") && (!leader || c.s > leader.s)) leader = c;
@@ -1335,6 +1395,7 @@ export class Session {
     }
     this.interactions();
     this.lateral(dt);
+    this.flagWatch();
     if (!isRaceKind(this.kind)) this.sessionTick();
     if (this.trainHold && this.flag === "sc") this.trainCheck();
     if (this.gridForm && this.flag === "sc") this.gridCheck();
@@ -1418,7 +1479,7 @@ export class Session {
   private updateFlags(dt: number) {
     if (this.flag === "vsc") {
       this.flagTimer -= dt;
-      if (this.flagTimer <= 0) {
+      if (this.flagTimer <= 0 && this.t >= this.clearAt) {
         this.flag = "green";
         this.log({ kind: "control", text: "🟢 Fin del coche de seguridad virtual", important: true, code: "verde" });
       }
@@ -1426,18 +1487,33 @@ export class Session {
   }
 
   /** Neutraliza la carrera. `sev` (0 a 1): lo que tardan en limpiar (grúa, barreras, restos). */
-  deploy(kind: "vsc" | "sc", why: string, sev = 0.5) {
-    if (this.chequered || this.flag === "sc" || this.flag === "red") return;
-    if (kind === "vsc" && this.flag === "vsc") { this.flagTimer += 40; return; }
+  /**
+   * Neutraliza la carrera. `sev` (0 a 1): lo que tardan en limpiar (grúa, barreras, restos). Con `tasks` (s de tareas en
+   * pista, ver `incidentSite`), lo que dura sale de ellas. Si ya está neutralizada, no se quita una protección que siga
+   * haciendo falta: un virtual sobre otro dura hasta acabar las tareas de los dos, y un coche de seguridad sobre otro
+   * da las vueltas que hagan falta (antes, el segundo incidente no contaba).
+   */
+  deploy(kind: "vsc" | "sc", why: string, sev = 0.5, tasks?: number) {
+    if (this.chequered || this.flag === "red") return;
+    const lapSc = this.lapRefRace * SC_LAP_K;
+    const scLaps = () => clamp(tasks !== undefined ? 2 + Math.ceil(tasks / lapSc) : 2 + Math.round(sev * 2.5) + this.rng.int(0, 1), 2, 6);
+    if (this.flag === "sc") {
+      if (tasks !== undefined) {
+        const need = scLaps();
+        if (need > this.scLapsLeft) { this.scLapsLeft = need; this.log({ kind: "control", text: `🟨 Sigue el coche de seguridad: otro incidente (${why})`, important: true, code: "sc" }); }
+      }
+      return;
+    }
+    if (kind === "vsc" && this.flag === "vsc") { this.flagTimer = tasks !== undefined ? Math.max(this.flagTimer, VSC_T0 + tasks) : this.flagTimer + 40; return; }
     // un coche de seguridad sobre un virtual: el virtual se acaba
     if (kind === "sc" && this.flag === "sc_in") return;
     this.flag = kind;
     this.stats[kind]++;
     if (kind === "vsc") {
-      this.flagTimer = this.rng.range(60, 110) + 120 * sev;
+      this.flagTimer = tasks !== undefined ? (VSC_T0 + tasks) * this.rng.range(0.9, 1.1) : this.rng.range(60, 110) + 120 * sev;
       this.log({ kind: "control", text: `🟡 COCHE DE SEGURIDAD VIRTUAL — ${why}`, pause: true, important: true, code: "vsc" });
     } else {
-      this.scLapsLeft = clamp(2 + Math.round(sev * 2.5) + this.rng.int(0, 1), 2, 6);
+      this.scLapsLeft = scLaps();
       this.log({ kind: "control", text: `🟨 COCHE DE SEGURIDAD — ${why}`, pause: true, important: true, code: "sc" });
     }
   }
@@ -1949,10 +2025,19 @@ export class Session {
       else this.yellow(ms, true, this.rng.range(40, 90), why);
       return;
     }
-    const u = this.track.urban;
+    // el sitio: dónde se queda el coche, si estorba la trazada y qué hay que hacer para despejarlo
+    const site = this.incidentSite(c, kind, severity);
     // un accidente fuerte (barreras dañadas o pista bloqueada) puede parar la carrera; más en vuelta 1 y entre muros
+    // (como siempre: con lo urbano que es el circuito)
     const lap1Red = this.leaderLap === 0 ? 1.45 : 1;
-    if (kind === "crash" && severity >= 0.65 && this.rng.chance((0.19 + 0.16 * u) * severity * lap1Red)) { this.redFlag(`accidente de ${c.d.abrev}, reparación de barreras`); return; }
+    if (kind === "crash" && severity >= 0.65 && this.rng.chance((0.19 + 0.16 * this.track.urban) * severity * lap1Red)) {
+      this.redFlag(`accidente de ${c.d.abrev}, reparación de barreras`);
+      this.flagNote("red", `accidente de ${c.d.abrev}`, site, ms);
+      return;
+    }
+    // la escapatoria de aquí frente a la media del circuito donde pasan estas cosas: así, de media, igual que antes
+    const mean = kind === "crash" ? this.meanAccess.crash : this.meanAccess.all;
+    const u = clamp(this.track.urban + ACCESS_K * (site.access - mean), 0, 1);
     const lerp = (a: number, b: number) => a + (b - a) * u;
     let pSC: number, pVSC: number;
     if (kind === "crash") { pSC = lerp(0.45 + 0.4 * severity, 0.75); pVSC = lerp(0.4, 0.2); }
@@ -1961,9 +2046,73 @@ export class Session {
     // antes de 2015 no había virtual: algunas de esas veces salía el de verdad y el resto bastaba con amarillas
     if (!this.era.vsc) { pSC += pVSC * 0.35; pVSC = 0; }
     const r = this.rng.next();
-    if (r < pSC) this.deploy("sc", why, severity + 0.2 * u);
-    else if (r < pSC + pVSC) this.deploy("vsc", why, severity);
-    else this.yellow(ms, kind !== "debris", this.rng.range(50, 140), why);
+    // con el coche parado en la trazada no bastan las amarillas
+    const pick = r < pSC ? "sc" : r < pSC + pVSC || site.blocks ? "vsc" : "yellow";
+    // (las barreras, con el coche de seguridad o el virtual, se arreglan después)
+    site.tasks = site.tasks.filter((x) => !/barreras/.test(x.what));
+    const total2 = site.tasks.reduce((a, x) => a + x.secs, 0);
+    this.clearAt = Math.max(this.clearAt, this.t + total2);
+    if (pick === "yellow") {
+      this.yellow(ms, kind !== "debris", Math.max(40, total2), why);
+      this.flagNote("yellow", why, site, ms);
+      return;
+    }
+    // ya neutralizada: no se quita una protección que sigue haciendo falta, y se escala si hace falta más
+    this.deploy(pick, why, severity + (pick === "sc" ? 0.2 * u : 0), total2);
+    this.flagNote(this.flag === "sc" || this.flag === "sc_in" ? "sc" : "vsc", why, site, ms);
+  }
+
+  /**
+   * La media de lo difícil que es llegar a un coche parado (ver `incidentSite`): en toda la vuelta (averías y restos, que
+   * pasan en cualquier sitio) y en las curvas, pesada como se reparten los accidentes (más donde hay poca escapatoria,
+   * ver `errorCheck`).
+   */
+  private _meanAccess?: { all: number; crash: number };
+  private get meanAccess(): { all: number; crash: number } {
+    if (this._meanAccess) return this._meanAccess;
+    const tr = this.track;
+    let n = 0, a = 0, nAll = 0, aAll = 0;
+    for (let i = 0; i < tr.runoff.length; i++) {
+      const acc = clamp(1 - tr.runoff[i] / ACCESS_RO, 0, 1);
+      aAll += acc; nAll++;
+      if (Math.abs(tr.curv[i]) <= 0.004) continue;
+      const w = 1.5 - Math.min(26, tr.runoff[i]) / 26;
+      a += w * acc; n += w;
+    }
+    return (this._meanAccess = { all: nAll ? aAll / nAll : 0.5, crash: n ? a / n : 0.5 });
+  }
+
+  /**
+   * Dirección de carrera (bloque 8): el sitio de un incidente. La escapatoria del punto (m; 0, muro), lo difícil que es
+   * llegar al coche (0 con una apertura a mano, 1 sin escapatoria: grúa), si estorba la trazada (golpe o avería sin sitio
+   * donde apartarse, o restos) y las tareas, en segundos. Sin azar.
+   */
+  incidentSite(c: Car, kind: IncidentKind, severity: number): { runoff: number; access: number; blocks: boolean; tasks: { what: string; secs: number }[] } {
+    const runoff = this.runoffAt(c), access = clamp(1 - runoff / ACCESS_RO, 0, 1);
+    // (una avería casi siempre deja llegar a una apertura; solo una grave contra el muro se queda en medio)
+    // (los restos se limpian con amarillas: no paran a nadie en la trazada)
+    const blocks = (kind === "crash" && runoff < 4) || (kind === "failure" && runoff < 1.5 && severity > 0.45);
+    const tasks: { what: string; secs: number }[] = [];
+    if (kind !== "debris") tasks.push({ what: access > 0.7 ? "retirar el coche con la grúa" : "retirar el coche", secs: RM_T0 + RM_TA * access + (blocks ? RM_BLOCK : 0) });
+    if (kind === "debris" || (kind === "crash" && severity > 0.4)) tasks.push({ what: "limpiar los restos", secs: 30 + 60 * severity });
+    if (kind === "crash" && severity >= 0.65 && runoff < 6) tasks.push({ what: "reparar las barreras", secs: 240 + 360 * severity });
+    return { runoff, access, blocks, tasks };
+  }
+
+  /** Apunta en `flagLog` la causa de una bandera y el sitio y las tareas que la mantienen. */
+  private flagNote(flag: "yellow" | "vsc" | "sc" | "red", cause: string, site: ReturnType<Session["incidentSite"]>, ms: number) {
+    this.flagLog.push({ flag, t0: this.t, t1: flag === "yellow" ? this.t + Math.max(40, site.tasks.reduce((a, x) => a + x.secs, 0)) : undefined, cause, ms, runoff: site.runoff, blocks: site.blocks, tasks: site.tasks });
+  }
+
+  /** Cierra en `flagLog` las banderas que ya no están (lo llama `step()` cuando cambia la bandera). */
+  private flagWatch() {
+    if (this.flag === this.flagSeen) return;
+    const was = this.flagSeen;
+    this.flagSeen = this.flag;
+    // el coche de seguridad pasa por «sc_in» antes de la verde; la roja sigue con el coche de seguridad
+    const ended = (f: string) => (f === "sc" ? this.flag === "green" : f === "vsc" ? this.flag !== "vsc" : f === "red" ? this.flag !== "red" : false);
+    for (const e of this.flagLog) if (e.t1 === undefined && e.flag !== "yellow" && ended(e.flag)) e.t1 = this.t;
+    void was;
   }
 
   /**
@@ -2216,6 +2365,8 @@ export class Session {
     c.v = v;
     const oldS = c.s;
     c.s += move;
+    // libres: pegado a otro, la vuelta no sirve para medir el neumático (bloque 9)
+    if (c.run && c.aheadId >= 0 && c.followGap < 1.0) c.lapTraffic = (c.lapTraffic ?? 0) + dt;
 
     // en carrera, con el depósito medio vacío los neumáticos trabajan menos (hasta un ~6 % menos de energía al
     // final). Con el depósito lleno no se penaliza: las estrategias de la IA están calculadas sin este efecto y,
@@ -2247,12 +2398,15 @@ export class Session {
     if (!underFlag) {
       // eficiencia de cosecha eléctrica en 2026: depende de la unidad de potencia y de la gestión energética (`energia`)
       const ersEff = this.era.ers >= 0.8 ? clamp(1 + (c.team.potencia - 0.3) * 0.035 - (this.teamEnergy(c.team) - 1) * 0.18, 0.88, 1.06) : 1;
-      const dE = this.ersLap * ersEff * this.ersIn[m.i] - (this.ersLap - ERS_NET[c.ers]) * this.ersOut[m.i]; // MJ en este minisector
+      // MJ por segundo en este minisector: lo recuperado (repartido por la vuelta según la energía de cada frenada) y
+      // lo entregado según el modo
+      const rec = (this.ersLap * ersEff * this.ersIn[m.i]) / (this.tRef[m.i] * trimK);
       // en 2026 el modo adelantamiento tira de la batería (~0,35 MJ por vuelta de uso en rectas X)
       const moDrain = this.era.ayuda === "mo" && c.drs && m.xZone && c.soc > 0.05 ? 0.35 / this.moTime : 0;
-      c.soc = clamp(c.soc + (dE / (this.tRef[m.i] * trimK) - moDrain) * dt, 0, SOC_MAX);
+      const dep = ((this.ersLap - ERS_NET[c.ers]) * this.ersOut[m.i]) / (this.tRef[m.i] * trimK) + moDrain;
+      this.ersStep(c, rec * dt, dep * dt);
       if (this.era.ayuda === "mo" && c.drs && c.soc <= 0.05) c.drs = false;
-    } else c.soc = clamp(c.soc + (1.5 / this.lapRefRace) * dt, 0, SOC_MAX);
+    } else this.ersStep(c, (1.5 / this.lapRefRace) * dt, 0);
     // media de la última vuelta más o menos: es la que mira la IA para elegir modo, no el pico del momento
     c.socAvg = (c.socAvg ?? c.soc) + ((c.soc - (c.socAvg ?? c.soc)) * dt) / (this.lapRefRace * 0.6);
     if (c.fuel <= 0) { c.fuel = 0; this.retire(c, "sin combustible", 0.2, "failure"); return; }
@@ -2305,6 +2459,51 @@ export class Session {
         }
       } else if (c.run?.phase === "in") this.enterLaneIn(c);
     }
+  }
+
+  /**
+   * Lo que da de sí la batería con un modo (bloque 6): MJ netos por vuelta (+ carga, − gasta, contando el modo
+   * adelantamiento si lo lleva) y vueltas hasta vaciarla (Infinity si no se vacía). Sin azar: es la cuenta del ingeniero.
+   */
+  ersOutlook(c: Car, mode = c.ers): { net: number; laps: number } {
+    const eff = this.era.ers >= 0.8 ? clamp(1 + (c.team.potencia - 0.3) * 0.035 - (this.teamEnergy(c.team) - 1) * 0.18, 0.88, 1.06) : 1;
+    const mo = this.era.ayuda === "mo" && c.drsEligible ? 0.35 : 0;
+    const net = this.ersLap * eff - (this.ersLap - ERS_NET[mode]) - mo;
+    return { net, laps: net < 0 ? c.soc / -net : Infinity };
+  }
+
+  /**
+   * Tu orden de batería (Ataque o Adelantar): el ingeniero dice cuánto dura y qué se pierde después. La llama la
+   * interfaz al cambiar el modo; no cambia nada de la carrera.
+   */
+  ersOrder(c: Car) {
+    if (!isRaceKind(this.kind) || c.ers < 2) return;
+    const o = this.ersOutlook(c), left = this.laps - this.lapsDone(c);
+    const name = ERS_NAMES[c.ers];
+    if (o.laps === Infinity || o.laps > left) {
+      this.log({ kind: "radio", carId: c.id, text: `📻 Ingeniero: ${c.d.abrev}, ${name}: ${(-o.net).toFixed(1)} MJ por vuelta, la batería (${c.soc.toFixed(1)} MJ) llega al final.`, code: "estratega" });
+      return;
+    }
+    const lap = this.lapsDone(c) + 1 + Math.floor(o.laps);
+    const chased = c.chased ?? 99, behind = this.cars.find((x) => x.aheadId === c.id && x.loc === "track");
+    const risk = chased < 1.2 && behind ? ` y ${behind.d.abrev}, a ${chased.toFixed(1)} s, nos pasará en la recta sin que podamos defendernos` : "";
+    this.log({ kind: "radio", carId: c.id, text: `📻 Ingeniero: ${c.d.abrev}, ${name} gasta ${(-o.net).toFixed(1)} MJ por vuelta: con ${c.soc.toFixed(1)} MJ nos quedamos sin batería en ${o.laps < 1 ? "esta vuelta" : `${o.laps.toFixed(1)} vueltas (hacia la ${lap})`}. Después iremos un rato en Recargar, sin potencia eléctrica en las rectas${risk}.`, important: true, code: "estratega" });
+  }
+
+  /**
+   * Mueve la batería con lo recuperado (`rec`, MJ) y lo entregado (`dep`, MJ) en este paso y lleva las cuentas: con la
+   * batería llena, lo recuperado de más se pierde; vacía, no se entrega lo que no hay. Es el único sitio que cambia la
+   * carga en carrera (ver `Car.ersRec`).
+   */
+  private ersStep(c: Car, rec: number, dep: number) {
+    if (c.ersSoc0 === undefined) { c.ersSoc0 = c.soc; c.ersRec = 0; c.ersDep = 0; c.ersLost = 0; }
+    let n = c.soc + rec - dep, lost = 0, short = 0;
+    if (n > SOC_MAX) { lost = n - SOC_MAX; n = SOC_MAX; }
+    if (n < 0) { short = -n; n = 0; }
+    c.ersRec! += rec - lost;
+    c.ersLost! += lost;
+    c.ersDep! += dep - short;
+    c.soc = n;
   }
 
   msIndexAt(s: number) {
@@ -2476,6 +2675,10 @@ export class Session {
         } else if (this.cars.some((c) => c.unlap) && this.unlapWait < 1) {
           this.unlapWait++;
           this.scLapsLeft = 1;
+        } else if (this.t < this.clearAt - this.lapRefRace * SC_LAP_K) {
+          // aún quedan tareas en pista para más de una vuelta: no se retira
+          this.scLapsLeft = 1;
+          this.log({ kind: "control", text: "🟨 Sigue el coche de seguridad: aún están despejando la pista", important: false, code: "sc" });
         } else {
           this.standAfterSc = false;
           for (const c of this.cars) c.unlap = undefined;
@@ -2643,6 +2846,8 @@ export class Session {
       const lt = c.cross[k] - c.lapStart;
       c.lapTimes.push(lt);
       run.lapsData.push(lt);
+      // lo que hace falta para medir el neumático con esta vuelta (bloque 9)
+      (run.lapsInfo ??= []).push({ t: lt, traffic: (c.lapTraffic ?? 0) > 0.25 * this.lapRefRace, error: !c.lapValid || (!!c.fx && c.fx.t > c.lapStart), wet: this.avgWater() > 0.15, fuel: c.fuel, rubber: this.rubber, tBulk: c.tyres!.F.tBulk });
       if (c.lapValid) {
         const p = this.part;
         const prevBest = c.bestByPart[p] ?? Infinity;
@@ -2660,6 +2865,7 @@ export class Session {
       run.done++;
     }
     c.lapStart = c.cross[k];
+    c.lapTraffic = 0;
     c.lapW0 = this.avgWater();
     c.lapValid = true;
     // fase siguiente
@@ -2761,7 +2967,8 @@ export class Session {
     if (part?.compound && set.c !== part.compound && this.avgWater() < WET.si) return false;
     this.mount(c, set);
     c.fuel = run.fuel;
-    c.run = { ...run, phase: "out", done: 0, startT: this.t, lapsData: [] };
+    c.run = { ...run, phase: "out", done: 0, startT: this.t, lapsData: [], lapsInfo: [] };
+    c.lapTraffic = 0;
     c.wetWarned = false;
     c.loc = "lane_out";
     c.lane = { t: 0, total: (this.track.pit.laneLength / this.track.pit.limit) * (1 - this.garageAt(c)) };
@@ -3070,12 +3277,22 @@ export class Session {
    * Para el muro: ventaja (s/vuelta) de c sobre a en la mejor frenada del circuito si llega pegado (con rebufo y, si
    * está activo, modo adelantamiento), la que hace falta ahí y la probabilidad de pasar en ese intento. No usa azar.
    */
-  passOutlook(c: Car, a: Car): { adv: number; need: number; p: number } | null {
+  passOutlook(c: Car, a: Car): { adv: number; need: number; p: number; vertice?: number; solape?: number; falta?: number } | null {
     if (!c.tyres || !a.tyres || c.loc !== "track" || a.loc !== "track") return null;
+    if (this.duelo && this.track.curvas.length) return this.duelOutlook(c, a);
     let m = this.track.ms[0], extra = PASS_ANY;
     for (const x of this.track.ms) if (x.overtake > m.overtake) m = x;
     if (m.overtake > 0) extra = (1 - m.overtake) * PASS_ZONE;
     else for (const x of this.track.ms) if (x.cornerSens > m.cornerSens) m = x;
+    const o = this.outlookAt(c, a, m, extra);
+    return { adv: o.adv, need: o.need, p: o.mode === "yield" && o.adv > 0 ? 1 : 1 / (1 + Math.exp(-(o.adv - o.need) / PASS_W)) };
+  }
+
+  /**
+   * Para el muro: ventaja (s/vuelta) de c sobre a si llega pegado a la frenada del minisector m (con rebufo y, si está
+   * activo, modo adelantamiento en la recta anterior), la que hace falta ahí y lo que gana en esa recta. Sin azar.
+   */
+  private outlookAt(c: Car, a: Car, m: Minisector, extra: number): { adv: number; need: number; straight: number; mode: "normal" | "defend" | "yield" } {
     const prev = this.track.ms[(m.i - 1 + this.N) % this.N];
     const keep = (x: Car) => ({ fg: x.followGap, ah: x.aheadId, drs: x.drs, n: x.noise, dl: x.aheadDl, off: x.offLine });
     const put = (x: Car, k: { fg: number; ah: number; drs: boolean; n: number; dl?: number; off?: number }) => { x.followGap = k.fg; x.aheadId = k.ah; x.drs = k.drs; x.noise = k.n; x.aheadDl = k.dl; x.offLine = k.off; };
@@ -3094,8 +3311,56 @@ export class Session {
     const adv = grip + PASS_KS * straight + (c.d.ataque - a.d.defensa) / 100 + (this.hard(c, a) ? RISK_ADV : 0);
     const mode = this.fightMode(a);
     const need = this.passT - PASS_LAT + extra + (mode === "defend" ? DEFEND_T : 0) + (mode === "yield" ? 0 : RIVAL_DEF * this.rivalOf(c, a) + (this.hard(a, c) ? RISK_DEF : 0));
-    if (mode === "yield" && adv > 0) return { adv, need, p: 1 };
-    return { adv, need, p: 1 / (1 + Math.exp(-(adv - need) / PASS_W)) };
+    return { adv, need, straight, mode };
+  }
+
+  /**
+   * Para el muro, con el duelo (bloque 3): en cada curva, las ganas de atacar (como decide el piloto, `overtakeCheck`)
+   * por la probabilidad de llegar metido a la frenada (como `duelDecide`). El solape previsto sale del hueco de ahora (o
+   * de OUT_GAP s si no van en la misma vuelta) menos lo que recorta hasta esa curva con su ventaja y lo que gana en la
+   * recta de antes, nunca a menos de 7 m (el mínimo de
+   * `interactions()`), más la frenada tardía y lo que pierde el otro si tapa el interior; frente al que hace falta (por
+   * fuera de una curva lenta, más). `p` es la de pasarle en una vuelta (todas las frenadas), con la mejor curva
+   * (`vertice`), su solape previsto y lo que le falta. Sin azar.
+   */
+  private duelOutlook(c: Car, a: Car): { adv: number; need: number; p: number; vertice?: number; solape?: number; falta?: number } {
+    const tr = this.track, L = this.L;
+    const at = (x: number) => tr.ms[tr.msOfPoint[Math.min(tr.msOfPoint.length - 1, Math.floor((((x % L) + L) % L) / tr.ds))]];
+    let best: { adv: number; need: number; p: number; vertice: number; solape: number; falta: number } | null = null;
+    const g = this.lapsDone(c) === this.lapsDone(a) ? this.gapBetween(a, c) : NaN;
+    const gap = Number.isFinite(g) && g > 0 ? g : OUT_GAP;
+    let miss = 1;
+    for (const cv of tr.curvas) {
+      // la zona de la frenada que más lo permite, como en `duelCheck`
+      const Lb = Math.max(20, (((cv.vertice - cv.frena) % L) + L) % L);
+      let m = at(cv.vertice);
+      for (let x = 0; x <= Lb; x += 25) { const k = at(cv.frena + x); if (k.overtake > m.overtake) m = k; }
+      let extra = 0;
+      if (m.overtake <= 0) { if (m.cornerSens < 0.45) continue; extra = PASS_ANY; } else extra = (1 - m.overtake) * PASS_ZONE;
+      const o = this.outlookAt(c, a, m, extra);
+      const will = o.mode === "yield" && o.adv > 0 ? 1 : 1 / (1 + Math.exp(-(o.adv - o.need) / PASS_W));
+      // llegando pegado: lo que se acerca en los últimos metros (lo que gana en la recta, en m por cada m) y la frenada
+      const vDec = tr.vref[Math.min(tr.vref.length - 1, Math.floor((((cv.frena - DUEL_DEC) % L) + L) % L / tr.ds))];
+      const late = Lb * clamp(DUEL_LATE + DUEL_LATE_ADV * o.adv, 0, DUEL_LATE_MAX);
+      const cover = o.mode === "defend";
+      // el hueco al decidir: el de ahora, menos lo que recorta hasta esa curva (su ventaja por la parte de vuelta que
+      // falta) y lo que gana en la recta de antes (s × velocidad), con el mínimo de 7 m
+      const frac = ((((cv.frena - DUEL_DEC - c.s) % L) + L) % L) / L;
+      const dGap = Math.max(7 / Math.max(20, vDec), gap - Math.max(0, o.adv) * frac - Math.max(0, o.straight));
+      const gapM = Math.max(7, dGap * vDec);
+      const solape = CAR_LEN - gapM + late + (cover ? DUEL_COVER * Lb : 0);
+      // como decide el piloto (`duelDecide`): con ganas, se tira si llega con DUEL_OV_GO m de solape; si la tirada de las
+      // ganas no sale pero las tiene (más de 0,1), el 60 % de las veces se tira igual, pidiendo DUEL_OV_TRY m
+      const out = cover ? DUEL_OV_OUT * Math.min(2, DUEL_R_SLOW / cv.r) : 0;
+      const geo = (need: number) => 1 / (1 + Math.exp(-(solape - need - out) / OUT_OV_W));
+      const near = clamp((PASS_REACH - dGap) / (PASS_REACH - 0.2), 0.25, 1);
+      const go = Math.min(0.92, near * will);
+      const p = o.mode === "yield" && o.adv > 0 ? 1 : dGap > PASS_REACH ? 0 : OUT_WIN * (go * geo(DUEL_OV_GO) + (will > 0.1 ? (1 - go) * 0.6 * geo(DUEL_OV_TRY) : 0));
+      const hace = DUEL_OV_GO + out;
+      miss *= 1 - p;
+      if (!best || p > best.p) best = { adv: o.adv, need: o.need, p, vertice: cv.vertice, solape, falta: Math.max(0, hace - solape) };
+    }
+    return best ? { ...best, p: 1 - miss } : { adv: 0, need: this.passT, p: 0 };
   }
 
   /**
