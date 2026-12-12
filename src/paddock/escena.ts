@@ -221,6 +221,8 @@ export interface ControlEscena {
   fijarHuecoPanel(lado: "abajo" | "derecha", px: number): void;
   refrescarAvisos(): void;
   alCerrarSala(): void;
+  /** Corrillos de la plaza ahora mismo: quién está y quién habla (para revisar con Playwright o la consola). */
+  conversaciones(): ReturnType<GestorPersonajes["conversaciones"]>;
   estado(): { calidad: CalidadPaddock; cantidad: number; seguir: boolean; avatar: Punto2D; interior: InteriorId | null; modoAPie: boolean; jefe: string; camara?: number[]; limites?: { minX: number; maxX: number; minZ: number; maxZ: number } | null };
   dispose(): void;
 }
@@ -2145,6 +2147,9 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     alCerrarSala() {
       interaccion?.alCerrarSala();
       interiorBloqueadoHasta = performance.now() + 500;
+    },
+    conversaciones() {
+      return personajes.conversaciones();
     },
     estado() {
       const av = interiorActivo ? interiorActivo.personajes.avatar.pos : personajes.avatar.pos;

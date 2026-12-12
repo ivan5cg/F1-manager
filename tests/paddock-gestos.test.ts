@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { aperturaBoca, asentirEscucha, golpeHabla, varianteClip, type ContextoGesto } from "../src/paddock/gestos";
+import {
+  aperturaBoca, asentirEscucha, destelloFlash, giroCabeza, golpeHabla, turnoCorrillo, varianteClip, TURNO_CORRILLO, type ContextoGesto,
+} from "../src/paddock/gestos";
 import { rostro } from "../src/paddock/figura3d";
 
 const base: ContextoGesto = {
@@ -70,4 +72,54 @@ test("rostro: el morph de la boca baja el labio y el mentón sin tocar los ojos"
     if (dy < -0.003) bajan++;
   }
   assert.ok(bajan > 20, String(bajan));
+});
+
+test("gestos: en un corrillo habla uno a la vez, se turnan y quien habla mira a otro", () => {
+  for (const n of [2, 3, 4]) {
+    const hablan = new Set<number>();
+    let previo = -1;
+    let repetidos = 0;
+    for (let k = 0; k < 200; k++) {
+      const t = (k + 0.25) * TURNO_CORRILLO;
+      const { habla, mira } = turnoCorrillo(t, 5, n);
+      assert.ok(habla >= 0 && habla < n);
+      assert.ok(mira >= 0 && mira < n && mira !== habla);
+      // Determinista: todos los miembros calculan lo mismo con el mismo reloj
+      assert.deepEqual(turnoCorrillo(t, 5, n), { habla, mira });
+      if (habla === previo) repetidos++;
+      previo = habla;
+      hablan.add(habla);
+    }
+    assert.equal(hablan.size, n, `en un corrillo de ${n} hablan todos alguna vez`);
+    assert.equal(repetidos, 0, "nunca repite turno seguido");
+  }
+  assert.deepEqual(turnoCorrillo(3, 1, 1), { habla: -1, mira: -1 });
+});
+
+test("gestos: la cabeza busca al interlocutor sin pasarse ni mirar hacia atrás", () => {
+  assert.equal(giroCabeza(0), 0);
+  assert.ok(Math.abs(giroCabeza(0.5) - 0.45) < 1e-9);
+  assert.equal(giroCabeza(2), 1.15);
+  assert.equal(giroCabeza(-2), -1.15);
+  assert.equal(giroCabeza(Math.PI), 0);
+  // Ángulos fuera de ±π se normalizan
+  assert.ok(Math.abs(giroCabeza(0.5 + Math.PI * 2) - 0.45) < 1e-9);
+});
+
+test("gestos: el flash salta unas pocas veces por disparo y muy poco tiempo", () => {
+  const dur = 5;
+  let encendido = 0;
+  let destellos = 0;
+  let antes = 0;
+  for (let t = 0; t < dur; t += 0.01) {
+    const v = destelloFlash(t, dur);
+    assert.ok(v >= 0 && v <= 1);
+    if (v > 0) encendido += 0.01;
+    if (v > 0 && antes === 0) destellos++;
+    antes = v;
+  }
+  assert.equal(destellos, 4);
+  assert.ok(encendido < 0.5);
+  assert.equal(destelloFlash(0, 0), 0);
+  assert.equal(destelloFlash(1.5, dur), destelloFlash(1.5 + dur, dur));
 });

@@ -33,18 +33,28 @@ procedurales) o bajando la mandíbula (cabezas con foto, sin interior oscuro).
 
 ## 3. Mirada y colocación en las conversaciones
 
-- En los corrillos, que todos giren la cabeza hacia quien habla (hoy solo cabecean).
-- El avatar mira a la persona con la que habla, y en primera persona la cámara se acerca un poco.
-- Distancia de charla más natural (hoy el NPC se para a 1,9 m; entre 1,2 y 1,5 m queda mejor) y ligero giro del
-  cuerpo, no solo de la cabeza.
+Hecho (diciembre de 2026):
+
+- Turnos de palabra coordinados (`turnoCorrillo` en `gestos.ts`): en cada corrillo habla uno a la vez, nunca
+  repite turno seguido, y los demás escuchan (y asienten). Quien habla mira a uno de los oyentes y cambia a mitad
+  de turno.
+- Charlas improvisadas: quien se para a hablar junto a gente parada (a menos de 2,4 m) charla con ella por turnos;
+  si está solo y hay alguien parado a menos de 3,8 m, se acerca hasta 1,3 m en lugar de hablar al aire.
+- Cabeza (`giroCabeza`, hasta ±1,15 rad) y algo de cuerpo (45 %) hacia quien habla. En los encuentros, el NPC
+  mira al avatar y el avatar al NPC.
+- Distancia de charla del abordaje: 1,4 m (antes 1,9 m).
+- `__pdk.conversaciones()` en `?paddock=prueba` dice qué grupos hay y quién habla, para revisarlo.
+
+Falta:
+
 - Que los ojos (iris) sigan al interlocutor: en las caras procedurales basta con mover los vértices del iris.
-- Turnos de palabra coordinados en el corrillo: uno habla y los demás escuchan, en lugar del turno por reloj de
-  cada uno.
+- En primera persona, que la cámara se acerque un poco al interlocutor.
 
 ## 4. Más gestos y accesorios
 
 - Periodista que entrevista de verdad: que el micro apunte a la boca de quien tiene delante (hoy apunta al frente).
-- Fotógrafo con flash al disparar (un destello breve) y que apunte hacia algo interesante (coche, piloto).
+- ~~Flash del fotógrafo~~: hecho, flash de zapata en la réflex y destello en los cuatro disparos de
+  `foto_disparar` (`destelloFlash`). Falta que apunte hacia algo interesante (coche, piloto).
 - Cámara de TV con funda de lluvia y foco encendido de noche.
 - Mecánicos con herramientas (pistola de tuercas, rueda), ingenieros con portátil, VIP con copa.
 - Pilotos: casco en la mano o bajo el brazo, botella de agua, firmar autógrafos a los aficionados.
