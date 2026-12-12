@@ -157,6 +157,7 @@ export interface PersonajeInstancia {
   animDestino: AnimacionPersonaje;
   mirarA?: Punto2D;
   saludoRestante: number;
+  turnoSaludo?: number;
   llevaParaguas: boolean;
   paraguas?: THREE.Mesh;
   mixer: THREE.AnimationMixer;
@@ -199,8 +200,8 @@ export function escalaFigurante(id: number): [number, number, number] {
 }
 
 /** J2: velocidad del avatar andando (m/s) y corriendo con el joystick al borde. */
-export const VEL_AVATAR = 4.5;
-export const VEL_AVATAR_CORRER = 7;
+export const VEL_AVATAR = 2.05;
+export const VEL_AVATAR_CORRER = 4.25;
 /** J2: a partir de esta intensidad del joystick, el avatar corre. */
 const UMBRAL_CORRER = 0.92;
 
@@ -730,6 +731,40 @@ export class GestorPersonajes {
   private agenda: PlanificadorAgenda | null = null;
   private stats: EstadisticasPersonajes = { activos: 1, visibles: 1, animados: 1, modeloReal: false };
   private tiempo = 0;
+  private proximoSaludo = 0;
+  private posiciones: Punto2D[] = [];
+  private miradas = new WeakMap<THREE.Object3D, { cabeza?: THREE.Object3D; giro: number; gesto: THREE.Quaternion }>();
+  private ejeMirada = new THREE.Euler();
+
+  private animarCerca(p: PersonajeInstancia, dt: number, gestos: boolean) {
+    let m = this.miradas.get(p.modelo);
+    if (!m && gestos) {
+      m = { cabeza: p.modelo.getObjectByName(HUESO_CABEZA), giro: 0, gesto: new THREE.Quaternion() };
+      this.miradas.set(p.modelo, m);
+    }
+    const cabeza = m?.cabeza;
+    // Quitar el gesto anterior antes de mezclar clips que no animen el cuello.
+    if (cabeza) cabeza.quaternion.multiply(m.gesto.invert());
+    p.mixer.update(dt);
+    if (!cabeza) return;
+    if (!gestos) {
+      m.giro = 0;
+      m.gesto.identity();
+      return;
+    }
+    let objetivo = 0;
+    const dx = this.avatar.pos.x - p.pos.x;
+    const dz = this.avatar.pos.z - p.pos.z;
+    if (!p.charlando && p.saludoRestante <= 0 && dx * dx + dz * dz < 9) {
+      const delta = Math.atan2(dx, dz) - p.grupo.rotation.y;
+      const angulo = Math.atan2(Math.sin(delta), Math.cos(delta));
+      if (Math.abs(angulo) < 1.33) objetivo = angulo * .4;
+    }
+    m.giro += (objetivo - m.giro) * (1 - Math.exp(-dt * 6));
+    const asentir = p.saludoRestante > 0 && p.estado === "parado" ? .105 * Math.sin(p.saludoRestante * 8) : 0;
+    m.gesto.setFromEuler(this.ejeMirada.set(asentir, m.giro, 0));
+    cabeza.quaternion.multiply(m.gesto);
+  }
   private tmpPos = new THREE.Vector3();
   private tmpSphere = new THREE.Sphere(new THREE.Vector3(), 1.5);
   private marcasExtra: THREE.Group | null = null;
@@ -1065,7 +1100,7 @@ export class GestorPersonajes {
       posY: 0,
       yaw: this.rng() * Math.PI * 2,
       camino: [],
-      velocidad: optsCompletas.esJugador ? VEL_AVATAR : 1.65 + this.rng() * 0.55,
+      velocidad: optsCompletas.esJugador ? VEL_AVATAR : 1.28 + this.rng() * .52,
       espera: optsCompletas.esJugador ? 0 : this.rng() * 2.2,
       estado: "parado",
       rutinaEstado: "quedarse",
@@ -1185,7 +1220,10 @@ export class GestorPersonajes {
     const vel = mag >= UMBRAL_CORRER
       ? Math.max(p.velocidad, VEL_AVATAR_CORRER)
       : p.velocidad * (0.4 + 0.6 * (mag / UMBRAL_CORRER));
-    const paso = vel * Math.min(0.1, Math.max(0, dt));
+    const anterior = p.velActual ?? 0;
+    const rapidez = anterior + (vel - anterior) * (1 - Math.exp(-dt * 13));
+    const paso = rapidez * Math.min(.1, Math.max(0, dt));
+    const inicioX = p.pos.x, inicioZ = p.pos.z;
 
     // Al usar control directo se cancela el camino A* previo
     p.camino = [];
@@ -1221,6 +1259,7 @@ export class GestorPersonajes {
 
     p.grupo.position.set(p.pos.x, p.posY ?? 0, p.pos.z);
     p.grupo.rotation.y = p.yaw;
+    p.velActual = Math.hypot(p.pos.x - inicioX, p.pos.z - inicioZ) / Math.max(dt,.001);
     this.movDirectoFrame = movio;
     this.fijarEstadoMovimiento(p, movio);
     return movio;
@@ -1228,7 +1267,8 @@ export class GestorPersonajes {
 
   /** Cambia la animación activa de un personaje concreto (con transición suave crossFadeTo). */
   reproducirAnimacion(p: PersonajeInstancia, anim: AnimacionPersonaje, escalaTiempo = 1) {
-    const next = p.acciones[anim] ?? p.acciones.parado;
+    if (!p.acciones[anim]) anim = "parado";
+    const next = p.acciones[anim];
     if (!next) return;
     if (p.estado === anim && next.isRunning()) {
       // P1: el paso de la animación sigue a la velocidad real (sin patinar al acelerar o frenar)
@@ -1237,7 +1277,13 @@ export class GestorPersonajes {
     }
     const prev = p.acciones[p.estado];
     next.reset().setEffectiveTimeScale(escalaTiempo).setEffectiveWeight(1).play();
-    if (prev && prev !== next) prev.crossFadeTo(next, reducedMotion() ? 0 : 0.2, false);
+    if (prev && prev !== next) {
+      const paso = (a: string) => a === "andar" || a === "andar_formal" || a === "trotar";
+      // Mantener el pie de apoyo cuando la marcha pasa a trote.
+      if (paso(p.estado) && paso(anim)) next.time = prev.time / prev.getClip().duration * next.getClip().duration;
+      if (reducedMotion()) prev.stop();
+      else prev.crossFadeTo(next, paso(anim) ? .14 : .28, false);
+    }
     p.estado = anim;
   }
 
@@ -1281,6 +1327,7 @@ export class GestorPersonajes {
 
   /** Asigna el planificador de rutinas del momento del fin de semana (Bloque 6). */
   fijarAgenda(agenda: PlanificadorAgenda | null) {
+    const primeraVisita = !this.agenda;
     this.agenda = agenda;
     const npcs = this.todos.slice(1, this.activos);
     if (!agenda) {
@@ -1291,6 +1338,15 @@ export class GestorPersonajes {
     this.actualizarParaguas(this.avatar, agenda.ctx.lluvia);
     for (const p of npcs) {
       if (p.opciones.acompana) continue;
+      // Empezar con personal ya en el paseo de servicio, repartido entre
+      // los dos sentidos. Desde aquí sigue su ruta normal al destino del día.
+      if (primeraVisita && p.id <= 10 && !p.fijo) {
+        const x = (p.id % 2 ? 1 : -1) * (2.6 + Math.floor((p.id-1)/2) * 3.7);
+        const z = p.id % 2 ? -15.3 : -21.2;
+        if (esTransitable(this.rejilla, x, z)) {
+          p.pos.x = x; p.pos.z = z;
+        }
+      }
       const dest = agenda.siguienteDestino(p.id, p.rol, p.equipoId);
       this.aplicarDestino(p, dest, true);
     }
@@ -1709,17 +1765,16 @@ export class GestorPersonajes {
 
   private fijarEstadoMovimiento(p: PersonajeInstancia, andando: boolean) {
     if (!andando) {
+      p.velActual = 0;
       this.reproducirAnimacion(p, "parado", 1);
       return;
     }
-    const clipAndar: AnimacionPersonaje =
-      p.rol === "jefe" || p.rol === "vip" || p.rol === "fia"
-        ? (p.acciones.andar_formal ? "andar_formal" : "andar")
-        : p.velocidad > 3.0 && p.acciones.trotar
-          ? "trotar"
-          : "andar";
     const v = p.velActual ?? p.velocidad;
-    const scale = Math.max(0.35, clipAndar === "trotar" ? v / 3.4 : v / 1.8);
+    const formal = ["jefe","vip","fia"].includes(p.rol);
+    const trote = v > (p.estado === "trotar" ? 2.25 : 2.65);
+    const clipAndar = trote && p.acciones.trotar ? "trotar"
+      : formal && p.acciones.andar_formal ? "andar_formal" : "andar";
+    const scale = Math.max(.32, Math.min(1.4, v / (clipAndar === "trotar" ? 3.45 : clipAndar === "andar_formal" ? 1.48 : 1.65)));
     this.reproducirAnimacion(p, clipAndar, scale);
   }
 
@@ -1728,11 +1783,14 @@ export class GestorPersonajes {
     const step = Math.min(0.1, Math.max(0, dt));
     this.tiempo += step;
 
-    const posiciones: Punto2D[] = new Array(this.activos);
+    const sinMovimiento = reducedMotion();
+    const posiciones = this.posiciones;
+    posiciones.length = this.activos;
     for (let i = 0; i < this.activos; i++) posiciones[i] = this.todos[i].pos;
 
     // Bloque 6: detectar saludos breves entre NPCs que se cruzan sin chocar
-    if (!modoMuestra && this.agenda && this.activos > 2) {
+    if (!modoMuestra && this.agenda && this.activos > 2 && this.tiempo >= this.proximoSaludo) {
+      this.proximoSaludo = this.tiempo + .2;
       const info = [];
       for (let i = 1; i < this.activos; i++) {
         const p = this.todos[i];
@@ -1751,6 +1809,8 @@ export class GestorPersonajes {
         const pa = this.todos[par.a];
         const pb = this.todos[par.b];
         if (!pa || !pb) continue;
+        pa.turnoSaludo = par.duracion / 2;
+        pb.turnoSaludo = -par.duracion / 2;
         pa.saludoRestante = par.duracion;
         pb.saludoRestante = par.duracion;
         pa.yaw = Math.atan2(pb.pos.x - pa.pos.x, pb.pos.z - pa.pos.z);
@@ -1774,7 +1834,9 @@ export class GestorPersonajes {
           this.reproducirAnimacion(p, p.animDestino, 1);
         } else if (!p.esJugador && p.saludoRestante > 0) {
           p.saludoRestante -= step;
-          this.reproducirAnimacion(p, "hablar", 1);
+          const turno = p.turnoSaludo ?? 0;
+          const habla = (turno >= 0) === (p.saludoRestante > Math.abs(turno));
+          this.reproducirAnimacion(p, habla ? "hablar" : "parado", 1);
         } else if (p.camino.length > 0) {
           // P1: andar natural. Acelera y frena, gira con velocidad limitada (traza curvas en vez de quiebros),
           // recorta las esquinas, frena antes de llegar y esquiva con antelación hacia su derecha.
@@ -1904,12 +1966,16 @@ export class GestorPersonajes {
       }
 
       p.grupo.position.set(p.pos.x, p.posY ?? 0, p.pos.z);
-      p.grupo.rotation.y = p.yaw;
+      // Amortiguar la orientación visual al saludar o cambiar de interlocutor.
+      const giro = p.yaw - p.grupo.rotation.y;
+      if (p.esJugador || p.fijo || p.asiento || modoMuestra || sinMovimiento) p.grupo.rotation.y = p.yaw;
+      else p.grupo.rotation.y += Math.atan2(Math.sin(giro), Math.cos(giro)) * (1 - Math.exp(-step * (p.camino.length ? 18 : 7)));
 
       // Recorte por frustum + LOD de frecuencia de animación y sombras por distancia
       this.tmpSphere.center.set(p.pos.x, (p.posY ?? 0) + 0.95, p.pos.z);
       const enCamara = frustum.intersectsSphere(this.tmpSphere);
       p.visible = enCamara;
+      p.modelo.visible = enCamara || p.esJugador;
       if (!enCamara) {
         if (this.sombras && !p.esJugador) this.actualizarSombraPersonaje(p, false);
         p.acumDt = 0;
@@ -1922,11 +1988,15 @@ export class GestorPersonajes {
       if (this.sombras && !p.esJugador) {
         this.actualizarSombraPersonaje(p, modoMuestra || dCam <= 35);
       }
-      const intervalo = p.esJugador || modoMuestra || dCam < 35 ? 0 : dCam < 65 ? 1 / 15 : 1 / 10;
+      const intervalo = p.esJugador || modoMuestra || dCam < 18 ? 0 : dCam < 36 ? 1 / 24 : dCam < 60 ? 1 / 15 : 1 / 8;
       p.acumDt += step;
       if (p.acumDt >= intervalo) {
-        p.mixer.update(p.acumDt);
-        if (p.esJugador) this.aplicarCabezaOculta(p);
+        if (p.esJugador) {
+          p.mixer.update(p.acumDt);
+          this.aplicarCabezaOculta(p);
+        } else {
+          this.animarCerca(p, p.acumDt, !sinMovimiento && !modoMuestra && !p.fijo && !p.asiento && dCam < 16);
+        }
         p.acumDt = 0;
         animados++;
       }

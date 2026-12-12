@@ -74,6 +74,7 @@ import {
   type ControlEntorno3D,
 } from "./entorno";
 import { crearSonidoPaddock, type ControlSonidoPaddock } from "./sonido";
+import { densidadPaddock } from "./rendimiento";
 import { crearPostPaddock } from "./post3d";
 import { acabadoSuelo, crearTexturasSuelo } from "./suelo3d";
 import { montarDetalles } from "./detalles3d";
@@ -1295,11 +1296,11 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   if (opts.encuentros?.length) asignarEncuentrosEscena(opts.encuentros);
 
   // 8. Calidad q0 / q1 / q2
-  const aplicarCalidad = (q: CalidadPaddock) => {
+  let escalaMovil = 1;
+  const aplicarCalidad = (q: CalidadPaddock, automatica = false) => {
     calidad = q;
     const qBase = Math.min(2, q) as CalidadPaddock; // los módulos de escenario solo distinguen 0-2
-    const dprMax = q === 0 ? 1 : q === 1 ? 1.5 : 2;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprMax));
+    if (!automatica || q === 0) escalaMovil = 1;
     const shadows = q > 0;
     renderer.shadowMap.enabled = shadows;
     sol.castShadow = shadows;
@@ -1329,6 +1330,8 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     const w = Math.max(1, contenedor.clientWidth);
     const h = Math.max(1, contenedor.clientHeight);
     aplicarProyeccion();
+    const densidad = densidadPaddock(calidad, w, h, window.devicePixelRatio || 1, !esEscritorio, escalaMovil);
+    if (renderer.getPixelRatio() !== densidad) renderer.setPixelRatio(densidad);
     renderer.setSize(w, h, false);
     const pr = renderer.getPixelRatio();
     post.fijarTamano(w * pr, h * pr);
@@ -1515,7 +1518,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   const frustum = new THREE.Frustum();
   const projScreen = new THREE.Matrix4();
   const dts: number[] = [];
-  let tiempoBajoFps = 0;
+  let tiempoBajoFps = 0, tiempoFluido = 0;
   let prevT = performance.now();
   let lastReport = prevT;
   let raf = 0;
@@ -1824,17 +1827,29 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
       let sumFps = 0;
       for (let i = 0; i < dts.length; i++) sumFps += dts[i];
       const fpsMedioAct = dts.length / Math.max(0.001, sumFps);
-      if (fpsMedioAct < 28) {
+      // Antes de retirar gente, reducir el coste de los efectos de pantalla.
+      // Dos umbrales y una recuperación lenta evitan oscilar entre resoluciones.
+      tiempoFluido = fpsMedioAct > 52 && escalaMovil < 1 ? tiempoFluido + dt : 0;
+      if (tiempoFluido > 9) {
+        escalaMovil = Math.min(1, escalaMovil + .12);
+        tiempoFluido = 0;
+        redimensionar();
+      }
+      if (fpsMedioAct < 28 || (!esEscritorio && escalaMovil > .77 && fpsMedioAct < 42)) {
         tiempoBajoFps += dt;
         if (tiempoBajoFps >= 3.0) {
           tiempoBajoFps = 0;
-          dts.length = 0;
-          const nuevaQ = (calidad - 1) as CalidadPaddock;
-          aplicarCalidad(nuevaQ);
-          const topeGente = nuevaQ === 1 ? 25 : 12;
-          if (!modoMuestra && cantidad > topeGente) {
-            cantidad = topeGente;
-            personajes.fijarCantidad(cantidad);
+          if (!esEscritorio && escalaMovil > .77) {
+            escalaMovil -= .12;
+            redimensionar();
+          } else {
+            const nuevaQ = (calidad - 1) as CalidadPaddock;
+            aplicarCalidad(nuevaQ, true);
+            const topeGente = LIMITE_POR_CALIDAD[nuevaQ];
+            if (!modoMuestra && cantidad > topeGente) {
+              cantidad = topeGente;
+              personajes.fijarCantidad(cantidad);
+            }
           }
         }
       } else {

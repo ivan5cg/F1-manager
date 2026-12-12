@@ -187,6 +187,29 @@ describe("Bloque 9 · Fichas visuales de jefes y avatar real", () => {
     gestor.dispose();
   });
 
+  it("acelera al correr y recupera el paso al aflojar el joystick", () => {
+    const gestor = new GestorPersonajes(
+      crearRejilla(30, 30, 1),
+      { color: "#e8002d", rol: "jefe", esJugador: true },
+      [],
+      7,
+      { x: 0, z: 0 },
+    );
+    const avanzar = (intensidad: number) => {
+      gestor.moverAvatarDirecto(1, 0, 1 / 60, intensidad);
+      return gestor.avatar.velActual ?? 0;
+    };
+    const inicial = avanzar(1);
+    assert.ok(inicial > 0 && inicial < 1);
+    for (let i = 0; i < 30; i++) avanzar(1);
+    assert.ok(avanzar(1) > 4);
+    for (let i = 0; i < 30; i++) avanzar(.5);
+    const paso = avanzar(.5);
+    assert.ok(paso > 1 && paso < 2);
+    assert.equal(avanzar(0), 0);
+    gestor.dispose();
+  });
+
   it("el modo a pie respeta la rejilla navegable (NAV / A*) y proyecta cámara detrás del avatar", () => {
     const rejilla = crearRejilla(20, 20, 1);
     // Bloquear un muro al norte (z <= -1)

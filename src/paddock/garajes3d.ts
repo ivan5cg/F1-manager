@@ -72,32 +72,42 @@ function geometriaMecanico(postura: "de_pie" | "agachado", parte: "ropa" | "rest
   const NE = 0x121316;
   const ropa: THREE.BufferGeometry[] = [];
   const resto: THREE.BufferGeometry[] = [];
-  if (postura === "de_pie") {
-    ropa.push(pieza(B(0.42, 0.58, 0.24), 0xffffff, 0, 1.2, 0));
-    ropa.push(pieza(B(0.11, 0.56, 0.12), 0xffffff, 0.27, 1.17, 0.02, 0.15));
-    ropa.push(pieza(B(0.11, 0.56, 0.12), 0xffffff, -0.27, 1.17, 0.02, 0.15));
-    resto.push(pieza(B(0.15, 0.84, 0.18), OSC, 0.1, 0.46, 0));
-    resto.push(pieza(B(0.15, 0.84, 0.18), OSC, -0.1, 0.46, 0));
-    resto.push(pieza(B(0.16, 0.08, 0.28), NE, 0.1, 0.04, 0.04));
-    resto.push(pieza(B(0.16, 0.08, 0.28), NE, -0.1, 0.04, 0.04));
-    resto.push(pieza(new THREE.SphereGeometry(0.12, 8, 6), PIEL, 0, 1.63, 0));
-    resto.push(pieza(B(0.27, 0.07, 0.27), NE, 0, 1.74, 0)); // gorra / cascos
-    resto.push(pieza(B(0.08, 0.08, 0.1), PIEL, 0.27, 0.86, 0.05)); // manos
-    resto.push(pieza(B(0.08, 0.08, 0.1), PIEL, -0.27, 0.86, 0.05));
+  const pie = postura === "de_pie";
+  const esfera = (x, y, z) => new THREE.SphereGeometry(1, 10, 7).scale(x, y, z);
+  const miembro = (a, b, radio, color, piezas) => {
+    const inicio = new THREE.Vector3(...a);
+    const dir = new THREE.Vector3(...b).sub(inicio);
+    const g = new THREE.CapsuleGeometry(radio, dir.length(), 2, 7);
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize()));
+    piezas.push(pieza(g, color, ...inicio.lerp(new THREE.Vector3(...b), .5).toArray()));
+  };
+  const y = pie ? 1.63 : 1.21;
+  const z = pie ? .035 : .15;
+  ropa.push(pieza(new THREE.CapsuleGeometry(.195, .26, 3, 10).scale(1.09, 1, .68),
+    0xffffff, 0, y - .43, z - .05, pie ? .07 : .34));
+  resto.push(pieza(esfera(.108, .146, .12), PIEL, 0, y, z, .28));
+  resto.push(pieza(esfera(.119, .091, .124), NE, 0, y + .074, z - .017));
+  ropa.push(pieza(B(.18, .016, .108), 0xffffff, 0, y + .062, z + .119, .28));
+  for (const lado of [-1, 1]) {
+    const x = .105 * lado;
+    resto.push(pieza(esfera(.037, .069, .058), OSC, lado * .114, y, z));
+    const rodilla = pie ? [x, .48, .02] : lado < 0 ? [x, .096, .075] : [x, .48, .45];
+    const tobillo = pie ? [x, .105, x * .58] : lado < 0 ? [x, .095, -.32] : [x, .105, .425];
+    miembro([x, pie ? .91 : .56, pie ? -.03 : .01], rodilla, .098, OSC, resto);
+    miembro(rodilla, tobillo, .079, OSC, resto);
+    resto.push(pieza(esfera(.088, .065, .154), NE, x, .065, tobillo[2] + .04));
+    const codo = [lado * .231, y - .54, z + .085];
+    const mano = [lado * (pie ? .138 : .068), pie ? 1.13 : .476, pie ? .35 : .41];
+    miembro([lado * .181, y - .24, z], codo, .071, 0xffffff, ropa);
+    miembro(codo, mano, .055, 0xffffff, ropa);
+    resto.push(pieza(esfera(.053, .049, .072), NE, ...mano));
+  }
+  if (pie) {
+    resto.push(pieza(B(.305, .205, .022), NE, 0, 1.145, .35, 1));
+    resto.push(pieza(B(.273, .175, .006), 0x4583a6, 0, 1.158, .342, 1));
   } else {
-    // Rodilla en el suelo, mirando a la rueda (+Z), con los brazos hacia delante.
-    ropa.push(pieza(B(0.42, 0.55, 0.24), 0xffffff, 0, 0.83, -0.05, 0.25));
-    ropa.push(pieza(B(0.11, 0.5, 0.12), 0xffffff, 0.24, 0.78, 0.2, -1.0));
-    ropa.push(pieza(B(0.11, 0.5, 0.12), 0xffffff, -0.24, 0.78, 0.2, -1.0));
-    resto.push(pieza(B(0.15, 0.16, 0.5), OSC, -0.11, 0.09, -0.2)); // espinilla en el suelo
-    resto.push(pieza(B(0.15, 0.45, 0.17), OSC, -0.11, 0.38, 0.03)); // muslo vertical
-    resto.push(pieza(B(0.15, 0.15, 0.45), OSC, 0.11, 0.5, 0.18)); // muslo horizontal
-    resto.push(pieza(B(0.15, 0.48, 0.16), OSC, 0.11, 0.25, 0.4)); // espinilla vertical
-    resto.push(pieza(B(0.16, 0.08, 0.28), NE, 0.11, 0.04, 0.46));
-    resto.push(pieza(new THREE.SphereGeometry(0.12, 8, 6), PIEL, 0, 1.22, 0.06));
-    resto.push(pieza(B(0.27, 0.07, 0.27), NE, 0, 1.33, 0.06));
-    resto.push(pieza(B(0.08, 0.08, 0.1), PIEL, 0.24, 0.6, 0.42));
-    resto.push(pieza(B(0.08, 0.08, 0.1), PIEL, -0.24, 0.6, 0.42));
+    resto.push(pieza(B(.116, .114, .235), OSC, 0, .466, .46));
+    resto.push(pieza(B(.065, .17, .071), NE, 0, .383, .408));
   }
   if (parte === "ropa") {
     for (const g of resto) g.dispose();
@@ -193,7 +203,27 @@ export function construirGarajesVivos(coches: CocheGaraje[], semilla: number, so
   const mecanicos = colocarMecanicos(coches, semilla);
   const matRopa = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0 });
   mats.push(matRopa);
-  const capas: { inst: THREE.InstancedMesh; lista: Mecanico[] }[] = [];
+  // Una sola actualización por fotograma. La flexión empieza en la cadera
+  // y conserva el contacto de botas y rodillas con el suelo.
+  const reloj = { value: 0 };
+  for (const material of [mat, matRopa]) {
+    material.onBeforeCompile = shader => {
+      shader.uniforms.uTrabajo = reloj;
+      shader.vertexShader = "attribute vec3 aTrabajo; uniform float uTrabajo;\n" +
+        shader.vertexShader.replace("#include <begin_vertex>", `
+          #include <begin_vertex>
+          float fase = uTrabajo * aTrabajo.y + aTrabajo.z;
+          float altura = position.y - aTrabajo.x;
+          float pie = step(.8, aTrabajo.x);
+          float accion = smoothstep(-.15,.85,sin(fase));
+          float giro = smoothstep(-.06,.14,altura) * mix(.14*accion,.04+.037*sin(fase),pie);
+          transformed.yz = mat2(cos(giro),sin(giro),-sin(giro),cos(giro)) *
+            vec2(altura, position.z) + vec2(aTrabajo.x,0.);
+          float mirar = pie * smoothstep(.49,.65,altura) * .46 * accion;
+          transformed.xz = mat2(cos(mirar),-sin(mirar),sin(mirar),cos(mirar)) * transformed.xz;
+        `);
+    };
+  }
   for (const postura of ["de_pie", "agachado"] as const) {
     const lista = mecanicos.filter((m) => m.postura === postura);
     if (!lista.length) continue;
@@ -209,43 +239,34 @@ export function construirGarajesVivos(coches: CocheGaraje[], semilla: number, so
       }
       conSombra.push(inst);
       grupo.add(inst);
-      capas.push({ inst, lista });
-    }
-  }
-
-  const colocar = (t: number) => {
-    for (const { inst, lista } of capas) {
+      const trabajo = new THREE.InstancedBufferAttribute(new Float32Array(lista.length * 3), 3);
       lista.forEach((m, i) => {
-        const s = Math.sin(t * m.ritmo + m.fase);
-        // De pie: gira un poco el cuerpo como quien mira el coche y la tablet; agachado: se inclina sobre la rueda.
+        trabajo.setXYZ(i, postura === "de_pie" ? .92 : .55, m.ritmo, m.fase);
         d.position.set(m.x, 0, m.z);
-        if (m.postura === "de_pie") d.rotation.set(0, m.rotY + s * 0.35, 0);
-        else d.rotation.set(Math.max(0, s) * 0.12, m.rotY + s * 0.08, 0);
+        d.rotation.set(0, m.rotY, 0);
         d.updateMatrix();
         inst.setMatrixAt(i, d.matrix);
       });
-      inst.instanceMatrix.needsUpdate = true;
+      geo.setAttribute("aTrabajo", trabajo);
+      inst.computeBoundingSphere();
+      inst.boundingSphere.radius += .18;
     }
-  };
-  colocar(0);
-  for (const { inst } of capas) inst.computeBoundingSphere();
+  }
 
   const fijarSombras = (on: boolean) => {
     for (const i of conSombra) i.castShadow = on;
   };
   fijarSombras(sombras);
 
-  let ultimo = -1;
+
   return {
     grupo,
     actualizar(t) {
-      // A 10 Hz basta: es un balanceo lento.
-      if (t - ultimo < 0.1) return;
-      ultimo = t;
-      colocar(t);
+      reloj.value = t;
     },
     fijarSombras,
     dispose() {
+      for (const m of grupo.children) if (m.name.startsWith("mecanicos_")) m.dispose();
       for (const g of geos) g.dispose();
       for (const m of mats) m.dispose();
       parque?.dispose();
