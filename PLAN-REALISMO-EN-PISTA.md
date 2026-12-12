@@ -13,7 +13,10 @@ Lo que queda por hacer se lleva en `PENDIENTES.md`. Aquí van el diseño de cada
 | 3 · Duelo en tres zonas | ✅ Hecho (11-12-2026): modelo y banco de dos coches |
 | 4 · Extensión al calendario | ✅ Hecho (12-12-2026): duelo encendido y 31 circuitos recalibrados |
 | 5 · Boxes y dobles paradas | ✅ Hecho (12-12-2026) |
-| 6 a 9 · Decisiones desde el muro | Pendientes, independientes entre sí |
+| 6 · Energía en ataque y defensa | ✅ Hecho (12-12-2026) |
+| 7 · Asfalto entre sesiones | ✅ Hecho (12-12-2026) |
+| 8 · Dirección de carrera | ✅ Hecho (12-12-2026) |
+| 9 · Libres orientados a preguntas | ✅ Hecho (12-12-2026) |
 
 Referencias de medida: Silverstone 42 (fin de semana normal), Miami 42 (sprint) y Mónaco 45 (en seco, con clasificación simulada). Junto a cada medición, anotar formato, opciones y semilla.
 
@@ -161,11 +164,43 @@ Relacionar la recuperación con la frenada efectiva y el despliegue con la poten
 
 Cómo hacerlo: revisar juntos `msTime()`, el reparto de energía del constructor de `Session`, la actualización de `soc` en `moveCar()` y `aiErs()`, para que cada ganancia eléctrica se aplique una sola vez. Comprobar el balance (carga inicial + recuperado − entregado = carga final) con la batería casi vacía, casi llena y detrás del SC, y que se conserva al guardar.
 
+**Hecho (12-12-2026).**
+
+- **Revisión**: no hay ganancias eléctricas aplicadas dos veces. `msTime()` suma la potencia del modo (`ERS_POWER`) y la del modo adelantamiento (`MO_POWER`); `moveCar()` solo mueve la carga; `aiErs()` solo elige el modo. Pero la carga se tocaba en dos sitios (en verde y con bandera) con un `clamp` que tiraba lo que no cabía sin contarlo, y nada comprobaba el balance.
+- **Cuentas de la batería** (`ersStep()`, el único sitio que cambia la carga en carrera): `ersSoc0`, `ersRec`, `ersDep` y `ersLost` en cada coche, con ersSoc0 + ersRec − ersDep = soc. Con la batería llena, lo recuperado de más se pierde y se anota en `ersLost`; vacía, no se entrega lo que no hay. Van en la instantánea. Una partida antigua empieza a contar al cargarla.
+- **Recuperación según la frenada**: lo que se recupera en cada minisector sale de la energía cinética que se pierde frenando en `vref`: el 40 % de ½·m·(v₀² − v₁²), con el tope de 350 kW mientras dura la frenada, más un 25 % del tiempo sin gas, para lo que se recupera levantando. Antes era proporcional al tiempo sin gas. El total por vuelta es el mismo; cambia dónde entra. Se probó también a recuperar más al frenar desde más velocidad, (v/vref)², pero la velocidad de cada coche va de media un 18 % por debajo de `vref` y recuperaba un tercio menos: descartado.
+- **El ingeniero** (`ersOutlook()`, `ersOrder()`): al poner Ataque o Adelantar, dice cuántos MJ se gastan por vuelta, en cuántas vueltas se vacía la batería y que después se va en Recargar, sin potencia eléctrica en las rectas. Si hay alguien a menos de 1,2 s detrás, avisa de que nos pasará en la recta. Si la batería llega al final, lo dice.
+- **Banco** (`scripts/energia.ts`, Monza 42; ALB sale 0,45 s detrás de SAI desde Parabólica, los dos con la batería al 60 %):
+
+| ALB en la primera recta | A la frenada de la variante | Batería | En Roggia | En la variante, una vuelta después |
+|---|---|---:|---:|---:|
+| Equilibrado | 13,85 s | 1,76 MJ | 2,70 MJ | 2,15 MJ |
+| Ataque | 13,75 s | 1,65 MJ | 2,61 MJ | 2,07 MJ |
+| Adelantar | 13,75 s | 1,46 MJ | 2,42 MJ | 1,88 MJ |
+
+  Adelantar gasta 0,30 MJ más que Equilibrado en la recta y gana lo mismo que Ataque (0,1 s, el paso de la simulación). Esa energía sigue faltando una vuelta después (0,27 MJ). Es la oportunidad que se pierde. La velocidad al frenar casi no cambia (287 km/h en los tres casos): la potencia cambia el tiempo de cada minisector, no la velocidad punta. Por eso, con 0,45 s de hueco, el morro no llega al eje trasero de SAI en ninguna recta. Las cuentas cuadran en los dos coches (descuadre de 1e-13).
+- **Pruebas** (`tests/energia.test.ts`): batería casi vacía y casi llena, detrás del coche de seguridad, una carrera entera, guardar y cargar (la carga y las cuentas se conservan y la carrera sigue igual) y la explicación del ingeniero.
+- **Recalibración**: el nuevo reparto de lo recuperado cambia la batería en los puntos de ataque, y con ella los adelantamientos. Medido con las 12 semillas del bloque 4, Mónaco sube un 37 % (de 15,4 a 21,1) y Madrid baja un 24 %; el resto se mueve un ±15 %. Se recalibraron los cinco que pasaban del 10 % sobre su objetivo: Mónaco 0,83 → 0,91 (17,3/15,8), Madrid 3,02 → 2,82 (23,0/23,6), Jeddah 1,60 → 1,78 (39,4/39,3), Bakú 1,73 → 1,93 (58,9/58,0) y Fuji 1,87 → 1,52 (49,9/47,5). Austin (−23 %), Spielberg (−21 %) y Portimão (−14 %) siguen cortos, con el umbral ya al mínimo (ver el bloque 4). Referencias nuevas en los bancos (`rapida.ts 1-2`).
+
 ### 7. Asfalto entre sesiones
 
 Guardar al cerrar cada sesión el agua por minisector, dentro y fuera de la trazada, la goma y la hora. Hacer evolucionar solo el tiempo que pasa entre sesiones. Comparar dos FP3 con el mismo chaparrón, una con tráfico y otra interrumpida, y comprobar la huella al empezar la clasificación y que guardar y cargar da lo mismo.
 
 Cómo hacerlo: `Weekend.finish()` guarda el cierre; `Weekend.conditions()` parte de él y avanza con `stepWeather()`, `evaporation()` y `waterStep()` hasta la siguiente salida. Consultar la previsión dos veces debe dar el mismo estado. Un fin de semana antiguo sin cierre guardado usa el cálculo de antes.
+
+**Hecho (12-12-2026).**
+
+- **Antes**: cada sesión recalculaba el agua desde las 9:00 con el tiempo del día, sin lo que habían secado los coches. Arrancaba con la misma agua dentro y fuera de la trazada. La goma sí se arrastraba (`st.rubber`), pero con la lluvia de toda la mañana descontada en cada sesión.
+- **Cierre** (`WeekendState.cierre`, lo guarda `Weekend.finish()`): sesión, día, hora, agua por minisector en la trazada y fuera de ella, y goma.
+- **La siguiente** (`Weekend.conditions()`): si es del mismo día y empieza después del cierre, el tiempo se rehace desde las 9:00 como siempre (sin azar). Al llegar a la hora del cierre, el agua y la goma pasan a ser las del cierre y evolucionan con `stepWeather()`, `evaporation()` y `waterStep()`, dentro y fuera de la trazada, hasta la salida. La goma solo pierde lo que lave la lluvia desde entonces. La sesión recibe también el agua de fuera de la trazada (`waterOff`). Otro día, o un fin de semana guardado antes de esto (sin cierre), usa el cálculo de antes. La portada del fin de semana (`hubs.ts`) enseña las mismas condiciones.
+- **Banco** (`tests/asfalto.test.ts`, Silverstone 42 en seco; una FP3 que empieza con 1,4 mm, como si acabara de pasar un chaparrón):
+
+| FP3 | Al cerrar: trazada / fuera / goma | +5 min | +20 min | +60 min | Clasificación (16:00) |
+|---|---|---:|---:|---:|---:|
+| Con tráfico (60 min, cierra a las 13:30) | 0 / 0 / 0,30 | 0 | 0 | 0 | 0 |
+| Interrumpida (8 min, cierra a las 12:38) | 0,57 / 0,60 mm / 0,13 | 0,35 mm | 0,11 mm | 0 | 0 |
+
+  En seco, la huella del agua se va en menos de una hora: a la clasificación, tres horas después, no queda. Lo que sí llega es la goma: la clasificación empieza con 0,30 tras la FP3 con tráfico y con 0,13 tras la interrumpida. Con lluvia que siga entre sesiones, o con sesiones más seguidas (FP1 y FP2, o SQ en un fin de semana sprint), la trazada que abrieron los coches sigue ahí al empezar. Consultar las condiciones dos veces, o tras guardar y cargar el fin de semana, da lo mismo.
 
 ### 8. Dirección de carrera
 
@@ -173,11 +208,52 @@ Representar dónde se para el coche, si estorba la trazada, si hay restos y lo d
 
 Cómo hacerlo: casos de referencia para amarilla local, VSC, SC y roja. La intervención dura mientras queden tareas (retirar el coche, limpiar, reparar barreras); con dos incidentes, no se retira una protección que siga haciendo falta y se admite escalar si la situación empeora.
 
+**Hecho (12-12-2026).**
+
+- **Antes**: la bandera salía de una tirada con probabilidades según el tipo de incidente y lo urbano del circuito, y su duración, de otra tirada. Un segundo incidente con el coche de seguridad en pista no contaba, y uno durante un virtual le sumaba 40 s.
+- **El sitio** (`incidentSite()`): la escapatoria del punto (`Track.runoff`), lo difícil que es llegar al coche (0 con 20 m o más de escapatoria, por una apertura; 1 contra el muro, con grúa), si se queda en la trazada (un golpe con menos de 4 m de escapatoria, o una avería grave contra el muro) y las tareas: retirar el coche (20 s + 50 s según lo difícil + 30 s si estorba), limpiar restos (30-90 s) y, tras un golpe fuerte contra el muro, reparar barreras (solo con bandera roja; con el coche de seguridad, después).
+- **La bandera**: la misma tirada de siempre, pero con lo difícil del sitio frente a la media del circuito (× 0,5). Para los golpes, la media va pesada como se reparten (más donde hay poca escapatoria); para las averías y los restos, la de toda la vuelta. Así, de media, igual que antes. Con el coche en la trazada no bastan las amarillas: al menos virtual. La decisión de la bandera roja no cambia.
+- **Lo que dura**: el virtual, 60 s más las tareas. El coche de seguridad, dos vueltas más una por cada 1,3 vueltas de referencia de tareas, hasta 6. No se retiran mientras queden tareas (`clearAt`): el virtual espera y el coche de seguridad da otra vuelta si falta más de una. Con dos incidentes, un virtual sobre otro dura hasta acabar las tareas de los dos, el coche de seguridad da las vueltas que pida el nuevo y se escala del virtual al coche de seguridad.
+- **Registro** (`Session.flagLog`): cada bandera con su causa, el sitio (minisector, escapatoria, si estorbaba), las tareas y cuándo empezó y acabó. Va en la instantánea.
+- **Banco** (96 carreras por versión: Mónaco, Monza, Silverstone, Singapur, Spa, Baréin, Hungaroring y Suzuka, 12 semillas reservadas cada uno):
+
+| | Antes | Ahora |
+|---|---:|---:|
+| Coches de seguridad | 83 | 80 |
+| Virtuales | 50 | 60 |
+| Banderas rojas | 15 | 16 |
+| Amarillas por incidente | 28 | 25 |
+| Minutos con coche de seguridad | 85,8 | 71,6 |
+| Minutos con virtual | 9,9 | 11,8 |
+
+  Hay más virtuales: los coches que se quedan en la trazada ya no se resuelven con amarillas. Y menos tiempo con coche de seguridad: dura lo que las tareas, no una tirada. Con 40 carreras el ruido es de ±9 coches de seguridad (en una medida salían 32 frente a 22), así que hay que mirar muestras grandes.
+- **Pruebas** (`tests/direccion.test.ts`): la misma avería junto a una apertura (se aparta y se retira antes) y en una curva ciega (estorba, grúa, más tiempo); con el coche en la trazada nunca bastan las amarillas; el registro guarda la causa y se cierra al volver la verde, no antes de acabar las tareas; un virtual sobre otro dura lo que las tareas del segundo; dos incidentes con el coche de seguridad, escalada del virtual y no entra con tareas pendientes.
+
 ### 9. Libres orientados a preguntas
 
 Programas delegables que respondan a una pregunta (cuánto dura el medio, cómo calienta el duro, cuánto desgasta el tráfico), con la conclusión basada en los datos de la tanda y en su incertidumbre. Comparar un fin de semana delegado con otro que dedica la FP2 al medio, y ver qué se puede aprender con una sola sesión en un fin de semana sprint.
 
 Cómo hacerlo: partir de `practiceProgram()` y `learnFromRun()`, descontando el combustible y la evolución de la pista y marcando las vueltas que no sirven. Si faltan muestras, mantener una horquilla amplia y decir qué dato falta. Llevar la estimación a `stintProfile()` y `planStrategy()` y medir el error de la ventana prevista con semillas reservadas (`scripts/muro.ts`). Una FP2 mojada puede dejar sin respuesta la duración del medio en seco, y el informe debe decirlo.
+
+**Hecho (12-12-2026).**
+
+- **Antes**: cada tanda reducía el error de la estimación del compuesto con un factor fijo (× 0,4 con 8 vueltas o más, × 0,6 con menos), sin mirar si las vueltas servían. Las vueltas con tráfico o con error contaban igual. Con la pista mojada no se aprendía nada y no se decía.
+- **Las vueltas** (`Car.run.lapsInfo`): de cada vuelta lanzada en libres se guarda el tiempo, si tuvo tráfico (más de un cuarto de vuelta a menos de 1 s del de delante), si tuvo un error (vuelta anulada, salida o bloqueo), si la pista estaba mojada, el combustible, la goma de la pista y la temperatura de la carcasa.
+- **El análisis** (`analyzeRun()`): cada vuelta, a igual combustible y goma que la primera (con la sensibilidad al peso del circuito y la misma `rubberGrip()` de la simulación). Fuera las que no sirven y la primera lanzada, que aún calienta. Con las que quedan, la degradación por mínimos cuadrados y su error típico, lo que cuesta el tráfico (las vueltas con tráfico frente a la recta de las limpias) y las vueltas hasta tener la carcasa a menos de 8 °C de la óptima.
+- **Lo que se aprende** (`learnFromRun()`): el error de la estimación se combina con el de los datos por inverso de las varianzas. El error de los datos es 0,2/√(vueltas limpias), algo más si la recta ajusta mal; con 9 vueltas da lo mismo que el × 0,4 de antes. Con menos de 4 vueltas limpias o con la pista mojada no hay respuesta: se dice qué falta y la horquilla sigue ancha. Con datos, la vida del compuesto hasta el precipicio en una horquilla (`stintProfile()`, a la temperatura de la sesión), que pasa a la estrategia como siempre (`planStrategy()`).
+- **Preguntas** (`Car.pregunta`; en la interfaz, un botón ❓ en cada piloto durante los libres): «¿Cuánto dura el medio?» (la tanda larga principal pasa a ser de 15 vueltas con medio), «¿Cómo calienta el duro?» (9 vueltas con duro) y «¿Cuánto cuesta el tráfico?» (12 vueltas con medio a la hora en que salen todos, sin buscar hueco). Las respuestas van por radio y quedan en `Session.answers`. Si no se pueden contestar, lo dicen: «la pista estaba mojada, el desgaste del medio en seco sigue sin medir», o «solo 1 vuelta detrás de otro, hacen falta 2».
+- **Banco** (`scripts/libres.ts`, Barcelona, Williams, semillas reservadas 401-406, en seco):
+
+| Fin de semana | Error que cree tener | Error real | Vida del medio: cree / de verdad | Error de la vida |
+|---|---:|---:|---:|---:|
+| Normal, delegado | ±4 % | 5 % | 16,3 / 16,8 v | 0,5 v |
+| Normal, FP2 al medio | ±4 % | 3 % | 17,0 / 16,8 v | 0,5 v |
+| Sprint, delegado | ±12 % | 11 % | 16,0 / 16,7 v | 2,3 v |
+| Sprint, FP1 al medio | ±12 % | 11 % | 16,3 / 16,7 v | 2,0 v |
+
+  En un fin de semana normal, el programa delegado ya acaba sabiendo bastante: dedicar la FP2 al medio baja el error real del 5 al 3 %, pero la vida estimada ya acertaba con media vuelta de error. Con una sola sesión (sprint) se sabe mucho menos, y la pregunta apenas ayuda: la tanda del medio coincide con agua o con tráfico, y la respuesta lo dice. Con el blando en una FP1 de pista verde, la pista mejora más de lo que se gasta el neumático y la degradación sale negativa; el informe dice que no se ve en vez de dar una cifra.
+- **Pendiente**: el error de la ventana de parada en carrera (`scripts/muro.ts`) no cambia, porque sus carreras de banco no corren libres. Para medirlo habría que correr fines de semana completos con semillas reservadas.
+- **Pruebas** (`tests/libres.test.ts`): la degradación se recupera descontando combustible y goma; las vueltas con tráfico o con error no la mueven y el tráfico se mide aparte; el calentamiento; sin vueltas limpias o con agua no hay respuesta y se dice qué falta; la pregunta cambia el programa.
 
 ---
 
