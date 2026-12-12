@@ -215,6 +215,8 @@ export interface ControlEscena {
   soltarEncuentro(encId: string): void;
   /** Enfoca la cámara en un plano medio 3/4 sobre el encuentro activo (o vuelve a la cámara normal con null). */
   enfocarEncuentro(encId: string | null): void;
+  /** El NPC de un encuentro dice una frase: mueve la boca lo que tarda en decirla. */
+  decirEncuentro(encId: string, texto: string): void;
   /** M7: lo que tapa el panel de diálogo (abajo o a la derecha), para encuadrar el encuentro en la zona libre. */
   fijarHuecoPanel(lado: "abajo" | "derecha", px: number): void;
   refrescarAvisos(): void;
@@ -2127,6 +2129,9 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     fijarHuecoPanel(lado, px) {
       huecoPanel = { lado, px: Math.max(0, px) };
       if (camEncuentro) aplicarProyeccion();
+    },
+    decirEncuentro(encId, texto) {
+      personajes.decirEncuentro(encId, texto);
     },
     enfocarEncuentro(encId) {
       enfocarEncuentro(encId);

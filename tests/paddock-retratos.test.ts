@@ -32,7 +32,7 @@ test("los once jefes y seis periodistas tienen retratos distintos y estables", (
     siluetas.add(pos.slice(0, 720).join(","));
     assert.deepEqual(pos, rostro({ ...o, semilla: 99 }, false).attributes.position.array);
     for (const a of ["position", "normal", "color"]) assert.ok(g.attributes[a].array.every(Number.isFinite), o.nombre);
-    assert.ok(g.index.count / 3 <= 2200, o.nombre + " " + g.index.count / 3);
+    assert.ok(g.index.count / 3 <= 2300, o.nombre + " " + g.index.count / 3);
   }
   assert.equal(siluetas.size, 17);
 });

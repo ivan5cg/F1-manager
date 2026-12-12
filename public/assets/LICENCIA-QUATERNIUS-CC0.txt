@@ -30,3 +30,9 @@ Archivos generados con scripts/prepara_personajes_modulares.py (en public/assets
                           animaciones.glb pasados a este esqueleto)
   - ropa_mujer.glb     <- Adventurer, Casual, Formal, Punk, SciFi, Soldier, Suit, Worker (lo mismo)
   - ropa.json          <- Piezas, paletas, clips, pesos y hashes de los dos anteriores
+
+Archivos generados con scripts/blender/gestos.py (Blender, en public/assets/paddock/personajes/):
+  - gestos_hombre.glb  <- 15 clips nuevos (paraguas, micro, cámara de TV y de fotos, hablar gesticulando, brazos
+  - gestos_mujer.glb      cruzados, manos atrás, móvil) hechos con IK sobre los clips CC0 de ropa_<sexo>.glb;
+                          solo el esqueleto, sin mallas
+  - ropa.json («gestos») <- clips, hashes y dónde va cada accesorio en la mano

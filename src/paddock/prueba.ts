@@ -416,6 +416,7 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
     dlgAbiertoId = enc.id;
     ctrl?.enfocarEncuentro(enc.id);
     const dlg = resolverDialogo(enc, dialogosUsados);
+    ctrl?.decirEncuentro(enc.id, dlg.linea);
     const cat = categoriaEncuentro(enc);
     dlgWrap.hidden = false;
     dlgWrap.innerHTML = `
