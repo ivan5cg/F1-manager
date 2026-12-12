@@ -21,11 +21,12 @@ test("la sonda no cambia la carrera y cada pase del contador tiene su origen", (
   assert.ok(conf.length > 0);
   for (const x of conf) {
     // el último aviso de la pareja antes de confirmarlo dice de dónde viene el pase
-    const o = con.ev.filter((e) => e.t <= x.t && e.c === x.c && e.a === x.a && ["pasa", "cede", "orden", "lento"].includes(e.fase)).pop();
+    // (con el duelo, el pase se confirma al acabar el duelo: hasta 12 s después de comprometerse)
+    const o = con.ev.filter((e) => e.t <= x.t && e.c === x.c && e.a === x.a && ["pasa", "cede", "orden", "lento", "duelo"].includes(e.fase)).pop();
     assert.ok(o, `pase sin origen en t=${x.t}`);
-    assert.ok(x.t - o!.t < 12, `confirmado demasiado tarde (${(x.t - o!.t).toFixed(1)} s)`);
+    assert.ok(x.t - o!.t < (o!.fase === "duelo" ? 14 : 12), `confirmado demasiado tarde (${(x.t - o!.t).toFixed(1)} s)`);
   }
   // los avisos de una maniobra con pase llevan el lado, y los de un coche lento, la causa
-  for (const e of con.ev.filter((e) => e.fase === "pasa")) assert.equal(typeof e.datos?.fuera, "boolean");
+  for (const e of con.ev.filter((e) => e.fase === "pasa" || e.fase === "duelo")) assert.equal(typeof e.datos?.fuera, "boolean");
   for (const e of con.ev.filter((e) => e.fase === "lento")) assert.equal(typeof e.datos?.demora, "number");
 });

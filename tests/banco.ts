@@ -5,7 +5,7 @@ import { circuitStats, around } from "./comun";
 
 export interface CircuitRef {
   id: string;
-  /** Adelantamientos por carrera sin la primera vuelta (rapida.ts, semillas 1-2, diciembre de 2026, con la gama de 2027). */
+  /** Adelantamientos por carrera sin la primera vuelta (rapida.ts, semillas 1-2, diciembre de 2026, con la gama de 2027 y el duelo en tres zonas). */
   pass: number;
 }
 

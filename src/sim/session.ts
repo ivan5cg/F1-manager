@@ -222,6 +222,22 @@ const PASS_LAT = -0.22;
 const MV_SIDE = 0.55, MV_YIELD = 0.3, MV_COVER = 0.5, MV_FAIL_T = 1.4, MV_MAX_T = 6, MV_CLEAR = 9;
 /** Lo deprisa que pierde su tiempo (fracción de la velocidad) el que está siendo adelantado: el resto, 0,6. */
 const MV_DELAY_RATE = 0.1;
+/**
+ * Duelo en tres zonas (bloque 3 de PLAN-REALISMO-EN-PISTA.md; solo con `Session.duelo`). El que ataca decide
+ * DUEL_DEC m antes de empezar a frenar: se compromete si a la entrada de la curva tendrá el morro al menos DUEL_OV_GO m
+ * por delante de la trasera del otro (DUEL_OV_TRY si iba con menos ganas) y, si no, espera. Comprometido, gana en la
+ * frenada una fracción de su longitud (DUEL_LATE más DUEL_LATE_ADV por cada s/vuelta de ventaja, hasta DUEL_LATE_MAX);
+ * el que tapa el interior frena antes (DUEL_COVER). En la curva, cada uno va por su radio: por dentro, más corto pero más
+ * lento (√((R−δ)/R)); por fuera, a la velocidad de la trazada pero con más camino. La velocidad mínima se recupera en
+ * DUEL_EXIT m a la salida. Por fuera de una curva lenta hace falta más solape (DUEL_OV_OUT · DUEL_R_SLOW / R m).
+ * El duelo acaba cuando los dos han pasado la salida y están a más de 7 m, o a los DUEL_MAX_T s. Si siguen rueda con rueda
+ * y la frenada de la curva siguiente está a menos de DUEL_LINK m, el duelo sigue en ella, cada uno por su lado. Si el que
+ * ataca se queda DUEL_LOST m por detrás, el intento se da por abortado. Si al empezar a frenar el de delante aún tiene
+ * más de DUEL_REACT s por perder (se ha pasado de frenada, ha salido mal), el que ataca puede reaccionar allí, sin
+ * frenada tardía; el solape previsto siempre cuenta lo que le queda por perder al otro hasta el vértice.
+ */
+const DUEL_DEC = 40, DUEL_OV_GO = 0.5, DUEL_OV_TRY = 2, DUEL_OV_OUT = 2.5, DUEL_R_SLOW = 60;
+const DUEL_LATE = 0.03, DUEL_LATE_ADV = 0.012, DUEL_LATE_MAX = 0.08, DUEL_COVER = 0.02, DUEL_EXIT = 70, DUEL_MAX_T = 12, DUEL_LINK = 250, DUEL_LOST = 20, DUEL_REACT = 0.15;
 /** Segundos rueda con rueda a partir de los que se cuenta en la radio y en la tele. */
 const PARALLEL_T = 1.0;
 /**
@@ -334,7 +350,14 @@ const SQ_BREAKS = [7, 5];
  * - `lento`: el de delante va lento (error, avería o pinchazo) y se le pasa sin pelea.
  * - `confirma`: el contador da el pase por hecho (`passCount`). `fin`: termina la maniobra.
  */
-export type SondaFase = "evalua" | "falla" | "toque" | "pasa" | "cede" | "orden" | "lento" | "confirma" | "fin";
+export type SondaFase = "evalua" | "falla" | "toque" | "pasa" | "cede" | "orden" | "lento" | "confirma" | "fin" | "duelo" | "espera";
+/**
+ * Duelo en tres zonas (con `Session.duelo`): la curva (índice en `Track.curvas`), los metros que gana el que ataca en la
+ * frenada y, para cada uno, la velocidad mínima relativa de la curva (`k`) y dónde la tuvo (`u`, m desde el inicio de
+ * la frenada), de la que sale. `ov` es el solape previsto al decidir; `ovF`, el medido al empezar a frenar.
+ */
+export interface Duelo { cv: number; late: number; ov: number; ovF?: number; kC: number; uC: number; kA: number; uA: number; lider?: number; cambios: number; curvas: number }
+
 export interface SondaEvento {
   fase: SondaFase;
   t: number;
@@ -451,7 +474,8 @@ export interface Car {
    * Bandera roja en carrera: dónde entra al pit-lane (`entry`, s absoluta), su sitio en la fila del fast lane (`at`) y
    * si ya ha llegado y está parado (`held`). Se borra al salir del pit-lane detrás del coche de seguridad.
    */
-  redQ?: { entry: number; at: number; held: boolean };
+  /** Bandera roja: entrada al pit-lane, su sitio en la fila y si ya está; `extra`, que tiene que dar una vuelta para llegar. */
+  redQ?: { entry: number; at: number; held: boolean; extra?: boolean };
   /** Casilla de la parrilla (s absoluta) a la que va detrás del coche de seguridad para la salida parada. */
   gridAt?: number;
   /** Doblado con la bandera roja: al reanudarse sale el primero del pit-lane y da la vuelta para ponerse a la cola. */
@@ -484,7 +508,9 @@ export interface Car {
    * Adelantamiento en marcha (lo lleva el que ataca): a quién, por qué lado (+1 derecha), si va por fuera, si sale
    * (`pass`), si el otro le cierra el interior (`cover`) y cuándo empezó.
    */
-  maneuver?: { a: number; side: number; outside: boolean; pass: boolean; cover: boolean; t0: number; touch?: { byDef: boolean }; blue?: boolean; sbs?: number; said?: boolean; weave?: boolean; weaved?: boolean };
+  maneuver?: { a: number; side: number; outside: boolean; pass: boolean; cover: boolean; t0: number; touch?: { byDef: boolean }; blue?: boolean; sbs?: number; said?: boolean; weave?: boolean; weaved?: boolean; duel?: Duelo };
+  /** En un duelo como defensor: el id del que ataca (el duelo lo lleva su `maneuver`). */
+  duelDe?: number;
   /** Metido en una maniobra en este paso (como atacante o como defensor): no se aparta por su cuenta. */
   inMv?: boolean;
   /** Le están adelantando en una maniobra (el tiempo que pierde se reparte más). */
@@ -771,10 +797,16 @@ export class Session {
   autoFight = true;
   /** Sonda de adelantamientos (solo bancos): ver SondaEvento. */
   sonda?: (e: SondaEvento) => void;
+  /**
+   * Duelo en tres zonas (bloque 3 de PLAN-REALISMO-EN-PISTA.md): la decisión se toma antes de cada frenada y el pase
+   * sale de la frenada, el radio y la salida de cada uno, no de una demora del defensor. Encendido desde el bloque 4;
+   * apagado, el modelo de antes (`--sin-duelo` en los bancos).
+   */
+  duelo = true;
   passCount = 0; // adelantamientos completados en pista (sin contar doblados ni los de boxes)
   passLap1 = 0; // de ellos, los de la primera vuelta
   /** Recuento de lo que ha pasado (solo para medir: scripts/realismo.ts). No cambia nada de la sesión. */
-  stats = { sc: 0, vsc: 0, red: 0, contacts: 0, offs: 0, retire: 0, pens: 0, passIn: 0, passOut: 0, sideBySide: 0, overlap: 0, touchGeo: 0, touchSev: 0, touchStart: 0, move2: 0, squeeze: 0 };
+  stats = { sc: 0, vsc: 0, red: 0, contacts: 0, offs: 0, retire: 0, pens: 0, passIn: 0, passOut: 0, sideBySide: 0, overlap: 0, touchGeo: 0, touchSev: 0, touchStart: 0, move2: 0, squeeze: 0, duelo: 0, dueloPase: 0, dueloEspera: 0 };
   /** Rivalidades de la temporada por pareja («id-id», el menor primero): intensidad de 0 a 1. */
   rivalK: Record<string, number> = {};
   /** Lo que ha pasado entre cada pareja en esta sesión (para las rivalidades de la temporada): toques y adelantamientos. */
@@ -1634,10 +1666,12 @@ export class Session {
         c.loc = "track";
         c.redQ = { entry, at: Math.max(c.s, entry + laneDist - RED_Q_HEAD - i * gap), held: false };
       } else {
-        // la próxima entrada al pit-lane (si ya ha pasado la de esta vuelta, la de la siguiente)
+        // la próxima entrada al pit-lane (si ya ha pasado la de esta vuelta, la de la siguiente: esa vuelta no cuenta,
+        // ver `redDrive()`)
         let entry = Math.floor(c.s / L) * L + tr.pit.entry;
-        if (entry < c.s) entry += L;
-        c.redQ = { entry, at: entry + laneDist - RED_Q_HEAD - i * gap, held: false };
+        const extra = entry < c.s;
+        if (extra) entry += L;
+        c.redQ = { entry, at: entry + laneDist - RED_Q_HEAD - i * gap, held: false, extra };
       }
       c.pitRequest = null;
       c.slowPuncture = false;
@@ -1656,6 +1690,13 @@ export class Session {
     for (const c of this.cars) {
       const q = c.redQ;
       if (c.loc !== "track" || !q || q.held) continue;
+      // el que ya había pasado la entrada da una vuelta lenta para llegar: no cuenta (si no, llegaba a la fila con una
+      // vuelta más que los que entraron a la vez, y podía doblar al que estaba parado en su box)
+      if (q.extra && c.s >= q.entry) {
+        q.extra = false;
+        c.s -= this.L; c.msK -= this.N; q.entry -= this.L; q.at -= this.L;
+        c.lapTimes.pop();
+      }
       const pos = ((c.s % this.L) + this.L) % this.L;
       const pi = Math.min(tr.vref.length - 1, Math.floor(pos / tr.ds));
       let v = c.s >= q.entry ? tr.pit.limit : Math.min(tr.vref[pi] * RED_PACE, RED_VMAX, Math.sqrt(tr.pit.limit ** 2 + 2 * 6 * (q.entry - c.s)));
@@ -2150,7 +2191,10 @@ export class Session {
       v = left <= 0.3 ? 0 : Math.min(v, Math.sqrt(2 * 7 * left) + 0.5);
       if (v * dt > left) v = Math.max(0, left) / dt;
     }
-    let move = v * dt;
+    // en un duelo: la frenada, el radio y la salida de cada uno
+    let geo = 1;
+    if (this.duelo && (c.maneuver?.duel || c.duelDe !== undefined)) { const d = this.duelSpeed(c, pos, pi); v *= d.k; geo = d.geo; }
+    let move = v * dt * geo;
     if (c.delay > 0) {
       // al que le están adelantando en una maniobra, el tiempo que pierde se le reparte más (van un rato en paralelo)
       const lose = Math.min(c.delay, dt * (c.passedIn ? MV_DELAY_RATE : 0.6));
@@ -2222,6 +2266,16 @@ export class Session {
     }
     const prevPos = ((oldS % L) + L) % L;
     const newPos = ((c.s % L) + L) % L;
+    // con el duelo: antes de cada frenada, el que va pegado decide si ataca
+    if (this.duelo && isRaceKind(this.kind) && this.flag === "green" && oldS > 0 && c.aheadId >= 0 && c.followGap <= PASS_REACH) {
+      const n = this.cvDec.length, p1 = Math.floor(newPos / this.track.ds);
+      for (let p = Math.floor(prevPos / this.track.ds); p !== p1; ) {
+        p = (p + 1) % n;
+        if (this.cvDec[p] >= 0) { this.duelCheck(c, this.cvDec[p]); if (c.loc !== "track") return; }
+        // el de delante se ha pasado de frenada o ha salido mal: aún puede tirarse al empezar a frenar
+        else if (this.cvReact[p] >= 0 && this.carById(c.aheadId).delay > DUEL_REACT) { this.duelCheck(c, this.cvReact[p], true); if (c.loc !== "track") return; }
+      }
+    }
     const passedEntry = prevPos < this.track.pit.entry && (newPos >= this.track.pit.entry || newPos < prevPos);
     if (!c.pitRequest) { c.pitCallT = undefined; c.pitHold = undefined; }
     else if (c.pitCallT === undefined) c.pitCallT = this.t;
@@ -2875,7 +2929,11 @@ export class Session {
     }
   }
 
-  private overtakeCheck(c: Car, m: Minisector) {
+  /**
+   * `cvI`: con el duelo (`this.duelo`), la curva de cuya frenada se trata (índice en `Track.curvas`), y `m`, el
+   * minisector de esa frenada. Sin `cvI`, con el duelo solo se miran los doblados y las órdenes de equipo.
+   */
+  private overtakeCheck(c: Car, m: Minisector, cvI = -1, react = false) {
     if (c.aheadId < 0 || c.followGap > PASS_REACH) return;
     if (this.yellows.length && this.yellowAt(m.i)) return;
     const a = this.carById(c.aheadId);
@@ -2883,6 +2941,8 @@ export class Session {
     if (c.grant === a.id && this.t < c.grantUntil) return;
     const lapped = this.lapsDone(c) > this.lapsDone(a) || c.s - a.s > this.L * 0.5;
     if (a.s - c.s > this.L * 0.5) return;
+    // (antes de una frenada: ni doblados ni órdenes, que ya se miran al entrar en cada minisector; ni uno ya en un duelo)
+    if (cvI >= 0 && (lapped || (a.team === c.team && a.letPass === c.id) || this.duelRival(c) || this.duelRival(a))) return;
     if (lapped) {
       // banderas azules: de vez en cuando un doblado no hace caso (más los agresivos y los novatos) y aguanta un rato
       // al que le dobla; los comisarios le ponen 5 s. Con su propio azar: sin ninguna, la carrera es la misma.
@@ -2907,6 +2967,7 @@ export class Session {
       this.log({ kind: "info", text: `🔁 ${a.d.abrev} deja pasar a ${c.d.abrev}`, carId: c.id });
       return;
     }
+    if (this.duelo && cvI < 0) return;
     const lap1 = this.lapsDone(c) === 0;
     // recién adelantado: sale de la frenada fuera de la trazada y sin tracción, no puede devolverla enseguida
     if (c.passedBy && c.passedBy.id === a.id && this.t - c.passedBy.t < 7) return;
@@ -2965,6 +3026,7 @@ export class Session {
       const contactP = 0.004 * wetScale * (0.5 + c.d.agresividad / 100) * (0.5 + a.d.agresividad / 120) * (lap1 ? 2.2 : 1) * wetSpray * (1.4 - will) * (defend ? 1.4 : 1) * (rivals(c, a) ? 1.7 : 1) * (1 + RIVAL_CONTACT * this.rivalOf(c, a)) ;
       if (this.rng.chance(contactP)) { c.lastTry = this.t; this.duel(c, a).touch++; this.startTouch(c, a); this.sondear("toque", c, a, { ...why, ganas: will, real, fuera: c.maneuver?.outside }); return; }
     }
+    if (this.duelo) { this.duelDecide(c, a, cvI, will, near, real, adv, hardC, why, react); return; }
     if (!this.rng.chance(Math.min(0.92, near * will))) {
       // intento fallido: el de delante tapa el hueco y los dos pierden algo; a veces el que ataca se pasa de frenada
       if (real && this.rng.chance(0.6)) {
@@ -3029,10 +3091,10 @@ export class Session {
    * delante defiende (cierra la puerta), le tapa el interior y el ataque va por fuera. Si la curva no está clara, por
    * donde ya va cada uno. Devuelve si va por fuera.
    */
-  private startManeuver(c: Car, a: Car, pass: boolean): boolean {
+  private startManeuver(c: Car, a: Car, pass: boolean, inside0?: number): boolean {
     const tr = this.track, L = this.L;
     const pos = ((c.s % L) + L) % L;
-    let inside: number = tr.inside[Math.min(tr.inside.length - 1, Math.floor(pos / tr.ds))];
+    let inside: number = inside0 ?? tr.inside[Math.min(tr.inside.length - 1, Math.floor(pos / tr.ds))];
     if (!inside) { const dl = (c.lat ?? 0) - (a.lat ?? 0); inside = Math.abs(dl) > 0.3 ? Math.sign(dl) : c.id & 1 ? 1 : -1; }
     const cover = this.fightMode(a) === "defend";
     // por fuera si le cierra la puerta o si el de delante ya va por el interior (a más de un coche del lado de dentro)
@@ -3060,6 +3122,147 @@ export class Session {
     // el que dobla, del lado de la trazada; el doblado, al otro
     const side = Math.abs(tr.line[pi]) > 0.05 ? Math.sign(tr.line[pi]) : tr.inside[pi] || (c.id & 1 ? 1 : -1);
     c.maneuver = { a: a.id, side, outside: false, pass: true, cover: false, t0: this.t, blue: true };
+  }
+
+  /** El rival en un duelo (como atacante o como defensor), si lo hay. */
+  private duelRival(x: Car): Car | null {
+    if (x.maneuver?.duel) return this.carById(x.maneuver.a);
+    if (x.duelDe === undefined) return null;
+    const r = this.carById(x.duelDe);
+    if (r.maneuver?.duel && r.maneuver.a === x.id) return r;
+    x.duelDe = undefined;
+    return null;
+  }
+
+  /** Con el duelo: llega a DUEL_DEC m de la frenada de la curva `cvI`. Mira si ataca, con el minisector de esa frenada. */
+  private duelCheck(c: Car, cvI: number, react = false) {
+    const tr = this.track, cv = tr.curvas[cvI];
+    // la zona de adelantamiento: el minisector de la frenada que más lo permite (si ninguno, el del vértice)
+    const at = (x: number) => tr.msOfPoint[Math.min(tr.msOfPoint.length - 1, Math.floor(x / tr.ds))];
+    let m = tr.ms[at(cv.vertice)];
+    const Lb = (((cv.vertice - cv.frena) % this.L) + this.L) % this.L;
+    for (let x = 0; x <= Lb; x += 25) { const k = tr.ms[at((cv.frena + x) % this.L)]; if (k.overtake > m.overtake) m = k; }
+    this.overtakeCheck(c, m, cvI, react);
+  }
+
+  /**
+   * Con el duelo: el piloto ya ha decidido si quiere atacar (`will`, como siempre). Se compromete solo si a la entrada de
+   * la curva tendrá el morro a la altura de la trasera del otro (ver DUEL_OV_GO); si no, espera a la siguiente.
+   */
+  private duelDecide(c: Car, a: Car, cvI: number, will: number, near: number, real: boolean, adv: number, hardC: boolean, why: SondaEvento["datos"] | undefined, react: boolean) {
+    const go = this.rng.chance(Math.min(0.92, near * will));
+    const tryIt = !go && real && this.rng.chance(0.6);
+    if (!go && !tryIt) { this.sondear("evalua", c, a, { ...why, ganas: will, real }); return; }
+    const L = this.L, cv = this.track.curvas[cvI];
+    const fw = (x: number, y: number) => (((y - x) % L) + L) % L;
+    const Lb = Math.max(20, fw(cv.frena, cv.vertice));
+    let gap = fw(c.s, a.s);
+    if (gap > L / 2) gap -= L;
+    // lo que se acerca hasta la frenada, lo que gana frenando más tarde y lo que pierde el otro si tapa el interior
+    const late = react ? 0 : Lb * clamp(DUEL_LATE + DUEL_LATE_ADV * adv, 0, DUEL_LATE_MAX);
+    const cover = this.fightMode(a) === "defend";
+    const posC = ((c.s % L) + L) % L;
+    const closing = (Math.max(0, c.v - a.v) * fw(posC, cv.frena)) / Math.max(20, c.v);
+    // lo que aún perderá el otro hasta el vértice (pierde su demora a 0,6 s por segundo: ver `moveCar`)
+    const toApex = fw(((a.s % L) + L) % L, cv.vertice) / Math.max(20, a.v);
+    const owed = Math.min(a.delay, 0.6 * toApex) * a.v;
+    const ov = CAR_LEN - gap + closing + late + owed + (cover ? DUEL_COVER * Lb : 0);
+    // por fuera (le tapa el interior) de una curva lenta hace falta llegar mucho más metido
+    const need = (go ? DUEL_OV_GO : DUEL_OV_TRY) + (cover ? DUEL_OV_OUT * Math.min(2, DUEL_R_SLOW / cv.r) : 0);
+    const datos = { ...why, ganas: will, decidido: go, reacciona: react, debe: owed, solape: ov, hace: need, tardia: late, cerca: closing, vertice: cv.vertice, radio: cv.r };
+    if (ov < need) { this.stats.dueloEspera++; this.sondear("espera", c, a, datos); return; }
+    c.lastTry = this.t;
+    const outside = this.startManeuver(c, a, true, cv.interior);
+    c.maneuver!.duel = { cv: cvI, late, ov, kC: 1, uC: 0, kA: 1, uA: 0, cambios: 0, curvas: 1 };
+    a.duelDe = c.id;
+    this.stats.duelo++;
+    // el que se tira con pocas ganas a veces se pasa de frenada
+    if (this.rng.chance(0.05 * (go ? 0.5 : 1) * (0.5 + c.d.agresividad / 100) * PUSH_ERR[c.push] / 1.7 * (hardC ? 1.5 : 1))) {
+      c.fx = { k: "lock", t: this.t };
+      c.delay += this.rng.range(0.4, 1.1);
+      c.tyres!.flatSpot = Math.min(1, c.tyres!.flatSpot + this.rng.range(0.2, 0.6));
+      c.tyres!.F.tSurf += this.rng.range(20, 50);
+      if (c.player || a.player) this.log({ kind: "incident", carId: c.id, text: `💨 ${c.d.abrev} se pasa de frenada intentando adelantar a ${a.d.abrev}` });
+    }
+    this.sondear("duelo", c, a, { ...datos, fuera: outside, cubre: c.maneuver!.cover, bloqueo: c.fx?.k === "lock" && c.fx.t === this.t });
+  }
+
+  /**
+   * Con el duelo: lo que cambia la velocidad de un coche metido en uno (k) y lo que avanza por cada metro de su camino
+   * (geo). Frenada: el que ataca frena más tarde y el que tapa el interior, antes. Curva: cada uno por su radio, según
+   * lo que se aparta de la trazada (δ, m, + hacia dentro): por dentro, más lento y con menos camino; por fuera, con
+   * más camino. Salida: recupera la velocidad mínima de la curva en DUEL_EXIT m.
+   */
+  private duelSpeed(c: Car, pos: number, pi: number): { k: number; geo: number } {
+    const att = !!c.maneuver?.duel;
+    const r = att ? null : this.duelRival(c);
+    if (!att && !r) return { k: 1, geo: 1 };
+    const mv = att ? c.maneuver! : r!.maneuver!, d = mv.duel!;
+    const tr = this.track, L = this.L, cv = tr.curvas[d.cv];
+    const fw = (x: number, y: number) => (((y - x) % L) + L) % L;
+    const Lb = Math.max(20, fw(cv.frena, cv.vertice)), Lx = fw(cv.frena, cv.salida), u = fw(cv.frena, pos);
+    if (u > Lx + 6 * DUEL_EXIT) return { k: 1, geo: 1 }; // aún no frena
+    let k = 1, geo = 1;
+    if (u < Lb) k = att ? 1 + d.late / Lb : mv.cover ? 1 - DUEL_COVER : 1;
+    const curv = tr.curv[pi], R = 1 / Math.max(1e-4, Math.abs(curv));
+    if (u <= Lx && R < 600) {
+      const ln = tr.line[pi] * this.lineFactorMs(tr.msOfPoint[pi]) * tr.wReal * tr.wr[pi];
+      const dIn = clamp(((c.lat ?? 0) - ln) * (curv > 0 ? -1 : 1), -0.5 * R, 0.5 * R);
+      const sp = dIn > 0 ? Math.sqrt((R - dIn) / R) : 1;
+      geo = R / (R - dIn);
+      k *= sp;
+      if (att ? sp < d.kC : sp < d.kA) { if (att) { d.kC = sp; d.uC = u; } else { d.kA = sp; d.uA = u; } }
+    }
+    if (u >= Lb) {
+      const kMin = att ? d.kC : d.kA, uMin = att ? d.uC : d.uA;
+      k = Math.min(k, 1 - (1 - kMin) * Math.exp(-Math.max(0, u - uMin) / DUEL_EXIT));
+    }
+    return { k, geo };
+  }
+
+  /**
+   * Con el duelo: lo sigue y lo cierra (lo llama `lateral()` en cada paso). Acaba cuando los dos han pasado la salida
+   * de la curva y están separados (o a los DUEL_MAX_T s, o si interviene una bandera o uno deja la pista). El pase
+   * cuenta si el que ataca va delante entonces.
+   */
+  private duelStep(c: Car, a: Car, rel: number, age: number): boolean {
+    const mv = c.maneuver!, d = mv.duel!, L = this.L, cv = this.track.curvas[d.cv];
+    const fw = (x: number, y: number) => (((y - x) % L) + L) % L;
+    const Lx = fw(cv.frena, cv.salida);
+    const u = (x: Car) => fw(cv.frena, ((x.s % L) + L) % L);
+    const lider = rel > 0 ? c.id : a.id;
+    if (d.lider !== undefined && lider !== d.lider) d.cambios++;
+    d.lider = lider;
+    if (d.ovF === undefined && u(c) <= Lx) d.ovF = CAR_LEN + rel;
+    const past = (x: Car) => { const ux = u(x); return ux > Lx && ux < Lx + 6 * DUEL_EXIT; };
+    const cut = c.loc !== "track" || a.loc !== "track" || this.flag !== "green";
+    // aún rueda con rueda y con la curva siguiente encima: sigue allí, cada uno por su lado (sin frenada tardía)
+    const nI = (d.cv + 1) % this.track.curvas.length, nx = this.track.curvas[nI];
+    if (!cut && past(c) && past(a) && Math.abs(rel) < 7 && nI !== d.cv && fw(cv.salida, nx.frena) < DUEL_LINK) {
+      d.cv = nI; d.late = 0; d.kC = d.kA = 1; d.uC = d.uA = 0; d.curvas++;
+      mv.outside = mv.side !== nx.interior;
+      mv.cover = false;
+      return false;
+    }
+    // (el que ataca se queda atrás: intento abortado)
+    const lost = u(c) <= Lx + 6 * DUEL_EXIT && rel < -DUEL_LOST;
+    if (!cut && !lost && age <= DUEL_MAX_T && !(past(c) && past(a) && Math.abs(rel) >= 7)) return false;
+    const pase = !cut && rel > 0;
+    if (pase) {
+      c.passLog = { a: a.id, until: this.t + 10, outside: mv.outside };
+      a.passedBy = { id: c.id, t: this.t };
+      c.stuck = undefined;
+      this.stats.dueloPase++;
+    }
+    a.duelDe = undefined;
+    this.sondear("fin", c, a, { pase, duelo: true, duracion: age, motivo: cut ? (this.flag !== "green" ? "bandera" : "fuera") : lost ? "atrás" : age > DUEL_MAX_T ? "tiempo" : "salida", solape: d.ov, solapeFrena: d.ovF, tardia: d.late, kC: d.kC, kA: d.kA, cambios: d.cambios, curvas: d.curvas, fuera: mv.outside, cubre: mv.cover });
+    return true;
+  }
+
+  /** Dos coches en un duelo, uno al lado del otro: no se empujan hacia atrás (ver `interactions()`). */
+  private alongside(b: Car, a: Car): boolean {
+    if (!this.duelo || (this.duelRival(b) !== a && this.duelRival(a) !== b)) return false;
+    return Math.abs((b.lat ?? 0) - (a.lat ?? 0)) >= CAR_W + 0.3;
   }
 
   /** Permiso para pasar: el de delante cede (pierde algo de tiempo) y el otro pasa por velocidad. */
@@ -3174,7 +3377,8 @@ export class Session {
         c.inMv = a.inMv = true;
         continue;
       }
-      const done = a.loc !== "track" || this.flag !== "green" || age > MV_MAX_T || (mv.pass ? rel > MV_CLEAR : age > MV_FAIL_T && rel < -MV_CLEAR);
+      if (mv.duel && this.duelStep(c, a, rel, age)) { c.maneuver = undefined; continue; }
+      const done = !mv.duel && (a.loc !== "track" || this.flag !== "green" || age > MV_MAX_T || (mv.pass ? rel > MV_CLEAR : age > MV_FAIL_T && rel < -MV_CLEAR));
       if (done) { this.sondear("fin", c, a, { pase: mv.pass, azul: mv.blue, duracion: age, motivo: a.loc !== "track" ? "fuera" : this.flag !== "green" ? "bandera" : age > MV_MAX_T ? "tiempo" : mv.pass ? "despejado" : "detrás" }); c.maneuver = undefined; continue; }
       // el intento que no sale: se mete, no le da y vuelve detrás
       const back = !mv.pass && age > MV_FAIL_T;
@@ -3377,6 +3581,22 @@ export class Session {
 
   /** Coches en pista ordenados del primero al último en el trazado (lo deja interactions() en cada paso). */
   private onTrack: Car[] = [];
+  /** Con el duelo: en cada punto `ds`, la curva cuya decisión se toma ahí (DUEL_DEC m antes de su frenada), o −1. */
+  private _cvDec?: Int16Array;
+  private get cvDec(): Int16Array {
+    if (this._cvDec) return this._cvDec;
+    const tr = this.track, n = tr.msOfPoint.length, out = new Int16Array(n).fill(-1);
+    tr.curvas.forEach((cv, k) => { out[Math.min(n - 1, Math.floor((((cv.frena - DUEL_DEC) % this.L) + this.L) % this.L / tr.ds))] = k; });
+    return (this._cvDec = out);
+  }
+  /** Con el duelo: en cada punto `ds`, la curva cuya frenada empieza ahí (para reaccionar), o −1. */
+  private _cvReact?: Int16Array;
+  private get cvReact(): Int16Array {
+    if (this._cvReact) return this._cvReact;
+    const tr = this.track, n = tr.msOfPoint.length, out = new Int16Array(n).fill(-1);
+    tr.curvas.forEach((cv, k) => { out[Math.min(n - 1, Math.floor(cv.frena / tr.ds))] = k; });
+    return (this._cvReact = out);
+  }
 
   /** Orden físico en pista, aire sucio y tapones. */
   private interactions() {
@@ -3433,7 +3653,7 @@ export class Session {
         continue;
       }
       // (un toque en marcha: le deja llegar hasta tocarle)
-      if (gapM < minGap && !(b.grant === a.id && this.t < b.grantUntil) && !(b.maneuver?.touch && b.maneuver.a === a.id && gapM > 0.5)) {
+      if (gapM < minGap && !(b.grant === a.id && this.t < b.grantUntil) && !(b.maneuver?.touch && b.maneuver.a === a.id && gapM > 0.5) && !this.alongside(b, a)) {
         if (!race && this.isFlying(b) === this.isFlying(a) && (b.v > a.v * 1.05 || a.run?.phase === "in")) { this.grantPass(b, a, 0.1); continue; }
         const back = minGap - gapM;
         b.s -= back;
@@ -3512,6 +3732,8 @@ export class Session {
 
   private enterPit(c: Car, entryS: number) {
     c.pitHold = undefined;
+    // un duelo no sigue en el pit-lane (si defendía, lo cierra el que ataca en `duelStep()`)
+    if (c.maneuver?.duel) { this.sondear("fin", c, this.carById(c.maneuver.a), { pase: false, duelo: true, motivo: "boxes" }); this.carById(c.maneuver.a).duelDe = undefined; c.maneuver = undefined; }
     const tr = this.track;
     const lapBase = Math.floor(entryS / this.L) * this.L;
     const entryAbs = lapBase + tr.pit.entry;

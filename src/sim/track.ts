@@ -86,6 +86,59 @@ export interface Track {
   runoff: Float32Array;
   /** Distancia (m) desde la meta hasta la primera frenada fuerte (para no dejar coches «fantasma» dentro de T1). */
   t1Dist: number;
+  /** Curvas de frenada, en el orden de la vuelta (de `vref`): ver `Curva`. */
+  curvas: Curva[];
+}
+
+/**
+ * Una curva de frenada sacada del perfil de velocidad de referencia: dónde empieza a frenar, el vértice (velocidad
+ * mínima) y la salida (donde ha recuperado el 60 % de lo perdido), en metros desde la meta. `r` es el radio de la
+ * trazada en el vértice (m) e `interior`, el lado de dentro (+1 derecha, −1 izquierda).
+ */
+export interface Curva { frena: number; vertice: number; salida: number; vMax: number; vMin: number; r: number; interior: number }
+
+/**
+ * Curvas con al menos CV_DROP m/s de frenada: mínimos de `vref` en ±40 m (bloque 2 de PLAN-REALISMO-EN-PISTA.md). La
+ * frenada empieza en la velocidad más alta antes del vértice, buscando hacia atrás hasta caer CV_DROP m/s por debajo
+ * de ella (un valle menor no es una curva: en una chicane o en las Lesmo, la frenada es la de la primera parte). Dos
+ * vértices con la misma frenada son una sola curva (el primero). La salida, donde recupera el 60 % de lo perdido o
+ * donde vuelve a frenar. El radio y el lado salen del primer vértice tras la frenada (en una chicane, el que decide
+ * quién va por dentro): el primer pico de curvatura que llega a la mitad del máximo de la curva.
+ */
+const CV_DROP = 8;
+export function curvasDe(vref: ArrayLike<number>, curv: ArrayLike<number>, ds: number, length: number): Curva[] {
+  const v = vref, n = v.length, out: Curva[] = [];
+  const at = (i: number) => v[((i % n) + n) % n];
+  const kAt = (i: number) => curv[((i % n) + n) % n];
+  const win = Math.max(1, Math.round(40 / ds));
+  for (let i = 0; i < n; i++) {
+    let min = true;
+    for (let k = 1; k <= win && min; k++) if (at(i - k) < v[i] || at(i + k) <= v[i]) min = false;
+    if (!min) continue;
+    let j = i, top = i;
+    while (j > i - n / 2 && at(j - 1) >= at(top) - CV_DROP) { j--; if (at(j) > at(top)) top = j; }
+    const vMax = at(top);
+    if (vMax - v[i] < CV_DROP) continue;
+    if (out.length && Math.abs(out[out.length - 1].frena - (((top * ds) % length) + length) % length) < 1) continue;
+    let e = i;
+    while (e < i + n / 2 && at(e) - v[i] < 0.6 * (vMax - v[i]) && !(at(e) > v[i] + 3 && at(e + 1) < at(e) - 0.3)) e++;
+    // el primer vértice: el primer pico de curvatura (desde la frenada hasta 15 m tras la velocidad mínima) que llega a
+    // la mitad del máximo
+    const end = i + Math.round(15 / ds);
+    let kMax = 0;
+    for (let k = top; k <= end; k++) kMax = Math.max(kMax, Math.abs(kAt(k)));
+    let k0 = kAt(i);
+    for (let k = top; k <= end; k++) {
+      if (Math.abs(kAt(k)) < 0.5 * kMax) continue;
+      let p = k;
+      while (p < end && Math.abs(kAt(p + 1)) >= Math.abs(kAt(p))) p++;
+      k0 = kAt(p);
+      break;
+    }
+    const wrap = (x: number) => ((x % length) + length) % length;
+    out.push({ frena: wrap(top * ds), vertice: i * ds, salida: wrap(e * ds), vMax, vMin: v[i], r: 1 / Math.max(1e-4, Math.abs(k0)), interior: k0 > 0 ? -1 : 1 });
+  }
+  return out;
 }
 
 /** Grado urbano de un circuito: 1 urbano puro, 0.5 semiurbano, 0 permanente. */
@@ -494,6 +547,7 @@ export function buildTrack(def: any): Track {
     inside: insideSide(curv, ds),
     runoff: runoffProfile(curv, ds, urban),
     t1Dist,
+    curvas: curvasDe(base.v, curv, ds, length),
   };
 }
 

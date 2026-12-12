@@ -1,7 +1,8 @@
 // Banco de realismo: corre carreras en varios circuitos y compara lo que sale con márgenes de referencia (coches de
 // seguridad, abandonos, paradas, quién gana, diferencias, adelantamientos, toques y sanciones). Sirve para ver el antes
 // y el después de cualquier cambio que mueva los resultados.
-//   npx tsx scripts/realismo.ts [circuito ...] [--carreras=6] [--semilla=1] [--clima] [--rapido] [--json=archivo]
+//   npx tsx scripts/realismo.ts [circuito ...] [--carreras=6] [--semilla=1] [--clima] [--rapido] [--sin-duelo] [--json=archivo]
+// --sin-duelo: con el modelo de adelantamiento de antes del duelo en tres zonas.
 // --clima: con el tiempo que toque a cada semilla (por defecto, todo en seco).
 // --rapido: parrilla por ritmo con algo de azar en vez de correr la clasificación (un 30 % más rápido, pero la pole
 // no es la de verdad y «gana el de la pole» sale bajo).
@@ -24,10 +25,11 @@ const opt = (k: string) => args.find((a) => a.startsWith(`--${k}=`))?.split("=")
 
 if (args[0] === "--hijo") {
   // una tanda de carreras en un circuito: escribe las cifras en JSON
-  const [, id, n, seed0, clima, fast] = args;
+  const [, id, n, seed0, clima, fast, sinDuelo] = args;
   const out: Race[] = [];
   for (let r = 0; r < Number(n); r++) {
     const s = benchRace(id, Number(seed0) + r, clima !== "1", fast !== "1");
+    if (sinDuelo === "1") s.duelo = false;
     let wet = false;
     while (!s.finished && s.wall < 4 * 3600) { s.step(); if (s.avgWater() > 0.2) wet = true; }
     const res = s.results();
@@ -56,7 +58,7 @@ if (!ids.length) ids = readdirSync("data/circuitos").filter((f) => f.endsWith(".
 
 function child(id: string): Promise<Race[]> {
   return new Promise((ok, ko) => {
-    execFile(process.execPath, ["--import", "tsx", "scripts/realismo.ts", "--hijo", id, String(nRaces), String(seed0), clima ? "1" : "0", fast ? "1" : "0"], { maxBuffer: 1 << 24 }, (err, stdout) => {
+    execFile(process.execPath, ["--import", "tsx", "scripts/realismo.ts", "--hijo", id, String(nRaces), String(seed0), clima ? "1" : "0", fast ? "1" : "0", args.includes("--sin-duelo") ? "1" : "0"], { maxBuffer: 1 << 24 }, (err, stdout) => {
       if (err) return ko(err);
       ok(JSON.parse(stdout.trim().split("\n").pop()!));
     });

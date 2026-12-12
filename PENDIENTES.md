@@ -5,7 +5,10 @@ Cuando algo se termine, quítalo de aquí y anótalo en el plan correspondiente.
 
 ## Simulación en pista y fin de semana
 
-- [ ] Continuar el [plan de realismo en pista](PLAN-REALISMO-EN-PISTA.md) con el bloque 3 (duelo en tres zonas). La sonda de Mónaco 45 (`scripts/adelantamientos.ts`) muestra que los pases se deciden sin solape y salen por la demora artificial del defensor (`grantPass()`). Después, bloques 4 a 9.
+- [ ] Continuar el [plan de realismo en pista](PLAN-REALISMO-EN-PISTA.md) con los bloques 5 a 9 (independientes entre sí). Del bloque 4 queda:
+      medir en el móvil el coste por paso y la fluidez con el duelo y toda la parrilla, y revisar los cinco circuitos que con el duelo
+      no llegan a su objetivo de adelantamientos ni con el umbral al mínimo (Austin, Spa, Sepang, Spielberg y Portimão).
+      La ficha «adelantar» del muro (`passOutlook()`) sigue con la probabilidad del modelo de antes.
 
 ## 3D · Relieve DTM (`PLAN-OVERTURE-DTM.md`, sección 3)
 
