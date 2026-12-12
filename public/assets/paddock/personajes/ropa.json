@@ -1840,5 +1840,201 @@
   "huesos": 62,
   "kb": 616.6,
   "hash": "859683e301a6"
+ },
+ "gestos": {
+  "fuente": "scripts/blender/gestos.py (Blender, IK horneado sobre los clips CC0 de Quaternius)",
+  "clips": [
+   "paraguas_parado",
+   "paraguas_andar",
+   "paraguas_andar_formal",
+   "micro_parado",
+   "micro_entrevista",
+   "camara_tv",
+   "camara_tv_andar",
+   "foto_parado",
+   "foto_disparar",
+   "hablar_explica",
+   "hablar_enfatico",
+   "brazos_cruzados",
+   "manos_atras",
+   "movil_llamada",
+   "mirar_movil"
+  ],
+  "hombre": {
+   "glb": "gestos_hombre.glb",
+   "hash": "b82944852b",
+   "kb": 301
+  },
+  "mujer": {
+   "glb": "gestos_mujer.glb",
+   "hash": "778a6b221f",
+   "kb": 299
+  },
+  "accesorios": {
+   "hombre": {
+    "paraguas": {
+     "clip": "paraguas_parado",
+     "t": 0.0,
+     "hueso": "WristL",
+     "punto": [
+      0.17,
+      1.24999,
+      0.34003
+     ],
+     "arriba": [
+      0.0,
+      1.0,
+      -0.0
+     ],
+     "frente": [
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    "micro": {
+     "clip": "micro_parado",
+     "t": 0.0,
+     "hueso": "WristR",
+     "punto": [
+      -0.12,
+      1.17,
+      0.25
+     ],
+     "arriba": [
+      0.0,
+      0.96836,
+      0.24958
+     ],
+     "frente": [
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    "camara_foto": {
+     "clip": "foto_disparar",
+     "t": 1.6667,
+     "hueso": "WristR",
+     "punto": [
+      -0.04399,
+      1.6708,
+      0.22052
+     ],
+     "arriba": [
+      0.0,
+      1.0,
+      -0.0
+     ],
+     "frente": [
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    "movil": {
+     "clip": "movil_llamada",
+     "t": 0.0,
+     "hueso": "WristR",
+     "punto": [
+      -0.11099,
+      1.66001,
+      0.095
+     ],
+     "arriba": [
+      0.11959,
+      0.94674,
+      -0.29897
+     ],
+     "frente": [
+      -1.0,
+      0.0,
+      -0.0
+     ]
+    }
+   },
+   "mujer": {
+    "paraguas": {
+     "clip": "paraguas_parado",
+     "t": 0.0,
+     "hueso": "WristL",
+     "punto": [
+      0.17,
+      1.24999,
+      0.34003
+     ],
+     "arriba": [
+      0.0,
+      1.0,
+      -0.0
+     ],
+     "frente": [
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    "micro": {
+     "clip": "micro_parado",
+     "t": 0.0,
+     "hueso": "WristR",
+     "punto": [
+      -0.12,
+      1.17,
+      0.25
+     ],
+     "arriba": [
+      0.0,
+      0.96836,
+      0.24958
+     ],
+     "frente": [
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    "camara_foto": {
+     "clip": "foto_disparar",
+     "t": 1.6667,
+     "hueso": "WristR",
+     "punto": [
+      -0.04411,
+      1.67078,
+      0.2206
+     ],
+     "arriba": [
+      0.0,
+      1.0,
+      -0.0
+     ],
+     "frente": [
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    "movil": {
+     "clip": "movil_llamada",
+     "t": 0.0,
+     "hueso": "WristR",
+     "punto": [
+      -0.11099,
+      1.66001,
+      0.095
+     ],
+     "arriba": [
+      0.11959,
+      0.94674,
+      -0.29897
+     ],
+     "frente": [
+      -1.0,
+      0.0,
+      -0.0
+     ]
+    }
+   }
+  }
  }
 }

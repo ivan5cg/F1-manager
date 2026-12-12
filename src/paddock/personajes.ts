@@ -5,7 +5,8 @@
 // con accesorios por rol, colores de equipo, recorte por frustum y LOD de animación por distancia.
 import { animarRetrato } from "./primerosPlanos3d";
 import { CacheRostrosPaddock, cercaDelRostro, modeloRostro, type RostroVisible } from "./rostrosPaddock";
-import { materialCara, prepararManos, decorarMono, apoyoSentado, modelarCuerpo, perfilCuerpo, rostro } from "./figura3d";
+import { materialCara, prepararManos, decorarMono, apoyoSentado, modelarCuerpo, perfilCuerpo, rostro, sinBoca } from "./figura3d";
+import { aperturaBoca, asentirEscucha, golpeHabla, varianteClip, type ClipGesto } from "./gestos";
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -167,7 +168,13 @@ export interface PersonajeInstancia {
   llevaParaguas: boolean;
   paraguas?: THREE.Mesh;
   mixer: THREE.AnimationMixer;
-  acciones: Partial<Record<AnimacionPersonaje, THREE.AnimationAction>>;
+  acciones: Partial<Record<AnimacionPersonaje | ClipGesto, THREE.AnimationAction>>;
+  /** Clip que suena de verdad: `estado` o su variante con gestos (paraguas, micro, brazos cruzados…). */
+  clip?: AnimacionPersonaje | ClipGesto;
+  /** Hasta cuándo (reloj de la escena) dice su frase en un encuentro. */
+  hablaHasta?: number;
+  /** Apertura actual de la boca (0-1), suavizada. */
+  boca?: number;
   acumDt: number;
   visible: boolean;
   /** Estado cacheado de proyección de sombra del personaje para culling por distancia/frustum. */
@@ -295,6 +302,23 @@ interface RopaJson {
   anchoPaleta: number;
   hombre: { glb: string; hash: string; paleta: CasillaPaleta[] };
   mujer: { glb: string; hash: string; paleta: CasillaPaleta[] };
+  /** Clips de gestos hechos con Blender (scripts/blender/gestos.py) y dónde va cada accesorio. */
+  gestos?: {
+    clips: string[];
+    hombre: { glb: string; hash: string };
+    mujer: { glb: string; hash: string };
+    accesorios: Record<GeneroPersonaje, Record<string, AccesorioJson>>;
+  };
+}
+
+/** Accesorio en la mano: punto de agarre y ejes (+Y arriba, +Z frente) en el espacio del modelo, en un instante de un clip. */
+interface AccesorioJson {
+  clip: string;
+  t: number;
+  hueso: string;
+  punto: [number, number, number];
+  arriba: [number, number, number];
+  frente: [number, number, number];
 }
 
 /** Piezas, paleta y clips de un sexo. */
@@ -302,7 +326,35 @@ interface RopaSexo {
   mallas: Map<string, THREE.BufferGeometry>;
   escena: THREE.Object3D;
   paleta: CasillaPaleta[];
-  clips: Map<AnimacionPersonaje, THREE.AnimationClip>;
+  clips: Map<AnimacionPersonaje | ClipGesto, THREE.AnimationClip>;
+  /** Transformación de cada accesorio respecto al hueso de la mano (gestos de Blender). */
+  accesorios: Map<string, { hueso: string; matriz: THREE.Matrix4 }>;
+}
+
+/** Escala de las manos que aplica prepararManos (figura3d.ts); los accesorios se calculan con ella puesta. */
+const ESCALA_MANO: [number, number, number] = [0.93, 0.79, 0.94];
+
+/** Pone un clip en el instante de referencia y guarda dónde queda cada accesorio respecto a su hueso. */
+function sitiosAccesorios(r: RopaSexo, acc: Record<string, AccesorioJson>) {
+  for (const [nombre, a] of Object.entries(acc ?? {})) {
+    const clip = r.clips.get(a.clip as ClipGesto);
+    if (!clip) continue;
+    const clon = cloneSkinned(r.escena);
+    for (const l of ["L", "R"]) clon.getObjectByName("Wrist" + l)?.scale.set(...ESCALA_MANO);
+    const mixer = new THREE.AnimationMixer(clon);
+    mixer.clipAction(clip).play();
+    mixer.update(a.t);
+    clon.updateMatrixWorld(true);
+    const hueso = clon.getObjectByName(a.hueso);
+    if (!hueso) continue;
+    const y = new THREE.Vector3(...a.arriba).normalize();
+    const z = new THREE.Vector3(...a.frente);
+    z.addScaledVector(y, -z.dot(y)).normalize();
+    const x = new THREE.Vector3().crossVectors(y, z);
+    const m = new THREE.Matrix4().makeBasis(x, y, z).setPosition(...a.punto);
+    r.accesorios.set(nombre, { hueso: a.hueso, matriz: hueso.matrixWorld.clone().invert().multiply(m) });
+    mixer.stopAllAction();
+  }
 }
 
 interface RecursosPersonajes {
@@ -344,16 +396,27 @@ export function cargarRecursosPersonajes(): Promise<RecursosPersonajes | null> {
           loader.loadAsync(`${base}${ropa.hombre.glb}?v=${ropa.hombre.hash}`),
           loader.loadAsync(`${base}${ropa.mujer.glb}?v=${ropa.mujer.hash}`),
         ]);
-        const sexo = (g: any, datos: RopaJson["hombre"]): RopaSexo => {
-          const clips = new Map<AnimacionPersonaje, THREE.AnimationClip>();
-          for (const clip of (g.animations ?? []) as THREE.AnimationClip[]) clips.set(clip.name as AnimacionPersonaje, clip);
+        // Gestos de Blender: si faltan o fallan, se juega con los 13 clips básicos
+        const gestos = ropa.gestos
+          ? await Promise.all([
+              loader.loadAsync(`${base}${ropa.gestos.hombre.glb}?v=${ropa.gestos.hombre.hash}`),
+              loader.loadAsync(`${base}${ropa.gestos.mujer.glb}?v=${ropa.gestos.mujer.hash}`),
+            ]).catch((err) => { console.warn("gestos de personajes:", err); return null; })
+          : null;
+        const sexo = (g: any, datos: RopaJson["hombre"], extra: any, gen: GeneroPersonaje): RopaSexo => {
+          const clips = new Map<AnimacionPersonaje | ClipGesto, THREE.AnimationClip>();
+          for (const clip of [...(g.animations ?? []), ...(extra?.animations ?? [])] as THREE.AnimationClip[]) {
+            clips.set(clip.name as AnimacionPersonaje, clip);
+          }
           const mallas = new Map<string, THREE.BufferGeometry>();
           g.scene.traverse(obj => { if (obj.isSkinnedMesh) mallas.set(obj.name, obj.geometry); });
-          return { escena: g.scene, paleta: datos.paleta, clips, mallas };
+          const r: RopaSexo = { escena: g.scene, paleta: datos.paleta, clips, mallas, accesorios: new Map() };
+          if (extra) sitiosAccesorios(r, ropa.gestos!.accesorios?.[gen]);
+          return r;
         };
         recursosCacheados = {
           anchoPaleta: ropa.anchoPaleta,
-          ropa: { hombre: sexo(gHombre, ropa.hombre), mujer: sexo(gMujer, ropa.mujer) },
+          ropa: { hombre: sexo(gHombre, ropa.hombre, gestos?.[0], "hombre"), mujer: sexo(gMujer, ropa.mujer, gestos?.[1], "mujer") },
         };
         return recursosCacheados;
       } catch (err) {
@@ -562,6 +625,60 @@ function geoParaguas(colorTela: string): THREE.BufferGeometry {
   ]);
 }
 
+// Accesorios que van en la mano con los gestos de Blender: origen en el punto de agarre (el puño),
+// +Y hacia arriba del objeto y +Z hacia su frente (scripts/blender/gestos.py, ACCESORIOS).
+
+/** Paraguas de golf con los colores del equipo: 8 gajos alternos, varillas, puntera y puño en J. */
+function geoParaguasMano(c1: string, c2: string): THREE.BufferGeometry {
+  const gajos = Array.from({ length: 8 }, (_, i) => ({
+    geo: new THREE.SphereGeometry(0.62, 4, 5, (i * Math.PI) / 4, Math.PI / 4, 0, 0.95),
+    y: 0.4,
+    color: i % 2 ? c2 : c1,
+  }));
+  const puntas = Array.from({ length: 8 }, (_, i) => {
+    const a = (i * Math.PI) / 4;
+    return { geo: new THREE.SphereGeometry(0.012, 5, 4), x: Math.sin(a) * 0.505, y: 0.76, z: Math.cos(a) * 0.505, color: "#1c1f26" };
+  });
+  return combinarPartes([
+    ...gajos,
+    ...puntas,
+    { geo: new THREE.CylinderGeometry(0.0085, 0.0085, 1.1, 6), y: 0.47, color: "#2a2e36" },
+    { geo: new THREE.CylinderGeometry(0.004, 0.007, 0.07, 6), y: 1.05, color: "#c9ccd2" },
+    { geo: new THREE.CylinderGeometry(0.017, 0.017, 0.13, 8), y: -0.02, color: "#1a1b1f" },
+    { geo: new THREE.TorusGeometry(0.035, 0.012, 5, 8, Math.PI), y: -0.085, x: 0.035, rz: Math.PI, color: "#1a1b1f" },
+  ]);
+}
+
+/** Micro de mano con el cubo de la cadena (color de la televisión). */
+function geoMicroMano(color: string): THREE.BufferGeometry {
+  return combinarPartes([
+    { geo: new THREE.CylinderGeometry(0.015, 0.012, 0.17, 8), y: 0.0, color: "#1b1e24" },
+    { geo: new THREE.BoxGeometry(0.05, 0.045, 0.05), y: 0.085, color },
+    { geo: new THREE.CylinderGeometry(0.02, 0.016, 0.03, 8), y: 0.115, color: "#2b2f37" },
+    { geo: new THREE.SphereGeometry(0.03, 9, 7), y: 0.145, color: "#3a3e46" },
+  ]);
+}
+
+/** Réflex con teleobjetivo corto: el centro del cuerpo en el origen y el objetivo hacia +Z. */
+function geoCamaraFoto(): THREE.BufferGeometry {
+  return combinarPartes([
+    { geo: new THREE.BoxGeometry(0.14, 0.095, 0.07), color: "#1a1c22" },
+    { geo: new THREE.BoxGeometry(0.06, 0.035, 0.05), y: 0.06, color: "#22252c" },
+    { geo: new THREE.BoxGeometry(0.035, 0.085, 0.06), x: -0.06, z: 0.012, color: "#121317" },
+    { geo: new THREE.CylinderGeometry(0.036, 0.038, 0.14, 12), z: 0.105, rx: Math.PI / 2, color: "#2d323c" },
+    { geo: new THREE.CylinderGeometry(0.039, 0.039, 0.02, 12), z: 0.15, rx: Math.PI / 2, color: "#cfd2d8" },
+    { geo: new THREE.CylinderGeometry(0.029, 0.029, 0.006, 12), z: 0.177, rx: Math.PI / 2, color: "#4f7fb4" },
+  ]);
+}
+
+/** Móvil: centro en el origen, largo en +Y y pantalla por las dos caras. */
+function geoMovilMano(): THREE.BufferGeometry {
+  return combinarPartes([
+    { geo: new THREE.BoxGeometry(0.072, 0.15, 0.009), color: "#15171c" },
+    { geo: new THREE.BoxGeometry(0.064, 0.136, 0.0105), color: "#3b5f9a" },
+  ]);
+}
+
 // =========================================================================
 // Respaldo procedural ligero (bloque 1) mientras cargan los .glb o en Node
 // =========================================================================
@@ -754,6 +871,9 @@ export class GestorPersonajes {
   private proximoSaludo = 0;
   private posiciones: Punto2D[] = [];
   private brazosCamara = new WeakMap<THREE.Object3D, () => void>();
+  /** Malla de la cara procedural de cada modelo (su morph 0 abre la boca). */
+  private caras = new WeakMap<THREE.Object3D, THREE.Mesh>();
+  private matParaguas = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.05, side: THREE.DoubleSide });
   private miradas = new WeakMap<THREE.Object3D, { cabeza?: THREE.Object3D; giro: number; gesto: THREE.Quaternion }>();
   private ejeMirada = new THREE.Euler();
 
@@ -783,7 +903,11 @@ export class GestorPersonajes {
       if (Math.abs(angulo) < 1.33) objetivo = angulo * .4;
     }
     m.giro += (objetivo - m.giro) * (1 - Math.exp(-dt * 6));
-    const asentir = p.saludoRestante > 0 && p.estado === "parado" ? .105 * Math.sin(p.saludoRestante * 8) : 0;
+    const semilla = p.opciones.semilla ?? p.id;
+    let asentir = p.saludoRestante > 0 && p.estado === "parado" ? .105 * Math.sin(p.saludoRestante * 8) : 0;
+    // Quien habla marca las sílabas fuertes con la cabeza; quien escucha en una charla asiente de vez en cuando
+    if ((p.boca ?? 0) > 0.02) asentir += golpeHabla(this.tiempo, semilla);
+    else if (p.charlando || p.estado === "hablar") asentir += asentirEscucha(this.tiempo, semilla);
     m.gesto.setFromEuler(this.ejeMirada.set(asentir, m.giro, 0));
     cabeza.quaternion.multiply(m.gesto);
   }
@@ -936,15 +1060,27 @@ export class GestorPersonajes {
     const rol: RolPersonaje = o.rol ?? "piloto";
 
     const addMesh = (padre: THREE.Object3D | undefined, geo: THREE.BufferGeometry, mat: THREE.Material, nombre: string) => {
-      if (!padre) return;
+      if (!padre) return null;
       const m = new THREE.Mesh(geo, mat);
       m.name = nombre;
       m.castShadow = this.sombras;
       m.receiveShadow = true;
       padre.add(m);
+      return m;
+    };
+    // Con los gestos de Blender, el accesorio va en el puño con la postura de su clip de referencia
+    const sitios = rec.ropa[o.genero === "mujer" ? "mujer" : "hombre"].accesorios;
+    const enMano = (acc: string, geo: () => THREE.BufferGeometry, nombre: string) => {
+      const s = sitios.get(acc);
+      const m = s && addMesh(raizGlb.getObjectByName(s.hueso), this.geoAccesorio(nombre, geo), this.matVertexColor, nombre);
+      if (!m) return false;
+      m.matrixAutoUpdate = false;
+      m.matrix.copy(s.matriz);
+      return true;
     };
 
-    const sujetar = prepararManos(raizGlb, esCamarografo(o), !!objetoEnMano(o) || rol === "periodista");
+    // La cámara de TV la sujetan los clips de Blender; sin ellos, se fija el brazo a mano
+    const sujetar = prepararManos(raizGlb, esCamarografo(o) && !sitios.size, !!objetoEnMano(o) || rol === "periodista");
     if (sujetar) this.brazosCamara.set(raizGlb, sujetar);
 
     const retrato = modeloRostro(rol, o.nombre);
@@ -962,10 +1098,10 @@ export class GestorPersonajes {
       // Una sola llamada para la cara y todo lo que se mueve junto a la cabeza.
       const cabeza = this.geoAccesorio(claveCara, () => {
         const partes = [rostro(o, llevaGorra)];
-        if (llevaGorra) partes.push(rol === "fotografo" ? geoGorra("#1d222b", "#d8ef4c") : geoGorra(pal.equipo, pal.equipo2));
-        if (rol === "ingeniero" || rol === "mecanico") partes.push(geoAuriculares(pal.equipo));
-        if (tipoGafas === "sol") partes.push(geoGafas());
-        if (tipoGafas === "vista") partes.push(geoGafasVista());
+        if (llevaGorra) partes.push(sinBoca(rol === "fotografo" ? geoGorra("#1d222b", "#d8ef4c") : geoGorra(pal.equipo, pal.equipo2)));
+        if (rol === "ingeniero" || rol === "mecanico") partes.push(sinBoca(geoAuriculares(pal.equipo)));
+        if (tipoGafas === "sol") partes.push(sinBoca(geoGafas()));
+        if (tipoGafas === "vista") partes.push(sinBoca(geoGafasVista()));
         if (partes.length === 1) return partes[0];
         for (const g of partes) {
           const n = g.attributes.position.count;
@@ -976,7 +1112,8 @@ export class GestorPersonajes {
         partes.forEach(g => g.dispose());
         return unida;
       });
-      addMesh(head, cabeza, this.matCara, "rostro");
+      const cara = addMesh(head, cabeza, this.matCara, "rostro");
+      if (cara) this.caras.set(raizGlb, cara);
     }
 
     // Acreditación y cinta según oficio
@@ -987,19 +1124,23 @@ export class GestorPersonajes {
     }
 
     // Cámara réflex para fotógrafo
-    if (rol === "fotografo") {
+    if (rol === "fotografo" && !enMano("camara_foto", geoCamaraFoto, "acc_camara_foto")) {
       addMesh(chest, this.geoAccesorio("camara", () => geoCamara()), this.matVertexColor, "acc_camara");
     }
 
     // Periodista: la mitad lleva micrófono y la otra mitad, cámara de TV al hombro
     if (rol === "periodista") {
       if (esCamarografo(o)) addMesh(chest, this.geoAccesorio("camara_tv", () => geoCamaraTv()), this.matVertexColor, "acc_camara_tv");
-      else addMesh(handR, this.geoAccesorio("micro", () => geoMicrofono()), this.matVertexColor, "acc_micro");
+      else if (!enMano("micro", () => geoMicroMano(["#e3261c", "#1f6fd1", "#f2b705", "#13a36b"][(o.semilla ?? 0) % 4]), `acc_micro_${(o.semilla ?? 0) % 4}`)) {
+        addMesh(handR, this.geoAccesorio("micro", () => geoMicrofono()), this.matVertexColor, "acc_micro");
+      }
     }
 
     // P4: móvil, café, tableta o carpeta en la mano según el rol
     const obj = objetoEnMano(o);
-    if (obj) addMesh(handR, this.geoAccesorio(`mano|${obj}`, () => geoObjetoMano(obj)), this.matVertexColor, `acc_${obj}`);
+    if (obj && !(obj === "movil" && enMano("movil", geoMovilMano, "acc_movil"))) {
+      addMesh(handR, this.geoAccesorio(`mano|${obj}`, () => geoObjetoMano(obj)), this.matVertexColor, `acc_${obj}`);
+    }
   }
 
   /** Construye el modelo 3D (Quaternius CC0 si ya cargó, o respaldo procedural) y sus acciones. */
@@ -1107,6 +1248,8 @@ export class GestorPersonajes {
     p.mixer = mixer;
     p.acciones = acciones;
     p.usaGlb = usaGlb;
+    p.clip = undefined;
+    this.recolgarParaguas(p);
     const animObjetivo = p.fijo ? p.animDestino : p.estado;
     const accion = p.acciones[animObjetivo] ?? p.acciones.parado;
     if (accion) {
@@ -1332,23 +1475,27 @@ export class GestorPersonajes {
   /** Cambia la animación activa de un personaje concreto (con transición suave crossFadeTo). */
   reproducirAnimacion(p: PersonajeInstancia, anim: AnimacionPersonaje, escalaTiempo = 1) {
     if (!p.acciones[anim]) anim = "parado";
-    const next = p.acciones[anim];
+    // Variante con gestos: paraguas, cámaras, micro, brazos cruzados, gesticular al hablar…
+    const real = p.usaGlb ? varianteClip(anim, this.contextoGesto(p), (c) => !!p.acciones[c]) as AnimacionPersonaje | ClipGesto : anim;
+    const next = p.acciones[real] ?? p.acciones[anim];
     if (!next) return;
-    if (p.estado === anim && next.isRunning()) {
+    if ((p.clip ?? p.estado) === real && next.isRunning()) {
       // P1: el paso de la animación sigue a la velocidad real (sin patinar al acelerar o frenar)
       if (Math.abs(next.getEffectiveTimeScale() - escalaTiempo) > 0.02) next.setEffectiveTimeScale(escalaTiempo);
+      p.estado = anim;
       return;
     }
-    const prev = p.acciones[p.estado];
+    const prev = p.acciones[p.clip ?? p.estado];
     next.reset().setEffectiveTimeScale(escalaTiempo).setEffectiveWeight(1).play();
     if (prev && prev !== next) {
       const paso = (a: string) => a === "andar" || a === "andar_formal" || a === "trotar";
       // Mantener el pie de apoyo cuando la marcha pasa a trote.
       if (paso(p.estado) && paso(anim)) next.time = prev.time / prev.getClip().duration * next.getClip().duration;
       if (reducedMotion()) prev.stop();
-      else prev.crossFadeTo(next, paso(anim) ? .14 : .28, false);
+      else prev.crossFadeTo(next, paso(anim) && paso(p.estado) ? .14 : .32, false);
     }
     p.estado = anim;
+    p.clip = real;
   }
 
   /** Se conserva el esqueleto, la fase de marcha y la postura de cada personaje. */
@@ -1383,8 +1530,23 @@ export class GestorPersonajes {
   }
 
   private actualizarParaguas(p: PersonajeInstancia, activo: boolean) {
+    // El cámara de TV lleva las dos manos en la cámara (y la funda de lluvia): sin paraguas
+    if (p.rol === "periodista" && esCamarografo(p.opciones)) activo = false;
     p.llevaParaguas = activo;
-    if (activo && !p.paraguas) {
+    const sitio = p.usaGlb ? this.recursos?.ropa[p.opciones.genero === "mujer" ? "mujer" : "hombre"].accesorios.get("paraguas") : undefined;
+    const mano = sitio && p.modelo.getObjectByName(sitio.hueso);
+    if (activo && !p.paraguas && mano) {
+      // Con los gestos de Blender: paraguas de golf del equipo en el puño izquierdo (clips paraguas_*)
+      const c1 = p.opciones.color || "#22304a";
+      const c2 = p.opciones.color2 && p.opciones.color2.toLowerCase() !== c1.toLowerCase() ? p.opciones.color2 : "#f2f2f0";
+      const m = new THREE.Mesh(this.geoAccesorio(`paraguas_mano|${c1}|${c2}`, () => geoParaguasMano(c1, c2)), this.matParaguas);
+      m.name = "acc_paraguas";
+      m.castShadow = this.sombras;
+      m.matrixAutoUpdate = false;
+      m.matrix.copy(sitio.matriz);
+      mano.add(m);
+      p.paraguas = m;
+    } else if (activo && !p.paraguas) {
       const col = p.opciones.color || "#22304a";
       const geo = this.geoAccesorio(`paraguas|${col}`, () => geoParaguas(col));
       const m = new THREE.Mesh(geo, this.matVertexColor);
@@ -1394,6 +1556,30 @@ export class GestorPersonajes {
       p.paraguas = m;
     }
     if (p.paraguas) p.paraguas.visible = activo;
+  }
+
+  /** El paraguas cuelga de la mano del modelo: al cambiar de modelo se vuelve a poner en el nuevo. */
+  private recolgarParaguas(p: PersonajeInstancia) {
+    if (!p.paraguas) return;
+    p.paraguas.removeFromParent();
+    p.paraguas = undefined;
+    if (p.llevaParaguas) this.actualizarParaguas(p, true);
+  }
+
+  /** Lo que la persona lleva o hace para elegir el clip (gestos.ts). */
+  private contextoGesto(p: PersonajeInstancia) {
+    const o = p.opciones;
+    const periodista = p.rol === "periodista";
+    return {
+      rol: p.rol,
+      semilla: (o.semilla ?? p.id) + p.id * 7,
+      tiempo: this.tiempo,
+      paraguas: p.llevaParaguas && !!p.paraguas?.parent,
+      micro: periodista && !esCamarografo(o),
+      camarografo: periodista && esCamarografo(o),
+      objeto: objetoEnMano(o),
+      charlando: !!p.charlando,
+    };
   }
 
   /** Asigna el planificador de rutinas del momento del fin de semana (Bloque 6). */
@@ -1728,6 +1914,27 @@ export class GestorPersonajes {
     return p ? { x: p.pos.x, z: p.pos.z } : null;
   }
 
+  /**
+   * Si esta persona está diciendo algo ahora mismo: en un encuentro, mientras dura su frase; con el micro,
+   * cuando lo tiene en la boca (al principio del clip micro_entrevista); en un corrillo, a turnos.
+   */
+  private hablaAhora(p: PersonajeInstancia): boolean {
+    if (p.esJugador) return false;
+    if (p.charlando) return this.tiempo < (p.hablaHasta ?? 0);
+    if (p.clip === "micro_entrevista") {
+      const a = p.acciones.micro_entrevista;
+      return !!a && a.time % a.getClip().duration < 1.3;
+    }
+    if (p.estado === "hablar" || p.estado === "sentado_hablar") return Math.sin(this.tiempo * 0.37 + p.id * 1.7) > -0.15;
+    return false;
+  }
+
+  /** El NPC de un encuentro dice `texto` (la boca se mueve lo que tarda en decirlo, ~14 letras por segundo). */
+  decirEncuentro(encId: string, texto: string) {
+    const p = this.todos.find((x) => x.encuentroId === encId);
+    if (p) p.hablaHasta = this.tiempo + Math.min(9, Math.max(1.4, texto.length / 14));
+  }
+
   /** Gira el NPC de un encuentro hacia el avatar y activa la animación de hablar. */
   iniciarCharlaEncuentro(encId: string) {
     const p = this.todos.find((x) => x.encuentroId === encId);
@@ -1735,6 +1942,7 @@ export class GestorPersonajes {
     p.camino = [];
     p.espera = 12;
     p.charlando = true;
+    p.hablaHasta = this.tiempo + 2.5;
     p.yaw = Math.atan2(this.avatar.pos.x - p.pos.x, this.avatar.pos.z - p.pos.z);
     this.reproducirAnimacion(p, "hablar", 1);
   }
@@ -1783,6 +1991,8 @@ export class GestorPersonajes {
     p.mixer = mixer;
     p.acciones = acciones;
     p.usaGlb = usaGlb;
+    p.clip = undefined;
+    this.recolgarParaguas(p);
     const accion = p.acciones[p.fijo ? p.animDestino : p.estado] ?? p.acciones.parado;
     if (accion) {
       p.estado = p.fijo ? p.animDestino : p.estado;
@@ -2068,12 +2278,19 @@ export class GestorPersonajes {
 
       this.tmpPos.set(p.pos.x, 0.95, p.pos.z);
       const dCam = camPos.distanceTo(this.tmpPos);
+      // Boca: sílabas mientras habla (de cerca; de lejos no se ve y se queda cerrada)
+      const habla = !sinMovimiento && dCam < 22 && this.hablaAhora(p);
+      const abre = habla ? aperturaBoca(this.tiempo, (p.opciones.semilla ?? p.id) + p.id) : 0;
+      p.boca = (p.boca ?? 0) + (abre - (p.boca ?? 0)) * Math.min(1, step * 24);
+      if (p.boca < 0.003) p.boca = 0;
+      const cara = this.caras.get(p.modelo);
+      if (cara?.morphTargetInfluences) cara.morphTargetInfluences[0] = p.boca;
       const retrato = this.retratos.get(p.modelo);
       if (retrato) {
         retrato.cerca = cercaDelRostro(dCam, retrato.cerca);
         retrato.distancia = retrato.cerca ? dCam : Infinity;
         this.rostrosVisibles.push(retrato);
-        animarRetrato(retrato.malla, this.relojCara.value, p.charlando || p.estado === "hablar");
+        animarRetrato(retrato.malla, this.relojCara.value, habla ? p.boca : p.charlando || p.estado === "hablar");
       }
       if (this.sombras && !p.esJugador) {
         this.actualizarSombraPersonaje(p, modoMuestra || dCam <= 35);

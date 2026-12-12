@@ -64,7 +64,7 @@ test("los 22 retratos tienen silueta propia, parpadean y conservan el presupuest
     assert.deepEqual(posiciones, rostro({ ...opciones, color: "#abcdef" }, true).attributes.position.array);
     for (const a of ["position", "normal", "color"]) assert.ok(g.attributes[a].array.every(Number.isFinite), nombre);
     assert.ok(g.attributes.parpado.array.some((p: number) => p > 0), nombre);
-    assert.ok(g.index.count / 3 <= 2200, nombre + " " + g.index.count / 3);
+    assert.ok(g.index.count / 3 <= 2300, nombre + " " + g.index.count / 3);
   }
   assert.equal(siluetas.size, TODOS.length);
   assert.equal(retratoPiloto("Cantera"), undefined);

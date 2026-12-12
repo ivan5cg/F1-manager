@@ -87,10 +87,36 @@ export function rostro(o: OpcionesPersonaje, gorra: boolean) {
       true,
     );
   }
+  // Morph de la boca: desplazamientos por vértice (relativos), uno por coordenada.
+  const delta: number[] = [];
+  const mover = (i: number, dx: number, dy: number, dz: number) => {
+    delta[i * 3] = dx;
+    delta[i * 3 + 1] = dy;
+    delta[i * 3 + 2] = dz;
+  };
+  const LABIO_SUP = (i: number) => mover(i, 0, 0.0011, 0);
+  const LABIO_INF = (i: number) => mover(i, 0, -0.0092, -0.001);
+  const MENTON = (i: number) => mover(i, 0, -0.007, -0.0007);
+  /**
+   * Interior oscuro y dientes de arriba detrás de los labios. Cerrada, el interior es una raya que tapan
+   * los labios; al abrir crece hacia abajo y deja ver la fila de dientes bajo el labio superior.
+   */
+  function interiorBoca(ancho: number, zLabio: number) {
+    const cy = 0.0405;
+    let desde = marca();
+    ovalo(0, cy, zLabio - 0.0035, ancho, 0.0004, 0.002, new T.Color(0x3b1416), 0, 6);
+    tramos.push({ desde, hasta: marca(), mover: (i) => mover(i, 0, (pos[i * 3 + 1] - cy) * 13 - 0.0047, 0) });
+    desde = marca();
+    ovalo(0, 0.0418, zLabio - 0.0024, ancho * 0.8, 0.0011, 0.0014, new T.Color(0xe9e3d8), 0, 6);
+    tramos.push({ desde, hasta: marca(), mover: (i) => mover(i, 0, -0.0005, 0) });
+  }
   // El relieve de pómulos, cuencas y mentón cambia con cada identidad.
   const pomulo = r ? 0.006 : 0.003 + ((seed >>> 16) % 6) * 0.0015;
   const menton = r ? r.menton * 0.00045 : 0.004 + ((seed >>> 21) % 5) * 0.002;
   const ojos: number[][] = [];
+  // Tramos de vértices que se mueven al abrir la boca (morph «boca»).
+  const tramos: { desde: number; hasta: number; mover: (i: number) => void }[] = [];
+  const marca = () => pos.length / 3;
   const perfil = [
     [r ? -r.menton / 1000 : -0.016, 0, 0, 0.067],
     [-0.008, 0.044 * mandibula ** (r ? 2 : 1), 0.054, 0.054],
@@ -105,6 +131,7 @@ export function rostro(o: OpcionesPersonaje, gorra: boolean) {
     [0.251, 0.032, 0.038, -0.01],
     [0.255, 0, 0, -0.01],
   ];
+  const baseCara = marca();
   banda(perfil.length, 20, (j, a) => {
     const [y, w, d, z] = perfil[j],
       f = Math.cos(a);
@@ -161,6 +188,7 @@ export function rostro(o: OpcionesPersonaje, gorra: boolean) {
       ovalo(x + lado * .019, .13 + .014 * r.arco, .102, .013, .003, .007, ceja, -lado * .32);
       const labioSuperior = pos.length;
       ovalo(lado * boca * .46, .043, .119, boca * .57, .0036, .005, labio);
+      tramos.push({ desde: labioSuperior / 3, hasta: marca(), mover: LABIO_SUP });
       for (let i = labioSuperior; i < pos.length; i += 3) {
         const curva = (pos[i] / boca) ** 2;
         pos[i + 1] += curva * r.sonrisa / 1000;
@@ -168,15 +196,22 @@ export function rostro(o: OpcionesPersonaje, gorra: boolean) {
       }
       const bigote = r.vello === "bigote";
       if (bigote || r.vello === "barba" || r.vello === "perilla") {
+        const desde = marca();
         ovalo(lado * .015, .054, .119, bigote ? .022 : .018, bigote ? .009 : .005, .006, pelo, -lado * .22);
         if (bigote) ovalo(lado * .031, .045, .111, .007, .013, .007, pelo, lado * .32, 5);
+        tramos.push({ desde, hasta: marca(), mover: LABIO_SUP });
       }
       if (r.peinado === "trenzas") {
         ovalo(lado * .092, .064, .008, .004, .006, .004, new T.Color(0xffdb82));
       }
     }
+    let desde = marca();
     ovalo(0, .038, .118, boca * .72, r.vello === "perilla" ? .005 : .003, .004, labio.clone().lerp(piel, .42));
+    tramos.push({ desde, hasta: marca(), mover: LABIO_INF });
+    desde = marca();
     if (r.vello === "perilla") ovalo(0, .014, .119, .021, .016, .006, pelo);
+    tramos.push({ desde, hasta: marca(), mover: MENTON });
+    interiorBoca(boca * .75, .119);
   } else {
     const iris = new T.Color([0x30251e, 0x384636, 0x322722, 0x24384a][(seed >>> 7) % 4]);
     const nariz = 0.011 + ((seed >>> 12) % 5) * 0.0014;
@@ -199,10 +234,15 @@ export function rostro(o: OpcionesPersonaje, gorra: boolean) {
     const sonrisa = 0.045 + menton * 8;
     const frenteBoca = 0.118 + menton * 0.41;
     for (const lado of [-1, 1]) {
+      const desde = marca();
       ovalo(lado * 0.012, 0.044, frenteBoca, 0.014, 0.0038, 0.005, labio, lado * sonrisa);
       if (barba) ovalo(lado * 0.014, 0.054, 0.118, 0.018, 0.005, 0.006, pelo, -lado * 0.25, 6);
+      tramos.push({ desde, hasta: marca(), mover: LABIO_SUP });
     }
+    const desde = marca();
     ovalo(0, 0.038, frenteBoca, 0.019, 0.003, 0.003, labio.clone().lerp(piel, 0.47), 0, 6);
+    tramos.push({ desde, hasta: marca(), mover: LABIO_INF });
+    interiorBoca(0.017, frenteBoca);
   }
   if (r && !gorra && r.peinado !== "calvo" && o.pelo !== "ninguno") {
     // Seguir el perfil real del cráneo desde la línea del pelo hasta la coronilla.
@@ -330,8 +370,27 @@ export function rostro(o: OpcionesPersonaje, gorra: boolean) {
   const parpado = new Uint8Array(pos.length / 3);
   for (const [a, b] of ojos) parpado.fill(1 + (seed % 254), a, b);
   g.setAttribute("parpado", new T.BufferAttribute(parpado, 1, true));
+  // La mandíbula baja con la boca: mentón y barbilla de frente (filas 0-2 del perfil).
+  for (let j = 0; j < 3; j++)
+    for (let i = 0; i < 20; i++) {
+      const f = Math.cos((2 * Math.PI * i) / 20);
+      const frente = T.MathUtils.smoothstep(f, 0.15, 0.85) * (j < 2 ? 1 : 0.75);
+      mover(baseCara + j * 20 + i, 0, -0.007 * frente, -0.0007 * frente);
+    }
+  for (const t of tramos) for (let i = t.desde; i < t.hasta; i++) t.mover(i);
+  const boca = new Float32Array(pos.length);
+  for (let i = 0; i < delta.length; i++) boca[i] = delta[i] ?? 0;
+  g.morphTargetsRelative = true;
+  g.morphAttributes.position = [new T.Float32BufferAttribute(boca, 3)];
   g.setIndex(idx);
   g.computeVertexNormals();
+  return g;
+}
+
+/** Morph de boca vacío para las piezas que se funden con la cara (gorra, cascos, gafas). */
+export function sinBoca(g: T.BufferGeometry) {
+  g.morphTargetsRelative = true;
+  g.morphAttributes.position = [new T.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 3), 3)];
   return g;
 }
 

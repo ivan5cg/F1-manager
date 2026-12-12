@@ -1,6 +1,7 @@
 // @ts-nocheck (Three.js sin declaraciones en este proyecto)
 import * as T from "three";
 import { seccion } from "./primerosPlanos3d";
+import { bajaMandibula } from "./gestos";
 import { retratoDe } from "./retratos";
 
 type PuntoUV = [x: number, y: number];
@@ -49,7 +50,7 @@ export function cabezaPaddock(ficha: FichaCabeza, cerca: boolean) {
   const [linea, volumen, entradas, nuca, direccion] = corte;
   const oscuro = new T.Color("#2b2b2c");
   const pos: number[] = [], uv: number[] = [], lateral: number[] = [], color: number[] = [];
-  const indices: number[] = [], parpadeo: number[] = [], gesto: number[] = [];
+  const indices: number[] = [], parpadeo: number[] = [], gesto: number[] = [], boca: number[] = [];
   const costuras: [number, number][] = [];
   const ojoY = 111, narizY = 77, labioY = 49;
   const ojoX = cara.ojos - 2;
@@ -72,6 +73,7 @@ export function cabezaPaddock(ficha: FichaCabeza, cerca: boolean) {
     color.push(luz * (tinte?.r ?? 1), luz * (tinte?.g ?? 1), luz * (tinte?.b ?? 1));
     parpadeo.push(0, cierre * .001, 0);
     gesto.push(Math.sign(x) * sonrisa * .0004, sonrisa * .001, -sonrisa * .00045);
+    boca.push(...bajaMandibula(x, y, z, labioY));
   }
 
   function superficie(columnas: number, filas: number, crear, periodica = true) {
@@ -268,7 +270,7 @@ export function cabezaPaddock(ficha: FichaCabeza, cerca: boolean) {
   g.setAttribute("lateral", atributo(lateral, 2));
   g.setAttribute("color", atributo(color));
   g.morphTargetsRelative = true;
-  g.morphAttributes.position = [atributo(parpadeo), atributo(gesto)];
+  g.morphAttributes.position = [atributo(parpadeo), atributo(gesto), atributo(boca)];
   g.setIndex(indices);
   g.computeVertexNormals();
   const normales = g.getAttribute("normal");

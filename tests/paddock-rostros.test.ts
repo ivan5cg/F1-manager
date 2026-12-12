@@ -104,7 +104,7 @@ test("las 78 mallas tienen anatomía y UV propias, dos expresiones y una llamada
         assert.ok(indices.every((i: number) => Number.isInteger(i) && i >= 0 && i < position.count), etiqueta);
         assert.ok(uv.array.every((valor: number) => valor >= 0 && valor <= 1), etiqueta);
         assert.ok(geometria.morphTargetsRelative, etiqueta);
-        assert.equal(morfos.length, 2, etiqueta);
+        assert.equal(morfos.length, 3, etiqueta);
         for (const atributo of [...Object.values(geometria.attributes), ...morfos]) {
           assert.equal(atributo.count, position.count, etiqueta);
           assert.ok(atributo.array.every(Number.isFinite), etiqueta);

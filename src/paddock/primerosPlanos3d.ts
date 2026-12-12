@@ -1,5 +1,6 @@
 // @ts-nocheck (Three.js sin declaraciones en este proyecto)
 import * as T from "three";
+import { bajaMandibula } from "./gestos";
 
 // Milímetros en el espacio del hueso Head. Cada sección indica altura,
 // semiancho, frente, nuca y semiancho útil del retrato en píxeles.
@@ -30,7 +31,7 @@ export function cabezaPiloto(id: Retrato, cerca = true) {
   const eje = fernando ? 645 : 635;
   const lateralUV: number[] = [];
   const pos: number[] = [], uv: number[] = [], color: number[] = [], indices: number[] = [];
-  const parpado: number[] = [], gesto: number[] = [];
+  const parpado: number[] = [], gesto: number[] = [], boca: number[] = [];
   function punto(x, y, z, u, v, luz = 1, cierre = 0, sonrisa = 0, mezcla = 0, vello = 0) {
     lateralUV.push(mezcla, vello);
     pos.push(x / 1000, y / 1000, z / 1000);
@@ -38,6 +39,7 @@ export function cabezaPiloto(id: Retrato, cerca = true) {
     color.push(luz, luz, luz);
     parpado.push(0, cierre / 1000, 0);
     gesto.push(Math.sign(x) * sonrisa * .0004, sonrisa * .001, -sonrisa * .00045);
+    boca.push(...bajaMandibula(x, y, z, 49));
   }
   function superficie(n, m, crear) {
     const base = pos.length / 3;
@@ -192,17 +194,23 @@ export function cabezaPiloto(id: Retrato, cerca = true) {
   g.setAttribute("uv", atributo(uv, 2));
   g.setAttribute("color", atributo(color));
   g.morphTargetsRelative = true;
-  g.morphAttributes.position = [atributo(parpado), atributo(gesto)];
+  g.morphAttributes.position = [atributo(parpado), atributo(gesto), atributo(boca)];
   g.setIndex(indices);
   g.computeVertexNormals();
   return g;
 }
 
-export function animarRetrato(malla: T.Mesh, tiempo: number, habla: boolean) {
+/**
+ * Parpadeo, gesto de las comisuras y boca. `habla` puede ser la apertura de la boca (0-1) de quien está
+ * hablando en este instante; `true` mantiene el gesto de conversación con la boca cerrada.
+ */
+export function animarRetrato(malla: T.Mesh, tiempo: number, habla: boolean | number) {
   const pesos = malla.morphTargetInfluences;
   const fase = tiempo % 4.13;
   pesos[0] = 1 - suave(Math.abs(fase - 2.73), .015, .096);
-  pesos[1] = habla ? .65 + .25 * Math.sin(tiempo * 4) : .15;
+  const charla = habla !== false;
+  pesos[1] = charla ? .65 + .25 * Math.sin(tiempo * 4) : .15;
+  if (pesos.length > 2) pesos[2] = typeof habla === "number" ? habla : 0;
 }
 
 // Relleno difuso para mantener legibles los ojos a contraluz.
