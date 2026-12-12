@@ -14,7 +14,8 @@ Lo que queda por hacer se lleva en `PENDIENTES.md`. Aquí van el diseño de cada
 | 4 · Extensión al calendario | ✅ Hecho (12-12-2026): duelo encendido y 31 circuitos recalibrados |
 | 5 · Boxes y dobles paradas | ✅ Hecho (12-12-2026) |
 | 6 · Energía en ataque y defensa | ✅ Hecho (12-12-2026) |
-| 7 a 9 · Decisiones desde el muro | Pendientes, independientes entre sí |
+| 7 · Asfalto entre sesiones | ✅ Hecho (12-12-2026) |
+| 8 y 9 · Decisiones desde el muro | Pendientes, independientes entre sí |
 
 Referencias de medida: Silverstone 42 (fin de semana normal), Miami 42 (sprint) y Mónaco 45 (en seco, con clasificación simulada). Junto a cada medición, anotar formato, opciones y semilla.
 
@@ -185,6 +186,20 @@ Cómo hacerlo: revisar juntos `msTime()`, el reparto de energía del constructor
 Guardar al cerrar cada sesión el agua por minisector, dentro y fuera de la trazada, la goma y la hora. Hacer evolucionar solo el tiempo que pasa entre sesiones. Comparar dos FP3 con el mismo chaparrón, una con tráfico y otra interrumpida, y comprobar la huella al empezar la clasificación y que guardar y cargar da lo mismo.
 
 Cómo hacerlo: `Weekend.finish()` guarda el cierre; `Weekend.conditions()` parte de él y avanza con `stepWeather()`, `evaporation()` y `waterStep()` hasta la siguiente salida. Consultar la previsión dos veces debe dar el mismo estado. Un fin de semana antiguo sin cierre guardado usa el cálculo de antes.
+
+**Hecho (12-12-2026).**
+
+- **Antes**: cada sesión recalculaba el agua desde las 9:00 con el tiempo del día, sin lo que habían secado los coches. Arrancaba con la misma agua dentro y fuera de la trazada. La goma sí se arrastraba (`st.rubber`), pero con la lluvia de toda la mañana descontada en cada sesión.
+- **Cierre** (`WeekendState.cierre`, lo guarda `Weekend.finish()`): sesión, día, hora, agua por minisector en la trazada y fuera de ella, y goma.
+- **La siguiente** (`Weekend.conditions()`): si es del mismo día y empieza después del cierre, el tiempo se rehace desde las 9:00 como siempre (sin azar). Al llegar a la hora del cierre, el agua y la goma pasan a ser las del cierre y evolucionan con `stepWeather()`, `evaporation()` y `waterStep()`, dentro y fuera de la trazada, hasta la salida. La goma solo pierde lo que lave la lluvia desde entonces. La sesión recibe también el agua de fuera de la trazada (`waterOff`). Otro día, o un fin de semana guardado antes de esto (sin cierre), usa el cálculo de antes. La portada del fin de semana (`hubs.ts`) enseña las mismas condiciones.
+- **Banco** (`tests/asfalto.test.ts`, Silverstone 42 en seco; una FP3 que empieza con 1,4 mm, como si acabara de pasar un chaparrón):
+
+| FP3 | Al cerrar: trazada / fuera / goma | +5 min | +20 min | +60 min | Clasificación (16:00) |
+|---|---|---:|---:|---:|---:|
+| Con tráfico (60 min, cierra a las 13:30) | 0 / 0 / 0,30 | 0 | 0 | 0 | 0 |
+| Interrumpida (8 min, cierra a las 12:38) | 0,57 / 0,60 mm / 0,13 | 0,35 mm | 0,11 mm | 0 | 0 |
+
+  En seco, la huella del agua se va en menos de una hora: a la clasificación, tres horas después, no queda. Lo que sí llega es la goma: la clasificación empieza con 0,30 tras la FP3 con tráfico y con 0,13 tras la interrumpida. Con lluvia que siga entre sesiones, o con sesiones más seguidas (FP1 y FP2, o SQ en un fin de semana sprint), la trazada que abrieron los coches sigue ahí al empezar. Consultar las condiciones dos veces, o tras guardar y cargar el fin de semana, da lo mismo.
 
 ### 8. Dirección de carrera
 
