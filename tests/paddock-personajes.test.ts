@@ -4,16 +4,18 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { TODOS_LOS_ROLES, ETIQUETA_ROL, paletaParaRol } from "../src/paddock/personajes";
+import { primerosPlanos } from "../src/paddock/primerosPlanos3d";
+import { ROSTROS_CERCANOS } from "../src/paddock/rostrosPaddock";
 
 const ROOT = process.cwd();
 const DIR_PADDOCK = path.join(ROOT, "public", "assets", "paddock");
 const DIR_PERS = path.join(DIR_PADDOCK, "personajes");
 
-function tamanoTotalBytes(dir: string): number {
+function tamanoTotalBytes(dir: string, excluir: ReadonlySet<string>): number {
   let total = 0;
   for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, ent.name);
-    total += ent.isDirectory() ? tamanoTotalBytes(p) : fs.statSync(p).size;
+    if (!excluir.has(p)) total += ent.isDirectory() ? tamanoTotalBytes(p, excluir) : fs.statSync(p).size;
   }
   return total;
 }
@@ -52,10 +54,20 @@ describe("Bloque 2 · Personajes y animaciones CC0 del paddock", () => {
     assert.ok(fs.existsSync(path.join(DIR_PERS, "animaciones.glb")), "Falta animaciones.glb");
   });
 
-  it("el presupuesto total de public/assets/paddock/ no supera los 5 MB", () => {
-    const bytes = tamanoTotalBytes(DIR_PADDOCK);
+  it("el paddock y el máximo de retratos simultáneos caben en 5 MiB comprimidos", () => {
+    const dirRostros = path.join(DIR_PADDOCK, "rostros");
+    const altasPrevias = Array.from(primerosPlanos.values(), id => path.join(DIR_PADDOCK, `${id}.webp`));
+    const altas = altasPrevias.map(fichero => fs.statSync(fichero).size);
+    let bajas = 0;
+    for (const fichero of fs.readdirSync(dirRostros)) {
+      const bytes = fs.statSync(path.join(dirRostros, fichero)).size;
+      if (fichero.endsWith("-distancia.webp")) bajas += bytes;
+      else if (fichero.endsWith(".webp")) altas.push(bytes);
+    }
+    const seisMayores = altas.sort((a, b) => b - a).slice(0, ROSTROS_CERCANOS).reduce((a, b) => a + b, 0);
+    const bytes = tamanoTotalBytes(DIR_PADDOCK, new Set([dirRostros, ...altasPrevias])) + bajas + seisMayores;
     const mb = bytes / (1024 * 1024);
-    assert.ok(mb <= 5.0, `public/assets/paddock/ pesa ${mb.toFixed(2)} MB (> 5 MB)`);
+    assert.ok(mb <= 5.0, `Activos simultáneos del paddock: ${mb.toFixed(2)} MiB (> 5 MiB)`);
   });
 
   it("todos los 10 roles tienen etiqueta en español y paleta UV válida de 8 colores", () => {

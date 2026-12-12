@@ -11,7 +11,7 @@ const secciones = [
   [139, 75, 100, -104, 418], [162, 74, 96, -99, 411], [180, 69, 86, -90, 384],
   [196, 57, 68, -76, 321], [207, 39, 45, -54, 215], [214, 18, 19, -31, 100], [216, 0, -6, -6, 0],
 ];
-function seccion(y: number) {
+export function seccion(y: number) {
   let i = 1;
   while (i < secciones.length - 1 && y > secciones[i][0]) i++;
   const a = secciones[i - 1], b = secciones[i];
