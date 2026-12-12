@@ -1,6 +1,6 @@
 // @ts-nocheck (Three.js sin declaraciones en este proyecto)
 import * as T from "three";
-import { retratoPiloto } from "./retratos";
+import { retratoDe } from "./retratos";
 import type { OpcionesPersonaje } from "./personajes";
 
 // Perfiles estables. El ancho de hombros, cintura y caderas cambia por zonas
@@ -44,7 +44,7 @@ export function rostro(o: OpcionesPersonaje, gorra: boolean) {
     mujer = o.genero === "mujer";
   const piel = new T.Color(o.piel ?? "#cf9a76"),
     pelo = new T.Color(o.peloColor ?? "#362419");
-  const r = o.rol === "piloto" && !mujer ? retratoPiloto(o.nombre) : undefined;
+  const r = mujer ? undefined : retratoDe(o.rol, o.nombre);
   const barba = !mujer && o.barba,
     largo = o.pelo === "largo";
   const mandibula = r?.mandibula ?? ((mujer ? 0.78 : 0.86) + (seed % 6) * 0.039);
@@ -204,7 +204,46 @@ export function rostro(o: OpcionesPersonaje, gorra: boolean) {
     }
     ovalo(0, 0.038, frenteBoca, 0.019, 0.003, 0.003, labio.clone().lerp(piel, 0.47), 0, 6);
   }
-  if (o.pelo !== "ninguno") {
+  if (r && !gorra && r.peinado !== "calvo" && o.pelo !== "ninguno") {
+    // Seguir el perfil real del cráneo desde la línea del pelo hasta la coronilla.
+    const entradas = r.peinado === "entradas";
+    const melena = r.peinado === "plata" || r.peinado === "melena";
+    const raya = r.peinado === "raya";
+    banda(8, 24, (j, a) => {
+      const f = Math.cos(a), s = Math.sin(a), t = j / 7;
+      const frente = Math.max(0, f);
+      const linea = .09 + .104 * f + (entradas ? .046 : 0) * frente
+        + .019 * Math.sin(2 * a) ** 2 * frente + (raya ? .013 * s * frente : 0);
+      const y = T.MathUtils.lerp(Math.max(.02, linea), .255, t);
+      let k = 2;
+      while (k < perfil.length - 2 && perfil[k + 1][0] < y) k++;
+      const u = (y - perfil[k][0]) / (perfil[k + 1][0] - perfil[k][0]);
+      const radio = (i: number) => T.MathUtils.lerp(perfil[k][i], perfil[k + 1][i], u);
+      const onda = Math.sin(9 * a + t * 3);
+      const volumen = (entradas ? .004 : melena ? .022 : .012) * (1 + .18 * onda);
+      const borde = volumen * (1 - t ** 5);
+      const tono = pelo.clone().multiplyScalar(.76 + .31 * t + .13 * onda);
+      if (r.peinado === "canas" || entradas || r.peinado === "melena")
+        tono.lerp(new T.Color(0xc3bdb7), .54 * Math.abs(s) * (1 - t));
+      punto((radio(1) * ancho + borde) * s + (raya ? -.016 * t : 0),
+        y + t * (entradas ? .003 : melena ? .021 : .012),
+        radio(3) + (radio(2) + borde) * f, tono);
+    }, false);
+    if (melena || raya) {
+      for (let i = 0; i < 6; i++) {
+        const a = i * Math.PI / 3;
+        const tono = pelo.clone().multiplyScalar(.81 + .08 * (i % 3));
+        if (melena) {
+          const lado = i < 3 ? -1 : 1;
+          ovalo(lado * (.101 - .014 * (i % 3)), .126 - .021 * (i % 3), -.048 * (i % 3),
+            .028, .068, .043, tono, lado * .24);
+        } else {
+          ovalo(.054 - .022 * i, .223 + .01 * Math.sin(a / 2), .076,
+            .026, .026, .042, tono, -.6);
+        }
+      }
+    }
+  } else if (o.pelo !== "ninguno" && r?.peinado !== "calvo") {
     const corto = gorra || o.pelo === "rapado";
     const volumen = corto ? 0.004 : 0.013;
     banda(8, 20, (j, a) => {

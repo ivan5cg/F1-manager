@@ -28,6 +28,7 @@ import {
   jefesDeParrilla,
   type JefeResuelto,
 } from "./jefes";
+import { opcionesDePeriodista } from "./periodistas";
 import { opcionesDePiloto, pilotosDeEquipo } from "./pilotos";
 import {
   crearJoystickVirtual,
@@ -936,6 +937,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   let encuentrosActuales: Encuentro[] = opts.encuentros ?? [];
   // Pilotos y jefes con nombre: salen con su aspecto y los colores de su equipo (no con los de un figurante cualquiera)
   const aspectoDeEncuentro = (e: Encuentro): Partial<OpcionesPersonaje> | undefined => {
+    if (e.rolNpc === "periodista") return opcionesDePeriodista(e.quien);
     const eq = e.equipoId ? equipos.find((x) => x.id === e.equipoId) : undefined;
     if (!eq) return undefined;
     const c2 = eq.color2 ?? "#f4f4f4";

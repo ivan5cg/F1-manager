@@ -1,5 +1,5 @@
 {
-  "_nota": "Ajustes manuales de la ficha visual estilizada de cada jefe de equipo. Siempre estilizados (estilo muñeco low-poly) y sin parecido físico con personas reales: el objetivo es que se distingan bien entre sí en el paddock. Cualquier campo presente aquí manda sobre el valor calculado a partir del nombre.",
+  "_nota": "Ajustes de los jefes de equipo. Cada campo presente sustituye al valor calculado a partir del nombre.",
   "jefes": {
     "Toto Wolff": {
       "complexion": "alta",
@@ -15,15 +15,15 @@
       "pelo": "rapado",
       "peloColor": "#8a8e94",
       "barba": false,
-      "gafas": "vista",
+      "gafas": "ninguna",
       "ropa": "polo",
       "piel": "#f2c9a5"
     },
     "Laurent Mekies": {
       "complexion": "delgada",
-      "pelo": "corto",
-      "peloColor": "#4a382c",
-      "barba": false,
+      "pelo": "largo",
+      "peloColor": "#514c49",
+      "barba": true,
       "gafas": "vista",
       "ropa": "chaqueta",
       "piel": "#e3b28b"
@@ -31,7 +31,7 @@
     "Andrea Stella": {
       "complexion": "media",
       "pelo": "corto",
-      "peloColor": "#2c2826",
+      "peloColor": "#635951",
       "barba": true,
       "gafas": "ninguna",
       "ropa": "polo",
@@ -39,17 +39,17 @@
     },
     "Alan Permane": {
       "complexion": "media",
-      "pelo": "ninguno",
+      "pelo": "rapado",
       "peloColor": "#7f848c",
       "barba": false,
-      "gafas": "sol",
+      "gafas": "ninguna",
       "ropa": "chaleco",
       "piel": "#f6d7bd"
     },
     "Flavio Briatore": {
       "complexion": "ancha",
       "pelo": "largo",
-      "peloColor": "#b8bcc4",
+      "peloColor": "#ddd6c9",
       "barba": false,
       "gafas": "sol",
       "ropa": "camisa",
@@ -60,7 +60,7 @@
       "pelo": "corto",
       "peloColor": "#1d1a18",
       "barba": false,
-      "gafas": "vista",
+      "gafas": "ninguna",
       "ropa": "chaleco",
       "piel": "#e3b28b"
     },
@@ -87,16 +87,16 @@
       "pelo": "ninguno",
       "peloColor": "#9aa0a8",
       "barba": false,
-      "gafas": "vista",
+      "gafas": "ninguna",
       "ropa": "camisa",
       "piel": "#f6d7bd"
     },
     "Graeme Lowdon": {
       "complexion": "media",
       "pelo": "corto",
-      "peloColor": "#747982",
-      "barba": true,
-      "gafas": "sol",
+      "peloColor": "#645950",
+      "barba": false,
+      "gafas": "ninguna",
       "ropa": "chaleco",
       "piel": "#f2c9a5"
     }
