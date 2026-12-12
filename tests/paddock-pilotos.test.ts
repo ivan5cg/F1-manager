@@ -1,3 +1,6 @@
+import { retratoPiloto } from "../src/paddock/retratos";
+import { rostro } from "../src/paddock/figura3d";
+
 import test from "node:test";
 import assert from "node:assert/strict";
 import { aspectoDePiloto, opcionesDePiloto, pilotosDeEquipo } from "../src/paddock/pilotos";
@@ -48,4 +51,21 @@ test("un piloto sin ficha (cantera, mercado) sale siempre igual y es hombre", ()
 test("pilotosDeEquipo devuelve los titulares de un equipo real", () => {
   assert.deepEqual(pilotosDeEquipo("ferrari"), ["Charles Leclerc", "Lewis Hamilton"]);
   assert.deepEqual(pilotosDeEquipo("inexistente"), []);
+});
+
+test("los 22 retratos tienen silueta propia, parpadean y conservan el presupuesto de geometría", () => {
+  const siluetas = new Set<string>();
+  for (const { nombre } of TODOS) {
+    assert.ok(retratoPiloto(nombre), nombre);
+    const opciones = opcionesDePiloto(nombre, "#123456");
+    const g = rostro(opciones, true);
+    const posiciones = g.attributes.position.array;
+    siluetas.add(posiciones.slice(0, 20 * 12 * 3).join(","));
+    assert.deepEqual(posiciones, rostro({ ...opciones, color: "#abcdef" }, true).attributes.position.array);
+    for (const a of ["position", "normal", "color"]) assert.ok(g.attributes[a].array.every(Number.isFinite), nombre);
+    assert.ok(g.attributes.parpado.array.some((p: number) => p > 0), nombre);
+    assert.ok(g.index.count / 3 <= 2200, nombre + " " + g.index.count / 3);
+  }
+  assert.equal(siluetas.size, TODOS.length);
+  assert.equal(retratoPiloto("Cantera"), undefined);
 });

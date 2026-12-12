@@ -1,7 +1,7 @@
 // Ficha visual de cada piloto del paddock: reconocible por nombre (piel, pelo, barba, complexión) y siempre con el
 // mono, la gorra y los colores de SU equipo. Es pura (sin Three.js). Los pilotos que no están en
 // data/pilotos-aspecto.json (cantera, mercado, equipo propio) salen de un cálculo determinista por nombre.
-// Siempre estilizados (muñeco low-poly): no buscan parecido facial con personas reales.
+// Los rasgos de los titulares se definen en retratos.ts.
 import equiposJson from "../../data/equipos-2026.json";
 import aspectosJson from "../../data/pilotos-aspecto.json";
 import { COMPLEXIONES, hashNombre, type ComplexionJefe } from "./jefes";

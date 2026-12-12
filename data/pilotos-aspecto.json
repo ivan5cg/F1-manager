@@ -1,5 +1,5 @@
 {
-  "_nota": "Ficha visual estilizada de cada piloto (muñeco low-poly, sin parecido facial con personas reales): sexo, tono de piel, pelo, barba y complexión para que se reconozcan en el paddock. Los pilotos que no estén aquí (cantera, mercado, equipo propio) salen de un cálculo determinista por nombre.",
+  "_nota": "Ficha visual estilizada de cada piloto: sexo, tono de piel, pelo, barba y complexión para que se reconozcan en el paddock. Los pilotos que no estén aquí (cantera, mercado, equipo propio) salen de un cálculo determinista por nombre.",
   "pilotos": {
     "George Russell": {
       "complexion": "delgada",

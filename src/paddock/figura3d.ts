@@ -1,5 +1,6 @@
 // @ts-nocheck (Three.js sin declaraciones en este proyecto)
 import * as T from "three";
+import { retratoPiloto } from "./retratos";
 import type { OpcionesPersonaje } from "./personajes";
 
 // Perfiles estables. El ancho de hombros, cintura y caderas cambia por zonas
@@ -43,10 +44,11 @@ export function rostro(o: OpcionesPersonaje, gorra: boolean) {
     mujer = o.genero === "mujer";
   const piel = new T.Color(o.piel ?? "#cf9a76"),
     pelo = new T.Color(o.peloColor ?? "#362419");
+  const r = o.rol === "piloto" && !mujer ? retratoPiloto(o.nombre) : undefined;
   const barba = !mujer && o.barba,
     largo = o.pelo === "largo";
-  const mandibula = (mujer ? 0.78 : 0.86) + (seed % 6) * 0.039;
-  const ancho = 0.94 + ((seed >>> 3) % 5) * 0.03;
+  const mandibula = r?.mandibula ?? ((mujer ? 0.78 : 0.86) + (seed % 6) * 0.039);
+  const ancho = r?.ancho ?? (0.94 + ((seed >>> 3) % 5) * 0.03);
   const pos = [],
     rgb = [],
     idx = [];
@@ -67,11 +69,12 @@ export function rostro(o: OpcionesPersonaje, gorra: boolean) {
       }
   }
   function ovalo(x, y, z, w, h, d, c, rot = 0, n = 6) {
+    const filas = r ? 5 : 6;
     banda(
-      6,
+      filas,
       n,
       (j, a) => {
-        const v = (j * Math.PI) / 5 - Math.PI / 2;
+        const v = (j * Math.PI) / (filas - 1) - Math.PI / 2;
         const dx = w * Math.cos(v) * Math.sin(a),
           dy = h * Math.sin(v);
         punto(
@@ -85,14 +88,14 @@ export function rostro(o: OpcionesPersonaje, gorra: boolean) {
     );
   }
   // El relieve de pómulos, cuencas y mentón cambia con cada identidad.
-  const pomulo = 0.003 + ((seed >>> 16) % 6) * 0.0015;
-  const menton = 0.004 + ((seed >>> 21) % 5) * 0.002;
+  const pomulo = r ? 0.006 : 0.003 + ((seed >>> 16) % 6) * 0.0015;
+  const menton = r ? r.menton * 0.00045 : 0.004 + ((seed >>> 21) % 5) * 0.002;
   const ojos: number[][] = [];
   const perfil = [
-    [-0.016, 0, 0, 0.067],
-    [-0.008, 0.044 * mandibula, 0.054, 0.054],
-    [0.018, 0.076 * mandibula, 0.081, 0.033],
-    [0.061, 0.087, 0.102, 0.016],
+    [r ? -r.menton / 1000 : -0.016, 0, 0, 0.067],
+    [-0.008, 0.044 * mandibula ** (r ? 2 : 1), 0.054, 0.054],
+    [0.018, 0.076 * mandibula ** (r ? 1.45 : 1), 0.081, 0.033],
+    [0.061, r ? .087 * (1 + (mandibula - 1) * .46) : .087, 0.102, 0.016],
     [0.087, 0.096, 0.113, 0.008],
     [0.11, 0.094, 0.109, 0.005],
     [0.134, 0.096, 0.114, 0.006],
@@ -110,7 +113,13 @@ export function rostro(o: OpcionesPersonaje, gorra: boolean) {
     const centro = Math.max(0, f) ** 8;
     const fondo = j === 4 ? pomulo * mejilla : j < 3 ? menton * centro : 0;
     const tono = piel.clone();
-    if (vello) tono.lerp(pelo, j < 2 ? 0.92 : 0.72);
+    if (r) {
+      // Sombreado continuo de la mandíbula y las patillas sobre la propia piel.
+      const borde = [1, 1, f < .84 ? .94 : .38, f < .61 ? .76 : 0, f < .24 ? .5 : 0][j] ?? 0;
+      if (r.vello === "barba") tono.lerp(pelo, borde * .92);
+      if (r.vello === "sombra") tono.lerp(pelo, borde * .37);
+      if (r.vello === "perilla" && j < 3) tono.lerp(pelo, f > .82 ? .94 : .38);
+    } else if (vello) tono.lerp(pelo, j < 2 ? 0.92 : 0.72);
     if (j === 4) tono.lerp(new T.Color(0.55, 0.14, 0.08), 0.13 * mejilla);
     if (j === 5) tono.multiplyScalar(1 - 0.27 * Math.max(0, f));
     if (gorra && j >= 6) tono.multiplyScalar(0.72);
@@ -120,31 +129,81 @@ export function rostro(o: OpcionesPersonaje, gorra: boolean) {
   ovalo(0, -0.041, -0.008, 0.057, 0.091, 0.061, piel);
   const ceja = pelo.clone().multiplyScalar(0.64);
   const labio = piel.clone().multiply(new T.Color(0.52, 0.25, 0.26));
-  const iris = new T.Color([0x30251e, 0x384636, 0x322722, 0x24384a][(seed >>> 7) % 4]);
-  const nariz = 0.011 + ((seed >>> 12) % 5) * 0.0014;
-  for (const lado of [-1, 1]) {
-    ovalo(lado * 0.095 * ancho, 0.088, 0, 0.014, 0.028, 0.018, piel);
-    const x = lado * (0.032 + (seed % 4) * 0.0014);
-    const inicio = pos.length / 3;
-    const ojo = 0.0065 + ((seed >>> 11) % 4) * 0.00065;
-    ovalo(x, 0.11, 0.109, 0.018, ojo, 0.006, new T.Color(0xe4d9ca), lado * 0.055);
-    ovalo(x, 0.11, 0.114, 0.0068, ojo * 0.97, 0.003, iris);
-    ovalo(x - 0.001, 0.111, 0.117, 0.0039, 0.004, 0.0015, new T.Color(0x171719), 0, 5);
-    ovalo(x + 0.001, 0.112, 0.1185, 0.0015, 0.0015, 0.001, new T.Color(0xfafafa), 0, 4);
-    ovalo(x, 0.117, 0.112, 0.017, 0.0018, 0.003, ceja, lado * 0.04, 6);
-    ojos.push([inicio, pos.length / 3]);
-    ovalo(x, 0.13, 0.114, 0.022, 0.0045, 0.007, ceja, lado * (0.04 + 0.045 * (seed % 4)));
-    ovalo(x + lado * 0.021, 0.128, 0.103, 0.012, 0.003, 0.006, ceja, -lado * 0.25, 5);
+  if (r) {
+    // Relieve del puente y las aletas. Las medidas de la ficha están en mm.
+    const ala = r.nariz / 1000, punta = .12 + r.punta / 1000;
+    const sombra = piel.clone().multiplyScalar(.42);
+    const iris = new T.Color(r.iris);
+    const boca = r.boca / 1000;
+    ovalo(0, .099, .115, ala * .68, .033, r.punta * .00085, piel, 0, 8);
+    ovalo(0, .077, punta - .008, ala * .8, .011, .011, piel, 0, 8);
+    for (const lado of [-1, 1]) {
+      const x = lado * r.ojos / 1000, h = r.apertura / 1000;
+      ovalo(lado * .095 * ancho, .088, 0, .014, .028, .018, piel);
+      ovalo(lado * .1 * ancho, .09, .012, .007, .016, .006, piel.clone().multiplyScalar(.63));
+      ovalo(lado * ala * .73, .072, .122, .007, .006, .008, piel);
+      ovalo(lado * ala * .64, .069, .128, .004, .002, .002, sombra, lado * .18, 5);
+      const inicio = pos.length / 3;
+      ovalo(x, .11, .108, .018, h, .006, new T.Color(0xeee3d7), lado * .07, 8);
+      ovalo(x, .11, .113, .0064, h, .003, iris, 0, 8);
+      ovalo(x, .11, .116, .0036, .004, .001, new T.Color(0x171719));
+      ovalo(x - .002, .112, .117, .0015, .0015, .001, new T.Color(0xffffff), 0, 4);
+      ovalo(x, .11 + h * .84, .112, .017, .0016, .002, ceja, lado * .07);
+      // Orientar todo el ojo con la curvatura de la sien para que la
+      // comisura interior no se hunda en el puente de la nariz.
+      for (let i = inicio * 3; i < pos.length; i += 3) {
+        const dx = (pos[i] - x) * lado;
+        pos[i + 2] += .002 - .34 * dx;
+        pos[i + 1] += dx * .06;
+      }
+      ojos.push([inicio, pos.length / 3]);
+      ovalo(x - lado * .004, .129, .115, .022, r.ceja / 1000, .006, ceja, lado * r.arco);
+      ovalo(x + lado * .019, .13 + .014 * r.arco, .102, .013, .003, .007, ceja, -lado * .32);
+      const labioSuperior = pos.length;
+      ovalo(lado * boca * .46, .043, .119, boca * .57, .0036, .005, labio);
+      for (let i = labioSuperior; i < pos.length; i += 3) {
+        const curva = (pos[i] / boca) ** 2;
+        pos[i + 1] += curva * r.sonrisa / 1000;
+        pos[i + 2] -= curva * .006;
+      }
+      const bigote = r.vello === "bigote";
+      if (bigote || r.vello === "barba" || r.vello === "perilla") {
+        ovalo(lado * .015, .054, .119, bigote ? .022 : .018, bigote ? .009 : .005, .006, pelo, -lado * .22);
+        if (bigote) ovalo(lado * .031, .045, .111, .007, .013, .007, pelo, lado * .32, 5);
+      }
+      if (r.peinado === "trenzas") {
+        ovalo(lado * .092, .064, .008, .004, .006, .004, new T.Color(0xffdb82));
+      }
+    }
+    ovalo(0, .038, .118, boca * .72, r.vello === "perilla" ? .005 : .003, .004, labio.clone().lerp(piel, .42));
+    if (r.vello === "perilla") ovalo(0, .014, .119, .021, .016, .006, pelo);
+  } else {
+    const iris = new T.Color([0x30251e, 0x384636, 0x322722, 0x24384a][(seed >>> 7) % 4]);
+    const nariz = 0.011 + ((seed >>> 12) % 5) * 0.0014;
+    for (const lado of [-1, 1]) {
+      ovalo(lado * 0.095 * ancho, 0.088, 0, 0.014, 0.028, 0.018, piel);
+      const x = lado * (0.032 + (seed % 4) * 0.0014);
+      const inicio = pos.length / 3;
+      const ojo = 0.0065 + ((seed >>> 11) % 4) * 0.00065;
+      ovalo(x, 0.11, 0.109, 0.018, ojo, 0.006, new T.Color(0xe4d9ca), lado * 0.055);
+      ovalo(x, 0.11, 0.114, 0.0068, ojo * 0.97, 0.003, iris);
+      ovalo(x - 0.001, 0.111, 0.117, 0.0039, 0.004, 0.0015, new T.Color(0x171719), 0, 5);
+      ovalo(x + 0.001, 0.112, 0.1185, 0.0015, 0.0015, 0.001, new T.Color(0xfafafa), 0, 4);
+      ovalo(x, 0.117, 0.112, 0.017, 0.0018, 0.003, ceja, lado * 0.04, 6);
+      ojos.push([inicio, pos.length / 3]);
+      ovalo(x, 0.13, 0.114, 0.022, 0.0045, 0.007, ceja, lado * (0.04 + 0.045 * (seed % 4)));
+      ovalo(x + lado * 0.021, 0.128, 0.103, 0.012, 0.003, 0.006, ceja, -lado * 0.25, 5);
+    }
+    ovalo(0, 0.098, 0.116, 0.01, 0.031, 0.011, piel);
+    ovalo(0, 0.075, 0.124, nariz, 0.011, nariz, piel);
+    const sonrisa = 0.045 + menton * 8;
+    const frenteBoca = 0.118 + menton * 0.41;
+    for (const lado of [-1, 1]) {
+      ovalo(lado * 0.012, 0.044, frenteBoca, 0.014, 0.0038, 0.005, labio, lado * sonrisa);
+      if (barba) ovalo(lado * 0.014, 0.054, 0.118, 0.018, 0.005, 0.006, pelo, -lado * 0.25, 6);
+    }
+    ovalo(0, 0.038, frenteBoca, 0.019, 0.003, 0.003, labio.clone().lerp(piel, 0.47), 0, 6);
   }
-  ovalo(0, 0.098, 0.116, 0.01, 0.031, 0.011, piel);
-  ovalo(0, 0.075, 0.124, nariz, 0.011, nariz, piel);
-  const sonrisa = 0.045 + menton * 8;
-  const frenteBoca = 0.118 + menton * 0.41;
-  for (const lado of [-1, 1]) {
-    ovalo(lado * 0.012, 0.044, frenteBoca, 0.014, 0.0038, 0.005, labio, lado * sonrisa);
-    if (barba) ovalo(lado * 0.014, 0.054, 0.118, 0.018, 0.005, 0.006, pelo, -lado * 0.25, 6);
-  }
-  ovalo(0, 0.038, frenteBoca, 0.019, 0.003, 0.003, labio.clone().lerp(piel, 0.47), 0, 6);
   if (o.pelo !== "ninguno") {
     const corto = gorra || o.pelo === "rapado";
     const volumen = corto ? 0.004 : 0.013;
@@ -152,17 +211,35 @@ export function rostro(o: OpcionesPersonaje, gorra: boolean) {
       const f = Math.cos(a),
         s = Math.sin(a),
         t = j / 7;
-      const linea = 0.087 + 0.089 * f + 0.009 * Math.sin(3 * a + seed) * Math.max(0, f);
+      const linea = r && gorra ? .087 + .094 * f : 0.087 + 0.089 * f + 0.009 * Math.sin(3 * a + seed) * Math.max(0, f);
       const v = T.MathUtils.lerp(Math.asin((linea - 0.131) / 0.145), Math.PI / 2, t);
       const mechon = volumen * (1 + 0.2 * Math.sin(9 * a + 3 * t));
-      const r = Math.cos(v);
+      const radio = Math.cos(v);
       punto(
-        (0.105 * ancho + mechon) * s * r,
+        (0.105 * ancho + mechon) * s * radio,
         0.131 + (0.134 + mechon) * Math.sin(v),
-        -0.008 + (0.132 + mechon) * f * r,
+        -0.008 + (0.132 + mechon) * f * radio,
         pelo.clone().multiplyScalar(0.61 + 0.49 * t + 0.19 * Math.sin(a * 10 + 2 * t)),
       );
     });
+    if (r && gorra) {
+      // Mechones que asoman por debajo de la visera y por la nuca.
+      for (const lado of [-1, 1]) {
+        const nuca = r.peinado === "nuca" || r.peinado === "melena";
+        const trenzas = r.peinado === "trenzas";
+        const rizos = r.peinado === "rizos";
+        const ondas = r.peinado === "ondas";
+        const cantidad = trenzas ? 4 : nuca || rizos ? 5 : ondas ? 3 : 0;
+        for (let i = 0; i < cantidad; i++) {
+          const a = trenzas ? 1.94 + i * .31 : 1.13 + i * .43;
+          const alto = trenzas ? .082 : nuca ? .053 : rizos ? .019 : .029;
+          const radio = trenzas ? .008 : rizos ? .022 : .026;
+          const y = trenzas ? .045 : .146 - i * .019 - (nuca ? .018 : 0);
+          ovalo(lado * .093 * Math.sin(a), y, .115 * Math.cos(a), radio, alto, radio,
+            pelo.clone().multiplyScalar(.78 + .13 * (i % 3)), lado * (trenzas ? .07 : .27), 5);
+        }
+      }
+    }
     const estilo = (seed >>> 5) % 3;
     if (largo && estilo === 1 && !gorra && o.rol !== "ingeniero" && o.rol !== "mecanico") {
       // Melena por detrás de las orejas, sin invadir el arco de los cascos.
