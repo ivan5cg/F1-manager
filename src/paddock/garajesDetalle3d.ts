@@ -4,6 +4,7 @@
 //    módulo. La textura se desplaza despacio para que parezca en directo.
 //  - Tira LED con el color del equipo bajo el dintel del portón.
 // Coordenadas locales del módulo de garaje (exterior/garaje_modulo): x de 0 a 10, z de -10 (fondo) a +10 (portón).
+import { montarFachadas } from "./fachada3d";
 import * as THREE from "three";
 
 export interface ModuloGaraje {
@@ -79,6 +80,9 @@ export function montarDetalleGarajes(modulos: ModuloGaraje[]): DetalleGarajes | 
   const q = new THREE.Quaternion();
   const s = new THREE.Vector3();
   const p = new THREE.Vector3();
+
+  const fachadas = montarFachadas(modulos);
+  grupo.add(fachadas.grupo);
 
   // 1. Monitores
   const texTel = texturaTelemetria();
@@ -178,6 +182,7 @@ export function montarDetalleGarajes(modulos: ModuloGaraje[]): DetalleGarajes | 
       texTel.offset.x = (t * 0.035) % 1;
     },
     dispose() {
+      fachadas.dispose();
       for (const g of geos) g.dispose();
       for (const mt of mats) mt.dispose();
       for (const tx of texs) tx.dispose();

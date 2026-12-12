@@ -405,7 +405,7 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
       .then((m) => {
         try { sessionStorage.removeItem("pdk_chunk_reload"); } catch { /* noop */ }
         return m.abrirPruebaPaddock({
-        equipos: TEAMS.map((t) => ({ id: t.id, nombre: t.nombre, color: t.color, color2: t.librea?.color2 })),
+        equipos: TEAMS.map((t) => ({ id: t.id, nombre: t.nombre, color: t.color, librea: t.librea, color2: t.librea?.color2 })),
         equipoJugador: s.playerTeam,
         jefeJugador: jefeJugador.nombre,
         equipoPropio: s.equipo,

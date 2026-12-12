@@ -150,8 +150,7 @@ export function crearTexturasSuelo(opts: {
     const filaH = 0.6;
     const largo = 1.2;
     let fila = 0;
-    g.strokeStyle = "rgba(0,0,0,0.13)";
-    g.lineWidth = 1;
+    // Las juntas de milímetros se dibujan en el material, fuera del mapa de baja resolución.
     for (let z = c[1]; z < c[3]; z += filaH, fila++) {
       const off = fila % 2 ? largo / 2 : 0;
       for (let x = c[0] - off; x < c[2]; x += largo) {
@@ -161,7 +160,7 @@ export function crearTexturasSuelo(opts: {
         const x1 = Math.min(c[2], x + largo);
         const h = Math.min(filaH, c[3] - z);
         g.fillRect(px(x0), pz(z), (x1 - x0) * sx, h * sz);
-        g.strokeRect(px(x0), pz(z), (x1 - x0) * sx, h * sz);
+
       }
     }
     // Bordillo
@@ -293,6 +292,20 @@ export function crearTexturasSuelo(opts: {
     }
   }
 
+  // Sombra difusa junto a las fachadas. Dejar los pasillos claros hasta el pit lane.
+  const gar = paddockJson.garajes;
+  const n = Math.min(gar.maxEquipos, opts.nEquipos ?? gar.maxEquipos);
+  const paso = gar.anchoModulo + gar.pasillo;
+  for (let i = 0; i < n; i++) {
+    const x = (i - (n - 1) / 2) * paso;
+    const z = gar.z + 10;
+    const grad = g.createLinearGradient(0, pz(z), 0, pz(z + 2.4));
+    grad.addColorStop(0, "rgba(7,11,18,.66)");
+    grad.addColorStop(.21, "rgba(7,11,18,.32)");
+    grad.addColorStop(1, "rgba(7,11,18,0)");
+    g.fillStyle = grad;
+    g.fillRect(px(x - 5), pz(z), sx * 10, sz * 2.4);
+  }
   const map = new THREE.CanvasTexture(cv);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 8;
@@ -342,5 +355,37 @@ export function crearTexturasSuelo(opts: {
       bump.dispose();
       rough.dispose();
     },
+  };
+}
+
+/** Relieve de juntas a escala métrica. No depende de la resolución de la textura general. */
+export function acabadoSuelo(mat: THREE.MeshStandardMaterial) {
+  const rectangulo = (id: string) => {
+    const [x0, z0, x1, z1] = zona(id)!;
+    return `(m.x > ${x0}.0 && m.x < ${x1}.0 && m.y > ${z0}.0 && m.y < ${z1}.0)`;
+  };
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.recinto = { value: new THREE.Vector2(...paddockJson.dimensiones) };
+    sh.fragmentShader = "uniform vec2 recinto;\n" + sh.fragmentShader
+      .replace("#include <map_fragment>", `#include <map_fragment>
+        vec2 m = (vMapUv - .5) * vec2(recinto.x, -recinto.y);
+        float huella = max(.0001, length(fwidth(m)));
+        float junta = 0.;
+        if (${rectangulo("plaza")} || ${rectangulo("acceso")}) {
+          vec2 uvPiedra = m / vec2(1.2,.6);
+          uvPiedra.x += .5 * mod(floor(uvPiedra.y), 2.);
+          vec2 borde = (.5 - abs(fract(uvPiedra) - .5)) * vec2(1.2,.6);
+          float d = min(borde.x,borde.y);
+          junta = (1. - smoothstep(.003,.008 + huella * .4,d)) * min(1.,.026/huella);
+          float tono = fract(sin(dot(floor(uvPiedra),vec2(53.8,29.3))) * 1853.61);
+          diffuseColor.rgb *= (1. - .58 * junta) * (.93 + .14 * tono);
+        }
+        float grano = texture2D(bumpMap,vBumpMapUv).r - .5;
+        diffuseColor.rgb *= 1. + .65 * grano;`)
+      .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
+        float agua = 1. - smoothstep(.36,.88,roughness);
+        float charco = smoothstep(.4,.83,.5 + .21*sin(m.x*1.7 + sin(m.y)) + .2*cos(m.y*2.7 + sin(m.x*3.)) + grano*.3);
+        roughnessFactor = mix(roughnessFactor, .075, agua * charco * (1.-junta));
+        diffuseColor.rgb *= 1. - .23 * agua * charco;`);
   };
 }

@@ -9,7 +9,7 @@ import paddockJson from "../../data/paddock.json";
 import { cargaPieza, clonaPieza, equipo2, pintaEquipo, ancla, type Pieza } from "../ui/kit3d";
 import type { SalaId } from "../ui/salas/comun";
 import { bloquearPieza, type RejillaNav, type Punto2D } from "./navegacion";
-import { construirGarajesVivos } from "./garajes3d";
+import { construirGarajesVivos, type CocheGaraje } from "./garajes3d";
 import { montarDetalleGarajes, type ModuloGaraje } from "./garajesDetalle3d";
 
 export interface EquipoMundo {
@@ -17,6 +17,7 @@ export interface EquipoMundo {
   nombre: string;
   color: string;
   color2?: string;
+  librea?: import("../sim/session").Librea;
 }
 
 export type Caja3D = [[number, number, number], [number, number, number]];
@@ -38,6 +39,7 @@ export interface ColocacionMundo {
   ancla?: string;
   etiqueta?: string;
   esGaraje?: boolean;
+  equipoGaraje?: EquipoMundo;
 }
 
 export interface PuertaMundo {
@@ -154,6 +156,7 @@ export function construirPlanoRecinto(
       equipoNombre: eq.nombre,
       esJugador: esJug,
       esGaraje: true,
+      equipoGaraje: eq,
       cajaFallback: gCfg.cajaModulo as Caja3D,
       sala: esJug ? (gCfg.sala as SalaId) : undefined,
       ancla: gCfg.anclaPuerta,
@@ -521,13 +524,14 @@ function pintaRotulo(g: CanvasRenderingContext2D, r: RotuloGaraje, y: number, w:
     fondo.set(r.color).getHSL(hsl);
     if (hsl.l > 0.42) fondo.setHSL(hsl.h, hsl.s, 0.36);
   }
+  fondo.multiplyScalar(0.32);
   g.fillStyle = `#${fondo.getHexString()}`;
   g.fillRect(0, y, w, h);
-  g.fillStyle = r.esJugador ? "#ffffff" : r.color;
+  g.fillStyle = r.color;
   g.fillRect(0, y + h - h * 0.14, w, h * 0.14);
   if (r.esJugador) {
     g.strokeStyle = "#ffffff";
-    g.lineWidth = 6;
+    g.lineWidth = 3;
     g.strokeRect(3, y + 3, w - 6, h - 6);
   }
   const texto = r.nombre.toUpperCase();
@@ -615,7 +619,7 @@ function construirRotulosGaraje(rotulos: RotuloGaraje[], caja: THREE.Box3) {
     metalness: 0,
     emissive: 0xffffff,
     emissiveMap: tex,
-    emissiveIntensity: 0.22,
+    emissiveIntensity: 0.14,
   });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = "rotulos_garaje";
@@ -921,7 +925,7 @@ export async function montarRecinto3D(
   }
 
   const puertaPorId = new Map(plano.puertas.map((p) => [p.id, p]));
-  const cochesGaraje: { pos: THREE.Vector3; rotY: number; color: string; esJugador?: boolean }[] = [];
+  const cochesGaraje: CocheGaraje[] = [];
   const modulosGaraje: ModuloGaraje[] = [];
   const rotulosGaraje: RotuloGaraje[] = [];
   let cajaRotulo: THREE.Box3 | null = null;
@@ -976,10 +980,10 @@ export async function montarRecinto3D(
       // Extraer anclas COCHE_1 y COCHE_2 de cada garaje
       if (item.esGaraje) {
         cajaRotulo ??= cajaMaterial(plantilla.plantilla, "RÓTULO_1");
-        // La etiqueta flotante, justo encima del cartel y en el frente: sobre el ancla de la puerta (al fondo,
-        // 20 m detrás) la perspectiva la bajaba hasta tapar el cartel con el nombre.
+        // La etiqueta se proyecta en la fachada que se ve desde la plaza. Desde el portón del
+        // pit lane, 20 m más allá, parecía flotar sobre los pasillos de los equipos vecinos.
         if (puerta && cajaRotulo) {
-          vecTmp.set((cajaRotulo.min.x + cajaRotulo.max.x) / 2, cajaRotulo.max.y + 0.45, cajaRotulo.max.z).applyMatrix4(dummy.matrix);
+          vecTmp.set((cajaRotulo.min.x + cajaRotulo.max.x) / 2, cajaRotulo.max.y + 1.4, -10.16).applyMatrix4(dummy.matrix);
           puerta.rotulo = { x: vecTmp.x, y: vecTmp.y, z: vecTmp.z };
         }
         if (item.equipoNombre) {
@@ -1001,7 +1005,7 @@ export async function montarRecinto3D(
           if (anc) {
             anc.getWorldPosition(vecTmp);
             vecTmp.applyMatrix4(dummy.matrix);
-            cochesGaraje.push({ pos: vecTmp.clone(), rotY: item.rotY, color: item.color ?? "#e3261c", esJugador: item.esJugador });
+            cochesGaraje.push({ equipo: item.equipoGaraje, pos: vecTmp.clone(), rotY: item.rotY, color: item.color ?? "#e3261c", esJugador: item.esJugador });
           }
         }
       }
@@ -1143,7 +1147,7 @@ export async function montarRecinto3D(
     }
   }
 
-  // M3 · Monoplazas en todos los garajes (1 draw call) y mecánicos en los rivales (4 draw calls)
+  // M3 · Monoplazas en todos los garajes (dos lotes) y mecánicos en los rivales (4 draw calls)
   const garajesVivos = construirGarajesVivos(cochesGaraje, plano.colocaciones.length * 7919, sombras);
   grupo.add(garajesVivos.grupo);
   stats.cochesGaraje = cochesGaraje.length;

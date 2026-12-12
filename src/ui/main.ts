@@ -439,7 +439,7 @@ void claimTab().then(initStore).then(() => {
       m.abrirPruebaPaddock({
         encuentros,
         semilla: semillaPrueba,
-        equipos: TEAMS.map((t) => ({ id: t.id, nombre: t.nombre, color: t.color, color2: t.librea?.color2 })),
+        equipos: TEAMS.map((t) => ({ id: t.id, nombre: t.nombre, color: t.color, librea: t.librea, color2: t.librea?.color2 })),
         equipoJugador: equipoPrueba,
         jefeJugador: jefeParam,
         equipoPropio: season?.equipo,

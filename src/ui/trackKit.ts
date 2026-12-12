@@ -38,6 +38,7 @@ export interface TrackKitInit {
   curv?: Float64Array | Float32Array;
   vref?: Float64Array | Float32Array;
   wr?: Float32Array;
+  desnivelLateral: (s: number, lateral: number) => number;
   drsStarts?: number[]; // distancias s de inicio de zona DRS / Modo X
   tunnel?: { s0: number; s1: number } | null;
   overpass?: { sOver: number; sUnder: number; halfSpan?: number } | null;
@@ -486,7 +487,7 @@ export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
       const z = tmp.z + tmp.rz * lat;
       if (cfg.isWet?.(x, z)) continue;
       const yaw = Math.atan2(-tmp.tz, tmp.tx) + Math.PI;
-      drsSpots.push({ x, y: tmp.y, z, yaw });
+      drsSpots.push({ x, y: tmp.y + cfg.desnivelLateral(s, lat), z, yaw });
     }
   }
   if (drsSpots.length) {
@@ -548,7 +549,7 @@ export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
       const z = tmp.z + tmp.rz * sgIn * latMag;
       if (cfg.isWet?.(x, z)) continue;
       pickedS.push(s);
-      bollardSpots.push({ x, y: tmp.y, z });
+      bollardSpots.push({ x, y: tmp.y + cfg.desnivelLateral(s, sgIn * latMag), z });
     }
   }
   // Bolardos naranjas guiando la línea de separación de entrada y salida de pit-lane
@@ -558,7 +559,7 @@ export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
       cfg.sample(sIn, tmp);
       const lat = cfg.PS * (cfg.W_REAL * wrAt(sIn) * 1.04 + 0.75);
       const x = tmp.x + tmp.rx * lat, z = tmp.z + tmp.rz * lat;
-      if (!cfg.isWet?.(x, z)) bollardSpots.push({ x, y: tmp.y, z });
+      if (!cfg.isWet?.(x, z)) bollardSpots.push({ x, y: tmp.y + cfg.desnivelLateral(sIn, lat), z });
     }
   }
   if (bollardSpots.length) {

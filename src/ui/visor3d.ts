@@ -101,6 +101,14 @@ export async function abrirVisorCircuitos3D(opt: Visor3dOpciones): Promise<void>
     wrapLap += 2; // fuerza salto instantáneo en placeCars (delta > 40 m) sin interpolar la vuelta entera
     const c = sess.cars[0];
     const idx = Math.min(tr.vref.length - 1, Math.floor(curS / tr.ds));
+    // En el visor de inspección, al saltar a un punto ocupado trasladamos
+    // el grupo junto al coche seleccionado y conservamos sus distancias.
+    const delta = (d: number) => d - L * Math.round(d / L);
+    const resto = sess.cars.filter((otro: typeof c) => otro !== c && otro.loc === "track");
+    if (c.loc === "track" && resto.some((otro: typeof c) => Math.abs(delta(otro.s - curS)) < 6)) {
+      const avance = delta(curS - c.s);
+      for (const otro of resto) otro.s += avance;
+    }
     c.loc = "track";
     c.pit = null;
     c.s = wrapLap * L + curS;
@@ -202,7 +210,7 @@ export async function abrirVisorCircuitos3D(opt: Visor3dOpciones): Promise<void>
     syncCamButtons();
   };
 
-  for (const [id, label] of [["abordo", "Bordo"], ["heli", "Heli"], ["seguir", "Seguir"], ["boxes", "Boxes"], ["circuito", "Circuito"], ["piloto", "Piloto"]]) {
+  for (const [id, label] of [["tele", "TV"], ["abordo", "Bordo"], ["heli", "Heli"], ["seguir", "Seguir"], ["boxes", "Boxes"], ["circuito", "Circuito"], ["piloto", "Piloto"]]) {
     const b = mkBtn(label, () => setCam(id));
     camButtons[id] = b;
     hud.appendChild(b);
@@ -255,7 +263,9 @@ export async function abrirVisorCircuitos3D(opt: Visor3dOpciones): Promise<void>
   let last = performance.now();
   let leftover = 0;
   const loop = (now: number) => {
-    const dt = Math.min(0.05, (now - last) / 1000);
+    // Tras crear la escena, el primer RAF puede traer la hora anterior
+    // al final de la carga. No retroceder la cámara ni el reloj de iluminación.
+    const dt = Math.max(0, Math.min(.05, (now - last) / 1000));
     last = now;
     if (m3d && sess) {
       if (!paused) {

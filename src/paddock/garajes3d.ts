@@ -1,7 +1,7 @@
 // @ts-nocheck (three no incluye declaraciones .d.ts en este proyecto; los tipos exportados sí se comprueban)
-// PLAN-PADDOCK-REVISION M3 · Garajes con vida: monoplazas low-poly con los colores de cada equipo y
-// mecánicos trabajando en los garajes rivales (el tuyo ya tiene a tu gente animada).
-// Todo instanciado: 1 draw call para los coches y 4 para los mecánicos (2 posturas × ropa / resto).
+// Coches estacionados sin piloto y mecánicos de los equipos rivales.
+import { carGeometry, wheelGeometry, makeCarMaterial, makeWheelMaterial, liveryTexture, SECOND, MATTE_TEAMS } from "../ui/car3d";
+import type { EquipoPaddock } from "./escena";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { rngDe } from "./calle";
@@ -28,41 +28,41 @@ function fusion(partes: THREE.BufferGeometry[]): THREE.BufferGeometry {
 
 const B = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
 
-/**
- * Monoplaza de 2026 en low-poly, con el morro hacia +Z. Las piezas blancas se tiñen con el color del equipo
- * (instanceColor); las de carbono y los neumáticos quedan oscuros.
- */
-export function geometriaMonoplaza(): THREE.BufferGeometry {
-  const BL = 0xffffff;
-  const CA = 0x1b1d22;
-  const NE = 0x111214;
-  const partes: THREE.BufferGeometry[] = [
-    pieza(B(1.35, 0.05, 3.5), CA, 0, 0.07, -0.1), // fondo plano
-    pieza(B(0.66, 0.42, 2.3), BL, 0, 0.42, 0.25), // monocasco
-    pieza(new THREE.CylinderGeometry(0.1, 0.27, 1.35, 8), BL, 0, 0.36, 1.95, Math.PI / 2), // morro
-    pieza(B(1.85, 0.04, 0.42), CA, 0, 0.12, 2.62), // alerón delantero
-    pieza(B(1.85, 0.03, 0.2), BL, 0, 0.18, 2.55), // segundo plano, del color del equipo
-    pieza(B(0.04, 0.22, 0.5), CA, 0.92, 0.18, 2.6), // derivas delanteras
-    pieza(B(0.04, 0.22, 0.5), CA, -0.92, 0.18, 2.6),
-    pieza(B(0.5, 0.42, 1.55), BL, 0.58, 0.36, -0.15), // pontones
-    pieza(B(0.5, 0.42, 1.55), BL, -0.58, 0.36, -0.15),
-    pieza(B(0.5, 0.5, 1.6), BL, 0, 0.72, -0.85), // cubierta del motor
-    pieza(B(0.3, 0.28, 0.32), CA, 0, 1.02, -0.2), // toma de aire
-    pieza(B(0.42, 0.05, 0.6), NE, 0, 0.64, 0.55), // hueco del habitáculo
-    pieza(B(0.05, 0.05, 0.62), CA, 0, 0.92, 0.62), // halo: barra central
-    pieza(B(0.05, 0.22, 0.05), CA, 0, 0.8, 0.92),
-    pieza(new THREE.TorusGeometry(0.27, 0.03, 4, 10, Math.PI), CA, 0, 0.88, 0.35, -Math.PI / 2),
-    pieza(B(1.0, 0.24, 0.3), BL, 0, 0.98, -2.3), // alerón trasero
-    pieza(B(0.04, 0.55, 0.55), CA, 0.51, 0.82, -2.28),
-    pieza(B(0.04, 0.55, 0.55), CA, -0.51, 0.82, -2.28),
-    pieza(B(0.08, 0.5, 0.12), CA, 0, 0.62, -2.2),
-    pieza(B(0.9, 0.12, 0.4), CA, 0, 0.18, -2.15), // difusor
-  ];
-  for (const [x, z, ancho] of [[0.86, 1.6, 0.3], [-0.86, 1.6, 0.3], [0.86, -1.6, 0.4], [-0.86, -1.6, 0.4]] as const) {
-    partes.push(pieza(new THREE.CylinderGeometry(0.36, 0.36, ancho, 12), NE, x, 0.36, z, 0, 0, Math.PI / 2));
-    partes.push(pieza(new THREE.CylinderGeometry(0.2, 0.2, ancho + 0.01, 8), 0x3a3d44, x, 0.36, z, 0, 0, Math.PI / 2));
+/** Dos lotes para todo el pit lane. El coche de exposición usa la malla fina. */
+export function monoplazasEstaticos(coches: CocheGaraje[], detalle = false) {
+  const equipos = coches.map(c => c.equipo ?? { id: c.color, color: c.color });
+  const unicos = [...new Map(equipos.map(e => [e.id, e])).values()];
+  const tex = liveryTexture(unicos, 1024);
+  const geo = carGeometry(detalle, false);
+  const n = coches.length;
+  for (const [nombre, tam] of [["aCol2", 3], ["aCarData", 4], ["aHelm", 3], ["aHelm2", 3]]) {
+    geo.setAttribute(nombre, new THREE.InstancedBufferAttribute(new Float32Array(tam * n), tam));
   }
-  return fusion(partes);
+  const carrocerias = new THREE.InstancedMesh(geo, makeCarMaterial(tex, { uFlood: { value: 0 }, uLight: { value: 0 } }), n);
+  const ruedas = new THREE.InstancedMesh(wheelGeometry(detalle), makeWheelMaterial(), n * 4);
+  carrocerias.name = "monoplazas_garaje";
+  ruedas.name = "ruedas_garaje";
+  const anclajes = [[1.8, .83, .92], [1.8, -.83, .92], [-1.7, .82, 1.18], [-1.7, -.82, 1.18]];
+  coches.forEach((c, i) => {
+    const eq = equipos[i];
+    const m = new THREE.Matrix4().makeRotationY(c.rotY - Math.PI / 2).setPosition(c.pos.x, c.pos.y, c.pos.z);
+    const color2 = new THREE.Color(eq.librea?.color2 ?? eq.color2 ?? SECOND[eq.id] ?? "#eff2f5");
+    geo.attributes.aCol2.setXYZ(i, color2.r, color2.g, color2.b);
+    const indice = unicos.findIndex(e => e.id === eq.id);
+    geo.attributes.aCarData.setX(i, indice + (MATTE_TEAMS.has(eq.id) ? .1 : 0) + (i % 2) * .25);
+    carrocerias.setMatrixAt(i, m);
+    carrocerias.setColorAt(i, new THREE.Color(eq.color));
+    anclajes.forEach(([x, z, w], j) => {
+      ruedas.setMatrixAt(i * 4 + j, new THREE.Matrix4().makeScale(1, 1, w).setPosition(x, .36, z).premultiply(m));
+      ruedas.setColorAt(i * 4 + j, new THREE.Color(i % 2 ? 0xf2c230 : 0xe8452c));
+    });
+  });
+  const mallas = [carrocerias, ruedas];
+  for (const m of mallas) m.receiveShadow = true;
+  return { mallas, dispose() {
+    tex.dispose();
+    for (const m of mallas) { m.dispose(); m.material.dispose(); m.geometry.dispose(); }
+  } };
 }
 
 /** Mecánico: `ropa` (mono del equipo, se tiñe por instancia) o `resto` (cara, pantalón, botas y cascos). */
@@ -108,6 +108,7 @@ function geometriaMecanico(postura: "de_pie" | "agachado", parte: "ropa" | "rest
 }
 
 export interface CocheGaraje {
+  equipo?: EquipoPaddock;
   pos: { x: number; y: number; z: number };
   rotY: number;
   color: string;
@@ -175,23 +176,10 @@ export function construirGarajesVivos(coches: CocheGaraje[], semilla: number, so
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.25 });
   mats.push(mat);
 
-  if (coches.length) {
-    const geo = geometriaMonoplaza();
-    geos.push(geo);
-    const inst = new THREE.InstancedMesh(geo, mat, coches.length);
-    inst.name = "monoplazas_garaje";
-    coches.forEach((c, i) => {
-      d.position.set(c.pos.x, c.pos.y, c.pos.z);
-      d.rotation.set(0, c.rotY, 0);
-      d.updateMatrix();
-      inst.setMatrixAt(i, d.matrix);
-      inst.setColorAt(i, col.set(c.color));
-    });
-    inst.instanceMatrix.needsUpdate = true;
-    inst.instanceColor.needsUpdate = true;
-    inst.receiveShadow = true;
-    conSombra.push(inst);
-    grupo.add(inst);
+  const parque = coches.length ? monoplazasEstaticos(coches.map(c => ({ ...c, pos: { ...c.pos, y: c.pos.y + .032 } }))) : null;
+  if (parque) {
+    grupo.add(...parque.mallas);
+    conSombra.push(...parque.mallas);
   }
 
   // M5: sombra de contacto bajo cada coche (el suelo del garaje está 2 cm por encima del asfalto).
@@ -260,6 +248,7 @@ export function construirGarajesVivos(coches: CocheGaraje[], semilla: number, so
     dispose() {
       for (const g of geos) g.dispose();
       for (const m of mats) m.dispose();
+      parque?.dispose();
       contacto?.dispose();
     },
   };
