@@ -6,7 +6,7 @@
 import { animarRetrato } from "./primerosPlanos3d";
 import { CacheRostrosPaddock, cercaDelRostro, modeloRostro, type RostroVisible } from "./rostrosPaddock";
 import { materialCara, prepararManos, decorarMono, apoyoSentado, modelarCuerpo, perfilCuerpo, rostro, sinBoca } from "./figura3d";
-import { aperturaBoca, asentirEscucha, destelloFlash, giroCabeza, golpeHabla, turnoCorrillo, varianteClip, type ClipGesto } from "./gestos";
+import { aperturaBoca, asentirEscucha, destelloFlash, giroCabeza, giroOjos, golpeHabla, ojeada, turnoCorrillo, varianteClip, type ClipGesto } from "./gestos";
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -48,7 +48,7 @@ export type RolPersonaje =
 export type GeneroPersonaje = "hombre" | "mujer";
 
 /** Una persona en una conversación, para revisarla (ver `GestorPersonajes.conversaciones`). */
-export interface MiembroConversacion { id: number; x: number; z: number; habla: boolean; cabeza: number; aFoco: number }
+export interface MiembroConversacion { id: number; x: number; z: number; habla: boolean; cabeza: number; ojos: number; aFoco: number }
 export type PeloPersonaje = "corto" | "rapado" | "largo" | "ninguno";
 
 export type AnimacionPersonaje =
@@ -913,8 +913,59 @@ export class GestorPersonajes {
   /** Malla de la cara procedural de cada modelo (su morph 0 abre la boca). */
   private caras = new WeakMap<THREE.Object3D, THREE.Mesh>();
   private matParaguas = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.05, side: THREE.DoubleSide });
-  private miradas = new WeakMap<THREE.Object3D, { cabeza?: THREE.Object3D; giro: number; gesto: THREE.Quaternion }>();
+  private miradas = new WeakMap<THREE.Object3D, { cabeza?: THREE.Object3D; giro: number; ojos: number; gesto: THREE.Quaternion }>();
   private ejeMirada = new THREE.Euler();
+  /** Micro de mano de cada periodista y su sitio en el puño según el clip de referencia. */
+  private micros = new WeakMap<THREE.Object3D, { malla: THREE.Object3D; base: THREE.Matrix4; desvio?: [number, number] }>();
+  private tmpM1 = new THREE.Matrix4();
+  private tmpM2 = new THREE.Matrix4();
+  private tmpV1 = new THREE.Vector3();
+  private tmpV2 = new THREE.Vector3();
+  private tmpQ = new THREE.Quaternion();
+
+  /**
+   * Periodista con el brazo estirado en micro_entrevista: gira el micro desde el puño para que su cabeza apunte a
+   * la boca de quien tiene delante (el clip lo deja apuntando hacia arriba). Sin interlocutor, como sale del clip.
+   */
+  private apuntarMicro(p: PersonajeInstancia, foco: Punto2D | null) {
+    const mic = this.micros.get(p.modelo);
+    if (!mic) return;
+    const a = p.clip === "micro_entrevista" ? p.acciones.micro_entrevista : undefined;
+    const dur = a?.getClip().duration ?? 0;
+    // Brazo estirado entre los fotogramas 44 y 126 de 144 (pregunta con el micro en la boca al principio)
+    const f = a && dur > 0 ? (a.time % dur) / dur : 0;
+    const suave = (x: number, e0: number, e1: number) => {
+      const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
+      return t * t * (3 - 2 * t);
+    };
+    const peso = foco && a ? suave(f, 30 / 144, 44 / 144) * (1 - suave(f, 126 / 144, 140 / 144)) * Math.min(1, a.getEffectiveWeight()) : 0;
+    mic.malla.matrix.copy(mic.base);
+    mic.desvio = undefined;
+    if (peso <= 0.001 || !foco || !mic.malla.parent) return;
+    const mano = mic.malla.parent;
+    p.grupo.updateMatrixWorld(true);
+    // Micro en el mundo tal como lo deja el clip: punto de agarre y eje del micro (+Y hacia la cabeza)
+    const actual = this.tmpM1.multiplyMatrices(mano.matrixWorld, mic.base);
+    const agarre = this.tmpV1.setFromMatrixPosition(actual);
+    const eje = this.tmpV2.set(0, 1, 0).transformDirection(actual);
+    const boca = new THREE.Vector3(foco.x, 1.5, foco.z).sub(agarre);
+    if (boca.lengthSq() < 0.01) return;
+    boca.normalize();
+    const q = this.tmpQ.setFromUnitVectors(eje, boca);
+    // Como mucho unos 55° desde la postura del clip, y repartido según lo estirado que esté el brazo
+    const angulo = 2 * Math.acos(Math.min(1, Math.abs(q.w)));
+    const k = peso * Math.min(1, 0.96 / Math.max(angulo, 1e-6));
+    q.slerp(new THREE.Quaternion(), 1 - k);
+    // Para revisarlo: cuánto se desvía el micro de la boca con la postura del clip y después de girarlo
+    mic.desvio = [angulo, Math.max(0, angulo - 2 * Math.acos(Math.min(1, Math.abs(q.w))))];
+    // Giro alrededor del agarre, en el mundo, y vuelta al espacio de la mano
+    const giro = this.tmpM2.makeRotationFromQuaternion(q);
+    const centro = agarre.clone().sub(agarre.clone().applyQuaternion(q));
+    giro.setPosition(centro);
+    giro.multiply(actual);
+    mic.malla.matrix.copy(this.tmpM1.copy(mano.matrixWorld).invert().multiply(giro));
+  }
+
   /** Destello del flash de cada fotógrafo con la cámara en la mano. */
   private flashes = new WeakMap<THREE.Object3D, THREE.Sprite>();
   /** NPC que habla ahora con el avatar (para que el avatar lo mire). */
@@ -1014,7 +1065,7 @@ export class GestorPersonajes {
   private animarCerca(p: PersonajeInstancia, dt: number, gestos: boolean) {
     let m = this.miradas.get(p.modelo);
     if (!m && gestos) {
-      m = { cabeza: p.modelo.getObjectByName(HUESO_CABEZA), giro: 0, gesto: new THREE.Quaternion() };
+      m = { cabeza: p.modelo.getObjectByName(HUESO_CABEZA), giro: 0, ojos: 0, gesto: new THREE.Quaternion() };
       this.miradas.set(p.modelo, m);
     }
     const cabeza = m?.cabeza;
@@ -1023,26 +1074,40 @@ export class GestorPersonajes {
     p.mixer.update(dt);
     this.brazosCamara.get(p.modelo)?.();
     if (!cabeza) return;
+    const cara = this.caras.get(p.modelo);
     if (!gestos) {
       m.giro = 0;
+      m.ojos = 0;
       m.gesto.identity();
+      if (cara?.morphTargetInfluences && cara.morphTargetInfluences.length > 1) cara.morphTargetInfluences[1] = 0;
+      this.apuntarMicro(p, null);
       return;
     }
     let objetivo = 0;
+    // Hacia dónde queda (respecto al cuerpo) lo que mira, o null si no mira a nada en concreto
+    let angulo: number | null = null;
     const foco = this.focoMirada(p);
     if (foco) {
       // En una conversación: la cabeza busca al interlocutor (el cuerpo ya está girado hacia él en parte)
-      objetivo = giroCabeza(Math.atan2(foco.x - p.pos.x, foco.z - p.pos.z) - p.grupo.rotation.y);
+      angulo = Math.atan2(foco.x - p.pos.x, foco.z - p.pos.z) - p.grupo.rotation.y;
+      objetivo = giroCabeza(angulo);
     } else if (!p.esJugador) {
       const dx = this.avatar.pos.x - p.pos.x;
       const dz = this.avatar.pos.z - p.pos.z;
       if (p.saludoRestante <= 0 && dx * dx + dz * dz < 9) {
         const delta = Math.atan2(dx, dz) - p.grupo.rotation.y;
-        const angulo = Math.atan2(Math.sin(delta), Math.cos(delta));
-        if (Math.abs(angulo) < 1.33) objetivo = angulo * .4;
+        const a = Math.atan2(Math.sin(delta), Math.cos(delta));
+        if (Math.abs(a) < 1.33) {
+          objetivo = a * .4;
+          angulo = a;
+        }
       }
     }
     m.giro += (objetivo - m.giro) * (1 - Math.exp(-dt * (foco ? 4.5 : 6)));
+    // Ojos: van por delante de la cabeza hacia lo que mira; si no mira a nada, vistazos sueltos
+    const ojos = angulo !== null ? giroOjos(angulo - m.giro) : ojeada(this.tiempo, (p.opciones.semilla ?? p.id) + p.id);
+    m.ojos += (ojos - m.ojos) * (1 - Math.exp(-dt * 22));
+    if (cara?.morphTargetInfluences && cara.morphTargetInfluences.length > 1) cara.morphTargetInfluences[1] = m.ojos;
     const semilla = p.opciones.semilla ?? p.id;
     let asentir = p.saludoRestante > 0 && p.estado === "parado" ? .105 * Math.sin(p.saludoRestante * 8) : 0;
     // Quien habla marca las sílabas fuertes con la cabeza; quien escucha en una charla asiente de vez en cuando
@@ -1050,6 +1115,7 @@ export class GestorPersonajes {
     else if (p.charlando || p.corrillo || p.estado === "hablar") asentir += asentirEscucha(this.tiempo, semilla);
     m.gesto.setFromEuler(this.ejeMirada.set(asentir, m.giro, 0));
     cabeza.quaternion.multiply(m.gesto);
+    this.apuntarMicro(p, foco);
   }
   private tmpPos = new THREE.Vector3();
   private tmpSphere = new THREE.Sphere(new THREE.Vector3(), 1.5);
@@ -1279,7 +1345,10 @@ export class GestorPersonajes {
     // Periodista: la mitad lleva micrófono y la otra mitad, cámara de TV al hombro
     if (rol === "periodista") {
       if (esCamarografo(o)) addMesh(chest, this.geoAccesorio("camara_tv", () => geoCamaraTv()), this.matVertexColor, "acc_camara_tv");
-      else if (!enMano("micro", () => geoMicroMano(["#e3261c", "#1f6fd1", "#f2b705", "#13a36b"][(o.semilla ?? 0) % 4]), `acc_micro_${(o.semilla ?? 0) % 4}`)) {
+      else if (enMano("micro", () => geoMicroMano(["#e3261c", "#1f6fd1", "#f2b705", "#13a36b"][(o.semilla ?? 0) % 4]), `acc_micro_${(o.semilla ?? 0) % 4}`)) {
+        const malla = raizGlb.getObjectByName(`acc_micro_${(o.semilla ?? 0) % 4}`);
+        if (malla?.parent) this.micros.set(raizGlb, { malla, base: malla.matrix.clone() });
+      } else {
         addMesh(handR, this.geoAccesorio("micro", () => geoMicrofono()), this.matVertexColor, "acc_micro");
       }
     }
@@ -1726,7 +1795,8 @@ export class GestorPersonajes {
       micro: periodista && !esCamarografo(o),
       camarografo: periodista && esCamarografo(o),
       objeto: objetoEnMano(o),
-      charlando: !!p.charlando,
+      // El periodista también tiende el micro cuando escucha en un corrillo
+      charlando: !!p.charlando || (periodista && !!p.corrillo),
     };
   }
 
@@ -1961,19 +2031,26 @@ export class GestorPersonajes {
     });
   }
 
-  /** Personas activas con su rol, posición, el clip que suena y si su flash está encendido (para revisar gestos). */
-  listado(): { id: number; rol?: string; x: number; z: number; clip?: string; flash: boolean }[] {
+  /**
+   * Personas activas con su rol, posición, el clip que suena y si su flash está encendido (para revisar gestos).
+   * `microDesvio`: ángulo (rad) entre el micro y la boca del interlocutor con la postura del clip y tras girarlo.
+   */
+  listado(): { id: number; rol?: string; x: number; z: number; clip?: string; flash: boolean; microDesvio?: [number, number] }[] {
     const r = [];
     for (let i = 0; i < this.activos; i++) {
       const p = this.todos[i];
-      r.push({ id: p.id, rol: p.rol, x: +p.pos.x.toFixed(2), z: +p.pos.z.toFixed(2), clip: p.clip ?? p.estado, flash: !!this.flashes.get(p.modelo)?.visible });
+      const d = this.micros.get(p.modelo)?.desvio;
+      r.push({
+        id: p.id, rol: p.rol, x: +p.pos.x.toFixed(2), z: +p.pos.z.toFixed(2), clip: p.clip ?? p.estado,
+        flash: !!this.flashes.get(p.modelo)?.visible, microDesvio: d && [+d[0].toFixed(2), +d[1].toFixed(2)],
+      });
     }
     return r;
   }
 
   /**
    * Corrillos con al menos dos personas en su sitio: centro, quién habla y dónde está cada uno. `cabeza` es el giro
-   * de su cabeza ahora y `aFoco`, hacia dónde queda su interlocutor respecto a su cuerpo (radianes, + a su izquierda).
+   * de su cabeza ahora, `ojos` el de sus ojos (morph «mirar», −1 a 1) y `aFoco`, hacia dónde queda su interlocutor respecto a su cuerpo (radianes, + a su izquierda).
    */
   conversaciones(): { centro: Punto2D; miembros: MiembroConversacion[] }[] {
     const grupos = new Map<number, { centro: Punto2D; miembros: MiembroConversacion[] }>();
@@ -1986,7 +2063,7 @@ export class GestorPersonajes {
       const aFoco = Math.atan2(f.x - p.pos.x, f.z - p.pos.z) - p.grupo.rotation.y;
       g.miembros.push({
         id: p.id, x: +p.pos.x.toFixed(2), z: +p.pos.z.toFixed(2), habla: p.corrillo.habla,
-        cabeza: +(this.miradas.get(p.modelo)?.giro ?? 0).toFixed(2), aFoco: +Math.atan2(Math.sin(aFoco), Math.cos(aFoco)).toFixed(2),
+        cabeza: +(this.miradas.get(p.modelo)?.giro ?? 0).toFixed(2), ojos: +(this.miradas.get(p.modelo)?.ojos ?? 0).toFixed(2), aFoco: +Math.atan2(Math.sin(aFoco), Math.cos(aFoco)).toFixed(2),
       });
     }
     return [...grupos.values()];

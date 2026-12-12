@@ -95,3 +95,30 @@ describe("Paddock · J2 · primera persona", () => {
     assert.ok(2 * Math.atan(206 / focal) >= ((36 - 0.01) * Math.PI) / 180);
   });
 });
+
+describe("J2 · plano subjetivo de una charla en primera persona", () => {
+  it("mira a la cara del interlocutor desde los ojos, algo inclinado hacia él", async () => {
+    const { encuadreSubjetivo, ACERCA_SUBJETIVO, ALTURA_CARA, OJOS_ADELANTO, adelanteDe } = await import("../src/paddock/modoApie");
+    const av = { x: 2, z: -3 };
+    const npc = { x: 3.2, z: -4.6 };
+    const e = encuadreSubjetivo(av, npc);
+    const d = Math.hypot(npc.x - av.x, npc.z - av.z);
+    // Mira al centro de su cara
+    assert.deepEqual(e.mira, [npc.x, ALTURA_CARA, npc.z]);
+    // Los ojos avanzan hacia él (más que en la vista normal), en línea recta
+    const avance = Math.hypot(e.pos[0] - av.x, e.pos[2] - av.z);
+    assert.ok(Math.abs(avance - (OJOS_ADELANTO + ACERCA_SUBJETIVO)) < 1e-9);
+    const f = adelanteDe(e.azimut);
+    assert.ok(Math.abs(f.x - (npc.x - av.x) / d) < 1e-9 && Math.abs(f.z - (npc.z - av.z) / d) < 1e-9);
+    // La cara queda algo más baja que los ojos: mira un poco hacia abajo
+    assert.ok(e.pitch < 0 && e.pitch > -0.2, String(e.pitch));
+  });
+
+  it("de muy cerca no se le echa encima", async () => {
+    const { encuadreSubjetivo } = await import("../src/paddock/modoApie");
+    const e = encuadreSubjetivo({ x: 0, z: 0 }, { x: 0, z: 1.2 });
+    assert.ok(1.2 - e.pos[2] >= 0.95 - 1e-9, String(e.pos[2]));
+    const mismo = encuadreSubjetivo({ x: 1, z: 1 }, { x: 1, z: 1 });
+    assert.ok(mismo.pos.every(Number.isFinite) && Number.isFinite(mismo.pitch));
+  });
+});

@@ -197,3 +197,21 @@ export function destelloFlash(t: number, dur: number): number {
   }
   return v;
 }
+
+/**
+ * Posición de los ojos (morph «mirar», de −1 a 1) para mirar algo que queda `resto` rad a un lado de donde apunta
+ * la cabeza: los ojos llegan antes que la cabeza y cubren lo que a esta le falta girar (hasta unos 0,42 rad).
+ */
+export function giroOjos(resto: number): number {
+  const a = Math.atan2(Math.sin(resto), Math.cos(resto));
+  return Math.max(-1, Math.min(1, a / 0.42));
+}
+
+/** Vistazos sueltos de quien no mira a nadie: cada 1,6-2,6 s los ojos se van un poco a un lado o vuelven al centro. */
+export function ojeada(t: number, semilla: number): number {
+  const dur = 1.6 + hash(semilla * 3 + 1) * 1.0;
+  const i = Math.floor(t / dur + hash(semilla + 77) * 5);
+  const h = hash(i * 211 + semilla * 17);
+  if (h < 0.55) return 0;
+  return (hash(i * 97 + semilla) - 0.5) * 0.8;
+}
