@@ -9,7 +9,7 @@
 // Las piezas que ocupan suelo se bloquean en la rejilla de navegación.
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { geometriaMonoplaza } from "./garajes3d";
+import { monoplazasEstaticos } from "./garajes3d";
 import { bloquearPieza, type RejillaNav, type Punto2D } from "./navegacion";
 
 export interface EquipoDetalle {
@@ -127,15 +127,15 @@ export function montarDetalles(opts: {
   anillo.position.set(PEANA.x, 0.3, PEANA.z);
   grupo.add(anillo);
 
-  const geoCoche = geometriaMonoplaza();
-  geos.push(geoCoche);
-  const matCoche = new THREE.MeshStandardMaterial({ vertexColors: true, color: equipoJugador.color, roughness: 0.28, metalness: 0.35 });
-  mats.push(matCoche);
-  const coche = new THREE.Mesh(geoCoche, matCoche);
+  const exposicion = monoplazasEstaticos([{
+    equipo: equipoJugador, color: equipoJugador.color, rotY: 0, pos: { x: 0, y: 0, z: 0 },
+  }], true);
+  const coche = new THREE.Group();
+  coche.add(...exposicion.mallas);
   coche.position.set(PEANA.x, 0.36, PEANA.z);
   coche.scale.setScalar(1.05);
   grupo.add(coche);
-  conSombra.push(coche);
+  conSombra.push(...exposicion.mallas);
 
   // Placa delante de la peana, mirando al paddock (al norte)
   const texPlaca = lienzoTexto(
@@ -398,6 +398,7 @@ export function montarDetalles(opts: {
     },
     fijarSombras,
     dispose() {
+      exposicion.dispose();
       for (const g of geos) g.dispose();
       for (const m of mats) m.dispose();
       for (const tx of texs) tx.dispose();

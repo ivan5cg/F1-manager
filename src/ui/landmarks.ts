@@ -140,7 +140,7 @@ export const LANDMARKS: Record<string, readonly LandmarkSpec[]> = {
   ],
 };
 
-// ---- Generador de siluetas procedurales ligeras (40–180 triángulos cada una, pivote en y = 0) ----
+// ---- Generador de hitos procedurales (una geometría por edificio, pivote en y = 0) ----
 function pushGeo(
   THREE: any,
   out: { pos: number[]; nrm: number[]; col: number[] },
@@ -163,7 +163,7 @@ function pushGeo(
   g.dispose();
 }
 
-/** Construye la geometría de respaldo (placeholder) de un hito, normalizada con base en y = 0 y altura = spec.height. */
+/** Construye la geometría de respaldo (placeholder) de un hito, con base en y = 0 y altura de referencia spec.height. */
 export function buildLandmarkPlaceholder(THREE: any, spec: LandmarkSpec): any {
   const out = { pos: [] as number[], nrm: [] as number[], col: [] as number[] };
   const H = spec.height;
@@ -378,10 +378,68 @@ export function buildLandmarkPlaceholder(THREE: any, spec: LandmarkSpec): any {
       }
       break;
     }
-    case "wing_pavilion": {
-      box(H * 2.4, H * 0.52, H * 0.95, 0, H * 0.26, 0, C);
-      box(H * 2.8, H * 0.14, H * 1.25, 0, H * 0.66, 0, C, 0, 0.07);
-      box(H * 2.85, H * 0.07, H * 0.18, 0, H * 0.74, -H * 0.58, A, 0, 0.07, 0.25);
+    case "wing_pavilion":
+    case "grand_hall": {
+      const chalet = spec.id === "chalet_eau_rouge", ala = spec.shape === "wing_pavilion";
+      const largo = chalet ? 36 : 2.4 * H, fondo = chalet ? 14 : H, plantas = chalet ? 2 : 3;
+      const tramo = largo / 12, acero = 0x343d47, cristal = 0x344d5c;
+      // Basamento de hormigón en ladera y galerías retranqueadas.
+      box(largo - 1, 13, fondo - 1, 0, -3, 0, 0x797977);
+      for (let piso = 0; piso < plantas; piso++) {
+        const y = 3.45 + piso * 3.7;
+        box(largo + 2.5, .42, fondo + 3, 0, y, 0, C);
+        box(largo, 3.5, fondo, 0, y + 1.94, 0, cristal);
+        for (const signo of [-1, 1]) {
+          const z = signo * fondo / 2;
+          box(largo, .76, .28, 0, y + 3.16, z, chalet ? 0x59483f : acero);
+          box(largo + 2.4, .1, .1, 0, y + 1.28, z + signo * 1.38, acero);
+          for (let j = 0; j <= 12; j++) {
+            const x = tramo * (j - 6);
+            box(.14, 3.5, .22, x, y + 1.95, z, C);
+            box(.075, 1.15, .075, x, y + .74, z + signo * 1.38, acero);
+            if (j === 12) continue;
+            // Alternar persianas y reflejos en los ventanales.
+            const tono = [0x50687a, 0x304859, 0x3e596b, 0x758790][(j + piso * 3) % 4];
+            box(tramo - .15, 2.54, .06, x + tramo / 2, y + 1.51, z, tono);
+          }
+          for (let j = -2; j <= 2; j++)
+            box(.28, 3.5, .18, signo * largo / 2, y + 1.95, fondo * j / 5, C);
+        }
+      }
+      const cornisa = 3.45 + plantas * 3.7;
+      box(largo + 2.6, .62, fondo + 3.2, 0, cornisa, 0, C);
+      for (const signo of [-1, 1]) {
+        box(largo + 2.6, .37, .1, 0, cornisa, signo * (fondo / 2 + 1.61), A);
+        for (let j = -5; j <= 5; j += 2)
+          box(.46, 8, .46, j * tramo, -.5, signo * (fondo / 2 + .76), acero);
+        if (chalet) {
+          const panel = new THREE.BoxGeometry(largo + 3.6, .42, 9.65);
+          push(panel.rotateX(signo * .37).translate(0, cornisa + 2, signo * 4.45), 0x41444a);
+          box(1.05, 3.7, 1.1, signo * 11, cornisa + 2.4, -2.35, 0x8c5a45);
+        }
+      }
+      if (chalet) {
+        box(largo + 3.6, .32, .48, 0, cornisa + 3.75, 0, acero);
+        // Testeros triangulares bajo la cumbrera.
+        for (const signo of [-1, 1])
+          push(new THREE.CylinderGeometry(4.3, 4.3, .25, 3).rotateZ(Math.PI / 2)
+            .rotateX(-Math.PI / 2).scale(1, .53, 1.87).translate(signo * largo / 2, cornisa + 1.35, 0), C);
+      } else if (ala) {
+        const modulos = spec.id === "the_wing" ? 3 : 1;
+        const ancho = (largo + 7) / modulos, angulo = modulos > 1 ? .24 : .095;
+        for (let j = 0; j < modulos; j++) {
+          const x = (j - (modulos - 1) / 2) * ancho;
+          const y = cornisa + .9 + ancho * Math.tan(angulo) / 2;
+          box(ancho / Math.cos(angulo), .78, fondo + 8, x, y, 0, C, 0, angulo);
+          for (const signo of [-1, 1]) {
+            box(ancho, .48, .42, x, y - .58, signo * (fondo / 2 + 3.6), A, 0, angulo);
+            for (let k = -1; k <= 1; k++) {
+              const h = y + k * ancho / 3 * Math.tan(angulo) - cornisa;
+              box(.34, h, .34, x + k * ancho / 3, cornisa + h / 2, signo * fondo / 2, acero);
+            }
+          }
+        }
+      }
       break;
     }
     case "stadium": {
@@ -413,11 +471,6 @@ export function buildLandmarkPlaceholder(THREE: any, spec: LandmarkSpec): any {
         cone.translate(s * H, H * 0.72, 0);
         push(cone, s === 0 ? A : C);
       }
-      break;
-    }
-    case "grand_hall": {
-      box(H * 2.6, H * 0.68, H * 1.3, 0, H * 0.34, 0, C);
-      box(H * 2.75, H * 0.14, H * 1.42, 0, H * 0.74, 0, A);
       break;
     }
     default: {

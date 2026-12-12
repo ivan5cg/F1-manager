@@ -14,6 +14,7 @@
 //    percance (humo, polvo, giro), escapatorias, árboles, edificios, gradas, libreas y patrocinadores de los coches
 //    (marcas inventadas, BRANDS de livery.ts). La publicidad de pista, puentes y fachadas lleva NOMBRES DE MARCAS REALES
 //    (F1_TRACK_ADS, más abajo), por decisión del proyecto.
+import { escalaMonoplaza, cotaPeralte, espacioLateral, perfilPiano, fraccionBoxes, suavizarMuro } from "./geometriaVisual";
 import * as THREE from "three";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { TexturePass } from "three/addons/postprocessing/TexturePass.js";
@@ -943,6 +944,7 @@ if (hasCompressedTex) {
 
 // uniformes que comparten la pista, los coches y la lluvia
 const U = {
+  uBoxes: { value: new THREE.Vector3() }, // inicio, longitud y paso de las plazas
   uW: { value: 20 }, uDetail: { value: 0 }, uL: { value: 5000 }, uFlood: { value: 0 }, uLight: { value: 0.2 },
   uCloud: { value: null }, uTexR: { value: 3000 }, uTime: { value: 0 },
   uDrops: { value: -1 }, // gotas en los coches: 0 secos … 1 empapados (−1: aún sin calcular)
@@ -1097,18 +1099,17 @@ U.uAds = { value: adsTex };
 // aGeo empaqueta (aLat, aLatM, aY, aBank) en un solo vec4 para mantenerse por debajo del límite WebGL de 16 atributos
 const RIB_VH = `
 attribute vec3 aSide; attribute vec4 aGeo; attribute float aU, aV, aWet, aWetOff, aKerb, aDash, aLine, aWr; attribute vec3 aEdge;
-uniform float uW;
-varying float vU, vV, vWet, vWetOff, vKerb, vDash, vLine, vWY; varying vec3 vEdge; varying vec2 vXZ, vSide;
+uniform float uW, uS;
+varying float vU, vV, vWet, vWetOff, vKerb, vDash, vLine, vWY, vWidth; varying vec3 vEdge; varying vec2 vXZ, vSide;
 `;
 const RIB_VB = `
 vec3 transformed = position + aSide * (uW * aGeo.x * aWr + aGeo.y);
-float bankLat = clamp(aGeo.x * aWr, -1.65, 1.65) * 7.0 + clamp(aGeo.y, -16.0, 16.0) * 0.45;
-transformed.y += aGeo.z * (aGeo.z > 0.0 ? uW / 6.5 : 1.0) + bankLat * aGeo.w;
-vU = aU; vV = aV; vWet = aWet; vWetOff = aWetOff; vKerb = aKerb; vDash = aDash; vLine = aLine; vEdge = aEdge; vXZ = transformed.xz; vWY = transformed.y; vSide = aSide.xz;
+transformed.y += aGeo.z * (aGeo.z > 0.0 ? uS : 1.0);
+vWidth = uW * aWr; vU = aU; vV = aV; vWet = aWet; vWetOff = aWetOff; vKerb = aKerb; vDash = aDash; vLine = aLine; vEdge = aEdge; vXZ = transformed.xz; vWY = transformed.y; vSide = aSide.xz;
 `;
 const RIB_FH = `` + GLSL_NOISE + `
-uniform float uW, uDetail, uL, uFlood, uTexR, uTime, uNL, uNT, uLampK, uDry, uMow, uTacDrs, uTacWet, uSkyNight, uKerbN, uRunPat, uCloudShade; uniform vec3 uYel, uSlopeCol, uSkyZen, uSkyHor, uSkySun, uSkySunCol, uSkyCloud, uKerbA, uKerbB, uKerbC, uBarA, uBarB, uRunAcc; uniform vec4 uLamps[16], uTails[6]; uniform sampler2D uCloud, uAds, uDet, uRock;
-varying float vU, vV, vWet, vWetOff, vKerb, vDash, vLine, vWY; varying vec3 vEdge; varying vec2 vXZ, vSide;
+uniform float uW, uDetail, uL, uFlood, uTexR, uTime, uNL, uNT, uLampK, uDry, uMow, uTacDrs, uTacWet, uSkyNight, uKerbN, uRunPat, uCloudShade; uniform vec3 uBoxes, uYel, uSlopeCol, uSkyZen, uSkyHor, uSkySun, uSkySunCol, uSkyCloud, uKerbA, uKerbB, uKerbC, uBarA, uBarB, uRunAcc; uniform vec4 uLamps[16], uTails[6]; uniform sampler2D uCloud, uAds, uDet, uRock;
+varying float vU, vV, vWet, vWetOff, vKerb, vDash, vLine, vWY, vWidth; varying vec3 vEdge; varying vec2 vXZ, vSide;
 `;
 // Cada cinta compila solo su rama (RMODE): 0 muro liso, 1 pista, 2 calle de boxes, 3 hierba, 4 grava, 5 barrera, 6 valla,
 // 7 publicidad, 8 hormigón de la zona de trabajo, 9 escapatoria de asfalto pintado.
@@ -1144,7 +1145,7 @@ float cloudS = texture2D(uCloud, vXZ / (2.0 * uTexR) + 0.5).g;
     col *= 1.0 - 0.07 * patchSeam;
     rough += (patchT - 0.5) * 0.05;
     // la trazada: goma depositada, más oscura y más lisa; doble huella de frenada reforzada en brkZone
-    float dl = (vU - vLine) / 0.30;
+    float dl = (vU - vLine + .045 * (vn(vec2(vV * .047, 2.)) - .5)) / .37;
     float rub = exp(-dl * dl) * (0.35 + 0.65 * uDetail) * (0.8 + 0.4 * vn(vec2(vV * 0.15, vU * 4.0)));
     float brkZone = clamp((vKerb - step(0.5, vKerb)) / 0.45, 0.0, 1.0) * uDetail;
     float t1 = (vU - vLine - 0.115) / 0.068, t2 = (vU - vLine + 0.115) / 0.068;
@@ -1153,7 +1154,7 @@ float cloudS = texture2D(uCloud, vXZ / (2.0 * uTexR) + 0.5).g;
     float lockStreaks = max(exp(-t3 * t3), exp(-t4 * t4)) * smoothstep(0.42, 0.85, vn(vec2(vV * 0.055, vU * 8.0)));
     float brkTex = 0.50 + 0.50 * vn(vec2(vV * 0.14, vU * 22.0));
     float brkMark = clamp(brkZone * (tyreTracks * 1.15 + lockStreaks * 0.65) * brkTex, 0.0, 1.0);
-    col *= (1.0 - 0.42 * rub) * (1.0 - 0.38 * brkMark);
+    col *= (1.0 - .235 * rub) * (1.0 - .105 * tyreTracks * rub - .31 * brkMark);
     rough -= 0.2 * rub + 0.14 * brkMark;
     dn *= 1.0 - 0.5 * clamp(rub + 0.45 * brkMark, 0.0, 1.0);
     // marbles de goma moteados fuera de la trazada ideal (especialmente en frenadas y curvas)
@@ -1244,7 +1245,7 @@ float cloudS = texture2D(uCloud, vXZ / (2.0 * uTexR) + 0.5).g;
     }
     // línea de límite de pista fina de cerca (20-25 cm) pegada al borde exterior; los pianos 3D van por fuera en RMODE == 10
     float jitt = (vn(vec2(vV * 0.45, vU * 2.0)) - 0.5) * 0.004 * uDetail;
-    float lineIn = mix(0.84, 0.935, uDetail), lineOut = mix(1.02, 0.985, uDetail);
+    float lineIn = mix(0.84, 1. - .27/vWidth, uDetail), lineOut = mix(1.02, 1. - .055/vWidth, uDetail);
     float whiteLine = smoothstep(lineIn - 0.010, lineIn, a + jitt) * (1.0 - smoothstep(lineOut, lineOut + 0.012, a + jitt) * uDetail);
     float isDash = step(0.5, vDash) * (1.0 - step(1.5, vDash));
     float isDrs = step(0.5, vDash);
@@ -1254,16 +1255,23 @@ float cloudS = texture2D(uCloud, vXZ / (2.0 * uTexR) + 0.5).g;
     float vergeNoise = 0.65 + 0.7 * vn(vec2(vV * 0.85, a * 26.0));
     col = mix(col, mix(col * 0.80, uSlopeCol * 0.70, 0.30), clamp(outerDust * vergeNoise, 0.0, 1.0));
     float lineWear = (0.07 + 0.22 * rub) * smoothstep(0.36, 0.88, vn(vec2(vV * 0.55, a * 18.0))) * detFade * uDetail;
-    float wm = whiteLine * dash * (1.0 - lineWear * 0.24);
-    col = mix(col, SR(vEdge) * (0.85 + 0.15 * d1.r) * (1.0 - 0.16 * lineWear), wm);
+    float wm = whiteLine * mix(dash, 1., uDetail) * (1.0 - lineWear * 0.24);
+    col = mix(col, mix(SR(vEdge), vec3(.84), uDetail) * (0.85 + 0.15 * d1.r) * (1.0 - 0.16 * lineWear), wm);
     float em = wm;
     float sl = step(vV, uW * 0.45) * step(a, 0.8);
     float chk = mod(floor(vU * 4.0) + floor(vV / (uW * 0.225)), 2.0);
     col = mix(col, mix(SR(vec3(0.95)), mix(SR(vec3(0.95)), SR(vec3(0.06)), chk), uDetail), sl);
     float g = (uL - vV - 9.0) / 8.0;
-    float sideSel = mod(floor(g), 2.0) < 0.5 ? 1.0 : -1.0;
-    float slot = step(0.0, g) * step(g, 22.0) * step(0.12, vU * sideSel) * step(vU * sideSel, 0.72) * step(fract(g), 0.07) * uDetail;
-    col = mix(col, SR(vec3(0.93)), slot);
+    float sideSel = mod(floor(g), 2.0) < .5 ? 1.0 : -1.0;
+    float gz = abs(vU * sideSel - .43) * vWidth;
+    float gx = fract(g) * 8.;
+    float aaGrid = clamp(px * .42,.01,.15);
+    float gridEnd = (1.-smoothstep(.12,.12+aaGrid,gx))*step(gz,1.36);
+    float gridLeg = (1.-smoothstep(.045,.045+aaGrid,abs(gz-1.31))) * step(gx,1.65);
+    float slot = step(0.,g) * (1.-step(22.,g)) * max(gridEnd,gridLeg) * uDetail;
+    col = mix(col, SR(vec3(.93)), slot);
+    float gridStop = step(0.,g) * (1.-step(22.,g)) * (1.-smoothstep(.04,.04+aaGrid,abs(gx-1.28))) * step(gz,.68);
+    col = mix(col, SR(vec3(1.,.76,.13)), gridStop * uDetail);
     // la pintura es más lisa que el asfalto (y brilla más mojada)
     float paint = max(em, max(sl, slot));
     rough = mix(rough, min(rough, mix(0.55, 0.12, film)), paint); dn *= 1.0 - 0.7 * paint;
@@ -1323,13 +1331,17 @@ float cloudS = texture2D(uCloud, vXZ / (2.0 * uTexR) + 0.5).g;
   vec4 d1 = mix(d1a, d1b, gvMix), d2 = mix(d2a, d2b, gvMix);
   float gvMacro = 0.84 + 0.32 * vn(vXZ * 0.085 + 2.3) * (0.75 + 0.5 * vn(vXZ * 0.42));
   col *= (0.56 + 0.88 * d1.r) * (0.72 + 0.56 * d2.r) * (0.88 + 0.24 * vn(vXZ * 0.6)) * gvMacro;
-  float rakeNear = step(0.5, vDash) * (1.0 - smoothstep(0.08, 0.42, px)) * (1.0 - smoothstep(0.01, 0.12, abs(vU)));
-  float rakeMed = step(0.5, vDash) * (1.0 - smoothstep(0.35, 1.35, px)) * (1.0 - smoothstep(0.01, 0.12, abs(vU)));
-  float rake = sin(dot(vXZ, vS) * 5.2 + vn(vXZ * 0.2) * 1.5);
-  float rakeWide = sin(dot(vXZ, vS) * 1.65 + vn(vXZ * 0.09) * 1.8);
-  col *= 1.0 + 0.08 * rake * rakeNear + 0.065 * rakeWide * rakeMed;
-  dn = (d1.gb - 0.5) * 2.2 + (d2.gb - 0.5) * 1.2 + vS * (cos(dot(vXZ, vS) * 5.2) * 0.45 * rakeNear + cos(dot(vXZ, vS) * 1.65) * 0.32 * rakeMed); rough = 0.96;
-  float slope = smoothstep(0.008, 0.095, abs(vU));
+  float trampa = step(.5, vDash);
+  float rastrillo = abs(vU) + .08 * vn(vXZ * .65);
+  float huella = fwidth(rastrillo);
+  float fino = trampa * (1. - smoothstep(.035,.12,huella));
+  float ancho = trampa * (1. - smoothstep(.24,.74,huella));
+  float surco = sin(rastrillo * 24.) * fino;
+  float banda = sin(rastrillo * 3.8) * ancho;
+  col *= 1. + .085 * surco + .05 * banda;
+  dn = (d1.gb - .5) * 1.75 + (d2.gb - .5) * .75 + vS * (.22 * surco + .09 * banda);
+  rough = .96;
+  float slope = (1. - trampa) * smoothstep(.008,.095,abs(vU));
   if (slope > 0.01) {
     vec4 rk = texture2D(uRock, vec2(vV, vWY) / 3.8);
     vec3 rcol = uSlopeCol * (0.66 + 0.68 * rk.r) * (0.85 + 0.3 * vn(vec2(vV * 0.06, vWY * 0.4)));
@@ -1344,7 +1356,7 @@ float cloudS = texture2D(uCloud, vXZ / (2.0 * uTexR) + 0.5).g;
   float isBack = step(2.0, vU);
   float uFace = vU < 1.0 ? vU : (vU < 2.0 ? fract(vU) : 3.0 - vU);
   float baseAO = isTop > 0.5 ? 0.94 : (0.64 + 0.36 * smoothstep(0.0, 0.28, uFace));
-  vec3 barA = vLine > 0.5 ? SR(vEdge) : uBarA;
+  vec3 barA = vLine > 0.5 ? vEdge : uBarA;
   vec3 barB = vLine > 0.5 ? SR(vec3(0.88, 0.89, 0.90)) : uBarB;
   if (vKerb > 2.5) {
     // muro de hormigón FIA: losas prefabricadas cada 4 m con junta, base sucia de goma y remate biselado
@@ -1397,7 +1409,7 @@ float cloudS = texture2D(uCloud, vXZ / (2.0 * uTexR) + 0.5).g;
   float pf = fract(vV / 4.2);
   float postW = max(0.036, px * 0.48);
   float post = 1.0 - smoothstep(postW * 0.45, postW, min(pf, 1.0 - pf) * 4.2);
-  float topBar = smoothstep(0.94, 0.968, vU);
+  float topBar = max(smoothstep(.978, .992, vU), 1. - smoothstep(.003,.009,abs(vU - .84)));
   float cable = max(topBar, max(1.0 - smoothstep(0.009, 0.022, abs(vU - 0.62)), 1.0 - smoothstep(0.009, 0.022, abs(vU - 0.30)))) * 0.88;
   // malla fina de alambre: legible en cámara a bordo y suave con la distancia para evitar moiré
   float wireFade = 1.0 - smoothstep(0.04, 0.44, px);
@@ -1443,12 +1455,28 @@ float cloudS = texture2D(uCloud, vXZ / (2.0 * uTexR) + 0.5).g;
   float wetP = texture2D(uCloud, vXZ / (2.0 * uTexR) + 0.5).r;
   float damp = clamp(wetP * 1.5, 0.0, 1.0);
   col *= 1.0 - 0.35 * damp; rough = mix(rough, 0.2, damp * (0.5 + 0.5 * joint)); dn *= 1.0 - 0.6 * damp;
-  // Línea blanca continua separando el carril rápido (fast lane) de la zona de trabajo y cajones de parada
-  float pitLine = smoothstep(0.01, 0.025, vU) * (1.0 - smoothstep(0.055, 0.075, vU)) * uDetail;
-  float boxMark = smoothstep(0.28, 0.32, vU) * (1.0 - smoothstep(0.68, 0.72, vU)) * (1.0 - smoothstep(0.015, 0.045, abs(fract(vV / 22.0) - 0.5) * 22.0)) * uDetail * 0.55;
-  float pPaint = max(pitLine * 0.85, boxMark);
-  col = mix(col, SR(vec3(0.92, 0.93, 0.94)), pPaint);
-  rough = mix(rough, mix(0.55, 0.14, damp), pPaint);
+  // Solo en la explanada de trabajo. Misma posición de parada (.82) que
+  // el coche y los mecánicos, incluso en los boxes invertidos de Mónaco.
+  if (vDash > .5) {
+    float z = (1.10 * vU - .27) * vWidth;
+    float tramo = mod(vV - uBoxes.x, uL);
+    float x = mod(tramo, uBoxes.z) - .5 * uBoxes.z;
+    float aa = clamp(.5 * px, .012, .15);
+    float guia = 1. - smoothstep(.055, .055 + aa, abs(vU * 1.1 * vWidth - .18));
+    float zona = step(tramo, uBoxes.y);
+    float lado = abs(abs(z) - 1.18);
+    float frente = abs(abs(x) - 3.1);
+    float cajon = max((1.-smoothstep(.04,.04+aa,lado)) * step(abs(x),3.12),
+                      (1.-smoothstep(.05,.05+aa,frente)) * step(abs(z),1.2));
+    float rueda = min(abs(x-1.8),abs(x+1.7));
+    float tope = (1.-smoothstep(.055,.055+aa,rueda)) * step(abs(z),1.47);
+    float marcas = max(guia, zona * cajon) * uDetail;
+    float rodadas = exp(-pow(abs(abs(z)-.83)*3.2,2.)) * (1.-smoothstep(2.,5.,abs(x)));
+    col *= 1. - zona * (.36 + .23*d1.r) * rodadas;
+    col = mix(col,SR(vec3(.94)),marcas);
+    col = mix(col,SR(vec3(1.,.76,.08)),tope * zona * uDetail);
+    rough = mix(rough,mix(.55,.14,damp),max(marcas,tope*zona));
+  }
 #elif RMODE == 9
   // escapatoria de asfalto pintado (Yas Marina, Austin, Miami, México, Baréin, Lusail, Barcelona, Spielberg…)
   const mat2 ASF_R = mat2(0.8, 0.6, -0.6, 0.8);
@@ -1494,12 +1522,15 @@ float cloudS = texture2D(uCloud, vXZ / (2.0 * uTexR) + 0.5).g;
   if (vU <= 1.0005) {
     float detFadeK = 1.0 - smoothstep(0.03, 0.28, px);
     vec4 d1 = texture2D(uDet, vXZ / 2.2);
-    float kBlk = max(1.2, vDash > 0.1 ? vDash : uW * 0.26);
+    float kBlk = vDash > 0.1 ? vDash : 2.1;
     float kHalf = fract(vV / kBlk);
     float kIdx = mod(floor(vV / kBlk), uKerbN);
-    vec3 kA = vLine > 0.5 ? SR(vEdge) : uKerbA;
+    vec3 kA = vLine > 0.5 ? vEdge : uKerbA;
     vec3 kBase = kIdx < 0.5 ? kA : (kIdx < 1.5 ? uKerbB : uKerbC);
-    float kJoint = smoothstep(0.0, 0.045, kHalf) * smoothstep(1.0, 0.955, kHalf);
+    float kJoint = mix(1., smoothstep(.0, .025, min(kHalf,1.-kHalf)), detFadeK);
+    float kFade = smoothstep(.4, 1.5, fwidth(vV)/kBlk);
+    vec3 kAvg = (kA + uKerbB + (uKerbN > 2.5 ? uKerbC : vec3(0.))) / uKerbN;
+    kBase = mix(kBase, kAvg, kFade);
     float sawMask = smoothstep(0.4, 0.8, vKerb);
     float kRib = sin(fract(vV / 0.42) * 6.28318) * (1.0 - smoothstep(0.06, 0.24, px)) * sawMask;
     float kScuff = (1.0 - smoothstep(0.0, 0.48, vU)) * (0.35 + 0.65 * vn(vec2(vV * 0.35, vU * 12.0)));
@@ -1541,15 +1572,17 @@ const RIB_DET = [DET_U.hormigon, DET_U.asfalto, DET_U.asfalto, DET_U.hierba, DET
 function ribbonMat(color, mode, po, extraU = null) {
   // Pista y pit-lane (modos 1 y 2) usan normales analíticas suaves (pendiente + peralte) para evitar facetado;
   // el resto de cintas conservan flatShading porque se deforman en el sombreador (muros, taludes, barreras).
+  // El factor de pendiente desplaza la profundidad en píxeles. Con valores
+  // grandes el asfalto ocultaba la parte inferior de neumáticos y morros.
   const smoothRoad = mode === 1 || mode === 2;
-  const m = new THREE.MeshStandardMaterial({ color, roughness: 0.9, metalness: 0, flatShading: !smoothRoad, side: THREE.DoubleSide, transparent: mode === 6, depthWrite: mode !== 6, polygonOffset: true, polygonOffsetFactor: po * 1.5, polygonOffsetUnits: po * 2 });
+  const m = new THREE.MeshStandardMaterial({ color, roughness: 0.9, metalness: 0, flatShading: !smoothRoad, side: THREE.DoubleSide, transparent: mode === 6, depthWrite: mode !== 6, polygonOffset: true, polygonOffsetFactor: po * .045, polygonOffsetUnits: po * 2 });
   m.defines = { ...m.defines, RMODE: mode };
   const uDet = RIB_DET[mode] || { value: null };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U, { uDet, uRock: DET_U.grava, uSkyZen: skyU.uZen, uSkyHor: skyU.uHor, uSkySun: skyU.uSun, uSkySunCol: skyU.uSunCol, uSkyCloud: skyU.uCloudCol, uSkyNight: skyU.uNight }, extraU || {});
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", "#include <common>\n" + RIB_VH)
-      .replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\n#if RMODE == 1 || RMODE == 2\nobjectNormal = normalize(objectNormal - aSide * ((7.0 / max(uW, 1.0)) * aGeo.w));\n#endif")
+      .replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\n#if RMODE == 1 || RMODE == 2\nobjectNormal = normalize(objectNormal - aSide * (aGeo.w / uS));\n#endif")
       .replace("#include <begin_vertex>", RIB_VB);
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\n" + RIB_FH)
       .replace("vec4 diffuseColor = vec4( diffuse, opacity );", RIB_FB)
@@ -1842,7 +1875,7 @@ const blobTex = (() => {
   return t;
 })();
 const BLOB_GEO = new THREE.PlaneGeometry(6.8, 2.9).rotateX(-Math.PI / 2).translate(0.15, 0, 0);
-const BLOB_MAT = new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });
+const BLOB_MAT = new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -.26, polygonOffsetUnits: -10 });
 const RING_GEO = new THREE.RingGeometry(1.0, 1.13, 48).rotateX(-Math.PI / 2);
 // Estela de agua: una nube de jirones por coche. Cada jirón es un cuadro que mira a la cámara, nace pegado a las
 // ruedas traseras y al difusor, y se va quedando atrás mientras sube, se abre y se deshace. Todo ocurre en el
@@ -2198,7 +2231,7 @@ function addMark(s0, l0, s1, l1, w, t, kind) {
   marks.s0[i] = s0; marks.l0[i] = l0; marks.s1[i] = s1; marks.l1[i] = l1; marks.w[i] = w; marks.t[i] = t; marks.k[i] = kind; marks.dirty = true;
 }
 const MARK_MAT = new THREE.ShaderMaterial({
-  uniforms: { uLum: PUFF_MAT.uniforms.uLum }, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5,
+  uniforms: { uLum: PUFF_MAT.uniforms.uLum }, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -.24, polygonOffsetUnits: -10,
   vertexShader: `attribute vec4 aA, aB, aC; varying vec2 vQ; varying vec4 vC;
     void main(){ vec3 d = aB.xyz - aA.xyz; vec3 sd = normalize(cross(vec3(0.0, 1.0, 0.0), d + vec3(1e-4, 0.0, 0.0)));
       vec3 p = mix(aA.xyz, aB.xyz, position.x + 0.5) + sd * position.y * aA.w + vec3(0.0, 0.04, 0.0);
@@ -2386,77 +2419,22 @@ function buildTrackData(tr, id, envData) {
       rL[i] = 0; rR[i] = 0; wOffL[i] = Math.min(wOffL[i], 0); wOffR[i] = Math.min(wOffR[i], 0);
     }
   }
-  // Recorte geométrico de seguridad: ninguna escapatoria ni muro puede invadir un tramo paralelo ni cruzarse en horquillas cerradas
-  {
-    const minArc = Math.round(180 / ds), hairArc = Math.round(28 / ds), safeGap = (shBase + 1.0) * W_REAL + 5.5;
-    let clampedAny = false, clampedWall = false;
+  // Límite local del muro, incluidos grosor de la barrera y pie de valla.
+  // Se conservan los márgenes de los pianos al construir la sección en wallPos.
+  const espacio = espacioLateral(X, Z, ds, ovp);
+  const recortar = (ancho, margen, radios) => {
     for (let i = 0; i < n; i++) {
-      const spanL = rL[i] + Math.max(0, wOffL[i]), spanR = rR[i] + Math.max(0, wOffR[i]);
-      const sharp = Math.abs(tr.curv[i]) > 0.018;
-      if (spanL <= 0.5 && spanR <= 0.5 && !sharp) continue;
-      if (ovp && (dCirc(i * ds, ovp.sOver) < 120 || dCirc(i * ds, ovp.sUnder) < 120)) continue;
-      const i0 = (i - 1 + n) % n, i1 = (i + 1) % n;
-      const tx = X[i1] - X[i0], tz = Z[i1] - Z[i0], tl = Math.hypot(tx, tz) || 1;
-      const rx = -tz / tl, rz = tx / tl;
-      for (const sg of [-1, 1]) {
-        const arr = sg > 0 ? rR : rL, wArr = sg > 0 ? wOffR : wOffL;
-        const isInside = (sg < 0 && tr.curv[i] > 0.018) || (sg > 0 && tr.curv[i] < -0.018);
-        const curSpan = arr[i] + Math.max(0, wArr[i]);
-        if (curSpan > 0.5) {
-          let maxR = curSpan;
-          for (let j = 0; j < n; j += 3) {
-            const arc = Math.min(Math.abs(j - i), n - Math.abs(j - i));
-            if (arc < minArc) continue;
-            const dx = X[j] - X[i], dz = Z[j] - Z[i];
-            const lat = dx * rx * sg + dz * rz * sg;
-            if (lat <= 0 || lat > maxR + safeGap + 12) continue;
-            const lon = Math.abs(dx * (tx / tl) + dz * (tz / tl));
-            if (lon > safeGap) continue;
-            const allow = Math.max(0, lat - safeGap);
-            if (allow < maxR) maxR = allow;
-          }
-          if (maxR < curSpan) {
-            arr[i] = Math.min(arr[i], maxR);
-            if (wArr[i] > 0) wArr[i] = Math.max(0, maxR - arr[i]);
-            clampedAny = true;
-          }
-        }
-        if (isInside) {
-          const R = 1 / Math.max(1e-4, Math.abs(tr.curv[i]));
-          const baseGap = (shBase - 1.0) * W_REAL * wr[i];
-          const minSafe = W_REAL * wr[i] + 1.85;
-          const curCenter = Math.max(minSafe, W_REAL * wr[i] + baseGap + arr[i] + wArr[i]);
-          let maxCenter = Math.max(minSafe, 0.58 * R);
-          const minCheckArc = Math.round(12 / ds);
-          for (let stepTry = 0; stepTry < 6; stepTry++) {
-            let hit = false;
-            const bx = X[i] + rx * sg * maxCenter, bz = Z[i] + rz * sg * maxCenter;
-            for (let j = 0; j < n; j += 2) {
-              const arc = Math.min(Math.abs(j - i), n - Math.abs(j - i));
-              if (arc < minCheckArc) continue;
-              const clearance = W_REAL * wr[j] + 2.3;
-              if ((X[j] - bx) ** 2 + (Z[j] - bz) ** 2 < clearance * clearance) { hit = true; break; }
-            }
-            if (!hit || maxCenter <= minSafe + 0.1) break;
-            maxCenter = Math.max(minSafe, minSafe + (maxCenter - minSafe) * 0.65);
-          }
-          if (curCenter > maxCenter) {
-            arr[i] = 0;
-            wArr[i] = Math.min(wArr[i], maxCenter - W_REAL * wr[i] - baseGap);
-            clampedWall = true;
-          }
-        }
-      }
+      const semiancho = W_REAL * wr[i];
+      const libre = Math.max(semiancho + 1.85, radios[i] * .86 - 1.55);
+      const extra = libre - (shBase - .08) * semiancho;
+      ancho[i] = Math.max(0, Math.min(ancho[i], extra - margen[i]));
+      margen[i] = Math.min(margen[i], extra - ancho[i]);
     }
-    if (clampedAny) {
-      const bL = blur(rL, Math.round(12 / ds), n), bR = blur(rR, Math.round(12 / ds), n);
-      for (let i = 0; i < n; i++) { rL[i] = Math.min(rL[i], bL[i]); rR[i] = Math.min(rR[i], bR[i]); }
-    }
-    if (clampedWall) {
-      const bwL = blur(wOffL, Math.round(8 / ds), n), bwR = blur(wOffR, Math.round(8 / ds), n);
-      for (let i = 0; i < n; i++) { wOffL[i] = Math.min(wOffL[i], bwL[i]); wOffR[i] = Math.min(wOffR[i], bwR[i]); }
-    }
-  }
+    suavizarMuro(ancho, ds);
+    suavizarMuro(margen, ds);
+  };
+  recortar(rL, wOffL, espacio.izq);
+  recortar(rR, wOffR, espacio.der);
   // Perfiles de pianos 3D exteriores por lado (izquierda L = -1, derecha R = +1) + astroturf
   const kWL = new Float32Array(n), kWR = new Float32Array(n);
   const kHL = new Float32Array(n), kHR = new Float32Array(n);
@@ -3288,7 +3266,7 @@ function buildWorld() {
     for (let k = 0; k < N; k++) {
       const i = mod(i0 + k, n), s = (i0 + k) * T.ds;
       sample(s, tmp);
-      const m = track.ms[track.msOfPoint[i]], cs = cols(i, s), bSin = Math.sin(T.bank[i]);
+      const m = track.ms[track.msOfPoint[i]], cs = cols(i, s), pendiente = Math.tan(T.bank[i]);
       // normal suave de la superficie sin peralte (perpendicular a la tangente 3D y al eje lateral)
       const snx = -tmp.rz * tmp.ty, sny = tmp.rz * tmp.tx - tmp.rx * tmp.tz, snz = tmp.rx * tmp.ty;
       const snl = Math.hypot(snx, sny, snz) || 1;
@@ -3300,11 +3278,11 @@ function buildWorld() {
       msIdx[k] = m.i;
       for (let j = 0; j < C; j++) {
         const v = k * C + j, c = cs[j];
-        P[v * 3] = tmp.x; P[v * 3 + 1] = tmp.y; P[v * 3 + 2] = tmp.z;
+        P[v * 3] = tmp.x; P[v * 3 + 1] = tmp.y + cotaPeralte((c[0] * W_REAL * T.wr[i] + c[1]) * (road ? 1 : T.PS), W_REAL * T.wr[i], T.bank[i]); P[v * 3 + 2] = tmp.z;
         NO[v * 3] = snx / snl; NO[v * 3 + 1] = sny / snl; NO[v * 3 + 2] = snz / snl;
         S[v * 3] = tmp.rx; S[v * 3 + 2] = tmp.rz;
         const ps = road ? 1 : T.PS;
-        GEO[v * 4] = c[0] * ps; GEO[v * 4 + 1] = c[1] * ps; GEO[v * 4 + 2] = c[2]; GEO[v * 4 + 3] = bSin;
+        GEO[v * 4] = c[0] * ps; GEO[v * 4 + 1] = c[1] * ps; GEO[v * 4 + 2] = c[2]; GEO[v * 4 + 3] = pendiente;
         UU[v] = c[3]; VV[v] = s; WR[v] = T.wr[i];
         if (road) {
           const ot = m.overtake >= 0.15;
@@ -3482,7 +3460,15 @@ function buildWorld() {
       const tunOpen = Math.max(openEnt, openEx);
       if (tunOpen > 0.001) shRY = (pitTunnelY(s) - 0.25) * tunOpen;
     }
-    return [[-(shL + 1.3 * (1 - bk)), -(outO + bw), bh, 1 - bk], [-shL, -outO, 0, 0], [-1.0, 0, 0, 0], [1.0, 0, 0, 0], [shR, outP, shRY, 0], [shR + 1.3 * (1 - bk), outP + bw, bh, 1 - bk]];
+    const seccion = [[-(shL + 1.3 * (1 - bk)), -(outO + bw), bh, 1 - bk], [-shL, -outO, 0, 0],
+      [-1, 0, 0, 0], [1, 0, 0, 0], [shR, outP, shRY, 0], [shR + 1.3 * (1 - bk), outP + bw, bh, 1 - bk]];
+    if (vis.bankings?.length) {
+      // La hierba que cierra el fondo se mantiene bajo la calzada triangulada.
+      seccion.splice(4, 0, [1, Math.min(3, (shR - 1) * W_REAL * T.wr[i] + outP), 0, 0]);
+      seccion.splice(3, 0, [0, 0, -.5, 0]);
+      seccion.splice(2, 0, [-1, -Math.min(3, (shL - 1) * W_REAL * T.wr[i] + outO), 0, 0]);
+    }
+    return seccion;
   }, ribbonMat(grassCol, street || bio.arid ? 4 : 3, 0), 1);
   if (!street || vis.runoffZones?.length) {
     const painted = vis.runoff.mode === "asfalto";
@@ -3507,68 +3493,63 @@ function buildWorld() {
       }
       return { k, width };
     };
-    const paintAt = (s, absSide) => {
-      let k = 0;
-      for (const pz of normPaint) {
-        if (pz.side !== 0 && pz.side !== absSide) continue;
-        k = Math.max(k, sSpan(s, pz.s0, pz.s1, 12, 12));
-      }
-      return k;
-    };
     const rMat = ribbonMat(vis.runoff.color || bio.gravel, painted ? 9 : 4, -1);
     const hasCustomGravel = normGravel.length > 0;
     const pOf = (gk) => 1 - sstep(0.12, 0.46, gk);
-    const gOf = (gk) => sstep(0.54, 0.88, gk);
     const absO = -T.PS, absP = T.PS;
     const runSpan = (i, sideKey, kFrac, startOff = 0) => {
-      const r = (sideKey === "O" ? T.rO[i] : T.rP[i]) * kFrac;
-      if (r <= 0.15) return { active: false, x0: 1.0, m0: 0, x1: 1.0, m1: 0, span: 0 };
       const wp = wallPos(i, sideKey);
-      const total = Math.max(0, wp.distFromEdge + 0.25);
-      const effOff = startOff > 0.1 ? Math.min(total - 0.5, T.kWO[i] * 0 + startOff) : 0;
-      const wScale = kFrac >= 0.99 ? total : r + (wp.lw - 1.0) * W_REAL * T.wr[i];
+      const total = wp.distFromEdge + .2;
+      const m0 = clamp(startOff, 0, total);
+      const k = clamp(kFrac, 0, 1);
+      const span = (total - m0) * k;
       return {
-        active: wScale > 0.4,
-        x0: effOff > 0.1 ? 1.0 : 1.0,
-        m0: effOff,
-        x1: effOff > 0.1 ? wp.lw : (kFrac >= 0.99 ? wp.lw : wp.lw),
-        m1: kFrac >= 0.99 ? wp.lm + 0.2 : Math.max(effOff, r),
-        span: Math.max(0, wScale - effOff),
+        active: span > .05 && (sideKey === "O" ? T.rO[i] : T.rP[i]) > .15,
+        m0, x1: 1 + (wp.lw - 1) * k, m1: m0 + (wp.lm + .2 - m0) * k, span,
       };
     };
-    const rOCols = (i, kFrac, y = 0.014, startOff = 0) => {
-      const sp = runSpan(i, "O", kFrac, startOff);
-      if (!sp.active) return [[-1.0, 0, 0.004, 0], [-1.0, 0, 0.004, 0]];
-      return [[-sp.x1, -sp.m1, y, sp.span], [-sp.x0, -sp.m0, y, 0]];
+    const columnasEscape = (lado, signo) => (i, k, y = .014, inicio = 0) => {
+      const sp = runSpan(i, lado, k, inicio);
+      const x = sp.active ? sp.x1 : 1, fin = sp.active ? sp.m1 : sp.m0;
+      const base = sp.m0, ancho = sp.active ? sp.span : 0;
+      const cols = [[signo, signo * base, y, 0]];
+      if (vis.bankings?.length) {
+        const d = clamp(3 - base, 0, ancho);
+        cols.push([signo, signo * (base + d), y, d]);
+      }
+      cols.push([signo * x, signo * fin, y, ancho]);
+      return signo < 0 ? cols.reverse() : cols;
     };
-    const rPCols = (i, kFrac, y = 0.014, startOff = 0) => {
-      const sp = runSpan(i, "P", kFrac, startOff);
-      if (!sp.active) return [[1.0, 0, 0.004, 0], [1.0, 0, 0.004, 0]];
-      return [[sp.x0, sp.m0, y, 0], [sp.x1, sp.m1, y, sp.span]];
-    };
+    const rOCols = columnasEscape("O", -1), rPCols = columnasEscape("P", 1);
     if (painted && hasCustomGravel) {
       const gMat = ribbonMat(bio.gravel, 4, -2);
-      const paintFrac = (r, ga) => (r <= 0.15 ? 0 : ga.startOffset > 0.1 && ga.k > 0.05 ? Math.min(1, ((ga.startOffset + 0.6) / Math.max(1, r)) * ga.k + (1 - ga.k)) : pOf(ga.k));
-      ribbon(0, n, (i, s) => { const ga = gravelAt(s, absO); return rOCols(i, paintFrac(T.rO[i], ga), 0.014); }, rMat, 2, false, () => [0, 1]);
-      ribbon(0, n, (i, s) => { const ga = gravelAt(s, absP); return rPCols(i, paintFrac(T.rP[i], ga), 0.014); }, rMat, 2, false, () => [0, 1]);
-      ribbon(0, n, (i, s) => { const ga = gravelAt(s, absO); return rOCols(i, gOf(ga.k), 0.016, ga.startOffset); }, gMat, 2, false, () => [0, 1]);
-      ribbon(0, n, (i, s) => { const ga = gravelAt(s, absP); return rPCols(i, gOf(ga.k), 0.016, ga.startOffset); }, gMat, 2, false, () => [0, 1]);
-      if (normStrips.length) {
-        const sMat = ribbonMat(bio.gravel, 4, -3);
-        ribbon(0, n, (i, s) => { const st = stripAt(s, absO), ga = gravelAt(s, absO), w = (T.rO[i] > 0.2 ? T.kWO[i] + st.width : 0) * st.k * pOf(ga.k); return w > 0.2 ? [[-1.0, -w, 0.018, 0], [-1.0, -T.kWO[i] * 0.85, 0.018, 0]] : [[-1.0, 0, 0.004, 0], [-1.0, 0, 0.004, 0]]; }, sMat, 3, false, () => [0, 1]);
-        ribbon(0, n, (i, s) => { const st = stripAt(s, absP), ga = gravelAt(s, absP), w = (T.rP[i] > 0.2 ? T.kWP[i] + st.width : 0) * st.k * pOf(ga.k); return w > 0.2 ? [[1.0, T.kWP[i] * 0.85, 0.018, 0], [1.0, w, 0.018, 0]] : [[1.0, 0, 0.004, 0], [1.0, 0, 0.004, 0]]; }, sMat, 3, false, () => [0, 1]);
-      }
-    } else if (painted) {
-      ribbon(0, n, (i) => rOCols(i, 1, 0.014), rMat, 2, false, () => [0, 1]);
-      ribbon(0, n, (i) => rPCols(i, 1, 0.014), rMat, 2, false, () => [0, 1]);
-      if (normStrips.length) {
-        const sMat = ribbonMat(bio.gravel, 4, -3);
-        ribbon(0, n, (i, s) => { const st = stripAt(s, absO), w = (T.rO[i] > 0.2 ? T.kWO[i] + st.width : 0) * st.k; return w > 0.2 ? [[-1.0, -w, 0.018, 0], [-1.0, -T.kWO[i] * 0.85, 0.018, 0]] : [[-1.0, 0, 0.004, 0], [-1.0, 0, 0.004, 0]]; }, sMat, 3, false, () => [0, 1]);
-        ribbon(0, n, (i, s) => { const st = stripAt(s, absP), w = (T.rP[i] > 0.2 ? T.kWP[i] + st.width : 0) * st.k; return w > 0.2 ? [[1.0, T.kWP[i] * 0.85, 0.018, 0], [1.0, w, 0.018, 0]] : [[1.0, 0, 0.004, 0], [1.0, 0, 0.004, 0]]; }, sMat, 3, false, () => [0, 1]);
+      // La grava entra desde el muro. Su borde y el final del asfalto
+      // comparten la misma sección, incluida la transición al arcén.
+      for (const [lado, signo, columnas] of [["O", absO, rOCols], ["P", absP, rPCols]]) {
+        const inicio = (i, ga) => {
+          const total = wallPos(i, lado).distFromEdge + .2;
+          return total + (Math.min(total, ga.startOffset) - total) * ga.k;
+        };
+        ribbon(0, n, (i, s) => columnas(i, inicio(i, gravelAt(s, signo)) / (wallPos(i, lado).distFromEdge + .2)), rMat, 2, false, () => [0, 1]);
+        ribbon(0, n, (i, s) => columnas(i, 1, .016, inicio(i, gravelAt(s, signo))), gMat, 2, false, () => [0, 1]);
       }
     } else {
-      ribbon(0, n, (i, s) => { const pk = normPaint.length ? paintAt(s, absO) : 0; return rOCols(i, 1 - pk, 0.014); }, rMat, 2, false, () => [0, 1]);
-      ribbon(0, n, (i, s) => { const pk = normPaint.length ? paintAt(s, absP) : 0; return rPCols(i, 1 - pk, 0.014); }, rMat, 2, false, () => [0, 1]);
+      ribbon(0, n, i => rOCols(i, 1), rMat, 2, false, () => [0, 1]);
+      ribbon(0, n, i => rPCols(i, 1), rMat, 2, false, () => [0, 1]);
+    }
+    if (painted && normStrips.length) {
+      const sMat = ribbonMat(bio.gravel, 4, -3);
+      for (const signo of [-1, 1]) {
+        const lado = signo > 0 ? "P" : "O", abs = signo * T.PS;
+        ribbon(0, n, (i, s) => {
+          const st = stripAt(s, abs), ga = gravelAt(s, abs);
+          const base = (signo > 0 ? T.kWP[i] : T.kWO[i]) * .85;
+          const libre = Math.max(0, wallPos(i, lado).distFromEdge - base);
+          const ancho = Math.min(libre, st.width) * st.k * pOf(ga.k);
+          const cols = [[signo, signo * base, .018, 0], [signo, signo * (base + ancho), .018, ancho]];
+          return signo > 0 ? cols : cols.reverse();
+        }, sMat, 3, false, () => [0, 1]);
+      }
     }
     if (normPaint.length) {
       for (const pz of normPaint) {
@@ -3609,11 +3590,11 @@ function buildWorld() {
   };
   if (hasRealPit) {
     const rawPts = T.env.pitPts.map(([gx, gy]) => [gx - T.cx, -(gy - T.cy)]);
-    // Remuestreo suave cada ~7 m a lo largo de la polilínea real de OSM
+    // Remuestreo suave cada ~3 m a lo largo de la polilínea real de OSM
     const cum = [0];
     for (let k = 1; k < rawPts.length; k++) cum.push(cum[k - 1] + Math.hypot(rawPts[k][0] - rawPts[k - 1][0], rawPts[k][1] - rawPts[k - 1][1]));
     const totL = cum[cum.length - 1] || 1;
-    const M = Math.max(40, Math.round(totL / 7));
+    const M = Math.max(40, Math.round(totL / 3));
     const px = new Float32Array(M + 1), pz = new Float32Array(M + 1), py = new Float32Array(M + 1);
     const ptx = new Float32Array(M + 1), ptz = new Float32Array(M + 1), prx = new Float32Array(M + 1), prz = new Float32Array(M + 1);
     const ps = new Float32Array(M + 1), pushW = new Float32Array(M + 1), nearS = new Float32Array(M + 1), distTr = new Float32Array(M + 1), rawMix = new Float32Array(M + 1);
@@ -3645,7 +3626,9 @@ function buildWorld() {
         if (d2 < bd2) { bd2 = d2; bi = i; }
       }
       const rawD = Math.sqrt(bd2);
-      nearS[k] = bi * T.ds;
+      sample(bi * T.ds, tmp);
+      const ajuste = (px[k] - tmp.x) * tmp.tx + (pz[k] - tmp.z) * tmp.tz;
+      nearS[k] = mod(bi * T.ds + clamp(ajuste, -T.ds / 2, T.ds / 2), T.L);
       sample(nearS[k], tmp);
       py[k] = tmp.y;
       const mixK = pitApronRamp(nearS[k]) * (1 - sstep(32, 48, rawD));
@@ -3757,18 +3740,13 @@ function buildWorld() {
       const rx = lerp(prx), rz = lerp(prz), tx = lerp(ptx), tz = lerp(ptz);
       const pw = lerp(pushW) * T.PS * (W - W_REAL);
       out.x = lerp(px) + rx * pw; out.y = lerp(py) + 0.04; out.z = lerp(pz) + rz * pw;
-      out.tx = tx; out.tz = tz; out.rx = rx; out.rz = rz; out.s = lerp(nearS);
+      const norma = Math.hypot(tx, tz) || 1;
+      out.tx = tx / norma; out.tz = tz / norma; out.rx = rx / norma; out.rz = rz / norma;
+      out.ty = (py[k0 + 1] - py[k0]) / Math.max(0.1, Math.hypot(px[k0 + 1] - px[k0], pz[k0 + 1] - pz[k0]));
+      out.s = mod(nearS[k0] + t * (mod(nearS[k0 + 1] - nearS[k0] + T.L / 2, T.L) - T.L / 2), T.L);
       return out;
     };
-    const uOfS = (s) => {
-      const sm = mod(s, T.L);
-      let bk = 0, bd = 1e9;
-      for (let k = 0; k <= M; k++) {
-        const d = Math.min(mod(nearS[k] - sm, T.L), mod(sm - nearS[k], T.L)) + Math.max(0, distTr[k] - 32) * 2.0;
-        if (d < bd) { bd = d; bk = k; }
-      }
-      return bk / M;
-    };
+    const uOfS = (s) => fraccionBoxes(s, T.L, nearS, distTr);
     const pitNear = new Uint8Array(n);
     for (let k = 0; k <= M; k++) {
       for (let i = 0; i < n; i++) {
@@ -3784,7 +3762,7 @@ function buildWorld() {
     // Zona de trabajo delante de garajes y plataforma de paddock solo en el tramo recto
     const apI0 = Math.floor(mod(track.pit.entry + T.pitBoxA - 32, T.L) / T.ds);
     const apN = Math.ceil((T.pitBoxB - T.pitBoxA + 64) / T.ds);
-    ribbon(apI0, apN, (i, s) => { const r = pitApronRamp(s), o = T.pitOff; return [[o + 0.52, 0, 0.016, 0], [o + 0.55 + r * 1.10, 0, 0.016, r]]; }, ribbonMat(0x9a9fa6, 8, -2), 3);
+    ribbon(apI0, apN, (i, s) => { const r = pitApronRamp(s), o = T.pitOff; return [[o + 0.55, 0, 0.016, 0], [o + 0.55 + r * 1.10, 0, 0.016, r]]; }, ribbonMat(0x9a9fa6, 8, -2), 3, false, () => [0, 1]);
     ribbon(apI0, apN, (i, s) => {
       const r = pitApronRamp(s), o = T.pitOff;
       const padOuterM = Math.max(0, smPadMax[i] - (o + 1.65) * W_REAL * T.wr[i]);
@@ -3798,11 +3776,11 @@ function buildWorld() {
     ribbon(pitI0, pitN, (i, s) => { const o = pitVisRamp(s) * T.pitOff, dy = pitTunnelY(s); return [[o - 0.55, 0, 0.018 + dy, -1], [o + 0.55, 0, 0.018 + dy, 1]]; }, ribbonMat(0x6d747e, 2, -3), 3);
     // zona de trabajo delante de los garajes y paddock detrás (en boxes invertidos, los garajes miran hacia fuera desde entre pista y pit-lane)
     if (T.pitInv) {
-      ribbon(pitI0, pitN, (i, s) => { const o = ramp(s) * T.pitOff, r = apronR(s); return [[o - 0.55 - r * 1.10, 0, 0.012, r], [o - 0.55, 0, 0.012, 0]]; }, ribbonMat(0x9a9fa6, 8, -2), 3);
+      ribbon(pitI0, pitN, (i, s) => { const o = ramp(s) * T.pitOff, r = apronR(s); return [[o - 0.55 - r * 1.10, 0, 0.012, r], [o - 0.55, 0, 0.012, 0]]; }, ribbonMat(0x9a9fa6, 8, -2), 3, false, () => [0, 1]);
       ribbon(pitI0, pitN, (i, s) => { const o = ramp(s) * T.pitOff, r = apronR(s); return [[Math.max(1.22, o - 3.35 * r), 0, 0.008, 1], [o - 1.65 * r - 0.55 * (1 - r), 0, 0.008, 0]]; }, ribbonMat(0x8a9097, 8, -1), 2);
       ribbon(pitI0, pitN, (i, s) => { const o = ramp(s) * T.pitOff, r = apronR(s); return [[o + 0.60, 0, 0.010, 0], [o + 0.60 + r * 1.35, 0, 0.010, 1]]; }, ribbonMat(0x9a9fa6, 8, -2), 3);
     } else {
-      ribbon(pitI0, pitN, (i, s) => { const o = ramp(s) * T.pitOff, r = apronR(s); return [[o + 0.55, 0, 0.012, 0], [o + 0.55 + r * 1.10, 0, 0.012, r]]; }, ribbonMat(0x9a9fa6, 8, -2), 3);
+      ribbon(pitI0, pitN, (i, s) => { const o = ramp(s) * T.pitOff, r = apronR(s); return [[o + 0.55, 0, 0.012, 0], [o + 0.55 + r * 1.10, 0, 0.012, r]]; }, ribbonMat(0x9a9fa6, 8, -2), 3, false, () => [0, 1]);
       ribbon(pitI0, pitN, (i, s) => {
         const o = ramp(s) * T.pitOff, r = apronR(s);
         const padOuterM = Math.max(0, smPadMax[i] - (o + 1.65) * W_REAL * T.wr[i]);
@@ -3814,7 +3792,11 @@ function buildWorld() {
       }
     }
   }
-  const road = ribbon(0, n, () => [[-1, 0, 0.03, -1], [1, 0, 0.03, 1]], ribbonMat(vis.asphaltColor ?? 0x5a606a, 1, -4), 4, true);
+  // En las transiciones de peralte los cuatro vértices de una sección
+  // dejan de ser coplanarios. Acortar la diagonal mantiene el contacto.
+  const carriles = (vis.bankings?.length ? [-1, -.75, -.5, -.25, 0, .25, .5, .75, 1] : [-1, 1])
+    .map(u => [u, 0, .03, u]);
+  const road = ribbon(0, n, () => carriles, ribbonMat(vis.asphaltColor ?? 0x5a606a, 1, -4), 4, true);
   // barrera 3D con volumen real a cada lado (Armco, Tecpro, neumáticos u hormigón FIA) + pianos 3D exteriores y astroturf
   const wallMat = ribbonMat(0xcfd4db, 5, 0);
   const pitGap = (s) => {
@@ -3835,20 +3817,22 @@ function buildWorld() {
     const inExitCorridor = exitSpan < 700 && fromApron <= exitSpan + 35;
     return !!realPit.pitNear[idx] || inEntry || inExitCorridor || pitApronRamp(s) > 0.05;
   };
-  // Pianos 3D exteriores + astroturf verde sintético detrás (6 columnas por sección; lado O ordenado de fuera hacia dentro para normales +Y)
+  // Perfiles de piano por lado y arcén sintético. Se conserva el orden de
+  // los vértices al reflejar la sección para que ambas caras miren hacia arriba.
   const kerbMat = ribbonMat(0xffffff, 10, -3);
-  ribbon(0, n, (i, s) => {
-    const kw = T.kWO[i], kh = T.kHO[i], aw = T.kAstroO[i];
-    if (kw <= 0.02) return [[-0.99, 0, 0.005, 2], [-0.99, 0, 0.005, 1.001], [-0.99, 0, 0.005, 1], [-0.99, 0, 0.005, 0.82], [-0.99, 0, 0.005, 0.22], [-0.99, 0, 0.005, 0]];
-    const yB = 0.031, yT = yB + kh, yO = 0.014, hasA = aw > 0.02;
-    return [[-1, -(kw + aw), yO, hasA ? 2 : 1], [-1, -kw, hasA ? 0.015 : yO, hasA ? 1.001 : 1], [-1, -kw, yO, 1], [-1, -kw * 0.82, yB + kh * 0.86, 0.82], [-1, -kw * 0.22, yT, 0.22], [-1, 0, yB, 0]];
-  }, kerbMat, 4, false, (i) => [T.kStyleO[i], T.kBlkO[i], T.kHasColO[i], T.kColO[i * 3], T.kColO[i * 3 + 1], T.kColO[i * 3 + 2]]);
-  ribbon(0, n, (i, s) => {
-    const gap = pitGap(s), kw = gap ? 0 : T.kWP[i], kh = gap ? 0 : T.kHP[i], aw = gap ? 0 : T.kAstroP[i];
-    if (kw <= 0.02) return [[0.99, 0, 0.005, 0], [0.99, 0, 0.005, 0.22], [0.99, 0, 0.005, 0.82], [0.99, 0, 0.005, 1], [0.99, 0, 0.005, 1.001], [0.99, 0, 0.005, 2]];
-    const yB = 0.031, yT = yB + kh, yO = 0.014, hasA = aw > 0.02;
-    return [[1, 0, yB, 0], [1, kw * 0.22, yT, 0.22], [1, kw * 0.82, yB + kh * 0.86, 0.82], [1, kw, yO, 1], [1, kw, hasA ? 0.015 : yO, hasA ? 1.001 : 1], [1, kw + aw, yO, hasA ? 2 : 1]];
-  }, kerbMat, 4, false, (i) => [T.kStyleP[i], T.kBlkP[i], T.kHasColP[i], T.kColP[i * 3], T.kColP[i * 3 + 1], T.kColP[i * 3 + 2]]);
+  for (const signo of [-1, 1]) {
+    const lado = signo > 0 ? "P" : "O";
+    const ancho = T["kW" + lado], alto = T["kH" + lado], cesped = T["kAstro" + lado];
+    const tipo = T["kStyle" + lado], bloque = T["kBlk" + lado];
+    const personalizado = T["kHasCol" + lado], color = T["kCol" + lado];
+    ribbon(0, n, (i, s) => {
+      const borde = signo > 0 && pitGap(s) ? 0 : ancho[i];
+      const extra = borde > .02 ? cesped[i] : 0;
+      const perfil = perfilPiano(tipo[i], borde, alto[i], extra);
+      const cols = perfil.map(([d, y, u]) => [signo, signo * d, y, u]);
+      return signo < 0 ? cols.reverse() : cols;
+    }, kerbMat, 4, false, i => [tipo[i], bloque[i], personalizado[i], color[i*3], color[i*3+1], color[i*3+2]]);
+  }
   // En el ápice interior de horquillas muy cerradas en permanentes (ej. Shanghái T14), la cuña es tan estrecha que la barrera y la valla se cruzarían sobre el piano
   const hTipRad = Math.max(2, Math.round(10 / T.ds));
   const hairpinTip = (i, absSide) => {
@@ -3895,8 +3879,17 @@ function buildWorld() {
   };
   const isSemiFence = !street && (track.urban ?? 0) > 0;
   const fenceH = isSemiFence ? 4.0 : 3.4;
-  ribbon(0, n, (i, s) => { const wp = wallPos(i, "O"), hid = hairpinTip(i, -T.PS) || fenceBlocked(i, s, -T.PS), h = hid ? -0.45 : fenceH, off = wp.lm + wp.thick + 0.55; return [[-wp.lw, -off, hid ? -0.45 : 0, 0], [-wp.lw, -off, h, 1]]; }, fenceMat, 11);
-  ribbon(0, n, (i, s) => { const wp = wallPos(i, "P"), hid = pitSide(s) || hairpinTip(i, T.PS) || fenceBlocked(i, s, T.PS), h = hid ? -0.45 : fenceH, off = wp.lm + wp.thick + 0.55; return [[wp.lw, off, hid ? -0.45 : 0, 0], [wp.lw, off, h, 1]]; }, fenceMat, 11);
+  for (const signo of [-1, 1]) {
+    ribbon(0, n, (i, s) => {
+      const wp = wallPos(i, signo < 0 ? "O" : "P"), lado = signo * T.PS;
+      const oculta = (signo > 0 && pitSide(s)) || hairpinTip(i, lado) || fenceBlocked(i, s, lado);
+      const pie = wp.lm + wp.thick + .55;
+      // Tramo superior en voladizo hacia la pista y cable en el pliegue.
+      return [[signo * wp.lw, signo * pie, oculta ? -.45 : 0, 0],
+        [signo * wp.lw, signo * pie, oculta ? -.45 : fenceH - .55, .84],
+        [signo * wp.lw, signo * (pie - .51), oculta ? -.45 : fenceH, 1]];
+    }, fenceMat, 11);
+  }
   // Publicidad continua también en curvas (clave para leer el radio en cámara a bordo); solo se abre en túnel, puente y boxes
   const adH = (i, s) => {
     const sm = mod(s, T.L);
@@ -3928,7 +3921,7 @@ function buildWorld() {
   const updateSausages = (W) => {
     if (!sausageMeshes || Math.abs(W - lastSausageW) <= 0.02) return;
     lastSausageW = W;
-    const sm4 = new THREE.Matrix4(), sTmp = mkS(), sQ = new THREE.Quaternion(), sAxis = new THREE.Vector3(0, 1, 0);
+    const sm4 = new THREE.Matrix4(), sTmp = mkS(), sQ = new THREE.Quaternion();
     let bIdx = 0;
     sausageSpecs.forEach((sk, idx) => {
       sample(sk.s, sTmp);
@@ -3937,13 +3930,15 @@ function buildWorld() {
       const lat = sk.side * (W * wrLoc + off);
       const len = sk.length ?? 3.6, wid = sk.width ?? 0.48, hgt = sk.height ?? 0.09;
       const wx = sTmp.x + sTmp.rx * lat, wz = sTmp.z + sTmp.rz * lat;
-      const wy = sTmp.y + 0.028 + hgt * 0.35;
-      sQ.setFromAxisAngle(sAxis, Math.atan2(-sTmp.tz, sTmp.tx));
+      const peralte = arrAt(T.bank, sk.s);
+      const base = (d) => sTmp.y + 0.03 + cotaPeralte(d * W_REAL / W, W_REAL * wrLoc, peralte);
+      const wy = base(lat) + hgt * 0.35;
+      sQ.setFromEuler(new THREE.Euler(-peralte, Math.atan2(-sTmp.tz, sTmp.tx), Math.asin(sTmp.ty), "YZX"));
       sm4.compose(new THREE.Vector3(wx, wy, wz), sQ, new THREE.Vector3(len * 0.5, hgt * 2.2, wid));
       sausageMeshes.setMatrixAt(idx, sm4);
       if (sk.bollard && bollardMeshes) {
         const bLat = sk.side * (W * wrLoc + off + wid * 0.55);
-        sm4.makeTranslation(sTmp.x + sTmp.rx * bLat, sTmp.y + 0.028, sTmp.z + sTmp.rz * bLat);
+        sm4.makeTranslation(sTmp.x + sTmp.rx * bLat, base(bLat), sTmp.z + sTmp.rz * bLat);
         bollardMeshes.setMatrixAt(bIdx++, sm4);
       }
     });
@@ -4705,6 +4700,7 @@ function buildWorld() {
   let rs3 = 977 + n; const rnd3 = () => ((rs3 = (rs3 * 1664525 + 1013904223) >>> 0) / 4294967296);
   // garajes: uno por equipo, estrictamente en la parte recta de la calle de boxes (donde para el coche: gaV)
   const sA = track.pit.entry + T.pitBoxA, sB = track.pit.entry + T.pitBoxB, slot = (sB - sA) / TEAMS.length;
+  U.uBoxes.value.set(sA, sB - sA, slot);
   gaV = new Map(TEAMS.map((tm, k) => [tm.id, (T.pitBoxA + (k + 0.5) * slot) / laneLen])); gSlot = slot; DBG.gaV = gaV;
   busy[0].push([track.pit.entry - 40, track.pit.entry + (T.pitTunnel ? T.L - track.pit.entry + T.pitTunnel.sMerge + 30 : laneLen + 40)]);
   const wallLw = 1.0 + (T.pitOff - 0.55 - 1.0) * 0.5;
@@ -5908,6 +5904,7 @@ function buildWorld() {
     scene, trackId: track.id, trackName: track.name, L: T.L, ds: T.ds, PS: T.PS, SH: T.SH, W_REAL, street,
     pitEntry: track.pit.entry, pitExit: track.pit.exit, brakes, standS, rP: T.rP, rO: T.rO,
     curv: track.curv, vref: track.vref, wr: T.wr, drsStarts, tunnel: vis.tunnel ?? null, overpass: ovp ?? null,
+    desnivelLateral: (s, lat) => cotaPeralte(lat, W_REAL * arrAt(T.wr, s), arrAt(T.bank, s)),
     sample, terrY: (x, z) => terr(x, z, 0).h, trackDist,
     isWet: T.env ? (x, z) => T.env.wet(x, z) : undefined,
     loadKitGlb: modLoadKitGlb,
@@ -6634,7 +6631,7 @@ const LENS_MAT = new THREE.ShaderMaterial({
         vec2 drift = vec2(sign(p.x + 1e-3) * uSpeed * 0.9, -0.25 - uSpeed * 0.5) * ph * ph;
         vec2 ctr = c + 0.5 + (vec2(h21(c + 1.3), h21(c + 2.7)) - 0.5) * 0.6 + drift;
         if (h21(c + 4.4) < 1.0 - uRain) continue;
-        float r = 0.08 + 0.18 * h21(c + 8.1);
+        float r = 0.04 + 0.105 * h21(c + 8.1);
         float d = length((g - ctr) * vec2(1.0, 1.0 + uSpeed));
         float m = (1.0 - smoothstep(r * 0.6, r, d)) * (1.0 - smoothstep(0.75, 1.0, ph));
         // el borde oscuro y un brillo arriba a la izquierda: lo que hace que se lea como una gota
@@ -6647,7 +6644,7 @@ const LENS_MAT = new THREE.ShaderMaterial({
       vec2 du = vUv * vec2(110.0 * uAsp, 110.0);
       float dt = step(1.0 - 0.07 * uDirt * (0.3 + e), h21(floor(du))) * (1.0 - smoothstep(0.2, 0.5, length(fract(du) - 0.5))) * (0.5 + 0.5 * vn(vUv * 9.0));
       col = mix(col, vec3(0.16, 0.12, 0.08), dt * (1.0 - a)); a = max(a, dt * 0.32);
-      gl_FragColor = vec4(col * uLum, a);
+      gl_FragColor = vec4(col * uLum, a * (.42 + .48 * e));
       #include <colorspace_fragment>
     }`,
 });
@@ -6676,8 +6673,8 @@ function onboardFov(v) {
 }
 /** 0 en apaisado (16:10 o más ancho), 1 en un móvil en vertical: cuánto hay que adaptar el a bordo. */
 const portraitK = () => clamp((1.6 - camera.aspect) / 1.1, 0, 1);
-/** Escala del coche: muy agrandado de lejos, casi real de cerca. */
-function carK(W) { const t = clamp((W - W_REAL) / Math.max(1, T.Wov - W_REAL), 0, 1); return W / (5.6 - 3.3 * t); }
+/** En planos cercanos una unidad es un metro, también en circuitos estrechos. */
+function carK(W) { return escalaMonoplaza(W, W_REAL, T.Wov); }
 
 const PIT_A = 0.4, PIT_B = 0.6, WRECK_T = 150;
 const fxDur = (fx) => (fx.k === "crash" ? WRECK_T : fx.k === "lock" ? 0.9 : clamp(2.5 + (fx.loss ?? 3) / 0.6, 3, 11));
@@ -6936,10 +6933,11 @@ function placeCars(list, W) {
   for (const p of list) {
     if (world?.realPit && p.pitU >= 0 && p.gar < 0.02 && !p.rp) {
       const rp = world.realPit.sample(p.pitU, W, _a);
-      const boxLat = (T.pitInv ? -1 : 1) * T.PS * p.box * 0.82 * W;
+      const boxLat = (T.pitInv ? -1 : 1) * T.PS * p.box * 0.82 * W * arrAt(T.wr, rp.s);
       p.x = rp.x; p.y = rp.y; p.z = rp.z; p.tx = rp.tx; p.tz = rp.tz; p.rx = rp.rx; p.rz = rp.rz;
       p.px = rp.x + rp.rx * boxLat; p.py = rp.y; p.pz = rp.z + rp.rz * boxLat;
-      p.fx = rp.tx; p.fy = 0; p.fz = rp.tz; p.sx = rp.rx; p.sz = rp.rz;
+      const incl = 1 / Math.hypot(1, rp.ty);
+      p.fx = rp.tx * incl; p.fy = rp.ty * incl; p.fz = rp.tz * incl; p.sx = rp.rx; p.sz = rp.rz;
       p.pitYaw = (T.pitInv ? -1 : 1) * T.PS * (p.pitSteer || 0);
       p.yaw = p.pitYaw; p.gnd = 0; p.yUp = 0; p.bank = 0; p.l0 = boxLat;
       continue;
@@ -6965,15 +6963,17 @@ function placeCars(list, W) {
     if (p.rp) { l0 = p.rp.l * W * arrAt(T.wr, p.s); p.yaw = p.rp.yaw; p.gnd = p.rp.gnd; p.yUp = p.rp.yUp * Math.max(1, W / W_REAL); }
     p.l0 = l0;
     const bk = arrAt(T.bank, p.s);
-    p.bank = bk;
-    const bankY = Math.abs(bk) > 1e-4 ? clamp(l0 / Math.max(1, W / W_REAL), -10, 10) * Math.sin(bk) : 0;
+    p.bank = Math.atan(Math.tan(bk) * W_REAL / W);
+    const bankY = cotaPeralte(l0 * W_REAL / W, W_REAL * arrAt(T.wr, p.s), bk);
     const inPitLane = p.c.loc === "pit" || p.c.loc === "lane_out" || p.c.loc === "lane_in" || p.lane2 || !!p.pitExitTrack;
     const tunY = inPitLane && p.gar < 0.05 ? pitTunnelY(p.s) : 0;
     p.px = p.x + p.rx * l0; p.py = p.y + bankY + tunY; p.pz = p.z + p.rz * l0;
     sample(p.s + 2.5, _a); sample(p.s - 2.5, _b);
     const la = latAt(p, p.s + 2.5, W, far) * W * arrAt(T.wr, p.s + 2.5), lb = latAt(p, p.s - 2.5, W, far) * W * arrAt(T.wr, p.s - 2.5);
     const dyTun = inPitLane && p.gar < 0.05 ? pitTunnelY(p.s + 2.5) - pitTunnelY(p.s - 2.5) : 0;
-    let fx = _a.x + _a.rx * la - (_b.x + _b.rx * lb), fy = _a.y - _b.y + dyTun, fz = _a.z + _a.rz * la - (_b.z + _b.rz * lb);
+    const dyBank = cotaPeralte(la * W_REAL / W, W_REAL * arrAt(T.wr, p.s + 2.5), arrAt(T.bank, p.s + 2.5))
+      - cotaPeralte(lb * W_REAL / W, W_REAL * arrAt(T.wr, p.s - 2.5), arrAt(T.bank, p.s - 2.5));
+    let fx = _a.x + _a.rx * la - (_b.x + _b.rx * lb), fy = _a.y - _b.y + dyTun + dyBank, fz = _a.z + _a.rz * la - (_b.z + _b.rz * lb);
     const fl = Math.hypot(fx, fy, fz) || 1; fx /= fl; fy /= fl; fz /= fl;
     const hl = Math.hypot(fx, fz) || 1;
     p.fx = fx; p.fy = fy; p.fz = fz; p.sx = -fz / hl; p.sz = fx / hl;
@@ -7035,7 +7035,13 @@ const _tp = mkS(), _tq = mkS(), _hv = new THREE.Vector3(), heliPos = new THREE.V
 let heliOn = false, segOn = false, fovBoost = 0;
 const _up = new THREE.Vector3(0, 1, 0), _sr = new THREE.Vector3(), _su = new THREE.Vector3(), _sc = new THREE.Vector3();
 /** Distancia (m, de cerca) del eje a la torre de la cámara de tele: en los urbanos, en la acera entre la valla y las casas. */
-const tvLat = (i) => (T.street ? (T.SH - 0.08) * W_REAL + T.rO[i] + 2.3 : 1.7 * W_REAL + T.rO[i] + 0.9);
+// En torres, situar la óptica delante del vallado, incluso en los
+// estrechamientos. En escapatorias anchas se limita la distancia al eje.
+function tvLat(i) {
+  const borde = W_REAL * T.wr[i];
+  const muro = (T.SH - .08) * borde + T.rO[i] + T.wOffO[i];
+  return clamp(muro - 1.35, borde + .35, 18);
+}
 const isPitPose = (p) => !!p && (p.pf >= 0 || p.c.loc === "pit" || p.c.loc === "lane_in" || p.c.loc === "lane_out");
 /** Realización automática en Tele (con histéresis): salida en grúa, boxes de tus pilotos, incidentes y batallas. */
 function resolveTvShot(now) {
@@ -7183,11 +7189,14 @@ function updateCamera(dt, now) {
     sample(p.s + 28, _tp);
     const yt = Math.atan2(_tp.tz, _tp.tx);
     let d = yt - yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
-    if (camT < 0.02 && camFrom) yaw = yt; else yaw += d * (1 - Math.exp(-dt / 0.95));
-    const D = 62 * fast, el = 0.4, cx = Math.cos(yaw), cz = Math.sin(yaw);
-    want.look.set(p.px + cx * 12, p.py + 1, p.pz + cz * 12);
-    want.pos.set(p.px - cx * D * Math.cos(el), p.py + D * Math.sin(el), p.pz - cz * D * Math.cos(el));
-    want.fov = 38;
+    if (camSnap || (camT < 0.02 && camFrom)) yaw = yt; else yaw += d * (1 - Math.exp(-dt / 0.95));
+    const D = 43 * fast, el = .32, cx = Math.cos(yaw), cz = Math.sin(yaw);
+    const avance = 9 * Math.max(.22, cx * p.fx + cz * p.fz);
+    want.look.set(p.px + cx * avance, p.py + 1, p.pz + cz * avance);
+    // En bajadas y horquillas la cámara sigue el eje que ya ha recorrido el coche.
+    sample(p.s - D, _tq);
+    want.pos.set(_tq.x + _tq.rx * p.l0 * .22, Math.max(_tq.y, p.py) + D * Math.sin(el), _tq.z + _tq.rz * p.l0 * .22);
+    want.fov = 34;
   } else if (mode === "abordo" || mode === "piloto") {
     // a bordo: T-Cam (encima de la toma de aire) o Piloto / Halo (a la altura del casco), con inercia G y mirada al ápice
     const isHalo = mode === "piloto";
@@ -7280,19 +7289,21 @@ function updateCamera(dt, now) {
     want.fov = clamp(2 * Math.atan(13 * fast / want.pos.distanceTo(want.look)) * 180 / Math.PI, 6, 48);
   } else {
     // cámaras fijas en torres junto a la pista, como la realización de la tele: giran, hacen zoom y se corta de una a otra
-    const spacing = 360 * Math.max(1, opt.speed() / 2), nCam = Math.max(3, Math.round(T.L / spacing)), sp = T.L / nCam;
-    const idx = Math.floor(mod(p.s + sp * 0.6, T.L) / sp) % nCam;
+    const spacing = (T.street ? 110 : 185) * Math.max(1, opt.speed() / 2), nCam = Math.max(3, Math.round(T.L / spacing)), sp = T.L / nCam;
+    const idx = Math.floor(mod(p.s + sp * 0.74, T.L) / sp) % nCam;
     if (idx !== teleIdx) { teleIdx = idx; cut = true; }
     const cs = idx * sp, ci = Math.min(T.n - 1, Math.floor(cs / T.ds));
     sample(cs, _tq);
     // siempre en el lado contrario a los boxes
     const out = -T.PS * tvLat(ci);
-    want.pos.set(_tq.x + _tq.rx * out, _tq.y + 9 + sp * 0.012, _tq.z + _tq.rz * out);
+    const altura = 6.8 + (idx % 3) * 1.45 + cotaPeralte(out, W_REAL * T.wr[ci], T.bank[ci]);
+    want.pos.set(_tq.x + _tq.rx * out, _tq.y + altura, _tq.z + _tq.rz * out);
     // adelanto suave según velocidad para que el coche seguido quede centrado en curvas rápidas y no pegado al borde
-    const lead = clamp((p.c.v || 0) * 0.085, 0, 7.5);
+    const lead = clamp((p.c.v || 0) * .052, 0, 4.2);
     want.look.set(p.px + p.fx * lead, p.py + 1.0, p.pz + p.fz * lead);
     const dist = want.pos.distanceTo(want.look);
-    want.fov = clamp(2 * Math.atan(15.5 * fast / dist) * 180 / Math.PI, 6.5, 46);
+    const encuadre = tvDir.reason === "battle" && isAutoTv() ? 11 : 6.2 + 2.2 * sstep(40, 120, dist);
+    want.fov = clamp(2 * Math.atan(encuadre * fast / dist) * 180 / Math.PI, 4, 56);
   }
   // sensación de velocidad: ligero aumento dinámico de FOV y vibración multi-frecuencia por asfalto, frenada y pianos (activo hasta ×4)
   obRumbleY = 0; obRumbleS = 0; obOnKerb = 0; obOffTrk = 0;
@@ -7360,7 +7371,7 @@ function updateCamera(dt, now) {
     cur.pos.lerpVectors(camFrom.pos, want.pos, e); cur.look.lerpVectors(camFrom.look, want.look, e); cur.fov = camFrom.fov + (want.fov - camFrom.fov) * e;
     if (camT >= 1) camFrom = null;
   } else if ((mode === "tele" || mode === "grua" || mode === "boxes") && !cut && !camSnap) {
-    cur.pos.copy(want.pos); cur.look.lerp(want.look, 1 - Math.exp(-dt / 0.08)); cur.fov += (want.fov - cur.fov) * (1 - Math.exp(-dt / 0.3));
+    cur.pos.copy(want.pos); cur.look.lerp(want.look, 1 - Math.exp(-dt / 0.08)); cur.fov += (want.fov - cur.fov) * (1 - Math.exp(-dt / (mode === "tele" ? .105 : .3)));
   } else { cur.pos.copy(want.pos); cur.look.copy(want.look); cur.fov = want.fov; }
   camera.position.copy(cur.pos); camera.fov = onboard ? onboardFov(cur.fov) : cur.fov;
   const obTilt = (mode === "abordo" || mode === "piloto") ? obRoll : 0;
@@ -7696,7 +7707,7 @@ function propLod(uS) {
 let screenPts = [], rainClock = 0;
 function draw3d(dt, now) {
   const list = updatePoses(dt);
-  if (camSnap && (camMode === "abordo" || camMode === "piloto" || camMode === "trasera" || camMode === "boxes")) curW = W_REAL;
+  if (camSnap && camMode !== "circuito") curW = W_REAL;
   placeCars(list, curW);
   const halfH = updateCamera(dt, now);
   const W = curW, k = carK(W);
@@ -7762,8 +7773,8 @@ function draw3d(dt, now) {
     const lift = stop ? sstep(0, 0.1, u) * (1 - sstep(0.86, 0.95, u)) : 0, off = stop && u >= 0.12 && u <= 0.62, crewOn = u > -0.45 && u < 1.35;
     let ux = -rz * fy, uy = rz * fx - rx * fz, uz = rx * fy;
     const bx = rx, bz = rz;
-    const th = clamp(p.acc / 55, -1, 0.4) * 0.05;
-    const bAng = p.roll * 0.04 - (p.bank || 0) * (1 - p.gar);
+    const th = clamp(p.acc / 55, -1, .4) * .012;
+    const bAng = p.roll * .016 - (p.bank || 0) * (1 - p.gar);
     const cb = Math.cos(bAng), sb = Math.sin(bAng);
     const f2x = fx + ux * th, f2y = fy + uy * th, f2z = fz + uz * th;
     const u2x = ux * cb + rx * sb - fx * th, u2y = uy * cb + ry * sb - fy * th, u2z = uz * cb + rz * sb - fz * th;
@@ -7808,7 +7819,7 @@ function draw3d(dt, now) {
       let bx0, by0, bz0, bfx, bfz, brx, brz;
       if (world?.realPit) {
         const rp = world.realPit.sample(world.realPit.uOfS(sBox), W, _sa);
-        const bLat = (T.pitInv ? -1 : 1) * T.PS * 0.82 * W;
+        const bLat = (T.pitInv ? -1 : 1) * T.PS * 0.82 * W * arrAt(T.wr, rp.s);
         bx0 = rp.x + rp.rx * bLat; by0 = rp.y; bz0 = rp.z + rp.rz * bLat;
         bfx = rp.tx; bfz = rp.tz; brx = rp.rx; brz = rp.rz;
       } else {
@@ -7866,7 +7877,7 @@ function draw3d(dt, now) {
     // sombra de contacto pegada al suelo (sin cabeceo ni balanceo); si la grúa lo levanta, se encoge
     const shS = p.yUp ? Math.max(0.2, 1 - p.yUp / (5 * k)) : 1;
     mL.set(fx * k * shS, ux * k, bx * k * shS, p.px,
-      fy * k * shS, uy * k, 0, p.py + 0.02 * k,
+      fy * k * shS, uy * k, Math.tan(p.bank || 0) * k * shS, p.py + 0.04 * k,
       fz * k * shS, uz * k, bz * k * shS, p.pz,
       0, 0, 0, 1);
     blobs.setMatrixAt(i, mL);
@@ -8002,7 +8013,7 @@ function draw3d(dt, now) {
     lens.visible = (on && (rainHere > 0.1 || dirt > 0.02)) || tv;
     if (lens.visible) {
       const u2 = LENS_MAT.uniforms;
-      u2.uRain.value = tv ? clamp(rainHere / 6, 0, 0.35) : clamp(rainHere / 2.5, 0, 0.85); u2.uDirt.value = tv ? 0 : dirt; u2.uAsp.value = opt.box.clientWidth / Math.max(1, opt.box.clientHeight);
+      u2.uRain.value = tv ? clamp(rainHere / 12, 0, 0.16) : clamp(rainHere / 2.5, 0, 0.85); u2.uDirt.value = tv ? 0 : dirt; u2.uAsp.value = opt.box.clientWidth / Math.max(1, opt.box.clientHeight);
       u2.uSpeed.value = tv || !fc2 ? 0 : clamp((fc2.v || 0) / 80, 0, 1); u2.uLum.value = 0.25 + 0.75 * dayK + 0.3 * U.uFlood.value;
       if (!isPaused()) u2.uTime.value += dt;
     }
@@ -8241,7 +8252,7 @@ return {
       // fotograma de la foto (sin avanzar nada), se copia y enseguida el normal
       photoNow = shot; curW = W_REAL; draw3d(0, now); grabPhoto(shot); photoNow = null; camSnap = true;
     }
-    draw3d(dt, now);
+    draw3d(Math.max(0, dt), now);
     if (opt.paused()) { fN = 0; fT = now; lowSecs = 0; fps = 0; return; } // en pausa se dibuja poco a propósito: no cuenta
     // calidad automática: si no llega al mínimo tres segundos seguidos, baja un escalón (ver lowerQuality)
     const target = opt.targetFps ? opt.targetFps() : 60;

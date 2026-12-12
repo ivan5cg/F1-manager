@@ -1014,7 +1014,7 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
     runoff: { mode: "grava", color: 0xbba986 },
     paintZones: [
       { s0: 340, s1: 465, side: -1, color: 0x3b4048, accent: 0xc81e1e, pattern: 0 },  // La Source asfalto
-      { s0: 980, s1: 1285, side: 0, color: 0x383d45, accent: 0xe2b41a, pattern: 1 },  // Eau Rouge-Raidillon asfalto belga
+      { s0: 980, s1: 1285, side: 0, color: 0x383d45, accent: 0xe2b41a, pattern: 0 },  // Eau Rouge-Raidillon asfalto belga
       { s0: 6700, s1: 6865, side: 0, color: 0x3b4048, accent: 0xc81e1e, pattern: 0 }, // Bus Stop asfalto
     ],
     runoffZones: [
@@ -1167,7 +1167,7 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
     bridges: [{ s: 1460, brand: 4 }, { s: 2905, brand: 1 }],
     bankings: [
       { s0: 805, s1: 995, angle: 0.34, ramp: 35 },   // Hugenholtzbocht (Curva 3, ~19°)
-      { s0: 3540, s1: 3970, angle: -0.32, ramp: 55 }, // Arie Luyendykbocht (Curva 14, ~18°)
+      { s0: 3715, s1: 4020, angle: -0.32, ramp: 55 }, // Arie Luyendykbocht (Curva 14, ~18°)
     ],
     pitBoxRange: [4025, 165],
     pitRampIn: 55,
@@ -1208,7 +1208,8 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
       { s0: 5125, s1: 5285, side: 1, color: 0x3c4149, accent: 0x3c4149, pattern: 0 }, // Franja asfáltica Parabolica
     ],
     runoffZones: [
-      [885, 1030, 0, 32],   // Rettifilo T1–T2
+      [872, 934, -1, 28],  // Rettifilo, exterior de la primera derecha
+      [940, 1020, 1, 21],  // salida de la segunda curva
       [2105, 2245, 0, 28],  // Della Roggia T4–T5
       [2490, 2645, -1, 26], // Lesmo 1 grava
       [2840, 2955, -1, 28], // Lesmo 2 grava
@@ -1298,7 +1299,7 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
     adBrands: [13, 0, 1, 4, 12, 6, 15, 14, 13, 3, 7, 11, 0, 13, 8, 9],
     bridges: [{ s: 1220, brand: 13 }, { s: 3915, brand: 0 }],
     bankings: [
-      { s0: 2285, s1: 2750, angle: -0.24, ramp: 65 }, // La Monumental (Curva 12, peralte real 24% ≈ 13,7°)
+      { s0: 2285, s1: 2750, angle: -Math.atan(.24), ramp: 65 }, // La Monumental (Curva 12, peralte real 24% ≈ 13,5°)
     ],
     pitBoxRange: [5170, 120],
     pitRampIn: 55,

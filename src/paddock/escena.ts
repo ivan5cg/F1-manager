@@ -75,7 +75,7 @@ import {
 } from "./entorno";
 import { crearSonidoPaddock, type ControlSonidoPaddock } from "./sonido";
 import { crearPostPaddock } from "./post3d";
-import { crearTexturasSuelo } from "./suelo3d";
+import { acabadoSuelo, crearTexturasSuelo } from "./suelo3d";
 import { montarDetalles } from "./detalles3d";
 import { crearComentarios } from "./comentarios";
 import { fraseAlPasar } from "./frases";
@@ -559,11 +559,12 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   const sueloMat = new THREE.MeshStandardMaterial({
     map: texSuelo.map,
     bumpMap: texSuelo.bump,
-    bumpScale: 0.9,
+    bumpScale: 0.065,
     roughnessMap: texSuelo.rough,
     roughness: 0.92,
     metalness: 0.04,
   });
+  acabadoSuelo(sueloMat);
   const suelo = new THREE.Mesh(sueloGeo, sueloMat);
   suelo.rotation.x = -Math.PI / 2;
   suelo.receiveShadow = true;
