@@ -546,6 +546,7 @@ export async function montarInterior3D(opts: {
   id: SalaPaddockId;
   equipoJugador: EquipoPaddock;
   fichaAvatar?: FichaVisualJefe;
+  ropaExterior?: import("./atuendos").PrendaEquipo;
   calidad: CalidadPaddock;
   envTex: THREE.Texture | null;
   semilla: number;
@@ -788,6 +789,8 @@ export async function montarInterior3D(opts: {
     [],
     opts.semilla + opts.id.length * 31,
     inicio,
+    esTerraza ? opts.ropaExterior : opts.id === "hospitality_baja" || opts.id === "oficina_tecnica" ? "camiseta" : undefined,
+    new Map([[opts.equipoJugador.id, opts.equipoJugador.nombre]]),
   );
   personajes.fijarSombras(opts.calidad > 0);
   scene.add(personajes.raiz);

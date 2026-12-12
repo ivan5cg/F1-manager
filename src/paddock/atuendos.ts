@@ -221,3 +221,41 @@ export function coloresPaleta(paleta: readonly CasillaPaleta[], a: Atuendo): str
     return a.colores[`${parte}:${c.material}`] ?? a.colores[c.material] ?? c.color;
   });
 }
+
+export type PrendaEquipo = "camiseta" | "sudadera" | "chaqueta";
+export type ClimaRopa = { aire: number; vientoKmh: number; llueve: boolean };
+
+/** Umbrales de vestuario, independientes de la física del fin de semana. */
+export function prendaExterior({ aire, vientoKmh, llueve }: ClimaRopa): PrendaEquipo {
+  const temperatura = Number.isFinite(aire) ? aire : 20;
+  const sensacion = temperatura - Math.min(4, Math.max(0, vientoKmh - 15) / 6);
+  if (llueve || sensacion < 14) return "chaqueta";
+  return sensacion < 22 ? "sudadera" : "camiseta";
+}
+
+export function visteEquipo(rol: RolPersonaje | undefined) {
+  return rol === "piloto" || rol === "jefe" || rol === "ingeniero" || rol === "mecanico";
+}
+
+/** El cambio de tiempo conserva cara, pantalón, calzado y accesorios. */
+export function atuendoDelDia(o: OpcionesPersonaje, prenda?: PrendaEquipo): Atuendo {
+  const base = atuendoPara(o);
+  if (!prenda || !visteEquipo(o.rol)) return base;
+  const hombre = base.sexo === "hombre";
+  const color = o.color;
+  const manga = prenda === "camiseta";
+  const pecho = hombre ? (manga ? "Casual_2_Body" : "Casual_Hoodie_Body")
+    : (manga ? "Casual_Body" : "Suit_Body");
+  const colores = Object.fromEntries(Object.entries(base.colores).filter(([k]) => !k.startsWith("Body:")));
+  if (hombre) colores[manga ? "Body:LightBrown" : "Body:Purple"] = color;
+  else if (manga) colores["Body:White"] = color;
+  else Object.assign(colores, {
+    "Body:White": color, "Body:Black": color,
+  });
+  const [, , pantalon, pies] = base.piezas;
+  if (o.rol === "piloto") {
+    colores["Legs:LightBlue"] = "#20252d";
+    if (!hombre) colores["Legs:Metal"] = "#303844";
+  }
+  return { sexo: base.sexo, piezas: [base.piezas[0], pecho, pantalon, pies], colores };
+}

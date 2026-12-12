@@ -3,12 +3,13 @@
 // ropa_hombre.glb y ropa_mujer.glb traen las piezas (cabeza, torso, piernas y pies) y los 13 clips del juego; cada
 // persona funde las 3 prendas y añade una cabeza propia. Las prendas se combinan (atuendos.ts) en 1 SkinnedMesh pintado con una paleta de 128x1 (1 llamada de dibujo),
 // con accesorios por rol, colores de equipo, recorte por frustum y LOD de animación por distancia.
-import { prepararManos, decorarMono, apoyoSentado, modelarCuerpo, perfilCuerpo, rostro } from "./figura3d";
+import { materialCara, prepararManos, decorarMono, apoyoSentado, modelarCuerpo, perfilCuerpo, rostro } from "./figura3d";
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { createDracoGltfLoader } from "../ui/car3d";
-import { atuendoPara, coloresPaleta, type CasillaPaleta } from "./atuendos";
+import { decorarEquipo, insignias } from "./ropaEquipo3d";
+import { atuendoDelDia, visteEquipo, type PrendaEquipo, coloresPaleta, type CasillaPaleta } from "./atuendos";
 import { reducedMotion } from "../ui/visual";
 import {
   RejillaNav,
@@ -21,6 +22,7 @@ import {
 } from "./navegacion";
 import type { EstadoRutina, PlanificadorAgenda } from "./agenda";
 import {
+  hashNombre,
   ESCALA_COMPLEXION,
   type ComplexionJefe,
   type FichaVisualJefe,
@@ -295,6 +297,7 @@ interface RopaJson {
 
 /** Piezas, paleta y clips de un sexo. */
 interface RopaSexo {
+  mallas: Map<string, THREE.BufferGeometry>;
   escena: THREE.Object3D;
   paleta: CasillaPaleta[];
   clips: Map<AnimacionPersonaje, THREE.AnimationClip>;
@@ -342,7 +345,9 @@ export function cargarRecursosPersonajes(): Promise<RecursosPersonajes | null> {
         const sexo = (g: any, datos: RopaJson["hombre"]): RopaSexo => {
           const clips = new Map<AnimacionPersonaje, THREE.AnimationClip>();
           for (const clip of (g.animations ?? []) as THREE.AnimationClip[]) clips.set(clip.name as AnimacionPersonaje, clip);
-          return { escena: g.scene, paleta: datos.paleta, clips };
+          const mallas = new Map<string, THREE.BufferGeometry>();
+          g.scene.traverse(obj => { if (obj.isSkinnedMesh) mallas.set(obj.name, obj.geometry); });
+          return { escena: g.scene, paleta: datos.paleta, clips, mallas };
         };
         recursosCacheados = {
           anchoPaleta: ropa.anchoPaleta,
@@ -403,8 +408,11 @@ function combinarPartes(
 /** Gorra de equipo en espacio local del hueso de la cabeza (origen en base de cabeza, +Y arriba, +Z frente). */
 function geoGorra(color1: string, color2: string): THREE.BufferGeometry {
   return combinarPartes([
-    { geo: new THREE.SphereGeometry(1, 18, 7, 0, Math.PI*2, 0, Math.PI/2).scale(.117,.097,.142), y: .188, z: -0.005, color: color1 },
-    { geo: new THREE.SphereGeometry(1,16,5).scale(.102,.009,.092), y: .188, z: .126, rx: 0.12, color: color2 },
+    { geo: new THREE.SphereGeometry(1, 18, 7, 0, Math.PI*2, 0, Math.PI/2).scale(.117,.097,.142), y: .176, z: -0.005, color: color1 },
+    { geo: new THREE.CylinderGeometry(.115,.116,.018,24).scale(1,1,1.22),y:.174,z:-.005,color:color1 },
+    { geo: new THREE.CylinderGeometry(.01,.012,.008,10),y:.273,z:-.005,color:color2 },
+    ...[-1,0,1].map(i=>({geo:new THREE.BoxGeometry(.012,.026,.004),x:.016*i,y:.208,z:.129,rx:-.44,rz:-.28,color:color2})),
+    { geo: new THREE.SphereGeometry(1,16,5).scale(.102,.009,.092), y: .174, z: .126, rx: 0.12, color: color1 },
   ]);
 }
 
@@ -724,6 +732,10 @@ export class GestorPersonajes {
   private geoRespaldoCache = new Map<string, THREE.BufferGeometry>();
   private geoAccesorioCache = new Map<string, THREE.BufferGeometry>();
   private matPaletaCache = new Map<string, { mat: THREE.MeshStandardMaterial; tex: THREE.DataTexture }>();
+  private camisetas = new Map<string, THREE.Texture>();
+  private cambiarPrenda = new WeakMap<THREE.Object3D, () => void>();
+  private relojCara = { value: 0 };
+  private matCara = materialCara(this.relojCara);
   private matVertexColor: THREE.MeshStandardMaterial;
   private clipsRespaldo: { parado: THREE.AnimationClip; andar: THREE.AnimationClip };
   private recursos: RecursosPersonajes | null = recursosCacheados;
@@ -784,6 +796,8 @@ export class GestorPersonajes {
     paletas: (Partial<OpcionesPersonaje> & { color: string; color2: string; rol: RolPersonaje; equipoId?: string })[],
     semilla = 2026,
     inicioAvatar: Punto2D = { x: 0, z: -11 },
+    private prenda?: PrendaEquipo,
+    private nombresEquipo: ReadonlyMap<string, string> = new Map(),
   ) {
     this.rejilla = rejilla;
     this.paletas = paletas.length ? paletas : [{ color: "#e3261c", color2: "#ffffff", rol: "piloto" }];
@@ -869,8 +883,10 @@ export class GestorPersonajes {
   }
 
   /** Material con la paleta de ropa (128x1, un texel por casilla, sin filtrar) de una combinación de colores. */
-  private materialRopa(sexo: GeneroPersonaje, colores: string[], mono = ""): THREE.MeshStandardMaterial {
-    const key = `ropa|${sexo}|${mono}|${colores.join("")}`;
+  private materialRopa(sexo: GeneroPersonaje, colores: string[], mono = "", uniforme?: OpcionesPersonaje): THREE.MeshStandardMaterial {
+    const nombre = uniforme && (this.nombresEquipo.get(uniforme.equipoId) || uniforme.equipoId ||
+      (this.nombresEquipo.size === 1 ? this.nombresEquipo.values().next().value : "Racing"));
+    const key = `ropa|${sexo}|${mono}|${nombre}|${uniforme ? this.prenda : ""}|${uniforme?.color2}|${colores.join("")}`;
     const hit = this.matPaletaCache.get(key);
     if (hit) return hit.mat;
     const ancho = this.recursos!.anchoPaleta;
@@ -887,6 +903,10 @@ export class GestorPersonajes {
     tex.needsUpdate = true;
     const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.72, metalness: 0.08 });
     if (mono) decorarMono(mat, mono);
+    if (uniforme && this.prenda) {
+      if (!this.camisetas.has(nombre)) this.camisetas.set(nombre, insignias(nombre));
+      decorarEquipo(mat, this.prenda, this.camisetas.get(nombre), uniforme.color, uniforme.color2 ?? "#ffffff");
+    }
     this.matPaletaCache.set(key, { mat, tex });
     return mat;
   }
@@ -935,12 +955,16 @@ export class GestorPersonajes {
       if (tipoGafas === "sol") partes.push(geoGafas());
       if (tipoGafas === "vista") partes.push(geoGafasVista());
       if (partes.length === 1) return partes[0];
-      for (const g of partes) if (!g.index) g.setIndex(Array.from({ length: g.attributes.position.count }, (_, i) => i));
+      for (const g of partes) {
+        const n = g.attributes.position.count;
+        if (!g.index) g.setIndex(Array.from({ length: n }, (_, i) => i));
+        if (!g.attributes.parpado) g.setAttribute("parpado", new THREE.BufferAttribute(new Uint8Array(n), 1, true));
+      }
       const unida = mergeGeometries(partes);
       partes.forEach(g => g.dispose());
       return unida;
     });
-    addMesh(head, cabeza, this.matVertexColor, "rostro");
+    addMesh(head, cabeza, this.matCara, "rostro");
 
     // Acreditación y cinta según oficio
     if (rol === "periodista" || rol === "vip" || rol === "fia" || rol === "aficionado" || rol === "jefe" || rol === "ingeniero") {
@@ -976,29 +1000,42 @@ export class GestorPersonajes {
     const escComp = o.complexion ? ESCALA_COMPLEXION[o.complexion] : null;
 
     if (this.recursos) {
-      // P6: piezas y colores por oficio. El color de pelo de la ficha solo cuenta en jefes, pilotos con nombre y el avatar; los
-      // figurantes eligen el suyo (sobre todo castaño, moreno o rubio)
-      const a = atuendoPara(o.rol === "jefe" || o.esJugador || o.nombre ? o : { ...o, peloColor: undefined });
+      const aspecto = o.nombre ? { ...o, semilla: hashNombre(o.nombre) }
+        : o.rol === "jefe" || o.esJugador ? o : { ...o, peloColor: undefined };
+      const a = atuendoDelDia(aspecto, this.prenda);
       const ropa = this.recursos.ropa[a.sexo];
       const clon = cloneSkinned(ropa.escena);
       const mallas = new Map<string, THREE.SkinnedMesh>();
       clon.traverse((obj: any) => { if (obj.isSkinnedMesh) mallas.set(obj.name, obj); });
-      const perfil = perfilCuerpo(o);
-      const prendas = a.piezas.slice(1);
-      const clave = `${a.sexo}|${perfil}|${prendas.join("|")}`;
-      let geo = geoFundidas.get(clave);
-      if (!geo) {
-        geo = mergeGeometries(prendas.map((n) => mallas.get(n)!.geometry));
-        modelarCuerpo(geo, perfil);
-        geo!.computeBoundingSphere();
-        // esfera holgada para que no se recorte al animar (sentado, agachado…)
-        geo!.boundingSphere!.radius *= 1.25;
-        geoFundidas.set(clave, geo!);
-      }
       const cuerpo = mallas.get(a.piezas[1])!;
       for (const m of mallas.values()) if (m !== cuerpo) m.removeFromParent();
-      cuerpo.geometry = geo;
-      cuerpo.material = this.materialRopa(a.sexo, coloresPaleta(ropa.paleta, a), o.rol === "piloto" ? pal.equipo2 : "");
+      const perfil = perfilCuerpo(aspecto);
+      const vestir = (traje = atuendoDelDia(aspecto, this.prenda)) => {
+        const prendas = traje.piezas.slice(1);
+        const clave = `${a.sexo}|${perfil}|${prendas.join("|")}`;
+        let geo = geoFundidas.get(clave);
+        if (!geo) {
+          const piezas = prendas.map(n => ropa.mallas.get(n)!);
+          geo = mergeGeometries(piezas);
+          const tela = new Uint8Array(geo.attributes.position.count);
+          const uv = piezas[0].attributes.uv;
+          for (let i = 0; i < uv.count; i++) {
+            const casilla = ropa.paleta[Math.floor(uv.getX(i) * this.recursos.anchoPaleta)];
+            if (casilla && !casilla.material.startsWith("Skin")) tela[i] = 1;
+          }
+          geo.setAttribute("tela", new THREE.BufferAttribute(tela, 1));
+          modelarCuerpo(geo, perfil);
+          geo.computeBoundingSphere();
+          geo.boundingSphere.radius *= 1.25;
+          geoFundidas.set(clave, geo);
+        }
+        cuerpo.geometry = geo;
+        const equipo = this.prenda && visteEquipo(o.rol);
+        cuerpo.material = this.materialRopa(a.sexo, coloresPaleta(ropa.paleta, traje),
+          !equipo && o.rol === "piloto" ? pal.equipo2 : "", equipo ? o : undefined);
+      };
+      vestir(a);
+      if (visteEquipo(o.rol)) this.cambiarPrenda.set(clon, vestir);
       cuerpo.castShadow = this.sombras;
       cuerpo.receiveShadow = true;
       cuerpo.frustumCulled = true;
@@ -1006,7 +1043,7 @@ export class GestorPersonajes {
       if (escComp) clon.scale.set(escComp[0] * eSexo, escComp[1] * eSexo, escComp[2] * eSexo);
       else clon.scale.setScalar(eSexo);
       this.equiparAccesorios(clon, {
-        ...o, genero: a.sexo, piel: a.colores.Skin, peloColor: a.colores["Head:Hair"],
+        ...aspecto, genero: a.sexo, piel: a.colores.Skin, peloColor: a.colores["Head:Hair"],
       }, pal);
 
       const mixer = new THREE.AnimationMixer(clon);
@@ -1083,7 +1120,7 @@ export class GestorPersonajes {
     grupo.name = optsCompletas.esJugador ? "avatar_jugador" : `npc_${id}_${rol}`;
     grupo.position.set(inicio.x, 0, inicio.z);
     if (!optsCompletas.esJugador) {
-      const [ex, ey, ez] = escalaFigurante(id);
+      const [ex, ey, ez] = escalaFigurante(o.nombre ? hashNombre(o.nombre) : id);
       grupo.scale.set(ex, ey, ez);
     }
 
@@ -1297,6 +1334,13 @@ export class GestorPersonajes {
       else prev.crossFadeTo(next, paso(anim) ? .14 : .28, false);
     }
     p.estado = anim;
+  }
+
+  /** Se conserva el esqueleto, la fase de marcha y la postura de cada personaje. */
+  fijarPrenda(prenda: PrendaEquipo) {
+    if (this.prenda === prenda) return;
+    this.prenda = prenda;
+    for (const p of this.todos) this.cambiarPrenda.get(p.modelo)?.();
   }
 
   /** Ajusta cuántos personajes (avatar incluido) están activos en escena (entre 1 y 40). */
@@ -1715,6 +1759,7 @@ export class GestorPersonajes {
 
   private reconstruirModelo(p: PersonajeInstancia, opciones: OpcionesPersonaje) {
     p.opciones = opciones;
+    if (!p.esJugador) p.grupo.scale.set(...escalaFigurante(opciones.nombre ? hashNombre(opciones.nombre) : p.id));
     p.mixer.stopAllAction();
     p.grupo.remove(p.modelo);
     const { modelo, mixer, acciones, usaGlb } = this.construirModelo(opciones);
@@ -1805,6 +1850,7 @@ export class GestorPersonajes {
     this.tiempo += step;
 
     const sinMovimiento = reducedMotion();
+    this.relojCara.value = sinMovimiento ? 0 : this.tiempo;
     const posiciones = this.posiciones;
     posiciones.length = this.activos;
     for (let i = 0; i < this.activos; i++) posiciones[i] = this.todos[i].pos;
@@ -2108,7 +2154,10 @@ export class GestorPersonajes {
       tex.dispose();
     }
     this.matPaletaCache.clear();
+    for (const t of this.camisetas.values()) t.dispose();
+    this.camisetas.clear();
     this.matVertexColor.dispose();
+    this.matCara.dispose();
     if (this.marcasExtra) {
       this.marcasExtra.traverse((o: any) => {
         if (o.isMesh) {

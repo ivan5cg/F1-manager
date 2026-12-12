@@ -74,6 +74,7 @@ import {
   type ControlEntorno3D,
 } from "./entorno";
 import { crearSonidoPaddock, type ControlSonidoPaddock } from "./sonido";
+import { prendaExterior } from "./atuendos";
 import { densidadPaddock } from "./rendimiento";
 import { crearPostPaddock } from "./post3d";
 import { acabadoSuelo, crearTexturasSuelo } from "./suelo3d";
@@ -867,6 +868,11 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   // M1: aficionados con la camiseta de su equipo y pase de invitado
   for (const e of equipos) paletas.push({ color: e.color, color2: e.color2 ?? "#ffffff", rol: "aficionado", equipoId: e.id });
 
+  const prendaActual = () => prendaExterior({
+    aire: opts.weather?.airT ?? (horaMinActual < 540 || horaMinActual > 1140 ? 16 : 23),
+    vientoKmh: tiempoActual.vientoKmh,
+    llueve: tiempoActual.llueve,
+  });
   const personajes = new GestorPersonajes(
     rejilla,
     opcionesDeJefe(jefeJugadorActual.ficha, miEquipo.color, miEquipo.color2 ?? "#ffd84a", {
@@ -876,6 +882,8 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     paletas,
     semillaEscena,
     plano.avatarInicio,
+    prendaActual(),
+    nombrePorEquipo,
   );
   scene.add(personajes.raiz);
   personajes.fijarCantidad(cantidad);
@@ -1054,6 +1062,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
         id,
         equipoJugador: miEquipo,
         fichaAvatar: jefeJugadorActual.ficha,
+        ropaExterior: prendaActual(),
         calidad: Math.min(2, calidad) as CalidadPaddock,
         envTex: envRT?.texture ?? null,
         semilla: semillaEscena,
@@ -2066,6 +2075,8 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
         lluviaIntensidad: lluvia ? Math.max(0.65, tiempoActual.lluviaIntensidad) : 0,
         nubosidad: lluvia ? 0.82 : 0.18,
       });
+      personajes.fijarPrenda(prendaActual());
+      interioresCache.get("hospitality_terraza")?.personajes.fijarPrenda(prendaActual());
       entorno.fijarEstado(horaMinActual, tiempoActual, recinto?.grupo ?? null);
       if (calidad >= 1) asegurarEnvHdr(entorno.luz.fase);
       sonido.actualizarContexto({
