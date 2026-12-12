@@ -946,7 +946,7 @@ export class GestorPersonajes {
     const llevaGorra = rol === "piloto" || rol === "fotografo" || rol === "comisario" || (rol === "aficionado" && (o.semilla ?? 0) % 3 !== 0);
     const tipoGafas: GafasJefe =
       o.gafas ?? (rol === "vip" ? "sol" : rol === "jefe" && (o.semilla ?? 0) % 3 === 0 ? "sol" : "ninguna");
-    const claveCara = ["cara", rol, rol === "piloto" ? o.nombre : "", o.genero, o.semilla, o.piel, o.peloColor, o.pelo, o.barba, tipoGafas, pal.equipo, pal.equipo2].join("|");
+    const claveCara = ["cara", rol, o.nombre, o.genero, o.semilla, o.piel, o.peloColor, o.pelo, o.barba, tipoGafas, pal.equipo, pal.equipo2].join("|");
     // Una sola llamada para la cara y todo lo que se mueve junto a la cabeza.
     const cabeza = this.geoAccesorio(claveCara, () => {
       const partes = [rostro(o, llevaGorra)];
@@ -1000,7 +1000,7 @@ export class GestorPersonajes {
     const escComp = o.complexion ? ESCALA_COMPLEXION[o.complexion] : null;
 
     if (this.recursos) {
-      const aspecto = o.nombre ? { ...o, semilla: hashNombre(o.nombre) }
+      const aspecto = o.nombre ? { ...o, semilla: o.rol === "periodista" ? o.semilla : hashNombre(o.nombre) }
         : o.rol === "jefe" || o.esJugador ? o : { ...o, peloColor: undefined };
       const a = atuendoDelDia(aspecto, this.prenda);
       const ropa = this.recursos.ropa[a.sexo];

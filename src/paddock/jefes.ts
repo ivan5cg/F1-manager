@@ -1,6 +1,6 @@
 // Bloque 9 · Ficha visual de cada jefe de equipo (determinista a partir del nombre, igual que helmetDesign,
 // y ajustable a mano en data/jefes-aspecto.json) y resolución del jefe real de cada equipo desde mercado-2026.json.
-// Siempre estilizados (estilo muñeco low-poly) y sin parecido físico con personas reales.
+// Los retratos de los titulares se definen en retratos.ts.
 import mercadoJson from "../../data/mercado-2026.json";
 import aspectosJson from "../../data/jefes-aspecto.json";
 import { PLAYER_TEAM_ID, type CustomTeam, type Market } from "../sim/market";

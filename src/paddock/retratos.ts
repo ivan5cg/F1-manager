@@ -1,7 +1,7 @@
-﻿// Proporciones artísticas de las referencias. Las distancias se expresan en mm
+// Proporciones artísticas de las referencias. Las distancias se expresan en mm
 // del modelo, salvo los factores de escala y los ángulos en radianes.
 type Vello = "afeitado" | "sombra" | "barba" | "perilla" | "bigote";
-type Peinado = "corto" | "ondas" | "rizos" | "melena" | "trenzas" | "nuca";
+type Peinado = "corto" | "ondas" | "rizos" | "melena" | "trenzas" | "nuca" | "calvo" | "entradas" | "plata" | "raya" | "canas";
 function ficha(ancho: number, mandibula: number, menton: number, ojos: number, apertura: number,
   ceja: number, arco: number, nariz: number, punta: number, boca: number, sonrisa: number,
   iris: number, vello: Vello, peinado: Peinado) {
@@ -32,6 +32,36 @@ const retratos = new Map([
   ["Sergio Pérez",      ficha(1.05, .99, 14, 35, 6, 5, .15, 16, 15, 29, 3, 0x472e1c, "sombra", "corto")],
   ["Valtteri Bottas",   ficha(1.06, 1.05, 16, 36, 6, 4, .08, 16, 15, 30, 3, 0x638497, "bigote", "nuca")],
 ]);
+
+const jefes = new Map([
+  ["Adrian Newey",      ficha(.96, .91, 21, 34, 5, 3, .11, 14, 19, 28, 2, 0x617b89, "afeitado", "calvo")],
+  ["Alan Permane",      ficha(1, 1.01, 20, 35, 6, 4, .04, 15, 17, 29, 1, 0x627687, "afeitado", "entradas")],
+  ["Andrea Stella",     ficha(.96, .95, 22, 34, 7, 6, .16, 16, 19, 28, 3, 0x462e1c, "barba", "canas")],
+  ["Ayao Komatsu",      ficha(.98, .93, 18, 36, 5, 4, .13, 15, 13, 30, 4, 0x31231c, "afeitado", "corto")],
+  ["Flavio Briatore",   ficha(1.07, 1.07, 18, 35, 5, 6, .08, 18, 19, 32, 0, 0x687d86, "sombra", "plata")],
+  ["Fred Vasseur",      ficha(1.08, 1.04, 12, 35, 5, 3, .06, 16, 14, 32, 5, 0x594335, "afeitado", "entradas")],
+  ["Graeme Lowdon",     ficha(1.03, 1, 19, 33, 6, 4, .14, 14, 16, 29, 2, 0x556e75, "afeitado", "raya")],
+  ["James Vowles",      ficha(.95, .96, 24, 34, 6, 4, .07, 13, 19, 27, 1, 0x567582, "sombra", "raya")],
+  ["Jonathan Wheatley", ficha(1.03, 1.06, 17, 35, 6, 4, .06, 16, 17, 30, 1, 0x537488, "barba", "entradas")],
+  ["Laurent Mekies",    ficha(.94, .88, 23, 33, 7, 5, .2, 14, 19, 31, 4, 0x48311f, "perilla", "melena")],
+  ["Toto Wolff",        ficha(1.01, 1.08, 24, 36, 6, 6, .12, 15, 20, 31, 2, 0x473324, "afeitado", "raya")],
+]);
+
+const prensa = new Map([
+  ["Albert Fábrega",    ficha(.98, .97, 19, 34, 6, 5, .12, 15, 17, 29, 2, 0x55422e, "sombra", "canas")],
+  ["Antonio Lobato",    ficha(1.01, .96, 16, 35, 6, 4, .19, 16, 16, 32, 5, 0x412d22, "afeitado", "calvo")],
+  ["Carlos Miquel",     ficha(1.05, 1.02, 14, 35, 6, 4, .06, 15, 15, 31, 3, 0x533926, "afeitado", "entradas")],
+  ["Marc Gené",         ficha(.97, 1.04, 21, 34, 6, 6, .09, 14, 19, 29, 2, 0x423023, "sombra", "corto")],
+  ["Pedro de la Rosa",  ficha(.95, .91, 22, 35, 7, 5, .18, 14, 17, 32, 4, 0x543a26, "afeitado", "raya")],
+  ["Ted Kravitz",       ficha(1.06, 1.01, 15, 34, 6, 4, .1, 16, 16, 30, 3, 0x5d7481, "afeitado", "entradas")],
+]);
+
+export function retratoDe(rol?: string, nombre?: string) {
+  const clave = nombre?.trim() ?? "";
+  if (rol === "jefe") return jefes.get(clave);
+  if (rol === "periodista") return prensa.get(clave);
+  if (rol === "piloto") return retratoPiloto(clave);
+}
 
 export function retratoPiloto(nombre?: string) {
   return retratos.get(nombre?.trim() ?? "");
