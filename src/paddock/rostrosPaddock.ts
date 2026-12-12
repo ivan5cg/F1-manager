@@ -3,9 +3,10 @@ import * as T from "three";
 import { cabezaPaddock, materialCabeza, type FichaCabeza } from "./cabezaPaddock3d";
 import { cabezaPiloto, materialRetrato, primerosPlanos, type Retrato } from "./primerosPlanos3d";
 import { rostrosPilotos } from "./rostrosPilotos";
+import { rostrosJefes } from "./rostrosJefes";
 
 export const rostrosPaddock = new Map(
-  rostrosPilotos.map(ficha => [`${ficha.rol}|${ficha.nombre}`, ficha]),
+  [...rostrosPilotos, ...rostrosJefes].map(ficha => [`${ficha.rol}|${ficha.nombre}`, ficha]),
 );
 
 export type ModeloRostro = { id: string; ficha?: FichaCabeza };
