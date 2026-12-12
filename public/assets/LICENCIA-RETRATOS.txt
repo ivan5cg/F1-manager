@@ -1,0 +1,5 @@
+paddock/max.webp, paddock/alonso.webp y paddock/hamilton.webp
+Texturas generadas con OpenAI para Muro de Boxes a partir de las referencias
+de Max Verstappen, Fernando Alonso y Lewis Hamilton aportadas por el usuario. Las fotografías
+originales no se incluyen en el repositorio. No se presupone una licencia
+de terceros sobre las fotos ni autorización comercial sobre la imagen del piloto.
