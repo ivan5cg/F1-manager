@@ -126,7 +126,9 @@ def main():
     ap.add_argument("--solo", default="", help="prefijo grupo/clave (p. ej. paddock/interiores)")
     ap.add_argument("--sin-muestras", action="store_true")
     ap.add_argument("--ao", action="store_true", help="hornear sombras de contacto en todas las piezas")
-    a = ap.parse_args()
+    # Con Blender instalado: blender -b --python scripts/blender/construye.py -- --solo …
+    argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
+    a = ap.parse_args(argv)
 
     mans = {g: carga_manifiesto(g) for g in kit.ASSETS}
     hechas = 0

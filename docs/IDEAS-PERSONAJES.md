@@ -57,16 +57,20 @@ procedurales) o bajando la mandíbula (cabezas con foto, sin interior oscuro).
   accesorio, con botones para pasar de uno a otro. Hoy se revisa con un guion de Playwright fuera del repo.
 - Grabar vídeo o GIF de unos segundos en vez de fotogramas sueltos: los tirones al mezclar clips, los pies que
   patinan y los tiempos raros solo se ven en movimiento.
-- Llevar al repo el banco de capturas (`scripts/paddock/`), que ahora necesita Playwright y Edge instalados a mano.
+- Llevar al repo el banco de capturas (`scripts/paddock/`). Playwright ya es dependencia de desarrollo
+  (`npm install` y luego `npx playwright install chromium`, que trae también ffmpeg para grabar vídeo con
+  `recordVideo`); falta pasar el guion al repo.
 - Imágenes de cada clip en `docs/blender/` con `gestos.py --muestras`, como hace `construye.py` con las piezas.
 
 ## 6. Entorno de trabajo
 
-- Instalar Blender de verdad y dejarlo en el PATH: ahora se usa el módulo `bpy` 5.3 de la caché de uv con un
-  Python 3.13 escondido, sin GPU. Con Blender instalado se puede renderizar con EEVEE (vistas más realistas) y
-  usar complementos de retarget.
-- `npm test` no encuentra los tests en Windows (el comodín `tests/*.test.ts` no se expande en cmd). Cambiar el
-  script para que funcione en todas partes.
+- Hecho: Blender 5.3.1 instalado (winget) en `C:\Program Files\Blender Foundation\Blender 5.3`, en el PATH del
+  usuario, con la RTX 4060 Ti disponible para Cycles y EEVEE. Los dos guiones admiten el separador `--`:
+  `blender -b --python scripts/blender/gestos.py -- --muestras carpeta` y
+  `blender -b --python scripts/blender/construye.py -- --solo paddock/interiores`. El módulo `bpy` de
+  `requirements.txt` sigue sirviendo. Falta probar complementos de retarget para el punto 1.
+- ~~`npm test` no encuentra los tests en Windows~~. Hecho: `npm test` usa `scripts/tests.mjs`, que hace la lista
+  de `tests/*.test.ts` en Node (el comodín no se expande en cmd y Node 20 no admite comodines en `--test`).
 - Reglas claras de qué activos se pueden leer y escribir (`.claude/settings.json`) para no tener que pedir permiso
   a mitad de tarea.
 
