@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  aperturaBoca, asentirEscucha, destelloFlash, giroCabeza, golpeHabla, turnoCorrillo, varianteClip, TURNO_CORRILLO, type ContextoGesto,
+  aperturaBoca, asentirEscucha, destelloFlash, giroCabeza, giroOjos, golpeHabla, ojeada, turnoCorrillo, varianteClip, TURNO_CORRILLO, type ContextoGesto,
 } from "../src/paddock/gestos";
-import { rostro } from "../src/paddock/figura3d";
+import { rostro, sinBoca } from "../src/paddock/figura3d";
 
 const base: ContextoGesto = {
   rol: "ingeniero", semilla: 7, tiempo: 0, paraguas: false, micro: false, camarografo: false, objeto: null, charlando: false,
@@ -122,4 +122,53 @@ test("gestos: el flash salta unas pocas veces por disparo y muy poco tiempo", ()
   assert.ok(encendido < 0.5);
   assert.equal(destelloFlash(0, 0), 0);
   assert.equal(destelloFlash(1.5, dur), destelloFlash(1.5 + dur, dur));
+});
+
+test("rostro: el morph «mirar» mueve solo iris, pupila y brillo hacia un lado", () => {
+  for (const o of [{ color: "#ff0000", semilla: 3, rol: "ingeniero" as const }, { color: "#ff0000", semilla: 8, rol: "jefe" as const, nombre: "Toto Wolff" }]) {
+    const g = rostro(o, false);
+    assert.equal(g.morphAttributes.position.length, 2);
+    const [, mirar] = g.morphAttributes.position;
+    const pos = g.attributes.position;
+    let mueven = 0;
+    for (let i = 0; i < mirar.count; i++) {
+      const dx = mirar.getX(i);
+      if (!dx && !mirar.getY(i) && !mirar.getZ(i)) continue;
+      mueven++;
+      assert.ok(dx > 0.003 && dx < 0.006, "se desplaza unos milímetros hacia +X");
+      assert.equal(mirar.getY(i), 0);
+      // Solo en la zona de los ojos, delante de la cara
+      assert.ok(Math.abs(pos.getY(i) - 0.11) < 0.012 && pos.getZ(i) > 0.1, `${pos.getY(i)} ${pos.getZ(i)}`);
+    }
+    assert.ok(mueven > 40, String(mueven));
+  }
+  // Las piezas que se funden con la cara llevan los mismos dos morphs, vacíos
+  const gorra = sinBoca({ attributes: { position: { count: 8 } }, morphAttributes: {} } as never) as unknown as {
+    morphAttributes: { position: { count: number; array: Float32Array }[] };
+  };
+  assert.equal(gorra.morphAttributes.position.length, 2);
+  for (const m of gorra.morphAttributes.position) {
+    assert.equal(m.count, 8);
+    assert.ok(m.array.every((v) => v === 0));
+  }
+});
+
+test("gestos: los ojos se adelantan a la cabeza y, sin nadie a quien mirar, echan vistazos", () => {
+  assert.equal(giroOjos(0), 0);
+  assert.ok(Math.abs(giroOjos(0.21) - 0.5) < 1e-9);
+  assert.equal(giroOjos(1), 1);
+  assert.equal(giroOjos(-1), -1);
+  let quietos = 0;
+  let cambios = 0;
+  let antes = ojeada(0, 4);
+  for (let t = 0; t < 120; t += 0.05) {
+    const v = ojeada(t, 4);
+    assert.ok(Math.abs(v) <= 0.4);
+    if (v === 0) quietos++;
+    if (v !== antes) cambios++;
+    antes = v;
+  }
+  assert.ok(quietos > 800 && quietos < 2100, `casi siempre al frente, a ratos a un lado (${quietos})`);
+  assert.ok(cambios > 15 && cambios < 120, String(cambios));
+  assert.equal(ojeada(7.3, 4), ojeada(7.3, 4));
 });

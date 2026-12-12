@@ -39,8 +39,10 @@ import {
   fovEncuentro,
   adelanteDe,
   elegirObjetivoMirada,
+  encuadreSubjetivo,
   yawDeAzimut,
   FOV_PRIMERA,
+  FOV_SUBJETIVO,
   PITCH_MAX,
   PITCH_MIN,
   type CandidatoMirada,
@@ -305,8 +307,9 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     const derecha = camEncuentro && huecoPanel.lado === "derecha" ? Math.min(w * 0.6, huecoPanel.px) : 0;
     const anchoTotal = w + derecha;
     const altoTotal = h + abajo;
-    camera.fov = camEncuentro ? fovEncuentro(w - derecha, h - abajo, altoTotal) : pp ? FOV_PRIMERA : FOV_NORMAL;
-    camera.near = camEncuentro ? 0.2 : pp ? 0.06 : NEAR_NORMAL;
+    // En primera persona la charla se ve en plano subjetivo, algo más cerrado que la vista normal
+    camera.fov = camEncuentro?.subjetiva ? FOV_SUBJETIVO : camEncuentro ? fovEncuentro(w - derecha, h - abajo, altoTotal) : pp ? FOV_PRIMERA : FOV_NORMAL;
+    camera.near = camEncuentro?.subjetiva || pp ? 0.06 : camEncuentro ? 0.2 : NEAR_NORMAL;
     camera.aspect = anchoTotal / altoTotal;
     // Imagen virtual más grande que la pantalla de la que solo se pinta una parte: así el punto al que
     // mira la cámara queda centrado en la zona que el panel deja libre.
@@ -321,6 +324,8 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     posActual: THREE.Vector3;
     miraActual: THREE.Vector3;
     iniciada: boolean;
+    /** Primera persona: plano subjetivo desde los ojos del avatar hacia la cara del interlocutor. */
+    subjetiva?: boolean;
   } | null = null;
   const camAPie = {
     /** J2: cabeceo en primera persona (negativo, mirar abajo). */
@@ -402,6 +407,15 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
 
   const actualizarCamara = (dt = 0.016) => {
     if (camEncuentro) {
+      if (camEncuentro.subjetiva) {
+        // Si el avatar o el interlocutor se recolocan (fin del viaje rápido), el plano los sigue
+        const npc = personajes.posicionDeEncuentro(camEncuentro.encId);
+        if (npc) {
+          const sub = encuadreSubjetivo(personajes.avatar.pos, npc);
+          camEncuentro.posDest.set(...sub.pos);
+          camEncuentro.miraDest.set(...sub.mira);
+        }
+      }
       if (!camEncuentro.iniciada) {
         camEncuentro.posActual.copy(camera.position);
         const dirActual = new THREE.Vector3();
@@ -1216,6 +1230,32 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
       return;
     }
     const avPos = personajes.avatar.pos;
+    if (modoAPie && primera) {
+      // Primera persona: no se sale del cuerpo; se mira a la cara del interlocutor y la vista se cierra un poco.
+      // Al terminar la charla se sigue mirándole (el azimut y el cabeceo quedan apuntando a él).
+      // El cuerpo del avatar se encara con él (si no, el hombro propio tapa el plano)
+      personajes.detenerAvatarHacia(encId);
+      const sub = encuadreSubjetivo(avPos, npcPos);
+      camAPie.azimut = sub.azimut;
+      camAPie.pitch = sub.pitch;
+      camEncuentro = {
+        encId,
+        posDest: new THREE.Vector3(...sub.pos),
+        miraDest: new THREE.Vector3(...sub.mira),
+        posActual: camera.position.clone(),
+        miraActual: new THREE.Vector3(...sub.mira),
+        iniciada: false,
+        subjetiva: true,
+      };
+      punteros.clear();
+      tapCandidato = null;
+      if (opts.capaRotulos) opts.capaRotulos.style.visibility = "hidden";
+      joystick.fijarVisible(false);
+      actBtn.hidden = true;
+      miraEl.hidden = true;
+      aplicarProyeccion();
+      return;
+    }
     const { pos, mira } = calcularEncuadreEncuentro(
       avPos,
       npcPos,
@@ -1612,6 +1652,13 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
         puntoInteriorObjetivo = null;
       }
       // J2: en primera persona el cuerpo mira siempre hacia donde miras (al bajar la vista ves tu frente).
+      if (primera && camEncuentro?.subjetiva) {
+        // Plano subjetivo de una charla: la vista (y con ella el cuerpo) sigue apuntando al interlocutor
+        const av = gestorActivo.avatar.pos;
+        const dx = camEncuentro.miraDest.x - av.x;
+        const dz = camEncuentro.miraDest.z - av.z;
+        if (dx * dx + dz * dz > 1e-4) camAPie.azimut = Math.atan2(-dx, -dz);
+      }
       if (primera && gestorActivo.avatar.camino.length === 0) gestorActivo.orientarAvatar(yawDeAzimut(camAPie.azimut));
     } else if (!camEncuentro && camState.seguir) {
       if (reducedMotion()) {
@@ -1624,9 +1671,11 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
       }
       clampObjetivo();
     }
-    const quiereCabezaOculta = modoAPie && primera && !camEncuentro;
+    // En el plano subjetivo de una charla la cámara sigue en los ojos: cabeza oculta, pero sin punto de mira
+    const quiereCabezaOculta = modoAPie && primera && (!camEncuentro || !!camEncuentro.subjetiva);
     if (gestorActivo.cabezaOculta() !== quiereCabezaOculta) gestorActivo.fijarCabezaAvatarOculta(quiereCabezaOculta);
-    if (miraEl.hidden === quiereCabezaOculta) miraEl.hidden = !quiereCabezaOculta;
+    const quiereMira = modoAPie && primera && !camEncuentro;
+    if (miraEl.hidden === quiereMira) miraEl.hidden = !quiereMira;
     actualizarCamara(dt);
 
     // Botón contextual de acción cercana en modo a pie (puertas, objetos USO_ o garajes)

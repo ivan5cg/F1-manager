@@ -120,6 +120,39 @@ export function calcularCamaraPrimeraPersona(
 }
 
 /**
+ * Campo de visión del plano subjetivo de una charla en primera persona (grados), más cerrado que la vista normal.
+ * Abarca también lo que tapa el panel del diálogo: en la zona libre se ve un plano medio corto.
+ */
+export const FOV_SUBJETIVO = 70;
+/** Cuánto se inclina hacia el interlocutor en el plano subjetivo (m), sin acercarse a menos de 0,95 m. */
+export const ACERCA_SUBJETIVO = 0.12;
+/** Altura de la cara del interlocutor (m) a la que se mira en una charla. */
+export const ALTURA_CARA = 1.56;
+
+/**
+ * Plano subjetivo de una charla en primera persona: desde los ojos del avatar, algo inclinados hacia el
+ * interlocutor, mirando a su cara. Da también el azimut y el cabeceo con los que queda la vista al terminar.
+ */
+export function encuadreSubjetivo(
+  avatar: Punto2D,
+  npc: Punto2D,
+  alturaCara = ALTURA_CARA,
+): { pos: [number, number, number]; mira: [number, number, number]; azimut: number; pitch: number } {
+  const dx = npc.x - avatar.x;
+  const dz = npc.z - avatar.z;
+  const d = Math.hypot(dx, dz);
+  const ux = d > 1e-6 ? dx / d : 0;
+  const uz = d > 1e-6 ? dz / d : -1;
+  const azimut = Math.atan2(-ux, -uz);
+  const adelanto = Math.max(0, Math.min(OJOS_ADELANTO + ACERCA_SUBJETIVO, d - 0.95));
+  const ex = avatar.x + ux * adelanto;
+  const ez = avatar.z + uz * adelanto;
+  const resto = Math.max(0.3, d - adelanto);
+  const pitch = Math.max(PITCH_MIN, Math.min(PITCH_MAX, Math.atan2(alturaCara - OJOS_ALTURA, resto)));
+  return { pos: [ex, OJOS_ALTURA, ez], mira: [npc.x, alturaCara, npc.z], azimut, pitch };
+}
+
+/**
  * Calcula un plano medio 3/4 escorado hacia el hombro del jugador para encuadrar un encuentro
  * en la mitad superior de la pantalla, dejando espacio abajo para el bottom sheet.
  */

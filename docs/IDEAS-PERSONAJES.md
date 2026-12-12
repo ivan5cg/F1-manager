@@ -43,18 +43,26 @@ Hecho (diciembre de 2026):
 - Cabeza (`giroCabeza`, hasta ±1,15 rad) y algo de cuerpo (45 %) hacia quien habla. En los encuentros, el NPC
   mira al avatar y el avatar al NPC.
 - Distancia de charla del abordaje: 1,4 m (antes 1,9 m).
-- En `?paddock=prueba`, para revisar: `__pdk.conversaciones()` (grupos, quién habla y giro de cabeza frente a
-  dónde queda el interlocutor), `__pdk.personas()` (rol, posición, clip y flash de cada uno) y
+- En `?paddock=prueba`, para revisar: `__pdk.conversaciones()` (grupos, quién habla, giro de cabeza y de ojos
+  frente a dónde queda el interlocutor), `__pdk.personas()` (rol, posición, clip, flash y desvío del micro) y
   `__pdk.mirarHacia(punto)` (gira la cámara a pie hacia un punto).
+
+- Ojos: las caras procedurales tienen un morph «mirar» (iris, pupila y brillo hasta 4,2 mm a cada lado). Los ojos
+  se adelantan a la cabeza hacia el interlocutor (`giroOjos`) y, sin nadie a quien mirar, echan vistazos sueltos
+  (`ojeada`). Las cabezas con foto (pilotos, jefes y periodistas con nombre) no los mueven: sus ojos son textura.
+- Primera persona: la charla se ve en plano subjetivo desde los ojos del avatar, inclinado 12 cm hacia el
+  interlocutor y con la vista más cerrada (70°, `encuadreSubjetivo` en `modoApie.ts`); al cerrar el diálogo se
+  sigue mirándole. En las otras vistas, el plano 3/4 de siempre.
 
 Falta:
 
-- Que los ojos (iris) sigan al interlocutor: en las caras procedurales basta con mover los vértices del iris.
-- En primera persona, que la cámara se acerque un poco al interlocutor.
+- Que las cabezas con foto también muevan los ojos (habría que separar el ojo de la textura).
 
 ## 4. Más gestos y accesorios
 
-- Periodista que entrevista de verdad: que el micro apunte a la boca de quien tiene delante (hoy apunta al frente).
+- ~~Micro hacia la boca~~: hecho. Con el brazo estirado de `micro_entrevista`, el micro gira desde el puño hacia
+  la boca del interlocutor (hasta 55° desde la postura del clip; en el juego pasa de desviarse 82° a 27°). El
+  periodista también tiende el micro cuando escucha en un corrillo.
 - ~~Flash del fotógrafo~~: hecho, flash de zapata en la réflex y destello en los cuatro disparos de
   `foto_disparar` (`destelloFlash`). Falta que apunte hacia algo interesante (coche, piloto).
 - Cámara de TV con funda de lluvia y foco encendido de noche.

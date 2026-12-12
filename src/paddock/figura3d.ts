@@ -97,6 +97,16 @@ export function rostro(o: OpcionesPersonaje, gorra: boolean) {
   const LABIO_SUP = (i: number) => mover(i, 0, 0.0011, 0);
   const LABIO_INF = (i: number) => mover(i, 0, -0.0092, -0.001);
   const MENTON = (i: number) => mover(i, 0, -0.007, -0.0007);
+  // Morph «mirar»: iris, pupila y brillo se desplazan hacia +X (la izquierda de la cara) con influencia 1;
+  // con −1, hacia la derecha. `inclina` sigue la curvatura del ojo de los retratos (gira con la sien).
+  const mirada: number[] = [];
+  const IRIS_X = 0.0042;
+  const moverIris = (desde: number, hasta: number, inclina = 0) => {
+    for (let i = desde; i < hasta; i++) {
+      mirada[i * 3] = IRIS_X;
+      mirada[i * 3 + 2] = -inclina * IRIS_X;
+    }
+  };
   /**
    * Interior oscuro y dientes de arriba detrás de los labios. Cerrada, el interior es una raya que tapan
    * los labios; al abrir crece hacia abajo y deja ver la fila de dientes bajo el labio superior.
@@ -172,9 +182,11 @@ export function rostro(o: OpcionesPersonaje, gorra: boolean) {
       ovalo(lado * ala * .64, .069, .128, .004, .002, .002, sombra, lado * .18, 5);
       const inicio = pos.length / 3;
       ovalo(x, .11, .108, .018, h, .006, new T.Color(0xeee3d7), lado * .07, 8);
+      const inicioIris = marca();
       ovalo(x, .11, .113, .0064, h, .003, iris, 0, 8);
       ovalo(x, .11, .116, .0036, .004, .001, new T.Color(0x171719));
       ovalo(x - .002, .112, .117, .0015, .0015, .001, new T.Color(0xffffff), 0, 4);
+      moverIris(inicioIris, marca(), .34 * lado);
       ovalo(x, .11 + h * .84, .112, .017, .0016, .002, ceja, lado * .07);
       // Orientar todo el ojo con la curvatura de la sien para que la
       // comisura interior no se hunda en el puente de la nariz.
@@ -221,9 +233,11 @@ export function rostro(o: OpcionesPersonaje, gorra: boolean) {
       const inicio = pos.length / 3;
       const ojo = 0.0065 + ((seed >>> 11) % 4) * 0.00065;
       ovalo(x, 0.11, 0.109, 0.018, ojo, 0.006, new T.Color(0xe4d9ca), lado * 0.055);
+      const inicioIris = marca();
       ovalo(x, 0.11, 0.114, 0.0068, ojo * 0.97, 0.003, iris);
       ovalo(x - 0.001, 0.111, 0.117, 0.0039, 0.004, 0.0015, new T.Color(0x171719), 0, 5);
       ovalo(x + 0.001, 0.112, 0.1185, 0.0015, 0.0015, 0.001, new T.Color(0xfafafa), 0, 4);
+      moverIris(inicioIris, marca());
       ovalo(x, 0.117, 0.112, 0.017, 0.0018, 0.003, ceja, lado * 0.04, 6);
       ojos.push([inicio, pos.length / 3]);
       ovalo(x, 0.13, 0.114, 0.022, 0.0045, 0.007, ceja, lado * (0.04 + 0.045 * (seed % 4)));
@@ -381,16 +395,20 @@ export function rostro(o: OpcionesPersonaje, gorra: boolean) {
   const boca = new Float32Array(pos.length);
   for (let i = 0; i < delta.length; i++) boca[i] = delta[i] ?? 0;
   g.morphTargetsRelative = true;
-  g.morphAttributes.position = [new T.Float32BufferAttribute(boca, 3)];
+  const mirar = new Float32Array(pos.length);
+  for (let i = 0; i < mirada.length; i++) mirar[i] = mirada[i] ?? 0;
+  // Morphs: 0 «boca» (abre la boca), 1 «mirar» (iris a los lados, de −1 a 1).
+  g.morphAttributes.position = [new T.Float32BufferAttribute(boca, 3), new T.Float32BufferAttribute(mirar, 3)];
   g.setIndex(idx);
   g.computeVertexNormals();
   return g;
 }
 
-/** Morph de boca vacío para las piezas que se funden con la cara (gorra, cascos, gafas). */
+/** Morphs vacíos (boca y mirar) para las piezas que se funden con la cara (gorra, cascos, gafas). */
 export function sinBoca(g: T.BufferGeometry) {
   g.morphTargetsRelative = true;
-  g.morphAttributes.position = [new T.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 3), 3)];
+  const n = g.attributes.position.count * 3;
+  g.morphAttributes.position = [new T.Float32BufferAttribute(new Float32Array(n), 3), new T.Float32BufferAttribute(new Float32Array(n), 3)];
   return g;
 }
 
