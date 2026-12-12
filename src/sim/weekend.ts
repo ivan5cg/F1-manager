@@ -24,6 +24,11 @@ export interface WeekendState {
   knowledge: Record<string, TeamKnowledge>;
   hidden: HiddenTyre;
   rubber: number;
+  /**
+   * Cómo quedó la pista al cerrar la última sesión (bloque 7 de PLAN-REALISMO-EN-PISTA.md): el día, la hora (minutos),
+   * el agua por minisector en la trazada y fuera de ella y la goma. La siguiente sesión del mismo día parte de aquí.
+   */
+  cierre?: { kind: SessionKind; day: number; clock: number; water: number[]; waterOff: number[]; rubber: number };
   days: { scenario: Scenario; seed: number }[];
   anomaly: number;
   scoring?: Partial<Record<SessionKind, number[]>>; // puntos de una carrera acortada (si no, los normales)
@@ -221,26 +226,41 @@ export class Weekend {
     return out;
   }
 
-  /** Tiempo real del día desde las 9:00 hasta la hora pedida, con el agua en pista. */
-  conditions(day: number, clock: number): { weather: WeatherState; water: number[]; rubberLoss: number } {
+  /**
+   * Tiempo real del día desde las 9:00 hasta la hora pedida, con el agua en pista. Si la última sesión cerró ese mismo
+   * día y antes de esa hora, el agua (en la trazada y fuera) y la goma parten de como quedó la pista al cerrarla
+   * (`cierre`) y solo evoluciona el tiempo que pasa entre las dos. Si no (otro día, o un fin de semana guardado antes de
+   * esto), el agua sale del tiempo del día desde las 9:00, como antes. Sin azar: consultarla dos veces da lo mismo.
+   */
+  conditions(day: number, clock: number): { weather: WeatherState; water: number[]; waterOff?: number[]; rubberLoss: number } {
     const d = this.st.days[day];
     const clima: Climate = this.st.preseason ? BARCELONA_MARCH_CLIMA : this.def.clima;
     const w = createDayWeather(new Rng(d.seed), clima, d.scenario, this.st.anomaly + day * 0.3, 9 * 60);
     const ms = this.track.ms;
-    const water = new Array(ms.length).fill(0);
+    let water = new Array(ms.length).fill(0);
+    let off: number[] | undefined;
     let rubberLoss = 0;
+    const c = this.st.cierre;
+    const from = c && c.day === day && c.clock <= clock && c.water.length === ms.length ? c : undefined;
     while (w.clock < clock) {
       stepWeather(w, 1);
+      // a la hora del cierre, la pista como quedó (y la goma que se va con la lluvia, desde entonces)
+      if (from && !off && w.clock >= from.clock) { water = [...from.water]; off = [...from.waterOff]; rubberLoss = 0; }
       const evap = evaporation(w);
       let rsum = 0;
       for (let i = 0; i < ms.length; i++) {
         const r = rainAt(w, ms[i].x / 1000, ms[i].y / 1000);
         rsum += r;
-        for (let k = 0; k < 4; k++) water[i] = waterStep(water[i], r, 15, evap);
+        for (let k = 0; k < 4; k++) {
+          water[i] = waterStep(water[i], r, 15, evap);
+          if (off) off[i] = waterStep(off[i], r, 15, evap);
+        }
       }
       if (rsum / ms.length > 0.5) rubberLoss += 0.02 * (rsum / ms.length);
     }
-    return { weather: w, water, rubberLoss };
+    // (cerrada justo a esta hora: la pista tal cual)
+    if (from && !off) { water = [...from.water]; off = [...from.waterOff]; }
+    return { weather: w, water, waterOff: off, rubberLoss };
   }
 
   /** Parrilla de una carrera: resultado de su clasificación. */
@@ -273,6 +293,7 @@ export class Weekend {
       hidden: this.st.hidden,
       weather: cond.weather,
       water: cond.water,
+      waterOff: cond.waterOff,
       rubber,
       grid: isRaceKind(kind) ? this.grid(kind) : undefined,
       minutes: kind === "TEST" ? 480 : 60,
@@ -347,6 +368,8 @@ export class Weekend {
     const table = sess.pointsTable();
     if (table) this.st.scoring = { ...this.st.scoring, [sess.kind]: table };
     this.st.rubber = sess.rubber;
+    // la pista al cerrar: la siguiente sesión del día parte de aquí (ver `conditions()`)
+    if (sess.kind !== "TEST") this.st.cierre = { kind: sess.kind, day: this.when(sess.kind).day, clock: sess.weather.clock, water: Array.from(sess.water), waterOff: Array.from(sess.waterOff), rubber: sess.rubber };
     if (sess.kind === "SPRINT" && this.st.setup) {
       // reglamento 2024-2026: tras la sprint se reabre el parque cerrado antes de la clasificación principal,
       // y las vueltas de la sprint afinan la estimación del reglaje

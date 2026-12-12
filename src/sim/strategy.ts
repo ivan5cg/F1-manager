@@ -3,10 +3,13 @@
 // en libres. Con lo que sabe simula stints con el mismo modelo de neumáticos que la carrera y
 // busca la mejor combinación de paradas con los juegos que le quedan.
 import { Rng, clamp } from "./rng";
-import { Compound, COMPOUNDS, DRY, HiddenTyre, TyreSet, newSet, updateSet, setGrip, setWear, WET, driverRough, steadyGrip, bestWaterGrip, waterWear, wearGrip, baseWear } from "./tyres";
+import { Compound, COMPOUNDS, DRY, HiddenTyre, TyreSet, newSet, updateSet, setGrip, setWear, WET, driverRough, steadyGrip, bestWaterGrip, waterWear, wearGrip, baseWear, rubberGrip } from "./tyres";
 import { msTimeAtGrip } from "./track";
 import { forecast, Forecast } from "./weather";
-import type { Session, Car, TeamDef, Run } from "./session";
+import type { Session, Car, TeamDef, Run, LapInfo, Respuesta, Pregunta } from "./session";
+
+/** Las preguntas de los libres (bloque 9 de PLAN-REALISMO-EN-PISTA.md). */
+export const PREGUNTAS: Record<Pregunta, string> = { medio: "¿Cuánto dura el medio?", duro: "¿Cómo calienta el duro?", trafico: "¿Cuánto cuesta el tráfico?" };
 
 /** Segundos de más que cuesta cambiar el morro en una parada. */
 export const NOSE_TIME = 7.5;
@@ -48,26 +51,120 @@ export function buildKnowledge(truth: HiddenTyre, team: TeamDef, rng: Rng): Team
   };
 }
 
-/** Lo que aprende un equipo de una tanda: mide el desgaste real del compuesto. */
-export function learnFromRun(sess: Session, car: Car, run: Run & { lapsData: number[] }) {
+/** Vueltas limpias que hacen falta para sacar algo de una tanda (bloque 9). */
+const MIN_VALID = 4;
+
+/**
+ * Lo que dice una tanda de libres (bloque 9 de PLAN-REALISMO-EN-PISTA.md). Cada vuelta lanzada se corrige por el
+ * combustible que quema y por la goma que va cogiendo la pista; fuera las que no sirven (tráfico, error o agua). Con las
+ * que quedan, la degradación (s/vuelta, recta por mínimos cuadrados) y su error típico; lo que tarda el neumático en
+ * entrar en temperatura (vueltas hasta la ventana); y lo que cuesta el tráfico (las vueltas con tráfico frente a la
+ * recta de las limpias). Sin azar: son las cuentas de los ingenieros.
+ */
+export function analyzeRun(sess: Session, car: Car, run: Run & { lapsInfo?: LapInfo[] }, c: Compound) {
+  const info = run.lapsInfo ?? [];
+  const kgSens = sess.track.ms.reduce((a, m) => a + m.dMass, 0);
+  const g0 = info.length ? rubberGrip(info[0].rubber) : 1;
+  // a igual combustible y goma que en la primera: se le devuelve lo que gana por ir más ligero y con más goma en pista
+  const corr = info.map((x) => x.t + kgSens * ((info[0]?.fuel ?? x.fuel) - x.fuel) + sess.secPerGrip * 100 * (rubberGrip(x.rubber) / g0 - 1));
+  const why = { traffic: 0, error: 0, wet: 0, out: 0 };
+  // la primera vuelta lanzada aún calienta: no cuenta para la degradación
+  const ok = info.map((x, i) => {
+    if (x.wet) { why.wet++; return false; }
+    if (x.error) { why.error++; return false; }
+    if (x.traffic) { why.traffic++; return false; }
+    if (i === 0) { why.out++; return false; }
+    return true;
+  });
+  const pts = corr.map((t, i) => [i, t] as const).filter((_, i) => ok[i]);
+  const n = pts.length;
+  let deg = 0, se = Infinity, a0 = 0;
+  if (n >= 3) {
+    const mx = pts.reduce((a, [i]) => a + i, 0) / n, my = pts.reduce((a, [, t]) => a + t, 0) / n;
+    const sxx = pts.reduce((a, [i]) => a + (i - mx) ** 2, 0), sxy = pts.reduce((a, [i, t]) => a + (i - mx) * (t - my), 0);
+    deg = sxx ? sxy / sxx : 0;
+    a0 = my - deg * mx;
+    const res = pts.reduce((a, [i, t]) => a + (t - a0 - deg * i) ** 2, 0);
+    se = sxx && n > 2 ? Math.sqrt(res / (n - 2) / sxx) : Infinity;
+  }
+  // tráfico: lo que pierde cada vuelta con tráfico frente a la recta de las limpias
+  const tr = info.map((x, i) => (x.traffic && !x.wet && !x.error && n >= 3 ? corr[i] - (a0 + deg * i) : NaN)).filter((x) => !isNaN(x));
+  const trafficCost = tr.length ? tr.reduce((a, b) => a + b, 0) / tr.length : NaN;
+  // temperatura: vueltas hasta tener la carcasa a menos de 8 °C de la óptima
+  const opt = COMPOUNDS[c].opt;
+  const warm = info.findIndex((x) => x.tBulk >= opt - 8);
+  return { n: info.length, valid: n, why, deg, se, trafficLaps: tr.length, trafficCost, warm: warm < 0 ? Infinity : warm + 1, wet: why.wet > info.length / 2 };
+}
+
+/** Vueltas hasta el precipicio con lo que sabe el equipo (a la temperatura de esta sesión). */
+function lifeOf(sess: Session, car: Car, k: TeamKnowledge, c: Compound): number {
+  const p = stintProfile(sess, car, k, c), cliff = COMPOUNDS[c].cliff;
+  const i = p.wear.findIndex((w) => w > cliff);
+  return i < 0 ? p.wear.length : i;
+}
+
+/**
+ * Lo que aprende un equipo de una tanda: mide el desgaste real del compuesto. El error de su estimación se combina
+ * con el de los datos (inverso de las varianzas): más vueltas limpias, menos error (0,2/√vueltas). Con la pista mojada
+ * o con menos de MIN_VALID vueltas limpias no se puede medir: se dice qué falta y la horquilla sigue ancha. Si el
+ * piloto llevaba una pregunta (`Car.pregunta`), la respuesta va por radio y queda en `Session.answers`.
+ */
+export function learnFromRun(sess: Session, car: Car, run: Run & { lapsData: number[]; lapsInfo?: LapInfo[] }) {
   const set = car.tyres;
-  // con agua el desgaste no se parece al de seco: no sirve para afinar la estrategia
-  if (!set || sess.avgWater() > 0.15 || !DRY.includes(set.c)) return;
-  const k = car.e.knowledge;
+  if (!set) return;
   const c = set.c;
-  const laps = run.lapsData.length;
-  if (laps < 3) return;
+  const q = car.pregunta;
+  const an = analyzeRun(sess, car, run, c);
+  const k = car.e.knowledge;
+  // se informa de las tandas largas y de las que responden a una pregunta (no de cada salida corta)
+  const asks = q === "medio" ? c === "M" : q === "duro" ? c === "H" : q === "trafico" ? run.kind === "long" : false;
+  const worth = asks || (run.kind === "long" && an.n >= 3);
+  const tell = (r: Omit<Respuesta, "carId" | "kind" | "c" | "n" | "valid">) => {
+    if (!worth) return;
+    const full: Respuesta = { carId: car.id, kind: sess.kind, c, n: an.n, valid: an.valid, ...r };
+    sess.answers.push(full);
+    if (car.player) sess.log({ kind: "radio", carId: car.id, text: `📊 Ingenieros (${car.d.abrev}${q ? `, «${PREGUNTAS[q]}»` : ""}): ${full.text}`, important: true });
+  };
+  const why = () => [an.why.traffic ? `${an.why.traffic} con tráfico` : "", an.why.error ? `${an.why.error} con error` : "", an.why.wet ? `${an.why.wet} con agua` : ""].filter(Boolean).join(", ");
+  const name = COMPOUNDS[c].name.toLowerCase();
+  // con agua el desgaste no se parece al de seco: no sirve para afinar la estrategia
+  if (sess.avgWater() > 0.15 || an.wet || !DRY.includes(c)) {
+    if (q || car.player) tell({ pregunta: q, ok: false, text: `sin respuesta: la pista estaba mojada, el desgaste del ${name} en seco sigue sin medir.` });
+    return;
+  }
+  // el calentamiento del duro (o del que lleve) se ve aunque la tanda sea corta
+  if (q === "duro" && c === "H") {
+    if (an.warm !== Infinity) tell({ pregunta: q, ok: true, text: `el duro tarda ${an.warm} ${an.warm === 1 ? "vuelta" : "vueltas"} en entrar en temperatura (carcasa a menos de 8 °C de la óptima).` });
+    else tell({ pregunta: q, ok: false, text: `el duro no ha llegado a su temperatura en ${an.n} vueltas: con este asfalto no entra.` });
+  }
+  if (an.valid < MIN_VALID) {
+    // pocas vueltas limpias: algo se entiende, pero la horquilla sigue ancha
+    k.noise[c] = Math.max(0.03, k.noise[c] * 0.92);
+    k.profile = {};
+    if (q === "medio" || q === "trafico" || car.player) tell({ pregunta: q, ok: false, text: `sin respuesta: ${an.valid} vueltas limpias de ${an.n}${why() ? ` (${why()})` : ""}; hacen falta ${MIN_VALID}. El error de la estimación del ${name} sigue en ±${Math.round(k.noise[c] * 100)} %.` });
+    return;
+  }
   const before = k.noise[c];
-  k.noise[c] = Math.max(0.02, before * (laps >= 8 ? 0.4 : 0.6));
+  // los datos: menos error cuantas más vueltas limpias (y algo más si la recta ajusta mal)
+  const sd = clamp(0.2 / Math.sqrt(an.valid) * (Number.isFinite(an.se) && an.deg > 0.01 ? clamp(an.se / an.deg / 0.25, 0.8, 1.6) : 1), 0.04, 0.4);
+  k.noise[c] = Math.max(0.02, 1 / Math.sqrt(1 / (before * before) + 1 / (sd * sd)));
   const r = sess.rng;
   k.hidden.wearMult[c] = sess.hidden.wearMult[c] * r.logn(k.noise[c]);
   k.hidden.thermalOffset = sess.hidden.thermalOffset + r.gauss(0, 1 + k.noise[c] * 8);
   k.hidden.grainProne = sess.hidden.grainProne * r.logn(k.noise[c] * 1.5);
-  k.measured[c] = { perLap: (setWear(set) / Math.max(1, set.laps)) * r.logn(0.04), laps: (k.measured[c]?.laps ?? 0) + laps };
+  k.measured[c] = { perLap: (setWear(set) / Math.max(1, set.laps)) * r.logn(0.04), laps: (k.measured[c]?.laps ?? 0) + an.valid };
   // el resto de compuestos también se entienden algo mejor (mismo asfalto)
   for (const o of DRY) if (o !== c) k.noise[o] = Math.max(0.03, k.noise[o] * 0.85);
   k.profile = {};
-  if (car.player) sess.log({ kind: "radio", carId: car.id, text: `📊 Ingenieros: datos de la tanda de ${car.d.abrev} con ${COMPOUNDS[c].name.toLowerCase()} (${laps} v). Error de la estimación: ±${Math.round(before * 100)} % → ±${Math.round(k.noise[c] * 100)} %.`, important: true });
+  const life = lifeOf(sess, car, k, c), lo = Math.round(life / (1 + k.noise[c])), hi = Math.round(life / Math.max(0.5, 1 - k.noise[c]));
+  const degTxt = an.deg > 0 ? `${an.deg.toFixed(3)} s/vuelta de degradación${Number.isFinite(an.se) ? ` (±${an.se.toFixed(3)})` : ""}` : `la degradación no se ve (las vueltas bajan ${(-an.deg).toFixed(3)} s cada una: la pista mejora más de lo que se gasta)`;
+  const base = `${name}: ${degTxt}, ${an.valid} de ${an.n} vueltas válidas${why() ? ` (${why()})` : ""}; corregidas por combustible y goma.`;
+  if (q === "trafico") {
+    if (an.trafficLaps >= 2) tell({ pregunta: q, ok: true, deg: an.deg, life, lo, hi, text: `con tráfico perdemos ${an.trafficCost.toFixed(2)} s por vuelta (${an.trafficLaps} vueltas detrás de otro). ${base}` });
+    else tell({ pregunta: q, ok: false, deg: an.deg, life, lo, hi, text: `sin respuesta al tráfico: solo ${an.trafficLaps} ${an.trafficLaps === 1 ? "vuelta" : "vueltas"} detrás de otro, hacen falta 2. ${base}` });
+  } else {
+    tell({ pregunta: q === "medio" && c === "M" ? q : undefined, ok: true, deg: an.deg, life, lo, hi, text: `${base} Dura ${lo}-${hi} vueltas hasta el precipicio (error ±${Math.round(before * 100)} % → ±${Math.round(k.noise[c] * 100)} %).` });
+  }
 }
 
 /** Simula un stint en seco con el modelo de neumáticos y devuelve pérdida por edad. */
@@ -962,6 +1059,19 @@ export function practiceProgram(sess: Session, car: Car): Run[] {
       const t = makeRun(sess, car, "test", comp, Math.min(maxL, Math.max(minL, x.pushLaps)), x.at);
       if (t) runs[runs.indexOf(x)] = t;
     }
+  }
+  // la pregunta del jugador (bloque 9): la tanda larga principal pasa a responderla
+  if (car.player && car.pregunta && sess.kind !== "TEST") {
+    const q = car.pregunta;
+    const longs = runs.filter((x) => x.kind === "long");
+    const main = longs[0];
+    const at = main?.at ?? r.range(16, 26) * 60;
+    const laps = q === "medio" ? (sess.sprintWeekend ? 14 : 15) : q === "duro" ? 9 : 12;
+    // tráfico: a la hora de las tandas largas de todos, y sin buscar hueco
+    const comp: Compound = q === "duro" ? "H" : "M";
+    const qr = makeRun(sess, car, "long", comp, laps, q === "trafico" ? 24 * 60 : at);
+    if (qr) { if (main) runs[runs.indexOf(main)] = qr; else runs.push(qr); runs.sort((a, b) => (a.at ?? 0) - (b.at ?? 0)); }
+    else sess.log({ kind: "radio", carId: car.id, text: `📊 Ingenieros (${car.d.abrev}): no nos queda un juego de ${COMPOUNDS[comp].name.toLowerCase()} para «${PREGUNTAS[q]}» sin tocar la reserva.`, important: true });
   }
   for (let i = 1; i < runs.length; i++) runs[i].at = Math.max(runs[i].at ?? 0, (runs[i - 1].at ?? 0) + 60);
   return runs;

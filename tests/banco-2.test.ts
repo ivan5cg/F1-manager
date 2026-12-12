@@ -1,2 +1,2 @@
 import { benchCircuits } from "./banco";
-benchCircuits([{ id: "hungaroring", pass: 49 }, { id: "silverstone", pass: 61 }]);
+benchCircuits([{ id: "hungaroring", pass: 52 }, { id: "silverstone", pass: 51.5 }]);
