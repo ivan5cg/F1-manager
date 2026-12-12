@@ -1862,13 +1862,13 @@
   ],
   "hombre": {
    "glb": "gestos_hombre.glb",
-   "hash": "b82944852b",
-   "kb": 301
+   "hash": "2b008bdbd8",
+   "kb": 304
   },
   "mujer": {
    "glb": "gestos_mujer.glb",
-   "hash": "778a6b221f",
-   "kb": 299
+   "hash": "a76e315119",
+   "kb": 301
   },
   "accesorios": {
    "hombre": {
