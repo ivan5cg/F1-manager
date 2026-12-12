@@ -45,3 +45,26 @@ test("con el duelo, misma semilla, misma carrera; y hay duelos que acaban en pas
   const c = correr(false, 4);
   assert.equal(c.stats.duelo + c.stats.dueloEspera, 0);
 });
+
+test("el muro, con el duelo: la previsión de adelantar mira dónde llegaría metido y sube con la ventaja", () => {
+  const s = benchRace("monza", 7);
+  while (s.leaderLap < 5 || s.flag !== "green") s.step();
+  const ord = s.order().filter((c) => c.loc === "track");
+  const [a, c] = [ord[3], ord[4]];
+  const o = s.passOutlook(c, a)!;
+  assert.ok(o.vertice !== undefined && o.p >= 0 && o.p <= 1, JSON.stringify(o));
+  // con las gomas del de delante gastadas, más ventaja y más probabilidad
+  const w = a.tyres!.F.wear, wr = a.tyres!.R.wear;
+  a.tyres!.F.wear = a.tyres!.R.wear = Math.min(0.9, w + 0.5);
+  const o2 = s.passOutlook(c, a)!;
+  a.tyres!.F.wear = w; a.tyres!.R.wear = wr;
+  assert.ok(o2.adv > o.adv && o2.p >= o.p, `${o.p.toFixed(3)} → ${o2.p.toFixed(3)}`);
+  // sin el duelo, la de antes (sin curva)
+  s.duelo = false;
+  assert.equal(s.passOutlook(c, a)!.vertice, undefined);
+  s.duelo = true;
+  // no cambia nada de la carrera
+  const h = JSON.stringify(s.cars.map((x) => [x.s, x.v, x.followGap]));
+  s.passOutlook(c, a);
+  assert.equal(JSON.stringify(s.cars.map((x) => [x.s, x.v, x.followGap])), h);
+});

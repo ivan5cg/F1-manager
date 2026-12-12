@@ -2662,8 +2662,10 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       const out = k === "attack" ? sess.passOutlook(c, o) : sess.passOutlook(o, c);
       if (!out) continue;
       const adv = `${out.adv >= 0 ? "+" : "−"}${n1(Math.abs(out.adv))} s/v`;
-      if (k === "attack") duels.push(duelCard(`Adelantar a ${o.d.abrev}`, out.p >= 0.3, out.p < 0.08 ? "Muy difícil" : out.p < 0.3 ? "Difícil" : out.p < 0.6 ? "Posible" : "Probable", `a ${n1(gap)} s · llega con ${adv}, hacen falta ~${n1(out.need)}${sess.hard(c) ? " · en duro" : ""}`));
-      else duels.push(duelCard(`Te ataca ${o.d.abrev}`, out.p < 0.3, out.p < 0.08 ? "Aguantas" : out.p < 0.3 ? "Puedes aguantar" : out.p < 0.6 ? "Te puede pasar" : "Te va a pasar", `a ${n1(gap)} s · llega con ${adv}, hacen falta ~${n1(out.need)}${sess.fightMode(c) === "yield" ? " · no peleas" : ""}`));
+      // con el duelo: la mejor frenada y, si no llegaría metido, el solape que le falta
+      const donde = out.vertice === undefined ? "" : ` · mejor frenada, metro ${Math.round(out.vertice)}${(out.falta ?? 0) > 0.5 ? `: le faltan ${n1(out.falta!)} m de solape` : ""}`;
+      if (k === "attack") duels.push(duelCard(`Adelantar a ${o.d.abrev}`, out.p >= 0.3, out.p < 0.08 ? "Muy difícil" : out.p < 0.3 ? "Difícil" : out.p < 0.6 ? "Posible" : "Probable", `a ${n1(gap)} s · llega con ${adv}, hacen falta ~${n1(out.need)}${donde}${sess.hard(c) ? " · en duro" : ""}`));
+      else duels.push(duelCard(`Te ataca ${o.d.abrev}`, out.p < 0.3, out.p < 0.08 ? "Aguantas" : out.p < 0.3 ? "Puedes aguantar" : out.p < 0.6 ? "Te puede pasar" : "Te va a pasar", `a ${n1(gap)} s · llega con ${adv}, hacen falta ~${n1(out.need)}${donde}${sess.fightMode(c) === "yield" ? " · no peleas" : ""}`));
     }
     for (const k of ["attack", "defend"] as const) {
       const u = uc[k];

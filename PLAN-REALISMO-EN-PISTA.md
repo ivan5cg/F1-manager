@@ -125,7 +125,22 @@ Cómo hacerlo: congelar una versión de referencia y comparar el mismo lote (por
 - **Arreglos que destapó**: (1) con bandera roja, el que acababa de pasar la entrada del pit-lane daba una vuelta lenta para llegar a la fila y se le contaba: llegaba con una vuelta más y podía doblar al que estaba parado en su box (Baréin 3, vuelta 12). Ahora esa vuelta se descuenta al llegar a la entrada (`redDrive()`). Afecta a cualquier roja, también sin el duelo. (2) Un atacante que entra en boxes a mitad de duelo lo cierra (`enterPit()`).
 - **Partidas guardadas**: una carrera guardada a medias sigue con el duelo al cargarla (la instantánea no guarda `duelo`). Los umbrales nuevos cambian los resultados de las carreras que queden.
 
-Pendiente del bloque 4: medir en el móvil el coste por paso y la fluidez con toda la parrilla. Aquí, en Node, el paso cuesta un 5 % más en Silverstone (de unos 102 a 108 µs con 20 coches) y una carrera de Mónaco tarda lo mismo (13,6-14 s). Faltan también casos aislados de trenes de cuatro coches, primera frenada y relanzadas con el banco de dos coches ampliado; en carrera ya salen y no se ven contactos duplicados (los toques bajan). Y la ficha «adelantar» del muro (`passOutlook()`) sigue dando la probabilidad del modelo de antes: con el duelo, querer atacar no basta y la cifra se queda alta cuando el que va detrás no llega metido.
+Pendiente del bloque 4: medir en el móvil el coste por paso y la fluidez con toda la parrilla. Aquí, en Node, el paso cuesta un 5 % más en Silverstone (de unos 102 a 108 µs con 20 coches) y una carrera de Mónaco tarda lo mismo (13,6-14 s). Faltan también casos aislados de trenes de cuatro coches, primera frenada y relanzadas con el banco de dos coches ampliado; en carrera ya salen y no se ven contactos duplicados (los toques bajan).
+
+**Ficha «adelantar» del muro (12-12-2026).** `passOutlook()` daba la probabilidad de las ganas de atacar del modelo de antes, en el mejor minisector. Con el duelo (`duelOutlook()`), en cada curva cuenta como decide el piloto (`duelDecide`): las ganas (con la cercanía), la tirada con ganas pidiendo 0,5 m de solape y la de «con pocas ganas» (60 %, 2 m). Las multiplica por la probabilidad de llegar metido: hueco de ahora, menos lo que recorta hasta esa curva con su ventaja y lo que gana en la recta, nunca a menos de 7 m; más la frenada tardía, y más solape si el otro tapa el interior. Va suavizada a ±1,5 m y multiplicada por el 65 % de duelos comprometidos que acaban en pase. `p` es la de pasarle en una vuelta (todas las frenadas). La ficha dice además la mejor frenada y el solape que falta. `scripts/pases-muro.ts` compara lo previsto con lo que pasa en la vuelta siguiente (semillas 501-503). Con el error cuadrático medio (Brier, menos es mejor):
+
+| Circuito | Antes | Ahora |
+|---|---:|---:|
+| Monza | 0,091 | 0,079 |
+| Silverstone | 0,066 | 0,065 |
+| Hungaroring | 0,045 | 0,043 |
+| Spa (validación) | 0,173 | 0,149 |
+| Suzuka (validación) | 0,056 | 0,055 |
+| Baréin (validación) | 0,076 | 0,075 |
+| Mónaco (validación) | 0,016 | 0,013 |
+
+  Mejora en todos, también en los cuatro que no se usaron para ajustar el hueco y el 65 %. Lo que sigue sin verse son los pases con previsión baja (un 5-9 % de las vueltas pegado a otro, casi todos de duelo): el hueco cambia a lo largo de la vuelta más de lo que la cuenta prevé. En Spa (umbral al mínimo, ver arriba) las dos se pasan de optimistas.
+
 
 ---
 

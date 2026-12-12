@@ -237,6 +237,12 @@ const MV_DELAY_RATE = 0.1;
  * frenada tardía; el solape previsto siempre cuenta lo que le queda por perder al otro hasta el vértice.
  */
 const DUEL_DEC = 40, DUEL_OV_GO = 0.5, DUEL_OV_TRY = 2, DUEL_OV_OUT = 2.5, DUEL_R_SLOW = 60;
+/**
+ * El muro, con el duelo: el hueco con el que se supone que llega a la decisión un coche pegado (s), lo que se suaviza
+ * la probabilidad de llegar metido alrededor del solape que hace falta (m: el hueco real varía de vuelta a vuelta) y la
+ * parte de los duelos comprometidos que acaban en pase.
+ */
+const OUT_GAP = 0.2, OUT_OV_W = 1.5, OUT_WIN = 0.65;
 const DUEL_LATE = 0.03, DUEL_LATE_ADV = 0.012, DUEL_LATE_MAX = 0.08, DUEL_COVER = 0.02, DUEL_EXIT = 70, DUEL_MAX_T = 12, DUEL_LINK = 250, DUEL_LOST = 20, DUEL_REACT = 0.15;
 /** Segundos rueda con rueda a partir de los que se cuenta en la radio y en la tele. */
 const PARALLEL_T = 1.0;
@@ -3271,12 +3277,22 @@ export class Session {
    * Para el muro: ventaja (s/vuelta) de c sobre a en la mejor frenada del circuito si llega pegado (con rebufo y, si
    * está activo, modo adelantamiento), la que hace falta ahí y la probabilidad de pasar en ese intento. No usa azar.
    */
-  passOutlook(c: Car, a: Car): { adv: number; need: number; p: number } | null {
+  passOutlook(c: Car, a: Car): { adv: number; need: number; p: number; vertice?: number; solape?: number; falta?: number } | null {
     if (!c.tyres || !a.tyres || c.loc !== "track" || a.loc !== "track") return null;
+    if (this.duelo && this.track.curvas.length) return this.duelOutlook(c, a);
     let m = this.track.ms[0], extra = PASS_ANY;
     for (const x of this.track.ms) if (x.overtake > m.overtake) m = x;
     if (m.overtake > 0) extra = (1 - m.overtake) * PASS_ZONE;
     else for (const x of this.track.ms) if (x.cornerSens > m.cornerSens) m = x;
+    const o = this.outlookAt(c, a, m, extra);
+    return { adv: o.adv, need: o.need, p: o.mode === "yield" && o.adv > 0 ? 1 : 1 / (1 + Math.exp(-(o.adv - o.need) / PASS_W)) };
+  }
+
+  /**
+   * Para el muro: ventaja (s/vuelta) de c sobre a si llega pegado a la frenada del minisector m (con rebufo y, si está
+   * activo, modo adelantamiento en la recta anterior), la que hace falta ahí y lo que gana en esa recta. Sin azar.
+   */
+  private outlookAt(c: Car, a: Car, m: Minisector, extra: number): { adv: number; need: number; straight: number; mode: "normal" | "defend" | "yield" } {
     const prev = this.track.ms[(m.i - 1 + this.N) % this.N];
     const keep = (x: Car) => ({ fg: x.followGap, ah: x.aheadId, drs: x.drs, n: x.noise, dl: x.aheadDl, off: x.offLine });
     const put = (x: Car, k: { fg: number; ah: number; drs: boolean; n: number; dl?: number; off?: number }) => { x.followGap = k.fg; x.aheadId = k.ah; x.drs = k.drs; x.noise = k.n; x.aheadDl = k.dl; x.offLine = k.off; };
@@ -3295,8 +3311,56 @@ export class Session {
     const adv = grip + PASS_KS * straight + (c.d.ataque - a.d.defensa) / 100 + (this.hard(c, a) ? RISK_ADV : 0);
     const mode = this.fightMode(a);
     const need = this.passT - PASS_LAT + extra + (mode === "defend" ? DEFEND_T : 0) + (mode === "yield" ? 0 : RIVAL_DEF * this.rivalOf(c, a) + (this.hard(a, c) ? RISK_DEF : 0));
-    if (mode === "yield" && adv > 0) return { adv, need, p: 1 };
-    return { adv, need, p: 1 / (1 + Math.exp(-(adv - need) / PASS_W)) };
+    return { adv, need, straight, mode };
+  }
+
+  /**
+   * Para el muro, con el duelo (bloque 3): en cada curva, las ganas de atacar (como decide el piloto, `overtakeCheck`)
+   * por la probabilidad de llegar metido a la frenada (como `duelDecide`). El solape previsto sale del hueco de ahora (o
+   * de OUT_GAP s si no van en la misma vuelta) menos lo que recorta hasta esa curva con su ventaja y lo que gana en la
+   * recta de antes, nunca a menos de 7 m (el mínimo de
+   * `interactions()`), más la frenada tardía y lo que pierde el otro si tapa el interior; frente al que hace falta (por
+   * fuera de una curva lenta, más). `p` es la de pasarle en una vuelta (todas las frenadas), con la mejor curva
+   * (`vertice`), su solape previsto y lo que le falta. Sin azar.
+   */
+  private duelOutlook(c: Car, a: Car): { adv: number; need: number; p: number; vertice?: number; solape?: number; falta?: number } {
+    const tr = this.track, L = this.L;
+    const at = (x: number) => tr.ms[tr.msOfPoint[Math.min(tr.msOfPoint.length - 1, Math.floor((((x % L) + L) % L) / tr.ds))]];
+    let best: { adv: number; need: number; p: number; vertice: number; solape: number; falta: number } | null = null;
+    const g = this.lapsDone(c) === this.lapsDone(a) ? this.gapBetween(a, c) : NaN;
+    const gap = Number.isFinite(g) && g > 0 ? g : OUT_GAP;
+    let miss = 1;
+    for (const cv of tr.curvas) {
+      // la zona de la frenada que más lo permite, como en `duelCheck`
+      const Lb = Math.max(20, (((cv.vertice - cv.frena) % L) + L) % L);
+      let m = at(cv.vertice);
+      for (let x = 0; x <= Lb; x += 25) { const k = at(cv.frena + x); if (k.overtake > m.overtake) m = k; }
+      let extra = 0;
+      if (m.overtake <= 0) { if (m.cornerSens < 0.45) continue; extra = PASS_ANY; } else extra = (1 - m.overtake) * PASS_ZONE;
+      const o = this.outlookAt(c, a, m, extra);
+      const will = o.mode === "yield" && o.adv > 0 ? 1 : 1 / (1 + Math.exp(-(o.adv - o.need) / PASS_W));
+      // llegando pegado: lo que se acerca en los últimos metros (lo que gana en la recta, en m por cada m) y la frenada
+      const vDec = tr.vref[Math.min(tr.vref.length - 1, Math.floor((((cv.frena - DUEL_DEC) % L) + L) % L / tr.ds))];
+      const late = Lb * clamp(DUEL_LATE + DUEL_LATE_ADV * o.adv, 0, DUEL_LATE_MAX);
+      const cover = o.mode === "defend";
+      // el hueco al decidir: el de ahora, menos lo que recorta hasta esa curva (su ventaja por la parte de vuelta que
+      // falta) y lo que gana en la recta de antes (s × velocidad), con el mínimo de 7 m
+      const frac = ((((cv.frena - DUEL_DEC - c.s) % L) + L) % L) / L;
+      const dGap = Math.max(7 / Math.max(20, vDec), gap - Math.max(0, o.adv) * frac - Math.max(0, o.straight));
+      const gapM = Math.max(7, dGap * vDec);
+      const solape = CAR_LEN - gapM + late + (cover ? DUEL_COVER * Lb : 0);
+      // como decide el piloto (`duelDecide`): con ganas, se tira si llega con DUEL_OV_GO m de solape; si la tirada de las
+      // ganas no sale pero las tiene (más de 0,1), el 60 % de las veces se tira igual, pidiendo DUEL_OV_TRY m
+      const out = cover ? DUEL_OV_OUT * Math.min(2, DUEL_R_SLOW / cv.r) : 0;
+      const geo = (need: number) => 1 / (1 + Math.exp(-(solape - need - out) / OUT_OV_W));
+      const near = clamp((PASS_REACH - dGap) / (PASS_REACH - 0.2), 0.25, 1);
+      const go = Math.min(0.92, near * will);
+      const p = o.mode === "yield" && o.adv > 0 ? 1 : dGap > PASS_REACH ? 0 : OUT_WIN * (go * geo(DUEL_OV_GO) + (will > 0.1 ? (1 - go) * 0.6 * geo(DUEL_OV_TRY) : 0));
+      const hace = DUEL_OV_GO + out;
+      miss *= 1 - p;
+      if (!best || p > best.p) best = { adv: o.adv, need: o.need, p, vertice: cv.vertice, solape, falta: Math.max(0, hace - solape) };
+    }
+    return best ? { ...best, p: 1 - miss } : { adv: 0, need: this.passT, p: 0 };
   }
 
   /**
