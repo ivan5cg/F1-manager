@@ -312,7 +312,7 @@ Apartar agua frena también en recta: con pista empapada se pierde velocidad pun
 
 **Tiempo** (`src/sim/weather.ts`). Siempre dinámico y localizado. Hay células de lluvia grandes (frentes) y pequeñas (chubascos de 0,3-1,2 km) que mojan solo una parte del circuito. Nacen, crecen, se mueven con el viento y mueren. El clima de cada circuito corresponde a su lugar y fecha: temperaturas medias, días de lluvia y tormentas de tarde en Interlagos y Spa. El viento sopla con rachas y afecta al coche según la orientación de cada tramo: de cara frena en recta pero da carga en curva, y de cola al revés; con 25 km/h la vuelta cambia unas décimas según la dirección, y las rachas fuertes provocan más errores en las curvas rápidas. Hay ciclo diario de temperatura y sol, y cada día es continuo: la clasificación hereda el agua y las nubes de la mañana. El agua se calcula por tramo de pista: la lluvia la sube enseguida (con 4 mm/h, en un par de minutos ya hacen falta intermedios), el drenaje la baja deprisa cuando hay agua estancada y despacio cuando la pista solo está húmeda, y la evaporación remata. Cada coche que pasa aparta algo de agua de la trazada: en carrera se abre una línea seca y la pista se seca en ~15 minutos, más rápido que en unos libres con pocos coches. Fuera de la trazada sigue mojado, y quien sale de ella para adelantar lo nota. La sesión siguiente del mismo día parte de cómo quedó la pista al cerrar la anterior (el agua en la trazada y fuera, y la goma), y solo evoluciona el tiempo que pasa entre las dos. El radar ve el campo real; la previsión de tu meteorólogo extrapola lo que ve, con su error.
 
-**Carrera** (`src/sim/session.ts`). Modo adelantamiento, tapones, banderas azules, toques, errores, pinchazos, averías, coche de seguridad y VSC.
+**Carrera** (`src/sim/session.ts`). Modo adelantamiento, tapones, banderas azules, toques, errores, pinchazos, averías, coche de seguridad y VSC. La dirección de carrera mira dónde se ha quedado el coche: con una apertura cerca se aparta y basta con amarillas o un virtual corto; contra el muro estorba la trazada, hace falta la grúa y sale al menos el virtual. Cada bandera dura lo que tarden en retirar el coche y limpiar, y con dos incidentes no se quita hasta acabar con los dos (`Session.flagLog` guarda la causa de cada una).
 
 **Neutralizaciones.** Dirección de carrera mira qué ha pasado y dónde:
 - un **accidente** deja restos y barreras dañadas: coche de seguridad casi siempre, y si es fuerte puede haber bandera roja;
@@ -752,6 +752,9 @@ npm run test:rapido  # solo los rápidos (unidad y neumáticos, ~1 s)
   por coche (las paradas y los cambios con bandera roja, que no son parada: con dos rojas, en Las Vegas casi nadie
   para); como mucho 12 doblados; al menos 12 coches en meta. Con el umbral viejo de Mónaco (2,2) el test falla: 5
   adelantamientos por carrera.
+- `tests/direccion.test.ts`: dirección de carrera: la misma avería junto a una apertura y en una curva ciega, el coche
+  en la trazada (al menos virtual), lo que dura cada bandera según las tareas, el registro de causas y dos incidentes
+  seguidos (no se retira una protección que siga haciendo falta y se escala del virtual al coche de seguridad).
 - `tests/asfalto.test.ts`: la sesión siguiente del mismo día parte de la pista como quedó (agua en la trazada y fuera, y
   goma), la huella se va con el tiempo entre las dos, consultar dos veces o tras guardar da lo mismo, y sin cierre (un
   fin de semana antiguo u otro día) se usa el cálculo de antes.

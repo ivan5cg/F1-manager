@@ -284,6 +284,17 @@ const RIVAL_DEF = 0.18, RIVAL_CONTACT = 0.8;
 const BLUE_IGNORE_P = 0.02;
 
 type IncidentKind = "crash" | "failure" | "debris";
+/**
+ * Dirección de carrera (bloque 8 de PLAN-REALISMO-EN-PISTA.md). Cada incidente deja tareas: retirar el coche
+ * (RM_T0 + RM_TA s según lo difícil que sea llegar a él, más RM_BLOCK si se ha quedado en la trazada), limpiar restos y,
+ * tras un golpe fuerte contra un muro, reparar barreras. Lo difícil (0 a 1) va con la escapatoria del punto: con
+ * ACCESS_RO m o más se empuja tras la barrera por una apertura; sin escapatoria hace falta la grúa. La bandera dura
+ * mientras queden tareas: el virtual, VSC_T0 s más las tareas; el coche de seguridad, dos vueltas más una por cada
+ * SC_LAP_K vueltas de referencia de tareas. Con el coche en la trazada, al menos virtual. Las barreras solo se reparan
+ * con bandera roja (con el coche de seguridad, después). Lo difícil del sitio frente a la media del circuito mueve la
+ * elección entre amarillas, virtual y coche de seguridad (× ACCESS_K), sin cambiar la media.
+ */
+const RM_T0 = 20, RM_TA = 50, RM_BLOCK = 30, ACCESS_RO = 20, VSC_T0 = 60, SC_LAP_K = 1.3, ACCESS_K = 0.5;
 const ERS_POWER = [-3.5, 0, 2.0, 4.5];
 const ERS_NET = [1.1, 0, -0.9, -2.4];
 export const SOC_MAX = 4;
@@ -763,6 +774,13 @@ export class Session {
   flag: FlagState = "green";
   flagTimer = 0;
   scLapsLeft = 0;
+  /**
+   * Dirección de carrera (bloque 8): cada bandera con su causa, el sitio (minisector, escapatoria, si el coche estorba la
+   * trazada), las tareas que la mantienen y cuándo empezó y acabó (s de sesión). Hasta `clearAt` quedan tareas en pista.
+   */
+  flagLog: { flag: "yellow" | "vsc" | "sc" | "red"; t0: number; t1?: number; cause: string; ms?: number; runoff?: number; blocks?: boolean; tasks: { what: string; secs: number }[] }[] = [];
+  clearAt = 0;
+  private flagSeen: FlagState = "green";
   scWet = false; // coche de seguridad por agua: no se retira hasta que se pueda correr
   /** Ya se ha dado la orden de desdoblarse en este coche de seguridad (y cuántas vueltas de más se les ha esperado). */
   unlapCalled = false;
@@ -1343,6 +1361,7 @@ export class Session {
       for (const x of due) x.fn();
     }
     this.updateFlags(dt);
+    this.flagWatch();
 
     let leader: Car | null = null;
     for (const c of this.cars) if ((c.loc === "track" || c.loc === "pit") && (!leader || c.s > leader.s)) leader = c;
@@ -1357,6 +1376,7 @@ export class Session {
     }
     this.interactions();
     this.lateral(dt);
+    this.flagWatch();
     if (!isRaceKind(this.kind)) this.sessionTick();
     if (this.trainHold && this.flag === "sc") this.trainCheck();
     if (this.gridForm && this.flag === "sc") this.gridCheck();
@@ -1440,7 +1460,7 @@ export class Session {
   private updateFlags(dt: number) {
     if (this.flag === "vsc") {
       this.flagTimer -= dt;
-      if (this.flagTimer <= 0) {
+      if (this.flagTimer <= 0 && this.t >= this.clearAt) {
         this.flag = "green";
         this.log({ kind: "control", text: "🟢 Fin del coche de seguridad virtual", important: true, code: "verde" });
       }
@@ -1448,18 +1468,33 @@ export class Session {
   }
 
   /** Neutraliza la carrera. `sev` (0 a 1): lo que tardan en limpiar (grúa, barreras, restos). */
-  deploy(kind: "vsc" | "sc", why: string, sev = 0.5) {
-    if (this.chequered || this.flag === "sc" || this.flag === "red") return;
-    if (kind === "vsc" && this.flag === "vsc") { this.flagTimer += 40; return; }
+  /**
+   * Neutraliza la carrera. `sev` (0 a 1): lo que tardan en limpiar (grúa, barreras, restos). Con `tasks` (s de tareas en
+   * pista, ver `incidentSite`), lo que dura sale de ellas. Si ya está neutralizada, no se quita una protección que siga
+   * haciendo falta: un virtual sobre otro dura hasta acabar las tareas de los dos, y un coche de seguridad sobre otro
+   * da las vueltas que hagan falta (antes, el segundo incidente no contaba).
+   */
+  deploy(kind: "vsc" | "sc", why: string, sev = 0.5, tasks?: number) {
+    if (this.chequered || this.flag === "red") return;
+    const lapSc = this.lapRefRace * SC_LAP_K;
+    const scLaps = () => clamp(tasks !== undefined ? 2 + Math.ceil(tasks / lapSc) : 2 + Math.round(sev * 2.5) + this.rng.int(0, 1), 2, 6);
+    if (this.flag === "sc") {
+      if (tasks !== undefined) {
+        const need = scLaps();
+        if (need > this.scLapsLeft) { this.scLapsLeft = need; this.log({ kind: "control", text: `🟨 Sigue el coche de seguridad: otro incidente (${why})`, important: true, code: "sc" }); }
+      }
+      return;
+    }
+    if (kind === "vsc" && this.flag === "vsc") { this.flagTimer = tasks !== undefined ? Math.max(this.flagTimer, VSC_T0 + tasks) : this.flagTimer + 40; return; }
     // un coche de seguridad sobre un virtual: el virtual se acaba
     if (kind === "sc" && this.flag === "sc_in") return;
     this.flag = kind;
     this.stats[kind]++;
     if (kind === "vsc") {
-      this.flagTimer = this.rng.range(60, 110) + 120 * sev;
+      this.flagTimer = tasks !== undefined ? (VSC_T0 + tasks) * this.rng.range(0.9, 1.1) : this.rng.range(60, 110) + 120 * sev;
       this.log({ kind: "control", text: `🟡 COCHE DE SEGURIDAD VIRTUAL — ${why}`, pause: true, important: true, code: "vsc" });
     } else {
-      this.scLapsLeft = clamp(2 + Math.round(sev * 2.5) + this.rng.int(0, 1), 2, 6);
+      this.scLapsLeft = scLaps();
       this.log({ kind: "control", text: `🟨 COCHE DE SEGURIDAD — ${why}`, pause: true, important: true, code: "sc" });
     }
   }
@@ -1971,10 +2006,19 @@ export class Session {
       else this.yellow(ms, true, this.rng.range(40, 90), why);
       return;
     }
-    const u = this.track.urban;
+    // el sitio: dónde se queda el coche, si estorba la trazada y qué hay que hacer para despejarlo
+    const site = this.incidentSite(c, kind, severity);
     // un accidente fuerte (barreras dañadas o pista bloqueada) puede parar la carrera; más en vuelta 1 y entre muros
+    // (como siempre: con lo urbano que es el circuito)
     const lap1Red = this.leaderLap === 0 ? 1.45 : 1;
-    if (kind === "crash" && severity >= 0.65 && this.rng.chance((0.19 + 0.16 * u) * severity * lap1Red)) { this.redFlag(`accidente de ${c.d.abrev}, reparación de barreras`); return; }
+    if (kind === "crash" && severity >= 0.65 && this.rng.chance((0.19 + 0.16 * this.track.urban) * severity * lap1Red)) {
+      this.redFlag(`accidente de ${c.d.abrev}, reparación de barreras`);
+      this.flagNote("red", `accidente de ${c.d.abrev}`, site, ms);
+      return;
+    }
+    // la escapatoria de aquí frente a la media del circuito donde pasan estas cosas: así, de media, igual que antes
+    const mean = kind === "crash" ? this.meanAccess.crash : this.meanAccess.all;
+    const u = clamp(this.track.urban + ACCESS_K * (site.access - mean), 0, 1);
     const lerp = (a: number, b: number) => a + (b - a) * u;
     let pSC: number, pVSC: number;
     if (kind === "crash") { pSC = lerp(0.45 + 0.4 * severity, 0.75); pVSC = lerp(0.4, 0.2); }
@@ -1983,9 +2027,73 @@ export class Session {
     // antes de 2015 no había virtual: algunas de esas veces salía el de verdad y el resto bastaba con amarillas
     if (!this.era.vsc) { pSC += pVSC * 0.35; pVSC = 0; }
     const r = this.rng.next();
-    if (r < pSC) this.deploy("sc", why, severity + 0.2 * u);
-    else if (r < pSC + pVSC) this.deploy("vsc", why, severity);
-    else this.yellow(ms, kind !== "debris", this.rng.range(50, 140), why);
+    // con el coche parado en la trazada no bastan las amarillas
+    const pick = r < pSC ? "sc" : r < pSC + pVSC || site.blocks ? "vsc" : "yellow";
+    // (las barreras, con el coche de seguridad o el virtual, se arreglan después)
+    site.tasks = site.tasks.filter((x) => !/barreras/.test(x.what));
+    const total2 = site.tasks.reduce((a, x) => a + x.secs, 0);
+    this.clearAt = Math.max(this.clearAt, this.t + total2);
+    if (pick === "yellow") {
+      this.yellow(ms, kind !== "debris", Math.max(40, total2), why);
+      this.flagNote("yellow", why, site, ms);
+      return;
+    }
+    // ya neutralizada: no se quita una protección que sigue haciendo falta, y se escala si hace falta más
+    this.deploy(pick, why, severity + (pick === "sc" ? 0.2 * u : 0), total2);
+    this.flagNote(this.flag === "sc" || this.flag === "sc_in" ? "sc" : "vsc", why, site, ms);
+  }
+
+  /**
+   * La media de lo difícil que es llegar a un coche parado (ver `incidentSite`): en toda la vuelta (averías y restos, que
+   * pasan en cualquier sitio) y en las curvas, pesada como se reparten los accidentes (más donde hay poca escapatoria,
+   * ver `errorCheck`).
+   */
+  private _meanAccess?: { all: number; crash: number };
+  private get meanAccess(): { all: number; crash: number } {
+    if (this._meanAccess) return this._meanAccess;
+    const tr = this.track;
+    let n = 0, a = 0, nAll = 0, aAll = 0;
+    for (let i = 0; i < tr.runoff.length; i++) {
+      const acc = clamp(1 - tr.runoff[i] / ACCESS_RO, 0, 1);
+      aAll += acc; nAll++;
+      if (Math.abs(tr.curv[i]) <= 0.004) continue;
+      const w = 1.5 - Math.min(26, tr.runoff[i]) / 26;
+      a += w * acc; n += w;
+    }
+    return (this._meanAccess = { all: nAll ? aAll / nAll : 0.5, crash: n ? a / n : 0.5 });
+  }
+
+  /**
+   * Dirección de carrera (bloque 8): el sitio de un incidente. La escapatoria del punto (m; 0, muro), lo difícil que es
+   * llegar al coche (0 con una apertura a mano, 1 sin escapatoria: grúa), si estorba la trazada (golpe o avería sin sitio
+   * donde apartarse, o restos) y las tareas, en segundos. Sin azar.
+   */
+  incidentSite(c: Car, kind: IncidentKind, severity: number): { runoff: number; access: number; blocks: boolean; tasks: { what: string; secs: number }[] } {
+    const runoff = this.runoffAt(c), access = clamp(1 - runoff / ACCESS_RO, 0, 1);
+    // (una avería casi siempre deja llegar a una apertura; solo una grave contra el muro se queda en medio)
+    // (los restos se limpian con amarillas: no paran a nadie en la trazada)
+    const blocks = (kind === "crash" && runoff < 4) || (kind === "failure" && runoff < 1.5 && severity > 0.45);
+    const tasks: { what: string; secs: number }[] = [];
+    if (kind !== "debris") tasks.push({ what: access > 0.7 ? "retirar el coche con la grúa" : "retirar el coche", secs: RM_T0 + RM_TA * access + (blocks ? RM_BLOCK : 0) });
+    if (kind === "debris" || (kind === "crash" && severity > 0.4)) tasks.push({ what: "limpiar los restos", secs: 30 + 60 * severity });
+    if (kind === "crash" && severity >= 0.65 && runoff < 6) tasks.push({ what: "reparar las barreras", secs: 240 + 360 * severity });
+    return { runoff, access, blocks, tasks };
+  }
+
+  /** Apunta en `flagLog` la causa de una bandera y el sitio y las tareas que la mantienen. */
+  private flagNote(flag: "yellow" | "vsc" | "sc" | "red", cause: string, site: ReturnType<Session["incidentSite"]>, ms: number) {
+    this.flagLog.push({ flag, t0: this.t, t1: flag === "yellow" ? this.t + Math.max(40, site.tasks.reduce((a, x) => a + x.secs, 0)) : undefined, cause, ms, runoff: site.runoff, blocks: site.blocks, tasks: site.tasks });
+  }
+
+  /** Cierra en `flagLog` las banderas que ya no están (lo llama `step()` cuando cambia la bandera). */
+  private flagWatch() {
+    if (this.flag === this.flagSeen) return;
+    const was = this.flagSeen;
+    this.flagSeen = this.flag;
+    // el coche de seguridad pasa por «sc_in» antes de la verde; la roja sigue con el coche de seguridad
+    const ended = (f: string) => (f === "sc" ? this.flag === "green" : f === "vsc" ? this.flag !== "vsc" : f === "red" ? this.flag !== "red" : false);
+    for (const e of this.flagLog) if (e.t1 === undefined && e.flag !== "yellow" && ended(e.flag)) e.t1 = this.t;
+    void was;
   }
 
   /**
@@ -2546,6 +2654,10 @@ export class Session {
         } else if (this.cars.some((c) => c.unlap) && this.unlapWait < 1) {
           this.unlapWait++;
           this.scLapsLeft = 1;
+        } else if (this.t < this.clearAt - this.lapRefRace * SC_LAP_K) {
+          // aún quedan tareas en pista para más de una vuelta: no se retira
+          this.scLapsLeft = 1;
+          this.log({ kind: "control", text: "🟨 Sigue el coche de seguridad: aún están despejando la pista", important: false, code: "sc" });
         } else {
           this.standAfterSc = false;
           for (const c of this.cars) c.unlap = undefined;

@@ -15,7 +15,8 @@ Lo que queda por hacer se lleva en `PENDIENTES.md`. Aquí van el diseño de cada
 | 5 · Boxes y dobles paradas | ✅ Hecho (12-12-2026) |
 | 6 · Energía en ataque y defensa | ✅ Hecho (12-12-2026) |
 | 7 · Asfalto entre sesiones | ✅ Hecho (12-12-2026) |
-| 8 y 9 · Decisiones desde el muro | Pendientes, independientes entre sí |
+| 8 · Dirección de carrera | ✅ Hecho (12-12-2026) |
+| 9 · Libres orientados a preguntas | Siguiente |
 
 Referencias de medida: Silverstone 42 (fin de semana normal), Miami 42 (sprint) y Mónaco 45 (en seco, con clasificación simulada). Junto a cada medición, anotar formato, opciones y semilla.
 
@@ -206,6 +207,27 @@ Cómo hacerlo: `Weekend.finish()` guarda el cierre; `Weekend.conditions()` parte
 Representar dónde se para el coche, si estorba la trazada, si hay restos y lo difícil que es retirarlo (`incident()`, posición lateral, `Track.runoff`). Comparar la misma avería junto a una apertura y en una curva ciega. Guardar la causa de cada bandera y de su duración, y levantarla cuando la zona quede despejada.
 
 Cómo hacerlo: casos de referencia para amarilla local, VSC, SC y roja. La intervención dura mientras queden tareas (retirar el coche, limpiar, reparar barreras); con dos incidentes, no se retira una protección que siga haciendo falta y se admite escalar si la situación empeora.
+
+**Hecho (12-12-2026).**
+
+- **Antes**: la bandera salía de una tirada con probabilidades según el tipo de incidente y lo urbano del circuito, y su duración, de otra tirada. Un segundo incidente con el coche de seguridad en pista no contaba, y uno durante un virtual le sumaba 40 s.
+- **El sitio** (`incidentSite()`): la escapatoria del punto (`Track.runoff`), lo difícil que es llegar al coche (0 con 20 m o más de escapatoria, por una apertura; 1 contra el muro, con grúa), si se queda en la trazada (un golpe con menos de 4 m de escapatoria, o una avería grave contra el muro) y las tareas: retirar el coche (20 s + 50 s según lo difícil + 30 s si estorba), limpiar restos (30-90 s) y, tras un golpe fuerte contra el muro, reparar barreras (solo con bandera roja; con el coche de seguridad, después).
+- **La bandera**: la misma tirada de siempre, pero con lo difícil del sitio frente a la media del circuito (× 0,5). Para los golpes, la media va pesada como se reparten (más donde hay poca escapatoria); para las averías y los restos, la de toda la vuelta. Así, de media, igual que antes. Con el coche en la trazada no bastan las amarillas: al menos virtual. La decisión de la bandera roja no cambia.
+- **Lo que dura**: el virtual, 60 s más las tareas. El coche de seguridad, dos vueltas más una por cada 1,3 vueltas de referencia de tareas, hasta 6. No se retiran mientras queden tareas (`clearAt`): el virtual espera y el coche de seguridad da otra vuelta si falta más de una. Con dos incidentes, un virtual sobre otro dura hasta acabar las tareas de los dos, el coche de seguridad da las vueltas que pida el nuevo y se escala del virtual al coche de seguridad.
+- **Registro** (`Session.flagLog`): cada bandera con su causa, el sitio (minisector, escapatoria, si estorbaba), las tareas y cuándo empezó y acabó. Va en la instantánea.
+- **Banco** (96 carreras por versión: Mónaco, Monza, Silverstone, Singapur, Spa, Baréin, Hungaroring y Suzuka, 12 semillas reservadas cada uno):
+
+| | Antes | Ahora |
+|---|---:|---:|
+| Coches de seguridad | 83 | 80 |
+| Virtuales | 50 | 60 |
+| Banderas rojas | 15 | 16 |
+| Amarillas por incidente | 28 | 25 |
+| Minutos con coche de seguridad | 85,8 | 71,6 |
+| Minutos con virtual | 9,9 | 11,8 |
+
+  Hay más virtuales: los coches que se quedan en la trazada ya no se resuelven con amarillas. Y menos tiempo con coche de seguridad: dura lo que las tareas, no una tirada. Con 40 carreras el ruido es de ±9 coches de seguridad (en una medida salían 32 frente a 22), así que hay que mirar muestras grandes.
+- **Pruebas** (`tests/direccion.test.ts`): la misma avería junto a una apertura (se aparta y se retira antes) y en una curva ciega (estorba, grúa, más tiempo); con el coche en la trazada nunca bastan las amarillas; el registro guarda la causa y se cierra al volver la verde, no antes de acabar las tareas; un virtual sobre otro dura lo que las tareas del segundo; dos incidentes con el coche de seguridad, escalada del virtual y no entra con tareas pendientes.
 
 ### 9. Libres orientados a preguntas
 
