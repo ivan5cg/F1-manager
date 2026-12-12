@@ -628,6 +628,68 @@ function construirRotulosGaraje(rotulos: RotuloGaraje[], caja: THREE.Box3) {
   return mesh;
 }
 
+/**
+ * El tablón de la plaza: la pieza trae su hueco (RÓTULO_1) en blanco liso, que con el sol se quemaba y parecía un
+ * panel vacío. Se le pinta un tablón de anuncios (cabecera, papeles clavados y líneas de texto) en un canvas pequeño.
+ */
+function crearMaterialTablon(): { material: THREE.MeshStandardMaterial; textura: THREE.CanvasTexture } | null {
+  if (typeof document === "undefined") return null;
+  const W = 1024, H = 512;
+  const cv = document.createElement("canvas");
+  cv.width = W;
+  cv.height = H;
+  const g = cv.getContext("2d");
+  if (!g) return null;
+  const pintar = () => {
+    g.fillStyle = "#222a36";
+    g.fillRect(0, 0, W, H);
+    g.fillStyle = "#c8102e";
+    g.fillRect(0, 0, W, 78);
+    g.fillStyle = "#ffffff";
+    g.font = `900 46px "Titillium Web", "Arial Narrow", system-ui, sans-serif`;
+    g.textAlign = "left";
+    g.textBaseline = "middle";
+    g.fillText("TABLÓN DE ANUNCIOS", 32, 41);
+    g.textAlign = "right";
+    g.font = `700 30px "Titillium Web", "Arial Narrow", system-ui, sans-serif`;
+    g.fillText("CALENDARIO · MUNDIALES", W - 32, 41);
+    // papeles clavados: tonos apagados, para que no quemen con el sol
+    const papeles = [
+      [34, 110, 290, 170, "#cfd3d9", -0.012], [350, 104, 300, 150, "#dcd6c2", 0.01], [676, 112, 314, 180, "#c4cbd6", -0.008],
+      [58, 306, 250, 164, "#d3cfc6", 0.012], [336, 290, 330, 184, "#c9d0d8", -0.01], [694, 312, 290, 156, "#d8d3c0", 0.008],
+    ] as const;
+    for (const [x, y, w, h, color, giro] of papeles) {
+      g.save();
+      g.translate(x + w / 2, y + h / 2);
+      g.rotate(giro);
+      g.fillStyle = "rgba(0,0,0,0.35)";
+      g.fillRect(-w / 2 + 5, -h / 2 + 6, w, h);
+      g.fillStyle = color;
+      g.fillRect(-w / 2, -h / 2, w, h);
+      g.fillStyle = "#3a4452";
+      g.fillRect(-w / 2 + 16, -h / 2 + 18, w * 0.55, 14);
+      g.fillStyle = "rgba(58,68,82,0.55)";
+      for (let l = 0; l < 5; l++) g.fillRect(-w / 2 + 16, -h / 2 + 48 + l * 20, w * (l % 2 ? 0.7 : 0.82), 7);
+      g.fillStyle = "#c8102e";
+      g.beginPath();
+      g.arc(0, -h / 2 + 8, 6, 0, Math.PI * 2);
+      g.fill();
+      g.restore();
+    }
+  };
+  pintar();
+  const textura = new THREE.CanvasTexture(cv);
+  textura.colorSpace = THREE.SRGBColorSpace;
+  textura.anisotropy = 4;
+  // la fuente del juego puede llegar después: se repinta al cargarse
+  document.fonts?.ready.then(() => {
+    pintar();
+    textura.needsUpdate = true;
+  });
+  const material = new THREE.MeshStandardMaterial({ name: "TABLON", map: textura, roughness: 0.75, metalness: 0 });
+  return { material, textura };
+}
+
 /** Construye 1 solo InstancedMesh con los halos luminosos en el suelo frente a las puertas interactivas. */
 function construirHalosPuertas(puertas: PuertaMundo[]): THREE.InstancedMesh | null {
   const activas = puertas.filter((p) => p.sala);
@@ -874,6 +936,7 @@ export async function montarRecinto3D(
   };
   const materialesPropios: THREE.Material[] = [];
   const geometriasPropias: THREE.BufferGeometry[] = [];
+  const texturasPropias: THREE.Texture[] = [];
   const texPanel = crearTexturaPaneladoFachada();
   let sombras = sombrasIniciales;
 
@@ -1097,10 +1160,32 @@ export async function montarRecinto3D(
       if (item.color || item.color2) pintaEquipo(obj, item.color ?? "#888", item.color2);
       obj.position.set(pos.x, 0, pos.z);
       obj.rotation.y = item.rotY;
+      const tablon = clave === "exterior/tablon" ? crearMaterialTablon() : null;
+      if (tablon) {
+        materialesPropios.push(tablon.material);
+        texturasPropias.push(tablon.textura);
+      }
       obj.traverse((o: any) => {
         if (o.isMesh && o.name !== "NAV") {
           o.castShadow = sombras;
           o.receiveShadow = true;
+          if (tablon && !Array.isArray(o.material) && o.material?.name === "RÓTULO_1") {
+            o.material = tablon.material;
+            // los UV de la pieza son el desplegado de cubo de Blender: se rehacen planos (x, y) en una copia
+            const geo = (o.geometry as THREE.BufferGeometry).clone();
+            geo.computeBoundingBox();
+            const { min, max } = geo.boundingBox!;
+            const pos = geo.attributes.position;
+            const uv = new Float32Array(pos.count * 2);
+            for (let i = 0; i < pos.count; i++) {
+              uv[i * 2] = (pos.getX(i) - min.x) / (max.x - min.x);
+              uv[i * 2 + 1] = (pos.getY(i) - min.y) / (max.y - min.y);
+            }
+            geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+            o.geometry = geo;
+            geometriasPropias.push(geo);
+            return;
+          }
           const procesarMatUnica = (m: any) => {
             const esDin = m?.name === "LUZ" || m?.name === "CRISTAL";
             const esFach = !clave.startsWith("exterior/") && /EQUIPO|BLANCO|HORMIGON|PARED|MURO|FACHADA/i.test(m?.name ?? "");
@@ -1181,6 +1266,7 @@ export async function montarRecinto3D(
       detalleGarajes?.dispose();
       texPanel?.dispose();
       for (const m of materialesPropios) m.dispose();
+      for (const t of texturasPropias) t.dispose();
       for (const g of geometriasPropias) g.dispose();
       gPlaza.traverse((o: any) => {
         if (o.isMesh || o.isInstancedMesh) {

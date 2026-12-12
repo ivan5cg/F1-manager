@@ -29,7 +29,8 @@ from mathutils import Matrix, Vector
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 ASSETS = {"kit": os.path.join(ROOT, "public", "assets", "kit"), "paddock": os.path.join(ROOT, "public", "assets", "paddock")}
 DOCS = os.path.join(ROOT, "docs", "blender")
-GLTF_TRANSFORM = ["npx", "--yes", "@gltf-transform/cli@4.5.1"]
+# shutil.which resuelve npx.cmd en Windows (subprocess no aplica PATHEXT sin shell)
+GLTF_TRANSFORM = [shutil.which("npx") or "npx", "--yes", "@gltf-transform/cli@4.5.1"]
 
 # ------------------------------------------------------------------ contrato
 

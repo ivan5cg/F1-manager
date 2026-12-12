@@ -1,7 +1,7 @@
 ﻿// @ts-nocheck - herramienta de revisión visual de desarrollo, no forma parte del juego
 // Herramienta de revisión en el servidor de desarrollo de Vite.
 import * as T from "three";
-import equiposJson from "./data/equipos-2026.json";
+import equiposJson from "../../data/equipos-2026.json";
 import { cargarRecursosPersonajes, GestorPersonajes, opcionesDeJefe } from "../../src/paddock/personajes";
 import { opcionesDePiloto } from "../../src/paddock/pilotos";
 import { opcionesDePeriodista } from "../../src/paddock/periodistas";
