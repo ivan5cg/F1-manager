@@ -1627,3 +1627,10 @@ html[data-tema] .minitower .mt-sep { height: 2px; background: var(--fom-silver);
 /* contador de vueltas o de tiempo teñido con la bandera: amarilla (SC, VSC o amarilla en una zona) o roja */
 html #lapc > span.v.fy { background: linear-gradient(180deg, #ffe684 0%, #fbd348 46%, #eeb821 54%, #f4c536 100%); color: #000; text-shadow: none; }
 html #lapc > span.v.fr { background: linear-gradient(180deg, #f25a4e 0%, #df3a2e 46%, #c1241a 54%, #cd2c21 100%); color: #fff; text-shadow: 0 1px 1px rgba(0, 0, 0, .6); }
+
+/* tarjetas de piloto en libres/quali: los botones no se salen en móvil; la pregunta va en su propia fila */
+.dcard .b { flex-wrap: wrap; }
+.dcard .b button { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dcard .b button[data-a="go"], .dcard .b button[data-a="in"], .dcard .b button[data-a="auto"]:not(.eq) { flex: 1 1 0; }
+.dcard .b button.eq { flex: 0 0 auto; }
+.dcard .b button.eq[data-a="preg"] { flex: 1 1 100%; padding-top: 6px; padding-bottom: 6px; }
