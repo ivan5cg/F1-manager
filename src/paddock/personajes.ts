@@ -46,6 +46,9 @@ export type RolPersonaje =
   | "aficionado";
 
 export type GeneroPersonaje = "hombre" | "mujer";
+
+/** Una persona en una conversación, para revisarla (ver `GestorPersonajes.conversaciones`). */
+export interface MiembroConversacion { id: number; x: number; z: number; habla: boolean; cabeza: number; aFoco: number }
 export type PeloPersonaje = "corto" | "rapado" | "largo" | "ninguno";
 
 export type AnimacionPersonaje =
@@ -1958,15 +1961,33 @@ export class GestorPersonajes {
     });
   }
 
-  /** Corrillos con al menos dos personas en su sitio: centro, quién habla y dónde está cada uno. */
-  conversaciones(): { centro: Punto2D; miembros: { id: number; x: number; z: number; habla: boolean }[] }[] {
-    const grupos = new Map<number, { centro: Punto2D; miembros: { id: number; x: number; z: number; habla: boolean }[] }>();
+  /** Personas activas con su rol, posición, el clip que suena y si su flash está encendido (para revisar gestos). */
+  listado(): { id: number; rol?: string; x: number; z: number; clip?: string; flash: boolean }[] {
+    const r = [];
+    for (let i = 0; i < this.activos; i++) {
+      const p = this.todos[i];
+      r.push({ id: p.id, rol: p.rol, x: +p.pos.x.toFixed(2), z: +p.pos.z.toFixed(2), clip: p.clip ?? p.estado, flash: !!this.flashes.get(p.modelo)?.visible });
+    }
+    return r;
+  }
+
+  /**
+   * Corrillos con al menos dos personas en su sitio: centro, quién habla y dónde está cada uno. `cabeza` es el giro
+   * de su cabeza ahora y `aFoco`, hacia dónde queda su interlocutor respecto a su cuerpo (radianes, + a su izquierda).
+   */
+  conversaciones(): { centro: Punto2D; miembros: MiembroConversacion[] }[] {
+    const grupos = new Map<number, { centro: Punto2D; miembros: MiembroConversacion[] }>();
     for (let i = 0; i < this.activos; i++) {
       const p = this.todos[i];
       if (!p.corrillo) continue;
       let g = grupos.get(p.corrillo.grupo);
       if (!g) grupos.set(p.corrillo.grupo, (g = { centro: p.corrillo.centro, miembros: [] }));
-      g.miembros.push({ id: p.id, x: +p.pos.x.toFixed(2), z: +p.pos.z.toFixed(2), habla: p.corrillo.habla });
+      const f = p.corrillo.foco;
+      const aFoco = Math.atan2(f.x - p.pos.x, f.z - p.pos.z) - p.grupo.rotation.y;
+      g.miembros.push({
+        id: p.id, x: +p.pos.x.toFixed(2), z: +p.pos.z.toFixed(2), habla: p.corrillo.habla,
+        cabeza: +(this.miradas.get(p.modelo)?.giro ?? 0).toFixed(2), aFoco: +Math.atan2(Math.sin(aFoco), Math.cos(aFoco)).toFixed(2),
+      });
     }
     return [...grupos.values()];
   }

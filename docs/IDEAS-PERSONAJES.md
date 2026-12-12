@@ -43,7 +43,9 @@ Hecho (diciembre de 2026):
 - Cabeza (`giroCabeza`, hasta ±1,15 rad) y algo de cuerpo (45 %) hacia quien habla. En los encuentros, el NPC
   mira al avatar y el avatar al NPC.
 - Distancia de charla del abordaje: 1,4 m (antes 1,9 m).
-- `__pdk.conversaciones()` en `?paddock=prueba` dice qué grupos hay y quién habla, para revisarlo.
+- En `?paddock=prueba`, para revisar: `__pdk.conversaciones()` (grupos, quién habla y giro de cabeza frente a
+  dónde queda el interlocutor), `__pdk.personas()` (rol, posición, clip y flash de cada uno) y
+  `__pdk.mirarHacia(punto)` (gira la cámara a pie hacia un punto).
 
 Falta:
 
