@@ -20,7 +20,7 @@ const pistas = Object.entries(TRACK_VISUALS).map(([id, perfil]) => {
     suelo: entorno.suelo === "dtm",
     ancho: !!d.ancho?.length,
     peraltes: perfil.bankings?.length ?? 0,
-    calle: conCalle ? (urbano ? "urbana*" : "OSM") : "generada",
+    calle: conCalle ? (urbano && !perfil.useOsmPit ? "urbana*" : "OSM") : "generada",
   };
 });
 

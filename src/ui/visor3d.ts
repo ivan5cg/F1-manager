@@ -162,6 +162,9 @@ export async function abrirVisorCircuitos3D(opt: Visor3dOpciones): Promise<void>
     }
   };
 
+  const onResize = () => { m3d?.resize?.(); };
+  window.addEventListener("resize", onResize);
+
   const camButtons: Record<string, HTMLButtonElement> = {};
   const syncCamButtons = () => {
     for (const [k, b] of Object.entries(camButtons)) {
@@ -235,6 +238,7 @@ export async function abrirVisorCircuitos3D(opt: Visor3dOpciones): Promise<void>
     pauseBtn,
     infoSpan,
     mkBtn("Salir", () => {
+      window.removeEventListener("resize", onResize);
       cancelAnimationFrame(rafId);
       m3d?.dispose?.();
       opt.onVolver();

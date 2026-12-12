@@ -181,6 +181,21 @@ export interface TrackCastleWall {
   side?: -1 | 0 | 1;
 }
 
+export interface TrackGrandstandSpec {
+  /** Inicio y fin de la grada en metros a lo largo de la vuelta (puede ser negativo para cruzar meta). */
+  s0: number;
+  s1: number;
+  /** Lado de la pista: -1 izquierda, +1 derecha (en sentido de marcha). */
+  side: -1 | 1;
+  /** Profundidad y altura en metros (por defecto 16 y 12, o 22 y 15 si es principal). */
+  depth?: number;
+  height?: number;
+  /** Índice de color de asientos (0..5). */
+  colorIdx?: number;
+  /** Marca esta tribuna como grada principal (estilo «principal» en permanentes). */
+  main?: boolean;
+}
+
 export interface TrackVisualProfile {
   biome: BiomeId;
   /** Colores de los bloques del piano (2 o 3 tonos en hex sRGB). */
@@ -244,6 +259,14 @@ export interface TrackVisualProfile {
   barrierZones?: readonly TrackBarrierZone[];
   /** Metros extra de carril visual de entrada al pit-lane antes de boxes.entrada (solo 3D, sin tocar la simulación). */
   pitEntryLead?: number;
+  /** Metros extra de carril visual de salida de boxes tras boxes.salida (solo 3D, sin tocar la simulación). */
+  pitExitExtend?: number;
+  /** Activa la polilínea real de boxes (OSM) incluso en circuitos urbanos si está limpia. */
+  useOsmPit?: boolean;
+  /** Gradas declarativas reales en metros (complementan a OSM o sustituyen a las genéricas). */
+  grandstands?: readonly TrackGrandstandSpec[];
+  /** Ignora las gradas de OSM cuando el fichero contenga ruido externo. */
+  ignoreOsmGradas?: boolean;
   /** Tramo [sStart, sEnd] en metros (puede cruzar meta) donde se ubica el edificio de boxes en la recta principal. */
   pitBoxRange?: readonly [number, number];
   /** Longitud en metros de las rampas de apertura y cierre de la calle de boxes (por defecto 72 y 80 m). */
@@ -322,8 +345,18 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
       { s0: 4570, s1: 4690, side: 1, type: "tecpro" },
     ],
     pitBoxRange: [4985, 165],
+    pitEntryLead: 25,
+    pitExitExtend: 35,
     pitRampIn: 65,
     pitRampOut: 80,
+    grandstands: [
+      { s0: -165, s1: 135, side: -1, depth: 18, height: 13, colorIdx: 0, main: true }, // Fangio (recta principal)
+      { s0: 255, s1: 415, side: -1, depth: 14, height: 10.5, colorIdx: 2 },             // Jones (exterior T1-T2)
+      { s0: 295, s1: 385, side: 1, depth: 11, height: 9, colorIdx: 1 },                 // Brabham (interior T1)
+      { s0: 2450, s1: 2740, side: 1, depth: 12, height: 9.5, colorIdx: 3 },             // Lakeside
+      { s0: 3250, s1: 3420, side: -1, depth: 12, height: 9.5, colorIdx: 4 },            // Clark (T9-T10)
+      { s0: 4520, s1: 4690, side: -1, depth: 13, height: 10.5, colorIdx: 5 },           // Prost (T13-T14)
+    ],
     asphaltColor: 0x4f5660, // asfalto semiurbano parque Albert Park
     adBrands: [5, 1, 4, 12, 9, 5, 1, 4, 15, 12, 4, 9, 5, 1, 15, 4], // Qatar Airways, Pirelli, Heineken, LVMH, MSC, F1
     bridges: [{ s: 1635, brand: 4 }, { s: 2880, brand: 4 }, { s: 4460, brand: 5 }],
@@ -384,6 +417,9 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
     pitBoxRange: [5270, 290],
     pitRampIn: 65,
     pitRampOut: 85,
+    grandstands: [
+      { s0: -195, s1: 195, side: -1, depth: 26, height: 16.5, colorIdx: 1, main: true }, // Tribuna Principal A
+    ],
   },
   suzuka: {
     biome: "bosque",
@@ -440,6 +476,10 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
     pitBoxRange: [5765, 395],
     pitRampIn: 60,
     pitRampOut: 85,
+    grandstands: [
+      { s0: 1380, s1: 1640, side: -1, depth: 16, height: 12, colorIdx: 0 },             // Esses D1-D4
+      { s0: 1740, s1: 1900, side: -1, depth: 15, height: 11.5, colorIdx: 2 },           // Esses E
+    ],
   },
   sepang: {
     gradas: "moderna",
@@ -499,6 +539,9 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
     pitBoxRange: [5395, 220],
     pitRampIn: 60,
     pitRampOut: 65,
+    grandstands: [
+      { s0: -220, s1: 210, side: -1, depth: 26, height: 16.5, colorIdx: 1, main: true }, // Main Grandstand (Hibisco)
+    ],
   },
   singapur: {
     boxes: "moderna",
@@ -559,9 +602,16 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
     urban: "bahia",
     floodlights: true,
     yachts: true,
+    useOsmPit: true,
     pitBoxRange: [4565, 115],
     pitRampIn: 55,
     pitRampOut: 55,
+    grandstands: [
+      { s0: -180, s1: 130, side: 1, depth: 18, height: 13, colorIdx: 1, main: true },   // Pit Grandstand
+      { s0: 120, s1: 270, side: 1, depth: 12, height: 9.5, colorIdx: 0 },               // Turn 1-2
+      { s0: 1460, s1: 1620, side: 1, depth: 12, height: 9.5, colorIdx: 3 },             // Padang
+      { s0: 4000, s1: 4180, side: -1, depth: 13, height: 10, colorIdx: 4 },             // Bay / Esplanade
+    ],
   },
 
   // ---- Oriente Medio ----
@@ -679,6 +729,7 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
     bridges: [{ s: 680, brand: 5 }, { s: 4485, brand: 0 }],
     floodlights: true,
     pitBoxRange: [5065, 255],
+    pitExitExtend: 50,
     pitRampIn: 60,
     pitRampOut: 55,
   },
@@ -744,6 +795,11 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
     pitBoxRange: [5065, 195],
     pitRampIn: 55,
     pitRampOut: 40,
+    grandstands: [
+      { s0: -190, s1: 170, side: 1, depth: 24, height: 16, colorIdx: 0, main: true },   // Main Grandstand
+      { s0: 1260, s1: 1430, side: 1, depth: 20, height: 14, colorIdx: 2 },             // North Hairpin T5
+      { s0: 2450, s1: 2640, side: 1, depth: 18, height: 13, colorIdx: 3 },             // West T6-T7
+    ],
   },
 
   // ---- Europa y Cáucaso ----
@@ -801,8 +857,17 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
       { s0: 2920, s1: 3075, side: 0, type: "tecpro", colors: [0xc81e24, 0xebedf0] },
     ],
     pitBoxRange: [3165, 115],
+    pitEntryLead: 55,
+    pitExitExtend: 135,
     pitRampIn: 48,
     pitRampOut: 40,
+    grandstands: [
+      { s0: -110, s1: 60, side: -1, depth: 10, height: 8.5, colorIdx: 1, main: true },  // Recta principal X1-X2
+      { s0: 185, s1: 285, side: -1, depth: 11, height: 9, colorIdx: 0 },                // Sainte Dévote A1
+      { s0: 880, s1: 970, side: -1, depth: 10, height: 8.5, colorIdx: 3 },              // Casino B
+      { s0: 2380, s1: 2710, side: 1, depth: 11, height: 9, colorIdx: 2 },               // Piscina K/L/M/N/O/P
+      { s0: 2820, s1: 2975, side: 1, depth: 11, height: 9.5, colorIdx: 1 },             // Tribune T (frente a boxes/Rascasse)
+    ],
   },
   barcelona: {
     biome: "seco",
@@ -867,7 +932,9 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
       { s0: 3875, s1: 4305, side: -1, type: "tyres" },
     ],
     pitBoxRange: [4355, 225],
-    pitRampIn: 65,
+    pitEntryLead: 30,
+    pitExitExtend: 40,
+    pitRampIn: 75,
     pitRampOut: 85,
   },
   spielberg: {
@@ -1170,8 +1237,15 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
       { s0: 3715, s1: 4020, angle: -0.32, ramp: 55 }, // Arie Luyendykbocht (Curva 14, ~18°)
     ],
     pitBoxRange: [4025, 165],
+    pitEntryLead: 40,
+    pitExitExtend: 85,
     pitRampIn: 55,
     pitRampOut: 55,
+    grandstands: [
+      { s0: -190, s1: 150, side: -1, depth: 20, height: 14, colorIdx: 5, main: true }, // Main / Ben Pon
+      { s0: 360, s1: 520, side: -1, depth: 16, height: 12, colorIdx: 5 },               // Tarzan-In
+      { s0: 3120, s1: 3260, side: -1, depth: 14, height: 10.5, colorIdx: 0 },           // Arena
+    ],
   },
   monza: {
     boxes: "moderna",
@@ -1302,8 +1376,15 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
       { s0: 2285, s1: 2750, angle: -Math.atan(.24), ramp: 65 }, // La Monumental (Curva 12, peralte real 24% ≈ 13,5°)
     ],
     pitBoxRange: [5170, 120],
+    pitEntryLead: 40,
+    pitExitExtend: 120,
     pitRampIn: 55,
     pitRampOut: 65,
+    grandstands: [
+      { s0: -180, s1: 150, side: -1, depth: 20, height: 14, colorIdx: 1, main: true }, // Recta principal 1A/1/2
+      { s0: 195, s1: 310, side: -1, depth: 14, height: 11, colorIdx: 0 },               // Turn 1
+      { s0: 2980, s1: 3160, side: 1, depth: 16, height: 12, colorIdx: 5 },              // La Monumental
+    ],
   },
   baku: {
     boxes: "moderna",
@@ -1355,8 +1436,14 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
       { s0: 3960, s1: 4045, side: 1, type: "tecpro" },
     ],
     pitBoxRange: [5765, 115],
+    pitEntryLead: 110,
     pitRampIn: 50,
     pitRampOut: 55,
+    grandstands: [
+      { s0: -190, s1: 155, side: 1, depth: 16, height: 12, colorIdx: 0, main: true },   // Absheron Main
+      { s0: 165, s1: 245, side: 1, depth: 12, height: 9.5, colorIdx: 1 },               // Turn 1
+      { s0: 3900, s1: 4040, side: 1, depth: 12, height: 9.5, colorIdx: 3 },             // Azneft T16
+    ],
     urban: "piedra",
   },
 
@@ -1414,8 +1501,17 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
     ],
     barrier: [0x1a7cc8, 0xebedf0],
     pitBoxRange: [5245, 145],
-    pitRampIn: 60,
-    pitRampOut: 65,
+    pitEntryLead: 60,
+    pitExitExtend: 105,
+    pitRampIn: 65,
+    pitRampOut: 75,
+    grandstands: [
+      { s0: -190, s1: 150, side: -1, depth: 20, height: 14, colorIdx: 0, main: true }, // Start/Finish Main
+      { s0: 200, s1: 340, side: -1, depth: 14, height: 11, colorIdx: 3 },               // Turn 1 North
+      { s0: 1180, s1: 1460, side: -1, depth: 13, height: 10, colorIdx: 2 },             // Marina T6-T8
+      { s0: 3000, s1: 3260, side: 1, depth: 13, height: 10, colorIdx: 4 },              // Beach T11-T13
+      { s0: 4720, s1: 4900, side: 1, depth: 14, height: 11, colorIdx: 1 },              // Turn 18
+    ],
   },
   montreal: {
     biome: "bosque",
@@ -1481,6 +1577,11 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
     pitBoxRange: [4015, 145],
     pitRampIn: 55,
     pitRampOut: 75,
+    grandstands: [
+      { s0: -170, s1: 130, side: 1, depth: 18, height: 13, colorIdx: 1, main: true },   // Grandstand 1 Main
+      { s0: 210, s1: 360, side: 1, depth: 14, height: 10.5, colorIdx: 0 },              // Turn 1-2 (11/12)
+      { s0: 3780, s1: 3920, side: 1, depth: 13, height: 10, colorIdx: 3 },             // Wall of Champions
+    ],
   },
   austin: {
     gradas: "moderna",
@@ -1716,6 +1817,12 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
     pitBoxRange: [5985, 78],
     pitRampIn: 55,
     pitRampOut: 55,
+    grandstands: [
+      { s0: -190, s1: 105, side: 1, depth: 18, height: 13, colorIdx: 1, main: true },   // Heineken Silver Main
+      { s0: 340, s1: 470, side: -1, depth: 13, height: 10, colorIdx: 0 },               // Turn 3/4
+      { s0: 1640, s1: 1920, side: 1, depth: 13, height: 10, colorIdx: 5 },             // Sphere T7
+      { s0: 4980, s1: 5120, side: 1, depth: 13, height: 10, colorIdx: 2 },             // T14
+    ],
   },
   // ---- Circuitos futuros (2027+) ----
   jeddah: {
@@ -1778,8 +1885,16 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
     floodlights: true,
     yachts: true,
     pitBoxRange: [5890, 150],
+    pitEntryLead: 50,
+    pitExitExtend: 65,
     pitRampIn: 55,
     pitRampOut: 65,
+    grandstands: [
+      { s0: -170, s1: 190, side: 1, depth: 18, height: 13, colorIdx: 4, main: true },   // Main A & B
+      { s0: 400, s1: 530, side: 1, depth: 13, height: 10, colorIdx: 0 },                // Turn 1-2
+      { s0: 3000, s1: 3140, side: -1, depth: 13, height: 10, colorIdx: 3 },             // T13
+      { s0: 5490, s1: 5640, side: 1, depth: 13, height: 10, colorIdx: 1 },              // T27
+    ],
   },
   portimao: {
     gradas: "moderna",
@@ -1840,8 +1955,15 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
     adBrands: [0, 1, 4, 3, 6, 15, 14, 2, 8, 11, 9, 13, 0, 1, 4, 7],
     bridges: [{ s: 1165, brand: 0 }, { s: 2580, brand: 1 }, { s: 3680, brand: 4 }],
     pitBoxRange: [4355, 195],
+    pitEntryLead: 40,
+    pitExitExtend: 60,
     pitRampIn: 55,
     pitRampOut: 55,
+    grandstands: [
+      { s0: -210, s1: 170, side: -1, depth: 24, height: 15.5, colorIdx: 0, main: true }, // Main Grandstand
+      { s0: 340, s1: 480, side: -1, depth: 16, height: 12, colorIdx: 1 },                // Portimão / MEO T1
+      { s0: 700, s1: 840, side: -1, depth: 14, height: 10.5, colorIdx: 2 },              // Solverde T3
+    ],
   },
   estambul: {
     gradas: "moderna",
@@ -1898,6 +2020,7 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
     adBrands: [0, 1, 5, 3, 6, 15, 14, 8, 4, 2, 11, 9, 0, 1, 5, 3],
     bridges: [{ s: 1640, brand: 0 }, { s: 3000, brand: 5 }, { s: 4020, brand: 1 }],
     pitBoxRange: [5045, 165],
+    pitExitExtend: 75,
     pitRampIn: 60,
     pitRampOut: 65,
   },
@@ -1960,8 +2083,13 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
     bridges: [{ s: 2035, brand: 1 }, { s: 3130, brand: 14 }, { s: 3855, brand: 4 }],
     forestCorridors: [[1200, 2100], [2600, 3450]],
     pitBoxRange: [4665, 200],
+    pitEntryLead: 110,
+    pitExitExtend: 80,
     pitRampIn: 60,
     pitRampOut: 60,
+    grandstands: [
+      { s0: -180, s1: 160, side: 1, depth: 20, height: 14, colorIdx: 1, main: true },   // Partenza 1-4
+    ],
   },
   nurburgring: {
     boxes: "moderna",
@@ -2083,6 +2211,7 @@ export const TRACK_VISUALS: Record<string, TrackVisualProfile> = {
     bridges: [{ s: 1325, brand: 1 }, { s: 2880, brand: 14 }, { s: 4230, brand: 4 }],
     forestCorridors: [[900, 2100], [2700, 3800]],
     pitBoxRange: [5125, 210], // empieza tras el tramo más cercano a Biondetti en s=5079
+    pitExitExtend: 60,
     pitRampIn: 60,
     pitRampOut: 50,
   },
