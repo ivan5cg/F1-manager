@@ -3,7 +3,8 @@
 // ropa_hombre.glb y ropa_mujer.glb traen las piezas (cabeza, torso, piernas y pies) y los 13 clips del juego; cada
 // persona funde las 3 prendas y añade una cabeza propia. Las prendas se combinan (atuendos.ts) en 1 SkinnedMesh pintado con una paleta de 128x1 (1 llamada de dibujo),
 // con accesorios por rol, colores de equipo, recorte por frustum y LOD de animación por distancia.
-import { cabezaPiloto, animarRetrato, materialRetrato, primerosPlanos } from "./primerosPlanos3d";
+import { animarRetrato } from "./primerosPlanos3d";
+import { CacheRostrosPaddock, cercaDelRostro, modeloRostro, type RostroVisible } from "./rostrosPaddock";
 import { materialCara, prepararManos, decorarMono, apoyoSentado, modelarCuerpo, perfilCuerpo, rostro } from "./figura3d";
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
@@ -736,8 +737,9 @@ export class GestorPersonajes {
   private camisetas = new Map<string, THREE.Texture>();
   private cambiarPrenda = new WeakMap<THREE.Object3D, () => void>();
   private relojCara = { value: 0 };
-  private materialesRetrato = new Map<string, THREE.MeshStandardMaterial>();
-  private retratos = new WeakMap<THREE.Object3D, { id: string; malla: THREE.Mesh; cerca: boolean }>();
+  private cacheRostros = new CacheRostrosPaddock();
+  private retratos = new WeakMap<THREE.Object3D, RostroVisible & { cerca: boolean }>();
+  private rostrosVisibles: RostroVisible[] = [];
   private matCara = materialCara(this.relojCara);
   private matVertexColor: THREE.MeshStandardMaterial;
   private clipsRespaldo: { parado: THREE.AnimationClip; andar: THREE.AnimationClip };
@@ -945,20 +947,12 @@ export class GestorPersonajes {
     const sujetar = prepararManos(raizGlb, esCamarografo(o), !!objetoEnMano(o) || rol === "periodista");
     if (sujetar) this.brazosCamara.set(raizGlb, sujetar);
 
-    const id = rol === "piloto" ? primerosPlanos.get(o.nombre?.trim()) : undefined;
-    if (head && id) {
-      let material = this.materialesRetrato.get(id);
-      if (!material) {
-        const mapa = new THREE.TextureLoader().load(`/assets/paddock/${id}.webp`);
-        material = materialRetrato(mapa);
-        this.materialesRetrato.set(id, material);
-      }
-      const malla = new THREE.Mesh(this.geoAccesorio(id + "-lejos", () => cabezaPiloto(id, false)), material);
-      malla.name = "rostro";
-      malla.castShadow = this.sombras;
-      malla.receiveShadow = true;
-      head.add(malla);
-      this.retratos.set(raizGlb, { id, malla, cerca: false });
+    const retrato = modeloRostro(rol, o.nombre);
+    if (head && retrato) {
+      const rostro = this.cacheRostros.crear(retrato);
+      rostro.malla.castShadow = this.sombras;
+      head.add(rostro.malla);
+      this.retratos.set(raizGlb, { ...rostro, distancia: Infinity, cerca: false });
     } else {
       // Gorra de equipo (el pelo de la cabeza queda debajo)
       const llevaGorra = rol === "piloto" || rol === "fotografo" || rol === "comisario" || (rol === "aficionado" && (o.semilla ?? 0) % 3 !== 0);
@@ -1021,6 +1015,8 @@ export class GestorPersonajes {
     if (this.recursos) {
       const aspecto = o.nombre ? { ...o, semilla: o.rol === "periodista" ? o.semilla : hashNombre(o.nombre) }
         : o.rol === "jefe" || o.esJugador ? o : { ...o, peloColor: undefined };
+      const tono = modeloRostro(o.rol ?? "piloto", o.nombre)?.ficha?.tono;
+      if (tono) aspecto.piel = tono;
       const a = atuendoDelDia(aspecto, this.prenda);
       const ropa = this.recursos.ropa[a.sexo];
       const clon = cloneSkinned(ropa.escena);
@@ -1907,6 +1903,7 @@ export class GestorPersonajes {
     let visibles = 0;
     let animados = 0;
     const camPos = camara.position;
+    this.rostrosVisibles.length = 0;
 
     for (let i = 0; i < this.activos; i++) {
       const p = this.todos[i];
@@ -2073,13 +2070,10 @@ export class GestorPersonajes {
       const dCam = camPos.distanceTo(this.tmpPos);
       const retrato = this.retratos.get(p.modelo);
       if (retrato) {
-        const { id, malla } = retrato;
-        const cerca = dCam < (retrato.cerca ? 6 : 5);
-        if (cerca !== retrato.cerca) {
-          malla.geometry = this.geoAccesorio(id + (cerca ? "-cerca" : "-lejos"), () => cabezaPiloto(id, cerca));
-          retrato.cerca = cerca;
-        }
-        animarRetrato(malla, this.relojCara.value, p.charlando || p.estado === "hablar");
+        retrato.cerca = cercaDelRostro(dCam, retrato.cerca);
+        retrato.distancia = retrato.cerca ? dCam : Infinity;
+        this.rostrosVisibles.push(retrato);
+        animarRetrato(retrato.malla, this.relojCara.value, p.charlando || p.estado === "hablar");
       }
       if (this.sombras && !p.esJugador) {
         this.actualizarSombraPersonaje(p, modoMuestra || dCam <= 35);
@@ -2108,6 +2102,7 @@ export class GestorPersonajes {
       }
     }
 
+    this.cacheRostros.actualizar(this.rostrosVisibles);
     this.stats = { activos: this.activos, visibles, animados, modeloReal: !!this.recursos };
   }
 
@@ -2186,11 +2181,8 @@ export class GestorPersonajes {
     for (const t of this.camisetas.values()) t.dispose();
     this.camisetas.clear();
     this.matVertexColor.dispose();
-    for (const material of this.materialesRetrato.values()) {
-      material.map?.dispose();
-      material.dispose();
-    }
-    this.materialesRetrato.clear();
+    this.cacheRostros.dispose();
+    this.rostrosVisibles.length = 0;
     this.matCara.dispose();
     if (this.marcasExtra) {
       this.marcasExtra.traverse((o: any) => {
