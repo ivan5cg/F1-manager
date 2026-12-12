@@ -16,6 +16,7 @@
 //    (F1_TRACK_ADS, más abajo), por decisión del proyecto.
 import { escalaMonoplaza, cotaPeralte, espacioLateral, perfilPiano, fraccionBoxes, suavizarMuro } from "./geometriaVisual";
 import * as THREE from "three";
+import { crearRuidoNubes, LADO_NUBES, VERTICE_CIELO, VOLUMEN_NUBES } from "./nubes3d";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { TexturePass } from "three/addons/postprocessing/TexturePass.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
@@ -649,55 +650,27 @@ vec3 SR(vec3 c){ return pow(max(c, vec3(0.0)), vec3(2.2)); }
 `;
 // cielo: degradado del horizonte al cénit, bruma hacia el sol, nubes con volumen que se mueven y el disco del sol.
 // El mismo material pinta el entorno que reflejan los coches y el asfalto mojado (uEnv = 1: sin disco, con suelo).
-const skyU = { uZen: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color() },
+const ruidoNubes = new THREE.Data3DTexture(crearRuidoNubes(), LADO_NUBES, LADO_NUBES, LADO_NUBES);
+ruidoNubes.format = THREE.RedFormat;
+ruidoNubes.minFilter = ruidoNubes.magFilter = THREE.LinearFilter;
+ruidoNubes.wrapS = ruidoNubes.wrapT = ruidoNubes.wrapR = THREE.RepeatWrapping;
+ruidoNubes.needsUpdate = true;
+const skyU = { uRuido: { value: ruidoNubes }, uZen: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color() },
   uCloudCol: { value: new THREE.Color() }, uGround: { value: new THREE.Color() }, uNight: { value: 0 }, uCity: { value: 0 }, uFlash: { value: 0 },
   uWx: { value: null }, uWxR: { value: 40000 }, uCam: { value: new THREE.Vector2() }, uWind: { value: new THREE.Vector2() },
-  uVol: { value: 0 } }; // uVol: nubes con volumen (calidad 2 y 3)
+  uVol: { value: 4 } }; // Número de muestras de densidad a lo largo de cada rayo.
 const _dummyTex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, THREE.RGBAFormat);
 _dummyTex.needsUpdate = true;
 const envHdriU = { uHdriA: { value: _dummyTex }, uHdriB: { value: _dummyTex }, uHdriMix: { value: 1 }, uHdriHas: { value: 0 } };
 const skyMat = (env) => new THREE.ShaderMaterial({
-  uniforms: { ...skyU, ...envHdriU, uEnv: { value: env } }, side: THREE.BackSide, fog: false, depthWrite: false, depthTest: env > 0.5,
-  // La dirección se toma desde la cámara (no desde el centro de la esfera) y en precisión alta: en algunos móviles la
-  // interpolada de los vértices salía a trozos y el cielo se veía con una cuadrícula de triángulos.
-  vertexShader: `varying highp vec3 vDir; void main(){ vec4 wp = modelMatrix * vec4(position, 1.0); vDir = (wp.xyz - cameraPosition) / length(modelMatrix[0].xyz); gl_Position = projectionMatrix * viewMatrix * wp; }`,
-  fragmentShader: `uniform vec3 uZen, uHor, uSun, uSunCol, uCloudCol, uGround; uniform float uEnv, uNight, uWxR, uCity, uFlash, uVol, uHdriMix, uHdriHas; uniform vec2 uCam, uWind; uniform sampler2D uWx, uHdriA, uHdriB; varying highp vec3 vDir;` + GLSL_NOISE + `
-    // ruido de gradiente con transición suave (no deja ver la rejilla) y octavas giradas
-    vec2 g2(vec2 p){ float a = h21(p) * 6.2831853; return vec2(cos(a), sin(a)); }
-    float gn(vec2 p){ vec2 i = floor(p), f = fract(p), u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-      return mix(mix(dot(g2(i), f), dot(g2(i + vec2(1.0, 0.0)), f - vec2(1.0, 0.0)), u.x),
-                 mix(dot(g2(i + vec2(0.0, 1.0)), f - vec2(0.0, 1.0)), dot(g2(i + vec2(1.0, 1.0)), f - vec2(1.0, 1.0)), u.x), u.y); }
-    float cloudDen(vec2 q){ float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { s += a * gn(q); q = mat2(1.6, 1.2, -1.2, 1.6) * q + 3.7; a *= 0.5; } return 0.5 + 0.9 * s; }
-    // lo mismo con tres octavas (las otras dos apenas mueven la forma grande): para recorrer el volumen
-    float cloudDen3(vec2 q){ float s = 0.0, a = 0.5; for (int i = 0; i < 3; i++) { s += a * gn(q); q = mat2(1.6, 1.2, -1.2, 1.6) * q + 3.7; a *= 0.5; } return 0.5 + 0.9 * s; }
-    // dos octavas para la autosombra de los costados (forma general, mucho más ligera en GPU)
-    float cloudDen2(vec2 q){ float s = 0.5 * gn(q); q = mat2(1.6, 1.2, -1.2, 1.6) * q + 3.7; s += 0.25 * gn(q); return 0.5 + 0.9 * s; }
-    // Nubes con volumen (calidad 2 y 3): la capa plana da la base; por encima, cada nube sube hasta una altura que
-    // depende de lo densa que es (cúmulos de cima redonda). Entre los huecos de las bases se ven, sobre todo hacia el
-    // horizonte, los costados de las que hay detrás: tres pasos de 1,6 a 3,0 km. Devuelve (cuánto tapan los
-    // costados, a qué altura de la nube se ven de media, cuánta nube tienen delante hacia el sol).
-    vec3 cloudSides(vec3 d){
-      float Tr = 1.0, hs = 0.0, sh = 0.0;
-      vec2 toSun = uSun.xz / max(uSun.y, 0.2);
-      for (int i = 1; i <= 3; i++) {
-        float hf = float(i) / 3.0, h = 1600.0 + 1400.0 * hf;
-        vec2 q = uCam + d.xz * (h / (d.y + 0.06));
-        vec4 w = texture2D(uWx, q / (2.0 * uWxR) + 0.5);
-        float lo = mix(0.66, 0.2, w.g) + 0.02 + hf * 0.3;
-        float a = smoothstep(lo, lo + 0.1, cloudDen3(q / 2600.0 + uWind));
-        if (a < 0.01) continue;
-        // ¿hay nube 400 m más arriba hacia el sol? Entonces este costado está en sombra
-        float ls = smoothstep(lo + 0.05, lo + 0.15, cloudDen2((q + toSun * 400.0) / 2600.0 + uWind));
-        hs += Tr * a * hf; sh += Tr * a * ls; Tr *= 1.0 - a;
-      }
-      float cv = 1.0 - Tr;
-      return vec3(cv, hs / max(cv, 0.001), sh / max(cv, 0.001));
-    }
+  uniforms: { ...skyU, ...envHdriU, uEnv: { value: env } }, precision: "highp", fog: false, depthWrite: false,
+  vertexShader: VERTICE_CIELO,
+  fragmentShader: `uniform vec3 uZen, uHor, uSun, uSunCol, uCloudCol, uGround; uniform float uEnv, uNight, uWxR, uCity, uFlash, uVol, uHdriMix, uHdriHas; uniform vec2 uCam, uWind; uniform sampler2D uWx, uHdriA, uHdriB; varying highp vec3 vDir;` + GLSL_NOISE + VOLUMEN_NUBES + `
     void main(){
       vec3 d = normalize(vDir);
       float up = max(d.y, 0.0);
       vec3 col = mix(uHor, uZen, pow(up, 0.5));
-      float s = max(dot(d, uSun), 0.0);
+      float s = clamp(dot(d, uSun), 0.0, 1.0);
       // bruma: el cielo se aclara hacia el sol, sobre todo cerca del horizonte
       col += uSunCol * (pow(s, 6.0) * 0.10 + pow(s, 40.0) * 0.22) * (1.0 - 0.6 * up);
       float disc = smoothstep(0.99955, 0.9998, s) * 30.0 + pow(s, 900.0) * 3.0;
@@ -706,42 +679,27 @@ const skyMat = (env) => new THREE.ShaderMaterial({
       // de noche, el resplandor anaranjado de la ciudad sobre el horizonte (más en los urbanos)
       col += vec3(1.0, 0.55, 0.25) * uCity * uNight * exp(-up * 9.0) * 0.12;
       // estrellas
-      if (uNight > 0.01 && uEnv < 0.5) {
+      if (uNight > 0.01 && uEnv < 0.5 && d.y > .03) {
         vec2 sq = d.xz / (d.y + 0.35) * 150.0; float st = h21(floor(sq));
-        col += vec3(0.8, 0.86, 1.0) * step(0.9972, st) * smoothstep(0.5, 0.1, length(fract(sq) - 0.5)) * uNight * smoothstep(0.03, 0.3, d.y) * (0.4 + 2.2 * fract(st * 91.7));
+        col += vec3(0.8, 0.86, 1.0) * step(0.9972, st) * (1.-smoothstep(0.1, 0.5, length(fract(sq) - 0.5))) * uNight * smoothstep(0.03, 0.3, d.y) * (0.4 + 2.2 * fract(st * 91.7));
       }
       float c = 0.0;
       if (d.y > 0.0) {
-        // Las nubes están en un techo a 1,6 km sobre el mapa del tiempo del juego (el mismo del radar): cada mirada
-        // cae en un punto de ese mapa, que dice cuánta nube y cuánta lluvia hay allí. El ruido solo pone la forma.
-        vec2 pw = uCam + d.xz * (1600.0 / (d.y + 0.06));
-        vec4 wx = texture2D(uWx, pw / (2.0 * uWxR) + 0.5);
-        float cover = wx.g, rainK = wx.r;
-        float n = cloudDen(pw / 2600.0 + uWind), lo = mix(0.66, 0.2, cover);
-        c = smoothstep(lo, lo + 0.2, n) * smoothstep(0.0, 0.08, d.y);
-        // desde abajo: los bordes finos dejan pasar la luz, el vientre grueso es gris y bajo la lluvia, plomo
-        float th = clamp((n - lo) / 0.4, 0.0, 1.0) * (0.45 + 0.55 * cover);
-        vec3 cc = uCloudCol * mix(1.18, 0.44, th) * mix(1.0, 0.5, rainK);
-        cc += uSunCol * pow(s, 8.0) * 0.35 * (1.0 - th);
-        if (uVol > 0.5 && uEnv < 0.5 && c < 0.99) {
-          vec3 v = cloudSides(d);
-          // el costado que mira a la cámara está al sol si el sol queda detrás de ella; arriba, más claro
-          float face = clamp(dot(-normalize(d.xz + 1e-4), normalize(uSun.xz + 1e-4)) * 0.6 + 0.4, 0.0, 1.0) * step(0.0, uSun.y);
-          float L = (0.55 + 0.45 * v.y) * mix(1.0, 0.45, v.z) * (0.6 + 0.6 * face);
-          vec3 side = uCloudCol * mix(0.5, 1.3, L) * mix(1.0, 0.55, rainK) + uSunCol * pow(s, 6.0) * 0.4 * (1.0 - v.z);
-          float cs = v.x * smoothstep(0.0, 0.05, d.y) * (1.0 - c);
-          cc = mix(cc, side, cs / max(c + cs, 0.001)); c += cs;
+        vec2 pw = uCam + d.xz * (1600.0 / sqrt(d.y*d.y+.0049));
+        vec2 wx = texture2D(uWx, pw / (2.0 * uWxR) + 0.5).rg;
+        vec4 nube = integrarNubes(d, s, wx);
+        c = nube.a;
+        col = col*(1.-c) + nube.rgb;
+        // Jirones de lluvia en coordenadas cartesianas para cerrar los 360° sin costura.
+        if (wx.r > .001 && d.y < .24) {
+          float fall = smoothstep(0.,.04,d.y)*(1.-smoothstep(.04,.24,d.y));
+          float streak = ruido(vec3(d.xz*4. + uWind*.12,d.y*.5));
+          col = mix(col, uCloudCol*.36, wx.r*fall*.8*(uEnv>.5 ? 1. : .45+.55*streak));
         }
-        cc = mix(cc, uHor, smoothstep(0.14, 0.0, d.y) * 0.55); // se pierden en la calima del horizonte
-        col = mix(col, cc, c * 0.97);
-        // cortinas de lluvia bajo los chubascos lejanos: franjas verticales que se mueven con el viento
-        float az = atan(d.z, d.x), fall = smoothstep(0.24, 0.02, d.y);
-        float streak = 0.45 + 0.55 * smoothstep(-0.25, 0.35, gn(vec2(az * 160.0 + uWind.x * 6.0, d.y * 5.0 + uWind.y * 2.0)) + 0.3 * gn(vec2(az * 520.0, 1.7)));
-        col = mix(col, uCloudCol * 0.36, rainK * fall * 0.8 * (uEnv > 0.5 ? 1.0 : streak));
       }
       col += uSunCol * disc * (1.0 - c) * (1.0 - uEnv);
       // por debajo del horizonte: lo que hay de verdad es suelo (solo importa en los reflejos)
-      col = mix(col, mix(uHor, uGround, uEnv), smoothstep(0.0, -0.06, d.y));
+      col = mix(col, mix(uHor, uGround, uEnv), 1.0 - smoothstep(-0.06, 0.0, d.y));
       // en el cubemap de entorno (uEnv = 1), mezcla el cielo vivo con el HDRI (y su fundido cruzado entre presets)
       if (uEnv > 0.5 && uHdriHas > 0.5) {
         vec2 eqUv = vec2(atan(d.z, d.x) * 0.15915494 + 0.5, asin(clamp(d.y, -1.0, 1.0)) * 0.31830989 + 0.5);
@@ -753,12 +711,17 @@ const skyMat = (env) => new THREE.ShaderMaterial({
       #include <colorspace_fragment>
     }`,
 });
-const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32), skyMat(0));
-sky.scale.setScalar(8000); sky.renderOrder = -10; sky.frustumCulled = false; scene.add(sky);
+// Al final de los opacos la prueba de profundidad evita calcular las nubes
+// detrás de la pista, edificios y coches. Los transparentes se dibujan después.
+const trianguloCielo = new THREE.BufferGeometry();
+trianguloCielo.setAttribute("position", new THREE.Float32BufferAttribute([-1,-1,0, 3,-1,0, -1,3,0],3));
+const sky = new THREE.Mesh(trianguloCielo, skyMat(0));
+sky.renderOrder = 100; sky.frustumCulled = false; scene.add(sky);
 // entorno: el cielo vivo de este momento mezclado con el HDRI en un cubemap ligero (64×64) y filtrado por rugosidad (PMREM).
 // Así los reflejos en carrocería y charcos siempre coinciden con el cielo actual y los cambios de HDRI se funden sin cortes.
 const envScene = new THREE.Scene();
-envScene.add(new THREE.Mesh(sky.geometry, skyMat(1)));
+const cieloEntorno = new THREE.Mesh(trianguloCielo, skyMat(1));
+cieloEntorno.frustumCulled = false; envScene.add(cieloEntorno);
 const envCube = new THREE.WebGLCubeRenderTarget(64, { type: THREE.HalfFloatType });
 const envCam = new THREE.CubeCamera(0.1, 10, envCube);
 const pmrem = new THREE.PMREMGenerator(renderer);
@@ -6461,7 +6424,7 @@ function applyQuality() {
     } catch (e) { console.warn("mapa 3D: sin postproceso", e); post = null; q = 1; applyQuality(); return; }
   }
   sun.castShadow = q > 0;
-  skyU.uVol.value = q >= 2 ? 1 : 0;
+  skyU.uVol.value = [3, 5, 8, 12][q];
   const useCsm = q >= 3 && isDesktop;
   const ms = useCsm ? 2048 : (!isDesktop ? Math.min(2048, Q_SHADOW[q]) : Q_SHADOW[q]);
   if (sun.shadow.mapSize.x !== ms) { sun.shadow.mapSize.set(ms, ms); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
@@ -7394,7 +7357,7 @@ function updateCamera(dt, now) {
   camera.far = Math.max(dist * 6, Math.min(18000, T.E * 4.5));
   camera.updateProjectionMatrix(); camera.lookAt(cur.look);
   camera.updateMatrixWorld(); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
-  sky.position.copy(cur.pos); sky.scale.setScalar(camera.far * 0.5); skyU.uCam.value.set(cur.pos.x, cur.pos.z);
+  skyU.uCam.value.set(cur.pos.x, cur.pos.z);
   // escala de maqueta: de lejos la pista y los coches engordan para leerse; de cerca, tamaño real
   const halfH = dist * Math.tan(cur.fov * Math.PI / 360);
   const wT = onboard || replay || mode === "boxes" ? W_REAL : clamp(halfH * 0.0195, W_REAL, T.Wov);
@@ -8376,7 +8339,7 @@ return {
       if (o.geometry && !o.userData?.sharedGeo) o.geometry.dispose();
       if (o.material && !o.userData?.sharedMat) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m.dispose());
     });
-    cloudTex.dispose(); wxTex.dispose(); dashTex.dispose(); mirTex.dispose(); blobTex.dispose(); FAN_U.tex.value?.dispose(); if (sun.shadow.map) sun.shadow.map.dispose();
+    cloudTex.dispose(); wxTex.dispose(); ruidoNubes.dispose(); dashTex.dispose(); mirTex.dispose(); blobTex.dispose(); FAN_U.tex.value?.dispose(); if (sun.shadow.map) sun.shadow.map.dispose();
     for (const g of [CAR_GEO, WHEEL_GEO, CAR_LO, WHEEL_LO, CAR_MIN, STEER_GEO, TORSO_GEO, CREW_STAND, CREW_CROUCH, BOAT_GEO, CITY_GABLE, CITY_TOP, SC_GEO, SC_BAR, extCarLoGeo]) g?.dispose();
     for (const r of envResDispose) r?.dispose();
     envResDispose.length = 0;
