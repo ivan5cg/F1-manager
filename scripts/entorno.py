@@ -432,10 +432,14 @@ def extract_osm_circuit(cid, raw_xml, pts, pit_side, pit_ent, pit_sal, lat0, lon
             best_score = score
             pit_out = [[round(float(x), 1), round(float(y), 1)] for x, y in arr]
 
-    # 2. Gradas reales (building=grandstand o leisure=bleachers), descartando solapes con boxes y estadios gigantes
+    # 2. Gradas reales (building=grandstand o leisure=bleachers), descartando solapes con boxes y estadios ajenos
     gradas = []
+    palabras_ajenas = ("dugout", "berma", "jardines", "platea", "baseball", "football", "tennis")
     for wid, tg in way_tags.items():
         if tg.get("building") != "grandstand" and tg.get("leisure") != "bleachers":
+            continue
+        nombre_g = tg.get("name", "")
+        if any(p in nombre_g.lower() for p in palabras_ajenas):
             continue
         nds = way_nds[wid]
         if len(nds) < 4:
@@ -447,7 +451,7 @@ def extract_osm_circuit(cid, raw_xml, pts, pit_side, pit_ent, pit_sal, lat0, lon
             continue
         ctr = gpts.mean(axis=0)
         ti, s_tr, lat_tr, dist_tr = proj_pt(ctr[0], ctr[1])
-        if dist_tr > 220 or dist_tr < 12:
+        if dist_tr > 165 or dist_tr < 12:
             continue
         rel_s = s_tr - L if s_tr > L * 0.5 else s_tr
         # Evitar solapar con el edificio de boxes / paddock (del lado pit_side en la recta de boxes)
@@ -462,11 +466,23 @@ def extract_osm_circuit(cid, raw_xml, pts, pit_side, pit_ent, pit_sal, lat0, lon
         proj_v = rel @ v
         glen = float(proj_u.max() - proj_u.min())
         gdep = float(proj_v.max() - proj_v.min())
-        if glen < 18 or glen > 520 or gdep < 5 or gdep > 85:
+        if glen < 18 or glen > 650 or gdep < 5 or gdep > 85:
             continue
         ctr = ctr + u * (0.5 * (proj_u.max() + proj_u.min())) + v * (0.5 * (proj_v.max() + proj_v.min()))
         # Recalcular el punto de pista más cercano tras centrar la grada para orientarla siempre hacia el asfalto
-        ti, _, _, _ = proj_pt(ctr[0], ctr[1])
+        ti, _, _, dist_tr = proj_pt(ctr[0], ctr[1])
+        if dist_tr > 165:
+            continue
+        p0_t, p1_t = pts[ti], pts[(ti + 1) % len(pts)]
+        ttx, tty = float(p1_t[0] - p0_t[0]), float(p1_t[1] - p0_t[1])
+        ttl = math.hypot(ttx, tty) or 1.0
+        ang_trk = math.degrees(math.acos(min(1.0, abs(float(u[0]) * (ttx / ttl) + float(u[1]) * (tty / ttl)))))
+        if dist_tr > 125 and ang_trk > 50:
+            continue
+        if pit_out:
+            min_dp = min(math.hypot(float(ctr[0]) - px, float(ctr[1]) - py) for px, py in pit_out)
+            if min_dp < 16.0:
+                continue
         to_track = pts[ti] - ctr
         if float(np.dot(v, to_track)) < 0:
             v = -v
@@ -479,7 +495,7 @@ def extract_osm_circuit(cid, raw_xml, pts, pit_side, pit_ent, pit_sal, lat0, lon
             round(glen, 1),
             round(gdep, 1),
             round(ang, 4),
-            tg.get("name", ""),
+            nombre_g,
         ])
 
     # 3. Máscara real de bosques (natural=wood / landuse=forest en ways y relations)

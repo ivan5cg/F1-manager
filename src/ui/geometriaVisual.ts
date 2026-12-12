@@ -97,3 +97,148 @@ export function perfilPiano(tipo: number, ancho: number, alto: number, cesped: n
     [ancho + cesped, .015, cesped ? 2 : 1],
   ];
 }
+
+const PALABRAS_AJENAS_F1 = ["dugout", "berma", "jardines", "platea", "baseball", "football", "tennis"];
+
+/** Filtra en tiempo de carga las gradas de OSM ajenas al circuito (béisbol, fútbol o tenis). */
+export function esGradaOsmValida(distPista: number, angGrados: number, nombre = ""): boolean {
+  const nl = nombre.toLowerCase();
+  if (PALABRAS_AJENAS_F1.some((p) => nl.includes(p))) return false;
+  if (distPista > 125 && angGrados > 50) return false;
+  if (distPista > 165) return false;
+  return true;
+}
+
+export interface ProgresoBoxesRealParams {
+  s: number;
+  L: number;
+  sEntry: number;
+  sExit: number;
+  simEntry: number;
+  simExit: number;
+  uSimEntry: number;
+  uSimExit: number;
+  uGar: number;
+  phase: "entry_approach" | "pit" | "lane_in" | "lane_out" | "exit_merge";
+  f?: number;
+  fq?: number;
+  A?: number;
+  B?: number;
+  uQ?: number;
+  laneLen?: number;
+  g?: number;
+}
+
+export interface ProgresoBoxesRealRes {
+  activo: boolean;
+  usarReal: boolean;
+  u: number;
+  sObjetivo?: number;
+  blendLado?: number;
+}
+
+/**
+ * Calcula el avance continuo `u` (0..1) sobre la polilínea real de boxes sin saltos visuales
+ * cuando la entrada o salida real de OSM difiere de `boxes.entrada` / `boxes.salida`.
+ */
+export function progresoBoxesReal(p: ProgresoBoxesRealParams): ProgresoBoxesRealRes {
+  const mod = (a: number, b: number) => ((a % b) + b) % b;
+  const sstep = (a: number, b: number, x: number) => {
+    const t = Math.max(0, Math.min(1, (x - a) / Math.max(1e-6, b - a)));
+    return t * t * (3 - 2 * t);
+  };
+  const { L, sEntry, sExit, simEntry, simExit, uSimEntry, uSimExit, uGar } = p;
+
+  if (p.phase === "entry_approach") {
+    const spanPre = mod(simEntry - sEntry, L);
+    if (spanPre > 5 && spanPre < 600) {
+      const distDesdeEntrada = mod(p.s - sEntry, L);
+      if (distDesdeEntrada >= 0 && distDesdeEntrada < spanPre) {
+        return { activo: true, usarReal: true, u: 0, sObjetivo: p.s };
+      }
+    }
+    return { activo: false, usarReal: false, u: 0 };
+  }
+
+  if (p.phase === "exit_merge") {
+    const spanPost = mod(sExit - simExit, L);
+    if (spanPost > 5 && spanPost < 950) {
+      const distDesdeSim = mod(p.s - simExit, L);
+      if (distDesdeSim >= 0 && distDesdeSim < spanPost) {
+        return { activo: true, usarReal: true, u: 1, sObjetivo: p.s };
+      }
+    }
+    return { activo: false, usarReal: false, u: 1 };
+  }
+
+  const retrasoEntrada = mod(sEntry - simEntry, L);
+  const entradaTardia = retrasoEntrada > 1 && retrasoEntrada < 400;
+  const u0 = entradaTardia ? 0 : uSimEntry;
+  const adelantoSalida = mod(simExit - sExit, L);
+  const salidaTemprana = adelantoSalida > 1 && adelantoSalida < 400;
+  const u1 = salidaTemprana ? 1 : uSimExit;
+
+  if (p.phase === "lane_in") {
+    const f = Math.max(0, Math.min(1, p.f ?? 0));
+    if (entradaTardia) {
+      const span = Math.max(1, (p.laneLen ?? 400) * 0.5);
+      const fracEntrada = Math.min(0.45, retrasoEntrada / span);
+      if (f < fracEntrada) {
+        return { activo: true, usarReal: false, u: 0, blendLado: sstep(0, fracEntrada, f) };
+      }
+      const f2 = (f - fracEntrada) / Math.max(1e-6, 1 - fracEntrada);
+      return { activo: true, usarReal: true, u: uGar * f2 };
+    }
+    return { activo: true, usarReal: true, u: u0 + (uGar - u0) * f };
+  }
+
+  if (p.phase === "lane_out") {
+    const f = Math.max(0, Math.min(1, p.f ?? 0));
+    return { activo: true, usarReal: true, u: uGar + (u1 - uGar) * f };
+  }
+
+  // phase === "pit"
+  const f = Math.max(0, Math.min(1, p.f ?? 0));
+  const fq = p.fq ?? 0.35;
+  const A = p.A ?? 0.35;
+  const B = p.B ?? 0.65;
+  const uQ = p.uQ ?? uGar;
+
+  if (entradaTardia && p.laneLen !== undefined && p.g !== undefined) {
+    const gEntry = Math.min(fq * 0.85, retrasoEntrada / Math.max(50, p.laneLen));
+    if (p.g < gEntry) {
+      return { activo: true, usarReal: false, u: 0, blendLado: sstep(0, gEntry, p.g) };
+    }
+    if (f < fq) {
+      const tIn = (p.g - gEntry) / Math.max(1e-6, 1 - gEntry);
+      const fIn = fq > 1e-6 ? Math.min(1, tIn / fq) : 1;
+      const ease = 1 - (1 - fIn) ** 2;
+      return { activo: true, usarReal: true, u: uQ * ease };
+    }
+  }
+
+  let u: number;
+  if (f < fq) {
+    const tIn = fq > 1e-6 ? f / fq : 1;
+    u = u0 + (uQ - u0) * (1 - (1 - tIn) ** 2);
+  } else if (f < A) {
+    u = uQ;
+  } else if (f < B) {
+    u = uQ + (uGar - uQ) * Math.min(1, (f - A) / Math.max(1e-6, (B - A) * 0.2));
+  } else {
+    const tOut = (f - B) / Math.max(1e-6, 1 - B);
+    u = uGar + (u1 - uGar) * (tOut * tOut);
+  }
+  return { activo: true, usarReal: true, u };
+}
+
+/**
+ * Altura del muro interior de hormigón del pit-lane sintético.
+ * Evita que el muro invada el carril de asfalto en las rampas de entrada y salida.
+ */
+export function alturaMuroPitSintetico(r: number, pitOff: number, wReal: number, enTunel = false): number {
+  if (enTunel) return 0;
+  const o = 1.0 + (pitOff - 0.55 - 1.0) * 0.5;
+  const bordeInteriorAsfalto = r * pitOff - 0.55;
+  return bordeInteriorAsfalto >= o + 0.22 / Math.max(4, wReal) ? 0.96 : 0;
+}

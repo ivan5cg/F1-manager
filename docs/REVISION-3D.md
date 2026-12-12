@@ -15,6 +15,7 @@ En Spa hay 256 cotas para unos 7 km, una cada 27 m aproximadamente. El motor las
 - La cámara de seguimiento toma su posición del tramo que acaba de recorrer el coche. Las torres de TV se acercan a la valla por el lado de pista y acortan el encuadre. En el visor de inspección hay un botón TV y se evita trasladar el coche seleccionado encima de un rival cuando se salta a un punto ocupado.
 - El paddock reutiliza geometrías y libreas de carrera para los coches estacionados. Los garajes tienen puertas dobles, cristales, persianas, rejillas, marquesinas, iluminación y equipos de cubierta. Los tres lotes de fachada se comparten entre equipos. El pavimento combina juntas, microrelieve, desgaste y reflejos en mojado.
 - Las zonas de Rettifilo, el peralte final de Zandvoort y el acabado de Raidillon se han ajustado visualmente. El 24 % de Madrid se interpreta como una pendiente. Los edificios de respaldo de Spa y de los pabellones tienen fachadas y cubiertas modeladas. Son interpretaciones a partir del escenario disponible. El motor sigue dando preferencia a los modelos específicos cargados desde disco.
+- Se han auditado gradas y entradas/salidas de boxes en los 31 circuitos: limpieza de gradas de OSM ajenas o solapadas (`mexico`, `austin`, `melbourne`, `miami`, `suzuka`, `monza`, `mugello`, `imola`, `montreal`, `interlagos`, `yasmarina`, `estambul`), filtro de extracción en `scripts/entorno.py`, gradas declarativas verificadas por circuito en `trackVisuals.ts`, corrección del muro interior del pit-lane sintético y los muros/huecos de las calles OSM, ajuste de `pitEntryLead`/`pitExitExtend`, ceñido del carril invertido en curvas de radio cerrado en Mónaco (`pitLaneOff`), activación del pit-lane real de Singapur, saneo de la polilínea de Fuji, transición continua sin saltos en la animación de entrada/salida de boxes y redimensionado reactivo del visor 3D (`visor3d.ts`).
 
 Estos cambios afectan a la representación y al visor de pruebas. El cálculo de las carreras se mantiene intacto.
 
@@ -22,7 +23,7 @@ Estos cambios afectan a la representación y al visor de pruebas. El cálculo de
 
 Ejecutar `node --import tsx scripts/auditoria3d.ts` desde la raíz para regenerar la tabla a partir de los JSON y los perfiles visuales. Longitud y desnivel son los del modelo. Rejilla indica la separación redondeada de las muestras del entorno. DTM identifica la marca de suelo desnudo en el fichero. Ancho indica que existe un perfil en los datos. El asterisco identifica una polilínea disponible que el trazado urbano deja sin usar. OSM identifica el eje de OpenStreetMap empleado como base de la calle. La precisión de las entradas, las islas y los edificios requiere contraste con referencias.
 
-En los 31 circuitos hay 31 perfiles de altura, 14 entornos marcados como DTM, 24 perfiles de anchura y 3 circuitos con peraltes definidos. 15 usan el trazado de boxes de OSM y 2 tienen una polilínea de boxes que el modo urbano deja sin usar.
+En los 31 circuitos hay 31 perfiles de altura, 14 entornos marcados como DTM, 24 perfiles de anchura y 3 circuitos con peraltes definidos. 15 usan el trazado de boxes de OSM y 0 tienen una polilínea de boxes que el modo urbano deja sin usar.
 
 | Circuito | Vuelta (m) | Cotas | Desnivel (m) | Rejilla (m) | DTM | Ancho | Peraltes | Calle de boxes |
 |---|---:|---:|---:|---:|:---:|:---:|---:|---|
@@ -30,11 +31,11 @@ En los 31 circuitos hay 31 perfiles de altura, 14 entornos marcados como DTM, 24
 | shanghai | 5445 | 256 | 2.9 | 38 | — | sí | 0 | generada |
 | suzuka | 5803 | 256 | 40.3 | 54 | sí | sí | 0 | OSM |
 | sepang | 5538 | 256 | 27.6 | 37 | — | sí | 0 | OSM |
-| singapur | 4949 | 256 | 9.4 | 43 | — | sí | 0 | urbana* |
+| singapur | 4949 | 256 | 9.4 | 43 | — | sí | 0 | OSM |
 | bahrein | 5406 | 256 | 21.0 | 38 | — | sí | 0 | OSM |
 | lusail | 5425 | 256 | 5.5 | 44 | — | sí | 0 | generada |
 | yasmarina | 5285 | 256 | 4.6 | 49 | — | sí | 0 | generada |
-| monaco | 3330 | 256 | 41.4 | 33 | sí | sí | 0 | urbana* |
+| monaco | 3330 | 256 | 41.4 | 33 | sí | sí | 0 | generada |
 | barcelona | 4660 | 256 | 29.5 | 37 | sí | — | 0 | generada |
 | spielberg | 4316 | 256 | 63.4 | 39 | sí | sí | 0 | OSM |
 | silverstone | 5887 | 256 | 12.2 | 49 | — | sí | 0 | OSM |
@@ -44,7 +45,7 @@ En los 31 circuitos hay 31 perfiles de altura, 14 entornos marcados como DTM, 24
 | monza | 5790 | 256 | 11.9 | 59 | sí | sí | 0 | OSM |
 | madrid | 5488 | 256 | 24.6 | 51 | sí | sí | 1 | generada |
 | baku | 6012 | 256 | 30.6 | 56 | — | sí | 0 | generada |
-| miami | 5422 | 256 | 2.9 | 44 | sí | sí | 0 | OSM |
+| miami | 5422 | 256 | 2.9 | 44 | sí | sí | 0 | generada |
 | montreal | 4358 | 256 | 5.2 | 53 | sí | sí | 0 | OSM |
 | austin | 5508 | 256 | 30.0 | 51 | sí | sí | 0 | OSM |
 | mexico | 4297 | 256 | 7.4 | 43 | — | sí | 0 | OSM |
