@@ -287,6 +287,8 @@ type IncidentKind = "crash" | "failure" | "debris";
 const ERS_POWER = [-3.5, 0, 2.0, 4.5];
 const ERS_NET = [1.1, 0, -0.9, -2.4];
 export const SOC_MAX = 4;
+/** Lo que se recupera de la energía cinética de una frenada (el resto, frenos de fricción) y peso del levantar sin frenar. */
+const ERS_ETA = 0.4, ERS_LIFT = 0.25;
 const MO_POWER = 5.2; // % extra del modo adelantamiento (2026, escalado por velocidad) o del DRS (2011-2025)
 /**
  * Aerodinámica activa 2026 (Modo X / Modo Z): en seco todos abren alerones (Modo X) en las rectas rápidas, que ya es
@@ -462,6 +464,15 @@ export interface Car {
   stops: number;
   fuel: number;
   soc: number;
+  /**
+   * Cuentas de la batería (MJ, bloque 6 de PLAN-REALISMO-EN-PISTA.md): la carga con la que empezó a contarse
+   * (`ersSoc0`), lo recuperado que ha entrado (`ersRec`), lo entregado al motor eléctrico (`ersDep`) y lo recuperado que
+   * se ha perdido por ir con la batería llena (`ersLost`). Siempre: ersSoc0 + ersRec − ersDep = soc.
+   */
+  ersSoc0?: number;
+  ersRec?: number;
+  ersDep?: number;
+  ersLost?: number;
   /** Batería media reciente (la instantánea sube y baja en cada recta y cada frenada). */
   socAvg?: number;
   push: number;
@@ -943,12 +954,23 @@ export class Session {
     // Batería dentro de la vuelta: se recupera donde se frena o se levanta y se gasta donde se va a fondo
     // (menos al final de las rectas, donde el reglamento recorta la potencia eléctrica). El saldo de la
     // vuelta sigue siendo el del modo elegido (ERS_NET): solo cambia cuándo entra y cuándo sale la energía.
+    // Lo que se recupera en cada minisector sale de la frenada de verdad (bloque 6): la energía cinética que se pierde
+    // frenando, con el tope de 350 kW mientras dura la frenada, más algo al levantar sin frenar.
     {
-      const ms = this.track.ms, off = ms.map((m, i) => (1 - m.throttle) * this.tRef[i]);
+      const ms = this.track.ms, tr = this.track, nP = tr.vref.length;
+      const brake = ms.map(() => 0);
+      for (let i = 0; i < nP; i++) {
+        const v0 = tr.vref[i], v1 = tr.vref[(i + 1) % nP];
+        if (v1 >= v0) continue;
+        const ke = 0.5 * (MIN_MASS + 30) * (v0 * v0 - v1 * v1), cap = 350e3 * (tr.ds / Math.max(10, (v0 + v1) / 2));
+        brake[tr.msOfPoint[i]] += Math.min(ERS_ETA * ke, cap) / 1e6;
+      }
+      const lift = ms.map((m, i) => 0.35 * (1 - m.throttle) * this.tRef[i]);
+      const off = ms.map((_, i) => brake[i] + ERS_LIFT * lift[i]);
       const on = ms.map((m, i) => m.throttle * clamp((345 - m.vAvg) / 60, 0.3, 1) * this.tRef[i]);
       const sOff = off.reduce((a, b) => a + b, 0) || 1, sOn = on.reduce((a, b) => a + b, 0) || 1;
-      // lo que da de sí el circuito: 350 kW el 55 % del tiempo sin gas, con el tope de 8,5 MJ por vuelta
-      this.ersLap = clamp(0.35 * 0.55 * sOff, 2.5, 8.5);
+      // lo que da de sí el circuito: 350 kW el 55 % del tiempo sin gas, con el tope de 8,5 MJ por vuelta (lo de siempre)
+      this.ersLap = clamp(0.55 * lift.reduce((a, b) => a + b, 0), 2.5, 8.5);
       this.ersIn = off.map((x) => x / sOff);
       this.ersOut = on.map((x) => x / sOn);
       this.drsTime = Math.max(4, ms.reduce((a, m, i) => a + (m.drs ? this.tRef[i] : 0), 0));
@@ -2247,12 +2269,15 @@ export class Session {
     if (!underFlag) {
       // eficiencia de cosecha eléctrica en 2026: depende de la unidad de potencia y de la gestión energética (`energia`)
       const ersEff = this.era.ers >= 0.8 ? clamp(1 + (c.team.potencia - 0.3) * 0.035 - (this.teamEnergy(c.team) - 1) * 0.18, 0.88, 1.06) : 1;
-      const dE = this.ersLap * ersEff * this.ersIn[m.i] - (this.ersLap - ERS_NET[c.ers]) * this.ersOut[m.i]; // MJ en este minisector
+      // MJ por segundo en este minisector: lo recuperado (repartido por la vuelta según la energía de cada frenada) y
+      // lo entregado según el modo
+      const rec = (this.ersLap * ersEff * this.ersIn[m.i]) / (this.tRef[m.i] * trimK);
       // en 2026 el modo adelantamiento tira de la batería (~0,35 MJ por vuelta de uso en rectas X)
       const moDrain = this.era.ayuda === "mo" && c.drs && m.xZone && c.soc > 0.05 ? 0.35 / this.moTime : 0;
-      c.soc = clamp(c.soc + (dE / (this.tRef[m.i] * trimK) - moDrain) * dt, 0, SOC_MAX);
+      const dep = ((this.ersLap - ERS_NET[c.ers]) * this.ersOut[m.i]) / (this.tRef[m.i] * trimK) + moDrain;
+      this.ersStep(c, rec * dt, dep * dt);
       if (this.era.ayuda === "mo" && c.drs && c.soc <= 0.05) c.drs = false;
-    } else c.soc = clamp(c.soc + (1.5 / this.lapRefRace) * dt, 0, SOC_MAX);
+    } else this.ersStep(c, (1.5 / this.lapRefRace) * dt, 0);
     // media de la última vuelta más o menos: es la que mira la IA para elegir modo, no el pico del momento
     c.socAvg = (c.socAvg ?? c.soc) + ((c.soc - (c.socAvg ?? c.soc)) * dt) / (this.lapRefRace * 0.6);
     if (c.fuel <= 0) { c.fuel = 0; this.retire(c, "sin combustible", 0.2, "failure"); return; }
@@ -2305,6 +2330,51 @@ export class Session {
         }
       } else if (c.run?.phase === "in") this.enterLaneIn(c);
     }
+  }
+
+  /**
+   * Lo que da de sí la batería con un modo (bloque 6): MJ netos por vuelta (+ carga, − gasta, contando el modo
+   * adelantamiento si lo lleva) y vueltas hasta vaciarla (Infinity si no se vacía). Sin azar: es la cuenta del ingeniero.
+   */
+  ersOutlook(c: Car, mode = c.ers): { net: number; laps: number } {
+    const eff = this.era.ers >= 0.8 ? clamp(1 + (c.team.potencia - 0.3) * 0.035 - (this.teamEnergy(c.team) - 1) * 0.18, 0.88, 1.06) : 1;
+    const mo = this.era.ayuda === "mo" && c.drsEligible ? 0.35 : 0;
+    const net = this.ersLap * eff - (this.ersLap - ERS_NET[mode]) - mo;
+    return { net, laps: net < 0 ? c.soc / -net : Infinity };
+  }
+
+  /**
+   * Tu orden de batería (Ataque o Adelantar): el ingeniero dice cuánto dura y qué se pierde después. La llama la
+   * interfaz al cambiar el modo; no cambia nada de la carrera.
+   */
+  ersOrder(c: Car) {
+    if (!isRaceKind(this.kind) || c.ers < 2) return;
+    const o = this.ersOutlook(c), left = this.laps - this.lapsDone(c);
+    const name = ERS_NAMES[c.ers];
+    if (o.laps === Infinity || o.laps > left) {
+      this.log({ kind: "radio", carId: c.id, text: `📻 Ingeniero: ${c.d.abrev}, ${name}: ${(-o.net).toFixed(1)} MJ por vuelta, la batería (${c.soc.toFixed(1)} MJ) llega al final.`, code: "estratega" });
+      return;
+    }
+    const lap = this.lapsDone(c) + 1 + Math.floor(o.laps);
+    const chased = c.chased ?? 99, behind = this.cars.find((x) => x.aheadId === c.id && x.loc === "track");
+    const risk = chased < 1.2 && behind ? ` y ${behind.d.abrev}, a ${chased.toFixed(1)} s, nos pasará en la recta sin que podamos defendernos` : "";
+    this.log({ kind: "radio", carId: c.id, text: `📻 Ingeniero: ${c.d.abrev}, ${name} gasta ${(-o.net).toFixed(1)} MJ por vuelta: con ${c.soc.toFixed(1)} MJ nos quedamos sin batería en ${o.laps < 1 ? "esta vuelta" : `${o.laps.toFixed(1)} vueltas (hacia la ${lap})`}. Después iremos un rato en Recargar, sin potencia eléctrica en las rectas${risk}.`, important: true, code: "estratega" });
+  }
+
+  /**
+   * Mueve la batería con lo recuperado (`rec`, MJ) y lo entregado (`dep`, MJ) en este paso y lleva las cuentas: con la
+   * batería llena, lo recuperado de más se pierde; vacía, no se entrega lo que no hay. Es el único sitio que cambia la
+   * carga en carrera (ver `Car.ersRec`).
+   */
+  private ersStep(c: Car, rec: number, dep: number) {
+    if (c.ersSoc0 === undefined) { c.ersSoc0 = c.soc; c.ersRec = 0; c.ersDep = 0; c.ersLost = 0; }
+    let n = c.soc + rec - dep, lost = 0, short = 0;
+    if (n > SOC_MAX) { lost = n - SOC_MAX; n = SOC_MAX; }
+    if (n < 0) { short = -n; n = 0; }
+    c.ersRec! += rec - lost;
+    c.ersLost! += lost;
+    c.ersDep! += dep - short;
+    c.soc = n;
   }
 
   msIndexAt(s: number) {

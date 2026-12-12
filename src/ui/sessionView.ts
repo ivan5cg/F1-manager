@@ -2446,7 +2446,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
         const k = sg.dataset.k;
         if (k === "push") ritmoOrden(c, () => (c.push = Number(b.dataset.v)));
         if (k === "engine") ritmoOrden(c, () => (c.engine = Number(b.dataset.v)));
-        if (k === "ers") { if (b.dataset.v === "auto") c.autoErs = true; else { c.autoErs = false; c.ers = Number(b.dataset.v); } }
+        if (k === "ers") { if (b.dataset.v === "auto") c.autoErs = true; else { const was = c.ers; c.autoErs = false; c.ers = Number(b.dataset.v); if (c.ers !== was) sess.ersOrder(c); } }
         if (k === "fight") {
           const was = c.fight ?? "auto";
           c.fight = b.dataset.v === "auto" ? "auto" : b.dataset.v === "0" ? "defend" : "yield";

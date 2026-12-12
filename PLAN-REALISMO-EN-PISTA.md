@@ -13,7 +13,8 @@ Lo que queda por hacer se lleva en `PENDIENTES.md`. Aquí van el diseño de cada
 | 3 · Duelo en tres zonas | ✅ Hecho (11-12-2026): modelo y banco de dos coches |
 | 4 · Extensión al calendario | ✅ Hecho (12-12-2026): duelo encendido y 31 circuitos recalibrados |
 | 5 · Boxes y dobles paradas | ✅ Hecho (12-12-2026) |
-| 6 a 9 · Decisiones desde el muro | Pendientes, independientes entre sí |
+| 6 · Energía en ataque y defensa | ✅ Hecho (12-12-2026) |
+| 7 a 9 · Decisiones desde el muro | Pendientes, independientes entre sí |
 
 Referencias de medida: Silverstone 42 (fin de semana normal), Miami 42 (sprint) y Mónaco 45 (en seco, con clasificación simulada). Junto a cada medición, anotar formato, opciones y semilla.
 
@@ -160,6 +161,24 @@ Cómo hacerlo: medir primero una parada actual (`enterPit()` → `pitStep()`) co
 Relacionar la recuperación con la frenada efectiva y el despliegue con la potencia entregada (MW × s = MJ). Repetir dos vueltas de Monza con distinto uso de la batería en la primera recta y comparar MJ, velocidad al frenar, punto de solape y velocidad al final de la recta siguiente. El ingeniero debe poder explicar qué oportunidad posterior se pierde con una orden de atacar.
 
 Cómo hacerlo: revisar juntos `msTime()`, el reparto de energía del constructor de `Session`, la actualización de `soc` en `moveCar()` y `aiErs()`, para que cada ganancia eléctrica se aplique una sola vez. Comprobar el balance (carga inicial + recuperado − entregado = carga final) con la batería casi vacía, casi llena y detrás del SC, y que se conserva al guardar.
+
+**Hecho (12-12-2026).**
+
+- **Revisión**: no hay ganancias eléctricas aplicadas dos veces. `msTime()` suma la potencia del modo (`ERS_POWER`) y la del modo adelantamiento (`MO_POWER`); `moveCar()` solo mueve la carga; `aiErs()` solo elige el modo. Pero la carga se tocaba en dos sitios (en verde y con bandera) con un `clamp` que tiraba lo que no cabía sin contarlo, y nada comprobaba el balance.
+- **Cuentas de la batería** (`ersStep()`, el único sitio que cambia la carga en carrera): `ersSoc0`, `ersRec`, `ersDep` y `ersLost` en cada coche, con ersSoc0 + ersRec − ersDep = soc. Con la batería llena, lo recuperado de más se pierde y se anota en `ersLost`; vacía, no se entrega lo que no hay. Van en la instantánea. Una partida antigua empieza a contar al cargarla.
+- **Recuperación según la frenada**: lo que se recupera en cada minisector sale de la energía cinética que se pierde frenando en `vref`: el 40 % de ½·m·(v₀² − v₁²), con el tope de 350 kW mientras dura la frenada, más un 25 % del tiempo sin gas, para lo que se recupera levantando. Antes era proporcional al tiempo sin gas. El total por vuelta es el mismo; cambia dónde entra. Se probó también a recuperar más al frenar desde más velocidad, (v/vref)², pero la velocidad de cada coche va de media un 18 % por debajo de `vref` y recuperaba un tercio menos: descartado.
+- **El ingeniero** (`ersOutlook()`, `ersOrder()`): al poner Ataque o Adelantar, dice cuántos MJ se gastan por vuelta, en cuántas vueltas se vacía la batería y que después se va en Recargar, sin potencia eléctrica en las rectas. Si hay alguien a menos de 1,2 s detrás, avisa de que nos pasará en la recta. Si la batería llega al final, lo dice.
+- **Banco** (`scripts/energia.ts`, Monza 42; ALB sale 0,45 s detrás de SAI desde Parabólica, los dos con la batería al 60 %):
+
+| ALB en la primera recta | A la frenada de la variante | Batería | En Roggia | En la variante, una vuelta después |
+|---|---|---:|---:|---:|
+| Equilibrado | 13,85 s | 1,76 MJ | 2,70 MJ | 2,15 MJ |
+| Ataque | 13,75 s | 1,65 MJ | 2,61 MJ | 2,07 MJ |
+| Adelantar | 13,75 s | 1,46 MJ | 2,42 MJ | 1,88 MJ |
+
+  Adelantar gasta 0,30 MJ más que Equilibrado en la recta y gana lo mismo que Ataque (0,1 s, el paso de la simulación). Esa energía sigue faltando una vuelta después (0,27 MJ). Es la oportunidad que se pierde. La velocidad al frenar casi no cambia (287 km/h en los tres casos): la potencia cambia el tiempo de cada minisector, no la velocidad punta. Por eso, con 0,45 s de hueco, el morro no llega al eje trasero de SAI en ninguna recta. Las cuentas cuadran en los dos coches (descuadre de 1e-13).
+- **Pruebas** (`tests/energia.test.ts`): batería casi vacía y casi llena, detrás del coche de seguridad, una carrera entera, guardar y cargar (la carga y las cuentas se conservan y la carrera sigue igual) y la explicación del ingeniero.
+- **Recalibración**: el nuevo reparto de lo recuperado cambia la batería en los puntos de ataque, y con ella los adelantamientos. Medido con las 12 semillas del bloque 4, Mónaco sube un 37 % (de 15,4 a 21,1) y Madrid baja un 24 %; el resto se mueve un ±15 %. Se recalibraron los cinco que pasaban del 10 % sobre su objetivo: Mónaco 0,83 → 0,91 (17,3/15,8), Madrid 3,02 → 2,82 (23,0/23,6), Jeddah 1,60 → 1,78 (39,4/39,3), Bakú 1,73 → 1,93 (58,9/58,0) y Fuji 1,87 → 1,52 (49,9/47,5). Austin (−23 %), Spielberg (−21 %) y Portimão (−14 %) siguen cortos, con el umbral ya al mínimo (ver el bloque 4). Referencias nuevas en los bancos (`rapida.ts 1-2`).
 
 ### 7. Asfalto entre sesiones
 

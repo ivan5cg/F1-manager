@@ -516,6 +516,11 @@ Antes la dificultad del circuito recortaba la probabilidad por arriba: con dos s
 - **Paradas.** Sigue su plan, pero mira la carrera: no para si va a salir en mitad de un grupo o detrás de su compañero y las gomas aguantan; si lleva vueltas atascado y la parada está cerca, intenta el **undercut**; si se lo hacen a él, lo **cubre** mientras aún pueda salir por delante y, si ya es tarde, **alarga** para tener gomas mejores al final; con las gomas hundidas hace la cuenta de parar ya. Con **coche de seguridad** compara de verdad parar ahora (la parada cuesta la mitad) con seguir, contando los puestos que perdería y la cola en su box.
 - **Lluvia.** Proyecta el agua de los próximos minutos (la que hay, la prevista, el drenaje y lo que secan los coches) y compara cada tipo de neumático: lo que se pierde por vuelta, la parada (y la de vuelta) y el riesgo de ir con el equivocado. Aguanta un chaparrón flojo con slicks y no pone intermedios hasta que van a ser más rápidos en un par de vueltas.
 - **Ritmo, motor y batería.** Gasta lo que las gomas y el combustible permiten para llegar a la parada prevista, y aprieta cuando vale puestos: atacando, defendiéndose, en la vuelta de entrada y las de después de parar y al final. Si lleva varias vueltas pegado a uno al que no pasa, se descuelga un par de vueltas para enfriar las gomas. El motor a tope, solo en plena pelea; la batería también se usa para defenderse.
+- **Batería** (`ersStep()`, bloque 6 del plan de realismo). Se recupera en las frenadas, según la energía cinética que
+  se pierde en cada una (con el tope de 350 kW), y algo al levantar; se gasta en las rectas según el modo: Recargar,
+  Equilibrado (lo recuperado, lo gastado), Ataque o Adelantar, y el modo adelantamiento tira aparte. Cada coche lleva
+  las cuentas (recuperado, entregado y lo que se pierde con la batería llena), que siempre cuadran con la carga. Si
+  pones Ataque o Adelantar, el ingeniero te dice cuánto dura la batería y qué te deja sin potencia después.
 - **Órdenes de equipo.** Si el compañero viene pegado y es claramente más rápido, le abren paso (en tu equipo lo decides tú).
 - **Clasificación.** Se ahorra la última salida solo con margen de tiempo sobre el primer eliminado; guarda un juego nuevo por cada parte que queda (dos para la última) y hace la primera salida con uno usado si le basta; en mojado sale enseguida y encadena vueltas, y con la pista secándose rueda hasta la bandera; si estropea la vuelta y hay reloj, se queda fuera y lo intenta otra vez.
 - **Y se equivoca.** Cada muro lee el agua y el desgaste con su error y los flojos ven las jugadas una vuelta tarde; los pilotos fallan más bajo presión, atacando al límite y en la primera vuelta.
@@ -747,6 +752,9 @@ npm run test:rapido  # solo los rápidos (unidad y neumáticos, ~1 s)
   por coche (las paradas y los cambios con bandera roja, que no son parada: con dos rojas, en Las Vegas casi nadie
   para); como mucho 12 doblados; al menos 12 coches en meta. Con el umbral viejo de Mónaco (2,2) el test falla: 5
   adelantamientos por carrera.
+- `tests/energia.test.ts`: las cuentas de la batería (carga inicial + recuperado − entregado = carga final) con la
+  batería casi vacía y casi llena, detrás del coche de seguridad, en una carrera entera y al guardar y cargar, y la
+  explicación del ingeniero al ordenar atacar.
 - `tests/boxes.test.ts`: la parada por fases (parado durante el servicio), dobles paradas con los compañeros a 1, 3 y
   6 s, con servicio normal y con una rueda atascada (el segundo solo espera si el cajón sigue ocupado, y el muro lo
   prevé igual), y una parada empezada en una partida antigua, que termina con sus tiempos.
@@ -792,6 +800,7 @@ npx tsx scripts/vida.ts                              # vueltas hasta el precipic
 npx tsx scripts/muro.ts --carreras=8                 # aciertos de las previsiones del muro de boxes
 npx tsx scripts/adelantamientos.ts monaco 45         # de dónde sale cada adelantamiento de una carrera (--sin-duelo: modelo de antes)
 npx tsx scripts/duelo.ts                             # duelo en tres zonas: dos coches, aproximación fija (bloque 3 del plan de realismo)
+npx tsx scripts/energia.ts                           # Monza: qué cuesta gastar la batería en la primera recta (bloque 6)
 ```
 
 `realismo.ts` corre clasificación y carrera en todos los circuitos (o los que se le digan) y compara cada cifra con un
