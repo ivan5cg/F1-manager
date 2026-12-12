@@ -466,27 +466,44 @@ según el compuesto y el asfalto: el blando sale casi en su ventana y el duro, l
 dos filas (la pole, del lado del interior de la primera curva) y cada uno sale por su lado, así que a la primera frenada
 se llega de dos en dos o de tres en tres. En la primera vuelta se pasa en casi cualquier curva, pero la diferencia de agarre cuenta la mitad (van en grupo).
 
-**Adelantamientos.** En cada frenada se compara la **ventaja del que ataca, en segundos por vuelta**, con un umbral:
+**Adelantamientos: las ganas.** Antes de cada frenada (40 m antes), el que va pegado (a menos de 0,55 s) decide si
+quiere atacar. Compara la **ventaja que cree tener, en segundos por vuelta**, con un umbral:
 - **agarre en aire limpio** (neumáticos y su estado, coche, piloto, modo de ritmo, daños): es lo que da tracción y frenada;
 - **lo que gana en la recta anterior**: rebufo, modo adelantamiento (que el de delante también lleva si va en tren), batería, motor, resistencia y peso;
 - **ataque** de uno contra **defensa** del otro.
 
-Con la ventaja igual al umbral se pasa una de cada dos veces, y sube o baja deprisa a partir de ahí: con coches iguales casi no se pasa (un 5 % por vuelta), con 1 s por vuelta de ventaja cuesta dos o tres vueltas, con 1,5 s se pasa casi a la primera y un coche con las gomas muertas pierde el puesto en cualquier curva. El umbral es el de la mejor frenada del circuito (`adelantamientos.umbral`); las zonas peores piden más. Hay que llegar pegado (menos de 0,55 s). Un intento fallido hace perder tiempo a los dos, y a veces el que ataca se pasa de frenada y se hace un plano; quien acaba de perder el puesto tarda unos segundos en poder devolverlo. Con un coche pegado detrás se cometen más errores (los pilotos regulares, casi ninguno más).
+Con la ventaja igual al umbral, una de cada dos veces quiere. El umbral es el de la mejor frenada del circuito
+(`adelantamientos.umbral`); las zonas peores piden más. Quien acaba de perder el puesto tarda unos segundos en poder
+devolverlo. Con un coche pegado detrás se cometen más errores (los pilotos regulares, casi ninguno más).
+
+**El duelo en tres zonas** (`Session.duelo`, ver `PLAN-REALISMO-EN-PISTA.md`, bloques 3 y 4). Querer no basta:
+- **Antes de frenar**, el piloto calcula si llegará a la curva con el morro a la altura de la trasera del otro: cuenta
+  el hueco, lo que se acerca, los metros que gana frenando más tarde (más cuanta más ventaja), lo que va a perder el
+  otro si se ha pasado de frenada y lo que pierde si tapa el interior. Si no llega, **espera** a la siguiente; por fuera
+  de una curva lenta hace falta llegar mucho más metido. Si el de delante bloquea, puede reaccionar al empezar a frenar.
+- **En la frenada**, el que ataca frena más tarde; el que tapa el interior, antes.
+- **En la curva**, cada uno va por su radio: por dentro, menos camino pero más lento y con peor salida; por fuera, más
+  camino. Mientras van uno al lado del otro no se empujan.
+- **A la salida**, cada uno recupera su velocidad mínima. Si siguen rueda con rueda y la curva siguiente está cerca, el
+  duelo sigue allí, cada uno por su lado. El pase cuenta si al acabar va delante el que atacaba.
+
+Las curvas (frenada, vértice, salida, radio y lado de dentro) salen del perfil de velocidad (`Track.curvas`). En
+Mónaco casi nunca se llega metido a Santa Devota; en Monza, saliendo bien de Parabólica, la frenada tardía basta.
+`scripts/duelo.ts` lo mide con dos coches solos y `scripts/adelantamientos.ts`, en una carrera entera.
 
 **Cómo se ve: una maniobra en la pista.** Cada intento es una maniobra con los dos coches en su sitio a lo ancho
 (`Car.maneuver`, ver `docs/PLAN-LATERAL.md`):
-- el que ataca se tira por el **interior** de la curva siguiente y el de delante se aparta un poco hacia el otro lado;
+- el que ataca se tira por el **interior** de la curva y el de delante se aparta un poco hacia el otro lado;
 - si el de delante **cierra la puerta** (Defender, o la IA en las últimas vueltas) le tapa el interior y el ataque va
   **por fuera**; también se va por fuera si el de delante ya iba por dentro;
-- van **en paralelo** un rato (el que pierde el puesto se queda atrás poco a poco, no de golpe) y el mensaje dice si
-  ha sido por dentro o por fuera;
-- un **intento fallido** se ve: se mete, no le da y vuelve detrás.
+- van **en paralelo** mientras dura el duelo y el mensaje dice si ha sido por dentro o por fuera.
 
-La probabilidad de que salga es la misma de arriba (la maniobra decide cómo y por dónde, no cuántas veces). En
-`realismo.ts` salen el % de adelantamientos por fuera, los segundos en paralelo por adelantamiento y los segundos con
-dos coches metidos uno en otro (que debería ser casi nunca).
+En `realismo.ts` salen el % de adelantamientos por fuera, los segundos en paralelo por adelantamiento y los segundos
+con dos coches metidos uno en otro (que debería ser casi nunca). Con `--sin-duelo`, `carrera.ts` y
+`adelantamientos.ts` corren el modelo de antes, en el que el pase salía de una tirada al entrar en cada minisector y de
+una demora impuesta al defensor.
 
-Antes la dificultad del circuito recortaba la probabilidad por arriba: con dos segundos de ventaja se seguía sin pasar, se formaban trenes y lo que funcionaba siempre era alargar la tanda. Ahora unas gomas mucho más nuevas valen puestos en pista, y el undercut y el overcut dependen del circuito y del tráfico. `npx tsx scripts/carrera.ts <circuito> [carreras]` mide la curva (probabilidad de pasar según la ventaja), los trenes y el total; `npx tsx scripts/calibra.ts` ajusta el umbral de cada circuito al doble de su media real de adelantamientos, que es de coches anteriores a 2026 (con el modo adelantamiento y la batería de ahora se pasa bastante más).
+Antes la dificultad del circuito recortaba la probabilidad por arriba: con dos segundos de ventaja se seguía sin pasar, se formaban trenes y lo que funcionaba siempre era alargar la tanda. Ahora unas gomas mucho más nuevas valen puestos en pista, y el undercut y el overcut dependen del circuito y del tráfico. `npx tsx scripts/carrera.ts <circuito> [carreras]` mide la curva (probabilidad de pasar según la ventaja), los trenes y el total; `npx tsx scripts/calibra.ts` ajusta el umbral de cada circuito al doble de su media real de adelantamientos, que es de coches anteriores a 2026 (con el modo adelantamiento y la batería de ahora se pasa bastante más), o, con `--objetivos`, a lo que daba el modelo anterior (así se recalibró al encender el duelo).
 
 **La IA de los equipos** (`src/sim/strategy.ts`).
 - **Paradas.** Sigue su plan, pero mira la carrera: no para si va a salir en mitad de un grupo o detrás de su compañero y las gomas aguantan; si lleva vueltas atascado y la parada está cerca, intenta el **undercut**; si se lo hacen a él, lo **cubre** mientras aún pueda salir por delante y, si ya es tarde, **alarga** para tener gomas mejores al final; con las gomas hundidas hace la cuenta de parar ya. Con **coche de seguridad** compara de verdad parar ahora (la parada cuesta la mitad) con seguir, contando los puestos que perdería y la cola en su box.
@@ -763,7 +780,7 @@ npx tsx scripts/pista.ts spa                         # análisis del circuito
 npx tsx scripts/tandas.ts barcelona --carreras=4      # tandas por compuesto, paradas y estrategias más usadas
 npx tsx scripts/vida.ts                              # vueltas hasta el precipicio de cada compuesto en cada circuito
 npx tsx scripts/muro.ts --carreras=8                 # aciertos de las previsiones del muro de boxes
-npx tsx scripts/adelantamientos.ts monaco 45         # de dónde sale cada adelantamiento de una carrera (--duelo: con el duelo)
+npx tsx scripts/adelantamientos.ts monaco 45         # de dónde sale cada adelantamiento de una carrera (--sin-duelo: modelo de antes)
 npx tsx scripts/duelo.ts                             # duelo en tres zonas: dos coches, aproximación fija (bloque 3 del plan de realismo)
 ```
 

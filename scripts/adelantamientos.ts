@@ -1,7 +1,8 @@
 // Reconstrucción de los adelantamientos de una carrera (bloque 2 de PLAN-REALISMO-EN-PISTA.md).
-//   npx tsx scripts/adelantamientos.ts [circuito] [semilla] [--parrilla] [--clima] [--duelo] [--pareja=NOR-PIA] [--json=archivo]
+//   npx tsx scripts/adelantamientos.ts [circuito] [semilla] [--parrilla] [--clima] [--sin-duelo] [--pareja=NOR-PIA] [--json=archivo]
 // Por defecto, Mónaco 45 en seco y con la clasificación simulada (--parrilla: parrilla por ritmo, más rápida).
-// --duelo: con el duelo en tres zonas (bloque 3), que decide antes de cada frenada y resuelve el pase en pista.
+// --sin-duelo: con el modelo de antes del duelo en tres zonas (el duelo decide antes de cada frenada y resuelve el pase
+// en pista; el de antes, al entrar en cada minisector y con una demora del defensor).
 // Corre la carrera dos veces, sin sonda y con ella, y comprueba que el resultado es el mismo. Después cuenta:
 // - cada pase que da por hecho el contador (`passCount`) y de dónde viene: maniobra (dentro/fuera), el de delante
 //   que cede, orden de equipo o coche lento (con la causa);
@@ -20,7 +21,7 @@ const seed = Number(pos[1] ?? 45);
 const quali = !args.includes("--parrilla");
 const dry = !args.includes("--clima");
 const pareja = opt("pareja")?.toUpperCase().split("-");
-const duelo = args.includes("--duelo");
+const duelo = !args.includes("--sin-duelo");
 const CAR_LEN = 5.6; // como en session.ts: el solape se mide del morro del que ataca a la trasera del otro
 
 // ---------------------------------------------------------------- geometría de las curvas

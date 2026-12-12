@@ -474,7 +474,8 @@ export interface Car {
    * Bandera roja en carrera: dónde entra al pit-lane (`entry`, s absoluta), su sitio en la fila del fast lane (`at`) y
    * si ya ha llegado y está parado (`held`). Se borra al salir del pit-lane detrás del coche de seguridad.
    */
-  redQ?: { entry: number; at: number; held: boolean };
+  /** Bandera roja: entrada al pit-lane, su sitio en la fila y si ya está; `extra`, que tiene que dar una vuelta para llegar. */
+  redQ?: { entry: number; at: number; held: boolean; extra?: boolean };
   /** Casilla de la parrilla (s absoluta) a la que va detrás del coche de seguridad para la salida parada. */
   gridAt?: number;
   /** Doblado con la bandera roja: al reanudarse sale el primero del pit-lane y da la vuelta para ponerse a la cola. */
@@ -798,10 +799,10 @@ export class Session {
   sonda?: (e: SondaEvento) => void;
   /**
    * Duelo en tres zonas (bloque 3 de PLAN-REALISMO-EN-PISTA.md): la decisión se toma antes de cada frenada y el pase
-   * sale de la frenada, el radio y la salida de cada uno, no de una demora del defensor. Por ahora solo en los bancos
-   * (`scripts/duelo.ts`, `scripts/adelantamientos.ts --duelo`): sin él, todo como antes. Lo activará el bloque 4.
+   * sale de la frenada, el radio y la salida de cada uno, no de una demora del defensor. Encendido desde el bloque 4;
+   * apagado, el modelo de antes (`--sin-duelo` en los bancos).
    */
-  duelo = false;
+  duelo = true;
   passCount = 0; // adelantamientos completados en pista (sin contar doblados ni los de boxes)
   passLap1 = 0; // de ellos, los de la primera vuelta
   /** Recuento de lo que ha pasado (solo para medir: scripts/realismo.ts). No cambia nada de la sesión. */
@@ -1665,10 +1666,12 @@ export class Session {
         c.loc = "track";
         c.redQ = { entry, at: Math.max(c.s, entry + laneDist - RED_Q_HEAD - i * gap), held: false };
       } else {
-        // la próxima entrada al pit-lane (si ya ha pasado la de esta vuelta, la de la siguiente)
+        // la próxima entrada al pit-lane (si ya ha pasado la de esta vuelta, la de la siguiente: esa vuelta no cuenta,
+        // ver `redDrive()`)
         let entry = Math.floor(c.s / L) * L + tr.pit.entry;
-        if (entry < c.s) entry += L;
-        c.redQ = { entry, at: entry + laneDist - RED_Q_HEAD - i * gap, held: false };
+        const extra = entry < c.s;
+        if (extra) entry += L;
+        c.redQ = { entry, at: entry + laneDist - RED_Q_HEAD - i * gap, held: false, extra };
       }
       c.pitRequest = null;
       c.slowPuncture = false;
@@ -1687,6 +1690,13 @@ export class Session {
     for (const c of this.cars) {
       const q = c.redQ;
       if (c.loc !== "track" || !q || q.held) continue;
+      // el que ya había pasado la entrada da una vuelta lenta para llegar: no cuenta (si no, llegaba a la fila con una
+      // vuelta más que los que entraron a la vez, y podía doblar al que estaba parado en su box)
+      if (q.extra && c.s >= q.entry) {
+        q.extra = false;
+        c.s -= this.L; c.msK -= this.N; q.entry -= this.L; q.at -= this.L;
+        c.lapTimes.pop();
+      }
       const pos = ((c.s % this.L) + this.L) % this.L;
       const pi = Math.min(tr.vref.length - 1, Math.floor(pos / tr.ds));
       let v = c.s >= q.entry ? tr.pit.limit : Math.min(tr.vref[pi] * RED_PACE, RED_VMAX, Math.sqrt(tr.pit.limit ** 2 + 2 * 6 * (q.entry - c.s)));
@@ -3722,6 +3732,8 @@ export class Session {
 
   private enterPit(c: Car, entryS: number) {
     c.pitHold = undefined;
+    // un duelo no sigue en el pit-lane (si defendía, lo cierra el que ataca en `duelStep()`)
+    if (c.maneuver?.duel) { this.sondear("fin", c, this.carById(c.maneuver.a), { pase: false, duelo: true, motivo: "boxes" }); this.carById(c.maneuver.a).duelDe = undefined; c.maneuver = undefined; }
     const tr = this.track;
     const lapBase = Math.floor(entryS / this.L) * this.L;
     const entryAbs = lapBase + tr.pit.entry;
