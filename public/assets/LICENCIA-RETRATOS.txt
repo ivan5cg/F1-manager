@@ -1,7 +1,7 @@
 paddock/max.webp, paddock/alonso.webp, paddock/hamilton.webp y paddock/rostros/*.webp
 Texturas generadas con OpenAI para Muro de Boxes a partir de las fotografías
 de referencia aportadas por el usuario. Incluyen los retratos de los 22 pilotos
-de 2026 y los 11 jefes de equipo, con sus versiones de distancia.
+de 2026, los 11 jefes de equipo y los seis periodistas, con sus versiones de distancia.
 Las fotografías originales se conservan fuera del repositorio. Las texturas
 no acreditan una licencia de terceros sobre las fotos ni autorización comercial
 sobre la imagen de las personas retratadas.

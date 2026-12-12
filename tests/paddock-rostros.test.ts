@@ -7,6 +7,7 @@ import { setImmediate } from "node:timers/promises";
 // @ts-expect-error Three.js se instala sin declaraciones de tipos.
 import * as T from "three";
 import parrilla from "../data/equipos-2026.json";
+import { VOCES_PERIODISTAS } from "../src/paddock/dialogosPeriodistas";
 import { jefesDeParrilla } from "../src/paddock/jefes";
 import { animarRetrato } from "../src/paddock/primerosPlanos3d";
 import {
@@ -17,6 +18,7 @@ import {
 const reparto = {
   piloto: parrilla.equipos.flatMap(equipo => equipo.pilotos.map(piloto => piloto.nombre)),
   jefe: [...jefesDeParrilla(parrilla.equipos).values()].map(jefe => jefe.nombre),
+  periodista: Object.keys(VOCES_PERIODISTAS),
 };
 const sha256 = (bytes: NodeJS.ArrayBufferView) => createHash("sha256").update(bytes).digest("hex");
 
@@ -45,9 +47,10 @@ function dimensionesWebP(datos: Buffer, ruta: string): [number, number] {
   assert.fail(`${ruta}: falta el bloque de imagen`);
 }
 
-test("los 33 personajes del paddock resuelven un modelo y dos WebP propios", () => {
+test("los 39 personajes del paddock resuelven un modelo y dos WebP propios", () => {
   assert.equal(reparto.piloto.length, 22);
   assert.equal(reparto.jefe.length, 11);
+  assert.equal(reparto.periodista.length, 6);
   const nombres = new Set<string>();
   const ids = new Set<string>();
   const texturas = new Set<string>();
@@ -70,13 +73,13 @@ test("los 33 personajes del paddock resuelven un modelo y dos WebP propios", () 
       }
     }
   }
-  assert.equal(ids.size, 33);
-  assert.equal(texturas.size, 66);
+  assert.equal(ids.size, 39);
+  assert.equal(texturas.size, 78);
   assert.equal(modeloRostro("piloto", "Nombre sin retrato"), undefined);
   assert.equal(modeloRostro("periodista", reparto.piloto[0]), undefined);
 });
 
-test("las 66 mallas tienen anatomía y UV propias, dos expresiones y una llamada por cabeza", () => {
+test("las 78 mallas tienen anatomía y UV propias, dos expresiones y una llamada por cabeza", () => {
   const posiciones = new Set<string>();
   const proyecciones = new Set<string>();
   for (const [rol, titulares] of Object.entries(reparto)) {

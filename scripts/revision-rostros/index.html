@@ -1,0 +1,21 @@
+﻿<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Revisión de rostros del paddock</title>
+  <style>
+    * { box-sizing: border-box }
+    body { margin: 0; background: #19212c; color: #eef1f7; font: 15px system-ui, sans-serif }
+    main { display: grid; width: max-content; min-width: 100%; gap: 18px; padding: 18px }
+    canvas { display: block }
+    #estado { margin: 0; font-size: 15px }
+    #estado:empty { display: none }
+    .contexto { position: relative; width: 1200px; height: 675px }
+  </style>
+</head>
+<body>
+  <main><p id="estado" role="status">Cargando modelos…</p></main>
+  <script type="module" src="./revision.ts"></script>
+</body>
+</html>
