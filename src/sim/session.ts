@@ -449,6 +449,13 @@ export interface Entrant {
 
 export type Loc = "garage" | "lane_out" | "track" | "lane_in" | "pit" | "out" | "fin";
 export type RunPhase = "out" | "push" | "cool" | "in" | "long";
+/** Las preguntas de los libres (bloque 9 de PLAN-REALISMO-EN-PISTA.md). */
+export type Pregunta = "medio" | "duro" | "trafico";
+/** Una vuelta lanzada de libres: tiempo y lo que la puede estropear para medir el neumático. */
+export interface LapInfo { t: number; traffic: boolean; error: boolean; wet: boolean; fuel: number; rubber: number; tBulk: number }
+/** La respuesta de una tanda (bloque 9): con datos (`ok`) o sin ellos, y por qué. */
+export interface Respuesta { carId: number; kind: SessionKind; pregunta?: Pregunta; c: Compound; ok: boolean; text: string; n: number; valid: number; life?: number; lo?: number; hi?: number; deg?: number }
+
 export interface Run {
   kind: "inst" | "qsim" | "long" | "quali" | "test"; // test: prueba de piezas (vueltas a ritmo constante, sin datos de neumáticos)
   setId: string;
@@ -590,7 +597,11 @@ export interface Car {
   letPass?: number;
   advice?: { lap: number; setId: string };
   // libres / clasificación
-  run?: Run & { phase: RunPhase; done: number; startT: number; lapsData: number[] };
+  run?: Run & { phase: RunPhase; done: number; startT: number; lapsData: number[]; lapsInfo?: LapInfo[] };
+  /** Lo que el jugador quiere saber de los libres de este piloto (bloque 9): el equipo monta el programa para ello. */
+  pregunta?: Pregunta;
+  /** Segundos de esta vuelta pegado a otro (libres: con más de un cuarto de vuelta, no sirve para medir el neumático). */
+  lapTraffic?: number;
   queue: Run[];
   eliminated: boolean;
   elimPart?: number;
@@ -838,6 +849,8 @@ export class Session {
    * apagado, el modelo de antes (`--sin-duelo` en los bancos).
    */
   duelo = true;
+  /** Lo que han respondido las tandas de libres (bloque 9): con datos o sin ellos, y por qué. */
+  answers: Respuesta[] = [];
   passCount = 0; // adelantamientos completados en pista (sin contar doblados ni los de boxes)
   passLap1 = 0; // de ellos, los de la primera vuelta
   /** Recuento de lo que ha pasado (solo para medir: scripts/realismo.ts). No cambia nada de la sesión. */
@@ -2346,6 +2359,8 @@ export class Session {
     c.v = v;
     const oldS = c.s;
     c.s += move;
+    // libres: pegado a otro, la vuelta no sirve para medir el neumático (bloque 9)
+    if (c.run && c.aheadId >= 0 && c.followGap < 1.0) c.lapTraffic = (c.lapTraffic ?? 0) + dt;
 
     // en carrera, con el depósito medio vacío los neumáticos trabajan menos (hasta un ~6 % menos de energía al
     // final). Con el depósito lleno no se penaliza: las estrategias de la IA están calculadas sin este efecto y,
@@ -2825,6 +2840,8 @@ export class Session {
       const lt = c.cross[k] - c.lapStart;
       c.lapTimes.push(lt);
       run.lapsData.push(lt);
+      // lo que hace falta para medir el neumático con esta vuelta (bloque 9)
+      (run.lapsInfo ??= []).push({ t: lt, traffic: (c.lapTraffic ?? 0) > 0.25 * this.lapRefRace, error: !c.lapValid || (!!c.fx && c.fx.t > c.lapStart), wet: this.avgWater() > 0.15, fuel: c.fuel, rubber: this.rubber, tBulk: c.tyres!.F.tBulk });
       if (c.lapValid) {
         const p = this.part;
         const prevBest = c.bestByPart[p] ?? Infinity;
@@ -2842,6 +2859,7 @@ export class Session {
       run.done++;
     }
     c.lapStart = c.cross[k];
+    c.lapTraffic = 0;
     c.lapW0 = this.avgWater();
     c.lapValid = true;
     // fase siguiente
@@ -2943,7 +2961,8 @@ export class Session {
     if (part?.compound && set.c !== part.compound && this.avgWater() < WET.si) return false;
     this.mount(c, set);
     c.fuel = run.fuel;
-    c.run = { ...run, phase: "out", done: 0, startT: this.t, lapsData: [] };
+    c.run = { ...run, phase: "out", done: 0, startT: this.t, lapsData: [], lapsInfo: [] };
+    c.lapTraffic = 0;
     c.wetWarned = false;
     c.loc = "lane_out";
     c.lane = { t: 0, total: (this.track.pit.laneLength / this.track.pit.limit) * (1 - this.garageAt(c)) };

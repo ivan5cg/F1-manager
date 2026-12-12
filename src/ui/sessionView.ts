@@ -12,7 +12,7 @@ import { rainAt, forecast, RadarFrame, windNow } from "../sim/weather";
 import { renderField, colorize, terrain, RADAR_STEPS, fmtHour } from "./radar";
 import { helmetSvg, reducedMotion, lightAt, skyIcon, driverFlag } from "./visual";
 
-import { makeRun, planOptions, teamTakesOver, NOSE_TIME, ruleSatisfied } from "../sim/strategy";
+import { makeRun, planOptions, teamTakesOver, NOSE_TIME, ruleSatisfied, PREGUNTAS } from "../sim/strategy";
 import { Rng } from "../sim/rng";
 import { snapshotSession, SessionSnapshot } from "../sim/snapshot";
 import { stopOptions, undercut, gapHistory, pitLoss, StopOption } from "../sim/pitwall";
@@ -2173,7 +2173,9 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
           btns = `<button data-a="go" data-i="${i}" class="${queued ? "yellow" : ""}" ${canGo ? "" : "disabled"} title="Programar la siguiente tanda: sale en cuanto vuelva al garaje">${queued ? `Cola (${queued})` : "Programar"}</button><button data-a="in" data-i="${i}" ${c.loc !== "track" ? "disabled" : ""} title="Cortar la tanda y volver al garaje">Entrar</button>${team}`;
         }
       }
-      set(card.querySelector(".b")!, btns);
+      // libres: lo que quieres que respondan (el equipo monta la tanda larga para ello)
+      const preg = !race && !quali && kind !== "TEST" ? `<button class="eq" data-a="preg" data-i="${i}" title="Lo que quieres que respondan los libres: el equipo monta la tanda larga para ello">❓ ${c.pregunta ? PREGUNTAS[c.pregunta].replace(/[¿?]/g, "") : "Pregunta"}</button>` : "";
+      set(card.querySelector(".b")!, btns + preg);
     });
   }
   drvEl.addEventListener("click", (e) => {
@@ -2190,6 +2192,13 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     if (a === "red") redSheet(c);
     if (a === "go") quali ? qualiSheet(c) : practiceSheet(c);
     if (a === "in") { sess.abortRun(c); showToast(`📻 ${c.d.abrev}: "Entendido, entro a boxes."`, 2500); }
+    if (a === "preg") {
+      const order: (Car["pregunta"])[] = [undefined, "medio", "duro", "trafico"];
+      c.pregunta = order[(order.indexOf(c.pregunta) + 1) % order.length];
+      // si lo lleva el equipo, rehace lo que queda del programa con la pregunta
+      if (c.auto) { c.queue = []; teamTakesOver(sess, c); }
+      showToast(c.pregunta ? `❓ ${c.d.abrev}: ${PREGUNTAS[c.pregunta]}${c.auto ? "" : " (el equipo la responde si le das el programa)"}` : `❓ ${c.d.abrev}: sin pregunta, el programa de siempre`, 3000);
+    }
     if (a === "auto") {
       // al devolverle el programa al equipo, este lo rehace con lo que aún cabe en la sesión
       if (c.auto) { c.auto = false; c.queue = []; } else teamTakesOver(sess, c);

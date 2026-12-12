@@ -167,7 +167,7 @@ En la realidad, en 2026 el GP de Baréin no se corrió en Sakhir: se trasladó a
 
 ## Qué decides
 
-- **Libres:** qué tandas hace cada piloto (instalación, simulación de clasificación, tanda larga de 5-16 vueltas) y con qué juego, o dejarlo en automático. Cada tanda larga **mide el desgaste real** y reduce el error de lo que saben tus ingenieros, pero gasta neumáticos. Las tandas largas de todos (tuyas y de los rivales) salen comparadas por compuesto: ritmo medio corregido a depósito vacío y lo que pierde cada uno por vuelta. Con pista mojada los equipos no salen con slicks: esperan en el garaje si cae fuerte o va a escampar, o ruedan unas vueltas con intermedios o de lluvia sin gastar juegos nuevos a la ligera; si les pilla la lluvia en pista, vuelven a boxes.
+- **Libres:** qué tandas hace cada piloto (instalación, simulación de clasificación, tanda larga de 5-16 vueltas) y con qué juego, o dejarlo en automático. Con el botón ❓ le haces una pregunta al equipo («¿Cuánto dura el medio?», «¿Cómo calienta el duro?», «¿Cuánto cuesta el tráfico?») y la tanda larga pasa a responderla: los ingenieros quitan las vueltas con tráfico o con error, descuentan el combustible y la goma, y te dan la respuesta con su horquilla, o te dicen qué faltó (vueltas limpias, pista seca). Cada tanda larga **mide el desgaste real** y reduce el error de lo que saben tus ingenieros, pero gasta neumáticos. Las tandas largas de todos (tuyas y de los rivales) salen comparadas por compuesto: ritmo medio corregido a depósito vacío y lo que pierde cada uno por vuelta. Con pista mojada los equipos no salen con slicks: esperan en el garaje si cae fuerte o va a escampar, o ruedan unas vueltas con intermedios o de lluvia sin gastar juegos nuevos a la ligera; si les pilla la lluvia en pista, vuelven a boxes.
 - **Reglajes** (en la pantalla del fin de semana, hasta la clasificación): carga aerodinámica y altura de cada coche,
   en 5 pasos. Cada circuito tiene un óptimo que nadie conoce; el ingeniero da una horquilla que se estrecha con las
   vueltas de libres (y que depende de lo bueno que sea el equipo en estrategia), y con la pista mojada el óptimo pide
@@ -752,6 +752,9 @@ npm run test:rapido  # solo los rápidos (unidad y neumáticos, ~1 s)
   por coche (las paradas y los cambios con bandera roja, que no son parada: con dos rojas, en Las Vegas casi nadie
   para); como mucho 12 doblados; al menos 12 coches en meta. Con el umbral viejo de Mónaco (2,2) el test falla: 5
   adelantamientos por carrera.
+- `tests/libres.test.ts`: lo que dice una tanda de libres (degradación corregida por combustible y goma, sin las
+  vueltas con tráfico o error, coste del tráfico, calentamiento), sin respuesta cuando faltan vueltas o hay agua, y la
+  pregunta que cambia el programa.
 - `tests/direccion.test.ts`: dirección de carrera: la misma avería junto a una apertura y en una curva ciega, el coche
   en la trazada (al menos virtual), lo que dura cada bandera según las tareas, el registro de causas y dos incidentes
   seguidos (no se retira una protección que siga haciendo falta y se escala del virtual al coche de seguridad).
@@ -807,6 +810,7 @@ npx tsx scripts/muro.ts --carreras=8                 # aciertos de las prevision
 npx tsx scripts/adelantamientos.ts monaco 45         # de dónde sale cada adelantamiento de una carrera (--sin-duelo: modelo de antes)
 npx tsx scripts/duelo.ts                             # duelo en tres zonas: dos coches, aproximación fija (bloque 3 del plan de realismo)
 npx tsx scripts/energia.ts                           # Monza: qué cuesta gastar la batería en la primera recta (bloque 6)
+npx tsx scripts/libres.ts barcelona                  # cuánto se sabe del medio tras los libres, delegados o con pregunta (bloque 9)
 ```
 
 `realismo.ts` corre clasificación y carrera en todos los circuitos (o los que se le digan) y compara cada cifra con un

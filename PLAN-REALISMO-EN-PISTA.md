@@ -16,7 +16,7 @@ Lo que queda por hacer se lleva en `PENDIENTES.md`. Aquí van el diseño de cada
 | 6 · Energía en ataque y defensa | ✅ Hecho (12-12-2026) |
 | 7 · Asfalto entre sesiones | ✅ Hecho (12-12-2026) |
 | 8 · Dirección de carrera | ✅ Hecho (12-12-2026) |
-| 9 · Libres orientados a preguntas | Siguiente |
+| 9 · Libres orientados a preguntas | ✅ Hecho (12-12-2026) |
 
 Referencias de medida: Silverstone 42 (fin de semana normal), Miami 42 (sprint) y Mónaco 45 (en seco, con clasificación simulada). Junto a cada medición, anotar formato, opciones y semilla.
 
@@ -234,6 +234,26 @@ Cómo hacerlo: casos de referencia para amarilla local, VSC, SC y roja. La inter
 Programas delegables que respondan a una pregunta (cuánto dura el medio, cómo calienta el duro, cuánto desgasta el tráfico), con la conclusión basada en los datos de la tanda y en su incertidumbre. Comparar un fin de semana delegado con otro que dedica la FP2 al medio, y ver qué se puede aprender con una sola sesión en un fin de semana sprint.
 
 Cómo hacerlo: partir de `practiceProgram()` y `learnFromRun()`, descontando el combustible y la evolución de la pista y marcando las vueltas que no sirven. Si faltan muestras, mantener una horquilla amplia y decir qué dato falta. Llevar la estimación a `stintProfile()` y `planStrategy()` y medir el error de la ventana prevista con semillas reservadas (`scripts/muro.ts`). Una FP2 mojada puede dejar sin respuesta la duración del medio en seco, y el informe debe decirlo.
+
+**Hecho (12-12-2026).**
+
+- **Antes**: cada tanda reducía el error de la estimación del compuesto con un factor fijo (× 0,4 con 8 vueltas o más, × 0,6 con menos), sin mirar si las vueltas servían. Las vueltas con tráfico o con error contaban igual. Con la pista mojada no se aprendía nada y no se decía.
+- **Las vueltas** (`Car.run.lapsInfo`): de cada vuelta lanzada en libres se guarda el tiempo, si tuvo tráfico (más de un cuarto de vuelta a menos de 1 s del de delante), si tuvo un error (vuelta anulada, salida o bloqueo), si la pista estaba mojada, el combustible, la goma de la pista y la temperatura de la carcasa.
+- **El análisis** (`analyzeRun()`): cada vuelta, a igual combustible y goma que la primera (con la sensibilidad al peso del circuito y la misma `rubberGrip()` de la simulación). Fuera las que no sirven y la primera lanzada, que aún calienta. Con las que quedan, la degradación por mínimos cuadrados y su error típico, lo que cuesta el tráfico (las vueltas con tráfico frente a la recta de las limpias) y las vueltas hasta tener la carcasa a menos de 8 °C de la óptima.
+- **Lo que se aprende** (`learnFromRun()`): el error de la estimación se combina con el de los datos por inverso de las varianzas. El error de los datos es 0,2/√(vueltas limpias), algo más si la recta ajusta mal; con 9 vueltas da lo mismo que el × 0,4 de antes. Con menos de 4 vueltas limpias o con la pista mojada no hay respuesta: se dice qué falta y la horquilla sigue ancha. Con datos, la vida del compuesto hasta el precipicio en una horquilla (`stintProfile()`, a la temperatura de la sesión), que pasa a la estrategia como siempre (`planStrategy()`).
+- **Preguntas** (`Car.pregunta`; en la interfaz, un botón ❓ en cada piloto durante los libres): «¿Cuánto dura el medio?» (la tanda larga principal pasa a ser de 15 vueltas con medio), «¿Cómo calienta el duro?» (9 vueltas con duro) y «¿Cuánto cuesta el tráfico?» (12 vueltas con medio a la hora en que salen todos, sin buscar hueco). Las respuestas van por radio y quedan en `Session.answers`. Si no se pueden contestar, lo dicen: «la pista estaba mojada, el desgaste del medio en seco sigue sin medir», o «solo 1 vuelta detrás de otro, hacen falta 2».
+- **Banco** (`scripts/libres.ts`, Barcelona, Williams, semillas reservadas 401-406, en seco):
+
+| Fin de semana | Error que cree tener | Error real | Vida del medio: cree / de verdad | Error de la vida |
+|---|---:|---:|---:|---:|
+| Normal, delegado | ±4 % | 5 % | 16,3 / 16,8 v | 0,5 v |
+| Normal, FP2 al medio | ±4 % | 3 % | 17,0 / 16,8 v | 0,5 v |
+| Sprint, delegado | ±12 % | 11 % | 16,0 / 16,7 v | 2,3 v |
+| Sprint, FP1 al medio | ±12 % | 11 % | 16,3 / 16,7 v | 2,0 v |
+
+  En un fin de semana normal, el programa delegado ya acaba sabiendo bastante: dedicar la FP2 al medio baja el error real del 5 al 3 %, pero la vida estimada ya acertaba con media vuelta de error. Con una sola sesión (sprint) se sabe mucho menos, y la pregunta apenas ayuda: la tanda del medio coincide con agua o con tráfico, y la respuesta lo dice. Con el blando en una FP1 de pista verde, la pista mejora más de lo que se gasta el neumático y la degradación sale negativa; el informe dice que no se ve en vez de dar una cifra.
+- **Pendiente**: el error de la ventana de parada en carrera (`scripts/muro.ts`) no cambia, porque sus carreras de banco no corren libres. Para medirlo habría que correr fines de semana completos con semillas reservadas.
+- **Pruebas** (`tests/libres.test.ts`): la degradación se recupera descontando combustible y goma; las vueltas con tráfico o con error no la mueven y el tráfico se mide aparte; el calentamiento; sin vueltas limpias o con agua no hay respuesta y se dice qué falta; la pregunta cambia el programa.
 
 ---
 
