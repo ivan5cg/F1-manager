@@ -8,6 +8,7 @@ import type { SessionKind, TeamDef } from "../../sim/session";
 import { yearOf } from "../nextSeason";
 import { saveSeason, hasSession, getActiveSlot } from "../store";
 import { devPlanoHtml } from "../planos";
+import { drawPerfChart } from "../rendimiento";
 import { tunnelHtml, tunnelFacts, tunnelHelp, wireTunnel, pkgWeekendHtml, wirePkgWeekend, settlePkg, weekendPkg } from "../tunel";
 import { Nav, SalaHandle, SalaOpciones, abrirSalaHoja, resultsTable } from "./comun";
 import { longRunsPanel } from "./garaje";
@@ -122,7 +123,9 @@ function devPanel(s: SeasonState, team: TeamDef, cal: string[], done: boolean, h
     const maxG = Math.max(1e-6, ...byGain.map(gainOf));
     const colorOf = (id: string) => (s.grid ?? BASE_TEAMS).find((t) => t.id === id)?.color ?? "#888";
     const bars = s.round > 0 && byGain.length ? `<div class="dv-sub">Lo que han avanzado los rivales <span class="dim">(ATR)</span></div><div class="dv-bars">${byGain.map((x) => `<div class="dv-bar"><span class="nm">${esc(x.team)}</span><i><i style="width:${(Math.max(0, gainOf(x)) / maxG) * 100}%;background:${colorOf(x.teamId)}"></i></i><b>${fmtS(gainOf(x))}</b><span class="dim small">${x.atr}%</span></div>`).join("")}</div>` : "";
-    rivalHtml = news.length || bars ? `<div class="dv-sec"><div class="dv-sub">En el paddock · ${gp(Math.min(s.round, cal.length - 1))}</div>${news.length ? news.join("") : `<div class="dim small">Nadie estrena piezas esta ronda.</div>`}${bars}</div>` : "";
+    // la evolución de todos frente al coche más rápido, ronda a ronda (la misma gráfica que en el Tablón)
+    const chart = s.round > 0 ? `<div class="dv-sub">Hueco al coche más rápido, ronda a ronda</div><canvas class="champchart" id="devperfchart"></canvas><div class="dim small">Abajo es más lento; tu equipo, con línea gruesa. Solo el coche: sin pilotos ni circuito.</div>` : "";
+    rivalHtml = news.length || bars || chart ? `<div class="dv-sec"><div class="dv-sub">En el paddock · ${gp(Math.min(s.round, cal.length - 1))}</div>${news.length ? news.join("") : `<div class="dim small">Nadie estrena piezas esta ronda.</div>`}${chart}${bars}</div>` : "";
   }
 
   // resumen arriba: presupuesto, cuota ATR y lo que viene del túnel
@@ -201,6 +204,8 @@ export function abrir(nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaHa
     const wk = makeWk();
     wirePreseason(root, nav, s, redraw, close);
     wireDev(root, s, redraw);
+    const pc = root.querySelector<HTMLCanvasElement>("#devperfchart");
+    if (pc) requestAnimationFrame(() => { if (pc.isConnected) drawPerfChart(pc, s); });
     wireTunnel(s, redraw);
     if (wk) wirePkgWeekend(s, wk, () => { saveSeason(s); redraw(); });
   };
