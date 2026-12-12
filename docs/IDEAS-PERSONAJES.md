@@ -33,18 +33,30 @@ procedurales) o bajando la mandíbula (cabezas con foto, sin interior oscuro).
 
 ## 3. Mirada y colocación en las conversaciones
 
-- En los corrillos, que todos giren la cabeza hacia quien habla (hoy solo cabecean).
-- El avatar mira a la persona con la que habla, y en primera persona la cámara se acerca un poco.
-- Distancia de charla más natural (hoy el NPC se para a 1,9 m; entre 1,2 y 1,5 m queda mejor) y ligero giro del
-  cuerpo, no solo de la cabeza.
+Hecho (diciembre de 2026):
+
+- Turnos de palabra coordinados (`turnoCorrillo` en `gestos.ts`): en cada corrillo habla uno a la vez, nunca
+  repite turno seguido, y los demás escuchan (y asienten). Quien habla mira a uno de los oyentes y cambia a mitad
+  de turno.
+- Charlas improvisadas: quien se para a hablar junto a gente parada (a menos de 2,4 m) charla con ella por turnos;
+  si está solo y hay alguien parado a menos de 3,8 m, se acerca hasta 1,3 m en lugar de hablar al aire.
+- Cabeza (`giroCabeza`, hasta ±1,15 rad) y algo de cuerpo (45 %) hacia quien habla. En los encuentros, el NPC
+  mira al avatar y el avatar al NPC.
+- Distancia de charla del abordaje: 1,4 m (antes 1,9 m).
+- En `?paddock=prueba`, para revisar: `__pdk.conversaciones()` (grupos, quién habla y giro de cabeza frente a
+  dónde queda el interlocutor), `__pdk.personas()` (rol, posición, clip y flash de cada uno) y
+  `__pdk.mirarHacia(punto)` (gira la cámara a pie hacia un punto).
+
+Falta:
+
 - Que los ojos (iris) sigan al interlocutor: en las caras procedurales basta con mover los vértices del iris.
-- Turnos de palabra coordinados en el corrillo: uno habla y los demás escuchan, en lugar del turno por reloj de
-  cada uno.
+- En primera persona, que la cámara se acerque un poco al interlocutor.
 
 ## 4. Más gestos y accesorios
 
 - Periodista que entrevista de verdad: que el micro apunte a la boca de quien tiene delante (hoy apunta al frente).
-- Fotógrafo con flash al disparar (un destello breve) y que apunte hacia algo interesante (coche, piloto).
+- ~~Flash del fotógrafo~~: hecho, flash de zapata en la réflex y destello en los cuatro disparos de
+  `foto_disparar` (`destelloFlash`). Falta que apunte hacia algo interesante (coche, piloto).
 - Cámara de TV con funda de lluvia y foco encendido de noche.
 - Mecánicos con herramientas (pistola de tuercas, rueda), ingenieros con portátil, VIP con copa.
 - Pilotos: casco en la mano o bajo el brazo, botella de agua, firmar autógrafos a los aficionados.
@@ -57,16 +69,20 @@ procedurales) o bajando la mandíbula (cabezas con foto, sin interior oscuro).
   accesorio, con botones para pasar de uno a otro. Hoy se revisa con un guion de Playwright fuera del repo.
 - Grabar vídeo o GIF de unos segundos en vez de fotogramas sueltos: los tirones al mezclar clips, los pies que
   patinan y los tiempos raros solo se ven en movimiento.
-- Llevar al repo el banco de capturas (`scripts/paddock/`), que ahora necesita Playwright y Edge instalados a mano.
+- Llevar al repo el banco de capturas (`scripts/paddock/`). Playwright ya es dependencia de desarrollo
+  (`npm install` y luego `npx playwright install chromium`, que trae también ffmpeg para grabar vídeo con
+  `recordVideo`); falta pasar el guion al repo.
 - Imágenes de cada clip en `docs/blender/` con `gestos.py --muestras`, como hace `construye.py` con las piezas.
 
 ## 6. Entorno de trabajo
 
-- Instalar Blender de verdad y dejarlo en el PATH: ahora se usa el módulo `bpy` 5.3 de la caché de uv con un
-  Python 3.13 escondido, sin GPU. Con Blender instalado se puede renderizar con EEVEE (vistas más realistas) y
-  usar complementos de retarget.
-- `npm test` no encuentra los tests en Windows (el comodín `tests/*.test.ts` no se expande en cmd). Cambiar el
-  script para que funcione en todas partes.
+- Hecho: Blender 5.3.1 instalado (winget) en `C:\Program Files\Blender Foundation\Blender 5.3`, en el PATH del
+  usuario, con la RTX 4060 Ti disponible para Cycles y EEVEE. Los dos guiones admiten el separador `--`:
+  `blender -b --python scripts/blender/gestos.py -- --muestras carpeta` y
+  `blender -b --python scripts/blender/construye.py -- --solo paddock/interiores`. El módulo `bpy` de
+  `requirements.txt` sigue sirviendo. Falta probar complementos de retarget para el punto 1.
+- ~~`npm test` no encuentra los tests en Windows~~. Hecho: `npm test` usa `scripts/tests.mjs`, que hace la lista
+  de `tests/*.test.ts` en Node (el comodín no se expande en cmd y Node 20 no admite comodines en `--test`).
 - Reglas claras de qué activos se pueden leer y escribir (`.claude/settings.json`) para no tener que pedir permiso
   a mitad de tarea.
 

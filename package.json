@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "npm run check && node --import tsx --test tests/*.test.ts",
+    "test": "npm run check && node scripts/tests.mjs",
     "test:rapido": "node --import tsx --test tests/unidad.test.ts tests/neumaticos.test.ts",
     "dev": "vite --host",
     "build": "vite build",
@@ -21,6 +21,7 @@
     "@fontsource/roboto-condensed": "^5.3.0",
     "@fontsource/titillium-web": "^5.1.0",
     "@types/node": "^22.10.1",
+    "playwright": "^1.66.0",
     "tsx": "^4.19.2",
     "typescript": "^5.6.3",
     "vite": "^5.4.11"

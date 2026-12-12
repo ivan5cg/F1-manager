@@ -6,7 +6,7 @@
 import { animarRetrato } from "./primerosPlanos3d";
 import { CacheRostrosPaddock, cercaDelRostro, modeloRostro, type RostroVisible } from "./rostrosPaddock";
 import { materialCara, prepararManos, decorarMono, apoyoSentado, modelarCuerpo, perfilCuerpo, rostro, sinBoca } from "./figura3d";
-import { aperturaBoca, asentirEscucha, golpeHabla, varianteClip, type ClipGesto } from "./gestos";
+import { aperturaBoca, asentirEscucha, destelloFlash, giroCabeza, golpeHabla, turnoCorrillo, varianteClip, type ClipGesto } from "./gestos";
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -46,6 +46,9 @@ export type RolPersonaje =
   | "aficionado";
 
 export type GeneroPersonaje = "hombre" | "mujer";
+
+/** Una persona en una conversación, para revisarla (ver `GestorPersonajes.conversaciones`). */
+export interface MiembroConversacion { id: number; x: number; z: number; habla: boolean; cabeza: number; aFoco: number }
 export type PeloPersonaje = "corto" | "rapado" | "largo" | "ninguno";
 
 export type AnimacionPersonaje =
@@ -175,6 +178,10 @@ export interface PersonajeInstancia {
   hablaHasta?: number;
   /** Apertura actual de la boca (0-1), suavizada. */
   boca?: number;
+  /** En un corrillo de la plaza, ya en su sitio: si tiene el turno de palabra y a quién mira (se calcula cada fotograma). */
+  corrillo?: { habla: boolean; foco: Punto2D; centro: Punto2D; grupo: number };
+  /** Ya se ha acercado a alguien para charlar en este destino de la agenda (no lo vuelve a intentar). */
+  buscoCharla?: boolean;
   acumDt: number;
   visible: boolean;
   /** Estado cacheado de proyección de sombra del personaje para culling por distancia/frustum. */
@@ -219,7 +226,8 @@ export const VEL_AVATAR_CORRER = 4.25;
 const UMBRAL_CORRER = 0.92;
 
 /** J1: distancia a la que el NPC que te busca se queda parado delante del avatar. */
-const DIST_PARADA_ABORDAJE = 1.9;
+// Distancia de charla: entre 1,2 y 1,5 m (a 1,9 m parecía que hablaban a gritos).
+const DIST_PARADA_ABORDAJE = 1.4;
 /** J1: velocidad del NPC que sale a buscarte (trote corto). */
 const VEL_ABORDAJE = 3.1;
 
@@ -607,6 +615,34 @@ function geoObjetoMano(tipo: "movil" | "cafe" | "tableta" | "carpeta"): THREE.Bu
   }
 }
 
+let matFlash: THREE.SpriteMaterial | null = null;
+/** Destello del flash: mancha blanca con halo, aditiva y sin niebla ni tono (se ve a pleno día). */
+function materialFlash(): THREE.SpriteMaterial {
+  if (matFlash) return matFlash;
+  let mapa: THREE.Texture | null = null;
+  if (typeof document !== "undefined") {
+    const lienzo = document.createElement("canvas");
+    lienzo.width = lienzo.height = 64;
+    const g = lienzo.getContext("2d");
+    if (g) {
+      const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+      grad.addColorStop(0, "rgba(255,255,255,1)");
+      grad.addColorStop(0.18, "rgba(240,246,255,0.95)");
+      grad.addColorStop(0.45, "rgba(190,215,255,0.35)");
+      grad.addColorStop(1, "rgba(180,205,255,0)");
+      g.fillStyle = grad;
+      g.fillRect(0, 0, 64, 64);
+      mapa = new THREE.CanvasTexture(lienzo);
+      mapa.colorSpace = THREE.SRGBColorSpace;
+    }
+  }
+  matFlash = new THREE.SpriteMaterial({
+    map: mapa, color: 0xffffff, transparent: true, depthWrite: false,
+    blending: THREE.AdditiveBlending, fog: false, toneMapped: false,
+  });
+  return matFlash;
+}
+
 /** Micrófono de prensa en la mano derecha (espacio local del hueso `Wrist.R`). */
 function geoMicrofono(): THREE.BufferGeometry {
   return combinarPartes([
@@ -668,6 +704,9 @@ function geoCamaraFoto(): THREE.BufferGeometry {
     { geo: new THREE.CylinderGeometry(0.036, 0.038, 0.14, 12), z: 0.105, rx: Math.PI / 2, color: "#2d323c" },
     { geo: new THREE.CylinderGeometry(0.039, 0.039, 0.02, 12), z: 0.15, rx: Math.PI / 2, color: "#cfd2d8" },
     { geo: new THREE.CylinderGeometry(0.029, 0.029, 0.006, 12), z: 0.177, rx: Math.PI / 2, color: "#4f7fb4" },
+    // Flash de zapata: cuerpo y ventana clara hacia delante
+    { geo: new THREE.BoxGeometry(0.05, 0.05, 0.04), y: 0.1, z: 0.005, color: "#16181d" },
+    { geo: new THREE.BoxGeometry(0.044, 0.024, 0.004), y: 0.112, z: 0.026, color: "#e8ecf2" },
   ]);
 }
 
@@ -876,6 +915,101 @@ export class GestorPersonajes {
   private matParaguas = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.05, side: THREE.DoubleSide });
   private miradas = new WeakMap<THREE.Object3D, { cabeza?: THREE.Object3D; giro: number; gesto: THREE.Quaternion }>();
   private ejeMirada = new THREE.Euler();
+  /** Destello del flash de cada fotógrafo con la cámara en la mano. */
+  private flashes = new WeakMap<THREE.Object3D, THREE.Sprite>();
+  /** NPC que habla ahora con el avatar (para que el avatar lo mire). */
+  private interlocutorAvatar: PersonajeInstancia | null = null;
+
+  /**
+   * Hacia dónde mira (con la cabeza) alguien que está en una conversación: en un corrillo, a quien habla (y quien
+   * habla, a uno de los que escuchan); en un encuentro, el NPC al avatar y el avatar al NPC. Si no, null.
+   */
+  private focoMirada(p: PersonajeInstancia): Punto2D | null {
+    if (p.esJugador) return this.interlocutorAvatar?.pos ?? null;
+    if (p.corrillo) return p.corrillo.foco;
+    if (p.charlando || (p.persigue && p.camino.length === 0)) return this.avatar.pos;
+    return null;
+  }
+
+  /**
+   * Turnos de palabra de los corrillos de la plaza: de los miembros que ya están en su sitio habla uno a la vez,
+   * los demás lo miran y giran algo el cuerpo hacia él. Quien habla mira a uno de los que escuchan.
+   */
+  private dirigirCorrillos() {
+    for (let i = 0; i < this.activos; i++) this.todos[i].corrillo = undefined;
+    if (!this.agenda) return;
+    for (const c of this.agenda.obtenerCorrillos()) {
+      const presentes: PersonajeInstancia[] = [];
+      for (const m of c.miembros) {
+        const p = this.todos[m.npcId];
+        if (!p || p.esJugador || p.id >= this.activos || p.camino.length > 0 || p.persigue || p.charlando) continue;
+        if (p.rutinaEstado !== "hablar_con" || p.saludoRestante > 0) continue;
+        if (Math.hypot(p.pos.x - m.pos.x, p.pos.z - m.pos.z) > 1.5) continue;
+        presentes.push(p);
+      }
+      if (presentes.length < 2) continue;
+      this.repartirTurnos(presentes, c.id, c.centro);
+    }
+    // Charlas improvisadas: quien se para a hablar con gente parada a su lado (toldos, prensa, garajes…)
+    // charla con ellos por turnos en vez de hablar al aire a la vez que los demás.
+    const libre = (p: PersonajeInstancia) => !p.esJugador && !p.corrillo && p.camino.length === 0 && !p.fijo && !p.asiento
+      && !p.persigue && !p.charlando && p.saludoRestante <= 0 && !p.opciones.acompana
+      && (p.animDestino === "hablar" || p.animDestino === "parado");
+    for (let i = 0; i < this.activos; i++) {
+      const p = this.todos[i];
+      if (p.animDestino !== "hablar" || !libre(p)) continue;
+      const grupo = [p];
+      for (let j = 0; j < this.activos && grupo.length < 4; j++) {
+        const q = this.todos[j];
+        if (q === p || !libre(q)) continue;
+        const dx = q.pos.x - p.pos.x, dz = q.pos.z - p.pos.z;
+        if (dx * dx + dz * dz < 2.4 * 2.4) grupo.push(q);
+      }
+      if (grupo.length < 2) {
+        this.acercarseACharlar(p, libre);
+        continue;
+      }
+      let cx = 0, cz = 0;
+      for (const q of grupo) { cx += q.pos.x; cz += q.pos.z; }
+      this.repartirTurnos(grupo, 1000 + p.id, { x: cx / grupo.length, z: cz / grupo.length });
+    }
+  }
+
+  /**
+   * Quien se ha parado a hablar y está solo se acerca a la persona parada más cercana (a menos de 3,8 m) hasta
+   * quedar a 1,3 m, para no hablar al aire. Una vez por destino y solo si le queda tiempo de charla.
+   */
+  private acercarseACharlar(p: PersonajeInstancia, libre: (q: PersonajeInstancia) => boolean) {
+    if (p.buscoCharla || p.espera < 4 || !this.agenda) return;
+    p.buscoCharla = true;
+    let mejor: PersonajeInstancia | null = null;
+    let dMejor = 3.8;
+    for (let j = 0; j < this.activos; j++) {
+      const q = this.todos[j];
+      if (q === p || !libre(q)) continue;
+      const d = Math.hypot(q.pos.x - p.pos.x, q.pos.z - p.pos.z);
+      if (d < dMejor) { dMejor = d; mejor = q; }
+    }
+    if (!mejor) return;
+    const k = 1.3 / dMejor;
+    const meta = { x: mejor.pos.x + (p.pos.x - mejor.pos.x) * k, z: mejor.pos.z + (p.pos.z - mejor.pos.z) * k };
+    if (!esTransitable(this.rejilla, meta.x, meta.z)) return;
+    const camino = buscarCamino(this.rejilla, p.pos, meta);
+    if (!camino.length || camino.length > 6) return;
+    p.camino = camino;
+    p.mirarA = { x: mejor.pos.x, z: mejor.pos.z };
+  }
+
+  /** Reparte el turno de palabra en un grupo: uno habla y mira a otro; los demás miran a quien habla. */
+  private repartirTurnos(grupo: PersonajeInstancia[], id: number, centro: Punto2D) {
+    // Orden estable (por id) para que el turno no salte si el grupo se recorre en otro orden
+    grupo.sort((a, b) => a.id - b.id);
+    const { habla, mira } = turnoCorrillo(this.tiempo, id, grupo.length);
+    grupo.forEach((p, i) => {
+      const otro = grupo[i === habla ? mira : habla];
+      p.corrillo = { habla: i === habla, foco: otro.pos, centro, grupo: id };
+    });
+  }
 
   private animarCerca(p: PersonajeInstancia, dt: number, gestos: boolean) {
     let m = this.miradas.get(p.modelo);
@@ -895,19 +1029,25 @@ export class GestorPersonajes {
       return;
     }
     let objetivo = 0;
-    const dx = this.avatar.pos.x - p.pos.x;
-    const dz = this.avatar.pos.z - p.pos.z;
-    if (!p.charlando && p.saludoRestante <= 0 && dx * dx + dz * dz < 9) {
-      const delta = Math.atan2(dx, dz) - p.grupo.rotation.y;
-      const angulo = Math.atan2(Math.sin(delta), Math.cos(delta));
-      if (Math.abs(angulo) < 1.33) objetivo = angulo * .4;
+    const foco = this.focoMirada(p);
+    if (foco) {
+      // En una conversación: la cabeza busca al interlocutor (el cuerpo ya está girado hacia él en parte)
+      objetivo = giroCabeza(Math.atan2(foco.x - p.pos.x, foco.z - p.pos.z) - p.grupo.rotation.y);
+    } else if (!p.esJugador) {
+      const dx = this.avatar.pos.x - p.pos.x;
+      const dz = this.avatar.pos.z - p.pos.z;
+      if (p.saludoRestante <= 0 && dx * dx + dz * dz < 9) {
+        const delta = Math.atan2(dx, dz) - p.grupo.rotation.y;
+        const angulo = Math.atan2(Math.sin(delta), Math.cos(delta));
+        if (Math.abs(angulo) < 1.33) objetivo = angulo * .4;
+      }
     }
-    m.giro += (objetivo - m.giro) * (1 - Math.exp(-dt * 6));
+    m.giro += (objetivo - m.giro) * (1 - Math.exp(-dt * (foco ? 4.5 : 6)));
     const semilla = p.opciones.semilla ?? p.id;
     let asentir = p.saludoRestante > 0 && p.estado === "parado" ? .105 * Math.sin(p.saludoRestante * 8) : 0;
     // Quien habla marca las sílabas fuertes con la cabeza; quien escucha en una charla asiente de vez en cuando
     if ((p.boca ?? 0) > 0.02) asentir += golpeHabla(this.tiempo, semilla);
-    else if (p.charlando || p.estado === "hablar") asentir += asentirEscucha(this.tiempo, semilla);
+    else if (p.charlando || p.corrillo || p.estado === "hablar") asentir += asentirEscucha(this.tiempo, semilla);
     m.gesto.setFromEuler(this.ejeMirada.set(asentir, m.giro, 0));
     cabeza.quaternion.multiply(m.gesto);
   }
@@ -1124,8 +1264,16 @@ export class GestorPersonajes {
     }
 
     // Cámara réflex para fotógrafo
-    if (rol === "fotografo" && !enMano("camara_foto", geoCamaraFoto, "acc_camara_foto")) {
-      addMesh(chest, this.geoAccesorio("camara", () => geoCamara()), this.matVertexColor, "acc_camara");
+    if (rol === "fotografo") {
+      if (enMano("camara_foto", geoCamaraFoto, "acc_camara_foto")) {
+        // Destello del flash al disparar (clip foto_disparar), delante de la ventana del flash
+        const flash = new THREE.Sprite(materialFlash());
+        flash.name = "flash";
+        flash.position.set(0, 0.112, 0.06);
+        flash.visible = false;
+        raizGlb.getObjectByName("acc_camara_foto")?.add(flash);
+        this.flashes.set(raizGlb, flash);
+      } else addMesh(chest, this.geoAccesorio("camara", () => geoCamara()), this.matVertexColor, "acc_camara");
     }
 
     // Periodista: la mitad lleva micrófono y la otra mitad, cámara de TV al hombro
@@ -1618,6 +1766,7 @@ export class GestorPersonajes {
     p.animDestino = dest.animacion;
     p.mirarA = dest.mirarA;
     p.asiento = dest.asiento;
+    p.buscoCharla = false;
     p.espera = dest.duracion;
     this.actualizarParaguas(p, dest.llevaParaguas);
     p.camino = buscarCamino(this.rejilla, p.pos, dest.pos);
@@ -1812,6 +1961,37 @@ export class GestorPersonajes {
     });
   }
 
+  /** Personas activas con su rol, posición, el clip que suena y si su flash está encendido (para revisar gestos). */
+  listado(): { id: number; rol?: string; x: number; z: number; clip?: string; flash: boolean }[] {
+    const r = [];
+    for (let i = 0; i < this.activos; i++) {
+      const p = this.todos[i];
+      r.push({ id: p.id, rol: p.rol, x: +p.pos.x.toFixed(2), z: +p.pos.z.toFixed(2), clip: p.clip ?? p.estado, flash: !!this.flashes.get(p.modelo)?.visible });
+    }
+    return r;
+  }
+
+  /**
+   * Corrillos con al menos dos personas en su sitio: centro, quién habla y dónde está cada uno. `cabeza` es el giro
+   * de su cabeza ahora y `aFoco`, hacia dónde queda su interlocutor respecto a su cuerpo (radianes, + a su izquierda).
+   */
+  conversaciones(): { centro: Punto2D; miembros: MiembroConversacion[] }[] {
+    const grupos = new Map<number, { centro: Punto2D; miembros: MiembroConversacion[] }>();
+    for (let i = 0; i < this.activos; i++) {
+      const p = this.todos[i];
+      if (!p.corrillo) continue;
+      let g = grupos.get(p.corrillo.grupo);
+      if (!g) grupos.set(p.corrillo.grupo, (g = { centro: p.corrillo.centro, miembros: [] }));
+      const f = p.corrillo.foco;
+      const aFoco = Math.atan2(f.x - p.pos.x, f.z - p.pos.z) - p.grupo.rotation.y;
+      g.miembros.push({
+        id: p.id, x: +p.pos.x.toFixed(2), z: +p.pos.z.toFixed(2), habla: p.corrillo.habla,
+        cabeza: +(this.miradas.get(p.modelo)?.giro ?? 0).toFixed(2), aFoco: +Math.atan2(Math.sin(aFoco), Math.cos(aFoco)).toFixed(2),
+      });
+    }
+    return [...grupos.values()];
+  }
+
   /** J2: si la cabeza del avatar está oculta (primera persona). */
   cabezaOculta(): boolean {
     return this.cabezaAvatarOculta;
@@ -1921,6 +2101,7 @@ export class GestorPersonajes {
   private hablaAhora(p: PersonajeInstancia): boolean {
     if (p.esJugador) return false;
     if (p.charlando) return this.tiempo < (p.hablaHasta ?? 0);
+    if (p.corrillo) return p.corrillo.habla;
     if (p.clip === "micro_entrevista") {
       const a = p.acciones.micro_entrevista;
       return !!a && a.time % a.getClip().duration < 1.3;
@@ -2110,6 +2291,13 @@ export class GestorPersonajes {
       }
     }
 
+    this.dirigirCorrillos();
+    this.interlocutorAvatar = null;
+    for (let i = 0; i < this.activos; i++) {
+      const q = this.todos[i];
+      if (!q.esJugador && (q.charlando || (q.persigue && q.camino.length === 0))) { this.interlocutorAvatar = q; break; }
+    }
+
     let visibles = 0;
     let animados = 0;
     const camPos = camara.position;
@@ -2234,7 +2422,14 @@ export class GestorPersonajes {
           }
         } else if (!p.esJugador) {
           if (this.agenda) {
-            this.reproducirAnimacion(p, p.animDestino, 1);
+            const c = p.corrillo;
+            if (c) {
+              // Corrillo: habla quien tiene el turno; los demás escuchan con el cuerpo algo girado hacia él
+              const base = Math.atan2(c.centro.x - p.pos.x, c.centro.z - p.pos.z);
+              const haciaFoco = Math.atan2(c.foco.x - p.pos.x, c.foco.z - p.pos.z) - base;
+              p.yaw = base + Math.atan2(Math.sin(haciaFoco), Math.cos(haciaFoco)) * 0.45;
+            }
+            this.reproducirAnimacion(p, c ? (c.habla ? "hablar" : "parado") : p.animDestino, 1);
           } else {
             this.fijarEstadoMovimiento(p, false);
           }
@@ -2299,10 +2494,18 @@ export class GestorPersonajes {
       p.acumDt += step;
       if (p.acumDt >= intervalo) {
         if (p.esJugador) {
-          p.mixer.update(p.acumDt);
+          // El avatar gira la cabeza hacia quien le habla (en primera persona la cabeza va oculta)
+          this.animarCerca(p, p.acumDt, !sinMovimiento && !modoMuestra && !this.cabezaAvatarOculta);
           this.aplicarCabezaOculta(p);
         } else {
           this.animarCerca(p, p.acumDt, !sinMovimiento && !modoMuestra && !p.fijo && !p.asiento && dCam < 16);
+        }
+        const flash = this.flashes.get(p.modelo);
+        if (flash) {
+          const a = p.clip === "foto_disparar" ? p.acciones.foto_disparar : undefined;
+          const v = a && !sinMovimiento && dCam < 45 ? destelloFlash(a.time, a.getClip().duration) : 0;
+          flash.visible = v > 0;
+          if (v > 0) flash.scale.setScalar(0.25 + 0.55 * v);
         }
         if (p.usaGlb && !p.esJugador && (p.fijo || p.asiento || p.modelo.position.z)) {
           const peso = (a?: THREE.AnimationAction) => a?.isRunning() ? a.getEffectiveWeight() : 0;

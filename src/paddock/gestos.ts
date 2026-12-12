@@ -136,3 +136,64 @@ export function bajaMandibula(x: number, y: number, z: number, labioY: number): 
   const w = suave(z, 40, 80) * (1 - suave(Math.abs(x), 26, 46)) * (1 - suave(y, labioY - 2.5, labioY + 1)) * suave(y, -30, -6);
   return [0, -0.0085 * w, -0.001 * w];
 }
+
+// ---------------------------------------------------------------- conversaciones
+
+/** Duración de un turno de palabra en un corrillo (s). */
+export const TURNO_CORRILLO = 3.6;
+
+/**
+ * Turnos de palabra de un corrillo de `n` personas: quién habla ahora (`habla`) y a quién mira mientras
+ * (`mira`, cambia a mitad de turno si hay más de un oyente). Todos los miembros comparten el mismo reloj,
+ * así que solo habla uno a la vez y nunca repite turno seguido. Con menos de dos personas no habla nadie.
+ */
+export function turnoCorrillo(t: number, corrillo: number, n: number): { habla: number; mira: number } {
+  if (n < 2) return { habla: -1, mira: -1 };
+  const x = t / TURNO_CORRILLO + hash(corrillo * 41 + 5) * 9;
+  const i = Math.floor(x);
+  // Por bloques de n turnos: en cada bloque hablan todos una vez, en un orden barajado por bloque; si el
+  // primero del bloque es el último del anterior, se cambia por el segundo (nunca repite seguido). Entre dos, se alternan.
+  const orden = (b: number) => {
+    const o = Array.from({ length: n }, (_, k) => k);
+    for (let k = n - 1; k > 0; k--) {
+      const j = Math.floor(hash(b * 7919 + k * 131 + corrillo * 31) * (k + 1));
+      [o[k], o[j]] = [o[j], o[k]];
+    }
+    return o;
+  };
+  let habla = (i + corrillo) % 2;
+  if (n > 2) {
+    const b = Math.floor(i / n);
+    const o = orden(b);
+    if (o[0] === orden(b - 1)[n - 1]) [o[0], o[1]] = [o[1], o[0]];
+    habla = o[i - b * n];
+  }
+  const mitad = x - i < 0.5 ? 0 : 1;
+  const salto = 1 + Math.floor(hash(i * 13 + mitad * 3 + corrillo) * (n - 1));
+  return { habla, mira: (habla + salto) % n };
+}
+
+/**
+ * Giro de cabeza (rad) para mirar algo que está `angulo` rad a un lado del frente del cuerpo. La cabeza
+ * llega hasta ±1,15 rad; lo que esté casi detrás no lo busca con la cabeza (se gira el cuerpo).
+ */
+export function giroCabeza(angulo: number): number {
+  const a = Math.atan2(Math.sin(angulo), Math.cos(angulo));
+  if (Math.abs(a) > 2.3) return 0;
+  return Math.max(-1.15, Math.min(1.15, a * 0.9));
+}
+
+/** Momentos del clip foto_disparar (fracción de su duración) en que salta el flash. */
+const DISPAROS = [0.3, 0.4, 0.62, 0.74];
+
+/** Intensidad del flash (0-1) del clip foto_disparar en el segundo `t` de un clip de `dur` segundos. */
+export function destelloFlash(t: number, dur: number): number {
+  if (!(dur > 0)) return 0;
+  const f = ((t % dur) + dur) % dur;
+  let v = 0;
+  for (const d of DISPAROS) {
+    const dt = f - d * dur;
+    if (dt >= 0 && dt < 0.09) v = Math.max(v, 1 - dt / 0.09);
+  }
+  return v;
+}
