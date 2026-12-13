@@ -1,4 +1,4 @@
-// Manifiesto de assets pesados para el service worker (PLAN-MUSE-MAPAS-3D.md, fase 2, punto 1).
+// Manifiesto de assets pesados para el service worker (PLAN-MAPAS-3D.md, fase 2, punto 1).
 // Lo genera la compilación (vite.config.ts) en dist/pesados.json: cada fichero de public/assets con su hash
 // de contenido, su peso y su grupo. El service worker guarda esos ficheros en una caché propia
 // («muro-pesados») con el hash en la clave, así que sobreviven a las publicaciones del juego y solo se

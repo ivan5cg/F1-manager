@@ -23,7 +23,7 @@ Cuando algo se termine, quítalo de aquí y anótalo en el plan correspondiente.
       - Spa (Valonia, sin WCS), Nürburgring (Renania-Palatinado), Melbourne (ELVIS, 403 del WAF) e Interlagos (GeoSampa, reto antibots):
         basta con dejar `dtm-<id>.tif` en la caché, con su `.json` al lado. Piden descargas a mano en cada portal.
 
-## 3D · Mapas cuidados por circuito (`PLAN-MUSE-MAPAS-3D.md`)
+## 3D · Mapas cuidados por circuito (`PLAN-MAPAS-3D.md`)
 
 Replanteado con el dueño el 13 de diciembre de 2026 (sección 10 del plan): dos líneas independientes, **fidelidad** (F) y **belleza** (V).
 Monza es el banco de pruebas de las dos. El punto 1 del orden anterior (caché pesada en el service worker) está hecho: ver la sección 6.3.
