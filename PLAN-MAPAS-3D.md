@@ -429,6 +429,43 @@ muros y guardarraíles, calle de boxes (entrada, salida, muro de
 separación), pianos y **gradas donde de verdad las hay**, porque hoy
 faltan en sitios donde existen.
 
+0. **F0 · Inventario de LiDAR completo por circuito.** El proyecto ya
+   usa LiDAR (`scripts/dtm.py`, `PLAN-OVERTURE-DTM.md`), pero solo el
+   modelo de «suelo desnudo» (DTM), que **borra a propósito** muros,
+   gradas, edificios y árboles, y luego lo reduce a una rejilla de unos
+   50 m. Para la fidelidad hace falta lo contrario: la **nube de puntos
+   clasificada** o, como mínimo, el **modelo de superficie (DSM)** a
+   0,5-1 m. De ahí sale casi todo lo de la línea F:
+   - muros, guardarraíles y vallas: DSM menos DTM deja líneas de 1 a 3 m
+     pegadas a la pista;
+   - gradas y edificios con su planta y su altura reales (resuelve F5);
+   - escapatorias: la intensidad del rebote separa asfalto, grava y
+     hierba;
+   - perfil transversal y peraltes de la pista;
+   - masas de bosque con su altura (sirve también para V4).
+
+   El inventario dice, por circuito: fuente, si ofrece nube de puntos,
+   DSM o solo DTM, resolución o densidad, licencia y **fecha del
+   vuelo**. La fecha importa: Madrid es un circuito nuevo y el vuelo del
+   PNOA será casi seguro anterior a su construcción, y en Las Vegas y
+   Miami las gradas son temporales y pueden no salir.
+
+   Circuitos con LiDAR abierto ya usado o identificado (unos 19):
+   Zandvoort (AHN), Austin, Miami y Las Vegas (USGS 3DEP), Silverstone
+   (Environment Agency), Spa (Valonia), Barcelona y Madrid (PNOA),
+   Nürburgring (NRW), Spielberg (Austria), Suzuka y Fuji (GSI), Melbourne
+   (Australia), Montreal (Canadá), Interlagos (GeoSampa) y Monza, Imola y
+   Mugello (LiDAR regional de 1 m de Lombardía, Emilia-Romaña y
+   Toscana). Sin LiDAR abierto (unos 12): Baréin, Yeda, Lusail, Yas
+   Marina, Bakú, Singapur, Shanghái, Sepang, Estambul, México,
+   Hungaroring y Portimão (Portugal y Hungría tienen portales parciales:
+   comprobarlo).
+
+   Todo se procesa fuera del juego con scripts. El juego solo recibe las
+   líneas y polígonos resultantes, nunca la nube de puntos (cientos de MB
+   por circuito). Con F0 el orden de fuentes de la línea F queda así:
+   **LiDAR completo donde exista → ortofoto abierta (F4) → OSM (F1) o
+   trazado a mano para el resto.**
 1. **F1 · Auditoría de OSM en los 31 circuitos.** Un script que cuente,
    por circuito, lo que hay dibujado: `barrier=wall|guard_rail|fence|
    jersey_barrier|tyres`, grava y arena (`surface=gravel|sand`,
@@ -505,8 +542,10 @@ Gran parte es afinar lo que ya hay en `map3d.ts` (tono `Neutral`,
 ### 10.4 Por dónde empezar
 
 Monza como banco de las dos líneas, porque es el caso de las capturas.
-Primeras piezas: **F1** (la auditoría dice cuánto de la línea F es
-posible ya) y **V1 + V2 en Monza** (para comparar con las capturas).
+Primeras piezas: **F0 y F1** (el inventario de LiDAR y la auditoría de
+OSM dicen cuánto de la línea F es posible ya; en Monza, F0 empieza por
+el LiDAR de 1 m de Lombardía) y **V1 + V2 en Monza** (para comparar con
+las capturas).
 Cada paso se compara con capturas desde el mismo encuadre, a bordo y
 en la vista aérea, y se miden los fps, los triángulos y las llamadas en
 el móvil.
