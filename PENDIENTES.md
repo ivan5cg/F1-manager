@@ -25,18 +25,29 @@ Cuando algo se termine, quítalo de aquí y anótalo en el plan correspondiente.
 
 ## 3D · Mapas cuidados por circuito (`PLAN-MUSE-MAPAS-3D.md`)
 
-Orden acordado tras revisar el plan (diciembre de 2026). Lo procedural no se sustituye: se corona con datos (A), piezas GLB (B) y un piloto (C).
-El punto 1 (caché pesada separada en el service worker) está hecho: ver la sección 6.3 del plan.
-- [ ] **2. Capa A en Spa como patrón oro** (La Source → Raidillon): perfiles transversales, bordes, peraltes y cámaras en datos, con esquema validado por test.
-      Antes, decidir qué fuentes abiertas valen para los bordes «medidos» (OSM, Overture, DTM) y fijar un criterio de «hecho» por circuito.
-- [ ] **3. Medir en móvil real** el presupuesto adicional (≤ 300-500 k triángulos, ≤ 30-50 draw calls, ≤ 64-128 MB de texturas) antes de fijar nada.
-      Va unido a las medidas en móvil que ya hay pendientes arriba y en el paddock.
-- [ ] **4. Capa B en 3 o 4 circuitos del calendario principal**: edificio de boxes y landmark en GLB (Draco + KTX2, 2 LOD, licencia registrada).
-      Decidir antes qué se reutiliza de la revisión de boxes ya hecha (bloques 1-8 de `PLAN-REVISION-3D-CIRCUITOS.md`).
-- [ ] **5. Extender la capa A** a los sectores emblemáticos del resto y regenerar la auditoría de cobertura (`docs/REVISION-3D.md`).
-- [ ] **6. Partir `map3d.ts`** (8.459 líneas) de forma incremental, un módulo cada vez que una capa lo necesite; no como bloque previo.
-- [ ] **7. Piloto de mapa completo (capa C)** en Mónaco o Bakú, opcional y al final. Solo se multiplica si la mejora compensa el doble de coste de autoría frente a A+B.
-- [ ] Estimar las horas totales de A y B para los 31 circuitos, que el plan no cuantifica.
+Replanteado con el dueño el 13 de diciembre de 2026 (sección 10 del plan): dos líneas independientes, **fidelidad** (F) y **belleza** (V).
+Monza es el banco de pruebas de las dos. El punto 1 del orden anterior (caché pesada en el service worker) está hecho: ver la sección 6.3.
+
+Fidelidad (dónde están las cosas; hoy los muros y las escapatorias se deducen con reglas, no se miden):
+- [ ] **F1. Auditoría de OSM en los 31 circuitos**: muros, guardarraíles, grava, calle de boxes, pianos y gradas que haya dibujados. Es lo primero.
+- [ ] **F2. Importador** de esos datos por circuito, con esquema y test.
+- [ ] **F3. Motor**: `map3d.ts` usa lo medido por delante de las reglas (y de paso se saca el módulo de bordes de `map3d.ts`).
+- [ ] **F4. Huecos**: trazado por un agente sobre ortofotos abiertas (lista de fuentes y método en 10.2), nunca Google, Esri ni Bing.
+- [ ] **F5. Gradas que faltan** donde las hay en la realidad.
+
+Belleza (cómo se ven; sirve para los 31 a la vez):
+- [ ] **V1. Luz y cielo** según la hora y la meteo de la sesión, con perspectiva atmosférica y gradación de color.
+- [ ] **V2. Materiales**: asfalto con grano y trazada, hierba y grava con textura, pianos con relieve.
+- [ ] **V3. Suelo con variedad** en la vista aérea (campos, caminos, prados).
+- [ ] **V4. Bosque en masas** baratas que sustituyan a los árboles sueltos.
+- [ ] **V5. Vida**: camiones y motorhomes en el paddock, aparcamientos, público en las gradas.
+
+Del orden anterior siguen en pie:
+- [ ] **Medir en móvil real** cada paso. Referencia del 13 de diciembre en Monza: 56 fps con 1,8 M de triángulos y 112 llamadas a bordo, y 991 k y 123 llamadas en vista aérea, por encima del presupuesto de la sección 4.2. Lo nuevo debe sustituir coste, no sumarlo.
+- [ ] **Capa B** (edificios de boxes y landmarks en GLB) en 3 o 4 circuitos, cuando F haya colocado lo básico.
+- [ ] **Partir `map3d.ts`** de forma incremental, un módulo cada vez que una línea lo necesite.
+- [ ] **Piloto de mapa completo (capa C)** en Mónaco o Bakú, opcional y al final.
+- [ ] Estimar las horas totales de F y V para los 31 circuitos.
 
 ## Neumáticos 2027 (`src/sim/tyres.ts`, sección del README «Neumáticos»)
 
