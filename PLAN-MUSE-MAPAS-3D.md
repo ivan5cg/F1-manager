@@ -303,6 +303,23 @@ datos y quedarse con A+B sin remordimientos.
 4. **Degradación limpia**: sin red y sin caché, el circuito se ve en
    modo procedural completo. Nunca una pantalla de error por una pieza.
 
+**Hecho (diciembre de 2026): puntos 1 y 3, y la parte de caché del 4.**
+`public/sw.js` tiene dos cachés: el shell `muro-<versión>`, que se
+estrena y se borra con cada publicación, y `muro-pesados`, que
+sobrevive. La compilación (`vite.config.ts` con `scripts/pesados.ts`)
+escribe `dist/pesados.json`: hash de contenido, peso y grupo (circuito o
+«comun») de cada fichero de `public/assets`. El service worker guarda
+cada fichero con el hash en la clave (`…/spa.json?h=<hash>`), así que
+tras publicar solo se baja lo que cambia; lo que sale del manifiesto se
+purga al activar, y la versión anterior de un fichero cambiado se
+conserva hasta bajar la nueva (sin red, se sirve la vieja). Expulsión
+LRU de los grupos de circuito: 6 circuitos o 200 MB, nunca el que se
+acaba de usar; lo común no se expulsa. Grupos: `env-tracks/<id>.json`,
+`landmarks/<id>/…` y `circuitos/<id>/…` (carpeta prevista para la capa
+B). Test: `tests/service-worker.test.ts`. Queda el punto 2 (manifiesto
+de piezas por circuito con prioridad y precarga del próximo fin de
+semana), que llega con las primeras piezas de la capa B.
+
 ### 6.4 Fase 3 · Capa B por oleadas
 
 1. Oleada 1: edificio de boxes + landmark de los circuitos del

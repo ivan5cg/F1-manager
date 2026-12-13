@@ -26,8 +26,7 @@ Cuando algo se termine, quítalo de aquí y anótalo en el plan correspondiente.
 ## 3D · Mapas cuidados por circuito (`PLAN-MUSE-MAPAS-3D.md`)
 
 Orden acordado tras revisar el plan (diciembre de 2026). Lo procedural no se sustituye: se corona con datos (A), piezas GLB (B) y un piloto (C).
-- [ ] **1. Caché pesada separada en el service worker** (`public/sw.js`): hoy `activate` borra todas las cachés `muro-*` distintas de la actual,
-      así que cada publicación obligaría a re-descargar los mapas. Assets pesados en caché propia, con hash en el nombre; LRU de circuitos.
+El punto 1 (caché pesada separada en el service worker) está hecho: ver la sección 6.3 del plan.
 - [ ] **2. Capa A en Spa como patrón oro** (La Source → Raidillon): perfiles transversales, bordes, peraltes y cámaras en datos, con esquema validado por test.
       Antes, decidir qué fuentes abiertas valen para los bordes «medidos» (OSM, Overture, DTM) y fijar un criterio de «hecho» por circuito.
 - [ ] **3. Medir en móvil real** el presupuesto adicional (≤ 300-500 k triángulos, ≤ 30-50 draw calls, ≤ 64-128 MB de texturas) antes de fijar nada.
