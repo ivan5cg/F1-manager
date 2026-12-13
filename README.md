@@ -159,7 +159,9 @@ En la realidad, en 2026 el GP de Baréin no se corrió en Sakhir: se trasladó a
 - Copias de seguridad: en Safari (y en cualquier navegador de iPhone o iPad) sin instalar el juego, el inicio avisa de
   que Safari borra los datos de las webs que no se usan en 7 días. En navegadores compatibles, la pantalla de inicio
   también ofrece un botón directo «Instalar app» (descartable) y el *service worker* avisa con un cartel discreto
-  cuando hay una versión nueva lista para actualizar sin interrumpir una sesión en curso. Si el juego no está
+  cuando hay una versión nueva lista para actualizar sin interrumpir una sesión en curso. Los modelos, texturas y entornos
+  de circuito van en una caché aparte que sobrevive a las actualizaciones: tras publicar solo se baja lo que ha
+  cambiado, y se guardan los últimos 6 circuitos (o 200 MB). Si el juego no está
   instalado, la pantalla de temporada recuerda exportar la partida cada 2 carreras desde la última copia. Los avisos
   se pueden cerrar para siempre.
 - En la sesión, **⏩ hasta lo siguiente** avanza a toda velocidad y se para en cuanto pasa algo de tus pilotos (sale o vuelve al garaje, marca tiempo, entra a boxes, un aviso del ingeniero o del estratega) o de dirección de carrera. Teclas: espacio pausa, 1-6 o −/+ velocidad, F hasta lo siguiente.
