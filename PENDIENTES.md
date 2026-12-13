@@ -29,7 +29,8 @@ Replanteado con el dueño el 13 de diciembre de 2026 (sección 10 del plan): dos
 Monza es el banco de pruebas de las dos. El punto 1 del orden anterior (caché pesada en el service worker) está hecho: ver la sección 6.3.
 
 Fidelidad (dónde están las cosas; hoy los muros y las escapatorias se deducen con reglas, no se miden):
-- [ ] **F1. Auditoría de OSM en los 31 circuitos**: muros, guardarraíles, grava, calle de boxes, pianos y gradas que haya dibujados. Es lo primero.
+- [ ] **F0. Inventario de LiDAR completo** (nube de puntos o DSM, no solo el DTM de suelo desnudo) en los ~19 circuitos que lo tienen: fuente, resolución, licencia y fecha del vuelo. De ahí salen muros, gradas, escapatorias y peraltes. Es lo primero.
+- [ ] **F1. Auditoría de OSM en los 31 circuitos**: muros, guardarraíles, grava, calle de boxes, pianos y gradas que haya dibujados. Sobre todo para los ~12 sin LiDAR abierto.
 - [ ] **F2. Importador** de esos datos por circuito, con esquema y test.
 - [ ] **F3. Motor**: `map3d.ts` usa lo medido por delante de las reglas (y de paso se saca el módulo de bordes de `map3d.ts`).
 - [ ] **F4. Huecos**: trazado por un agente sobre ortofotos abiertas (lista de fuentes y método en 10.2), nunca Google, Esri ni Bing.
