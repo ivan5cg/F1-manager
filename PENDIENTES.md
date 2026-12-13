@@ -23,6 +23,22 @@ Cuando algo se termine, quítalo de aquí y anótalo en el plan correspondiente.
       - Spa (Valonia, sin WCS), Nürburgring (Renania-Palatinado), Melbourne (ELVIS, 403 del WAF) e Interlagos (GeoSampa, reto antibots):
         basta con dejar `dtm-<id>.tif` en la caché, con su `.json` al lado. Piden descargas a mano en cada portal.
 
+## 3D · Mapas cuidados por circuito (`PLAN-MUSE-MAPAS-3D.md`)
+
+Orden acordado tras revisar el plan (diciembre de 2026). Lo procedural no se sustituye: se corona con datos (A), piezas GLB (B) y un piloto (C).
+- [ ] **1. Caché pesada separada en el service worker** (`public/sw.js`): hoy `activate` borra todas las cachés `muro-*` distintas de la actual,
+      así que cada publicación obligaría a re-descargar los mapas. Assets pesados en caché propia, con hash en el nombre; LRU de circuitos.
+- [ ] **2. Capa A en Spa como patrón oro** (La Source → Raidillon): perfiles transversales, bordes, peraltes y cámaras en datos, con esquema validado por test.
+      Antes, decidir qué fuentes abiertas valen para los bordes «medidos» (OSM, Overture, DTM) y fijar un criterio de «hecho» por circuito.
+- [ ] **3. Medir en móvil real** el presupuesto adicional (≤ 300-500 k triángulos, ≤ 30-50 draw calls, ≤ 64-128 MB de texturas) antes de fijar nada.
+      Va unido a las medidas en móvil que ya hay pendientes arriba y en el paddock.
+- [ ] **4. Capa B en 3 o 4 circuitos del calendario principal**: edificio de boxes y landmark en GLB (Draco + KTX2, 2 LOD, licencia registrada).
+      Decidir antes qué se reutiliza de la revisión de boxes ya hecha (bloques 1-8 de `PLAN-REVISION-3D-CIRCUITOS.md`).
+- [ ] **5. Extender la capa A** a los sectores emblemáticos del resto y regenerar la auditoría de cobertura (`docs/REVISION-3D.md`).
+- [ ] **6. Partir `map3d.ts`** (8.459 líneas) de forma incremental, un módulo cada vez que una capa lo necesite; no como bloque previo.
+- [ ] **7. Piloto de mapa completo (capa C)** en Mónaco o Bakú, opcional y al final. Solo se multiplica si la mejora compensa el doble de coste de autoría frente a A+B.
+- [ ] Estimar las horas totales de A y B para los 31 circuitos, que el plan no cuantifica.
+
 ## Neumáticos 2027 (`src/sim/tyres.ts`, sección del README «Neumáticos»)
 
 La gama de 2027 está hecha con suposiciones, a falta de la homologación. Cuando haya datos:
