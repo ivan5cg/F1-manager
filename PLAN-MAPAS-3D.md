@@ -1,4 +1,4 @@
-# Plan Muse · Mapas 3D cuidados por circuito en una PWA
+# Plan · Mapas 3D cuidados por circuito en una PWA
 
 > Documento de exploración escrito por Muse (Gertru) el 13 de diciembre de 2026,
 > a partir de una revisión del repositorio `ivan5cg/F1-manager` en su estado
@@ -382,7 +382,11 @@ la pena ir más lejos.
 
 Tras ver capturas de Monza del juego en el móvil junto a una versión
 imaginada por un generador de imágenes (Nano Banana), el objetivo queda
-partido en **dos líneas independientes**. Una cambia *dónde* están las
+partido en **dos líneas independientes**. Las cuatro capturas están en
+`docs/mapas-3d/capturas/`: `monza-abordo-juego.webp` y
+`monza-aerea-juego.webp` (el juego hoy) frente a
+`monza-abordo-generada.webp` y `monza-aerea-generada.webp` (la imagen
+generada, que sirve de referencia de ambiente, no de medida). Una cambia *dónde* están las
 cosas y la otra *cómo se ven*, así que pueden avanzar en paralelo.
 Sustituyen al orden de la sección 6 y a los puntos 2 y 5 de
 `PENDIENTES.md` (la capa A queda dentro de la línea F).

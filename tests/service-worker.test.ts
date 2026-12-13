@@ -1,4 +1,4 @@
-// Caché del service worker (PLAN-MUSE-MAPAS-3D.md, fase 2, punto 1): el shell se estrena con cada versión,
+// Caché del service worker (PLAN-MAPAS-3D.md, fase 2, punto 1): el shell se estrena con cada versión,
 // los assets pesados sobreviven a las publicaciones con el hash en la clave y los circuitos se expulsan por LRU.
 // Se ejecuta public/sw.js en un contexto aislado con Cache Storage y fetch simulados.
 import { test } from "node:test";
