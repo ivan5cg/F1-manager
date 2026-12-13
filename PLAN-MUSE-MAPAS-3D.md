@@ -375,3 +375,134 @@ datos de borde cuidados en los 31 circuitos, piezas hero donde mira la
 cámara, infraestructura de caché preparada para MB por circuito, y un
 piloto de mapa completo para decidir con números si alguna vez merece
 la pena ir más lejos.
+
+---
+
+## 10. Revisión con el dueño (13 de diciembre de 2026): fidelidad y belleza
+
+Tras ver capturas de Monza del juego en el móvil junto a una versión
+imaginada por un generador de imágenes (Nano Banana), el objetivo queda
+partido en **dos líneas independientes**. Una cambia *dónde* están las
+cosas y la otra *cómo se ven*, así que pueden avanzar en paralelo.
+Sustituyen al orden de la sección 6 y a los puntos 2 y 5 de
+`PENDIENTES.md` (la capa A queda dentro de la línea F).
+
+### 10.1 Qué se vio en las capturas
+
+- **A bordo** (Monza, Libres 1): la imagen generada casi no mueve la
+  geometría. La diferencia es de **luz** (sol bajo y cálido, sombras
+  largas, nubes iluminadas; en el juego el cielo era gris y la luz
+  plana), de **materiales** (asfalto con grano, trazada de goma y
+  manchas; hierba y grava con textura en vez de color liso) y de
+  **atmósfera** (neblina al fondo y tono cálido).
+- **Vista aérea**: añade suelo con variedad (prados, campos con surcos,
+  caminos), **bosque en masas** en vez de árboles sueltos, **paddock
+  lleno** (camiones, motorhomes, aparcamientos con coches), **gradas
+  con público**, pianos rojiblancos y escapatorias que se leen desde
+  arriba.
+- Lo generado es un render fotográfico: el objetivo en el móvil es
+  *evocarlo*, no igualarlo.
+- **Rendimiento medido en el móvil del dueño**: 56 fps con 1,8 M de
+  triángulos y 112 llamadas a bordo; 991 k y 123 llamadas en la vista
+  aérea. Eso ya supera el presupuesto de la sección 4.2: lo nuevo tiene
+  que **sustituir** coste (por ejemplo, árboles sueltos por masas de
+  bosque baratas), no sumarlo.
+
+### 10.2 Línea F · Fidelidad (escapatorias, muros, boxes, gradas)
+
+**Por qué ningún agente lo ha resuelto hasta ahora.** Ningún agente
+ve el circuito. El juego solo conoce el eje, la anchura, las cotas y,
+en 15 circuitos, la calle de boxes de OSM. Lo demás se **deduce con
+reglas**: los muros, por ejemplo, van «hasta donde cabe sin tocar otro
+tramo» (círculo tangente, ver `docs/REVISION-3D.md`).
+`scripts/entorno.py` baja de OSM la pista, los boxes, el agua, los
+usos del suelo y los edificios, pero **no los muros, las vallas ni las
+zonas de grava**. Retocar reglas a ciegas no da la escapatoria real de
+la Parabolica: hay que **medir**.
+
+El dueño quiere fidelidad en todo: escapatorias (forma y material),
+muros y guardarraíles, calle de boxes (entrada, salida, muro de
+separación), pianos y **gradas donde de verdad las hay**, porque hoy
+faltan en sitios donde existen.
+
+1. **F1 · Auditoría de OSM en los 31 circuitos.** Un script que cuente,
+   por circuito, lo que hay dibujado: `barrier=wall|guard_rail|fence|
+   jersey_barrier|tyres`, grava y arena (`surface=gravel|sand`,
+   `natural=sand`), `area:highway`, `raceway=pit_lane` y similares,
+   pianos (raros en OSM) y gradas (`building=grandstand`,
+   `leisure=stadium`, `grandstand=*`). Sale una tabla de cobertura como
+   la de `docs/REVISION-3D.md`. Overpass (`overpass-api.de`) cortó la
+   conexión el 13 de diciembre: reintentar con pausas o por lotes.
+2. **F2 · Importador.** Extender `scripts/entorno.py` (o uno nuevo) para
+   guardar por circuito muros, escapatorias con su material, la calle
+   de boxes completa y las gradas, con esquema y test.
+3. **F3 · Motor.** `map3d.ts` usa los datos medidos por delante de las
+   reglas, y las reglas quedan solo de respaldo donde no hay medida. Es
+   buen momento para sacar de `map3d.ts` el módulo de bordes.
+4. **F4 · Huecos: trazado por un agente sobre ortofotos abiertas.**
+   Donde OSM no tenga nada, un agente sí puede hacerlo si dispone de
+   imagen aérea con licencia que permita derivar datos. **Nunca Google,
+   Esri ni Bing.** Fuentes abiertas que el entorno en la nube ya deja
+   descargar y circuitos que cubren (comprobar en cada una que sirve
+   ortofoto y no solo relieve):
+   - Bélgica, Valonia (`geoservices.wallonie.be`): Spa.
+   - España, PNOA (`servicios.idee.es`): Barcelona, Madrid.
+   - Países Bajos, PDOK (`service.pdok.nl`): Zandvoort.
+   - Alemania, NRW (`www.wcs.nrw.de`): Nürburgring.
+   - Austria, BEV (`data.bev.gv.at`): Spielberg.
+   - EE. UU., NAIP o USGS (`tnmaccess.nationalmap.gov`): Austin, Miami,
+     Las Vegas.
+   - Japón, GSI (`cyberjapandata.gsi.go.jp`): Suzuka, Fuji.
+   - Brasil, GeoSampa (`geosampa.prefeitura.sp.gov.br`): Interlagos.
+   - Canadá (`datacube.services.geo.ca`): Montreal.
+   - Australia (`services.ga.gov.au`): Melbourne.
+   - Italia: `tinitaly` es solo relieve; buscar la ortofoto regional
+     abierta de Lombardía (Monza), Emilia-Romaña (Imola) y Toscana
+     (Mugello).
+   - Sin ortofoto abierta conocida: Baréin, Yeda, Lusail, Yas Marina,
+     Bakú, Singapur, Shanghái, Sepang, Hungaroring, México, Estambul,
+     Portimão, Silverstone. Ahí, OSM; o trazado manual en OSM con su
+     editor iD, que es lo más limpio de licencia.
+
+   Método: bajar la tesela georreferenciada; separar asfalto, grava y
+   hierba por color para las escapatorias (que salen bien por
+   segmentación); muros y pianos con la visión del agente,
+   **superponiendo siempre el resultado a la ortofoto en una captura de
+   comprobación**, porque la visión sola desplaza varios metros.
+   Atribución de cada fuente en `data/circuitos/LICENCIA-*.txt`.
+5. **F5 · Gradas.** Cruzar las gradas del juego (OSM más las declaradas
+   en `trackVisuals.ts`) con las reales de cada circuito (OSM,
+   ortofoto, planos de tribunas del GP) y añadir las que faltan.
+
+### 10.3 Línea V · Belleza
+
+No depende de datos externos y se nota en los 31 circuitos a la vez.
+Gran parte es afinar lo que ya hay en `map3d.ts` (tono `Neutral`,
+`FogExp2` plano, sombras PCF, bloom).
+
+1. **V1 · Luz y cielo** que sigan la hora de la sesión y la meteo: sol
+   bajo y cálido cuando toca, sombras largas y cielo con nubes
+   iluminadas. Un día nublado tiene que ser gris pero bonito, no plano.
+   Perspectiva atmosférica (neblina que tiñe la distancia) en vez de
+   la niebla uniforme, y gradación de color.
+2. **V2 · Materiales**: asfalto con grano, trazada de goma, manchas y
+   parches; hierba y grava con textura y variación a varias escalas;
+   pianos con relieve y desgaste. KTX2 y atlas, sin fotos grandes por
+   circuito (sección 8).
+3. **V3 · Suelo con variedad** para la vista aérea: campos, surcos,
+   caminos y prados segados, a partir de los usos del suelo de OSM y
+   Overture que ya se descargan.
+4. **V4 · Bosque en masas**: arboledas densas baratas (impostores o
+   tarjetas, LOD) que sustituyan a los árboles sueltos dentro del
+   presupuesto.
+5. **V5 · Vida**: paddock con camiones y motorhomes, aparcamientos con
+   coches, gradas con público (textura o impostor, no mallas).
+
+### 10.4 Por dónde empezar
+
+Monza como banco de las dos líneas, porque es el caso de las capturas.
+Primeras piezas: **F1** (la auditoría dice cuánto de la línea F es
+posible ya) y **V1 + V2 en Monza** (para comparar con las capturas).
+Cada paso se compara con capturas desde el mismo encuadre, a bordo y
+en la vista aérea, y se miden los fps, los triángulos y las llamadas en
+el móvil.
