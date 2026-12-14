@@ -79,6 +79,7 @@ Fichero JSON único por circuito que reúne lo extraído (OSM, LiDAR, Overture, 
     "lado": 1,
     "invertido": false,
     "ancho": 9.5,
+    "anchoExplanada": 8.0,
     "polilinea": [[0.0, 0.0], [10.0, 4.0]],
     "tramos": { "entradaFin": 180.0, "garajesIni": 210.0, "garajesFin": 510.0, "salidaIni": 540.0 },
     "cajones": [{ "indice": 0, "u": 225.0, "gx": 5.0, "gy": 12.0, "ang": 1.57 }],
@@ -112,6 +113,7 @@ Fichero JSON único por circuito que reúne lo extraído (OSM, LiDAR, Overture, 
 
 ### Reglas del esquema `circuitos-src`
 - **`pitlane` único**: **todos los circuitos** usan esta misma estructura de polilínea continua (entrada desde pista → calle rápida y explanada → incorporación a pista). Quedan eliminadas las ramas separadas OSM vs sintético en los circuitos compilados.
+- **`pitlane.ancho` y `pitlane.anchoExplanada`**: `ancho` es la anchura de la calle rápida (`PITLANE`, centrada en `polilinea`) y `anchoExplanada` (opcional; por defecto `8.0` m en circuitos permanentes y `6.0` m en urbanos) es la anchura de la calle de trabajo (`BOXES_EXPLANADA`) entre el borde de la calle rápida y la fachada de `boxes_principal`. Los `cajones` se sitúan en el centro de la calle de trabajo (a `ancho / 2 + anchoExplanada / 2` hacia el lado de boxes, fuera de la calle rápida) y la fachada delantera de `boxes_principal` queda a `ancho / 2 + anchoExplanada` del eje del pit-lane.
 - **`lado`**: `-1` izquierda, `0` ambos (solo donde tenga sentido, como pianos o saltos simétricos), `+1` derecha.
 - **Prioridad de `escapatorias`**: si dos polígonos se solapan, gana el de mayor `prioridad` (p. ej. trampa de grava `prioridad: 2` recortada sobre asfalto pintado `prioridad: 1`).
 - **Tipos permitidos**:
@@ -243,3 +245,4 @@ En cada circuito compilado se inspeccionan:
 | Fecha | Cambio | Rompe algo |
 |---|---|---|
 | 14-12-2026 | Primera versión de `CONTRATO-CIRCUITOS-3D.md`: reparto Antigravity / GPT / Opus, coordenadas únicas, esquema `data/circuitos-src/<id>.json` (v1), especificación `circuito.glb` + `meta.json` (v1), presupuestos reales por calidad y protocolo de verificación | No (nuevo contrato de circuitos) |
+| 14-12-2026 | Añadido el campo opcional `pitlane.anchoExplanada` al esquema `circuitos-src` (v1) para separar la anchura de la calle de trabajo (`BOXES_EXPLANADA`) entre el borde de `PITLANE` y la fachada de `boxes_principal`, colocando los `cajones` en el centro de dicha calle | No (campo opcional con valor por defecto en v1) |
