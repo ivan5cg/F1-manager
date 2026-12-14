@@ -16,10 +16,12 @@ from blender.entorno import sin_bucles
 
 
 class Pruebas(unittest.TestCase):
-    def circuito(self):
+    def circuito(self, omitir=None):
         # Calle recta de 50 m con tangente (0.28, 0.96) y fachada a 9 m del eje.
         a = np.arange(128) * 2 * np.pi / 128
         eje = dict(
+            cotas=np.arange(len(a)),
+            peraltes=np.full(len(a), 0.02),
             xs=100 * np.cos(a),
             ys=100 * np.sin(a),
             wReal=5,
@@ -58,7 +60,36 @@ class Pruebas(unittest.TestCase):
                 ),
             ],
         )
-        return Circuito(src, {}, eje, env)
+        eje.pop(omitir, None)
+        return Circuito(src, eje, env)
+
+    def test_perfiles_exportados_y_override(self):
+        c = self.circuito()
+        np.testing.assert_array_equal(c.h, np.arange(c.n))
+        np.testing.assert_allclose(c.bank, np.where(c.s <= 80, 0.06, 0.02))
+        for clave in ("cotas", "peraltes"):
+            with self.assertRaisesRegex(ValueError, clave):
+                self.circuito(omitir=clave)
+
+    def test_muro_sobre_superficies(self):
+        for x, y in [(105.1, 0), (0, 106), (115, 0), (121, -1.75)]:
+            with self.subTest(x=x, y=y):
+                c = self.circuito()
+                c.src["muros"][0]["polilinea"] = [(x, y-0.5), (x, y+0.5)]
+                with self.assertRaisesRegex(ValueError, "m1: invade"):
+                    comprobar(c, tolerar_solapes=True)
+
+    def test_ancho_explanada(self):
+        for ancho, lateral, error in [(6.5, 6, None), (6.51, 6, "Fachada"), (6, 2, "Cajón")]:
+            c = self.circuito()
+            pit = c.src["pitlane"]
+            pit["anchoExplanada"] = ancho
+            pit["cajones"][0].update(gx=115+0.96*lateral, gy=-0.28*lateral)
+            if error:
+                with self.assertRaisesRegex(ValueError, error):
+                    comprobar(c)
+            else:
+                comprobar(c)
 
     def test_solapes_conservan_superficies_y_barreras_en_vista_previa(self):
         c = self.circuito()
@@ -72,8 +103,6 @@ class Pruebas(unittest.TestCase):
         with redirect_stderr(StringIO()) as avisos:
             comprobar(c, tolerar_solapes=True)
         self.assertIn("g1 / e1", avisos.getvalue())
-        c.pista()
-        c.boxes()
         arquitectura(c)
         muros(c)
         c.escapatorias()
@@ -96,10 +125,8 @@ class Pruebas(unittest.TestCase):
         g["ang"] += np.deg2rad(0.01)
         with self.assertRaisesRegex(ValueError, "5.01"):
             comprobar(c)
-        g["ang"] = ang
-        comprobar(c)
-        c.pista()
-        pit = c.boxes()
+        c = self.circuito()
+        pit = comprobar(c)
         self.assertAlmostEqual(pit["cajones"][0][3], ang)
         exterior = {v[4]: v[:2] for v in c.mallas["BOXES_EXPLANADA", "MAT_HORMIGON_BOXES"] if v[3] == 1}
         np.testing.assert_allclose(exterior[20], [122.24, -7.32])
@@ -121,8 +148,6 @@ class Pruebas(unittest.TestCase):
     def test_tipos_opcionales_y_prioridad(self):
         c = self.circuito()
         comprobar(c)
-        c.pista()
-        c.boxes()
         arquitectura(c)
         muros(c)
         c.escapatorias()
