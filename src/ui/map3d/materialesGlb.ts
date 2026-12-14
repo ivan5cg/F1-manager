@@ -244,7 +244,7 @@ const FRAG_PIT = `
   if (uPitSlot > 1.0 && vV >= uPitBoxIni && vV <= uPitBoxIni + uPitBoxSpan) {
     float relU = vV - uPitBoxIni;
     float inSlot = mod(relU, uPitSlot) - 0.5 * uPitSlot;
-    float sideB = uPitInv > 0.5 ? -vU : vU;
+    float sideB = uPitInv * vU;
     float z = (sideB - 0.62) * 3.8;
     float aa = clamp(0.5 * px, 0.015, 0.16);
     float lado = abs(abs(z) - 1.15);
@@ -624,6 +624,7 @@ export function creaMaterialesCircuitoGlb({
   track,
   sess,
   W_REAL,
+  pitBoxMeta = null,
 }) {
   const n = T.n;
   const staticData = new Uint8Array(n * 4);
@@ -693,7 +694,10 @@ export function creaMaterialesCircuitoGlb({
 
   const laneLen = T.L - track.pit.entry + track.pit.exit;
   const nTeams = Math.max(1, new Set(sess.cars.map((c) => c.team.id)).size);
-  const pitSlot = (T.pitBoxB - T.pitBoxA) / nTeams;
+  const pitIni = pitBoxMeta && pitBoxMeta.slot > 1 ? pitBoxMeta.ini : T.pitBoxA;
+  const pitSpan = pitBoxMeta && pitBoxMeta.slot > 1 ? pitBoxMeta.span : (T.pitBoxB - T.pitBoxA);
+  const pitSlot = pitBoxMeta && pitBoxMeta.slot > 1 ? pitBoxMeta.slot : pitSpan / nTeams;
+  const pitSideSign = T.PS * (T.pitInv ? -1 : 1);
 
   const baseUniforms = {
     uW: U.uW,
@@ -737,10 +741,10 @@ export function creaMaterialesCircuitoGlb({
     uWetTex: { value: wetTex },
     uFanFlag: FAN_U.tex,
     uFanK: FAN_U.k,
-    uPitBoxIni: { value: T.pitBoxA },
-    uPitBoxSpan: { value: T.pitBoxB - T.pitBoxA },
+    uPitBoxIni: { value: pitIni },
+    uPitBoxSpan: { value: pitSpan },
     uPitSlot: { value: pitSlot },
-    uPitInv: { value: T.pitInv ? 1 : 0 },
+    uPitInv: { value: pitSideSign },
     uRealW: { value: W_REAL },
   };
 
@@ -769,7 +773,10 @@ export function creaMaterialesCircuitoGlb({
         .replace("#include <roughnessmap_fragment>", "float roughnessFactor = clamp(rough, 0.04, 1.0);")
         .replace("#include <metalnessmap_fragment>", "float metalnessFactor = metal;")
         .replace("#include <normal_fragment_maps>", "normal = normalize(normal + mat3(viewMatrix) * vec3(dn.x, dnY, dn.y));")
-        .replace("vec3 totalEmissiveRadiance = emissive;", `vec3 totalEmissiveRadiance = emissive + col * (uFlood * ${floodK.toFixed(2)} + glow) + refC;`);
+        .replace(
+          "#include <emissivemap_fragment>",
+          `#include <emissivemap_fragment>\ntotalEmissiveRadiance += col * (uFlood * ${floodK.toFixed(2)} + glow) + refC;`,
+        );
     };
     m.customProgramCacheKey = () => `glb-${key}`;
     creados.push(m);

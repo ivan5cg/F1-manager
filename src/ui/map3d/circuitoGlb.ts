@@ -126,6 +126,14 @@ export interface PitRealAdaptador {
   pitNear: Uint8Array;
   dist: (x: number, z: number) => number;
   cajones: number[][];
+  cajonU: number[];
+  cajonDist: number[];
+  cajonS: number[];
+  boxIniDist: number;
+  boxSpanDist: number;
+  boxSlotDist: number;
+  asignaEquipos: (teamIds: string[]) => void;
+  uDeEquipo: (teamId: string) => number | null;
 }
 
 /** Construye un adaptador compatible con `world.realPit` a partir de `meta.pitlane` (a escala 1:1). */
@@ -137,12 +145,16 @@ export function construyeRealPitDesdeMeta(
   const m = pts.length;
   const nearS = new Float32Array(Math.max(1, m));
   const distTr = new Float32Array(Math.max(1, m));
+  const cumDist = new Float32Array(Math.max(1, m));
   const pitNear = new Uint8Array(opts.n);
 
   for (let k = 0; k < m; k++) {
     const px = pts[k][0];
     const pz = pts[k][2];
     nearS[k] = pts[k][3];
+    if (k > 0) {
+      cumDist[k] = cumDist[k - 1] + Math.hypot(px - pts[k - 1][0], pz - pts[k - 1][2]);
+    }
     let minD2 = Infinity;
     for (let i = 0; i < opts.n; i++) {
       const dx = opts.X[i] - px;
@@ -154,6 +166,69 @@ export function construyeRealPitDesdeMeta(
     }
     distTr[k] = Math.sqrt(minD2);
   }
+
+  // Proyecta cada cajón de meta.json sobre la polilínea del pit-lane para alinear coches, mecánicos y marcas pintadas.
+  const cajonU: number[] = [];
+  const cajonDist: number[] = [];
+  const cajonS: number[] = [];
+  if (m >= 2) {
+    for (const c of meta.pitlane.cajones) {
+      let bestD2 = Infinity;
+      let bestK = 0;
+      let bestT = 0;
+      for (let k = 0; k < m - 1; k++) {
+        const ax = pts[k][0], az = pts[k][2];
+        const bx = pts[k + 1][0], bz = pts[k + 1][2];
+        const dx = bx - ax, dz = bz - az;
+        const l2 = dx * dx + dz * dz;
+        const t = l2 > 1e-9 ? Math.max(0, Math.min(1, ((c[0] - ax) * dx + (c[2] - az) * dz) / l2)) : 0;
+        const px = ax + dx * t, pz = az + dz * t;
+        const d2 = (c[0] - px) ** 2 + (c[2] - pz) ** 2;
+        if (d2 < bestD2) {
+          bestD2 = d2;
+          bestK = k;
+          bestT = t;
+        }
+      }
+      const u = (bestK + bestT) / (m - 1);
+      const d = cumDist[bestK] + bestT * (cumDist[bestK + 1] - cumDist[bestK]);
+      const sc = muestreaPitMeta(meta, u).sCercano;
+      cajonU.push(u);
+      cajonDist.push(d);
+      cajonS.push(sc);
+    }
+  } else if (m === 1) {
+    for (const _c of meta.pitlane.cajones) {
+      cajonU.push(0);
+      cajonDist.push(0);
+      cajonS.push(pts[0][3]);
+    }
+  }
+
+  let boxIniDist = 0;
+  let boxSpanDist = 0;
+  let boxSlotDist = 0;
+  if (cajonDist.length >= 2) {
+    const first = cajonDist[0];
+    const last = cajonDist[cajonDist.length - 1];
+    boxSlotDist = Math.abs(last - first) / (cajonDist.length - 1);
+    boxIniDist = Math.min(first, last) - boxSlotDist * 0.5;
+    boxSpanDist = boxSlotDist * cajonDist.length;
+  } else if (cajonDist.length === 1) {
+    boxSlotDist = 24;
+    boxIniDist = cajonDist[0] - 12;
+    boxSpanDist = 24;
+  }
+
+  const uEquipo = new Map<string, number>();
+  const asignaEquipos = (teamIds: string[]): void => {
+    uEquipo.clear();
+    if (!cajonU.length) return;
+    teamIds.forEach((tid, k) => {
+      uEquipo.set(tid, cajonU[Math.min(cajonU.length - 1, k)]);
+    });
+  };
+  const uDeEquipo = (teamId: string): number | null => uEquipo.get(teamId) ?? null;
 
   const sample = (u: number, _w: number, out: MuestraPitReal): MuestraPitReal => {
     const res = muestreaPitMeta(meta, u);
@@ -205,6 +280,14 @@ export function construyeRealPitDesdeMeta(
     pitNear,
     dist,
     cajones: meta.pitlane.cajones,
+    cajonU,
+    cajonDist,
+    cajonS,
+    boxIniDist,
+    boxSpanDist,
+    boxSlotDist,
+    asignaEquipos,
+    uDeEquipo,
   };
 }
 
