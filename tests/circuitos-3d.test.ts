@@ -275,3 +275,119 @@ test("monza.json guarda cajones y boxes_principal paralelos al pit-lane en plano
   const dotCajon = Math.cos(c0.ang) * bx + Math.sin(c0.ang) * by;
   assert.ok(dotCajon > 0.95, `cajon 0 apunta en sentido incorrecto: dot=${dotCajon}`);
 });
+
+function segCruzan(a: number[], b: number[], c: number[], d: number[]): boolean {
+  const cross = (p: number[], q: number[], r: number[]) =>
+    (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+  const enCaja = (p: number[], q: number[], r: number[]) =>
+    r[0] <= Math.max(p[0], q[0]) + 1e-9 &&
+    r[0] >= Math.min(p[0], q[0]) - 1e-9 &&
+    r[1] <= Math.max(p[1], q[1]) + 1e-9 &&
+    r[1] >= Math.min(p[1], q[1]) - 1e-9;
+  const c1 = cross(a, b, c), c2 = cross(a, b, d), c3 = cross(c, d, a), c4 = cross(c, d, b);
+  if (((c1 > 1e-9 && c2 < -1e-9) || (c1 < -1e-9 && c2 > 1e-9)) &&
+      ((c3 > 1e-9 && c4 < -1e-9) || (c3 < -1e-9 && c4 > 1e-9))) return true;
+  if (Math.abs(c1) <= 1e-9 && enCaja(a, b, c)) return true;
+  if (Math.abs(c2) <= 1e-9 && enCaja(a, b, d)) return true;
+  if (Math.abs(c3) <= 1e-9 && enCaja(c, d, a)) return true;
+  if (Math.abs(c4) <= 1e-9 && enCaja(c, d, b)) return true;
+  return false;
+}
+
+function puntoEnPoligono(p: number[], poly: number[][]): boolean {
+  let dentro = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i][0], yi = poly[i][1], xj = poly[j][0], yj = poly[j][1];
+    if ((yi > p[1]) !== (yj > p[1]) && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi + 1e-18) + xi) {
+      dentro = !dentro;
+    }
+  }
+  return dentro;
+}
+
+function poligonosSolapan(a: number[][], b: number[][]): boolean {
+  for (let i = 0; i < a.length; i++) {
+    const a0 = a[i], a1 = a[(i + 1) % a.length];
+    if (puntoEnPoligono(a0, b)) return true;
+    for (let j = 0; j < b.length; j++) {
+      if (segCruzan(a0, a1, b[j], b[(j + 1) % b.length])) return true;
+    }
+  }
+  return b.some((pt) => puntoEnPoligono(pt, a));
+}
+
+function distPuntoSeg(p: number[], a: number[], b: number[]): number {
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const l2 = dx * dx + dy * dy;
+  const t = l2 > 1e-12 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2)) : 0;
+  return Math.hypot(p[0] - (a[0] + dx * t), p[1] - (a[1] + dy * t));
+}
+
+function distSegSeg(a: number[], b: number[], c: number[], d: number[]): number {
+  if (segCruzan(a, b, c, d)) return 0;
+  return Math.min(distPuntoSeg(a, c, d), distPuntoSeg(b, c, d), distPuntoSeg(c, a, b), distPuntoSeg(d, a, b));
+}
+
+function huellaRect(g: { gx: number; gy: number; ang: number; largo: number; fondo: number }): number[][] {
+  const ex = Math.cos(g.ang), ey = Math.sin(g.ang);
+  const fx = -ey, fy = ex;
+  const ax = ex * g.largo * 0.5, ay = ey * g.largo * 0.5;
+  const bx = fx * g.fondo * 0.5, by = fy * g.fondo * 0.5;
+  return [
+    [g.gx - ax - bx, g.gy - ay - by],
+    [g.gx + ax - bx, g.gy + ay - by],
+    [g.gx + ax + bx, g.gy + ay + by],
+    [g.gx - ax + bx, g.gy - ay + by],
+  ];
+}
+
+test("monza.json cumple modo estricto: muros sin bucles ni gradas en escapatorias/barreras (< 3 m)", () => {
+  const monza = JSON.parse(
+    readFileSync(resolve("data/circuitos-src/monza.json"), "utf8"),
+  ) as CircuitoSrc;
+  const espesor: Record<string, number> = { concrete: 0.24, armco: 0.14, tecpro: 0.55, tyres: 0.65 };
+
+  for (const m of monza.muros) {
+    const p = m.polilinea;
+    for (let i = 0; i < p.length - 1; i++) {
+      for (let j = i + 2; j < p.length - 1; j++) {
+        if (i === 0 && j === p.length - 2 && Math.hypot(p[0][0] - p[p.length - 1][0], p[0][1] - p[p.length - 1][1]) < 1.0) {
+          continue;
+        }
+        assert.equal(segCruzan(p[i], p[i + 1], p[j], p[j + 1]), false, `bucle en ${m.id} (${i}-${j})`);
+      }
+    }
+  }
+
+  const huellasGradas = monza.gradas.map((g) => ({ id: g.id, poly: huellaRect(g) }));
+  const huellasEdif = monza.edificios.map((e) => ({ id: e.id, poly: huellaRect(e) }));
+
+  for (const g of huellasGradas) {
+    for (const esc of monza.escapatorias) {
+      assert.equal(poligonosSolapan(g.poly, esc.poligono), false, `${g.id} invade ${esc.id}`);
+    }
+    for (const m of monza.muros) {
+      const mw = espesor[m.tipo] ?? 0.24;
+      for (let i = 0; i < g.poly.length; i++) {
+        const ga = g.poly[i], gb = g.poly[(i + 1) % g.poly.length];
+        for (let k = 0; k < m.polilinea.length - 1; k++) {
+          const distExterior = distSegSeg(ga, gb, m.polilinea[k], m.polilinea[k + 1]) - mw;
+          assert.ok(distExterior >= 3.0, `${g.id} a ${distExterior.toFixed(2)} m de ${m.id}`);
+        }
+      }
+    }
+    for (const ed of huellasEdif) {
+      assert.equal(poligonosSolapan(g.poly, ed.poly), false, `${g.id} solapa con ${ed.id}`);
+    }
+  }
+
+  for (let i = 0; i < huellasGradas.length; i++) {
+    for (let j = i + 1; j < huellasGradas.length; j++) {
+      assert.equal(
+        poligonosSolapan(huellasGradas[i].poly, huellasGradas[j].poly),
+        false,
+        `solape entre ${huellasGradas[i].id} y ${huellasGradas[j].id}`,
+      );
+    }
+  }
+});

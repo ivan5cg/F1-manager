@@ -29,6 +29,7 @@ OVERPASS_URLS = [
     "https://overpass-api.de/api/interpreter",
     "https://overpass.kumi.systems/api/interpreter",
 ]
+ESPESOR_MURO = {"concrete": 0.24, "armco": 0.14, "tecpro": 0.55, "tyres": 0.65}
 
 
 def carga_base_ts(cid: str) -> dict[str, Any]:
@@ -270,19 +271,109 @@ def extrae_escapatorias(base: dict[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
+def _sin_bucles_pila(ls: Any) -> list[list[float]]:
+    import shapely as geo
+
+    pila: list[tuple[float, float]] = []
+    for tramo in geo.node(ls).geoms:
+        for p in tramo.coords:
+            pt = (float(p[0]), float(p[1]))
+            if pt in pila:
+                pila = pila[: pila.index(pt) + 1]
+            else:
+                pila.append(pt)
+    return [[p[0], p[1]] for p in pila]
+
+
+def limpia_polilinea_muro(pts: list[list[float]]) -> list[list[float]]:
+    """Elimina bucles, microsegmentos y picos de retroceso en desplazamientos de curvas cerradas."""
+    if len(pts) < 3:
+        return [[round(p[0], 2), round(p[1], 2)] for p in pts]
+
+    from shapely import LineString
+
+    cerrada = math.hypot(pts[0][0] - pts[-1][0], pts[0][1] - pts[-1][1]) < 1.0
+    cur = [[float(p[0]), float(p[1])] for p in pts]
+
+    # Eliminar duplicados consecutivos y picos de retroceso brusco (> 150°) antes del chequeo de lazos
+    for _ in range(4):
+        limpio: list[list[float]] = [cur[0]]
+        for p in cur[1:]:
+            if math.hypot(p[0] - limpio[-1][0], p[1] - limpio[-1][1]) >= 0.45:
+                limpio.append(p)
+        if len(limpio) >= 3:
+            sin_picos: list[list[float]] = [limpio[0]]
+            for k in range(1, len(limpio) - 1):
+                p0 = sin_picos[-1]
+                p1 = limpio[k]
+                p2 = limpio[k + 1]
+                v1x, v1y = p1[0] - p0[0], p1[1] - p0[1]
+                v2x, v2y = p2[0] - p1[0], p2[1] - p1[1]
+                l1 = math.hypot(v1x, v1y) or 1.0
+                l2 = math.hypot(v2x, v2y) or 1.0
+                dot = (v1x * v2x + v1y * v2y) / (l1 * l2)
+                if dot < -0.75:
+                    continue
+                sin_picos.append(p1)
+            sin_picos.append(limpio[-1])
+            cur = sin_picos
+        else:
+            cur = limpio
+
+        if cerrada:
+            break
+        ls = LineString(cur)
+        if ls.is_simple or len(cur) < 3:
+            break
+        cur = _sin_bucles_pila(ls)
+
+    if cerrada and len(cur) >= 3:
+        cur[-1] = cur[0][:]
+
+    redondeados: list[list[float]] = []
+    for p in cur:
+        rp = [round(p[0], 2), round(p[1], 2)]
+        if not redondeados or redondeados[-1] != rp:
+            redondeados.append(rp)
+    if cerrada and len(redondeados) >= 3 and redondeados[0] != redondeados[-1]:
+        redondeados.append(redondeados[0][:])
+
+    if not cerrada and len(redondeados) >= 3:
+        ls_r = LineString(redondeados)
+        if not ls_r.is_simple:
+            redondeados = [[round(p[0], 2), round(p[1], 2)] for p in _sin_bucles_pila(ls_r)]
+
+    return redondeados if len(redondeados) >= 2 else [[round(p[0], 2), round(p[1], 2)] for p in pts[:2]]
+
+
 def extrae_muros(base: dict[str, Any]) -> list[dict[str, Any]]:
     pista = base["pista"]
     vis = base["visual"]
     L = float(pista["length"])
     runoffs = vis.get("runoffZones") or []
+    w_base = 4.5 if base["urbano"] else 8.0
+
+    def smoothstep(e0: float, e1: float, x: float) -> float:
+        t = max(0.0, min(1.0, (x - e0) / max(1e-6, e1 - e0)))
+        return t * t * (3.0 - 2.0 * t)
 
     def ancho_extra(s: float, ld: int) -> float:
-        w = 4.5 if base["urbano"] else 8.0
+        w = w_base
+        rampa = 26.0
         for rz in runoffs:
             s0, s1, rside, rancho = float(rz[0]), float(rz[1]), int(rz[2]), float(rz[3])
             if rside in (0, ld):
-                if mod(s - s0, L) <= mod(s1 - s0, L):
-                    w = max(w, 2.5 + rancho)
+                span_rz = mod(s1 - s0, L)
+                rel = mod(s - s0, L)
+                objetivo = 2.5 + rancho
+                if rel <= span_rz:
+                    w = max(w, objetivo)
+                elif rel <= span_rz + rampa:
+                    k = 1.0 - smoothstep(0.0, rampa, rel - span_rz)
+                    w = max(w, w_base + (objetivo - w_base) * k)
+                elif L - rampa <= rel < L:
+                    k = 1.0 - smoothstep(0.0, rampa, L - rel)
+                    w = max(w, w_base + (objetivo - w_base) * k)
         return w
 
     out: list[dict[str, Any]] = []
@@ -292,15 +383,18 @@ def extrae_muros(base: dict[str, Any]) -> list[dict[str, Any]]:
         span = mod(s1 - s0, L)
         if span < 4.0:
             continue
-        m = max(2, int(math.ceil(span / 12.0)))
+        m = max(2, int(math.ceil(span / 6.0)))
         for ld in lados:
-            pts: list[list[float]] = []
+            pts_raw: list[list[float]] = []
             for k in range(m + 1):
                 s = mod(s0 + (k / m) * span, L)
                 gx, gy, tx, ty, w = muestrea_eje(pista, s)
                 nx, ny = normal_lado(tx, ty, ld)
                 d = w + ancho_extra(s, ld)
-                pts.append([round(gx + nx * d, 2), round(gy + ny * d, 2)])
+                pts_raw.append([gx + nx * d, gy + ny * d])
+            pts = limpia_polilinea_muro(pts_raw)
+            if len(pts) < 2:
+                continue
             item: dict[str, Any] = {
                 "id": f"muro_{idx}_{'d' if ld > 0 else 'i'}",
                 "polilinea": pts,
@@ -314,7 +408,181 @@ def extrae_muros(base: dict[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
-def extrae_gradas(base: dict[str, Any], env: dict[str, Any] | None) -> list[dict[str, Any]]:
+def _marco_2d(gx: float, gy: float, ang: float, linea_ref: Any) -> tuple[tuple[float, float], tuple[float, float], tuple[float, float]]:
+    from shapely import Point
+
+    ex, ey = math.cos(ang), math.sin(ang)
+    cerca = linea_ref.interpolate(linea_ref.project(Point(gx, gy))).coords[0]
+    fx, fy = cerca[0] - gx, cerca[1] - gy
+    # derecha(ex, ey) = (ey, -ex); debe apuntar hacia la pista
+    if (ey * fx - ex * fy) < 0:
+        ex, ey = -ex, -ey
+    fondo_dir = (-ey, ex)
+    return (ex, ey), fondo_dir, (fx, fy)
+
+
+def _huella_rect(gx: float, gy: float, ex: float, ey: float, bx: float, by: float, largo: float, fondo: float) -> Any:
+    from shapely import Polygon
+
+    ax, ay = ex * (largo * 0.5), ey * (largo * 0.5)
+    dx, dy = bx * (fondo * 0.5), by * (fondo * 0.5)
+    return Polygon([
+        (gx - ax - dx, gy - ay - dy),
+        (gx + ax - dx, gy + ay - dy),
+        (gx + ax + dx, gy + ay + dy),
+        (gx - ax + dx, gy - ay + dy),
+    ])
+
+
+def resuelve_solapes_gradas(
+    gradas: list[dict[str, Any]],
+    base: dict[str, Any],
+    pitlane: dict[str, Any],
+    escapatorias: list[dict[str, Any]],
+    muros: list[dict[str, Any]],
+    edificios: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Recoloca gradas que invadan escapatorias o queden a menos de 3 m de las barreras."""
+    if not gradas:
+        return gradas
+
+    import shapely as geo
+    from shapely import LineString, Polygon
+
+    pista = base["pista"]
+    xy_pista = list(zip(pista["xs"], pista["ys"]))
+    pista_line = LineString([*xy_pista, xy_pista[0]])
+
+    pit_line = LineString(pitlane["polilinea"])
+    m_pit_cfg = pitlane["muro"]
+    lado_muro_pit = pitlane["lado"] * (-1 if pitlane["invertido"] else 1)
+    w_pit = pitlane["ancho"] * 0.5
+    u_ini = float(m_pit_cfg["uIni"])
+    u_fin = min(pit_line.length, float(m_pit_cfg["uFin"]))
+    muro_pit_pts: list[tuple[float, float]] = []
+    if u_fin > u_ini + 1.0:
+        n_mp = max(4, int(math.ceil((u_fin - u_ini) / 3.0)))
+        u_vals = [u_ini + (u_fin - u_ini) * k / n_mp for k in range(n_mp + 1)]
+        c_pts = [pit_line.interpolate(u).coords[0] for u in u_vals]
+        for k, cp in enumerate(c_pts):
+            p_prev = c_pts[max(0, k - 1)]
+            p_next = c_pts[min(len(c_pts) - 1, k + 1)]
+            tx, ty = p_next[0] - p_prev[0], p_next[1] - p_prev[1]
+            tl = math.hypot(tx, ty) or 1.0
+            rx, ry = ty / tl, -tx / tl
+            muro_pit_pts.append((cp[0] - lado_muro_pit * rx * (w_pit + 0.55), cp[1] - lado_muro_pit * ry * (w_pit + 0.55)))
+
+    esc_polys = [geo.make_valid(Polygon(e["poligono"])).buffer(0) for e in escapatorias if len(e["poligono"]) >= 3]
+    barreras: list[tuple[Any, float]] = []
+    if len(muro_pit_pts) >= 2:
+        barreras.append((LineString(muro_pit_pts), ESPESOR_MURO.get(m_pit_cfg["tipo"], 0.24)))
+    for m in muros:
+        if len(m["polilinea"]) >= 2:
+            barreras.append((LineString(m["polilinea"]), ESPESOR_MURO.get(m["tipo"], 0.24)))
+
+    edif_huellas = []
+    for ed in edificios:
+        ref_ed = pit_line if ed.get("tipo") == "boxes" else pista_line
+        (ex, ey), (bx, by), _ = _marco_2d(ed["gx"], ed["gy"], ed["ang"], ref_ed)
+        edif_huellas.append(_huella_rect(ed["gx"], ed["gy"], ex, ey, bx, by, ed["largo"], ed["fondo"]).buffer(1.0))
+
+    piezas_fijas: list[Any] = [
+        pista_line.buffer(float(pista["wReal"]) * 1.45 + 2.5),
+        pit_line.buffer(w_pit + 3.0),
+        *(ea.buffer(0.05) for ea in esc_polys),
+        *(ls.buffer(mw + 3.08, cap_style="round", join_style="round") for ls, mw in barreras),
+        *edif_huellas,
+    ]
+    obstaculos = geo.union_all(piezas_fijas)
+
+    # Priorizar primero gradas principales y mayores áreas sin cambiar el orden del JSON final
+    orden = sorted(range(len(gradas)), key=lambda i: (0 if gradas[i].get("estilo") == "principal" else 1, -(gradas[i]["largo"] * gradas[i]["fondo"])))
+    colocadas: list[Any] = []
+    resultado = [dict(g) for g in gradas]
+
+    def es_valida(gx: float, gy: float, ang: float, largo: float, fondo: float) -> bool:
+        (ex, ey), (bx, by), _ = _marco_2d(gx, gy, ang, pista_line)
+        h = _huella_rect(gx, gy, ex, ey, bx, by, largo, fondo)
+        if h.intersects(obstaculos):
+            return False
+        for cp in colocadas:
+            if h.intersects(cp):
+                return False
+        if any(h.intersection(ea).area > 1e-8 for ea in esc_polys):
+            return False
+        if any(h.distance(ls) < mw + 3.0 for ls, mw in barreras):
+            return False
+        return True
+
+    for idx in orden:
+        g = dict(gradas[idx])
+        gx0, gy0, ang0 = float(g["gx"]), float(g["gy"]), float(g["ang"])
+        largo0, fondo0 = float(g["largo"]), float(g["fondo"])
+        if es_valida(gx0, gy0, ang0, largo0, fondo0):
+            (ex, ey), (bx, by), _ = _marco_2d(gx0, gy0, ang0, pista_line)
+            colocadas.append(_huella_rect(gx0, gy0, ex, ey, bx, by, largo0, fondo0).buffer(0.5))
+            resultado[idx] = g
+            continue
+
+        _, (fx_b, fy_b), _ = _marco_2d(gx0, gy0, ang0, pista_line)
+        encontrado: tuple[float, float, float, float] | None = None
+
+        # Intentar primero retroceso puro en fondo_dir manteniendo dimensiones, luego abanico de ángulos y recortes leves
+        angulos_dir = [0.0, 15.0, -15.0, 30.0, -30.0, 45.0, -45.0, 65.0, -65.0]
+        escalas = [(1.0, 1.0), (1.0, 0.85), (0.85, 0.85), (0.75, 0.75)]
+        for es_l, es_f in escalas:
+            if encontrado is not None:
+                break
+            l_try = round(max(8.0, largo0 * es_l), 2)
+            f_try = round(max(8.0, fondo0 * es_f), 2)
+            for deg in angulos_dir:
+                rad = math.radians(deg)
+                cr, sr = math.cos(rad), math.sin(rad)
+                dx, dy = fx_b * cr - fy_b * sr, fx_b * sr + fy_b * cr
+                t_ok = None
+                for step in range(1, 181):
+                    t = step * 0.5
+                    cx = round(gx0 + dx * t, 2)
+                    cy = round(gy0 + dy * t, 2)
+                    if es_valida(cx, cy, ang0, l_try, f_try):
+                        t_ok = t
+                        break
+                if t_ok is not None:
+                    # Refinar distancia mínima en el intervalo [t_ok - 0.5, t_ok]
+                    lo, hi = max(0.0, t_ok - 0.5), t_ok
+                    best_t = t_ok
+                    for _ in range(8):
+                        mid = (lo + hi) * 0.5
+                        if es_valida(round(gx0 + dx * mid, 2), round(gy0 + dy * mid, 2), ang0, l_try, f_try):
+                            best_t = mid
+                            hi = mid
+                        else:
+                            lo = mid
+                    cx_f = round(gx0 + dx * best_t, 2)
+                    cy_f = round(gy0 + dy * best_t, 2)
+                    if not es_valida(cx_f, cy_f, ang0, l_try, f_try):
+                        cx_f = round(gx0 + dx * (best_t + 0.15), 2)
+                        cy_f = round(gy0 + dy * (best_t + 0.15), 2)
+                    encontrado = (cx_f, cy_f, l_try, f_try)
+                    break
+
+        if encontrado is not None:
+            g["gx"], g["gy"], g["largo"], g["fondo"] = encontrado
+        (ex, ey), (bx, by), _ = _marco_2d(g["gx"], g["gy"], g["ang"], pista_line)
+        colocadas.append(_huella_rect(g["gx"], g["gy"], ex, ey, bx, by, g["largo"], g["fondo"]).buffer(0.5))
+        resultado[idx] = g
+
+    return resultado
+
+
+def extrae_gradas(
+    base: dict[str, Any],
+    env: dict[str, Any] | None,
+    pitlane: dict[str, Any],
+    escapatorias: list[dict[str, Any]],
+    muros: list[dict[str, Any]],
+    edificios: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
     pista = base["pista"]
     vis = base["visual"]
     L = float(pista["length"])
@@ -365,7 +633,7 @@ def extrae_gradas(base: dict[str, Any], env: dict[str, Any] | None) -> list[dict
             "colorIdx": int(gs.get("colorIdx", idx % 6)),
         })
 
-    return out
+    return resuelve_solapes_gradas(out, base, pitlane, escapatorias, muros, edificios)
 
 
 def extrae_edificios(base: dict[str, Any], env: dict[str, Any] | None, pitlane: dict[str, Any]) -> list[dict[str, Any]]:
@@ -564,6 +832,11 @@ def genera_circuito_src(cid: str, usar_osm: bool, cache_dir: str) -> dict[str, A
     if vis.get("overArch"):
         especiales["arcos"] = [vis["overArch"]]
 
+    escapatorias = extrae_escapatorias(base)
+    muros = extrae_muros(base)
+    edificios = extrae_edificios(base, env, pitlane)
+    gradas = extrae_gradas(base, env, pitlane, escapatorias, muros, edificios)
+
     return {
         "version": 1,
         "id": cid,
@@ -577,10 +850,10 @@ def genera_circuito_src(cid: str, usar_osm: bool, cache_dir: str) -> dict[str, A
         "pista": {"overrides": overrides},
         "pitlane": pitlane,
         "pianos": pianos,
-        "escapatorias": extrae_escapatorias(base),
-        "muros": extrae_muros(base),
-        "gradas": extrae_gradas(base, env),
-        "edificios": extrae_edificios(base, env, pitlane),
+        "escapatorias": escapatorias,
+        "muros": muros,
+        "gradas": gradas,
+        "edificios": edificios,
         "entorno": {
             "bosques": extrae_bosques_env(env),
             "usosSuelo": usos_suelo,
