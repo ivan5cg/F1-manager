@@ -1,12 +1,103 @@
 """Arquitectura, protecciones y cobertura vegetal del entorno."""
 
 import math
+import sys
 
 import numpy as np
 import shapely as geo
 from shapely import LineString, Point, Polygon
+from shapely.ops import substring
 
-from .geometria import derecha, ruido, triangulos, unitario, vert
+from .geometria import derecha, ruido, tangente, triangulos, unitario, vert
+
+
+TIPOS_MURO = {
+    "concrete": ("HORMIGON", "MURO", 0.24),
+    "armco": ("ARMCO", "ARMCO", 0.14),
+    "tecpro": ("TECPRO", "TECPRO", 0.55),
+    "tyres": ("NEUMATICOS", "NEUMATICOS", 0.65),
+}
+
+
+def marco(g, linea):
+    centro = np.array([g["gx"], g["gy"]])
+    eje = np.array([math.cos(g["ang"]), math.sin(g["ang"])])
+    frente = np.array(linea.interpolate(linea.project(Point(centro))).coords[0]) - centro
+    # Elegir la cara delantera sin modificar la orientación de la planta.
+    if derecha(eje) @ frente < 0:
+        eje *= -1
+    return centro, eje, -derecha(eje)
+
+
+def comprobar(c, tolerar_solapes=False):
+    """Reúne los errores de fuente antes de construir o recortar superficies."""
+    c.perfil_pit()
+    pit = c.perfil[0]
+    errores, solapes = [], []
+    c.protecciones = []
+    originales = []
+    for m in [c.muro_pit, *c.src["muros"]]:
+        original = LineString(m["polilinea"])
+        ancho = TIPOS_MURO[m["tipo"]][2]
+        originales.append((m["id"], original, original.buffer(ancho, cap_style="flat")))
+        eje = sin_bucles(original)
+        eliminado = max(0, original.length - eje.length)
+        aviso = f'{m["id"]}: {eliminado:.2f} m eliminados por bucles'
+        if eliminado > 2:
+            errores.append(aviso + " (máximo 2 m)")
+        else:
+            print(aviso, file=sys.stderr)
+        c.protecciones.append((m, eje))
+
+    areas = [(e["id"], geo.make_valid(Polygon(e["poligono"])).buffer(0))
+             for e in c.src["escapatorias"]]
+    edificios_boxes = [g for g in c.src["edificios"] if g["tipo"] == "boxes"]
+    principal = next((g for g in edificios_boxes if g["id"] == "boxes_principal"), None)
+    if principal is None and len(edificios_boxes) == 1:
+        principal = edificios_boxes[0]
+    if principal is None:
+        errores.append("Falta el edificio de boxes para delimitar BOXES_EXPLANADA")
+    for g in c.src["edificios"] + c.src["gradas"]:
+        boxes = g.get("tipo") == "boxes"
+        centro, eje, fondo = marco(g, pit if boxes else c.linea)
+        a = eje * g["largo"] / 2
+        b = fondo * g["fondo"] / 2
+        huella = Polygon([centro - a - b, centro + a - b, centro + a + b, centro - a + b])
+        if boxes:
+            t = tangente(pit, pit.project(Point(centro)))
+            paralelismo = abs(t @ eje)
+            if g is principal:
+                # Comprobar también los extremos y quiebros frente a los garajes.
+                tr = c.src["pitlane"]["tramos"]
+                calle = substring(pit, tr["garajesIni"], tr["garajesFin"])
+                for segmento in np.diff(calle.coords, axis=0):
+                    if np.linalg.norm(segmento) > 1e-8:
+                        paralelismo = min(paralelismo, abs(unitario(segmento) @ eje))
+            desvio = math.degrees(math.acos(min(1, paralelismo)))
+            if desvio > 5 + 1e-9:
+                errores.append(f'{g["id"]}: fachada desviada {desvio:.2f}° del pit-lane (máximo 5°)')
+            if g is principal:
+                avance = a if t @ eje > 0 else -a
+                c.fachada = centro - b - avance, centro - b + avance
+        for nombre, area in areas:
+            superficie = huella.intersection(area).area
+            if superficie > 1e-8:
+                solapes.append(f'{g["id"]} / {nombre}: {superficie:.3f} m²')
+        for nombre, original, barrera in originales:
+            longitud = huella.intersection(original).length
+            if longitud > 1e-8:
+                solapes.append(f'{g["id"]} / {nombre}: {longitud:.3f} m')
+            else:
+                lateral = huella.intersection(barrera).area
+                if lateral > 1e-8:
+                    solapes.append(f'{g["id"]} / {nombre}: {lateral:.3f} m² de barrera')
+    if tolerar_solapes:
+        for aviso in solapes:
+            print("Solape en vista previa:", aviso, file=sys.stderr)
+    else:
+        errores.extend(solapes)
+    if errores:
+        raise ValueError("Fuente incompatible con el circuito 3D:\n  " + "\n  ".join(errores))
 
 
 def arquitectura(c):
@@ -16,18 +107,7 @@ def arquitectura(c):
         grada = "estilo" in g
         boxes = g.get("tipo") == "boxes"
         nombre = "GRADAS" if grada else "BOXES" if boxes else "EDIFICIOS"
-        centro = np.array([g["gx"], g["gy"]])
-        ang = g["ang"]
-        eje = np.array([math.cos(ang), math.sin(ang)])
-        linea = pit if boxes else c.linea
-        frente = np.array(linea.interpolate(linea.project(Point(centro))).coords[0]) - centro
-        # El extractor v1 guarda el rumbo de los cajones y de boxes en (x,z).
-        # Elegir la convención que deja la fachada paralela a la calle.
-        if boxes and abs(eje @ frente) > abs((eje * [1, -1]) @ frente):
-            eje[1] *= -1
-        if derecha(eje) @ frente < 0:
-            eje *= -1
-        fondo = -derecha(eje)
+        centro, eje, fondo = marco(g, pit if boxes else c.linea)
         largo, d, h = g["largo"], g["fondo"], g["alto"]
 
         def xy(x, y):
@@ -115,6 +195,8 @@ def arquitectura(c):
 
 def sin_bucles(linea):
     """Descarta los lazos que forman las paralelas interiores de una chicane."""
+    if linea.is_closed or linea.is_simple:
+        return linea
     pila = []
     for tramo in geo.node(linea).geoms:
         for p in tramo.coords:
@@ -126,61 +208,52 @@ def sin_bucles(linea):
 
 
 def muros(c):
-    tipos = {
-        "concrete": ("HORMIGON", "MURO", 0.24),
-        "armco": ("ARMCO", "ARMCO", 0.14),
-        "tecpro": ("TECPRO", "TECPRO", 0.55),
-        "tyres": ("NEUMATICOS", "NEUMATICOS", 0.65),
-    }
-    obstaculos = c.edificios.buffer(0.9) | c.ocupado.buffer(0.8)
-    for m in [c.muro_pit, *c.src["muros"]]:
-        suf, mat, w = tipos[m["tipo"]]
-        eje = sin_bucles(LineString(m["polilinea"]))
-        corte = eje if m is c.muro_pit else eje - obstaculos
+    for m, eje in c.protecciones:
+        suf, mat, w = TIPOS_MURO[m["tipo"]]
         c.libre.append(eje.buffer(4))
-        for tramo in geo.get_parts(corte):
-            if tramo.length < 0.5:
-                continue
-            pts = np.array(tramo.segmentize(9).coords)
-            centro = pts[len(pts) // 2]
-            cerca = c.linea.interpolate(c.linea.project(Point(centro)))
-            if (np.array(cerca.coords[0]) - centro) @ derecha(pts[-1] - pts[0]) < 0:
-                pts = pts[::-1]
-            v = 0
-            for i, p in enumerate(pts):
+        pts = np.array(eje.segmentize(9).coords)
+        centro = pts[len(pts) // 2]
+        cerca = c.linea.interpolate(c.linea.project(Point(centro)))
+        if (np.array(cerca.coords[0]) - centro) @ derecha(pts[-1] - pts[0]) < 0:
+            pts = pts[::-1]
+        v = 0
+        for i, p in enumerate(pts):
+            if eje.is_closed and i in (0, len(pts) - 1):
+                r = derecha(unitario(pts[1] - pts[-2]))
+            else:
                 r = derecha(unitario(pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]))
-                if i:
-                    v += np.linalg.norm(p - pts[i - 1])
-                h = c.altura(*p)
-                k = m.get("altura", 1.1)
+            if i:
+                v += np.linalg.norm(p - pts[i - 1])
+            h = c.altura(*p)
+            k = m.get("altura", 1.1)
 
-                def punto(d, z, u):
-                    return vert(p + r * d, h + z, (u, v))
+            def punto(d, z, u):
+                return vert(p + r * d, h + z, (u, v))
 
-                fila = [
-                    punto(w, -0.32, 0),
-                    punto(w, k, 1),
-                    punto(-w, k, 2),
-                    punto(-w, -0.32, 3),
-                    punto(0, k, 0),
-                    punto(0, k + 2.6, 1),
-                    punto(w + 0.04, 0.12, 0),
-                    punto(w + 0.04, k, 1),
-                ]
-                if i:
+            fila = [
+                punto(w, -0.32, 0),
+                punto(w, k, 1),
+                punto(-w, k, 2),
+                punto(-w, -0.32, 3),
+                punto(0, k, 0),
+                punto(0, k + 2.6, 1),
+                punto(w + 0.04, 0.12, 0),
+                punto(w + 0.04, k, 1),
+            ]
+            if i:
 
-                    def cinta(j, nombre, material):
-                        c.cara(nombre, material, anterior[j], fila[j], fila[j + 1], anterior[j + 1])
+                def cinta(j, nombre, material):
+                    c.cara(nombre, material, anterior[j], fila[j], fila[j + 1], anterior[j + 1])
 
-                    for j in range(3):
-                        cinta(j, "MUROS_" + suf, mat)
-                    if m.get("valla"):
-                        cinta(4, "VALLAS", "VALLA")
-                    if m.get("publicidad"):
-                        cinta(6, "PUBLICIDAD", "PUBLICIDAD")
-                if i in (0, len(pts) - 1):
-                    c.cara("MUROS_" + suf, mat, *(fila[:4] if i else fila[:4][::-1]))
-                anterior = fila
+                for j in range(3):
+                    cinta(j, "MUROS_" + suf, mat)
+                if m.get("valla"):
+                    cinta(4, "VALLAS", "VALLA")
+                if m.get("publicidad"):
+                    cinta(6, "PUBLICIDAD", "PUBLICIDAD")
+            if not eje.is_closed and i in (0, len(pts) - 1):
+                c.cara("MUROS_" + suf, mat, *(fila[:4] if i else fila[:4][::-1]))
+            anterior = fila
 
 
 def teselas(area, paso):

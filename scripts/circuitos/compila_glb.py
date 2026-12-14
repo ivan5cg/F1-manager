@@ -23,7 +23,7 @@ import tempfile
 import numpy as np
 
 from blender.geometria import Circuito
-from blender.entorno import arquitectura, muros, terreno
+from blender.entorno import arquitectura, comprobar, muros, terreno
 
 BASE = Path(__file__).resolve().parent
 RAIZ = BASE.parents[1]
@@ -116,7 +116,9 @@ def publicar(tmp, destino):
         raise
 
 
-def compilar(cid, tmp, capturas):
+def compilar(cid, tmp, capturas, tolerar_solapes=False):
+    if tolerar_solapes and (not capturas or capturas.resolve().is_relative_to((RAIZ / "public").resolve())):
+        raise ValueError("--tolerar-solapes requiere --capturas en una carpeta local fuera de public")
     fuente = RAIZ / f"data/circuitos-src/{cid}.json"
     ejecutar(NPX, "tsx", "scripts/circuitos/valida.ts", fuente)
     src = leer(fuente)
@@ -131,6 +133,7 @@ def compilar(cid, tmp, capturas):
         base["pista"],
         leer(ASSETS / f"env-tracks/{cid}.json"),
     )
+    comprobar(c, tolerar_solapes)
     c.pista()
     pit = c.boxes()
     arquitectura(c)
@@ -201,16 +204,22 @@ def compilar(cid, tmp, capturas):
                 vistas[nombre] = (c.mundo(c.xy[i], c.h[i]), ancho)
         (tmp / "vistas.json").write_text(json.dumps([str(capturas.resolve()), vistas]), encoding="utf8")
         blender("capturas.py", tmp)
-    publicar(tmp, ASSETS / "circuitos" / cid)
+    if not tolerar_solapes:
+        (ASSETS / "circuitos").mkdir(exist_ok=True)
+        publicar(tmp, ASSETS / "circuitos" / cid)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("id")
     parser.add_argument("--capturas", type=Path)
+    parser.add_argument("--tolerar-solapes", action="store_true",
+                        help="Solo vista previa local con --capturas. Nunca publica el paquete.")
     args = parser.parse_args()
     if not re.fullmatch("[a-z0-9_-]+", args.id):
         parser.error("Identificador inválido")
-    (ASSETS / "circuitos").mkdir(exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=RAIZ) as temporal:
-        compilar(args.id, Path(temporal), args.capturas)
+    try:
+        with tempfile.TemporaryDirectory(dir=RAIZ) as temporal:
+            compilar(args.id, Path(temporal), args.capturas, args.tolerar_solapes)
+    except ValueError as error:
+        parser.exit(1, f"{error}\n")

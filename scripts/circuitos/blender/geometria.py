@@ -24,6 +24,13 @@ def derecha(t):
     return np.array([t[1], -t[0]])
 
 
+def tangente(linea, u):
+    """Sentido de marcha en (gx, gy), con bisectriz en los vértices."""
+    a = linea.interpolate(max(0, u - 0.001))
+    b = linea.interpolate(min(linea.length, u + 0.001))
+    return unitario(np.array(b.coords[0]) - a.coords[0])
+
+
 def vert(p, h, uv, normal=(0, 0, 0), color=(1, 1, 1)):
     return (*p, h, *uv, *normal, *color)
 
@@ -214,7 +221,7 @@ class Circuito:
         self.registrar(("PISTA", "PIANOS"))
         self.trazado = self.ocupado
 
-    def boxes(self):
+    def perfil_pit(self):
         pit = self.src["pitlane"]
         line = LineString(pit["polilinea"])
         tr, m = pit["tramos"], pit["muro"]
@@ -229,24 +236,47 @@ class Circuito:
             for u in np.linspace(a, b, math.ceil((b - a) / 3), endpoint=False)
         ] + [line.length]
         centros = np.array([line.interpolate(u).coords[0] for u in us])
+        normales = np.array([
+            derecha(unitario(centros[min(i + 1, len(us) - 1)] - centros[max(0, i - 1)]))
+            for i in range(len(us))
+        ])
+        muro = [p - lado * r * (w + 0.55) for u, p, r in zip(us, centros, normales)
+                if m["uIni"] <= u <= m["uFin"]]
+        self.muro_pit = dict(m, id="pitlane.muro", polilinea=muro)
+        self.perfil = line, us, centros, normales, lado, w
+
+    def boxes(self):
+        pit = self.src["pitlane"]
+        tr = pit["tramos"]
+        line, us, centros, normales, lado, w = self.perfil
+        ini, fin = tr["garajesIni"], tr["garajesFin"]
+        inicio, final = self.fachada
         ss = [self.cercano(p) for p in centros]
         hs = np.interp(ss, self.s, self.h, period=self.largo)
         pendientes = np.gradient(hs, us)
-        puntos, muro, bandas, filas = [], [], [], []
+        puntos, bandas, filas = [], [], []
         for i, (p, u, h, s) in enumerate(zip(centros, us, hs, ss)):
-            t = unitario(centros[min(i + 1, len(us) - 1)] - centros[max(0, i - 1)])
-            r = derecha(t)
+            r = normales[i]
+            t = -derecha(r)
             n = unitario(np.r_[-t * pendientes[i], 1])
             puntos.append([*self.mundo(p, h), s])
-            if m["uIni"] <= u <= m["uFin"]:
-                muro.append(p - lado * r * (w + 0.55))
-            # Rampa lineal de la explanada, hasta la fachada de garajes.
-            extra = np.interp(
-                u, [tr[k] for k in ("entradaFin", "garajesIni", "garajesFin", "salidaIni")], [0, 2, 2, 0]
-            )
+            # La fila exterior recorre la fachada completa. En los accesos
+            # converge al borde de la calle sin prolongar el edificio.
+            borde = p + lado * r * w
+            exterior = borde
+            if ini <= u <= fin:
+                exterior = inicio + (final - inicio) * ((u - ini) / (fin - ini))
+                if (exterior - borde) @ (lado * r) <= 0:
+                    raise ValueError(f"Fachada de boxes dentro de la calle o en el lado opuesto en u={u:.2f}")
+            elif tr["entradaFin"] < u < ini or fin < u < tr["salidaIni"]:
+                extremo, acceso, esquina = ((ini, tr["entradaFin"], inicio) if u < ini
+                                             else (fin, tr["salidaIni"], final))
+                j = us.index(extremo)
+                delta = esquina - (centros[j] + lado * normales[j] * w)
+                exterior = borde + delta * ((u - acceso) / (extremo - acceso))
             filas.append(
                 [vert(p + r * w * j, h, (j, u), n) for j in (-1, 0, 1)]
-                + [vert(p + lado * r * (w + d), h, (j, u), n) for j, d in enumerate((0, extra))]
+                + [vert(borde, h, (0, u), n), vert(exterior, h, (1, u), n)]
             )
         for a, b in zip(filas, filas[1:]):
             for j in (0, 1, 3):
@@ -279,11 +309,11 @@ class Circuito:
         proyecta = self.proyector()
         for p, xyz in zip(centros, puntos):
             xyz[1] = float(np.float32(proyecta(p)))
-        self.muro_pit = dict(m, polilinea=muro)
-        cajones = [
-            [*self.mundo((c["gx"], c["gy"]), proyecta((c["gx"], c["gy"]))), c["ang"]]
-            for c in sorted(pit["cajones"], key=lambda c: c["indice"])
-        ]
+        cajones = []
+        for c in sorted(pit["cajones"], key=lambda c: c["indice"]):
+            p = (c["gx"], c["gy"])
+            dx, dy = tangente(line, c["u"])
+            cajones.append([*self.mundo(p, proyecta(p)), math.atan2(dy, dx)])
         return dict(longitud=line.length, entradaS=ss[0], salidaS=ss[-1], puntos=puntos, cajones=cajones)
 
     def escapatorias(self):
@@ -296,7 +326,7 @@ class Circuito:
         }
         for e in sorted(self.src["escapatorias"], key=lambda e: -e["prioridad"]):
             suf, mat = tipos[e["material"]]
-            area = geo.make_valid(Polygon(e["poligono"])).buffer(0) - self.ocupado - self.edificios
+            area = geo.make_valid(Polygon(e["poligono"])).buffer(0) - self.ocupado
             self.ocupado |= area
 
             def punto(p):

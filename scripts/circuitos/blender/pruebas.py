@@ -4,17 +4,20 @@ import sys
 import unittest
 from pathlib import Path
 import tempfile
+from contextlib import redirect_stderr
+from io import StringIO
 
 import numpy as np
 import shapely as geo
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from compila_glb import Circuito, arquitectura, muros, publicar
+from compila_glb import Circuito, arquitectura, comprobar, compilar, muros, publicar
+from blender.entorno import sin_bucles
 
 
 class Pruebas(unittest.TestCase):
-    def test_tipos_opcionales_y_prioridad(self):
-        # Perfil circular sintético con una entrada desde el interior del asfalto.
+    def circuito(self):
+        # Calle recta de 50 m con tangente (0.28, 0.96) y fachada a 9 m del eje.
         a = np.arange(128) * 2 * np.pi / 128
         eje = dict(
             xs=100 * np.cos(a),
@@ -33,24 +36,91 @@ class Pruebas(unittest.TestCase):
                 lado=1,
                 invertido=False,
                 ancho=6,
-                polilinea=[[98, -20], [115, 0], [98, 20]],
+                polilinea=[[108, -24], [122, 24]],
                 tramos=dict(entradaFin=17, garajesIni=20, garajesFin=30, salidaIni=34),
                 muro=dict(tipo="concrete", uIni=17, uFin=35),
-                cajones=[],
+                cajones=[dict(indice=0, gx=115, gy=0, u=25, ang=-1.287)],
             ),
             gradas=[],
-            edificios=[dict(tipo="torre", gx=150, gy=20, ang=0, largo=12, fondo=8, alto=15)],
-            muros=[dict(tipo="armco", polilinea=[[-120, -15], [-120, 15]], publicidad=True, valla=True)],
+            edificios=[
+                dict(id="torre", tipo="torre", gx=150, gy=20, ang=0, largo=12, fondo=8, alto=15),
+                dict(id="boxes_principal", tipo="boxes", gx=127.48, gy=-3.64,
+                     ang=np.arctan2(24,7), largo=10, fondo=8, alto=10),
+            ],
+            muros=[dict(id="m1", tipo="armco", polilinea=[[-120, -15], [-120, 15]],
+                        publicidad=True, valla=True)],
             escapatorias=[
                 dict(
-                    material="hierba", prioridad=1, poligono=[[0, 110], [20, 110], [20, 130], [0, 130]]
+                    id="e1", material="hierba", prioridad=1, poligono=[[0, 110], [20, 110], [20, 130], [0, 130]]
                 ),
                 dict(
-                    material="asfalto", prioridad=2, poligono=[[5, 115], [15, 115], [15, 125], [5, 125]]
+                    id="e2", material="asfalto", prioridad=2, poligono=[[5, 115], [15, 115], [15, 125], [5, 125]]
                 ),
             ],
         )
-        c = Circuito(src, {}, eje, env)
+        return Circuito(src, {}, eje, env)
+
+    def test_solapes_conservan_superficies_y_barreras_en_vista_previa(self):
+        c = self.circuito()
+        c.src["gradas"].append(dict(id="g1", estilo="temporal", gx=3, gy=112, ang=0,
+                                    largo=4, fondo=2, alto=6))
+        c.src["edificios"][0].update(gx=-120, gy=0)
+        with self.assertRaises(ValueError) as fallo:
+            comprobar(c)
+        self.assertIn("g1 / e1: 8.000 m²", str(fallo.exception))
+        self.assertIn("torre / m1: 8.000 m", str(fallo.exception))
+        with redirect_stderr(StringIO()) as avisos:
+            comprobar(c, tolerar_solapes=True)
+        self.assertIn("g1 / e1", avisos.getvalue())
+        c.pista()
+        c.boxes()
+        arquitectura(c)
+        muros(c)
+        c.escapatorias()
+        vs = c.mallas["ESCAPATORIAS_HIERBA", "MAT_HIERBA"]
+        area = geo.union_all(geo.polygons(np.asarray(vs)[:, :2].reshape(-1, 3, 2)))
+        self.assertAlmostEqual(area.area, 300)
+        self.assertEqual(max(v[4] for v in c.mallas["MUROS_ARMCO", "MAT_ARMCO"]), 30)
+        with self.assertRaisesRegex(ValueError, "--capturas"):
+            compilar("prueba", None, None, tolerar_solapes=True)
+
+    def test_fachada_y_rumbo_del_cajon(self):
+        c = self.circuito()
+        g = c.src["edificios"][1]
+        ang = g["ang"]
+        g["ang"] = -ang
+        with self.assertRaisesRegex(ValueError, "boxes_principal: fachada"):
+            comprobar(c, tolerar_solapes=True)
+        g["ang"] = ang + np.deg2rad(5)
+        comprobar(c)
+        g["ang"] += np.deg2rad(0.01)
+        with self.assertRaisesRegex(ValueError, "5.01"):
+            comprobar(c)
+        g["ang"] = ang
+        comprobar(c)
+        c.pista()
+        pit = c.boxes()
+        self.assertAlmostEqual(pit["cajones"][0][3], ang)
+        exterior = {v[4]: v[:2] for v in c.mallas["BOXES_EXPLANADA", "MAT_HORMIGON_BOXES"] if v[3] == 1}
+        np.testing.assert_allclose(exterior[20], [122.24, -7.32])
+        np.testing.assert_allclose(exterior[30], [125.04, 2.28])
+
+    def test_bucles_y_muro_cerrado(self):
+        anillo = geo.LineString([(0,0), (3,0), (3,3), (0,0)])
+        self.assertEqual(sin_bucles(anillo), anillo)
+        c = self.circuito()
+        m = c.src["muros"][0]
+        m["polilinea"] = [(0,0),(1,0),(1.5,0),(1.5,0.5),(1,0.5),(1,0),(2,-1)]
+        with redirect_stderr(StringIO()) as avisos:
+            comprobar(c)
+        self.assertIn("m1: 2.00 m", avisos.getvalue())
+        m["polilinea"] = [(2*x,2*y) for x,y in m["polilinea"]]
+        with self.assertRaisesRegex(ValueError, "m1: 4.00 m"):
+            comprobar(c, tolerar_solapes=True)
+
+    def test_tipos_opcionales_y_prioridad(self):
+        c = self.circuito()
+        comprobar(c)
         c.pista()
         c.boxes()
         arquitectura(c)
