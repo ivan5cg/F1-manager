@@ -4,8 +4,9 @@ import * as THREE from "three";
 import { toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import { collect, createDracoGltfLoader } from "../car3d";
-import { ENV_TRACK_IDS, getTrackVisual } from "../trackVisuals";
+import { getTrackVisual, ENV_TRACK_IDS } from "../trackVisuals";
 import { cargaManifiesto, cargaPieza } from "../kit3d";
+import { cargaPaqueteCircuito } from "./circuitoGlb";
 
 export const ASSET = (p) => `${import.meta.env.BASE_URL}assets/${p}`;
 
@@ -24,8 +25,9 @@ const hitoTplP = new Map();
  *  piezas de Blender que el decorado necesita al montarse (gradas), sin esperar más de unos segundos por ellas. */
 export async function loadTrackEnv(id) {
   const urb = getTrackVisual(id).urban;
+  const paqGlb = cargaPaqueteCircuito(id).catch(() => null);
   const kit = Promise.race([
-    Promise.all([loadKitTemplates(), urb ? loadCityTemplates(urb) : null, loadHitoTemplates(id)]),
+    Promise.all([loadKitTemplates(), urb ? loadCityTemplates(urb) : null, loadHitoTemplates(id), paqGlb]),
     new Promise((r) => setTimeout(r, 6000)),
   ]);
   if (!ENV_TRACK_IDS.has(id)) {

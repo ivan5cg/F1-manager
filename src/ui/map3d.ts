@@ -39,6 +39,11 @@ import {
 import { BIOMES, F1_TRACK_ADS, drawF1AdPanel, hash2, vnoise, detailTex } from "./map3d/biomas";
 import { GLSL_NOISE, createRibbonMatFactory, DOF_SHADER, GRADE_SHADER } from "./map3d/shaders";
 import { buildTrackData, sampleTrack, arrAt as arrAtTrack, pitRampOf, pitBoxRampOf, pitLaneOffOf, pitTunnelYOf } from "./map3d/trazado";
+import {
+  paqueteCircuitoCargado, aplicaLodCircuito, enlazaMaterialesCircuito,
+  cotaYPeralteMeta, construyeRealPitDesdeMeta, escalaMonoplazaAerea1a1,
+} from "./map3d/circuitoGlb";
+import { creaMaterialesCircuitoGlb } from "./map3d/materialesGlb";
 
 export { loadTrackEnv } from "./map3d/recursos";
 export { cargaMetaCircuito, cargaPaqueteCircuito } from "./map3d/circuitoGlb";
@@ -1700,10 +1705,13 @@ let world = null, gaV = new Map(), gSlot = 20, startL = null;
 let standS = []; // gradas para el sonido del público: [s del centro, lado, largo]
 function buildWorld() {
   standS = [];
-  if (world) for (const o of world.all) {
-    scene.remove(o);
-    if (o.geometry && !o.userData?.sharedGeo) o.geometry.dispose();
-    if (o.userData?.far) { o.userData.near.dispose(); o.userData.far.dispose(); }
+  if (world) {
+    world.glbMats?.dispose();
+    for (const o of world.all) {
+      scene.remove(o);
+      if (o.geometry && !o.userData?.sharedGeo) o.geometry.dispose();
+      if (o.userData?.far) { o.userData.near.dispose(); o.userData.far.dispose(); }
+    }
   }
   const all = [], n = T.n, tmp = mkS(), E = T.E, street = T.street, cityRoofs = [];
   const add = (o) => { scene.add(o); all.push(o); return o; };
@@ -1785,12 +1793,69 @@ function buildWorld() {
   U.uRunAcc.value.setHex(vis.runoff.accent ?? vis.runoff.color);
   U.uRunPat.value = vis.runoff.pattern ?? 0;
   const urbanStyle = vis.urban || "mediterraneo";
+  const ovp = vis.overpass, pitAccent = vis.runoff.accent ?? vis.kerbs[0] ?? 0xc81e1e;
+  const KP = (k) => KIT_TPL.get(`pista/${k}`);
+  const m4 = new THREE.Matrix4(), col = new THREE.Color();
+  const laneLen0 = T.L - track.pit.entry + track.pit.exit;
+  const sA0 = track.pit.entry + T.pitBoxA, sB0 = track.pit.entry + T.pitBoxB, slot0 = (sB0 - sA0) / TEAMS.length;
+  U.uBoxes.value.set(sA0, sB0 - sA0, slot0);
+  gaV = new Map(TEAMS.map((tm, k) => [tm.id, (T.pitBoxA + (k + 0.5) * slot0) / laneLen0])); gSlot = slot0; DBG.gaV = gaV;
+  const vr = track.vref, brakes = [];
+  { let vmax = vr[0], falling = false, imin = 0;
+    for (let i = 1; i < n * 2 && brakes.length < 14; i++) {
+      const j = i % n, v = vr[j];
+      if (!falling) { if (v > vmax) vmax = v; if (vmax - v > 20) { falling = true; imin = j; } }
+      else if (v < vr[imin]) imin = j;
+      else if (v > vr[imin] + 4) { if (i >= n ? !brakes.includes(imin) && brakes.length > 0 : true) { if (!brakes.includes(imin)) brakes.push(imin); } falling = false; vmax = v; if (i >= n) break; }
+    } }
+
+  let realPit = null, road = null, updateSausages = null, boatMeshRef = null, treeMesh = null, props = null, ferrisWheel = null;
+  let towers = [], night = !!vis.floodlights, posts = [], casetas = [], brakeBoards = [], townLights = null;
+  let glbRoot = null, glbMats = null, glbMeta = null, hasGlb = false, glbLodFar = false;
+  let lampPos = [], lamps = null, poles = null, halos = null;
+  let dObj = (DBG.objs = { tv: [], puente: [], focos: [], comisarios: [], frenada: brakes.map((bi) => mod(bi * T.ds - 128, T.L)), viejos: 0 });
+  let terrYFn = (x, z) => (T.env ? T.env.at(x, z) : T.hmean);
+  const trees = [];
+  const glbPkg = opt.circuitoGlb ?? paqueteCircuitoCargado(track.id);
+
+  if (glbPkg) {
+    hasGlb = true;
+    glbMeta = glbPkg.meta;
+    U.uTexR.value = E * 1.5;
+    glbRoot = glbPkg.escena.clone(true);
+    glbRoot.traverse((o) => { if (o.isMesh) o.userData.sharedGeo = true; });
+    if (Math.abs(glbMeta.georef.cx - T.cx) > 1e-3 || Math.abs(glbMeta.georef.cy - T.cy) > 1e-3) {
+      glbRoot.position.set(glbMeta.georef.cx - T.cx, 0, -(glbMeta.georef.cy - T.cy));
+    }
+    glbMats = creaMaterialesCircuitoGlb({ THREE, U, DET_U, skyU, FAN_U, adTex: adsTex, vis, bio, T, track, sess, W_REAL });
+    enlazaMaterialesCircuito(glbRoot, glbMats.mapa);
+    glbLodFar = camMode === "circuito";
+    aplicaLodCircuito(glbRoot, glbLodFar);
+    add(glbRoot);
+    realPit = construyeRealPitDesdeMeta(glbMeta, { L: T.L, X: T.X, Z: T.Z, n: T.n, W_REAL, wr: T.wr });
+    const nP = Math.floor(T.L / 130);
+    lamps = add(new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff1c9).multiplyScalar(4), fog: false }), nP));
+    poles = add(new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: 0x30353c, roughness: 0.6, metalness: 0.5 }), nP));
+    for (let k = 0; k < nP; k++) {
+      const s = k * 130, i = Math.floor(s / T.ds);
+      sample(s, tmp);
+      const lat = -T.PS * (T.SH * W_REAL * T.wr[i] + T.rO[i] + T.wOffO[i] + 4.5), x = tmp.x + tmp.rx * lat, z = tmp.z + tmp.rz * lat;
+      m4.makeScale(1.6, 0.6, 1.6).setPosition(x, tmp.y + 16, z); lamps.setMatrixAt(k, m4); lampPos.push({ x, y: tmp.y + 16, z });
+      m4.makeScale(0.35, 16, 0.35).setPosition(x, tmp.y, z); poles.setMatrixAt(k, m4);
+    }
+    lamps.frustumCulled = poles.frustumCulled = false;
+    const hc = document.createElement("canvas"); hc.width = hc.height = 64;
+    { const g = hc.getContext("2d"), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, "rgba(255,244,214,1)"); gr.addColorStop(0.25, "rgba(255,236,190,.45)"); gr.addColorStop(1, "rgba(255,230,170,0)"); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); }
+    const hpos = new Float32Array(nP * 3);
+    for (let k = 0; k < nP; k++) { lamps.getMatrixAt(k, m4); hpos[k * 3] = m4.elements[12]; hpos[k * 3 + 1] = m4.elements[13]; hpos[k * 3 + 2] = m4.elements[14]; }
+    const hg = new THREE.BufferGeometry(); hg.setAttribute("position", new THREE.BufferAttribute(hpos, 3));
+    halos = add(new THREE.Points(hg, new THREE.PointsMaterial({ map: srgb(new THREE.CanvasTexture(hc)), size: 26, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })));
+    halos.frustumCulled = false; halos.renderOrder = 15;
+  } else {
   // el DSM de Singapur y Las Vegas mide las torres: se aplana. Con un DTM de suelo desnudo («suelo»: "dtm") no hace falta
   const dsmFlat = (urbanStyle === "bahia" || urbanStyle === "neones") && T.env?.en?.suelo !== "dtm";
   const ramp = (s) => pitRamp(s);
   const hasRealPit = T.hasRealPit;
-  // Cuando hay polilínea real de pit-lane (OSM), la zona de garajes y paddock queda estrictamente en el tramo recto
-  const laneLen0 = T.L - track.pit.entry + track.pit.exit;
   const pitApronRamp = (s) => pitBoxRamp(s);
   const dCirc = (a, b) => Math.min(mod(a - b, T.L), mod(b - a, T.L));
   // Acotar la plataforma trasera del paddock cuando otra curva pasa cerca detrás de boxes (p. ej. Hugenholtzbocht en Zandvoort)
@@ -1830,7 +1895,6 @@ function buildWorld() {
   const grassCol = street ? (urbanStyle === "neones" ? 0x353942 : 0x7c8187) : bio.grass;
   // arcén con su talud suave (aU = 1 abajo: pasa a tierra/roca triplanar sin estirar la hierba), escapatoria (grava o asfalto pintado), pianos 3D, boxes, asfalto y muros
   // En el puente de Suzuka, el talud se recoge para dejar totalmente libre el paso inferior.
-  const ovp = vis.overpass;
   const bridgeK = (s) => (ovp ? 1 - sstep((ovp.halfSpan ?? 52) - 8, (ovp.halfSpan ?? 52) + 14, dCirc(s, ovp.sOver)) : 0);
   const wl = SH - 0.08;
   const inTecpro = (i, s) => {
@@ -2026,7 +2090,6 @@ function buildWorld() {
     }
   }
   // ---- Calle de boxes real (OSM) o paralela sintética
-  let realPit = null;
   const pitExitEnd = T.pitTunnel ? T.pitTunnel.sMerge : mod(track.pit.exit + (T.pitExitExt ?? 0), T.L);
   const pitLead = T.pitLead ?? 0;
   const pitVisEntry = mod(track.pit.entry - pitLead, T.L);
@@ -2246,7 +2309,7 @@ function buildWorld() {
   // dejan de ser coplanarios. Acortar la diagonal mantiene el contacto.
   const carriles = (vis.bankings?.length ? [-1, -.75, -.5, -.25, 0, .25, .5, .75, 1] : [-1, 1])
     .map(u => [u, 0, .03, u]);
-  const road = ribbon(0, n, () => carriles, ribbonMat(vis.asphaltColor ?? 0x5a606a, 1, -4), 4, true);
+  road = ribbon(0, n, () => carriles, ribbonMat(vis.asphaltColor ?? 0x5a606a, 1, -4), 4, true);
   // barrera 3D con volumen real a cada lado (Armco, Tecpro, neumáticos u hormigón FIA) + pianos 3D exteriores y astroturf
   const wallMat = ribbonMat(0xcfd4db, 5, 0);
   const pitGap = (s) => {
@@ -2377,7 +2440,7 @@ function buildWorld() {
       bollardMeshes.frustumCulled = false; bollardMeshes.castShadow = true; bollardMeshes.renderOrder = 6;
     }
   }
-  const updateSausages = (W) => {
+  updateSausages = (W) => {
     if (!sausageMeshes || Math.abs(W - lastSausageW) <= 0.02) return;
     lastSausageW = W;
     const sm4 = new THREE.Matrix4(), sTmp = mkS(), sQ = new THREE.Quaternion();
@@ -2497,8 +2560,8 @@ function buildWorld() {
   const terrain = add(new THREE.Mesh(tg, terrMat));
   terrain.frustumCulled = false; terrain.receiveShadow = true;
 
+  terrYFn = (x, z) => terr(x, z, 0).h;
   // ---- mar, puertos, lagos y ríos: lámina de agua a su cota real (solo en circuitos que tienen agua en el entorno)
-  let boatMeshRef = null;
   if (T.env && T.env.hasWater) {
     const en = T.env.en, NE = en.n, md = new Uint8Array(NE * NE * 4), wm0 = T.env.wMask;
     if (wm0) {
@@ -2619,7 +2682,6 @@ function buildWorld() {
     for (let i = 0; i < 7 && !libre(sc, lx, lz); i++) sc *= 0.9;
     return { lx, lz, sc, rad: rad(sc) };
   };
-  let ferrisWheel = null; // la rueda de la noria de Blender, que anima trackKit
   if (lmSpecs.length) {
     const lmTmp = mkS(), safeTrack = T.SH * T.Wov + 24;
     for (const spec of lmSpecs) {
@@ -2674,7 +2736,7 @@ function buildWorld() {
   const inRealBld = (x, z) => bldCells.size > 0 && bldCells.has(Math.floor(x / BC) + "," + Math.floor(z / BC));
 
   // ---- arbolado (malla integrada al instante; los .glb por bioma la sustituyen en cuanto llegan)
-  const trees = [], rnd = (() => { let s = 12345 + T.n; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); })();
+  const rnd = (() => { let s = 12345 + T.n; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); })();
   const denseForest = !street && !bio.arid && q >= 2;
   const maxT = street ? Math.min(450, bio.maxT) : denseForest ? Math.round(bio.maxT * 2.35) : bio.maxT;
   const innerTarget = denseForest ? Math.round(maxT * 0.68) : 0;
@@ -2707,14 +2769,13 @@ function buildWorld() {
     // [x, y, z, escala, mezclaTinte, rotY, especieRnd, visibleEnAerea]
     trees.push([x, t.h - 1.2, z, sz, rnd(), rnd() * Math.PI * 2, rnd(), 1]);
   }
-  const m4 = new THREE.Matrix4(), col = new THREE.Color(), c2 = new THREE.Color(bio.treeB);
+  const c2 = new THREE.Color(bio.treeB);
   const tPos = new THREE.Vector3(), tQuat = new THREE.Quaternion(), tScl = new THREE.Vector3(), yUp = new THREE.Vector3(0, 1, 0);
-  let treeMesh = null;
 
   // ---- focos (solo de noche)
-  const nP = Math.floor(T.L / 130), lampPos = [];
-  const lamps = add(new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff1c9).multiplyScalar(4), fog: false }), nP));
-  const poles = add(new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: 0x30353c, roughness: 0.6, metalness: 0.5 }), nP));
+  const nP = Math.floor(T.L / 130);
+  lamps = add(new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff1c9).multiplyScalar(4), fog: false }), nP));
+  poles = add(new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: 0x30353c, roughness: 0.6, metalness: 0.5 }), nP));
   for (let k = 0; k < nP; k++) {
     const s = k * 130, i = Math.floor(s / T.ds);
     sample(s, tmp);
@@ -2729,18 +2790,10 @@ function buildWorld() {
   const hpos = new Float32Array(nP * 3);
   for (let k = 0; k < nP; k++) { lamps.getMatrixAt(k, m4); hpos[k * 3] = m4.elements[12]; hpos[k * 3 + 1] = m4.elements[13]; hpos[k * 3 + 2] = m4.elements[14]; }
   const hg = new THREE.BufferGeometry(); hg.setAttribute("position", new THREE.BufferAttribute(hpos, 3));
-  const halos = add(new THREE.Points(hg, new THREE.PointsMaterial({ map: srgb(new THREE.CanvasTexture(hc)), size: 26, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })));
+  halos = add(new THREE.Points(hg, new THREE.PointsMaterial({ map: srgb(new THREE.CanvasTexture(hc)), size: 26, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })));
   halos.frustumCulled = false; halos.renderOrder = 15;
 
   // ---- carteles de frenada (150, 100, 50), puestos de comisarios, pórtico de salida y tribunas
-  const vr = track.vref, brakes = [];
-  { let vmax = vr[0], falling = false, imin = 0;
-    for (let i = 1; i < n * 2 && brakes.length < 14; i++) {
-      const j = i % n, v = vr[j];
-      if (!falling) { if (v > vmax) vmax = v; if (vmax - v > 20) { falling = true; imin = j; } }
-      else if (v < vr[imin]) imin = j;
-      else if (v > vr[imin] + 4) { if (i >= n ? !brakes.includes(imin) && brakes.length > 0 : true) { if (!brakes.includes(imin)) brakes.push(imin); } falling = false; vmax = v; if (i >= n) break; }
-    } }
   const place = (s, lat, y, sx, sy, sz) => {
     sample(s, tmp);
     m4.set(tmp.tx * sx, 0, tmp.rx * sz, tmp.x + tmp.rx * lat,
@@ -2762,7 +2815,6 @@ function buildWorld() {
     return tex;
   };
   // Carteles 150 / 100 / 50 pegados al borde exterior de la frenada (muy legibles desde T-Cam)
-  const brakeBoards = [];
   const brakeGeo = new THREE.BoxGeometry(0.14, 1, 1).translate(0, 0.5, 0);
   envResDispose.push(brakeGeo);
   // soporte de Blender (PLAN-BLENDER.md, bloque 4a): marco, patas y riostras, con la misma matriz que cada cartel
@@ -2853,7 +2905,7 @@ function buildWorld() {
     const s = mod(spec.sFrac * T.L, T.L), q = sample(s, mkS()), sg = (lx - q.x) * q.rx + (lz - q.z) * q.rz > 0 ? 1 : -1;
     busy[sg === PS ? 0 : 1].push([s - 55, s + 55]);
   }
-  const dObj = (DBG.objs = { tv: [], puente: [], focos: [], comisarios: [], frenada: brakes.map((bi) => mod(bi * T.ds - 128, T.L)), viejos: 0 }); // solo para pruebas: dónde quedó cada objeto de pista
+  dObj = (DBG.objs = { tv: [], puente: [], focos: [], comisarios: [], frenada: brakes.map((bi) => mod(bi * T.ds - 128, T.L)), viejos: 0 }); // solo para pruebas: dónde quedó cada objeto de pista
   const kitC = new THREE.Color(), kitSeat = new THREE.Color(), kitEq = new THREE.Color(), kitEq2 = new THREE.Color();
   /**
    * Pone una pieza del kit en el marco actual del propBuilder, entre x0 y x1 a lo largo de la pista (x0 > x1 la
@@ -3157,16 +3209,12 @@ function buildWorld() {
   let rs = 4321 + n; const rnd2 = () => ((rs = (rs * 1664525 + 1013904223) >>> 0) / 4294967296);
   // el detalle fino tira de otro azar: así lo de siempre sale igual que antes
   let rs3 = 977 + n; const rnd3 = () => ((rs3 = (rs3 * 1664525 + 1013904223) >>> 0) / 4294967296);
-  // garajes: uno por equipo, estrictamente en la parte recta de la calle de boxes (donde para el coche: gaV)
-  const sA = track.pit.entry + T.pitBoxA, sB = track.pit.entry + T.pitBoxB, slot = (sB - sA) / TEAMS.length;
-  U.uBoxes.value.set(sA, sB - sA, slot);
-  gaV = new Map(TEAMS.map((tm, k) => [tm.id, (T.pitBoxA + (k + 0.5) * slot) / laneLen])); gSlot = slot; DBG.gaV = gaV;
+  const sA = sA0, sB = sB0, slot = slot0;
   busy[0].push([track.pit.entry - 40, track.pit.entry + (T.pitTunnel ? T.L - track.pit.entry + T.pitTunnel.sMerge + 30 : laneLen + 40)]);
   const wallLw = 1.0 + (T.pitOff - 0.55 - 1.0) * 0.5;
   const boxSide = T.pitInv ? -PS : PS;
   const boxLw = (_sc) => (T.pitInv ? -(T.pitOff - 1.65) : T.pitOff + 1.65);
   const boxDepths = T.pitInv ? [8, 6.5, 5] : [18, 10, 5];
-  const pitAccent = vis.runoff.accent ?? vis.kerbs[0] ?? 0xc81e1e;
   // Edificio de boxes de Blender (PLAN-BLENDER.md, bloque 2): si están cargadas, la planta baja son garajes y tramos
   // cerrados del kit, con la planta alta del estilo del circuito encima, los extremos, el podio, la torre de control, los
   // motorhomes y los camiones. Si no, lo de siempre.
@@ -3718,7 +3766,7 @@ function buildWorld() {
   }
   // Objetos de pista de Blender (PLAN-BLENDER.md, bloque 4a): torre de tele, puente, focos y comisarios. Si no han
   // llegado, sale lo de siempre.
-  const KP = (k) => KIT_TPL.get(`pista/${k}`), kTv = KP("torre_tv"), kPil = KP("puente_pilar"), kTab = KP("puente_tablero");
+  const kTv = KP("torre_tv"), kPil = KP("puente_pilar"), kTab = KP("puente_tablero");
   const kFoc = KP("torre_focos"), kCom = KP("comisarios");
   // torres de las cámaras de tele (en el mismo sitio que la cámara «Tele» a velocidad normal)
   { const nCam = Math.max(3, Math.round(T.L / 360)), sp = T.L / nCam, h = 9 + sp * 0.012 - 1.5;
@@ -4155,7 +4203,6 @@ function buildWorld() {
     drawCity(realCity(), false);
   }
   // torres de focos de las carreras de noche: celosía estilizada con batería LED inclinada sobre la pista
-  const towers = [], night = !!vis.floodlights;
   if (night) for (let k = 0; k < Math.floor(T.L / 85); k++) {
     const s = 40 + k * 85, sg = k % 2 ? PS : -PS;
     if (sg === PS && ramp(s) > 0.02) continue;
@@ -4173,7 +4220,6 @@ function buildWorld() {
     }, kFoc && (() => { B.at(s, sg); kitPut(kFoc, 0, kFoc.L, kFoc.D, kFoc.H, 2.5, lw, lm, 0x454b54, 0, 0, 0, sg > 0); }), -4.5, true)) { towers.push({ s, sg, lw: lw * arrAt(T.wr, s), lm, z: -3.0, y: 12.0 }); dObj.focos.push([s, sg]); }
   }
   // puestos de comisarios estilizados (base hormigón, peto naranja, cubierta inclinada y pilares), cada 360 m
-  const posts = [];
   for (let k = 0; k < Math.floor(T.L / 360); k++) {
     const s = 190 + k * 360, sg = -PS, lw = T.SH, lm = run(sg, iOf(s)) + 4.0;
     if (swapAdd(() => {
@@ -4190,13 +4236,32 @@ function buildWorld() {
   }
   // casetas de servicio de Blender (bloque 4b) junto a uno de cada dos puestos de comisarios, en los circuitos
   // permanentes; van al final para no cambiar el sitio de nada de lo de antes
-  const kCas = KP("caseta"), casetas = [];
+  const kCas = KP("caseta");
   if (kCas && !street) posts.forEach((po, k) => {
     if (k % 2) return;
     const s = po.s + 7, lm = run(po.sg, iOf(s)) + 4.0;
     if (tryAdd(() => { B.at(s, po.sg); kitPut(kCas, 0, kCas.L, kCas.D, kCas.H, 2.5, T.SH, lm, pitAccent, 0, 0, 0, po.sg > 0, 0xffffff, 0.6); }, 0.5)) casetas.push([s, po.sg]);
   });
-  const props = add(B.mesh());
+  props = add(B.mesh());
+  // ---- de noche, luces de pueblos y ciudades en el borde del terreno, en grupos (se encienden con la noche, más abajo)
+  townLights = (() => {
+    const NP = street ? 900 : 520, pos = [], cols = [];
+    let rs3 = 777 + n; const r3 = () => ((rs3 = (rs3 * 1664525 + 1013904223) >>> 0) / 4294967296);
+    const towns = Array.from({ length: street ? 22 : 14 }, () => ({ a: r3() * Math.PI * 2, R: E * (2.0 + r3() * 1.0), w: 0.03 + r3() * 0.08 }));
+    for (let k = 0; k < NP; k++) {
+      const tw = towns[Math.floor(r3() * towns.length)], a = tw.a + (r3() - 0.5) * tw.w * 2, R0 = tw.R * (1 + (r3() - 0.5) * 0.06);
+      const x = Math.cos(a) * R0, z = Math.sin(a) * R0, t = terr(x, z, 0);
+      if (t.wet) continue;
+      pos.push(x, t.h + E * 0.02 + 4 + r3() * 10, z); // algo por encima: que no las tapen las lomas de delante
+      cols.push(...(r3() < 0.75 ? [1, 0.7, 0.4] : [0.85, 0.9, 1]));
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(cols, 3));
+    const m = new THREE.PointsMaterial({ size: 2.2, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0, fog: false, depthWrite: false, blending: THREE.AdditiveBlending });
+    const pts = add(new THREE.Points(g, m)); pts.frustumCulled = false; pts.visible = false; pts.name = "pueblos";
+    return pts;
+  })();
+  } // fin del modo procedural (!glbPkg)
   const flags = add(new THREE.InstancedMesh(FLAG_GEO, FLAG_MAT, Math.max(1, posts.length)));
   flags.frustumCulled = false; flags.castShadow = true; flags.count = 0;
   for (let k = 0; k < posts.length; k++) flags.setColorAt(k, col.set(0xffd200));
@@ -4366,24 +4431,6 @@ function buildWorld() {
   // el dorsal y el segundo color son de cada coche, pero los coches se dibujan por orden en pista: se copian a su hueco en cada fotograma
   const carIdx = new Map(sess.cars.map((c, i) => [c.id, i]));
   DBG.towers = towers;
-  // ---- de noche, luces de pueblos y ciudades en el borde del terreno, en grupos (se encienden con la noche, más abajo)
-  const townLights = (() => {
-    const NP = street ? 900 : 520, pos = [], cols = [];
-    let rs3 = 777 + n; const r3 = () => ((rs3 = (rs3 * 1664525 + 1013904223) >>> 0) / 4294967296);
-    const towns = Array.from({ length: street ? 22 : 14 }, () => ({ a: r3() * Math.PI * 2, R: E * (2.0 + r3() * 1.0), w: 0.03 + r3() * 0.08 }));
-    for (let k = 0; k < NP; k++) {
-      const tw = towns[Math.floor(r3() * towns.length)], a = tw.a + (r3() - 0.5) * tw.w * 2, R0 = tw.R * (1 + (r3() - 0.5) * 0.06);
-      const x = Math.cos(a) * R0, z = Math.sin(a) * R0, t = terr(x, z, 0);
-      if (t.wet) continue;
-      pos.push(x, t.h + E * 0.02 + 4 + r3() * 10, z); // algo por encima: que no las tapen las lomas de delante
-      cols.push(...(r3() < 0.75 ? [1, 0.7, 0.4] : [0.85, 0.9, 1]));
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(cols, 3));
-    const m = new THREE.PointsMaterial({ size: 2.2, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0, fog: false, depthWrite: false, blending: THREE.AdditiveBlending });
-    const pts = add(new THREE.Points(g, m)); pts.frustumCulled = false; pts.visible = false; pts.name = "pueblos";
-    return pts;
-  })();
   const drsStarts = [];
   if (track.ms?.length) {
     const nm = track.ms.length;
@@ -4398,7 +4445,7 @@ function buildWorld() {
     pitEntry: track.pit.entry, pitExit: track.pit.exit, brakes, standS, rP: T.rP, rO: T.rO,
     curv: track.curv, vref: track.vref, wr: T.wr, drsStarts, tunnel: vis.tunnel ?? null, overpass: ovp ?? null,
     desnivelLateral: (s, lat) => cotaPeralte(lat, W_REAL * arrAt(T.wr, s), arrAt(T.bank, s)),
-    sample, terrY: (x, z) => terr(x, z, 0).h, trackDist,
+    sample, terrY: terrYFn, trackDist,
     isWet: T.env ? (x, z) => T.env.wet(x, z) : undefined,
     loadKitGlb: modLoadKitGlb,
     // piezas de Blender del bloque 4b (las que no hayan llegado salen como siempre)
@@ -4411,7 +4458,7 @@ function buildWorld() {
   });
   dObj.kit = trackKit.sitios; dObj.casetas = casetas;
   if (ferrisWheel) trackKit.setFerrisTarget(ferrisWheel);
-  const curWorld = { all, trackKit, realPit, cityRoofs, brakeBoards, props, updateSausages, trees: treeMesh, treeMeshes: [treeMesh], treeLod: null, townLights, sparkMesh, fists, chk, beams, towers, night, lampPos, debris, marsh, crane, blank, gant, glit, markMesh, posts, flags, scCar, scBar, road, cars, wheels, crewS, crewC, jacks, loose, puffs, blobs, spray, discs, rings, ghostRings, lamps, poles, halos, decals, steer, torso, carIdx, c2src: c2a.slice(), hlsA: hla, hlsB: hlb, hlA: CAR_LO.attributes.aHelm, hlB: CAR_LO.attributes.aHelm2, hlAH: CAR_GEO.attributes.aHelm, hlBH: CAR_GEO.attributes.aHelm2, carsHi, wheelsHi, col2: CAR_LO.attributes.aCol2, livSrc, carData: CAR_LO.attributes.aCarData, col2H: CAR_GEO.attributes.aCol2, carDataH: CAR_GEO.attributes.aCarData, brakeH, brakeL, wheelFxH, wheelFxL, cell: dg.attributes.aCell };
+  const curWorld = { all, hasGlb, glbRoot, glbMeta, glbMats, glbLodFar, trackKit, realPit, cityRoofs, brakeBoards, props, updateSausages, trees: treeMesh, treeMeshes: treeMesh ? [treeMesh] : [], treeLod: null, townLights, sparkMesh, fists, chk, beams, towers, night, lampPos, debris, marsh, crane, blank, gant, glit, markMesh, posts, flags, scCar, scBar, road, cars, wheels, crewS, crewC, jacks, loose, puffs, blobs, spray, discs, rings, ghostRings, lamps, poles, halos, decals, steer, torso, carIdx, c2src: c2a.slice(), hlsA: hla, hlsB: hlb, hlA: CAR_LO.attributes.aHelm, hlB: CAR_LO.attributes.aHelm2, hlAH: CAR_GEO.attributes.aHelm, hlBH: CAR_GEO.attributes.aHelm2, carsHi, wheelsHi, col2: CAR_LO.attributes.aCol2, livSrc, carData: CAR_LO.attributes.aCarData, col2H: CAR_GEO.attributes.aCol2, carDataH: CAR_GEO.attributes.aCarData, brakeH, brakeL, wheelFxH, wheelFxL, cell: dg.attributes.aCell };
   world = curWorld;
   syncTreeShadows();
   // ---- carga asíncrona de los .glb de entorno (árboles del bioma, mecánicos y yates) sin bloquear el arranque
@@ -4551,7 +4598,11 @@ function buildWorld() {
 let wetT = -1e9, wetMap = null;
 const wetVis = (w) => clamp(w < 0.02 ? w * 12 : 0.24 + w * 0.76, 0, 1);
 function updateWet(now) {
-  if (now - wetT < 400) return;
+  if (world?.glbMats) {
+    world.glbMats.actualizaHumedad(now, sess, wetVis);
+    return;
+  }
+  if (!world?.road || now - wetT < 400) return;
   wetT = now;
   const g = world.road.geometry, a = g.attributes.aWet, b = g.attributes.aWetOff, C = world.road.userData.C, N = a.count / C, M = track.ms.length;
   if (!wetMap || wetMap.road !== world.road) {
@@ -5416,18 +5467,24 @@ function updatePoses(dtReal) {
   return list;
 }
 /** Coloca cada coche en su trazada con la anchura de pista del fotograma. */
-function placeCars(list, W) {
+function placeCars(list, W, kScale = carK(W)) {
   const far = clamp((W - 10) / Math.max(1, T.Wov * 0.8 - 10), 0, 1);
   for (const p of list) {
-    if (world?.realPit && p.pitU >= 0 && p.gar < 0.02 && !p.rp) {
-      const rp = world.realPit.sample(p.pitU, W, _a);
-      const boxLat = (T.pitInv ? -1 : 1) * T.PS * p.box * 0.82 * W * arrAt(T.wr, rp.s);
+    if (world?.realPit && (p.pitU >= 0 || (world?.hasGlb && p.gar > 0)) && !p.rp) {
+      const pitU = p.pitU >= 0 ? p.pitU : world.realPit.uOfS(p.s);
+      const rp = world.realPit.sample(pitU, W, _a);
+      const dir = T.pitInv ? -1 : 1;
+      let boxLat = dir * T.PS * p.box * 0.82 * W * arrAt(T.wr, rp.s);
+      if (world?.hasGlb && p.gar > 0) {
+        boxLat += dir * T.PS * (1.2 + 2.9 * kScale) * p.gar;
+      }
       p.x = rp.x; p.y = rp.y; p.z = rp.z; p.tx = rp.tx; p.tz = rp.tz; p.rx = rp.rx; p.rz = rp.rz;
       p.px = rp.x + rp.rx * boxLat; p.py = rp.y; p.pz = rp.z + rp.rz * boxLat;
       const incl = 1 / Math.hypot(1, rp.ty);
       p.fx = rp.tx * incl; p.fy = rp.ty * incl; p.fz = rp.tz * incl; p.sx = rp.rx; p.sz = rp.rz;
-      p.pitYaw = (T.pitInv ? -1 : 1) * T.PS * (p.pitSteer || 0);
-      p.yaw = p.pitYaw; p.gnd = 0; p.yUp = 0; p.bank = 0; p.l0 = boxLat;
+      p.pitYaw = dir * T.PS * (p.pitSteer || 0);
+      p.yaw = p.gar > 0 ? -dir * T.PS * Math.PI / 2 * p.gar + p.pitYaw * (1 - p.gar) : p.pitYaw;
+      p.gnd = 0; p.yUp = 0; p.bank = 0; p.l0 = boxLat;
       continue;
     }
     sample(p.s, p);
@@ -5471,7 +5528,7 @@ function placeCars(list, W) {
 
 // ------------------------------------------------------------------ cámara
 let swayT = 0, busyUntil = 0;
-let curW = 20, camFrom = null, camT = 1, camSnap = true, yaw = 0, teleIdx = -1;
+let curW = 20, curVisualW = 20, camFrom = null, camT = 1, camSnap = true, yaw = 0, teleIdx = -1;
 const cur = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 36 };
 const want = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 36 };
 const ov = { az: 0, dist: 4000, shift: 0, el: 54 * Math.PI / 180 };
@@ -5875,9 +5932,11 @@ function updateCamera(dt, now) {
   camera.updateProjectionMatrix(); camera.lookAt(cur.look);
   camera.updateMatrixWorld(); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
   skyU.uCam.value.set(cur.pos.x, cur.pos.z);
-  // escala de maqueta: de lejos la pista y los coches engordan para leerse; de cerca, tamaño real
+  // escala de maqueta: de lejos la pista y los coches engordan para leerse; de cerca (y en GLB 1:1), tamaño real
   const halfH = dist * Math.tan(cur.fov * Math.PI / 360);
-  const wT = onboard || replay || mode === "boxes" ? W_REAL : clamp(halfH * 0.0195, W_REAL, T.Wov);
+  const wVisT = onboard || replay || mode === "boxes" ? W_REAL : clamp(halfH * 0.0195, W_REAL, T.Wov);
+  curVisualW = cut || camSnap ? wVisT : curVisualW + (wVisT - curVisualW) * (1 - Math.exp(-dt / 0.2));
+  const wT = world?.hasGlb ? W_REAL : wVisT;
   curW = cut || camSnap ? wT : curW + (wT - curW) * (1 - Math.exp(-dt / 0.2));
   // calima atmosférica exponencial: despega los planos lejanos según clima y lluvia; en vista general se abre para leer todo
   const wxHaze = 1 + 0.55 * (lightInit ? smoothCloud : clamp(sess.weather.cloud ?? 0, 0, 1)) + 0.8 * clamp((lightInit ? smoothRain : rainHere) / 2, 0, 1);
@@ -6167,7 +6226,9 @@ function drawFlags(now, W, k) {
 const PROP_FAR = [170, 220, 300, 380]; // metros (a escala real) a partir de los que un tramo va sin detalle, por calidad
 const _fr = new THREE.Frustum(), _pm = new THREE.Matrix4();
 function propLod(uS) {
-  const pm = world.props, L = pm.userData.lod, { chunks, state } = L;
+  const pm = world?.props;
+  if (!pm?.userData?.lod) return;
+  const L = pm.userData.lod, { chunks, state } = L;
   _pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); _fr.setFromProjectionMatrix(_pm);
   let sf = null;
   if (sun.castShadow) { sun.updateMatrixWorld(); sun.target.updateMatrixWorld(); sun.shadow.updateMatrices(sun); sf = sun.shadow.getFrustum(); }
@@ -6195,16 +6256,27 @@ function propLod(uS) {
 let screenPts = [], rainClock = 0;
 function draw3d(dt, now) {
   const list = updatePoses(dt);
-  if (camSnap && camMode !== "circuito") curW = W_REAL;
-  placeCars(list, curW);
+  if (camSnap && camMode !== "circuito") { curW = W_REAL; curVisualW = W_REAL; }
+  const k0Vis = world?.hasGlb ? escalaMonoplazaAerea1a1(curVisualW, W_REAL, T.Wov) : carK(curW);
+  placeCars(list, curW, k0Vis);
   const halfH = updateCamera(dt, now);
-  const W = curW, k = carK(W);
-  const far = placeCars(list, W);
+  const W = curW;
+  const k = world?.hasGlb ? escalaMonoplazaAerea1a1(curVisualW, W_REAL, T.Wov) : carK(W);
+  const farProc = placeCars(list, W, k);
+  const farVis = clamp((curVisualW - 10) / Math.max(1, T.Wov * 0.8 - 10), 0, 1);
+  const far = world?.hasGlb ? farVis : farProc;
   record(list, W);
   U.uW.value = W; U.uS.value = Math.max(1, W / W_REAL);
   world.updateSausages?.(W);
   if (!DBG.noLod) propLod(U.uS.value);
-  U.uDetail.value = clamp((T.Wov * 0.8 - W) / Math.max(1, T.Wov * 0.8 - W_REAL), 0, 1);
+  U.uDetail.value = clamp((T.Wov * 0.8 - curVisualW) / Math.max(1, T.Wov * 0.8 - W_REAL), 0, 1);
+  if (world?.hasGlb && world.glbRoot) {
+    const esAerea = camMode === "circuito" || farVis > 0.55;
+    if (world.glbLodFar !== esAerea) {
+      world.glbLodFar = esAerea;
+      aplicaLodCircuito(world.glbRoot, esAerea);
+    }
+  }
   updateWet(now); updateCloud(dt, now); updateLight(dt, now);
   if (!isPaused()) U.uTime.value = (U.uTime.value + dt * (replay ? REPLAY_SPEED : 1)) % 1000;
   // gotas en la carrocería: aparecen enseguida con la lluvia y tardan en irse cuando para (al ritmo de la sesión)
@@ -6636,6 +6708,20 @@ function applyLayers(l) {
 }
 applyLayers(opt.layers);
 T = buildTrackData(track, track.id, opt.env, PIT_OFF);
+const initGlbPkg = opt.circuitoGlb ?? paqueteCircuitoCargado(track.id);
+if (initGlbPkg?.meta) {
+  let hSum = 0;
+  for (let i = 0; i < T.n; i++) {
+    const cp = cotaYPeralteMeta(initGlbPkg.meta, i * T.ds);
+    T.H[i] = cp.y;
+    T.bank[i] = cp.peralte;
+    hSum += cp.y;
+  }
+  T.hmean = hSum / Math.max(1, T.n);
+  for (let i = 0; i < T.n; i++) {
+    T.dip[i] = Math.max(0, (T.H[(i + 3) % T.n] - 2 * T.H[i] + T.H[(i - 3 + T.n) % T.n]) / (9 * T.ds * T.ds));
+  }
+}
 W_REAL = T.W_REAL;
 const remember = () => { for (const c of sess.cars) { prevS.set(c.id, c.s); prevV.set(c.id, c.v); prevL.set(c.id, c.latOff ?? 0); } };
 remember();
@@ -6740,7 +6826,7 @@ return {
     const shot = pickPhoto();
     if (shot) {
       // fotograma de la foto (sin avanzar nada), se copia y enseguida el normal
-      photoNow = shot; curW = W_REAL; draw3d(0, now); grabPhoto(shot); photoNow = null; camSnap = true;
+      photoNow = shot; curW = W_REAL; curVisualW = W_REAL; draw3d(0, now); grabPhoto(shot); photoNow = null; camSnap = true;
     }
     draw3d(Math.max(0, dt), now);
     if (opt.paused()) { fN = 0; fT = now; lowSecs = 0; fps = 0; return; } // en pausa se dibuja poco a propósito: no cuenta
@@ -6850,6 +6936,7 @@ return {
   },
   dispose() {
     alive3d = false;
+    world?.glbMats?.dispose();
     world?.trackKit?.dispose();
     glc.removeEventListener("webglcontextlost", onCtxLost);
     glc.removeEventListener("webglcontextrestored", onCtxRestored);
