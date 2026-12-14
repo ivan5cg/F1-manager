@@ -1,111 +1,123 @@
 # Análisis de Jugabilidad · Muro de Boxes
 
-Revisión técnica de la profundidad jugable de **Muro de Boxes** basada en el código fuente actual (`src/sim/`, `src/ui/`, `src/ui/salas/` y `src/paddock/`): qué tan profundo es cada pilar, qué conviene simplificar y qué habría que apuntalar.
+Revisión técnica de la profundidad jugable de **Muro de Boxes** a partir del código (`src/sim/`, `src/ui/`, `src/ui/salas/` y `src/paddock/`): qué tan profundo es cada pilar, qué conviene simplificar y qué habría que apuntalar.
+
+> **Revisado el 14-12-2026** contra el código actual. La primera versión (10-12-2026) se escribió antes de los bloques 1 a 9 del [plan de realismo en pista](docs/PLAN-REALISMO-EN-PISTA.md) y tenía varias afirmaciones que ya no se cumplen o que nunca fueron exactas. Cada punto lleva su estado:
+> ✅ hecho · 🟡 a medias · ❌ sigue pendiente · ⚠️ corregido (el análisis anterior se equivocaba).
 
 ---
 
 ## 1. Veredicto general: ¿qué tan profundo es el juego?
 
-El juego presenta una **profundidad marcadamente asimétrica**: el motor de carrera y fin de semana alcanza un nivel de simulación propio de un título *hardcore* de PC (especialmente notable en una PWA móvil), mientras que el metajuego de temporada carece de presión económica/objetivos y la capa de Paddock 3D funciona sobre todo como decorado espacial con sistemas políticos desconectados.
+La profundidad sigue siendo **asimétrica**, pero menos que hace cuatro días: la carrera y el fin de semana ganaron capas (duelo en tres zonas, boxes por fases, libres orientados a preguntas, asfalto que evoluciona entre sesiones, dirección de carrera) y el paddock tiene más efectos reales de los que se le atribuían. El hueco grande sigue siendo el metajuego: sin presión económica en «Equipo real» y sin objetivos.
 
-| Pilar | Profundidad real | Resumen |
-| :--- | :---: | :--- |
-| **Carrera y estrategia en pista** (`session.ts`, `tyres.ts`, `weather.ts`, `pitwall.ts`, `strategy.ts`) | **9 / 10** | Física a 20 Hz por minisector, neumáticos por eje (carcasa/superficie, *graining* reversible, ampollas permanentes), agua localizada por tramo y secado por trazada, aire sucio vs. rebufo con desplazamiento lateral, *undercut/overcut* reales, averías progresivas salvables y reglamento FIA completo. |
-| **Fin de semana y preparación** (`weekend.ts`, `setup.ts`, `tunel.ts`) | **7,5 / 10** | Compromiso genuino en libres entre medir desgaste de neumáticos, afinar incertidumbre de reglajes y validar paquetes aerodinámicos (con 12 % de paquetes malos). Alta tensión táctica en fines de semana con lluvia. |
-| **Metajuego y multitemporada** (`season.ts`, `development.ts`, `career.ts`, `market.ts`, `powerunit.ts`, `morale.ts`) | **6 / 10** | Buenas bases (túnel ATR + validación bayesiana, concesiones ADUO, unidades de potencia, envejecimiento + F2, moral y desobediencia), pero **sin tensión externa**: no hay directiva/objetivos, ni economía dinámica (sponsors, premios por constructores, costes de accidentes), ni impacto de salarios en «Equipo real». |
-| **Paddock 3D y capa social/política** (`src/paddock/*`, `encuentros.ts`) | **3 / 10** | Gran inmersión visual y buenos textos, pero más de la mitad de los sistemas que anuncia (`repPrensa`, `repRivales`, `denuncias` FIA, `titulares`, `pistasGaraje`, `rumores`) **no tienen efecto mecánico real** en la simulación. |
+| Pilar | Antes | Ahora | Resumen |
+| :--- | :---: | :---: | :--- |
+| **Carrera y estrategia en pista** (`session.ts`, `tyres.ts`, `weather.ts`, `pitwall.ts`, `strategy.ts`) | 9 | **9 / 10** | A lo anterior (física por minisector, neumáticos por eje, agua por tramo, *undercut/overcut*, averías salvables) se suman el duelo en tres zonas (bloques 3-4), las cuentas de batería según la frenada (bloque 6), las paradas por fases con cola real en la doble parada (bloque 5) y la clasificación deportiva (bloque 1). |
+| **Fin de semana y preparación** (`weekend.ts`, `setup.ts`, `tunel.ts`) | 7,5 | **8 / 10** | Los libres ya se dirigen con una pregunta («¿Cuánto dura el medio?», «¿Cómo calienta el duro?», «¿Cuánto cuesta el tráfico?») y el equipo monta la tanda (bloque 9). La goma que deja el asfalto pasa de una sesión a la siguiente (bloque 7). |
+| **Metajuego y multitemporada** (`season.ts`, `development.ts`, `career.ts`, `market.ts`, `powerunit.ts`, `morale.ts`) | 6 | **6 / 10** | Sin cambios: buenas bases, sin tensión externa. La directiva y sus objetivos se quitaron a propósito en noviembre de 2026 (`season.ts`, `career.ts` guardan los campos solo por partidas antiguas). |
+| **Paddock 3D y capa social/política** (`src/paddock/*`, `encuentros.ts`) | 3 | **4,5 / 10** | ⚠️ Más conectado de lo que se decía: el aviso técnico cambia agarre, fiabilidad y reglajes; la denuncia a la FIA frena al rival; los tanteos abaratan la cláusula; las promesas se evalúan tras la carrera; faltar a la prensa del jueves resta reputación. Siguen sueltas la reputación con la prensa (casi), los titulares y las pistas del garaje. |
 
 ---
 
 ## 2. Mapa de profundidad por sistemas
 
 ### A. Dónde reside la verdadera profundidad táctica
-1. **Estrategia de paradas, tráfico y neutralizaciones (`pitwall.ts`, `strategy.ts`, `session.ts`)**: *undercut*/*overcut* reales, fantasmas de parada en mapa y `gapstrip`, paradas baratas bajo SC/VSC (`pitLossUnder` ~0,2–0,5×), gestión de *double stack* (cola + `×2,2` riesgo de fallo) y regla de dos compuestos.
-2. **Clima cambiante y cruces de compuesto (`weather.ts`, `tyres.ts`)**: agua por minisector (trazada vs. exterior), secado progresivo al paso de coches (`CAR_DRY = 0,0035`), degradación extrema de `I`/`W` en seco (hasta `×3,8` / `×5,5`) y radar con incertidumbre del meteorólogo.
-3. **Ventana térmica: *graining* vs. ampollas (`tyres.ts`)**: apretar en frío rasga la banda (*graining* reversible que roba goma), mientras apretar con carcasa pasada de temperatura crea ampollas permanentes (`+80 %` desgaste y `−4,5 %` agarre).
-4. **Gestión de averías progresivas (`session.ts`)**: bajar a `Motor: Ahorro` + `Ritmo: Conservar` reduce el avance de avería por vuelta de `0,203/v` (abandono en 3–4 vueltas) a `0,0085/v` (aguanta >60 vueltas), convirtiendo averías en decisiones reales para salvar puntos.
-5. **Validación aerodinámica y goma elástica FIA (`development.ts`, `tunel.ts`)**: cuota ATR (70–120 %), `catchUpMult` (`0,82×–1,38×`), concesiones de motor ADUO (hasta `×1,45`) y validación en libres con error decreciente (`±0,11 s` → `±0,035 s`) para detectar el 12 % de paquetes fallidos.
-6. **Unidades de potencia (`powerunit.ts`)**: compromiso real entre estirar una unidad gastada (pérdida de potencia + riesgo cúbico de DNF) o asumir +10 puestos de sanción en un circuito favorable para adelantar. *(Actualmente limitado solo al modo «Crear equipo».)*
+1. **Estrategia de paradas, tráfico y neutralizaciones (`pitwall.ts`, `strategy.ts`, `session.ts`)**: *undercut*/*overcut* reales, fantasmas de parada en mapa y `gapstrip`, paradas baratas bajo SC/VSC y regla de dos compuestos. Desde el bloque 5, la parada va por fases (entrada, cola si el compañero ocupa el cajón, servicio y salida) y `Session.boxWait()` alimenta a la vez la parada real, la pérdida en boxes del muro (`pitwall.pitLoss`) y la IA. La doble parada ya no carga 11-22 s fijos: el segundo coche espera solo lo que le quede al primero.
+2. **Duelo en tres zonas (bloques 3-4)**: el adelantamiento se decide por aproximación, frenada y salida, con la ficha «adelantar» del muro contando con el duelo.
+3. **Clima cambiante y cruces de compuesto (`weather.ts`, `tyres.ts`)**: agua por minisector (trazada vs. exterior), secado al paso de coches (`CAR_DRY = 0,0035`), degradación extrema de `I`/`W` en seco y radar con incertidumbre del meteorólogo.
+4. **Ventana térmica: *graining* vs. ampollas (`tyres.ts`)**: *graining* reversible en frío, ampollas permanentes con la carcasa pasada (`+80 %` desgaste, `−4,5 %` agarre). En carrera, el equipo solo ve lo que dicen el piloto y la telemetría (`tyreFeel`), no el valor real.
+5. **Gestión de averías progresivas (`session.ts`)**: `Motor: Ahorro` + `Ritmo: Conservar` pasa de abandonar en 3-4 vueltas a aguantar más de 60.
+6. **Validación aerodinámica y goma elástica FIA (`development.ts`, `tunel.ts`)**: cuota ATR, `catchUpMult`, concesiones ADUO y validación en libres para detectar el 12 % de paquetes fallidos.
+7. **Unidades de potencia (`powerunit.ts`)**: estirar una unidad gastada o comerse +10 puestos en un circuito favorable. *(Sigue limitado a «Crear equipo».)*
 
 ### B. Sistemas desconectados o «de cartón piedra»
 
-| Sistema / Variable | Dónde se escribe | Dónde se lee en `src/sim/` | Diagnóstico |
-| :--- | :--- | :--- | :--- |
-| **`paddock.repPrensa`** y plantón del jueves | `encuentros.ts`, `gala.ts` | **Ningún archivo** | 100 % cosmético; faltar a la prensa del jueves no tiene consecuencias jugables. |
-| **`paddock.repRivales`** y alianzas | `encuentros.ts` | Solo elige texto futuro (`< 40` → `jefe_tension`) | No afecta a fichajes, cláusulas, votaciones ni comportamiento en pista. |
-| **`paddock.denuncias` (`denuncia_fia`)** | `encuentros.ts` | **Ningún archivo** | Aunque salga «aclaración técnica», el rival conserva el 100 % de su coche. |
-| **`paddock.titulares`** | `encuentros.ts` | **Ningún archivo** (`src/ui/prensa.ts` no los lee) | Código desconectado. |
-| **`paddock.rumores` / `tanteosVivos`** | `encuentros.ts` | Solo ordena visualmente el `<select>` y el salón 3D | No abarata salario ni cláusula ni da prioridad frente a renovaciones de la IA. |
-| **`paddock.pistasGaraje`** (`asomarseGarajeRival`) | `encuentros.ts` | **Ningún archivo** (solo 1 línea de texto en `garaje.ts`) | Redundante: `rendimiento.ts` ya muestra el *gap* exacto de todos los coches sin ruido. |
-| **`aviso_tecnico` en el Paddock** | `encuentros.ts` | Solo da `+2/+3` de moral | Parece una decisión técnica, pero no toca `pkgTest`, `setup` ni `development.ts`. |
-| **Patrocinadores (`BRANDS`)** | `teamBuilder.ts` | Solo textura 3D (`livery.ts`) | Puramente estético; no aporta presupuesto ni objetivos. |
+| Sistema / Variable | Estado | Dónde se lee hoy | Diagnóstico |
+| :--- | :---: | :--- | :--- |
+| **`aviso_tecnico`** → `paddock.ajusteTecnico` | ⚠️ ✅ | `aplicarEfectosPaddockAEquipos` (`src/ui/data.ts`) y `aplicarSetupTecnicoPaddock` | Efecto real en la ronda: «arriesgar» +0,16 de agarre y ×1,15 de averías; «conservador» −0,10 y ×0,88; «validar» da 4 vueltas de reglajes. |
+| **`denuncia_fia`** → `paddock.directivasFia` | ⚠️ ✅ | `aplicarEfectosPaddockAEquipos` | Con aclaración o advertencia, el rival pierde agarre unas rondas. La reputación con la prensa y las alianzas mueven el resultado. |
+| **`tanteosVivos`** | ⚠️ ✅ | `src/ui/nextSeason.ts` (`factorClausulaTanteo`) | Un tanteo con interés ≥65 abarata la cláusula un 20 %, y con ≥80 un 40 %. No toca el salario ni da prioridad frente a la IA. |
+| **Promesas** (prensa y pilotos) | ✅ | `evaluarPromesasTrasCarrera` (`src/ui/main.ts`) | Se evalúan después de la carrera. |
+| **Plantón del jueves** | 🟡 | `verificarFaltaPrensaJueves` (`hubs.ts`) | Resta 6 de reputación con la prensa y deja un titular… que no se ve (ver abajo). |
+| **`paddock.repPrensa`** | 🟡 | Probabilidad de la denuncia a la FIA | Su único efecto mecánico. No toca presupuesto ni patrocinadores. |
+| **`paddock.repRivales`** y alianzas | 🟡 | Textos (`jefe_tension`, gala) y alianzas en la denuncia | No afecta a fichajes, cláusulas ni comportamiento en pista. |
+| **`paddock.titulares`** | ❌ | Nada: `src/ui/prensa.ts` no los lee | El plantón y los encuentros generan titulares que el jugador nunca ve. |
+| **`paddock.pistasGaraje`** (`asomarseGarajeRival`) | ❌ | Solo se pinta en el Garaje («Pistas de los rivales») | Redundante: `rendimiento.ts` muestra el nivel de todos los coches sin ruido. |
+| **Patrocinadores (`BRANDS`)** | ❌ | Solo decoración (`livery.ts`, `car3d.ts`, `map3d.ts`) | No aportan presupuesto ni objetivos. |
 
 ---
 
 ## 3. ¿Qué se puede simplificar?
 
-### 1. Desinterponer el Paddock 3D entre cada sesión del fin de semana
-- En `src/ui/hubs.ts` (`weekendScreen`), el Paddock 3D se abre **por defecto** al volver de cada sesión (`FP1 → Paddock 3D → FP2 → Paddock 3D → FP3 → …`).
-- Esto introduce **3 capas redundantes** (Paddock 3D → Interior 3D → mueble `USO_*`) que terminan abriendo exactamente la misma hoja modal 2D (`src/ui/salas/*`) ya accesible a 1 clic desde la barra inferior.
-- De igual forma, el salón 3D de mercado (`abrirMercado3D`) duplica los datos de `offSeasonScreen` sin permitir negociar dentro del 3D.
-- **Simplificación:** usar las Salas 2D como flujo rápido por defecto entre sesiones (o reservar el Paddock 3D para hitos como jueves, pre-carrera y gala), manteniendo siempre el botón de acceso voluntario al 3D.
+### 1. Desinterponer el Paddock 3D entre cada sesión del fin de semana — 🟡
+- Hay un ajuste «Paddock 3D o salas 2D» y un botón `Paddock 3D` en el fin de semana, pero el valor por defecto sigue siendo 3D (`loadPrefs().paddock ?? "3d"` en `hubs.ts`), así que el 3D se abre al volver de cada sesión.
+- El salón 3D de mercado (`abrirMercado3D`) sigue sin permitir negociar dentro.
+- **Propuesta:** abrir el 3D solo en los momentos con encuentros (jueves, antes de la carrera, gala) y entrar al resto en 2D, sin quitar el botón.
 
-### 2. Unificar las dos ruedas de prensa
-- Coexisten dos sistemas paralelos que tocan moral/rivalidad vía `applyPress`: la rueda de prensa pre-carrera de `src/ui/vestuario.ts` (en `salas/prensa.ts`) y la prensa del jueves + periodistas de `src/sim/encuentros.ts` (exclusiva del 3D, lo que crea además una asimetría silenciosa frente al modo 2D).
-- **Simplificación:** un único flujo de prensa accesible tanto en 2D como en 3D.
+### 2. Unificar las dos ruedas de prensa — ❌
+- Siguen dos flujos: la rueda previa a la carrera (`src/ui/vestuario.ts`, servida desde `salas/prensa.ts`) y la del jueves con periodistas (`encuentros.ts`, solo en 3D).
+- La asimetría ahora es más visible: el plantón solo se comprueba al abrir el paddock 3D (`verificarFaltaPrensaJueves` en `abrirPaddock3d`). Quien juega en 2D no puede ir al jueves, pero tampoco paga el plantón; quien juega en 3D y entra tarde, sí. Y en 2D se pierden los efectos del jueves (promesas, reputación). Conviene ofrecer la prensa del jueves también en 2D.
 
 ### 3. Reducir micromanagement de bajo retorno en carrera y libres
-- **ERS manual (`sessionView.ts`, `strategy.ts`):** `aiErs()` decide por minisector; microgestionar el ERS dentro de un modal a 4×–16× es casi siempre peor que `Auto`. Simplificar a `Auto` + botón táctico rápido («Guardar» / «Empujar»).
-- **Modo de parada (`Segura / Normal / Rápida` en `session.ts`):** `Normal` es matemáticamente dominante casi siempre. `Rápida` ahorra `0,25 s` pero añade `+4 %` de fallo (~`4,25 s` medios) y `+5,5 %` de salida insegura (`5 s` con tráfico), dando valor esperado negativo; `Segura` cuesta `+0,40 s` fijos para ahorrar `~0,13 s` esperados (solo compensa en *double stack*). O se reequilibra o se elimina del modal.
-- **Libres manuales (`FP1`–`FP3`):** `practiceProgram()` ya cubre muy bien el programa respetando reservas y clima. Simplificar la intervención del jugador a directivas de alto nivel («Priorizar compuesto X», «Validar paquete», «Ahorrar blandos») en lugar de programar manualmente tandas para dos coches durante 3 sesiones.
+- **Libres manuales — ✅ (bloque 9):** cada piloto tiene un botón de pregunta y otro de `Equipo`; el equipo monta la tanda larga para responderla respetando la reserva. Es la «directiva de alto nivel» que se pedía.
+- **ERS manual — ❌:** sigue en el modal «Pilotos» con su modo `Auto` (`autoErs`). El bloque 6 hizo más realistas las cuentas de la batería, pero no cambió el control.
+- **Modo de parada (`Segura / Normal / Rápida`) — 🟡, cambia el análisis:** las cifras siguen (`PIT_MODE_T = [0,4, 0, −0,25]`, `PIT_MODE_P = [0,02, 0,05, 0,09]`, `UNSAFE_P = [0, 0,025, 0,08]`), pero la salida insegura ya solo se sortea si hay alguien a menos de 35 m. Con la calle libre, `Rápida` gana unos 0,08 s de media (0,25 − 0,04 × ~4,25); con tráfico pierde (~+0,3 s más de riesgo). Es una decisión real, pero el jugador no ve el tráfico de la calle al elegir. `Segura` sigue sin compensar salvo en la doble parada (fallo ×2,2). Propuesta: mostrar en el muro si la salida irá con coches cerca, o dejar solo `Normal` y `Rápida`.
 
 ### 4. Retirar mecánicas inertes y restos *legacy*
-- Eliminar `asomarseGarajeRival` (`pistasGaraje`) mientras `rendimiento.ts` muestre datos exactos sin niebla de guerra (o añadir incertidumbre a `rendimiento.ts` si se quiere conservar).
-- Limpiar el indicador *legacy* `devBudgetMult` en `src/ui/teamBuilder.ts` (muestra un multiplicador del sistema antiguo que ya no rige el desarrollo).
+- `asomarseGarajeRival` — ❌: o se quita, o se añade incertidumbre a `rendimiento.ts` para que la pista del garaje sirva de algo.
+- `devBudgetMult` en `src/ui/teamBuilder.ts` — 🟡: el creador lo sigue mostrando, aunque en partida solo lo usa `buildGrid` para partidas sin `s.dev` (antiguas).
 
 ---
 
 ## 4. ¿Qué habría que apuntalar?
 
-### Prioridad 1 — Bugs y huecos que rompen decisiones reales hoy
-1. **Persistencia del plan invernal en «Crear equipo» (`src/ui/nextSeason.ts` vs. `src/sim/market.ts`):**
-   - `buildNextSeason` ejecuta `developPlayerWinter` y calcula `myNextCar` con las elecciones de `WinterPlan` (motor/ERS, fiabilidad, bandas de curvas, resistencia), pero para `s.equipo` no guarda `myNextCar` en `next.grid` (solo extrae un escalar `carry.agarre`). Al iniciar el año siguiente, `buildGrid` reconstruye el coche desde los valores base del técnico y motor, descartando silenciosamente gran parte del desarrollo invernal.
-2. **Desajuste entre combustible por defecto (`Exacto`) y `playerFight` (`src/sim/session.ts`):**
-   - El jugador arranca por defecto con combustible `Exacto` (`~+0,3` vueltas de margen), pero el ataque automático en peleas (`playerFight`, activo por defecto en Ajustes) exige `>+0,8` vueltas. Sin cambiar manualmente a «Con margen» o sin SC/VSC, nunca se activa.
-3. **`setStartTyre` con juegos usados (`src/sim/session.ts`):**
-   - Al elegir neumático de salida en parrilla, `setStartTyre` llama a `planStrategy` con `curAge = 0` fijo, ignorando el desgaste real si el jugador monta un juego usado.
+### Prioridad 1 — Bugs que rompen decisiones reales hoy (los tres siguen)
+1. **Plan invernal en «Crear equipo» — ❌ (`src/ui/nextSeason.ts`):**
+   `buildNextSeason` calcula `myNextCar` con `developPlayerWinter` y el `WinterPlan`, pero con `s.equipo` solo guarda el escalar `next.carry` (agarre, y además restándole `NEW_TEAM.agarre × 0,5`). Al empezar el año, `buildGrid` rehace el coche desde el técnico y el motor y se pierden la potencia, la fiabilidad, la eficiencia ERS y la estela ganadas en invierno. El parte de invierno (`winterNews`) promete mejoras que luego no están.
+2. **Combustible «Exacto» y ataque automático — ❌, ⚠️ con otra causa (`src/sim/session.ts`, `playerFight`):**
+   No es que «nunca se active». El jugador sale con `fuelLap × vueltas + 0,5 kg` (~0,4 vueltas de margen en un circuito de 5,3 km) y `playerFight` pide `combustible > vueltas que quedan − 1 + 0,8`. Con consumo nominal, la condición se cumple en el primer ~60 % de cada vuelta y falla en el resto. Como la histéresis solo mira el hueco, el modo pelea **se enciende y se apaga en cada vuelta**, y en cuanto el propio ataque gasta de más (motor ×1,05, ritmo ×1,015) deja de entrar. Con «Con margen» (+0,6 vueltas) funciona siempre. Arreglo: medir la condición contra el margen real (`fuelProjection`) o arrancar con margen cuando la pelea automática está activa.
+3. **`setStartTyre` con juegos usados — ❌ (`src/sim/session.ts`):**
+   Sigue llamando a `planStrategy(…, set.c, 0, null)` con edad 0. Lo mismo pasa en `redFlagChange` con la bandera roja. Basta con pasar `set.laps`, como ya hace la parada fuera del plan (`planStrategy(…, lap, set.c, set.laps, null)`).
 
-### Prioridad 2 — Exponer mejor la profundidad que YA existe en la simulación
-1. **Sacar controles reactivos del modal «Pilotos» (`src/ui/sessionView.ts`):**
-   - La tarjeta principal en carrera solo muestra `Ritmo` y `BOX`. Controles urgentes (`Defender`/`No pelear`, `Motor` ante una avería, `Dejar pasar`) y alertas críticas (avería `fault`, daños de alerón/fondo, *graining*/ampollas) están ocultos en un modal que tapa el mapa y la torre.
-   - Exponer el botón `Auto` para **Ritmo** (`Car.autoPush` ya está implementado en `session.ts` y `strategy.ts`, pero falta en la UI).
-2. **Visibilizar información táctica oculta:**
-   - Mostrar la **confianza del piloto** (`c.conf`, que altera hasta ±35 % los errores).
-   - Indicar en `Pelea: Auto` cuándo el piloto está defendiendo activamente (y desgastando el tren delantero).
-   - Mostrar la **inspección de mecánicos** (`t.insp`, *graining*/ampollas) en el selector de neumáticos al valorar reutilizar juegos.
-   - Incluir *double stack* (cola + riesgo `×2,2`) y `pitMode` en las estimaciones de `src/sim/pitwall.ts` y `muroSheet`.
-3. **Hacer más interesantes los reglajes en seco (`src/sim/setup.ts`, `src/ui/salas/garaje.ts`):**
-   - Permitir ajustar reglajes entre tandas dentro de `FP1–FP3` (actualmente solo en el Garaje entre sesiones).
-   - Advertir en la UI del riesgo de daño permanente de fondo (`KERB_P`) cuando la altura va por debajo del óptimo.
-   - En seco, la penalización cuadrática (`0,09` / `0,06` s/v) hace casi siempre trivial aceptar `proposedSetup`; dar algo más de peso a los compromisos (punta en recta vs. paso por curva y desgaste) enriquecería la decisión.
+### Prioridad 2 — Exponer mejor la profundidad que YA existe
+1. **Controles reactivos en la tarjeta de carrera — 🟡, ⚠️ el punto de partida era inexacto:**
+   La tarjeta no tiene solo `Ritmo` y `BOX`. Ya enseña:
+   - una casilla de alerta por prioridad (lluvia que llega, sanción, **avería con %**, **alerón**, **fondo**, amenaza de *undercut*, `Defensa`/`Ataque` según `passOutlook` y «Si para»);
+   - el botón `Ahorrar` cuando no llega la gasolina;
+   - el botón `Dejar pasar` cuando el compañero viene detrás a menos de 1,5 s.
 
-### Prioridad 3 — Dar tensión al metajuego y sustancia al Paddock
-1. **Activar Unidades de Potencia (`powerunit.ts`) también en «Equipo real»:** quitar la restricción `if (s.equipo)` en `src/ui/salas/comun.ts`. Aporta gestión estratégica entre carreras con código ya probado.
-2. **Economía mínima con consecuencias y objetivos ligeros:**
-   - Hacer que los salarios afecten al presupuesto disponible también en «Equipo real» (hoy son 40 M fijos siempre) y revisar el suelo de `15 M` en `src/ui/main.ts` que amortigua romper contratos millonarios.
-   - Vincular **posición en constructores + reputación de prensa/sponsors** a un ajuste real de presupuesto (±5–8 M en la temporada siguiente) y añadir un pequeño coste por accidentes fuertes.
-   - Reintroducir un **objetivo anual ligero** calibrado al rango del coche (sin despido arbitrario) que otorgue un bono/recorte de presupuesto y moral.
-3. **Conectar (o recortar honestamente) los sistemas del Paddock (`src/sim/encuentros.ts`):**
-   - `tanteosVivos` → descuento real en cláusula/salario (−15–20 %) o ventana prioritaria antes de la renovación de la IA.
-   - `denuncia_fia` con aclaración técnica → pequeño freno temporal al coche o siguiente paquete del rival denunciado (con coste de reputación si se desestima).
-   - `aviso_tecnico` → impacto real en `pkgTest` o `setup` en vez de solo `+2` de moral.
-   - `titulares` → integrarlos en la portada de `src/ui/prensa.ts`.
-   - `repPrensa` → conectarla al bono anual de patrocinadores.
+   Faltan: `Pelea` y `Motor` sin abrir el modal, *graining*/ampollas en la tarjeta (solo están en el modal, `feelHtml`) y el botón `Auto` de **Ritmo**: `Car.autoPush` existe y `strategy.ts` lo respeta, pero ninguna pantalla lo enciende.
+2. **Información táctica oculta:**
+   - Confianza del piloto (`c.conf`, ±35 % de errores) — ❌, no sale en ninguna pantalla.
+   - Indicar cuándo `Pelea: Auto` está defendiendo — 🟡: la alerta `Defensa` avisa del peligro, no de que el piloto ya esté defendiendo y gastando el tren delantero.
+   - Inspección de mecánicos en el selector de neumáticos — 🟡: `setLabel` marca «ampollas» en los juegos usados; el *graining* que vieron no aparece.
+   - Doble parada y `pitMode` en las estimaciones del muro — 🟡: la cola de la doble parada ya entra en `pitwall.pitLoss` (bloque 5); el modo de parada y el riesgo ×2,2 no.
+3. **Reglajes en seco más interesantes — ❌ (`src/sim/setup.ts`, `src/ui/salas/garaje.ts`):**
+   Siguen solo en el Garaje entre sesiones, sin aviso del daño de fondo por bordillos (`KERB_P`) con la altura baja, y con la penalización cuadrática que hace casi siempre trivial aceptar `proposedSetup`.
+
+### Prioridad 3 — Tensión en el metajuego y sustancia en el Paddock
+1. **Unidades de potencia en «Equipo real» — ❌:** `preparePu` sigue detrás de `if (s.equipo)` en `src/ui/salas/comun.ts`.
+2. **Economía mínima con consecuencias — ❌:**
+   - En «Equipo real» `devContext` devuelve `left: null` y el presupuesto no depende de los salarios.
+   - El suelo de 15 M (`Math.max(15, …)` en `src/ui/main.ts`) sigue amortiguando las cláusulas pagadas.
+   - Ningún ajuste de presupuesto por posición en constructores, reputación ni accidentes.
+   - **Objetivo anual:** la directiva se quitó a propósito en noviembre de 2026. Si se recupera algo, que sea distinto de lo que se quitó: un bono o recorte de presupuesto por acabar por encima o por debajo del rango del coche, sin despidos ni textos de la directiva.
+3. **Terminar de conectar el Paddock (`src/sim/encuentros.ts`):**
+   - `tanteosVivos` — ✅ cláusula; queda el salario o la prioridad frente a la IA.
+   - `denuncia_fia` — ✅.
+   - `aviso_tecnico` — ✅.
+   - `titulares` → portada de `src/ui/prensa.ts` — ❌. Es lo más barato y hace visibles el plantón y los encuentros.
+   - `repPrensa` → bono de patrocinadores — ❌ (depende del punto 2).
 
 ---
 
-## 5. Hoja de ruta sugerida
+## 5. Hoja de ruta sugerida (actualizada)
 
-1. **Parche rápido (alto impacto, bajo esfuerzo):** corregir los 3 bugs (`developPlayerWinter` en equipo propio, combustible vs. `playerFight`, `setStartTyre` con usados), habilitar `powerunit.ts` en equipo real y añadir el botón `Auto` de ritmo (`autoPush`).
-2. **UX de carrera:** sacar alertas críticas y accesos rápidos (`Pelea`, `Motor`, `Dejar pasar`) a la vista principal sin tapar el mapa, mostrar `c.conf` y `t.insp`, y simplificar ERS manual / `pitMode`.
-3. **Flujo y metajuego:** hacer el Paddock 3D contextual/opcional entre sesiones, unificar ruedas de prensa, introducir presupuesto ligado a constructores/prensa + objetivo anual ligero, y conectar los sistemas de `encuentros.ts` al motor.
+1. **Parche rápido (alto impacto, poco esfuerzo):**
+   - los tres bugs: guardar el coche de invierno entero en «Crear equipo», condición de combustible de `playerFight` y `curAge` en `setStartTyre` y `redFlagChange`;
+   - botón `Auto` de ritmo (`autoPush`);
+   - titulares del paddock en la portada de prensa;
+   - prensa del jueves también en 2D, para que los dos modos jueguen igual.
+2. **UX de carrera:** `Pelea` y `Motor` en la tarjeta, *graining*/ampollas en la casilla de alerta, `c.conf` visible, modo de parada con información de la calle (o solo dos modos) y ERS reducido a `Auto` + un toque táctico.
+3. **Flujo y metajuego:** paddock 3D solo en los momentos con encuentros, una sola rueda de prensa, unidades de potencia en «Equipo real», presupuesto ligado a salarios, constructores y prensa, y quitar o dar sentido a las pistas del garaje.
