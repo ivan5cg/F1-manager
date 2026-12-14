@@ -23,32 +23,26 @@ Cuando algo se termine, quítalo de aquí y anótalo en el plan correspondiente.
       - Spa (Valonia, sin WCS), Nürburgring (Renania-Palatinado), Melbourne (ELVIS, 403 del WAF) e Interlagos (GeoSampa, reto antibots):
         basta con dejar `dtm-<id>.tif` en la caché, con su `.json` al lado. Piden descargas a mano en cada portal.
 
-## 3D · Mapas cuidados por circuito (`PLAN-MAPAS-3D.md`)
+## 3D · Mapas cuidados por circuito (`PLAN-MAPAS-3D.md` · `CONTRATO-CIRCUITOS-3D.md`)
 
-Replanteado con el dueño el 13 de diciembre de 2026 (sección 10 del plan): dos líneas independientes, **fidelidad** (F) y **belleza** (V).
-Monza es el banco de pruebas de las dos. El punto 1 del orden anterior (caché pesada en el service worker) está hecho: ver la sección 6.3.
+Replanteado el 14 de diciembre de 2026: motor modular en `src/ui/map3d/*`, fuente vectorial editable (`data/circuitos-src/<id>.json`), compilador reproducible Python/Blender a GLB 1:1 extendido + `meta.json` (`public/assets/circuitos/<id>/`) y reparto exclusivo entre **Antigravity** (arquitectura/lógica/extractor/calibrador), **GPT** (Blender/estética 3D) y **Opus** (auditoría independiente).
+Ya hecho: caché base `muro-pesados` + `dist/pesados.json` (diciembre de 2026) y contrato `CONTRATO-CIRCUITOS-3D.md`.
 
-Fidelidad (dónde están las cosas; hoy los muros y las escapatorias se deducen con reglas, no se miden):
-- [ ] **F0. Inventario de LiDAR completo** (nube de puntos o DSM, no solo el DTM de suelo desnudo) en los ~19 circuitos que lo tienen: fuente, resolución, licencia y fecha del vuelo. De ahí salen muros, gradas, escapatorias y peraltes. Es lo primero.
-- [ ] **F1. Auditoría de OSM en los 31 circuitos**: muros, guardarraíles, grava, calle de boxes, pianos y gradas que haya dibujados. Sobre todo para los ~12 sin LiDAR abierto.
-- [ ] **F2. Importador** de esos datos por circuito, con esquema y test.
-- [ ] **F3. Motor**: `map3d.ts` usa lo medido por delante de las reglas (y de paso se saca el módulo de bordes de `map3d.ts`).
-- [ ] **F4. Huecos**: trazado por un agente sobre ortofotos abiertas (lista de fuentes y método en 10.2), nunca Google, Esri ni Bing.
-- [ ] **F5. Gradas que faltan** donde las hay en la realidad.
+Hito 0 · Cimientos y contrato (herramientas y partición base hechas el 14-12-2026: fix `?v=` en `public/sw.js` + test, partición inicial de `src/ui/map3d/` + `circuitoGlb.ts`, `scripts/circuitos/{esquema.ts, valida.ts, exporta_visuals.ts, extrae.py}` y `poc3d/editor.{html, ts}`):
+- [ ] **Revisión por Opus** de `CONTRATO-CIRCUITOS-3D.md` y del Hito 0 antes de compilar los primeros GLBs.
+- [ ] **Completar partición de `src/ui/map3d.ts`** según avance Hito 1 (sacar `buildWorld`, `placeCars`, cámaras y postproceso de forma incremental cuando se conecte `circuitoGlb`).
 
-Belleza (cómo se ven; sirve para los 31 a la vez):
-- [ ] **V1. Luz y cielo** según la hora y la meteo de la sesión, con perspectiva atmosférica y gradación de color.
-- [ ] **V2. Materiales**: asfalto con grano y trazada, hierba y grava con textura, pianos con relieve.
-- [ ] **V3. Suelo con variedad** en la vista aérea (campos, caminos, prados).
-- [ ] **V4. Bosque en masas** baratas que sustituyan a los árboles sueltos.
-- [ ] **V5. Vida**: camiones y motorhomes en el paddock, aparcamientos, público en las gradas.
+Hito 1 · Piloto 1 (Monza de principio a fin):
+- [ ] **Extraer y calibrar `data/circuitos-src/monza.json`** en `poc3d/editor.html` (pit-lane continuo, escapatorias, muros, gradas y masas de bosque).
+- [ ] **Compilador Blender (`scripts/circuitos/compila_glb.py`, GPT)** generando `public/assets/circuitos/monza/{circuito.glb, meta.json}`.
+- [ ] **Integración en motor (Antigravity)**: cargador `circuitoGlb`, enganche de shaders vivos (`PISTA`, `PITLANE`, `BOXES_EXPLANADA`, `PIANOS`), coches/pit-lane guiados por `meta.json` y vista aérea 1:1.
+- [ ] **Belleza V1–V5 y medición en móvil**: ajustar nubes/luz nublada (`nubes3d.ts`, `updateLight`), contraste KTX2 y gradas desde arriba, usos del suelo V3, masas de bosque LOD V4 y vida V5; comparar en las 3 condiciones fijas (día despejado, día nublado, atardecer) contra `docs/mapas-3d/capturas/` y medir FPS/triángulos/llamadas en móvil (C1, C2 y C3, bajando de los 1,8 M actuales).
 
-Del orden anterior siguen en pie:
-- [ ] **Medir en móvil real** cada paso. Referencia del 13 de diciembre en Monza: 56 fps con 1,8 M de triángulos y 112 llamadas a bordo, y 991 k y 123 llamadas en vista aérea, por encima del presupuesto de la sección 4.2. Lo nuevo debe sustituir coste, no sumarlo.
-- [ ] **Capa B** (edificios de boxes y landmarks en GLB) en 3 o 4 circuitos, cuando F haya colocado lo básico.
-- [ ] **Partir `map3d.ts`** de forma incremental, un módulo cada vez que una línea lo necesite.
-- [ ] **Piloto de mapa completo (capa C)** en Mónaco o Bakú, opcional y al final.
-- [ ] Estimar las horas totales de F y V para los 31 circuitos.
+Hito 2 · Piloto 2 (Urbano exigente: Mónaco o Bakú):
+- [ ] **Validar el contrato y el compilador en urbano** (muros pegados, edificios, túnel/estrechamientos y pit-lane apretado o invertido) y cerrar ajustes en `CONTRATO-CIRCUITOS-3D.md`.
+
+Hito 3 · Producción en serie (29 circuitos restantes):
+- [ ] **Oleadas de 4–5 circuitos** por orden de calendario (extraer → calibrar → compilar → auditoría 2D/3D y presupuesto por Opus), vigilando el tope práctico de ~250–300 MB en Git (salto a GitHub Releases en `pages.yml` si hace falta).
 
 ## Neumáticos 2027 (`src/sim/tyres.ts`, sección del README «Neumáticos»)
 

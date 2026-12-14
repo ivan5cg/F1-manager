@@ -109,6 +109,8 @@ const base = () => ({
 test("grupo de expulsión: circuito o «comun»", () => {
   assert.equal(grupoDe("assets/env-tracks/spa.json"), "spa");
   assert.equal(grupoDe("assets/landmarks/monaco/casino.glb"), "monaco");
+  assert.equal(grupoDe("assets/circuitos/monza/circuito.glb"), "monza");
+  assert.equal(grupoDe("assets/circuitos/monza/meta.json"), "monza");
   assert.equal(grupoDe("assets/landmarks/manifest.json"), "comun");
   assert.equal(grupoDe("assets/kit/grada.glb"), "comun");
 });
@@ -216,4 +218,34 @@ test("expulsión LRU por número: como mucho 6 circuitos, el recién usado sube 
   } finally {
     mbPorFichero = 60;
   }
+});
+
+test("peticiones con ?v=<hash> (kit3d y personajes) entran en muro-pesados y sobreviven a publicaciones", async () => {
+  const almacen = new AlmacenFalso();
+  const fich = {
+    ...base(),
+    "assets/paddock/personajes/hombre.glb": "hombre-v1",
+  };
+  const srv = servidor(fich);
+  const v1 = await arranca("v1", almacen, srv);
+
+  assert.equal(await (await v1.pide("assets/kit/grada.glb?v=hash1")).text(), "grada-v1");
+  assert.equal(await (await v1.pide("assets/paddock/personajes/hombre.glb?v=hash1")).text(), "hombre-v1");
+
+  // Entraron en muro-pesados (con clave ?h=...) y NO en muro-v1
+  const shellKeys = [...almacen.cachés.get("muro-v1")!.datos.keys()];
+  assert.ok(!shellKeys.some((k) => k.includes("grada.glb") || k.includes("hombre.glb")));
+  const pesadosKeys = [...almacen.cachés.get("muro-pesados")!.datos.keys()];
+  assert.ok(pesadosKeys.some((k) => k.includes("assets/kit/grada.glb?h=")));
+  assert.ok(pesadosKeys.some((k) => k.includes("assets/paddock/personajes/hombre.glb?h=")));
+
+  // Segunda versión: el shell se borra, grada.glb no cambia y no se re-descarga; hombre.glb cambia y sí se actualiza
+  srv.ficheros["assets/paddock/personajes/hombre.glb"] = "hombre-v2-nuevo";
+  const v2 = await arranca("v2", almacen, srv);
+  assert.ok(!almacen.cachés.has("muro-v1"));
+  srv.bajadas.length = 0;
+
+  assert.equal(await (await v2.pide("assets/kit/grada.glb?v=hash1")).text(), "grada-v1");
+  assert.equal(await (await v2.pide("assets/paddock/personajes/hombre.glb?v=hash2")).text(), "hombre-v2-nuevo");
+  assert.deepEqual(srv.bajadas, ["assets/paddock/personajes/hombre.glb"]);
 });
