@@ -152,17 +152,30 @@ def construye_pitlane(base: dict[str, Any], env: dict[str, Any] | None) -> dict[
     ent_fin = max(20.0, g_ini - 20.0)
     sal_ini = min(tot - 20.0, g_fin + 20.0)
 
+    ancho = 9.5 if not base["urbano"] else 8.0
+    ancho_explanada = 8.0 if not base["urbano"] else 6.0
+    side_box = lado * (-1 if invertido else 1)
+    offset_cajon = ancho * 0.5 + ancho_explanada * 0.5
+
     cajones = []
     n_cajones = 11
     for idx in range(n_cajones):
         u = g_ini + ((idx + 0.5) / n_cajones) * (g_fin - g_ini)
-        gx, gy, ang = punto_en_polilinea(polilinea, cum, u)
-        cajones.append({"indice": idx, "u": round(u, 2), "gx": gx, "gy": gy, "ang": ang})
+        gx0, gy0, ang = punto_en_polilinea(polilinea, cum, u)
+        nx, ny = normal_lado(math.cos(ang), math.sin(ang), side_box)
+        cajones.append({
+            "indice": idx,
+            "u": round(u, 2),
+            "gx": round(gx0 + nx * offset_cajon, 2),
+            "gy": round(gy0 + ny * offset_cajon, 2),
+            "ang": ang,
+        })
 
     return {
         "lado": lado,
         "invertido": invertido,
-        "ancho": 9.5 if not base["urbano"] else 8.0,
+        "ancho": ancho,
+        "anchoExplanada": ancho_explanada,
         "polilinea": polilinea,
         "tramos": {
             "entradaFin": round(ent_fin, 2),
@@ -346,12 +359,32 @@ def limpia_polilinea_muro(pts: list[list[float]]) -> list[list[float]]:
     return redondeados if len(redondeados) >= 2 else [[round(p[0], 2), round(p[1], 2)] for p in pts[:2]]
 
 
-def extrae_muros(base: dict[str, Any]) -> list[dict[str, Any]]:
+def _arco_anillo(anillo: Any, u0: float, u1: float) -> Any:
+    from shapely import LineString
+    from shapely.ops import substring
+
+    tot = anillo.length
+    if u1 >= u0:
+        return substring(anillo, u0, u1)
+    a1 = substring(anillo, u0, tot)
+    a2 = substring(anillo, 0.0, u1)
+    return LineString(list(a1.coords) + list(a2.coords)[1:])
+
+
+def extrae_muros(base: dict[str, Any], escapatorias: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+    import shapely as geo
+    from shapely import LineString, Point, Polygon
+
     pista = base["pista"]
     vis = base["visual"]
     L = float(pista["length"])
     runoffs = vis.get("runoffZones") or []
     w_base = 4.5 if base["urbano"] else 8.0
+    esc_polys = [
+        geo.make_valid(Polygon(e["poligono"])).buffer(0)
+        for e in (escapatorias or [])
+        if len(e.get("poligono", [])) >= 3
+    ]
 
     def smoothstep(e0: float, e1: float, x: float) -> float:
         t = max(0.0, min(1.0, (x - e0) / max(1e-6, e1 - e0)))
@@ -376,6 +409,81 @@ def extrae_muros(base: dict[str, Any]) -> list[dict[str, Any]]:
                     w = max(w, w_base + (objetivo - w_base) * k)
         return w
 
+    def muro_envolvente_limpio(s0: float, s1: float, ld: int) -> list[list[float]] | None:
+        span = mod(s1 - s0, L)
+        ext_pad = 35.0
+        span_ext = span + 2.0 * ext_pad
+        m_ext = max(12, int(math.ceil(span_ext / 3.0)))
+        m_core = max(8, int(math.ceil(span / 3.0)))
+
+        edge_ext_pts: list[tuple[float, float]] = []
+        for k in range(m_ext + 1):
+            s = mod(s0 - ext_pad + (k / m_ext) * span_ext, L)
+            gx, gy, tx, ty, w = muestrea_eje(pista, s)
+            nx, ny = normal_lado(tx, ty, ld)
+            edge_ext_pts.append((gx + nx * w, gy + ny * w))
+        edge_core_pts: list[tuple[float, float]] = []
+        for k in range(m_core + 1):
+            s = mod(s0 + (k / m_core) * span, L)
+            gx, gy, tx, ty, w = muestrea_eje(pista, s)
+            nx, ny = normal_lado(tx, ty, ld)
+            edge_core_pts.append((gx + nx * w, gy + ny * w))
+
+        edge_ext = LineString(edge_ext_pts)
+        edge_core = LineString(edge_core_pts)
+
+        # En coordenadas (gx, gy), normal_lado(+1) apunta a la derecha del vector tangente (-buffer unilateral en Shapely)
+        buf = edge_ext.buffer(-ld * w_base, single_sided=True, join_style="round", quad_segs=6)
+        probe = edge_core.buffer(-ld * 3.0, single_sided=True)
+        zona = buf
+        esc_usadas = []
+        for ep in esc_polys:
+            if ep.intersects(probe) and ep.intersection(probe).area > 5.0:
+                esc_usadas.append(ep)
+                zona = zona.union(ep.buffer(1.8, join_style="round", quad_segs=6))
+        if zona.is_empty:
+            return None
+
+        zona = zona.buffer(12.0, join_style="round", quad_segs=6).buffer(-12.0, join_style="round", quad_segs=6)
+        segura = buf
+        for ep in esc_usadas:
+            segura = segura.union(ep.buffer(1.4, join_style="round", quad_segs=4))
+        zona = zona.union(segura)
+        if zona.geom_type == "MultiPolygon":
+            zona = max(zona.geoms, key=lambda g: g.area)
+        if zona.is_empty or zona.geom_type != "Polygon":
+            return None
+
+        anillo = LineString(zona.exterior.coords)
+
+        def proyecta_extremo(s: float) -> float:
+            gx, gy, tx, ty, w = muestrea_eje(pista, s)
+            nx, ny = normal_lado(tx, ty, ld)
+            rayo = LineString([(gx + nx * (w + 1.0), gy + ny * (w + 1.0)), (gx + nx * (w + 90.0), gy + ny * (w + 90.0))])
+            inter = anillo.intersection(rayo)
+            candidatos: list[Any] = []
+            if inter.geom_type == "Point":
+                candidatos = [inter]
+            elif hasattr(inter, "geoms"):
+                for g in inter.geoms:
+                    if g.geom_type == "Point":
+                        candidatos.append(g)
+                    elif g.geom_type == "LineString":
+                        candidatos.append(Point(g.coords[-1]))
+            if candidatos:
+                best = max(candidatos, key=lambda pt: (pt.x - gx) * nx + (pt.y - gy) * ny)
+                return float(anillo.project(best))
+            return float(anillo.project(Point(gx + nx * (w + w_base), gy + ny * (w + w_base))))
+
+        u0 = proyecta_extremo(s0)
+        u1 = proyecta_extremo(s1)
+        arco1 = _arco_anillo(anillo, u0, u1)
+        arco2 = LineString(list(_arco_anillo(anillo, u1, u0).coords)[::-1])
+        s1_score = sum(arco1.interpolate(f, normalized=True).distance(edge_core) for f in (0.15, 0.3, 0.5, 0.7, 0.85))
+        s2_score = sum(arco2.interpolate(f, normalized=True).distance(edge_core) for f in (0.15, 0.3, 0.5, 0.7, 0.85))
+        elegido = (arco1 if s1_score >= s2_score else arco2).simplify(0.45, preserve_topology=True)
+        return limpia_polilinea_muro([[float(p[0]), float(p[1])] for p in elegido.coords])
+
     out: list[dict[str, Any]] = []
     for idx, bz in enumerate(vis.get("barrierZones") or []):
         s0, s1, side, tipo = float(bz["s0"]), float(bz["s1"]), int(bz.get("side", 0)), str(bz["type"])
@@ -385,14 +493,16 @@ def extrae_muros(base: dict[str, Any]) -> list[dict[str, Any]]:
             continue
         m = max(2, int(math.ceil(span / 6.0)))
         for ld in lados:
-            pts_raw: list[list[float]] = []
-            for k in range(m + 1):
-                s = mod(s0 + (k / m) * span, L)
-                gx, gy, tx, ty, w = muestrea_eje(pista, s)
-                nx, ny = normal_lado(tx, ty, ld)
-                d = w + ancho_extra(s, ld)
-                pts_raw.append([gx + nx * d, gy + ny * d])
-            pts = limpia_polilinea_muro(pts_raw)
+            pts = muro_envolvente_limpio(s0, s1, ld)
+            if not pts or len(pts) < 2:
+                pts_raw: list[list[float]] = []
+                for k in range(m + 1):
+                    s = mod(s0 + (k / m) * span, L)
+                    gx, gy, tx, ty, w = muestrea_eje(pista, s)
+                    nx, ny = normal_lado(tx, ty, ld)
+                    d = w + ancho_extra(s, ld)
+                    pts_raw.append([gx + nx * d, gy + ny * d])
+                pts = limpia_polilinea_muro(pts_raw)
             if len(pts) < 2:
                 continue
             item: dict[str, Any] = {
@@ -486,9 +596,13 @@ def resuelve_solapes_gradas(
         (ex, ey), (bx, by), _ = _marco_2d(ed["gx"], ed["gy"], ed["ang"], ref_ed)
         edif_huellas.append(_huella_rect(ed["gx"], ed["gy"], ex, ey, bx, by, ed["largo"], ed["fondo"]).buffer(1.0))
 
+    ancho_exp = float(pitlane.get("anchoExplanada", 8.0))
+    explanada_buf = pit_line.buffer(w_pit + ancho_exp + 2.0)
+
     piezas_fijas: list[Any] = [
         pista_line.buffer(float(pista["wReal"]) * 1.45 + 2.5),
         pit_line.buffer(w_pit + 3.0),
+        explanada_buf,
         *(ea.buffer(0.05) for ea in esc_polys),
         *(ls.buffer(mw + 3.08, cap_style="round", join_style="round") for ls, mw in barreras),
         *edif_huellas,
@@ -648,7 +762,9 @@ def extrae_edificios(base: dict[str, Any], env: dict[str, Any] | None, pitlane: 
     invertido = pitlane["invertido"]
     side_box = -lado if invertido else lado
     nx, ny = normal_lado(math.cos(ang), math.sin(ang), side_box)
-    dist_box = pitlane["ancho"] * 0.5 + 11.0
+    fondo_box = 18.0
+    ancho_exp = float(pitlane.get("anchoExplanada", 8.0 if not base["urbano"] else 6.0))
+    dist_box = pitlane["ancho"] * 0.5 + ancho_exp + fondo_box * 0.5
     out: list[dict[str, Any]] = [
         {
             "id": "boxes_principal",
@@ -657,7 +773,7 @@ def extrae_edificios(base: dict[str, Any], env: dict[str, Any] | None, pitlane: 
             "gy": round(gy + ny * dist_box, 2),
             "ang": round(ang, 4),
             "largo": round(max(140.0, g_fin - g_ini), 2),
-            "fondo": 18.0,
+            "fondo": fondo_box,
             "alto": 12.0,
             "piezaKit": vis.get("boxes") or "clasica",
         }
@@ -678,114 +794,356 @@ def extrae_edificios(base: dict[str, Any], env: dict[str, Any] | None, pitlane: 
     return out
 
 
+def _aplana_poligonos(geom: Any) -> list[Any]:
+    if geom is None or geom.is_empty:
+        return []
+    if geom.geom_type == "Polygon":
+        return [geom]
+    if hasattr(geom, "geoms"):
+        out: list[Any] = []
+        for sub in geom.geoms:
+            out.extend(_aplana_poligonos(sub))
+        return out
+    return []
+
+
+def _descomponer_sin_huecos(geom: Any, prof: int = 0) -> list[Any]:
+    """Divide polígonos con claros interiores en piezas simples sin `interiors`."""
+    from shapely import LineString, Polygon
+    from shapely.ops import split
+
+    out: list[Any] = []
+    for p in _aplana_poligonos(geom):
+        if p.area < 1.0:
+            continue
+        if not p.interiors or prof > 14:
+            out.append(Polygon(p.exterior.coords))
+            continue
+        hole = Polygon(p.interiors[0])
+        hx, hy = hole.centroid.coords[0]
+        minx, miny, maxx, maxy = p.bounds
+        hminx, hminy, hmaxx, hmaxy = hole.bounds
+        corte_v = LineString([(hx, miny - 5.0), (hx, maxy + 5.0)])
+        corte_h = LineString([(minx - 5.0, hy), (maxx + 5.0, hy)])
+        cortes = (corte_v, corte_h) if (hmaxy - hminy) >= (hmaxx - hminx) else (corte_h, corte_v)
+        subs: list[Any] = []
+        for c in cortes:
+            try:
+                subs = _aplana_poligonos(split(p, c))
+            except Exception:
+                subs = []
+            if len(subs) > 1:
+                break
+        if len(subs) <= 1:
+            out.append(Polygon(p.exterior.coords))
+        else:
+            for sp in subs:
+                out.extend(_descomponer_sin_huecos(sp, prof + 1))
+    return out
+
+
+def _coords_poligono(poly: Any, dec: int = 1, evitar_envelope: bool = False) -> list[list[float]]:
+    coords = list(poly.exterior.coords)
+    if len(coords) >= 2 and math.hypot(coords[0][0] - coords[-1][0], coords[0][1] - coords[-1][1]) < 1e-4:
+        coords = coords[:-1]
+    pts: list[list[float]] = []
+    for x, y in coords:
+        p = [round(float(x), dec), round(float(y), dec)]
+        if not pts or math.hypot(p[0] - pts[-1][0], p[1] - pts[-1][1]) >= 0.35:
+            pts.append(p)
+    if len(pts) >= 2 and math.hypot(pts[0][0] - pts[-1][0], pts[0][1] - pts[-1][1]) < 0.35:
+        pts.pop()
+    if evitar_envelope and len(pts) == 4:
+        from shapely import Polygon
+
+        p_chk = Polygon(pts)
+        if p_chk.equals(p_chk.envelope):
+            mx = round((pts[0][0] + pts[1][0]) * 0.5, dec)
+            my = round((pts[0][1] + pts[1][1]) * 0.5, dec)
+            pts.insert(1, [mx, my])
+    return pts
+
+
 def extrae_bosques_env(env: dict[str, Any] | None) -> list[dict[str, Any]]:
-    """Convierte la máscara booleana `bosque` de env-tracks en polígonos rectangulares por componentes."""
+    """Convierte la máscara booleana `bosque` de env-tracks en contornos sin desfase de medio píxel."""
     if not env or not env.get("bosque"):
         return []
+    import shapely as geo
+    from shapely import box as geo_box
+
     n = int(env["n"])
     x0 = float(env["x0"])
     y0 = float(env["y0"])
     paso = float(env["paso"])
     raw = base64.b64decode(env["bosque"])
-    grid = [[bool((raw[k >> 3] >> (k & 7)) & 1) for k in range(j * n, (j + 1) * n)] for j in range(n)]
-    visitado = [[False] * n for _ in range(n)]
+    cajas = []
+    for j in range(n):
+        for i in range(n):
+            k = j * n + i
+            if (raw[k >> 3] >> (k & 7)) & 1:
+                cajas.append(geo_box(x0 + (i - 0.5) * paso, y0 + (j - 0.5) * paso, x0 + (i + 0.5) * paso, y0 + (j + 0.5) * paso))
+    if not cajas:
+        return []
+    union_geom = geo.union_all(cajas).simplify(paso * 0.15, preserve_topology=True)
     bosques: list[dict[str, Any]] = []
-
-    for j0 in range(n):
-        for i0 in range(n):
-            if not grid[j0][i0] or visitado[j0][i0]:
-                continue
-            cola = [(i0, j0)]
-            visitado[j0][i0] = True
-            celdas = []
-            while cola:
-                ci, cj = cola.pop()
-                celdas.append((ci, cj))
-                for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-                    ni, nj = ci + di, cj + dj
-                    if 0 <= ni < n and 0 <= nj < n and grid[nj][ni] and not visitado[nj][ni]:
-                        visitado[nj][ni] = True
-                        cola.append((ni, nj))
-            if len(celdas) < 3:
-                continue
-            imin = min(c[0] for c in celdas)
-            imax = max(c[0] for c in celdas)
-            jmin = min(c[1] for c in celdas)
-            jmax = max(c[1] for c in celdas)
-            gx0, gy0 = round(x0 + imin * paso, 1), round(y0 + jmin * paso, 1)
-            gx1, gy1 = round(x0 + (imax + 1) * paso, 1), round(y0 + (jmax + 1) * paso, 1)
+    for pol in _descomponer_sin_huecos(union_geom):
+        if pol.area < paso * paso * 2.5:
+            continue
+        pts = _coords_poligono(pol, dec=1, evitar_envelope=True)
+        if len(pts) >= 3:
             bosques.append({
-                "poligono": [[gx0, gy0], [gx1, gy0], [gx1, gy1], [gx0, gy1]],
+                "poligono": pts,
                 "alturaMedia": 18.0,
-                "densidad": round(min(1.0, len(celdas) / max(1, (imax - imin + 1) * (jmax - jmin + 1))), 2),
+                "densidad": 0.85,
             })
-            if len(bosques) >= 32:
-                return bosques
     return bosques
 
 
-def extrae_usos_osm(cid: str, base: dict[str, Any], cache_dir: str) -> list[dict[str, Any]]:
-    """Descarga opcional (--osm) de usos del suelo OSM (V3) y los proyecta al plano del juego."""
+def extrae_entorno_osm(
+    cid: str,
+    base: dict[str, Any],
+    env: dict[str, Any] | None,
+    cache_dir: str,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Descarga opcional (--osm) de bosques y usos del suelo reales de OSM proyectados al plano del juego."""
     try:
         sys.path.insert(0, os.path.join(ROOT, "scripts"))
         import entorno as ent  # type: ignore
+        import numpy as np  # type: ignore
+        import shapely as geo
+        from shapely import LineString, Polygon, box as geo_box
+        from shapely.ops import unary_union
+
         ent.CACHE = cache_dir
         os.makedirs(cache_dir, exist_ok=True)
-        # Usar fit_inverse con bacinger/osm igual que entorno.py
-        import numpy as np  # type: ignore
         bac = ent.CIRCUITS[cid][0]
         if bac.startswith("osm-"):
-            return []
+            return [], []
         gj = json.load(open(ent.fetch(f"https://raw.githubusercontent.com/bacinger/f1-circuits/master/circuits/{bac}.geojson", f"{bac}.geojson"), encoding="utf8"))
         ll = np.asarray(gj["features"][0]["geometry"]["coordinates"], float)[:, :2]
         lat0, lon0 = float(ll[:, 1].mean()), float(ll[:, 0].mean())
         mlat, mlon = 111132.0, 111320.0 * math.cos(math.radians(lat0))
-        geo = np.column_stack([(ll[:, 0] - lon0) * mlon, (ll[:, 1] - lat0) * mlat])
+        geo_m = np.column_stack([(ll[:, 0] - lon0) * mlon, (ll[:, 1] - lat0) * mlat])
         pts = np.column_stack([base["pista"]["xs"], base["pista"]["ys"]])
-        _, to_map, from_map = ent.fit_inverse(pts, geo)
-        tr_m = to_map(pts[::4])
-        lats = lat0 + tr_m[:, 1] / mlat
-        lons = lon0 + tr_m[:, 0] / mlon
-        s, n = float(lats.min()) - 0.005, float(lats.max()) + 0.005
-        w, e = float(lons.min()) - 0.007, float(lons.max()) + 0.007
-        q = (
-            f"[out:json][timeout:30];("
-            f'way["landuse"~"meadow|farmland|grass"]({s:.5f},{w:.5f},{n:.5f},{e:.5f});'
-            f'way["amenity"="parking"]({s:.5f},{w:.5f},{n:.5f},{e:.5f});'
-            f");out geom;"
-        )
-        data = urllib.parse.urlencode({"data": q}).encode("utf8")
+        _, to_map, from_map = ent.fit_inverse(pts, geo_m)
+
+        if env:
+            x0, y0, paso, n_grid = float(env["x0"]), float(env["y0"]), float(env["paso"]), int(env["n"])
+            x1, y1 = x0 + (n_grid - 1) * paso, y0 + (n_grid - 1) * paso
+            zona = geo_box(x0, y0, x1, y1)
+            corners_m = to_map(np.array([[x0, y0], [x1, y0], [x1, y1], [x0, y1]]))
+            lats = lat0 + corners_m[:, 1] / mlat
+            lons = lon0 + corners_m[:, 0] / mlon
+            s, n = float(lats.min()), float(lats.max())
+            w, e = float(lons.min()), float(lons.max())
+        else:
+            tr_m = to_map(pts[::4])
+            lats = lat0 + tr_m[:, 1] / mlat
+            lons = lon0 + tr_m[:, 0] / mlon
+            s, n = float(lats.min()) - 0.006, float(lats.max()) + 0.006
+            w, e = float(lons.min()) - 0.008, float(lons.max()) + 0.008
+            pad = 700.0
+            zona = geo_box(float(pts[:, 0].min()) - pad, float(pts[:, 1].min()) - pad, float(pts[:, 0].max()) + pad, float(pts[:, 1].max()) + pad)
+
+        cache_op = os.path.join(cache_dir, f"overpass-entorno-{cid}.json")
         body = None
-        for url in OVERPASS_URLS:
+        if os.path.exists(cache_op):
             try:
-                req = urllib.request.Request(url, data=data, headers={"User-Agent": "muro-de-boxes/1.0"})
-                with urllib.request.urlopen(req, timeout=35) as r:
-                    body = json.loads(r.read().decode("utf8"))
-                break
+                tmp_body = json.load(open(cache_op, encoding="utf8"))
+                if tmp_body.get("elements"):
+                    body = tmp_body
             except Exception:
-                continue
-        if not body:
-            return []
-        usos: list[dict[str, Any]] = []
+                body = None
+
+        if body is None:
+            q = (
+                f"[out:json][timeout:45];("
+                f'way["landuse"="forest"]({s:.5f},{w:.5f},{n:.5f},{e:.5f});'
+                f'relation["landuse"="forest"]({s:.5f},{w:.5f},{n:.5f},{e:.5f});'
+                f'way["natural"="wood"]({s:.5f},{w:.5f},{n:.5f},{e:.5f});'
+                f'relation["natural"="wood"]({s:.5f},{w:.5f},{n:.5f},{e:.5f});'
+                f'way["landuse"~"meadow|grass|farmland|residential|industrial|commercial|recreation_ground|village_green"]({s:.5f},{w:.5f},{n:.5f},{e:.5f});'
+                f'relation["landuse"~"meadow|grass|farmland|residential|industrial|commercial|recreation_ground"]({s:.5f},{w:.5f},{n:.5f},{e:.5f});'
+                f'way["natural"~"grassland|water|scrub|heath"]({s:.5f},{w:.5f},{n:.5f},{e:.5f});'
+                f'relation["natural"="water"]({s:.5f},{w:.5f},{n:.5f},{e:.5f});'
+                f'way["waterway"="riverbank"]({s:.5f},{w:.5f},{n:.5f},{e:.5f});'
+                f'relation["waterway"="riverbank"]({s:.5f},{w:.5f},{n:.5f},{e:.5f});'
+                f'way["amenity"="parking"]({s:.5f},{w:.5f},{n:.5f},{e:.5f});'
+                f'relation["amenity"="parking"]({s:.5f},{w:.5f},{n:.5f},{e:.5f});'
+                f'way["area"="yes"]["highway"]({s:.5f},{w:.5f},{n:.5f},{e:.5f});'
+                f'way["name"~"paddock",i]({s:.5f},{w:.5f},{n:.5f},{e:.5f});'
+                f'relation["name"~"paddock",i]({s:.5f},{w:.5f},{n:.5f},{e:.5f});'
+                f'way["highway"~"secondary|tertiary|unclassified|service|track|path|footway|cycleway"]({s:.5f},{w:.5f},{n:.5f},{e:.5f});'
+                f");out geom;"
+            )
+            data = urllib.parse.urlencode({"data": q}).encode("utf8")
+            for url in OVERPASS_URLS:
+                try:
+                    req = urllib.request.Request(url, data=data, headers={"User-Agent": "muro-de-boxes/1.0"})
+                    with urllib.request.urlopen(req, timeout=50) as r:
+                        raw_bytes = r.read()
+                    parsed = json.loads(raw_bytes.decode("utf8"))
+                    if parsed.get("elements"):
+                        with open(cache_op, "wb") as fc:
+                            fc.write(raw_bytes)
+                        body = parsed
+                        break
+                except Exception:
+                    continue
+        if not body or not body.get("elements"):
+            return [], []
+
+        def ll_a_juego(coords_ll: list[tuple[float, float]]) -> Any:
+            arr = np.column_stack([[(lon - lon0) * mlon for _, lon in coords_ll], [(lat - lat0) * mlat for lat, _ in coords_ll]])
+            return from_map(arr)
+
+        def poly_desde_el(el: dict[str, Any]) -> Any | None:
+            et = el.get("type")
+            if et == "way" and el.get("geometry") and len(el["geometry"]) >= 3:
+                coords = [(float(pt["lat"]), float(pt["lon"])) for pt in el["geometry"] if pt is not None]
+                if len(coords) >= 3:
+                    p = geo.make_valid(Polygon(ll_a_juego(coords))).buffer(0)
+                    return p if not p.is_empty else None
+            elif et == "relation" and el.get("members"):
+                o_segs, i_segs = [], []
+                for mem in el["members"]:
+                    if mem.get("type") != "way" or not mem.get("geometry"):
+                        continue
+                    seg = [(float(pt["lat"]), float(pt["lon"])) for pt in mem["geometry"] if pt is not None]
+                    if len(seg) < 2:
+                        continue
+                    if mem.get("role") == "inner":
+                        i_segs.append(seg)
+                    else:
+                        o_segs.append(seg)
+                outers = [ll_a_juego(r) for r in ent.stitch_rings(o_segs) if len(r) >= 3]
+                if not outers:
+                    return None
+                p_out = unary_union([geo.make_valid(Polygon(r)).buffer(0) for r in outers])
+                inners = [ll_a_juego(r) for r in ent.stitch_rings(i_segs) if len(r) >= 3]
+                if inners:
+                    p_in = unary_union([geo.make_valid(Polygon(r)).buffer(0) for r in inners])
+                    p_out = p_out.difference(p_in)
+                p_out = geo.make_valid(p_out).buffer(0)
+                return p_out if not p_out.is_empty else None
+            return None
+
+        cerca_pista = zona & LineString(pts).buffer(480.0)
+        cats: dict[str, list[Any]] = {k: [] for k in ("bosque", "agua", "paddock", "aparcamiento", "camino", "urbano", "campo", "prado")}
+        vias_mayores: list[Any] = []
+        vias_menores: list[Any] = []
+
         for el in body.get("elements", []):
-            geom = el.get("geometry")
-            if not geom or len(geom) < 3:
-                continue
             tg = el.get("tags", {})
-            lu = tg.get("landuse")
-            tipo = "aparcamiento" if tg.get("amenity") == "parking" else ("campo" if lu == "farmland" else "prado")
-            arr = np.column_stack([[(pt["lon"] - lon0) * mlon for pt in geom], [(pt["lat"] - lat0) * mlat for pt in geom]])
-            gpts = from_map(arr)
-            usos.append({
-                "poligono": [[round(float(x), 1), round(float(y), 1)] for x, y in gpts[::max(1, len(gpts) // 24)]],
-                "tipo": tipo,
-            })
-            if len(usos) >= 120:
-                break
-        return usos
+            lu = tg.get("landuse", "")
+            nat = tg.get("natural", "")
+            am = tg.get("amenity", "")
+            hw = tg.get("highway", "")
+            nm = (tg.get("name", "") + " " + tg.get("description", "")).lower()
+
+            if lu == "forest" or nat == "wood":
+                p = poly_desde_el(el)
+                if p:
+                    cats["bosque"].append(p)
+                continue
+            if nat == "water" or tg.get("waterway") == "riverbank" or lu == "reservoir":
+                p = poly_desde_el(el)
+                if p:
+                    cats["agua"].append(p)
+                continue
+            if "paddock" in nm or (am == "parking" and tg.get("sport") == "motor") or (hw == "raceway" and tg.get("area") == "yes"):
+                p = poly_desde_el(el)
+                if p:
+                    cats["paddock"].append(p)
+                continue
+            if am == "parking":
+                p = poly_desde_el(el)
+                if p:
+                    cats["aparcamiento"].append(p)
+                continue
+            if hw == "pedestrian" and tg.get("area") == "yes":
+                p = poly_desde_el(el)
+                if p:
+                    cats["camino"].append(p)
+                continue
+            if el.get("type") == "way" and hw and el.get("geometry") and len(el["geometry"]) >= 2:
+                xy = ll_a_juego([(float(pt["lat"]), float(pt["lon"])) for pt in el["geometry"] if pt is not None])
+                if len(xy) >= 2:
+                    ls = LineString(xy)
+                    if ls.intersects(cerca_pista):
+                        if hw in ("secondary", "tertiary", "unclassified", "service"):
+                            vias_mayores.append(ls)
+                        elif hw in ("track", "path", "footway", "cycleway"):
+                            vias_menores.append(ls)
+                continue
+            if lu in ("residential", "industrial", "commercial"):
+                p = poly_desde_el(el)
+                if p:
+                    cats["urbano"].append(p)
+                continue
+            if lu == "farmland":
+                p = poly_desde_el(el)
+                if p:
+                    cats["campo"].append(p)
+                continue
+            if lu in ("meadow", "grass", "recreation_ground", "village_green") or nat in ("grassland", "scrub", "heath"):
+                p = poly_desde_el(el)
+                if p:
+                    cats["prado"].append(p)
+
+        if vias_mayores:
+            cats["camino"].append(unary_union([l.buffer(4.0, cap_style="round", join_style="round") for l in vias_mayores]))
+        if vias_menores:
+            cats["camino"].append(unary_union([l.buffer(2.2, cap_style="round", join_style="round") for l in vias_menores]))
+
+        bosques_osm: list[dict[str, Any]] = []
+        if cats["bosque"]:
+            u_bosque = unary_union(cats["bosque"]) & zona
+            excl_list = cats["paddock"] + cats["aparcamiento"] + cats["agua"]
+            if excl_list:
+                u_bosque = u_bosque.difference(unary_union(excl_list))
+            u_bosque = u_bosque.simplify(3.5, preserve_topology=True)
+            piezas_b = sorted(
+                (p for p in _descomponer_sin_huecos(u_bosque) if p.area >= 1200.0),
+                key=lambda g: -g.area,
+            )
+            for pol in piezas_b:
+                cpts = _coords_poligono(pol, dec=1, evitar_envelope=True)
+                if len(cpts) >= 3:
+                    bosques_osm.append({
+                        "poligono": cpts,
+                        "alturaMedia": 18.0,
+                        "densidad": 0.85,
+                    })
+
+        # Prioridad para usosSuelo (entorno.py toma el primer polígono que cubre cada vértice)
+        cfg_usos = (
+            ("agua", zona, 2.5, 250.0, 20),
+            ("paddock", zona, 1.5, 150.0, 20),
+            ("aparcamiento", zona, 2.5, 300.0, 60),
+            ("camino", cerca_pista, 2.5, 450.0, 70),
+            ("urbano", zona, 3.5, 1000.0, 60),
+            ("campo", zona, 3.5, 900.0, 40),
+            ("prado", zona, 3.0, 500.0, 70),
+        )
+        usos_suelo: list[dict[str, Any]] = []
+        for tipo_u, recorte, tol_s, min_area, max_piezas in cfg_usos:
+            if not cats[tipo_u]:
+                continue
+            u_geom = (unary_union(cats[tipo_u]) & recorte).simplify(tol_s, preserve_topology=True)
+            piezas_u = sorted(
+                (p for p in _descomponer_sin_huecos(u_geom) if p.area >= min_area),
+                key=lambda g: -g.area,
+            )[:max_piezas]
+            for pol in piezas_u:
+                cpts = _coords_poligono(pol, dec=1, evitar_envelope=False)
+                if len(cpts) >= 3:
+                    usos_suelo.append({"poligono": cpts, "tipo": tipo_u})
+
+        return bosques_osm, usos_suelo
     except Exception as exc:
         print(f"Aviso --osm ({cid}): {exc}", file=sys.stderr)
-        return []
+        return [], []
 
 
 def genera_circuito_src(cid: str, usar_osm: bool, cache_dir: str) -> dict[str, Any]:
@@ -822,7 +1180,12 @@ def genera_circuito_src(cid: str, usar_osm: bool, cache_dir: str) -> dict[str, A
         fuentes.append(str(env["fuente"]))
         licencias.append("ODbL / CC-BY-4.0 (ver public/assets/LICENCIA-*.txt)")
 
-    usos_suelo = extrae_usos_osm(cid, base, cache_dir) if usar_osm else []
+    bosques_osm, usos_suelo = extrae_entorno_osm(cid, base, env, cache_dir) if usar_osm else ([], [])
+    if (bosques_osm or usos_suelo) and not any("Overpass" in f for f in fuentes):
+        fuentes.append("OpenStreetMap (Overpass API: usos del suelo y bosques)")
+        if not any("ODbL" in lic for lic in licencias):
+            licencias.append("ODbL")
+    bosques = bosques_osm if bosques_osm else extrae_bosques_env(env)
 
     especiales: dict[str, Any] = {}
     if vis.get("tunnel"):
@@ -833,7 +1196,7 @@ def genera_circuito_src(cid: str, usar_osm: bool, cache_dir: str) -> dict[str, A
         especiales["arcos"] = [vis["overArch"]]
 
     escapatorias = extrae_escapatorias(base)
-    muros = extrae_muros(base)
+    muros = extrae_muros(base, escapatorias)
     edificios = extrae_edificios(base, env, pitlane)
     gradas = extrae_gradas(base, env, pitlane, escapatorias, muros, edificios)
 
@@ -855,7 +1218,7 @@ def genera_circuito_src(cid: str, usar_osm: bool, cache_dir: str) -> dict[str, A
         "gradas": gradas,
         "edificios": edificios,
         "entorno": {
-            "bosques": extrae_bosques_env(env),
+            "bosques": bosques,
             "usosSuelo": usos_suelo,
             **({"especiales": especiales} if especiales else {}),
         },

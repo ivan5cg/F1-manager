@@ -25,6 +25,9 @@ import {
   muestreaPitMeta,
 } from "../src/ui/map3d/circuitoGlb";
 import { creaMaterialesCircuitoGlb } from "../src/ui/map3d/materialesGlb";
+import { buildTrack } from "../src/sim/track";
+import { buildTrackData } from "../src/ui/map3d/trazado";
+import { generaVisualsCircuito } from "../scripts/circuitos/exporta_visuals";
 
 function srcValido(): CircuitoSrc {
   return {
@@ -132,6 +135,14 @@ test("validaCircuitoSrc acepta un circuito completo y rechaza errores clave", ()
   const gradaMala = srcValido();
   gradaMala.gradas[0].largo = 0;
   assert.equal(validaCircuitoSrc(gradaMala).ok, false);
+
+  const expOk = srcValido();
+  expOk.pitlane.anchoExplanada = 8.0;
+  assert.equal(validaCircuitoSrc(expOk).ok, true);
+
+  const expBaja = srcValido();
+  expBaja.pitlane.anchoExplanada = 1.5;
+  assert.equal(validaCircuitoSrc(expBaja).ok, false);
 });
 
 test("validaCircuitoMeta valida presupuesto y licencias", () => {
@@ -405,6 +416,83 @@ test("monza.json cumple modo estricto: muros sin bucles ni gradas en escapatoria
         false,
         `solape entre ${huellasGradas[i].id} y ${huellasGradas[j].id}`,
       );
+    }
+  }
+});
+
+function distPuntoPolilinea(p: number[], poly: number[][]): number {
+  let d = Infinity;
+  for (let k = 0; k < poly.length - 1; k++) {
+    d = Math.min(d, distPuntoSeg(p, poly[k], poly[k + 1]));
+  }
+  return d;
+}
+
+test("monza.json sitúa cajones en la explanada, muro limpio en Rettifilo, bosques OSM y usos del suelo", () => {
+  const monza = JSON.parse(
+    readFileSync(resolve("data/circuitos-src/monza.json"), "utf8"),
+  ) as CircuitoSrc;
+
+  const ancho = monza.pitlane.ancho;
+  const anchoExp = monza.pitlane.anchoExplanada ?? 0;
+  assert.ok(anchoExp >= 6.0, `anchoExplanada inesperado: ${anchoExp}`);
+
+  const targetCajon = ancho * 0.5 + anchoExp * 0.5;
+  for (const c of monza.pitlane.cajones) {
+    const d = distPuntoPolilinea([c.gx, c.gy], monza.pitlane.polilinea);
+    assert.ok(d > ancho * 0.5 + 1.0, `cajón ${c.indice} dentro de calle rápida (d=${d.toFixed(2)})`);
+    assert.ok(Math.abs(d - targetCajon) < 0.25, `cajón ${c.indice} fuera del centro de explanada (${d.toFixed(2)} vs ${targetCajon})`);
+  }
+
+  const boxes = monza.edificios.find((e) => e.id === "boxes_principal");
+  assert.ok(boxes, "falta boxes_principal");
+  const dFachada = distPuntoPolilinea([boxes.gx, boxes.gy], monza.pitlane.polilinea) - boxes.fondo * 0.5 - ancho * 0.5;
+  assert.ok(dFachada >= anchoExp - 0.3, `explanada delante de boxes demasiado estrecha (${dFachada.toFixed(2)} m)`);
+
+  for (const m of monza.muros) {
+    const pts = m.polilinea;
+    for (let i = 2; i < pts.length; i++) {
+      const v1x = pts[i - 1][0] - pts[i - 2][0], v1y = pts[i - 1][1] - pts[i - 2][1];
+      const v2x = pts[i][0] - pts[i - 1][0], v2y = pts[i][1] - pts[i - 1][1];
+      const l1 = Math.hypot(v1x, v1y) || 1, l2 = Math.hypot(v2x, v2y) || 1;
+      const giroDeg = (Math.acos(Math.max(-1, Math.min(1, (v1x * v2x + v1y * v2y) / (l1 * l2)))) * 180) / Math.PI;
+      assert.ok(giroDeg < 75, `${m.id} tiene quiebro brusco de ${giroDeg.toFixed(1)}° en vértice ${i - 1}`);
+    }
+  }
+
+  assert.ok(monza.entorno.bosques.length >= 20, "faltan polígonos reales de bosque OSM");
+  for (const b of monza.entorno.bosques) {
+    const p = b.poligono;
+    const xs = new Set(p.map((q) => q[0]));
+    const ys = new Set(p.map((q) => q[1]));
+    const esRectEjes = p.length === 4 && xs.size === 2 && ys.size === 2;
+    assert.equal(esRectEjes, false, "bosque no debe ser un rectángulo envolvente de rejilla");
+  }
+
+  const tiposUso = new Set(monza.entorno.usosSuelo.map((u) => u.tipo));
+  for (const req of ["paddock", "aparcamiento", "camino", "prado"] as const) {
+    assert.ok(tiposUso.has(req), `falta usoSuelo de tipo ${req}`);
+  }
+});
+
+test("exporta_visuals.ts exporta cotas y peraltes idénticos a buildTrackData (Monza, Suzuka, Zandvoort)", () => {
+  for (const cid of ["monza", "suzuka", "zandvoort"]) {
+    const visOut = generaVisualsCircuito(cid);
+    const def = JSON.parse(readFileSync(resolve("data/circuitos", `${cid}.json`), "utf8"));
+    const tr = buildTrack(def);
+    const td = buildTrackData(tr, cid, null);
+
+    assert.equal(visOut.pista.cotas.length, td.H.length, `${cid}: longitud de cotas`);
+    assert.equal(visOut.pista.peraltes.length, td.bank.length, `${cid}: longitud de peraltes`);
+    for (let i = 0; i < td.H.length; i++) {
+      assert.ok(Math.abs(visOut.pista.cotas[i] - td.H[i]) < 1e-6, `${cid}: cota[${i}] distinta`);
+      assert.ok(Math.abs(visOut.pista.peraltes[i] - td.bank[i]) < 1e-6, `${cid}: peralte[${i}] distinto`);
+    }
+    if (cid === "suzuka") {
+      assert.ok(Math.max(...visOut.pista.cotas) > 35, "suzuka debe incluir el paso elevado de trazado.ts");
+    }
+    if (cid === "zandvoort") {
+      assert.ok(Math.min(...visOut.pista.peraltes) < -0.3 && Math.max(...visOut.pista.peraltes) > 0.3, "zandvoort debe incluir los peraltes de trazado.ts");
     }
   }
 });

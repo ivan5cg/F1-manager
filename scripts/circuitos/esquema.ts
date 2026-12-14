@@ -109,6 +109,7 @@ export interface PitlaneSrc {
   lado: -1 | 1;
   invertido: boolean;
   ancho: number;
+  anchoExplanada?: number;
   polilinea: [number, number][];
   tramos: {
     entradaFin: number;
@@ -391,6 +392,9 @@ export function validaCircuitoSrc(src: unknown): ResultadoValidacion {
     if (pit.lado !== -1 && pit.lado !== 1) errores.push(`pitlane.lado debe ser -1 o 1 (recibido ${String(pit.lado)}).`);
     if (typeof pit.invertido !== "boolean") errores.push("pitlane.invertido debe ser booleano.");
     if (!esNum(pit.ancho) || pit.ancho <= 2 || pit.ancho > 30) errores.push(`pitlane.ancho fuera de rango: ${String(pit.ancho)}.`);
+    if (pit.anchoExplanada !== undefined && (!esNum(pit.anchoExplanada) || pit.anchoExplanada < 3 || pit.anchoExplanada > 25)) {
+      errores.push(`pitlane.anchoExplanada fuera de rango: ${String(pit.anchoExplanada)}.`);
+    }
     if (!esListaPuntos(pit.polilinea, 2, 4)) errores.push("pitlane.polilinea debe tener al menos 4 vértices [gx, gy] finitos.");
     if (!esObj(pit.tramos)) {
       errores.push("Falta pitlane.tramos.");
