@@ -5,7 +5,7 @@ Cuando algo se termine, quítalo de aquí y anótalo en el plan correspondiente.
 
 ## Simulación en pista y fin de semana
 
-- [ ] [Plan de realismo en pista](PLAN-REALISMO-EN-PISTA.md): los nueve bloques están hechos. Queda:
+- [ ] [Plan de realismo en pista](docs/PLAN-REALISMO-EN-PISTA.md): los nueve bloques están hechos. Queda:
       medir en el móvil el coste por paso y la fluidez con el duelo y toda la parrilla; revisar los cinco circuitos que con el duelo
       no llegan a su objetivo de adelantamientos ni con el umbral al mínimo (Austin, Spa, Sepang, Spielberg y Portimão); y medir con fines de semana completos
       el error de la ventana de parada tras los libres orientados a preguntas (bloque 9).
@@ -63,7 +63,7 @@ La gama de 2027 está hecha con suposiciones, a falta de la homologación. Cuand
 J1 a J7 hechos (encuentros que te abordan, primera persona, viaje rápido, paddock compacto, charlas y espionaje, mercado e invitados VIP).
 - [ ] **Ajustes tras probarlo en el móvil**: distancias y tiempos de los abordajes, sensibilidad al mirar y, si marea, el giro a saltos de 30° (no hecho).
 
-## Paddock · revisión (`PLAN-PADDOCK-REVISION.md`)
+## Paddock · revisión (`docs/PLAN-PADDOCK-REVISION.md`)
 
 M1 a M8 hechos el 10-12-2026 (en el móvil, q2 con 40 personas: 60-67 FPS, mínimo 60).
 - [ ] **Medir en el móvil la mejora visual V1-V4** (q2 y q3 con 40 personas, de día y de noche con lluvia).
