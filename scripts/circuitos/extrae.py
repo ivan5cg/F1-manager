@@ -101,7 +101,7 @@ def punto_en_polilinea(pts: list[list[float]], cum: list[float], u: float) -> tu
     t = (uc - cum[j]) / seg
     gx = pts[j][0] + (pts[j + 1][0] - pts[j][0]) * t
     gy = pts[j][1] + (pts[j + 1][1] - pts[j][1]) * t
-    ang = math.atan2(-(pts[j + 1][1] - pts[j][1]), pts[j + 1][0] - pts[j][0])
+    ang = math.atan2(pts[j + 1][1] - pts[j][1], pts[j + 1][0] - pts[j][0])
     return round(gx, 2), round(gy, 2), round(ang, 4)
 
 
@@ -352,7 +352,7 @@ def extrae_gradas(base: dict[str, Any], env: dict[str, Any] | None) -> list[dict
         fondo = float(gs.get("depth") or (22.0 if gs.get("main") else 16.0))
         alto = float(gs.get("height") or (15.0 if gs.get("main") else 12.0))
         dist = w + 14.0 + fondo * 0.5
-        ang = math.atan2(-ty, tx)
+        ang = math.atan2(ty, tx)
         out.append({
             "id": f"vis_grada_{idx}",
             "gx": round(gx + nx * dist, 2),
@@ -379,7 +379,7 @@ def extrae_edificios(base: dict[str, Any], env: dict[str, Any] | None, pitlane: 
     lado = pitlane["lado"]
     invertido = pitlane["invertido"]
     side_box = -lado if invertido else lado
-    nx, ny = normal_lado(math.cos(ang), -math.sin(ang), side_box)
+    nx, ny = normal_lado(math.cos(ang), math.sin(ang), side_box)
     dist_box = pitlane["ancho"] * 0.5 + 11.0
     out: list[dict[str, Any]] = [
         {

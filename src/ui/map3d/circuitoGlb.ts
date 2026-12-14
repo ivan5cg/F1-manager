@@ -1,6 +1,7 @@
 // Cargador y utilidades del paquete de circuito compilado (CONTRATO-CIRCUITOS-3D.md).
 // Si un circuito aún no tiene paquete GLB o falla la descarga, devuelve null para caer limpiamente al motor procedural.
 import { type CircuitoMeta, validaCircuitoMeta } from "../../../scripts/circuitos/esquema";
+import { fraccionBoxes } from "../geometriaVisual";
 import { getSharedGltfLoader } from "./recursos";
 
 const ASSET = (p: string) => `${(import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? "./"}assets/${p}`;
@@ -21,6 +22,16 @@ export interface Objeto3D {
 
 const metaCache = new Map<string, Promise<CircuitoMeta | null>>();
 const paqueteCache = new Map<string, Promise<PaqueteCircuito | null>>();
+const paqueteListo = new Map<string, PaqueteCircuito | null>();
+
+const PREFIJOS_SIN_SOMBRA_PROPIA = [
+  "PISTA",
+  "PITLANE",
+  "BOXES_EXPLANADA",
+  "PIANOS",
+  "ESCAPATORIAS",
+  "TERRENO",
+];
 
 export interface PaqueteCircuito {
   meta: CircuitoMeta;
@@ -55,24 +66,146 @@ export function cargaPaqueteCircuito(id: string): Promise<PaqueteCircuito | null
     p = (async () => {
       try {
         const meta = await cargaMetaCircuito(id);
-        if (!meta) return null;
+        if (!meta) {
+          paqueteListo.set(id, null);
+          return null;
+        }
         const loader = await getSharedGltfLoader();
         const gltf = await loader.loadAsync(ASSET(`circuitos/${id}/circuito.glb?v=${meta.hashGlb}`));
         const escena = gltf.scene as Objeto3D;
         escena.traverse((o) => {
           if (!o.isMesh) return;
-          o.castShadow = !o.name.startsWith("PISTA") && !o.name.startsWith("PITLANE") && !o.name.startsWith("TERRENO");
+          o.castShadow = !PREFIJOS_SIN_SOMBRA_PROPIA.some((pref) => o.name.startsWith(pref));
           o.receiveShadow = true;
         });
-        return { meta, escena };
+        const paquete = { meta, escena };
+        paqueteListo.set(id, paquete);
+        return paquete;
       } catch (err) {
         console.warn(`circuito.glb (${id}):`, err);
+        paqueteListo.set(id, null);
         return null;
       }
     })();
     paqueteCache.set(id, p);
   }
   return p;
+}
+
+/** Devuelve el paquete ya resuelto en caché para acceso síncrono dentro de buildWorld() (o null si no existe). */
+export function paqueteCircuitoCargado(id: string): PaqueteCircuito | null {
+  return paqueteListo.get(id) ?? null;
+}
+
+/** Escala del monoplaza en circuito 1:1: 1.0 de cerca y crecimiento comedido en vista aérea sin ensanchar la calzada. */
+export function escalaMonoplazaAerea1a1(visualW: number, wReal: number, wOv: number): number {
+  const denom = wOv - wReal;
+  if (!(denom > 1e-6)) return 1;
+  const t = Math.max(0, Math.min(1, (visualW - wReal) / denom));
+  return 1 + t * Math.max(0, wOv / 3.1 - 1);
+}
+
+export interface MuestraPitReal {
+  x: number;
+  y: number;
+  z: number;
+  tx: number;
+  tz: number;
+  rx: number;
+  rz: number;
+  ty: number;
+  s: number;
+}
+
+export interface PitRealAdaptador {
+  sample: (u: number, w: number, out: MuestraPitReal) => MuestraPitReal;
+  uOfS: (s: number) => number;
+  sEntry: number;
+  sExit: number;
+  totL: number;
+  pitNear: Uint8Array;
+  dist: (x: number, z: number) => number;
+  cajones: number[][];
+}
+
+/** Construye un adaptador compatible con `world.realPit` a partir de `meta.pitlane` (a escala 1:1). */
+export function construyeRealPitDesdeMeta(
+  meta: CircuitoMeta,
+  opts: { L: number; X: Float32Array; Z: Float32Array; n: number; W_REAL: number; wr: Float32Array },
+): PitRealAdaptador {
+  const pts = meta.pitlane.puntos;
+  const m = pts.length;
+  const nearS = new Float32Array(Math.max(1, m));
+  const distTr = new Float32Array(Math.max(1, m));
+  const pitNear = new Uint8Array(opts.n);
+
+  for (let k = 0; k < m; k++) {
+    const px = pts[k][0];
+    const pz = pts[k][2];
+    nearS[k] = pts[k][3];
+    let minD2 = Infinity;
+    for (let i = 0; i < opts.n; i++) {
+      const dx = opts.X[i] - px;
+      const dz = opts.Z[i] - pz;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < minD2) minD2 = d2;
+      const thr = opts.W_REAL * opts.wr[i] + 8.5;
+      if (d2 < thr * thr) pitNear[i] = 1;
+    }
+    distTr[k] = Math.sqrt(minD2);
+  }
+
+  const sample = (u: number, _w: number, out: MuestraPitReal): MuestraPitReal => {
+    const res = muestreaPitMeta(meta, u);
+    let ty = 0;
+    if (m >= 2) {
+      const uc = Math.max(0, Math.min(1, u));
+      const f = uc * (m - 1);
+      const i0 = Math.min(m - 2, Math.floor(f));
+      const p0 = pts[i0];
+      const p1 = pts[i0 + 1];
+      const dh = Math.hypot(p1[0] - p0[0], p1[2] - p0[2]);
+      ty = (p1[1] - p0[1]) / Math.max(0.1, dh);
+    }
+    out.x = res.x;
+    out.y = res.y + 0.04;
+    out.z = res.z;
+    out.tx = res.tx;
+    out.tz = res.tz;
+    out.rx = -res.tz;
+    out.rz = res.tx;
+    out.ty = ty;
+    out.s = res.sCercano;
+    return out;
+  };
+
+  const uOfS = (s: number): number => {
+    if (m < 2) return 0;
+    return fraccionBoxes(s, opts.L, nearS, distTr);
+  };
+
+  const dist = (x: number, z: number): number => {
+    if (!m) return Infinity;
+    let d2 = Infinity;
+    for (let k = 0; k < m; k++) {
+      const dx = x - pts[k][0];
+      const dz = z - pts[k][2];
+      const q = dx * dx + dz * dz;
+      if (q < d2) d2 = q;
+    }
+    return Math.sqrt(d2);
+  };
+
+  return {
+    sample,
+    uOfS,
+    sEntry: meta.pitlane.entradaS,
+    sExit: meta.pitlane.salidaS,
+    totL: meta.pitlane.longitud,
+    pitNear,
+    dist,
+    cajones: meta.pitlane.cajones,
+  };
 }
 
 /** Conmuta la visibilidad de los nodos `_LOD0` (cerca/TV/a bordo) y `_LOD1` (vista aérea/lejana). */
