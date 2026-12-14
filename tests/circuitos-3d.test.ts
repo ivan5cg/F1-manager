@@ -11,7 +11,17 @@ import {
   validaCircuitoMeta,
   validaCircuitoSrc,
 } from "../scripts/circuitos/esquema";
-import { cotaYPeralteMeta, muestreaPitMeta } from "../src/ui/map3d/circuitoGlb";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import {
+  type Objeto3D,
+  aplicaLodCircuito,
+  construyeRealPitDesdeMeta,
+  cotaYPeralteMeta,
+  enlazaMaterialesCircuito,
+  escalaMonoplazaAerea1a1,
+  muestreaPitMeta,
+} from "../src/ui/map3d/circuitoGlb";
 
 function srcValido(): CircuitoSrc {
   return {
@@ -160,4 +170,108 @@ test("muestreaPitMeta interpola posición, tangente y sCercano cruzando meta", (
   assert.ok(Math.abs(res.tx - 1) < 1e-5);
   assert.ok(Math.abs(res.tz) < 1e-5);
   assert.ok(res.sCercano < 1e-4 || Math.abs(res.sCercano - 1000) < 1e-4);
+});
+
+test("construyeRealPitDesdeMeta adapta muestra, uOfS cruzando meta y distancia lateral", () => {
+  const m = metaValido();
+  m.pitlane.puntos = [
+    [0, 1, 0, 960],
+    [20, 1, 0, 980],
+    [40, 1, 0, 0],
+    [60, 1, 0, 20],
+    [80, 1, 0, 40],
+  ];
+  m.pitlane.entradaS = 960;
+  m.pitlane.salidaS = 40;
+  const X = new Float32Array([0, 40, 80, 120]);
+  const Z = new Float32Array([6, 6, 6, 6]);
+  const wr = new Float32Array([1, 1, 1, 1]);
+  const rp = construyeRealPitDesdeMeta(m, { L: 1000, X, Z, n: 4, W_REAL: 6, wr });
+
+  const out = { x: 0, y: 0, z: 0, tx: 0, tz: 0, rx: 0, rz: 0, ty: 0, s: 0 };
+  rp.sample(0, 20, out);
+  assert.equal(out.x, 0);
+  assert.equal(out.y, 1.04);
+  assert.equal(out.z, 0);
+  assert.ok(Math.abs(out.tx * out.rx + out.tz * out.rz) < 1e-6);
+
+  rp.sample(1, 20, out);
+  assert.equal(out.x, 80);
+  assert.equal(out.s, 40);
+
+  const uCero = rp.uOfS(0);
+  assert.ok(Math.abs(uCero - 0.5) < 1e-5, `esperado uCero=0.5, recibido ${uCero}`);
+  assert.equal(rp.dist(40, 3), 3);
+  assert.equal(rp.pitNear[1], 1);
+});
+
+test("escalaMonoplazaAerea1a1 mantiene 1:1 de cerca y crece de forma comedida en vista aérea", () => {
+  assert.equal(escalaMonoplazaAerea1a1(6, 6, 30), 1);
+  assert.equal(escalaMonoplazaAerea1a1(4, 6, 30), 1);
+  const kMedio = escalaMonoplazaAerea1a1(18, 6, 30);
+  const kAereo = escalaMonoplazaAerea1a1(30, 6, 30);
+  assert.ok(kMedio > 1 && kMedio < kAereo);
+  assert.ok(kAereo > 8 && kAereo < 30 / 2.3);
+});
+
+test("aplicaLodCircuito y enlazaMaterialesCircuito conmutan mallas y materiales del contrato", () => {
+  const matPistaVivo = { name: "VIVO_PISTA" };
+  const matMuroVivo = { name: "VIVO_MURO" };
+  const nodoLod0: Objeto3D = {
+    name: "GRADAS_LOD0",
+    visible: false,
+    isMesh: true,
+    material: { name: "MAT_GRADA" },
+    traverse(cb) { cb(this); },
+  };
+  const nodoLod1: Objeto3D = {
+    name: "GRADAS_LOD1",
+    visible: true,
+    isMesh: true,
+    material: [{ name: "MAT_PISTA" }, { name: "DESCONOCIDO" }],
+    traverse(cb) { cb(this); },
+  };
+  const raiz: Objeto3D = {
+    name: "CIRCUITO",
+    visible: true,
+    traverse(cb) {
+      cb(this);
+      nodoLod0.traverse(cb);
+      nodoLod1.traverse(cb);
+    },
+  };
+
+  aplicaLodCircuito(raiz, false);
+  assert.equal(nodoLod0.visible, true);
+  assert.equal(nodoLod1.visible, false);
+
+  aplicaLodCircuito(raiz, true);
+  assert.equal(nodoLod0.visible, false);
+  assert.equal(nodoLod1.visible, true);
+
+  enlazaMaterialesCircuito(raiz, { MAT_PISTA: matPistaVivo, MAT_MURO: matMuroVivo });
+  assert.equal((nodoLod0.material as { name: string }).name, "MAT_GRADA");
+  assert.deepEqual(nodoLod1.material, [matPistaVivo, { name: "DESCONOCIDO" }]);
+});
+
+test("monza.json guarda cajones y boxes_principal paralelos al pit-lane en plano 2D", () => {
+  const monza = JSON.parse(
+    readFileSync(resolve("data/circuitos-src/monza.json"), "utf8"),
+  ) as CircuitoSrc;
+  const pol = monza.pitlane.polilinea;
+  const boxes = monza.edificios.find((e) => e.id === "boxes_principal");
+  assert.ok(boxes, "falta boxes_principal en monza.json");
+
+  let bx = pol[pol.length - 1][0] - pol[0][0];
+  let by = pol[pol.length - 1][1] - pol[0][1];
+  const bl = Math.hypot(bx, by) || 1;
+  bx /= bl;
+  by /= bl;
+
+  const dotBoxes = Math.abs(Math.cos(boxes.ang) * bx + Math.sin(boxes.ang) * by);
+  assert.ok(dotBoxes > 0.95, `boxes_principal desalineado: dot=${dotBoxes}`);
+
+  const c0 = monza.pitlane.cajones[0];
+  const dotCajon = Math.cos(c0.ang) * bx + Math.sin(c0.ang) * by;
+  assert.ok(dotCajon > 0.95, `cajon 0 apunta en sentido incorrecto: dot=${dotCajon}`);
 });
