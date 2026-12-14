@@ -1827,12 +1827,24 @@ function buildWorld() {
     if (Math.abs(glbMeta.georef.cx - T.cx) > 1e-3 || Math.abs(glbMeta.georef.cy - T.cy) > 1e-3) {
       glbRoot.position.set(glbMeta.georef.cx - T.cx, 0, -(glbMeta.georef.cy - T.cy));
     }
-    glbMats = creaMaterialesCircuitoGlb({ THREE, U, DET_U, skyU, FAN_U, adTex: adsTex, vis, bio, T, track, sess, W_REAL });
+    realPit = construyeRealPitDesdeMeta(glbMeta, { L: T.L, X: T.X, Z: T.Z, n: T.n, W_REAL, wr: T.wr });
+    realPit.asignaEquipos(TEAMS.map((tm) => tm.id));
+    if (realPit.cajonS.length) {
+      gaV = new Map(TEAMS.map((tm, k) => {
+        const sCajon = realPit.cajonS[Math.min(realPit.cajonS.length - 1, k)];
+        return [tm.id, mod(sCajon - track.pit.entry, T.L) / laneLen0];
+      }));
+      gSlot = realPit.boxSlotDist > 1 ? realPit.boxSlotDist : slot0;
+      DBG.gaV = gaV;
+    }
+    const pitBoxMeta = realPit.boxSlotDist > 1
+      ? { ini: realPit.boxIniDist, span: realPit.boxSpanDist, slot: realPit.boxSlotDist }
+      : null;
+    glbMats = creaMaterialesCircuitoGlb({ THREE, U, DET_U, skyU, FAN_U, adTex: adsTex, vis, bio, T, track, sess, W_REAL, pitBoxMeta });
     enlazaMaterialesCircuito(glbRoot, glbMats.mapa);
     glbLodFar = camMode === "circuito";
     aplicaLodCircuito(glbRoot, glbLodFar);
     add(glbRoot);
-    realPit = construyeRealPitDesdeMeta(glbMeta, { L: T.L, X: T.X, Z: T.Z, n: T.n, W_REAL, wr: T.wr });
     const nP = Math.floor(T.L / 130);
     lamps = add(new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff1c9).multiplyScalar(4), fog: false }), nP));
     poles = add(new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: 0x30353c, roughness: 0.6, metalness: 0.5 }), nP));
@@ -5354,8 +5366,11 @@ function updatePoses(dtReal) {
       else if (f >= B && f <= B + 0.11) pitSteer = -Math.sin(Math.PI * clamp((f - B) / 0.11, 0, 1)) * 0.34;
       p.pf = f;
       if (rpInfo) {
-        const uGar = world.realPit.uOfS(track.pit.entry + laneLen * ga);
-        const uQ = (P.wait ?? 0) > 0 ? world.realPit.uOfS(track.pit.entry + laneLen * gq) : uGar;
+        const uEq = world.realPit.uDeEquipo?.(c.team.id);
+        const uGar = uEq ?? world.realPit.uOfS(track.pit.entry + laneLen * ga);
+        const uQ = (P.wait ?? 0) > 0
+          ? (uEq !== null && uEq !== undefined ? Math.max(0, uGar - 8 / Math.max(50, world.realPit.totL)) : world.realPit.uOfS(track.pit.entry + laneLen * gq))
+          : uGar;
         const res = progresoBoxesReal({ ...rpInfo, s: p.s, uGar, uQ, phase: "pit", f, fq, A, B, laneLen, g });
         if (res.usarReal) pitU = res.u;
         else p.pitBlend = res.blendLado ?? 0;
@@ -5386,14 +5401,14 @@ function updatePoses(dtReal) {
         p.s = track.pit.entry + laneLen * (gaC + (1 - gaC) * f); boxT = 1 - sstep(0.04, 0.16, f); p.gar = 1 - sstep(0, 0.05, f);
         if (f >= 0.04 && f <= 0.16) pitSteer = -Math.sin(Math.PI * clamp((f - 0.04) / 0.12, 0, 1)) * 0.34;
         if (rpInfo) {
-          const uGar = world.realPit.uOfS(track.pit.entry + laneLen * gaC);
+          const uGar = world.realPit.uDeEquipo?.(c.team.id) ?? world.realPit.uOfS(track.pit.entry + laneLen * gaC);
           p.pitU = progresoBoxesReal({ ...rpInfo, s: p.s, uGar, phase: "lane_out", f }).u;
         }
       } else {
         p.s = track.pit.entry + laneLen * gaC * f; boxT = sstep(0.84, 0.95, f); p.gar = sstep(0.95, 1, f);
         if (f >= 0.84 && f <= 0.95) pitSteer = Math.sin(Math.PI * clamp((f - 0.84) / 0.11, 0, 1)) * 0.34;
         if (rpInfo) {
-          const uGar = world.realPit.uOfS(track.pit.entry + laneLen * gaC);
+          const uGar = world.realPit.uDeEquipo?.(c.team.id) ?? world.realPit.uOfS(track.pit.entry + laneLen * gaC);
           const res = progresoBoxesReal({ ...rpInfo, s: p.s, uGar, phase: "lane_in", f, laneLen });
           if (res.usarReal) p.pitU = res.u;
           else p.pitBlend = res.blendLado ?? 0;
@@ -5474,9 +5489,11 @@ function placeCars(list, W, kScale = carK(W)) {
       const pitU = p.pitU >= 0 ? p.pitU : world.realPit.uOfS(p.s);
       const rp = world.realPit.sample(pitU, W, _a);
       const dir = T.pitInv ? -1 : 1;
-      let boxLat = dir * T.PS * p.box * 0.82 * W * arrAt(T.wr, rp.s);
+      let boxLat = world?.hasGlb
+        ? dir * T.PS * p.box * 2.95
+        : dir * T.PS * p.box * 0.82 * W * arrAt(T.wr, rp.s);
       if (world?.hasGlb && p.gar > 0) {
-        boxLat += dir * T.PS * (1.2 + 2.9 * kScale) * p.gar;
+        boxLat += dir * T.PS * (2.6 + 2.4 * kScale) * p.gar;
       }
       p.x = rp.x; p.y = rp.y; p.z = rp.z; p.tx = rp.tx; p.tz = rp.tz; p.rx = rp.rx; p.rz = rp.rz;
       p.px = rp.x + rp.rx * boxLat; p.py = rp.y; p.pz = rp.z + rp.rz * boxLat;
@@ -5806,13 +5823,24 @@ function updateCamera(dt, now) {
     want.fov = clamp(2 * Math.atan(22 * fast / want.pos.distanceTo(want.look)) * 180 / Math.PI, 6, 30);
   } else if (mode === "boxes") {
     // pit-lane: junto al muro frente al garaje de su equipo (con anchura real para no salir fuera en el 1.er fotograma)
-    const laneLen = T.L - track.pit.entry + track.pit.exit, gs = track.pit.entry + laneLen * (gaV.get(p.c.team.id) ?? 0.5);
-    sample(gs - 16, _tq);
-    const boxW = Math.min(curW, W_REAL * 1.25);
-    const wl = (T.pitInv ? T.pitOff + 0.42 : T.pitOff - 0.58) * boxW * arrAt(T.wr, gs) * T.PS;
-    want.pos.set(_tq.x + _tq.rx * wl, _tq.y + 3.0, _tq.z + _tq.rz * wl);
-    want.look.set(p.px, p.py + 0.7, p.pz);
-    want.fov = clamp(2 * Math.atan(5 / want.pos.distanceTo(want.look)) * 180 / Math.PI, 18, 55);
+    const uGarGlb = world?.hasGlb ? world.realPit?.uDeEquipo?.(p.c.team.id) : null;
+    if (uGarGlb !== null && uGarGlb !== undefined && world?.realPit) {
+      const uCam = Math.max(0, uGarGlb - 16 / Math.max(50, world.realPit.totL));
+      const rpCam = world.realPit.sample(uCam, W_REAL, _tq);
+      const dir = T.pitInv ? -1 : 1;
+      const wl = -dir * T.PS * 2.4;
+      want.pos.set(rpCam.x + rpCam.rx * wl, rpCam.y + 3.0, rpCam.z + rpCam.rz * wl);
+      want.look.set(p.px, p.py + 0.7, p.pz);
+      want.fov = clamp(2 * Math.atan(5 / want.pos.distanceTo(want.look)) * 180 / Math.PI, 18, 55);
+    } else {
+      const laneLen = T.L - track.pit.entry + track.pit.exit, gs = track.pit.entry + laneLen * (gaV.get(p.c.team.id) ?? 0.5);
+      sample(gs - 16, _tq);
+      const boxW = Math.min(curW, W_REAL * 1.25);
+      const wl = (T.pitInv ? T.pitOff + 0.42 : T.pitOff - 0.58) * boxW * arrAt(T.wr, gs) * T.PS;
+      want.pos.set(_tq.x + _tq.rx * wl, _tq.y + 3.0, _tq.z + _tq.rz * wl);
+      want.look.set(p.px, p.py + 0.7, p.pz);
+      want.fov = clamp(2 * Math.atan(5 / want.pos.distanceTo(want.look)) * 180 / Math.PI, 18, 55);
+    }
   } else if (mode === "trasera") {
     // alerón trasero: en la deriva, mirando hacia atrás (se ve al que viene detrás)
     const k = carK(curW);
@@ -6379,8 +6407,11 @@ function draw3d(dt, now) {
       const laneLenC = T.L - track.pit.entry + track.pit.exit, ga = gaV.get(c.team.id) ?? sess.garageAt(c), sBox = track.pit.entry + laneLenC * ga;
       let bx0, by0, bz0, bfx, bfz, brx, brz;
       if (world?.realPit) {
-        const rp = world.realPit.sample(world.realPit.uOfS(sBox), W, _sa);
-        const bLat = (T.pitInv ? -1 : 1) * T.PS * 0.82 * W * arrAt(T.wr, rp.s);
+        const uBox = world.realPit.uDeEquipo?.(c.team.id) ?? world.realPit.uOfS(sBox);
+        const rp = world.realPit.sample(uBox, W, _sa);
+        const bLat = world?.hasGlb
+          ? (T.pitInv ? -1 : 1) * T.PS * 2.95
+          : (T.pitInv ? -1 : 1) * T.PS * 0.82 * W * arrAt(T.wr, rp.s);
         bx0 = rp.x + rp.rx * bLat; by0 = rp.y; bz0 = rp.z + rp.rz * bLat;
         bfx = rp.tx; bfz = rp.tz; brx = rp.rx; brz = rp.rz;
       } else {
@@ -6391,7 +6422,8 @@ function draw3d(dt, now) {
         bfx = _sa.tx / bl; bfz = _sa.tz / bl; brx = _sa.rx; brz = _sa.rz;
       }
       mG.set(bfx * k, 0, brx * k, bx0, 0, k, 0, by0, bfz * k, 0, brz * k, bz0, 0, 0, 0, 1);
-      const tc = _col.set(c.team.color), gs = T.pitInv ? -T.PS : T.PS, gz = gs * (0.83 * W * arrAt(T.wr, sBox) + 3.2) / k;
+      const tc = _col.set(c.team.color), gs = T.pitInv ? -T.PS : T.PS;
+      const gz = (world?.hasGlb ? gs * 4.2 : gs * (0.83 * W * arrAt(T.wr, sBox) + 3.2)) / k;
       const ci2 = world.carIdx.get(c.id) * 3, c2 = world.c2src.subarray(ci2, ci2 + 3); // segundo color del equipo
       const e = u < 0.5 ? sstep(-0.45, -0.1, u) : 1 - sstep(1.02, 1.35, u), moving = e > 0.001 && e < 0.999, ph = u * 40;
       const put = (mesh, idx, lx, lz, yw, colr = tc) => {

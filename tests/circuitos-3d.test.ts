@@ -13,6 +13,8 @@ import {
 } from "../scripts/circuitos/esquema";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+// @ts-expect-error el proyecto usa three sin @types/three
+import * as THREE from "three";
 import {
   type Objeto3D,
   aplicaLodCircuito,
@@ -22,6 +24,7 @@ import {
   escalaMonoplazaAerea1a1,
   muestreaPitMeta,
 } from "../src/ui/map3d/circuitoGlb";
+import { creaMaterialesCircuitoGlb } from "../src/ui/map3d/materialesGlb";
 
 function srcValido(): CircuitoSrc {
   return {
@@ -181,6 +184,10 @@ test("construyeRealPitDesdeMeta adapta muestra, uOfS cruzando meta y distancia l
     [60, 1, 0, 20],
     [80, 1, 0, 40],
   ];
+  m.pitlane.cajones = [
+    [30, 1, -3, 0],
+    [60, 1, -3, 0],
+  ];
   m.pitlane.entradaS = 960;
   m.pitlane.salidaS = 40;
   const X = new Float32Array([0, 40, 80, 120]);
@@ -203,6 +210,16 @@ test("construyeRealPitDesdeMeta adapta muestra, uOfS cruzando meta y distancia l
   assert.ok(Math.abs(uCero - 0.5) < 1e-5, `esperado uCero=0.5, recibido ${uCero}`);
   assert.equal(rp.dist(40, 3), 3);
   assert.equal(rp.pitNear[1], 1);
+
+  assert.equal(rp.cajonU.length, 2);
+  assert.ok(Math.abs(rp.cajonDist[0] - 30) < 1e-5);
+  assert.ok(Math.abs(rp.cajonDist[1] - 60) < 1e-5);
+  assert.equal(rp.boxSlotDist, 30);
+  assert.equal(rp.boxIniDist, 15);
+  rp.asignaEquipos(["ferrari", "mercedes"]);
+  assert.equal(rp.uDeEquipo("ferrari"), rp.cajonU[0]);
+  assert.equal(rp.uDeEquipo("mercedes"), rp.cajonU[1]);
+  assert.equal(rp.uDeEquipo("desconocido"), null);
 });
 
 test("escalaMonoplazaAerea1a1 mantiene 1:1 de cerca y crece de forma comedida en vista aérea", () => {
@@ -390,4 +407,78 @@ test("monza.json cumple modo estricto: muros sin bucles ni gradas en escapatoria
       );
     }
   }
+});
+
+test("materialesGlb inyecta declaraciones GLSL antes de su uso en los 24 MAT_*", () => {
+  const uDummy = () => ({ value: null });
+  const U = Object.fromEntries(
+    [
+      "uW", "uDetail", "uL", "uFlood", "uTexR", "uTime", "uNL", "uNT", "uLampK",
+      "uDry", "uMow", "uTacDrs", "uTacWet", "uYel", "uSlopeCol", "uKerbN",
+      "uKerbA", "uKerbB", "uKerbC", "uBarA", "uBarB", "uRunAcc", "uRunPat",
+      "uCloudShade", "uLamps", "uTails", "uCloud",
+    ].map((k) => [k, uDummy()]),
+  );
+  const DET_U = { asfalto: uDummy(), hormigon: uDummy(), grava: uDummy(), hierba: uDummy(), fachada: uDummy() };
+  const skyU = { uNight: { value: 0 }, uZen: uDummy(), uHor: uDummy(), uSun: uDummy(), uSunCol: uDummy(), uCloudCol: uDummy() };
+  const FAN_U = { tex: uDummy(), k: { value: 0 } };
+  const T = {
+    n: 4, L: 1000, ds: 250, line: new Float32Array(4), wr: new Float32Array([1, 1, 1, 1]),
+    pitBoxA: 100, pitBoxB: 200, pitInv: false, street: false,
+  };
+  const track = {
+    curv: new Float32Array(4),
+    msOfPoint: [0, 0, 0, 0],
+    ms: [{ i: 0, s0: 0, s1: 1000, drs: true, overtake: 0.5 }],
+    pit: { entry: 900, exit: 100 },
+  };
+  const sess = { cars: [{ team: { id: "ferrari" } }] };
+
+  const glb = creaMaterialesCircuitoGlb({
+    THREE, U, DET_U, skyU, FAN_U, adTex: null, vis: {}, bio: { grass: 0x3b6e38 }, T, track, sess, W_REAL: 6,
+  });
+
+  const mapa = glb.mapa as Record<
+    string,
+    { onBeforeCompile: (sh: { vertexShader: string; fragmentShader: string; uniforms: Record<string, unknown> }) => void }
+  >;
+  const nombres = Object.keys(mapa);
+  assert.equal(nombres.length, 24);
+
+  const stdVert = THREE.ShaderLib.standard.vertexShader;
+  const stdFrag = THREE.ShaderLib.standard.fragmentShader;
+
+  for (const matName of nombres) {
+    const mat = mapa[matName];
+    const sh = { vertexShader: stdVert, fragmentShader: stdFrag, uniforms: {} as Record<string, unknown> };
+    mat.onBeforeCompile(sh);
+
+    const frag = sh.fragmentShader;
+    assert.ok(sh.vertexShader.includes("varying vec2 vGlbUv;"), `${matName}: falta varying vGlbUv`);
+    assert.ok(sh.vertexShader.includes("vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;"), `${matName}: falta vWPos en vertex`);
+
+    const iEmisInit = frag.indexOf("vec3 totalEmissiveRadiance = emissive;");
+    const iColorFrag = frag.indexOf("#include <color_fragment>");
+    const iRoughUse = frag.indexOf("float roughnessFactor = clamp(rough, 0.04, 1.0);");
+    const iMetalUse = frag.indexOf("float metalnessFactor = metal;");
+    const iNormalUse = frag.indexOf("normal = normalize(normal + mat3(viewMatrix) * vec3(dn.x, dnY, dn.y));");
+    const iEmisMap = frag.indexOf("#include <emissivemap_fragment>");
+    const iEmisAdd = frag.indexOf("totalEmissiveRadiance += col *");
+
+    assert.ok(iEmisInit >= 0, `${matName}: falta vec3 totalEmissiveRadiance = emissive;`);
+    assert.ok(iColorFrag > iEmisInit, `${matName}: orden inesperado color_fragment`);
+    assert.ok(iRoughUse > iColorFrag, `${matName}: falta roughnessFactor después de color_fragment`);
+    assert.ok(iMetalUse > iColorFrag, `${matName}: falta metalnessFactor después de color_fragment`);
+    assert.ok(iNormalUse > iColorFrag, `${matName}: falta perturbación de normal después de color_fragment`);
+    assert.ok(iEmisMap > iNormalUse, `${matName}: falta emissivemap_fragment`);
+    assert.ok(iEmisAdd > iEmisMap, `${matName}: totalEmissiveRadiance += debe ir después de emissivemap_fragment`);
+
+    for (const declRe of [/\bvec3 col\s*=/, /\brough\s*=/, /\bmetal\s*=/, /\bvec2 dn\s*=/, /\bdnY\s*=/, /\bglow\s*=/, /\bvec3 refC\s*=/]) {
+      const m = declRe.exec(frag);
+      assert.ok(m, `${matName}: falta declaración ${declRe}`);
+      assert.ok(m.index > iColorFrag && m.index < iEmisAdd, `${matName}: declaración ${declRe} fuera de orden`);
+    }
+  }
+
+  glb.dispose();
 });
