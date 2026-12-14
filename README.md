@@ -485,7 +485,7 @@ Con la ventaja igual al umbral, una de cada dos veces quiere. El umbral es el de
 (`adelantamientos.umbral`); las zonas peores piden más. Quien acaba de perder el puesto tarda unos segundos en poder
 devolverlo. Con un coche pegado detrás se cometen más errores (los pilotos regulares, casi ninguno más).
 
-**El duelo en tres zonas** (`Session.duelo`, ver `PLAN-REALISMO-EN-PISTA.md`, bloques 3 y 4). Querer no basta:
+**El duelo en tres zonas** (`Session.duelo`, ver `docs/PLAN-REALISMO-EN-PISTA.md`, bloques 3 y 4). Querer no basta:
 - **Antes de frenar**, el piloto calcula si llegará a la curva con el morro a la altura de la trasera del otro: cuenta
   el hueco, lo que se acerca, los metros que gana frenando más tarde (más cuanta más ventaja), lo que va a perder el
   otro si se ha pasado de frenada y lo que pierde si tapa el interior. Si no llega, **espera** a la siguiente; por fuera
