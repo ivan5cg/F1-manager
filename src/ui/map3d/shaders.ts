@@ -1,0 +1,520 @@
+// @ts-nocheck
+// Shaders compartidos del mapa 3D: ruido GLSL, materiales de cintas (asfalto, boxes, hierba, grava, pianos, muros, vallas)
+// y pasadas de postproceso (desenfoque de teleobjetivo y gradación de color).
+import * as THREE from "three";
+
+export const GLSL_NOISE = `
+float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
+// color escrito «como se ve» (sRGB) pasado a luz lineal (protegido contra negativos para no generar NaN)
+vec3 SR(vec3 c){ return pow(max(c, vec3(0.0)), vec3(2.2)); }
+`;
+
+export const RIB_VH = `
+attribute vec3 aSide; attribute vec4 aGeo; attribute float aU, aV, aWet, aWetOff, aKerb, aDash, aLine, aWr; attribute vec3 aEdge;
+uniform float uW, uS;
+varying float vU, vV, vWet, vWetOff, vKerb, vDash, vLine, vWY, vWidth; varying vec3 vEdge; varying vec2 vXZ, vSide;
+`;
+
+export const RIB_VB = `
+vec3 transformed = position + aSide * (uW * aGeo.x * aWr + aGeo.y);
+transformed.y += aGeo.z * (aGeo.z > 0.0 ? uS : 1.0);
+vWidth = uW * aWr; vU = aU; vV = aV; vWet = aWet; vWetOff = aWetOff; vKerb = aKerb; vDash = aDash; vLine = aLine; vEdge = aEdge; vXZ = transformed.xz; vWY = transformed.y; vSide = aSide.xz;
+`;
+
+export const RIB_FH = `` + GLSL_NOISE + `
+uniform float uW, uDetail, uL, uFlood, uTexR, uTime, uNL, uNT, uLampK, uDry, uMow, uTacDrs, uTacWet, uSkyNight, uKerbN, uRunPat, uCloudShade; uniform vec3 uBoxes, uYel, uSlopeCol, uSkyZen, uSkyHor, uSkySun, uSkySunCol, uSkyCloud, uKerbA, uKerbB, uKerbC, uBarA, uBarB, uRunAcc; uniform vec4 uLamps[16], uTails[6]; uniform sampler2D uCloud, uAds, uDet, uRock;
+varying float vU, vV, vWet, vWetOff, vKerb, vDash, vLine, vWY, vWidth; varying vec3 vEdge; varying vec2 vXZ, vSide;
+`;
+
+export const RIB_FB = `
+float px = fwidth(vXZ.x) + fwidth(vXZ.y); // metros por píxel
+vec3 col = diffuse; float rough = 0.9, metal = 0.0, glow = 0.0, dnY = 0.0, alpha = opacity; vec2 dn = vec2(0.0); vec3 refC = vec3(0.0);
+vec2 vS = normalize(vSide + vec2(1e-5, 0.0)), vTan = vec2(-vS.y, vS.x);
+float cloudS = texture2D(uCloud, vXZ / (2.0 * uTexR) + 0.5).g;
+#if RMODE == 1 || RMODE == 2
+  float a = abs(vU);
+  const mat2 ASF_R = mat2(0.8, 0.6, -0.6, 0.8);
+  vec4 d1a = texture2D(uDet, vXZ / 2.7), d1b = texture2D(uDet, ASF_R * vXZ / 3.3 + 0.47), d2 = texture2D(uDet, vXZ / 23.0 + 0.31);
+  float dmix = smoothstep(0.25, 0.75, vn(vXZ * 0.13));
+  d1b.gb = vec2(0.5) + (d1b.gb - 0.5) * ASF_R;
+  vec4 d1 = mix(d1a, d1b, dmix);
+  d1.r = 0.5 + (d1.r - 0.5) * (1.0 + 0.5 * dmix * (1.0 - dmix));
+  float detFade = 1.0 - smoothstep(0.03, 0.28, px);
+  float d1r = mix(0.5, d1.r, detFade);
+  float big = vn(vXZ * 0.06);
+  col *= (0.72 + 0.56 * d1r) * (0.86 + 0.28 * d2.r) * (0.88 + 0.24 * big);
+  dn = (d1.gb - 0.5) * (1.15 * detFade) + (d2.gb - 0.5) * (0.35 * (0.35 + 0.65 * detFade));
+  rough = 0.85 + (mix(0.5, d1.a, detFade) - 0.5) * 0.18;
+  #if RMODE == 1
+    float patchCoord = vV / 115.0 + 0.35 * sin(vV * 0.009);
+    float patchT = h21(vec2(floor(patchCoord), 19.3));
+    float patchSeam = (1.0 - smoothstep(0.0, 0.010, abs(fract(patchCoord) - 0.5) * 2.0)) * detFade * uDetail;
+    col *= (0.95 + 0.10 * patchT) * mix(vec3(1.0), vec3(0.96, 0.98, 1.03), step(0.55, patchT) * 0.45);
+    col *= 1.0 - 0.07 * patchSeam;
+    rough += (patchT - 0.5) * 0.05;
+    float dl = (vU - vLine + .045 * (vn(vec2(vV * .047, 2.)) - .5)) / .37;
+    float rub = exp(-dl * dl) * (0.35 + 0.65 * uDetail) * (0.8 + 0.4 * vn(vec2(vV * 0.15, vU * 4.0)));
+    float brkZone = clamp((vKerb - step(0.5, vKerb)) / 0.45, 0.0, 1.0) * uDetail;
+    float t1 = (vU - vLine - 0.115) / 0.068, t2 = (vU - vLine + 0.115) / 0.068;
+    float t3 = (vU - vLine - 0.20) / 0.055, t4 = (vU - vLine + 0.20) / 0.055;
+    float tyreTracks = max(exp(-t1 * t1), exp(-t2 * t2));
+    float lockStreaks = max(exp(-t3 * t3), exp(-t4 * t4)) * smoothstep(0.42, 0.85, vn(vec2(vV * 0.055, vU * 8.0)));
+    float brkTex = 0.50 + 0.50 * vn(vec2(vV * 0.14, vU * 22.0));
+    float brkMark = clamp(brkZone * (tyreTracks * 1.15 + lockStreaks * 0.65) * brkTex, 0.0, 1.0);
+    col *= (1.0 - .235 * rub) * (1.0 - .105 * tyreTracks * rub - .31 * brkMark);
+    rough -= 0.2 * rub + 0.14 * brkMark;
+    dn *= 1.0 - 0.5 * clamp(rub + 0.45 * brkMark, 0.0, 1.0);
+    float offLine = smoothstep(0.32, 0.58, abs(vU - vLine)) * (1.0 - smoothstep(0.84, 0.90, a)) * detFade * uDetail;
+    if (offLine > 0.01) {
+      vec2 mc = floor(vXZ * 7.5), mf = fract(vXZ * 7.5) - 0.5;
+      float mh = h21(mc + 4.2);
+      float marbleSpot = step(0.66, mh) * (1.0 - smoothstep(0.09, 0.23, length(mf - (vec2(h21(mc + 1.3), h21(mc + 8.1)) - 0.5) * 0.45)));
+      float clagBand = smoothstep(0.36, 0.78, vn(vXZ * 1.8 + 2.7)) * 0.35 + marbleSpot * 0.65;
+      float marbles = clamp(offLine * clagBand * (0.58 + 0.42 * brkZone + 0.35 * step(0.5, vKerb)), 0.0, 1.0);
+      col *= 1.0 - 0.36 * marbles;
+      rough = clamp(rough + 0.10 * marbles, 0.04, 1.0);
+      dn += (vec2(h21(mc + 2.1), h21(mc + 5.7)) - 0.5) * 0.45 * marbleSpot * offLine;
+    }
+    col *= 0.9 + 0.1 * smoothstep(0.0, 0.7, a);
+    float lineK = max(tyreTracks, 0.6 * exp(-dl * dl * 0.6));
+    float wet = mix(vWetOff, vWet, lineK) * uDetail;
+    float low = vn(vXZ * 0.19 + 7.0), thr = 0.5 * d2.r + 0.3 * big + 0.2 * low;
+    float damp = smoothstep(0.03 + 0.5 * thr, 0.2 + 0.5 * thr, wet);
+    float film = smoothstep(0.36 + 0.4 * thr, 0.66 + 0.4 * thr, wet);
+    float pud = smoothstep(0.62, 0.9, wet * 1.1 + (0.5 - low) * 0.7 + (0.5 - d2.r) * 0.35 + 0.22 * smoothstep(0.45, 0.8, a)) * film;
+    col *= mix(vec3(1.0), vec3(0.4, 0.44, 0.5), max(damp * 0.85, film));
+    rough = mix(rough, 0.6, damp); rough = mix(rough, 0.17, film); rough = mix(rough, 0.03, pud);
+    dn *= (1.0 - 0.65 * film) * (1.0 - pud);
+    float rainK = texture2D(uCloud, vXZ / (2.0 * uTexR) + 0.5).r * clamp(1.0 - px * 9.0, 0.0, 1.0) * max(pud, film * 0.4);
+    if (rainK > 0.01) {
+      vec2 cell = floor(vXZ * 2.6), f = fract(vXZ * 2.6) - 0.5;
+      float hh = h21(cell), ph = fract(uTime * (0.9 + hh) + hh * 7.0);
+      vec2 o = f - (vec2(h21(cell + 3.1), h21(cell + 8.7)) - 0.5) * 0.4;
+      float dist = length(o), ring = dist - ph * 0.3;
+      dn += normalize(o + 1e-4) * sin(ring * 70.0) * exp(-ring * ring * 500.0) * (1.0 - ph) * rainK * step(0.45, hh) * 0.8;
+    }
+    if (film > 0.02) {
+      vec3 Fw = vec3(vXZ.x, vWY, vXZ.y);
+      vec3 Vw = normalize(cameraPosition - Fw);
+      vec3 Nw = normalize(vec3(dn.x * 0.35, 1.0, dn.y * 0.35));
+      vec3 Rw = reflect(-Vw, Nw);
+      float rUp = clamp(Rw.y, 0.0, 1.0);
+      vec3 skyR = mix(uSkyHor, uSkyZen, pow(rUp, 0.55));
+      float rSun = max(dot(Rw, uSkySun), 0.0);
+      skyR += uSkySunCol * (pow(rSun, 8.0) * 0.16 + pow(rSun, 48.0) * 0.45 + smoothstep(0.997, 0.9995, rSun) * 4.2);
+      skyR = mix(skyR, uSkyCloud * 0.85, clamp(cloudS * 0.72, 0.0, 0.82));
+      skyR += vec3(1.0, 0.55, 0.25) * uSkyNight * exp(-rUp * 8.0) * 0.08;
+      float fres = 0.04 + 0.96 * pow(1.0 - clamp(dot(Nw, Vw), 0.0, 1.0), 4.0);
+      float refK = max(pud * (0.48 + 0.52 * fres), film * fres * 0.36) * uDetail;
+      refC += skyR * refK * 0.78;
+    }
+    if (uNL > 0.5 && film > 0.02) {
+      vec3 F = vec3(vXZ.x, vWY, vXZ.y), d1 = normalize(F - cameraPosition);
+      float sgm = mix(0.03, 0.006, pud), acc = 0.0;
+      for (int i = 0; i < 16; i++) {
+        if (float(i) >= uNL) break;
+        vec4 Lp = uLamps[i];
+        vec3 d2 = normalize(vec3(Lp.x, 2.0 * vWY - Lp.y, Lp.z) - cameraPosition), dd = d1 - d2, hx = normalize(cross(d2, vec3(0.0, 1.0, 0.0)));
+        float h = dot(dd, hx), v = length(dd - hx * h);
+        acc += Lp.w * exp(-(h * h) / (sgm * sgm * 0.25) - (v * v) / (sgm * sgm * 14.0));
+      }
+      refC += vec3(1.0, 0.88, 0.68) * acc * max(film * 0.5, pud) * uLampK * 2.5;
+    }
+    if (uNT > 0.5 && film > 0.02) {
+      vec3 F = vec3(vXZ.x, vWY, vXZ.y), d1 = normalize(F - cameraPosition);
+      float sgm = mix(0.026, 0.009, pud), accT = 0.0;
+      for (int i = 0; i < 6; i++) {
+        if (float(i) >= uNT) break;
+        vec4 Tp = uTails[i];
+        vec3 d2 = normalize(vec3(Tp.x, 2.0 * vWY - Tp.y, Tp.z) - cameraPosition), dd = d1 - d2, hx = normalize(cross(d2, vec3(0.0, 1.0, 0.0)));
+        float h = dot(dd, hx), v = length(dd - hx * h);
+        accT += Tp.w * exp(-(h * h) / (sgm * sgm * 0.35) - (v * v) / (sgm * sgm * 10.0));
+      }
+      refC += vec3(1.4, 0.10, 0.05) * accT * max(film * 0.65, pud) * 0.65;
+    }
+    col = mix(col, SR(vec3(0.27, 0.59, 0.94)), vWet * (1.0 - uDetail) * 0.85);
+    if (uTacWet > 0.5) {
+      float wLoc = mix(vWetOff, vWet, lineK);
+      float dryDiff = clamp((vWetOff - vWet) * 2.4, 0.0, 1.0) * lineK;
+      vec3 wetTint = mix(SR(vec3(0.16, 0.56, 0.98)), SR(vec3(0.05, 0.28, 0.86)), smoothstep(0.25, 0.85, wLoc));
+      col = mix(col, wetTint, clamp(wLoc * 0.78, 0.0, 0.78));
+      col = mix(col, SR(vec3(0.95, 0.86, 0.42)), dryDiff * 0.42);
+      glow = max(glow, wLoc * 0.18 + dryDiff * 0.16);
+    }
+    float jitt = (vn(vec2(vV * 0.45, vU * 2.0)) - 0.5) * 0.004 * uDetail;
+    float lineIn = mix(0.84, 1. - .27/vWidth, uDetail), lineOut = mix(1.02, 1. - .055/vWidth, uDetail);
+    float whiteLine = smoothstep(lineIn - 0.010, lineIn, a + jitt) * (1.0 - smoothstep(lineOut, lineOut + 0.012, a + jitt) * uDetail);
+    float isDash = step(0.5, vDash) * (1.0 - step(1.5, vDash));
+    float isDrs = step(0.5, vDash);
+    float dash = isDash > 0.5 ? step(0.45, fract(vV / (uW * 4.0))) : 1.0;
+    float outerDust = smoothstep(0.972, 0.999, a) * uDetail;
+    float vergeNoise = 0.65 + 0.7 * vn(vec2(vV * 0.85, a * 26.0));
+    col = mix(col, mix(col * 0.80, uSlopeCol * 0.70, 0.30), clamp(outerDust * vergeNoise, 0.0, 1.0));
+    float lineWear = (0.07 + 0.22 * rub) * smoothstep(0.36, 0.88, vn(vec2(vV * 0.55, a * 18.0))) * detFade * uDetail;
+    float wm = whiteLine * mix(dash, 1., uDetail) * (1.0 - lineWear * 0.24);
+    col = mix(col, mix(SR(vEdge), vec3(.84), uDetail) * (0.85 + 0.15 * d1.r) * (1.0 - 0.16 * lineWear), wm);
+    float em = wm;
+    float sl = step(vV, uW * 0.45) * step(a, 0.8);
+    float chk = mod(floor(vU * 4.0) + floor(vV / (uW * 0.225)), 2.0);
+    col = mix(col, mix(SR(vec3(0.95)), mix(SR(vec3(0.95)), SR(vec3(0.06)), chk), uDetail), sl);
+    float g = (uL - vV - 9.0) / 8.0;
+    float sideSel = mod(floor(g), 2.0) < .5 ? 1.0 : -1.0;
+    float gz = abs(vU * sideSel - .43) * vWidth;
+    float gx = fract(g) * 8.;
+    float aaGrid = clamp(px * .42,.01,.15);
+    float gridEnd = (1.-smoothstep(.12,.12+aaGrid,gx))*step(gz,1.36);
+    float gridLeg = (1.-smoothstep(.045,.045+aaGrid,abs(gz-1.31))) * step(gx,1.65);
+    float slot = step(0.,g) * (1.-step(22.,g)) * max(gridEnd,gridLeg) * uDetail;
+    col = mix(col, SR(vec3(.93)), slot);
+    float gridStop = step(0.,g) * (1.-step(22.,g)) * (1.-smoothstep(.04,.04+aaGrid,abs(gx-1.28))) * step(gz,.68);
+    col = mix(col, SR(vec3(1.,.76,.13)), gridStop * uDetail);
+    float paint = max(em, max(sl, slot));
+    rough = mix(rough, min(rough, mix(0.55, 0.12, film)), paint); dn *= 1.0 - 0.7 * paint;
+    float yd = abs(mod(vV - uYel.x + uL * 0.5, uL) - uL * 0.5), yz = uYel.z * (1.0 - smoothstep(uYel.y, uYel.y + 30.0, yd));
+    float yk = yz * max(smoothstep(0.84, 0.90, a) * 0.85, (1.0 - uDetail) * 0.35) * (0.75 + 0.25 * sin(uTime * 6.0));
+    col = mix(col, SR(vec3(1.0, 0.8, 0.1)), yk); glow = max(glow, yk * 0.5);
+    if (uTacDrs > 0.5) {
+      if (isDrs > 0.5) {
+        float edgeD = smoothstep(0.68, 0.88, a);
+        float chev = smoothstep(0.35, 0.65, sin((vV - abs(vU) * uW * 0.9) * 0.42 - uTime * 3.5)) * (1.0 - smoothstep(0.55, 0.78, a));
+        float dm = max(edgeD * 0.68, chev * 0.22);
+        col = mix(col, SR(vec3(0.16, 0.92, 0.42)), dm);
+        glow = max(glow, dm * 0.45);
+      }
+      float isOt = step(0.96, vEdge.r) * (1.0 - step(0.3, vEdge.b));
+      if (isOt > 0.5) {
+        float om = smoothstep(0.66, 0.88, a) * 0.55;
+        col = mix(col, SR(vec3(1.0, 0.58, 0.14)), om);
+        glow = max(glow, om * 0.35);
+      }
+    }
+  #else
+    float pEdge = smoothstep(0.88, 0.92, a) * (1.0 - smoothstep(0.96, 0.99, a) * uDetail);
+    col = mix(col, SR(vec3(0.88)), pEdge * (0.3 + 0.55 * uDetail));
+  #endif
+#elif RMODE == 3
+  const mat2 GR_R = mat2(0.8, 0.6, -0.6, 0.8);
+  vec4 d1a = texture2D(uDet, vXZ / 3.5), d1b = texture2D(uDet, GR_R * vXZ / 4.7 + 0.37);
+  vec4 d2a = texture2D(uDet, vXZ / 39.0 + 0.31), d2b = texture2D(uDet, GR_R * vXZ / 53.0 + 0.63);
+  float gMix = smoothstep(0.25, 0.75, vn(vXZ * 0.09));
+  vec4 d1 = mix(d1a, d1b, gMix), d2 = mix(d2a, d2b, gMix);
+  float outerFade = 1.0 - smoothstep(0.25, 0.85, abs(vU));
+  col *= 1.0 + (step(0.5, fract(vV / 16.0)) - 0.5) * 0.13 * uMow * outerFade * clamp(1.0 - px * 0.13, 0.0, 1.0);
+  col *= (0.58 + 0.84 * d1.r) * (0.74 + 0.52 * d2.r) * (0.84 + 0.32 * vn(vXZ * 0.13)) * (0.88 + 0.24 * vn(vXZ * 0.014));
+  col = mix(col, col * vec3(1.42, 1.12, 0.58), smoothstep(0.5, 0.88, vn(vXZ * 0.031 + 4.0)) * uDry);
+  dn = (d1.gb - 0.5) * 1.8 + (d2.gb - 0.5) * 0.7; rough = 0.93;
+  float slope = smoothstep(0.42, 0.88, abs(vU) + (vn(vec2(vV * 0.14, vWY * 0.3)) - 0.5) * 0.08);
+  if (slope > 0.01) {
+    vec4 rk = texture2D(uRock, vec2(vV, vWY) / 3.8);
+    float strata = 0.82 + 0.36 * vn(vec2(vV * 0.05, vWY * 0.45));
+    vec3 rcol = uSlopeCol * (0.62 + 0.76 * rk.r) * strata;
+    col = mix(col, rcol, slope * 0.48);
+    dn = mix(dn, vTan * (rk.g - 0.5) * 1.6, slope * 0.55);
+    dnY = (rk.b - 0.5) * 1.0 * slope;
+    rough = mix(rough, 0.96, slope);
+  }
+#elif RMODE == 4
+  const mat2 GV_R = mat2(0.8, 0.6, -0.6, 0.8);
+  vec4 d1a = texture2D(uDet, vXZ / 1.9), d1b = texture2D(uDet, GV_R * vXZ / 2.7 + 0.41);
+  vec4 d2a = texture2D(uDet, vXZ / 13.0 + 0.31), d2b = texture2D(uDet, GV_R * vXZ / 19.0 + 0.73);
+  float gvMix = smoothstep(0.25, 0.75, vn(vXZ * 0.14));
+  vec4 d1 = mix(d1a, d1b, gvMix), d2 = mix(d2a, d2b, gvMix);
+  float gvMacro = 0.84 + 0.32 * vn(vXZ * 0.085 + 2.3) * (0.75 + 0.5 * vn(vXZ * 0.42));
+  col *= (0.56 + 0.88 * d1.r) * (0.72 + 0.56 * d2.r) * (0.88 + 0.24 * vn(vXZ * 0.6)) * gvMacro;
+  float trampa = step(.5, vDash);
+  float rastrillo = abs(vU) + .08 * vn(vXZ * .65);
+  float huella = fwidth(rastrillo);
+  float fino = trampa * (1. - smoothstep(.035,.12,huella));
+  float ancho = trampa * (1. - smoothstep(.24,.74,huella));
+  float surco = sin(rastrillo * 24.) * fino;
+  float banda = sin(rastrillo * 3.8) * ancho;
+  col *= 1. + .085 * surco + .05 * banda;
+  dn = (d1.gb - .5) * 1.75 + (d2.gb - .5) * .75 + vS * (.22 * surco + .09 * banda);
+  rough = .96;
+  float slope = (1. - trampa) * smoothstep(.008,.095,abs(vU));
+  if (slope > 0.01) {
+    vec4 rk = texture2D(uRock, vec2(vV, vWY) / 3.8);
+    vec3 rcol = uSlopeCol * (0.66 + 0.68 * rk.r) * (0.85 + 0.3 * vn(vec2(vV * 0.06, vWY * 0.4)));
+    col = mix(col, rcol, slope);
+    dn = mix(dn, vTan * (rk.g - 0.5) * 1.8, slope);
+    dnY = (rk.b - 0.5) * 1.2 * slope;
+  }
+#elif RMODE == 5
+  float isTop = step(1.0, vU) * (1.0 - step(2.0, vU));
+  float isBack = step(2.0, vU);
+  float uFace = vU < 1.0 ? vU : (vU < 2.0 ? fract(vU) : 3.0 - vU);
+  float baseAO = isTop > 0.5 ? 0.94 : (0.64 + 0.36 * smoothstep(0.0, 0.28, uFace));
+  vec3 barA = vLine > 0.5 ? vEdge : uBarA;
+  vec3 barB = vLine > 0.5 ? SR(vec3(0.88, 0.89, 0.90)) : uBarB;
+  if (vKerb > 2.5) {
+    float mc = fract(vV / 4.0);
+    float mj = 1.0 - smoothstep(0.006, 0.018, min(mc, 1.0 - mc) * 4.0 / max(1.0, px * 25.0));
+    float tone = 0.90 + 0.16 * h21(vec2(floor(vV / 4.0), 7.1));
+    float grime = isTop > 0.5 ? 0.0 : (1.0 - smoothstep(0.0, 0.35, uFace)) * (0.35 + 0.45 * vn(vec2(vV * 0.7, 2.0)));
+    float topStripe = isTop > 0.5 ? 0.96 : (smoothstep(0.90, 0.96, uFace) * 0.08);
+    col = SR(vec3(0.68, 0.70, 0.73)) * tone * (1.0 - 0.42 * mj) * (1.0 - 0.32 * grime) * (1.0 + topStripe * 0.06) * baseAO;
+    col *= (0.88 + 0.24 * vn(vec2(vV * 1.4, uFace * 4.0)));
+    dn = vTan * (step(mc, 0.5) - 0.5) * mj * 0.8;
+    rough = 0.86;
+  } else if (vKerb > 1.5) {
+    vec3 blkCol = mix(barA, barB, step(0.5, fract(vV / 2.4)));
+    float modF = fract(vV / 1.2);
+    float joint = 1.0 - smoothstep(0.015, 0.045, min(modF, 1.0 - modF));
+    float rib = isTop > 0.5 ? 0.92 : (0.84 + 0.16 * sin(uFace * 9.42));
+    float capHole = isTop > 0.5 ? (1.0 - 0.35 * (1.0 - smoothstep(0.08, 0.22, abs(uFace - 0.5))) * (1.0 - smoothstep(0.08, 0.22, abs(modF - 0.5)))) : 1.0;
+    col = blkCol * (1.0 - 0.34 * joint) * rib * capHole * baseAO;
+    dn = vTan * (step(modF, 0.5) - 0.5) * joint * 0.7;
+    rough = 0.58;
+  } else if (vKerb > 0.5) {
+    vec3 bCol = mix(barA, barB, step(0.5, fract(vV / 2.4)));
+    float rowF = fract(uFace * 3.0), colF = fract(vV / 0.65);
+    float belt = isTop < 0.5 && isBack < 0.5 ? smoothstep(0.18, 0.25, uFace) * (1.0 - smoothstep(0.76, 0.83, uFace)) : 0.0;
+    vec3 tireCol = mix(SR(vec3(0.11, 0.12, 0.13)), bCol * 0.92, belt * 0.90 + isTop * 0.65);
+    col = tireCol * (0.72 + 0.28 * sin(rowF * 3.14159)) * (0.84 + 0.16 * sin(colF * 3.14159)) * baseAO;
+    dnY = isTop > 0.5 ? 0.0 : (0.5 - rowF) * 1.1; dn = vTan * (0.5 - colF) * 0.75;
+    rough = 0.76;
+  } else {
+    if (isTop > 0.5) {
+      col = SR(vec3(0.62, 0.65, 0.69)) * (0.86 + 0.18 * vn(vec2(vV * 0.8, uFace * 4.0)));
+      rough = 0.42; metal = 0.74;
+    } else {
+      float r1 = smoothstep(0.14, 0.17, uFace) * (1.0 - smoothstep(0.45, 0.48, uFace));
+      float r2 = smoothstep(0.58, 0.61, uFace) * (1.0 - smoothstep(0.89, 0.92, uFace));
+      float rail = clamp(r1 + r2, 0.0, 1.0);
+      float wWave = sin(((uFace - 0.16) / 0.30) * 6.28318) * r1 + sin(((uFace - 0.60) / 0.30) * 6.28318) * r2;
+      col = mix(SR(vec3(0.20, 0.21, 0.24)), SR(vec3(0.70, 0.72, 0.76)) * (0.86 + 0.24 * vn(vec2(vV * 0.7, uFace * 6.0)) + 0.08 * wWave), rail);
+      col *= (1.0 - 0.38 * step(fract(vV / 3.8), 0.035)) * baseAO;
+      dnY = cos(((uFace - 0.16) / 0.30) * 6.28318) * 0.65 * r1 + cos(((uFace - 0.60) / 0.30) * 6.28318) * 0.65 * r2;
+      rough = mix(0.82, 0.38, rail); metal = 0.78 * rail;
+    }
+  }
+#elif RMODE == 6
+  float pf = fract(vV / 4.2);
+  float postW = max(0.036, px * 0.48);
+  float post = 1.0 - smoothstep(postW * 0.45, postW, min(pf, 1.0 - pf) * 4.2);
+  float topBar = max(smoothstep(.978, .992, vU), 1. - smoothstep(.003,.009,abs(vU - .84)));
+  float cable = max(topBar, max(1.0 - smoothstep(0.009, 0.022, abs(vU - 0.62)), 1.0 - smoothstep(0.009, 0.022, abs(vU - 0.30)))) * 0.88;
+  float wireFade = 1.0 - smoothstep(0.04, 0.44, px);
+  float gx = abs(fract(vV * 5.0) - 0.5) * 2.0, gy = abs(fract(vU * 14.0) - 0.5) * 2.0;
+  float wire = max(1.0 - smoothstep(0.0, 0.16 + px * 0.65, 1.0 - gx), 1.0 - smoothstep(0.0, 0.16 + px * 0.65, 1.0 - gy));
+  float meshA = mix(0.095, 0.32 * wire + 0.065, wireFade) * (1.0 - smoothstep(0.65, 1.75, px));
+  alpha = clamp(max(post, max(cable, meshA)), 0.0, 1.0);
+  if (alpha < 0.02) discard;
+  col = mix(SR(vec3(0.46, 0.50, 0.55)), SR(vec3(0.32, 0.36, 0.41)), max(post, topBar));
+  dn = vTan * ((pf < 0.5 ? pf : pf - 1.0) * 4.2 / max(postW, 0.01)) * 0.7 * post;
+  rough = mix(0.48, 0.36, post); metal = 0.68;
+#elif RMODE == 7
+  float f = fract(vV / 7.0);
+  bool faceIn = vDash > 0.5 ? gl_FrontFacing : !gl_FrontFacing;
+  if (!faceIn) {
+    float strut = 1.0 - smoothstep(0.03, 0.07, abs(fract(vV / 1.75) - 0.5));
+    col = mix(SR(vec3(0.18, 0.20, 0.23)), SR(vec3(0.32, 0.35, 0.39)), strut * 0.7);
+    rough = 0.65; metal = 0.45;
+  } else {
+    float blk = floor(vV / 21.0);
+    float idx = floor(h21(vec2(blk, 3.7 + vDash * 5.0)) * 16.0);
+    float colI = mod(idx, 8.0), rowI = floor(idx / 8.0);
+    float fSafe = clamp(vDash > 0.5 ? 1.0 - f : f, 0.014, 0.986);
+    float vSafe = clamp(vU, 0.035, 0.965);
+    col = texture2D(uAds, vec2((colI + fSafe) / 8.0, (1.0 - rowI + vSafe) / 2.0)).rgb;
+    col *= 1.0 - 0.52 * step(f, 0.015);
+    rough = 0.44; glow = 0.10;
+  }
+#elif RMODE == 8
+  vec4 d1 = texture2D(uDet, vXZ / 3.0), d2 = texture2D(uDet, vXZ / 17.0 + 0.4);
+  float sc = floor(vV / 5.0), sfx = fract(vV / 5.0);
+  col *= (0.72 + 0.56 * d1.r) * (0.85 + 0.3 * d2.r) * (0.9 + 0.18 * h21(vec2(sc, 1.0)));
+  float jw = max(0.006, px * 0.15), jk = 1.0 - smoothstep(0.15, 0.6, px);
+  float jx = 1.0 - smoothstep(jw, jw * 2.5, min(sfx, 1.0 - sfx) * 5.0);
+  float joint = jx * jk;
+  float oil = smoothstep(0.62, 0.8, vn(vXZ * 0.45 + 11.0)) * (0.5 + 0.5 * vn(vXZ * 2.1));
+  col *= (1.0 - 0.55 * joint) * (1.0 - 0.4 * oil);
+  dn = (d1.gb - 0.5) * 1.2 + vTan * (step(sfx, 0.5) - 0.5) * jx * 0.8 * jk;
+  rough = clamp(0.82 + (d1.a - 0.5) * 0.2 - 0.3 * oil, 0.3, 1.0);
+  float wetP = texture2D(uCloud, vXZ / (2.0 * uTexR) + 0.5).r;
+  float damp = clamp(wetP * 1.5, 0.0, 1.0);
+  col *= 1.0 - 0.35 * damp; rough = mix(rough, 0.2, damp * (0.5 + 0.5 * joint)); dn *= 1.0 - 0.6 * damp;
+  if (vDash > .5) {
+    float z = (1.10 * vU - .27) * vWidth;
+    float tramo = mod(vV - uBoxes.x, uL);
+    float x = mod(tramo, uBoxes.z) - .5 * uBoxes.z;
+    float aa = clamp(.5 * px, .012, .15);
+    float guia = 1. - smoothstep(.055, .055 + aa, abs(vU * 1.1 * vWidth - .18));
+    float zona = step(tramo, uBoxes.y);
+    float lado = abs(abs(z) - 1.18);
+    float frente = abs(abs(x) - 3.1);
+    float cajon = max((1.-smoothstep(.04,.04+aa,lado)) * step(abs(x),3.12),
+                      (1.-smoothstep(.05,.05+aa,frente)) * step(abs(z),1.2));
+    float rueda = min(abs(x-1.8),abs(x+1.7));
+    float tope = (1.-smoothstep(.055,.055+aa,rueda)) * step(abs(z),1.47);
+    float marcas = max(guia, zona * cajon) * uDetail;
+    float rodadas = exp(-pow(abs(abs(z)-.83)*3.2,2.)) * (1.-smoothstep(2.,5.,abs(x)));
+    col *= 1. - zona * (.36 + .23*d1.r) * rodadas;
+    col = mix(col,SR(vec3(.94)),marcas);
+    col = mix(col,SR(vec3(1.,.76,.08)),tope * zona * uDetail);
+    rough = mix(rough,mix(.55,.14,damp),max(marcas,tope*zona));
+  }
+#elif RMODE == 9
+  const mat2 ASF_R = mat2(0.8, 0.6, -0.6, 0.8);
+  vec4 d1a = texture2D(uDet, vXZ / 2.7), d1b = texture2D(uDet, ASF_R * vXZ / 3.3 + 0.47), d2 = texture2D(uDet, vXZ / 23.0 + 0.31);
+  float dmix = smoothstep(0.25, 0.75, vn(vXZ * 0.13));
+  vec4 d1 = mix(d1a, d1b, dmix);
+  float wear = (0.86 + 0.28 * d1.r) * (0.92 + 0.16 * d2.r) * (0.94 + 0.12 * vn(vXZ * 0.07));
+  float distM = max(0.0, vU);
+  float aa = clamp(1.0 - smoothstep(0.55, 2.2, px), 0.0, 1.0);
+  vec3 pcol = col;
+  if (uRunPat > 0.5 && uRunPat < 1.5) {
+    float ph = fract(distM / 4.4);
+    float band = smoothstep(0.46, 0.54, ph);
+    float sep = (1.0 - smoothstep(0.025, 0.08, abs(ph - 0.5))) * aa;
+    pcol = mix(col, uRunAcc, mix(0.42, band, aa));
+    pcol = mix(pcol, SR(vec3(0.90, 0.91, 0.92)), sep * 0.42 * smoothstep(0.8, 1.8, distM));
+  } else if (uRunPat >= 1.5) {
+    float ph = fract(vV * 0.11 + distM * 0.20);
+    float band = smoothstep(0.46, 0.54, ph);
+    float sep = (1.0 - smoothstep(0.02, 0.075, min(ph, 1.0 - ph))) * aa;
+    pcol = mix(col, uRunAcc, mix(0.42, band, aa));
+    pcol = mix(pcol, SR(vec3(0.91, 0.91, 0.92)), sep * 0.48 * smoothstep(0.6, 1.6, distM));
+  } else {
+    float verge = 1.0 - smoothstep(1.2, 2.4, distM);
+    pcol = mix(col, uRunAcc, verge * 0.65);
+  }
+  float detFadeR = 1.0 - smoothstep(0.03, 0.28, px);
+  float edgeWear = (1.0 - smoothstep(0.0, 2.3, distM)) * (0.45 + 0.55 * vn(vec2(vV * 0.45, distM * 2.4))) * detFadeR;
+  pcol = mix(pcol, pcol * 0.74, edgeWear * 0.55);
+  col = pcol * wear;
+  dn = (d1.gb - 0.5) * (0.85 * detFadeR) + (d2.gb - 0.5) * (0.22 * (0.35 + 0.65 * detFadeR));
+  rough = clamp(0.82 + (mix(0.5, d1.a, detFadeR) - 0.5) * 0.14, 0.42, 0.96);
+  float wetR = texture2D(uCloud, vXZ / (2.0 * uTexR) + 0.5).r;
+  float dampR = clamp(wetR * 1.4, 0.0, 1.0);
+  col *= 1.0 - 0.32 * dampR; rough = mix(rough, 0.18, dampR); dn *= 1.0 - 0.55 * dampR;
+#elif RMODE == 10
+  float wetK = clamp(texture2D(uCloud, vXZ / (2.0 * uTexR) + 0.5).r * 1.4, 0.0, 1.0);
+  if (vU <= 1.0005) {
+    float detFadeK = 1.0 - smoothstep(0.03, 0.28, px);
+    vec4 d1 = texture2D(uDet, vXZ / 2.2);
+    float kBlk = vDash > 0.1 ? vDash : 2.1;
+    float kHalf = fract(vV / kBlk);
+    float kIdx = mod(floor(vV / kBlk), uKerbN);
+    vec3 kA = vLine > 0.5 ? vEdge : uKerbA;
+    vec3 kBase = kIdx < 0.5 ? kA : (kIdx < 1.5 ? uKerbB : uKerbC);
+    float kJoint = mix(1., smoothstep(.0, .025, min(kHalf,1.-kHalf)), detFadeK);
+    float kFade = smoothstep(.4, 1.5, fwidth(vV)/kBlk);
+    vec3 kAvg = (kA + uKerbB + (uKerbN > 2.5 ? uKerbC : vec3(0.))) / uKerbN;
+    kBase = mix(kBase, kAvg, kFade);
+    float sawMask = smoothstep(0.4, 0.8, vKerb);
+    float kRib = sin(fract(vV / 0.42) * 6.28318) * (1.0 - smoothstep(0.06, 0.24, px)) * sawMask;
+    float kScuff = (1.0 - smoothstep(0.0, 0.48, vU)) * (0.35 + 0.65 * vn(vec2(vV * 0.35, vU * 12.0)));
+    col = kBase * (0.80 + 0.36 * mix(0.5, d1.r, detFadeK)) * (0.78 + 0.22 * kJoint) * (1.0 - 0.28 * kScuff) * (1.0 - 0.09 * max(0.0, -kRib) * sawMask);
+    float kerbSeam = smoothstep(0.86, 0.99, vU) * detFadeK;
+    col = mix(col, mix(col * 0.56, uSlopeCol * 0.55, 0.42), kerbSeam * (0.45 + 0.55 * vn(vec2(vV * 1.1, vU * 18.0))));
+    dn = (d1.gb - 0.5) * (0.45 * detFadeK) + vTan * kRib * (0.65 + 0.25 * step(1.5, vKerb));
+    rough = mix(0.54, 0.16, wetK);
+    col *= 1.0 - 0.22 * wetK;
+  } else {
+    float au = clamp(vU - 1.0, 0.0, 1.0);
+    float detFadeA = 1.0 - smoothstep(0.04, 0.32, px);
+    vec4 d1 = texture2D(uDet, vXZ / 1.8);
+    float turfTone = 0.88 + 0.24 * h21(vec2(floor(vV / 4.0), 11.7)) * (0.86 + 0.28 * vn(vXZ * 0.45));
+    float turfGrid = 1.0 - 0.14 * step(0.82, max(abs(fract(vV * 3.5) - 0.5), abs(fract(au * 4.5) - 0.5)) * 2.0) * detFadeA;
+    vec3 turfCol = SR(vec3(0.08, 0.38, 0.16)) * turfTone * turfGrid * (0.82 + 0.36 * mix(0.5, d1.r, detFadeA));
+    float innerGrime = (1.0 - smoothstep(0.0, 0.16, au)) * (0.4 + 0.6 * vn(vec2(vV * 0.8, au * 10.0)));
+    float outerFade = smoothstep(0.84, 1.0, au);
+    col = mix(turfCol, turfCol * 0.62, innerGrime * 0.55);
+    col = mix(col, mix(turfCol, uSlopeCol * 0.72, 0.35), outerFade * 0.65);
+    dn = (d1.gb - 0.5) * (0.8 * detFadeA);
+    rough = mix(0.86, 0.38, wetK);
+    col *= 1.0 - 0.26 * wetK;
+  }
+#else
+  vec4 d1 = texture2D(uDet, vec2(vV, vWY) / 3.2);
+  col *= (0.72 + 0.56 * d1.r) * (0.68 + 0.32 * smoothstep(0.0, 0.35, vU));
+  dn = vTan * (d1.g - 0.5) * 1.4; dnY = (d1.b - 0.5) * 1.4;
+  rough = 0.84 + (d1.a - 0.5) * 0.2;
+  float pc = fract(vV / 6.0), pj = 1.0 - smoothstep(0.004, 0.012, min(pc, 1.0 - pc) * 6.0 / max(1.0, px * 30.0));
+  col *= (0.9 + 0.16 * h21(vec2(floor(vV / 6.0), 3.0))) * (1.0 - 0.45 * pj) * (1.0 - 0.3 * (1.0 - smoothstep(0.0, 0.3, vU)) * vn(vec2(vV * 0.8, 1.0)));
+  dn += vTan * (step(pc, 0.5) - 0.5) * pj * 0.9;
+#endif
+col *= 1.0 - uCloudShade * cloudS;
+vec4 diffuseColor = vec4(col, alpha);
+`;
+
+export function createRibbonMatFactory({ U, DET_U, skyU }) {
+  const RIB_DET = [DET_U.hormigon, DET_U.asfalto, DET_U.asfalto, DET_U.hierba, DET_U.grava, null, null, null, DET_U.hormigon, DET_U.asfalto, DET_U.asfalto];
+  return function ribbonMat(color, mode, po, extraU = null) {
+    const smoothRoad = mode === 1 || mode === 2;
+    const m = new THREE.MeshStandardMaterial({ color, roughness: 0.9, metalness: 0, flatShading: !smoothRoad, side: THREE.DoubleSide, transparent: mode === 6, depthWrite: mode !== 6, polygonOffset: true, polygonOffsetFactor: po * 0.045, polygonOffsetUnits: po * 2 });
+    m.defines = { ...m.defines, RMODE: mode };
+    const uDet = RIB_DET[mode] || { value: null };
+    m.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, U, { uDet, uRock: DET_U.grava, uSkyZen: skyU.uZen, uSkyHor: skyU.uHor, uSkySun: skyU.uSun, uSkySunCol: skyU.uSunCol, uSkyCloud: skyU.uCloudCol, uSkyNight: skyU.uNight }, extraU || {});
+      sh.vertexShader = sh.vertexShader
+        .replace("#include <common>", "#include <common>\n" + RIB_VH)
+        .replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\n#if RMODE == 1 || RMODE == 2\nobjectNormal = normalize(objectNormal - aSide * (aGeo.w / uS));\n#endif")
+        .replace("#include <begin_vertex>", RIB_VB);
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\n" + RIB_FH)
+        .replace("vec4 diffuseColor = vec4( diffuse, opacity );", RIB_FB)
+        .replace("#include <roughnessmap_fragment>", "float roughnessFactor = clamp(rough, 0.04, 1.0);")
+        .replace("#include <metalnessmap_fragment>", "float metalnessFactor = metal;")
+        .replace("#include <normal_fragment_maps>", "normal = normalize(normal + mat3(viewMatrix) * vec3(dn.x, dnY, dn.y));")
+        .replace("vec3 totalEmissiveRadiance = emissive;", "vec3 totalEmissiveRadiance = emissive + col * (uFlood * (RMODE == 1 || RMODE == 2 || RMODE == 8 ? 0.55 : RMODE == 9 ? 0.42 : RMODE == 10 ? 0.32 : 0.2) + glow) + refC;");
+    };
+    m.customProgramCacheKey = () => "cinta" + mode;
+    return m;
+  };
+}
+
+export const DOF_SHADER = {
+  uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, uNear: { value: 1 }, uFar: { value: 1000 }, uFocus: { value: 50 }, uRange: { value: 5 }, uMax: { value: 0 }, uPx: { value: new THREE.Vector2() } },
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `uniform sampler2D tDiffuse, tDepth; uniform float uNear, uFar, uFocus, uRange, uMax; uniform vec2 uPx; varying vec2 vUv;
+    float coc(vec2 uv){ float d = texture2D(tDepth, uv).x, z = uNear * uFar / (uFar - d * (uFar - uNear));
+      return uMax * clamp(max(0.0, abs(z - uFocus) - uRange) / z * (z < uFocus ? 0.7 : 1.5), 0.0, 1.0); }
+    void main(){
+      vec3 c0 = texture2D(tDiffuse, vUv).rgb; float r0 = coc(vUv);
+      if (r0 < 0.6) { gl_FragColor = vec4(c0, 1.0); return; }
+      vec3 acc = c0; float w = 1.0;
+      for (int i = 1; i <= 16; i++) {
+        float fr = sqrt(float(i) / 16.0), an = float(i) * 2.39996;
+        vec2 uv = vUv + vec2(cos(an), sin(an)) * fr * r0 * uPx;
+        float k = clamp(coc(uv) - fr * r0 + 1.5, 0.0, 1.0);
+        acc += texture2D(tDiffuse, uv).rgb * k; w += k;
+      }
+      gl_FragColor = vec4(acc / w, 1.0);
+    }`,
+};
+
+export const GRADE_SHADER = {
+  uniforms: { tDiffuse: { value: null }, uWarm: { value: 0 }, uOvercast: { value: 0 }, uNight: { value: 0 }, uVig: { value: 0 }, uSpeedBlur: { value: 0 } },
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uWarm, uOvercast, uNight, uVig, uSpeedBlur; varying vec2 vUv;
+    void main(){
+      vec2 p = vUv * 2.0 - 1.0;
+      vec4 tex = texture2D(tDiffuse, vUv);
+      vec3 c = clamp(tex.rgb, 0.0, 1.0);
+      float edgeW = smoothstep(0.32, 1.02, abs(p.x)) * (0.45 + 0.55 * smoothstep(0.28, 1.0, length(p))) * (1.0 - 0.58 * smoothstep(-0.28, -0.92, p.y));
+      float sb = uSpeedBlur * edgeW;
+      if (sb > 0.005) {
+        vec2 dir = normalize(p + vec2(1e-4, 0.0)) * (0.015 * sb);
+        vec3 b = c * 0.36;
+        b += clamp(texture2D(tDiffuse, clamp(vUv + dir * 0.35, 0.001, 0.999)).rgb, 0.0, 1.0) * 0.24;
+        b += clamp(texture2D(tDiffuse, clamp(vUv + dir * 0.72, 0.001, 0.999)).rgb, 0.0, 1.0) * 0.18;
+        b += clamp(texture2D(tDiffuse, clamp(vUv + dir * 1.10, 0.001, 0.999)).rgb, 0.0, 1.0) * 0.13;
+        b += clamp(texture2D(tDiffuse, clamp(vUv + dir * 1.48, 0.001, 0.999)).rgb, 0.0, 1.0) * 0.09;
+        c = b;
+      }
+      float ct = 0.13 + 0.08 * uNight;
+      c = mix(c, c * c * (3.0 - 2.0 * c), ct);
+      vec3 tint = vec3(1.0);
+      tint = mix(tint, vec3(1.035, 1.005, 0.945), uWarm * 0.85);
+      tint = mix(tint, vec3(0.955, 0.985, 1.035), uOvercast * 0.75);
+      c *= tint;
+      float luma = dot(c, vec3(0.299, 0.587, 0.114));
+      float sat = 1.0 + 0.05 * (1.0 - uOvercast) - 0.09 * uOvercast;
+      c = mix(vec3(luma), c, sat);
+      float vig = 1.0 - uVig * smoothstep(0.45, 1.32, dot(p, p));
+      gl_FragColor = vec4(clamp(c * vig, 0.0, 1.0), tex.a);
+    }`,
+};

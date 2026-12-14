@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Calibrador 2D de circuitos · Muro de Boxes</title>
+  <style>
+    :root {
+      --bg: #0f131a;
+      --panel: #171d27;
+      --border: #2b3547;
+      --text: #e8edf5;
+      --dim: #92a0b8;
+      --accent: #f3c64f;
+      --ok: #38c172;
+      --err: #ef5350;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, -apple-system, sans-serif; overflow: hidden; }
+    .app { display: grid; grid-template-columns: 310px 1fr; height: 100vh; }
+    .app.solo { grid-template-columns: 1fr; }
+    .app.solo aside { display: none; }
+    aside { background: var(--panel); border-right: 1px solid var(--border); padding: 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+    h1 { font-size: 14px; margin: 0; display: flex; align-items: center; justify-content: space-between; }
+    h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--dim); margin: 6px 0 4px; border-top: 1px solid var(--border); padding-top: 8px; }
+    label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--dim); }
+    select, input, button {
+      background: #10151d; color: var(--text); border: 1px solid var(--border);
+      border-radius: 6px; padding: 5px 8px; font: inherit;
+    }
+    button { cursor: pointer; background: #222b3a; }
+    button:hover { border-color: var(--accent); }
+    button.primary { background: var(--accent); color: #11151d; border-color: var(--accent); font-weight: 600; }
+    button.active { outline: 2px solid var(--accent); }
+    button.danger { border-color: #7c3030; color: #ff9c9a; }
+    .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .row > * { flex: 1; min-width: 0; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .layers { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; }
+    .chk { flex-direction: row; align-items: center; gap: 6px; color: var(--text); cursor: pointer; }
+    .chk input { width: auto; margin: 0; }
+    main { position: relative; overflow: hidden; }
+    canvas { width: 100%; height: 100%; display: block; cursor: crosshair; }
+    .hud {
+      position: absolute; left: 12px; bottom: 12px; background: rgba(15, 19, 26, 0.86);
+      border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px;
+      font-size: 12px; display: flex; gap: 12px; align-items: center; pointer-events: none;
+    }
+    .status-ok { color: var(--ok); font-weight: 600; }
+    .status-err { color: var(--err); font-weight: 600; }
+    .legend {
+      position: absolute; right: 12px; top: 12px; background: rgba(15, 19, 26, 0.86);
+      border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px;
+      font-size: 11px; color: var(--dim); display: flex; flex-direction: column; gap: 4px; pointer-events: none;
+    }
+    .dot { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+    .errbox { background: #261416; border: 1px solid #6b292c; border-radius: 6px; padding: 6px 8px; font-size: 11px; color: #ffb3b0; max-height: 110px; overflow: auto; }
+    .small { font-size: 11px; color: var(--dim); }
+  </style>
+</head>
+<body>
+  <div class="app" id="app">
+    <aside>
+      <h1>
+        <span>Calibrador 3D · 2D</span>
+        <span id="badge" class="status-ok">OK</span>
+      </h1>
+
+      <label>
+        Circuito
+        <select id="selCircuito"></select>
+      </label>
+
+      <div class="row">
+        <button id="btnCargar" title="Cargar JSON local">Importar JSON</button>
+        <button id="btnDescargar" class="primary">Descargar JSON</button>
+      </div>
+      <div class="row">
+        <button id="btnCopiar">Copiar JSON</button>
+        <button id="btnDeshacer">Deshacer (Ctrl+Z)</button>
+        <button id="btnCentrar">Centrar</button>
+      </div>
+      <input type="file" id="fileJson" accept=".json" hidden>
+
+      <h2>Herramienta</h2>
+      <div class="grid2" id="tools">
+        <button data-tool="editar" class="active">Editar / Mover</button>
+        <button data-tool="medir">Medir (regla)</button>
+        <button data-tool="escapatoria">+ Escapatoria</button>
+        <button data-tool="muro">+ Muro</button>
+        <button data-tool="grada">+ Grada</button>
+        <button data-tool="edificio">+ Edificio</button>
+      </div>
+      <div class="small">Arrastra vértices o centros. Botón derecho / Espacio+arrastre para mover el mapa; rueda para zoom.</div>
+
+      <h2>Capas visibles</h2>
+      <div class="layers" id="layers">
+        <label class="chk"><input type="checkbox" data-layer="pista" checked> Pista 1:1</label>
+        <label class="chk"><input type="checkbox" data-layer="pitlane" checked> Pit-lane</label>
+        <label class="chk"><input type="checkbox" data-layer="escapatorias" checked> Escapatorias</label>
+        <label class="chk"><input type="checkbox" data-layer="muros" checked> Muros</label>
+        <label class="chk"><input type="checkbox" data-layer="gradas" checked> Gradas</label>
+        <label class="chk"><input type="checkbox" data-layer="edificios" checked> Edificios</label>
+        <label class="chk"><input type="checkbox" data-layer="bosques" checked> Bosques</label>
+        <label class="chk"><input type="checkbox" data-layer="usos" checked> Usos suelo</label>
+      </div>
+
+      <h2>Fondo (OSM / Ortofoto abierta)</h2>
+      <div class="row">
+        <select id="bgMode">
+          <option value="ninguno">Solo rejilla métrica</option>
+          <option value="imagen">Ortofoto local (imagen)</option>
+          <option value="osm">Teselas OpenStreetMap</option>
+        </select>
+        <button id="btnImagen">Cargar imagen</button>
+      </div>
+      <input type="file" id="fileImg" accept="image/*" hidden>
+      <div class="grid2">
+        <label>Opacidad <input type="range" id="bgAlpha" min="0" max="1" step="0.05" value="0.55"></label>
+        <label>Escala m/px <input type="number" id="bgScale" step="0.01" value="0.5"></label>
+        <label>Desfase X (m) <input type="number" id="bgDx" step="1" value="0"></label>
+        <label>Desfase Y (m) <input type="number" id="bgDy" step="1" value="0"></label>
+        <label>Giro (°) <input type="number" id="bgRot" step="0.2" value="0"></label>
+        <label>Zoom OSM <input type="number" id="osmZ" min="14" max="18" step="1" value="16"></label>
+      </div>
+      <div class="small">Prohibido usar Google, Esri o Bing. OSM atribución: © OpenStreetMap contributors.</div>
+
+      <h2>Selección</h2>
+      <div id="inspector" class="small">Haz clic sobre un elemento o vértice para editar sus propiedades.</div>
+      <div id="errores" class="errbox" hidden></div>
+    </aside>
+
+    <main>
+      <canvas id="cv"></canvas>
+      <div class="legend">
+        <div><span class="dot" style="background:#384252"></span>Calzada 1:1</div>
+        <div><span class="dot" style="background:#f3c64f"></span>Pit-lane y cajones</div>
+        <div><span class="dot" style="background:#d2b48c"></span>Grava / Escapatoria</div>
+        <div><span class="dot" style="background:#ef5350"></span>Muros / Tecpro</div>
+        <div><span class="dot" style="background:#5c9ded"></span>Gradas</div>
+        <div><span class="dot" style="background:#9ca3af"></span>Edificios / Boxes</div>
+        <div><span class="dot" style="background:#2f6b3c"></span>Bosques / Usos</div>
+      </div>
+      <div class="hud">
+        <span id="hudCoord">0,0 m</span>
+        <span id="hudZoom">1,00 px/m</span>
+        <span id="hudMeasure"></span>
+        <span id="hudAttr"></span>
+      </div>
+    </main>
+  </div>
+  <script type="module" src="./editor.ts"></script>
+</body>
+</html>

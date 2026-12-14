@@ -1,0 +1,380 @@
+// @ts-nocheck
+// Construcción de datos geométricos del circuito y muestreo continuo del eje y la calle de boxes.
+import * as THREE from "three";
+import { espacioLateral, suavizarMuro } from "../geometriaVisual";
+import { getTrackVisual } from "../trackVisuals";
+import { blur } from "./biomas";
+
+const mod = (a, n) => ((a % n) + n) % n;
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+
+export function buildTrackData(tr, id, envData, pitOffDef = 2.15) {
+  const n = tr.xs.length, ds = tr.ds, L = tr.length;
+  let minx = 1e9, maxx = -1e9, miny = 1e9, maxy = -1e9;
+  for (let i = 0; i < n; i++) { minx = Math.min(minx, tr.xs[i]); maxx = Math.max(maxx, tr.xs[i]); miny = Math.min(miny, tr.ys[i]); maxy = Math.max(maxy, tr.ys[i]); }
+  const cx = (minx + maxx) / 2, cy = (miny + maxy) / 2, E = Math.max(maxx - minx, maxy - miny);
+  const X = new Float32Array(n), Z = new Float32Array(n);
+  let H = new Float32Array(n);
+  for (let i = 0; i < n; i++) { X[i] = tr.xs[i] - cx; Z[i] = -(tr.ys[i] - cy); }
+  const vis0 = getTrackVisual(id);
+  const rel = tr.def.relieve?.m, lerpLap = (a, f) => { const x = f * a.length, i0 = Math.floor(x); return a[i0 % a.length] + (a[(i0 + 1) % a.length] - a[i0 % a.length]) * (x - i0); };
+  if (rel) for (let i = 0; i < n; i++) H[i] = lerpLap(rel, i / n);
+  H = blur(H, Math.round(11 / ds), n);
+  const ovp = vis0.overpass;
+  const dCirc = (a, b) => Math.min(mod(a - b, L), mod(b - a, L));
+  if (ovp) {
+    const lift = ovp.liftOver ?? 4.4, dip = ovp.dipUnder ?? 2.6;
+    for (let i = 0; i < n; i++) {
+      const s = i * ds;
+      H[i] += lift * (1 - sstep(35, 165, dCirc(s, ovp.sOver)));
+      H[i] -= dip * (1 - sstep(25, 130, dCirc(s, ovp.sUnder)));
+    }
+  }
+  let hmin = 1e9, hmean = 0;
+  for (let i = 0; i < n; i++) hmin = Math.min(hmin, H[i]);
+  for (let i = 0; i < n; i++) { H[i] -= hmin; hmean += H[i] / n; }
+  const bank = new Float32Array(n);
+  if (vis0.bankings) for (const bk of vis0.bankings) {
+    const rp = bk.ramp ?? 45;
+    for (let i = 0; i < n; i++) {
+      const s = i * ds;
+      if (s >= bk.s0 && s <= bk.s1) bank[i] += bk.angle * sstep(bk.s0, bk.s0 + rp, s) * (1 - sstep(bk.s1 - rp, bk.s1, s));
+    }
+  }
+  const dip = new Float32Array(n);
+  for (let i = 0; i < n; i++) dip[i] = Math.max(0, (H[(i + 3) % n] - 2 * H[i] + H[(i - 3 + n) % n]) / (9 * ds * ds));
+  let env = null;
+  const en = envData ?? tr.def.entorno;
+  if (en) {
+    const N = en.n, eh = en.h;
+    const abs = (x, z) => {
+      const gx = (x + cx - en.x0) / en.paso, gy = (-z + cy - en.y0) / en.paso;
+      const i = clamp(Math.floor(gx), 0, N - 2), j = clamp(Math.floor(gy), 0, N - 2), fx = clamp(gx - i, 0, 1), fy = clamp(gy - j, 0, 1);
+      return (eh[j * N + i] * (1 - fx) + eh[j * N + i + 1] * fx) * (1 - fy) + (eh[(j + 1) * N + i] * (1 - fx) + eh[(j + 1) * N + i + 1] * fx) * fy;
+    };
+    const dif = [];
+    for (let i = 0; i < n; i += 4) dif.push(abs(X[i], Z[i]) - H[i]);
+    dif.sort((a, b) => a - b);
+    const off = dif[dif.length >> 1];
+    const wLvl = en.aguaNivel ?? 0;
+    let wMask = null, hasWater = false;
+    if (en.agua) {
+      const raw = atob(en.agua);
+      wMask = new Uint8Array(N * N);
+      for (let k = 0; k < N * N; k++) {
+        const bit = (raw.charCodeAt(k >> 3) >> (k & 7)) & 1;
+        wMask[k] = bit;
+        if (bit) hasWater = true;
+      }
+    } else if (en.tipo === "urbano") {
+      for (let k = 0; k < N * N; k++) if (eh[k] <= 0) { hasWater = true; break; }
+    }
+    const wet = (x, z) => {
+      if (!hasWater) return false;
+      if (!wMask) return abs(x, z) <= 0.6;
+      const gx = (x + cx - en.x0) / en.paso, gy = (-z + cy - en.y0) / en.paso;
+      const i = clamp(Math.floor(gx), 0, N - 2), j = clamp(Math.floor(gy), 0, N - 2), fx = clamp(gx - i, 0, 1), fy = clamp(gy - j, 0, 1);
+      const v = (wMask[j * N + i] * (1 - fx) + wMask[j * N + i + 1] * fx) * (1 - fy) + (wMask[(j + 1) * N + i] * (1 - fx) + wMask[(j + 1) * N + i + 1] * fx) * fy;
+      return v >= 0.45;
+    };
+    let fMask = null, hasForest = false;
+    if (en.bosque) {
+      const raw = atob(en.bosque);
+      fMask = new Uint8Array(N * N);
+      let fCount = 0;
+      for (let k = 0; k < N * N; k++) {
+        const bit = (raw.charCodeAt(k >> 3) >> (k & 7)) & 1;
+        fMask[k] = bit;
+        if (bit) fCount++;
+      }
+      hasForest = fCount >= N * N * 0.06;
+    }
+    const forest = (x, z) => {
+      if (!hasForest || !fMask) return -1;
+      const gx = (x + cx - en.x0) / en.paso, gy = (-z + cy - en.y0) / en.paso;
+      if (gx < 0 || gy < 0 || gx > N - 1 || gy > N - 1) return 0.5;
+      const i = clamp(Math.floor(gx), 0, N - 2), j = clamp(Math.floor(gy), 0, N - 2), fx = clamp(gx - i, 0, 1), fy = clamp(gy - j, 0, 1);
+      return (fMask[j * N + i] * (1 - fx) + fMask[j * N + i + 1] * fx) * (1 - fy) + (fMask[(j + 1) * N + i] * (1 - fx) + fMask[(j + 1) * N + i + 1] * fx) * fy;
+    };
+    env = { en, abs, at: (x, z) => abs(x, z) - off, sea: wLvl - off, hasWater, wMask, wet, hasForest, forest, pitPts: en.pit || null, gradas: en.gradas || null, buildings: en.edificios || null };
+  }
+  let sxx = 0, szz = 0, sxz = 0;
+  for (let i = 0; i < n; i++) { sxx += X[i] * X[i]; szz += Z[i] * Z[i]; sxz += X[i] * Z[i]; }
+  const axis = 0.5 * Math.atan2(2 * sxz, sxx - szz);
+  const nk = new Float32Array(n);
+  for (let i = 0; i < n; i++) nk[i] = Math.tanh(tr.curv[i] / 0.011);
+  const wide = blur(blur(nk, Math.round(110 / ds), n), Math.round(110 / ds), n);
+  const line = tr.line;
+  const street = tr.def.urbano !== undefined ? tr.def.urbano === true : en?.tipo === "urbano";
+  const wr = tr.wr;
+  const wReal = tr.wReal;
+  const PS = tr.def.boxes.lado === "izquierda" ? -1 : 1;
+  const pitInv = !!tr.def.boxes.invertido;
+  const pitOff = pitInv ? 4.75 : pitOffDef;
+  const pitTunnel = vis0.pitTunnel || null;
+  const absk = new Float32Array(n);
+  for (let i = 0; i < n; i++) absk[i] = wide[i];
+  const sw = blur(absk, Math.round(40 / ds), n);
+  const rL = new Float32Array(n), rR = new Float32Array(n);
+  const wOffL = new Float32Array(n), wOffR = new Float32Array(n);
+  const isSemiTr = !street && (tr.urban ?? 0) > 0;
+  const shBase = vis0.shoulderBase ?? (street ? 1.22 : isSemiTr ? 1.38 : 1.7);
+  const pitLead = vis0.pitEntryLead ?? 0;
+  const pitExitExt = vis0.pitExitExtend ?? 0;
+  const hasRealPit0 = (!street || !!vis0.useOsmPit) && !!(env?.pitPts && env.pitPts.length >= 6);
+  const sSpan = (s, s0, s1, rIn = 18, rOut = 18) => {
+    const a = mod(s0, L), b = mod(s1, L), sm = mod(s, L);
+    if (a <= b) return sstep(a - rIn, a + 4, sm) * (1 - sstep(b - 4, b + rOut, sm));
+    const inSeg = sm >= a || sm <= b;
+    if (inSeg) {
+      const dA = mod(sm - a, L), dB = mod(b - sm, L);
+      return Math.min(sstep(-rIn, 4, dA), sstep(-rOut, 4, dB));
+    }
+    const dBefore = mod(a - sm, L), dAfter = mod(sm - b, L);
+    return Math.max(1 - sstep(0, rIn, dBefore), 1 - sstep(0, rOut, dAfter));
+  };
+  for (let i = 0; i < n; i++) {
+    const s = i * ds, p = tr.pit, inPit = s >= p.entry - 45 - (hasRealPit0 ? 0 : pitLead) || s <= p.exit + 18 + (hasRealPit0 ? 0 : pitExitExt);
+    const r = street ? 0 : clamp((Math.abs(sw[i]) - 0.09) * 65, 0, 34);
+    if (sw[i] > 0) rR[i] = r; else rL[i] = r;
+    if (vis0.runoffZones?.length) {
+      for (const [s0, s1, side, w] of vis0.runoffZones) {
+        const k = sstep(s0 - 28, s0 + 12, s) * (1 - sstep(s1 - 12, s1 + 28, s));
+        if (k <= 0) continue;
+        const wLim = Math.min(60, w);
+        if (side <= 0) rL[i] = Math.max(rL[i], wLim * k);
+        if (side >= 0) rR[i] = Math.max(rR[i], wLim * k);
+      }
+    }
+    if (vis0.wallMargins?.length) {
+      for (const wm of vis0.wallMargins) {
+        const k = sSpan(s, wm.s0, wm.s1, 22, 22);
+        if (k <= 0) continue;
+        if (wm.side <= 0) wOffL[i] += wm.margin * k;
+        if (wm.side >= 0) wOffR[i] += wm.margin * k;
+      }
+    }
+    if (inPit) {
+      (PS > 0 ? rR : rL)[i] = 0;
+      (PS > 0 ? wOffR : wOffL)[i] = 0;
+    }
+    if (ovp && dCirc(s, ovp.sOver) < (ovp.halfSpan ?? 52) + 14) {
+      rL[i] = 0; rR[i] = 0; wOffL[i] = Math.min(wOffL[i], 0); wOffR[i] = Math.min(wOffR[i], 0);
+    }
+  }
+  const espacio = espacioLateral(X, Z, ds, ovp);
+  const recortar = (ancho, margen, radios) => {
+    for (let i = 0; i < n; i++) {
+      const semiancho = wReal * wr[i];
+      const libre = Math.max(semiancho + 1.85, radios[i] * .86 - 1.55);
+      const extra = libre - (shBase - .08) * semiancho;
+      ancho[i] = Math.max(0, Math.min(ancho[i], extra - margen[i]));
+      margen[i] = Math.min(margen[i], extra - ancho[i]);
+    }
+    suavizarMuro(ancho, ds);
+    suavizarMuro(margen, ds);
+  };
+  recortar(rL, wOffL, espacio.izq);
+  recortar(rR, wOffR, espacio.der);
+  const kWL = new Float32Array(n), kWR = new Float32Array(n);
+  const kHL = new Float32Array(n), kHR = new Float32Array(n);
+  const kAstroL = new Float32Array(n), kAstroR = new Float32Array(n);
+  const kStyleL = new Float32Array(n), kStyleR = new Float32Array(n);
+  const kBlkL = new Float32Array(n), kBlkR = new Float32Array(n);
+  const kColL = new Float32Array(n * 3), kColR = new Float32Array(n * 3);
+  const kHasColL = new Uint8Array(n), kHasColR = new Uint8Array(n);
+  {
+    const baseKW = vis0.kerbWidth ?? (street ? 0.90 : 1.35);
+    const baseKH = street ? 0.045 : 0.075;
+    const baseAstro = !street && vis0.kerbAstroturf ? 1.35 : 0;
+    const rawL = new Float32Array(n), rawR = new Float32Array(n);
+    const outL = new Float32Array(n), outR = new Float32Array(n);
+    const mPast0 = Math.round(10 / ds), mPast1 = Math.round(58 / ds);
+    const mAhd0 = Math.round(16 / ds), mAhd1 = Math.round(48 / ds);
+    for (let i = 0; i < n; i++) {
+      const cNow = tr.curv[i];
+      const inL = sstep(0.0055, 0.011, cNow);
+      const inR = sstep(0.0055, 0.011, -cNow);
+      let maxPastPos = 0, maxPastNeg = 0;
+      for (let m = mPast0; m <= mPast1; m += 2) {
+        const cm = tr.curv[(i - m + n) % n];
+        if (cm > maxPastPos) maxPastPos = cm;
+        if (-cm > maxPastNeg) maxPastNeg = -cm;
+      }
+      let maxAhdPos = 0, maxAhdNeg = 0;
+      for (let m = mAhd0; m <= mAhd1; m += 2) {
+        const cm = tr.curv[(i + m) % n];
+        if (cm > maxAhdPos) maxAhdPos = cm;
+        if (-cm > maxAhdNeg) maxAhdNeg = -cm;
+      }
+      const exR = sstep(0.0068, 0.0135, maxPastPos);
+      const exL = sstep(0.0068, 0.0135, maxPastNeg);
+      const enR = street ? 0 : 0.85 * sstep(0.010, 0.017, maxAhdPos);
+      const enL = street ? 0 : 0.85 * sstep(0.010, 0.017, maxAhdNeg);
+      rawL[i] = Math.max(inL, exL, enL);
+      rawR[i] = Math.max(inR, exR, enR);
+      outL[i] = Math.max(exL, enL);
+      outR[i] = Math.max(exR, enR);
+    }
+    const smL = blur(rawL, Math.round(8 / ds), n), smR = blur(rawR, Math.round(8 / ds), n);
+    const smOL = blur(outL, Math.round(8 / ds), n), smOR = blur(outR, Math.round(8 / ds), n);
+    const styleNum = (st) => (st === "flat" ? 0 : st === "high" ? 2 : 1);
+    const styleH = (st) => (st === "flat" ? 0.035 : st === "high" ? 0.115 : 0.075);
+    const tmpCol = new THREE.Color();
+    for (let i = 0; i < n; i++) {
+      const s = i * ds;
+      const fL = sstep(0.14, 0.38, smL[i]), fR = sstep(0.14, 0.38, smR[i]);
+      kWL[i] = baseKW * fL; kHL[i] = baseKH * fL;
+      kWR[i] = baseKW * fR; kHR[i] = baseKH * fR;
+      kStyleL[i] = street ? 0 : 1; kStyleR[i] = street ? 0 : 1;
+      kAstroL[i] = baseAstro * sstep(0.26, 0.52, smOL[i]);
+      kAstroR[i] = baseAstro * sstep(0.26, 0.52, smOR[i]);
+      if (vis0.kerbZones?.length) {
+        for (const kz of vis0.kerbZones) {
+          const zk = sSpan(s, kz.s0, kz.s1, 10, 10);
+          if (zk <= 0.02) continue;
+          const applySide = (kW, kH, kA, kSt, kB, kC, kHC) => {
+            if (kz.style === "none") {
+              kW[i] *= (1 - zk); kH[i] *= (1 - zk); kA[i] *= (1 - zk);
+              return;
+            }
+            const tgtW = kz.width ?? baseKW;
+            const tgtH = kz.style ? styleH(kz.style) : baseKH;
+            kW[i] = kW[i] * (1 - zk) + tgtW * zk;
+            kH[i] = kH[i] * (1 - zk) + tgtH * zk;
+            if (kz.style && zk > 0.5) kSt[i] = styleNum(kz.style);
+            if (kz.astroturf !== undefined) {
+              const tgtA = typeof kz.astroturf === "number" ? kz.astroturf : (kz.astroturf ? 1.4 : 0);
+              kA[i] = kA[i] * (1 - zk) + tgtA * zk;
+            }
+            if (kz.blockLen !== undefined && zk > 0.5) kB[i] = kz.blockLen;
+            if (kz.colors && zk > 0.5) {
+              tmpCol.setHex(kz.colors[0]);
+              kC[i * 3] = tmpCol.r; kC[i * 3 + 1] = tmpCol.g; kC[i * 3 + 2] = tmpCol.b;
+              kHC[i] = 1;
+            }
+          };
+          if (kz.side <= 0) applySide(kWL, kHL, kAstroL, kStyleL, kBlkL, kColL, kHasColL);
+          if (kz.side >= 0) applySide(kWR, kHR, kAstroR, kStyleR, kBlkR, kColR, kHasColR);
+        }
+      }
+      if (ovp && dCirc(s, ovp.sOver) < (ovp.halfSpan ?? 52) + 8) {
+        kWL[i] = Math.min(kWL[i], 0.85); kWR[i] = Math.min(kWR[i], 0.85);
+        kAstroL[i] = 0; kAstroR[i] = 0;
+      }
+    }
+  }
+  const rP = PS > 0 ? rR : rL, rO = PS > 0 ? rL : rR;
+  const wOffP = PS > 0 ? wOffR : wOffL, wOffO = PS > 0 ? wOffL : wOffR;
+  const kWP = PS > 0 ? kWR : kWL, kWO = PS > 0 ? kWL : kWR;
+  const kHP = PS > 0 ? kHR : kHL, kHO = PS > 0 ? kHL : kHR;
+  const kAstroP = PS > 0 ? kAstroR : kAstroL, kAstroO = PS > 0 ? kAstroL : kAstroR;
+  const kStyleP = PS > 0 ? kStyleR : kStyleL, kStyleO = PS > 0 ? kStyleL : kStyleR;
+  const kBlkP = PS > 0 ? kBlkR : kBlkL, kBlkO = PS > 0 ? kBlkL : kBlkR;
+  const kColP = PS > 0 ? kColR : kColL, kColO = PS > 0 ? kColL : kColR;
+  const kHasColP = PS > 0 ? kHasColR : kHasColL, kHasColO = PS > 0 ? kHasColL : kHasColR;
+  const laneLenPit = L - tr.pit.entry + tr.pit.exit;
+  const gMDef = Math.min(100, laneLenPit * 0.25);
+  let pitBoxA = gMDef, pitBoxB = Math.max(gMDef + 140, laneLenPit - gMDef);
+  if (vis0.pitBoxRange) {
+    const [r0, r1] = vis0.pitBoxRange;
+    const aOff = mod(r0 - tr.pit.entry, L);
+    const spanR = mod(r1 - r0, L);
+    pitBoxA = clamp(aOff, 42, Math.max(42, laneLenPit - 180));
+    pitBoxB = clamp(pitBoxA + spanR, pitBoxA + 140, Math.max(pitBoxA + 140, laneLenPit - 42));
+  } else {
+    let bestLen = 0, bestA = -1, curLen = 0, curA = 0;
+    const sStart = 52, sEnd = laneLenPit - 52;
+    for (let off = sStart; off <= sEnd; off += ds) {
+      const idx = Math.floor(mod(tr.pit.entry + off, L) / ds) % n;
+      if (Math.abs(tr.curv[idx]) < 0.0045) {
+        if (curLen === 0) curA = off;
+        curLen += ds;
+        if (curLen > bestLen) { bestLen = curLen; bestA = curA; }
+      } else {
+        curLen = 0;
+      }
+    }
+    if (bestLen >= 180 && bestA >= 0) {
+      pitBoxA = bestA + 10;
+      pitBoxB = bestA + bestLen - 10;
+    }
+  }
+  const pitRampIn = vis0.pitRampIn ?? 72;
+  const pitRampOut = vis0.pitRampOut ?? 80;
+  return {
+    dip, env, bank, SH: shBase, n, ds, L, E, Ex: maxx - minx, Ez: maxy - miny, cx, cy, X, Z, H, hmean, axis, line,
+    rP, rO, wOffP, wOffO,
+    kWP, kWO, kHP, kHO, kAstroP, kAstroO, kStyleP, kStyleO, kBlkP, kBlkO, kColP, kColO, kHasColP, kHasColO,
+    PS, pitInv, pitOff, pitTunnel, pitBoxA, pitBoxB, pitRampIn, pitRampOut,
+    pitLead: hasRealPit0 ? 0 : pitLead,
+    pitExitExt: hasRealPit0 ? 0 : pitExitExt,
+    hasRealPit: hasRealPit0,
+    wr, street, W_REAL: wReal, Wov: Math.max(16, E * 0.0115),
+  };
+}
+
+const _cr = { v: 0, d: 0 };
+export function cr(a, i, t, n) {
+  const p0 = a[(i - 1 + n) % n], p1 = a[i], p2 = a[(i + 1) % n], p3 = a[(i + 2) % n];
+  const c1 = -p0 + p2, c2 = 2 * p0 - 5 * p1 + 4 * p2 - p3, c3 = -p0 + 3 * p1 - 3 * p2 + p3;
+  _cr.v = 0.5 * (2 * p1 + c1 * t + c2 * t * t + c3 * t * t * t);
+  _cr.d = 0.5 * (c1 + 2 * c2 * t + 3 * c3 * t * t);
+}
+
+/** Punto del eje de la pista a la distancia s: posición, dirección de marcha (3D) y lado derecho. */
+export function sampleTrack(T, s, o) {
+  const f = mod(s, T.L) / T.ds;
+  let i = Math.floor(f); const t = f - i; if (i >= T.n) i = T.n - 1;
+  cr(T.X, i, t, T.n); o.x = _cr.v; const dx = _cr.d;
+  cr(T.Z, i, t, T.n); o.z = _cr.v; const dz = _cr.d;
+  cr(T.H, i, t, T.n); o.y = _cr.v; const dy = _cr.d;
+  const h = Math.hypot(dx, dz) || 1;
+  o.rx = -dz / h; o.rz = dx / h;
+  const l = Math.hypot(dx, dy, dz) || 1;
+  o.tx = dx / l; o.ty = dy / l; o.tz = dz / l;
+  return o;
+}
+
+export const arrAt = (T, a, s) => {
+  const f = mod(s, T.L) / T.ds, i = Math.min(T.n - 1, Math.floor(f)), t = f - i;
+  return a[i] + (a[(i + 1) % T.n] - a[i]) * t;
+};
+
+export function pitRampOf(T, track, s) {
+  const p = mod(s, T.L);
+  const ent = mod(track.pit.entry - (T.pitLead ?? 0), T.L);
+  const ex = T.pitTunnel ? T.pitTunnel.sMerge : mod(track.pit.exit + (T.pitExitExt ?? 0), T.L);
+  const span = mod(ex - ent, T.L);
+  const rel = mod(p - ent, T.L);
+  if (rel > span) return 0;
+  const boxAOff = (T.pitLead ?? 0) + (T.pitBoxA ?? 80);
+  const boxBOff = (T.pitLead ?? 0) + (T.pitBoxB ?? (T.L - track.pit.entry + track.pit.exit - 80));
+  const Rin = Math.min(T.pitRampIn ?? 72, Math.max(25, boxAOff - 12));
+  const Rout = Math.min(T.pitRampOut ?? 80, Math.max(25, span - boxBOff - 12));
+  return sstep(0, Rin, rel) * (1 - sstep(span - Rout, span, rel));
+}
+
+export function pitBoxRampOf(T, track, s) {
+  const p = mod(s - (track.pit.entry + T.pitBoxA - 32), T.L);
+  const span = T.pitBoxB - T.pitBoxA + 64;
+  if (p > span) return 0;
+  return sstep(0, 24, p) * (1 - sstep(span - 24, span, p));
+}
+
+export function pitLaneOffOf(T, track, s) {
+  const r = pitRampOf(T, track, s);
+  if (!T.pitInv) return r * T.pitOff;
+  const off = 1.85 + (T.pitOff - 1.85) * pitBoxRampOf(T, track, s);
+  return r * off;
+}
+
+export function pitTunnelYOf(T, s) {
+  const pt = T.pitTunnel;
+  if (!pt) return 0;
+  const p = mod(s, T.L);
+  if (p <= pt.s0 || p >= pt.s1) return 0;
+  const d = pt.depth ?? 3.8, rampL = 38;
+  return -d * sstep(pt.s0, pt.s0 + rampL, p) * (1 - sstep(pt.s1 - rampL, pt.s1, p));
+}

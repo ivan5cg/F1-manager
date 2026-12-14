@@ -206,7 +206,8 @@ self.addEventListener("fetch", (e) => {
   const isNav = e.request.mode === "navigate" || p.endsWith("/") || p.endsWith("/index.html") || p.endsWith("/manifest.webmanifest") || p.endsWith("/manifest.json");
   if (isNav) { e.respondWith(networkFirst(e.request)); return; }
   const rel = url.href.startsWith(BASE) ? url.href.slice(BASE.length).replace(/[?#].*$/, "") : "";
-  if (rel.startsWith("assets/") && !url.search) { e.respondWith(pesado(e.request, rel)); return; }
+  const soloVersion = !url.search || [...url.searchParams.keys()].every((k) => k === "v" || k === "h");
+  if (rel.startsWith("assets/") && soloVersion) { e.respondWith(pesado(e.request, rel)); return; }
   if (STATIC_RE.test(p)) { e.respondWith(cacheFirst(e.request)); return; }
   e.respondWith(networkFirst(e.request));
 });
