@@ -30,7 +30,7 @@ def marco(g, linea):
 
 
 def comprobar(c, tolerar_solapes=False):
-    """Reúne los errores de fuente antes de construir o recortar superficies."""
+    """Valida la fuente y construye las superficies de pista y boxes una sola vez."""
     c.perfil_pit()
     pit = c.perfil[0]
     errores, solapes = [], []
@@ -91,6 +91,16 @@ def comprobar(c, tolerar_solapes=False):
                 lateral = huella.intersection(barrera).area
                 if lateral > 1e-8:
                     solapes.append(f'{g["id"]} / {nombre}: {lateral:.3f} m² de barrera')
+    datos = c.src["pitlane"]
+    if principal and "anchoExplanada" in datos:
+        esperada = datos["ancho"] / 2 + datos["anchoExplanada"]
+        fachada = LineString(c.fachada)
+        distancias = [fachada.distance(Point(p)) for p in calle.coords]
+        distancias.extend(pit.distance(Point(p)) for p in c.fachada)
+        for distancia in distancias:
+            if abs(distancia - esperada) > 0.5 + 1e-8:
+                errores.append(f"Fachada de boxes a {distancia:.2f} m del eje, se esperaban {esperada:.2f} ± 0.5 m")
+                break
     if tolerar_solapes:
         for aviso in solapes:
             print("Solape en vista previa:", aviso, file=sys.stderr)
@@ -98,6 +108,27 @@ def comprobar(c, tolerar_solapes=False):
         errores.extend(solapes)
     if errores:
         raise ValueError("Fuente incompatible con el circuito 3D:\n  " + "\n  ".join(errores))
+
+    c.pista()
+    resultado = c.boxes()
+    for m, eje in c.protecciones:
+        if m is c.muro_pit:
+            continue
+        barrera = eje.buffer(TIPOS_MURO[m["tipo"]][2], cap_style="flat")
+        superficie = barrera.intersection(c.ocupado).area
+        if superficie > 1e-8:
+            errores.append(f'{m["id"]}: invade pista, pianos, pit-lane o explanada en {superficie:.3f} m²')
+
+    if "anchoExplanada" in datos:
+        vertices = c.mallas["BOXES_EXPLANADA", "MAT_HORMIGON_BOXES"]
+        caras = np.array([v[:2] for v in vertices]).reshape(-1, 3, 2)
+        explanada = geo.union_all(geo.polygons(caras))
+        for cajon in datos["cajones"]:
+            if not explanada.contains(Point(cajon["gx"], cajon["gy"])):
+                errores.append(f'Cajón {cajon["indice"]} fuera de BOXES_EXPLANADA')
+    if errores:
+        raise ValueError("Fuente incompatible con el circuito 3D:\n  " + "\n  ".join(errores))
+    return resultado
 
 
 def arquitectura(c):

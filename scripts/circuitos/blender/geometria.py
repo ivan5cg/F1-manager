@@ -40,7 +40,7 @@ def ruido(x, y):
 
 
 class Circuito:
-    def __init__(self, src, datos, eje, env):
+    def __init__(self, src, eje, env):
         self.src, self.env = src, env
         self.mallas = defaultdict(list)
         self.origen = np.array([src["georef"][k] for k in ("cx", "cy")])
@@ -50,10 +50,14 @@ class Circuito:
         self.linea = LineString(np.vstack((self.xy, self.xy[0])))
         self.largo = eje["length"]
         self.s = np.arange(self.n) * self.ds
-        rel = datos.get("relieve", {}).get("m") or [0]
-        self.h = np.interp(self.s / self.largo, np.arange(len(rel)) / len(rel), rel, period=1)
-        self.h -= self.h.min()
-        self.bank = np.zeros(self.n)
+        def perfil(clave):
+            valores = np.array(eje.get(clave), dtype=float)
+            if valores.shape != (self.n,) or not np.isfinite(valores).all():
+                raise ValueError(f"Se requieren {self.n} valores finitos en pista.{clave}")
+            return valores
+
+        self.h = perfil("cotas")
+        self.bank = perfil("peraltes")
         self.ancho = np.tile(np.array(eje["wr"]) * eje["wReal"], (2, 1))
         for o in src["pista"].get("overrides", []):
             dentro = (self.s >= o["s0"]) & (self.s <= o["s1"])

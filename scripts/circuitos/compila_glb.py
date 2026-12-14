@@ -129,13 +129,10 @@ def compilar(cid, tmp, capturas, tolerar_solapes=False):
         raise ValueError("Georreferencia o identificador desactualizado")
     c = Circuito(
         src,
-        leer(RAIZ / f"data/circuitos/{cid}.json"),
         base["pista"],
         leer(ASSETS / f"env-tracks/{cid}.json"),
     )
-    comprobar(c, tolerar_solapes)
-    c.pista()
-    pit = c.boxes()
+    pit = comprobar(c, tolerar_solapes)
     arquitectura(c)
     muros(c)
     c.escapatorias()
