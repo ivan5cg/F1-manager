@@ -494,6 +494,9 @@ void claimTab().then(initStore).then(() => {
     const qParam = params.get("q");
     const qVal = qParam === "0" ? 0 : qParam === "1" ? 1 : qParam === "2" ? 2 : 3;
     const sVal = Number(params.get("s") ?? 250);
+    const nParam = params.get("nubes");
+    const nNum = nParam !== null && nParam !== "" ? Number(nParam) : NaN;
+    const nubesVal = Number.isFinite(nNum) ? Math.max(0, Math.min(1, nNum)) : null;
     void import("./visor3d").then((m) =>
       m.abrirVisorCircuitos3D({
         circuito: params.get("circuito") ?? "melbourne",
@@ -501,6 +504,8 @@ void claimTab().then(initStore).then(() => {
         s: Number.isFinite(sVal) ? sVal : 250,
         q: qVal,
         hora: params.get("hora"),
+        nubes: nubesVal,
+        bandera: params.get("bandera"),
         pausa: params.get("pausa") !== "0",
         hud: params.get("hud") !== "0",
         pit: params.get("pit"),

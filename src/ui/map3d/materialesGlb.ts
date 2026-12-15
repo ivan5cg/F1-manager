@@ -13,7 +13,7 @@ uniform float uW, uDetail, uL, uFlood, uTexR, uTime, uNL, uNT, uLampK, uDry, uMo
 uniform vec3 uYel, uSlopeCol, uSkyZen, uSkyHor, uSkySun, uSkySunCol, uSkyCloud, uKerbA, uKerbB, uKerbC, uBarA, uBarB, uRunAcc;
 uniform vec4 uLamps[16], uTails[6];
 uniform sampler2D uCloud, uAds, uDet, uRock, uWallDet, uFacDet, uStaticTex, uWetTex, uFanFlag;
-uniform float uFanK, uPitBoxIni, uPitBoxSpan, uPitSlot, uPitInv, uRealW;
+uniform float uFanK, uPitBoxIni, uPitBoxSpan, uPitSlot, uPitInv, uRealW, uPitExpW, uPitCajonU, uPitEntS, uPitSpanS, uPitLen;
 
 vec2 glbTangenteXZ() {
   vec2 dpx = dFdx(vWPos.xz), dpy = dFdy(vWPos.xz);
@@ -240,21 +240,13 @@ const FRAG_PIT = `
   float damp = clamp(wetP * 1.4, 0.0, 1.0);
   col *= 1.0 - 0.32 * damp;
   rough = mix(rough, 0.22, damp);
-  // Marcas de entrada/salida y cajón sobre el carril interior
-  if (uPitSlot > 1.0 && vV >= uPitBoxIni && vV <= uPitBoxIni + uPitBoxSpan) {
-    float relU = vV - uPitBoxIni;
-    float inSlot = mod(relU, uPitSlot) - 0.5 * uPitSlot;
-    float sideB = uPitInv * vU;
-    float z = (sideB - 0.62) * 3.8;
-    float aa = clamp(0.5 * px, 0.015, 0.16);
-    float lado = abs(abs(z) - 1.15);
-    float frente = abs(abs(inSlot) - 2.9);
-    float cajon = max((1.0 - smoothstep(0.04, 0.04 + aa, lado)) * step(abs(inSlot), 2.95),
-                      (1.0 - smoothstep(0.05, 0.05 + aa, frente)) * step(abs(z), 1.18));
-    float rod = exp(-pow(abs(abs(z) - 0.82) * 3.2, 2.0)) * (1.0 - smoothstep(2.0, 4.8, abs(inSlot)));
-    col *= 1.0 - 0.32 * rod;
-    col = mix(col, SR(vec3(0.94)), cajon * uDetail * 0.85);
-  }
+  // Sector con bandera amarilla / coche de seguridad sobre PITLANE
+  float pitS = mod(uPitEntS + vV * (uPitSpanS / max(1.0, uPitLen)), uL);
+  float yd = abs(mod(pitS - uYel.x + uL * 0.5, uL) - uL * 0.5);
+  float yz = uYel.z * (1.0 - smoothstep(uYel.y, uYel.y + 30.0, yd));
+  float yk = yz * max(smoothstep(0.84, 0.90, a) * 0.85, (1.0 - uDetail) * 0.35) * (0.75 + 0.25 * sin(uTime * 6.0));
+  col = mix(col, SR(vec3(1.0, 0.8, 0.1)), yk);
+  glow = max(glow, yk * 0.5);
   col *= 1.0 - uCloudShade * cloudS;
   vec3 refC = vec3(0.0);
 `;
@@ -273,6 +265,20 @@ const FRAG_HORMIGON_BOXES = `
   col *= (1.0 - 0.52 * joint) * (1.0 - 0.35 * oil);
   float guia = 1.0 - smoothstep(0.04, 0.08 + px * 0.06, vU);
   col = mix(col, SR(vec3(0.92)), guia * uDetail);
+  // Marcas de cajón y rodadas centradas en BOXES_EXPLANADA (fuera de la calle rápida)
+  if (uPitSlot > 1.0 && vV >= uPitBoxIni && vV <= uPitBoxIni + uPitBoxSpan) {
+    float relU = vV - uPitBoxIni;
+    float inSlot = mod(relU, uPitSlot) - 0.5 * uPitSlot;
+    float z = (vU - uPitCajonU) * uPitExpW;
+    float aa = clamp(0.5 * px, 0.015, 0.16);
+    float lado = abs(abs(z) - 1.15);
+    float frente = abs(abs(inSlot) - 2.9);
+    float cajon = max((1.0 - smoothstep(0.04, 0.04 + aa, lado)) * step(abs(inSlot), 2.95),
+                      (1.0 - smoothstep(0.05, 0.05 + aa, frente)) * step(abs(z), 1.18));
+    float rod = exp(-pow(abs(abs(z) - 0.82) * 3.2, 2.0)) * (1.0 - smoothstep(2.0, 4.8, abs(inSlot)));
+    col *= 1.0 - 0.32 * rod;
+    col = mix(col, SR(vec3(0.95)), cajon * uDetail * 0.88);
+  }
   vec2 dn = (d1.gb - 0.5) * 1.1;
   float dnY = 0.0, metal = 0.0, glow = 0.0;
   float rough = clamp(0.82 + (d1.a - 0.5) * 0.2 - 0.25 * oil, 0.3, 1.0);
@@ -746,6 +752,11 @@ export function creaMaterialesCircuitoGlb({
     uPitSlot: { value: pitSlot },
     uPitInv: { value: pitSideSign },
     uRealW: { value: W_REAL },
+    uPitExpW: { value: pitBoxMeta?.expW ?? 8.0 },
+    uPitCajonU: { value: pitBoxMeta?.cajonU ?? 0.5 },
+    uPitEntS: { value: pitBoxMeta?.entS ?? track.pit.entry },
+    uPitSpanS: { value: pitBoxMeta?.spanS ?? laneLen },
+    uPitLen: { value: pitBoxMeta?.pitLen ?? Math.max(1, laneLen) },
   };
 
   const creados = [];

@@ -17,6 +17,12 @@ export interface Objeto3D {
   castShadow?: boolean;
   receiveShadow?: boolean;
   material?: Material3D | Material3D[];
+  geometry?: {
+    attributes?: {
+      position?: { count: number; getX(i: number): number; getZ(i: number): number };
+      uv?: { count: number; getX(i: number): number; getY(i: number): number };
+    };
+  };
   traverse(cb: (o: Objeto3D) => void): void;
 }
 
@@ -117,6 +123,21 @@ export interface MuestraPitReal {
   s: number;
 }
 
+export interface CajonPitReal {
+  x: number;
+  y: number;
+  z: number;
+  tx: number;
+  tz: number;
+  rx: number;
+  rz: number;
+  ang: number;
+  u: number;
+  dist: number;
+  s: number;
+  lat: number;
+}
+
 export interface PitRealAdaptador {
   sample: (u: number, w: number, out: MuestraPitReal) => MuestraPitReal;
   uOfS: (s: number) => number;
@@ -126,6 +147,7 @@ export interface PitRealAdaptador {
   pitNear: Uint8Array;
   dist: (x: number, z: number) => number;
   cajones: number[][];
+  cajonesReal: CajonPitReal[];
   cajonU: number[];
   cajonDist: number[];
   cajonS: number[];
@@ -134,6 +156,7 @@ export interface PitRealAdaptador {
   boxSlotDist: number;
   asignaEquipos: (teamIds: string[]) => void;
   uDeEquipo: (teamId: string) => number | null;
+  cajonDeEquipo: (teamId: string) => CajonPitReal | null;
 }
 
 /** Construye un adaptador compatible con `world.realPit` a partir de `meta.pitlane` (a escala 1:1). */
@@ -167,7 +190,8 @@ export function construyeRealPitDesdeMeta(
     distTr[k] = Math.sqrt(minD2);
   }
 
-  // Proyecta cada cajón de meta.json sobre la polilínea del pit-lane para alinear coches, mecánicos y marcas pintadas.
+  // Proyecta cada cajón de meta.json sobre la polilínea del pit-lane para alinear coches, mecánicos, cámara y marcas pintadas.
+  const cajonesReal: CajonPitReal[] = [];
   const cajonU: number[] = [];
   const cajonDist: number[] = [];
   const cajonS: number[] = [];
@@ -190,18 +214,33 @@ export function construyeRealPitDesdeMeta(
           bestT = t;
         }
       }
+      const ax = pts[bestK][0], az = pts[bestK][2];
+      const bx = pts[bestK + 1][0], bz = pts[bestK + 1][2];
+      const sdx = bx - ax, sdz = bz - az;
+      const sh = Math.hypot(sdx, sdz) || 1;
+      const px = ax + sdx * bestT, pz = az + sdz * bestT;
+      const srx = -sdz / sh, srz = sdx / sh;
+      const lat = (c[0] - px) * srx + (c[2] - pz) * srz;
+      const ang = c[3] ?? 0;
+      const tx = Math.cos(ang), tz = -Math.sin(ang);
+      const rx = -tz, rz = tx;
       const u = (bestK + bestT) / (m - 1);
       const d = cumDist[bestK] + bestT * (cumDist[bestK + 1] - cumDist[bestK]);
       const sc = muestreaPitMeta(meta, u).sCercano;
       cajonU.push(u);
       cajonDist.push(d);
       cajonS.push(sc);
+      cajonesReal.push({ x: c[0], y: c[1], z: c[2], tx, tz, rx, rz, ang, u, dist: d, s: sc, lat });
     }
   } else if (m === 1) {
-    for (const _c of meta.pitlane.cajones) {
+    for (const c of meta.pitlane.cajones) {
+      const ang = c[3] ?? 0;
+      const tx = Math.cos(ang), tz = -Math.sin(ang);
+      const rx = -tz, rz = tx;
       cajonU.push(0);
       cajonDist.push(0);
       cajonS.push(pts[0][3]);
+      cajonesReal.push({ x: c[0], y: c[1], z: c[2], tx, tz, rx, rz, ang, u: 0, dist: 0, s: pts[0][3], lat: 0 });
     }
   }
 
@@ -221,14 +260,19 @@ export function construyeRealPitDesdeMeta(
   }
 
   const uEquipo = new Map<string, number>();
+  const cajonEquipo = new Map<string, CajonPitReal>();
   const asignaEquipos = (teamIds: string[]): void => {
     uEquipo.clear();
+    cajonEquipo.clear();
     if (!cajonU.length) return;
     teamIds.forEach((tid, k) => {
-      uEquipo.set(tid, cajonU[Math.min(cajonU.length - 1, k)]);
+      const idx = Math.min(cajonU.length - 1, k);
+      uEquipo.set(tid, cajonU[idx]);
+      cajonEquipo.set(tid, cajonesReal[idx]);
     });
   };
   const uDeEquipo = (teamId: string): number | null => uEquipo.get(teamId) ?? null;
+  const cajonDeEquipo = (teamId: string): CajonPitReal | null => cajonEquipo.get(teamId) ?? null;
 
   const sample = (u: number, _w: number, out: MuestraPitReal): MuestraPitReal => {
     const res = muestreaPitMeta(meta, u);
@@ -280,6 +324,7 @@ export function construyeRealPitDesdeMeta(
     pitNear,
     dist,
     cajones: meta.pitlane.cajones,
+    cajonesReal,
     cajonU,
     cajonDist,
     cajonS,
@@ -288,7 +333,95 @@ export function construyeRealPitDesdeMeta(
     boxSlotDist,
     asignaEquipos,
     uDeEquipo,
+    cajonDeEquipo,
   };
+}
+
+/**
+ * Mide la anchura métrica real de `BOXES_EXPLANADA` en el GLB y calcula la coordenada
+ * transversal normalizada `cajonU` en `[0, 1]` de los cajones de `meta.pitlane.cajones`.
+ */
+export function mideExplanadaGlb(escena: Objeto3D, meta: CircuitoMeta): { anchoExp: number; cajonU: number } {
+  const ins: Array<{ x: number; z: number; v: number }> = [];
+  const outs: Array<{ x: number; z: number; v: number }> = [];
+  escena.traverse((o) => {
+    if (!o.isMesh || o.name !== "BOXES_EXPLANADA") return;
+    const pos = o.geometry?.attributes?.position;
+    const uv = o.geometry?.attributes?.uv;
+    if (!pos || !uv) return;
+    const n = Math.min(pos.count, uv.count);
+    for (let i = 0; i < n; i++) {
+      const u = uv.getX(i);
+      const v = uv.getY(i);
+      const x = pos.getX(i);
+      const z = pos.getZ(i);
+      if (u <= 0.05) ins.push({ x, z, v });
+      else if (u >= 0.95) outs.push({ x, z, v });
+    }
+  });
+
+  if (!ins.length || !outs.length) return { anchoExp: 8.0, cajonU: 0.5 };
+
+  let vMin = Infinity;
+  let vMax = -Infinity;
+  for (const p of ins) {
+    if (p.v < vMin) vMin = p.v;
+    if (p.v > vMax) vMax = p.v;
+  }
+  const vLo = vMin + (vMax - vMin) * 0.2;
+  const vHi = vMin + (vMax - vMin) * 0.8;
+  const anchos: number[] = [];
+  for (const pi of ins) {
+    if (pi.v < vLo || pi.v > vHi) continue;
+    let bestDv = 0.8;
+    let bestD = Infinity;
+    for (const po of outs) {
+      const dv = Math.abs(po.v - pi.v);
+      if (dv < bestDv) {
+        bestDv = dv;
+        bestD = Math.hypot(po.x - pi.x, po.z - pi.z);
+      }
+    }
+    if (Number.isFinite(bestD) && bestD > 0.5) anchos.push(bestD);
+  }
+  if (!anchos.length) return { anchoExp: 8.0, cajonU: 0.5 };
+  anchos.sort((a, b) => a - b);
+  const anchoExp = anchos[anchos.length >> 1];
+
+  // Distancia del borde u=0 de BOXES_EXPLANADA al eje del pit-lane (= ancho rápido / 2).
+  const pts = meta.pitlane.puntos;
+  const distEjePit = (x: number, z: number): number => {
+    if (pts.length < 2) return pts.length ? Math.hypot(x - pts[0][0], z - pts[0][2]) : 4.75;
+    let bestD2 = Infinity;
+    for (let k = 0; k < pts.length - 1; k++) {
+      const ax = pts[k][0], az = pts[k][2];
+      const bx = pts[k + 1][0], bz = pts[k + 1][2];
+      const dx = bx - ax, dz = bz - az;
+      const l2 = dx * dx + dz * dz;
+      const t = l2 > 1e-9 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)) : 0;
+      const d2 = (x - (ax + dx * t)) ** 2 + (z - (az + dz * t)) ** 2;
+      if (d2 < bestD2) bestD2 = d2;
+    }
+    return Math.sqrt(bestD2);
+  };
+
+  let sumW = 0;
+  let cntW = 0;
+  for (const pi of ins) {
+    if (pi.v < vLo || pi.v > vHi) continue;
+    sumW += distEjePit(pi.x, pi.z);
+    cntW++;
+  }
+  const wFast = cntW ? sumW / cntW : 4.75;
+
+  let cajonU = 0.5;
+  if (meta.pitlane.cajones.length) {
+    let sumC = 0;
+    for (const c of meta.pitlane.cajones) sumC += distEjePit(c[0], c[2]);
+    const distC = sumC / meta.pitlane.cajones.length;
+    cajonU = Math.max(0.18, Math.min(0.82, (distC - wFast) / Math.max(1, anchoExp)));
+  }
+  return { anchoExp, cajonU };
 }
 
 /** Conmuta la visibilidad de los nodos `_LOD0` (cerca/TV/a bordo) y `_LOD1` (vista aérea/lejana). */

@@ -22,6 +22,7 @@ import {
   cotaYPeralteMeta,
   enlazaMaterialesCircuito,
   escalaMonoplazaAerea1a1,
+  mideExplanadaGlb,
   muestreaPitMeta,
 } from "../src/ui/map3d/circuitoGlb";
 import { creaMaterialesCircuitoGlb } from "../src/ui/map3d/materialesGlb";
@@ -231,6 +232,51 @@ test("construyeRealPitDesdeMeta adapta muestra, uOfS cruzando meta y distancia l
   assert.equal(rp.uDeEquipo("ferrari"), rp.cajonU[0]);
   assert.equal(rp.uDeEquipo("mercedes"), rp.cajonU[1]);
   assert.equal(rp.uDeEquipo("desconocido"), null);
+  assert.equal(rp.cajonesReal.length, 2);
+  const cFer = rp.cajonDeEquipo("ferrari");
+  assert.ok(cFer && Math.abs(cFer.x - 30) < 1e-6 && Math.abs(cFer.z - -3) < 1e-6);
+  assert.ok(cFer && Math.abs(cFer.lat - -3) < 1e-5);
+  assert.ok(cFer && Math.abs(cFer.tx - 1) < 1e-6 && Math.abs(cFer.tz) < 1e-6);
+  assert.equal(rp.cajonDeEquipo("desconocido"), null);
+});
+
+test("mideExplanadaGlb mide ancho de BOXES_EXPLANADA y u transversal del cajón", () => {
+  const m = metaValido();
+  m.pitlane.puntos = [
+    [0, 0, 100, 5600],
+    [0, 0, 50, 5700],
+    [0, 0, 0, 0],
+  ];
+  m.pitlane.cajones = [
+    [8.75, 0, 75, 1.5707963],
+    [8.75, 0, 50, 1.5707963],
+    [8.75, 0, 25, 1.5707963],
+  ];
+  const geo = new THREE.BufferGeometry();
+  const pos: number[] = [];
+  const uv: number[] = [];
+  for (let v = 0; v <= 100; v += 10) {
+    pos.push(4.75, 0, 100 - v, 12.75, 0, 100 - v);
+    uv.push(0, v, 1, v);
+  }
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  const meshExp: Objeto3D = {
+    name: "BOXES_EXPLANADA",
+    visible: true,
+    isMesh: true,
+    geometry: geo as Objeto3D["geometry"],
+    traverse(cb) { cb(this); },
+  };
+  const raiz: Objeto3D = {
+    name: "CIRCUITO",
+    visible: true,
+    traverse(cb) { cb(this); meshExp.traverse(cb); },
+  };
+  const { anchoExp, cajonU } = mideExplanadaGlb(raiz, m);
+  assert.ok(Math.abs(anchoExp - 8.0) < 0.05, `anchoExp=${anchoExp}`);
+  assert.ok(Math.abs(cajonU - 0.5) < 0.02, `cajonU=${cajonU}`);
+  geo.dispose();
 });
 
 test("escalaMonoplazaAerea1a1 mantiene 1:1 de cerca y crece de forma comedida en vista aérea", () => {
@@ -565,6 +611,14 @@ test("materialesGlb inyecta declaraciones GLSL antes de su uso en los 24 MAT_*",
       const m = declRe.exec(frag);
       assert.ok(m, `${matName}: falta declaración ${declRe}`);
       assert.ok(m.index > iColorFrag && m.index < iEmisAdd, `${matName}: declaración ${declRe} fuera de orden`);
+    }
+
+    if (matName === "MAT_PIT") {
+      assert.ok(frag.includes("uYel"), "MAT_PIT debe aplicar uYel para la bandera amarilla");
+      assert.ok(!frag.includes("float cajon ="), "MAT_PIT no debe pintar los cajones de parada");
+    }
+    if (matName === "MAT_HORMIGON_BOXES") {
+      assert.ok(frag.includes("float cajon =") && frag.includes("uPitCajonU") && frag.includes("uPitExpW"), "MAT_HORMIGON_BOXES debe pintar los cajones centrados en la explanada");
     }
   }
 
