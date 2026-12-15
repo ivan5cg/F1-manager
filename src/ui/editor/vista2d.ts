@@ -11,15 +11,16 @@ import {
   type RefElemento,
 } from "./estado";
 
-export type Herramienta2D = "seleccionar" | "dibujar" | "regla" | "alinear";
+export type Herramienta2D = "seleccionar" | "dibujar" | "regla" | "moverFondo" | "alinear";
 export type TipoFondo2D = "ninguno" | "ortofoto" | "osm" | "satelite" | "imagen";
+export type GradaOsm2D = readonly [number, number, number, number, number, string?];
 
 export interface OpcionesVista2D {
   canvas: HTMLCanvasElement;
   onSeleccionar: (refs: RefElemento[], s?: number, side?: -1 | 1) => void;
   onModificarRango: (ref: RefElemento, cambios: { s0?: number; s1?: number; side?: -1 | 0 | 1; lateralM?: number }, definitivo: boolean) => void;
   onCrearElemento: (capa: CapaEditor, s0: number, s1: number, side: -1 | 1) => void;
-  onActualizarGeoref: (geo: TrackVisualGeoref) => void;
+  onActualizarGeoref: (geo: TrackVisualGeoref | undefined, definitivo?: boolean) => void;
   onCursorInfo: (info: { s: number; side: -1 | 1; anchoM: number; distBordeM: number; reglaM: number | null; imanTxt: string | null }) => void;
 }
 
@@ -52,12 +53,15 @@ export class Vista2DEditor {
   private seleccion: RefElemento[] = [];
   private imanActivo = true;
   private mostrarNombresCurvas = true;
+  private osmGradas: GradaOsm2D[] = [];
 
   // Fondo de referencia
   private fondoTipo: TipoFondo2D = "osm";
   private fondoActivo = true;
   private fondoOpacidad = 0.58;
   private fondoZoom = 16;
+  private fondoZoomAuto = true;
+  private fijarEscalaFondo = true;
   private fondoImgLocal: HTMLImageElement | null = null;
   private tiles = new Map<string, HTMLImageElement | "loading" | "err">();
   private atribucionActual = "";
@@ -73,6 +77,7 @@ export class Vista2DEditor {
     | { kind: "pan"; sx: number; sy: number; cx0: number; cy0: number }
     | { kind: "handle"; ref: RefElemento; modo: "s0" | "s1" | "lat"; s0Ini: number; s1Ini: number; side: -1 | 0 | 1 }
     | { kind: "draw"; s0: number; s1: number; side: -1 | 1 }
+    | { kind: "moveBg"; modo: "mover" | "rotar"; sx: number; sy: number; geoIni: Required<TrackVisualGeoref>; ang0: number }
     | null = null;
 
   constructor(opts: OpcionesVista2D) {
@@ -97,6 +102,7 @@ export class Vista2DEditor {
     this.cx = (minx + maxx) * 0.5;
     this.cy = (miny + maxy) * 0.5;
     this.tiles.clear();
+    this.osmGradas = [];
     this.reglaPts = [];
     this.paresAlineacion = [];
     this.puntoAlineacionPendiente = null;
@@ -128,7 +134,20 @@ export class Vista2DEditor {
     this.herramienta = h;
     if (h !== "regla") this.reglaPts = [];
     if (h !== "alinear") this.puntoAlineacionPendiente = null;
+    this.actualizarCursor();
     this.dibujar();
+  }
+
+  private actualizarCursor(): void {
+    if (this.drag?.kind === "moveBg" || this.drag?.kind === "pan") {
+      this.cv.style.cursor = "grabbing";
+    } else if (this.herramienta === "moverFondo") {
+      this.cv.style.cursor = "grab";
+    } else if (this.herramienta === "alinear" || this.herramienta === "regla" || this.herramienta === "dibujar") {
+      this.cv.style.cursor = "crosshair";
+    } else {
+      this.cv.style.cursor = "default";
+    }
   }
 
   setIman(activo: boolean): void {
@@ -141,11 +160,61 @@ export class Vista2DEditor {
     this.dibujar();
   }
 
-  setFondo(cfg: { tipo?: TipoFondo2D; activo?: boolean; opacidad?: number; zoom?: number }): void {
+  setOsmGradas(gradas: GradaOsm2D[]): void {
+    this.osmGradas = gradas;
+    this.dibujar();
+  }
+
+  setFondo(cfg: { tipo?: TipoFondo2D; activo?: boolean; opacidad?: number; zoom?: number; zoomAuto?: boolean }): void {
     if (cfg.tipo !== undefined) this.fondoTipo = cfg.tipo;
     if (cfg.activo !== undefined) this.fondoActivo = cfg.activo;
     if (cfg.opacidad !== undefined) this.fondoOpacidad = clamp(cfg.opacidad, 0, 1);
     if (cfg.zoom !== undefined) this.fondoZoom = clamp(Math.round(cfg.zoom), 12, 19);
+    if (cfg.zoomAuto !== undefined) this.fondoZoomAuto = cfg.zoomAuto;
+    this.dibujar();
+  }
+
+  setFijarEscalaFondo(v: boolean): void {
+    this.fijarEscalaFondo = v;
+    if (this.paresAlineacion.length >= 2) {
+      const fit = calcularAlineacionSimilitud(this.paresAlineacion, this.fijarEscalaFondo);
+      if (fit) {
+        const base = this.obtenerGeoref();
+        this.opts.onActualizarGeoref({ ...base, ...fit }, true);
+      }
+    }
+    this.dibujar();
+  }
+
+  deshacerPuntoAlineacion(): void {
+    if (this.puntoAlineacionPendiente) {
+      this.puntoAlineacionPendiente = null;
+      this.dibujar();
+      return;
+    }
+    if (this.paresAlineacion.length === 0) return;
+    this.paresAlineacion.pop();
+    if (this.paresAlineacion.length >= 2) {
+      const fit = calcularAlineacionSimilitud(this.paresAlineacion, this.fijarEscalaFondo);
+      if (fit) {
+        const base = this.obtenerGeoref();
+        this.opts.onActualizarGeoref({ ...base, ...fit }, true);
+      }
+    } else if (this.paresAlineacion.length === 1) {
+      const par = this.paresAlineacion[0];
+      const base = this.obtenerGeoref();
+      const rad = (base.rot * Math.PI) / 180;
+      const rx = base.scale * (par.srcX * Math.cos(rad) - par.srcY * Math.sin(rad));
+      const ry = base.scale * (par.srcX * Math.sin(rad) + par.srcY * Math.cos(rad));
+      this.opts.onActualizarGeoref(
+        {
+          ...base,
+          dx: Math.round((par.dstX - rx) * 100) / 100,
+          dy: Math.round((par.dstY - ry) * 100) / 100,
+        },
+        true,
+      );
+    }
     this.dibujar();
   }
 
@@ -161,15 +230,7 @@ export class Vista2DEditor {
   limpiarAlineacion(): void {
     this.paresAlineacion = [];
     this.puntoAlineacionPendiente = null;
-    const base = GEOREF_BASE[this.trackId] ?? { lat: 45.62, lon: 9.28 };
-    this.opts.onActualizarGeoref({
-      lat: this.perfil.georef?.lat ?? base.lat,
-      lon: this.perfil.georef?.lon ?? base.lon,
-      rot: 0,
-      scale: 1,
-      dx: 0,
-      dy: 0,
-    });
+    this.opts.onActualizarGeoref(undefined, true);
     this.dibujar();
   }
 
@@ -327,14 +388,14 @@ export class Vista2DEditor {
     return { s: Math.round(bestS * 10) / 10, etiqueta };
   }
 
-  private obtenerGeoref(): Required<TrackVisualGeoref> {
+  obtenerGeoref(): Required<TrackVisualGeoref> {
     const base = GEOREF_BASE[this.trackId] ?? { lat: 45.62, lon: 9.28 };
     const g = this.perfil?.georef;
     return {
       lat: g?.lat ?? base.lat,
       lon: g?.lon ?? base.lon,
-      rot: g?.rot ?? 0,
-      scale: g?.scale ?? 1,
+      rot: g?.rot ?? base.rot ?? 0,
+      scale: g?.scale ?? base.scale ?? 1,
       dx: g?.dx ?? 0,
       dy: g?.dy ?? 0,
     };
@@ -383,33 +444,68 @@ export class Vista2DEditor {
         : fuentes.find((f) => f.id === this.fondoTipo) ?? fuentes[0];
     if (!fuente) return;
 
-    const z = Math.min(fuente.maxZoom, this.fondoZoom);
-    const n = 2 ** z;
-    const lon2x = (lon: number) => ((lon + 180) / 360) * n;
-    const lat2y = (lat: number) => {
+    const w = this.cv.clientWidth || 640;
+    const h = this.cv.clientHeight || 480;
+    const mPerPx = 1 / Math.max(0.05, this.camScale * geo.scale);
+    let z = this.fondoZoomAuto
+      ? clamp(
+          Math.round(Math.log2((40075016.686 * Math.cos((geo.lat * Math.PI) / 180)) / (256 * mPerPx))),
+          12,
+          fuente.maxZoom,
+        )
+      : Math.min(fuente.maxZoom, this.fondoZoom);
+
+    const lon2x = (lon: number, n: number) => ((lon + 180) / 360) * n;
+    const lat2y = (lat: number, n: number) => {
       const r = (lat * Math.PI) / 180;
       return ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n;
     };
-    const x0 = lon2x(geo.lon);
-    const y0 = lat2y(geo.lat);
-    const mPerTile = (40075016.686 * Math.cos((geo.lat * Math.PI) / 180)) / n;
+
+    const corners = [
+      this.screenToRawFondo(0, 0),
+      this.screenToRawFondo(w, 0),
+      this.screenToRawFondo(w, h),
+      this.screenToRawFondo(0, h),
+    ];
+
+    let n = 2 ** z;
+    let x0 = lon2x(geo.lon, n);
+    let y0 = lat2y(geo.lat, n);
+    let mPerTile = (40075016.686 * Math.cos((geo.lat * Math.PI) / 180)) / n;
+    let txMin = 0, txMax = 0, tyMin = 0, tyMax = 0;
+
+    while (true) {
+      n = 2 ** z;
+      x0 = lon2x(geo.lon, n);
+      y0 = lat2y(geo.lat, n);
+      mPerTile = (40075016.686 * Math.cos((geo.lat * Math.PI) / 180)) / n;
+      let minTx = Infinity, maxTx = -Infinity, minTy = Infinity, maxTy = -Infinity;
+      for (const [rx, ry] of corners) {
+        const tx = x0 + rx / mPerTile;
+        const ty = y0 - ry / mPerTile;
+        minTx = Math.min(minTx, tx);
+        maxTx = Math.max(maxTx, tx);
+        minTy = Math.min(minTy, ty);
+        maxTy = Math.max(maxTy, ty);
+      }
+      txMin = Math.floor(minTx) - 1;
+      txMax = Math.ceil(maxTx) + 1;
+      tyMin = Math.max(0, Math.floor(minTy) - 1);
+      tyMax = Math.min(n - 1, Math.ceil(maxTy) + 1);
+      const total = (txMax - txMin + 1) * (tyMax - tyMin + 1);
+      if (total <= 80 || z <= 12) break;
+      z--;
+    }
 
     const [cxS, cyS] = this.worldToScreen(this.cx + geo.dx, this.cy + geo.dy);
-    const halfPx = Math.max(this.cv.clientWidth, this.cv.clientHeight) * 0.9;
-    const spanM = halfPx / Math.max(0.05, this.camScale * geo.scale);
-    const rTiles = Math.min(5, Math.max(2, Math.ceil(spanM / mPerTile) + 1));
 
     this.ctx.save();
     this.ctx.globalAlpha = this.fondoOpacidad;
     this.ctx.translate(cxS, cyS);
     this.ctx.rotate((-geo.rot * Math.PI) / 180);
 
-    const txC = Math.floor(x0);
-    const tyC = Math.floor(y0);
-    for (let dxT = -rTiles; dxT <= rTiles; dxT++) {
-      for (let dyT = -rTiles; dyT <= rTiles; dyT++) {
-        const tx = txC + dxT;
-        const ty = tyC + dyT;
+    for (let tx = txMin; tx <= txMax; tx++) {
+      for (let ty = tyMin; ty <= tyMax; ty++) {
         if (ty < 0 || ty >= n) continue;
         const txWrap = ((tx % n) + n) % n;
         const key = `${fuente.id}/${z}/${txWrap}/${ty}`;
@@ -432,7 +528,7 @@ export class Vista2DEditor {
       }
     }
     this.ctx.restore();
-    this.atribucionActual = fuente.atribucion;
+    this.atribucionActual = `${fuente.atribucion} · z${z}`;
   }
 
   private trazarBanda(
@@ -603,8 +699,36 @@ export class Vista2DEditor {
       }
     }
 
-    // Gradas
+    // Gradas (manuales del perfil y automáticas de OSM)
     if (this.capasVisibles.gradas) {
+      if (!this.perfil.ignoreOsmGradas && this.osmGradas.length >= 2) {
+        for (const [gx, gy, glen, gdep, ang, gname] of this.osmGradas) {
+          const [sx, sy] = this.worldToScreen(gx, gy);
+          const pw = glen * this.camScale;
+          const ph = clamp(gdep, 12, 30) * this.camScale;
+          ctx.save();
+          ctx.translate(sx, sy);
+          ctx.rotate(-ang);
+          ctx.fillStyle = "rgba(96, 165, 250, 0.22)";
+          ctx.strokeStyle = "#93c5fd";
+          ctx.lineWidth = 1.3;
+          ctx.setLineDash([5, 3]);
+          ctx.fillRect(-pw * 0.5, -ph * 0.5, pw, ph);
+          ctx.strokeRect(-pw * 0.5, -ph * 0.5, pw, ph);
+          ctx.setLineDash([]);
+          ctx.restore();
+          if (gname && pw > 38 && this.camScale >= 0.4) {
+            ctx.font = "600 10px system-ui, sans-serif";
+            const tw = ctx.measureText(gname).width + 8;
+            ctx.fillStyle = "rgba(15, 23, 42, 0.8)";
+            ctx.fillRect(sx - tw * 0.5, sy - 7, tw, 14);
+            ctx.fillStyle = "#bfdbfe";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(gname, sx, sy);
+          }
+        }
+      }
       for (const [i, gs] of (this.perfil.grandstands ?? []).entries()) {
         const sel = this.esSeleccionado("gradas", i);
         const dep = gs.depth ?? (gs.main ? 22 : 16);
@@ -747,7 +871,7 @@ export class Vista2DEditor {
       }
     }
 
-    // Puntos de alineación
+    // Puntos de alineación y guía visual del ajuste de fondo
     if (this.herramienta === "alinear") {
       const geo = this.obtenerGeoref();
       const rad = (geo.rot * Math.PI) / 180;
@@ -783,9 +907,34 @@ export class Vista2DEditor {
         ctx.beginPath();
         ctx.arc(saX, saY, 6, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillText("Marca ahora el punto equivalente en la pista", saX, saY - 14);
       }
+      const msg = this.puntoAlineacionPendiente
+        ? "Paso 2: pulsa ahora el punto equivalente en la PISTA"
+        : `Alinear por puntos (${this.paresAlineacion.length} hecho${this.paresAlineacion.length === 1 ? "" : "s"}) · Paso 1: pulsa un punto reconocible en el SATÉLITE/IMAGEN`;
+      this.dibujarBanner(msg, this.puntoAlineacionPendiente ? "#fb7185" : "#38bdf8");
+    } else if (this.herramienta === "moverFondo") {
+      this.dibujarBanner("Arrastra el fondo para acoplarlo · Alt+arrastrar para girar · Botón derecho para mover cámara", "#38bdf8");
     }
+  }
+
+  private dibujarBanner(texto: string, acento: string): void {
+    const ctx = this.ctx;
+    const w = this.cv.clientWidth || 640;
+    ctx.font = "600 12px system-ui, sans-serif";
+    const tw = Math.min(w - 24, ctx.measureText(texto).width + 24);
+    const x = (w - tw) * 0.5;
+    const y = 10;
+    ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
+    ctx.strokeStyle = acento;
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.roundRect(x, y, tw, 26, 6);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#f8fafc";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(texto, w * 0.5, y + 13, tw - 12);
   }
 
   private dibujarTiradorS(s: number, side: -1 | 0 | 1, color: string, etiqueta: string): void {
@@ -884,6 +1033,7 @@ export class Vista2DEditor {
 
       if (e.button === 1 || e.button === 2 || this.spaceDown) {
         this.drag = { kind: "pan", sx: e.clientX, sy: e.clientY, cx0: this.camX, cy0: this.camY };
+        this.actualizarCursor();
         return;
       }
 
@@ -891,6 +1041,22 @@ export class Vista2DEditor {
         if (this.reglaPts.length >= 2) this.reglaPts = [];
         this.reglaPts.push([gx, gy]);
         this.dibujar();
+        return;
+      }
+
+      if (this.herramienta === "moverFondo") {
+        const geoIni = this.obtenerGeoref();
+        const [refX, refY] = this.worldToScreen(this.cx + geoIni.dx, this.cy + geoIni.dy);
+        const ang0 = Math.atan2(-(sy - refY), sx - refX);
+        this.drag = {
+          kind: "moveBg",
+          modo: e.altKey ? "rotar" : "mover",
+          sx: e.clientX,
+          sy: e.clientY,
+          geoIni,
+          ang0,
+        };
+        this.actualizarCursor();
         return;
       }
 
@@ -906,11 +1072,25 @@ export class Vista2DEditor {
             dstY: gy - this.cy,
           });
           this.puntoAlineacionPendiente = null;
-          if (this.paresAlineacion.length >= 2) {
-            const fit = calcularAlineacionSimilitud(this.paresAlineacion);
+          if (this.paresAlineacion.length === 1) {
+            const par = this.paresAlineacion[0];
+            const base = this.obtenerGeoref();
+            const rad = (base.rot * Math.PI) / 180;
+            const rx = base.scale * (par.srcX * Math.cos(rad) - par.srcY * Math.sin(rad));
+            const ry = base.scale * (par.srcX * Math.sin(rad) + par.srcY * Math.cos(rad));
+            this.opts.onActualizarGeoref(
+              {
+                ...base,
+                dx: Math.round((par.dstX - rx) * 100) / 100,
+                dy: Math.round((par.dstY - ry) * 100) / 100,
+              },
+              true,
+            );
+          } else {
+            const fit = calcularAlineacionSimilitud(this.paresAlineacion, this.fijarEscalaFondo);
             if (fit) {
               const base = this.obtenerGeoref();
-              this.opts.onActualizarGeoref({ ...base, ...fit });
+              this.opts.onActualizarGeoref({ ...base, ...fit }, true);
             }
           }
         }
@@ -987,6 +1167,21 @@ export class Vista2DEditor {
         this.camX = this.drag.cx0 - (e.clientX - this.drag.sx) / this.camScale;
         this.camY = this.drag.cy0 + (e.clientY - this.drag.sy) / this.camScale;
         this.dibujar();
+      } else if (this.drag.kind === "moveBg") {
+        const g0 = this.drag.geoIni;
+        if (this.drag.modo === "mover") {
+          const dx = Math.round((g0.dx + (e.clientX - this.drag.sx) / this.camScale) * 100) / 100;
+          const dy = Math.round((g0.dy - (e.clientY - this.drag.sy) / this.camScale) * 100) / 100;
+          this.opts.onActualizarGeoref({ ...g0, dx, dy }, false);
+        } else {
+          const [refX, refY] = this.worldToScreen(this.cx + g0.dx, this.cy + g0.dy);
+          const ang = Math.atan2(-(sy - refY), sx - refX);
+          let deltaDeg = ((ang - this.drag.ang0) * 180) / Math.PI;
+          if (deltaDeg > 180) deltaDeg -= 360;
+          if (deltaDeg < -180) deltaDeg += 360;
+          const rot = Math.round((g0.rot + deltaDeg) * 100) / 100;
+          this.opts.onActualizarGeoref({ ...g0, rot }, false);
+        }
       } else if (this.drag.kind === "handle") {
         const proj = this.proyectarEnPista(gx, gy);
         if (this.drag.modo === "lat") {
@@ -1016,10 +1211,13 @@ export class Vista2DEditor {
       const d = this.drag;
       this.drag = null;
       this.imanTxtActual = null;
+      this.actualizarCursor();
       if (d.kind === "handle") {
         this.opts.onModificarRango(d.ref, {}, true);
       } else if (d.kind === "draw") {
         this.opts.onCrearElemento(this.capaActiva, d.s0, d.s1, d.side);
+      } else if (d.kind === "moveBg") {
+        this.opts.onActualizarGeoref(this.obtenerGeoref(), true);
       }
       this.dibujar();
     });

@@ -526,8 +526,12 @@ export interface ParAlineacion {
 /**
  * Calcula escala, rotación (grados) y desplazamiento (dx, dy en metros) mediante ajuste
  * de similitud por mínimos cuadrados a partir de 2 o más pares de puntos de control.
+ * Con `fijarEscala = true`, realiza un ajuste rígido (rotación + traslación con `scale = 1`).
  */
-export function calcularAlineacionSimilitud(pares: ParAlineacion[]): Required<Pick<TrackVisualGeoref, "scale" | "rot" | "dx" | "dy">> | null {
+export function calcularAlineacionSimilitud(
+  pares: ParAlineacion[],
+  fijarEscala = false,
+): Required<Pick<TrackVisualGeoref, "scale" | "rot" | "dx" | "dy">> | null {
   if (pares.length < 2) return null;
   const n = pares.length;
   let uxMean = 0, uyMean = 0, wxMean = 0, wyMean = 0;
@@ -548,7 +552,7 @@ export function calcularAlineacionSimilitud(pares: ParAlineacion[]): Required<Pi
   }
   if (D < 1e-6) return null;
   const theta = Math.atan2(B, A);
-  const scale = Math.hypot(A, B) / D;
+  const scale = fijarEscala ? 1 : Math.hypot(A, B) / D;
   if (!Number.isFinite(scale) || scale <= 0.01 || scale > 100) return null;
 
   const cosT = Math.cos(theta), sinT = Math.sin(theta);

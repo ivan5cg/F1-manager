@@ -4,6 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Editor visual de circuitos · Muro de Boxes</title>
+  <link rel="icon" href="data:," />
   <style>
     :root {
       --bg: #0f141c;
@@ -154,8 +155,8 @@
         <button id="toolSel" type="button" class="on" title="Seleccionar y arrastrar tiradores s0/s1 y laterales">Seleccionar</button>
         <button id="toolDraw" type="button" title="Dibuja un nuevo tramo de la capa activa arrastrando sobre la pista">Dibujar tramo</button>
         <button id="toolRegla" type="button" title="Mide distancia en metros entre dos puntos (R)">Regla (R)</button>
-        <button id="toolAlinear" type="button" title="Alinea el fondo marcando 2 o 3 pares de puntos (imagen → pista)">Alinear fondo</button>
-        <button id="btnResetAlineacion" type="button" title="Reinicia escala, giro y desplazamiento del fondo">Reiniciar</button>
+        <button id="toolAlinear" type="button" title="Abre el panel para mover, girar o alinear el fondo de referencia">Alinear fondo</button>
+        <button id="btnResetAlineacion" type="button" title="Restablece el fondo a la georreferencia base del circuito">Reiniciar</button>
         <span class="sep"></span>
         <button id="btnIman" type="button" class="on" title="Imán a curvas, extremos y marcas cada 10 m (S)">Imán (S)</button>
         <button id="btnCurvas" type="button" class="on" title="Muestra u oculta los nombres de las curvas sobre la pista">Curvas</button>
@@ -167,8 +168,22 @@
         </label>
         <label title="Encender o apagar el fondo"><input id="chkFondo" type="checkbox" checked /> Ver</label>
         <label title="Opacidad del fondo">Opac <input id="rngFondoOp" type="range" min="0" max="1" step="0.05" value="0.58" /></label>
-        <label title="Nivel de detalle (zoom de teselas)">Zoom <input id="rngFondoZoom" type="range" min="13" max="18" step="1" value="16" /></label>
+        <label title="Nivel de detalle (zoom de teselas)">Zoom <input id="rngFondoZoom" type="range" min="12" max="19" step="1" value="16" disabled /></label>
+        <label title="Elige automáticamente el detalle de teselas según el zoom actual"><input id="chkFondoZoomAuto" type="checkbox" checked /> Auto</label>
         <label title="Cargar imagen local (ortofoto/plano)"><input id="inpFondoLocal" type="file" accept="image/*" style="max-width:145px" /></label>
+      </div>
+      <div id="panelAlinear" class="subbarra" hidden>
+        <button id="btnAlinearMover" type="button" class="on" title="Arrastra el fondo con el ratón; Alt+arrastrar para girar">Mover / girar</button>
+        <button id="btnAlinearPuntos" type="button" title="Marca 2 o 3 pares de puntos entre la imagen y la pista">Por puntos</button>
+        <button id="btnDeshacerPunto" type="button" title="Deshace el último punto marcado">Deshacer punto</button>
+        <label title="Fija la escala a 1:1 (recomendado para satélite, OSM y ortofotos)"><input id="chkAlinearEscalaFija" type="checkbox" checked /> Escala 1:1</label>
+        <span class="sep"></span>
+        <label title="Desplazamiento horizontal en metros">X (m) <input id="inpGeoDx" type="number" step="1" value="0" style="width:60px" /></label>
+        <label title="Desplazamiento vertical en metros">Y (m) <input id="inpGeoDy" type="number" step="1" value="0" style="width:60px" /></label>
+        <label title="Giro en grados">Giro (°) <input id="inpGeoRot" type="number" step="0.1" value="0" style="width:60px" /></label>
+        <label title="Factor de escala">Esc <input id="inpGeoScale" type="number" step="0.005" min="0.05" max="20" value="1" style="width:64px" /></label>
+        <button id="btnResetAlineacion2" type="button" title="Vuelve a la georreferencia base del circuito">Base</button>
+        <button id="btnAlinearListo" type="button" class="primario" title="Termina el ajuste y vuelve a Seleccionar">Listo</button>
       </div>
       <div class="canvas-wrap">
         <canvas id="c2d"></canvas>

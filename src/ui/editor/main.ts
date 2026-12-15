@@ -49,10 +49,23 @@ const selFondo = $<HTMLSelectElement>("selFondo");
 const chkFondo = $<HTMLInputElement>("chkFondo");
 const rngFondoOp = $<HTMLInputElement>("rngFondoOp");
 const rngFondoZoom = $<HTMLInputElement>("rngFondoZoom");
+const chkFondoZoomAuto = $<HTMLInputElement>("chkFondoZoomAuto");
 const inpFondoLocal = $<HTMLInputElement>("inpFondoLocal");
 const btnResetAlineacion = $<HTMLButtonElement>("btnResetAlineacion");
 const infoAlineacion = $("infoAlineacion");
 const hud2d = $("hud2d");
+
+const panelAlinear = $("panelAlinear");
+const btnAlinearMover = $<HTMLButtonElement>("btnAlinearMover");
+const btnAlinearPuntos = $<HTMLButtonElement>("btnAlinearPuntos");
+const btnDeshacerPunto = $<HTMLButtonElement>("btnDeshacerPunto");
+const chkAlinearEscalaFija = $<HTMLInputElement>("chkAlinearEscalaFija");
+const inpGeoDx = $<HTMLInputElement>("inpGeoDx");
+const inpGeoDy = $<HTMLInputElement>("inpGeoDy");
+const inpGeoRot = $<HTMLInputElement>("inpGeoRot");
+const inpGeoScale = $<HTMLInputElement>("inpGeoScale");
+const btnResetAlineacion2 = $<HTMLButtonElement>("btnResetAlineacion2");
+const btnAlinearListo = $<HTMLButtonElement>("btnAlinearListo");
 
 const camBtns = {
   abordo: $<HTMLButtonElement>("camAbordo"),
@@ -149,6 +162,7 @@ function guardarPrefFondo(): void {
         activo: chkFondo.checked,
         opacidad: Number(rngFondoOp.value),
         zoom: Number(rngFondoZoom.value),
+        zoomAuto: chkFondoZoomAuto.checked,
       }),
     );
   } catch {
@@ -233,11 +247,38 @@ const vista2d = new Vista2DEditor({
     sincronizarTodo(false, true);
     setHerramienta("seleccionar");
   },
-  onActualizarGeoref: (geo: TrackVisualGeoref) => {
-    if (mostrandoAntes) return;
-    aplicarNuevoPerfil({ ...clonarPerfil(perfilEditado), georef: geo }, true);
-    actualizarInfoAlineacion();
-  },
+  onActualizarGeoref: (() => {
+    let geoDragRegistrado = false;
+    return (geo: TrackVisualGeoref | undefined, definitivo = true) => {
+      if (mostrandoAntes) return;
+      const conGeo = (baseP: TrackVisualProfile): TrackVisualProfile => {
+        const copia = clonarPerfil(baseP);
+        if (geo) copia.georef = geo;
+        else delete copia.georef;
+        return copia;
+      };
+      if (!definitivo) {
+        if (!geoDragRegistrado) {
+          historial.registrar(perfilEditado);
+          geoDragRegistrado = true;
+        }
+        perfilEditado = conGeo(perfilEditado);
+        vista2d.setPerfil(perfilEditado);
+        actualizarInfoAlineacion();
+        return;
+      }
+      if (geoDragRegistrado) {
+        geoDragRegistrado = false;
+        perfilEditado = conGeo(perfilEditado);
+        guardarBorradorLocal();
+        vista2d.setPerfil(perfilEditado);
+        actualizarUI();
+      } else {
+        aplicarNuevoPerfil(conGeo(perfilEditado), false);
+        actualizarInfoAlineacion();
+      }
+    };
+  })(),
   onCursorInfo: ({ s, side, anchoM, distBordeM, reglaM, imanTxt }) => {
     const ladoTxt = side > 0 ? "Der (+1)" : "Izq (-1)";
     const partes = [
@@ -382,26 +423,37 @@ const callbacksPanel: CallbacksPanel = {
 };
 
 function actualizarInfoAlineacion(): void {
-  const g = perfilVisible().georef;
+  const g = vista2d.obtenerGeoref();
   const est = vista2d.estadoAlineacion();
-  const baseTxt = g
-    ? `esc=${(g.scale ?? 1).toFixed(3)} · giro=${(g.rot ?? 0).toFixed(1)}° · dx=${(g.dx ?? 0).toFixed(1)}m · dy=${(g.dy ?? 0).toFixed(1)}m`
-    : "sin ajuste";
+  const baseTxt = `esc=${g.scale.toFixed(3)} · giro=${g.rot.toFixed(1)}° · dx=${g.dx.toFixed(1)}m · dy=${g.dy.toFixed(1)}m`;
   if (est.esperandoPista) {
     infoAlineacion.textContent = "Alineando: haz clic ahora en el punto equivalente sobre la pista.";
   } else if (est.pares > 0) {
-    infoAlineacion.textContent = `Puntos: ${est.pares}/3 · ${baseTxt}`;
+    infoAlineacion.textContent = `Puntos: ${est.pares} · ${baseTxt}`;
   } else {
     infoAlineacion.textContent = `${baseTxt} · ${vista2d.getAtribucion() || "fondo listo"}`;
   }
+  const activo = document.activeElement;
+  if (activo !== inpGeoDx) inpGeoDx.value = String(Math.round(g.dx * 10) / 10);
+  if (activo !== inpGeoDy) inpGeoDy.value = String(Math.round(g.dy * 10) / 10);
+  if (activo !== inpGeoRot) inpGeoRot.value = String(Math.round(g.rot * 100) / 100);
+  if (activo !== inpGeoScale) inpGeoScale.value = String(Math.round(g.scale * 10000) / 10000);
+  btnDeshacerPunto.disabled = !est.esperandoPista && est.pares === 0;
 }
 
+let herramientaActual: Herramienta2D = "seleccionar";
 function setHerramienta(h: Herramienta2D): void {
+  herramientaActual = h;
   vista2d.setHerramienta(h);
   btnToolSel.classList.toggle("on", h === "seleccionar");
   btnToolDraw.classList.toggle("on", h === "dibujar");
   btnToolRegla.classList.toggle("on", h === "regla");
-  btnToolAlinear.classList.toggle("on", h === "alinear");
+  const enAlineacion = h === "moverFondo" || h === "alinear";
+  btnToolAlinear.classList.toggle("on", enAlineacion);
+  panelAlinear.hidden = !enAlineacion;
+  btnAlinearMover.classList.toggle("on", h === "moverFondo");
+  btnAlinearPuntos.classList.toggle("on", h === "alinear");
+  btnDeshacerPunto.hidden = h !== "alinear";
   actualizarInfoAlineacion();
 }
 
@@ -424,24 +476,33 @@ function poblarSelectFondo(id: string): void {
   try {
     const saved = localStorage.getItem(FONDO_CFG_PREFIX + id);
     if (saved) {
-      const cfg = JSON.parse(saved) as { tipo?: TipoFondo2D; activo?: boolean; opacidad?: number; zoom?: number };
+      const cfg = JSON.parse(saved) as { tipo?: TipoFondo2D; activo?: boolean; opacidad?: number; zoom?: number; zoomAuto?: boolean };
       if (cfg.tipo && Array.from(selFondo.options).some((o) => o.value === cfg.tipo)) selFondo.value = cfg.tipo;
       if (typeof cfg.activo === "boolean") chkFondo.checked = cfg.activo;
       if (typeof cfg.opacidad === "number") rngFondoOp.value = String(cfg.opacidad);
       if (typeof cfg.zoom === "number") rngFondoZoom.value = String(cfg.zoom);
+      chkFondoZoomAuto.checked = typeof cfg.zoomAuto === "boolean" ? cfg.zoomAuto : true;
     } else if (Array.from(selFondo.options).some((o) => o.value === prev)) {
       selFondo.value = prev;
+      chkFondoZoomAuto.checked = true;
     } else {
       selFondo.value = fuentes.some((f) => f.id === "ortofoto") ? "ortofoto" : "osm";
+      chkFondoZoomAuto.checked = true;
     }
   } catch {
     selFondo.value = fuentes.some((f) => f.id === "ortofoto") ? "ortofoto" : "osm";
+    chkFondoZoomAuto.checked = true;
   }
+  rngFondoZoom.disabled = chkFondoZoomAuto.checked;
+  const esImagen = selFondo.value === "imagen";
+  chkAlinearEscalaFija.checked = !esImagen;
+  vista2d.setFijarEscalaFondo(!esImagen);
   vista2d.setFondo({
     tipo: selFondo.value as TipoFondo2D,
     activo: chkFondo.checked,
     opacidad: Number(rngFondoOp.value),
     zoom: Number(rngFondoZoom.value),
+    zoomAuto: chkFondoZoomAuto.checked,
   });
 }
 
@@ -485,7 +546,8 @@ async function cargarCircuito(id: string): Promise<void> {
 
   poblarSelectFondo(id);
   vista2d.setCircuito(id, track, perfilVisible(), true);
-  await vista3d.cargarCircuito(id, perfilVisible());
+  const gradasOsm = await vista3d.cargarCircuito(id, perfilVisible());
+  if (curId === id) vista2d.setOsmGradas(gradasOsm);
   inpObS.max = String(Math.round(track.length));
   inpObS.value = String(Math.round(track.curvas[0]?.frena ?? 0));
   actualizarUI();
@@ -602,7 +664,47 @@ btnCerrarAyuda.onclick = () => { modalAyuda.hidden = true; };
 btnToolSel.onclick = () => setHerramienta("seleccionar");
 btnToolDraw.onclick = () => setHerramienta("dibujar");
 btnToolRegla.onclick = () => setHerramienta("regla");
-btnToolAlinear.onclick = () => setHerramienta("alinear");
+btnToolAlinear.onclick = () => {
+  if (herramientaActual === "moverFondo" || herramientaActual === "alinear") {
+    setHerramienta("seleccionar");
+  } else {
+    setHerramienta("moverFondo");
+  }
+};
+btnAlinearMover.onclick = () => setHerramienta("moverFondo");
+btnAlinearPuntos.onclick = () => setHerramienta("alinear");
+btnDeshacerPunto.onclick = () => {
+  vista2d.deshacerPuntoAlineacion();
+  actualizarInfoAlineacion();
+};
+chkAlinearEscalaFija.onchange = () => {
+  vista2d.setFijarEscalaFondo(chkAlinearEscalaFija.checked);
+  actualizarInfoAlineacion();
+};
+btnAlinearListo.onclick = () => setHerramienta("seleccionar");
+
+const aplicarGeoInput = () => {
+  if (mostrandoAntes) return;
+  const g = vista2d.obtenerGeoref();
+  const dx = Number(inpGeoDx.value);
+  const dy = Number(inpGeoDy.value);
+  const rot = Number(inpGeoRot.value);
+  const scale = Number(inpGeoScale.value);
+  const next: TrackVisualGeoref = {
+    lat: g.lat,
+    lon: g.lon,
+    dx: Number.isFinite(dx) ? dx : g.dx,
+    dy: Number.isFinite(dy) ? dy : g.dy,
+    rot: Number.isFinite(rot) ? rot : g.rot,
+    scale: Number.isFinite(scale) && scale > 0.01 ? scale : g.scale,
+  };
+  aplicarNuevoPerfil({ ...clonarPerfil(perfilEditado), georef: next }, false);
+  actualizarInfoAlineacion();
+};
+inpGeoDx.onchange = aplicarGeoInput;
+inpGeoDy.onchange = aplicarGeoInput;
+inpGeoRot.onchange = aplicarGeoInput;
+inpGeoScale.onchange = aplicarGeoInput;
 
 let imanOn = true;
 btnIman.onclick = () => {
@@ -621,7 +723,12 @@ btnCurvas.onclick = () => {
 btnEncuadrar2d.onclick = () => vista2d.encuadrarTodo();
 
 selFondo.onchange = () => {
-  vista2d.setFondo({ tipo: selFondo.value as TipoFondo2D });
+  const tipo = selFondo.value as TipoFondo2D;
+  vista2d.setFondo({ tipo });
+  if (tipo !== "imagen" && tipo !== "ninguno") {
+    chkAlinearEscalaFija.checked = true;
+    vista2d.setFijarEscalaFondo(true);
+  }
   guardarPrefFondo();
   actualizarInfoAlineacion();
 };
@@ -634,7 +741,14 @@ rngFondoOp.oninput = () => {
   guardarPrefFondo();
 };
 rngFondoZoom.oninput = () => {
-  vista2d.setFondo({ zoom: Number(rngFondoZoom.value) });
+  chkFondoZoomAuto.checked = false;
+  rngFondoZoom.disabled = false;
+  vista2d.setFondo({ zoom: Number(rngFondoZoom.value), zoomAuto: false });
+  guardarPrefFondo();
+};
+chkFondoZoomAuto.onchange = () => {
+  rngFondoZoom.disabled = chkFondoZoomAuto.checked;
+  vista2d.setFondo({ zoomAuto: chkFondoZoomAuto.checked });
   guardarPrefFondo();
 };
 inpFondoLocal.onchange = () => {
@@ -644,16 +758,20 @@ inpFondoLocal.onchange = () => {
   img.onload = () => {
     selFondo.value = "imagen";
     chkFondo.checked = true;
+    chkAlinearEscalaFija.checked = false;
+    vista2d.setFijarEscalaFondo(false);
     vista2d.setImagenLocal(img);
     guardarPrefFondo();
     actualizarInfoAlineacion();
   };
   img.src = URL.createObjectURL(f);
 };
-btnResetAlineacion.onclick = () => {
+const resetAlineacion = () => {
   vista2d.limpiarAlineacion();
   actualizarInfoAlineacion();
 };
+btnResetAlineacion.onclick = resetAlineacion;
+btnResetAlineacion2.onclick = resetAlineacion;
 
 // Cámaras y entorno 3D
 camBtns.abordo.onclick = () => vista3d.setCamara({ modo: "abordo", s: Number(inpObS.value) || 0 });
