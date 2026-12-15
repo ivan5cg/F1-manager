@@ -9,7 +9,7 @@ import shapely as geo
 from shapely import LineString, Point, Polygon
 from shapely.ops import substring
 
-from .bosque import copas
+from .bosque import RADIO, copas, lindero, ondular
 from .geometria import derecha, ruido, tangente, triangulos, unitario, vert
 
 
@@ -330,7 +330,7 @@ def terreno(c):
     # Las cajas del extractor encierran componentes de la máscara, incluidos sus claros.
     masas = c.src["entorno"]["bosques"]
     if not masas:
-        return
+        return []
     mascara = c.mascara("bosque")
     paso = e["paso"]
     cobertura = geo.union_all(
@@ -344,17 +344,23 @@ def terreno(c):
     # Redondea las esquinas de las celdas, conservando los claros de una celda.
     radio = paso * 0.46
     cobertura = cobertura.buffer(radio).buffer(-2 * radio).buffer(radio)
-    reserva = geo.union_all(c.libre + [c.ocupado.simplify(1).buffer(10, quad_segs=2)])
-    cerca = c.linea.simplify(1).buffer(80)
+    reserva = geo.union_all(c.libre + [c.ocupado.buffer(10.05)])
+    geo.prepare(reserva)
+    margen = reserva.buffer(0.25)
+    cerca = c.linea.simplify(1).buffer(RADIO)
     geo.prepare(cerca)
     visto = Polygon()
+    formas = []
     for b in masas:
         area = Polygon(b["poligono"]).buffer(0) & zona
         if not cobertura.is_empty and area.equals(area.envelope):
             area &= cobertura
-        area = ((area - reserva) - visto).buffer(-6, quad_segs=2).buffer(6, quad_segs=3)
+        area = ((area - margen) - visto).buffer(-6, quad_segs=2).buffer(6, quad_segs=3)
         visto |= area
         if area.is_empty:
             continue
+        area = ondular(area, cerca)
+        formas.append((area, b))
         for lod in (0, 1):
             copas(c, area, b, cerca, lod)
+    return lindero(c, formas, reserva)

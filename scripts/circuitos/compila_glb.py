@@ -140,7 +140,7 @@ def compilar(cid, tmp, capturas, tolerar_solapes=False):
     arquitectura(c)
     muros(c)
     c.escapatorias()
-    terreno(c)
+    borde = terreno(c)
     arrays = {}
     for (nombre, mat), vertices in c.mallas.items():
         a = np.array(vertices, dtype=np.float64)
@@ -179,6 +179,8 @@ def compilar(cid, tmp, capturas, tolerar_solapes=False):
         camarasTv=camaras,
         licencias=src["metadatos"]["licencias"],
     )
+    if borde:
+        meta["bosque"] = {"borde": borde}
     ruta = tmp / "meta.json"
     ruta.write_text(
         json.dumps(meta, ensure_ascii=False, allow_nan=False, separators=(",", ":")) + "\n",

@@ -14,7 +14,7 @@ import shapely as geo
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from compila_glb import Circuito, arquitectura, comprobar, compilar, muros, publicar
 from blender.entorno import sin_bucles
-from blender.bosque import copas, perfil
+from blender.bosque import copas, lindero, perfil
 
 
 class Pruebas(unittest.TestCase):
@@ -25,10 +25,47 @@ class Pruebas(unittest.TestCase):
                 compilar("prueba", None, None)
 
     def test_transicion_bosque(self):
-        alturas = [perfil(0, 0, d, 18)[0] for d in (0, 4, 8, 10, 20)]
+        alturas = [perfil(0, 0, d, 18)[0] for d in range(6)]
         self.assertLess(alturas[0], 0)
         self.assertTrue(np.all(np.diff(alturas) > 0))
+        self.assertEqual(alturas[-1], perfil(0, 0, 20, 18)[0])
         self.assertNotEqual(perfil(0, 0, 20, 18)[1], perfil(7, 3, 20, 18)[1])
+
+    def test_crestas_acotadas(self):
+        for media in (12, 18, 30):
+            alturas = [perfil(x, y, 5, media)[0] for x in range(100) for y in range(15)]
+            self.assertLessEqual(max(alturas), media + 3)
+            self.assertGreater(min(alturas), media - 3)
+            self.assertGreater(np.ptp(alturas), 2)
+
+    def test_lindero_visible_sobre_terreno(self):
+        c = self.circuito()
+        c.origen = np.array([10, 5])
+        c.linea = geo.LineString([(0, 0), (200, 0)])
+        c.edificios = geo.box(90, 8, 110, 15)
+        c.cara("TERRENO_CERCANO", "TERRENO", (0, 0, 0), (200, 0, 20),
+               (200, 120, 26), (0, 120, 6))
+        reserva = geo.union_all([c.linea.buffer(10), c.edificios, geo.box(25, 16, 50, 23)])
+        area = geo.box(0, 20, 140, 50) - geo.box(55, 25, 80, 35)
+        masa = dict(alturaMedia=18, densidad=0.85)
+        masas = [(pol, masa) for pol in (area, geo.box(150, 81, 200, 100), geo.box(0, 60, 140, 75))]
+        puntos = lindero(c, masas, reserva)
+        self.assertGreater(len(puntos), 6)
+        xy = np.array(puntos)[:, [0, 2]]
+        distancias = np.linalg.norm(xy[:, None] - xy, axis=2)
+        np.fill_diagonal(distancias, np.inf)
+        self.assertGreaterEqual(distancias.min(), 6)
+        self.assertLessEqual(np.median(distancias.min(axis=1)), 10)
+        for x, y, z, altura in puntos:
+            p = geo.Point(x + 10, 5 - z)
+            self.assertLessEqual(c.linea.distance(p), 80)
+            self.assertFalse(reserva.covers(p))
+            self.assertFalse(90 <= p.x <= 110)
+            self.assertEqual(p.y, 20)  # Sin claros, traseras ni masas ocultas.
+            self.assertAlmostEqual(y, p.x / 10 + p.y / 20, places=5)
+            self.assertTrue(14 <= altura <= 21)
+        with patch("blender.bosque.MAX_BORDE", 3):
+            self.assertEqual(len(lindero(c, masas, reserva)), 3)
 
     def test_bosque_sin_faldones_ni_puentes(self):
         c = self.circuito()
@@ -38,6 +75,10 @@ class Pruebas(unittest.TestCase):
             copas(c, area, dict(alturaMedia=18, densidad=0.85), area.buffer(1), lod)
             vs = np.array(c.mallas[f"BOSQUE_MASAS_LOD{lod}", "MAT_BOSQUE"])
             self.assertGreater(vs[:, 2].max(), 12)
+            self.assertLessEqual(vs[:, 2].max(), 18 + 3)
+            frente = vs[(vs[:, 1] >= 4.8) & (vs[:, 1] <= 5) & (vs[:, 0] > 10) & (vs[:, 0] < 150)]
+            self.assertTrue(len(frente))
+            self.assertGreater(frente[:, 2].min(), 15)
             caras = geo.polygons(vs[:, :2].reshape(-1, 3, 2))
             self.assertTrue(geo.covers(area, caras).all())
             self.assertTrue((geo.area(caras) > 0).all())
