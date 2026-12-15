@@ -160,10 +160,12 @@ html[data-tema="limpio"] .drivers { gap: 6px; padding: 4px 6px calc(6px + var(--
 html[data-tema="limpio"] .dcard { gap: 4px; padding: 6px; border-radius: var(--r); background: var(--srf); }
 html[data-tema="limpio"] .dcard .h { gap: 6px; }
 /* acento de la escudería en la cabecera: el número en su color y la franja del nombre teñida */
-html[data-tema="limpio"] .dcard .h { margin: -6px -6px 0; padding: 0 6px 0 0; height: 32px; border-radius: var(--r) var(--r) 0 0; background: color-mix(in srgb, var(--tc) 24%, var(--srf)); overflow: hidden; }
-html[data-tema="limpio"] .dcard .h .posbox { min-width: 34px; margin: 0; padding: 0; border-radius: 0; background: var(--tc); color: var(--tci); font-size: 15px; }
+html[data-tema="limpio"] .dcard .h { margin: -6px -6px 0; padding: 0 6px 0 0; height: 22px; border-radius: var(--r) var(--r) 0 0; background: color-mix(in srgb, var(--tc) 24%, var(--srf)); overflow: hidden; }
+html[data-tema="limpio"] .dcard .h .posbox { min-width: 28px; margin: 0; padding: 0; border-radius: 0; background: var(--tc); color: var(--tci); font-size: 13px; }
 html[data-tema="limpio"] .dcard .h .hm { padding: 0; background: transparent; }
-html[data-tema="limpio"] .dcard .h .nm { padding: 0; background: transparent; box-shadow: none; color: var(--text); letter-spacing: .01em; }
+html[data-tema="limpio"] .dcard .h .hm svg { height: 17px; width: auto; }
+html[data-tema="limpio"] .dcard .h .nm { padding: 0; background: transparent; box-shadow: none; color: var(--text); letter-spacing: .01em; font-size: 12px; }
+html[data-tema="limpio"] .dcard .h .nm .tyre { width: 15px; height: 15px; border-width: 2px; font-size: 8px; }
 html[data-tema="limpio"] .dcard .ln { padding: 0 2px 2px; border-radius: 4px; background: transparent; color: var(--dim); }
 html[data-tema="limpio"] .dcard .ln .chip { border-radius: 4px; }
 html[data-tema="limpio"] .dcard .stats { gap: 3px; }
