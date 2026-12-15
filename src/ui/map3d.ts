@@ -41,7 +41,7 @@ import { GLSL_NOISE, createRibbonMatFactory, DOF_SHADER, GRADE_SHADER } from "./
 import { buildTrackData, sampleTrack, arrAt as arrAtTrack, pitRampOf, pitBoxRampOf, pitLaneOffOf, pitTunnelYOf } from "./map3d/trazado";
 import {
   paqueteCircuitoCargado, aplicaLodCircuito, enlazaMaterialesCircuito,
-  cotaYPeralteMeta, construyeRealPitDesdeMeta, escalaMonoplazaAerea1a1,
+  cotaYPeralteMeta, construyeRealPitDesdeMeta, mideExplanadaGlb, escalaMonoplazaAerea1a1,
 } from "./map3d/circuitoGlb";
 import { creaMaterialesCircuitoGlb } from "./map3d/materialesGlb";
 
@@ -1811,7 +1811,7 @@ function buildWorld() {
 
   let realPit = null, road = null, updateSausages = null, boatMeshRef = null, treeMesh = null, props = null, ferrisWheel = null;
   let towers = [], night = !!vis.floodlights, posts = [], casetas = [], brakeBoards = [], townLights = null;
-  let glbRoot = null, glbMats = null, glbMeta = null, hasGlb = false, glbLodFar = false;
+  let glbRoot = null, glbMats = null, glbMeta = null, hasGlb = false, glbLodFar = false, pitExpW = 8.0;
   let lampPos = [], lamps = null, poles = null, halos = null;
   let dObj = (DBG.objs = { tv: [], puente: [], focos: [], comisarios: [], frenada: brakes.map((bi) => mod(bi * T.ds - 128, T.L)), viejos: 0 });
   let terrYFn = (x, z) => (T.env ? T.env.at(x, z) : T.hmean);
@@ -1837,9 +1837,20 @@ function buildWorld() {
       gSlot = realPit.boxSlotDist > 1 ? realPit.boxSlotDist : slot0;
       DBG.gaV = gaV;
     }
+    const { anchoExp, cajonU } = mideExplanadaGlb(glbRoot, glbMeta);
+    pitExpW = anchoExp;
     const pitBoxMeta = realPit.boxSlotDist > 1
-      ? { ini: realPit.boxIniDist, span: realPit.boxSpanDist, slot: realPit.boxSlotDist }
-      : null;
+      ? {
+          ini: realPit.boxIniDist,
+          span: realPit.boxSpanDist,
+          slot: realPit.boxSlotDist,
+          expW: anchoExp,
+          cajonU,
+          entS: glbMeta.pitlane.entradaS,
+          spanS: mod(glbMeta.pitlane.salidaS - glbMeta.pitlane.entradaS, T.L),
+          pitLen: glbMeta.pitlane.longitud,
+        }
+      : { ini: T.pitBoxA, span: T.pitBoxB - T.pitBoxA, slot: 0, expW: anchoExp, cajonU, entS: glbMeta.pitlane.entradaS, spanS: mod(glbMeta.pitlane.salidaS - glbMeta.pitlane.entradaS, T.L), pitLen: glbMeta.pitlane.longitud };
     glbMats = creaMaterialesCircuitoGlb({ THREE, U, DET_U, skyU, FAN_U, adTex: adsTex, vis, bio, T, track, sess, W_REAL, pitBoxMeta });
     enlazaMaterialesCircuito(glbRoot, glbMats.mapa);
     glbLodFar = camMode === "circuito";
@@ -4288,7 +4299,7 @@ function buildWorld() {
   // dos juegos de mallas: la ligera para todos y la fina para los (pocos) coches cercanos con calidad alta
   const cars = inst(CAR_LO, CAR_MAT, NC, 10), wheels = inst(WHEEL_LO, WHEEL_MAT, NC * 4, 10);
   const carsHi = inst(CAR_GEO, CAR_MAT, NC, 10), wheelsHi = inst(WHEEL_GEO, WHEEL_MAT, NC * 4, 10);
-  cars.castShadow = wheels.castShadow = carsHi.castShadow = wheelsHi.castShadow = true; cars.receiveShadow = carsHi.receiveShadow = true;
+  cars.castShadow = carsHi.castShadow = true; wheels.castShadow = wheelsHi.castShadow = false; cars.receiveShadow = carsHi.receiveShadow = true;
   const blobs = inst(BLOB_GEO, BLOB_MAT, NC, 6);
   const sg = new THREE.InstancedBufferGeometry();
   sg.setAttribute("position", new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3)); sg.setIndex([0, 1, 2, 0, 2, 3]);
@@ -4470,7 +4481,7 @@ function buildWorld() {
   });
   dObj.kit = trackKit.sitios; dObj.casetas = casetas;
   if (ferrisWheel) trackKit.setFerrisTarget(ferrisWheel);
-  const curWorld = { all, hasGlb, glbRoot, glbMeta, glbMats, glbLodFar, trackKit, realPit, cityRoofs, brakeBoards, props, updateSausages, trees: treeMesh, treeMeshes: treeMesh ? [treeMesh] : [], treeLod: null, townLights, sparkMesh, fists, chk, beams, towers, night, lampPos, debris, marsh, crane, blank, gant, glit, markMesh, posts, flags, scCar, scBar, road, cars, wheels, crewS, crewC, jacks, loose, puffs, blobs, spray, discs, rings, ghostRings, lamps, poles, halos, decals, steer, torso, carIdx, c2src: c2a.slice(), hlsA: hla, hlsB: hlb, hlA: CAR_LO.attributes.aHelm, hlB: CAR_LO.attributes.aHelm2, hlAH: CAR_GEO.attributes.aHelm, hlBH: CAR_GEO.attributes.aHelm2, carsHi, wheelsHi, col2: CAR_LO.attributes.aCol2, livSrc, carData: CAR_LO.attributes.aCarData, col2H: CAR_GEO.attributes.aCol2, carDataH: CAR_GEO.attributes.aCarData, brakeH, brakeL, wheelFxH, wheelFxL, cell: dg.attributes.aCell };
+  const curWorld = { all, hasGlb, glbRoot, glbMeta, glbMats, glbLodFar, pitExpW, trackKit, realPit, cityRoofs, brakeBoards, props, updateSausages, trees: treeMesh, treeMeshes: treeMesh ? [treeMesh] : [], treeLod: null, townLights, sparkMesh, fists, chk, beams, towers, night, lampPos, debris, marsh, crane, blank, gant, glit, markMesh, posts, flags, scCar, scBar, road, cars, wheels, crewS, crewC, jacks, loose, puffs, blobs, spray, discs, rings, ghostRings, lamps, poles, halos, decals, steer, torso, carIdx, c2src: c2a.slice(), hlsA: hla, hlsB: hlb, hlA: CAR_LO.attributes.aHelm, hlB: CAR_LO.attributes.aHelm2, hlAH: CAR_GEO.attributes.aHelm, hlBH: CAR_GEO.attributes.aHelm2, carsHi, wheelsHi, col2: CAR_LO.attributes.aCol2, livSrc, carData: CAR_LO.attributes.aCarData, col2H: CAR_GEO.attributes.aCol2, carDataH: CAR_GEO.attributes.aCarData, brakeH, brakeL, wheelFxH, wheelFxL, cell: dg.attributes.aCell };
   world = curWorld;
   syncTreeShadows();
   // ---- carga asíncrona de los .glb de entorno (árboles del bioma, mecánicos y yates) sin bloquear el arranque
@@ -5482,19 +5493,40 @@ function placeCars(list, W, kScale = carK(W)) {
     if (world?.realPit && (p.pitU >= 0 || (world?.hasGlb && p.gar > 0)) && !p.rp) {
       const pitU = p.pitU >= 0 ? p.pitU : world.realPit.uOfS(p.s);
       const rp = world.realPit.sample(pitU, W, _a);
+      const cajon = world.hasGlb ? world.realPit.cajonDeEquipo?.(p.c.team.id) : null;
       const dir = T.pitInv ? -1 : 1;
+      const sideDef = dir * T.PS;
+      const sidePit = cajon ? (Math.sign(cajon.lat) || sideDef) : sideDef;
       let boxLat = world?.hasGlb
-        ? dir * T.PS * p.box * 2.95
-        : dir * T.PS * p.box * 0.82 * W * arrAt(T.wr, rp.s);
+        ? p.box * (cajon ? cajon.lat : sideDef * 8.75)
+        : sideDef * p.box * 0.82 * W * arrAt(T.wr, rp.s);
       if (world?.hasGlb && p.gar > 0) {
-        boxLat += dir * T.PS * (2.6 + 2.4 * kScale) * p.gar;
+        const garOff = Math.max(3.6, (world.pitExpW ?? 8.0) * 0.5 + 0.5) + 1.8 * kScale;
+        boxLat = (cajon ? cajon.lat : sideDef * 8.75) + sidePit * garOff * p.gar;
       }
-      p.x = rp.x; p.y = rp.y; p.z = rp.z; p.tx = rp.tx; p.tz = rp.tz; p.rx = rp.rx; p.rz = rp.rz;
-      p.px = rp.x + rp.rx * boxLat; p.py = rp.y; p.pz = rp.z + rp.rz * boxLat;
       const incl = 1 / Math.hypot(1, rp.ty);
+      p.x = rp.x; p.y = rp.y; p.z = rp.z; p.tx = rp.tx; p.tz = rp.tz; p.rx = rp.rx; p.rz = rp.rz;
+      p.px = rp.x + rp.rx * boxLat;
+      p.py = cajon ? rp.y + ((cajon.y + 0.04) - rp.y) * Math.min(1, p.box + p.gar) : rp.y;
+      p.pz = rp.z + rp.rz * boxLat;
       p.fx = rp.tx * incl; p.fy = rp.ty * incl; p.fz = rp.tz * incl; p.sx = rp.rx; p.sz = rp.rz;
-      p.pitYaw = dir * T.PS * (p.pitSteer || 0);
-      p.yaw = p.gar > 0 ? -dir * T.PS * Math.PI / 2 * p.gar + p.pitYaw * (1 - p.gar) : p.pitYaw;
+      if (cajon && p.gar <= 0 && p.box > 0.85) {
+        // Al entrar al cajón en BOXES_EXPLANADA, ajusta exactamente a (x, y, z) y rumbo de meta.pitlane.cajones.
+        const du = Math.abs(pitU - cajon.u) * Math.max(1, world.realPit.totL);
+        const snapK = sstep(0.85, 1.0, p.box) * (1 - sstep(0.8, 3.0, du));
+        if (snapK > 0) {
+          p.px += (cajon.x - p.px) * snapK;
+          p.py += (cajon.y + 0.04 - p.py) * snapK;
+          p.pz += (cajon.z - p.pz) * snapK;
+          const fx = p.fx + (cajon.tx * incl - p.fx) * snapK;
+          const fz = p.fz + (cajon.tz * incl - p.fz) * snapK;
+          const fh = Math.hypot(fx, fz) || 1;
+          p.fx = (fx / fh) * incl; p.fz = (fz / fh) * incl;
+          p.sx = -p.fz / incl; p.sz = p.fx / incl;
+        }
+      }
+      p.pitYaw = sidePit * (p.pitSteer || 0);
+      p.yaw = p.gar > 0 ? -sidePit * Math.PI / 2 * p.gar + p.pitYaw * (1 - p.gar) : p.pitYaw;
       p.gnd = 0; p.yUp = 0; p.bank = 0; p.l0 = boxLat;
       continue;
     }
@@ -5816,24 +5848,36 @@ function updateCamera(dt, now) {
     want.pos.copy(heliPos); want.look.set(p.px + ax * 6, p.py, p.pz + az * 6);
     want.fov = clamp(2 * Math.atan(22 * fast / want.pos.distanceTo(want.look)) * 180 / Math.PI, 6, 30);
   } else if (mode === "boxes") {
-    // pit-lane: junto al muro frente al garaje de su equipo (con anchura real para no salir fuera en el 1.er fotograma)
-    const uGarGlb = world?.hasGlb ? world.realPit?.uDeEquipo?.(p.c.team.id) : null;
-    if (uGarGlb !== null && uGarGlb !== undefined && world?.realPit) {
-      const uCam = Math.max(0, uGarGlb - 16 / Math.max(50, world.realPit.totL));
-      const rpCam = world.realPit.sample(uCam, W_REAL, _tq);
-      const dir = T.pitInv ? -1 : 1;
-      const wl = -dir * T.PS * 2.4;
-      want.pos.set(rpCam.x + rpCam.rx * wl, rpCam.y + 3.0, rpCam.z + rpCam.rz * wl);
+    // pit-lane: desde el muro sobre la calle rápida mirando al cajón en BOXES_EXPLANADA y la fachada del equipo
+    const cajonCam = world?.hasGlb ? world.realPit?.cajonDeEquipo?.(p.c.team.id) : null;
+    if (cajonCam) {
+      const side = Math.sign(cajonCam.lat) || (T.pitInv ? -1 : 1) * T.PS;
+      want.pos.set(
+        cajonCam.x - cajonCam.tx * 13.5 - cajonCam.rx * side * 8.2,
+        cajonCam.y + 3.2,
+        cajonCam.z - cajonCam.tz * 13.5 - cajonCam.rz * side * 8.2,
+      );
       want.look.set(p.px, p.py + 0.7, p.pz);
-      want.fov = clamp(2 * Math.atan(5 / want.pos.distanceTo(want.look)) * 180 / Math.PI, 18, 55);
+      want.fov = clamp(2 * Math.atan(5.5 / want.pos.distanceTo(want.look)) * 180 / Math.PI, 20, 56);
     } else {
-      const laneLen = T.L - track.pit.entry + track.pit.exit, gs = track.pit.entry + laneLen * (gaV.get(p.c.team.id) ?? 0.5);
-      sample(gs - 16, _tq);
-      const boxW = Math.min(curW, W_REAL * 1.25);
-      const wl = (T.pitInv ? T.pitOff + 0.42 : T.pitOff - 0.58) * boxW * arrAt(T.wr, gs) * T.PS;
-      want.pos.set(_tq.x + _tq.rx * wl, _tq.y + 3.0, _tq.z + _tq.rz * wl);
-      want.look.set(p.px, p.py + 0.7, p.pz);
-      want.fov = clamp(2 * Math.atan(5 / want.pos.distanceTo(want.look)) * 180 / Math.PI, 18, 55);
+      const uGarGlb = world?.hasGlb ? world.realPit?.uDeEquipo?.(p.c.team.id) : null;
+      if (uGarGlb !== null && uGarGlb !== undefined && world?.realPit) {
+        const uCam = Math.max(0, uGarGlb - 16 / Math.max(50, world.realPit.totL));
+        const rpCam = world.realPit.sample(uCam, W_REAL, _tq);
+        const dir = T.pitInv ? -1 : 1;
+        const wl = -dir * T.PS * 2.4;
+        want.pos.set(rpCam.x + rpCam.rx * wl, rpCam.y + 3.0, rpCam.z + rpCam.rz * wl);
+        want.look.set(p.px, p.py + 0.7, p.pz);
+        want.fov = clamp(2 * Math.atan(5 / want.pos.distanceTo(want.look)) * 180 / Math.PI, 18, 55);
+      } else {
+        const laneLen = T.L - track.pit.entry + track.pit.exit, gs = track.pit.entry + laneLen * (gaV.get(p.c.team.id) ?? 0.5);
+        sample(gs - 16, _tq);
+        const boxW = Math.min(curW, W_REAL * 1.25);
+        const wl = (T.pitInv ? T.pitOff + 0.42 : T.pitOff - 0.58) * boxW * arrAt(T.wr, gs) * T.PS;
+        want.pos.set(_tq.x + _tq.rx * wl, _tq.y + 3.0, _tq.z + _tq.rz * wl);
+        want.look.set(p.px, p.py + 0.7, p.pz);
+        want.fov = clamp(2 * Math.atan(5 / want.pos.distanceTo(want.look)) * 180 / Math.PI, 18, 55);
+      }
     }
   } else if (mode === "trasera") {
     // alerón trasero: en la deriva, mirando hacia atrás (se ve al que viene detrás)
@@ -6328,15 +6372,29 @@ function draw3d(dt, now) {
     }
     for (const b of world.brakeBoards || []) b.visible = !tiny;
   }
-  const fine = q >= 2 && far < 0.5, { carsHi, wheelsHi } = world, _zero = mS.clone().makeScale(0, 0, 0);
+  const fine = q >= 2 && far < 0.5, { carsHi, wheelsHi } = world;
+  const isOnboardMode = (camMode === "abordo" || camMode === "piloto") && !replay;
+  const fcDash = isOnboardMode ? followCar() : null;
+  const fcMain = followCar();
+  // Selecciona como máximo los 4-5 coches más cercanos (< 65 m) para CAR_GEO/WHEEL_GEO, priorizando el seguido.
+  const hiMap = new Map();
   let nH = 0;
+  if (fine) {
+    const hiCap = isOnboardMode ? 4 : 5;
+    const hiMaxD2 = 65 * 65;
+    const cand = [];
+    for (const p of list) {
+      const d2 = camera.position.distanceToSquared(_ws.set(p.px, p.py, p.pz));
+      if (d2 < hiMaxD2 || p.c === fcMain) cand.push({ p, d2: p.c === fcMain ? -1 : d2 });
+    }
+    cand.sort((a, b) => a.d2 - b.d2);
+    for (let j = 0; j < Math.min(hiCap, cand.length); j++) hiMap.set(cand[j].p, nH++);
+  }
   const dr = W * 0.6 * far;
-  let i = 0, ns = 0, nS = 0, nC = 0, nJ = 0, nL = 0, nG = 0, nB = 0, nF = 0;
+  let i = 0, nLo = 0, nSt = 0, nTo = 0, ns = 0, nS = 0, nC = 0, nJ = 0, nL = 0, nG = 0, nB = 0, nF = 0;
   const { fists } = world, podium = sess.chequered ? sess.cars.filter((o) => o.loc === "fin" && isFinite(o.finishT)).sort((a, b) => a.finishT - b.finishT).slice(0, 3).map((o) => o.id) : [];
   cs.d = cs.m = cs.c = cs.b = 0;
   const { crewS, crewC, jacks, loose, gant, glit, blank } = world;
-  const isOnboardMode = (camMode === "abordo" || camMode === "piloto") && !replay;
-  const fcDash = isOnboardMode ? followCar() : null;
   dashMesh.visible = false;
   mirrorL.visible = false;
   mirrorR.visible = false;
@@ -6367,10 +6425,12 @@ function draw3d(dt, now) {
       f2y * k, u2y * k, ry * k, p.py + (0.03 + 0.09 * lift + (p.gar >= 0.999 ? 0.08 : 0)) * k + (p.yUp || 0),
       f2z * k, u2z * k, rz * k, p.pz,
       0, 0, 0, 1);
-    // malla fina solo para los coches cerca de la cámara (hasta 8); en la ligera, ese hueco queda vacío
-    const hi = fine && nH < 8 && camera.position.distanceToSquared(_ws.set(p.px, p.py, p.pz)) < 150 * 150 ? nH++ : -1;
-    cars.setMatrixAt(i, hi >= 0 ? _zero : m4); cars.setColorAt(i, _col.set(c.team.color));
-    if (hi >= 0) { carsHi.setMatrixAt(hi, m4); carsHi.setColorAt(hi, _col); }
+    const d2Cam = camera.position.distanceToSquared(_ws.set(p.px, p.py, p.pz));
+    const hi = hiMap.get(p) ?? -1;
+    const lo = hi < 0 ? nLo++ : -1;
+    const colC = _col.set(c.team.color);
+    if (hi >= 0) { carsHi.setMatrixAt(hi, m4); carsHi.setColorAt(hi, colC); }
+    else { cars.setMatrixAt(lo, m4); cars.setColorAt(lo, colC); }
     const steer = clamp(Math.atan(3.5 * p.kap) * 1.6 - (p.pitYaw || 0) * 1.4, -0.55, 0.55);
     const brkT = c.loc === "track" ? clamp((-p.acc - 10) / 26, 0, 1) : 0;
     p.brk = p.brk === undefined ? brkT : p.brk + (brkT - p.brk) * (1 - Math.exp(-dt / 0.18));
@@ -6383,28 +6443,32 @@ function draw3d(dt, now) {
       mL.makeRotationY(wd[2] ? steer : 0).multiply(mS.makeRotationZ(-p.spin)).scale(_ws.set(1, 1, wd[3])).setPosition(wd[0], 0.36, wd[1]);
       if (off) mW.makeScale(0, 0, 0); else mW.multiplyMatrices(m4, mL);
       const brkGlow = (w < 2 ? p.brk : p.brk * 0.55) * brkBoost;
-      world.brakeL.array[i * 4 + w] = brkGlow;
-      world.wheelFxL.array[(i * 4 + w) * 2] = spd01;
-      world.wheelFxL.array[(i * 4 + w) * 2 + 1] = wear01;
       if (hi >= 0) {
-        wheelsHi.setMatrixAt(hi * 4 + w, mW); wheelsHi.setColorAt(hi * 4 + w, _col); wheels.setMatrixAt(i * 4 + w, _zero);
+        wheelsHi.setMatrixAt(hi * 4 + w, mW); wheelsHi.setColorAt(hi * 4 + w, _col);
         world.brakeH.array[hi * 4 + w] = brkGlow;
         world.wheelFxH.array[(hi * 4 + w) * 2] = spd01;
         world.wheelFxH.array[(hi * 4 + w) * 2 + 1] = wear01;
+      } else {
+        wheels.setMatrixAt(lo * 4 + w, mW); wheels.setColorAt(lo * 4 + w, _col);
+        world.brakeL.array[lo * 4 + w] = brkGlow;
+        world.wheelFxL.array[(lo * 4 + w) * 2] = spd01;
+        world.wheelFxL.array[(lo * 4 + w) * 2 + 1] = wear01;
       }
-      else wheels.setMatrixAt(i * 4 + w, mW);
-      wheels.setColorAt(i * 4 + w, _col);
       if (p.gar >= 0.999) { blank.setMatrixAt(nB, mW); blank.setColorAt(nB++, _c3.set(c.team.color)); } // en el garaje, con las mantas puestas
     }
     if (crewOn) {
-      // mecánicos y pórtico: anclados siempre al cajón fijo del equipo (gaV) para que no se deslicen con el coche al entrar/salir
+      // mecánicos y pórtico: anclados al cajón real de meta.json cuando hay GLB (sobre BOXES_EXPLANADA)
       const laneLenC = T.L - track.pit.entry + track.pit.exit, ga = gaV.get(c.team.id) ?? sess.garageAt(c), sBox = track.pit.entry + laneLenC * ga;
       let bx0, by0, bz0, bfx, bfz, brx, brz;
-      if (world?.realPit) {
+      const cajon = world?.hasGlb ? world.realPit?.cajonDeEquipo?.(c.team.id) : null;
+      if (cajon) {
+        bx0 = cajon.x; by0 = cajon.y + 0.04; bz0 = cajon.z;
+        bfx = cajon.tx; bfz = cajon.tz; brx = cajon.rx; brz = cajon.rz;
+      } else if (world?.realPit) {
         const uBox = world.realPit.uDeEquipo?.(c.team.id) ?? world.realPit.uOfS(sBox);
         const rp = world.realPit.sample(uBox, W, _sa);
         const bLat = world?.hasGlb
-          ? (T.pitInv ? -1 : 1) * T.PS * 2.95
+          ? (T.pitInv ? -1 : 1) * T.PS * 8.75
           : (T.pitInv ? -1 : 1) * T.PS * 0.82 * W * arrAt(T.wr, rp.s);
         bx0 = rp.x + rp.rx * bLat; by0 = rp.y; bz0 = rp.z + rp.rz * bLat;
         bfx = rp.tx; bfz = rp.tz; brx = rp.rx; brz = rp.rz;
@@ -6416,8 +6480,9 @@ function draw3d(dt, now) {
         bfx = _sa.tx / bl; bfz = _sa.tz / bl; brx = _sa.rx; brz = _sa.rz;
       }
       mG.set(bfx * k, 0, brx * k, bx0, 0, k, 0, by0, bfz * k, 0, brz * k, bz0, 0, 0, 0, 1);
-      const tc = _col.set(c.team.color), gs = T.pitInv ? -T.PS : T.PS;
-      const gz = (world?.hasGlb ? gs * 4.2 : gs * (0.83 * W * arrAt(T.wr, sBox) + 3.2)) / k;
+      const tc = _col.set(c.team.color);
+      const gs = cajon ? (Math.sign(cajon.lat) || (T.pitInv ? -T.PS : T.PS)) : (T.pitInv ? -T.PS : T.PS);
+      const gz = (world?.hasGlb ? gs * Math.max(3.6, (world.pitExpW ?? 8.0) * 0.5 + 0.3) : gs * (0.83 * W * arrAt(T.wr, sBox) + 3.2)) / k;
       const ci2 = world.carIdx.get(c.id) * 3, c2 = world.c2src.subarray(ci2, ci2 + 3); // segundo color del equipo
       const e = u < 0.5 ? sstep(-0.45, -0.1, u) : 1 - sstep(1.02, 1.35, u), moving = e > 0.001 && e < 0.999, ph = u * 40;
       const put = (mesh, idx, lx, lz, yw, colr = tc) => {
@@ -6489,29 +6554,44 @@ function draw3d(dt, now) {
       : (1 - dayK) * 0.22;
     p.tail = tailVal;
     const livVal = world.livSrc[ci];
-    world.carData.array.set([livVal, dmgVal, p.drs, tailVal], i * 4);
-    world.col2.array[i * 3] = world.c2src[ci * 3]; world.col2.array[i * 3 + 1] = world.c2src[ci * 3 + 1]; world.col2.array[i * 3 + 2] = world.c2src[ci * 3 + 2];
-    world.hlA.array.set(world.hlsA.subarray(ci * 3, ci * 3 + 3), i * 3); world.hlB.array.set(world.hlsB.subarray(ci * 3, ci * 3 + 3), i * 3);
-    if (hi >= 0) { world.carDataH.array.set([livVal, dmgVal, p.drs, tailVal], hi * 4); world.col2H.array.set(world.col2.array.subarray(i * 3, i * 3 + 3), hi * 3); world.hlAH.array.set(world.hlsA.subarray(ci * 3, ci * 3 + 3), hi * 3); world.hlBH.array.set(world.hlsB.subarray(ci * 3, ci * 3 + 3), hi * 3); }
-    const bigDash = fcDash && c === fcDash;
-    const rVibY = bigDash ? obRumbleY * 0.35 : 0;
-    const rVibZ = bigDash ? obRumbleS * 0.35 : 0;
-    mL.makeRotationX(-steer * 2.4 + (bigDash ? obRumbleS * 0.6 : 0)).multiply(mTilt);
-    if (bigDash) mL.scale(_ws.set(DASH_K, DASH_K, DASH_K));
-    mL.setPosition(steerPos[0], steerPos[1] + rVibY, steerPos[2] + rVibZ); mW.multiplyMatrices(m4, mL); world.steer.setMatrixAt(i, mW); world.steer.setColorAt(i, _col.set(c.team.color));
-    if (bigDash) {
-      dashMesh.matrix.copy(mW); dashMesh.visible = true;
-      if (now - dashT > 65) { dashT = now; drawDash(c, now); }
-      // retrovisores dinámicos en el coche seguido
-      mMirL.makeTranslation(mirrorPos[0], mirrorPos[1] + rVibY * 0.5, -mirrorPos[2]);
-      mirrorL.matrix.multiplyMatrices(m4, mMirL); mirrorL.visible = true;
-      mMirR.makeTranslation(mirrorPos[0], mirrorPos[1] + rVibY * 0.5, mirrorPos[2]);
-      mirrorR.matrix.multiplyMatrices(m4, mMirR); mirrorR.visible = true;
-      if (now - mirT > 90) { mirT = now; drawMirrors(p, list); }
+    if (lo >= 0) {
+      world.carData.array.set([livVal, dmgVal, p.drs, tailVal], lo * 4);
+      world.col2.array[lo * 3] = world.c2src[ci * 3]; world.col2.array[lo * 3 + 1] = world.c2src[ci * 3 + 1]; world.col2.array[lo * 3 + 2] = world.c2src[ci * 3 + 2];
+      world.hlA.array.set(world.hlsA.subarray(ci * 3, ci * 3 + 3), lo * 3); world.hlB.array.set(world.hlsB.subarray(ci * 3, ci * 3 + 3), lo * 3);
     }
-    // torso del piloto (hombros, HANS y arneses): fijo al chasis a escala real, sin tapar el casco
-    mL.copy(mTilt);
-    mL.setPosition(steerPos[0], steerPos[1], steerPos[2]); mW.multiplyMatrices(m4, mL); world.torso.setMatrixAt(i, mW); world.torso.setColorAt(i, _col);
+    if (hi >= 0) {
+      world.carDataH.array.set([livVal, dmgVal, p.drs, tailVal], hi * 4);
+      world.col2H.array.set(world.c2src.subarray(ci * 3, ci * 3 + 3), hi * 3);
+      world.hlAH.array.set(world.hlsA.subarray(ci * 3, ci * 3 + 3), hi * 3); world.hlBH.array.set(world.hlsB.subarray(ci * 3, ci * 3 + 3), hi * 3);
+    }
+    const bigDash = fcDash && c === fcDash;
+    const wantSteer = bigDash || (d2Cam < 35 * 35 && nSt < 4);
+    const wantTorso = bigDash || (d2Cam < 65 * 65 && nTo < 6);
+    if (wantSteer || bigDash) {
+      const rVibY = bigDash ? obRumbleY * 0.35 : 0;
+      const rVibZ = bigDash ? obRumbleS * 0.35 : 0;
+      mL.makeRotationX(-steer * 2.4 + (bigDash ? obRumbleS * 0.6 : 0)).multiply(mTilt);
+      if (bigDash) mL.scale(_ws.set(DASH_K, DASH_K, DASH_K));
+      mL.setPosition(steerPos[0], steerPos[1] + rVibY, steerPos[2] + rVibZ); mW.multiplyMatrices(m4, mL);
+      if (wantSteer) { const si = nSt++; world.steer.setMatrixAt(si, mW); world.steer.setColorAt(si, _col.set(c.team.color)); }
+      if (bigDash) {
+        dashMesh.matrix.copy(mW); dashMesh.visible = true;
+        if (now - dashT > 65) { dashT = now; drawDash(c, now); }
+        // retrovisores dinámicos en el coche seguido
+        mMirL.makeTranslation(mirrorPos[0], mirrorPos[1] + rVibY * 0.5, -mirrorPos[2]);
+        mirrorL.matrix.multiplyMatrices(m4, mMirL); mirrorL.visible = true;
+        mMirR.makeTranslation(mirrorPos[0], mirrorPos[1] + rVibY * 0.5, mirrorPos[2]);
+        mirrorR.matrix.multiplyMatrices(m4, mMirR); mirrorR.visible = true;
+        if (now - mirT > 90) { mirT = now; drawMirrors(p, list); }
+      }
+    }
+    // torso del piloto (hombros, HANS y arneses): solo cerca de cámara para ahorrar triángulos
+    if (wantTorso) {
+      mL.copy(mTilt);
+      mL.setPosition(steerPos[0], steerPos[1], steerPos[2]); mW.multiplyMatrices(m4, mL);
+      const ti = nTo++;
+      world.torso.setMatrixAt(ti, mW); world.torso.setColorAt(ti, _col.set(c.team.color));
+    }
     mL.makeScale(dr, dr, dr).setPosition(p.px, p.py + 0.3, p.pz); discs.setMatrixAt(i, mL); discs.setColorAt(i, _col.set(c.team.color));
     // spray: estela de agua detrás de cada coche sobre asfalto mojado
     const mi = track.msOfPoint[Math.min(T.n - 1, Math.floor(mod(p.s, T.L) / T.ds))], offLine = Math.min(1, Math.abs(p.lat) / 0.3);
@@ -6544,7 +6624,9 @@ function draw3d(dt, now) {
     }
     i++;
   }
-  cars.count = blobs.count = discs.count = world.decals.count = world.steer.count = world.torso.count = i; wheels.count = i * 4; spray.geometry.instanceCount = ns;
+  cars.count = nLo; wheels.count = nLo * 4;
+  blobs.count = discs.count = world.decals.count = i;
+  world.steer.count = nSt; world.torso.count = nTo; spray.geometry.instanceCount = ns;
   crewS.count = nS; crewC.count = nC; jacks.count = nJ; loose.count = nL; gant.count = glit.count = nG; blank.count = nB; fists.count = nF; world.debris.count = cs.d; world.marsh.count = cs.m; world.crane.count = cs.c; world.beams.count = cs.b;
   for (const m of [crewS, crewC, jacks, loose, gant, glit, blank, fists, world.debris, world.marsh, world.crane, world.beams]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
   crewS.geometry.attributes.aCrew2.needsUpdate = crewC.geometry.attributes.aCrew2.needsUpdate = true;
@@ -6873,6 +6955,128 @@ return {
   /** Para el medidor de rendimiento: fotogramas por segundo (media del último segundo; 0 en pausa), calidad, escala de
    *  resolución (sobre la de la calidad), llamadas de dibujo y triángulos del último fotograma, y si la calidad es fija. */
   stats: () => ({ fps, q, scale: q >= 2 ? prScale : 1, pr: renderer.getPixelRatio(), calls: lastInfo.calls, tris: lastInfo.tris, fixed: fixedQ !== undefined }),
+  hasGlb: () => !!world?.hasGlb,
+  /** Desglose real de triángulos por pasada (principal, sombras, GTAO, post) y por grupo de escena. */
+  desglose() {
+    if (ctxLost) return null;
+    const prevAuto = renderer.info.autoReset;
+    const prevSh = renderer.shadowMap.enabled;
+    const prevSun = sun.castShadow;
+    const prevFar = sunFar.castShadow;
+    const prevFarVis = sunFar.visible;
+    const target = q >= 2 && post ? post.rt : null;
+    const mide = (fn) => {
+      renderer.info.reset();
+      fn();
+      return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles };
+    };
+    renderer.info.autoReset = false;
+    let principal = { calls: 0, tris: 0 };
+    let sombrasSol = { calls: 0, tris: 0 };
+    let sombrasLejano = { calls: 0, tris: 0 };
+    let gtao = { calls: 0, tris: 0 };
+    let postOtros = { calls: 0, tris: 0 };
+    try {
+      renderer.shadowMap.enabled = false;
+      principal = mide(() => { renderer.setRenderTarget(target); renderer.render(scene, camera); });
+      if (prevSh && q > 0) {
+        renderer.shadowMap.enabled = true;
+        if (prevSun) {
+          sun.castShadow = true; sunFar.castShadow = false; sunFar.visible = false;
+          const r1 = mide(() => { renderer.setRenderTarget(target); renderer.render(scene, camera); });
+          sombrasSol = { calls: Math.max(0, r1.calls - principal.calls), tris: Math.max(0, r1.tris - principal.tris) };
+        }
+        if (q >= 3 && prevFar && prevFarVis) {
+          sun.castShadow = false; sunFar.castShadow = true; sunFar.visible = true;
+          const r2 = mide(() => { renderer.setRenderTarget(target); renderer.render(scene, camera); });
+          sombrasLejano = { calls: Math.max(0, r2.calls - principal.calls), tris: Math.max(0, r2.tris - principal.tris) };
+        }
+      }
+      renderer.setRenderTarget(null);
+      if (q >= 2 && post) {
+        post.ao.enabled = false;
+        postOtros = mide(() => { post.composer.render(); });
+        if (q >= 3) {
+          post.ao.enabled = true;
+          post.ao.updateGtaoMaterial({ radius: aoRadius });
+          const rAo = mide(() => { post.composer.render(); });
+          gtao = { calls: Math.max(0, rAo.calls - postOtros.calls), tris: Math.max(0, rAo.tris - postOtros.tris) };
+        }
+      }
+    } finally {
+      sun.castShadow = prevSun;
+      sunFar.castShadow = prevFar;
+      sunFar.visible = prevFarVis;
+      renderer.shadowMap.enabled = prevSh;
+      renderer.info.autoReset = prevAuto;
+      render();
+    }
+
+    const triDe = (o) => {
+      const g = o.geometry;
+      if (!g) return 0;
+      const base = g.index ? g.index.count / 3 : (g.attributes.position ? g.attributes.position.count / 3 : 0);
+      const mult = o.isInstancedMesh ? o.count : (g.isInstancedBufferGeometry ? g.instanceCount : 1);
+      return Math.round(base * Math.max(0, mult));
+    };
+    const esHijo = (o, raiz) => {
+      for (let p = o; p; p = p.parent) if (p === raiz) return true;
+      return false;
+    };
+    const grupos = {
+      glb: 0,
+      coches: 0,
+      publicoProcedural: 0,
+      arbolesProcedurales: 0,
+      gradasProcedurales: 0,
+      trackKit: 0,
+      efectosYOtros: 0,
+    };
+    const glbNodos = {};
+    const cochesDetalle = {};
+    const kitRoot = scene.getObjectByName("track_kit");
+    const cocheSet = world ? new Set([world.cars, world.carsHi, world.wheels, world.wheelsHi, world.steer, world.torso, world.decals, world.blobs, world.scCar, world.scBar, mirrorL, mirrorR, dashMesh]) : new Set();
+    const arbolSet = world ? new Set([world.trees, ...(world.treeMeshes || []), ...(world.treeLod?.hi || []), ...(world.treeLod?.lo || [])].filter(Boolean)) : new Set();
+    const enGlb = (o) => !!(world?.glbRoot && esHijo(o, world.glbRoot));
+    const enKit = (o) => !!(kitRoot && esHijo(o, kitRoot));
+
+    scene.traverseVisible((o) => {
+      if (!o.isMesh && !o.isPoints && !o.isLine) return;
+      const t = triDe(o);
+      if (t <= 0) return;
+      if (enGlb(o)) {
+        grupos.glb += t;
+        glbNodos[o.name || "sin_nombre"] = (glbNodos[o.name || "sin_nombre"] || 0) + t;
+      } else if (cocheSet.has(o)) {
+        grupos.coches += t;
+        const lbl = o === world?.cars ? "cars" : o === world?.carsHi ? "carsHi" : o === world?.wheels ? "wheels" : o === world?.wheelsHi ? "wheelsHi" : o === world?.steer ? "steer" : o === world?.torso ? "torso" : o === world?.decals ? "decals" : o === world?.blobs ? "blobs" : (o.name || "cocheOtro");
+        cochesDetalle[lbl] = (cochesDetalle[lbl] || 0) + t;
+      } else if (arbolSet.has(o) || o.name === "arboles") {
+        grupos.arbolesProcedurales += t;
+      } else if (enKit(o)) {
+        grupos.trackKit += t;
+      } else if (!world?.hasGlb && world?.props && esHijo(o, world.props)) {
+        const mn = Array.isArray(o.material) ? o.material.map((m) => m?.name).join(",") : (o.material?.name || "");
+        if (/public/i.test(mn) || /publico/i.test(o.name || "")) grupos.publicoProcedural += t;
+        else grupos.gradasProcedurales += t;
+      } else if (!world?.hasGlb && /grada|publico/i.test(o.name || "")) {
+        grupos.gradasProcedurales += t;
+      } else {
+        grupos.efectosYOtros += t;
+      }
+    });
+
+    return {
+      q,
+      cam: camMode,
+      hasGlb: !!world?.hasGlb,
+      hud: { calls: lastInfo.calls, tris: lastInfo.tris },
+      pasadas: { principal, sombrasSol, sombrasLejano, gtao, postOtros },
+      grupos,
+      glbNodos,
+      cochesDetalle,
+    };
+  },
   /** Prueba de rendimiento (banco.html): texturas altas sí o no, y la memoria de GPU de texturas y geometría. */
   setTexAlta,
   gpuMem: () => ({ detalle: detGpuBytes(), texturas: renderer.info.memory.textures, geometrias: renderer.info.memory.geometries }),

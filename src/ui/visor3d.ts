@@ -2,7 +2,7 @@
 import { buildTrack } from "../sim/track";
 import { Weekend, newWeekend } from "../sim/weekend";
 import { CIRCUITS, TEAMS } from "./data";
-import { createMap3d, loadTrackEnv } from "./map3d";
+import { cargaPaqueteCircuito, createMap3d, loadTrackEnv } from "./map3d";
 
 export interface Visor3dOpciones {
   circuito: string;
@@ -10,6 +10,8 @@ export interface Visor3dOpciones {
   s: number;
   q: number;
   hora: string | null;
+  nubes?: number | null;
+  bandera?: string | null;
   pausa: boolean;
   hud: boolean;
   pit?: string | null;
@@ -23,8 +25,12 @@ declare global {
       setCam: (cam: string) => void;
       setCircuito: (id: string) => Promise<void>;
       setPitPhase: (f: number | null) => void;
+      setNubes: (v: number | null) => void;
+      setBandera: (f: string | null) => void;
       paused: (v?: boolean) => boolean;
       stats: () => unknown;
+      desglose: () => unknown;
+      hasGlb: () => boolean;
       trackLength: () => number;
     };
   }
@@ -80,6 +86,10 @@ export async function abrirVisorCircuitos3D(opt: Visor3dOpciones): Promise<void>
   let curId = CIRCUITS[opt.circuito] ? opt.circuito : "melbourne";
   let curCam = opt.cam || "abordo";
   let curS = Math.max(0, opt.s || 0);
+  let curNubes: number | null = opt.nubes !== undefined && opt.nubes !== null && Number.isFinite(opt.nubes)
+    ? Math.max(0, Math.min(1, opt.nubes))
+    : null;
+  let curBandera: string | null = opt.bandera ?? null;
   let paused = opt.pausa;
   let wrapLap = 1;
   let m3d: any = null;
@@ -92,6 +102,24 @@ export async function abrirVisorCircuitos3D(opt: Visor3dOpciones): Promise<void>
     if (opt.hora === "dia") sess.weather.clock = 14 * 60;
     else if (opt.hora === "tarde") sess.weather.clock = 17.8 * 60;
     else if (opt.hora === "noche") sess.weather.clock = 21 * 60;
+  };
+
+  const applyNubes = (v: number | null) => {
+    curNubes = v !== null && Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : null;
+    if (!sess || curNubes === null) return;
+    // En el visor (§5.3) fijamos una cobertura uniforme sin células locales aleatorias ni lluvia salvo que se pidan.
+    sess.weather.cells = [];
+    sess.weather.drizzle = 0;
+    sess.weather.baseCloud = curNubes;
+    sess.weather.cloud = curNubes;
+  };
+
+  const applyBandera = (f: string | null) => {
+    curBandera = f;
+    if (!sess) return;
+    if (!f || f === "verde") sess.flag = "green";
+    else if (f === "sc" || f === "sc_in" || f === "vsc" || f === "red") sess.flag = f;
+    else if (f === "amarilla" || f === "yellow") sess.flag = "vsc";
   };
 
   const placeFollowedAt = (sVal: number) => {
@@ -190,13 +218,20 @@ export async function abrirVisorCircuitos3D(opt: Visor3dOpciones): Promise<void>
     sess = wk.build("RACE");
     for (let i = 0; i < 600; i++) sess.step();
     applyHora();
-    const env = await loadTrackEnv(curId);
+    applyNubes(curNubes);
+    applyBandera(curBandera);
+    // Esperar al paquete GLB antes de crear la escena para garantizar el primer fotograma con GLB y cotas reales.
+    const [env, circuitoGlb] = await Promise.all([
+      loadTrackEnv(curId),
+      cargaPaqueteCircuito(curId).catch(() => null),
+    ]);
     m3d = createMap3d({
       canvas,
       labels,
       box,
       sess,
       env,
+      circuitoGlb,
       mine: () => [sess.cars[0]],
       selId: () => sess.cars[0].id,
       alpha: () => 1,
@@ -254,11 +289,21 @@ export async function abrirVisorCircuitos3D(opt: Visor3dOpciones): Promise<void>
     setCam,
     setCircuito: (id: string) => loadCircuit(id),
     setPitPhase,
+    setNubes: (v: number | null) => {
+      applyNubes(v);
+      if (m3d) m3d.draw(1 / 60, performance.now());
+    },
+    setBandera: (f: string | null) => {
+      applyBandera(f);
+      if (m3d) m3d.draw(1 / 60, performance.now());
+    },
     paused: (v?: boolean) => {
       if (v !== undefined) { paused = v; pauseBtn.textContent = paused ? "Play" : "Pausa"; }
       return paused;
     },
     stats: () => m3d?.stats?.(),
+    desglose: () => m3d?.desglose?.(),
+    hasGlb: () => Boolean(m3d?.hasGlb?.()),
     trackLength: () => tr?.length ?? 0,
   };
 
@@ -286,7 +331,8 @@ export async function abrirVisorCircuitos3D(opt: Visor3dOpciones): Promise<void>
       m3d.draw(dt, now);
       const st = m3d.stats?.();
       const fps = st?.fps ? `${st.fps.toFixed(0)} fps` : "";
-      infoSpan.textContent = `s=${Math.round(curS)}/${Math.round(tr?.length ?? 0)} m · ${fps}`;
+      const trisK = st?.tris ? `${Math.round(st.tris / 1000)}k tris · ${st.calls ?? 0} calls` : "";
+      infoSpan.textContent = `s=${Math.round(curS)}/${Math.round(tr?.length ?? 0)} m${trisK ? ` · ${trisK}` : ""}${fps ? ` · ${fps}` : ""}`;
     }
     rafId = requestAnimationFrame(loop);
   };
