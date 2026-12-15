@@ -14,7 +14,8 @@ export function renderField(f: RadarFrame, cx: number, cy: number, R: number, S:
   const kx = (2 * R) / S, ky = (2 * R * H) / S / H;
   const x0 = cx - R, y0 = cy + (R * H) / S;
   for (const c of f.cells) {
-    const rad = c.sigma * Math.max(1, c.ax) * 3.5;
+    // el mismo alcance que en cellRain: al disiparse, la célula crece hasta un 30 % (sizeFactor)
+    const rad = c.sigma * Math.max(1, c.ax) * 3.5 * 1.3;
     const i0 = Math.max(0, Math.floor((c.x - rad - x0) / kx)), i1 = Math.min(S - 1, Math.ceil((c.x + rad - x0) / kx));
     const j0 = Math.max(0, Math.floor((y0 - (c.y + rad)) / ky)), j1 = Math.min(H - 1, Math.ceil((y0 - (c.y - rad)) / ky));
     for (let j = j0; j <= j1; j++) {

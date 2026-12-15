@@ -519,3 +519,19 @@ test("batería: «Gastar» dura dos vueltas y vuelve sola a «Auto»", () => {
   assert.equal(c.autoErs, true, "pasadas las dos vueltas, vuelve a «Auto»");
   assert.equal(c.ersHasta, undefined);
 });
+
+test("tiempo: el mismo día avanzando a pasos de 5 s (en sesión) o de 1 min (al recrearlo para la sesión siguiente)", async () => {
+  const { createDayWeather, stepWeather, rainAt } = await import("../src/sim/weather");
+  const { Rng } = await import("../src/sim/rng");
+  const clima = circuit("silverstone").def.clima;
+  for (const sc of ["seco", "chubascos", "frente", "llovizna"] as const) for (let s = 1; s <= 4; s++) {
+    const a = createDayWeather(new Rng(s), clima, sc, 0), b = createDayWeather(new Rng(s), clima, sc, 0);
+    for (let m = 0; m < 240; m++) stepWeather(a, 1);
+    for (let k = 0; k < 240 * 12; k++) stepWeather(b, 5 / 60);
+    assert.equal(b.clock, a.clock);
+    assert.equal(b.cells.length, a.cells.length, `${sc} ${s}: células`);
+    assert.equal(b.history.length, a.history.length);
+    for (const [x, y] of [[0, 0], [1.5, -2], [-3, 1]]) assert.ok(Math.abs(rainAt(a, x, y) - rainAt(b, x, y)) < 1e-6, `${sc} ${s}: lluvia en (${x}, ${y})`);
+    assert.ok(Math.abs(a.trackT - b.trackT) < 1e-6 && Math.abs(a.surfaceWind - b.surfaceWind) < 1e-9);
+  }
+});
