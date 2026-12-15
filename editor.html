@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Editor visual de circuitos · Muro de Boxes</title>
+  <style>
+    :root {
+      --bg: #0f141c;
+      --panel: #161d28;
+      --panel2: #1d2635;
+      --borde: #2b3648;
+      --texto: #e6ecf5;
+      --suave: #96a4b8;
+      --acento: #22d3ee;
+      --primario: #e11d48;
+      --ok: #34d399;
+      --aviso: #fbbf24;
+      --error: #f87171;
+    }
+    [hidden] { display: none !important; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: var(--bg); color: var(--texto); font: 13px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden; }
+    body { display: grid; grid-template-rows: 46px 1fr; }
+
+    header {
+      display: flex; align-items: center; gap: 8px; padding: 0 10px;
+      background: var(--panel); border-bottom: 1px solid var(--borde);
+      overflow-x: auto;
+    }
+    header .titulo { font-weight: 700; font-size: 14px; white-space: nowrap; margin-right: 4px; color: #fff; }
+    select, input[type="number"], input[type="text"], button {
+      font: inherit; color: var(--texto); background: var(--panel2);
+      border: 1px solid var(--borde); border-radius: 6px; padding: 4px 8px;
+    }
+    button { cursor: pointer; white-space: nowrap; }
+    button:hover:not(:disabled) { border-color: #4b5d7a; background: #243044; }
+    button:disabled { opacity: 0.45; cursor: default; }
+    button.on { background: #164e63; border-color: var(--acento); color: #cffafe; }
+    button.primario { background: var(--primario); border-color: var(--primario); color: #fff; font-weight: 600; }
+    button.primario:hover:not(:disabled) { background: #be123c; }
+    button.peligro { color: #fecaca; border-color: #7f1d1d; background: #450a0a; }
+    .sep { width: 1px; height: 22px; background: var(--borde); margin: 0 2px; flex-shrink: 0; }
+    .spacer { flex: 1; }
+
+    .badge { padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+    .badge.limpio { background: rgba(52,211,153,0.14); color: var(--ok); border: 1px solid rgba(52,211,153,0.35); }
+    .badge.sucio { background: rgba(251,191,36,0.15); color: var(--aviso); border: 1px solid rgba(251,191,36,0.4); }
+    .badge.antes { background: rgba(34,211,238,0.18); color: var(--acento); border: 1px solid rgba(34,211,238,0.45); }
+
+    #workspace {
+      display: grid;
+      grid-template-columns: minmax(280px, 1fr) minmax(300px, 1fr) 330px;
+      height: 100%; min-height: 0;
+    }
+    .vista { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-right: 1px solid var(--borde); position: relative; }
+    .barra {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px; flex-shrink: 0;
+      background: var(--panel); border-bottom: 1px solid var(--borde); font-size: 12px;
+    }
+    .barra label { display: inline-flex; align-items: center; gap: 4px; color: var(--suave); }
+    .barra input[type="range"] { width: 72px; accent-color: var(--acento); }
+    .canvas-wrap { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #0d121a; display: flex; }
+    .canvas-wrap canvas { width: 100%; height: 100%; display: block; }
+    #box3d { position: relative; flex: 1; min-width: 0; min-height: 0; }
+    #lbl3d { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+    #compSideBox { flex: 1; min-width: 0; background: #000; border-left: 1px solid var(--borde); display: flex; align-items: center; justify-content: center; }
+    #compSideBox img { max-width: 100%; max-height: 100%; object-fit: contain; }
+    #imgCompOver { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; z-index: 4; }
+    .pie {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 8px; flex-shrink: 0;
+      background: var(--panel); border-top: 1px solid var(--borde); color: var(--suave); font-size: 11px;
+      font-family: ui-monospace, Consolas, monospace;
+    }
+    .subbarra {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 5px 8px; flex-shrink: 0;
+      background: #131a24; border-bottom: 1px solid var(--borde); font-size: 11.5px;
+    }
+    .subbarra label { display: inline-flex; align-items: center; gap: 4px; color: var(--suave); }
+    .subbarra input[type="number"] { width: 64px; padding: 2px 5px; }
+    .subbarra input[type="range"] { width: 66px; accent-color: var(--acento); }
+
+    aside { display: grid; grid-template-rows: auto 1fr; background: var(--panel); min-height: 0; }
+    .tabs { display: grid; grid-template-columns: repeat(3, 1fr); border-bottom: 1px solid var(--borde); }
+    .tabs button { border: 0; border-radius: 0; background: transparent; padding: 8px 6px; font-weight: 600; font-size: 12px; color: var(--suave); border-bottom: 2px solid transparent; }
+    .tabs button.on { color: #fff; border-bottom-color: var(--acento); background: rgba(34,211,238,0.06); }
+    .tabs button.con-avisos { color: var(--aviso); }
+    .aside-body { overflow-y: auto; padding: 8px; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+
+    .capa-bloque { border: 1px solid var(--borde); border-radius: 7px; background: var(--panel2); overflow: hidden; }
+    .capa-bloque.activa { border-color: rgba(34,211,238,0.55); }
+    .capa-cab { display: flex; align-items: center; gap: 6px; padding: 4px 6px; }
+    .capa-tit { flex: 1; display: flex; align-items: center; gap: 6px; border: 0; background: transparent; padding: 3px 4px; text-align: left; font-weight: 600; }
+    .capa-tit:hover { background: rgba(255,255,255,0.04); }
+    .capa-tit .dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+    .capa-tit .cnt { margin-left: auto; font-size: 11px; color: var(--suave); font-weight: 500; }
+    .elem-lista { border-top: 1px solid var(--borde); max-height: 150px; overflow-y: auto; display: flex; flex-direction: column; }
+    .elem-item { border: 0; border-radius: 0; background: transparent; text-align: left; padding: 5px 8px; font-size: 11.5px; color: var(--suave); border-bottom: 1px solid rgba(255,255,255,0.04); }
+    .elem-item:hover { background: rgba(255,255,255,0.05); color: #fff; }
+    .elem-item.sel { background: rgba(34,211,238,0.16); color: #cffafe; font-weight: 600; }
+
+    .insp-grupo { border: 1px solid var(--borde); border-radius: 8px; padding: 8px; background: var(--panel2); display: flex; flex-direction: column; gap: 7px; }
+    .insp-tit { font-weight: 700; font-size: 12.5px; color: #fff; border-bottom: 1px solid var(--borde); padding-bottom: 5px; }
+    .btn-fila { display: flex; flex-wrap: wrap; gap: 5px; }
+    .btn-fila button { font-size: 11.5px; padding: 4px 7px; }
+    .campo { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--suave); }
+    .campo input[type="number"], .campo select { width: 132px; }
+    .seg { display: inline-flex; border: 1px solid var(--borde); border-radius: 6px; overflow: hidden; }
+    .seg button { border: 0; border-radius: 0; font-size: 11px; padding: 3px 6px; background: transparent; }
+    .seg button.on { background: #164e63; color: #cffafe; }
+    .nota-fase { font-size: 11.5px; color: var(--suave); background: rgba(15,23,42,0.55); border: 1px dashed var(--borde); border-radius: 6px; padding: 7px; line-height: 1.4; }
+    .vacio { padding: 8px; color: var(--suave); font-size: 11.5px; }
+
+    .aviso-item { text-align: left; padding: 7px 8px; border-radius: 6px; font-size: 12px; line-height: 1.35; border: 1px solid var(--borde); background: var(--panel2); white-space: normal; word-break: break-word; }
+    .aviso-item.aviso { border-color: rgba(251,191,36,0.45); color: #fde68a; }
+    .aviso-item.error { border-color: rgba(248,113,113,0.55); color: #fecaca; background: rgba(127,29,29,0.25); }
+    .ok-badge { padding: 10px; border-radius: 6px; background: rgba(52,211,153,0.12); color: var(--ok); border: 1px solid rgba(52,211,153,0.3); font-size: 12px; }
+
+    .modal-bg {
+      position: fixed; inset: 0; z-index: 50; background: rgba(5, 8, 14, 0.72);
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal {
+      width: min(560px, 100%); max-height: 85vh; overflow-y: auto;
+      background: var(--panel); border: 1px solid var(--borde); border-radius: 10px;
+      padding: 14px 16px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .modal h2 { margin: 0; font-size: 16px; }
+    .diff-item { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; border-radius: 6px; background: var(--panel2); border: 1px solid var(--borde); font-size: 12px; }
+    .diff-item span { color: var(--suave); word-break: break-word; }
+    .atajos-grid { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 12.5px; }
+    .atajos-grid kbd { background: var(--panel2); border: 1px solid var(--borde); border-radius: 4px; padding: 1px 6px; font-family: ui-monospace, monospace; font-size: 11.5px; }
+  </style>
+</head>
+<body>
+  <header>
+    <span class="titulo">Editor de circuitos</span>
+    <select id="selCircuito" title="Circuito a editar (avisa si hay cambios sin guardar)"></select>
+    <span id="badgeEstado" class="badge limpio">Guardado</span>
+    <span class="sep"></span>
+    <button id="btnDeshacer" type="button" title="Deshacer último cambio (Ctrl+Z)">Deshacer</button>
+    <button id="btnRehacer" type="button" title="Rehacer cambio (Ctrl+Y)">Rehacer</button>
+    <button id="btnAntesDespues" type="button" title="Alterna entre lo guardado y lo editado (B)">Antes / Después: Editado</button>
+    <span class="spacer"></span>
+    <button id="btnAyuda" type="button" title="Mostrar atajos de teclado (?)">Ayuda (?)</button>
+    <button id="btnDescartar" type="button" title="Descarta todos los cambios locales y recarga el JSON guardado">Descartar</button>
+    <button id="btnGuardar" type="button" class="primario" title="Muestra el resumen de cambios y guarda en data/visuales/<id>.json">Guardar</button>
+  </header>
+
+  <main id="workspace">
+    <!-- Vista cenital 2D -->
+    <section class="vista">
+      <div class="barra">
+        <button id="toolSel" type="button" class="on" title="Seleccionar y arrastrar tiradores s0/s1 y laterales">Seleccionar</button>
+        <button id="toolDraw" type="button" title="Dibuja un nuevo tramo de la capa activa arrastrando sobre la pista">Dibujar tramo</button>
+        <button id="toolRegla" type="button" title="Mide distancia en metros entre dos puntos (R)">Regla (R)</button>
+        <button id="toolAlinear" type="button" title="Alinea el fondo marcando 2 o 3 pares de puntos (imagen → pista)">Alinear fondo</button>
+        <button id="btnResetAlineacion" type="button" title="Reinicia escala, giro y desplazamiento del fondo">Reiniciar</button>
+        <span class="sep"></span>
+        <button id="btnIman" type="button" class="on" title="Imán a curvas, extremos y marcas cada 10 m (S)">Imán (S)</button>
+        <button id="btnCurvas" type="button" class="on" title="Muestra u oculta los nombres de las curvas sobre la pista">Curvas</button>
+        <button id="btnEncuadrar2d" type="button" title="Encuadra todo el circuito en la vista 2D">Encuadrar</button>
+      </div>
+      <div class="subbarra">
+        <label title="Fuente del fondo de referencia">Fondo
+          <select id="selFondo"></select>
+        </label>
+        <label title="Encender o apagar el fondo"><input id="chkFondo" type="checkbox" checked /> Ver</label>
+        <label title="Opacidad del fondo">Opac <input id="rngFondoOp" type="range" min="0" max="1" step="0.05" value="0.58" /></label>
+        <label title="Nivel de detalle (zoom de teselas)">Zoom <input id="rngFondoZoom" type="range" min="13" max="18" step="1" value="16" /></label>
+        <label title="Cargar imagen local (ortofoto/plano)"><input id="inpFondoLocal" type="file" accept="image/*" style="max-width:145px" /></label>
+      </div>
+      <div class="canvas-wrap">
+        <canvas id="c2d"></canvas>
+      </div>
+      <div class="pie">
+        <span id="hud2d">s=0 m · ancho=12.0 m</span>
+        <span id="infoAlineacion">sin ajuste</span>
+      </div>
+    </section>
+
+    <!-- Vista 3D real (1:1) + Comparador a bordo -->
+    <section class="vista">
+      <div class="barra">
+        <button id="camCenital" type="button" class="on" title="Cámara cenital sobre el circuito">Cenital</button>
+        <button id="camHeli" type="button" title="Cámara helicóptero sobre la estación s">Helicóptero</button>
+        <button id="camAbordo" type="button" title="Cámara a bordo en la estación s elegida">A bordo</button>
+        <button id="camBoxes" type="button" title="Cámara en la calle de boxes">Boxes</button>
+        <span class="sep"></span>
+        <label title="Hora del día para comprobar sol y sombras">Hora <input id="rngHora" type="range" min="6" max="22" step="0.5" value="14" /><span id="lblHora">14:00</span></label>
+        <label title="Cobertura de nubes">Nubes <input id="rngNubes" type="range" min="0" max="1" step="0.05" value="0.2" /><span id="lblNubes">20%</span></label>
+      </div>
+      <div id="panelAbordo" class="subbarra" hidden>
+        <label title="Estación s (m) de la cámara a bordo">s (m) <input id="inpObS" type="number" min="0" step="2" value="945" /></label>
+        <label title="Altura sobre el asfalto (m)">Alt <input id="rngObAlt" type="range" min="0.4" max="3.0" step="0.05" value="0.96" /></label>
+        <label title="Giro horizontal (grados)">Giro <input id="rngObYaw" type="range" min="-60" max="60" step="1" value="0" /></label>
+        <label title="Inclinación vertical (grados)">Cab <input id="rngObPitch" type="range" min="-20" max="15" step="0.5" value="-3" /></label>
+        <label title="Desplazamiento lateral (m)">Lat <input id="rngObLat" type="range" min="-8" max="8" step="0.25" value="0" /></label>
+        <label title="Campo de visión (FOV grados)">FOV <input id="rngObFov" type="range" min="30" max="90" step="1" value="60" /></label>
+        <span class="sep"></span>
+        <label title="Cargar foto real o fotograma a bordo para comparar">Foto <input id="inpFotoReal" type="file" accept="image/*" style="max-width:140px" /></label>
+        <select id="selCompModo" title="Modo de comparación de la foto real">
+          <option value="superpuesta">Superpuesta</option>
+          <option value="lado">Lado a lado</option>
+        </select>
+        <label title="Transparencia de la foto superpuesta">Opac <input id="rngCompOp" type="range" min="0" max="1" step="0.05" value="0.45" /></label>
+        <button id="btnQuitarFoto" type="button" title="Quita la foto comparada">Quitar</button>
+      </div>
+      <div class="canvas-wrap">
+        <div id="box3d">
+          <canvas id="c3d"></canvas>
+          <div id="lbl3d"></div>
+          <img id="imgCompOver" alt="Referencia a bordo superpuesta" hidden />
+        </div>
+        <div id="compSideBox" hidden>
+          <img id="imgCompSide" alt="Referencia a bordo lado a lado" />
+        </div>
+      </div>
+      <div class="pie">
+        <span>3D real 1:1 (sin ensanchado Wov) · Arrastrar: orbitar · Shift/Drch: desplazar · Rueda: zoom</span>
+      </div>
+    </section>
+
+    <!-- Panel lateral -->
+    <aside>
+      <div class="tabs">
+        <button id="tabCapas" type="button" class="on" title="Capas, elementos e inspector en metros">Capas</button>
+        <button id="tabAvisos" type="button" title="Avisos geométricos y de esquema en vivo">Avisos (0)</button>
+        <button id="tabPiezas" type="button" title="Espacio reservado para el catálogo de piezas Blender (Fase 3)">Piezas (F3)</button>
+      </div>
+      <div class="aside-body">
+        <div id="viewCapas">
+          <div id="listaCapas" style="display:flex;flex-direction:column;gap:6px;margin-bottom:10px;"></div>
+          <div id="inspector"></div>
+        </div>
+        <div id="viewAvisos" hidden>
+          <div id="listaAvisos" style="display:flex;flex-direction:column;gap:6px;"></div>
+        </div>
+        <div id="viewPiezas" hidden>
+          <div class="insp-grupo">
+            <div class="insp-tit">Catálogo de piezas Blender (Fase 3)</div>
+            <div class="nota-fase">
+              Espacio reservado para la Fase 3 de <code>PLAN-EDITOR-CIRCUITOS.md</code>:
+              <ul>
+                <li>Colocar piezas de <code>public/assets/kit/</code> por estación (<code>s</code>, lado, distancia y giro) o libres (<code>x</code>, <code>z</code>, giro) en <code>data/visuales/&lt;id&gt;.json</code>.</li>
+                <li>Sustituir gradas, edificio de boxes, barreras y vallas automáticas donde haya piezas manuales.</li>
+              </ul>
+            </div>
+            <div class="insp-tit" style="margin-top:6px;">Anchos y boxes de simulación (Fase 2)</div>
+            <div class="nota-fase">
+              La edición de <code>ancho</code> y <code>boxes.entrada</code> / <code>boxes.salida</code> en <code>data/circuitos/&lt;id&gt;.json</code> se añadirá en la Fase 2 junto con el aviso y recalibración de tiempos.
+            </div>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Diálogo resumen antes de guardar -->
+  <div id="modalGuardar" class="modal-bg" hidden>
+    <div class="modal">
+      <h2>Resumen de cambios antes de guardar</h2>
+      <div style="font-size:12px;color:var(--suave)">Se validará el esquema y se escribirá en <code>data/visuales/&lt;id&gt;.json</code> (solo servidor de desarrollo).</div>
+      <div id="resumenGuardar" style="display:flex;flex-direction:column;gap:6px;max-height:46vh;overflow-y:auto;"></div>
+      <div class="btn-fila" style="justify-content:flex-end;margin-top:4px;">
+        <button id="btnCancelarGuardar" type="button">Cancelar</button>
+        <button id="btnConfirmarGuardar" type="button" class="primario">Confirmar y guardar JSON</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Diálogo ayuda atajos -->
+  <div id="modalAyuda" class="modal-bg" hidden>
+    <div class="modal">
+      <h2>Atajos de teclado y controles</h2>
+      <div class="atajos-grid">
+        <kbd>Ctrl+Z</kbd><span>Deshacer último cambio</span>
+        <kbd>Ctrl+Y</kbd><span>Rehacer cambio</span>
+        <kbd>F</kbd><span>Invertir lado del elemento seleccionado</span>
+        <kbd>D</kbd><span>Duplicar elemento seleccionado (+25 m)</span>
+        <kbd>M</kbd><span>Copiar al otro lado (espejo)</span>
+        <kbd>Supr</kbd><span>Borrar elementos seleccionados</span>
+        <kbd>S</kbd><span>Activar o desactivar imán en 2D</span>
+        <kbd>R</kbd><span>Activar regla de medición en metros</span>
+        <kbd>B</kbd><span>Alternar Antes (guardado) / Después (editado)</span>
+        <kbd>Espacio + Arrastrar</kbd><span>Desplazar vista 2D</span>
+        <kbd>Mayús + Clic</kbd><span>Selección múltiple en 2D o lista</span>
+        <kbd>?</kbd><span>Abrir o cerrar esta ayuda</span>
+      </div>
+      <div class="btn-fila" style="justify-content:flex-end;">
+        <button id="btnCerrarAyuda" type="button" class="primario">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/ui/editor/main.ts"></script>
+</body>
+</html>
