@@ -2019,13 +2019,25 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
    * Carrera: la casilla que cambia según lo urgente. Por orden: lluvia que llega (o que se va con gomas de
    * agua), daño o sanción, amenaza de undercut del de detrás, duelo apretado y, si no pasa nada, en qué
    * posición saldría si parase ahora. Se recalcula como mucho una vez por segundo.
+   * Si el aviso tiene arreglo, la casilla es un botón con la orden (como «Ahorrar» en la gasolina): cuidar la avería
+   * o las gomas, defender, parar ante el undercut. Cuando la orden ya está dada, vuelve a ser una casilla.
    */
   const alertMemo = new Map<number, { t: number; html: string }>();
-  function alertCell(c: Car, ord: Car[], pos: number, behind: Car | undefined, gb: number): string {
+  /** Coches a los que pediste defender desde la casilla: vuelven a «Auto» cuando pasa el peligro. */
+  const defensaPedida = new Set<number>();
+  function alertCell(c: Car, ord: Car[], pos: number, behind: Car | undefined, gb: number, i: number): string {
     const now = performance.now();
     const m = alertMemo.get(c.id);
     if (m && now - m.t < 1000) return m.html;
     const cell = (k: string, v: string, cls = "", tip = "") => `<div class="cl ${cls}"${tip ? ` title="${esc(tip)}"` : ""}><i>${k}</i><b>${v}</b></div>`;
+    const act = (a: string, k: string, orden: string, cls: string, tip: string) => `<button class="cl act ${cls}" data-a="${a}" data-i="${i}" title="${esc(tip)}"><i>${k}</i><b>${orden}</b></button>`;
+    // la defensa pedida desde aquí dura lo que dura el peligro (el de detrás a más de 2 s o ya delante)
+    if (defensaPedida.has(c.id) && (!behind || behind.team === c.team || !isFinite(gb) || gb > 2)) {
+      defensaPedida.delete(c.id);
+      if (c.fight === "defend") c.fight = "auto";
+    }
+    const feel = c.tyreFeel && c.tyreFeel.set === c.tyres?.id ? c.tyreFeel : undefined;
+    const cuidando = c.push <= 1;
     const html = ((): string => {
       if (c.loc !== "track" || sess.flag === "red") return cell("Si para", "—", "dim");
       const dry = !!c.tyres && DRY.includes(c.tyres.c);
@@ -2034,24 +2046,41 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       if (rainAlert.kind === "stop" && !dry) return cell("Escampa", rainAlert.text.replace(/^escampa\s*/, ""), "yellow", "Tu meteorólogo: deja de llover en toda la pista");
       // 2. daño, avería o sanción
       if (c.penS) return cell("Sanción", `+${c.penS} s`, "redt", "Se cumple en la próxima parada o se suma al final");
-      if (c.fault) return cell("Avería", `${Math.round(c.fault.lvl * 100)} %`, "redt", c.fault.what);
+      if (c.fault) {
+        const pct = `${Math.round(c.fault.lvl * 100)} %`;
+        const ok = c.engine === 0 && c.push <= (c.fault.lvl > 0.7 ? 0 : 1);
+        return ok ? cell("Avería", `cuidando ${pct}`, "redt", `${c.fault.what}: motor en Ahorro y ritmo bajo para que aguante`)
+          : act("averia", `⚠️ Avería ${pct}`, "Cuidar", "fuelbad", `${c.fault.what}. Motor Ahorro y ritmo ${c.fault.lvl > 0.7 ? "Conservar" : "Gestionar"}: así aguanta mucho más`);
+      }
       if (c.wing > 0) return cell("Alerón", `−${sess.wingLoss(c).toFixed(1)} s`, "yellow", "Lo que cuesta por vuelta; se cambia en la parada");
       if (c.floor > 0) return cell("Fondo", `−${(c.floor * 100 * sess.secPerGrip).toFixed(1)} s`, "redt", "No se puede arreglar en boxes");
+      // ampollas o banda muy caliente: lo que se rompe ahí no vuelve
+      if (feel && (feel.blister.some((b) => b > 0) || feel.risk.some(Boolean))) {
+        const k = feel.blister.some((b) => b === 2) ? "Ampollas" : feel.blister.some((b) => b > 0) ? "¿Ampollas?" : "Banda caliente";
+        return cuidando ? cell(k, "cuidando", "yellow", "Ritmo bajo para que no vaya a más")
+          : act("cuidar", k, "Cuidar", "redt", "Ritmo Gestionar: las ampollas son para siempre (más desgaste y menos agarre)");
+      }
       // 3. undercut del de detrás (si aún no ha parado)
       const mateBehind = !!behind && behind.team === c.team;
       const u = !c.pitRequest && dry ? undercut(sess, c).defend : undefined;
       if (u && !mateBehind && u.rival.loc === "track" && (u.rival.tyres?.laps ?? 0) > 2 && u.gapNow < 30 && u.after < -0.5)
-        return cell("Undercut", `−${(-u.after).toFixed(1)} s`, "redt", `Si ${u.rival.d.abrev} para ya y tú en la siguiente, te pasa por ${(-u.after).toFixed(1)} s`);
+        return act("boxplan", `Undercut −${(-u.after).toFixed(1)} s`, "Box", "redt", `Si ${u.rival.d.abrev} para ya y tú en la siguiente, te pasa por ${(-u.after).toFixed(1)} s. Toca para parar en esta vuelta con el neumático del plan`);
       // 4. duelo: el de detrás encima, o el de delante a tiro
       if (behind && !mateBehind && behind.loc === "track" && isFinite(gb) && gb < 1.2) {
         const o = sess.passOutlook(behind, c);
-        if (o && o.p >= 0.3) return cell("Defensa", o.p >= 0.6 ? "te pasa" : "peligro", `t ${o.p >= 0.6 ? "redt" : "yellow"}`, `${behind.d.abrev} detrás: tiene ${o.adv.toFixed(1)} de ventaja; hacen falta ~${o.need.toFixed(1)}`);
+        if (o && o.p >= 0.3) {
+          const tip = `${behind.d.abrev} detrás: tiene ${o.adv.toFixed(1)} de ventaja; hacen falta ~${o.need.toFixed(1)}`;
+          return sess.fightMode(c) === "defend" ? cell("Defensa", "defendiendo", "t yellow", `${tip}. Defender gasta más las gomas delanteras`)
+            : act("defender", `Defensa · ${o.p >= 0.6 ? "te pasa" : "peligro"}`, "Defender", o.p >= 0.6 ? "redt" : "yellow", `${tip}. Toca para defender hasta que pase el peligro (gasta más las delanteras)`);
+        }
       }
       const ahead = ord[pos - 2];
       if (ahead && ahead.loc === "track" && ahead.team !== c.team) {
         const ga = sess.gapBetween(ahead, c);
         if (isFinite(ga) && ga < 1.2) { const o = sess.passOutlook(c, ahead); if (o && o.p >= 0.6) return cell("Ataque", "a tiro", "t green", `${ahead.d.abrev} delante: le puedes pasar`); }
       }
+      // graining (se limpia cuidando la goma unas vueltas)
+      if (feel && feel.grain.some((g) => g >= 2) && !cuidando) return act("cuidar", `Graining ${GRAIN_WORDS[Math.max(...feel.grain)]}`, "Cuidar", "yellow", "Ritmo Gestionar unas vueltas para que se limpie la banda");
       // 5. si para ahora
       const gh = ghosts.get(c.id);
       if (!gh) return cell("Si para", "—", "dim");
@@ -2098,7 +2127,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       return cell(`▲ ${ahead ? ahead.d.abrev : ""}${aid}`, f(ga), gapTrend(c.id * 2, ahead?.id, ga, -1)) + behindCell
         + cell("Última", lap1(lt), ltCls)
         + cell("Ruedas", temps, "tc") + fuelCell(c, d, i, cell)
-        + alertCell(c, ord, pos, behind, gb);
+        + alertCell(c, ord, pos, behind, gb, i);
     }
     const best = quali ? c.bestByPart[c.eliminated ? c.elimPart! : sess.part] : c.best;
     const bestTxt = best && isFinite(best) ? fmtLap(best) : "—";
@@ -2145,7 +2174,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       const pos = ord.indexOf(c) + 1;
       const t = c.tyres;
       const tyreInfo = t ? `${tyreHtml(t.c)}<span class="small mono">${t.laps}v ${lifeLeft(t)}%</span>` : `<span class="small dim">${phaseName(c)}</span>`;
-      set(card.querySelector(".h")!, `<span class="posbox mono">${pos}</span><span class="hm">${helmetSvg(c.team.color, c.d.numero, c.d.abrev, 21, c.d.nombre)}</span><span class="nm"><span class="dn">${nameFlag(c)}</span><span class="ti">${tyreInfo}</span></span>`);
+      set(card.querySelector(".h")!, `<span class="posbox mono">${pos}</span><span class="hm">${helmetSvg(c.team.color, c.d.numero, c.d.abrev, 21, c.d.nombre)}</span><span class="nm"><span class="dn">${nameFlag(c)}${race ? confHtml(c) : ""}</span><span class="ti">${tyreInfo}</span></span>`);
       const fuelBad = race && sess.fuelAlert(c);
       if (card.classList.contains("fuelbad") !== fuelBad) card.classList.toggle("fuelbad", fuelBad);
       set(card.querySelector(".ln")!, lineHtml(c));
@@ -2189,6 +2218,10 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     if (a === "boxplan") { const pb = planBox(c); if (pb) requestBox(c, pb.set); else boxSheet(c); }
     if (a === "let") letPass(c);
     if (a === "ahorro") { buzz(HAPTIC.tap); ritmoOrden(c, () => { c.autoPush = false; c.push = 0; c.engine = 0; }); }
+    if (a === "averia" && c.fault) { buzz(HAPTIC.tap); const lim = c.fault.lvl > 0.7 ? 0 : 1; ritmoOrden(c, () => { c.autoPush = false; c.engine = 0; c.push = Math.min(c.push, lim); }); }
+    if (a === "cuidar") { buzz(HAPTIC.tap); ritmoOrden(c, () => { c.autoPush = false; c.push = Math.min(c.push, 1); }); }
+    if (a === "defender") { buzz(HAPTIC.tap); c.fight = "defend"; defensaPedida.add(c.id); ordenRadio(c, "defender"); }
+    if (a === "averia" || a === "cuidar" || a === "defender" || a === "boxplan") alertMemo.delete(c.id);
     if (a === "red") redSheet(c);
     if (a === "go") quali ? qualiSheet(c) : practiceSheet(c);
     if (a === "in") { sess.abortRun(c); showToast(`📻 ${c.d.abrev}: "Entendido, entro a boxes."`, 2500); }
@@ -2241,7 +2274,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     open(`<div class="row"><b class="up grow">Parada de ${esc(c.d.nombre)}</b><span class="dim small">quedan ${left} v</span></div>
       <div class="small dim">Para al final de esta vuelta. Usados: ${used}.${kind === "RACE" ? " En seco hay que usar dos compuestos." : ""} El % es la goma que queda.</div>
       ${setButtons(c, (s) => s !== c.tyres && !s.punctured, c.pitRequest ?? undefined)}
-      ${race ? `<div class="row small" style="gap:6px;margin:2px 0 4px"><span class="dim">Parada</span><div class="seg">${PIT_MODE_NAMES.map((n, i) => `<button data-pm="${i}" class="${(c.pitMode ?? 1) === i ? "on" : ""}">${n}</button>`).join("")}</div></div><div class="small dim" style="margin-bottom:6px">Segura: +0,4 s y casi nunca sale mal. Rápida: −0,25 s, pero sale mal el doble de veces y es más fácil una salida insegura (5 s). Pídela con tiempo: a menos de ~2,5 s de la entrada ya no llega.</div>` : ""}
+      ${race ? pitModeRow(c) : ""}
       ${race && c.wing > 0 ? noseRow(c, left) : ""}
       ${race ? (() => { const os = stopOptions(sess, c).filter((o) => fitsWater(o.c)); if (!os.length) return ""; const catches = os.filter((o) => o.catchLaps !== null); return `<div style="margin:-2px 0 8px">${exitLine(os[0])}${catches.length ? `<div class="small">${catches.map((o) => `${tyreHtml(o.c)} alcanza a ${o.ahead!.car.d.abrev} en ${o.catchLaps} v`).join(" · ")}</div>` : ""}<div class="small dim">Más detalle en «Muro».</div></div>`; })() : ""}
       <div class="btnrow" style="padding:0"><button data-close>${c.pitRequest ? "Mantener" : "Cerrar"}</button>${c.pitRequest ? `<button class="red" id="cancel">Anular parada</button>` : ""}</div>`, (el, close) => {
@@ -2254,6 +2287,28 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       el.querySelectorAll<HTMLButtonElement>("[data-pm]").forEach((b) => (b.onclick = () => { c.pitMode = Number(b.dataset.pm); el.querySelectorAll<HTMLElement>("[data-pm]").forEach((x) => x.classList.toggle("on", x === b)); }));
       el.querySelectorAll<HTMLButtonElement>("[data-nose]").forEach((b) => (b.onclick = () => { buzz(HAPTIC.tap); c.nose = b.dataset.nose as Car["nose"]; el.querySelectorAll<HTMLElement>("[data-nose]").forEach((x) => x.classList.toggle("on", x === b)); }));
     });
+  }
+  /**
+   * Parada normal o rápida, con lo que importa para elegir: si a la salida habrá coches cerca (la salida insegura
+   * solo se sortea con alguien a tiro) y si es una doble parada (entonces el equipo va a la segura él solo).
+   * La segura ya no se elige: solo compensaba en la doble parada.
+   */
+  function pitModeRow(c: Car): string {
+    if (c.pitMode === 0) c.pitMode = 1; // partidas de antes
+    const opts = [1, 2].map((i) => `<button data-pm="${i}" class="${(c.pitMode ?? 1) === i ? "on" : ""}">${PIT_MODE_NAMES[i]}</button>`).join("");
+    const mate = mine().find((o) => o !== c && (o.loc === "pit" || !!o.pitRequest));
+    const gh = ghosts.get(c.id);
+    let salida = "";
+    if (gh) {
+      // los que pasarán cerca de la salida cuando salgas: a menos de 1 s de tu hueco al salir
+      const near = sess.intervals().filter((r) => r.car !== c && r.car.loc === "track" && Math.abs(r.gap - gh.at) < 1)
+        .sort((a, b) => Math.abs(a.gap - gh.at) - Math.abs(b.gap - gh.at))[0];
+      salida = near ? `<span class="yellow">Salida con tráfico (${esc(near.car.d.abrev)} a ${Math.abs(near.gap - gh.at).toFixed(1)} s): mejor normal.</span>`
+        : `<span class="green">Salida con la calle libre: la rápida gana ~0,1 s de media.</span>`;
+    }
+    const doble = mate ? ` <span class="yellow">Doble parada con ${esc(mate.d.abrev)}: si está en normal, el equipo va a la segura (+0,4 s, casi nunca sale mal).</span>` : "";
+    return `<div class="row small" style="gap:6px;margin:2px 0 4px"><span class="dim">Parada</span><div class="seg">${opts}</div></div>`
+      + `<div class="small dim" style="margin-bottom:6px">Rápida: −0,25 s, pero sale mal casi el doble de veces y, si viene alguien, es más fácil una salida insegura (5 s). ${salida}${doble} Pídela con tiempo: a menos de ~2,5 s de la entrada ya no llega.</div>`;
   }
   /** Alerón dañado: cambiar el morro en esta parada o no (el mismo mando que en la hoja de pilotos). */
   function noseRow(c: Car, left: number) {
@@ -2386,6 +2441,16 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
    * Graining y ampollas tal como los conoce el equipo: lo que dice el piloto y lo que ve la telemetría,
    * no el valor real (eso solo se sabe al quitar el juego y mirarlo).
    */
+  /**
+   * Confianza del piloto (`c.conf`, de −1 a 1): sube al adelantar y baja con los errores; cambia hasta un ±35 % la
+   * probabilidad de error y algo el ritmo. Solo se enseña cuando se nota.
+   */
+  function confHtml(c: Car): string {
+    const v = c.conf ?? 0;
+    if (Math.abs(v) < 0.25) return "";
+    const pct = Math.round(Math.abs(v) * 35);
+    return v > 0 ? `<span class="green" title="Confiado: comete un ${pct} % menos de errores">😎</span>` : `<span class="redt" title="Nervioso: comete un ${pct} % más de errores">😬</span>`;
+  }
   function feelHtml(c: Car, k: number) {
     const f = c.tyreFeel;
     if (!f || f.set !== c.tyres?.id) return "";
@@ -2404,6 +2469,19 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
   let sheetTick: (() => void) | null = null;
   // «Equilibrado» no cabe en un botón de un sexto de móvil
   const ERS_SHORT = ERS_NAMES.map((n) => (n === "Equilibrado" ? "Equilib." : n));
+  /**
+   * Batería: «Auto» (el ingeniero decide en cada minisector), y dos órdenes de dos vueltas que vuelven solas a «Auto»:
+   * «Guardar» (Recargar) y «Gastar» (Ataque). Los modos fijos, debajo, para quien quiera llevarla a mano.
+   */
+  function ersRow(c: Car, idx: number): string {
+    const tact = c.ersHasta !== undefined && !c.autoErs;
+    const left = tact ? Math.max(1, c.ersHasta! - sess.lapsDone(c)) : 0;
+    const on = (v: string) => (v === "auto" ? c.autoErs : tact && (v === "gastar" ? c.ers === 2 : c.ers === 0)) ? "on" : "";
+    const b = (v: string, n: string, tip: string) => `<button data-v="${v}" class="${on(v)}" title="${tip}">${n}</button>`;
+    const quick = `<span class="sl">${sess.ersLabel}</span><div class="seg" data-k="erst" data-i="${idx}">${b("auto", "Auto", "El ingeniero la lleva")}${b("guardar", tact && c.ers === 0 ? `Guardar · ${left} v` : "Guardar", "Recargar dos vueltas y vuelta a Auto")}${b("gastar", tact && c.ers === 2 ? `Gastar · ${left} v` : "Gastar", "Ataque dos vueltas y vuelta a Auto")}</div>`;
+    const fixed = `<span class="sl dim">fijo</span><div class="seg" data-k="ers" data-i="${idx}">${ERS_SHORT.map((n, i) => `<button data-v="${i}" class="${!c.autoErs && !tact && c.ers === i ? "on" : ""}" title="${ERS_NAMES[i]} hasta que lo cambies">${n}</button>`).join("")}</div>`;
+    return quick + fixed;
+  }
   /** «Fernando Alonso» → «F. Alonso»: en la hoja de pilotos el nombre entero no cabe al lado del neumático. */
   const shortName = (n: string) => { const p = n.trim().split(/\s+/); return p.length > 1 ? `${p[0][0]}. ${p.slice(1).join(" ")}` : n; };
   function pilotsSheet() {
@@ -2431,11 +2509,11 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       const plan = race ? c.plan.stints.slice(c.stops).map((s, i, arr) => `${tyreHtml(s.c)}${i < arr.length - 1 ? ` v${s.endLap}` : ""}`).join(" → ") : "";
       const cell = (k: string, v: string, wide = false) => `<div class="${wide ? "w2" : ""}"><i>${k}</i><b class="mono">${v}</b></div>`;
       return `<div class="pcard">
-        <div class="pc-h"><span class="teamdot" style="background:${c.team.color}"></span><b class="nm">${esc(shortName(c.d.nombre))}</b>${c.moral !== undefined ? `<span title="Moral: ${moralLabel(c.moral).text} (${Math.round(c.moral)})">${moralLabel(c.moral).icon}</span>` : ""}${t ? `<span class="tyl">${tyreHtml(t.c)}<span class="mono">${t.laps} v</span></span>` : `<span class="dim">en el garaje</span>`}${race ? `<button data-let="${idx}" title="Dejar pasar al compañero">Dejar pasar</button>` : ""}</div>
+        <div class="pc-h"><span class="teamdot" style="background:${c.team.color}"></span><b class="nm">${esc(shortName(c.d.nombre))}</b>${c.moral !== undefined ? `<span title="Moral: ${moralLabel(c.moral).text} (${Math.round(c.moral)})">${moralLabel(c.moral).icon}</span>` : ""}${confHtml(c)}${t ? `<span class="tyl">${tyreHtml(t.c)}<span class="mono">${t.laps} v</span></span>` : `<span class="dim">en el garaje</span>`}${race ? `<button data-let="${idx}" title="Dejar pasar al compañero">Dejar pasar</button>` : ""}</div>
         <div class="pc-al">${c.wing > 0 ? `<span class="yellow" title="Lo que cuesta por vuelta">alerón −${sess.wingLoss(c).toFixed(1)} s</span>` : ""}${race && c.fault ? `<span class="redt" title="Motor en Ahorro y ritmo bajo para que aguante">⚠️ ${esc(c.fault.what)} ${Math.round(c.fault.lvl * 100)} %</span>` : ""}${c.floor > 0 ? `<span class="redt" title="No se puede arreglar en boxes">fondo −${(c.floor * 100 * sess.secPerGrip).toFixed(1)} s</span>` : ""}${race && c.penS ? `<span class="redt" title="Se cumple en la próxima parada o se suma al final">+${c.penS} s</span>` : ""}${race && (c.tlStrikes ?? 0) >= 3 ? `<span class="dim" title="Bandera blanca y negra: límites de pista">🏁 ${c.tlStrikes}</span>` : ""}</div>
         ${t ? `<div class="pc-t">${axle("Del.", t.F, 0)}${axle("Tras.", t.R, 1)}</div>` : ""}
         <div class="pc-s">${cell("Última", fmtLap(c.lapTimes[c.lapTimes.length - 1]))}${cell("Mejor", fmtLap(c.best))}${t ? cell("Posible", fmtLap(sess.estLap(c))) : ""}${cell("Combust.", `${c.fuel.toFixed(1)} kg${race ? ` <small>${fuelDelta >= 0 ? "+" : ""}${fuelDelta.toFixed(1)} v</small>` : ""}`)}${sess.ersLabel ? cell(sess.ersLabel, `${Math.round((c.soc / SOC_MAX) * 100)} %`) : ""}${c.e.pu ? cell("Motor", `${Math.round(puLife(c.e.pu.km0 + c.puKm) * 100)} % vida`) : ""}${race ? cell("Plan", plan || "—", !c.e.pu) : ""}</div>
-        ${race ? `<div class="pc-c">${seg("push", "Ritmo", PUSH_NAMES, c.push, c.autoPush)}${seg("engine", "Motor", ENGINE_NAMES, c.engine)}${sess.ersLabel ? seg("ers", sess.ersLabel, ERS_SHORT, c.ers, c.autoErs) : ""}${seg("fight", "Pelea", ["Defender", "No pelear"], c.fight === "yield" ? 1 : 0, (c.fight ?? "auto") === "auto")}${seg("risk", "Riesgo", RISK_NAMES, c.risk === "duro" ? 1 : 0)}${c.wing > 0 ? seg("nose", "Morro", ["Cambiar", "Dejar"], c.nose === "no" ? 1 : 0, (c.nose ?? "auto") === "auto") : ""}</div>` : ""}
+        ${race ? `<div class="pc-c">${seg("push", "Ritmo", PUSH_NAMES, c.push, c.autoPush)}${seg("engine", "Motor", ENGINE_NAMES, c.engine)}${sess.ersLabel ? ersRow(c, idx) : ""}${seg("fight", (c.fight ?? "auto") === "auto" && sess.fightMode(c) === "defend" ? `<span title="En Auto, ahora defiende la posición: gasta más las gomas delanteras">Pelea · <span class="yellow">defiende</span></span>` : "Pelea", ["Defender", "No pelear"], c.fight === "yield" ? 1 : 0, (c.fight ?? "auto") === "auto")}${seg("risk", "Riesgo", RISK_NAMES, c.risk === "duro" ? 1 : 0)}${c.wing > 0 ? seg("nose", "Morro", ["Cambiar", "Dejar"], c.nose === "no" ? 1 : 0, (c.nose ?? "auto") === "auto") : ""}</div>` : ""}
       </div>`;
     };
     const body = () => mine().map(card).join("");
@@ -2459,9 +2537,11 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
           else ritmoOrden(c, () => { c.autoPush = false; c.push = Number(b.dataset.v); });
         }
         if (k === "engine") ritmoOrden(c, () => (c.engine = Number(b.dataset.v)));
-        if (k === "ers") { if (b.dataset.v === "auto") c.autoErs = true; else { const was = c.ers; c.autoErs = false; c.ers = Number(b.dataset.v); if (c.ers !== was) sess.ersOrder(c); } }
+        if (k === "ers") { c.ersHasta = undefined; if (b.dataset.v === "auto") c.autoErs = true; else { const was = c.ers; c.autoErs = false; c.ers = Number(b.dataset.v); if (c.ers !== was) sess.ersOrder(c); } }
+        if (k === "erst") { if (b.dataset.v === "auto") { c.ersHasta = undefined; c.autoErs = true; } else sess.ersTactic(c, b.dataset.v === "gastar" ? 2 : 0); }
         if (k === "fight") {
           const was = c.fight ?? "auto";
+          defensaPedida.delete(c.id); // lo eliges aquí: ya no se quita solo
           c.fight = b.dataset.v === "auto" ? "auto" : b.dataset.v === "0" ? "defend" : "yield";
           if (c.fight !== was && c.fight !== "auto") ordenRadio(c, c.fight === "defend" ? "defender" : "noPelear");
         }
