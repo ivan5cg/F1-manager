@@ -23,26 +23,16 @@ Cuando algo se termine, quítalo de aquí y anótalo en el plan correspondiente.
       - Spa (Valonia, sin WCS), Nürburgring (Renania-Palatinado), Melbourne (ELVIS, 403 del WAF) e Interlagos (GeoSampa, reto antibots):
         basta con dejar `dtm-<id>.tif` en la caché, con su `.json` al lado. Piden descargas a mano en cada portal.
 
-## 3D · Mapas cuidados por circuito (`PLAN-MAPAS-3D.md` · `CONTRATO-CIRCUITOS-3D.md`)
+## 3D · Editor de circuitos y piezas de Blender (`PLAN-EDITOR-CIRCUITOS.md`)
 
-Replanteado el 14 de diciembre de 2026: motor modular en `src/ui/map3d/*`, fuente vectorial editable (`data/circuitos-src/<id>.json`), compilador reproducible Python/Blender a GLB 1:1 extendido + `meta.json` (`public/assets/circuitos/<id>/`) y reparto exclusivo entre **Antigravity** (arquitectura/lógica/extractor/calibrador), **GPT** (Blender/estética 3D) y **Opus** (auditoría independiente).
-Ya hecho: caché base `muro-pesados` + `dist/pesados.json` (diciembre de 2026) y contrato `CONTRATO-CIRCUITOS-3D.md`.
+Decidido el 15 de diciembre de 2026: se ajusta a mano el circuito procedural actual con un editor y se colocan piezas de Blender en el mapa.
+Sustituye al plan de circuitos compilados en GLB (`PLAN-MAPAS-3D.md`), abandonado: ver la sección 1 del plan nuevo.
 
-Hito 0 · Cimientos y contrato (herramientas y partición base hechas el 14-12-2026: fix `?v=` en `public/sw.js` + test, partición inicial de `src/ui/map3d/` + `circuitoGlb.ts`, `scripts/circuitos/{esquema.ts, valida.ts, exporta_visuals.ts, extrae.py}` y `poc3d/editor.{html, ts}`):
-- [ ] **Revisión por Opus** de `CONTRATO-CIRCUITOS-3D.md` y del Hito 0 antes de compilar los primeros GLBs.
-- [ ] **Completar partición de `src/ui/map3d.ts`** según avance Hito 1 (sacar `buildWorld`, `placeCars`, cámaras y postproceso de forma incremental cuando se conecte `circuitoGlb`).
-
-Hito 1 · Piloto 1 (Monza de principio a fin):
-- [ ] **Extraer y calibrar `data/circuitos-src/monza.json`** en `poc3d/editor.html` (pit-lane continuo, escapatorias, muros, gradas y masas de bosque).
-- [ ] **Compilador Blender (`scripts/circuitos/compila_glb.py`, GPT)** generando `public/assets/circuitos/monza/{circuito.glb, meta.json}`.
-- [ ] **Integración en motor (Antigravity)**: cargador `circuitoGlb`, enganche de shaders vivos (`PISTA`, `PITLANE`, `BOXES_EXPLANADA`, `PIANOS`), coches/pit-lane guiados por `meta.json` y vista aérea 1:1.
-- [ ] **Belleza V1–V5 y medición en móvil**: ajustar nubes/luz nublada (`nubes3d.ts`, `updateLight`), contraste KTX2 y gradas desde arriba, usos del suelo V3, masas de bosque LOD V4 y vida V5; comparar en las 3 condiciones fijas (día despejado, día nublado, atardecer) contra `docs/mapas-3d/capturas/` y medir FPS/triángulos/llamadas en móvil (C1, C2 y C3, bajando de los 1,8 M actuales).
-
-Hito 2 · Piloto 2 (Urbano exigente: Mónaco o Bakú):
-- [ ] **Validar el contrato y el compilador en urbano** (muros pegados, edificios, túnel/estrechamientos y pit-lane apretado o invertido) y cerrar ajustes en `CONTRATO-CIRCUITOS-3D.md`.
-
-Hito 3 · Producción en serie (29 circuitos restantes):
-- [ ] **Oleadas de 4–5 circuitos** por orden de calendario (extraer → calibrar → compilar → auditoría 2D/3D y presupuesto por Opus), vigilando el tope práctico de ~250–300 MB en Git (salto a GitHub Releases en `pages.yml` si hace falta).
+- [ ] **Fase 0 · Datos visuales fuera del código**: `TRACK_VISUALS` a `data/visuales/<id>.json`, sin ningún cambio visual (test para los 31 circuitos).
+- [ ] **Fase 1 · Editor en el navegador**: motor 3D real a escala 1:1, vista 2D y panel; editar pianos, grava, escapatorias, barreras, vallas, gradas, pit-lane y boxes; guardar con el servidor de desarrollo.
+- [ ] **Fase 2 · Anchos y pit-lane de la simulación**: editar `ancho` (y `boxes.entrada`/`salida`) y recalibrar con `scripts/calibra.ts`.
+- [ ] **Fase 3 · Piezas de Blender en el mapa**: colocar piezas del kit desde el editor y piezas nuevas para barreras y vallas (`CONTRATO-RECURSOS.md`).
+- [ ] **Fase 4 · Monza como piloto** y después el resto de circuitos.
 
 ## Neumáticos 2027 (`src/sim/tyres.ts`, sección del README «Neumáticos»)
 
@@ -70,6 +60,8 @@ M1 a M8 hechos el 10-12-2026 (en el móvil, q2 con 40 personas: 60-67 FPS, míni
 - [ ] **Hitos 3D reales** (`docs/archivo/PLAN-3D-UX.md`): sustituir las siluetas procedurales de `src/ui/landmarks.ts` por `.glb` generados en Colab, si se quiere.
 
 ## Ya cerrado
+
+- 3D · Circuitos compilados en GLB (`PLAN-MAPAS-3D.md` y `CONTRATO-CIRCUITOS-3D.md`): abandonado el 15-12-2026 tras el piloto de Monza (PRs #208 a #227; #216, #228, #229 y #230 cerrados sin fusionar). El código queda inactivo en el repo. Motivo y lo que se conserva en `PLAN-EDITOR-CIRCUITOS.md`, sección 1.
 
 - Paddock · personajes nuevos con ropa (`docs/archivo/PLAN-PERSONAJES.md`): P1 a P6 hechos y medido en el móvil (q0, q1 y q2 con 40 personas) el 10-12-2026, todo bien.
 - Auditoría 3D de 24 circuitos (`docs/archivo/PLAN-AUDITORIA-3D.md`): marcada como hecha.
