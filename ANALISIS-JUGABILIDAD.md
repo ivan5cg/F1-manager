@@ -103,6 +103,8 @@ La profundidad sigue siendo **asimétrica**, pero menos que hace cuatro días: l
    - ❌ Cambiar reglajes entre tandas de libres y dar más peso a los compromisos (hoy casi siempre se acepta `proposedSetup`): exige recalibrar y mueve resultados, así que va aparte.
 
 ### Prioridad 3 — Tensión en el metajuego y sustancia en el Paddock
+
+> **Aparcada el 15-12-2026** por decisión del dueño. Lo que queda está en `PENDIENTES.md`, «Jugabilidad · tanda 3».
 1. **Unidades de potencia en «Equipo real» — ❌:** `preparePu` sigue detrás de `if (s.equipo)` en `src/ui/salas/comun.ts`.
 2. **Economía mínima con consecuencias — ❌:**
    - En «Equipo real» `devContext` devuelve `left: null` y el presupuesto no depende de los salarios.

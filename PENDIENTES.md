@@ -63,6 +63,24 @@ M1 a M8 hechos el 10-12-2026 (en el móvil, q2 con 40 personas: 60-67 FPS, míni
 - [ ] **Medir en el móvil la mejora visual V1-V4** (q2 y q3 con 40 personas, de día y de noche con lluvia).
 - [ ] **Estilo plano** en `fueraTemporada.ts`, gala y mercado (resto de M9).
 
+## Jugabilidad · tanda 3, aparcada (`ANALISIS-JUGABILIDAD.md`, prioridad 3)
+
+Tandas 1 y 2 hechas (15-12-2026). La 3 se aparca por decisión del dueño (15-12-2026). Mueve resultados de temporada: al retomarla, recalibrar con temporadas completas.
+- [ ] **Unidades de potencia en «Equipo real»**: quitar el `if (s.equipo)` de `src/ui/salas/comun.ts` y comprobar que las averías por motor gastado no disparan los abandonos de la IA.
+- [ ] **Economía ligera** del presupuesto de desarrollo:
+      - ±4 M según la posición en constructores;
+      - ±2 M de patrocinadores según la reputación con la prensa;
+      - 0,3-1 M menos por accidente fuerte;
+      - un objetivo anual sin directiva: puesto final frente al esperado por el coche (`rendimiento.ts`).
+      Revisar el suelo de 15 M de «Crear equipo». Los salarios, fuera del presupuesto en «Equipo real», como el techo de gasto real.
+- [ ] **Pistas del garaje con sentido**: ruido en `rendimiento.ts` para los rivales (±0,15 s, menos según avanza la temporada); asomarse a su garaje lo reduce.
+- [ ] **Paddock «Automático»** por defecto: el 3D solo con encuentros pendientes (jueves, antes de la carrera, gala) y el resto en 2D.
+- [ ] **Una sola rueda de prensa**, la del jueves, también en 2D (hoja en la sala de Prensa); el plantón vale para los dos modos.
+- [ ] Restos de la tanda 2:
+      - reglajes entre tandas de libres y más peso a los compromisos (mueve resultados);
+      - *graining* visto por los mecánicos en el selector de neumáticos;
+      - modo de parada en las estimaciones del muro.
+
 ## Opcional (no bloquea nada)
 
 - [ ] **Paddock · bloque 10** (`docs/archivo/PLAN-PADDOCK-3D.md`, 💤 Más adelante): la fábrica entre carreras. Sin diseñar: antes hay que decidir qué es y qué se hace allí.
