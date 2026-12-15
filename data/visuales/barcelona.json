@@ -1,0 +1,320 @@
+{
+  "biome": "seco",
+  "kerbs": [
+    12983844,
+    15461872
+  ],
+  "kerbWidth": 1.35,
+  "kerbAstroturf": true,
+  "kerbZones": [
+    {
+      "s0": 680,
+      "s1": 865,
+      "side": 0,
+      "style": "sawtooth",
+      "width": 1.4
+    },
+    {
+      "s0": 920,
+      "s1": 1185,
+      "side": 0,
+      "style": "sawtooth",
+      "width": 1.35,
+      "astroturf": true
+    },
+    {
+      "s0": 1540,
+      "s1": 1710,
+      "side": 0,
+      "style": "sawtooth",
+      "width": 1.4
+    },
+    {
+      "s0": 1995,
+      "s1": 2075,
+      "side": 0,
+      "style": "high",
+      "width": 1.45
+    },
+    {
+      "s0": 2395,
+      "s1": 2540,
+      "side": 0,
+      "style": "high",
+      "width": 1.4
+    },
+    {
+      "s0": 2715,
+      "s1": 2865,
+      "side": 0,
+      "style": "sawtooth",
+      "width": 1.4,
+      "astroturf": true
+    },
+    {
+      "s0": 3335,
+      "s1": 3420,
+      "side": 0,
+      "style": "high",
+      "width": 1.45
+    },
+    {
+      "s0": 3590,
+      "s1": 3775,
+      "side": 0,
+      "style": "sawtooth",
+      "width": 1.4
+    },
+    {
+      "s0": 3895,
+      "s1": 4305,
+      "side": 0,
+      "style": "sawtooth",
+      "width": 1.4,
+      "astroturf": false
+    }
+  ],
+  "sausageKerbs": [
+    {
+      "s": 714,
+      "side": 1,
+      "offset": 0.95,
+      "bollard": true
+    },
+    {
+      "s": 815,
+      "side": -1,
+      "offset": 0.95,
+      "bollard": true
+    },
+    {
+      "s": 2029,
+      "side": -1,
+      "offset": 0.95,
+      "bollard": true
+    },
+    {
+      "s": 2428,
+      "side": -1,
+      "offset": 0.95
+    },
+    {
+      "s": 3370,
+      "side": -1,
+      "offset": 0.95,
+      "bollard": true
+    }
+  ],
+  "runoff": {
+    "mode": "asfalto",
+    "color": 4541267,
+    "accent": 13211166,
+    "pattern": 1
+  },
+  "asphaltColor": 5396062,
+  "adBrands": [
+    0,
+    13,
+    1,
+    4,
+    3,
+    9,
+    6,
+    15,
+    0,
+    13,
+    2,
+    14,
+    1,
+    8,
+    11,
+    4
+  ],
+  "bridges": [
+    {
+      "s": 3020,
+      "brand": 0
+    },
+    {
+      "s": 410,
+      "brand": 13
+    }
+  ],
+  "runoffZones": [
+    [
+      655,
+      860,
+      -1,
+      36
+    ],
+    [
+      920,
+      1200,
+      -1,
+      32
+    ],
+    [
+      1505,
+      1740,
+      -1,
+      38
+    ],
+    [
+      1965,
+      2120,
+      1,
+      30
+    ],
+    [
+      2375,
+      2520,
+      1,
+      28
+    ],
+    [
+      2695,
+      2900,
+      -1,
+      34
+    ],
+    [
+      3295,
+      3470,
+      1,
+      38
+    ],
+    [
+      3570,
+      3820,
+      -1,
+      34
+    ],
+    [
+      3875,
+      4305,
+      -1,
+      34
+    ]
+  ],
+  "gravelZones": [
+    {
+      "s0": 665,
+      "s1": 775,
+      "side": -1,
+      "startOffset": 5
+    },
+    {
+      "s0": 930,
+      "s1": 1190,
+      "side": -1,
+      "startOffset": 6
+    },
+    {
+      "s0": 1510,
+      "s1": 1730,
+      "side": -1,
+      "startOffset": 0
+    },
+    {
+      "s0": 1975,
+      "s1": 2110,
+      "side": 1,
+      "startOffset": 0
+    },
+    {
+      "s0": 2380,
+      "s1": 2495,
+      "side": 1,
+      "startOffset": 1.5
+    },
+    {
+      "s0": 2700,
+      "s1": 2890,
+      "side": -1,
+      "startOffset": 3
+    },
+    {
+      "s0": 3305,
+      "s1": 3460,
+      "side": 1,
+      "startOffset": 5
+    },
+    {
+      "s0": 3580,
+      "s1": 3810,
+      "side": -1,
+      "startOffset": 0
+    },
+    {
+      "s0": 3880,
+      "s1": 4295,
+      "side": -1,
+      "startOffset": 2
+    }
+  ],
+  "shoulderBase": 1.65,
+  "barrierZones": [
+    {
+      "s0": 655,
+      "s1": 860,
+      "side": -1,
+      "type": "tyres"
+    },
+    {
+      "s0": 920,
+      "s1": 1200,
+      "side": -1,
+      "type": "tyres"
+    },
+    {
+      "s0": 1505,
+      "s1": 1740,
+      "side": -1,
+      "type": "tyres"
+    },
+    {
+      "s0": 1965,
+      "s1": 2120,
+      "side": 1,
+      "type": "tyres"
+    },
+    {
+      "s0": 2375,
+      "s1": 2520,
+      "side": 1,
+      "type": "tyres"
+    },
+    {
+      "s0": 2695,
+      "s1": 2900,
+      "side": -1,
+      "type": "tyres"
+    },
+    {
+      "s0": 3295,
+      "s1": 3470,
+      "side": 1,
+      "type": "tyres"
+    },
+    {
+      "s0": 3570,
+      "s1": 3820,
+      "side": -1,
+      "type": "tyres"
+    },
+    {
+      "s0": 3875,
+      "s1": 4305,
+      "side": -1,
+      "type": "tyres"
+    }
+  ],
+  "pitBoxRange": [
+    4355,
+    225
+  ],
+  "pitEntryLead": 30,
+  "pitExitExtend": 40,
+  "pitRampIn": 75,
+  "pitRampOut": 85
+}

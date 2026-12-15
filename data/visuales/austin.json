@@ -1,0 +1,312 @@
+{
+  "gradas": "moderna",
+  "boxes": "moderna",
+  "biome": "seco",
+  "kerbs": [
+    12721702,
+    15461872,
+    1789088
+  ],
+  "kerbWidth": 1.35,
+  "kerbAstroturf": false,
+  "kerbZones": [
+    {
+      "s0": 620,
+      "s1": 710,
+      "side": 0,
+      "style": "sawtooth",
+      "width": 1.4
+    },
+    {
+      "s0": 1245,
+      "s1": 2020,
+      "side": 0,
+      "style": "sawtooth",
+      "width": 1.35
+    },
+    {
+      "s0": 2155,
+      "s1": 2225,
+      "side": 0,
+      "style": "sawtooth",
+      "width": 1.3
+    },
+    {
+      "s0": 2545,
+      "s1": 2635,
+      "side": 0,
+      "style": "high",
+      "width": 1.4
+    },
+    {
+      "s0": 3745,
+      "s1": 3835,
+      "side": 0,
+      "style": "sawtooth",
+      "width": 1.4
+    },
+    {
+      "s0": 3975,
+      "s1": 4335,
+      "side": 0,
+      "style": "high",
+      "width": 1.4
+    },
+    {
+      "s0": 4580,
+      "s1": 4780,
+      "side": 0,
+      "style": "sawtooth",
+      "width": 1.35
+    },
+    {
+      "s0": 5020,
+      "s1": 5095,
+      "side": 0,
+      "style": "sawtooth",
+      "width": 1.35
+    },
+    {
+      "s0": 5315,
+      "s1": 5395,
+      "side": 0,
+      "style": "sawtooth",
+      "width": 1.4
+    }
+  ],
+  "sausageKerbs": [
+    {
+      "s": 665,
+      "side": -1,
+      "offset": 0.95,
+      "bollard": true
+    },
+    {
+      "s": 2594,
+      "side": -1,
+      "offset": 0.95,
+      "bollard": true
+    },
+    {
+      "s": 3779,
+      "side": -1,
+      "offset": 0.95,
+      "bollard": true
+    },
+    {
+      "s": 4019,
+      "side": 1,
+      "offset": 0.95
+    },
+    {
+      "s": 4298,
+      "side": -1,
+      "offset": 0.95,
+      "bollard": true
+    },
+    {
+      "s": 5363,
+      "side": -1,
+      "offset": 0.95,
+      "bollard": true
+    }
+  ],
+  "runoff": {
+    "mode": "asfalto",
+    "color": 1855385,
+    "accent": 12722214,
+    "pattern": 2
+  },
+  "runoffZones": [
+    [
+      620,
+      725,
+      1,
+      36
+    ],
+    [
+      1255,
+      2020,
+      0,
+      26
+    ],
+    [
+      2545,
+      2655,
+      1,
+      34
+    ],
+    [
+      3740,
+      3850,
+      1,
+      38
+    ],
+    [
+      3970,
+      4145,
+      -1,
+      30
+    ],
+    [
+      4225,
+      4345,
+      1,
+      32
+    ],
+    [
+      4580,
+      4790,
+      -1,
+      28
+    ],
+    [
+      5010,
+      5115,
+      1,
+      30
+    ],
+    [
+      5310,
+      5405,
+      1,
+      28
+    ]
+  ],
+  "gravelZones": [
+    {
+      "s0": 3745,
+      "s1": 3840,
+      "side": 1,
+      "startOffset": 9
+    },
+    {
+      "s0": 5015,
+      "s1": 5110,
+      "side": 1,
+      "startOffset": 6
+    }
+  ],
+  "gravelStrips": [
+    {
+      "s0": 1700,
+      "s1": 1790,
+      "side": 1,
+      "width": 2.6
+    },
+    {
+      "s0": 2560,
+      "s1": 2645,
+      "side": 1,
+      "width": 2.6
+    }
+  ],
+  "shoulderBase": 1.7,
+  "barrier": [
+    1789088,
+    15461872
+  ],
+  "barrierZones": [
+    {
+      "s0": 620,
+      "s1": 730,
+      "side": 1,
+      "type": "tecpro",
+      "colors": [
+        1789088,
+        15461872
+      ]
+    },
+    {
+      "s0": 2545,
+      "s1": 2660,
+      "side": 1,
+      "type": "tecpro",
+      "colors": [
+        1789088,
+        15461872
+      ]
+    },
+    {
+      "s0": 3740,
+      "s1": 3855,
+      "side": 1,
+      "type": "tecpro",
+      "colors": [
+        1789088,
+        15461872
+      ]
+    },
+    {
+      "s0": 3970,
+      "s1": 4350,
+      "side": 0,
+      "type": "tecpro",
+      "colors": [
+        1789088,
+        15461872
+      ]
+    },
+    {
+      "s0": 5010,
+      "s1": 5120,
+      "side": 1,
+      "type": "tecpro",
+      "colors": [
+        1789088,
+        15461872
+      ]
+    },
+    {
+      "s0": 5310,
+      "s1": 5405,
+      "side": 1,
+      "type": "tecpro",
+      "colors": [
+        1789088,
+        15461872
+      ]
+    },
+    {
+      "s0": 1255,
+      "s1": 2020,
+      "side": 0,
+      "type": "tyres"
+    }
+  ],
+  "asphaltColor": 5001820,
+  "adBrands": [
+    1,
+    6,
+    11,
+    10,
+    0,
+    3,
+    15,
+    14,
+    6,
+    11,
+    4,
+    8,
+    1,
+    0,
+    10,
+    7
+  ],
+  "bridges": [
+    {
+      "s": 2860,
+      "brand": 6
+    },
+    {
+      "s": 4415,
+      "brand": 1
+    }
+  ],
+  "pitBoxRange": [
+    5410,
+    290
+  ],
+  "pitRampIn": 55,
+  "pitRampOut": 65
+}

@@ -1,0 +1,330 @@
+{
+  "biome": "mediterraneo",
+  "kerbs": [
+    12984100,
+    15461872
+  ],
+  "kerbWidth": 0.78,
+  "kerbAstroturf": false,
+  "kerbZones": [
+    {
+      "s0": 215,
+      "s1": 275,
+      "side": 0,
+      "style": "flat",
+      "width": 0.8
+    },
+    {
+      "s0": 785,
+      "s1": 955,
+      "side": 0,
+      "style": "flat",
+      "width": 0.75
+    },
+    {
+      "s0": 1135,
+      "s1": 1500,
+      "side": 0,
+      "style": "flat",
+      "width": 0.75
+    },
+    {
+      "s0": 2100,
+      "s1": 2215,
+      "side": 0,
+      "style": "high",
+      "width": 0.95
+    },
+    {
+      "s0": 2390,
+      "s1": 2440,
+      "side": 0,
+      "style": "flat",
+      "width": 0.78
+    },
+    {
+      "s0": 2540,
+      "s1": 2795,
+      "side": 0,
+      "style": "high",
+      "width": 0.95
+    },
+    {
+      "s0": 2925,
+      "s1": 3070,
+      "side": 0,
+      "style": "flat",
+      "width": 0.8
+    }
+  ],
+  "sausageKerbs": [
+    {
+      "s": 2124,
+      "side": -1,
+      "offset": 0.65,
+      "bollard": true
+    },
+    {
+      "s": 2157,
+      "side": 1,
+      "offset": 0.65
+    },
+    {
+      "s": 2565,
+      "side": -1,
+      "offset": 0.65
+    },
+    {
+      "s": 2604,
+      "side": 1,
+      "offset": 0.65
+    },
+    {
+      "s": 2733,
+      "side": 1,
+      "offset": 0.65
+    },
+    {
+      "s": 2763,
+      "side": -1,
+      "offset": 0.65,
+      "bollard": true
+    }
+  ],
+  "runoff": {
+    "mode": "asfalto",
+    "color": 5001561,
+    "pattern": 0
+  },
+  "runoffZones": [
+    [
+      215,
+      275,
+      -1,
+      11
+    ],
+    [
+      1135,
+      1185,
+      -1,
+      9
+    ],
+    [
+      2100,
+      2170,
+      1,
+      13
+    ],
+    [
+      2930,
+      2980,
+      -1,
+      8
+    ]
+  ],
+  "shoulderBase": 1.18,
+  "wallMargins": [
+    {
+      "s0": 300,
+      "s1": 760,
+      "side": 0,
+      "margin": -0.6
+    },
+    {
+      "s0": 1520,
+      "s1": 2050,
+      "side": 0,
+      "margin": -0.6
+    },
+    {
+      "s0": 2230,
+      "s1": 2520,
+      "side": 0,
+      "margin": -0.5
+    }
+  ],
+  "asphaltColor": 6449782,
+  "adBrands": [
+    7,
+    2,
+    12,
+    0,
+    1,
+    7,
+    2,
+    14,
+    4,
+    9,
+    15,
+    7,
+    2,
+    12,
+    0,
+    1
+  ],
+  "barrier": [
+    13114916,
+    15461872
+  ],
+  "urban": "mediterraneo",
+  "yachts": true,
+  "tunnel": {
+    "s0": 1560,
+    "s1": 1900,
+    "height": 6.4,
+    "openSide": -1
+  },
+  "tecproZones": [
+    [
+      185,
+      290
+    ],
+    [
+      850,
+      960
+    ],
+    [
+      1125,
+      1200
+    ],
+    [
+      2070,
+      2225
+    ],
+    [
+      2375,
+      2465
+    ],
+    [
+      2530,
+      2810
+    ],
+    [
+      2920,
+      3075
+    ]
+  ],
+  "barrierZones": [
+    {
+      "s0": 185,
+      "s1": 290,
+      "side": 0,
+      "type": "tecpro",
+      "colors": [
+        13114916,
+        15461872
+      ]
+    },
+    {
+      "s0": 850,
+      "s1": 960,
+      "side": 0,
+      "type": "tecpro",
+      "colors": [
+        13114916,
+        15461872
+      ]
+    },
+    {
+      "s0": 1125,
+      "s1": 1200,
+      "side": -1,
+      "type": "tecpro",
+      "colors": [
+        13114916,
+        15461872
+      ]
+    },
+    {
+      "s0": 2070,
+      "s1": 2225,
+      "side": 0,
+      "type": "tecpro",
+      "colors": [
+        13114916,
+        15461872
+      ]
+    },
+    {
+      "s0": 2375,
+      "s1": 2465,
+      "side": 1,
+      "type": "tecpro",
+      "colors": [
+        13114916,
+        15461872
+      ]
+    },
+    {
+      "s0": 2530,
+      "s1": 2810,
+      "side": 0,
+      "type": "tecpro",
+      "colors": [
+        13114916,
+        15461872
+      ]
+    },
+    {
+      "s0": 2920,
+      "s1": 3075,
+      "side": 0,
+      "type": "tecpro",
+      "colors": [
+        13114916,
+        15461872
+      ]
+    }
+  ],
+  "pitBoxRange": [
+    3165,
+    115
+  ],
+  "pitEntryLead": 55,
+  "pitExitExtend": 135,
+  "pitRampIn": 48,
+  "pitRampOut": 40,
+  "grandstands": [
+    {
+      "s0": -110,
+      "s1": 60,
+      "side": -1,
+      "depth": 10,
+      "height": 8.5,
+      "colorIdx": 1,
+      "main": true
+    },
+    {
+      "s0": 185,
+      "s1": 285,
+      "side": -1,
+      "depth": 11,
+      "height": 9,
+      "colorIdx": 0
+    },
+    {
+      "s0": 880,
+      "s1": 970,
+      "side": -1,
+      "depth": 10,
+      "height": 8.5,
+      "colorIdx": 3
+    },
+    {
+      "s0": 2380,
+      "s1": 2710,
+      "side": 1,
+      "depth": 11,
+      "height": 9,
+      "colorIdx": 2
+    },
+    {
+      "s0": 2820,
+      "s1": 2975,
+      "side": 1,
+      "depth": 11,
+      "height": 9.5,
+      "colorIdx": 1
+    }
+  ]
+}

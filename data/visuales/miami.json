@@ -1,0 +1,315 @@
+{
+  "boxes": "moderna",
+  "biome": "tropical",
+  "kerbs": [
+    13115430,
+    15461872
+  ],
+  "kerbWidth": 1.2,
+  "kerbAstroturf": false,
+  "kerbZones": [
+    {
+      "s0": 210,
+      "s1": 490,
+      "side": 0,
+      "style": "sawtooth",
+      "width": 1.25
+    },
+    {
+      "s0": 945,
+      "s1": 1625,
+      "side": 0,
+      "style": "sawtooth",
+      "width": 1.25
+    },
+    {
+      "s0": 2970,
+      "s1": 3270,
+      "side": 0,
+      "style": "sawtooth",
+      "width": 1.25
+    },
+    {
+      "s0": 3305,
+      "s1": 3485,
+      "side": 0,
+      "style": "high",
+      "width": 1.35
+    },
+    {
+      "s0": 4735,
+      "s1": 4830,
+      "side": 0,
+      "style": "high",
+      "width": 1.3
+    }
+  ],
+  "sausageKerbs": [
+    {
+      "s": 252,
+      "side": 1,
+      "offset": 0.9,
+      "bollard": true
+    },
+    {
+      "s": 1533,
+      "side": -1,
+      "offset": 0.9
+    },
+    {
+      "s": 3004,
+      "side": -1,
+      "offset": 0.9,
+      "bollard": true
+    },
+    {
+      "s": 3331,
+      "side": -1,
+      "offset": 0.9,
+      "bollard": true
+    },
+    {
+      "s": 3361,
+      "side": 1,
+      "offset": 0.9,
+      "bollard": true
+    },
+    {
+      "s": 4777,
+      "side": -1,
+      "offset": 0.9,
+      "bollard": true
+    }
+  ],
+  "runoff": {
+    "mode": "asfalto",
+    "color": 2011348,
+    "accent": 1339032,
+    "pattern": 2
+  },
+  "runoffZones": [
+    [
+      205,
+      315,
+      -1,
+      24
+    ],
+    [
+      320,
+      395,
+      1,
+      14
+    ],
+    [
+      1470,
+      1615,
+      1,
+      22
+    ],
+    [
+      2960,
+      3055,
+      1,
+      26
+    ],
+    [
+      3295,
+      3490,
+      0,
+      10
+    ],
+    [
+      4710,
+      4845,
+      1,
+      30
+    ]
+  ],
+  "shoulderBase": 1.24,
+  "wallMargins": [
+    {
+      "s0": 520,
+      "s1": 920,
+      "side": 0,
+      "margin": -1.1
+    },
+    {
+      "s0": 1650,
+      "s1": 2900,
+      "side": 0,
+      "margin": -1.2
+    },
+    {
+      "s0": 3160,
+      "s1": 3510,
+      "side": 0,
+      "margin": -1.2
+    },
+    {
+      "s0": 3550,
+      "s1": 4680,
+      "side": 0,
+      "margin": -1.3
+    }
+  ],
+  "asphaltColor": 5528422,
+  "adBrands": [
+    10,
+    11,
+    6,
+    0,
+    1,
+    4,
+    15,
+    14,
+    10,
+    12,
+    7,
+    3,
+    10,
+    11,
+    9,
+    8
+  ],
+  "bridges": [
+    {
+      "s": 2920,
+      "brand": 10
+    },
+    {
+      "s": 4520,
+      "brand": 11
+    }
+  ],
+  "barrierZones": [
+    {
+      "s0": 520,
+      "s1": 920,
+      "side": 0,
+      "type": "concrete"
+    },
+    {
+      "s0": 1650,
+      "s1": 2920,
+      "side": 0,
+      "type": "concrete"
+    },
+    {
+      "s0": 3240,
+      "s1": 3520,
+      "side": 0,
+      "type": "concrete"
+    },
+    {
+      "s0": 3540,
+      "s1": 4690,
+      "side": 0,
+      "type": "concrete"
+    },
+    {
+      "s0": 200,
+      "s1": 330,
+      "side": -1,
+      "type": "tecpro",
+      "colors": [
+        1735880,
+        15461872
+      ]
+    },
+    {
+      "s0": 1470,
+      "s1": 1620,
+      "side": 1,
+      "type": "tecpro",
+      "colors": [
+        1735880,
+        15461872
+      ]
+    },
+    {
+      "s0": 2955,
+      "s1": 3060,
+      "side": 1,
+      "type": "tecpro",
+      "colors": [
+        1735880,
+        15461872
+      ]
+    },
+    {
+      "s0": 3300,
+      "s1": 3495,
+      "side": 0,
+      "type": "tecpro",
+      "colors": [
+        1735880,
+        15461872
+      ]
+    },
+    {
+      "s0": 4705,
+      "s1": 4850,
+      "side": 1,
+      "type": "tecpro",
+      "colors": [
+        1735880,
+        15461872
+      ]
+    }
+  ],
+  "barrier": [
+    1735880,
+    15461872
+  ],
+  "pitBoxRange": [
+    5245,
+    145
+  ],
+  "pitEntryLead": 60,
+  "pitExitExtend": 105,
+  "pitRampIn": 65,
+  "pitRampOut": 75,
+  "grandstands": [
+    {
+      "s0": -190,
+      "s1": 150,
+      "side": -1,
+      "depth": 20,
+      "height": 14,
+      "colorIdx": 0,
+      "main": true
+    },
+    {
+      "s0": 200,
+      "s1": 340,
+      "side": -1,
+      "depth": 14,
+      "height": 11,
+      "colorIdx": 3
+    },
+    {
+      "s0": 1180,
+      "s1": 1460,
+      "side": -1,
+      "depth": 13,
+      "height": 10,
+      "colorIdx": 2
+    },
+    {
+      "s0": 3000,
+      "s1": 3260,
+      "side": 1,
+      "depth": 13,
+      "height": 10,
+      "colorIdx": 4
+    },
+    {
+      "s0": 4720,
+      "s1": 4900,
+      "side": 1,
+      "depth": 14,
+      "height": 11,
+      "colorIdx": 1
+    }
+  ]
+}

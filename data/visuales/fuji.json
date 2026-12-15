@@ -1,0 +1,282 @@
+{
+  "gradas": "moderna",
+  "boxes": "moderna",
+  "biome": "alpino",
+  "kerbs": [
+    12984100,
+    15461872
+  ],
+  "kerbWidth": 1.4,
+  "kerbAstroturf": false,
+  "kerbZones": [
+    {
+      "s0": 810,
+      "s1": 920,
+      "side": 0,
+      "style": "sawtooth",
+      "width": 1.45
+    },
+    {
+      "s0": 1380,
+      "s1": 1460,
+      "side": 0,
+      "style": "sawtooth",
+      "width": 1.4
+    },
+    {
+      "s0": 1690,
+      "s1": 1945,
+      "side": 0,
+      "style": "flat",
+      "width": 1.4
+    },
+    {
+      "s0": 2070,
+      "s1": 2220,
+      "side": 0,
+      "style": "sawtooth",
+      "width": 1.4
+    },
+    {
+      "s0": 2905,
+      "s1": 3120,
+      "side": 0,
+      "style": "high",
+      "width": 1.4
+    },
+    {
+      "s0": 3195,
+      "s1": 3580,
+      "side": 0,
+      "style": "sawtooth",
+      "width": 1.35
+    },
+    {
+      "s0": 3685,
+      "s1": 3875,
+      "side": 0,
+      "style": "sawtooth",
+      "width": 1.4
+    }
+  ],
+  "sausageKerbs": [
+    {
+      "s": 858,
+      "side": 1,
+      "offset": 0.95,
+      "bollard": true
+    },
+    {
+      "s": 1419,
+      "side": -1,
+      "offset": 0.95
+    },
+    {
+      "s": 2115,
+      "side": -1,
+      "offset": 0.95,
+      "bollard": true
+    },
+    {
+      "s": 2946,
+      "side": 1,
+      "offset": 0.95,
+      "bollard": true
+    },
+    {
+      "s": 3012,
+      "side": -1,
+      "offset": 0.95,
+      "bollard": true
+    },
+    {
+      "s": 3819,
+      "side": 1,
+      "offset": 0.95
+    }
+  ],
+  "runoff": {
+    "mode": "asfalto",
+    "color": 4541269,
+    "accent": 1989800,
+    "pattern": 1
+  },
+  "runoffZones": [
+    [
+      805,
+      930,
+      -1,
+      38
+    ],
+    [
+      1375,
+      1470,
+      1,
+      34
+    ],
+    [
+      1690,
+      1950,
+      -1,
+      32
+    ],
+    [
+      2065,
+      2225,
+      1,
+      36
+    ],
+    [
+      2905,
+      2975,
+      -1,
+      26
+    ],
+    [
+      2985,
+      3055,
+      1,
+      20
+    ],
+    [
+      3345,
+      3585,
+      1,
+      28
+    ],
+    [
+      3685,
+      3880,
+      -1,
+      32
+    ]
+  ],
+  "gravelZones": [
+    {
+      "s0": 815,
+      "s1": 920,
+      "side": -1,
+      "startOffset": 3
+    },
+    {
+      "s0": 1380,
+      "s1": 1465,
+      "side": 1,
+      "startOffset": 5
+    },
+    {
+      "s0": 1700,
+      "s1": 1940,
+      "side": -1,
+      "startOffset": 6
+    },
+    {
+      "s0": 2070,
+      "s1": 2220,
+      "side": 1,
+      "startOffset": 5
+    },
+    {
+      "s0": 2910,
+      "s1": 2970,
+      "side": -1,
+      "startOffset": 5
+    },
+    {
+      "s0": 3690,
+      "s1": 3875,
+      "side": -1,
+      "startOffset": 6
+    }
+  ],
+  "shoulderBase": 1.7,
+  "barrierZones": [
+    {
+      "s0": 805,
+      "s1": 935,
+      "side": -1,
+      "type": "tecpro"
+    },
+    {
+      "s0": 1375,
+      "s1": 1475,
+      "side": 1,
+      "type": "tyres"
+    },
+    {
+      "s0": 1690,
+      "s1": 1955,
+      "side": -1,
+      "type": "tyres"
+    },
+    {
+      "s0": 2065,
+      "s1": 2230,
+      "side": 1,
+      "type": "tecpro"
+    },
+    {
+      "s0": 2905,
+      "s1": 3060,
+      "side": 0,
+      "type": "tecpro"
+    },
+    {
+      "s0": 3345,
+      "s1": 3590,
+      "side": 1,
+      "type": "tyres"
+    },
+    {
+      "s0": 3685,
+      "s1": 3885,
+      "side": -1,
+      "type": "tecpro"
+    }
+  ],
+  "asphaltColor": 4935768,
+  "adBrands": [
+    8,
+    1,
+    0,
+    3,
+    6,
+    14,
+    2,
+    15,
+    8,
+    4,
+    7,
+    11,
+    1,
+    0,
+    3,
+    8
+  ],
+  "bridges": [
+    {
+      "s": 560,
+      "brand": 8
+    },
+    {
+      "s": 1235,
+      "brand": 1
+    },
+    {
+      "s": 2815,
+      "brand": 0
+    }
+  ],
+  "forestCorridors": [
+    [
+      1400,
+      2400
+    ]
+  ],
+  "pitBoxRange": [
+    4225,
+    220
+  ],
+  "pitRampIn": 60,
+  "pitRampOut": 60
+}
