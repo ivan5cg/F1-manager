@@ -9,10 +9,11 @@ const PREAMBULO_FRAG = `
 ${GLSL_NOISE}
 varying vec2 vGlbUv;
 varying vec3 vWPos;
-uniform float uW, uDetail, uL, uFlood, uTexR, uTime, uNL, uNT, uLampK, uDry, uMow, uTacDrs, uTacWet, uSkyNight, uKerbN, uRunPat, uCloudShade;
+varying vec3 vWNorm;
+uniform float uW, uDetail, uL, uFlood, uTexR, uTime, uNL, uNT, uLampK, uDry, uMow, uTacDrs, uTacWet, uSkyNight, uKerbN, uRunPat, uCloudShade, uDay, uCloudAmt, uWarm, uGroundMin, uGroundSpan;
 uniform vec3 uYel, uSlopeCol, uSkyZen, uSkyHor, uSkySun, uSkySunCol, uSkyCloud, uKerbA, uKerbB, uKerbC, uBarA, uBarB, uRunAcc;
 uniform vec4 uLamps[16], uTails[6];
-uniform sampler2D uCloud, uAds, uDet, uRock, uWallDet, uFacDet, uStaticTex, uWetTex, uFanFlag;
+uniform sampler2D uCloud, uAds, uDet, uRock, uWallDet, uFacDet, uStaticTex, uWetTex, uFanFlag, uGroundTex;
 uniform float uFanK, uPitBoxIni, uPitBoxSpan, uPitSlot, uPitInv, uRealW, uPitExpW, uPitCajonU, uPitEntS, uPitSpanS, uPitLen;
 
 vec2 glbTangenteXZ() {
@@ -434,14 +435,57 @@ const FRAG_TERRENO = `
 
 const FRAG_BOSQUE = `
   vec2 vXZ = vWPos.xz;
+  vec3 p3 = vWPos;
+  vec3 wn = normalize(vWNorm + vec3(0.0, 1e-4, 0.0));
+  float px = fwidth(p3.x) + fwidth(p3.y) + fwidth(p3.z);
   float cloudS = texture2D(uCloud, vXZ / (2.0 * uTexR) + 0.5).g;
-  float copa = vn(vXZ * 0.18) * 0.6 + vn(vXZ * 0.55 + 3.1) * 0.4;
-  float hoja = vn(vXZ * 1.9 + 7.4);
-  vec3 col = diffuseColor.rgb * (0.68 + 0.64 * copa) * (0.84 + 0.32 * hoja);
-  col = mix(col, col * vec3(1.24, 1.08, 0.68), smoothstep(0.65, 0.95, copa) * uDry * 0.5);
-  vec2 dn = vec2(copa - 0.5, hoja - 0.5) * 0.85;
-  float dnY = (copa - 0.5) * 0.4, metal = 0.0, glow = 0.0, rough = 0.90;
-  col *= 1.0 - uCloudShade * cloudS;
+  // Ruido 3D a escala de copa de árbol (~7-10 m), racimos (~2.5 m) y hojas (~0.7 m)
+  vec2 uvC1 = p3.xz * 0.14 + vec2(p3.y * 0.11, -p3.y * 0.08);
+  vec2 uvC2 = p3.zx * 0.21 + vec2(-p3.y * 0.13, p3.y * 0.09) + 4.3;
+  float cA = vn(uvC1);
+  float cB = vn(uvC2);
+  float copa = cA * 0.58 + cB * 0.42;
+  float racimo = vn(p3.xz * 0.48 + vec2(p3.y * 0.41, p3.y * 0.29) + 7.1) * 0.65
+               + vn(p3.zy * 0.55 + p3.x * 0.28 + 2.7) * 0.35;
+  float leafFade = 1.0 - smoothstep(0.08, 0.72, px);
+  float hoja = mix(0.5, vn(p3.xz * 1.85 + vec2(p3.y * 1.45, -p3.y * 1.15) + 11.4), leafFade);
+  // Variación tonal usando COLOR_0 (diffuseColor.rgb) + copas + sequedad
+  float vcLum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+  float toneK = clamp(copa * 0.62 + racimo * 0.38 + (vcLum - 0.15) * 1.15, 0.0, 1.0);
+  vec3 colSombra = diffuseColor.rgb * vec3(0.48, 0.58, 0.64);
+  vec3 colLuz = diffuseColor.rgb * vec3(1.18, 1.14, 0.80);
+  vec3 col = mix(colSombra, colLuz, smoothstep(0.16, 0.84, toneK));
+  col *= (0.72 + 0.48 * racimo) * (0.85 + 0.30 * hoja);
+  col = mix(col, col * vec3(1.22, 1.06, 0.66), smoothstep(0.62, 0.94, copa) * uDry * 0.55);
+  // Oclusión en la base (respecto al terreno real) y hendiduras entre copas
+  float hGround = uGroundSpan > 0.001
+    ? (p3.y - (uGroundMin + texture2D(uGroundTex, vXZ / (2.0 * uTexR) + 0.5).r * uGroundSpan))
+    : max(0.0, wn.y * 5.0 + 2.0);
+  float baseAO = mix(0.32, 1.0, smoothstep(-0.4, 6.0, hGround));
+  float skyAO = mix(0.66, 1.0, smoothstep(-0.15, 0.75, wn.y));
+  float gapAO = mix(0.65, 1.08, smoothstep(0.18, 0.82, copa * 0.65 + racimo * 0.35));
+  float under = (1.0 - smoothstep(0.0, 2.4, hGround)) * (1.0 - 0.55 * step(0.65, wn.y));
+  col = mix(col, col * vec3(0.78, 0.66, 0.52), under * 0.45);
+  col *= baseAO * skyAO * gapAO;
+  // Normales perturbadas por relieve de copa y racimos
+  float cDx = vn(uvC1 + vec2(0.14, 0.0)) * 0.58 + vn(uvC2 + vec2(0.0, -0.14)) * 0.42;
+  float cDz = vn(uvC1 + vec2(0.0, 0.14)) * 0.58 + vn(uvC2 + vec2(0.21, 0.0)) * 0.42;
+  float cDy = vn(uvC1 + vec2(0.11, -0.08)) * 0.58 + vn(uvC2 + vec2(-0.13, 0.09)) * 0.42;
+  vec2 dn = vec2(cDx - copa, cDz - copa) * 1.45 + vec2(hoja - 0.5, racimo - 0.5) * 0.35 * leafFade;
+  float dnY = (cDy - copa) * 1.25 + (racimo - 0.5) * 0.35;
+  // Respuesta a la hora del día (sol/atardecer/noche) y a las nubes
+  vec3 nF = normalize(wn + vec3(dn.x, dnY, dn.y) * 0.55);
+  float sunHit = max(0.0, dot(nF, uSkySun)) * (0.45 + 0.55 * smoothstep(0.30, 0.85, copa));
+  float sunVis = uDay * (1.0 - 0.72 * uCloudAmt) * (1.0 - 0.75 * cloudS);
+  vec3 sunTint = mix(vec3(1.0), uSkySunCol * 0.34 + vec3(0.45, 0.24, 0.10), uWarm * 0.85);
+  col *= mix(vec3(1.0), sunTint, clamp(sunHit * sunVis, 0.0, 1.0) * 0.55);
+  col *= 1.0 + 0.24 * sunHit * sunVis;
+  col = mix(col, col * (0.76 + 0.38 * uSkyCloud), uCloudAmt * 0.55);
+  col = mix(col, col * (0.58 + 0.42 * uSkyHor), uSkyNight * 0.55);
+  float wetL = clamp(texture2D(uCloud, vXZ / (2.0 * uTexR) + 0.5).r * 1.3, 0.0, 1.0);
+  float metal = 0.0, glow = 0.0;
+  float rough = clamp(mix(0.88 - 0.08 * smoothstep(0.4, 0.9, copa), 0.52, wetL * 0.6), 0.45, 0.96);
+  col *= 1.0 - uCloudShade * cloudS * 0.85;
   vec3 refC = vec3(0.0);
 `;
 
@@ -631,6 +675,7 @@ export function creaMaterialesCircuitoGlb({
   sess,
   W_REAL,
   pitBoxMeta = null,
+  terrYFn = null,
 }) {
   const n = T.n;
   const staticData = new Uint8Array(n * 4);
@@ -705,6 +750,48 @@ export function creaMaterialesCircuitoGlb({
   const pitSlot = pitBoxMeta && pitBoxMeta.slot > 1 ? pitBoxMeta.slot : pitSpan / nTeams;
   const pitSideSign = T.PS * (T.pitInv ? -1 : 1);
 
+  let groundTex = null;
+  let groundMin = 0;
+  let groundSpan = 0;
+  if (typeof terrYFn === "function" && Number.isFinite(U.uTexR?.value) && U.uTexR.value > 1) {
+    const G = 64;
+    const R = U.uTexR.value;
+    const hs = new Float32Array(G * G);
+    let minH = Infinity;
+    let maxH = -Infinity;
+    for (let iz = 0; iz < G; iz++) {
+      const z = ((iz + 0.5) / G - 0.5) * 2 * R;
+      for (let ix = 0; ix < G; ix++) {
+        const x = ((ix + 0.5) / G - 0.5) * 2 * R;
+        const h = terrYFn(x, z);
+        hs[iz * G + ix] = h;
+        if (h < minH) minH = h;
+        if (h > maxH) maxH = h;
+      }
+    }
+    groundMin = Number.isFinite(minH) ? minH : 0;
+    groundSpan = Number.isFinite(maxH) ? Math.max(1, maxH - groundMin) : 1;
+    const gData = new Uint8Array(G * G * 4);
+    for (let k = 0; k < G * G; k++) {
+      const v = Math.round(Math.max(0, Math.min(1, (hs[k] - groundMin) / groundSpan)) * 255);
+      gData[k * 4] = v;
+      gData[k * 4 + 1] = v;
+      gData[k * 4 + 2] = v;
+      gData[k * 4 + 3] = 255;
+    }
+    groundTex = new THREE.DataTexture(gData, G, G, THREE.RGBAFormat);
+    groundTex.magFilter = THREE.LinearFilter;
+    groundTex.minFilter = THREE.LinearFilter;
+    groundTex.wrapS = THREE.ClampToEdgeWrapping;
+    groundTex.wrapT = THREE.ClampToEdgeWrapping;
+    groundTex.colorSpace = THREE.NoColorSpace;
+    groundTex.needsUpdate = true;
+  } else {
+    groundTex = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1, THREE.RGBAFormat);
+    groundTex.colorSpace = THREE.NoColorSpace;
+    groundTex.needsUpdate = true;
+  }
+
   const baseUniforms = {
     uW: U.uW,
     uDetail: U.uDetail,
@@ -723,6 +810,12 @@ export function creaMaterialesCircuitoGlb({
     uKerbN: U.uKerbN,
     uRunPat: U.uRunPat,
     uCloudShade: U.uCloudShade,
+    uDay: U.uDay ?? { value: 1 },
+    uCloudAmt: U.uCloudAmt ?? { value: 0 },
+    uWarm: U.uWarm ?? { value: 0 },
+    uGroundMin: { value: groundMin },
+    uGroundSpan: { value: groundSpan },
+    uGroundTex: { value: groundTex },
     uYel: U.uYel,
     uSlopeCol: U.uSlopeCol,
     uSkyZen: skyU.uZen,
@@ -776,8 +869,8 @@ export function creaMaterialesCircuitoGlb({
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, baseUniforms, { uDet });
       sh.vertexShader = sh.vertexShader
-        .replace("#include <common>", "#include <common>\nvarying vec2 vGlbUv;\nvarying vec3 vWPos;")
-        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvGlbUv = uv;\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+        .replace("#include <common>", "#include <common>\nvarying vec2 vGlbUv;\nvarying vec3 vWPos;\nvarying vec3 vWNorm;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvGlbUv = uv;\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWNorm = normalize(mat3(modelMatrix) * objectNormal);");
       sh.fragmentShader = sh.fragmentShader
         .replace("#include <common>", `#include <common>\n${PREAMBULO_FRAG}\n${helper}`)
         .replace("#include <color_fragment>", `#include <color_fragment>\nfloat alpha = diffuseColor.a;\n${frag}\ndiffuseColor = vec4(col, alpha);`)
@@ -839,6 +932,7 @@ export function creaMaterialesCircuitoGlb({
     dispose() {
       staticTex.dispose();
       wetTex.dispose();
+      groundTex.dispose();
       for (const m of creados) m.dispose();
     },
   };

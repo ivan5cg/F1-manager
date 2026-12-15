@@ -26,6 +26,7 @@ import {
   muestreaPitMeta,
 } from "../src/ui/map3d/circuitoGlb";
 import { creaMaterialesCircuitoGlb } from "../src/ui/map3d/materialesGlb";
+import { filtraYPreparaLindero, seleccionaLodLindero } from "../src/ui/map3d/bosqueLindero";
 import { buildTrack } from "../src/sim/track";
 import { buildTrackData } from "../src/ui/map3d/trazado";
 import { generaVisualsCircuito } from "../scripts/circuitos/exporta_visuals";
@@ -160,6 +161,18 @@ test("validaCircuitoMeta valida presupuesto y licencias", () => {
   const muchasCalls = metaValido();
   muchasCalls.drawCalls = 45;
   assert.equal(validaCircuitoMeta(muchasCalls).ok, false);
+
+  const conBosque = metaValido();
+  conBosque.bosque = { borde: [[10, 2, -20, 16], [18, 2.2, -24, 19]] };
+  assert.equal(validaCircuitoMeta(conBosque).ok, true);
+
+  const bordeCorto = metaValido();
+  bordeCorto.bosque = { borde: [[10, 2, -20] as unknown as [number, number, number, number]] };
+  assert.equal(validaCircuitoMeta(bordeCorto).ok, false);
+
+  const bordeAltCero = metaValido();
+  bordeAltCero.bosque = { borde: [[10, 2, -20, 0]] };
+  assert.equal(validaCircuitoMeta(bordeAltCero).ok, false);
 });
 
 test("cotaYPeralteMeta interpola circularmente al cruzar meta", () => {
@@ -620,7 +633,47 @@ test("materialesGlb inyecta declaraciones GLSL antes de su uso en los 24 MAT_*",
     if (matName === "MAT_HORMIGON_BOXES") {
       assert.ok(frag.includes("float cajon =") && frag.includes("uPitCajonU") && frag.includes("uPitExpW"), "MAT_HORMIGON_BOXES debe pintar los cajones centrados en la explanada");
     }
+    if (matName === "MAT_BOSQUE") {
+      assert.ok(sh.vertexShader.includes("varying vec3 vWNorm;"), "MAT_BOSQUE debe recibir vWNorm");
+      for (const sym of ["uGroundTex", "uCloudAmt", "uWarm", "uSkySun", "diffuseColor.rgb", "baseAO"]) {
+        assert.ok(frag.includes(sym), `MAT_BOSQUE debe usar ${sym}`);
+      }
+    }
   }
 
   glb.dispose();
+});
+
+test("bosqueLindero prepara árboles deterministas del bioma y reparte LOD por distancia", () => {
+  const bio = { species: [["leaf", 0.58], ["pine", 0.42]] as [string, number][], tintA: 0xbad6a8, tintB: 0xe6f2d8 };
+  const borde: [number, number, number, number][] = [
+    [10, 5, 0, 18],
+    [35, 5, 0, 16],
+    [110, 5, 0, 20],
+    [290, 5, 0, 17],
+    [12, 5, 4, -3], // inválido por altura <= 0
+  ];
+  const a1 = filtraYPreparaLindero(borde, bio, 2, -4);
+  const a2 = filtraYPreparaLindero(borde, bio, 2, -4);
+  assert.equal(a1.length, 4);
+  assert.deepEqual(a1, a2, "la preparación de árboles debe ser determinista");
+  assert.equal(a1[0].x, 12);
+  assert.equal(a1[0].z, -4);
+  assert.ok(a1.every((t) => t.especie === "leaf" || t.especie === "pine"));
+  assert.ok(a1.some((t, i) => i > 0 && t.giro !== a1[0].giro), "debe variar el giro entre árboles");
+
+  // Cámara en (12, 5, -4): los 2 primeros <= 78 m -> hi, el de 100 m -> imp, el de 280 m -> fuera
+  const lod = seleccionaLodLindero(a1, 12, 5, -4, { rHi: 78, rImp: 260, maxHi: 10, esAerea: false });
+  assert.deepEqual(lod.hi, [0, 1]);
+  assert.deepEqual(lod.imp, [2]);
+
+  // Con maxHi=1 el excedente cercano pasa a impostor sin desaparecer
+  const lodCap = seleccionaLodLindero(a1, 12, 5, -4, { rHi: 78, rImp: 260, maxHi: 1, esAerea: false });
+  assert.deepEqual(lodCap.hi, [0]);
+  assert.deepEqual(lodCap.imp, [2, 1]);
+
+  // En vista aérea todo pasa a impostor
+  const lodAereo = seleccionaLodLindero(a1, 12, 5, -4, { rHi: 78, rImp: 260, maxHi: 10, esAerea: true });
+  assert.deepEqual(lodAereo.hi, []);
+  assert.deepEqual(lodAereo.imp, [0, 1, 2, 3]);
 });

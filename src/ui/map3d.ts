@@ -44,9 +44,16 @@ import {
   cotaYPeralteMeta, construyeRealPitDesdeMeta, mideExplanadaGlb, escalaMonoplazaAerea1a1,
 } from "./map3d/circuitoGlb";
 import { creaMaterialesCircuitoGlb } from "./map3d/materialesGlb";
+import { creaBosqueLindero } from "./map3d/bosqueLindero";
 
 export { loadTrackEnv } from "./map3d/recursos";
 export { cargaMetaCircuito, cargaPaqueteCircuito } from "./map3d/circuitoGlb";
+export async function precargaArbolesCircuito(id: string): Promise<void> {
+  const vis = getTrackVisual(id);
+  const bio = BIOMES[vis.biome] || BIOMES.bosque;
+  if (!bio.species?.length) return;
+  await Promise.all(bio.species.map(([k]) => modLoadEnvTree(k)));
+}
 
 // las cuatro del botón (se van rotando) y las de «Más cámaras» (manteniendo pulsado el botón)
 const CAMS = ["circuito", "seguir", "tele", "abordo"];
@@ -351,6 +358,8 @@ const U = {
   uSlopeCol: { value: new THREE.Color(0x575247) }, uDry: { value: 0.35 }, uMow: { value: 1 }, // bioma del circuito
   uHiQ: { value: 0 }, // 1 con calidad 2 o 3: interiores detrás de los cristales
   uDay: { value: 1 }, // luz de día que entra por las ventanas (0 de noche, menos con nubes)
+  uCloudAmt: { value: 0 }, // cobertura nubosa suavizada [0..1]
+  uWarm: { value: 0 }, // componente cálida del atardecer [0..1]
   uCloudShade: { value: 0.32 }, // fuerza de la sombra de nubes en suelo y pista (baja de noche o con nublado cerrado)
   uTacDrs: { value: 0 }, // capa táctica: zonas de DRS / modo adelantamiento y frenadas
   uTacWet: { value: 0 }, // capa táctica: contraste línea seca vs mojada
@@ -1707,6 +1716,7 @@ function buildWorld() {
   standS = [];
   if (world) {
     world.glbMats?.dispose();
+    world.bosqueLindero?.dispose();
     for (const o of world.all) {
       scene.remove(o);
       if (o.geometry && !o.userData?.sharedGeo) o.geometry.dispose();
@@ -1811,7 +1821,7 @@ function buildWorld() {
 
   let realPit = null, road = null, updateSausages = null, boatMeshRef = null, treeMesh = null, props = null, ferrisWheel = null;
   let towers = [], night = !!vis.floodlights, posts = [], casetas = [], brakeBoards = [], townLights = null;
-  let glbRoot = null, glbMats = null, glbMeta = null, hasGlb = false, glbLodFar = false, pitExpW = 8.0;
+  let glbRoot = null, glbMats = null, glbMeta = null, hasGlb = false, glbLodFar = false, pitExpW = 8.0, bosqueLindero = null;
   let lampPos = [], lamps = null, poles = null, halos = null;
   let dObj = (DBG.objs = { tv: [], puente: [], focos: [], comisarios: [], frenada: brakes.map((bi) => mod(bi * T.ds - 128, T.L)), viejos: 0 });
   let terrYFn = (x, z) => (T.env ? T.env.at(x, z) : T.hmean);
@@ -1824,8 +1834,10 @@ function buildWorld() {
     U.uTexR.value = E * 1.5;
     glbRoot = glbPkg.escena.clone(true);
     glbRoot.traverse((o) => { if (o.isMesh) o.userData.sharedGeo = true; });
-    if (Math.abs(glbMeta.georef.cx - T.cx) > 1e-3 || Math.abs(glbMeta.georef.cy - T.cy) > 1e-3) {
-      glbRoot.position.set(glbMeta.georef.cx - T.cx, 0, -(glbMeta.georef.cy - T.cy));
+    const offX = Math.abs(glbMeta.georef.cx - T.cx) > 1e-3 ? glbMeta.georef.cx - T.cx : 0;
+    const offZ = Math.abs(glbMeta.georef.cy - T.cy) > 1e-3 ? -(glbMeta.georef.cy - T.cy) : 0;
+    if (offX || offZ) {
+      glbRoot.position.set(offX, 0, offZ);
     }
     realPit = construyeRealPitDesdeMeta(glbMeta, { L: T.L, X: T.X, Z: T.Z, n: T.n, W_REAL, wr: T.wr });
     realPit.asignaEquipos(TEAMS.map((tm) => tm.id));
@@ -1851,11 +1863,34 @@ function buildWorld() {
           pitLen: glbMeta.pitlane.longitud,
         }
       : { ini: T.pitBoxA, span: T.pitBoxB - T.pitBoxA, slot: 0, expW: anchoExp, cajonU, entS: glbMeta.pitlane.entradaS, spanS: mod(glbMeta.pitlane.salidaS - glbMeta.pitlane.entradaS, T.L), pitLen: glbMeta.pitlane.longitud };
-    glbMats = creaMaterialesCircuitoGlb({ THREE, U, DET_U, skyU, FAN_U, adTex: adsTex, vis, bio, T, track, sess, W_REAL, pitBoxMeta });
+    glbMats = creaMaterialesCircuitoGlb({ THREE, U, DET_U, skyU, FAN_U, adTex: adsTex, vis, bio, T, track, sess, W_REAL, pitBoxMeta, terrYFn });
     enlazaMaterialesCircuito(glbRoot, glbMats.mapa);
     glbLodFar = camMode === "circuito";
     aplicaLodCircuito(glbRoot, glbLodFar);
     add(glbRoot);
+    if (glbMeta.bosque?.borde?.length && bio.species?.length) {
+      bosqueLindero = creaBosqueLindero({
+        THREE,
+        scene,
+        all,
+        envResDispose,
+        borde: glbMeta.bosque.borde,
+        bio,
+        offX,
+        offZ,
+        renderer,
+        cloneTemplateTex,
+        modLoadEnvTree,
+        treeCastShadowNow,
+      });
+      if (bosqueLindero) {
+        bosqueLindero.readyPromise.then(() => {
+          if (!alive3d || world !== curWorld || !world.bosqueLindero) return;
+          const farNow = camMode === "circuito" || clamp((curVisualW - 10) / Math.max(1, T.Wov * 0.8 - 10), 0, 1) > 0.55;
+          world.bosqueLindero.update(camera.position, farNow, q, true);
+        });
+      }
+    }
     const nP = Math.floor(T.L / 130);
     lamps = add(new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff1c9).multiplyScalar(4), fog: false }), nP));
     poles = add(new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: 0x30353c, roughness: 0.6, metalness: 0.5 }), nP));
@@ -4481,7 +4516,7 @@ function buildWorld() {
   });
   dObj.kit = trackKit.sitios; dObj.casetas = casetas;
   if (ferrisWheel) trackKit.setFerrisTarget(ferrisWheel);
-  const curWorld = { all, hasGlb, glbRoot, glbMeta, glbMats, glbLodFar, pitExpW, trackKit, realPit, cityRoofs, brakeBoards, props, updateSausages, trees: treeMesh, treeMeshes: treeMesh ? [treeMesh] : [], treeLod: null, townLights, sparkMesh, fists, chk, beams, towers, night, lampPos, debris, marsh, crane, blank, gant, glit, markMesh, posts, flags, scCar, scBar, road, cars, wheels, crewS, crewC, jacks, loose, puffs, blobs, spray, discs, rings, ghostRings, lamps, poles, halos, decals, steer, torso, carIdx, c2src: c2a.slice(), hlsA: hla, hlsB: hlb, hlA: CAR_LO.attributes.aHelm, hlB: CAR_LO.attributes.aHelm2, hlAH: CAR_GEO.attributes.aHelm, hlBH: CAR_GEO.attributes.aHelm2, carsHi, wheelsHi, col2: CAR_LO.attributes.aCol2, livSrc, carData: CAR_LO.attributes.aCarData, col2H: CAR_GEO.attributes.aCol2, carDataH: CAR_GEO.attributes.aCarData, brakeH, brakeL, wheelFxH, wheelFxL, cell: dg.attributes.aCell };
+  const curWorld = { all, hasGlb, glbRoot, glbMeta, glbMats, glbLodFar, pitExpW, bosqueLindero, trackKit, realPit, cityRoofs, brakeBoards, props, updateSausages, trees: treeMesh, treeMeshes: treeMesh ? [treeMesh] : [], treeLod: null, townLights, sparkMesh, fists, chk, beams, towers, night, lampPos, debris, marsh, crane, blank, gant, glit, markMesh, posts, flags, scCar, scBar, road, cars, wheels, crewS, crewC, jacks, loose, puffs, blobs, spray, discs, rings, ghostRings, lamps, poles, halos, decals, steer, torso, carIdx, c2src: c2a.slice(), hlsA: hla, hlsB: hlb, hlA: CAR_LO.attributes.aHelm, hlB: CAR_LO.attributes.aHelm2, hlAH: CAR_GEO.attributes.aHelm, hlBH: CAR_GEO.attributes.aHelm2, carsHi, wheelsHi, col2: CAR_LO.attributes.aCol2, livSrc, carData: CAR_LO.attributes.aCarData, col2H: CAR_GEO.attributes.aCol2, carDataH: CAR_GEO.attributes.aCarData, brakeH, brakeL, wheelFxH, wheelFxL, cell: dg.attributes.aCell };
   world = curWorld;
   syncTreeShadows();
   // ---- carga asíncrona de los .glb de entorno (árboles del bioma, mecánicos y yates) sin bloquear el arranque
@@ -4859,6 +4894,8 @@ function updateLight(dt, now) {
   updateEnv(now, [sunDir.x, sunDir.y, sunDir.z, zen.r, zen.g, zen.b, hor.r, hor.g, hor.b, cloud, wxMean, Math.min(smoothRain, 3) / 2].map((v) => v.toFixed(2)).join());
   U.uFlood.value = (1 - day) * 0.8;
   U.uDay.value = day * (1 - 0.55 * cloud);
+  U.uCloudAmt.value = cloud;
+  U.uWarm.value = warm;
   U.uCloudShade.value = 0.36 * day * (1 - 0.65 * cloud);
   skyU.uCity.value = T.street ? 1 : 0.3;
   if (post?.grade) {
@@ -4944,6 +4981,7 @@ function syncTreeShadows() {
   if (!world) return;
   const cast = treeCastShadowNow();
   for (const tr of world.treeMeshes || []) tr.castShadow = cast;
+  world.bosqueLindero?.syncShadows(cast);
 }
 function applyQuality() {
   if (q >= 2 && !canPost) q = 1;
@@ -6342,6 +6380,7 @@ function draw3d(dt, now) {
       world.glbLodFar = esAerea;
       aplicaLodCircuito(world.glbRoot, esAerea);
     }
+    world.bosqueLindero?.update(camera.position, esAerea, q);
   }
   updateWet(now); updateCloud(dt, now); updateLight(dt, now);
   if (!isPaused()) U.uTime.value = (U.uTime.value + dt * (replay ? REPLAY_SPEED : 1)) % 1000;
@@ -7028,15 +7067,19 @@ return {
       coches: 0,
       publicoProcedural: 0,
       arbolesProcedurales: 0,
+      arbolesLindero: 0,
       gradasProcedurales: 0,
       trackKit: 0,
       efectosYOtros: 0,
     };
     const glbNodos = {};
     const cochesDetalle = {};
+    const linderoDetalle = { hi: 0, impostor: 0 };
     const kitRoot = scene.getObjectByName("track_kit");
     const cocheSet = world ? new Set([world.cars, world.carsHi, world.wheels, world.wheelsHi, world.steer, world.torso, world.decals, world.blobs, world.scCar, world.scBar, mirrorL, mirrorR, dashMesh]) : new Set();
     const arbolSet = world ? new Set([world.trees, ...(world.treeMeshes || []), ...(world.treeLod?.hi || []), ...(world.treeLod?.lo || [])].filter(Boolean)) : new Set();
+    const linderoHiSet = new Set(world?.bosqueLindero?.meshesHi || []);
+    const linderoImpSet = new Set(world?.bosqueLindero?.meshesImp || []);
     const enGlb = (o) => !!(world?.glbRoot && esHijo(o, world.glbRoot));
     const enKit = (o) => !!(kitRoot && esHijo(o, kitRoot));
 
@@ -7044,7 +7087,13 @@ return {
       if (!o.isMesh && !o.isPoints && !o.isLine) return;
       const t = triDe(o);
       if (t <= 0) return;
-      if (enGlb(o)) {
+      if (linderoHiSet.has(o)) {
+        grupos.arbolesLindero += t;
+        linderoDetalle.hi += t;
+      } else if (linderoImpSet.has(o)) {
+        grupos.arbolesLindero += t;
+        linderoDetalle.impostor += t;
+      } else if (enGlb(o)) {
         grupos.glb += t;
         glbNodos[o.name || "sin_nombre"] = (glbNodos[o.name || "sin_nombre"] || 0) + t;
       } else if (cocheSet.has(o)) {
@@ -7075,6 +7124,7 @@ return {
       grupos,
       glbNodos,
       cochesDetalle,
+      linderoDetalle,
     };
   },
   /** Prueba de rendimiento (banco.html): texturas altas sí o no, y la memoria de GPU de texturas y geometría. */
@@ -7167,6 +7217,7 @@ return {
   dispose() {
     alive3d = false;
     world?.glbMats?.dispose();
+    world?.bosqueLindero?.dispose();
     world?.trackKit?.dispose();
     glc.removeEventListener("webglcontextlost", onCtxLost);
     glc.removeEventListener("webglcontextrestored", onCtxRestored);

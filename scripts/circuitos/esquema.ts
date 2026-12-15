@@ -267,6 +267,10 @@ export interface CircuitoMeta {
     pos: [number, number, number];
     fov: number;
   }>;
+  bosque?: {
+    /** [x, y, z, altura] en espacio 3D glTF: puntos del lindero a menos de 80 m del eje. */
+    borde?: [number, number, number, number][];
+  };
   licencias: string[];
 }
 
@@ -587,6 +591,20 @@ export function validaCircuitoMeta(meta: unknown): ResultadoValidacion {
   }
 
   if (!Array.isArray(meta.camarasTv)) errores.push("meta.camarasTv debe ser un array.");
+  if (meta.bosque !== undefined) {
+    if (!esObj(meta.bosque)) {
+      errores.push("meta.bosque inválido.");
+    } else if (meta.bosque.borde !== undefined) {
+      const okBorde =
+        Array.isArray(meta.bosque.borde) &&
+        meta.bosque.borde.every(
+          (p) => Array.isArray(p) && p.length === 4 && p.every(esNum) && p[3] > 0,
+        );
+      if (!okBorde) {
+        errores.push("meta.bosque.borde inválido: se esperan puntos [x, y, z, altura] finitos con altura > 0.");
+      }
+    }
+  }
   if (!Array.isArray(meta.licencias) || meta.licencias.length === 0) {
     avisos.push("meta.licencias está vacío.");
   } else {

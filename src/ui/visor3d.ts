@@ -2,7 +2,7 @@
 import { buildTrack } from "../sim/track";
 import { Weekend, newWeekend } from "../sim/weekend";
 import { CIRCUITS, TEAMS } from "./data";
-import { cargaPaqueteCircuito, createMap3d, loadTrackEnv } from "./map3d";
+import { cargaPaqueteCircuito, createMap3d, loadTrackEnv, precargaArbolesCircuito } from "./map3d";
 
 export interface Visor3dOpciones {
   circuito: string;
@@ -27,6 +27,7 @@ declare global {
       setPitPhase: (f: number | null) => void;
       setNubes: (v: number | null) => void;
       setBandera: (f: string | null) => void;
+      setHora: (h: string | null) => void;
       paused: (v?: boolean) => boolean;
       stats: () => unknown;
       desglose: () => unknown;
@@ -97,11 +98,13 @@ export async function abrirVisorCircuitos3D(opt: Visor3dOpciones): Promise<void>
   let tr: any = null;
   let rafId = 0;
 
-  const applyHora = () => {
+  let curHora: string | null = opt.hora ?? null;
+  const applyHora = (h = curHora) => {
+    curHora = h;
     if (!sess) return;
-    if (opt.hora === "dia") sess.weather.clock = 14 * 60;
-    else if (opt.hora === "tarde") sess.weather.clock = 17.8 * 60;
-    else if (opt.hora === "noche") sess.weather.clock = 21 * 60;
+    if (h === "dia") sess.weather.clock = 14 * 60;
+    else if (h === "tarde") sess.weather.clock = 19.2 * 60;
+    else if (h === "noche") sess.weather.clock = 21 * 60;
   };
 
   const applyNubes = (v: number | null) => {
@@ -225,6 +228,9 @@ export async function abrirVisorCircuitos3D(opt: Visor3dOpciones): Promise<void>
       loadTrackEnv(curId),
       cargaPaqueteCircuito(curId).catch(() => null),
     ]);
+    if (circuitoGlb?.meta?.bosque?.borde?.length) {
+      await precargaArbolesCircuito(curId).catch(() => null);
+    }
     m3d = createMap3d({
       canvas,
       labels,
@@ -295,6 +301,10 @@ export async function abrirVisorCircuitos3D(opt: Visor3dOpciones): Promise<void>
     },
     setBandera: (f: string | null) => {
       applyBandera(f);
+      if (m3d) m3d.draw(1 / 60, performance.now());
+    },
+    setHora: (h: string | null) => {
+      applyHora(h);
       if (m3d) m3d.draw(1 / 60, performance.now());
     },
     paused: (v?: boolean) => {
