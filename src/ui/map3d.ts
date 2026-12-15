@@ -23,7 +23,7 @@ import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
-import { rainAt } from "../sim/weather";
+import { rainAt, cellCloud } from "../sim/weather";
 import { BRANDS, FONT, SECOND, MATTE_TEAMS, collect, skin, carGeometry, carMinGeometry, wheelGeometry, steerGeometry, driverTorsoGeometry, liveryTexture, makeCarMaterial, makeWheelMaterial, loadCarAssets } from "./car3d";
 import { gearFor, rpmFor } from "./audio";
 import { helmetDesign } from "./visual";
@@ -4674,10 +4674,7 @@ function updateCloud(dt, now) {
     const xk = (X + T.cx) / 1000, yk = (-Z + T.cy) / 1000;
     const rain = rainAt(w, xk, yk);
     let cl = 0;
-    for (const c of w.cells) {
-      const env = Math.pow(Math.max(0, Math.sin(Math.PI * clamp(c.age / c.life, 0, 1))), 0.6), rad = Math.max(2, 2.5 * c.sigma);
-      cl += 0.85 * Math.min(1, env * 1.5) * Math.exp(-((xk - c.x) ** 2 + (yk - c.y) ** 2) / (2 * rad * rad));
-    }
+    for (const c of w.cells) cl += cellCloud(c, xk, yk);
     const nx = xk * 1.3 + windPosX * 2.6, ny = yk * 1.3 - windPosY * 2.6;
     const cum = sstep(0.66 - 0.4 * w.baseCloud, 0.84, 0.6 * vnoise(nx, ny) + 0.4 * vnoise(nx * 2.3 + 9, ny * 2.3 + 4)) * 0.75;
     const shade = clamp(Math.max(cl * (0.6 + 0.6 * vnoise(nx * 0.7, ny * 0.7)), cum) + Math.min(0.5, rain / 6), 0, 1);
@@ -4716,10 +4713,7 @@ function updateSkyWeather(now) {
     const xk = (((ix + 0.5) / WN * 2 - 1) * WX_R + T.cx) / 1000, yk = (-((iz + 0.5) / WN * 2 - 1) * WX_R + T.cy) / 1000;
     const rain = rainAt(w, xk, yk);
     let cl = w.baseCloud;
-    for (const c of w.cells) {
-      const env = Math.pow(Math.max(0, Math.sin(Math.PI * clamp(c.age / c.life, 0, 1))), 0.6), rad = Math.max(2, 2.5 * c.sigma * Math.max(1, c.ax) ** 0.5);
-      cl += 0.85 * Math.min(1, env * 1.5) * Math.exp(-((xk - c.x) ** 2 + (yk - c.y) ** 2) / (2 * rad * rad));
-    }
+    for (const c of w.cells) cl += cellCloud(c, xk, yk);
     // donde llueve hay nube siempre, aunque el borde de la célula quede fuera de su mancha
     const cover = clamp(Math.max(cl, rain > 0.05 ? 0.75 + rain * 0.1 : 0), 0, 1), o = (iz * WN + ix) * 4;
     wxNext[o] = Math.sqrt(clamp(rain / 6, 0, 1)) * 255; wxNext[o + 1] = cover * 255; wxNext[o + 3] = 255;

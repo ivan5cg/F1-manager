@@ -3035,10 +3035,19 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     const team = wk.teams.find((t) => t.id === wk.playerTeam)!;
     const w = sess.weather;
     const pts = track.ms.filter((_, i) => i % 3 === 0).map((m) => [m.x / 1000, m.y / 1000] as [number, number]);
-    const f = forecast(w, team.meteo, new Rng(Math.floor(sess.wall) + 7), 30, [0, 5, 10, 15, 20, 25, 30, 40, 50, 60], pts);
-    // fotogramas: los últimos 30 min (cada 3) + ahora
-    const now: RadarFrame = { clock: w.clock, cells: w.cells.map((c) => ({ ...c })), drizzle: w.drizzle };
-    const frames = [...w.history.filter((h) => w.clock - h.clock <= 30.5 && w.clock - h.clock > 0.5), now];
+    // previsión y fotogramas (los últimos 30 min, cada 3, + ahora): se rehacen mientras la hoja sigue abierta y la
+    // sesión corre (el fotograma de ahora cada 30 s de reloj, la previsión cada minuto)
+    const fcBars = () => {
+      const f = forecast(w, team.meteo, new Rng(Math.floor(sess.wall) + 7), 30, [0, 5, 10, 15, 20, 25, 30, 40, 50, 60], pts);
+      return f.horizons.map((h, i) => `<div><span>${Math.round(f.prob[i] * 100)}%</span><i style="height:${Math.max(2, f.prob[i] * 46)}px;opacity:${0.4 + Math.min(0.6, f.p50[i] / 8)}"></i><span>${h === 0 ? "ya" : "+" + h}</span></div>`).join("");
+    };
+    const buildFrames = (): RadarFrame[] => {
+      const now: RadarFrame = { clock: w.clock, cells: w.cells.map((c) => ({ ...c })), drizzle: w.drizzle };
+      return [...w.history.filter((h) => w.clock - h.clock <= 30.5 && w.clock - h.clock > 0.5), now];
+    };
+    const radarInfo = () => `Últimos ${Math.round(w.clock - frames[0].clock)} min, un fotograma cada 3 min. Viento en altura ${w.windSpeed.toFixed(0)} km/h hacia ${dirName(w.windDir)}.`;
+    let frames = buildFrames();
+    let fcClock = w.clock;
     let minx = 1e9, maxx = -1e9, miny = 1e9, maxy = -1e9;
     for (let i = 0; i < track.xs.length; i++) { minx = Math.min(minx, track.xs[i]); maxx = Math.max(maxx, track.xs[i]); miny = Math.min(miny, track.ys[i]); maxy = Math.max(maxy, track.ys[i]); }
     const tcx = (minx + maxx) / 2000, tcy = (miny + maxy) / 2000;
@@ -3049,7 +3058,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     let view: keyof typeof views = "reg";
     const cache: Record<string, HTMLCanvasElement> = {};
     const frameCanvas = (k: number) => {
-      const key = `${view}-${k}`;
+      const key = `${view}-${frames[k].clock}`;
       if (cache[key]) return cache[key];
       const v = views[view];
       const S = view === "reg" ? 240 : 160;
@@ -3067,9 +3076,9 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       <canvas id="radar" class="radar" style="margin-top:6px"></canvas>
       <div class="row" style="margin-top:4px"><button id="rplay" style="min-width:44px">${playing ? "⏸" : "▶"}</button><input type="range" id="rslide" class="grow" min="0" max="${frames.length - 1}" value="${idx}"><span class="mono small" id="rlab"></span></div>
       <div class="rlegend">${legend}<em>mm/h</em></div>
-      <div class="small dim" style="margin:4px 0">Últimos ${Math.round(w.clock - frames[0].clock)} min, un fotograma cada 3 min. Viento en altura ${w.windSpeed.toFixed(0)} km/h hacia ${dirName(w.windDir)}.</div>
+      <div class="small dim" style="margin:4px 0" id="rinfo">${radarInfo()}</div>
       <h2>Previsión de tu meteorólogo (lluvia en algún punto del circuito)</h2>
-      <div class="fc">${f.horizons.map((h, i) => `<div><span>${Math.round(f.prob[i] * 100)}%</span><i style="height:${Math.max(2, f.prob[i] * 46)}px;opacity:${0.4 + Math.min(0.6, f.p50[i] / 8)}"></i><span>${h === 0 ? "ya" : "+" + h}</span></div>`).join("")}</div>
+      <div class="fc" id="rfc">${fcBars()}</div>
       <div class="small dim" style="margin:6px 0">Extrapola lo que ve el radar; no sabe qué chubascos nacerán ni cuándo se desharán. Lisos hasta ~0,15 mm de agua en pista, intermedios ~0,15–1 mm, lluvia por encima.</div>
       <button data-close style="width:100%">Cerrar</button>`, (el) => {
       const cv = el.querySelector<HTMLCanvasElement>("#radar")!;
@@ -3121,10 +3130,25 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
         lab.textContent = fmtHour(fr.clock);
       };
       draw();
+      /** La sesión sigue corriendo con la hoja abierta: fotograma de ahora nuevo, y los del historial que entran y salen. */
+      const refresh = () => {
+        if (w.clock - frames[frames.length - 1].clock < 0.5) return false;
+        const live = idx === frames.length - 1, shown = frames[idx].clock;
+        frames = buildFrames();
+        const keep = new Set(frames.map((fr) => fr.clock));
+        for (const key of Object.keys(cache)) if (!keep.has(Number(key.slice(key.indexOf("-") + 1)))) delete cache[key];
+        const same = frames.findIndex((fr) => fr.clock === shown);
+        idx = live || same < 0 ? frames.length - 1 : same;
+        slide.max = String(frames.length - 1);
+        el.querySelector<HTMLElement>("#rinfo")!.textContent = radarInfo();
+        if (w.clock - fcClock >= 1) { fcClock = w.clock; el.querySelector<HTMLElement>("#rfc")!.innerHTML = fcBars(); }
+        return true;
+      };
       const timer = window.setInterval(() => {
         if (!document.body.contains(cv)) { clearInterval(timer); return; }
-        if (!playing) return;
-        if (idx === frames.length - 1 && hold < 3) { hold++; return; }
+        const moved = refresh();
+        if (!playing) { if (moved) draw(); return; }
+        if (idx === frames.length - 1 && hold < 3) { hold++; if (moved) draw(); return; }
         hold = 0;
         idx = (idx + 1) % frames.length;
         draw();

@@ -121,12 +121,15 @@ export function cellRain(c: Cell, x: number, y: number): number {
   const v = (-dx * sa + dy * ca) / sg;
   const r2 = u * u + v * v;
   if (r2 > 12) return 0;
+  // el borde se apaga suave entre r² = 9 y 12 (antes se cortaba en seco: las células fuertes dejaban un anillo de
+  // 0,1-0,3 mm/h en el radar)
+  const edge = r2 > 9 ? smooth((12 - r2) / 3) : 1;
   // la textura va con la célula y cambia despacio con la edad
   const n = fbm(u * 1.6 + c.seed, v * 1.6 + c.age * 0.025, (c.seed * 1000) | 0);
   const rr = r2 * (0.5 + 0.95 * n); // bordes irregulares
   // detalle de ~1 km que viaja con la célula: la lluvia cambia de una curva a otra
   const n2 = fbm(dx * 0.9 + c.seed * 3.1, dy * 0.9 + c.age * 0.04, ((c.seed * 777) | 0) + 3);
-  return c.peak * e * Math.exp(-rr / 2) * (0.4 + 1.7 * n * n) * (0.45 + 1.1 * n2); // núcleos
+  return c.peak * e * edge * Math.exp(-rr / 2) * (0.4 + 1.7 * n * n) * (0.45 + 1.1 * n2); // núcleos
 }
 
 export function rainAt(w: WeatherState, x: number, y: number): number {
@@ -146,13 +149,17 @@ function snapshot(w: WeatherState): RadarFrame {
   return { clock: w.clock, cells: w.cells.map((c) => ({ ...c })), drizzle: w.drizzle };
 }
 
+/** Nube que pone una célula en (x, y): crece y se deshace con ella. La misma para la simulación (sol y temperatura) y
+ *  para el cielo del 3D, que así va al compás del radar. */
+export function cellCloud(c: Cell, x: number, y: number): number {
+  const s = Math.max(2, c.sigma * 2.5);
+  const dx = x - c.x, dy = y - c.y;
+  return 0.8 * Math.min(1, envelope(c) * 1.5) * Math.exp(-(dx * dx + dy * dy) / (2 * s * s));
+}
+
 function cloudAt(w: WeatherState, x: number, y: number): number {
   let c = w.baseCloud;
-  for (const cell of w.cells) {
-    const s = Math.max(2, cell.sigma * 2.5);
-    const dx = x - cell.x, dy = y - cell.y;
-    c += 0.8 * Math.min(1, envelope(cell) * 1.5) * Math.exp(-(dx * dx + dy * dy) / (2 * s * s));
-  }
+  for (const cell of w.cells) c += cellCloud(cell, x, y);
   return clamp(c, 0, 1);
 }
 

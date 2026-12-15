@@ -250,19 +250,6 @@ export function keepAwake(on: boolean) {
 }
 if (typeof document !== "undefined") document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") void acquireWake(); });
 
-export function radarColor(r: number): [number, number, number, number] {
-  const stops: [number, [number, number, number]][] = [[0.2, [80, 160, 230]], [1, [40, 120, 240]], [2.5, [40, 200, 80]], [5, [230, 220, 40]], [10, [240, 140, 30]], [20, [230, 40, 40]], [40, [200, 40, 200]]];
-  if (r < 0.2) return [0, 0, 0, 0];
-  for (let i = 1; i < stops.length; i++) {
-    if (r <= stops[i][0]) {
-      const [r0, c0] = stops[i - 1], [r1, c1] = stops[i];
-      const t = (r - r0) / (r1 - r0);
-      return [c0[0] + (c1[0] - c0[0]) * t, c0[1] + (c1[1] - c0[1]) * t, c0[2] + (c1[2] - c0[2]) * t, 200];
-    }
-  }
-  return [200, 40, 200, 220];
-}
-
 export function dirName(a: number) {
   const names = ["el este", "el noreste", "el norte", "el noroeste", "el oeste", "el suroeste", "el sur", "el sureste"];
   return names[Math.round((((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) / (Math.PI / 4)) % 8];
