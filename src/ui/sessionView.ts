@@ -7,7 +7,7 @@ import { runToEnd } from "./simulate";
 import { Weekend } from "../sim/weekend";
 import { setupEstimate, setupHalfRange } from "../sim/setup";
 import { Session, Car, RaceEvent, SESSION_NAMES, SessionKind, isRaceKind, isQualiKind, isPracticeKind, PUSH_NAMES, ENGINE_NAMES, ERS_NAMES, SOC_MAX, fmtMinSec, GRAIN_WORDS, PIT_MODE_NAMES, RISK_NAMES } from "../sim/session";
-import { COMPOUNDS, Compound, DRY, ALL, setWear, TyreSet, WET, trackGrip, compoundTag } from "../sim/tyres";
+import { COMPOUNDS, Compound, DRY, ALL, setWear, baseWear, TyreSet, WET, trackGrip, compoundTag } from "../sim/tyres";
 import { rainAt, forecast, RadarFrame, windNow } from "../sim/weather";
 import { renderField, colorize, terrain, RADAR_STEPS, fmtHour } from "./radar";
 import { helmetSvg, reducedMotion, lightAt, skyIcon, driverFlag, luminance } from "./visual";
@@ -1620,9 +1620,14 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     if (race) head = `V${Math.min(sess.laps, sess.leaderLap + 1)}/${sess.laps}`; // corto: el contador grande ya está arriba
     else if (quali) head = `${part?.name ?? ""}`;
     else head = SESSION_NAMES[kind];
+    // tema limpio, modo Neumático: sin pastilla; la ruedita enseña la vida que le queda (aro que se vacía) y
+    // las vueltas se colorean solo en los extremos: verde recién puesto, naranja al final, rojo pasado el límite
+    const limpio = temaLimpio();
+    const tyreLaps = (c: Car) => { const v = tyreVida(c); return `<small class="tv ${v.cls}" title="${v.tip}">${c.tyres!.laps}</small>`; };
+    const tyreRing = (c: Car) => { const t = c.tyres!, v = tyreVida(c); return `<span class="tyre tw" style="--tc:${COMPOUNDS[t.c].color};--v:${Math.round(v.frac * 100)}%" title="${v.tip}">${t.c}</span>`; };
     // neumático actual como en la tele: pastilla con el compuesto y las vueltas que lleva
     const cmpName: Record<Compound, string> = { S: "Blando", M: "Medio", H: "Duro", I: "Inter", W: "Lluvia" };
-    const tyreNow = (c: Car) => (c.tyres && tyreSeen(c) && (race || c.loc !== "garage") ? `<span class="cmp fom-skew cmp-${c.tyres.c}" style="background:${COMPOUNDS[c.tyres.c].color}">${cmpName[c.tyres.c]}</span><small>${c.tyres.laps}</small>` : "");
+    const tyreNow = (c: Car) => (c.tyres && tyreSeen(c) && (race || c.loc !== "garage") ? (limpio ? tyreLaps(c) : `<span class="cmp fom-skew cmp-${c.tyres.c}" style="background:${COMPOUNDS[c.tyres.c].color}">${cmpName[c.tyres.c]}</span><small>${c.tyres.laps}</small>`) : "");
     let html = `<div class="th"><span class="tab">${head}</span><span class="grow"></span>${wide ? "" : `<button>${names[mode]}</button>`}<button data-w="1">${wide ? "⤡ Mapa" : "⤢"}</button></div>`;
     if (wide) html += race
       ? `<div class="trh"><span class="p"></span><span class="n">Piloto</span><span class="w">Int.</span><span class="w">Líder</span><span class="l">Última</span><span class="s">S1</span><span class="s">S2</span><span class="s">S3</span><span class="t">Neu</span><span class="k">P</span></div>`
@@ -1632,7 +1637,8 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     const gridPos = new Map<number, number>(race && started ? (sess.lapOrder[0] ?? []).map((id, k) => [id, k + 1] as [number, number]) : []);
     rows.forEach(({ car: c, gap, interval, lapsDown }, i) => {
       if (i === cutAt) html += `<div class="cut"></div>`;
-      const tyre = c.tyres && tyreSeen(c) && (race || c.loc !== "garage") ? tyreHtml(c.tyres.c) : "";
+      const seen = !!c.tyres && tyreSeen(c) && (race || c.loc !== "garage");
+      const tyre = seen ? (limpio && (mode === "tyre" || wide) ? tyreRing(c) : tyreHtml(c.tyres!.c)) : "";
       // pelea: a menos de un segundo del de delante, los dos en pista y en la misma vuelta
       const prev = rows[i - 1];
       const fight = race && started && prev && c.loc === "track" && prev.car.loc === "track" && prev.lapsDown === lapsDown && interval > 0 && interval < 1;
@@ -1645,11 +1651,11 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
         if (race) {
           const iv = c.loc === "out" ? "OUT" : i === 0 ? "—" : lapsDown > 0 ? `+${lapsDown}V` : `+${Math.max(0, interval).toFixed(1)}`;
           const gp = c.loc === "out" || i === 0 ? "" : lapsDown > 0 ? `+${lapsDown}V` : `+${Math.max(0, gap).toFixed(1)}`;
-          cells = `<span class="w mono">${iv}</span><span class="w mono">${gp}</span><span class="l mono">${lastLap(c)}</span>${sectorCells(c)}<span class="t">${tyre}<span class="small mono">${c.tyres ? c.tyres.laps : ""}</span></span><span class="k mono">${c.stops}</span>`;
+          cells = `<span class="w mono">${iv}</span><span class="w mono">${gp}</span><span class="l mono">${lastLap(c)}</span>${sectorCells(c)}<span class="t">${tyre}${limpio && seen ? tyreLaps(c) : `<span class="small mono">${c.tyres ? c.tyres.laps : ""}</span>`}</span><span class="k mono">${c.stops}</span>`;
         } else {
           const b = quali ? c.bestByPart[c.eliminated ? c.elimPart! : sess.part] : c.best;
           const has = b !== undefined && isFinite(b);
-          cells = `<span class="l mono ${has && b === sessBest ? "purple" : ""}">${has ? fmtLap(b) : "—"}</span><span class="w mono">${has && i > 0 && isFinite(gap) ? `+${gap.toFixed(3)}` : ""}</span><span class="l mono">${lastLap(c)}</span>${sectorCells(c)}<span class="t">${tyre}<span class="small mono">${c.tyres ? c.tyres.laps : ""}</span></span><span class="k mono">${c.sessionLaps}</span>`;
+          cells = `<span class="l mono ${has && b === sessBest ? "purple" : ""}">${has ? fmtLap(b) : "—"}</span><span class="w mono">${has && i > 0 && isFinite(gap) ? `+${gap.toFixed(3)}` : ""}</span><span class="l mono">${lastLap(c)}</span>${sectorCells(c)}<span class="t">${tyre}${limpio && seen ? tyreLaps(c) : `<span class="small mono">${c.tyres ? c.tyres.laps : ""}</span>`}</span><span class="k mono">${c.sessionLaps}</span>`;
         }
         html += `<div class="${cls}" data-id="${c.id}">${pre}${cells}</span>${whereCell(c)}</div>`;
         return;
@@ -2502,6 +2508,24 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
    */
   const ersManual = new Set<number>(); // pilotos con los modos fijos de batería desplegados
   const temaLimpio = () => document.documentElement.dataset.tema === "limpio";
+  /**
+   * Vida del neumático para la torre del tema limpio: lo que le queda hasta el punto en que cae de golpe
+   * (cliff), de 1 (nuevo) a 0. De tus pilotos, el desgaste real (lo ve tu telemetría); de los rivales, una
+   * estimación con lo que vería un muro de verdad: vueltas del juego × desgaste base del compuesto ×
+   * abrasividad del circuito, corregida con lo que se gastan de verdad tus coches en seco.
+   */
+  function tyreVida(c: Car): { frac: number; cls: string; tip: string } {
+    const t = c.tyres!, sp = COMPOUNDS[t.c];
+    // corrección con tu telemetría: lo que se gastan de verdad tus coches frente a la fórmula (calor, carga, ritmo)
+    let k = 1;
+    const mios = mine().filter((m) => m.tyres && m.tyres.laps >= 3 && DRY.includes(m.tyres.c));
+    if (mios.length) k = Math.max(0.6, Math.min(2, mios.reduce((acc, m) => acc + setWear(m.tyres!) / (m.tyres!.laps * baseWear(m.tyres!.c) * sess.track.abrasiveness), 0) / mios.length));
+    const w = c.player ? setWear(t) : t.laps * baseWear(t.c) * sess.track.abrasiveness * k;
+    const frac = Math.max(0, Math.min(1, 1 - w / sp.cliff));
+    const cls = t.laps <= 2 ? "tv-nuevo" : w >= sp.cliff ? "tv-limite" : w >= sp.cliff - 0.12 ? "tv-gastado" : "";
+    const tip = `${sp.name}, ${t.laps} v · ${cls === "tv-nuevo" ? "recién puesto" : cls === "tv-limite" ? "pasado el límite" : cls === "tv-gastado" ? "al final de su vida" : `le queda ${c.player ? "" : "≈ "}${Math.round(frac * 100)} % hasta el límite`}${c.player ? "" : " (estimado)"}`;
+    return { frac, cls, tip };
+  }
   const PUSH_INK = ["#3a8be8", "#33e05f", "#c9ced6", "#ff8a1f", "#ff4d4d"];
   const ENGINE_INK = ["#33e05f", "#c9ced6", "#ff4d4d"];
   /**
@@ -2583,7 +2607,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       const na = (c.nose ?? "auto") === "auto";
       out += row("nose", "Morro", autoSw("nose", na, "Lo decide el equipo en la próxima parada"), bar("nose", ["Cambiar", "Dejar"], ["#c9ced6", "#c9ced6"], c.nose === "no" ? 1 : 0, na));
     }
-    return `<div class="lc">${out}</div>`;
+    return `<div class="pmandos">${out}</div>`;
   }
   /** «Fernando Alonso» → «F. Alonso»: en la hoja de pilotos el nombre entero no cabe al lado del neumático. */
   const shortName = (n: string) => { const p = n.trim().split(/\s+/); return p.length > 1 ? `${p[0][0]}. ${p.slice(1).join(" ")}` : n; };

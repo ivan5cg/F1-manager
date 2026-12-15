@@ -112,11 +112,10 @@ html[data-tema="limpio"] #tower .tr .dl.dn { background: rgba(255, 90, 80, .14);
 html[data-tema="limpio"] #tower .tr .flag { border-radius: 3px; }
 html[data-tema="limpio"] #tower .tr .lc.pit { border-radius: 3px; }
 /* torre: el neumático y la marca de dónde está el coche no se encogen (en una fila estrecha el
-   neumático se montaba sobre el punto). El punto verde de «en pista» no se pinta: es lo normal;
-   se quedan la P de boxes y los cuadros de la meta. */
-html[data-tema="limpio"] #tower .tr .t, html[data-tema="limpio"] #tower .tr .lc { flex: none; }
+   neumático se montaba sobre el punto). El punto verde de «en pista» no se pinta (es lo normal),
+   pero su hueco se queda para que las columnas cuadren con la P de boxes y los cuadros de la meta. */
+html[data-tema="limpio"] #tower .tr:not(.wide) .t, html[data-tema="limpio"] #tower .tr .lc { flex: none; }
 html[data-tema="limpio"] #tower .tr .g { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-html[data-tema="limpio"] #tower .tr .lc.trk { width: 4px; }
 html[data-tema="limpio"] #tower .tr .lc.trk::before { display: none; }
 html[data-tema="limpio"] #tower .cut { height: 2px; border-radius: 1px; background: var(--gl-red); }
 html[data-tema="limpio"] .trh > span { background: var(--srf2); color: var(--dim); border-right-color: var(--line); }
@@ -240,7 +239,7 @@ html[data-tema="limpio"] .pc-s b { font-size: 13px; }
 
 /* --- mandos, compactos para ver los dos pilotos a la vez: a la izquierda el mando con su Auto
    debajo, a la derecha el control --- */
-html[data-tema="limpio"] .lc { display: grid; grid-template-columns: 62px minmax(0, 1fr); align-items: center; gap: 6px 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+html[data-tema="limpio"] .pmandos { display: grid; grid-template-columns: 62px minmax(0, 1fr); align-items: center; gap: 6px 8px; padding-top: 8px; border-top: 1px solid var(--line); }
 html[data-tema="limpio"] .lc-l { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; }
 html[data-tema="limpio"] .lc-c { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 html[data-tema="limpio"] .lc-t { display: flex; align-items: center; gap: 4px; font-size: 9.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--dim); white-space: nowrap; }
@@ -318,3 +317,12 @@ html[data-tema="limpio"] .pp-bar > i.cur span { color: var(--text); }
 html[data-tema="limpio"] .pp-bar > em { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--text); box-shadow: 0 0 0 1px var(--bg); }
 html[data-tema="limpio"] .pp-ax { position: relative; height: 13px; font-size: 10px; color: var(--dim); }
 html[data-tema="limpio"] .pp-ax span { position: absolute; top: 2px; transform: translateX(-50%); }
+
+/* torre, modo Neumático y torre ancha: la ruedita enseña la vida que le queda con su aro, que se
+   vacía como un reloj (en gris lo gastado), y las vueltas se colorean solo en los extremos */
+html[data-tema="limpio"] .tyre.tw { border-color: transparent; background: linear-gradient(#000, #000) padding-box, conic-gradient(var(--tc) var(--v), #3a424d 0) border-box; }
+html[data-tema="limpio"] #tower .tr .g small.tv, html[data-tema="limpio"] #tower .tr .t small.tv { font-size: 12px; font-weight: 700; opacity: 1; color: var(--dim); }
+html[data-tema="limpio"] #tower .tr .t small.tv { margin-left: 3px; }
+html[data-tema="limpio"] #tower .tr small.tv.tv-nuevo { color: var(--green-ink); }
+html[data-tema="limpio"] #tower .tr small.tv.tv-gastado { color: #ff9a3c; }
+html[data-tema="limpio"] #tower .tr small.tv.tv-limite { color: #ff5a50; }
