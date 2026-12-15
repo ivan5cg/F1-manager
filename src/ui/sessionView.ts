@@ -2180,6 +2180,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     }
     const set = (el: Element, h: string) => { if (el.innerHTML !== h) el.innerHTML = h; };
     cars.forEach((c, i) => {
+      if (race) anotaTanda(c);
       const card = drvEl.querySelector<HTMLElement>(`[data-card="${c.id}"]`)!;
       const pos = ord.indexOf(c) + 1;
       const t = c.tyres;
@@ -2488,9 +2489,101 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     const left = tact ? Math.max(1, c.ersHasta! - sess.lapsDone(c)) : 0;
     const on = (v: string) => (v === "auto" ? c.autoErs : tact && (v === "gastar" ? c.ers === 2 : c.ers === 0)) ? "on" : "";
     const b = (v: string, n: string, tip: string) => `<button data-v="${v}" class="${on(v)}" title="${tip}">${n}</button>`;
-    const quick = `<span class="sl">${sess.ersLabel}</span><div class="seg" data-k="erst" data-i="${idx}">${b("auto", "Auto", "El ingeniero la lleva")}${b("guardar", tact && c.ers === 0 ? `Guardar · ${left} v` : "Guardar", "Recargar dos vueltas y vuelta a Auto")}${b("gastar", tact && c.ers === 2 ? `Gastar · ${left} v` : "Gastar", "Ataque dos vueltas y vuelta a Auto")}</div>`;
-    const fixed = `<span class="sl dim">fijo</span><div class="seg" data-k="ers" data-i="${idx}">${ERS_SHORT.map((n, i) => `<button data-v="${i}" class="${!c.autoErs && !tact && c.ers === i ? "on" : ""}" title="${ERS_NAMES[i]} hasta que lo cambies">${n}</button>`).join("")}</div>`;
+    const quick = `<span class="sl" data-k="erst">${sess.ersLabel}</span><div class="seg" data-k="erst" data-i="${idx}">${b("auto", "Auto", "El ingeniero la lleva")}${b("guardar", tact && c.ers === 0 ? `Guardar · ${left} v` : "Guardar", "Recargar dos vueltas y vuelta a Auto")}${b("gastar", tact && c.ers === 2 ? `Gastar · ${left} v` : "Gastar", "Ataque dos vueltas y vuelta a Auto")}</div>`;
+    const fixed = `<span class="sl dim" data-k="ers">fijo</span><div class="seg" data-k="ers" data-i="${idx}">${ERS_SHORT.map((n, i) => `<button data-v="${i}" class="${!c.autoErs && !tact && c.ers === i ? "on" : c.ers === i ? "cur" : ""}" title="${ERS_NAMES[i]} hasta que lo cambies">${n}</button>`).join("")}</div>`;
     return quick + fixed;
+  }
+  /**
+   * Mandos de la hoja de Pilotos en el tema limpio, compactos para ver los dos pilotos a la vez. Ritmo y motor
+   * son barras de color de frío a caliente (el ritmo dice arriba cuál lleva y si es del ingeniero); la batería,
+   * su modo, la carga y las órdenes de dos vueltas, con los modos fijos plegados en «Manual»; pelea y riesgo,
+   * tres interruptores en una línea (sin ninguno puesto, decide el automático). Mismas órdenes que la hoja de siempre: los botones
+   * llevan los mismos data-k / data-v y los atiende el mismo manejador.
+   */
+  const ersManual = new Set<number>(); // pilotos con los modos fijos de batería desplegados
+  const temaLimpio = () => document.documentElement.dataset.tema === "limpio";
+  const PUSH_INK = ["#3a8be8", "#33e05f", "#c9ced6", "#ff8a1f", "#ff4d4d"];
+  const ENGINE_INK = ["#33e05f", "#c9ced6", "#ff4d4d"];
+  /**
+   * Tandas ya corridas de cada piloto (compuesto y vuelta de la parada), para dibujar la carrera entera en la
+   * barra de estrategia. La simulación no las guarda: se anotan al ver cambiar el número de paradas. Si falta
+   * alguna (una sesión retomada), se rellena con lo que decía el plan.
+   */
+  const stintsHechas = new Map<number, { c: Compound; endLap: number }[]>();
+  const compAntes = new Map<number, Compound>();
+  function anotaTanda(c: Car) {
+    const done = stintsHechas.get(c.id) ?? [];
+    const prev = compAntes.get(c.id);
+    if (c.stops > done.length && prev && c.lastPitLap > 0) { done.push({ c: prev, endLap: c.lastPitLap }); stintsHechas.set(c.id, done); }
+    if (c.tyres) compAntes.set(c.id, c.tyres.c);
+  }
+  /**
+   * Estrategia en la hoja de Pilotos (tema limpio), como en la parrilla: una barra con las tandas a escala de la
+   * carrera, cada una con el color de su compuesto. Lo corrido, apagado; la tanda de ahora, con lo que lleva
+   * rellenado y la marca de la vuelta actual; lo que queda del plan, debajo las vueltas de parada.
+   */
+  function planBarLimpio(c: Car): string {
+    anotaTanda(c);
+    const total = sess.laps, now = Math.min(total, sess.lapsDone(c));
+    const done = (stintsHechas.get(c.id) ?? []).slice(0, c.stops);
+    for (let k = done.length; k < c.stops; k++) { const p = c.plan.stints[k]; if (p) done.push({ c: p.c, endLap: p.endLap }); }
+    const curStart = c.stops > 0 ? done[done.length - 1]?.endLap ?? Math.max(0, c.lastPitLap) : 0;
+    const rest = c.plan.stints.slice(c.stops);
+    const cur = { c: c.tyres?.c ?? rest[0]?.c ?? "M", endLap: Math.max(now, rest[0]?.endLap ?? total) };
+    const segs: { c: Compound; from: number; to: number; st: "done" | "cur" | "next" }[] = [];
+    let from = 0;
+    for (const d of done) { segs.push({ c: d.c, from, to: d.endLap, st: "done" }); from = d.endLap; }
+    segs.push({ c: cur.c, from: curStart, to: cur.endLap, st: "cur" });
+    from = cur.endLap;
+    for (const r of rest.slice(1)) { if (r.endLap > from) { segs.push({ c: r.c, from, to: r.endLap, st: "next" }); from = r.endLap; } }
+    const pct = (x: number) => ((x / total) * 100).toFixed(2);
+    const html = segs.map((g) => {
+      const n = g.to - g.from;
+      const fill = g.st === "cur" ? ` style="--tc:${COMPOUNDS[g.c].color};flex:${n};--f:${(((now - g.from) / Math.max(1, n)) * 100).toFixed(1)}%"` : ` style="--tc:${COMPOUNDS[g.c].color};flex:${n}"`;
+      return `<i class="${g.st}"${fill} title="${COMPOUNDS[g.c].name}: vueltas ${g.from + 1}–${g.to}"><b>${g.c}</b><span>${n} v</span></i>`;
+    }).join("");
+    const marks = segs.slice(0, -1).map((g) => `<span style="left:${pct(g.to)}%">v${g.to}</span>`).join("");
+    const paradas = rest.length - 1;
+    return `<div class="pc-plan"><div class="pp-h"><span class="lc-t">Estrategia</span><span class="pp-s">${paradas > 0 ? `${paradas} ${paradas === 1 ? "parada" : "paradas"} más` : "sin más paradas"} · quedan ${total - now} v</span></div>
+      <div class="pp-bar">${html}<em style="left:${pct(now)}%" title="Vuelta ${now}"></em></div><div class="pp-ax">${marks}</div></div>`;
+  }
+  function ctlLimpio(c: Car, idx: number): string {
+    const autoSw = (k: string, on: boolean, tip: string) => `<button class="lc-auto${on ? " on" : ""}" data-k="${k}" data-i="${idx}" data-v="auto" title="${tip}">Auto</button>`;
+    const bar = (k: string, names: string[], inks: string[], cur: number, auto: boolean) => `<div class="lc-bar" data-k="${k}" data-i="${idx}">${names.map((n, i) => `<button data-v="${i}" class="${i === cur ? (auto ? "cur" : "on") : ""}" style="--oc:${inks[i]}" title="${n}">${n}</button>`).join("")}</div>`;
+    // una fila: a la izquierda el mando (y su Auto debajo), a la derecha el control
+    const row = (ico: string, t: string, sw: string, body: string) => `<div class="lc-l"><span class="lc-t" data-ico="${ico}">${t}</span>${sw}</div><div class="lc-c">${body}</div>`;
+    let out = row("push", "Ritmo", autoSw("push", c.autoPush, "El ingeniero lleva el ritmo vuelta a vuelta"), bar("push", PUSH_NAMES, PUSH_INK, c.push, c.autoPush));
+    out += row("engine", "Motor", "", bar("engine", ENGINE_NAMES, ENGINE_INK, c.engine, false));
+    // batería: modo en uso y carga; órdenes de dos vueltas; modos fijos plegados en «Manual»
+    if (sess.ersLabel) {
+      const tact = c.ersHasta !== undefined && !c.autoErs;
+      const left = tact ? Math.max(1, c.ersHasta! - sess.lapsDone(c)) : 0;
+      const soc = Math.round((c.soc / SOC_MAX) * 100);
+      const manual = !c.autoErs && !tact;
+      const open = manual || ersManual.has(idx);
+      const sub = c.autoErs ? "auto" : tact ? `orden · ${left} v` : "fijo";
+      out += row("erst", sess.ersLabel, autoSw("erst", c.autoErs, "El ingeniero decide en cada curva"),
+        `<div class="lc-ord" data-k="erst" data-i="${idx}">`
+        + `<span class="lc-batt" title="${ERS_NAMES[c.ers]} (${sub}) · carga ${soc} %"><b>${ERS_SHORT[c.ers]}</b><span class="lc-cell"><i style="width:${soc}%"></i></span><small class="mono">${soc}%</small></span>`
+        + `<button data-v="guardar" class="${tact && c.ers === 0 ? "on" : ""}" title="Recargar dos vueltas y vuelta a Auto">${tact && c.ers === 0 ? `Guardar · ${left}` : "Guardar"}</button>`
+        + `<button data-v="gastar" class="${tact && c.ers === 2 ? "on" : ""}" title="Ataque dos vueltas y vuelta a Auto">${tact && c.ers === 2 ? `Gastar · ${left}` : "Gastar"}</button>`
+        + `<button class="lc-man${open ? " open" : ""}" data-k="ersman" data-i="${idx}" title="Modos fijos, hasta que los cambies" aria-label="Modos fijos"></button></div>`
+        + (open ? bar("ers", ERS_SHORT, ["#3a8be8", "#c9ced6", "#ff8a1f", "#ff4d4d"], c.ers, !manual) : ""));
+    }
+    // actitud: pelea y riesgo como interruptores (otro toque en el mismo, vuelta a Auto o a limpio);
+    // sin ninguno puesto decide el automático, y si ahora defiende, «Defender» lleva un filo
+    const f = c.fight ?? "auto";
+    const autoDef = f === "auto" && sess.fightMode(c) === "defend";
+    const duro = c.risk === "duro";
+    out += row("fight", "Actitud", "", `<div class="lc-chips">`
+      + `<button class="lc-chip${f === "defend" ? " on" : autoDef ? " cur" : ""}" data-ico="fight" data-k="fight" data-i="${idx}" data-v="${f === "defend" ? "auto" : "0"}" title="Cierra la puerta: gasta más las gomas delanteras${autoDef ? " (ahora defiende en Auto)" : ""}">Defender</button>`
+      + `<button class="lc-chip${f === "yield" ? " on" : ""}" data-ico="yield" data-k="fight" data-i="${idx}" data-v="${f === "yield" ? "auto" : "1"}" title="No se pelea con quien le alcanza">No pelear</button>`
+      + `<button class="lc-chip risk${duro ? " on" : ""}" data-ico="risk" data-k="risk" data-i="${idx}" data-v="${duro ? "0" : "1"}" title="Adelanta y defiende al límite: más riesgo de toque">Duro</button></div>`);
+    if (c.wing > 0) {
+      const na = (c.nose ?? "auto") === "auto";
+      out += row("nose", "Morro", autoSw("nose", na, "Lo decide el equipo en la próxima parada"), bar("nose", ["Cambiar", "Dejar"], ["#c9ced6", "#c9ced6"], c.nose === "no" ? 1 : 0, na));
+    }
+    return `<div class="lc">${out}</div>`;
   }
   /** «Fernando Alonso» → «F. Alonso»: en la hoja de pilotos el nombre entero no cabe al lado del neumático. */
   const shortName = (n: string) => { const p = n.trim().split(/\s+/); return p.length > 1 ? `${p[0][0]}. ${p.slice(1).join(" ")}` : n; };
@@ -2514,16 +2607,18 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
           ${feel ? `<div class="feel">${feel}</div>` : ""}
         </div>`;
       };
-      const seg = (key: string, label: string, names: string[], cur: number, auto?: boolean) => `<span class="sl">${label}</span><div class="seg" data-k="${key}" data-i="${idx}">${auto !== undefined ? `<button data-v="auto" class="${auto ? "on" : ""}">Auto</button>` : ""}${names.map((n, i) => `<button data-v="${i}" class="${!auto && cur === i ? "on" : ""}" title="${n}">${n}</button>`).join("")}</div>`;
+      // con Auto puesto, «autoCur» es la opción que está usando el automático (clase cur: el tema limpio la marca en suave)
+      const seg = (key: string, label: string, names: string[], cur: number, auto?: boolean, autoCur?: number) => `<span class="sl" data-k="${key}">${label}</span><div class="seg" data-k="${key}" data-i="${idx}">${auto !== undefined ? `<button data-v="auto" class="${auto ? "on" : ""}">Auto</button>` : ""}${names.map((n, i) => `<button data-v="${i}" class="${!auto && cur === i ? "on" : auto && autoCur === i ? "cur" : ""}" title="${n}">${n}</button>`).join("")}</div>`;
       const fuelDelta = race ? sess.fuelProjection(c) : 0;
       const plan = race ? c.plan.stints.slice(c.stops).map((s, i, arr) => `${tyreHtml(s.c)}${i < arr.length - 1 ? ` v${s.endLap}` : ""}`).join(" → ") : "";
       const cell = (k: string, v: string, wide = false) => `<div class="${wide ? "w2" : ""}"><i>${k}</i><b class="mono">${v}</b></div>`;
       return `<div class="pcard">
-        <div class="pc-h"><span class="teamdot" style="background:${c.team.color}"></span><b class="nm">${esc(shortName(c.d.nombre))}</b>${c.moral !== undefined ? `<span title="Moral: ${moralLabel(c.moral).text} (${Math.round(c.moral)})">${moralLabel(c.moral).icon}</span>` : ""}${confHtml(c)}${t ? `<span class="tyl">${tyreHtml(t.c)}<span class="mono">${t.laps} v</span></span>` : `<span class="dim">en el garaje</span>`}${race ? `<button data-let="${idx}" title="Dejar pasar al compañero">Dejar pasar</button>` : ""}</div>
+        <div class="pc-h"><span class="teamdot" style="background:${c.team.color}"></span><span class="pnum mono" style="--tc:${c.team.color};--tci:${luminance(c.team.color) > 0.5 ? "#0d1015" : "#ffffff"}">${c.d.numero}</span><b class="nm">${esc(shortName(c.d.nombre))}</b>${c.moral !== undefined ? `<span title="Moral: ${moralLabel(c.moral).text} (${Math.round(c.moral)})">${moralLabel(c.moral).icon}</span>` : ""}${confHtml(c)}${t ? `<span class="tyl">${tyreHtml(t.c)}<span class="mono">${t.laps} v</span></span>` : `<span class="dim">en el garaje</span>`}${race ? `<button data-let="${idx}" title="Dejar pasar al compañero">Dejar pasar</button>` : ""}</div>
         <div class="pc-al">${c.wing > 0 ? `<span class="yellow" title="Lo que cuesta por vuelta">alerón −${sess.wingLoss(c).toFixed(1)} s</span>` : ""}${race && c.fault ? `<span class="redt" title="Motor en Ahorro y ritmo bajo para que aguante">⚠️ ${esc(c.fault.what)} ${Math.round(c.fault.lvl * 100)} %</span>` : ""}${c.floor > 0 ? `<span class="redt" title="No se puede arreglar en boxes">fondo −${(c.floor * 100 * sess.secPerGrip).toFixed(1)} s</span>` : ""}${race && c.penS ? `<span class="redt" title="Se cumple en la próxima parada o se suma al final">+${c.penS} s</span>` : ""}${race && (c.tlStrikes ?? 0) >= 3 ? `<span class="dim" title="Bandera blanca y negra: límites de pista">🏁 ${c.tlStrikes}</span>` : ""}</div>
         ${t ? `<div class="pc-t">${axle("Del.", t.F, 0)}${axle("Tras.", t.R, 1)}</div>` : ""}
-        <div class="pc-s">${cell("Última", fmtLap(c.lapTimes[c.lapTimes.length - 1]))}${cell("Mejor", fmtLap(c.best))}${t ? cell("Posible", fmtLap(sess.estLap(c))) : ""}${cell("Combust.", `${c.fuel.toFixed(1)} kg${race ? ` <small>${fuelDelta >= 0 ? "+" : ""}${fuelDelta.toFixed(1)} v</small>` : ""}`)}${sess.ersLabel ? cell(sess.ersLabel, `${Math.round((c.soc / SOC_MAX) * 100)} %`) : ""}${c.e.pu ? cell("Motor", `${Math.round(puLife(c.e.pu.km0 + c.puKm) * 100)} % vida`) : ""}${race ? cell("Plan", plan || "—", !c.e.pu) : ""}</div>
-        ${race ? `<div class="pc-c">${seg("push", "Ritmo", PUSH_NAMES, c.push, c.autoPush)}${seg("engine", "Motor", ENGINE_NAMES, c.engine)}${sess.ersLabel ? ersRow(c, idx) : ""}${seg("fight", (c.fight ?? "auto") === "auto" && sess.fightMode(c) === "defend" ? `<span title="En Auto, ahora defiende la posición: gasta más las gomas delanteras">Pelea · <span class="yellow">defiende</span></span>` : "Pelea", ["Defender", "No pelear"], c.fight === "yield" ? 1 : 0, (c.fight ?? "auto") === "auto")}${seg("risk", "Riesgo", RISK_NAMES, c.risk === "duro" ? 1 : 0)}${c.wing > 0 ? seg("nose", "Morro", ["Cambiar", "Dejar"], c.nose === "no" ? 1 : 0, (c.nose ?? "auto") === "auto") : ""}</div>` : ""}
+        <div class="pc-s">${cell("Última", fmtLap(c.lapTimes[c.lapTimes.length - 1]))}${cell("Mejor", fmtLap(c.best))}${t ? cell("Posible", fmtLap(sess.estLap(c))) : ""}${cell("Combust.", `${c.fuel.toFixed(1)} kg${race ? ` <small>${fuelDelta >= 0 ? "+" : ""}${fuelDelta.toFixed(1)} v</small>` : ""}`)}${sess.ersLabel && !(race && temaLimpio()) ? cell(sess.ersLabel, `${Math.round((c.soc / SOC_MAX) * 100)} %`) : ""}${c.e.pu ? cell("Motor", `${Math.round(puLife(c.e.pu.km0 + c.puKm) * 100)} % vida`) : ""}${race && !temaLimpio() ? cell("Plan", plan || "—", !c.e.pu) : ""}</div>
+        ${race && temaLimpio() ? planBarLimpio(c) : ""}
+        ${race && temaLimpio() ? ctlLimpio(c, idx) : race ? `<div class="pc-c">${seg("push", "Ritmo", PUSH_NAMES, c.push, c.autoPush, c.push)}${seg("engine", "Motor", ENGINE_NAMES, c.engine)}${sess.ersLabel ? ersRow(c, idx) : ""}${seg("fight", (c.fight ?? "auto") === "auto" && sess.fightMode(c) === "defend" ? `<span title="En Auto, ahora defiende la posición: gasta más las gomas delanteras">Pelea<span class="pst"> · <span class="yellow">defiende</span></span></span>` : "Pelea", ["Defender", "No pelear"], c.fight === "yield" ? 1 : 0, (c.fight ?? "auto") === "auto", sess.fightMode(c) === "defend" ? 0 : undefined)}${seg("risk", "Riesgo", RISK_NAMES, c.risk === "duro" ? 1 : 0)}${c.wing > 0 ? seg("nose", "Morro", ["Cambiar", "Dejar"], c.nose === "no" ? 1 : 0, (c.nose ?? "auto") === "auto") : ""}</div>` : ""}
       </div>`;
     };
     const body = () => mine().map(card).join("");
@@ -2537,7 +2632,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
           letPass(mine()[Number(b.dataset.let)]);
           return;
         }
-        const sg = b.closest<HTMLElement>(".seg");
+        const sg = b.closest<HTMLElement>("[data-k]");
         if (!sg) return;
         const c = mine()[Number(sg.dataset.i)];
         const k = sg.dataset.k;
@@ -2560,6 +2655,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
           c.risk = b.dataset.v === "1" ? "duro" : "limpio";
           if (c.risk !== was) ordenRadio(c, c.risk);
         }
+        if (k === "ersman") { const i = Number(sg.dataset.i); if (ersManual.has(i)) ersManual.delete(i); else ersManual.add(i); }
         if (k === "nose") c.nose = b.dataset.v === "auto" ? "auto" : b.dataset.v === "0" ? "yes" : "no";
         pb.innerHTML = body();
       };
