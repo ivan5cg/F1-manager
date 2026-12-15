@@ -85,6 +85,9 @@ export const BARCELONA_MARCH_CLIMA: Climate = {
   pequenas: 0.45,
   pesos: { seco: 64, chubascos: 14, frente: 10, llovizna: 12 },
   tardeConvectiva: 0.25,
+  // en marzo los frentes entran del oeste-noroeste
+  vientoDominante: 280,
+  vientoDispersion: 50,
 };
 
 /** Definición del circuito de Barcelona adaptada al test de pretemporada (marzo, 8 h). */

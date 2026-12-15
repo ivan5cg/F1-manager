@@ -46,7 +46,7 @@
    "frente": 3,
    "llovizna": 7
   },
-  "tardeConvectiva": 0.8,
+  "tardeConvectiva": 0.8, "vientoDominante": 250, "vientoDispersion": 80,
   "fuente": "Octubre en Sepang: máxima 31-33 °C, mínima ~24 °C, ~20 días de lluvia con tormentas de tarde (entre monzones); la carrera de 2026 empezó con más de 90 min de retraso por la lluvia"
  },
  "escala": 1.0,

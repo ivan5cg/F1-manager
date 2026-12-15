@@ -535,3 +535,50 @@ test("tiempo: el mismo día avanzando a pasos de 5 s (en sesión) o de 1 min (al
     assert.ok(Math.abs(a.trackT - b.trackT) < 1e-6 && Math.abs(a.surfaceWind - b.surfaceWind) < 1e-9);
   }
 });
+
+test("tiempo: masas de aire estables sin tormentas; frentes que cambian el aire y llegan del viento dominante", async () => {
+  const { createDayWeather, stepWeather, windNow, drizzleAt } = await import("../src/sim/weather");
+  const { Rng } = await import("../src/sim/rng");
+  const clima = circuit("silverstone").def.clima;
+  // llovizna y la lluvia de un frente cálido: solo lluvia estratiforme, también horas después
+  for (let s = 1; s <= 6; s++) {
+    for (const sc of ["llovizna", "frente"] as const) {
+      const w = createDayWeather(new Rng(s * 31), clima, sc, 0);
+      if (sc === "frente" && w.frontKind !== "calido") continue;
+      while (w.clock < 20 * 60 && !w.frontPassed) {
+        stepWeather(w, 1);
+        assert.ok(w.cells.every((c) => c.conv === 0), `${sc} ${s}: célula convectiva a las ${w.clock}`);
+        // (lluvia estratiforme: hasta unos 10 mm/h en lo más intenso)
+        assert.ok(w.cells.every((c) => c.peak < 10), `${sc} ${s}: ${Math.max(...w.cells.map((c) => c.peak)).toFixed(1)} mm/h`);
+      }
+    }
+  }
+  // frente frío: más frío, el viento rola (a la derecha en el norte, a la izquierda en el sur) y llega del viento dominante
+  for (const [lat, sign] of [[52, -1], [-37, 1]] as const) {
+    const cl = { ...clima, latitud: lat };
+    let n = 0;
+    for (let s = 1; n < 4 && s < 60; s++) {
+      const w = createDayWeather(new Rng(s), cl, "frente", 0);
+      if (w.frontKind !== "frio" || w.frontAt < 11 * 60 || w.frontAt > 17 * 60) continue;
+      n++;
+      const from = ((((-90 - (w.windDir * 180) / Math.PI) % 360) + 720) % 360);
+      assert.ok(Math.abs(from - cl.vientoDominante) < 3 * cl.vientoDispersion * 0.5, `llega del ${from.toFixed(0)}°`);
+      while (w.clock < w.frontAt - 30) stepWeather(w, 1);
+      const t0 = w.airT, d0 = windNow(w).dir;
+      while (w.clock < w.frontAt + 120) stepWeather(w, 1);
+      assert.ok(w.airT < t0 - 1.5, `latitud ${lat}: ${t0.toFixed(1)} → ${w.airT.toFixed(1)} °C`);
+      const turn = ((((windNow(w).dir - d0) * 180) / Math.PI + 540) % 360) - 180;
+      assert.ok(turn * sign > 25, `latitud ${lat}: el viento gira ${turn.toFixed(0)}°`);
+    }
+    assert.equal(n, 4);
+  }
+  // la llovizna viaja con el viento: en 10 min, su campo se desplaza lo que el viento (a un 80 %) y hacia donde sopla
+  const w = createDayWeather(new Rng(3), clima, "llovizna", 0);
+  const ux = Math.cos(w.windDir), uy = Math.sin(w.windDir), dkm = (0.8 * w.windSpeed * 10) / 60;
+  const dz0 = [...w.dz!] as [number, number];
+  stepWeather(w, 10);
+  const mx = w.dz![0] - dz0[0], my = w.dz![1] - dz0[1];
+  // (el viento varía algo de un minuto a otro: un 1 % de margen)
+  assert.ok(Math.abs(Math.hypot(mx, my) / dkm - 1) < 0.01 && (mx * ux + my * uy) / dkm > 0.99, `se mueve ${mx.toFixed(2)}, ${my.toFixed(2)} km`);
+  assert.ok(Math.abs(drizzleAt({ drizzle: 1, dz: w.dz }, 1 + mx, 2 + my) - drizzleAt({ drizzle: 1, dz: dz0 }, 1, 2)) < 1e-9);
+});

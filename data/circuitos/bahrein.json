@@ -42,7 +42,7 @@
    "frente": 1,
    "llovizna": 1
   },
-  "tardeConvectiva": 0.2,
+  "tardeConvectiva": 0.2, "vientoDominante": 305, "vientoDispersion": 40,
   "fuente": "Abril en Baréin: máxima ~29 °C, mínima ~21 °C, menos de un día de lluvia al mes y viento del norte (shamal) que levanta arena",
   "celulasSeco": 0.05
  },

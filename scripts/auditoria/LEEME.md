@@ -44,6 +44,11 @@ npx tsx scripts/auditoria/pole.ts monaco 1-6
 node scripts/auditoria/calibra-pole.mjs 1-6 --escribe
 # desarrollo asimétrico ATR de rivales (equipo real y «crear equipo»), paquetes y delta real en pista
 npx tsx scripts/auditoria/desarrollo.ts 1-40 23
+# solo el tiempo, sin sesiones (segundos): cuántos días llueve sobre el circuito en una franja, por tipo de día
+npx tsx scripts/auditoria/tiempo.ts frente 300 14:00 16:00 --por-circuito
+# ¿llueve como de verdad? tormentas en el radar por tipo de día (ninguna en llovizna ni bajo un frente cálido) y el
+# paso de los frentes: cuánto llueve, cómo empieza y qué cambia al pasar (temperatura, giro del viento, rachas, nubes)
+npx tsx scripts/auditoria/meteo.ts silverstone 150
 ```
 
 - **Climas:** `seco` (los tres días «Estable»; aun así llueve en ~10 % de los fines de semana), `natural` (el que toque

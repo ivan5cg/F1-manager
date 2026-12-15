@@ -28,12 +28,13 @@ export const replacer = (_k: string, v: unknown) => (typeof v === "number" && !N
 export const reviver = (_k: string, v: unknown) => (v === "__NaN" ? NaN : v === "__Inf" ? Infinity : v === "__-Inf" ? -Infinity : v);
 
 // el historial del radar solo se dibuja: se guarda compacto (redondeado y sin lo que cae fuera de la vista)
-const CELL_KEYS = ["x", "y", "vx", "vy", "sigma", "ax", "ang", "peak", "age", "life", "seed"] as const;
+// (conv al final: las partidas de antes no lo tienen y sus células salen convectivas, como eran)
+const CELL_KEYS = ["x", "y", "vx", "vy", "sigma", "ax", "ang", "peak", "age", "life", "seed", "conv"] as const;
 function weatherOut(w: WeatherState) {
   const { rng, history, ...rest } = w;
   const hist = history.map((f) => ({
-    clock: f.clock, drizzle: f.drizzle,
-    c: f.cells.filter((c) => Math.hypot(c.x, c.y) < 75).map((c) => CELL_KEYS.map((k) => Math.round(c[k] * 1000) / 1000)),
+    clock: f.clock, drizzle: f.drizzle, dz: f.dz,
+    c: f.cells.filter((c) => Math.hypot(c.x, c.y) < 75).map((c) => CELL_KEYS.map((k) => Math.round((c[k] ?? 1) * 1000) / 1000)),
   }));
   return { ...rest, hist, rngS: rngState(rng) };
 }
@@ -79,12 +80,12 @@ export function parseSnapshot(raw: string): SessionSnapshot | null {
 
 /** Tiempo y agua guardados, listos para crear la sesión. */
 export function snapshotConditions(snap: SessionSnapshot): { weather: WeatherState; water: number[]; waterOff: number[] } {
-  const w = snap.sess.weather as WeatherState & { rngS: number; hist?: { clock: number; drizzle: number; c: number[][] }[] };
+  const w = snap.sess.weather as WeatherState & { rngS: number; hist?: { clock: number; drizzle: number; dz?: [number, number]; c: number[][] }[] };
   const rng = new Rng(1);
   setRngState(rng, w.rngS);
   const { rngS: _drop, hist, ...rest } = w;
   void _drop;
-  const history = hist ? hist.map((f) => ({ clock: f.clock, drizzle: f.drizzle, cells: f.c.map((a) => Object.fromEntries(CELL_KEYS.map((k, i) => [k, a[i]])) as unknown as WeatherState["cells"][number]) })) : w.history;
+  const history = hist ? hist.map((f) => ({ clock: f.clock, drizzle: f.drizzle, dz: f.dz, cells: f.c.map((a) => Object.fromEntries(CELL_KEYS.map((k, i) => [k, a[i]])) as unknown as WeatherState["cells"][number]) })) : w.history;
   return { weather: { ...rest, history, rng } as WeatherState, water: snap.sess.water as number[], waterOff: snap.sess.waterOff as number[] };
 }
 

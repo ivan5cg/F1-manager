@@ -8,7 +8,7 @@ import { Weekend } from "../sim/weekend";
 import { setupEstimate, setupHalfRange } from "../sim/setup";
 import { Session, Car, RaceEvent, SESSION_NAMES, SessionKind, isRaceKind, isQualiKind, isPracticeKind, PUSH_NAMES, ENGINE_NAMES, ERS_NAMES, SOC_MAX, fmtMinSec, GRAIN_WORDS, PIT_MODE_NAMES, RISK_NAMES } from "../sim/session";
 import { COMPOUNDS, Compound, DRY, ALL, setWear, baseWear, TyreSet, WET, trackGrip, compoundTag } from "../sim/tyres";
-import { rainAt, forecast, RadarFrame, windNow, frameBetween } from "../sim/weather";
+import { rainAt, forecast, RadarFrame, windNow, frameBetween, radarFrame } from "../sim/weather";
 import { renderField, colorize, terrain, terrainRGB, paintBands, RADAR_STEPS, fmtHour } from "./radar";
 import { RadarFrames } from "./radarAnim";
 import { helmetSvg, reducedMotion, lightAt, skyIcon, driverFlag, luminance } from "./visual";
@@ -3052,7 +3052,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     let keys: RadarFrame[] = [], times: number[] = [], keyTimes = new Set<string>();
     const tk = (t: number) => t.toFixed(3);
     const buildFrames = () => {
-      const now: RadarFrame = { clock: w.clock, cells: w.cells.map((c) => ({ ...c })), drizzle: w.drizzle };
+      const now = radarFrame(w);
       keys = [...w.history.filter((h) => w.clock - h.clock <= 30.5 && w.clock - h.clock > 1e-6), now];
       times = [];
       for (let k = 0; k < keys.length - 1; k++) for (let t = keys[k].clock; t < keys[k + 1].clock - 1e-6; t += STEP) times.push(t);
@@ -3453,7 +3453,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       const cx = (minx + maxx) / 2000, cy = (miny + maxy) / 2000;
       const R = Math.max(8, (Math.max(maxx - minx, maxy - miny) / 2000) * 3);
       const S = 96;
-      const now: RadarFrame = { clock: w.clock, cells: w.cells, drizzle: w.drizzle };
+      const now = radarFrame(w);
       const src = document.createElement("canvas");
       src.width = S; src.height = S;
       src.getContext("2d")!.putImageData(colorize(renderField(now, cx, cy, R, S), S, S, terrain(cx, cy, R, S)), 0, 0);
