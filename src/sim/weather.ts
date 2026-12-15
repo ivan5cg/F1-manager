@@ -66,7 +66,7 @@ export interface WeatherState {
   frontDist: number;
   climate: Climate;
   rng: Rng;
-  history: RadarFrame[]; // últimos 30 min, un fotograma cada 3 min
+  history: RadarFrame[]; // últimos 30 min, un fotograma cada minuto (RADAR_KEEP)
 }
 
 /** Células nuevas por minuto en un día estable (por la convección de tarde, algo más): ~5 % de los días con un
@@ -121,12 +121,15 @@ export function cellRain(c: Cell, x: number, y: number): number {
   const v = (-dx * sa + dy * ca) / sg;
   const r2 = u * u + v * v;
   if (r2 > 12) return 0;
+  // el borde se apaga suave entre r² = 9 y 12 (antes se cortaba en seco: las células fuertes dejaban un anillo de
+  // 0,1-0,3 mm/h en el radar)
+  const edge = r2 > 9 ? smooth((12 - r2) / 3) : 1;
   // la textura va con la célula y cambia despacio con la edad
   const n = fbm(u * 1.6 + c.seed, v * 1.6 + c.age * 0.025, (c.seed * 1000) | 0);
   const rr = r2 * (0.5 + 0.95 * n); // bordes irregulares
   // detalle de ~1 km que viaja con la célula: la lluvia cambia de una curva a otra
   const n2 = fbm(dx * 0.9 + c.seed * 3.1, dy * 0.9 + c.age * 0.04, ((c.seed * 777) | 0) + 3);
-  return c.peak * e * Math.exp(-rr / 2) * (0.4 + 1.7 * n * n) * (0.45 + 1.1 * n2); // núcleos
+  return c.peak * e * edge * Math.exp(-rr / 2) * (0.4 + 1.7 * n * n) * (0.45 + 1.1 * n2); // núcleos
 }
 
 export function rainAt(w: WeatherState, x: number, y: number): number {
@@ -146,13 +149,17 @@ function snapshot(w: WeatherState): RadarFrame {
   return { clock: w.clock, cells: w.cells.map((c) => ({ ...c })), drizzle: w.drizzle };
 }
 
+/** Nube que pone una célula en (x, y): crece y se deshace con ella. La misma para la simulación (sol y temperatura) y
+ *  para el cielo del 3D, que así va al compás del radar. */
+export function cellCloud(c: Cell, x: number, y: number): number {
+  const s = Math.max(2, c.sigma * 2.5);
+  const dx = x - c.x, dy = y - c.y;
+  return 0.8 * Math.min(1, envelope(c) * 1.5) * Math.exp(-(dx * dx + dy * dy) / (2 * s * s));
+}
+
 function cloudAt(w: WeatherState, x: number, y: number): number {
   let c = w.baseCloud;
-  for (const cell of w.cells) {
-    const s = Math.max(2, cell.sigma * 2.5);
-    const dx = x - cell.x, dy = y - cell.y;
-    c += 0.8 * Math.min(1, envelope(cell) * 1.5) * Math.exp(-(dx * dx + dy * dy) / (2 * s * s));
-  }
+  for (const cell of w.cells) c += cellCloud(cell, x, y);
   return clamp(c, 0, 1);
 }
 
@@ -334,25 +341,43 @@ export function createDayWeather(rng: Rng, climate: Climate, scenario: Scenario,
   return w;
 }
 
-/** Avanza el tiempo dtMin minutos. */
+/**
+ * Avanza el tiempo dtMin minutos. Las células se mueven y envejecen de forma continua, pero todo lo que tira del azar
+ * (nacimientos, cambios de intensidad, viento, llovizna) y las temperaturas se resuelve al cumplirse cada minuto del
+ * reloj. Así el tiempo de un día es el mismo se avance a pasos de 5 s (en sesión) o de 1 min (al recrear el día para la
+ * sesión siguiente): una tormenta que se ve llegar al final de los libres sigue ahí al empezar la clasificación.
+ */
 export function stepWeather(w: WeatherState, dtMin: number): void {
+  let rem = dtMin;
+  while (rem > 1e-9) {
+    const next = Math.floor(w.clock + 1e-7) + 1;
+    const d = Math.min(rem, next - w.clock);
+    w.clock += d;
+    for (const c of w.cells) {
+      c.x += c.vx * d;
+      c.y += c.vy * d;
+      c.age += d;
+    }
+    rem -= d;
+    if (w.clock >= next - 1e-7) { w.clock = next; weatherMinute(w); }
+  }
+}
+
+/** Lo que cambia con cada minuto del reloj (w.clock ya es el minuto nuevo, entero). */
+function weatherMinute(w: WeatherState): void {
   const r = w.rng;
   const cl = w.climate;
-  const prevClock = w.clock;
-  w.clock += dtMin;
-  for (const c of w.cells) {
-    c.x += c.vx * dtMin;
-    c.y += c.vy * dtMin;
-    c.age += dtMin;
-    c.peak = clamp(c.peak * Math.exp(r.gauss(0, 0.05) * Math.sqrt(dtMin)), 0.3, 50);
-  }
-  w.cells = w.cells.filter((c) => c.age < c.life && Math.hypot(c.x, c.y) < 140);
+  const prevClock = w.clock - 1;
+  for (const c of w.cells) c.peak = clamp(c.peak * Math.exp(r.gauss(0, 0.05)), 0.3, 50);
+  // fuera quedan las que han acabado su vida y las lejanas que se alejan; las lejanas que vienen hacia el circuito
+  // (las de un día estable nacen hasta a ~170 km) siguen su camino
+  w.cells = w.cells.filter((c) => c.age < c.life && (Math.hypot(c.x, c.y) < 140 || c.x * c.vx + c.y * c.vy < 0));
   // nacimientos: los chubascos dependen de la hora (convección de tarde)
   const conv = 1 - cl.tardeConvectiva + cl.tardeConvectiva * 1.8 * convection(w.clock);
   // (en un día estable, pocas y flojas, como las del principio del día: antes nacían ~0,014 por minuto con toda su
   // fuerza y el 17 % de los días «Estable» llovía un rato sobre el circuito a la hora de la clasificación)
   const base = { seco: SECO_BIRTH * (cl.celulasSeco ?? 1), chubascos: 0.25, frente: 0.03, llovizna: 0.07 }[w.scenario];
-  if (r.chance(base * conv * dtMin)) {
+  if (r.chance(base * conv)) {
     const small = r.chance(cl.pequenas);
     // la mayoría brota junto a una célula que ya llueve (frente de racha); si no, nace sola
     const parent = r.chance(0.6) ? parentCell(w) : null;
@@ -361,7 +386,7 @@ export function stepWeather(w: WeatherState, dtMin: number): void {
     w.cells.push(c);
   }
   // incluso en días estables puede saltar un chubasco aislado por la tarde
-  if (w.scenario === "seco" && r.chance(0.004 * cl.pequenas * convection(w.clock) * cl.tardeConvectiva * dtMin * 3)) {
+  if (w.scenario === "seco" && r.chance(0.004 * cl.pequenas * convection(w.clock) * cl.tardeConvectiva * 3)) {
     w.cells.push(spawnCell(w, "inplace", 0, true));
   }
   if (w.scenario === "frente") {
@@ -369,23 +394,44 @@ export function stepWeather(w: WeatherState, dtMin: number): void {
     if (prevClock < spawnAt && w.clock >= spawnAt) spawnFront(w);
   }
   if (w.scenario === "llovizna") {
-    w.drizzle = clamp(w.drizzle + r.gauss(0, 0.07) * Math.sqrt(dtMin) - 0.01 * (w.drizzle - 0.35) * dtMin, 0, 1.4);
+    w.drizzle = clamp(w.drizzle + r.gauss(0, 0.07) - 0.01 * (w.drizzle - 0.35), 0, 1.4);
   }
-  w.windDir += r.gauss(0, 0.01) * Math.sqrt(dtMin);
-  w.surfaceWind = clamp(w.surfaceWind + r.gauss(0, 0.5) * Math.sqrt(dtMin) - 0.02 * (w.surfaceWind - cl.viento) * dtMin, 2, 45);
-  w.baseCloud = clamp(w.baseCloud + r.gauss(0, 0.02) * Math.sqrt(dtMin), 0, 1);
+  w.windDir += r.gauss(0, 0.01);
+  w.surfaceWind = clamp(w.surfaceWind + r.gauss(0, 0.5) - 0.02 * (w.surfaceWind - cl.viento), 2, 45);
+  w.baseCloud = clamp(w.baseCloud + r.gauss(0, 0.02), 0, 1);
 
   w.cloud = cloudAt(w, 0, 0);
   const rainHere = rainAt(w, 0, 0);
   const airEq = diurnal(w) - 3.5 * Math.min(1, rainHere / 4) - 2 * w.cloud * sunFactor(w.clock);
-  w.airT += ((airEq - w.airT) * dtMin) / 12;
+  w.airT += (airEq - w.airT) / 12;
   const trackEq = w.airT + cl.sol * 1.15 * (1 - 0.85 * w.cloud) * asphaltSun(w.clock) + 1.5 - (rainHere > 0.2 ? 3 + 4 * Math.min(1, rainHere / 5) : 0);
-  w.trackT += ((trackEq - w.trackT) * dtMin) / 9;
-  // radar: un fotograma cada 3 minutos, los últimos 30
-  if (Math.floor(prevClock / 3) !== Math.floor(w.clock / 3)) {
-    w.history.push(snapshot(w));
-    if (w.history.length > 11) w.history.shift();
-  }
+  w.trackT += (trackEq - w.trackT) / 9;
+  // radar: un fotograma cada minuto, los últimos 30
+  w.history.push(snapshot(w));
+  if (w.history.length > RADAR_KEEP) w.history.shift();
+}
+
+/** Fotogramas del radar que se guardan: uno por minuto, los últimos 30 min y el del minuto en curso. */
+export const RADAR_KEEP = 31;
+
+/**
+ * El radar en un instante t entre dos fotogramas (a.clock ≤ t ≤ b.clock). Entre minutos las células solo se mueven y
+ * envejecen (el azar actúa al cumplirse cada minuto, weatherMinute), así que el campo de t sale exacto de las células de
+ * a; solo su intensidad y la llovizna, que cambian al cumplirse el minuto, pasan suaves de a a b. Las que nacen en b lo
+ * hacen casi sin lluvia (o fuera de la vista) y las que desaparecen ya se habían apagado: nada salta.
+ */
+export function frameBetween(a: RadarFrame, b: RadarFrame, t: number): RadarFrame {
+  const gap = b.clock - a.clock;
+  const f = gap > 1e-9 ? clamp((t - a.clock) / gap, 0, 1) : 1;
+  const d = t - a.clock;
+  // la semilla identifica la célula (redondeada: las partidas guardadas la guardan con tres decimales)
+  const key = (c: Cell) => Math.round(c.seed * 1000);
+  const peakB = new Map(b.cells.map((c) => [key(c), c.peak]));
+  const cells = a.cells.map((c) => {
+    const pb = peakB.get(key(c));
+    return { ...c, x: c.x + c.vx * d, y: c.y + c.vy * d, age: c.age + d, peak: pb === undefined ? c.peak : c.peak + (pb - c.peak) * f };
+  });
+  return { clock: t, cells, drizzle: a.drizzle + (b.drizzle - a.drizzle) * f };
 }
 
 /** Viento en superficie en este momento (km/h y hacia dónde sopla), con rachas. */

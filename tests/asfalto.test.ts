@@ -10,7 +10,8 @@ const media = (a: ArrayLike<number>) => Array.from(a).reduce((x, y) => x + y, 0)
 
 /** Una FP3 en seco que empieza con la pista mojada (acaba de pasar un chaparrón) y dura `minutos`. */
 function fp3(minutos: number) {
-  const st = newWeekend(def.ronda, def, TEAMS, 42);
+  // (semilla de un día seco sin chubascos sueltos: en el ~5 % de los días «Estable» cae alguno, y aquí se mide cómo se seca)
+  const st = newWeekend(def.ronda, def, TEAMS, 43);
   for (const d of st.days) d.scenario = "seco";
   const wk = new Weekend(st, track, TEAMS, "-");
   st.next = wk.sessions().indexOf("FP3");

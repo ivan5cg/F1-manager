@@ -14,7 +14,8 @@ export function renderField(f: RadarFrame, cx: number, cy: number, R: number, S:
   const kx = (2 * R) / S, ky = (2 * R * H) / S / H;
   const x0 = cx - R, y0 = cy + (R * H) / S;
   for (const c of f.cells) {
-    const rad = c.sigma * Math.max(1, c.ax) * 3.5;
+    // el mismo alcance que en cellRain: al disiparse, la célula crece hasta un 30 % (sizeFactor)
+    const rad = c.sigma * Math.max(1, c.ax) * 3.5 * 1.3;
     const i0 = Math.max(0, Math.floor((c.x - rad - x0) / kx)), i1 = Math.min(S - 1, Math.ceil((c.x + rad - x0) / kx));
     const j0 = Math.max(0, Math.floor((y0 - (c.y + rad)) / ky)), j1 = Math.min(H - 1, Math.ceil((y0 - (c.y - rad)) / ky));
     for (let j = j0; j <= j1; j++) {
@@ -46,6 +47,39 @@ export function colorize(field: Float32Array, S: number, H: number, bg: ((i: num
     }
   }
   return img;
+}
+
+/** Banda de color de cada píxel (0: sin lluvia; k + 1: la banda k de RADAR_STEPS). Un byte por píxel: así caben los
+ *  muchos fotogramas de la animación del radar. */
+export function toBands(field: Float32Array): Uint8Array {
+  const out = new Uint8Array(field.length);
+  for (let p = 0; p < field.length; p++) {
+    const v = field[p];
+    if (v < STEPS_RGB[0][0]) continue;
+    let k = STEPS_RGB.length - 1;
+    while (v < STEPS_RGB[k][0]) k--;
+    out[p] = k + 1;
+  }
+  return out;
+}
+
+/** Pinta las bandas sobre un fondo ya calculado (RGB por píxel, terrainRGB) o transparente si bg es null. */
+export function paintBands(bands: Uint8Array, img: ImageData, bg: Uint8ClampedArray | null, alpha = 235): ImageData {
+  const d = img.data;
+  for (let p = 0, o = 0; p < bands.length; p++, o += 4) {
+    const k = bands[p];
+    if (k) { const st = STEPS_RGB[k - 1]; d[o] = st[1]; d[o + 1] = st[2]; d[o + 2] = st[3]; d[o + 3] = alpha; }
+    else if (bg) { d[o] = bg[p * 3]; d[o + 1] = bg[p * 3 + 1]; d[o + 2] = bg[p * 3 + 2]; d[o + 3] = 255; }
+    else d[o + 3] = 0;
+  }
+  return img;
+}
+
+/** El fondo de terrain() calculado una vez (RGB por píxel) para pintar muchos fotogramas encima. */
+export function terrainRGB(cx: number, cy: number, R: number, S: number): Uint8ClampedArray {
+  const f = terrain(cx, cy, R, S), out = new Uint8ClampedArray(S * S * 3);
+  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) out.set(f(i, j), (j * S + i) * 3);
+  return out;
 }
 
 /** Fondo de mapa oscuro con un relieve sutil. */
