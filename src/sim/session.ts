@@ -509,7 +509,7 @@ export interface Car {
    * queda hasta la salida; `svcEnd` es el instante (s de sesión) en que deja libre el cajón. Sin `inT` (una parada
    * empezada en una partida antigua), el coche cruza el pit-lane a velocidad constante con los tiempos que tenía.
    */
-  pit?: { noseChange: boolean; t: number; total: number; entryS: number; dist: number; stationary: number; setId: string; changed: boolean; pen?: number; inT?: number; wait?: number; svcEnd?: number; box?: number };
+  pit?: { noseChange: boolean; t: number; total: number; entryS: number; dist: number; stationary: number; setId: string; changed: boolean; pen?: number; inT?: number; wait?: number; svcEnd?: number; box?: number; mode?: number };
   lane?: { t: number; total: number }; // calle de boxes en libres/clasificación
   /**
    * Bandera roja en carrera: dónde entra al pit-lane (`entry`, s absoluta), su sitio en la fila del fast lane (`at`) y
@@ -591,6 +591,8 @@ export interface Car {
   slowPuncture: boolean;
   autoPush: boolean;
   autoErs: boolean;
+  /** Orden de batería de pocas vueltas («Guardar» o «Gastar»): al acabar esta vuelta, vuelve a «Auto». */
+  ersHasta?: number;
   auto: boolean; // en libres/clasificación: la IA lleva el programa
   wetWarned?: boolean; // ya se avisó al jugador de que va con el neumático equivocado
   cliffWarned?: string; // id del juego del que ya se avisó que se acaba
@@ -2476,6 +2478,13 @@ export class Session {
    * Tu orden de batería (Ataque o Adelantar): el ingeniero dice cuánto dura y qué se pierde después. La llama la
    * interfaz al cambiar el modo; no cambia nada de la carrera.
    */
+  /** «Guardar» (Recargar) o «Gastar» (Ataque) la batería durante `laps` vueltas; después vuelve a «Auto». */
+  ersTactic(c: Car, mode: 0 | 2, laps = 2) {
+    c.autoErs = false;
+    c.ers = mode;
+    c.ersHasta = this.lapsDone(c) + laps;
+    if (mode === 2) this.ersOrder(c);
+  }
   ersOrder(c: Car) {
     if (!isRaceKind(this.kind) || c.ers < 2) return;
     const o = this.ersOutlook(c), left = this.laps - this.lapsDone(c);
@@ -4039,10 +4048,11 @@ export class Session {
     const lapBase = Math.floor(entryS / this.L) * this.L;
     const entryAbs = lapBase + tr.pit.entry;
     const exitAbs = lapBase + this.L + tr.pit.exit;
-    // parada segura, normal o rápida (la del jugador; la IA, normal); con el compañero parando justo antes, los
-    // mecánicos van con prisa y sale mal más a menudo
-    const mode = c.player && !this.autoPlayers ? c.pitMode ?? 1 : 1;
+    // parada normal o rápida (la del jugador; la IA, normal); con el compañero parando justo antes, los mecánicos van
+    // con prisa y sale mal más a menudo: en esa doble parada tu equipo pasa solo a la segura si la tenías en normal
     const stacked = this.cars.some((o) => o !== c && o.team === c.team && o.loc === "pit");
+    const mine = c.player && !this.autoPlayers ? c.pitMode ?? 1 : 1;
+    const mode = c.player && !this.autoPlayers && stacked && mine === 1 ? 0 : mine;
     let stationary = Math.max(1.9, this.rng.gauss(c.team.boxes + PIT_MODE_T[mode], 0.12));
     if (this.rng.chance(PIT_MODE_P[mode] * (stacked ? 2.2 : 1))) stationary += this.rng.range(1.5, 7);
     const noseChange = this.changeNose(c);
@@ -4058,7 +4068,7 @@ export class Session {
     // por fases: hasta su cajón, cola si el compañero aún lo ocupa al llegar, servicio y hasta la salida
     const box = this.garageAt(c), lane = tr.pit.laneLength / tr.pit.limit;
     const inT = lane * box, wait = this.boxWait(c, this.t + inT);
-    c.pit = { noseChange, t: 0, total: lane + wait + stationary, entryS: entryAbs, dist: exitAbs - entryAbs, stationary, setId, changed: false, pen, inT, wait, svcEnd: this.t + inT + wait + stationary, box };
+    c.pit = { noseChange, t: 0, total: lane + wait + stationary, entryS: entryAbs, dist: exitAbs - entryAbs, stationary, setId, changed: false, pen, inT, wait, svcEnd: this.t + inT + wait + stationary, mode, box };
     if (wait > 0) this.log({ kind: "pit", carId: c.id, text: `⏳ ${c.d.abrev} espera ${wait.toFixed(1)} s a que su compañero deje libre el cajón`, important: c.player, code: "cola", n: wait });
     c.loc = "pit";
     c.s = entryAbs;
@@ -4130,11 +4140,11 @@ export class Session {
     }
     c.msK = Math.max(c.msK, newK);
     if (frac >= 1) {
+      const mode = p.mode ?? (c.player && !this.autoPlayers ? c.pitMode ?? 1 : 1);
       c.loc = "track";
       c.pit = undefined;
       c.pitOutT = this.t;
       // salida insegura: lo sueltan justo cuando llega otro por la calle o por la pista
-      const mode = c.player && !this.autoPlayers ? c.pitMode ?? 1 : 1;
       const near = this.cars.some((o) => o !== c && (o.loc === "track" || o.loc === "pit") && c.s - o.s > 0 && c.s - o.s < 35);
       if (near) {
         const x = new Rng(this.pitOutS).next();

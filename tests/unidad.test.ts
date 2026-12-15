@@ -487,3 +487,35 @@ test("portada del lunes: saca los titulares del paddock guardados con la carrera
   assert.ok(con.side.includes(plantón), con.side.join(" | "));
   assert.equal(con.title, sin.title, "la portada no cambia por lo demás");
 });
+
+test("modo de parada: en la doble parada, la normal pasa sola a la segura; la rápida se respeta", () => {
+  const modo = (pitMode: number, doble: boolean) => {
+    const s = benchRace("bahrein", 3);
+    const [c, mate] = s.cars.filter((x) => x.team.id === s.cars[0].team.id);
+    for (const x of [c, mate]) x.player = true;
+    c.loc = "track"; c.s = s.L * 3.9; c.pitMode = pitMode;
+    c.pitRequest = c.e.sets.find((x) => x.c === "H" && !x.returned)!.id;
+    if (doble) mate.loc = "pit";
+    (s as any).enterPit(c, c.s);
+    return c.pit!.mode;
+  };
+  assert.equal(modo(1, false), 1);
+  assert.equal(modo(1, true), 0, "doble parada en normal: segura");
+  assert.equal(modo(2, true), 2, "la rápida que pediste se respeta");
+});
+
+test("batería: «Gastar» dura dos vueltas y vuelve sola a «Auto»", () => {
+  const s = benchRace("monza", 3);
+  s.laps = 8;
+  const c = s.cars[0];
+  c.player = true; c.autoPush = false;
+  let i = 0;
+  for (; i < 40000 && s.lapsDone(c) < 1; i++) s.step();
+  s.ersTactic(c, 2);
+  assert.equal(c.autoErs, false);
+  for (; i < 80000 && s.lapsDone(c) < 2; i++) s.step();
+  assert.equal(c.autoErs, false, "a mitad de la orden sigue mandando el jugador");
+  for (; i < 120000 && s.lapsDone(c) < 3 && c.loc !== "out"; i++) s.step();
+  assert.equal(c.autoErs, true, "pasadas las dos vueltas, vuelve a «Auto»");
+  assert.equal(c.ersHasta, undefined);
+});

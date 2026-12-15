@@ -927,6 +927,8 @@ export function aiModes(sess: Session, car: Car, left: number) {
 
 /** Batería: se decide en cada minisector. */
 export function aiErs(sess: Session, car: Car) {
+  // la orden de pocas vueltas se acaba sola
+  if (car.ersHasta !== undefined && sess.lapsDone(car) >= car.ersHasta) { car.ersHasta = undefined; car.autoErs = true; }
   if (car.player && !car.autoErs) return;
   const ph = car.run?.phase;
   if (ph === "out" || ph === "cool" || ph === "in") { car.ers = 0; return; }

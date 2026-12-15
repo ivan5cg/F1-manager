@@ -392,9 +392,10 @@ una batería tocados dan algo menos de potencia y unos frenos tocados fallan má
 tarjeta del piloto enseña cómo va (⚠️ y el %) y la IA cuida las suyas.
 
 **Paradas.** La parada hay que pedirla con tiempo: a menos de ~2,5 s de la entrada del pit-lane el piloto ya no
-puede meterse y para en la vuelta siguiente. En la hoja de la parada se elige cómo: **segura** (+0,4 s, casi nunca sale
-mal), **normal** o **rápida** (−0,25 s, sale mal el doble de veces y es más fácil soltar el coche justo cuando llega
-otro: salida insegura, 5 s). Si el compañero acaba de parar, los mecánicos van con prisa y sale mal más a menudo.
+puede meterse y para en la vuelta siguiente. En la hoja de la parada se elige cómo: **normal** o **rápida** (−0,25 s, sale
+mal casi el doble de veces y, si llega alguien justo entonces, es más fácil una salida insegura: 5 s). La hoja dice si la
+salida irá con la calle libre o con tráfico. Si el compañero acaba de parar, los mecánicos van con prisa y sale mal más a
+menudo: en esa doble parada, si la tenías en normal, el equipo pasa solo a la **segura** (+0,4 s, casi nunca sale mal).
 
 La parada va por fases (`Car.pit`): por el pit-lane a su límite hasta el cajón del equipo, **cola** si el compañero
 aún lo ocupa, servicio parado y hasta la salida. En una doble parada, el segundo solo espera lo que le quede al primero
@@ -523,6 +524,8 @@ Antes la dificultad del circuito recortaba la probabilidad por arriba: con dos s
   Equilibrado (lo recuperado, lo gastado), Ataque o Adelantar, y el modo adelantamiento tira aparte. Cada coche lleva
   las cuentas (recuperado, entregado y lo que se pierde con la batería llena), que siempre cuadran con la carga. Si
   pones Ataque o Adelantar, el ingeniero te dice cuánto dura la batería y qué te deja sin potencia después.
+  En tus coches, la batería va en «Auto» y tiene dos órdenes de dos vueltas, «Guardar» (Recargar) y «Gastar» (Ataque),
+  que después vuelven solas a «Auto». Los cuatro modos fijos siguen en el modal «Pilotos».
 - **Órdenes de equipo.** Si el compañero viene pegado y es claramente más rápido, le abren paso (en tu equipo lo decides tú).
 - **Clasificación.** Se ahorra la última salida solo con margen de tiempo sobre el primer eliminado; guarda un juego nuevo por cada parte que queda (dos para la última) y hace la primera salida con uno usado si le basta; en mojado sale enseguida y encadena vueltas, y con la pista secándose rueda hasta la bandera; si estropea la vuelta y hay reloj, se queda fuera y lo intenta otra vez.
 - **Y se equivoca.** Cada muro lee el agua y el desgaste con su error y los flojos ven las jugadas una vuelta tarde; los pilotos fallan más bajo presión, atacando al límite y en la primera vuelta.

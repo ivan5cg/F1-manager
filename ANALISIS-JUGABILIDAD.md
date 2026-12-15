@@ -61,8 +61,8 @@ La profundidad sigue siendo **asimétrica**, pero menos que hace cuatro días: l
 
 ### 3. Reducir micromanagement de bajo retorno en carrera y libres
 - **Libres manuales — ✅ (bloque 9):** cada piloto tiene un botón de pregunta y otro de `Equipo`; el equipo monta la tanda larga para responderla respetando la reserva. Es la «directiva de alto nivel» que se pedía.
-- **ERS manual — ❌:** sigue en el modal «Pilotos» con su modo `Auto` (`autoErs`). El bloque 6 hizo más realistas las cuentas de la batería, pero no cambió el control.
-- **Modo de parada (`Segura / Normal / Rápida`) — 🟡, cambia el análisis:** las cifras siguen (`PIT_MODE_T = [0,4, 0, −0,25]`, `PIT_MODE_P = [0,02, 0,05, 0,09]`, `UNSAFE_P = [0, 0,025, 0,08]`), pero la salida insegura ya solo se sortea si hay alguien a menos de 35 m. Con la calle libre, `Rápida` gana unos 0,08 s de media (0,25 − 0,04 × ~4,25); con tráfico pierde (~+0,3 s más de riesgo). Es una decisión real, pero el jugador no ve el tráfico de la calle al elegir. `Segura` sigue sin compensar salvo en la doble parada (fallo ×2,2). Propuesta: mostrar en el muro si la salida irá con coches cerca, o dejar solo `Normal` y `Rápida`.
+- **Batería (ERS) — ✅ (tanda 2):** en el modal, «Auto», «Guardar» y «Gastar». Las dos órdenes duran dos vueltas (Recargar y Ataque) y vuelven solas a «Auto» (`Car.ersHasta`, `Session.ersTactic`). Debajo siguen los cuatro modos fijos para quien quiera llevarla a mano.
+- **Modo de parada — ✅ (tanda 2):** solo se eligen `Normal` y `Rápida`. En la doble parada, si tenías `Normal`, el equipo pasa solo a `Segura` (`Car.pit.mode`); la `Rápida` se respeta. La hoja de la parada dice si la salida irá con la calle libre (la rápida gana ~0,1 s de media) o con tráfico (mejor la normal, porque solo entonces se sortea la salida insegura), y avisa de la doble parada. Las cifras no cambian: `PIT_MODE_T = [0,4, 0, −0,25]`, `PIT_MODE_P = [0,02, 0,05, 0,09]` y `UNSAFE_P = [0, 0,025, 0,08]`.
 
 ### 4. Retirar mecánicas inertes y restos *legacy*
 - `asomarseGarajeRival` — ❌: o se quita, o se añade incertidumbre a `rendimiento.ts` para que la pista del garaje sirva de algo.
@@ -83,21 +83,24 @@ La profundidad sigue siendo **asimétrica**, pero menos que hace cuatro días: l
 3. **Neumático usado en la salida y en la bandera roja — ✅:**
    `setStartTyre` y `redFlagChange` pasan `set.laps` a `planStrategy`. Test: `tests/unidad.test.ts`.
 
-### Prioridad 2 — Exponer mejor la profundidad que YA existe
-1. **Controles reactivos en la tarjeta de carrera — 🟡, ⚠️ el punto de partida era inexacto:**
-   La tarjeta no tiene solo `Ritmo` y `BOX`. Ya enseña:
-   - una casilla de alerta por prioridad (lluvia que llega, sanción, **avería con %**, **alerón**, **fondo**, amenaza de *undercut*, `Defensa`/`Ataque` según `passOutlook` y «Si para»);
-   - el botón `Ahorrar` cuando no llega la gasolina;
-   - el botón `Dejar pasar` cuando el compañero viene detrás a menos de 1,5 s.
+### Prioridad 2 — Exponer mejor la profundidad que YA existe (tanda 2, 15-12-2026)
+1. **Controles reactivos en la tarjeta de carrera — ✅:**
+   La tarjeta ya tenía una casilla de alerta por prioridad, el botón `Ahorrar` de la gasolina y `Dejar pasar`. Desde la tanda 2, la casilla de alerta lleva la orden cuando el aviso tiene arreglo, y vuelve a ser una casilla cuando la orden ya está dada:
+   - **Avería** → «Cuidar»: motor Ahorro y ritmo Gestionar (Conservar si pasa del 70 %).
+   - **Ampollas** o **banda muy caliente** (lo que dicen el piloto y la telemetría, `tyreFeel`) → «Cuidar»: ritmo Gestionar. Va justo después de los daños.
+   - **Undercut** → «Box»: para en esta vuelta con el neumático del plan.
+   - **Defensa** → «Defender», que dura hasta que pasa el peligro (el de detrás a más de 2 s) y vuelve sola a «Auto».
+   - **Graining** moderado o fuerte → «Cuidar». Va después del duelo.
 
-   Faltan: `Pelea` y `Motor` sin abrir el modal, *graining*/ampollas en la tarjeta (solo están en el modal, `feelHtml`) El botón `Auto` de **Ritmo** ya está (✅ 15-12-2026): es la opción «Auto» del ritmo en el modal «Pilotos». Mientras está activo, el ingeniero lleva el ritmo con las mismas cuentas que la IA (`aiModes`), pero el motor lo sigue decidiendo el jugador. Se quita al tocar el ritmo, y en la tarjeta el ritmo elegido lleva «A·» delante.
+   El botón `Auto` de **Ritmo** (tanda 1) es la opción «Auto» del modal «Pilotos»: el ingeniero lleva el ritmo con `aiModes` y el motor sigue siendo tuyo. `Pelea` y `Motor` siguen en el modal: con las órdenes en la casilla de alerta no hacen falta en la tarjeta.
 2. **Información táctica oculta:**
-   - Confianza del piloto (`c.conf`, ±35 % de errores) — ❌, no sale en ninguna pantalla.
-   - Indicar cuándo `Pelea: Auto` está defendiendo — 🟡: la alerta `Defensa` avisa del peligro, no de que el piloto ya esté defendiendo y gastando el tren delantero.
+   - Confianza del piloto (`c.conf`) — ✅: 😎 o 😬 junto al nombre en la tarjeta y en el modal, cuando se nota (|conf| ≥ 0,25), con el % de errores de más o de menos.
+   - Cuándo `Pelea: Auto` está defendiendo — ✅: en el modal, «Pelea · defiende»; en la casilla de alerta, «defendiendo».
    - Inspección de mecánicos en el selector de neumáticos — 🟡: `setLabel` marca «ampollas» en los juegos usados; el *graining* que vieron no aparece.
-   - Doble parada y `pitMode` en las estimaciones del muro — 🟡: la cola de la doble parada ya entra en `pitwall.pitLoss` (bloque 5); el modo de parada y el riesgo ×2,2 no.
-3. **Reglajes en seco más interesantes — ❌ (`src/sim/setup.ts`, `src/ui/salas/garaje.ts`):**
-   Siguen solo en el Garaje entre sesiones, sin aviso del daño de fondo por bordillos (`KERB_P`) con la altura baja, y con la penalización cuadrática que hace casi siempre trivial aceptar `proposedSetup`.
+   - Doble parada y `pitMode` en las estimaciones del muro — 🟡: la cola de la doble parada ya entra en `pitwall.pitLoss` (bloque 5); el modo de parada no.
+3. **Reglajes — 🟡:**
+   - ✅ Aviso en el Garaje cuando la altura va más de medio paso por debajo de lo que cree el ingeniero: en carrera, los bordillos pueden dañar el fondo (`KERB_P`).
+   - ❌ Cambiar reglajes entre tandas de libres y dar más peso a los compromisos (hoy casi siempre se acepta `proposedSetup`): exige recalibrar y mueve resultados, así que va aparte.
 
 ### Prioridad 3 — Tensión en el metajuego y sustancia en el Paddock
 1. **Unidades de potencia en «Equipo real» — ❌:** `preparePu` sigue detrás de `if (s.equipo)` en `src/ui/salas/comun.ts`.
@@ -118,5 +121,5 @@ La profundidad sigue siendo **asimétrica**, pero menos que hace cuatro días: l
 ## 5. Hoja de ruta sugerida (actualizada)
 
 1. **Parche rápido — ✅ hecho el 15-12-2026:** los tres bugs, el botón `Auto` de ritmo y los titulares del paddock en la portada.
-2. **UX de carrera:** `Pelea` y `Motor` en la tarjeta, *graining*/ampollas en la casilla de alerta, `c.conf` visible, modo de parada con información de la calle (o solo dos modos) y ERS reducido a `Auto` + un toque táctico.
+2. **UX de carrera — ✅ hecho el 15-12-2026:** casilla de alerta con órdenes (avería, gomas, *undercut*, defensa), confianza visible, «defiende» en la pelea automática, modo de parada con la calle a la salida, batería «Guardar» y «Gastar» de dos vueltas, y aviso de altura baja en el Garaje. Quedan el *graining* en el selector de neumáticos, el modo de parada en las estimaciones del muro y los reglajes entre tandas.
 3. **Flujo y metajuego:** paddock 3D solo en los momentos con encuentros, una sola rueda de prensa (con la del jueves también en 2D, para que los dos modos jueguen igual), unidades de potencia en «Equipo real», presupuesto ligado a salarios, constructores y prensa, y quitar o dar sentido a las pistas del garaje.

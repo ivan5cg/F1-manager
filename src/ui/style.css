@@ -1609,6 +1609,12 @@ html[data-tema] .minitower .mt-sep { height: 2px; background: var(--fom-silver);
 @keyframes fuelBlink { 50% { background: var(--red1); } }
 @media (prefers-reduced-motion: reduce) { .dcard.fuelbad, .dcard button.cl.fuelbad { animation: none; } }
 .dcard button.cl.letp b { font-size: 10px; letter-spacing: -.01em; white-space: nowrap; color: var(--green); }
+/* casilla de aviso con orden: avería, gomas, defensa, undercut */
+.dcard button.cl.act { border: 1px solid currentColor; border-radius: 0; text-transform: none; letter-spacing: 0; cursor: pointer; text-align: left; }
+.dcard button.cl.act.redt { color: #ff6a4a; }
+.dcard button.cl.act.yellow { color: var(--gold1); }
+.dcard button.cl.act i { color: inherit; }
+.dcard button.cl.act b { font-size: 10px; letter-spacing: -.01em; white-space: nowrap; color: inherit; }
 .dcard .b button.eq { flex: 0 0 auto; padding-left: 7px; padding-right: 7px; font-size: 10.5px; color: #8fc0f5; }
 .dcard .b .pads { flex: 1.6; min-width: 0; display: flex; gap: 2px; }
 .dcard .b .pads .pd { flex: 1; min-width: 0; padding: 0; border-top: 3px solid var(--pc); font-size: 10.5px; letter-spacing: 0; text-transform: none; overflow: hidden; }
