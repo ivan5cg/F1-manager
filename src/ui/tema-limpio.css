@@ -205,10 +205,9 @@ html[data-tema="limpio"] .dcard .b .pads .pd.sel { font-size: 11px; }
 html[data-tema="limpio"] .dcard .b button.bx { font-size: 11.5px; }
 
 /* ===================================================================================
-   Hoja de tus pilotos (Pilotos) en el tema limpio: tarjeta plana con el número en el color de
-   la escudería, ejes sin raya de color, y los mandos en filas con su icono. Lo elegido va
-   relleno (con su color en Ritmo, Motor y Riesgo) y lo demás neutro; con «Auto» puesto, la
-   opción que está usando el automático se marca con un filo.
+   Hoja de tus pilotos (Pilotos) en el tema limpio: un piloto cada vez, con pestañas; tarjeta
+   plana con el número en el color de la escudería y los ejes sin raya de color. Los mandos los
+   dibuja ctlLimpio() en sessionView.ts: cada bloque dice arriba qué pasa y debajo va el control.
    =================================================================================== */
 .pc-h .pnum { display: none; }
 html[data-tema="limpio"] .pcards { display: flex; flex-direction: column; gap: 8px; }
@@ -231,39 +230,63 @@ html[data-tema="limpio"] .pc-s { gap: 4px 8px; margin: 4px 2px 8px; }
 html[data-tema="limpio"] .pc-s i { font-size: 9px; letter-spacing: .06em; }
 html[data-tema="limpio"] .pc-s b { font-size: 13px; }
 
-/* mandos: rótulo con icono | control segmentado */
-html[data-tema="limpio"] .pc-c { grid-template-columns: auto minmax(0, 1fr); gap: 5px 8px; padding-top: 8px; border-top: 1px solid var(--line); }
-html[data-tema="limpio"] .pc-c .seg { gap: 2px; padding: 0; }
-html[data-tema="limpio"] .pc-c .sl { display: flex; align-items: center; gap: 5px; font-size: 10px; font-weight: 700; letter-spacing: .04em; color: var(--text); white-space: nowrap; }
-html[data-tema="limpio"] .pc-c .sl.dim { color: var(--dim); }
-html[data-tema="limpio"] .pc-c .sl::before { content: ""; flex: none; width: 14px; height: 14px; background: currentColor; -webkit-mask: var(--ico) center / contain no-repeat; mask: var(--ico) center / contain no-repeat; opacity: .75; }
-html[data-tema="limpio"] .pc-c .sl .pst { display: none; }
-html[data-tema="limpio"] .pc-c .sl[data-k="push"] { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='13' r='8'/%3E%3Cpath d='M12 13V9M9 2h6M12 2v3'/%3E%3C/svg%3E"); }
-html[data-tema="limpio"] .pc-c .sl[data-k="engine"] { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 15a8 8 0 1 1 16 0'/%3E%3Cpath d='M12 15l4-5'/%3E%3Cpath d='M4 19h16'/%3E%3C/svg%3E"); }
-html[data-tema="limpio"] .pc-c .sl[data-k="erst"] { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2' y='7' width='18' height='10' rx='2'/%3E%3Cpath d='M22 11v2M11 8.5l-2 3.5h4l-2 3.5'/%3E%3C/svg%3E"); }
-html[data-tema="limpio"] .pc-c .sl[data-k="ers"] { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6h16M4 12h16M4 18h16'/%3E%3Ccircle cx='9' cy='6' r='1.5' fill='black'/%3E%3Ccircle cx='15' cy='12' r='1.5' fill='black'/%3E%3Ccircle cx='7' cy='18' r='1.5' fill='black'/%3E%3C/svg%3E"); }
-html[data-tema="limpio"] .pc-c .sl[data-k="fight"] { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z'/%3E%3C/svg%3E"); }
-html[data-tema="limpio"] .pc-c .sl[data-k="risk"] { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3L2 20h20z'/%3E%3Cpath d='M12 10v4M12 17v.5'/%3E%3C/svg%3E"); }
-html[data-tema="limpio"] .pc-c .sl[data-k="nose"] { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14.5 6.5a4 4 0 0 0-5.3 5L3 17.7 6.3 21l6.2-6.2a4 4 0 0 0 5-5.3l-2.6 2.6-2.4-2.4z'/%3E%3C/svg%3E"); }
-
-html[data-tema="limpio"] .pc-c .seg button { min-height: 34px; padding: 2px 1px; border: 0; border-radius: 0; background: var(--srf2); color: var(--dim); text-transform: none; letter-spacing: -.01em; font-size: clamp(9px, 2.5vw, 11px); font-weight: 700; }
-html[data-tema="limpio"] .pc-c .seg button:first-child, html[data-tema="limpio"] .pc-c .seg button[data-v="auto"] + button { border-top-left-radius: 7px; border-bottom-left-radius: 7px; }
-html[data-tema="limpio"] .pc-c .seg button:last-child { border-top-right-radius: 7px; border-bottom-right-radius: 7px; }
-/* «Auto»: pastilla aparte con su punto (amarillo cuando está puesto) */
-html[data-tema="limpio"] .pc-c .seg button[data-v="auto"] { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; margin-right: 3px; padding: 0 7px; border-radius: 999px; background: transparent; box-shadow: inset 0 0 0 1px var(--line); color: var(--dim); }
-html[data-tema="limpio"] .pc-c .seg button[data-v="auto"]::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--srf3); }
-html[data-tema="limpio"] .pc-c .seg button[data-v="auto"].on { background: var(--srf2); color: var(--text); box-shadow: inset 0 0 0 1px #4a4120; }
-html[data-tema="limpio"] .pc-c .seg button[data-v="auto"].on::before { background: var(--acc); }
-/* lo elegido, relleno; lo que usa el automático, con un filo */
-html[data-tema="limpio"] .pc-c .seg button.on { --oc: var(--text); background: var(--oc); color: #0d1015; }
-html[data-tema="limpio"] .pc-c .seg button.cur { --oc: var(--text); color: var(--text); box-shadow: inset 0 0 0 1.5px var(--oc); }
-html[data-tema="limpio"] .pc-c .seg[data-k="push"] button[data-v="0"] { --oc: #3a8be8; }
-html[data-tema="limpio"] .pc-c .seg[data-k="push"] button[data-v="1"] { --oc: #33e05f; }
-html[data-tema="limpio"] .pc-c .seg[data-k="push"] button[data-v="3"] { --oc: #ff8a1f; }
-html[data-tema="limpio"] .pc-c .seg[data-k="push"] button[data-v="4"] { --oc: #ff4d4d; }
-html[data-tema="limpio"] .pc-c .seg[data-k="engine"] button[data-v="0"] { --oc: #33e05f; }
-html[data-tema="limpio"] .pc-c .seg[data-k="engine"] button[data-v="2"] { --oc: #ff4d4d; }
-html[data-tema="limpio"] .pc-c .seg[data-k="risk"] button[data-v="0"] { --oc: #33e05f; }
-html[data-tema="limpio"] .pc-c .seg[data-k="risk"] button[data-v="1"] { --oc: #ff4d4d; }
-html[data-tema="limpio"] .pc-c .seg[data-k="push"] button[data-v="0"].on, html[data-tema="limpio"] .pc-c .seg[data-k="push"] button[data-v="4"].on, html[data-tema="limpio"] .pc-c .seg[data-k="engine"] button[data-v="2"].on, html[data-tema="limpio"] .pc-c .seg[data-k="risk"] button[data-v="1"].on { color: #fff; }
+/* --- mandos, compactos para ver los dos pilotos a la vez: a la izquierda el mando con su Auto
+   debajo, a la derecha el control --- */
+html[data-tema="limpio"] .lc { display: grid; grid-template-columns: 62px minmax(0, 1fr); align-items: center; gap: 6px 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+html[data-tema="limpio"] .lc-l { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; }
+html[data-tema="limpio"] .lc-c { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+html[data-tema="limpio"] .lc-t { display: flex; align-items: center; gap: 4px; font-size: 9.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--dim); white-space: nowrap; }
+html[data-tema="limpio"] [data-ico]::before { content: ""; flex: none; width: 12px; height: 12px; background: currentColor; -webkit-mask: var(--ico) center / contain no-repeat; mask: var(--ico) center / contain no-repeat; }
+/* «Auto»: interruptor pequeño bajo el nombre del mando */
+html[data-tema="limpio"] .lc-auto { display: inline-flex; align-items: center; gap: 4px; min-height: 20px; padding: 0 6px 0 3px; border: 0; border-radius: 999px; background: transparent; color: var(--dim); text-transform: none; letter-spacing: 0; font-size: 10.5px; }
+html[data-tema="limpio"] .lc-auto::before { content: ""; width: 20px; height: 11px; border-radius: 999px; background: radial-gradient(circle at 5.5px 50%, #8b95a3 3.5px, transparent 4px), #3a434f; }
+html[data-tema="limpio"] .lc-auto.on { background: transparent; color: var(--text); }
+html[data-tema="limpio"] .lc-auto.on::before { background: radial-gradient(circle at calc(100% - 5.5px) 50%, #0d1015 3.5px, transparent 4px), var(--acc); }
+/* barra de niveles: cada nivel en su color tenue; el elegido, entero; el que usa el automático, con filo */
+html[data-tema="limpio"] .lc-bar { display: flex; gap: 2px; }
+html[data-tema="limpio"] .lc-bar button { flex: 1 1 0; min-width: 0; min-height: 32px; padding: 0 1px; border: 0; border-radius: 4px; background: color-mix(in srgb, var(--oc) 14%, var(--srf2)); color: color-mix(in srgb, var(--oc) 70%, #8b95a3); text-transform: none; letter-spacing: -.02em; font-size: clamp(10px, 2.75vw, 12px); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html[data-tema="limpio"] .lc-bar button:first-child { border-radius: 8px 4px 4px 8px; }
+html[data-tema="limpio"] .lc-bar button:last-child { border-radius: 4px 8px 8px 4px; }
+html[data-tema="limpio"] .lc-bar button.on { background: var(--oc); color: #0d1015; }
+html[data-tema="limpio"] .lc-bar button.cur { background: color-mix(in srgb, var(--oc) 26%, var(--srf2)); color: var(--text); box-shadow: inset 0 0 0 1.5px var(--oc); }
+/* batería: modo y carga, y las órdenes en la misma línea */
+html[data-tema="limpio"] .lc-ord { display: flex; align-items: stretch; gap: 4px; }
+html[data-tema="limpio"] .lc-batt { flex: 1.3; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 0 2px; }
+html[data-tema="limpio"] .lc-batt b { font-size: 12.5px; font-weight: 700; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html[data-tema="limpio"] .lc-batt small { display: none; }
+html[data-tema="limpio"] .lc-cell { position: relative; height: 6px; border-radius: 3px; background: var(--srf3); overflow: hidden; }
+html[data-tema="limpio"] .lc-cell i { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: #3ee36a; }
+html[data-tema="limpio"] .lc-ord button { flex: 1; min-width: 0; min-height: 32px; padding: 0 4px; border: 0; border-radius: 8px; background: var(--srf2); color: var(--text); text-transform: none; letter-spacing: 0; font-size: clamp(10.5px, 2.9vw, 12px); white-space: nowrap; }
+html[data-tema="limpio"] .lc-ord button.on { background: var(--acc); color: #0d1015; }
+html[data-tema="limpio"] .lc-ord .lc-man { flex: 0 0 34px; padding: 0; background: transparent; box-shadow: inset 0 0 0 1px var(--line); color: var(--dim); }
+html[data-tema="limpio"] .lc-ord .lc-man::after { content: "▾"; }
+html[data-tema="limpio"] .lc-ord .lc-man.open { color: var(--text); }
+html[data-tema="limpio"] .lc-ord .lc-man.open::after { content: "▴"; }
+/* actitud: tres interruptores */
+html[data-tema="limpio"] .lc-chips { display: flex; gap: 4px; }
+html[data-tema="limpio"] .lc-chip { flex: 1; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 32px; padding: 0 3px; border: 0; border-radius: 8px; background: var(--srf2); color: var(--dim); text-transform: none; letter-spacing: 0; font-size: clamp(10.5px, 2.9vw, 12px); white-space: nowrap; }
+html[data-tema="limpio"] .lc-chip.on { background: var(--text); color: #0d1015; }
+html[data-tema="limpio"] .lc-chip.cur { color: var(--text); box-shadow: inset 0 0 0 1.5px var(--text); }
+html[data-tema="limpio"] .lc-chip.risk.on { background: #ff4d4d; color: #fff; }
+html[data-tema="limpio"] [data-ico="push"] { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='13' r='8'/%3E%3Cpath d='M12 13V9M9 2h6M12 2v3'/%3E%3C/svg%3E"); }
+html[data-tema="limpio"] [data-ico="engine"] { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 15a8 8 0 1 1 16 0'/%3E%3Cpath d='M12 15l4-5'/%3E%3Cpath d='M4 19h16'/%3E%3C/svg%3E"); }
+html[data-tema="limpio"] [data-ico="erst"] { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2' y='7' width='18' height='10' rx='2'/%3E%3Cpath d='M22 11v2M11 8.5l-2 3.5h4l-2 3.5'/%3E%3C/svg%3E"); }
+html[data-tema="limpio"] [data-ico="ers"] { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6h16M4 12h16M4 18h16'/%3E%3Ccircle cx='9' cy='6' r='1.5' fill='black'/%3E%3Ccircle cx='15' cy='12' r='1.5' fill='black'/%3E%3Ccircle cx='7' cy='18' r='1.5' fill='black'/%3E%3C/svg%3E"); }
+html[data-tema="limpio"] [data-ico="fight"] { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z'/%3E%3C/svg%3E"); }
+html[data-tema="limpio"] [data-ico="risk"] { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3L2 20h20z'/%3E%3Cpath d='M12 10v4M12 17v.5'/%3E%3C/svg%3E"); }
+html[data-tema="limpio"] [data-ico="nose"] { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14.5 6.5a4 4 0 0 0-5.3 5L3 17.7 6.3 21l6.2-6.2a4 4 0 0 0 5-5.3l-2.6 2.6-2.4-2.4z'/%3E%3C/svg%3E"); }
+html[data-tema="limpio"] [data-ico="yield"] { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14M13 6l6 6-6 6'/%3E%3Cpath d='M5 6v12'/%3E%3C/svg%3E"); }
 html[data-tema="limpio"] .sheet .pc-close { min-height: 40px; margin-top: 8px; border: 0; background: var(--srf2); text-transform: none; letter-spacing: 0; font-size: 13px; }
+
+/* fichas de la hoja, compactas: ejes y datos en menos alto */
+html[data-tema="limpio"] .pcard { padding: 8px 10px 10px; }
+html[data-tema="limpio"] .pc-h { min-height: 26px; }
+html[data-tema="limpio"] .pc-t { margin: 4px 0; gap: 5px; }
+html[data-tema="limpio"] .pc-t .ax { padding: 4px 8px 5px; gap: 2px; }
+html[data-tema="limpio"] .pc-t .tt { font-size: 16px; }
+html[data-tema="limpio"] .pc-s { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px 8px; margin: 2px 2px 6px; }
+html[data-tema="limpio"] .pc-s i { font-size: 8.5px; }
+html[data-tema="limpio"] .pc-s b { font-size: 12px; }
+html[data-tema="limpio"] .pcards { gap: 8px; }
+html[data-tema="limpio"] .sheet:has(.pcards) { max-height: 95dvh; padding-top: 8px; }
+html[data-tema="limpio"] .sheet .pc-close { min-height: 36px; margin-top: 6px; }
