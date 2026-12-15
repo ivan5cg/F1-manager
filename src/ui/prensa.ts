@@ -1,6 +1,6 @@
 // La prensa tras cada gran premio (9.2): una portada de un periódico inventado, sacada del resumen y del resultado de
 // la carrera. Sale siempre la misma para la misma carrera (el azar sale de un hash del resultado), así que se puede
-// volver a ver en el calendario. (El mensaje de la directiva y sus objetivos se quitaron en noviembre de 2026.)
+// volver a ver en el calendario. Los breves del paddock vienen guardados en el resumen. (El mensaje de la directiva y sus objetivos se quitaron en noviembre de 2026.)
 // Solo interfaz: no toca la simulación.
 import type { RaceSummary, SeasonState } from "../sim/season";
 import { isClassified, pointsFor, RACE_POINTS } from "../sim/season";
@@ -98,6 +98,8 @@ export function headlines(sum: RaceSummary, rows: ResultRow[] | undefined, gp: s
     else if (myPts > 0) side.push(`${myTeam?.nombre ?? "El equipo"} suma ${myPts} ${myPts === 1 ? "punto" : "puntos"}: ${mine.filter((id) => pts.has(id)).map((id) => `${sur(id)} ${ord(finOf(id))}`).join(", ")}`);
     else side.push(`Sin puntos para ${myTeam?.nombre ?? "el equipo"} en ${P}`);
   }
+  // lo del paddock (plantón del jueves, denuncias, tanteos...), detrás de lo de tu equipo en la pista
+  for (const t of sum.paddock ?? []) side.push(t);
   if (climber !== undefined && gained(climber) >= 6) side.push(`La remontada del día: ${sur(climber)}, de ${ord(startOf(climber))} a ${ord(finOf(climber))}`);
   if (sum.fl && sum.fl.id !== w) side.push(`Vuelta rápida para ${sur(sum.fl.id)}`);
   const leftOut = sum.order.filter((id) => status(id) === "out" && !sum.mine.includes(id) && startOf(id) <= 6)[0];

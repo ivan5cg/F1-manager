@@ -212,6 +212,27 @@ test("crea tu equipo: tu piloto lesionado sigue siendo tuyo (su equipo de antes 
   assert.deepEqual([...buildNextSeason(old, [{ keep: true }, { keep: true }]).equipo!.pilotos].sort(), ["RUS", "VIL"]);
 });
 
+test("crea tu equipo: el coche del año siguiente conserva el desarrollo de invierno, no solo el agarre", () => {
+  const spec = { nombre: "Prueba", color: "#fff", pilotos: ["VIL", "RUS"], jefe: MARKET.jefes[12].nombre, tecnico: MARKET.tecnicos[12].nombre, motor: "mercedes" };
+  // el mismo año terminado, con dos inviernos distintos: todo a motor y fiabilidad, o todo a chasis
+  const coche = (factoryFocus: [number, number, number]) => {
+    const { s } = endedWithInjury("propio", () => DRIVERS.find((d) => d.d.abrev === "RUS" && d.team.id === "propio")!.id, spec);
+    const next = buildNextSeason(s, [{ keep: true }, { keep: true }], { winter: { aeroSplit: [0.25, 0.25, 0.25, 0.25], factoryFocus } });
+    assert.ok(next.carryCoche, "guarda el coche además del agarre");
+    useSeason(next);
+    return { next, car: gridOf(next, 0).teams.find((t) => t.id === "propio")! };
+  };
+  const motor = coche([0, 1, 1]).car, chasis = coche([1, 0, 0]).car;
+  // antes del arreglo los dos salían iguales: el coche se rehacía desde el motor y el técnico
+  assert.ok(motor.potencia > chasis.potencia, `potencia: motor ${motor.potencia}, chasis ${chasis.potencia}`);
+  assert.ok(motor.fiabilidad < chasis.fiabilidad, `fiabilidad (más es peor): motor ${motor.fiabilidad}, chasis ${chasis.fiabilidad}`);
+  assert.ok((chasis.aireSucio ?? 1) < 1, `estela: ${chasis.aireSucio}`);
+  // partidas de antes del arreglo (sin carryCoche): el coche se rehace como antes, sin romper nada
+  const old = { ...coche([0, 1, 1]).next, carryCoche: undefined };
+  useSeason(old);
+  assert.ok(Number.isFinite(gridOf(old, 0).teams.find((t) => t.id === "propio")!.potencia));
+});
+
 test("lesión encadenada: si el sustituto también se lesiona y vuelve, el asiento sigue siendo del primero", () => {
   const { s, out } = endedWithInjury("williams", () => DRIVERS.find((d) => d.d.abrev === "BEA")!.id);
   const k = s.swaps![0].seat, sub1 = s.swaps![0].in, sub2 = publicDriver(MARKET, BASE_TEAMS, "BRO");

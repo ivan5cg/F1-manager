@@ -16,7 +16,7 @@ La profundidad sigue siendo **asimétrica**, pero menos que hace cuatro días: l
 | **Carrera y estrategia en pista** (`session.ts`, `tyres.ts`, `weather.ts`, `pitwall.ts`, `strategy.ts`) | 9 | **9 / 10** | A lo anterior (física por minisector, neumáticos por eje, agua por tramo, *undercut/overcut*, averías salvables) se suman el duelo en tres zonas (bloques 3-4), las cuentas de batería según la frenada (bloque 6), las paradas por fases con cola real en la doble parada (bloque 5) y la clasificación deportiva (bloque 1). |
 | **Fin de semana y preparación** (`weekend.ts`, `setup.ts`, `tunel.ts`) | 7,5 | **8 / 10** | Los libres ya se dirigen con una pregunta («¿Cuánto dura el medio?», «¿Cómo calienta el duro?», «¿Cuánto cuesta el tráfico?») y el equipo monta la tanda (bloque 9). La goma que deja el asfalto pasa de una sesión a la siguiente (bloque 7). |
 | **Metajuego y multitemporada** (`season.ts`, `development.ts`, `career.ts`, `market.ts`, `powerunit.ts`, `morale.ts`) | 6 | **6 / 10** | Sin cambios: buenas bases, sin tensión externa. La directiva y sus objetivos se quitaron a propósito en noviembre de 2026 (`season.ts`, `career.ts` guardan los campos solo por partidas antiguas). |
-| **Paddock 3D y capa social/política** (`src/paddock/*`, `encuentros.ts`) | 3 | **4,5 / 10** | ⚠️ Más conectado de lo que se decía: el aviso técnico cambia agarre, fiabilidad y reglajes; la denuncia a la FIA frena al rival; los tanteos abaratan la cláusula; las promesas se evalúan tras la carrera; faltar a la prensa del jueves resta reputación. Siguen sueltas la reputación con la prensa (casi), los titulares y las pistas del garaje. |
+| **Paddock 3D y capa social/política** (`src/paddock/*`, `encuentros.ts`) | 3 | **4,5 / 10** | ⚠️ Más conectado de lo que se decía: el aviso técnico cambia agarre, fiabilidad y reglajes; la denuncia a la FIA frena al rival; los tanteos abaratan la cláusula; las promesas se evalúan tras la carrera; faltar a la prensa del jueves resta reputación. Siguen sueltas la reputación con la prensa (casi) y las pistas del garaje; los titulares ya salen en la portada. |
 
 ---
 
@@ -42,7 +42,7 @@ La profundidad sigue siendo **asimétrica**, pero menos que hace cuatro días: l
 | **Plantón del jueves** | 🟡 | `verificarFaltaPrensaJueves` (`hubs.ts`) | Resta 6 de reputación con la prensa y deja un titular… que no se ve (ver abajo). |
 | **`paddock.repPrensa`** | 🟡 | Probabilidad de la denuncia a la FIA | Su único efecto mecánico. No toca presupuesto ni patrocinadores. |
 | **`paddock.repRivales`** y alianzas | 🟡 | Textos (`jefe_tension`, gala) y alianzas en la denuncia | No afecta a fichajes, cláusulas ni comportamiento en pista. |
-| **`paddock.titulares`** | ❌ | Nada: `src/ui/prensa.ts` no los lee | El plantón y los encuentros generan titulares que el jugador nunca ve. |
+| **`paddock.titulares`** | ✅ | Portada del lunes (`prensa.ts`) | Al acabar la carrera, los dos últimos se guardan en el resumen (`RaceSummary.paddock`) y salen como breves detrás de lo de tu equipo. Hecho el 15-12-2026. |
 | **`paddock.pistasGaraje`** (`asomarseGarajeRival`) | ❌ | Solo se pinta en el Garaje («Pistas de los rivales») | Redundante: `rendimiento.ts` muestra el nivel de todos los coches sin ruido. |
 | **Patrocinadores (`BRANDS`)** | ❌ | Solo decoración (`livery.ts`, `car3d.ts`, `map3d.ts`) | No aportan presupuesto ni objetivos. |
 
@@ -72,13 +72,16 @@ La profundidad sigue siendo **asimétrica**, pero menos que hace cuatro días: l
 
 ## 4. ¿Qué habría que apuntalar?
 
-### Prioridad 1 — Bugs que rompen decisiones reales hoy (los tres siguen)
-1. **Plan invernal en «Crear equipo» — ❌ (`src/ui/nextSeason.ts`):**
-   `buildNextSeason` calcula `myNextCar` con `developPlayerWinter` y el `WinterPlan`, pero con `s.equipo` solo guarda el escalar `next.carry` (agarre, y además restándole `NEW_TEAM.agarre × 0,5`). Al empezar el año, `buildGrid` rehace el coche desde el técnico y el motor y se pierden la potencia, la fiabilidad, la eficiencia ERS y la estela ganadas en invierno. El parte de invierno (`winterNews`) promete mejoras que luego no están.
-2. **Combustible «Exacto» y ataque automático — ❌, ⚠️ con otra causa (`src/sim/session.ts`, `playerFight`):**
-   No es que «nunca se active». El jugador sale con `fuelLap × vueltas + 0,5 kg` (~0,4 vueltas de margen en un circuito de 5,3 km) y `playerFight` pide `combustible > vueltas que quedan − 1 + 0,8`. Con consumo nominal, la condición se cumple en el primer ~60 % de cada vuelta y falla en el resto. Como la histéresis solo mira el hueco, el modo pelea **se enciende y se apaga en cada vuelta**, y en cuanto el propio ataque gasta de más (motor ×1,05, ritmo ×1,015) deja de entrar. Con «Con margen» (+0,6 vueltas) funciona siempre. Arreglo: medir la condición contra el margen real (`fuelProjection`) o arrancar con margen cuando la pelea automática está activa.
-3. **`setStartTyre` con juegos usados — ❌ (`src/sim/session.ts`):**
-   Sigue llamando a `planStrategy(…, set.c, 0, null)` con edad 0. Lo mismo pasa en `redFlagChange` con la bandera roja. Basta con pasar `set.laps`, como ya hace la parada fuera del plan (`planStrategy(…, lap, set.c, set.laps, null)`).
+### Prioridad 1 — Bugs que rompían decisiones reales (✅ arreglados el 15-12-2026)
+1. **Plan invernal en «Crear equipo» — ✅:**
+   `buildNextSeason` solo guardaba el agarre (`next.carry`) y `buildGrid` rehacía el resto del coche desde el técnico y el motor: se perdían la potencia, la fiabilidad, la batería, la estela y el reparto por curvas del invierno. Ahora también se guarda `next.carryCoche` (`CarryCoche` en `market.ts`): cuánto se aparta tu coche de uno recién hecho con el mismo jefe, técnico y motor. `buildGrid` lo suma. Las partidas antiguas, sin ese campo, siguen como antes.
+   Efecto secundario buscado: tu coche ya no se libra del recorte uniforme de la parrilla (`normalizeGridScale`), que antes no le llegaba porque se rehacía de cero.
+   Test: `tests/temporada.test.ts` (dos inviernos distintos dan coches distintos).
+2. **Combustible «Exacto» y ataque automático — ✅ (`playerFight`):**
+   La condición pedía más gasolina de la que había a partir del ~60 % de cada vuelta, así que la pelea se encendía y se apagaba dentro de la vuelta. Ahora mira la gasolina que sobra al ritmo normal (la misma cuenta que la casilla «Gasolina»): entra si sobran 0,3 vueltas y no sale hasta que sobra menos de 0,1. Con «Exacto» la pelea dura unas pocas vueltas y la corta la gasolina; con «Con margen», mucho más.
+   Test: `tests/unidad.test.ts`. Solo afecta a tus coches con la pelea automática: los bancos de prueba no se mueven.
+3. **Neumático usado en la salida y en la bandera roja — ✅:**
+   `setStartTyre` y `redFlagChange` pasan `set.laps` a `planStrategy`. Test: `tests/unidad.test.ts`.
 
 ### Prioridad 2 — Exponer mejor la profundidad que YA existe
 1. **Controles reactivos en la tarjeta de carrera — 🟡, ⚠️ el punto de partida era inexacto:**
@@ -87,7 +90,7 @@ La profundidad sigue siendo **asimétrica**, pero menos que hace cuatro días: l
    - el botón `Ahorrar` cuando no llega la gasolina;
    - el botón `Dejar pasar` cuando el compañero viene detrás a menos de 1,5 s.
 
-   Faltan: `Pelea` y `Motor` sin abrir el modal, *graining*/ampollas en la tarjeta (solo están en el modal, `feelHtml`) y el botón `Auto` de **Ritmo**: `Car.autoPush` existe y `strategy.ts` lo respeta, pero ninguna pantalla lo enciende.
+   Faltan: `Pelea` y `Motor` sin abrir el modal, *graining*/ampollas en la tarjeta (solo están en el modal, `feelHtml`) El botón `Auto` de **Ritmo** ya está (✅ 15-12-2026): es la opción «Auto» del ritmo en el modal «Pilotos». Mientras está activo, el ingeniero lleva el ritmo con las mismas cuentas que la IA (`aiModes`), pero el motor lo sigue decidiendo el jugador. Se quita al tocar el ritmo, y en la tarjeta el ritmo elegido lleva «A·» delante.
 2. **Información táctica oculta:**
    - Confianza del piloto (`c.conf`, ±35 % de errores) — ❌, no sale en ninguna pantalla.
    - Indicar cuándo `Pelea: Auto` está defendiendo — 🟡: la alerta `Defensa` avisa del peligro, no de que el piloto ya esté defendiendo y gastando el tren delantero.
@@ -107,17 +110,13 @@ La profundidad sigue siendo **asimétrica**, pero menos que hace cuatro días: l
    - `tanteosVivos` — ✅ cláusula; queda el salario o la prioridad frente a la IA.
    - `denuncia_fia` — ✅.
    - `aviso_tecnico` — ✅.
-   - `titulares` → portada de `src/ui/prensa.ts` — ❌. Es lo más barato y hace visibles el plantón y los encuentros.
+   - `titulares` → portada de `src/ui/prensa.ts` — ✅.
    - `repPrensa` → bono de patrocinadores — ❌ (depende del punto 2).
 
 ---
 
 ## 5. Hoja de ruta sugerida (actualizada)
 
-1. **Parche rápido (alto impacto, poco esfuerzo):**
-   - los tres bugs: guardar el coche de invierno entero en «Crear equipo», condición de combustible de `playerFight` y `curAge` en `setStartTyre` y `redFlagChange`;
-   - botón `Auto` de ritmo (`autoPush`);
-   - titulares del paddock en la portada de prensa;
-   - prensa del jueves también en 2D, para que los dos modos jueguen igual.
+1. **Parche rápido — ✅ hecho el 15-12-2026:** los tres bugs, el botón `Auto` de ritmo y los titulares del paddock en la portada.
 2. **UX de carrera:** `Pelea` y `Motor` en la tarjeta, *graining*/ampollas en la casilla de alerta, `c.conf` visible, modo de parada con información de la calle (o solo dos modos) y ERS reducido a `Auto` + un toque táctico.
-3. **Flujo y metajuego:** paddock 3D solo en los momentos con encuentros, una sola rueda de prensa, unidades de potencia en «Equipo real», presupuesto ligado a salarios, constructores y prensa, y quitar o dar sentido a las pistas del garaje.
+3. **Flujo y metajuego:** paddock 3D solo en los momentos con encuentros, una sola rueda de prensa (con la del jueves también en 2D, para que los dos modos jueguen igual), unidades de potencia en «Equipo real», presupuesto ligado a salarios, constructores y prensa, y quitar o dar sentido a las pistas del garaje.
