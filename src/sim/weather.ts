@@ -66,7 +66,7 @@ export interface WeatherState {
   frontDist: number;
   climate: Climate;
   rng: Rng;
-  history: RadarFrame[]; // últimos 30 min, un fotograma cada 3 min
+  history: RadarFrame[]; // últimos 30 min, un fotograma cada minuto (RADAR_KEEP)
 }
 
 /** Células nuevas por minuto en un día estable (por la convección de tarde, algo más): ~5 % de los días con un
@@ -406,11 +406,32 @@ function weatherMinute(w: WeatherState): void {
   w.airT += (airEq - w.airT) / 12;
   const trackEq = w.airT + cl.sol * 1.15 * (1 - 0.85 * w.cloud) * asphaltSun(w.clock) + 1.5 - (rainHere > 0.2 ? 3 + 4 * Math.min(1, rainHere / 5) : 0);
   w.trackT += (trackEq - w.trackT) / 9;
-  // radar: un fotograma cada 3 minutos, los últimos 30
-  if (Math.floor(prevClock / 3) !== Math.floor(w.clock / 3)) {
-    w.history.push(snapshot(w));
-    if (w.history.length > 11) w.history.shift();
-  }
+  // radar: un fotograma cada minuto, los últimos 30
+  w.history.push(snapshot(w));
+  if (w.history.length > RADAR_KEEP) w.history.shift();
+}
+
+/** Fotogramas del radar que se guardan: uno por minuto, los últimos 30 min y el del minuto en curso. */
+export const RADAR_KEEP = 31;
+
+/**
+ * El radar en un instante t entre dos fotogramas (a.clock ≤ t ≤ b.clock). Entre minutos las células solo se mueven y
+ * envejecen (el azar actúa al cumplirse cada minuto, weatherMinute), así que el campo de t sale exacto de las células de
+ * a; solo su intensidad y la llovizna, que cambian al cumplirse el minuto, pasan suaves de a a b. Las que nacen en b lo
+ * hacen casi sin lluvia (o fuera de la vista) y las que desaparecen ya se habían apagado: nada salta.
+ */
+export function frameBetween(a: RadarFrame, b: RadarFrame, t: number): RadarFrame {
+  const gap = b.clock - a.clock;
+  const f = gap > 1e-9 ? clamp((t - a.clock) / gap, 0, 1) : 1;
+  const d = t - a.clock;
+  // la semilla identifica la célula (redondeada: las partidas guardadas la guardan con tres decimales)
+  const key = (c: Cell) => Math.round(c.seed * 1000);
+  const peakB = new Map(b.cells.map((c) => [key(c), c.peak]));
+  const cells = a.cells.map((c) => {
+    const pb = peakB.get(key(c));
+    return { ...c, x: c.x + c.vx * d, y: c.y + c.vy * d, age: c.age + d, peak: pb === undefined ? c.peak : c.peak + (pb - c.peak) * f };
+  });
+  return { clock: t, cells, drizzle: a.drizzle + (b.drizzle - a.drizzle) * f };
 }
 
 /** Viento en superficie en este momento (km/h y hacia dónde sopla), con rachas. */

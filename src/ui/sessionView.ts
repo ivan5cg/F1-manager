@@ -8,8 +8,9 @@ import { Weekend } from "../sim/weekend";
 import { setupEstimate, setupHalfRange } from "../sim/setup";
 import { Session, Car, RaceEvent, SESSION_NAMES, SessionKind, isRaceKind, isQualiKind, isPracticeKind, PUSH_NAMES, ENGINE_NAMES, ERS_NAMES, SOC_MAX, fmtMinSec, GRAIN_WORDS, PIT_MODE_NAMES, RISK_NAMES } from "../sim/session";
 import { COMPOUNDS, Compound, DRY, ALL, setWear, baseWear, TyreSet, WET, trackGrip, compoundTag } from "../sim/tyres";
-import { rainAt, forecast, RadarFrame, windNow } from "../sim/weather";
-import { renderField, colorize, terrain, RADAR_STEPS, fmtHour } from "./radar";
+import { rainAt, forecast, RadarFrame, windNow, frameBetween } from "../sim/weather";
+import { renderField, colorize, terrain, terrainRGB, paintBands, RADAR_STEPS, fmtHour } from "./radar";
+import { RadarFrames } from "./radarAnim";
 import { helmetSvg, reducedMotion, lightAt, skyIcon, driverFlag, luminance } from "./visual";
 
 import { makeRun, planOptions, teamTakesOver, NOSE_TIME, ruleSatisfied, PREGUNTAS } from "../sim/strategy";
@@ -3031,50 +3032,66 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     });
   }
 
+  /** Fotogramas del radar ya dibujados (bandas de color), por vista e instante: sobreviven a cerrar y abrir la hoja. */
+  const radarCache = new Map<string, Uint8Array>();
   function weatherSheet(onClosed?: () => void) {
     const team = wk.teams.find((t) => t.id === wk.playerTeam)!;
     const w = sess.weather;
     const pts = track.ms.filter((_, i) => i % 3 === 0).map((m) => [m.x / 1000, m.y / 1000] as [number, number]);
-    // previsión y fotogramas (los últimos 30 min, cada 3, + ahora): se rehacen mientras la hoja sigue abierta y la
-    // sesión corre (el fotograma de ahora cada 30 s de reloj, la previsión cada minuto)
+    // previsión y fotogramas: se rehacen mientras la hoja sigue abierta y la sesión corre (el de ahora cada 30 s de
+    // reloj, la previsión cada minuto)
     const fcBars = () => {
       const f = forecast(w, team.meteo, new Rng(Math.floor(sess.wall) + 7), 30, [0, 5, 10, 15, 20, 25, 30, 40, 50, 60], pts);
       return f.horizons.map((h, i) => `<div><span>${Math.round(f.prob[i] * 100)}%</span><i style="height:${Math.max(2, f.prob[i] * 46)}px;opacity:${0.4 + Math.min(0.6, f.p50[i] / 8)}"></i><span>${h === 0 ? "ya" : "+" + h}</span></div>`).join("");
     };
-    const buildFrames = (): RadarFrame[] => {
+    /** Paso de la animación (min de reloj): entre los fotogramas de cada minuto, los intermedios salen de frameBetween. */
+    const STEP = 0.25;
+    /** Velocidad de la animación: minutos de reloj por segundo (los 30 min en 5 s). */
+    const SPEED = 6;
+    // fotogramas guardados (uno por minuto, los últimos 30) + ahora, y los instantes de la animación
+    let keys: RadarFrame[] = [], times: number[] = [], keyTimes = new Set<string>();
+    const tk = (t: number) => t.toFixed(3);
+    const buildFrames = () => {
       const now: RadarFrame = { clock: w.clock, cells: w.cells.map((c) => ({ ...c })), drizzle: w.drizzle };
-      return [...w.history.filter((h) => w.clock - h.clock <= 30.5 && w.clock - h.clock > 0.5), now];
+      keys = [...w.history.filter((h) => w.clock - h.clock <= 30.5 && w.clock - h.clock > 1e-6), now];
+      times = [];
+      for (let k = 0; k < keys.length - 1; k++) for (let t = keys[k].clock; t < keys[k + 1].clock - 1e-6; t += STEP) times.push(t);
+      times.push(now.clock);
+      keyTimes = new Set(keys.map((f) => tk(f.clock)));
     };
-    const radarInfo = () => `Últimos ${Math.round(w.clock - frames[0].clock)} min, un fotograma cada 3 min. Viento en altura ${w.windSpeed.toFixed(0)} km/h hacia ${dirName(w.windDir)}.`;
-    let frames = buildFrames();
+    buildFrames();
+    const nowT = () => times[times.length - 1];
+    /** El campo en el instante t: el fotograma guardado si lo hay; si no, reconstruido entre los dos que lo rodean. */
+    const frameAt = (t: number): RadarFrame => {
+      let k = keys.length - 1;
+      while (k > 0 && keys[k].clock > t + 1e-6) k--;
+      return Math.abs(keys[k].clock - t) < 1e-6 || k === keys.length - 1 ? keys[k] : frameBetween(keys[k], keys[k + 1], t);
+    };
+    const radarInfo = () => `Últimos ${Math.round(w.clock - keys[0].clock)} min: una imagen por minuto y los pasos intermedios cada 15 s. Viento en altura ${w.windSpeed.toFixed(0)} km/h hacia ${dirName(w.windDir)}.`;
     let fcClock = w.clock;
     let minx = 1e9, maxx = -1e9, miny = 1e9, maxy = -1e9;
     for (let i = 0; i < track.xs.length; i++) { minx = Math.min(minx, track.xs[i]); maxx = Math.max(maxx, track.xs[i]); miny = Math.min(miny, track.ys[i]); maxy = Math.max(maxy, track.ys[i]); }
     const tcx = (minx + maxx) / 2000, tcy = (miny + maxy) / 2000;
     const views = {
-      reg: { cx: 0, cy: 0, R: 40, rings: [10, 20, 30, 40], scale: 10 },
-      cir: { cx: tcx, cy: tcy, R: (Math.max(maxx - minx, maxy - miny) / 2000) * 1.7, rings: [] as number[], scale: 1 },
+      reg: { cx: 0, cy: 0, R: 40, rings: [10, 20, 30, 40], scale: 10, S: 240 },
+      cir: { cx: tcx, cy: tcy, R: (Math.max(maxx - minx, maxy - miny) / 2000) * 1.7, rings: [] as number[], scale: 1, S: 160 },
     };
     let view: keyof typeof views = "reg";
-    const cache: Record<string, HTMLCanvasElement> = {};
-    const frameCanvas = (k: number) => {
-      const key = `${view}-${frames[k].clock}`;
-      if (cache[key]) return cache[key];
+    const ck = (t: number) => `${view}|${tk(t)}`;
+    const job = (t: number) => { const v = views[view]; return { key: ck(t), frame: frameAt(t), cx: v.cx, cy: v.cy, R: v.R, S: v.S }; };
+    // fondo de mapa y lienzo de cada vista, una vez
+    const bgs: Partial<Record<keyof typeof views, { bg: Uint8ClampedArray; img: ImageData; cv: HTMLCanvasElement }>> = {};
+    const layer = () => {
       const v = views[view];
-      const S = view === "reg" ? 240 : 160;
-      const field = renderField(frames[k], v.cx, v.cy, v.R, S);
-      const c = document.createElement("canvas");
-      c.width = S; c.height = S;
-      c.getContext("2d")!.putImageData(colorize(field, S, S, terrain(v.cx, v.cy, v.R, S)), 0, 0);
-      return (cache[key] = c);
+      if (!bgs[view]) { const c = document.createElement("canvas"); c.width = c.height = v.S; bgs[view] = { bg: terrainRGB(v.cx, v.cy, v.R, v.S), img: new ImageData(v.S, v.S), cv: c }; }
+      return bgs[view]!;
     };
-    let idx = frames.length - 1;
-    let playing = frames.length > 1;
-    let hold = 0;
+    let cur = nowT();
+    let playing = keys.length > 1;
     const legend = RADAR_STEPS.map(([v, col]) => `<div style="background:${col}"><span>${v}</span></div>`).join("");
     open(`<div class="row"><span class="tab">Radar meteorológico</span><span class="grow"></span><div class="seg" id="rv" style="margin:0"><button data-v="reg" class="on">40 km</button><button data-v="cir">Circuito</button></div></div>
       <canvas id="radar" class="radar" style="margin-top:6px"></canvas>
-      <div class="row" style="margin-top:4px"><button id="rplay" style="min-width:44px">${playing ? "⏸" : "▶"}</button><input type="range" id="rslide" class="grow" min="0" max="${frames.length - 1}" value="${idx}"><span class="mono small" id="rlab"></span></div>
+      <div class="row" style="margin-top:4px"><button id="rplay" style="min-width:44px">${playing ? "⏸" : "▶"}</button><input type="range" id="rslide" class="grow" min="${times[0]}" max="${nowT()}" step="any" value="${cur}"><span class="mono small" id="rlab"></span></div>
       <div class="rlegend">${legend}<em>mm/h</em></div>
       <div class="small dim" style="margin:4px 0" id="rinfo">${radarInfo()}</div>
       <h2>Previsión de tu meteorólogo (lluvia en algún punto del circuito)</h2>
@@ -3085,14 +3102,35 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       const slide = el.querySelector<HTMLInputElement>("#rslide")!;
       const lab = el.querySelector<HTMLElement>("#rlab")!;
       const playBtn = el.querySelector<HTMLButtonElement>("#rplay")!;
-      const draw = () => {
+      let drawn = "";
+      const painter = new RadarFrames(radarCache, (key) => { if (key.startsWith(view + "|")) drawn = ""; });
+      /** Qué dibujar ahora: primero el instante que se ve, luego los fotogramas de cada minuto y al final los
+       *  intermedios, de los más nuevos a los más viejos (la animación se va afinando mientras se mira). */
+      painter.source(() => {
+        const free = (t: number) => !radarCache.has(ck(t)) && !painter.pending(ck(t));
+        const shown = times.reduce((b, t) => (Math.abs(t - cur) < Math.abs(b - cur) ? t : b), times[0]);
+        if (free(shown)) return job(shown);
+        for (let i = times.length - 1; i >= 0; i--) if (keyTimes.has(tk(times[i])) && free(times[i])) return job(times[i]);
+        for (let i = times.length - 1; i >= 0; i--) if (free(times[i])) return job(times[i]);
+        return null;
+      });
+      /** El fotograma más cercano a cur que ya está dibujado (antes que él, si lo hay). */
+      const shownTime = () => {
+        let best = -1;
+        for (const t of times) if (radarCache.has(ck(t))) { if (t <= cur + 1e-6 || best < 0) best = t; if (t > cur + 1e-6) break; }
+        return best;
+      };
+      const draw = (t: number) => {
         const dpr = window.devicePixelRatio || 1;
         const W = cv.clientWidth * dpr;
         if (cv.width !== W) { cv.width = W; cv.height = W; }
         const g = cv.getContext("2d")!;
+        const v = views[view], L = layer();
+        // nada dibujado aún en esta vista (al abrir o al cambiarla): el de ahora, ya, en este hilo
+        if (t < 0) { t = nowT(); painter.now(job(t)); }
+        L.cv.getContext("2d")!.putImageData(paintBands(radarCache.get(ck(t))!, L.img, L.bg), 0, 0);
         g.imageSmoothingEnabled = true;
-        g.drawImage(frameCanvas(idx), 0, 0, W, W);
-        const v = views[view];
+        g.drawImage(L.cv, 0, 0, W, W);
         const k = W / (2 * v.R); // px por km
         const px = (x: number) => W / 2 + (x - v.cx) * k, py = (y: number) => W / 2 - (y - v.cy) * k;
         // anillos de distancia
@@ -3116,49 +3154,56 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
         g.fillRect(10 * dpr, W - 14 * dpr, sl, 3 * dpr);
         g.font = `700 ${10 * dpr}px "Titillium Web", sans-serif`; g.fillText(`${v.scale} km`, 10 * dpr, W - 19 * dpr);
         // hora del fotograma (rótulo de tele)
-        const fr = frames[idx];
-        const live = idx === frames.length - 1;
-        const ago = Math.round(w.clock - fr.clock);
-        const tag = live ? "AHORA" : `−${ago} MIN`;
+        const live = w.clock - t < 0.01;
+        const tag = live ? "AHORA" : `−${Math.max(1, Math.round(w.clock - t))} MIN`;
         g.font = `900 ${13 * dpr}px "Titillium Web", sans-serif`;
-        const t1 = fmtHour(fr.clock), w1 = g.measureText(t1).width + 14 * dpr, w2 = g.measureText(tag).width + 14 * dpr;
+        const t1 = fmtHour(t), w1 = g.measureText(t1).width + 14 * dpr, w2 = g.measureText(tag).width + 14 * dpr;
         g.fillStyle = "rgba(0,0,0,.85)"; g.fillRect(8 * dpr, 8 * dpr, w1, 22 * dpr);
         g.fillStyle = live ? "#e3261c" : "#ffd84a"; g.fillRect(8 * dpr + w1, 8 * dpr, w2, 22 * dpr);
         g.fillStyle = "#fff"; g.fillText(t1, 15 * dpr, 24 * dpr);
         g.fillStyle = live ? "#fff" : "#000"; g.fillText(tag, 15 * dpr + w1, 24 * dpr);
-        slide.value = String(idx);
-        lab.textContent = fmtHour(fr.clock);
+        if (document.activeElement !== slide) slide.value = String(cur);
+        lab.textContent = fmtHour(t);
+        drawn = ck(t);
       };
-      draw();
       /** La sesión sigue corriendo con la hoja abierta: fotograma de ahora nuevo, y los del historial que entran y salen. */
       const refresh = () => {
-        if (w.clock - frames[frames.length - 1].clock < 0.5) return false;
-        const live = idx === frames.length - 1, shown = frames[idx].clock;
-        frames = buildFrames();
-        const keep = new Set(frames.map((fr) => fr.clock));
-        for (const key of Object.keys(cache)) if (!keep.has(Number(key.slice(key.indexOf("-") + 1)))) delete cache[key];
-        const same = frames.findIndex((fr) => fr.clock === shown);
-        idx = live || same < 0 ? frames.length - 1 : same;
-        slide.max = String(frames.length - 1);
+        if (w.clock - nowT() < 0.5) return;
+        const live = cur >= nowT() - 1e-6;
+        buildFrames();
+        const keep = new Set(times.map(tk));
+        for (const key of [...radarCache.keys()]) if (!keep.has(key.slice(key.indexOf("|") + 1))) radarCache.delete(key);
+        if (live) cur = nowT(); else cur = Math.max(cur, times[0]);
+        slide.min = String(times[0]); slide.max = String(nowT());
         el.querySelector<HTMLElement>("#rinfo")!.textContent = radarInfo();
         if (w.clock - fcClock >= 1) { fcClock = w.clock; el.querySelector<HTMLElement>("#rfc")!.innerHTML = fcBars(); }
-        return true;
+        drawn = "";
+        painter.kick();
       };
-      const timer = window.setInterval(() => {
-        if (!document.body.contains(cv)) { clearInterval(timer); return; }
-        const moved = refresh();
-        if (!playing) { if (moved) draw(); return; }
-        if (idx === frames.length - 1 && hold < 3) { hold++; if (moved) draw(); return; }
-        hold = 0;
-        idx = (idx + 1) % frames.length;
-        draw();
-      }, 420);
+      // animación: los 30 min en 5 s, con una pausa en «ahora»; solo se redibuja cuando cambia el fotograma
+      let last = performance.now(), hold = 0, lastRefresh = last;
+      const tick = (ts: number) => {
+        if (!document.body.contains(cv)) { painter.dispose(); return; }
+        const dt = Math.min(0.1, (ts - last) / 1000);
+        last = ts;
+        if (ts - lastRefresh > 500) { lastRefresh = ts; refresh(); }
+        if (playing) {
+          if (cur >= nowT() - 1e-6) { hold += dt; if (hold > 1.4) { hold = 0; cur = times[0]; painter.kick(); } }
+          else cur = Math.min(nowT(), cur + dt * SPEED);
+        }
+        const t = shownTime();
+        if (t < 0 || ck(t) !== drawn) draw(t);
+        requestAnimationFrame(tick);
+      };
+      draw(shownTime());
+      requestAnimationFrame(tick);
       playBtn.onclick = () => { playing = !playing; playBtn.textContent = playing ? "⏸" : "▶"; };
-      slide.oninput = () => { idx = Number(slide.value); playing = false; playBtn.textContent = "▶"; draw(); };
+      slide.oninput = () => { cur = Number(slide.value); playing = false; playBtn.textContent = "▶"; painter.kick(); };
       el.querySelectorAll<HTMLButtonElement>("#rv button").forEach((b) => (b.onclick = () => {
         view = b.dataset.v as keyof typeof views;
         el.querySelectorAll("#rv button").forEach((x) => x.classList.toggle("on", x === b));
-        draw();
+        drawn = "";
+        painter.kick();
       }));
     }, onClosed);
   }
