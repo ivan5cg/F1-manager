@@ -61,7 +61,19 @@ with np.load(ruta / "mallas.npz") as archivo:
                 mesh.materials.append(material(mat))
         datos = np.concatenate(partes)
         # Z arriba en Blender, (x, h, -gy) después de export_yup.
-        mesh.from_pydata(datos[:, :3].tolist(), [], np.arange(len(datos)).reshape(-1, 3).tolist())
+        suave = nombre.startswith(("TERRENO_CERCANO", "ESCAPATORIAS_", "BOSQUE_"))
+        puntos = datos
+        esquinas = np.arange(len(datos))
+        if suave:
+            # Blender promedia normales entre caras que comparten vértices.
+            # Las UV siguen por esquina y el color se almacena por vértice.
+            _, primeros, esquinas = np.unique(
+                datos[:, :3], axis=0, return_index=True, return_inverse=True
+            )
+            puntos = datos[primeros]
+        mesh.from_pydata(puntos[:, :3].tolist(), [], esquinas.reshape(-1, 3).tolist())
+        if suave:
+            mesh.polygons.foreach_set("use_smooth", np.ones(len(indices), dtype=bool))
         mesh.polygons.foreach_set("material_index", np.array(indices, dtype=np.int32))
         uv = mesh.uv_layers.new(name="UVMap")
         datos[:, 4] = 1 - datos[:, 4]
@@ -72,7 +84,7 @@ with np.load(ruta / "mallas.npz") as archivo:
         if nombre.startswith(("TERRENO", "BOSQUE", "PIANOS")):
             color = mesh.color_attributes.new(name="Color", type="FLOAT_COLOR", domain="POINT")
             color.data.foreach_set(
-                "color", np.c_[datos[:, 8:], np.ones(len(datos), np.float32)].flatten()
+                "color", np.c_[puntos[:, 8:], np.ones(len(puntos), np.float32)].flatten()
             )
         mesh.update()
 

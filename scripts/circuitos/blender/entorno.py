@@ -2,12 +2,14 @@
 
 import math
 import sys
+from functools import lru_cache
 
 import numpy as np
 import shapely as geo
 from shapely import LineString, Point, Polygon
 from shapely.ops import substring
 
+from .bosque import copas
 from .geometria import derecha, ruido, tangente, triangulos, unitario, vert
 
 
@@ -309,9 +311,14 @@ def terreno(c):
         "camino": (0.48, 0.39, 0.28),
     }
 
+    indice_usos = geo.STRtree([pol for pol, _ in usos])
+
+    @lru_cache(None)
     def suelo(p):
         u, v = c.rejilla(*p)
-        tipo = next((t for pol, t in usos if pol.covers(Point(p))), "prado")
+        # Conservar la prioridad original y el mismo color en cada vértice compartido.
+        candidatos = indice_usos.query(Point(p), predicate="covered_by")
+        tipo = usos[min(candidatos)][1] if len(candidatos) else "prado"
         if c.agua[round(v), round(u)]:
             tipo = "agua"
         color = np.array(colores.get(tipo, (0.37, 0.37, 0.35))) * (0.8 + 0.2 * ruido(*p))
@@ -338,6 +345,8 @@ def terreno(c):
     radio = paso * 0.46
     cobertura = cobertura.buffer(radio).buffer(-2 * radio).buffer(radio)
     reserva = geo.union_all(c.libre + [c.ocupado.simplify(1).buffer(10, quad_segs=2)])
+    cerca = c.linea.simplify(1).buffer(80)
+    geo.prepare(cerca)
     visto = Polygon()
     for b in masas:
         area = Polygon(b["poligono"]).buffer(0) & zona
@@ -347,40 +356,5 @@ def terreno(c):
         visto |= area
         if area.is_empty:
             continue
-
-        def copa(p, base=False):
-            r = ruido(*p)
-            h = c.altura(*p) + (
-                -2 if base else b["alturaMedia"] * (0.6 + 0.3 * b["densidad"] + 0.32 * r)
-            )
-            return vert(p, h, c.uv(p), color=(0.045 + r * 0.07, 0.13 + r * 0.17, 0.035 + r * 0.03))
-
         for lod in (0, 1):
-            nodo = f"BOSQUE_MASAS_LOD{lod}"
-            forma = area.simplify(3 if lod else 0.9).segmentize(55 if lod else 8)
-
-            # Romper el borde cuadriculado de la máscara con ruido espacial
-            # acotado y determinista. Mantener el margen de seguridad.
-            def ondular(xy):
-                x, y = xy.T
-                return xy + np.column_stack(
-                    (
-                        np.sin(y / 3) + np.cos(x / 7) + 4 * np.sin(y / 17),
-                        np.cos(x / 3) + np.sin(y / 9) + 4 * np.cos(x / 16),
-                    )
-                )
-
-            forma = (geo.transform(forma, ondular).buffer(0) - reserva) & zona
-            if forma.is_empty:
-                continue
-            # Cerrar los mismos bordes que deja el enlosado de las copas.
-            bordes = {}
-            for tri in teselas(forma, 105 if lod else 19):
-                c.cara(nodo, "BOSQUE", *map(copa, tri))
-                for a, bp in zip(tri, tri[1:] + tri[:1]):
-                    if (bp, a) in bordes:
-                        del bordes[bp, a]
-                    else:
-                        bordes[a, bp] = True
-            for a, bp in bordes:
-                c.cara(nodo, "BOSQUE", copa(a, True), copa(bp, True), copa(bp), copa(a))
+            copas(c, area, b, cerca, lod)

@@ -4,8 +4,8 @@
     python scripts/circuitos/compila_glb.py monza --capturas ruta/de/control
 
 El Python externo recorta en metros con GEOS. Blender solo necesita su NumPy
-incluido. Para reproducir los mismos bytes usa las mismas versiones de Blender
-(5.3.1), Python (3.11), NumPy y GEOS. No se publica nada si la compresión o la
+incluido. Se exige Blender 5.3.1. Para reproducir los mismos bytes usa las mismas
+versiones de Python (3.11), NumPy y GEOS. No se publica nada si la compresión o la
 validación falla. La actualización conjunta en Windows requiere NTFS con TxF.
 """
 
@@ -29,6 +29,7 @@ BASE = Path(__file__).resolve().parent
 RAIZ = BASE.parents[1]
 ASSETS = RAIZ / "public/assets"
 NPX = shutil.which("npx") or "npx"
+VERSION_BLENDER = "5.3.1"
 
 
 def leer(path):
@@ -120,6 +121,9 @@ def compilar(cid, tmp, capturas, tolerar_solapes=False):
     if tolerar_solapes and (not capturas or capturas.resolve().is_relative_to((RAIZ / "public").resolve())):
         raise ValueError("--tolerar-solapes requiere --capturas en una carpeta local fuera de public")
     fuente = RAIZ / f"data/circuitos-src/{cid}.json"
+    version = ejecutar("blender", "--version", stdout=subprocess.PIPE, text=True).stdout.splitlines()[0]
+    if version.strip() != f"Blender {VERSION_BLENDER}":
+        raise ValueError(f"Se requiere Blender {VERSION_BLENDER}, se encontró {version}")
     ejecutar(NPX, "tsx", "scripts/circuitos/valida.ts", fuente)
     src = leer(fuente)
     base = json.loads(

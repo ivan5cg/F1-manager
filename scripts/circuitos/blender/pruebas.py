@@ -2,6 +2,7 @@
 
 import sys
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 import tempfile
 from contextlib import redirect_stderr
@@ -13,9 +14,34 @@ import shapely as geo
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from compila_glb import Circuito, arquitectura, comprobar, compilar, muros, publicar
 from blender.entorno import sin_bucles
+from blender.bosque import copas, perfil
 
 
 class Pruebas(unittest.TestCase):
+    def test_version_blender(self):
+        with patch("compila_glb.ejecutar") as ejecutar:
+            ejecutar.return_value.stdout = "Blender 4.3.2\n"
+            with self.assertRaisesRegex(ValueError, "5.3.1"):
+                compilar("prueba", None, None)
+
+    def test_transicion_bosque(self):
+        alturas = [perfil(0, 0, d, 18)[0] for d in (0, 4, 8, 10, 20)]
+        self.assertLess(alturas[0], 0)
+        self.assertTrue(np.all(np.diff(alturas) > 0))
+        self.assertNotEqual(perfil(0, 0, 20, 18)[1], perfil(7, 3, 20, 18)[1])
+
+    def test_bosque_sin_faldones_ni_puentes(self):
+        c = self.circuito()
+        c.altura = lambda x, y: 0
+        area = geo.box(0, 0, 160, 140) - geo.box(40, 40, 80, 80)
+        for lod in (0, 1):
+            copas(c, area, dict(alturaMedia=18, densidad=0.85), area.buffer(1), lod)
+            vs = np.array(c.mallas[f"BOSQUE_MASAS_LOD{lod}", "MAT_BOSQUE"])
+            self.assertGreater(vs[:, 2].max(), 12)
+            caras = geo.polygons(vs[:, :2].reshape(-1, 3, 2))
+            self.assertTrue(geo.covers(area, caras).all())
+            self.assertTrue((geo.area(caras) > 0).all())
+
     def circuito(self, omitir=None):
         # Calle recta de 50 m con tangente (0.28, 0.96) y fachada a 9 m del eje.
         a = np.arange(128) * 2 * np.pi / 128
