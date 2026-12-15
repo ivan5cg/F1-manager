@@ -326,3 +326,13 @@ html[data-tema="limpio"] #tower .tr .t small.tv { margin-left: 3px; }
 html[data-tema="limpio"] #tower .tr small.tv.tv-nuevo { color: var(--green-ink); }
 html[data-tema="limpio"] #tower .tr small.tv.tv-gastado { color: #ff9a3c; }
 html[data-tema="limpio"] #tower .tr small.tv.tv-limite { color: #ff5a50; }
+
+/* celda Cielo con lluvia a la vista o lloviendo: rótulo en azul y los tres sectores, en azul los mojados */
+html[data-tema="limpio"] .wxbox .wxr > i { color: #6fb0ff; }
+html[data-tema="limpio"] .wxbox .wxs3 { display: inline-flex; gap: 2px; }
+html[data-tema="limpio"] .wxbox .wxs3 > span { display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; border-radius: 3px; background: var(--srf3); color: var(--dim); font-size: 9.5px; font-weight: 700; }
+html[data-tema="limpio"] .wxbox .wxs3 > span.on { background: #3a8be8; color: #fff; }
+html[data-tema="limpio"] .wxbox .wxr small { font-size: 10.5px; color: var(--dim); }
+
+/* torre ancha: las vueltas del juego con ancho fijo, para que la ruedita no baile con 1 o 2 cifras */
+html[data-tema="limpio"] #tower .tr.wide .t small.tv { display: inline-block; min-width: 2.1ch; text-align: right; font-variant-numeric: tabular-nums; }

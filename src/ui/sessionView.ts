@@ -1715,7 +1715,8 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
   // como mucho cada 2 s reales (a 64× no se recalcula en cada refresco).
   const RAIN_H = [0, 2, 4, 6, 8, 10, 12, 15, 20, 25, 30];
   const secPts = [0, 1, 2].map((j) => track.ms.filter((m) => m.sector === j).filter((_, k) => k % 3 === 0).map((m) => [m.x / 1000, m.y / 1000] as [number, number]));
-  const rainAlert: { kind: "" | "start" | "stop"; text: string; minH: number; wall: number; real: number; toastWall: number } = { kind: "", text: "", minH: Infinity, wall: -1e9, real: 0, toastWall: -1e9 };
+  // secH: minutos hasta que llueva en cada sector seco (Infinity si no se espera); lo usa la celda Cielo del tema limpio
+  const rainAlert: { kind: "" | "start" | "stop"; text: string; minH: number; secH: number[]; wall: number; real: number; toastWall: number } = { kind: "", text: "", minH: Infinity, secH: [Infinity, Infinity, Infinity], wall: -1e9, real: 0, toastWall: -1e9 };
   function updateSideBadges() {
     const wx = document.getElementById("bdg-wx");
     if (wx) {
@@ -1743,7 +1744,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     if (Math.abs(sess.wall - rainAlert.wall) < 20 || now - rainAlert.real < 2000) return;
     rainAlert.wall = sess.wall; rainAlert.real = now;
     const before = rainAlert.kind;
-    rainAlert.kind = ""; rainAlert.text = ""; rainAlert.minH = Infinity;
+    rainAlert.kind = ""; rainAlert.text = ""; rainAlert.minH = Infinity; rainAlert.secH = [Infinity, Infinity, Infinity];
     if (!w.cells.length && w.drizzle <= 0) { updateSideBadges(); return; }
     const team = wk.teams.find((t) => t.id === wk.playerTeam)!;
     const starts: { j: number; h: number }[] = [], stops: { j: number; h: number }[] = [];
@@ -1759,7 +1760,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
         if (k >= 0) stops.push({ j, h: f.horizons[k] });
       } else {
         const k = f.horizons.findIndex((h, i) => h > 0 && f.prob[i] >= 0.5);
-        if (k >= 0) starts.push({ j, h: f.horizons[k] });
+        if (k >= 0) { starts.push({ j, h: f.horizons[k] }); rainAlert.secH[j] = f.horizons[k]; }
       }
     });
     if (starts.length) {
@@ -1782,6 +1783,23 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
   const sessTag = () => (kind === "RACE" ? "R" : kind === "SPRINT" ? "S" : quali ? sess.parts[sess.part]?.name ?? kind : kind);
   const gripMemo = new Map<string, { pct: number; best: Compound }>();
   const secMs = [0, 1, 2].map((j) => track.ms.filter((m) => m.sector === j));
+  /**
+   * Celda «Cielo» del tema limpio. Con lluvia a la vista no cabe la frase entera («Lluvia en S2 en ~6′»), así que
+   * el rótulo dice cuándo y debajo van los tres sectores, en azul los que se mojarán. Lloviendo: los sectores con
+   * agua y los mm/h; si va a escampar, el rótulo lo dice.
+   */
+  function cieloLimpio(rMax: number, rAvg: number, sw: number[], skyTxt: string): string {
+    const strip = (on: boolean[]) => `<span class="wxs3">${[0, 1, 2].map((k) => `<span class="${on[k] ? "on" : ""}">${k + 1}</span>`).join("")}</span>`;
+    if (rMax > 0.15) {
+      const lab = rainAlert.kind === "stop" ? rainAlert.text.replace("escampa", "Escampa") : "Llueve";
+      return `<div class="wxc wxr" title="Lluvia: ${rAvg.toFixed(1)} mm/h de media${rainAlert.kind === "stop" ? ` · ${rainAlert.text}` : ""}. En azul, los sectores con agua."><i>${lab}</i><b>${strip(sw.map((x) => x > 0.05))}<small>${rAvg.toFixed(1)}</small></b></div>`;
+    }
+    if (rainAlert.kind === "start") {
+      const h = rainAlert.minH;
+      return `<div class="wxc wxr" title="Tu meteorólogo: ${rainAlert.text}. En azul, los sectores donde llegará."><i>Lluvia ~${h}′</i><b>${strip(rainAlert.secH.map((x) => x <= h + 2))}</b></div>`;
+    }
+    return `<div class="wxc"><i>Cielo</i><b class="wxsky">${skyTxt}</b></div>`;
+  }
   function renderTop() {
     const tag = sessTag(), gpk = $("#gpk");
     if (gpk.textContent !== tag) gpk.textContent = tag;
@@ -1837,7 +1855,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     if (document.documentElement.dataset.tema === "limpio") {
       $("#wx").innerHTML = `<div class="wxc"><i>Hora</i><b class="sky">${fmtHour(w.clock)}${skyIcon(w.cloud, rAvg, w.clock)}</b></div>
         <div class="wxc"><i>Aire</i><b class="sky" title="Temperatura del aire y viento">${w.airT.toFixed(0)}°<span class="dim">${arrow}${Math.round(wn.speed)}</span></b></div>
-        <div class="wxc"><i>Cielo</i><b class="wxsky">${skyTxt}</b></div>
+        ${cieloLimpio(rMax, rAvg, sw, skyTxt)}
         <div class="wxc wxp" title="${pistaTitle}"><i>Pista</i><b>${pistaHtml}</b></div>`;
     } else $("#wx").innerHTML = `<span class="tab">Hora</span><span class="bar mono"><span class="sky">${fmtHour(w.clock)}${skyIcon(w.cloud, rAvg, w.clock)}</span><span title="Temperatura del aire">${w.airT.toFixed(0)}°<span class="wxw dim"> aire</span></span><span class="grow"></span><span class="sky" title="Viento">${arrow}${Math.round(wn.speed)}<span class="wxw">${sub("&nbsp;km/h")}</span></span></span>
       <span class="tab">Cielo</span><span class="bar wxsky">${skyTxt}</span>
