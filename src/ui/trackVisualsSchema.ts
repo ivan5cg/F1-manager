@@ -1,0 +1,707 @@
+// Esquema y validador del perfil visual de circuito (`data/visuales/<id>.json`).
+// Módulo puro (sin DOM ni APIs de Node) para validar tanto al cargar en el juego/tests
+// como al guardar desde el editor en el servidor de desarrollo de Vite.
+
+export type BiomeId = "alpino" | "bosque" | "tropical" | "seco" | "mediterraneo" | "dunas" | "desierto";
+export type RunoffMode = "grava" | "asfalto";
+export type UrbanStyle = "mediterraneo" | "bahia" | "neones" | "piedra";
+export type KerbStyle = "flat" | "sawtooth" | "high" | "none";
+export type BarrierType = "concrete" | "armco" | "tecpro" | "tyres";
+export type GradasStyle = "moderna" | "clasica" | "temporal";
+export type BoxesStyle = "moderna" | "clasica";
+
+export interface TrackKerbZone {
+  /** Inicio y fin del piano en metros a lo largo de la vuelta (s). */
+  s0: number;
+  s1: number;
+  /** Lado de la pista: -1 izquierda, 0 ambos lados, +1 derecha (en sentido de marcha). */
+  side: -1 | 0 | 1;
+  /** Perfil del piano: plano ("flat"), dientes de sierra ("sawtooth"), alto ("high") o sin piano ("none"). */
+  style?: KerbStyle;
+  /** Anchura del piano en metros (por defecto ~1,35 en permanentes, ~0,90 en urbanos). */
+  width?: number;
+  /** Paleta propia de 2 o 3 colores para este tramo. */
+  colors?: readonly [number, number] | readonly [number, number, number];
+  /** Astroturf verde tras el piano (true = 1,4 m, o anchura explícita en metros, false = desactivado). */
+  astroturf?: boolean | number;
+  /** Longitud de cada bloque de color en metros (por defecto ~2,1 m). */
+  blockLen?: number;
+}
+
+export interface TrackSausageKerb {
+  /** Posición longitudinal s en metros donde va la salchicha/bolardo. */
+  s: number;
+  /** Lado respecto al eje de pista (-1 izquierda, +1 derecha en sentido de marcha). */
+  side: -1 | 1;
+  /** Desplazamiento desde el borde exterior del asfalto hacia fuera en metros (por defecto ~0,9 m). */
+  offset?: number;
+  /** Longitud longitudinal de la salchicha en metros (por defecto 3,6 m). */
+  length?: number;
+  /** Anchura transversal en metros (por defecto 0,48 m). */
+  width?: number;
+  /** Altura en metros (por defecto 0,09 m). */
+  height?: number;
+  /** Color de la salchicha (por defecto amarillo FIA o naranja). */
+  color?: number;
+  /** Añadir bolardo flexible FIA junto a la salchicha/vértice. */
+  bollard?: boolean;
+}
+
+export interface TrackGravelZone {
+  /** Inicio y fin de la trampa de grava en metros (s). */
+  s0: number;
+  s1: number;
+  /** Lado afectado (-1 izquierda, 0 ambos, +1 derecha; por defecto 0 = según escapatoria). */
+  side?: -1 | 0 | 1;
+  /** Distancia inicial en metros desde el borde de pista donde empieza la grava (deja asfalto pintado delante). */
+  startOffset?: number;
+  /** Color propio opcional de la grava en este tramo. */
+  color?: number;
+}
+
+export interface TrackGravelStrip {
+  /** Inicio y fin de la tira estrecha de grava FIA tras el piano (s). */
+  s0: number;
+  s1: number;
+  /** Lado afectado (-1 izquierda, 0 ambos, +1 derecha; por defecto 0). */
+  side?: -1 | 0 | 1;
+  /** Anchura de la tira en metros (por defecto 2,8 m). */
+  width?: number;
+}
+
+export interface TrackPaintZone {
+  /** Inicio y fin del tramo con asfalto pintado localizado (s). */
+  s0: number;
+  s1: number;
+  /** Lado afectado (-1 izquierda, 0 ambos, +1 derecha). */
+  side: -1 | 0 | 1;
+  /** Color principal y color de acento opcionales. */
+  color: number;
+  accent?: number;
+  /** Dibujo: 0 uniforme, 1 bandas paralelas, 2 franjas diagonales. */
+  pattern?: 0 | 1 | 2;
+}
+
+export interface TrackWallMargin {
+  /** Inicio y fin del ajuste de distancia al muro en metros (s). */
+  s0: number;
+  s1: number;
+  /** Lado afectado (-1 izquierda, 0 ambos, +1 derecha). */
+  side: -1 | 0 | 1;
+  /** Margen adicional en metros (positivo aleja el muro, negativo lo acerca sin invadir la pista/piano). */
+  margin: number;
+}
+
+export interface TrackBarrierZone {
+  /** Inicio y fin del tramo de barrera en metros (s). */
+  s0: number;
+  s1: number;
+  /** Lado afectado (-1 izquierda, 0 ambos, +1 derecha). */
+  side: -1 | 0 | 1;
+  /** Tipo de barrera 3D: hormigón, guardarraíl Armco, Tecpro o pilas de neumáticos. */
+  type: BarrierType;
+  /** Pareja de colores opcional para Tecpro o neumáticos. */
+  colors?: readonly [number, number];
+}
+
+export interface TrackRunoff {
+  /** "grava" usa grava rastrillada clásica; "asfalto" usa escapatoria de asfalto pintado. */
+  mode: RunoffMode;
+  /** Color principal de la escapatoria (o de la grava si se quiere ajustar al circuito). */
+  color: number;
+  /** Color de acento para franjas o bandas de alta adherencia en asfalto pintado. */
+  accent?: number;
+  /** Dibujo del asfalto pintado: 0 = uniforme con borde, 1 = bandas paralelas, 2 = franjas diagonales. */
+  pattern?: 0 | 1 | 2;
+}
+
+export interface TrackTunnel {
+  /** Inicio y fin del túnel en metros a lo largo de la vuelta (s). */
+  s0: number;
+  s1: number;
+  /** Altura libre interior en metros (por defecto 6,4). */
+  height?: number;
+  /** Lado con pilares abiertos al exterior/mar (-1 izquierda, +1 derecha, 0 ambos cerrados). */
+  openSide?: -1 | 0 | 1;
+}
+
+export interface TrackPitTunnel {
+  /** Inicio del portal de entrada (m) tras el final de los garajes, donde el carril desciende bajo tierra. */
+  s0: number;
+  /** Fin del portal de salida (m), donde el carril vuelve a la cota de pista. */
+  s1: number;
+  /** Distancia s (m) en la que el carril de salida termina de reincorporarse a la pista. */
+  sMerge: number;
+  /** Profundidad subterránea del túnel bajo la cota de pista en metros (por defecto 3,8). */
+  depth?: number;
+}
+
+export interface TrackOverpass {
+  /** Distancia s del paso superior (puente) y del paso inferior en el cruce en «8». */
+  sOver: number;
+  sUnder: number;
+  /** Semilongitud del tablero del puente en metros (por defecto 52). */
+  halfSpan?: number;
+  /** Elevación visual del paso superior y rebaje del inferior (m) para garantizar gálibo real. */
+  liftOver?: number;
+  dipUnder?: number;
+}
+
+export interface TrackBank {
+  /** Inicio y fin de la curva peraltada en metros (s). */
+  s0: number;
+  s1: number;
+  /** Ángulo de peralte en radianes (+ sube el lado derecho en curva a izquierdas; - sube el izquierdo en curva a derechas). */
+  angle: number;
+  /** Longitud de transición suave a entrada y salida en metros. */
+  ramp?: number;
+}
+
+export interface TrackBridge {
+  /** Posición s en metros del pórtico o pasarela icónica sobre la pista. */
+  s: number;
+  /** Índice de marca (0..15) en el atlas de publicidad del circuito. */
+  brand?: number;
+}
+
+export interface TrackOverArch {
+  /** Inicio y fin de la bóveda/arco arquitectónico que cruza sobre la pista (p. ej. Hotel W en Yas Marina). */
+  s0: number;
+  s1: number;
+  /** Altura libre interior de la bóveda en metros (por defecto 12,5). */
+  height?: number;
+  /** Color principal de la estructura y color de las tiras luminosas nocturnas. */
+  color?: number;
+  glow?: number;
+}
+
+export interface TrackCastleWall {
+  /** Tramo [s0, s1] en metros bordeado por muralla histórica almenada (p. ej. casco viejo de Bakú). */
+  s0: number;
+  s1: number;
+  /** Lado principal de la muralla (-1 izquierda, +1 derecha, 0 ambos lados). */
+  side?: -1 | 0 | 1;
+}
+
+export interface TrackGrandstandSpec {
+  /** Inicio y fin de la grada en metros a lo largo de la vuelta (puede ser negativo para cruzar meta). */
+  s0: number;
+  s1: number;
+  /** Lado de la pista: -1 izquierda, +1 derecha (en sentido de marcha). */
+  side: -1 | 1;
+  /** Profundidad y altura en metros (por defecto 16 y 12, o 22 y 15 si es principal). */
+  depth?: number;
+  height?: number;
+  /** Índice de color de asientos (0..5). */
+  colorIdx?: number;
+  /** Marca esta tribuna como grada principal (estilo «principal» en permanentes). */
+  main?: boolean;
+}
+
+export interface TrackVisualGeoref {
+  /** Latitud del centro del circuito (grados decimales). */
+  lat: number;
+  /** Longitud del centro del circuito (grados decimales). */
+  lon: number;
+  /** Giro del fondo de referencia en grados. */
+  rot?: number;
+  /** Factor de escala aplicado al fondo de referencia. */
+  scale?: number;
+  /** Desplazamiento longitudinal/horizontal del fondo en metros. */
+  dx?: number;
+  /** Desplazamiento vertical del fondo en metros. */
+  dy?: number;
+}
+
+export interface TrackVisualProfile {
+  biome: BiomeId;
+  /** Colores de los bloques del piano (2 o 3 tonos en hex sRGB). */
+  kerbs: readonly [number, number] | readonly [number, number, number];
+  runoff: TrackRunoff;
+  /** Tono base del asfalto (hex sRGB): más oscuro en circuitos clásicos, más gris azulado en urbanos/modernos. */
+  asphaltColor?: number;
+  /** Selección/énfasis de marcas reales de F1 (16 índices 0..15 de F1_TRACK_ADS) para las vallas y arcos de este GP. */
+  adBrands?: readonly number[];
+  /** Pareja de colores opcional para barreras de neumáticos/Tecpro (por defecto rojo y blanco). */
+  barrier?: readonly [number, number];
+  /** Estilo arquitectónico en circuitos urbanos. */
+  urban?: UrbanStyle;
+  /** Estilo de las gradas hechas con Blender (PLAN-BLENDER.md): por defecto «temporal» en los urbanos y «clasica» en el resto. */
+  gradas?: GradasStyle;
+  /** Estilo del edificio de boxes de Blender (PLAN-BLENDER.md, bloque 2): por defecto «moderna» donde las gradas lo son y «clasica» en el resto. */
+  boxes?: BoxesStyle;
+  /** Torres de focos alrededor del trazado (carreras nocturnas o al atardecer). */
+  floodlights?: boolean;
+  /** Yates amarrados en puerto deportivo junto al trazado (Mónaco, Singapur, Yas Marina). */
+  yachts?: boolean;
+  /** Túnel cubierto sobre el trazado (p. ej. Mónaco). */
+  tunnel?: TrackTunnel;
+  /** Túnel subterráneo de salida de boxes bajo la curva 1 (p. ej. Yas Marina). */
+  pitTunnel?: TrackPitTunnel;
+  /** Puente de cruce en «8» sobre la propia pista (p. ej. Suzuka). */
+  overpass?: TrackOverpass;
+  /** Bóveda/arco arquitectónico sobre el trazado (p. ej. Hotel W en Yas Marina). */
+  overArch?: TrackOverArch;
+  /** Muralla histórica almenada pegada a la calzada (p. ej. curva del castillo en Bakú). */
+  castleWall?: TrackCastleWall;
+  /** Pórticos/pasarelas icónicas en puntos concretos del trazado (además de los automáticos en rectas). */
+  bridges?: readonly TrackBridge[];
+  /** Tramos [s0, s1] donde forzar barreras Tecpro bicolores en circuitos urbanos (p. ej. Piscina, Tabac y Rascasse en Mónaco). */
+  tecproZones?: readonly (readonly [number, number])[];
+  /** Tramos [s0, s1] con corredor denso de arbolado junto a la valla (p. ej. Kemmel, Les Combes y Blanchimont en Spa). */
+  forestCorridors?: readonly (readonly [number, number])[];
+  /** Curvas con peralte transversal visible (p. ej. Zandvoort y Madrid). */
+  bankings?: readonly TrackBank[];
+  /** Tramos [s0, s1] en metros con trampa de grava real (o TrackGravelZone con lado y startOffset). */
+  gravelZones?: readonly (readonly [number, number] | TrackGravelZone)[];
+  /** Tramos [s0, s1] con tira estrecha de grava FIA (~2,8 m) pegada al piano exterior delante del asfalto pintado. */
+  gravelStrips?: readonly (readonly [number, number] | TrackGravelStrip)[];
+  /** Zonas explícitas de asfalto pintado localizado (por lado y tramo). */
+  paintZones?: readonly TrackPaintZone[];
+  /** Zonas explícitas de escapatoria [s0, s1, lado (-1 izq, 0 ambos, +1 der), ancho m] para chicanas o urbanos. */
+  runoffZones?: readonly (readonly [number, number, -1 | 0 | 1, number])[];
+  /** Anchura base del piano en metros (por defecto ~1,35 en permanentes, ~0,90 en urbanos). */
+  kerbWidth?: number;
+  /** Activa astroturf verde sintético tras los pianos exteriores en circuitos permanentes. */
+  kerbAstroturf?: boolean;
+  /** Definición explícita de pianos por tramo, lado, estilo y astroturf. */
+  kerbZones?: readonly TrackKerbZone[];
+  /** Salchichas 3D disuasorias y bolardos flexibles FIA en vértices o chicanes. */
+  sausageKerbs?: readonly TrackSausageKerb[];
+  /** Margen base del arcén en medias anchuras de pista (anula el cálculo automático si se especifica). */
+  shoulderBase?: number;
+  /** Ajustes locales de distancia al muro por tramo y lado (en metros). */
+  wallMargins?: readonly TrackWallMargin[];
+  /** Tipo explícito de barrera 3D por tramo y lado (hormigón, guardarraíl, Tecpro o neumáticos). */
+  barrierZones?: readonly TrackBarrierZone[];
+  /** Metros extra de carril visual de entrada al pit-lane antes de boxes.entrada (solo 3D, sin tocar la simulación). */
+  pitEntryLead?: number;
+  /** Metros extra de carril visual de salida de boxes tras boxes.salida (solo 3D, sin tocar la simulación). */
+  pitExitExtend?: number;
+  /** Activa la polilínea real de boxes (OSM) incluso en circuitos urbanos si está limpia. */
+  useOsmPit?: boolean;
+  /** Gradas declarativas reales en metros (complementan a OSM o sustituyen a las genéricas). */
+  grandstands?: readonly TrackGrandstandSpec[];
+  /** Ignora las gradas de OSM cuando el fichero contenga ruido externo. */
+  ignoreOsmGradas?: boolean;
+  /** Tramo [sStart, sEnd] en metros (puede cruzar meta) donde se ubica el edificio de boxes en la recta principal. */
+  pitBoxRange?: readonly [number, number];
+  /** Longitud en metros de las rampas de apertura y cierre de la calle de boxes (por defecto 72 y 80 m). */
+  pitRampIn?: number;
+  pitRampOut?: number;
+  /** Georreferencia y alineación del fondo 2D para el editor de circuitos. */
+  georef?: TrackVisualGeoref;
+}
+
+export interface ResultadoValidacionVisual {
+  ok: boolean;
+  errores: string[];
+}
+
+const BIOMAS = new Set<string>(["alpino", "bosque", "tropical", "seco", "mediterraneo", "dunas", "desierto"]);
+const RUNOFF_MODES = new Set<string>(["grava", "asfalto"]);
+const URBAN_STYLES = new Set<string>(["mediterraneo", "bahia", "neones", "piedra"]);
+const KERB_STYLES = new Set<string>(["flat", "sawtooth", "high", "none"]);
+const BARRIER_TYPES = new Set<string>(["concrete", "armco", "tecpro", "tyres"]);
+const GRADAS_STYLES = new Set<string>(["moderna", "clasica", "temporal"]);
+const BOXES_STYLES = new Set<string>(["moderna", "clasica"]);
+
+const CLAVES_PERFIL = new Set<string>([
+  "biome", "kerbs", "runoff", "asphaltColor", "adBrands", "barrier",
+  "urban", "gradas", "boxes", "floodlights", "yachts", "tunnel",
+  "pitTunnel", "overpass", "overArch", "castleWall", "bridges",
+  "tecproZones", "forestCorridors", "bankings", "gravelZones",
+  "gravelStrips", "paintZones", "runoffZones", "kerbWidth",
+  "kerbAstroturf", "kerbZones", "sausageKerbs", "shoulderBase",
+  "wallMargins", "barrierZones", "pitEntryLead", "pitExitExtend",
+  "useOsmPit", "grandstands", "ignoreOsmGradas", "pitBoxRange",
+  "pitRampIn", "pitRampOut", "georef",
+]);
+
+const esObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const esNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+const esColor = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 0xffffff;
+const esSide3 = (v: unknown): boolean => v === -1 || v === 0 || v === 1;
+const esSide2 = (v: unknown): boolean => v === -1 || v === 1;
+const esPattern = (v: unknown): boolean => v === 0 || v === 1 || v === 2;
+
+function compruebaClaves(obj: Record<string, unknown>, permitidas: Set<string>, ruta: string, errores: string[]): void {
+  for (const k of Object.keys(obj)) {
+    if (!permitidas.has(k)) errores.push(`${ruta}: clave desconocida «${k}».`);
+  }
+}
+
+function validaParColores(v: unknown, ruta: string, errores: string[]): void {
+  if (!Array.isArray(v) || v.length !== 2 || !esColor(v[0]) || !esColor(v[1])) {
+    errores.push(`${ruta} debe ser una tupla de 2 colores hex válidos (0..0xffffff).`);
+  }
+}
+
+function validaPaletaPiano(v: unknown, ruta: string, errores: string[]): void {
+  if (!Array.isArray(v) || (v.length !== 2 && v.length !== 3) || !v.every(esColor)) {
+    errores.push(`${ruta} debe tener 2 o 3 colores hex válidos (0..0xffffff).`);
+  }
+}
+
+function validaRango2(v: unknown, ruta: string, errores: string[]): void {
+  if (!Array.isArray(v) || v.length !== 2 || !esNum(v[0]) || !esNum(v[1])) {
+    errores.push(`${ruta} debe ser una tupla numérica [s0, s1].`);
+  }
+}
+
+/** Valida un objeto JSON candidato a `TrackVisualProfile`. */
+export function validarTrackVisualProfile(raw: unknown, id?: string): ResultadoValidacionVisual {
+  const errores: string[] = [];
+  const pref = id ? `[${id}] ` : "";
+
+  if (!esObj(raw)) {
+    return { ok: false, errores: [`${pref}El perfil visual debe ser un objeto JSON.`] };
+  }
+
+  compruebaClaves(raw, CLAVES_PERFIL, `${pref}perfil`, errores);
+
+  if (typeof raw.biome !== "string" || !BIOMAS.has(raw.biome)) {
+    errores.push(`${pref}biome inválido (${String(raw.biome)}).`);
+  }
+
+  validaPaletaPiano(raw.kerbs, `${pref}kerbs`, errores);
+
+  if (!esObj(raw.runoff)) {
+    errores.push(`${pref}runoff debe ser un objeto.`);
+  } else {
+    compruebaClaves(raw.runoff, new Set(["mode", "color", "accent", "pattern"]), `${pref}runoff`, errores);
+    if (typeof raw.runoff.mode !== "string" || !RUNOFF_MODES.has(raw.runoff.mode)) {
+      errores.push(`${pref}runoff.mode debe ser "grava" o "asfalto".`);
+    }
+    if (!esColor(raw.runoff.color)) {
+      errores.push(`${pref}runoff.color debe ser un color hex válido.`);
+    }
+    if (raw.runoff.accent !== undefined && !esColor(raw.runoff.accent)) {
+      errores.push(`${pref}runoff.accent debe ser un color hex válido.`);
+    }
+    if (raw.runoff.pattern !== undefined && !esPattern(raw.runoff.pattern)) {
+      errores.push(`${pref}runoff.pattern debe ser 0, 1 o 2.`);
+    }
+  }
+
+  if (raw.asphaltColor !== undefined && !esColor(raw.asphaltColor)) {
+    errores.push(`${pref}asphaltColor debe ser un color hex válido.`);
+  }
+  if (raw.adBrands !== undefined) {
+    if (!Array.isArray(raw.adBrands) || !raw.adBrands.every((x) => Number.isInteger(x) && x >= 0 && x <= 15)) {
+      errores.push(`${pref}adBrands debe ser una lista de enteros entre 0 y 15.`);
+    }
+  }
+  if (raw.barrier !== undefined) {
+    validaParColores(raw.barrier, `${pref}barrier`, errores);
+  }
+  if (raw.urban !== undefined && (typeof raw.urban !== "string" || !URBAN_STYLES.has(raw.urban))) {
+    errores.push(`${pref}urban inválido.`);
+  }
+  if (raw.gradas !== undefined && (typeof raw.gradas !== "string" || !GRADAS_STYLES.has(raw.gradas))) {
+    errores.push(`${pref}gradas debe ser "moderna", "clasica" o "temporal".`);
+  }
+  if (raw.boxes !== undefined && (typeof raw.boxes !== "string" || !BOXES_STYLES.has(raw.boxes))) {
+    errores.push(`${pref}boxes debe ser "moderna" o "clasica".`);
+  }
+  if (raw.floodlights !== undefined && typeof raw.floodlights !== "boolean") {
+    errores.push(`${pref}floodlights debe ser boolean.`);
+  }
+  if (raw.yachts !== undefined && typeof raw.yachts !== "boolean") {
+    errores.push(`${pref}yachts debe ser boolean.`);
+  }
+
+  if (raw.tunnel !== undefined) {
+    if (!esObj(raw.tunnel)) errores.push(`${pref}tunnel debe ser un objeto.`);
+    else {
+      compruebaClaves(raw.tunnel, new Set(["s0", "s1", "height", "openSide"]), `${pref}tunnel`, errores);
+      if (!esNum(raw.tunnel.s0) || !esNum(raw.tunnel.s1)) errores.push(`${pref}tunnel requiere s0 y s1 numéricos.`);
+      if (raw.tunnel.height !== undefined && (!esNum(raw.tunnel.height) || raw.tunnel.height <= 0)) errores.push(`${pref}tunnel.height debe ser > 0.`);
+      if (raw.tunnel.openSide !== undefined && !esSide3(raw.tunnel.openSide)) errores.push(`${pref}tunnel.openSide debe ser -1, 0 o 1.`);
+    }
+  }
+
+  if (raw.pitTunnel !== undefined) {
+    if (!esObj(raw.pitTunnel)) errores.push(`${pref}pitTunnel debe ser un objeto.`);
+    else {
+      compruebaClaves(raw.pitTunnel, new Set(["s0", "s1", "sMerge", "depth"]), `${pref}pitTunnel`, errores);
+      if (!esNum(raw.pitTunnel.s0) || !esNum(raw.pitTunnel.s1) || !esNum(raw.pitTunnel.sMerge)) {
+        errores.push(`${pref}pitTunnel requiere s0, s1 y sMerge numéricos.`);
+      }
+      if (raw.pitTunnel.depth !== undefined && (!esNum(raw.pitTunnel.depth) || raw.pitTunnel.depth <= 0)) {
+        errores.push(`${pref}pitTunnel.depth debe ser > 0.`);
+      }
+    }
+  }
+
+  if (raw.overpass !== undefined) {
+    if (!esObj(raw.overpass)) errores.push(`${pref}overpass debe ser un objeto.`);
+    else {
+      compruebaClaves(raw.overpass, new Set(["sOver", "sUnder", "halfSpan", "liftOver", "dipUnder"]), `${pref}overpass`, errores);
+      if (!esNum(raw.overpass.sOver) || !esNum(raw.overpass.sUnder)) errores.push(`${pref}overpass requiere sOver y sUnder numéricos.`);
+      for (const k of ["halfSpan", "liftOver", "dipUnder"] as const) {
+        if (raw.overpass[k] !== undefined && !esNum(raw.overpass[k])) errores.push(`${pref}overpass.${k} debe ser numérico.`);
+      }
+    }
+  }
+
+  if (raw.overArch !== undefined) {
+    if (!esObj(raw.overArch)) errores.push(`${pref}overArch debe ser un objeto.`);
+    else {
+      compruebaClaves(raw.overArch, new Set(["s0", "s1", "height", "color", "glow"]), `${pref}overArch`, errores);
+      if (!esNum(raw.overArch.s0) || !esNum(raw.overArch.s1)) errores.push(`${pref}overArch requiere s0 y s1 numéricos.`);
+      if (raw.overArch.height !== undefined && (!esNum(raw.overArch.height) || raw.overArch.height <= 0)) errores.push(`${pref}overArch.height debe ser > 0.`);
+      if (raw.overArch.color !== undefined && !esColor(raw.overArch.color)) errores.push(`${pref}overArch.color inválido.`);
+      if (raw.overArch.glow !== undefined && !esColor(raw.overArch.glow)) errores.push(`${pref}overArch.glow inválido.`);
+    }
+  }
+
+  if (raw.castleWall !== undefined) {
+    if (!esObj(raw.castleWall)) errores.push(`${pref}castleWall debe ser un objeto.`);
+    else {
+      compruebaClaves(raw.castleWall, new Set(["s0", "s1", "side"]), `${pref}castleWall`, errores);
+      if (!esNum(raw.castleWall.s0) || !esNum(raw.castleWall.s1)) errores.push(`${pref}castleWall requiere s0 y s1 numéricos.`);
+      if (raw.castleWall.side !== undefined && !esSide3(raw.castleWall.side)) errores.push(`${pref}castleWall.side debe ser -1, 0 o 1.`);
+    }
+  }
+
+  if (raw.bridges !== undefined) {
+    if (!Array.isArray(raw.bridges)) errores.push(`${pref}bridges debe ser un array.`);
+    else {
+      raw.bridges.forEach((b, i) => {
+        if (!esObj(b)) { errores.push(`${pref}bridges[${i}] debe ser un objeto.`); return; }
+        compruebaClaves(b, new Set(["s", "brand"]), `${pref}bridges[${i}]`, errores);
+        if (!esNum(b.s)) errores.push(`${pref}bridges[${i}].s debe ser numérico.`);
+        if (b.brand !== undefined && (!Number.isInteger(b.brand) || (b.brand as number) < 0 || (b.brand as number) > 15)) {
+          errores.push(`${pref}bridges[${i}].brand debe ser entero 0..15.`);
+        }
+      });
+    }
+  }
+
+  if (raw.tecproZones !== undefined) {
+    if (!Array.isArray(raw.tecproZones)) errores.push(`${pref}tecproZones debe ser un array.`);
+    else raw.tecproZones.forEach((z, i) => validaRango2(z, `${pref}tecproZones[${i}]`, errores));
+  }
+
+  if (raw.forestCorridors !== undefined) {
+    if (!Array.isArray(raw.forestCorridors)) errores.push(`${pref}forestCorridors debe ser un array.`);
+    else raw.forestCorridors.forEach((z, i) => validaRango2(z, `${pref}forestCorridors[${i}]`, errores));
+  }
+
+  if (raw.bankings !== undefined) {
+    if (!Array.isArray(raw.bankings)) errores.push(`${pref}bankings debe ser un array.`);
+    else {
+      raw.bankings.forEach((b, i) => {
+        if (!esObj(b)) { errores.push(`${pref}bankings[${i}] debe ser un objeto.`); return; }
+        compruebaClaves(b, new Set(["s0", "s1", "angle", "ramp"]), `${pref}bankings[${i}]`, errores);
+        if (!esNum(b.s0) || !esNum(b.s1) || !esNum(b.angle)) errores.push(`${pref}bankings[${i}] requiere s0, s1 y angle numéricos.`);
+        if (b.ramp !== undefined && (!esNum(b.ramp) || b.ramp < 0)) errores.push(`${pref}bankings[${i}].ramp debe ser >= 0.`);
+      });
+    }
+  }
+
+  if (raw.gravelZones !== undefined) {
+    if (!Array.isArray(raw.gravelZones)) errores.push(`${pref}gravelZones debe ser un array.`);
+    else {
+      raw.gravelZones.forEach((z, i) => {
+        if (Array.isArray(z)) {
+          validaRango2(z, `${pref}gravelZones[${i}]`, errores);
+        } else if (esObj(z)) {
+          compruebaClaves(z, new Set(["s0", "s1", "side", "startOffset", "color"]), `${pref}gravelZones[${i}]`, errores);
+          if (!esNum(z.s0) || !esNum(z.s1)) errores.push(`${pref}gravelZones[${i}] requiere s0 y s1 numéricos.`);
+          if (z.side !== undefined && !esSide3(z.side)) errores.push(`${pref}gravelZones[${i}].side debe ser -1, 0 o 1.`);
+          if (z.startOffset !== undefined && (!esNum(z.startOffset) || z.startOffset < 0)) errores.push(`${pref}gravelZones[${i}].startOffset debe ser >= 0.`);
+          if (z.color !== undefined && !esColor(z.color)) errores.push(`${pref}gravelZones[${i}].color inválido.`);
+        } else {
+          errores.push(`${pref}gravelZones[${i}] debe ser tupla [s0, s1] u objeto.`);
+        }
+      });
+    }
+  }
+
+  if (raw.gravelStrips !== undefined) {
+    if (!Array.isArray(raw.gravelStrips)) errores.push(`${pref}gravelStrips debe ser un array.`);
+    else {
+      raw.gravelStrips.forEach((z, i) => {
+        if (Array.isArray(z)) {
+          validaRango2(z, `${pref}gravelStrips[${i}]`, errores);
+        } else if (esObj(z)) {
+          compruebaClaves(z, new Set(["s0", "s1", "side", "width"]), `${pref}gravelStrips[${i}]`, errores);
+          if (!esNum(z.s0) || !esNum(z.s1)) errores.push(`${pref}gravelStrips[${i}] requiere s0 y s1 numéricos.`);
+          if (z.side !== undefined && !esSide3(z.side)) errores.push(`${pref}gravelStrips[${i}].side debe ser -1, 0 o 1.`);
+          if (z.width !== undefined && (!esNum(z.width) || z.width <= 0)) errores.push(`${pref}gravelStrips[${i}].width debe ser > 0.`);
+        } else {
+          errores.push(`${pref}gravelStrips[${i}] debe ser tupla [s0, s1] u objeto.`);
+        }
+      });
+    }
+  }
+
+  if (raw.paintZones !== undefined) {
+    if (!Array.isArray(raw.paintZones)) errores.push(`${pref}paintZones debe ser un array.`);
+    else {
+      raw.paintZones.forEach((z, i) => {
+        if (!esObj(z)) { errores.push(`${pref}paintZones[${i}] debe ser un objeto.`); return; }
+        compruebaClaves(z, new Set(["s0", "s1", "side", "color", "accent", "pattern"]), `${pref}paintZones[${i}]`, errores);
+        if (!esNum(z.s0) || !esNum(z.s1)) errores.push(`${pref}paintZones[${i}] requiere s0 y s1 numéricos.`);
+        if (!esSide3(z.side)) errores.push(`${pref}paintZones[${i}].side debe ser -1, 0 o 1.`);
+        if (!esColor(z.color)) errores.push(`${pref}paintZones[${i}].color inválido.`);
+        if (z.accent !== undefined && !esColor(z.accent)) errores.push(`${pref}paintZones[${i}].accent inválido.`);
+        if (z.pattern !== undefined && !esPattern(z.pattern)) errores.push(`${pref}paintZones[${i}].pattern debe ser 0, 1 o 2.`);
+      });
+    }
+  }
+
+  if (raw.runoffZones !== undefined) {
+    if (!Array.isArray(raw.runoffZones)) errores.push(`${pref}runoffZones debe ser un array.`);
+    else {
+      raw.runoffZones.forEach((z, i) => {
+        if (!Array.isArray(z) || z.length !== 4 || !esNum(z[0]) || !esNum(z[1]) || !esSide3(z[2]) || !esNum(z[3]) || z[3] < 0) {
+          errores.push(`${pref}runoffZones[${i}] debe ser [s0, s1, side, width >= 0].`);
+        }
+      });
+    }
+  }
+
+  if (raw.kerbWidth !== undefined && (!esNum(raw.kerbWidth) || raw.kerbWidth <= 0)) {
+    errores.push(`${pref}kerbWidth debe ser > 0.`);
+  }
+  if (raw.kerbAstroturf !== undefined && typeof raw.kerbAstroturf !== "boolean") {
+    errores.push(`${pref}kerbAstroturf debe ser boolean.`);
+  }
+
+  if (raw.kerbZones !== undefined) {
+    if (!Array.isArray(raw.kerbZones)) errores.push(`${pref}kerbZones debe ser un array.`);
+    else {
+      raw.kerbZones.forEach((z, i) => {
+        if (!esObj(z)) { errores.push(`${pref}kerbZones[${i}] debe ser un objeto.`); return; }
+        compruebaClaves(z, new Set(["s0", "s1", "side", "style", "width", "colors", "astroturf", "blockLen"]), `${pref}kerbZones[${i}]`, errores);
+        if (!esNum(z.s0) || !esNum(z.s1)) errores.push(`${pref}kerbZones[${i}] requiere s0 y s1 numéricos.`);
+        if (!esSide3(z.side)) errores.push(`${pref}kerbZones[${i}].side debe ser -1, 0 o 1.`);
+        if (z.style !== undefined && (typeof z.style !== "string" || !KERB_STYLES.has(z.style))) {
+          errores.push(`${pref}kerbZones[${i}].style inválido.`);
+        }
+        if (z.width !== undefined && (!esNum(z.width) || z.width <= 0)) errores.push(`${pref}kerbZones[${i}].width debe ser > 0.`);
+        if (z.colors !== undefined) validaPaletaPiano(z.colors, `${pref}kerbZones[${i}].colors`, errores);
+        if (z.astroturf !== undefined && typeof z.astroturf !== "boolean" && (!esNum(z.astroturf) || z.astroturf < 0)) {
+          errores.push(`${pref}kerbZones[${i}].astroturf debe ser boolean o número >= 0.`);
+        }
+        if (z.blockLen !== undefined && (!esNum(z.blockLen) || z.blockLen <= 0)) errores.push(`${pref}kerbZones[${i}].blockLen debe ser > 0.`);
+      });
+    }
+  }
+
+  if (raw.sausageKerbs !== undefined) {
+    if (!Array.isArray(raw.sausageKerbs)) errores.push(`${pref}sausageKerbs debe ser un array.`);
+    else {
+      raw.sausageKerbs.forEach((z, i) => {
+        if (!esObj(z)) { errores.push(`${pref}sausageKerbs[${i}] debe ser un objeto.`); return; }
+        compruebaClaves(z, new Set(["s", "side", "offset", "length", "width", "height", "color", "bollard"]), `${pref}sausageKerbs[${i}]`, errores);
+        if (!esNum(z.s)) errores.push(`${pref}sausageKerbs[${i}].s debe ser numérico.`);
+        if (!esSide2(z.side)) errores.push(`${pref}sausageKerbs[${i}].side debe ser -1 o 1.`);
+        if (z.offset !== undefined && !esNum(z.offset)) errores.push(`${pref}sausageKerbs[${i}].offset debe ser numérico.`);
+        if (z.length !== undefined && (!esNum(z.length) || z.length <= 0)) errores.push(`${pref}sausageKerbs[${i}].length debe ser > 0.`);
+        if (z.width !== undefined && (!esNum(z.width) || z.width <= 0)) errores.push(`${pref}sausageKerbs[${i}].width debe ser > 0.`);
+        if (z.height !== undefined && (!esNum(z.height) || z.height <= 0)) errores.push(`${pref}sausageKerbs[${i}].height debe ser > 0.`);
+        if (z.color !== undefined && !esColor(z.color)) errores.push(`${pref}sausageKerbs[${i}].color inválido.`);
+        if (z.bollard !== undefined && typeof z.bollard !== "boolean") errores.push(`${pref}sausageKerbs[${i}].bollard debe ser boolean.`);
+      });
+    }
+  }
+
+  if (raw.shoulderBase !== undefined && (!esNum(raw.shoulderBase) || raw.shoulderBase <= 0)) {
+    errores.push(`${pref}shoulderBase debe ser > 0.`);
+  }
+
+  if (raw.wallMargins !== undefined) {
+    if (!Array.isArray(raw.wallMargins)) errores.push(`${pref}wallMargins debe ser un array.`);
+    else {
+      raw.wallMargins.forEach((z, i) => {
+        if (!esObj(z)) { errores.push(`${pref}wallMargins[${i}] debe ser un objeto.`); return; }
+        compruebaClaves(z, new Set(["s0", "s1", "side", "margin"]), `${pref}wallMargins[${i}]`, errores);
+        if (!esNum(z.s0) || !esNum(z.s1) || !esNum(z.margin)) errores.push(`${pref}wallMargins[${i}] requiere s0, s1 y margin numéricos.`);
+        if (!esSide3(z.side)) errores.push(`${pref}wallMargins[${i}].side debe ser -1, 0 o 1.`);
+      });
+    }
+  }
+
+  if (raw.barrierZones !== undefined) {
+    if (!Array.isArray(raw.barrierZones)) errores.push(`${pref}barrierZones debe ser un array.`);
+    else {
+      raw.barrierZones.forEach((z, i) => {
+        if (!esObj(z)) { errores.push(`${pref}barrierZones[${i}] debe ser un objeto.`); return; }
+        compruebaClaves(z, new Set(["s0", "s1", "side", "type", "colors"]), `${pref}barrierZones[${i}]`, errores);
+        if (!esNum(z.s0) || !esNum(z.s1)) errores.push(`${pref}barrierZones[${i}] requiere s0 y s1 numéricos.`);
+        if (!esSide3(z.side)) errores.push(`${pref}barrierZones[${i}].side debe ser -1, 0 o 1.`);
+        if (typeof z.type !== "string" || !BARRIER_TYPES.has(z.type)) errores.push(`${pref}barrierZones[${i}].type inválido.`);
+        if (z.colors !== undefined) validaParColores(z.colors, `${pref}barrierZones[${i}].colors`, errores);
+      });
+    }
+  }
+
+  if (raw.pitEntryLead !== undefined && (!esNum(raw.pitEntryLead) || raw.pitEntryLead < 0)) {
+    errores.push(`${pref}pitEntryLead debe ser >= 0.`);
+  }
+  if (raw.pitExitExtend !== undefined && (!esNum(raw.pitExitExtend) || raw.pitExitExtend < 0)) {
+    errores.push(`${pref}pitExitExtend debe ser >= 0.`);
+  }
+  if (raw.useOsmPit !== undefined && typeof raw.useOsmPit !== "boolean") {
+    errores.push(`${pref}useOsmPit debe ser boolean.`);
+  }
+
+  if (raw.grandstands !== undefined) {
+    if (!Array.isArray(raw.grandstands)) errores.push(`${pref}grandstands debe ser un array.`);
+    else {
+      raw.grandstands.forEach((z, i) => {
+        if (!esObj(z)) { errores.push(`${pref}grandstands[${i}] debe ser un objeto.`); return; }
+        compruebaClaves(z, new Set(["s0", "s1", "side", "depth", "height", "colorIdx", "main"]), `${pref}grandstands[${i}]`, errores);
+        if (!esNum(z.s0) || !esNum(z.s1)) errores.push(`${pref}grandstands[${i}] requiere s0 y s1 numéricos.`);
+        if (!esSide2(z.side)) errores.push(`${pref}grandstands[${i}].side debe ser -1 o 1.`);
+        if (z.depth !== undefined && (!esNum(z.depth) || z.depth <= 0)) errores.push(`${pref}grandstands[${i}].depth debe ser > 0.`);
+        if (z.height !== undefined && (!esNum(z.height) || z.height <= 0)) errores.push(`${pref}grandstands[${i}].height debe ser > 0.`);
+        if (z.colorIdx !== undefined && (!Number.isInteger(z.colorIdx) || (z.colorIdx as number) < 0 || (z.colorIdx as number) > 5)) {
+          errores.push(`${pref}grandstands[${i}].colorIdx debe ser entero 0..5.`);
+        }
+        if (z.main !== undefined && typeof z.main !== "boolean") errores.push(`${pref}grandstands[${i}].main debe ser boolean.`);
+      });
+    }
+  }
+
+  if (raw.ignoreOsmGradas !== undefined && typeof raw.ignoreOsmGradas !== "boolean") {
+    errores.push(`${pref}ignoreOsmGradas debe ser boolean.`);
+  }
+  if (raw.pitBoxRange !== undefined) {
+    validaRango2(raw.pitBoxRange, `${pref}pitBoxRange`, errores);
+  }
+  if (raw.pitRampIn !== undefined && (!esNum(raw.pitRampIn) || raw.pitRampIn <= 0)) {
+    errores.push(`${pref}pitRampIn debe ser > 0.`);
+  }
+  if (raw.pitRampOut !== undefined && (!esNum(raw.pitRampOut) || raw.pitRampOut <= 0)) {
+    errores.push(`${pref}pitRampOut debe ser > 0.`);
+  }
+
+  if (raw.georef !== undefined) {
+    if (!esObj(raw.georef)) errores.push(`${pref}georef debe ser un objeto.`);
+    else {
+      compruebaClaves(raw.georef, new Set(["lat", "lon", "rot", "scale", "dx", "dy"]), `${pref}georef`, errores);
+      if (!esNum(raw.georef.lat) || raw.georef.lat < -90 || raw.georef.lat > 90) errores.push(`${pref}georef.lat inválida.`);
+      if (!esNum(raw.georef.lon) || raw.georef.lon < -180 || raw.georef.lon > 180) errores.push(`${pref}georef.lon inválida.`);
+      if (raw.georef.rot !== undefined && !esNum(raw.georef.rot)) errores.push(`${pref}georef.rot debe ser numérico.`);
+      if (raw.georef.scale !== undefined && (!esNum(raw.georef.scale) || raw.georef.scale <= 0)) errores.push(`${pref}georef.scale debe ser > 0.`);
+      if (raw.georef.dx !== undefined && !esNum(raw.georef.dx)) errores.push(`${pref}georef.dx debe ser numérico.`);
+      if (raw.georef.dy !== undefined && !esNum(raw.georef.dy)) errores.push(`${pref}georef.dy debe ser numérico.`);
+    }
+  }
+
+  return { ok: errores.length === 0, errores };
+}
+
+/** Valida y devuelve el perfil tipado o lanza un error descriptivo. */
+export function assertTrackVisualProfile(raw: unknown, id: string): TrackVisualProfile {
+  const res = validarTrackVisualProfile(raw, id);
+  if (!res.ok) {
+    throw new Error(`Perfil visual inválido (${id}):\n- ${res.errores.join("\n- ")}`);
+  }
+  return raw as TrackVisualProfile;
+}
