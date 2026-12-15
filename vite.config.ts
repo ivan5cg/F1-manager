@@ -1,7 +1,8 @@
 import { defineConfig, type Plugin } from "vite";
-import { writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { generaManifiestoPesados } from "./scripts/pesados";
+import { validarTrackVisualProfile } from "./src/ui/trackVisualsSchema";
 
 // pesados.json: hash, peso y circuito de cada fichero de public/assets, para la caché pesada del service worker
 function manifiestoPesados(): Plugin {
@@ -17,11 +18,90 @@ function manifiestoPesados(): Plugin {
   };
 }
 
+// Endpoint solo en el servidor de desarrollo para leer/guardar data/visuales/<id>.json validado.
+// Nunca se incluye en `vite build` ni en la PWA publicada.
+function editorVisualesDev(): Plugin {
+  let rootDir = process.cwd();
+  return {
+    name: "editor-visuales-dev",
+    apply: "serve",
+    configResolved(c) { rootDir = c.root; },
+    configureServer(server) {
+      server.middlewares.use("/__editor/visuales", (req, res, next) => {
+        const urlPath = (req.url || "").split("?")[0].replace(/^\/+/, "");
+        if (!/^[a-z0-9_-]+$/i.test(urlPath)) {
+          if (!urlPath) return next();
+          res.statusCode = 400;
+          res.setHeader("Content-Type", "application/json; charset=utf-8");
+          res.end(JSON.stringify({ ok: false, errores: ["Identificador de circuito inválido."] }));
+          return;
+        }
+        const id = urlPath;
+        const circuitoPath = join(rootDir, "data", "circuitos", `${id}.json`);
+        const visualPath = join(rootDir, "data", "visuales", `${id}.json`);
+        if (!existsSync(circuitoPath)) {
+          res.statusCode = 404;
+          res.setHeader("Content-Type", "application/json; charset=utf-8");
+          res.end(JSON.stringify({ ok: false, errores: [`Circuito desconocido: ${id}`] }));
+          return;
+        }
+        if (req.method === "GET") {
+          if (!existsSync(visualPath)) {
+            res.statusCode = 404;
+            res.setHeader("Content-Type", "application/json; charset=utf-8");
+            res.end(JSON.stringify({ ok: false, errores: [`No existe data/visuales/${id}.json`] }));
+            return;
+          }
+          res.statusCode = 200;
+          res.setHeader("Content-Type", "application/json; charset=utf-8");
+          res.end(readFileSync(visualPath, "utf8"));
+          return;
+        }
+        if (req.method === "POST") {
+          const chunks: Buffer[] = [];
+          let total = 0;
+          req.on("data", (c: Buffer) => {
+            total += c.length;
+            if (total <= 2 * 1024 * 1024) chunks.push(c);
+          });
+          req.on("end", () => {
+            res.setHeader("Content-Type", "application/json; charset=utf-8");
+            if (total > 2 * 1024 * 1024) {
+              res.statusCode = 413;
+              res.end(JSON.stringify({ ok: false, errores: ["Cuerpo demasiado grande."] }));
+              return;
+            }
+            let parsed: unknown;
+            try {
+              parsed = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+            } catch {
+              res.statusCode = 400;
+              res.end(JSON.stringify({ ok: false, errores: ["JSON mal formado."] }));
+              return;
+            }
+            const val = validarTrackVisualProfile(parsed, id);
+            if (!val.ok) {
+              res.statusCode = 400;
+              res.end(JSON.stringify({ ok: false, errores: val.errores }));
+              return;
+            }
+            writeFileSync(visualPath, JSON.stringify(parsed, null, 2) + "\n", "utf8");
+            res.statusCode = 200;
+            res.end(JSON.stringify({ ok: true, ruta: `data/visuales/${id}.json` }));
+          });
+          return;
+        }
+        next();
+      });
+    },
+  };
+}
+
 // __BUILD__: versión de cada compilación (la usa el service worker para estrenar la caché del shell y borrar las viejas)
 // banco.html: la prueba de rendimiento del 3D en el móvil (no la enlaza el juego)
 export default defineConfig({
   base: "./",
   define: { __BUILD__: JSON.stringify(Date.now().toString(36)) },
   build: { rollupOptions: { input: { main: "index.html", banco: "banco.html" } } },
-  plugins: [manifiestoPesados()],
+  plugins: [manifiestoPesados(), editorVisualesDev()],
 });

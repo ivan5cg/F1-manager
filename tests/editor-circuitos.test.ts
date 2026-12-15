@@ -1,0 +1,103 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { buildTrack } from "../src/sim/track";
+import { getTrackVisual } from "../src/ui/trackVisuals";
+import { detectarCurvas } from "../src/ui/editor/datosCircuitosEditor";
+import {
+  aplicarCambioEnLote,
+  borrarElementos,
+  calcularAlineacionSimilitud,
+  clonarPerfil,
+  duplicarElementos,
+  PilaHistorial,
+  resumenCambios,
+} from "../src/ui/editor/estado";
+import { analizarAvisos } from "../src/ui/editor/validacionViva";
+
+const monzaDef = JSON.parse(readFileSync("data/circuitos/monza.json", "utf8"));
+const monzaTrack = buildTrack(monzaDef);
+
+test("detectarCurvas identifica curvas reales en Monza", () => {
+  const curvas = detectarCurvas(monzaTrack, "monza");
+  assert.ok(curvas.length >= 7, `Se esperaban >= 7 curvas en Monza, hay ${curvas.length}`);
+  const nombres = curvas.map((c) => c.nombre).join(" | ");
+  assert.ok(nombres.includes("Rettifilo"), `Falta Rettifilo en: ${nombres}`);
+  assert.ok(nombres.includes("Roggia"), `Falta Roggia en: ${nombres}`);
+  assert.ok(nombres.includes("Parabolica"), `Falta Parabolica en: ${nombres}`);
+  for (const c of curvas) {
+    assert.ok(c.inicio >= 0 && c.inicio <= monzaTrack.length);
+    assert.ok(c.vertice >= 0 && c.vertice <= monzaTrack.length);
+    assert.ok(c.salida >= 0 && c.salida <= monzaTrack.length);
+  }
+});
+
+test("estado: deshacer/rehacer, duplicar, espejo, lote, borrar y resumenCambios", () => {
+  const base = clonarPerfil(getTrackVisual("monza"));
+  const hist = new PilaHistorial();
+
+  hist.registrar(base);
+  const { perfil: p1, nuevos } = duplicarElementos(base, [{ capa: "tirasGrava", indice: 0 }], true, 0);
+  assert.equal(nuevos.length, 1);
+  assert.equal((p1.gravelStrips ?? []).length, (base.gravelStrips ?? []).length + 1);
+
+  const p2 = aplicarCambioEnLote(p1, [nuevos[0]], { width: 4.5 });
+  const gCopia = p2.gravelStrips![nuevos[0].indice] as { side?: number; width?: number };
+  assert.equal(gCopia.width, 4.5);
+
+  const resumen = resumenCambios(base, p2);
+  assert.ok(resumen.some((r) => r.seccion === "Tiras de grava" && r.detalle.includes("añadido")));
+
+  const undo = hist.deshacer(p2);
+  assert.ok(undo);
+  assert.deepStrictEqual(undo, base);
+
+  const redo = hist.rehacer(undo!);
+  assert.ok(redo);
+  assert.deepStrictEqual(redo, p2);
+
+  const p3 = borrarElementos(p2, [nuevos[0]]);
+  assert.equal((p3.gravelStrips ?? []).length, (base.gravelStrips ?? []).length);
+});
+
+test("calcularAlineacionSimilitud recupera escala, giro y traslación con 2 y 3 puntos", () => {
+  const s = 1.4;
+  const ang = (25 * Math.PI) / 180;
+  const dx = 42;
+  const dy = -18;
+  const transf = (x: number, y: number) => ({
+    srcX: x,
+    srcY: y,
+    dstX: s * (x * Math.cos(ang) - y * Math.sin(ang)) + dx,
+    dstY: s * (x * Math.sin(ang) + y * Math.cos(ang)) + dy,
+  });
+
+  const fit2 = calcularAlineacionSimilitud([transf(100, 0), transf(-50, 120)]);
+  assert.ok(fit2);
+  assert.ok(Math.abs(fit2.scale - s) < 1e-3);
+  assert.ok(Math.abs(fit2.rot - 25) < 0.05);
+  assert.ok(Math.abs(fit2.dx - dx) < 0.1);
+  assert.ok(Math.abs(fit2.dy - dy) < 0.1);
+
+  const fit3 = calcularAlineacionSimilitud([transf(100, 0), transf(-50, 120), transf(20, -90)]);
+  assert.ok(fit3);
+  assert.ok(Math.abs(fit3.scale - s) < 1e-3);
+  assert.ok(Math.abs(fit3.rot - 25) < 0.05);
+});
+
+test("analizarAvisos detecta grava bajo grada, barrera en pista, solape y fuera de rango", () => {
+  const p = clonarPerfil(getTrackVisual("monza"));
+  p.grandstands = [{ s0: 980, s1: 1050, side: 1, depth: 16, height: 12 }]; // solapa con tira de grava [970, 1055] lado +1
+  p.wallMargins = [{ s0: 100, s1: 200, side: 1, margin: -10 }]; // acerca barrera sobre pista
+  p.kerbZones = [
+    ...(p.kerbZones ?? []),
+    { s0: 910, s1: 980, side: -1, style: "flat" }, // solapa con Rettifilo [895, 1020]
+    { s0: 9900, s1: 10100, side: 1, style: "flat" }, // fuera de rango
+  ];
+
+  const avisos = analizarAvisos(p, monzaTrack);
+  assert.ok(avisos.some((a) => a.tipo === "grava_grada"), "Debe avisar grava bajo grada");
+  assert.ok(avisos.some((a) => a.tipo === "barrera_pista"), "Debe avisar barrera que cruza pista");
+  assert.ok(avisos.some((a) => a.tipo === "solape"), "Debe avisar solape de tramos");
+  assert.ok(avisos.some((a) => a.tipo === "rango"), "Debe avisar valores fuera de rango");
+});

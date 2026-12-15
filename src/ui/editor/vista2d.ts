@@ -1,0 +1,1045 @@
+import type { Track } from "../../sim/track";
+import type { TrackVisualGeoref, TrackVisualProfile } from "../trackVisualsSchema";
+import { detectarCurvas, fuentesFondoPara, GEOREF_BASE, type CurvaEditor, type FuenteFondo2D } from "./datosCircuitosEditor";
+import {
+  CAPAS_MAP,
+  calcularAlineacionSimilitud,
+  leerRangoElemento,
+  obtenerListaCapa,
+  type CapaEditor,
+  type ParAlineacion,
+  type RefElemento,
+} from "./estado";
+
+export type Herramienta2D = "seleccionar" | "dibujar" | "regla" | "alinear";
+export type TipoFondo2D = "ninguno" | "ortofoto" | "osm" | "satelite" | "imagen";
+
+export interface OpcionesVista2D {
+  canvas: HTMLCanvasElement;
+  onSeleccionar: (refs: RefElemento[], s?: number, side?: -1 | 1) => void;
+  onModificarRango: (ref: RefElemento, cambios: { s0?: number; s1?: number; side?: -1 | 0 | 1; lateralM?: number }, definitivo: boolean) => void;
+  onCrearElemento: (capa: CapaEditor, s0: number, s1: number, side: -1 | 1) => void;
+  onActualizarGeoref: (geo: TrackVisualGeoref) => void;
+  onCursorInfo: (info: { s: number; side: -1 | 1; anchoM: number; distBordeM: number; reglaM: number | null; imanTxt: string | null }) => void;
+}
+
+const mod = (a: number, n: number) => ((a % n) + n) % n;
+const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
+
+export class Vista2DEditor {
+  private cv: HTMLCanvasElement;
+  private ctx: CanvasRenderingContext2D;
+  private opts: OpcionesVista2D;
+
+  private track!: Track;
+  private trackId = "monza";
+  private perfil!: TrackVisualProfile;
+  private curvas: CurvaEditor[] = [];
+  private cx = 0;
+  private cy = 0;
+
+  private camX = 0;
+  private camY = 0;
+  private camScale = 1;
+
+  private herramienta: Herramienta2D = "seleccionar";
+  private capaActiva: CapaEditor = "grava";
+  private capasVisibles: Record<CapaEditor, boolean> = {
+    pianos: true, salchichas: true, grava: true, tirasGrava: true,
+    pintura: true, escapatorias: true, barreras: true, margenMuro: true,
+    vallas: true, gradas: true, boxes: true,
+  };
+  private seleccion: RefElemento[] = [];
+  private imanActivo = true;
+  private mostrarNombresCurvas = true;
+
+  // Fondo de referencia
+  private fondoTipo: TipoFondo2D = "osm";
+  private fondoActivo = true;
+  private fondoOpacidad = 0.58;
+  private fondoZoom = 16;
+  private fondoImgLocal: HTMLImageElement | null = null;
+  private tiles = new Map<string, HTMLImageElement | "loading" | "err">();
+  private atribucionActual = "";
+
+  // Herramientas temporales
+  private reglaPts: [number, number][] = [];
+  private paresAlineacion: ParAlineacion[] = [];
+  private puntoAlineacionPendiente: { srcX: number; srcY: number } | null = null;
+  private imanTxtActual: string | null = null;
+
+  private spaceDown = false;
+  private drag:
+    | { kind: "pan"; sx: number; sy: number; cx0: number; cy0: number }
+    | { kind: "handle"; ref: RefElemento; modo: "s0" | "s1" | "lat"; s0Ini: number; s1Ini: number; side: -1 | 0 | 1 }
+    | { kind: "draw"; s0: number; s1: number; side: -1 | 1 }
+    | null = null;
+
+  constructor(opts: OpcionesVista2D) {
+    this.opts = opts;
+    this.cv = opts.canvas;
+    this.ctx = this.cv.getContext("2d")!;
+    this.enlazarEventos();
+  }
+
+  setCircuito(id: string, track: Track, perfil: TrackVisualProfile, encuadrar = true): void {
+    this.trackId = id;
+    this.track = track;
+    this.perfil = perfil;
+    this.curvas = detectarCurvas(track, id);
+    let minx = Infinity, maxx = -Infinity, miny = Infinity, maxy = -Infinity;
+    for (let i = 0; i < track.xs.length; i++) {
+      minx = Math.min(minx, track.xs[i]);
+      maxx = Math.max(maxx, track.xs[i]);
+      miny = Math.min(miny, track.ys[i]);
+      maxy = Math.max(maxy, track.ys[i]);
+    }
+    this.cx = (minx + maxx) * 0.5;
+    this.cy = (miny + maxy) * 0.5;
+    this.tiles.clear();
+    this.reglaPts = [];
+    this.paresAlineacion = [];
+    this.puntoAlineacionPendiente = null;
+    if (encuadrar) this.encuadrarTodo();
+    this.dibujar();
+  }
+
+  setPerfil(perfil: TrackVisualProfile): void {
+    this.perfil = perfil;
+    this.dibujar();
+  }
+
+  setSeleccion(refs: RefElemento[]): void {
+    this.seleccion = refs;
+    this.dibujar();
+  }
+
+  setCapasVisibles(vis: Record<CapaEditor, boolean>): void {
+    this.capasVisibles = { ...vis };
+    this.dibujar();
+  }
+
+  setCapaActiva(capa: CapaEditor): void {
+    this.capaActiva = capa;
+    this.dibujar();
+  }
+
+  setHerramienta(h: Herramienta2D): void {
+    this.herramienta = h;
+    if (h !== "regla") this.reglaPts = [];
+    if (h !== "alinear") this.puntoAlineacionPendiente = null;
+    this.dibujar();
+  }
+
+  setIman(activo: boolean): void {
+    this.imanActivo = activo;
+    this.dibujar();
+  }
+
+  setMostrarCurvas(v: boolean): void {
+    this.mostrarNombresCurvas = v;
+    this.dibujar();
+  }
+
+  setFondo(cfg: { tipo?: TipoFondo2D; activo?: boolean; opacidad?: number; zoom?: number }): void {
+    if (cfg.tipo !== undefined) this.fondoTipo = cfg.tipo;
+    if (cfg.activo !== undefined) this.fondoActivo = cfg.activo;
+    if (cfg.opacidad !== undefined) this.fondoOpacidad = clamp(cfg.opacidad, 0, 1);
+    if (cfg.zoom !== undefined) this.fondoZoom = clamp(Math.round(cfg.zoom), 12, 19);
+    this.dibujar();
+  }
+
+  setImagenLocal(img: HTMLImageElement | null): void {
+    this.fondoImgLocal = img;
+    if (img) {
+      this.fondoTipo = "imagen";
+      this.fondoActivo = true;
+    }
+    this.dibujar();
+  }
+
+  limpiarAlineacion(): void {
+    this.paresAlineacion = [];
+    this.puntoAlineacionPendiente = null;
+    const base = GEOREF_BASE[this.trackId] ?? { lat: 45.62, lon: 9.28 };
+    this.opts.onActualizarGeoref({
+      lat: this.perfil.georef?.lat ?? base.lat,
+      lon: this.perfil.georef?.lon ?? base.lon,
+      rot: 0,
+      scale: 1,
+      dx: 0,
+      dy: 0,
+    });
+    this.dibujar();
+  }
+
+  estadoAlineacion(): { pares: number; esperandoPista: boolean } {
+    return { pares: this.paresAlineacion.length, esperandoPista: this.puntoAlineacionPendiente !== null };
+  }
+
+  getAtribucion(): string {
+    return this.atribucionActual;
+  }
+
+  encuadrarTodo(): void {
+    if (!this.track) return;
+    let minx = Infinity, maxx = -Infinity, miny = Infinity, maxy = -Infinity;
+    for (let i = 0; i < this.track.xs.length; i++) {
+      minx = Math.min(minx, this.track.xs[i]);
+      maxx = Math.max(maxx, this.track.xs[i]);
+      miny = Math.min(miny, this.track.ys[i]);
+      maxy = Math.max(maxy, this.track.ys[i]);
+    }
+    this.camX = (minx + maxx) * 0.5;
+    this.camY = (miny + maxy) * 0.5;
+    const span = Math.max(maxx - minx, maxy - miny, 200);
+    const w = this.cv.clientWidth || 640;
+    const h = this.cv.clientHeight || 480;
+    this.camScale = (Math.min(w, h) * 0.8) / span;
+    this.dibujar();
+  }
+
+  encuadrarTramo(s0: number, s1: number): void {
+    if (!this.track) return;
+    const L = this.track.length;
+    const span = s0 === s1 ? 60 : mod(s1 - s0, L);
+    const steps = Math.max(2, Math.min(40, Math.ceil(span / 15)));
+    let minx = Infinity, maxx = -Infinity, miny = Infinity, maxy = -Infinity;
+    for (let i = 0; i <= steps; i++) {
+      const p = this.muestrear(mod(s0 + (span * i) / steps, L));
+      minx = Math.min(minx, p.x);
+      maxx = Math.max(maxx, p.x);
+      miny = Math.min(miny, p.y);
+      maxy = Math.max(maxy, p.y);
+    }
+    this.camX = (minx + maxx) * 0.5;
+    this.camY = (miny + maxy) * 0.5;
+    const boxSpan = Math.max(maxx - minx, maxy - miny, 85);
+    const w = this.cv.clientWidth || 640;
+    const h = this.cv.clientHeight || 480;
+    this.camScale = clamp((Math.min(w, h) * 0.6) / boxSpan, 0.25, 8);
+    this.dibujar();
+  }
+
+  resize(): void {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = this.cv.clientWidth || 1;
+    const h = this.cv.clientHeight || 1;
+    if (this.cv.width !== Math.round(w * dpr) || this.cv.height !== Math.round(h * dpr)) {
+      this.cv.width = Math.round(w * dpr);
+      this.cv.height = Math.round(h * dpr);
+    }
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.dibujar();
+  }
+
+  private worldToScreen(gx: number, gy: number): [number, number] {
+    const w = this.cv.clientWidth || 1;
+    const h = this.cv.clientHeight || 1;
+    return [w * 0.5 + (gx - this.camX) * this.camScale, h * 0.5 - (gy - this.camY) * this.camScale];
+  }
+
+  private screenToWorld(sx: number, sy: number): [number, number] {
+    const w = this.cv.clientWidth || 1;
+    const h = this.cv.clientHeight || 1;
+    return [this.camX + (sx - w * 0.5) / this.camScale, this.camY - (sy - h * 0.5) / this.camScale];
+  }
+
+  private muestrear(s: number): { x: number; y: number; tx: number; ty: number; rx: number; ry: number; hw: number } {
+    const L = this.track.length;
+    const ds = this.track.ds;
+    const n = this.track.xs.length;
+    const sm = mod(s, L);
+    const f = sm / ds;
+    const i0 = Math.floor(f) % n;
+    const i1 = (i0 + 1) % n;
+    const t = f - Math.floor(f);
+    const x = this.track.xs[i0] + (this.track.xs[i1] - this.track.xs[i0]) * t;
+    const y = this.track.ys[i0] + (this.track.ys[i1] - this.track.ys[i0]) * t;
+    const ip = (i0 - 1 + n) % n;
+    const inext = (i0 + 1) % n;
+    const dx = this.track.xs[inext] - this.track.xs[ip];
+    const dy = this.track.ys[inext] - this.track.ys[ip];
+    const dl = Math.hypot(dx, dy) || 1;
+    const tx = dx / dl;
+    const ty = dy / dl;
+    // En 2D (gx, gy), derecha (+1) respecto al avance (tx, ty) es (ty, -tx) porque Z = -(gy - cy)
+    const rx = ty;
+    const ry = -tx;
+    const hw = this.track.wReal * (this.track.wr[i0] + (this.track.wr[i1] - this.track.wr[i0]) * t);
+    return { x, y, tx, ty, rx, ry, hw };
+  }
+
+  private proyectarEnPista(gx: number, gy: number): { s: number; side: -1 | 1; latM: number; hw: number } {
+    const n = this.track.xs.length;
+    let bestI = 0;
+    let bestD2 = Infinity;
+    for (let i = 0; i < n; i++) {
+      const d2 = (this.track.xs[i] - gx) ** 2 + (this.track.ys[i] - gy) ** 2;
+      if (d2 < bestD2) { bestD2 = d2; bestI = i; }
+    }
+    const baseS = bestI * this.track.ds;
+    const p0 = this.muestrear(baseS);
+    const delta = (gx - p0.x) * p0.tx + (gy - p0.y) * p0.ty;
+    const s = mod(baseS + delta, this.track.length);
+    const p = this.muestrear(s);
+    const latSigned = (gx - p.x) * p.rx + (gy - p.y) * p.ry;
+    return { s, side: latSigned >= 0 ? 1 : -1, latM: Math.abs(latSigned), hw: p.hw };
+  }
+
+  private aplicarIman(sRaw: number, ignorar?: RefElemento): { s: number; etiqueta: string | null } {
+    const L = this.track.length;
+    const s = mod(sRaw, L);
+    if (!this.imanActivo) return { s: Math.round(s * 10) / 10, etiqueta: null };
+
+    const tolM = clamp(12 / this.camScale, 2.5, 28);
+    let bestS = s;
+    let bestD = tolM;
+    let etiqueta: string | null = null;
+
+    const probar = (cand: number, lbl: string) => {
+      const c = mod(cand, L);
+      const d = Math.min(mod(c - s, L), mod(s - c, L));
+      if (d < bestD) { bestD = d; bestS = c; etiqueta = lbl; }
+    };
+
+    for (const c of this.curvas) {
+      probar(c.inicio, `Inicio ${c.nombre}`);
+      probar(c.vertice, `Vértice ${c.nombre}`);
+      probar(c.salida, `Salida ${c.nombre}`);
+    }
+
+    for (const capa of ["pianos", "grava", "tirasGrava", "pintura", "escapatorias", "barreras", "gradas"] as CapaEditor[]) {
+      const lista = obtenerListaCapa(this.perfil, capa);
+      for (let i = 0; i < lista.length; i++) {
+        if (ignorar && ignorar.capa === capa && ignorar.indice === i) continue;
+        const r = leerRangoElemento(this.perfil, { capa, indice: i });
+        if (!r) continue;
+        probar(r.s0, `Extremo ${CAPAS_MAP[capa].nombre}`);
+        if (!r.esPuntual) probar(r.s1, `Extremo ${CAPAS_MAP[capa].nombre}`);
+      }
+    }
+
+    // Marcas cada 10 m
+    const m10 = Math.round(s / 10) * 10;
+    probar(m10, `${mod(m10, Math.round(L))} m (10 m)`);
+
+    return { s: Math.round(bestS * 10) / 10, etiqueta };
+  }
+
+  private obtenerGeoref(): Required<TrackVisualGeoref> {
+    const base = GEOREF_BASE[this.trackId] ?? { lat: 45.62, lon: 9.28 };
+    const g = this.perfil?.georef;
+    return {
+      lat: g?.lat ?? base.lat,
+      lon: g?.lon ?? base.lon,
+      rot: g?.rot ?? 0,
+      scale: g?.scale ?? 1,
+      dx: g?.dx ?? 0,
+      dy: g?.dy ?? 0,
+    };
+  }
+
+  /** Convierte un clic en pantalla a coordenadas sin transformar del fondo (relativas a cx, cy en metros). */
+  private screenToRawFondo(sx: number, sy: number): [number, number] {
+    const [gx, gy] = this.screenToWorld(sx, sy);
+    const geo = this.obtenerGeoref();
+    const ux = gx - this.cx - geo.dx;
+    const uy = gy - this.cy - geo.dy;
+    const rad = (-geo.rot * Math.PI) / 180;
+    const cosR = Math.cos(rad);
+    const sinR = Math.sin(rad);
+    const invS = 1 / Math.max(0.01, geo.scale);
+    return [(ux * cosR - uy * sinR) * invS, (ux * sinR + uy * cosR) * invS];
+  }
+
+  private dibujarFondo(): void {
+    this.atribucionActual = "";
+    if (!this.fondoActivo || this.fondoTipo === "ninguno") return;
+    const geo = this.obtenerGeoref();
+
+    if (this.fondoTipo === "imagen") {
+      if (!this.fondoImgLocal) {
+        this.atribucionActual = "Sin imagen local cargada";
+        return;
+      }
+      const [cxS, cyS] = this.worldToScreen(this.cx + geo.dx, this.cy + geo.dy);
+      this.ctx.save();
+      this.ctx.globalAlpha = this.fondoOpacidad;
+      this.ctx.translate(cxS, cyS);
+      this.ctx.rotate((-geo.rot * Math.PI) / 180);
+      const mw = this.fondoImgLocal.width * geo.scale * this.camScale;
+      const mh = this.fondoImgLocal.height * geo.scale * this.camScale;
+      this.ctx.drawImage(this.fondoImgLocal, -mw * 0.5, -mh * 0.5, mw, mh);
+      this.ctx.restore();
+      this.atribucionActual = "Imagen local de referencia";
+      return;
+    }
+
+    const fuentes = fuentesFondoPara(this.trackId);
+    const fuente: FuenteFondo2D | undefined =
+      this.fondoTipo === "ortofoto"
+        ? fuentes.find((f) => f.id === "ortofoto") ?? fuentes[0]
+        : fuentes.find((f) => f.id === this.fondoTipo) ?? fuentes[0];
+    if (!fuente) return;
+
+    const z = Math.min(fuente.maxZoom, this.fondoZoom);
+    const n = 2 ** z;
+    const lon2x = (lon: number) => ((lon + 180) / 360) * n;
+    const lat2y = (lat: number) => {
+      const r = (lat * Math.PI) / 180;
+      return ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n;
+    };
+    const x0 = lon2x(geo.lon);
+    const y0 = lat2y(geo.lat);
+    const mPerTile = (40075016.686 * Math.cos((geo.lat * Math.PI) / 180)) / n;
+
+    const [cxS, cyS] = this.worldToScreen(this.cx + geo.dx, this.cy + geo.dy);
+    const halfPx = Math.max(this.cv.clientWidth, this.cv.clientHeight) * 0.9;
+    const spanM = halfPx / Math.max(0.05, this.camScale * geo.scale);
+    const rTiles = Math.min(5, Math.max(2, Math.ceil(spanM / mPerTile) + 1));
+
+    this.ctx.save();
+    this.ctx.globalAlpha = this.fondoOpacidad;
+    this.ctx.translate(cxS, cyS);
+    this.ctx.rotate((-geo.rot * Math.PI) / 180);
+
+    const txC = Math.floor(x0);
+    const tyC = Math.floor(y0);
+    for (let dxT = -rTiles; dxT <= rTiles; dxT++) {
+      for (let dyT = -rTiles; dyT <= rTiles; dyT++) {
+        const tx = txC + dxT;
+        const ty = tyC + dyT;
+        if (ty < 0 || ty >= n) continue;
+        const txWrap = ((tx % n) + n) % n;
+        const key = `${fuente.id}/${z}/${txWrap}/${ty}`;
+        let im = this.tiles.get(key);
+        if (!im) {
+          this.tiles.set(key, "loading");
+          const img = new Image();
+          img.crossOrigin = "anonymous";
+          img.onload = () => { this.tiles.set(key, img); this.dibujar(); };
+          img.onerror = () => { this.tiles.set(key, "err"); };
+          img.src = fuente.url(z, txWrap, ty);
+          im = "loading";
+        }
+        const px0 = (tx - x0) * mPerTile * geo.scale * this.camScale;
+        const py0 = (ty - y0) * mPerTile * geo.scale * this.camScale;
+        const sz = mPerTile * geo.scale * this.camScale + 0.6;
+        if (im !== "loading" && im !== "err") {
+          this.ctx.drawImage(im, px0, py0, sz, sz);
+        }
+      }
+    }
+    this.ctx.restore();
+    this.atribucionActual = fuente.atribucion;
+  }
+
+  private trazarBanda(
+    s0: number,
+    s1: number,
+    side: -1 | 0 | 1,
+    d0M: number,
+    d1M: number,
+    fill: string,
+    stroke?: string,
+  ): void {
+    const L = this.track.length;
+    const span = mod(s1 - s0, L);
+    if (span < 0.2) return;
+    const steps = Math.max(2, Math.min(180, Math.ceil(span / 4)));
+    const sides: (-1 | 1)[] = side === 0 ? [-1, 1] : [side];
+    for (const sd of sides) {
+      const inner: [number, number][] = [];
+      const outer: [number, number][] = [];
+      for (let i = 0; i <= steps; i++) {
+        const s = mod(s0 + (span * i) / steps, L);
+        const p = this.muestrear(s);
+        const rIn = p.hw + d0M;
+        const rOut = p.hw + d1M;
+        inner.push(this.worldToScreen(p.x + p.rx * sd * rIn, p.y + p.ry * sd * rIn));
+        outer.push(this.worldToScreen(p.x + p.rx * sd * rOut, p.y + p.ry * sd * rOut));
+      }
+      this.ctx.beginPath();
+      inner.forEach(([x, y], i) => (i === 0 ? this.ctx.moveTo(x, y) : this.ctx.lineTo(x, y)));
+      for (let i = outer.length - 1; i >= 0; i--) this.ctx.lineTo(outer[i][0], outer[i][1]);
+      this.ctx.closePath();
+      this.ctx.fillStyle = fill;
+      this.ctx.fill();
+      if (stroke) {
+        this.ctx.strokeStyle = stroke;
+        this.ctx.lineWidth = 1.2;
+        this.ctx.stroke();
+      }
+    }
+  }
+
+  private esSeleccionado(capa: CapaEditor, indice: number): boolean {
+    return this.seleccion.some((r) => r.capa === capa && r.indice === indice);
+  }
+
+  dibujar(): void {
+    if (!this.track || !this.perfil) return;
+    const w = this.cv.clientWidth || 1;
+    const h = this.cv.clientHeight || 1;
+    const ctx = this.ctx;
+
+    ctx.fillStyle = "#11161f";
+    ctx.fillRect(0, 0, w, h);
+
+    this.dibujarFondo();
+
+    // Rejilla métrica
+    const stepM = this.camScale > 2.5 ? 20 : this.camScale > 0.6 ? 50 : 200;
+    const [wx0, wy1] = this.screenToWorld(0, 0);
+    const [wx1, wy0] = this.screenToWorld(w, h);
+    ctx.strokeStyle = "rgba(255,255,255,0.06)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = Math.floor(wx0 / stepM) * stepM; x <= wx1; x += stepM) {
+      const [sx] = this.worldToScreen(x, 0);
+      ctx.moveTo(sx, 0);
+      ctx.lineTo(sx, h);
+    }
+    for (let y = Math.floor(wy0 / stepM) * stepM; y <= wy1; y += stepM) {
+      const [, sy] = this.worldToScreen(0, y);
+      ctx.moveTo(0, sy);
+      ctx.lineTo(w, sy);
+    }
+    ctx.stroke();
+
+    // Capas de superficie (escapatorias, grava, pintura, tiras)
+    if (this.capasVisibles.escapatorias) {
+      for (const [i, rz] of (this.perfil.runoffZones ?? []).entries()) {
+        const sel = this.esSeleccionado("escapatorias", i);
+        this.trazarBanda(rz[0], rz[1], rz[2], 0, rz[3], sel ? "rgba(45,212,191,0.52)" : "rgba(45,212,191,0.28)", sel ? "#5eead4" : "#2dd4bf");
+      }
+    }
+    if (this.capasVisibles.grava) {
+      for (const [i, gz] of (this.perfil.gravelZones ?? []).entries()) {
+        const n = Array.isArray(gz) ? { s0: gz[0], s1: gz[1], side: 0 as const, startOffset: 0 } : { side: 0 as const, startOffset: 0, ...gz };
+        const sel = this.esSeleccionado("grava", i);
+        const off = n.startOffset ?? 0;
+        this.trazarBanda(n.s0, n.s1, (n.side ?? 0) as -1 | 0 | 1, off, off + 14, sel ? "rgba(214,179,124,0.68)" : "rgba(214,179,124,0.38)", sel ? "#fde68a" : "#d6b37c");
+      }
+    }
+    if (this.capasVisibles.tirasGrava) {
+      for (const [i, gs] of (this.perfil.gravelStrips ?? []).entries()) {
+        const n = Array.isArray(gs) ? { s0: gs[0], s1: gs[1], side: 0 as const, width: 2.8 } : { side: 0 as const, width: 2.8, ...gs };
+        const sel = this.esSeleccionado("tirasGrava", i);
+        this.trazarBanda(n.s0, n.s1, (n.side ?? 0) as -1 | 0 | 1, 1.2, 1.2 + (n.width ?? 2.8), sel ? "rgba(251,191,36,0.75)" : "rgba(251,191,36,0.42)", sel ? "#fef08a" : "#f59e0b");
+      }
+    }
+    if (this.capasVisibles.pintura) {
+      for (const [i, pz] of (this.perfil.paintZones ?? []).entries()) {
+        const sel = this.esSeleccionado("pintura", i);
+        this.trazarBanda(pz.s0, pz.s1, pz.side, 0, 9, sel ? "rgba(56,189,248,0.6)" : "rgba(56,189,248,0.32)", sel ? "#bae6fd" : "#38bdf8");
+      }
+    }
+
+    // Pista 1:1
+    const nPts = this.track.xs.length;
+    const izq: [number, number][] = [];
+    const der: [number, number][] = [];
+    for (let i = 0; i < nPts; i++) {
+      const p = this.muestrear(i * this.track.ds);
+      izq.push(this.worldToScreen(p.x - p.rx * p.hw, p.y - p.ry * p.hw));
+      der.push(this.worldToScreen(p.x + p.rx * p.hw, p.y + p.ry * p.hw));
+    }
+    ctx.fillStyle = "rgba(55, 65, 81, 0.88)";
+    ctx.strokeStyle = "#cbd5e1";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    izq.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+    ctx.closePath();
+    for (let i = der.length - 1; i >= 0; i--) (i === der.length - 1 ? ctx.moveTo(der[i][0], der[i][1]) : ctx.lineTo(der[i][0], der[i][1]));
+    ctx.closePath();
+    ctx.fill("evenodd");
+    ctx.stroke();
+
+    // Línea de meta
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(izq[0][0], izq[0][1]);
+    ctx.lineTo(der[0][0], der[0][1]);
+    ctx.stroke();
+
+    // Pit-lane y edificio de boxes
+    if (this.capasVisibles.boxes) {
+      const L = this.track.length;
+      const ps = this.track.def.boxes.lado === "izquierda" ? -1 : 1;
+      const sEnt = mod(this.track.pit.entry - (this.perfil.pitEntryLead ?? 0), L);
+      const sSal = mod(this.track.pit.exit + (this.perfil.pitExitExtend ?? 0), L);
+      this.trazarBanda(sEnt, sSal, ps, 2.2, 7.5, "rgba(244,114,182,0.28)", "#f472b6");
+      const pbr = this.perfil.pitBoxRange;
+      if (pbr) {
+        this.trazarBanda(mod(pbr[0], L), mod(pbr[1], L), ps, 8.5, 19, "rgba(244,114,182,0.45)", "#f9a8d4");
+      }
+    }
+
+    // Pianos
+    if (this.capasVisibles.pianos) {
+      for (const [i, kz] of (this.perfil.kerbZones ?? []).entries()) {
+        const sel = this.esSeleccionado("pianos", i);
+        const wK = Math.max(0.8, kz.width ?? this.perfil.kerbWidth ?? 1.35);
+        this.trazarBanda(kz.s0, kz.s1, kz.side, 0, wK, sel ? "rgba(248,113,113,0.9)" : "rgba(239,68,68,0.68)", sel ? "#fef08a" : "#fca5a5");
+      }
+    }
+
+    // Barreras y márgenes de muro
+    if (this.capasVisibles.barreras) {
+      for (const [i, bz] of (this.perfil.barrierZones ?? []).entries()) {
+        const sel = this.esSeleccionado("barreras", i);
+        const cMap: Record<string, string> = { tecpro: "#ef4444", tyres: "#f59e0b", concrete: "#e2e8f0", armco: "#a78bfa" };
+        this.trazarBanda(bz.s0, bz.s1, bz.side, 4.2, 6.0, sel ? "rgba(250,204,21,0.75)" : "rgba(167,139,250,0.45)", sel ? "#fef08a" : cMap[bz.type] ?? "#a78bfa");
+      }
+    }
+    if (this.capasVisibles.margenMuro) {
+      for (const [i, wm] of (this.perfil.wallMargins ?? []).entries()) {
+        const sel = this.esSeleccionado("margenMuro", i);
+        const dBase = Math.max(0.5, 5 + wm.margin);
+        this.trazarBanda(wm.s0, wm.s1, wm.side, dBase, dBase + 1.6, sel ? "rgba(192,132,252,0.85)" : "rgba(192,132,252,0.45)", sel ? "#fef08a" : "#c084fc");
+      }
+    }
+
+    // Gradas
+    if (this.capasVisibles.gradas) {
+      for (const [i, gs] of (this.perfil.grandstands ?? []).entries()) {
+        const sel = this.esSeleccionado("gradas", i);
+        const dep = gs.depth ?? (gs.main ? 22 : 16);
+        this.trazarBanda(gs.s0, gs.s1, gs.side, 14, 14 + dep, sel ? "rgba(96,165,250,0.7)" : "rgba(96,165,250,0.34)", sel ? "#fef08a" : "#60a5fa");
+      }
+    }
+
+    // Salchichas y pórticos
+    if (this.capasVisibles.salchichas) {
+      for (const [i, sk] of (this.perfil.sausageKerbs ?? []).entries()) {
+        const sel = this.esSeleccionado("salchichas", i);
+        const p = this.muestrear(sk.s);
+        const off = p.hw + (sk.offset ?? 0.9);
+        const [sx, sy] = this.worldToScreen(p.x + p.rx * sk.side * off, p.y + p.ry * sk.side * off);
+        ctx.fillStyle = sel ? "#fef08a" : "#f59e0b";
+        ctx.strokeStyle = "#111827";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(sx, sy, sel ? 7 : 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+    if (this.capasVisibles.vallas) {
+      for (const [i, br] of (this.perfil.bridges ?? []).entries()) {
+        const sel = this.esSeleccionado("vallas", i);
+        const p = this.muestrear(br.s);
+        const [xA, yA] = this.worldToScreen(p.x - p.rx * (p.hw + 3), p.y - p.ry * (p.hw + 3));
+        const [xB, yB] = this.worldToScreen(p.x + p.rx * (p.hw + 3), p.y + p.ry * (p.hw + 3));
+        ctx.strokeStyle = sel ? "#fef08a" : "#e2e8f0";
+        ctx.lineWidth = sel ? 4 : 2.5;
+        ctx.beginPath();
+        ctx.moveTo(xA, yA);
+        ctx.lineTo(xB, yB);
+        ctx.stroke();
+      }
+    }
+
+    // Marcas cada 250 m y nombres de curvas
+    ctx.font = "11px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    for (let s = 250; s < this.track.length - 120; s += 250) {
+      const p = this.muestrear(s);
+      const [sx, sy] = this.worldToScreen(p.x, p.y);
+      ctx.fillStyle = "rgba(15,23,42,0.75)";
+      ctx.fillRect(sx - 16, sy - 8, 32, 16);
+      ctx.fillStyle = "#cbd5e1";
+      ctx.fillText(`${s}`, sx, sy);
+    }
+
+    if (this.mostrarNombresCurvas) {
+      ctx.font = "600 11px system-ui, sans-serif";
+      for (const c of this.curvas) {
+        const p = this.muestrear(c.vertice);
+        const off = p.hw + 18 / Math.max(0.4, Math.min(2, this.camScale));
+        const [sx, sy] = this.worldToScreen(p.x - p.rx * c.lado * off, p.y - p.ry * c.lado * off);
+        const tw = ctx.measureText(c.nombre).width + 10;
+        ctx.fillStyle = "rgba(15, 23, 42, 0.82)";
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.45)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(sx - tw * 0.5, sy - 9, tw, 18, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#e2e8f0";
+        ctx.fillText(c.nombre, sx, sy);
+      }
+    }
+
+    // Tiradores de la selección (s0, s1 y tirador lateral)
+    for (const ref of this.seleccion) {
+      const r = leerRangoElemento(this.perfil, ref);
+      if (!r) continue;
+      this.dibujarTiradorS(r.s0, r.side, "#facc15", "s0");
+      if (!r.esPuntual) {
+        this.dibujarTiradorS(r.s1, r.side, "#fb7185", "s1");
+        if (r.lateralM !== undefined) {
+          const L = this.track.length;
+          const span = mod(r.s1 - r.s0, L);
+          const sMid = mod(r.s0 + span * 0.5, L);
+          const sd = r.side === 0 ? 1 : r.side;
+          const p = this.muestrear(sMid);
+          const latD = p.hw + Math.max(1.5, Math.abs(r.lateralM));
+          const [lx, ly] = this.worldToScreen(p.x + p.rx * sd * latD, p.y + p.ry * sd * latD);
+          ctx.fillStyle = "#22d3ee";
+          ctx.strokeStyle = "#0f172a";
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(lx, ly - 7);
+          ctx.lineTo(lx + 7, ly);
+          ctx.lineTo(lx, ly + 7);
+          ctx.lineTo(lx - 7, ly);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+    }
+
+    // Previsualización de dibujo sobre la pista
+    if (this.drag?.kind === "draw") {
+      this.trazarBanda(
+        Math.min(this.drag.s0, this.drag.s1),
+        Math.max(this.drag.s0, this.drag.s1),
+        this.drag.side,
+        0.5,
+        8,
+        "rgba(34, 211, 238, 0.4)",
+        "#22d3ee",
+      );
+    }
+
+    // Regla métrica
+    if (this.reglaPts.length > 0) {
+      ctx.strokeStyle = "#22d3ee";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      this.reglaPts.forEach(([gx, gy], i) => {
+        const [sx, sy] = this.worldToScreen(gx, gy);
+        if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+      });
+      ctx.stroke();
+      for (const [gx, gy] of this.reglaPts) {
+        const [sx, sy] = this.worldToScreen(gx, gy);
+        ctx.fillStyle = "#22d3ee";
+        ctx.beginPath();
+        ctx.arc(sx, sy, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (this.reglaPts.length >= 2) {
+        const a = this.reglaPts[0];
+        const b = this.reglaPts[this.reglaPts.length - 1];
+        const d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const [mx, my] = this.worldToScreen((a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5);
+        ctx.fillStyle = "rgba(15,23,42,0.9)";
+        ctx.fillRect(mx - 32, my - 10, 64, 20);
+        ctx.fillStyle = "#67e8f9";
+        ctx.fillText(`${d.toFixed(1)} m`, mx, my);
+      }
+    }
+
+    // Puntos de alineación
+    if (this.herramienta === "alinear") {
+      const geo = this.obtenerGeoref();
+      const rad = (geo.rot * Math.PI) / 180;
+      const cosR = Math.cos(rad);
+      const sinR = Math.sin(rad);
+      this.paresAlineacion.forEach((par, idx) => {
+        const ax = this.cx + geo.dx + geo.scale * (par.srcX * cosR - par.srcY * sinR);
+        const ay = this.cy + geo.dy + geo.scale * (par.srcX * sinR + par.srcY * cosR);
+        const bx = this.cx + par.dstX;
+        const by = this.cy + par.dstY;
+        const [saX, saY] = this.worldToScreen(ax, ay);
+        const [sbX, sbY] = this.worldToScreen(bx, by);
+        ctx.strokeStyle = "#facc15";
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(saX, saY);
+        ctx.lineTo(sbX, sbY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = "#facc15";
+        ctx.beginPath();
+        ctx.arc(sbX, sbY, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#fef08a";
+        ctx.fillText(`P${idx + 1}`, sbX + 10, sbY - 8);
+      });
+      if (this.puntoAlineacionPendiente) {
+        const p = this.puntoAlineacionPendiente;
+        const ax = this.cx + geo.dx + geo.scale * (p.srcX * cosR - p.srcY * sinR);
+        const ay = this.cy + geo.dy + geo.scale * (p.srcX * sinR + p.srcY * cosR);
+        const [saX, saY] = this.worldToScreen(ax, ay);
+        ctx.fillStyle = "#fb7185";
+        ctx.beginPath();
+        ctx.arc(saX, saY, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillText("Marca ahora el punto equivalente en la pista", saX, saY - 14);
+      }
+    }
+  }
+
+  private dibujarTiradorS(s: number, side: -1 | 0 | 1, color: string, etiqueta: string): void {
+    const p = this.muestrear(s);
+    const sd = side === 0 ? 0 : side * (p.hw * 0.65);
+    const [sx, sy] = this.worldToScreen(p.x + p.rx * sd, p.y + p.ry * sd);
+    this.ctx.fillStyle = color;
+    this.ctx.strokeStyle = "#0f172a";
+    this.ctx.lineWidth = 1.8;
+    this.ctx.beginPath();
+    this.ctx.arc(sx, sy, 6.5, 0, Math.PI * 2);
+    this.ctx.fill();
+    this.ctx.stroke();
+    this.ctx.fillStyle = "#f8fafc";
+    this.ctx.font = "700 10px system-ui, sans-serif";
+    this.ctx.fillText(etiqueta, sx, sy - 11);
+  }
+
+  private hitHandle(sx: number, sy: number): { ref: RefElemento; modo: "s0" | "s1" | "lat"; s0Ini: number; s1Ini: number; side: -1 | 0 | 1 } | null {
+    for (const ref of this.seleccion) {
+      const r = leerRangoElemento(this.perfil, ref);
+      if (!r) continue;
+      const p0 = this.muestrear(r.s0);
+      const sd = r.side === 0 ? 0 : r.side * (p0.hw * 0.65);
+      const [x0, y0] = this.worldToScreen(p0.x + p0.rx * sd, p0.y + p0.ry * sd);
+      if (Math.hypot(sx - x0, sy - y0) <= 11) {
+        return { ref, modo: "s0", s0Ini: r.s0, s1Ini: r.s1, side: r.side };
+      }
+      if (!r.esPuntual) {
+        const p1 = this.muestrear(r.s1);
+        const [x1, y1] = this.worldToScreen(p1.x + p1.rx * sd, p1.y + p1.ry * sd);
+        if (Math.hypot(sx - x1, sy - y1) <= 11) {
+          return { ref, modo: "s1", s0Ini: r.s0, s1Ini: r.s1, side: r.side };
+        }
+        if (r.lateralM !== undefined) {
+          const L = this.track.length;
+          const span = mod(r.s1 - r.s0, L);
+          const sMid = mod(r.s0 + span * 0.5, L);
+          const pM = this.muestrear(sMid);
+          const sdLat = r.side === 0 ? 1 : r.side;
+          const latD = pM.hw + Math.max(1.5, Math.abs(r.lateralM));
+          const [lx, ly] = this.worldToScreen(pM.x + pM.rx * sdLat * latD, pM.y + pM.ry * sdLat * latD);
+          if (Math.hypot(sx - lx, sy - ly) <= 11) {
+            return { ref, modo: "lat", s0Ini: r.s0, s1Ini: r.s1, side: r.side };
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  private hitElemento(s: number, side: -1 | 1): RefElemento | null {
+    const ordenCapas: CapaEditor[] = ["salchichas", "pianos", "tirasGrava", "grava", "pintura", "escapatorias", "barreras", "margenMuro", "gradas", "vallas"];
+    const L = this.track.length;
+    const dCirc = (a: number, b: number) => Math.min(mod(a - b, L), mod(b - a, L));
+
+    // Prioriza la capa activa si está visible
+    const listaOrden = [this.capaActiva, ...ordenCapas.filter((c) => c !== this.capaActiva)];
+    for (const capa of listaOrden) {
+      if (!this.capasVisibles[capa]) continue;
+      const lista = obtenerListaCapa(this.perfil, capa);
+      for (let i = 0; i < lista.length; i++) {
+        const r = leerRangoElemento(this.perfil, { capa, indice: i });
+        if (!r) continue;
+        if (r.side !== 0 && r.side !== side && capa !== "vallas") continue;
+        if (r.esPuntual) {
+          if (dCirc(s, r.s0) <= 16) return { capa, indice: i };
+        } else {
+          const a = mod(r.s0, L);
+          const b = mod(r.s1, L);
+          const dentro = a <= b ? (s >= a - 4 && s <= b + 4) : (s >= a - 4 || s <= b + 4);
+          if (dentro) return { capa, indice: i };
+        }
+      }
+    }
+    return null;
+  }
+
+  private enlazarEventos(): void {
+    window.addEventListener("keydown", (e) => {
+      if (e.code === "Space" && (document.activeElement?.tagName !== "INPUT" && document.activeElement?.tagName !== "SELECT")) {
+        this.spaceDown = true;
+      }
+    });
+    window.addEventListener("keyup", (e) => {
+      if (e.code === "Space") this.spaceDown = false;
+    });
+
+    this.cv.addEventListener("contextmenu", (e) => e.preventDefault());
+
+    this.cv.addEventListener("mousedown", (e) => {
+      const rect = this.cv.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      const [gx, gy] = this.screenToWorld(sx, sy);
+
+      if (e.button === 1 || e.button === 2 || this.spaceDown) {
+        this.drag = { kind: "pan", sx: e.clientX, sy: e.clientY, cx0: this.camX, cy0: this.camY };
+        return;
+      }
+
+      if (this.herramienta === "regla") {
+        if (this.reglaPts.length >= 2) this.reglaPts = [];
+        this.reglaPts.push([gx, gy]);
+        this.dibujar();
+        return;
+      }
+
+      if (this.herramienta === "alinear") {
+        if (!this.puntoAlineacionPendiente) {
+          const [rawX, rawY] = this.screenToRawFondo(sx, sy);
+          this.puntoAlineacionPendiente = { srcX: rawX, srcY: rawY };
+        } else {
+          this.paresAlineacion.push({
+            srcX: this.puntoAlineacionPendiente.srcX,
+            srcY: this.puntoAlineacionPendiente.srcY,
+            dstX: gx - this.cx,
+            dstY: gy - this.cy,
+          });
+          this.puntoAlineacionPendiente = null;
+          if (this.paresAlineacion.length >= 2) {
+            const fit = calcularAlineacionSimilitud(this.paresAlineacion);
+            if (fit) {
+              const base = this.obtenerGeoref();
+              this.opts.onActualizarGeoref({ ...base, ...fit });
+            }
+          }
+        }
+        this.dibujar();
+        return;
+      }
+
+      const hHit = this.hitHandle(sx, sy);
+      if (hHit) {
+        this.drag = { kind: "handle", ...hHit };
+        return;
+      }
+
+      const proj = this.proyectarEnPista(gx, gy);
+
+      if (this.herramienta === "dibujar") {
+        if (!CAPAS_MAP[this.capaActiva].esLista) return;
+        const snap = this.aplicarIman(proj.s);
+        this.drag = { kind: "draw", s0: snap.s, s1: snap.s, side: proj.side };
+        this.dibujar();
+        return;
+      }
+
+      if (proj.latM <= proj.hw + 42) {
+        const elHit = this.hitElemento(proj.s, proj.side);
+        if (elHit) {
+          if (e.shiftKey) {
+            const ya = this.seleccion.some((r) => r.capa === elHit.capa && r.indice === elHit.indice);
+            const nueva = ya
+              ? this.seleccion.filter((r) => !(r.capa === elHit.capa && r.indice === elHit.indice))
+              : [...this.seleccion, elHit];
+            this.opts.onSeleccionar(nueva, proj.s, proj.side);
+          } else {
+            this.opts.onSeleccionar([elHit], proj.s, proj.side);
+          }
+          return;
+        }
+      }
+
+      // Si no pulsó ningún elemento, desplazar el mapa (pan) y reportar la estación
+      this.drag = { kind: "pan", sx: e.clientX, sy: e.clientY, cx0: this.camX, cy0: this.camY };
+      if (proj.latM <= proj.hw + 18) {
+        this.opts.onSeleccionar([], proj.s, proj.side);
+      }
+    });
+
+    window.addEventListener("mousemove", (e) => {
+      if (!this.track) return;
+      const rect = this.cv.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      const [gx, gy] = this.screenToWorld(sx, sy);
+
+      if (sx >= 0 && sy >= 0 && sx <= rect.width && sy <= rect.height) {
+        const proj = this.proyectarEnPista(gx, gy);
+        const reglaM =
+          this.reglaPts.length === 1
+            ? Math.hypot(gx - this.reglaPts[0][0], gy - this.reglaPts[0][1])
+            : this.reglaPts.length >= 2
+              ? Math.hypot(this.reglaPts[1][0] - this.reglaPts[0][0], this.reglaPts[1][1] - this.reglaPts[0][1])
+              : null;
+        this.opts.onCursorInfo({
+          s: proj.s,
+          side: proj.side,
+          anchoM: proj.hw * 2,
+          distBordeM: Math.max(0, proj.latM - proj.hw),
+          reglaM,
+          imanTxt: this.imanTxtActual,
+        });
+      }
+
+      if (!this.drag) return;
+      if (this.drag.kind === "pan") {
+        this.camX = this.drag.cx0 - (e.clientX - this.drag.sx) / this.camScale;
+        this.camY = this.drag.cy0 + (e.clientY - this.drag.sy) / this.camScale;
+        this.dibujar();
+      } else if (this.drag.kind === "handle") {
+        const proj = this.proyectarEnPista(gx, gy);
+        if (this.drag.modo === "lat") {
+          const distBorde = Math.max(0.4, proj.latM - proj.hw);
+          const val = this.drag.ref.capa === "gradas" ? Math.max(4, distBorde - 14) : distBorde;
+          this.opts.onModificarRango(this.drag.ref, { lateralM: val }, false);
+        } else {
+          const snap = this.aplicarIman(proj.s, this.drag.ref);
+          this.imanTxtActual = snap.etiqueta;
+          this.opts.onModificarRango(
+            this.drag.ref,
+            this.drag.modo === "s0" ? { s0: snap.s } : { s1: snap.s },
+            false,
+          );
+        }
+      } else if (this.drag.kind === "draw") {
+        const proj = this.proyectarEnPista(gx, gy);
+        const snap = this.aplicarIman(proj.s);
+        this.imanTxtActual = snap.etiqueta;
+        this.drag.s1 = snap.s;
+        this.dibujar();
+      }
+    });
+
+    window.addEventListener("mouseup", () => {
+      if (!this.drag) return;
+      const d = this.drag;
+      this.drag = null;
+      this.imanTxtActual = null;
+      if (d.kind === "handle") {
+        this.opts.onModificarRango(d.ref, {}, true);
+      } else if (d.kind === "draw") {
+        this.opts.onCrearElemento(this.capaActiva, d.s0, d.s1, d.side);
+      }
+      this.dibujar();
+    });
+
+    this.cv.addEventListener(
+      "wheel",
+      (e) => {
+        e.preventDefault();
+        const rect = this.cv.getBoundingClientRect();
+        const sx = e.clientX - rect.left;
+        const sy = e.clientY - rect.top;
+        const [wx, wy] = this.screenToWorld(sx, sy);
+        const f = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+        this.camScale = clamp(this.camScale * f, 0.08, 25);
+        const [wx2, wy2] = this.screenToWorld(sx, sy);
+        this.camX += wx - wx2;
+        this.camY += wy - wy2;
+        this.dibujar();
+      },
+      { passive: false },
+    );
+  }
+}
