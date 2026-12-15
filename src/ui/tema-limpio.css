@@ -190,3 +190,16 @@ html[data-tema="limpio"] .dcard .b button.bx { background: var(--srf3); box-shad
 html[data-tema="limpio"] .dcard .b button.bx.yellow { background: var(--acc); color: #000; }
 html[data-tema="limpio"] .dcard .b button.bxm { background: var(--srf2); }
 html[data-tema="limpio"] .dcard .b .mode { border-radius: var(--r2); background: var(--srf2); }
+/* letra de las fichas, más pequeña que en el tema de siempre */
+html[data-tema="limpio"] .dcard .h .nm { font-size: 11px; }
+html[data-tema="limpio"] .dcard .h .posbox { font-size: 12px; }
+html[data-tema="limpio"] .dcard .ln { height: 17px; font-size: 10px; }
+html[data-tema="limpio"] .dcard .ln .lr { font-size: 10.5px; }
+html[data-tema="limpio"] .dcard .cl { padding: 2px 5px; }
+html[data-tema="limpio"] .dcard .cl i { font-size: 8.5px; }
+html[data-tema="limpio"] .dcard .cl b, html[data-tema="limpio"] .dcard .cl.t b { font-size: 12.5px; line-height: 1.15; }
+html[data-tema="limpio"] .dcard button.cl.act b, html[data-tema="limpio"] .dcard button.cl.letp b { font-size: 9.5px; }
+html[data-tema="limpio"] .dcard svg.tcar { height: 14px; }
+html[data-tema="limpio"] .dcard .b button { min-height: 36px; font-size: 11px; }
+html[data-tema="limpio"] .dcard .b .pads .pd.sel { font-size: 11px; }
+html[data-tema="limpio"] .dcard .b button.bx { font-size: 11.5px; }
