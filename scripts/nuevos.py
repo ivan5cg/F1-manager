@@ -14,6 +14,7 @@ Abu Dabi) es una estimación: la pole anterior por POLE_2026, lo que han perdido
 circuitos con pole de 2025 y de 2026. Los adelantamientos por carrera son una estimación del juego y lo dicen en su
 campo «fuente».
 """
+from viento_dominante import VIENTO
 import json, math, os, sys, urllib.request
 
 ROOT = os.path.join(os.path.dirname(__file__), "..", "data", "circuitos")
@@ -238,6 +239,8 @@ for cid, c in C.items():
     d["horario"] = c["horario"]
     d["adelantamientos"] = c["adel"]
     d["clima"] = c["clima"]
+    # viento dominante: en scripts/viento_dominante.py (que también lo escribe en los circuitos que ya existen)
+    if cid in VIENTO: d["clima"]["vientoDominante"], d["clima"]["vientoDispersion"] = VIENTO[cid]
     d["puntos"] = pts
     d["escala"] = esc
     d["fuenteTrazado"] = fuente

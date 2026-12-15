@@ -1,5 +1,5 @@
 // Radar meteorológico: campo de lluvia pintado con la paleta por bandas de los radares reales.
-import { RadarFrame, cellRain, fbm } from "../sim/weather";
+import { RadarFrame, cellRain, drizzleAt, fbm } from "../sim/weather";
 
 /** Bandas de intensidad (mm/h) y su color. */
 export const RADAR_STEPS: [number, string][] = [
@@ -25,7 +25,7 @@ export function renderField(f: RadarFrame, cx: number, cy: number, R: number, S:
   }
   if (f.drizzle > 0) for (let j = 0; j < H; j++) for (let i = 0; i < S; i++) {
     const x = x0 + (i + 0.5) * kx, y = y0 - (j + 0.5) * ky;
-    out[j * S + i] += f.drizzle * (0.4 + 1.2 * fbm(x * 0.15, y * 0.15 + f.clock * 0.01, 7));
+    out[j * S + i] += drizzleAt(f, x, y);
   }
   return out;
 }
