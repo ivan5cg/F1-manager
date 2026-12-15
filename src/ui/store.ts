@@ -277,6 +277,15 @@ export interface Prefs {
   sensibilidadPaddock?: number;
   /** Modo escenario: las mejores estrellas (0 a 3) de cada escenario jugado. */
   escenarios?: Record<string, number>;
+  /** Tema visual: «grafito» (rótulos de tele, por defecto) o «limpio» (tarjetas planas y redondeadas). */
+  tema?: Tema;
+}
+/** Temas visuales; sus fichas de color están en style.css y tema-limpio.css. */
+export type Tema = "grafito" | "limpio";
+export const TEMAS: [Tema, string][] = [["grafito", "Grafismo de tele"], ["limpio", "Limpio"]];
+/** Pone el tema en la página (atributo data-tema de <html>). */
+export function aplicaTema(t: Tema | undefined) {
+  document.documentElement.dataset.tema = t ?? "grafito";
 }
 /** Velocidades de la sesión (× tiempo real). */
 export const SPEEDS = [1, 2, 4, 8, 16, 64];
@@ -318,6 +327,7 @@ export function loadPrefs(): Prefs {
       if (o.paddock === "3d" || o.paddock === "2d") p.paddock = o.paddock;
       if (o.camaraPaddock === "primera" || o.camaraPaddock === "tercera" || o.camaraPaddock === "arriba") p.camaraPaddock = o.camaraPaddock;
       if (typeof o.sensibilidadPaddock === "number" && o.sensibilidadPaddock >= 0.5 && o.sensibilidadPaddock <= 2) p.sensibilidadPaddock = o.sensibilidadPaddock;
+      if (o.tema === "grafito" || o.tema === "limpio") p.tema = o.tema;
       if (o.escenarios && typeof o.escenarios === "object") p.escenarios = Object.fromEntries(Object.entries(o.escenarios).filter(([, v]) => typeof v === "number"));
       if (o.sonido && typeof o.sonido === "object") {
         const so = o.sonido as Partial<SoundPrefs>;
