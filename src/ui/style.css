@@ -62,6 +62,12 @@ h2 { font: 900 12px var(--font); color: var(--dim); text-transform: uppercase; l
 .kv b { text-align: right; font-weight: 700; }
 .tyre { display: inline-flex; align-items: center; justify-content: center; width: 17px; height: 17px; border-radius: 50%; border: 3px solid; font: 900 9px var(--font); background: #000; color: #fff; flex: none; vertical-align: middle; }
 .tyre.big { width: 30px; height: 30px; font-size: 12px; border-width: 4px; }
+/* letra del compuesto centrada: Titillium deja más hueco arriba que abajo y con la altura de línea
+   normal la letra caía casi 1 px por debajo del centro. Con line-height 1 y medio píxel abajo
+   queda a ±0,25 px en los tamaños de siempre (17, 15, 14 y 30 px); los de 13-14 px con letra de
+   7 px se quedan como estaban, que ya iban mejor así. */
+.tyre { line-height: 1; padding-bottom: .5px; }
+.mtr .tyre, .mw-duel span .tyre, .mw-car > span .tyre { line-height: normal; padding-bottom: 0; }
 table.tv { width: 100%; border-collapse: collapse; font-size: 13px; }
 table.tv td, table.tv th { padding: 0 6px 0 0; height: 24px; border-bottom: 1px solid #000; text-align: left; white-space: nowrap; }
 table.tv td:first-child { padding: 0; width: 26px; }
