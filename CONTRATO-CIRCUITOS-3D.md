@@ -189,6 +189,9 @@ El compilador asigna estos nombres exactos de material para que el cargador los 
     "puntos": [[18.2, 0.0, 120.5, 5410.0]],
     "cajones": [[24.1, 0.0, 45.0, 1.57]]
   },
+  "bosque": {
+    "borde": [[95.0, 1.2, -648.2, 16.5]]
+  },
   "camarasTv": [
     { "s0": 800, "s1": 1080, "pos": [95.0, 9.0, -648.2], "fov": 28 }
   ],
@@ -196,6 +199,7 @@ El compilador asigna estos nombres exactos de material para que el cargador los 
 }
 ```
 
+- **`bosque.borde` (opcional en v1)** contiene hasta **4.000** puntos del lindero visible desde la pista, a un máximo de **80 m** del eje en planta y separados unos **6–10 m** a lo largo de cada tramo. Cada entrada `[x, y, z, altura]` expresa en metros la base del árbol en el espacio 3D del §2 (`y` a la cota del terreno) y su altura positiva desde la base. Se excluyen claros, escapatorias, muros, gradas y la reserva de 10 m desde el borde de la pista. Si falta `bosque` o `borde`, o la lista está vacía, el motor no instancia árboles de lindero.
 - **Regla de oro de `meta.json`**: los coches sobre la pista y en el pit-lane usan **`pista.cotas` / `pista.peraltes`** y **`pitlane.puntos` / `pitlane.cajones`** en espacio 3D exacto `(x, y, z)`, nunca las reglas antiguas de `map3d.ts`. Así es imposible que un coche flote o atraviese un muro del GLB.
 - **Respaldo automático**: si `circuito.glb` o `meta.json` no existen para un circuito o fallan al descargar sin red ni caché, el motor carga automáticamente el generador procedural actual. Nunca hay pantalla de error ni bloqueo.
 
@@ -246,3 +250,4 @@ En cada circuito compilado se inspeccionan:
 |---|---|---|
 | 14-12-2026 | Primera versión de `CONTRATO-CIRCUITOS-3D.md`: reparto Antigravity / GPT / Opus, coordenadas únicas, esquema `data/circuitos-src/<id>.json` (v1), especificación `circuito.glb` + `meta.json` (v1), presupuestos reales por calidad y protocolo de verificación | No (nuevo contrato de circuitos) |
 | 14-12-2026 | Añadido el campo opcional `pitlane.anchoExplanada` al esquema `circuitos-src` (v1) para separar la anchura de la calle de trabajo (`BOXES_EXPLANADA`) entre el borde de `PITLANE` y la fachada de `boxes_principal`, colocando los `cajones` en el centro de dicha calle | No (campo opcional con valor por defecto en v1) |
+| 15-12-2026 | El §4.3 incorpora `bosque.borde` para instanciar árboles en el lindero visible desde la pista | No (opcional en v1) |
