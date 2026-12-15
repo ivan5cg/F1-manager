@@ -10,7 +10,7 @@ import { Session, Car, RaceEvent, SESSION_NAMES, SessionKind, isRaceKind, isQual
 import { COMPOUNDS, Compound, DRY, ALL, setWear, TyreSet, WET, trackGrip, compoundTag } from "../sim/tyres";
 import { rainAt, forecast, RadarFrame, windNow } from "../sim/weather";
 import { renderField, colorize, terrain, RADAR_STEPS, fmtHour } from "./radar";
-import { helmetSvg, reducedMotion, lightAt, skyIcon, driverFlag } from "./visual";
+import { helmetSvg, reducedMotion, lightAt, skyIcon, driverFlag, luminance } from "./visual";
 
 import { makeRun, planOptions, teamTakesOver, NOSE_TIME, ruleSatisfied, PREGUNTAS } from "../sim/strategy";
 import { Rng } from "../sim/rng";
@@ -2176,7 +2176,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     const cars = mine();
     if (!drvEl.dataset.built) {
       drvEl.dataset.built = "1";
-      drvEl.innerHTML = cars.map((c) => `<div class="dcard" data-card="${c.id}"><div class="h"></div><div class="ln"></div><div class="mid"><div class="stats"></div></div><div class="b"></div></div>`).join("");
+      drvEl.innerHTML = cars.map((c) => `<div class="dcard" data-card="${c.id}" style="--tc:${c.team.color};--tci:${luminance(c.team.color) > 0.5 ? "#0d1015" : "#ffffff"}"><div class="h"></div><div class="ln"></div><div class="mid"><div class="stats"></div></div><div class="b"></div></div>`).join("");
     }
     const set = (el: Element, h: string) => { if (el.innerHTML !== h) el.innerHTML = h; };
     cars.forEach((c, i) => {
