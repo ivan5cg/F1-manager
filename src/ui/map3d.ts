@@ -36,7 +36,7 @@ import {
   modLoadLandmarkGlb, modLoadKitGlb, modLoadSafetyCar, modLoadEnvTree, modLoadCrewModels,
   modLoadYachtModel, modLoadTexImage, modLoadHdriRaw, cloneTemplateTex,
 } from "./map3d/recursos";
-import { BIOMES, F1_TRACK_ADS, drawF1AdPanel, hash2, vnoise, detailTex } from "./map3d/biomas";
+import { BIOMES, F1_TRACK_ADS, drawF1AdPanel, hash2, vnoise, detailTex, blur } from "./map3d/biomas";
 import { GLSL_NOISE, createRibbonMatFactory, DOF_SHADER, GRADE_SHADER } from "./map3d/shaders";
 import { buildTrackData, sampleTrack, arrAt as arrAtTrack, pitRampOf, pitBoxRampOf, pitLaneOffOf, pitTunnelYOf } from "./map3d/trazado";
 import {

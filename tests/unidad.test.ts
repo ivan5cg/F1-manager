@@ -582,3 +582,26 @@ test("tiempo: masas de aire estables sin tormentas; frentes que cambian el aire 
   assert.ok(Math.abs(Math.hypot(mx, my) / dkm - 1) < 0.01 && (mx * ux + my * uy) / dkm > 0.99, `se mueve ${mx.toFixed(2)}, ${my.toFixed(2)} km`);
   assert.ok(Math.abs(drizzleAt({ drizzle: 1, dz: w.dz }, 1 + mx, 2 + my) - drizzleAt({ drizzle: 1, dz: dz0 }, 1, 2)) < 1e-9);
 });
+
+test("ficheros sin comprobación de tipos: no llaman por error a funciones globales del navegador", () => {
+  // En un fichero con // @ts-nocheck, una función que se usa sin importarla no da error de compilación si se llama
+  // como una global del navegador: blur() era window.blur(), que devuelve undefined, y el mapa 3D no se abría en ningún
+  // circuito (se había movido a map3d/biomas.ts sin añadirla al import). Cada nombre así que se llame suelto tiene que
+  // estar definido o importado en el propio fichero.
+  const GLOBALES = ["blur", "focus", "close", "open", "stop", "print", "scroll", "scrollTo", "scrollBy", "find", "moveTo", "moveBy", "resizeTo", "resizeBy", "alert", "confirm", "prompt", "getSelection"];
+  const files: string[] = [];
+  const walk = (d: string) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.ts$/.test(e.name)) files.push(p); } };
+  walk("src");
+  const sinTipos = files.filter((f) => fs.readFileSync(f, "utf8").startsWith("// @ts-nocheck"));
+  assert.ok(sinTipos.includes(path.join("src", "ui", "map3d.ts")));
+  const fallos: string[] = [];
+  for (const f of sinTipos) {
+    const src = fs.readFileSync(f, "utf8");
+    for (const n of GLOBALES) {
+      if (!new RegExp(`(?<![\\w.$])${n}\\s*\\(`).test(src)) continue;
+      const def = new RegExp(`(function\\s+${n}\\b|(const|let|var)\\s+${n}\\b|import\\s*\\{[^}]*\\b${n}\\b[^}]*\\}|[(,]\\s*${n}\\s*[,)=])`);
+      if (!def.test(src)) fallos.push(`${f}: ${n}() sin definir ni importar (sería window.${n})`);
+    }
+  }
+  assert.deepEqual(fallos, []);
+});
