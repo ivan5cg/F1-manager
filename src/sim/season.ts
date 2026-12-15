@@ -3,7 +3,7 @@ import type { TeamDef, ResultRow, DriverDef, LongRun, Librea } from "./session";
 import type { SeasonRecord } from "./career";
 import type { WeekendState } from "./weekend";
 import type { Compound } from "./tyres";
-import type { CustomTeam } from "./market";
+import type { CustomTeam, CarryCoche } from "./market";
 import type { PuState } from "./powerunit";
 import type { DevState } from "./development";
 import type { PaddockState } from "./encuentros";
@@ -22,6 +22,8 @@ export interface RaceSummary {
   key: { lap: number; text: string }[]; // momentos clave
   fl?: { id: number; t: number; lap: number }; // vuelta rápida
   photos?: { src: string; text: string; lap: number }[]; // fotos del 3D (máx. 10), si se vio en 3D y hay sitio
+  /** Titulares del paddock de ese fin de semana (plantón del jueves, encuentros), para la portada del lunes. */
+  paddock?: string[];
 }
 
 export interface RoundResult {
@@ -78,6 +80,8 @@ export interface SeasonState {
   /** «Crear equipo»: tus pilotos tal como son esta temporada (con su edad) y lo que conserva tu coche del año pasado. */
   misPilotos?: DriverDef[];
   carry?: number;
+  /** El resto de lo que conserva tu coche (motor, fiabilidad, batería, estela, curvas): ver CarryCoche en market.ts. */
+  carryCoche?: CarryCoche;
   /** Pilotos sin equipo (libres, reservas y novatos) y hasta qué año tiene contrato cada piloto. */
   pool?: DriverDef[];
   contracts?: Record<string, number>;

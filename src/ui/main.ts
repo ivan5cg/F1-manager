@@ -64,6 +64,11 @@ function finishSession(wk: Weekend, kind: SessionKind, sess: Session) {
   if (!s.gp) settlePkg(s, wk);
   const gp = kind === "TEST" ? `Test de Pretemporada ${yearOf(s)} · Barcelona` : CIRCUITS[st.circuitId].gp;
   const sum = isRaceKind(kind) ? buildSummary(sess) : null;
+  // lo que dio que hablar en el paddock ese fin de semana sale en la portada del lunes (y se guarda con ella)
+  if (sum && kind === "RACE" && !s.gp && s.paddock?.titulares.length) {
+    sum.paddock = s.paddock.titulares.slice(-2);
+    s.paddock.titulares = [];
+  }
   const rows0 = sess.results();
   if (sum) st.summaries = { ...st.summaries, [kind]: sum };
   let extra = "", hitos = "";

@@ -1234,7 +1234,7 @@ export class Session {
     if (!set) return;
     c.usedCompounds = new Set();
     this.mount(c, set);
-    c.plan = planStrategy(this, c, c.e.knowledge, 0, set.c, 0, null);
+    c.plan = planStrategy(this, c, c.e.knowledge, 0, set.c, set.laps, null); // un juego usado dura menos
   }
   setFuel(c: Car, marginLaps: number) {
     if (this.t > 0) return;
@@ -1818,7 +1818,7 @@ export class Session {
     const set = c.e.sets.find((x) => x.id === setId && !x.returned);
     if (!set || set === c.tyres) return false;
     this.mount(c, set);
-    c.plan = { stints: [...c.plan.stints.slice(0, c.stops), ...planStrategy(this, c, c.e.knowledge, this.lapsDone(c), set.c, 0, null).stints] };
+    c.plan = { stints: [...c.plan.stints.slice(0, c.stops), ...planStrategy(this, c, c.e.knowledge, this.lapsDone(c), set.c, set.laps, null).stints] };
     this.log({ kind: "pit", carId: c.id, text: `🔧 ${c.d.abrev} cambia a ${COMPOUNDS[set.c].name.toLowerCase()} durante la bandera roja`, important: c.player });
     return true;
   }
@@ -2573,6 +2573,8 @@ export class Session {
       // al simular hasta el final, el equipo también lleva a tus pilotos (con la estrategia elegida)
       if (ms === this.N - 3 && !this.gridForm && (!c.player || this.autoPlayers)) { aiDecide(this, c); aiModes(this, c, this.laps - this.lapsDone(c) - 1); }
       if (ms === this.N - 3 && c.player && !this.autoPlayers) this.playerAdvice(c);
+      // ritmo en «Auto»: lo decide el ingeniero con las mismas cuentas que la IA (el motor sigue siendo tuyo)
+      if (ms === this.N - 3 && c.player && !this.autoPlayers && c.autoPush && !this.gridForm) aiModes(this, c, this.laps - this.lapsDone(c) - 1);
       if (c.player && !this.autoPlayers) this.playerFight(c);
     }
     aiErs(this, c);
@@ -3970,11 +3972,13 @@ export class Session {
    */
   private playerFight(c: Car) {
     const b = c.fightBoost;
-    const left = this.laps - this.lapsDone(c) - 1;
     const ahead = c.aheadId >= 0 ? this.carById(c.aheadId) : null;
     const sameLap = !!ahead && ahead.loc === "track" && this.lapsDone(ahead) === this.lapsDone(c);
     const gapA = sameLap ? c.followGap : 99, gapB = c.chased ?? 99;
-    const fuelOk = c.fuel / this.fuelLap(c) > left + 0.8;
+    // gasolina que sobra al ritmo normal, en vueltas (como la casilla «Gasolina»): entra si sobran 0,3 y no sale
+    // hasta que sobre menos de 0,1, para que no se encienda y se apague dentro de la misma vuelta
+    const spare = c.fuel / this.fuelLap(c) - Math.max(0, this.laps - c.s / this.L);
+    const fuelOk = spare > (b ? 0.1 : 0.3);
     const ok = this.autoFight && this.flag === "green" && c.loc === "track" && !c.fault && !c.pitRequest && fuelOk && !c.tyres?.punctured;
     // con histéresis: entra a 0,7 s y no sale hasta 1,1 s
     const fight = ok && (b ? gapA < 1.1 || gapB < 1.1 : gapA < 0.7 || gapB < 0.7);

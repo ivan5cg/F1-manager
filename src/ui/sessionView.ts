@@ -2154,7 +2154,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       if (redRace) btns = c.loc !== "track" ? `<button disabled>Bandera roja</button>` : sess.redHeld(c) ? `<button class="yellow" data-a="red" data-i="${i}">Neumáticos${c.wing > 0 ? " y morro" : ""}</button>` : `<button disabled>Hacia el pit-lane…</button>`;
       else if (race) {
         // ritmo de un toque (el elegido lleva su nombre) y la parada: BOX con el juego del plan, ▾ para elegir otro
-        const pads = PUSH_SHORT.map((n, k) => `<button class="pd${k === c.push ? " sel" : ""}" style="--pc:${PUSH_COL[k]}" data-a="push" data-v="${k}" data-i="${i}" title="${PUSH_NAMES[k]}" aria-label="Ritmo: ${PUSH_NAMES[k]}" aria-pressed="${k === c.push}">${k === c.push ? n : ""}</button>`).join("");
+        const pads = PUSH_SHORT.map((n, k) => `<button class="pd${k === c.push ? " sel" : ""}" style="--pc:${PUSH_COL[k]}" data-a="push" data-v="${k}" data-i="${i}" title="${PUSH_NAMES[k]}" aria-label="Ritmo: ${PUSH_NAMES[k]}" aria-pressed="${k === c.push}">${k === c.push ? (c.autoPush ? `A·${n}` : n) : ""}</button>`).join("");
         const onTrack = c.loc === "track";
         const pb = onTrack && !c.pitRequest ? planBox(c) : null;
         const lbl = c.pitRequest ? "BOX ✓" : pb ? `BOX ${tyreHtml(pb.comp)}` : "BOX";
@@ -2184,11 +2184,11 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     const c = mine()[Number(b.dataset.i)];
     if (!c) return;
     const a = b.dataset.a;
-    if (a === "push") { buzz(HAPTIC.tap); ritmoOrden(c, () => (c.push = Number(b.dataset.v))); }
+    if (a === "push") { buzz(HAPTIC.tap); ritmoOrden(c, () => { c.autoPush = false; c.push = Number(b.dataset.v); }); }
     if (a === "box") boxSheet(c);
     if (a === "boxplan") { const pb = planBox(c); if (pb) requestBox(c, pb.set); else boxSheet(c); }
     if (a === "let") letPass(c);
-    if (a === "ahorro") { buzz(HAPTIC.tap); ritmoOrden(c, () => { c.push = 0; c.engine = 0; }); }
+    if (a === "ahorro") { buzz(HAPTIC.tap); ritmoOrden(c, () => { c.autoPush = false; c.push = 0; c.engine = 0; }); }
     if (a === "red") redSheet(c);
     if (a === "go") quali ? qualiSheet(c) : practiceSheet(c);
     if (a === "in") { sess.abortRun(c); showToast(`📻 ${c.d.abrev}: "Entendido, entro a boxes."`, 2500); }
@@ -2435,7 +2435,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
         <div class="pc-al">${c.wing > 0 ? `<span class="yellow" title="Lo que cuesta por vuelta">alerón −${sess.wingLoss(c).toFixed(1)} s</span>` : ""}${race && c.fault ? `<span class="redt" title="Motor en Ahorro y ritmo bajo para que aguante">⚠️ ${esc(c.fault.what)} ${Math.round(c.fault.lvl * 100)} %</span>` : ""}${c.floor > 0 ? `<span class="redt" title="No se puede arreglar en boxes">fondo −${(c.floor * 100 * sess.secPerGrip).toFixed(1)} s</span>` : ""}${race && c.penS ? `<span class="redt" title="Se cumple en la próxima parada o se suma al final">+${c.penS} s</span>` : ""}${race && (c.tlStrikes ?? 0) >= 3 ? `<span class="dim" title="Bandera blanca y negra: límites de pista">🏁 ${c.tlStrikes}</span>` : ""}</div>
         ${t ? `<div class="pc-t">${axle("Del.", t.F, 0)}${axle("Tras.", t.R, 1)}</div>` : ""}
         <div class="pc-s">${cell("Última", fmtLap(c.lapTimes[c.lapTimes.length - 1]))}${cell("Mejor", fmtLap(c.best))}${t ? cell("Posible", fmtLap(sess.estLap(c))) : ""}${cell("Combust.", `${c.fuel.toFixed(1)} kg${race ? ` <small>${fuelDelta >= 0 ? "+" : ""}${fuelDelta.toFixed(1)} v</small>` : ""}`)}${sess.ersLabel ? cell(sess.ersLabel, `${Math.round((c.soc / SOC_MAX) * 100)} %`) : ""}${c.e.pu ? cell("Motor", `${Math.round(puLife(c.e.pu.km0 + c.puKm) * 100)} % vida`) : ""}${race ? cell("Plan", plan || "—", !c.e.pu) : ""}</div>
-        ${race ? `<div class="pc-c">${seg("push", "Ritmo", PUSH_NAMES, c.push)}${seg("engine", "Motor", ENGINE_NAMES, c.engine)}${sess.ersLabel ? seg("ers", sess.ersLabel, ERS_SHORT, c.ers, c.autoErs) : ""}${seg("fight", "Pelea", ["Defender", "No pelear"], c.fight === "yield" ? 1 : 0, (c.fight ?? "auto") === "auto")}${seg("risk", "Riesgo", RISK_NAMES, c.risk === "duro" ? 1 : 0)}${c.wing > 0 ? seg("nose", "Morro", ["Cambiar", "Dejar"], c.nose === "no" ? 1 : 0, (c.nose ?? "auto") === "auto") : ""}</div>` : ""}
+        ${race ? `<div class="pc-c">${seg("push", "Ritmo", PUSH_NAMES, c.push, c.autoPush)}${seg("engine", "Motor", ENGINE_NAMES, c.engine)}${sess.ersLabel ? seg("ers", sess.ersLabel, ERS_SHORT, c.ers, c.autoErs) : ""}${seg("fight", "Pelea", ["Defender", "No pelear"], c.fight === "yield" ? 1 : 0, (c.fight ?? "auto") === "auto")}${seg("risk", "Riesgo", RISK_NAMES, c.risk === "duro" ? 1 : 0)}${c.wing > 0 ? seg("nose", "Morro", ["Cambiar", "Dejar"], c.nose === "no" ? 1 : 0, (c.nose ?? "auto") === "auto") : ""}</div>` : ""}
       </div>`;
     };
     const body = () => mine().map(card).join("");
@@ -2453,7 +2453,11 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
         if (!sg) return;
         const c = mine()[Number(sg.dataset.i)];
         const k = sg.dataset.k;
-        if (k === "push") ritmoOrden(c, () => (c.push = Number(b.dataset.v)));
+        if (k === "push") {
+          // «Auto»: el ingeniero lleva el ritmo vuelta a vuelta (gomas, gasolina, quién hay cerca) hasta que lo toques
+          if (b.dataset.v === "auto") c.autoPush = true;
+          else ritmoOrden(c, () => { c.autoPush = false; c.push = Number(b.dataset.v); });
+        }
         if (k === "engine") ritmoOrden(c, () => (c.engine = Number(b.dataset.v)));
         if (k === "ers") { if (b.dataset.v === "auto") c.autoErs = true; else { const was = c.ers; c.autoErs = false; c.ers = Number(b.dataset.v); if (c.ers !== was) sess.ersOrder(c); } }
         if (k === "fight") {

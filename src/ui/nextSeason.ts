@@ -10,7 +10,7 @@ import { recordExtras } from "../sim/hitos";
 import { seatAt, gpOf, galaOf } from "./ritual";
 import { offSeason, initialContracts, rating, ageOf, FIRST_YEAR, SeasonRecord, MAX_AGE, salaryFor, clauseFor, midSeason, SeatNow, WinterPlan, DEFAULT_WINTER, developPlayerWinter, normalizeGridScale } from "../sim/career";
 import { Rng } from "../sim/rng";
-import { publicDriver, trueTech, NEW_TEAM, PLAYER_TEAM_ID, clauseOf } from "../sim/market";
+import { publicDriver, trueTech, NEW_TEAM, PLAYER_TEAM_ID, clauseOf, buildGrid, carryCocheDe } from "../sim/market";
 import { saveSeason } from "./store";
 import type { DriverDef, TeamDef } from "../sim/session";
 import { tanteosVivos, ordenarCandidatos, factorClausulaTanteo, type CandidatoMercado } from "../paddock/mercado";
@@ -328,6 +328,9 @@ export function buildNextSeason(s: SeasonState, choices: { keep: boolean; sign?:
     const tech = MARKET.tecnicos.find((x) => x.nombre === s.equipo!.tecnico);
     const design = (tech ? trueTech(tech, s.trueSeed ?? s.seed).diseno : 0) + NEW_TEAM.agarre;
     next.carry = Math.round((myNorm.agarre - design - NEW_TEAM.agarre * 0.5) * 100) / 100;
+    // y el resto del coche de invierno (motor, fiabilidad, batería, estela, curvas), frente a uno recién hecho
+    const nuevo = buildGrid(BASE_TEAMS, MARKET, s.equipo, s.trueSeed ?? s.seed, 0, true, { agarre: 0, extra: s.misPilotos }).teams.find((t) => t.id === PLAYER_TEAM_ID);
+    if (nuevo) next.carryCoche = carryCocheDe(myNorm, nuevo);
   } else {
     const rawGrid = (s.grid ?? BASE_TEAMS).map((t) => (t.id === s.playerTeam ? myNextCar : out.base.find((b) => b.id === t.id)!));
     next.grid = normalizeGridScale(rawGrid, meanAgarre, meanPotencia);

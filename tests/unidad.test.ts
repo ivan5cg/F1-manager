@@ -1,5 +1,7 @@
 // Tests rápidos de piezas concretas (unos segundos).
 import { test } from "node:test";
+import { headlines } from "../src/ui/prensa";
+import type { RaceSummary } from "../src/sim/season";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -417,4 +419,71 @@ test("gasolina: la proyección sigue al ritmo y al motor, y el aviso para la ses
   for (let i = 0; i < 40000 && s.lapsDone(c) < 3 && c.loc !== "out"; i++) s.step();
   assert.equal(avisos.length, 1, avisos.join(" | "));
   assert.match(avisos[0], /no llegamos/);
+});
+
+test("pelea automática con gasolina «Exacto»: no se enciende y apaga dentro de la vuelta y la corta la gasolina", () => {
+  const s = benchRace("monza", 3);
+  s.laps = 20;
+  s.autoFight = true;
+  s.flag = "green";
+  const [c, a] = s.cars;
+  c.player = true; c.push = 2; c.engine = 1;
+  for (const x of [c, a]) x.loc = "track";
+  c.aheadId = a.id;
+  c.followGap = 0.5; // a tiro del de delante
+  const fight = (vuelta: number, sobra: number) => {
+    c.s = s.L * vuelta; a.s = c.s + 40;
+    c.fuel = s.fuelLap(c) * (s.laps - vuelta + sobra);
+    (s as any).playerFight(c);
+    return !!c.fightBoost;
+  };
+  // «Exacto» en Monza: sobran 0,5 kg, unas 0,45 vueltas
+  const exacto = 0.5 / s.fuelLap(c);
+  assert.ok(fight(5.2, exacto), "entra en la pelea");
+  // antes, pasado el ~60 % de la vuelta la condición fallaba y la pelea se apagaba hasta la vuelta siguiente
+  assert.ok(fight(5.8, exacto), "sigue en la pelea al final de la vuelta");
+  assert.ok(fight(6.3, 0.15), "con lo justo, sigue (histéresis)");
+  assert.ok(!fight(6.5, 0.05), "sin gasolina de sobra, deja de pelear");
+  assert.equal(c.engine, 1, "y devuelve el motor como estaba");
+  assert.ok(!fight(6.6, 0.2), "y no vuelve a entrar hasta que sobren 0,3 vueltas");
+});
+
+test("neumático de salida usado: el plan cuenta con las vueltas que ya lleva", () => {
+  const s = benchRace("bahrein", 3);
+  const c = s.cars[0];
+  c.player = true;
+  const nuevo = c.e.sets.find((x) => x.c === "M" && x.laps === 0 && !x.returned)!;
+  s.setStartTyre(c, nuevo.id);
+  const fin0 = c.plan.stints[0].endLap;
+  // el mismo juego con 12 vueltas encima (como uno de la clasificación)
+  const usado = { ...nuevo, id: `${nuevo.id}-usado`, laps: 12 };
+  c.e.sets.push(usado);
+  s.setStartTyre(c, usado.id);
+  assert.equal(c.plan.stints[0].c, "M");
+  assert.ok(c.plan.stints[0].endLap < fin0, `con uno nuevo para en la ${fin0}; con 12 vueltas, en la ${c.plan.stints[0].endLap}`);
+});
+
+test("ritmo en «Auto»: el ingeniero lo lleva también en tus coches; si no, se respeta el tuyo", () => {
+  const corre = (auto: boolean) => {
+    const s = benchRace("monza", 3);
+    s.laps = 10;
+    s.autoFight = false;
+    const c = s.cars[0];
+    c.player = true; c.autoPush = auto; c.push = 2; c.engine = 1;
+    c.fuel = s.fuelLap(c) * 9; // no llega: hay que levantar
+    for (let i = 0; i < 40000 && s.lapsDone(c) < 2 && c.loc !== "out"; i++) s.step();
+    return c.push;
+  };
+  assert.equal(corre(false), 2, "sin «Auto», el ritmo que pusiste");
+  assert.ok(corre(true) <= 1, "con «Auto» y sin gasolina, el ingeniero levanta");
+});
+
+test("portada del lunes: saca los titulares del paddock guardados con la carrera", () => {
+  const sum: RaceSummary = { laps: 10, lapOrder: [[0, 1, 2]], order: [0, 1, 2], stints: {}, ends: {}, mine: [2], key: [] };
+  const plantón = "Plantón en la rueda de prensa del jueves: malestar entre la prensa del paddock";
+  const sin = headlines(sum, undefined, "Gran Premio de Italia", "x");
+  const con = headlines({ ...sum, paddock: [plantón] }, undefined, "Gran Premio de Italia", "x");
+  assert.ok(!sin.side.includes(plantón));
+  assert.ok(con.side.includes(plantón), con.side.join(" | "));
+  assert.equal(con.title, sin.title, "la portada no cambia por lo demás");
 });
