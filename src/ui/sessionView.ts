@@ -21,7 +21,7 @@ import { createExperta, EXPERTA } from "./experta";
 import { createVoces, voiceOf, Orden } from "./voces";
 import { moralLabel } from "../sim/morale";
 import { createAudio, type CarHeard, type PitStopHeard, type OnboardAudioFx } from "./audio";
-import { saveSession, loadPrefs, savePrefs, setParked, PausePrefs, SPEEDS } from "./store";
+import { saveSession, loadPrefs, savePrefs, setParked, PausePrefs, SPEEDS, aplicaTema, TEMAS, type Tema } from "./store";
 
 type TowerMode = "int" | "gap" | "last" | "tyre";
 
@@ -123,7 +123,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
 
   app.innerHTML = `
   <div id="sess">
-    <div class="ctrl"><button id="menu" class="menu" title="Menú: simular hasta el final, datos, ajustes, salir" aria-label="Menú">☰</button><span class="gp" title="${esc(SESSION_NAMES[kind])} · ${esc(def.nombre)}">${flagHtml(def.bandera)} <b id="gpk"></b></span><div class="speed" id="speed"></div></div>
+    <div class="ctrl"><button id="menu" class="menu" title="Menú: simular hasta el final, datos, ajustes, salir" aria-label="Menú">☰</button><span class="gp" title="${esc(SESSION_NAMES[kind])} · ${esc(def.nombre)}">${flagHtml(def.bandera)} <b id="gpk"></b><span class="gpn"><b>${esc(def.gp.replace(/^Gran Premio (de los |de la |del |de )?/, ""))}</b><small>${esc(SESSION_NAMES[kind])} · ${esc(def.nombre)}</small></span></span><div class="speed" id="speed"></div></div>
     <div class="lapc mono" id="lapc"></div>
     <div class="main"><div class="bigban" id="bigban" aria-live="polite"></div>
       <div class="leftcol"><div class="tower" id="tower"></div><div class="toast" id="toast" title="Dirección de carrera y meteo"></div></div>
@@ -1792,7 +1792,9 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     const fl = sess.flag === "red" ? " fr" : sess.flag !== "green" || sess.yellows.some((y) => y.until > sess.t) ? " fy" : "";
     // en la pausa entre partes ya lo dice «Empieza en …»: sin el reloj repetido al lado
     const vHtml = sess.inBreak > 0 ? "" : `<span class="v${fl}">${v}</span>`;
-    $("#lapc").innerHTML = `<span class="k">${k}</span>${vHtml}${st ? `<span class="s ${cls}">${st}</span>` : ""}`;
+    // barra de progreso de la carrera (solo la muestra el tema limpio)
+    const prog = race ? `<i class="lprog" style="--p:${(100 * Math.min(1, sess.leaderLap / sess.laps)).toFixed(1)}%"></i>` : "";
+    $("#lapc").innerHTML = `<span class="k">${k}</span>${vHtml}${st ? `<span class="s ${cls}">${st}</span>` : ""}${prog}`;
     const w = sess.weather;
     // noche, tarde o día según la hora local de la sesión (Singapur y Baréin, de noche)
     const luz = lightAt(w.clock), sessEl = document.getElementById("sess");
@@ -1823,9 +1825,17 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       ? rainAlert.kind === "stop" ? `Lluvia ${f1(rAvg)}${sub("&nbsp;mm/h")}&nbsp;<span class="yellow" title="Previsión de tu meteorólogo">· ${rainAlert.text}</span>` : `<span title="Lluvia media ${f1(rAvg)} mm/h · máxima ${f1(rMax)} mm/h">Lluvia ${f1(rAvg)}–${f1(rMax)}${sub("&nbsp;mm/h")}</span>`
       : rainAlert.kind === "start" ? `<span class="yellow" title="Previsión de tu meteorólogo">${rainAlert.text}</span>` : w.cloud > 0.6 ? "Cubierto" : w.cloud > 0.3 ? "Nubes" : "Sol";
     // tres filas cortas que caben en el lateral del móvil; lo que sobra (unidades, estado, segundos) solo con sitio (.wxw)
-    $("#wx").innerHTML = `<span class="tab">Hora</span><span class="bar mono"><span class="sky">${fmtHour(w.clock)}${skyIcon(w.cloud, rAvg, w.clock)}</span><span title="Temperatura del aire">${w.airT.toFixed(0)}°<span class="wxw dim"> aire</span></span><span class="grow"></span><span class="sky" title="Viento">${arrow}${Math.round(wn.speed)}<span class="wxw">${sub("&nbsp;km/h")}</span></span></span>
+    const pistaHtml = `<span class="mono" title="Temperatura del asfalto">${T}°</span><span class="wxsec grow">${sw.map((x, k) => `<div title="S${k + 1}: ${x.toFixed(2)} mm · agarre ${pctTxt(secPct[k])}" style="background:${segCol(x, secPct[k])}">${x >= 0.005 ? x.toFixed(2) : ""}</div>`).join("")}</span><span class="mono small wxg${wMax > 0.05 ? " wet" : rub < 0.3 ? " verde" : ""}"><span class="wxw">${wState} </span>${pctTxt(lapPct)}${lossS >= 0.05 ? `<span class="wxw dim"> +${lossS.toFixed(1).replace(".", ",")}s</span>` : ""}</span>${wMax > 0.05 ? tyreHtml(best) : ""}`;
+    const pistaTitle = `Agarre de la pista frente a la mejor posible (seca, a su temperatura y con toda la goma), con el compuesto que mejor va: ${COMPOUNDS[best].name.toLowerCase()}. ${wState}: ${lossS >= 0.05 ? `+${lossS.toFixed(1)} s por vuelta` : "lo mejor posible"}. Goma en la trazada: ${Math.round(rub * 100)} %. Asfalto a ${T} °C.`;
+    // tema limpio: hora, aire y cielo en tres celdas con su rótulo encima, y la pista debajo a lo ancho
+    if (document.documentElement.dataset.tema === "limpio") {
+      $("#wx").innerHTML = `<div class="wxc"><i>Hora</i><b class="sky">${fmtHour(w.clock)}${skyIcon(w.cloud, rAvg, w.clock)}</b></div>
+        <div class="wxc"><i>Aire</i><b class="sky" title="Temperatura del aire y viento">${w.airT.toFixed(0)}°<span class="dim">${arrow}${Math.round(wn.speed)}</span></b></div>
+        <div class="wxc"><i>Cielo</i><b class="wxsky">${skyTxt}</b></div>
+        <div class="wxc wxp" title="${pistaTitle}"><i>Pista</i><b>${pistaHtml}</b></div>`;
+    } else $("#wx").innerHTML = `<span class="tab">Hora</span><span class="bar mono"><span class="sky">${fmtHour(w.clock)}${skyIcon(w.cloud, rAvg, w.clock)}</span><span title="Temperatura del aire">${w.airT.toFixed(0)}°<span class="wxw dim"> aire</span></span><span class="grow"></span><span class="sky" title="Viento">${arrow}${Math.round(wn.speed)}<span class="wxw">${sub("&nbsp;km/h")}</span></span></span>
       <span class="tab">Cielo</span><span class="bar wxsky">${skyTxt}</span>
-      <span class="tab">Pista</span><span class="bar" title="Agarre de la pista frente a la mejor posible (seca, a su temperatura y con toda la goma), con el compuesto que mejor va: ${COMPOUNDS[best].name.toLowerCase()}. ${wState}: ${lossS >= 0.05 ? `+${lossS.toFixed(1)} s por vuelta` : "lo mejor posible"}. Goma en la trazada: ${Math.round(rub * 100)} %. Asfalto a ${T} °C."><span class="mono" title="Temperatura del asfalto">${T}°</span><span class="wxsec grow">${sw.map((x, k) => `<div title="S${k + 1}: ${x.toFixed(2)} mm · agarre ${pctTxt(secPct[k])}" style="background:${segCol(x, secPct[k])}">${x >= 0.005 ? x.toFixed(2) : ""}</div>`).join("")}</span><span class="mono small wxg${wMax > 0.05 ? " wet" : rub < 0.3 ? " verde" : ""}"><span class="wxw">${wState} </span>${pctTxt(lapPct)}${lossS >= 0.05 ? `<span class="wxw dim"> +${lossS.toFixed(1).replace(".", ",")}s</span>` : ""}</span>${wMax > 0.05 ? tyreHtml(best) : ""}</span>`;
+      <span class="tab">Pista</span><span class="bar" title="${pistaTitle}">${pistaHtml}</span>`;
     // última vuelta de tu piloto (libres/clasificación): [P][NOMBRE][TIEMPO][+DIF]
     const lb = $("#lapban");
     if (!race) {
@@ -3045,6 +3055,9 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       ${([["volumen", "Volumen general"], ["motores", "Motores"], ["ambiente", "Ambiente"], ["radio", "Radio"]] as const).map(([k, n]) => `<label class="optrow volrow"><span class="grow">${n}</span><input type="range" min="0" max="100" step="5" data-vol="${k}" value="${Math.round(prefs.sonido[k] * 100)}" aria-label="${n}"></label>`).join("")}
       <h2>Vibración</h2>
       <label class="optrow"><input type="checkbox" id="phap" ${prefs.haptica !== false ? "checked" : ""}><span><b>Vibración háptica</b><br><span class="small dim">Toque suave en Android con los semáforos de salida, coche de seguridad, confirmación de parada y controles clave.</span></span></label>
+      <h2>Apariencia</h2>
+      <div class="optrow" style="display:block"><b>Tema</b><br><span class="small dim">Grafismo de tele: rótulos inclinados y con brillo. Limpio: tarjetas planas y redondeadas. Se cambia al momento.</span>
+        <div class="row qsel" style="gap:4px;margin-top:6px">${TEMAS.map(([v, n]) => `<button class="grow${(prefs.tema ?? "grafito") === v ? " on" : ""}" data-tema="${v}">${n}</button>`).join("")}</div></div>
       <h2>Mapa 3D</h2>
       <label class="optrow"><input type="checkbox" id="pperf" ${prefs.rendimiento3d ? "checked" : ""}><span><b>Mostrar rendimiento del 3D</b><br><span class="small dim">Fotogramas por segundo, calidad, resolución y triángulos, en una esquina del mapa. Tocándolo cambia la calidad.</span></span></label>
       <label class="optrow"><input type="checkbox" id="pahorro" ${prefs.ahorro3d ? "checked" : ""}><span><b>Ahorro de batería (30 fps)</b><br><span class="small dim">Limita el mapa 3D a 30 fotogramas por segundo para gastar menos batería y evitar que el móvil se caliente.</span></span></label>
@@ -3077,6 +3090,12 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       pf.onchange = () => { prefs.rendimiento3d = pf.checked; savePrefs(prefs); renderPerf(); };
       const pa = el.querySelector<HTMLInputElement>("#pahorro")!;
       pa.onchange = () => { prefs.ahorro3d = pa.checked; savePrefs(prefs); m3?.idle(); renderPerf(); };
+      const tb = el.querySelectorAll<HTMLButtonElement>("button[data-tema]");
+      tb.forEach((b) => (b.onclick = () => {
+        prefs.tema = b.dataset.tema as Tema; savePrefs(prefs); aplicaTema(prefs.tema);
+        tb.forEach((x) => x.classList.toggle("on", x === b));
+        renderTop();
+      }));
       const qb = el.querySelectorAll<HTMLButtonElement>("[data-q]");
       qb.forEach((b) => (b.onclick = () => {
         setQuality3d(b.dataset.q === "auto" ? undefined : Number(b.dataset.q));

@@ -1,9 +1,10 @@
 import "./style.css";
 import "./salas/salas.css";
 import "../paddock/paddock.css";
+import "./tema-limpio.css";
 
-// tema visual (las fichas de color están en style.css)
-document.documentElement.dataset.tema = "grafito";
+// tema visual (las fichas de color están en style.css y tema-limpio.css); se elige en Ajustes
+aplicaTema(loadPrefs().tema);
 
 // Si hay un despliegue nuevo y un chunk dinámico antiguo ya no existe en el servidor, recargar una vez
 window.addEventListener("vite:preloadError", (ev) => {
@@ -18,7 +19,7 @@ import { TEAMS, CIRCUITS, ROUNDS, DRIVERS, getTrack, useSeason, devContext, CALE
 import { applyMidSeason, yearOf, ajustaCalendario2027 } from "./nextSeason";
 import { newDev, newAeroPlan } from "../sim/development";
 import { builderScreen, PLAYER_TEAM_ID } from "./teamBuilder";
-import { GP_SLOT, loadSeason, saveSeason, loadSession, clearSession, isParked, setActiveSlot, deleteSlot, initStore, roomyStorage, askPersist, slotList, loadPrefs, getActiveSlot } from "./store";
+import { GP_SLOT, loadSeason, saveSeason, loadSession, clearSession, isParked, setActiveSlot, deleteSlot, initStore, roomyStorage, askPersist, slotList, loadPrefs, getActiveSlot, aplicaTema } from "./store";
 import type { SessionSnapshot } from "../sim/snapshot";
 import { startScreen, seasonScreen, weekendScreen, resultsScreen, longRunsPanel, teamPickerScreen, Nav } from "./hubs";
 import { settlePkg } from "./tunel";

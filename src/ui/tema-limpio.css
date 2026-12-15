@@ -1,0 +1,181 @@
+/* ===================================================================================
+   TEMA «LIMPIO». Se elige en Ajustes (data-tema="limpio" en <html>). Tarjetas planas y
+   redondeadas sobre fondo oscuro, sin diagonales ni brillos y sin bordes de color en las
+   tarjetas: el color de la escudería se queda en la raya fina de la torre. Los rótulos de
+   tele que salen sobre el mapa (récord, batalla, radio, vuelta lanzada) siguen como en la
+   tele. Todo cuelga de html[data-tema="limpio"] para no tocar el tema de siempre.
+   =================================================================================== */
+html[data-tema="limpio"] {
+  --bg: #0d1015;
+  --page: #0d1015;
+  --chrome: transparent;
+  --text: #eef1f5; --dim: #8b95a3; --line: #252c36;
+  --srf: #161b22;          /* superficie de las tarjetas */
+  --srf2: #1e242d;         /* celdas dentro de una tarjeta */
+  --srf3: #283039;         /* botones y celdas resaltadas */
+  --acc: #f5c518;          /* amarillo de lo elegido */
+  --r: 10px;               /* radio de las tarjetas */
+  --r2: 7px;               /* radio de botones y celdas */
+  --gl: var(--srf);
+  --gl-pos: var(--srf2);
+  --gl-red: #d9342a;
+  --gl-gold: var(--acc);
+  --gl-white: #eef1f5;
+  --gl-me: #2b2716;
+  --row-hi: none;
+  --panel: var(--srf); --sheet: #12161c;
+  --btn: var(--srf2); --btn-line: var(--line);
+  --map-bg: #12161c;
+  --map-track: #8b95a3; --map-label: #ffffff;
+  --gauge-bg: rgba(13, 16, 21, .92);
+  --yellow-ink: #ffd84a; --green-ink: #3ee36a; --purple-ink: #c27dff;
+  --sl: 0px;
+}
+
+/* --- general: botones, pestañas y paneles planos y redondeados --- */
+html[data-tema="limpio"] button { border-radius: var(--r2); border-color: var(--line); text-shadow: none; }
+html[data-tema="limpio"] button:disabled { opacity: .35; }
+html[data-tema="limpio"] button.on { background: var(--acc); color: #000; }
+html[data-tema="limpio"] button.red { background: var(--gl-red); }
+html[data-tema="limpio"] .tab { clip-path: none; border-radius: 5px; padding-right: 8px; }
+html[data-tema="limpio"] .panel { border-radius: var(--r); overflow: hidden; }
+html[data-tema="limpio"] .panel > .bd { background: var(--srf); box-shadow: none; }
+html[data-tema="limpio"] .sheet { border-radius: 16px 16px 0 0; border-top: 0; }
+html[data-tema="limpio"] select, html[data-tema="limpio"] input { border-radius: var(--r2); }
+
+/* --- sesión: sin diagonales en los paneles (los rótulos de tele del mapa no se tocan) --- */
+html[data-tema="limpio"] #sess { background: var(--bg); }
+html[data-tema="limpio"] #sess :is(.ctrl, #lapc, .leftcol, .wxbox, .ticker, .sidebtns, .drivers) { --fom-slant: 0px; --sl: 0px; }
+html[data-tema="limpio"] #sess :is(.ctrl, #lapc, .leftcol, .wxbox, .ticker, .sidebtns, .drivers) * { clip-path: none !important; text-shadow: none !important; }
+html[data-tema="limpio"] #sess :is(#tower, #lapc, .rm, .toast .rm, .wxbox) { font-family: var(--font); }
+
+/* cabecera: menú, nombre del gran premio con circuito y sesión, y las velocidades en un grupo */
+html[data-tema="limpio"] .ctrl { padding: 6px 6px 4px; gap: 6px; background: transparent; }
+html[data-tema="limpio"] .ctrl .menu { min-width: 40px; height: 40px; border-radius: var(--r); background: var(--srf); }
+html[data-tema="limpio"] .ctrl .gp { flex: 1 1 auto; min-width: 0; gap: 6px; overflow: hidden; }
+html[data-tema="limpio"] .ctrl .gp #gpk { display: none; }
+html[data-tema="limpio"] .ctrl .gpn { display: flex; flex-direction: column; min-width: 0; line-height: 1.1; text-transform: none; letter-spacing: 0; }
+html[data-tema="limpio"] .ctrl .gpn b { font-size: 14px; font-weight: 700; color: var(--text); letter-spacing: 0; overflow: hidden; text-overflow: ellipsis; }
+html[data-tema="limpio"] .ctrl .gpn small { font-size: 11px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; }
+html[data-tema="limpio"] .speed { gap: 2px; padding: 2px; border-radius: var(--r); background: var(--srf); }
+html[data-tema="limpio"] .speed button { height: 36px; border: 0; background: transparent; color: var(--dim); }
+html[data-tema="limpio"] .speed .sv { width: 27px; font-weight: 700; }
+html[data-tema="limpio"] .speed .pp, html[data-tema="limpio"] .speed .ffb { min-width: 36px; }
+html[data-tema="limpio"] .speed .sv.on { background: var(--acc); color: #000; }
+html[data-tema="limpio"] .speed .pp, html[data-tema="limpio"] .speed .ffb { color: var(--text); background: var(--srf3); }
+html[data-tema="limpio"] .speed .pp.go { background: var(--gl-red); color: #fff; }
+html[data-tema="limpio"] .speed .ffb.on { background: var(--acc); color: #000; }
+
+/* contador de vueltas: texto sobre el fondo y la barra de progreso de la carrera debajo */
+html[data-tema="limpio"] #lapc { flex-wrap: wrap; align-items: baseline; gap: 0 6px; padding: 2px 10px 6px; background: transparent; }
+html[data-tema="limpio"] #lapc > span { padding: 0; margin: 0; background: none; box-shadow: none; color: var(--text); font-size: 15px; }
+html[data-tema="limpio"] #lapc .k { color: var(--dim); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
+html[data-tema="limpio"] #lapc .v { font-weight: 700; }
+html[data-tema="limpio"] #lapc .v.fy { color: var(--acc); }
+html[data-tema="limpio"] #lapc .v.fr { color: #ff5a50; }
+html[data-tema="limpio"] #lapc .s { padding: 1px 8px; border-radius: 999px; font-size: 11.5px; background: var(--srf3); color: var(--text); }
+html[data-tema="limpio"] #lapc .s.sc { background: #ffb02e; color: #000; }
+html[data-tema="limpio"] #lapc .s.red { background: var(--gl-red); color: #fff; }
+html[data-tema="limpio"] #lapc .s.chq { border-radius: 4px; color: #000; }
+html[data-tema="limpio"] #lapc .lprog { display: block; flex: 0 0 100%; height: 4px; margin-top: 5px; border-radius: 2px; background: linear-gradient(90deg, var(--acc) var(--p), var(--srf3) var(--p)); }
+.lprog { display: none; }
+.ctrl .gpn { display: none; }
+
+/* torre: filas planas redondeadas; la posición en una caja y el color de la escudería en la raya */
+html[data-tema="limpio"] .main { gap: 6px; padding: 2px 6px 4px; }
+html[data-tema="limpio"] #tower { gap: 2px; }
+html[data-tema="limpio"] #tower .th { margin-bottom: 3px; }
+html[data-tema="limpio"] #tower .th .tab { padding: 3px 8px; border-radius: 6px; background: var(--srf); color: var(--dim); font-size: 11px; }
+html[data-tema="limpio"] #tower .th button { border-radius: var(--r2); background: var(--srf); }
+html[data-tema="limpio"] #tower .th button.on { background: var(--acc); color: #000; }
+html[data-tema="limpio"] #tower .tr { gap: 0; border-radius: 6px; overflow: hidden; background: var(--srf); }
+html[data-tema="limpio"] #tower .tr .p { width: 22px; margin: 2px 4px 2px 2px; border-radius: 4px; background: var(--srf3); color: var(--text); font-size: 12px; font-weight: 700; }
+html[data-tema="limpio"] #tower .tr.lead .p { background: var(--gl-red); color: #fff; }
+html[data-tema="limpio"] #tower .tr.elim .p { background: #6b1d1a; color: #fff; }
+html[data-tema="limpio"] #tower .tr .c { width: 3px; margin: 4px 0; border-radius: 2px; }
+html[data-tema="limpio"] #tower .tr .body { margin-left: 0; padding: 0 6px 0 6px; background: transparent; box-shadow: none; color: var(--text); }
+html[data-tema="limpio"] #tower .tr .n { font-weight: 700; letter-spacing: .03em; }
+html[data-tema="limpio"] #tower .tr.lead .body { background: transparent; color: var(--text); }
+html[data-tema="limpio"] #tower .tr.me { background: #2a2617; }
+html[data-tema="limpio"] #tower .tr.me .body, html[data-tema="limpio"] #tower .tr.lead.me .body { background: transparent; }
+html[data-tema="limpio"] #tower .tr.me .n { color: var(--acc); }
+html[data-tema="limpio"] #tower .tr.out { opacity: .55; }
+html[data-tema="limpio"] #tower .tr.out .body, html[data-tema="limpio"] #tower .tr.out .p { opacity: 1; }
+html[data-tema="limpio"] #tower .tr.fight .body { box-shadow: none; }
+html[data-tema="limpio"] #tower .tr.fight .g { color: #ffb44d; }
+html[data-tema="limpio"] #tower .tr.sel { box-shadow: inset 0 0 0 1.5px var(--acc); }
+html[data-tema="limpio"] #tower .tr.sel .body { box-shadow: none; }
+html[data-tema="limpio"] #tower .tr .dl { padding: 0 4px; margin-left: 3px; border-radius: 4px; line-height: 14px; font-size: 9.5px; }
+html[data-tema="limpio"] #tower .tr .dl.upp { background: rgba(62, 227, 106, .14); }
+html[data-tema="limpio"] #tower .tr .dl.dn { background: rgba(255, 90, 80, .14); }
+html[data-tema="limpio"] #tower .tr .flag { border-radius: 3px; }
+html[data-tema="limpio"] #tower .tr .lc.pit { border-radius: 3px; }
+html[data-tema="limpio"] #tower .cut { height: 2px; border-radius: 1px; background: var(--gl-red); }
+html[data-tema="limpio"] .trh > span { background: var(--srf2); color: var(--dim); border-right-color: var(--line); }
+
+/* avisos (Lobato, dirección de carrera, tus pilotos): tarjeta plana con el rótulo en color de texto */
+html[data-tema="limpio"] #sess .rm .tab, html[data-tema="limpio"] #sess .toast .tab { padding: 0 0 2px; background: none !important; color: var(--dim) !important; font-size: 10.5px; letter-spacing: .06em; }
+html[data-tema="limpio"] #sess .rm.lob .tab { color: #7fb4ff !important; }
+html[data-tema="limpio"] #sess .rm.exp .tab { color: #6fd68a !important; }
+html[data-tema="limpio"] #sess .rm.ctl .tab, html[data-tema="limpio"] #sess .rm.mit .tab { color: var(--acc) !important; }
+html[data-tema="limpio"] #sess .rm.red .tab { color: #ff6a5e !important; }
+html[data-tema="limpio"] #sess .rm .bar, html[data-tema="limpio"] #sess .toast .bar { margin-top: 0; padding: 0; background: none; box-shadow: none; color: var(--text); }
+html[data-tema="limpio"] #sess .rm { padding: 6px 9px 7px; border-radius: var(--r); background: var(--srf); }
+html[data-tema="limpio"] #sess .rm.pend, html[data-tema="limpio"] #sess .toast.show .rm { box-shadow: inset 0 0 0 1px rgba(245, 197, 24, .55); }
+html[data-tema="limpio"] #sess .rm.pend .bar, html[data-tema="limpio"] #sess .toast.show .bar { box-shadow: none; }
+html[data-tema="limpio"] .toast { margin-top: 6px; }
+html[data-tema="limpio"] .ticker { gap: 4px; }
+
+/* meteo: hora, aire y cielo en tres celdas con su rótulo encima; la pista debajo, a lo ancho */
+html[data-tema="limpio"] .wxbox { grid-template-columns: auto auto minmax(0, 1fr); gap: 3px; font-size: 13px; }
+html[data-tema="limpio"] .wxbox .wxc { min-width: 0; display: flex; flex-direction: column; gap: 1px; padding: 4px 6px 5px; border-radius: var(--r2); background: var(--srf); }
+html[data-tema="limpio"] .wxbox .wxc > i { font-style: normal; font-size: 9.5px; font-weight: 700; color: var(--dim); text-transform: uppercase; letter-spacing: .06em; }
+html[data-tema="limpio"] .wxbox .wxc > b { min-width: 0; display: flex; align-items: center; gap: 4px; font-weight: 700; white-space: nowrap; overflow: hidden; }
+html[data-tema="limpio"] .wxbox .wxc .sky svg { width: 18px; height: 13px; }
+html[data-tema="limpio"] .wxbox .wxc .sky .dim { display: inline-flex; align-items: center; gap: 1px; font-size: 11px; }
+html[data-tema="limpio"] .wxbox .wxc .sky .dim svg { width: 11px; height: 11px; }
+html[data-tema="limpio"] .wxbox .wxc .wxsky { display: block; text-overflow: ellipsis; text-transform: none; line-height: inherit; }
+html[data-tema="limpio"] .wxbox .wxp { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 8px; }
+html[data-tema="limpio"] .wxbox .wxp > b { flex: 1; gap: 6px; }
+html[data-tema="limpio"] .wxbox .wxsec { display: flex; gap: 2px; }
+html[data-tema="limpio"] .wxbox .wxsec div { flex: 1; border-radius: 3px; text-shadow: none; }
+
+/* botones del lateral: control segmentado */
+html[data-tema="limpio"] .sidebtns { gap: 2px; padding: 3px; border-radius: var(--r); background: var(--srf); }
+html[data-tema="limpio"] .sidebtns button { border: 0; background: transparent; color: var(--dim); text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 700; padding: 9px 0; }
+html[data-tema="limpio"] .sidebtns button:active { background: var(--srf3); color: var(--text); }
+html[data-tema="limpio"] .mapbox { border-radius: var(--r); }
+html[data-tema="limpio"] canvas.gapstrip { border-radius: var(--r2); background: var(--srf); }
+html[data-tema="limpio"] .dchip { border-radius: 6px; }
+
+/* tarjetas de tus pilotos: número en caja neutra, cifras en celdas y el color solo en el texto */
+html[data-tema="limpio"] .drivers { gap: 6px; padding: 4px 6px calc(6px + var(--safe-b)); background: transparent; }
+html[data-tema="limpio"] .dcard { gap: 4px; padding: 6px; border-radius: var(--r); background: var(--srf); }
+html[data-tema="limpio"] .dcard .h { height: 28px; gap: 6px; }
+html[data-tema="limpio"] .dcard .h .posbox { min-width: 30px; margin: 0; padding: 0; border-radius: var(--r2); background: var(--srf3); color: var(--text); font-size: 15px; }
+html[data-tema="limpio"] .dcard .h .hm { padding: 0; background: transparent; }
+html[data-tema="limpio"] .dcard .h .nm { padding: 0; background: transparent; box-shadow: none; color: var(--text); letter-spacing: .01em; }
+html[data-tema="limpio"] .dcard .ln { padding: 0 2px 2px; border-radius: 4px; background: transparent; color: var(--dim); }
+html[data-tema="limpio"] .dcard .ln .chip { border-radius: 4px; }
+html[data-tema="limpio"] .dcard .stats { gap: 3px; }
+html[data-tema="limpio"] .dcard .cl { border-radius: var(--r2); background: var(--srf2); box-shadow: none; }
+html[data-tema="limpio"] .dcard .cl i { color: var(--dim); }
+html[data-tema="limpio"] .dcard .cl.gold, html[data-tema="limpio"] .gold { background: rgba(245, 197, 24, .13); color: var(--text); }
+html[data-tema="limpio"] .dcard .cl.gold i { color: #d8b440; }
+html[data-tema="limpio"] .dcard .cl.gold b { color: var(--acc); }
+html[data-tema="limpio"] .dcard .cl.gain { background: rgba(62, 227, 106, .12); color: var(--text); }
+html[data-tema="limpio"] .dcard .cl.gain i { color: #57c274; }
+html[data-tema="limpio"] .dcard .cl.gain b { color: var(--green-ink); }
+html[data-tema="limpio"] .dcard .cl.fuelbad { background: rgba(217, 52, 42, .25); }
+html[data-tema="limpio"] .dcard button.cl { border-radius: var(--r2); }
+html[data-tema="limpio"] .dcard.fuelbad { box-shadow: 0 0 0 2px var(--gl-red); }
+html[data-tema="limpio"] .dcard .b { gap: 4px; margin-top: 0; }
+html[data-tema="limpio"] .dcard .b button { min-height: 42px; border: 0; background: var(--srf3); }
+/* ritmo: los cinco niveles se quedan, en su color tenue; el elegido, entero */
+html[data-tema="limpio"] .dcard .b .pads { gap: 3px; }
+html[data-tema="limpio"] .dcard .b .pads .pd { border-top: 0; background: color-mix(in srgb, var(--pc) 22%, var(--srf2)); }
+html[data-tema="limpio"] .dcard .b .pads .pd.sel { background: var(--pc); color: #000; font-weight: 700; font-size: 12px; }
+html[data-tema="limpio"] .dcard .b button.bx { background: var(--srf3); box-shadow: inset 0 0 0 1px var(--line); font-size: 13px; }
+html[data-tema="limpio"] .dcard .b button.bx.yellow { background: var(--acc); color: #000; }
+html[data-tema="limpio"] .dcard .b button.bxm { background: var(--srf2); }
+html[data-tema="limpio"] .dcard .b .mode { border-radius: var(--r2); background: var(--srf2); }
