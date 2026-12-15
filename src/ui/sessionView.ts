@@ -7,7 +7,7 @@ import { runToEnd } from "./simulate";
 import { Weekend } from "../sim/weekend";
 import { setupEstimate, setupHalfRange } from "../sim/setup";
 import { Session, Car, RaceEvent, SESSION_NAMES, SessionKind, isRaceKind, isQualiKind, isPracticeKind, PUSH_NAMES, ENGINE_NAMES, ERS_NAMES, SOC_MAX, fmtMinSec, GRAIN_WORDS, PIT_MODE_NAMES, RISK_NAMES } from "../sim/session";
-import { COMPOUNDS, Compound, DRY, ALL, setWear, TyreSet, WET, trackGrip, compoundTag } from "../sim/tyres";
+import { COMPOUNDS, Compound, DRY, ALL, setWear, baseWear, TyreSet, WET, trackGrip, compoundTag } from "../sim/tyres";
 import { rainAt, forecast, RadarFrame, windNow } from "../sim/weather";
 import { renderField, colorize, terrain, RADAR_STEPS, fmtHour } from "./radar";
 import { helmetSvg, reducedMotion, lightAt, skyIcon, driverFlag, luminance } from "./visual";
@@ -1620,9 +1620,14 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     if (race) head = `V${Math.min(sess.laps, sess.leaderLap + 1)}/${sess.laps}`; // corto: el contador grande ya está arriba
     else if (quali) head = `${part?.name ?? ""}`;
     else head = SESSION_NAMES[kind];
+    // tema limpio, modo Neumático: sin pastilla; la ruedita enseña la vida que le queda (aro que se vacía) y
+    // las vueltas se colorean solo en los extremos: verde recién puesto, naranja al final, rojo pasado el límite
+    const limpio = temaLimpio();
+    const tyreLaps = (c: Car) => { const v = tyreVida(c); return `<small class="tv ${v.cls}" title="${v.tip}">${c.tyres!.laps}</small>`; };
+    const tyreRing = (c: Car) => { const t = c.tyres!, v = tyreVida(c); return `<span class="tyre tw" style="--tc:${COMPOUNDS[t.c].color};--v:${Math.round(v.frac * 100)}%" title="${v.tip}">${t.c}</span>`; };
     // neumático actual como en la tele: pastilla con el compuesto y las vueltas que lleva
     const cmpName: Record<Compound, string> = { S: "Blando", M: "Medio", H: "Duro", I: "Inter", W: "Lluvia" };
-    const tyreNow = (c: Car) => (c.tyres && tyreSeen(c) && (race || c.loc !== "garage") ? `<span class="cmp fom-skew cmp-${c.tyres.c}" style="background:${COMPOUNDS[c.tyres.c].color}">${cmpName[c.tyres.c]}</span><small>${c.tyres.laps}</small>` : "");
+    const tyreNow = (c: Car) => (c.tyres && tyreSeen(c) && (race || c.loc !== "garage") ? (limpio ? tyreLaps(c) : `<span class="cmp fom-skew cmp-${c.tyres.c}" style="background:${COMPOUNDS[c.tyres.c].color}">${cmpName[c.tyres.c]}</span><small>${c.tyres.laps}</small>`) : "");
     let html = `<div class="th"><span class="tab">${head}</span><span class="grow"></span>${wide ? "" : `<button>${names[mode]}</button>`}<button data-w="1">${wide ? "⤡ Mapa" : "⤢"}</button></div>`;
     if (wide) html += race
       ? `<div class="trh"><span class="p"></span><span class="n">Piloto</span><span class="w">Int.</span><span class="w">Líder</span><span class="l">Última</span><span class="s">S1</span><span class="s">S2</span><span class="s">S3</span><span class="t">Neu</span><span class="k">P</span></div>`
@@ -1632,7 +1637,8 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     const gridPos = new Map<number, number>(race && started ? (sess.lapOrder[0] ?? []).map((id, k) => [id, k + 1] as [number, number]) : []);
     rows.forEach(({ car: c, gap, interval, lapsDown }, i) => {
       if (i === cutAt) html += `<div class="cut"></div>`;
-      const tyre = c.tyres && tyreSeen(c) && (race || c.loc !== "garage") ? tyreHtml(c.tyres.c) : "";
+      const seen = !!c.tyres && tyreSeen(c) && (race || c.loc !== "garage");
+      const tyre = seen ? (limpio && (mode === "tyre" || wide) ? tyreRing(c) : tyreHtml(c.tyres!.c)) : "";
       // pelea: a menos de un segundo del de delante, los dos en pista y en la misma vuelta
       const prev = rows[i - 1];
       const fight = race && started && prev && c.loc === "track" && prev.car.loc === "track" && prev.lapsDown === lapsDown && interval > 0 && interval < 1;
@@ -1645,11 +1651,11 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
         if (race) {
           const iv = c.loc === "out" ? "OUT" : i === 0 ? "—" : lapsDown > 0 ? `+${lapsDown}V` : `+${Math.max(0, interval).toFixed(1)}`;
           const gp = c.loc === "out" || i === 0 ? "" : lapsDown > 0 ? `+${lapsDown}V` : `+${Math.max(0, gap).toFixed(1)}`;
-          cells = `<span class="w mono">${iv}</span><span class="w mono">${gp}</span><span class="l mono">${lastLap(c)}</span>${sectorCells(c)}<span class="t">${tyre}<span class="small mono">${c.tyres ? c.tyres.laps : ""}</span></span><span class="k mono">${c.stops}</span>`;
+          cells = `<span class="w mono">${iv}</span><span class="w mono">${gp}</span><span class="l mono">${lastLap(c)}</span>${sectorCells(c)}<span class="t">${tyre}${limpio && seen ? tyreLaps(c) : `<span class="small mono">${c.tyres ? c.tyres.laps : ""}</span>`}</span><span class="k mono">${c.stops}</span>`;
         } else {
           const b = quali ? c.bestByPart[c.eliminated ? c.elimPart! : sess.part] : c.best;
           const has = b !== undefined && isFinite(b);
-          cells = `<span class="l mono ${has && b === sessBest ? "purple" : ""}">${has ? fmtLap(b) : "—"}</span><span class="w mono">${has && i > 0 && isFinite(gap) ? `+${gap.toFixed(3)}` : ""}</span><span class="l mono">${lastLap(c)}</span>${sectorCells(c)}<span class="t">${tyre}<span class="small mono">${c.tyres ? c.tyres.laps : ""}</span></span><span class="k mono">${c.sessionLaps}</span>`;
+          cells = `<span class="l mono ${has && b === sessBest ? "purple" : ""}">${has ? fmtLap(b) : "—"}</span><span class="w mono">${has && i > 0 && isFinite(gap) ? `+${gap.toFixed(3)}` : ""}</span><span class="l mono">${lastLap(c)}</span>${sectorCells(c)}<span class="t">${tyre}${limpio && seen ? tyreLaps(c) : `<span class="small mono">${c.tyres ? c.tyres.laps : ""}</span>`}</span><span class="k mono">${c.sessionLaps}</span>`;
         }
         html += `<div class="${cls}" data-id="${c.id}">${pre}${cells}</span>${whereCell(c)}</div>`;
         return;
@@ -1709,7 +1715,8 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
   // como mucho cada 2 s reales (a 64× no se recalcula en cada refresco).
   const RAIN_H = [0, 2, 4, 6, 8, 10, 12, 15, 20, 25, 30];
   const secPts = [0, 1, 2].map((j) => track.ms.filter((m) => m.sector === j).filter((_, k) => k % 3 === 0).map((m) => [m.x / 1000, m.y / 1000] as [number, number]));
-  const rainAlert: { kind: "" | "start" | "stop"; text: string; minH: number; wall: number; real: number; toastWall: number } = { kind: "", text: "", minH: Infinity, wall: -1e9, real: 0, toastWall: -1e9 };
+  // secH: minutos hasta que llueva en cada sector seco (Infinity si no se espera); lo usa la celda Cielo del tema limpio
+  const rainAlert: { kind: "" | "start" | "stop"; text: string; minH: number; secH: number[]; wall: number; real: number; toastWall: number } = { kind: "", text: "", minH: Infinity, secH: [Infinity, Infinity, Infinity], wall: -1e9, real: 0, toastWall: -1e9 };
   function updateSideBadges() {
     const wx = document.getElementById("bdg-wx");
     if (wx) {
@@ -1737,7 +1744,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     if (Math.abs(sess.wall - rainAlert.wall) < 20 || now - rainAlert.real < 2000) return;
     rainAlert.wall = sess.wall; rainAlert.real = now;
     const before = rainAlert.kind;
-    rainAlert.kind = ""; rainAlert.text = ""; rainAlert.minH = Infinity;
+    rainAlert.kind = ""; rainAlert.text = ""; rainAlert.minH = Infinity; rainAlert.secH = [Infinity, Infinity, Infinity];
     if (!w.cells.length && w.drizzle <= 0) { updateSideBadges(); return; }
     const team = wk.teams.find((t) => t.id === wk.playerTeam)!;
     const starts: { j: number; h: number }[] = [], stops: { j: number; h: number }[] = [];
@@ -1753,7 +1760,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
         if (k >= 0) stops.push({ j, h: f.horizons[k] });
       } else {
         const k = f.horizons.findIndex((h, i) => h > 0 && f.prob[i] >= 0.5);
-        if (k >= 0) starts.push({ j, h: f.horizons[k] });
+        if (k >= 0) { starts.push({ j, h: f.horizons[k] }); rainAlert.secH[j] = f.horizons[k]; }
       }
     });
     if (starts.length) {
@@ -1776,6 +1783,23 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
   const sessTag = () => (kind === "RACE" ? "R" : kind === "SPRINT" ? "S" : quali ? sess.parts[sess.part]?.name ?? kind : kind);
   const gripMemo = new Map<string, { pct: number; best: Compound }>();
   const secMs = [0, 1, 2].map((j) => track.ms.filter((m) => m.sector === j));
+  /**
+   * Celda «Cielo» del tema limpio. Con lluvia a la vista no cabe la frase entera («Lluvia en S2 en ~6′»), así que
+   * el rótulo dice cuándo y debajo van los tres sectores, en azul los que se mojarán. Lloviendo: los sectores con
+   * agua y los mm/h; si va a escampar, el rótulo lo dice.
+   */
+  function cieloLimpio(rMax: number, rAvg: number, sw: number[], skyTxt: string): string {
+    const strip = (on: boolean[]) => `<span class="wxs3">${[0, 1, 2].map((k) => `<span class="${on[k] ? "on" : ""}">${k + 1}</span>`).join("")}</span>`;
+    if (rMax > 0.15) {
+      const lab = rainAlert.kind === "stop" ? rainAlert.text.replace("escampa", "Escampa") : "Llueve";
+      return `<div class="wxc wxr" title="Lluvia: ${rAvg.toFixed(1)} mm/h de media${rainAlert.kind === "stop" ? ` · ${rainAlert.text}` : ""}. En azul, los sectores con agua."><i>${lab}</i><b>${strip(sw.map((x) => x > 0.05))}<small>${rAvg.toFixed(1)}</small></b></div>`;
+    }
+    if (rainAlert.kind === "start") {
+      const h = rainAlert.minH;
+      return `<div class="wxc wxr" title="Tu meteorólogo: ${rainAlert.text}. En azul, los sectores donde llegará."><i>Lluvia ~${h}′</i><b>${strip(rainAlert.secH.map((x) => x <= h + 2))}</b></div>`;
+    }
+    return `<div class="wxc"><i>Cielo</i><b class="wxsky">${skyTxt}</b></div>`;
+  }
   function renderTop() {
     const tag = sessTag(), gpk = $("#gpk");
     if (gpk.textContent !== tag) gpk.textContent = tag;
@@ -1831,7 +1855,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     if (document.documentElement.dataset.tema === "limpio") {
       $("#wx").innerHTML = `<div class="wxc"><i>Hora</i><b class="sky">${fmtHour(w.clock)}${skyIcon(w.cloud, rAvg, w.clock)}</b></div>
         <div class="wxc"><i>Aire</i><b class="sky" title="Temperatura del aire y viento">${w.airT.toFixed(0)}°<span class="dim">${arrow}${Math.round(wn.speed)}</span></b></div>
-        <div class="wxc"><i>Cielo</i><b class="wxsky">${skyTxt}</b></div>
+        ${cieloLimpio(rMax, rAvg, sw, skyTxt)}
         <div class="wxc wxp" title="${pistaTitle}"><i>Pista</i><b>${pistaHtml}</b></div>`;
     } else $("#wx").innerHTML = `<span class="tab">Hora</span><span class="bar mono"><span class="sky">${fmtHour(w.clock)}${skyIcon(w.cloud, rAvg, w.clock)}</span><span title="Temperatura del aire">${w.airT.toFixed(0)}°<span class="wxw dim"> aire</span></span><span class="grow"></span><span class="sky" title="Viento">${arrow}${Math.round(wn.speed)}<span class="wxw">${sub("&nbsp;km/h")}</span></span></span>
       <span class="tab">Cielo</span><span class="bar wxsky">${skyTxt}</span>
@@ -2502,6 +2526,24 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
    */
   const ersManual = new Set<number>(); // pilotos con los modos fijos de batería desplegados
   const temaLimpio = () => document.documentElement.dataset.tema === "limpio";
+  /**
+   * Vida del neumático para la torre del tema limpio: lo que le queda hasta el punto en que cae de golpe
+   * (cliff), de 1 (nuevo) a 0. De tus pilotos, el desgaste real (lo ve tu telemetría); de los rivales, una
+   * estimación con lo que vería un muro de verdad: vueltas del juego × desgaste base del compuesto ×
+   * abrasividad del circuito, corregida con lo que se gastan de verdad tus coches en seco.
+   */
+  function tyreVida(c: Car): { frac: number; cls: string; tip: string } {
+    const t = c.tyres!, sp = COMPOUNDS[t.c];
+    // corrección con tu telemetría: lo que se gastan de verdad tus coches frente a la fórmula (calor, carga, ritmo)
+    let k = 1;
+    const mios = mine().filter((m) => m.tyres && m.tyres.laps >= 3 && DRY.includes(m.tyres.c));
+    if (mios.length) k = Math.max(0.6, Math.min(2, mios.reduce((acc, m) => acc + setWear(m.tyres!) / (m.tyres!.laps * baseWear(m.tyres!.c) * sess.track.abrasiveness), 0) / mios.length));
+    const w = c.player ? setWear(t) : t.laps * baseWear(t.c) * sess.track.abrasiveness * k;
+    const frac = Math.max(0, Math.min(1, 1 - w / sp.cliff));
+    const cls = t.laps <= 2 ? "tv-nuevo" : w >= sp.cliff ? "tv-limite" : w >= sp.cliff - 0.12 ? "tv-gastado" : "";
+    const tip = `${sp.name}, ${t.laps} v · ${cls === "tv-nuevo" ? "recién puesto" : cls === "tv-limite" ? "pasado el límite" : cls === "tv-gastado" ? "al final de su vida" : `le queda ${c.player ? "" : "≈ "}${Math.round(frac * 100)} % hasta el límite`}${c.player ? "" : " (estimado)"}`;
+    return { frac, cls, tip };
+  }
   const PUSH_INK = ["#3a8be8", "#33e05f", "#c9ced6", "#ff8a1f", "#ff4d4d"];
   const ENGINE_INK = ["#33e05f", "#c9ced6", "#ff4d4d"];
   /**
@@ -2583,7 +2625,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       const na = (c.nose ?? "auto") === "auto";
       out += row("nose", "Morro", autoSw("nose", na, "Lo decide el equipo en la próxima parada"), bar("nose", ["Cambiar", "Dejar"], ["#c9ced6", "#c9ced6"], c.nose === "no" ? 1 : 0, na));
     }
-    return `<div class="lc">${out}</div>`;
+    return `<div class="pmandos">${out}</div>`;
   }
   /** «Fernando Alonso» → «F. Alonso»: en la hoja de pilotos el nombre entero no cabe al lado del neumático. */
   const shortName = (n: string) => { const p = n.trim().split(/\s+/); return p.length > 1 ? `${p[0][0]}. ${p.slice(1).join(" ")}` : n; };
