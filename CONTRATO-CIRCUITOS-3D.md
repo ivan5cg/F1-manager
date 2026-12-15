@@ -1,5 +1,7 @@
 # Contrato de circuitos 3D y forma de trabajar · Muro de Boxes
 
+> **Sin vigencia desde el 15 de diciembre de 2026.** El plan de circuitos compilados en GLB que regulaba este contrato se abandonó (ver [PLAN-EDITOR-CIRCUITOS.md](PLAN-EDITOR-CIRCUITOS.md), sección 1). Solo describe el código que quedó en el repo, inactivo. No se abren PRs nuevos contra este contrato. Las piezas de Blender siguen regidas por [CONTRATO-RECURSOS.md](CONTRATO-RECURSOS.md).
+
 Este documento es el contrato técnico compartido para construir, compilar, cargar y revisar los mapas 3D de los 31 circuitos del juego.
 
 - **Estrategia y hoja de ruta:** [PLAN-MAPAS-3D.md](PLAN-MAPAS-3D.md).

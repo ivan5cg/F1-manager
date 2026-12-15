@@ -1,5 +1,7 @@
 # Plan · Mapas 3D cuidados por circuito en una PWA
 
+> **Abandonado el 15 de diciembre de 2026. No seguir este plan.** El piloto de Monza llegó a cumplir el contrato (PRs #209 a #227), pero el resultado visual no convenció, sobre todo el bosque visto a bordo, y cada mejora pedía otra vuelta entre compilador, motor y auditoría. Se sigue por otro camino: un editor sobre el circuito procedural actual y piezas de Blender colocadas en el mapa, en [PLAN-EDITOR-CIRCUITOS.md](PLAN-EDITOR-CIRCUITOS.md). El código de este plan se queda en el repo, inactivo: sin `public/assets/circuitos/<id>/` el motor usa siempre el procedural. El motivo, lo que se conserva y lo que se descarta están en la sección 1 de ese plan. Este documento se queda solo como registro.
+
 > Documento unificado el 14 de diciembre de 2026 a partir de la exploración inicial
 > de `PLAN-MAPAS-3D.md`, la revisión visual de Monza (`docs/mapas-3d/capturas/`) y el
 > rediseño técnico para estabilizar la base 3D y desbloquear la fidelidad al 100 % en
