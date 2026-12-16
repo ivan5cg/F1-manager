@@ -6,8 +6,8 @@ import { CIRCUITS } from "../data";
 import { createMap3d, loadTrackEnv } from "../map3d";
 import { setTrackVisualOverride } from "../trackVisuals";
 import type { TrackVisualProfile } from "../trackVisualsSchema";
+import type { EdificioOsm2D, GradaOsm2D, ObstaculosEntorno2D } from "./encaje";
 import type { CapaEditor } from "./estado";
-import type { GradaOsm2D } from "./vista2d";
 
 const TEAMS = teamsJson.equipos as unknown as TeamDef[];
 
@@ -28,6 +28,7 @@ export interface OpcionesVista3D {
   labels: HTMLElement;
   box: HTMLElement;
   onPickTrack: (s: number, side: -1 | 1) => void;
+  onDragTrack?: (s: number, definitivo: boolean, altLibre: boolean) => void;
   onEstadoCamara?: (modo: ModoCamara3D) => void;
 }
 
@@ -60,7 +61,7 @@ export class Vista3DEditor {
     this.iniciarLoop();
   }
 
-  async cargarCircuito(id: string, perfil: TrackVisualProfile): Promise<GradaOsm2D[]> {
+  async cargarCircuito(id: string, perfil: TrackVisualProfile): Promise<ObstaculosEntorno2D> {
     this.curId = id;
     if (this.m3d) {
       this.m3d.dispose?.();
@@ -79,7 +80,7 @@ export class Vista3DEditor {
     for (let i = 0; i < 400; i++) sess.step();
 
     const env = await loadTrackEnv(id);
-    if (this.curId !== id) return [];
+    if (this.curId !== id) return { gradasOsm: [], edificiosOsm: [] };
 
     this.m3d = createMap3d({
       canvas: this.opts.canvas,
@@ -104,7 +105,10 @@ export class Vista3DEditor {
     this.m3d.setEditorEnv({ hour: this.hora, clouds: this.nubes });
     this.aplicarCamara();
     if (this.ultimoHighlight) this.m3d.setEditorHighlight(this.ultimoHighlight);
-    return (env?.gradas ?? []) as GradaOsm2D[];
+    return {
+      gradasOsm: (env?.gradas ?? []) as GradaOsm2D[],
+      edificiosOsm: (env?.edificios ?? env?.buildings ?? []) as EdificioOsm2D[],
+    };
   }
 
   actualizarPerfil(id: string, perfil: TrackVisualProfile, inmediato = false): void {
@@ -215,6 +219,7 @@ export class Vista3DEditor {
     let lastX = 0;
     let lastY = 0;
     let pan = false;
+    let dragEdit = false;
 
     box.addEventListener("contextmenu", (e) => {
       if (e.target === this.opts.canvas) e.preventDefault();
@@ -225,11 +230,17 @@ export class Vista3DEditor {
       moved = 0;
       lastX = e.clientX;
       lastY = e.clientY;
-      pan = e.button === 2 || e.button === 1 || e.shiftKey;
+      dragEdit = e.button === 0 && e.ctrlKey && !!this.opts.onDragTrack;
+      pan = !dragEdit && (e.button === 2 || e.button === 1 || e.shiftKey);
     });
 
     window.addEventListener("mousemove", (e) => {
       if (!down || !this.m3d) return;
+      if (dragEdit && this.opts.onDragTrack) {
+        const hit = this.m3d.pickTrackS?.(e.clientX, e.clientY);
+        if (hit) this.opts.onDragTrack(hit.s, false, e.altKey);
+        return;
+      }
       const dx = e.clientX - lastX;
       const dy = e.clientY - lastY;
       lastX = e.clientX;
@@ -245,6 +256,13 @@ export class Vista3DEditor {
     window.addEventListener("mouseup", (e) => {
       if (!down) return;
       down = false;
+      if (dragEdit && this.opts.onDragTrack && this.m3d) {
+        dragEdit = false;
+        const hit = this.m3d.pickTrackS?.(e.clientX, e.clientY);
+        if (hit) this.opts.onDragTrack(hit.s, true, e.altKey);
+        return;
+      }
+      dragEdit = false;
       if (moved < 5 && this.m3d && e.target === this.opts.canvas) {
         const hit = this.m3d.pickTrackS?.(e.clientX, e.clientY);
         if (hit && this.curTrack) {

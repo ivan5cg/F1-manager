@@ -321,6 +321,25 @@ export function invertirLado(side: -1 | 0 | 1): -1 | 0 | 1 {
   return 0;
 }
 
+/** Desplaza un elemento completo a lo largo de la pista sin variar su longitud (opcionalmente cambiando de lado). */
+export function moverElemento(
+  p: TrackVisualProfile,
+  ref: RefElemento,
+  deltaS: number,
+  trackLength: number,
+  nuevoSide?: -1 | 0 | 1,
+): TrackVisualProfile {
+  const r = leerRangoElemento(p, ref);
+  if (!r) return p;
+  const modL = (v: number) => ((v % trackLength) + trackLength) % trackLength;
+  const cambios: { s0?: number; s1?: number; side?: -1 | 0 | 1 } = {
+    s0: modL(r.s0 + deltaS),
+  };
+  if (!r.esPuntual) cambios.s1 = modL(r.s1 + deltaS);
+  if (nuevoSide !== undefined && r.side !== 0) cambios.side = nuevoSide;
+  return actualizarRangoElemento(p, ref, cambios);
+}
+
 export function crearElementoPorDefecto(
   capa: CapaEditor,
   s0: number,

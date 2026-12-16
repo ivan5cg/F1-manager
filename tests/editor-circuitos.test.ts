@@ -4,15 +4,18 @@ import { readFileSync, readdirSync } from "node:fs";
 import { buildTrack } from "../src/sim/track";
 import { getTrackVisual } from "../src/ui/trackVisuals";
 import { detectarCurvas, GEOREF_BASE } from "../src/ui/editor/datosCircuitosEditor";
+import { encajarAlSoltar, type ObstaculosEntorno2D } from "../src/ui/editor/encaje";
 import {
   aplicarCambioEnLote,
   borrarElementos,
   calcularAlineacionSimilitud,
   clonarPerfil,
   duplicarElementos,
+  moverElemento,
   PilaHistorial,
   resumenCambios,
 } from "../src/ui/editor/estado";
+import { esOrigenPermitido } from "../src/ui/editor/origenDev";
 import { analizarAvisos } from "../src/ui/editor/validacionViva";
 
 const monzaDef = JSON.parse(readFileSync("data/circuitos/monza.json", "utf8"));
@@ -128,4 +131,67 @@ test("analizarAvisos detecta grava bajo grada, barrera en pista, solape y fuera 
   assert.ok(avisos.some((a) => a.tipo === "barrera_pista"), "Debe avisar barrera que cruza pista");
   assert.ok(avisos.some((a) => a.tipo === "solape"), "Debe avisar solape de tramos");
   assert.ok(avisos.some((a) => a.tipo === "rango"), "Debe avisar valores fuera de rango");
+});
+
+test("encajarAlSoltar recorta escapatoria de Campsa (Barcelona) antes de Tribuna N", () => {
+  const bcnDef = JSON.parse(readFileSync("data/circuitos/barcelona.json", "utf8"));
+  const bcnTrack = buildTrack(bcnDef);
+  const bcnEnv = JSON.parse(readFileSync("public/assets/env-tracks/barcelona.json", "utf8"));
+  const obs: ObstaculosEntorno2D = { gradasOsm: bcnEnv.gradas ?? [], edificiosOsm: bcnEnv.edificios ?? [] };
+  const curvas = detectarCurvas(bcnTrack, "barcelona");
+  const perfil = clonarPerfil(getTrackVisual("barcelona"));
+  // Tramo de runoffZones de Campsa (alrededor de s0=2690, lado -1)
+  const idxCampsa = (perfil.runoffZones ?? []).findIndex((r) => r[0] >= 2650 && r[0] <= 2760 && r[2] === -1);
+  assert.ok(idxCampsa >= 0, "Falta escapatoria de Campsa en barcelona.json");
+  const anchoInicial = perfil.runoffZones![idxCampsa][3];
+
+  const res = encajarAlSoltar(perfil, { capa: "escapatorias", indice: idxCampsa }, bcnTrack, curvas, obs);
+  const nueva = res.perfil.runoffZones![idxCampsa];
+  assert.ok(nueva[3] < anchoInicial, `Se esperaba ancho recortado antes de Tribuna N, salió ${nueva[3]}`);
+  assert.ok(res.mensajes.some((m) => m.includes("Tribuna N")), `Falta aviso de Tribuna N: ${res.mensajes.join(" | ")}`);
+
+  // Con desactivado (Alt) no toca el perfil
+  const libre = encajarAlSoltar(perfil, { capa: "escapatorias", indice: idxCampsa }, bcnTrack, curvas, obs, {
+    desactivado: true,
+  });
+  assert.equal(libre.perfil.runoffZones![idxCampsa][3], anchoInicial);
+  assert.equal(libre.mensajes.length, 0);
+});
+
+test("encajarAlSoltar ajusta grava al borde del piano y fusiona tramos contiguos", () => {
+  const obs: ObstaculosEntorno2D = { gradasOsm: [], edificiosOsm: [] };
+  const curvas = detectarCurvas(monzaTrack, "monza");
+  const p = clonarPerfil(getTrackVisual("monza"));
+  p.kerbZones = [{ s0: 500, s1: 600, side: 1, style: "sawtooth", width: 1.5, astroturf: true }];
+  p.gravelZones = [
+    { s0: 500, s1: 545, side: 1, startOffset: 0.5 }, // pisa piano (1.5 + 1.35 = 2.85)
+    { s0: 552, s1: 600, side: 1, startOffset: 2.9 }, // hueco de 7 m respecto al anterior
+  ];
+  const res = encajarAlSoltar(p, { capa: "grava", indice: 0 }, monzaTrack, curvas, obs);
+  assert.equal(res.perfil.gravelZones!.length, 1, "Debe fusionar ambos tramos de grava en uno");
+  const g = res.perfil.gravelZones![0] as { s0: number; s1: number; startOffset?: number };
+  assert.ok((g.startOffset ?? 0) >= 2.8, `startOffset esperado >= 2.8, salió ${g.startOffset}`);
+  assert.ok(res.mensajes.some((m) => m.includes("piano")));
+  assert.ok(res.mensajes.some((m) => m.includes("cerrado") || m.includes("unido")));
+});
+
+test("moverElemento desplaza sin cambiar longitud ni cruzar fuera de rango", () => {
+  const p = clonarPerfil(getTrackVisual("monza"));
+  const baseCount = p.gravelStrips!.length;
+  const r0 = p.gravelStrips![0] as { s0: number; s1: number; side?: number };
+  const span0 = r0.s1 - r0.s0;
+  const pMov = moverElemento(p, { capa: "tirasGrava", indice: 0 }, 30, monzaTrack.length, -1);
+  assert.equal(pMov.gravelStrips!.length, baseCount);
+  const r1 = pMov.gravelStrips![0] as { s0: number; s1: number; side?: number };
+  assert.ok(Math.abs(r1.s1 - r1.s0 - span0) < 0.25);
+  assert.equal(r1.side, -1);
+});
+
+test("esOrigenPermitido valida Origin contra Host en el endpoint de desarrollo", () => {
+  assert.equal(esOrigenPermitido("http://localhost:5173", "localhost:5173"), true);
+  assert.equal(esOrigenPermitido("http://127.0.0.1:4173", "127.0.0.1:4173"), true);
+  assert.equal(esOrigenPermitido(undefined, "localhost:5173"), false);
+  assert.equal(esOrigenPermitido("https://evil.example", "localhost:5173"), false);
+  assert.equal(esOrigenPermitido("http://localhost:9999", "localhost:5173"), false);
+  assert.equal(esOrigenPermitido("file://", "localhost:5173"), false);
 });

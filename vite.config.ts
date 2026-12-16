@@ -3,6 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { generaManifiestoPesados } from "./scripts/pesados";
 import { validarTrackVisualProfile } from "./src/ui/trackVisualsSchema";
+import { esOrigenPermitido } from "./src/ui/editor/origenDev";
 
 // pesados.json: hash, peso y circuito de cada fichero de public/assets, para la caché pesada del service worker
 function manifiestoPesados(): Plugin {
@@ -58,6 +59,12 @@ function editorVisualesDev(): Plugin {
           return;
         }
         if (req.method === "POST") {
+          if (!esOrigenPermitido(req.headers.origin, req.headers.host)) {
+            res.statusCode = 403;
+            res.setHeader("Content-Type", "application/json; charset=utf-8");
+            res.end(JSON.stringify({ ok: false, errores: ["Origen no permitido para escritura local."] }));
+            return;
+          }
           const chunks: Buffer[] = [];
           let total = 0;
           req.on("data", (c: Buffer) => {
