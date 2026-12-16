@@ -1,9 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import ts from "typescript";
 import {
   DEFAULT_TRACK_VISUAL,
   ENV_TRACK_IDS,
@@ -45,40 +43,20 @@ test("los 31 circuitos tienen JSON visual válido y coincidente con getTrackVisu
   assert.deepStrictEqual(getTrackVisual("circuito_inexistente"), DEFAULT_TRACK_VISUAL);
 });
 
-test("los 31 perfiles leídos de JSON son idénticos a los originales de d5d71d2", () => {
-  let srcOriginal: string | null = null;
-  try {
-    srcOriginal = execFileSync("git", ["show", "d5d71d2:src/ui/trackVisuals.ts"], {
-      cwd: ROOT,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-    });
-  } catch {
-    // Si el historial git no está disponible (p. ej. clon superficial), se omite la comparación contra el commit.
-    return;
-  }
+test("los 31 archivos de data/visuales/*.json cubren los mismos IDs que data/circuitos/ y pasan validarTrackVisualProfile", () => {
+  const idsCircuitos = idsDeCircuitos();
+  const idsVisuales = readdirSync(DIR_VISUALES)
+    .filter((f) => f.endsWith(".json"))
+    .map((f) => f.replace(/\.json$/, ""))
+    .sort();
+  assert.deepStrictEqual(idsVisuales, idsCircuitos);
+  assert.deepStrictEqual(Object.keys(TRACK_VISUALS).sort(), idsCircuitos);
 
-  const transpiled = ts.transpileModule(srcOriginal, {
-    compilerOptions: {
-      module: ts.ModuleKind.CommonJS,
-      target: ts.ScriptTarget.ES2022,
-    },
-  }).outputText;
-
-  const exportsObj: Record<string, unknown> = {};
-  const fn = new Function("exports", transpiled);
-  fn(exportsObj);
-  const originalVisuals = exportsObj.TRACK_VISUALS as Record<string, unknown>;
-  assert.ok(originalVisuals && typeof originalVisuals === "object");
-
-  const ids = idsDeCircuitos();
-  assert.deepStrictEqual(Object.keys(TRACK_VISUALS).sort(), Object.keys(originalVisuals).sort());
-  for (const id of ids) {
-    assert.deepStrictEqual(
-      getTrackVisual(id),
-      originalVisuals[id],
-      `El perfil leído para ${id} difiere del original en d5d71d2`,
-    );
+  for (const id of idsCircuitos) {
+    const raw = JSON.parse(readFileSync(join(DIR_VISUALES, `${id}.json`), "utf8"));
+    const res = validarTrackVisualProfile(raw, id);
+    assert.equal(res.ok, true, `Esquema inválido en ${id}: ${res.errores.join("; ")}`);
+    assertTrackVisualProfile(raw, id);
   }
 });
 

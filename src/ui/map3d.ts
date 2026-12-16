@@ -2080,7 +2080,7 @@ function buildWorld() {
     };
     const rOCols = columnasEscape("O", -1), rPCols = columnasEscape("P", 1);
     if (painted && hasCustomGravel) {
-      const gMat = ribbonMat(bio.gravel, 4, -2);
+      const gMat = ribbonMat(bio.gravel, 4, -3);
       // La grava entra desde el muro. Su borde y el final del asfalto
       // comparten la misma sección, incluida la transición al arcén.
       for (const [lado, signo, columnas] of [["O", absO, rOCols], ["P", absP, rPCols]]) {
@@ -2089,7 +2089,7 @@ function buildWorld() {
           return total + (Math.min(total, ga.startOffset) - total) * ga.k;
         };
         ribbon(0, n, (i, s) => columnas(i, inicio(i, gravelAt(s, signo)) / (wallPos(i, lado).distFromEdge + .2)), rMat, 2, false, () => [0, 1]).userData.editorLayer = "escapatorias";
-        ribbon(0, n, (i, s) => columnas(i, 1, .016, inicio(i, gravelAt(s, signo))), gMat, 2, false, () => [0, 1]).userData.editorLayer = "grava";
+        ribbon(0, n, (i, s) => columnas(i, 1, .0175, inicio(i, gravelAt(s, signo))), gMat, 2, false, () => [0, 1]).userData.editorLayer = "grava";
       }
     } else {
       const rl = painted ? "escapatorias" : "grava";
@@ -2097,7 +2097,7 @@ function buildWorld() {
       ribbon(0, n, i => rPCols(i, 1), rMat, 2, false, () => [0, 1]).userData.editorLayer = rl;
     }
     if (painted && normStrips.length) {
-      const sMat = ribbonMat(bio.gravel, 4, -3);
+      const sMat = ribbonMat(bio.gravel, 4, -4);
       for (const signo of [-1, 1]) {
         const lado = signo > 0 ? "P" : "O", abs = signo * T.PS;
         ribbon(0, n, (i, s) => {
@@ -2105,7 +2105,7 @@ function buildWorld() {
           const base = (signo > 0 ? T.kWP[i] : T.kWO[i]) * .85;
           const libre = Math.max(0, wallPos(i, lado).distFromEdge - base);
           const ancho = Math.min(libre, st.width) * st.k * pOf(ga.k);
-          const cols = [[signo, signo * base, .018, 0], [signo, signo * (base + ancho), .018, ancho]];
+          const cols = [[signo, signo * base, .0195, 0], [signo, signo * (base + ancho), .0195, ancho]];
           return signo > 0 ? cols : cols.reverse();
         }, sMat, 3, false, () => [0, 1]).userData.editorLayer = "grava";
       }
@@ -2119,10 +2119,10 @@ function buildWorld() {
         const span = pz.s0 <= pz.s1 ? (pz.s1 - pz.s0 + 40) : (T.L - pz.s0 + pz.s1 + 40);
         const iStart = Math.floor(mod(pz.s0 - 20, T.L) / T.ds), iCnt = Math.min(n, Math.ceil(span / T.ds));
         if (pz.side <= 0) {
-          ribbon(iStart, iCnt, (i, s) => { const k = sSpan(s, pz.s0, pz.s1, 12, 12); return absO < 0 ? rOCols(i, k, 0.016) : rPCols(i, k, 0.016); }, pMat, 2, false, () => [0, 1]).userData.editorLayer = "pintura";
+          ribbon(iStart, iCnt, (i, s) => { const k = sSpan(s, pz.s0, pz.s1, 12, 12); return absO < 0 ? rOCols(i, k, 0.0155) : rPCols(i, k, 0.0155); }, pMat, 2, false, () => [0, 1]).userData.editorLayer = "pintura";
         }
         if (pz.side >= 0) {
-          ribbon(iStart, iCnt, (i, s) => { const k = sSpan(s, pz.s0, pz.s1, 12, 12); return absP > 0 ? rPCols(i, k, 0.016) : rOCols(i, k, 0.016); }, pMat, 2, false, () => [0, 1]).userData.editorLayer = "pintura";
+          ribbon(iStart, iCnt, (i, s) => { const k = sSpan(s, pz.s0, pz.s1, 12, 12); return absP > 0 ? rPCols(i, k, 0.0155) : rOCols(i, k, 0.0155); }, pMat, 2, false, () => [0, 1]).userData.editorLayer = "pintura";
         }
       }
     }

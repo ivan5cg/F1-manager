@@ -8,69 +8,211 @@
   "kerbAstroturf": true,
   "kerbZones": [
     {
-      "s0": 680,
-      "s1": 865,
-      "side": 0,
-      "style": "sawtooth",
-      "width": 1.4
+      "s0": 445,
+      "s1": 625,
+      "side": 1,
+      "style": "flat",
+      "width": 1.15,
+      "astroturf": false
     },
     {
-      "s0": 920,
-      "s1": 1185,
-      "side": 0,
-      "style": "sawtooth",
-      "width": 1.35,
-      "astroturf": true
-    },
-    {
-      "s0": 1540,
-      "s1": 1710,
-      "side": 0,
-      "style": "sawtooth",
-      "width": 1.4
-    },
-    {
-      "s0": 1995,
-      "s1": 2075,
-      "side": 0,
-      "style": "high",
-      "width": 1.45
-    },
-    {
-      "s0": 2395,
-      "s1": 2540,
-      "side": 0,
-      "style": "high",
-      "width": 1.4
-    },
-    {
-      "s0": 2715,
-      "s1": 2865,
-      "side": 0,
+      "s0": 635,
+      "s1": 775,
+      "side": -1,
       "style": "sawtooth",
       "width": 1.4,
       "astroturf": true
     },
     {
-      "s0": 3335,
-      "s1": 3420,
-      "side": 0,
+      "s0": 685,
+      "s1": 755,
+      "side": 1,
+      "style": "sawtooth",
+      "width": 1.35,
+      "astroturf": false
+    },
+    {
+      "s0": 790,
+      "s1": 870,
+      "side": -1,
+      "style": "sawtooth",
+      "width": 1.45,
+      "astroturf": true
+    },
+    {
+      "s0": 840,
+      "s1": 910,
+      "side": 1,
+      "style": "flat",
+      "width": 1.3,
+      "astroturf": true
+    },
+    {
+      "s0": 945,
+      "s1": 1235,
+      "side": 1,
+      "style": "sawtooth",
+      "width": 1.35,
+      "astroturf": false
+    },
+    {
+      "s0": 1110,
+      "s1": 1315,
+      "side": -1,
+      "style": "sawtooth",
+      "width": 1.4,
+      "astroturf": true
+    },
+    {
+      "s0": 1515,
+      "s1": 1790,
+      "side": -1,
+      "style": "sawtooth",
+      "width": 1.45,
+      "astroturf": true
+    },
+    {
+      "s0": 1535,
+      "s1": 1715,
+      "side": 1,
+      "style": "sawtooth",
+      "width": 1.4,
+      "astroturf": false
+    },
+    {
+      "s0": 1945,
+      "s1": 2130,
+      "side": 1,
+      "style": "sawtooth",
+      "width": 1.4,
+      "astroturf": true
+    },
+    {
+      "s0": 1985,
+      "s1": 2075,
+      "side": -1,
       "style": "high",
-      "width": 1.45
+      "width": 1.45,
+      "astroturf": false
+    },
+    {
+      "s0": 2210,
+      "s1": 2300,
+      "side": -1,
+      "style": "flat",
+      "width": 1.25,
+      "astroturf": false
+    },
+    {
+      "s0": 2385,
+      "s1": 2475,
+      "side": -1,
+      "style": "high",
+      "width": 1.45,
+      "astroturf": false
+    },
+    {
+      "s0": 2370,
+      "s1": 2470,
+      "side": 1,
+      "style": "sawtooth",
+      "width": 1.4,
+      "astroturf": true
+    },
+    {
+      "s0": 2485,
+      "s1": 2580,
+      "side": 1,
+      "style": "sawtooth",
+      "width": 1.35,
+      "astroturf": false
+    },
+    {
+      "s0": 2495,
+      "s1": 2625,
+      "side": -1,
+      "style": "sawtooth",
+      "width": 1.4,
+      "astroturf": true
+    },
+    {
+      "s0": 2730,
+      "s1": 2835,
+      "side": 1,
+      "style": "sawtooth",
+      "width": 1.4,
+      "astroturf": false
+    },
+    {
+      "s0": 2785,
+      "s1": 2930,
+      "side": -1,
+      "style": "sawtooth",
+      "width": 1.45,
+      "astroturf": true
+    },
+    {
+      "s0": 3330,
+      "s1": 3485,
+      "side": -1,
+      "style": "high",
+      "width": 1.45,
+      "astroturf": false
+    },
+    {
+      "s0": 3380,
+      "s1": 3530,
+      "side": 1,
+      "style": "sawtooth",
+      "width": 1.4,
+      "astroturf": true
     },
     {
       "s0": 3590,
       "s1": 3775,
-      "side": 0,
-      "style": "sawtooth",
-      "width": 1.4
-    },
-    {
-      "s0": 3895,
-      "s1": 4305,
-      "side": 0,
+      "side": 1,
       "style": "sawtooth",
       "width": 1.4,
+      "astroturf": false
+    },
+    {
+      "s0": 3580,
+      "s1": 3825,
+      "side": -1,
+      "style": "sawtooth",
+      "width": 1.45,
+      "astroturf": true
+    },
+    {
+      "s0": 3915,
+      "s1": 4055,
+      "side": 1,
+      "style": "sawtooth",
+      "width": 1.35,
+      "astroturf": false
+    },
+    {
+      "s0": 3900,
+      "s1": 4070,
+      "side": -1,
+      "style": "sawtooth",
+      "width": 1.4,
+      "astroturf": true
+    },
+    {
+      "s0": 4145,
+      "s1": 4235,
+      "side": 1,
+      "style": "sawtooth",
+      "width": 1.35,
+      "astroturf": false
+    },
+    {
+      "s0": 4155,
+      "s1": 4325,
+      "side": -1,
+      "style": "sawtooth",
+      "width": 1.45,
       "astroturf": false
     }
   ],
@@ -82,7 +224,7 @@
       "bollard": true
     },
     {
-      "s": 815,
+      "s": 818,
       "side": -1,
       "offset": 0.95,
       "bollard": true
@@ -99,17 +241,22 @@
       "offset": 0.95
     },
     {
-      "s": 3370,
+      "s": 3375,
       "side": -1,
       "offset": 0.95,
       "bollard": true
+    },
+    {
+      "s": 3670,
+      "side": 1,
+      "offset": 0.95
     }
   ],
   "runoff": {
     "mode": "asfalto",
-    "color": 4541267,
-    "accent": 13211166,
-    "pattern": 1
+    "color": 4014410,
+    "accent": 4014410,
+    "pattern": 0
   },
   "asphaltColor": 5396062,
   "adBrands": [
@@ -132,189 +279,267 @@
   ],
   "bridges": [
     {
-      "s": 3020,
-      "brand": 0
-    },
-    {
       "s": 410,
       "brand": 13
+    },
+    {
+      "s": 1475,
+      "brand": 4
+    },
+    {
+      "s": 3020,
+      "brand": 0
     }
   ],
   "runoffZones": [
     [
-      655,
-      860,
+      645,
+      865,
       -1,
-      36
+      40
     ],
     [
-      920,
-      1200,
+      925,
+      1320,
       -1,
-      32
+      34
     ],
     [
       1505,
-      1740,
+      1810,
       -1,
-      38
+      40
     ],
     [
-      1965,
-      2120,
+      1950,
+      2135,
+      1,
+      32
+    ],
+    [
+      2360,
+      2530,
       1,
       30
     ],
     [
-      2375,
-      2520,
-      1,
-      28
+      2485,
+      2635,
+      -1,
+      16
     ],
     [
-      2695,
-      2900,
+      2690,
+      2930,
       -1,
       34
     ],
     [
-      3295,
-      3470,
+      3305,
+      3530,
       1,
-      38
+      32
     ],
     [
       3570,
-      3820,
+      3835,
       -1,
-      34
+      36
     ],
     [
-      3875,
-      4305,
+      3610,
+      3770,
+      1,
+      11
+    ],
+    [
+      3885,
+      4325,
       -1,
-      34
+      36
+    ],
+    [
+      3940,
+      4085,
+      1,
+      16
     ]
   ],
   "gravelZones": [
     {
-      "s0": 665,
-      "s1": 775,
+      "s0": 685,
+      "s1": 815,
       "side": -1,
-      "startOffset": 5
+      "startOffset": 16
     },
     {
-      "s0": 930,
-      "s1": 1190,
-      "side": -1,
-      "startOffset": 6
-    },
-    {
-      "s0": 1510,
-      "s1": 1730,
-      "side": -1,
-      "startOffset": 0
-    },
-    {
-      "s0": 1975,
-      "s1": 2110,
-      "side": 1,
-      "startOffset": 0
-    },
-    {
-      "s0": 2380,
-      "s1": 2495,
-      "side": 1,
-      "startOffset": 1.5
-    },
-    {
-      "s0": 2700,
-      "s1": 2890,
+      "s0": 955,
+      "s1": 1310,
       "side": -1,
       "startOffset": 3
     },
     {
-      "s0": 3305,
-      "s1": 3460,
+      "s0": 1515,
+      "s1": 1800,
+      "side": -1,
+      "startOffset": 2.5
+    },
+    {
+      "s0": 1960,
+      "s1": 2130,
+      "side": 1,
+      "startOffset": 3.5
+    },
+    {
+      "s0": 2370,
+      "s1": 2515,
       "side": 1,
       "startOffset": 5
     },
     {
-      "s0": 3580,
-      "s1": 3810,
+      "s0": 2740,
+      "s1": 2890,
       "side": -1,
-      "startOffset": 0
+      "startOffset": 7
     },
     {
-      "s0": 3880,
+      "s0": 3325,
+      "s1": 3520,
+      "side": 1,
+      "startOffset": 12
+    },
+    {
+      "s0": 3580,
+      "s1": 3825,
+      "side": -1,
+      "startOffset": 2.5
+    },
+    {
+      "s0": 3900,
+      "s1": 4065,
+      "side": -1,
+      "startOffset": 6
+    },
+    {
+      "s0": 4135,
+      "s1": 4310,
+      "side": -1,
+      "startOffset": 6.5
+    }
+  ],
+  "paintZones": [
+    {
+      "s0": 645,
+      "s1": 830,
+      "side": -1,
+      "color": 10626600,
+      "accent": 3883080,
+      "pattern": 0
+    },
+    {
+      "s0": 2495,
+      "s1": 2625,
+      "side": -1,
+      "color": 10035754,
+      "accent": 3883080,
+      "pattern": 0
+    },
+    {
+      "s0": 3305,
+      "s1": 3500,
+      "side": 1,
+      "color": 10626600,
+      "accent": 3883080,
+      "pattern": 0
+    },
+    {
+      "s0": 3615,
+      "s1": 3765,
+      "side": 1,
+      "color": 2450502,
+      "accent": 3883080,
+      "pattern": 0
+    },
+    {
+      "s0": 3940,
+      "s1": 4080,
+      "side": 1,
+      "color": 10626600,
+      "accent": 3883080,
+      "pattern": 0
+    },
+    {
+      "s0": 4075,
       "s1": 4295,
       "side": -1,
-      "startOffset": 2
+      "color": 2450502,
+      "accent": 10626600,
+      "pattern": 0
     }
   ],
   "shoulderBase": 1.65,
   "barrierZones": [
     {
-      "s0": 655,
-      "s1": 860,
+      "s0": 645,
+      "s1": 865,
       "side": -1,
-      "type": "tyres"
+      "type": "tecpro"
     },
     {
-      "s0": 920,
-      "s1": 1200,
+      "s0": 925,
+      "s1": 1320,
       "side": -1,
       "type": "tyres"
     },
     {
       "s0": 1505,
-      "s1": 1740,
+      "s1": 1810,
       "side": -1,
       "type": "tyres"
     },
     {
-      "s0": 1965,
-      "s1": 2120,
+      "s0": 1950,
+      "s1": 2135,
       "side": 1,
       "type": "tyres"
     },
     {
-      "s0": 2375,
-      "s1": 2520,
+      "s0": 2360,
+      "s1": 2530,
       "side": 1,
       "type": "tyres"
     },
     {
-      "s0": 2695,
-      "s1": 2900,
+      "s0": 2690,
+      "s1": 2930,
       "side": -1,
-      "type": "tyres"
+      "type": "tecpro"
     },
     {
-      "s0": 3295,
-      "s1": 3470,
+      "s0": 3305,
+      "s1": 3530,
       "side": 1,
-      "type": "tyres"
+      "type": "tecpro"
     },
     {
       "s0": 3570,
-      "s1": 3820,
+      "s1": 3835,
       "side": -1,
       "type": "tyres"
     },
     {
-      "s0": 3875,
-      "s1": 4305,
+      "s0": 3885,
+      "s1": 4325,
       "side": -1,
-      "type": "tyres"
+      "type": "tecpro"
     }
   ],
   "pitBoxRange": [
-    4355,
-    225
+    4410,
+    215
   ],
-  "pitEntryLead": 30,
-  "pitExitExtend": 40,
+  "pitEntryLead": 25,
+  "pitExitExtend": 70,
   "pitRampIn": 75,
-  "pitRampOut": 85
+  "pitRampOut": 95
 }

@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { buildTrack } from "../src/sim/track";
 import { getTrackVisual } from "../src/ui/trackVisuals";
-import { detectarCurvas } from "../src/ui/editor/datosCircuitosEditor";
+import { detectarCurvas, GEOREF_BASE } from "../src/ui/editor/datosCircuitosEditor";
 import {
   aplicarCambioEnLote,
   borrarElementos,
@@ -83,6 +83,34 @@ test("calcularAlineacionSimilitud recupera escala, giro y traslación con 2 y 3 
   assert.ok(fit3);
   assert.ok(Math.abs(fit3.scale - s) < 1e-3);
   assert.ok(Math.abs(fit3.rot - 25) < 0.05);
+
+  // Modo rígido (fijarEscala = true): mantiene scale = 1 aunque haya ruido en los clics
+  const rAng = (-12 * Math.PI) / 180;
+  const rigido = calcularAlineacionSimilitud(
+    [
+      { srcX: 200, srcY: 0, dstX: 200 * Math.cos(rAng) + 15, dstY: 200 * Math.sin(rAng) - 8 },
+      { srcX: -180, srcY: 50, dstX: -180 * Math.cos(rAng) - 50 * Math.sin(rAng) + 18, dstY: -180 * Math.sin(rAng) + 50 * Math.cos(rAng) - 5 },
+    ],
+    true,
+  );
+  assert.ok(rigido);
+  assert.equal(rigido.scale, 1);
+  assert.ok(Math.abs(rigido.rot + 12) < 1.5);
+});
+
+test("GEOREF_BASE cubre los 31 circuitos con rotación y escala válidas", () => {
+  const ids = readdirSync("data/circuitos")
+    .filter((f) => f.endsWith(".json"))
+    .map((f) => f.replace(/\.json$/, ""));
+  assert.equal(ids.length, 31);
+  for (const id of ids) {
+    const g = GEOREF_BASE[id];
+    assert.ok(g, `Falta GEOREF_BASE para ${id}`);
+    assert.ok(Number.isFinite(g.lat) && Math.abs(g.lat) <= 90, `lat inválida en ${id}`);
+    assert.ok(Number.isFinite(g.lon) && Math.abs(g.lon) <= 180, `lon inválida en ${id}`);
+    assert.ok(typeof g.rot === "number" && Number.isFinite(g.rot), `rot faltante en ${id}`);
+    assert.ok(typeof g.scale === "number" && g.scale > 0.8 && g.scale < 1.2, `scale fuera de rango en ${id}: ${g.scale}`);
+  }
 });
 
 test("analizarAvisos detecta grava bajo grada, barrera en pista, solape y fuera de rango", () => {

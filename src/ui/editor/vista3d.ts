@@ -7,6 +7,7 @@ import { createMap3d, loadTrackEnv } from "../map3d";
 import { setTrackVisualOverride } from "../trackVisuals";
 import type { TrackVisualProfile } from "../trackVisualsSchema";
 import type { CapaEditor } from "./estado";
+import type { GradaOsm2D } from "./vista2d";
 
 const TEAMS = teamsJson.equipos as unknown as TeamDef[];
 
@@ -59,11 +60,15 @@ export class Vista3DEditor {
     this.iniciarLoop();
   }
 
-  async cargarCircuito(id: string, perfil: TrackVisualProfile): Promise<void> {
+  async cargarCircuito(id: string, perfil: TrackVisualProfile): Promise<GradaOsm2D[]> {
     this.curId = id;
     if (this.m3d) {
       this.m3d.dispose?.();
       this.m3d = null;
+      // dispose() llama a forceContextLoss() en el canvas; recreamos el elemento DOM para el nuevo WebGLRenderer
+      const nuevo = this.opts.canvas.cloneNode(false) as HTMLCanvasElement;
+      this.opts.canvas.replaceWith(nuevo);
+      this.opts.canvas = nuevo;
     }
     setTrackVisualOverride(id, perfil);
     const def = JSON.parse(JSON.stringify(CIRCUITS[id]));
@@ -74,7 +79,7 @@ export class Vista3DEditor {
     for (let i = 0; i < 400; i++) sess.step();
 
     const env = await loadTrackEnv(id);
-    if (this.curId !== id) return;
+    if (this.curId !== id) return [];
 
     this.m3d = createMap3d({
       canvas: this.opts.canvas,
@@ -99,6 +104,7 @@ export class Vista3DEditor {
     this.m3d.setEditorEnv({ hour: this.hora, clouds: this.nubes });
     this.aplicarCamara();
     if (this.ultimoHighlight) this.m3d.setEditorHighlight(this.ultimoHighlight);
+    return (env?.gradas ?? []) as GradaOsm2D[];
   }
 
   actualizarPerfil(id: string, perfil: TrackVisualProfile, inmediato = false): void {
@@ -203,15 +209,18 @@ export class Vista3DEditor {
   }
 
   private enlazarRaton(): void {
-    const cv = this.opts.canvas;
+    const box = this.opts.box;
     let down = false;
     let moved = 0;
     let lastX = 0;
     let lastY = 0;
     let pan = false;
 
-    cv.addEventListener("contextmenu", (e) => e.preventDefault());
-    cv.addEventListener("mousedown", (e) => {
+    box.addEventListener("contextmenu", (e) => {
+      if (e.target === this.opts.canvas) e.preventDefault();
+    });
+    box.addEventListener("mousedown", (e) => {
+      if (e.target !== this.opts.canvas) return;
       down = true;
       moved = 0;
       lastX = e.clientX;
@@ -236,7 +245,7 @@ export class Vista3DEditor {
     window.addEventListener("mouseup", (e) => {
       if (!down) return;
       down = false;
-      if (moved < 5 && this.m3d && e.target === cv) {
+      if (moved < 5 && this.m3d && e.target === this.opts.canvas) {
         const hit = this.m3d.pickTrackS?.(e.clientX, e.clientY);
         if (hit && this.curTrack) {
           this.camCfg.s = Math.round(hit.s);
@@ -245,9 +254,10 @@ export class Vista3DEditor {
       }
     });
 
-    cv.addEventListener(
+    box.addEventListener(
       "wheel",
       (e) => {
+        if (e.target !== this.opts.canvas) return;
         e.preventDefault();
         if (!this.m3d) return;
         const f = e.deltaY < 0 ? 0.88 : 1.14;
