@@ -57,7 +57,8 @@ Fase 3 hecha el 17-12-2026 (encuentros con contexto: cada charla anclada a un he
 - [ ] **Fase 3 · Probar en una temporada de verdad** cuántas charlas salen por momento y si el periodista repite preguntas en hilos largos (`npx tsx scripts/encuentros.ts`).
 Fase 4 hecha el 17-12-2026 (rueda de prensa del jueves en panel con 2 jefes rivales; ver el plan).
 - [ ] **Fase 4 · Fluidez en el móvil** de la rueda de prensa en 3D (`?rueda=prueba`).
-- [ ] **Fase 5 · Zona mixta y debrief** después de la carrera (la prensa 2D de antes de la carrera pasa a la zona mixta; sin debrief si se simula).
+Fase 5 hecha el 17-12-2026 (zona mixta y debrief después de la carrera; ver el plan).
+- [ ] **Fase 5 · Pieza de Blender de la zona mixta** (vallas, fondo de patrocinadores y micros junto al centro de medios): hoy se monta provisional en la sala de prensa (`src/paddock/zonaMixta3d.ts`).
 - [ ] **Fase 6 · La fábrica** entre carreras, con vistas fijas por zona.
 
 ## Paddock · revisión (`docs/PLAN-PADDOCK-REVISION.md`)

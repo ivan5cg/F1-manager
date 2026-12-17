@@ -1164,6 +1164,14 @@ export const REPLICAS_CARACTER: Record<string, Record<Caracter, string>> = {
 
 /** Cuando dejas plantado al NPC, por tipo de encuentro. */
 export const REPLICAS_IGNORAR: Record<string, string[]> = {
+  zona_mixta: [
+    "Pasas de largo por la valla; los micrófonos se quedan colgando y alguien grita tu nombre.",
+    "Sigues hacia el motorhome sin pararte. Mañana lo contarán a su manera.",
+  ],
+  debrief: [
+    "Te levantas antes de tiempo y el piloto se queda con la palabra en la boca.",
+    "Cierras la carpeta sin contestar; en la sala se hace el silencio.",
+  ],
   invitado_vip: [
     "Dejas al invitado plantado junto al hospitality y el patrocinador toma nota con cara larga.",
     "Sales corriendo sin saludar y alguien ya tuitea el feo desde la zona VIP.",

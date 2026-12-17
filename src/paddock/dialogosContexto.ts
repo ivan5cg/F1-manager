@@ -523,8 +523,8 @@ export const LINEAS_CONTEXTO: Record<string, Linea[]> = {
       "«No hay nada que contar hasta que lo veamos dentro.»",
     ),
     per(
-      "{Cuando}, abandono de {piloto} en la vuelta {vuelta} por {causa}. ¿Hay un problema de fiabilidad en el equipo?",
-      "«En absoluto. El coche es sólido y lo demostraremos.»",
+      "{Cuando}, abandono de {piloto} en la vuelta {vuelta} por {causa}. ¿Cuánto os ha costado?",
+      "«Mucho, pero lo vamos a recuperar. Este equipo se levanta.»",
       "«Hay que entenderlo antes de sacar conclusiones.»",
       "«No voy a especular delante de los micrófonos.»",
     ),
@@ -583,6 +583,135 @@ export const LINEAS_CONTEXTO: Record<string, Linea[]> = {
       "«Injusta. Y lo diremos donde haga falta.»",
       "«Los comisarios han decidido y lo respetamos.»",
       "«Sin comentarios sobre los comisarios.»",
+    ),
+  ],
+
+  // --- fase 5: la zona mixta, después de la carrera
+  ctx_per_remontada: [
+    per(
+      "¡{puestos} puestos para adelante! De {parrilla}.º a {puesto}.º. ¿Qué ha cambiado hoy?",
+      "«Que por fin enseñamos lo que tenemos. Y esto es solo el principio.»",
+      "«Una buena estrategia y un piloto inspirado. El equipo ha estado fino.»",
+      "«Lo celebraremos dentro.»",
+    ),
+    per(
+      "{piloto} salió {parrilla}.º y acabó {puesto}.º. ¿Os sabe a victoria?",
+      "«A victoria no, pero a aviso para todos: aquí estamos.»",
+      "«Nos sabe a buen trabajo. Con eso nos quedamos.»",
+      "«Nos sabe a puntos.»",
+    ),
+  ],
+  ctx_per_puntos: [
+    per(
+      "{piloto} acaba {puesto}.º. Puntos, pero ¿era esto lo que veníais a buscar?",
+      "«No. Veníamos a por más y la próxima lo vamos a conseguir.»",
+      "«Son puntos importantes. El campeonato se hace sumando.»",
+      "«Lo valoraremos con calma.»",
+    ),
+    per(
+      "{puesto}.º para {piloto}. ¿Satisfecho o con hambre?",
+      "«Con hambre. Mucha.»",
+      "«Satisfecho a medias: era lo que daba el coche hoy.»",
+      "«Ni lo uno ni lo otro. Mañana lo analizamos.»",
+    ),
+  ],
+  ctx_per_fuera_puntos: [
+    per(
+      "{piloto} acaba {puesto}.º, fuera de los puntos. ¿Qué ha fallado hoy?",
+      "«Hoy no, pero la próxima vamos a estar donde nos corresponde.»",
+      "«Nos ha faltado ritmo. Hay que trabajar.»",
+      "«No es momento de analizar nada.»",
+    ),
+    per(
+      "Otra carrera sin puntos para {piloto}, {puesto}.º. ¿Hay motivos para preocuparse?",
+      "«Preocupados no; enfadados, sí. Y eso nos va a hacer mejores.»",
+      "«Sabemos dónde estamos perdiendo y lo vamos a corregir.»",
+      "«Eso lo hablaremos en casa.»",
+    ),
+  ],
+  ctx_per_promesa_rota: [
+    per(
+      "El jueves hablasteis de {prometido} y no ha llegado. ¿Se precipitó el equipo?",
+      "«No me arrepiento. Lo vamos a conseguir, aunque no haya sido hoy.»",
+      "«Quizá fue demasiado. Hay que ser más prudentes.»",
+      "«No voy a hablar de lo del jueves.»",
+    ),
+    per(
+      "Prometisteis {prometido}. ¿Qué les dice a los aficionados que se lo creyeron?",
+      "«Que sigan creyendo. La próxima es nuestra.»",
+      "«Que lo sentimos y que trabajamos para darles una alegría.»",
+      "«Nada que no sepan ya.»",
+    ),
+  ],
+  // las preguntas de siempre de la antigua prensa 2D de antes de la carrera, ahora en la zona mixta
+  zm_racha: [
+    per(
+      "Otra carrera sin puntos. ¿Peligra tu puesto?",
+      "«Asumo la responsabilidad. Lo arreglaremos.»",
+      "«Confío en este equipo y en mis pilotos.»",
+      "«Con este coche no se puede hacer más.»",
+    ),
+    per(
+      "Ya van varias carreras en blanco. ¿Te ha llamado la dirección?",
+      "«Me llamo yo solo: esto lo arreglo yo.»",
+      "«La dirección sabe que estamos trabajando bien.»",
+      "«Eso queda entre ellos y yo.»",
+    ),
+  ],
+  zm_favorito: [
+    per(
+      "¿Hay favoritismo hacia {piloto} en el equipo?",
+      "«{piloto} es nuestro primer piloto.»",
+      "«Los dos tienen las mismas opciones.»",
+      "«Eso lo decide la pista, no yo.»",
+    ),
+    per(
+      "Los números de {piloto} y {companero} están muy lejos. ¿Tenéis ya un número uno?",
+      "«Sí: {piloto}. Y {companero} lo sabe.»",
+      "«No. Los dos corren con las mismas armas.»",
+      "«La tabla habla sola.»",
+    ),
+  ],
+  zm_rival: [
+    per(
+      "{piloto} y {rival} no se pueden ni ver. ¿Pedirás calma?",
+      "«Que sigan así: es bueno para el espectáculo.»",
+      "«Hablaré con él para que no arriesgue.»",
+      "«Eso lo arreglan ellos en pista.»",
+    ),
+    per(
+      "Otra vez {piloto} con {rival} en pista. ¿Hasta dónde vas a dejar que llegue?",
+      "«Hasta donde haga falta. {piloto} no se va a apartar.»",
+      "«Le pediré cabeza. Los puntos son más importantes que los piques.»",
+      "«No voy a meterme.»",
+    ),
+  ],
+  zm_segundo: [
+    per(
+      "{piloto} no termina de arrancar. ¿Os preocupa?",
+      "«Tiene que dar un paso adelante.»",
+      "«Tiene todo nuestro apoyo.»",
+      "«No voy a hablar de un piloto concreto.»",
+    ),
+    per(
+      "¿Le queda paciencia al equipo con {piloto}?",
+      "«La paciencia tiene un límite, y él lo sabe.»",
+      "«Toda la del mundo. Va a llegar.»",
+      "«Siguiente pregunta.»",
+    ),
+  ],
+  zm_balance: [
+    per(
+      "Balance rápido del fin de semana en {circuito}, por favor.",
+      "«Venimos a por más y nos vamos con ganas de más.»",
+      "«Un fin de semana de trabajo; aprendemos y seguimos.»",
+      "«El balance, mañana.»",
+    ),
+    per(
+      "¿Qué se lleva el equipo de {circuito}?",
+      "«La rabia de saber que podemos más.»",
+      "«Datos y experiencia para las próximas.»",
+      "«Nada que contar todavía.»",
     ),
   ],
 

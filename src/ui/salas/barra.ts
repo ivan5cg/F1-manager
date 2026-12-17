@@ -9,7 +9,6 @@ import { moralOf, moralLabel } from "../../sim/morale";
 import { puPenalty } from "../../sim/powerunit";
 import { yearOf } from "../nextSeason";
 import { getActiveSlot, exportDue } from "../store";
-import { questions } from "../vestuario";
 import { weekendPkg } from "../tunel";
 import { allTrofeos } from "../../sim/hitos";
 import { seatAt, gpOf } from "../ritual";
@@ -162,25 +161,11 @@ export function resumenSalas(
 
   // Sala de prensa
   let preResumen = "Rueda de prensa, portadas y noticias";
-  let preAviso: string | undefined;
-  let preUrgente = false;
+  const preAviso: string | undefined = undefined;
+  const preUrgente = false;
   if (st && !s.gp) {
-    const wk = new Weekend(st, getTrack(st.circuitId), TEAMS, s.playerTeam);
-    const next = wk.nextKind();
-    if (next === "RACE" && !pending) {
-      const qs = st.prensaQs ?? questions(s, st);
-      const answered = Object.keys(st.prensa ?? {}).length;
-      const leftQ = Math.max(0, qs.length - answered);
-      if (leftQ > 0) {
-        preResumen = `Rueda de prensa antes de la carrera (${leftQ} ${leftQ === 1 ? "pregunta" : "preguntas"})`;
-        preAviso = `${leftQ} preg.`;
-        preUrgente = true;
-      } else {
-        preResumen = "Rueda de prensa atendida · previa y portadas";
-      }
-    } else {
-      preResumen = "Previa del gran premio y archivo de portadas";
-    }
+    // (la prensa de antes de la carrera pasó a la zona mixta: PLAN-PADDOCK-GP.md, fase 5)
+    preResumen = "Previa del gran premio y archivo de portadas";
   } else if (s.gp) {
     preResumen = "Previa del circuito y claves estratégicas";
   } else {

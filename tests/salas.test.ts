@@ -93,7 +93,7 @@ test("resumenSalas en temporada avisa del test de Barcelona, sanciones y fin de 
   assert.equal(rDone.salida.urgente, true);
 });
 
-test("resumenSalas en fin de semana marca la rueda de prensa pendiente antes de la carrera", () => {
+test("resumenSalas en fin de semana: antes de la carrera la sala de prensa es la previa (la prensa pasó a la zona mixta)", () => {
   const s = makeSeason({ preseason: { done: true, skipped: true } });
   const cid = s.calendar![0];
   const wk = newWeekend(1, CIRCUITS[cid], TEAMS, 1234);
@@ -102,8 +102,10 @@ test("resumenSalas en fin de semana marca la rueda de prensa pendiente antes de 
   s.weekend = wk;
 
   const r = resumenSalas(s, "finde", null, false);
-  assert.ok(r.prensa.aviso, "debe avisar de preguntas pendientes antes de la carrera");
-  assert.equal(r.prensa.urgente, true);
+  // (PLAN-PADDOCK-GP.md, fase 5: las preguntas de antes de la carrera son ahora las de la zona mixta, después)
+  assert.equal(r.prensa.aviso, undefined, "ya no hay preguntas pendientes antes de la carrera");
+  assert.equal(r.prensa.urgente, false);
+  assert.match(r.prensa.resumen, /Previa/);
   assert.match(r.garaje.resumen, /Carrera/);
 
   // Dentro de un fin de semana de GP ya no debe ofrecer el test de pretemporada

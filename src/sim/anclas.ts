@@ -148,15 +148,16 @@ function anclaDeHecho(h: Hecho, fuente: "hecho" | "pasado", base: { cuando?: str
     case "podio":
       return [a("mi_piloto", "ctx_podio", "bueno", { puesto: h.n ?? 3 }), a("periodista", "ctx_per_podio", "bueno", { puesto: h.n ?? 3 }, p, undefined, ":per")];
     case "puntos":
-      return [a("mi_piloto", "ctx_puntos", "neutro", { puesto: h.n ?? 8 })];
+      return [a("mi_piloto", "ctx_puntos", "neutro", { puesto: h.n ?? 8 }), a("periodista", "ctx_per_puntos", "neutro", { puesto: h.n ?? 8 }, p, undefined, ":per")];
     case "fuera_puntos":
-      return [a("mi_piloto", "ctx_fuera_puntos", "malo", { puesto: h.n ?? 12 })];
+      return [a("mi_piloto", "ctx_fuera_puntos", "malo", { puesto: h.n ?? 12 }), a("periodista", "ctx_per_fuera_puntos", "malo", { puesto: h.n ?? 12 }, p, undefined, ":per")];
     case "abandono": {
       const ex = { causa: causaAbandono(h.causa), vuelta: h.n ?? 1 };
       return [a("mi_piloto", "ctx_abandono", "malo", ex), a("periodista", "ctx_per_abandono", "malo", ex, p, undefined, ":per")];
     }
     case "remontada":
-      return [a("mi_piloto", "ctx_remontada", "bueno", { puestos: h.n ?? 4, parrilla: h.ref ?? 10, puesto: (h.ref ?? 10) - (h.n ?? 4) })];
+      const ex = { puestos: h.n ?? 4, parrilla: h.ref ?? 10, puesto: (h.ref ?? 10) - (h.n ?? 4) };
+      return [a("mi_piloto", "ctx_remontada", "bueno", ex), a("periodista", "ctx_per_remontada", "bueno", ex, p, undefined, ":per")];
     case "perdida": {
       const ex = { puestos: h.n ?? 4, parrilla: h.ref ?? 5, puesto: (h.ref ?? 5) + (h.n ?? 4) };
       return [a("mi_piloto", "ctx_perdida", "malo", ex), a("periodista", "ctx_per_perdida", "malo", ex, p, undefined, ":per")];
