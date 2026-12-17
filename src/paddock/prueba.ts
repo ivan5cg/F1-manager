@@ -75,6 +75,11 @@ export interface OpcionesPruebaPaddock {
   dialogosUsados?: Set<string>;
   /** Aviso inicial al entrar al paddock (p. ej. falta a la rueda de prensa del jueves). */
   avisoInicial?: string;
+  /**
+   * Al entrar en un interior: si devuelve una función, el paddock se cierra (sin `onVolver`) y se llama. Así la reunión
+   * de estrategia (PLAN-PADDOCK-GP.md, fase 1) empieza al entrar en el hospitality antes de la carrera.
+   */
+  alEntrarInterior?: (id: import("./interiores").InteriorId) => (() => void) | null;
   /** Aplica la respuesta elegida (o -1 si se ignora) y devuelve el resultado. */
   onResolverEncuentro?: (enc: Encuentro, opcionIdx: number) => ResultadoEncuentro;
   /** J5: charla con tu gente (ingeniero, mecánicos o uno de tus pilotos). Devuelve el mensaje. */
@@ -215,8 +220,9 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
 
   let ctrl: ControlEscena | null = null;
   let cerrado = false;
-  const cerrar = () => {
-    if (cerrado) return;
+  /** Libera la escena (y para los temporizadores); false si ya estaba cerrada. */
+  const liberar = () => {
+    if (cerrado) return false;
     cerrado = true;
     // Si la limpieza falla, hay que salir igual: si no, la pantalla se queda bloqueada.
     try {
@@ -225,8 +231,9 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
       console.error("Paddock: error al liberar la escena", e);
     }
     ctrl = null;
-    opts.onVolver();
+    return true;
   };
+  const cerrar = () => { if (liberar()) opts.onVolver(); };
 
   const tituloBase = opts.titulo ?? "Paddock 3D · Prueba técnica";
   const subtituloBase = opts.sesionSiguiente ? `Paddock 3D · Próx: ${opts.sesionSiguiente}` : "Paddock 3D";
@@ -731,6 +738,8 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
       actualizarHint(!!ctrl?.interiorActual(), vista !== "arriba");
     },
     onCambioEscena: (interiorId, tituloInt) => {
+      const sigue = interiorId ? opts.alEntrarInterior?.(interiorId) : null;
+      if (sigue) { if (liberar()) sigue(); return; }
       const aPie = ctrl?.estaEnModoAPie() ?? false;
       if (interiorId && tituloInt) {
         pintarTitulo(tituloInt, tituloBase);

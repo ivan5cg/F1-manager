@@ -13,6 +13,7 @@ import { questions } from "../vestuario";
 import { weekendPkg } from "../tunel";
 import { allTrofeos } from "../../sim/hitos";
 import { seatAt, gpOf } from "../ritual";
+import { necesitaReunion } from "../reunion";
 import { Nav, SalaHandle, SalaId, SalaOpciones, USO_A_SALA, empezarFinDeSemana, lanzarConGuarda, ord, seasonTeam } from "./comun";
 import * as garaje from "./garaje";
 import * as oficina from "./oficina";
@@ -152,6 +153,12 @@ export function resumenSalas(
     const cups = allTrofeos(s, seatAt(s), gpOf).length;
     hosResumen = `${moods}${cups ? ` · ${cups} ${cups === 1 ? "podio" : "podios"}` : " · vestuario y fichajes"}`;
   }
+  // antes de la carrera, la reunión de estrategia (PLAN-PADDOCK-GP.md, fase 1)
+  const hosUrgente = !pending && necesitaReunion(s);
+  if (hosUrgente) {
+    hosResumen = "Reunión de estrategia antes de la carrera";
+    hosAviso = "Reunión";
+  }
 
   // Sala de prensa
   let preResumen = "Rueda de prensa, portadas y noticias";
@@ -231,7 +238,7 @@ export function resumenSalas(
   return {
     garaje: { id: "garaje", nombre: "Garaje", corto: "Garaje", icono: "🔧", resumen: garResumen, aviso: garAviso, urgente: garUrgente, acento: accentTeam },
     oficina: { id: "oficina", nombre: "Oficina técnica", corto: "Oficina", icono: "📐", resumen: ofiResumen, aviso: ofiAviso, urgente: ofiUrgente, acento: "#3a8be8" },
-    hospitality: { id: "hospitality", nombre: "Hospitality", corto: "Hospitality", icono: "🥂", resumen: hosResumen, aviso: hosAviso, acento: accentTeam },
+    hospitality: { id: "hospitality", nombre: "Hospitality", corto: "Hospitality", icono: "🥂", resumen: hosResumen, aviso: hosAviso, urgente: hosUrgente, acento: accentTeam },
     prensa: { id: "prensa", nombre: "Sala de prensa", corto: "Prensa", icono: "🎙️", resumen: preResumen, aviso: preAviso, urgente: preUrgente, acento: "#b25cff" },
     tablon: { id: "tablon", nombre: "Tablón", corto: "Tablón", icono: "📊", resumen: tabResumen, acento: "#33e05f" },
     direccion: { id: "direccion", nombre: "Dirección de carrera", corto: "Dirección", icono: "🏁", resumen: dirResumen, aviso: dirAviso, urgente: dirUrgente, acento: "#e3261c" },

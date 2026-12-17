@@ -40,10 +40,12 @@ la reunión de estrategia antes de la carrera, la zona mixta y el debrief despu�
 - Parrilla y muro (`src/ui/sessionView.ts`): plan A y B marcados, nota con el compromiso y aviso «Salta el plan B» con sus botones.
 - Para revisarla sin jugar un fin de semana: `?reunion=prueba` (`&equipo=`, `&circuito=`, `&semilla=`, `&modo=2d`); no guarda nada. Encuadres comprobados en el navegador en vertical (375 × 812) y en horizontal.
 
-Queda para más adelante (no bloquea la fase 2):
-- En el paddock 3D la reunión se abre al pulsar «Carrera», no al llegar el momento `antes_carrera` andando por el paddock.
-- Algunas opciones de `planOptions` cuestan más de 100 s en circuitos de mucha degradación (Baréin): en la reunión podrían filtrarse.
-- Probar en un móvil de verdad la fluidez de la escena y el aviso del plan B en el muro (este, solo con tests).
+Rematado después (17-12-2026):
+- En el paddock 3D la reunión empieza al entrar en el hospitality (opción `alEntrarInterior` de `abrirPruebaPaddock`); el rótulo del hospitality dice «Reunión» y lo avisa al llegar. En las salas 2D, el hospitality tiene el botón «Empezar la reunión». «Carrera» la sigue abriendo si no se ha hecho.
+- En la reunión solo se habla de las estrategias que cuestan 60 s o menos frente a la más rápida (`MAX_DELTA`): `planOptions` da siempre una alternativa, aunque cueste minutos (en Baréin salían de +130 s y +411 s).
+- El aviso del plan B en el muro, comprobado en una carrera retomada: el plan pasa de una parada a dos y el muro enseña la parada nueva. En desarrollo, la sesión está en `window.__sesion`.
+
+Queda: medir en un móvil de verdad la fluidez de la reunión en 3D.
 
 
 **1a · Motor de escenas del fin de semana** (se reutiliza en las fases 4 y 5)

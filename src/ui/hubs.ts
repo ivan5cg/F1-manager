@@ -1,4 +1,5 @@
 import type { SessionSnapshot } from "../sim/snapshot";
+import { abrirReunion, necesitaReunion } from "./reunion";
 import { TEAMS, BASE_TEAMS, CIRCUITS, ROUNDS, DRIVERS, getTrack, calendarOf, ensureAeroPkgs, CALENDARS, person, useSeason, circuitOf } from "./data";
 import { $, esc, fmtDate, sheet, flagHtml, setBack } from "./common";
 import { isClassified, SeasonState, driverStandings, teamStandings, personId } from "../sim/season";
@@ -435,7 +436,11 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
         },
         avisoInicial: faltaPrensa.aplicada
           ? `Faltaste a la rueda de prensa del jueves · Prensa ${faltaPrensa.deltaRep}`
-          : undefined,
+          : necesitaReunion(s) ? "Antes de la carrera: el equipo te espera en el hospitality para la reunión de estrategia" : undefined,
+        // la reunión de estrategia empieza al entrar en el hospitality (o al pulsar «Carrera»)
+        alEntrarInterior: (id) => (id === "hospitality_baja" && necesitaReunion(s)
+          ? () => { fijarGuardaSesion(null); abrirReunion(s, () => nav.session("RACE"), () => weekendScreen(nav, s, pending)); }
+          : null),
         onResolverEncuentro: (enc, opcionIdx) => {
           const res = aplicarEncuentro(s, enc, opcionIdx, st.seed);
           aplicarSetupTecnicoPaddock(s, s.weekend);

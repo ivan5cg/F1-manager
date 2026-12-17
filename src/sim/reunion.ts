@@ -95,6 +95,9 @@ export const REGLAS: Record<ReglaEquipo, { nombre: string; detalle: string }> = 
   congeladas: { nombre: "Posiciones congeladas", detalle: `No se atacan hasta las 10 últimas vueltas.` },
 };
 
+/** Lo que puede costar una estrategia frente a la más rápida para que se hable de ella en la reunión (s). */
+export const MAX_DELTA = 60;
+
 const NOMBRE_C: Record<Compound, string> = { S: "blando", M: "medio", H: "duro", I: "intermedio", W: "de lluvia" };
 const riesgoDe = (x: number): Riesgo => (x < 4 ? "bajo" : x < 9 ? "medio" : "alto");
 const unaS = (n: number) => `${n} ${n === 1 ? "parada" : "paradas"}`;
@@ -143,7 +146,8 @@ export function prepararReunion(st: WeekendState, track: Track, teams: TeamDef[]
   const k = mine[0]?.e.knowledge;
   const errorDesgaste = k ? Math.round(((k.noise.M + k.noise.H + k.noise.S) / 3) * 100) : 0;
   const pilotos: PilotoReunion[] = mine.map((c) => {
-    const opts = planOptions(sess, c, c.e.knowledge, 3).map((o) => {
+    // (planOptions da siempre una alternativa, aunque cueste minutos: en la reunión no se discute lo que no tiene sentido)
+    const opts = planOptions(sess, c, c.e.knowledge, 3).filter((o) => o.delta <= MAX_DELTA).map((o) => {
       const p: PlanReunion = { stints: o.plan.stints.map((x) => ({ ...x })), stops: o.stops };
       return { ...p, delta: o.delta, ifWorse: o.ifWorse, riesgo: riesgoDe(o.ifWorse), nombre: nombrePlan(p) };
     });
