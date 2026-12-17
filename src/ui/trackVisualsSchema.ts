@@ -189,6 +189,8 @@ export interface TrackGrandstandSpec {
   s1: number;
   /** Lado de la pista: -1 izquierda, +1 derecha (en sentido de marcha). */
   side: -1 | 1;
+  /** Distancia opcional en metros desde el borde exterior del asfalto hasta el frente de la grada. */
+  offset?: number;
   /** Profundidad y altura en metros (por defecto 16 y 12, o 22 y 15 si es principal). */
   depth?: number;
   height?: number;
@@ -655,9 +657,12 @@ export function validarTrackVisualProfile(raw: unknown, id?: string): ResultadoV
     else {
       raw.grandstands.forEach((z, i) => {
         if (!esObj(z)) { errores.push(`${pref}grandstands[${i}] debe ser un objeto.`); return; }
-        compruebaClaves(z, new Set(["s0", "s1", "side", "depth", "height", "colorIdx", "main"]), `${pref}grandstands[${i}]`, errores);
+        compruebaClaves(z, new Set(["s0", "s1", "side", "offset", "depth", "height", "colorIdx", "main"]), `${pref}grandstands[${i}]`, errores);
         if (!esNum(z.s0) || !esNum(z.s1)) errores.push(`${pref}grandstands[${i}] requiere s0 y s1 numéricos.`);
         if (!esSide2(z.side)) errores.push(`${pref}grandstands[${i}].side debe ser -1 o 1.`);
+        if (z.offset !== undefined && (!esNum(z.offset) || z.offset < 0 || z.offset > 150)) {
+          errores.push(`${pref}grandstands[${i}].offset debe estar entre 0 y 150 m.`);
+        }
         if (z.depth !== undefined && (!esNum(z.depth) || z.depth <= 0)) errores.push(`${pref}grandstands[${i}].depth debe ser > 0.`);
         if (z.height !== undefined && (!esNum(z.height) || z.height <= 0)) errores.push(`${pref}grandstands[${i}].height debe ser > 0.`);
         if (z.colorIdx !== undefined && (!Number.isInteger(z.colorIdx) || (z.colorIdx as number) < 0 || (z.colorIdx as number) > 5)) {

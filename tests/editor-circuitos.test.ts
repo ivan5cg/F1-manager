@@ -2,17 +2,27 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { buildTrack } from "../src/sim/track";
-import { getTrackVisual } from "../src/ui/trackVisuals";
+import { getTrackVisual, setTrackVisualOverride } from "../src/ui/trackVisuals";
+import { validarTrackVisualProfile } from "../src/ui/trackVisualsSchema";
+import { buildTrackData } from "../src/ui/map3d/trazado";
 import { detectarCurvas, GEOREF_BASE } from "../src/ui/editor/datosCircuitosEditor";
+import {
+  convertirGradasOsmAManuales,
+  distanciaLibreObstaculos,
+  encajarAlSoltar,
+  type ObstaculosEntorno2D,
+} from "../src/ui/editor/encaje";
 import {
   aplicarCambioEnLote,
   borrarElementos,
   calcularAlineacionSimilitud,
   clonarPerfil,
   duplicarElementos,
+  moverElemento,
   PilaHistorial,
   resumenCambios,
 } from "../src/ui/editor/estado";
+import { esOrigenPermitido } from "../src/ui/editor/origenDev";
 import { analizarAvisos } from "../src/ui/editor/validacionViva";
 
 const monzaDef = JSON.parse(readFileSync("data/circuitos/monza.json", "utf8"));
@@ -128,4 +138,124 @@ test("analizarAvisos detecta grava bajo grada, barrera en pista, solape y fuera 
   assert.ok(avisos.some((a) => a.tipo === "barrera_pista"), "Debe avisar barrera que cruza pista");
   assert.ok(avisos.some((a) => a.tipo === "solape"), "Debe avisar solape de tramos");
   assert.ok(avisos.some((a) => a.tipo === "rango"), "Debe avisar valores fuera de rango");
+});
+
+test("encajarAlSoltar recorta escapatoria de Campsa (Barcelona) antes de Tribuna N", () => {
+  const bcnDef = JSON.parse(readFileSync("data/circuitos/barcelona.json", "utf8"));
+  const bcnTrack = buildTrack(bcnDef);
+  const bcnEnv = JSON.parse(readFileSync("public/assets/env-tracks/barcelona.json", "utf8"));
+  const obs: ObstaculosEntorno2D = { gradasOsm: bcnEnv.gradas ?? [], edificiosOsm: bcnEnv.edificios ?? [] };
+  const curvas = detectarCurvas(bcnTrack, "barcelona");
+  const perfil = clonarPerfil(getTrackVisual("barcelona"));
+  // Tramo de runoffZones de Campsa (alrededor de s0=2690, lado -1)
+  const idxCampsa = (perfil.runoffZones ?? []).findIndex((r) => r[0] >= 2650 && r[0] <= 2760 && r[2] === -1);
+  assert.ok(idxCampsa >= 0, "Falta escapatoria de Campsa en barcelona.json");
+  const anchoInicial = perfil.runoffZones![idxCampsa][3];
+
+  const res = encajarAlSoltar(perfil, { capa: "escapatorias", indice: idxCampsa }, bcnTrack, curvas, obs);
+  const nueva = res.perfil.runoffZones![idxCampsa];
+  assert.ok(nueva[3] < anchoInicial, `Se esperaba ancho recortado antes de Tribuna N, salió ${nueva[3]}`);
+  assert.ok(res.mensajes.some((m) => m.includes("Tribuna N")), `Falta aviso de Tribuna N: ${res.mensajes.join(" | ")}`);
+
+  // Con desactivado (Alt) no toca el perfil
+  const libre = encajarAlSoltar(perfil, { capa: "escapatorias", indice: idxCampsa }, bcnTrack, curvas, obs, {
+    desactivado: true,
+  });
+  assert.equal(libre.perfil.runoffZones![idxCampsa][3], anchoInicial);
+  assert.equal(libre.mensajes.length, 0);
+});
+
+test("encajarAlSoltar ajusta grava al borde del piano y fusiona tramos contiguos", () => {
+  const obs: ObstaculosEntorno2D = { gradasOsm: [], edificiosOsm: [] };
+  const curvas = detectarCurvas(monzaTrack, "monza");
+  const p = clonarPerfil(getTrackVisual("monza"));
+  p.kerbZones = [{ s0: 500, s1: 600, side: 1, style: "sawtooth", width: 1.5, astroturf: true }];
+  p.gravelZones = [
+    { s0: 500, s1: 545, side: 1, startOffset: 0.5 }, // pisa piano (1.5 + 1.35 = 2.85)
+    { s0: 552, s1: 600, side: 1, startOffset: 2.9 }, // hueco de 7 m respecto al anterior
+  ];
+  const res = encajarAlSoltar(p, { capa: "grava", indice: 0 }, monzaTrack, curvas, obs);
+  assert.equal(res.perfil.gravelZones!.length, 1, "Debe fusionar ambos tramos de grava en uno");
+  const g = res.perfil.gravelZones![0] as { s0: number; s1: number; startOffset?: number };
+  assert.ok((g.startOffset ?? 0) >= 2.8, `startOffset esperado >= 2.8, salió ${g.startOffset}`);
+  assert.ok(res.mensajes.some((m) => m.includes("piano")));
+  assert.ok(res.mensajes.some((m) => m.includes("cerrado") || m.includes("unido")));
+});
+
+test("moverElemento desplaza sin cambiar longitud ni cruzar fuera de rango", () => {
+  const p = clonarPerfil(getTrackVisual("monza"));
+  const baseCount = p.gravelStrips!.length;
+  const r0 = p.gravelStrips![0] as { s0: number; s1: number; side?: number };
+  const span0 = r0.s1 - r0.s0;
+  const pMov = moverElemento(p, { capa: "tirasGrava", indice: 0 }, 30, monzaTrack.length, -1);
+  assert.equal(pMov.gravelStrips!.length, baseCount);
+  const r1 = pMov.gravelStrips![0] as { s0: number; s1: number; side?: number };
+  assert.ok(Math.abs(r1.s1 - r1.s0 - span0) < 0.25);
+  assert.equal(r1.side, -1);
+});
+
+test("esOrigenPermitido valida Origin contra Host en el endpoint de desarrollo", () => {
+  assert.equal(esOrigenPermitido("http://localhost:5173", "localhost:5173"), true);
+  assert.equal(esOrigenPermitido("http://127.0.0.1:4173", "127.0.0.1:4173"), true);
+  assert.equal(esOrigenPermitido(undefined, "localhost:5173"), false);
+  assert.equal(esOrigenPermitido("https://evil.example", "localhost:5173"), false);
+  assert.equal(esOrigenPermitido("http://localhost:9999", "localhost:5173"), false);
+  assert.equal(esOrigenPermitido("file://", "localhost:5173"), false);
+});
+
+test("TrackGrandstandSpec valida campo opcional offset y ajusta distancia libre de obstáculos", () => {
+  const base = clonarPerfil(getTrackVisual("monza"));
+  base.grandstands = [{ s0: 400, s1: 520, side: -1, offset: 22.5, depth: 18, height: 12 }];
+  assert.equal(validarTrackVisualProfile(base).ok, true);
+
+  const neg = clonarPerfil(base);
+  neg.grandstands = [{ s0: 400, s1: 520, side: -1, offset: -2 }];
+  assert.equal(validarTrackVisualProfile(neg).ok, false);
+
+  const lejos = clonarPerfil(base);
+  lejos.grandstands = [{ s0: 400, s1: 520, side: -1, offset: 200 }];
+  assert.equal(validarTrackVisualProfile(lejos).ok, false);
+
+  const libre = distanciaLibreObstaculos(monzaTrack, base, { gradasOsm: [], edificiosOsm: [] }, 420, 500, -1);
+  assert.equal(libre.maxDistM, 20);
+  assert.ok(libre.motivo?.includes("grada #1"));
+});
+
+test("convertirGradasOsmAManuales convierte Tribuna N en Barcelona y se puede deshacer", () => {
+  const bcnDef = JSON.parse(readFileSync("data/circuitos/barcelona.json", "utf8"));
+  const bcnTrack = buildTrack(bcnDef);
+  const bcnEnv = JSON.parse(readFileSync("public/assets/env-tracks/barcelona.json", "utf8"));
+  const gradas = convertirGradasOsmAManuales(bcnEnv.gradas ?? [], bcnTrack);
+  assert.ok(gradas.length >= 2, `Se esperaban >= 2 gradas convertidas en Barcelona, hay ${gradas.length}`);
+  const tribunaN = gradas.find((g) => g.s0 <= 2850 && g.s1 >= 2730 && g.side === -1);
+  assert.ok(tribunaN, "Falta Tribuna N convertida en Campsa");
+  assert.ok(tribunaN.s1 > tribunaN.s0);
+  assert.ok(typeof tribunaN.offset === "number" && tribunaN.offset > 5 && tribunaN.offset < 40);
+
+  const base = clonarPerfil(getTrackVisual("barcelona"));
+  const hist = new PilaHistorial();
+  hist.registrar(base);
+  const editado = clonarPerfil(base);
+  editado.grandstands = gradas;
+  editado.ignoreOsmGradas = true;
+  assert.equal(validarTrackVisualProfile(editado).ok, true);
+  assert.deepStrictEqual(hist.deshacer(editado), base);
+});
+
+test("buildTrackData respeta runoffZones estrechas por debajo de la escapatoria automática", () => {
+  const bcnDef = JSON.parse(readFileSync("data/circuitos/barcelona.json", "utf8"));
+  const bcnTrack = buildTrack(bcnDef);
+  const bcnEnv = JSON.parse(readFileSync("public/assets/env-tracks/barcelona.json", "utf8"));
+  const p = clonarPerfil(getTrackVisual("barcelona"));
+  const idxCampsa = (p.runoffZones ?? []).findIndex((r) => r[0] >= 2650 && r[0] <= 2760 && r[2] === -1);
+  assert.ok(idxCampsa >= 0);
+  p.runoffZones = p.runoffZones!.map((r, idx) => (idx === idxCampsa ? [2690, 2930, -1, 15.1] : r));
+  setTrackVisualOverride("barcelona", p);
+  try {
+    const T = buildTrackData(bcnTrack, "barcelona", bcnEnv, 2.15);
+    const iApex = Math.round(2810 / T.ds);
+    assert.ok(T.rO[iApex] <= 16.5 && T.rO[iApex] >= 13.5, `rO en Campsa esperado ~15.1 m, salió ${T.rO[iApex]}`);
+  } finally {
+    setTrackVisualOverride("barcelona", null);
+  }
 });

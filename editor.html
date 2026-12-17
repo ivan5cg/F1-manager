@@ -95,10 +95,11 @@
     .capa-tit:hover { background: rgba(255,255,255,0.04); }
     .capa-tit .dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
     .capa-tit .cnt { margin-left: auto; font-size: 11px; color: var(--suave); font-weight: 500; }
-    .elem-lista { border-top: 1px solid var(--borde); max-height: 150px; overflow-y: auto; display: flex; flex-direction: column; }
-    .elem-item { border: 0; border-radius: 0; background: transparent; text-align: left; padding: 5px 8px; font-size: 11.5px; color: var(--suave); border-bottom: 1px solid rgba(255,255,255,0.04); }
-    .elem-item:hover { background: rgba(255,255,255,0.05); color: #fff; }
-    .elem-item.sel { background: rgba(34,211,238,0.16); color: #cffafe; font-weight: 600; }
+    .elem-lista { position: relative; border-top: 1px solid var(--borde); max-height: 150px; overflow-y: auto; display: flex; flex-direction: column; }
+    .elem-item { border: 0; border-left: 3px solid transparent; border-radius: 0; background: transparent; text-align: left; padding: 5px 8px 5px 6px; font-size: 11.5px; color: var(--suave); border-bottom: 1px solid rgba(255,255,255,0.04); }
+    .elem-item:hover:not(.sel) { background: rgba(255,255,255,0.06); color: #e2e8f0; border-color: transparent; border-bottom-color: rgba(255,255,255,0.04); }
+    .elem-item.sel { background: rgba(34,211,238,0.22); color: #ecfeff; font-weight: 700; border-left-color: var(--acento); }
+    .elem-item.sel:hover { background: rgba(34,211,238,0.28); border-color: transparent; border-left-color: var(--acento); }
 
     .insp-grupo { border: 1px solid var(--borde); border-radius: 8px; padding: 8px; background: var(--panel2); display: flex; flex-direction: column; gap: 7px; }
     .insp-tit { font-weight: 700; font-size: 12.5px; color: #fff; border-bottom: 1px solid var(--borde); padding-bottom: 5px; }
@@ -131,6 +132,37 @@
     .diff-item span { color: var(--suave); word-break: break-word; }
     .atajos-grid { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 12.5px; }
     .atajos-grid kbd { background: var(--panel2); border: 1px solid var(--borde); border-radius: 4px; padding: 1px 6px; font-family: ui-monospace, monospace; font-size: 11.5px; }
+    .ayuda-modo {
+      padding: 4px 10px; font-size: 11.5px; color: #bae6fd; background: rgba(14, 116, 144, 0.2);
+      border-bottom: 1px solid var(--borde); flex-shrink: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    #toastEncaje {
+      position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 8;
+      display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 8px;
+      background: rgba(15, 23, 42, 0.94); border: 1px solid var(--acento); color: #e0f2fe;
+      font-size: 12px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+    }
+    #toastEncaje[hidden] { display: none; }
+    #toastEncaje .txt { flex: 1; }
+    #menuContextual {
+      position: fixed; z-index: 60; min-width: 175px; padding: 4px; border-radius: 8px;
+      background: var(--panel); border: 1px solid var(--borde); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+      display: flex; flex-direction: column; gap: 2px;
+    }
+    #menuContextual[hidden] { display: none; }
+    #menuContextual button {
+      border: 0; background: transparent; text-align: left; padding: 6px 10px; border-radius: 5px; font-size: 12px;
+    }
+    #menuContextual button:hover { background: var(--panel2); }
+    #menuContextual button.peligro:hover { background: rgba(127, 29, 29, 0.45); color: #fecaca; }
+    .guia-pasos {
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 4px;
+    }
+    .guia-paso {
+      background: var(--panel2); border: 1px solid var(--borde); border-radius: 8px; padding: 8px 10px;
+      font-size: 12px; line-height: 1.35;
+    }
+    .guia-paso b { color: var(--acento); display: block; margin-bottom: 3px; }
   </style>
 </head>
 <body>
@@ -152,15 +184,15 @@
     <!-- Vista cenital 2D -->
     <section class="vista">
       <div class="barra">
-        <button id="toolSel" type="button" class="on" title="Seleccionar y arrastrar tiradores s0/s1 y laterales">Seleccionar</button>
-        <button id="toolDraw" type="button" title="Dibuja un nuevo tramo de la capa activa arrastrando sobre la pista">Dibujar tramo</button>
-        <button id="toolRegla" type="button" title="Mide distancia en metros entre dos puntos (R)">Regla (R)</button>
-        <button id="toolAlinear" type="button" title="Abre el panel para mover, girar o alinear el fondo de referencia">Alinear fondo</button>
-        <button id="btnResetAlineacion" type="button" title="Restablece el fondo a la georreferencia base del circuito">Reiniciar</button>
+        <button id="toolSel" type="button" class="on" title="Seleccionar, arrastrar cuerpo o borde exterior y mover extremos s0/s1">↖ Seleccionar</button>
+        <button id="toolDraw" type="button" title="Dibuja un nuevo tramo de la capa activa arrastrando sobre la pista">✎ Dibujar tramo</button>
+        <button id="toolRegla" type="button" title="Mide distancia en metros entre dos puntos (R)">📏 Regla (R)</button>
+        <button id="toolAlinear" type="button" title="Abre el panel para mover, girar o alinear el fondo de referencia">⌖ Alinear fondo</button>
+        <button id="btnResetAlineacion" type="button" title="Restablece el fondo a la georreferencia base del circuito">↺ Reiniciar</button>
         <span class="sep"></span>
-        <button id="btnIman" type="button" class="on" title="Imán a curvas, extremos y marcas cada 10 m (S)">Imán (S)</button>
-        <button id="btnCurvas" type="button" class="on" title="Muestra u oculta los nombres de las curvas sobre la pista">Curvas</button>
-        <button id="btnEncuadrar2d" type="button" title="Encuadra todo el circuito en la vista 2D">Encuadrar</button>
+        <button id="btnIman" type="button" class="on" title="Encaje automático a curvas, gradas, bordes y tramos contiguos (S; Alt para soltar libre)">🧲 Encaje (S)</button>
+        <button id="btnCurvas" type="button" class="on" title="Muestra u oculta los nombres de las curvas sobre la pista">🏷 Curvas</button>
+        <button id="btnEncuadrar2d" type="button" title="Encuadra todo el circuito en la vista 2D">⛶ Encuadrar</button>
       </div>
       <div class="subbarra">
         <label title="Fuente del fondo de referencia">Fondo
@@ -185,8 +217,13 @@
         <button id="btnResetAlineacion2" type="button" title="Vuelve a la georreferencia base del circuito">Base</button>
         <button id="btnAlinearListo" type="button" class="primario" title="Termina el ajuste y vuelve a Seleccionar">Listo</button>
       </div>
+      <div id="ayudaModo" class="ayuda-modo">Haz clic en un tramo para seleccionarlo · Arrastra el cuerpo, el borde cian ↔ o s0/s1 · Alt: soltar libre · Clic drch: menú</div>
       <div class="canvas-wrap">
         <canvas id="c2d"></canvas>
+        <div id="toastEncaje" hidden>
+          <span id="toastEncajeTxt" class="txt"></span>
+          <button id="btnToastDeshacer" type="button" title="Deshacer este ajuste (Ctrl+Z)">Deshacer</button>
+        </div>
       </div>
       <div class="pie">
         <span id="hud2d">s=0 m · ancho=12.0 m</span>
@@ -232,7 +269,7 @@
         </div>
       </div>
       <div class="pie">
-        <span>3D real 1:1 (sin ensanchado Wov) · Arrastrar: orbitar · Shift/Drch: desplazar · Rueda: zoom</span>
+        <span>3D real 1:1 (sin ensanchado Wov) · Arrastrar: orbitar · Ctrl+Arrastrar: ajustar tramo · Shift/Drch: desplazar</span>
       </div>
     </section>
 
@@ -284,28 +321,46 @@
     </div>
   </div>
 
-  <!-- Diálogo ayuda atajos -->
+  <!-- Diálogo ayuda atajos y guía rápida -->
   <div id="modalAyuda" class="modal-bg" hidden>
     <div class="modal">
-      <h2>Atajos de teclado y controles</h2>
+      <h2>Guía rápida del editor y atajos</h2>
+      <div class="guia-pasos">
+        <div class="guia-paso"><b>1. Seleccionar</b>Pulsa cualquier tramo sobre la ortofoto (o en Capas) para ver sus tiradores grandes.</div>
+        <div class="guia-paso"><b>2. Arrastrar</b>Tira del borde exterior (↔) para ajustar el ancho, de s0/s1 para alargar o del cuerpo para mover o cruzar de lado.</div>
+        <div class="guia-paso"><b>3. Soltar con encaje</b>Al soltar, los extremos se pegan a curvas/tramos y el ancho se detiene antes de gradas o edificios (mantén Alt para soltar libre).</div>
+        <div class="guia-paso"><b>4. Guardar</b>Comprueba 0 avisos en la pestaña Avisos, revisa el resumen con Guardar y escribe en <code>data/visuales/&lt;id&gt;.json</code>.</div>
+      </div>
       <div class="atajos-grid">
         <kbd>Ctrl+Z</kbd><span>Deshacer último cambio</span>
         <kbd>Ctrl+Y</kbd><span>Rehacer cambio</span>
+        <kbd>Alt + Soltar</kbd><span>Desactivar temporalmente el encaje automático</span>
+        <kbd>Clic derecho</kbd><span>Menú contextual sobre elemento (encajar, lado, duplicar, espejo, borrar)</span>
+        <kbd>Ctrl + Arrastrar (3D)</kbd><span>Mover extremo del tramo seleccionado sobre la vista 3D</span>
         <kbd>F</kbd><span>Invertir lado del elemento seleccionado</span>
         <kbd>D</kbd><span>Duplicar elemento seleccionado (+25 m)</span>
         <kbd>M</kbd><span>Copiar al otro lado (espejo)</span>
         <kbd>Supr</kbd><span>Borrar elementos seleccionados</span>
-        <kbd>S</kbd><span>Activar o desactivar imán en 2D</span>
+        <kbd>S</kbd><span>Activar o desactivar encaje e imán en 2D</span>
         <kbd>R</kbd><span>Activar regla de medición en metros</span>
         <kbd>B</kbd><span>Alternar Antes (guardado) / Después (editado)</span>
         <kbd>Espacio + Arrastrar</kbd><span>Desplazar vista 2D</span>
         <kbd>Mayús + Clic</kbd><span>Selección múltiple en 2D o lista</span>
-        <kbd>?</kbd><span>Abrir o cerrar esta ayuda</span>
+        <kbd>?</kbd><span>Abrir o cerrar esta guía y atajos</span>
       </div>
       <div class="btn-fila" style="justify-content:flex-end;">
-        <button id="btnCerrarAyuda" type="button" class="primario">Cerrar</button>
+        <button id="btnCerrarAyuda" type="button" class="primario">Entendido</button>
       </div>
     </div>
+  </div>
+
+  <!-- Menú contextual clic derecho -->
+  <div id="menuContextual" hidden>
+    <button id="ctxEncajar" type="button">🧲 Encajar ahora</button>
+    <button id="ctxLado" type="button">⇄ Cambiar de lado (F)</button>
+    <button id="ctxDuplicar" type="button">⧉ Duplicar +25 m (D)</button>
+    <button id="ctxEspejo" type="button">⇆ Copiar al otro lado (M)</button>
+    <button id="ctxBorrar" type="button" class="peligro">✕ Borrar (Supr)</button>
   </div>
 
   <script type="module" src="/src/ui/editor/main.ts"></script>

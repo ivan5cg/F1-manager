@@ -1,6 +1,7 @@
 import type { Track } from "../../sim/track";
 import type { TrackVisualGeoref, TrackVisualProfile } from "../trackVisualsSchema";
 import { detectarCurvas, fuentesFondoPara, GEOREF_BASE, type CurvaEditor, type FuenteFondo2D } from "./datosCircuitosEditor";
+import { type GradaOsm2D, type ObstaculosEntorno2D } from "./encaje";
 import {
   CAPAS_MAP,
   calcularAlineacionSimilitud,
@@ -9,18 +10,33 @@ import {
   type CapaEditor,
   type ParAlineacion,
   type RefElemento,
+  type RangoElemento,
 } from "./estado";
 
+export type { GradaOsm2D } from "./encaje";
 export type Herramienta2D = "seleccionar" | "dibujar" | "regla" | "moverFondo" | "alinear";
 export type TipoFondo2D = "ninguno" | "ortofoto" | "osm" | "satelite" | "imagen";
-export type GradaOsm2D = readonly [number, number, number, number, number, string?];
 
 export interface OpcionesVista2D {
   canvas: HTMLCanvasElement;
   onSeleccionar: (refs: RefElemento[], s?: number, side?: -1 | 1) => void;
-  onModificarRango: (ref: RefElemento, cambios: { s0?: number; s1?: number; side?: -1 | 0 | 1; lateralM?: number }, definitivo: boolean) => void;
+  onModificarRango: (
+    ref: RefElemento,
+    cambios: { s0?: number; s1?: number; side?: -1 | 0 | 1; lateralM?: number; offsetM?: number | null },
+    definitivo: boolean,
+    altLibre?: boolean,
+  ) => void;
+  onMoverElemento: (
+    ref: RefElemento,
+    deltaS: number,
+    nuevoSide: -1 | 0 | 1 | undefined,
+    definitivo: boolean,
+    altLibre?: boolean,
+  ) => void;
+  onModificarBoxes: (cambios: { pitBoxRange?: [number, number] }, definitivo: boolean) => void;
   onCrearElemento: (capa: CapaEditor, s0: number, s1: number, side: -1 | 1) => void;
   onActualizarGeoref: (geo: TrackVisualGeoref | undefined, definitivo?: boolean) => void;
+  onMenuContextual: (clientX: number, clientY: number, ref: RefElemento | null) => void;
   onCursorInfo: (info: { s: number; side: -1 | 1; anchoM: number; distBordeM: number; reglaM: number | null; imanTxt: string | null }) => void;
 }
 
@@ -54,6 +70,14 @@ export class Vista2DEditor {
   private imanActivo = true;
   private mostrarNombresCurvas = true;
   private osmGradas: GradaOsm2D[] = [];
+  private obstaculos: ObstaculosEntorno2D = { gradasOsm: [], edificiosOsm: [] };
+
+  // Hover y etiqueta flotante al arrastrar
+  private hover: { ref: RefElemento | null; zona: "s0" | "s1" | "edge" | "body" | "pit0" | "pit1" | null } = {
+    ref: null,
+    zona: null,
+  };
+  private dragLabel: { sx: number; sy: number; texto: string } | null = null;
 
   // Fondo de referencia
   private fondoTipo: TipoFondo2D = "osm";
@@ -74,8 +98,10 @@ export class Vista2DEditor {
 
   private spaceDown = false;
   private drag:
-    | { kind: "pan"; sx: number; sy: number; cx0: number; cy0: number }
+    | { kind: "pan"; sx: number; sy: number; cx0: number; cy0: number; rightBtn?: boolean; rx0?: number; ry0?: number }
     | { kind: "handle"; ref: RefElemento; modo: "s0" | "s1" | "lat"; s0Ini: number; s1Ini: number; side: -1 | 0 | 1 }
+    | { kind: "body"; ref: RefElemento; sIni: number; downX: number; downY: number; movido: boolean; sideIni: -1 | 0 | 1; deltaS: number; nuevoSide: -1 | 0 | 1 | undefined }
+    | { kind: "pit"; modo: "p0" | "p1"; rangeIni: [number, number] }
     | { kind: "draw"; s0: number; s1: number; side: -1 | 1 }
     | { kind: "moveBg"; modo: "mover" | "rotar"; sx: number; sy: number; geoIni: Required<TrackVisualGeoref>; ang0: number }
     | null = null;
@@ -103,6 +129,9 @@ export class Vista2DEditor {
     this.cy = (miny + maxy) * 0.5;
     this.tiles.clear();
     this.osmGradas = [];
+    this.obstaculos = { gradasOsm: [], edificiosOsm: [] };
+    this.hover = { ref: null, zona: null };
+    this.dragLabel = null;
     this.reglaPts = [];
     this.paresAlineacion = [];
     this.puntoAlineacionPendiente = null;
@@ -141,10 +170,21 @@ export class Vista2DEditor {
   private actualizarCursor(): void {
     if (this.drag?.kind === "moveBg" || this.drag?.kind === "pan") {
       this.cv.style.cursor = "grabbing";
+    } else if (this.drag?.kind === "body") {
+      this.cv.style.cursor = "grabbing";
+    } else if (this.drag?.kind === "handle" || this.drag?.kind === "pit") {
+      this.cv.style.cursor = this.drag.kind === "handle" && this.drag.modo === "lat" ? "ns-resize" : "ew-resize";
     } else if (this.herramienta === "moverFondo") {
       this.cv.style.cursor = "grab";
     } else if (this.herramienta === "alinear" || this.herramienta === "regla" || this.herramienta === "dibujar") {
       this.cv.style.cursor = "crosshair";
+    } else if (this.hover.zona === "s0" || this.hover.zona === "s1" || this.hover.zona === "pit0" || this.hover.zona === "pit1") {
+      this.cv.style.cursor = "ew-resize";
+    } else if (this.hover.zona === "edge") {
+      this.cv.style.cursor = "ns-resize";
+    } else if (this.hover.zona === "body") {
+      const sel = this.hover.ref && this.esSeleccionado(this.hover.ref.capa, this.hover.ref.indice);
+      this.cv.style.cursor = sel ? "grab" : "pointer";
     } else {
       this.cv.style.cursor = "default";
     }
@@ -162,6 +202,12 @@ export class Vista2DEditor {
 
   setOsmGradas(gradas: GradaOsm2D[]): void {
     this.osmGradas = gradas;
+    this.dibujar();
+  }
+
+  setObstaculos(obs: ObstaculosEntorno2D): void {
+    this.obstaculos = obs;
+    this.osmGradas = obs.gradasOsm;
     this.dibujar();
   }
 
@@ -240,6 +286,10 @@ export class Vista2DEditor {
 
   getAtribucion(): string {
     return this.atribucionActual;
+  }
+
+  getCurvas(): CurvaEditor[] {
+    return this.curvas;
   }
 
   encuadrarTodo(): void {
@@ -574,6 +624,97 @@ export class Vista2DEditor {
     return this.seleccion.some((r) => r.capa === capa && r.indice === indice);
   }
 
+  private esHovered(capa: CapaEditor, indice: number): boolean {
+    return this.hover.ref?.capa === capa && this.hover.ref.indice === indice;
+  }
+
+  private distanciaGrada2D(s0: number, s1: number, side: -1 | 0 | 1, offsetM?: number): number {
+    if (typeof offsetM === "number" && Number.isFinite(offsetM)) return offsetM;
+    const isSemi = !this.track.street && (this.track.urban ?? 0) > 0;
+    const sh = this.perfil.shoulderBase ?? (this.track.street ? 1.22 : isSemi ? 1.38 : 1.7);
+    const L = this.track.length;
+    const sm = mod(s0 + mod(s1 - s0, L) * 0.5, L);
+    const p = this.muestrear(sm);
+    const baseGap = (sh - 1.08) * p.hw;
+    const runW = this.anchoEscapatoriaCubre(s0, s1, side) ?? 0;
+    return Math.round(Math.max(4, baseGap + runW + 4.5) * 10) / 10;
+  }
+
+  private limitesLateralesVisual(ref: RefElemento, r: RangoElemento): { dIn: number; dOut: number; dragEn: "in" | "out" | null } {
+    switch (ref.capa) {
+      case "escapatorias":
+        return { dIn: 0, dOut: r.lateralM ?? 18, dragEn: "out" };
+      case "grava": {
+        const off = r.lateralM ?? 0;
+        const wRun = this.anchoEscapatoriaCubre(r.s0, r.s1, r.side);
+        const dOut = wRun !== null ? Math.max(off + 1.5, wRun) : off + 14;
+        return { dIn: off, dOut, dragEn: "in" };
+      }
+      case "tirasGrava":
+        return { dIn: 1.2, dOut: 1.2 + (r.lateralM ?? 2.8), dragEn: "out" };
+      case "pintura":
+        return { dIn: 0, dOut: 9, dragEn: null };
+      case "pianos":
+        return { dIn: 0, dOut: Math.max(0.8, r.lateralM ?? this.perfil.kerbWidth ?? 1.35), dragEn: "out" };
+      case "barreras":
+        return { dIn: 4.2, dOut: 6.0, dragEn: null };
+      case "margenMuro": {
+        const dBase = Math.max(0.5, 5 + (r.lateralM ?? 0));
+        return { dIn: dBase, dOut: dBase + 1.6, dragEn: "in" };
+      }
+      case "gradas": {
+        const dIn = this.distanciaGrada2D(r.s0, r.s1, r.side, r.offsetM);
+        return { dIn, dOut: dIn + (r.lateralM ?? 16), dragEn: "in" };
+      }
+      default:
+        return { dIn: 0, dOut: 6, dragEn: null };
+    }
+  }
+
+  private anchoEscapatoriaCubre(s0: number, s1: number, side: -1 | 0 | 1): number | null {
+    const L = this.track.length;
+    const expand = (a: number, b: number): [number, number][] => {
+      const ma = mod(a, L);
+      const mb = mod(b, L);
+      return ma <= mb ? [[ma, mb]] : [[ma, L], [0, mb]];
+    };
+    const ia = expand(s0, s1);
+    let minW: number | null = null;
+    for (const rz of this.perfil.runoffZones ?? []) {
+      if (side !== 0 && rz[2] !== 0 && rz[2] !== side) continue;
+      const ib = expand(rz[0], rz[1]);
+      let hit = false;
+      for (const [x0, x1] of ia) {
+        for (const [y0, y1] of ib) {
+          if (Math.min(x1, y1) - Math.max(x0, y0) > 1) { hit = true; break; }
+        }
+        if (hit) break;
+      }
+      if (hit) minW = minW === null ? rz[3] : Math.min(minW, rz[3]);
+    }
+    return minW;
+  }
+
+  private trazarArista(s0: number, s1: number, side: -1 | 0 | 1, distM: number, color: string, widthPx: number): void {
+    const L = this.track.length;
+    const span = mod(s1 - s0, L);
+    if (span < 0.2) return;
+    const steps = Math.max(2, Math.min(180, Math.ceil(span / 4)));
+    const sides: (-1 | 1)[] = side === 0 ? [-1, 1] : [side];
+    this.ctx.strokeStyle = color;
+    this.ctx.lineWidth = widthPx;
+    for (const sd of sides) {
+      this.ctx.beginPath();
+      for (let i = 0; i <= steps; i++) {
+        const s = mod(s0 + (span * i) / steps, L);
+        const p = this.muestrear(s);
+        const [sx, sy] = this.worldToScreen(p.x + p.rx * sd * (p.hw + distM), p.y + p.ry * sd * (p.hw + distM));
+        if (i === 0) this.ctx.moveTo(sx, sy); else this.ctx.lineTo(sx, sy);
+      }
+      this.ctx.stroke();
+    }
+  }
+
   dibujar(): void {
     if (!this.track || !this.perfil) return;
     const w = this.cv.clientWidth || 1;
@@ -608,28 +749,34 @@ export class Vista2DEditor {
     if (this.capasVisibles.escapatorias) {
       for (const [i, rz] of (this.perfil.runoffZones ?? []).entries()) {
         const sel = this.esSeleccionado("escapatorias", i);
-        this.trazarBanda(rz[0], rz[1], rz[2], 0, rz[3], sel ? "rgba(45,212,191,0.52)" : "rgba(45,212,191,0.28)", sel ? "#5eead4" : "#2dd4bf");
+        const hov = this.esHovered("escapatorias", i);
+        this.trazarBanda(rz[0], rz[1], rz[2], 0, rz[3], sel ? "rgba(45,212,191,0.52)" : hov ? "rgba(45,212,191,0.42)" : "rgba(45,212,191,0.28)", sel || hov ? "#5eead4" : "#2dd4bf");
       }
     }
     if (this.capasVisibles.grava) {
       for (const [i, gz] of (this.perfil.gravelZones ?? []).entries()) {
         const n = Array.isArray(gz) ? { s0: gz[0], s1: gz[1], side: 0 as const, startOffset: 0 } : { side: 0 as const, startOffset: 0, ...gz };
         const sel = this.esSeleccionado("grava", i);
+        const hov = this.esHovered("grava", i);
         const off = n.startOffset ?? 0;
-        this.trazarBanda(n.s0, n.s1, (n.side ?? 0) as -1 | 0 | 1, off, off + 14, sel ? "rgba(214,179,124,0.68)" : "rgba(214,179,124,0.38)", sel ? "#fde68a" : "#d6b37c");
+        const wRun = this.anchoEscapatoriaCubre(n.s0, n.s1, (n.side ?? 0) as -1 | 0 | 1);
+        const dOut = wRun !== null ? Math.max(off + 1.5, wRun) : off + 14;
+        this.trazarBanda(n.s0, n.s1, (n.side ?? 0) as -1 | 0 | 1, off, dOut, sel ? "rgba(214,179,124,0.68)" : hov ? "rgba(214,179,124,0.54)" : "rgba(214,179,124,0.38)", sel || hov ? "#fde68a" : "#d6b37c");
       }
     }
     if (this.capasVisibles.tirasGrava) {
       for (const [i, gs] of (this.perfil.gravelStrips ?? []).entries()) {
         const n = Array.isArray(gs) ? { s0: gs[0], s1: gs[1], side: 0 as const, width: 2.8 } : { side: 0 as const, width: 2.8, ...gs };
         const sel = this.esSeleccionado("tirasGrava", i);
-        this.trazarBanda(n.s0, n.s1, (n.side ?? 0) as -1 | 0 | 1, 1.2, 1.2 + (n.width ?? 2.8), sel ? "rgba(251,191,36,0.75)" : "rgba(251,191,36,0.42)", sel ? "#fef08a" : "#f59e0b");
+        const hov = this.esHovered("tirasGrava", i);
+        this.trazarBanda(n.s0, n.s1, (n.side ?? 0) as -1 | 0 | 1, 1.2, 1.2 + (n.width ?? 2.8), sel ? "rgba(251,191,36,0.75)" : hov ? "rgba(251,191,36,0.6)" : "rgba(251,191,36,0.42)", sel || hov ? "#fef08a" : "#f59e0b");
       }
     }
     if (this.capasVisibles.pintura) {
       for (const [i, pz] of (this.perfil.paintZones ?? []).entries()) {
         const sel = this.esSeleccionado("pintura", i);
-        this.trazarBanda(pz.s0, pz.s1, pz.side, 0, 9, sel ? "rgba(56,189,248,0.6)" : "rgba(56,189,248,0.32)", sel ? "#bae6fd" : "#38bdf8");
+        const hov = this.esHovered("pintura", i);
+        this.trazarBanda(pz.s0, pz.s1, pz.side, 0, 9, sel ? "rgba(56,189,248,0.6)" : hov ? "rgba(56,189,248,0.48)" : "rgba(56,189,248,0.32)", sel || hov ? "#bae6fd" : "#38bdf8");
       }
     }
 
@@ -678,8 +825,9 @@ export class Vista2DEditor {
     if (this.capasVisibles.pianos) {
       for (const [i, kz] of (this.perfil.kerbZones ?? []).entries()) {
         const sel = this.esSeleccionado("pianos", i);
+        const hov = this.esHovered("pianos", i);
         const wK = Math.max(0.8, kz.width ?? this.perfil.kerbWidth ?? 1.35);
-        this.trazarBanda(kz.s0, kz.s1, kz.side, 0, wK, sel ? "rgba(248,113,113,0.9)" : "rgba(239,68,68,0.68)", sel ? "#fef08a" : "#fca5a5");
+        this.trazarBanda(kz.s0, kz.s1, kz.side, 0, wK, sel ? "rgba(248,113,113,0.9)" : hov ? "rgba(248,113,113,0.8)" : "rgba(239,68,68,0.68)", sel || hov ? "#fef08a" : "#fca5a5");
       }
     }
 
@@ -687,15 +835,17 @@ export class Vista2DEditor {
     if (this.capasVisibles.barreras) {
       for (const [i, bz] of (this.perfil.barrierZones ?? []).entries()) {
         const sel = this.esSeleccionado("barreras", i);
+        const hov = this.esHovered("barreras", i);
         const cMap: Record<string, string> = { tecpro: "#ef4444", tyres: "#f59e0b", concrete: "#e2e8f0", armco: "#a78bfa" };
-        this.trazarBanda(bz.s0, bz.s1, bz.side, 4.2, 6.0, sel ? "rgba(250,204,21,0.75)" : "rgba(167,139,250,0.45)", sel ? "#fef08a" : cMap[bz.type] ?? "#a78bfa");
+        this.trazarBanda(bz.s0, bz.s1, bz.side, 4.2, 6.0, sel ? "rgba(250,204,21,0.75)" : hov ? "rgba(167,139,250,0.65)" : "rgba(167,139,250,0.45)", sel || hov ? "#fef08a" : cMap[bz.type] ?? "#a78bfa");
       }
     }
     if (this.capasVisibles.margenMuro) {
       for (const [i, wm] of (this.perfil.wallMargins ?? []).entries()) {
         const sel = this.esSeleccionado("margenMuro", i);
+        const hov = this.esHovered("margenMuro", i);
         const dBase = Math.max(0.5, 5 + wm.margin);
-        this.trazarBanda(wm.s0, wm.s1, wm.side, dBase, dBase + 1.6, sel ? "rgba(192,132,252,0.85)" : "rgba(192,132,252,0.45)", sel ? "#fef08a" : "#c084fc");
+        this.trazarBanda(wm.s0, wm.s1, wm.side, dBase, dBase + 1.6, sel ? "rgba(192,132,252,0.85)" : hov ? "rgba(192,132,252,0.68)" : "rgba(192,132,252,0.45)", sel || hov ? "#fef08a" : "#c084fc");
       }
     }
 
@@ -731,8 +881,10 @@ export class Vista2DEditor {
       }
       for (const [i, gs] of (this.perfil.grandstands ?? []).entries()) {
         const sel = this.esSeleccionado("gradas", i);
+        const hov = this.esHovered("gradas", i);
         const dep = gs.depth ?? (gs.main ? 22 : 16);
-        this.trazarBanda(gs.s0, gs.s1, gs.side, 14, 14 + dep, sel ? "rgba(96,165,250,0.7)" : "rgba(96,165,250,0.34)", sel ? "#fef08a" : "#60a5fa");
+        const dIn = this.distanciaGrada2D(gs.s0, gs.s1, gs.side, gs.offset);
+        this.trazarBanda(gs.s0, gs.s1, gs.side, dIn, dIn + dep, sel ? "rgba(96,165,250,0.7)" : hov ? "rgba(96,165,250,0.52)" : "rgba(96,165,250,0.34)", sel || hov ? "#fef08a" : "#60a5fa");
       }
     }
 
@@ -740,14 +892,15 @@ export class Vista2DEditor {
     if (this.capasVisibles.salchichas) {
       for (const [i, sk] of (this.perfil.sausageKerbs ?? []).entries()) {
         const sel = this.esSeleccionado("salchichas", i);
+        const hov = this.esHovered("salchichas", i);
         const p = this.muestrear(sk.s);
         const off = p.hw + (sk.offset ?? 0.9);
         const [sx, sy] = this.worldToScreen(p.x + p.rx * sk.side * off, p.y + p.ry * sk.side * off);
-        ctx.fillStyle = sel ? "#fef08a" : "#f59e0b";
+        ctx.fillStyle = sel || hov ? "#fef08a" : "#f59e0b";
         ctx.strokeStyle = "#111827";
         ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.arc(sx, sy, sel ? 7 : 5, 0, Math.PI * 2);
+        ctx.arc(sx, sy, sel ? 8 : hov ? 6.5 : 5, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
       }
@@ -755,11 +908,12 @@ export class Vista2DEditor {
     if (this.capasVisibles.vallas) {
       for (const [i, br] of (this.perfil.bridges ?? []).entries()) {
         const sel = this.esSeleccionado("vallas", i);
+        const hov = this.esHovered("vallas", i);
         const p = this.muestrear(br.s);
         const [xA, yA] = this.worldToScreen(p.x - p.rx * (p.hw + 3), p.y - p.ry * (p.hw + 3));
         const [xB, yB] = this.worldToScreen(p.x + p.rx * (p.hw + 3), p.y + p.ry * (p.hw + 3));
-        ctx.strokeStyle = sel ? "#fef08a" : "#e2e8f0";
-        ctx.lineWidth = sel ? 4 : 2.5;
+        ctx.strokeStyle = sel || hov ? "#fef08a" : "#e2e8f0";
+        ctx.lineWidth = sel ? 4.5 : hov ? 3.5 : 2.5;
         ctx.beginPath();
         ctx.moveTo(xA, yA);
         ctx.lineTo(xB, yB);
@@ -799,34 +953,53 @@ export class Vista2DEditor {
       }
     }
 
-    // Tiradores de la selección (s0, s1 y tirador lateral)
+    // Tiradores de la selección (s0, s1 y arista lateral completa)
     for (const ref of this.seleccion) {
       const r = leerRangoElemento(this.perfil, ref);
       if (!r) continue;
-      this.dibujarTiradorS(r.s0, r.side, "#facc15", "s0");
       if (!r.esPuntual) {
-        this.dibujarTiradorS(r.s1, r.side, "#fb7185", "s1");
-        if (r.lateralM !== undefined) {
+        const lim = this.limitesLateralesVisual(ref, r);
+        if (lim.dragEn !== null) {
+          const edgeM = lim.dragEn === "in" ? lim.dIn : lim.dOut;
+          const esEdgeHov = this.hover.zona === "edge" && this.esHovered(ref.capa, ref.indice);
+          this.trazarArista(r.s0, r.s1, r.side, edgeM, esEdgeHov ? "#ffffff" : "#22d3ee", esEdgeHov ? 3.8 : 2.8);
+
           const L = this.track.length;
           const span = mod(r.s1 - r.s0, L);
           const sMid = mod(r.s0 + span * 0.5, L);
           const sd = r.side === 0 ? 1 : r.side;
           const p = this.muestrear(sMid);
-          const latD = p.hw + Math.max(1.5, Math.abs(r.lateralM));
+          const latD = p.hw + Math.max(0.5, edgeM);
           const [lx, ly] = this.worldToScreen(p.x + p.rx * sd * latD, p.y + p.ry * sd * latD);
-          ctx.fillStyle = "#22d3ee";
+          ctx.fillStyle = esEdgeHov ? "#ffffff" : "#22d3ee";
           ctx.strokeStyle = "#0f172a";
-          ctx.lineWidth = 1.6;
+          ctx.lineWidth = 2;
           ctx.beginPath();
-          ctx.moveTo(lx, ly - 7);
-          ctx.lineTo(lx + 7, ly);
-          ctx.lineTo(lx, ly + 7);
-          ctx.lineTo(lx - 7, ly);
+          ctx.moveTo(lx, ly - 9.5);
+          ctx.lineTo(lx + 9.5, ly);
+          ctx.lineTo(lx, ly + 9.5);
+          ctx.lineTo(lx - 9.5, ly);
           ctx.closePath();
           ctx.fill();
           ctx.stroke();
+          ctx.fillStyle = "#0f172a";
+          ctx.font = "700 10px system-ui, sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("↔", lx, ly + 0.5);
         }
+        this.dibujarTiradorS(r.s1, r.side, "#fb7185", "s1", this.hover.zona === "s1" && this.esHovered(ref.capa, ref.indice));
       }
+      this.dibujarTiradorS(r.s0, r.side, "#facc15", r.esPuntual ? "s" : "s0", this.hover.zona === "s0" && this.esHovered(ref.capa, ref.indice));
+    }
+
+    // Tiradores de edificio de boxes cuando la capa activa es Boxes
+    if (this.capaActiva === "boxes" && this.capasVisibles.boxes) {
+      const L = this.track.length;
+      const ps: -1 | 1 = this.track.def.boxes.lado === "izquierda" ? -1 : 1;
+      const pbr = this.perfil.pitBoxRange ?? [this.track.pit.entry + 40, this.track.pit.exit - 40];
+      this.dibujarTiradorS(mod(pbr[0], L), ps, "#f472b6", "box0", this.hover.zona === "pit0", 11);
+      this.dibujarTiradorS(mod(pbr[1], L), ps, "#f9a8d4", "box1", this.hover.zona === "pit1", 11);
     }
 
     // Previsualización de dibujo sobre la pista
@@ -915,6 +1088,26 @@ export class Vista2DEditor {
     } else if (this.herramienta === "moverFondo") {
       this.dibujarBanner("Arrastra el fondo para acoplarlo · Alt+arrastrar para girar · Botón derecho para mover cámara", "#38bdf8");
     }
+
+    // Lectura métrica flotante junto al cursor durante un arrastre
+    if (this.dragLabel) {
+      const { sx, sy, texto } = this.dragLabel;
+      ctx.font = "600 12px system-ui, sans-serif";
+      const tw = ctx.measureText(texto).width + 16;
+      const bx = clamp(sx + 14, 8, Math.max(8, w - tw - 8));
+      const by = clamp(sy - 34, 8, Math.max(8, h - 30));
+      ctx.fillStyle = "rgba(15, 23, 42, 0.94)";
+      ctx.strokeStyle = "#22d3ee";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, tw, 24, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#f8fafc";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText(texto, bx + 8, by + 12);
+    }
   }
 
   private dibujarBanner(texto: string, acento: string): void {
@@ -937,20 +1130,73 @@ export class Vista2DEditor {
     ctx.fillText(texto, w * 0.5, y + 13, tw - 12);
   }
 
-  private dibujarTiradorS(s: number, side: -1 | 0 | 1, color: string, etiqueta: string): void {
+  private dibujarTiradorS(s: number, side: -1 | 0 | 1, color: string, etiqueta: string, hover = false, radio = 8.5): void {
     const p = this.muestrear(s);
     const sd = side === 0 ? 0 : side * (p.hw * 0.65);
     const [sx, sy] = this.worldToScreen(p.x + p.rx * sd, p.y + p.ry * sd);
+    const r = hover ? radio + 2 : radio;
+    if (hover) {
+      this.ctx.fillStyle = "rgba(255, 255, 255, 0.25)";
+      this.ctx.beginPath();
+      this.ctx.arc(sx, sy, r + 4, 0, Math.PI * 2);
+      this.ctx.fill();
+    }
     this.ctx.fillStyle = color;
     this.ctx.strokeStyle = "#0f172a";
-    this.ctx.lineWidth = 1.8;
+    this.ctx.lineWidth = 2;
     this.ctx.beginPath();
-    this.ctx.arc(sx, sy, 6.5, 0, Math.PI * 2);
+    this.ctx.arc(sx, sy, r, 0, Math.PI * 2);
     this.ctx.fill();
     this.ctx.stroke();
     this.ctx.fillStyle = "#f8fafc";
-    this.ctx.font = "700 10px system-ui, sans-serif";
-    this.ctx.fillText(etiqueta, sx, sy - 11);
+    this.ctx.font = "700 10.5px system-ui, sans-serif";
+    this.ctx.textAlign = "center";
+    this.ctx.textBaseline = "bottom";
+    this.ctx.fillText(etiqueta, sx, sy - r - 3);
+  }
+
+  private distPuntoSegmento(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+    const dx = bx - ax;
+    const dy = by - ay;
+    const l2 = dx * dx + dy * dy;
+    if (l2 < 1e-6) return Math.hypot(px - ax, py - ay);
+    const t = clamp(((px - ax) * dx + (py - ay) * dy) / l2, 0, 1);
+    return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+  }
+
+  private hitAristaExterior(sx: number, sy: number, r: RangoElemento, edgeM: number): boolean {
+    const L = this.track.length;
+    const span = mod(r.s1 - r.s0, L);
+    if (span < 0.2) return false;
+    const steps = Math.max(3, Math.min(90, Math.ceil(span / 6)));
+    const sides: (-1 | 1)[] = r.side === 0 ? [-1, 1] : [r.side];
+    for (const sd of sides) {
+      let prev: [number, number] | null = null;
+      for (let i = 0; i <= steps; i++) {
+        const s = mod(r.s0 + (span * i) / steps, L);
+        const p = this.muestrear(s);
+        const cur = this.worldToScreen(p.x + p.rx * sd * (p.hw + edgeM), p.y + p.ry * sd * (p.hw + edgeM));
+        if (prev && this.distPuntoSegmento(sx, sy, prev[0], prev[1], cur[0], cur[1]) <= 10) {
+          return true;
+        }
+        prev = cur;
+      }
+    }
+    return false;
+  }
+
+  private hitPitHandle(sx: number, sy: number): "p0" | "p1" | null {
+    if (this.capaActiva !== "boxes" || !this.capasVisibles.boxes) return null;
+    const L = this.track.length;
+    const ps: -1 | 1 = this.track.def.boxes.lado === "izquierda" ? -1 : 1;
+    const pbr = this.perfil.pitBoxRange ?? [this.track.pit.entry + 40, this.track.pit.exit - 40];
+    const p0 = this.muestrear(mod(pbr[0], L));
+    const [x0, y0] = this.worldToScreen(p0.x + p0.rx * ps * (p0.hw * 0.65), p0.y + p0.ry * ps * (p0.hw * 0.65));
+    if (Math.hypot(sx - x0, sy - y0) <= 14) return "p0";
+    const p1 = this.muestrear(mod(pbr[1], L));
+    const [x1, y1] = this.worldToScreen(p1.x + p1.rx * ps * (p1.hw * 0.65), p1.y + p1.ry * ps * (p1.hw * 0.65));
+    if (Math.hypot(sx - x1, sy - y1) <= 14) return "p1";
+    return null;
   }
 
   private hitHandle(sx: number, sy: number): { ref: RefElemento; modo: "s0" | "s1" | "lat"; s0Ini: number; s1Ini: number; side: -1 | 0 | 1 } | null {
@@ -960,24 +1206,26 @@ export class Vista2DEditor {
       const p0 = this.muestrear(r.s0);
       const sd = r.side === 0 ? 0 : r.side * (p0.hw * 0.65);
       const [x0, y0] = this.worldToScreen(p0.x + p0.rx * sd, p0.y + p0.ry * sd);
-      if (Math.hypot(sx - x0, sy - y0) <= 11) {
+      if (Math.hypot(sx - x0, sy - y0) <= 14) {
         return { ref, modo: "s0", s0Ini: r.s0, s1Ini: r.s1, side: r.side };
       }
       if (!r.esPuntual) {
         const p1 = this.muestrear(r.s1);
         const [x1, y1] = this.worldToScreen(p1.x + p1.rx * sd, p1.y + p1.ry * sd);
-        if (Math.hypot(sx - x1, sy - y1) <= 11) {
+        if (Math.hypot(sx - x1, sy - y1) <= 14) {
           return { ref, modo: "s1", s0Ini: r.s0, s1Ini: r.s1, side: r.side };
         }
-        if (r.lateralM !== undefined) {
+        const lim = this.limitesLateralesVisual(ref, r);
+        if (lim.dragEn !== null) {
+          const edgeM = lim.dragEn === "in" ? lim.dIn : lim.dOut;
           const L = this.track.length;
           const span = mod(r.s1 - r.s0, L);
           const sMid = mod(r.s0 + span * 0.5, L);
           const pM = this.muestrear(sMid);
           const sdLat = r.side === 0 ? 1 : r.side;
-          const latD = pM.hw + Math.max(1.5, Math.abs(r.lateralM));
+          const latD = pM.hw + Math.max(0.5, edgeM);
           const [lx, ly] = this.worldToScreen(pM.x + pM.rx * sdLat * latD, pM.y + pM.ry * sdLat * latD);
-          if (Math.hypot(sx - lx, sy - ly) <= 11) {
+          if (Math.hypot(sx - lx, sy - ly) <= 14 || this.hitAristaExterior(sx, sy, r, edgeM)) {
             return { ref, modo: "lat", s0Ini: r.s0, s1Ini: r.s1, side: r.side };
           }
         }
@@ -986,31 +1234,89 @@ export class Vista2DEditor {
     return null;
   }
 
-  private hitElemento(s: number, side: -1 | 1): RefElemento | null {
+  private hitElemento(s: number, side: -1 | 1, distBordeM = 6): RefElemento | null {
     const ordenCapas: CapaEditor[] = ["salchichas", "pianos", "tirasGrava", "grava", "pintura", "escapatorias", "barreras", "margenMuro", "gradas", "vallas"];
     const L = this.track.length;
     const dCirc = (a: number, b: number) => Math.min(mod(a - b, L), mod(b - a, L));
 
-    // Prioriza la capa activa si está visible
+    // Prioriza los ya seleccionados si el cursor está encima de su banda, y luego la capa activa
+    const seleccionados = this.seleccion.filter((r) => this.capasVisibles[r.capa]);
+    for (const ref of seleccionados) {
+      const r = leerRangoElemento(this.perfil, ref);
+      if (!r) continue;
+      if (r.side !== 0 && r.side !== side && ref.capa !== "vallas") continue;
+      if (r.esPuntual) {
+        if (dCirc(s, r.s0) <= 16 && distBordeM <= 14) return ref;
+      } else {
+        const a = mod(r.s0, L);
+        const b = mod(r.s1, L);
+        const dentroS = a <= b ? (s >= a - 4 && s <= b + 4) : (s >= a - 4 || s <= b + 4);
+        const lim = this.limitesLateralesVisual(ref, r);
+        const dMin = lim.dIn === 0 ? -4 : lim.dIn - 4;
+        if (dentroS && distBordeM >= dMin && distBordeM <= lim.dOut + 6) return ref;
+      }
+    }
+
     const listaOrden = [this.capaActiva, ...ordenCapas.filter((c) => c !== this.capaActiva)];
     for (const capa of listaOrden) {
       if (!this.capasVisibles[capa]) continue;
       const lista = obtenerListaCapa(this.perfil, capa);
       for (let i = 0; i < lista.length; i++) {
-        const r = leerRangoElemento(this.perfil, { capa, indice: i });
+        const ref: RefElemento = { capa, indice: i };
+        const r = leerRangoElemento(this.perfil, ref);
         if (!r) continue;
         if (r.side !== 0 && r.side !== side && capa !== "vallas") continue;
         if (r.esPuntual) {
-          if (dCirc(s, r.s0) <= 16) return { capa, indice: i };
+          if (dCirc(s, r.s0) <= 16 && distBordeM <= 16) return ref;
         } else {
           const a = mod(r.s0, L);
           const b = mod(r.s1, L);
-          const dentro = a <= b ? (s >= a - 4 && s <= b + 4) : (s >= a - 4 || s <= b + 4);
-          if (dentro) return { capa, indice: i };
+          const dentroS = a <= b ? (s >= a - 4 && s <= b + 4) : (s >= a - 4 || s <= b + 4);
+          const lim = this.limitesLateralesVisual(ref, r);
+          const dMin = lim.dIn === 0 ? -4 : lim.dIn - 4;
+          if (dentroS && distBordeM >= dMin && distBordeM <= lim.dOut + 6) return ref;
         }
       }
     }
     return null;
+  }
+
+  private actualizarHover(sx: number, sy: number, gx: number, gy: number): void {
+    const prevRef = this.hover.ref;
+    const prevZona = this.hover.zona;
+    let nextRef: RefElemento | null = null;
+    let nextZona: typeof prevZona = null;
+
+    if (this.herramienta === "seleccionar") {
+      const pit = this.hitPitHandle(sx, sy);
+      if (pit) {
+        nextZona = pit === "p0" ? "pit0" : "pit1";
+      } else {
+        const h = this.hitHandle(sx, sy);
+        if (h) {
+          nextRef = h.ref;
+          nextZona = h.modo === "lat" ? "edge" : h.modo;
+        } else {
+          const proj = this.proyectarEnPista(gx, gy);
+          if (proj.latM <= proj.hw + 180) {
+            const elHit = this.hitElemento(proj.s, proj.side, Math.max(0, proj.latM - proj.hw));
+            if (elHit) {
+              nextRef = elHit;
+              nextZona = "body";
+            }
+          }
+        }
+      }
+    }
+
+    const igual =
+      prevZona === nextZona &&
+      ((!prevRef && !nextRef) || (prevRef && nextRef && prevRef.capa === nextRef.capa && prevRef.indice === nextRef.indice));
+    if (!igual) {
+      this.hover = { ref: nextRef, zona: nextZona };
+      this.actualizarCursor();
+      this.dibujar();
+    }
   }
 
   private enlazarEventos(): void {
@@ -1032,7 +1338,16 @@ export class Vista2DEditor {
       const [gx, gy] = this.screenToWorld(sx, sy);
 
       if (e.button === 1 || e.button === 2 || this.spaceDown) {
-        this.drag = { kind: "pan", sx: e.clientX, sy: e.clientY, cx0: this.camX, cy0: this.camY };
+        this.drag = {
+          kind: "pan",
+          sx: e.clientX,
+          sy: e.clientY,
+          cx0: this.camX,
+          cy0: this.camY,
+          rightBtn: e.button === 2,
+          rx0: sx,
+          ry0: sy,
+        };
         this.actualizarCursor();
         return;
       }
@@ -1098,9 +1413,19 @@ export class Vista2DEditor {
         return;
       }
 
+      const pitHit = this.hitPitHandle(sx, sy);
+      if (pitHit) {
+        const L = this.track.length;
+        const pbr = this.perfil.pitBoxRange ?? [this.track.pit.entry + 40, this.track.pit.exit - 40];
+        this.drag = { kind: "pit", modo: pitHit, rangeIni: [mod(pbr[0], L), mod(pbr[1], L)] };
+        this.actualizarCursor();
+        return;
+      }
+
       const hHit = this.hitHandle(sx, sy);
       if (hHit) {
         this.drag = { kind: "handle", ...hHit };
+        this.actualizarCursor();
         return;
       }
 
@@ -1114,8 +1439,8 @@ export class Vista2DEditor {
         return;
       }
 
-      if (proj.latM <= proj.hw + 42) {
-        const elHit = this.hitElemento(proj.s, proj.side);
+      if (proj.latM <= proj.hw + 180) {
+        const elHit = this.hitElemento(proj.s, proj.side, Math.max(0, proj.latM - proj.hw));
         if (elHit) {
           if (e.shiftKey) {
             const ya = this.seleccion.some((r) => r.capa === elHit.capa && r.indice === elHit.indice);
@@ -1125,6 +1450,21 @@ export class Vista2DEditor {
             this.opts.onSeleccionar(nueva, proj.s, proj.side);
           } else {
             this.opts.onSeleccionar([elHit], proj.s, proj.side);
+            const r = leerRangoElemento(this.perfil, elHit);
+            if (r) {
+              this.drag = {
+                kind: "body",
+                ref: elHit,
+                sIni: proj.s,
+                downX: e.clientX,
+                downY: e.clientY,
+                movido: false,
+                sideIni: r.side,
+                deltaS: 0,
+                nuevoSide: undefined,
+              };
+              this.actualizarCursor();
+            }
           }
           return;
         }
@@ -1132,6 +1472,7 @@ export class Vista2DEditor {
 
       // Si no pulsó ningún elemento, desplazar el mapa (pan) y reportar la estación
       this.drag = { kind: "pan", sx: e.clientX, sy: e.clientY, cx0: this.camX, cy0: this.camY };
+      this.actualizarCursor();
       if (proj.latM <= proj.hw + 18) {
         this.opts.onSeleccionar([], proj.s, proj.side);
       }
@@ -1160,6 +1501,7 @@ export class Vista2DEditor {
           reglaM,
           imanTxt: this.imanTxtActual,
         });
+        if (!this.drag) this.actualizarHover(sx, sy, gx, gy);
       }
 
       if (!this.drag) return;
@@ -1184,36 +1526,124 @@ export class Vista2DEditor {
         }
       } else if (this.drag.kind === "handle") {
         const proj = this.proyectarEnPista(gx, gy);
+        const libreTxt = e.altKey ? " · Alt: libre" : "";
         if (this.drag.modo === "lat") {
-          const distBorde = Math.max(0.4, proj.latM - proj.hw);
-          const val = this.drag.ref.capa === "gradas" ? Math.max(4, distBorde - 14) : distBorde;
-          this.opts.onModificarRango(this.drag.ref, { lateralM: val }, false);
+          const distBorde = Math.max(0, proj.latM - proj.hw);
+          if (this.drag.ref.capa === "gradas") {
+            const valR = Math.round(clamp(distBorde, 0, 150) * 10) / 10;
+            this.dragLabel = { sx, sy, texto: `Distancia pista: ${valR.toFixed(1)} m${libreTxt}` };
+            this.opts.onModificarRango(this.drag.ref, { offsetM: valR }, false, e.altKey);
+          } else {
+            const distPos = Math.max(0.4, distBorde);
+            const val =
+              this.drag.ref.capa === "margenMuro"
+                ? distPos - 5
+                : this.drag.ref.capa === "tirasGrava"
+                  ? Math.max(0.5, distPos - 1.2)
+                  : distPos;
+            const valR = Math.round(val * 10) / 10;
+            const etq =
+              this.drag.ref.capa === "grava"
+                ? "Inicio grava"
+                : this.drag.ref.capa === "margenMuro"
+                  ? "Margen muro"
+                  : "Ancho";
+            this.dragLabel = { sx, sy, texto: `${etq}: ${valR.toFixed(1)} m${libreTxt}` };
+            this.opts.onModificarRango(this.drag.ref, { lateralM: valR }, false, e.altKey);
+          }
         } else {
-          const snap = this.aplicarIman(proj.s, this.drag.ref);
+          const snap = e.altKey ? { s: Math.round(proj.s * 10) / 10, etiqueta: null } : this.aplicarIman(proj.s, this.drag.ref);
           this.imanTxtActual = snap.etiqueta;
+          this.dragLabel = {
+            sx,
+            sy,
+            texto: `${this.drag.modo === "s0" ? "Inicio s0" : "Fin s1"}: ${Math.round(snap.s)} m${snap.etiqueta ? ` (${snap.etiqueta})` : libreTxt}`,
+          };
           this.opts.onModificarRango(
             this.drag.ref,
             this.drag.modo === "s0" ? { s0: snap.s } : { s1: snap.s },
             false,
+            e.altKey,
           );
         }
+      } else if (this.drag.kind === "body") {
+        if (!this.drag.movido && Math.hypot(e.clientX - this.drag.downX, e.clientY - this.drag.downY) < 4) return;
+        this.drag.movido = true;
+        const proj = this.proyectarEnPista(gx, gy);
+        const L = this.track.length;
+        let dS = proj.s - this.drag.sIni;
+        if (dS > L * 0.5) dS -= L;
+        if (dS < -L * 0.5) dS += L;
+        const stepS = Math.round(dS * 10) / 10;
+        const incS = stepS - this.drag.deltaS;
+        this.drag.deltaS = stepS;
+
+        const pCur = this.muestrear(proj.s);
+        const latSigned = (gx - pCur.x) * pCur.rx + (gy - pCur.y) * pCur.ry;
+        let nuevoSide: -1 | 0 | 1 | undefined = undefined;
+        if (this.drag.sideIni !== 0 && Math.abs(latSigned) > pCur.hw * 0.45) {
+          const candSide = latSigned >= 0 ? 1 : -1;
+          if (candSide !== (this.drag.nuevoSide ?? this.drag.sideIni)) {
+            nuevoSide = candSide;
+            this.drag.nuevoSide = candSide;
+          }
+        }
+        const ladoAct = this.drag.nuevoSide ?? this.drag.sideIni;
+        const ladoTxt = ladoAct === 0 ? "Ambos" : ladoAct > 0 ? "Der (+1)" : "Izq (-1)";
+        this.dragLabel = {
+          sx,
+          sy,
+          texto: `Mover: ${stepS >= 0 ? "+" : ""}${Math.round(stepS)} m · ${ladoTxt}${e.altKey ? " · Alt: libre" : ""}`,
+        };
+        if (Math.abs(incS) >= 0.05 || nuevoSide !== undefined) {
+          this.opts.onMoverElemento(this.drag.ref, incS, nuevoSide, false, e.altKey);
+        }
+      } else if (this.drag.kind === "pit") {
+        const proj = this.proyectarEnPista(gx, gy);
+        const sSnap = e.altKey ? Math.round(proj.s) : this.aplicarIman(proj.s).s;
+        const next: [number, number] =
+          this.drag.modo === "p0" ? [Math.round(sSnap), this.drag.rangeIni[1]] : [this.drag.rangeIni[0], Math.round(sSnap)];
+        this.dragLabel = { sx, sy, texto: `Edificio boxes ${this.drag.modo === "p0" ? "inicio" : "fin"}: ${Math.round(sSnap)} m` };
+        this.opts.onModificarBoxes({ pitBoxRange: next }, false);
       } else if (this.drag.kind === "draw") {
         const proj = this.proyectarEnPista(gx, gy);
         const snap = this.aplicarIman(proj.s);
         this.imanTxtActual = snap.etiqueta;
         this.drag.s1 = snap.s;
+        this.dragLabel = {
+          sx,
+          sy,
+          texto: `Nuevo tramo: ${Math.round(Math.min(this.drag.s0, this.drag.s1))}–${Math.round(Math.max(this.drag.s0, this.drag.s1))} m`,
+        };
         this.dibujar();
       }
     });
 
-    window.addEventListener("mouseup", () => {
+    window.addEventListener("mouseup", (e) => {
       if (!this.drag) return;
       const d = this.drag;
       this.drag = null;
+      this.dragLabel = null;
       this.imanTxtActual = null;
       this.actualizarCursor();
-      if (d.kind === "handle") {
-        this.opts.onModificarRango(d.ref, {}, true);
+      if (d.kind === "pan" && d.rightBtn && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 5) {
+        const rect = this.cv.getBoundingClientRect();
+        const sx = e.clientX - rect.left;
+        const sy = e.clientY - rect.top;
+        const [gx, gy] = this.screenToWorld(sx, sy);
+        const proj = this.proyectarEnPista(gx, gy);
+        const hit =
+          proj.latM <= proj.hw + 180 ? this.hitElemento(proj.s, proj.side, Math.max(0, proj.latM - proj.hw)) : null;
+        if (hit && !this.esSeleccionado(hit.capa, hit.indice)) {
+          this.opts.onSeleccionar([hit], proj.s, proj.side);
+        }
+        this.opts.onMenuContextual(e.clientX, e.clientY, hit ?? this.seleccion[0] ?? null);
+      } else if (d.kind === "handle") {
+        this.opts.onModificarRango(d.ref, {}, true, e.altKey);
+      } else if (d.kind === "body") {
+        if (d.movido) this.opts.onMoverElemento(d.ref, 0, undefined, true, e.altKey);
+      } else if (d.kind === "pit") {
+        this.opts.onModificarBoxes({}, true);
       } else if (d.kind === "draw") {
         this.opts.onCrearElemento(this.capaActiva, d.s0, d.s1, d.side);
       } else if (d.kind === "moveBg") {

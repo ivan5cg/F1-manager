@@ -3,6 +3,7 @@ import { CIRCUITS } from "../data";
 import { getTrackVisual } from "../trackVisuals";
 import type { TrackVisualGeoref, TrackVisualProfile } from "../trackVisualsSchema";
 import { fuentesFondoPara, GEOREF_BASE } from "./datosCircuitosEditor";
+import { convertirGradasOsmAManuales, encajarAlSoltar, type ObstaculosEntorno2D } from "./encaje";
 import {
   actualizarRangoElemento,
   aplicarCambioEnLote,
@@ -13,6 +14,7 @@ import {
   guardarListaCapa,
   invertirLado,
   leerRangoElemento,
+  moverElemento,
   obtenerListaCapa,
   PilaHistorial,
   resumenCambios,
@@ -27,6 +29,7 @@ import { Vista3DEditor, type ModoCamara3D } from "./vista3d";
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const AUTOSAVE_PREFIX = "muro-editor-borrador:";
 const FONDO_CFG_PREFIX = "muro-editor-fondo:";
+const GUIA_VISTA_KEY = "muro-editor-guia-v1";
 
 const selCircuito = $<HTMLSelectElement>("selCircuito");
 const badgeEstado = $("badgeEstado");
@@ -54,6 +57,16 @@ const inpFondoLocal = $<HTMLInputElement>("inpFondoLocal");
 const btnResetAlineacion = $<HTMLButtonElement>("btnResetAlineacion");
 const infoAlineacion = $("infoAlineacion");
 const hud2d = $("hud2d");
+const ayudaModo = $("ayudaModo");
+const toastEncaje = $("toastEncaje");
+const toastEncajeTxt = $("toastEncajeTxt");
+const btnToastDeshacer = $<HTMLButtonElement>("btnToastDeshacer");
+const menuContextual = $("menuContextual");
+const ctxEncajar = $<HTMLButtonElement>("ctxEncajar");
+const ctxLado = $<HTMLButtonElement>("ctxLado");
+const ctxDuplicar = $<HTMLButtonElement>("ctxDuplicar");
+const ctxEspejo = $<HTMLButtonElement>("ctxEspejo");
+const ctxBorrar = $<HTMLButtonElement>("ctxBorrar");
 
 const panelAlinear = $("panelAlinear");
 const btnAlinearMover = $<HTMLButtonElement>("btnAlinearMover");
@@ -122,6 +135,8 @@ let perfilEditado: TrackVisualProfile;
 let mostrandoAntes = false;
 let capaActiva: CapaEditor = "grava";
 let seleccion: RefElemento[] = [];
+let obstaculosEntorno: ObstaculosEntorno2D = { gradasOsm: [], edificiosOsm: [] };
+let toastTimer: number | null = null;
 const historial = new PilaHistorial();
 const capasVisibles: Record<CapaEditor, boolean> = {
   pianos: true, salchichas: true, grava: true, tirasGrava: true,
@@ -170,6 +185,60 @@ function guardarPrefFondo(): void {
   }
 }
 
+function mostrarToastEncaje(mensajes: string[]): void {
+  if (!mensajes.length) return;
+  if (toastTimer !== null) window.clearTimeout(toastTimer);
+  toastEncajeTxt.textContent = `Encaje: ${mensajes.join(" · ")}`;
+  toastEncaje.hidden = false;
+  toastTimer = window.setTimeout(() => {
+    toastEncaje.hidden = true;
+    toastTimer = null;
+  }, 6000);
+}
+
+function ejecutarEncaje(ref: RefElemento, altLibre = false, forzar = false): void {
+  if (mostrandoAntes) return;
+  if (!forzar && (!imanOn || altLibre)) {
+    guardarBorradorLocal();
+    vista3d.actualizarPerfil(curId, perfilEditado, true);
+    actualizarUI();
+    return;
+  }
+  const res = encajarAlSoltar(perfilEditado, ref, track, vista2d.getCurvas(), obstaculosEntorno);
+  perfilEditado = res.perfil;
+  if (res.refFinal) seleccion = [res.refFinal];
+  guardarBorradorLocal();
+  vista2d.setSeleccion(seleccion);
+  vista2d.setPerfil(perfilEditado);
+  vista3d.actualizarPerfil(curId, perfilEditado, true);
+  actualizarHighlight3D();
+  actualizarUI();
+  if (res.mensajes.length > 0) mostrarToastEncaje(res.mensajes);
+}
+
+function cerrarMenuContextual(): void {
+  menuContextual.hidden = true;
+}
+
+function abrirMenuContextual(clientX: number, clientY: number, ref: RefElemento | null): void {
+  const tieneRef = !!ref;
+  if (ref && (!seleccion.length || seleccion[0].capa !== ref.capa || seleccion[0].indice !== ref.indice)) {
+    seleccion = [ref];
+    capaActiva = ref.capa;
+    sincronizarTodo(false, false);
+  }
+  ctxEncajar.disabled = !tieneRef || mostrandoAntes;
+  ctxLado.disabled = !tieneRef || mostrandoAntes;
+  ctxDuplicar.disabled = !tieneRef || mostrandoAntes;
+  ctxEspejo.disabled = !tieneRef || mostrandoAntes;
+  ctxBorrar.disabled = !tieneRef || mostrandoAntes;
+  menuContextual.hidden = false;
+  const mw = menuContextual.offsetWidth || 190;
+  const mh = menuContextual.offsetHeight || 170;
+  menuContextual.style.left = `${Math.min(clientX, window.innerWidth - mw - 8)}px`;
+  menuContextual.style.top = `${Math.min(clientY, window.innerHeight - mh - 8)}px`;
+}
+
 const vista3d = new Vista3DEditor({
   canvas: $<HTMLCanvasElement>("c3d"),
   labels: $("lbl3d"),
@@ -199,12 +268,40 @@ const vista3d = new Vista3DEditor({
       vista2d.encuadrarTramo(s - 50, s + 50);
     }
   },
+  onDragTrack: (() => {
+    let drag3dReg = false;
+    let modo3d: "s0" | "s1" = "s0";
+    return (s, definitivo, altLibre) => {
+      if (mostrandoAntes || !seleccion.length) return;
+      const ref = seleccion[0];
+      if (definitivo) {
+        drag3dReg = false;
+        ejecutarEncaje(ref, altLibre);
+        return;
+      }
+      const r = leerRangoElemento(perfilEditado, ref);
+      if (!r) return;
+      if (!drag3dReg) {
+        historial.registrar(perfilEditado);
+        drag3dReg = true;
+        const L = track.length;
+        const dC = (a: number, b: number) => Math.min(((a - b + L) % L), ((b - a + L) % L));
+        modo3d = !r.esPuntual && dC(s, r.s1) < dC(s, r.s0) ? "s1" : "s0";
+      }
+      perfilEditado = actualizarRangoElemento(perfilEditado, ref, modo3d === "s0" ? { s0: s } : { s1: s });
+      vista2d.setPerfil(perfilEditado);
+      vista3d.actualizarPerfil(curId, perfilEditado, false);
+      actualizarUI();
+      actualizarHighlight3D();
+    };
+  })(),
   onEstadoCamara: (modo) => actualizarBotonesCamara(modo),
 });
 
 const vista2d = new Vista2DEditor({
   canvas: $<HTMLCanvasElement>("c2d"),
   onSeleccionar: (refs, s) => {
+    cerrarMenuContextual();
     seleccion = refs;
     if (refs.length === 1) capaActiva = refs[0].capa;
     if (s !== undefined) {
@@ -215,13 +312,11 @@ const vista2d = new Vista2DEditor({
   },
   onModificarRango: (() => {
     let dragRegistrado = false;
-    return (ref, cambios, definitivo) => {
+    return (ref, cambios, definitivo, altLibre = false) => {
       if (mostrandoAntes) return;
       if (definitivo) {
         dragRegistrado = false;
-        guardarBorradorLocal();
-        vista3d.actualizarPerfil(curId, perfilEditado, true);
-        actualizarUI();
+        ejecutarEncaje(ref, altLibre);
         return;
       }
       if (Object.keys(cambios).length > 0) {
@@ -237,6 +332,50 @@ const vista2d = new Vista2DEditor({
       }
     };
   })(),
+  onMoverElemento: (() => {
+    let bodyRegistrado = false;
+    return (ref, deltaS, nuevoSide, definitivo, altLibre = false) => {
+      if (mostrandoAntes) return;
+      if (definitivo) {
+        bodyRegistrado = false;
+        ejecutarEncaje(ref, altLibre);
+        return;
+      }
+      if (!bodyRegistrado) {
+        historial.registrar(perfilEditado);
+        bodyRegistrado = true;
+      }
+      perfilEditado = moverElemento(perfilEditado, ref, deltaS, track.length, nuevoSide);
+      vista2d.setPerfil(perfilEditado);
+      vista3d.actualizarPerfil(curId, perfilEditado, false);
+      actualizarUI();
+      actualizarHighlight3D();
+    };
+  })(),
+  onModificarBoxes: (() => {
+    let pitRegistrado = false;
+    return (cambios, definitivo) => {
+      if (mostrandoAntes) return;
+      if (definitivo) {
+        pitRegistrado = false;
+        guardarBorradorLocal();
+        vista3d.actualizarPerfil(curId, perfilEditado, true);
+        actualizarUI();
+        return;
+      }
+      if (cambios.pitBoxRange) {
+        if (!pitRegistrado) {
+          historial.registrar(perfilEditado);
+          pitRegistrado = true;
+        }
+        perfilEditado = { ...clonarPerfil(perfilEditado), pitBoxRange: cambios.pitBoxRange };
+        vista2d.setPerfil(perfilEditado);
+        vista3d.actualizarPerfil(curId, perfilEditado, false);
+        actualizarUI();
+      }
+    };
+  })(),
+  onMenuContextual: (cx, cy, ref) => abrirMenuContextual(cx, cy, ref),
   onCrearElemento: (capa, s0, s1, side) => {
     if (mostrandoAntes) return;
     const nuevo = crearElementoPorDefecto(capa, s0, s1, side);
@@ -299,6 +438,7 @@ function aplicarNuevoPerfil(nuevo: TrackVisualProfile, inmediato = false): void 
     btnAntesDespues.classList.remove("on");
     btnAntesDespues.textContent = "Antes / Después: Editado";
   }
+  if (JSON.stringify(nuevo) === JSON.stringify(perfilEditado)) return;
   historial.registrar(perfilEditado);
   perfilEditado = nuevo;
   guardarBorradorLocal();
@@ -317,6 +457,19 @@ function actualizarHighlight3D(): void {
     }
   }
   vista3d.setHighlight(null);
+}
+
+function focoSeleccionActual(): { s0: number; sMid: number; span: number; side: -1 | 0 | 1 } | null {
+  if (!seleccion.length || !track) return null;
+  const r = leerRangoElemento(perfilVisible(), seleccion[0]);
+  if (!r) return null;
+  const L = track.length;
+  const modL = (v: number) => ((v % L) + L) % L;
+  const a = modL(r.s0);
+  const b = modL(r.s1);
+  const span = r.esPuntual ? 30 : modL(b - a);
+  const sMid = r.esPuntual ? a : modL(a + span * 0.5);
+  return { s0: a, sMid, span, side: r.side };
 }
 
 function encuadrarSeleccionEnAmbas(): void {
@@ -348,8 +501,9 @@ function actualizarUI(): void {
   tabBtns.avisos.textContent = `Avisos (${avisos.length})`;
   tabBtns.avisos.classList.toggle("con-avisos", avisos.length > 0);
 
-  renderListaCapas(listaCapasEl, p, capaActiva, capasVisibles, seleccion, callbacksPanel);
-  renderInspector(inspectorEl, p, track, capaActiva, seleccion, callbacksPanel);
+  const osmCount = obstaculosEntorno.gradasOsm.length;
+  renderListaCapas(listaCapasEl, p, capaActiva, capasVisibles, seleccion, callbacksPanel, osmCount);
+  renderInspector(inspectorEl, p, track, capaActiva, seleccion, callbacksPanel, osmCount);
   renderAvisos(listaAvisosEl, avisos, (av) => {
     if (av.ref) {
       seleccion = [av.ref];
@@ -364,6 +518,8 @@ function actualizarUI(): void {
 }
 
 function sincronizarTodo(encuadrar2d: boolean, encuadrarSel: boolean): void {
+  const foco = focoSeleccionActual();
+  if (foco) inpObS.value = String(Math.round(foco.sMid));
   vista2d.setSeleccion(seleccion);
   vista2d.setCapaActiva(capaActiva);
   if (encuadrar2d) vista2d.encuadrarTodo();
@@ -420,6 +576,20 @@ const callbacksPanel: CallbacksPanel = {
       sincronizarTodo(false, true);
     }
   },
+  alConvertirGradasOsm: () => {
+    if (mostrandoAntes || !obstaculosEntorno.gradasOsm.length) return;
+    const convertidas = convertirGradasOsmAManuales(obstaculosEntorno.gradasOsm, track);
+    const next = clonarPerfil(perfilEditado);
+    const prevIdx = next.grandstands?.length ?? 0;
+    next.grandstands = [...(next.grandstands ?? []), ...convertidas];
+    next.ignoreOsmGradas = true;
+    aplicarNuevoPerfil(next, true);
+    capaActiva = "gradas";
+    if (convertidas.length > 0) {
+      seleccion = [{ capa: "gradas", indice: prevIdx }];
+    }
+    sincronizarTodo(false, convertidas.length > 0);
+  },
 };
 
 function actualizarInfoAlineacion(): void {
@@ -442,8 +612,16 @@ function actualizarInfoAlineacion(): void {
 }
 
 let herramientaActual: Herramienta2D = "seleccionar";
+const AYUDA_POR_MODO: Record<Herramienta2D, string> = {
+  seleccionar: "Haz clic para seleccionar · Arrastra el cuerpo para mover/cruzar, el borde cian ↔ para ajustar ancho o s0/s1 · Alt: soltar libre · Clic drch: menú",
+  dibujar: "Haz clic y arrastra sobre la pista en el lado elegido para crear un nuevo tramo en la capa activa",
+  regla: "Haz clic en dos puntos del mapa 2D para medir su distancia real en metros (Esc para salir)",
+  moverFondo: "Arrastra el fondo para acoplarlo a la pista · Alt+arrastrar para girarlo · Botón derecho para mover la cámara",
+  alinear: "Pulsa un punto reconocible en el satélite/imagen y después el punto equivalente sobre la pista (2–3 pares)",
+};
 function setHerramienta(h: Herramienta2D): void {
   herramientaActual = h;
+  cerrarMenuContextual();
   vista2d.setHerramienta(h);
   btnToolSel.classList.toggle("on", h === "seleccionar");
   btnToolDraw.classList.toggle("on", h === "dibujar");
@@ -454,6 +632,7 @@ function setHerramienta(h: Herramienta2D): void {
   btnAlinearMover.classList.toggle("on", h === "moverFondo");
   btnAlinearPuntos.classList.toggle("on", h === "alinear");
   btnDeshacerPunto.hidden = h !== "alinear";
+  ayudaModo.textContent = AYUDA_POR_MODO[h];
   actualizarInfoAlineacion();
 }
 
@@ -546,8 +725,11 @@ async function cargarCircuito(id: string): Promise<void> {
 
   poblarSelectFondo(id);
   vista2d.setCircuito(id, track, perfilVisible(), true);
-  const gradasOsm = await vista3d.cargarCircuito(id, perfilVisible());
-  if (curId === id) vista2d.setOsmGradas(gradasOsm);
+  const obs = await vista3d.cargarCircuito(id, perfilVisible());
+  if (curId === id) {
+    obstaculosEntorno = obs;
+    vista2d.setObstaculos(obs);
+  }
   inpObS.max = String(Math.round(track.length));
   inpObS.value = String(Math.round(track.curvas[0]?.frena ?? 0));
   actualizarUI();
@@ -568,6 +750,7 @@ btnDeshacer.onclick = () => {
   const prev = historial.deshacer(perfilEditado);
   if (!prev) return;
   perfilEditado = prev;
+  toastEncaje.hidden = true;
   guardarBorradorLocal();
   vista2d.setPerfil(perfilVisible());
   vista3d.actualizarPerfil(curId, perfilVisible(), true);
@@ -658,7 +841,43 @@ btnConfirmarGuardar.onclick = async () => {
 };
 
 btnAyuda.onclick = () => { modalAyuda.hidden = false; };
-btnCerrarAyuda.onclick = () => { modalAyuda.hidden = true; };
+btnCerrarAyuda.onclick = () => {
+  modalAyuda.hidden = true;
+  try { localStorage.setItem(GUIA_VISTA_KEY, "1"); } catch { /* ignorar */ }
+};
+btnToastDeshacer.onclick = () => {
+  btnDeshacer.click();
+  toastEncaje.hidden = true;
+};
+
+ctxEncajar.onclick = () => {
+  cerrarMenuContextual();
+  if (seleccion.length && !mostrandoAntes) {
+    const res = encajarAlSoltar(perfilEditado, seleccion[0], track, vista2d.getCurvas(), obstaculosEntorno);
+    if (JSON.stringify(res.perfil) !== JSON.stringify(perfilEditado)) {
+      historial.registrar(perfilEditado);
+      perfilEditado = res.perfil;
+      if (res.refFinal) seleccion = [res.refFinal];
+      guardarBorradorLocal();
+      vista2d.setSeleccion(seleccion);
+      vista2d.setPerfil(perfilEditado);
+      vista3d.actualizarPerfil(curId, perfilEditado, true);
+      actualizarHighlight3D();
+      actualizarUI();
+    }
+    mostrarToastEncaje(res.mensajes.length ? res.mensajes : ["sin ajustes necesarios en este tramo"]);
+  }
+};
+ctxLado.onclick = () => { cerrarMenuContextual(); callbacksPanel.alInvertirLado(); };
+ctxDuplicar.onclick = () => { cerrarMenuContextual(); callbacksPanel.alDuplicar(false); };
+ctxEspejo.onclick = () => { cerrarMenuContextual(); callbacksPanel.alDuplicar(true); };
+ctxBorrar.onclick = () => { cerrarMenuContextual(); callbacksPanel.alBorrar(); };
+
+window.addEventListener("mousedown", (e) => {
+  if (!menuContextual.hidden && !menuContextual.contains(e.target as Node)) {
+    cerrarMenuContextual();
+  }
+});
 
 // Herramientas 2D y fondo
 btnToolSel.onclick = () => setHerramienta("seleccionar");
@@ -774,9 +993,40 @@ btnResetAlineacion.onclick = resetAlineacion;
 btnResetAlineacion2.onclick = resetAlineacion;
 
 // Cámaras y entorno 3D
-camBtns.abordo.onclick = () => vista3d.setCamara({ modo: "abordo", s: Number(inpObS.value) || 0 });
-camBtns.heli.onclick = () => vista3d.setCamara({ modo: "heli", s: Number(inpObS.value) || 0 });
-camBtns.cenital.onclick = () => vista3d.setCamara({ modo: "cenital" });
+camBtns.abordo.onclick = () => {
+  const foco = focoSeleccionActual();
+  const L = track.length;
+  const s = foco ? (((foco.span > 20 ? foco.s0 : foco.sMid) - 25) % L + L) % L : Number(inpObS.value) || 0;
+  inpObS.value = String(Math.round(s));
+  vista3d.setCamara({ modo: "abordo", s });
+};
+camBtns.heli.onclick = () => {
+  const foco = focoSeleccionActual();
+  if (foco) {
+    inpObS.value = String(Math.round(foco.sMid));
+    const zoomSpan = Math.max(95, Math.min(220, foco.span * 0.65));
+    vista3d.setCamara({ modo: "heli", s: foco.sMid, heliDist: zoomSpan, heliAltura: zoomSpan });
+  } else {
+    vista3d.setCamara({
+      modo: "heli",
+      s: Number(inpObS.value) || 0,
+      heliDist: undefined,
+      heliAltura: undefined,
+    });
+  }
+};
+camBtns.cenital.onclick = () => {
+  const foco = focoSeleccionActual();
+  if (foco) {
+    vista3d.setCamara({
+      modo: "cenital",
+      cenitalS: foco.sMid,
+      cenitalSpan: Math.max(95, Math.min(280, foco.span * 0.85)),
+    });
+  } else {
+    vista3d.setCamara({ modo: "cenital", cenitalS: undefined, cenitalSpan: undefined });
+  }
+};
 camBtns.boxes.onclick = () => vista3d.setCamara({ modo: "boxes" });
 
 const syncEntorno = () => {
@@ -868,6 +1118,7 @@ window.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     modalAyuda.hidden = true;
     modalGuardar.hidden = true;
+    cerrarMenuContextual();
     setHerramienta("seleccionar");
     return;
   }
@@ -886,5 +1137,11 @@ const ro = new ResizeObserver(() => {
   vista3d.resize();
 });
 ro.observe($("workspace"));
+
+try {
+  if (!localStorage.getItem(GUIA_VISTA_KEY)) modalAyuda.hidden = false;
+} catch {
+  // Sin almacenamiento disponible
+}
 
 void cargarCircuito(curId);

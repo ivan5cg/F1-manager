@@ -126,6 +126,8 @@ export interface RangoElemento {
   esPuntual: boolean;
   /** Distancia desde el borde o ancho del elemento en metros (para tirador lateral 2D). */
   lateralM?: number;
+  /** Distancia opcional al borde del asfalto en metros (p. ej. gradas manuales). */
+  offsetM?: number;
 }
 
 export function leerRangoElemento(p: TrackVisualProfile, ref: RefElemento): RangoElemento | null {
@@ -172,7 +174,7 @@ export function leerRangoElemento(p: TrackVisualProfile, ref: RefElemento): Rang
     }
     case "gradas": {
       const g = el as TrackGrandstandSpec;
-      return { s0: g.s0, s1: g.s1, side: g.side, esPuntual: false, lateralM: g.depth ?? (g.main ? 22 : 16) };
+      return { s0: g.s0, s1: g.s1, side: g.side, esPuntual: false, lateralM: g.depth ?? (g.main ? 22 : 16), offsetM: g.offset };
     }
     default:
       return null;
@@ -204,7 +206,8 @@ export function describirElemento(p: TrackVisualProfile, ref: RefElemento): stri
   }
   if (ref.capa === "gradas") {
     const g = el as TrackGrandstandSpec;
-    return `${pos} · ${formatearSide(g.side)}${g.main ? " ★" : ""}`;
+    const offTxt = g.offset !== undefined ? ` · +${g.offset.toFixed(1)} m` : "";
+    return `${pos} · ${formatearSide(g.side)}${offTxt}${g.main ? " ★" : ""}`;
   }
   if (ref.capa === "vallas") {
     const b = el as TrackBridge;
@@ -216,7 +219,7 @@ export function describirElemento(p: TrackVisualProfile, ref: RefElemento): stri
 export function actualizarRangoElemento(
   p: TrackVisualProfile,
   ref: RefElemento,
-  cambios: { s0?: number; s1?: number; side?: -1 | 0 | 1; lateralM?: number },
+  cambios: { s0?: number; s1?: number; side?: -1 | 0 | 1; lateralM?: number; offsetM?: number | null },
 ): TrackVisualProfile {
   const lista = obtenerListaCapa(p, ref.capa);
   const el = lista[ref.indice];
@@ -307,6 +310,8 @@ export function actualizarRangoElemento(
       if (cambios.s1 !== undefined) g.s1 = rd(cambios.s1);
       if (cambios.side !== undefined && (cambios.side === -1 || cambios.side === 1)) g.side = cambios.side;
       if (cambios.lateralM !== undefined) g.depth = Math.max(4, Math.min(45, rd(cambios.lateralM)));
+      if (cambios.offsetM === null) delete g.offset;
+      else if (cambios.offsetM !== undefined) g.offset = Math.max(0, Math.min(150, rd(cambios.offsetM)));
       nuevo = g;
       break;
     }
@@ -319,6 +324,25 @@ export function invertirLado(side: -1 | 0 | 1): -1 | 0 | 1 {
   if (side === -1) return 1;
   if (side === 1) return -1;
   return 0;
+}
+
+/** Desplaza un elemento completo a lo largo de la pista sin variar su longitud (opcionalmente cambiando de lado). */
+export function moverElemento(
+  p: TrackVisualProfile,
+  ref: RefElemento,
+  deltaS: number,
+  trackLength: number,
+  nuevoSide?: -1 | 0 | 1,
+): TrackVisualProfile {
+  const r = leerRangoElemento(p, ref);
+  if (!r) return p;
+  const modL = (v: number) => ((v % trackLength) + trackLength) % trackLength;
+  const cambios: { s0?: number; s1?: number; side?: -1 | 0 | 1 } = {
+    s0: modL(r.s0 + deltaS),
+  };
+  if (!r.esPuntual) cambios.s1 = modL(r.s1 + deltaS);
+  if (nuevoSide !== undefined && r.side !== 0) cambios.side = nuevoSide;
+  return actualizarRangoElemento(p, ref, cambios);
 }
 
 export function crearElementoPorDefecto(
