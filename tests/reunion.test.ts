@@ -144,3 +144,23 @@ test("el coche de seguridad hace saltar el plan B: el estratega lo propone y se 
   sess.dismissPlanB(c);
   assert.equal(c.planB!.estado, "descartado");
 });
+
+test("la crónica entra en la reunión: la tanda larga, la clasificación, el circuito y la tensión", () => {
+  const st = antesDeCarrera();
+  st.hechos = {
+    FP2: [{ tipo: "tanda_larga", sesion: "FP2", piloto: "Charles Leclerc", n: 0.14, ref: 0.1, c: "M", mio: true, peso: 0.6, texto: "" }],
+    Q: [{ tipo: "molestado", sesion: "Q", piloto: "Charles Leclerc", otro: "Lando Norris", mio: true, peso: 0.6, texto: "" }],
+  };
+  const hilos = [{ id: "x", tipo: "pique_companeros" as const, desde: 2, pilotos: ["Charles Leclerc", "Lewis Hamilton"], intensidad: 0.6, datos: {}, ultimo: "Se tocaron en Monza." }];
+  // (de Silverstone no hay nada especial que decir; de Baréin, el asfalto)
+  assert.equal(prepararReunion(st, track, teams, EQUIPO, { def })!.circuito, undefined);
+  const bahrein = JSON.parse(readFileSync("data/circuitos/bahrein.json", "utf8"));
+  const d = prepararReunion(st, track, teams, EQUIPO, { hilos, def: bahrein })!;
+  const lec = d.pilotos.find((p) => p.nombre === "Charles Leclerc")!;
+  assert.match(lec.dato ?? "", /Libres 2 perdió 0,140 s por vuelta con el medio, más que la media/);
+  assert.match(lec.motivoPiloto, /^Lo de Norris en la clasificación/);
+  assert.match(d.circuito ?? "", /gomas/);
+  assert.match(d.tension ?? "", /Leclerc y Hamilton hay tensión de verdad/);
+  assert.match(lineasApertura(d, "GP").map((l) => l.texto).join(" "), /Sin tandas largas en los libres/);
+  assert.ok(lineasPiloto(lec)[0].texto.includes(lec.dato!));
+});
