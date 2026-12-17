@@ -451,15 +451,20 @@ void claimTab().then(initStore).then(() => {
       | null;
     const equipoPrueba = eqParam && TEAMS.some((t) => t.id === eqParam) ? eqParam : (season?.playerTeam ?? TEAMS[0].id);
     const semillaPrueba = Number(params.get("semilla") ?? 2026) || 2026;
-    // ?encuentros=1: encuentros reales del momento con una temporada de prueba (para probar los abordajes, J1).
+    // ?encuentros=1: encuentros reales del momento con una temporada de prueba (para probar los abordajes, J1), con una
+    // crónica de ejemplo para que haya de qué hablar (PLAN-PADDOCK-GP.md, fase 3).
     const encuentrosPrueba = params.get("encuentros") === "1"
-      ? import("../sim/encuentros").then((e) =>
+      ? Promise.all([import("../sim/encuentros"), import("../sim/anclas")]).then(([e, an]) =>
           e.encuentrosDe(
-            { v: 1, playerTeam: equipoPrueba, seed: semillaPrueba, round: 2, weekend: null, rounds: [], grid: TEAMS } as unknown as SeasonState,
+            {
+              v: 1, playerTeam: equipoPrueba, seed: semillaPrueba, round: 2, weekend: null, rounds: [], grid: TEAMS,
+              cronica: an.cronicaDePrueba(TEAMS.find((t) => t.id === equipoPrueba) ?? TEAMS[0], TEAMS),
+            } as unknown as SeasonState,
             momParam ?? "antes_carrera",
             semillaPrueba,
             TEAMS,
             { circuitId: circId, results: {} } as unknown as import("../sim/weekend").WeekendState,
+            { def: circDef },
           ))
       : Promise.resolve(undefined);
     void Promise.all([import("../paddock/prueba"), encuentrosPrueba]).then(([m, encuentros]) =>
