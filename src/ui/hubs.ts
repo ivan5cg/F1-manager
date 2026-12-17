@@ -31,6 +31,8 @@ import { GP_SLOT, hasSession, saveSeason, loadSeason, slotList, getActiveSlot, d
 import { syncMood } from "./vestuario";
 import { galaHtml, galaOf } from "./ritual";
 import { settlePkg } from "./tunel";
+import { abrirRuedaPrensa } from "./ruedaPrensa";
+import { tocaRuedaPrensa } from "../sim/ruedaPrensa";
 import {
   type Nav,
   empezarFinDeSemana,
@@ -341,6 +343,15 @@ function contextoPartidaDe(s: SeasonState): ContextoPartida {
 export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot | null = null, forzar2d = false) {
   const st = s.weekend!;
   if (!s.gp && !st.moral) { syncMood(s); saveSeason(s); }
+  // el jueves, antes de nada, la rueda de prensa con dos jefes rivales (PLAN-PADDOCK-GP.md, fase 4): parada obligatoria
+  if (!pending) {
+    asegurarEstadoPaddock(s);
+    if (tocaRuedaPrensa(s)) {
+      const modo = forzar2d || (loadPrefs().paddock ?? "3d") !== "3d" || !soportaWebGL2Rapido() ? "2d" as const : undefined;
+      abrirRuedaPrensa(s, () => weekendScreen(nav, s, pending, forzar2d), { modo });
+      return;
+    }
+  }
   const def = CIRCUITS[st.circuitId];
   const track = getTrack(st.circuitId);
   // tras los libres: lo medido del paquete aerodinámico nuevo (y la parrilla con o sin él)

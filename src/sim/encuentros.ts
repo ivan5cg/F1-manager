@@ -15,6 +15,7 @@ import { caracterOf, hash, type Caracter } from "./caracter";
 import { carLevel, type DevArea } from "./development";
 import { setupSigma } from "./setup";
 import { anclasDelMomento, elegirAncla, type Ancla, type RolAncla } from "./anclas";
+import { ruedaDePrensa } from "./ruedaPrensa";
 
 const AREA_PIEZA: Record<DevArea, string> = {
   aero: "paquete aerodinámico",
@@ -234,6 +235,8 @@ export interface PaddockState {
   ultimaPromesaRota?: { ronda: number; tipo: PromesaPaddock["tipo"]; piloto?: string };
   /** Fase 3: de qué se ha hablado ya en este gran premio (id del ancla → «momento|tipo de encuentro»). */
   anclasRonda?: Record<string, string>;
+  /** Fase 4: la rueda de prensa del jueves ya se hizo o se dejó (no vuelve a abrirse en esta ronda). */
+  ruedaCerrada?: boolean;
   /** Fase 3: en qué ronda se habló por última vez de cada hilo o asunto que dura (para no repetirlo cada carrera). */
   anclasPrevias?: Record<string, number>;
   /** Fase 3: lo que has respondido en las charlas ancladas (las últimas 30), para recordártelo. */
@@ -288,6 +291,7 @@ export function asegurarEstadoPaddock(s: SeasonState): PaddockState {
     s.paddock.acciones = [];
     s.paddock.notasEspionaje = [];
     s.paddock.anclasRonda = {};
+    s.paddock.ruedaCerrada = false;
     s.paddock.anclasPrevias = Object.fromEntries(Object.entries(s.paddock.anclasPrevias ?? {}).filter(([, r]) => ronda - r < CARRERAS_SIN_REPETIR));
     s.paddock.directivasFia = (s.paddock.directivasFia ?? []).filter((d) => d.hastaRonda >= ronda);
     s.paddock.alianzas = (s.paddock.alianzas ?? []).filter((a) => a.hastaRonda >= ronda);
@@ -312,7 +316,7 @@ export function momentoDe(st: WeekendState | null, paddock?: PaddockState): Mome
   if (!st) return "jueves";
   if (st.results.RACE) return "despues_carrera";
   if (st.next === 0) {
-    return paddock?.prensaJuevesHecha ? "antes_libres" : "jueves";
+    return paddock?.prensaJuevesHecha || paddock?.ruedaCerrada ? "antes_libres" : "jueves";
   }
   const seq = st.sprint
     ? (["FP1", "SQ", "SPRINT", "Q", "RACE"] as const)
@@ -390,7 +394,7 @@ export const PERIODISTAS = [
   "Ted Kravitz",
 ];
 
-function jefeDe(team: TeamDef): string {
+export function jefeDe(team: TeamDef): string {
   return JEFES_POR_DEFECTO[team.id] ?? `Jefe de ${team.nombre}`;
 }
 
@@ -411,11 +415,11 @@ function invitadoVip(circuitId: string | undefined, rng: Rng): { tipo: "estrella
   }
 }
 
-function semillaDe(semilla: number, ronda: number, momento: MomentoPaddock, extra = ""): number {
+export function semillaDe(semilla: number, ronda: number, momento: MomentoPaddock, extra = ""): number {
   return ((semilla * 2654435761) ^ hash(`${ronda}|${momento}|${extra}`)) >>> 0;
 }
 
-function posicionMundialEquipo(s: SeasonState, team: TeamDef, teams: TeamDef[]): number {
+export function posicionMundialEquipo(s: SeasonState, team: TeamDef, teams: TeamDef[]): number {
   if (s.rounds.length > 0) {
     const idx = teamStandings(s, teams).findIndex((x) => x.team.id === team.id);
     if (idx >= 0) return idx + 1;
@@ -447,7 +451,7 @@ function resultadoRecientePiloto(
   return undefined;
 }
 
-function resultadoRecienteEquipo(
+export function resultadoRecienteEquipo(
   s: SeasonState,
   team: TeamDef,
   teams: TeamDef[],
@@ -470,7 +474,7 @@ function resultadoRecienteEquipo(
   return best === 1 ? "victoria" : best <= 3 ? "podio" : best <= 10 ? "puntos" : "fuera";
 }
 
-function ultimaPosicionEquipo(s: SeasonState, team: TeamDef, teams: TeamDef[]): number | undefined {
+export function ultimaPosicionEquipo(s: SeasonState, team: TeamDef, teams: TeamDef[]): number | undefined {
   const last = s.rounds[s.rounds.length - 1]?.race;
   if (!last?.length) return undefined;
   let id = 0;
@@ -511,7 +515,7 @@ export function encuentrosDe(
   semilla: number,
   equipos?: TeamDef[],
   st?: WeekendState | null,
-  extra?: { def?: any },
+  extra?: { def?: any; jefes?: Record<string, string> },
 ): Encuentro[] {
   const teams = equipos?.length ? equipos : (s.grid ?? []);
   const miEquipo = teams.find((t) => t.id === s.playerTeam) ?? teams[0];
@@ -547,121 +551,11 @@ export function encuentrosDe(
   const periodista = (idx: number) => PERIODISTAS[(rng.int(0, PERIODISTAS.length - 1) + idx) % PERIODISTAS.length];
 
   // ------------------------------------------------------------------
-  // PRIORIDAD 1 · Rueda de prensa obligatoria del jueves (2 o 3 preguntas rápidas)
+  // PRIORIDAD 1 · Rueda de prensa obligatoria del jueves, en panel con dos jefes rivales (fase 4, ruedaPrensa.ts):
+  // aquí, tus preguntas
   // ------------------------------------------------------------------
   if (momento === "jueves" && !s.gp) {
-    const nPreg = rng.next() < 0.45 ? 3 : 2;
-    const temasJueves = ["jueves_expectativas", "jueves_duelo_interno", "jueves_rivales", "jueves_evoluciones"];
-    const tieneMate = pB.nombre !== pA.nombre;
-    const tipoPromesaPrensa: PromesaPaddock["tipo"] = posEsperada <= 4 ? "podio" : "puntos";
-    for (let i = 0; i < nPreg; i++) {
-      const tema = temasJueves[i];
-      const v = rng.int(0, 999);
-      const id = `prensa_jueves_${i + 1}`;
-      const opciones: OpcionEncuentro[] =
-        tema === "jueves_expectativas"
-          ? [
-              {
-                id: "ambicioso",
-                claveTexto: "jueves_exp_ambicioso",
-                tono: "agresivo",
-                efecto: acotarEfecto({
-                  moral: { [pA.nombre]: 3, ...(tieneMate ? { [pB.nombre]: 2 } : {}) },
-                  repPrensa: 4,
-                  titular: `${miEquipo.nombre} avisa el jueves: «Venimos a pelear arriba»`,
-                  promesa: { tipo: tipoPromesaPrensa, origen: "prensa" },
-                }),
-              },
-              {
-                id: "prudente",
-                claveTexto: "jueves_exp_prudente",
-                tono: "diplomatico",
-                efecto: acotarEfecto({
-                  moral: { [pA.nombre]: 1, ...(tieneMate ? { [pB.nombre]: 2 } : {}) },
-                  repPrensa: 2,
-                }),
-              },
-              {
-                id: "esquivo",
-                claveTexto: "jueves_exp_esquivo",
-                tono: "evasivo",
-                efecto: acotarEfecto({ repPrensa: -2 }),
-              },
-            ]
-          : tema === "jueves_duelo_interno"
-            ? [
-                {
-                  id: "igualdad",
-                  claveTexto: "jueves_duelo_igualdad",
-                  tono: "diplomatico",
-                  efecto: acotarEfecto({
-                    moral: { [pA.nombre]: -1, ...(tieneMate ? { [pB.nombre]: 4 } : {}) },
-                    repPrensa: 3,
-                  }),
-                },
-                {
-                  id: "respaldo_a",
-                  claveTexto: "jueves_duelo_respaldo",
-                  tono: "estrategico",
-                  efecto: acotarEfecto({
-                    moral: { [pA.nombre]: 5, ...(tieneMate ? { [pB.nombre]: -5 } : {}) },
-                    repPrensa: 4,
-                    titular: `${miEquipo.nombre} cierra filas en torno a ${pA.nombre.split(" ").slice(1).join(" ") || pA.nombre}`,
-                    promesa: { tipo: "prioridad", piloto: pA.nombre, origen: "prensa" },
-                  }),
-                },
-                {
-                  id: "pista_decide",
-                  claveTexto: "jueves_duelo_pista",
-                  tono: "cercano",
-                  efecto: acotarEfecto({
-                    moral: { [pA.nombre]: 2, ...(tieneMate ? { [pB.nombre]: 1 } : {}) },
-                    repPrensa: 2,
-                  }),
-                },
-              ]
-            : [
-                {
-                  id: "picante",
-                  claveTexto: "jueves_riv_picante",
-                  tono: "agresivo",
-                  efecto: acotarEfecto({
-                    repPrensa: 5,
-                    moral: { [pA.nombre]: 2 },
-                    titular: `Tensión en la rueda de prensa: ${miEquipo.nombre} señala a sus rivales`,
-                  }),
-                },
-                {
-                  id: "respeto",
-                  claveTexto: "jueves_riv_respeto",
-                  tono: "diplomatico",
-                  efecto: acotarEfecto({ repPrensa: 2, moral: { [pB.nombre]: 1 } }),
-                },
-              ];
-
-      add({
-        id,
-        tipo: "prensa_jueves",
-        prioridad: 1,
-        obligatorio: true,
-        icono: "🎙️",
-        rolNpc: "periodista",
-        quien: periodista(i),
-        tema,
-        variante: v,
-        contexto: {
-          pilotoPropio: pA.nombre,
-          companero: tieneMate ? pB.nombre : undefined,
-          posicionReciente: posReciente,
-          posicionMundial: posMundial,
-          ultimoResultado: resEquipo,
-          circuitoId,
-          promesaRota: promesaRotaGlobal && !promesaRotaGlobal.piloto ? promesaRotaGlobal.tipo : undefined,
-        },
-        opciones,
-        alIgnorar: acotarEfecto({ repPrensa: -4 }),
-      });
-    }
+    for (const e of ruedaDePrensa(s, semilla, teams, st, extra).encuentros) add(e);
   }
 
   // ------------------------------------------------------------------
@@ -1526,6 +1420,19 @@ export function evaluarPromesasTrasCarrera(
     applyPress(s, { moral: moralDelta });
   }
   return { cumplidas, incumplidas, moralDelta };
+}
+
+/**
+ * Fase 4: cierra la rueda de prensa del jueves. Si te vas sin contestar, las preguntas que quedan se pierden (con su
+ * efecto de ignorarlas, que ya es la falta: no se vuelve a cobrar el viernes).
+ */
+export function cerrarRuedaPrensa(s: SeasonState, encuentros: Encuentro[], semilla: number): ResultadoEncuentro[] {
+  const pdk = asegurarEstadoPaddock(s);
+  const out: ResultadoEncuentro[] = [];
+  for (const e of encuentros) if (e.tipo === "prensa_jueves" && e.resuelto === undefined && pdk.resueltos[e.id] === undefined) out.push(aplicarEncuentro(s, e, -1, semilla));
+  if (!pdk.prensaJuevesHecha) pdk.prensaJuevesFaltaAplicada = true;
+  pdk.ruedaCerrada = true;
+  return out;
 }
 
 /**

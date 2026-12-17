@@ -11,6 +11,7 @@ import { ALIAS_REPLICA_PERIODISTA, TEMA_VOZ_PERIODISTA, VOCES_PERIODISTAS } from
 import { TEMA_VOZ, VOCES } from "./dialogosPilotos";
 import { ALIAS_REPLICA_GALA, TEMA_VOZ_GALA, VOCES_GALA } from "./dialogosPilotosGala";
 import { APERTURAS, LINEAS_CONTEXTO, RECUERDOS } from "./dialogosContexto";
+import { LINEAS_RUEDA } from "./dialogosRueda";
 import {
   CODAS_CIRCUITO,
   CODAS_CLASI,
@@ -227,7 +228,7 @@ export function resolverDialogo(enc: Encuentro, usados?: Set<string>): DialogoRe
     cands.push(...(enc.variante % 3 !== 0 ? [...delPiloto, ...delCaracter] : [...delCaracter, ...delPiloto]));
     cands.push(...rotar(bancoCar._.map((l, i) => ({ l, k: `${enc.tema}:_:${i}` })), enc.variante));
   } else {
-    const pool: Linea[] = LINEAS_TEMA[enc.tema] ?? LINEAS_CONTEXTO[enc.tema] ?? ["Tenemos un momento para hablar antes de la siguiente sesión."];
+    const pool: Linea[] = LINEAS_TEMA[enc.tema] ?? LINEAS_CONTEXTO[enc.tema] ?? LINEAS_RUEDA[enc.tema] ?? ["Tenemos un momento para hablar antes de la siguiente sesión."];
     const generales = rotar(pool.map((l, i) => ({ l, k: `${enc.tema}:_:${i}` })), enc.variante);
     // Voz propia del jefe rival (dialogosJefes.ts), con el mismo reparto que la de los pilotos.
     const campoJefe = TEMA_VOZ_JEFE[enc.tema];
@@ -265,7 +266,7 @@ export function resolverDialogo(enc: Encuentro, usados?: Set<string>): DialogoRe
       const { idx } = elegirLibre(codas.length, enc.variante >> 3, (i) => `coda:despues_clasi_${nivel}:${i}`, usados);
       linea = `${linea} ${codas[idx]}`;
     }
-  } else if (enc.tipo === "periodista" && ancla) {
+  } else if ((enc.tipo === "periodista" || enc.tipo === "prensa_jueves") && ancla) {
     // (la pregunta ya es concreta: sin coletillas)
   } else if (enc.tipo === "mi_piloto") {
     const momento = Object.keys(CODAS_MOMENTO).find((m) => enc.id.endsWith(`_${m}`));
@@ -407,4 +408,12 @@ export function textoResultadoDialogo(enc: Encuentro, res: ResultadoEncuentro): 
     return `${dicho}${veredicto} (${res.resumen})`;
   }
   return `${dicho}· ${res.resumen}`;
+}
+
+/** Clasifica una pista táctica para darle color de píldora en los botones de respuesta. */
+export function clasePistaDialogo(pista: string): string {
+  if (/moral|ánimo|confianza|vestuario/i.test(pista)) return "verde";
+  if (/reglaje|setup|técnic|datos|coche|ritmo/i.test(pista)) return "azul";
+  if (/sanción|riesgo|tensión|enfado|penaliz|denuncia/i.test(pista)) return "rojo";
+  return "ambar";
 }
