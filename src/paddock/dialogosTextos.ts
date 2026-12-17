@@ -27,7 +27,7 @@ export const riv = (t: string, picante: string, respeto: string): Linea => ({
   t,
   o: { jueves_riv_picante: picante, jueves_riv_respeto: respeto },
 });
-const tec = (t: string, arriesgar: string, validar: string, conservador: string): Linea => ({
+export const tec = (t: string, arriesgar: string, validar: string, conservador: string): Linea => ({
   t,
   o: { tec_arriesgar: arriesgar, tec_validar: validar, tec_conservador: conservador },
 });
@@ -293,10 +293,10 @@ export const LINEAS_TEMA: Record<string, Linea[]> = {
       "«Ni tregua ni abrazos falsos. Cada equipo en su sitio y adiós.»",
     ),
     jefe(
-      "Lo que pasó en {pos} todavía escuece en {equipo}. Hoy tienes oportunidad de cerrar la herida o de abrirla todavía más.",
+      "Lo que ha pasado entre nosotros todavía escuece en {equipo}. Hoy tienes oportunidad de cerrar la herida o de abrirla todavía más.",
       "«Cerramos la herida aquí. Fue un lance de carrera y toca mirar adelante.»",
       "«Si os escuece, preparaos para cuando la FIA revise vuestro {pieza}.»",
-      "«Lo de {pos} es pasado; no tengo nada más que discutir contigo.»",
+      "«Eso es pasado; no tengo nada más que discutir contigo.»",
     ),
     jefe(
       "Cada vez que nos cruzamos delante de las cámaras de televisión tenemos que fingir educación. Dime ya si vamos a trabajar en paz o en guerra abierta.",

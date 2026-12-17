@@ -379,7 +379,7 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
     const equipoGanador = ganadorRow ? DRIVERS[ganadorRow.id]?.team.id : undefined;
     const faltaPrensa = verificarFaltaPrensaJueves(s, momento);
     if (faltaPrensa.aplicada) saveSeason(s);
-    const encuentros = encuentrosDe(s, momento, st.seed, TEAMS, st);
+    const encuentros = encuentrosDe(s, momento, st.seed, TEAMS, st, { def });
     const dialogosUsados = new Set<string>(pdk.dialogosUsados);
     const jefeJugador = jefeDelJugador(s);
     // J1: si alguien sigue queriendo hablar contigo al lanzar la sesión, se pregunta y, si sigues, se pierde.

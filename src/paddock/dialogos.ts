@@ -10,6 +10,7 @@ import { claveJefe, TEMA_VOZ_JEFE, VOCES_JEFES } from "./dialogosJefes";
 import { ALIAS_REPLICA_PERIODISTA, TEMA_VOZ_PERIODISTA, VOCES_PERIODISTAS } from "./dialogosPeriodistas";
 import { TEMA_VOZ, VOCES } from "./dialogosPilotos";
 import { ALIAS_REPLICA_GALA, TEMA_VOZ_GALA, VOCES_GALA } from "./dialogosPilotosGala";
+import { APERTURAS, LINEAS_CONTEXTO, RECUERDOS } from "./dialogosContexto";
 import {
   CODAS_CIRCUITO,
   CODAS_CLASI,
@@ -81,17 +82,43 @@ function conArticulo(pieza: string): string {
   return `${/^(evoluci|mejora)/.test(pieza) ? "la" : "el"} ${pieza}`;
 }
 
-function interpolar(tpl: string, enc: Encuentro): string {
-  return tpl
-    .replace(/\{lapieza\}/g, conArticulo(enc.contexto.pieza ?? "evolución"))
-    .replace(/\{quien\}/g, enc.quien)
-    .replace(/\{equipo\}/g, enc.equipoNombre ?? "el equipo")
-    .replace(/\{piloto\}/g, apellido(enc.contexto.pilotoPropio))
-    .replace(/\{companero\}/g, apellido(enc.contexto.companero))
-    .replace(/\{rival\}/g, apellido(enc.contexto.pilotoRival))
-    .replace(/\{pieza\}/g, enc.contexto.pieza ?? "la evolución")
-    .replace(/\{circuito\}/g, NOMBRE_CIRCUITO[enc.contexto.circuitoId ?? ""] ?? "este trazado")
-    .replace(/\{pos\}/g, enc.contexto.posicionReciente ? `P${enc.contexto.posicionReciente}` : "la última carrera");
+/** «Monza», «Mónaco»: el nombre corto de un circuito para los textos. */
+export const nombreCircuito = (id?: string): string | undefined => (id ? NOMBRE_CIRCUITO[id] : undefined);
+
+/** El valor de un hueco del texto: los de siempre y, en los encuentros con contexto (fase 3), los datos de su ancla. */
+function valorHueco(k: string, enc: Encuentro): string | undefined {
+  const d = enc.ancla?.datos;
+  switch (k) {
+    case "lapieza": return conArticulo(enc.contexto.pieza ?? "evolución");
+    case "quien": return enc.quien;
+    case "equipo": return enc.equipoNombre ?? "el equipo";
+    case "piloto": return apellido(enc.contexto.pilotoPropio);
+    case "companero": return apellido(enc.contexto.companero);
+    case "rival": return apellido(enc.contexto.pilotoRival);
+    case "pieza": return enc.contexto.pieza ?? "la evolución";
+    case "circuito": return NOMBRE_CIRCUITO[enc.contexto.circuitoId ?? ""] ?? "este trazado";
+    case "pos": return enc.contexto.posicionReciente ? `P${enc.contexto.posicionReciente}` : "la última carrera";
+    // cuándo pasó: «hoy», «ayer», «el viernes» o, si fue en otro gran premio, «en Monza»
+    case "cuando":
+      if (d?.donde !== undefined) return `en ${NOMBRE_CIRCUITO[String(d.donde)] ?? "la última carrera"}`;
+      return d?.cuando ? String(d.cuando) : "hace poco";
+    case "donde": return d?.donde !== undefined ? NOMBRE_CIRCUITO[String(d.donde)] ?? "la última carrera" : undefined;
+  }
+  return d?.[k] !== undefined ? String(d[k]) : undefined;
+}
+
+function interpolar(tpl: string, enc: Encuentro, extra?: Record<string, string>): string {
+  return tpl.replace(/\{(\w+)\}/g, (m, k: string) => {
+    const v = extra?.[k] ?? valorHueco(k, enc);
+    if (v !== undefined) return v;
+    // {Cuando}, {Causa}, {Lapieza}...: el mismo hueco con mayúscula inicial
+    const min = k[0].toLowerCase() + k.slice(1);
+    if (min !== k) {
+      const w = extra?.[min] ?? valorHueco(min, enc);
+      if (w) return w[0].toUpperCase() + w.slice(1);
+    }
+    return m;
+  });
 }
 
 const TITULO_TIPO: Record<Encuentro["tipo"], string> = {
@@ -200,7 +227,7 @@ export function resolverDialogo(enc: Encuentro, usados?: Set<string>): DialogoRe
     cands.push(...(enc.variante % 3 !== 0 ? [...delPiloto, ...delCaracter] : [...delCaracter, ...delPiloto]));
     cands.push(...rotar(bancoCar._.map((l, i) => ({ l, k: `${enc.tema}:_:${i}` })), enc.variante));
   } else {
-    const pool: Linea[] = LINEAS_TEMA[enc.tema] ?? ["Tenemos un momento para hablar antes de la siguiente sesión."];
+    const pool: Linea[] = LINEAS_TEMA[enc.tema] ?? LINEAS_CONTEXTO[enc.tema] ?? ["Tenemos un momento para hablar antes de la siguiente sesión."];
     const generales = rotar(pool.map((l, i) => ({ l, k: `${enc.tema}:_:${i}` })), enc.variante);
     // Voz propia del jefe rival (dialogosJefes.ts), con el mismo reparto que la de los pilotos.
     const campoJefe = TEMA_VOZ_JEFE[enc.tema];
@@ -225,8 +252,22 @@ export function resolverDialogo(enc: Encuentro, usados?: Set<string>): DialogoRe
   const propias = typeof elegida.l === "string" ? undefined : elegida.l.o;
 
   let linea = interpolar(texto, enc);
-  // Tu piloto remata hablando de lo que toca en ese punto del fin de semana (el id acaba en el momento).
-  if (enc.tipo === "mi_piloto") {
+  const ancla = enc.ancla;
+  // Tu piloto remata hablando de lo que toca en ese punto del fin de semana (el id acaba en el momento). Si la charla
+  // sale de un hecho o de un hilo (fase 3), ya lo cuenta su apertura: solo queda la coda de dónde sale en parrilla.
+  if (enc.tipo === "mi_piloto" && ancla) {
+    const pos = enc.contexto.posicionClasi;
+    const nivel = pos === undefined ? undefined : pos === 1 ? "pole" : pos <= 3 ? "podio" : pos <= 10 ? "medio" : "atras";
+    // (tras la clasificación, si no habla ya de ella, remata con dónde sale)
+    const deLaClasi = /^hecho:S?Q:/.test(ancla.id);
+    if (enc.momento === "despues_clasi" && nivel && !deLaClasi) {
+      const codas = CODAS_CLASI[nivel];
+      const { idx } = elegirLibre(codas.length, enc.variante >> 3, (i) => `coda:despues_clasi_${nivel}:${i}`, usados);
+      linea = `${linea} ${codas[idx]}`;
+    }
+  } else if (enc.tipo === "periodista" && ancla) {
+    // (la pregunta ya es concreta: sin coletillas)
+  } else if (enc.tipo === "mi_piloto") {
     const momento = Object.keys(CODAS_MOMENTO).find((m) => enc.id.endsWith(`_${m}`));
     // Tras la clasificación habla de dónde ha quedado de verdad (pole, podio, medio, atrás).
     const pos = enc.contexto.posicionClasi;
@@ -264,12 +305,34 @@ export function resolverDialogo(enc: Encuentro, usados?: Set<string>): DialogoRe
       linea = `${linea} ${codasCirc[idx]}`;
     }
   } else if (enc.tipo === "jefe_rival") {
-    if (enc.contexto.directivaActiva) {
+    if (enc.contexto.directivaActiva && ancla?.tema !== "ctx_jefe_denuncia") {
       linea = `${linea} (Todavía están escocidos por la revisión FIA sobre su ${enc.contexto.directivaActiva}.)`;
-    } else if (enc.contexto.alianzaActiva && enc.tema === "jefe_alianza") {
+    } else if (enc.contexto.alianzaActiva && enc.tema === "jefe_alianza" && ancla?.tema !== "ctx_jefe_alianza") {
       linea = `${linea} (Ya tenéis pacto vigente; toca decidir si lo renováis.)`;
     }
   }
+  // Fase 3: la apertura con los datos del hecho o del hilo («Lance me cortó la vuelta buena en la Q2»), con la voz del
+  // carácter si la tiene, y delante lo que le dijiste en otro gran premio («En Monza me dijiste que...»).
+  const banco = ancla ? APERTURAS[ancla.tema] : undefined;
+  if (ancla && banco) {
+    const car = enc.caracter;
+    const propias = car ? (banco[car] ?? []).map((l, i) => ({ l, k: `ap:${ancla.tema}:${car}:${i}` })) : [];
+    const comunes = banco._.map((l, i) => ({ l, k: `ap:${ancla.tema}:_:${i}` }));
+    const cs = [...rotar(propias, enc.variante >> 2), ...rotar(comunes, enc.variante >> 2)];
+    const ap = cs.find((c) => !usados?.has(c.k)) ?? cs.find((c) => !usados?.has(`wk:${c.k}`)) ?? cs[0];
+    if (ap) {
+      usados?.add(ap.k);
+      usados?.add(`wk:${ap.k}`);
+      linea = `${interpolar(ap.l, enc)} ${linea}`;
+    }
+  }
+  const rec = enc.contexto.recuerdo;
+  const frasesRec = rec ? RECUERDOS[rec.clave] : undefined;
+  if (rec && frasesRec?.length) {
+    const donde = NOMBRE_CIRCUITO[rec.circuitoId ?? ""] ?? "la última carrera";
+    linea = `${interpolar(frasesRec[(enc.variante + rec.ronda) % frasesRec.length], enc, { donde })} ${linea}`;
+  }
+
   const opciones: OpcionDialogo[] = enc.opciones.map((op) => {
     let tpl = propias?.[op.claveTexto];
     if (tpl === undefined) {

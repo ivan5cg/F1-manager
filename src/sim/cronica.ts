@@ -39,6 +39,12 @@ export interface Hecho {
   /** La referencia con la que se compara `n` (p. ej. el desgaste medio de la parrilla). */
   ref?: number;
   c?: Compound;
+  /** Vueltas de la tanda larga. */
+  vueltas?: number;
+  /** En qué parte de la clasificación cayó (Q1, Q2, SQ1...). */
+  parte?: string;
+  /** El porqué: la causa del abandono o el motivo de la sanción («avería (hidráulica)», «por los límites de pista»). */
+  causa?: string;
   /** Implica a tu equipo. */
   mio: boolean;
   /** Lo que importa (0 a 1), para elegir de qué se habla. */
@@ -62,13 +68,21 @@ export interface Hilo {
   datos: Record<string, string | number>;
   /** La última novedad, en una frase. */
   ultimo: string;
+  /** Fase 3: lo que has respondido cuando alguien te sacó el tema en el paddock (lo recuerdan en carreras siguientes). */
+  respuestas?: RespuestaHilo[];
+  /** Fase 3: cuánto has avivado (+) o calmado (−) el hilo con tus respuestas; se suma a su intensidad tras cada carrera. */
+  ajuste?: number;
 }
+
+export interface RespuestaHilo { ronda: number; circuitoId?: string; quien: string; tono: string }
 
 export interface RondaCronica { ronda: number; circuitoId: string; hechos: Hecho[] }
 export interface CronicaState {
   hilos: Hilo[];
   /** Lo más destacado de cada gran premio ya corrido (los últimos 12): para recordarlo («en Monza…»). */
   rondas: RondaCronica[];
+  /** Fase 3: el mundo de fuera tras la última carrera (para los encuentros del gran premio siguiente). */
+  mundo?: { ronda: number; noticias: Noticia[] };
 }
 
 const apellido = (n?: string) => (n ? n.split(" ").slice(1).join(" ") || n : "");
@@ -105,7 +119,7 @@ export function hechosDeSesion(sess: Session, playerTeam: string): Hecho[] {
       const d = r.deg - media;
       if (Math.abs(d) < DEG_NOTICIA) continue;
       add({
-        tipo: "tanda_larga", piloto: c.d.nombre, equipo: c.team.nombre, n: r.deg, ref: media, c: r.c, mio: true,
+        tipo: "tanda_larga", piloto: c.d.nombre, equipo: c.team.nombre, n: r.deg, ref: media, c: r.c, vueltas: r.n, mio: true,
         peso: Math.min(1, 0.4 + Math.abs(d) * 6),
         texto: `En ${SES[k]}, ${apellido(c.d.nombre)} perdió ${f3(r.deg)} s por vuelta con el ${NOMBRE_C[r.c]} en ${r.n} vueltas (la media, ${f3(media)} s): ${d > 0 ? "gasta más" : "cuida más"} que los demás.`,
       });
@@ -122,7 +136,7 @@ export function hechosDeSesion(sess: Session, playerTeam: string): Hecho[] {
     }
     for (const r of res) {
       if (!isMine(r.id) || !r.part || r.part === "Q3" || r.part === "SQ3") continue;
-      add({ tipo: "eliminado", piloto: nom(r.id), equipo: car(r.id)!.team.nombre, n: r.pos, mio: true, peso: r.part.endsWith("1") ? 0.8 : 0.6, texto: `${apellido(nom(r.id))} cae en ${r.part} (P${r.pos}).` });
+      add({ tipo: "eliminado", piloto: nom(r.id), equipo: car(r.id)!.team.nombre, n: r.pos, parte: r.part, mio: true, peso: r.part.endsWith("1") ? 0.8 : 0.6, texto: `${apellido(nom(r.id))} cae en ${r.part} (P${r.pos}).` });
     }
     for (const e of ev("trafico")) {
       if (!isMine(e.carId)) continue;
@@ -145,7 +159,7 @@ export function hechosDeSesion(sess: Session, playerTeam: string): Hecho[] {
       if (!r) continue;
       const ap = apellido(c.d.nombre), eq = c.team.nombre;
       if (r.status === "out" || r.status === "dns" || r.status === "dsq") {
-        add({ tipo: "abandono", piloto: c.d.nombre, equipo: eq, n: r.laps, mio: true, peso: 0.9, texto: `${ap} ${r.status === "dsq" ? "es descalificado" : "abandona"}${r.reason ? `: ${r.reason}` : ""} (vuelta ${r.laps}).` });
+        add({ tipo: "abandono", piloto: c.d.nombre, equipo: eq, n: r.laps, causa: r.status === "dsq" ? "descalificado" : r.reason, mio: true, peso: 0.9, texto: `${ap} ${r.status === "dsq" ? "es descalificado" : "abandona"}${r.reason ? `: ${r.reason}` : ""} (vuelta ${r.laps}).` });
       } else if (r.pos === 1) add({ tipo: "victoria", piloto: c.d.nombre, equipo: eq, n: 1, mio: true, peso: 1, texto: `${ap} gana ${SES[k]}.` });
       else if (r.pos <= 3) add({ tipo: "podio", piloto: c.d.nombre, equipo: eq, n: r.pos, mio: true, peso: 0.85, texto: `${ap}, ${r.pos}.º: podio.` });
       else if (r.pos <= pts) add({ tipo: "puntos", piloto: c.d.nombre, equipo: eq, n: r.pos, mio: true, peso: 0.45, texto: `${ap} acaba ${r.pos}.º, en los puntos.` });
@@ -156,7 +170,7 @@ export function hechosDeSesion(sess: Session, playerTeam: string): Hecho[] {
         else if (g <= -4) add({ tipo: "perdida", piloto: c.d.nombre, equipo: eq, n: -g, ref: r.grid, mio: true, peso: Math.min(0.85, 0.4 - g * 0.06), texto: `${ap} pierde ${-g} puestos (de ${r.grid}.º a ${r.pos}.º).` });
       }
     }
-    for (const e of ev("sancion")) if (isMine(e.carId)) add({ tipo: "sancion", piloto: nom(e.carId), n: e.n, mio: true, peso: 0.7, texto: `${apellido(nom(e.carId))}: ${e.n} s de sanción${e.motivo ? ` (${MOTIVO[e.motivo]})` : ""}.` });
+    for (const e of ev("sancion")) if (isMine(e.carId)) add({ tipo: "sancion", piloto: nom(e.carId), n: e.n, causa: e.motivo ? MOTIVO[e.motivo] : undefined, mio: true, peso: 0.7, texto: `${apellido(nom(e.carId))}: ${e.n} s de sanción${e.motivo ? ` (${MOTIVO[e.motivo]})` : ""}.` });
     for (const e of ev("parada")) if (isMine(e.carId) && (e.n ?? 0) > 4) add({ tipo: "parada_lenta", piloto: nom(e.carId), n: e.n, ref: e.lap, mio: true, peso: 0.7, texto: `Parada lenta de ${apellido(nom(e.carId))} en la vuelta ${e.lap}: ${f1(e.n!)} s de los mecánicos.` });
     for (const e of ev("toque")) {
       const a = isMine(e.carId), b = isMine(e.other);
@@ -269,14 +283,23 @@ export function actualizarCronica(s: SeasonState, hechos: Hecho[], ctx: Contexto
   // los que siguen conservan cuándo empezaron; los que ya no están, se cierran
   for (const h of vivos) {
     const prev = cr.hilos.find((x) => x.id === h.id && x.hasta === undefined);
-    if (prev) { prev.intensidad = h.intensidad; prev.datos = h.datos; prev.ultimo = h.ultimo; prev.pilotos = h.pilotos; }
+    // (lo que has avivado o calmado el hilo con tus respuestas en el paddock se suma a lo que sale de la temporada)
+    // (y se va olvidando: la mitad en cada carrera)
+    if (prev) {
+      prev.intensidad = clamp01(h.intensidad + (prev.ajuste ?? 0));
+      prev.datos = h.datos; prev.ultimo = h.ultimo; prev.pilotos = h.pilotos;
+      if (prev.ajuste) prev.ajuste = Math.abs(prev.ajuste) < 0.02 ? undefined : Math.round(prev.ajuste * 50) / 100;
+    }
     else cr.hilos.push(h);
   }
   for (const h of cr.hilos) if (h.hasta === undefined && !ids.has(h.id)) { h.hasta = r; h.ultimo = cierreDe(h); }
   // se guardan los abiertos y los cerrados de las últimas 6 rondas
   cr.hilos = cr.hilos.filter((h) => h.hasta === undefined || h.hasta >= r - 6);
+  cr.mundo = { ronda: r, noticias: mundoDeFuera(s, ctx) };
   return cr;
 }
+
+const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 
 /** Los hilos abiertos ahora mismo. */
 export const hilosAbiertos = (s: Pick<SeasonState, "cronica">): Hilo[] => (s.cronica?.hilos ?? []).filter((h) => h.hasta === undefined);
@@ -376,7 +399,15 @@ export function hilosAhora(s: SeasonState, ctx: ContextoCronica): Hilo[] {
 }
 
 // ------------------------------------------------------------------------------------------------ mundo de fuera
-export interface Noticia { texto: string; equipo?: string; peso: number }
+export interface Noticia {
+  texto: string;
+  equipo?: string;
+  peso: number;
+  /** Qué es (fase 3, para los encuentros): quién ganó, una sanción de parrilla, un cambio de piloto o una mejora. */
+  tipo?: "ganador" | "sancion" | "cambio" | "mejora";
+  equipoId?: string;
+  piloto?: string;
+}
 
 /** Lo que han hecho los demás en la última carrera: quién gana, sanciones para la próxima, mejoras y fichajes. */
 export function mundoDeFuera(s: SeasonState, ctx: ContextoCronica): Noticia[] {
@@ -387,15 +418,15 @@ export function mundoDeFuera(s: SeasonState, ctx: ContextoCronica): Noticia[] {
     const w = last.race[0];
     let ganador: ReturnType<SeatAt> | null = null;
     try { ganador = ctx.at(s.rounds.length - 1, w.id); } catch { ganador = null; }
-    if (ganador && !ganador.mine) out.push({ texto: `${ganador.nombre} (${ganador.equipo}) ganó la última carrera.`, equipo: ganador.equipo, peso: 0.6 });
+    if (ganador && !ganador.mine) out.push({ texto: `${ganador.nombre} (${ganador.equipo}) ganó la última carrera.`, equipo: ganador.equipo, piloto: ganador.nombre, tipo: "ganador", peso: 0.6 });
   }
-  for (const g of s.gridPens ?? []) out.push({ texto: `${g.nombre} saldrá ${g.places} puestos atrás en la próxima: ${g.why}.`, peso: 0.5 });
-  for (const sw of (s.swaps ?? []).filter((x) => x.round >= r)) out.push({ texto: `${sw.in.nombre} sustituye a ${sw.out.nombre} (${sw.why}).`, peso: 0.7 });
+  for (const g of s.gridPens ?? []) out.push({ texto: `${g.nombre} saldrá ${g.places} puestos atrás en la próxima: ${g.why}.`, piloto: g.nombre, tipo: "sancion", peso: 0.5 });
+  for (const sw of (s.swaps ?? []).filter((x) => x.round >= r)) out.push({ texto: `${sw.in.nombre} sustituye a ${sw.out.nombre} (${sw.why}).`, piloto: sw.in.nombre, tipo: "cambio", peso: 0.7 });
   if (ctx.niveles && r >= 1) {
     const ahora = ctx.niveles(r + 1), antes = ctx.niveles(r);
     for (const [id, v] of Object.entries(ahora)) {
       const d = v.nivel - (antes[id]?.nivel ?? v.nivel);
-      if (d > 0.06) out.push({ texto: `${v.nombre} trae mejoras para la próxima carrera.`, equipo: v.nombre, peso: Math.min(0.9, 0.4 + d * 3) });
+      if (d > 0.06) out.push({ texto: `${v.nombre} trae mejoras para la próxima carrera.`, equipo: v.nombre, equipoId: id, tipo: "mejora", peso: Math.min(0.9, 0.4 + d * 3) });
     }
   }
   return out.sort((a, b) => b.peso - a.peso);
