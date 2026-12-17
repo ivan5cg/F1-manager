@@ -76,16 +76,27 @@ export function analizarAvisos(perfil: TrackVisualProfile, track: Track): AvisoE
       const sideG = gv.side ?? 0;
       if (!ladosCompatibles(sideG, gr.side)) continue;
       const sHit = intervalosSolapan(gv.s0, gv.s1, gr.s0, gr.s1, L);
-      if (sHit !== null) {
-        avisos.push({
-          severidad: "aviso",
-          tipo: "grava_grada",
-          mensaje: `Grava bajo la grada #${gi + 1} (${Math.round(gr.s0)}–${Math.round(gr.s1)} m, lado ${gr.side > 0 ? "+1" : "-1"}).`,
-          ref: { capa: "gradas", indice: gi },
-          s: sHit,
-          side: gr.side,
-        });
+      if (sHit === null) continue;
+      if (gr.offset !== undefined) {
+        // Si la grada tiene distancia explícita y ninguna escapatoria/tira solapada llega hasta ella, no invade
+        if (gv.capa === "tirasGrava") {
+          const wTira = 1.2 + ((gv as { width?: number }).width ?? 2.8);
+          if (wTira <= gr.offset - 0.5) continue;
+        } else {
+          const escapes = (perfil.runoffZones ?? []).filter(
+            (rz) => ladosCompatibles(rz[2], gr.side) && intervalosSolapan(rz[0], rz[1], gr.s0, gr.s1, L) !== null,
+          );
+          if (escapes.length > 0 && escapes.every((rz) => rz[3] <= gr.offset! - 0.5)) continue;
+        }
       }
+      avisos.push({
+        severidad: "aviso",
+        tipo: "grava_grada",
+        mensaje: `Grava bajo la grada #${gi + 1} (${Math.round(gr.s0)}–${Math.round(gr.s1)} m, lado ${gr.side > 0 ? "+1" : "-1"}).`,
+        ref: { capa: "gradas", indice: gi },
+        s: sHit,
+        side: gr.side,
+      });
     }
   }
 

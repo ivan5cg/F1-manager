@@ -137,16 +137,23 @@ export function buildTrackData(tr, id, envData, pitOffDef = 2.15) {
   for (let i = 0; i < n; i++) {
     const s = i * ds, p = tr.pit, inPit = s >= p.entry - 45 - (hasRealPit0 ? 0 : pitLead) || s <= p.exit + 18 + (hasRealPit0 ? 0 : pitExitExt);
     const r = street ? 0 : clamp((Math.abs(sw[i]) - 0.09) * 65, 0, 34);
-    if (sw[i] > 0) rR[i] = r; else rL[i] = r;
+    const rAutoL = sw[i] > 0 ? 0 : r;
+    const rAutoR = sw[i] > 0 ? r : 0;
+    let kExpL = 0, sumKWL = 0, sumKL = 0;
+    let kExpR = 0, sumKWR = 0, sumKR = 0;
     if (vis0.runoffZones?.length) {
       for (const [s0, s1, side, w] of vis0.runoffZones) {
-        const k = sstep(s0 - 28, s0 + 12, s) * (1 - sstep(s1 - 12, s1 + 28, s));
+        const k = s0 <= s1
+          ? sstep(s0 - 28, s0 + 12, s) * (1 - sstep(s1 - 12, s1 + 28, s))
+          : sSpan(s, s0, s1, 28, 28);
         if (k <= 0) continue;
-        const wLim = Math.min(60, w);
-        if (side <= 0) rL[i] = Math.max(rL[i], wLim * k);
-        if (side >= 0) rR[i] = Math.max(rR[i], wLim * k);
+        const wLim = Math.min(60, Math.max(0, w));
+        if (side <= 0) { if (k > kExpL) kExpL = k; sumKWL += k * wLim; sumKL += k; }
+        if (side >= 0) { if (k > kExpR) kExpR = k; sumKWR += k * wLim; sumKR += k; }
       }
     }
+    rL[i] = kExpL > 0 ? rAutoL * (1 - kExpL) + (sumKWL / sumKL) * kExpL : rAutoL;
+    rR[i] = kExpR > 0 ? rAutoR * (1 - kExpR) + (sumKWR / sumKR) * kExpR : rAutoR;
     if (vis0.wallMargins?.length) {
       for (const wm of vis0.wallMargins) {
         const k = sSpan(s, wm.s0, wm.s1, 22, 22);

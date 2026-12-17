@@ -22,7 +22,7 @@ export interface OpcionesVista2D {
   onSeleccionar: (refs: RefElemento[], s?: number, side?: -1 | 1) => void;
   onModificarRango: (
     ref: RefElemento,
-    cambios: { s0?: number; s1?: number; side?: -1 | 0 | 1; lateralM?: number },
+    cambios: { s0?: number; s1?: number; side?: -1 | 0 | 1; lateralM?: number; offsetM?: number | null },
     definitivo: boolean,
     altLibre?: boolean,
   ) => void;
@@ -628,6 +628,18 @@ export class Vista2DEditor {
     return this.hover.ref?.capa === capa && this.hover.ref.indice === indice;
   }
 
+  private distanciaGrada2D(s0: number, s1: number, side: -1 | 0 | 1, offsetM?: number): number {
+    if (typeof offsetM === "number" && Number.isFinite(offsetM)) return offsetM;
+    const isSemi = !this.track.street && (this.track.urban ?? 0) > 0;
+    const sh = this.perfil.shoulderBase ?? (this.track.street ? 1.22 : isSemi ? 1.38 : 1.7);
+    const L = this.track.length;
+    const sm = mod(s0 + mod(s1 - s0, L) * 0.5, L);
+    const p = this.muestrear(sm);
+    const baseGap = (sh - 1.08) * p.hw;
+    const runW = this.anchoEscapatoriaCubre(s0, s1, side) ?? 0;
+    return Math.round(Math.max(4, baseGap + runW + 4.5) * 10) / 10;
+  }
+
   private limitesLateralesVisual(ref: RefElemento, r: RangoElemento): { dIn: number; dOut: number; dragEn: "in" | "out" | null } {
     switch (ref.capa) {
       case "escapatorias":
@@ -650,8 +662,10 @@ export class Vista2DEditor {
         const dBase = Math.max(0.5, 5 + (r.lateralM ?? 0));
         return { dIn: dBase, dOut: dBase + 1.6, dragEn: "in" };
       }
-      case "gradas":
-        return { dIn: 14, dOut: 14 + (r.lateralM ?? 16), dragEn: "out" };
+      case "gradas": {
+        const dIn = this.distanciaGrada2D(r.s0, r.s1, r.side, r.offsetM);
+        return { dIn, dOut: dIn + (r.lateralM ?? 16), dragEn: "in" };
+      }
       default:
         return { dIn: 0, dOut: 6, dragEn: null };
     }
@@ -869,7 +883,8 @@ export class Vista2DEditor {
         const sel = this.esSeleccionado("gradas", i);
         const hov = this.esHovered("gradas", i);
         const dep = gs.depth ?? (gs.main ? 22 : 16);
-        this.trazarBanda(gs.s0, gs.s1, gs.side, 14, 14 + dep, sel ? "rgba(96,165,250,0.7)" : hov ? "rgba(96,165,250,0.52)" : "rgba(96,165,250,0.34)", sel || hov ? "#fef08a" : "#60a5fa");
+        const dIn = this.distanciaGrada2D(gs.s0, gs.s1, gs.side, gs.offset);
+        this.trazarBanda(gs.s0, gs.s1, gs.side, dIn, dIn + dep, sel ? "rgba(96,165,250,0.7)" : hov ? "rgba(96,165,250,0.52)" : "rgba(96,165,250,0.34)", sel || hov ? "#fef08a" : "#60a5fa");
       }
     }
 
@@ -1283,7 +1298,7 @@ export class Vista2DEditor {
           nextZona = h.modo === "lat" ? "edge" : h.modo;
         } else {
           const proj = this.proyectarEnPista(gx, gy);
-          if (proj.latM <= proj.hw + 75) {
+          if (proj.latM <= proj.hw + 180) {
             const elHit = this.hitElemento(proj.s, proj.side, Math.max(0, proj.latM - proj.hw));
             if (elHit) {
               nextRef = elHit;
@@ -1424,7 +1439,7 @@ export class Vista2DEditor {
         return;
       }
 
-      if (proj.latM <= proj.hw + 75) {
+      if (proj.latM <= proj.hw + 180) {
         const elHit = this.hitElemento(proj.s, proj.side, Math.max(0, proj.latM - proj.hw));
         if (elHit) {
           if (e.shiftKey) {
@@ -1513,26 +1528,29 @@ export class Vista2DEditor {
         const proj = this.proyectarEnPista(gx, gy);
         const libreTxt = e.altKey ? " · Alt: libre" : "";
         if (this.drag.modo === "lat") {
-          const distBorde = Math.max(0.4, proj.latM - proj.hw);
-          const val =
-            this.drag.ref.capa === "gradas"
-              ? Math.max(4, distBorde - 14)
-              : this.drag.ref.capa === "margenMuro"
-                ? distBorde - 5
+          const distBorde = Math.max(0, proj.latM - proj.hw);
+          if (this.drag.ref.capa === "gradas") {
+            const valR = Math.round(clamp(distBorde, 0, 150) * 10) / 10;
+            this.dragLabel = { sx, sy, texto: `Distancia pista: ${valR.toFixed(1)} m${libreTxt}` };
+            this.opts.onModificarRango(this.drag.ref, { offsetM: valR }, false, e.altKey);
+          } else {
+            const distPos = Math.max(0.4, distBorde);
+            const val =
+              this.drag.ref.capa === "margenMuro"
+                ? distPos - 5
                 : this.drag.ref.capa === "tirasGrava"
-                  ? Math.max(0.5, distBorde - 1.2)
-                  : distBorde;
-          const valR = Math.round(val * 10) / 10;
-          const etq =
-            this.drag.ref.capa === "grava"
-              ? "Inicio grava"
-              : this.drag.ref.capa === "margenMuro"
-                ? "Margen muro"
-                : this.drag.ref.capa === "gradas"
-                  ? "Profundidad"
+                  ? Math.max(0.5, distPos - 1.2)
+                  : distPos;
+            const valR = Math.round(val * 10) / 10;
+            const etq =
+              this.drag.ref.capa === "grava"
+                ? "Inicio grava"
+                : this.drag.ref.capa === "margenMuro"
+                  ? "Margen muro"
                   : "Ancho";
-          this.dragLabel = { sx, sy, texto: `${etq}: ${valR.toFixed(1)} m${libreTxt}` };
-          this.opts.onModificarRango(this.drag.ref, { lateralM: valR }, false, e.altKey);
+            this.dragLabel = { sx, sy, texto: `${etq}: ${valR.toFixed(1)} m${libreTxt}` };
+            this.opts.onModificarRango(this.drag.ref, { lateralM: valR }, false, e.altKey);
+          }
         } else {
           const snap = e.altKey ? { s: Math.round(proj.s * 10) / 10, etiqueta: null } : this.aplicarIman(proj.s, this.drag.ref);
           this.imanTxtActual = snap.etiqueta;
@@ -1615,7 +1633,7 @@ export class Vista2DEditor {
         const [gx, gy] = this.screenToWorld(sx, sy);
         const proj = this.proyectarEnPista(gx, gy);
         const hit =
-          proj.latM <= proj.hw + 75 ? this.hitElemento(proj.s, proj.side, Math.max(0, proj.latM - proj.hw)) : null;
+          proj.latM <= proj.hw + 180 ? this.hitElemento(proj.s, proj.side, Math.max(0, proj.latM - proj.hw)) : null;
         if (hit && !this.esSeleccionado(hit.capa, hit.indice)) {
           this.opts.onSeleccionar([hit], proj.s, proj.side);
         }

@@ -21,6 +21,10 @@ export interface EstadoCamara3D {
   pitch: number;
   lateral: number;
   fov: number;
+  cenitalS?: number;
+  cenitalSpan?: number;
+  heliDist?: number;
+  heliAltura?: number;
 }
 
 export interface OpcionesVista3D {
@@ -124,6 +128,7 @@ export class Vista3DEditor {
       this.m3d.rebuildVisuals();
       this.m3d.setEditorLayerVisibility(this.capasVisibles);
       if (this.ultimoHighlight) this.m3d.setEditorHighlight(this.ultimoHighlight);
+      this.m3d.draw(0, performance.now());
     };
     if (inmediato) ejecutar();
     else this.rebuildTimer = window.setTimeout(ejecutar, 95);
@@ -192,9 +197,17 @@ export class Vista3DEditor {
         fov: c.fov,
       });
     } else if (c.modo === "heli") {
-      this.m3d.setEditorCamera({ mode: "heli", s: c.s });
+      this.m3d.setEditorCamera({
+        mode: "heli",
+        s: c.s,
+        ...(c.heliDist !== undefined ? { dist: c.heliDist } : {}),
+        ...(c.heliAltura !== undefined ? { altura: c.heliAltura } : {}),
+      });
     } else if (c.modo === "cenital") {
-      this.m3d.setEditorCamera({ mode: "cenital" });
+      this.m3d.setEditorCamera({
+        mode: "cenital",
+        ...(c.cenitalS !== undefined ? { s: c.cenitalS, span: c.cenitalSpan ?? 130 } : {}),
+      });
     } else if (c.modo === "boxes") {
       this.m3d.setEditorCamera({ mode: "boxes" });
     }

@@ -1,6 +1,8 @@
 import type { Track } from "../../sim/track";
+import { esGradaOsmValida } from "../geometriaVisual";
 import type {
   TrackBarrierZone,
+  TrackGrandstandSpec,
   TrackGravelStrip,
   TrackGravelZone,
   TrackKerbZone,
@@ -216,7 +218,7 @@ export function distanciaLibreObstaculos(
     if (excluirRef?.capa === "gradas" && excluirRef.indice === gi) return;
     if (side !== 0 && gr.side !== side) return;
     if (intervalosSolapan(s0, s1, gr.s0, gr.s1, L, 2)) {
-      considerar(14 - MARGEN_OBSTACULO_M, `ajustado a grada #${gi + 1}`);
+      considerar((gr.offset ?? 14) - MARGEN_OBSTACULO_M, `ajustado a grada #${gi + 1}`);
     }
   });
 
@@ -495,6 +497,7 @@ export function encajarAlSoltar(
         if (ref.capa === "pianos" && rango.lateralM !== undefined) obj.width = rango.lateralM;
         if (ref.capa === "margenMuro" && rango.lateralM !== undefined) obj.margin = rango.lateralM;
         if (ref.capa === "gradas" && rango.lateralM !== undefined) obj.depth = rango.lateralM;
+        if (ref.capa === "gradas" && rango.offsetM !== undefined) obj.offset = rango.offsetM;
         lista[ref.indice] = obj;
       }
       perfil = guardarListaCapa(perfil, ref.capa, lista);
@@ -543,4 +546,97 @@ export function encajarAlSoltar(
   }
 
   return { perfil, refFinal, mensajes };
+}
+
+/**
+ * Convierte las gradas válidas de OSM (`env.gradas`) en entradas editables `TrackGrandstandSpec`
+ * calculando su tramo [s0, s1], lado, profundidad, altura y distancia al borde del asfalto (`offset`).
+ */
+export function convertirGradasOsmAManuales(
+  osmGradas: readonly GradaOsm2D[],
+  track: Track,
+): TrackGrandstandSpec[] {
+  const n = track.xs.length;
+  const ds = track.ds;
+  const L = track.length;
+  const PS = track.def.boxes.lado === "izquierda" ? -1 : 1;
+
+  // Identificar la grada principal (enfrente de boxes, cerca de meta y paralela a la recta)
+  let osmMain = -1;
+  let bestMainD2 = 280 * 280;
+  const p0 = muestrearTrack(track, 0);
+  osmGradas.forEach(([gx, gy, , , ang], ci) => {
+    const lat0 = (gx - p0.x) * p0.rx + (gy - p0.y) * p0.ry;
+    if (lat0 * PS >= 0 || Math.abs(lat0) > 75) return;
+    const align = Math.abs(Math.cos(ang) * p0.tx + Math.sin(ang) * p0.ty);
+    if (align < 0.85) return;
+    const d2 = (gx - p0.x) ** 2 + (gy - p0.y) ** 2;
+    if (d2 < bestMainD2) {
+      bestMainD2 = d2;
+      osmMain = ci;
+    }
+  });
+
+  const resultado: TrackGrandstandSpec[] = [];
+  osmGradas.forEach(([gx, gy, glen, gdep, ang, gname], ci) => {
+    let bestI = 0;
+    let bestD2 = Infinity;
+    for (let i = 0; i < n; i++) {
+      const dx = gx - track.xs[i];
+      const dy = gy - track.ys[i];
+      const d2 = dx * dx + dy * dy;
+      if (d2 < bestD2) {
+        bestD2 = d2;
+        bestI = i;
+      }
+    }
+    const distPista = Math.sqrt(bestD2);
+    const ip = (bestI - 1 + n) % n;
+    const inext = (bestI + 1) % n;
+    const tdx = track.xs[inext] - track.xs[ip];
+    const tdy = track.ys[inext] - track.ys[ip];
+    const tl = Math.hypot(tdx, tdy) || 1;
+    const tx = tdx / tl;
+    const ty = tdy / tl;
+    const rx = ty;
+    const ry = -tx;
+
+    const ux = Math.cos(ang);
+    const uy = Math.sin(ang);
+    const angTrk = Math.acos(clamp(Math.abs(ux * tx + uy * ty), 0, 1)) * (180 / Math.PI);
+    if (!esGradaOsmValida(distPista, angTrk, gname || "")) return;
+
+    const latSigned = (gx - track.xs[bestI]) * rx + (gy - track.ys[bestI]) * ry;
+    const side: -1 | 1 = latSigned >= 0 ? 1 : -1;
+    const hw = track.wReal * track.wr[bestI];
+
+    const nl = (gname || "").toLowerCase();
+    const isMitte = nl.includes("mitte");
+    const depth = rd(isMitte ? Math.min(gdep, 17) : clamp(gdep, 12, 30));
+    const height = rd(clamp(depth * 0.56, 9.5, 16.5));
+    const offset = rd(clamp(Math.abs(latSigned) - hw - depth * 0.5, 2, 120));
+
+    const sMid = bestI * ds;
+    const halfLen = clamp(glen, 12, 320) * 0.5;
+    let s0 = rd(sMid - halfLen);
+    let s1 = rd(sMid + halfLen);
+    if (s1 > L) {
+      s0 = rd(s0 - L);
+      s1 = rd(s1 - L);
+    }
+
+    const spec: TrackGrandstandSpec = {
+      s0,
+      s1,
+      side,
+      offset,
+      depth,
+      height,
+      colorIdx: ci % 6,
+    };
+    if (ci === osmMain) spec.main = true;
+    resultado.push(spec);
+  });
+
+  return resultado;
 }

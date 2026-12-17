@@ -3,7 +3,7 @@ import { CIRCUITS } from "../data";
 import { getTrackVisual } from "../trackVisuals";
 import type { TrackVisualGeoref, TrackVisualProfile } from "../trackVisualsSchema";
 import { fuentesFondoPara, GEOREF_BASE } from "./datosCircuitosEditor";
-import { encajarAlSoltar, type ObstaculosEntorno2D } from "./encaje";
+import { convertirGradasOsmAManuales, encajarAlSoltar, type ObstaculosEntorno2D } from "./encaje";
 import {
   actualizarRangoElemento,
   aplicarCambioEnLote,
@@ -438,6 +438,7 @@ function aplicarNuevoPerfil(nuevo: TrackVisualProfile, inmediato = false): void 
     btnAntesDespues.classList.remove("on");
     btnAntesDespues.textContent = "Antes / Después: Editado";
   }
+  if (JSON.stringify(nuevo) === JSON.stringify(perfilEditado)) return;
   historial.registrar(perfilEditado);
   perfilEditado = nuevo;
   guardarBorradorLocal();
@@ -456,6 +457,19 @@ function actualizarHighlight3D(): void {
     }
   }
   vista3d.setHighlight(null);
+}
+
+function focoSeleccionActual(): { s0: number; sMid: number; span: number; side: -1 | 0 | 1 } | null {
+  if (!seleccion.length || !track) return null;
+  const r = leerRangoElemento(perfilVisible(), seleccion[0]);
+  if (!r) return null;
+  const L = track.length;
+  const modL = (v: number) => ((v % L) + L) % L;
+  const a = modL(r.s0);
+  const b = modL(r.s1);
+  const span = r.esPuntual ? 30 : modL(b - a);
+  const sMid = r.esPuntual ? a : modL(a + span * 0.5);
+  return { s0: a, sMid, span, side: r.side };
 }
 
 function encuadrarSeleccionEnAmbas(): void {
@@ -487,8 +501,9 @@ function actualizarUI(): void {
   tabBtns.avisos.textContent = `Avisos (${avisos.length})`;
   tabBtns.avisos.classList.toggle("con-avisos", avisos.length > 0);
 
-  renderListaCapas(listaCapasEl, p, capaActiva, capasVisibles, seleccion, callbacksPanel);
-  renderInspector(inspectorEl, p, track, capaActiva, seleccion, callbacksPanel);
+  const osmCount = obstaculosEntorno.gradasOsm.length;
+  renderListaCapas(listaCapasEl, p, capaActiva, capasVisibles, seleccion, callbacksPanel, osmCount);
+  renderInspector(inspectorEl, p, track, capaActiva, seleccion, callbacksPanel, osmCount);
   renderAvisos(listaAvisosEl, avisos, (av) => {
     if (av.ref) {
       seleccion = [av.ref];
@@ -503,6 +518,8 @@ function actualizarUI(): void {
 }
 
 function sincronizarTodo(encuadrar2d: boolean, encuadrarSel: boolean): void {
+  const foco = focoSeleccionActual();
+  if (foco) inpObS.value = String(Math.round(foco.sMid));
   vista2d.setSeleccion(seleccion);
   vista2d.setCapaActiva(capaActiva);
   if (encuadrar2d) vista2d.encuadrarTodo();
@@ -558,6 +575,20 @@ const callbacksPanel: CallbacksPanel = {
       capaActiva = av.ref.capa;
       sincronizarTodo(false, true);
     }
+  },
+  alConvertirGradasOsm: () => {
+    if (mostrandoAntes || !obstaculosEntorno.gradasOsm.length) return;
+    const convertidas = convertirGradasOsmAManuales(obstaculosEntorno.gradasOsm, track);
+    const next = clonarPerfil(perfilEditado);
+    const prevIdx = next.grandstands?.length ?? 0;
+    next.grandstands = [...(next.grandstands ?? []), ...convertidas];
+    next.ignoreOsmGradas = true;
+    aplicarNuevoPerfil(next, true);
+    capaActiva = "gradas";
+    if (convertidas.length > 0) {
+      seleccion = [{ capa: "gradas", indice: prevIdx }];
+    }
+    sincronizarTodo(false, convertidas.length > 0);
   },
 };
 
@@ -962,9 +993,40 @@ btnResetAlineacion.onclick = resetAlineacion;
 btnResetAlineacion2.onclick = resetAlineacion;
 
 // Cámaras y entorno 3D
-camBtns.abordo.onclick = () => vista3d.setCamara({ modo: "abordo", s: Number(inpObS.value) || 0 });
-camBtns.heli.onclick = () => vista3d.setCamara({ modo: "heli", s: Number(inpObS.value) || 0 });
-camBtns.cenital.onclick = () => vista3d.setCamara({ modo: "cenital" });
+camBtns.abordo.onclick = () => {
+  const foco = focoSeleccionActual();
+  const L = track.length;
+  const s = foco ? (((foco.span > 20 ? foco.s0 : foco.sMid) - 25) % L + L) % L : Number(inpObS.value) || 0;
+  inpObS.value = String(Math.round(s));
+  vista3d.setCamara({ modo: "abordo", s });
+};
+camBtns.heli.onclick = () => {
+  const foco = focoSeleccionActual();
+  if (foco) {
+    inpObS.value = String(Math.round(foco.sMid));
+    const zoomSpan = Math.max(95, Math.min(220, foco.span * 0.65));
+    vista3d.setCamara({ modo: "heli", s: foco.sMid, heliDist: zoomSpan, heliAltura: zoomSpan });
+  } else {
+    vista3d.setCamara({
+      modo: "heli",
+      s: Number(inpObS.value) || 0,
+      heliDist: undefined,
+      heliAltura: undefined,
+    });
+  }
+};
+camBtns.cenital.onclick = () => {
+  const foco = focoSeleccionActual();
+  if (foco) {
+    vista3d.setCamara({
+      modo: "cenital",
+      cenitalS: foco.sMid,
+      cenitalSpan: Math.max(95, Math.min(280, foco.span * 0.85)),
+    });
+  } else {
+    vista3d.setCamara({ modo: "cenital", cenitalS: undefined, cenitalSpan: undefined });
+  }
+};
 camBtns.boxes.onclick = () => vista3d.setCamara({ modo: "boxes" });
 
 const syncEntorno = () => {

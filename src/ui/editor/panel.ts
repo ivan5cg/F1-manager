@@ -39,6 +39,7 @@ export interface CallbacksPanel {
   alBorrar: () => void;
   alAplicarLote: (patch: Record<string, unknown>) => void;
   alIrAAviso: (aviso: AvisoEditor) => void;
+  alConvertirGradasOsm?: () => void;
 }
 
 const hexStr = (n: number | undefined, def = 0xffffff) =>
@@ -56,7 +57,10 @@ export function renderListaCapas(
   capasVisibles: Record<CapaEditor, boolean>,
   seleccion: RefElemento[],
   cb: CallbacksPanel,
+  osmGradasCount = 0,
 ): void {
+  const prevLista = cont.querySelector<HTMLElement>(".elem-lista");
+  const prevScrollTop = prevLista?.dataset.capa === capaActiva ? prevLista.scrollTop : null;
   cont.innerHTML = "";
 
   for (const info of CAPAS_EDITOR) {
@@ -86,13 +90,15 @@ export function renderListaCapas(
     if (capaActiva === info.id && info.esLista) {
       const ul = document.createElement("div");
       ul.className = "elem-lista";
+      ul.dataset.capa = info.id;
+      let primerSelEl: HTMLButtonElement | null = null;
       if (!lista.length) {
         const vacio = document.createElement("div");
         vacio.className = "vacio";
         vacio.textContent = "Sin tramos explícitos. Usa «Dibujar tramo» en 2D para añadir uno.";
         ul.append(vacio);
       } else {
-        lista.forEach((_, idx) => {
+        for (let idx = 0; idx < lista.length; idx++) {
           const ref: RefElemento = { capa: info.id, indice: idx };
           const sel = seleccion.some((r) => r.capa === info.id && r.indice === idx);
           const item = document.createElement("button");
@@ -100,6 +106,7 @@ export function renderListaCapas(
           item.className = `elem-item${sel ? " sel" : ""}`;
           item.title = "Clic: seleccionar y encuadrar en 2D y 3D · Mayús+Clic: selección múltiple";
           item.textContent = `#${idx + 1} · ${describirElemento(perfil, ref)}`;
+          if (sel && !primerSelEl) primerSelEl = item;
           item.onclick = (ev) => {
             if (ev.shiftKey) {
               const ya = seleccion.some((r) => r.capa === info.id && r.indice === idx);
@@ -112,9 +119,49 @@ export function renderListaCapas(
             }
           };
           ul.append(item);
-        });
+        }
       }
       bloque.append(ul);
+      if (info.id === "gradas") {
+        const osmBar = document.createElement("div");
+        osmBar.className = "vacio";
+        osmBar.style.borderTop = "1px solid var(--borde)";
+        osmBar.style.display = "flex";
+        osmBar.style.flexDirection = "column";
+        osmBar.style.gap = "6px";
+        const chkIgn = document.createElement("input");
+        chkIgn.type = "checkbox";
+        chkIgn.checked = !!perfil.ignoreOsmGradas;
+        chkIgn.onchange = () => cb.alCambiarPerfil({ ...clonarPerfil(perfil), ignoreOsmGradas: chkIgn.checked });
+        osmBar.append(
+          crearFilaInput(
+            "Ignorar gradas de OSM",
+            "Oculta las gradas automáticas de OpenStreetMap (ignoreOsmGradas)",
+            chkIgn,
+          ),
+        );
+        if (osmGradasCount > 0 && !perfil.ignoreOsmGradas && cb.alConvertirGradasOsm) {
+          const infoOsm = document.createElement("div");
+          infoOsm.textContent = `${osmGradasCount} gradas automáticas de OSM visibles (solo lectura).`;
+          const btnConv = document.createElement("button");
+          btnConv.type = "button";
+          btnConv.id = "btnConvertirGradasOsm";
+          btnConv.textContent = "Convertir gradas de OSM en editables";
+          btnConv.title = "Copia las gradas de OSM como gradas del perfil y activa ignoreOsmGradas (deshacible con Ctrl+Z)";
+          btnConv.onclick = () => cb.alConvertirGradasOsm?.();
+          osmBar.append(infoOsm, btnConv);
+        }
+        bloque.append(osmBar);
+      }
+      cont.append(bloque);
+      if (prevScrollTop !== null) ul.scrollTop = prevScrollTop;
+      if (primerSelEl) {
+        const top = primerSelEl.offsetTop;
+        const bot = top + primerSelEl.offsetHeight;
+        if (top < ul.scrollTop) ul.scrollTop = Math.max(0, top - 4);
+        else if (bot > ul.scrollTop + ul.clientHeight) ul.scrollTop = Math.max(0, bot - ul.clientHeight + 4);
+      }
+      continue;
     }
 
     cont.append(bloque);
@@ -179,6 +226,7 @@ export function renderInspector(
   capaActiva: CapaEditor,
   seleccion: RefElemento[],
   cb: CallbacksPanel,
+  osmGradasCount = 0,
 ): void {
   cont.innerHTML = "";
 
@@ -388,10 +436,50 @@ export function renderInspector(
         );
       } else if (ref.capa === "gradas") {
         const gs = el as TrackGrandstandSpec;
+        const offWrap = document.createElement("div");
+        offWrap.style.display = "inline-flex";
+        offWrap.style.alignItems = "center";
+        offWrap.style.gap = "4px";
+        const inpOff = document.createElement("input");
+        inpOff.type = "number";
+        inpOff.step = "0.5";
+        inpOff.min = "0";
+        inpOff.max = "150";
+        inpOff.placeholder = "Auto";
+        inpOff.style.width = gs.offset !== undefined ? "84px" : "132px";
+        inpOff.value = gs.offset !== undefined ? String(gs.offset) : "";
+        inpOff.title = "Distancia desde el borde exterior del asfalto al frente de la grada (vacío = automática)";
+        inpOff.onchange = () => {
+          const txt = inpOff.value.trim();
+          if (txt === "") {
+            const next = { ...gs };
+            delete next.offset;
+            actualizar(next);
+          } else {
+            const v = Number(txt);
+            if (Number.isFinite(v)) actualizar({ ...gs, offset: Math.max(0, Math.min(150, Math.round(v * 10) / 10)) });
+          }
+        };
+        offWrap.append(inpOff);
+        if (gs.offset !== undefined) {
+          const btnAuto = document.createElement("button");
+          btnAuto.type = "button";
+          btnAuto.textContent = "Auto";
+          btnAuto.title = "Volver a la distancia automática calculada por el motor";
+          btnAuto.style.padding = "3px 6px";
+          btnAuto.style.fontSize = "11px";
+          btnAuto.onclick = () => {
+            const next = { ...gs };
+            delete next.offset;
+            actualizar(next);
+          };
+          offWrap.append(btnAuto);
+        }
         box.append(
           crearFilaInput("Inicio s0 (m)", "Inicio en metros (admite negativo si cruza meta)", inputNum(gs.s0, 1, "s0 (m)", (v) => actualizar({ ...gs, s0: v }))),
           crearFilaInput("Fin s1 (m)", "Fin en metros", inputNum(gs.s1, 1, "s1 (m)", (v) => actualizar({ ...gs, s1: v }))),
           crearFilaInput("Lado", "Lado respecto al eje", selectorLado(gs.side, true, (sd) => actualizar({ ...gs, side: sd === -1 ? -1 : 1 }))),
+          crearFilaInput("Distancia al borde (m)", "Distancia desde el borde exterior del asfalto (vacío = automática)", offWrap),
           crearFilaInput("Profundidad (m)", "Fondo de la grada en metros", inputNum(gs.depth ?? (gs.main ? 22 : 16), 0.5, "Profundidad (m)", (v) => actualizar({ ...gs, depth: Math.max(4, v) }), 4, 60)),
           crearFilaInput("Altura (m)", "Altura de la grada en metros", inputNum(gs.height ?? (gs.main ? 15 : 12), 0.5, "Altura (m)", (v) => actualizar({ ...gs, height: Math.max(3, v) }), 3, 40)),
           crearFilaInput("Color asientos (0..5)", "Índice de paleta", inputNum(gs.colorIdx ?? 0, 1, "colorIdx", (v) => actualizar({ ...gs, colorIdx: Math.max(0, Math.min(5, Math.round(v))) }), 0, 5)),
@@ -491,7 +579,26 @@ export function renderInspector(
         "Estilo arquitectónico de las gradas",
         selectOpts(perfil.gradas ?? (track.street ? "temporal" : "clasica"), [["clasica", "Clásica"], ["moderna", "Moderna"], ["temporal", "Temporal"]], "Estilo gradas", (v) => cb.alCambiarPerfil({ ...clonarPerfil(perfil), gradas: v as GradasStyle })),
       ),
+      crearFilaInput(
+        "Ignorar gradas OSM",
+        "Oculta las gradas automáticas de OSM en el circuito",
+        (() => {
+          const chk = document.createElement("input");
+          chk.type = "checkbox";
+          chk.checked = !!perfil.ignoreOsmGradas;
+          chk.onchange = () => cb.alCambiarPerfil({ ...clonarPerfil(perfil), ignoreOsmGradas: chk.checked });
+          return chk;
+        })(),
+      ),
     );
+    if (osmGradasCount > 0 && !perfil.ignoreOsmGradas && cb.alConvertirGradasOsm) {
+      const btnConv = document.createElement("button");
+      btnConv.type = "button";
+      btnConv.textContent = "Convertir gradas de OSM en editables";
+      btnConv.title = "Copia las gradas de OSM como gradas del perfil y activa ignoreOsmGradas";
+      btnConv.onclick = () => cb.alConvertirGradasOsm?.();
+      box.append(btnConv);
+    }
   }
   cont.append(box);
 }

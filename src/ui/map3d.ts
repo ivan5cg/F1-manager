@@ -3489,12 +3489,16 @@ function buildWorld() {
       B.quad(Q(fx0, fy + 1.5, fz, 0, 0), Q(fx0 + 1.3, fy + 1.5, fz, 1, 0), Q(fx0 + 1.3, fy + 2.3, fz, 1, 1), Q(fx0, fy + 2.3, fz, 0, 1), 0xffffff, 11, seed);
     }
   });
-  const grandstand = (s0, s1, sg, D, H, ci, isMain = ci === 0) => {
-    if (isBusy(sg, s0, s1)) return;
+  const grandstand = (s0, s1, sg, D, H, ci, isMain = ci === 0, offsetM = undefined) => {
+    const hasOffset = typeof offsetM === "number" && Number.isFinite(offsetM);
+    if (!hasOffset && isBusy(sg, s0, s1)) return;
     const nS = Math.max(1, Math.round((s1 - s0) / 10)), L2 = (s1 - s0) / nS / 2 + 0.15, sl = Math.hypot(D - 0.5, H - 2.4), seat = STAND_COL[ci % STAND_COL.length];
     let ok = 0;
     for (let k = 0; k < nS; k++) {
-      const sc = s0 + (k + 0.5) * (s1 - s0) / nS, lm = run(sg, iOf(sc)) + 4.5, lw = T.SH - 0.08, uo = k * 2 * L2;
+      const sc = s0 + (k + 0.5) * (s1 - s0) / nS;
+      const lm = hasOffset ? offsetM : run(sg, iOf(sc)) + 4.5;
+      const lw = hasOffset ? 1.0 : T.SH - 0.08;
+      const uo = k * 2 * L2;
       if (tryAdd(() => {
         B.at(sc, sg);
         const st = standStyle(isMain), tT = kitTramo(st);
@@ -3686,7 +3690,7 @@ function buildWorld() {
     vis.grandstands.forEach((gs, k) => {
       const defD = gs.main ? (street ? 14 : 22) : (street ? 11 : 16);
       const defH = gs.main ? (street ? 10 : 15) : (street ? 8.5 : 12);
-      grandstand(gs.s0, gs.s1, gs.side, gs.depth ?? defD, gs.height ?? defH, gs.colorIdx ?? k, !!gs.main);
+      grandstand(gs.s0, gs.s1, gs.side, gs.depth ?? defD, gs.height ?? defH, gs.colorIdx ?? k, !!gs.main, gs.offset);
     });
   } else if (osmGradas) {
     // Si OSM no incluye grada principal junto a la meta, añadir tribuna frente a boxes y gradas de frenada si hay pocas de OSM
@@ -4316,6 +4320,8 @@ function buildWorld() {
   for (let k = 0; k < posts.length; k++) flags.setColorAt(k, col.set(0xffd200));
   const scCar = add(new THREE.Mesh(SC_GEO, new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.5, clearcoat: 1, clearcoatRoughness: 0.06 })));
   const scBar = add(new THREE.Mesh(SC_BAR, new THREE.MeshBasicMaterial({ color: 0xffa000 })));
+  scCar.userData.sharedGeo = true;
+  scBar.userData.sharedGeo = true;
   scCar.matrixAutoUpdate = scBar.matrixAutoUpdate = false; scCar.visible = scBar.visible = false; scCar.castShadow = true; scCar.frustumCulled = scBar.frustumCulled = false;
   modLoadSafetyCar().then((sc) => { if (sc && alive3d && world) world.scGlb = sc; });
 
@@ -4325,8 +4331,11 @@ function buildWorld() {
   // dos juegos de mallas: la ligera para todos y la fina para los (pocos) coches cercanos con calidad alta
   const cars = inst(CAR_LO, CAR_MAT, NC, 10), wheels = inst(WHEEL_LO, WHEEL_MAT, NC * 4, 10);
   const carsHi = inst(CAR_GEO, CAR_MAT, NC, 10), wheelsHi = inst(WHEEL_GEO, WHEEL_MAT, NC * 4, 10);
+  cars.userData.sharedGeo = wheels.userData.sharedGeo = true;
+  carsHi.userData.sharedGeo = wheelsHi.userData.sharedGeo = true;
   cars.castShadow = carsHi.castShadow = true; wheels.castShadow = wheelsHi.castShadow = false; cars.receiveShadow = carsHi.receiveShadow = true;
   const blobs = inst(BLOB_GEO, BLOB_MAT, NC, 6);
+  blobs.userData.sharedGeo = true;
   const sg = new THREE.InstancedBufferGeometry();
   sg.setAttribute("position", new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3)); sg.setIndex([0, 1, 2, 0, 2, 3]);
   for (const [name, size] of [["aCar", 3], ["aDir", 3], ["aPar", 4], ["aSpl", 1]]) sg.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(NC * SPRAY_P * size), size).setUsage(THREE.DynamicDrawUsage));
@@ -4366,6 +4375,7 @@ function buildWorld() {
   const steer = inst(STEER_GEO, STEER_MAT, NC, 10);
   const torso = inst(TORSO_GEO, STEER_MAT, NC, 10);
   const crewS = inst(crewAttr(CREW_STAND.clone(), NC * 12, 0xe2e4e8), CREW_MAT, NC * 12, 10), crewC = inst(crewAttr(CREW_CROUCH.clone(), NC * 4, 0xe2e4e8), CREW_MAT, NC * 4, 10), jacks = inst(JACK_GEO, JACK_MAT, NC * 2, 10);
+  steer.userData.sharedGeo = torso.userData.sharedGeo = jacks.userData.sharedGeo = true;
   carLoCur = CAR_LO; // hasta que llegue la del .glb (con los datos de este circuito), la integrada
   loadCarAssets(({ carGeo, wheelGeo, carLoGeo, steer, cam, helmPivot, mirrorPos: mp }) => {
     if (!alive3d || !world) { carGeo?.dispose(); wheelGeo?.dispose(); carLoGeo?.dispose(); return; }
@@ -4406,11 +4416,13 @@ function buildWorld() {
   const kGB = KIT_TPL.get("pista/grua_base"), craneGeo = kGB ? kitGeo(kGB, 0xf2c00d) : CRANE_GEO;
   if (kGB) envResDispose.push(craneGeo);
   const marsh = inst(crewAttr(CREW_STAND.clone(), NC * 3, 0xf2f2f2), CREW_MAT, NC * 3, 10), crane = inst(craneGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.2, side: THREE.DoubleSide }), NC, 10);
+  if (!kGB) crane.userData.sharedGeo = true;
   for (let i = 0; i < NC * 7; i++) debris.setColorAt(i, col.set(0x222222));
   for (let i = 0; i < NC * 3; i++) marsh.setColorAt(i, col.set(0xff6a00));
   debris.count = marsh.count = crane.count = 0; marsh.castShadow = crane.castShadow = true;
   // puño en alto de los tres primeros en la vuelta de honor, y el comisario de la bandera a cuadros
   const fists = inst(FIST_GEO, CREW_MAT, 3, 11);
+  fists.userData.sharedGeo = true;
   for (let i = 0; i < 3; i++) fists.setColorAt(i, col.set(0xffffff));
   fists.count = 0;
   const chk = add(new THREE.Group());
@@ -4429,6 +4441,7 @@ function buildWorld() {
   for (let i = 0; i < NC * 4; i++) blank.setColorAt(i, col.set(0xffffff));
   blank.count = 0; blank.castShadow = true;
   const gant = inst(GANTRY_GEO, JACK_MAT, NC, 10), glit = inst(GLIT_GEO, GLIT_MAT, NC, 16);
+  blank.userData.sharedGeo = gant.userData.sharedGeo = glit.userData.sharedGeo = true;
   for (let i = 0; i < NC; i++) glit.setColorAt(i, col.set(0xff0000));
   gant.count = glit.count = 0; gant.castShadow = true;
   crewS.castShadow = crewC.castShadow = jacks.castShadow = loose.castShadow = true;
@@ -7265,6 +7278,7 @@ return {
     wetMap = null;
     buildWorld();
     if (opt.scale1a1) { curW = W_REAL; curVisualW = W_REAL; }
+    camSnap = true;
     busyUntil = performance.now() + 300;
   },
   setEditorLayerVisibility(visMap) {
