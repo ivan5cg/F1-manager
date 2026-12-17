@@ -14,6 +14,7 @@ import { COMPOUNDS, WET, type Compound } from "./tyres";
 import { caracterOf, hash, type Caracter } from "./caracter";
 import { clamp } from "./rng";
 import type { DisparadorPlanB, ReglaEquipo } from "./session";
+import { hechosDelFinde, rasgosCircuito, type Hilo, type RasgosCircuito } from "./cronica";
 import type { Track } from "./track";
 import type { TeamDef } from "./session";
 
@@ -48,6 +49,8 @@ export interface PilotoReunion {
   /** Lo que prefiere su ingeniero de pista y por qué. */
   prefIngeniero: number;
   motivoIngeniero: string;
+  /** Crónica (fase 2): lo que midió en su tanda larga de los libres, en boca del estratega. */
+  dato?: string;
 }
 
 export interface DatosReunion {
@@ -61,6 +64,12 @@ export interface DatosReunion {
   salidaMojada: boolean;
   /** Error que le queda al equipo en el desgaste (%), según las tandas largas de los libres. */
   errorDesgaste: number;
+  /** Tus pilotos rodaron tandas largas en seco en los libres (si no, el desgaste es el de la fábrica). */
+  tandasLargas: boolean;
+  /** Crónica (fase 2): lo que el circuito pide a la estrategia, en una frase. */
+  circuito?: string;
+  /** Crónica (fase 2): la tensión entre tus pilotos, si la hay (para la regla de equipo). */
+  tension?: string;
   pilotos: PilotoReunion[];
 }
 
@@ -134,7 +143,7 @@ const PESO: Record<Caracter, number> = { volcanico: 1.3, quejica: 1.1, socarron:
  * Los datos de la reunión, con la carrera montada como la montará el juego (sobre una copia del fin de semana: montar
  * la sesión no puede tocar los juegos ni lo que sabe el equipo). null si lo siguiente no es la carrera.
  */
-export function prepararReunion(st: WeekendState, track: Track, teams: TeamDef[], playerTeam: string): DatosReunion | null {
+export function prepararReunion(st: WeekendState, track: Track, teams: TeamDef[], playerTeam: string, extra: { hilos?: Hilo[]; def?: any } = {}): DatosReunion | null {
   const wk0 = new Weekend(st, track, teams, playerTeam);
   if (wk0.nextKind() !== "RACE") return null;
   const wk = new Weekend(structuredClone(st), track, teams, playerTeam);
@@ -152,8 +161,25 @@ export function prepararReunion(st: WeekendState, track: Track, teams: TeamDef[]
       return { ...p, delta: o.delta, ifWorse: o.ifWorse, riesgo: riesgoDe(o.ifWorse), nombre: nombrePlan(p) };
     });
     const salida = grid.indexOf(c.id) + 1 || mine.length;
-    return preferencias(c.id, c.d.nombre, c.d.abrev, salida, opts, `${st.seed}:${st.circuitId}`);
+    const p = preferencias(c.id, c.d.nombre, c.d.abrev, salida, opts, `${st.seed}:${st.circuitId}`);
+    // la crónica del fin de semana: su tanda larga y lo que le pasó en la clasificación
+    const hs = hechosDelFinde(st.hechos).filter((h) => h.piloto === c.d.nombre);
+    const tl = hs.filter((h) => h.tipo === "tanda_larga").pop();
+    if (tl && tl.n !== undefined && tl.ref !== undefined && tl.c) {
+      const mas = tl.n > tl.ref;
+      p.dato = `En ${SES_CORTA[tl.sesion] ?? "los libres"} perdió ${n3(tl.n)} s por vuelta con el ${NOMBRE_C[tl.c]}, ${mas ? "más" : "menos"} que la media (${n3(tl.ref)}): ${mas ? "es duro con las gomas" : "las cuida bien"}.`;
+    }
+    const q = hs.find((h) => (h.sesion === "Q" || h.sesion === "SQ") && (h.tipo === "molestado" || h.tipo === "eliminado"));
+    if (q && p.opciones.length) {
+      const pre = q.tipo === "molestado" ? `Lo de ${apellidoDe(q.otro)} en la clasificación todavía me escuece. ` : `Después de lo de la clasificación, necesito una carrera limpia.`;
+      p.motivoPiloto = q.tipo === "molestado" ? pre + p.motivoPiloto : `${pre} ${p.motivoPiloto}`;
+    }
+    return p;
   });
+  const ids = new Set(mine.map((c) => c.id));
+  const tandasLargas = Object.values(st.longRuns ?? {}).some((rs) => (rs ?? []).some((r) => ids.has(r.id) && !r.wet));
+  const pique = (extra.hilos ?? []).find((h) => h.tipo === "pique_companeros" && h.hasta === undefined);
+  const tension = pique ? `Ojo: entre ${apellidoDe(pique.pilotos[0])} y ${apellidoDe(pique.pilotos[1])} hay tensión${pique.intensidad > 0.5 ? " de verdad" : ""}. ${pique.ultimo}` : undefined;
   return {
     circuitoId: st.circuitId,
     vueltas: sess.laps,
@@ -161,8 +187,25 @@ export function prepararReunion(st: WeekendState, track: Track, teams: TeamDef[]
     lluvia,
     salidaMojada: mine.some((c) => sess.startWater(c) > WET.si),
     errorDesgaste,
+    tandasLargas,
+    circuito: extra.def ? fraseEstrategia(rasgosCircuito(extra.def)) : undefined,
+    tension,
     pilotos,
   };
+}
+
+const SES_CORTA: Partial<Record<string, string>> = { FP1: "los Libres 1", FP2: "los Libres 2", FP3: "los Libres 3" };
+const n3 = (x: number) => x.toFixed(3).replace(".", ",");
+const apellidoDe = (n?: string) => (n ? n.split(" ").slice(1).join(" ") || n : "");
+
+/** Lo que el circuito pide a la estrategia, en boca del estratega. */
+function fraseEstrategia(r: RasgosCircuito): string | undefined {
+  if (r.adelantar === "muy_dificil") return "Aquí adelantar es casi imposible: la posición en pista vale más que unas gomas nuevas.";
+  if (r.degradacion === "alta") return "Este asfalto se come las gomas: nadie va a poder alargar las tandas como quiera.";
+  if (r.adelantar === "dificil") return "Aquí cuesta adelantar: una parada de más hay que ganarla en boxes, no en pista.";
+  if (r.degradacion === "baja") return "Las gomas aguantan: el que se atreva a ir largo puede ganar mucho.";
+  if (r.adelantar === "facil") return "Aquí se adelanta bien: unas gomas más frescas se notan en pista.";
+  return undefined;
 }
 
 /** Quién quiere qué y por qué: el estratega, el piloto (según su carácter y su salida) y su ingeniero. */
@@ -332,7 +375,8 @@ export function lineasApertura(d: DatosReunion, gp: string): LineaReunion[] {
   const out: LineaReunion[] = [];
   const e = (texto: string): LineaReunion => ({ quien: { rol: "estratega" }, texto });
   out.push({ quien: { rol: "jefe" }, texto: `Vamos allá. ${gp}, ${d.vueltas} vueltas. ¿Qué tenemos?` });
-  out.push(e(`Una parada aquí cuesta ${n1(d.perdidaBoxes)} s con el pit-lane. Con las tandas largas de los libres, el desgaste lo tenemos con un error de un ${d.errorDesgaste} % arriba o abajo.`));
+  out.push(e(`Una parada aquí cuesta ${n1(d.perdidaBoxes)} s con el pit-lane. ${d.tandasLargas ? `Con las tandas largas de los libres, el desgaste lo tenemos con un error de un ${d.errorDesgaste} % arriba o abajo.` : `Sin tandas largas en los libres, el desgaste es el que dicen los datos de la fábrica: un ${d.errorDesgaste} % de error, arriba o abajo.`}`));
+  if (d.circuito) out.push(e(d.circuito));
   if (d.salidaMojada) out.push(e(`Se sale en mojado. Lo que vamos a ver es para cuando se seque la pista.`));
   else if (d.lluvia >= 0.3) out.push(e(`El meteorólogo da un ${Math.round(d.lluvia * 100)} % de lluvia durante la carrera. Si llega, todo esto se tira y mandan las intermedias.`));
   else if (d.lluvia >= 0.1) out.push(e(`Poca lluvia a la vista: un ${Math.round(d.lluvia * 100)} %. Planificamos en seco.`));
@@ -344,7 +388,7 @@ export function lineasPiloto(p: PilotoReunion): LineaReunion[] {
   if (!p.opciones.length) return [{ quien: { rol: "estratega" }, texto: `${p.abrev}: ${p.motivoEstratega}` }];
   const o = p.opciones[p.recomendada];
   return [
-    { quien: { rol: "estratega" }, texto: `${p.nombre.split(" ").slice(1).join(" ") || p.nombre} sale ${p.salida}.º. ${p.motivoEstratega} El plan sería: ${describirPlan(o)}.` },
+    { quien: { rol: "estratega" }, texto: `${p.nombre.split(" ").slice(1).join(" ") || p.nombre} sale ${p.salida}.º. ${p.dato ? `${p.dato} ` : ""}${p.motivoEstratega} El plan sería: ${describirPlan(o)}.` },
     { quien: { rol: "piloto", carId: p.carId }, texto: p.motivoPiloto },
     { quien: { rol: "ingeniero", carId: p.carId }, texto: p.motivoIngeniero },
   ];

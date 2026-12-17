@@ -1,6 +1,8 @@
 import "./style.css";
 import "./salas/salas.css";
 import "../paddock/paddock.css";
+import { actualizarCronica, hechosDelFinde } from "../sim/cronica";
+import { contextoCronica } from "./cronica";
 import { abrirReunion, necesitaReunion } from "./reunion";
 import "./tema-limpio.css";
 
@@ -124,6 +126,8 @@ function finishSession(wk: Weekend, kind: SessionKind, sess: Session) {
       extra = `<div class="panel"><div class="hd"><span class="t">Palabra en el paddock</span></div><div class="bd small">${lineas}</div></div>` + extra;
     }
     extra = vestuarioHtml(changes, born, s) + extra;
+    // la crónica: lo destacado del gran premio y los hilos de la temporada al día (PLAN-PADDOCK-GP.md, fase 2)
+    actualizarCronica(s, hechosDelFinde(st.hechos), contextoCronica(s));
     // la parrilla de la siguiente ronda (con lo que ha desarrollado cada equipo)
     useSeason(s);
   }

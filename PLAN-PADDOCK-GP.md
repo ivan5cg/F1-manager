@@ -70,6 +70,15 @@ Queda: medir en un móvil de verdad la fluidez de la reunión en 3D.
 
 Módulo puro y determinista (`src/sim/cronica.ts`) que da a cada escena y encuentro algo concreto de lo que hablar.
 
+**Hecha el 17-12-2026.** Lo que hay:
+- Hechos de sesión (`hechosDeSesion`, desde `Weekend.finish`, en `WeekendState.hechos`): tanda larga que gasta más o menos que la media de la parrilla con el mismo compuesto, pole (tuya o de un rival), eliminado en Q1 o Q2, quién te estorbó en tu vuelta rápida, décimas entre compañeros, victoria, podio, puntos o fuera, remontada o puestos perdidos (4 o más), abandono y su causa, sanción y por qué, parada lenta, toques, quién acaba delante entre compañeros y quién gana si no eres tú. Cada uno con su cifra, su peso y su frase.
+- Hilos (`actualizarCronica`, tras cada carrera de temporada en `main.ts`, en `SeasonState.cronica`): pique entre compañeros y con un rival (rivalidades de `morale.ts`), contrato que vence este año, promesa pendiente, pieza en camino o que no rinde, racha buena o mala frente a lo esperado del coche, GP de casa (por la bandera del piloto) y primera victoria (podios sin ganar). Conservan cuándo empezaron y se cierran con su frase. Se guardan lo destacado de los 12 últimos grandes premios.
+- Circuito (`rasgosCircuito`): adelantar, degradación, lluvia, carga y noche salen de los datos de cada circuito; el lema y si es callejero, de `data/cronica-circuitos.json` (los 31).
+- Mundo de fuera (`mundoDeFuera`): quién ganó la última, sanciones de parrilla para la próxima, cambios de piloto y mejoras de los rivales (por el nivel del coche de `gridOf`).
+- Ya lo usa la reunión de estrategia: el estratega cuenta la tanda larga de cada piloto y lo que pide el circuito, avisa de la tensión entre tus pilotos antes de la regla de equipo, y el piloto molestado en la clasificación lo recuerda.
+- `npx tsx scripts/cronica.ts [equipo] [carreras] [semilla]` y `tests/cronica.test.ts`.
+- Se deja para cuando haga falta: adelantamientos clave, errores en pista, vuelta rápida, paquete aerodinámico medido, denuncias ante la FIA y el hito de las 100 carreras.
+
 - **Hechos de sesión**: registro corto que se guarda en el `WeekendState` al cerrar cada sesión: tanda larga que degradó más de lo previsto, piloto molestado en la clasificación, parada lenta, abandono y su causa, sanción, adelantamientos clave, error en pista, vuelta rápida, paquete medido, diferencia con el compañero.
 - **Hilos de temporada** (en `SeasonState`, con estado, intensidad, apertura y cierre): pique entre compañeros, pique con un rival, contrato que vence, promesa abierta, pieza que no llega o no rinde, racha buena o mala, GP de casa de un piloto, hito cercano (primer podio, 100 carreras). Reglas de avance tras cada sesión y de cierre.
 - **Circuito y GP**: rasgos por circuito en datos (rebufos, clasificación decisiva, degradación, lluvia habitual, carácter del GP, pilotos de casa).

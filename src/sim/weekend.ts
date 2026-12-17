@@ -7,6 +7,7 @@ import { Compound, HiddenTyre, TyreSet, allocation, testAllocation, setWear, DRY
 import { Climate, Scenario, WeatherState, createDayWeather, stepWeather, rainAt, pickScenario, evaporation, waterStep } from "./weather";
 import { Session, SessionKind, Entrant, TeamDef, ResultRow, isRaceKind, isPracticeKind, LongRun, type ReunionSesion } from "./session";
 import type { ReunionState } from "./reunion";
+import { hechosDeSesion, type Hecho } from "./cronica";
 import { TeamKnowledge, buildKnowledge, planOptions } from "./strategy";
 import { SessionSnapshot, snapshotConditions, applySnapshot } from "./snapshot";
 import type { RaceSummary } from "./season";
@@ -56,6 +57,8 @@ export interface WeekendState {
   preseason?: boolean;
   /** Reunión de estrategia antes de la carrera (PLAN-PADDOCK-GP.md, fase 1): plan A y B de tus pilotos y regla de equipo. */
   reunion?: ReunionState;
+  /** Crónica (PLAN-PADDOCK-GP.md, fase 2): lo que pasó en cada sesión ya cerrada (ver cronica.ts). */
+  hechos?: Partial<Record<SessionKind, Hecho[]>>;
 }
 
 /**
@@ -389,6 +392,8 @@ export class Weekend {
   /** Cierra una sesión: guarda resultados, goma y devuelve juegos tras los libres. */
   finish(sess: Session) {
     this.st.results[sess.kind] = sess.results();
+    // la crónica: lo que pasó en la sesión (no toca nada de la simulación)
+    this.st.hechos = { ...this.st.hechos, [sess.kind]: hechosDeSesion(sess, this.playerTeam) };
     if (this.st.pu) {
       for (const c of sess.cars) {
         const p = this.st.pu[c.id];

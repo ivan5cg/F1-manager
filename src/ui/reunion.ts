@@ -34,6 +34,7 @@ import {
   type ReglaEquipo,
 } from "../sim/reunion";
 import type { ReunionEscena3D } from "../paddock/reunion3d";
+import { hilosAbiertos } from "../sim/cronica";
 import { jefeDelJugador } from "../paddock/jefes";
 
 /** ¿Toca la reunión? Antes de la carrera de un fin de semana (no en la pretemporada), si aún no se ha hecho. */
@@ -73,7 +74,7 @@ export function abrirReunion(s: SeasonState, onHecho: () => void, onVolver: () =
   const guardar = () => { if (!opts.prueba) saveSeason(s); };
   const st = s.weekend!;
   const track = getTrack(st.circuitId);
-  const datos = prepararReunion(st, track, TEAMS, s.playerTeam);
+  const datos = prepararReunion(st, track, TEAMS, s.playerTeam, { hilos: s.gp ? [] : hilosAbiertos(s), def: CIRCUITS[st.circuitId] });
   if (!datos || !datos.pilotos.length) { onHecho(); return; }
   const d: DatosReunion = datos;
   const team = TEAMS.find((t) => t.id === s.playerTeam)!;
@@ -216,6 +217,7 @@ export function abrirReunion(s: SeasonState, onHecho: () => void, onVolver: () =
     let prioridad: number | undefined;
     if (d.pilotos.length > 1) {
       const [a, b] = d.pilotos;
+      if (d.tension) await decir({ quien: { rol: "estratega" }, texto: d.tension });
       regla = await elegir<ReglaEquipo>("estratega", "Entre vuestros pilotos", "La regla de equipo para la carrera", (Object.keys(REGLAS) as ReglaEquipo[]).map((k) => ({
         valor: k,
         html: `<span class="opt-txt"><b>${esc(REGLAS[k].nombre)}</b></span><small>${esc(REGLAS[k].detalle)}${k === "congeladas" ? ` · le gusta a quien va delante (${esc(apellido(a.salida < b.salida ? a.nombre : b.nombre))})` : ""}</small>`,

@@ -113,6 +113,8 @@ export interface SeasonState {
   };
   /** Estado del paddock 3D: encuentros resueltos en el fin de semana, reputación, rumores y pistas de garajes rivales. */
   paddock?: PaddockState;
+  /** Crónica de la temporada (PLAN-PADDOCK-GP.md, fase 2): hilos y lo destacado de cada gran premio (ver cronica.ts). */
+  cronica?: import("./cronica").CronicaState;
 }
 
 /** Tiempo de un gran premio suelto: el del clima del circuito, o forzado. */
