@@ -11,7 +11,7 @@ import { type Setup, type SessionSetup, WET_SHIFT, SETUP_Q, SETUP_GRIP } from ".
 import { Compound, COMPOUNDS, DRY, HiddenTyre, TyreSet, applyNomination, setGrip, waterGrip, updateSet, rubberGrip, axleGrip, warmBlankets, setWear, bestWaterGrip, WET, treadT, blisterT, grainT, driverRough } from "./tyres";
 import { WeatherState, stepWeather, rainAt, evaporation, waterStep, windNow } from "./weather";
 import { PU_WEAR, puLife, puPowerLoss, puHazard, FAIL_LAPS } from "./powerunit";
-import { Plan, planStrategy, aiDecide, aiModes, aiErs, TeamKnowledge, practiceProgram, qualiTick, pickSet, learnFromRun, aiRedFlagTyres, practiceWeather, wrongTyresForWater, teamForecast, ruleSatisfied, NOSE_TIME, qualiCanImprove } from "./strategy";
+import { Plan, type Stint, planStrategy, planWithStops, stintProfile, aiDecide, aiModes, aiErs, TeamKnowledge, practiceProgram, qualiTick, pickSet, learnFromRun, aiRedFlagTyres, practiceWeather, wrongTyresForWater, teamForecast, ruleSatisfied, NOSE_TIME, qualiCanImprove } from "./strategy";
 
 export const PUSH_NAMES = ["Conservar", "Gestionar", "Normal", "Atacar", "Al límite"];
 export const ENGINE_NAMES = ["Ahorro", "Normal", "Potencia"];
@@ -680,6 +680,10 @@ export interface Car {
   moral?: number;
   /** Ya se ha negado una vez a parar con la parada que tiene pedida: a la siguiente entra. */
   pitHold?: boolean;
+  /** Compromiso con el plan de la reunión de estrategia (−1 a 1): con poco, obedece peor al muro. Sin reunión, nada. */
+  compromiso?: number;
+  /** Plan B de la reunión de estrategia y en qué punto está (ver `planBCheck`). */
+  planB?: PlanBCoche;
   /** Banderas azules: el coche que le está doblando ahora y hasta cuándo no se aparta (si las ignora). */
   blueFor?: number;
   blueHold?: number;
@@ -732,7 +736,9 @@ export type EventCode = "fondo" | "limites" | "abandono" | "pinchazo" | "tarde" 
   // se mueve otra vez en la frenada (carId el que defiende, other el que ataca)
   | "frenada"
   // tu piloto no llega a la bandera con la gasolina que le queda
-  | "gasolina";
+  | "gasolina"
+  // el estratega propone (o hace) pasar al plan B de la reunión de estrategia
+  | "planB";
 
 export interface SessionOptions {
   kind: SessionKind;
@@ -758,7 +764,23 @@ export interface SessionOptions {
   rivals?: [number, number, number][];
   /** Libres con un paquete aerodinámico nuevo en tu coche: el programa del equipo para probarlo (ver development.ts). */
   pkgTest?: TestProgram;
+  /** Carrera con reunión de estrategia antes (PLAN-PADDOCK-GP.md, fase 1): compromiso, plan B y regla de equipo. */
+  reunion?: ReunionSesion;
 }
+
+/** Qué hace saltar el plan B de la reunión de estrategia. */
+export type DisparadorPlanB = "desgaste" | "coche_seguridad" | "posiciones";
+/** Reglas entre tus pilotos que se fijan en la reunión: libres, sin riesgos entre ellos o posiciones congeladas. */
+export type ReglaEquipo = "libres" | "sin_riesgo" | "congeladas";
+export interface PlanBCoche { stints: Stint[]; stops: number; disparador: DisparadorPlanB; estado: "armado" | "ofrecido" | "activo" | "descartado"; motivo?: string }
+export interface ReunionSesion {
+  cars: Record<number, { compromiso: number; planB?: { stints: Stint[]; stops: number; disparador: DisparadorPlanB } }>;
+  regla?: ReglaEquipo;
+}
+/** Puntos de moral que vale el compromiso entero con el plan a la hora de obedecer (ver `disobeys`). */
+const COMPROMISO_MORAL = 20;
+/** Con las posiciones congeladas, desde cuántas vueltas al final se puede volver a pelear con el compañero. */
+const CONGELADAS_FIN = 10;
 
 /** Una tanda larga de libres, resumida: ritmo medio sin combustible y caída por vuelta. */
 export interface LongRun { id: number; c: Compound; n: number; avg: number; deg: number; wet: boolean }
@@ -1079,6 +1101,11 @@ export class Session {
       if (su) car.setup = { a: su.a, r: su.r };
       const mo = opt.moral?.[e.id];
       if (mo !== undefined) car.moral = clamp(mo, 0, 100);
+      const ru = e.player ? opt.reunion?.cars[e.id] : undefined;
+      if (ru) {
+        car.compromiso = clamp(ru.compromiso, -1, 1);
+        if (ru.planB) car.planB = { stints: ru.planB.stints.map((x) => ({ ...x })), stops: ru.planB.stops, disparador: ru.planB.disparador, estado: "armado" };
+      }
       this.cars.push(car);
     }
     if (opt.restore) { /* el estado llega de una instantánea */ }
@@ -1518,6 +1545,7 @@ export class Session {
       this.scLapsLeft = scLaps();
       this.log({ kind: "control", text: `🟨 COCHE DE SEGURIDAD — ${why}`, pause: true, important: true, code: "sc" });
     }
+    this.planBFlag(kind);
   }
 
   /** Lo nuevo que es en la F1: 1 novato, 0,5 en su segundo año, 0 a partir del tercero. */
@@ -1554,6 +1582,8 @@ export class Session {
    * rivales directos o relanzadas tras SC/roja (salvo pista muy mojada, daños o compañero fuera de podio final).
    */
   hard(c: Car, other?: Car): boolean {
+    // regla de la reunión: entre tus pilotos, sin riesgos (o sin pelear, con las posiciones congeladas)
+    if (other && c.team === other.team && c.player && this.opt.reunion?.regla && this.opt.reunion.regla !== "libres") return false;
     if (c.player && !this.autoPlayers) return c.risk === "duro";
     if (!isRaceKind(this.kind) || this.flag !== "green") return false;
     if (c.d.agresividad < 65) return false;
@@ -2649,6 +2679,77 @@ export class Session {
       return;
     }
     this.lapChecks(c, lap);
+    this.planBCheck(c, lap);
+  }
+
+  // ------------------------------------------------------------- reunión de estrategia (PLAN-PADDOCK-GP.md, fase 1)
+  /** Con las posiciones congeladas en la reunión, ¿sigue sin poder atacar a su compañero? */
+  private frozenMates(c: Car): boolean {
+    return this.kind === "RACE" && this.opt.reunion?.regla === "congeladas" && this.laps - this.lapsDone(c) > CONGELADAS_FIN;
+  }
+
+  /** Al cerrar cada vuelta: ¿salta el plan B por desgaste o por las posiciones perdidas en la salida? */
+  private planBCheck(c: Car, lap: number) {
+    const b = c.planB;
+    if (!b || b.estado !== "armado" || this.kind !== "RACE" || !c.player || !c.tyres || c.loc !== "track") return;
+    if (this.laps - lap < 6) return;
+    if (b.disparador === "desgaste") {
+      const t = c.tyres;
+      if (!DRY.includes(t.c) || t.laps < 5) return;
+      const p = stintProfile(this, c, c.e.knowledge, t.c);
+      const exp = p.wear[Math.min(p.wear.length - 1, t.laps)];
+      const real = setWear(t);
+      if (exp > 0 && real > exp * 1.15 + 0.02)
+        this.offerPlanB(c, `los ${COMPOUNDS[t.c].name.toLowerCase()}s se gastan un ${Math.round((real / exp - 1) * 100)} % más de lo previsto`);
+    } else if (b.disparador === "posiciones" && lap === 3) {
+      const g = this.lapOrder[0]?.indexOf(c.id) ?? -1, now = this.lapOrder[lap]?.indexOf(c.id) ?? -1;
+      if (g >= 0 && now >= 0 && now - g >= 3) this.offerPlanB(c, `ha perdido ${now - g} puestos desde la salida (P${g + 1} a P${now + 1})`);
+    }
+  }
+
+  /** Al salir el coche de seguridad (o el virtual): el plan B de los que lo tenían para eso. */
+  private planBFlag(kind: "vsc" | "sc") {
+    if (this.kind !== "RACE") return;
+    for (const c of this.cars) {
+      const b = c.planB;
+      if (!b || b.estado !== "armado" || b.disparador !== "coche_seguridad" || !c.player || c.loc !== "track") continue;
+      const lap = this.lapsDone(c);
+      if (lap < 2 || this.laps - lap < 8) continue;
+      this.offerPlanB(c, kind === "sc" ? "ha salido el coche de seguridad" : "ha salido el coche de seguridad virtual");
+    }
+  }
+
+  /** Salta el plan B: con el equipo al mando se cambia solo; si llevas tú al piloto, el estratega lo propone. */
+  private offerPlanB(c: Car, why: string) {
+    const b = c.planB!;
+    b.motivo = why;
+    if (this.autoPlayers) { this.activatePlanB(c); return; }
+    b.estado = "ofrecido";
+    this.log({ kind: "radio", carId: c.id, text: `🧠 Estratega: ${c.d.abrev}, ${why}. Es lo que hablamos en la reunión: ¿pasamos al plan B (${b.stops} ${b.stops === 1 ? "parada" : "paradas"})?`, pause: true, important: true, code: "planB" });
+  }
+
+  /** Pasa al plan B: rehace el plan desde ahora con las paradas que le faltan al plan B. Devuelve si se pudo. */
+  activatePlanB(c: Car): boolean {
+    const b = c.planB;
+    if (!b || b.estado === "activo" || b.estado === "descartado" || !c.tyres) return false;
+    const left = b.stops - c.stops;
+    const want = left > 0 ? b.stints.slice(b.stints.length - left).map((x) => x.c) : [];
+    const np = left >= 0 && left <= 2 ? planWithStops(this, c, c.e.knowledge, this.lapsDone(c), c.tyres.c, c.tyres.laps, left, want) : null;
+    if (!np) {
+      b.estado = "descartado";
+      this.log({ kind: "radio", carId: c.id, text: `🧠 Estratega: ${c.d.abrev}, el plan B ya no se puede hacer (${c.stops} ${c.stops === 1 ? "parada hecha" : "paradas hechas"}). Seguimos con lo que hay.`, important: true, code: "planB" });
+      return false;
+    }
+    c.plan = { stints: [...c.plan.stints.slice(0, c.stops), ...np.stints] };
+    b.estado = "activo";
+    const next = np.stints[0];
+    this.log({ kind: "radio", carId: c.id, text: `🧠 Estratega: ${c.d.abrev}, pasamos al plan B${b.motivo ? ` (${b.motivo})` : ""}. ${np.stints.length > 1 ? `Parada hacia la vuelta ${next.endLap} para montar ${COMPOUNDS[np.stints[1].c].name.toLowerCase()}s.` : "Sin más paradas hasta la meta."}`, important: true, code: "planB" });
+    return true;
+  }
+
+  /** Te quedas con el plan A: el plan B no vuelve a saltar. */
+  dismissPlanB(c: Car) {
+    if (c.planB && c.planB.estado === "ofrecido") c.planB.estado = "descartado";
   }
 
   private onLeaderLap(lap: number) {
@@ -3190,6 +3291,8 @@ export class Session {
       if (this.rng.chance(0.55)) { this.grantPass(c, a, this.rng.range(0.2, 0.6)); c.delay += this.rng.range(0.05, 0.25); this.startBlue(c, a); }
       return;
     }
+    // regla de la reunión: con las posiciones congeladas, no se ataca al compañero hasta el final
+    if (a.team === c.team && c.player && this.frozenMates(c)) return;
     if (a.team === c.team && a.letPass === c.id) {
       this.grantPass(c, a, 0.4);
       a.letPass = undefined;
@@ -4246,8 +4349,12 @@ export class Session {
    * volcánicos mucho más que los tranquilos. Con su propio azar, para no mover el de la sesión.
    */
   private disobeys(c: Car, k = 1): boolean {
-    if (c.moral === undefined || c.moral >= 45) return false;
-    const p = 0.6 * k * clamp((45 - c.moral) / 35, 0, 1) * DISOBEY_K[caracterOf(c.d.nombre)];
+    // con reunión de estrategia, el compromiso con el plan suma o resta (sin moral de temporada, desde la normal)
+    const base = c.moral ?? (c.compromiso !== undefined ? 60 : undefined);
+    if (base === undefined) return false;
+    const m = base + COMPROMISO_MORAL * (c.compromiso ?? 0);
+    if (m >= 45) return false;
+    const p = 0.6 * k * clamp((45 - m) / 35, 0, 1) * DISOBEY_K[caracterOf(c.d.nombre)];
     const u = new Rng(this.moodS).next();
     this.moodS = ((this.moodS >>> 0 || 1) + 0x6d2b79f5) >>> 0;
     return u < p;

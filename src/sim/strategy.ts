@@ -282,6 +282,22 @@ export function planStrategy(sess: Session, car: Car, k: TeamKnowledge, fromLap 
 }
 
 /**
+ * Plan B de la reunión de estrategia (PLAN-PADDOCK-GP.md, fase 1): la mejor estrategia desde fromLap con el neumático
+ * actual y exactamente `stops` paradas más; si se puede, con los compuestos que pedía el plan B (`want`, en cualquier
+ * orden). null si no hay ninguna (sin juegos o sin vueltas para tantas paradas). Sin azar.
+ */
+export function planWithStops(sess: Session, car: Car, k: TeamKnowledge, fromLap: number, curC: Compound, curAge: number, stops: number, want: Compound[] = []): Plan | null {
+  const ok = enumeratePlans(sess, car, k, fromLap, curC, curAge, Infinity, true).filter((o) => o.stints.length - 1 === stops);
+  if (!ok.length) return null;
+  const sig = (cs: Compound[]) => [...cs].sort().join("");
+  if (want.length === stops) {
+    const same = ok.find((o) => sig(o.stints.slice(1).map((x) => x.c)) === sig(want));
+    if (same) return same;
+  }
+  return ok[0];
+}
+
+/**
  * Lo que cuesta en la salida y la primera vuelta cada compuesto (s equivalentes), en carrera y en la sprint: el duro
  * tracciona peor y tarda en calentar, y los puestos perdidos cuestan luego. Sin esto, salir con duro o con medio daba
  * igual y la mitad de la parrilla salía con duro.

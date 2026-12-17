@@ -3,10 +3,11 @@
 // clasificación hereda el agua y las nubes de la mañana).
 import { Rng, clamp } from "./rng";
 import { Track } from "./track";
-import { Compound, HiddenTyre, TyreSet, allocation, testAllocation, setWear, DRY, applyNomination } from "./tyres";
+import { Compound, HiddenTyre, TyreSet, allocation, testAllocation, setWear, DRY, WET, applyNomination } from "./tyres";
 import { Climate, Scenario, WeatherState, createDayWeather, stepWeather, rainAt, pickScenario, evaporation, waterStep } from "./weather";
-import { Session, SessionKind, Entrant, TeamDef, ResultRow, isRaceKind, isPracticeKind, LongRun } from "./session";
-import { TeamKnowledge, buildKnowledge } from "./strategy";
+import { Session, SessionKind, Entrant, TeamDef, ResultRow, isRaceKind, isPracticeKind, LongRun, type ReunionSesion } from "./session";
+import type { ReunionState } from "./reunion";
+import { TeamKnowledge, buildKnowledge, planOptions } from "./strategy";
 import { SessionSnapshot, snapshotConditions, applySnapshot } from "./snapshot";
 import type { RaceSummary } from "./season";
 import { PuState, autoFit, bestSpare, clonePu, fitUnit, newPu, puPenalty } from "./powerunit";
@@ -53,6 +54,8 @@ export interface WeekendState {
   pkgLaps?: { test: number; other: number };
   /** Test de pretemporada (8 h en Barcelona con el tiempo típico de marzo). */
   preseason?: boolean;
+  /** Reunión de estrategia antes de la carrera (PLAN-PADDOCK-GP.md, fase 1): plan A y B de tus pilotos y regla de equipo. */
+  reunion?: ReunionState;
 }
 
 /**
@@ -307,7 +310,9 @@ export class Weekend {
       moral: this.st.moral,
       rivals: this.st.rivals,
       pkgTest: kind.startsWith("FP") ? this.st.pkgTest : undefined,
+      reunion: this.reunionSesion(kind),
     });
+    if (kind === "RACE") this.applyReunion(sess);
     if (kind === "RACE") {
       for (const [id, p] of Object.entries(this.st.pu ?? {})) {
         const n = puPenalty(p);
@@ -321,6 +326,35 @@ export class Weekend {
       }
     }
     return sess;
+  }
+
+  /** Lo que la carrera necesita saber de la reunión de estrategia (compromiso, plan B y regla de equipo). */
+  private reunionSesion(kind: SessionKind): ReunionSesion | undefined {
+    const ru = kind === "RACE" ? this.st.reunion : undefined;
+    if (!ru || ru.auto || !ru.pilotos.length) return undefined;
+    return {
+      cars: Object.fromEntries(ru.pilotos.map((p) => [p.carId, { compromiso: p.compromiso, planB: p.planB }])),
+      regla: ru.regla,
+    };
+  }
+
+  /**
+   * El plan A de la reunión: se sale con su neumático (en seco) y con su plan. Va después de construir la sesión, como
+   * cuando se elige en la parrilla, para no tocar el azar de la carrera.
+   */
+  private applyReunion(sess: Session) {
+    const ru = this.st.reunion;
+    if (!ru || ru.auto) return;
+    for (const p of ru.pilotos) {
+      const c = sess.cars.find((x) => x.id === p.carId);
+      if (!c || !c.player || !p.planA.length) continue;
+      const first = p.planA[0];
+      if (sess.startWater(c) <= WET.si && first.setId && c.tyres?.c !== first.c && c.e.sets.some((x) => x.id === first.setId && !x.returned)) sess.setStartTyre(c, first.setId);
+      // con el neumático ya montado, la misma estrategia (mismos compuestos) que da la parrilla: así la reconoce
+      const seq = (s: { c: string }[]) => s.map((x) => x.c).join("");
+      const same = planOptions(sess, c, c.e.knowledge, 3).find((o) => seq(o.plan.stints) === seq(p.planA));
+      c.plan = { stints: (same?.plan.stints ?? p.planA).map((x) => ({ ...x })), total: same?.plan.total };
+    }
   }
 
   /** Retoma una sesión a medias desde su instantánea (el estado del fin de semana ya es el suyo). */
@@ -346,6 +380,7 @@ export class Weekend {
       moral: this.st.moral,
       rivals: this.st.rivals,
       pkgTest: kind.startsWith("FP") ? this.st.pkgTest : undefined,
+      reunion: this.reunionSesion(kind),
     });
     applySnapshot(sess, snap);
     return sess;

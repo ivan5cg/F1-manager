@@ -974,3 +974,83 @@
 .pdk-bocadillo[hidden] {
   display: none;
 }
+
+/* ===================================================================================
+   PLAN-PADDOCK-GP · Fase 1 · Reunión de estrategia en el hospitality (3D o fichas en 2D)
+   =================================================================================== */
+
+.reu-stage.reu-2d {
+  background:
+    radial-gradient(ellipse at 50% 30%, rgba(255, 255, 255, .07), transparent 60%),
+    linear-gradient(180deg, #1a2130 0%, #0d1018 100%);
+}
+.reu-cast {
+  position: absolute;
+  top: calc(64px + env(safe-area-inset-top, 0px));
+  left: 0;
+  right: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 10px;
+  pointer-events: none;
+}
+.reu-cast[hidden] {
+  display: none;
+}
+.reu-ficha {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 66px;
+  padding: 8px 6px;
+  border-radius: 12px;
+  background: rgba(14, 18, 28, .7);
+  border: 1px solid rgba(255, 255, 255, .12);
+  font-size: 11px;
+  color: #c9d1dd;
+  transition: transform .18s ease, border-color .18s ease, background .18s ease;
+}
+.reu-ficha .ico {
+  font-size: 22px;
+}
+.reu-ficha.on {
+  transform: translateY(-3px) scale(1.06);
+  border-color: rgba(255, 216, 74, .75);
+  background: rgba(40, 34, 12, .82);
+  color: #fff;
+}
+.reu-dlg .pr-bar {
+  margin-top: 2px;
+}
+.reu-dlg .pr-ax {
+  position: relative;
+  height: 12px;
+  font-size: 9.5px;
+  color: var(--dim);
+}
+.reu-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.reu-seguir {
+  align-self: flex-end;
+  padding: 8px 16px;
+  border-radius: 10px;
+  font-weight: 800;
+}
+.reu-res {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, .06);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.reu-res .pdk-pill {
+  display: inline-block;
+}
