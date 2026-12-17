@@ -54,7 +54,7 @@ export interface Hecho {
 
 export type TipoHilo =
   | "pique_companeros" | "pique_rival" | "contrato" | "promesa" | "pieza_en_camino" | "pieza_no_rinde"
-  | "racha_buena" | "racha_mala" | "gp_casa" | "primera_victoria";
+  | "racha_buena" | "racha_mala" | "gp_casa" | "primera_victoria" | "pique_jefe";
 
 export interface Hilo {
   id: string;
@@ -314,9 +314,13 @@ function cierreDe(h: Hilo): string {
     case "racha_mala": return `Se acabó la mala racha.`;
     case "pieza_en_camino": return `La pieza ya está en el coche.`;
     case "gp_casa": return `Pasó el gran premio de casa de ${a}.`;
+    case "pique_jefe": return "Los jefes han hecho las paces.";
     default: return h.ultimo;
   }
 }
+
+/** Fase 4: por debajo de esta relación (0-100) con un jefe rival hay pique entre jefes. */
+export const PIQUE_JEFE = 40;
 
 /** Lo que está vivo ahora, calculado de la temporada (sin estado propio salvo lo que conserva `actualizarCronica`). */
 export function hilosAhora(s: SeasonState, ctx: ContextoCronica): Hilo[] {
@@ -350,6 +354,12 @@ export function hilosAhora(s: SeasonState, ctx: ContextoCronica): Hilo[] {
       if (s.contracts[n] !== year) continue;
       out.push(nuevo({ id: `contrato:${n}:${year}`, tipo: "contrato", pilotos: [n], intensidad: Math.min(1, 0.3 + rows.length * 0.05), datos: { hasta: year }, ultimo: `El contrato de ${apellido(n)} acaba en ${year} y nadie ha dicho nada de renovar.` }));
     }
+  }
+  // fase 4: la relación con un jefe rival rota (por la rueda de prensa, una denuncia o un tanteo): pique entre jefes
+  for (const [id, rep] of Object.entries(s.paddock?.repRivales ?? {})) {
+    if (rep >= PIQUE_JEFE || id === s.playerTeam) continue;
+    const nombre = s.grid?.find((t) => t.id === id)?.nombre ?? id;
+    out.push(nuevo({ id: `pique_jefe:${id}`, tipo: "pique_jefe", pilotos: [], intensidad: Math.min(1, (PIQUE_JEFE - rep) / 30 + 0.3), datos: { equipo: id, rep: Math.round(rep) }, ultimo: `La relación con ${nombre} está rota: los jefes se lanzan dardos.` }));
   }
   // promesas pendientes del paddock
   for (const p of s.paddock?.promesas ?? []) {

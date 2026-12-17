@@ -55,7 +55,8 @@ Fase 1 hecha el 17-12-2026 (reunión de estrategia en el hospitality; ver el pla
 Fase 2 hecha el 17-12-2026 (crónica: hechos de sesión, hilos de temporada, circuito y mundo de fuera; ver el plan).
 Fase 3 hecha el 17-12-2026 (encuentros con contexto: cada charla anclada a un hecho o a un hilo; ver el plan).
 - [ ] **Fase 3 · Probar en una temporada de verdad** cuántas charlas salen por momento y si el periodista repite preguntas en hilos largos (`npx tsx scripts/encuentros.ts`).
-- [ ] **Fase 4 · Rueda de prensa del jueves** en panel: tú y 2 jefes rivales.
+Fase 4 hecha el 17-12-2026 (rueda de prensa del jueves en panel con 2 jefes rivales; ver el plan).
+- [ ] **Fase 4 · Fluidez en el móvil** de la rueda de prensa en 3D (`?rueda=prueba`).
 - [ ] **Fase 5 · Zona mixta y debrief** después de la carrera (la prensa 2D de antes de la carrera pasa a la zona mixta; sin debrief si se simula).
 - [ ] **Fase 6 · La fábrica** entre carreras, con vistas fijas por zona.
 

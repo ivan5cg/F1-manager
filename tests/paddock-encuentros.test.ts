@@ -160,7 +160,7 @@ describe("Bloque 5 · Encuentros del paddock (reglas puras, límites y diálogos
   it("rueda de prensa del jueves: obligatoria (2-3 preguntas) y penaliza si llega el viernes sin ir", () => {
     const s = temporadaBase();
     const jueves = encuentrosDe(s, "jueves", 42, EQUIPOS).filter((e) => e.tipo === "prensa_jueves");
-    assert.ok(jueves.length >= 2 && jueves.length <= 3, `Se esperaban 2 o 3 preguntas, salieron ${jueves.length}`);
+    assert.ok(jueves.length >= 3 && jueves.length <= 4, `Se esperaban 3 o 4 preguntas (fase 4: panel con cruzada), salieron ${jueves.length}`);
     assert.ok(jueves.every((e) => e.obligatorio));
 
     // Si llega el viernes sin responder, aplica penalización una sola vez

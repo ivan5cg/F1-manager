@@ -41,6 +41,10 @@ export const ALIAS_REPLICA_PERIODISTA: Record<string, string> = {
   jueves_duelo_igualdad: "per_templado",
   jueves_duelo_pista: "per_templado",
   jueves_exp_esquivo: "per_sin_comentarios",
+  // fase 4: la pregunta cruzada de la rueda en panel
+  cruz_replicar: "per_titular",
+  cruz_matizar: "per_templado",
+  cruz_no_entrar: "per_sin_comentarios",
 };
 
 export const VOCES_PERIODISTAS: Record<string, VozPeriodista> = {

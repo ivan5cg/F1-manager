@@ -47,7 +47,7 @@ export interface Ancla {
 export const MARCADORES_ANCLA = [
   "cuando", "Cuando", "sesion", "parte", "puesto", "parrilla", "puestos", "vuelta", "segundos", "causa", "otro",
   "compuesto", "deg", "media", "dif", "vueltas", "distancia", "area", "rinde", "carreras", "gp", "podios", "n",
-  "rasgo", "mia", "prometido", "anio", "hasta", "donde", "puntos", "lado",
+  "rasgo", "mia", "prometido", "anio", "hasta", "donde", "puntos", "lado", "contra", "jefe", "mio",
 ] as const;
 
 export interface EntornoAnclas {
@@ -196,7 +196,7 @@ function anclaDeHechoRival(h: Hecho, fuente: "hecho" | "pasado", base: { cuando?
 }
 
 // ------------------------------------------------------------------------------------------------ hilos → anclas
-function anclasDeHilo(h: Hilo, mios: string[], equipoDe: (n: string) => TeamDef | undefined, ronda: number, rng: Rng): Ancla[] {
+function anclasDeHilo(h: Hilo, mios: string[], equipoDe: (n: string) => TeamDef | undefined, ronda: number, rng: Rng, teamsDe: (id: string) => string | undefined = () => undefined): Ancla[] {
   // (si ya te sacaron el tema en el gran premio anterior, pesa menos)
   const hace = h.respuestas?.length ? ronda - h.respuestas[h.respuestas.length - 1].ronda : 99;
   const peso = Math.max(0.2, h.intensidad) * (hace <= 1 ? 0.6 : 1);
@@ -245,6 +245,15 @@ function anclasDeHilo(h: Hilo, mios: string[], equipoDe: (n: string) => TeamDef 
     }
     case "gp_casa":
       return [base("mi_piloto", "ctx_gp_casa", "neutro", { gp: String(h.datos.gp ?? "gran premio") }, a), base("periodista", "ctx_per_gp_casa", "neutro", { gp: String(h.datos.gp ?? "gran premio") }, a, undefined, ":per")];
+    case "pique_jefe": {
+      // (fase 4) el jefe con el que estás a malas viene a por ti; la prensa pregunta por la guerra de despachos
+      const eq = String(h.datos.equipo);
+      const contra = teamsDe(eq) ?? eq;
+      return [
+        { ...base("jefe_rival", "ctx_jefe_guerra", "malo", { contra }), equipoId: eq },
+        base("periodista", "ctx_per_pique_jefe", "malo", { contra }, undefined, undefined, ":per"),
+      ];
+    }
     case "primera_victoria":
       return [base("mi_piloto", "ctx_primera_victoria", "bueno", { podios: Number(h.datos.podios) || 2 }, a), base("periodista", "ctx_per_primera_victoria", "bueno", { podios: Number(h.datos.podios) || 2 }, a, undefined, ":per")];
     default:
@@ -292,7 +301,8 @@ export function anclasDelMomento(env: EntornoAnclas, rng: Rng): Ancla[] {
   }
 
   // hilos de la temporada
-  if (!s.gp) for (const h of hilosAbiertos(s)) out.push(...anclasDeHilo(h, mios, equipoDe, ronda, rng));
+  const nombreEquipo = (id: string) => teams.find((t) => t.id === id)?.nombre;
+  if (!s.gp) for (const h of hilosAbiertos(s)) out.push(...anclasDeHilo(h, mios, equipoDe, ronda, rng, nombreEquipo));
 
   // piques con pilotos rivales que aún no son hilo (la rivalidad es de esta misma carrera)
   for (const rv of s.rivals ?? []) {

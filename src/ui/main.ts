@@ -3,6 +3,8 @@ import "./salas/salas.css";
 import "../paddock/paddock.css";
 import { actualizarCronica, hechosDelFinde } from "../sim/cronica";
 import { contextoCronica } from "./cronica";
+import { abrirRuedaPrensa } from "./ruedaPrensa";
+import { cronicaDePrueba } from "../sim/anclas";
 import { abrirReunion, necesitaReunion } from "./reunion";
 import "./tema-limpio.css";
 
@@ -346,6 +348,23 @@ void claimTab().then(initStore).then(() => {
     sp.weekend.next = new Weekend(sp.weekend, getTrack(cid), TEAMS, t.id).sessions().indexOf("RACE");
     const otra = () => location.reload();
     abrirReunion(sp, otra, otra, { prueba: true, modo: params.get("modo") === "2d" ? "2d" : undefined });
+    return;
+  }
+  // Prueba de la rueda de prensa del jueves (PLAN-PADDOCK-GP.md, fase 4): ?rueda=prueba (&equipo=<id>, &circuito=<id>,
+  // &semilla=<n>, &modo=2d). Una temporada de ejemplo en la ronda 3, con crónica; no se guarda nada.
+  if (params.get("rueda") === "prueba") {
+    const t = TEAMS.find((x) => x.id === params.get("equipo")) ?? TEAMS[1];
+    const cid = CIRCUITS[params.get("circuito") ?? ""] ? params.get("circuito")! : "monza";
+    const sp = gpSeason({ team: t.id, circuit: cid, sprint: false, tiempo: "seco" });
+    sp.gp = undefined;
+    sp.round = 2;
+    sp.seed = Number(params.get("semilla") ?? 7);
+    sp.weekend = gpWeekend(sp, CIRCUITS[cid], TEAMS);
+    sp.weekend.next = 0;
+    sp.weekend.preseason = false;
+    sp.cronica = cronicaDePrueba(t, TEAMS);
+    const otra = () => location.reload();
+    abrirRuedaPrensa(sp, otra, { prueba: true, modo: params.get("modo") === "2d" ? "2d" : undefined });
     return;
   }
   // Prueba del mercado de fichajes 3D (bloque 8b): ?mercado=prueba (&q=0|1|2, &equipo=<id>)

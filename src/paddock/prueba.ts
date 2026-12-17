@@ -6,7 +6,7 @@ import { loadPrefs } from "../ui/store";
 import type { SalaId } from "../ui/salas/comun";
 import type { Encuentro, ResultadoEncuentro } from "../sim/encuentros";
 import type { WeatherState } from "../sim/weather";
-import { resolverDialogo, textoResultadoDialogo } from "./dialogos";
+import { clasePistaDialogo, resolverDialogo, textoResultadoDialogo } from "./dialogos";
 import type { CalidadPaddock, ControlEscena, EquipoPaddock, MetricasPaddock } from "./escena";
 import type { AnimacionPersonaje } from "./personajes";
 import type { PuertaMundo } from "./mundo";
@@ -111,13 +111,6 @@ function categoriaEncuentro(enc: Encuentro): { texto: string; tono: string } {
   return { texto: "Ingeniería · Encuentro", tono: "tecnico" };
 }
 
-/** Clasifica una pista táctica para darle color de píldora en los botones de respuesta. */
-function clasePistaDialogo(pista: string): string {
-  if (/moral|ánimo|confianza|vestuario/i.test(pista)) return "verde";
-  if (/reglaje|setup|técnic|datos|coche|ritmo/i.test(pista)) return "azul";
-  if (/sanción|riesgo|tensión|enfado|penaliz|denuncia/i.test(pista)) return "rojo";
-  return "ambar";
-}
 
 /** Abre la vista 3D del paddock (carga Three.js bajo demanda) y devuelve una función para cerrarla. */
 const CLAVE_BENCH = "pdk_bench";

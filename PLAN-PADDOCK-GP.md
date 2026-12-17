@@ -105,6 +105,19 @@ Lo previsto:
 
 ## Fase 4 · Rueda de prensa del jueves en panel
 
+**Hecha el 17-12-2026.** Lo que hay:
+- Lógica pura en `src/sim/ruedaPrensa.ts` (`ruedaDePrensa`): los dos jefes rivales los elige la crónica, por este orden: el jefe con el que estás a malas (hilo nuevo `pique_jefe`, con la relación por debajo de 40), el del equipo que denunciaste, el del piloto con el que tu piloto tiene un pique, el líder del mundial, tu rival directo en la tabla (a 30 puntos o menos), el que trae mejoras y, si no, los más cercanos en nivel de coche.
+- Cada jefe contesta según su carácter (afilado, diplomático o esquivo, `caracterJefe`) y vuestra relación: con mala relación o si le denunciaste, provoca; con buena, elogia.
+- El guion, de 5 a 6 preguntas: la moderadora abre; a ti, expectativas; a un rival; a ti, un hilo o lo del GP anterior (los temas de la prensa de la fase 3) o el duelo entre tus pilotos; al otro rival; a ti, la **cruzada** («¿qué le contesta a X?», sobre el que provoca); a veces el duelo; la moderadora cierra.
+- Tus preguntas son encuentros `prensa_jueves` de siempre (`encuentrosDe` las da en el momento «jueves»): efectos, promesas y titulares. En la cruzada, replicar a un dardo baja hasta 12 la relación con ese jefe y puede abrir el pique entre jefes; matizar la sube.
+- El pique entre jefes es un hilo de la crónica: su jefe te busca en el paddock (`ctx_jefe_guerra`), la prensa pregunta por él y vuelve a sentarse contigo el jueves siguiente.
+- Escena: `src/ui/ruedaPrensa.ts` (guion y panel; fichas en 2D) y `src/paddock/ruedaPrensa3d.ts` (sala de prensa de la FIA sin pieza nueva: tú en el centro de la tarima, los rivales a los lados, la moderadora en el atril y los periodistas en sus filas; plano general y uno por quien habla). Textos de rivales, moderadora y cruzada en `src/paddock/dialogosRueda.ts`.
+- Parada obligatoria: se abre sola el jueves al entrar en el fin de semana (`weekendScreen`), también en las salas 2D. «Salir» la deja sin contestar: las preguntas que quedan se pierden con su efecto en la prensa (`cerrarRuedaPrensa`) y no vuelve a abrirse en esa ronda. No hay rueda en el gran premio suelto ni en la pretemporada.
+- Para revisarla sin jugar: `?rueda=prueba` (`&equipo=`, `&circuito=`, `&semilla=`, `&modo=2d`); no guarda nada. Encuadres comprobados en el navegador en vertical (390 × 844) y en horizontal. Tests en `tests/paddock-rueda.test.ts`.
+
+Queda: medir en un móvil de verdad la fluidez de la escena (3 jefes, moderadora y hasta 20 periodistas en q2).
+
+Lo previsto:
 - Sala de prensa (`sala_prensa`): tú y 2 jefes rivales en las tres sillas `SITIO_ponente` de la mesa, el moderador en el atril y los periodistas en sus filas. No hace falta pieza nueva de Blender.
 - Los dos rivales los elige la crónica: el líder, tu rival directo o el del hilo abierto.
 - 4-6 preguntas: unas a ti, otras a ellos (responden con el carácter de su jefe, `dialogosJefes.ts`), y alguna cruzada («¿qué le parece lo que acaba de decir X?»).

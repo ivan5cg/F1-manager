@@ -23,6 +23,7 @@ import {
 import { nombreCircuito, replicaDe, resolverDialogo } from "../src/paddock/dialogos";
 import { APERTURAS, LINEAS_CONTEXTO, RECUERDOS } from "../src/paddock/dialogosContexto";
 import { LINEAS_TEMA } from "../src/paddock/dialogosTextos";
+import { LINEAS_RUEDA } from "../src/paddock/dialogosRueda";
 
 const EQUIPOS = (equiposJson as unknown as { equipos: TeamDef[] }).equipos;
 const SEATS = EQUIPOS.flatMap((t) => t.pilotos.map((p) => ({ t, p })));
@@ -280,7 +281,7 @@ describe("Fase 3 · Encuentros con contexto", () => {
       for (const [tema, b] of Object.entries(APERTURAS)) assert.ok(b._.length >= 2, `${tema}: menos de dos aperturas`);
       for (const [tema, b] of Object.entries(LINEAS_CONTEXTO)) assert.ok(b.length >= 2, `${tema}: menos de dos líneas`);
       for (const [tema, tipo] of temas) {
-        const banco = APERTURAS[tema]?._ ?? LINEAS_CONTEXTO[tema] ?? LINEAS_TEMA[tema];
+        const banco = APERTURAS[tema]?._ ?? LINEAS_CONTEXTO[tema] ?? LINEAS_TEMA[tema] ?? LINEAS_RUEDA[tema];
         assert.ok(banco && banco.length >= 2, `${tema} (${tipo}) sin banco de al menos dos frases`);
       }
       const claves: Record<string, string[]> = { tec: ["tec_arriesgar", "tec_conservador", "tec_validar"], per: ["per_sin_comentarios", "per_templado", "per_titular"] };

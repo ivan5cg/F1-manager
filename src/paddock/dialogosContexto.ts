@@ -356,6 +356,13 @@ export const APERTURAS: Record<string, BancoApertura> = {
       "Mis accionistas miran una sola tabla, la del mundial, y ahí estamos a {puntos} de vosotros.",
     ],
   },
+  ctx_jefe_guerra: {
+    _: [
+      "Ya sé lo que dices de {equipo} por ahí. Yo también tengo boca.",
+      "Desde lo de la rueda de prensa, en {equipo} no se habla bien de vosotros.",
+      "Lo nuestro ya es una guerra, y en {equipo} no perdemos guerras.",
+    ],
+  },
   ctx_jefe_alianza: {
     _: [
       "Nuestro pacto sigue en pie {hasta} carreras más.",
@@ -728,6 +735,20 @@ export const LINEAS_CONTEXTO: Record<string, Linea[]> = {
       "«Hablemos de la carrera cuando se corra.»",
     ),
   ],
+  ctx_per_pique_jefe: [
+    per(
+      "Tu relación con el jefe de {contra} está por los suelos. ¿Se puede reconducir?",
+      "«No la he roto yo. Si quieren hablar, que vengan con algo más que titulares.»",
+      "«Con calma todo se arregla. Somos profesionales.»",
+      "«Eso es entre él y yo.»",
+    ),
+    per(
+      "Entre vosotros y {contra} ya no se disimula. ¿Os vais a hacer daño en la comisión?",
+      "«Si nos buscan, nos encuentran. En la comisión y en pista.»",
+      "«La comisión no es sitio para guerras personales.»",
+      "«No voy a hablar de la comisión.»",
+    ),
+  ],
   ctx_per_primera_victoria: [
     per(
       "{podios} podios para {piloto} y la victoria se resiste. ¿Le falta algo?",
@@ -771,4 +792,8 @@ export const RECUERDOS: Record<string, string[]> = {
   tec_arriesgar: ["En {donde} me pediste arriesgar.", "En {donde} quisiste ir al límite."],
   tec_validar: ["En {donde} preferiste validar antes de tocar nada.", "En {donde} me pediste datos antes de decidir."],
   tec_conservador: ["En {donde} elegiste ir sobre seguro.", "En {donde} preferiste no arriesgar."],
+  // fase 4: la pregunta cruzada de la rueda de prensa del jueves
+  cruz_replicar: ["En {donde} contestaste a otro jefe delante de todos.", "En {donde} entraste al trapo en la rueda de prensa."],
+  cruz_matizar: ["En {donde} pusiste paz en la rueda de prensa.", "En {donde} fuiste muy diplomático con los otros jefes."],
+  cruz_no_entrar: ["En {donde} no quisiste entrar en polémicas.", "En {donde} esquivaste la pregunta cruzada."],
 };
