@@ -3,16 +3,13 @@ import { esc, flagHtml } from "../common";
 import type { SeasonState } from "../../sim/season";
 import { Weekend } from "../../sim/weekend";
 import { newsPanel, swapsPanel, yearOf } from "../nextSeason";
-import { saveSeason } from "../store";
 import { headlines, portadaHtml } from "../prensa";
-import { prensaHtml, wirePrensa } from "../vestuario";
 import { previaHtml } from "../ritual";
 import { Nav, SalaHandle, SalaOpciones, abrirSalaHoja } from "./comun";
 
 // ------------------------------------------------------------ sala: sala de prensa (FIA)
 export function abrir(_nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaHandle {
   const st = s.weekend && !s.weekend.preseason ? s.weekend : null;
-  const pending = opts.pending ?? null;
 
   const render = () => {
     let atrilHtml = "";
@@ -20,13 +17,12 @@ export function abrir(_nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaH
       const track = getTrack(st.circuitId);
       const team = TEAMS.find((t) => t.id === s.playerTeam)!;
       const wk = new Weekend(st, track, TEAMS, s.playerTeam);
-      const next = wk.nextKind();
       const raceRain = wk.outlook(team.meteo).find((o) => o.kind === "RACE")?.rain;
-      const press = next === "RACE" && !pending && !s.gp ? prensaHtml(s, st) : "";
       const prev = previaHtml(s, st, raceRain);
-      atrilHtml = `${press}${prev}${!press && !s.gp ? `<div class="panel"><div class="hd"><span class="t">🎙️ Rueda de prensa</span></div><div class="bd small dim">${pending ? "Termina la sesión a medias para atender a la prensa." : "La rueda de prensa del equipo se abre antes de la carrera."}</div></div>` : ""}`;
+      // (la prensa de antes de la carrera pasó a la zona mixta, después de la carrera: PLAN-PADDOCK-GP.md, fase 5)
+      atrilHtml = `${prev}${!s.gp ? `<div class="panel"><div class="hd"><span class="t">🎙️ Prensa</span></div><div class="bd small dim">La rueda de prensa del jueves se hace al llegar al circuito; después de la carrera, la zona mixta.</div></div>` : ""}`;
     } else if (!s.gp) {
-      atrilHtml = `<div class="panel"><div class="hd"><span class="t">🎙️ Rueda de prensa</span></div><div class="bd small dim">Al llegar al circuito podrás ver la previa del gran premio y responder a los periodistas antes de la carrera.</div></div>`;
+      atrilHtml = `<div class="panel"><div class="hd"><span class="t">🎙️ Rueda de prensa</span></div><div class="bd small dim">Al llegar al circuito podrás ver la previa del gran premio; el jueves, la rueda de prensa, y después de la carrera, la zona mixta.</div></div>`;
     }
 
     // Portadas de las carreras ya disputadas (de la más reciente a la primera)
@@ -59,9 +55,7 @@ export function abrir(_nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaH
       </div>`;
   };
 
-  const wire = (_root: HTMLElement, redraw: () => void) => {
-    if (st && !s.gp) wirePrensa(s, st, () => { saveSeason(s); redraw(); });
-  };
+  const wire = (_root: HTMLElement, _redraw: () => void) => {};
 
   return abrirSalaHoja("Sala de prensa (FIA)", "🎙️", render, wire, {
     seccion: opts.seccion,

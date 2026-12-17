@@ -130,6 +130,8 @@ const TITULO_TIPO: Record<Encuentro["tipo"], string> = {
   jefe_rival: "Jefe de equipo rival",
   periodista: "Prensa del paddock",
   invitado_vip: "Invitado de tu patrocinador",
+  zona_mixta: "Zona mixta",
+  debrief: "Debrief",
 };
 
 function pistaEfecto(op: OpcionEncuentro): string {
@@ -353,7 +355,7 @@ export function resolverDialogo(enc: Encuentro, usados?: Set<string>): DialogoRe
   });
 
   const textoIgnorar =
-    enc.tipo === "prensa_jueves"
+    enc.tipo === "prensa_jueves" || enc.tipo === "zona_mixta"
       ? "Salir sin contestar (baja la reputación con la prensa)"
       : enc.tipo === "mi_piloto"
         ? "«Ahora no puedo, hablamos luego» (baja un poco su moral)"

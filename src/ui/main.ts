@@ -4,6 +4,8 @@ import "../paddock/paddock.css";
 import { actualizarCronica, hechosDelFinde } from "../sim/cronica";
 import { contextoCronica } from "./cronica";
 import { abrirRuedaPrensa } from "./ruedaPrensa";
+import { abrirTrasCarrera } from "./despuesCarrera";
+import { prepararTrasCarrera, tocaTrasCarrera, trasCarreraDePrueba } from "../sim/despuesCarrera";
 import { cronicaDePrueba } from "../sim/anclas";
 import { abrirReunion, necesitaReunion } from "./reunion";
 import "./tema-limpio.css";
@@ -61,7 +63,7 @@ function pendingSnap(): SessionSnapshot | null {
 }
 
 /** Cierra una sesión terminada (jugada o simulada): guarda resultados y enseña la pantalla de resultados. */
-function finishSession(wk: Weekend, kind: SessionKind, sess: Session) {
+function finishSession(wk: Weekend, kind: SessionKind, sess: Session, simulada = false) {
   const s = season!;
   const st = wk.st;
   clearSession();
@@ -95,6 +97,8 @@ function finishSession(wk: Weekend, kind: SessionKind, sess: Session) {
   } else if (kind === "RACE") {
     if (st.pu) s.pu = st.pu;
     s.rounds.push({ round: st.round, circuitId: st.circuitId, q: st.results.Q, sprint: st.results.SPRINT, race: st.results.RACE, raceTable: st.scoring?.RACE, sprintTable: st.scoring?.SPRINT, summary: st.summaries?.RACE, sprintSummary: st.summaries?.SPRINT });
+    // lo que hace falta para la zona mixta y el debrief, que vienen tras los resultados (PLAN-PADDOCK-GP.md, fase 5)
+    s.trasCarrera = prepararTrasCarrera(sess, st, s.round, simulada);
     s.round++;
     s.weekend = null;
     // cambios de piloto para la próxima carrera: lesiones tras un accidente y destituciones
@@ -255,6 +259,8 @@ const nav: Nav = {
       nav.weekend();
       return;
     }
+    // después de la carrera: la zona mixta y, si se corrió, el debrief (PLAN-PADDOCK-GP.md, fase 5)
+    if (s && tocaTrasCarrera(s)) { abrirTrasCarrera(s, () => nav.season()); return; }
     if (s) seasonScreen(nav, s); else nav.home();
     window.scrollTo(0, 0);
   },
@@ -304,7 +310,7 @@ const nav: Nav = {
       const a = ov.querySelector<HTMLElement>("#simp"), b = ov.querySelector<HTMLElement>("#simb");
       if (a) a.textContent = `${pct} %`;
       if (b) b.style.width = `${pct}%`;
-    }, () => { ov.remove(); finishSession(wk, kind, sess); });
+    }, () => { ov.remove(); finishSession(wk, kind, sess, true); });
   },
 };
 
@@ -365,6 +371,21 @@ void claimTab().then(initStore).then(() => {
     sp.cronica = cronicaDePrueba(t, TEAMS);
     const otra = () => location.reload();
     abrirRuedaPrensa(sp, otra, { prueba: true, modo: params.get("modo") === "2d" ? "2d" : undefined });
+    return;
+  }
+  // Prueba de después de la carrera (PLAN-PADDOCK-GP.md, fase 5): ?trascarrera=prueba (&equipo=<id>, &circuito=<id>,
+  // &modo=2d, &simulada=1 para ver solo la zona mixta). Una carrera de ejemplo; no se guarda nada.
+  if (params.get("trascarrera") === "prueba") {
+    const t = TEAMS.find((x) => x.id === params.get("equipo")) ?? TEAMS[1];
+    const cid = CIRCUITS[params.get("circuito") ?? ""] ? params.get("circuito")! : "monza";
+    const sp = gpSeason({ team: t.id, circuit: cid, sprint: false, tiempo: "seco" });
+    sp.gp = undefined;
+    sp.round = 3;
+    sp.seed = Number(params.get("semilla") ?? 7);
+    sp.weekend = null;
+    sp.cronica = cronicaDePrueba(t, TEAMS);
+    sp.trasCarrera = trasCarreraDePrueba(t, TEAMS, 2, cid, params.get("simulada") === "1");
+    abrirTrasCarrera(sp, () => location.reload(), { prueba: true, modo: params.get("modo") === "2d" ? "2d" : undefined });
     return;
   }
   // Prueba del mercado de fichajes 3D (bloque 8b): ?mercado=prueba (&q=0|1|2, &equipo=<id>)

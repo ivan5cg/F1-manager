@@ -286,7 +286,7 @@ describe("Fase 3 · Encuentros con contexto", () => {
       }
       const claves: Record<string, string[]> = { tec: ["tec_arriesgar", "tec_conservador", "tec_validar"], per: ["per_sin_comentarios", "per_templado", "per_titular"] };
       for (const [tema, banco] of Object.entries(LINEAS_CONTEXTO)) {
-        const esperadas = tema.startsWith("ctx_per_") ? claves.per : claves.tec;
+        const esperadas = tema.startsWith("ctx_per_") || tema.startsWith("zm_") ? claves.per : claves.tec;
         for (const l of banco) assert.deepEqual(Object.keys(typeof l === "string" ? {} : l.o ?? {}).sort(), esperadas, `${tema}: respuestas a medida incompletas`);
       }
     });

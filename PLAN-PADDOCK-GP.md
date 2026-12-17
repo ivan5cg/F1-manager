@@ -126,6 +126,25 @@ Lo previsto:
 
 ## Fase 5 · Zona mixta y debrief
 
+**Hecha el 17-12-2026.** Lo que hay:
+- Al acabar la carrera de temporada se guarda lo que hace falta en `SeasonState.trasCarrera` (`prepararTrasCarrera`, `src/sim/despuesCarrera.ts`): los hechos de la carrera, cómo fue cada piloto frente al plan de la reunión (paradas, si saltó el plan B y qué se hizo), si se rompió la regla de equipo (toque entre compañeros) y si se cumplió la prioridad, y si la carrera se simuló.
+- **Zona mixta** (`zonaMixta`, siempre, también si se simula): 2-3 medios detrás de la valla.
+  - La tele de casa del piloto del que más se habla pregunta por su carrera (abandono, remontada, podio, puntos...).
+  - La prensa escrita, por la promesa que no se cumplió, el otro piloto o el toque entre compañeros.
+  - Una web, por un hilo de la temporada o por las preguntas de siempre.
+  - El tono va según el resultado: tras una mala carrera, dar titular es prometer puntos para la siguiente.
+- La prensa 2D de antes de la carrera (`prensaHtml`, `src/ui/vestuario.ts`) se ha quitado: sus preguntas (dos carreras sin puntos, favoritismo, piques, el segundo piloto que no arranca) son ahora las de la web en la zona mixta, y el atril de la sala de prensa queda para la previa y las portadas.
+- **Debrief** (`debrief`, solo si la carrera se corrió y hubo reunión): en la sala de reuniones del hospitality con el reparto de la reunión.
+  - El estratega repasa el plan contra lo que pasó: el plan B, las paradas, la regla de equipo y la prioridad.
+  - Cada piloto opina según cómo le fue, su carácter y lo que pasó con el plan; su ingeniero matiza.
+  - Tú contestas a cada uno (moral; con un toque entre compañeros, también el hilo del pique).
+- Lo que se dice se guarda con la ronda que se corrió (`Encuentro.ronda`): las promesas se evalúan en la carrera siguiente, los hilos avanzan y te lo recuerdan en el gran premio siguiente.
+- Escenas: `src/ui/despuesCarrera.ts` (guion y panel; fichas en 2D), `src/paddock/zonaMixta3d.ts` y `src/paddock/reunion3d.ts` (el debrief).
+  - La zona mixta es **provisional**: se monta en el hueco libre de la sala de prensa, con la valla y el fondo de patrocinadores hechos con cajas y una textura dibujada. Falta la pieza de Blender junto al centro de medios.
+- Paradas obligatorias: se abren solas al pasar de los resultados a la temporada (`nav.season`). Se pueden dejar: lo que queda se pierde con su efecto de ignorarlo. No hay ni zona mixta ni debrief en el gran premio suelto.
+- Para revisarlas: `?trascarrera=prueba` (`&equipo=`, `&circuito=`, `&modo=2d`, `&simulada=1` para ver solo la zona mixta). Tests en `tests/paddock-despues.test.ts`.
+
+Lo previsto:
 - **Zona mixta** (`despues_carrera`): detrás de la valla, 2-3 medios (la tele del país de un piloto, prensa escrita, web). Preguntas sobre los hechos de la carrera, con el tono según el resultado y las promesas.
 - La prensa 2D de antes de la carrera (`prensaHtml` en `src/ui/vestuario.ts`, atril de la sala de prensa) **se funde con la zona mixta**: sus preguntas y efectos pasan allí y el atril queda para la previa y las portadas.
 - **Debrief** en el hospitality con el reparto de la reunión: plan contra lo que pasó (¿saltó el plan B?, ¿se cumplió la regla de equipo?), opinión de cada piloto y de su ingeniero.

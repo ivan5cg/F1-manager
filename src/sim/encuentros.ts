@@ -39,7 +39,11 @@ export type TipoEncuentro =
   | "piloto_rival"
   | "jefe_rival"
   | "periodista"
-  | "invitado_vip";
+  | "invitado_vip"
+  /** Fase 5: después de la carrera, detrás de la valla (despuesCarrera.ts). */
+  | "zona_mixta"
+  /** Fase 5: el debrief con tus pilotos en el hospitality. */
+  | "debrief";
 
 export type RolEncuentro = "periodista" | "ingeniero" | "piloto" | "jefe" | "fia" | "vip";
 export type TonoOpcion = "diplomatico" | "agresivo" | "cercano" | "estrategico" | "evasivo";
@@ -157,6 +161,8 @@ export interface Encuentro {
   resuelto?: number;
   /** El momento del fin de semana en el que sale. */
   momento?: MomentoPaddock;
+  /** La ronda (índice) de la que se habla, si no es la actual (fase 5: después de la carrera ya corre la siguiente). */
+  ronda?: number;
   /** Fase 3 (PLAN-PADDOCK-GP.md): de qué hecho o hilo de la crónica sale la charla y sus datos (ver anclas.ts). */
   ancla?: Ancla;
 }
@@ -1070,7 +1076,7 @@ export function aplicarEncuentro(
 
   // Amplificador político de la prensa: con buena relación en prensa tus palabras pesan más en el vestuario;
   // con mala prensa, el ruido externo erosiona tu crédito.
-  if (!ignorado && (encuentro.tipo === "prensa_jueves" || encuentro.tipo === "periodista") && efecto.moral) {
+  if (!ignorado && (encuentro.tipo === "prensa_jueves" || encuentro.tipo === "periodista" || encuentro.tipo === "zona_mixta") && efecto.moral) {
     const mult = pdk.repPrensa >= 70 ? 1 : pdk.repPrensa <= 30 ? -1 : 0;
     if (mult !== 0) {
       const ajustado: Record<string, number> = {};
@@ -1212,11 +1218,11 @@ export function aplicarEncuentro(
   if (!ignorado && opcion && encuentro.ancla && encuentro.tipo !== "invitado_vip") {
     const hiloId = encuentro.ancla.hiloId;
     const lista = (pdk.recuerdos ??= []);
-    lista.push({ ronda, circuitoId: encuentro.contexto.circuitoId, quien: encuentro.quien, tipo: encuentro.tipo, clave: opcion.claveTexto, tono: opcion.tono, ...(hiloId ? { hiloId } : {}) });
+    lista.push({ ronda: encuentro.ronda ?? ronda, circuitoId: encuentro.contexto.circuitoId, quien: encuentro.quien, tipo: encuentro.tipo, clave: opcion.claveTexto, tono: opcion.tono, ...(hiloId ? { hiloId } : {}) });
     if (lista.length > 30) lista.splice(0, lista.length - 30);
     const hilo = hiloId ? s.cronica?.hilos.find((h) => h.id === hiloId && h.hasta === undefined) : undefined;
     if (hilo) {
-      (hilo.respuestas ??= []).push({ ronda, circuitoId: encuentro.contexto.circuitoId, quien: encuentro.quien, tono: opcion.tono });
+      (hilo.respuestas ??= []).push({ ronda: encuentro.ronda ?? ronda, circuitoId: encuentro.contexto.circuitoId, quien: encuentro.quien, tono: opcion.tono });
       if (hilo.respuestas.length > 6) hilo.respuestas.shift();
       hilo.ajuste = clamp((hilo.ajuste ?? 0) + AJUSTE_HILO[opcion.tono], -0.4, 0.4);
     }

@@ -115,6 +115,8 @@ export interface SeasonState {
   paddock?: PaddockState;
   /** Crónica de la temporada (PLAN-PADDOCK-GP.md, fase 2): hilos y lo destacado de cada gran premio (ver cronica.ts). */
   cronica?: import("./cronica").CronicaState;
+  /** Lo que queda por hacer después de la última carrera: la zona mixta y el debrief (PLAN-PADDOCK-GP.md, fase 5). */
+  trasCarrera?: import("./despuesCarrera").TrasCarrera;
 }
 
 /** Tiempo de un gran premio suelto: el del clima del circuito, o forzado. */
