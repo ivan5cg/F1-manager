@@ -47,6 +47,17 @@ La gama de 2027 está hecha con suposiciones, a falta de la homologación. Cuand
 J1 a J7 hechos (encuentros que te abordan, primera persona, viaje rápido, paddock compacto, charlas y espionaje, mercado e invitados VIP).
 - [ ] **Ajustes tras probarlo en el móvil**: distancias y tiempos de los abordajes, sensibilidad al mirar y, si marea, el giro a saltos de 30° (no hecho).
 
+## Paddock · el gran premio en el paddock (`PLAN-PADDOCK-GP.md`)
+
+Decidido el 17 de diciembre de 2026: escenas fijas del fin de semana y encuentros con contexto.
+Fase 1 hecha el 17-12-2026 (reunión de estrategia en el hospitality; ver el plan).
+- [ ] **Fase 1 · Pruebas en el móvil**: fluidez de la reunión en 3D y el aviso del plan B en el muro (`?reunion=prueba` para la reunión).
+- [ ] **Fase 2 · Crónica**: hechos de sesión e hilos de temporada (`src/sim/cronica.ts`).
+- [ ] **Fase 3 · Encuentros con contexto**: cada encuentro anclado a un hecho o a un hilo.
+- [ ] **Fase 4 · Rueda de prensa del jueves** en panel: tú y 2 jefes rivales.
+- [ ] **Fase 5 · Zona mixta y debrief** después de la carrera (la prensa 2D de antes de la carrera pasa a la zona mixta; sin debrief si se simula).
+- [ ] **Fase 6 · La fábrica** entre carreras, con vistas fijas por zona.
+
 ## Paddock · revisión (`docs/PLAN-PADDOCK-REVISION.md`)
 
 M1 a M8 hechos el 10-12-2026 (en el móvil, q2 con 40 personas: 60-67 FPS, mínimo 60).
@@ -55,7 +66,6 @@ M1 a M8 hechos el 10-12-2026 (en el móvil, q2 con 40 personas: 60-67 FPS, míni
 
 ## Opcional (no bloquea nada)
 
-- [ ] **Paddock · bloque 10** (`docs/archivo/PLAN-PADDOCK-3D.md`, 💤 Más adelante): la fábrica entre carreras. Sin diseñar: antes hay que decidir qué es y qué se hace allí.
 - [ ] **Paddock · personajes más naturales** (`docs/IDEAS-PERSONAJES.md`): captura de movimiento, caras con visemas y expresiones, más gestos y accesorios, y una página para revisarlos. Hechos los turnos de palabra, la mirada (cabeza y ojos) en las charlas, el micro hacia la boca y el plano subjetivo en primera persona.
 - [ ] **Hitos 3D reales** (`docs/archivo/PLAN-3D-UX.md`): sustituir las siluetas procedurales de `src/ui/landmarks.ts` por `.glb` generados en Colab, si se quiere.
 

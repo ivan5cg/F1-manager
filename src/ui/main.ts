@@ -1,6 +1,7 @@
 import "./style.css";
 import "./salas/salas.css";
 import "../paddock/paddock.css";
+import { abrirReunion, necesitaReunion } from "./reunion";
 import "./tema-limpio.css";
 
 // tema visual (las fichas de color están en style.css y tema-limpio.css); se elige en Ajustes
@@ -267,6 +268,8 @@ const nav: Nav = {
   weekend() { if (season?.weekend && !season.weekend.preseason) weekendScreen(nav, season, pendingSnap()); else nav.season(); window.scrollTo(0, 0); },
   session(kind: SessionKind, snap?: SessionSnapshot) {
     const s = season!;
+    // antes de la carrera, la reunión de estrategia en el hospitality (PLAN-PADDOCK-GP.md, fase 1)
+    if (!snap && kind === "RACE" && necesitaReunion(s)) { abrirReunion(s, () => nav.session(kind), () => nav.weekend()); return; }
     // al retomar una sesión a medias, el fin de semana es el de la instantánea (neumáticos ya usados, etc.)
     if (snap) s.weekend = snap.weekend;
     const st = s.weekend!;
@@ -280,6 +283,7 @@ const nav: Nav = {
   },
   simulate(kind: SessionKind) {
     const s = season!;
+    if (kind === "RACE" && necesitaReunion(s)) { abrirReunion(s, () => nav.simulate(kind), () => nav.weekend(), { simulada: true }); return; }
     const st = s.weekend!;
     const wk = new Weekend(st, getTrack(st.circuitId), TEAMS, s.playerTeam);
     const sess = wk.build(kind);
@@ -325,6 +329,19 @@ void claimTab().then(initStore).then(() => {
         onSeguir: pruebaVolver,
       }),
     );
+    return;
+  }
+  // Prueba de la reunión de estrategia (PLAN-PADDOCK-GP.md, fase 1): ?reunion=prueba (&equipo=<id>, &circuito=<id>,
+  // &semilla=<n>, &modo=2d). Un gran premio suelto parado antes de la carrera; no se guarda nada.
+  if (params.get("reunion") === "prueba") {
+    const t = TEAMS.find((x) => x.id === params.get("equipo")) ?? TEAMS[1];
+    const cid = CIRCUITS[params.get("circuito") ?? ""] ? params.get("circuito")! : "bahrein";
+    const sp = gpSeason({ team: t.id, circuit: cid, sprint: false, tiempo: "seco" });
+    sp.seed = Number(params.get("semilla") ?? 7);
+    sp.weekend = gpWeekend(sp, CIRCUITS[cid], TEAMS);
+    sp.weekend.next = new Weekend(sp.weekend, getTrack(cid), TEAMS, t.id).sessions().indexOf("RACE");
+    const otra = () => location.reload();
+    abrirReunion(sp, otra, otra, { prueba: true, modo: params.get("modo") === "2d" ? "2d" : undefined });
     return;
   }
   // Prueba del mercado de fichajes 3D (bloque 8b): ?mercado=prueba (&q=0|1|2, &equipo=<id>)

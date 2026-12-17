@@ -521,6 +521,8 @@ html[data-tema] .bar, html[data-tema] .tr .body, html[data-tema] .tr .p, html[da
 .pr-ph { display: flex; align-items: baseline; gap: 8px; margin-bottom: 5px; }
 .pr-ph b { font-size: 14px; }
 .pr-ph span { margin-left: auto; font-size: 12px; color: var(--dim); }
+.pr-reu { margin-left: 6px; padding: 1px 6px; border-radius: 4px; font-size: 10px; font-style: normal; font-weight: 900; letter-spacing: .04em; text-transform: uppercase; background: rgba(52, 199, 128, .18); color: #6ee7aa; vertical-align: 2px; }
+.pr-reu.b { background: rgba(92, 165, 255, .18); color: #8cc4ff; }
 .pr-ph span.best { color: var(--green); font-weight: 700; }
 .pr-bar { display: flex; gap: 2px; height: 20px; }
 .pr-bar > i { position: relative; display: flex; align-items: center; gap: 4px; padding: 0 5px; min-width: 0; overflow: hidden; background: #0b0b0c; border-top: 3px solid var(--tc); font-style: normal; font-size: 11px; white-space: nowrap; }

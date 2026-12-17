@@ -2858,6 +2858,8 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     const done = sess.lapsDone(c), left = sess.laps - done;
     const card = (cls: string, icon: string, title: string, sub: string, btn = "") => `<div class="mw-verdict ${cls}"><span class="mw-vi">${icon}</span><div class="grow"><b>${title}</b>${sub ? `<div class="small">${sub}</div>` : ""}</div>${btn}</div>`;
     const req = c.pitRequest ? c.e.sets.find((x) => x.id === c.pitRequest) : null;
+    // el plan B de la reunión de estrategia ha saltado: el estratega espera tu respuesta
+    if (c.planB?.estado === "ofrecido" && !req) return card("stop", "🅱️", `Salta el plan B: ${c.planB.stops} ${c.planB.stops === 1 ? "parada" : "paradas"}`, `${c.planB.motivo ? `${esc(c.planB.motivo.charAt(0).toUpperCase() + c.planB.motivo.slice(1))}. ` : ""}Lo hablado en la reunión.`, `<button class="red" data-planb="${idx}">Plan B</button><button data-plana="${idx}">Seguir el A</button>`);
     if (req) return card("pend", "🟡", `Parada pedida: ${COMPOUNDS[req.c].name.toLowerCase()} ${req.laps ? "usados" : "nuevos"}`, "Entra al final de esta vuelta.", `<button data-cancel="${idx}">Anular</button>`);
     if (c.loc !== "track") return card("pend", "🔧", c.loc === "pit" ? "En boxes" : "En el pit-lane", "");
     const adv = c.advice && done - c.advice.lap <= 1 ? c.e.sets.find((x) => x.id === c.advice!.setId && x !== c.tyres && !x.returned) : undefined;
@@ -3023,6 +3025,8 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
           close();
         }));
         el.querySelectorAll<HTMLButtonElement>("[data-cancel]").forEach((b) => (b.onclick = () => { buzz(HAPTIC.tap); const c = mine()[Number(b.dataset.cancel)]; c.pitRequest = null; ordenRadio(c, "anula"); draw(); updateSideBadges(); }));
+        el.querySelectorAll<HTMLButtonElement>("[data-planb]").forEach((b) => (b.onclick = () => { buzz(HAPTIC.tap); const c = mine()[Number(b.dataset.planb)]; if (sess.activatePlanB(c)) showToast(`🅱️ ${c.d.abrev} pasa al plan B`, 2500); draw(); updateSideBadges(); }));
+        el.querySelectorAll<HTMLButtonElement>("[data-plana]").forEach((b) => (b.onclick = () => { buzz(HAPTIC.tap); const c = mine()[Number(b.dataset.plana)]; sess.dismissPlanB(c); draw(); updateSideBadges(); }));
         el.querySelectorAll<HTMLElement>("[data-close]").forEach((b) => (b.onclick = () => close()));
         el.querySelectorAll<HTMLButtonElement>("[data-mt]").forEach((b) => (b.onclick = () => { buzz(HAPTIC.tap); muroCur = Number(b.dataset.mt); draw(); }));
       };
@@ -3342,6 +3346,12 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     // estrategias para elegir: las mejores distintas según lo que sabe el equipo
     const plansOf = new Map(me.map((c) => [c.id, planOptions(sess, c, c.e.knowledge, 3)]));
     const sigOf = (p: { stints: { c: string; endLap: number }[] }) => p.stints.map((x) => `${x.c}${x.endLap}`).join("-");
+    // lo decidido en la reunión de estrategia (PLAN-PADDOCK-GP.md, fase 1): salir con otro plan baja el compromiso
+    const reu = wk.st.reunion && !wk.st.reunion.auto ? wk.st.reunion : null;
+    // (los planes de la reunión se reconocen por sus compuestos: al montar el neumático de salida cambian las vueltas)
+    const seqOf = (p: { stints: { c: string }[] }) => p.stints.map((x) => x.c).join("");
+    const reuOf = (c: Car) => reu?.pilotos.find((p) => p.carId === c.id);
+    const comp0 = new Map(me.map((c) => [c.id, c.compromiso]));
     const grid = sess.order();
     let cur = 0;
 
@@ -3389,14 +3399,18 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       const sel = opts.findIndex((o) => sigOf(o.plan) === sigOf(c.plan));
       const cards = opts.map((o, j) => {
         const [rw, rc] = riskOf(o.ifWorse);
+        const ru = reuOf(c);
+        const tag = ru && seqOf(o.plan) === seqOf({ stints: ru.planA }) ? `<em class="pr-reu">Plan A</em>` : ru?.planB && seqOf(o.plan) === seqOf(ru.planB) ? `<em class="pr-reu b">Plan B</em>` : "";
         return `<button data-plan="${j}" class="pr-plan${j === sel ? " on" : ""}">
-          <div class="pr-ph"><b>${o.stops} ${o.stops === 1 ? "parada" : "paradas"}</b><span class="${o.delta < 0.05 ? "best" : ""}">${o.delta < 0.05 ? "la más rápida" : `+${o.delta.toFixed(1)} s`}</span></div>
+          <div class="pr-ph"><b>${o.stops} ${o.stops === 1 ? "parada" : "paradas"}${tag}</b><span class="${o.delta < 0.05 ? "best" : ""}">${o.delta < 0.05 ? "la más rápida" : `+${o.delta.toFixed(1)} s`}</span></div>
           ${planBar(o.plan.stints)}
           <div class="pr-risk ${rc}" title="Lo que perdería este plan si los neumáticos se gastan un 15 % más de lo que cree el equipo">Riesgo si gastan más: <b>${rw}</b> · +${o.ifWorse.toFixed(1)} s</div>
         </button>`;
       }).join("");
       // con un neumático de salida que no es el de ningún plan, el equipo rehace el plan: se ve aquí
-      const own = sel < 0 && c.plan.stints.length ? `<div class="pr-plan on own"><div class="pr-ph"><b>${c.plan.stints.length - 1} ${c.plan.stints.length === 2 ? "parada" : "paradas"}</b><span>el plan del equipo con el neumático montado</span></div>${planBar(c.plan.stints)}</div>` : "";
+      const ruO = reuOf(c);
+      const ownTag = ruO && seqOf(c.plan) === seqOf({ stints: ruO.planA }) ? `<em class="pr-reu">Plan A</em>` : ruO?.planB && seqOf(c.plan) === seqOf(ruO.planB) ? `<em class="pr-reu b">Plan B</em>` : "";
+      const own = sel < 0 && c.plan.stints.length ? `<div class="pr-plan on own"><div class="pr-ph"><b>${c.plan.stints.length - 1} ${c.plan.stints.length === 2 ? "parada" : "paradas"}${ownTag}</b><span>${ownTag ? "el de la reunión, con el neumático montado" : "el plan del equipo con el neumático montado"}</span></div>${planBar(c.plan.stints)}</div>` : "";
       return `<div class="pr-plans" data-plans="${i}">${own}${cards}</div>`;
     };
 
@@ -3421,6 +3435,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       return `<div class="pr-drv">
         ${wetStart(c)}
         <h2>Estrategia <span class="dim small">· toca una para elegirla</span></h2>
+        ${reuOf(c) ? `<div class="small dim" style="margin:-2px 0 6px">${reunionNote(c)}</div>` : ""}
         ${planCard(c, i)}
         <h2>Neumático de salida <span class="dim small">· el % es la goma que queda</span></h2>
         <div data-start="${i}">${setButtons(c, () => true, c.tyres?.id)}</div>
@@ -3428,6 +3443,16 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
         <div class="seg" data-fuel="${i}">${FUEL.map(([v, n]) => `<button data-v="${v}" class="${fsel?.[0] === v ? "on" : ""}">${n}</button>`).join("")}</div>
         <div class="small dim" style="margin-top:-4px">${fsel ? fsel[2] : ""}</div>
       </div>`;
+    };
+    /** Lo que se decidió en la reunión para este piloto y su compromiso. */
+    const reunionNote = (c: Car) => {
+      const ru = reuOf(c)!;
+      const k = c.compromiso ?? 0;
+      const comp = k >= 0.4 ? `<span class="green">compromiso alto</span>` : k >= -0.1 ? "compromiso normal" : `<span class="red">compromiso bajo: obedecerá peor al muro</span>`;
+      const b = c.planB;
+      const bTxt = !b ? "sin plan B" : b.estado === "activo" ? "plan B elegido ya" : `plan B ${b.disparador === "desgaste" ? "si gastan más" : b.disparador === "coche_seguridad" ? "con coche de seguridad" : "si pierde puestos"}`;
+      const fuera = seqOf(c.plan) !== seqOf({ stints: ru.planA }) && (!ru.planB || seqOf(c.plan) !== seqOf(ru.planB));
+      return `🧠 Reunión: ${bTxt} · ${comp}${fuera ? ` · <span class="yellow">otro plan que el de la reunión</span>` : ""}`;
     };
     const tabHtml = (c: Car, i: number) => {
       const stops = Math.max(0, c.plan.stints.length - 1);
@@ -3503,6 +3528,15 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
         const first = o.plan.stints[0];
         if (sess.startWater(c) <= WET.si && first.setId && c.tyres?.c !== first.c) sess.setStartTyre(c, first.setId);
         c.plan = { stints: o.plan.stints.map((x) => ({ ...x })), total: o.plan.total };
+        // con reunión: el plan B en la parrilla es el B ya elegido; otro plan que nadie habló baja el compromiso
+        const ru = reuOf(c);
+        if (ru) {
+          const s0 = seqOf(o.plan);
+          const esA = s0 === seqOf({ stints: ru.planA }), esB = !!ru.planB && s0 === seqOf(ru.planB);
+          if (c.planB && (c.planB.estado === "armado" || c.planB.estado === "activo")) c.planB.estado = esB ? "activo" : "armado";
+          const k0 = comp0.get(c.id);
+          if (k0 !== undefined) c.compromiso = esA || esB ? k0 : Math.max(-1, k0 - 0.25);
+        }
         rerender();
       }));
       el.querySelectorAll<HTMLButtonElement>("[data-start] [data-set], [data-wet]").forEach((b) => (b.onclick = () => {
