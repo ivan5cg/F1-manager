@@ -41,6 +41,8 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
   const def = CIRCUITS[wk.st.circuitId];
   const track = wk.track;
   const sess = scn ? scn.session : snap ? wk.restore(snap) : wk.build(kind);
+  // en desarrollo, la sesión a mano desde la consola (para revisar avisos como el del plan B)
+  if (import.meta.env?.DEV) (window as unknown as { __sesion?: typeof sess }).__sesion = sess;
   const race = isRaceKind(kind);
   const quali = isQualiKind(kind);
   const prefs = loadPrefs();

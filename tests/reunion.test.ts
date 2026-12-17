@@ -15,6 +15,7 @@ import {
   prepararReunion,
   reunionAutomatica,
   sugerirPlanB,
+  MAX_DELTA,
   type EleccionPiloto,
   type ReunionState,
 } from "../src/sim/reunion";
@@ -43,7 +44,8 @@ test("la reunión da opciones y preferencias deterministas y no toca el fin de s
   assert.deepEqual(d1, d2);
   assert.equal(d1.pilotos.length, 2);
   for (const p of d1.pilotos) {
-    assert.ok(p.opciones.length >= 2, `${p.abrev}: al menos dos estrategias`);
+    assert.ok(p.opciones.length >= 1, `${p.abrev}: al menos una estrategia`);
+    assert.ok(p.opciones.every((o) => o.delta <= MAX_DELTA), `${p.abrev}: ninguna estrategia absurda`);
     assert.ok(p.recomendada < p.opciones.length && p.prefPiloto < p.opciones.length && p.prefIngeniero < p.opciones.length);
     assert.ok(p.motivoPiloto && p.motivoIngeniero && p.motivoEstratega);
     assert.equal(p.opciones[0].delta, 0);

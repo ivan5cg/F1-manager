@@ -1,5 +1,6 @@
 import { TEAMS, DRIVERS, calendarOf, useSeason } from "../data";
-import { esc } from "../common";
+import { closeAllSheets, esc } from "../common";
+import { necesitaReunion } from "../reunion";
 import { SeasonState, driverStandings } from "../../sim/season";
 import { myTeamPanel } from "../teamBuilder";
 import { yearOf, swapSheet } from "../nextSeason";
@@ -7,7 +8,7 @@ import { saveSeason } from "../store";
 import { helmetSvg, teamCrest } from "../visual";
 import { moodPanel } from "../vestuario";
 import { galaHtml, galaOf, trophyRoomHtml } from "../ritual";
-import { Nav, SalaHandle, SalaOpciones, abrirSalaHoja, ord } from "./comun";
+import { Nav, SalaHandle, SalaOpciones, abrirSalaHoja, lanzarConGuarda, ord } from "./comun";
 
 /** Tarjeta de tus pilotos para equipos reales (en «crear equipo» ya está `myTeamPanel`). */
 function realTeamDriversPanel(s: SeasonState): string {
@@ -24,12 +25,16 @@ function realTeamDriversPanel(s: SeasonState): string {
 }
 
 // ------------------------------------------------------------ sala: hospitality del equipo
-export function abrir(_nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaHandle {
+export function abrir(nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaHandle {
   const team = TEAMS.find((t) => t.id === s.playerTeam)!;
+  // antes de la carrera, la reunión de estrategia (PLAN-PADDOCK-GP.md, fase 1): se abre al ir a la carrera
+  const reunionHtml = () => (!opts.pending && necesitaReunion(s)
+    ? `<div class="panel"><div class="hd"><span class="t">🧠 Reunión de estrategia</span></div><div class="bd small">Antes de la carrera, con el estratega, tus pilotos y sus ingenieros: el plan A y el plan B de cada piloto y las reglas entre ellos.<div style="margin-top:8px"><button class="red" id="h-reunion" style="width:100%">Empezar la reunión</button></div></div></div>`
+    : "");
 
   const render = () => {
     if (s.gp) {
-      return `<div class="sala-sec" data-sec="mesa_reunion">${realTeamDriversPanel(s)}</div>
+      return `<div class="sala-sec" data-sec="mesa_reunion">${reunionHtml()}${realTeamDriversPanel(s)}</div>
         <div class="sala-sec" data-sec="vitrina_trofeos"><div class="panel"><div class="hd"><span class="t">🏆 Sala de trofeos</span></div><div class="bd small dim">La moral del vestuario, los fichajes y la sala de trofeos se acumulan en el modo temporada.</div></div></div>`;
     }
     const cal = calendarOf(s);
@@ -39,6 +44,7 @@ export function abrir(_nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaH
 
     return `
       <div class="sala-sec" data-sec="mesa_reunion">
+        ${reunionHtml()}
         ${done ? galaHtml(galaOf(s), yearOf(s)) : moodPanel(s)}
         ${s.equipo ? myTeamPanel(s, TEAMS) : realTeamDriversPanel(s)}
         ${canSwap ? `<div style="margin:0 0 10px"><button id="h-swapbtn" style="width:100%">Cambiar un piloto (libres, F2 u otro equipo)</button></div>` : ""}
@@ -49,6 +55,8 @@ export function abrir(_nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaH
   };
 
   const wire = (root: HTMLElement, redraw: () => void) => {
+    const rb = root.querySelector<HTMLButtonElement>("#h-reunion");
+    if (rb) rb.onclick = () => { closeAllSheets(); lanzarConGuarda(() => nav.session("RACE")); };
     const sb = root.querySelector<HTMLButtonElement>("#h-swapbtn");
     if (sb) sb.onclick = () => swapSheet(s, () => { saveSeason(s); useSeason(s); redraw(); });
   };

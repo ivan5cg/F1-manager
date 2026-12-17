@@ -51,7 +51,7 @@ J1 a J7 hechos (encuentros que te abordan, primera persona, viaje rápido, paddo
 
 Decidido el 17 de diciembre de 2026: escenas fijas del fin de semana y encuentros con contexto.
 Fase 1 hecha el 17-12-2026 (reunión de estrategia en el hospitality; ver el plan).
-- [ ] **Fase 1 · Pruebas en el móvil**: fluidez de la reunión en 3D y el aviso del plan B en el muro (`?reunion=prueba` para la reunión).
+- [ ] **Fase 1 · Fluidez en el móvil** de la reunión en 3D (`?reunion=prueba`).
 - [ ] **Fase 2 · Crónica**: hechos de sesión e hilos de temporada (`src/sim/cronica.ts`).
 - [ ] **Fase 3 · Encuentros con contexto**: cada encuentro anclado a un hecho o a un hilo.
 - [ ] **Fase 4 · Rueda de prensa del jueves** en panel: tú y 2 jefes rivales.
