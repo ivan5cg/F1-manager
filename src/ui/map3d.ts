@@ -1593,12 +1593,20 @@ function propBuilder() {
      * detalle fino, true solo mira el detalle fino.
      */
     clear(m, margin = 1.5, near = false, fine = null) {
+      const seen = new Set();
       for (const W of near ? [W_REAL, W_REAL * 1.5] : [W_REAL, (W_REAL + T.Wov) / 2, T.Wov]) {
         const us = Math.max(1, W / W_REAL);
+        const lim = T.SH * W + margin;
+        seen.clear();
         for (let i = m; i < P.length; i += 3) {
-          if (fine !== null && (LV[i / 3] === 2) !== fine) continue;
-          const k = i / 3, x = AN[i] + SD[i] * W * LW[k] + P[i] * us, z = AN[i + 2] + SD[i + 2] * W * LW[k] + P[i + 2] * us;
-          if (trackDist(x, z) < T.SH * W + margin) return false;
+          const k = i / 3;
+          if (fine !== null && (LV[k] === 2) !== fine) continue;
+          const x = AN[i] + SD[i] * W * LW[k] + P[i] * us, z = AN[i + 2] + SD[i + 2] * W * LW[k] + P[i + 2] * us;
+          // Deduplicación espacial a 1,5 m: evita comprobar miles de vértices redundantes de una misma pieza de Blender
+          const ck = (Math.floor(x * 0.67) + 16384) * 32768 + (Math.floor(z * 0.67) + 16384);
+          if (seen.has(ck)) continue;
+          seen.add(ck);
+          if (trackDist(x, z) < lim) return false;
         }
       }
       return true;

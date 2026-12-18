@@ -277,7 +277,18 @@ const nav: Nav = {
     if (sim) nav.simulate("TEST");
     else nav.session("TEST", pend && pend.kind === "TEST" ? pend : undefined);
   },
-  weekend() { if (season?.weekend && !season.weekend.preseason) weekendScreen(nav, season, pendingSnap()); else nav.season(); window.scrollTo(0, 0); },
+  weekend() {
+    if (season?.weekend && !season.weekend.preseason) {
+      weekendScreen(nav, season, pendingSnap());
+      const cid = season.weekend.circuitId;
+      if (!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData) {
+        const preload = () => { import("./map3d").then((mod) => void mod.loadTrackEnv(cid)).catch(() => {}); };
+        const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+        if (ric) ric(preload, { timeout: 2000 }); else setTimeout(preload, 900);
+      }
+    } else nav.season();
+    window.scrollTo(0, 0);
+  },
   session(kind: SessionKind, snap?: SessionSnapshot) {
     const s = season!;
     // antes de la carrera, la reunión de estrategia en el hospitality (PLAN-PADDOCK-GP.md, fase 1)
