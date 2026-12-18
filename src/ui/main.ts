@@ -8,6 +8,7 @@ import { abrirTrasCarrera } from "./despuesCarrera";
 import { prepararTrasCarrera, tocaTrasCarrera, trasCarreraDePrueba } from "../sim/despuesCarrera";
 import { cronicaDePrueba } from "../sim/anclas";
 import { abrirReunion, necesitaReunion } from "./reunion";
+import { abrirFabrica } from "./fabrica";
 import "./tema-limpio.css";
 
 // tema visual (las fichas de color están en style.css y tema-limpio.css); se elige en Ajustes
@@ -397,6 +398,17 @@ void claimTab().then(initStore).then(() => {
     sp.cronica = cronicaDePrueba(t, TEAMS);
     sp.trasCarrera = trasCarreraDePrueba(t, TEAMS, 2, cid, params.get("simulada") === "1");
     abrirTrasCarrera(sp, () => location.reload(), { prueba: true, modo: params.get("modo") === "2d" ? "2d" : undefined });
+    return;
+  }
+  // Prueba de la fábrica 3D (PLAN-PADDOCK-GP.md, fase 6): ?fabrica=prueba (&equipo=<id>, &modo=2d)
+  if (params.get("fabrica") === "prueba") {
+    const t = TEAMS.find((x) => x.id === params.get("equipo")) ?? TEAMS[1];
+    const sp = gpSeason({ team: t.id, circuit: "monza", sprint: false, tiempo: "seco" });
+    sp.gp = undefined;
+    sp.dev = { budget: 35, parts: [] };
+    sp.cronica = cronicaDePrueba(t, TEAMS);
+    const otra = () => location.reload();
+    abrirFabrica(nav, sp, otra, { prueba: true, modo: params.get("modo") === "2d" ? "2d" : undefined });
     return;
   }
   // Prueba del mercado de fichajes 3D (bloque 8b): ?mercado=prueba (&q=0|1|2, &equipo=<id>)

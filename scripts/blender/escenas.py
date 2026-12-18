@@ -13,8 +13,12 @@ Coordenadas del juego: x derecha, y arriba, z hacia el frente de la escena. Ver 
 import math
 
 from kit import caja, cilindro, cono, esfera, viga, paredes, trocea, ancla, nav, en, pieza
-from muebles import m_barra, m_mesa_reunion, m_sofa_reunion, m_camara_tv, m_foco_rueda_prensa, _silla_prensa, _maceta
-from interiores import TROCEO, _alfombra, _cercha, _foco_pared, _sillas_en
+from muebles import (
+    m_barra, m_mesa_reunion, m_sofa_reunion, m_camara_tv, m_foco_rueda_prensa,
+    m_fondo_patrocinadores, m_banco_motores, m_mesa_planos, m_carro_neumaticos,
+    m_pantallas_muro, _monitor, _silla_prensa, _maceta,
+)
+from interiores import TROCEO, _alfombra, _cercha, _foco_pared, _sillas_en, _vidriera, _muro
 
 OPC = dict(ao=True)
 
@@ -253,3 +257,132 @@ def escena_presentacion():
     ancla("PUERTA_salida", (0, 0, 8.9), mira=(0, 0, 11))
     ancla("CAM_entrada", (0, 12, 16), mira=(0, 0, -3))
     nav((-11.8, -8.6, 11.8, 8.8))
+
+
+# ------------------------------------------------------------------------------------------------ zona mixta (Fase 5)
+
+
+@pieza("paddock", "escenas/zona_mixta", "escena", **OPC)
+def escena_zona_mixta():
+    """Punto de zona mixta junto al centro de medios (10 × 7 m): vallas metálicas, fondo de patrocinadores,
+    focos, cámaras de televisión y puestos de micrófono para 3 medios detrás de la valla."""
+    paredes(10, 7, alto=3.6, puertas=[("frente", 0, 2.2, 2.4)], mat="GRIS", suelo="SUELO", troceo=TROCEO,
+            frente_aparte=True)
+    # alfombra del corralito de prensa
+    _alfombra(8.4, 4.6, (0, -0.3), "MOQUETA")
+    # fondo de patrocinadores al fondo (-z) donde se coloca el entrevistado
+    with en((0, 0, -2.9), 0):
+        m_fondo_patrocinadores()
+    # rótulo lateral y foco de televisión
+    caja((0.04, 1.9, 2.6), base=(-4.85, 0.9, -0.8), mat="RÓTULO_1")
+    caja((0.04, 1.9, 2.6), base=(4.85, 0.9, -0.8), mat="RÓTULO_2")
+    _cercha(-4.6, 4.6, 3.3, -1.0, luces=4)
+    for x in (-3.2, 3.2):
+        with en((x, 0, 1.5), _mira(x, 1.5, 0, -1.8)):
+            m_foco_rueda_prensa()
+    # valla de separación entre entrevistado (z < 0) y medios (z > 0)
+    for x in (-3.6, -2.4, -1.2, 0.0, 1.2, 2.4, 3.6):
+        cilindro(0.025, 1.05, base=(x, 0, 0.15), mat="METAL", lados=8)
+    caja((7.4, 0.045, 0.05), base=(0, 1.02, 0.15), mat="METAL")
+    caja((7.4, 0.035, 0.04), base=(0, 0.55, 0.15), mat="METAL")
+    # faldón de patrocinadores en la valla
+    caja((7.2, 0.72, 0.03), base=(0, 0.22, 0.12), mat="NEGRO")
+    caja((7.0, 0.56, 0.015), base=(0, 0.30, 0.095), mat="RÓTULO_1")
+    # 3 puestos de micrófono sobre la valla (tele, prensa escrita, web)
+    for x, mat_c in ((-1.7, "ROJO"), (0.0, "ACENTO"), (1.7, "ORO")):
+        cilindro(0.012, 0.24, base=(x, 1.05, 0.15), mat="METAL", lados=6)
+        caja((0.075, 0.085, 0.075), base=(x, 1.25, 0.15), mat=mat_c, bisel=0.01)
+    # 2 cámaras de TV detrás de los periodistas
+    for x in (-2.2, 2.2):
+        with en((x, 0, 2.3), _mira(x, 2.3, 0, -1.8)):
+            m_camara_tv()
+    # anclas
+    ancla("SITIO_entrevistado", (0, 0, -1.5), mira=(0, 0, 1.5))
+    ancla("SITIO_piloto", (-1.1, 0, -1.6), mira=(0, 0, 1.5))
+    ancla("SITIO_medio_1", (-1.7, 0, 0.95), mira=(0, 0, -1.5))
+    ancla("SITIO_medio_2", (0.0, 0, 0.95), mira=(0, 0, -1.5))
+    ancla("SITIO_medio_3", (1.7, 0, 0.95), mira=(0, 0, -1.5))
+    ancla("PUERTA_salida", (0, 0, 3.4), mira=(0, 0, 5))
+    ancla("CAM_entrada", (0, 2.2, 5.2), mira=(0, 1.1, -1.5))
+    nav((-4.6, -3.1, 4.6, 3.1))
+
+
+# ------------------------------------------------------------------------------------------------ fábrica (Fase 6)
+
+
+@pieza("paddock", "escenas/fabrica", "escena", **OPC)
+def escena_fabrica():
+    """Nave de fábrica de F1 (24 × 16 m) dividida en cuatro zonas para vistas fijas:
+    1. Túnel de viento y CFD (-x, -z)
+    2. Banco de motor (+x, -z)
+    3. Taller y fabricación (-x, +z)
+    4. Despacho del director técnico (+x, +z)."""
+    paredes(24, 16, alto=5.4, puertas=[("frente", 0, 3.2, 3.0)], mat="BLANCO", suelo="HORMIGON", troceo=TROCEO,
+            frente_aparte=True)
+    # pasillo central y líneas de señalización en el suelo
+    _alfombra(2.6, 15.2, (0, 0), "GRIS_OSCURO", alto=0.008)
+    _alfombra(23.2, 2.0, (0, 0), "GRIS_OSCURO", alto=0.008)
+    # cerchas e iluminación industrial
+    for z in (-4.5, 0.0, 4.5):
+        _cercha(-11.6, 11.6, 5.0, z, luces=6)
+    for s in (-1, 1):
+        _foco_pared(s * 11.8, 4.8, -4.0, eje="z", largo=4.5)
+        _foco_pared(s * 11.8, 4.8, 4.0, eje="z", largo=4.5)
+
+    # --- ZONA 1 · Túnel de viento y CFD (-x, -z) ---
+    # conducto principal del túnel (eje X)
+    caja((8.6, 3.4, 3.6), base=(-6.6, 0.0, -5.2), mat="GRIS", bisel=0.08)
+    caja((8.2, 2.6, 0.06), base=(-6.6, 0.4, -3.38), mat="CRISTAL")  # ventana de observación
+    caja((0.4, 3.5, 3.7), base=(-10.8, 0.0, -5.2), mat="METAL")  # turbina trasera
+    cilindro(1.3, 0.35, base=(-10.95, 1.7, -5.2), mat="GRIS_OSCURO", lados=12)
+    # cinta rodante y maqueta aerodinámica dentro del túnel
+    caja((4.2, 0.06, 1.6), base=(-6.4, 0.02, -5.2), mat="NEGRO")
+    caja((2.8, 0.42, 0.85), base=(-6.4, 0.16, -5.2), mat="EQUIPO", bisel=0.06)
+    caja((0.6, 0.18, 1.3), base=(-5.0, 0.12, -5.2), mat="EQUIPO_2")  # alerón delantero maqueta
+    # consola CFD delante de la ventana
+    caja((3.2, 0.88, 0.7), base=(-6.4, 0.0, -2.2), mat="GRIS_OSCURO")
+    for dx in (-1.0, 0.0, 1.0):
+        _monitor(-6.4 + dx, 0.88, -2.25, 0.65, 0.38)
+
+    # --- ZONA 2 · Banco de motor (+x, -z) ---
+    _vidriera((2.2, -1.6), (11.4, -1.6), alto=3.2, huecos=[(4.4, 6.2)])
+    _alfombra(9.0, 5.8, (6.8, -4.6), "SUELO_CLARO", alto=0.01)
+    with en((7.0, 0, -5.0), 180):
+        m_banco_motores()
+    # conducto de extracción de gases y consola del dinamómetro
+    cilindro(0.28, 3.6, base=(9.4, 0.8, -6.2), mat="METAL", lados=10)
+    caja((2.4, 1.0, 0.65), base=(4.0, 0.0, -3.4), mat="NEGRO")
+    caja((2.1, 0.8, 0.03), base=(4.0, 1.15, -3.65), mat="PANTALLA")
+
+    # --- ZONA 3 · Taller y fabricación (-x, +z) ---
+    # autoclave cilíndrico de fibra de carbono (tumbado sobre soportes)
+    caja((4.4, 0.45, 1.4), base=(-8.6, 0.0, 4.8), mat="GRIS_OSCURO")
+    caja((4.2, 1.9, 1.9), base=(-8.6, 0.45, 4.8), mat="METAL", bisel=0.42)
+    caja((0.18, 1.6, 1.6), base=(-6.45, 0.6, 4.8), mat="NEGRO", bisel=0.2)
+    with en((-4.2, 0, 3.2), 0):
+        m_mesa_planos()
+    with en((-9.6, 0, 2.2), 90):
+        m_carro_neumaticos()
+    # estantería de piezas (alerones y fondos)
+    caja((0.6, 2.4, 3.6), base=(-11.4, 0.0, 3.8), mat="METAL")
+    for y in (0.6, 1.3, 2.0):
+        caja((0.55, 0.06, 3.4), base=(-11.4, y, 3.8), mat="EQUIPO")
+
+    # --- ZONA 4 · Despacho del director técnico (+x, +z) ---
+    _alfombra(9.0, 5.6, (6.8, 4.6), "MOQUETA")
+    _vidriera((2.2, 1.8), (11.4, 1.8), alto=3.0, huecos=[(3.2, 5.0)])
+    with en((6.8, 0, 4.6), 0):
+        m_mesa_reunion()
+    with en((11.5, 0, 4.6), -90):
+        m_pantallas_muro()
+    _maceta(3.0, 6.8)
+    _maceta(10.8, 6.8)
+
+    # anclas de personajes y zonas
+    ancla("SITIO_aero", (-6.4, 0, -1.4), mira=(-6.4, 0, -5.2))
+    ancla("SITIO_motor", (5.4, 0, -2.8), mira=(7.0, 0, -5.0))
+    ancla("SITIO_taller", (-4.2, 0, 4.3), mira=(-4.2, 0, 2.5))
+    ancla("SITIO_director", (6.8, 0, 5.8), mira=(6.8, 0, 3.8))
+    ancla("PUERTA_salida", (0, 0, 7.9), mira=(0, 0, 10))
+    ancla("CAM_entrada", (0, 9.5, 13.5), mira=(0, 1.0, 0))
+    nav((-11.4, -7.6, 11.4, 7.6))

@@ -47,8 +47,8 @@ export type InteriorId =
   | "sala_prensa"
   | "direccion_carrera";
 
-/** Escenas de fuera de temporada (bloque 8): se montan con el mismo motor que los interiores. */
-export type EscenaId = "gala" | "mercado" | "presentacion";
+/** Escenas de fuera de temporada y del GP (bloque 8 y PLAN-PADDOCK-GP): se montan con el mismo motor que los interiores. */
+export type EscenaId = "gala" | "mercado" | "presentacion" | "zona_mixta" | "fabrica";
 
 /** Cualquier sala cerrada del paddock que se monta con montarInterior3D: interior o escena. */
 export type SalaPaddockId = InteriorId | EscenaId;

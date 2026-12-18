@@ -190,6 +190,12 @@ export function abrir(nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaHa
     const wk = makeWk();
     const hasPkg = !!(wk && weekendPkg(s));
     const pre = preseasonPanel(s);
+    const enFinde = !!(s.weekend && !s.weekend.preseason);
+    if (enFinde) {
+      return `
+        ${hasPkg ? `<div class="sala-sec" data-sec="tunel_viento">${pkgWeekendHtml(s, wk!, !!pending)}</div>` : `<div class="panel"><div class="hd"><span class="t">📐 Oficina técnica · en el circuito</span></div><div class="bd small dim">No hay ningún paquete nuevo pendiente de medir o montar este fin de semana. El túnel de viento, el banco de motor y los pedidos de fábrica se gestionan en <b>La fábrica</b> entre carreras.</div></div>`}
+        <details class="panel fold"><summary>Ver resumen de desarrollo de la fábrica</summary><div class="bd" style="padding:6px 0 0">${devPanel(s, team, cal, done, hasPkg)}</div></details>`;
+    }
     return `
       ${pre ? `<div class="sala-sec" data-sec="pretemporada">${pre}</div>` : ""}
       ${hasPkg ? `<div class="sala-sec" data-sec="tunel_viento">${pkgWeekendHtml(s, wk!, !!pending)}</div>` : ""}
