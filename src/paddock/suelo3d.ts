@@ -31,6 +31,8 @@ export interface TexturasSuelo {
   dispose(): void;
 }
 
+const sueloCanvasCache = new Map<string, { cv: HTMLCanvasElement; cvB: HTMLCanvasElement; cvR: HTMLCanvasElement }>();
+
 /**
  * Pinta las texturas del suelo. `asfalto` es el color base del circuito; `seco` añade polvo claro (desierto).
  * `detalle` reduce la resolución de la capa macro en calidad baja.
@@ -46,6 +48,22 @@ export function crearTexturasSuelo(opts: {
   nEquipos?: number;
 }): TexturasSuelo {
   const { ancho, fondo } = opts;
+  const sig = `${opts.asfalto}|${opts.seco ? 1 : 0}|${ancho}|${fondo}|${opts.semilla}|${opts.baja ? 1 : 0}|${opts.nEquipos ?? ""}`;
+  const hit = sueloCanvasCache.get(sig);
+  if (hit) {
+    const map = new THREE.CanvasTexture(hit.cv);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.anisotropy = 8;
+    map.generateMipmaps = true;
+    const bump = new THREE.CanvasTexture(hit.cvB);
+    bump.wrapS = bump.wrapT = THREE.RepeatWrapping;
+    bump.repeat.set(ancho / 4, fondo / 4);
+    bump.anisotropy = 4;
+    const rough = new THREE.CanvasTexture(hit.cvR);
+    rough.wrapS = rough.wrapT = THREE.RepeatWrapping;
+    rough.repeat.set(ancho / 4, fondo / 4);
+    return { map, bump, rough, dispose() { map.dispose(); bump.dispose(); rough.dispose(); } };
+  }
   const W = opts.baja ? 1024 : 2048;
   const H = W / 2;
   const sx = W / ancho;
@@ -311,21 +329,34 @@ export function crearTexturasSuelo(opts: {
   map.anisotropy = 8;
   map.generateMipmaps = true;
 
-  // Capa de detalle: árido del asfalto (relieve) y rugosidad, repetidas cada 4 m
+  // Capa de detalle: árido del asfalto (relieve) y rugosidad, repetidas cada 4 m (ImageData evita miles de fillStyle/fillRect)
   const D = 256;
   const cvB = document.createElement("canvas");
   cvB.width = D;
   cvB.height = D;
   const gb = cvB.getContext("2d")!;
-  gb.fillStyle = "#808080";
-  gb.fillRect(0, 0, D, D);
+  const imgB = gb.createImageData(D, D);
+  const dB = imgB.data;
+  for (let i = 0; i < dB.length; i += 4) { dB[i] = dB[i + 1] = dB[i + 2] = 128; dB[i + 3] = 255; }
   const rb = rngDe(opts.semilla * 13 + 3);
+  const pintaCuadro = (arr: Uint8ClampedArray, x0: number, y0: number, s: number, v: number) => {
+    for (let dy = 0; dy < s; dy++) {
+      const yy = y0 + dy;
+      if (yy >= D) break;
+      for (let dx = 0; dx < s; dx++) {
+        const xx = x0 + dx;
+        if (xx >= D) break;
+        const o = (yy * D + xx) * 4;
+        arr[o] = arr[o + 1] = arr[o + 2] = v;
+      }
+    }
+  };
   for (let i = 0; i < 5200; i++) {
     const v = Math.floor(70 + rb() * 120);
-    gb.fillStyle = `rgb(${v},${v},${v})`;
     const s = rb() < 0.15 ? 2 : 1;
-    gb.fillRect(Math.floor(rb() * D), Math.floor(rb() * D), s, s);
+    pintaCuadro(dB, Math.floor(rb() * D), Math.floor(rb() * D), s, v);
   }
+  gb.putImageData(imgB, 0, 0);
   const bump = new THREE.CanvasTexture(cvB);
   bump.wrapS = bump.wrapT = THREE.RepeatWrapping;
   bump.repeat.set(ancho / 4, fondo / 4);
@@ -335,16 +366,20 @@ export function crearTexturasSuelo(opts: {
   cvR.width = D;
   cvR.height = D;
   const gr = cvR.getContext("2d")!;
-  gr.fillStyle = "#e0e0e0";
-  gr.fillRect(0, 0, D, D);
+  const imgR = gr.createImageData(D, D);
+  const dR = imgR.data;
+  for (let i = 0; i < dR.length; i += 4) { dR[i] = dR[i + 1] = dR[i + 2] = 224; dR[i + 3] = 255; }
   for (let i = 0; i < 2600; i++) {
     const v = Math.floor(170 + rb() * 85);
-    gr.fillStyle = `rgb(${v},${v},${v})`;
-    gr.fillRect(Math.floor(rb() * D), Math.floor(rb() * D), 2, 2);
+    pintaCuadro(dR, Math.floor(rb() * D), Math.floor(rb() * D), 2, v);
   }
+  gr.putImageData(imgR, 0, 0);
   const rough = new THREE.CanvasTexture(cvR);
   rough.wrapS = rough.wrapT = THREE.RepeatWrapping;
   rough.repeat.set(ancho / 4, fondo / 4);
+
+  if (sueloCanvasCache.size >= 3) sueloCanvasCache.clear();
+  sueloCanvasCache.set(sig, { cv, cvB, cvR });
 
   return {
     map,

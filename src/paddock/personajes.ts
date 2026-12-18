@@ -10,7 +10,7 @@ import { aperturaBoca, asentirEscucha, destelloFlash, giroCabeza, giroOjos, golp
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { createDracoGltfLoader } from "../ui/car3d";
+import { getSharedDracoGltfLoader } from "../ui/car3d";
 import { decorarEquipo, insignias } from "./ropaEquipo3d";
 import { atuendoDelDia, visteEquipo, type PrendaEquipo, coloresPaleta, type CasillaPaleta } from "./atuendos";
 import { reducedMotion } from "../ui/visual";
@@ -398,19 +398,20 @@ export function cargarRecursosPersonajes(): Promise<RecursosPersonajes | null> {
         const r = await fetch(`${base}ropa.json`, { cache: "no-cache" });
         if (!r.ok) return null;
         const ropa: RopaJson = await r.json();
-        const { loader } = await createDracoGltfLoader();
+        const loader = await getSharedDracoGltfLoader();
 
-        const [gHombre, gMujer] = await Promise.all([
-          loader.loadAsync(`${base}${ropa.hombre.glb}?v=${ropa.hombre.hash}`),
-          loader.loadAsync(`${base}${ropa.mujer.glb}?v=${ropa.mujer.hash}`),
-        ]);
-        // Gestos de Blender: si faltan o fallan, se juega con los 13 clips básicos
-        const gestos = ropa.gestos
-          ? await Promise.all([
+        // Descargar modelos base y gestos en paralelo (si fallan los gestos, se juega con los 13 clips básicos)
+        const gestosP = ropa.gestos
+          ? Promise.all([
               loader.loadAsync(`${base}${ropa.gestos.hombre.glb}?v=${ropa.gestos.hombre.hash}`),
               loader.loadAsync(`${base}${ropa.gestos.mujer.glb}?v=${ropa.gestos.mujer.hash}`),
             ]).catch((err) => { console.warn("gestos de personajes:", err); return null; })
-          : null;
+          : Promise.resolve(null);
+        const [gHombre, gMujer, gestos] = await Promise.all([
+          loader.loadAsync(`${base}${ropa.hombre.glb}?v=${ropa.hombre.hash}`),
+          loader.loadAsync(`${base}${ropa.mujer.glb}?v=${ropa.mujer.hash}`),
+          gestosP,
+        ]);
         const sexo = (g: any, datos: RopaJson["hombre"], extra: any, gen: GeneroPersonaje): RopaSexo => {
           const clips = new Map<AnimacionPersonaje | ClipGesto, THREE.AnimationClip>();
           for (const clip of [...(g.animations ?? []), ...(extra?.animations ?? [])] as THREE.AnimationClip[]) {
