@@ -1,0 +1,11 @@
+MPFB2 / MakeHuman Base Mesh & Rig
+===================================
+
+Los modelos base humanos (hombre y mujer) y el esqueleto `game_engine` en
+`public/assets/paddock/personajes/v2/` se han generado con MPFB2 (MakeHuman
+Plugin For Blender, build 20261010) en Blender 5.3.
+
+- Fuente: MakeHuman Community / MPFB2 (https://extensions.blender.org/add-ons/mpfb/)
+- Licencia de la malla base humana y los targets de MakeHuman: CC0 1.0 Universal
+  (Dominio público, https://creativecommons.org/publicdomain/zero/1.0/)
+- Generación reproducible: `scripts/blender/personajes_v2.py`

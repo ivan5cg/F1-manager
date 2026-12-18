@@ -1,0 +1,58 @@
+# Plan · Personajes v2 (cuerpo humano MPFB2, 2 LODs y captura de movimiento)
+
+Decidido el 18 de diciembre de 2026. Objetivo: sustituir los cuerpos modulares low-poly de Quaternius y los gestos
+forzados con IK a ojo (`scripts/blender/gestos.py`) por personajes humanos bien proporcionados, con ropa detallada,
+animaciones naturales de captura de movimiento real y un único estilo visual coherente, manteniendo reconocibles a
+pilotos, jefes y periodistas y 60 FPS en móvil.
+
+## Decisiones tomadas
+
+| Tema | Decisión |
+|---|---|
+| Cabezas | **Coherentes y reconocibles**: se conservan las cabezas con foto de pilotos, jefes y periodistas (`cabezaPaddock3d.ts`), mejorando cuello, pelo y sombreado; los NPCs genéricos (ingenieros, mecánicos, comisarios, aficionados, VIPs) pasan a cabezas de malla humana MPFB2 (fin del contraste low-poly). |
+| Cuerpo y prendas | **MPFB2 (MakeHuman, CC0)** en Blender 5.3, hombre y mujer con variaciones de complexión, manos anatómicas relajadas y prendas detalladas con volumen real (polo/camiseta, sudadera, chaqueta de equipo, mono de piloto, traje de jefe/gala, chaleco prensa, pantalones y zapatillas con detalle). |
+| Rendimiento en móvil | **2 niveles de detalle (LOD)** generados en Blender: malla detallada (**~8–12k tris**) para primeros planos, escenas y personas cerca (`< 10 m`), y malla ligera (**~2,5k tris**) para gente lejana y calidad baja (`q0`/`q1`) en móvil. |
+| Animaciones | **Captura de movimiento abierta (CC0/libre)** (CMU Mocap + animaciones libres retargeteadas en Blender) para andar, parado, hablar, escuchar y sentarse, más **IK anatómico estricto** (con límites reales de hombro, codo y muñeca y dedos semicerrados) solo para sujetar accesorios (micro, paraguas, cámara, móvil). |
+| Expresiones faciales | Incluidas como **última fase** del plan: parpadeo real, cejas, sonrisa/enfado según el diálogo y visemas de boca. |
+| Peso en el repo | Hasta **~5–6 MB** en total para los `.glb` de personajes y animaciones (Draco + Meshopt), con sus licencias en `public/assets/LICENCIA-*.txt`. |
+
+## Fase 1 · Base humana MPFB2, 2 LODs y prendas detalladas
+
+**Hecha el 18-12-2026.** Lo que hay:
+- Extensión **MPFB2** (build 20261010, CC0) instalada en Blender 5.3 y licencia documentada en `public/assets/LICENCIA-MPFB2.txt`.
+- Generador reproducible `scripts/blender/personajes_v2.py`: crea hombre y mujer con proporciones distintas, esqueleto `game_engine` (53 huesos), manos en pose relajada natural y 16 prendas modulares con volumen real (`Body_camiseta`, `Body_sudadera`, `Body_chaqueta`, `Body_mono`, `Body_traje`, `Body_chaleco`, `Legs_pantalon`, `Legs_mono`, `Legs_vaquero`, `Feet_zapatilla`, `Feet_bota`, `Feet_zapato`, `Head_corto/medio/largo/rapado`).
+- 2 LODs en Draco (`public/assets/paddock/personajes/v2/`):
+  - `hombre_hi.glb`: 11 078 tris (435,4 KB) | `hombre_lo.glb`: 2 654 tris (191,0 KB).
+  - `mujer_hi.glb`: 11 343 tris (442,2 KB) | `mujer_lo.glb`: 2 720 tris (193,7 KB).
+  - Total: **1,26 MB** los 4 archivos + `catalogo.json`.
+- Visor interactivo 3D en `src/paddock/visorPersonajesV2.ts` (`?personajes=v2`) para inspeccionar hombre/mujer, HI/LO, prendas, equipos y el encaje de cabezas con foto. Tests en `tests/personajes-v2.test.ts`.
+
+## Fase 2 · Encaje de cabezas con foto y sombreado coherente
+
+- Adaptar `cabezaPaddock3d.ts` al nuevo cuello y escala del esqueleto MPFB2 (eliminando el cuello largo/fino y el escalón de color entre cabeza y cuello).
+- Suavizar normales, ajustar rugosidad/especular de piel y tela para que las cabezas con foto (pilotos, jefes y periodistas) se integren de forma natural con el cuerpo nuevo.
+- Página de revisión `?paddock=prueba&gestos=1` (o visor de personajes) para inspeccionar todos los roles, complexiones, prendas y cabezas de cerca.
+
+## Fase 3 · Captura de movimiento (mocap abierto) y retarget en Blender
+
+- Descargar y documentar clips de captura de movimiento abiertos/CC0 (CMU Motion Capture / bibliotecas libres en BVH/FBX) en `scripts/blender/mocap/`.
+- Retargetear automáticamente en Blender al esqueleto MPFB2 los clips base: `parado`, `parado_formal`, `andar`, `andar_formal`, `hablar`, `escuchar`, `sentado`, `sentado_hablar`, `brazos_cruzados`, `asentir`, `aplaudir`.
+- Comprimir los clips de animación (cuantización + eliminación de canales redundantes) y comprobar que no haya pies patinando ni saltos en el bucle.
+
+## Fase 4 · Accesorios con IK anatómico estricto
+
+- Rehacer `scripts/blender/gestos.py` sobre las animaciones mocap nuevas, con **límites de rotación anatómicos** en clavícula, hombro, codo y muñeca (prohibido cruzar el antebrazo o invertir el codo) y cierre natural de dedos según el diámetro del accesorio:
+  - Micrófono (`micro_parado`, `micro_entrevista` apuntando a la boca del interlocutor).
+  - Paraguas (`paraguas_parado`, `paraguas_andar`).
+  - Cámara de TV (`camara_tv`, `camara_tv_andar`) y réflex (`foto_parado`, `foto_disparar`).
+  - Móvil (`movil_mirar`, `movil_llamar`).
+- Eliminar por completo las poses rotas (`manos_atras` dislocado, `brazos_cruzados` atravesándose).
+
+## Fase 5 · Integración con LOD dinámico y pruebas de rendimiento
+
+- Actualizar `src/paddock/personajes.ts` y `src/paddock/atuendos.ts` para cargar los nuevos `.glb` con conmutación automática entre `_hi` (`< 10 m` y escenas fijas) y `_lo` (`>= 10 m` o calidad baja).
+- Verificar tests (`paddock-personajes`, `paddock-atuendos`, `paddock-gestos`, `paddock-rostros`, `paddock-pilotos`, `paddock-jefes`, `paddock-movil`) y fluidez con 40 personas en móvil (`q0`/`q1`/`q2`).
+
+## Fase 6 · Expresiones faciales y visemas
+
+- Añadir *shape keys* faciales a las cabezas MPFB2 y sincronizarlas con el texto del diálogo (visemas básicos A/E/O/M/F), parpadeo real y expresiones según el resultado del encuentro (sonrisa, seriedad, enfado).

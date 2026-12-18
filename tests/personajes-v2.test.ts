@@ -1,0 +1,35 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+
+describe("Personajes v2 · Base humana MPFB2 y 2 LODs (PLAN-PERSONAJES-V2.md, fase 1)", () => {
+  const dir = path.resolve("public/assets/paddock/personajes/v2");
+  const catPath = path.join(dir, "catalogo.json");
+
+  it("genera hombre y mujer distintos en HI (~10-12k tris) y LO (~2,5-3k tris) con 53 huesos", () => {
+    assert.ok(fs.existsSync(catPath), "Falta public/assets/paddock/personajes/v2/catalogo.json");
+    const cat = JSON.parse(fs.readFileSync(catPath, "utf8"));
+    const h = cat.sexos.hombre;
+    const m = cat.sexos.mujer;
+    assert.ok(h && m, "Faltan entradas de hombre y mujer en catalogo.json");
+    assert.notEqual(h.hi.hash, m.hi.hash, "Hombre y mujer deben tener proporciones distintas");
+    assert.equal(h.huesos, 53);
+    assert.equal(m.huesos, 53);
+
+    for (const [nombre, sx] of [["hombre", h], ["mujer", m]] as const) {
+      assert.ok(sx.hi.tris_ejemplo >= 8000 && sx.hi.tris_ejemplo <= 13500, `${nombre} HI tris fuera de rango: ${sx.hi.tris_ejemplo}`);
+      assert.ok(sx.lo.tris_ejemplo >= 1800 && sx.lo.tris_ejemplo <= 6500 && sx.lo.tris_ejemplo < sx.hi.tris_ejemplo * 0.6, `${nombre} LO tris fuera de rango: ${sx.lo.tris_ejemplo}`);
+      assert.ok(fs.existsSync(path.join(dir, sx.hi.glb)), `Falta ${sx.hi.glb}`);
+      assert.ok(fs.existsSync(path.join(dir, sx.lo.glb)), `Falta ${sx.lo.glb}`);
+    }
+    const totalKb = h.hi.kb + h.lo.kb + m.hi.kb + m.lo.kb;
+    assert.ok(totalKb <= 3500, `Peso total de mallas demasiado alto: ${totalKb} KB`);
+  });
+
+  it("incluye la licencia CC0 de MPFB2/MakeHuman", () => {
+    const lic = path.resolve("public/assets/LICENCIA-MPFB2.txt");
+    assert.ok(fs.existsSync(lic), "Falta public/assets/LICENCIA-MPFB2.txt");
+    assert.ok(fs.readFileSync(lic, "utf8").includes("CC0"));
+  });
+});
