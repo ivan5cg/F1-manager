@@ -2,6 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { HITOS_MPFB2, listarRostrosV2 } from "../src/paddock/rostroMPFB2";
 
 describe("Personajes v2 · Base humana MPFB2 y 2 LODs (PLAN-PERSONAJES-V2.md, fase 1)", () => {
   const dir = path.resolve("public/assets/paddock/personajes/v2");
@@ -31,5 +32,24 @@ describe("Personajes v2 · Base humana MPFB2 y 2 LODs (PLAN-PERSONAJES-V2.md, fa
     const lic = path.resolve("public/assets/LICENCIA-MPFB2.txt");
     assert.ok(fs.existsSync(lic), "Falta public/assets/LICENCIA-MPFB2.txt");
     assert.ok(fs.readFileSync(lic, "utf8").includes("CC0"));
+  });
+
+  it("expone todos los rostros reconocibles (pilotos, jefes y prensa) y hitos MPFB2 ordenados (fase 2)", () => {
+    const rostros = listarRostrosV2();
+    const porRol = { piloto: 0, jefe: 0, periodista: 0 };
+    for (const r of rostros) {
+      if (r.ficha.rol in porRol) porRol[r.ficha.rol as keyof typeof porRol]++;
+      assert.ok(r.clave.includes(":"), `Clave inválida: ${r.clave}`);
+    }
+    assert.ok(porRol.piloto >= 18, `Se esperaban >= 18 pilotos, hay ${porRol.piloto}`);
+    assert.ok(porRol.jefe >= 8, `Se esperaban >= 8 jefes, hay ${porRol.jefe}`);
+    assert.ok(porRol.periodista >= 4, `Se esperaban >= 4 periodistas, hay ${porRol.periodista}`);
+    assert.ok(
+      HITOS_MPFB2.frente < HITOS_MPFB2.ojos &&
+      HITOS_MPFB2.ojos < HITOS_MPFB2.nariz &&
+      HITOS_MPFB2.nariz < HITOS_MPFB2.labios &&
+      HITOS_MPFB2.labios < HITOS_MPFB2.menton,
+      "Los hitos faciales MPFB2 deben ir ordenados de coronilla a mentón",
+    );
   });
 });

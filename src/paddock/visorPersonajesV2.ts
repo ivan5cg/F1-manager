@@ -7,8 +7,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { getSharedDracoGltfLoader } from "../ui/car3d";
 import { TEAMS } from "../ui/data";
 import { esc } from "../ui/common";
-import { geometriaRostro, modeloRostro, rutaRostro } from "./rostrosPaddock";
-import { materialCabeza } from "./cabezaPaddock3d";
+import { aplicarTinteEquipoPBR, listarRostrosV2, proyectarRostroMPFB2 } from "./rostroMPFB2";
 
 const TRAJES_POR_SEXO: Record<string, string[]> = {
   hombre: ["Traje_casual", "Traje_polo", "Traje_chaqueta", "Traje_mono", "Traje_elegante"],
@@ -16,9 +15,10 @@ const TRAJES_POR_SEXO: Record<string, string[]> = {
 };
 const CALZADOS = ["Calzado_zapatilla", "Calzado_zapato", "Calzado_bota"];
 const PELOS_POR_SEXO: Record<string, string[]> = {
-  hombre: ["Pelo_corto", "Pelo_medio", "Pelo_despeinado", "Foto_piloto"],
-  mujer: ["Pelo_corto", "Pelo_coleta", "Pelo_largo", "Foto_piloto"],
+  hombre: ["Pelo_corto", "Pelo_medio", "Pelo_despeinado"],
+  mujer: ["Pelo_corto", "Pelo_coleta", "Pelo_largo"],
 };
+const ROSTROS_V2 = listarRostrosV2();
 
 export function abrirVisorPersonajesV2(onVolver: () => void) {
   const root = document.getElementById("app")!;
@@ -55,7 +55,13 @@ export function abrirVisorPersonajesV2(onVolver: () => void) {
     const sTraje = root.querySelector<HTMLSelectElement>("#pv2-traje")!;
     sTraje.innerHTML = TRAJES_POR_SEXO[sx].map((t) => `<option value="${t}">${t.replace("Traje_", "")}</option>`).join("");
     const sCab = root.querySelector<HTMLSelectElement>("#pv2-cabeza")!;
-    sCab.innerHTML = PELOS_POR_SEXO[sx].map((p) => `<option value="${p}">${p === "Foto_piloto" ? "Foto (Leclerc)" : p.replace("Pelo_", "Pelo: ")}</option>`).join("");
+    sCab.innerHTML = [
+      ...ROSTROS_V2.map((r) => `<option value="${r.clave}">${esc(r.etiqueta)}</option>`),
+      ...PELOS_POR_SEXO[sx].map((p) => `<option value="${p}">Genérico · ${p.replace("Pelo_", "")}</option>`),
+    ].join("");
+    // Seleccionar Leclerc por defecto si existe
+    const def = ROSTROS_V2.find((r) => r.ficha.id === "leclerc");
+    if (def) sCab.value = def.clave;
   };
   rellenarSelects();
 
@@ -107,104 +113,20 @@ export function abrirVisorPersonajesV2(onVolver: () => void) {
   let cabezaFoto: THREE.Object3D | null = null;
   let vivo = true;
 
-  /** Proyecta la foto del piloto sobre los vértices frontales de `Cabeza_base` (MPFB2) con fundido suave al cuello/lados. */
-  const aplicarFotoSobreCabezaMPFB2 = (mesh: any, ficha: any, imgUrl: string) => {
-    const geo = mesh.geometry;
-    if (!geo.userData.origUv && geo.attributes.uv) {
-      geo.userData.origUv = geo.attributes.uv.clone();
-    }
-    const pos = geo.attributes.position;
-    let yMin = Infinity, yMax = -Infinity;
-    for (let i = 0; i < pos.count; i++) {
-      const y = pos.getY(i);
-      if (y < yMin) yMin = y;
-      if (y > yMax) yMax = y;
-    }
-    // Hitos faciales reales medidos sobre la malla MPFB2 (desde la coronilla yMax)
-    const yMenton = yMax - 0.238;
-    const yLabios = yMax - 0.186;
-    const yNariz = yMax - 0.158;
-    const yOjos = yMax - 0.116;
-    const yFrente = yMax - 0.052;
-    const hitosY = [yMenton, yLabios, yNariz, yOjos, yFrente];
-    const hitosV = [
-      1 - ficha.menton / 768,
-      1 - ficha.labios / 768,
-      1 - ficha.nariz / 768,
-      1 - ficha.iris[1] / 768,
-      1 - ficha.frente / 768,
-    ];
-    const uvs = new Float32Array(pos.count * 2);
-    const cols = new Float32Array(pos.count * 3);
-
-    const eje = ficha.eje / 768;
-    const dxIris = Math.abs(ficha.iris[0] - ficha.eje) / 768;
-    const escalaX = dxIris / 0.0312; // distancia exacta eje-pupila en MPFB2
-
-    const mapV = (y: number) => {
-      if (y <= hitosY[0]) return hitosV[0];
-      for (let k = 0; k < hitosY.length - 1; k++) {
-        if (y <= hitosY[k + 1]) {
-          const t = (y - hitosY[k]) / Math.max(1e-4, hitosY[k + 1] - hitosY[k]);
-          return hitosV[k] + t * (hitosV[k + 1] - hitosV[k]);
-        }
-      }
-      return hitosV[hitosV.length - 1];
-    };
-
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-      const u = THREE.MathUtils.clamp(eje + x * escalaX, 0.02, 0.98);
-      uvs[i * 2] = u;
-      uvs[i * 2 + 1] = THREE.MathUtils.clamp(mapV(y), 0.02, 0.98);
-      // Máscara frontal suave: funde mandíbula, laterales y justo encima de las cejas (sin flequillo fantasma en la frente)
-      const front = THREE.MathUtils.smoothstep(z, 0.018, 0.068);
-      const ancho = 1 - THREE.MathUtils.smoothstep(Math.abs(x), 0.052, 0.084);
-      const yFinCejas = yOjos + 0.026;
-      const alto = THREE.MathUtils.smoothstep(y, yMenton - 0.005, yMenton + 0.025) * (1 - THREE.MathUtils.smoothstep(y, yFinCejas, yFinCejas + 0.022));
-      const m = THREE.MathUtils.clamp(front * ancho * alto, 0, 1);
-      cols[i * 3] = m;
-      cols[i * 3 + 1] = m;
-      cols[i * 3 + 2] = m;
-    }
-    geo.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
-    geo.setAttribute("color", new THREE.BufferAttribute(cols, 3));
-
-    const tex = texLoader.load(imgUrl);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    const baseCol = new THREE.Color(ficha.tono);
-    const mat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      roughness: 0.62,
-      metalness: 0.0,
-      map: tex,
-      vertexColors: false,
-    });
-    // Shader ligero: mezcla la foto facial con el color de piel continuo en mandíbula/cuello/lados (cero borde de careta!)
-    mat.onBeforeCompile = (sh: any) => {
-      sh.vertexShader = sh.vertexShader
-        .replace("#include <common>", "#include <common>\nattribute vec3 color;\nvarying float vMask;")
-        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvMask = color.r;");
-      sh.fragmentShader = sh.fragmentShader
-        .replace("#include <common>", `#include <common>\nvarying float vMask;\nconst vec3 uSkin = vec3(${baseCol.r.toFixed(4)}, ${baseCol.g.toFixed(4)}, ${baseCol.b.toFixed(4)});`)
-        .replace("#include <map_fragment>", "#include <map_fragment>\ndiffuseColor.rgb = mix(uSkin, diffuseColor.rgb, vMask);");
-    };
-    mesh.material = mat;
-  };
-
   const pintar = (grupo: THREE.Group) => {
     const eq = TEAMS.find((t) => t.id === sel("pv2-equipo")) ?? TEAMS[0];
-    const eqCol = new THREE.Color(eq.color);
     const traje = sel("pv2-traje"), calzado = sel("pv2-calzado"), cabeza = sel("pv2-cabeza");
-    const usarFoto = cabeza === "Foto_piloto";
+    const rostroSel = ROSTROS_V2.find((r) => r.clave === cabeza);
+    const usarFoto = !!rostroSel;
     const peloActivo = usarFoto ? "Pelo_corto" : cabeza;
     let tris = 0;
 
     if (cabezaFoto) { cabezaFoto.removeFromParent(); cabezaFoto = null; }
 
-    const modFoto = usarFoto ? (modeloRostro("piloto", "Charles Leclerc") ?? modeloRostro("piloto", "Max Verstappen")) : null;
-    const tonoPiel = modFoto?.ficha?.tono ?? "#d8a888";
-    const mangaCorta = traje === "Traje_mono";
+    const tonoPiel = rostroSel?.ficha.tono ?? "#d8a888";
+    const esMujer = sel("pv2-sexo") === "mujer";
+    const mangaCorta = traje === "Traje_mono" || (esMujer && traje === "Traje_casual");
+    const cinturaY = esMujer ? (traje === "Traje_casual" ? 0.80 : 0.94) : 1.045;
 
     grupo.traverse((obj: any) => {
       if (!obj.isMesh) return;
@@ -226,8 +148,8 @@ export function abrirVisorPersonajesV2(onVolver: () => void) {
 
       if (n === "Cabeza_base") {
         if (!obj.userData.origMat) obj.userData.origMat = obj.material;
-        if (usarFoto && modFoto?.ficha) {
-          aplicarFotoSobreCabezaMPFB2(obj, modFoto.ficha, rutaRostro(modFoto, true));
+        if (usarFoto && rostroSel) {
+          proyectarRostroMPFB2(obj, rostroSel.ficha, texLoader);
         } else {
           if (obj.geometry.userData.origUv) obj.geometry.setAttribute("uv", obj.geometry.userData.origUv);
           obj.material = obj.userData.origMat;
@@ -241,11 +163,11 @@ export function abrirVisorPersonajesV2(onVolver: () => void) {
       for (const m of mats) {
         if (!m?.name) continue;
         if (m.name === "Piel") { m.color.set(tonoPiel); m.needsUpdate = true; }
-        // Tinte de equipo sobre la textura PBR de ropa (conserva botones, pliegues y normal maps; sin teñir traje formal)
         if (m.name.startsWith("Mat_Traje_") && m.name !== "Mat_Traje_elegante") {
-          const tinte = eqCol.clone().lerp(new THREE.Color(0xffffff), 0.32);
-          m.color.copy(tinte);
-          m.needsUpdate = true;
+          aplicarTinteEquipoPBR(m, eq.color, {
+            todoMono: m.name === "Mat_Traje_mono",
+            cinturaY,
+          });
         }
         if (m.name.startsWith("Mat_Pelo_")) {
           m.side = THREE.DoubleSide;

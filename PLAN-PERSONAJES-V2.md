@@ -29,9 +29,11 @@ pilotos, jefes y periodistas y 60 FPS en móvil.
 
 ## Fase 2 · Encaje de cabezas con foto y sombreado coherente
 
-- Adaptar `cabezaPaddock3d.ts` al nuevo cuello y escala del esqueleto MPFB2 (eliminando el cuello largo/fino y el escalón de color entre cabeza y cuello).
-- Suavizar normales, ajustar rugosidad/especular de piel y tela para que las cabezas con foto (pilotos, jefes y periodistas) se integren de forma natural con el cuerpo nuevo.
-- Página de revisión `?paddock=prueba&gestos=1` (o visor de personajes) para inspeccionar todos los roles, complexiones, prendas y cabezas de cerca.
+**Hecha el 18-12-2026.** Lo que hay:
+- Proyección facial por 4 hitos anatómicos (`ojos`, `nariz`, `labios`, `menton`) en `src/paddock/rostroMPFB2.ts` directamente sobre la cabeza y cuello continuos de MPFB2 (`Cabeza_base`), fundiendo mandíbula, laterales y frente hacia el tono de piel de cada ficha (sin efecto careta, sin doble boca y sin escalón de cuello).
+- Catálogo completo de rostros reconocibles (`listarRostrosV2()`): los 19 pilotos, jefes de equipo y periodistas reales disponibles en el visor `?personajes=v2`.
+- Tinte vivo del color de equipo en shader (`aplicarTinteEquipoPBR`) sobre las prendas PBR de MakeHuman CC0 (desaturadas en `scripts/blender/personajes_v2.py` conservando botones, costuras y *normal maps*), separando camisa/chaqueta en color de equipo y pantalón/cinturón en gris oscuro según la altura de cintura de hombre y mujer (y mono entero en color de equipo).
+- Tests ampliados en `tests/personajes-v2.test.ts` (3/3).
 
 ## Fase 3 · Captura de movimiento (mocap abierto) y retarget en Blender
 

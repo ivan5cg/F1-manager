@@ -24,6 +24,7 @@ from pathlib import Path
 
 import bmesh
 import bpy
+import numpy as np
 from mathutils import Euler
 
 from bl_ext.blender_org.mpfb.services.assetservice import AssetService
@@ -137,6 +138,57 @@ def relajar_manos(rig, mesh_objs: list[bpy.types.Object]):
         mod.object = rig
 
 
+def preparar_tenible_pbr(obj, z_cintura: float, todo_mono: bool):
+    """Pinta el color de vértice `COLOR_0` (r=1 en zona teñible por el equipo, r=0 en pantalón/cinturón)
+    y aclara/desatura la textura diffuse de la prenda para que el color del equipo salga vivo conservando
+    arrugas, costuras y botones PBR."""
+    mesh = obj.data
+    ca = mesh.color_attributes.get("Col") or mesh.color_attributes.new(name="Col", type="BYTE_COLOR", domain="CORNER")
+    verts = mesh.vertices
+    for poly in mesh.polygons:
+        for li in poly.loop_indices:
+            z = verts[mesh.loops[li].vertex_index].co.z
+            if todo_mono:
+                t = 1.0
+            else:
+                # Transición limpia en el cinturón (z_cintura - 0.015 .. z_cintura + 0.035)
+                t = max(0.0, min(1.0, (z - (z_cintura - 0.015)) / 0.05))
+            ca.data[li].color = (t, t, t, 1.0)
+
+    # Desaturar y llevar a gris claro la textura diffuse (conservando el contraste de arrugas y botones)
+    if not mesh.materials:
+        return
+    mat = mesh.materials[0]
+    if not mat or not mat.use_nodes:
+        return
+    for node in mat.node_tree.nodes:
+        if node.type == "TEX_IMAGE" and node.image and node.image.name.lower().find("normal") < 0 and node.image.name.lower().find("ao") < 0:
+            # Solo la imagen conectada a Base Color
+            links_bc = [l for l in node.outputs["Color"].links if l.to_socket.name in ("Base Color", "Color", "A")]
+            if not links_bc:
+                continue
+            img = node.image
+            if img.size[0] <= 0:
+                continue
+            if img.users > 1:
+                img = img.copy()
+                node.image = img
+            if max(img.size[0], img.size[1]) > 512:
+                sc = 512 / max(img.size[0], img.size[1])
+                img.scale(max(64, int(round(img.size[0] * sc))), max(64, int(round(img.size[1] * sc))))
+            arr = np.empty(img.size[0] * img.size[1] * 4, dtype=np.float32)
+            img.pixels.foreach_get(arr)
+            px = arr.reshape(-1, 4)
+            lum = 0.299 * px[:, 0] + 0.587 * px[:, 1] + 0.114 * px[:, 2]
+            g = np.clip(np.power(np.clip(lum, 0.0, 1.0), 0.48) * 0.95, 0.18, 0.96)
+            px[:, 0] = g
+            px[:, 1] = g
+            px[:, 2] = g
+            img.pixels.foreach_set(arr)
+            img.pack()
+            break
+
+
 def crear_casquete_pelo(base_obj, rig, nombre: str):
     """Crea un casquete opaco pegado 3 mm sobre el cráneo debajo de las tarjetas de pelo para evitar calvas."""
     z_top = max(v.co.z for v in base_obj.data.vertices)
@@ -198,6 +250,7 @@ def crear_humano_con_assets(sexo: str):
     piezas: list[bpy.types.Object] = []
 
     # Ropa y calzado reales CC0 conservando sus texturas PBR (diffuse + normal + AO)
+    z_cintura = rig.data.bones["spine_01"].head_local.z + 0.02
     for nombre, rel_path in TRAJES[sexo] + CALZADO:
         abs_p = AssetService.find_asset_absolute_path(rel_path)
         if not abs_p:
@@ -207,6 +260,8 @@ def crear_humano_con_assets(sexo: str):
         obj.name = nombre
         if obj.data.materials:
             obj.data.materials[0].name = f"Mat_{nombre}"
+        if nombre.startswith("Traje_") and nombre != "Traje_elegante":
+            preparar_tenible_pbr(obj, z_cintura, todo_mono=(nombre == "Traje_mono"))
         obj.data.polygons.foreach_set("use_smooth", [True] * len(obj.data.polygons))
         obj.data.update()
         piezas.append(obj)
