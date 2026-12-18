@@ -139,8 +139,7 @@ Lo previsto:
   - Cada piloto opina según cómo le fue, su carácter y lo que pasó con el plan; su ingeniero matiza.
   - Tú contestas a cada uno (moral; con un toque entre compañeros, también el hilo del pique).
 - Lo que se dice se guarda con la ronda que se corrió (`Encuentro.ronda`): las promesas se evalúan en la carrera siguiente, los hilos avanzan y te lo recuerdan en el gran premio siguiente.
-- Escenas: `src/ui/despuesCarrera.ts` (guion y panel; fichas en 2D), `src/paddock/zonaMixta3d.ts` y `src/paddock/reunion3d.ts` (el debrief).
-  - La zona mixta es **provisional**: se monta en el hueco libre de la sala de prensa, con la valla y el fondo de patrocinadores hechos con cajas y una textura dibujada. Falta la pieza de Blender junto al centro de medios.
+- Escenas: `src/ui/despuesCarrera.ts` (guion y panel; fichas en 2D), `src/paddock/zonaMixta3d.ts` (usa la pieza de Blender `paddock/escenas/zona_mixta`, 6 032 tris / 51,4 KB en Draco con AO, añadida el 18-12-2026) y `src/paddock/reunion3d.ts` (el debrief).
 - Paradas obligatorias: se abren solas al pasar de los resultados a la temporada (`nav.season`). Se pueden dejar: lo que queda se pierde con su efecto de ignorarlo. No hay ni zona mixta ni debrief en el gran premio suelto.
 - Para revisarlas: `?trascarrera=prueba` (`&equipo=`, `&circuito=`, `&modo=2d`, `&simulada=1` para ver solo la zona mixta). Tests en `tests/paddock-despues.test.ts`.
 
@@ -154,15 +153,12 @@ Lo previsto:
 
 ## Fase 6 · La fábrica
 
-- Entre carreras, desde la pantalla de temporada: plano general de la nave y un toque por zona, cada una con cámara fija y su panel:
-  - **Túnel de viento y CFD**: horas ATR y reparto entre proyectos.
-  - **Banco de motor**: evolución y fiabilidad de la unidad de potencia.
-  - **Taller y fabricación**: piezas en curso, llegadas, presupuesto.
-  - **Despacho del director técnico**: resumen y decisiones.
-- Gente: el director técnico y los jefes de aerodinámica, motor y producción proponen, discuten y avisan («adelantar el paquete a Monza cuesta tanto y sube el riesgo»), atados a los hilos (la pieza que no llega).
-- La parte de desarrollo de la sala `oficina` pasa a la fábrica; en el paddock la oficina se queda con lo del fin de semana (paquete por medir y montar).
-- Versión 2D: la sala de la oficina de hoy.
-- Activos: una nave de fábrica nueva con Blender (`scripts/blender/`), Draco y KTX2/WebP. **Pedir antes de añadir modelos grandes.**
+**Hecha el 18-12-2026.** Lo que hay:
+- Nave de Blender `paddock/escenas/fabrica` (`scripts/blender/escenas.py`, 20 616 tris, 113,0 KB en Draco con AO horneado): túnel de viento y CFD, cabina acristalada de banco de motor, taller con autoclave y despacho del director técnico.
+- Lógica pura en `src/sim/fabrica.ts` (`informeFabrica`): informes y alertas de los 4 responsables de área atados a `s.dev`, presupuesto, ATR y los hilos abiertos de la crónica.
+- Escena 3D con plano general y 4 vistas fijas en `src/paddock/fabrica3d.ts` y UI 3D/2D en `src/ui/fabrica.ts` (en modo 2D o sin WebGL2 abre la sala `oficina`).
+- Accesible entre carreras desde la pantalla de temporada (`src/ui/hubs.ts`, botón «Ir a la fábrica»); durante el fin de semana, la sala `oficina` (`src/ui/salas/oficina.ts`) se centra en el paquete por medir y montar.
+- Página de prueba: `?fabrica=prueba` (`&modo=2d`). Tests en `tests/fabrica.test.ts`.
 
 ## Efectos en pista
 

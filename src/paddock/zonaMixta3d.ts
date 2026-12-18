@@ -1,10 +1,6 @@
 // @ts-nocheck (three no incluye declaraciones .d.ts en este proyecto; los tipos exportados sí se comprueban)
-// Zona mixta en 3D (PLAN-PADDOCK-GP.md, fase 5): tú, de pie delante de un fondo de patrocinadores, y los periodistas al
-// otro lado de una valla, con sus micrófonos. Cámaras fijas: un plano general y uno por quien habla.
-//
-// Provisional, sin pieza de Blender: se monta en el hueco libre de la sala de prensa de la FIA, entre la última fila de
-// sillas y la pared de la puerta, y la valla y el fondo se hacen aquí con cajas y una textura dibujada. La pieza
-// prevista (vallas, fondo y micros junto al centro de medios) queda pendiente (PENDIENTES.md).
+// Zona mixta en 3D (PLAN-PADDOCK-GP.md, fase 5): tú, de pie delante del fondo de patrocinadores, y los periodistas al
+// otro lado de la valla, con sus micrófonos y cámaras de TV. Usa la pieza de Blender paddock/escenas/zona_mixta.
 import * as THREE from "three";
 import { reducedMotion } from "../ui/visual";
 import { montarInterior3D, type InteriorMontado } from "./interiores";
@@ -55,7 +51,7 @@ export async function montarZonaMixta3D(o: {
 }): Promise<ZonaMixtaEscena3D | null> {
   let vivo = true;
   const montado: InteriorMontado | null = await montarInterior3D({
-    id: "sala_prensa",
+    id: "zona_mixta",
     equipoJugador: o.equipo,
     fichaAvatar: o.fichaJefe,
     calidad: o.calidad,
@@ -66,54 +62,39 @@ export async function montarZonaMixta3D(o: {
   });
   if (!montado) return null;
 
-  // ---------------------------------------------------------------- dónde: entre la última fila de sillas y la pared
-  const butacas = montado.sitios.filter((s) => s.nombre.startsWith("SITIO_periodista"));
-  if (!butacas.length) { montado.dispose(); return null; }
-  const zFila = Math.max(...butacas.map((s) => s.z));
-  const xs = butacas.map((s) => s.x);
-  // (el hueco, a la izquierda del centro: lejos de la puerta y entre las dos cámaras de tele de la pieza)
-  const cx = Math.min(...xs) / 2;
-  const zPerio = zFila + 0.95, zValla = zFila + 1.45, zTu = zFila + 1.95, zFondo = zFila + 2.4;
+  // ---------------------------------------------------------------- anclas de la pieza de Blender zona_mixta
+  const sitio = (n: string) => montado.sitios.find((s) => s.nombre === n);
+  const sEnt = sitio("SITIO_entrevistado") ?? { x: 0, y: 0, z: -1.5, yaw: 0 };
+  const cx = sEnt.x, zTu = sEnt.z, zPerio = 0.95, zFondo = -2.8;
 
-  // la valla (postes, barandilla y faldón) y el fondo de patrocinadores
+  // rótulo con el nombre de tu equipo sobre el fondo de patrocinadores de la pieza
   const props = new THREE.Group();
-  const metal = new THREE.MeshStandardMaterial({ color: 0x9aa3ad, metalness: 0.7, roughness: 0.35 });
-  const faldon = new THREE.MeshStandardMaterial({ color: new THREE.Color(o.equipo.color), roughness: 0.8 });
-  const ancho = 3.6;
-  const caja = (w: number, h: number, d: number, x: number, y: number, z: number, m: THREE.Material) => {
-    const me = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
-    me.position.set(x, y, z);
-    me.castShadow = o.calidad > 0;
-    props.add(me);
-  };
-  caja(ancho, 0.05, 0.05, cx, 1.02, zValla, metal);
-  caja(ancho, 0.04, 0.04, cx, 0.55, zValla, metal);
-  for (let i = 0; i <= 4; i++) caja(0.05, 1.05, 0.05, cx - ancho / 2 + (ancho * i) / 4, 0.52, zValla, metal);
-  caja(ancho, 0.42, 0.02, cx, 0.78, zValla + 0.03, faldon);
-  const fondo = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 2.6), new THREE.MeshStandardMaterial({ map: texturaFondo(o.equipo), roughness: 0.9 }));
-  fondo.position.set(cx, 1.4, zFondo);
-  fondo.rotation.y = Math.PI;
+  const fondo = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.8, 2.1),
+    new THREE.MeshStandardMaterial({ map: texturaFondo(o.equipo), roughness: 0.9 }),
+  );
+  fondo.position.set(cx, 1.45, zFondo + 0.08);
   props.add(fondo);
-  caja(4.3, 0.06, 0.08, cx, 2.73, zFondo + 0.02, metal);
   montado.scene.add(props);
 
   // ---------------------------------------------------------------- reparto
   const col2 = o.equipo.color2 ?? "#f4f4f4";
-  const puestos: Puesto[] = [{ id: "tu", x: cx, z: zTu, yaw: Math.PI, fz: -1, rol: "jefe", color: o.equipo.color, color2: col2, opciones: opcionesDeJefe(o.fichaJefe, o.equipo.color, col2, { equipoId: o.equipo.id }) }];
+  const puestos: Puesto[] = [
+    { id: "tu", x: sEnt.x, z: sEnt.z, yaw: sEnt.yaw, fz: 1, rol: "jefe", color: o.equipo.color, color2: col2, opciones: opcionesDeJefe(o.fichaJefe, o.equipo.color, col2, { equipoId: o.equipo.id }) },
+  ];
   const n = Math.max(2, Math.min(3, o.periodistas.length));
   for (let i = 0; i < n; i++) {
     const nombre = o.periodistas[i];
-    const x = cx + (i - (n - 1) / 2) * 1.05;
-    puestos.push({ id: nombre ? `per:${nombre}` : `per#${i}`, x, z: zPerio, yaw: 0, fz: 1, rol: "periodista", color: "#354258", color2: "#e8ecf1", opciones: nombre ? opcionesDePeriodista(nombre) : undefined, genero: i === 1 ? "mujer" : "hombre" });
+    const sm = sitio(`SITIO_medio_${i + 1}`) ?? { x: (i - (n - 1) / 2) * 1.4, y: 0, z: zPerio, yaw: Math.PI };
+    puestos.push({ id: nombre ? `per:${nombre}` : `per#${i}`, x: sm.x, z: sm.z, yaw: sm.yaw, fz: -1, rol: "periodista", color: "#354258", color2: "#e8ecf1", opciones: nombre ? opcionesDePeriodista(nombre) : undefined, genero: i === 1 ? "mujer" : "hombre" });
   }
-  // un cámara de tele detrás, para que se vea que es la zona mixta
-  if (o.calidad > 0) puestos.push({ id: "camara", x: cx + 1.9, z: zPerio - 0.6, yaw: -0.5, fz: 1, rol: "fotografo", color: "#2b2b2b", color2: "#cccccc" });
+  if (o.calidad > 0) puestos.push({ id: "camara", x: cx + 2.4, z: zPerio + 0.9, yaw: Math.PI + 0.35, fz: -1, rol: "fotografo", color: "#2b2b2b", color2: "#cccccc" });
   const reposo = (): AnimacionPersonaje => "parado";
   const charla = (): AnimacionPersonaje => "hablar";
   montado.personajes.colocarEnSitios(puestos.map((p) => ({
     x: p.x, y: 0, z: p.z, yaw: p.yaw, rol: p.rol, animacion: reposo(), color: p.color, color2: p.color2, genero: p.genero ?? "hombre", opciones: p.opciones,
   })));
-  montado.personajes.situarAvatar({ x: cx - 6, z: zFila - 6 });
+  montado.personajes.situarAvatar({ x: cx, z: 6 });
   montado.personajes.avatar.grupo.visible = false;
   const indice = new Map(puestos.map((p, i) => [p.id, i] as [string, number]));
 
@@ -146,22 +127,20 @@ export async function montarZonaMixta3D(o: {
 
   type Plano = { pos: THREE.Vector3; mira: THREE.Vector3; fov: number };
   const bajar = () => (camera.aspect < 1 ? 0.38 : 0.12);
-  // general: desde la sala, por detrás de los periodistas, contigo de frente ante el fondo
+  // general: desde detrás de los periodistas, contigo de frente ante el fondo de patrocinadores
   const general = (): Plano => ({
-    pos: new THREE.Vector3(cx + 0.9, 1.9, zPerio - (camera.aspect < 1 ? 3.2 : 2.4)),
-    mira: new THREE.Vector3(cx, camera.aspect < 1 ? 0.95 : 1.25, zTu),
-    fov: camera.aspect < 1 ? 70 : 48,
+    pos: new THREE.Vector3(cx + 1.4, 2.0, zPerio + (camera.aspect < 1 ? 2.6 : 2.1)),
+    mira: new THREE.Vector3(cx, camera.aspect < 1 ? 0.95 : 1.2, zTu),
+    fov: camera.aspect < 1 ? 66 : 48,
   });
   const planoDe = (id: string): Plano => {
     const p = puestos[indice.get(id) ?? -1];
     if (!p) return general();
     if (p.id === "tu") {
-      // (entre dos periodistas, por encima de la valla)
-      return { pos: new THREE.Vector3(cx + 0.55, 1.7, zPerio - 0.4), mira: new THREE.Vector3(cx, 1.55 - bajar(), zTu), fov: camera.aspect < 1 ? 56 : 40 };
+      return { pos: new THREE.Vector3(cx + 0.5, 1.7, zPerio + 0.3), mira: new THREE.Vector3(cx, 1.55 - bajar(), zTu), fov: camera.aspect < 1 ? 56 : 40 };
     }
-    // a un periodista, desde detrás de la valla y a un lado (para que no le tape tu cabeza)
     const lado = p.x >= cx ? 0.75 : -0.75;
-    return { pos: new THREE.Vector3(p.x + lado, 1.62, zFondo - 0.1), mira: new THREE.Vector3(p.x, 1.45 - bajar() * 0.6, p.z), fov: camera.aspect < 1 ? 62 : 46 };
+    return { pos: new THREE.Vector3(p.x + lado, 1.62, zTu - 0.2), mira: new THREE.Vector3(p.x, 1.45 - bajar() * 0.6, p.z), fov: camera.aspect < 1 ? 62 : 46 };
   };
   let objetivo = general();
   const camPos = objetivo.pos.clone(), camMira = objetivo.mira.clone();
@@ -194,7 +173,7 @@ export async function montarZonaMixta3D(o: {
     renderer.render(montado.scene, camera);
   };
   raf = requestAnimationFrame(bucle);
-  if (import.meta.env?.DEV) (window as any).__zona3d = { cx, zFila, puestos, camara: () => camera.position.toArray() };
+  if (import.meta.env?.DEV) (window as any).__zona3d = { cx, zTu, zPerio, puestos, camara: () => camera.position.toArray() };
 
   let hablando: string | null = null;
   return {

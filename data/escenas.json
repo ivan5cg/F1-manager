@@ -370,6 +370,38 @@
           -5.9
         ]
       ]
+    },
+    "zona_mixta": {
+      "clave": "escenas/zona_mixta",
+      "titulo": "Zona mixta",
+      "subtitulo": "Declaraciones tras la carrera",
+      "salaBase": "prensa",
+      "tieneMuroFrente": true,
+      "puertaEntrada": "PUERTA_salida",
+      "umbralEntrada": [0, 2.8],
+      "camara": { "objetivo": [0, -0.5], "distancia": 9.5, "minDist": 4, "maxDist": 16, "azimut": 0, "inclinacion": 0.6 },
+      "maxNpcsPorCalidad": [4, 6, 8],
+      "usos": {},
+      "puertas": {
+        "PUERTA_salida": { "destino": "salida", "etiqueta": "Salir de la zona mixta", "icono": "🚪", "altura": 2.4 }
+      },
+      "obstaculos": [[-3.7, -0.1, 3.7, 0.4]]
+    },
+    "fabrica": {
+      "clave": "escenas/fabrica",
+      "titulo": "Fábrica del equipo",
+      "subtitulo": "Túnel de viento, banco de motor, taller y dirección técnica",
+      "salaBase": "oficina",
+      "tieneMuroFrente": true,
+      "puertaEntrada": "PUERTA_salida",
+      "umbralEntrada": [0, 7.2],
+      "camara": { "objetivo": [0, 0], "distancia": 24, "minDist": 8, "maxDist": 36, "azimut": 0, "inclinacion": 0.78 },
+      "maxNpcsPorCalidad": [4, 6, 8],
+      "usos": {},
+      "puertas": {
+        "PUERTA_salida": { "destino": "salida", "etiqueta": "Volver a la temporada", "icono": "🚪", "altura": 3.0 }
+      },
+      "obstaculos": [[-11.0, -7.2, -2.0, -1.6], [2.2, -7.2, 11.4, -1.6]]
     }
   }
 }
