@@ -29,33 +29,41 @@ export function blur(src, win, n) {
   return out;
 }
 
+const detailDataCache = new Map();
 export function detailTex(kind, maxAniso = 8) {
-  const N = 256, H = new Float32Array(N * N), A = new Float32Array(N * N), out = new Uint8Array(N * N * 4);
-  const lat = (x, y, per, sd) => hash2(mod(x, per) * 1.37 + sd, mod(y, per) * 1.91 - sd);
-  const tn = (x, y, per, sd) => {
-    const fx = (x / N) * per, fy = (y / N) * per, xi = Math.floor(fx), yi = Math.floor(fy), xf = fx - xi, yf = fy - yi;
-    const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
-    const a = lat(xi, yi, per, sd), b = lat(xi + 1, yi, per, sd), c = lat(xi, yi + 1, per, sd), d = lat(xi + 1, yi + 1, per, sd);
-    return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
-  };
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const i = y * N + x, sp = hash2(x * 3.1 + 5, y * 2.7 + 9);
-    if (kind === "asfalto") {
-      const h = 0.42 * tn(x, y, 128, 1) + 0.3 * tn(x, y, 64, 2) + 0.18 * tn(x, y, 32, 3) + 0.1 * tn(x, y, 8, 4);
-      H[i] = h; A[i] = 0.5 + (h - 0.5) * 0.9 + (sp > 0.94 ? 0.3 : sp < 0.05 ? -0.22 : 0);
-    } else if (kind === "hierba") {
-      const h = 0.34 * tn(x, y, 96, 5) + 0.3 * tn(x, y, 48, 6) + 0.22 * tn(x, y, 20, 7) + 0.14 * tn(x, y, 6, 8);
-      H[i] = h; A[i] = 0.5 + (h - 0.5) * 1.5 + (sp - 0.5) * 0.3;
-    } else {
-      const r = 1 - Math.abs(tn(x, y, 72, 9) - 0.5) * 2, r2 = 1 - Math.abs(tn(x, y, 36, 10) - 0.5) * 2;
-      H[i] = 0.6 * r + 0.4 * r2; A[i] = 0.5 + (tn(x, y, 72, 11) - 0.5) * 1.1 + (sp - 0.5) * 0.35;
+  const N = 64;
+  let out = detailDataCache.get(kind);
+  if (!out) {
+    // Textura procedural de respaldo mientras llegan las KTX2/WebP reales: 64×64 basta y evita bloquear el arranque
+    const H = new Float32Array(N * N), A = new Float32Array(N * N);
+    out = new Uint8Array(N * N * 4);
+    const lat = (x, y, per, sd) => hash2(mod(x, per) * 1.37 + sd, mod(y, per) * 1.91 - sd);
+    const tn = (x, y, per, sd) => {
+      const fx = (x / N) * per, fy = (y / N) * per, xi = Math.floor(fx), yi = Math.floor(fy), xf = fx - xi, yf = fy - yi;
+      const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+      const a = lat(xi, yi, per, sd), b = lat(xi + 1, yi, per, sd), c = lat(xi, yi + 1, per, sd), d = lat(xi + 1, yi + 1, per, sd);
+      return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+    };
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const i = y * N + x, sp = hash2(x * 3.1 + 5, y * 2.7 + 9);
+      if (kind === "asfalto") {
+        const h = 0.42 * tn(x, y, 32, 1) + 0.3 * tn(x, y, 16, 2) + 0.18 * tn(x, y, 8, 3) + 0.1 * tn(x, y, 4, 4);
+        H[i] = h; A[i] = 0.5 + (h - 0.5) * 0.9 + (sp > 0.94 ? 0.3 : sp < 0.05 ? -0.22 : 0);
+      } else if (kind === "hierba") {
+        const h = 0.34 * tn(x, y, 32, 5) + 0.3 * tn(x, y, 16, 6) + 0.22 * tn(x, y, 8, 7) + 0.14 * tn(x, y, 4, 8);
+        H[i] = h; A[i] = 0.5 + (h - 0.5) * 1.5 + (sp - 0.5) * 0.3;
+      } else {
+        const r = 1 - Math.abs(tn(x, y, 24, 9) - 0.5) * 2, r2 = 1 - Math.abs(tn(x, y, 12, 10) - 0.5) * 2;
+        H[i] = 0.6 * r + 0.4 * r2; A[i] = 0.5 + (tn(x, y, 24, 11) - 0.5) * 1.1 + (sp - 0.5) * 0.35;
+      }
     }
-  }
-  const K = kind === "asfalto" ? 2.2 : kind === "hierba" ? 3.2 : 4.5;
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const i = y * N + x, dx = (H[y * N + ((x + 1) % N)] - H[y * N + ((x + N - 1) % N)]) * K, dz = (H[((y + 1) % N) * N + x] - H[((y + N - 1) % N) * N + x]) * K;
-    const l = Math.hypot(dx, 1, dz);
-    out[i * 4] = clamp(A[i], 0, 1) * 255; out[i * 4 + 1] = (0.5 - 0.5 * dx / l) * 255; out[i * 4 + 2] = (0.5 - 0.5 * dz / l) * 255; out[i * 4 + 3] = clamp(0.5 + (H[i] - 0.5) * 0.8, 0, 1) * 255;
+    const K = kind === "asfalto" ? 2.2 : kind === "hierba" ? 3.2 : 4.5;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const i = y * N + x, dx = (H[y * N + ((x + 1) % N)] - H[y * N + ((x + N - 1) % N)]) * K, dz = (H[((y + 1) % N) * N + x] - H[((y + N - 1) % N) * N + x]) * K;
+      const l = Math.hypot(dx, 1, dz);
+      out[i * 4] = clamp(A[i], 0, 1) * 255; out[i * 4 + 1] = (0.5 - 0.5 * dx / l) * 255; out[i * 4 + 2] = (0.5 - 0.5 * dz / l) * 255; out[i * 4 + 3] = clamp(0.5 + (H[i] - 0.5) * 0.8, 0, 1) * 255;
+    }
+    detailDataCache.set(kind, out);
   }
   const t = new THREE.DataTexture(out, N, N, THREE.RGBAFormat);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true;

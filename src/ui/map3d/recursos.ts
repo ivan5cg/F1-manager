@@ -3,10 +3,10 @@
 import * as THREE from "three";
 import { toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
-import { collect, createDracoGltfLoader } from "../car3d";
+import { collect, getSharedDracoGltfLoader } from "../car3d";
 import { getTrackVisual, ENV_TRACK_IDS } from "../trackVisuals";
+import { LANDMARKS } from "../landmarks";
 import { cargaManifiesto, cargaPieza } from "../kit3d";
-import { cargaPaqueteCircuito } from "./circuitoGlb";
 
 export const ASSET = (p) => `${import.meta.env.BASE_URL}assets/${p}`;
 
@@ -21,13 +21,41 @@ const cityTplP = new Map();
 export const HITO_TPL = new Map();
 const hitoTplP = new Map();
 
+const especialesP = new Map();
+function especialesNecesarias(id, vis) {
+  const pref = [];
+  if (vis.tunnel) pref.push("especiales/tunel_");
+  if (vis.overpass) pref.push("especiales/puente8_");
+  if (vis.overArch) pref.push("especiales/hotel_");
+  const lms = LANDMARKS[id] || [];
+  if (lms.some((l) => l.shape === "ferris" && l.id === "singapore_flyer")) pref.push("especiales/flyer_");
+  if (lms.some((l) => l.shape === "ferris" && l.id !== "singapore_flyer")) pref.push("especiales/noria_");
+  return pref;
+}
+function loadEspecialesTemplates(id, vis) {
+  const pref = especialesNecesarias(id, vis);
+  if (!pref.length) return Promise.resolve();
+  if (!especialesP.has(id)) especialesP.set(id, (async () => {
+    try {
+      const man = await cargaManifiesto("kit");
+      const claves = Object.keys(man?.piezas ?? {}).filter((k) => pref.some((p) => k.startsWith(p)));
+      await Promise.all(claves.map(async (k) => {
+        if (KIT_TPL.has(k)) return;
+        const pz = await cargaPieza("kit", k);
+        if (pz) KIT_TPL.set(k, kitTemplate(pz.plantilla, pz.entrada));
+      }));
+    } catch (e) { console.warn("piezas especiales de Blender:", e); }
+  })());
+  return especialesP.get(id);
+}
+
 /** Descarga y cachea el entorno 3D de un circuito si existe (null si no está o falla). De paso deja cargadas las
  *  piezas de Blender que el decorado necesita al montarse (gradas), sin esperar más de unos segundos por ellas. */
 export async function loadTrackEnv(id) {
-  const urb = getTrackVisual(id).urban;
-  const paqGlb = cargaPaqueteCircuito(id).catch(() => null);
+  const vis = getTrackVisual(id);
+  const urb = vis.urban;
   const kit = Promise.race([
-    Promise.all([loadKitTemplates(), urb ? loadCityTemplates(urb) : null, loadHitoTemplates(id), paqGlb]),
+    Promise.all([loadKitTemplates(), loadEspecialesTemplates(id, vis), urb ? loadCityTemplates(urb) : null, loadHitoTemplates(id)]),
     new Promise((r) => setTimeout(r, 6000)),
   ]);
   if (!ENV_TRACK_IDS.has(id)) {
@@ -53,13 +81,11 @@ export function loadKitTemplates() {
   if (!kitTplP) kitTplP = (async () => {
     try {
       const man = await cargaManifiesto("kit");
-      const claves = Object.keys(man?.piezas ?? {}).filter((k) => k.startsWith("gradas/") || k.startsWith("boxes/") || k.startsWith("pista/") || k.startsWith("especiales/"));
-      const out = new Map();
+      const claves = Object.keys(man?.piezas ?? {}).filter((k) => k.startsWith("gradas/") || k.startsWith("boxes/") || k.startsWith("pista/"));
       await Promise.all(claves.map(async (k) => {
         const pz = await cargaPieza("kit", k);
-        if (pz) out.set(k, kitTemplate(pz.plantilla, pz.entrada));
+        if (pz) KIT_TPL.set(k, kitTemplate(pz.plantilla, pz.entrada));
       }));
-      KIT_TPL = out;
     } catch (e) { console.warn("piezas de Blender:", e); }
     return KIT_TPL;
   })();
@@ -360,8 +386,7 @@ export function modLoadLandmarkGlb(trackId, lmId) {
 }
 
 export function getSharedGltfLoader() {
-  if (!modGltfLoaderP) modGltfLoaderP = createDracoGltfLoader().then(({ loader }) => loader);
-  return modGltfLoaderP;
+  return getSharedDracoGltfLoader();
 }
 
 export function modLoadSafetyCar() {
