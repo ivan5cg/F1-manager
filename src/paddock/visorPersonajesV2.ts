@@ -14,6 +14,7 @@ import {
   proyectarRostroMPFB2,
 } from "./rostroMPFB2";
 import { adaptarClipAEsqueleto, cargarAnimacionesV2, CLIPS_V2 } from "./animacionesV2";
+import { aplicarExpresionMPFB2, calcularEstadoFacialV2, type EmocionFacialV2 } from "./expresionesV2";
 
 const TRAJES_POR_SEXO: Record<string, string[]> = {
   hombre: ["Traje_casual", "Traje_polo", "Traje_chaqueta", "Traje_mono", "Traje_elegante"],
@@ -46,6 +47,13 @@ export function abrirVisorPersonajesV2(onVolver: () => void) {
           <select id="pv2-calzado">${CALZADOS.map((c) => `<option value="${c}">${c.replace("Calzado_", "")}</option>`).join("")}</select>
           <select id="pv2-cabeza"></select>
           <select id="pv2-anim">${CLIPS_V2.map((c) => `<option value="${c}">${c.replace(/_/g, " ")}</option>`).join("")}<option value="reposo">pose reposo (A)</option></select>
+          <select id="pv2-expr">
+            <option value="neutra">Expresión: neutra</option>
+            <option value="sonrisa">Expresión: sonrisa</option>
+            <option value="seriedad">Expresión: seriedad</option>
+            <option value="enfado">Expresión: enfado</option>
+            <option value="hablando">Expresión: hablando (visemas)</option>
+          </select>
         </div>
         <div class="small dim">Arrastra para rotar 360° · rueda/pellizco para acercar a cara, cuello, ropa y manos.</div>
       </div>
@@ -402,13 +410,34 @@ export function abrirVisorPersonajesV2(onVolver: () => void) {
   }
 
   const reloj = new THREE.Clock();
+  let tiempoExpr = 0;
   let raf = 0;
+  const TEXTO_DEMO_VISEMAS = "Hemos trabajado muy duro en el ritmo de carrera y la estrategia de neumáticos para mañana.";
   const bucle = () => {
     if (!vivo) return;
     raf = requestAnimationFrame(bucle);
     const dt = Math.min(reloj.getDelta(), 0.05);
+    tiempoExpr += dt;
     if (mixer) mixer.update(dt);
     actualizarAccesorio();
+    if (actual) {
+      const cab = actual.getObjectByName("Cabeza_base") as THREE.Mesh | undefined;
+      if (cab?.morphTargetInfluences) {
+        const exprSel = sel("pv2-expr");
+        const animSel = sel("pv2-anim");
+        const habla = exprSel === "hablando" || animSel === "hablar" || animSel === "sentado_hablar" || animSel === "micro_hablar";
+        const emocion: EmocionFacialV2 = exprSel === "sonrisa" || exprSel === "seriedad" || exprSel === "enfado" ? exprSel : "neutra";
+        const estado = calcularEstadoFacialV2({
+          tiempo: tiempoExpr,
+          semilla: 17,
+          habla,
+          apertura: habla ? 0.92 : 0,
+          texto: habla ? TEXTO_DEMO_VISEMAS : undefined,
+          emocion,
+        });
+        aplicarExpresionMPFB2(cab, estado, Math.min(1, dt * 18));
+      }
+    }
     controls.update();
     renderer.render(scene, camera);
   };

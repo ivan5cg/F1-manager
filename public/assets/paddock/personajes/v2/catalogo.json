@@ -5,8 +5,8 @@
     "hombre": {
       "hi": {
         "glb": "hombre_hi.glb",
-        "kb": 587.0,
-        "hash": "bd65a4b35fb6",
+        "kb": 655.5,
+        "hash": "507f450d19ba",
         "tris_ejemplo": 11489,
         "piezas": {
           "Cuerpo_base": 1635,
@@ -56,8 +56,8 @@
     "mujer": {
       "hi": {
         "glb": "mujer_hi.glb",
-        "kb": 515.5,
-        "hash": "bef68c844180",
+        "kb": 581.7,
+        "hash": "c9555d0ce038",
         "tris_ejemplo": 14986,
         "piezas": {
           "Cuerpo_base": 1635,

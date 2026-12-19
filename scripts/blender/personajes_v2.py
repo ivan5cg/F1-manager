@@ -417,7 +417,97 @@ def contar_tris(obj) -> int:
     return sum(len(p.vertices) - 2 for p in obj.data.polygons)
 
 
-def exportar_glb(rig, piezas: list[bpy.types.Object], ruta: Path):
+SHAPE_KEYS_FACIALES = (
+    "parpadeo",
+    "visema_A",
+    "visema_E",
+    "visema_O",
+    "visema_M",
+    "visema_F",
+    "sonrisa",
+    "enfado",
+)
+
+
+def anadir_shape_keys_faciales(cabeza: bpy.types.Object):
+    """
+    Añade los 8 shape keys faciales (parpadeo, 5 visemas A/E/O/M/F, sonrisa y enfado)
+    a `Cabeza_base` usando los hitos anatómicos exactos de MPFB2 (metros desde coronilla z_top).
+    """
+    if cabeza.data.shape_keys:
+        cabeza.shape_key_clear()
+    cabeza.shape_key_add(name="Basis", from_mix=False)
+
+    verts = cabeza.data.vertices
+    z_top = max(v.co.z for v in verts)
+    z_ojos = z_top - 0.116
+    z_cejas = z_top - 0.094
+    z_labios = z_top - 0.186
+    z_menton = z_top - 0.238
+    dx_iris = 0.0312
+
+    def g(val: float, centro: float, radio: float) -> float:
+        d = (val - centro) / max(1e-5, radio)
+        return math.exp(-d * d)
+
+    for nombre in SHAPE_KEYS_FACIALES:
+        sk = cabeza.shape_key_add(name=nombre, from_mix=False)
+        for i, v in enumerate(verts):
+            x, y, z = v.co.x, v.co.y, v.co.z
+            if y > -0.02:
+                continue
+            frente = max(0.0, min(1.0, (-y - 0.02) / 0.05))
+            dx = dy = dz = 0.0
+
+            if nombre == "parpadeo":
+                w_ojo = g(abs(x), dx_iris, 0.017) * g(z, z_ojos + 0.006, 0.009)
+                dz = -0.0095 * w_ojo * frente
+                dy = -0.0015 * w_ojo * frente
+            elif nombre == "visema_A":
+                # Mandíbula y labio inferior bajan formando una A clara
+                if z < z_labios + 0.004:
+                    w_m = g(x, 0.0, 0.036) * g(z, z_labios - 0.018, 0.026)
+                    dz = -0.019 * w_m * frente
+                    dy = 0.005 * w_m * frente
+            elif nombre == "visema_E":
+                w_com = g(abs(x), 0.026, 0.015) * g(z, z_labios, 0.014)
+                dx = math.copysign(0.0065, x) * w_com * frente
+                if z < z_labios + 0.003:
+                    w_inf = g(x, 0.0, 0.032) * g(z, z_labios - 0.012, 0.020)
+                    dz = -0.0085 * w_inf * frente
+            elif nombre == "visema_O":
+                w_lab = g(x, 0.0, 0.028) * g(z, z_labios - 0.004, 0.018)
+                dx = -x * 0.22 * w_lab * frente
+                dy = -0.0085 * w_lab * frente
+                if z < z_labios:
+                    dz = -0.011 * w_lab * frente
+            elif nombre == "visema_M":
+                w_sup = g(x, 0.0, 0.028) * g(z, z_labios + 0.005, 0.007)
+                w_inf = g(x, 0.0, 0.028) * g(z, z_labios - 0.006, 0.008)
+                dz = (-0.0035 * w_sup + 0.0045 * w_inf) * frente
+                dy = 0.002 * (w_sup + w_inf) * frente
+            elif nombre == "visema_F":
+                w_inf = g(x, 0.0, 0.026) * g(z, z_labios - 0.006, 0.009)
+                dy = 0.0065 * w_inf * frente
+                dz = 0.0035 * w_inf * frente
+            elif nombre == "sonrisa":
+                w_com = g(abs(x), 0.028, 0.016) * g(z, z_labios, 0.016)
+                w_pom = g(abs(x), 0.040, 0.020) * g(z, z_ojos - 0.022, 0.018)
+                dx = math.copysign(0.0065, x) * w_com * frente
+                dz = (0.010 * w_com + 0.0035 * w_pom) * frente
+                dy = 0.004 * w_com * frente
+            elif nombre == "enfado":
+                w_cej = g(abs(x), 0.016, 0.018) * g(z, z_cejas, 0.012)
+                w_com = g(abs(x), 0.026, 0.014) * g(z, z_labios, 0.013)
+                dx = -math.copysign(0.0045, x) * w_cej * frente
+                dz = (-0.0095 * w_cej - 0.0055 * w_com) * frente
+                dy = -0.002 * w_cej * frente
+
+            if dx or dy or dz:
+                sk.data[i].co = (x + dx, y + dy, z + dz)
+
+
+def exportar_glb(rig, piezas: list[bpy.types.Object], ruta: Path, exportar_morph: bool = False):
     ruta.parent.mkdir(parents=True, exist_ok=True)
     bpy.ops.object.select_all(action="DESELECT")
     rig.select_set(True)
@@ -432,6 +522,8 @@ def exportar_glb(rig, piezas: list[bpy.types.Object], ruta: Path):
         export_skins=True,
         export_all_influences=False,
         export_animations=False,
+        export_morph=exportar_morph,
+        export_morph_normal=False,
         export_image_format="WEBP",
         export_image_quality=75,
         export_draco_mesh_compression_enable=True,
@@ -450,18 +542,23 @@ def generar_sexo(sexo: str) -> dict:
     t0 = time.time()
     rig, piezas = crear_humano_con_assets(sexo)
 
-    # HI: texturas PBR a 512 px en WebP + ~10-12k tris
+    # HI: texturas PBR a 512 px en WebP + ~10-12k tris + 8 shape keys faciales en Cabeza_base
     optimizar_imagenes(512)
     aplicar_lod(piezas, 0.25)
+    cabeza_obj = next((p for p in piezas if p.name == "Cabeza_base"), None)
+    if cabeza_obj:
+        anadir_shape_keys_faciales(cabeza_obj)
     ruta_hi = OUT_DIR / f"{sexo}_hi.glb"
-    exportar_glb(rig, piezas, ruta_hi)
+    exportar_glb(rig, piezas, ruta_hi, exportar_morph=True)
     tris_hi = {p.name: contar_tris(p) for p in piezas}
 
-    # LO: texturas a 256 px en WebP + ~2,5-3k tris
+    # LO: limpiar shape keys antes de decimar + texturas a 256 px en WebP + ~2,5-5k tris
+    if cabeza_obj and cabeza_obj.data.shape_keys:
+        cabeza_obj.shape_key_clear()
     optimizar_imagenes(256)
     aplicar_lod(piezas, 0.25)
     ruta_lo = OUT_DIR / f"{sexo}_lo.glb"
-    exportar_glb(rig, piezas, ruta_lo)
+    exportar_glb(rig, piezas, ruta_lo, exportar_morph=False)
     tris_lo = {p.name: contar_tris(p) for p in piezas}
 
     kb_hi = round(ruta_hi.stat().st_size / 1024, 1)
