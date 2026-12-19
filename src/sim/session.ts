@@ -8,7 +8,7 @@ import { Rng, clamp } from "./rng";
 import { caracterOf, type Caracter } from "./caracter";
 import { Track, Minisector, msTimeAtGrip, MIN_MASS, REF_CAR } from "./track";
 import { type Setup, type SessionSetup, WET_SHIFT, SETUP_Q, SETUP_GRIP } from "./setup";
-import { Compound, COMPOUNDS, DRY, HiddenTyre, TyreSet, applyNomination, setGrip, waterGrip, updateSet, rubberGrip, axleGrip, warmBlankets, setWear, bestWaterGrip, WET, treadT, blisterT, grainT, driverRough } from "./tyres";
+import { Compound, COMPOUNDS, DRY, HiddenTyre, TyreSet, Q3_SET, newSet, applyNomination, setGrip, waterGrip, updateSet, rubberGrip, axleGrip, warmBlankets, setWear, bestWaterGrip, WET, treadT, blisterT, grainT, driverRough } from "./tyres";
 import { WeatherState, stepWeather, rainAt, evaporation, waterStep, windNow } from "./weather";
 import { PU_WEAR, puLife, puPowerLoss, puHazard, FAIL_LAPS } from "./powerunit";
 import { Plan, type Stint, planStrategy, planWithStops, stintProfile, aiDecide, aiModes, aiErs, TeamKnowledge, practiceProgram, qualiTick, pickSet, learnFromRun, aiRedFlagTyres, practiceWeather, wrongTyresForWater, teamForecast, ruleSatisfied, NOSE_TIME, qualiCanImprove } from "./strategy";
@@ -3180,6 +3180,11 @@ export class Session {
       this.chequered = false;
       this.partT = 0;
       this.durationS = this.parts[this.part].minutes * 60;
+      // reglamento 2026: los que pasan a Q3 reciben un juego extra de blandos solo para esa parte (se devuelve al
+      // acabar la clasificación, ver Weekend.finish). Así nadie llega a Q3 sin un juego nuevo.
+      if (this.kind === "Q" && this.parts[this.part].advance === null) {
+        for (const c of ord.slice(0, part.advance)) if (!c.e.sets.some((x) => x.id === Q3_SET)) c.e.sets.push(newSet("S", Q3_SET));
+      }
     } else {
       this.finished = true;
       const pole = ord[0];
