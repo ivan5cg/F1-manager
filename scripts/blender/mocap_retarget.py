@@ -681,8 +681,8 @@ def generar_clips_accesorios(rig, base_parado, base_andar):
     clips["movil_mirar"] = aplicar_capa_accesorio(base_parado, ik_movil_m, cabeza_pitch_deg=16.0, osc_mano_deg=1.5)
 
     ik_movil_ll = resolver_ik_brazo(
-        rig, "r", Vector((-0.15, -0.12, 1.56)), Vector((-0.40, -0.14, 1.28)),
-        dir_mano=Vector((0.35, -0.25, 0.90)), cierre_dedos=0.55,
+        rig, "r", Vector((-0.14, -0.05, 1.46)), Vector((-0.38, -0.10, 1.22)),
+        dir_mano=Vector((0.25, -0.15, 0.95)), cierre_dedos=0.55,
     )
     clips["movil_llamar"] = aplicar_capa_accesorio(base_parado, ik_movil_ll, osc_mano_deg=1.5)
 
