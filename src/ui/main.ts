@@ -411,6 +411,11 @@ void claimTab().then(initStore).then(() => {
     abrirFabrica(nav, sp, otra, { prueba: true, modo: params.get("modo") === "2d" ? "2d" : undefined });
     return;
   }
+  // Visor interactivo de Personajes v2 MPFB2 (PLAN-PERSONAJES-V2.md, fase 1): ?personajes=v2
+  if (params.get("personajes") === "v2") {
+    void import("../paddock/visorPersonajesV2").then((m) => m.abrirVisorPersonajesV2(() => { history.replaceState(null, "", location.pathname); enter(); }));
+    return;
+  }
   // Prueba del mercado de fichajes 3D (bloque 8b): ?mercado=prueba (&q=0|1|2, &equipo=<id>)
   if (params.get("mercado") === "prueba") {
     const qm = params.get("q");

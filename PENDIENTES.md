@@ -47,6 +47,16 @@ La gama de 2027 está hecha con suposiciones, a falta de la homologación. Cuand
 J1 a J7 hechos (encuentros que te abordan, primera persona, viaje rápido, paddock compacto, charlas y espionaje, mercado e invitados VIP).
 - [ ] **Ajustes tras probarlo en el móvil**: distancias y tiempos de los abordajes, sensibilidad al mirar y, si marea, el giro a saltos de 30° (no hecho).
 
+## Paddock · personajes v2 (`PLAN-PERSONAJES-V2.md`)
+
+Decidido el 18 de diciembre de 2026: sustituir el cuerpo de Quaternius y los gestos manuales por base humana MPFB2 (2 LODs: ~10k y ~2,5k tris), cabezas coherentes (manteniendo reconocibles a pilotos, jefes y periodistas), mocap abierto y expresiones faciales.
+Fase 1 hecha el 18-12-2026 (base humana MPFB2 en hombre/mujer, prendas PBR CC0, 2 LODs HI/LO y visor `?personajes=v2`; ver el plan).
+Fase 2 hecha el 18-12-2026 (proyección facial de 4 hitos en `rostroMPFB2.ts` para pilotos, jefes y prensa sobre cabeza+cuello continuos MPFB2, y tinte PBR vivo por equipo; ver el plan).
+- [ ] **Fase 3 · Captura de movimiento (mocap abierto) y retarget en Blender**.
+- [ ] **Fase 4 · Accesorios con IK anatómico estricto** (micro, paraguas, cámara, móvil).
+- [ ] **Fase 5 · Integración con LOD dinámico y pruebas de rendimiento** (60 FPS en móvil con 40 personas).
+- [ ] **Fase 6 · Expresiones faciales y visemas**.
+
 ## Paddock · el gran premio en el paddock (`PLAN-PADDOCK-GP.md`)
 
 Decidido el 17 de diciembre de 2026: escenas fijas del fin de semana y encuentros con contexto.
