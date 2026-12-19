@@ -238,15 +238,22 @@ function crearTexturaRostroGenerico(opts: {
 
   // Barba / sombra de afeitado suave en hombres con barba
   if (opts.barba && opts.genero === "hombre") {
+    // Difuminado con la sombra del canvas en vez de `ctx.filter` (que Safari no siempre soporta): las formas se
+    // dibujan fuera del lienzo y solo cae dentro su sombra desenfocada. shadowBlur = 2σ, así que 8 equivale al
+    // desenfoque gaussiano de 4 px de antes. No hay transformaciones en este contexto, así que el desplazamiento
+    // de la sombra (en píxeles del lienzo) devuelve las formas justo a su sitio.
+    const fuera = S * 2;
     ctx.save();
-    ctx.fillStyle = toRgb(ceja, 0.24);
-    ctx.filter = "blur(4px)";
+    ctx.fillStyle = "#000";
+    ctx.shadowColor = toRgb(ceja, 0.24);
+    ctx.shadowBlur = 8;
+    ctx.shadowOffsetX = fuera;
     ctx.beginPath();
-    ctx.ellipse(128, 198, 48, 34, 0, 0, Math.PI * 2);
+    ctx.ellipse(128 - fuera, 198, 48, 34, 0, 0, Math.PI * 2);
     ctx.fill();
     // Bigote sutil
     ctx.beginPath();
-    ctx.ellipse(128, 161, 24, 6, 0, 0, Math.PI * 2);
+    ctx.ellipse(128 - fuera, 161, 24, 6, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
