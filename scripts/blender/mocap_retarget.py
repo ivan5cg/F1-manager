@@ -646,20 +646,20 @@ def generar_clips_accesorios(rig, base_parado, base_andar):
     # 1-2. Micrófono (mano derecha en agarre neutro pulgar arriba: reposo pecho / entrevista)
     ik_micro_p = resolver_ik_brazo(
         rig, "r", Vector((-0.14, -0.34, 1.24)), Vector((-0.36, -0.06, 1.08)),
-        dir_mano=Vector((0.10, -0.88, 0.45)), cierre_dedos=0.92, giro_antebrazo_deg=-65.0,
+        dir_mano=Vector((0.10, -0.88, 0.45)), cierre_dedos=0.92, giro_antebrazo_deg=70.0,
     )
     clips["micro_parado"] = aplicar_capa_accesorio(base_parado, ik_micro_p, osc_mano_deg=2.5)
 
     ik_micro_e = resolver_ik_brazo(
         rig, "r", Vector((-0.08, -0.48, 1.38)), Vector((-0.34, -0.18, 1.16)),
-        dir_mano=Vector((0.12, -0.88, 0.45)), cierre_dedos=0.92, giro_antebrazo_deg=-65.0,
+        dir_mano=Vector((0.12, -0.88, 0.45)), cierre_dedos=0.92, giro_antebrazo_deg=70.0,
     )
     clips["micro_entrevista"] = aplicar_capa_accesorio(base_parado, ik_micro_e, osc_mano_deg=4.0, ciclos_osc=2.0)
 
     # 3-4. Paraguas (mano derecha en agarre firme vertical pulgar arriba sujetando el mástil)
     ik_paraguas = resolver_ik_brazo(
         rig, "r", Vector((-0.22, -0.34, 1.38)), Vector((-0.38, -0.08, 1.16)),
-        dir_mano=Vector((0.0, -0.96, 0.25)), cierre_dedos=0.96, giro_antebrazo_deg=-75.0,
+        dir_mano=Vector((0.0, -0.96, 0.25)), cierre_dedos=0.96, giro_antebrazo_deg=75.0,
     )
     clips["paraguas_parado"] = aplicar_capa_accesorio(base_parado, ik_paraguas, osc_mano_deg=1.5)
     clips["paraguas_andar"] = aplicar_capa_accesorio(base_andar, ik_paraguas, osc_mano_deg=2.0)
@@ -693,13 +693,13 @@ def generar_clips_accesorios(rig, base_parado, base_andar):
     # 9-10. Móvil (palma hacia arriba/dentro para mirar pantalla / palma hacia oreja para llamar)
     ik_movil_m = resolver_ik_brazo(
         rig, "r", Vector((-0.06, -0.36, 1.24)), Vector((-0.34, -0.12, 1.08)),
-        dir_mano=Vector((0.20, -0.82, 0.54)), cierre_dedos=0.58, giro_antebrazo_deg=-115.0,
+        dir_mano=Vector((0.20, -0.82, 0.54)), cierre_dedos=0.58, giro_antebrazo_deg=115.0,
     )
     clips["movil_mirar"] = aplicar_capa_accesorio(base_parado, ik_movil_m, cabeza_pitch_deg=16.0, osc_mano_deg=1.5)
 
     ik_movil_ll = resolver_ik_brazo(
         rig, "r", Vector((-0.14, -0.05, 1.46)), Vector((-0.38, -0.10, 1.22)),
-        dir_mano=Vector((0.25, -0.15, 0.95)), cierre_dedos=0.65, giro_antebrazo_deg=-85.0,
+        dir_mano=Vector((0.25, -0.15, 0.95)), cierre_dedos=0.65, giro_antebrazo_deg=85.0,
     )
     clips["movil_llamar"] = aplicar_capa_accesorio(base_parado, ik_movil_ll, osc_mano_deg=1.5)
 

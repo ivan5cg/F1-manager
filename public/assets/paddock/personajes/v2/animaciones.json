@@ -3,7 +3,7 @@
   "esqueleto": "MPFB2 game_engine (53 huesos)",
   "fps": 24,
   "glb": "animaciones.glb",
-  "kb": 814.2,
+  "kb": 814.0,
   "clips": {
     "parado": {
       "frames": 86,
