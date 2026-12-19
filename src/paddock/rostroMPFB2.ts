@@ -6,12 +6,22 @@
 //    (solo la prenda superior lleva color de equipo; pantalones/vaqueros y cinturón se quedan oscuros
 //    conservando todas las costuras, botones y normal maps).
 import * as THREE from "three";
-import type { FichaCabeza } from "./cabezaPaddock3d";
+import { fichasDelRol, type FichaCabeza } from "./cabezaPaddock3d";
 import { retratoDe } from "./retratos";
+import { primerosPlanos } from "./primerosPlanos3d";
 import { rostrosPilotos } from "./rostrosPilotos";
 import { rostrosJefes } from "./rostrosJefes";
 import { rostrosPrensa } from "./rostrosPrensa";
 import { rutaRostro } from "./rostrosPaddock";
+
+const pilotoPrimerPlano = fichasDelRol("piloto");
+// Los 3 pilotos de `primerosPlanos3d.ts` (textura 1254 px en `/assets/paddock/<id>.webp`)
+// convertidos a hitos equivalentes en escala 768 px para la proyección MPFB2.
+const FICHAS_PRIMEROS_PLANOS: FichaCabeza[] = [
+  pilotoPrimerPlano("alonso", "Fernando Alonso", [395, 484, 331, 451, 549, 721, 159], [580, 395], [520, 420], [450, 110], "#b67e60", [160, 16, 2, 75, -.2], [3, -2, 0, 0]),
+  pilotoPrimerPlano("hamilton", "Lewis Hamilton", [389, 480, 331, 451, 549, 721, 159], [580, 395], [520, 420], [450, 110], "#7c4e38", [160, 15, 2, 75, 0], [3, -2, 0, 0]),
+  pilotoPrimerPlano("max", "Max Verstappen", [389, 495, 340, 456, 551, 718, 173], [580, 395], [520, 420], [450, 110], "#c69278", [170, 13, 4, 65, .2], [2, -2, 0, 0]),
+];
 
 /** Hitos faciales medidos sobre la cabeza MPFB2 (metros desde la coronilla yMax). */
 export const HITOS_MPFB2 = {
@@ -49,8 +59,8 @@ export function estiloPeloMPFB2(ficha: FichaCabeza): EstiloPeloMPFB2 {
   if (peinado === "canas") {
     return { malla: "Pelo_corto", mostrarCasquete: true, tintePelo: "#a4a8b0" };
   }
-  if (peinado === "rizos" || peinado === "ondas" || peinado === "melena" || peinado === "nuca") {
-    return { malla: "Pelo_despeinado", mostrarCasquete: true, tintePelo: "#ffffff" };
+  if (peinado === "rizos" || peinado === "melena" || peinado === "nuca") {
+    return { malla: "Pelo_medio", mostrarCasquete: true, tintePelo: "#ffffff" };
   }
   if (peinado === "raya") {
     return { malla: "Pelo_medio", mostrarCasquete: true, tintePelo: "#ffffff" };
@@ -62,8 +72,11 @@ export function estiloPeloMPFB2(ficha: FichaCabeza): EstiloPeloMPFB2 {
 export function listarRostrosV2(): OpcionRostroV2[] {
   const mk = (lista: FichaCabeza[], pref: string) =>
     lista.map((f) => ({ clave: `${f.rol}:${f.id}`, etiqueta: `${pref} ${f.nombre}`, ficha: f }));
+  const pilotos = [...rostrosPilotos, ...FICHAS_PRIMEROS_PLANOS].sort((a, b) =>
+    a.nombre.localeCompare(b.nombre, "es"),
+  );
   return [
-    ...mk(rostrosPilotos, "🏎️"),
+    ...mk(pilotos, "🏎️"),
     ...mk(rostrosJefes, "👔"),
     ...mk(rostrosPrensa, "🎙️"),
   ];
@@ -141,7 +154,9 @@ export function proyectarRostroMPFB2(
   geo.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
   geo.setAttribute("color", new THREE.BufferAttribute(cols, 3));
 
-  const tex = texLoader.load(rutaRostro({ id: ficha.id, ficha }, true));
+  const esPrimerPlano = primerosPlanos.has(ficha.nombre as any);
+  const urlTex = rutaRostro(esPrimerPlano ? { id: ficha.id } : { id: ficha.id, ficha }, true);
+  const tex = texLoader.load(urlTex);
   tex.colorSpace = THREE.SRGBColorSpace;
   const baseCol = new THREE.Color(ficha.tono);
 
@@ -180,6 +195,10 @@ export function aplicarTinteEquipoPBR(
   const todo = opts.todoMono ? 1.0 : 0.0;
   const cintura = opts.cinturaY ?? 1.045;
   mat.vertexColors = false;
+  mat.transparent = false;
+  mat.depthWrite = true;
+  mat.depthTest = true;
+  mat.opacity = 1;
   mat.color.set(0xffffff);
   if (!mat.userData.uTintEq) {
     mat.userData.uTintEq = { value: cEq.clone() };

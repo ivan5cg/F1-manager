@@ -1,0 +1,20 @@
+CMU Graphics Lab Motion Capture Database (conversión BVH de Bruce Hahne / cgspeed)
+===================================================================================
+
+Uso en el proyecto:
+- Animaciones base de personajes v2 (`public/assets/paddock/personajes/v2/animaciones.glb`),
+  retargeteadas en Blender al esqueleto `game_engine` de MPFB2 por `scripts/blender/mocap_retarget.py`.
+
+Fuente original:
+- Carnegie Mellon University Graphics Lab Motion Capture Database
+  http://mocap.cs.cmu.edu/
+- Conversión BVH (MotionBuilder-friendly, 2010) por Bruce Hahne (cgspeed.com),
+  espejo GitHub: https://github.com/una-dinosauria/cmu-mocap
+
+Licencia y reconocimiento:
+- CMU no impone restricciones al uso del conjunto de datos (libre para proyectos
+  de investigación y comerciales en todo el mundo).
+- Bruce Hahne no añade ninguna restricción adicional a su conversión BVH.
+- Agradecimiento solicitado por CMU:
+  "The data used in this project was obtained from mocap.cs.cmu.edu.
+   The database was created with funding from NSF EIA-0196217."

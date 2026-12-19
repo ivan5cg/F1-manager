@@ -28,5 +28,8 @@ __pycache__/
 /datos-reales/
 /f1_cache/
 
+# caché de BVH de captura de movimiento (se descargan con scripts/blender/mocap_retarget.py)
+scripts/blender/mocap/cache/
+
 # logs de ejecución de scripts/partidas (no se versionan)
 *.log
