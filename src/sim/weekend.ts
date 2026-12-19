@@ -430,7 +430,7 @@ export class Weekend {
       // más cercano (`proposedSetup`). Lo que cambie a mano dura hasta el siguiente libre.
       if (this.st.setup && !this.st.setup.locked) this.st.setup.cars = {};
       // reglamento FIA: en fin de semana normal se devuelven 2 juegos de seco tras cada libre (6 en total → 7 para Q+carrera);
-      // en sprint, 1 tras FP1 (quedan 11). Se priorizan los más usados sin tocar la reserva de carrera (≥1 H, ≥1 M y ≥3 M+H) ni los 4 blandos de Q.
+      // en sprint, 1 tras FP1 (quedan 11). Se priorizan los más usados (ver `keep`) sin tocar la reserva de carrera (≥1 H, ≥1 M y ≥3 M+H) ni los 4 blandos de Q.
       const n = this.st.sprint ? 1 : 2;
       for (const sets of Object.values(this.st.sets)) {
         for (let k = 0; k < n; k++) {
@@ -441,7 +441,10 @@ export class Weekend {
             return left("S") > (this.st.sprint ? 3 : 4);
           };
           const dry = sets.filter((s) => !s.returned && DRY.includes(s.c));
-          const pick = dry.filter((s) => s.laps > 0 && canReturn(s)).sort((a, b) => setWear(b) - setWear(a))[0]
+          // si quedan libres, se guardan los usados que aún aguanten tandas (sin ellos, las de libres 2 y 3 no tienen
+          // juego: los medios y duros nuevos son la reserva de carrera y los blandos nuevos, la de clasificación)
+          const keep = (s: TyreSet) => sess.kind !== "FP3" && !this.st.sprint && setWear(s) < 0.45 ? 1 : 0;
+          const pick = dry.filter((s) => s.laps > 0 && canReturn(s)).sort((a, b) => keep(a) - keep(b) || setWear(b) - setWear(a))[0]
             ?? dry.filter((s) => canReturn(s)).sort((a, b) => setWear(b) - setWear(a) || b.laps - a.laps)[0]
             ?? dry.filter((s) => s.laps > 0 && (s.c === "S" || left(s.c) > 1)).sort((a, b) => setWear(b) - setWear(a))[0]
             ?? dry.filter((s) => s.c === "S" || left(s.c) > 1).sort((a, b) => setWear(b) - setWear(a))[0];

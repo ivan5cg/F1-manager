@@ -994,6 +994,94 @@ function setForPractice(sess: Session, car: Car, c: Compound): TyreSet | undefin
   return usedOk[0] ?? fresh[0];
 }
 
+interface PracticeSpec { kind: Run["kind"]; c: Compound; laps: number; at: number }
+
+/** Libres que quedan después de este en el fin de semana (cada uno necesita al menos un blando nuevo). */
+function laterPractices(sess: Session): number {
+  if (sess.sprintWeekend) return 0;
+  return sess.kind === "FP1" ? 2 : sess.kind === "FP2" ? 1 : 0;
+}
+
+/**
+ * Blandos nuevos que puede estrenar en estos libres. Por encima de la reserva de clasificación hay 4 (8 - 4) en un
+ * fin de semana normal: uno en libres 1, uno en libres 2 y lo que quede en libres 3 (la sesión que más blando pide),
+ * que si no se gasta se devuelve igual (antes se devolvía uno sin estrenar tras libres 3). En sprint, los que sobren
+ * en el único libre.
+ */
+function softBudget(sess: Session, car: Car): number {
+  const fresh = car.e.sets.filter((s) => s.c === "S" && s.laps === 0 && !s.returned && !s.punctured).length;
+  const spare = Math.max(0, fresh - reserveSoft(sess) - laterPractices(sess));
+  const target = sess.sprintWeekend || sess.kind === "FP3" ? Infinity : 1;
+  return Math.min(spare, target);
+}
+
+/** Desgaste aproximado por vuelta de libres con que el muro planifica los juegos: lanzada (al límite) o de tanda. */
+const practiceWearLap = (c: Compound, long = false) => COMPOUNDS[c].wear * (long ? 1.5 : 2.4);
+/** Hasta dónde se apura un juego en libres al planificar: con margen antes del precipicio. */
+const PRACTICE_WEAR_LIMIT = 0.62;
+/** Vueltas que suma una tanda: salida, lanzadas y de enfriamiento (la de entrada no cruza la línea). */
+const specLaps = (sp: PracticeSpec) => sp.kind === "long" || sp.kind === "test" ? sp.laps + 1 : sp.kind === "inst" ? 1 : sp.laps * 2;
+const specWear = (sp: PracticeSpec) => specLaps(sp) * practiceWearLap(sp.c, sp.kind === "long" || sp.kind === "test");
+
+/**
+ * Reparte los juegos de un programa de libres como lo haría el muro: cuenta lo que va a gastar cada tanda, estrena
+ * blandos según `softBudget` (primero para la tanda larga con blando, luego para las simulaciones de clasificación),
+ * y repite un juego mientras aguante (la tanda larga con blando va con uno distinto del de las simulaciones). Medios y
+ * duros nuevos solo por encima de la reserva de carrera. Las tandas largas se acortan a lo que aguanta el juego.
+ */
+function assignPracticeSets(sess: Session, car: Car, specs: PracticeSpec[]): Run[] {
+  const planned = new Map<string, number>(); // desgaste previsto en esta sesión por juego
+  const est = (s: TyreSet) => setWear(s) + (planned.get(s.id) ?? 0);
+  const isFresh = (s: TyreSet) => s.laps === 0 && !planned.has(s.id);
+  const avail = (c: Compound) => car.e.sets.filter((s) => s.c === c && !s.returned && !s.punctured);
+  const nFresh = (c: Compound) => avail(c).filter(isFresh).length;
+  let budget = softBudget(sess, car);
+  const pick = (sp: PracticeSpec): TyreSet | undefined => {
+    const sets = avail(sp.c);
+    const need = specWear(sp);
+    const used = sets.filter((s) => !isFresh(s) && est(s) < 0.68).sort((a, b) => est(a) - est(b));
+    const fits = used.filter((s) => est(s) + need < PRACTICE_WEAR_LIMIT);
+    const fresh = sets.filter(isFresh);
+    const takeNew = () => { if (budget > 0 && fresh.length) { budget--; return fresh[0]; } return undefined; };
+    if (sp.c === "S") return sp.kind === "long" ? fits[0] ?? takeNew() ?? used[0] : takeNew() ?? fits[0] ?? used[0];
+    if (sp.c === "M" || sp.c === "H") {
+      // reserva de carrera: ≥3 juegos nuevos entre medios y duros, con al menos uno de cada (en sprint, 3 medios)
+      const fM = nFresh("M"), fH = nFresh("H");
+      const freshOk = sp.c === "M" ? (sess.sprintWeekend ? fM > 3 : fM > 1 && fM + fH > 3) : !sess.sprintWeekend && fH > 1 && fM + fH > 3;
+      return fits[0] ?? (freshOk ? fresh[0] : undefined) ?? used[0];
+    }
+    return fits[0] ?? fresh[0] ?? used[0];
+  };
+  // eligen primero las tandas largas (la de blando antes que ninguna): son las que más juego necesitan
+  const prio = (sp: PracticeSpec) => sp.kind === "long" ? (sp.c === "S" ? 0 : 1) : 2;
+  const order = specs.map((_, i) => i).sort((a, b) => prio(specs[a]) - prio(specs[b]) || a - b);
+  const out: (Run | null)[] = specs.map(() => null);
+  for (const i of order) {
+    let sp = specs[i];
+    let set = pick(sp);
+    // sin juego de ese compuesto (los nuevos que quedan son la reserva de carrera): la tanda se hace con otro, como
+    // haría el muro, en vez de perderla (antes la mitad de las tandas largas con medio de libres 2 no salían)
+    for (const alt of (sp.c === "M" ? ["H", "S"] : sp.c === "H" ? ["M", "S"] : sp.c === "S" ? ["M", "H"] : []) as Compound[]) {
+      if (set) break;
+      const alt2 = { ...sp, c: alt };
+      set = pick(alt2);
+      if (set) sp = alt2;
+    }
+    if (!set) continue;
+    let laps = sp.laps;
+    if (sp.kind === "long" && DRY.includes(sp.c)) {
+      // no se planifica una tanda que pase el precipicio: se acorta a lo que aguanta el juego
+      const room = Math.floor((COMPOUNDS[sp.c].cliff - est(set)) / practiceWearLap(sp.c, true)) - 1;
+      laps = Math.max(Math.min(4, sp.laps), Math.min(sp.laps, room));
+    }
+    const run = makeRun(sess, car, sp.kind, sp.c, laps, sp.at, set.id);
+    if (!run) continue;
+    planned.set(set.id, (planned.get(set.id) ?? 0) + specWear({ ...sp, laps }));
+    out[i] = run;
+  }
+  return out.filter((r): r is Run => r !== null);
+}
+
 /** Prepara una tanda. Para el jugador, setId fuerza un juego concreto. */
 export function makeRun(sess: Session, car: Car, kind: Run["kind"], c: Compound, laps: number, at = 0, setId?: string): Run | null {
   // respetar siempre la reserva de carrera de setForPractice (sin quemar el último M/H nuevo en FP3)
@@ -1018,13 +1106,19 @@ export function practiceProgram(sess: Session, car: Car): Run[] {
   const testSet = (c: Compound) => sess.kind === "TEST"
     ? car.e.sets.find((s) => s.c === c && s.laps === 0 && !s.returned && !s.punctured && !taken.has(s.id))?.id
     : undefined;
+  // En libres se apuntan las tandas y los juegos se reparten al final (`assignPracticeSets`), contando lo que gastará
+  // cada tanda: antes cada una cogía el mejor juego tal como estaba antes de salir, así que todas las de un compuesto
+  // iban con el mismo, el blando acababa pasado del precipicio y las tandas se cortaban (7-11 vueltas en libres 3).
+  const specs: PracticeSpec[] = [];
   const add = (kind: Run["kind"], c: Compound, laps: number, atMin: number) => {
+    if (sess.kind !== "TEST") { specs.push({ kind, c, laps, at: atMin * 60 }); return; }
     const run = makeRun(sess, car, kind, c, laps, atMin * 60, testSet(c));
     if (run) { runs.push(run); taken.add(run.setId); }
   };
   // Lo de un equipo de verdad en una hora: vueltas de instalación, salidas cortas con medio para los reglajes, tandas
   // de clasificación con blando y tandas largas con el depósito lleno; cada uno con su orden y su número de salidas.
-  // (Antes, 15 / 15 / 6 vueltas por piloto y los 22 con el mismo programa en los libres 3; en la F1 real, ~25 / ~28 / ~18.)
+  // (Antes, 15 / 15 / 6 vueltas por piloto y los 22 con el mismo programa en los libres 3; en la F1 real, ~25 / ~28 / ~18.
+  // Luego 17-23 / 13-20 / 7-11, porque todas las tandas de un compuesto iban con el mismo juego: ver assignPracticeSets.)
   const other = (c: Compound): Compound => (c === "M" ? (r.chance(0.6) ? "S" : "H") : "M");
   if (sess.kind === "TEST") {
     // Jornada completa de 8 h (09:00–17:00 = 480 min) en Barcelona: ~75-100 vueltas por coche entre correlación aero,
@@ -1045,8 +1139,9 @@ export function practiceProgram(sess: Session, car: Car): Run[] {
     add("qsim", "M", r.int(2, 3), r.range(6, 12)); // reglajes
     const lc: Compound = r.chance(0.55) ? "M" : r.chance(0.6) ? "H" : "S";
     add("long", lc, r.int(9, 13), r.range(16, 26));
+    if (r.chance(0.6)) add("qsim", "M", 2, r.range(28, 31)); // cambio de reglaje tras la tanda larga
     add("qsim", "S", 2, r.range(34, 42));
-    if (r.chance(0.55)) add("long", other(lc), r.int(4, 7), r.range(45, 51));
+    if (r.chance(0.7)) add("long", other(lc), r.int(4, 7), r.range(45, 51));
   } else if (sess.kind === "FP2") {
     if (r.chance(0.65)) add("qsim", "M", r.int(2, 3), r.range(1, 5)); // reglajes y referencia con medio
     add("qsim", "S", 2, r.range(7, 13));
@@ -1054,6 +1149,7 @@ export function practiceProgram(sess: Session, car: Car): Run[] {
     const lc: Compound = r.chance(0.42) ? "M" : r.chance(0.65) ? "S" : "H";
     add("long", lc, r.int(13, 17), r.range(24, 30));
     if (r.chance(0.82)) add("long", other(lc), r.int(7, 10), r.range(43, 48));
+    if (r.chance(0.5)) add("long", lc, r.int(3, 5), r.range(54, 56)); // las últimas vueltas, con lo que quede del juego
   } else {
     // FP3: si ya solo queda el juego nuevo de M para carrera, usar un S usado de libres (sin tocar la reserva de Q ni de carrera)
     if (!makeRun(sess, car, "qsim", "M", 2, 0)) add("qsim", "S", r.int(2, 3), r.range(2, 8));
@@ -1065,6 +1161,7 @@ export function practiceProgram(sess: Session, car: Car): Run[] {
     }
     add("qsim", "S", r.int(1, 2), r.range(38, 46));
   }
+  if (sess.kind !== "TEST") runs.push(...assignPracticeSets(sess, car, specs));
   // paquete aerodinámico nuevo en tu coche: el programa del viernes cambia tandas largas por pruebas de piezas
   // (en un fin de semana normal, libres 1 y 2; en uno sprint, el único libre — con tandas algo más largas para compensar)
   if (car.player && sess.pkgTest && sess.pkgTest !== "neumaticos" && (sess.kind === "FP1" || sess.kind === "FP2")) {
