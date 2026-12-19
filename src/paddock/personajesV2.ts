@@ -12,6 +12,7 @@ import {
   aplicarTinteEquipoPBR,
   estiloPeloMPFB2,
   listarRostrosV2,
+  proyectarRostroGenericoMPFB2,
   proyectarRostroMPFB2,
   type OpcionRostroV2,
 } from "./rostroMPFB2";
@@ -29,7 +30,7 @@ const ROSTROS_POR_NOMBRE = new Map<string, OpcionRostroV2>(
 );
 
 const PELOS_GENERICOS: Record<GeneroPersonaje, string[]> = {
-  hombre: ["Pelo_corto", "Pelo_medio", "Pelo_despeinado", "Pelo_calvo"],
+  hombre: ["Pelo_corto", "Pelo_medio", "Pelo_despeinado", "Pelo_corto", "Pelo_medio", "Pelo_despeinado", "Pelo_corto", "Pelo_calvo"],
   mujer: ["Pelo_corto", "Pelo_coleta", "Pelo_largo"],
 };
 
@@ -118,7 +119,7 @@ export function trajeParaRolV2(
       break;
   }
 
-  const mangaCorta = traje === "Traje_mono";
+  const mangaCorta = false;
   const cinturaY = traje === "Traje_chaqueta" ? (esMujer ? 0.78 : 0.84) : (esMujer ? 0.96 : 1.045);
   return { traje, calzado, todoMono, usarColorEquipo, mangaCorta, cinturaY };
 }
@@ -204,9 +205,12 @@ export function construirPersonajeV2(
     peloActivo = ep.malla;
     mostrarCasquete = ep.mostrarCasquete;
     tintePelo = ep.tintePelo;
-  } else if (o.pelo === "ninguno" || o.pelo === "rapado") {
+  } else if (o.pelo === "ninguno") {
     peloActivo = "Pelo_calvo";
     mostrarCasquete = false;
+  } else if (o.pelo === "rapado") {
+    peloActivo = "Pelo_corto";
+    mostrarCasquete = true;
   } else if (o.pelo === "largo" && sexo === "mujer") {
     peloActivo = "Pelo_largo";
   } else {
@@ -252,16 +256,16 @@ export function construirPersonajeV2(
     if (!vis) return;
 
     if (n === "Cabeza_base") {
+      obj.geometry = obj.geometry.clone();
       if (usarFoto && rostroReal) {
-        obj.geometry = obj.geometry.clone();
         proyectarRostroMPFB2(obj, rostroReal.ficha, texLoaderV2);
       } else {
-        obj.material = clonarMat(obj.material);
-        obj.material.color.set(tonoPiel).multiplyScalar(0.88);
-        obj.material.roughness = 0.74;
-        obj.material.transparent = false;
-        obj.material.depthWrite = true;
-        obj.material.needsUpdate = true;
+        proyectarRostroGenericoMPFB2(obj, {
+          tonoPiel,
+          peloColor: tintePelo,
+          barba: o.barba,
+          genero: sexo,
+        });
       }
       return;
     }

@@ -356,20 +356,66 @@ def retargetear_clip(rig, tpose_dst, pelvis_z_dst, altura_pierna_dst, nombre: st
     return muestras
 
 
-def mezclar_sentado_hablar(m_sentado, m_hablar):
-    """Mantiene pelvis, piernas y columna erguida de `sentado` y toma solo brazos y cabeza de `hablar`."""
-    n = min(len(m_sentado), len(m_hablar))
-    q_nivelar = Quaternion(Vector((1, 0, 0)), math.radians(14.0))
+def calmar_sentado(muestras, factor_calma: float = 0.84):
+    """
+    Estabiliza `sentado` amortiguando el balanceo exagerado de pelvis, tronco y cabeza del BVH 114_05
+    hacia la postura erguida media, conservando respiración y micromovimientos naturales.
+    """
+    if not muestras:
+        return muestras
+    # Calcular pose de referencia media (cuaternión promedio por hueso)
+    ref = {}
+    ref["_pelvis_dz"] = sum(f["_pelvis_dz"] for f in muestras) / len(muestras)
+    for dst_name, _ in MAPA_HUESOS:
+        q0 = muestras[0][dst_name]
+        acc = Quaternion((0.0, 0.0, 0.0, 0.0))
+        for f in muestras:
+            q = f[dst_name]
+            if q.dot(q0) < 0:
+                q = -q
+            acc.w += q.w
+            acc.x += q.x
+            acc.y += q.y
+            acc.z += q.z
+        ref[dst_name] = acc.normalized() if acc.magnitude > 1e-5 else q0.copy()
+
     res = []
+    for f in muestras:
+        nf = {"_pelvis_dz": f["_pelvis_dz"] * (1.0 - factor_calma) + ref["_pelvis_dz"] * factor_calma}
+        for dst_name, _ in MAPA_HUESOS:
+            qa = f[dst_name]
+            qb = ref[dst_name]
+            if qa.dot(qb) < 0:
+                qb = -qb
+            # Piernas y tronco casi fijos; cabeza y brazos con ligera vida
+            k = 0.90 if dst_name in ("pelvis", "spine_01", "spine_02", "spine_03", "thigh_l", "thigh_r", "calf_l", "calf_r") else factor_calma
+            nf[dst_name] = qa.slerp(qb, k).normalized()
+        res.append(nf)
+    return res
+
+
+def mezclar_sentado_hablar(m_sentado, m_hablar):
+    """Mantiene la postura sentada serena y añade solo gestos suaves de cabeza y brazos al hablar."""
+    n = min(len(m_sentado), len(m_hablar))
+    res = []
+    # Postura base de referencia de hablar (frame 0) para extraer solo el delta suave de conversación
+    ref_h = m_hablar[0]
     for i in range(n):
         f = {}
         f["_pelvis_dz"] = m_sentado[i]["_pelvis_dz"]
         for dst_name, _ in MAPA_HUESOS:
-            src = m_hablar[i] if dst_name in HUESOS_BRAZOS_CABEZA else m_sentado[i]
-            q = src[dst_name].copy()
-            if dst_name == "neck_01":
-                q = (q @ q_nivelar).normalized()
-            f[dst_name] = q
+            q_base = m_sentado[i][dst_name].copy()
+            if dst_name in HUESOS_BRAZOS_CABEZA:
+                q_h = m_hablar[i][dst_name]
+                q_r = ref_h[dst_name]
+                if q_h.dot(q_r) < 0:
+                    q_h = -q_h
+                # Delta relativo respecto al reposo de hablar, atenuado para no cabecear ni agitar brazos
+                q_delta = q_r.conjugated() @ q_h
+                amp = 0.22 if dst_name in ("neck_01", "head") else 0.30
+                q_suave = Quaternion((1, 0, 0, 0)).slerp(q_delta, amp).normalized()
+                q_base = (q_base @ q_suave).normalized()
+            f[dst_name] = q_base
         res.append(f)
     return res
 
@@ -834,6 +880,7 @@ def main():
     muestras_por_clip["parado"] = calmar_brazos_parado(rig, muestras_por_clip["parado"], mezcla_mocap=0.14)
     muestras_por_clip["parado_formal"] = calmar_brazos_parado(rig, muestras_por_clip["parado_formal"], mezcla_mocap=0.08)
     muestras_por_clip["escuchar"] = calmar_brazos_parado(rig, muestras_por_clip["escuchar"], mezcla_mocap=0.16)
+    muestras_por_clip["sentado"] = calmar_sentado(muestras_por_clip["sentado"], factor_calma=0.86)
 
     print("Generando 4 clips compuestos con límites anatómicos...")
     muestras_por_clip["sentado_hablar"] = mezclar_sentado_hablar(

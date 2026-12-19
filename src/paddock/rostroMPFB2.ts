@@ -179,6 +179,238 @@ export function proyectarRostroMPFB2(
   mesh.material = mat;
 }
 
+const cacheTexGenerica = new Map<string, THREE.CanvasTexture>();
+
+function crearTexturaRostroGenerico(opts: {
+  tonoPiel: string;
+  peloColor: string;
+  barba: boolean;
+  genero: "hombre" | "mujer";
+}): THREE.CanvasTexture | null {
+  if (typeof document === "undefined") return null;
+  const clave = `${opts.tonoPiel}|${opts.peloColor}|${opts.barba ? 1 : 0}|${opts.genero}`;
+  const hit = cacheTexGenerica.get(clave);
+  if (hit) return hit;
+
+  const S = 256;
+  const cv = document.createElement("canvas");
+  cv.width = S;
+  cv.height = S;
+  const ctx = cv.getContext("2d");
+  if (!ctx) return null;
+
+  const piel = new THREE.Color(opts.tonoPiel);
+  const pelo = new THREE.Color(opts.peloColor || "#2a201a");
+  // Si el pelo es muy claro/blanco, usar cejas ligeramente más oscuras para que se lean bien
+  const lumPelo = pelo.r * 0.299 + pelo.g * 0.587 + pelo.b * 0.114;
+  const ceja = lumPelo > 0.65 ? pelo.clone().multiplyScalar(0.62) : pelo.clone().multiplyScalar(0.82);
+  const toRgb = (c: THREE.Color, a = 1) =>
+    `rgba(${Math.round(c.r * 255)}, ${Math.round(c.g * 255)}, ${Math.round(c.b * 255)}, ${a})`;
+
+  // Base de piel cálida
+  ctx.fillStyle = `#${piel.getHexString()}`;
+  ctx.fillRect(0, 0, S, S);
+
+  // Sombreado facial sutil (mejillas, puente nasal, sienes y barbilla) para quitar aspecto de maniquí
+  const sombra = piel.clone().multiplyScalar(0.76);
+  const luz = piel.clone().lerp(new THREE.Color(0xffffff), 0.14);
+  const rubor = piel.clone().lerp(new THREE.Color(0xc8645a), opts.genero === "mujer" ? 0.24 : 0.14);
+
+  const rad = (x: number, y: number, r: number, col: string) => {
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, col);
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  };
+
+  // Mejillas y puente de nariz
+  rad(84, 138, 30, toRgb(rubor, 0.35));
+  rad(172, 138, 30, toRgb(rubor, 0.35));
+  rad(128, 126, 22, toRgb(luz, 0.25));
+  // Sombra suave bajo la nariz, cuenca ocular y bajo el labio inferior
+  rad(128, 149, 16, toRgb(sombra, 0.36));
+  rad(98, 104, 22, toRgb(sombra, 0.26));
+  rad(158, 104, 22, toRgb(sombra, 0.26));
+  rad(128, 184, 16, toRgb(sombra, 0.32));
+
+  // Barba / sombra de afeitado suave en hombres con barba
+  if (opts.barba && opts.genero === "hombre") {
+    ctx.save();
+    ctx.fillStyle = toRgb(ceja, 0.24);
+    ctx.filter = "blur(4px)";
+    ctx.beginPath();
+    ctx.ellipse(128, 198, 48, 34, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Bigote sutil
+    ctx.beginPath();
+    ctx.ellipse(128, 161, 24, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Cejas naturales y suaves (trazo afinado, sin efecto rotulador)
+  const grosorCeja = opts.genero === "mujer" ? 3.2 : 4.6;
+  const arcoY = opts.genero === "mujer" ? 80 : 83.5;
+  ctx.save();
+  ctx.lineCap = "round";
+  for (const lado of [-1, 1]) {
+    const xIn = 128 + lado * 14;
+    const xMid = 128 + lado * 30;
+    const xOut = 128 + lado * 45;
+    ctx.strokeStyle = toRgb(ceja, 0.24);
+    ctx.lineWidth = grosorCeja + 3.2;
+    ctx.beginPath();
+    ctx.moveTo(xIn, 86.5);
+    ctx.quadraticCurveTo(xMid, arcoY, xOut, 87.5);
+    ctx.stroke();
+    ctx.strokeStyle = toRgb(ceja, 0.56);
+    ctx.lineWidth = grosorCeja;
+    ctx.beginPath();
+    ctx.moveTo(xIn, 86.5);
+    ctx.quadraticCurveTo(xMid, arcoY + 0.5, xOut, 87.5);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Sombra y línea sutil de pestañas superiores para enmarcar los ojos 3D reales (`Ojos_base`)
+  ctx.save();
+  ctx.strokeStyle = toRgb(ceja.clone().multiplyScalar(0.5), 0.58);
+  ctx.lineWidth = opts.genero === "mujer" ? 2.6 : 1.9;
+  ctx.lineCap = "round";
+  for (const lado of [-1, 1]) {
+    const ex = 128 + lado * 30;
+    const ey = 104;
+    ctx.beginPath();
+    ctx.moveTo(ex - 13, ey + 0.5);
+    ctx.quadraticCurveTo(ex, ey - 7.5, ex + 13, ey + 0.5);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Labios naturales
+  const labio = piel.clone().lerp(new THREE.Color(opts.genero === "mujer" ? 0xb84c52 : 0x9c4d46), opts.genero === "mujer" ? 0.52 : 0.36);
+  ctx.save();
+  ctx.fillStyle = toRgb(labio, 0.82);
+  // Labio superior
+  ctx.beginPath();
+  ctx.moveTo(104, 172);
+  ctx.quadraticCurveTo(118, 165, 128, 168);
+  ctx.quadraticCurveTo(138, 165, 152, 172);
+  ctx.quadraticCurveTo(128, 175, 104, 172);
+  ctx.fill();
+  // Labio inferior
+  ctx.fillStyle = toRgb(labio.clone().multiplyScalar(1.06), 0.78);
+  ctx.beginPath();
+  ctx.moveTo(106, 172);
+  ctx.quadraticCurveTo(128, 184, 150, 172);
+  ctx.quadraticCurveTo(128, 175, 106, 172);
+  ctx.fill();
+  // Comisura central suave
+  ctx.strokeStyle = toRgb(labio.clone().multiplyScalar(0.55), 0.7);
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(105, 172);
+  ctx.quadraticCurveTo(128, 174, 151, 172);
+  ctx.stroke();
+  ctx.restore();
+
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  cacheTexGenerica.set(clave, tex);
+  return tex;
+}
+
+/**
+ * Proyecta un rostro procedural natural (cejas, pestañas, labios, sombreado facial y barba opcional)
+ * sobre `Cabeza_base` de un NPC genérico MPFB2 para que no tenga aspecto de maniquí liso.
+ */
+export function proyectarRostroGenericoMPFB2(
+  mesh: THREE.Mesh,
+  opts: { tonoPiel: string; peloColor: string; barba?: boolean; genero?: "hombre" | "mujer" },
+): void {
+  const geo = mesh.geometry;
+  if (!geo.userData.origUv && geo.attributes.uv) {
+    geo.userData.origUv = geo.attributes.uv.clone();
+  }
+  const pos = geo.attributes.position;
+  let yMax = -Infinity;
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i);
+    if (y > yMax) yMax = y;
+  }
+
+  const yMenton = yMax - HITOS_MPFB2.menton;
+  const yLabios = yMax - HITOS_MPFB2.labios;
+  const yNariz = yMax - HITOS_MPFB2.nariz;
+  const yOjos = yMax - HITOS_MPFB2.ojos;
+  const yFrente = yMax - HITOS_MPFB2.frente;
+  const hitosY = [yMenton, yLabios, yNariz, yOjos, yFrente];
+  const hitosV = [1 - 222 / 256, 1 - 172 / 256, 1 - 144 / 256, 1 - 104 / 256, 1 - 46 / 256];
+  const escalaX = (30 / 256) / HITOS_MPFB2.dxIris;
+
+  const mapV = (y: number) => {
+    if (y <= hitosY[0]) return hitosV[0];
+    for (let k = 0; k < hitosY.length - 1; k++) {
+      if (y <= hitosY[k + 1]) {
+        const t = (y - hitosY[k]) / Math.max(1e-4, hitosY[k + 1] - hitosY[k]);
+        return hitosV[k] + t * (hitosV[k + 1] - hitosV[k]);
+      }
+    }
+    return hitosV[hitosV.length - 1];
+  };
+
+  const uvs = new Float32Array(pos.count * 2);
+  const cols = new Float32Array(pos.count * 3);
+  const yFinCejas = yOjos + 0.032;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    uvs[i * 2] = THREE.MathUtils.clamp(0.5 + x * escalaX, 0.02, 0.98);
+    uvs[i * 2 + 1] = THREE.MathUtils.clamp(mapV(y), 0.02, 0.98);
+    const front = THREE.MathUtils.smoothstep(z, 0.015, 0.062);
+    const ancho = 1 - THREE.MathUtils.smoothstep(Math.abs(x), 0.056, 0.088);
+    const alto =
+      THREE.MathUtils.smoothstep(y, yMenton - 0.006, yMenton + 0.022) *
+      (1 - THREE.MathUtils.smoothstep(y, yFinCejas, yFinCejas + 0.025));
+    const m = THREE.MathUtils.clamp(front * ancho * alto, 0, 1);
+    cols[i * 3] = m;
+    cols[i * 3 + 1] = m;
+    cols[i * 3 + 2] = m;
+  }
+  geo.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+  geo.setAttribute("color", new THREE.BufferAttribute(cols, 3));
+
+  const tex = crearTexturaRostroGenerico({
+    tonoPiel: opts.tonoPiel,
+    peloColor: opts.peloColor,
+    barba: !!opts.barba,
+    genero: opts.genero ?? "hombre",
+  });
+  const baseCol = new THREE.Color(opts.tonoPiel);
+  const mat = new THREE.MeshStandardMaterial({
+    color: tex ? 0xffffff : baseCol,
+    roughness: 0.68,
+    metalness: 0.0,
+    map: tex,
+    vertexColors: false,
+  });
+  if (tex) {
+    mat.onBeforeCompile = (sh: any) => {
+      sh.vertexShader = sh.vertexShader
+        .replace("#include <common>", "#include <common>\nattribute vec3 color;\nvarying float vMask;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvMask = color.r;");
+      sh.fragmentShader = sh.fragmentShader
+        .replace("#include <common>", `#include <common>\nvarying float vMask;\nconst vec3 uSkin = vec3(${baseCol.r.toFixed(4)}, ${baseCol.g.toFixed(4)}, ${baseCol.b.toFixed(4)});`)
+        .replace("#include <map_fragment>", "#include <map_fragment>\ndiffuseColor.rgb = mix(uSkin, diffuseColor.rgb, vMask);");
+    };
+    mat.customProgramCacheKey = () => `mpfb2_face_gen_${opts.tonoPiel}`;
+  }
+  mesh.material = mat;
+}
+
 /**
  * Aplica un tinte de color de equipo vivo sobre la prenda PBR (camisa/chaqueta por encima de la cintura
  * en color de equipo; pantalón/vaquero por debajo en gris oscuro), desaturando y realzando la luminancia
