@@ -43,10 +43,11 @@ TRAJES = {
         ("Traje_elegante", "clothes/male_elegantsuit01/male_elegantsuit01.mhclo"),
     ],
     "mujer": [
-        ("Traje_casual", "clothes/female_casualsuit01/female_casualsuit01.mhclo"),
-        ("Traje_chaqueta", "clothes/female_casualsuit02/female_casualsuit02.mhclo"),
+        # MPFB2 ajusta automáticamente cada .mhclo a la anatomía femenina; usamos prendas de manga y pantalón largos
+        ("Traje_casual", "clothes/male_casualsuit01/male_casualsuit01.mhclo"),
+        ("Traje_chaqueta", "clothes/male_casualsuit05/male_casualsuit05.mhclo"),
         ("Traje_mono", "clothes/female_sportsuit01/female_sportsuit01.mhclo"),
-        ("Traje_elegante", "clothes/female_elegantsuit01/female_elegantsuit01.mhclo"),
+        ("Traje_elegante", "clothes/male_elegantsuit01/male_elegantsuit01.mhclo"),
     ],
 }
 
@@ -381,10 +382,12 @@ def crear_humano_con_assets(sexo: str):
                 return True
         return False
 
+    z_neck_top = rig.data.bones["neck_01"].head_local.z + 0.02
     h.name = "Cuerpo_base"
     recortar(h, es_base_larga)
     recortar(brazos_corta, es_brazo_corto)
-    recortar(cabeza, lambda _o, v: v.co.z >= z_neck_bot)
+    # Solo cabeza + cilindro del cuello dentro del cuello de la camisa (sin hombros ni trapecio que asomen)
+    recortar(cabeza, lambda _o, v: v.co.z >= z_neck_top or (v.co.z >= z_neck_bot and abs(v.co.x) < 0.082 and v.co.y < 0.055))
 
     todas = [h, brazos_corta, cabeza, *piezas]
     for obj in todas:

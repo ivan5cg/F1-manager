@@ -56,8 +56,11 @@ pilotos, jefes y periodistas y 60 FPS en móvil.
 
 ## Fase 5 · Integración con LOD dinámico y pruebas de rendimiento
 
-- Actualizar `src/paddock/personajes.ts` y `src/paddock/atuendos.ts` para cargar los nuevos `.glb` con conmutación automática entre `_hi` (`< 10 m` y escenas fijas) y `_lo` (`>= 10 m` o calidad baja).
-- Verificar tests (`paddock-personajes`, `paddock-atuendos`, `paddock-gestos`, `paddock-rostros`, `paddock-pilotos`, `paddock-jefes`, `paddock-movil`) y fluidez con 40 personas en móvil (`q0`/`q1`/`q2`).
+**Hecha el 19-12-2026.** Lo que hay:
+- Adaptador `src/paddock/personajesV2.ts` integrado en `GestorPersonajes` (`src/paddock/personajes.ts`), sustituyendo los cuerpos Quaternius en el paddock 3D (`?paddock=prueba`), reunión de estrategia (`?reunion=prueba`), rueda de prensa (`?rueda=prueba`) y zona mixta (`?trascarrera=prueba`).
+- Conmutación automática de LOD (`elegirLodPersonajeV2`) con histéresis en 9,5–11,5 m (`hi` cerca y en escenas fijas, `lo` lejos o en calidad baja móvil `q0`/`q1`, máximo 1 cambio por fotograma para no rascar a 60 FPS).
+- Asignación de prendas, calzado y tinte de equipo para los 10 roles (`trajeParaRolV2`), rostros reales de los 22 pilotos, 11 jefes y 6 periodistas, y compatibilidad con primera persona (`head`).
+- Suite completa de paddock en verde (**50/50 tests**: `paddock-personajes`, `paddock-atuendos`, `paddock-gestos`, `paddock-rostros`, `paddock-pilotos`, `paddock-jefes`, `paddock-movil` y `personajes-v2`), `npm run check` y `npm run build` sin errores. Verificado visualmente en el navegador en `?paddock=prueba`, `?reunion=prueba` y `?trascarrera=prueba`.
 
 ## Fase 6 · Expresiones faciales y visemas
 

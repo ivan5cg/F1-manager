@@ -706,6 +706,50 @@ def generar_clips_accesorios(rig, base_parado, base_andar):
     return clips
 
 
+def calmar_brazos_parado(rig, muestras: list, mezcla_mocap: float = 0.14):
+    """
+    Mantiene piernas, peso corporal, torso y cabeza vivos del mocap real, pero suaviza los brazos
+    hacia una caída natural relajada a los costados para que quien está quieto no agite las manos.
+    """
+    for pb in rig.pose.bones:
+        pb.rotation_quaternion = Quaternion((1, 0, 0, 0))
+    bpy.context.view_layer.update()
+
+    def orientar(pb, dir_deseada: Vector):
+        bpy.context.view_layer.update()
+        mw = rig.matrix_world @ pb.matrix
+        actual = (mw.to_3x3() @ Vector((0, 1, 0))).normalized()
+        q = actual.rotation_difference(dir_deseada.normalized())
+        aplicar_rot_mundo(rig, pb, q.to_matrix() @ mw.to_3x3())
+        bpy.context.view_layer.update()
+        return pb.rotation_quaternion.copy()
+
+    # Brazos cayendo relajados a los lados (ligeramente adelantados en el codo/mano)
+    reposo = {}
+    for lado, sx in (("l", 1.0), ("r", -1.0)):
+        for pb in rig.pose.bones:
+            pb.rotation_quaternion = Quaternion((1, 0, 0, 0))
+        bpy.context.view_layer.update()
+        reposo[f"upperarm_{lado}"] = orientar(rig.pose.bones[f"upperarm_{lado}"], Vector((0.12 * sx, -0.05, -0.99)))
+        reposo[f"lowerarm_{lado}"] = orientar(rig.pose.bones[f"lowerarm_{lado}"], Vector((0.05 * sx, -0.18, -0.98)))
+        reposo[f"hand_{lado}"] = orientar(rig.pose.bones[f"hand_{lado}"], Vector((0.02 * sx, -0.16, -0.98)))
+
+    for pb in rig.pose.bones:
+        pb.rotation_quaternion = Quaternion((1, 0, 0, 0))
+    bpy.context.view_layer.update()
+
+    res = []
+    for f in muestras:
+        nf = {k: (v.copy() if isinstance(v, Quaternion) else v) for k, v in f.items()}
+        for bname, q_rep in reposo.items():
+            q_m = nf[bname]
+            if q_rep.dot(q_m) < 0:
+                q_m = -q_m
+            nf[bname] = q_rep.slerp(q_m, mezcla_mocap).normalized()
+        res.append(nf)
+    return res
+
+
 def aplicar_seguimiento_claviculas(rig, muestras: list, fraccion: float = 0.35):
     """
     Reparte un porcentaje de la rotación del brazo (`upperarm_l/r`) hacia su clavícula
@@ -785,6 +829,11 @@ def main():
         muestras_por_clip[nombre] = retargetear_clip(
             rig, tpose_dst, pelvis_z_dst, altura_pierna_dst, nombre, cfg
         )
+
+    # Calmar los brazos en los clips de espera/escucha para que no agiten las manos al estar quietos
+    muestras_por_clip["parado"] = calmar_brazos_parado(rig, muestras_por_clip["parado"], mezcla_mocap=0.14)
+    muestras_por_clip["parado_formal"] = calmar_brazos_parado(rig, muestras_por_clip["parado_formal"], mezcla_mocap=0.08)
+    muestras_por_clip["escuchar"] = calmar_brazos_parado(rig, muestras_por_clip["escuchar"], mezcla_mocap=0.16)
 
     print("Generando 4 clips compuestos con límites anatómicos...")
     muestras_por_clip["sentado_hablar"] = mezclar_sentado_hablar(
