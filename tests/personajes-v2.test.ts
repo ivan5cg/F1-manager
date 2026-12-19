@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { estiloPeloMPFB2, HITOS_MPFB2, listarRostrosV2 } from "../src/paddock/rostroMPFB2";
-import { CLIPS_V2 } from "../src/paddock/animacionesV2";
+import { CLIPS_ACCESORIOS_V2, CLIPS_V2 } from "../src/paddock/animacionesV2";
 
 describe("Personajes v2 · Base humana MPFB2 y 2 LODs (PLAN-PERSONAJES-V2.md, fase 1)", () => {
   const dir = path.resolve("public/assets/paddock/personajes/v2");
@@ -65,7 +65,7 @@ describe("Personajes v2 · Base humana MPFB2 y 2 LODs (PLAN-PERSONAJES-V2.md, fa
     assert.notEqual(estiloPeloMPFB2(leclerc.ficha).malla, "Pelo_calvo");
   });
 
-  it("incluye animaciones.glb con los 11 clips mocap retargeteados y licencia CMU (fase 3)", () => {
+  it("incluye animaciones.glb con los 21 clips (11 mocap + 10 accesorios IK) y licencia CMU (fases 3-4)", () => {
     const animGlb = path.join(dir, "animaciones.glb");
     const animJson = path.join(dir, "animaciones.json");
     const licCmu = path.resolve("public/assets/LICENCIA-CMU-MOCAP.txt");
@@ -76,7 +76,8 @@ describe("Personajes v2 · Base humana MPFB2 y 2 LODs (PLAN-PERSONAJES-V2.md, fa
 
     const meta = JSON.parse(fs.readFileSync(animJson, "utf8"));
     assert.equal(meta.fps, 24);
-    assert.ok(meta.kb > 50 && meta.kb <= 1200, `Peso de animaciones.glb fuera de rango: ${meta.kb} KB`);
+    assert.ok(meta.kb > 50 && meta.kb <= 1400, `Peso de animaciones.glb fuera de rango: ${meta.kb} KB`);
+    assert.equal(CLIPS_ACCESORIOS_V2.length, 10);
     for (const nombre of CLIPS_V2) {
       const c = meta.clips[nombre];
       assert.ok(c, `Falta el clip ${nombre} en animaciones.json`);

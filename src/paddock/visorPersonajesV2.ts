@@ -120,14 +120,74 @@ export function abrirVisorPersonajesV2(onVolver: () => void) {
   let mixer: THREE.AnimationMixer | null = null;
   let accionActual: THREE.AnimationAction | null = null;
   let clipsMapa: Map<string, THREE.AnimationClip> | null = null;
+  let accesorioActual: THREE.Object3D | null = null;
   let cabezaFoto: THREE.Object3D | null = null;
   let vivo = true;
+
+  const crearAccesorioPreview = (nombreClip: string, colorHex: string): THREE.Group | null => {
+    const g = new THREE.Group();
+    const matOsc = new THREE.MeshStandardMaterial({ color: 0x1e2228, roughness: 0.45, metalness: 0.35 });
+    const matEq = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.4, metalness: 0.15 });
+    const matLente = new THREE.MeshStandardMaterial({ color: 0x101828, roughness: 0.12, metalness: 0.85 });
+    if (nombreClip.startsWith("micro_")) {
+      const mango = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.013, 0.22, 12), matOsc);
+      const cubo = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.055, 0.055), matEq);
+      cubo.position.y = 0.07;
+      const espuma = new THREE.Mesh(new THREE.SphereGeometry(0.028, 12, 10), matOsc);
+      espuma.position.y = 0.13;
+      g.add(mango, cubo, espuma);
+      g.position.set(0.01, 0.06, 0.02);
+      g.rotation.set(0.15, 0, -0.15);
+      return g;
+    }
+    if (nombreClip.startsWith("paraguas_")) {
+      const palo = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.92, 10), matOsc);
+      palo.position.y = 0.38;
+      const tela = new THREE.Mesh(new THREE.ConeGeometry(0.54, 0.20, 16, 1, true), matEq);
+      tela.material.side = THREE.DoubleSide;
+      tela.position.y = 0.80;
+      g.add(palo, tela);
+      g.position.set(0, 0.05, 0.02);
+      g.rotation.set(-1.15, 0, 0);
+      return g;
+    }
+    if (nombreClip.startsWith("camara_tv")) {
+      const cuerpo = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.18, 0.34), matOsc);
+      const lente = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.048, 0.18, 14), matLente);
+      lente.rotation.x = Math.PI / 2;
+      lente.position.set(0, 0.01, 0.24);
+      g.add(cuerpo, lente);
+      g.position.set(0.04, 0.10, -0.02);
+      g.rotation.set(-0.2, 0, 0);
+      return g;
+    }
+    if (nombreClip.startsWith("foto_")) {
+      const cuerpo = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.10, 0.09), matOsc);
+      const lente = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.038, 0.10, 14), matLente);
+      lente.rotation.x = Math.PI / 2;
+      lente.position.set(0, 0, 0.08);
+      g.add(cuerpo, lente);
+      g.position.set(0.08, 0.06, 0.04);
+      return g;
+    }
+    if (nombreClip.startsWith("movil_")) {
+      const tel = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.145, 0.009), matOsc);
+      const pant = new THREE.Mesh(new THREE.PlaneGeometry(0.064, 0.132), new THREE.MeshBasicMaterial({ color: 0x6ec6ff }));
+      pant.position.z = 0.0055;
+      g.add(tel, pant);
+      g.position.set(0.01, 0.07, 0.02);
+      g.rotation.set(0.2, 0, 0);
+      return g;
+    }
+    return null;
+  };
 
   const aplicarAnimacion = () => {
     if (!actual) return;
     const nombre = sel("pv2-anim");
     if (mixer) mixer.stopAllAction();
     accionActual = null;
+    if (accesorioActual) { accesorioActual.removeFromParent(); accesorioActual = null; }
     if (nombre === "reposo" || !clipsMapa) return;
     const baseClip = clipsMapa.get(nombre);
     if (!baseClip) return;
@@ -136,6 +196,15 @@ export function abrirVisorPersonajesV2(onVolver: () => void) {
     const nueva = mixer.clipAction(clip);
     nueva.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).setLoop(THREE.LoopRepeat, Infinity).play();
     accionActual = nueva;
+    const manoR = actual.getObjectByName("hand_r");
+    if (manoR) {
+      const eq = TEAMS.find((t) => t.id === sel("pv2-equipo")) ?? TEAMS[0];
+      const prop = crearAccesorioPreview(nombre, eq.color);
+      if (prop) {
+        manoR.add(prop);
+        accesorioActual = prop;
+      }
+    }
   };
 
   const pintar = (grupo: THREE.Group) => {
