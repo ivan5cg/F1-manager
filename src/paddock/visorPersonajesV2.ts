@@ -120,14 +120,146 @@ export function abrirVisorPersonajesV2(onVolver: () => void) {
   let mixer: THREE.AnimationMixer | null = null;
   let accionActual: THREE.AnimationAction | null = null;
   let clipsMapa: Map<string, THREE.AnimationClip> | null = null;
+  let accesorioActual: THREE.Object3D | null = null;
   let cabezaFoto: THREE.Object3D | null = null;
   let vivo = true;
+
+  const crearAccesorioPreview = (nombreClip: string, colorHex: string): THREE.Group | null => {
+    const g = new THREE.Group();
+    const matCuerpo = new THREE.MeshStandardMaterial({ color: 0x2b323d, roughness: 0.42, metalness: 0.35 });
+    const matOsc = new THREE.MeshStandardMaterial({ color: 0x161a20, roughness: 0.45, metalness: 0.3 });
+    const matEq = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.4, metalness: 0.15 });
+    const matLente = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.15, metalness: 0.85 });
+    const matCristal = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.08, metalness: 0.9 });
+
+    if (nombreClip.startsWith("micro_")) {
+      const mango = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.013, 0.22, 12), matCuerpo);
+      mango.position.y = 0.03;
+      const cubo = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.056, 0.056), matEq);
+      cubo.position.y = 0.11;
+      const espuma = new THREE.Mesh(new THREE.SphereGeometry(0.028, 12, 10), matOsc);
+      espuma.position.y = 0.165;
+      g.add(mango, cubo, espuma);
+      g.userData.tipoProp = "micro";
+      return g;
+    }
+    if (nombreClip.startsWith("paraguas_")) {
+      const palo = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.88, 10), matOsc);
+      palo.position.y = 0.40;
+      const tela = new THREE.Mesh(new THREE.ConeGeometry(0.54, 0.20, 16, 1, true), matEq);
+      tela.material.side = THREE.DoubleSide;
+      tela.position.y = 0.82;
+      g.add(palo, tela);
+      g.userData.tipoProp = "paraguas";
+      return g;
+    }
+    if (nombreClip.startsWith("camara_tv")) {
+      const cuerpo = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.17, 0.34), matCuerpo);
+      const lente = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.044, 0.17, 14), matLente);
+      lente.rotation.x = Math.PI / 2;
+      lente.position.set(0, 0.01, 0.23);
+      const cristal = new THREE.Mesh(new THREE.CircleGeometry(0.045, 14), matCristal);
+      cristal.position.set(0, 0.01, 0.316);
+      const rec = new THREE.Mesh(new THREE.SphereGeometry(0.01, 8, 8), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+      rec.position.set(0.05, 0.06, 0.172);
+      g.add(cuerpo, lente, cristal, rec);
+      g.userData.tipoProp = "camara_tv";
+      return g;
+    }
+    if (nombreClip.startsWith("foto_")) {
+      const cuerpo = new THREE.Mesh(new THREE.BoxGeometry(0.145, 0.095, 0.075), matCuerpo);
+      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.032, 0.055), matOsc);
+      visor.position.set(0, 0.06, -0.005);
+      const lente = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.036, 0.095, 14), matLente);
+      lente.rotation.x = Math.PI / 2;
+      lente.position.set(0, -0.005, 0.075);
+      const cristal = new THREE.Mesh(new THREE.CircleGeometry(0.03, 14), matCristal);
+      cristal.position.set(0, -0.005, 0.123);
+      g.add(cuerpo, visor, lente, cristal);
+      g.userData.tipoProp = "foto";
+      return g;
+    }
+    if (nombreClip.startsWith("movil_")) {
+      const tel = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.145, 0.009), matCuerpo);
+      const pant = new THREE.Mesh(new THREE.PlaneGeometry(0.064, 0.132), new THREE.MeshBasicMaterial({ color: 0x6ec6ff }));
+      pant.position.z = -0.0055;
+      pant.rotation.y = Math.PI;
+      g.add(tel, pant);
+      g.userData.tipoProp = nombreClip === "movil_llamar" ? "movil_llamar" : "movil_mirar";
+      return g;
+    }
+    return null;
+  };
+
+  const _vR = new THREE.Vector3();
+  const _vL = new THREE.Vector3();
+  const _vMid = new THREE.Vector3();
+  const _vPalma = new THREE.Vector3();
+  const _vNud = new THREE.Vector3();
+  const _vFal = new THREE.Vector3();
+
+  /** Calcula el hueco exacto de la palma derecha rodeado por los dedos cerrados (no la muñeca). */
+  const centroPalmaDerecha = (destino: THREE.Vector3): boolean => {
+    if (!actual) return false;
+    const manoR = actual.getObjectByName("hand_r");
+    if (!manoR) return false;
+    manoR.getWorldPosition(_vR);
+    const nud = actual.getObjectByName("middle_01_r");
+    const fal = actual.getObjectByName("middle_02_r");
+    const pul = actual.getObjectByName("thumb_02_r");
+    if (nud && fal) {
+      nud.getWorldPosition(_vNud);
+      fal.getWorldPosition(_vFal);
+      // Promedio entre nudillo, falange media y pulgar -> centro real del agarre
+      destino.addVectors(_vNud, _vFal).multiplyScalar(0.5);
+      if (pul) {
+        pul.getWorldPosition(_vMid);
+        destino.lerp(_vMid, 0.35);
+      }
+      return true;
+    }
+    destino.copy(_vR);
+    return true;
+  };
+
+  const actualizarAccesorio = () => {
+    if (!actual || !accesorioActual) return;
+    if (!centroPalmaDerecha(_vPalma)) return;
+    const tipo = accesorioActual.userData.tipoProp as string;
+    if (tipo === "paraguas") {
+      accesorioActual.position.copy(_vPalma);
+      accesorioActual.rotation.set(-0.04, 0, -0.04);
+    } else if (tipo === "micro") {
+      accesorioActual.position.copy(_vPalma);
+      accesorioActual.rotation.set(0.28, 0, 0.06);
+    } else if (tipo === "camara_tv") {
+      accesorioActual.position.set(_vPalma.x + 0.02, _vPalma.y + 0.09, _vPalma.z - 0.04);
+      accesorioActual.rotation.set(0, 0, 0);
+    } else if (tipo === "foto") {
+      const manoL = actual.getObjectByName("middle_01_l") ?? actual.getObjectByName("hand_l");
+      if (manoL) {
+        manoL.getWorldPosition(_vL);
+        _vMid.addVectors(_vPalma, _vL).multiplyScalar(0.5);
+        accesorioActual.position.set(_vMid.x, _vMid.y + 0.01, _vMid.z + 0.03);
+      } else {
+        accesorioActual.position.copy(_vPalma);
+      }
+      accesorioActual.rotation.set(0, 0, 0);
+    } else if (tipo === "movil_mirar") {
+      accesorioActual.position.set(_vPalma.x, _vPalma.y + 0.025, _vPalma.z + 0.01);
+      accesorioActual.rotation.set(-0.65, 0, 0);
+    } else if (tipo === "movil_llamar") {
+      accesorioActual.position.set(_vPalma.x + 0.015, _vPalma.y + 0.015, _vPalma.z);
+      accesorioActual.rotation.set(0.08, -Math.PI / 2, 0.12);
+    }
+  };
 
   const aplicarAnimacion = () => {
     if (!actual) return;
     const nombre = sel("pv2-anim");
     if (mixer) mixer.stopAllAction();
     accionActual = null;
+    if (accesorioActual) { accesorioActual.removeFromParent(); accesorioActual = null; }
     if (nombre === "reposo" || !clipsMapa) return;
     const baseClip = clipsMapa.get(nombre);
     if (!baseClip) return;
@@ -136,6 +268,13 @@ export function abrirVisorPersonajesV2(onVolver: () => void) {
     const nueva = mixer.clipAction(clip);
     nueva.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).setLoop(THREE.LoopRepeat, Infinity).play();
     accionActual = nueva;
+    const eq = TEAMS.find((t) => t.id === sel("pv2-equipo")) ?? TEAMS[0];
+    const prop = crearAccesorioPreview(nombre, eq.color);
+    if (prop) {
+      scene.add(prop);
+      accesorioActual = prop;
+      actualizarAccesorio();
+    }
   };
 
   const pintar = (grupo: THREE.Group) => {
@@ -269,6 +408,7 @@ export function abrirVisorPersonajesV2(onVolver: () => void) {
     raf = requestAnimationFrame(bucle);
     const dt = Math.min(reloj.getDelta(), 0.05);
     if (mixer) mixer.update(dt);
+    actualizarAccesorio();
     controls.update();
     renderer.render(scene, camera);
   };

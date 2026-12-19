@@ -3,7 +3,7 @@
   "esqueleto": "MPFB2 game_engine (53 huesos)",
   "fps": 24,
   "glb": "animaciones.glb",
-  "kb": 559.7,
+  "kb": 814.0,
   "clips": {
     "parado": {
       "frames": 86,
@@ -59,6 +59,56 @@
       "frames": 49,
       "duracion_s": 2.0,
       "fuente": "compuesto_cmu"
+    },
+    "micro_parado": {
+      "frames": 86,
+      "duracion_s": 3.542,
+      "fuente": "ik_accesorio"
+    },
+    "micro_entrevista": {
+      "frames": 86,
+      "duracion_s": 3.542,
+      "fuente": "ik_accesorio"
+    },
+    "paraguas_parado": {
+      "frames": 86,
+      "duracion_s": 3.542,
+      "fuente": "ik_accesorio"
+    },
+    "paraguas_andar": {
+      "frames": 28,
+      "duracion_s": 1.125,
+      "fuente": "ik_accesorio"
+    },
+    "camara_tv": {
+      "frames": 86,
+      "duracion_s": 3.542,
+      "fuente": "ik_accesorio"
+    },
+    "camara_tv_andar": {
+      "frames": 28,
+      "duracion_s": 1.125,
+      "fuente": "ik_accesorio"
+    },
+    "foto_parado": {
+      "frames": 86,
+      "duracion_s": 3.542,
+      "fuente": "ik_accesorio"
+    },
+    "foto_disparar": {
+      "frames": 86,
+      "duracion_s": 3.542,
+      "fuente": "ik_accesorio"
+    },
+    "movil_mirar": {
+      "frames": 86,
+      "duracion_s": 3.542,
+      "fuente": "ik_accesorio"
+    },
+    "movil_llamar": {
+      "frames": 86,
+      "duracion_s": 3.542,
+      "fuente": "ik_accesorio"
     }
   }
 }

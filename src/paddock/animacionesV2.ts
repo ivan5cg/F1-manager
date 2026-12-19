@@ -5,7 +5,7 @@
 import * as THREE from "three";
 import { getSharedDracoGltfLoader } from "../ui/car3d";
 
-export const CLIPS_V2 = [
+export const CLIPS_BASE_V2 = [
   "parado",
   "parado_formal",
   "andar",
@@ -18,6 +18,21 @@ export const CLIPS_V2 = [
   "asentir",
   "aplaudir",
 ] as const;
+
+export const CLIPS_ACCESORIOS_V2 = [
+  "micro_parado",
+  "micro_entrevista",
+  "paraguas_parado",
+  "paraguas_andar",
+  "camara_tv",
+  "camara_tv_andar",
+  "foto_parado",
+  "foto_disparar",
+  "movil_mirar",
+  "movil_llamar",
+] as const;
+
+export const CLIPS_V2 = [...CLIPS_BASE_V2, ...CLIPS_ACCESORIOS_V2] as const;
 
 export type NombreClipV2 = (typeof CLIPS_V2)[number];
 

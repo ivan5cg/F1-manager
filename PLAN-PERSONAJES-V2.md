@@ -45,12 +45,14 @@ pilotos, jefes y periodistas y 60 FPS en móvil.
 
 ## Fase 4 · Accesorios con IK anatómico estricto
 
-- Rehacer `scripts/blender/gestos.py` sobre las animaciones mocap nuevas, con **límites de rotación anatómicos** en clavícula, hombro, codo y muñeca (prohibido cruzar el antebrazo o invertir el codo) y cierre natural de dedos según el diámetro del accesorio:
-  - Micrófono (`micro_parado`, `micro_entrevista` apuntando a la boca del interlocutor).
-  - Paraguas (`paraguas_parado`, `paraguas_andar`).
-  - Cámara de TV (`camara_tv`, `camara_tv_andar`) y réflex (`foto_parado`, `foto_disparar`).
-  - Móvil (`movil_mirar`, `movil_llamar`).
-- Eliminar por completo las poses rotas (`manos_atras` dislocado, `brazos_cruzados` atravesándose).
+**Hecha el 19-12-2026.** Lo que hay:
+- Solucionador analítico de IK de 2 huesos (`resolver_ik_brazo`) en `scripts/blender/mocap_retarget.py` con vector polo estrictamente externo/inferior (imposible invertir el codo o cruzar el torso), rango de alcance limitado `[25 %, 96 %]` de `L1+L2`, seguimiento de clavículas (35 %) y cierre progresivo de las 15 falanges de cada mano según el diámetro del accesorio.
+- 10 clips de accesorios superpuestos sobre el mocap real (`parado_formal` y `andar`), exportados junto a los 11 base en `public/assets/paddock/personajes/v2/animaciones.glb` (21 clips en total, **813,6 KB**):
+  - Micrófono: `micro_parado`, `micro_entrevista`.
+  - Paraguas: `paraguas_parado`, `paraguas_andar`.
+  - Cámara de TV y réflex: `camara_tv`, `camara_tv_andar`, `foto_parado`, `foto_disparar`.
+  - Móvil: `movil_mirar`, `movil_llamar`.
+- Vista previa con accesorios 3D acoplados a `hand_r` en `?personajes=v2` (`visorPersonajesV2.ts`), exportados en `CLIPS_ACCESORIOS_V2` (`animacionesV2.ts`) y cubiertos en `tests/personajes-v2.test.ts` (4/4).
 
 ## Fase 5 · Integración con LOD dinámico y pruebas de rendimiento
 

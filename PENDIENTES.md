@@ -53,7 +53,7 @@ Decidido el 18 de diciembre de 2026: sustituir el cuerpo de Quaternius y los ges
 Fase 1 hecha el 18-12-2026 (base humana MPFB2 en hombre/mujer, prendas PBR CC0, 2 LODs HI/LO y visor `?personajes=v2`; ver el plan).
 Fase 2 hecha el 18-12-2026 (proyección facial de 4 hitos en `rostroMPFB2.ts` para pilotos, jefes y prensa sobre cabeza+cuello continuos MPFB2, calvos/peinados por ficha y tinte PBR vivo por equipo; ver el plan).
 Fase 3 hecha el 19-12-2026 (11 clips mocap de CMU retargeteados a MPFB2 en `animaciones.glb`, cargador `animacionesV2.ts` y selector en `?personajes=v2`; ver el plan).
-- [ ] **Fase 4 · Accesorios con IK anatómico estricto** (micro, paraguas, cámara, móvil).
+Fase 4 hecha el 19-12-2026 (10 clips de accesorios con IK analítico de 2 huesos + cierre de dedos en `animaciones.glb`, 21 clips totales en 813,6 KB, y vista previa de accesorios en `?personajes=v2`; ver el plan).
 - [ ] **Fase 5 · Integración con LOD dinámico y pruebas de rendimiento** (60 FPS en móvil con 40 personas).
 - [ ] **Fase 6 · Expresiones faciales y visemas**.
 

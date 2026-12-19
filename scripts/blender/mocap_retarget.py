@@ -501,6 +501,211 @@ def aplicar_capa_aplaudir(rig, base):
     return res
 
 
+DEDOS_POR_LADO = {
+    lado: [
+        f"{dedo}_0{f}_{lado}"
+        for dedo in ("thumb", "index", "middle", "ring", "pinky")
+        for f in (1, 2, 3)
+    ]
+    for lado in ("l", "r")
+}
+
+
+def resolver_ik_brazo(
+    rig,
+    lado: str,
+    objetivo_mano: Vector,
+    polo_codo: Vector,
+    dir_mano: Vector | None = None,
+    cierre_dedos: float = 0.0,
+    giro_antebrazo_deg: float = 0.0,
+):
+    """
+    IK analítico de 2 huesos con límites anatómicos estrictos:
+    - Calcula la posición exacta del codo en el plano (hombro, mano, polo_codo) sin poder invertir el codo.
+    - Clampa la distancia [25 %, 96 %] de (L1 + L2) para evitar hiperextensión o cruce con el torso.
+    - Aplica giro anatómico del antebrazo (`giro_antebrazo_deg`, pronación/supinación) y cierre
+      natural de las 15 falanges alrededor del accesorio.
+    """
+    for pb in rig.pose.bones:
+        pb.rotation_quaternion = Quaternion((1, 0, 0, 0))
+    bpy.context.view_layer.update()
+
+    pb_u = rig.pose.bones[f"upperarm_{lado}"]
+    pb_l = rig.pose.bones[f"lowerarm_{lado}"]
+    pb_h = rig.pose.bones[f"hand_{lado}"]
+
+    hombro = (rig.matrix_world @ pb_u.head).copy()
+    l1 = max(0.15, (pb_u.tail - pb_u.head).length)
+    l2 = max(0.15, (pb_l.tail - pb_l.head).length)
+
+    v = objetivo_mano - hombro
+    dist = v.length
+    d_min = 0.25 * (l1 + l2)
+    d_max = 0.96 * (l1 + l2)
+    if dist < 1e-4:
+        v = Vector((0, -1, -0.5)).normalized() * d_min
+        dist = d_min
+    elif dist < d_min or dist > d_max:
+        dist = max(d_min, min(d_max, dist))
+        v = v.normalized() * dist
+
+    eje_u = v.normalized()
+    # Vector perpendicular hacia el polo anatómico del codo (siempre hacia fuera y abajo)
+    v_polo = polo_codo - hombro
+    v_perp = v_polo - eje_u * v_polo.dot(eje_u)
+    if v_perp.length < 1e-4:
+        v_perp = Vector((1 if lado == "l" else -1, 0.1, -0.8))
+        v_perp = v_perp - eje_u * v_perp.dot(eje_u)
+    v_perp.normalize()
+
+    cos_a = max(-0.98, min(0.98, (l1 * l1 + dist * dist - l2 * l2) / (2.0 * l1 * dist)))
+    sin_a = math.sqrt(max(0.0, 1.0 - cos_a * cos_a))
+    codo = hombro + eje_u * (l1 * cos_a) + v_perp * (l1 * sin_a)
+    mano_real = hombro + v
+
+    def orientar(pb, dir_deseada: Vector):
+        bpy.context.view_layer.update()
+        mw = rig.matrix_world @ pb.matrix
+        actual = (mw.to_3x3() @ Vector((0, 1, 0))).normalized()
+        q = actual.rotation_difference(dir_deseada.normalized())
+        aplicar_rot_mundo(rig, pb, q.to_matrix() @ mw.to_3x3())
+        bpy.context.view_layer.update()
+        return pb.rotation_quaternion.copy()
+
+    dir_u = (codo - hombro).normalized()
+    dir_l = (mano_real - codo).normalized()
+    q_u = orientar(pb_u, dir_u)
+    q_l = orientar(pb_l, dir_l)
+    if abs(giro_antebrazo_deg) > 0.5:
+        q_roll = Quaternion(Vector((0, 1, 0)), math.radians(giro_antebrazo_deg))
+        pb_l.rotation_quaternion = (q_l @ q_roll).normalized()
+        q_l = pb_l.rotation_quaternion.copy()
+        bpy.context.view_layer.update()
+    q_h = orientar(pb_h, (dir_mano if dir_mano is not None else dir_l).normalized())
+
+    res = {f"upperarm_{lado}": q_u, f"lowerarm_{lado}": q_l, f"hand_{lado}": q_h}
+
+    if cierre_dedos > 0.01:
+        # Flexión progresiva más natural por falange (01 base, 02 media, 03 punta) + oposición de pulgar
+        ang_01 = math.radians(66.0 * cierre_dedos)
+        ang_02 = math.radians(78.0 * cierre_dedos)
+        ang_03 = math.radians(52.0 * cierre_dedos)
+        ang_p1 = math.radians(46.0 * cierre_dedos)
+        ang_p2 = math.radians(38.0 * cierre_dedos)
+        for dname in DEDOS_POR_LADO[lado]:
+            if dname.startswith("thumb_01"):
+                q_t = Quaternion(Vector((0, 0, 1)), -ang_p1 if lado == "r" else ang_p1)
+                q_t = q_t @ Quaternion(Vector((1, 0, 0)), math.radians(24.0 * cierre_dedos))
+                res[dname] = q_t.normalized()
+            elif dname.startswith("thumb_"):
+                res[dname] = Quaternion(Vector((1, 0, 0)), ang_p2).normalized()
+            elif "_01_" in dname:
+                res[dname] = Quaternion(Vector((1, 0, 0)), ang_01).normalized()
+            elif "_02_" in dname:
+                res[dname] = Quaternion(Vector((1, 0, 0)), ang_02).normalized()
+            else:
+                res[dname] = Quaternion(Vector((1, 0, 0)), ang_03).normalized()
+
+    for pb in rig.pose.bones:
+        pb.rotation_quaternion = Quaternion((1, 0, 0, 0))
+    bpy.context.view_layer.update()
+    return res
+
+
+def aplicar_capa_accesorio(
+    base: list,
+    rots_brazo: dict,
+    cabeza_pitch_deg: float = 0.0,
+    osc_mano_deg: float = 0.0,
+    ciclos_osc: float = 1.0,
+):
+    """Superpone poses de brazo con IK anatómico + cierre de dedos sobre un clip mocap real."""
+    res = []
+    n = len(base)
+    q_cab = Quaternion(Vector((1, 0, 0)), math.radians(cabeza_pitch_deg)) if abs(cabeza_pitch_deg) > 0.1 else None
+    for i, f in enumerate(base):
+        nf = {k: (v.copy() if isinstance(v, Quaternion) else v) for k, v in f.items()}
+        t = i / max(1, n - 1)
+        s = math.sin(2.0 * math.pi * ciclos_osc * t)
+        for bname, q in rots_brazo.items():
+            if osc_mano_deg and bname.startswith("lowerarm_"):
+                nf[bname] = (q @ Quaternion(Vector((1, 0, 0)), math.radians(osc_mano_deg) * s)).normalized()
+            else:
+                nf[bname] = q.copy()
+        if q_cab is not None:
+            nf["neck_01"] = (nf["neck_01"] @ q_cab).normalized()
+        res.append(nf)
+    return res
+
+
+def generar_clips_accesorios(rig, base_parado, base_andar):
+    """Genera los 10 clips de accesorios de Fase 4 con IK anatómico estricto."""
+    clips = {}
+
+    # 1-2. Micrófono (mano derecha en agarre neutro pulgar arriba: reposo pecho / entrevista)
+    ik_micro_p = resolver_ik_brazo(
+        rig, "r", Vector((-0.14, -0.34, 1.24)), Vector((-0.36, -0.06, 1.08)),
+        dir_mano=Vector((0.10, -0.88, 0.45)), cierre_dedos=0.92, giro_antebrazo_deg=70.0,
+    )
+    clips["micro_parado"] = aplicar_capa_accesorio(base_parado, ik_micro_p, osc_mano_deg=2.5)
+
+    ik_micro_e = resolver_ik_brazo(
+        rig, "r", Vector((-0.08, -0.48, 1.38)), Vector((-0.34, -0.18, 1.16)),
+        dir_mano=Vector((0.12, -0.88, 0.45)), cierre_dedos=0.92, giro_antebrazo_deg=70.0,
+    )
+    clips["micro_entrevista"] = aplicar_capa_accesorio(base_parado, ik_micro_e, osc_mano_deg=4.0, ciclos_osc=2.0)
+
+    # 3-4. Paraguas (mano derecha en agarre firme vertical pulgar arriba sujetando el mástil)
+    ik_paraguas = resolver_ik_brazo(
+        rig, "r", Vector((-0.22, -0.34, 1.38)), Vector((-0.38, -0.08, 1.16)),
+        dir_mano=Vector((0.0, -0.96, 0.25)), cierre_dedos=0.96, giro_antebrazo_deg=75.0,
+    )
+    clips["paraguas_parado"] = aplicar_capa_accesorio(base_parado, ik_paraguas, osc_mano_deg=1.5)
+    clips["paraguas_andar"] = aplicar_capa_accesorio(base_andar, ik_paraguas, osc_mano_deg=2.0)
+
+    # 5-6. Cámara de TV al hombro (derecha en asa lateral, izquierda sujetando el objetivo)
+    ik_cam_r = resolver_ik_brazo(
+        rig, "r", Vector((-0.26, -0.26, 1.44)), Vector((-0.44, -0.10, 1.20)),
+        dir_mano=Vector((0.0, -0.85, 0.52)), cierre_dedos=0.65,
+    )
+    ik_cam_l = resolver_ik_brazo(
+        rig, "l", Vector((-0.06, -0.44, 1.44)), Vector((0.28, -0.24, 1.18)),
+        dir_mano=Vector((-0.35, -0.85, 0.35)), cierre_dedos=0.60,
+    )
+    ik_cam = {**ik_cam_r, **ik_cam_l}
+    clips["camara_tv"] = aplicar_capa_accesorio(base_parado, ik_cam, osc_mano_deg=1.2)
+    clips["camara_tv_andar"] = aplicar_capa_accesorio(base_andar, ik_cam, osc_mano_deg=1.5)
+
+    # 7-8. Cámara réflex (pecho y disparando a la altura de los ojos)
+    ik_foto_p = {
+        **resolver_ik_brazo(rig, "r", Vector((-0.11, -0.34, 1.24)), Vector((-0.36, -0.10, 1.10)), cierre_dedos=0.55),
+        **resolver_ik_brazo(rig, "l", Vector((0.11, -0.34, 1.24)), Vector((0.36, -0.10, 1.10)), cierre_dedos=0.55),
+    }
+    clips["foto_parado"] = aplicar_capa_accesorio(base_parado, ik_foto_p, osc_mano_deg=1.5)
+
+    ik_foto_d = {
+        **resolver_ik_brazo(rig, "r", Vector((-0.10, -0.28, 1.52)), Vector((-0.38, -0.18, 1.28)), cierre_dedos=0.60),
+        **resolver_ik_brazo(rig, "l", Vector((0.10, -0.28, 1.52)), Vector((0.38, -0.18, 1.28)), cierre_dedos=0.60),
+    }
+    clips["foto_disparar"] = aplicar_capa_accesorio(base_parado, ik_foto_d, osc_mano_deg=1.0)
+
+    # 9-10. Móvil (palma hacia arriba/dentro para mirar pantalla / palma hacia oreja para llamar)
+    ik_movil_m = resolver_ik_brazo(
+        rig, "r", Vector((-0.06, -0.36, 1.24)), Vector((-0.34, -0.12, 1.08)),
+        dir_mano=Vector((0.20, -0.82, 0.54)), cierre_dedos=0.58, giro_antebrazo_deg=115.0,
+    )
+    clips["movil_mirar"] = aplicar_capa_accesorio(base_parado, ik_movil_m, cabeza_pitch_deg=16.0, osc_mano_deg=1.5)
+
+    ik_movil_ll = resolver_ik_brazo(
+        rig, "r", Vector((-0.14, -0.05, 1.46)), Vector((-0.38, -0.10, 1.22)),
+        dir_mano=Vector((0.25, -0.15, 0.95)), cierre_dedos=0.65, giro_antebrazo_deg=85.0,
+    )
+    clips["movil_llamar"] = aplicar_capa_accesorio(base_parado, ik_movil_ll, osc_mano_deg=1.5)
+
+    return clips
+
+
 def aplicar_seguimiento_claviculas(rig, muestras: list, fraccion: float = 0.35):
     """
     Reparte un porcentaje de la rotación del brazo (`upperarm_l/r`) hacia su clavícula
@@ -539,7 +744,12 @@ def grabar_action(rig, nombre: str, muestras: list):
         slot = action.slots.new(id_type="OBJECT", name=rig.name)
         rig.animation_data.action_slot = slot
 
-    huesos_grabar = [dst for dst, _ in MAPA_HUESOS] + ["clavicle_l", "clavicle_r"]
+    # Detectar si el clip anima dedos (clips de accesorios) para no inflar los clips base
+    dedos_usados = sorted({
+        k for f in muestras for k in f.keys()
+        if any(k.startswith(d) for d in ("thumb_", "index_", "middle_", "ring_", "pinky_"))
+    })
+    huesos_grabar = [dst for dst, _ in MAPA_HUESOS] + ["clavicle_l", "clavicle_r"] + dedos_usados
     for i, f in enumerate(muestras):
         frame = i + 1
         pb_pelvis = rig.pose.bones["pelvis"]
@@ -587,16 +797,25 @@ def main():
     )
     muestras_por_clip["aplaudir"] = aplicar_capa_aplaudir(rig, muestras_por_clip["parado_formal"])
 
+    print("Generando 10 clips de accesorios con IK anatómico estricto...")
+    clips_acc = generar_clips_accesorios(rig, muestras_por_clip["parado_formal"], muestras_por_clip["andar"])
+    muestras_por_clip.update(clips_acc)
+
     orden_clips = [
         "parado", "parado_formal", "andar", "andar_formal",
         "hablar", "escuchar", "sentado", "sentado_hablar",
         "brazos_cruzados", "asentir", "aplaudir",
+        "micro_parado", "micro_entrevista",
+        "paraguas_parado", "paraguas_andar",
+        "camara_tv", "camara_tv_andar",
+        "foto_parado", "foto_disparar",
+        "movil_mirar", "movil_llamar",
     ]
     meta_clips = {}
     for nombre in orden_clips:
         m = aplicar_seguimiento_claviculas(rig, muestras_por_clip[nombre], fraccion=0.35)
         grabar_action(rig, nombre, m)
-        fuente = CLIPS_MOCAP[nombre]["bvh"] if nombre in CLIPS_MOCAP else "compuesto_cmu"
+        fuente = CLIPS_MOCAP[nombre]["bvh"] if nombre in CLIPS_MOCAP else ("ik_accesorio" if nombre in clips_acc else "compuesto_cmu")
         meta_clips[nombre] = {
             "frames": len(m),
             "duracion_s": round((len(m) - 1) / FPS_DESTINO, 3),
