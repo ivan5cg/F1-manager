@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { estiloPeloMPFB2, HITOS_MPFB2, listarRostrosV2 } from "../src/paddock/rostroMPFB2";
+import { CLIPS_V2 } from "../src/paddock/animacionesV2";
 
 describe("Personajes v2 · Base humana MPFB2 y 2 LODs (PLAN-PERSONAJES-V2.md, fase 1)", () => {
   const dir = path.resolve("public/assets/paddock/personajes/v2");
@@ -59,5 +60,24 @@ describe("Personajes v2 · Base humana MPFB2 y 2 LODs (PLAN-PERSONAJES-V2.md, fa
     assert.equal(estiloPeloMPFB2(lobato.ficha).mostrarCasquete, false);
     assert.equal(estiloPeloMPFB2(newey.ficha).malla, "Pelo_calvo");
     assert.notEqual(estiloPeloMPFB2(leclerc.ficha).malla, "Pelo_calvo");
+  });
+
+  it("incluye animaciones.glb con los 11 clips mocap retargeteados y licencia CMU (fase 3)", () => {
+    const animGlb = path.join(dir, "animaciones.glb");
+    const animJson = path.join(dir, "animaciones.json");
+    const licCmu = path.resolve("public/assets/LICENCIA-CMU-MOCAP.txt");
+    assert.ok(fs.existsSync(animGlb), "Falta animaciones.glb");
+    assert.ok(fs.existsSync(animJson), "Falta animaciones.json");
+    assert.ok(fs.existsSync(licCmu), "Falta LICENCIA-CMU-MOCAP.txt");
+    assert.ok(fs.readFileSync(licCmu, "utf8").includes("mocap.cs.cmu.edu"));
+
+    const meta = JSON.parse(fs.readFileSync(animJson, "utf8"));
+    assert.equal(meta.fps, 24);
+    assert.ok(meta.kb > 50 && meta.kb <= 1200, `Peso de animaciones.glb fuera de rango: ${meta.kb} KB`);
+    for (const nombre of CLIPS_V2) {
+      const c = meta.clips[nombre];
+      assert.ok(c, `Falta el clip ${nombre} en animaciones.json`);
+      assert.ok(c.frames >= 20 && c.duracion_s >= 0.8, `Clip ${nombre} demasiado corto`);
+    }
   });
 });

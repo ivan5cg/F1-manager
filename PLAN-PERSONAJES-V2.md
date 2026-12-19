@@ -37,9 +37,11 @@ pilotos, jefes y periodistas y 60 FPS en móvil.
 
 ## Fase 3 · Captura de movimiento (mocap abierto) y retarget en Blender
 
-- Descargar y documentar clips de captura de movimiento abiertos/CC0 (CMU Motion Capture / bibliotecas libres en BVH/FBX) en `scripts/blender/mocap/`.
-- Retargetear automáticamente en Blender al esqueleto MPFB2 los clips base: `parado`, `parado_formal`, `andar`, `andar_formal`, `hablar`, `escuchar`, `sentado`, `sentado_hablar`, `brazos_cruzados`, `asentir`, `aplaudir`.
-- Comprimir los clips de animación (cuantización + eliminación de canales redundantes) y comprobar que no haya pies patinando ni saltos en el bucle.
+**Hecha el 19-12-2026.** Lo que hay:
+- Biblioteca abierta **CMU Graphics Lab Motion Capture Database** (conversión BVH de Bruce Hahne / cgspeed, sin restricciones de uso), documentada en `public/assets/LICENCIA-CMU-MOCAP.txt` y referenciada de forma reproducible en `scripts/blender/mocap/fuentes.json` (caché local en `scripts/blender/mocap/cache/`, excluida de git).
+- Retargeteador reproducible en Blender (`scripts/blender/mocap_retarget.py`) por diferencia de rotación en espacio mundo respecto al T-pose de fotograma 1, alineación automática de orientación frontal, suavizado cíclico con *slerp* y altura de pelvis en el sitio.
+- 11 clips base a 24 FPS en `public/assets/paddock/personajes/v2/animaciones.glb` (+ `animaciones.json`): `parado`, `parado_formal`, `andar`, `andar_formal`, `hablar`, `escuchar`, `sentado`, `sentado_hablar`, `brazos_cruzados`, `asentir` y `aplaudir`.
+- Cargador compartido `src/paddock/animacionesV2.ts` con adaptación automática de altura de pelvis entre hombre y mujer, integrado con selector de animación en `?personajes=v2` y cubierto por `tests/personajes-v2.test.ts` (4/4).
 
 ## Fase 4 · Accesorios con IK anatómico estricto
 

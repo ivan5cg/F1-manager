@@ -13,6 +13,7 @@ import {
   listarRostrosV2,
   proyectarRostroMPFB2,
 } from "./rostroMPFB2";
+import { adaptarClipAEsqueleto, cargarAnimacionesV2, CLIPS_V2 } from "./animacionesV2";
 
 const TRAJES_POR_SEXO: Record<string, string[]> = {
   hombre: ["Traje_casual", "Traje_polo", "Traje_chaqueta", "Traje_mono", "Traje_elegante"],
@@ -44,6 +45,7 @@ export function abrirVisorPersonajesV2(onVolver: () => void) {
           <select id="pv2-traje"></select>
           <select id="pv2-calzado">${CALZADOS.map((c) => `<option value="${c}">${c.replace("Calzado_", "")}</option>`).join("")}</select>
           <select id="pv2-cabeza"></select>
+          <select id="pv2-anim">${CLIPS_V2.map((c) => `<option value="${c}">${c.replace(/_/g, " ")}</option>`).join("")}<option value="reposo">pose reposo (A)</option></select>
         </div>
         <div class="small dim">Arrastra para rotar 360° · rueda/pellizco para acercar a cara, cuello, ropa y manos.</div>
       </div>
@@ -115,8 +117,31 @@ export function abrirVisorPersonajesV2(onVolver: () => void) {
   const texLoader = new THREE.TextureLoader();
   const cache = new Map<string, THREE.Group>();
   let actual: THREE.Group | null = null;
+  let mixer: THREE.AnimationMixer | null = null;
+  let accionActual: THREE.AnimationAction | null = null;
+  let clipsMapa: Map<string, THREE.AnimationClip> | null = null;
   let cabezaFoto: THREE.Object3D | null = null;
   let vivo = true;
+
+  const aplicarAnimacion = () => {
+    if (!actual) return;
+    const nombre = sel("pv2-anim");
+    if (nombre === "reposo" || !clipsMapa) {
+      if (mixer) mixer.stopAllAction();
+      accionActual = null;
+      return;
+    }
+    const baseClip = clipsMapa.get(nombre);
+    if (!baseClip) return;
+    if (!mixer) mixer = new THREE.AnimationMixer(actual);
+    const clip = adaptarClipAEsqueleto(baseClip, actual);
+    const nueva = mixer.clipAction(clip);
+    nueva.reset().setLoop(THREE.LoopRepeat, Infinity).play();
+    if (accionActual && accionActual !== nueva) {
+      accionActual.crossFadeTo(nueva, 0.25, false);
+    }
+    accionActual = nueva;
+  };
 
   const pintar = (grupo: THREE.Group) => {
     const eq = TEAMS.find((t) => t.id === sel("pv2-equipo")) ?? TEAMS[0];
@@ -138,6 +163,7 @@ export function abrirVisorPersonajesV2(onVolver: () => void) {
 
     grupo.traverse((obj: any) => {
       if (!obj.isMesh) return;
+      obj.frustumCulled = false;
       const pName: string = obj.parent?.name ?? "";
       const n: string = /^(Cuerpo_|Brazos_|Cabeza_|Ojos_|Casquete_|Traje_|Calzado_|Pelo_)/.test(pName) ? pName : String(obj.name).replace(/_\d+$/, "");
       const vis =
@@ -212,10 +238,14 @@ export function abrirVisorPersonajesV2(onVolver: () => void) {
         cache.set(clave, g);
       }
       if (!vivo) return;
+      if (!clipsMapa) clipsMapa = await cargarAnimacionesV2();
+      if (!vivo) return;
       if (actual) actual.removeFromParent();
+      if (mixer) { mixer.stopAllAction(); mixer = null; accionActual = null; }
       actual = g;
       scene.add(actual);
       pintar(actual);
+      aplicarAnimacion();
     } catch (err: any) {
       stats.textContent = `Error: ${err?.message ?? err}`;
       console.error(err);
@@ -224,14 +254,18 @@ export function abrirVisorPersonajesV2(onVolver: () => void) {
 
   root.querySelector<HTMLSelectElement>("#pv2-sexo")!.onchange = () => { rellenarSelects(); void cargar(); };
   root.querySelector<HTMLSelectElement>("#pv2-lod")!.onchange = () => void cargar();
+  root.querySelector<HTMLSelectElement>("#pv2-anim")!.onchange = () => aplicarAnimacion();
   for (const id of ["pv2-equipo", "pv2-traje", "pv2-calzado", "pv2-cabeza"]) {
     root.querySelector<HTMLSelectElement>(`#${id}`)!.onchange = () => { if (actual) pintar(actual); };
   }
 
+  const reloj = new THREE.Clock();
   let raf = 0;
   const bucle = () => {
     if (!vivo) return;
     raf = requestAnimationFrame(bucle);
+    const dt = Math.min(reloj.getDelta(), 0.05);
+    if (mixer) mixer.update(dt);
     controls.update();
     renderer.render(scene, camera);
   };

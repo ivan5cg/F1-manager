@@ -49,7 +49,7 @@ export function estiloPeloMPFB2(ficha: FichaCabeza): EstiloPeloMPFB2 {
   if (peinado === "canas") {
     return { malla: "Pelo_corto", mostrarCasquete: true, tintePelo: "#a4a8b0" };
   }
-  if (peinado === "rizos" || peinado === "ondas" || peinado === "melena" || peinado === "nuca") {
+  if (peinado === "rizos" || peinado === "melena" || peinado === "nuca") {
     return { malla: "Pelo_despeinado", mostrarCasquete: true, tintePelo: "#ffffff" };
   }
   if (peinado === "raya") {

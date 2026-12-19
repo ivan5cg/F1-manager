@@ -1,0 +1,12 @@
+{
+  "origen": "https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data",
+  "licencia": "CMU Graphics Lab Motion Capture Database + conversión BVH libre de Bruce Hahne (ver public/assets/LICENCIA-CMU-MOCAP.txt)",
+  "bvh": {
+    "07_01": { "ruta": "007/07_01.bvh", "descripcion": "Caminar normal (Subject 7)" },
+    "07_12": { "ruta": "007/07_12.bvh", "descripcion": "Caminar decidido (Subject 7, brisk walk)" },
+    "137_28": { "ruta": "137/137_28.bvh", "descripcion": "De pie relajado y formal esperando (Subject 137, Normal Wait)" },
+    "18_08": { "ruta": "018/18_08.bvh", "descripcion": "Conversación explicando con gestos (Subject 18)" },
+    "19_08": { "ruta": "019/19_08.bvh", "descripcion": "Conversación escuchando y respondiendo (Subject 19)" },
+    "114_05": { "ruta": "114/114_05.bvh", "descripcion": "Sentado en silla (Subject 114, Sitting in chair)" }
+  }
+}
