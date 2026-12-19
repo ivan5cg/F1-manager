@@ -126,20 +126,15 @@ export function abrirVisorPersonajesV2(onVolver: () => void) {
   const aplicarAnimacion = () => {
     if (!actual) return;
     const nombre = sel("pv2-anim");
-    if (nombre === "reposo" || !clipsMapa) {
-      if (mixer) mixer.stopAllAction();
-      accionActual = null;
-      return;
-    }
+    if (mixer) mixer.stopAllAction();
+    accionActual = null;
+    if (nombre === "reposo" || !clipsMapa) return;
     const baseClip = clipsMapa.get(nombre);
     if (!baseClip) return;
     if (!mixer) mixer = new THREE.AnimationMixer(actual);
     const clip = adaptarClipAEsqueleto(baseClip, actual);
     const nueva = mixer.clipAction(clip);
-    nueva.reset().setLoop(THREE.LoopRepeat, Infinity).play();
-    if (accionActual && accionActual !== nueva) {
-      accionActual.crossFadeTo(nueva, 0.25, false);
-    }
+    nueva.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).setLoop(THREE.LoopRepeat, Infinity).play();
     accionActual = nueva;
   };
 

@@ -19,6 +19,9 @@ from pathlib import Path
 import bpy
 from mathutils import Euler, Matrix, Quaternion, Vector
 
+from bl_ext.blender_org.mpfb.services.humanservice import HumanService
+from bl_ext.blender_org.mpfb.services.targetservice import TargetService
+
 RAIZ = Path(__file__).resolve().parents[2]
 MOCAP_DIR = RAIZ / "scripts" / "blender" / "mocap"
 CACHE_DIR = MOCAP_DIR / "cache"
@@ -52,17 +55,17 @@ MAPA_HUESOS = [
     ("ball_r", "RightToeBase"),
 ]
 
-HUESOS_TREN_SUPERIOR = {
-    "spine_01", "spine_02", "spine_03", "neck_01", "head",
-    "clavicle_l", "upperarm_l", "lowerarm_l", "hand_l",
-    "clavicle_r", "upperarm_r", "lowerarm_r", "hand_r",
+HUESOS_BRAZOS_CABEZA = {
+    "neck_01", "head",
+    "upperarm_l", "lowerarm_l", "hand_l",
+    "upperarm_r", "lowerarm_r", "hand_r",
 }
 
 # Definición de los clips base retargeteados desde CMU BVH (120 fps -> 24 fps, paso=5)
 # Los intervalos están elegidos para ciclos naturales sin saltos.
 CLIPS_MOCAP = {
     "parado":        {"bvh": "137_28", "ini": 120,  "fin": 540,  "paso": 5, "blend": 10, "modo": "sitio"},
-    "parado_formal": {"bvh": "137_28", "ini": 2220, "fin": 2640, "paso": 5, "blend": 10, "modo": "sitio"},
+    "parado_formal": {"bvh": "19_08",  "ini": 40,   "fin": 460,  "paso": 5, "blend": 10, "modo": "sitio"},
     "andar":         {"bvh": "07_01",  "ini": 60,   "fin": 190,  "paso": 5, "blend": 5,  "modo": "ciclo_andar"},
     "andar_formal":  {"bvh": "07_12",  "ini": 55,   "fin": 170,  "paso": 5, "blend": 5,  "modo": "ciclo_andar"},
     "hablar":        {"bvh": "18_08",  "ini": 250,  "fin": 730,  "paso": 5, "blend": 10, "modo": "sitio"},
@@ -92,15 +95,18 @@ def limpiar_escena():
 
 
 def cargar_rig_mpfb2():
-    """Importa el esqueleto MPFB2 de referencia (hombre_hi.glb) y borra las mallas."""
-    bpy.ops.import_scene.gltf(filepath=str(RIG_REF))
-    rig = None
-    for o in list(bpy.context.scene.objects):
-        if o.type == "ARMATURE":
-            rig = o
-        else:
-            bpy.data.objects.remove(o, do_unlink=True)
-    assert rig is not None, "No se encontró el esqueleto MPFB2 en hombre_hi.glb"
+    """
+    Crea el esqueleto `game_engine` nativo de MPFB2 (exactamente igual que `personajes_v2.py`,
+    sin reimportar el glTF para no alterar los ejes/roll locales de los huesos).
+    """
+    macro = TargetService.get_default_macro_info_dict()
+    macro["gender"] = 1.0
+    macro["height"] = 0.52
+    macro["muscle"] = 0.55
+    macro["weight"] = 0.45
+    basemesh = HumanService.create_human(macro_detail_dict=macro)
+    rig = HumanService.add_builtin_rig(basemesh, "game_engine", import_weights=False)
+    bpy.data.objects.remove(basemesh, do_unlink=True)
     rig.name = "Rig_MPFB2"
     rig.location = (0, 0, 0)
     rig.rotation_euler = (0, 0, 0)
@@ -351,15 +357,19 @@ def retargetear_clip(rig, tpose_dst, pelvis_z_dst, altura_pierna_dst, nombre: st
 
 
 def mezclar_sentado_hablar(m_sentado, m_hablar):
-    """Combina piernas/pelvis de `sentado` con torso, cabeza y brazos de `hablar`."""
+    """Mantiene pelvis, piernas y columna erguida de `sentado` y toma solo brazos y cabeza de `hablar`."""
     n = min(len(m_sentado), len(m_hablar))
+    q_nivelar = Quaternion(Vector((1, 0, 0)), math.radians(14.0))
     res = []
     for i in range(n):
         f = {}
         f["_pelvis_dz"] = m_sentado[i]["_pelvis_dz"]
         for dst_name, _ in MAPA_HUESOS:
-            src = m_hablar[i] if dst_name in HUESOS_TREN_SUPERIOR else m_sentado[i]
-            f[dst_name] = src[dst_name].copy()
+            src = m_hablar[i] if dst_name in HUESOS_BRAZOS_CABEZA else m_sentado[i]
+            q = src[dst_name].copy()
+            if dst_name == "neck_01":
+                q = (q @ q_nivelar).normalized()
+            f[dst_name] = q
         res.append(f)
     return res
 
@@ -408,8 +418,8 @@ def calcular_rot_brazos_cruzados(rig, tpose_dst):
         return q_u, q_l, q_h
 
     # En Rig_MPFB2 el frente es -Y: codos hacia fuera/adelante y antebrazos cruzados altos delante del pecho
-    ul, ll, hl = pose_brazo("l", Vector((0.32, -0.45, -0.83)), Vector((-0.94, -0.18, 0.28)))
-    ur, lr, hr = pose_brazo("r", Vector((-0.32, -0.48, -0.82)), Vector((0.94, -0.22, 0.16)))
+    ul, ll, hl = pose_brazo("l", Vector((0.28, -0.50, -0.82)), Vector((-0.94, -0.18, 0.28)))
+    ur, lr, hr = pose_brazo("r", Vector((-0.28, -0.54, -0.79)), Vector((0.94, -0.22, 0.16)))
 
     for pb in rig.pose.bones:
         pb.rotation_quaternion = Quaternion((1, 0, 0, 0))
@@ -491,6 +501,32 @@ def aplicar_capa_aplaudir(rig, base):
     return res
 
 
+def aplicar_seguimiento_claviculas(rig, muestras: list, fraccion: float = 0.35):
+    """
+    Reparte un porcentaje de la rotación del brazo (`upperarm_l/r`) hacia su clavícula
+    (`clavicle_l/r`), manteniendo la orientación final en espacio mundo del brazo intacta.
+    Evita que el hombro quede rígido en pose A mientras el bíceps baja o avanza.
+    """
+    q_id = Quaternion((1, 0, 0, 0))
+    q_rel_por_lado = {}
+    for lado in ("l", "r"):
+        b_clav = rig.data.bones[f"clavicle_{lado}"]
+        b_uarm = rig.data.bones[f"upperarm_{lado}"]
+        q_rel_por_lado[lado] = (b_clav.matrix_local.inverted() @ b_uarm.matrix_local).to_quaternion().normalized()
+
+    for f in muestras:
+        for lado in ("l", "r"):
+            clav = f"clavicle_{lado}"
+            uarm = f"upperarm_{lado}"
+            q_rel = q_rel_por_lado[lado]
+            q_u = f[uarm]
+            q_u_en_clav = (q_rel @ q_u @ q_rel.inverted()).normalized()
+            q_clav = q_id.slerp(q_u_en_clav, fraccion).normalized()
+            f[clav] = q_clav
+            f[uarm] = (q_rel.inverted() @ q_clav.inverted() @ q_rel @ q_u).normalized()
+    return muestras
+
+
 def grabar_action(rig, nombre: str, muestras: list):
     """Crea una bpy.data.actions con las claves de rotación y altura de pelvis."""
     action = bpy.data.actions.new(name=nombre)
@@ -503,6 +539,7 @@ def grabar_action(rig, nombre: str, muestras: list):
         slot = action.slots.new(id_type="OBJECT", name=rig.name)
         rig.animation_data.action_slot = slot
 
+    huesos_grabar = [dst for dst, _ in MAPA_HUESOS] + ["clavicle_l", "clavicle_r"]
     for i, f in enumerate(muestras):
         frame = i + 1
         pb_pelvis = rig.pose.bones["pelvis"]
@@ -512,9 +549,9 @@ def grabar_action(rig, nombre: str, muestras: list):
         pb_pelvis.location = loc_local
         pb_pelvis.keyframe_insert(data_path="location", frame=frame)
 
-        for dst_name, _ in MAPA_HUESOS:
+        for dst_name in huesos_grabar:
             pb = rig.pose.bones[dst_name]
-            pb.rotation_quaternion = f[dst_name]
+            pb.rotation_quaternion = f.get(dst_name, Quaternion((1, 0, 0, 0)))
             pb.keyframe_insert(data_path="rotation_quaternion", frame=frame)
 
     # Empujar a pista NLA para que el exportador glTF incluya todas las acciones
@@ -557,7 +594,7 @@ def main():
     ]
     meta_clips = {}
     for nombre in orden_clips:
-        m = muestras_por_clip[nombre]
+        m = aplicar_seguimiento_claviculas(rig, muestras_por_clip[nombre], fraccion=0.35)
         grabar_action(rig, nombre, m)
         fuente = CLIPS_MOCAP[nombre]["bvh"] if nombre in CLIPS_MOCAP else "compuesto_cmu"
         meta_clips[nombre] = {

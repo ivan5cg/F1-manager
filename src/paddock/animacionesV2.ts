@@ -34,8 +34,13 @@ export function cargarAnimacionesV2(): Promise<Map<string, THREE.AnimationClip>>
       if (pelvisRef) pelvisRestRefY = pelvisRef.position.y;
       const mapa = new Map<string, THREE.AnimationClip>();
       for (const clip of gltf.animations ?? []) {
-        // Quitar posibles pistas de escala redundantes
-        clip.tracks = clip.tracks.filter((t: any) => !String(t.name).endsWith(".scale"));
+        // Quitar pistas de escala y pistas de traslación de huesos que no sean pelvis
+        clip.tracks = clip.tracks.filter((t: any) => {
+          const n = String(t.name);
+          if (n.endsWith(".scale")) return false;
+          if (n.endsWith(".position") && n !== "pelvis.position") return false;
+          return true;
+        });
         mapa.set(clip.name, clip);
       }
       return mapa;
