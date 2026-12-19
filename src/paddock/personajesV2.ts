@@ -72,7 +72,7 @@ export function trajeParaRolV2(
   ropaJefe?: RopaJefe,
 ): ConfigTrajeV2 {
   const esMujer = sexo === "mujer";
-  let traje = "Traje_casual";
+  let traje = esMujer ? "Traje_chaqueta" : "Traje_casual";
   let calzado = "Calzado_zapatilla";
   let todoMono = false;
   let usarColorEquipo = true;
@@ -85,7 +85,6 @@ export function trajeParaRolV2(
       break;
     case "jefe":
       if (ropaJefe === "traje") {
-        // En mujer, `Traje_elegante` lleva falda (sin piernas en Cuerpo_base); usar `Traje_chaqueta` con pantalón largo
         traje = esMujer ? "Traje_chaqueta" : "Traje_elegante";
         calzado = "Calzado_zapato";
         usarColorEquipo = esMujer;
@@ -93,13 +92,13 @@ export function trajeParaRolV2(
         traje = "Traje_chaqueta";
         calzado = "Calzado_zapato";
       } else {
-        traje = "Traje_casual";
+        traje = esMujer ? "Traje_chaqueta" : "Traje_casual";
         calzado = "Calzado_zapato";
       }
       break;
     case "ingeniero":
     case "mecanico":
-      traje = "Traje_casual";
+      traje = esMujer ? "Traje_chaqueta" : "Traje_casual";
       calzado = "Calzado_zapatilla";
       break;
     case "periodista":
@@ -114,7 +113,7 @@ export function trajeParaRolV2(
       usarColorEquipo = esMujer;
       break;
     default:
-      traje = "Traje_casual";
+      traje = esMujer ? "Traje_chaqueta" : "Traje_casual";
       calzado = "Calzado_zapatilla";
       break;
   }
@@ -273,7 +272,7 @@ export function construirPersonajeV2(
     const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
     for (const m of mats) {
       if (!m?.name) continue;
-      if (m.name === "Piel") {
+      if (m.name.startsWith("Piel")) {
         m.color.set(tonoPiel).multiplyScalar(usarFoto ? 1.0 : 0.88);
         m.roughness = 0.74;
         m.transparent = false;
