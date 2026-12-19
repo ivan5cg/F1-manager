@@ -85,9 +85,10 @@ export function trajeParaRolV2(
       break;
     case "jefe":
       if (ropaJefe === "traje") {
-        traje = "Traje_elegante";
+        // En mujer, `Traje_elegante` lleva falda (sin piernas en Cuerpo_base); usar `Traje_chaqueta` con pantalón largo
+        traje = esMujer ? "Traje_chaqueta" : "Traje_elegante";
         calzado = "Calzado_zapato";
-        usarColorEquipo = false;
+        usarColorEquipo = esMujer;
       } else if (ropaJefe === "chaqueta") {
         traje = "Traje_chaqueta";
         calzado = "Calzado_zapato";
@@ -108,9 +109,9 @@ export function trajeParaRolV2(
       break;
     case "vip":
     case "fia":
-      traje = "Traje_elegante";
+      traje = esMujer ? "Traje_chaqueta" : "Traje_elegante";
       calzado = "Calzado_zapato";
-      usarColorEquipo = false;
+      usarColorEquipo = esMujer;
       break;
     default:
       traje = "Traje_casual";
@@ -257,7 +258,8 @@ export function construirPersonajeV2(
         proyectarRostroMPFB2(obj, rostroReal.ficha, texLoaderV2);
       } else {
         obj.material = clonarMat(obj.material);
-        obj.material.color.set(tonoPiel);
+        obj.material.color.set(tonoPiel).multiplyScalar(0.88);
+        obj.material.roughness = 0.74;
         obj.material.transparent = false;
         obj.material.depthWrite = true;
         obj.material.needsUpdate = true;
@@ -272,7 +274,8 @@ export function construirPersonajeV2(
     for (const m of mats) {
       if (!m?.name) continue;
       if (m.name === "Piel") {
-        m.color.set(tonoPiel);
+        m.color.set(tonoPiel).multiplyScalar(usarFoto ? 1.0 : 0.88);
+        m.roughness = 0.74;
         m.transparent = false;
         m.depthWrite = true;
         m.needsUpdate = true;
