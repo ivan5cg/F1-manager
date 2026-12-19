@@ -92,13 +92,13 @@ export function trajeParaRolV2(
         traje = "Traje_chaqueta";
         calzado = "Calzado_zapato";
       } else {
-        traje = esMujer ? "Traje_casual" : "Traje_polo";
+        traje = "Traje_casual";
         calzado = "Calzado_zapato";
       }
       break;
     case "ingeniero":
     case "mecanico":
-      traje = esMujer ? "Traje_casual" : "Traje_polo";
+      traje = "Traje_casual";
       calzado = "Calzado_zapatilla";
       break;
     case "periodista":

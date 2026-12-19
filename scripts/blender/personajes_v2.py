@@ -381,10 +381,12 @@ def crear_humano_con_assets(sexo: str):
                 return True
         return False
 
+    z_neck_top = rig.data.bones["neck_01"].head_local.z + 0.02
     h.name = "Cuerpo_base"
     recortar(h, es_base_larga)
     recortar(brazos_corta, es_brazo_corto)
-    recortar(cabeza, lambda _o, v: v.co.z >= z_neck_bot)
+    # Solo cabeza + cilindro del cuello dentro del cuello de la camisa (sin hombros ni trapecio que asomen)
+    recortar(cabeza, lambda _o, v: v.co.z >= z_neck_top or (v.co.z >= z_neck_bot and abs(v.co.x) < 0.082 and v.co.y < 0.055))
 
     todas = [h, brazos_corta, cabeza, *piezas]
     for obj in todas:
