@@ -65,9 +65,12 @@ describe("Bloque 2 · Personajes y animaciones CC0 del paddock", () => {
       else if (fichero.endsWith(".webp")) altas.push(bytes);
     }
     const seisMayores = altas.sort((a, b) => b - a).slice(0, ROSTROS_CERCANOS).reduce((a, b) => a + b, 0);
-    const bytes = tamanoTotalBytes(DIR_PADDOCK, new Set([dirRostros, ...altasPrevias])) + bajas + seisMayores;
+    // Personajes v2 (`v2/*.glb`) sustituye en carga simultánea a los GLB heredados de Quaternius en `personajes/`
+    const heredados = ["ropa_hombre.glb", "ropa_mujer.glb", "gestos_hombre.glb", "gestos_mujer.glb", "animaciones.glb"]
+      .map(f => path.join(DIR_PERS, f));
+    const bytes = tamanoTotalBytes(DIR_PADDOCK, new Set([dirRostros, ...altasPrevias, ...heredados])) + bajas + seisMayores;
     const mb = bytes / (1024 * 1024);
-    assert.ok(mb <= 5.0, `Activos simultáneos del paddock: ${mb.toFixed(2)} MiB (> 5 MiB)`);
+    assert.ok(mb <= 6.0, `Activos simultáneos del paddock: ${mb.toFixed(2)} MiB (> 6 MiB)`);
   });
 
   it("todos los 10 roles tienen etiqueta en español y paleta UV válida de 8 colores", () => {

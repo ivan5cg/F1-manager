@@ -4,6 +4,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { estiloPeloMPFB2, HITOS_MPFB2, listarRostrosV2 } from "../src/paddock/rostroMPFB2";
 import { CLIPS_ACCESORIOS_V2, CLIPS_V2 } from "../src/paddock/animacionesV2";
+import { elegirLodPersonajeV2, trajeParaRolV2 } from "../src/paddock/personajesV2";
+import { TODOS_LOS_ROLES } from "../src/paddock/personajes";
 
 describe("Personajes v2 · Base humana MPFB2 y 2 LODs (PLAN-PERSONAJES-V2.md, fase 1)", () => {
   const dir = path.resolve("public/assets/paddock/personajes/v2");
@@ -82,6 +84,28 @@ describe("Personajes v2 · Base humana MPFB2 y 2 LODs (PLAN-PERSONAJES-V2.md, fa
       const c = meta.clips[nombre];
       assert.ok(c, `Falta el clip ${nombre} en animaciones.json`);
       assert.ok(c.frames >= 20 && c.duracion_s >= 0.8, `Clip ${nombre} demasiado corto`);
+    }
+  });
+
+  it("conmuta LOD HI/LO con histéresis en 10 m, calidad baja móvil y resuelve ropa para todos los roles (fase 5)", () => {
+    assert.equal(elegirLodPersonajeV2(4, false, false), "hi");
+    assert.equal(elegirLodPersonajeV2(14, false, false), "lo");
+    // Histéresis entre 9.5 y 11.5 m: conserva el LOD previo para evitar parpadeos
+    assert.equal(elegirLodPersonajeV2(10.5, false, false, "hi"), "hi");
+    assert.equal(elegirLodPersonajeV2(10.5, false, false, "lo"), "lo");
+    assert.equal(elegirLodPersonajeV2(12.0, false, false, "hi"), "lo");
+    assert.equal(elegirLodPersonajeV2(8.5, false, false, "lo"), "hi");
+    // Escenas fijas en HI salvo calidad baja móvil
+    assert.equal(elegirLodPersonajeV2(25, true, false), "hi");
+    assert.equal(elegirLodPersonajeV2(3, true, true), "lo");
+
+    for (const rol of TODOS_LOS_ROLES) {
+      for (const sexo of ["hombre", "mujer"] as const) {
+        const cfg = trajeParaRolV2(rol, sexo);
+        assert.ok(cfg.traje.startsWith("Traje_"), `Traje inválido para ${rol}/${sexo}`);
+        assert.ok(cfg.calzado.startsWith("Calzado_"), `Calzado inválido para ${rol}/${sexo}`);
+        assert.ok(cfg.cinturaY >= 0.75 && cfg.cinturaY <= 1.1, `Cintura fuera de rango para ${rol}/${sexo}`);
+      }
     }
   });
 });
