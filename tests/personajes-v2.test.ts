@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { HITOS_MPFB2, listarRostrosV2 } from "../src/paddock/rostroMPFB2";
+import { estiloPeloMPFB2, HITOS_MPFB2, listarRostrosV2 } from "../src/paddock/rostroMPFB2";
 
 describe("Personajes v2 · Base humana MPFB2 y 2 LODs (PLAN-PERSONAJES-V2.md, fase 1)", () => {
   const dir = path.resolve("public/assets/paddock/personajes/v2");
@@ -51,5 +51,13 @@ describe("Personajes v2 · Base humana MPFB2 y 2 LODs (PLAN-PERSONAJES-V2.md, fa
       HITOS_MPFB2.labios < HITOS_MPFB2.menton,
       "Los hitos faciales MPFB2 deben ir ordenados de coronilla a mentón",
     );
+
+    const lobato = rostros.find((r) => r.ficha.id === "antonio-lobato")!;
+    const newey = rostros.find((r) => r.ficha.id === "adrian-newey")!;
+    const leclerc = rostros.find((r) => r.ficha.id === "charles-leclerc")!;
+    assert.equal(estiloPeloMPFB2(lobato.ficha).malla, "Pelo_calvo");
+    assert.equal(estiloPeloMPFB2(lobato.ficha).mostrarCasquete, false);
+    assert.equal(estiloPeloMPFB2(newey.ficha).malla, "Pelo_calvo");
+    assert.notEqual(estiloPeloMPFB2(leclerc.ficha).malla, "Pelo_calvo");
   });
 });

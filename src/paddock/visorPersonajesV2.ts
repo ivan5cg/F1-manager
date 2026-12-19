@@ -7,7 +7,12 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { getSharedDracoGltfLoader } from "../ui/car3d";
 import { TEAMS } from "../ui/data";
 import { esc } from "../ui/common";
-import { aplicarTinteEquipoPBR, listarRostrosV2, proyectarRostroMPFB2 } from "./rostroMPFB2";
+import {
+  aplicarTinteEquipoPBR,
+  estiloPeloMPFB2,
+  listarRostrosV2,
+  proyectarRostroMPFB2,
+} from "./rostroMPFB2";
 
 const TRAJES_POR_SEXO: Record<string, string[]> = {
   hombre: ["Traje_casual", "Traje_polo", "Traje_chaqueta", "Traje_mono", "Traje_elegante"],
@@ -15,8 +20,8 @@ const TRAJES_POR_SEXO: Record<string, string[]> = {
 };
 const CALZADOS = ["Calzado_zapatilla", "Calzado_zapato", "Calzado_bota"];
 const PELOS_POR_SEXO: Record<string, string[]> = {
-  hombre: ["Pelo_corto", "Pelo_medio", "Pelo_despeinado"],
-  mujer: ["Pelo_corto", "Pelo_coleta", "Pelo_largo"],
+  hombre: ["Pelo_calvo", "Pelo_corto", "Pelo_medio", "Pelo_despeinado"],
+  mujer: ["Pelo_calvo", "Pelo_corto", "Pelo_coleta", "Pelo_largo"],
 };
 const ROSTROS_V2 = listarRostrosV2();
 
@@ -30,8 +35,8 @@ export function abrirVisorPersonajesV2(onVolver: () => void) {
       <div class="pdk-title">🧍 Personajes v2 · MPFB2 + Ropa CC0</div>
       <span class="small" id="pv2-stats" style="color:#fff">Cargando…</span>
     </div>
-    <div class="pdk-dlg-wrap" style="pointer-events:auto">
-      <div class="pdk-dlg" style="max-width:680px;width:100%;display:grid;gap:6px">
+    <div class="pdk-dlg-wrap" style="pointer-events:none">
+      <div class="pdk-dlg" style="pointer-events:auto;max-width:680px;width:100%;display:grid;gap:6px">
         <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
           <select id="pv2-sexo"><option value="hombre">Hombre</option><option value="mujer">Mujer</option></select>
           <select id="pv2-lod"><option value="hi">HI (~11k tris)</option><option value="lo">LO (~2,8k tris)</option></select>
@@ -118,7 +123,10 @@ export function abrirVisorPersonajesV2(onVolver: () => void) {
     const traje = sel("pv2-traje"), calzado = sel("pv2-calzado"), cabeza = sel("pv2-cabeza");
     const rostroSel = ROSTROS_V2.find((r) => r.clave === cabeza);
     const usarFoto = !!rostroSel;
-    const peloActivo = usarFoto ? "Pelo_corto" : cabeza;
+    const estiloPelo = rostroSel
+      ? estiloPeloMPFB2(rostroSel.ficha)
+      : { malla: cabeza, mostrarCasquete: cabeza !== "Pelo_calvo", tintePelo: "#ffffff" };
+    const peloActivo = estiloPelo.malla;
     let tris = 0;
 
     if (cabezaFoto) { cabezaFoto.removeFromParent(); cabezaFoto = null; }
@@ -137,8 +145,8 @@ export function abrirVisorPersonajesV2(onVolver: () => void) {
         (mangaCorta && n === "Brazos_corta") ||
         n === "Cabeza_base" ||
         (!usarFoto && n === "Ojos_base") ||
-        n === "Casquete_pelo" ||
-        n === peloActivo ||
+        (estiloPelo.mostrarCasquete && n === "Casquete_pelo") ||
+        (peloActivo !== "Pelo_calvo" && n === peloActivo) ||
         n === traje ||
         n === calzado;
       obj.visible = vis;
@@ -174,6 +182,11 @@ export function abrirVisorPersonajesV2(onVolver: () => void) {
           m.alphaTest = 0.35;
           m.transparent = false;
           m.depthWrite = true;
+          m.color.set(estiloPelo.tintePelo);
+          m.needsUpdate = true;
+        }
+        if (m.name === "Mat_Casquete") {
+          m.color.set(estiloPelo.tintePelo === "#ffffff" ? "#1c1714" : estiloPelo.tintePelo);
           m.needsUpdate = true;
         }
         if (m.name === "Mat_Ojos") {

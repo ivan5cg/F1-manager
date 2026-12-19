@@ -7,6 +7,7 @@
 //    conservando todas las costuras, botones y normal maps).
 import * as THREE from "three";
 import type { FichaCabeza } from "./cabezaPaddock3d";
+import { retratoDe } from "./retratos";
 import { rostrosPilotos } from "./rostrosPilotos";
 import { rostrosJefes } from "./rostrosJefes";
 import { rostrosPrensa } from "./rostrosPrensa";
@@ -26,6 +27,35 @@ export interface OpcionRostroV2 {
   clave: string;
   etiqueta: string;
   ficha: FichaCabeza;
+}
+
+export interface EstiloPeloMPFB2 {
+  malla: "Pelo_calvo" | "Pelo_corto" | "Pelo_medio" | "Pelo_despeinado";
+  mostrarCasquete: boolean;
+  tintePelo: string;
+}
+
+/** Deduce el peinado MPFB2 (incluyendo calvos y canosos) a partir de la ficha real y `retratos.ts`. */
+export function estiloPeloMPFB2(ficha: FichaCabeza): EstiloPeloMPFB2 {
+  const ret = retratoDe(ficha.rol, ficha.nombre);
+  const peinado = ret?.peinado ?? "corto";
+  const volumen = ficha.corte[1];
+  if (peinado === "calvo" || volumen <= 2.0) {
+    return { malla: "Pelo_calvo", mostrarCasquete: false, tintePelo: "#ffffff" };
+  }
+  if (peinado === "plata") {
+    return { malla: "Pelo_medio", mostrarCasquete: true, tintePelo: "#d4d8df" };
+  }
+  if (peinado === "canas") {
+    return { malla: "Pelo_corto", mostrarCasquete: true, tintePelo: "#a4a8b0" };
+  }
+  if (peinado === "rizos" || peinado === "ondas" || peinado === "melena" || peinado === "nuca") {
+    return { malla: "Pelo_despeinado", mostrarCasquete: true, tintePelo: "#ffffff" };
+  }
+  if (peinado === "raya") {
+    return { malla: "Pelo_medio", mostrarCasquete: true, tintePelo: "#ffffff" };
+  }
+  return { malla: "Pelo_corto", mostrarCasquete: true, tintePelo: "#ffffff" };
 }
 
 /** Lista ordenada de todos los pilotos, jefes y periodistas con ficha facial real. */
