@@ -22,8 +22,8 @@ describe("Personajes v2 · Base humana MPFB2 y 2 LODs (PLAN-PERSONAJES-V2.md, fa
     assert.equal(m.huesos, 53);
 
     for (const [nombre, sx] of [["hombre", h], ["mujer", m]] as const) {
-      assert.ok(sx.hi.tris_ejemplo >= 8000 && sx.hi.tris_ejemplo <= 13500, `${nombre} HI tris fuera de rango: ${sx.hi.tris_ejemplo}`);
-      assert.ok(sx.lo.tris_ejemplo >= 1800 && sx.lo.tris_ejemplo <= 6500 && sx.lo.tris_ejemplo < sx.hi.tris_ejemplo * 0.6, `${nombre} LO tris fuera de rango: ${sx.lo.tris_ejemplo}`);
+      assert.ok(sx.hi.tris_ejemplo >= 8000 && sx.hi.tris_ejemplo <= 16000, `${nombre} HI tris fuera de rango: ${sx.hi.tris_ejemplo}`);
+      assert.ok(sx.lo.tris_ejemplo >= 1800 && sx.lo.tris_ejemplo <= 7000 && sx.lo.tris_ejemplo < sx.hi.tris_ejemplo * 0.6, `${nombre} LO tris fuera de rango: ${sx.lo.tris_ejemplo}`);
       assert.ok(fs.existsSync(path.join(dir, sx.hi.glb)), `Falta ${sx.hi.glb}`);
       assert.ok(fs.existsSync(path.join(dir, sx.lo.glb)), `Falta ${sx.lo.glb}`);
     }

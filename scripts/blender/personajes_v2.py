@@ -43,10 +43,11 @@ TRAJES = {
         ("Traje_elegante", "clothes/male_elegantsuit01/male_elegantsuit01.mhclo"),
     ],
     "mujer": [
-        ("Traje_casual", "clothes/female_casualsuit01/female_casualsuit01.mhclo"),
-        ("Traje_chaqueta", "clothes/female_casualsuit02/female_casualsuit02.mhclo"),
+        # MPFB2 ajusta automáticamente cada .mhclo a la anatomía femenina; usamos prendas de manga y pantalón largos
+        ("Traje_casual", "clothes/male_casualsuit01/male_casualsuit01.mhclo"),
+        ("Traje_chaqueta", "clothes/male_casualsuit05/male_casualsuit05.mhclo"),
         ("Traje_mono", "clothes/female_sportsuit01/female_sportsuit01.mhclo"),
-        ("Traje_elegante", "clothes/female_elegantsuit01/female_elegantsuit01.mhclo"),
+        ("Traje_elegante", "clothes/male_elegantsuit01/male_elegantsuit01.mhclo"),
     ],
 }
 

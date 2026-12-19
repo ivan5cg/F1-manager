@@ -118,8 +118,8 @@ export function trajeParaRolV2(
       break;
   }
 
-  const mangaCorta = traje === "Traje_mono" || (esMujer && traje === "Traje_casual");
-  const cinturaY = esMujer ? (traje === "Traje_casual" ? 0.80 : 0.94) : 1.045;
+  const mangaCorta = traje === "Traje_mono";
+  const cinturaY = traje === "Traje_chaqueta" ? (esMujer ? 0.78 : 0.84) : (esMujer ? 0.96 : 1.045);
   return { traje, calzado, todoMono, usarColorEquipo, mangaCorta, cinturaY };
 }
 
