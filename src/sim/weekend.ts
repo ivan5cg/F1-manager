@@ -3,7 +3,7 @@
 // clasificación hereda el agua y las nubes de la mañana).
 import { Rng, clamp } from "./rng";
 import { Track } from "./track";
-import { Compound, HiddenTyre, TyreSet, allocation, testAllocation, setWear, DRY, WET, applyNomination } from "./tyres";
+import { Compound, HiddenTyre, TyreSet, allocation, testAllocation, Q3_SET, setWear, DRY, WET, applyNomination } from "./tyres";
 import { Climate, Scenario, WeatherState, createDayWeather, stepWeather, rainAt, pickScenario, evaporation, waterStep } from "./weather";
 import { Session, SessionKind, Entrant, TeamDef, ResultRow, isRaceKind, isPracticeKind, LongRun, type ReunionSesion } from "./session";
 import type { ReunionState } from "./reunion";
@@ -449,17 +449,11 @@ export class Weekend {
         }
       }
     }
-    if (sess.kind === "Q" && !this.st.sprint) {
-      // reglamento FIA: los 10 que pasan a Q3 devuelven un juego blando usado tras la clasificación (6 juegos de seco para carrera; P11-P22 conservan 7)
-      for (const r of sess.results().slice(0, 10)) {
-        if (r.part !== "Q3") continue;
-        const sets = this.st.sets[r.id];
-        if (!sets) continue;
-        const softs = sets.filter((s) => !s.returned && s.c === "S");
-        if (softs.length <= 1) continue;
-        const used = softs.filter((s) => s.laps > 0).sort((a, b) => setWear(b) - setWear(a))[0];
-        if (used) used.returned = true;
-      }
+    if (sess.kind === "Q") {
+      // reglamento 2026: el juego extra de blandos de Q3 se devuelve al acabar la clasificación, usado o no (todos
+      // llegan a la carrera con sus 7 juegos de seco). Antes el juego aplicaba la regla vieja: los de Q3 devolvían
+      // uno de sus blandos usados y se quedaban con 6.
+      for (const sets of Object.values(this.st.sets)) for (const s of sets) if (s.id === Q3_SET) s.returned = true;
     }
     for (const k of Object.values(this.st.knowledge)) { k.fc = null; k.profile = {}; }
     this.st.next++;
