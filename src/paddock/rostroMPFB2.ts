@@ -180,6 +180,10 @@ export function aplicarTinteEquipoPBR(
   const todo = opts.todoMono ? 1.0 : 0.0;
   const cintura = opts.cinturaY ?? 1.045;
   mat.vertexColors = false;
+  mat.transparent = false;
+  mat.depthWrite = true;
+  mat.depthTest = true;
+  mat.opacity = 1;
   mat.color.set(0xffffff);
   if (!mat.userData.uTintEq) {
     mat.userData.uTintEq = { value: cEq.clone() };

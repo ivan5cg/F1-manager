@@ -191,12 +191,20 @@ export function abrirVisorPersonajesV2(onVolver: () => void) {
       const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
       for (const m of mats) {
         if (!m?.name) continue;
-        if (m.name === "Piel") { m.color.set(tonoPiel); m.needsUpdate = true; }
-        if (m.name.startsWith("Mat_Traje_") && m.name !== "Mat_Traje_elegante") {
-          aplicarTinteEquipoPBR(m, eq.color, {
-            todoMono: m.name === "Mat_Traje_mono",
-            cinturaY,
-          });
+        if (m.name === "Piel") { m.color.set(tonoPiel); m.transparent = false; m.depthWrite = true; m.needsUpdate = true; }
+        if (m.name.startsWith("Mat_Traje_") || m.name.startsWith("Mat_Calzado_")) {
+          m.transparent = false;
+          m.depthWrite = true;
+          m.depthTest = true;
+          m.opacity = 1;
+          if (m.name.startsWith("Mat_Traje_") && m.name !== "Mat_Traje_elegante") {
+            aplicarTinteEquipoPBR(m, eq.color, {
+              todoMono: m.name === "Mat_Traje_mono",
+              cinturaY,
+            });
+          } else {
+            m.needsUpdate = true;
+          }
         }
         if (m.name.startsWith("Mat_Pelo_")) {
           m.side = THREE.DoubleSide;
