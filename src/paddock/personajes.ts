@@ -18,6 +18,11 @@ import {
   type LodPersonajeV2,
   type RecursosV2,
 } from "./personajesV2";
+import {
+  aplicarExpresionMPFB2,
+  calcularEstadoFacialV2,
+  type EmocionFacialV2,
+} from "./expresionesV2";
 import { decorarEquipo, insignias } from "./ropaEquipo3d";
 import { atuendoDelDia, visteEquipo, type PrendaEquipo, coloresPaleta, type CasillaPaleta } from "./atuendos";
 import { reducedMotion } from "../ui/visual";
@@ -197,6 +202,10 @@ export interface PersonajeInstancia {
   usaGlb: boolean;
   /** Nivel de detalle activo de personajes v2 (`hi` < 10 m / fijo, `lo` >= 10 m o calidad baja). */
   lodV2?: LodPersonajeV2;
+  /** Emoción facial activa en personajes v2 HI (Fase 6: neutra, sonrisa, seriedad, enfado). */
+  emocionV2?: EmocionFacialV2;
+  /** Texto actual del diálogo para sincronizar visemas básicos A/E/O/M/F en personajes v2 HI. */
+  textoHablaV2?: string;
   /** Si este NPC tiene un encuentro pendiente asignado (Bloque 5). */
   encuentroId?: string;
   /** J1: el NPC viene a buscar al avatar (abordaje) y lo sigue hasta pararlo. */
@@ -1750,6 +1759,14 @@ export class GestorPersonajes {
     p.clip = real;
   }
 
+  /** Fija la emoción facial y texto de diálogo de un NPC (personajes v2 HI: parpadeo, visemas y expresiones). */
+  setExpresionNpc(id: number, emocion: EmocionFacialV2 = "neutra", texto?: string) {
+    const p = this.todos.find((x) => x.id === id);
+    if (!p) return;
+    p.emocionV2 = emocion;
+    p.textoHablaV2 = texto;
+  }
+
   /** Se conserva el esqueleto, la fase de marcha y la postura de cada personaje. */
   fijarPrenda(prenda: PrendaEquipo) {
     if (this.prenda === prenda) return;
@@ -2601,6 +2618,25 @@ export class GestorPersonajes {
       if (p.boca < 0.003) p.boca = 0;
       const cara = this.caras.get(p.modelo);
       if (cara?.morphTargetInfluences) cara.morphTargetInfluences[0] = p.boca;
+      // Fase 6 (personajes v2 HI): parpadeo natural, visemas básicos y expresiones faciales en Cabeza_base
+      if (p.lodV2 === "hi" && dCam < 22) {
+        let cabV2 = p.modelo.userData?.cabezaV2 as THREE.Mesh | null | undefined;
+        if (cabV2 === undefined) {
+          cabV2 = (p.modelo.getObjectByName("Cabeza_base") as THREE.Mesh | undefined) ?? null;
+          if (p.modelo.userData) p.modelo.userData.cabezaV2 = cabV2;
+        }
+        if (cabV2?.morphTargetInfluences) {
+          const estadoFacial = calcularEstadoFacialV2({
+            tiempo: this.tiempo,
+            semilla: (p.opciones.semilla ?? p.id) + p.id,
+            habla,
+            apertura: p.boca ?? 0,
+            texto: p.textoHablaV2,
+            emocion: p.emocionV2 ?? (p.estado === "celebrar" ? "sonrisa" : "neutra"),
+          });
+          aplicarExpresionMPFB2(cabV2, estadoFacial, Math.min(1, step * 18));
+        }
+      }
       const retrato = this.retratos.get(p.modelo);
       if (retrato) {
         retrato.cerca = cercaDelRostro(dCam, retrato.cerca);

@@ -64,4 +64,8 @@ pilotos, jefes y periodistas y 60 FPS en móvil.
 
 ## Fase 6 · Expresiones faciales y visemas
 
-- Añadir *shape keys* faciales a las cabezas MPFB2 y sincronizarlas con el texto del diálogo (visemas básicos A/E/O/M/F), parpadeo real y expresiones según el resultado del encuentro (sonrisa, seriedad, enfado).
+**Hecha el 19-12-2026.** Lo que hay:
+- 8 *shape keys* anatómicos generados en Blender (`scripts/blender/personajes_v2.py`) sobre `Cabeza_base` en los modelos `HI` (`hombre_hi.glb` y `mujer_hi.glb`, sin sobrecoste en `LO`): `parpadeo`, `visema_A`, `visema_E`, `visema_O`, `visema_M`, `visema_F`, `sonrisa` y `enfado`.
+- Motor puro `src/paddock/expresionesV2.ts`: conversión de texto en español a visemas básicos (`textoAVisemas`), parpadeo natural determinista con doble parpadeo ocasional (`parpadeoNatural`), cálculo de estado facial (`calcularEstadoFacialV2`) y suavizado sobre `morphTargetInfluences` (`aplicarExpresionMPFB2`).
+- Integrado en `GestorPersonajes` (`src/paddock/personajes.ts` con `setExpresionNpc` y animación automática al hablar y celebrar en `HI`) y selector interactivo de expresiones (`neutra`, `sonrisa`, `seriedad`, `enfado`, `hablando`) en `?personajes=v2` (`src/paddock/visorPersonajesV2.ts`).
+- Verificado visualmente en primeros planos en el navegador y cubierto en `tests/personajes-v2.test.ts` (51/51 tests de paddock en verde, `npm run check` y `npm run build` sin errores).

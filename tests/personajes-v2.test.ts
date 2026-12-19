@@ -5,6 +5,13 @@ import path from "node:path";
 import { estiloPeloMPFB2, HITOS_MPFB2, listarRostrosV2 } from "../src/paddock/rostroMPFB2";
 import { CLIPS_ACCESORIOS_V2, CLIPS_V2 } from "../src/paddock/animacionesV2";
 import { elegirLodPersonajeV2, trajeParaRolV2 } from "../src/paddock/personajesV2";
+import {
+  aplicarExpresionMPFB2,
+  calcularEstadoFacialV2,
+  parpadeoNatural,
+  SHAPE_KEYS_V2,
+  textoAVisemas,
+} from "../src/paddock/expresionesV2";
 import { TODOS_LOS_ROLES } from "../src/paddock/personajes";
 
 describe("Personajes v2 · Base humana MPFB2 y 2 LODs (PLAN-PERSONAJES-V2.md, fase 1)", () => {
@@ -107,5 +114,54 @@ describe("Personajes v2 · Base humana MPFB2 y 2 LODs (PLAN-PERSONAJES-V2.md, fa
         assert.ok(cfg.cinturaY >= 0.75 && cfg.cinturaY <= 1.1, `Cintura fuera de rango para ${rol}/${sexo}`);
       }
     }
+  });
+
+  it("exporta los 8 shape keys faciales en HI (0 en LO) y calcula parpadeo, visemas y emociones (fase 6)", () => {
+    const leerJsonGlb = (ruta: string) => {
+      const buf = fs.readFileSync(ruta);
+      const len = buf.readUInt32LE(12);
+      return JSON.parse(buf.subarray(20, 20 + len).toString("utf8"));
+    };
+
+    for (const sexo of ["hombre", "mujer"] as const) {
+      const gltfHi = leerJsonGlb(path.join(dir, `${sexo}_hi.glb`));
+      const mallaCab = gltfHi.meshes.find((m: any) => Array.isArray(m.extras?.targetNames) && m.extras.targetNames.includes("parpadeo"));
+      assert.ok(mallaCab, `Falta malla con shape keys faciales en ${sexo}_hi.glb`);
+      for (const clave of SHAPE_KEYS_V2) {
+        assert.ok(mallaCab.extras.targetNames.includes(clave), `Falta shape key ${clave} en ${sexo}_hi.glb`);
+      }
+
+      const gltfLo = leerJsonGlb(path.join(dir, `${sexo}_lo.glb`));
+      const conMorphLo = gltfLo.meshes.some((m: any) => Array.isArray(m.extras?.targetNames) && m.extras.targetNames.length > 0);
+      assert.equal(conMorphLo, false, `${sexo}_lo.glb no debe incluir morph targets`);
+    }
+
+    const vis = textoAVisemas("¡Vamos, ritmo fuerte en Boxes!");
+    assert.ok(vis.includes("A") && vis.includes("O") && vis.includes("E") && vis.includes("M") && vis.includes("F"));
+    assert.ok(vis.includes(null), "Debe incluir pausas entre palabras");
+
+    // Parpadeo natural: en un tramo de 6 s debe producir al menos un pico > 0.7 y volver a 0
+    let maxParp = 0;
+    let minParp = 1;
+    for (let t = 0; t < 6; t += 0.02) {
+      const p = parpadeoNatural(t, 12);
+      if (p > maxParp) maxParp = p;
+      if (p < minParp) minParp = p;
+    }
+    assert.ok(maxParp > 0.7 && minParp === 0, `Parpadeo fuera de rango: min=${minParp}, max=${maxParp}`);
+
+    const eSonrisa = calcularEstadoFacialV2({ tiempo: 1.0, semilla: 5, habla: false, emocion: "sonrisa" });
+    assert.ok(eSonrisa.sonrisa > 0.7 && eSonrisa.enfado === 0);
+
+    const eEnfado = calcularEstadoFacialV2({ tiempo: 1.0, semilla: 5, habla: false, emocion: "enfado" });
+    assert.ok(eEnfado.enfado > 0.7 && eEnfado.sonrisa === 0);
+
+    const eHabla = calcularEstadoFacialV2({ tiempo: 0.1, semilla: 5, habla: true, apertura: 1, texto: "aaa" });
+    assert.ok(eHabla.visema_A > 0.7);
+
+    const dict = Object.fromEntries(SHAPE_KEYS_V2.map((k, i) => [k, i]));
+    const inf = new Array(SHAPE_KEYS_V2.length).fill(0);
+    aplicarExpresionMPFB2({ morphTargetDictionary: dict, morphTargetInfluences: inf }, eSonrisa, 1);
+    assert.equal(inf[dict.sonrisa], eSonrisa.sonrisa);
   });
 });

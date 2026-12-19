@@ -47,16 +47,6 @@ La gama de 2027 está hecha con suposiciones, a falta de la homologación. Cuand
 J1 a J7 hechos (encuentros que te abordan, primera persona, viaje rápido, paddock compacto, charlas y espionaje, mercado e invitados VIP).
 - [ ] **Ajustes tras probarlo en el móvil**: distancias y tiempos de los abordajes, sensibilidad al mirar y, si marea, el giro a saltos de 30° (no hecho).
 
-## Paddock · personajes v2 (`PLAN-PERSONAJES-V2.md`)
-
-Decidido el 18 de diciembre de 2026: sustituir el cuerpo de Quaternius y los gestos manuales por base humana MPFB2 (2 LODs: ~10k y ~2,5k tris), cabezas coherentes (manteniendo reconocibles a pilotos, jefes y periodistas), mocap abierto y expresiones faciales.
-Fase 1 hecha el 18-12-2026 (base humana MPFB2 en hombre/mujer, prendas PBR CC0, 2 LODs HI/LO y visor `?personajes=v2`; ver el plan).
-Fase 2 hecha el 18-12-2026 (proyección facial de 4 hitos en `rostroMPFB2.ts` para pilotos, jefes y prensa sobre cabeza+cuello continuos MPFB2, calvos/peinados por ficha y tinte PBR vivo por equipo; ver el plan).
-Fase 3 hecha el 19-12-2026 (11 clips mocap de CMU retargeteados a MPFB2 en `animaciones.glb`, cargador `animacionesV2.ts` y selector en `?personajes=v2`; ver el plan).
-Fase 4 hecha el 19-12-2026 (10 clips de accesorios con IK analítico de 2 huesos + cierre de dedos en `animaciones.glb`, 21 clips totales en 813,6 KB, y vista previa de accesorios en `?personajes=v2`; ver el plan).
-Fase 5 hecha el 19-12-2026 (integración de personajes v2 en `GestorPersonajes` con LOD dinámico HI/LO en 9,5–11,5 m y todas las escenas del paddock; 50/50 tests en verde; ver el plan).
-- [ ] **Fase 6 · Expresiones faciales y visemas**.
-
 ## Paddock · el gran premio en el paddock (`PLAN-PADDOCK-GP.md`)
 
 Decidido el 17 de diciembre de 2026: escenas fijas del fin de semana y encuentros con contexto.
@@ -97,3 +87,4 @@ M1 a M8 hechos el 10-12-2026 (en el móvil, q2 con 40 personas: 60-67 FPS, míni
 - Varias pestañas abiertas: solo juega una a la vez (`src/ui/pestanas.ts`, ver `docs/archivo/PLAN-MEJORAS.md`, 1.1).
 - Paddock · variantes de Mónaco y Las Vegas (bloque 10): descartadas (diciembre de 2026). Todos los circuitos usan el paddock genérico.
 - 3D · Relieve DTM de Fuji (DEM5A del GSI): desnivel de la pista de 51,2 m (terrarium) a 37,1 m. Ver `PLAN-OVERTURE-DTM.md`, sección 3.
+- Paddock · personajes v2 (`PLAN-PERSONAJES-V2.md`): fases 1 a 6 hechas el 18–19 de diciembre de 2026 (base humana MPFB2 hombre/mujer en 2 LODs HI/LO, ropa PBR CC0, proyección facial de 4 hitos para pilotos/jefes/prensa, 21 clips mocap+IK de CMU, integración con LOD dinámico en `GestorPersonajes` y 8 shape keys faciales con parpadeo, visemas A/E/O/M/F y expresiones).
