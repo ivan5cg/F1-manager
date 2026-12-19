@@ -194,36 +194,62 @@ export function abrirVisorPersonajesV2(onVolver: () => void) {
   const _vR = new THREE.Vector3();
   const _vL = new THREE.Vector3();
   const _vMid = new THREE.Vector3();
+  const _vPalma = new THREE.Vector3();
+  const _vNud = new THREE.Vector3();
+  const _vFal = new THREE.Vector3();
+
+  /** Calcula el hueco exacto de la palma derecha rodeado por los dedos cerrados (no la muñeca). */
+  const centroPalmaDerecha = (destino: THREE.Vector3): boolean => {
+    if (!actual) return false;
+    const manoR = actual.getObjectByName("hand_r");
+    if (!manoR) return false;
+    manoR.getWorldPosition(_vR);
+    const nud = actual.getObjectByName("middle_01_r");
+    const fal = actual.getObjectByName("middle_02_r");
+    const pul = actual.getObjectByName("thumb_02_r");
+    if (nud && fal) {
+      nud.getWorldPosition(_vNud);
+      fal.getWorldPosition(_vFal);
+      // Promedio entre nudillo, falange media y pulgar -> centro real del agarre
+      destino.addVectors(_vNud, _vFal).multiplyScalar(0.5);
+      if (pul) {
+        pul.getWorldPosition(_vMid);
+        destino.lerp(_vMid, 0.35);
+      }
+      return true;
+    }
+    destino.copy(_vR);
+    return true;
+  };
+
   const actualizarAccesorio = () => {
     if (!actual || !accesorioActual) return;
-    const manoR = actual.getObjectByName("hand_r");
-    if (!manoR) return;
-    manoR.getWorldPosition(_vR);
+    if (!centroPalmaDerecha(_vPalma)) return;
     const tipo = accesorioActual.userData.tipoProp as string;
     if (tipo === "paraguas") {
-      accesorioActual.position.set(_vR.x + 0.03, _vR.y - 0.02, _vR.z + 0.04);
-      accesorioActual.rotation.set(-0.04, 0, -0.06);
+      accesorioActual.position.copy(_vPalma);
+      accesorioActual.rotation.set(-0.04, 0, -0.04);
     } else if (tipo === "micro") {
-      accesorioActual.position.set(_vR.x + 0.02, _vR.y, _vR.z + 0.03);
-      accesorioActual.rotation.set(0.32, 0, 0.08);
+      accesorioActual.position.copy(_vPalma);
+      accesorioActual.rotation.set(0.28, 0, 0.06);
     } else if (tipo === "camara_tv") {
-      accesorioActual.position.set(_vR.x + 0.04, _vR.y + 0.10, _vR.z - 0.02);
+      accesorioActual.position.set(_vPalma.x + 0.02, _vPalma.y + 0.09, _vPalma.z - 0.04);
       accesorioActual.rotation.set(0, 0, 0);
     } else if (tipo === "foto") {
-      const manoL = actual.getObjectByName("hand_l");
+      const manoL = actual.getObjectByName("middle_01_l") ?? actual.getObjectByName("hand_l");
       if (manoL) {
         manoL.getWorldPosition(_vL);
-        _vMid.addVectors(_vR, _vL).multiplyScalar(0.5);
-        accesorioActual.position.set(_vMid.x, _vMid.y + 0.01, _vMid.z + 0.04);
+        _vMid.addVectors(_vPalma, _vL).multiplyScalar(0.5);
+        accesorioActual.position.set(_vMid.x, _vMid.y + 0.01, _vMid.z + 0.03);
       } else {
-        accesorioActual.position.copy(_vR);
+        accesorioActual.position.copy(_vPalma);
       }
       accesorioActual.rotation.set(0, 0, 0);
     } else if (tipo === "movil_mirar") {
-      accesorioActual.position.set(_vR.x, _vR.y + 0.05, _vR.z + 0.02);
-      accesorioActual.rotation.set(-0.45, 0, 0);
+      accesorioActual.position.set(_vPalma.x, _vPalma.y + 0.025, _vPalma.z + 0.01);
+      accesorioActual.rotation.set(-0.65, 0, 0);
     } else if (tipo === "movil_llamar") {
-      accesorioActual.position.set(_vR.x + 0.03, _vR.y + 0.05, _vR.z + 0.02);
+      accesorioActual.position.set(_vPalma.x + 0.015, _vPalma.y + 0.015, _vPalma.z);
       accesorioActual.rotation.set(0.08, -Math.PI / 2, 0.12);
     }
   };

@@ -518,12 +518,14 @@ def resolver_ik_brazo(
     polo_codo: Vector,
     dir_mano: Vector | None = None,
     cierre_dedos: float = 0.0,
+    giro_antebrazo_deg: float = 0.0,
 ):
     """
     IK analítico de 2 huesos con límites anatómicos estrictos:
     - Calcula la posición exacta del codo en el plano (hombro, mano, polo_codo) sin poder invertir el codo.
     - Clampa la distancia [25 %, 96 %] de (L1 + L2) para evitar hiperextensión o cruce con el torso.
-    - Aplica cierre natural de dedos (0 = relajados, 0.5 = móvil/cámara, 0.75 = micro/paraguas).
+    - Aplica giro anatómico del antebrazo (`giro_antebrazo_deg`, pronación/supinación) y cierre
+      natural de las 15 falanges alrededor del accesorio.
     """
     for pb in rig.pose.bones:
         pb.rotation_quaternion = Quaternion((1, 0, 0, 0))
@@ -575,20 +577,35 @@ def resolver_ik_brazo(
     dir_l = (mano_real - codo).normalized()
     q_u = orientar(pb_u, dir_u)
     q_l = orientar(pb_l, dir_l)
+    if abs(giro_antebrazo_deg) > 0.5:
+        q_roll = Quaternion(Vector((0, 1, 0)), math.radians(giro_antebrazo_deg))
+        pb_l.rotation_quaternion = (q_l @ q_roll).normalized()
+        q_l = pb_l.rotation_quaternion.copy()
+        bpy.context.view_layer.update()
     q_h = orientar(pb_h, (dir_mano if dir_mano is not None else dir_l).normalized())
 
     res = {f"upperarm_{lado}": q_u, f"lowerarm_{lado}": q_l, f"hand_{lado}": q_h}
 
     if cierre_dedos > 0.01:
-        ang_dedo = math.radians(52.0 * cierre_dedos)
-        ang_pulgar = math.radians(32.0 * cierre_dedos)
+        # Flexión progresiva más natural por falange (01 base, 02 media, 03 punta) + oposición de pulgar
+        ang_01 = math.radians(66.0 * cierre_dedos)
+        ang_02 = math.radians(78.0 * cierre_dedos)
+        ang_03 = math.radians(52.0 * cierre_dedos)
+        ang_p1 = math.radians(46.0 * cierre_dedos)
+        ang_p2 = math.radians(38.0 * cierre_dedos)
         for dname in DEDOS_POR_LADO[lado]:
             if dname.startswith("thumb_01"):
-                res[dname] = Quaternion(Vector((0, 0, 1)), -ang_pulgar if lado == "r" else ang_pulgar).normalized()
+                q_t = Quaternion(Vector((0, 0, 1)), -ang_p1 if lado == "r" else ang_p1)
+                q_t = q_t @ Quaternion(Vector((1, 0, 0)), math.radians(24.0 * cierre_dedos))
+                res[dname] = q_t.normalized()
             elif dname.startswith("thumb_"):
-                res[dname] = Quaternion(Vector((1, 0, 0)), ang_pulgar * 0.7).normalized()
+                res[dname] = Quaternion(Vector((1, 0, 0)), ang_p2).normalized()
+            elif "_01_" in dname:
+                res[dname] = Quaternion(Vector((1, 0, 0)), ang_01).normalized()
+            elif "_02_" in dname:
+                res[dname] = Quaternion(Vector((1, 0, 0)), ang_02).normalized()
             else:
-                res[dname] = Quaternion(Vector((1, 0, 0)), ang_dedo).normalized()
+                res[dname] = Quaternion(Vector((1, 0, 0)), ang_03).normalized()
 
     for pb in rig.pose.bones:
         pb.rotation_quaternion = Quaternion((1, 0, 0, 0))
@@ -626,23 +643,23 @@ def generar_clips_accesorios(rig, base_parado, base_andar):
     """Genera los 10 clips de accesorios de Fase 4 con IK anatómico estricto."""
     clips = {}
 
-    # 1-2. Micrófono (mano derecha: reposo pecho / entrevista hacia boca del interlocutor)
+    # 1-2. Micrófono (mano derecha en agarre neutro pulgar arriba: reposo pecho / entrevista)
     ik_micro_p = resolver_ik_brazo(
         rig, "r", Vector((-0.14, -0.34, 1.24)), Vector((-0.36, -0.06, 1.08)),
-        dir_mano=Vector((0.10, -0.85, 0.50)), cierre_dedos=0.75,
+        dir_mano=Vector((0.10, -0.88, 0.45)), cierre_dedos=0.92, giro_antebrazo_deg=-65.0,
     )
     clips["micro_parado"] = aplicar_capa_accesorio(base_parado, ik_micro_p, osc_mano_deg=2.5)
 
     ik_micro_e = resolver_ik_brazo(
-        rig, "r", Vector((-0.08, -0.50, 1.38)), Vector((-0.34, -0.18, 1.16)),
-        dir_mano=Vector((0.15, -0.82, 0.55)), cierre_dedos=0.75,
+        rig, "r", Vector((-0.08, -0.48, 1.38)), Vector((-0.34, -0.18, 1.16)),
+        dir_mano=Vector((0.12, -0.88, 0.45)), cierre_dedos=0.92, giro_antebrazo_deg=-65.0,
     )
     clips["micro_entrevista"] = aplicar_capa_accesorio(base_parado, ik_micro_e, osc_mano_deg=4.0, ciclos_osc=2.0)
 
-    # 3-4. Paraguas (mano derecha firme sujetando el mástil vertical)
+    # 3-4. Paraguas (mano derecha en agarre firme vertical pulgar arriba sujetando el mástil)
     ik_paraguas = resolver_ik_brazo(
         rig, "r", Vector((-0.22, -0.34, 1.38)), Vector((-0.38, -0.08, 1.16)),
-        dir_mano=Vector((0.0, -0.92, 0.38)), cierre_dedos=0.80,
+        dir_mano=Vector((0.0, -0.96, 0.25)), cierre_dedos=0.96, giro_antebrazo_deg=-75.0,
     )
     clips["paraguas_parado"] = aplicar_capa_accesorio(base_parado, ik_paraguas, osc_mano_deg=1.5)
     clips["paraguas_andar"] = aplicar_capa_accesorio(base_andar, ik_paraguas, osc_mano_deg=2.0)
@@ -673,16 +690,16 @@ def generar_clips_accesorios(rig, base_parado, base_andar):
     }
     clips["foto_disparar"] = aplicar_capa_accesorio(base_parado, ik_foto_d, osc_mano_deg=1.0)
 
-    # 9-10. Móvil (mirar pantalla bajando ligeramente la cabeza / llamar junto a la oreja derecha)
+    # 9-10. Móvil (palma hacia arriba/dentro para mirar pantalla / palma hacia oreja para llamar)
     ik_movil_m = resolver_ik_brazo(
         rig, "r", Vector((-0.06, -0.36, 1.24)), Vector((-0.34, -0.12, 1.08)),
-        dir_mano=Vector((0.25, -0.70, 0.66)), cierre_dedos=0.50,
+        dir_mano=Vector((0.20, -0.82, 0.54)), cierre_dedos=0.58, giro_antebrazo_deg=-115.0,
     )
     clips["movil_mirar"] = aplicar_capa_accesorio(base_parado, ik_movil_m, cabeza_pitch_deg=16.0, osc_mano_deg=1.5)
 
     ik_movil_ll = resolver_ik_brazo(
         rig, "r", Vector((-0.14, -0.05, 1.46)), Vector((-0.38, -0.10, 1.22)),
-        dir_mano=Vector((0.25, -0.15, 0.95)), cierre_dedos=0.55,
+        dir_mano=Vector((0.25, -0.15, 0.95)), cierre_dedos=0.65, giro_antebrazo_deg=-85.0,
     )
     clips["movil_llamar"] = aplicar_capa_accesorio(base_parado, ik_movil_ll, osc_mano_deg=1.5)
 
