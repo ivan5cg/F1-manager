@@ -42,7 +42,10 @@ describe("Personajes v2 · Base humana MPFB2 y 2 LODs (PLAN-PERSONAJES-V2.md, fa
       if (r.ficha.rol in porRol) porRol[r.ficha.rol as keyof typeof porRol]++;
       assert.ok(r.clave.includes(":"), `Clave inválida: ${r.clave}`);
     }
-    assert.ok(porRol.piloto >= 18, `Se esperaban >= 18 pilotos, hay ${porRol.piloto}`);
+    assert.ok(porRol.piloto >= 22, `Se esperaban los 22 pilotos, hay ${porRol.piloto}`);
+    assert.ok(rostros.some((r) => r.ficha.id === "alonso"), "Falta Fernando Alonso");
+    assert.ok(rostros.some((r) => r.ficha.id === "hamilton"), "Falta Lewis Hamilton");
+    assert.ok(rostros.some((r) => r.ficha.id === "max"), "Falta Max Verstappen");
     assert.ok(porRol.jefe >= 8, `Se esperaban >= 8 jefes, hay ${porRol.jefe}`);
     assert.ok(porRol.periodista >= 4, `Se esperaban >= 4 periodistas, hay ${porRol.periodista}`);
     assert.ok(
