@@ -11,6 +11,7 @@ import {
   aplicarTinteEquipoPBR,
   estiloPeloMPFB2,
   listarRostrosV2,
+  proyectarRostroGenericoMPFB2,
   proyectarRostroMPFB2,
 } from "./rostroMPFB2";
 import { adaptarClipAEsqueleto, cargarAnimacionesV2, CLIPS_V2 } from "./animacionesV2";
@@ -300,8 +301,8 @@ export function abrirVisorPersonajesV2(onVolver: () => void) {
 
     const tonoPiel = rostroSel?.ficha.tono ?? "#d8a888";
     const esMujer = sel("pv2-sexo") === "mujer";
-    const mangaCorta = traje === "Traje_mono" || (esMujer && traje === "Traje_casual");
-    const cinturaY = esMujer ? (traje === "Traje_casual" ? 0.80 : 0.94) : 1.045;
+    const mangaCorta = false;
+    const cinturaY = traje === "Traje_chaqueta" ? (esMujer ? 0.78 : 0.84) : (esMujer ? 0.96 : 1.045);
 
     grupo.traverse((obj: any) => {
       if (!obj.isMesh) return;
@@ -327,10 +328,12 @@ export function abrirVisorPersonajesV2(onVolver: () => void) {
         if (usarFoto && rostroSel) {
           proyectarRostroMPFB2(obj, rostroSel.ficha, texLoader);
         } else {
-          if (obj.geometry.userData.origUv) obj.geometry.setAttribute("uv", obj.geometry.userData.origUv);
-          obj.material = obj.userData.origMat;
-          obj.material.color.set(tonoPiel);
-          obj.material.needsUpdate = true;
+          proyectarRostroGenericoMPFB2(obj, {
+            tonoPiel,
+            peloColor: "#261e1a",
+            barba: !esMujer,
+            genero: esMujer ? "mujer" : "hombre",
+          });
         }
         return;
       }
