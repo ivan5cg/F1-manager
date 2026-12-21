@@ -1,0 +1,8 @@
+# Fotos, referencias y cálculo geométrico
+Pillow>=9.1
+numpy>=1.23
+scipy>=1.9
+shapely>=2.0,<3
+# Segmentación y transferencia a mallas
+scikit-learn>=1.2
+contourpy>=1.0

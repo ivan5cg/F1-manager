@@ -1,0 +1,183 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { proyeccion } from "../src/ui/editor/proyeccion";
+import { crearTramo, validarPerfil } from "../src/ui/editor/tramoLocal";
+import { evaluar } from "../scripts/reconstruccion/evaluar";
+import rettifilo from "../data/tramos/rettifilo.json";
+import roggia from "../data/tramos/roggia.json";
+import controles from "../scripts/reconstruccion/controles/roggia.json";
+import base from "../scripts/reconstruccion/ascari-base.json";
+import reserva from "../scripts/reconstruccion/ascari-reserva.json";
+import { intervalos, relieveComun, sitioProtegido } from "../src/ui/editor/conjunto";
+import { buildTrack } from "../src/sim/track";
+import { buildTrackData, sampleTrack } from "../src/ui/map3d/trazado";
+import barcelona from "../data/circuitos/barcelona.json";
+import { monza, tramosMonza } from "../src/ui/editor/monza";
+import { medirAnchuras, revisarAnchuras } from "../scripts/reconstruccion/anchura";
+import { registro } from "../scripts/reconstruccion/registro";
+
+test("Barcelona cubre la vuelta sin saltos de anchura ni huecos",()=>{
+  const perfiles=registro("barcelona");
+  assert.equal(Object.keys(perfiles).length,12);
+  const secciones=medirAnchuras(perfiles);
+  assert.equal(secciones.length,4659);
+  assert.deepEqual(revisarAnchuras(secciones),[]);
+});
+
+test("la defensa de Repsol continúa en Seat y el puesto de Würth queda protegido",()=>{
+  const perfiles=registro("barcelona");
+  const tramos=Object.values(perfiles).map(d=>({tramo:crearTramo(d)}));
+  const fin=crearTramo(perfiles["bcn-repsol"]).vallado[0].at(-1)!;
+  const inicio=crearTramo(perfiles["bcn-seat"]).vallado[0][0];
+  assert.ok(Math.hypot(fin[0]-inicio[0],fin[1]-inicio[1])<.01);
+  const t=buildTrackData(buildTrack(barcelona),"barcelona",null);
+  const q=sampleTrack(t,2350,{});
+  const d=sitioProtegido(tramos,q,-t.PS);
+  assert.ok(d!==null && d>27 && d<30);
+  assert.equal(sitioProtegido([],q,-t.PS),null);
+});
+
+test("los materiales semánticos dejan intactos el trazado y los obstáculos",()=>{
+  const d=monza.lesmo1;
+  assert.ok(d.materiales?.tierra?.length);
+  const con=evaluar(d,false,true),sin=evaluar({...d,materiales:{}},false,true);
+  for(const k of ["pista","pintura","pianos","barreras"]){
+    assert.deepEqual(con.capas.get(k).geometry.attributes.position.array,
+      sin.capas.get(k).geometry.attributes.position.array);
+  }
+  assert.ok(con.capas.get("tierra").geometry.attributes.position.count>0);
+  assert.throws(()=>validarPerfil({...d,materiales:{tierra:[[[0,0],[1,1]]]}}),/polígono/);
+});
+
+test("las mallas de Monza conservan la superficie de los polígonos semánticos",()=>{
+  function areaMalla(r:ReturnType<typeof evaluar>){
+    let suma=0;
+    for(const k of ["grava","escapatorias","tierra"]){
+      const p=r.capas.get(k)?.geometry.attributes.position;
+      if(!p)continue;
+      for(let i=0;i<p.count;i+=3){
+        const x=p.getX(i),z=p.getZ(i);
+        suma+=Math.abs((p.getX(i+1)-x)*(p.getZ(i+2)-z)-(p.getZ(i+1)-z)*(p.getX(i+2)-x))/2;
+      }
+    }
+    return suma;
+  }
+  for(const [nombre,d] of Object.entries(monza)){
+    const con=evaluar(d,false,true),sin=evaluar({...d,materiales:{}},false,true);
+    let prevista=0;
+    for(const p of Object.values(d.materiales??{}).flat()){
+      const doble=p.reduce((s,[x,y],i)=>{
+        const [u,v]=p[(i+1)%p.length];
+        return s+x*v-u*y;
+      },0);
+      prevista+=Math.abs(doble)*con.geo.m**2/2;
+    }
+    const real=areaMalla(con)-areaMalla(sin);
+    assert.ok(Math.abs(real-prevista)<.15,nombre+" · "+real+" frente a "+prevista);
+  }
+});
+
+test("los viales no alteran las líneas ni la anchura de la pista",()=>{
+  const d=monza.ascari;
+  assert.ok(d.viales?.length);
+  const con=evaluar(d,false,true),sin=evaluar({...d,viales:[]},false,true);
+  for(const k of ["pista","pintura","pianos"]){
+    assert.deepEqual(con.capas.get(k).geometry.attributes.position.array,
+      sin.capas.get(k).geometry.attributes.position.array);
+  }
+  assert.ok(con.capas.get("escapatorias").geometry.attributes.position.count>
+    sin.capas.get("escapatorias").geometry.attributes.position.count);
+  assert.throws(()=>validarPerfil({...d,viales:[[[0,0],[1,1]]]}),/polígono/);
+});
+
+test("el desplazamiento de boxes se valida y solo se define en meta",()=>{
+  assert.deepEqual(Object.keys(monza).filter(n=>monza[n].desplazamientoBoxes!==undefined),["meta"]);
+  assert.throws(()=>validarPerfil({...monza.meta,desplazamientoBoxes:NaN}),/boxes/);
+  assert.throws(()=>validarPerfil({...monza.meta,desplazamientoBoxes:1}),/boxes/);
+});
+
+test("anchura continua en Monza, especialmente al salir de Ascari",()=>{
+  const cortes=medirAnchuras(monza);
+  assert.equal(cortes.length,5790);
+  assert.deepEqual(revisarAnchuras(cortes),[]);
+  const recta=cortes.filter(c=>c.nombre==="opposta");
+  assert.ok(recta.length>750 && recta.every(c=>c.ancho>9 && c.ancho<11.5));
+  // Una vía auxiliar confundida con la pista y un zigzag de ancho constante.
+  for(const ambos of [false,true]){
+    const copia=cortes.map(c=>({...c}));
+    for(const c of copia.slice(4218,4226)){
+      c.izq-=3;
+      if(ambos)c.der-=3;
+      c.ancho=c.der-c.izq;
+    }
+    assert.ok(revisarAnchuras(copia).some(f=>Math.abs(f.s-4221)<6));
+  }
+});
+
+test("Ascari reduce el error en los cortes reservados conservando los controles históricos",()=>{
+  assert.deepEqual(monza.ascari.controles,base.controles);
+  const inicial=evaluar({...base,controles:reserva},true);
+  const final=evaluar({...monza.ascari,controles:reserva},true);
+  assert.equal(final.muestras,1170);
+  assert.equal(final.errores.length,25);
+  assert.ok(final.media!<inicial.media!*.6);
+  assert.ok(final.maxima!<inicial.maxima!);
+  assert.deepEqual(final.fallos,[]);
+});
+
+test("Monza cubre toda la vuelta una vez, incluido el cierre de meta",()=>{
+  const tramos=tramosMonza();
+  const {ocupados}=intervalos(tramos,"monza",1930,3);
+  assert.ok(ocupados.every(v=>v===1));
+  assert.throws(()=>intervalos([...tramos,tramos[0]],"monza",1930,3),/Solapamiento/);
+  for(const d of Object.values(monza)){
+    const r=evaluar(d,true);
+    assert.deepEqual(r.fallos,[],String(d.desde));
+  }
+});
+
+test("los tramos vecinos comparten suelo y la subdivisión conserva el área",()=>{
+  const r=relieveComun({X:[0,24],Z:[0,0],H:[0,6],n:2});
+  assert.equal(r.altura(12,0),3);
+  assert.ok(r.suelo(0,1).length>0);
+  assert.equal(r.suelo(0,1).length,0);
+  let area=0;
+  r.dividir([[-1,-1,0],[25,-1,0],[-1,25,0]],0,p=>{
+    for(let i=0;i<p.length;i++){
+      const a=p[i],b=p[(i+1)%p.length];
+      area+=(a[0]*b[1]-b[0]*a[1])/2;
+    }
+  });
+  assert.ok(Math.abs(area-338)<1e-6);
+});
+
+test("proyección reversible con el mismo origen y escala del editor",()=>{
+  const geo=proyeccion(rettifilo);
+  const [x,y]=geo.metros([443.067,797.803]);
+  assert.ok(Math.abs(x+621.097846-84)<.01 && Math.abs(y+604.352597-931)<.01);
+  const [u,v]=geo.pixel(geo.metros([600,703]));
+  assert.ok(Math.hypot(u-600,v-703)<1e-8);
+});
+
+test("rechaza retrocesos y pianos degenerados antes de crear las mallas",()=>{
+  assert.throws(()=>validarPerfil({...roggia,der:[[0,0],[1,1],[0,0]]}),/Retroceso/);
+  assert.throws(()=>validarPerfil({...roggia,pianos:[{ancho:1,paso:0}]}),/Dimensiones/);
+});
+
+test("la escapatoria de Roggia excluye vegetación sin borrar el bosque exterior",()=>{
+  const tramo=crearTramo(roggia),geo=proyeccion(roggia);
+  const [x,y]=geo.metros([850,580]), [u,v]=geo.metros([600,305]);
+  assert.ok(tramo.sinArboles(x,-y));
+  assert.ok(!tramo.sinArboles(u,-v));
+});
+
+test("Roggia mantiene el paso y el ajuste de los dos bordes a las referencias reservadas",()=>{
+  const r=evaluar({...roggia,controles});
+  assert.equal(r.errores.length,33);
+  assert.equal(r.muestras,756);
+  assert.deepEqual(r.fallos,[]);
+  assert.ok(r.media!==null && r.media<.5);
+  assert.ok(r.maxima!==null && r.maxima<1.3);
+  for (const capa of ["grava","pianos","barreras","escapatorias","vallas"])
+    assert.ok(r.capas.has(capa),capa);
+});

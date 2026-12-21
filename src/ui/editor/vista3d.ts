@@ -3,6 +3,7 @@ import type { TeamDef } from "../../sim/session";
 import { buildTrack, type Track } from "../../sim/track";
 import { Weekend, newWeekend } from "../../sim/weekend";
 import { CIRCUITS } from "../data";
+import { rettifilo } from "./rettifilo";
 import { createMap3d, loadTrackEnv } from "../map3d";
 import { setTrackVisualOverride } from "../trackVisuals";
 import type { TrackVisualProfile } from "../trackVisualsSchema";
@@ -23,11 +24,13 @@ export interface EstadoCamara3D {
   fov: number;
   cenitalS?: number;
   cenitalSpan?: number;
+  centro?: [number, number];
   heliDist?: number;
   heliAltura?: number;
 }
 
 export interface OpcionesVista3D {
+  tramoLocal?: typeof rettifilo;
   canvas: HTMLCanvasElement;
   labels: HTMLElement;
   box: HTMLElement;
@@ -103,6 +106,7 @@ export class Vista3DEditor {
       autoTv: () => false,
       scale1a1: true,
       editor: true,
+      tramoLocal: this.opts.tramoLocal ?? (new URLSearchParams(location.search).get("rettifilo") === "1" ? rettifilo : undefined),
     });
 
     this.m3d.setEditorLayerVisibility(this.capasVisibles);
@@ -206,6 +210,7 @@ export class Vista3DEditor {
     } else if (c.modo === "cenital") {
       this.m3d.setEditorCamera({
         mode: "cenital",
+        centro: c.centro,
         ...(c.cenitalS !== undefined ? { s: c.cenitalS, span: c.cenitalSpan ?? 130 } : {}),
       });
     } else if (c.modo === "boxes") {

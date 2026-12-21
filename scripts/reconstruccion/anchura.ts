@@ -1,0 +1,56 @@
+import { buildTrack } from "../../src/sim/track";
+import { buildTrackData, sampleTrack } from "../../src/ui/map3d/trazado";
+import { readFileSync } from "node:fs";
+import { evaluar } from "./evaluar";
+import type { Perfil } from "../../src/ui/editor/tramoLocal";
+
+// Cortes normales al eje de simulación. Usar los centros de las bandas de
+// pintura finales incluye los extremos automáticos y el redondeo del motor.
+export function medirAnchuras(perfiles:Record<string,Perfil>){
+  const id=Object.values(perfiles)[0].id;
+  const t=buildTrackData(buildTrack(JSON.parse(readFileSync("data/circuitos/"+id+".json","utf8"))),id,null);
+  const filas=[];
+  for(const [nombre,d] of Object.entries(perfiles)){
+    const pos=evaluar(d,false,true).capas.get("pintura").geometry.attributes.position;
+    for(let s=d.desde+.5;s<d.hasta;s++){
+      const q=sampleTrack(t,s*t.ds/3,{});
+      const cortes:number[]=[];
+      for(let i=0;i<pos.count;i+=6){
+        const x=(pos.getX(i)+pos.getX(i+5))/2-q.x,z=(pos.getZ(i)+pos.getZ(i+5))/2-q.z;
+        const u=(pos.getX(i+1)+pos.getX(i+2))/2-q.x,v=(pos.getZ(i+1)+pos.getZ(i+2))/2-q.z;
+        const a=x*q.rz-z*q.rx,b=u*q.rz-v*q.rx;
+        if((a<0)===(b<0))continue;
+        const f=a/(a-b), lateral=(x+f*(u-x))*q.rx+(z+f*(v-z))*q.rz;
+        if(Math.abs(lateral)<25)cortes.push(lateral);
+      }
+      const izq=Math.max(...cortes.filter(x=>x<0)),der=Math.min(...cortes.filter(x=>x>0));
+      filas.push({nombre,s,izq,der,ancho:der-izq,rx:q.rx,rz:q.rz});
+    }
+  }
+  return filas;
+}
+
+// Para la vuelta completa y ordenada. Se examinan los dos lados de cada
+// unión, incluida la línea de meta. Una transición lineal da residuo cero.
+export function revisarAnchuras(filas:ReturnType<typeof medirAnchuras>){
+  const fallos=[];
+  for(const [i,p] of filas.entries()){
+    if(!Number.isFinite(p.ancho)||p.ancho<7||p.ancho>16){
+      fallos.push({s:p.s,nombre:p.nombre,motivo:"sección inválida"});
+      continue;
+    }
+    for(const [radio,limite] of [[6,.95],[15,1.35],[25,1.8]]){
+      const a=filas[(i-radio+filas.length)%filas.length],b=filas[(i+radio)%filas.length];
+      // En horquillas y chicanes los cortes giran y el ancho aparente varía.
+      const giro=Math.max(Math.hypot(p.rx-a.rx,p.rz-a.rz),Math.hypot(p.rx-b.rx,p.rz-b.rz));
+      const tolerancia=limite+Math.max(0,giro-.06)*6;
+      const residuo=(k:"izq"|"der"|"ancho")=>Math.abs(p[k]-(a[k]+b[k])/2);
+      const salto=Math.max(residuo("ancho"),residuo("izq"),residuo("der"));
+      if(salto>tolerancia){
+        fallos.push({s:p.s,nombre:p.nombre,motivo:"cambio local",radio,salto,tolerancia});
+        break;
+      }
+    }
+  }
+  return fallos;
+}

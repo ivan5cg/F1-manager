@@ -1,0 +1,125 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monza · Barreras, viales, pintura y boxes</title>
+<style>
+*{box-sizing:border-box}body{max-width:1540px;width:96vw;margin:auto;background:#10171b;color:#f8faf8;font:14px system-ui;font-variant-numeric:tabular-nums}
+header,nav,footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0}
+h1{font-size:19px;border-left:4px solid #ee5045;padding-left:12px;margin:0 auto 0 0;letter-spacing:1px}
+button,select{border:none;background:#29353c;color:white;border-radius:6px;padding:8px 11px;font:inherit;cursor:pointer}
+button:hover,select:hover{outline:1px solid #86e5ce}button:disabled{opacity:.4;cursor:default}
+[aria-pressed=true],tr:hover,tr.actual{background:#86e5ce;color:#101618}
+aside{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}aside button{text-align:left;line-height:1.55}
+strong,output{color:#92eed5}strong{display:block;font-size:17px}
+input{accent-color:#86e5ce;vertical-align:middle;max-width:120px}
+main{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;height:57vh}
+figure{margin:0;position:relative;min-width:0;overflow:hidden;background:#192125;border-radius:6px}
+canvas{width:100%;height:100%;cursor:grab;touch-action:none}
+b{position:absolute;top:10px;left:10px;background:#101618e8;padding:6px 9px;border-radius:5px;pointer-events:none}
+p,footer{color:#bfced4;line-height:1.5}table{width:100%;border-collapse:collapse;white-space:nowrap}td,th{text-align:right;border-bottom:1px solid #304248;padding:8px}
+th:first-child,td:first-child{text-align:left}tbody tr,summary{cursor:pointer}summary{padding:10px 0;color:#92eed5}
+details{margin-bottom:20px}article{overflow:auto}td.peor{color:#ff9382}tr:hover td,tr.actual td{color:inherit}
+@media(max-width:850px){body{font-size:12px}main{height:44vh}b{left:2px;top:3px;padding:4px}aside{grid-template-columns:1fr 1fr}strong{font-size:14px}}
+</style>
+<header><h1>MONZA · ENTORNO Y BOXES</h1><button id="tabla">Tabla de los 15 tramos ↓</button></header>
+<aside></aside>
+<nav><button id="prev" aria-label="Anterior">←</button><select aria-label="Tramo"></select><button id="next" aria-label="Siguiente">→</button>
+<button id="todo">Conjunto</button><span></span><button id="guia">Referencias</button>
+<label>Ortofoto <input type="range" min="0" max="100" value="0"></label><button id="modo">Separador</button></nav>
+<main><figure><canvas></canvas><b>Antes</b></figure><figure><canvas></canvas><b>Ortofoto · Esri</b></figure><figure><canvas></canvas><b>Después</b></figure></main>
+<footer><output></output>Arrastra y usa la rueda para acercarte. Activa Referencias para ver las barreras en ámbar, los viales en azul y el eje de boxes en rosa.</footer>
+<details open><summary>Resultados por tramo · Selecciona una fila para verla</summary>
+<article><table><thead><tr><th>Tramo</th><th>Barreras · error medio</th><th>Controles</th><th>Viales · solapamiento</th><th>Cortes</th><th>Pintura · IoU</th><th>Boxes · error medio</th></tr></thead><tbody></tbody></table></article>
+<p>Los botones superiores abren ejemplos. Las distancias se miden desde referencias de la ortofoto a las líneas del modelo. Las barreras se ajustaron con puntos de apoyo alternos. Los demás se usaron para medir. En boxes se mide el eje del carril frente a los garajes. Se mantiene la conexión con el recorrido de OpenStreetMap.</p>
+<p>Los viales se miden en cortes de accesos seleccionados. Se suma la longitud de intersección y se divide entre la de unión con los intervalos observados. El valor inicial solo representa esos accesos. La pintura se comprueba por color en uno de cada cinco píxeles reservados junto a la pista. Se omiten en la tabla las manchas con menos de 20 m² de unión. Las sombras, la vegetación y las zonas cubiertas pueden alterar las mediciones. La fecha de vuelo no está confirmada.</p></details>
+<script>
+const datos=DATOS_JSON;
+const $=s=>document.querySelector(s),paneles=[...document.querySelectorAll("canvas")],lista=$("select");
+const fmt=(n,d=2)=>n.toFixed(d).replace(".",",");
+const media=a=>a.reduce((s,v)=>s+v,0)/a.length;
+const metricas=["muros","viales","verde","pit"],etiquetas=["Barreras","Viales","Verde","Boxes"];
+const titulos=["Barreras · error medio","Viales · solapamiento","Pintura verde · IoU","Pitlane · error medio"];
+function par(registros,k){
+ const distancia=k==="muros"||k==="pit";
+ const valores=[0,1].map(i=>{
+  const series=registros.filter(d=>d[k]).map(d=>d[k][i]);
+  if(distancia)return media(series.flat());
+  const [a,b]=series.reduce(([s,t],[x,y])=>[s+x,t+y],[0,0]);
+  return b?100*a/b:NaN;
+ });
+ if(valores.some(x=>!Number.isFinite(x))||(k==="verde"&&registros.length===1&&Math.max(...registros[0].verde.map(a=>a[1]))<20))return "—";
+ return valores.map(x=>fmt(x,distancia?2:1)).join(" → ")+(distancia?" m":" %");
+}
+const crear=(padre,txt,fn)=>{const boton=document.createElement("button");boton.textContent=txt;boton.onclick=fn;$(padre).append(boton);return boton};
+metricas.forEach((k,i)=>{
+ const b=crear("aside",titulos[i],()=>abrir([4,5,12,0][i],etiquetas[i]));
+ const valor=document.createElement("strong");valor.textContent=par(datos,k);b.append(valor);
+});
+datos.forEach((d,i)=>{
+ lista.add(new Option((i+1)+" · "+d.nombre.toUpperCase(),i));
+ const fila=$("tbody").insertRow();
+ for(const v of [lista.options[i].text,par([d],"muros"),d.muros[0].length,par([d],"viales"),d.numCortes,par([d],"verde"),par([d],"pit")])fila.insertCell().textContent=v;
+ if(media(d.muros[1])>media(d.muros[0]))fila.cells[1].className="peor";
+ fila.onclick=()=>{abrir(i);window.scrollTo(0,0)};
+});
+let fotos,r,x,y,h,escala,puntos=false,corte=false,turno=0;
+function pintar(){
+ if(!fotos)return;
+ paneles.forEach((c,i)=>{
+  const w=c.width=Math.round(c.clientWidth*devicePixelRatio),alto=c.height=Math.round(c.clientHeight*devicePixelRatio),g=c.getContext("2d");
+  escala=alto/h;
+  g.translate(w/2,alto/2);g.scale(escala,escala);g.translate(-x,-y);
+  g.drawImage(fotos[i],0,0);
+  if(i!==1){
+    const t=$("input").value/100;g.save();
+    if(corte){g.beginPath();g.rect(x-w/2/escala,y-h/2,w*t/escala,h);g.clip()}else g.globalAlpha=t;
+    g.drawImage(fotos[1],0,0);g.restore();
+    if(corte){g.fillStyle="white";g.fillRect(x+(t-.5)*w/escala,y-h/2,2/escala,h)}
+  }
+  if(puntos){
+   g.lineWidth=2*devicePixelRatio/escala;
+   for(const [a,b] of r.controles){g.beginPath();g.arc(a,b,4*devicePixelRatio/escala,0,2*Math.PI);g.strokeStyle="#ffbf35";g.stroke()}
+   for(const [a,b] of r.carril){g.beginPath();g.arc(a,b,4*devicePixelRatio/escala,0,2*Math.PI);g.strokeStyle="#ff66af";g.stroke()}
+   for(const [a,b,u,v] of r.cortes){g.beginPath();g.moveTo(a,b);g.lineTo(u,v);g.strokeStyle="#4cbcff";g.stroke()}
+  }
+ });
+}
+function enfocar(k){
+ if(!fotos)return;
+ if(r.focos[k]){
+  [x,y]=r.focos[k];h=(k==="Boxes"?135:95)/r.m;
+ }else{
+  x=fotos[1].width/2;y=fotos[1].height/2;h=Math.max(2*y,2*x*paneles[0].clientHeight/paneles[0].clientWidth);
+ }
+ $("output").textContent=k==="Conjunto"?r.nombre.toUpperCase():k+" · "+par([r],metricas[etiquetas.indexOf(k)]);
+ document.querySelectorAll("nav span button,#todo").forEach(b=>b.ariaPressed=String(b.textContent===k));
+ history.replaceState(null,"","#"+r.nombre+"-"+k);
+ pintar();
+}
+const focos=etiquetas.map(k=>crear("nav span",k,()=>enfocar(k)));
+async function abrir(i,k){
+ const t=++turno;fotos=null;r=datos[i];lista.selectedIndex=i;
+ [...$("tbody").rows].forEach((el,j)=>el.classList.toggle("actual",j===i));
+ const n=r.nombre;
+ $("output").textContent="Cargando "+n+"…";
+ const conjuntoFotos=await Promise.all(["antes","foto","despues"].map(async s=>{const img=new Image();img.src=n+"/"+s+".png";await img.decode();return img}));
+ if(t!==turno)return;
+ fotos=conjuntoFotos;
+ focos.forEach((b,j)=>b.disabled=!r.focos[etiquetas[j]]);
+ enfocar(k||["Boxes","Verde","Viales","Barreras"].find(e=>r.focos[e])||"Conjunto");
+}
+$("#todo").onclick=()=>enfocar("Conjunto");
+$("#guia").onclick=e=>{puntos=!puntos;e.currentTarget.ariaPressed=String(puntos);pintar()};
+$("#modo").onclick=e=>{corte=!corte;e.currentTarget.ariaPressed=String(corte);$("input").value=corte?50:0;pintar()};
+$("#tabla").onclick=()=>{$("details").open=true;$("details").scrollIntoView()};
+lista.onchange=()=>abrir(lista.selectedIndex);
+$("#prev").onclick=()=>abrir((lista.selectedIndex+datos.length-1)%datos.length);
+$("#next").onclick=()=>abrir((lista.selectedIndex+1)%datos.length);
+paneles.forEach(c=>{
+ c.onpointerdown=e=>c.setPointerCapture(e.pointerId);
+ c.onpointermove=e=>{if(c.hasPointerCapture(e.pointerId)){x-=e.movementX*devicePixelRatio/escala;y-=e.movementY*devicePixelRatio/escala;pintar()}};
+ c.onwheel=e=>{e.preventDefault();const nuevo=Math.min(12000,Math.max(75,h*Math.exp(e.deltaY*.001)));
+ x+=(e.offsetX-c.clientWidth/2)*(h-nuevo)/c.clientHeight;y+=(e.offsetY-c.clientHeight/2)*(h-nuevo)/c.clientHeight;h=nuevo;pintar()};
+});
+$("input").oninput=window.onresize=pintar;
+const [nombre,foco]=location.hash.slice(1).split("-");
+abrir(Math.max(0,datos.findIndex(d=>d.nombre===nombre)),foco);
+</script></html>

@@ -1,0 +1,11 @@
+import { registro } from "./registro";
+import { medirAnchuras,revisarAnchuras } from "./anchura";
+import { mkdirSync,writeFileSync } from "node:fs";
+const id=process.argv[2]??"monza";
+const filas=medirAnchuras(registro(id)),fallos=revisarAnchuras(filas);
+const dir="comparativas-locales/"+(id==="monza"?"":id+"/");
+mkdirSync(dir,{recursive:true});
+writeFileSync(dir+"anchuras.json",JSON.stringify({filas,fallos}));
+console.log(filas.length,"cortes,",fallos.length,"alertas");
+for(const f of fallos)console.log(f.nombre,f.s,f.motivo,f.salto?.toFixed(2),f.tolerancia?.toFixed(2));
+if(fallos.length)process.exitCode=1;
