@@ -1,6 +1,10 @@
 # Bordes automáticos y anotación en metros
 
-Flujo usado en Hungaroring. Los scripts miden las líneas blancas y los agentes solo anotan lo que hay fuera de ellas, en metro de vuelta y lateral, sin calcular píxeles. Todo se ejecuta desde la raíz después de `npm run circuito -- preparar ID`.
+Flujo usado en Hungaroring y Zandvoort. Los scripts miden las líneas blancas y los agentes solo anotan lo que hay fuera de ellas, en metro de vuelta y lateral, sin calcular píxeles. Todo se ejecuta desde la raíz después de `npm run circuito -- preparar ID`.
+
+## 0. Fuente de la foto
+
+`foto.py` usa Esri salvo en los circuitos de su tabla `FUENTES`, que llevan la ortofoto oficial del país. Es preferible cuando existe: PDOK da 8 cm en los Países Bajos, frente a los 50 cm de Esri en Hungaroring. Fija una edición con año y no la «actual», para que la medida se pueda repetir. Si la red bloquea una fuente, busca otra oficial permitida antes de seguir.
 
 ## 1. Encaje y bordes
 
@@ -12,6 +16,7 @@ python -B scripts/reconstruccion/bordes.py ID --aplicar   # escribe izq, der y u
 
 - Comprueba el encaje antes de repartir. Si el centro medido se aleja del eje más de 2 m de media, corrige la georreferencia. Solo la usan el editor y la reconstrucción.
 - `bordes.py` avisa de los cortes con poca confianza. Míralos en la foto y fíjalos en `guias-bordes-ID.json` como `[metro, izq, der]`, con `null` en el lado que quede libre. Suele fallar en boxes, bajo puentes y donde una escapatoria tiene el mismo tono que la pista.
+- En los pianos anchos de bloques el detector se va al centro del bloque, y en las curvas peraltadas la sombra del muro tapa la línea. Los cortes no salen como dudosos: mira `regla.png` en todos los pianos y peraltes y fija ahí las guías.
 - Si una curva mide más de 17 m sobre la normal y la foto lo confirma, declara `anchoMax` en ese tramo del manifiesto de la vuelta. No subas el límite general.
 
 ## 2. Anotaciones
@@ -33,6 +38,10 @@ La fuente es `scripts/reconstruccion/capas/TRAMO.json` y el formato está en la 
 | `relieveSuave` | Reparte la altura del terreno entre tramos próximos con desnivel. Se declara en toda la vuelta y no cambia la cota junto a la pista. |
 
 Los tres son opcionales. Sin ellos el resultado no cambia.
+
+En `capas/TRAMO.json`, cada piano admite un quinto valor opcional con el largo del bloque en metros (1,5 si falta).
+
+Los peraltes no se anotan: salen de `bankings` en `data/visuales/ID.json`. La malla de los tramos sigue la misma cota que los coches, la mantiene hasta 7 m por fuera de la calzada y la devuelve al terreno a 24 m del eje.
 
 ## 4. Comprobaciones
 
