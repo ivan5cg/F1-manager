@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { cotaPeralte } from "../src/ui/geometriaVisual";
 import assert from "node:assert/strict";
 import { proyeccion } from "../src/ui/editor/proyeccion";
 import { crearTramo, validarPerfil } from "../src/ui/editor/tramoLocal";
@@ -214,4 +215,30 @@ test("el relieve suave conserva la cota junto a la pista y no salta entre tramos
   assert.ok(salto(a)>8);
   assert.ok(salto(b)<5);
   for(const y of [0,8,64,72])assert.ok(Math.abs(b.altura(240,y)-a.altura(240,y))<.05);
+});
+
+test("la malla de los tramos sigue el peralte de los coches y vuelve al terreno",()=>{
+  // Zandvoort tiene dos curvas peraltadas. La rejilla fina no debe separarse de
+  // la cota que usan los coches ni abrir escalones al salir de la zona.
+  const t=buildTrackData(buildTrack(leer("data/circuitos/zandvoort.json")),"zandvoort",null);
+  const llano=relieveComun({...t,bank:undefined},true),r=relieveComun(t,true);
+  let maximo=0,error=0;
+  for(let i=0;i<t.n;i++){
+    const q=sampleTrack(t,i*t.ds,{}),semi=t.W_REAL*t.wr[i];
+    for(const lat of [-6,-3,0,3,6]){
+      const x=q.x+lat*q.rx,y=-q.z-lat*q.rz;
+      const sube=r.altura(x,y)-llano.altura(x,y);
+      maximo=Math.max(maximo,Math.abs(sube));
+      error=Math.max(error,Math.abs(sube-cotaPeralte(lat,semi,t.bank[i])));
+    }
+    if(t.bank[i])for(const lado of [-1,1])for(let d=7;d<34;d+=.5){
+      const h=(k:number)=>r.altura(q.x+lado*k*q.rx,-q.z-lado*k*q.rz);
+      assert.ok(Math.abs(h(d+.5)-h(d))<.6,"escalón en "+Math.round(i*t.ds)+" a "+lado*d);
+    }
+  }
+  assert.ok(maximo>1.8);
+  assert.ok(error<.12,"desfase de "+error);
+  // Las celdas finas cubren lo mismo que las grandes.
+  const area=(c:number[][][])=>c.reduce((s,p)=>s+(p[1][0]-p[0][0])*(p[2][1]-p[1][1]),0);
+  assert.equal(area(r.suelo(280,330)),area(llano.suelo(280,330)));
 });

@@ -17,7 +17,7 @@ td:first-child,th:first-child{text-align:left}tbody tr,summary{cursor:pointer}tr
 </style>
 <header><h1></h1><span id="global"></span></header>
 <nav><button id="prev" aria-label="Anterior">←</button><select aria-label="Tramo"></select><button id="next" aria-label="Siguiente">→</button><span id="modos"></span></nav>
-<main><figure><canvas></canvas><figcaption>Antes</figcaption></figure><figure><canvas></canvas><figcaption>Ortofoto · Esri</figcaption></figure><figure><canvas></canvas><figcaption>Después</figcaption></figure></main>
+<main><figure><canvas></canvas><figcaption>Antes</figcaption></figure><figure><canvas></canvas><figcaption id="fuente">Ortofoto</figcaption></figure><figure><canvas></canvas><figcaption>Después</figcaption></figure></main>
 <section><button id="reset">Restablecer zoom</button><span id="fotos">
 <label>Ortofoto a la izquierda <input type="range" id="split" value="0"></label>
 <label>Opacidad <input type="range" id="alpha" value="100"></label>
@@ -30,12 +30,14 @@ td:first-child,th:first-child{text-align:left}tbody tr,summary{cursor:pointer}tr
 <p id="pie"></p>
 <script>
 const {id,datos,metros}=DATOS_JSON;
+const fuente={zandvoort:'PDOK Luchtfoto 2026'}[id]||'Esri y sus proveedores';
 const $=s=>document.querySelector(s), vistas={planta:'Planta',aerea:'Aérea',entrada:'Frenada',abordo:'A bordo',salida:'Salida',union:'Unión'};
 const fmt=x=>x==null?'—':x.toFixed(2).replace('.',',')+' m', mejora=([a,b])=>a?((1-b/a)*100).toFixed(1).replace('.',',')+' %':'—';
 const puntos=datos.flatMap(r=>r.controles), media=[4,5].map(i=>puntos.length?puntos.reduce((s,p)=>s+Math.abs(p[i]-p[1]),0)/puntos.length:null);
+$('#fuente').textContent='Ortofoto · '+fuente;
 $('h1').textContent=id+' · '+datos.length+' tramos';
 $('#global').innerHTML='Bordes · '+puntos.length+' marcas &nbsp; '+fmt(media[0])+' → '+fmt(media[1])+' &nbsp; <strong>Mejora '+mejora(media)+'</strong>';
-$('#pie').textContent=datos.reduce((s,r)=>s+r.muestras,0)+' pruebas de paso sobre la malla · Ortofoto de referencia © Esri y sus proveedores. Uso local para revisión.';
+$('#pie').textContent=datos.reduce((s,r)=>s+r.muestras,0)+' pruebas de paso sobre la malla · Ortofoto de referencia © '+fuente+'. Uso local para revisión.';
 let i=0,v='planta',zoom=1,x=0,y=0,imagenes=[],generacion=0;
 const paneles=[...document.querySelectorAll('canvas')];
 function ir(j,m=v){location.hash=datos[(j+datos.length)%datos.length].nombre+'/'+m}

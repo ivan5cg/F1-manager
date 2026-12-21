@@ -16,7 +16,7 @@ casar    iguala el extremo de las defensas que se encuentran en cada costura
          (menos de 6 m de separación) en las anotaciones de los dos vecinos.
 
 Requiere bordes.json (bordes.py). Formato de cada anotación, todo en metros:
-{"pianos":[["der",610,668,1.6]],          lado, desde, hasta, ancho
+{"pianos":[["der",610,668,1.6]],          lado, desde, hasta, ancho, bloque (1,5 m)
  "grava":[[[2370,"b"],[2370,-30],...]],   polígonos [metro, lateral]
  "claro":[...], "oscuro":[...], "verde":[...], "tierra":[...],
  "viales":[{"p":[[s,l],...],"ancho":4}],
@@ -103,11 +103,11 @@ def compilar(v,n,m):
         for p in a.get(capa,[]):r+=valido(limpiar(v.xy(v.linea(p,True)),t,True),n,capa)
         return r
     d["pianos"]=[]
-    for lado,s0,s1,ancho,*_ in a.get("pianos",[]):
+    for lado,s0,s1,ancho,*resto in a.get("pianos",[]):
         k=0 if lado=="izq" else 1;s=np.linspace(s0,s1,max(3,int((s1-s0)/3)+1))
         xy=v.xy([(q,v.en(v.b,q)[k]) for q in s]);g=np.gradient(xy,axis=0)
         nor=np.stack([-g[:,1],g[:,0]],1)/np.hypot(*g.T)[:,None]*(2*k-1)
-        d["pianos"].append(dict(p=limpiar(xy+nor*(ancho/2+.05)*px,t),ancho=ancho,paso=1.5,rampa=4))
+        d["pianos"].append(dict(p=limpiar(xy+nor*(ancho/2+.05)*px,t),ancho=ancho,paso=(resto or [1.5])[0],rampa=4))
     d["grava"]=poli("grava");d["asfalto"]=[];d["verde"]=poli("verde")
     d["materiales"]=dict(pavimento=poli("claro"),tierra=poli("tierra"))
     d["extras"]=[dict(p=p,color=OSCURO,h=.022) for p in poli("oscuro")]

@@ -1,4 +1,5 @@
 import type { crearTramo } from "./tramoLocal";
+import { cotaPeralte } from "../geometriaVisual";
 type Tramo = ReturnType<typeof crearTramo>;
 
 // Conservar el lado y el metro de la vuelta. Si se agota el margen,
@@ -58,8 +59,10 @@ export function intervalos(tramos: Tramo[], id: string, n:number, ds:number) {
 // Malla de altura común a todos los tramos. Cada celda se divide por la misma
 // diagonal para que la pintura, el asfalto y el terreno no se atraviesen.
 type V = [number,number,number]; // este, norte, altura relativa
-export function relieveComun(t:{X:ArrayLike<number>; Z:ArrayLike<number>; H:ArrayLike<number>; n:number},suave=false){
-  const paso=12;
+type Eje = {X:ArrayLike<number>; Z:ArrayLike<number>; H:ArrayLike<number>; n:number;
+  bank?:ArrayLike<number>; wr?:ArrayLike<number>; W_REAL?:number};
+export function relieveComun(t:Eje,suave=false){
+  const paso=12,{sobrecota,peraltada}=peraltes(t,paso);
   const alturas=new Map<string,number>();
   function cota(i:number,j:number){
     const clave=i+","+j;
@@ -84,17 +87,26 @@ export function relieveComun(t:{X:ArrayLike<number>; Z:ArrayLike<number>; H:Arra
     }
     return alturas.get(clave)!;
   }
-  function altura(x:number,y:number){
+  function base(x:number,y:number){
     const i=Math.floor(x/paso),j=Math.floor(y/paso),u=x/paso-i,v=y/paso-j;
     const h=cota(i,j);
     return h+(cota(i+1,j+1)-h)*Math.min(u,v)+(u>v?cota(i+1,j)-h:cota(i,j+1)-h)*Math.abs(u-v);
   }
+  const enPeralte=(x:number,y:number)=>peraltada(Math.floor(x/paso),Math.floor(y/paso));
+  const altura=(x:number,y:number)=>base(x,y)+(enPeralte(x,y)?sobrecota(x,y):0);
   function dividir(p:V[],eje:number,emitir:(p:V[])=>void){
+    cortar(p,eje,paso,q=>{
+      const x=q.reduce((s,v)=>s+v[0],0)/q.length,y=q.reduce((s,v)=>s+v[1],0)/q.length;
+      if(enPeralte(x,y))cortar(q,0,FINO,emitir);
+      else emitir(q);
+    });
+  }
+  function cortar(p:V[],eje:number,paso:number,emitir:(p:V[])=>void){
     if(eje===3){ emitir(p); return }
     const valor=(v:V)=>eje===2?v[0]-v[1]:v[eje];
     const coords=p.map(valor),min=Math.min(...coords),max=Math.max(...coords);
     const corte=Math.max(Math.floor((min+1e-7)/paso)+1,Math.round((min+max)/(2*paso)))*paso;
-    if(corte>=max-1e-7){ dividir(p,eje+1,emitir);return }
+    if(corte>=max-1e-7){ cortar(p,eje+1,paso,emitir);return }
     const iz:V[]=[],de:V[]=[];
     for(let i=0;i<p.length;i++){
       const a=p[i],b=p[(i+1)%p.length],u=valor(a)-corte,v=valor(b)-corte;
@@ -106,7 +118,7 @@ export function relieveComun(t:{X:ArrayLike<number>; Z:ArrayLike<number>; H:Arra
         iz.push(q);de.push(q);
       }
     }
-    dividir(iz,eje,emitir);dividir(de,eje,emitir);
+    cortar(iz,eje,paso,emitir);cortar(de,eje,paso,emitir);
   }
   // Compartir las celdas también en las costuras, sin duplicar césped.
   const usadas=new Set<string>();
@@ -118,11 +130,53 @@ export function relieveComun(t:{X:ArrayLike<number>; Z:ArrayLike<number>; H:Arra
         const clave=i+","+j;
         if(usadas.has(clave)) continue;
         usadas.add(clave);
-        const x=i*paso,y=j*paso;
-        celdas.push([[x,y],[x+paso,y],[x+paso,y+paso],[x,y+paso]]);
+        const lado=peraltada(i,j)?FINO:paso;
+        for(let x=i*paso;x<(i+1)*paso;x+=lado)for(let y=j*paso;y<(j+1)*paso;y+=lado)
+          celdas.push([[x,y],[x+lado,y],[x+lado,y+lado],[x,y+lado]]);
       }
     }
     return celdas;
   }
   return {altura,dividir,paso,suelo};
+}
+
+// Sobrecota de las curvas peraltadas, la misma que siguen los coches. Se
+// interpola en una rejilla más fina, solo en las celdas próximas, y acaba en
+// cero antes de su borde para no abrir grietas con las celdas grandes.
+const FINO=3,ALCANCE=24;
+function peraltes(t:Eje,paso:number){
+  const {bank,wr,W_REAL}=t,celdas=new Set<string>(),cotas=new Map<string,number>();
+  if(bank&&wr&&W_REAL)for(let k=0;k<t.n;k++){
+    if(Math.abs(bank[k])<1e-4)continue;
+    const r=ALCANCE+2*FINO;
+    for(let i=Math.floor((t.X[k]-r)/paso);i<=Math.floor((t.X[k]+r)/paso);i++)
+      for(let j=Math.floor((-t.Z[k]-r)/paso);j<=Math.floor((-t.Z[k]+r)/paso);j++)celdas.add(i+","+j);
+  }
+  function exacta(x:number,y:number){
+    let mejor=Infinity,cota=0;
+    for(let k=0;k<t.n;k++){
+      const l=(k+1)%t.n,px=x-t.X[k],py=y+t.Z[k],dx=t.X[l]-t.X[k],dy=t.Z[k]-t.Z[l];
+      const largo=dx*dx+dy*dy||1,f=Math.max(0,Math.min(1,(px*dx+py*dy)/largo));
+      const d=Math.hypot(px-dx*f,py-dy*f);
+      if(d>=mejor)continue;
+      mejor=d;
+      const angulo=bank![k]+f*(bank![l]-bank![k]);
+      if(!angulo||d>=ALCANCE){cota=0;continue}
+      const lateral=Math.sign(px*dy-py*dx)*d,semi=W_REAL!*(wr![k]+f*(wr![l]-wr![k]));
+      // Mantener la cota hasta la defensa y bajar después al terreno.
+      const u=Math.max(0,(d-semi-7)/(ALCANCE-semi-7));
+      cota=cotaPeralte(lateral,semi,angulo)*(1-u*u*(3-2*u));
+    }
+    return cota;
+  }
+  function nodo(i:number,j:number){
+    const clave=i+","+j;
+    if(!cotas.has(clave))cotas.set(clave,exacta(i*FINO,j*FINO));
+    return cotas.get(clave)!;
+  }
+  function sobrecota(x:number,y:number){
+    const i=Math.floor(x/FINO),j=Math.floor(y/FINO),u=x/FINO-i,v=y/FINO-j,h=nodo(i,j);
+    return h+(nodo(i+1,j+1)-h)*Math.min(u,v)+(u>v?nodo(i+1,j)-h:nodo(i,j+1)-h)*Math.abs(u-v);
+  }
+  return {sobrecota,peraltada:(i:number,j:number)=>celdas.has(i+","+j)};
 }

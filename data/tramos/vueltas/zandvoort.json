@@ -1,0 +1,63 @@
+{
+  "zandvoort-01": {
+    "fin": 360,
+    "zoom": 19,
+    "titulo": "Recta de meta y frenada",
+    "camara": 285
+  },
+  "zandvoort-02": {
+    "fin": 828,
+    "zoom": 19,
+    "titulo": "Tarzan (1) y Gerlach (2)",
+    "camara": 441
+  },
+  "zandvoort-03": {
+    "fin": 1230,
+    "zoom": 19,
+    "titulo": "Hugenholtz (3) y Hunserug",
+    "camara": 885
+  },
+  "zandvoort-04": {
+    "fin": 1641,
+    "zoom": 19,
+    "titulo": "Rob Slotemaker",
+    "camara": 1311
+  },
+  "zandvoort-05": {
+    "fin": 2166,
+    "zoom": 19,
+    "titulo": "Scheivlak (7)",
+    "camara": 2091
+  },
+  "zandvoort-06": {
+    "fin": 2496,
+    "zoom": 19,
+    "titulo": "Curva 8 y Mastersbocht",
+    "camara": 2328
+  },
+  "zandvoort-07": {
+    "fin": 2958,
+    "zoom": 19,
+    "titulo": "Curvas 9 y 10",
+    "camara": 2559
+  },
+  "zandvoort-08": {
+    "fin": 3414,
+    "zoom": 19,
+    "titulo": "Hans Ernst (11 y 12)",
+    "camara": 3177,
+    "anchoMax": 17
+  },
+  "zandvoort-09": {
+    "fin": 3846,
+    "zoom": 19,
+    "titulo": "Curva 13",
+    "camara": 3615
+  },
+  "zandvoort-10": {
+    "fin": 4266,
+    "zoom": 19,
+    "titulo": "Arie Luyendyk (14)",
+    "camara": 3903
+  }
+}
