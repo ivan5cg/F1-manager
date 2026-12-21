@@ -14,7 +14,7 @@ import { buildTrackData, sampleTrack } from "../src/ui/map3d/trazado";
 import barcelona from "../data/circuitos/barcelona.json";
 import { monza, tramosMonza } from "../src/ui/editor/monza";
 import { medirAnchuras, revisarAnchuras } from "../scripts/reconstruccion/anchura";
-import { registro } from "../scripts/reconstruccion/registro";
+import { leer, registro } from "../scripts/reconstruccion/registro";
 
 test("Barcelona cubre la vuelta sin saltos de anchura ni huecos",()=>{
   const perfiles=registro("barcelona");
@@ -180,6 +180,28 @@ test("Roggia mantiene el paso y el ajuste de los dos bordes a las referencias re
   assert.ok(r.maxima!==null && r.maxima<1.3);
   for (const capa of ["grava","pianos","barreras","escapatorias","vallas"])
     assert.ok(r.capas.has(capa),capa);
+});
+
+test("Hungaroring cubre la vuelta con las costuras medidas y sin saltos",()=>{
+  const perfiles=registro("hungaroring"),plan=leer("data/tramos/vueltas/hungaroring.json");
+  const lista=Object.values(perfiles);
+  assert.equal(lista.length,11);
+  // Los dos lados de cada costura comparten la misma sección, incluida meta.
+  lista.forEach((d,i)=>assert.deepEqual(d.uniones![1],lista[(i+1)%lista.length].uniones![0]));
+  const cortes=medirAnchuras(perfiles);
+  assert.equal(cortes.length,4377);
+  assert.deepEqual(revisarAnchuras(cortes,plan),[]);
+  // La excepción de anchura se limita a la curva 1.
+  assert.ok(revisarAnchuras(cortes).every(f=>f.nombre==="hungaroring-02"));
+});
+
+test("las costuras de un perfil se validan y sustituyen a los extremos centrados",()=>{
+  const d=registro("hungaroring")["hungaroring-05"];
+  assert.throws(()=>validarPerfil({...d,uniones:[[1,5],[-5,5]]}),/Uniones/);
+  assert.throws(()=>validarPerfil({...d,uniones:[[-12,12],[-5,5]]}),/Uniones/);
+  const con=medirAnchuras({a:d})[0],sin=medirAnchuras({a:{...d,uniones:undefined}})[0];
+  assert.ok(Math.abs(con.izq-d.uniones![0][0])<.2 && Math.abs(con.der-d.uniones![0][1])<.2);
+  assert.ok(Math.abs(sin.izq+sin.der)<.2);
 });
 
 test("el relieve suave conserva la cota junto a la pista y no salta entre tramos",()=>{
