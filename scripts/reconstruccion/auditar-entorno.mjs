@@ -1,4 +1,4 @@
-import {chromium} from "playwright";
+import {abrir} from "./navegador.mjs";
 import {createServer} from "vite";
 import {existsSync,mkdirSync,writeFileSync,readFileSync} from "node:fs";
 import {inspeccionarEntorno} from "./entorno.mjs";
@@ -20,7 +20,7 @@ const leer=f=>JSON.parse(readFileSync(f,"utf8"));
 let b;
 try{
  await servidor.listen();
- b=await chromium.launch({...(existsSync(chromium.executablePath())?{}:{channel:"chrome"}),args:["--enable-unsafe-swiftshader"]});
+ b=await abrir();
  for(const id of circuitos){
   const dir="comparativas-locales/"+(barreras?"barreras":"entorno")+"/"+id+"/";
   mkdirSync(dir,{recursive:true});

@@ -58,19 +58,27 @@ export function intervalos(tramos: Tramo[], id: string, n:number, ds:number) {
 // Malla de altura común a todos los tramos. Cada celda se divide por la misma
 // diagonal para que la pintura, el asfalto y el terreno no se atraviesen.
 type V = [number,number,number]; // este, norte, altura relativa
-export function relieveComun(t:{X:ArrayLike<number>; Z:ArrayLike<number>; H:ArrayLike<number>; n:number}){
+export function relieveComun(t:{X:ArrayLike<number>; Z:ArrayLike<number>; H:ArrayLike<number>; n:number},suave=false){
   const paso=12;
   const alturas=new Map<string,number>();
   function cota(i:number,j:number){
     const clave=i+","+j;
     if(!alturas.has(clave)){
-      let mejor=Infinity,h=0;
+      let mejor=Infinity,h=0,suma=0,pesos=0;
       for(let k=0;k<t.n;k++){
         const l=(k+1)%t.n, x=i*paso-t.X[k], y=j*paso+t.Z[k];
         const dx=t.X[l]-t.X[k], dy=t.Z[k]-t.Z[l];
         const f=Math.max(0,Math.min(1,(x*dx+y*dy)/(dx*dx+dy*dy || 1)));
         const d=(x-dx*f)**2+(y-dy*f)**2;
-        if(d<mejor){mejor=d;h=t.H[k]+f*(t.H[l]-t.H[k])}
+        const cotaEje=t.H[k]+f*(t.H[l]-t.H[k]);
+        if(d<mejor){mejor=d;h=cotaEje}
+        if(suave){const w=1/(d*d+1);suma+=w*cotaEje;pesos+=w}
+      }
+      // Entre tramos próximos con cotas distintas la más cercana salta a mitad
+      // de camino. Junto a la calzada se conserva y después se reparte.
+      if(suave){
+        const u=Math.max(0,Math.min(1,(Math.sqrt(mejor)-12)/12));
+        h+=(suma/pesos-h)*u*u*(3-2*u);
       }
       alturas.set(clave,h);
     }

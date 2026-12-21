@@ -13,7 +13,7 @@ const t=buildTrackData(buildTrack(leer("data/circuitos/"+id+".json")),id,null);
 const tramos=Object.values(perfiles).map(crearTramo);
 const {ocupados}=intervalos(tramos,id,t.n,t.ds);
 if(ocupados.some(x=>x!==1))throw Error("Faltan secciones de la vuelta");
-const filas=medirAnchuras(perfiles),alertas=revisarAnchuras(filas);
+const filas=medirAnchuras(perfiles),alertas=revisarAnchuras(filas,plan);
 const referencias=leer(dir+"referencias.json");
 const datos=[];
 for(const [nombre,d] of Object.entries(perfiles)){

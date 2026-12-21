@@ -34,7 +34,7 @@ export function evaluar(d:Perfil, conRelieve=false, soloPlanta=false) {
   crearTramo(d).montar(THREE,o=>{
     if (!o.geometry.attributes.position.array.every(Number.isFinite)) throw Error("Vértices inválidos en "+o.userData.editorLayer);
     capas.set(o.userData.editorLayer,o);
-  },t.cx,t.cy,extremo(desde),extremo(hasta),{},conRelieve?relieveComun(t):undefined);
+  },t.cx,t.cy,extremo(desde),extremo(hasta),{},conRelieve?relieveComun(t,!!d.relieveSuave):undefined);
   const ray=new THREE.Raycaster();
   ray.ray.direction.set(0,-1,0);
   const obstaculos=["barreras","vallas","pianos"].map(c=>capas.get(c)).filter(Boolean);

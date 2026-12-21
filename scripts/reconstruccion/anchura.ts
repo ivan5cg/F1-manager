@@ -31,11 +31,13 @@ export function medirAnchuras(perfiles:Record<string,Perfil>){
 }
 
 // Para la vuelta completa y ordenada. Se examinan los dos lados de cada
-// unión, incluida la línea de meta. Una transición lineal da residuo cero.
-export function revisarAnchuras(filas:ReturnType<typeof medirAnchuras>){
+// unión, incluida la línea de meta. El manifiesto puede declarar anchoMax en
+// un tramo cuya calzada real supere los 16 m, tras comprobarlo en la foto.
+// Una transición lineal da residuo cero.
+export function revisarAnchuras(filas:ReturnType<typeof medirAnchuras>,plan:Record<string,{anchoMax?:number}>={}){
   const fallos=[];
   for(const [i,p] of filas.entries()){
-    if(!Number.isFinite(p.ancho)||p.ancho<7||p.ancho>16){
+    if(!Number.isFinite(p.ancho)||p.ancho<7||p.ancho>(plan[p.nombre]?.anchoMax??16)){
       fallos.push({s:p.s,nombre:p.nombre,motivo:"sección inválida"});
       continue;
     }

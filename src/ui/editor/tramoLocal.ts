@@ -7,6 +7,12 @@ export type Perfil = Mapa & {
   materiales?: Partial<Record<"tierra"|"grava"|"pavimento"|"verde",Linea[]>>;
   basePintura?: Linea[];
   desplazamientoBoxes?: number;
+  // Distancias laterales [izq, der] en metros de las costuras inicial y final.
+  uniones?: [Punto, Punto];
+  // Repartir la cota entre tramos próximos con desnivel. Declararlo en toda la vuelta.
+  relieveSuave?: boolean;
+  // Área entre la calzada y las defensas, sin dibujar. Aleja árboles, torres y pantallas.
+  zonaSegura?: Linea[];
   extras?: {p:Linea; color:number; h:number}[];
   defensas: {p:Linea; inicio?:number; fin?:number; acolchada?:boolean; hastaY?:number; recta?:boolean}[];
   bloques?: Linea; controles: Linea;
@@ -38,9 +44,11 @@ export function validarPerfil(datos: Perfil) {
   linea(datos.izq,2,"izq");
   linea(datos.der,2,"der");
   linea(datos.controles,0,"controles");
+  if(datos.uniones && !(datos.uniones.length===2 && datos.uniones.every(([a,b])=>a<0 && b>0 && b-a<20)))
+    throw Error("Uniones inválidas");
   if(datos.desplazamientoBoxes!==undefined && !(datos.desplazamientoBoxes>=1.9 && datos.desplazamientoBoxes<=3.6))
     throw Error("Desplazamiento de boxes fuera de rango");
-  for(const p of [...datos.grava,...datos.asfalto,...datos.verde,...(datos.viales??[]),...(datos.basePintura??[]),...(datos.extras??[]).map(e=>e.p),...Object.values(datos.materiales??{}).flat()])
+  for(const p of [...datos.grava,...datos.asfalto,...datos.verde,...(datos.viales??[]),...(datos.basePintura??[]),...(datos.zonaSegura??[]),...(datos.extras??[]).map(e=>e.p),...Object.values(datos.materiales??{}).flat()])
     linea(p,3,"polígono");
   for(const d of datos.defensas) linea(d.p,2,"defensa");
   for(const k of datos.pianos){
@@ -57,10 +65,12 @@ export function crearTramo(datos: Perfil) {
   const superficies=[...datos.grava,...datos.asfalto,...datos.verde,...(datos.viales??[]),...(datos.basePintura??[]),...Object.values(datos.materiales??{}).flat(),
     ...(datos.extras??[]).map(e=>e.p),[...datos.izq,...datos.der.slice().reverse()]];
   // El generador de vegetación solo conoce las escapatorias procedurales.
-  const limites=superficies.map(p=>{
+  const caja=(p:Linea)=>{
     const u=p.map(a=>a[0]),v=p.map(a=>a[1]);
     return [Math.min(...u),Math.max(...u),Math.min(...v),Math.max(...v)];
-  });
+  };
+  const limites=superficies.map(caja);
+  const zonas=datos.zonaSegura??[],limitesZona=zonas.map(caja);
   const pianos=datos.pianos.flatMap(k=>k.p?.slice(1).map(([x,y],i)=>{
     const [a,b]=k.p![i];
     return {a,b,dx:x-a,dy:y-b,radio:k.ancho/(2*geo.m)};
@@ -72,8 +82,16 @@ export function crearTramo(datos: Perfil) {
       const f=Math.max(0,Math.min(1,((u-a)*dx+(v-b)*dy)/(dx*dx+dy*dy||1)));
       if((u-a-f*dx)**2+(v-b-f*dy)**2<(radio+r)**2)return true;
     }
-    return superficies.some((p,k)=>{
-      const [x0,x1,y0,y1]=limites[k];
+    return dentroDe(superficies,limites,u,v,r);
+  }
+  // Zona entre la pista y la barrera, aunque sea césped.
+  function protegido(x:number,z:number,margen=0) {
+    const [u,v]=geo.pixel([x,-z]);
+    return dentroDe(zonas,limitesZona,u,v,margen/geo.m);
+  }
+  function dentroDe(poligonos:Linea[],cajas:number[][],u:number,v:number,r:number) {
+    return poligonos.some((p,k)=>{
+      const [x0,x1,y0,y1]=cajas[k];
       if(u<x0-r||u>x1+r||v<y0-r||v>y1+r)return false;
       let dentro=false;
       for(let i=0,j=p.length-1;i<p.length;j=i++){
@@ -89,7 +107,7 @@ export function crearTramo(datos: Perfil) {
     });
   }
   const vallado=datos.defensas.map(d=>d.p.map(([x,y])=>geo.metros([x,y])));
-  return { ...datos, vallado, sinArboles, montar: montar.bind(null, datos) };
+  return { ...datos, vallado, sinArboles, protegido, montar: montar.bind(null, datos) };
 }
 
 function montar(datos: Perfil, THREE: any, agregar: (objeto: any) => void, cx: number, cy: number,
@@ -200,8 +218,8 @@ function montar(datos: Perfil, THREE: any, agregar: (objeto: any) => void, cx: n
     3831:[-6.1,3.4], 4221:[-2.15,8.65], 5010:[-2.1,8.05],
     5250:[-7.5,4.3], 5460:[-8.9,3.6], 5790:[-7.3,5.9]
   } : {};
-  const inicioAncho=uniones[datos.desde]??[-a.ancho,a.ancho];
-  const finAncho=uniones[datos.hasta]??[-b.ancho,b.ancho];
+  const inicioAncho=datos.uniones?.[0]??uniones[datos.desde]??[-a.ancho,a.ancho];
+  const finAncho=datos.uniones?.[1]??uniones[datos.hasta]??[-b.ancho,b.ancho];
   const izq = redondear([borde(a,inicioAncho[0]),...convertir(datos.izq),borde(b,finAncho[0])]);
   const der = redondear([borde(a,inicioAncho[1]),...convertir(datos.der),borde(b,finAncho[1])]);
   const enlace = (e:Extremo, lado:number) => borde(e,lado<0 ? -e.izquierdo : e.derecho);

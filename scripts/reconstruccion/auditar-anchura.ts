@@ -1,8 +1,9 @@
-import { registro } from "./registro";
+import { registro,leer } from "./registro";
 import { medirAnchuras,revisarAnchuras } from "./anchura";
-import { mkdirSync,writeFileSync } from "node:fs";
+import { existsSync,mkdirSync,writeFileSync } from "node:fs";
 const id=process.argv[2]??"monza";
-const filas=medirAnchuras(registro(id)),fallos=revisarAnchuras(filas);
+const ruta="data/tramos/vueltas/"+id+".json",plan=existsSync(ruta)?leer(ruta):{};
+const filas=medirAnchuras(registro(id)),fallos=revisarAnchuras(filas,plan);
 const dir="comparativas-locales/"+(id==="monza"?"":id+"/");
 mkdirSync(dir,{recursive:true});
 writeFileSync(dir+"anchuras.json",JSON.stringify({filas,fallos}));

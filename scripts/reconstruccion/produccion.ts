@@ -14,7 +14,7 @@ const raiz="comparativas-locales/",dir=raiz+id+"/produccion/",scripts="scripts/r
 const ruta="data/tramos/vueltas/"+id+".json",perfil=(n:string)=>"data/tramos/"+n+".json";
 const t=buildTrackData(buildTrack(leer("data/circuitos/"+id+".json")),id,null);
 const json=(d:unknown)=>JSON.stringify(d,null,2)+"\n";
-type Plan=Record<string,{fin:number;zoom:number;titulo:string;camara:number}>;
+type Plan=Record<string,{fin:number;zoom:number;titulo:string;camara:number;anchoMax?:number}>;
 function dividir():Plan{
   const secciones=Math.max(1,Math.round(t.n*3/410)),plan:Plan={};
   let ini=0;
@@ -91,7 +91,7 @@ function auditar(lista:string[]){
     }catch(e){incidencias.push(n+" · "+String(e))}
   }
   if(lista===nombres&&!incidencias.length){
-    const avisos=revisarAnchuras(medirAnchuras(registro(id)));
+    const avisos=revisarAnchuras(medirAnchuras(registro(id)),plan);
     for(const n of nombres){
       const a=avisos.filter(x=>x.nombre===n);
       if(a.length)incidencias.push(n+" · anchura en "+a.length+" cortes desde "+a[0].s+" m");

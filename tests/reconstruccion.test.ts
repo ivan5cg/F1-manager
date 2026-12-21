@@ -181,3 +181,15 @@ test("Roggia mantiene el paso y el ajuste de los dos bordes a las referencias re
   for (const capa of ["grava","pianos","barreras","escapatorias","vallas"])
     assert.ok(r.capas.has(capa),capa);
 });
+
+test("el relieve suave conserva la cota junto a la pista y no salta entre tramos",()=>{
+  // Dos rectas paralelas a 72 m con 9 m de desnivel.
+  const X:number[]=[],Z:number[]=[],H:number[]=[];
+  for(let i=0;i<=40;i++){X.push(i*12);Z.push(0);H.push(0)}
+  for(let i=40;i>=0;i--){X.push(i*12);Z.push(-72);H.push(9)}
+  const t={X,Z,H,n:X.length},a=relieveComun(t),b=relieveComun(t,true);
+  const salto=(r:typeof a)=>Math.max(...Array.from({length:6},(_,j)=>Math.abs(r.altura(240,12*j+12)-r.altura(240,12*j))));
+  assert.ok(salto(a)>8);
+  assert.ok(salto(b)<5);
+  for(const y of [0,8,64,72])assert.ok(Math.abs(b.altura(240,y)-a.altura(240,y))<.05);
+});

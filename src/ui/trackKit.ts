@@ -22,6 +22,7 @@ export interface TrackKitSample {
 export interface TrackKitInit {
   tramoPersonalizado?: (s: number) => boolean;
   despejar?: (s:number,lat:number,radio:number,maximo?:number)=>number|null;
+  fueraDeZona?: (s:number,lat:number,radio:number)=>number|null;
   scene: any;
   trackId: string;
   trackName: string;
@@ -301,7 +302,9 @@ export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
     if (jumboSpots.length >= 4) break;
     if (cand.sg === cfg.PS && inPitSpan(cand.s)) continue;
     cfg.sample(cand.s, tmp);
-    const lat = safeLat(cand.sg, cand.s, 8.5);
+    const base = safeLat(cand.sg, cand.s, 8.5);
+    const lat = cfg.fueraDeZona ? cfg.fueraDeZona(cand.s, base, 3) : base;
+    if (lat === null) continue;
     const x = tmp.x + tmp.rx * lat;
     const z = tmp.z + tmp.rz * lat;
     if (cfg.isWet?.(x, z)) continue;

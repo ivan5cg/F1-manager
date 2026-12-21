@@ -1771,9 +1771,22 @@ function buildWorld() {
   const despejar = (s,lat,radio,maximo=65) => sustituido(s/T.ds)
     ? lateralLibre(tramos,sample(s,mkS()),lat,radio,maximo) : lat;
   // Los postes y las torres deben quedar protegidos por una defensa.
+  // Alejar un objeto hasta detrás de la barrera. Sin zonas declaradas devuelve el mismo sitio.
+  const fueraDeZona = (s,lat,radio) => {
+    if(!sustituido(s/T.ds))return lat;
+    const q=sample(s,mkS()),zona=d=>tramos.some(({tramo})=>tramo.protegido(q.x+d*q.rx,q.z+d*q.rz,radio));
+    if(!zona(lat))return lat;
+    for(let d=.5;d<=65;d+=.5){
+      const l=lat+Math.sign(lat)*d;
+      if(!zona(l)&&!tramos.some(({tramo})=>tramo.sinArboles(q.x+l*q.rx,q.z+l*q.rz,radio)))return l;
+    }
+    return null;
+  };
   const proteger = (s,lat,radio) => {
     if(!sustituido(s/T.ds))return lat;
     const q=sample(s,mkS()),lado=Math.sign(lat);
+    const libre=fueraDeZona(s,lat,radio);
+    if(libre!==lat)return libre;
     if(!tramos.some(({tramo})=>tramo.sinArboles(q.x+lat*q.rx,q.z+lat*q.rz,radio)))return lat;
     const d=sitioProtegido(tramos,q,lado);
     return despejar(s,d===null?lat:lado*d,radio);
@@ -2516,7 +2529,7 @@ function buildWorld() {
   let sausageMeshes = null, bollardMeshes = null, lastSausageW = -1;
   const celdasLocales=[];
   if (tramos.length) {
-    const relieve = relieveComun(T);
+    const relieve = relieveComun(T, tramos.some(({tramo}) => tramo.relieveSuave));
     const extremo = i => {
       const q = sample(i * T.ds, mkS()), ancho = W_REAL * T.wr[i];
       const muro = lado => wallPos(i, lado === T.PS ? "P" : "O").distFromEdge + ancho;
@@ -3887,7 +3900,7 @@ function buildWorld() {
   // Ordenar: primero los visibles en vista aérea (circuito), al final los pegados a la valla (solo visibles de cerca)
   if (tramos.length) {
     for (let i=trees.length-1;i>=0;i--)
-      if (tramos.some(({tramo})=>tramo.sinArboles(trees[i][0],trees[i][2],Math.max(4,trees[i][3]*3)))) trees.splice(i,1);
+      if (tramos.some(({tramo})=>tramo.sinArboles(trees[i][0],trees[i][2],Math.max(4,trees[i][3]*3))||tramo.protegido(trees[i][0],trees[i][2],1.5))) trees.splice(i,1);
   }
   trees.sort((a, b) => (b[7] ?? 1) - (a[7] ?? 1));
   const aerialTreeCount = trees.reduce((acc, t) => acc + ((t[7] ?? 1) ? 1 : 0), 0);
@@ -4642,6 +4655,7 @@ function buildWorld() {
   }
   const trackKit = createTrackKit(THREE, {
     despejar:tramos.length?despejar:undefined,
+    fueraDeZona:tramos.length?fueraDeZona:undefined,
     tramoPersonalizado: tramos.length ? s => sustituido(s / T.ds) : undefined,
     scene, trackId: track.id, trackName: track.name, L: T.L, ds: T.ds, PS: T.PS, SH: T.SH, W_REAL, street,
     pitEntry: track.pit.entry, pitExit: track.pit.exit, brakes, standS, rP: T.rP, rO: T.rO,

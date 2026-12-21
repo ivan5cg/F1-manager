@@ -1,4 +1,4 @@
-import {chromium} from "playwright";
+import {abrir} from "./navegador.mjs";
 import {createServer} from "vite";
 import {readFileSync,mkdirSync,existsSync,copyFileSync} from "node:fs";
 const [id,fase,...lista]=process.argv.slice(2);
@@ -10,7 +10,7 @@ const servidor=await createServer({server:{host:"127.0.0.1",port:5195,open:false
 let navegador;
 try{
  await servidor.listen();
- navegador=await chromium.launch({...(existsSync(chromium.executablePath())?{}:{channel:"chrome"}),args:["--enable-unsafe-swiftshader"]});
+ navegador=await abrir();
  const p=await navegador.newPage({viewport:{width:1080,height:608}});
  const errores=[];p.on("response",r=>{if(r.status()>=400)console.warn(r.status(),r.url())});
  p.on("pageerror",e=>{errores.push(e);console.error(e)});
