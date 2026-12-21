@@ -53,10 +53,13 @@ Decidido el 17 de diciembre de 2026: escenas fijas del fin de semana y encuentro
 Fase 1 hecha el 17-12-2026 (reunión de estrategia en el hospitality; ver el plan).
 - [ ] **Fase 1 · Fluidez en el móvil** de la reunión en 3D (`?reunion=prueba`).
 Fase 2 hecha el 17-12-2026 (crónica: hechos de sesión, hilos de temporada, circuito y mundo de fuera; ver el plan).
-- [ ] **Fase 3 · Encuentros con contexto**: cada encuentro anclado a un hecho o a un hilo.
-- [ ] **Fase 4 · Rueda de prensa del jueves** en panel: tú y 2 jefes rivales.
-- [ ] **Fase 5 · Zona mixta y debrief** después de la carrera (la prensa 2D de antes de la carrera pasa a la zona mixta; sin debrief si se simula).
-- [ ] **Fase 6 · La fábrica** entre carreras, con vistas fijas por zona.
+Fase 3 hecha el 17-12-2026 (encuentros con contexto: cada charla anclada a un hecho o a un hilo; ver el plan).
+- [ ] **Fase 3 · Probar en una temporada de verdad** cuántas charlas salen por momento y si el periodista repite preguntas en hilos largos (`npx tsx scripts/encuentros.ts`).
+Fase 4 hecha el 17-12-2026 (rueda de prensa del jueves en panel con 2 jefes rivales; ver el plan).
+- [ ] **Fase 4 · Fluidez en el móvil** de la rueda de prensa en 3D (`?rueda=prueba`).
+Fase 5 hecha el 17-12-2026 (zona mixta y debrief después de la carrera; pieza de Blender `escenas/zona_mixta` añadida el 18-12-2026; ver el plan).
+Fase 6 hecha el 18-12-2026 (la fábrica entre carreras con vistas fijas por zona y nave de Blender `escenas/fabrica`; ver el plan).
+- [ ] **Fase 5–6 · Fluidez en el móvil** de la zona mixta (`?trascarrera=prueba`) y la fábrica (`?fabrica=prueba`) en q2.
 
 ## Paddock · revisión (`docs/PLAN-PADDOCK-REVISION.md`)
 
@@ -84,3 +87,4 @@ M1 a M8 hechos el 10-12-2026 (en el móvil, q2 con 40 personas: 60-67 FPS, míni
 - Varias pestañas abiertas: solo juega una a la vez (`src/ui/pestanas.ts`, ver `docs/archivo/PLAN-MEJORAS.md`, 1.1).
 - Paddock · variantes de Mónaco y Las Vegas (bloque 10): descartadas (diciembre de 2026). Todos los circuitos usan el paddock genérico.
 - 3D · Relieve DTM de Fuji (DEM5A del GSI): desnivel de la pista de 51,2 m (terrarium) a 37,1 m. Ver `PLAN-OVERTURE-DTM.md`, sección 3.
+- Paddock · personajes v2 (`PLAN-PERSONAJES-V2.md`): fases 1 a 6 hechas el 18–19 de diciembre de 2026 (base humana MPFB2 hombre/mujer en 2 LODs HI/LO, ropa PBR CC0, proyección facial de 4 hitos para pilotos/jefes/prensa, 21 clips mocap+IK de CMU, integración con LOD dinámico en `GestorPersonajes` y 8 shape keys faciales con parpadeo, visemas A/E/O/M/F y expresiones).

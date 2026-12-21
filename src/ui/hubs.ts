@@ -1,5 +1,6 @@
 import type { SessionSnapshot } from "../sim/snapshot";
 import { abrirReunion, necesitaReunion } from "./reunion";
+import { abrirFabrica } from "./fabrica";
 import { TEAMS, BASE_TEAMS, CIRCUITS, ROUNDS, DRIVERS, getTrack, calendarOf, ensureAeroPkgs, CALENDARS, person, useSeason, circuitOf } from "./data";
 import { $, esc, fmtDate, sheet, flagHtml, setBack } from "./common";
 import { isClassified, SeasonState, driverStandings, teamStandings, personId } from "../sim/season";
@@ -31,6 +32,8 @@ import { GP_SLOT, hasSession, saveSeason, loadSeason, slotList, getActiveSlot, d
 import { syncMood } from "./vestuario";
 import { galaHtml, galaOf } from "./ritual";
 import { settlePkg } from "./tunel";
+import { abrirRuedaPrensa } from "./ruedaPrensa";
+import { tocaRuedaPrensa } from "../sim/ruedaPrensa";
 import {
   type Nav,
   empezarFinDeSemana,
@@ -258,7 +261,7 @@ export function seasonScreen(nav: Nav, s: SeasonState) {
   app().innerHTML = `
   <div class="has-qbar">
     <div class="panel"><div class="hd"><span class="t">${s.equipo ? teamCrest(s.equipo, 18) + " " : ""}Temporada ${yearOf(s)} · ${esc(myTeam.nombre)}</span><button id="home">Inicio</button></div><div class="bd">
-      ${done ? `<div class="champ">${helmetSvg(champ!.team.color, champ!.d.numero, champ!.d.abrev, 72, champ!.d.nombre)}<div><span class="kick">Campeón del mundo</span><h1>🏆 ${esc(champ!.d.nombre)}</h1><div class="dim">${esc(champ!.team.nombre)} · ${ds[0].points} puntos</div></div></div>` : `<button class="red big-cta" id="go">${flagOf(ROUNDS_S[s.round])} ${s.weekend && s.weekend.round === s.round + 1 && s.weekend.next > 0 ? "Seguir en el" : "Ir al"} ${esc(CIRCUITS[ROUNDS_S[s.round]].gp)}</button>`}
+      ${done ? `<div class="champ">${helmetSvg(champ!.team.color, champ!.d.numero, champ!.d.abrev, 72, champ!.d.nombre)}<div><span class="kick">Campeón del mundo</span><h1>🏆 ${esc(champ!.d.nombre)}</h1><div class="dim">${esc(champ!.team.nombre)} · ${ds[0].points} puntos</div></div></div>` : `<div style="display:grid;gap:8px"><button class="red big-cta" id="go">${flagOf(ROUNDS_S[s.round])} ${s.weekend && s.weekend.round === s.round + 1 && s.weekend.next > 0 ? "Seguir en el" : "Ir al"} ${esc(CIRCUITS[ROUNDS_S[s.round]].gp)}</button>${!s.gp ? `<button id="fab-go">🏭 Ir a la fábrica (túnel, motor y taller)</button>` : ""}</div>`}
       ${s.rounds.length ? `<div class="small" style="margin-top:8px">${esc(myTeam.nombre)}: <b>${ord(myPos)}</b> de constructores con ${ts[myPos - 1].points} pts · ${mine.map(({ x, i }) => `${esc(DRIVERS[x.id].d.abrev)} ${ord(i + 1)} (${x.points})`).join(" · ")}</div>` : `<div class="small dim" style="margin-top:6px">Ronda ${Math.min(s.round + 1, ROUNDS_S.length)} de ${ROUNDS_S.length} · ${esc(myTeam.nombre)}</div>`}
     </div></div>
     ${preReady ? `<div class="notice" id="prenote"><div class="grow small">${flagHtml("🇪🇸")} <b>Test de Pretemporada · Barcelona (8 h)</b> listo en la Oficina técnica antes del GP 1.</div>${fueraDeTemporada3d() ? `<button id="pre3d" title="Ir al paddock de Barcelona">Paddock 3D</button>` : ""}<button class="yellow" id="preopen">Abrir</button></div>` : ""}
@@ -284,6 +287,8 @@ export function seasonScreen(nav: Nav, s: SeasonState) {
   setBack(() => nav.home());
   $("#home").onclick = () => nav.home();
   if (!done) $("#go").onclick = () => empezarFinDeSemana(nav, s);
+  const fg = document.getElementById("fab-go");
+  if (fg) fg.onclick = () => abrirFabrica(nav, s, () => nav.season());
   else {
     $("#again").onclick = () => nav.home();
     const ny = document.getElementById("nextyear");
@@ -341,6 +346,15 @@ function contextoPartidaDe(s: SeasonState): ContextoPartida {
 export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot | null = null, forzar2d = false) {
   const st = s.weekend!;
   if (!s.gp && !st.moral) { syncMood(s); saveSeason(s); }
+  // el jueves, antes de nada, la rueda de prensa con dos jefes rivales (PLAN-PADDOCK-GP.md, fase 4): parada obligatoria
+  if (!pending) {
+    asegurarEstadoPaddock(s);
+    if (tocaRuedaPrensa(s)) {
+      const modo = forzar2d || (loadPrefs().paddock ?? "3d") !== "3d" || !soportaWebGL2Rapido() ? "2d" as const : undefined;
+      abrirRuedaPrensa(s, () => weekendScreen(nav, s, pending, forzar2d), { modo });
+      return;
+    }
+  }
   const def = CIRCUITS[st.circuitId];
   const track = getTrack(st.circuitId);
   // tras los libres: lo medido del paquete aerodinámico nuevo (y la parrilla con o sin él)
@@ -379,7 +393,7 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
     const equipoGanador = ganadorRow ? DRIVERS[ganadorRow.id]?.team.id : undefined;
     const faltaPrensa = verificarFaltaPrensaJueves(s, momento);
     if (faltaPrensa.aplicada) saveSeason(s);
-    const encuentros = encuentrosDe(s, momento, st.seed, TEAMS, st);
+    const encuentros = encuentrosDe(s, momento, st.seed, TEAMS, st, { def });
     const dialogosUsados = new Set<string>(pdk.dialogosUsados);
     const jefeJugador = jefeDelJugador(s);
     // J1: si alguien sigue queriendo hablar contigo al lanzar la sesión, se pregunta y, si sigues, se pierde.

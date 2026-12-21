@@ -13,7 +13,7 @@
 // Las piezas solo se cargan si figuran en el manifiesto; si no, se devuelve null y quien llama usa lo de siempre.
 // El suelo transitable NAV llega oculto (visible = false): sirve para la navegación, no se dibuja.
 import * as THREE from "three";
-import { createDracoGltfLoader } from "./car3d";
+import { getSharedDracoGltfLoader } from "./car3d";
 import { renovarPlantas } from "../paddock/plantasEdificios";
 
 export type GrupoPiezas = "kit" | "paddock";
@@ -92,8 +92,7 @@ export function cargaPieza(grupo: GrupoPiezas, clave: string, opt: { lo?: boolea
       try {
         const e = await entradaPieza(grupo, clave);
         if (!e) return null;
-        if (!loaderP) loaderP = createDracoGltfLoader().then(({ loader }) => loader);
-        const loader = await loaderP;
+        const loader = await getSharedDracoGltfLoader();
         const file = opt.lo && e.lo ? e.lo : e.glb;
         // el hash en la URL evita que el service worker (caché primero) sirva una versión vieja
         const gltf = await loader.loadAsync(`${base(grupo)}${file}?v=${e.hash}`);

@@ -1609,12 +1609,20 @@ function propBuilder() {
      * detalle fino, true solo mira el detalle fino.
      */
     clear(m, margin = 1.5, near = false, fine = null) {
+      const seen = new Set();
       for (const W of near ? [W_REAL, W_REAL * 1.5] : [W_REAL, (W_REAL + T.Wov) / 2, T.Wov]) {
         const us = Math.max(1, W / W_REAL);
+        const lim = T.SH * W + margin;
+        seen.clear();
         for (let i = m; i < P.length; i += 3) {
-          if (fine !== null && (LV[i / 3] === 2) !== fine) continue;
-          const k = i / 3, x = AN[i] + SD[i] * W * LW[k] + P[i] * us, z = AN[i + 2] + SD[i + 2] * W * LW[k] + P[i + 2] * us;
-          if (trackDist(x, z) < T.SH * W + margin) return false;
+          const k = i / 3;
+          if (fine !== null && (LV[k] === 2) !== fine) continue;
+          const x = AN[i] + SD[i] * W * LW[k] + P[i] * us, z = AN[i + 2] + SD[i + 2] * W * LW[k] + P[i + 2] * us;
+          // Deduplicación espacial a 1,5 m: evita comprobar miles de vértices redundantes de una misma pieza de Blender
+          const ck = (Math.floor(x * 0.67) + 16384) * 32768 + (Math.floor(z * 0.67) + 16384);
+          if (seen.has(ck)) continue;
+          seen.add(ck);
+          if (trackDist(x, z) < lim) return false;
         }
       }
       return true;
@@ -1677,7 +1685,12 @@ function trackDist(x, z) {
   const CS = 60;
   if (!tGrid || tGrid.T !== T) {
     const m = new Map();
-    for (let i = 0; i < T.n; i++) { const k = Math.floor(T.X[i] / CS) + "," + Math.floor(T.Z[i] / CS); if (!m.has(k)) m.set(k, []); m.get(k).push(i); }
+    for (let i = 0; i < T.n; i++) {
+      const k = (Math.floor(T.X[i] / CS) + 4096) * 8192 + (Math.floor(T.Z[i] / CS) + 4096);
+      let arr = m.get(k);
+      if (!arr) { arr = []; m.set(k, arr); }
+      arr.push(i);
+    }
     tGrid = { T, m };
   }
   const gx = Math.floor(x / CS), gz = Math.floor(z / CS);
@@ -1685,8 +1698,8 @@ function trackDist(x, z) {
   for (let r = 0; r <= 6; r++) {
     for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) {
       if (Math.max(Math.abs(a), Math.abs(b)) !== r) continue;
-      const l = tGrid.m.get(gx + a + "," + (gz + b));
-      if (l) for (const i of l) { const d = (T.X[i] - x) ** 2 + (T.Z[i] - z) ** 2; if (d < best) { best = d; tdNear = i; } }
+      const l = tGrid.m.get((gx + a + 4096) * 8192 + (gz + b + 4096));
+      if (l) for (const i of l) { const dx = T.X[i] - x, dz = T.Z[i] - z, d = dx * dx + dz * dz; if (d < best) { best = d; tdNear = i; } }
     }
     if (best < (r * CS) ** 2) break;
   }
@@ -2588,16 +2601,19 @@ function buildWorld() {
   };
 
   // ---- terreno: sigue la altura de la pista cerca de ella (abrazando compresiones y rampas) y se vuelve colinas lejos
-  const step = Math.max(1, Math.round(12 / T.ds)), sx = [], sz = [], sh = [];
-  for (let i = 0; i < n; i += step) { sx.push(T.X[i]); sz.push(T.Z[i]); sh.push(T.H[i]); }
-  const terr = (x, z, rc) => {
+  const step = Math.max(1, Math.round(12 / T.ds));
+  const sn = Math.ceil(n / step);
+  const sx = new Float64Array(sn), sz = new Float64Array(sn), sh = new Float64Array(sn);
+  for (let i = 0, k = 0; i < n; i += step, k++) { sx[k] = T.X[i]; sz[k] = T.Z[i]; sh[k] = T.H[i]; }
+  const terrExact = (x, z, rc) => {
     let wsum = 0, hsum = 0, dmin = 1e12, cap = 1e9;
     const rc2 = rc * rc;
-    for (let k = 0; k < sx.length; k++) {
-      const d2 = (x - sx[k]) ** 2 + (z - sz[k]) ** 2;
+    for (let k = 0; k < sn; k++) {
+      const dx = x - sx[k], dz = z - sz[k], d2 = dx * dx + dz * dz;
       if (d2 < dmin) dmin = d2;
       if (d2 < rc2 && sh[k] < cap) cap = sh[k];
-      const w = 1 / (d2 + 260) ** 1.75;
+      const u = d2 + 260, su = Math.sqrt(u);
+      const w = 1 / (u * su * Math.sqrt(su));
       wsum += w; hsum += w * sh[k];
     }
     const d = Math.sqrt(dmin), near = hsum / wsum;
@@ -2611,19 +2627,21 @@ function buildWorld() {
     }
     const rawH = near + (far - near) * b - 0.85;
     // Recorte vertical más holgado en zonas cóncavas (p. ej. subida a T1 en Austin) para que la malla no atraviese el asfalto
-    return { h: cap < 1e8 ? Math.min(rawH, cap - 2.15) : rawH, d, wet };
+    return { h: cap < 1e8 ? Math.min(rawH, cap - 2.15) : rawH, rawH, d, wet };
   };
   const park = (x, z) => sstep(0.24, 0.16, vnoise(x / 240 + 5, z / 240 + 9)); // zonas verdes de las ciudades
   const cPark = new THREE.Color(bio.cB), cRock = new THREE.Color(bio.slope), cGarr = new THREE.Color(0x556c44);
-  const G = 160, R = E * 3.2, PW = 1.65, TR = U.uTexR.value = E * 1.5;
+  const G = 160, R = E * 3.2, PW = 1.65, invPW = 1 / PW, TR = U.uTexR.value = E * 1.5;
   const tp = new Float32Array((G + 1) * (G + 1) * 3), tc = new Float32Array((G + 1) * (G + 1) * 3), tuv = new Float32Array((G + 1) * (G + 1) * 2);
+  const terrRawH = new Float32Array((G + 1) * (G + 1));
   const warp = (u) => Math.sign(u) * Math.pow(Math.abs(u), PW) * R;
   const cA = new THREE.Color(street ? (urbanStyle === "neones" ? 0x262a32 : 0x6d7278) : bio.cA), cB = new THREE.Color(street ? (urbanStyle === "neones" ? 0x323741 : 0x80858b) : bio.cB), cC = new THREE.Color(street ? (urbanStyle === "neones" ? 0x3c424e : 0x8a8f95) : bio.cC), cc = new THREE.Color();
   for (let a = 0; a <= G; a++) for (let b = 0; b <= G; b++) {
     const ua = (a / G) * 2 - 1, ub = (b / G) * 2 - 1, x = warp(ua), z = warp(ub), v = a * (G + 1) + b;
     const cell = R * PW * Math.pow(Math.max(Math.abs(ua), Math.abs(ub), 0.02), PW - 1) * (2 / G);
-    const t = terr(x, z, cell * 0.85 + T.Wov * 1.4 + 12);
+    const t = terrExact(x, z, cell * 0.85 + T.Wov * 1.4 + 12);
     tp[v * 3] = x; tp[v * 3 + 1] = t.h; tp[v * 3 + 2] = z;
+    terrRawH[v] = t.rawH;
     tuv[v * 2] = x / (2 * TR) + 0.5; tuv[v * 2 + 1] = z / (2 * TR) + 0.5;
     cc.copy(cA).lerp(cB, vnoise(x / (E * 0.09) + 7, z / (E * 0.09) + 3)).lerp(cC, Math.max(0, 1 - t.d / (T.Wov * 5)) * 0.6);
     if (street) {
@@ -2695,7 +2713,23 @@ function buildWorld() {
     o.material=terrMat;
   }
 
-  terrYFn = (x, z) => terr(x, z, 0).h;
+  // Consulta O(1) de altura del terreno por interpolación bilineal sobre la malla ya calculada
+  const terrH = (x, z) => {
+    const ax = Math.abs(x) / R, az = Math.abs(z) / R;
+    if (ax >= 1 || az >= 1) return terrExact(x, z, 0).rawH;
+    const ua = Math.sign(x) * Math.pow(ax, invPW), ub = Math.sign(z) * Math.pow(az, invPW);
+    const fa = (ua * 0.5 + 0.5) * G, fb = (ub * 0.5 + 0.5) * G;
+    const a0 = Math.min(G - 1, Math.max(0, fa | 0)), b0 = Math.min(G - 1, Math.max(0, fb | 0));
+    const ta = fa - a0, tb = fb - b0, row0 = a0 * (G + 1) + b0, row1 = row0 + (G + 1);
+    const h0 = terrRawH[row0] + (terrRawH[row0 + 1] - terrRawH[row0]) * tb;
+    const h1 = terrRawH[row1] + (terrRawH[row1 + 1] - terrRawH[row1]) * tb;
+    return h0 + (h1 - h0) * ta;
+  };
+  const terr = (x, z, rc) => {
+    if (rc > 0) return terrExact(x, z, rc);
+    return { h: terrH(x, z), d: trackDist(x, z), wet: T.env ? T.env.wet(x, z) : false };
+  };
+  terrYFn = terrH;
   // ---- mar, puertos, lagos y ríos: lámina de agua a su cota real (solo en circuitos que tienen agua en el entorno)
   if (T.env && T.env.hasWater) {
     const en = T.env.en, NE = en.n, md = new Uint8Array(NE * NE * 4), wm0 = T.env.wMask;
@@ -2847,7 +2881,7 @@ function buildWorld() {
       const kh = HITO_TPL.get(`${track.id}_${spec.id}`);
       let sc = null, rad = 0;
       if (kh) ({ lx, lz, sc, rad } = sitioHito(kh, spec, lx, lz, lmTmp.x, lmTmp.z));
-      const gy = terr(lx, lz, 0).h;
+      const gy = terrH(lx, lz);
       const yaw = spec.gameXY ? (spec.rot ?? 0) : (Math.atan2(-lmTmp.tz, lmTmp.tx) + (spec.rot ?? 0));
       const clr = kh ? Math.max(30, rad) : Math.max(30, spec.height * 0.85);
       lmClear.push([lx, lz, clr]);
@@ -2865,10 +2899,10 @@ function buildWorld() {
     const x = gx - T.cx, z = -(gy - T.cy), ux = Math.cos(ang), uz = -Math.sin(ang), r = Math.hypot(w, d) / 2 + 2;
     for (let a = Math.floor((x - r) / BC); a <= Math.floor((x + r) / BC); a++) for (let b2 = Math.floor((z - r) / BC); b2 <= Math.floor((z + r) / BC); b2++) {
       const px = (a + 0.5) * BC - x, pz = (b2 + 0.5) * BC - z;
-      if (Math.abs(px * ux + pz * uz) <= w / 2 + 2 && Math.abs(-px * uz + pz * ux) <= d / 2 + 2) bldCells.add(a + "," + b2);
+      if (Math.abs(px * ux + pz * uz) <= w / 2 + 2 && Math.abs(-px * uz + pz * ux) <= d / 2 + 2) bldCells.add((a + 16384) * 32768 + (b2 + 16384));
     }
   }
-  const inRealBld = (x, z) => bldCells.size > 0 && bldCells.has(Math.floor(x / BC) + "," + Math.floor(z / BC));
+  const inRealBld = (x, z) => bldCells.size > 0 && bldCells.has((Math.floor(x / BC) + 16384) * 32768 + (Math.floor(z / BC) + 16384));
 
   // ---- arbolado (malla integrada al instante; los .glb por bioma la sustituyen en cuanto llegan)
   const rnd = (() => { let s = 12345 + T.n; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); })();
@@ -2893,16 +2927,15 @@ function buildWorld() {
     } else {
       if (vnoise(x / (E * 0.12) + 31, z / (E * 0.12) + 17) < 0.48) continue;
     }
-    const t = terr(x, z, 0);
     const minDist = street ? T.SH * T.Wov + 40 : (denseForest ? T.Wov * 2.7 + 34 : T.Wov * 3.4 + 45);
-    if (t.wet || t.d < minDist) continue;
+    if ((T.env && T.env.wet(x, z)) || trackDist(x, z) < minDist) continue;
     if (lmClear.some(([lx, lz, lr]) => (x - lx) ** 2 + (z - lz) ** 2 < (lr + 12) ** 2)) continue;
     if (gradaClear.some(([gx, gz, gr]) => (x - gx) ** 2 + (z - gz) ** 2 < gr * gr)) continue;
     if (inRealBld(x, z)) continue;
     if (realPit && realPit.dist(x, z) < 16) continue;
     const sz = street || bio.arid ? (0.75 + rnd() * 0.7) : (0.95 + rnd() * 0.95);
     // [x, y, z, escala, mezclaTinte, rotY, especieRnd, visibleEnAerea]
-    trees.push([x, t.h - 1.2, z, sz, rnd(), rnd() * Math.PI * 2, rnd(), 1]);
+    trees.push([x, terrH(x, z) - 1.2, z, sz, rnd(), rnd() * Math.PI * 2, rnd(), 1]);
   }
   const c2 = new THREE.Color(bio.treeB);
   const tPos = new THREE.Vector3(), tQuat = new THREE.Quaternion(), tScl = new THREE.Vector3(), yUp = new THREE.Vector3(0, 1, 0);
@@ -3769,7 +3802,7 @@ function buildWorld() {
         }
         if (invadida) continue;
         segOk++;
-        const wy = terr(sx0 + bx * D * 0.35, sz0 + bz * D * 0.35, 0).h;
+        const wy = terrH(sx0 + bx * D * 0.35, sz0 + bz * D * 0.35);
         B.atWorld(sx0, wy, sz0, ux, uz, bx, bz, sNear);
         if (tT) {
           kitPut(tT, -L2, L2, D, H, 4.5, lw, lm, seat, ci, (ci * 5 + k) % 16, uo, true);
@@ -3880,8 +3913,7 @@ function buildWorld() {
           const nearRun = Math.max(T.rP[tdNear], T.rO[tdNear]);
           if (td < SH * W_REAL + nearRun + 4.8) continue;
           if (realPit && realPit.dist(x, z) < 14) continue;
-          const t = terr(x, z, 0);
-          if (t.wet) continue;
+          if (T.env && T.env.wet(x, z)) continue;
           if (lmClear.some(([lx, lz, lr]) => (x - lx) ** 2 + (z - lz) ** 2 < (lr + 10) ** 2)) continue;
           if (gradaClear.some(([gx, gz, gr]) => (x - gx) ** 2 + (z - gz) ** 2 < (gr + 6) ** 2)) continue;
           if (inRealBld(x, z)) continue;
@@ -3892,7 +3924,7 @@ function buildWorld() {
           const sz = realH / baseTreeUnit;
           const aerialSafe = td >= T.SH * T.Wov + 6 ? 1 : 0;
           nearPts.push([x, z]);
-          trees.push([x, t.h - 0.85, z, sz, nearRnd(), nearRnd() * Math.PI * 2, nearRnd(), aerialSafe]);
+          trees.push([x, terrH(x, z) - 0.85, z, sz, nearRnd(), nearRnd() * Math.PI * 2, nearRnd(), aerialSafe]);
         }
       }
     }
@@ -4197,11 +4229,11 @@ function buildWorld() {
         if (td < run0 + 50 && standS.some(([sc, ssg, slen]) => ssg === sg && dCirc(sm, sc) < slen * 0.5 + 20)) { ok = false; break; }
         if (sg === PS && pitZone(sm) && td < run0 + 70) { ok = false; break; }
         slack = Math.min(slack, td - need);
-        yMin = Math.min(yMin, terr(px, pz, 0).h);
+        yMin = Math.min(yMin, terrH(px, pz));
       }
       if (!ok) continue;
       // la base en el punto más bajo de la huella (en ladera no flota) y la azotea a su altura sobre el centro
-      const yC = terr(x, z, 0).h, h = h0 + Math.min(30, Math.max(0, yC - yMin));
+      const yC = terrH(x, z), h = h0 + Math.min(30, Math.max(0, yC - yMin));
       const hc = h21js(x + 0.7, z - 1.9);
       const bCol = isStone && h0 >= 25 ? BAKU_GLASS[Math.floor(hc * BAKU_GLASS.length)] : PAL[Math.floor(hc * PAL.length)];
       out.push([x, yMin, z, w, h, d, ang, bCol, slack]);
@@ -4381,7 +4413,7 @@ function buildWorld() {
       h = Math.min(h, 14 + (dist - need) * (tower || isStone ? 1.3 : 0.6));
       if (isStone && h < 25) bCol = PAL[Math.floor(rnd2() * PAL.length)];
       take(x, z, rad);
-      list.push([x, terr(x, z, 0).h, z, w, h, d, ang, bCol, dist - need]);
+      list.push([x, terrH(x, z), z, w, h, d, ang, bCol, dist - need]);
     }
     drawCity(list, true);
   } else if (realBld) {
@@ -4454,9 +4486,9 @@ function buildWorld() {
     const towns = Array.from({ length: street ? 22 : 14 }, () => ({ a: r3() * Math.PI * 2, R: E * (2.0 + r3() * 1.0), w: 0.03 + r3() * 0.08 }));
     for (let k = 0; k < NP; k++) {
       const tw = towns[Math.floor(r3() * towns.length)], a = tw.a + (r3() - 0.5) * tw.w * 2, R0 = tw.R * (1 + (r3() - 0.5) * 0.06);
-      const x = Math.cos(a) * R0, z = Math.sin(a) * R0, t = terr(x, z, 0);
-      if (t.wet) continue;
-      pos.push(x, t.h + E * 0.02 + 4 + r3() * 10, z); // algo por encima: que no las tapen las lomas de delante
+      const x = Math.cos(a) * R0, z = Math.sin(a) * R0;
+      if (T.env && T.env.wet(x, z)) continue;
+      pos.push(x, terrH(x, z) + E * 0.02 + 4 + r3() * 10, z); // algo por encima: que no las tapen las lomas de delante
       cols.push(...(r3() < 0.75 ? [1, 0.7, 0.4] : [0.85, 0.9, 1]));
     }
     const g = new THREE.BufferGeometry();
@@ -5105,14 +5137,19 @@ function makePost(pr = 1) {
   for (const p of [new TexturePass(rt.texture), ao, dof, bloom, new OutputPass(), grade]) composer.addPass(p);
   return { rt, composer, ao, dof, bloom, grade };
 }
-let lastInfo = { calls: 0, tris: 0, q };
+let lastInfo = { calls: 0, tris: 0, q }, lastAoRadius = -1, postReady = false;
 function render() {
   if (ctxLost) return;
   renderer.info.autoReset = false; renderer.info.reset();
   try { render2(); } finally { DBG.info = lastInfo = { calls: renderer.info.render.calls, tris: renderer.info.render.triangles, q }; renderer.info.autoReset = true; }
 }
 function render2() {
-  if (q < 2 || !post) { renderer.render(scene, camera); return; }
+  // En el primer fotograma pintamos directo y escalonamos GTAO/Bloom al siguiente para evitar un tirón de compilación inicial
+  if (q < 2 || !post || !postReady) {
+    renderer.render(scene, camera);
+    postReady = true;
+    return;
+  }
   renderer.setRenderTarget(post.rt); renderer.render(scene, camera);
   if (!post.checked) {
     // hay móviles que no saben dibujar en un búfer HDR con suavizado: se nota aquí (no da error) y se sigue sin efectos
@@ -5125,7 +5162,10 @@ function render2() {
   }
   renderer.setRenderTarget(null);
   post.ao.enabled = q >= 3;
-  if (post.ao.enabled) post.ao.updateGtaoMaterial({ radius: aoRadius });
+  if (post.ao.enabled && Math.abs(aoRadius - lastAoRadius) > 1e-4) {
+    lastAoRadius = aoRadius;
+    post.ao.updateGtaoMaterial({ radius: aoRadius });
+  }
   post.dof.enabled = q >= 3 && dofK > 0.02;
   if (post.dof.enabled) {
     const u = post.dof.uniforms, h = post.rt.height;
@@ -6588,12 +6628,13 @@ let screenPts = [], rainClock = 0;
 function draw3d(dt, now) {
   const list = updatePoses(dt);
   if (camSnap && camMode !== "circuito") { curW = W_REAL; curVisualW = W_REAL; }
-  const k0Vis = world?.hasGlb ? escalaMonoplazaAerea1a1(curVisualW, W_REAL, T.Wov) : carK(curW);
-  placeCars(list, curW, k0Vis);
+  const W0 = curW;
+  const k0Vis = world?.hasGlb ? escalaMonoplazaAerea1a1(curVisualW, W_REAL, T.Wov) : carK(W0);
+  const far0 = placeCars(list, W0, k0Vis);
   const halfH = updateCamera(dt, now);
   const W = curW;
   const k = world?.hasGlb ? escalaMonoplazaAerea1a1(curVisualW, W_REAL, T.Wov) : carK(W);
-  const farProc = placeCars(list, W, k);
+  const farProc = (W === W0 && k === k0Vis) ? far0 : placeCars(list, W, k);
   const farVis = clamp((curVisualW - 10) / Math.max(1, T.Wov * 0.8 - 10), 0, 1);
   const far = world?.hasGlb ? farVis : farProc;
   record(list, W);
@@ -7624,6 +7665,13 @@ return {
     return { s, side: (lat >= 0 ? 1 : -1), dist: Math.abs(lat) };
   },
   getEditorTrackInfo: () => ({ cx: T.cx, cy: T.cy, L: T.L, ds: T.ds, W_REAL }),
+  /** Compila shaders en paralelo (KHR_parallel_shader_compile) antes del primer fotograma para evitar el tirón inicial. */
+  async warmUp() {
+    if (!alive3d || ctxLost) return;
+    if (typeof renderer.compileAsync === "function") {
+      try { await renderer.compileAsync(scene, camera); } catch { /* sigue con compilación síncrona */ }
+    }
+  },
   dispose() {
     alive3d = false;
     if (editorHlMesh) {
@@ -7639,8 +7687,8 @@ return {
       if (o.geometry && !o.userData?.sharedGeo) o.geometry.dispose();
       if (o.material && !o.userData?.sharedMat) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m.dispose());
     });
-    cloudTex.dispose(); wxTex.dispose(); ruidoNubes.dispose(); dashTex.dispose(); mirTex.dispose(); blobTex.dispose(); FAN_U.tex.value?.dispose(); if (sun.shadow.map) sun.shadow.map.dispose();
-    for (const g of [CAR_GEO, WHEEL_GEO, CAR_LO, WHEEL_LO, CAR_MIN, STEER_GEO, TORSO_GEO, CREW_STAND, CREW_CROUCH, BOAT_GEO, CITY_GABLE, CITY_TOP, SC_GEO, SC_BAR, extCarLoGeo]) g?.dispose();
+    cloudTex.dispose(); wxTex.dispose(); ruidoNubes.dispose(); dashTex.dispose(); mirTex.dispose(); blobTex.dispose(); adsTex.dispose(); signTex.dispose(); LIV_TEX.dispose(); FAN_U.tex.value?.dispose(); if (sun.shadow.map) sun.shadow.map.dispose();
+    for (const g of [CAR_GEO, WHEEL_GEO, CAR_LO, WHEEL_LO, CAR_MIN, STEER_GEO, TORSO_GEO, CREW_STAND, CREW_CROUCH, BOAT_GEO, CITY_GABLE, CITY_TOP, SC_GEO, SC_BAR, extCarLoGeo, extCarGeo, extWheelGeo]) g?.dispose();
     for (const r of envResDispose) r?.dispose();
     envResDispose.length = 0;
     for (const t of Object.values(DET)) t.dispose();
@@ -7649,7 +7697,7 @@ return {
     _dummyTex.dispose();
     if (sunFar.shadow.map) { sunFar.shadow.map.dispose(); sunFar.shadow.map = null; }
     envScene.children[0].material.dispose(); envCube.dispose(); if (envRT) envRT.dispose(); pmrem.dispose();
-    if (post) { post.rt.dispose(); post.composer.dispose(); post.ao.dispose(); post.bloom.dispose(); }
+    if (post) { post.rt.dispose(); post.composer.dispose(); post.ao.dispose(); post.bloom.dispose(); post.dof?.dispose?.(); post.grade?.dispose?.(); }
     renderer.dispose(); renderer.forceContextLoss();
     opt.labels.innerHTML = "";
   },

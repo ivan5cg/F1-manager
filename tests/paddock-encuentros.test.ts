@@ -29,15 +29,37 @@ import mercadoJson from "../data/mercado-2026.json";
 
 const EQUIPOS = (equiposJson as unknown as { equipos: TeamDef[] }).equipos;
 
+/**
+ * Temporada de prueba con crónica (fase 3 de PLAN-PADDOCK-GP.md: sin hechos ni hilos no hay charlas): hilos de tus
+ * pilotos (contrato, pique entre ellos y con un rival), lo destacado del GP anterior y las mejoras de un rival.
+ */
 function temporadaBase(overrides: Partial<SeasonState> = {}): SeasonState {
+  const equipo = overrides.playerTeam ?? "ferrari";
+  const mios = EQUIPOS.find((t) => t.id === equipo)!.pilotos.map((p) => p.nombre);
+  const otro = EQUIPOS.find((t) => t.id !== equipo && t.id !== "mercedes")!;
+  const rival = otro.pilotos[0].nombre;
+  const [a, b] = mios;
   return {
     v: 1,
-    playerTeam: "ferrari",
+    playerTeam: equipo,
     seed: 42,
     round: 2,
     weekend: null,
     rounds: [],
     grid: EQUIPOS,
+    cronica: {
+      hilos: [
+        { id: `contrato:${a}:2026`, tipo: "contrato", desde: 0, pilotos: [a], intensidad: 0.5, datos: { hasta: 2026 }, ultimo: "" },
+        { id: `pique_companeros:${[a, b].sort().join("|")}`, tipo: "pique_companeros", desde: 0, pilotos: [a, b], intensidad: 0.6, datos: { k: 0.4 }, ultimo: "" },
+        { id: `pique_rival:${b}|${rival}`, tipo: "pique_rival", desde: 0, pilotos: [b, rival], intensidad: 0.5, datos: { k: 0.4 }, ultimo: "" },
+        { id: "racha_buena", tipo: "racha_buena", desde: 0, pilotos: [a, b], intensidad: 0.5, datos: { n: 3 }, ultimo: "" },
+      ],
+      rondas: [{ ronda: 1, circuitoId: "bahrein", hechos: [
+        { tipo: "podio", sesion: "RACE", piloto: a, n: 3, mio: true, peso: 0.85, texto: "" },
+        { tipo: "toque", sesion: "RACE", piloto: b, otro: rival, n: 12, mio: true, peso: 0.6, texto: "" },
+      ] }],
+      mundo: { ronda: 1, noticias: [{ texto: "", tipo: "mejora", equipoId: "mercedes", equipo: "Mercedes", peso: 0.6 }] },
+    },
     ...overrides,
   };
 }
@@ -138,7 +160,7 @@ describe("Bloque 5 · Encuentros del paddock (reglas puras, límites y diálogos
   it("rueda de prensa del jueves: obligatoria (2-3 preguntas) y penaliza si llega el viernes sin ir", () => {
     const s = temporadaBase();
     const jueves = encuentrosDe(s, "jueves", 42, EQUIPOS).filter((e) => e.tipo === "prensa_jueves");
-    assert.ok(jueves.length >= 2 && jueves.length <= 3, `Se esperaban 2 o 3 preguntas, salieron ${jueves.length}`);
+    assert.ok(jueves.length >= 3 && jueves.length <= 4, `Se esperaban 3 o 4 preguntas (fase 4: panel con cruzada), salieron ${jueves.length}`);
     assert.ok(jueves.every((e) => e.obligatorio));
 
     // Si llega el viernes sin responder, aplica penalización una sola vez
@@ -339,22 +361,35 @@ describe("Bloque 5 · Encuentros del paddock (reglas puras, límites y diálogos
     it("una temporada entera no agota los bancos: muchas frases distintas y ninguna repetida en un mismo fin de semana", () => {
       const s = temporadaBase({ round: 1 });
       const distintas = new Set<string>();
+      let total = 0;
+      const ancladas = new Set<string>();
+      let totalAncladas = 0;
       for (let ronda = 1; ronda <= 24; ronda++) {
         s.round = ronda;
         const pdk = asegurarEstadoPaddock(s);
         const usados = new Set<string>(pdk.dialogosUsados);
         const claveRonda = new Set<string>();
         for (const m of MOMENTOS) {
-          for (const enc of encuentrosDe(s, m, 5, EQUIPOS)) {
+          const lista = encuentrosDe(s, m, 5, EQUIPOS);
+          for (const enc of lista) {
             const d = resolverDialogo(enc, usados);
             assert.ok(!claveRonda.has(d.clave), `Frase repetida en la ronda ${ronda}: ${d.clave}`);
             claveRonda.add(d.clave);
             distintas.add(d.linea);
+            total++;
+            if (enc.ancla && enc.tipo !== "invitado_vip") {
+              ancladas.add(d.linea);
+              totalAncladas++;
+            }
           }
+          // (como en el paddock: al lanzar la sesión, las charlas que quedan se pierden)
+          for (const enc of lista) if (!enc.obligatorio) aplicarEncuentro(s, enc, -1, 5);
         }
         pdk.dialogosUsados = [...usados];
       }
-      assert.ok(distintas.size >= 150, `Muy poca variedad en 24 carreras: ${distintas.size} frases distintas`);
+      // (fase 3: solo hay charla si hay de qué hablar; aquí, con los mismos cuatro hilos las 24 carreras)
+      assert.ok(distintas.size >= 100, `Muy poca variedad en 24 carreras: ${distintas.size} frases distintas de ${total}`);
+      assert.ok(ancladas.size >= totalAncladas * 0.6, `Las charlas con contexto se repiten: ${ancladas.size} distintas de ${totalAncladas}`);
     });
 
     it("cada piloto de la parrilla tiene voz propia completa y distinta de la de los demás", () => {
@@ -533,13 +568,15 @@ describe("Bloque 5 · Encuentros del paddock (reglas puras, límites y diálogos
       let replicas = 0;
       for (let ronda = 1; ronda <= 24; ronda++) {
         s.round = ronda;
+        s.cronica!.mundo!.ronda = ronda - 1; // (un rival trae mejoras en cada gran premio: su jefe viene a presumir)
         for (const m of MOMENTOS) {
           for (const enc of encuentrosDe(s, m, 17, EQUIPOS)) {
             const campo = TEMA_VOZ_JEFE[enc.tema];
             const v = VOCES_JEFES[claveJefe(enc.quien)];
             if (enc.tipo !== "jefe_rival" || !campo || !v) continue;
             const d = resolverDialogo(enc, new Set());
-            if (v[campo].some((l) => d.linea.startsWith((typeof l === "string" ? l : l.t).slice(0, 25)))) propias++;
+            // (delante va la apertura con el dato concreto: fase 3)
+            if (v[campo].some((l) => d.linea.includes((typeof l === "string" ? l : l.t).slice(0, 25)))) propias++;
             enc.opciones.forEach((o, i) => {
               const r = (v.r as Record<string, string>)[o.claveTexto];
               if (r && replicaDe(enc, i) === r) replicas++;

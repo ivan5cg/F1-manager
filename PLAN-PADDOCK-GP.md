@@ -87,6 +87,16 @@ Módulo puro y determinista (`src/sim/cronica.ts`) que da a cada escena y encuen
 
 ## Fase 3 · Encuentros con contexto
 
+**Hecha el 17-12-2026.** Lo que hay:
+- Anclas (`src/sim/anclas.ts`, puro): de la crónica salen, por rol, los temas posibles con sus datos ya escritos (décimas, milésimas, vueltas, puestos, causa del abandono, pieza, puntos en el mundial) y su peso. Fuentes: hechos de este fin de semana (los de la última sesión pesan más; tras la carrera solo la carrera), hechos del gran premio anterior antes de rodar («en Monza…»), hilos de la temporada, el mundo de fuera (un rival que trae mejoras), el circuito y lo que guarda el paddock (promesa rota, tanteo de la carrera anterior, tu denuncia, un pacto en vigor, tu pieza nueva, el rival directo en el mundial).
+- `encuentrosDe` (`src/sim/encuentros.ts`) elige un ancla por rol (ingeniero, tu piloto, piloto rival, jefe rival, periodista); **sin ancla no hay charla**. Por rol: el ingeniero con la tanda larga, la pieza que estrenas, llega o no rinde y el circuito; tu piloto con lo suyo (molestado, décimas con el compañero, eliminado, pole, resultado, abandono, remontada, toque, parada lenta, sanción, contrato, GP de casa, primera victoria, piques, rachas, promesa rota); el piloto rival que te estorbó, se tocó contigo, ganó o hizo la pole, o al que tanteaste; el jefe rival por sus mejoras, tu pieza «copiada», tu denuncia, su victoria, el pique o el mundial; el periodista por un hilo abierto o lo gordo de la sesión. La rueda de prensa del jueves es la de siempre (fase 4) y el invitado VIP lo trae el gran premio.
+- Nada se repite en el fin de semana (`PaddockState.anclasRonda`; se guarda al responder o al perder la charla al lanzar la sesión) y un hilo o asunto que dura no vuelve con el mismo rol hasta pasadas 3 carreras (`anclasPrevias`, `CARRERAS_SIN_REPETIR`). Volver a mirar un momento ya resuelto da los mismos encuentros.
+- Textos (`src/paddock/dialogosContexto.ts`): aperturas con los datos y variantes por carácter para tu piloto, el piloto rival y el jefe rival (detrás va su línea de siempre, con su voz y su ánimo), líneas enteras con respuestas a medida para el ingeniero y el periodista, y los recuerdos. Se dejan de usar las líneas genéricas sin dato (petición suelta, rumor de mercado inventado, sospecha de una pieza al azar, coletillas del periodista).
+- Los hilos avanzan con lo que respondes: cada respuesta queda en el hilo (`Hilo.respuestas`) y lo aviva o lo calma (`AJUSTE_HILO`: +0,15 con dureza, −0,10 si lo calmas), y eso se suma a su intensidad tras la carrera (y se va olvidando). Lo que dijiste se guarda (`PaddockState.recuerdos`) y te lo recuerdan en carreras siguientes quien te lo oyó o quien saca el mismo hilo («En Monza me dijiste que estabas conmigo»), una vez por persona y gran premio.
+- `npx tsx scripts/encuentros.ts [equipo] [carreras] [semilla]` vuelca las charlas de cada momento y de qué salen; `?encuentros=1` en la página de prueba del paddock trae una crónica de ejemplo. Tests en `tests/paddock-contexto.test.ts` (ningún encuentro sin dato, nada repetido en el fin de semana, misma semilla mismos encuentros, hilos y recuerdos, un fin de semana simulado de verdad).
+- No toca la simulación ni los efectos: las opciones y sus límites (`LIMITES_EFECTO`) son las de antes.
+
+Lo previsto:
 - Cada encuentro se ancla a un hecho o a un hilo; si no hay ninguno que lo justifique, no sale (mejor menos charlas que charlas vacías).
 - Textos con huecos para datos reales (vueltas, décimas, posiciones, nombres, pieza) y variantes por carácter; se sustituyen las líneas genéricas de `dialogosTextos.ts` que no aporten.
 - Por momento: tras los libres, el ingeniero con la tanda larga; tras la clasificación, el piloto molestado o el que batió al compañero; el jefe rival por la denuncia o la pieza copiada; el periodista por el hilo abierto.
@@ -95,6 +105,19 @@ Módulo puro y determinista (`src/sim/cronica.ts`) que da a cada escena y encuen
 
 ## Fase 4 · Rueda de prensa del jueves en panel
 
+**Hecha el 17-12-2026.** Lo que hay:
+- Lógica pura en `src/sim/ruedaPrensa.ts` (`ruedaDePrensa`): los dos jefes rivales los elige la crónica, por este orden: el jefe con el que estás a malas (hilo nuevo `pique_jefe`, con la relación por debajo de 40), el del equipo que denunciaste, el del piloto con el que tu piloto tiene un pique, el líder del mundial, tu rival directo en la tabla (a 30 puntos o menos), el que trae mejoras y, si no, los más cercanos en nivel de coche.
+- Cada jefe contesta según su carácter (afilado, diplomático o esquivo, `caracterJefe`) y vuestra relación: con mala relación o si le denunciaste, provoca; con buena, elogia.
+- El guion, de 5 a 6 preguntas: la moderadora abre; a ti, expectativas; a un rival; a ti, un hilo o lo del GP anterior (los temas de la prensa de la fase 3) o el duelo entre tus pilotos; al otro rival; a ti, la **cruzada** («¿qué le contesta a X?», sobre el que provoca); a veces el duelo; la moderadora cierra.
+- Tus preguntas son encuentros `prensa_jueves` de siempre (`encuentrosDe` las da en el momento «jueves»): efectos, promesas y titulares. En la cruzada, replicar a un dardo baja hasta 12 la relación con ese jefe y puede abrir el pique entre jefes; matizar la sube.
+- El pique entre jefes es un hilo de la crónica: su jefe te busca en el paddock (`ctx_jefe_guerra`), la prensa pregunta por él y vuelve a sentarse contigo el jueves siguiente.
+- Escena: `src/ui/ruedaPrensa.ts` (guion y panel; fichas en 2D) y `src/paddock/ruedaPrensa3d.ts` (sala de prensa de la FIA sin pieza nueva: tú en el centro de la tarima, los rivales a los lados, la moderadora en el atril y los periodistas en sus filas; plano general y uno por quien habla). Textos de rivales, moderadora y cruzada en `src/paddock/dialogosRueda.ts`.
+- Parada obligatoria: se abre sola el jueves al entrar en el fin de semana (`weekendScreen`), también en las salas 2D. «Salir» la deja sin contestar: las preguntas que quedan se pierden con su efecto en la prensa (`cerrarRuedaPrensa`) y no vuelve a abrirse en esa ronda. No hay rueda en el gran premio suelto ni en la pretemporada.
+- Para revisarla sin jugar: `?rueda=prueba` (`&equipo=`, `&circuito=`, `&semilla=`, `&modo=2d`); no guarda nada. Encuadres comprobados en el navegador en vertical (390 × 844) y en horizontal. Tests en `tests/paddock-rueda.test.ts`.
+
+Queda: medir en un móvil de verdad la fluidez de la escena (3 jefes, moderadora y hasta 20 periodistas en q2).
+
+Lo previsto:
 - Sala de prensa (`sala_prensa`): tú y 2 jefes rivales en las tres sillas `SITIO_ponente` de la mesa, el moderador en el atril y los periodistas en sus filas. No hace falta pieza nueva de Blender.
 - Los dos rivales los elige la crónica: el líder, tu rival directo o el del hilo abierto.
 - 4-6 preguntas: unas a ti, otras a ellos (responden con el carácter de su jefe, `dialogosJefes.ts`), y alguna cruzada («¿qué le parece lo que acaba de decir X?»).
@@ -103,6 +126,24 @@ Módulo puro y determinista (`src/sim/cronica.ts`) que da a cada escena y encuen
 
 ## Fase 5 · Zona mixta y debrief
 
+**Hecha el 17-12-2026.** Lo que hay:
+- Al acabar la carrera de temporada se guarda lo que hace falta en `SeasonState.trasCarrera` (`prepararTrasCarrera`, `src/sim/despuesCarrera.ts`): los hechos de la carrera, cómo fue cada piloto frente al plan de la reunión (paradas, si saltó el plan B y qué se hizo), si se rompió la regla de equipo (toque entre compañeros) y si se cumplió la prioridad, y si la carrera se simuló.
+- **Zona mixta** (`zonaMixta`, siempre, también si se simula): 2-3 medios detrás de la valla.
+  - La tele de casa del piloto del que más se habla pregunta por su carrera (abandono, remontada, podio, puntos...).
+  - La prensa escrita, por la promesa que no se cumplió, el otro piloto o el toque entre compañeros.
+  - Una web, por un hilo de la temporada o por las preguntas de siempre.
+  - El tono va según el resultado: tras una mala carrera, dar titular es prometer puntos para la siguiente.
+- La prensa 2D de antes de la carrera (`prensaHtml`, `src/ui/vestuario.ts`) se ha quitado: sus preguntas (dos carreras sin puntos, favoritismo, piques, el segundo piloto que no arranca) son ahora las de la web en la zona mixta, y el atril de la sala de prensa queda para la previa y las portadas.
+- **Debrief** (`debrief`, solo si la carrera se corrió y hubo reunión): en la sala de reuniones del hospitality con el reparto de la reunión.
+  - El estratega repasa el plan contra lo que pasó: el plan B, las paradas, la regla de equipo y la prioridad.
+  - Cada piloto opina según cómo le fue, su carácter y lo que pasó con el plan; su ingeniero matiza.
+  - Tú contestas a cada uno (moral; con un toque entre compañeros, también el hilo del pique).
+- Lo que se dice se guarda con la ronda que se corrió (`Encuentro.ronda`): las promesas se evalúan en la carrera siguiente, los hilos avanzan y te lo recuerdan en el gran premio siguiente.
+- Escenas: `src/ui/despuesCarrera.ts` (guion y panel; fichas en 2D), `src/paddock/zonaMixta3d.ts` (usa la pieza de Blender `paddock/escenas/zona_mixta`, 6 032 tris / 51,4 KB en Draco con AO, añadida el 18-12-2026) y `src/paddock/reunion3d.ts` (el debrief).
+- Paradas obligatorias: se abren solas al pasar de los resultados a la temporada (`nav.season`). Se pueden dejar: lo que queda se pierde con su efecto de ignorarlo. No hay ni zona mixta ni debrief en el gran premio suelto.
+- Para revisarlas: `?trascarrera=prueba` (`&equipo=`, `&circuito=`, `&modo=2d`, `&simulada=1` para ver solo la zona mixta). Tests en `tests/paddock-despues.test.ts`.
+
+Lo previsto:
 - **Zona mixta** (`despues_carrera`): detrás de la valla, 2-3 medios (la tele del país de un piloto, prensa escrita, web). Preguntas sobre los hechos de la carrera, con el tono según el resultado y las promesas.
 - La prensa 2D de antes de la carrera (`prensaHtml` en `src/ui/vestuario.ts`, atril de la sala de prensa) **se funde con la zona mixta**: sus preguntas y efectos pasan allí y el atril queda para la previa y las portadas.
 - **Debrief** en el hospitality con el reparto de la reunión: plan contra lo que pasó (¿saltó el plan B?, ¿se cumplió la regla de equipo?), opinión de cada piloto y de su ingeniero.
@@ -112,15 +153,12 @@ Módulo puro y determinista (`src/sim/cronica.ts`) que da a cada escena y encuen
 
 ## Fase 6 · La fábrica
 
-- Entre carreras, desde la pantalla de temporada: plano general de la nave y un toque por zona, cada una con cámara fija y su panel:
-  - **Túnel de viento y CFD**: horas ATR y reparto entre proyectos.
-  - **Banco de motor**: evolución y fiabilidad de la unidad de potencia.
-  - **Taller y fabricación**: piezas en curso, llegadas, presupuesto.
-  - **Despacho del director técnico**: resumen y decisiones.
-- Gente: el director técnico y los jefes de aerodinámica, motor y producción proponen, discuten y avisan («adelantar el paquete a Monza cuesta tanto y sube el riesgo»), atados a los hilos (la pieza que no llega).
-- La parte de desarrollo de la sala `oficina` pasa a la fábrica; en el paddock la oficina se queda con lo del fin de semana (paquete por medir y montar).
-- Versión 2D: la sala de la oficina de hoy.
-- Activos: una nave de fábrica nueva con Blender (`scripts/blender/`), Draco y KTX2/WebP. **Pedir antes de añadir modelos grandes.**
+**Hecha el 18-12-2026.** Lo que hay:
+- Nave de Blender `paddock/escenas/fabrica` (`scripts/blender/escenas.py`, 20 616 tris, 113,0 KB en Draco con AO horneado): túnel de viento y CFD, cabina acristalada de banco de motor, taller con autoclave y despacho del director técnico.
+- Lógica pura en `src/sim/fabrica.ts` (`informeFabrica`): informes y alertas de los 4 responsables de área atados a `s.dev`, presupuesto, ATR y los hilos abiertos de la crónica.
+- Escena 3D con plano general y 4 vistas fijas en `src/paddock/fabrica3d.ts` y UI 3D/2D en `src/ui/fabrica.ts` (en modo 2D o sin WebGL2 abre la sala `oficina`).
+- Accesible entre carreras desde la pantalla de temporada (`src/ui/hubs.ts`, botón «Ir a la fábrica»); durante el fin de semana, la sala `oficina` (`src/ui/salas/oficina.ts`) se centra en el paquete por medir y montar.
+- Página de prueba: `?fabrica=prueba` (`&modo=2d`). Tests en `tests/fabrica.test.ts`.
 
 ## Efectos en pista
 

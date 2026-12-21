@@ -1,0 +1,333 @@
+// @ts-nocheck (three no incluye declaraciones .d.ts en este proyecto; los tipos exportados sí se comprueban)
+// Fase 5 de PLAN-PERSONAJES-V2.md:
+// Adaptador de personajes v2 (MPFB2 + 2 LODs HI/LO + 21 clips mocap/IK + proyección facial + props en palma)
+// para `GestorPersonajes` (`src/paddock/personajes.ts`) y todas las escenas fijas del paddock.
+import * as THREE from "three";
+import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
+import { getSharedDracoGltfLoader } from "../ui/car3d";
+import type { AnimacionPersonaje, GeneroPersonaje, OpcionesPersonaje, RolPersonaje } from "./personajes";
+import type { ClipGesto } from "./gestos";
+import type { RopaJefe } from "./jefes";
+import {
+  aplicarTinteEquipoPBR,
+  estiloPeloMPFB2,
+  listarRostrosV2,
+  proyectarRostroGenericoMPFB2,
+  proyectarRostroMPFB2,
+  type OpcionRostroV2,
+} from "./rostroMPFB2";
+import { adaptarClipAEsqueleto, cargarAnimacionesV2 } from "./animacionesV2";
+
+export type LodPersonajeV2 = "hi" | "lo";
+
+export interface RecursosV2 {
+  mallas: Record<GeneroPersonaje, Record<LodPersonajeV2, THREE.Group>>;
+  clips: Map<string, THREE.AnimationClip>;
+}
+
+const ROSTROS_POR_NOMBRE = new Map<string, OpcionRostroV2>(
+  listarRostrosV2().map((r) => [r.ficha.nombre.trim().toLowerCase(), r]),
+);
+
+const PELOS_GENERICOS: Record<GeneroPersonaje, string[]> = {
+  hombre: ["Pelo_corto", "Pelo_medio", "Pelo_despeinado", "Pelo_corto", "Pelo_medio", "Pelo_despeinado", "Pelo_corto", "Pelo_calvo"],
+  mujer: ["Pelo_corto", "Pelo_coleta", "Pelo_largo"],
+};
+
+let cacheRecursosV2: RecursosV2 | null = null;
+let promesaRecursosV2: Promise<RecursosV2 | null> | null = null;
+const texLoaderV2 = new THREE.TextureLoader();
+
+/**
+ * Decide el nivel de detalle (`hi` ~11k tris vs `lo` ~4k tris) con histéresis en 9,5–11,5 m:
+ * - En calidad baja móvil (`q0`/`q1`), usa siempre `lo` para mantener 60 FPS.
+ * - En escenas fijas (reunión, rueda de prensa, zona mixta) o a menos de 9,5 m usa `hi`.
+ * - A más de 11,5 m baja a `lo`.
+ */
+export function elegirLodPersonajeV2(
+  dCam: number,
+  fijo: boolean,
+  calidadBaja: boolean,
+  actual?: LodPersonajeV2,
+): LodPersonajeV2 {
+  if (calidadBaja) return "lo";
+  if (fijo) return "hi";
+  if (actual === "hi") return dCam > 11.5 ? "lo" : "hi";
+  if (actual === "lo") return dCam < 9.5 ? "hi" : "lo";
+  return dCam < 10.0 ? "hi" : "lo";
+}
+
+export interface ConfigTrajeV2 {
+  traje: string;
+  calzado: string;
+  todoMono: boolean;
+  usarColorEquipo: boolean;
+  mangaCorta: boolean;
+  cinturaY: number;
+}
+
+/** Asigna prenda, calzado y reglas de tinte de MPFB2 según rol, sexo y estilo de jefe. */
+export function trajeParaRolV2(
+  rol: RolPersonaje,
+  sexo: GeneroPersonaje,
+  ropaJefe?: RopaJefe,
+): ConfigTrajeV2 {
+  const esMujer = sexo === "mujer";
+  let traje = esMujer ? "Traje_chaqueta" : "Traje_casual";
+  let calzado = "Calzado_zapatilla";
+  let todoMono = false;
+  let usarColorEquipo = true;
+
+  switch (rol) {
+    case "piloto":
+      traje = "Traje_mono";
+      calzado = "Calzado_bota";
+      todoMono = true;
+      break;
+    case "jefe":
+      if (ropaJefe === "traje") {
+        traje = esMujer ? "Traje_chaqueta" : "Traje_elegante";
+        calzado = "Calzado_zapato";
+        usarColorEquipo = esMujer;
+      } else if (ropaJefe === "chaqueta") {
+        traje = "Traje_chaqueta";
+        calzado = "Calzado_zapato";
+      } else {
+        traje = esMujer ? "Traje_chaqueta" : "Traje_casual";
+        calzado = "Calzado_zapato";
+      }
+      break;
+    case "ingeniero":
+    case "mecanico":
+      traje = esMujer ? "Traje_chaqueta" : "Traje_casual";
+      calzado = "Calzado_zapatilla";
+      break;
+    case "periodista":
+    case "fotografo":
+      traje = "Traje_chaqueta";
+      calzado = "Calzado_zapatilla";
+      break;
+    case "vip":
+    case "fia":
+      traje = esMujer ? "Traje_chaqueta" : "Traje_elegante";
+      calzado = "Calzado_zapato";
+      usarColorEquipo = esMujer;
+      break;
+    default:
+      traje = esMujer ? "Traje_chaqueta" : "Traje_casual";
+      calzado = "Calzado_zapatilla";
+      break;
+  }
+
+  const mangaCorta = false;
+  const cinturaY = traje === "Traje_chaqueta" ? (esMujer ? 0.78 : 0.84) : (esMujer ? 0.96 : 1.045);
+  return { traje, calzado, todoMono, usarColorEquipo, mangaCorta, cinturaY };
+}
+
+function baseV2(): string {
+  const b = (import.meta as any).env?.BASE_URL ?? "/";
+  return `${b}assets/paddock/personajes/v2/`;
+}
+
+/** Carga y cachea las 4 mallas MPFB2 (`hombre/mujer` × `hi/lo`) y los 21 clips mocap/IK. */
+export function cargarRecursosV2(): Promise<RecursosV2 | null> {
+  if (cacheRecursosV2) return Promise.resolve(cacheRecursosV2);
+  if (!promesaRecursosV2) {
+    promesaRecursosV2 = (async () => {
+      try {
+        if (typeof fetch !== "function" || typeof document === "undefined") return null;
+        const loader = await getSharedDracoGltfLoader();
+        const base = baseV2();
+        const [hHi, hLo, mHi, mLo, clips] = await Promise.all([
+          loader.loadAsync(`${base}hombre_hi.glb`),
+          loader.loadAsync(`${base}hombre_lo.glb`),
+          loader.loadAsync(`${base}mujer_hi.glb`),
+          loader.loadAsync(`${base}mujer_lo.glb`),
+          cargarAnimacionesV2(),
+        ]);
+        cacheRecursosV2 = {
+          mallas: {
+            hombre: { hi: hHi.scene, lo: hLo.scene },
+            mujer: { hi: mHi.scene, lo: mLo.scene },
+          },
+          clips,
+        };
+        return cacheRecursosV2;
+      } catch (err) {
+        console.warn("personajes v2 (fallback):", err);
+        return null;
+      }
+    })();
+  }
+  return promesaRecursosV2;
+}
+
+/** Alias de clips heredados de Quaternius hacia los 21 clips reales de MPFB2. */
+const ALIAS_CLIPS_V2: Partial<Record<AnimacionPersonaje | ClipGesto, string>> = {
+  trotar: "andar_formal",
+  sentarse: "sentado",
+  levantarse: "parado",
+  mecanico: "parado",
+  agachado: "parado",
+  interactuar: "hablar",
+  celebrar: "aplaudir",
+  manos_atras: "parado_formal",
+  manos_cintura: "parado_formal",
+  mirar_reloj: "parado",
+};
+
+/** Construye una instancia completa de personaje v2 (malla HI o LO, rostro real o genérico y 21+ acciones). */
+export function construirPersonajeV2(
+  o: OpcionesPersonaje,
+  lod: LodPersonajeV2,
+  rec: RecursosV2,
+  sombras: boolean,
+): {
+  modelo: THREE.Group;
+  mixer: THREE.AnimationMixer;
+  acciones: Partial<Record<AnimacionPersonaje | ClipGesto, THREE.AnimationAction>>;
+} {
+  const rol: RolPersonaje = o.rol ?? "piloto";
+  const sexo: GeneroPersonaje = o.genero ?? "hombre";
+  const plantilla = rec.mallas[sexo][lod];
+  const clon = cloneSkinned(plantilla) as THREE.Group;
+
+  const rostroReal = o.nombre ? ROSTROS_POR_NOMBRE.get(o.nombre.trim().toLowerCase()) : undefined;
+  const usarFoto = !!rostroReal;
+  const cfg = trajeParaRolV2(rol, sexo, o.ropaJefe);
+
+  let peloActivo = "Pelo_corto";
+  let mostrarCasquete = true;
+  let tintePelo = o.peloColor ?? "#261e1a";
+
+  if (rostroReal) {
+    const ep = estiloPeloMPFB2(rostroReal.ficha);
+    peloActivo = ep.malla;
+    mostrarCasquete = ep.mostrarCasquete;
+    tintePelo = ep.tintePelo;
+  } else if (o.pelo === "ninguno") {
+    peloActivo = "Pelo_calvo";
+    mostrarCasquete = false;
+  } else if (o.pelo === "rapado") {
+    peloActivo = "Pelo_corto";
+    mostrarCasquete = true;
+  } else if (o.pelo === "largo" && sexo === "mujer") {
+    peloActivo = "Pelo_largo";
+  } else {
+    const lista = PELOS_GENERICOS[sexo];
+    peloActivo = lista[Math.abs(o.semilla ?? 0) % lista.length];
+    mostrarCasquete = peloActivo !== "Pelo_calvo";
+  }
+
+  const tonoPiel = rostroReal?.ficha.tono ?? o.piel ?? "#d8a888";
+  const colorEquipo = o.color || "#3b4252";
+  const colorPant = o.pantalon ?? "#23272f";
+
+  // Clonar materiales por instancia para permitir tintes distintos por equipo/personaje
+  const matsClon = new Map<any, any>();
+  const clonarMat = (m: any) => {
+    if (!m) return m;
+    if (!matsClon.has(m)) matsClon.set(m, m.clone());
+    return matsClon.get(m);
+  };
+
+  clon.traverse((obj: any) => {
+    if (!obj.isMesh) return;
+    obj.frustumCulled = false;
+    obj.castShadow = sombras;
+    obj.receiveShadow = true;
+
+    const pName: string = obj.parent?.name ?? "";
+    const n: string = /^(Cuerpo_|Brazos_|Cabeza_|Ojos_|Casquete_|Traje_|Calzado_|Pelo_)/.test(pName)
+      ? pName
+      : String(obj.name).replace(/_\d+$/, "");
+
+    const vis =
+      n === "Cuerpo_base" ||
+      (cfg.mangaCorta && n === "Brazos_corta") ||
+      n === "Cabeza_base" ||
+      (!usarFoto && n === "Ojos_base") ||
+      (mostrarCasquete && n === "Casquete_pelo") ||
+      (peloActivo !== "Pelo_calvo" && n === peloActivo) ||
+      n === cfg.traje ||
+      n === cfg.calzado;
+
+    obj.visible = vis;
+    if (!vis) return;
+
+    if (n === "Cabeza_base") {
+      obj.geometry = obj.geometry.clone();
+      if (usarFoto && rostroReal) {
+        proyectarRostroMPFB2(obj, rostroReal.ficha, texLoaderV2);
+      } else {
+        proyectarRostroGenericoMPFB2(obj, {
+          tonoPiel,
+          peloColor: tintePelo,
+          barba: o.barba,
+          genero: sexo,
+        });
+      }
+      return;
+    }
+
+    if (Array.isArray(obj.material)) obj.material = obj.material.map(clonarMat);
+    else obj.material = clonarMat(obj.material);
+
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    for (const m of mats) {
+      if (!m?.name) continue;
+      if (m.name.startsWith("Piel")) {
+        m.color.set(tonoPiel).multiplyScalar(usarFoto ? 1.0 : 0.88);
+        m.roughness = 0.74;
+        m.transparent = false;
+        m.depthWrite = true;
+        m.needsUpdate = true;
+      } else if (m.name.startsWith("Mat_Traje_") || m.name.startsWith("Mat_Calzado_")) {
+        m.transparent = false;
+        m.depthWrite = true;
+        m.depthTest = true;
+        m.opacity = 1;
+        if (m.name.startsWith("Mat_Traje_") && cfg.usarColorEquipo && m.name !== "Mat_Traje_elegante") {
+          aplicarTinteEquipoPBR(m, colorEquipo, {
+            todoMono: cfg.todoMono,
+            colorPantalonHex: colorPant,
+            cinturaY: cfg.cinturaY,
+          });
+        } else {
+          m.needsUpdate = true;
+        }
+      } else if (m.name.startsWith("Mat_Pelo_")) {
+        m.side = THREE.DoubleSide;
+        m.alphaTest = 0.35;
+        m.transparent = false;
+        m.depthWrite = true;
+        m.color.set(tintePelo);
+        m.needsUpdate = true;
+      } else if (m.name === "Mat_Casquete") {
+        m.transparent = false;
+        m.depthWrite = true;
+        m.color.set(tintePelo === "#ffffff" ? "#1c1714" : tintePelo);
+        m.needsUpdate = true;
+      } else if (m.name === "Mat_Ojos") {
+        m.transparent = false;
+        m.depthWrite = true;
+        m.opacity = 1;
+        m.needsUpdate = true;
+      }
+    }
+  });
+
+  const mixer = new THREE.AnimationMixer(clon);
+  const acciones: Partial<Record<AnimacionPersonaje | ClipGesto, THREE.AnimationAction>> = {};
+  for (const [nombre, clipBase] of rec.clips.entries()) {
+    const clip = adaptarClipAEsqueleto(clipBase, clon);
+    acciones[nombre as AnimacionPersonaje | ClipGesto] = mixer.clipAction(clip);
+  }
+  for (const [alias, destino] of Object.entries(ALIAS_CLIPS_V2)) {
+    if (!acciones[alias as AnimacionPersonaje] && acciones[destino as AnimacionPersonaje]) {
+      acciones[alias as AnimacionPersonaje] = acciones[destino as AnimacionPersonaje];
+    }
+  }
+
+  return { modelo: clon, mixer, acciones };
+}

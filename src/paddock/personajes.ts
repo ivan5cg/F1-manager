@@ -10,7 +10,19 @@ import { aperturaBoca, asentirEscucha, destelloFlash, giroCabeza, giroOjos, golp
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { createDracoGltfLoader } from "../ui/car3d";
+import { getSharedDracoGltfLoader } from "../ui/car3d";
+import {
+  cargarRecursosV2,
+  construirPersonajeV2,
+  elegirLodPersonajeV2,
+  type LodPersonajeV2,
+  type RecursosV2,
+} from "./personajesV2";
+import {
+  aplicarExpresionMPFB2,
+  calcularEstadoFacialV2,
+  type EmocionFacialV2,
+} from "./expresionesV2";
 import { decorarEquipo, insignias } from "./ropaEquipo3d";
 import { atuendoDelDia, visteEquipo, type PrendaEquipo, coloresPaleta, type CasillaPaleta } from "./atuendos";
 import { reducedMotion } from "../ui/visual";
@@ -188,6 +200,12 @@ export interface PersonajeInstancia {
   sombraActiva?: boolean;
   modelo: THREE.Object3D;
   usaGlb: boolean;
+  /** Nivel de detalle activo de personajes v2 (`hi` < 10 m / fijo, `lo` >= 10 m o calidad baja). */
+  lodV2?: LodPersonajeV2;
+  /** Emoción facial activa en personajes v2 HI (Fase 6: neutra, sonrisa, seriedad, enfado). */
+  emocionV2?: EmocionFacialV2;
+  /** Texto actual del diálogo para sincronizar visemas básicos A/E/O/M/F en personajes v2 HI. */
+  textoHablaV2?: string;
   /** Si este NPC tiene un encuentro pendiente asignado (Bloque 5). */
   encuentroId?: string;
   /** J1: el NPC viene a buscar al avatar (abordaje) y lo sigue hasta pararlo. */
@@ -398,19 +416,20 @@ export function cargarRecursosPersonajes(): Promise<RecursosPersonajes | null> {
         const r = await fetch(`${base}ropa.json`, { cache: "no-cache" });
         if (!r.ok) return null;
         const ropa: RopaJson = await r.json();
-        const { loader } = await createDracoGltfLoader();
+        const loader = await getSharedDracoGltfLoader();
 
-        const [gHombre, gMujer] = await Promise.all([
-          loader.loadAsync(`${base}${ropa.hombre.glb}?v=${ropa.hombre.hash}`),
-          loader.loadAsync(`${base}${ropa.mujer.glb}?v=${ropa.mujer.hash}`),
-        ]);
-        // Gestos de Blender: si faltan o fallan, se juega con los 13 clips básicos
-        const gestos = ropa.gestos
-          ? await Promise.all([
+        // Descargar modelos base y gestos en paralelo (si fallan los gestos, se juega con los 13 clips básicos)
+        const gestosP = ropa.gestos
+          ? Promise.all([
               loader.loadAsync(`${base}${ropa.gestos.hombre.glb}?v=${ropa.gestos.hombre.hash}`),
               loader.loadAsync(`${base}${ropa.gestos.mujer.glb}?v=${ropa.gestos.mujer.hash}`),
             ]).catch((err) => { console.warn("gestos de personajes:", err); return null; })
-          : null;
+          : Promise.resolve(null);
+        const [gHombre, gMujer, gestos] = await Promise.all([
+          loader.loadAsync(`${base}${ropa.hombre.glb}?v=${ropa.hombre.hash}`),
+          loader.loadAsync(`${base}${ropa.mujer.glb}?v=${ropa.mujer.hash}`),
+          gestosP,
+        ]);
         const sexo = (g: any, datos: RopaJson["hombre"], extra: any, gen: GeneroPersonaje): RopaSexo => {
           const clips = new Map<AnimacionPersonaje | ClipGesto, THREE.AnimationClip>();
           for (const clip of [...(g.animations ?? []), ...(extra?.animations ?? [])] as THREE.AnimationClip[]) {
@@ -900,6 +919,8 @@ export class GestorPersonajes {
   private matVertexColor: THREE.MeshStandardMaterial;
   private clipsRespaldo: { parado: THREE.AnimationClip; andar: THREE.AnimationClip };
   private recursos: RecursosPersonajes | null = recursosCacheados;
+  private recursosV2: RecursosV2 | null = null;
+  private calidadBaja = false;
   private sombras = true;
   private rng: () => number;
   private rejilla: RejillaNav;
@@ -1148,14 +1169,23 @@ export class GestorPersonajes {
     this.todos.push(this.avatar);
     this.raiz.add(this.avatar.grupo);
 
-    // Cargar modelos y animaciones CC0 de Quaternius en segundo plano y actualizar todas las instancias
-    if (!this.recursos) {
-      void cargarRecursosPersonajes().then((rec) => {
-        if (!rec || !this.vivo) return;
-        this.recursos = rec;
+    // Cargar personajes v2 (MPFB2 + 2 LODs HI/LO + 21 clips mocap/IK) en segundo plano;
+    // si no están disponibles (p. ej. tests Node sin DOM), se mantiene el respaldo.
+    void cargarRecursosV2().then((recV2) => {
+      if (!this.vivo) return;
+      if (recV2) {
+        this.recursosV2 = recV2;
         for (const p of this.todos) this.actualizarAModeloReal(p);
-      });
-    }
+        return;
+      }
+      if (!this.recursos) {
+        void cargarRecursosPersonajes().then((rec) => {
+          if (!rec || !this.vivo) return;
+          this.recursos = rec;
+          for (const p of this.todos) this.actualizarAModeloReal(p);
+        });
+      }
+    });
   }
 
   /** Crea o reutiliza un MeshStandardMaterial con textura de paleta 8×1 (32 bytes) para 1 draw call. */
@@ -1360,15 +1390,23 @@ export class GestorPersonajes {
     }
   }
 
-  /** Construye el modelo 3D (Quaternius CC0 si ya cargó, o respaldo procedural) y sus acciones. */
-  private construirModelo(o: OpcionesPersonaje): {
+  /** Construye el modelo 3D (MPFB2 v2 con LOD HI/LO, Quaternius CC0 o respaldo procedural) y sus acciones. */
+  private construirModelo(o: OpcionesPersonaje, lodDeseado?: LodPersonajeV2): {
     modelo: THREE.Object3D;
     mixer: THREE.AnimationMixer;
     acciones: Partial<Record<AnimacionPersonaje, THREE.AnimationAction>>;
     usaGlb: boolean;
+    lodV2?: LodPersonajeV2;
   } {
     const pal = paletaParaRol(o);
     const escComp = o.complexion ? ESCALA_COMPLEXION[o.complexion] : null;
+
+    if (this.recursosV2) {
+      const lod: LodPersonajeV2 = lodDeseado ?? (this.calidadBaja ? "lo" : "hi");
+      const { modelo, mixer, acciones } = construirPersonajeV2(o, lod, this.recursosV2, this.sombras);
+      if (escComp) modelo.scale.set(escComp[0], escComp[1], escComp[2]);
+      return { modelo, mixer, acciones: acciones as Partial<Record<AnimacionPersonaje, THREE.AnimationAction>>, usaGlb: true, lodV2: lod };
+    }
 
     if (this.recursos) {
       const aspecto = o.nombre ? { ...o, semilla: o.rol === "periodista" ? o.semilla : hashNombre(o.nombre) }
@@ -1454,25 +1492,31 @@ export class GestorPersonajes {
     return { modelo: mesh, mixer, acciones, usaGlb: false };
   }
 
-  /** Sustituye el respaldo procedural por el modelo Quaternius CC0 sin perder posición ni estado. */
-  private actualizarAModeloReal(p: PersonajeInstancia) {
-    if (p.usaGlb || !this.recursos) return;
+  /** Sustituye el respaldo procedural (o cambia de LOD HI/LO en v2) sin perder posición ni estado. */
+  private actualizarAModeloReal(p: PersonajeInstancia, lodForzado?: LodPersonajeV2) {
+    if (!lodForzado && p.usaGlb && (!this.recursosV2 || p.lodV2)) return;
+    if (!this.recursosV2 && !this.recursos) return;
+    const prevClip = p.clip ?? (p.fijo ? p.animDestino : p.estado);
+    const prevAcc = p.acciones[prevClip];
+    const prevTime = prevAcc ? prevAcc.time : this.rng() * 2.0;
     p.mixer.stopAllAction();
     p.grupo.remove(p.modelo);
-    const { modelo, mixer, acciones, usaGlb } = this.construirModelo(p.opciones);
+    const lodIni = lodForzado ?? (this.calidadBaja ? "lo" : (p.fijo || p.esJugador ? "hi" : "lo"));
+    const { modelo, mixer, acciones, usaGlb, lodV2 } = this.construirModelo(p.opciones, lodIni);
     p.grupo.add(modelo);
     p.modelo = modelo;
     p.mixer = mixer;
     p.acciones = acciones;
     p.usaGlb = usaGlb;
+    p.lodV2 = lodV2;
     p.clip = undefined;
-    this.recolgarParaguas(p);
+    if (!lodV2) this.recolgarParaguas(p);
     const animObjetivo = p.fijo ? p.animDestino : p.estado;
-    const accion = p.acciones[animObjetivo] ?? p.acciones.parado;
+    const accion = p.acciones[prevClip] ?? p.acciones[animObjetivo] ?? p.acciones.parado;
     if (accion) {
       p.estado = animObjetivo;
       accion.reset().setEffectiveWeight(1).play();
-      p.mixer.update(this.rng() * 2.0);
+      p.mixer.update(prevTime);
     }
   }
 
@@ -1713,6 +1757,14 @@ export class GestorPersonajes {
     }
     p.estado = anim;
     p.clip = real;
+  }
+
+  /** Fija la emoción facial y texto de diálogo de un NPC (personajes v2 HI: parpadeo, visemas y expresiones). */
+  setExpresionNpc(id: number, emocion: EmocionFacialV2 = "neutra", texto?: string) {
+    const p = this.todos.find((x) => x.id === id);
+    if (!p) return;
+    p.emocionV2 = emocion;
+    p.textoHablaV2 = texto;
   }
 
   /** Se conserva el esqueleto, la fase de marcha y la postura de cada personaje. */
@@ -2087,7 +2139,7 @@ export class GestorPersonajes {
     if (!this.cacheCabeza || this.cacheCabeza.modelo !== p.modelo) {
       this.cacheCabeza = {
         modelo: p.modelo,
-        hueso: p.modelo.getObjectByName(HUESO_CABEZA) ?? p.modelo.getObjectByName("cabeza") ?? null,
+        hueso: p.modelo.getObjectByName(HUESO_CABEZA) ?? p.modelo.getObjectByName("head") ?? p.modelo.getObjectByName("cabeza") ?? null,
         anillo: p.grupo.getObjectByName("anillo_jugador") ?? null,
       };
     }
@@ -2331,6 +2383,7 @@ export class GestorPersonajes {
   actualizar(dt: number, camara: THREE.Camera, frustum: THREE.Frustum, modoMuestra = false) {
     const step = Math.min(0.1, Math.max(0, dt));
     this.tiempo += step;
+    let swapsLodFrame = 0;
 
     const sinMovimiento = reducedMotion();
     this.relojCara.value = sinMovimiento ? 0 : this.tiempo;
@@ -2550,6 +2603,14 @@ export class GestorPersonajes {
 
       this.tmpPos.set(p.pos.x, 0.95, p.pos.z);
       const dCam = camPos.distanceTo(this.tmpPos);
+      // Conmutación automática de LOD HI/LO en personajes v2 (máximo 1 cambio por fotograma para no rascar en móvil)
+      if (this.recursosV2 && p.lodV2 && swapsLodFrame < 1) {
+        const lodDeseado = elegirLodPersonajeV2(dCam, !!p.fijo || p.esJugador || modoMuestra, this.calidadBaja || !this.sombras, p.lodV2);
+        if (lodDeseado !== p.lodV2) {
+          this.actualizarAModeloReal(p, lodDeseado);
+          swapsLodFrame++;
+        }
+      }
       // Boca: sílabas mientras habla (de cerca; de lejos no se ve y se queda cerrada)
       const habla = !sinMovimiento && dCam < 22 && this.hablaAhora(p);
       const abre = habla ? aperturaBoca(this.tiempo, (p.opciones.semilla ?? p.id) + p.id) : 0;
@@ -2557,6 +2618,25 @@ export class GestorPersonajes {
       if (p.boca < 0.003) p.boca = 0;
       const cara = this.caras.get(p.modelo);
       if (cara?.morphTargetInfluences) cara.morphTargetInfluences[0] = p.boca;
+      // Fase 6 (personajes v2 HI): parpadeo natural, visemas básicos y expresiones faciales en Cabeza_base
+      if (p.lodV2 === "hi" && dCam < 22) {
+        let cabV2 = p.modelo.userData?.cabezaV2 as THREE.Mesh | null | undefined;
+        if (cabV2 === undefined) {
+          cabV2 = (p.modelo.getObjectByName("Cabeza_base") as THREE.Mesh | undefined) ?? null;
+          if (p.modelo.userData) p.modelo.userData.cabezaV2 = cabV2;
+        }
+        if (cabV2?.morphTargetInfluences) {
+          const estadoFacial = calcularEstadoFacialV2({
+            tiempo: this.tiempo,
+            semilla: (p.opciones.semilla ?? p.id) + p.id,
+            habla,
+            apertura: p.boca ?? 0,
+            texto: p.textoHablaV2,
+            emocion: p.emocionV2 ?? (p.estado === "celebrar" ? "sonrisa" : "neutra"),
+          });
+          aplicarExpresionMPFB2(cabV2, estadoFacial, Math.min(1, step * 18));
+        }
+      }
       const retrato = this.retratos.get(p.modelo);
       if (retrato) {
         retrato.cerca = cercaDelRostro(dCam, retrato.cerca);
@@ -2584,7 +2664,7 @@ export class GestorPersonajes {
           flash.visible = v > 0;
           if (v > 0) flash.scale.setScalar(0.25 + 0.55 * v);
         }
-        if (p.usaGlb && !p.esJugador && (p.fijo || p.asiento || p.modelo.position.z)) {
+        if (p.usaGlb && !p.lodV2 && !p.esJugador && (p.fijo || p.asiento || p.modelo.position.z)) {
           const peso = (a?: THREE.AnimationAction) => a?.isRunning() ? a.getEffectiveWeight() : 0;
           const mezcla = Math.min(1, peso(p.acciones.sentado) + peso(p.acciones.sentado_hablar));
           if (mezcla || p.modelo.position.z) {
@@ -2600,7 +2680,7 @@ export class GestorPersonajes {
     }
 
     this.cacheRostros.actualizar(this.rostrosVisibles);
-    this.stats = { activos: this.activos, visibles, animados, modeloReal: !!this.recursos };
+    this.stats = { activos: this.activos, visibles, animados, modeloReal: !!(this.recursosV2 || this.recursos) };
   }
 
   estadisticas(): EstadisticasPersonajes {

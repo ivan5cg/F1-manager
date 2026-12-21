@@ -70,6 +70,7 @@ export function crearPostPaddock(renderer: THREE.WebGLRenderer, escritorio: bool
   let q = 0;
   let ancho = 2;
   let alto = 2;
+  let primerFrame = true;
   let p: null | {
     rt: THREE.WebGLRenderTarget; composer: EffectComposer; ao: GTAOPass; bloom: UnrealBloomPass; grado: ShaderPass; comprobado: boolean;
   } = null;
@@ -148,7 +149,9 @@ export function crearPostPaddock(renderer: THREE.WebGLRenderer, escritorio: bool
       Object.assign(ambiente, a);
     },
     render(scene, camera) {
-      if (!puede || q < 2 || !p) {
+      // En el primer fotograma pintamos directo y escalonamos GTAO/Bloom al siguiente para suavizar la entrada al paddock
+      if (!puede || q < 2 || !p || primerFrame) {
+        primerFrame = false;
         renderer.render(scene, camera);
         anotar();
         return;

@@ -3,7 +3,12 @@ import "./salas/salas.css";
 import "../paddock/paddock.css";
 import { actualizarCronica, hechosDelFinde } from "../sim/cronica";
 import { contextoCronica } from "./cronica";
+import { abrirRuedaPrensa } from "./ruedaPrensa";
+import { abrirTrasCarrera } from "./despuesCarrera";
+import { prepararTrasCarrera, tocaTrasCarrera, trasCarreraDePrueba } from "../sim/despuesCarrera";
+import { cronicaDePrueba } from "../sim/anclas";
 import { abrirReunion, necesitaReunion } from "./reunion";
+import { abrirFabrica } from "./fabrica";
 import "./tema-limpio.css";
 
 // tema visual (las fichas de color están en style.css y tema-limpio.css); se elige en Ajustes
@@ -59,7 +64,7 @@ function pendingSnap(): SessionSnapshot | null {
 }
 
 /** Cierra una sesión terminada (jugada o simulada): guarda resultados y enseña la pantalla de resultados. */
-function finishSession(wk: Weekend, kind: SessionKind, sess: Session) {
+function finishSession(wk: Weekend, kind: SessionKind, sess: Session, simulada = false) {
   const s = season!;
   const st = wk.st;
   clearSession();
@@ -93,6 +98,8 @@ function finishSession(wk: Weekend, kind: SessionKind, sess: Session) {
   } else if (kind === "RACE") {
     if (st.pu) s.pu = st.pu;
     s.rounds.push({ round: st.round, circuitId: st.circuitId, q: st.results.Q, sprint: st.results.SPRINT, race: st.results.RACE, raceTable: st.scoring?.RACE, sprintTable: st.scoring?.SPRINT, summary: st.summaries?.RACE, sprintSummary: st.summaries?.SPRINT });
+    // lo que hace falta para la zona mixta y el debrief, que vienen tras los resultados (PLAN-PADDOCK-GP.md, fase 5)
+    s.trasCarrera = prepararTrasCarrera(sess, st, s.round, simulada);
     s.round++;
     s.weekend = null;
     // cambios de piloto para la próxima carrera: lesiones tras un accidente y destituciones
@@ -253,6 +260,8 @@ const nav: Nav = {
       nav.weekend();
       return;
     }
+    // después de la carrera: la zona mixta y, si se corrió, el debrief (PLAN-PADDOCK-GP.md, fase 5)
+    if (s && tocaTrasCarrera(s)) { abrirTrasCarrera(s, () => nav.season()); return; }
     if (s) seasonScreen(nav, s); else nav.home();
     window.scrollTo(0, 0);
   },
@@ -269,7 +278,18 @@ const nav: Nav = {
     if (sim) nav.simulate("TEST");
     else nav.session("TEST", pend && pend.kind === "TEST" ? pend : undefined);
   },
-  weekend() { if (season?.weekend && !season.weekend.preseason) weekendScreen(nav, season, pendingSnap()); else nav.season(); window.scrollTo(0, 0); },
+  weekend() {
+    if (season?.weekend && !season.weekend.preseason) {
+      weekendScreen(nav, season, pendingSnap());
+      const cid = season.weekend.circuitId;
+      if (!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData) {
+        const preload = () => { import("./map3d").then((mod) => void mod.loadTrackEnv(cid)).catch(() => {}); };
+        const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+        if (ric) ric(preload, { timeout: 2000 }); else setTimeout(preload, 900);
+      }
+    } else nav.season();
+    window.scrollTo(0, 0);
+  },
   session(kind: SessionKind, snap?: SessionSnapshot) {
     const s = season!;
     // antes de la carrera, la reunión de estrategia en el hospitality (PLAN-PADDOCK-GP.md, fase 1)
@@ -302,7 +322,7 @@ const nav: Nav = {
       const a = ov.querySelector<HTMLElement>("#simp"), b = ov.querySelector<HTMLElement>("#simb");
       if (a) a.textContent = `${pct} %`;
       if (b) b.style.width = `${pct}%`;
-    }, () => { ov.remove(); finishSession(wk, kind, sess); });
+    }, () => { ov.remove(); finishSession(wk, kind, sess, true); });
   },
 };
 
@@ -346,6 +366,54 @@ void claimTab().then(initStore).then(() => {
     sp.weekend.next = new Weekend(sp.weekend, getTrack(cid), TEAMS, t.id).sessions().indexOf("RACE");
     const otra = () => location.reload();
     abrirReunion(sp, otra, otra, { prueba: true, modo: params.get("modo") === "2d" ? "2d" : undefined });
+    return;
+  }
+  // Prueba de la rueda de prensa del jueves (PLAN-PADDOCK-GP.md, fase 4): ?rueda=prueba (&equipo=<id>, &circuito=<id>,
+  // &semilla=<n>, &modo=2d). Una temporada de ejemplo en la ronda 3, con crónica; no se guarda nada.
+  if (params.get("rueda") === "prueba") {
+    const t = TEAMS.find((x) => x.id === params.get("equipo")) ?? TEAMS[1];
+    const cid = CIRCUITS[params.get("circuito") ?? ""] ? params.get("circuito")! : "monza";
+    const sp = gpSeason({ team: t.id, circuit: cid, sprint: false, tiempo: "seco" });
+    sp.gp = undefined;
+    sp.round = 2;
+    sp.seed = Number(params.get("semilla") ?? 7);
+    sp.weekend = gpWeekend(sp, CIRCUITS[cid], TEAMS);
+    sp.weekend.next = 0;
+    sp.weekend.preseason = false;
+    sp.cronica = cronicaDePrueba(t, TEAMS);
+    const otra = () => location.reload();
+    abrirRuedaPrensa(sp, otra, { prueba: true, modo: params.get("modo") === "2d" ? "2d" : undefined });
+    return;
+  }
+  // Prueba de después de la carrera (PLAN-PADDOCK-GP.md, fase 5): ?trascarrera=prueba (&equipo=<id>, &circuito=<id>,
+  // &modo=2d, &simulada=1 para ver solo la zona mixta). Una carrera de ejemplo; no se guarda nada.
+  if (params.get("trascarrera") === "prueba") {
+    const t = TEAMS.find((x) => x.id === params.get("equipo")) ?? TEAMS[1];
+    const cid = CIRCUITS[params.get("circuito") ?? ""] ? params.get("circuito")! : "monza";
+    const sp = gpSeason({ team: t.id, circuit: cid, sprint: false, tiempo: "seco" });
+    sp.gp = undefined;
+    sp.round = 3;
+    sp.seed = Number(params.get("semilla") ?? 7);
+    sp.weekend = null;
+    sp.cronica = cronicaDePrueba(t, TEAMS);
+    sp.trasCarrera = trasCarreraDePrueba(t, TEAMS, 2, cid, params.get("simulada") === "1");
+    abrirTrasCarrera(sp, () => location.reload(), { prueba: true, modo: params.get("modo") === "2d" ? "2d" : undefined });
+    return;
+  }
+  // Prueba de la fábrica 3D (PLAN-PADDOCK-GP.md, fase 6): ?fabrica=prueba (&equipo=<id>, &modo=2d)
+  if (params.get("fabrica") === "prueba") {
+    const t = TEAMS.find((x) => x.id === params.get("equipo")) ?? TEAMS[1];
+    const sp = gpSeason({ team: t.id, circuit: "monza", sprint: false, tiempo: "seco" });
+    sp.gp = undefined;
+    sp.dev = { budget: 35, parts: [] };
+    sp.cronica = cronicaDePrueba(t, TEAMS);
+    const otra = () => location.reload();
+    abrirFabrica(nav, sp, otra, { prueba: true, modo: params.get("modo") === "2d" ? "2d" : undefined });
+    return;
+  }
+  // Visor interactivo de Personajes v2 MPFB2 (PLAN-PERSONAJES-V2.md, fase 1): ?personajes=v2
+  if (params.get("personajes") === "v2") {
+    void import("../paddock/visorPersonajesV2").then((m) => m.abrirVisorPersonajesV2(() => { history.replaceState(null, "", location.pathname); enter(); }));
     return;
   }
   // Prueba del mercado de fichajes 3D (bloque 8b): ?mercado=prueba (&q=0|1|2, &equipo=<id>)
@@ -451,15 +519,20 @@ void claimTab().then(initStore).then(() => {
       | null;
     const equipoPrueba = eqParam && TEAMS.some((t) => t.id === eqParam) ? eqParam : (season?.playerTeam ?? TEAMS[0].id);
     const semillaPrueba = Number(params.get("semilla") ?? 2026) || 2026;
-    // ?encuentros=1: encuentros reales del momento con una temporada de prueba (para probar los abordajes, J1).
+    // ?encuentros=1: encuentros reales del momento con una temporada de prueba (para probar los abordajes, J1), con una
+    // crónica de ejemplo para que haya de qué hablar (PLAN-PADDOCK-GP.md, fase 3).
     const encuentrosPrueba = params.get("encuentros") === "1"
-      ? import("../sim/encuentros").then((e) =>
+      ? Promise.all([import("../sim/encuentros"), import("../sim/anclas")]).then(([e, an]) =>
           e.encuentrosDe(
-            { v: 1, playerTeam: equipoPrueba, seed: semillaPrueba, round: 2, weekend: null, rounds: [], grid: TEAMS } as unknown as SeasonState,
+            {
+              v: 1, playerTeam: equipoPrueba, seed: semillaPrueba, round: 2, weekend: null, rounds: [], grid: TEAMS,
+              cronica: an.cronicaDePrueba(TEAMS.find((t) => t.id === equipoPrueba) ?? TEAMS[0], TEAMS),
+            } as unknown as SeasonState,
             momParam ?? "antes_carrera",
             semillaPrueba,
             TEAMS,
             { circuitId: circId, results: {} } as unknown as import("../sim/weekend").WeekendState,
+            { def: circDef },
           ))
       : Promise.resolve(undefined);
     void Promise.all([import("../paddock/prueba"), encuentrosPrueba]).then(([m, encuentros]) =>

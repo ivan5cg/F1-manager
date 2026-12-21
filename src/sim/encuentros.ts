@@ -14,6 +14,8 @@ import { applyPress, carRank, expectedPos, moralOf, rivalryOf } from "./morale";
 import { caracterOf, hash, type Caracter } from "./caracter";
 import { carLevel, type DevArea } from "./development";
 import { setupSigma } from "./setup";
+import { anclasDelMomento, elegirAncla, type Ancla, type RolAncla } from "./anclas";
+import { ruedaDePrensa } from "./ruedaPrensa";
 
 const AREA_PIEZA: Record<DevArea, string> = {
   aero: "paquete aerodinámico",
@@ -37,7 +39,11 @@ export type TipoEncuentro =
   | "piloto_rival"
   | "jefe_rival"
   | "periodista"
-  | "invitado_vip";
+  | "invitado_vip"
+  /** Fase 5: después de la carrera, detrás de la valla (despuesCarrera.ts). */
+  | "zona_mixta"
+  /** Fase 5: el debrief con tus pilotos en el hospitality. */
+  | "debrief";
 
 export type RolEncuentro = "periodista" | "ingeniero" | "piloto" | "jefe" | "fia" | "vip";
 export type TonoOpcion = "diplomatico" | "agresivo" | "cercano" | "estrategico" | "evasivo";
@@ -130,6 +136,8 @@ export interface ContextoEncuentro {
   promesaRota?: PromesaPaddock["tipo"];
   alianzaActiva?: boolean;
   directivaActiva?: string;
+  /** Fase 3: lo que le dijiste a esta persona (o sobre este hilo) en un gran premio anterior («en Monza me dijiste…»). */
+  recuerdo?: { ronda: number; circuitoId?: string; clave: string; tipo: TipoEncuentro; quien: string };
 }
 
 export interface Encuentro {
@@ -151,6 +159,26 @@ export interface Encuentro {
   alIgnorar: EfectoEncuentro;
   /** Índice de opción elegida si ya se resolvió en esta ronda (-1 = ignorado). */
   resuelto?: number;
+  /** El momento del fin de semana en el que sale. */
+  momento?: MomentoPaddock;
+  /** La ronda (índice) de la que se habla, si no es la actual (fase 5: después de la carrera ya corre la siguiente). */
+  ronda?: number;
+  /** Fase 3 (PLAN-PADDOCK-GP.md): de qué hecho o hilo de la crónica sale la charla y sus datos (ver anclas.ts). */
+  ancla?: Ancla;
+}
+
+/** Fase 3: lo que respondiste en una charla anclada, para que te lo recuerden más adelante. */
+export interface RecuerdoPaddock {
+  ronda: number;
+  circuitoId?: string;
+  quien: string;
+  tipo: TipoEncuentro;
+  /** La respuesta que diste (claveTexto de la opción). */
+  clave: string;
+  tono: TonoOpcion;
+  hiloId?: string;
+  /** La ronda en la que ya te lo recordaron. */
+  usadoEn?: number;
 }
 
 export interface PistaGarajeRival {
@@ -211,6 +239,14 @@ export interface PaddockState {
   promesas?: PromesaPaddock[];
   /** Última promesa incumplida, para que pilotos o prensa te la recuerden. */
   ultimaPromesaRota?: { ronda: number; tipo: PromesaPaddock["tipo"]; piloto?: string };
+  /** Fase 3: de qué se ha hablado ya en este gran premio (id del ancla → «momento|tipo de encuentro»). */
+  anclasRonda?: Record<string, string>;
+  /** Fase 4: la rueda de prensa del jueves ya se hizo o se dejó (no vuelve a abrirse en esta ronda). */
+  ruedaCerrada?: boolean;
+  /** Fase 3: en qué ronda se habló por última vez de cada hilo o asunto que dura (para no repetirlo cada carrera). */
+  anclasPrevias?: Record<string, number>;
+  /** Fase 3: lo que has respondido en las charlas ancladas (las últimas 30), para recordártelo. */
+  recuerdos?: RecuerdoPaddock[];
 }
 
 export interface ResultadoEncuentro {
@@ -220,6 +256,15 @@ export interface ResultadoEncuentro {
   denuncia?: DenunciaFia;
   resumen: string;
 }
+
+/** Fase 3: temas que ya son un recuerdo en sí (el tanteo, tu denuncia, la promesa rota): no se les antepone otro. */
+const SIN_RECUERDO = new Set(["ctx_rival_rumor", "ctx_jefe_denuncia", "ctx_promesa_rota"]);
+
+/** Fase 3: carreras que pasan antes de que la misma persona vuelva a sacarte el mismo hilo o asunto. */
+export const CARRERAS_SIN_REPETIR = 3;
+
+/** Fase 3: cuánto aviva (+) o calma (−) un hilo de la temporada cada tono de respuesta. */
+export const AJUSTE_HILO: Record<TonoOpcion, number> = { agresivo: 0.15, evasivo: 0.05, estrategico: 0, cercano: -0.1, diplomatico: -0.1 };
 
 /** Cuántas frases de NPC se recuerdan al cambiar de ronda (unas 6 carreras). */
 export const MEMORIA_DIALOGOS = 120;
@@ -251,6 +296,9 @@ export function asegurarEstadoPaddock(s: SeasonState): PaddockState {
     s.paddock.garajesVistos = [];
     s.paddock.acciones = [];
     s.paddock.notasEspionaje = [];
+    s.paddock.anclasRonda = {};
+    s.paddock.ruedaCerrada = false;
+    s.paddock.anclasPrevias = Object.fromEntries(Object.entries(s.paddock.anclasPrevias ?? {}).filter(([, r]) => ronda - r < CARRERAS_SIN_REPETIR));
     s.paddock.directivasFia = (s.paddock.directivasFia ?? []).filter((d) => d.hastaRonda >= ronda);
     s.paddock.alianzas = (s.paddock.alianzas ?? []).filter((a) => a.hastaRonda >= ronda);
     if (s.paddock.ajusteTecnico && s.paddock.ajusteTecnico.ronda !== ronda) {
@@ -274,7 +322,7 @@ export function momentoDe(st: WeekendState | null, paddock?: PaddockState): Mome
   if (!st) return "jueves";
   if (st.results.RACE) return "despues_carrera";
   if (st.next === 0) {
-    return paddock?.prensaJuevesHecha ? "antes_libres" : "jueves";
+    return paddock?.prensaJuevesHecha || paddock?.ruedaCerrada ? "antes_libres" : "jueves";
   }
   const seq = st.sprint
     ? (["FP1", "SQ", "SPRINT", "Q", "RACE"] as const)
@@ -352,7 +400,7 @@ export const PERIODISTAS = [
   "Ted Kravitz",
 ];
 
-function jefeDe(team: TeamDef): string {
+export function jefeDe(team: TeamDef): string {
   return JEFES_POR_DEFECTO[team.id] ?? `Jefe de ${team.nombre}`;
 }
 
@@ -373,11 +421,11 @@ function invitadoVip(circuitId: string | undefined, rng: Rng): { tipo: "estrella
   }
 }
 
-function semillaDe(semilla: number, ronda: number, momento: MomentoPaddock, extra = ""): number {
+export function semillaDe(semilla: number, ronda: number, momento: MomentoPaddock, extra = ""): number {
   return ((semilla * 2654435761) ^ hash(`${ronda}|${momento}|${extra}`)) >>> 0;
 }
 
-function posicionMundialEquipo(s: SeasonState, team: TeamDef, teams: TeamDef[]): number {
+export function posicionMundialEquipo(s: SeasonState, team: TeamDef, teams: TeamDef[]): number {
   if (s.rounds.length > 0) {
     const idx = teamStandings(s, teams).findIndex((x) => x.team.id === team.id);
     if (idx >= 0) return idx + 1;
@@ -409,7 +457,7 @@ function resultadoRecientePiloto(
   return undefined;
 }
 
-function resultadoRecienteEquipo(
+export function resultadoRecienteEquipo(
   s: SeasonState,
   team: TeamDef,
   teams: TeamDef[],
@@ -432,7 +480,7 @@ function resultadoRecienteEquipo(
   return best === 1 ? "victoria" : best <= 3 ? "podio" : best <= 10 ? "puntos" : "fuera";
 }
 
-function ultimaPosicionEquipo(s: SeasonState, team: TeamDef, teams: TeamDef[]): number | undefined {
+export function ultimaPosicionEquipo(s: SeasonState, team: TeamDef, teams: TeamDef[]): number | undefined {
   const last = s.rounds[s.rounds.length - 1]?.race;
   if (!last?.length) return undefined;
   let id = 0;
@@ -473,6 +521,7 @@ export function encuentrosDe(
   semilla: number,
   equipos?: TeamDef[],
   st?: WeekendState | null,
+  extra?: { def?: any; jefes?: Record<string, string> },
 ): Encuentro[] {
   const teams = equipos?.length ? equipos : (s.grid ?? []);
   const miEquipo = teams.find((t) => t.id === s.playerTeam) ?? teams[0];
@@ -508,514 +557,448 @@ export function encuentrosDe(
   const periodista = (idx: number) => PERIODISTAS[(rng.int(0, PERIODISTAS.length - 1) + idx) % PERIODISTAS.length];
 
   // ------------------------------------------------------------------
-  // PRIORIDAD 1 · Rueda de prensa obligatoria del jueves (2 o 3 preguntas rápidas)
+  // PRIORIDAD 1 · Rueda de prensa obligatoria del jueves, en panel con dos jefes rivales (fase 4, ruedaPrensa.ts):
+  // aquí, tus preguntas
   // ------------------------------------------------------------------
   if (momento === "jueves" && !s.gp) {
-    const nPreg = rng.next() < 0.45 ? 3 : 2;
-    const temasJueves = ["jueves_expectativas", "jueves_duelo_interno", "jueves_rivales", "jueves_evoluciones"];
-    const tieneMate = pB.nombre !== pA.nombre;
-    const tipoPromesaPrensa: PromesaPaddock["tipo"] = posEsperada <= 4 ? "podio" : "puntos";
-    for (let i = 0; i < nPreg; i++) {
-      const tema = temasJueves[i];
-      const v = rng.int(0, 999);
-      const id = `prensa_jueves_${i + 1}`;
-      const opciones: OpcionEncuentro[] =
-        tema === "jueves_expectativas"
-          ? [
-              {
-                id: "ambicioso",
-                claveTexto: "jueves_exp_ambicioso",
-                tono: "agresivo",
-                efecto: acotarEfecto({
-                  moral: { [pA.nombre]: 3, ...(tieneMate ? { [pB.nombre]: 2 } : {}) },
-                  repPrensa: 4,
-                  titular: `${miEquipo.nombre} avisa el jueves: «Venimos a pelear arriba»`,
-                  promesa: { tipo: tipoPromesaPrensa, origen: "prensa" },
-                }),
-              },
-              {
-                id: "prudente",
-                claveTexto: "jueves_exp_prudente",
-                tono: "diplomatico",
-                efecto: acotarEfecto({
-                  moral: { [pA.nombre]: 1, ...(tieneMate ? { [pB.nombre]: 2 } : {}) },
-                  repPrensa: 2,
-                }),
-              },
-              {
-                id: "esquivo",
-                claveTexto: "jueves_exp_esquivo",
-                tono: "evasivo",
-                efecto: acotarEfecto({ repPrensa: -2 }),
-              },
-            ]
-          : tema === "jueves_duelo_interno"
-            ? [
-                {
-                  id: "igualdad",
-                  claveTexto: "jueves_duelo_igualdad",
-                  tono: "diplomatico",
-                  efecto: acotarEfecto({
-                    moral: { [pA.nombre]: -1, ...(tieneMate ? { [pB.nombre]: 4 } : {}) },
-                    repPrensa: 3,
-                  }),
-                },
-                {
-                  id: "respaldo_a",
-                  claveTexto: "jueves_duelo_respaldo",
-                  tono: "estrategico",
-                  efecto: acotarEfecto({
-                    moral: { [pA.nombre]: 5, ...(tieneMate ? { [pB.nombre]: -5 } : {}) },
-                    repPrensa: 4,
-                    titular: `${miEquipo.nombre} cierra filas en torno a ${pA.nombre.split(" ").slice(1).join(" ") || pA.nombre}`,
-                    promesa: { tipo: "prioridad", piloto: pA.nombre, origen: "prensa" },
-                  }),
-                },
-                {
-                  id: "pista_decide",
-                  claveTexto: "jueves_duelo_pista",
-                  tono: "cercano",
-                  efecto: acotarEfecto({
-                    moral: { [pA.nombre]: 2, ...(tieneMate ? { [pB.nombre]: 1 } : {}) },
-                    repPrensa: 2,
-                  }),
-                },
-              ]
-            : [
-                {
-                  id: "picante",
-                  claveTexto: "jueves_riv_picante",
-                  tono: "agresivo",
-                  efecto: acotarEfecto({
-                    repPrensa: 5,
-                    moral: { [pA.nombre]: 2 },
-                    titular: `Tensión en la rueda de prensa: ${miEquipo.nombre} señala a sus rivales`,
-                  }),
-                },
-                {
-                  id: "respeto",
-                  claveTexto: "jueves_riv_respeto",
-                  tono: "diplomatico",
-                  efecto: acotarEfecto({ repPrensa: 2, moral: { [pB.nombre]: 1 } }),
-                },
-              ];
+    for (const e of ruedaDePrensa(s, semilla, teams, st, extra).encuentros) add(e);
+  }
 
+  // ------------------------------------------------------------------
+  // Fase 3 (PLAN-PADDOCK-GP.md): cada encuentro de aquí abajo se ancla a algo concreto de la crónica (un hecho, un
+  // hilo, el mundo de fuera o el circuito, ver anclas.ts). Si no hay de qué hablar, no hay charla.
+  // ------------------------------------------------------------------
+  const cands = anclasDelMomento({ s, st, momento, mio: miEquipo, teams, def: extra?.def }, rng);
+  const usadas = s.paddock?.rondaActual === rondaActual ? (s.paddock.anclasRonda ?? {}) : {};
+  // (un hilo o un asunto que dura no vuelve a salir con el mismo rol hasta pasadas unas carreras)
+  const previas = s.paddock?.anclasPrevias ?? {};
+  const reciente = (a: Ancla) =>
+    (a.fuente === "hilo" || a.fuente === "estado") && previas[a.id] !== undefined && previas[a.id] < rondaActual && rondaActual - previas[a.id] < CARRERAS_SIN_REPETIR;
+  const tomadas = new Set<string>();
+  const baseDe = (id: string) => id.replace(/:(per|rival|jefe|batido)$/, "");
+  const elegir = (rol: RolAncla, tipo: TipoEncuentro, filtro?: (a: Ancla) => boolean): Ancla | undefined => {
+    const a = elegirAncla(cands, rol, tipo, momento, usadas, tomadas, rng, (x) => !tomadas.has(baseDe(x.id)) && !reciente(x) && (!filtro || filtro(x)));
+    if (a) { tomadas.add(a.id); tomadas.add(baseDe(a.id)); }
+    return a;
+  };
+  const recuerdos = s.paddock?.recuerdos ?? [];
+  /** Lo que le dijiste a esta persona (o sobre este hilo) en un gran premio anterior, si no te lo ha recordado ya. */
+  const recuerdoPara = (quien: string, ancla?: Ancla): ContextoEncuentro["recuerdo"] => {
+    // (el tanteo ya es un recuerdo en sí; y a cada persona, como mucho un recuerdo por gran premio)
+    if ((ancla && SIN_RECUERDO.has(ancla.tema)) || recuerdos.some((r) => r.quien === quien && r.usadoEn === rondaActual)) return undefined;
+    for (let i = recuerdos.length - 1; i >= 0; i--) {
+      const r = recuerdos[i];
+      if (r.usadoEn !== undefined || r.ronda >= rondaActual || rondaActual - r.ronda > 8) continue;
+      const mismoHilo = !!ancla?.hiloId && r.hiloId === ancla.hiloId;
+      // (con la misma persona sin hilo de por medio, solo lo del gran premio anterior y una de cada dos veces)
+      const mismaPersona = r.quien === quien && rondaActual - r.ronda === 1 && hash(`${quien}|${rondaActual}|${momento}`) % 2 === 0;
+      if (mismoHilo || mismaPersona) return { ronda: r.ronda, circuitoId: r.circuitoId, clave: r.clave, tipo: r.tipo, quien: r.quien };
+    }
+    return undefined;
+  };
+
+  // ------------------------------------------------------------------
+  // PRIORIDAD 2 · El director técnico (tanda larga, pieza que llega o no rinde, lo que pide el circuito)
+  // ------------------------------------------------------------------
+  const piezaLista = s.dev?.parts?.find((p) => p.ready === (s.round ?? 0));
+  if (momento === "jueves" || momento === "antes_libres" || momento === "despues_libres" || momento === "antes_clasi") {
+    const ancla = elegir("ingeniero", "aviso_tecnico");
+    if (ancla) {
+      const pieza = ancla.tema === "tecnico_paquete" && piezaLista ? AREA_PIEZA[piezaLista.area] : String(ancla.datos.area ?? "paquete aerodinámico");
+      const quien = s.equipo?.tecnico ?? `Director técnico de ${miEquipo.nombre}`;
       add({
-        id,
-        tipo: "prensa_jueves",
-        prioridad: 1,
-        obligatorio: true,
-        icono: "🎙️",
-        rolNpc: "periodista",
-        quien: periodista(i),
-        tema,
-        variante: v,
+        id: `aviso_tecnico_${momento}`,
+        tipo: "aviso_tecnico",
+        prioridad: 2,
+        obligatorio: false,
+        icono: "🔧",
+        rolNpc: "ingeniero",
+        quien,
+        equipoId: miEquipo.id,
+        equipoNombre: miEquipo.nombre,
+        tema: ancla.tema,
+        variante: rng.int(0, 999),
+        momento,
+        ancla,
         contexto: {
-          pilotoPropio: pA.nombre,
-          companero: tieneMate ? pB.nombre : undefined,
-          posicionReciente: posReciente,
-          posicionMundial: posMundial,
-          ultimoResultado: resEquipo,
+          pieza,
+          pilotoPropio: ancla.piloto ?? pA.nombre,
+          companero: pB.nombre !== pA.nombre ? (ancla.piloto === pB.nombre ? pA.nombre : pB.nombre) : undefined,
           circuitoId,
-          promesaRota: promesaRotaGlobal && !promesaRotaGlobal.piloto ? promesaRotaGlobal.tipo : undefined,
+          ultimoResultado: resEquipo,
+          recuerdo: recuerdoPara(quien, ancla),
         },
-        opciones,
-        alIgnorar: acotarEfecto({ repPrensa: -4 }),
+        opciones: [
+          {
+            id: "arriesgar",
+            claveTexto: "tec_arriesgar",
+            tono: "agresivo",
+            efecto: acotarEfecto({
+              moral: { [pA.nombre]: 3, ...(pB.nombre !== pA.nombre ? { [pB.nombre]: 2 } : {}) },
+              titular: `${miEquipo.nombre} apuesta fuerte con su evolución de ${pieza.toLowerCase()}`,
+              ajusteTecnico: "arriesgar",
+            }),
+          },
+          {
+            id: "validar",
+            claveTexto: "tec_validar",
+            tono: "estrategico",
+            efecto: acotarEfecto({
+              moral: { [pA.nombre]: 2, ...(pB.nombre !== pA.nombre ? { [pB.nombre]: 1 } : {}) },
+              ajusteTecnico: "validar",
+            }),
+          },
+          {
+            id: "conservador",
+            claveTexto: "tec_conservador",
+            tono: "diplomatico",
+            efecto: acotarEfecto({
+              moral: { [pA.nombre]: -2, ...(pB.nombre !== pA.nombre ? { [pB.nombre]: -1 } : {}) },
+              ajusteTecnico: "conservador",
+            }),
+          },
+        ],
+        alIgnorar: acotarEfecto({ moral: { [pA.nombre]: -1 } }),
       });
     }
   }
 
   // ------------------------------------------------------------------
-  // PRIORIDAD 2 · Avisos del director técnico (pieza lista, túnel o paquete)
+  // PRIORIDAD 3 · Tu piloto: lo que le ha pasado en la sesión, en la última carrera o en un hilo suyo
   // ------------------------------------------------------------------
-  const piezaLista = s.dev?.parts?.find((p) => p.ready === (s.round ?? 0));
-  const hayPaquete = !!s.weekend?.pkgTest || !!piezaLista;
-  const hayTunel = !!s.dev?.aero;
-  if (
-    (momento === "jueves" || momento === "antes_libres" || momento === "despues_libres") &&
-    (hayPaquete || hayTunel || rng.next() < 0.55)
-  ) {
-    const pieza = piezaLista ? AREA_PIEZA[piezaLista.area] : "paquete aerodinámico";
-    const temaTec = hayPaquete ? "tecnico_paquete" : hayTunel ? "tecnico_tunel" : "tecnico_reglaje";
-    add({
-      id: `aviso_tecnico_${momento}`,
-      tipo: "aviso_tecnico",
-      prioridad: 2,
-      obligatorio: false,
-      icono: "🔧",
-      rolNpc: "ingeniero",
-      quien: s.equipo?.tecnico ?? `Director técnico de ${miEquipo.nombre}`,
-      equipoId: miEquipo.id,
-      equipoNombre: miEquipo.nombre,
-      tema: temaTec,
-      variante: rng.int(0, 999),
-      contexto: {
-        pieza,
-        pilotoPropio: pA.nombre,
-        companero: pB.nombre !== pA.nombre ? pB.nombre : undefined,
-        circuitoId,
-        ultimoResultado: resEquipo,
-      },
-      opciones: [
-        {
-          id: "arriesgar",
-          claveTexto: "tec_arriesgar",
-          tono: "agresivo",
-          efecto: acotarEfecto({
-            moral: { [pA.nombre]: 3, ...(pB.nombre !== pA.nombre ? { [pB.nombre]: 2 } : {}) },
-            titular: `${miEquipo.nombre} apuesta fuerte con su evolución de ${pieza.toLowerCase()}`,
-            ajusteTecnico: "arriesgar",
-          }),
+  {
+    const ancla = elegir("mi_piloto", "mi_piloto", (a) => misPilotos.some((p) => p.nombre === a.piloto));
+    const elegido = ancla ? misPilotos.find((p) => p.nombre === ancla.piloto) : undefined;
+    if (ancla && elegido) {
+      const companero = misPilotos.find((p) => p.nombre !== elegido.nombre);
+      const moral = moralOf(s, elegido.nombre);
+      const resPiloto = resultadoRecientePiloto(s, teams, elegido.nombre) ?? resEquipo;
+      const tienePromesaRota = ancla.tema === "ctx_promesa_rota";
+      // (el ánimo con el que lo cuenta: su voz de siempre, de dialogosPilotos.ts)
+      const temaPiloto = tienePromesaRota
+        ? "mi_piloto_promesa_rota"
+        : momento === "despues_carrera"
+          ? ancla.polaridad === "bueno" ? "mi_piloto_euforia" : "mi_piloto_balance"
+          : ancla.polaridad === "bueno"
+            ? moral >= 50 ? "mi_piloto_motivado" : "mi_piloto_peticion"
+            : ancla.polaridad === "malo"
+              ? moral <= 50 ? "mi_piloto_molesto" : "mi_piloto_peticion"
+              : moral <= 42 ? "mi_piloto_molesto" : moral >= 75 ? "mi_piloto_motivado" : "mi_piloto_peticion";
+
+      const promesaPiloto =
+        temaPiloto === "mi_piloto_molesto" || temaPiloto === "mi_piloto_promesa_rota"
+          ? ({ tipo: "mejora", piloto: elegido.nombre, origen: "piloto" } as const)
+          : temaPiloto === "mi_piloto_peticion"
+            ? ({ tipo: "prioridad", piloto: elegido.nombre, origen: "piloto" } as const)
+            : undefined;
+      const picaCompanero =
+        companero && (temaPiloto === "mi_piloto_molesto" || temaPiloto === "mi_piloto_peticion" || temaPiloto === "mi_piloto_promesa_rota")
+          ? { [companero.nombre]: -2 }
+          : {};
+
+      add({
+        id: `mi_piloto_${elegido.abrev}_${momento}`,
+        tipo: "mi_piloto",
+        prioridad: 3,
+        obligatorio: false,
+        icono: tienePromesaRota ? "🤨" : ancla.polaridad === "malo" && moral <= 50 ? "😠" : ancla.polaridad === "bueno" ? "😄" : "💬",
+        rolNpc: "piloto",
+        quien: elegido.nombre,
+        equipoId: miEquipo.id,
+        equipoNombre: miEquipo.nombre,
+        caracter: caracterOf(elegido.nombre),
+        tema: temaPiloto,
+        variante: rng.int(0, 999),
+        momento,
+        ancla,
+        contexto: {
+          pilotoPropio: elegido.nombre,
+          companero: companero?.nombre,
+          moral,
+          posicionReciente: posReciente,
+          posicionClasi: posicionClasi(st, teams, elegido.nombre),
+          posicionMundial: posMundial,
+          ultimoResultado: resPiloto,
+          circuitoId,
+          promesaRota: tienePromesaRota ? promesaRotaGlobal?.tipo ?? "mejora" : undefined,
+          recuerdo: recuerdoPara(elegido.nombre, ancla),
         },
-        {
-          id: "validar",
-          claveTexto: "tec_validar",
-          tono: "estrategico",
-          efecto: acotarEfecto({
-            moral: { [pA.nombre]: 2, ...(pB.nombre !== pA.nombre ? { [pB.nombre]: 1 } : {}) },
-            ajusteTecnico: "validar",
-          }),
-        },
-        {
-          id: "conservador",
-          claveTexto: "tec_conservador",
-          tono: "diplomatico",
-          efecto: acotarEfecto({
-            moral: { [pA.nombre]: -2, ...(pB.nombre !== pA.nombre ? { [pB.nombre]: -1 } : {}) },
-            ajusteTecnico: "conservador",
-          }),
-        },
-      ],
-      alIgnorar: acotarEfecto({ moral: { [pA.nombre]: -1 } }),
-    });
+        opciones: [
+          {
+            id: "apoyar",
+            claveTexto: "piloto_apoyar",
+            tono: "cercano",
+            efecto: acotarEfecto({
+              moral: { [elegido.nombre]: 5, ...picaCompanero },
+              ...(promesaPiloto ? { promesa: promesaPiloto } : {}),
+            }),
+          },
+          {
+            id: "exigir",
+            claveTexto: "piloto_exigir",
+            tono: "agresivo",
+            efecto: acotarEfecto({
+              moral: { [elegido.nombre]: moral >= 60 ? 3 : -4 },
+            }),
+          },
+          {
+            id: "calmar",
+            claveTexto: "piloto_calmar",
+            tono: "diplomatico",
+            efecto: acotarEfecto({ moral: { [elegido.nombre]: 2 } }),
+          },
+        ],
+        alIgnorar: acotarEfecto({ moral: { [elegido.nombre]: -3 } }),
+      });
+    }
   }
 
   // ------------------------------------------------------------------
-  // PRIORIDAD 3 · Tu piloto (ánimo, peticiones, promesas rotas o euforia tras resultado)
-  // ------------------------------------------------------------------
-  if (misPilotos.length > 0) {
-    // Elegimos al piloto con moral más extrema (o por semilla)
-    const elegido =
-      misPilotos.length > 1 && Math.abs(moralOf(s, pB.nombre) - 60) > Math.abs(moralOf(s, pA.nombre) - 60)
-        ? pB
-        : misPilotos[rng.int(0, misPilotos.length - 1)];
-    const companero = misPilotos.find((p) => p.nombre !== elegido.nombre);
-    const moral = moralOf(s, elegido.nombre);
-    const resPiloto = resultadoRecientePiloto(s, teams, elegido.nombre) ?? resEquipo;
-    const tienePromesaRota =
-      momento !== "despues_carrera" &&
-      !!promesaRotaGlobal &&
-      (!promesaRotaGlobal.piloto || promesaRotaGlobal.piloto === elegido.nombre);
-    const temaPiloto =
-      momento === "despues_carrera"
-        ? posReciente && posReciente <= 3
-          ? "mi_piloto_euforia"
-          : "mi_piloto_balance"
-        : tienePromesaRota
-          ? "mi_piloto_promesa_rota"
-          : moral <= 42
-            ? "mi_piloto_molesto"
-            : moral >= 75
-              ? "mi_piloto_motivado"
-              : "mi_piloto_peticion";
-
-    const promesaPiloto =
-      temaPiloto === "mi_piloto_molesto" || temaPiloto === "mi_piloto_promesa_rota"
-        ? ({ tipo: "mejora", piloto: elegido.nombre, origen: "piloto" } as const)
-        : temaPiloto === "mi_piloto_peticion"
-          ? ({ tipo: "prioridad", piloto: elegido.nombre, origen: "piloto" } as const)
-          : undefined;
-    const picaCompanero =
-      companero && (temaPiloto === "mi_piloto_molesto" || temaPiloto === "mi_piloto_peticion" || temaPiloto === "mi_piloto_promesa_rota")
-        ? { [companero.nombre]: -2 }
-        : {};
-
-    add({
-      id: `mi_piloto_${elegido.abrev}_${momento}`,
-      tipo: "mi_piloto",
-      prioridad: 3,
-      obligatorio: false,
-      icono: tienePromesaRota ? "🤨" : moral <= 42 ? "😠" : moral >= 75 ? "😄" : "💬",
-      rolNpc: "piloto",
-      quien: elegido.nombre,
-      equipoId: miEquipo.id,
-      equipoNombre: miEquipo.nombre,
-      caracter: caracterOf(elegido.nombre),
-      tema: temaPiloto,
-      variante: rng.int(0, 999),
-      contexto: {
-        pilotoPropio: elegido.nombre,
-        companero: companero?.nombre,
-        moral,
-        posicionReciente: posReciente,
-        posicionClasi: posicionClasi(st, teams, elegido.nombre),
-        posicionMundial: posMundial,
-        ultimoResultado: resPiloto,
-        circuitoId,
-        promesaRota: tienePromesaRota ? promesaRotaGlobal?.tipo : undefined,
-      },
-      opciones: [
-        {
-          id: "apoyar",
-          claveTexto: "piloto_apoyar",
-          tono: "cercano",
-          efecto: acotarEfecto({
-            moral: { [elegido.nombre]: 5, ...picaCompanero },
-            ...(promesaPiloto ? { promesa: promesaPiloto } : {}),
-          }),
-        },
-        {
-          id: "exigir",
-          claveTexto: "piloto_exigir",
-          tono: "agresivo",
-          efecto: acotarEfecto({
-            moral: { [elegido.nombre]: moral >= 60 ? 3 : -4 },
-          }),
-        },
-        {
-          id: "calmar",
-          claveTexto: "piloto_calmar",
-          tono: "diplomatico",
-          efecto: acotarEfecto({ moral: { [elegido.nombre]: 2 } }),
-        },
-      ],
-      alIgnorar: acotarEfecto({ moral: { [elegido.nombre]: -3 } }),
-    });
-  }
-
-  // ------------------------------------------------------------------
-  // PRIORIDAD 4 · Piloto rival (pique por rivalidad o tanteo de fichaje)
+  // PRIORIDAD 4 · Piloto rival: el que te estorbó o se tocó contigo, el pique de la temporada, el que gana o el tanteado
   // ------------------------------------------------------------------
   if (rivales.length > 0 && momento !== "antes_carrera") {
-    // Buscar si existe rivalidad activa con algún piloto rival
-    let rivalElegido: { team: TeamDef; nombre: string; abrev: string; k: number; mio: string } | null = null;
-    for (const rt of rivales) {
-      for (const rd of rt.pilotos) {
-        for (const md of misPilotos) {
-          const k = rivalryOf(s, md.nombre, rd.nombre);
-          if (k >= 0.3 && (!rivalElegido || k > rivalElegido.k)) {
-            rivalElegido = { team: rt, nombre: rd.nombre, abrev: rd.abrev, k, mio: md.nombre };
-          }
-        }
-      }
+    const ancla = elegir("piloto_rival", "piloto_rival", (a) => !!a.piloto && rivales.some((t) => t.id === a.equipoId && t.pilotos.some((p) => p.nombre === a.piloto)));
+    const rt = ancla ? rivales.find((t) => t.id === ancla.equipoId) : undefined;
+    const rd = ancla && rt ? rt.pilotos.find((p) => p.nombre === ancla.piloto) : undefined;
+    if (ancla && rt && rd) {
+      const mio = ancla.otro && misPilotos.some((p) => p.nombre === ancla.otro) ? ancla.otro : pA.nombre;
+      const k = rivalryOf(s, mio, rd.nombre);
+      const hayPique = ancla.polaridad === "malo";
+      const ap = rd.nombre.split(" ").slice(1).join(" ") || rd.nombre;
+      add({
+        id: `piloto_rival_${rd.abrev}_${momento}`,
+        tipo: "piloto_rival",
+        prioridad: 4,
+        obligatorio: false,
+        icono: hayPique ? "⚔️" : "🤝",
+        rolNpc: "piloto",
+        quien: rd.nombre,
+        equipoId: rt.id,
+        equipoNombre: rt.nombre,
+        caracter: caracterOf(rd.nombre),
+        tema: hayPique ? "rival_pique" : "rival_tanteo",
+        variante: rng.int(0, 999),
+        momento,
+        ancla,
+        contexto: {
+          pilotoPropio: mio,
+          pilotoRival: rd.nombre,
+          rivalidad: k,
+          circuitoId,
+          recuerdo: recuerdoPara(rd.nombre, ancla),
+        },
+        opciones: hayPique
+          ? [
+              {
+                id: "encender",
+                claveTexto: "rival_encender",
+                tono: "agresivo",
+                efecto: acotarEfecto({
+                  moral: { [mio]: 4 },
+                  rival: { a: mio, b: rd.nombre, k: 0.18 },
+                  repPrensa: 3,
+                  titular: `Chispas en el paddock entre ${miEquipo.nombre} y ${ap}`,
+                }),
+              },
+              {
+                id: "rebajar",
+                claveTexto: "rival_rebajar",
+                tono: "diplomatico",
+                efecto: acotarEfecto({
+                  rival: { a: mio, b: rd.nombre, k: -0.15 },
+                  repRival: { equipoId: rt.id, delta: 3 },
+                }),
+              },
+              {
+                id: "tantear",
+                claveTexto: "rival_tantear",
+                tono: "estrategico",
+                accionEspecial: "tantear_fichaje",
+                efecto: acotarEfecto({
+                  rumor: { piloto: rd.nombre, equipoOrigen: rt.nombre, deltaInteres: 15 },
+                  repRival: { equipoId: rt.id, delta: -4 },
+                  titular: `Rumor en el paddock: ${miEquipo.nombre} tantea a ${rd.nombre}`,
+                }),
+              },
+            ]
+          : [
+              {
+                id: "tantear",
+                claveTexto: "rival_tantear",
+                tono: "estrategico",
+                accionEspecial: "tantear_fichaje",
+                efecto: acotarEfecto({
+                  rumor: { piloto: rd.nombre, equipoOrigen: rt.nombre, deltaInteres: 20 },
+                  repRival: { equipoId: rt.id, delta: -3 },
+                  titular: `¿Fichaje a la vista? ${miEquipo.nombre} charla en privado con ${rd.nombre}`,
+                }),
+              },
+              {
+                id: "charla_cordial",
+                claveTexto: "rival_cordial",
+                tono: "cercano",
+                efecto: acotarEfecto({
+                  repRival: { equipoId: rt.id, delta: 2 },
+                }),
+              },
+              {
+                id: "provocar",
+                claveTexto: "rival_provocar",
+                tono: "agresivo",
+                efecto: acotarEfecto({
+                  rival: { a: mio, b: rd.nombre, k: 0.2 },
+                  moral: { [mio]: 2 },
+                }),
+              },
+            ],
+        alIgnorar: acotarEfecto({}),
+      });
     }
-    if (!rivalElegido) {
-      const rt = rivales[rng.int(0, rivales.length - 1)];
-      const rd = rt.pilotos[rng.int(0, rt.pilotos.length - 1)];
-      rivalElegido = { team: rt, nombre: rd.nombre, abrev: rd.abrev, k: 0, mio: pA.nombre };
-    }
-
-    const hayPique = rivalElegido.k >= 0.3;
-    const temaRival = hayPique ? "rival_pique" : "rival_tanteo";
-    add({
-      id: `piloto_rival_${rivalElegido.abrev}_${momento}`,
-      tipo: "piloto_rival",
-      prioridad: 4,
-      obligatorio: false,
-      icono: hayPique ? "⚔️" : "🤝",
-      rolNpc: "piloto",
-      quien: rivalElegido.nombre,
-      equipoId: rivalElegido.team.id,
-      equipoNombre: rivalElegido.team.nombre,
-      caracter: caracterOf(rivalElegido.nombre),
-      tema: temaRival,
-      variante: rng.int(0, 999),
-      contexto: {
-        pilotoPropio: rivalElegido.mio,
-        pilotoRival: rivalElegido.nombre,
-        rivalidad: rivalElegido.k,
-        circuitoId,
-      },
-      opciones: hayPique
-        ? [
-            {
-              id: "encender",
-              claveTexto: "rival_encender",
-              tono: "agresivo",
-              efecto: acotarEfecto({
-                moral: { [rivalElegido.mio]: 4 },
-                rival: { a: rivalElegido.mio, b: rivalElegido.nombre, k: 0.18 },
-                repPrensa: 3,
-                titular: `Chispas en el paddock entre ${miEquipo.nombre} y ${rivalElegido.nombre.split(" ").slice(1).join(" ") || rivalElegido.nombre}`,
-              }),
-            },
-            {
-              id: "rebajar",
-              claveTexto: "rival_rebajar",
-              tono: "diplomatico",
-              efecto: acotarEfecto({
-                rival: { a: rivalElegido.mio, b: rivalElegido.nombre, k: -0.15 },
-                repRival: { equipoId: rivalElegido.team.id, delta: 3 },
-              }),
-            },
-            {
-              id: "tantear",
-              claveTexto: "rival_tantear",
-              tono: "estrategico",
-              accionEspecial: "tantear_fichaje",
-              efecto: acotarEfecto({
-                rumor: { piloto: rivalElegido.nombre, equipoOrigen: rivalElegido.team.nombre, deltaInteres: 15 },
-                repRival: { equipoId: rivalElegido.team.id, delta: -4 },
-                titular: `Rumor en el paddock: ${miEquipo.nombre} tantea a ${rivalElegido.nombre}`,
-              }),
-            },
-          ]
-        : [
-            {
-              id: "tantear",
-              claveTexto: "rival_tantear",
-              tono: "estrategico",
-              accionEspecial: "tantear_fichaje",
-              efecto: acotarEfecto({
-                rumor: { piloto: rivalElegido.nombre, equipoOrigen: rivalElegido.team.nombre, deltaInteres: 20 },
-                repRival: { equipoId: rivalElegido.team.id, delta: -3 },
-                titular: `¿Fichaje a la vista? ${miEquipo.nombre} charla en privado con ${rivalElegido.nombre}`,
-              }),
-            },
-            {
-              id: "charla_cordial",
-              claveTexto: "rival_cordial",
-              tono: "cercano",
-              efecto: acotarEfecto({
-                repRival: { equipoId: rivalElegido.team.id, delta: 2 },
-              }),
-            },
-            {
-              id: "provocar",
-              claveTexto: "rival_provocar",
-              tono: "agresivo",
-              efecto: acotarEfecto({
-                rival: { a: rivalElegido.mio, b: rivalElegido.nombre, k: 0.2 },
-                moral: { [rivalElegido.mio]: 2 },
-              }),
-            },
-          ],
-      alIgnorar: acotarEfecto({}),
-    });
   }
 
   // ------------------------------------------------------------------
-  // PRIORIDAD 5 · Jefe de equipo rival (rumor, alianza o denuncia FIA)
+  // PRIORIDAD 5 · Jefe de equipo rival: sus mejoras, tu pieza nueva, tu denuncia, su victoria, el pique o el pacto
   // ------------------------------------------------------------------
   if (rivales.length > 0 && (momento === "jueves" || momento === "despues_libres" || momento === "despues_clasi" || momento === "despues_carrera")) {
-    const rt = rivales[rng.int(0, rivales.length - 1)];
-    const rep = repRivales[rt.id] ?? 50;
-    const piezaSospechosa = ["alerón trasero flexible", "fondo plano", "conducto de frenos", "difusor"][rng.int(0, 3)];
-    const alianzaActiva = (s.paddock?.alianzas ?? []).some((a) => a.equipoId === rt.id && a.hastaRonda >= rondaActual);
-    const directivaActiva = (s.paddock?.directivasFia ?? []).find((d) => d.equipoId === rt.id && d.hastaRonda >= rondaActual)?.pieza;
-    const temaJefe = rep < 40 ? "jefe_tension" : rng.next() < 0.5 ? "jefe_alianza" : "jefe_sospecha_fia";
-    add({
-      id: `jefe_rival_${rt.id}_${momento}`,
-      tipo: "jefe_rival",
-      prioridad: 5,
-      obligatorio: false,
-      icono: "💼",
-      rolNpc: "jefe",
-      quien: jefeDe(rt),
-      equipoId: rt.id,
-      equipoNombre: rt.nombre,
-      tema: temaJefe,
-      variante: rng.int(0, 999),
-      contexto: {
-        pieza: piezaSospechosa,
-        repRival: rep,
-        circuitoId,
-        alianzaActiva,
-        directivaActiva,
-        posicionReciente: posReciente,
-      },
-      opciones: [
-        {
-          id: "alianza",
-          claveTexto: "jefe_alianza_si",
-          tono: "diplomatico",
-          accionEspecial: "alianza",
-          efecto: acotarEfecto({
-            repRival: { equipoId: rt.id, delta: 7 },
-            repPrensa: 2,
-          }),
+    const ancla = elegir("jefe_rival", "jefe_rival", (a) => rivales.some((t) => t.id === a.equipoId));
+    const rt = ancla ? rivales.find((t) => t.id === ancla.equipoId) : undefined;
+    if (ancla && rt) {
+      const rep = repRivales[rt.id] ?? 50;
+      // la pieza de la que se habla: la suya nueva o la que denunciaste; si no, una suya para contraatacar
+      const piezaSospechosa =
+        ancla.tema === "ctx_jefe_mejora" || ancla.tema === "ctx_jefe_denuncia"
+          ? String(ancla.datos.mia)
+          : ["alerón trasero flexible", "fondo plano", "conducto de frenos", "difusor"][rng.int(0, 3)];
+      const alianzaActiva = (s.paddock?.alianzas ?? []).some((a) => a.equipoId === rt.id && a.hastaRonda >= rondaActual);
+      const directivaActiva = (s.paddock?.directivasFia ?? []).find((d) => d.equipoId === rt.id && d.hastaRonda >= rondaActual)?.pieza;
+      const temaJefe =
+        ancla.tema === "ctx_jefe_mejora" || ancla.tema === "ctx_jefe_copia"
+          ? "jefe_sospecha_fia"
+          : ancla.tema === "ctx_jefe_gana" || ancla.tema === "ctx_jefe_pole" || ancla.tema === "ctx_jefe_alianza" || ancla.tema === "ctx_jefe_mundial"
+            ? rep < 40 ? "jefe_tension" : "jefe_alianza"
+            : "jefe_tension";
+      const quien = jefeDe(rt);
+      add({
+        id: `jefe_rival_${rt.id}_${momento}`,
+        tipo: "jefe_rival",
+        prioridad: 5,
+        obligatorio: false,
+        icono: "💼",
+        rolNpc: "jefe",
+        quien,
+        equipoId: rt.id,
+        equipoNombre: rt.nombre,
+        tema: temaJefe,
+        variante: rng.int(0, 999),
+        momento,
+        ancla,
+        contexto: {
+          pieza: piezaSospechosa,
+          repRival: rep,
+          circuitoId,
+          alianzaActiva,
+          directivaActiva,
+          posicionReciente: posReciente,
+          pilotoPropio: ancla.piloto ?? pA.nombre,
+          pilotoRival: ancla.otro,
+          recuerdo: recuerdoPara(quien, ancla),
         },
-        {
-          id: "denunciar_fia",
-          claveTexto: "jefe_denunciar_fia",
-          tono: "agresivo",
-          accionEspecial: "denuncia_fia",
-          efecto: acotarEfecto({
-            repRival: { equipoId: rt.id, delta: -9 },
-            repPrensa: 4,
-            titular: `${miEquipo.nombre} pide a la FIA revisar el ${piezaSospechosa} de ${rt.nombre}`,
-          }),
-        },
-        {
-          id: "desmarcarse",
-          claveTexto: "jefe_desmarcarse",
-          tono: "evasivo",
-          efecto: acotarEfecto({
-            repRival: { equipoId: rt.id, delta: -2 },
-          }),
-        },
-      ],
-      alIgnorar: acotarEfecto({ repRival: { equipoId: rt.id, delta: -2 } }),
-    });
+        opciones: [
+          {
+            id: "alianza",
+            claveTexto: "jefe_alianza_si",
+            tono: "diplomatico",
+            accionEspecial: "alianza",
+            efecto: acotarEfecto({
+              repRival: { equipoId: rt.id, delta: 7 },
+              repPrensa: 2,
+            }),
+          },
+          {
+            id: "denunciar_fia",
+            claveTexto: "jefe_denunciar_fia",
+            tono: "agresivo",
+            accionEspecial: "denuncia_fia",
+            efecto: acotarEfecto({
+              repRival: { equipoId: rt.id, delta: -9 },
+              repPrensa: 4,
+              titular: `${miEquipo.nombre} pide a la FIA revisar el ${piezaSospechosa} de ${rt.nombre}`,
+            }),
+          },
+          {
+            id: "desmarcarse",
+            claveTexto: "jefe_desmarcarse",
+            tono: "evasivo",
+            efecto: acotarEfecto({
+              repRival: { equipoId: rt.id, delta: -2 },
+            }),
+          },
+        ],
+        alIgnorar: acotarEfecto({ repRival: { equipoId: rt.id, delta: -2 } }),
+      });
+    }
   }
 
   // ------------------------------------------------------------------
-  // PRIORIDAD 6 · Periodista suelto en la plaza (fuera del jueves)
+  // PRIORIDAD 6 · Periodista suelto en la plaza (fuera del jueves): pregunta por un hilo abierto o por lo de la sesión
   // ------------------------------------------------------------------
-  if (momento !== "jueves" && !s.gp && rng.next() < 0.75) {
-    const temaPer =
-      momento === "despues_carrera"
-        ? "prensa_post_carrera"
-        : momento === "antes_clasi" || momento === "despues_clasi"
-          ? "prensa_clasi"
-          : "prensa_rumor";
-    add({
-      id: `periodista_${momento}`,
-      tipo: "periodista",
-      prioridad: 6,
-      obligatorio: false,
-      icono: "📰",
-      rolNpc: "periodista",
-      quien: periodista(2),
-      tema: temaPer,
-      variante: rng.int(0, 999),
-      contexto: {
-        pilotoPropio: pA.nombre,
-        companero: pB.nombre !== pA.nombre ? pB.nombre : undefined,
-        posicionReciente: posReciente,
-        posicionMundial: posMundial,
-        ultimoResultado: resEquipo,
-        circuitoId,
-        promesaRota: promesaRotaGlobal && !promesaRotaGlobal.piloto ? promesaRotaGlobal.tipo : undefined,
-      },
-      opciones: [
-        {
-          id: "titular",
-          claveTexto: "per_titular",
-          tono: "agresivo",
-          efecto: acotarEfecto({
-            repPrensa: 6,
-            moral: { [pA.nombre]: 2 },
-            titular: `${miEquipo.nombre} sube la temperatura en el paddock de cara a pista`,
-          }),
+  if (momento !== "jueves" && !s.gp) {
+    const ancla = elegir("periodista", "periodista");
+    if (ancla) {
+      const quien = periodista(2);
+      const sobre = ancla.piloto && misPilotos.some((p) => p.nombre === ancla.piloto) ? ancla.piloto : pA.nombre;
+      add({
+        id: `periodista_${momento}`,
+        tipo: "periodista",
+        prioridad: 6,
+        obligatorio: false,
+        icono: "📰",
+        rolNpc: "periodista",
+        quien,
+        tema: ancla.tema,
+        variante: rng.int(0, 999),
+        momento,
+        ancla,
+        contexto: {
+          pilotoPropio: sobre,
+          companero: misPilotos.find((p) => p.nombre !== sobre)?.nombre,
+          pilotoRival: ancla.otro && !misPilotos.some((p) => p.nombre === ancla.otro) ? ancla.otro : undefined,
+          pieza: ancla.datos.area !== undefined ? String(ancla.datos.area) : undefined,
+          posicionReciente: posReciente,
+          posicionMundial: posMundial,
+          ultimoResultado: resEquipo,
+          circuitoId,
+          promesaRota: promesaRotaGlobal && !promesaRotaGlobal.piloto ? promesaRotaGlobal.tipo : undefined,
+          recuerdo: recuerdoPara(quien, ancla),
         },
-        {
-          id: "templado",
-          claveTexto: "per_templado",
-          tono: "diplomatico",
-          efecto: acotarEfecto({ repPrensa: 3 }),
-        },
-        {
-          id: "sin_comentarios",
-          claveTexto: "per_sin_comentarios",
-          tono: "evasivo",
-          efecto: acotarEfecto({ repPrensa: -3 }),
-        },
-      ],
-      alIgnorar: acotarEfecto({ repPrensa: -2 }),
-    });
+        opciones: [
+          {
+            id: "titular",
+            claveTexto: "per_titular",
+            tono: "agresivo",
+            efecto: acotarEfecto({
+              repPrensa: 6,
+              moral: { [sobre]: 2 },
+              titular: `${miEquipo.nombre} sube la temperatura en el paddock de cara a pista`,
+            }),
+          },
+          {
+            id: "templado",
+            claveTexto: "per_templado",
+            tono: "diplomatico",
+            efecto: acotarEfecto({ repPrensa: 3 }),
+          },
+          {
+            id: "sin_comentarios",
+            claveTexto: "per_sin_comentarios",
+            tono: "evasivo",
+            efecto: acotarEfecto({ repPrensa: -3 }),
+          },
+        ],
+        alIgnorar: acotarEfecto({ repPrensa: -2 }),
+      });
+    }
   }
-
   // ------------------------------------------------------------------
   // PRIORIDAD 6 · J7: invitado VIP de tu patrocinador (el domingo antes de la carrera, sin dinero de por medio)
   // ------------------------------------------------------------------
@@ -1033,6 +1016,9 @@ export function encuentrosDe(
       quien: vip.quien,
       tema: `vip_${vip.tipo}`,
       variante: rng.int(0, 999),
+      momento,
+      // (el invitado lo trae el gran premio: estrellas en Mónaco o Las Vegas, leyendas en Monza o Silverstone...)
+      ancla: { id: `vip:${circuitoId ?? ""}`, fuente: "circuito", rol: "periodista", tema: `vip_${vip.tipo}`, polaridad: "neutro", datos: {}, peso: 1, resumen: vip.quien },
       contexto: { pilotoPropio: pA.nombre, pilotoRival: pilotoRumor?.nombre, circuitoId },
       opciones: [
         {
@@ -1090,7 +1076,7 @@ export function aplicarEncuentro(
 
   // Amplificador político de la prensa: con buena relación en prensa tus palabras pesan más en el vestuario;
   // con mala prensa, el ruido externo erosiona tu crédito.
-  if (!ignorado && (encuentro.tipo === "prensa_jueves" || encuentro.tipo === "periodista") && efecto.moral) {
+  if (!ignorado && (encuentro.tipo === "prensa_jueves" || encuentro.tipo === "periodista" || encuentro.tipo === "zona_mixta") && efecto.moral) {
     const mult = pdk.repPrensa >= 70 ? 1 : pdk.repPrensa <= 30 ? -1 : 0;
     if (mult !== 0) {
       const ajustado: Record<string, number> = {};
@@ -1218,6 +1204,29 @@ export function aplicarEncuentro(
 
   pdk.resueltos[encuentro.id] = ignorado ? -1 : opcionIdx;
   encuentro.resuelto = ignorado ? -1 : opcionIdx;
+
+  // Fase 3: de esto ya se ha hablado en este gran premio; lo que respondes se recuerda y mueve el hilo
+  if (encuentro.ancla && encuentro.momento) {
+    (pdk.anclasRonda ??= {})[encuentro.ancla.id] = `${encuentro.momento}|${encuentro.tipo}`;
+    (pdk.anclasPrevias ??= {})[encuentro.ancla.id] = ronda;
+  }
+  const rec = encuentro.contexto.recuerdo;
+  if (rec) {
+    // (lo de esa ronda con esa persona ya está dicho)
+    for (const x of pdk.recuerdos ?? []) if (x.ronda === rec.ronda && x.quien === rec.quien && x.usadoEn === undefined) x.usadoEn = ronda;
+  }
+  if (!ignorado && opcion && encuentro.ancla && encuentro.tipo !== "invitado_vip") {
+    const hiloId = encuentro.ancla.hiloId;
+    const lista = (pdk.recuerdos ??= []);
+    lista.push({ ronda: encuentro.ronda ?? ronda, circuitoId: encuentro.contexto.circuitoId, quien: encuentro.quien, tipo: encuentro.tipo, clave: opcion.claveTexto, tono: opcion.tono, ...(hiloId ? { hiloId } : {}) });
+    if (lista.length > 30) lista.splice(0, lista.length - 30);
+    const hilo = hiloId ? s.cronica?.hilos.find((h) => h.id === hiloId && h.hasta === undefined) : undefined;
+    if (hilo) {
+      (hilo.respuestas ??= []).push({ ronda: encuentro.ronda ?? ronda, circuitoId: encuentro.contexto.circuitoId, quien: encuentro.quien, tono: opcion.tono });
+      if (hilo.respuestas.length > 6) hilo.respuestas.shift();
+      hilo.ajuste = clamp((hilo.ajuste ?? 0) + AJUSTE_HILO[opcion.tono], -0.4, 0.4);
+    }
+  }
 
   // Si ya se resolvieron las preguntas obligatorias del jueves, marcar completada
   if (encuentro.tipo === "prensa_jueves") {
@@ -1417,6 +1426,19 @@ export function evaluarPromesasTrasCarrera(
     applyPress(s, { moral: moralDelta });
   }
   return { cumplidas, incumplidas, moralDelta };
+}
+
+/**
+ * Fase 4: cierra la rueda de prensa del jueves. Si te vas sin contestar, las preguntas que quedan se pierden (con su
+ * efecto de ignorarlas, que ya es la falta: no se vuelve a cobrar el viernes).
+ */
+export function cerrarRuedaPrensa(s: SeasonState, encuentros: Encuentro[], semilla: number): ResultadoEncuentro[] {
+  const pdk = asegurarEstadoPaddock(s);
+  const out: ResultadoEncuentro[] = [];
+  for (const e of encuentros) if (e.tipo === "prensa_jueves" && e.resuelto === undefined && pdk.resueltos[e.id] === undefined) out.push(aplicarEncuentro(s, e, -1, semilla));
+  if (!pdk.prensaJuevesHecha) pdk.prensaJuevesFaltaAplicada = true;
+  pdk.ruedaCerrada = true;
+  return out;
 }
 
 /**

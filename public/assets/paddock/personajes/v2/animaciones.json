@@ -1,0 +1,114 @@
+{
+  "version": 1,
+  "esqueleto": "MPFB2 game_engine (53 huesos)",
+  "fps": 24,
+  "glb": "animaciones.glb",
+  "kb": 814.9,
+  "clips": {
+    "parado": {
+      "frames": 86,
+      "duracion_s": 3.542,
+      "fuente": "137_28"
+    },
+    "parado_formal": {
+      "frames": 86,
+      "duracion_s": 3.542,
+      "fuente": "19_08"
+    },
+    "andar": {
+      "frames": 28,
+      "duracion_s": 1.125,
+      "fuente": "07_01"
+    },
+    "andar_formal": {
+      "frames": 25,
+      "duracion_s": 1.0,
+      "fuente": "07_12"
+    },
+    "hablar": {
+      "frames": 98,
+      "duracion_s": 4.042,
+      "fuente": "18_08"
+    },
+    "escuchar": {
+      "frames": 98,
+      "duracion_s": 4.042,
+      "fuente": "19_08"
+    },
+    "sentado": {
+      "frames": 66,
+      "duracion_s": 2.708,
+      "fuente": "114_05"
+    },
+    "sentado_hablar": {
+      "frames": 66,
+      "duracion_s": 2.708,
+      "fuente": "compuesto_cmu"
+    },
+    "brazos_cruzados": {
+      "frames": 86,
+      "duracion_s": 3.542,
+      "fuente": "compuesto_cmu"
+    },
+    "asentir": {
+      "frames": 86,
+      "duracion_s": 3.542,
+      "fuente": "compuesto_cmu"
+    },
+    "aplaudir": {
+      "frames": 49,
+      "duracion_s": 2.0,
+      "fuente": "compuesto_cmu"
+    },
+    "micro_parado": {
+      "frames": 86,
+      "duracion_s": 3.542,
+      "fuente": "ik_accesorio"
+    },
+    "micro_entrevista": {
+      "frames": 86,
+      "duracion_s": 3.542,
+      "fuente": "ik_accesorio"
+    },
+    "paraguas_parado": {
+      "frames": 86,
+      "duracion_s": 3.542,
+      "fuente": "ik_accesorio"
+    },
+    "paraguas_andar": {
+      "frames": 28,
+      "duracion_s": 1.125,
+      "fuente": "ik_accesorio"
+    },
+    "camara_tv": {
+      "frames": 86,
+      "duracion_s": 3.542,
+      "fuente": "ik_accesorio"
+    },
+    "camara_tv_andar": {
+      "frames": 28,
+      "duracion_s": 1.125,
+      "fuente": "ik_accesorio"
+    },
+    "foto_parado": {
+      "frames": 86,
+      "duracion_s": 3.542,
+      "fuente": "ik_accesorio"
+    },
+    "foto_disparar": {
+      "frames": 86,
+      "duracion_s": 3.542,
+      "fuente": "ik_accesorio"
+    },
+    "movil_mirar": {
+      "frames": 86,
+      "duracion_s": 3.542,
+      "fuente": "ik_accesorio"
+    },
+    "movil_llamar": {
+      "frames": 86,
+      "duracion_s": 3.542,
+      "fuente": "ik_accesorio"
+    }
+  }
+}

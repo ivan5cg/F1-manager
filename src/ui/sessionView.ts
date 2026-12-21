@@ -748,6 +748,9 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
         if (ended) return;
         // el recuadro tiene que estar visible para que el lienzo coja su tamaño
         $("#map3d").hidden = false;
+        // dejar pintar el estado de carga antes de construir la escena
+        await new Promise<void>((r) => requestAnimationFrame(() => r()));
+        if (ended) return;
         ctxLost3d = false;
         m3 = mod.createMap3d({
           canvas: $<HTMLCanvasElement>("#map3d"), labels: $("#lbl3d"), box: document.querySelector<HTMLElement>(".mapbox")!, sess, env,
@@ -768,6 +771,8 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
           },
           ghosts: () => mine().flatMap((c) => { const gh = ghosts.get(c.id); const sNow = c.s + (paused ? 0 : c.v * leftover); return gh ? [{ s: sNow - metersBack(sNow, gh.loss), text: `${c.d.abrev} P${gh.pos}`, color: c.team.color }] : []; }),
         });
+        await m3.warmUp?.();
+        if (ended) { m3.dispose(); m3 = null; return; }
       } catch (err) {
         console.error(err);
         $("#map3d").hidden = true;
@@ -915,6 +920,15 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     select(Number(tag.dataset.car));
   });
   bindMap3dInput($<HTMLCanvasElement>("#map3d"));
+  // Precarga discreta del módulo 3D y del entorno del circuito mientras el jugador mira el 2D
+  if (!prefs.mapa3d && !(navigator as { connection?: { saveData?: boolean } }).connection?.saveData) {
+    const preload3d = () => {
+      if (ended || m3 || m3busy) return;
+      import("./map3d").then((mod) => { if (!ended && !m3) void mod.loadTrackEnv(track.id); }).catch(() => {});
+    };
+    const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+    if (ric) ric(preload3d, { timeout: 2500 }); else setTimeout(preload3d, 1800);
+  }
 
   // ---------------------------------------------------------------- mapa
   // vista base (todo el circuito) y vista actual (con la cámara puede ir más cerca)

@@ -212,6 +212,9 @@ export function newSet(c: Compound, id: string = c, blanket = 70): TyreSet {
   return { id, c, F: ax(), R: ax(), laps: 0, flatSpot: 0, punctured: false };
 }
 
+/** Id del juego extra de blandos que reciben los que pasan a Q3 (reglamento 2026); se devuelve tras la clasificación. */
+export const Q3_SET = "SQ3";
+
 /** Juegos de un piloto para el fin de semana. */
 export function allocation(sprint: boolean): TyreSet[] {
   const n: Record<Compound, number> = sprint ? { S: 6, M: 4, H: 2, I: 6, W: 3 } : { S: 8, M: 3, H: 2, I: 4, W: 3 };

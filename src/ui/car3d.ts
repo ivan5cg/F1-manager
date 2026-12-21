@@ -282,9 +282,16 @@ export function wheelGeometry(hi) {
 const LIV_X0 = -2.8, LIV_X1 = 3.15, LIV_Y1 = 1.3, LIV_Z = 1.1;
 const LIV_STYLE = { mercedes: "degradado", ferrari: "bandas", redbull: "rayo", mclaren: "aguja", racingbulls: "ondas", alpine: "partido", haas: "bloques", audi: "chevron", williams: "rayas", astonmartin: "puntos", cadillac: "llama" };
 const THIRD = { mercedes: "#c9ced6", ferrari: "#ffd400", redbull: "#d8242c", mclaren: "#3a7be8", racingbulls: "#d8242c", alpine: "#ffffff", haas: "#16181c", audi: "#16181c", williams: "#0a2342", astonmartin: "#16181c", cadillac: "#c8a24a" };
+const liveryCanvasCache = new Map();
 export function liveryTexture(teams, size = 2048) {
+  const sig = size + "|" + teams.slice(0, 16).map((tm) => `${tm.id}:${tm.color}:${tm.librea?.estilo || ""}:${tm.librea?.color2 || ""}:${(tm.librea?.marcas || []).join(",")}`).join(";");
+  const cachedCv = liveryCanvasCache.get(sig);
+  if (cachedCv) {
+    const t = new THREE.CanvasTexture(cachedCv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+    return t;
+  }
   const cv = document.createElement("canvas"); cv.width = cv.height = size;
-  const g = cv.getContext("2d");
+  const g = cv.getContext("2d", { willReadFrequently: true });
   const tile = size / 4;
   const SX = tile / (LIV_X1 - LIV_X0), REG = [[0, tile * 0.375], [tile * 0.375, tile * 0.375], [tile * 0.75, tile * 0.25]]; // [fila, alto] de cada vista
   const lum = (hex) => { const c = new THREE.Color(hex); return 0.3 * c.r + 0.59 * c.g + 0.11 * c.b; };
@@ -348,14 +355,9 @@ export function liveryTexture(teams, size = 2048) {
       }
     }
   });
-  let outCv = cv;
-  if (size > 0 && size < 2048) {
-    outCv = document.createElement("canvas"); outCv.width = outCv.height = size;
-    const og = outCv.getContext("2d");
-    og.imageSmoothingEnabled = true; og.imageSmoothingQuality = "high";
-    og.drawImage(cv, 0, 0, size, size);
-  }
-  const t = new THREE.CanvasTexture(outCv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  if (liveryCanvasCache.size >= 4) liveryCanvasCache.clear();
+  liveryCanvasCache.set(sig, cv);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   return t;
 }
 /** Juntas de carrocería y branquias de refrigeración sobre la librea. */
@@ -966,6 +968,13 @@ export async function createDracoGltfLoader() {
   return { loader, draco };
 }
 
+let sharedDracoGltfP = null;
+/** Instancia única compartida de GLTFLoader + DRACOLoader para evitar múltiples pools de workers y compilaciones WASM. */
+export function getSharedDracoGltfLoader() {
+  if (!sharedDracoGltfP) sharedDracoGltfP = createDracoGltfLoader().then(({ loader }) => loader);
+  return sharedDracoGltfP;
+}
+
 /** Carga de forma asíncrona el monoplaza .glb (con Draco) si existe en assets/models/manifest.json. */
 export function loadCarAssets(onReady) {
   if (!glbCache) {
@@ -976,7 +985,7 @@ export function loadCarAssets(onReady) {
         if (!res.ok) return null;
         const man = await res.json();
         if (!man?.car && !man?.wheel) return null;
-        const { loader, draco } = await createDracoGltfLoader();
+        const loader = await getSharedDracoGltfLoader();
         const resolveUrl = (p) => (/^(https?:)?\//.test(p) ? p : p.startsWith("assets/") ? `${import.meta.env.BASE_URL}${p}` : `${base}${p}`);
         let carBase = null, wheelBase = null;
         if (man.car) {
@@ -1012,7 +1021,6 @@ export function loadCarAssets(onReady) {
             carLoBase = extractCarFromGltf(gltf.scene, false).carBase;
           } catch { carLoBase = null; }
         }
-        draco.dispose();
         return carBase || wheelBase || carLoBase ? { carBase, wheelBase, carLoBase, steer, cam } : null;
       } catch {
         return null;

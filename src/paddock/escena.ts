@@ -243,6 +243,24 @@ export function soportaWebGL2(): boolean {
   }
 }
 
+const hdrLoaderPdk = new HDRLoader();
+const hdrCachePdk = new Map<string, Promise<any>>();
+function cargarHdrPaddock(hdrFile: string): Promise<any> {
+  let p = hdrCachePdk.get(hdrFile);
+  if (!p) {
+    p = new Promise((resolve) => {
+      hdrLoaderPdk.load(
+        `${import.meta.env.BASE_URL}assets/env/${hdrFile}`,
+        (tex: any) => resolve(tex),
+        undefined,
+        () => { hdrCachePdk.delete(hdrFile); resolve(null); },
+      );
+    });
+    hdrCachePdk.set(hdrFile, p);
+  }
+  return p;
+}
+
 /** Monta la escena 3D interactiva del paddock en `opts.contenedor`. */
 export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   const { contenedor, equipos, equipoJugador } = opts;
@@ -540,32 +558,32 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   let envRT: THREE.WebGLRenderTarget | null = null;
   let envFaseCargada: Light | null = null;
   let envCargando = false;
+  let pmremGen: THREE.PMREMGenerator | null = null;
+  const envRTCache = new Map<Light, THREE.WebGLRenderTarget>();
+  const aplicarEnvRT = (fase: Light, rt: THREE.WebGLRenderTarget) => {
+    envRT = rt;
+    envFaseCargada = fase;
+    if (calidad >= 1) {
+      scene.environment = rt.texture;
+      scene.environmentIntensity = 0.52;
+    }
+    if (interiorActivo && calidad >= 1) interiorActivo.aplicarCalidad(Math.min(2, calidad) as CalidadPaddock, rt.texture);
+  };
   const asegurarEnvHdr = (faseForzada?: Light) => {
     const fase = faseForzada ?? entorno.luz.fase;
     if ((envRT && envFaseCargada === fase) || envCargando || !vivo) return;
+    const hit = envRTCache.get(fase);
+    if (hit) { aplicarEnvRT(fase, hit); return; }
     envCargando = true;
     const hdrFile = fase === "noche" ? "noche.hdr" : fase === "tarde" ? "tarde.hdr" : "dia.hdr";
-    new HDRLoader().load(
-      `${import.meta.env.BASE_URL}assets/env/${hdrFile}`,
-      (tex: any) => {
-        envCargando = false;
-        if (!vivo) { tex.dispose(); return; }
-        const pmrem = new THREE.PMREMGenerator(renderer);
-        const prev = envRT;
-        envRT = pmrem.fromEquirectangular(tex);
-        envFaseCargada = fase;
-        if (calidad >= 1) {
-          scene.environment = envRT.texture;
-          scene.environmentIntensity = 0.52;
-        }
-        if (interiorActivo && calidad >= 1) interiorActivo.aplicarCalidad(Math.min(2, calidad) as CalidadPaddock, envRT.texture);
-        prev?.dispose();
-        tex.dispose();
-        pmrem.dispose();
-      },
-      undefined,
-      () => { envCargando = false; },
-    );
+    cargarHdrPaddock(hdrFile).then((tex: any) => {
+      envCargando = false;
+      if (!vivo || !tex) return;
+      if (!pmremGen) pmremGen = new THREE.PMREMGenerator(renderer);
+      const rt = pmremGen.fromEquirectangular(tex);
+      envRTCache.set(fase, rt);
+      aplicarEnvRT(fase, rt);
+    });
   };
 
   // 4. Suelo 250 × 120 m teñido según circuito/bioma y borde del recinto
@@ -1625,7 +1643,11 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     destPulso.material.dispose();
     lineaCamino.geometry.dispose();
     lineaMat.dispose();
-    if (envRT) envRT.dispose();
+    for (const rt of envRTCache.values()) rt.dispose();
+    envRTCache.clear();
+    envRT = null;
+    pmremGen?.dispose();
+    pmremGen = null;
     post.dispose();
     renderer.dispose();
     dom.remove();
