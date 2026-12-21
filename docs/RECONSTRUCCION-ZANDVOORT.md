@@ -1,0 +1,76 @@
+# Reconstrucción de Zandvoort
+
+Vuelta completa en diez tramos, reconstruida sobre ortofoto. El eje y la simulación no cambian. Los tramos se ven en la carrera al añadir `?tramos=zandvoort`. Sin ese parámetro solo cambian dos cosas de `data/visuales/zandvoort.json`: el puente pasa de 1460 a 2002 m y la grada principal acaba en 108 m en vez de 150 m.
+
+## Cómo verla
+
+Las capturas y fotos son locales y no están en git. Con `npm run dev`:
+
+- Visor en planta, aéreo y a bordo: `/vuelta.html?circuito=zandvoort&metro=100` (con `&original`, la versión anterior)
+- Dentro del juego: `/?tramos=zandvoort`
+- Comparador con separador foto/reconstrucción: `/comparativas-locales/zandvoort/index.html`
+
+En otro equipo, `npm run circuito -- preparar zandvoort` descarga las fotos y `publicar` regenera el comparador.
+
+## Fuente
+
+Ortofoto oficial neerlandesa de 2026 (PDOK Luchtfoto, capa `2026_orthoHR`, 8 cm). Se usaron teselas a unos 0,18 m/px y, para las dudas, el zoom más fino. La georreferencia no se tocó: el centro medido se separa 0,94 m de media del eje del juego y el ajuste propuesto solo lo bajaba a 0,70.
+
+## Antes y después
+
+| Tramo | Metros | Error de borde (m) | Mediana final (m) | Ancho (m) | Pianos | Superficies | Defensas |
+|---|---|---|---|---|---|---|---|
+| 01 · Recta de meta | 0–360 | 1,11 → 0,31 | 0,10 | 12,5–13,0 | 0 | 3 | 3 |
+| 02 · Tarzan y Gerlach | 360–828 | 1,08 → 0,42 | 0,13 | 11,7–13,6 | 5 | 8 | 6 |
+| 03 · Hugenholtz | 828–1230 | 1,64 → 1,55 | 0,13 | 8,8–15,7 | 3 | 5 | 7 |
+| 04 · Rob Slotemaker | 1230–1641 | 1,72 → 1,33 | 0,10 | 8,8–9,9 | 3 | 4 | 6 |
+| 05 · Scheivlak | 1641–2166 | 1,56 → 0,22 | 0,07 | 8,8–15,0 | 5 | 5 | 7 |
+| 06 · Curva 8 y Mastersbocht | 2166–2496 | 1,17 → 0,10 | 0,06 | 14,1–15,1 | 3 | 4 | 5 |
+| 07 · Curvas 9 y 10 | 2496–2958 | 1,06 → 0,53 | 0,11 | 11,4–15,4 | 3 | 4 | 7 |
+| 08 · Hans Ernst | 2958–3414 | 1,01 → 0,44 | 0,08 | 9,9–16,0 | 4 | 6 | 8 |
+| 09 · Curva 13 | 3414–3846 | 1,21 → 0,80 | 0,14 | 9,9–11,9 | 3 | 3 | 10 |
+| 10 · Luyendyk | 3846–4266 | 0,89 → 0,41 | 0,10 | 11,8–13,4 | 1 | 3 | 3 |
+| **Vuelta** | 0–4266 | **1,25 → 0,62** | 0,10 | | 30 | 45 | 62 |
+
+- **Error de borde**: distancia lateral media a 744 marcas claras detectadas en la foto. Marcas y bordes salen de la misma imagen: mide ajuste interno, no exactitud contra el circuito real.
+- **Por qué 03 y 04 apenas mejoran en la media**: 83 de las 744 marcas quedan a más de 1,5 m del borde y tiran de ella. De esas 83, 68 caen a menos de 1,3 m de una defensa anotada, así que lo más probable es que el detector tomara el guardarraíl por la línea. No se han descartado ni se ha recalculado la media sin ellas. Las otras 15 no tienen explicación comprobada.
+
+### Acierto por color: empeora
+
+La parte de los 25 m de cada lado clasificada igual que la foto baja de 0,171 a 0,155. El pavimento sube de 0,120 a 0,164, pero la vegetación cae de 0,143 a 0,031 y la arena sigue casi a cero (0,003 → 0,002).
+
+La medida sirve poco aquí: los umbrales se pensaron para otras fotos y, en la del tramo 07, dan un 88 % de pavimento y un 0 % de arena aunque se ven dunas, matorral y dos gravas. Aun así, en ese tramo hay una diferencia real que apunta en la misma dirección: la versión anterior dibujaba una franja verde junto a la pista y la nueva pone terreno de duna hasta el borde. En la foto hay una franja de hierba apagada en varias zonas, que no se ha anotado.
+
+## Peraltes
+
+Los coches ya seguían el peralte de Hugenholtz y Luyendyk, pero la malla de los tramos no: habría quedado plana, con unos 2 m de desfase. Ahora `src/ui/editor/conjunto.ts` suma la misma cota, con una rejilla de 3 m alrededor de las curvas peraltadas, y vuelve al terreno fuera de ellas. Un test comprueba que el error no pasa de 0,12 m. Solo actúa en circuitos con peraltes declarados; Monza, Barcelona y Hungaroring no los tienen.
+
+## Auditoría
+
+| Aspecto | Resultado |
+|---|---|
+| Anchuras | 0 alertas. La chicane Hans Ernst mide 16,0 m, comprobado en la foto; tiene límite propio de 17 m |
+| Paso por la vuelta | 12 798 pruebas, 0 fallos |
+| Validación de perfiles y costuras | 10 tramos, 0 incidencias |
+| Trazada ideal | 0 % fuera del asfalto |
+| Objetos en pista o escapatorias | 13 contactos → 4, con 1072 árboles revisados. Los 4 son del muro que cruza el enlace interior de 2793 a 2823 m y que existe en la realidad |
+| Objetos delante de la primera defensa | 2 árboles junto a boxes: 75 m (17 m a la derecha) y 4254 m (22,1 m a la derecha) |
+
+Pruebas: `npm test` con tipos, 436 de 436; tests de Python y compilación de producción, correctos.
+
+Revisión visual: 14 vistas de la versión nueva y 2 de la anterior. No se miraron una a una las capturas finales. La del tramo 05 es anterior al cierre de un hueco de 2 m en la defensa de 1948 a 1950 m.
+
+## Pendiente
+
+- **Boxes**: el carril es el del motor, que acaba antes que el real (305 m). Por eso falta el muro de salida de 375 a 452 m, que los coches atravesarían. No se ha comprobado en una sesión la entrada y salida de boxes con los tramos activos.
+- **Ancho de la simulación**: supone 13 m constantes y la pista real baja a unos 9 m. Dos coches en paralelo pueden pisar fuera en las zonas estrechas.
+- **Hierba junto a la pista**: anotar la franja que se ve en la foto.
+- **Línea izquierda de Luyendyk**: estimada en parte, porque la tapa la sombra del muro.
+- **Medidas**: ajustar los umbrales de `franjas.py` a cada foto y evitar que el detector de marcas se enganche al guardarraíl.
+- No se ha contrastado con vídeo a bordo real.
+
+## Consumo
+
+Hecho por un solo agente supervisor, sin repartir lotes. Tokens: nd. Los bordes los miden los scripts; donde fallaban (pianos anchos, boxes y sombras de los peraltes) se fijaron guías a mano sobre la foto, guardadas en `scripts/reconstruccion/guias-bordes-zandvoort.json`.
+
+Uso de las herramientas: [BORDES.md](../scripts/reconstruccion/BORDES.md).
