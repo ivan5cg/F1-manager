@@ -68,7 +68,8 @@ Los peraltes se miden con `peraltes.py ID --aplicar` donde hay un modelo de altu
 
 ## 5. Comprobaciones
 
-- `node --import tsx scripts/reconstruccion/carril-boxes.mjs ID` avisa si una defensa invade el recorrido de los coches por boxes. Pásalo siempre: el carril del juego puede cruzar por otro sitio que el real.
+- `node scripts/reconstruccion/carrera-boxes.mjs ID [semilla] [--fotos]` corre una carrera entera en el mapa 3D con los tramos y sigue a cada coche. Avisa si toca una defensa, si da un salto en boxes o si se dibuja fuera de la calzada. Tarda medio minuto y sirve en todos los circuitos. Pásalo siempre: el carril del juego puede cruzar por otro sitio que el real. Con `--fotos` captura una parada en `comparativas-locales/ID/carrera/`.
+- `node --import tsx scripts/reconstruccion/carril-boxes.mjs ID` hace solo la comprobación de defensas, y solo donde el carril es el real.
 - `node --import tsx scripts/reconstruccion/zona-segura.mjs ID` lista los objetos entre la pista y la primera defensa, también sobre césped. `circuito:entorno` solo mira pista y escapatorias.
 - `python -B scripts/reconstruccion/franjas.py ID` compara por color los 25 m de cada lado. Es orientativo: sombras, obras, gradas y árboles introducen error. Sirve para comparar el antes con el después, no como nota absoluta.
 - `CIRCUITO_NAVEGADOR=chrome` hace que `capturar-vuelta`, `auditar-entorno` y `zona-segura` usen el Chrome instalado con la GPU, mucho más rápido. Usa el mismo navegador en las dos fases. En PowerShell: `$env:CIRCUITO_NAVEGADOR="chrome"`.

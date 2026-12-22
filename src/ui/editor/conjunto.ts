@@ -63,7 +63,7 @@ type Eje = {X:ArrayLike<number>; Z:ArrayLike<number>; H:ArrayLike<number>; n:num
   bank?:ArrayLike<number>; wr?:ArrayLike<number>; W_REAL?:number};
 // boxes da la distancia al carril de boxes. Su explanada va a la cota de la recta.
 export function relieveComun(t:Eje,suave=false,boxes?:(x:number,y:number)=>number){
-  const paso=12,{sobrecota,peraltada}=peraltes(t,paso);
+  const paso=12,{sobrecota,peraltada}=peraltes(t,paso,boxes);
   const alturas=new Map<string,number>();
   function cota(i:number,j:number){
     const clave=i+","+j;
@@ -146,11 +146,14 @@ export function relieveComun(t:Eje,suave=false,boxes?:(x:number,y:number)=>numbe
 // interpola en una rejilla más fina, solo en las celdas próximas, y acaba en
 // cero antes de su borde para no abrir grietas con las celdas grandes.
 const FINO=3,ALCANCE=24;
-function peraltes(t:Eje,paso:number){
+function peraltes(t:Eje,paso:number,boxes?:(x:number,y:number)=>number){
+  // La explanada de boxes sigue el plano de la recta: ahí la sobrecota no se
+  // desvanece hasta rebasarla.
+  const lejos=(k:number)=>boxes&&boxes(t.X[k],-t.Z[k])<40?66:ALCANCE;
   const {bank,wr,W_REAL}=t,celdas=new Set<string>(),cotas=new Map<string,number>();
   if(bank&&wr&&W_REAL)for(let k=0;k<t.n;k++){
     if(Math.abs(bank[k])<1e-4)continue;
-    const r=ALCANCE+2*FINO;
+    const r=lejos(k)+2*FINO;
     for(let i=Math.floor((t.X[k]-r)/paso);i<=Math.floor((t.X[k]+r)/paso);i++)
       for(let j=Math.floor((-t.Z[k]-r)/paso);j<=Math.floor((-t.Z[k]+r)/paso);j++)celdas.add(i+","+j);
   }
@@ -159,14 +162,16 @@ function peraltes(t:Eje,paso:number){
   const cerca=new Map<string,number[]>(),casilla=ALCANCE+FINO;
   if(celdas.size)for(let k=0;k<t.n;k++){
     const l=(k+1)%t.n,x0=Math.min(t.X[k],t.X[l]),x1=Math.max(t.X[k],t.X[l]),y0=-Math.max(t.Z[k],t.Z[l]),y1=-Math.min(t.Z[k],t.Z[l]);
-    for(let i=Math.floor((x0-ALCANCE)/casilla);i<=Math.floor((x1+ALCANCE)/casilla);i++)
-      for(let j=Math.floor((y0-ALCANCE)/casilla);j<=Math.floor((y1+ALCANCE)/casilla);j++){
+    const r=lejos(k);
+    for(let i=Math.floor((x0-r)/casilla);i<=Math.floor((x1+r)/casilla);i++)
+      for(let j=Math.floor((y0-r)/casilla);j<=Math.floor((y1+r)/casilla);j++){
         const c=i+","+j,v=cerca.get(c);
         if(v)v.push(k);else cerca.set(c,[k]);
       }
   }
   function exacta(x:number,y:number){
     let mejor=Infinity,cota=0;
+    const fuera=boxes?Math.max(0,Math.min(1,(boxes(x,y)-34)/16)):1;
     for(const k of cerca.get(Math.floor(x/casilla)+","+Math.floor(y/casilla))??[]){
       const l=(k+1)%t.n,px=x-t.X[k],py=y+t.Z[k],dx=t.X[l]-t.X[k],dy=t.Z[k]-t.Z[l];
       const largo=dx*dx+dy*dy||1,f=Math.max(0,Math.min(1,(px*dx+py*dy)/largo));
@@ -174,10 +179,10 @@ function peraltes(t:Eje,paso:number){
       if(d>=mejor)continue;
       mejor=d;
       const angulo=bank![k]+f*(bank![l]-bank![k]);
-      if(!angulo||d>=ALCANCE){cota=0;continue}
+      if(!angulo||d>=ALCANCE&&fuera===1){cota=0;continue}
       const lateral=Math.sign(px*dy-py*dx)*d,semi=W_REAL!*(wr![k]+f*(wr![l]-wr![k]));
       // Mantener la cota hasta la defensa y bajar después al terreno.
-      const u=Math.max(0,(d-semi-7)/(ALCANCE-semi-7));
+      const u=fuera*Math.max(0,Math.min(1,(d-semi-7)/(ALCANCE-semi-7)));
       cota=cotaPeralte(lateral,semi,angulo)*(1-u*u*(3-2*u));
     }
     return cota;

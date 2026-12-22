@@ -59,6 +59,7 @@ Comparación entre la propuesta y la anotación final en los 14 tramos que no se
 | Validación de perfiles, costuras, paso y anchuras | 17 tramos, 0 incidencias |
 | Trazada ideal | 0 % fuera del asfalto |
 | Carril de boxes (6776 a 551 m) | Ninguna defensa a menos de 1,6 m del recorrido de los coches |
+| Carrera completa con paradas, 2 semillas | 76 paradas, 0 contactos con defensas y 0 posiciones fuera de la calzada |
 | Objetos en pista o escapatorias | 10 contactos (43 antes de corregir): 7 roces de defensas con el borde de una superficie y 3 del propio carril de boxes sobre su asfalto |
 | Objetos delante de la primera defensa | 1 árbol, en 1842 m a 19,4 m, junto a un acceso |
 
@@ -72,6 +73,17 @@ Revisión visual de una veintena de vistas aéreas y 14 a bordo. No se han gener
 - El terreno respeta la cota de la explanada de boxes. Antes la hierba la atravesaba.
 - Las escapatorias pintadas se recortan entre sí para que no parpadeen de lejos.
 - `carril-boxes.mjs` comprueba que ninguna defensa invada el carril de boxes.
+
+## Boxes: dos fallos del motor corregidos
+
+La carrera de prueba descubrió dos fallos anteriores a la reconstrucción, que se veían también en el juego normal:
+
+- **Entrada**: el coche recorría el carril a unos 700 km/h y esperaba parado en su sitio unos 7 s. Ahora frena de forma continua hasta el cajón.
+- **Salida**: el coche saltaba 43 m del carril a mitad de La Source. Ahora sigue el carril hasta su incorporación, en 551 m.
+
+Solo cambia el dibujo. Los tiempos de la simulación son los mismos.
+
+La misma prueba en los otros circuitos encontró dos barreras que cruzaban el carril de boxes del juego, al final de la salida de Monza (342–376 m) y en la entrada de Barcelona (desde 4300 m). Se han acortado. En Lesmo 1 queda una barrera a 1 m de la línea, de 2382 a 2435 m, que los coches rozan al cortar el vértice; hay que contrastarla con la foto.
 
 ## Pendiente
 

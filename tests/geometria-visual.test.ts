@@ -189,6 +189,9 @@ test("progresoBoxesReal mantiene continuidad sin saltos en los tres regímenes",
   const mergeStart = progresoBoxesReal({ ...cfg1, s: 301, phase: "exit_merge" });
   assert.ok(mergeStart.activo && Math.abs(pitEnd.u - cfg1.uSimExit) < 0.01);
   assert.equal(progresoBoxesReal({ ...cfg1, s: 510, phase: "exit_merge" }).activo, false);
+  assert.equal(progresoBoxesReal({ ...cfg1, s: cfg1.simExit - 3, phase: "exit_merge" }).activo, true);
+  const medio = progresoBoxesReal({ ...cfg1, s: (cfg1.simExit + cfg1.sExit) / 2, phase: "exit_merge" });
+  assert.ok(Math.abs(medio.u - (cfg1.uSimExit + 1) / 2) < 1e-6);
 
   // 2. Entrada tardía (sEntry > simEntry)
   const cfg2 = { L: 5000, sEntry: 4700, sExit: 300, simEntry: 4600, simExit: 300, uSimEntry: 0, uSimExit: 1, uGar: 0.5, laneLen: 700 };
@@ -197,6 +200,20 @@ test("progresoBoxesReal mantiene continuidad sin saltos en los tres regímenes",
   const entered = progresoBoxesReal({ ...cfg2, s: 4720, phase: "pit", f: 0.15, fq: 0.35, A: 0.35, B: 0.65, uQ: 0.5, g: 0.16 });
   assert.equal(entered.usarReal, true);
   assert.ok(entered.u >= 0 && entered.u < 0.12);
+
+  // La frenada dura hasta el cajón: ni llega antes de tiempo ni acelera al entrar en el carril real.
+  const uEn = (f: number) => {
+    const g = 0.4 * (1 - (1 - f / 0.35) ** 2);
+    return progresoBoxesReal({ ...cfg2, s: 0, phase: "pit", f, fq: 0.35, A: 0.35, B: 0.65, uQ: 0.5, g, gq: 0.4 });
+  };
+  assert.ok(uEn(0.2).u < 0.45 && uEn(0.349).u > 0.49);
+  let paso = Infinity, previo: number | null = null;
+  for (let f = 0; f < 0.35; f += 0.01) {
+    const q = uEn(f);
+    if (!q.usarReal) continue;
+    if (previo !== null) { assert.ok(q.u - previo <= paso + 1e-6, "acelera dentro del carril"); paso = q.u - previo; }
+    previo = q.u;
+  }
 });
 
 test("alturaMuroPitSintetico solo levanta el muro cuando el carril de asfalto ya queda por fuera", () => {

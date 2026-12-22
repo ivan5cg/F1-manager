@@ -427,7 +427,7 @@ function paintTrackAds(adBrands) {
 }
 paintTrackAds(null);
 if (opt.debug) opt.debug.signCanvas = signCanvas;
-const DBG = opt.debug || {}; DBG.scene = scene;
+const DBG = opt.debug || {}; DBG.scene = scene; DBG.renderer = renderer;
 U.uAds = { value: adsTex };
 
 // material de las cintas (asfalto, hierba, grava, muros)
@@ -2544,7 +2544,14 @@ function buildWorld() {
   let sausageMeshes = null, bollardMeshes = null, lastSausageW = -1;
   const celdasLocales=[];
   if (tramos.length) {
-    const relieve = relieveComun(T, tramos.some(({tramo}) => tramo.relieveSuave), realPit ? (x, y) => realPit.dist(x, -y) : undefined);
+    // Sin carril real, distancia al sintético, que corre paralelo a la recta.
+    const carril = [];
+    if (!realPit) for (let k = 0; k < pitN; k += 3) {
+      const i = (pitI0 + k) % n, q = sample(i * T.ds, tmp), lat = T.PS * pitLaneOff(i * T.ds) * W_REAL * T.wr[i];
+      carril.push([q.x + q.rx * lat, -q.z - q.rz * lat]);
+    }
+    const distBoxes = carril.length ? (x, y) => { let d = 1e12; for (const [a, b] of carril) d = Math.min(d, (x - a) ** 2 + (y - b) ** 2); return Math.sqrt(d); } : undefined;
+    const relieve = relieveComun(T, tramos.some(({tramo}) => tramo.relieveSuave), realPit ? (x, y) => realPit.dist(x, -y) : distBoxes);
     const extremo = i => {
       const q = sample(i * T.ds, mkS()), ancho = W_REAL * T.wr[i];
       const muro = lado => wallPos(i, lado === T.PS ? "P" : "O").distFromEdge + ancho;
@@ -5617,7 +5624,7 @@ function updatePoses(dtReal) {
         const uQ = (P.wait ?? 0) > 0
           ? (uEq !== null && uEq !== undefined ? Math.max(0, uGar - 8 / Math.max(50, world.realPit.totL)) : world.realPit.uOfS(track.pit.entry + laneLen * gq))
           : uGar;
-        const res = progresoBoxesReal({ ...rpInfo, s: p.s, uGar, uQ, phase: "pit", f, fq, A, B, laneLen, g });
+        const res = progresoBoxesReal({ ...rpInfo, s: p.s, uGar, uQ, phase: "pit", f, fq, A, B, laneLen, g, gq });
         if (res.usarReal) pitU = res.u;
         else p.pitBlend = res.blendLado ?? 0;
       }
@@ -5678,14 +5685,17 @@ function updatePoses(dtReal) {
     }
     const hasExtExit = !!(T.pitTunnel || (rpInfo && mod(rpInfo.sExit - track.pit.exit, T.L) > 5 && mod(rpInfo.sExit - track.pit.exit, T.L) < 950) || (!rpInfo && (T.pitExitExt ?? 0) > 0));
     if (hasExtExit) {
-      if (c.loc === "pit" || c.loc === "lane_out" || p.lane2) p.pitExitTrack = true;
+      if (c.loc === "pit" || c.loc === "lane_out" || p.lane2) p.pitExitTrack = p.recienSale = true;
       else if (c.loc === "track" && p.pitExitTrack) {
         const sm = mod(p.s, T.L);
-        if (jump) {
+        // Al dejar el carril la distancia salta de la entrada a la salida, y no es un teletransporte.
+        const salto = jump && !p.recienSale;
+        p.recienSale = false;
+        if (salto) {
           p.pitExitTrack = false;
         } else if (rpInfo) {
           const res = progresoBoxesReal({ ...rpInfo, s: sm, uGar: 1, phase: "exit_merge" });
-          if (res.activo) p.pitU = world.realPit.uOfS(res.sObjetivo);
+          if (res.activo) p.pitU = res.u;
           else p.pitExitTrack = false;
         } else {
           const endS = T.pitTunnel ? T.pitTunnel.sMerge : mod(track.pit.exit + (T.pitExitExt ?? 0), T.L);

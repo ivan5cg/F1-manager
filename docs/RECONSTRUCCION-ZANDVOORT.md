@@ -63,6 +63,14 @@ La medida sirve poco aquí: los umbrales se pensaron para otras fotos y, en la d
 
 La malla de los tramos (`src/ui/editor/conjunto.ts`) suma la misma cota que los coches, con una rejilla de 3 m alrededor de las curvas peraltadas, y vuelve al terreno fuera de ellas. Un test comprueba que el error no pasa de 0,12 m. Solo actúa en circuitos con peraltes declarados; Monza, Barcelona y Hungaroring no los tienen.
 
+## Carrera con paradas
+
+Carrera completa de 72 vueltas en el mapa 3D, con 45 paradas y 7 abandonos:
+
+- Ningún coche toca una defensa.
+- El 0,1 % de las posiciones (130 de 104 655) queda fuera de la calzada, casi todas en Tarzan y Rob Slotemaker. Es la diferencia de ancho con la simulación.
+- El cambio de peraltes hizo que la hierba tapara la explanada de boxes y los mecánicos quedaran sobre el césped. Corregido: el terreno sigue ahora el plano de la recta en toda la zona de boxes.
+
 ## Auditoría
 
 | Aspecto | Resultado |
@@ -80,7 +88,7 @@ Revisión visual: 14 vistas de la versión nueva y 2 de la anterior. No se mirar
 
 ## Pendiente
 
-- **Boxes**: el carril es el del motor, que acaba antes que el real (305 m). Por eso falta el muro de salida de 375 a 452 m, que los coches atravesarían. No se ha comprobado en una sesión la entrada y salida de boxes con los tramos activos.
+- **Boxes**: el carril es el del motor, que acaba antes que el real (305 m). Por eso falta el muro de salida de 375 a 452 m, que los coches atravesarían.
 - **Ancho de la simulación**: supone 13 m constantes y la pista real baja a unos 9 m. Dos coches en paralelo pueden pisar fuera en las zonas estrechas.
 - **Hierba junto a la pista**: anotar la franja que se ve en la foto.
 - **Línea izquierda de Luyendyk**: estimada en parte, porque la tapa la sombra del muro.
