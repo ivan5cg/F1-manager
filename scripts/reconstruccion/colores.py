@@ -254,7 +254,8 @@ def main(id,ruta,*op):
     dibujadas=[c for c in capas if c!="fondo"]
     for n,(a,b) in p.R.items():
         if "--solo" in op and n not in op[op.index("--solo")+1].split(","):continue
-        suyo=ok&(s>=a)&(s<b);i,j=np.nonzero(suyo)
+        # Un paso de más antes de la costura: simplificadas por separado, dos piezas dejarían ver el césped.
+        suyo=ok&(s>=a-.75)&(s<b);i,j=np.nonzero(suyo)
         if not len(i):guardar(n,C[n]);continue
         y0,x0=max(0,i.min()-4),max(0,j.min()-4);corte=np.s_[y0:i.max()+5,x0:j.max()+5]
         g=np.where(suyo,clase+1,0)[corte].astype(np.uint8)

@@ -1,0 +1,14 @@
+Datos de la Prefeitura Municipal de São Paulo (GeoSampa, Mapa 3D Digital da Cidade)
+Licencia que declara el registro de datos abiertos de AWS: GNU General Public License v3.0
+https://www.gnu.org/licenses/gpl-3.0.html
+
+Usados en Interlagos (data/tramos/interlagos-*.json, data/visuales/interlagos.json,
+scripts/reconstruccion/rectifica-interlagos.json, guias-bordes-interlagos.json y
+capas/interlagos-*.json), con cambios: se han leído las líneas de la pista y las defensas,
+medido los peraltes y calculado cuánto se aparta la foto de satélite.
+
+- PMSP LiDAR Point Cloud, vuelo de 2017
+  https://registry.opendata.aws/pmsp-lidar/
+  https://ept-m3dc-pmsp.s3-sa-east-1.amazonaws.com/ept.json
+
+La nube de puntos y las fotos no se incluyen en el repositorio.

@@ -40,7 +40,7 @@ export const GEOREF_BASE: Record<string, { lat: number; lon: number; rot?: numbe
   montreal: { lat: 45.505692, lon: -73.525833, rot: 1.31, scale: 0.997 },
   austin: { lat: 30.134786, lon: -97.634000, rot: 0.60, scale: 1.0015 },
   mexico: { lat: 19.401731, lon: -99.089961, rot: -0.33, scale: 0.9962 },
-  interlagos: { lat: -23.701703, lon: -46.697315, rot: 0.95, scale: 1.0002 },
+  interlagos: { lat: -23.701692, lon: -46.697360, rot: 0.78, scale: 0.9988 },
   lasvegas: { lat: 36.116734, lon: -115.166645, rot: 0.01, scale: 0.9956 },
   jeddah: { lat: 21.637738, lon: 39.103706, rot: 0.01, scale: 0.9951 },
   portimao: { lat: 37.231278, lon: -8.628213, rot: 0.02, scale: 0.9991 },

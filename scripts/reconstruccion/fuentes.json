@@ -28,6 +28,10 @@
   "estambul": {
     "foto": { "nombre": "Esri World Imagery, satélite del 04-04-2025 (norte) y del 10-06-2025 (sur), 0,34 m", "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}" }
   },
+  "interlagos": {
+    "foto": { "nombre": "Esri World Imagery, satélite del 08-04-2025, rectificado con el LIDAR de São Paulo", "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", "rectifica": "scripts/reconstruccion/rectifica-interlagos.json" },
+    "alturas": { "nombre": "LIDAR de São Paulo (GeoSampa), vuelo de 2017 (GPL v3)", "crs": "EPSG:31983", "ept": "https://ept-m3dc-pmsp.s3-sa-east-1.amazonaws.com/", "clases": [2, 20], "celda": 1 }
+  },
   "fuji": {
     "foto": { "nombre": "GSI Seamlessphoto (Japón)", "url": "https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg", "zoomMax": 18 }
   }
