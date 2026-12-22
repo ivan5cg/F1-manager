@@ -98,23 +98,23 @@ El muro de boxes no se ha calcado, porque el motor ya dibuja el suyo. **Tampoco 
 
 Los puentes los ven todos los jugadores.
 
-Se han declarado los diez que se ven en la foto, en su metro real. Sustituyen a los de 1640, 3000 y 4020 m, que no existen.
+En la foto se ven diez. Se han puesto siete, en su metro real, y sustituyen a los de 1640, 3000 y 4020 m, que no existen.
 
-| Metro | Qué es | ¿Se dibuja? |
+| Metro en la foto | Qué es | ¿Puesto? |
 |---|---|---|
-| 25 | Pórtico | Sí, junto al del semáforo, que el juego pone en la meta |
-| 396 | Pasarela peatonal | No |
+| 25 | Pórtico | No: zona de boxes. El juego ya dibuja ahí el del semáforo |
+| 396 | Pasarela peatonal | No: curva |
 | 645 | Pórtico | Sí |
 | 1477 | Pórtico | Sí |
-| 2298 | Pasarela peatonal | No |
+| 2298 | Pasarela peatonal | No: curva |
 | 2976 | Pórtico | Sí |
 | 3690 | Pórtico | Sí |
 | 3861 | Pasarela peatonal | Sí |
 | 4088 | Pórtico | Sí |
 | 4459 | Pórtico | Sí |
 
-- El resultado es el mismo con y sin la reconstrucción, medido con el motor de la PR #272.
-- **Las dos que no salen** están en plena curva: el motor no pone puentes donde la curvatura media pasa de 0,0045, y ahí es de 0,007 y 0,008. Quedan declaradas en su sitio.
+- Los siete se dibujan con y sin la reconstrucción, medido con el motor de la PR #272.
+- **Los tres que faltan**: `tests/unidad.test.ts` no admite puentes en la zona de boxes ni donde la curvatura media pasa de 0,0045, y en las dos pasarelas es de 0,007 y 0,008. Probados los tres, el de 25 m se dibujaba y las pasarelas no, porque el motor aplica el mismo límite.
 - **Pilares**: con la reconstrucción, los de 2976 y 3861 m llevan uno solo y acaban en voladizo. En la foto el de 2976 m también tiene la base solo a la izquierda, pero la pasarela de 3861 m cruza de talud a talud.
 - Las posiciones son las de la estructura. Las sombras caen hasta 10 m más lejos, y de ahí salen los 18, 402, 639 y 1488 m de la primera lectura.
 
@@ -135,7 +135,7 @@ Se han declarado los diez que se ven en la foto, en su metro real. Sustituyen a 
 | Fallos con y sin la reconstrucción (`--sin-tramos`) | Los mismos y en los mismos sitios: 155 saltos y 15 choques entre coches |
 | Defensas en el carril de boxes (`carril-boxes.mjs`) | No se aplica: Estambul no tiene carril de OpenStreetMap |
 | Objetos en pista o escapatorias | 0 avisos |
-| Objetos delante de la primera defensa | 6: una pantalla (4946 m), un pilar del pórtico de 25 m, junto al muro de boxes, dos postes (1170 y 4811 m) y dos puntos de la tribuna principal (5183 y 5333 m) |
+| Objetos delante de la primera defensa | 5: una pantalla (4946 m), dos postes (1170 y 4811 m) y dos puntos de la tribuna principal (5183 y 5333 m) |
 
 Se han mirado todas las curvas en planta y las principales en vista aérea y a bordo.
 
