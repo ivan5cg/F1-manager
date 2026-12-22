@@ -15,7 +15,7 @@ Con `npm run dev`: `/vuelta.html?circuito=lusail&metro=1440` (con `&original`, l
 ## Fuentes
 
 - **Foto**: Esri World Imagery, satélite del 24 de septiembre de 2025, de 0,34 m. El servicio `identify` da la misma toma en los 81 puntos consultados alrededor de la vuelta, en los zooms 17, 18 y 19. Esri declara 8,5 m de error de posición, que el encaje corrige en su mayor parte.
-- **Oficiales**: el centro cartográfico de Catar (CGIS) hace ortofotos de 0,2 m. No se encontró ningún servicio público, y los portales `gisqatar.org.qa` y `gis.gov.qa` no son accesibles desde la nube, así que no se ha podido mirar dentro.
+- **Oficiales**: el centro cartográfico de Catar (CGIS) hace ortofotos de 0,2 m, pero no se encontró ninguna que se pueda usar. Consultado el 22-12-2026: el portal `data.gov.qa` no tiene ortofotos ni modelos del terreno, los servidores de mapas (`services` y `geoportal.gisqatar.org.qa`) cortan la conexión desde la nube y `gis.gov.qa` no responde. La página del geoportal carga, pero no enlaza ningún servicio de imágenes que se pueda pedir directamente. Queda por mirar a mano desde un navegador.
 - **Variante**: el eje sigue la de Gran Premio en toda la vuelta. Los enlaces con las otras variantes (curvas 2, 3, 4, 8 y 10) se dibujan como asfalto hasta su cierre y no como escapatorias.
 - **Montajes**: a dos meses del gran premio hay carpas blancas junto al karting, coches, camiones y material suelto. No se ha dibujado nada de eso. No se ven obras en la pista ni en las escapatorias.
 
