@@ -1,5 +1,5 @@
 // Se ejecuta en el visor con la geometría real de la vuelta reconstruida.
-export function inspeccionarEntorno({THREE,T,trees,all,objetos,kit}){
+export function inspeccionarEntorno({THREE,T,trees,all,objetos,kit,cruce}){
   const capas=["","tierra","grava","escapatorias","pianos","pista"];
   const celdas=new Map(),res=2;
   const clave=(x,z)=>x*65536+z;
@@ -23,9 +23,13 @@ export function inspeccionarEntorno({THREE,T,trees,all,objetos,kit}){
   }
   if(!celdas.size||!kit)throw Error("Falta la reconstrucción o el entorno");
   const recuento={},hallazgos=[],puntos=new Set();
+  // El tablero de un paso superior va justo debajo de su propia calzada.
+  const cerca=s=>{const i=Math.round(s/T.ds)%T.n;return [T.X[i],T.Z[i]]};
+  const paso=cruce&&cerca(cruce.sOver);
   function probar(tipo,x,y,z){
+    const enPaso=paso&&tipo==="Infraestructura"&&Math.hypot(x-paso[0],z-paso[1])<60;
     const j=Math.round(x*res),k=Math.round(z*res),id=clave(j,k),celda=celdas.get(id);
-    if(!celda||y-celda.y>2.6||y-celda.y< -4)return;
+    if(!celda||y-celda.y>2.6||y-celda.y<(enPaso?.02:-4))return;
     const claveP=tipo+"/"+id;
     if(puntos.has(claveP))return;
     puntos.add(claveP);

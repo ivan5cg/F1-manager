@@ -19,7 +19,7 @@ try{
  console.log(id,"semilla",semilla,"·",i.vuelta,"vueltas,",i.paradas.length,"paradas,",i.abandonos,"abandonos,",i.muestras,"posiciones,",i.boxes,"en boxes,",Math.round((Date.now()-t)/1000)+" s");
  console.log("Contacto con defensas",JSON.stringify(i.muros),"· mínimo en boxes",JSON.stringify(i.minimo));
  console.log("Saltos",i.saltos.length,JSON.stringify(i.saltos.slice(0,12)));
- console.log("Fuera de la calzada por zonas",JSON.stringify(i.fuera),JSON.stringify(i.ejemplo??""));
+ console.log("Fuera de la calzada por zonas",JSON.stringify(i.fuera),JSON.stringify(i.ejemplo??""),i.exceso?"· el centro del coche, como mucho a "+i.exceso[0]+" m de la línea, en "+i.exceso[1]:"");
  console.log("Errores de página",errores.length,errores.slice(0,3).join(" | "));
  if(errores.length||Object.keys(i.muros).length)process.exitCode=1;
 }finally{await b.close();await s.close()}

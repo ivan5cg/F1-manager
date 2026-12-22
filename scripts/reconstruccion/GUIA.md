@@ -43,13 +43,17 @@ Todo se ejecuta desde la raíz, con los paquetes de `requirements-circuitos.txt`
 
 **Puentes y gradas.** Compara `bridges` y las gradas de `data/visuales/ID.json` con la foto. También afectan al juego normal, así que cuéntalo en la PR.
 
+**Paso superior.** Con `overpass` en `data/visuales/ID.json` (Suzuka), los tramos a menos de 60 m del cruce van a la altura del tablero y el terreno a la de abajo. Deja sin defensa el hueco bajo el puente.
+
+**Hierba seca.** Si la foto es de invierno, la hierba y la grava se confunden: contrasta con la de Esri.
+
 **Relieve.** Pon `"relieveSuave":true` en todos los perfiles si hay tramos próximos con desnivel.
 
 ## Al terminar
 
 - Mira cada curva en `/vuelta.html?circuito=ID&metro=N`, aérea y a bordo. Sin GPU, cada toma tarda unos segundos: lánzalas en segundo plano.
 - Escribe `docs/RECONSTRUCCION-ID.md` con las medidas y lo que quede estimado o sin comprobar.
-- Añade el circuito a `muestras.npz` con `borrador.py aprender`, con todos los circuitos anotados cuyas fotos tengas en local.
+- Añade el circuito a `muestras.npz` con `borrador.py aprender`, que conserva los demás circuitos.
 
 Los contactos de `comprobar` con pocos puntos suelen ser roces de una defensa con el borde de una superficie. El alcance y los límites de esa medida están en [ENTORNO.md](ENTORNO.md).
 
