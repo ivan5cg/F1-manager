@@ -218,7 +218,7 @@ test("el relieve suave conserva la cota junto a la pista y no salta entre tramos
 });
 
 test("la malla de los tramos sigue el peralte de los coches y vuelve al terreno",()=>{
-  // Zandvoort tiene dos curvas peraltadas. La rejilla fina no debe separarse de
+  // Zandvoort tiene casi todas las curvas peraltadas. La rejilla fina no debe separarse de
   // la cota que usan los coches ni abrir escalones al salir de la zona.
   const t=buildTrackData(buildTrack(leer("data/circuitos/zandvoort.json")),"zandvoort",null);
   const llano=relieveComun({...t,bank:undefined},true),r=relieveComun(t,true);

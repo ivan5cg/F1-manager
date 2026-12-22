@@ -152,9 +152,20 @@ function peraltes(t:Eje,paso:number){
     for(let i=Math.floor((t.X[k]-r)/paso);i<=Math.floor((t.X[k]+r)/paso);i++)
       for(let j=Math.floor((-t.Z[k]-r)/paso);j<=Math.floor((-t.Z[k]+r)/paso);j++)celdas.add(i+","+j);
   }
+  // Repartir los segmentos del eje por casillas evita recorrer la vuelta entera
+  // en cada vértice. Más allá de ALCANCE la cota es cero.
+  const cerca=new Map<string,number[]>(),casilla=ALCANCE+FINO;
+  if(celdas.size)for(let k=0;k<t.n;k++){
+    const l=(k+1)%t.n,x0=Math.min(t.X[k],t.X[l]),x1=Math.max(t.X[k],t.X[l]),y0=-Math.max(t.Z[k],t.Z[l]),y1=-Math.min(t.Z[k],t.Z[l]);
+    for(let i=Math.floor((x0-ALCANCE)/casilla);i<=Math.floor((x1+ALCANCE)/casilla);i++)
+      for(let j=Math.floor((y0-ALCANCE)/casilla);j<=Math.floor((y1+ALCANCE)/casilla);j++){
+        const c=i+","+j,v=cerca.get(c);
+        if(v)v.push(k);else cerca.set(c,[k]);
+      }
+  }
   function exacta(x:number,y:number){
     let mejor=Infinity,cota=0;
-    for(let k=0;k<t.n;k++){
+    for(const k of cerca.get(Math.floor(x/casilla)+","+Math.floor(y/casilla))??[]){
       const l=(k+1)%t.n,px=x-t.X[k],py=y+t.Z[k],dx=t.X[l]-t.X[k],dy=t.Z[k]-t.Z[l];
       const largo=dx*dx+dy*dy||1,f=Math.max(0,Math.min(1,(px*dx+py*dy)/largo));
       const d=Math.hypot(px-dx*f,py-dy*f);

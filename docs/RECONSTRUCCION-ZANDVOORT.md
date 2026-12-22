@@ -1,6 +1,6 @@
 # Reconstrucción de Zandvoort
 
-Vuelta completa en diez tramos, reconstruida sobre ortofoto. El eje y la simulación no cambian. Los tramos se ven en la carrera al añadir `?tramos=zandvoort`. Sin ese parámetro solo cambian dos cosas de `data/visuales/zandvoort.json`: el puente pasa de 1460 a 2002 m y la grada principal acaba en 108 m en vez de 150 m.
+Vuelta completa en diez tramos, reconstruida sobre ortofoto. El eje y la simulación no cambian. Los tramos se ven en la carrera al añadir `?tramos=zandvoort`. Sin ese parámetro cambian tres cosas de `data/visuales/zandvoort.json`: el puente pasa de 1460 a 2002 m, la grada principal acaba en 108 m en vez de 150 m y los peraltes son los medidos.
 
 ## Cómo verla
 
@@ -43,7 +43,25 @@ La medida sirve poco aquí: los umbrales se pensaron para otras fotos y, en la d
 
 ## Peraltes
 
-Los coches ya seguían el peralte de Hugenholtz y Luyendyk, pero la malla de los tramos no: habría quedado plana, con unos 2 m de desfase. Ahora `src/ui/editor/conjunto.ts` suma la misma cota, con una rejilla de 3 m alrededor de las curvas peraltadas, y vuelve al terreno fuera de ellas. Un test comprueba que el error no pasa de 0,12 m. Solo actúa en circuitos con peraltes declarados; Monza, Barcelona y Hungaroring no los tienen.
+`peraltes.py` los mide en el modelo de alturas AHN de 0,5 m (PDOK), ajustando una recta a la calzada en cada corte. El residuo típico es de 1 cm. El resultado va en `bankings`, que usan los coches y las dos versiones del circuito.
+
+| Curva | Antes | Ahora |
+|---|---|---|
+| Tarzan | 0° | 6,8° |
+| Gerlach | 0° | 5,2° |
+| Hugenholtz | 19,5° | 9,6° |
+| Curva 4 (1030–1231 m) | 0° | 5,4° |
+| Rob Slotemaker (1242–1571 m) | 0° | 5,4° y 5,1° |
+| Scheivlak | 0° | 5,5° |
+| Hans Ernst (3195–3350 m) | 0° | 5,7° |
+| Curva 13 | 0° | 6,0° |
+| Luyendyk | 18,3° | 16,7° |
+
+- El error medio frente a lo medido baja de 3,1 a 0,8° en toda la vuelta. El máximo pasa de 17,8 a 3,6°, en 768 m, donde hay una inclinación breve que no se ha incluido.
+- Hugenholtz es cóncava: casi plana por dentro y mucho más empinada por fuera. El juego usa un plano por corte, así que lleva la pendiente media y no la de la parte alta, que es la que suele citarse.
+- Solo se incluyen curvas de más de 3°. El desagüe normal de la pista, de 1 a 2°, queda fuera.
+
+La malla de los tramos (`src/ui/editor/conjunto.ts`) suma la misma cota que los coches, con una rejilla de 3 m alrededor de las curvas peraltadas, y vuelve al terreno fuera de ellas. Un test comprueba que el error no pasa de 0,12 m. Solo actúa en circuitos con peraltes declarados; Monza, Barcelona y Hungaroring no los tienen.
 
 ## Auditoría
 
