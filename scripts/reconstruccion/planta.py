@@ -1,11 +1,16 @@
 """Anota sobre la foto en planta, para lo que no cabe en la hoja de capas.py (43 m por lado).
 
 Uso: python -B scripts/reconstruccion/planta.py ID ver NOMBRE DESDE HASTA [--fuera M] [--contraste]
+     python -B scripts/reconstruccion/planta.py ID cuadricula [DESDE HASTA] [--fuera M]
      python -B scripts/reconstruccion/planta.py ID aplicar FICHERO.json
 
 ver      escribe comparativas-locales/ID/planta-NOMBRE.png, un recorte de la foto con el
          metro de vuelta y las dos líneas medidas, hasta M metros a cada lado (90).
          Con --contraste usa Esri a zoom 18, que puede ser de otra fecha.
+cuadricula  parte toda la vuelta, o solo esos metros, en recortes cuadrados de 140 a 200 m, al
+         doble de tamaño, con una cruz cada 100 píxeles para leer los puntos a ojo. Escribe
+         planta-gFILA-COLUMNA.png y planta-indice.png, con el nombre de cada uno. Necesita
+         fotos de zoom 19.
 aplicar  pasa los puntos leídos en los recortes a scripts/reconstruccion/capas/TRAMO.json,
          repartidos por tramos. Sustituye la anotación de los tramos que toca, así que
          pon en el mismo fichero todo lo de esos tramos. Después, capas.py ID aplicar.
@@ -194,6 +199,29 @@ def ver(v,id,nombre,desde,hasta,fuera,contraste):
     d[nombre]=dict(x=float(o[0]),y=float(o[1]),escala=escala);lista.write_text(json.dumps(d,indent=1),encoding="utf8")
     print(ruta,im.size,"%.2f m por píxel"%(1/np.hypot(*v.c[0,2:4])/escala))
 
+LADO=750                        # píxeles de foto de cada recorte de la cuadrícula, que se amplía al doble
+def cuadricula(v,id,desde,hasta,fuera):
+    from colores import mosaico
+    im,o=mosaico(v);m=np.arange(desde,hasta+1,3);A=np.array([v.en(v.c,x)[:2] for x in m])-o;px=np.hypot(*v.c[0,2:4]);paso=LADO-50
+    lista=raiz/id/"planta.json";d=leer(lista) if lista.exists() else {};indice=im.copy();ei=ImageDraw.Draw(indice);n=0
+    texto=lambda e,p,t,c,q=18:e.text(p,t,fill=c,font_size=q,anchor="mm",stroke_width=q//9,stroke_fill=(0,0,0))
+    for f in range(int(np.ceil(im.height/paso))):
+        for c in range(int(np.ceil(im.width/paso))):
+            a=np.array([c,f])*paso
+            # Distancia del recorte al eje: solo los que tocan la banda pedida.
+            if np.hypot(*(np.maximum(0,np.maximum(a-A,A-a-LADO))).T).min()>fuera*px:continue
+            k=im.crop((*a,*(a+LADO))).resize((2*LADO,2*LADO),Image.Resampling.BICUBIC);e=ImageDraw.Draw(k);nombre=f"g{f}-{c}";n+=1
+            for g in range(100,2*LADO,100):
+                for h in range(100,2*LADO,100):e.line([(g-4,h),(g+4,h)],fill=(255,0,255));e.line([(g,h-4),(g,h+4)],fill=(255,0,255))
+                texto(e,(g,10),str(g),(255,255,0));texto(e,(22,g),str(g),(255,255,0))
+            for x in range(int(np.ceil(desde/30)*30),int(hasta)+1,30):
+                q=(v.en(v.c,x)[:2]-o-a)*2
+                if (q>0).all() and (q<2*LADO).all():texto(e,tuple(q),str(x%(3*v.n)),(0,255,255))
+            k.save(raiz/id/f"planta-{nombre}.png");d[nombre]=dict(x=float(o[0]+a[0]),y=float(o[1]+a[1]),escala=2)
+            ei.rectangle((*a,*(a+LADO)),outline=(255,0,255),width=6);texto(ei,tuple(a+LADO//2),nombre,(255,255,0),110)
+    lista.write_text(json.dumps(d,indent=1),encoding="utf8");indice.thumbnail((1500,1500));indice.save(raiz/id/"planta-indice.png")
+    print(n,"recortes ·",raiz/id/"planta-indice.png")
+
 def main(id,accion,*resto):
     v=Vuelta(id)
     if accion=="ver" and len(resto)>=3:
@@ -201,11 +229,14 @@ def main(id,accion,*resto):
         if nombre.startswith("hoja") or "," in nombre:raise SystemExit("Elige otro nombre de recorte")
         fuera=float(resto[resto.index("--fuera")+1]) if "--fuera" in resto else 90
         ver(v,id,nombre,float(desde),float(hasta),fuera,"--contraste" in resto)
+    elif accion=="cuadricula":
+        fuera=float(resto[resto.index("--fuera")+1]) if "--fuera" in resto else 80;q=[float(x) for x in resto[:2]] if len(resto)>1 and resto[0]!="--fuera" else [0,3*v.n]
+        cuadricula(v,id,*q,fuera)
     elif accion=="aplicar" and len(resto)==1:
         lista=raiz/id/"planta.json"
         for n,a in compilar(Planta(v,leer(lista) if lista.exists() else {}),leer(resto[0])).items():guardar(n,a);print(n,{k:len(q) for k,q in a.items() if q})
     else:raise SystemExit(__doc__)
 
 if __name__=="__main__":
-    if len(sys.argv)<4:raise SystemExit(__doc__)
+    if len(sys.argv)<3:raise SystemExit(__doc__)
     main(*sys.argv[1:])

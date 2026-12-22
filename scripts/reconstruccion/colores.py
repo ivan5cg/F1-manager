@@ -117,6 +117,16 @@ def sin_rendijas(g,px):
         r.append(Polygon(h.exterior,[w for w in h.interiors if Polygon(w).area>=5*px*px and not Polygon(w).buffer(-.35*px).is_empty]))
     return unary_union(r)
 
+def unir(lineas,suelto=lambda i,j,r:None):
+    """Uniones entre extremos separados menos de 4 m. Avisa de cada extremo que queda más lejos."""
+    r=[]
+    for i,l in enumerate(lineas):
+        for j,P in ((0,l.interpolate(0)),(-1,l.interpolate(l.length))):
+            d,q=min(((P.distance(q),w) for w,q in enumerate(lineas) if w!=i),default=(np.inf,None))
+            if 2<d<=16:r.append((tuple(P.coords[0]),tuple(nearest_points(P,lineas[q])[1].coords[0])))
+            elif d>16:suelto(i,j,d)
+    return r
+
 def tiras(p,r,quitar):
     from shapely.geometry import box
     g=LineString(r)
@@ -156,11 +166,7 @@ def main(id,ruta,*op):
             for n,(i,j) in p.R.items():
                 x,y=max(i,float(a)),min(j,float(b))
                 if y-x>=3:C[n]["pianos"].append([lado,round(x),round(y),float(w),*map(float,bloque)])
-    for i,(k,t,l) in enumerate(lineas):
-        for j,P in ((0,l.interpolate(0)),(-1,l.interpolate(l.length))):
-            r=min(P.distance(q) for w,(_,_,q) in enumerate(lineas) if w!=i)
-            if 2<r<=16:e.line([tuple(P.coords[0]),tuple(min((nearest_points(P,q)[1] for w,(_,_,q) in enumerate(lineas) if w!=i),key=P.distance).coords[0])],fill=255,width=4)
-            elif r>16:print("Extremo suelto:",k,t.split()[j],"de",t[:60],"a %.0f px"%r)
+    for a,b in unir([l for _,_,l in lineas],lambda i,j,r:print("Extremo suelto:",lineas[i][0],lineas[i][1].split()[j],"de",lineas[i][1][:60],"a %.0f px"%r)):e.line([a,b],fill=255,width=4)
     # Calzada, y metro de la vuelta más próximo a cada píxel.
     L=[[v.c[i,:2]+v.b[i,k]*v.c[i,2:4]-o for i in range(v.n)] for k in (0,1)]
     pista=Image.new("L",(W,H));e=ImageDraw.Draw(pista)
