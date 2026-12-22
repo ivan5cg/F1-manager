@@ -45,7 +45,8 @@ Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka y Red Bull Ring. S
 - [ ] **Zandvoort**: anotar la hierba junto a la pista.
 - [ ] **Spa**: peraltes (falta un modelo de alturas de Valonia en `fuentes.json`).
 - [ ] **Suzuka**: peraltes, y la grava añadida a la salida de la segunda curva si una foto fechada la confirma.
-- [ ] **Entrada a boxes en 3D**: los coches avanzan a tirones al entrar en el carril: de 13 a 26 m en Suzuka y Spa, y de 9 m en el Red Bull Ring (lo mide `carrera-boxes.mjs`).
+- [ ] **Boxes en 3D, segunda parte** (`docs/RECORRIDO-BOXES.md`): los mecánicos empujan el coche al garaje, coreografía de la parada, cámaras y coste en el móvil.
+- [ ] **Choques en clasificación**: cuando salen muchos coches a la vez de los garajes, algunos se solapan en la calle (191 en 540 salidas).
 - [ ] **Decorado con tramos** (visto en el Red Bull Ring): los carteles de frenada caen sobre las escapatorias, y los puentes cruzan toda la grava porque sus pilares van detrás de la defensa.
 - [ ] **Hungaroring**: rehacer la zona de boxes con una foto posterior a las obras.
 - [ ] **Monza, Lesmo 1**: barrera a 1 m de la línea (2382–2435 m), por contrastar con la foto.

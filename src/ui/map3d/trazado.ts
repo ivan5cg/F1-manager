@@ -286,10 +286,11 @@ export function buildTrackData(tr, id, envData, pitOffDef = 2.15) {
   let pitBoxA = gMDef, pitBoxB = Math.max(gMDef + 140, laneLenPit - gMDef);
   if (vis0.pitBoxRange) {
     const [r0, r1] = vis0.pitBoxRange;
-    const aOff = mod(r0 - tr.pit.entry, L);
+    // (la fila puede empezar antes de la entrada, como en Singapur)
+    const aOff = mod(r0 - tr.pit.entry + L / 2, L) - L / 2;
     const spanR = mod(r1 - r0, L);
     pitBoxA = clamp(aOff, 42, Math.max(42, laneLenPit - 180));
-    pitBoxB = clamp(pitBoxA + spanR, pitBoxA + 140, Math.max(pitBoxA + 140, laneLenPit - 42));
+    pitBoxB = clamp(aOff + spanR, pitBoxA + 140, Math.max(pitBoxA + 140, laneLenPit - 42));
   } else {
     let bestLen = 0, bestA = -1, curLen = 0, curA = 0;
     const sStart = 52, sEnd = laneLenPit - 52;
@@ -373,7 +374,9 @@ export function pitBoxRampOf(T, track, s) {
 export function pitLaneOffOf(T, track, s) {
   const r = pitRampOf(T, track, s);
   if (!T.pitInv) return r * T.pitOff;
-  const off = 1.85 + (T.pitOff - 1.85) * pitBoxRampOf(T, track, s);
+  // boxes invertidos: la calle rodea el edificio, y se separa antes de llegar a él
+  const p = mod(s - (track.pit.entry + T.pitBoxA - 78) + 200, T.L) - 200, f = T.pitBoxB - T.pitBoxA + 156;
+  const off = 1.85 + (T.pitOff - 1.85) * sstep(0, 56, p) * (1 - sstep(f - 56, f, p));
   return r * off;
 }
 
@@ -384,4 +387,10 @@ export function pitTunnelYOf(T, s) {
   if (p <= pt.s0 || p >= pt.s1) return 0;
   const d = pt.depth ?? 3.8, rampL = 38;
   return -d * sstep(pt.s0, pt.s0 + rampL, p) * (1 - sstep(pt.s1 - rampL, pt.s1, p));
+}
+
+/** Por dónde va el coche en la calle paralela a la recta (medias anchuras): del borde de la pista al centro de la calle. */
+export const LADO_PISTA = 0.7;
+export function pitCocheOf(T, track, s) {
+  return pitLaneOffOf(T, track, s) + (1 - pitRampOf(T, track, s)) * LADO_PISTA;
 }

@@ -3,6 +3,8 @@
 // se obtiene el perfil de velocidad. De ahí salen las sensibilidades de cada minisector a la
 // adherencia, la potencia, la resistencia y la masa, que usa el simulador de carrera.
 
+import { zonaGarajes, type ZonaGarajes } from "./cajones";
+
 export interface CarParams {
   mass: number; // kg (coche + piloto + combustible)
   power: number; // W
@@ -58,7 +60,8 @@ export interface Track {
   curv: Float64Array;
   ms: Minisector[];
   msOfPoint: Int32Array;
-  pit: { entry: number; exit: number; laneLength: number; limit: number };
+  /** Boxes. `zona`: dónde están los garajes (null en un circuito sin datos). */
+  pit: { entry: number; exit: number; laneLength: number; limit: number; zona: ZonaGarajes | null };
   abrasiveness: number;
   refLap: number;
   /** Urbano (Mónaco, Singapur, Bakú, Las Vegas): sin escapatorias y, sin anchura real, más estrecho. */
@@ -539,7 +542,7 @@ export function buildTrack(def: any): Track {
     curv,
     ms,
     msOfPoint,
-    pit: { entry: length - def.boxes.entrada, exit: def.boxes.salida, laneLength, limit: pitLim },
+    pit: { entry: length - def.boxes.entrada, exit: def.boxes.salida, laneLength, limit: pitLim, zona: zonaGarajes(def.id, length, length - def.boxes.entrada, def.boxes.salida) },
     abrasiveness: def.abrasividad,
     refLap: base.time,
     street, urban, wReal, wr,

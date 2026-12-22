@@ -8,7 +8,7 @@ Funciona en un clon limpio y sin pantalla: `npm ci` y listo. Playwright y Chromi
 | Qué ha cambiado | Cómo verlo |
 |---|---|
 | Interfaz o flujo del juego | `node scripts/probar-juego.mjs ID [vueltas]` juega un gran premio suelto desde el menú: simula las sesiones previas, pasa la reunión, corre y pide una parada. Deja capturas en `comparativas-locales/juego/` |
-| Mapa 3D, boxes o trazado | `node scripts/reconstruccion/carrera-boxes.mjs ID --fotos` corre una carrera entera, sigue a cada coche y fotografía una parada |
+| Mapa 3D, boxes o trazado | `node scripts/reconstruccion/carrera-boxes.mjs ID --cola --roja` corre una carrera entera y cuenta saltos, choques y contactos con muros en boxes (`todos` para los 31; `--sesion=FP1` o `Q`; `--sin-tramos`). `--fotos` fotografía una parada y `--secuencia=garaje`, los fotogramas seguidos |
 | Un punto concreto de la pista | `/vuelta.html?circuito=ID&metro=N` con `npm run dev` (solo circuitos reconstruidos) |
 | Simulación | `npx tsx scripts/finde.ts silverstone 42 --resumen`, dos veces: con la misma semilla tiene que salir igual |
 
