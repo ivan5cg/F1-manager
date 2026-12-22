@@ -34,12 +34,13 @@ Sustituye al plan de circuitos compilados en GLB (`PLAN-MAPAS-3D.md`), abandonad
 
 ## 3D · Circuitos reconstruidos sobre ortofoto (`scripts/reconstruccion/GUIA.md`)
 
-Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka y Red Bull Ring. Se ven con `?tramos=ID`.
-- [ ] **Resto de circuitos**, una PR por circuito. Orden según lo que se ve en la foto (diciembre de 2026):
-      1. Permanentes con foto clara: Fuji, Silverstone, Austin, Imola, Interlagos, Baréin, Sepang, Lusail, Estambul, Mugello, Nürburgring, Portimão y Shanghái.
+Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring y Baréin. Se ven con `?tramos=ID`.
+- [ ] **Resto de circuitos**, una PR por circuito. Primero los del calendario de 2027 (`completa2027` en `data/calendario.json`), ordenados según lo que se ve en la foto (diciembre de 2026):
+      1. Permanentes con foto clara: Silverstone, Austin, Interlagos, Lusail, Estambul, Portimão y Shanghái.
       2. Con muros próximos, foto clara: Montreal, Miami, Yeda y Yas Marina.
       3. Dudosos: México (foto muy oscura) y Madrid (sin construir en la foto).
       4. Urbanos: Mónaco, Bakú, Las Vegas, Singapur y Melbourne. La foto muestra la calle sin muros ni pianos, así que hace falta otra referencia.
+      5. Fuera del calendario de 2027, al final: Fuji, Imola, Mugello, Nürburgring y Sepang.
 - [ ] **Activarlos para todos los jugadores**: decidir cuándo, tras medir la carga y la fluidez en el móvil.
 - [ ] **Barreras automáticas**: es lo que más trabajo manual da. El LIDAR de 0,5 m no las distingue (probado en Zandvoort).
 - [ ] **Zandvoort**: anotar la hierba junto a la pista.
@@ -47,7 +48,8 @@ Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka y Red Bull Ring. S
 - [ ] **Suzuka**: peraltes, y la grava añadida a la salida de la segunda curva si una foto fechada la confirma.
 - [ ] **Boxes en 3D, segunda parte** (`docs/RECORRIDO-BOXES.md`): los mecánicos empujan el coche al garaje, coreografía de la parada, cámaras y coste en el móvil.
 - [ ] **Choques en clasificación**: cuando salen muchos coches a la vez de los garajes, algunos se solapan en la calle (191 en 540 salidas).
-- [ ] **Decorado con tramos** (visto en el Red Bull Ring): los carteles de frenada caen sobre las escapatorias, y los puentes cruzan toda la grava porque sus pilares van detrás de la defensa.
+- [ ] **Decorado con tramos** (visto en el Red Bull Ring): los carteles de frenada caen sobre las escapatorias, y los puentes cruzan toda la grava porque sus pilares van detrás de la defensa. En Baréin, los focos nocturnos quedan delante de la defensa y los puentes que no caben desaparecen sin avisar.
+- [ ] **Baréin**: peraltes (el modelo de alturas de 1 m del SLRB es de pago), y contrastar el eje con otra fuente entre las curvas 11 y 13.
 - [ ] **Hungaroring**: rehacer la zona de boxes con una foto posterior a las obras.
 - [ ] **Monza, Lesmo 1**: barrera a 1 m de la línea (2382–2435 m), por contrastar con la foto.
 - [ ] **Herramientas de Monza sin uso** (`corregir`, `continuidad`, `geometria`, `semantica`, `exteriores`, `lote`, `superficies`, `transferir`…): decidir si se borran.
