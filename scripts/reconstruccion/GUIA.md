@@ -41,7 +41,9 @@ Todo se ejecuta desde la raíz, con los paquetes de `requirements-circuitos.txt`
 
 **Anotar.** Lee los puntos directamente en `hoja.png`, sin convertir a metros. `b` es la línea blanca. Separa las superficies unos 20 cm de las defensas para que no cuenten como contacto. La pintura se anota de abajo arriba: cada pieza recorta las anteriores. En el interior de una curva cerrada la regla repite la imagen; contrasta con `foto.png`. La hoja llega a 43 m por lado. Para escapatorias más anchas usa `planta.py`, que también admite los píxeles de la hoja: sustituye los tramos que toca, así que pon en su fichero todo lo de esos tramos. Con `--contraste` enseña el satélite de Esri, para ver obras posteriores a la foto.
 
-**Por color.** Si el asfalto, la arena y la pintura se separan bien (Baréin), calca solo defensas, cierres y pianos y deja las superficies a `colores.py`. Mira `colores.png`: si el relleno se escapa, falta un cierre. En el desierto el borrador no vale para las gravas.
+**Por color.** Si el asfalto, la arena y la pintura se separan bien (Baréin), calca solo defensas, cierres y pianos y deja las superficies a `colores.py`. Mira `colores.png`: si el relleno se escapa, falta un cierre. En el desierto el borrador no vale para las gravas. Con hierba (Silverstone), ponla en la capa `fondo`, que se clasifica pero no se dibuja, y quita las motas con `islas`. Bajo nubes y sombras el color engaña: usa `forzadas`.
+
+**Nubes.** `parches` en `fuentes.json` las tapa con otra fuente (Silverstone). Si es más antigua, lee los bordes en la foto principal.
 
 **Boxes.** El carril del juego puede ir por otro sitio que el real. `comprobar` corre una carrera y avisa si algún coche toca una defensa. Si ocurre, acorta la defensa, no el carril.
 

@@ -34,9 +34,9 @@ Sustituye al plan de circuitos compilados en GLB (`PLAN-MAPAS-3D.md`), abandonad
 
 ## 3D · Circuitos reconstruidos sobre ortofoto (`scripts/reconstruccion/GUIA.md`)
 
-Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring y Baréin. Se ven con `?tramos=ID`.
+Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring, Baréin y Silverstone. Se ven con `?tramos=ID`.
 - [ ] **Resto de circuitos**, una PR por circuito. Primero los del calendario de 2027 (`completa2027` en `data/calendario.json`), ordenados según lo que se ve en la foto (diciembre de 2026):
-      1. Permanentes con foto clara: Silverstone, Austin, Interlagos, Lusail, Estambul, Portimão y Shanghái.
+      1. Permanentes con foto clara: Austin, Interlagos, Lusail, Estambul, Portimão y Shanghái.
       2. Con muros próximos, foto clara: Montreal, Miami, Yeda y Yas Marina.
       3. Dudosos: México (foto muy oscura) y Madrid (sin construir en la foto).
       4. Urbanos: Mónaco, Bakú, Las Vegas, Singapur y Melbourne. La foto muestra la calle sin muros ni pianos, así que hace falta otra referencia.
@@ -48,8 +48,9 @@ Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring y B
 - [ ] **Suzuka**: peraltes, y la grava añadida a la salida de la segunda curva si una foto fechada la confirma.
 - [ ] **Boxes en 3D en el móvil**: medir la fluidez en un teléfono de verdad con varias paradas a la vez, y revisar las repeticiones.
 - [ ] **Coches encima unos de otros**: en clasificación quedan 16 solapes en los 31 circuitos (semilla 42), casi todos en la maniobra del garaje. En carrera la simulación solapa coches 1 s por gran premio, en adelantamientos; quitarlo obliga a recalibrar los adelantamientos.
-- [ ] **Decorado con tramos** (visto en el Red Bull Ring): los carteles de frenada caen sobre las escapatorias, y los puentes cruzan toda la grava porque sus pilares van detrás de la defensa. En Baréin, los focos nocturnos quedan delante de la defensa y los puentes que no caben desaparecen sin avisar.
+- [ ] **Decorado con tramos** (visto en el Red Bull Ring): los carteles de frenada caen sobre las escapatorias, y los puentes cruzan toda la grava porque sus pilares van detrás de la defensa. En Baréin, los focos nocturnos quedan delante de la defensa y los puentes que no caben desaparecen sin avisar. En Silverstone se ve la causa: la defensa a menos de ~14 m del eje no deja sitio al pilar cuando la pista se ensancha en las vistas lejanas.
 - [ ] **Baréin**: peraltes (el modelo de alturas de 1 m del SLRB es de pago), y contrastar el eje con otra fuente entre las curvas 11 y 13.
+- [ ] **Silverstone**: peraltes (la descarga de alturas de la Environment Agency devuelve 429; ver «Relieve DTM»), la grada de fuera de Club, que falta, y el puente del Hangar, que va en 4500 m y el motor descarta.
 - [ ] **Hungaroring**: rehacer la zona de boxes con una foto posterior a las obras.
 - [ ] **Monza, Lesmo 1**: barrera a 1 m de la línea (2382–2435 m), por contrastar con la foto.
 - [ ] **Herramientas de Monza sin uso** (`corregir`, `continuidad`, `geometria`, `semantica`, `exteriores`, `lote`, `superficies`, `transferir`…): decidir si se borran.

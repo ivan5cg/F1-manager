@@ -7,12 +7,15 @@ fuentes están en fuentes.json; sin entrada propia se usa Esri. En la url valen
 {z} {x} {y}, o {caja} (EPSG:3857) {ancho} {alto} si el servicio no tiene teselas.
 Con "cog" en vez de "url" se lee la ventana de un GeoTIFF remoto (necesita
 rasterio), y "niveles" [negro, blanco] estira el contraste.
+"parches" tapa las nubes con otra fuente de teselas (Silverstone): "zona" es un polígono en
+píxeles globales de zoom 19, "mueve" lo que hay que desplazarla para que case con la foto
+principal, en esos mismos píxeles, y "color" [ganancia, suma] por canal.
 """
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.request import urlopen
 import io,json,math,os,re,sys
-from PIL import Image
+from PIL import Image,ImageDraw,ImageFilter
 
 MUNDO=20037508.342789244
 leer=lambda p:json.loads(Path(p).read_text(encoding="utf-8-sig"))
@@ -41,7 +44,21 @@ def bloque(f,z,x,y,a=1,b=1):
     if im.size!=(256*a,256*b):raise ValueError(url)
     if k>1:
         n=256/k;u,v=(x%k)*n,(y%k)*n;im=im.resize((256,256),Image.Resampling.BICUBIC,(u,v,u+n,v+n))
+    for p in f.get("parches",[]):im=parchear(im,p,z,x,y)
     return im
+
+def parchear(im,p,z,x,y):
+    e=2.0**(z-19);w,h=im.size;zona=[(a*e-256*x,b*e-256*y) for a,b in p["zona"]]
+    m=Image.new("L",(w+16,h+16));ImageDraw.Draw(m).polygon([(a+8,b+8) for a,b in zona],fill=255)
+    m=m.filter(ImageFilter.GaussianBlur(3)).crop((8,8,w+8,h+8))
+    if not m.getextrema()[1]:return im
+    # La fuente desplazada cae entre teselas: se monta el recuadro que hace falta.
+    u,v=round(256*x-p["mueve"][0]*e),round(256*y-p["mueve"][1]*e);i,j=u//256,v//256;otra=Image.new("RGB",(w+256,h+256))
+    for a in range(w//256+1):
+        for b in range(h//256+1):otra.paste(bloque({c:q for c,q in p.items() if c in("url","zoomMax")},z,i+a,j+b),(256*a,256*b))
+    otra=otra.crop((u-256*i,v-256*j,u-256*i+w,v-256*j+h))
+    otra=Image.merge("RGB",[c.point([max(0,min(255,round(g*q+s))) for q in range(256)]) for c,(g,s) in zip(otra.split(),p.get("color",[[1,0]]*3))])
+    im=im.copy();im.paste(otra,(0,0),m);return im
 
 def descargar(n):
     d=leer(f"data/tramos/{n}.json");x,y,nx,ny,z=d["teselas"];f=fuente(d["id"])
