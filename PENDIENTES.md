@@ -47,7 +47,7 @@ Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring y B
 - [ ] **Spa**: peraltes (falta un modelo de alturas de Valonia en `fuentes.json`).
 - [ ] **Suzuka**: peraltes, y la grava añadida a la salida de la segunda curva si una foto fechada la confirma.
 - [ ] **Boxes en 3D en el móvil**: medir la fluidez en un teléfono de verdad con varias paradas a la vez, y revisar las repeticiones.
-- [ ] **Choques en clasificación**: cuando salen muchos coches a la vez de los garajes, algunos se solapan en la calle (191 en 540 salidas).
+- [ ] **Coches encima unos de otros en clasificación**: quedan 52 solapes en los 31 circuitos (semilla 42): 27 ya en la pista, 14 al incorporarse y 11 en la calle. Los de la pista vienen de dónde pone la simulación a los coches.
 - [ ] **Decorado con tramos** (visto en el Red Bull Ring): los carteles de frenada caen sobre las escapatorias, y los puentes cruzan toda la grava porque sus pilares van detrás de la defensa. En Baréin, los focos nocturnos quedan delante de la defensa y los puentes que no caben desaparecen sin avisar.
 - [ ] **Baréin**: peraltes (el modelo de alturas de 1 m del SLRB es de pago), y contrastar el eje con otra fuente entre las curvas 11 y 13.
 - [ ] **Hungaroring**: rehacer la zona de boxes con una foto posterior a las obras.
