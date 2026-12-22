@@ -13,8 +13,8 @@ ID        necesita bordes.json (bordes.py). Escribe scripts/reconstruccion/capas
           y los que siguen en borrador se rehacen.
 medir     compara la propuesta con las capas anotadas, tramo a tramo y sin usar el
           propio tramo para aprender. Solo sirve en circuitos incluidos en muestras.npz.
-aprender  recoge muestras de circuitos anotados, con su foto en local, y rehace
-          muestras.npz. Solo guarda medidas de color y textura, no la foto.
+aprender  recoge muestras de circuitos anotados, con su foto en local, y las pone en
+          muestras.npz. Conserva las de los circuitos que no nombras. Solo guarda medidas de color y textura, no la foto.
 
 Las defensas no se proponen. Los laterales van en metros, como en capas.py.
 """
@@ -117,6 +117,12 @@ def muestrear(v,f,a):
 
 def aprender(ids):
     M,nombres=[],[]
+    if MUESTRAS.exists():
+        m=np.load(MUESTRAS)
+        for j,n in enumerate(m["nombres"]):
+            if n.rsplit("-",1)[0] in ids:continue
+            a,b=m["G"]==j,m["H"]==j
+            M.append((m["X"][a],m["Y"][a],m["P"][b],m["Q"][b]));nombres.append(str(n))
     for id in ids:
         v=Vuelta(id)
         for n in v.plan:

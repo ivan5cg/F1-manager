@@ -16,7 +16,7 @@
 //    (F1_TRACK_ADS, más abajo), por decisión del proyecto.
 import { escalaMonoplaza, cotaPeralte, perfilPiano, fraccionBoxes, esGradaOsmValida, progresoBoxesReal, alturaMuroPitSintetico } from "./geometriaVisual";
 import * as THREE from "three";
-import { intervalos, relieveComun, sitioProtegido, lateralLibre } from "./editor/conjunto";
+import { intervalos, relieveComun, sitioProtegido, distanciaDefensa, lateralLibre } from "./editor/conjunto";
 import { tramosMonza } from "./editor/monza";
 import { crearTramo } from "./editor/tramoLocal";
 const planesLocales=import.meta.env?.MODE ? import.meta.glob("../../data/tramos/vueltas/*.json",{eager:true,import:"default"}) : {};
@@ -2551,7 +2551,10 @@ function buildWorld() {
       carril.push([q.x + q.rx * lat, -q.z - q.rz * lat]);
     }
     const distBoxes = carril.length ? (x, y) => { let d = 1e12; for (const [a, b] of carril) d = Math.min(d, (x - a) ** 2 + (y - b) ** 2); return Math.sqrt(d); } : undefined;
-    const relieve = relieveComun(T, tramos.some(({tramo}) => tramo.relieveSuave), realPit ? (x, y) => realPit.dist(x, -y) : distBoxes);
+    const relieve = relieveComun(T, tramos.some(({tramo}) => tramo.relieveSuave), realPit ? (x, y) => realPit.dist(x, -y) : distBoxes,
+      ovp ? { sobre: ovp.sOver, bajo: ovp.sUnder, ds: T.ds } : undefined);
+    // Los tramos del paso superior van a la cota del tablero y su césped a la de abajo.
+    const elevado = (i, f) => ovp && i * T.ds < ovp.sOver + 60 && f * T.ds > ovp.sOver - 60;
     const extremo = i => {
       const q = sample(i * T.ds, mkS()), ancho = W_REAL * T.wr[i];
       const muro = lado => wallPos(i, lado === T.PS ? "P" : "O").distFromEdge + ancho;
@@ -2563,7 +2566,8 @@ function buildWorld() {
       tramo.montar(THREE, o=>{
         if(plan&&o.userData.editorLayer==="terreno")celdasLocales.push(o);
         add(o);
-      }, T.cx, T.cy, extremo(inicio), extremo(fin%n), DET_U, relieve, relieve.suelo(inicio,fin),acabado);
+      }, T.cx, T.cy, extremo(inicio), extremo(fin%n), DET_U,
+        elevado(inicio,fin) ? {...relieve,altura:relieve.tablero,terreno:relieve.altura} : relieve, relieve.suelo(inicio,fin),acabado);
   }
   const sausageSpecs = (vis.sausageKerbs ?? []).filter(sk => !sustituido(sk.s / T.ds));
   if (sausageSpecs.length) {
@@ -3256,20 +3260,26 @@ function buildWorld() {
     }
   }
   if (ovp) {
-    const hs = ovp.halfSpan ?? 52;
+    // Con tramos, el tablero cubre solo el vuelo entre taludes y llega hasta las defensas medidas.
+    const local = tramos.length > 0, hs = local ? 40 : ovp.halfSpan ?? 52;
+    const hastaDefensa = (s, lado, desvios, inicial) => Math.max(inicial, ...desvios.map(d => {
+      const v = distanciaDefensa(tramos, sample(s + d, mkS()), lado);
+      return v < 20 ? v : 0;
+    }));
     busy[0].push([ovp.sOver - hs - 20, ovp.sOver + hs + 20], [ovp.sUnder - 50, ovp.sUnder + 50]);
     busy[1].push([ovp.sOver - hs - 20, ovp.sOver + hs + 20], [ovp.sUnder - 50, ovp.sUnder + 50]);
     const nSeg = Math.max(6, Math.round((hs * 2) / 13)), segL = (hs * 2) / nSeg;
     const lwDeck = 1.18;
     const Q = (x, y, z, lw, u, v) => [x, y, z, lw, 0, u, v];
+    const bordes = local ? [[0, -hastaDefensa(ovp.sOver, -1, [-24, -12, 0, 12], 7) - .7], [0, hastaDefensa(ovp.sOver, 1, [-24, -12, 0, 12], 7) + .7]] : [[-lwDeck, 0], [lwDeck, 0]];
     // de Blender (bloque 5): tablero por tramos, estribos y pilas
     const kT = KE("puente8_tablero"), kE = KE("puente8_estribo"), kP = KE("puente8_pilas"), okB = kT && kE && kP;
     for (let k = 0; okB && k < nSeg; k++) {
       const sc = ovp.sOver - hs + (k + 0.5) * segL, x0 = -segL / 2 - 0.25, x1 = segL / 2 + 0.25;
       B.at(sc, 1);
-      kitSpan(kT, [-lwDeck, 0], [lwDeck, 0], 0xffffff, 0, 1, { sx: (x1 - x0) / kT.D });
-      if (k === 0) kitSpan(kE, [-lwDeck, 0], [lwDeck, 0], 0xffffff, 0, 1, { xo: x0 });
-      if (k === nSeg - 1) kitSpan(kE, [-lwDeck, 0], [lwDeck, 0], 0xffffff, 0, 1, { xo: x1, flip: true });
+      kitSpan(kT, ...bordes, 0xffffff, 0, 1, { sx: (x1 - x0) / kT.D });
+      if (k === 0) kitSpan(kE, ...bordes, 0xffffff, 0, 1, { xo: x0 });
+      if (k === nSeg - 1) kitSpan(kE, ...bordes, 0xffffff, 0, 1, { xo: x1, flip: true });
     }
     for (let k = 0; !okB && k < nSeg; k++) {
       const sc = ovp.sOver - hs + (k + 0.5) * segL, x0 = -segL / 2 - 0.25, x1 = segL / 2 + 0.25, uo = k * segL;
@@ -3289,8 +3299,23 @@ function buildWorld() {
       }
     }
     // pilares de hormigón a ambos lados del paso inferior (anclados en sUnder: se abren con uW para no pisar nunca la pista)
-    const hO = sample(ovp.sOver, mkS()).y, hU = sample(ovp.sUnder, mkS()).y, pierH = Math.max(6.5, hO - hU - 1.3);
-    if (okB) for (const sg of [-1, 1]) { B.at(ovp.sUnder, sg); kitPut(kP, 0, kP.L, kP.D, pierH + 0.15, 2.5, T.SH + 0.14, 1.4, 0xffffff, 0, 0, 0, sg > 0); }
+    const hO = sample(ovp.sOver, mkS()).y, hU = sample(ovp.sUnder, mkS()).y, pierH = local ? hO - hU - 1.9 : Math.max(6.5, hO - hU - 1.3);
+    // El cruce es oblicuo: cada pila se corre a lo largo de la pista de abajo hasta quedar bajo el eje del tablero.
+    const pila = sg => {
+      if (!local) return { s: ovp.sUnder, lat: [T.SH + 0.14, 1.4] };
+      const lat = hastaDefensa(ovp.sUnder, sg, [-20, 20], 10) + 1;
+      let s = ovp.sUnder, mejor = Infinity;
+      for (let d = -15; d <= 15; d++) {
+        const q = sample(ovp.sUnder + d, mkS()), x = q.x + sg * (lat + 1.5) * q.rx, z = q.z + sg * (lat + 1.5) * q.rz;
+        for (let e = -30; e <= 30; e += 3) {
+          const o = sample(ovp.sOver + e, mkS()), medio = (bordes[0][1] + bordes[1][1]) / 2;
+          const dist = Math.hypot(o.x + medio * o.rx - x, o.z + medio * o.rz - z);
+          if (dist < mejor) { mejor = dist; s = ovp.sUnder + d; }
+        }
+      }
+      return { s, lat: [0, lat] };
+    };
+    if (okB) for (const sg of [-1, 1]) { const p = pila(sg); B.at(p.s, sg); kitPut(kP, 0, kP.L, kP.D, pierH + 0.15, 2.5, ...p.lat, 0xffffff, 0, 0, 0, sg > 0); }
     for (const sg of okB ? [] : [-1, 1]) {
       B.at(ovp.sUnder, sg);
       for (const px of [-6.2, 6.2]) {
@@ -3644,12 +3669,16 @@ function buildWorld() {
   const grandstand = (s0, s1, sg, D, H, ci, isMain = ci === 0, offsetM = undefined) => {
     const hasOffset = typeof offsetM === "number" && Number.isFinite(offsetM);
     if (!hasOffset && isBusy(sg, s0, s1)) return;
-    const nS = Math.max(1, Math.round((s1 - s0) / 10)), L2 = (s1 - s0) / nS / 2 + 0.15, sl = Math.hypot(D - 0.5, H - 2.4), seat = STAND_COL[ci % STAND_COL.length];
+    const nS = Math.max(1, Math.round((s1 - s0) / 10)), paso = (s1 - s0) / nS, sl = Math.hypot(D - 0.5, H - 2.4), seat = STAND_COL[ci % STAND_COL.length];
     let ok = 0;
     for (let k = 0; k < nS; k++) {
       const sc = s0 + (k + 0.5) * (s1 - s0) / nS;
       const lm = hasOffset ? offsetM : run(sg, iOf(sc)) + 4.5;
       const lw = hasOffset ? 1.0 : T.SH - 0.08;
+      // Con separación medida el módulo se ensancha por fuera de la curva para no dejar huecos entre gradas.
+      const frente = d => { const q = sample(sc + d, mkS()), l = sg * (W_REAL * T.wr[iOf(sc)] + lm + D * 0.5); return [q.x + l * q.rx, q.z + l * q.rz]; };
+      const [ax, az] = frente(-paso / 2), [bx, bz] = frente(paso / 2);
+      const L2 = (hasOffset ? Math.max(paso, Math.min(paso * 1.8, Math.hypot(bx - ax, bz - az))) : paso) / 2 + 0.15;
       const uo = k * 2 * L2;
       if (tryAdd(() => {
         B.at(sc, sg);
@@ -3777,16 +3806,19 @@ function buildWorld() {
       if (pushBack > 0) { fx0 += bx * pushBack; fz0 += bz * pushBack; }
       // Desplazar el conjunto de la tribuna para conservar unidos los módulos.
       if(tramos.length){
-        const invade=retroceso=>{
+        // Primero se busca sitio detrás de las defensas; si no lo hay, basta con no pisar las superficies.
+        const invade=(retroceso,zona)=>{
           for(let l=-glen/2-2;l<=glen/2+2;l+=1.5){
             for(let f=0;f<=D+1;f+=1.5){
               const x=fx0+ux*l+bx*(f+retroceso),z=fz0+uz*l+bz*(f+retroceso);
-              if(tramos.some(({tramo})=>tramo.sinArboles(x,z,1.15)))return true;
+              if(tramos.some(({tramo})=>tramo.sinArboles(x,z,1.15)||zona&&tramo.protegido(x,z,.6)))return true;
             }
           }
           return false;
         };
-        for(let d=0;d<=14;d++)if(!invade(d)){fx0+=bx*d;fz0+=bz*d;break}
+        const sitio=zona=>{for(let d=0;d<=14;d++)if(!invade(d,zona))return d;return -1};
+        const d=Math.max(0,[true,false].map(sitio).find(d=>d>=0)??0);
+        fx0+=bx*d;fz0+=bz*d;
       }
       const sNear = nearI * T.ds;
       const nearSideS = ((wx - T.X[nearI]) * (-ntz / ntl) + (wz - T.Z[nearI]) * (ntx / ntl)) >= 0 ? 1 : -1;
@@ -4715,7 +4747,7 @@ function buildWorld() {
   });
   if(inspeccionar){
     poles.name="Poste nocturno"; lamps.name="Luminaria";
-    window.entorno3d={THREE,T,trees,all,sample,boxes:realPit,W_REAL,objetos:all.slice(inicioObjetos,finObjetos),kit:scene.getObjectByName("track_kit")};
+    window.entorno3d={THREE,T,cruce:ovp,trees,all,sample,boxes:realPit,W_REAL,objetos:all.slice(inicioObjetos,finObjetos),kit:scene.getObjectByName("track_kit")};
   }
   dObj.kit = trackKit.sitios; dObj.casetas = casetas;
   if (ferrisWheel) trackKit.setFerrisTarget(ferrisWheel);

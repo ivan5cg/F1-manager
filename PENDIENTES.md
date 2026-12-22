@@ -34,9 +34,9 @@ Sustituye al plan de circuitos compilados en GLB (`PLAN-MAPAS-3D.md`), abandonad
 
 ## 3D · Circuitos reconstruidos sobre ortofoto (`scripts/reconstruccion/GUIA.md`)
 
-Hechos: Monza, Barcelona, Hungaroring, Zandvoort y Spa. Se ven con `?tramos=ID`.
+Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa y Suzuka. Se ven con `?tramos=ID`.
 - [ ] **Resto de circuitos**, una PR por circuito. Orden según lo que se ve en la foto (diciembre de 2026):
-      1. Permanentes con foto clara: Suzuka, Fuji, Spielberg, Silverstone, Austin, Imola, Interlagos, Baréin, Sepang, Lusail, Estambul, Mugello, Nürburgring, Portimão y Shanghái.
+      1. Permanentes con foto clara: Fuji, Spielberg, Silverstone, Austin, Imola, Interlagos, Baréin, Sepang, Lusail, Estambul, Mugello, Nürburgring, Portimão y Shanghái.
       2. Con muros próximos, foto clara: Montreal, Miami, Yeda y Yas Marina.
       3. Dudosos: México (foto muy oscura) y Madrid (sin construir en la foto).
       4. Urbanos: Mónaco, Bakú, Las Vegas, Singapur y Melbourne. La foto muestra la calle sin muros ni pianos, así que hace falta otra referencia.
@@ -44,6 +44,8 @@ Hechos: Monza, Barcelona, Hungaroring, Zandvoort y Spa. Se ven con `?tramos=ID`.
 - [ ] **Barreras automáticas**: es lo que más trabajo manual da. El LIDAR de 0,5 m no las distingue (probado en Zandvoort).
 - [ ] **Zandvoort**: anotar la hierba junto a la pista.
 - [ ] **Spa**: peraltes (falta un modelo de alturas de Valonia en `fuentes.json`).
+- [ ] **Suzuka**: peraltes, y la grava añadida a la salida de la segunda curva si una foto fechada la confirma.
+- [ ] **Entrada a boxes en 3D**: los coches avanzan a tirones de 13 a 26 m al entrar en el carril (Suzuka y Spa; lo mide `carrera-boxes.mjs`).
 - [ ] **Hungaroring**: rehacer la zona de boxes con una foto posterior a las obras.
 - [ ] **Monza, Lesmo 1**: barrera a 1 m de la línea (2382–2435 m), por contrastar con la foto.
 - [ ] **Herramientas de Monza sin uso** (`corregir`, `continuidad`, `geometria`, `semantica`, `exteriores`, `lote`, `superficies`, `transferir`…): decidir si se borran.

@@ -15,6 +15,7 @@ import { buildTrackData, sampleTrack } from "../src/ui/map3d/trazado";
 import barcelona from "../data/circuitos/barcelona.json";
 import { monza, tramosMonza } from "../src/ui/editor/monza";
 import { medirAnchuras, revisarAnchuras } from "../scripts/reconstruccion/anchura";
+import { getTrackVisual } from "../src/ui/trackVisuals";
 import { leer, registro } from "../scripts/reconstruccion/registro";
 
 test("Barcelona cubre la vuelta sin saltos de anchura ni huecos",()=>{
@@ -215,6 +216,22 @@ test("el relieve suave conserva la cota junto a la pista y no salta entre tramos
   assert.ok(salto(a)>8);
   assert.ok(salto(b)<5);
   for(const y of [0,8,64,72])assert.ok(Math.abs(b.altura(240,y)-a.altura(240,y))<.05);
+});
+
+test("en el cruce de Suzuka cada pista conserva su altura y el terreno queda por debajo del tablero",()=>{
+  const t=buildTrackData(buildTrack(leer("data/circuitos/suzuka.json")),"suzuka",null);
+  const {sOver,sUnder}=getTrackVisual("suzuka").overpass!;
+  const r=relieveComun(t,true,undefined,{sobre:sOver,bajo:sUnder,ds:t.ds});
+  const comparar=(centro:number,cota:typeof r.altura,margen:number)=>{
+    for(let s=centro-60;s<=centro+60;s+=3)for(const lat of [-5,0,5]){
+      const q=sampleTrack(t,s,{});
+      assert.ok(Math.abs(cota(q.x+lat*q.rx,-q.z-lat*q.rz)-q.y)<margen,"cota en "+s+" a "+lat);
+    }
+  };
+  comparar(sUnder,r.altura,.35);
+  comparar(sOver,r.tablero,.35);
+  const q=sampleTrack(t,sOver,{});
+  assert.ok(r.tablero(q.x,-q.z)-r.altura(q.x,-q.z)>7);
 });
 
 test("la malla de los tramos sigue el peralte de los coches y vuelve al terreno",()=>{

@@ -12,24 +12,28 @@ export function lateralLibre(tramos:{tramo:Tramo}[],q:{x:number;z:number;rx:numb
   return null;
 }
 
+// Distancia a la primera defensa a lo largo de la normal, en el corte adelantado t metros.
+export function distanciaDefensa(tramos:{tramo:Tramo}[],q:{x:number;z:number;rx:number;rz:number},lado:number,t=0){
+  const rx=q.rx*lado,rz=q.rz*lado;
+  let limite=Infinity;
+  for(const {tramo} of tramos)for(const linea of tramo.vallado){
+    for(let i=1;i<linea.length;i++){
+      const [x,y]=linea[i-1],[u,v]=linea[i];
+      const a=(x-q.x)*rz+(y+q.z)*rx,b=(u-q.x)*rz+(v+q.z)*rx;
+      if((a>t)===(b>t))continue;
+      const f=(t-a)/(b-a);
+      const d=(x-q.x+(u-x)*f)*rx-(y+q.z+(v-y)*f)*rz;
+      if(d>0)limite=Math.min(limite,d);
+    }
+  }
+  return limite;
+}
+
 // Medir la primera defensa a lo largo de la normal, incluido el ancho
 // del objeto. En un acceso abierto se omite el puesto.
 export function sitioProtegido(tramos:{tramo:Tramo}[],q:{x:number;z:number;rx:number;rz:number},lado:number){
   const rx=q.rx*lado,rz=q.rz*lado;
-  const cortes=[-2,0,2].map(t=>{
-    let limite=Infinity;
-    for(const {tramo} of tramos)for(const linea of tramo.vallado){
-      for(let i=1;i<linea.length;i++){
-        const [x,y]=linea[i-1],[u,v]=linea[i];
-        const a=(x-q.x)*rz+(y+q.z)*rx,b=(u-q.x)*rz+(v+q.z)*rx;
-        if((a>t)===(b>t))continue;
-        const f=(t-a)/(b-a);
-        const d=(x-q.x+(u-x)*f)*rx-(y+q.z+(v-y)*f)*rz;
-        if(d>0)limite=Math.min(limite,d);
-      }
-    }
-    return limite;
-  });
+  const cortes=[-2,0,2].map(t=>distanciaDefensa(tramos,q,lado,t));
   const muro=Math.max(...cortes);
   if(muro>80||muro-Math.min(...cortes)>3)return null;
   for(let d=muro+3.5;d<=muro+8;d+=1){
@@ -62,14 +66,36 @@ type V = [number,number,number]; // este, norte, altura relativa
 type Eje = {X:ArrayLike<number>; Z:ArrayLike<number>; H:ArrayLike<number>; n:number;
   bank?:ArrayLike<number>; wr?:ArrayLike<number>; W_REAL?:number};
 // boxes da la distancia al carril de boxes. Su explanada va a la cota de la recta.
-export function relieveComun(t:Eje,suave=false,boxes?:(x:number,y:number)=>number){
+// cruce declara un paso superior (Suzuka): el terreno sigue a la pista de abajo y
+// tablero(x,y) da la cota de la de arriba, que vuela entre los dos taludes.
+// El talud se mide desde el eje de abajo porque el cruce puede ser oblicuo.
+type Cruce={sobre:number;bajo:number;ds:number};
+const VUELO=48,TALUD:[number,number]=[19,32],ANCHO_TABLERO:[number,number]=[14,26];
+const suavizar=(a:number,b:number,x:number)=>{const u=Math.max(0,Math.min(1,(x-a)/(b-a)));return u*u*(3-2*u)};
+export function relieveComun(t:Eje,suave=false,boxes?:(x:number,y:number)=>number,cruce?:Cruce){
   const paso=12,{sobrecota,peraltada}=peraltes(t,paso,boxes);
   const alturas=new Map<string,number>();
+  const lejosDe=(k:number,s:number)=>{const L=t.n*cruce!.ds,d=Math.abs(k*cruce!.ds-s)%L;return Math.min(d,L-d)};
+  const alCruce=(k:number)=>lejosDe(k,cruce!.sobre);
+  // Cota de la pista de arriba en un nodo cercano al tablero, con su distancia a los
+  // ejes de arriba (lateral) y de abajo (hueco). Fuera de su entorno devuelve null.
+  function arriba(i:number,j:number){
+    if(!cruce)return null;
+    let lateral=Infinity,h=0,largo=0,hueco=Infinity;
+    for(let k=0;k<t.n;k++){
+      const d=Math.hypot(i*paso-t.X[k],j*paso+t.Z[k]);
+      if(lejosDe(k,cruce.bajo)<120)hueco=Math.min(hueco,d);
+      if(alCruce(k)>VUELO+30)continue;
+      if(d<lateral){lateral=d;h=t.H[k];largo=alCruce(k)}
+    }
+    return lateral<ANCHO_TABLERO[1]&&largo<VUELO?{h,hueco,lateral}:null;
+  }
   function cota(i:number,j:number){
     const clave=i+","+j;
     if(!alturas.has(clave)){
       let mejor=Infinity,h=0,suma=0,pesos=0;
       for(let k=0;k<t.n;k++){
+        if(cruce&&alCruce(k)<VUELO)continue;
         const l=(k+1)%t.n, x=i*paso-t.X[k], y=j*paso+t.Z[k];
         const dx=t.X[l]-t.X[k], dy=t.Z[k]-t.Z[l];
         const f=Math.max(0,Math.min(1,(x*dx+y*dy)/(dx*dx+dy*dy || 1)));
@@ -85,17 +111,27 @@ export function relieveComun(t:Eje,suave=false,boxes?:(x:number,y:number)=>numbe
         if(boxes)u*=Math.max(0,Math.min(1,(boxes(i*paso,j*paso)-55)/20));
         h+=(suma/pesos-h)*u*u*(3-2*u);
       }
+      // Talud: el terreno sube del paso inferior al nivel del tablero.
+      const a=arriba(i,j);
+      if(a)h+=(a.h-h)*suavizar(...TALUD,a.hueco)*(1-suavizar(...ANCHO_TABLERO,a.lateral));
       alturas.set(clave,h);
     }
     return alturas.get(clave)!;
   }
-  function base(x:number,y:number){
+  const cotasTablero=new Map<string,number>();
+  function cotaTablero(i:number,j:number){
+    const clave=i+","+j;
+    if(!cotasTablero.has(clave))cotasTablero.set(clave,arriba(i,j)?.h??cota(i,j));
+    return cotasTablero.get(clave)!;
+  }
+  function base(x:number,y:number,cota:(i:number,j:number)=>number){
     const i=Math.floor(x/paso),j=Math.floor(y/paso),u=x/paso-i,v=y/paso-j;
     const h=cota(i,j);
     return h+(cota(i+1,j+1)-h)*Math.min(u,v)+(u>v?cota(i+1,j)-h:cota(i,j+1)-h)*Math.abs(u-v);
   }
   const enPeralte=(x:number,y:number)=>peraltada(Math.floor(x/paso),Math.floor(y/paso));
-  const altura=(x:number,y:number)=>base(x,y)+(enPeralte(x,y)?sobrecota(x,y):0);
+  const altura=(x:number,y:number)=>base(x,y,cota)+(enPeralte(x,y)?sobrecota(x,y):0);
+  const tablero=(x:number,y:number)=>base(x,y,cotaTablero)+(enPeralte(x,y)?sobrecota(x,y):0);
   function dividir(p:V[],eje:number,emitir:(p:V[])=>void){
     cortar(p,eje,paso,q=>{
       const x=q.reduce((s,v)=>s+v[0],0)/q.length,y=q.reduce((s,v)=>s+v[1],0)/q.length;
@@ -139,7 +175,7 @@ export function relieveComun(t:Eje,suave=false,boxes?:(x:number,y:number)=>numbe
     }
     return celdas;
   }
-  return {altura,dividir,paso,suelo};
+  return {altura,tablero,dividir,paso,suelo};
 }
 
 // Sobrecota de las curvas peraltadas, la misma que siguen los coches. Se

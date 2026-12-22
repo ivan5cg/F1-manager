@@ -40,6 +40,8 @@ Requiere bordes.json (bordes.py). Formato de cada anotación, todo en metros:
  "lineas":[{"p":[[s,l],...],"ancho":0.2}],
  "pintura":[{"p":[[s,l],...],"color":"d9434a"}],   escapatorias pintadas
  "defensas":[{"p":[[s,l],...],"acolchada":true}]}
+"claroXY" son polígonos claros en píxeles globales de zoom 19, para explanadas a las
+que no llega el lateral, como el interior de Spoon.
 claro es escapatoria de asfalto gris claro y oscuro el parche negro encima.
 "b" (o "b1.5") es la línea blanca del lado del polígono más esos metros hacia
 fuera. El lado lo dan los laterales numéricos, o "bi" y "bd" si hay duda.
@@ -124,6 +126,13 @@ def sin_huecos(g):
         for q in (box(x0,y0,x,y1),box(x,y0,x1,y1)):r+=sin_huecos(h.intersection(q))
     return r
 
+def contorno(h):
+    r=[]
+    for x,y in list(h.exterior.coords)[:-1]:
+        p=[round(x,2),round(y,2)]
+        if not r or np.hypot(p[0]-r[-1][0],p[1]-r[-1][1])>.05:r.append(p)
+    return r
+
 def compilar(v,n,m):
     a=leer(f"scripts/reconstruccion/capas/{n}.json");ruta=Path(f"data/tramos/{n}.json");d=leer(ruta);t=d["teselas"]
     px=1/m
@@ -138,8 +147,8 @@ def compilar(v,n,m):
         nor=np.stack([-g[:,1],g[:,0]],1)/np.hypot(*g.T)[:,None]*(2*k-1)
         d["pianos"].append(dict(p=limpiar(xy+nor*(ancho/2+.05)*px,t),ancho=ancho,paso=(resto or [1.5])[0],rampa=4))
     d["grava"]=poli("grava");d["asfalto"]=[];d["verde"]=poli("verde")
-    d["materiales"]=dict(pavimento=poli("claro"),tierra=poli("tierra"))
-    d["extras"]=[dict(p=p,color=OSCURO,h=.022) for p in poli("oscuro")]
+    d["materiales"]=dict(pavimento=poli("claro")+[limpiar(p,t,True) for p in a.get("claroXY",[])],tierra=poli("tierra"))
+    oscuro=poli("oscuro");d["extras"]=[]
     d["viales"]=[]
     for q in a.get("viales",[]):d["viales"]+=valido(limpiar(cinta(v.xy(v.linea(q["p"])),q["ancho"]*px),t,True),n,"viales")
     # Cada color recorta los anteriores: superpuestos parpadearían de lejos.
@@ -148,9 +157,17 @@ def compilar(v,n,m):
     for q in a.get("pintura",[]):
         g=Polygon(limpiar(v.xy(v.linea(q["p"],True)),t,True)).buffer(0)
         libres=[(c,h.difference(g)) for c,h in libres]+[(q["color"],g)]
+    from shapely.ops import unary_union
+    pintado=unary_union([g for _,g in libres]) if libres else None
+    for p in oscuro:
+        # El asfalto también parpadea bajo la pintura.
+        partes=[p]
+        if pintado and Polygon(p).buffer(0).intersects(pintado):
+            partes=[contorno(h) for h in sin_huecos(Polygon(p).buffer(0).difference(pintado)) if h.area>=30]
+        d["extras"]+=[dict(p=q,color=OSCURO,h=.022) for q in partes]
     for c,g in libres:
         for h in sin_huecos(g):
-            if h.area>=30:d["extras"].append(dict(p=[[round(x,2),round(y,2)] for x,y in list(h.exterior.coords)[:-1]],color=int(c,16),h=.027))
+            if h.area>=30:d["extras"].append(dict(p=contorno(h),color=int(c,16),h=.027))
     for q in a.get("lineas",[]):
         # Pintura por encima de la calzada.
         d["extras"].append(dict(p=limpiar(cinta(v.xy(v.linea(q["p"])),q.get("ancho",.2)*px),t,True),color=0xf4f3e8,h=.047))

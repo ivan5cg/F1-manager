@@ -259,7 +259,8 @@ export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
     const sT = 26;
     const sgT = -cfg.PS;
     cfg.sample(sT, tmp);
-    const latT = safeLat(sgT, sT, 4.8);
+    const baseT = safeLat(sgT, sT, 4.8);
+    const latT = cfg.fueraDeZona?.(sT, baseT, 1.5) ?? baseT;
     const tx = tmp.x + tmp.rx * latT;
     const tz = tmp.z + tmp.rz * latT;
     towerGroup.position.set(tx, tmp.y, tz);
@@ -303,7 +304,9 @@ export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
     if (cand.sg === cfg.PS && inPitSpan(cand.s)) continue;
     cfg.sample(cand.s, tmp);
     const base = safeLat(cand.sg, cand.s, 8.5);
-    const lat = cfg.fueraDeZona ? cfg.fueraDeZona(cand.s, base, 3) : base;
+    const fuera = cfg.fueraDeZona ? cfg.fueraDeZona(cand.s, base, 3) : base;
+    // Sin defensa cercana todavía puede caer sobre un vial o una escapatoria.
+    const lat = fuera !== null && cfg.despejar ? cfg.despejar(cand.s, fuera, 6) : fuera;
     if (lat === null) continue;
     const x = tmp.x + tmp.rx * lat;
     const z = tmp.z + tmp.rz * lat;

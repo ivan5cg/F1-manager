@@ -117,7 +117,8 @@ export function crearTramo(datos: Perfil) {
 
 function montar(datos: Perfil, THREE: any, agregar: (objeto: any) => void, cx: number, cy: number,
   a: Extremo, b: Extremo, texturas: Record<string, {value: unknown}>,
-  relieve?: ReturnType<typeof relieveComun>, suelo?: Punto[][],
+  // terreno: cota del césped si es otra, por debajo de un tramo en paso superior.
+  relieve?: ReturnType<typeof relieveComun>&{terreno?:(x:number,y:number)=>number}, suelo?: Punto[][],
   acabado?: {paleta:number[];anuncios:unknown; longitud:number; muestra:(s:number)=>Extremo}) {
   const geo = proyeccion(datos);
   const convertir = (p: Linea) => p.map(([x,y])=>geo.metros([x,y]));
@@ -125,7 +126,8 @@ function montar(datos: Perfil, THREE: any, agregar: (objeto: any) => void, cx: n
   const inicio = borde(a, 0), fin = borde(b, 0);
   // Plano local entre las dos costuras. Todas las capas comparten pendiente.
   const dx=fin[0]-inicio[0], dy=fin[1]-inicio[1];
-  const altura = (p: Punto) => relieve ? relieve.altura(...p) : a.y + (b.y - a.y) *
+  let cota=relieve?.terreno??relieve?.altura;
+  const altura = (p: Punto) => cota ? cota(...p) : a.y + (b.y - a.y) *
     ((p[0]-inicio[0])*dx+(p[1]-inicio[1])*dy)/(dx*dx+dy*dy || 1);
   const distancia = (p: Punto, q: Punto) => Math.hypot(q[0] - p[0], q[1] - p[1]);
   const entre = (p: Punto, q: Punto, t: number): Punto => [p[0] + t*(q[0]-p[0]), p[1] + t*(q[1]-p[1])];
@@ -244,6 +246,7 @@ function montar(datos: Perfil, THREE: any, agregar: (objeto: any) => void, cx: n
     for (let i=0;i<terreno.length;i++) lateral(terreno[i],terreno[(i+1)%terreno.length],-4,0,0x596c35);
   }
   cerrar("terreno","hierba",3.5,1.15);
+  cota=relieve?.altura;
 
 
   for (const p of datos.grava) superficie(convertir(p),0xbfab8a,.012);
