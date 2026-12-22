@@ -30,7 +30,7 @@ td:first-child,th:first-child{text-align:left}tbody tr,summary{cursor:pointer}tr
 <p id="pie"></p>
 <script>
 const {id,datos,metros}=DATOS_JSON;
-const fuente={zandvoort:'PDOK Luchtfoto 2026',spa:'SPW Ortofotos 2026'}[id]||'Esri y sus proveedores';
+const fuentes=await fetch('/scripts/reconstruccion/fuentes.json').then(r=>r.json()),fuente=(fuentes[id]??fuentes.esri).foto.nombre;
 const $=s=>document.querySelector(s), vistas={planta:'Planta',aerea:'Aérea',entrada:'Frenada',abordo:'A bordo',salida:'Salida',union:'Unión'};
 const fmt=x=>x==null?'—':x.toFixed(2).replace('.',',')+' m', mejora=([a,b])=>a?((1-b/a)*100).toFixed(1).replace('.',',')+' %':'—';
 const puntos=datos.flatMap(r=>r.controles), media=[4,5].map(i=>puntos.length?puntos.reduce((s,p)=>s+Math.abs(p[i]-p[1]),0)/puntos.length:null);

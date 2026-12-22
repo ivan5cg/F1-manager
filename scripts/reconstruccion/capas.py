@@ -3,6 +3,9 @@
 Uso: python -B scripts/reconstruccion/capas.py ID regla [TRAMO...]
      python -B scripts/reconstruccion/capas.py ID aplicar [TRAMO...]
      python -B scripts/reconstruccion/capas.py ID casar
+     python -B scripts/reconstruccion/capas.py ID hoja TRAMO [TRAMO]
+     python -B scripts/reconstruccion/capas.py ID lupa S0,S1,L0,L1 [...]
+     python -B scripts/reconstruccion/capas.py ID pixeles FICHERO.json
 
 regla    escribe comparativas-locales/TRAMO/regla.png, la foto enderezada con
          el metro de vuelta en vertical y el lateral en horizontal (negativo a
@@ -14,6 +17,20 @@ aplicar  convierte scripts/reconstruccion/capas/TRAMO.json en las capas del
 
 casar    iguala el extremo de las defensas que se encuentran en cada costura
          (menos de 6 m de separación) en las anotaciones de los dos vecinos.
+
+hoja     junta una o dos reglas (la anotada si existe) en comparativas-locales/ID/hoja.png,
+         a tamaño legible de una vez. Es la imagen sobre la que se anota.
+lupa     amplía hasta cuatro ventanas de metro y lateral en comparativas-locales/ID/lupa.png,
+         con las líneas medidas. Para dudas de menos de medio metro.
+pixeles  crea capas/TRAMO.json desde puntos "x,y" leídos en hoja.png, sin convertir a mano:
+         {"spa-02":{"panel":1,
+           "pianos":["izq 30 365 1.2"],          lado, y inicial, y final, ancho
+           "grava":["b,30 b,488 1475,488 1240,30"],   b es la línea blanca
+           "viales":["2.3 1185,500 1300,1270"],  ancho en metros y puntos
+           "pintura":["e0474f 1622,64 1700,120 1616,785"],
+           "defensas":["1152,480 1281,1270"],"acolchadas":["1215,30 1222,172"]}}
+         panel es la posición del tramo en la hoja (0 o 1). Admite las mismas capas
+         que abajo. Sustituye la anotación de los tramos que nombra.
 
 Requiere bordes.json (bordes.py). Formato de cada anotación, todo en metros:
 {"pianos":[["der",610,668,1.6]],          lado, desde, hasta, ancho, bloque (1,5 m)
@@ -176,7 +193,7 @@ def casar(v,id):
                 if a*b<=0:continue
                 if abs(a-b)>6:print("AVISO costura",fin,"defensas a",a,b);continue
                 m=round((a+b)/2,2);p[k]=[fin,m];q[j]=[ini,m]
-    for n in N:Path(f"scripts/reconstruccion/capas/{n}.json").write_text(json.dumps(A[n],ensure_ascii=False).replace('], "','],\n "').replace(']}, {"p"',']},\n  {"p"')+"\n",encoding="utf8")
+    for n in N:guardar(n,A[n])
 
 ANCHO=48;PM=12
 def regla(v,n,a=None):
@@ -208,10 +225,64 @@ def regla(v,n,a=None):
         for k in (0,1):e.line([P(s,v.en(v.b,s)[k]) for s in range(ini,fin+1,3)],fill=(255,0,0))
     im.save(raiz/n/("regla-anotada.png" if a else "regla.png"))
 
+MARGEN=60;PANEL=2*ANCHO*PM-2*MARGEN    # la hoja recorta los bordes de la regla para caber sin reducirse
+def rangos(v):
+    fin=[p["fin"] for p in v.plan.values()];return dict(zip(v.plan,zip([0,*fin],fin)))
+
+def hoja(v,id,lista):
+    im=Image.new("RGB",(PANEL*len(lista),1300))
+    for i,n in enumerate(lista):
+        a=raiz/n/"regla-anotada.png"
+        im.paste(Image.open(a if a.exists() else raiz/n/"regla.png").crop((MARGEN,0,MARGEN+PANEL,1300)),(PANEL*i,0))
+    im.save(raiz/id/"hoja.png");print(raiz/id/"hoja.png",im.size,*lista)
+
+def lupa(v,id,ventanas):
+    R=rangos(v);W,H=460,900;im=Image.new("RGB",((W+10)*len(ventanas),H))
+    for i,q in enumerate(ventanas):
+        a,b,l0,l1=map(float,q.split(","));n=next(n for n,(u,w) in R.items() if u<=(a+b)/2<w)
+        t=leer(f"data/tramos/{n}.json")["teselas"];f=2**(19-t[4]);foto=np.asarray(Image.open(raiz/n/"foto.png").convert("RGB"),np.float32)
+        s,lat=np.linspace(a,b,H),np.linspace(l0,l1,W);c=np.array([v.en(v.c,x) for x in s])
+        xy=(c[:,None,:2]+lat[None,:,None]*c[:,None,2:4])/f-np.array(t[:2])*256
+        p=Image.fromarray(np.stack([nd.map_coordinates(g,xy.transpose(2,0,1)[::-1],order=1) for g in foto.transpose(2,0,1)],-1).astype(np.uint8));e=ImageDraw.Draw(p)
+        X=lambda l:(l-l0)/(l1-l0)*W;Y=lambda m:(m-a)/(b-a)*H;salto=5 if l1-l0>25 else 1
+        for m in np.arange(np.ceil(a/10)*10,b,10):e.text((2,Y(m)-6),str(int(m)),fill=(255,255,0));e.line([(30,Y(m)),(40,Y(m))],fill=(255,255,0))
+        for l in range(int(np.ceil(l0/salto))*salto,int(l1)+1,salto):e.line([(X(l),0),(X(l),14)],fill=(255,255,0));e.text((X(l)+2,12),str(l),fill=(0,255,255))
+        for k in (0,1):e.line([(X(v.en(v.b,m)[k]),Y(m)) for m in np.arange(a,b,2)],fill=(255,0,0))
+        im.paste(p,((W+10)*i,0))
+    im.save(raiz/id/"lupa.png");print(raiz/id/"lupa.png")
+
+def pixeles(v,datos):
+    R=rangos(v)
+    for n,d in datos.items():
+        ini,fin=R[n];esc=1300/(fin-ini+18);x0=MARGEN-PANEL*d.get("panel",0)
+        S=lambda y:min(fin,max(ini,round(ini-9+float(y)/esc)))
+        def puntos(q):
+            r=[]
+            for z in q.split():
+                x,y=z.split(",");p=[S(y),x if x[0]=="b" else round((float(x)+x0)/PM-ANCHO,1)]
+                if not r or r[-1]!=p:r.append(p)
+            return r
+        a=dict(pianos=[[l,S(i),S(j),float(w)] for l,i,j,w in (q.split() for q in d.get("pianos",[]))])
+        for c in ("grava","claro","oscuro","verde","tierra"):a[c]=[puntos(q) for q in d.get(c,[])]
+        for c,k,tipo in (("pintura","color",str),("viales","ancho",float),("lineas","ancho",float)):
+            a[c]=[dict(p=puntos(q.split(" ",1)[1]),**{k:tipo(q.split(" ",1)[0])}) for q in d.get(c,[])]
+        a["defensas"]=[dict(p=puntos(q)) for q in d.get("defensas",[])]+[dict(p=puntos(q),acolchada=True) for q in d.get("acolchadas",[])]
+        sobra=set(d)-set(a)-{"panel","acolchadas"}
+        if sobra:raise ValueError(n+": capas desconocidas "+str(sobra))
+        guardar(n,{c:q for c,q in a.items() if q or c=="defensas"});print(n,{c:len(q) for c,q in a.items() if q})
+
+def guardar(n,a):
+    ruta=Path(f"scripts/reconstruccion/capas/{n}.json");ruta.parent.mkdir(parents=True,exist_ok=True)
+    ruta.write_text("{"+",\n ".join(json.dumps(k)+":"+("["+",\n  ".join(json.dumps(x) for x in q)+"]" if isinstance(q,list) else json.dumps(q)) for k,q in a.items())+"}\n",encoding="utf8")
+
 if __name__=="__main__":
     if len(sys.argv)<3:raise SystemExit(__doc__)
     id,accion,*lista=sys.argv[1:];v=Vuelta(id)
+    if accion not in ("regla","aplicar","casar","hoja","lupa","pixeles"):raise SystemExit(__doc__)
     if accion=="casar":casar(v,id);sys.exit()
+    if accion=="hoja":hoja(v,id,lista);sys.exit()
+    if accion=="lupa":lupa(v,id,lista);sys.exit()
+    if accion=="pixeles":pixeles(v,leer(lista[0]));sys.exit()
     for n in lista or v.plan:
         if accion=="regla":regla(v,n);continue
         m19=leer(raiz/n/"eje.json")["m"]*2**(leer(f"data/tramos/{n}.json")["teselas"][4]-19)

@@ -1,5 +1,5 @@
-import {existsSync,mkdirSync,readFileSync,writeFileSync,appendFileSync} from "node:fs";
-import {spawnSync} from "node:child_process";
+import {existsSync,mkdirSync,writeFileSync} from "node:fs";
+import {spawn} from "node:child_process";
 import {buildTrack} from "../../src/sim/track";
 import {buildTrackData} from "../../src/ui/map3d/trazado";
 import {GEOREF_BASE} from "../../src/ui/editor/datosCircuitosEditor";
@@ -7,9 +7,10 @@ import {leer,registro} from "./registro";
 import {evaluar} from "./evaluar";
 import {medirAnchuras,revisarAnchuras} from "./anchura";
 
+// Flujo de una vuelta: plan, preparar, (anotar), validar, comprobar, publicar. Ver GUIA.md.
 const [accion,id,...args]=process.argv.slice(2);
 const valido=(s:string)=>!!s&&/^[a-z0-9-]+$/.test(s);
-if(!valido(id)||!Object.hasOwn(GEOREF_BASE,id))throw Error("Uso: npm run circuito -- estado ID con georreferencia");
+if(!valido(id)||!Object.hasOwn(GEOREF_BASE,id))throw Error("Uso: npm run circuito -- plan|estado|preparar|validar|comprobar|medidas|publicar ID [tramos]");
 const raiz="comparativas-locales/",dir=raiz+id+"/produccion/",scripts="scripts/reconstruccion/";
 const ruta="data/tramos/vueltas/"+id+".json",perfil=(n:string)=>"data/tramos/"+n+".json";
 const t=buildTrackData(buildTrack(leer("data/circuitos/"+id+".json")),id,null);
@@ -51,31 +52,26 @@ for(const n of nombres){
   inicio=p.fin;
 }
 if(inicio!==3*t.n)throw Error("Manifiesto incompleto");
-const grupos=Array.from({length:Math.ceil(nombres.length/4)},(_,i)=>nombres.slice(i*4,i*4+4));
-const lotes=grupos.map((g,i)=>[i+1,g[0],g.at(-1)].join(" ")).join(" | ");
-const seleccion=args[0]?grupos[Number(args[0])-1]:nombres;
-function ejecutar(nombre:string,archivo:string,...params:string[]){
+const seleccion=args.length?args:nombres;
+for(const n of seleccion)if(!nombres.includes(n))throw Error("Tramo desconocido "+n);
+// La salida completa queda en produccion/NOMBRE.txt. Aquí solo vuelven las líneas útiles.
+function ejecutar(nombre:string,archivo:string,...params:string[]):Promise<{estado:number;salida:string}>{
   const py=archivo.endsWith(".py");
-  const res=spawnSync(py?"python":process.execPath,[...(py?["-B"]:archivo.endsWith(".ts")?["--import","tsx"]:[]),scripts+archivo,...params],{encoding:"utf8",maxBuffer:16*1024*1024});
-  const salida=(res.stdout||"")+(res.stderr||"");
-  writeFileSync(dir+nombre+".txt",salida);
-  if(res.error||res.status!==0)throw Error(nombre+" · "+(res.error?.message||salida.slice(-700)));
+  return new Promise((bien,mal)=>{
+    const p=spawn(py?"python3":process.execPath,[...(py?["-B"]:["--import","tsx"]),scripts+archivo,...params]);
+    let salida="";
+    p.stdout.on("data",d=>salida+=d);p.stderr.on("data",d=>salida+=d);p.on("error",mal);
+    p.on("close",c=>{writeFileSync(dir+nombre+".txt",salida);bien({estado:c??1,salida:salida.split("\n").filter(l=>l.trim()&&!/CJS|THREE|trace-deprecation|import \* as/.test(l)).join("\n")})});
+  });
+}
+async function exigir(nombre:string,archivo:string,...params:string[]){
+  const r=await ejecutar(nombre,archivo,...params);
+  if(r.estado)throw Error(nombre+" · "+r.salida.slice(-700));
+  return r.salida;
 }
 function listo(n:string){
   if(!existsSync(perfil(n)))return false;
   const d=leer(perfil(n));return d.izq?.length>=2&&d.der?.length>=2;
-}
-function fichas(){
-  grupos.forEach((g,i)=>{
-    const vec=(n:string,k:number)=>nombres[(nombres.indexOf(n)+k+nombres.length)%nombres.length];
-    const guia=g.map(n=>n+" · "+(nombres.indexOf(n)?plan[vec(n,-1)].fin:0)+"–"+plan[n].fin+" m · "+plan[n].titulo).join("\n");
-    writeFileSync(dir+"lote-"+(i+1)+".md",[
-      "# "+id+" · lote "+(i+1),guia,
-      "Edita únicamente data/tramos/NOMBRE.json de esta lista. Consulta comparativas-locales/NOMBRE/foto.png y eje.json si existe. Revisa las uniones con "+vec(g[0],-1)+" y "+vec(g.at(-1)!,1)+".",
-      "Lee scripts/reconstruccion/OPERACION.md, sección Agente. Objetivo de 15 000 tokens por lote y dos rondas. Si falta información, registra la duda.",
-      "Comprueba con npm run circuito -- validar "+id+" "+(i+1)+". Entrega lista de archivos, incidencias pendientes y consumo si lo conoces."
-    ].join("\n\n")+"\n");
-  });
 }
 function auditar(lista:string[]){
   const incidencias:string[]=[];
@@ -97,52 +93,62 @@ function auditar(lista:string[]){
       if(a.length)incidencias.push(n+" · anchura en "+a.length+" cortes desde "+a[0].s+" m");
     }
   }
-  const fichero=dir+"incidencias"+(args[0]?"-"+args[0]:"")+".json";
-  writeFileSync(fichero,json(incidencias));
+  writeFileSync(dir+"incidencias.json",json(incidencias));
   console.log(lista.length+" tramos · "+incidencias.length+" incidencias",incidencias.slice(0,5).join("\n"));
   if(incidencias.length)process.exitCode=1;
 }
-function principal(){
+// Tabla para el informe, a partir de las referencias fotométricas.
+async function medidas(){
+  await exigir("referencias","referencias.py",id);
+  await exigir("medidas","validar-vuelta.ts",id);
+  const {datos}=leer(raiz+id+"/informe.json"),f=(x:number,n=2)=>x.toFixed(n).replace(".",",");
+  const todas:number[][]=[];
+  console.log("| Tramo | Metros | Error de borde (m) | Ancho (m) | Pianos | Superficies | Defensas |\n|---|---|---|---|---|---|---|");
+  for(const d of datos){
+    const e=d.controles.map((c:number[])=>[Math.abs(c[4]-c[1]),Math.abs(c[5]-c[1])]),m=(i:number)=>e.reduce((s:number,x:number[])=>s+x[i],0)/(e.length||1);
+    todas.push(...e);
+    const capa="scripts/reconstruccion/capas/"+d.nombre+".json",a=existsSync(capa)?leer(capa):{},n=(...k:string[])=>k.reduce((s,q)=>s+(a[q]?.length??0),0);
+    console.log("| "+d.nombre.slice(-2)+" · "+plan[d.nombre].titulo+" | "+d.desde+"–"+d.hasta+" | "+f(m(0))+" → "+f(m(1))+" | "+f(d.rango[0],1)+"–"+f(d.rango[1],1)+" | "+n("pianos")+" | "+n("grava","claro","oscuro","verde","tierra","viales","pintura")+" | "+n("defensas")+" |");
+  }
+  const m=(i:number)=>todas.reduce((s,x)=>s+x[i],0)/todas.length,orden=todas.map(x=>x[1]).sort((a,b)=>a-b);
+  console.log("Vuelta: "+f(m(0))+" → "+f(m(1))+" m en "+todas.length+" marcas · mediana "+f(orden[orden.length>>1])+" · a más de 1,5 m "+orden.filter(x=>x>1.5).length);
+}
+async function principal(){
   if(accion==="plan"){console.log(json(plan));return}
   mkdirSync(dir,{recursive:true});
-  if(accion==="registrar"){
-    const [lote,modelo,tokens,...nota]=args;
-    if(!grupos[Number(lote)-1]&&lote!=="supervisor"||!modelo||!tokens||!nota.length||!/^([0-9]+|nd)$/.test(tokens))throw Error("Indica lote, modelo, tokens o nd y nota");
-    appendFileSync(dir+"registro.jsonl",JSON.stringify({fecha:new Date(),lote,modelo,tokens:tokens==="nd"?null:Number(tokens),nota:nota.join(" ")})+"\n");
-    return;
-  }
-  if(!seleccion||args.length>1||args[0]&&!/^[1-9]\d*$/.test(args[0]))throw Error("Lote inválido");
-  if(args[0]&&!["validar","estado"].includes(accion))throw Error("Acción de vuelta completa");
   if(accion==="preparar"){
-    if(!especial){
-      if(!existsSync(ruta)){mkdirSync("data/tramos/vueltas",{recursive:true});writeFileSync(ruta,json(plan),{flag:"wx"})}
-      ejecutar("ejes","preparar-vuelta.ts",id);
-    }
-    fichas();
-    for(const n of nombres)if(!existsSync(raiz+n+"/foto.png"))ejecutar("foto-"+n,"foto.py",n);
-    if(!especial&&!existsSync(raiz+id+"/referencias.json"))ejecutar("referencias","referencias.py",id);
+    if(especial)throw Error("Monza conserva su registro propio");
+    if(!existsSync(ruta)){mkdirSync("data/tramos/vueltas",{recursive:true});writeFileSync(ruta,json(plan),{flag:"wx"})}
+    await exigir("ejes","preparar-vuelta.ts",id);
+    for(const n of nombres)if(!existsSync(raiz+n+"/foto.png"))await exigir("foto","foto.py",n);
+    console.log(await exigir("encaje","bordes.py",id,"--encaje"));
   }else if(accion==="validar"){auditar(seleccion);return}
-  else if(accion==="publicar"){
+  else if(accion==="medidas"){await medidas();return}
+  else if(accion==="comprobar"){
     auditar(nombres);if(process.exitCode)return;
-    if(especial)ejecutar("vuelta","vuelta.mjs");
-    else{
-      if(!existsSync(raiz+id+"/referencias.json"))throw Error("Ejecuta preparar");
-      for(const fase of ["antes","despues"])ejecutar(fase,"capturar-vuelta.mjs",id,fase);
-      ejecutar("panel","validar-vuelta.ts",id,"--panel");
+    // Procesos independientes: tardan lo que el más lento, uno o dos minutos.
+    const pruebas:[string,Promise<{estado:number;salida:string}>][]=[
+      ["Carrera con paradas",ejecutar("carrera","carrera-boxes.mjs",id)],
+      ["Objetos en pista o escapatorias",ejecutar("entorno","auditar-entorno.mjs","prueba",id)],
+      ["Objetos delante de la primera defensa",ejecutar("zona","zona-segura.mjs",id)],
+    ];
+    for(const [titulo,p] of pruebas){
+      const r=await p;console.log("\n"+titulo+(r.estado?" · REVISAR":"")+"\n"+r.salida.slice(-1500));
+      if(titulo.startsWith("Objetos en")&&!r.estado)for(const h of leer(raiz+"entorno/"+id+"/prueba.json").hallazgos.slice(0,15))console.log(" ",h.tipo,"sobre",h.capa,"en",h.s,"m ·",h.puntos,"puntos");
+      if(r.estado)process.exitCode=1;
     }
-    ejecutar("entorno","auditar-entorno.mjs","prueba",id);
-    console.log("Capturas locales listas. Revisar entorno/"+id+"/prueba.json y las vistas.");
     return;
-  }else if(accion!=="estado")throw Error("Acciones: estado, plan, preparar, validar, publicar, registrar");
-  const registroLocal=dir+"registro.jsonl";
-  const eventos=existsSync(registroLocal)?readFileSync(registroLocal,"utf8").trim().split("\n").filter(Boolean).map(s=>JSON.parse(s)):[];
-  console.log(id,especial?"registro propio":existsSync(ruta)?"manifiesto":"borrador",seleccion.filter(listo).length+"/"+seleccion.length+" con bordes,",seleccion.filter(n=>existsSync(raiz+n+"/foto.png")).length+" fotos");
-  console.log("Lotes",lotes);
-  if(especial||existsSync(ruta))fichas();
-  if(eventos.length)for(const lote of new Set(eventos.map(e=>e.lote))){
-    const filas=eventos.filter(e=>e.lote===lote),suma=filas.reduce((s,e)=>s+(e.tokens??0),0);
-    console.log(lote,filas.length+" registros",suma+" tokens declarados",filas.some(e=>e.tokens===null)?"(parcial)":"",suma>=15000||filas.length>=2?"revisar presupuesto":"",filas.at(-1).nota);
-  }
-  console.log("Carpeta",dir);
+  }else if(accion==="publicar"){
+    auditar(nombres);if(process.exitCode)return;
+    if(especial){await exigir("vuelta","vuelta.mjs");return}
+    await exigir("referencias","referencias.py",id);
+    for(const fase of ["antes","despues"])await exigir(fase,"capturar-vuelta.mjs",id,fase);
+    await exigir("panel","validar-vuelta.ts",id,"--panel");
+    console.log("Comparador en /comparativas-locales/"+id+"/index.html");
+    return;
+  }else if(accion!=="estado")throw Error("Acciones: plan, estado, preparar, validar, comprobar, medidas, publicar");
+  const capa=(n:string)=>{const r="scripts/reconstruccion/capas/"+n+".json";return existsSync(r)?leer(r).borrador?"borrador":"anotado":"sin anotar"};
+  console.log(id,especial?"registro propio":existsSync(ruta)?"":"sin manifiesto",nombres.filter(listo).length+"/"+nombres.length+" tramos con bordes,",nombres.filter(n=>existsSync(raiz+n+"/foto.png")).length+" fotos");
+  let ini=0;for(const n of nombres){console.log(" ",n,ini+"–"+plan[n].fin,capa(n),plan[n].titulo);ini=plan[n].fin}
 }
-principal();
+principal().catch(e=>{console.error(String(e.message??e));process.exitCode=1});

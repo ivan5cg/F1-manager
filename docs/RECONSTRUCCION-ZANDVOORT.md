@@ -99,4 +99,4 @@ Revisión visual: 14 vistas de la versión nueva y 2 de la anterior. No se mirar
 
 Hecho por un solo agente supervisor, sin repartir lotes. Tokens: nd. Los bordes los miden los scripts; donde fallaban (pianos anchos, boxes y sombras de los peraltes) se fijaron guías a mano sobre la foto, guardadas en `scripts/reconstruccion/guias-bordes-zandvoort.json`.
 
-Uso de las herramientas: [BORDES.md](../scripts/reconstruccion/BORDES.md).
+Uso de las herramientas: [GUIA.md](../scripts/reconstruccion/GUIA.md).

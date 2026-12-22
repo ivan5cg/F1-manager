@@ -123,4 +123,4 @@ Queda por mejorar:
 - El detector de marcas debería ignorar el carril de boxes.
 - La segmentación transferida desde Monza no se usó: necesita fotos de entrenamiento que no estaban en local.
 
-Uso de las herramientas nuevas: [BORDES.md](../scripts/reconstruccion/BORDES.md).
+Uso de las herramientas nuevas: [GUIA.md](../scripts/reconstruccion/GUIA.md).

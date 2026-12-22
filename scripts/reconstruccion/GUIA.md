@@ -1,0 +1,56 @@
+# Reconstruir un circuito sobre ortofoto
+
+Objetivo: que cada curva se reconozca desde el aire y a bordo, y que una carrera entera pase sin tocar nada. No hace falta perseguir diferencias que solo se ven ampliando la foto. El eje y la simulación no se tocan.
+
+Todo se ejecuta desde la raíz, con los paquetes de `requirements-circuitos.txt`. Las fotos y capturas quedan en `comparativas-locales/`, fuera de git: parte de las fuentes no permite redistribuirlas.
+
+## Flujo
+
+| Paso | Orden | Resultado |
+|---|---|---|
+| Fuente | `python3 -B scripts/reconstruccion/foto.py --fuentes ID` | Si hay foto accesible |
+| Manifiesto | `npm run circuito -- plan ID` | Propuesta de tramos. Guárdala en `data/tramos/vueltas/ID.json` con los nombres de las curvas |
+| Preparar | `npm run circuito -- preparar ID` | Perfiles vacíos, fotos y encaje propuesto |
+| Encaje | `python3 -B scripts/reconstruccion/bordes.py ID --encaje --guardar` | Georreferencia corregida |
+| Bordes | `python3 -B scripts/reconstruccion/bordes.py ID --aplicar --forzar` | `izq`, `der` y costuras en los perfiles |
+| Borrador | `python3 -B scripts/reconstruccion/borrador.py ID` | Pianos y gravas propuestos, y `dudas.png` |
+| Regla | `python3 -B scripts/reconstruccion/capas.py ID regla` y `… hoja TRAMO TRAMO` | Foto enderezada para anotar |
+| Anotar | `python3 -B scripts/reconstruccion/capas.py ID pixeles FICHERO.json` | `capas/TRAMO.json` |
+| Montar | `… capas.py ID casar` y `… capas.py ID aplicar` | Perfiles completos y `regla-anotada.png` |
+| Validar | `npm run circuito -- validar ID` | Paso, costuras y anchuras |
+| Comprobar | `npm run circuito -- comprobar ID` | Carrera entera con paradas y objetos invasores |
+| Informe | `npm run circuito -- medidas ID` | Tabla para `docs/RECONSTRUCCION-ID.md` |
+
+`estado ID` dice por dónde va. Cada script explica sus opciones en la cabecera.
+
+## Lo que no se deduce del código
+
+**Foto.** Las fuentes están en `fuentes.json`. Las oficiales de cada país suelen ser mejores que Esri (0,5 m) y más nuevas. Fija una edición con año si el servicio la ofrece, para poder repetir la medida. Comprueba la variante del trazado y si hay obras.
+
+**Bordes.** El detector falla en silencio en cuatro sitios, así que mira ahí `hoja.png` y fija guías en `guias-bordes-ID.json` como `[metro, izq, der]` (`null` deja libre un lado):
+- Un muro claro junto a la línea: se va al muro.
+- Pianos anchos de bloques: se va al centro del bloque.
+- Entradas de boxes y escapatorias del mismo tono que la pista.
+- Horquillas: el eje ataja por dentro y el ancho sobre la normal crece (La Source, 25 m). Declara `anchoMax` en ese tramo del manifiesto cuando la foto lo confirme.
+
+**Borrador.** Acierta con los pianos (en 14 tramos nuevos de Spa encontró 36 de 37, y 41 de 49 propuestos eran correctos) y orienta con las gravas (13 de 16, y 13 de 24). Las escapatorias casi siempre van a dudas. Aprende de los tramos ya revisados: corrige dos o tres variados, quítales `"borrador":true` y repite. Lo que dejes sin anotar en un tramo revisado lo aprende como «resto».
+
+**Anotar.** Lee los puntos directamente en `hoja.png`, sin convertir a metros. `b` es la línea blanca. Separa las superficies unos 20 cm de las defensas para que no cuenten como contacto. La pintura se anota de abajo arriba: cada pieza recorta las anteriores. En el interior de una curva cerrada la regla repite la imagen; contrasta con `foto.png`.
+
+**Boxes.** El carril del juego puede ir por otro sitio que el real. `comprobar` corre una carrera y avisa si algún coche toca una defensa. Si ocurre, acorta la defensa, no el carril.
+
+**Peraltes.** Con un modelo de alturas de 0,5 m en `fuentes.json`, `peraltes.py ID --aplicar` los escribe en `data/visuales/ID.json`. Afectan también al juego normal.
+
+**Puentes y gradas.** Compara `bridges` y las gradas de `data/visuales/ID.json` con la foto. También afectan al juego normal, así que cuéntalo en la PR.
+
+**Relieve.** Pon `"relieveSuave":true` en todos los perfiles si hay tramos próximos con desnivel.
+
+## Al terminar
+
+- Mira cada curva en `/vuelta.html?circuito=ID&metro=N`, aérea y a bordo. Sin GPU, cada toma tarda unos segundos: lánzalas en segundo plano.
+- Escribe `docs/RECONSTRUCCION-ID.md` con las medidas y lo que quede estimado o sin comprobar.
+- Añade el circuito a `muestras.npz` con `borrador.py aprender`, con todos los circuitos anotados cuyas fotos tengas en local.
+
+Los contactos de `comprobar` con pocos puntos suelen ser roces de una defensa con el borde de una superficie. El alcance y los límites de esa medida están en [ENTORNO.md](ENTORNO.md).
+
+Monza y Barcelona se hicieron con un flujo anterior, dibujando en píxeles. Sus guías están en `docs/archivo/reconstruccion/`.

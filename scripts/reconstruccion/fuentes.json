@@ -1,0 +1,18 @@
+{
+  "esri": {
+    "foto": { "nombre": "Esri World Imagery", "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}" }
+  },
+  "zandvoort": {
+    "foto": { "nombre": "PDOK Luchtfoto 2026 (Países Bajos)", "url": "https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/2026_orthoHR/EPSG:3857/{z}/{x}/{y}.jpeg" },
+    "alturas": { "nombre": "AHN 0,5 m", "crs": "EPSG:28992", "url": "https://service.pdok.nl/rws/ahn/wcs/v1_0?service=WCS&version=2.0.1&request=GetCoverage&coverageId=dtm_05m&format=image/tiff&subset=x({0},{1})&subset=y({2},{3})" }
+  },
+  "spa": {
+    "foto": { "nombre": "SPW Ortofotos 2026, primavera (Valonia)", "url": "https://geoservices.wallonie.be/arcgis/rest/services/IMAGERIE/ORTHO_2026_PRINTEMPS/MapServer/export?bbox={caja}&bboxSR=3857&imageSR=3857&size={ancho},{alto}&format=jpg&f=image" }
+  },
+  "suzuka": {
+    "foto": { "nombre": "GSI Seamlessphoto (Japón)", "url": "https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg", "zoomMax": 18 }
+  },
+  "fuji": {
+    "foto": { "nombre": "GSI Seamlessphoto (Japón)", "url": "https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg", "zoomMax": 18 }
+  }
+}
