@@ -1,6 +1,6 @@
 import { defineConfig, type Plugin } from "vite";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { generaManifiestoPesados } from "./scripts/pesados";
 import { validarTrackVisualProfile } from "./src/ui/trackVisualsSchema";
 import { esOrigenPermitido } from "./src/ui/editor/origenDev";
@@ -104,11 +104,18 @@ function editorVisualesDev(): Plugin {
   };
 }
 
+// Los tramos de cada circuito reconstruido van juntos en un fichero, que solo se descarga con ?tramos=ID
+function ficheroDeTramos(id: string) {
+  const ruta = id.split("?")[0].replace(/\\/g, "/");
+  if (!/\/data\/tramos\/.*\.json$/.test(ruta)) return;
+  return `tramos-${ruta.includes("/vueltas/") ? basename(ruta, ".json") : JSON.parse(readFileSync(ruta, "utf8").replace(/^\uFEFF/, "")).id}`;
+}
+
 // __BUILD__: versión de cada compilación (la usa el service worker para estrenar la caché del shell y borrar las viejas)
 // banco.html: la prueba de rendimiento del 3D en el móvil (no la enlaza el juego)
 export default defineConfig({
   base: "./",
   define: { __BUILD__: JSON.stringify(Date.now().toString(36)) },
-  build: { rollupOptions: { input: { main: "index.html", banco: "banco.html" } } },
+  build: { rollupOptions: { input: { main: "index.html", banco: "banco.html" }, output: { manualChunks: ficheroDeTramos } } },
   plugins: [manifiestoPesados(), editorVisualesDev()],
 });

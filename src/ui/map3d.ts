@@ -17,10 +17,6 @@
 import { escalaMonoplaza, cotaPeralte, perfilPiano, fraccionBoxes, esGradaOsmValida, alturaMuroPitSintetico } from "./geometriaVisual";
 import * as THREE from "three";
 import { intervalos, relieveComun, repartirPuente, sitioProtegido, distanciaDefensa, lateralLibre } from "./editor/conjunto";
-import { tramosMonza } from "./editor/monza";
-import { crearTramo } from "./editor/tramoLocal";
-const planesLocales=import.meta.env?.MODE ? import.meta.glob("../../data/tramos/vueltas/*.json",{eager:true,import:"default"}) : {};
-const perfilesPorRuta=import.meta.env?.MODE ? import.meta.glob("../../data/tramos/*.json",{eager:true,import:"default"}) : {};
 import { crearRuidoNubes, LADO_NUBES, VERTICE_CIELO, VOLUMEN_NUBES } from "./nubes3d";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { TexturePass } from "three/addons/postprocessing/TexturePass.js";
@@ -37,7 +33,7 @@ import { LANDMARKS, buildLandmarkPlaceholder } from "./landmarks";
 import { createTrackKit } from "./trackKit";
 import { equipo2 } from "./kit3d";
 import {
-  ASSET, loadTrackEnv, KIT_TPL, CITY_TPL, CITY_FAR, HITO_TPL, esferaMat, llamasMat, kitGeo,
+  ASSET, loadTrackEnv as cargaEntorno, KIT_TPL, CITY_TPL, CITY_FAR, HITO_TPL, esferaMat, llamasMat, kitGeo,
   modLoadLandmarkGlb, modLoadKitGlb, modLoadSafetyCar, modLoadEnvTree, modLoadCrewModels,
   modLoadYachtModel, modLoadTexImage, modLoadHdriRaw, cloneTemplateTex,
 } from "./map3d/recursos";
@@ -51,8 +47,10 @@ import {
   cotaYPeralteMeta, construyeRealPitDesdeMeta, mideExplanadaGlb, escalaMonoplazaAerea1a1,
 } from "./map3d/circuitoGlb";
 import { creaMaterialesCircuitoGlb } from "./map3d/materialesGlb";
+import { cargaTramos, pideTramos, tramosCargados } from "./map3d/tramosCircuito";
 
-export { loadTrackEnv } from "./map3d/recursos";
+/** Lo que hay que descargar antes de createMap3d: el entorno del circuito (es lo que devuelve) y, si se piden, sus tramos. */
+export const loadTrackEnv = async (id) => (await Promise.all([cargaEntorno(id), cargaTramos(id)]))[0];
 export { cargaMetaCircuito, cargaPaqueteCircuito } from "./map3d/circuitoGlb";
 
 // las cuatro del botón (se van rotando) y las de «Más cámaras» (manteniendo pulsado el botón)
@@ -79,10 +77,9 @@ const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t 
  */
 export function createMap3d(opt) {
 const sess = opt.sess, track = sess.track;
-const activar=new URLSearchParams(globalThis.location?.search).get("tramos")===track.id;
-const plan=activar&&planesLocales["../../data/tramos/vueltas/"+track.id+".json"];
-const perfilesLocales = activar&&track.id==="monza" ? tramosMonza() :
-  plan ? Object.keys(plan).map(n=>crearTramo(perfilesPorRuta["../../data/tramos/"+n+".json"])) :
+const activar=pideTramos(track.id);
+const plan=activar&&track.id!=="monza"&&!!tramosCargados(track.id);
+const perfilesLocales = tramosCargados(track.id) ??
   opt.tramosLocales ?? (opt.tramoLocal ? [opt.tramoLocal] : []);
 // Mantener en el mismo sistema el carril, los cajones y el recorrido visual.
 const pitCalibrado = activar ? perfilesLocales.find(p=>p.desplazamientoBoxes)?.desplazamientoBoxes : undefined;
