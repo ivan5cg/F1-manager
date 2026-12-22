@@ -46,6 +46,14 @@ export function sitioProtegido(tramos:{tramo:Tramo}[],q:{x:number;z:number;rx:nu
   return null;
 }
 
+// Hasta dónde llega un puente a la derecha y a la izquierda, y en qué lados apoya. Con la defensa lejos
+// (o sin sitio: Infinity) el puente vuela desde el otro lado y acaba en el borde, sin cruzar la escapatoria.
+export function repartirPuente(der:number,izq:number,borde:number,lejos=22):[number,number,boolean,boolean]{
+  if(der===Infinity&&izq===Infinity)return [0,0,false,false];
+  const d=der<=lejos||der<=izq,i=izq<=lejos||izq<der;
+  return [d?der:borde,i?izq:borde,d,i];
+}
+
 export function intervalos(tramos: Tramo[], id: string, n:number, ds:number) {
   const ocupados = new Uint8Array(n);
   const lista = tramos.filter(t=>t.id===id).map(tramo=>{

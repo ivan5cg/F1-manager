@@ -16,7 +16,7 @@
 //    (F1_TRACK_ADS, más abajo), por decisión del proyecto.
 import { escalaMonoplaza, cotaPeralte, perfilPiano, fraccionBoxes, esGradaOsmValida, alturaMuroPitSintetico } from "./geometriaVisual";
 import * as THREE from "three";
-import { intervalos, relieveComun, sitioProtegido, distanciaDefensa, lateralLibre } from "./editor/conjunto";
+import { intervalos, relieveComun, repartirPuente, sitioProtegido, distanciaDefensa, lateralLibre } from "./editor/conjunto";
 import { tramosMonza } from "./editor/monza";
 import { crearTramo } from "./editor/tramoLocal";
 const planesLocales=import.meta.env?.MODE ? import.meta.glob("../../data/tramos/vueltas/*.json",{eager:true,import:"default"}) : {};
@@ -3108,6 +3108,22 @@ function buildWorld() {
     if (!B.clear(m, margin, true, true)) B.dropFine(m);
     return r;
   };
+  // En un tramo reconstruido la pista va siempre a su tamaño y el sitio ya se ha buscado detrás de la defensa: no hay
+  // que comprobar las vistas en las que se ensancha, que descartarían lo que está cerca del eje.
+  const ponerFijo = (old, kit) => { (kit || old)(); return kit ? 2 : 1; };
+  /** Dónde acaba el puente a cada lado (derecha, izquierda), en metros del eje, y en cuáles lleva pilar. */
+  const apoyosPuente = (s, wr) => {
+    const q = sample(s, mkS()), borde = W_REAL * wr;
+    const [d, z] = [1, -1].map((sg) => {
+      // Junto a la primera defensa. Si no hay ninguna que apartarse, o en la recta de boxes, donde siempre: pasada la
+      // escapatoria o el carril.
+      const cerca = sg * (borde + 2.5), lejos = sg * ((T.SH + 0.02) * borde + 1.8 + (sg === PS ? T.rP : T.rO)[iOf(s)]);
+      let x = sg === PS && ramp(s) > 0.01 ? null : proteger(s, cerca, 1.4);
+      if (x === null || x === cerca) x = proteger(s, lejos, 1.4);
+      return x === null || trackDist(q.x + x * q.rx, q.z + x * q.rz) < W_REAL + 1.4 ? Infinity : Math.abs(x);
+    });
+    return repartirPuente(d, z, borde + 2);
+  };
   const busy = [[], []]; // tramos ya ocupados: [0] lado de boxes, [1] el otro
   // los monumentos con plaza (el Casino de Montecarlo) dejan libre su tramo de calle, para que se vean desde la pista
   for (const { spec, lx, lz } of lmPlaced) if (spec.plaza) {
@@ -4058,29 +4074,34 @@ function buildWorld() {
   const kAbs = blur(Float32Array.from(track.curv, Math.abs), Math.round(45 / T.ds), n);
   { const bridges = (vis.bridges || []).map((b) => ({ s: mod(b.s, T.L), brand: b.brand })).filter((b) => kAbs[iOf(b.s)] <= 0.0045);
     const stp = Math.max(1, Math.round(20 / T.ds));
-    for (let i = 0; i < n && bridges.length < 3; i += stp) {
+    // en un circuito reconstruido solo van los que se han visto en la foto
+    for (let i = 0; i < n && !tramos.length && bridges.length < 3; i += stp) {
       const s = i * T.ds;
       if (mod(s, T.L) < 220 || mod(-s, T.L) < 140 || ramp(s) > 0.01) continue;
       let ok = true; for (let d = -70; d <= 70; d += 10) if (kAbs[iOf(s + d)] > 0.0016) ok = false;
       if (!ok || bridges.some((b) => dCirc(b.s, s) < T.L / 5)) continue;
       bridges.push({ s, brand: undefined });
     }
+    // En las vistas aéreas el pilar engorda con la pista: su cara interior se acerca 0,7 m por cada vez que crece.
+    const holgura = Math.max(0.6, 0.7 * T.Wov / W_REAL - 1.6);
     bridges.forEach(({ s, brand }, bk) => {
-      const i = iOf(s), lw = T.SH + 0.02;
-      const base=lw*W_REAL*arrAt(T.wr,s)+1.8;
-      const apoyo=sg=>proteger(s,sg*(base+(sg===PS?T.rP:T.rO)[i]),1.4);
-      const der=apoyo(1),izq=apoyo(-1);
-      if(der===null||izq===null)return;
-      const rR=der-base,rL=-izq-base;
+      // El decorado se abre con la pista según su anchura en ese punto (wr). Donde es más estrecha que la nominal hay
+      // que compensarlo, o el pilar acabaría dentro de la pista ensanchada de las vistas aéreas y no se pondría nunca.
+      const i = iOf(s), wr = arrAt(T.wr, s), lw = (T.SH + 0.02) / Math.min(1, wr);
+      const base=lw*W_REAL*wr+1.8, reconstruido=sustituido(s/T.ds);
+      const [der,izq,pilarD,pilarI]=reconstruido?apoyosPuente(s,wr):
+        [1,-1].map(sg=>base+(sg===PS?T.rP:T.rO)[i]+holgura).concat(true,true);
+      if(!(der>0&&izq>0))return;
+      const rR=der-base,rL=izq-base, lados=[[1,rR,pilarD],[-1,rL,pilarI]].filter(q=>q[2]);
       const cell = brand !== undefined ? brand % 16 : (bk * 6 + 2) % 16;
       // de Blender: los pilares (1 m hacia fuera: en las vistas aéreas el decorado crece y no deben pisar la pista) y,
       // si caben, el tablero de uno a otro (va sobre la pista: no se comprueba), con un rótulo cada 10 m o así
       const pilares = kPil && kTab && (() => {
-        for (const [sg, r] of [[1, rR], [-1, rL]]) { B.at(s, sg); kitPut(kPil, 0, kPil.L, kPil.D, kPil.H, 2.5, lw, r + 1.8, pitAccent, 0, 0, 0, sg > 0, 0xffffff, 1.0); }
+        for (const [sg, r] of lados) { B.at(s, sg); kitPut(kPil, 0, kPil.L, kPil.D, kPil.H, 2.5, lw, r + 1.8, pitAccent, 0, 0, 0, sg > 0, 0xffffff, 1.0); }
       });
-      const r = swapAdd(() => {
+      const r = (reconstruido ? ponerFijo : swapAdd)(() => {
         B.at(s, 1);
-        for (const [sg, r] of [[1, rR], [-1, rL]]) B.box(-0.7, 0.7, -2, 9.8, -0.7, 0.7, lw * sg, (r + 1.8) * sg, 0xd0d4d9, { front: [9, 0], top: [9, 0] });
+        for (const [sg, r] of lados) B.box(-0.7, 0.7, -2, 9.8, -0.7, 0.7, lw * sg, (r + 1.8) * sg, 0xd0d4d9, { front: [9, 0], top: [9, 0] });
         const Lq = [-lw, -(rL + 1.8)], Rq = [lw, rR + 1.8], C = (x, y, e, u, v) => [x, y, 0, e[0], e[1], u, v];
         B.quad(C(-0.75, 7, Lq, 0, 0), C(-0.75, 7, Rq, 3, 0), C(-0.75, 9.5, Rq, 3, 1), C(-0.75, 9.5, Lq, 0, 1), 0xffffff, 4, cell);
         B.quad(C(0.75, 7, Rq, 0, 0), C(0.75, 7, Lq, 3, 0), C(0.75, 9.5, Lq, 3, 1), C(0.75, 9.5, Rq, 0, 1), 0xffffff, 4, (cell + 5) % 16);
@@ -4479,10 +4500,22 @@ function buildWorld() {
   B.etapa("Focos");
   // torres de focos de las carreras de noche: celosía estilizada con batería LED inclinada sobre la pista
   if (night) for (let k = 0; k < Math.floor(T.L / 85); k++) {
-    const s = 40 + k * 85, sg = k % 2 ? PS : -PS;
-    if (sg === PS && ramp(s) > 0.02) continue;
-    const lw = T.SH - 0.08, lm = run(sg, iOf(s)) + 2.2;
-    if (swapAdd(() => {
+    const s0 = 40 + k * 85, sg = k % 2 ? PS : -PS;
+    if (sg === PS && ramp(s0) > 0.02) continue;
+    let s = s0, lw = T.SH - 0.08, lm = run(sg, iOf(s)) + 2.2;
+    const reconstruido = sustituido(s / T.ds);
+    if (reconstruido) {
+      // Detrás de la primera defensa. Si ahí hay un acceso o un quiebro, en el sitio más próximo que valga.
+      let d = null;
+      for (let k = 0; k <= 36 && d === null; k += 4) for (const c of k ? [s0 + k, s0 - k] : [s0]) {
+        if (!sustituido(mod(c, T.L) / T.ds)) continue;
+        const q = sample(c, mkS()), x = sitioProtegido(tramos, q, sg);
+        if (x !== null && trackDist(q.x + sg * x * q.rx, q.z + sg * x * q.rz) >= W_REAL + 2) { d = x; s = mod(c, T.L); break; }
+      }
+      if (d === null) continue;
+      lw = 0; lm = d;
+    }
+    if ((reconstruido ? ponerFijo : swapAdd)(() => {
       B.at(s, sg);
       B.box(-0.34, 0.34, -1, 1.2, -0.34, 0.34, lw, lm, 0x626872, { front: [9, 0], top: [9, 0] });
       B.box(-0.22, 0.22, 1.2, 13.4, -0.22, 0.22, lw, lm, 0x454b54, { front: [9, 0], top: [9, 0] });
