@@ -62,7 +62,9 @@ Comparación entre la propuesta y la anotación final en los 14 tramos que no se
 | Objetos en pista o escapatorias | 10 contactos (43 antes de corregir): 7 roces de defensas con el borde de una superficie y 3 del propio carril de boxes sobre su asfalto |
 | Objetos delante de la primera defensa | 1 árbol, en 1842 m a 19,4 m, junto a un acceso |
 
-Revisión visual de 16 vistas aéreas y 9 a bordo. No se han generado las capturas de antes y después del comparador.
+Pruebas: `npm test` con tipos, 436 de 436; tests de Python y compilación de producción, correctos.
+
+Revisión visual de una veintena de vistas aéreas y 14 a bordo. No se han generado las capturas de antes y después del comparador.
 
 ## Cambios en el motor, solo con tramos activos
 
@@ -73,6 +75,7 @@ Revisión visual de 16 vistas aéreas y 9 a bordo. No se han generado las captur
 
 ## Pendiente
 
+- En la entrada a boxes queda un trozo pequeño de línea blanca del carril sobre el borde de la pista.
 - La pintura de la salida de Bus Stop acaba unos 80 m antes que en la realidad, porque el carril de boxes del juego cruza antes.
 - Defensas estimadas por estar bajo la sombra de los árboles: 4540–4596 y 4596–4690 m, a la izquierda.
 - El fondo de Pouhon, más allá de 43 m a la derecha, se ha trazado de forma aproximada.
