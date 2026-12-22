@@ -3,12 +3,31 @@ import sys
 import unittest
 sys.path.insert(0,"scripts/reconstruccion")
 import numpy as np
-import bordes,borrador,capas,peraltes
+import bordes,borrador,capas,peraltes,planta
 
 def recta():
     v=capas.Vuelta.__new__(capas.Vuelta)
     v.n=100;v.c=np.array([[i*3.,0,0,1] for i in range(100)],float);v.b=np.tile([-5.,6.],(100,1))
     return v
+
+def anillo():
+    """Vuelta circular de 3000 m a un píxel por metro. El lateral positivo cae hacia fuera."""
+    v=capas.Vuelta.__new__(capas.Vuelta);v.n=1000;w=np.arange(1000)*2*np.pi/1000;n=np.stack([np.cos(w),np.sin(w)],1)
+    v.c=np.hstack([n*3000/2/np.pi,n]);v.b=np.tile([-5.,6.],(1000,1));v.plan={"x-01":{"fin":1500},"x-02":{"fin":3000}}
+    return v
+
+def en_planta(*piezas,**mas):
+    # Los puntos se escriben como metro;lateral y se pasan a píxeles de un recorte a mitad de escala.
+    v=anillo();p=planta.Planta(v,{"r":dict(x=-900,y=-900,escala=.5)})
+    def px(t):
+        r=[]
+        for w in t.split():
+            if ";" in w:
+                b,_,w=w.rpartition(":");m,l=map(float,w.split(";"));x,y=(p.pos(m,l)+900)/2;w=(b+":" if b else "")+f"{x},{y}"
+            r.append(w)
+        return " ".join(r)
+    piezas=[dict(recorte="r",**{k:[px(t) for t in q] if isinstance(q[0],str) else q for k,q in d.items()}) for d in piezas]
+    return planta.compilar(p,dict(piezas=piezas,**mas)),v
 
 class Anotaciones(unittest.TestCase):
     def test_borde_relativo(s):
@@ -43,5 +62,35 @@ class Anotaciones(unittest.TestCase):
         s.assertLess(np.abs(peraltes.modelo(np.ravel(p),m)-real).max(),1)
     def test_dos_circuitos_en_las_muestras(s):
         n=np.load(borrador.MUESTRAS)["nombres"];s.assertGreaterEqual(len({q.split("-")[0] for q in n}),2)
+
+class EnPlanta(unittest.TestCase):
+    def area(s,v,ps):
+        from shapely.geometry import Polygon
+        from shapely.ops import unary_union
+        return unary_union([Polygon(v.linea(p,True)) for p in ps])
+    def cerca(s,p,q):
+        np.testing.assert_allclose(p,q,atol=.15)
+    def test_pixel_a_metro_y_lateral(s):
+        c,_=en_planta(dict(defensas=["40;30 52;30"],pianos=["der 1400 1600 1.2"]))
+        r=c["x-01"]["defensas"][0]["p"];s.cerca([r[0],r[-1]],[[40,30],[52,30]])
+        s.assertEqual([c[n]["pianos"] for n in c],[[["der",1400,1500,1.2]],[["der",1500,1600,1.2]]])
+    def test_reparte_por_tramos_y_pega_a_la_linea(s):
+        c,v=en_planta(dict(grava=["b:1470;6 b:1530;6 1530;20 1500;20 1470;20"]))
+        for n in ("x-01","x-02"):
+            s.assertEqual(sum(l=="bd" for _,l in c[n]["grava"][0]),2);s.assertAlmostEqual(s.area(v,c[n]["grava"]).area,30*14,delta=25)
+    def test_el_asfalto_no_pisa_la_grava_ni_las_defensas(s):
+        from shapely.geometry import LineString
+        c,v=en_planta(dict(grava=["40;12 100;12 100;25 40;25"],claro=["b:20;6 b:120;6 120;40 20;40"],defensas=["10;35 130;35"]))
+        g,k=(s.area(v,c["x-01"][n]) for n in ("grava","claro"));s.assertLess(g.intersection(k).area,2)
+        s.assertGreater(k.distance(LineString(v.linea(c["x-01"]["defensas"][0]["p"]))),.3)
+    def test_franja_junto_a_la_pista(s):
+        q=dict(grava=["b1.3:40;6 b1.3:120;6 120;30 40;30"])
+        s.assertNotIn("claro",en_planta(q)[0]["x-01"]);s.assertIn("claro",en_planta(q,franja=1.5)[0]["x-01"])
+    def test_cruza_la_meta(s):
+        c,_=en_planta(dict(metros=[-60,60],defensas=["-20;30 0;30 20;30"]))
+        s.cerca(c["x-02"]["defensas"][0]["p"][-1],[3000,30]);s.cerca(c["x-01"]["defensas"][0]["p"][0],[0,30])
+    def test_errores_claros(s):
+        for q in (dict(defensas=["otro 1,2 3,4"]),dict(grva=["1,2 3,4"])):
+            with s.assertRaises(ValueError):en_planta(q)
 
 if __name__=="__main__":unittest.main()

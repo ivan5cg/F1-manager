@@ -34,9 +34,9 @@ Sustituye al plan de circuitos compilados en GLB (`PLAN-MAPAS-3D.md`), abandonad
 
 ## 3D · Circuitos reconstruidos sobre ortofoto (`scripts/reconstruccion/GUIA.md`)
 
-Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa y Suzuka. Se ven con `?tramos=ID`.
+Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka y Red Bull Ring. Se ven con `?tramos=ID`.
 - [ ] **Resto de circuitos**, una PR por circuito. Orden según lo que se ve en la foto (diciembre de 2026):
-      1. Permanentes con foto clara: Fuji, Spielberg, Silverstone, Austin, Imola, Interlagos, Baréin, Sepang, Lusail, Estambul, Mugello, Nürburgring, Portimão y Shanghái.
+      1. Permanentes con foto clara: Fuji, Silverstone, Austin, Imola, Interlagos, Baréin, Sepang, Lusail, Estambul, Mugello, Nürburgring, Portimão y Shanghái.
       2. Con muros próximos, foto clara: Montreal, Miami, Yeda y Yas Marina.
       3. Dudosos: México (foto muy oscura) y Madrid (sin construir en la foto).
       4. Urbanos: Mónaco, Bakú, Las Vegas, Singapur y Melbourne. La foto muestra la calle sin muros ni pianos, así que hace falta otra referencia.
@@ -48,6 +48,7 @@ Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa y Suzuka. Se ven con `?tra
 - [ ] **Boxes en 3D, segunda parte** (`docs/RECORRIDO-BOXES.md`): los mecánicos empujan el coche al garaje, coreografía de la parada, cámaras y coste en el móvil.
 - [ ] **Choques en clasificación**: cuando salen muchos coches a la vez de los garajes, algunos se solapan en la calle (191 en 540 salidas).
 - [ ] **La IA decide parar muy tarde**: en el último minisector, de 24 a 200 m antes de la entrada. Donde el carril real ya se ha separado de la pista (Silverstone, Spielberg e Imola), el coche cruza de la pista al carril por la hierba y el muro. Decidirlo antes mueve los resultados.
+- [ ] **Decorado con tramos** (visto en el Red Bull Ring): los carteles de frenada caen sobre las escapatorias, y los puentes cruzan toda la grava porque sus pilares van detrás de la defensa.
 - [ ] **Hungaroring**: rehacer la zona de boxes con una foto posterior a las obras.
 - [ ] **Monza, Lesmo 1**: barrera a 1 m de la línea (2382–2435 m), por contrastar con la foto.
 - [ ] **Herramientas de Monza sin uso** (`corregir`, `continuidad`, `geometria`, `semantica`, `exteriores`, `lote`, `superficies`, `transferir`…): decidir si se borran.

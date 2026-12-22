@@ -1,4 +1,4 @@
-"""Mide el peralte de la vuelta en un modelo de alturas de 0,5 m y propone bankings.
+"""Mide el peralte de la vuelta en un modelo de alturas de 0,5 o 1 m y propone bankings.
 
 Uso: python -B scripts/reconstruccion/peraltes.py ID [--minimo GRADOS] [--aplicar]
 Necesita bordes.json (bordes.py) y los eje.json de la vuelta. En cada corte ajusta
@@ -7,10 +7,11 @@ hacia la derecha, como en data/visuales. Después busca los tramos con rampa que
 mejor reproducen las curvas de más de --minimo grados (3 por defecto).
 Con --aplicar escribe el resultado en data/visuales/ID.json.
 Las curvas cóncavas, como Hugenholtz, quedan en su pendiente media: el juego usa
-un plano por corte. El modelo de alturas sale de fuentes.json.
+un plano por corte. El modelo de alturas sale de fuentes.json: "url" con el
+recuadro {0} a {3}, o "cog" para leer la ventana de un GeoTIFF remoto.
 """
 from pathlib import Path
-import json,re,sys
+import json,os,re,sys
 from urllib.request import urlopen
 import numpy as np
 from scipy import ndimage as nd
@@ -21,11 +22,21 @@ from bordes import leer,raiz
 FUENTES={k:v["alturas"] for k,v in leer("scripts/reconstruccion/fuentes.json").items() if "alturas" in v}
 MUNDO=20037508.342789244
 
+def recortar(cog,caja,ruta):
+    import rasterio
+    from rasterio.windows import from_bounds
+    os.environ.setdefault("GDAL_DISABLE_READDIR_ON_OPEN","EMPTY_DIR")
+    x0,x1,y0,y1=caja
+    with rasterio.open("/vsicurl/"+cog) as d:
+        w=from_bounds(x0,y0,x1,y1,d.transform).round_offsets().round_lengths();a=d.read(1,window=w)
+        p=dict(driver="GTiff",width=a.shape[1],height=a.shape[0],count=1,dtype=a.dtype,crs=d.crs,transform=d.window_transform(w))
+    with rasterio.open(ruta,"w",**p) as o:o.write(a,1)
+
 def medir(id):
     import rasterio
     from pyproj import Transformer
     if id not in FUENTES:raise SystemExit("Sin modelo de alturas fino para "+id)
-    crs,url=FUENTES[id]["crs"],FUENTES[id]["url"];t=Transformer.from_crs("EPSG:3857",crs,always_xy=True)
+    crs=FUENTES[id]["crs"];t=Transformer.from_crs("EPSG:3857",crs,always_xy=True)
     B={x["s"]:(x["izq"],x["der"]) for x in leer(raiz/id/"bordes.json")}
     s,P,N=[],[],[]
     for n in leer(f"data/tramos/vueltas/{id}.json"):
@@ -38,7 +49,8 @@ def medir(id):
     ruta=raiz/id/"alturas.tif"
     if not ruta.exists():
         caja=[int(v) for v in (X.min()-5,X.max()+5,Y.min()-5,Y.max()+5)]
-        ruta.write_bytes(urlopen(url.format(*caja),timeout=300).read())
+        if "cog" in FUENTES[id]:recortar(FUENTES[id]["cog"],caja,ruta)
+        else:ruta.write_bytes(urlopen(FUENTES[id]["url"].format(*caja),timeout=300).read())
     with rasterio.open(ruta) as d:
         a=d.read(1).astype(float);a[np.abs(a)>9000]=np.nan;q=d.transform
         z=nd.map_coordinates(a,[(Y-q.f)/q.e-.5,(X-q.c)/q.a-.5],order=1,mode="nearest")
@@ -77,7 +89,8 @@ def proponer(s,g,minimo):
         mejor=None
         for piezas in (1,2,3):
             corte=np.linspace(s[i]-20,s[j]+20,piezas+1)
-            lo=np.tile([s[i]-90,s[i]-50,-25,20],piezas);hi=np.tile([s[j]+50,s[j]+90,25,200],piezas)
+            # Cada curva tiene un solo signo: sin este límite se compensan piezas opuestas de 20°.
+            u,w=sorted((0,1.4*pico));lo=np.tile([s[i]-90,s[i]-50,u,20],piezas);hi=np.tile([s[j]+50,s[j]+90,w,200],piezas)
             for r in (30,50,80):
                 r=min(r,(corte[1]-corte[0])/2)
                 p=np.ravel([[a-r/2,b+r/2,pico if piezas==1 else y[np.abs(x-(a+b)/2).argmin()],r] for a,b in zip(corte,corte[1:])])

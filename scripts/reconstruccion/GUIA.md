@@ -16,6 +16,7 @@ Todo se ejecuta desde la raíz, con los paquetes de `requirements-circuitos.txt`
 | Borrador | `python3 -B scripts/reconstruccion/borrador.py ID` | Pianos y gravas propuestos, y `dudas.png` |
 | Regla | `python3 -B scripts/reconstruccion/capas.py ID regla` y `… hoja TRAMO TRAMO` | Foto enderezada para anotar |
 | Anotar | `python3 -B scripts/reconstruccion/capas.py ID pixeles FICHERO.json` | `capas/TRAMO.json` |
+| Anotar lo ancho | `python3 -B scripts/reconstruccion/planta.py ID ver NOMBRE DESDE HASTA` y `… planta.py ID aplicar FICHERO.json` | Recorte de la foto en planta, y `capas/TRAMO.json` desde sus píxeles |
 | Montar | `… capas.py ID casar` y `… capas.py ID aplicar` | Perfiles completos y `regla-anotada.png` |
 | Validar | `npm run circuito -- validar ID` | Paso, costuras y anchuras |
 | Comprobar | `npm run circuito -- comprobar ID` | Carrera entera con paradas y objetos invasores |
@@ -25,7 +26,9 @@ Todo se ejecuta desde la raíz, con los paquetes de `requirements-circuitos.txt`
 
 ## Lo que no se deduce del código
 
-**Foto.** Las fuentes están en `fuentes.json`. Las oficiales de cada país suelen ser mejores que Esri (0,5 m) y más nuevas. Fija una edición con año si el servicio la ofrece, para poder repetir la medida. Comprueba la variante del trazado y si hay obras.
+**Foto.** Las fuentes están en `fuentes.json`. Las oficiales de cada país suelen ser mejores que Esri (0,5 m) y más nuevas. Esri puede dar un vuelo distinto en cada zoom, y su servicio `identify` dice la fecha. Fija una edición con año si el servicio la ofrece, para poder repetir la medida. Comprueba la variante del trazado y si hay obras.
+
+**Encaje.** `--encaje` reduce la desviación media. Mira también la máxima: si el eje se aparta varios metros en una curva, reparte el error antes de guardar.
 
 **Bordes.** El detector falla en silencio en cuatro sitios, así que mira ahí `hoja.png` y fija guías en `guias-bordes-ID.json` como `[metro, izq, der]` (`null` deja libre un lado):
 - Un muro claro junto a la línea: se va al muro.
@@ -35,11 +38,11 @@ Todo se ejecuta desde la raíz, con los paquetes de `requirements-circuitos.txt`
 
 **Borrador.** Acierta con los pianos (en 14 tramos nuevos de Spa encontró 36 de 37, y 41 de 49 propuestos eran correctos) y orienta con las gravas (13 de 16, y 13 de 24). Las escapatorias casi siempre van a dudas. Aprende de los tramos ya revisados: corrige dos o tres variados, quítales `"borrador":true` y repite. Lo que dejes sin anotar en un tramo revisado lo aprende como «resto».
 
-**Anotar.** Lee los puntos directamente en `hoja.png`, sin convertir a metros. `b` es la línea blanca. Separa las superficies unos 20 cm de las defensas para que no cuenten como contacto. La pintura se anota de abajo arriba: cada pieza recorta las anteriores. En el interior de una curva cerrada la regla repite la imagen; contrasta con `foto.png`.
+**Anotar.** Lee los puntos directamente en `hoja.png`, sin convertir a metros. `b` es la línea blanca. Separa las superficies unos 20 cm de las defensas para que no cuenten como contacto. La pintura se anota de abajo arriba: cada pieza recorta las anteriores. En el interior de una curva cerrada la regla repite la imagen; contrasta con `foto.png`. La hoja llega a 43 m por lado. Para escapatorias más anchas usa `planta.py`, que también admite los píxeles de la hoja: sustituye los tramos que toca, así que pon en su fichero todo lo de esos tramos. Con `--contraste` enseña el satélite de Esri, para ver obras posteriores a la foto.
 
 **Boxes.** El carril del juego puede ir por otro sitio que el real. `comprobar` corre una carrera y avisa si algún coche toca una defensa. Si ocurre, acorta la defensa, no el carril.
 
-**Peraltes.** Con un modelo de alturas de 0,5 m en `fuentes.json`, `peraltes.py ID --aplicar` los escribe en `data/visuales/ID.json`. Afectan también al juego normal.
+**Peraltes.** Con un modelo de alturas de 0,5 o 1 m en `fuentes.json`, `peraltes.py ID --aplicar` los escribe en `data/visuales/ID.json`. Si las curvas no llegan a 3°, prueba `--minimo 2` (Red Bull Ring). Afectan también al juego normal.
 
 **Puentes y gradas.** Compara `bridges` y las gradas de `data/visuales/ID.json` con la foto. También afectan al juego normal, así que cuéntalo en la PR.
 

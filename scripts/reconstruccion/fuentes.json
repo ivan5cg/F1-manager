@@ -12,6 +12,10 @@
   "suzuka": {
     "foto": { "nombre": "GSI Seamlessphoto (Japón)", "url": "https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg", "zoomMax": 18 }
   },
+  "spielberg": {
+    "foto": { "nombre": "BEV DOP 2022260, verano de 2022 (Austria, CC BY 4.0)", "cog": "https://data.bev.gv.at/download/DOP/20221231/2022260_Mosaik_RGB.tif", "niveles": [40, 236] },
+    "alturas": { "nombre": "BEV ALS DTM 1 m, corte 15-09-2025 (CC BY 4.0)", "crs": "EPSG:3035", "cog": "https://data.bev.gv.at/download/ALS/DTM/20250915/ALS_DTM_CRS3035RES50000mN2650000E4650000.tif" }
+  },
   "fuji": {
     "foto": { "nombre": "GSI Seamlessphoto (Japón)", "url": "https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg", "zoomMax": 18 }
   }
