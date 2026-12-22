@@ -35,6 +35,8 @@ Todo se ejecuta desde la raíz, con los paquetes de `requirements-circuitos.txt`
 
 **Encaje.** `--encaje` reduce la desviación media. Mira también la máxima: si el eje se aparta varios metros en una curva, reparte el error antes de guardar. Cuenta con el ancho: en Baréin convino dejar más error en la curva 4, que mide 31 m, y menos donde la pista es estrecha.
 
+**Foto deformada.** Si el eje no centra ni con el mejor encaje y hay mucho desnivel, puede ser la foto: compárala con un LIDAR que lleve color. `rectifica` en `fuentes.json` la corrige, y `bordes.py ID --aplicar --forzar --exactas` usa las guías tal cual (Interlagos).
+
 **Bordes.** El detector falla en silencio en cuatro sitios, así que mira ahí `hoja.png` y fija guías en `guias-bordes-ID.json` como `[metro, izq, der]` (`null` deja libre un lado):
 - Un muro claro junto a la línea: se va al muro.
 - Pianos anchos de bloques: se va al centro del bloque. `lineas.py ID guias` lo lleva al canto interior (Lusail).
@@ -51,7 +53,7 @@ Todo se ejecuta desde la raíz, con los paquetes de `requirements-circuitos.txt`
 
 **Boxes.** El carril del juego puede ir por otro sitio que el real. `comprobar` corre una carrera y avisa si algún coche toca una defensa. Si ocurre, acorta la defensa, no el carril.
 
-**Peraltes.** Con un modelo de alturas de 0,5 o 1 m en `fuentes.json`, `peraltes.py ID --aplicar` los escribe en `data/visuales/ID.json`. Si las curvas no llegan a 3°, prueba `--minimo 2` (Red Bull Ring). Afectan también al juego normal.
+**Peraltes.** Con un modelo de alturas de 0,5 o 1 m en `fuentes.json`, `peraltes.py ID --aplicar` los escribe en `data/visuales/ID.json`. Una nube de puntos EPT también vale (Interlagos). Si las curvas no llegan a 3°, prueba `--minimo 2` (Red Bull Ring). Afectan también al juego normal.
 
 **Puentes y gradas.** Compara `bridges` y las gradas de `data/visuales/ID.json` con la foto. También afectan al juego normal, así que cuéntalo en la PR. El motor descarta sin avisar los que no le caben, y solo pone automáticos si declaras menos de tres: comprueba cuáles se dibujan con `?tramos` y sin él (Austin).
 
