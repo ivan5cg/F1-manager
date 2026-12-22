@@ -9,3 +9,6 @@ contourpy>=1.0
 # Alturas y contornos (peraltes.py, borrador.py)
 rasterio>=1.3
 pyproj>=3.4
+# Nubes de puntos LIDAR en formato EPT (peraltes.py, Interlagos)
+laspy>=2.5
+lazrs>=0.6
