@@ -43,7 +43,8 @@ import {
 } from "./map3d/recursos";
 import { BIOMES, F1_TRACK_ADS, drawF1AdPanel, hash2, vnoise, detailTex, blur } from "./map3d/biomas";
 import { GLSL_NOISE, createRibbonMatFactory, DOF_SHADER, GRADE_SHADER } from "./map3d/shaders";
-import { PasoBoxes, calleReal, calleSintetica, crearRecorrido, distanciaCalle, puntoDe } from "./map3d/boxes";
+import { T_SALEN, T_VUELVEN, avanceSonido, empujadores, enGatos, mecanicos, ruedaEn, semaforo, sinMorro, tiemposParada } from "./map3d/parada";
+import { PasoBoxes, T_ESPERA, calleReal, calleSintetica, crearRecorrido, distanciaCalle, puntoDe } from "./map3d/boxes";
 import { buildTrackData, sampleTrack, arrAt as arrAtTrack, pitRampOf, pitBoxRampOf, pitLaneOffOf, pitCocheOf, pitTunnelYOf } from "./map3d/trazado";
 import {
   paqueteCircuitoCargado, aplicaLodCircuito, enlazaMaterialesCircuito,
@@ -5850,6 +5851,30 @@ function tvLat(i) {
   const muro = (T.SH - .08) * borde + T.rO[i] + T.wOffO[i];
   return clamp(muro - 1.35, borde + .35, 18);
 }
+/** La parada de un coche: sus tiempos y cuándo va. Se calcula una vez por parada. */
+function paradaDe(p) {
+  const P = p.c.pit;
+  if (!(p.pf >= 0) || !P) return (p.par = null);
+  const dura = (p.pB - p.pA) * P.total, r = p.par ??= { T: null, dura: -1 };
+  if (Math.abs(r.dura - dura) > 0.02) { r.dura = dura; r.T = tiemposParada(dura, P.pen ?? 0, !!P.noseChange, hash2(p.c.id, P.entryS)); }
+  r.t = (p.pf - p.pA) * P.total;
+  // doble parada: los mecánicos son los mismos, así que solo se dibujan con uno de los dos coches
+  let mate = null;
+  for (const o of pose.values()) if (o !== p && o.c.team === p.c.team && o.pf >= 0 && o.c.pit) mate = o;
+  const tm = mate ? (mate.pf - mate.pA) * mate.c.pit.total : NaN, dm = mate ? (mate.pB - mate.pA) * mate.c.pit.total : 0;
+  r.espera = false; r.estaban = false; r.otro = false;
+  if (mate && r.t < tm) { r.otro = tm < dm; r.estaban = !r.otro; } // detrás del compañero: trabajan en el de delante y se quedan
+  else if (mate && tm > T_SALEN) { r.espera = true; r.otro = r.t >= dura; }
+  return r;
+}
+/** Demasiado lejos para distinguir a un mecánico. */
+const crewLejos = (p, k) => camera.position.distanceToSquared(_ws.set(p.px, p.py, p.pz)) > (260 * k) ** 2;
+/** En el cajón (o llegando a él o saliendo) o entrando y saliendo del garaje: lo que merece la cámara de boxes. */
+const enFaena = (p) => {
+  if (!p?.enBoxes) return false;
+  if (p.pf >= 0 && p.c.pit) { const t = (p.pf - p.pA) * p.c.pit.total; return t > -5 && t < (p.pB - p.pA) * p.c.pit.total + 3; }
+  return p.b.empuja >= 0 ? p.gar < 0.98 : p.gar > 0 && p.gar < 1;
+};
 const isPitPose = (p) => !!p && (p.pf >= 0 || p.enBoxes);
 /** Realización automática en Tele (con histéresis): salida en grúa, boxes de tus pilotos, incidentes y batallas. */
 function resolveTvShot(now) {
@@ -5879,8 +5904,8 @@ function resolveTvShot(now) {
   if (!cand) {
     for (const c of opt.mine()) {
       const p = pose.get(c.id);
-      if (c.loc !== "garage" && isPitPose(p)) {
-        cand = { carId: c.id, shot: "boxes", reason: "pit", prio: 3, holdMs: 6500 };
+      if (enFaena(p)) {
+        cand = { carId: c.id, shot: "boxes", reason: "pit", prio: 3, holdMs: 3000 };
         break;
       }
     }
@@ -5904,7 +5929,7 @@ function resolveTvShot(now) {
   }
   const curP = tvDir.carId !== null ? pose.get(tvDir.carId) : null;
   if (opt.paused() && curP) return { car: curP.c, shot: tvDir.shot, cut: false };
-  const valid = !!curP && (tvDir.shot !== "boxes" || isPitPose(curP)) && (tvDir.reason !== "start" || inStart);
+  const valid = !!curP && (tvDir.shot !== "boxes" || enFaena(curP)) && (tvDir.reason !== "start" || inStart);
   let cut = false;
   if (cand && (!valid || cand.prio > tvDir.prio || (now - tvDir.since >= tvDir.holdMs && (cand.carId !== tvDir.carId || cand.shot !== tvDir.shot || cand.reason !== tvDir.reason)))) {
     if (tvDir.carId !== cand.carId || tvDir.shot !== cand.shot) cut = true;
@@ -6081,7 +6106,8 @@ function updateCamera(dt, now) {
       want.fov = clamp(2 * Math.atan(5.5 / want.pos.distanceTo(want.look)) * 180 / Math.PI, 20, 56);
     } else {
       const pb = boxes(), R = pb.o.R, boxW = Math.min(curW, W_REAL * 1.25), q = puntoDe(R, pb.cajon(p.c.team.id) - 16, boxW, _xA);
-      const wl = -R.lado * (T.pitInv ? 0.42 : 0.58) * boxW * q.wr;
+      // (en las calles estrechas, al otro lado del muro: si no, los que pasan van rozándola)
+      const wl = -R.lado * Math.max(4.6, 0.58 * boxW * q.wr);
       want.pos.set(q.x + q.rx * wl, q.y + 3.0, q.z + q.rz * wl);
       want.look.set(p.px, p.py + 0.7, p.pz);
       want.fov = clamp(2 * Math.atan(5 / want.pos.distanceTo(want.look)) * 180 / Math.PI, 18, 55);
@@ -6684,10 +6710,11 @@ function draw3d(dt, now) {
       const cy = Math.cos(p.yaw), sy = Math.sin(p.yaw), nfx = fx * cy + rx * sy, nfz = fz * cy + rz * sy;
       rx = rx * cy - fx * sy; rz = rz * cy - fz * sy; fx = nfx; fz = nfz;
     }
-    // parada: u va de 0 (se para) a 1 (sale); el coche sube en los gatos mientras cambian las ruedas
-    const pA = p.pA ?? PIT_A, pB = p.pB ?? PIT_B;
-    const u = p.pf >= 0 ? (p.pf - pA) / Math.max(1e-6, pB - pA) : -9, stop = u > -0.3 && u < 1.15;
-    const lift = stop ? sstep(0, 0.1, u) * (1 - sstep(0.86, 0.95, u)) : 0, off = stop && u >= 0.12 && u <= 0.62, crewOn = u > -0.45 && u < 1.35;
+    // parada: tp, segundos desde que se detiene; la coreografía entera está en map3d/parada.ts
+    const P = paradaDe(p), tp = P ? P.t : -99;
+    const lift = P ? enGatos(P.T, tp) : 0;
+    // de muy lejos no se distinguen: no se dibujan
+    const crewOn = P && tp > T_SALEN && tp < P.T.dura + T_VUELVEN && !crewLejos(p, k);
     let ux = -rz * fy, uy = rz * fx - rx * fz, uz = rx * fy;
     const bx = rx, bz = rz;
     const th = clamp(p.acc / 55, -1, .4) * .012;
@@ -6717,7 +6744,7 @@ function draw3d(dt, now) {
     for (let w = 0; w < 4; w++) {
       const wd = WHEELS[w];
       mL.makeRotationY(wd[2] ? steer : 0).multiply(mS.makeRotationZ(-p.spin)).scale(_ws.set(1, 1, wd[3])).setPosition(wd[0], 0.36, wd[1]);
-      if (off) mW.makeScale(0, 0, 0); else mW.multiplyMatrices(m4, mL);
+      if (tp > 0 && P && !ruedaEn(P.T, w, tp, 1).puesta) mW.makeScale(0, 0, 0); else mW.multiplyMatrices(m4, mL);
       const brkGlow = (w < 2 ? p.brk : p.brk * 0.55) * brkBoost;
       if (hi >= 0) {
         wheelsHi.setMatrixAt(hi * 4 + w, mW); wheelsHi.setColorAt(hi * 4 + w, _col);
@@ -6750,30 +6777,36 @@ function draw3d(dt, now) {
       const gs = cajon ? (Math.sign(cajon.lat) || (T.pitInv ? -T.PS : T.PS)) : (T.pitInv ? -T.PS : T.PS);
       const gz = (world?.hasGlb ? gs * Math.max(3.6, (world.pitExpW ?? 8.0) * 0.5 + 0.3) : gs * (0.83 * W * bWr + 3.2)) / k;
       const ci2 = world.carIdx.get(c.id) * 3, c2 = world.c2src.subarray(ci2, ci2 + 3); // segundo color del equipo
-      const e = u < 0.5 ? sstep(-0.45, -0.1, u) : 1 - sstep(1.02, 1.35, u), moving = e > 0.001 && e < 0.999, ph = u * 40;
-      const put = (mesh, idx, lx, lz, yw, colr = tc) => {
-        // de su sitio (lx, lz) al garaje: mismo x, z del garaje; corriendo mira hacia donde va
-        const x = lx, z = gz + (lz - gz) * e, bob = moving ? Math.abs(Math.sin(ph + lx * 3)) * 0.1 : 0;
-        const ry = moving ? Math.atan2(-(u < 0.5 ? lz - gz : gz - lz), 0) : yw;
-        mL.makeRotationY(ry).setPosition(x, bob, z); mW.multiplyMatrices(mG, mL); mesh.setMatrixAt(idx, mW); if (mesh.instanceColor) mesh.setColorAt(idx, colr);
-        const a2 = mesh.geometry.attributes.aCrew2; if (a2) a2.array.set(c2, idx * 3);
+      const lado = Math.sign(gs), T2 = P.T;
+      const pon = (m) => {
+        const mesh = m.agachado ? crewC : crewS, idx = m.agachado ? nC++ : nS++;
+        const bob = m.corre ? Math.abs(Math.sin(tp * 11 + m.x * 3)) * 0.1 : 0;
+        mL.makeRotationY(m.giro).setPosition(m.x, bob, m.z); mW.multiplyMatrices(mG, mL); mesh.setMatrixAt(idx, mW); mesh.setColorAt(idx, tc);
+        mesh.geometry.attributes.aCrew2?.array.set(c2, idx * 3);
       };
-      put(crewS, nS++, 4.25, 0, Math.PI); put(crewS, nS++, -3.9, 0, 0);
-      if (c.pit?.noseChange) { put(crewS, nS++, 3.4, 1.2, Math.PI * 0.75); put(crewS, nS++, 3.4, -1.2, -Math.PI * 0.75); } // los del morro
-      if (stop) { put(jacks, nJ++, 3.0, 0, 0); put(jacks, nJ++, -2.7, 0, Math.PI); }
-      for (const wd of WHEELS) {
-        const sg = wd[1] > 0 ? 1 : -1, yw = sg * Math.PI / 2;
-        if (moving) put(crewS, nS++, wd[0], wd[1] + sg * 0.62, yw); else put(crewC, nC++, wd[0], wd[1] + sg * 0.62, yw);
-        put(crewS, nS++, wd[0] - 0.85, wd[1] + sg * 1.4, yw); put(crewS, nS++, wd[0] + 0.85, wd[1] + sg * 1.4, yw);
-        // la rueda vieja sale y se la llevan hacia atrás; la nueva llega desde delante
-        const wheel = (lx, lz, cmp) => { mL.makeScale(1, 1, wd[3]).setPosition(lx, 0.36, lz); mW.multiplyMatrices(mG, mL); loose.setMatrixAt(nL, mW); loose.setColorAt(nL++, _c3.set(COMPOUND[cmp] || "#888888")); };
-        if (u >= 0.12 && u < 0.47) { const a = sstep(0.12, 0.28, u), b = sstep(0.28, 0.45, u); wheel(wd[0] - 0.85 * b, wd[1] + sg * (0.7 * a + 0.45 * b), p.oldC); }
-        if (u >= 0.45 && u <= 0.62) { const e2 = sstep(0.45, 0.62, u); wheel(wd[0] + 0.85 * (1 - e2), wd[1] + sg * 1.15 * (1 - e2), p.newC); }
+      const { otro, espera } = P;
+      if (!otro) for (const m of mecanicos(T2, tp, lado, gz, espera, P.estaban)) pon(m);
+      // gatos, mientras el coche está en el cajón
+      if (tp > 0 && tp < T2.dura) for (const [x, yw] of [[3.0, 0], [-2.7, Math.PI]]) { mL.makeRotationY(yw).setPosition(x, 0, 0); mW.multiplyMatrices(mG, mL); jacks.setMatrixAt(nJ, mW); jacks.setColorAt(nJ++, tc); }
+      if (!otro) WHEELS.forEach((wd, i) => {
+        const r = ruedaEn(T2, i, tp, lado, gz, espera, P.estaban);
+        const pinta = (a, cmp) => { if (!a) return; mL.makeScale(1, 1, wd[3]).setPosition(a[0], 0.36, a[1]); mW.multiplyMatrices(mG, mL); loose.setMatrixAt(nL, mW); loose.setColorAt(nL++, _c3.set(COMPOUND[cmp] || "#888888")); };
+        pinta(r.vieja, p.oldC); pinta(r.nueva, p.newC);
+      });
+      if (!otro) {
+        mL.makeScale(1, 1, gs).setPosition(2.7, 0, 0); mW.multiplyMatrices(mG, mL); gant.setMatrixAt(nG, mW);
+        mL.makeTranslation(2.7, 0, 0); mW.multiplyMatrices(mG, mL); glit.setMatrixAt(nG, mW);
+        const luz = semaforo(T2, tp);
+        glit.setColorAt(nG++, _c3.setRGB(luz === "rojo" ? 1 : 0, luz === "ambar" ? 1 : 0, luz === "verde" ? 1 : 0));
       }
-      // semáforo de salida: rojo mientras trabajan, verde para soltarlo
-      mL.makeScale(1, 1, gs).setPosition(2.7, 0, 0); mW.multiplyMatrices(mG, mL); gant.setMatrixAt(nG, mW);
-      mL.makeTranslation(2.7, 0, 0); mW.multiplyMatrices(mG, mL); glit.setMatrixAt(nG, mW);
-      glit.setColorAt(nG++, _c3.setRGB(...(u > 0.92 && u < 1.3 ? [0, 0, 1] : u > 0.84 && u <= 0.92 ? [0, 1, 0] : [1, 0, 0])));
+    }
+    if (p.b?.empuja >= 0 && p.gar < 0.999 && !crewLejos(p, k)) {
+      // de vuelta en el garaje: cuatro mecánicos lo empujan marcha atrás
+      const lado = boxes().o.R.lado, ci2 = world.carIdx.get(c.id) * 3, tc = _col.set(c.team.color);
+      for (const m of empujadores(p.b.empuja, T_ESPERA, lado, p.gar > 0)) {
+        mL.makeRotationY(m.giro).setPosition(m.x, m.corre ? Math.abs(Math.sin(p.b.empuja * 8 + m.x)) * 0.06 : 0, m.z); mW.multiplyMatrices(m4, mL);
+        crewS.setMatrixAt(nS, mW); crewS.setColorAt(nS, tc); crewS.geometry.attributes.aCrew2?.array.set(world.c2src.subarray(ci2, ci2 + 3), nS++ * 3);
+      }
     }
     if (p.fxK && p.simDt > 0) emitFx(p, c, m4, k, fx, fz);
     if (!replay) trackMarks(p, c, m4, k);
@@ -6803,7 +6836,7 @@ function draw3d(dt, now) {
     const ci = world.carIdx.get(c.id);
     world.cell.array[i] = ci;
     // daños: el alerón tocado se ve descolgado; en un cambio de morro se quita mientras trabajan
-    const nose = stop && c.pit?.noseChange && u > 0.18 && u < 0.7;
+    const nose = P && sinMorro(P.T, tp);
     const dmgVal = nose ? -1 : clamp(c.wing / 0.025, 0, 1) * (c.wing > 0.004 ? 1 : 0);
     // alerón móvil: en 2026 (aero activa) abre en Modo X en rectas secas y cierra en Modo Z en curvas/lluvia; en 2011-2025, con DRS
     const drsT = c.loc === "track" && (sess.era.activeAero ? !!c.xMode : !!c.drs) ? 1 : 0;
@@ -7141,7 +7174,7 @@ function audioView(now) {
     const dx = p.px - lx, dy = p.py - ly, dz = p.pz - lz, d = Math.max(fp === p ? 6 : 1, Math.hypot(dx, dy, dz)), v = p.vDib || 0;
     const vx = p.fx * v * sp - auVel.x, vy = p.fy * v * sp - auVel.y, vz = p.fz * v * sp - auVel.z;
     const pan = (dx * rx + dz * rz) / d;
-    if (p.pf >= 0) stops.push({ id: p.c.id, u: (p.pf - (p.pA ?? PIT_A)) / Math.max(1e-6, (p.pB ?? PIT_B) - (p.pA ?? PIT_A)), dist: d, pan });
+    if (p.par?.T) stops.push({ id: p.c.id, u: avanceSonido(p.par.T, p.par.t), dist: d, pan });
     if (p.c.loc === "out") continue;
     cars.push({ id: p.c.id, dist: d, closing: -(vx * dx + vy * dy + vz * dz) / d, pan, v, onboard: !!tgt && tgt.id === p.c.id });
   }

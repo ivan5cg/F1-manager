@@ -8,6 +8,7 @@ import { Weekend, newWeekend } from "../src/sim/weekend";
 import type { SessionKind } from "../src/sim/session";
 import { buildTrackData } from "../src/ui/map3d/trazado";
 import { getTrackVisual } from "../src/ui/trackVisuals";
+import { avanceSonido, enGatos, mecanicos, ruedaEn, semaforo, sinMorro, tiemposParada } from "../src/ui/map3d/parada";
 import { PasoBoxes, calleSintetica, crearRecorrido, distanciaCalle, duracion, enPlan, planLlegada, planSalida, puntoDe, recorridoDe, seguir } from "../src/ui/map3d/boxes";
 
 const IDS = Object.keys(CIRCUITS), N = TEAMS.length;
@@ -124,4 +125,37 @@ test("libres: sale del garaje y vuelve a él sin saltos", () => {
   const r = sigueBoxes("interlagos", "FP1", (s) => s.partT > 1500, (s) => { for (const c of s.cars) { if (c.loc === "lane_out") salen++; if (c.loc === "lane_in") dentro++; } });
   assert.ok(salen > 0 && dentro > 0);
   assert.ok(r.salto < 6, `salto de ${r.salto.toFixed(1)} m/s (${r.peor})`);
+});
+
+test("parada: baja de los gatos con las cuatro ruedas puestas y antes de salir", () => {
+  for (const [dura, pen, morro] of [[1.9, 0, false], [2.4, 0, false], [7, 0, false], [7.4, 5, false], [10, 0, true], [1.2, 5, false]] as [number, number, boolean][]) {
+    const T = tiemposParada(dura, pen, morro, 0.6), que = `${dura} s, sanción ${pen}, morro ${morro}`;
+    assert.equal(enGatos(T, 0), 0, que); assert.equal(enGatos(T, dura - 0.1), 0, que);
+    assert.equal(semaforo(T, dura - 0.2), "ambar", que); assert.equal(semaforo(T, dura), "verde", que);
+    for (let i = 0; i < 4; i++) {
+      const r = T.ruedas[i];
+      assert.ok(r.every((x, k) => !k || x >= r[k - 1]) && r[0] >= T.empieza && r[4] <= T.baja + 1e-6, `${que}: rueda ${i} ${r.map((x) => x.toFixed(2))}`);
+      assert.ok(ruedaEn(T, i, -1, 1).puesta && ruedaEn(T, i, T.baja, 1).puesta && !ruedaEn(T, i, (r[1] + r[3]) / 2, 1).puesta, que);
+      assert.ok(enGatos(T, r[1]) > 0.5 || pen > dura, `${que}: quita la rueda sin levantarlo`);
+    }
+    assert.equal(sinMorro(T, dura - 0.3), false, que);
+    assert.ok(avanceSonido(T, T.ruedas[0][0] + 0.01) >= 0.12 && avanceSonido(T, T.ruedas[0][3] + 0.01) >= 0.52);
+  }
+});
+
+test("parada: nadie en el camino del coche cuando entra ni cuando sale", () => {
+  const T = tiemposParada(2.4);
+  for (const lado of [1, -1]) {
+    // el coche entra y sale en diagonal desde el lado de la calle (el contrario al garaje)
+    const cruza = (t: number, x: number, z: number) => {
+      const s = t < 0 ? -5 * t * t : t < T.dura ? 0 : 5.5 * (t - T.dura) ** 2, f = Math.min(1, Math.abs(s) / 20), l = -lado * 5.5 * f * f * (3 - 2 * f);
+      return Math.abs(x - s) < 2.75 && Math.abs(z - l) < 0.95;
+    };
+    for (let t = -2.2; t < 6; t += 0.02) {
+      if (t > 0 && t < T.dura) continue;
+      for (const m of mecanicos(T, t, lado, lado * 7)) assert.ok(!cruza(t, m.x, m.z), `lado ${lado} t=${t.toFixed(2)}: (${m.x.toFixed(1)}, ${m.z.toFixed(1)})`);
+    }
+    assert.equal(mecanicos(T, -7, lado, lado * 7).length, 0);
+    assert.equal(mecanicos(T, 1, lado, lado * 7).length, 14);
+  }
 });

@@ -372,6 +372,7 @@ export interface PoseBoxes {
   pf: number; pA: number; pB: number; // avance de la parada (0..1) y entre qué dos puntos está en el cajón
   lado: number;   // de más respecto a la trazada (medias anchuras), para no ir uno encima de otro
   cose: number;   // cambia cuando pasa de un sitio a otro sin maniobra: el dibujo reparte la diferencia
+  empuja: number; // s desde que paró delante del garaje para que lo metan (−1: no)
   arcen: number;  // 0..1: apartado fuera de la pista (avería)
 }
 type Modo = "pista" | "aprox" | "pit" | "sale" | "roja" | "vuelve" | "garaje" | "saleGaraje" | "regreso" | "averia";
@@ -394,7 +395,8 @@ interface Estado extends PoseBoxes {
   enPistaS: boolean;                 // sigue a la simulación por la pista, no por la calle
 }
 export interface OpcionesPaso { T: any; track: any; sess: any; R: Recorrido; fracciones: Map<string, number>; hueco: number }
-const T_ESPERA = 1.6, V_EMPUJE = 2.1, T_AVERIA = 90;
+export const T_ESPERA = 1.6;
+const V_EMPUJE = 2.1, T_AVERIA = 90;
 
 export class PasoBoxes {
   readonly M: Marcha;
@@ -535,10 +537,10 @@ export class PasoBoxes {
   coche(c: any, s: number, w: number, falta: number): PoseBoxes | null {
     const { R, sess, track } = this.o, L = R.L;
     let e = this.e.get(c.id);
-    if (!e) this.e.set(c.id, (e = { pista: true, s, v: 0, d: 0, lat: 0, giro: 0, curva: 0, gar: 0, pf: -1, pA: 0, pB: 0, lado: 0, arcen: 0, modo: "pista", w: -1e9, vSim: 0, sSim: s, k: 1, de: "", w0: 0, w1: 0, libre: 0, persigue: false, par: 1, cose: 0, id: c.id, equipo: c.team.id, dt: 0, ap: 0, vAp: 0, wLat: 0, doble: false, tSale: 0, dSale: 0, deCalle: false, fuera: 0, wAv: 0, dFin: 1e9, enPistaS: false }));
+    if (!e) this.e.set(c.id, (e = { pista: true, s, v: 0, d: 0, lat: 0, giro: 0, curva: 0, gar: 0, pf: -1, pA: 0, pB: 0, lado: 0, empuja: -1, arcen: 0, modo: "pista", w: -1e9, vSim: 0, sSim: s, k: 1, de: "", w0: 0, w1: 0, libre: 0, persigue: false, par: 1, cose: 0, id: c.id, equipo: c.team.id, dt: 0, ap: 0, vAp: 0, wLat: 0, doble: false, tSale: 0, dSale: 0, deCalle: false, fuera: 0, wAv: 0, dFin: 1e9, enPistaS: false }));
     const wAntes = e.w, dt = w - wAntes, corte = !(dt >= 0 && dt < 2.5), antes = corte ? "pista" : e.modo;
     if (corte || w - e.wLat > 1) e.ap = e.vAp = 0;
-    e.w = w; e.dt = dt; e.dFin = 1e9; e.pf = -1; e.arcen = 0; e.lado = 0;
+    e.w = w; e.dt = dt; e.dFin = 1e9; e.pf = -1; e.empuja = -1; e.arcen = 0; e.lado = 0;
     const sR = R.sIni + mod(s - R.sIni + L / 2, L) - L / 2, dSim = recorridoDe(R, sR);
     const conS = () => { e!.s = s + pistaDe(R, e!.d) - sR; return e!; };
 
@@ -714,7 +716,7 @@ export class PasoBoxes {
         e.corta = undefined;
       }
       e.w1 ||= w;
-      const x = this.empuje(w - e.w1, r);
+      const x = this.empuje((e.empuja = w - e.w1), r);
       e.modo = x >= r.largo ? "garaje" : "vuelve";
       return this.enRamal(e, r, x, 0), conS();
     }
@@ -746,7 +748,7 @@ export class PasoBoxes {
         if (q.d <= 0) { e.pista = true; e.d = q.d; e.v = q.v; e.gar = 0; e.lat = 0; e.giro = 0; return conS(); }
         return this.enCarril(e, q.d, q.v, (d) => this.latLlegada(d, r.d, true)), conS();
       }
-      const x = this.empuje(t - T, r);
+      const x = this.empuje((e.empuja = t - T), r);
       return this.enRamal(e, r, x, 0), conS();
     }
     if (antes === "averia") { if (w - e.w0 < T_AVERIA) return this.averia(e, w); }
