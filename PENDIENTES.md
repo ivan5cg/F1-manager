@@ -35,7 +35,11 @@ Sustituye al plan de circuitos compilados en GLB (`PLAN-MAPAS-3D.md`), abandonad
 ## 3D · Circuitos reconstruidos sobre ortofoto (`scripts/reconstruccion/GUIA.md`)
 
 Hechos: Monza, Barcelona, Hungaroring, Zandvoort y Spa. Se ven con `?tramos=ID`.
-- [ ] **Resto de circuitos**, una PR por circuito. `foto.py --fuentes` dice cuáles tienen foto accesible.
+- [ ] **Resto de circuitos**, una PR por circuito. Orden según lo que se ve en la foto (diciembre de 2026):
+      1. Permanentes con foto clara: Suzuka, Fuji, Spielberg, Silverstone, Austin, Imola, Interlagos, Baréin, Sepang, Lusail, Estambul, Mugello, Nürburgring, Portimão y Shanghái.
+      2. Con muros próximos, foto clara: Montreal, Miami, Yeda y Yas Marina.
+      3. Dudosos: México (foto muy oscura) y Madrid (sin construir en la foto).
+      4. Urbanos: Mónaco, Bakú, Las Vegas, Singapur y Melbourne. La foto muestra la calle sin muros ni pianos, así que hace falta otra referencia.
 - [ ] **Activarlos para todos los jugadores**: decidir cuándo, tras medir la carga y la fluidez en el móvil.
 - [ ] **Barreras automáticas**: es lo que más trabajo manual da. El LIDAR de 0,5 m no las distingue (probado en Zandvoort).
 - [ ] **Zandvoort**: anotar la hierba junto a la pista.
