@@ -90,13 +90,13 @@ Lo de los puentes lo ven todos los jugadores. Las gradas no se han tocado.
 | Antes | En la foto | Ahora |
 |---|---|---|
 | 2860 m, no se dibujaba | Ninguno | Quitado |
-| 4415 m, no se dibujaba | Pasarela en 4499 m | Quitado: el motor también la descarta ahí |
+| 4415 m, no se dibujaba | Pasarela en 4499 m | 4500 m, con los pilares medidos |
 | 315 m, puesto por el motor | Pórtico de salida en 328 m | 328 m |
 | — | Pórtico tras la curva 1, en 760 m | 756 m. Solo se ve con la reconstrucción |
-| — | Pasarela en 1139 m | 1126 m, lo más cerca que admite el motor. Solo se ve con la reconstrucción |
+| — | Pasarela en 1139 m | 1139 m, con los pilares medidos |
 | — | Pórtico en 2411 m | 2411 m |
 
-- Hay otros pórticos reales sin poner: 1584 y 2168 m, por estar en curva; 3380 m, porque el motor lo descarta; y 5234 m, que solo cubre media pista.
+- Los pórticos de 1585, 2167 y 3380 m también llevan los pilares medidos. El de 3380 m solo se ve con la reconstrucción. Queda sin poner el de 5234 m, que solo cubre media pista.
 - **Gradas**: vistas en planta, coinciden la de la recta de meta, la de la curva 1, la descubierta de la curva 12 y las dos de la 15. Las de las curvas 2 y 9 y las del interior de la 14 se estaban montando o desmontando en la foto, y no se han tomado por fijas.
 
 ## Comprobaciones

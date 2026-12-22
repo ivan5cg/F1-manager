@@ -55,7 +55,7 @@ Todo se ejecuta desde la raíz, con los paquetes de `requirements-circuitos.txt`
 
 **Peraltes.** Con un modelo de alturas de 0,5 o 1 m en `fuentes.json`, `peraltes.py ID --aplicar` los escribe en `data/visuales/ID.json`. Una nube de puntos EPT también vale (Interlagos). Si las curvas no llegan a 3°, prueba `--minimo 2` (Red Bull Ring). Afectan también al juego normal.
 
-**Puentes y gradas.** Compara `bridges` y las gradas de `data/visuales/ID.json` con la foto. También afectan al juego normal, así que cuéntalo en la PR. El motor descarta sin avisar los que no le caben, y solo pone automáticos si declaras menos de tres: comprueba cuáles se dibujan con `?tramos` y sin él (Austin).
+**Puentes y gradas.** Compara `bridges` y las gradas de `data/visuales/ID.json` con la foto. También afectan al juego normal, así que cuéntalo en la PR. El motor descarta sin avisar los que no le caben, y solo pone automáticos si declaras menos de tres: comprueba cuáles se dibujan con `?tramos` y sin él (Austin). Si está en curva, en boxes o cruza en oblicuo, mide los pilares en la foto y decláralos: `right` y `left`, en metros desde el eje a lo largo del tablero; `angle`, los grados que se adelanta el lado derecho; y `cantilever`, el lado que acaba en voladizo. Así se dibuja donde se dice, sin buscar sitio. En el juego normal se descarta si un pilar pisa la pista ensanchada de las vistas aéreas, y en desarrollo sale un aviso en la consola.
 
 **Paso superior.** Con `overpass` en `data/visuales/ID.json` (Suzuka), los tramos a menos de 60 m del cruce van a la altura del tablero y el terreno a la de abajo. Deja sin defensa el hueco bajo el puente.
 

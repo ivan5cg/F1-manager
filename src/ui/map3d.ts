@@ -1536,6 +1536,13 @@ function propBuilder() {
       sample(s, f); const h = Math.hypot(f.tx, f.tz) || 1; tx = f.tx / h; tz = f.tz / h; wr = arrAt(T.wr, s); sg = side; slopeY = 0;
       ch = Math.min(NCH - 1, Math.floor(mod(s, T.L) / CHL)); return B;
     },
+    /** Como `at`, con el lado derecho adelantado `ang` radianes en el sentido de la marcha (puentes oblicuos). */
+    atGirado(s, side, ang) {
+      B.at(s, side); if (!ang) return B;
+      const c = Math.cos(ang), n = Math.sin(ang), rx = f.rx, rz = f.rz;
+      f.rx = rx * c + tx * n; f.rz = rz * c + tz * n; tx = tx * c - rx * n; tz = tz * c - rz * n;
+      return B;
+    },
     /** Como `at`, pero suavizando tangente y pendiente en ±span m para evitar escalones en módulos largos de boxes. */
     atSmooth(s, side = 1, span = 22) {
       sample(s - span, f1s); sample(s + span, f2s); sample(s, f);
@@ -4072,7 +4079,7 @@ function buildWorld() {
   B.etapa("Puente");
   // puentes y pórticos icónicos de publicidad sobre las rectas (explícitos por circuito + automáticos)
   const kAbs = blur(Float32Array.from(track.curv, Math.abs), Math.round(45 / T.ds), n);
-  { const bridges = (vis.bridges || []).map((b) => ({ s: mod(b.s, T.L), brand: b.brand })).filter((b) => kAbs[iOf(b.s)] <= 0.0045);
+  { const bridges = (vis.bridges || []).map((b) => ({ ...b, s: mod(b.s, T.L) })).filter((b) => b.right !== undefined || kAbs[iOf(b.s)] <= 0.0045);
     const stp = Math.max(1, Math.round(20 / T.ds));
     // en un circuito reconstruido solo van los que se han visto en la foto
     for (let i = 0; i < n && !tramos.length && bridges.length < 3; i += stp) {
@@ -4084,12 +4091,14 @@ function buildWorld() {
     }
     // En las vistas aéreas el pilar engorda con la pista: su cara interior se acerca 0,7 m por cada vez que crece.
     const holgura = Math.max(0.6, 0.7 * T.Wov / W_REAL - 1.6);
-    bridges.forEach(({ s, brand }, bk) => {
+    bridges.forEach(({ s, brand, right, left, angle, cantilever }, bk) => {
       // El decorado se abre con la pista según su anchura en ese punto (wr). Donde es más estrecha que la nominal hay
       // que compensarlo (salvo en los automáticos, que siguen solo donde ya cabían), o el pilar acabaría dentro de la pista ensanchada de las vistas aéreas y no se pondría nunca.
       const i = iOf(s), wr = arrAt(T.wr, s), auto = brand === undefined, lw = (T.SH + 0.02) / (auto ? 1 : Math.min(1, wr));
-      const base=lw*W_REAL*wr+1.8, reconstruido=sustituido(s/T.ds);
-      const [der,izq,pilarD,pilarI]=reconstruido?apoyosPuente(s,wr):
+      const base=lw*W_REAL*wr+1.8, reconstruido=sustituido(s/T.ds), medido=right!==undefined;
+      // con los pilares medidos en la foto no se busca sitio
+      const ang=(angle??0)*Math.PI/180, hondo=medido?-6:-2;
+      const [der,izq,pilarD,pilarI]=medido?[right,left,cantilever!==1,cantilever!==-1]:reconstruido?apoyosPuente(s,wr):
         [1,-1].map(sg=>base+(sg===PS?T.rP:T.rO)[i]+(auto?0:holgura)).concat(true,true);
       if(!(der>0&&izq>0))return;
       const rR=der-base,rL=izq-base, lados=[[1,rR,pilarD],[-1,rL,pilarI]].filter(q=>q[2]);
@@ -4097,11 +4106,11 @@ function buildWorld() {
       // de Blender: los pilares (1 m hacia fuera: en las vistas aéreas el decorado crece y no deben pisar la pista) y,
       // si caben, el tablero de uno a otro (va sobre la pista: no se comprueba), con un rótulo cada 10 m o así
       const pilares = kPil && kTab && (() => {
-        for (const [sg, r] of lados) { B.at(s, sg); kitPut(kPil, 0, kPil.L, kPil.D, kPil.H, 2.5, lw, r + 1.8, pitAccent, 0, 0, 0, sg > 0, 0xffffff, 1.0); }
+        for (const [sg, r] of lados) { B.atGirado(s, sg, ang); kitPut(kPil, 0, kPil.L, kPil.D, kPil.H, medido ? 6 : 2.5, lw, r + 1.8, pitAccent, 0, 0, 0, sg > 0, 0xffffff, 1.0); }
       });
       const r = (reconstruido ? ponerFijo : swapAdd)(() => {
-        B.at(s, 1);
-        for (const [sg, r] of lados) B.box(-0.7, 0.7, -2, 9.8, -0.7, 0.7, lw * sg, (r + 1.8) * sg, 0xd0d4d9, { front: [9, 0], top: [9, 0] });
+        B.atGirado(s, 1, ang);
+        for (const [sg, r] of lados) B.box(-0.7, 0.7, hondo, 9.8, -0.7, 0.7, lw * sg, (r + 1.8) * sg, 0xd0d4d9, { front: [9, 0], top: [9, 0] });
         const Lq = [-lw, -(rL + 1.8)], Rq = [lw, rR + 1.8], C = (x, y, e, u, v) => [x, y, 0, e[0], e[1], u, v];
         B.quad(C(-0.75, 7, Lq, 0, 0), C(-0.75, 7, Rq, 3, 0), C(-0.75, 9.5, Rq, 3, 1), C(-0.75, 9.5, Lq, 0, 1), 0xffffff, 4, cell);
         B.quad(C(0.75, 7, Rq, 0, 0), C(0.75, 7, Lq, 3, 0), C(0.75, 9.5, Lq, 3, 1), C(0.75, 9.5, Rq, 0, 1), 0xffffff, 4, (cell + 5) % 16);
@@ -4117,11 +4126,12 @@ function buildWorld() {
         });
       }, pilares, 0.2);
       if (r === 2) {
-        B.at(s, 1);
+        B.atGirado(s, 1, ang);
         const span = rL + rR + 5.6 + 2 * lw * W_REAL * arrAt(T.wr, s);
         kitSpan(kTab, [-lw, -(rL + 2.8)], [lw, rR + 2.8], pitAccent, cell, Math.max(1, Math.round(span / 10)));
       }
       if (r) dObj.puente.push([s, 1]);
+      else if (brand !== undefined && import.meta.env?.DEV) console.warn(`${track.id}: el puente de ${Math.round(s)} m no cabe y no se dibuja`);
     });
   }
   B.etapa("Edificios");

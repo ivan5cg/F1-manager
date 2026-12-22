@@ -259,3 +259,13 @@ test("buildTrackData respeta runoffZones estrechas por debajo de la escapatoria 
     setTrackVisualOverride("barcelona", null);
   }
 });
+
+test("los puentes admiten pilares medidos, juntos y con su ángulo", () => {
+  const con = (b: object) => validarTrackVisualProfile({ ...clonarPerfil(getTrackVisual("austin")), bridges: [{ s: 1139, brand: 1, ...b }] }).ok;
+  assert.equal(con({}), true);
+  assert.equal(con({ right: 27, left: 42, angle: -8, cantilever: 1 }), true);
+  assert.equal(con({ right: 27 }), false);
+  assert.equal(con({ right: 27, left: 0 }), false);
+  assert.equal(con({ right: 27, left: 42, angle: 80 }), false);
+  assert.equal(con({ angle: 8 }), false);
+});

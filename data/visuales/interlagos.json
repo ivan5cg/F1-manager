@@ -364,8 +364,11 @@
       "brand": 4
     },
     {
-      "s": 3784,
-      "brand": 1
+      "s": 3823,
+      "brand": 1,
+      "right": 12.2,
+      "left": 16.2,
+      "angle": -5
     }
   ],
   "pitBoxRange": [
