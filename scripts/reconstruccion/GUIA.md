@@ -25,7 +25,9 @@ Todo se ejecuta desde la raíz, con los paquetes de `requirements-circuitos.txt`
 
 ## Lo que no se deduce del código
 
-**Foto.** Las fuentes están en `fuentes.json`. Las oficiales de cada país suelen ser mejores que Esri (0,5 m) y más nuevas. Fija una edición con año si el servicio la ofrece, para poder repetir la medida. Comprueba la variante del trazado y si hay obras.
+**Foto.** Las fuentes están en `fuentes.json`. Las oficiales de cada país suelen ser mejores que Esri (0,5 m) y más nuevas. Esri puede dar un vuelo distinto en cada zoom, y su servicio `identify` dice la fecha. Fija una edición con año si el servicio la ofrece, para poder repetir la medida. Comprueba la variante del trazado y si hay obras.
+
+**Encaje.** `--encaje` reduce la desviación media. Mira también la máxima: si el eje se aparta varios metros en una curva, reparte el error antes de guardar.
 
 **Bordes.** El detector falla en silencio en cuatro sitios, así que mira ahí `hoja.png` y fija guías en `guias-bordes-ID.json` como `[metro, izq, der]` (`null` deja libre un lado):
 - Un muro claro junto a la línea: se va al muro.
@@ -39,7 +41,7 @@ Todo se ejecuta desde la raíz, con los paquetes de `requirements-circuitos.txt`
 
 **Boxes.** El carril del juego puede ir por otro sitio que el real. `comprobar` corre una carrera y avisa si algún coche toca una defensa. Si ocurre, acorta la defensa, no el carril.
 
-**Peraltes.** Con un modelo de alturas de 0,5 m en `fuentes.json`, `peraltes.py ID --aplicar` los escribe en `data/visuales/ID.json`. Afectan también al juego normal.
+**Peraltes.** Con un modelo de alturas de 0,5 o 1 m en `fuentes.json`, `peraltes.py ID --aplicar` los escribe en `data/visuales/ID.json`. Si las curvas no llegan a 3°, prueba `--minimo 2` (Red Bull Ring). Afectan también al juego normal.
 
 **Puentes y gradas.** Compara `bridges` y las gradas de `data/visuales/ID.json` con la foto. También afectan al juego normal, así que cuéntalo en la PR.
 
