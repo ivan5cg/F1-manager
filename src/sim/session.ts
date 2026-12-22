@@ -3,6 +3,7 @@
 // tiempo que tardaría ÉL en ese minisector con su adherencia, potencia, resistencia y masa de ese
 // instante. Aire sucio, rebufo, modo adelantamiento, tapones y adelantamientos salen de las
 // distancias reales entre coches.
+import { repartoBoxes } from "./cajones";
 import type { TestProgram } from "./development";
 import { Rng, clamp } from "./rng";
 import { caracterOf, type Caracter } from "./caracter";
@@ -3083,7 +3084,7 @@ export class Session {
     c.lapTraffic = 0;
     c.wetWarned = false;
     c.loc = "lane_out";
-    c.lane = { t: 0, total: (this.track.pit.laneLength / this.track.pit.limit) * (1 - this.garageAt(c)) };
+    c.lane = { t: 0, total: this.track.pit.laneLength / this.track.pit.limit - this.tiempoCajon(c) };
     c.gapWant = this.rng.chance(0.15) ? 0 : this.towTrack ? this.outLapGap + this.rng.range(-0.15, 0.4) : this.outLapGap * this.rng.range(0.7, 1.5);
     c.push = 2;
     c.wing = 0;
@@ -3111,13 +3112,22 @@ export class Session {
 
   private enterLaneIn(c: Car) {
     c.loc = "lane_in";
-    c.lane = { t: 0, total: (this.track.pit.laneLength / this.track.pit.limit) * this.garageAt(c) };
+    c.lane = { t: 0, total: this.tiempoCajon(c) };
   }
 
-  /** Posición del garaje en el pit-lane (0 = entrada, 1 = salida): por el orden de los equipos. */
+  /** Posición del garaje en el pit-lane, por distancia (0 = entrada, 1 = salida): por el orden de los equipos. */
   garageAt(c: Car): number {
-    const teams = [...new Set(this.cars.map((x) => x.team.id))];
-    return 0.12 + (0.76 * teams.indexOf(c.team.id)) / Math.max(1, teams.length - 1);
+    const teams = [...new Set(this.cars.map((x) => x.team.id))], k = teams.indexOf(c.team.id), { pit, length } = this.track;
+    if (!pit.zona) return 0.12 + (0.76 * k) / Math.max(1, teams.length - 1);
+    return (pit.zona.boxA + ((k + 0.5) * (pit.zona.boxB - pit.zona.boxA)) / teams.length) / (length - pit.entry + pit.exit);
+  }
+
+  /** Segundos desde la entrada del pit-lane hasta su garaje. */
+  tiempoCajon(c: Car): number {
+    const { pit, length } = this.track, total = pit.laneLength / pit.limit, len = length - pit.entry + pit.exit;
+    if (!pit.zona) return total * this.garageAt(c);
+    const r = repartoBoxes(pit.zona, len, total, pit.limit);
+    return r.entra + (this.garageAt(c) * len - pit.zona.boxA) / r.v;
   }
 
   toGarage(c: Car) {
@@ -4136,7 +4146,7 @@ export class Session {
    */
   boxWait(c: Car, arrive?: number): number {
     if (!isRaceKind(this.kind)) return 0;
-    const tr = this.track, L = this.L, inT = (tr.pit.laneLength / tr.pit.limit) * this.garageAt(c);
+    const tr = this.track, L = this.L, inT = this.tiempoCajon(c);
     const toEntry = (x: Car) => ((((tr.pit.entry - x.s) % L) + L) % L) / Math.max(30, x.v || 30);
     const mine = arrive ?? this.t + toEntry(c) + inT;
     let free = -Infinity;
@@ -4175,7 +4185,7 @@ export class Session {
     const setId = c.pitRequest!;
     // por fases: hasta su cajón, cola si el compañero aún lo ocupa al llegar, servicio y hasta la salida
     const box = this.garageAt(c), lane = tr.pit.laneLength / tr.pit.limit;
-    const inT = lane * box, wait = this.boxWait(c, this.t + inT);
+    const inT = this.tiempoCajon(c), wait = this.boxWait(c, this.t + inT);
     c.pit = { noseChange, t: 0, total: lane + wait + stationary, entryS: entryAbs, dist: exitAbs - entryAbs, stationary, setId, changed: false, pen, inT, wait, svcEnd: this.t + inT + wait + stationary, mode, box };
     if (wait > 0) this.log({ kind: "pit", carId: c.id, text: `⏳ ${c.d.abrev} espera ${wait.toFixed(1)} s a que su compañero deje libre el cajón`, important: c.player, code: "cola", n: wait });
     c.loc = "pit";
