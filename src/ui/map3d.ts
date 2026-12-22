@@ -4086,11 +4086,11 @@ function buildWorld() {
     const holgura = Math.max(0.6, 0.7 * T.Wov / W_REAL - 1.6);
     bridges.forEach(({ s, brand }, bk) => {
       // El decorado se abre con la pista según su anchura en ese punto (wr). Donde es más estrecha que la nominal hay
-      // que compensarlo, o el pilar acabaría dentro de la pista ensanchada de las vistas aéreas y no se pondría nunca.
-      const i = iOf(s), wr = arrAt(T.wr, s), lw = (T.SH + 0.02) / Math.min(1, wr);
+      // que compensarlo (salvo en los automáticos, que siguen solo donde ya cabían), o el pilar acabaría dentro de la pista ensanchada de las vistas aéreas y no se pondría nunca.
+      const i = iOf(s), wr = arrAt(T.wr, s), auto = brand === undefined, lw = (T.SH + 0.02) / (auto ? 1 : Math.min(1, wr));
       const base=lw*W_REAL*wr+1.8, reconstruido=sustituido(s/T.ds);
       const [der,izq,pilarD,pilarI]=reconstruido?apoyosPuente(s,wr):
-        [1,-1].map(sg=>base+(sg===PS?T.rP:T.rO)[i]+holgura).concat(true,true);
+        [1,-1].map(sg=>base+(sg===PS?T.rP:T.rO)[i]+(auto?0:holgura)).concat(true,true);
       if(!(der>0&&izq>0))return;
       const rR=der-base,rL=izq-base, lados=[[1,rR,pilarD],[-1,rL,pilarI]].filter(q=>q[2]);
       const cell = brand !== undefined ? brand % 16 : (bk * 6 + 2) % 16;
