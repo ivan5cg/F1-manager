@@ -20,8 +20,10 @@ Cuando algo se termine, quítalo de aquí y anótalo en el plan correspondiente.
         y también desde el PC (diciembre de 2026: con peticiones de 200 × 200 m y tras esperar 20 minutos; GetCapabilities sí responde).
         Alternativa: bajar a mano las teselas de 5 km del portal de descarga de la Environment Agency (LIDAR Composite DTM 1 m)
         y dejar `dtm-silverstone.tif` en la caché, con su `.json`; después `relieve.py` y `entorno.py --solo-relieve`.
-      - Spa (Valonia, sin WCS), Nürburgring (Renania-Palatinado), Melbourne (ELVIS, 403 del WAF) e Interlagos (GeoSampa, reto antibots):
+      - Spa (Valonia, sin WCS), Nürburgring (Renania-Palatinado) y Melbourne (ELVIS, 403 del WAF):
         basta con dejar `dtm-<id>.tif` en la caché, con su `.json` al lado. Piden descargas a mano en cada portal.
+      - Interlagos: el LIDAR de 2017 está abierto en AWS y sirve. `rejilla_ept` de `scripts/reconstruccion/peraltes.py` lo descarga (clases 2 y 20);
+        falta llevarlo a `scripts/dtm.py` y pasar `relieve.py`. Ver `docs/RECONSTRUCCION-INTERLAGOS.md`.
 
 ## 3D · Editor de circuitos y piezas de Blender (`PLAN-EDITOR-CIRCUITOS.md`)
 
@@ -34,9 +36,9 @@ Sustituye al plan de circuitos compilados en GLB (`PLAN-MAPAS-3D.md`), abandonad
 
 ## 3D · Circuitos reconstruidos sobre ortofoto (`scripts/reconstruccion/GUIA.md`)
 
-Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring, Baréin, Silverstone, Austin y Lusail. Se ven con `?tramos=ID`.
+Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring, Baréin, Silverstone, Austin, Lusail e Interlagos. Se ven con `?tramos=ID`.
 - [ ] **Resto de circuitos**, una PR por circuito. Primero los del calendario de 2027 (`completa2027` en `data/calendario.json`), ordenados según lo que se ve en la foto (diciembre de 2026):
-      1. Permanentes con foto clara: Interlagos, Estambul, Portimão y Shanghái.
+      1. Permanentes con foto clara: Estambul, Portimão y Shanghái.
       2. Con muros próximos, foto clara: Montreal, Miami, Yeda y Yas Marina.
       3. Dudosos: México (foto muy oscura) y Madrid (sin construir en la foto).
       4. Urbanos: Mónaco, Bakú, Las Vegas, Singapur y Melbourne. La foto muestra la calle sin muros ni pianos, así que hace falta otra referencia.
@@ -53,6 +55,7 @@ Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring, Ba
 - [ ] **Silverstone**: peraltes (la descarga de alturas de la Environment Agency devuelve 429; ver «Relieve DTM»), la grada de fuera de Club, que falta, y el puente del Hangar, que en la foto está en 4500 m y se puso en 4560.
 - [ ] **Austin**: los árboles que el motor siembra junto a la recta trasera; y el edificio de boxes, que empieza unos 100 m antes que el real y pisa el interior de la curva 20.
 - [ ] **Lusail**: peraltes (falta un modelo de alturas abierto), y las gradas de fuera de las curvas 1 a 3, que faltan.
+- [ ] **Interlagos**: añadirlo a `muestras.npz` con `borrador.py aprender interlagos`, y medir con `borrador.py ID medir` si empeora otro circuito con hierba (no se hizo para no chocar con la sesión de Estambul); las obras de 2026, con una foto posterior; la hierba que tapa el carril de boxes entre las curvas 1 y 2; el pórtico de 3823 m, que un test no admite; y la grada de fuera de la curva 3, que falta.
 - [ ] **Hungaroring**: rehacer la zona de boxes con una foto posterior a las obras.
 - [ ] **Monza, Lesmo 1**: barrera a 1 m de la línea (2382–2435 m), por contrastar con la foto.
 - [ ] **Herramientas de Monza sin uso** (`corregir`, `continuidad`, `geometria`, `semantica`, `exteriores`, `lote`, `superficies`, `transferir`…): decidir si se borran.

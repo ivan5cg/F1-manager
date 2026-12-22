@@ -6,6 +6,8 @@ corte. Escribe comparativas-locales/ID/bordes.json. Con --aplicar rellena izq y
 der de los perfiles que aún no los tengan (--forzar para rehacerlos todos).
 Las guías opcionales [[metro,izq,der],...] fijan cortes dudosos en metros
 laterales (null deja libre un lado) y se interpolan si distan menos de 45 m.
+Cada lado se afina después hasta 0,6 m sobre la foto. Con --exactas se quedan las guías tal
+cual: para bordes medidos en algo mejor que la foto (Interlagos, en el LIDAR).
 Con --encaje propone la entrada de GEOREF_BASE que mejor centra el eje, y con
 --encaje --guardar la escribe en datosCircuitosEditor.ts y rehace los ejes.
 Hazlo antes de dibujar y vuelve a medir.
@@ -126,7 +128,7 @@ def seguir(rgb,guias,s):
             v=np.abs(DIST-d)<.5
             fino[i,k]=DIST[v][np.argmax(linea[lado][i,v]-1.2*np.abs(DIST[v]-d))]
     # Una guía manda aunque quede fuera del alcance de la búsqueda (La Source mide 26 m).
-    obj=objetivos(guias,s);lejos=np.isfinite(obj)&(np.abs(fino-obj)>.6);fino[lejos]=obj[lejos]
+    obj=objetivos(guias,s);lejos=np.isfinite(obj)&(np.abs(fino-obj)>(0 if "--exactas" in sys.argv else .6));fino[lejos]=obj[lejos]
     conf=np.stack([linea[l][np.arange(n),np.clip(np.rint((fino[:,k]-DIST[0])/PASO).astype(int),0,len(DIST)-1)] for k,l in enumerate((-1,1))],1)
     conf[np.isfinite(obj)]=np.maximum(1,conf[np.isfinite(obj)])
     return fino,conf

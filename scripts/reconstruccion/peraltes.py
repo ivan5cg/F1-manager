@@ -8,7 +8,9 @@ mejor reproducen las curvas de más de --minimo grados (3 por defecto).
 Con --aplicar escribe el resultado en data/visuales/ID.json.
 Las curvas cóncavas, como Hugenholtz, quedan en su pendiente media: el juego usa
 un plano por corte. El modelo de alturas sale de fuentes.json: "url" con el
-recuadro {0} a {3}, o "cog" para leer la ventana de un GeoTIFF remoto.
+recuadro {0} a {3}, "cog" para leer la ventana de un GeoTIFF remoto, o "ept" para hacerlo con
+una nube de puntos en ese formato (Interlagos): "clases" son las que se toman por suelo y "celda"
+el lado en metros. Necesita laspy y lazrs. Los huecos se rellenan con la celda más próxima.
 """
 from pathlib import Path
 import json,os,re,sys
@@ -32,6 +34,26 @@ def recortar(cog,caja,ruta):
         p=dict(driver="GTiff",width=a.shape[1],height=a.shape[0],count=1,dtype=a.dtype,crs=d.crs,transform=d.window_transform(w))
     with rasterio.open(ruta,"w",**p) as o:o.write(a,1)
 
+def rejilla_ept(f,caja,ruta):
+    """Media de la cota de los puntos de suelo en cada celda."""
+    import io,laspy,rasterio
+    from concurrent.futures import ThreadPoolExecutor
+    from rasterio.transform import from_origin
+    x0,x1,y0,y1=caja;c=f.get("celda",1);W,H=int((x1-x0)/c)+1,int((y1-y0)/c)+1;n=np.zeros(W*H);suma=n.copy()
+    pedir=lambda q:urlopen(f["ept"]+q,timeout=120).read();b=json.loads(pedir("ept.json"))["bounds"];nodos=[];cola=["0-0-0-0"]
+    def toca(k):
+        d,x,y,_=map(int,k.split("-"));w=(b[3]-b[0])/2**d;return b[0]+x*w<x1 and b[0]+(x+1)*w>x0 and b[1]+y*w<y1 and b[1]+(y+1)*w>y0
+    with ThreadPoolExecutor(16) as pool:
+        while cola:
+            r=[(k,v) for h in pool.map(lambda k:json.loads(pedir(f"ept-hierarchy/{k}.json")),cola) for k,v in h.items() if toca(k)]
+            cola=[k for k,v in r if v==-1];nodos+=[k for k,v in r if v>0]
+        def leer_nodo(k):
+            q=laspy.read(io.BytesIO(pedir(f"ept-data/{k}.laz")));x,y,z=np.array(q.x),np.array(q.y),np.array(q.z)
+            v=np.isin(np.array(q.classification),f["clases"])&(x>=x0)&(x<x1)&(y>y0)&(y<=y1);return ((y1-y[v])/c).astype(int)*W+((x[v]-x0)/c).astype(int),z[v]
+        for i,z in pool.map(leer_nodo,sorted(set(nodos))):n+=np.bincount(i,minlength=W*H);suma+=np.bincount(i,z,W*H)
+    a=(suma/np.maximum(n,1)).reshape(H,W);a=a[tuple(nd.distance_transform_edt((n==0).reshape(H,W),return_distances=False,return_indices=True))]
+    with rasterio.open(ruta,"w",driver="GTiff",width=W,height=H,count=1,dtype="float32",crs=f["crs"],transform=from_origin(x0,y1,c,c),compress="deflate") as o:o.write(a.astype("float32"),1)
+
 def medir(id):
     import rasterio
     from pyproj import Transformer
@@ -50,6 +72,7 @@ def medir(id):
     if not ruta.exists():
         caja=[int(v) for v in (X.min()-5,X.max()+5,Y.min()-5,Y.max()+5)]
         if "cog" in FUENTES[id]:recortar(FUENTES[id]["cog"],caja,ruta)
+        elif "ept" in FUENTES[id]:rejilla_ept(FUENTES[id],caja,ruta)
         else:ruta.write_bytes(urlopen(FUENTES[id]["url"].format(*caja),timeout=300).read())
     with rasterio.open(ruta) as d:
         a=d.read(1).astype(float);a[np.abs(a)>9000]=np.nan;q=d.transform
