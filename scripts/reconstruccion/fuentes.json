@@ -25,6 +25,9 @@
     "foto": { "nombre": "Esri World Imagery: Nearmap del 05-11-2025, 0,04 m (teselas hasta el zoom 20)", "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", "zoomMax": 20 },
     "alturas": { "nombre": "USGS 3DEP 1 m, TX Central B1 2017 (dominio público)", "crs": "EPSG:26914", "cog": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/TX_Central_B1_2017/TIFF/USGS_one_meter_x63y334_TX_Central_B1_2017.tif" }
   },
+  "estambul": {
+    "foto": { "nombre": "Esri World Imagery, satélite del 04-04-2025 (norte) y del 10-06-2025 (sur), 0,34 m", "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}" }
+  },
   "interlagos": {
     "foto": { "nombre": "Esri World Imagery, satélite del 08-04-2025, rectificado con el LIDAR de São Paulo", "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", "rectifica": "scripts/reconstruccion/rectifica-interlagos.json" },
     "alturas": { "nombre": "LIDAR de São Paulo (GeoSampa), vuelo de 2017 (GPL v3)", "crs": "EPSG:31983", "ept": "https://ept-m3dc-pmsp.s3-sa-east-1.amazonaws.com/", "clases": [2, 20], "celda": 1 }
