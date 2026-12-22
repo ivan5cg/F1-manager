@@ -1,0 +1,74 @@
+{
+  "spielberg-01": {
+    "fin": 390,
+    "zoom": 19,
+    "titulo": "Recta de meta",
+    "camara": 225
+  },
+  "spielberg-02": {
+    "fin": 720,
+    "zoom": 19,
+    "titulo": "Niki Lauda (1)",
+    "camara": 435
+  },
+  "spielberg-03": {
+    "fin": 1086,
+    "zoom": 19,
+    "titulo": "Subida y chicane de motos (2)",
+    "camara": 900
+  },
+  "spielberg-04": {
+    "fin": 1551,
+    "zoom": 19,
+    "titulo": "Remus (3)",
+    "camara": 1380
+  },
+  "spielberg-05": {
+    "fin": 1899,
+    "zoom": 19,
+    "titulo": "Bajada a Schlossgold",
+    "camara": 1644
+  },
+  "spielberg-06": {
+    "fin": 2391,
+    "zoom": 19,
+    "titulo": "Schlossgold (4)",
+    "camara": 2208
+  },
+  "spielberg-07": {
+    "fin": 2619,
+    "zoom": 19,
+    "titulo": "Curva 5",
+    "camara": 2460
+  },
+  "spielberg-08": {
+    "fin": 2931,
+    "zoom": 19,
+    "titulo": "Rauch (6)",
+    "camara": 2730
+  },
+  "spielberg-09": {
+    "fin": 3168,
+    "zoom": 19,
+    "titulo": "Würth (7)",
+    "camara": 3030
+  },
+  "spielberg-10": {
+    "fin": 3528,
+    "zoom": 19,
+    "titulo": "Curva 8 y subida a Rindt",
+    "camara": 3240
+  },
+  "spielberg-11": {
+    "fin": 3900,
+    "zoom": 19,
+    "titulo": "Rindt (9)",
+    "camara": 3780
+  },
+  "spielberg-12": {
+    "fin": 4317,
+    "zoom": 19,
+    "titulo": "Red Bull Mobile (10)",
+    "camara": 3990
+  }
+}

@@ -1,0 +1,14 @@
+Datos del BEV (Bundesamt für Eich- und Vermessungswesen, Austria)
+Licencia: Creative Commons Atribución 4.0 Internacional (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/deed.es
+
+Usados en el Red Bull Ring (data/tramos/spielberg-*.json, data/visuales/spielberg.json
+y scripts/reconstruccion/capas/spielberg-*.json), con cambios: se han dibujado las
+superficies, los pianos y las defensas sobre la foto, y medido los peraltes en las alturas.
+
+- Digitales Orthophoto Farbe und Infrarot (DOP RGBI), Operat 2022260
+  https://data.bev.gv.at/download/DOP/20221231/2022260_Mosaik_RGB.tif
+- ALS DTM, Höhenraster 1 m, Stichtag 15.09.2025
+  https://data.bev.gv.at/download/ALS/DTM/20250915/ALS_DTM_CRS3035RES50000mN2650000E4650000.tif
+
+Las fotos y los modelos de alturas no se incluyen en el repositorio.

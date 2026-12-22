@@ -5,11 +5,13 @@ Uso: python -B scripts/reconstruccion/foto.py TRAMO         foto.png del tramo
 --fuentes pide una tesela del centro de cada circuito y dice si responde. Las
 fuentes están en fuentes.json; sin entrada propia se usa Esri. En la url valen
 {z} {x} {y}, o {caja} (EPSG:3857) {ancho} {alto} si el servicio no tiene teselas.
+Con "cog" en vez de "url" se lee la ventana de un GeoTIFF remoto (necesita
+rasterio), y "niveles" [negro, blanco] estira el contraste.
 """
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.request import urlopen
-import io,json,math,re,sys
+import io,json,math,os,re,sys
 from PIL import Image
 
 MUNDO=20037508.342789244
@@ -17,11 +19,23 @@ leer=lambda p:json.loads(Path(p).read_text(encoding="utf-8-sig"))
 FUENTES=leer("scripts/reconstruccion/fuentes.json")
 fuente=lambda id:FUENTES.get(id,{}).get("foto",FUENTES["esri"]["foto"])
 
+def ventana(f,caja,ancho,alto):
+    os.environ.setdefault("GDAL_DISABLE_READDIR_ON_OPEN","EMPTY_DIR")
+    import numpy as np,rasterio
+    from rasterio.vrt import WarpedVRT
+    from rasterio.transform import from_bounds
+    from rasterio.enums import Resampling
+    with rasterio.open("/vsicurl/"+f["cog"]) as d,WarpedVRT(d,crs="EPSG:3857",transform=from_bounds(*caja,ancho,alto),
+            width=ancho,height=alto,resampling=Resampling.bilinear) as v:a=v.read([1,2,3]).transpose(1,2,0)
+    n,b=f.get("niveles",[0,255])
+    return Image.fromarray(np.clip((a.astype(float)-n)*255/(b-n),0,255).astype(np.uint8))
+
 def bloque(f,z,x,y,a=1,b=1):
     """Mosaico de a × b teselas. Por encima de zoomMax se amplía la última que hay."""
+    lado=2*MUNDO/2**z;caja=(lado*x-MUNDO,MUNDO-lado*(y+b),lado*(x+a)-MUNDO,MUNDO-lado*y)
+    if "cog" in f:return ventana(f,caja,256*a,256*b)
     k=2**max(0,z-f.get("zoomMax",z));z0=z-int(math.log2(k))
     if "{caja}" not in f["url"] and (a,b)!=(1,1):raise ValueError("Las teselas se piden de una en una")
-    lado=2*MUNDO/2**z;caja=(lado*x-MUNDO,MUNDO-lado*(y+b),lado*(x+a)-MUNDO,MUNDO-lado*y)
     url=f["url"].format(z=z0,x=x//k,y=y//k,caja=",".join("%.4f"%v for v in caja),ancho=256*a,alto=256*b)
     with urlopen(url,timeout=60) as r:im=Image.open(io.BytesIO(r.read())).convert("RGB")
     if im.size!=(256*a,256*b):raise ValueError(url)
@@ -32,7 +46,7 @@ def bloque(f,z,x,y,a=1,b=1):
 def descargar(n):
     d=leer(f"data/tramos/{n}.json");x,y,nx,ny,z=d["teselas"];f=fuente(d["id"])
     # Los servicios por recuadro van en bloques de 4 teselas para no saturarlos.
-    paso=4 if "{caja}" in f["url"] else 1
+    paso=4 if "cog" in f or "{caja}" in f["url"] else 1
     def cargar(p):
         i,j=p;return bloque(f,z,x+i,y+j,min(paso,nx-i),min(paso,ny-j)),(256*i,256*j)
     foto=Image.new("RGB",(256*nx,256*ny))
