@@ -9,7 +9,7 @@ import roggia from "../data/tramos/roggia.json";
 import controles from "../scripts/reconstruccion/controles/roggia.json";
 import base from "../scripts/reconstruccion/ascari-base.json";
 import reserva from "../scripts/reconstruccion/ascari-reserva.json";
-import { intervalos, relieveComun, sitioProtegido } from "../src/ui/editor/conjunto";
+import { intervalos, relieveComun, repartirPuente, sitioProtegido } from "../src/ui/editor/conjunto";
 import { buildTrack } from "../src/sim/track";
 import { buildTrackData, sampleTrack } from "../src/ui/map3d/trazado";
 import barcelona from "../data/circuitos/barcelona.json";
@@ -24,6 +24,17 @@ test("Barcelona cubre la vuelta sin saltos de anchura ni huecos",()=>{
   const secciones=medirAnchuras(perfiles);
   assert.equal(secciones.length,4659);
   assert.deepEqual(revisarAnchuras(secciones),[]);
+});
+
+test("un puente apoya junto a la defensa y no cruza la escapatoria",()=>{
+  assert.deepEqual(repartirPuente(12,15,8),[12,15,true,true]);
+  // La grava ancha a un lado: vuela desde el otro. Con las dos anchas, desde la más próxima.
+  assert.deepEqual(repartirPuente(70,14,8),[8,14,false,true]);
+  assert.deepEqual(repartirPuente(40,60,8),[40,8,true,false]);
+  assert.deepEqual(repartirPuente(40,40,8),[40,8,true,false]);
+  // Sin sitio a un lado, apoya en el otro. Sin sitio en ninguno, no hay puente.
+  assert.deepEqual(repartirPuente(Infinity,30,8),[8,30,false,true]);
+  assert.deepEqual(repartirPuente(Infinity,Infinity,8),[0,0,false,false]);
 });
 
 test("la defensa de Repsol continúa en Seat y el puesto de Würth queda protegido",()=>{

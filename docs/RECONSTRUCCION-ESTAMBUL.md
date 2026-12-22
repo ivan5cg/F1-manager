@@ -112,7 +112,7 @@ Los puentes los ven todos los jugadores.
 | 4459 m | Pórtico | Nuevo |
 
 - Las posiciones son las de la estructura. Las sombras caen hasta 10 m más lejos, y de ahí salen los 18, 402, 639 y 1488 m de la primera lectura.
-- El motor dibuja los siete declarados, con y sin la reconstrucción. Antes dibujaba tres.
+- El motor dibuja los siete declarados, con y sin la reconstrucción. Antes dibujaba tres. Medido con el motor posterior a la PR #272.
 
 **Gradas**: vistas en planta, coinciden en sitio la principal y las de fuera de las curvas 1, 6, 8, 9, 10, 12 y 14. No se han movido. Diferencias:
 
@@ -131,7 +131,7 @@ Los puentes los ven todos los jugadores.
 | Fallos con y sin la reconstrucción (`--sin-tramos`) | Los mismos y en los mismos sitios: 155 saltos y 15 choques entre coches |
 | Defensas en el carril de boxes (`carril-boxes.mjs`) | No se aplica: Estambul no tiene carril de OpenStreetMap |
 | Objetos en pista o escapatorias | 0 avisos |
-| Objetos delante de la primera defensa | 6: una pantalla (4946 m), dos postes (1170 y 4811 m), un pilar del pórtico de 4459 m y dos puntos de la tribuna principal (5183 y 5333 m) |
+| Objetos delante de la primera defensa | 5: una pantalla (4946 m), dos postes (1170 y 4811 m) y dos puntos de la tribuna principal (5183 y 5333 m) |
 
 Se han mirado todas las curvas en planta y las principales en vista aérea y a bordo.
 
@@ -141,7 +141,7 @@ Se han mirado todas las curvas en planta y las principales en vista aérea y a b
 - **Vuelta a la pista tras la parada**: los coches dan saltos de hasta 25 m entre 1022 y 1033 m, y de 4612 a 4942 m. Son iguales sin la reconstrucción.
 - **Choques entre coches en boxes y en la curva 13**: hasta 6 por carrera, también sin ella.
 - **Puentes en curva**: el motor los descarta sin avisar.
-- **Puentes sobre la escapatoria**: los pilares van detrás de la defensa, y el de 2976 m cruza toda la escapatoria.
+- **Pasarela en voladizo**: con la reconstrucción, la de 3861 m tiene un solo pilar y no llega al otro lado. En la foto cruza de talud a talud.
 
 ## Estimado
 
