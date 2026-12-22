@@ -52,7 +52,7 @@ Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring, Ba
 - [ ] **Baréin**: peraltes (el modelo de alturas de 1 m del SLRB es de pago), y contrastar el eje con otra fuente entre las curvas 11 y 13.
 - [ ] **Silverstone**: peraltes (la descarga de alturas de la Environment Agency devuelve 429; ver «Relieve DTM»), la grada de fuera de Club, que falta, y el puente del Hangar, que va en 4500 m y el motor descarta.
 - [ ] **Austin**: los árboles que el motor siembra junto a la recta trasera; y el edificio de boxes, que empieza unos 100 m antes que el real y pisa el interior de la curva 20.
-- [ ] **Lusail**: añadirlo a `muestras.npz` con `borrador.py aprender lusail`, peraltes (falta un modelo de alturas abierto), 40 focos delante de la defensa, y las gradas de fuera de las curvas 1 a 3, que faltan.
+- [ ] **Lusail**: peraltes (falta un modelo de alturas abierto), 40 focos delante de la defensa, y las gradas de fuera de las curvas 1 a 3, que faltan.
 - [ ] **Hungaroring**: rehacer la zona de boxes con una foto posterior a las obras.
 - [ ] **Monza, Lesmo 1**: barrera a 1 m de la línea (2382–2435 m), por contrastar con la foto.
 - [ ] **Herramientas de Monza sin uso** (`corregir`, `continuidad`, `geometria`, `semantica`, `exteriores`, `lote`, `superficies`, `transferir`…): decidir si se borran.
