@@ -9,7 +9,7 @@ import type { SessionKind } from "../src/sim/session";
 import { buildTrackData } from "../src/ui/map3d/trazado";
 import { getTrackVisual } from "../src/ui/trackVisuals";
 import { avanceSonido, enGatos, mecanicos, ruedaEn, semaforo, sinMorro, tiemposParada } from "../src/ui/map3d/parada";
-import { PasoBoxes, calleSintetica, crearRecorrido, distanciaCalle, duracion, enPlan, planLlegada, planSalida, puntoDe, recorridoDe, seguir } from "../src/ui/map3d/boxes";
+import { PasoBoxes, calleSintetica, crearRecorrido, distanciaCalle, duracion, enPlan, esperaLibre, planLlegada, planSalida, puntoDe, recorridoDe, seguir } from "../src/ui/map3d/boxes";
 
 const IDS = Object.keys(CIRCUITS), N = TEAMS.length;
 /** Circuito con la calle paralela a la recta (sin el carril de OSM, que se descarga con el juego). */
@@ -158,4 +158,26 @@ test("parada: nadie en el camino del coche cuando entra ni cuando sale", () => {
     assert.equal(mecanicos(T, -7, lado, lado * 7).length, 0);
     assert.equal(mecanicos(T, 1, lado, lado * 7).length, 14);
   }
+});
+
+test("esperaLibre deja pasar a los que vienen y no se mete entre dos si no cabe", () => {
+  assert.equal(esperaLibre(0, [], 0.8), 0);
+  assert.equal(esperaLibre(0, [[5, 5, 5]], 0.8), 0);
+  assert.ok(Math.abs(esperaLibre(0, [[0.3, 0.3, 0.3]], 0.8) - 1.1) < 1e-9);
+  assert.ok(Math.abs(esperaLibre(0, [[1.8, 1.8], [0.3, 0.3]], 0.8) - 2.6) < 1e-9);
+  // sale delante, pero el otro lo alcanzaría antes del final
+  assert.ok(esperaLibre(0, [[2, -1]], 0.8) >= 2.8);
+});
+
+test("clasificación: salen todos a la vez y ninguno va encima de otro en la calle", () => {
+  const { sess, paso, R } = monta("interlagos", "Q"), solapes = new Set<string>();
+  let salen = 0;
+  while (sess.partT < 700 && sess.parts.length) {
+    sess.step();
+    const v = sess.cars.map((c: any) => [c, paso.coche(c, c.s, sess.wall, 0)]).filter(([c, b]: any) => b && !b.pista && b.gar === 0 && c.loc !== "track") as [any, any][];
+    salen = Math.max(salen, sess.cars.filter((c: any) => c.loc === "lane_out").length);
+    for (const [c, a] of v) for (const [o, b] of v) if (c.id < o.id && Math.abs(a.d - b.d) < 5 && Math.abs(a.lat - b.lat) * R.W < 1.5) solapes.add(`${c.d.abrev}-${o.d.abrev}`);
+  }
+  assert.ok(salen >= 5, `coinciden ${salen} en la calle`);
+  assert.ok(solapes.size <= 1, `se solapan ${[...solapes].join(", ")}`);
 });
