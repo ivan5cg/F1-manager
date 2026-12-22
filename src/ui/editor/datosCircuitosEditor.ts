@@ -38,7 +38,7 @@ export const GEOREF_BASE: Record<string, { lat: number; lon: number; rot?: numbe
   baku: { lat: 40.369345, lon: 49.843058, rot: -0.04, scale: 1.0019 },
   miami: { lat: 25.957906, lon: -80.237273, rot: 0.01, scale: 0.9982 },
   montreal: { lat: 45.505692, lon: -73.525833, rot: 1.31, scale: 0.997 },
-  austin: { lat: 30.134784, lon: -97.63399, rot: 0.46, scale: 1.0017 },
+  austin: { lat: 30.134786, lon: -97.634000, rot: 0.60, scale: 1.0015 },
   mexico: { lat: 19.401731, lon: -99.089961, rot: -0.33, scale: 0.9962 },
   interlagos: { lat: -23.701703, lon: -46.697315, rot: 0.95, scale: 1.0002 },
   lasvegas: { lat: 36.116734, lon: -115.166645, rot: 0.01, scale: 0.9956 },

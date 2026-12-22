@@ -41,7 +41,7 @@ Todo se ejecuta desde la raíz, con los paquetes de `requirements-circuitos.txt`
 
 **Anotar.** Lee los puntos directamente en `hoja.png`, sin convertir a metros. `b` es la línea blanca. Separa las superficies unos 20 cm de las defensas para que no cuenten como contacto. La pintura se anota de abajo arriba: cada pieza recorta las anteriores. En el interior de una curva cerrada la regla repite la imagen; contrasta con `foto.png`. La hoja llega a 43 m por lado. Para escapatorias más anchas usa `planta.py`, que también admite los píxeles de la hoja: sustituye los tramos que toca, así que pon en su fichero todo lo de esos tramos. Con `--contraste` enseña el satélite de Esri, para ver obras posteriores a la foto.
 
-**Por color.** Si el asfalto, la arena y la pintura se separan bien (Baréin), calca solo defensas, cierres y pianos y deja las superficies a `colores.py`. Mira `colores.png`: si el relleno se escapa, falta un cierre. En el desierto el borrador no vale para las gravas. Si las escapatorias pasan de los 70 m (Lusail), sube `alcance`: las teselas que falten se descargan solas. Con hierba (Silverstone), ponla en la capa `fondo`, que se clasifica pero no se dibuja, y quita las motas con `islas`. Bajo nubes y sombras el color engaña: usa `forzadas`.
+**Por color.** Si el asfalto, la arena y la pintura se separan bien (Baréin), calca solo defensas, cierres y pianos y deja las superficies a `colores.py`. Mira `colores.png`: si el relleno se escapa, falta un cierre. En el desierto el borrador no vale para las gravas. Si las escapatorias pasan de los 70 m (Lusail), sube `alcance`: las teselas que falten se descargan solas. Con hierba (Silverstone), ponla en la capa `fondo`, que se clasifica pero no se dibuja, y quita las motas con `islas`. Bajo nubes y sombras el color engaña: usa `forzadas`. Con dibujos pintados (Austin), usa `finas` y `alisar`.
 
 **Nubes.** `parches` en `fuentes.json` las tapa con otra fuente (Silverstone). Si es más antigua, lee los bordes en la foto principal.
 
@@ -49,7 +49,7 @@ Todo se ejecuta desde la raíz, con los paquetes de `requirements-circuitos.txt`
 
 **Peraltes.** Con un modelo de alturas de 0,5 o 1 m en `fuentes.json`, `peraltes.py ID --aplicar` los escribe en `data/visuales/ID.json`. Si las curvas no llegan a 3°, prueba `--minimo 2` (Red Bull Ring). Afectan también al juego normal.
 
-**Puentes y gradas.** Compara `bridges` y las gradas de `data/visuales/ID.json` con la foto. También afectan al juego normal, así que cuéntalo en la PR.
+**Puentes y gradas.** Compara `bridges` y las gradas de `data/visuales/ID.json` con la foto. También afectan al juego normal, así que cuéntalo en la PR. El motor descarta sin avisar los que no le caben, y solo pone automáticos si declaras menos de tres: comprueba cuáles se dibujan con `?tramos` y sin él (Austin).
 
 **Paso superior.** Con `overpass` en `data/visuales/ID.json` (Suzuka), los tramos a menos de 60 m del cruce van a la altura del tablero y el terreno a la de abajo. Deja sin defensa el hueco bajo el puente.
 

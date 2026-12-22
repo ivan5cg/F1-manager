@@ -1,0 +1,87 @@
+{
+  "austin-01": {
+    "fin": 417,
+    "zoom": 19,
+    "titulo": "Meta y subida",
+    "camara": 120
+  },
+  "austin-02": {
+    "fin": 813,
+    "zoom": 19,
+    "titulo": "Curva 1",
+    "camara": 666,
+    "anchoMax": 31
+  },
+  "austin-03": {
+    "fin": 1218,
+    "zoom": 19,
+    "titulo": "Curva 2",
+    "camara": 945
+  },
+  "austin-04": {
+    "fin": 1683,
+    "zoom": 19,
+    "titulo": "Eses: curvas 3 a 6",
+    "camara": 1365
+  },
+  "austin-05": {
+    "fin": 2124,
+    "zoom": 19,
+    "titulo": "Curvas 7 a 9",
+    "camara": 1980
+  },
+  "austin-06": {
+    "fin": 2505,
+    "zoom": 19,
+    "titulo": "Curva 10",
+    "camara": 2187,
+    "anchoMax": 18
+  },
+  "austin-07": {
+    "fin": 2994,
+    "zoom": 19,
+    "titulo": "Curva 11",
+    "camara": 2589,
+    "anchoMax": 27
+  },
+  "austin-08": {
+    "fin": 3390,
+    "zoom": 19,
+    "titulo": "Recta trasera",
+    "camara": 3111
+  },
+  "austin-09": {
+    "fin": 3846,
+    "zoom": 19,
+    "titulo": "Curva 12",
+    "camara": 3771,
+    "anchoMax": 25
+  },
+  "austin-10": {
+    "fin": 4203,
+    "zoom": 19,
+    "titulo": "Curvas 13 y 14",
+    "camara": 4014,
+    "anchoMax": 18
+  },
+  "austin-11": {
+    "fin": 4677,
+    "zoom": 19,
+    "titulo": "Curva 15",
+    "camara": 4299,
+    "anchoMax": 20
+  },
+  "austin-12": {
+    "fin": 5133,
+    "zoom": 19,
+    "titulo": "Curvas 16 a 18",
+    "camara": 5049
+  },
+  "austin-13": {
+    "fin": 5508,
+    "zoom": 19,
+    "titulo": "Curvas 19 y 20",
+    "camara": 5361,
+    "anchoMax": 23
+  }
+}

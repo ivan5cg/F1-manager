@@ -21,6 +21,10 @@
       "parches": [{ "nombre": "Esri World Imagery (Clarity), sin fecha", "url": "https://clarity.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", "zoomMax": 18,
         "mueve": [2, -2], "color": [[1.03, -12], [1.18, -37], [0.79, 0]], "zona": [[66729400, 44288846], [66729350, 44287846], [66729230, 44287566], [66729040, 44287316], [66728550, 44287256], [66728470, 44287396], [66728380, 44287496], [66728160, 44287486], [66727960, 44287276], [66728000, 44286996], [66727800, 44286946], [66727800, 44285496], [66731050, 44285496], [66731050, 44286416], [66731480, 44286456], [66731730, 44286696], [66731900, 44287026], [66732050, 44287076], [66732090, 44287396], [66732150, 44287846], [66732060, 44288196], [66731920, 44288826], [66731700, 44289026], [66731480, 44289026], [66731260, 44289076], [66731160, 44289176], [66731230, 44289256], [66731000, 44289456], [66730400, 44289256], [66729700, 44289256]] }] }
   },
+  "austin": {
+    "foto": { "nombre": "Esri World Imagery: Nearmap del 05-11-2025, 0,04 m (teselas hasta el zoom 20)", "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", "zoomMax": 20 },
+    "alturas": { "nombre": "USGS 3DEP 1 m, TX Central B1 2017 (dominio público)", "crs": "EPSG:26914", "cog": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/TX_Central_B1_2017/TIFF/USGS_one_meter_x63y334_TX_Central_B1_2017.tif" }
+  },
   "fuji": {
     "foto": { "nombre": "GSI Seamlessphoto (Japón)", "url": "https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg", "zoomMax": 18 }
   }
