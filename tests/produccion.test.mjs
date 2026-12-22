@@ -13,15 +13,15 @@ const entrada=resolve("scripts/reconstruccion/produccion.ts");
 function cli(cwd,...args){
   return spawnSync(process.execPath,["--import",tsx,entrada,...args],{cwd,encoding:"utf8"});
 }
-test("Codex, Antigravity y Claude Code comparten el mismo procedimiento",()=>{
-  const ficha=base=>readFileSync(base+"/skills/reconstruir-circuito/SKILL.md","utf8").replaceAll("\r","");
-  assert.equal(ficha(".agents"),ficha(".claude"));
-  assert.match(ficha(".agents"),/^---\nname: reconstruir-circuito\n/);
-  for(const n of ["OPERACION.md","DETALLE.md","ENTORNO.md","requirements-circuitos.txt"]){
-    assert.ok(existsSync("scripts/reconstruccion/"+n));
-  }
+test("la guía y las órdenes que cita la skill existen",()=>{
+  const guia=readFileSync("scripts/reconstruccion/GUIA.md","utf8"),paquete=JSON.parse(readFileSync("package.json","utf8"));
+  assert.match(readFileSync(".claude/skills/reconstruir-circuito/SKILL.md","utf8"),/scripts\/reconstruccion\/GUIA\.md/);
+  for(const [,r] of guia.matchAll(/(scripts\/reconstruccion\/[\w-]+\.(?:py|mjs|ts))/g))assert.ok(existsSync(r),r);
+  assert.ok(paquete.scripts.circuito);
+  const fuente=readFileSync("scripts/reconstruccion/produccion.ts","utf8");
+  for(const [,accion] of guia.matchAll(/npm run circuito -- (\w+)/g))assert.ok(fuente.includes('"'+accion+'"'),accion);
 });
-test("el borrador es reproducible y el estado conserva los acuerdos y el registro",t=>{
+test("el plan es reproducible y valida solo los tramos pedidos",t=>{
   const cwd=mkdtempSync(join(tmpdir(),"f1-circuitos-"));
   t.after(()=>rmSync(cwd,{recursive:true,force:true}));
   mkdirSync(join(cwd,"data/circuitos"),{recursive:true});
@@ -41,14 +41,8 @@ test("el borrador es reproducible y el estado conserva los acuerdos y el registr
   mkdirSync(join(cwd,"data/tramos/vueltas"),{recursive:true});
   writeFileSync(join(cwd,"data/tramos/vueltas/silverstone.json"),r.stdout);
   const dir=join(cwd,"comparativas-locales/silverstone/produccion");
-  assert.equal(ejecutar("estado","silverstone").status,0);
-  assert.match(readFileSync(join(dir,"lote-1.md"),"utf8"),/silverstone-04/);
-  writeFileSync(join(dir,"acuerdos.md"),"Conservar acceso");
-  assert.equal(ejecutar("registrar","silverstone","1","modelo","nd","pendiente").status,0);
-  const estado=ejecutar("estado","silverstone","1");
-  assert.match(estado.stdout,/parcial.*pendiente/);
-  assert.equal(readFileSync(join(dir,"acuerdos.md"),"utf8"),"Conservar acceso");
-  assert.notEqual(ejecutar("validar","silverstone","1").status,0);
-  assert.equal(JSON.parse(readFileSync(join(dir,"incidencias-1.json"),"utf8")).length,4);
-  assert.notEqual(ejecutar("validar","silverstone","999").status,0);
+  assert.match(ejecutar("estado","silverstone").stdout,/silverstone-04 .*sin anotar/);
+  assert.notEqual(ejecutar("validar","silverstone","silverstone-01","silverstone-02").status,0);
+  assert.equal(JSON.parse(readFileSync(join(dir,"incidencias.json"),"utf8")).length,2);
+  assert.notEqual(ejecutar("validar","silverstone","otro").status,0);
 });

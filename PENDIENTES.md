@@ -28,11 +28,25 @@ Cuando algo se termine, quítalo de aquí y anótalo en el plan correspondiente.
 Decidido el 15 de diciembre de 2026: se ajusta a mano el circuito procedural actual con un editor y se colocan piezas de Blender en el mapa.
 Sustituye al plan de circuitos compilados en GLB (`PLAN-MAPAS-3D.md`), abandonado: ver la sección 1 del plan nuevo.
 
-- [ ] **Fase 0 · Datos visuales fuera del código**: `TRACK_VISUALS` a `data/visuales/<id>.json`, sin ningún cambio visual (test para los 31 circuitos).
-- [ ] **Fase 1 · Editor en el navegador**: motor 3D real a escala 1:1, vista 2D y panel; editar pianos, grava, escapatorias, barreras, vallas, gradas, pit-lane y boxes; guardar con el servidor de desarrollo.
 - [ ] **Fase 2 · Anchos y pit-lane de la simulación**: editar `ancho` (y `boxes.entrada`/`salida`) y recalibrar con `scripts/calibra.ts`.
 - [ ] **Fase 3 · Piezas de Blender en el mapa**: colocar piezas del kit desde el editor y piezas nuevas para barreras y vallas (`CONTRATO-RECURSOS.md`).
-- [ ] **Fase 4 · Monza como piloto** y después el resto de circuitos.
+- Fases 0 y 1 hechas (PRs #233 a #235). La fase 4 la sustituye la reconstrucción sobre ortofoto, abajo.
+
+## 3D · Circuitos reconstruidos sobre ortofoto (`scripts/reconstruccion/GUIA.md`)
+
+Hechos: Monza, Barcelona, Hungaroring, Zandvoort y Spa. Se ven con `?tramos=ID`.
+- [ ] **Resto de circuitos**, una PR por circuito. Orden según lo que se ve en la foto (diciembre de 2026):
+      1. Permanentes con foto clara: Suzuka, Fuji, Spielberg, Silverstone, Austin, Imola, Interlagos, Baréin, Sepang, Lusail, Estambul, Mugello, Nürburgring, Portimão y Shanghái.
+      2. Con muros próximos, foto clara: Montreal, Miami, Yeda y Yas Marina.
+      3. Dudosos: México (foto muy oscura) y Madrid (sin construir en la foto).
+      4. Urbanos: Mónaco, Bakú, Las Vegas, Singapur y Melbourne. La foto muestra la calle sin muros ni pianos, así que hace falta otra referencia.
+- [ ] **Activarlos para todos los jugadores**: decidir cuándo, tras medir la carga y la fluidez en el móvil.
+- [ ] **Barreras automáticas**: es lo que más trabajo manual da. El LIDAR de 0,5 m no las distingue (probado en Zandvoort).
+- [ ] **Zandvoort**: anotar la hierba junto a la pista.
+- [ ] **Spa**: peraltes (falta un modelo de alturas de Valonia en `fuentes.json`).
+- [ ] **Hungaroring**: rehacer la zona de boxes con una foto posterior a las obras.
+- [ ] **Monza, Lesmo 1**: barrera a 1 m de la línea (2382–2435 m), por contrastar con la foto.
+- [ ] **Herramientas de Monza sin uso** (`corregir`, `continuidad`, `geometria`, `semantica`, `exteriores`, `lote`, `superficies`, `transferir`…): decidir si se borran.
 
 ## Neumáticos 2027 (`src/sim/tyres.ts`, sección del README «Neumáticos»)
 

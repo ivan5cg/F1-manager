@@ -6,11 +6,12 @@ corte. Escribe comparativas-locales/ID/bordes.json. Con --aplicar rellena izq y
 der de los perfiles que aún no los tengan (--forzar para rehacerlos todos).
 Las guías opcionales [[metro,izq,der],...] fijan cortes dudosos en metros
 laterales (null deja libre un lado) y se interpolan si distan menos de 45 m.
-Con --encaje propone la entrada de GEOREF_BASE que mejor centra el eje. Hazlo
-antes de dibujar, repite circuito:preparar-vuelta y vuelve a medir.
+Con --encaje propone la entrada de GEOREF_BASE que mejor centra el eje, y con
+--encaje --guardar la escribe en datosCircuitosEditor.ts y rehace los ejes.
+Hazlo antes de dibujar y vuelve a medir.
 """
 from pathlib import Path
-import json,re,sys
+import json,re,subprocess,sys
 import numpy as np
 from PIL import Image
 from scipy import ndimage as nd
@@ -84,7 +85,12 @@ def encajar(id,plan,centro,conf):
         rot=geo.get("rot",0)+np.degrees(a[2]),scale=geo.get("scale",1)/(1+a[3]))
     r=np.abs(residuo(a));b=np.abs(centro[ok])
     print("Encaje: centro medio/p95",b.mean().round(2),np.percentile(b,95).round(2),"->",r.mean().round(2),np.percentile(r,95).round(2),"m con",int(ok.sum()),"cortes")
-    print("  "+id+": { lat: %.6f, lon: %.6f, rot: %.2f, scale: %.4f },"%tuple(nuevo.values()))
+    print((linea:=id+": { lat: %.6f, lon: %.6f, rot: %.2f, scale: %.4f }"%tuple(nuevo.values())))
+    if "--guardar" in sys.argv:
+        ruta=Path("src/ui/editor/datosCircuitosEditor.ts")
+        ruta.write_text(re.sub(r"\b"+id+r": \{[^}]*\}",linea,texto,count=1),encoding="utf8")
+        subprocess.run(["npx","tsx","scripts/reconstruccion/preparar-vuelta.ts",id],check=True,stderr=subprocess.DEVNULL)
+        print("Guardado. Vuelve a medir los bordes.")
 
 def seguir(rgb,guias,s):
     acum,linea=evidencias(rgb)

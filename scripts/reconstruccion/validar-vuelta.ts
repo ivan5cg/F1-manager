@@ -17,7 +17,8 @@ const filas=medirAnchuras(perfiles),alertas=revisarAnchuras(filas,plan);
 const referencias=leer(dir+"referencias.json");
 const datos=[];
 for(const [nombre,d] of Object.entries(perfiles)){
-  const r=evaluar(d,true);
+  const log=console.log;console.log=()=>{};
+  const r=evaluar(d,true);console.log=log;
   const anchos=filas.slice(d.desde,d.hasta);
   const controles=referencias[nombre].map(([s,lateral,x,y]:number[])=>{
     // Las anchuras se muestrean en metros enteros + 0,5.

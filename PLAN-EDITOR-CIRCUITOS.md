@@ -47,23 +47,23 @@ Hoy cada circuito se describe así:
 
 ## 3. Fases
 
-### Fase 0 · Datos visuales fuera del código
-- [ ] Pasar cada perfil de `TRACK_VISUALS` a `data/visuales/<id>.json` con el mismo esquema (`TrackVisualProfile`
+### Fase 0 · Datos visuales fuera del código (hecha)
+- [x] Pasar cada perfil de `TRACK_VISUALS` a `data/visuales/<id>.json` con el mismo esquema (`TrackVisualProfile`
   sigue siendo el tipo). `getTrackVisual()` los lee de ahí.
-- [ ] Script de migración que los genera desde el `.ts` actual y test que compruebe, para los 31 circuitos, que el perfil
+- [x] Script de migración que los genera desde el `.ts` actual y test que compruebe, para los 31 circuitos, que el perfil
   leído es idéntico al de antes. **Sin ningún cambio visual.**
 
 Así el editor puede guardar un JSON en vez de reescribir código TypeScript.
 
-### Fase 1 · Editor en el navegador
-- [ ] Página de desarrollo (`npm run dev`) con el **motor 3D real** del juego, en escala 1:1 (sin el ensanchado `Wov`
+### Fase 1 · Editor en el navegador (hecha, PRs #233 a #235)
+- [x] Página de desarrollo (`npm run dev`) con el **motor 3D real** del juego, en escala 1:1 (sin el ensanchado `Wov`
   de la vista aérea), una vista cenital 2D del trazado y un panel lateral.
-- [ ] Selector de circuito y capas: pianos y salchichas, grava y tiras de grava, asfalto pintado, escapatorias,
+- [x] Selector de circuito y capas: pianos y salchichas, grava y tiras de grava, asfalto pintado, escapatorias,
   barreras (tipo, lado y distancia), vallas y publicidad, gradas, pit-lane (`pitEntryLead`, `pitExitExtend`, rampas)
   y tramo de boxes.
-- [ ] Edición: seleccionar en 3D o en 2D, arrastrar los extremos `s0`/`s1` sobre la pista, cambiar lado, ancho y tipo
+- [x] Edición: seleccionar en 3D o en 2D, arrastrar los extremos `s0`/`s1` sobre la pista, cambiar lado, ancho y tipo
   en el panel, añadir y borrar tramos, deshacer. El circuito se redibuja al momento.
-- [ ] **Guardar:** un endpoint del servidor de desarrollo de Vite escribe `data/visuales/<id>.json` tras validarlo con
+- [x] **Guardar:** un endpoint del servidor de desarrollo de Vite escribe `data/visuales/<id>.json` tras validarlo con
   el esquema. Iván revisa el cambio con git y lo sube. El editor no se publica en la PWA.
 
 ### Fase 2 · Anchos y pit-lane de la simulación

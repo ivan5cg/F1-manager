@@ -23,7 +23,7 @@ import json,sys
 import numpy as np
 from PIL import Image,ImageDraw
 from scipy import ndimage as nd
-from capas import Vuelta,leer,raiz
+from capas import Vuelta,guardar,leer,raiz
 
 MUESTRAS=Path("scripts/reconstruccion/muestras.npz")
 DS,DL,FUERA=.5,.25,45           # metros por fila y por columna, y alcance lateral
@@ -214,9 +214,6 @@ def capas(piezas):
         elif puesta(q):r[q["capa"]].append(q["p"])
     return r
 
-def escribir(ruta,d):
-    ruta.write_text("{"+",\n ".join(json.dumps(k)+":"+("["+",\n  ".join(json.dumps(x) for x in q)+"]" if isinstance(q,list) else json.dumps(q)) for k,q in d.items())+"}\n",encoding="utf8")
-
 def dudas(v,id,todo,fotos):
     """Lo poco fiable, ordenado y con un recorte por caso."""
     r=[]
@@ -295,8 +292,9 @@ def main(id,lista):
     for n in lista or v.plan:
         if n in revisados and not lista:continue
         fotos[n]=f=Foto(v,n);todo[n]=proponer(f,bosques)
-        destino=raiz/n/"borrador.json" if n in revisados else ruta(n)
-        escribir(destino,capas(todo[n]))
+        destino=ruta(n)
+        if n in revisados:destino=raiz/n/"borrador.json";destino.write_text(json.dumps(capas(todo[n])),encoding="utf8")
+        else:guardar(n,capas(todo[n]))
         print(n,{c:sum(q["capa"]==c and puesta(q) for q in todo[n]) for c in ("grava","claro","pianos")},"->",destino)
     r=dudas(v,id,todo,fotos)
     print("Dudas",len(r),{t:sum(q["tipo"]==t for q in r) for t in ("borde","grava","pianos","claro")})

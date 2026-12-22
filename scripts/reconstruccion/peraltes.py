@@ -7,7 +7,7 @@ hacia la derecha, como en data/visuales. Después busca los tramos con rampa que
 mejor reproducen las curvas de más de --minimo grados (3 por defecto).
 Con --aplicar escribe el resultado en data/visuales/ID.json.
 Las curvas cóncavas, como Hugenholtz, quedan en su pendiente media: el juego usa
-un plano por corte. Solo hay fuente configurada para los Países Bajos (AHN).
+un plano por corte. El modelo de alturas sale de fuentes.json.
 """
 from pathlib import Path
 import json,re,sys
@@ -17,15 +17,15 @@ from scipy import ndimage as nd
 from scipy.optimize import least_squares
 from bordes import leer,raiz
 
-# Sistema de coordenadas y plantilla WCS. Con celdas de más de 1 m no se distingue el peralte.
-FUENTES={"zandvoort":("EPSG:28992","https://service.pdok.nl/rws/ahn/wcs/v1_0?service=WCS&version=2.0.1&request=GetCoverage&coverageId=dtm_05m&format=image/tiff&subset=x({0},{1})&subset=y({2},{3})")}
+# Con celdas de más de 1 m no se distingue el peralte.
+FUENTES={k:v["alturas"] for k,v in leer("scripts/reconstruccion/fuentes.json").items() if "alturas" in v}
 MUNDO=20037508.342789244
 
 def medir(id):
     import rasterio
     from pyproj import Transformer
     if id not in FUENTES:raise SystemExit("Sin modelo de alturas fino para "+id)
-    crs,url=FUENTES[id];t=Transformer.from_crs("EPSG:3857",crs,always_xy=True)
+    crs,url=FUENTES[id]["crs"],FUENTES[id]["url"];t=Transformer.from_crs("EPSG:3857",crs,always_xy=True)
     B={x["s"]:(x["izq"],x["der"]) for x in leer(raiz/id/"bordes.json")}
     s,P,N=[],[],[]
     for n in leer(f"data/tramos/vueltas/{id}.json"):
