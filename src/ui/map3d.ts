@@ -1810,6 +1810,20 @@ function buildWorld() {
     const d=sitioProtegido(tramos,q,lado);
     return despejar(s,d===null?lat:lado*d,radio);
   };
+  /** Si el punto queda detrás de la defensa de la pista más cercana, que puede ser otro tramo que pasa al lado. */
+  const trasMuro = (x,z) => {
+    if(trackDist(x,z)<W_REAL+2)return false;
+    const q=sample(tdNear*T.ds,mkS()),l=(x-q.x)*q.rx+(z-q.z)*q.rz,muro=distanciaDefensa(tramos,q,Math.sign(l)||1);
+    return muro>80||Math.abs(l)>muro;
+  };
+  /** Distancia al eje para algo que va detrás de la primera defensa; si base ya lo está, no se mueve. Null si no hay sitio. */
+  const trasDefensa = (s,base,radio) => {
+    if(!sustituido(s/T.ds))return base;
+    const q=sample(s,mkS()),lado=Math.sign(base),muro=distanciaDefensa(tramos,q,lado);
+    let lat=muro>80||Math.abs(base)>muro+Math.min(radio,1)?proteger(s,base,radio):null;
+    if(lat===null){ const d=sitioProtegido(tramos,q,lado); lat=d&&lado*d; }
+    return lat===null||!trasMuro(q.x+lat*q.rx,q.z+lat*q.rz)?null:lat;
+  };
   let conservarBoxes = false;
   function ribbon(i0, count, cols, mat, order, road, extra) {
     const N = count + 1, C = cols(0, 0).length, V = N * C;
@@ -2978,15 +2992,20 @@ function buildWorld() {
     sample(s, tmp);
     const wpLamp = wallPos(i, "O");
     const base=-T.PS * (wpLamp.lw * W_REAL * T.wr[i] + wpLamp.lm + wpLamp.thick + 4.5);
-    const lat=proteger(s,base,.65)??base, x = tmp.x + tmp.rx * lat, z = tmp.z + tmp.rz * lat;
-    m4.makeScale(1.6, 0.6, 1.6).setPosition(x, tmp.y + 16, z); lamps.setMatrixAt(k, m4); lampPos.push({ x, y: tmp.y + 16, z });
-    m4.makeScale(0.35, 16, 0.35).setPosition(x, tmp.y, z); poles.setMatrixAt(k, m4);
+    // Si junto a un acceso no hay sitio tras la defensa, se busca un poco antes o después; si tampoco, no hay poste.
+    let lat = null;
+    for (const d of [0, 6, -6, 12, -12, 24, -24, 36, -36]) if ((lat = trasDefensa(mod(s + d, T.L), base, .65)) !== null) { sample(mod(s + d, T.L), tmp); break; }
+    if (lat === null) continue;
+    const x = tmp.x + tmp.rx * lat, z = tmp.z + tmp.rz * lat;
+    m4.makeScale(1.6, 0.6, 1.6).setPosition(x, tmp.y + 16, z); lamps.setMatrixAt(lampPos.length, m4);
+    m4.makeScale(0.35, 16, 0.35).setPosition(x, tmp.y, z); poles.setMatrixAt(lampPos.length, m4);
+    lampPos.push({ x, y: tmp.y + 16, z });
   }
+  lamps.count = poles.count = lampPos.length;
   lamps.frustumCulled = poles.frustumCulled = false;
   const hc = document.createElement("canvas"); hc.width = hc.height = 64;
   { const g = hc.getContext("2d"), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, "rgba(255,244,214,1)"); gr.addColorStop(0.25, "rgba(255,236,190,.45)"); gr.addColorStop(1, "rgba(255,230,170,0)"); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); }
-  const hpos = new Float32Array(nP * 3);
-  for (let k = 0; k < nP; k++) { lamps.getMatrixAt(k, m4); hpos[k * 3] = m4.elements[12]; hpos[k * 3 + 1] = m4.elements[13]; hpos[k * 3 + 2] = m4.elements[14]; }
+  const hpos = Float32Array.from(lampPos.flatMap((l) => [l.x, l.y, l.z]));
   const hg = new THREE.BufferGeometry(); hg.setAttribute("position", new THREE.BufferAttribute(hpos, 3));
   halos = add(new THREE.Points(hg, new THREE.PointsMaterial({ map: srgb(new THREE.CanvasTexture(hc)), size: 26, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })));
   halos.frustumCulled = false; halos.renderOrder = 15;
@@ -3023,6 +3042,7 @@ function buildWorld() {
     const bm = add(new THREE.InstancedMesh(brakeGeo, mat, brakes.length));
     bm.userData.sharedGeo = true;
     bm.name="Frenada "+d;
+    let puestos = 0;
     brakes.forEach((bi, k) => {
       const s = mod(bi * T.ds - d - 28, T.L), i2 = Math.min(n - 1, Math.floor(s / T.ds));
       // Lado exterior a la curva siguiente (salvo si coincide con pit-lane, donde pasa al lado opuesto)
@@ -3033,10 +3053,24 @@ function buildWorld() {
       // En urbanos y semiurbanos los carteles cuelgan altos por delante de la valla para no quedar tapados por la malla ni la publicidad
       const by = (street || (track.urban ?? 0) > 0) ? 2.15 : 0.45;
       const base = sg * Math.max(wLoc + 2.35, wpBrk.lw * wLoc + wpBrk.lm + (by > 1.5 ? wpBrk.thick - 0.12 : wpBrk.thick + 0.25));
-      // Priorizar el arcén antes de alejar una referencia de frenada.
-      const lat = despejar(s,base,1.15,0) ?? despejar(s,sg*(wLoc+1.6),1.15) ?? base;
-      bm.setMatrixAt(k, place(s, lat, by, 1, 1.22, 1.68)); brkM.push(m4.clone());
+      // Priorizar el arcén antes de alejar una referencia de frenada. Si es todo escapatoria, se cuelga de la valla de
+      // la primera defensa, por encima de la publicidad; si está lejos, al otro lado; y si no cabe, no se pone.
+      let lat = despejar(s,base,1.15,0), alto = by;
+      if (lat === null) {
+        const q = sample(s, mkS()), libre = (l) => trackDist(q.x + l * q.rx, q.z + l * q.rz) > W_REAL + 1;
+        const valla = (g) => { const m = distanciaDefensa(tramos, q, g); return m <= 45 && libre(g * m) ? g * (m + 0.2) : null; };
+        lat = valla(sg);
+        if (lat !== null) alto = 2.35;
+        else if (-sg !== T.PS || !pitGap(s)) {
+          lat = despejar(s,-sg*(wLoc+2.35),1.15,0);
+          if (lat === null && (lat = valla(-sg)) !== null) alto = 2.35;
+        }
+        if (lat === null) return;
+      }
+      bm.setMatrixAt(puestos++, place(s, lat, alto, 1, 1.22, 1.68));
+      if (alto === by) brkM.push(m4.clone()); // en la valla no lleva patas
     });
+    bm.count = puestos;
     bm.frustumCulled = false;
     bm.castShadow = true;
     brakeBoards.push(bm);
@@ -4001,6 +4035,12 @@ function buildWorld() {
       }
     }
   }
+  // Zonas despejadas del circuito (vis.noTreeZones). Se quitan al final para no cambiar el sitio de los demás.
+  if (vis.noTreeZones?.length) for (let i = trees.length - 1; i >= 0; i--) {
+    const [x, , z] = trees[i], d = trackDist(x, z), s = tdNear * T.ds, q = sample(s, mkS());
+    const lado = (x - q.x) * q.rx + (z - q.z) * q.rz > 0 ? 1 : -1;
+    if (vis.noTreeZones.some(([a, b, sg, m]) => d < m && sg !== -lado && mod(s - a, T.L) <= mod(b - a, T.L))) trees.splice(i, 1);
+  }
   // Ordenar: primero los visibles en vista aérea (circuito), al final los pegados a la valla (solo visibles de cerca)
   if (tramos.length) {
     for (let i=trees.length-1;i>=0;i--)
@@ -4783,6 +4823,7 @@ function buildWorld() {
     sitioMedico,
     despejar:tramos.length?despejar:undefined,
     fueraDeZona:tramos.length?fueraDeZona:undefined,
+    trasDefensa:tramos.length?trasDefensa:undefined,
     tramoPersonalizado: tramos.length ? s => sustituido(s / T.ds) : undefined,
     scene, trackId: track.id, trackName: track.name, L: T.L, ds: T.ds, PS: T.PS, SH: T.SH, W_REAL, street,
     pitEntry: track.pit.entry, pitExit: track.pit.exit, brakes, standS, rP: T.rP, rO: T.rO,

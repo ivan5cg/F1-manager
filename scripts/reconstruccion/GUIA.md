@@ -55,6 +55,8 @@ Todo se ejecuta desde la raíz, con los paquetes de `requirements-circuitos.txt`
 
 **Peraltes.** Con un modelo de alturas de 0,5 o 1 m en `fuentes.json`, `peraltes.py ID --aplicar` los escribe en `data/visuales/ID.json`. Una nube de puntos EPT también vale (Interlagos). Si las curvas no llegan a 3°, prueba `--minimo 2` (Red Bull Ring). Afectan también al juego normal.
 
+**Árboles.** Si el motor siembra árboles donde en la foto no los hay, declara `noTreeZones` en `data/visuales/ID.json`: `[s0, s1, lado, metros desde el eje]`, con lado 1 a la derecha, -1 a la izquierda y 0 en los dos. Afecta también al juego normal.
+
 **Puentes y gradas.** Compara `bridges` y las gradas de `data/visuales/ID.json` con la foto. También afectan al juego normal, así que cuéntalo en la PR. El motor descarta sin avisar los que no le caben, y solo pone automáticos si declaras menos de tres: comprueba cuáles se dibujan con `?tramos` y sin él (Austin).
 
 **Paso superior.** Con `overpass` en `data/visuales/ID.json` (Suzuka), los tramos a menos de 60 m del cruce van a la altura del tablero y el terreno a la de abajo. Deja sin defensa el hueco bajo el puente.
