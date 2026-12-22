@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Comparativa de vuelta</title>
+<style>
+*{box-sizing:border-box}body{background:#10141a;color:#ecf0f5;font:15px system-ui;margin:0 auto;padding:20px;max-width:1850px}
+header,nav,section{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+h1{font-size:23px;margin:0 auto 0 0;text-transform:capitalize}strong,a,.bien{color:#61e5b7}.mal{color:#ffad82}
+button,select{font:inherit;color:inherit;background:#202733;border:1px solid #394454;border-radius:7px;padding:7px 11px;cursor:pointer}
+button:hover,tr:hover{background:#303e4d}button.activo{background:#65e8bc;color:#0c1a21}
+main{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}main.dos{grid-template-columns:1fr 1fr}
+figure{margin:0;position:relative;overflow:hidden;border-radius:9px}canvas{width:100%;display:block;touch-action:none;cursor:grab;background:#1a222b}
+figcaption{position:absolute;top:10px;left:10px;pointer-events:none;background:#0a101ada;border-radius:5px;font-weight:600;padding:6px 10px}
+p,small,summary{color:#b4c1cf}section{margin-top:12px}input{accent-color:#5ce1b6;vertical-align:middle}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{text-align:right;border-bottom:1px solid #313d4b;padding:7px}
+td:first-child,th:first-child{text-align:left}tbody tr,summary{cursor:pointer}tr.actual{background:#233e41}
+@media(max-width:820px){main,main.dos{grid-template-columns:1fr}body{padding:9px}}
+</style>
+<header><h1></h1><span id="global"></span></header>
+<nav><button id="prev" aria-label="Anterior">←</button><select aria-label="Tramo"></select><button id="next" aria-label="Siguiente">→</button><span id="modos"></span></nav>
+<main><figure><canvas></canvas><figcaption>Antes</figcaption></figure><figure><canvas></canvas><figcaption id="fuente">Ortofoto</figcaption></figure><figure><canvas></canvas><figcaption>Después</figcaption></figure></main>
+<section><button id="reset">Restablecer zoom</button><span id="fotos">
+<label>Ortofoto a la izquierda <input type="range" id="split" value="0"></label>
+<label>Opacidad <input type="range" id="alpha" value="100"></label>
+<label><input type="checkbox" id="pts"> Bordes detectados</label>
+<label><input type="checkbox" id="mask"> Segmentación experimental</label></span>
+<small>Rueda para acercar · Arrastra para mover</small></section>
+<section id="local"></section>
+<p>Se mide la distancia lateral media entre el borde y las marcas claras detectadas en la misma ortofoto. Pianos, sombras y accesos pueden confundir al detector. La cifra solo estima el ajuste de los bordes. Las cámaras muestran dos versiones del juego.</p>
+<div style="overflow:auto"><table><thead><tr><th>Tramo</th><th>Marcas</th><th>Antes</th><th>Después</th><th>Mejora</th><th>Ancho (m)</th><th>Alertas de ancho</th><th>Fallos de paso</th></tr></thead><tbody></tbody></table></div>
+<p id="pie"></p>
+<script>
+const {id,datos,metros}=DATOS_JSON;
+const fuente={zandvoort:'PDOK Luchtfoto 2026',spa:'SPW Ortofotos 2026'}[id]||'Esri y sus proveedores';
+const $=s=>document.querySelector(s), vistas={planta:'Planta',aerea:'Aérea',entrada:'Frenada',abordo:'A bordo',salida:'Salida',union:'Unión'};
+const fmt=x=>x==null?'—':x.toFixed(2).replace('.',',')+' m', mejora=([a,b])=>a?((1-b/a)*100).toFixed(1).replace('.',',')+' %':'—';
+const puntos=datos.flatMap(r=>r.controles), media=[4,5].map(i=>puntos.length?puntos.reduce((s,p)=>s+Math.abs(p[i]-p[1]),0)/puntos.length:null);
+$('#fuente').textContent='Ortofoto · '+fuente;
+$('h1').textContent=id+' · '+datos.length+' tramos';
+$('#global').innerHTML='Bordes · '+puntos.length+' marcas &nbsp; '+fmt(media[0])+' → '+fmt(media[1])+' &nbsp; <strong>Mejora '+mejora(media)+'</strong>';
+$('#pie').textContent=datos.reduce((s,r)=>s+r.muestras,0)+' pruebas de paso sobre la malla · Ortofoto de referencia © '+fuente+'. Uso local para revisión.';
+let i=0,v='planta',zoom=1,x=0,y=0,imagenes=[],generacion=0;
+const paneles=[...document.querySelectorAll('canvas')];
+function ir(j,m=v){location.hash=datos[(j+datos.length)%datos.length].nombre+'/'+m}
+for(const [k,t] of Object.entries(vistas)){
+ const b=document.createElement('button');b.textContent=t;b.dataset.v=k;b.onclick=()=>ir(i,k);$('#modos').append(b);
+}
+datos.forEach((r,j)=>{
+ $('select').add(new Option((j+1)+' · '+r.titulo,j));
+ const tr=$('tbody').insertRow();tr.onclick=()=>ir(j);
+ for(const valor of [r.titulo,r.controles.length,...r.media.map(fmt),mejora(r.media),r.rango.map(a=>a.toFixed(1)).join(' – '),r.avisos.length,r.fallos.length])tr.insertCell().textContent=valor;
+ tr.cells[4].className=r.media[0]>=r.media[1]?'bien':'mal';
+});
+function pintar(){
+ if(!imagenes.length)return;
+ paneles.forEach((c,j)=>{
+  if(c.parentElement.hidden)return;
+  const g=c.getContext('2d'),w=c.width,h=c.height;
+  g.clearRect(0,0,w,h);
+  const capa=a=>g.drawImage(a,x,y,w*zoom,h*zoom);
+  capa(imagenes[j]);
+  if(v!=='planta')return;
+  if(j===1&&$('#mask').checked&&imagenes[3])capa(imagenes[3]);
+  const corte=w*$('#split').value/100;
+  if(j!==1&&corte){
+   g.save();g.beginPath();g.rect(0,0,corte,h);g.clip();g.globalAlpha=$('#alpha').value/100;capa(imagenes[1]);g.restore();
+   g.fillStyle='white';g.fillRect(corte,0,3,h);
+  }
+  if($('#pts').checked)for(const [s,l,u,b] of datos[i].controles){
+    g.beginPath();g.arc(x+u*zoom,y+b*zoom,w/200,0,Math.PI*2);g.fillStyle='#ffdf62';g.fill();g.stroke();
+  }
+ });
+}
+function reiniciar(){zoom=1;x=y=0;pintar()}
+async function mostrar(){
+ const gen=++generacion,[n,m]=location.hash.slice(1).split('/');
+ i=Math.max(0,datos.findIndex(r=>r.nombre===n));v=Object.hasOwn(vistas,m)?m:'planta';
+ const r=datos[i],planta=v==='planta';
+ $('select').value=i;$('#fotos').hidden=!planta;$('main').className=planta?'':'dos';
+ paneles[1].parentElement.hidden=!planta;
+ for(const b of document.querySelectorAll('[data-v]'))b.classList.toggle('activo',b.dataset.v===v);
+ [...$('tbody').rows].forEach((t,j)=>t.classList.toggle('actual',j===i));
+ $('#local').textContent=r.titulo+' · '+r.desde+'–'+r.hasta+' m · Bordes '+fmt(r.media[0])+' → '+fmt(r.media[1])+' · '+r.pianos+' pianos · '+r.defensas+' líneas de defensa';
+ if(location.protocol.startsWith('http')){
+  const a=document.createElement('a');a.href='../../vuelta.html?circuito='+id+'#'+r.nombre;a.textContent='Explorar en 3D ↗';$('#local').append(a);
+ }
+ const ext=planta?'.png':'-'+v+'.jpg';
+ imagenes=[];for(const c of paneles)c.width=c.width;
+ const imgs=await Promise.all(['antes'+ext,planta?'foto.png':null,'despues'+ext,planta&&$('#mask').checked?'clases.png':null].map(async f=>{
+  if(!f)return null;const a=new Image();a.src=r.nombre+'/'+f;
+  try{await a.decode();return a}
+  catch(error){
+   if(f!=='clases.png')throw error;
+   if(gen===generacion){$('#mask').checked=false;$('#local').append(' · Sin segmentación para este tramo')}
+   return null;
+  }
+ }));
+ if(gen!==generacion)return;
+ imagenes=imgs;for(const c of paneles){c.width=imgs[0].width;c.height=imgs[0].height}
+ reiniciar();
+}
+for(const c of paneles){
+ c.onwheel=e=>{
+  e.preventDefault();const nuevo=Math.min(10,Math.max(1,zoom*Math.exp(-e.deltaY*.0015))),k=nuevo/zoom;
+  x=x*k+e.offsetX*c.width/c.clientWidth*(1-k);y=y*k+e.offsetY*c.height/c.clientHeight*(1-k);zoom=nuevo;pintar();
+ };
+ c.onpointerdown=e=>c.setPointerCapture(e.pointerId);
+ c.onpointermove=e=>{if(c.hasPointerCapture(e.pointerId)){x+=e.movementX*c.width/c.clientWidth;y+=e.movementY*c.height/c.clientHeight;pintar()}};
+}
+$('#reset').onclick=reiniciar;$('#prev').onclick=()=>ir(i-1);$('#next').onclick=()=>ir(i+1);
+$('select').onchange=e=>ir(+e.target.value);
+for(const a of document.querySelectorAll('input'))a.oninput=a.id==='mask'?mostrar:pintar;
+onkeydown=e=>{if(e.target.matches('input,select'))return;if(e.key==='ArrowRight')ir(i+1);if(e.key==='ArrowLeft')ir(i-1)};
+onhashchange=mostrar;mostrar();
+</script></html>

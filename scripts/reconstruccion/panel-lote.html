@@ -1,0 +1,105 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monza · Corrección de la vuelta</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;width:min(97vw,1640px);background:#101618;color:#f5faf9;font:14px system-ui;font-variant-numeric:tabular-nums}
+header,nav,footer{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:12px 0}
+h1{font-size:19px;border-left:4px solid #ee5045;padding-left:12px;margin:0 auto 0 0;letter-spacing:1px}
+button,select{border:none;background:#2c393f;color:white;border-radius:6px;padding:8px 10px;font:inherit;cursor:pointer}
+button:hover,select:hover{outline:1px solid #86e5ce}
+[aria-pressed=true],tr:hover,tr.actual{background:#86e5ce;color:#101618}
+output,strong{color:#92eed5}input{accent-color:#86e5ce;vertical-align:middle;max-width:120px}
+main{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;height:62vh}
+figure{margin:0;position:relative;min-width:0;overflow:hidden;background:#192125;border-radius:6px}
+canvas{width:100%;height:100%;cursor:grab;touch-action:none}
+b{position:absolute;top:10px;left:10px;background:#101618df;padding:6px 9px;border-radius:5px;pointer-events:none}
+p,footer{color:#c0cdd0;line-height:1.55}small{font-size:13px;color:#bdcbd0}
+table{width:100%;border-collapse:collapse;white-space:nowrap}td,th{text-align:right;border-bottom:1px solid #304248;padding:8px}
+th:first-child,td:first-child{text-align:left}tbody tr,summary{cursor:pointer}summary{padding:10px 0;color:#92eed5}
+details{margin-bottom:20px}article{overflow:auto}
+@media(max-width:740px){body{font-size:12px}main{height:45vh}b{left:2px;top:3px;padding:4px}}
+</style>
+<header><h1>MONZA · VUELTA COMPLETA</h1><strong></strong><button id="ver">Tabla de resultados ↓</button></header>
+<nav><button id="prev" aria-label="Anterior">←</button><select aria-label="Tramo"></select><button id="next" aria-label="Siguiente">→</button>
+<button id="todo">Conjunto</button><button id="detalle">Mayor cambio</button><button id="puntos">Puntos</button>
+<label>Ortofoto <input type="range" min="0" max="100" value="0"></label><button id="modo">Separador</button></nav>
+<output></output>
+<main><figure><canvas></canvas><b>Antes</b></figure><figure><canvas></canvas><b>Esri · Ortofoto</b></figure><figure><canvas></canvas><b>Después</b></figure></main>
+<footer>Arrastra o usa la rueda en cualquier vista. El deslizador mezcla la foto con ambas capturas 3D. Activa Separador para comparar mediante un corte vertical.</footer>
+<details open><summary>Resultados por tramo · Selecciona una fila para verla</summary>
+<article><table><thead><tr><th>Tramo</th><th>Ajuste aplicado</th><th>Puntos</th><th>Error medio (cm)</th><th>Reducción</th><th>Históricos (cm)</th><th>IoU asfalto</th><th>IoU grava</th><th>Ancho final (m)</th></tr></thead><tbody></tbody></table></article>
+<p>El error medio mide la distancia al borde más cercano en puntos detectados sobre posibles líneas blancas. Se excluyeron esos cortes del ajuste de bordes y de la selección por distancia. Los históricos son los controles previos. Los puntos rojos superan 60 cm. La vista Mayor cambio se centra en el punto con mayor diferencia absoluta de error o en el contorno de grava si solo cambió esa superficie.</p>
+<p>El IoU compara el área coincidente con la unión de las máscaras de cada superficie. Se usan el mismo margen y las mismas exclusiones en ambas versiones. El asfalto incluye escapatorias. Las sombras y las marcas pueden confundir la clasificación. Los porcentajes de ajuste indican la intensidad aplicada, no la mejora. Los controles y las máscaras proceden de la misma ortofoto. Fecha de vuelo sin confirmar.</p></details>
+<script>
+const datos=DATOS_JSON;
+const $=s=>document.querySelector(s), paneles=[...document.querySelectorAll("canvas")],lista=$("select");
+const fmt=(n,d=1)=>n.toFixed(d).replace(".",","), par=(r,f,d=1)=>r.datos.map(x=>fmt(f(x),d)).join(" → ");
+const suma=f=>datos.reduce((v,r)=>v+f(r),0);
+const global=i=>suma(r=>r.datos[i].media*r.datos[i].puntos.length)/suma(r=>r.datos[i].puntos.length);
+const reduccion=(a,b)=>a?fmt(100*(1-b/a))+" %":"—";
+$("strong").textContent="Error medio   "+fmt(100*global(0))+" → "+fmt(100*global(1))+" cm   ·   Reducción "+reduccion(global(0),global(1));
+datos.forEach((r,i)=>{
+ const [a,b]=r.datos;
+ lista.add(new Option((i+1)+" · "+r.nombre.toUpperCase(),i));
+ const fila=$("tbody").insertRow();
+ const iou=k=>Math.max(a.superficies[k].modelo,b.superficies[k].modelo)?par(r,x=>100*x.superficies[k].iou)+" %":"—";
+ for(const valor of [lista.options[i].text,r.tipo,a.puntos.length,par(r,x=>100*x.media),reduccion(a.media,b.media),par(r,x=>100*x.historico),iou("asfalto"),iou("grava"),fmt(b.min)+" – "+fmt(b.max)])fila.insertCell().textContent=valor;
+ fila.onclick=()=>{abrir(i);window.scrollTo(0,0)};
+});
+let fotos,r,x,y,h,escala,puntos=false,corte=false,turno=0;
+function pintar(){
+ if(!fotos)return;
+ paneles.forEach((c,i)=>{
+  const w=c.width=Math.round(c.clientWidth*devicePixelRatio),alto=c.height=Math.round(c.clientHeight*devicePixelRatio),g=c.getContext("2d");
+  escala=alto/h;
+  g.translate(w/2,alto/2);g.scale(escala,escala);g.translate(-x,-y);
+  g.drawImage(fotos[i],0,0);
+  if(i!==1){
+    const t=$("input").value/100;g.save();
+    if(corte){g.beginPath();g.rect(x-w/2/escala,y-h/2,w*t/escala,h);g.clip()}else g.globalAlpha=t;
+    g.drawImage(fotos[1],0,0);g.restore();
+    if(corte){g.fillStyle="white";g.fillRect(x+(t-.5)*w/escala,y-h/2,2/escala,h)}
+  }
+  if(puntos)for(const p of r.datos[i===2?1:0].puntos){
+   g.beginPath();g.arc(p.x,p.y,4*devicePixelRatio/escala,0,2*Math.PI);
+   g.lineWidth=2*devicePixelRatio/escala;g.strokeStyle=i===1?"#ffcd48":p.metros>.6?"#ff4545":"#00ffe2";g.stroke();
+  }
+ });
+}
+function conjunto(){
+ if(!fotos)return;
+ x=fotos[1].width/2;y=fotos[1].height/2;h=Math.max(2*y,2*x*paneles[0].clientHeight/paneles[0].clientWidth);pintar();
+}
+function detalle(){
+ if(!fotos)return;
+ const [a,b]=r.datos;
+ const diferencias=a.puntos.map((p,j)=>Math.abs(p.metros-b.puntos[j].metros));
+ const p=r.foco??a.puntos[diferencias.indexOf(Math.max(...diferencias))];
+ x=p.x;y=p.y;h=105/r.m;pintar();
+}
+async function abrir(i){
+ const t=++turno;fotos=null;r=datos[i];lista.selectedIndex=i;
+ [...$("tbody").rows].forEach((el,j)=>el.classList.toggle("actual",j===i));
+ const n=r.nombre;location.hash=n;
+ $("output").textContent="Cargando "+n+"…";
+ const conjuntoFotos=await Promise.all([n+"/antes.png",n+"/foto.png",n+"/despues.png"].map(async src=>{const img=new Image();img.src=src;await img.decode();return img}));
+ if(t!==turno)return;
+ fotos=conjuntoFotos;
+ $("output").textContent=r.tipo+"  ·  Error medio "+par(r,v=>100*v.media)+" cm  ·  "+r.datos[0].puntos.length+" puntos  ·  Ancho máximo "+par(r,v=>v.max,2)+" m";
+ if(r.tipo==="Conservado")conjunto();else detalle();
+}
+$("#todo").onclick=conjunto;$("#detalle").onclick=detalle;
+$("#puntos").onclick=e=>{puntos=!puntos;e.currentTarget.ariaPressed=String(puntos);pintar()};
+$("#modo").onclick=e=>{corte=!corte;e.currentTarget.ariaPressed=String(corte);$("input").value=corte?50:0;pintar()};
+$("#ver").onclick=()=>{$("details").open=true;$("details").scrollIntoView()};
+lista.onchange=()=>abrir(lista.selectedIndex);
+$("#prev").onclick=()=>abrir((lista.selectedIndex+datos.length-1)%datos.length);
+$("#next").onclick=()=>abrir((lista.selectedIndex+1)%datos.length);
+paneles.forEach(c=>{
+ c.onpointerdown=e=>c.setPointerCapture(e.pointerId);
+ c.onpointermove=e=>{if(c.hasPointerCapture(e.pointerId)){x-=e.movementX*devicePixelRatio/escala;y-=e.movementY*devicePixelRatio/escala;pintar()}};
+ c.onwheel=e=>{e.preventDefault();const nuevo=Math.min(12000,Math.max(75,h*Math.exp(e.deltaY*.001)));
+ x+=(e.offsetX-c.clientWidth/2)*(h-nuevo)/c.clientHeight;y+=(e.offsetY-c.clientHeight/2)*(h-nuevo)/c.clientHeight;h=nuevo;pintar()};
+});
+$("input").oninput=window.onresize=pintar;
+abrir(Math.max(0,datos.findIndex(d=>d.nombre===location.hash.slice(1))));
+</script></html>

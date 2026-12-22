@@ -1,0 +1,35 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monza · Verificación por tramos</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101618;color:#fff;font:14px system-ui;height:100dvh;display:flex;flex-direction:column}
+header{background:#1b252a;padding:12px 2%;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+strong{border-left:4px solid #ef4044;padding:0 12px;font-style:italic;letter-spacing:2px}
+button,select{font:inherit;border:0;background:#36454d;color:white;padding:7px 12px;border-radius:4px;cursor:pointer}
+output{color:#86e5ce;font-variant-numeric:tabular-nums}iframe{flex:1;width:100%;border:0}
+details{padding:5px 2%;color:#ccd7db}summary{cursor:pointer}
+</style>
+<header><strong>MONZA</strong><button aria-label="Anterior">←</button><select aria-label="Tramo"></select><button aria-label="Siguiente">→</button><output></output></header>
+<a hidden style="color:#86e5ce;margin:5px 2%">Comparar antes y después del ajuste automático ↗</a>
+<details><summary>Cómo leer las superficies y los controles · Detección de verde experimental</summary>
+<p id="balance"></p>
+El índice IoU divide el área coincidente entre la unión de ambas áreas. Compara la planta de cada tramo con una clasificación aproximada por color de la ortofoto. Incluye un margen de 5 m y agrupa pista y escapatorias asfaltadas. Las sombras, la vegetación, las vías auxiliares y las uniones pueden falsear el resultado. Se omiten clases con menos de 20 m² de unión. El error medio mide la distancia de los puntos de control al borde más cercano. Los controles pueden compartir sesgos con el trazado.</details>
+<iframe title="Comparador de ortofoto y reconstrucción"></iframe>
+<script>
+const datos=RESULTADOS_JSON,lista=document.querySelector("select"),botones=document.querySelectorAll("button");
+datos.forEach((d,i)=>lista.add(new Option((i+1)+" · "+d.nombre.toUpperCase()+" · "+d.desde+"–"+d.hasta+" m",i)));
+const porcentaje=d=>d.unionM2<20?"—":Math.round(100*d.iou)+" %";
+const suma=f=>datos.reduce((s,d)=>s+f(d),0);
+const global=n=>(100*suma(d=>(d[n].iou||0)*d[n].unionM2)/suma(d=>d[n].unionM2)).toFixed(1)+" %";
+document.getElementById("balance").textContent=datos.length+" tramos · "+suma(d=>d.muestras)+" comprobaciones · "+suma(d=>d.fallos)+" fallos · "+suma(d=>d.controles)+" controles · IoU ponderado por área de unión en cada tramo · Asfalto "+global("asfalto")+" · Grava "+global("grava")+" · Verde "+global("verde");
+function abrir(i){
+ const d=datos[i];lista.selectedIndex=i;
+ const enlace=document.querySelector("a");
+ enlace.hidden=!d.cambios;
+ enlace.href=d.nombre+"/cambios.html";
+ document.querySelector("iframe").src=d.ruta;
+ document.querySelector("output").textContent="IoU   Asfalto "+porcentaje(d.asfalto)+"   ·   Grava "+porcentaje(d.grava)+"   ·   Verde "+porcentaje(d.verde)+"   |   Error medio "+(d.controles?d.media.toFixed(2)+" m":"—")+"   ·   "+d.fallos+" fallos de paso";
+}
+lista.onchange=()=>abrir(lista.selectedIndex);
+botones.forEach((b,i)=>b.onclick=()=>abrir((lista.selectedIndex+2*i-1+datos.length)%datos.length));
+abrir(Math.min(2,datos.length-1));
+</script></html>

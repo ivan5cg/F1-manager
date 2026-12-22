@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="es">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Circuitos · Vuelta completa</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#10171b;color:white;font:14px system-ui}
+main,canvas,#etiquetas{position:absolute;inset:0;width:100%;height:100%}#etiquetas{pointer-events:none;overflow:hidden}
+header,nav{position:fixed;left:2%;display:flex;align-items:center;gap:6px;flex-wrap:wrap;background:#10171bef;padding:10px;border-radius:10px;max-width:96%}header{top:3%}nav{bottom:3%;width:96%}
+strong{border-left:4px solid #eb443b;padding:0 12px;font-style:italic;letter-spacing:1px}
+button,a,select{font:inherit;color:white;text-decoration:none;background:#2c363e;border:0;border-radius:5px;padding:8px 12px;cursor:pointer}
+[aria-pressed=true]{color:#102320;background:#79ebce}button:hover,a:hover{outline:1px solid white}
+input{flex:1;accent-color:#79ebce;min-width:110px}output{font-variant-numeric:tabular-nums}
+</style>
+<main><canvas></canvas><div id="etiquetas"></div></main>
+<header><strong>VUELTA</strong><select aria-label="Tramo"></select>
+<button>Planta</button><button>Aérea</button><button>A bordo</button><button>Circuito</button></header>
+<nav><button id="play">Recorrer</button><input type="range" min="0" max="1" value="0" aria-label="Metro de vuelta"><output>Cargando…</output></nav>
+<script type="module">
+import { Vista3DEditor } from "./src/ui/editor/vista3d";
+import { getTrackVisual } from "./src/ui/trackVisuals";
+const params=new URLSearchParams(location.search);
+const id=params.get("circuito")||"barcelona";
+const original=params.has("original");
+const planes=import.meta.glob("./data/tramos/vueltas/*.json",{import:"default"});
+const datos=import.meta.glob("./data/tramos/*.json",{import:"default"});
+const plan=await planes["./data/tramos/vueltas/"+id+".json"]();
+const perfiles=Object.fromEntries(await Promise.all(Object.keys(plan).map(async n=>[n,await datos["./data/tramos/"+n+".json"]()])));
+const longitud=Object.values(perfiles).at(-1).hasta;
+document.title=id.toUpperCase()+" · "+(original?"Original":"Reconstrucción");
+import { proyeccion } from "./src/ui/editor/proyeccion";
+const $=s=>document.querySelector(s), lista=$("select"), barra=$("input"), botones=document.querySelectorAll("header button");
+barra.max=longitud;
+$("strong").textContent=document.title;
+if(original)params.delete("tramos");else params.set("tramos",id);
+history.replaceState(null,"","?"+params.toString()+location.hash);
+const vista=new Vista3DEditor({canvas:$("canvas"),box:$("main"),labels:$("#etiquetas"),onPickTrack:()=>{}});
+let modo=0,s=0,activo=false;
+const nombres=Object.keys(perfiles);
+const etiquetas=nombres.map(n=>plan[n].titulo||n);
+nombres.forEach((v,i)=>lista.add(new Option(etiquetas[i],v)));
+function mostrar(){
+  const tramo=nombres.find(n=>s<perfiles[n].hasta)??nombres.at(-1);
+  lista.value=tramo;barra.value=s;$("output").textContent=Math.round(s)+" m";
+  const config=[{modo:"cenital",cenitalS:s,cenitalSpan:132},{modo:"heli",s,heliDist:158,heliAltura:150},
+    {modo:"abordo",s,altura:1.55,yaw:0,pitch:-3,fov:66},{modo:"cenital",cenitalS:undefined,cenitalSpan:undefined}][modo];
+  vista.setCamara({...config,centro:undefined});
+  botones.forEach((b,i)=>b.ariaPressed=String(i===modo));
+}
+function parar(){activo=false;$("#play").textContent="Recorrer"}
+function elegir(n){parar();s=(perfiles[n].desde+perfiles[n].hasta)/2;if(modo===3)modo=0;mostrar()}
+lista.onchange=()=>elegir(lista.value);
+barra.oninput=()=>{parar();s=+barra.value;if(modo===3)modo=0;mostrar()};
+botones.forEach((b,i)=>b.onclick=()=>{modo=i;if(i===3)parar();mostrar()});
+$("#play").onclick=()=>{
+ if(activo)return parar();
+ activo=true;if(modo===3)modo=0;$("#play").textContent="Pausar";
+ let ultimo=performance.now();
+ function paso(t){if(!activo)return;s=(s+Math.min(120,t-ultimo)*.032)%longitud;ultimo=t;mostrar();requestAnimationFrame(paso)}
+ requestAnimationFrame(paso);
+};
+await vista.cargarCircuito(id,getTrackVisual(id));
+elegir(nombres.includes(location.hash.slice(1))?location.hash.slice(1):nombres[0]);
+window.addEventListener("resize",()=>vista.resize());
+if(import.meta.env.DEV && location.search.includes("auditar"))window.vistaAuditoria=vista;
+window.encuadrarMosaico=n=>{vista.resize();
+ parar();
+ const d=perfiles[n],g=proyeccion(d),[x,y]=g.metros([128*d.teselas[2],128*d.teselas[3]]);
+ vista.setCamara({modo:"cenital",cenitalS:(d.desde+d.hasta)/2,centro:[x,-y],cenitalSpan:d.teselas[3]*256*g.m/(2*1.45*Math.tan(22*Math.PI/180))});
+};
+window.toma=(n,tipo,metro)=>{
+ parar();modo=tipo==="abordo"?2:tipo==="aerea"?1:0;
+ s=metro??plan[n].camara??(perfiles[n].desde+perfiles[n].hasta)/2;
+ mostrar();
+};
+const metro=Number(params.get("metro"));
+if(params.has("metro")&&Number.isFinite(metro)&&metro>=0&&metro<=longitud)
+  window.toma(lista.value,params.get("vista")||"abordo",metro);
+</script></html>
+

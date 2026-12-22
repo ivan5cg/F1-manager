@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Defensas y escapatorias</title>
+<style>
+*{box-sizing:border-box}body{background:#10151d;color:#eef3f8;font:15px system-ui;max-width:1600px;margin:auto;padding:2vw}
+header,nav,footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}h1{font-size:23px;margin:0 auto 0 0}
+strong,a{color:#61e8bc}p,small,summary{color:#b4c2cf;line-height:1.55}.rojo{color:#ff8268}
+button,select{font:inherit;background:#222d3c;color:inherit;border:1px solid #394658;border-radius:8px;padding:8px 11px;cursor:pointer;max-width:100%}button:hover,tr:hover{background:#324457}
+main{display:grid;grid-template-columns:1fr 1fr;gap:10px}figure{position:relative;margin:0;overflow:hidden;border-radius:9px}
+img,canvas{display:block;width:100%;aspect-ratio:16/9}label{position:absolute;top:10px;left:10px;background:#10151de6;padding:6px 12px;border-radius:5px;font-weight:bold}
+main.corte{display:block;position:relative;max-width:960px;margin:auto;touch-action:none;cursor:ew-resize}
+.corte figure:first-child{position:absolute;inset:0;z-index:1;clip-path:inset(0 calc(100% - var(--p)) 0 0)}
+.corte figure:last-of-type label{right:10px;left:auto}
+.corte i{position:absolute;top:0;bottom:0;left:var(--p);width:2px;background:white;z-index:2}
+footer{margin-top:12px}input{width:26%;accent-color:#65e8bc}section{display:grid;grid-template-columns:1fr 1fr;gap:22px;margin-top:18px}
+section[hidden]{display:none}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{text-align:left;padding:9px;border-bottom:1px solid #354354}tr{cursor:pointer}tr.sel{background:#24404a}
+@media(max-width:850px){section,main{grid-template-columns:1fr}td,th{font-size:12px;padding:5px}}
+</style>
+<header><h1>Defensas y escapatorias</h1><div id="total"></div></header>
+<nav><button id="prev">←</button><select aria-label="Cámara"></select><button id="next">→</button><button id="modo">Separador</button></nav>
+<main><figure><img alt="Antes"><label>Antes</label></figure><figure><img alt="Después"><label>Después</label></figure><i></i></main>
+<footer><input hidden type="range" aria-label="Separador" value="50"><strong id="estado"></strong></footer>
+<section><div><canvas width="1080" height="607"></canvas><small>Ortofoto © Esri y sus proveedores · <b class="rojo">Antes</b> / <strong>Después</strong></small></div>
+<div><table><thead><tr><th>Defensa</th><th>Interior antes</th><th>Después</th></tr></thead><tbody></tbody></table>
+<p>Se mide la longitud de defensa situada al menos 1,25 m dentro de grava, asfalto de escape o pintura. Los contactos del motor se agrupan por proximidad. Incluyen viales y bloques de desvío, por lo que un contacto requiere interpretación.</p>
+<p id="datos"></p></div></section>
+<script>
+const datos=DATOS_JSON,$=s=>document.querySelector(s),metros=n=>n.toFixed(1).replace('.',',')+' m';
+const nombres={'bcn-final':'Últimas curvas · T13–T14',grande:'Curva Grande',parabolica:'Parabólica'};
+const lista=[];
+for(const d of datos){
+ const nombre=d.id[0].toUpperCase()+d.id.slice(1);
+ for(const [i,h] of d.casos.entries()){
+  const f=d.cambios.find(k=>k.fotos.some(a=>a.i===i));
+  lista.push({d,i,h,f,nombre});
+ }
+}
+lista.sort((a,b)=>Number(!!b.f)-Number(!!a.f));
+$('#total').textContent='Contactos en el motor · '+datos.map(d=>d.id+' '+d.antes+' → '+d.despues).join('   /   ');
+for(const [k,{nombre,h,f}] of lista.entries())$('select').add(new Option(nombre+' · '+h.s+' m · '+(f?nombres[f.nombre]||f.nombre:'Revisión'),k));
+let j=0,gen=0;
+function ir(k){const {d,i}=lista[(k+lista.length)%lista.length];location.hash=d.id+'/'+i}
+async function mostrar(){
+ if(!lista.length){$('main').style.display='none';$('nav').style.display='none';$('section').hidden=true;$('#estado').textContent='Sin contactos iniciales que comparar';return}
+ const g=++gen,[id,n]=location.hash.slice(1).split('/');
+ j=Math.max(0,lista.findIndex(c=>c.d.id===id&&c.i===Number(n)));
+ const {d,i,f}=lista[j];$('select').value=j;
+ document.querySelectorAll('img').forEach((a,k)=>a.src=d.id+'/'+i+'-'+(k?'despues':'antes')+'.jpg');
+ $('#estado').textContent=f?'Longitud dentro de la escapatoria en esta defensa · '+metros(f.interior)+' → '+metros(f.resto):'Cámara de control · Sin intervención asignada en este punto';
+ $('tbody').replaceChildren();
+ for(const circuito of datos)for(const r of circuito.cambios){
+  const tr=$('tbody').insertRow();if(r===f)tr.className='sel';
+  for(const s of [nombres[r.nombre]||r.nombre,metros(r.interior),metros(r.resto)])tr.insertCell().textContent=s;
+  tr.onclick=()=>{const k=lista.findIndex(c=>c.f===r);if(k>=0)ir(k)};
+ }
+ $('#datos').innerHTML=datos.map(d=>'<a href="'+d.id+'/aplicado.json">Diagnóstico de '+d.id+'</a>').join(' · ');
+ const c=$('canvas'),ctx=c.getContext('2d');ctx.clearRect(0,0,c.width,c.height);c.parentElement.hidden=!f;
+ if(!f)return;
+ const a=new Image();a.src='../'+f.nombre+'/foto.png';await a.decode();if(g!==gen)return;
+ const {x,y}=f.fotos.find(h=>h.i===i);
+ const k=Math.max(c.width/a.width,c.height/a.height,1.15);
+ const ox=Math.min(0,Math.max(c.width-a.width*k,c.width/2-x*k)),oy=Math.min(0,Math.max(c.height-a.height*k,c.height/2-y*k));
+ ctx.drawImage(a,ox,oy,a.width*k,a.height*k);
+ for(const [linea,color] of [[f.antes,'#ff694d'],[f.despues,'#28ffc0']]){
+  ctx.beginPath();for(const [u,v] of linea)ctx.lineTo(u*k+ox,v*k+oy);
+  ctx.strokeStyle='#0009';ctx.lineWidth=7;ctx.stroke();ctx.strokeStyle=color;ctx.lineWidth=4;ctx.stroke();
+ }
+}
+$('select').onchange=e=>ir(+e.target.value);$('#prev').onclick=()=>ir(j-1);$('#next').onclick=()=>ir(j+1);
+const panel=$('main'),r=$('input');
+$('#modo').onclick=()=>{const corte=panel.classList.toggle('corte');r.hidden=!corte;$('#modo').textContent=corte?'En paralelo':'Separador'};
+r.oninput=()=>panel.style.setProperty('--p',r.value+'%');r.oninput();
+panel.onpointerdown=e=>{if(r.hidden)return;e.preventDefault();panel.setPointerCapture(e.pointerId);panel.onpointermove(e)};
+panel.onpointermove=e=>{if(panel.hasPointerCapture(e.pointerId)){r.value=(e.clientX-panel.getBoundingClientRect().left)/panel.clientWidth*100;r.oninput()}};
+onkeydown=e=>{if(e.target.matches('input,select'))return;if(e.key==='ArrowRight')ir(j+1);if(e.key==='ArrowLeft')ir(j-1)};
+onhashchange=mostrar;mostrar();
+</script></html>

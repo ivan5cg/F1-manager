@@ -16,6 +16,11 @@
 //    (F1_TRACK_ADS, más abajo), por decisión del proyecto.
 import { escalaMonoplaza, cotaPeralte, perfilPiano, fraccionBoxes, esGradaOsmValida, progresoBoxesReal, alturaMuroPitSintetico } from "./geometriaVisual";
 import * as THREE from "three";
+import { intervalos, relieveComun, sitioProtegido, lateralLibre } from "./editor/conjunto";
+import { tramosMonza } from "./editor/monza";
+import { crearTramo } from "./editor/tramoLocal";
+const planesLocales=import.meta.env?.MODE ? import.meta.glob("../../data/tramos/vueltas/*.json",{eager:true,import:"default"}) : {};
+const perfilesPorRuta=import.meta.env?.MODE ? import.meta.glob("../../data/tramos/*.json",{eager:true,import:"default"}) : {};
 import { crearRuidoNubes, LADO_NUBES, VERTICE_CIELO, VOLUMEN_NUBES } from "./nubes3d";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { TexturePass } from "three/addons/postprocessing/TexturePass.js";
@@ -72,6 +77,14 @@ const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t 
  */
 export function createMap3d(opt) {
 const sess = opt.sess, track = sess.track;
+const activar=new URLSearchParams(globalThis.location?.search).get("tramos")===track.id;
+const plan=activar&&planesLocales["../../data/tramos/vueltas/"+track.id+".json"];
+const perfilesLocales = activar&&track.id==="monza" ? tramosMonza() :
+  plan ? Object.keys(plan).map(n=>crearTramo(perfilesPorRuta["../../data/tramos/"+n+".json"])) :
+  opt.tramosLocales ?? (opt.tramoLocal ? [opt.tramoLocal] : []);
+// Mantener en el mismo sistema el carril, los cajones y el recorrido visual.
+const pitCalibrado = activar ? perfilesLocales.find(p=>p.desplazamientoBoxes)?.desplazamientoBoxes : undefined;
+if (perfilesLocales.length) opt.scale1a1=true;
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const hourMode = "sesion", qMode = "auto";
 let W_REAL = 6.5; // media anchura media de la pista (m); cada circuito pone la suya
@@ -414,7 +427,7 @@ function paintTrackAds(adBrands) {
 }
 paintTrackAds(null);
 if (opt.debug) opt.debug.signCanvas = signCanvas;
-const DBG = opt.debug || {}; DBG.scene = scene;
+const DBG = opt.debug || {}; DBG.scene = scene; DBG.renderer = renderer;
 U.uAds = { value: adsTex };
 
 // material de las cintas (asfalto, hierba, grava, muros)
@@ -1506,8 +1519,10 @@ PROP_DEPTH.customProgramCacheKey = () => "decorado-sombra";
  * de near(fn) (rótulos, balcones, pilares, banderas…) solo se dibuja con el tramo cerca (ver propLod).
  */
 const PROP_CHUNK = 400;
+const inspeccionar=import.meta.env?.DEV && new URLSearchParams(globalThis.location?.search).has("auditar");
 function propBuilder() {
   const P = [], AN = [], SD = [], LW = [], CO = [], PA = [], CH = [], LV = [], f = mkS();
+  const etapas = [];
   const NCH = Math.max(1, Math.round(T.L / PROP_CHUNK)), CHL = T.L / NCH;
   let tx = 1, tz = 0, wr = 1, sg = 1, ch = 0, lv = 0, slopeY = 0;
   const col = new THREE.Color(), f1s = mkS(), f2s = mkS();
@@ -1575,6 +1590,7 @@ function propBuilder() {
       if (sg > 0) { u0 = -u0; u1 = -u1; } // visto desde la pista, en el lado derecho el texto corre hacia atrás
       B.quad([x0, y0, z, lw, lm, u0, 0], [x1, y0, z, lw, lm, u1, 0], [x1, y1, z, lw, lm, u1, 1], [x0, y1, z, lw, lm, u0, 1], 0xffffff, 4, cell);
     },
+    etapa(nombre) { if(inspeccionar) etapas.push([P.length/3,nombre]); },
     mark: () => P.length,
     /** Quita el detalle fino añadido desde m (lo demás se queda tal cual). */
     dropFine(m) {
@@ -1625,9 +1641,15 @@ function propBuilder() {
       }
       const P2 = new Float32Array(nv * 3), AN2 = new Float32Array(nv * 3), SD2 = new Float32Array(nv * 3), CO2 = new Float32Array(nv * 3), LW2 = new Float32Array(nv), PA2 = new Float32Array(nv * 4);
       const kMax = T.Wov / W_REAL, v3 = new THREE.Vector3();
+      const tipos=inspeccionar?new Uint8Array(nt):null;
+      let fase=0;
       for (let t = 0; t < nt; t++) {
         const b = t * 3, slot = CH[b] * 3 + LV[b], box = chunks[CH[b]].box;
         for (let j = 0; j < 3; j++) {
+          if(tipos && j===0){
+            while(fase+1<etapas.length && etapas[fase+1][0]<=b)fase++;
+            tipos[at0[slot]/3]=fase;
+          }
           const i = b + j, d = at0[slot]++;
           for (let a = 0; a < 3; a++) { P2[d * 3 + a] = P[i * 3 + a]; AN2[d * 3 + a] = AN[i * 3 + a]; SD2[d * 3 + a] = SD[i * 3 + a]; CO2[d * 3 + a] = CO[i * 3 + a]; }
           LW2[d] = LW[i]; for (let a = 0; a < 4; a++) PA2[d * 4 + a] = PA[i * 4 + a];
@@ -1650,6 +1672,7 @@ function propBuilder() {
       g.setIndex(idx); g.setDrawRange(0, nv);
       const m = new THREE.Mesh(g, propMat());
       m.customDepthMaterial = PROP_DEPTH; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.renderOrder = 6;
+      if(tipos)m.userData.auditoria={tipos,nombres:etapas.map(e=>e[1])};
       m.userData.lod = { chunks, state: new Uint8Array(NCH).fill(255), nv };
       return m;
     },
@@ -1736,6 +1759,7 @@ function buildWorld() {
     world.trackKit?.dispose();
     for (const o of world.all) {
       scene.remove(o);
+      if (o.userData?.tramoLocal) o.material.dispose();
       if (o.geometry && !o.userData?.sharedGeo) o.geometry.dispose();
       if (o.userData?.far) { o.userData.near.dispose(); o.userData.far.dispose(); }
     }
@@ -1755,6 +1779,32 @@ function buildWorld() {
     return Math.max(1 - sstep(0, rIn, dBefore), 1 - sstep(0, rOut, dAfter));
   };
   /** Cinta a lo largo de la pista. cols(i, s) devuelve, por columna, [lado en anchuras, lado en metros, altura, u]. */
+  const {lista:tramos,ocupados} = intervalos(perfilesLocales,track.id,n,T.ds);
+  const sustituido = i => !!ocupados[Math.floor(i)];
+  const despejar = (s,lat,radio,maximo=65) => sustituido(s/T.ds)
+    ? lateralLibre(tramos,sample(s,mkS()),lat,radio,maximo) : lat;
+  // Los postes y las torres deben quedar protegidos por una defensa.
+  // Alejar un objeto hasta detrás de la barrera. Sin zonas declaradas devuelve el mismo sitio.
+  const fueraDeZona = (s,lat,radio) => {
+    if(!sustituido(s/T.ds))return lat;
+    const q=sample(s,mkS()),zona=d=>tramos.some(({tramo})=>tramo.protegido(q.x+d*q.rx,q.z+d*q.rz,radio));
+    if(!zona(lat))return lat;
+    for(let d=.5;d<=65;d+=.5){
+      const l=lat+Math.sign(lat)*d;
+      if(!zona(l)&&!tramos.some(({tramo})=>tramo.sinArboles(q.x+l*q.rx,q.z+l*q.rz,radio)))return l;
+    }
+    return null;
+  };
+  const proteger = (s,lat,radio) => {
+    if(!sustituido(s/T.ds))return lat;
+    const q=sample(s,mkS()),lado=Math.sign(lat);
+    const libre=fueraDeZona(s,lat,radio);
+    if(libre!==lat)return libre;
+    if(!tramos.some(({tramo})=>tramo.sinArboles(q.x+lat*q.rx,q.z+lat*q.rz,radio)))return lat;
+    const d=sitioProtegido(tramos,q,lado);
+    return despejar(s,d===null?lat:lado*d,radio);
+  };
+  let conservarBoxes = false;
   function ribbon(i0, count, cols, mat, order, road, extra) {
     const N = count + 1, C = cols(0, 0).length, V = N * C;
     const P = new Float32Array(V * 3), NO = new Float32Array(V * 3), S = new Float32Array(V * 3), ED = new Float32Array(V * 3), GEO = new Float32Array(V * 4);
@@ -1793,7 +1843,10 @@ function buildWorld() {
       }
     }
     const idx = [];
-    for (let k = 0; k < count; k++) for (let j = 0; j < C - 1; j++) { const a = k * C + j, b = a + C; idx.push(a, a + 1, b, a + 1, b + 1, b); }
+    for (let k = 0; k < count; k++) {
+      if (tramos.length && !conservarBoxes && sustituido(mod(i0 + k, n))) continue;
+      for (let j = 0; j < C - 1; j++) { const a = k * C + j, b = a + C; idx.push(a, a + 1, b, a + 1, b + 1, b); }
+    }
     const g = new THREE.BufferGeometry();
     const set = (name, arr, size) => g.setAttribute(name, new THREE.BufferAttribute(arr, size));
     set("position", P, 3); set("normal", NO, 3); set("aSide", S, 3); set("aEdge", ED, 3); set("aGeo", GEO, 4);
@@ -1843,6 +1896,7 @@ function buildWorld() {
   let dObj = (DBG.objs = { tv: [], puente: [], focos: [], comisarios: [], frenada: brakes.map((bi) => mod(bi * T.ds - 128, T.L)), viejos: 0 });
   let terrYFn = (x, z) => (T.env ? T.env.at(x, z) : T.hmean);
   const trees = [];
+  let inicioObjetos=0,finObjetos=0;
   const glbPkg = opt.circuitoGlb ?? paqueteCircuitoCargado(track.id);
 
   if (glbPkg) {
@@ -2141,6 +2195,7 @@ function buildWorld() {
     }
   }
   // ---- Calle de boxes real (OSM) o paralela sintética
+  conservarBoxes = true;
   const pitExitEnd = T.pitTunnel ? T.pitTunnel.sMerge : mod(track.pit.exit + (T.pitExitExt ?? 0), T.L);
   const pitLead = T.pitLead ?? 0;
   const pitVisEntry = mod(track.pit.entry - pitLead, T.L);
@@ -2252,7 +2307,9 @@ function buildWorld() {
         GEO[v * 4] = c[0]; GEO[v * 4 + 1] = c[1]; GEO[v * 4 + 2] = c[2]; GEO[v * 4 + 3] = 0;
         UU[v] = c[3]; VV[v] = ps[k]; WR[v] = 1;
       }
-      if (k < M) { const a = k * 2, b = a + 2; idx.push(a, a + 1, b, a + 1, b + 1, b); }
+      // Con tramos reconstruidos la cinta no debe asomar sobre la calzada.
+      const tapada = k < M && tramos.some(({tramo}) => tramo.enCalzada(px[k], pz[k], 1) && tramo.enCalzada(px[k + 1], pz[k + 1], 1));
+      if (k < M && !tapada) { const a = k * 2, b = a + 2; idx.push(a, a + 1, b, a + 1, b + 1, b); }
     }
     const pg = new THREE.BufferGeometry();
     const set = (nm, arr, sz) => pg.setAttribute(nm, new THREE.BufferAttribute(arr, sz));
@@ -2326,6 +2383,13 @@ function buildWorld() {
     // Zona de trabajo delante de garajes y plataforma de paddock solo en el tramo recto
     const apI0 = Math.floor(mod(track.pit.entry + T.pitBoxA - 32, T.L) / T.ds);
     const apN = Math.ceil((T.pitBoxB - T.pitBoxA + 64) / T.ds);
+    if (pitCalibrado) {
+      // Pavimento entre el muro y la calle rápida, sin ampliar la pista.
+      ribbon(apI0, apN, (i,s) => {
+        const r=pitApronRamp(s),o=T.pitOff;
+        return [[1,0,.006,0],[1+r*(o-1.42),0,.006,1]];
+      },ribbonMat(0x50565f,8,-2),2).userData.editorLayer="boxes";
+    }
     ribbon(apI0, apN, (i, s) => { const r = pitApronRamp(s), o = T.pitOff; return [[o + 0.55, 0, 0.016, 0], [o + 0.55 + r * 1.10, 0, 0.016, r]]; }, ribbonMat(0x9a9fa6, 8, -2), 3, false, () => [0, 1]).userData.editorLayer = "boxes";
     ribbon(apI0, apN, (i, s) => {
       const r = pitApronRamp(s), o = T.pitOff;
@@ -2360,6 +2424,7 @@ function buildWorld() {
   // dejan de ser coplanarios. Acortar la diagonal mantiene el contacto.
   const carriles = (vis.bankings?.length ? [-1, -.75, -.5, -.25, 0, .25, .5, .75, 1] : [-1, 1])
     .map(u => [u, 0, .03, u]);
+  conservarBoxes = false;
   road = ribbon(0, n, () => carriles, ribbonMat(vis.asphaltColor ?? 0x5a606a, 1, -4), 4, true);
   // barrera 3D con volumen real a cada lado (Armco, Tecpro, neumáticos u hormigón FIA) + pianos 3D exteriores y astroturf
   const wallMat = ribbonMat(0xcfd4db, 5, 0);
@@ -2416,6 +2481,7 @@ function buildWorld() {
     return [[wp.lw, wp.lm + th, y0, 3], [wp.lw, wp.lm + th, y1, 2], [wp.lw, wp.lm, y1, 1], [wp.lw, wp.lm, y0, 0]];
   }, wallMat, 5, false, (i) => { const wp = wallPos(i, "P"); return [wp.code, 0, wp.hasCol, wp.cr, wp.cg, wp.cb]; }).userData.editorLayer = "barreras";
   // muro del pit-lane con volumen 3D real, entre la pista y los boxes (en boxes invertidos, barrera entre pista y edificio y guardarraíl exterior del pit-lane)
+  conservarBoxes = true;
   if (T.pitInv) {
     ribbon(pitI0, pitN, (i, s) => { const o = pitLaneOff(s), h = o > 1.72 ? 0.96 : 0; return [[wl, 0.36, 0, 3], [wl, 0.36, h, 2], [wl, 0, h, 1], [wl, 0, 0, 0]]; }, wallMat, 5, false, () => [3, 0]).userData.editorLayer = "boxes";
     ribbon(pitI0, pitN, (i, s) => { const r = pitVisRamp(s), o = pitLaneOff(s) + 0.60, h = r > 0.35 ? 0.92 : 0; return [[o, 0.36, 0, 3], [o, 0.36, h, 2], [o, 0, h, 1], [o, 0, 0, 0]]; }, wallMat, 5, false, () => [3, 0]).userData.editorLayer = "boxes";
@@ -2424,7 +2490,7 @@ function buildWorld() {
       const r = hasRealPit ? pitApronRamp(s) : pitVisRamp(s), o = 1.0 + (T.pitOff - 0.55 - 1.0) * 0.5;
       const sm = mod(s, T.L);
       const enTun = !!(T.pitTunnel && sm >= T.pitTunnel.s0 - 6 && sm <= T.pitTunnel.s1 + 6);
-      const h = hasRealPit ? (r > 0.68 ? 0.96 : 0) : alturaMuroPitSintetico(r, T.pitOff, W_REAL * T.wr[i], enTun);
+      const h = hasRealPit ? (r > 0.68 ? 0.96 : tramos.length ? -0.45 : 0) : alturaMuroPitSintetico(r, T.pitOff, W_REAL * T.wr[i], enTun);
       return [[o, 0.18, 0, 3], [o, 0.18, h, 2], [o, -0.18, h, 1], [o, -0.18, 0, 0]];
     }, wallMat, 5, false, () => [3, 0]).userData.editorLayer = "boxes";
     if (!hasRealPit) {
@@ -2437,6 +2503,7 @@ function buildWorld() {
     }
   }
   // valla alta translúcida (tras los coches para mezclarse bien sobre ellos si quedan detrás) y paneles de publicidad
+  conservarBoxes = false;
   const sideOf = (c) => (Math.sign(c[0]) * T.PS > 0 ? 1 : 0);
   const fenceMat = ribbonMat(0x80868e, 6, 0), adMat = ribbonMat(0xffffff, 7, 0);
   const pitSide = (s) => pitGap(s);
@@ -2475,7 +2542,30 @@ function buildWorld() {
   ribbon(0, n, (i, s) => { const wp = wallPos(i, "P"), h = pitSide(s) || hairpinTip(i, T.PS) ? 0 : adH(i, s), off = wp.lm + wp.thick + 0.16; return h > 0 ? [[wp.lw, off, adBot * h, 0], [wp.lw, off, adTop * h, 1]] : [[wp.lw, off, -0.45, 0], [wp.lw, off, -0.45, 1]]; }, adMat, 5, false, (i, s, c) => [0, sideOf(c)]).userData.editorLayer = "vallas";
   // Salchichas 3D disuasorias y bolardos flexibles FIA (sausageKerbs)
   let sausageMeshes = null, bollardMeshes = null, lastSausageW = -1;
-  const sausageSpecs = vis.sausageKerbs ?? [];
+  const celdasLocales=[];
+  if (tramos.length) {
+    // Sin carril real, distancia al sintético, que corre paralelo a la recta.
+    const carril = [];
+    if (!realPit) for (let k = 0; k < pitN; k += 3) {
+      const i = (pitI0 + k) % n, q = sample(i * T.ds, tmp), lat = T.PS * pitLaneOff(i * T.ds) * W_REAL * T.wr[i];
+      carril.push([q.x + q.rx * lat, -q.z - q.rz * lat]);
+    }
+    const distBoxes = carril.length ? (x, y) => { let d = 1e12; for (const [a, b] of carril) d = Math.min(d, (x - a) ** 2 + (y - b) ** 2); return Math.sqrt(d); } : undefined;
+    const relieve = relieveComun(T, tramos.some(({tramo}) => tramo.relieveSuave), realPit ? (x, y) => realPit.dist(x, -y) : distBoxes);
+    const extremo = i => {
+      const q = sample(i * T.ds, mkS()), ancho = W_REAL * T.wr[i];
+      const muro = lado => wallPos(i, lado === T.PS ? "P" : "O").distFromEdge + ancho;
+      return { ...q, ancho, izquierdo: muro(-1), derecho: muro(1) };
+    };
+    const acabado=plan?{paleta:vis.kerbs??[],anuncios:adsTex,longitud:T.L,
+      muestra:s=>({...sample(s,mkS()),ancho:W_REAL*T.wr[Math.floor(s/T.ds)%n]})}:undefined;
+    for (const {tramo,inicio,fin} of tramos)
+      tramo.montar(THREE, o=>{
+        if(plan&&o.userData.editorLayer==="terreno")celdasLocales.push(o);
+        add(o);
+      }, T.cx, T.cy, extremo(inicio), extremo(fin%n), DET_U, relieve, relieve.suelo(inicio,fin),acabado);
+  }
+  const sausageSpecs = (vis.sausageKerbs ?? []).filter(sk => !sustituido(sk.s / T.ds));
   if (sausageSpecs.length) {
     const sgGeo = new THREE.CapsuleGeometry(0.5, 1.0, 4, 8).rotateZ(Math.PI / 2).scale(1, 0.42, 1);
     const sgMat = new THREE.MeshStandardMaterial({ roughness: 0.45, metalness: 0.05 });
@@ -2615,6 +2705,22 @@ function buildWorld() {
   terrMat.customProgramCacheKey = () => "terreno" + (street ? "u" : bio.arid ? "a" : "g");
   const terrain = add(new THREE.Mesh(tg, terrMat));
   terrain.frustumCulled = false; terrain.receiveShadow = true;
+  // Interpolar los mismos colores de bioma y el mismo material que el terreno
+  // contiguo para que el borde de la malla de relieve no dibuje escalones.
+  const celda=v=>Math.max(0,Math.min(G-1e-5,(1+Math.sign(v)*Math.pow(Math.abs(v)/R,1/PW))*G/2));
+  for(const o of celdasLocales){
+    const {position:p,color:c}=o.geometry.attributes;
+    for(let i=0;i<p.count;i++){
+      const u=celda(p.getX(i)),v=celda(p.getZ(i)),a=Math.floor(u),b=Math.floor(v);
+      const j=3*(a*(G+1)+b),f=u-a,g=v-b;
+      for(let k=0;k<3;k++){
+        const l=j+k,r=l+3*(G+1);
+        c.array[i*3+k]=(1-f)*((1-g)*tc[l]+g*tc[l+3])+f*((1-g)*tc[r]+g*tc[r+3]);
+      }
+    }
+    o.material.dispose();
+    o.material=terrMat;
+  }
 
   // Consulta O(1) de altura del terreno por interpolación bilineal sobre la malla ya calculada
   const terrH = (x, z) => {
@@ -2843,6 +2949,7 @@ function buildWorld() {
   const c2 = new THREE.Color(bio.treeB);
   const tPos = new THREE.Vector3(), tQuat = new THREE.Quaternion(), tScl = new THREE.Vector3(), yUp = new THREE.Vector3(0, 1, 0);
 
+  inicioObjetos=all.length;
   // ---- focos (solo de noche)
   const nP = Math.floor(T.L / 130);
   lamps = add(new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff1c9).multiplyScalar(4), fog: false }), nP));
@@ -2851,7 +2958,8 @@ function buildWorld() {
     const s = k * 130, i = Math.floor(s / T.ds);
     sample(s, tmp);
     const wpLamp = wallPos(i, "O");
-    const lat = -T.PS * (wpLamp.lw * W_REAL * T.wr[i] + wpLamp.lm + wpLamp.thick + 4.5), x = tmp.x + tmp.rx * lat, z = tmp.z + tmp.rz * lat;
+    const base=-T.PS * (wpLamp.lw * W_REAL * T.wr[i] + wpLamp.lm + wpLamp.thick + 4.5);
+    const lat=proteger(s,base,.65)??base, x = tmp.x + tmp.rx * lat, z = tmp.z + tmp.rz * lat;
     m4.makeScale(1.6, 0.6, 1.6).setPosition(x, tmp.y + 16, z); lamps.setMatrixAt(k, m4); lampPos.push({ x, y: tmp.y + 16, z });
     m4.makeScale(0.35, 16, 0.35).setPosition(x, tmp.y, z); poles.setMatrixAt(k, m4);
   }
@@ -2895,6 +3003,7 @@ function buildWorld() {
     const mat = new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.14, roughness: 0.48 });
     const bm = add(new THREE.InstancedMesh(brakeGeo, mat, brakes.length));
     bm.userData.sharedGeo = true;
+    bm.name="Frenada "+d;
     brakes.forEach((bi, k) => {
       const s = mod(bi * T.ds - d - 28, T.L), i2 = Math.min(n - 1, Math.floor(s / T.ds));
       // Lado exterior a la curva siguiente (salvo si coincide con pit-lane, donde pasa al lado opuesto)
@@ -2904,7 +3013,9 @@ function buildWorld() {
       const wpBrk = wallPos(i2, sg === T.PS ? "P" : "O");
       // En urbanos y semiurbanos los carteles cuelgan altos por delante de la valla para no quedar tapados por la malla ni la publicidad
       const by = (street || (track.urban ?? 0) > 0) ? 2.15 : 0.45;
-      const lat = sg * Math.max(wLoc + 2.35, wpBrk.lw * wLoc + wpBrk.lm + (by > 1.5 ? wpBrk.thick - 0.12 : wpBrk.thick + 0.25));
+      const base = sg * Math.max(wLoc + 2.35, wpBrk.lw * wLoc + wpBrk.lm + (by > 1.5 ? wpBrk.thick - 0.12 : wpBrk.thick + 0.25));
+      // Priorizar el arcén antes de alejar una referencia de frenada.
+      const lat = despejar(s,base,1.15,0) ?? despejar(s,sg*(wLoc+1.6),1.15) ?? base;
       bm.setMatrixAt(k, place(s, lat, by, 1, 1.22, 1.68)); brkM.push(m4.clone());
     });
     bm.frustumCulled = false;
@@ -2920,7 +3031,11 @@ function buildWorld() {
   }
   // pórtico de salida con el semáforo: el de Blender (bloque 4a) estirado al ancho de la pista sin tocar los pilares
   // ni las luces, o el de cajas si no ha llegado
-  { const half = SH * W_REAL + 1.2, kPor = KIT_TPL.get("pista/portico_salida");
+  { let half = SH * W_REAL + 1.2;
+    const kPor = KIT_TPL.get("pista/portico_salida");
+    for(let d=half;d<18;d+=.5){
+      if(despejar(6,d,.75,0)!==null&&despejar(6,-d,.75,0)!==null){half=d;break}
+    }
     let pg;
     if (kPor) {
       const d = kPor.datos || {}, h0 = d.h0 ?? 12, zc = d.zc ?? 2.5, ze = h0 - 0.6, k = (half - 0.6 - zc) / (ze - zc);
@@ -2936,6 +3051,7 @@ function buildWorld() {
       pg = gg.done();
     }
     const gm = add(new THREE.Mesh(pg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.4, side: kPor ? THREE.DoubleSide : THREE.FrontSide })));
+    gm.name="Pórtico";
     sample(6, tmp); gm.matrixAutoUpdate = false;
     gm.matrix.set(tmp.tx, 0, tmp.rx, tmp.x, 0, 1, 0, tmp.y, tmp.tz, 0, tmp.rz, tmp.z, 0, 0, 0, 1); gm.castShadow = true; gm.frustumCulled = false;
     // las cinco luces (dos por caja), mirando a la parrilla
@@ -2953,6 +3069,7 @@ function buildWorld() {
     return Math.max(0, (wp.lw - wl) * W_REAL * T.wr[i] + wp.lm + wp.thick - 0.4);
   };
   // lo de siempre decide si cabe; el detalle fino (calidad 2 y 3) solo se queda si tampoco pisa la pista de cerca
+  B.etapa("Infraestructura");
   const tryAdd = (fn, margin, near) => {
     const m = B.mark(); fn();
     if (!B.clear(m, margin, near, false)) { B.undo(m); return false; }
@@ -3284,6 +3401,7 @@ function buildWorld() {
   let rs3 = 977 + n; const rnd3 = () => ((rs3 = (rs3 * 1664525 + 1013904223) >>> 0) / 4294967296);
   const sA = sA0, sB = sB0, slot = slot0;
   if (editorMode) B = B_BOXES;
+  B.etapa("Boxes");
   busy[0].push([track.pit.entry - 40, track.pit.entry + (T.pitTunnel ? T.L - track.pit.entry + T.pitTunnel.sMerge + 30 : laneLen + 40)]);
   const wallLw = 1.0 + (T.pitOff - 0.55 - 1.0) * 0.5;
   const boxSide = T.pitInv ? -PS : PS;
@@ -3513,6 +3631,7 @@ function buildWorld() {
   // resto el del circuito (trackVisuals: «moderna» o «clasica»).
   const standStyle = (main) => (street ? "temporal" : main ? "principal" : vis.gradas || "clasica");
   const kitTramo = (st) => KIT_TPL.get(`gradas/${st}_tramo`) || null;
+  B.etapa("Gradas");
   const kitExtremo = (st) => KIT_TPL.get(st === "temporal" ? "gradas/extremo_tubo" : "gradas/extremo_hormigon") || null;
   /** Banderas de los aficionados sobre el graderío de un tramo (de cerca, ondean en el sombreador). */
   const fanFlags = (L2, D, H, lw, lm, Q) => B.near(() => {
@@ -3656,6 +3775,19 @@ function buildWorld() {
         }
       }
       if (pushBack > 0) { fx0 += bx * pushBack; fz0 += bz * pushBack; }
+      // Desplazar el conjunto de la tribuna para conservar unidos los módulos.
+      if(tramos.length){
+        const invade=retroceso=>{
+          for(let l=-glen/2-2;l<=glen/2+2;l+=1.5){
+            for(let f=0;f<=D+1;f+=1.5){
+              const x=fx0+ux*l+bx*(f+retroceso),z=fz0+uz*l+bz*(f+retroceso);
+              if(tramos.some(({tramo})=>tramo.sinArboles(x,z,1.15)))return true;
+            }
+          }
+          return false;
+        };
+        for(let d=0;d<=14;d++)if(!invade(d)){fx0+=bx*d;fz0+=bz*d;break}
+      }
       const sNear = nearI * T.ds;
       const nearSideS = ((wx - T.X[nearI]) * (-ntz / ntl) + (wz - T.Z[nearI]) * (ntx / ntl)) >= 0 ? 1 : -1;
       if (nearSideS === PS && Math.sqrt(bd2) < (T.pitOff + 3.5) * W_REAL + D * 0.6 && isBusy(PS, sNear - glen * 0.45, sNear + glen * 0.45)) return;
@@ -3807,6 +3939,10 @@ function buildWorld() {
     }
   }
   // Ordenar: primero los visibles en vista aérea (circuito), al final los pegados a la valla (solo visibles de cerca)
+  if (tramos.length) {
+    for (let i=trees.length-1;i>=0;i--)
+      if (tramos.some(({tramo})=>tramo.sinArboles(trees[i][0],trees[i][2],Math.max(4,trees[i][3]*3))||tramo.protegido(trees[i][0],trees[i][2],1.5))) trees.splice(i,1);
+  }
   trees.sort((a, b) => (b[7] ?? 1) - (a[7] ?? 1));
   const aerialTreeCount = trees.reduce((acc, t) => acc + ((t[7] ?? 1) ? 1 : 0), 0);
   {
@@ -3843,6 +3979,7 @@ function buildWorld() {
     treeMesh.frustumCulled = false; treeMesh.castShadow = true; treeMesh.receiveShadow = true; treeMesh.name = "arboles";
     treeMesh.userData = { near: treeGeo, far: treeFar, aerialCount: aerialTreeCount, fullCount: trees.length };
   }
+  B.etapa("TV");
   // Objetos de pista de Blender (PLAN-BLENDER.md, bloque 4a): torre de tele, puente, focos y comisarios. Si no han
   // llegado, sale lo de siempre.
   const kTv = KP("torre_tv"), kPil = KP("puente_pilar"), kTab = KP("puente_tablero");
@@ -3852,7 +3989,11 @@ function buildWorld() {
     for (let k = 0; k < nCam; k++) {
       const cs = k * sp, sg = -PS;
       if (isBusy(sg, cs - 8, cs + 8)) continue;
-      const st = street, lm = st ? run(sg, iOf(cs)) + 2.3 : run(sg, iOf(cs)) + 0.9, lw = st ? T.SH - 0.08 : 1.7, a = st ? 0.6 : 1.2;
+      const st = street, lw = st ? T.SH - 0.08 : 1.7, a = st ? 0.6 : 1.2;
+      const ancho=lw*W_REAL*arrAt(T.wr,cs);
+      const d=proteger(cs,sg*(ancho+run(sg,iOf(cs))+(st?2.3:.9)),a+1.6);
+      if(d===null)continue;
+      const lm=Math.abs(d)-ancho;
       if (swapAdd(() => {
         B.at(cs, sg);
         B.box(-a, a, -2, h, -a, a, lw, lm, 0xffffff, { front: [7, 0], side: [7, 0], top: [9, 0] });
@@ -3865,6 +4006,7 @@ function buildWorld() {
         B.at(cs, sg); kitPut(kTv, 0, kTv.L * sc, kTv.D * sc, (h + 0.25) * kTv.H / (kTv.H - 3), 2.5, lw, lm, pitAccent, 0, 0, 0, sg > 0, 0xffffff, 0.4 * sc);
       }), st ? -1 : 0.5) && (dObj.tv.push([cs, sg]), st)) busy[1].push([cs - 6, cs + 6]); // en la calle, las casas dejan sitio a la torre
     } }
+  B.etapa("Puente");
   // puentes y pórticos icónicos de publicidad sobre las rectas (explícitos por circuito + automáticos)
   const kAbs = blur(Float32Array.from(track.curv, Math.abs), Math.round(45 / T.ds), n);
   { const bridges = (vis.bridges || []).map((b) => ({ s: mod(b.s, T.L), brand: b.brand })).filter((b) => kAbs[iOf(b.s)] <= 0.0045);
@@ -3877,7 +4019,12 @@ function buildWorld() {
       bridges.push({ s, brand: undefined });
     }
     bridges.forEach(({ s, brand }, bk) => {
-      const i = iOf(s), rR = (PS > 0 ? T.rP : T.rO)[i], rL = (PS > 0 ? T.rO : T.rP)[i], lw = T.SH + 0.02;
+      const i = iOf(s), lw = T.SH + 0.02;
+      const base=lw*W_REAL*arrAt(T.wr,s)+1.8;
+      const apoyo=sg=>proteger(s,sg*(base+(sg===PS?T.rP:T.rO)[i]),1.4);
+      const der=apoyo(1),izq=apoyo(-1);
+      if(der===null||izq===null)return;
+      const rR=der-base,rL=-izq-base;
       const cell = brand !== undefined ? brand % 16 : (bk * 6 + 2) % 16;
       // de Blender: los pilares (1 m hacia fuera: en las vistas aéreas el decorado crece y no deben pisar la pista) y,
       // si caben, el tablero de uno a otro (va sobre la pista: no se comprueba), con un rótulo cada 10 m o así
@@ -3909,6 +4056,7 @@ function buildWorld() {
       if (r) dObj.puente.push([s, 1]);
     });
   }
+  B.etapa("Edificios");
   // Remate de un edificio de calle (solo de cerca y con calidad 2 o 3): tejado a dos aguas de teja con chimeneas
   // sobre el alero; azotea con pretil, casetón y depósito; en las torres, pretil metálico, máquinas de clima, antenas
   // y, en las más altas, un helipuerto.
@@ -4281,6 +4429,7 @@ function buildWorld() {
     // semiurbanos (Miami, Madrid, Melbourne, Montreal): pabellones y edificios reales, sin aceras pegadas a la pista
     drawCity(realCity(), false);
   }
+  B.etapa("Focos");
   // torres de focos de las carreras de noche: celosía estilizada con batería LED inclinada sobre la pista
   if (night) for (let k = 0; k < Math.floor(T.L / 85); k++) {
     const s = 40 + k * 85, sg = k % 2 ? PS : -PS;
@@ -4298,9 +4447,17 @@ function buildWorld() {
       B.box(-1.25, 1.25, 12.05, 12.15, -3.65, -2.45, lw, lm, 0xffffff, { front: [10, 0], top: [10, 0] });
     }, kFoc && (() => { B.at(s, sg); kitPut(kFoc, 0, kFoc.L, kFoc.D, kFoc.H, 2.5, lw, lm, 0x454b54, 0, 0, 0, sg > 0); }), -4.5, true)) { towers.push({ s, sg, lw: lw * arrAt(T.wr, s), lm, z: -3.0, y: 12.0 }); dObj.focos.push([s, sg]); }
   }
+  function sitioPuesto(s,sg){
+    if(!sustituido(s/T.ds))return {lw:T.SH,lm:run(sg,iOf(s))+4};
+    const distancia=sitioProtegido(tramos,sample(s,mkS()),sg);
+    return distancia===null ? null : {lw:0,lm:distancia};
+  }
+  B.etapa("Comisarios");
   // puestos de comisarios estilizados (base hormigón, peto naranja, cubierta inclinada y pilares), cada 360 m
   for (let k = 0; k < Math.floor(T.L / 360); k++) {
-    const s = 190 + k * 360, sg = -PS, lw = T.SH, lm = run(sg, iOf(s)) + 4.0;
+    const s = 190 + k * 360, sg = -PS, sitio=sitioPuesto(s,sg);
+    if(!sitio)continue;
+    const {lw,lm}=sitio;
     if (swapAdd(() => {
       B.at(s, sg);
       B.box(-1.45, 1.45, -1, 0.35, -1.15, 1.15, lw, lm, 0x7a8088, { front: [9, 0], top: [9, 0] });
@@ -4313,13 +4470,15 @@ function buildWorld() {
       });
     }, kCom && (() => { B.at(s, sg); kitPut(kCom, 0, kCom.L, kCom.D, kCom.H, 2.5, lw, lm, 0xe8791f, 0, 0, 0, sg > 0, 0xffffff, 0.35); }), 0.5)) { posts.push({ s, sg, lw: lw * arrAt(T.wr, s), lm }); dObj.comisarios.push([s, sg]); }
   }
+  B.etapa("Casetas");
   // casetas de servicio de Blender (bloque 4b) junto a uno de cada dos puestos de comisarios, en los circuitos
   // permanentes; van al final para no cambiar el sitio de nada de lo de antes
   const kCas = KP("caseta");
   if (kCas && !street) posts.forEach((po, k) => {
     if (k % 2) return;
-    const s = po.s + 7, lm = run(po.sg, iOf(s)) + 4.0;
-    if (tryAdd(() => { B.at(s, po.sg); kitPut(kCas, 0, kCas.L, kCas.D, kCas.H, 2.5, T.SH, lm, pitAccent, 0, 0, 0, po.sg > 0, 0xffffff, 0.6); }, 0.5)) casetas.push([s, po.sg]);
+    const s = po.s + 7, sitio=sitioPuesto(s,po.sg);
+    if(!sitio)return;
+    if (tryAdd(() => { B.at(s, po.sg); kitPut(kCas, 0, kCas.L, kCas.D, kCas.H, 2.5, sitio.lw, sitio.lm, pitAccent, 0, 0, 0, po.sg > 0, 0xffffff, 0.6); }, 0.5)) casetas.push([s, po.sg]);
   });
   props = add(B_OTROS.mesh());
   propsList = [props];
@@ -4328,6 +4487,7 @@ function buildWorld() {
     const pGradas = tagLayer(add(B_GRADAS.mesh()), "gradas");
     propsList.push(pBoxes, pGradas);
   }
+  finObjetos=all.length;
   // ---- de noche, luces de pueblos y ciudades en el borde del terreno, en grupos (se encienden con la noche, más abajo)
   townLights = (() => {
     const NP = street ? 900 : 520, pos = [], cols = [];
@@ -4535,6 +4695,9 @@ function buildWorld() {
     }
   }
   const trackKit = createTrackKit(THREE, {
+    despejar:tramos.length?despejar:undefined,
+    fueraDeZona:tramos.length?fueraDeZona:undefined,
+    tramoPersonalizado: tramos.length ? s => sustituido(s / T.ds) : undefined,
     scene, trackId: track.id, trackName: track.name, L: T.L, ds: T.ds, PS: T.PS, SH: T.SH, W_REAL, street,
     pitEntry: track.pit.entry, pitExit: track.pit.exit, brakes, standS, rP: T.rP, rO: T.rO,
     curv: track.curv, vref: track.vref, wr: T.wr, drsStarts, tunnel: vis.tunnel ?? null, overpass: ovp ?? null,
@@ -4550,6 +4713,10 @@ function buildWorld() {
       grua: KP("grua") && kitGeo(KP("grua"), 0xf2b71c),
     },
   });
+  if(inspeccionar){
+    poles.name="Poste nocturno"; lamps.name="Luminaria";
+    window.entorno3d={THREE,T,trees,all,sample,boxes:realPit,W_REAL,objetos:all.slice(inicioObjetos,finObjetos),kit:scene.getObjectByName("track_kit")};
+  }
   dObj.kit = trackKit.sitios; dObj.casetas = casetas;
   if (ferrisWheel) trackKit.setFerrisTarget(ferrisWheel);
   const curWorld = { all, hasGlb, glbRoot, glbMeta, glbMats, glbLodFar, pitExpW, trackKit, realPit, cityRoofs, brakeBoards, props, propsList, updateSausages, trees: treeMesh, treeMeshes: treeMesh ? [treeMesh] : [], treeLod: null, townLights, sparkMesh, fists, chk, beams, towers, night, lampPos, debris, marsh, crane, blank, gant, glit, markMesh, posts, flags, scCar, scBar, road, cars, wheels, crewS, crewC, jacks, loose, puffs, blobs, spray, discs, rings, ghostRings, lamps, poles, halos, decals, steer, torso, carIdx, c2src: c2a.slice(), hlsA: hla, hlsB: hlb, hlA: CAR_LO.attributes.aHelm, hlB: CAR_LO.attributes.aHelm2, hlAH: CAR_GEO.attributes.aHelm, hlBH: CAR_GEO.attributes.aHelm2, carsHi, wheelsHi, col2: CAR_LO.attributes.aCol2, livSrc, carData: CAR_LO.attributes.aCarData, col2H: CAR_GEO.attributes.aCol2, carDataH: CAR_GEO.attributes.aCarData, brakeH, brakeL, wheelFxH, wheelFxL, cell: dg.attributes.aCell };
@@ -4943,7 +5110,7 @@ function updateLight(dt, now) {
   // luces de los pueblos en el horizonte: con la noche (solo en calidad 2 y 3)
   if (world.townLights) { const k = sstep(0.25, 0.75, 1 - day); world.townLights.visible = q >= 2 && k > 0.01; world.townLights.material.opacity = k; }
   const lampFade = world.night ? 0 : sstep(0.65, 0.22, day);
-  world.poles.visible = !world.night && day < 0.7;
+  world.poles.visible = !world.night && (day < 0.7 || (inspeccionar && window.entorno3d?.postes));
   world.lamps.visible = lampFade > 0.01;
   world.halos.visible = lampFade > 0.01;
   if (lampFade > 0.01) {
@@ -5457,7 +5624,7 @@ function updatePoses(dtReal) {
         const uQ = (P.wait ?? 0) > 0
           ? (uEq !== null && uEq !== undefined ? Math.max(0, uGar - 8 / Math.max(50, world.realPit.totL)) : world.realPit.uOfS(track.pit.entry + laneLen * gq))
           : uGar;
-        const res = progresoBoxesReal({ ...rpInfo, s: p.s, uGar, uQ, phase: "pit", f, fq, A, B, laneLen, g });
+        const res = progresoBoxesReal({ ...rpInfo, s: p.s, uGar, uQ, phase: "pit", f, fq, A, B, laneLen, g, gq });
         if (res.usarReal) pitU = res.u;
         else p.pitBlend = res.blendLado ?? 0;
       }
@@ -5518,14 +5685,17 @@ function updatePoses(dtReal) {
     }
     const hasExtExit = !!(T.pitTunnel || (rpInfo && mod(rpInfo.sExit - track.pit.exit, T.L) > 5 && mod(rpInfo.sExit - track.pit.exit, T.L) < 950) || (!rpInfo && (T.pitExitExt ?? 0) > 0));
     if (hasExtExit) {
-      if (c.loc === "pit" || c.loc === "lane_out" || p.lane2) p.pitExitTrack = true;
+      if (c.loc === "pit" || c.loc === "lane_out" || p.lane2) p.pitExitTrack = p.recienSale = true;
       else if (c.loc === "track" && p.pitExitTrack) {
         const sm = mod(p.s, T.L);
-        if (jump) {
+        // Al dejar el carril la distancia salta de la entrada a la salida, y no es un teletransporte.
+        const salto = jump && !p.recienSale;
+        p.recienSale = false;
+        if (salto) {
           p.pitExitTrack = false;
         } else if (rpInfo) {
           const res = progresoBoxesReal({ ...rpInfo, s: sm, uGar: 1, phase: "exit_merge" });
-          if (res.activo) p.pitU = world.realPit.uOfS(res.sObjetivo);
+          if (res.activo) p.pitU = res.u;
           else p.pitExitTrack = false;
         } else {
           const endS = T.pitTunnel ? T.pitTunnel.sMerge : mod(track.pit.exit + (T.pitExitExt ?? 0), T.L);
@@ -6090,8 +6260,9 @@ function updateCamera(dt, now) {
       } else {
         const q = sample(editorCam.s, _tq);
         const span = editorCam.span ?? 130;
-        want.pos.set(q.x, q.y + span * 1.45, q.z + 0.5);
-        want.look.set(q.x, q.y, q.z);
+        const [x,z] = editorCam.centro ?? [q.x,q.z];
+        want.pos.set(x, q.y + span * 1.45, z + (editorCam.centro ? .001 : .5));
+        want.look.set(x, q.y, z);
       }
       want.fov = editorCam.fov ?? 44;
       camSnap = true;
@@ -6962,7 +7133,7 @@ function applyLayers(l) {
   U.uTacWet.value = layers.agua ? 1 : 0;
 }
 applyLayers(opt.layers);
-T = buildTrackData(track, track.id, opt.env, PIT_OFF);
+T = buildTrackData(track, track.id, opt.env, pitCalibrado ?? PIT_OFF);
 const initGlbPkg = opt.circuitoGlb ?? paqueteCircuitoCargado(track.id);
 if (initGlbPkg?.meta) {
   let hSum = 0;
@@ -7313,7 +7484,7 @@ return {
   },
   /** Reconstruye la geometría visual del circuito actual leyendo `getTrackVisual(track.id)` sin perder el contexto WebGL. */
   rebuildVisuals() {
-    T = buildTrackData(track, track.id, opt.env, PIT_OFF);
+    T = buildTrackData(track, track.id, opt.env, pitCalibrado ?? PIT_OFF);
     W_REAL = T.W_REAL;
     tGrid = null;
     wetMap = null;

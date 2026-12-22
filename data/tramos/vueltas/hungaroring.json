@@ -1,0 +1,69 @@
+{
+  "hungaroring-01": {
+    "fin": 402,
+    "zoom": 19,
+    "titulo": "Recta de meta y salida de boxes",
+    "camara": 159
+  },
+  "hungaroring-02": {
+    "fin": 756,
+    "zoom": 19,
+    "titulo": "Curva 1",
+    "camara": 639,
+    "anchoMax": 19
+  },
+  "hungaroring-03": {
+    "fin": 1254,
+    "zoom": 18,
+    "titulo": "Curva 2",
+    "camara": 1110
+  },
+  "hungaroring-04": {
+    "fin": 1593,
+    "zoom": 19,
+    "titulo": "Curva 3 y bajada",
+    "camara": 1344
+  },
+  "hungaroring-05": {
+    "fin": 1974,
+    "zoom": 19,
+    "titulo": "Curva 4 (rápida)",
+    "camara": 1815
+  },
+  "hungaroring-06": {
+    "fin": 2337,
+    "zoom": 19,
+    "titulo": "Curva 5",
+    "camara": 2028
+  },
+  "hungaroring-07": {
+    "fin": 2796,
+    "zoom": 19,
+    "titulo": "Chicane 6 y 7",
+    "camara": 2391
+  },
+  "hungaroring-08": {
+    "fin": 3213,
+    "zoom": 19,
+    "titulo": "Curvas 8 y 9",
+    "camara": 3102
+  },
+  "hungaroring-09": {
+    "fin": 3606,
+    "zoom": 19,
+    "titulo": "Curvas 10 y 11",
+    "camara": 3531
+  },
+  "hungaroring-10": {
+    "fin": 3975,
+    "zoom": 19,
+    "titulo": "Curvas 12 y 13",
+    "camara": 3822
+  },
+  "hungaroring-11": {
+    "fin": 4377,
+    "zoom": 19,
+    "titulo": "Curva 14 y entrada a boxes",
+    "camara": 4128
+  }
+}

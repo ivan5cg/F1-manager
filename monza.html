@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="es">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monza · Vuelta completa</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#10171b;color:white;font:14px system-ui}
+main,canvas,#etiquetas{position:absolute;inset:0;width:100%;height:100%}#etiquetas{pointer-events:none;overflow:hidden}
+header,nav{position:fixed;left:2%;display:flex;align-items:center;gap:6px;flex-wrap:wrap;background:#10171bef;padding:10px;border-radius:10px;max-width:96%}header{top:3%}nav{bottom:3%;width:96%}
+strong{border-left:4px solid #eb443b;padding:0 12px;font-style:italic;letter-spacing:1px}
+button,a,select{font:inherit;color:white;text-decoration:none;background:#2c363e;border:0;border-radius:5px;padding:8px 12px;cursor:pointer}
+[aria-pressed=true]{color:#102320;background:#79ebce}button:hover,a:hover{outline:1px solid white}
+input{flex:1;accent-color:#79ebce;min-width:110px}output{font-variant-numeric:tabular-nums}
+</style>
+<main><canvas></canvas><div id="etiquetas"></div></main>
+<header><strong>MONZA</strong><select aria-label="Tramo"></select>
+<button>Planta</button><button>Aérea</button><button>A bordo</button><button>Circuito</button></header>
+<nav><button id="play">Recorrer</button><input type="range" min="0" max="5790" value="0" aria-label="Metro de vuelta"><output>Cargando…</output></nav>
+<script type="module">
+import { Vista3DEditor } from "./src/ui/editor/vista3d";
+import { getTrackVisual } from "./src/ui/trackVisuals";
+import { monza } from "./src/ui/editor/monza";
+import { proyeccion } from "./src/ui/editor/proyeccion";
+const $=s=>document.querySelector(s), lista=$("select"), barra=$("input"), botones=document.querySelectorAll("header button");
+if(new URLSearchParams(location.search).get("tramos")!=="monza")history.replaceState(null,"","?tramos=monza"+location.hash);
+const vista=new Vista3DEditor({canvas:$("canvas"),box:$("main"),labels:$("#etiquetas"),onPickTrack:()=>{}});
+let modo=0,s=0,activo=false;
+const nombres=Object.keys(monza);
+const etiquetas=["Meta","Recta principal","Rettifilo","Curva Grande · Entrada","Curva Grande · Salida","Roggia","Lesmo 1","Lesmo 2","Serraglio","Puente","Ascari","Recta opuesta","Parabólica","Alboreto","Boxes"];
+nombres.forEach((v,i)=>lista.add(new Option(etiquetas[i],v)));
+function mostrar(){
+  const tramo=nombres.find(n=>s<monza[n].hasta)??"boxes";
+  lista.value=tramo;barra.value=s;$("output").textContent=Math.round(s)+" m";
+  const config=[{modo:"cenital",cenitalS:s,cenitalSpan:132},{modo:"heli",s,heliDist:158,heliAltura:150},
+    {modo:"abordo",s,altura:1.55,yaw:0,pitch:-3,fov:66},{modo:"cenital",cenitalS:undefined,cenitalSpan:undefined}][modo];
+  vista.setCamara({...config,centro:undefined});
+  botones.forEach((b,i)=>b.ariaPressed=String(i===modo));
+}
+function parar(){activo=false;$("#play").textContent="Recorrer"}
+function elegir(n){parar();s=(monza[n].desde+monza[n].hasta)/2;if(modo===3)modo=0;mostrar()}
+lista.onchange=()=>elegir(lista.value);
+barra.oninput=()=>{parar();s=+barra.value;if(modo===3)modo=0;mostrar()};
+botones.forEach((b,i)=>b.onclick=()=>{modo=i;if(i===3)parar();mostrar()});
+$("#play").onclick=()=>{
+ if(activo)return parar();
+ activo=true;if(modo===3)modo=0;$("#play").textContent="Pausar";
+ let ultimo=performance.now();
+ function paso(t){if(!activo)return;s=(s+Math.min(120,t-ultimo)*.032)%5790;ultimo=t;mostrar();requestAnimationFrame(paso)}
+ requestAnimationFrame(paso);
+};
+await vista.cargarCircuito("monza",getTrackVisual("monza"));
+elegir(nombres.includes(location.hash.slice(1))?location.hash.slice(1):"rettifilo");
+window.addEventListener("resize",()=>vista.resize());
+if(import.meta.env.DEV && location.search.includes("auditar"))window.vistaAuditoria=vista;
+window.encuadrarMosaico=n=>{vista.resize();
+ parar();
+ const d=monza[n],g=proyeccion(d),[x,y]=g.metros([128*d.teselas[2],128*d.teselas[3]]);
+ vista.setCamara({modo:"cenital",cenitalS:(d.desde+d.hasta)/2,centro:[x,-y],cenitalSpan:d.teselas[3]*256*g.m/(2*1.45*Math.tan(22*Math.PI/180))});
+};
+</script></html>
+

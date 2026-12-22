@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Auditoría del entorno · Antes y después</title>
+<style>
+*{box-sizing:border-box}body{max-width:1640px;margin:auto;padding:2vw;background:#10151d;color:#eef3f8;font:15px system-ui}
+header,nav,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+h1{font-size:23px;margin:0 auto 0 0}strong,a,.bien{color:#65e8bc}p,summary,small{color:#b4c2cf;line-height:1.55}.aviso{color:#ffc584}
+button,select{font:inherit;background:#222d3c;border:1px solid #394658;color:inherit;padding:8px 11px;border-radius:8px;cursor:pointer}button:hover,tr:hover{background:#324457}button.activo{background:#65e8bc;color:#0b1521}
+main{display:grid;grid-template-columns:1fr 1fr;gap:9px}figure{position:relative;margin:0;overflow:hidden;border-radius:9px;background:#1a222e}
+img{display:block;width:100%;aspect-ratio:16/9}figcaption{position:absolute;top:10px;left:10px;background:#10151de6;padding:6px 12px;border-radius:5px;font-weight:bold}
+main.corte{display:block;position:relative;max-width:1040px;margin:auto;touch-action:none;cursor:ew-resize}
+.corte figure:first-child{position:absolute;inset:0;z-index:1;clip-path:inset(0 calc(100% - var(--p)) 0 0)}
+.corte figure:last-of-type figcaption{right:10px;left:auto}
+.corte i{position:absolute;top:0;bottom:0;left:var(--p);width:2px;background:white;z-index:2}
+footer{margin-top:12px}input{width:24%;accent-color:#65e8bc}summary,tr{cursor:pointer}details{margin:12px 0}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{text-align:left;padding:7px;border-bottom:1px solid #2f3c49}tr.actual{background:#24404a}
+@media(max-width:820px){main{grid-template-columns:1fr}select{max-width:100%}td,th{font-size:13px;padding:4px}}
+</style>
+<header><h1>Auditoría del entorno</h1><div id="circuitos"></div></header>
+<p id="resumen"></p>
+<nav><button id="anterior">←</button><select aria-label="Zona"></select><button id="siguiente">→</button><button id="modo">Separador</button><small id="pos"></small></nav>
+<main><figure><img alt="Antes"><figcaption>Antes</figcaption></figure><figure><img alt="Después"><figcaption>Después</figcaption></figure><i></i></main>
+<footer><input hidden type="range" aria-label="Separador" value="50"><strong id="estado"></strong><span id="nota"></span></footer>
+<details><summary>Cómo se hizo la comprobación y qué queda pendiente</summary>
+<p>Se cruza la geometría estática a escala de conducción con la pista, los pianos, la grava, la tierra y las superficies pavimentadas y pintadas. La rejilla es de 0,5 m. Se muestrean triángulos cerca del suelo y los anclajes de los árboles. Se excluyen tráfico, personas, efectos, helicóptero y elementos elevados. Los postes nocturnos se muestran de día en sus capturas para poder verlos.</p>
+<p>Los avisos se agrupan por tipo y proximidad en un radio de 10 m. Un objeto grande puede generar varias zonas. Se cuenta el cartel con su soporte. Las defensas se revisan aparte porque pueden limitar una escapatoria, cruzar pintura o bordear un vial. Se agrupan sus vistas cercanas a menos de 36 m. Las cifras corresponden a contactos, no al número de barreras. Los cambios de posición, visibilidad y oclusión pueden requerir revisión manual. No se verifican colisiones entre objetos ni se certifica la posición histórica.</p>
+<div id="enlaces"></div></details>
+<table><thead><tr><th>Metro</th><th>Elemento</th><th>Superficie inicial</th><th>Estado de la zona</th></tr></thead><tbody></tbody></table>
+<script>
+const datos=DATOS_JSON,$=s=>document.querySelector(s),fmt=n=>n.toLocaleString("es-ES"),nombre=t=>({"TV":"Torre de TV","Señales":"Señalización de boxes","Puente":"Apoyo de puente","soportes_frenada":"Soporte de frenada"}[t]||t);
+let actual,lista,j;
+const objetos=r=>r.hallazgos.filter(h=>h.tipo!=="Defensas"&&!(h.tipo==="soportes_frenada"&&r.hallazgos.some(a=>a.tipo.startsWith("Frenada")&&Math.hypot(a.x-h.x,a.z-h.z)<3))).length;
+const muros=r=>r.hallazgos.filter(h=>h.tipo==="Defensas").length;
+const def=h=>h.tipo==="Defensas";
+function ir(k){location.hash=actual.id+"/"+lista[(k+lista.length)%lista.length].i}
+function mostrar(){
+ const [id,n]=location.hash.slice(1).split("/");
+ actual=datos.find(d=>d.id===id)||datos[0];
+ const {antes,despues,casos}=actual;
+ lista=casos.map((h,i)=>({...h,i,alerta:despues.hallazgos.some(c=>h.tipo===c.tipo&&Math.hypot(c.x-h.x,c.z-h.z)<(def(h)?36:10))})).sort((a,b)=>Number(def(a))-Number(def(b))||Number(a.alerta)-Number(b.alerta)||a.s-b.s);
+ j=lista.findIndex(h=>h.i===Number(n));if(j<0)j=lista.findIndex(h=>h.tipo==="TV"&&h.capa==="grava");if(j<0)j=0;
+ $('#circuitos').replaceChildren();for(const d of datos){const b=document.createElement("button");b.textContent=d.id[0].toUpperCase()+d.id.slice(1);b.className=d===actual?"activo":"";b.onclick=()=>location.hash=d.id;$('#circuitos').append(b)}
+ $('#resumen').innerHTML='Zonas con objetos en superficies protegidas &nbsp;<strong>'+objetos(antes)+' → '+objetos(despues)+'</strong> &nbsp; · &nbsp; Contactos de defensas &nbsp;<span class="aviso">'+muros(antes)+' → '+muros(despues)+'</span> &nbsp; · &nbsp; '+fmt(despues.arboles)+' árboles y '+fmt(Object.values(despues.triangulos).reduce((a,b)=>a+b,0))+' triángulos revisados en la última pasada';
+ $('#enlaces').innerHTML=['antes','despues'].map(f=>'<a href="'+actual.id+'/'+f+'.json">Informe completo ('+f+')</a>').join(' · ');
+ $('select').replaceChildren();$('tbody').replaceChildren();
+ for(const [k,h] of lista.entries()){
+  $('select').add(new Option(h.s+' m · '+nombre(h.tipo),k));
+  const tr=$('tbody').insertRow();tr.onclick=()=>{ir(k);scrollTo(0,0)};if(k===j)tr.className="actual";
+  for(const texto of [h.s,nombre(h.tipo),h.capa,h.alerta?"Revisar contacto":"Sin contacto detectado"])tr.insertCell().textContent=texto;
+  tr.cells[3].className=h.alerta?"aviso":"bien";
+ }
+ if(!lista.length){$('main').hidden=true;return}
+ $('main').hidden=false;$('select').value=j;
+ const h=lista[j];$('#pos').textContent=(j+1)+' / '+lista.length;
+ document.querySelectorAll('img').forEach((a,i)=>a.src=actual.id+'/'+h.i+'-'+(i?'despues':'antes')+'.jpg');
+ $('#estado').textContent=h.alerta?'Contacto por revisar':'Sin contacto detectado';$('#estado').className=h.alerta?'aviso':'bien';
+ $('#nota').textContent=def(h)?'Defensas · Comprobar el contorno y los accesos.':h.tipo==='Poste nocturno'?'Iluminación nocturna visible para la inspección.':'Superficie inicial · '+h.capa;
+}
+$('select').onchange=e=>ir(+e.target.value);$('#anterior').onclick=()=>ir(j-1);$('#siguiente').onclick=()=>ir(j+1);
+const panel=$('main'),r=$('input');
+$('#modo').onclick=()=>{const corte=panel.classList.toggle('corte');r.hidden=!corte;$('#modo').textContent=corte?'En paralelo':'Separador'};
+r.oninput=()=>panel.style.setProperty('--p',r.value+'%');r.oninput();
+panel.onpointerdown=e=>{if(r.hidden)return;e.preventDefault();panel.setPointerCapture(e.pointerId);panel.onpointermove(e)};
+panel.onpointermove=e=>{if(panel.hasPointerCapture(e.pointerId)){r.value=(e.clientX-panel.getBoundingClientRect().left)/panel.clientWidth*100;r.oninput()}};
+onkeydown=e=>{if(e.target.matches('input,select'))return;if(e.key==='ArrowRight')ir(j+1);if(e.key==='ArrowLeft')ir(j-1)};
+onhashchange=mostrar;mostrar();
+</script></html>

@@ -33,3 +33,6 @@ scripts/blender/mocap/cache/
 
 # logs de ejecución de scripts/partidas (no se versionan)
 *.log
+
+# Ortofotos y comparaciones locales del editor
+/comparativas-locales/

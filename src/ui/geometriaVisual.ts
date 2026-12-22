@@ -126,7 +126,10 @@ export interface ProgresoBoxesRealParams {
   B?: number;
   uQ?: number;
   laneLen?: number;
+  /** Avance por el carril simulado, ya con la frenada: de 0 a gq mientras f < fq. */
   g?: number;
+  /** Avance en el cajón, o en la cola detrás del compañero. */
+  gq?: number;
 }
 
 export interface ProgresoBoxesRealRes {
@@ -163,9 +166,12 @@ export function progresoBoxesReal(p: ProgresoBoxesRealParams): ProgresoBoxesReal
   if (p.phase === "exit_merge") {
     const spanPost = mod(sExit - simExit, L);
     if (spanPost > 5 && spanPost < 950) {
-      const distDesdeSim = mod(p.s - simExit, L);
-      if (distDesdeSim >= 0 && distDesdeSim < spanPost) {
-        return { activo: true, usarReal: true, u: 1, sObjetivo: p.s };
+      // La simulación puede devolver el coche a la pista unos metros antes de la salida nominal.
+      const distDesdeSim = mod(p.s - simExit + 20, L) - 20;
+      if (distDesdeSim < spanPost) {
+        // Avance uniforme hasta la pista: proyectar cada metro se atasca si el carril
+        // rodea una horquilla, como en La Source.
+        return { activo: true, usarReal: true, u: uSimExit + (1 - uSimExit) * Math.max(0, distDesdeSim) / spanPost, sObjetivo: p.s };
       }
     }
     return { activo: false, usarReal: false, u: 1 };
@@ -205,15 +211,14 @@ export function progresoBoxesReal(p: ProgresoBoxesRealParams): ProgresoBoxesReal
   const uQ = p.uQ ?? uGar;
 
   if (entradaTardia && p.laneLen !== undefined && p.g !== undefined) {
-    const gEntry = Math.min(fq * 0.85, retrasoEntrada / Math.max(50, p.laneLen));
+    const gq = Math.max(1e-3, p.gq ?? uQ);
+    const gEntry = Math.min(gq * 0.85, retrasoEntrada / Math.max(50, p.laneLen));
     if (p.g < gEntry) {
       return { activo: true, usarReal: false, u: 0, blendLado: sstep(0, gEntry, p.g) };
     }
     if (f < fq) {
-      const tIn = (p.g - gEntry) / Math.max(1e-6, 1 - gEntry);
-      const fIn = fq > 1e-6 ? Math.min(1, tIn / fq) : 1;
-      const ease = 1 - (1 - fIn) ** 2;
-      return { activo: true, usarReal: true, u: uQ * ease };
+      // g ya lleva la frenada: llega al cajón justo cuando empieza el servicio.
+      return { activo: true, usarReal: true, u: uQ * Math.min(1, (p.g - gEntry) / (gq - gEntry)) };
     }
   }
 

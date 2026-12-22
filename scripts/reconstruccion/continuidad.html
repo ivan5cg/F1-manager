@@ -1,0 +1,135 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monza · Superficies y enlaces</title>
+<style>
+*{box-sizing:border-box}body{max-width:1540px;width:96vw;margin:auto;background:#10171b;color:#f8faf8;font:14px system-ui;font-variant-numeric:tabular-nums}
+header,nav,footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0}
+h1{font-size:19px;border-left:4px solid #ee5045;padding-left:12px;margin:0 auto 0 0;letter-spacing:1px}
+button,select{border:none;background:#29353c;color:white;border-radius:6px;padding:8px 11px;font:inherit;cursor:pointer}
+button:hover,select:hover{outline:1px solid #86e5ce}button:disabled{opacity:.4;cursor:default}
+[aria-pressed=true],tr:hover,tr.actual{background:#86e5ce;color:#101618}
+aside{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}aside button{text-align:left;line-height:1.55}
+strong,output{color:#92eed5}strong{display:block;font-size:17px}
+input{accent-color:#86e5ce;vertical-align:middle;max-width:120px}
+main{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;height:57vh}
+figure{margin:0;position:relative;min-width:0;overflow:hidden;background:#192125;border-radius:6px}
+canvas{width:100%;height:100%;cursor:grab;touch-action:none}
+b{position:absolute;top:10px;left:10px;background:#101618e8;padding:6px 9px;border-radius:5px;pointer-events:none}
+p,footer{color:#bfced4;line-height:1.5}table{width:100%;border-collapse:collapse;white-space:nowrap}td,th{text-align:right;border-bottom:1px solid #304248;padding:8px}
+th:first-child,td:first-child{text-align:left}tbody tr,summary{cursor:pointer}summary{padding:10px 0;color:#92eed5}
+details{margin-bottom:20px}article{overflow:auto}td.peor{color:#ff9382}tr:hover td,tr.actual td{color:inherit}
+@media(max-width:850px){body{font-size:12px}main{height:44vh}b{left:2px;top:3px;padding:4px}aside{grid-template-columns:1fr 1fr}strong{font-size:14px}}
+</style>
+<header><h1>MONZA · SUPERFICIES Y ENLACES</h1><button id="tabla">Tabla de los 15 tramos ↓</button></header>
+<aside></aside>
+<nav><button id="prev" aria-label="Anterior">←</button><select aria-label="Tramo"></select><button id="next" aria-label="Siguiente">→</button>
+<button id="todo">Conjunto</button><span></span><button id="guia">Referencias</button>
+<label>Ortofoto <input type="range" min="0" max="100" value="0"></label><button id="modo">Separador</button></nav>
+<main><figure><canvas></canvas><b>Antes</b></figure><figure><canvas></canvas><b>Ortofoto · Esri</b></figure><figure><canvas></canvas><b>Después</b></figure></main>
+<footer><output></output>Arrastra o usa la rueda. «Referencias» marca los extremos de cada recorrido en azul y las separaciones en ámbar.</footer>
+<details open><summary>Resultados por tramo · Selecciona una fila para verla</summary>
+<article><table><thead><tr><th>Tramo</th><th>Enlaces</th><th>Viales</th><th>Asfalto</th><th>Grava</th><th>Verde</th><th>Asfalto + viales</th></tr></thead><tbody></tbody></table></article>
+<p id="negativos"></p>
+<p>Se comprueba si ambos extremos quedan a menos de 2,1 m de la misma componente de viales tras retirar 48 cm de borde. Las guías manuales y los controles proceden de la misma ortofoto. Es una prueba de continuidad geométrica en planta y no certifica que un vehículo pueda circular. Los pasos a distinto nivel requieren revisión.</p>
+<p>Viales mide la intersección dividida por la unión de longitudes en los 56 cortes anteriores. El resto usa esa proporción por área (IoU) frente a una clasificación por color. Cada par comparte zona y exclusiones. Asfalto, grava y verde miden las capas sin viales. La última columna mantiene el criterio anterior que cuenta también los caminos claros como asfalto oscuro. Se suman áreas por tramo, con posible solape entre mosaicos. Sombras, vegetación, áridos claros y pintura pueden confundirse. Un guion indica que falta referencia o que la unión no llega a 20 m².</p></details>
+<script>
+const datos=DATOS_JSON;
+const $=s=>document.querySelector(s),paneles=[...document.querySelectorAll("canvas")],lista=$("select");
+const fmt=(n,d=2)=>n.toFixed(d).replace(".",",");
+const metricas=["pruebas","cortes","asfalto","grava","verde","conViales"];
+const titulos=["Enlaces resueltos","Viales · 56 cortes","Asfalto · IoU","Grava · IoU","Verde · IoU"];
+function resumen(rs,k){
+ const valores=[0,1].map(i=>{
+  if(k==="pruebas")return rs.flatMap(r=>r.enlaces[i].pruebas).filter(Boolean).length;
+  let a=0,b=0;
+  for(const r of rs){
+   if(k==="cortes"){const [x,y]=r.enlaces[i].cortes;a+=x;b+=y}
+   else{const d=r.medidas[i][k];a+=d.comun*r.m*r.m;b+=d.unionM2}
+  }
+  return b>=(k==="cortes"?.01:20)?100*a/b:NaN;
+ });
+ const texto=k==="pruebas"?valores.join(" → ")+" / "+rs.flatMap(r=>r.pruebas).length:
+ valores.every(Number.isFinite)?valores.map(x=>fmt(x,1)).join(" → ")+" %":"—";
+ return {texto,peor:valores[1]<valores[0]-.05};
+}
+$("#negativos").textContent="Conexiones indebidas en "+datos.flatMap(r=>r.evitar).length+" pares separados · "+[0,1].map(i=>datos.flatMap(r=>r.enlaces[i].evitar).filter(Boolean).length).join(" → ");
+const crear=(padre,txt,fn)=>{const boton=document.createElement("button");boton.textContent=txt;boton.onclick=fn;$(padre).append(boton);return boton};
+titulos.forEach((titulo,i)=>{
+ const b=crear("aside",titulo,()=>abrir([6,8,10,7,5][i],i<2?"1":"Conjunto"));
+ const valor=document.createElement("strong");valor.textContent=resumen(datos,metricas[i]).texto;b.append(valor);
+});
+datos.forEach((d,i)=>{
+ lista.add(new Option((i+1)+" · "+d.nombre.toUpperCase(),i));
+ const fila=$("tbody").insertRow();
+ fila.insertCell().textContent=lista.options[i].text;
+ for(const k of metricas){
+  const c=fila.insertCell(),v=resumen([d],k);
+  c.textContent=v.texto;if(v.peor)c.className="peor";
+ }
+ fila.onclick=()=>{abrir(i);window.scrollTo(0,0)};
+});
+let fotos,r,x,y,h,escala,puntos=false,corte=false,turno=0;
+function pintar(){
+ if(!fotos)return;
+ paneles.forEach((c,i)=>{
+  const w=c.width=Math.round(c.clientWidth*devicePixelRatio),alto=c.height=Math.round(c.clientHeight*devicePixelRatio),g=c.getContext("2d");
+  escala=alto/h;
+  g.translate(w/2,alto/2);g.scale(escala,escala);g.translate(-x,-y);
+  g.drawImage(fotos[i],0,0);
+  if(i!==1){
+    const t=$("input").value/100;g.save();
+    if(corte){g.beginPath();g.rect(x-w/2/escala,y-h/2,w*t/escala,h);g.clip()}else g.globalAlpha=t;
+    g.drawImage(fotos[1],0,0);g.restore();
+    if(corte){g.fillStyle="white";g.fillRect(x+(t-.5)*w/escala,y-h/2,2/escala,h)}
+  }
+  if(puntos){
+   g.lineWidth=2*devicePixelRatio/escala;
+   for(const [a,b,u,v] of [...r.pruebas,...r.evitar]){
+    g.strokeStyle=r.evitar.some(p=>p[0]===a&&p[1]===b)?"#ffbf35":"#55d8ff";
+    for(const [j,l] of [[a,b],[u,v]]){g.beginPath();g.arc(j,l,5*devicePixelRatio/escala,0,2*Math.PI);g.stroke()}
+   }
+  }
+ });
+}
+function enfocar(k){
+ if(!fotos)return;
+ const i=Number(k)-1,par=r.pruebas[i];
+ if(par){
+  const [a,b,u,v]=par;x=(a+u)/2;y=(b+v)/2;
+  h=Math.max(85/r.m,Math.abs(b-v)*1.6,Math.abs(a-u)*1.5*paneles[0].clientHeight/paneles[0].clientWidth);
+  $("output").textContent="Enlace "+k+" · "+r.enlaces.map(e=>e.pruebas[i]?"continuo":"cortado").join(" → ");
+ }else{
+  x=fotos[1].width/2;y=fotos[1].height/2;h=Math.max(2*y,2*x*paneles[0].clientHeight/paneles[0].clientWidth);
+  $("output").textContent=r.nombre.toUpperCase()+" · "+resumen([r],"pruebas").texto;
+ }
+ document.querySelectorAll("nav span button,#todo").forEach(b=>b.ariaPressed=String(b.textContent===k));
+ history.replaceState(null,"","#"+r.nombre+"-"+k);pintar();
+}
+async function abrir(i,k){
+ const t=++turno;fotos=null;r=datos[i];lista.selectedIndex=i;
+ [...$("tbody").rows].forEach((el,j)=>el.classList.toggle("actual",j===i));
+ const n=r.nombre;
+ $("output").textContent="Cargando "+n+"…";
+ const conjuntoFotos=await Promise.all(["antes","foto","despues"].map(async s=>{const img=new Image();img.src=n+"/"+s+".png";await img.decode();return img}));
+ if(t!==turno)return;
+ fotos=conjuntoFotos;
+ $("nav span").replaceChildren();
+ r.pruebas.forEach((p,j)=>crear("nav span",String(j+1),()=>enfocar(String(j+1))));
+ enfocar(k||"Conjunto");
+}
+$("#todo").onclick=()=>enfocar("Conjunto");
+$("#guia").onclick=e=>{puntos=!puntos;e.currentTarget.ariaPressed=String(puntos);pintar()};
+$("#modo").onclick=e=>{corte=!corte;e.currentTarget.ariaPressed=String(corte);$("input").value=corte?50:0;pintar()};
+$("#tabla").onclick=()=>{$("details").open=true;$("details").scrollIntoView()};
+lista.onchange=()=>abrir(lista.selectedIndex);
+$("#prev").onclick=()=>abrir((lista.selectedIndex+datos.length-1)%datos.length);
+$("#next").onclick=()=>abrir((lista.selectedIndex+1)%datos.length);
+paneles.forEach(c=>{
+ c.onpointerdown=e=>c.setPointerCapture(e.pointerId);
+ c.onpointermove=e=>{if(c.hasPointerCapture(e.pointerId)){x-=e.movementX*devicePixelRatio/escala;y-=e.movementY*devicePixelRatio/escala;pintar()}};
+ c.onwheel=e=>{e.preventDefault();const nuevo=Math.min(12000,Math.max(75,h*Math.exp(e.deltaY*.001)));
+ x+=(e.offsetX-c.clientWidth/2)*(h-nuevo)/c.clientHeight;y+=(e.offsetY-c.clientHeight/2)*(h-nuevo)/c.clientHeight;h=nuevo;pintar()};
+});
+$("input").oninput=window.onresize=pintar;
+const [nombre,foco]=location.hash.slice(1).split("-");
+abrir(Math.max(0,datos.findIndex(d=>d.nombre===(nombre||"lesmo1"))),nombre?foco:"1");
+</script></html>

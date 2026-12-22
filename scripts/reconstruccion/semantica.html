@@ -1,0 +1,141 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monza · Segmentación de materiales</title>
+<style>
+*{box-sizing:border-box}body{max-width:1540px;width:96vw;margin:auto;background:#10171b;color:#f8faf8;font:14px system-ui;font-variant-numeric:tabular-nums}
+header,nav,footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0}
+h1{font-size:19px;border-left:4px solid #ee5045;padding-left:12px;margin:0 auto 0 0;letter-spacing:1px}
+button,select{border:none;background:#29353c;color:white;border-radius:6px;padding:8px 11px;font:inherit;cursor:pointer}
+button:hover,select:hover{outline:1px solid #86e5ce}button:disabled{opacity:.4;cursor:default}
+[aria-pressed=true],tr:hover,tr.actual{background:#86e5ce;color:#101618}
+aside{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}aside button{text-align:left;line-height:1.55}
+strong,output{color:#92eed5}strong{display:block;font-size:17px}
+input{accent-color:#86e5ce;vertical-align:middle;max-width:120px}
+main{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;height:57vh}
+figure{margin:0;position:relative;min-width:0;overflow:hidden;background:#192125;border-radius:6px}
+canvas{width:100%;height:100%;cursor:grab;touch-action:none}
+b{position:absolute;top:10px;left:10px;background:#101618e8;padding:6px 9px;border-radius:5px;pointer-events:none}
+p,footer{color:#bfced4;line-height:1.5}table{width:100%;border-collapse:collapse;white-space:nowrap}td,th{text-align:right;border-bottom:1px solid #304248;padding:8px}
+th:first-child,td:first-child{text-align:left}tbody tr,summary{cursor:pointer}summary{padding:10px 0;color:#92eed5}
+details{margin-bottom:20px}article{overflow:auto}td.peor{color:#ff9382}tr:hover td,tr.actual td{color:inherit}
+@media(max-width:850px){body{font-size:12px}main{height:44vh}b{left:2px;top:3px;padding:4px}aside{grid-template-columns:1fr 1fr}strong{font-size:14px}}
+</style>
+<header><h1>MONZA · MATERIALES</h1><button id="tabla">Tabla de los 15 tramos ↓</button></header>
+<aside></aside>
+<nav><button id="prev" aria-label="Anterior">←</button><select aria-label="Tramo"></select><button id="next" aria-label="Siguiente">→</button>
+<button id="todo">Conjunto</button><button id="cambio">Ver cambio</button><button id="mapa">Segmentación</button><button id="guia">Muestras</button>
+<label>Ortofoto <input type="range" min="0" max="100" value="0"></label><button id="modo">Separador</button></nav>
+<main><figure><canvas></canvas><b>Antes</b></figure><figure><canvas></canvas><b>Ortofoto · Esri</b></figure><figure><canvas></canvas><b>Después</b></figure></main>
+<footer><output></output>Arrastra o usa la rueda. «Segmentación» muestra la predicción completa en el panel derecho. Los círculos indican aciertos en azul y fallos en rojo.</footer>
+<div id="leyenda"></div>
+<details open><summary>Resultados por tramo y por material · Selecciona un tramo para verlo</summary>
+<article><table><thead><tr><th>Tramo / material</th><th>Muestras</th><th>Reglas anteriores</th><th>Segmentación</th><th>3D anterior</th><th>3D automático</th><th>3D revisado</th><th>Cambio 3D</th></tr></thead><tbody></tbody></table></article>
+<p>Porcentaje de aciertos sobre puntos etiquetados visualmente en las ortofotos. Cada tramo se predice con los otros catorce, excluyendo muestras a menos de 35 m de sus controles. Algunas fotos se solapan. Las etiquetas son estimaciones visuales, especialmente para los caminos claros. La prueba es interna y no mide la proporción de superficie correcta.</p>
+<p>Las reglas anteriores usan color y las zonas de servicio y escapatoria conocidas. El modelo usa color, textura a tres escalas y geometría previa. El 3D se comprueba en las caras de las mallas de toda la vuelta sin incluir líneas, pianos ni vehículos. Solo se trasladan al 3D cambios con suficiente confianza y extensión en las zonas autorizadas. En el 3D revisado solo se conservan manchas de tierra con al menos un punto de tierra y ninguno de pavimento auxiliar. Esa columna reutiliza las anotaciones. Se conservan el asfalto principal y los límites de los viales.</p></details>
+<script>
+const datos=DATOS_JSON;
+const $=s=>document.querySelector(s),paneles=[...document.querySelectorAll("canvas")],lista=$("select");
+const fmt=(n,d=2)=>n.toFixed(d).replace(".",",");
+const nombres=["Terreno y vegetación","Pista","Grava","Pintura verde","Tierra","Pavimento auxiliar"];
+const colores=["#325432","#41444a","#bfab8a","#277c63","#af9472","#777976"];
+const conjunto=datos.flatMap(r=>r.controles);
+const porcentaje=(cs,i)=>100*cs.filter(c=>c[2]===c[i]).length/cs.length;
+const pct=(cs,i)=>fmt(porcentaje(cs,i),1)+" %";
+function fila(t,cs,fn){
+ const tr=$("tbody").insertRow(),dif=porcentaje(cs,6)-porcentaje(cs,5);
+ for(const v of [t,cs.length,...[3,4,5,7,6].map(i=>pct(cs,i)),(dif>0?"+":"")+fmt(dif,1)+" pp"])tr.insertCell().textContent=v;
+ if(dif<0)tr.cells[7].className="peor";
+ if(fn)tr.onclick=fn;else tr.style.cursor="default";
+}
+datos.forEach((r,i)=>{
+ const texto=(i+1)+" · "+r.nombre.toUpperCase();
+ lista.add(new Option(texto,i));
+ fila(texto,r.controles,()=>{abrir(i,"cambio");window.scrollTo(0,0)});
+});
+fila("MONZA",conjunto);
+nombres.forEach((k,i)=>{
+ fila(k,conjunto.filter(c=>c[2]===i));
+ const marca=document.createElement("span");
+ marca.style.cssText="display:inline-block;border-left:14px solid "+colores[i]+";padding-left:6px;margin:2px 16px 3px 0";
+ marca.textContent=k;$("#leyenda").append(marca);
+});
+for(const [i,t] of ["Reglas anteriores","Segmentación","Antes en 3D","3D automático","3D revisado"].entries()){
+ const b=document.createElement("button");b.textContent=t;
+ const v=document.createElement("strong");v.textContent=pct(conjunto,[3,4,5,7,6][i]);
+ b.append(v);b.onclick=()=>{mapa=i===1;automatico=i===3;pintar()};
+ $("aside").append(b);
+}
+let mapa=false,automatico=false;
+let fotos,r,x,y,h,escala,puntos=false,corte=false,turno=0;
+function pintar(){
+ if(!fotos)return;
+ paneles.forEach((c,i)=>{
+  const w=c.width=Math.round(c.clientWidth*devicePixelRatio),alto=c.height=Math.round(c.clientHeight*devicePixelRatio),g=c.getContext("2d");
+  escala=alto/h;
+  g.translate(w/2,alto/2);g.scale(escala,escala);g.translate(-x,-y);
+  const bruto=automatico&&fotos[4];
+  g.drawImage(i===2&&mapa?fotos[3]:i===2&&bruto?fotos[4]:fotos[i],0,0,fotos[1].width,fotos[1].height);
+  $("#mapa").ariaPressed=String(mapa);
+  $("figure:last-child b").textContent=mapa?"Segmentación":bruto?"Después · automático":"Después · revisado";
+  if(i!==1){
+    const t=$("input").value/100;g.save();
+    if(corte){g.beginPath();g.rect(x-w/2/escala,y-h/2,w*t/escala,h);g.clip()}else g.globalAlpha=t;
+    g.drawImage(fotos[1],0,0);g.restore();
+    if(corte){g.fillStyle="white";g.fillRect(x+(t-.5)*w/escala,y-h/2,2/escala,h)}
+  }
+  if(puntos){
+   g.lineWidth=2*devicePixelRatio/escala;
+   for(const [a,b,k,prev,modelo,antes,despues,auto] of r.controles){
+    g.strokeStyle=i===1?"#ffcd55":(i===0?antes:mapa?modelo:bruto?auto:despues)===k?"#58d8ff":"#ff4e46";
+    g.beginPath();g.arc(a,b,5*devicePixelRatio/escala,0,2*Math.PI);g.stroke();
+   }
+  }
+ });
+}
+function enfocar(k){
+ if(!fotos)return;
+ const cambios=r.controles.filter(c=>c[5]!==c[6]);
+ if(k==="cambio"&&cambios.length){
+  [x,y]=cambios[Math.floor(cambios.length/2)];
+  h=95*r.z/.4173189;
+ }else{
+  k="Conjunto";x=fotos[1].width/2;y=fotos[1].height/2;h=Math.max(2*y,2*x*paneles[0].clientHeight/paneles[0].clientWidth);
+ }
+ $("output").textContent=r.nombre.toUpperCase()+" · 3D "+pct(r.controles,5)+" → "+pct(r.controles,6);
+ $("#todo").ariaPressed=String(k==="Conjunto");
+ $("#cambio").ariaPressed=String(k==="cambio");
+ $("#cambio").disabled=!cambios.length;
+ history.replaceState(null,"","#"+r.nombre+"-"+k);pintar();
+}
+async function abrir(i,k){
+ const t=++turno;fotos=null;r=datos[i];lista.selectedIndex=i;
+ [...$("tbody").rows].forEach((el,j)=>el.classList.toggle("actual",j===i));
+ const n=r.nombre;
+ $("output").textContent="Cargando "+n+"…";
+ const conjuntoFotos=await Promise.all(["antes","foto","despues","clases","automatico"].map(async s=>{
+  const img=new Image();img.src=n+"/"+s+".png";
+  try{await img.decode();return img}catch(e){if(s!=="automatico")throw e;return null}
+ }));
+ if(t!==turno)return;
+ fotos=conjuntoFotos;
+ enfocar(k||"Conjunto");
+}
+$("#cambio").onclick=()=>enfocar("cambio");
+$("#mapa").onclick=()=>{automatico=false;mapa=!mapa;pintar()};
+$("#todo").onclick=()=>enfocar("Conjunto");
+$("#guia").onclick=e=>{puntos=!puntos;e.currentTarget.ariaPressed=String(puntos);pintar()};
+$("#modo").onclick=e=>{corte=!corte;e.currentTarget.ariaPressed=String(corte);$("input").value=corte?50:0;pintar()};
+$("#tabla").onclick=()=>{$("details").open=true;$("details").scrollIntoView()};
+lista.onchange=()=>abrir(lista.selectedIndex);
+$("#prev").onclick=()=>abrir((lista.selectedIndex+datos.length-1)%datos.length);
+$("#next").onclick=()=>abrir((lista.selectedIndex+1)%datos.length);
+paneles.forEach(c=>{
+ c.onpointerdown=e=>c.setPointerCapture(e.pointerId);
+ c.onpointermove=e=>{if(c.hasPointerCapture(e.pointerId)){x-=e.movementX*devicePixelRatio/escala;y-=e.movementY*devicePixelRatio/escala;pintar()}};
+ c.onwheel=e=>{e.preventDefault();const nuevo=Math.min(12000,Math.max(75,h*Math.exp(e.deltaY*.001)));
+ x+=(e.offsetX-c.clientWidth/2)*(h-nuevo)/c.clientHeight;y+=(e.offsetY-c.clientHeight/2)*(h-nuevo)/c.clientHeight;h=nuevo;pintar()};
+});
+$("input").oninput=window.onresize=pintar;
+const [nombre,foco]=location.hash.slice(1).split("-");
+abrir(Math.max(0,datos.findIndex(d=>d.nombre===(nombre||"lesmo1"))),nombre?foco:"cambio");
+</script></html>
+

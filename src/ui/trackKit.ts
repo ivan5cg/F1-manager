@@ -20,6 +20,9 @@ export interface TrackKitSample {
 }
 
 export interface TrackKitInit {
+  tramoPersonalizado?: (s: number) => boolean;
+  despejar?: (s:number,lat:number,radio:number,maximo?:number)=>number|null;
+  fueraDeZona?: (s:number,lat:number,radio:number)=>number|null;
   scene: any;
   trackId: string;
   trackName: string;
@@ -179,6 +182,7 @@ export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
   const ledSpots: { s: number; sg: number; x: number; y: number; z: number; yaw: number }[] = [];
   for (let k = 0; k < nLed; k++) {
     const s = mod(75 + (k * cfg.L) / nLed, cfg.L);
+    if (cfg.tramoPersonalizado?.(s)) continue;
     const sg = k % 2 === 0 ? -cfg.PS : (inPitSpan(s) ? -cfg.PS : cfg.PS);
     cfg.sample(s, tmp);
     const lat = safeLat(sg, s, 2.2);
@@ -298,7 +302,9 @@ export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
     if (jumboSpots.length >= 4) break;
     if (cand.sg === cfg.PS && inPitSpan(cand.s)) continue;
     cfg.sample(cand.s, tmp);
-    const lat = safeLat(cand.sg, cand.s, 8.5);
+    const base = safeLat(cand.sg, cand.s, 8.5);
+    const lat = cfg.fueraDeZona ? cfg.fueraDeZona(cand.s, base, 3) : base;
+    if (lat === null) continue;
     const x = tmp.x + tmp.rx * lat;
     const z = tmp.z + tmp.rz * lat;
     if (cfg.isWet?.(x, z)) continue;
@@ -348,6 +354,7 @@ export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
     for (const bi of cfg.brakes.slice(0, 6)) {
       if (craneSpots.length >= 3) break;
       const s = mod(bi * cfg.ds + 18, cfg.L);
+      if (cfg.tramoPersonalizado?.(s)) continue;
       const sg = runAt(-cfg.PS, s) >= runAt(cfg.PS, s) ? -cfg.PS : cfg.PS;
       if (sg === cfg.PS && inPitSpan(s)) continue;
       const r = runAt(sg, s);
@@ -478,6 +485,7 @@ export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
   const drsSpots: { x: number; y: number; z: number; yaw: number }[] = [];
   for (const s0 of cfg.drsStarts || []) {
     const s = mod(s0 - 6, cfg.L);
+    if (cfg.tramoPersonalizado?.(s)) continue;
     if (inTunnelOrOvp(s)) continue;
     cfg.sample(s, tmp);
     for (const sg of [-cfg.PS, cfg.PS]) {
@@ -536,6 +544,7 @@ export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
       }
       if (!isPeak) continue;
       const s = i * cfg.ds;
+      if (cfg.tramoPersonalizado?.(s)) continue;
       if (inTunnelOrOvp(s)) continue;
       if (pickedS.some((ps) => dCirc(ps, s) < minSepS)) continue;
       const sgIn = cfg.curv[i] > 0 ? -1 : 1;
@@ -557,7 +566,9 @@ export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
     const sIn = mod(cfg.pitEntry - 26 + k * 8.5, cfg.L);
     if (!inTunnelOrOvp(sIn)) {
       cfg.sample(sIn, tmp);
-      const lat = cfg.PS * (cfg.W_REAL * wrAt(sIn) * 1.04 + 0.75);
+      const base = cfg.PS * (cfg.W_REAL * wrAt(sIn) * 1.04 + 0.75);
+      const lat = cfg.despejar ? cfg.despejar(sIn,base,2,3) : base;
+      if(lat===null)continue;
       const x = tmp.x + tmp.rx * lat, z = tmp.z + tmp.rz * lat;
       if (!cfg.isWet?.(x, z)) bollardSpots.push({ x, y: tmp.y + cfg.desnivelLateral(sIn, lat), z });
     }
@@ -585,7 +596,9 @@ export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
   const addPitSign = (s: number, topTxt: string, botTxt: string, barCol: string, accCol: string, withBlueBeacon: boolean) => {
     if (inTunnelOrOvp(s)) return;
     cfg.sample(s, tmp);
-    const lat = vergeLat(cfg.PS, s, 2.0);
+    const base=vergeLat(cfg.PS,s,2.0);
+    const lat=cfg.despejar?cfg.despejar(s,base,1.3,12):base;
+    if(lat===null)return;
     const x = tmp.x + tmp.rx * lat;
     const z = tmp.z + tmp.rz * lat;
     if (cfg.isWet?.(x, z)) return;
@@ -621,6 +634,15 @@ export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
   addPitSign(mod(cfg.pitEntry - 32, cfg.L), "BOXES", cfg.PS > 0 ? "ENTRADA >>>" : "<<< ENTRADA", "#ff6b1a", "#ffd040", false);
   addPitSign(mod(cfg.pitExit + 6, cfg.L), "PIT EXIT", "ATENCIÓN", "#0e76d8", "#4fc3ff", true);
   root.add(vergeGroup);
+  if(import.meta.env?.DEV){
+    towerGroup.name="Torre de clasificación";
+    jumboGroup.name="Pantallas";
+    craneGroup.name="Grúas";
+    medGroup.name="Médico";
+    vergeGroup.name="Señales";
+    ledGroup.name="LED";
+    heliRoot.name="Helicóptero";
+  }
 
   // Hook opcional para reemplazar vehículos procedurales por .glb de Sketchfab si existen en manifest.json
   if (cfg.loadKitGlb) {

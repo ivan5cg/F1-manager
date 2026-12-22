@@ -1,0 +1,11 @@
+# Fotos, referencias y cálculo geométrico
+Pillow>=9.1
+numpy>=1.23
+scipy>=1.9
+shapely>=2.0,<3
+# Segmentación y transferencia a mallas
+scikit-learn>=1.2
+contourpy>=1.0
+# Alturas y contornos (peraltes.py, borrador.py)
+rasterio>=1.3
+pyproj>=3.4
