@@ -107,7 +107,7 @@ async function medidas(){
   for(const d of datos){
     const e=d.controles.map((c:number[])=>[Math.abs(c[4]-c[1]),Math.abs(c[5]-c[1])]),m=(i:number)=>e.reduce((s:number,x:number[])=>s+x[i],0)/(e.length||1);
     todas.push(...e);
-    const capa="scripts/reconstruccion/capas/"+d.nombre+".json",a=existsSync(capa)?leer(capa):{},n=(...k:string[])=>k.reduce((s,q)=>s+(a[q]?.length??0),0);
+    const capa="scripts/reconstruccion/capas/"+d.nombre+".json",a=existsSync(capa)?leer(capa):{},n=(...k:string[])=>k.reduce((s,q)=>s+(a[q]?.length??0)+(a[q+"XY"]?.length??0),0);
     console.log("| "+d.nombre.slice(-2)+" · "+plan[d.nombre].titulo+" | "+d.desde+"–"+d.hasta+" | "+f(m(0))+" → "+f(m(1))+" | "+f(d.rango[0],1)+"–"+f(d.rango[1],1)+" | "+n("pianos")+" | "+n("grava","claro","oscuro","verde","tierra","viales","pintura")+" | "+n("defensas")+" |");
   }
   const m=(i:number)=>todas.reduce((s,x)=>s+x[i],0)/todas.length,orden=todas.map(x=>x[1]).sort((a,b)=>a-b);

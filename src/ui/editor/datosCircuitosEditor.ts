@@ -23,7 +23,7 @@ export const GEOREF_BASE: Record<string, { lat: number; lon: number; rot?: numbe
   suzuka: { lat: 34.843673, lon: 136.532685, rot: 0.96, scale: 1.0000 },
   sepang: { lat: 2.760877, lon: 101.737815, rot: -0.08, scale: 0.9955 },
   singapur: { lat: 1.290734, lon: 103.857994, rot: 0.36, scale: 0.999 },
-  bahrein: { lat: 26.031476, lon: 50.514291, rot: 0.67, scale: 1.0015 },
+  bahrein: { lat: 26.031458, lon: 50.514273, rot: -0.19, scale: 0.9992 },
   lusail: { lat: 25.490475, lon: 51.453725, rot: 0.01, scale: 0.9984 },
   yasmarina: { lat: 24.470904, lon: 54.605563, rot: 0.03, scale: 0.9961 },
   monaco: { lat: 43.736739, lon: 7.425791, rot: -0.15, scale: 0.999 },

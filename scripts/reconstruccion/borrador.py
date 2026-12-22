@@ -97,7 +97,14 @@ def etiquetas(v,f,a,k):
     for q in a.get("viales",[]):
         r=v.linea(q["p"])
         if r[0][1]*lado>0:e.line([(((l-v.en(v.b,s)[k])*lado-D[0])/DL,(s-f.s[0])/DS) for s,l in r],fill=2,width=int(q["ancho"]/DL))
-    return np.asarray(im)
+    y=np.array(im)
+    # Las superficies anotadas en planta, vistas desde la franja.
+    plano=Image.new("L",f.rgb.shape[1::-1]);e=ImageDraw.Draw(plano)
+    for capa,c in (("claro",2),("oscuro",2),("grava",1)):
+        for p in a.get(capa+"XY",[]):e.polygon([tuple(q) for q in np.array(p)/f.z-f.t],fill=c)
+    q=np.rint(f.xy(f.b[:,k][:,None]+lado*D[None])).astype(int);plano=np.asarray(plano)
+    z=plano[q[...,1].clip(0,plano.shape[0]-1),q[...,0].clip(0,plano.shape[1]-1)]
+    return np.where(z,z,y)
 
 def pianos_reales(f,a,k):
     r=np.zeros(len(f.s),np.uint8)

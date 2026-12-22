@@ -40,8 +40,9 @@ Requiere bordes.json (bordes.py). Formato de cada anotación, todo en metros:
  "lineas":[{"p":[[s,l],...],"ancho":0.2}],
  "pintura":[{"p":[[s,l],...],"color":"d9434a"}],   escapatorias pintadas
  "defensas":[{"p":[[s,l],...],"acolchada":true}]}
-"claroXY" son polígonos claros en píxeles globales de zoom 19, para explanadas a las
-que no llega el lateral, como el interior de Spoon.
+"claroXY", "gravaXY", "oscuroXY", "verdeXY" y "tierraXY" son polígonos en píxeles globales
+de zoom 19, para explanadas a las que no llega el lateral, como el interior de Spoon. La
+pintura los admite con "xy" en vez de "p". colores.py escribe así todas sus superficies.
 claro es escapatoria de asfalto gris claro y oscuro el parche negro encima.
 "b" (o "b1.5") es la línea blanca del lado del polígono más esos metros hacia
 fuera. El lado lo dan los laterales numéricos, o "bi" y "bd" si hay duda.
@@ -113,7 +114,7 @@ def valido(p,n,capa):
     # Los cruces pequeños aparecen al plegar laterales grandes en curvas cerradas.
     g=g.buffer(0);partes=list(getattr(g,"geoms",[g]))
     print("AVISO",n,capa,"polígono con cruces, reparado en",len(partes),"partes")
-    return [[[round(x,2),round(y,2)] for x,y in list(q.exterior.coords)[:-1]] for q in partes if q.area>30]
+    return [contorno(q) for q in partes if q.area>30]
 
 def sin_huecos(g):
     """Parte un polígono con huecos en piezas simples, que es lo que admite el perfil."""
@@ -139,6 +140,7 @@ def compilar(v,n,m):
     def poli(capa):
         r=[]
         for p in a.get(capa,[]):r+=valido(limpiar(v.xy(v.linea(p,True)),t,True),n,capa)
+        for p in a.get(capa+"XY",[]):r+=valido(limpiar(p,t,True),n,capa)
         return r
     d["pianos"]=[]
     for lado,s0,s1,ancho,*resto in a.get("pianos",[]):
@@ -147,7 +149,7 @@ def compilar(v,n,m):
         nor=np.stack([-g[:,1],g[:,0]],1)/np.hypot(*g.T)[:,None]*(2*k-1)
         d["pianos"].append(dict(p=limpiar(xy+nor*(ancho/2+.05)*px,t),ancho=ancho,paso=(resto or [1.5])[0],rampa=4))
     d["grava"]=poli("grava");d["asfalto"]=[];d["verde"]=poli("verde")
-    d["materiales"]=dict(pavimento=poli("claro")+[limpiar(p,t,True) for p in a.get("claroXY",[])],tierra=poli("tierra"))
+    d["materiales"]=dict(pavimento=poli("claro"),tierra=poli("tierra"))
     oscuro=poli("oscuro");d["extras"]=[]
     d["viales"]=[]
     for q in a.get("viales",[]):d["viales"]+=valido(limpiar(cinta(v.xy(v.linea(q["p"])),q["ancho"]*px),t,True),n,"viales")
@@ -155,7 +157,7 @@ def compilar(v,n,m):
     from shapely.geometry import Polygon
     libres=[]
     for q in a.get("pintura",[]):
-        g=Polygon(limpiar(v.xy(v.linea(q["p"],True)),t,True)).buffer(0)
+        g=Polygon(limpiar(q["xy"] if "xy" in q else v.xy(v.linea(q["p"],True)),t,True)).buffer(0)
         libres=[(c,h.difference(g)) for c,h in libres]+[(q["color"],g)]
     from shapely.ops import unary_union
     pintado=unary_union([g for _,g in libres]) if libres else None
@@ -233,7 +235,9 @@ def regla(v,n,a=None):
     if a:
         for capa in ("claro","tierra","grava","verde","oscuro"):
             for q in a.get(capa,[]):r=v.linea(q,True);e.line([P(*x) for x in r+r[:1]],fill=VISTA[capa],width=2)
-        for q in a.get("pintura",[]):r=v.linea(q["p"],True);e.line([P(*x) for x in r+r[:1]],fill="#"+q["color"],width=2)
+        for q in a.get("pintura",[]):
+            if "xy" in q:continue
+            r=v.linea(q["p"],True);e.line([P(*x) for x in r+r[:1]],fill="#"+q["color"],width=2)
         for capa in ("viales","lineas","defensas"):
             for q in a.get(capa,[]):e.line([P(*x) for x in v.linea(q["p"])],fill=VISTA[capa],width=3)
         for lado,s0,s1,w,*_ in a.get("pianos",[]):
