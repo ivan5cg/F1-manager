@@ -34,9 +34,9 @@ Sustituye al plan de circuitos compilados en GLB (`PLAN-MAPAS-3D.md`), abandonad
 
 ## 3D · Circuitos reconstruidos sobre ortofoto (`scripts/reconstruccion/GUIA.md`)
 
-Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring, Baréin, Silverstone, Austin y Lusail. Se ven con `?tramos=ID`.
+Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring, Baréin, Silverstone, Austin, Lusail y Estambul. Se ven con `?tramos=ID`.
 - [ ] **Resto de circuitos**, una PR por circuito. Primero los del calendario de 2027 (`completa2027` en `data/calendario.json`), ordenados según lo que se ve en la foto (diciembre de 2026):
-      1. Permanentes con foto clara: Interlagos, Estambul, Portimão y Shanghái.
+      1. Permanentes con foto clara: Interlagos, Portimão y Shanghái.
       2. Con muros próximos, foto clara: Montreal, Miami, Yeda y Yas Marina.
       3. Dudosos: México (foto muy oscura) y Madrid (sin construir en la foto).
       4. Urbanos: Mónaco, Bakú, Las Vegas, Singapur y Melbourne. La foto muestra la calle sin muros ni pianos, así que hace falta otra referencia.
@@ -53,6 +53,8 @@ Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring, Ba
 - [ ] **Silverstone**: peraltes (la descarga de alturas de la Environment Agency devuelve 429; ver «Relieve DTM»), la grada de fuera de Club, que falta, y el puente del Hangar, que va en 4500 m y el motor descarta.
 - [ ] **Austin**: los árboles que el motor siembra junto a la recta trasera; y el edificio de boxes, que empieza unos 100 m antes que el real y pisa el interior de la curva 20.
 - [ ] **Lusail**: peraltes (falta un modelo de alturas abierto), 40 focos delante de la defensa, y las gradas de fuera de las curvas 1 a 3, que faltan.
+- [ ] **Estambul**: peraltes (falta un modelo de alturas abierto de 1 m), rehacer paddock, gradas y servicios con una foto posterior a la reforma de 2027, y probar desde un navegador la ortofoto del catastro (`ortofotoapi0.tkgm.gov.tr`, corta la conexión desde la nube). En el juego normal sobra la grava de las curvas 1, 4, 7, 8, 9 y 12, falta la grada de fuera de la curva 4 y sobra la del interior de la 11.
+- [ ] **Muestras del borrador**: falta añadir Estambul con `borrador.py aprender estambul`. No se hizo porque `muestras.npz` es binario y otra sesión trabajaba en Interlagos a la vez.
 - [ ] **Hungaroring**: rehacer la zona de boxes con una foto posterior a las obras.
 - [ ] **Monza, Lesmo 1**: barrera a 1 m de la línea (2382–2435 m), por contrastar con la foto.
 - [ ] **Herramientas de Monza sin uso** (`corregir`, `continuidad`, `geometria`, `semantica`, `exteriores`, `lote`, `superficies`, `transferir`…): decidir si se borran.

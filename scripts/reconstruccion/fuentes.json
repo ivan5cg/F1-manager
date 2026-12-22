@@ -25,6 +25,9 @@
     "foto": { "nombre": "Esri World Imagery: Nearmap del 05-11-2025, 0,04 m (teselas hasta el zoom 20)", "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", "zoomMax": 20 },
     "alturas": { "nombre": "USGS 3DEP 1 m, TX Central B1 2017 (dominio público)", "crs": "EPSG:26914", "cog": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/TX_Central_B1_2017/TIFF/USGS_one_meter_x63y334_TX_Central_B1_2017.tif" }
   },
+  "estambul": {
+    "foto": { "nombre": "Esri World Imagery, satélite del 04-04-2025 (norte) y del 10-06-2025 (sur), 0,34 m", "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}" }
+  },
   "fuji": {
     "foto": { "nombre": "GSI Seamlessphoto (Japón)", "url": "https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg", "zoomMax": 18 }
   }
