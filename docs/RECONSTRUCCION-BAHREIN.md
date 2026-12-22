@@ -32,7 +32,7 @@ El 95 % del centro queda a menos de 3,6 m. El máximo, 6,7 m, está en la curva 
 
 | Tramo | Metros | Error de borde (m) | Ancho (m) | Pianos | Superficies | Defensas |
 |---|---|---|---|---|---|---|
-| 01 · Recta de meta | 0–423 | 2,38 → 0,18 | 13,9–14,6 | 0 | 6 | 3 |
+| 01 · Recta de meta | 0–423 | 2,38 → 0,18 | 13,9–14,6 | 0 | 6 | 2 |
 | 02 · Curva 1 | 423–792 | 1,62 → 0,53 | 14,1–21,9 | 3 | 17 | 6 |
 | 03 · Curvas 2 y 3 | 792–1245 | 1,71 → 0,12 | 13,6–17,1 | 3 | 85 | 14 |
 | 04 · Curva 4 | 1245–1662 | 2,86 → 0,20 | 13,5–31,1 | 3 | 54 | 10 |
@@ -45,7 +45,7 @@ El 95 % del centro queda a menos de 3,6 m. El máximo, 6,7 m, está en la curva 
 | 11 · Recta trasera | 4224–4569 | 0,75 → 0,16 | 13,2–14,1 | 1 | 47 | 8 |
 | 12 · Curva 14 | 4569–4971 | 0,81 → 0,14 | 13,5–17,3 | 3 | 63 | 9 |
 | 13 · Curva 15 y meta | 4971–5406 | 2,08 → 0,73 | 14,1–17,1 | 1 | 22 | 6 |
-| **Vuelta** | 0–5406 | **1,76 → 0,24** | | 40 | 664 | 116 |
+| **Vuelta** | 0–5406 | **1,76 → 0,24** | | 40 | 664 | 115 |
 
 - **Error de borde**: distancia lateral media a 776 marcas claras de la foto. Mediana final, 0,15 m. Mide ajuste interno, no exactitud contra el circuito real.
 - 17 marcas quedan a más de 1,5 m, casi todas en los tramos de entrada y salida de boxes, con líneas pintadas dentro de la pista.
@@ -64,7 +64,7 @@ Medido en la foto, en metros de vuelta del juego. No se ha tocado el carril del 
 - **En el juego**: la simulación pone la entrada en 5166 m y la salida en 530 m. Las dos quedan cerca de las reales.
 - **Meta y salida**: la línea de meta de la foto coincide con el metro 0. La parrilla acaba en 247 m, que es la línea de salida real. El juego pone las dos en el metro 0.
 
-La defensa del muro se ha quitado de 5340 m a la meta y de 372 a 425 m, y la de la derecha de la entrada, de 5250 a 5300 m, porque el carril del juego pasa por ahí.
+El muro de boxes no se ha calcado: el motor ya dibuja el suyo y el carril del juego pasa por el sitio del real. Por lo mismo se ha quitado la defensa de la derecha de la entrada, de 5250 a 5300 m.
 
 ## Puentes y gradas
 
@@ -77,8 +77,8 @@ La defensa del muro se ha quitado de 5340 m a la meta y de 372 a 425 m, y la de 
 | Aspecto | Resultado |
 |---|---|
 | Validación de perfiles, costuras, paso y anchuras | 13 tramos, 0 incidencias |
-| Carrera completa con paradas, 3 semillas | 145 paradas, 0 contactos con defensas, 0 saltos en boxes |
-| Posiciones fuera de la calzada | 314 de 436 386, casi todas en las curvas 1, 10 y 13. El centro del coche, como mucho a 3 m de la línea |
+| Carrera completa con el paso por boxes nuevo (PR #262), semillas 42 y 7 | 85 paradas, 0 contactos con muros |
+| Posiciones fuera de la calzada, 3 semillas, antes de la PR #262 | 314 de 436 386, casi todas en las curvas 1, 10 y 13. El centro del coche, como mucho a 3 m de la línea |
 | Objetos en pista o escapatorias | 24 contactos, todos con focos y postes de luz |
 | Triángulos de los tramos | 774 000. El Red Bull Ring tiene 714 000 y Spa 857 000 |
 
@@ -86,6 +86,7 @@ Se han mirado todas las curvas en vista aérea y las principales a bordo.
 
 ## Fallos del motor, sin tocar
 
+- **Vuelta a la pista tras la parada**: al llegar a la curva 1 (715 a 740 m) los coches que salen de boxes dan saltos de hasta 34 m. Con la semilla 42 la herramienta cuenta 165, los mismos que en `main` sin esta reconstrucción.
 - **Focos nocturnos**: 16 torres de luz y 3 postes quedan delante de la primera defensa, varios sobre la escapatoria. No buscan sitio detrás, como ya hacen las gradas. En la foto, las torres están junto a las defensas o detrás.
 - **Puentes**: si no caben, desaparecen sin avisar, y los pilares se van detrás de la defensa. En 4267 m el puente cruza toda la escapatoria.
 

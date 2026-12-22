@@ -20,6 +20,8 @@ export interface TrackKitSample {
 }
 
 export interface TrackKitInit {
+  /** Dónde aparcar el coche médico: al lado de la calle de boxes dibujada. */
+  sitioMedico?: { x: number; y: number; z: number; tx: number; tz: number };
   tramoPersonalizado?: (s: number) => boolean;
   despejar?: (s:number,lat:number,radio:number,maximo?:number)=>number|null;
   fueraDeZona?: (s:number,lat:number,radio:number)=>number|null;
@@ -403,11 +405,13 @@ export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
     const sM = mod(cfg.pitExit - 35, cfg.L);
     cfg.sample(sM, tmp);
     const latM = cfg.PS * (cfg.SH * cfg.W_REAL + 5.0);
-    const mx = tmp.x + tmp.rx * latM;
-    const mz = tmp.z + tmp.rz * latM;
+    // junto a la calle de boxes, donde diga el mapa: a una distancia fija de la pista caía en medio del carril
+    const sitio = cfg.sitioMedico;
+    const mx = sitio?.x ?? tmp.x + tmp.rx * latM;
+    const mz = sitio?.z ?? tmp.z + tmp.rz * latM;
     if (!cfg.isWet?.(mx, mz)) {
-      medGroup.position.set(mx, tmp.y, mz);
-      medGroup.rotation.y = Math.atan2(tmp.tx, tmp.tz);
+      medGroup.position.set(mx, sitio?.y ?? tmp.y, mz);
+      medGroup.rotation.y = sitio ? Math.atan2(sitio.tx, sitio.tz) : Math.atan2(tmp.tx, tmp.tz);
       medGroup.add(medMesh);
       root.add(medGroup);
     }

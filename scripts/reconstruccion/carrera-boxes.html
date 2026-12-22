@@ -2,75 +2,84 @@
 <style>body{margin:0;background:#000}main,canvas,#etiquetas{position:absolute;inset:0;width:100%;height:100%}#etiquetas{display:none}</style>
 <main><canvas></canvas><div id="etiquetas"></div></main>
 <script type="module">
-// Carrera completa con la simulación y el mapa 3D del juego. La mueve carrera-boxes.mjs.
+// Una sesión completa con la simulación y el mapa 3D del juego. La mueve carrera-boxes.mjs.
+// Parámetros: circuito=ID, tramos=ID (circuito reconstruido), semilla, sesion=RACE|FP1|Q, roja=1, cola=1.
 import {CIRCUITS,TEAMS} from "/src/ui/data";
 import {buildTrack} from "/src/sim/track";
 import {Weekend,newWeekend} from "/src/sim/weekend";
 import {createMap3d,loadTrackEnv} from "/src/ui/map3d";
 import {crearTramo} from "/src/ui/editor/tramoLocal";
 import {getTrackVisual} from "/src/ui/trackVisuals";
-const q=new URLSearchParams(location.search),id=q.get("tramos");
-const def=JSON.parse(JSON.stringify(CIRCUITS[id])),tr=buildTrack(def);
+import * as THREE from "three";
+import {crearMedidor,objetosEnCalle,segmentosDeEscena} from "./medir-boxes.js";
+const q=new URLSearchParams(location.search),id=q.get("circuito")??q.get("tramos"),conTramos=!!q.get("tramos"),tipo=q.get("sesion")??"RACE",carrera=tipo==="RACE";
+const def=JSON.parse(JSON.stringify(CIRCUITS[id])),tr=buildTrack(def),L=tr.length;
 const st=newWeekend(1,def,TEAMS,Number(q.get("semilla")||42));for(const d of st.days)d.scenario="seco";
-const wk=new Weekend(st,tr,TEAMS,"-");st.next=wk.sessions().indexOf("RACE");
-const sess=wk.build("RACE"),debug={};
+const wk=new Weekend(st,tr,TEAMS,"-");st.next=wk.sessions().indexOf(tipo);
+const sess=wk.build(tipo),debug={};
 const mapa=createMap3d({canvas:document.querySelector("canvas"),labels:document.querySelector("#etiquetas"),box:document.querySelector("main"),
- sess,env:await loadTrackEnv(id),mine:()=>[],selId:()=>sess.cars[0].id,alpha:()=>1,paused:()=>false,speed:()=>1,ghosts:()=>[],quality:2,targetFps:()=>60,autoTv:()=>false,scale1a1:true,editor:true,debug});
-const planes=import.meta.glob("/data/tramos/vueltas/*.json",{import:"default"}),datos=import.meta.glob("/data/tramos/*.json",{import:"default"});
-let perfiles;
-if(id==="monza")perfiles=(await import("/src/ui/editor/monza")).monza;
-else perfiles=Object.fromEntries(await Promise.all(Object.keys(await planes["/data/tramos/vueltas/"+id+".json"]()).map(async n=>[n,await datos["/data/tramos/"+n+".json"]()])));
-const tramos=Object.entries(perfiles).map(([n,d])=>({n,t:crearTramo(d)}));
-const muros=tramos.flatMap(({n,t})=>t.vallado.flatMap((l,k)=>l.slice(1).map((p,i)=>({n:n+"/"+k,a:l[i],b:p}))));
+ sess,env:await loadTrackEnv(id),mine:()=>[],selId:()=>window.cual??sess.cars[0].id,alpha:()=>1,paused:()=>false,speed:()=>1,ghosts:()=>[],quality:2,targetFps:()=>60,autoTv:()=>false,scale1a1:true,editor:true,debug});
+// Calzada y defensas de los circuitos reconstruidos.
+let tramos=[],perfiles={};
+if(conTramos){
+ const planes=import.meta.glob("/data/tramos/vueltas/*.json",{import:"default"}),datos=import.meta.glob("/data/tramos/*.json",{import:"default"});
+ if(id==="monza")perfiles=(await import("/src/ui/editor/monza")).monza;
+ else perfiles=Object.fromEntries(await Promise.all(Object.keys(await planes["/data/tramos/vueltas/"+id+".json"]()).map(async n=>[n,await datos["/data/tramos/"+n+".json"]()])));
+ tramos=Object.entries(perfiles).map(([n,d])=>({n,t:crearTramo(d)}));
+}
+const cruce=getTrackVisual(id).overpass,junto=(a,b)=>Math.abs(((a-b+L*1.5)%L)-L/2)<60;
 // En un paso superior cada coche solo puede tocar las defensas de su nivel.
-const cruce=getTrackVisual(id).overpass,junto=(a,b)=>Math.abs(((a-b+tr.length*1.5)%tr.length)-tr.length/2)<60;
 const elevados=new Set(cruce?Object.entries(perfiles).filter(([,d])=>d.desde<cruce.sOver+60&&d.hasta>cruce.sOver-60).map(([n])=>n):[]);
 const otroNivel=(n,m)=>cruce&&(junto(m,cruce.sUnder)&&elevados.has(n.split("/")[0])||junto(m,cruce.sOver)&&!elevados.has(n.split("/")[0]));
+const muros=[...tramos.flatMap(({n,t})=>t.vallado.flatMap((l,k)=>l.slice(1).map((p,i)=>({n:n+"/"+k,x0:l[i][0],z0:-l[i][1],x1:p[0],z1:-p[1]})))),...segmentosDeEscena(debug.scene,conTramos,tr.wReal)];
 const fines=Object.values(perfiles).map(p=>p.hasta);
+const enCalzada=conTramos?(p,m)=>fines.some(f=>Math.abs(((m-f+L/2)%L+L)%L-L/2)<14)||tramos.some(({t})=>t.enCalzada(p.px,p.pz,.3)):null;
+const largo=L-tr.pit.entry+tr.pit.exit,fr=[...debug.gaV.values()];
+const M=crearMedidor({sess,pista:tr,muros,otroNivel,enCalzada,zona:[Math.min(...fr)*largo,Math.max(...fr)*largo]});
 const pinta=debug.renderer.render.bind(debug.renderer);let dibujar=false;debug.renderer.render=(...a)=>{if(dibujar)pinta(...a)};
-const L=tr.length,antes=new Map(),R={muros:{},saltos:[],fuera:{},paradas:[],muestras:0,boxes:0,minimo:[99]};
-const vivas=new Map();let reloj=0,fotos=[];
-function muestra(dt){
- reloj+=dt*1000;mapa.draw(dt,reloj);
- for(const [k,p] of debug.pose){const c=p.c;
-  if(!["track","pit"].includes(c.loc)||p.fxK){antes.delete(k);vivas.delete(k);continue}
-  const boxes=c.loc==="pit"||p.pitExitTrack||p.pitU>=0||p.pitEntryTrack,m=Math.round(((p.s%L)+L)%L);
-  R.muestras++;if(boxes)R.boxes++;
-  let d=99,cual="";
-  for(const {n,a:[x,y],b:[u,v]} of muros){
-   if(Math.min(x,u)>p.px+8||Math.max(x,u)<p.px-8||Math.min(y,v)>-p.pz+8||Math.max(y,v)<-p.pz-8||otroNivel(n,m))continue;
-   const e=u-x,f=v-y,t=Math.max(0,Math.min(1,((p.px-x)*e+(-p.pz-y)*f)/(e*e+f*f||1))),r=Math.hypot(p.px-x-t*e,-p.pz-y-t*f);if(r<d){d=r;cual=n}}
-  if(boxes&&d<R.minimo[0])R.minimo=[+d.toFixed(2),cual,m,c.loc];
-  if(d<1){const e=R.muros[cual+(boxes?" boxes":" pista")]??=[0,99,m,m];e[0]++;e[1]=Math.min(e[1],+d.toFixed(2));e[2]=Math.min(e[2],m);e[3]=Math.max(e[3],m)}
-  // En las juntas el motor completa la calzada con un tramo que no está en el perfil.
-  const junta=fines.some(f=>Math.abs(((m-f+L/2)%L+L)%L-L/2)<14);
-  if(!boxes&&!junta&&!tramos.some(({t})=>t.enCalzada(p.px,p.pz,.3))){const e=R.fuera[Math.floor(m/50)*50]??=0;R.fuera[Math.floor(m/50)*50]=e+1;const x=[.6,.9,1.2,1.5,2,3].find(d=>tramos.some(({t})=>t.enCalzada(p.px,p.pz,d)))??9;if(x>(R.exceso?.[0]??0))R.exceso=[x,m];R.ejemplo??=[c.d.abrev,m,+p.l0.toFixed(1),+(c.latOff??0).toFixed(2)]}
-  const w=antes.get(k);let ritmo=0;
-  const dr=w?sess.wall-w.r:9;
-  if(dr<.35){const g=Math.hypot(p.px-w.x,p.pz-w.z),tope=Math.max(Math.max(c.v,w.v,23)*1.25,(w.g??0)*1.3)*dr+1.5;if(g>tope)R.saltos.push([m,c.loc,+(g).toFixed(1),+(tope).toFixed(1),boxes]);ritmo=g/dr}
-  antes.set(k,{x:p.px,z:p.pz,v:c.v,r:sess.wall,g:ritmo});
-  if(boxes){const e=vivas.get(k);if(!e&&c.loc==="pit")vivas.set(k,{t:sess.t});}
- }
+let reloj=0,forzada=false,roja=false;const locs=new Map();
+/** Doble parada de dos equipos (el primero y el último de la calle) y bandera roja a media carrera. */
+function guion(){
+ if(q.get("cola")&&!forzada&&sess.leaderLap>=6&&sess.flag==="green"){forzada=true;
+  for(const e of [0,5,10])for(const c of sess.cars.filter(c=>c.team.id===TEAMS[e].id))if(c.loc==="track"&&!c.pitRequest){const j=c.e.sets.find(k=>k!==c.tyres&&!k.returned&&(k.c==="M"||k.c==="H"));if(j)c.pitRequest=j.id}}
+ if(q.get("roja")&&!roja&&sess.flag==="green"&&(carrera?sess.leaderLap>=Math.round(def.vueltas*.6):sess.partT>900)){roja=true;sess.redFlag("prueba")}
 }
-const cerca=()=>sess.cars.some(c=>c.loc==="pit"||(c.pitRequest&&c.loc==="track")||debug.pose.get(c.id)?.pitExitTrack);
-const loc=new Map();
-// Avanza hasta la siguiente parada, el final o el tope de pasos.
-window.avanzar=(pasos,parar)=>{
- for(let i=0;i<pasos&&!sess.finished;i++){
-  mapa.beforeStep();sess.step();const n=(window.n=(window.n??0)+1);
-  for(const c of sess.cars){const a=loc.get(c.id);if(c.loc==="pit"&&a!=="pit")R.paradas.push([c.d.abrev,c.lapTimes.length+1]);loc.set(c.id,c.loc)}
-  if(cerca()?n%(window.cada??4)===0:n%200===0)muestra(cerca()?.2:10);
-  if(parar){const c=sess.cars.find(c=>c.loc==="pit"&&c.pit);if(parar==="entra"&&c&&c.pit.t<2||parar==="parado"&&c&&c.pit.inT!==undefined&&c.pit.t>c.pit.inT+(c.pit.wait??0)+1&&c.pit.t<c.pit.inT+(c.pit.wait??0)+2){window.cual=c.id;return true}
-   if(parar==="sale"){const p=[...debug.pose.values()].find(p=>p.pitExitTrack&&p.c.loc==="track"&&p.c.stops);if(p){window.cual=p.c.id;return true}
-    const o=sess.cars.find(c=>c.loc==="pit"&&c.pit&&c.pit.total-c.pit.t<1.2);if(o){window.cual=o.id;return true}}}
- }
- return sess.finished?"fin":false;
-};
-window.foto=(modo)=>{
- let p=debug.pose.get(window.cual);const s=((p.s%L)+L)%L;
+/** Con ?sigue=ABR&desde=t&hasta=t, apunta cada paso de un coche para ver un fallo de cerca. */
+const S=[q.get("sigue"),Number(q.get("desde")),Number(q.get("hasta"))];window.traza=[];
+function apunta(){if(!S[0]||sess.wall<S[1]||sess.wall>S[2])return;const p=[...debug.pose.values()].find(p=>p.c.d.abrev===S[0]);if(!p)return;const b=p.b,a=window.u;window.u=[p.px,p.pz];
+ window.traza.push([sess.wall.toFixed(2),p.c.loc,"s",(p.s%L).toFixed(1),"sim",(p.c.s%L).toFixed(1),p.c.v.toFixed(0),"mov",a?(Math.hypot(p.px-a[0],p.pz-a[1])/sess.dt).toFixed(1):"","rumbo",(Math.atan2(p.fz,p.fx)*57.3).toFixed(1),b?[b.modo,b.pista?"P":"C","d",b.d.toFixed(1),"v",b.v.toFixed(1),"lat",b.lat.toFixed(2),p.cos?"cos":"",p.c.redQ?"R":""].join(" "):"-"].join(" "))}
+function paso(){
+ guion();mapa.beforeStep();sess.step();
+ for(const c of sess.cars){if(c.loc==="pit"&&locs.get(c.id)!=="pit")M.R.paradas++;if(c.loc==="lane_out"&&locs.get(c.id)!=="lane_out")M.R.salidas++;locs.set(c.id,c.loc)}
+ // Solo se mide con alguien en boxes, a punto de entrar o recién salido: el resto de la carrera no aporta nada.
+ if(cerca())ultimo=sess.wall;if(sess.wall-ultimo<16){debug.colocar(sess.dt);M.muestra(debug.pose);apunta()}
+}
+let ultimo=0;
+const cerca=()=>sess.cars.some(c=>c.loc==="pit"||c.loc==="lane_in"||c.loc==="lane_out"||c.loc==="fin"||c.redQ&&!c.redQ.held||c.loc==="track"&&(c.pitRequest||c.run?.phase==="in")&&(tr.pit.entry-c.s%L+L)%L<600);
+const momento={
+ entra:c=>c.pit&&c.pit.t<2,parado:c=>c.pit&&c.pit.inT!==undefined&&c.pit.t>c.pit.inT+(c.pit.wait??0)+1,
+ llega:c=>c.pit&&c.pit.inT!==undefined&&!c.pit.wait&&c.pit.inT-c.pit.t<4,
+ sale:c=>c.pit&&c.pit.total-c.pit.t<1.2,cola:c=>c.pit&&c.pit.wait>0,antes:c=>c.loc==="track"&&c.pitRequest&&tr.pit.entry-c.s%L<260&&tr.pit.entry-c.s%L>0,
+ garaje:c=>c.loc==="lane_out",vuelve:c=>c.loc==="lane_in"&&c.lane.total-c.lane.t<5};
+// Avanza hasta el momento pedido, el final o el tope de pasos.
+window.avanzar=(pasos,parar,equipo)=>{
+ for(let i=0;i<pasos&&!sess.finished;i++){paso();
+  if(parar){const c=sess.cars.find(c=>(!equipo||c.team.id===equipo)&&momento[parar](c));if(c){window.cual=c.id;return true}}}
+ return sess.finished?"fin":false};
+const dibuja=()=>{dibujar=true;mapa.draw(0,reloj+=16);dibujar=false};
+window.foto=(modo)=>{const p=debug.pose.get(window.cual),s=((p.s%L)+L)%L;
  mapa.setEditorCamera(modo==="cenital"?{mode:"cenital",cenitalS:s,s,span:42,centro:[p.px,p.pz]}:{mode:"libre",tx:p.px,ty:p.py+1,tz:p.pz,dist:26,az:Math.atan2(-p.tz,-p.tx)+.5,el:.42,fov:46});
- dibujar=true;mapa.draw(.016,reloj+=16);mapa.draw(.016,reloj+=16);dibujar=false;return [p.c.d.abrev,p.c.loc,Math.round(s)]};
-window.informe=()=>({...R,vuelta:Math.max(...sess.cars.map(c=>c.lapTimes.length)),fin:sess.finished,abandonos:sess.cars.filter(c=>c.loc==="out").length});
-window.donde=()=>{const p=debug.pose.get(window.cual),c=p.c;return [sess.wall.toFixed(2),c.loc,Math.round(((p.s%L)+L)%L),"u",p.pitU?.toFixed(3),"f",p.pf?.toFixed(3),"v",Math.round(c.v),"x",p.px.toFixed(1),p.pz.toFixed(1),"mov",(Math.hypot(p.px-(window.ox??p.px),p.pz-(window.oz??p.pz))).toFixed(1),(window.ox=p.px,window.oz=p.pz,"")]};
-window.lista=true;
+ dibuja();dibuja();return [p.c.d.abrev,p.c.loc,Math.round(s)]};
+/** Fotograma de una secuencia: n pasos de simulación y una imagen. Cámara fija, o al coche si no se da centro. */
+window.fotograma=(n,cam)=>{for(let i=0;i<n;i++)paso();const p=debug.pose.get(window.cual);if(!p)return null;
+ const c=cam.centro??[p.px,p.py,p.pz];mapa.setEditorCamera({mode:"libre",tx:c[0],ty:c[1]+1,tz:c[2],dist:cam.dist,az:cam.az??Math.atan2(-p.tz,-p.tx)+.6*(debug.boxes?.o.R.lado??1),el:cam.el,fov:cam.fov??46});dibuja();
+ return {x:p.px,y:p.py,z:p.pz,tx:p.tx,tz:p.tz,rx:p.rx,rz:p.rz,loc:p.c.loc,v:p.vDib}};
+const ejeCalle=()=>{const R=debug.boxes?.o.R,p=[];if(R)for(let i=0;i<R.n;i++){const l=R.latU[i]*R.W+R.latM[i];p.push([R.ax[i]+R.rx[i]*l,R.ay[i],R.az[i]+R.rz[i]*l,R.s[i]%L])}return p};
+window.informe=()=>({...M.informe(),objetos:objetosEnCalle(debug.scene,ejeCalle()),id,tipo,tramos:conTramos,vueltas:Math.max(...sess.cars.map(c=>c.lapTimes.length)),fin:sess.finished,abandonos:sess.cars.filter(c=>c.loc==="out").length,recorrido:debug.boxes?.resumen?.()});
+/** Dibuja el recorrido (línea) y los muros medidos, para verlos sobre el circuito. */
+window.pinta=()=>{debug.colocar(0);const R=debug.boxes.o.R,p=[];for(let i=0;i<R.n;i++){const l=R.latU[i]*R.W+R.latM[i];p.push(new THREE.Vector3(R.ax[i]+R.rx[i]*l,R.ay[i]+.6,R.az[i]+R.rz[i]*l))}
+ const m=c=>new THREE.LineBasicMaterial({color:c,depthTest:false,toneMapped:false}),a=new THREE.Line(new THREE.BufferGeometry().setFromPoints(p),m(0xff00ff));
+ const b=new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(muros.flatMap(s=>[new THREE.Vector3(s.x0,(s.y??p[0].y)+1.5,s.z0),new THREE.Vector3(s.x1,(s.y??p[0].y)+1.5,s.z1)])),m(0x00ffff));for(const o of [a,b]){o.renderOrder=99;o.frustumCulled=false;debug.scene.add(o)}return true};
+window.planta=(s,span)=>{mapa.setEditorCamera({mode:"cenital",cenitalS:s,s,span});dibuja();dibuja();return true};
+Object.assign(window,{muros,sess,debug,mapa,M,lista:true});
 </script></html>
