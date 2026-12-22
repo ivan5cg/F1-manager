@@ -74,7 +74,7 @@ La malla de los tramos (`src/ui/editor/conjunto.ts`) suma la misma cota que los 
 | Objetos en pista o escapatorias | 13 contactos → 4, con 1072 árboles revisados. Los 4 son del muro que cruza el enlace interior de 2793 a 2823 m y que existe en la realidad |
 | Objetos delante de la primera defensa | 2 árboles junto a boxes: 75 m (17 m a la derecha) y 4254 m (22,1 m a la derecha) |
 
-Pruebas: `npm test` con tipos, 436 de 436; tests de Python y compilación de producción, correctos.
+Pruebas: `npm test` con tipos, 436 de 436 antes de cambiar los peraltes; después, 435 y uno que exigía los valores antiguos, ya actualizado y correcto. Tests de Python y compilación de producción, correctos.
 
 Revisión visual: 14 vistas de la versión nueva y 2 de la anterior. No se miraron una a una las capturas finales. La del tramo 05 es anterior al cierre de un hueco de 2 m en la defensa de 1948 a 1950 m.
 
