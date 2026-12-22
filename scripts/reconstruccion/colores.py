@@ -22,7 +22,7 @@ defensas y los pianos se calcan a mano, con los mismos puntos que planta.py:
    "defensas":["1,2 3,4"],"acolchadas":[...],"cierres":[...],
    "lineas":["0.2 5,6 7,8"],              pintura blanca sobre la calzada: ancho y puntos
    "forzadas":["oscuro 1,2 3,4 5,6"],     capa puesta a mano donde el color engaña
-   "pianos":["izq 607 727 1.5"]}]}
+   "pianos":["izq 607 727 1.5 2.4"]}]}       lado, metros, ancho y, si se sabe, largo del bloque
 
 El recorte "abs" son píxeles globales de zoom 19: no dependen de los recortes locales ni del
 encaje, así que el fichero se puede guardar en git (colores-bahrein.json).
@@ -35,6 +35,7 @@ Une los extremos de defensas y cierres separados menos de 4 m y lista los demás
 sueltos: por ahí se puede escapar el relleno.
 Sustituye capas/TRAMO.json. Después, capas.py ID casar y capas.py ID aplicar.
 """
+from concurrent.futures import ThreadPoolExecutor
 import sys
 import numpy as np
 from PIL import Image,ImageDraw,ImageFilter
@@ -50,16 +51,26 @@ MINIMO=dict(pintura=7,oscuro=12,grava=12)
 SUAVE=.35                       # metros que puede moverse un contorno al simplificarlo
 
 def mosaico(v):
-    """Las fotos de los tramos en una sola imagen de zoom 19."""
+    """Las fotos de los tramos en una sola imagen de zoom 19, hasta 120 m del eje."""
     T=[(n,leer(f"data/tramos/{n}.json")["teselas"]) for n in v.plan]
     x0,y0=min(t[0] for _,t in T),min(t[1] for _,t in T);x1,y1=max(t[0]+t[2] for _,t in T),max(t[1]+t[3] for _,t in T)
-    im=Image.new("RGB",(256*(x1-x0),256*(y1-y0)))
+    im=Image.new("RGB",(256*(x1-x0),256*(y1-y0)));hay={(t[0]+i,t[1]+j) for _,t in T for i in range(t[2]) for j in range(t[3])}
     for n,t in T:
         if t[4]!=19:raise SystemExit("Necesita fotos de zoom 19")
         im.paste(Image.open(raiz/n/"foto.png").convert("RGB"),(256*(t[0]-x0),256*(t[1]-y0)))
     # Solo lo que queda cerca de la vuelta.
-    o=np.array([x0,y0])*256;P=v.c[:,:2]-o;f=120*np.hypot(*v.c[0,2:4])
-    a=np.maximum(0,P.min(0)-f).astype(int);b=np.minimum(im.size,P.max(0)+f).astype(int)
+    o=np.array([x0,y0])*256;P=v.c[:,:2]-o;lejos=120*np.hypot(*v.c[0,2:4])
+    a=np.maximum(0,P.min(0)-lejos).astype(int);b=np.minimum(im.size,P.max(0)+lejos).astype(int)
+    # Las escapatorias anchas se salen de las fotos de los tramos (Lusail): se bajan las teselas que faltan.
+    from foto import bloque,fuente
+    f=fuente(v.id);arbol=cKDTree(v.c[:,:2]);cache=raiz/v.id/"teselas";cache.mkdir(exist_ok=True)
+    faltan=[(x,y) for x in range(x0,x1) for y in range(y0,y1) if (x,y) not in hay and arbol.query([256*x+128,256*y+128])[0]<lejos+181]
+    def pedir(q):
+        r=cache/("%d-%d.png"%q)
+        if not r.exists():bloque(f,19,*q).save(r)
+        return Image.open(r)
+    with ThreadPoolExecutor(6) as pool:
+        for q,k in zip(faltan,pool.map(pedir,faltan)):im.paste(k,(256*(q[0]-x0),256*(q[1]-y0)))
     return im.crop((*a,*b)),o+a
 
 def lab(a):
@@ -98,6 +109,14 @@ def linea(p,arbol,m,P,px):
         s.append([q[x][:2] for x in k])
     return s
 
+def sin_rendijas(g,px):
+    """Tapa los huecos tan pequeños o finos que no llegan a superficie: cada uno partiría la pieza en dos."""
+    r=[]
+    for h in getattr(g,"geoms",[g]):
+        if h.geom_type!="Polygon":continue
+        r.append(Polygon(h.exterior,[w for w in h.interiors if Polygon(w).area>=5*px*px and not Polygon(w).buffer(-.35*px).is_empty]))
+    return unary_union(r)
+
 def tiras(p,r,quitar):
     from shapely.geometry import box
     g=LineString(r)
@@ -133,10 +152,10 @@ def main(id,ruta,*op):
         for t in d.get("forzadas",[]):
             c,q=t.split(" ",1);forzadas.append((c,[tuple(P-o) for _,P in p.puntos(q,d.get("recorte"))]))
         for t in d.get("pianos",[]):
-            lado,a,b,w=t.split()
+            lado,a,b,w,*bloque=t.split()
             for n,(i,j) in p.R.items():
                 x,y=max(i,float(a)),min(j,float(b))
-                if y-x>=3:C[n]["pianos"].append([lado,round(x),round(y),float(w)])
+                if y-x>=3:C[n]["pianos"].append([lado,round(x),round(y),float(w),*map(float,bloque)])
     for i,(k,t,l) in enumerate(lineas):
         for j,P in ((0,l.interpolate(0)),(-1,l.interpolate(l.length))):
             r=min(P.distance(q) for w,(_,_,q) in enumerate(lineas) if w!=i)
@@ -182,7 +201,7 @@ def main(id,ruta,*op):
     borde=nd.binary_dilation(pista,iterations=int(1.1*px))&~pista
     tapa=Image.new("L",(W,H));e=ImageDraw.Draw(tapa)
     for n in C:
-        for lado,a,b,w in C[n]["pianos"]:
+        for lado,a,b,w,*_ in C[n]["pianos"]:
             j=int(lado=="der");s=np.arange(a-2,b+2.1,2);q=np.array([v.en(v.c,x) for x in s]);l=np.array([v.en(v.b,x)[j] for x in s])
             f=lambda z:q[:,:2]+(l+(2*j-1)*z)[:,None]*q[:,2:4]-o
             e.polygon([tuple(z) for z in np.vstack([f(0),f(w+1.2)[::-1]])],fill=255)
@@ -244,7 +263,7 @@ def main(id,ruta,*op):
                 h=shape(h);h=Polygon([(x+x0,y+y0) for x,y in h.exterior.coords],[[(x+x0,y+y0) for x,y in w.coords] for w in h.interiors])
                 if h.area>=MINIMO.get(tipo,10)*px*px:U.append(make_valid(h.simplify(SUAVE*px)))
             U=unary_union(U).buffer(.1*px,join_style="mitre");q=U.difference(ocupado);ocupado=ocupado.union(U)
-            for h in sin_huecos(make_valid(q.simplify(.12*px))):
+            for h in sin_huecos(sin_rendijas(make_valid(q.simplify(.12*px)),px)):
                 if h.geom_type!="Polygon" or h.area<5*px*px or h.buffer(-.35*px).is_empty:continue
                 r=[[round(float(z),1) for z in P+o] for P in np.array(h.exterior.coords)[:-1]]
                 if color:C[n].setdefault(tipo,[]).append(dict(xy=r,color=color))
