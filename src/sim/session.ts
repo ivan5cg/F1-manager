@@ -156,6 +156,7 @@ const TL_P = 0.0011;
 const KERB_P = 0.00003;
 /** Segundos que necesita el piloto para reaccionar a la orden de parar (si llega más tarde, para en la siguiente). */
 const PIT_REACT = 2.5;
+const PIT_DECIDE = 350; // m antes de la entrada del pit-lane
 /** Parada segura, normal y rápida: segundos de más (o de menos), probabilidad de que salga mal y de salida insegura. */
 const PIT_MODE_T = [0.4, 0, -0.25];
 const PIT_MODE_P = [0.02, 0.05, 0.09];
@@ -903,6 +904,8 @@ export class Session {
    * coche en el pit-lane. Con el azar de la sesión, cualquier cambio en las paradas movía toda la carrera.
    */
   pitOutS = 1;
+  /** Minisector en el que el muro decide si para esta vuelta: con sitio para dejar la trazada y frenar (`PIT_DECIDE`). */
+  msParada = 0;
   /** Tras una bandera roja por lluvia: cuando se retire el coche de seguridad, salida parada (si la pista lo permite). */
   standAfterSc = false;
   /** Tras la bandera roja: el coche de seguridad lleva a todos a la parrilla y se paran en su casilla. */
@@ -979,6 +982,10 @@ export class Session {
     this.track = opt.track;
     applyNomination(this.track.def.compuestos, this.track.def.intermedio);
     this.N = this.track.ms.length;
+    // el último que empieza a PIT_DECIDE m o más de la entrada; antes era siempre el tercero por el final, y en algunos
+    // circuitos la orden llegaba a 24 m, con el carril de boxes ya separado de la pista
+    this.msParada = this.N - 3;
+    while (this.msParada > 1 && this.track.pit.entry - this.track.ms[this.msParada].s0 < PIT_DECIDE) this.msParada--;
     this.rng = new Rng(opt.seed);
     this.moodS = ((opt.seed ^ 0x5bd1e995) >>> 0) || 1;
     this.blueS = ((opt.seed ^ 0x1b873593) >>> 0) || 1;
@@ -2611,10 +2618,10 @@ export class Session {
 
     if (isRaceKind(this.kind)) {
       // al simular hasta el final, el equipo también lleva a tus pilotos (con la estrategia elegida)
-      if (ms === this.N - 3 && !this.gridForm && (!c.player || this.autoPlayers)) { aiDecide(this, c); aiModes(this, c, this.laps - this.lapsDone(c) - 1); }
-      if (ms === this.N - 3 && c.player && !this.autoPlayers) this.playerAdvice(c);
+      if (ms === this.msParada && !this.gridForm && (!c.player || this.autoPlayers)) { aiDecide(this, c); aiModes(this, c, this.laps - this.lapsDone(c) - 1); }
+      if (ms === this.msParada && c.player && !this.autoPlayers) this.playerAdvice(c);
       // ritmo en «Auto»: lo decide el ingeniero con las mismas cuentas que la IA (el motor sigue siendo tuyo)
-      if (ms === this.N - 3 && c.player && !this.autoPlayers && c.autoPush && !this.gridForm) aiModes(this, c, this.laps - this.lapsDone(c) - 1);
+      if (ms === this.msParada && c.player && !this.autoPlayers && c.autoPush && !this.gridForm) aiModes(this, c, this.laps - this.lapsDone(c) - 1);
       if (c.player && !this.autoPlayers) this.playerFight(c);
     }
     aiErs(this, c);

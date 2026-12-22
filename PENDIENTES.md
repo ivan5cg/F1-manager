@@ -47,7 +47,6 @@ Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka y Red Bull Ring. S
 - [ ] **Suzuka**: peraltes, y la grava añadida a la salida de la segunda curva si una foto fechada la confirma.
 - [ ] **Boxes en 3D, segunda parte** (`docs/RECORRIDO-BOXES.md`): los mecánicos empujan el coche al garaje, coreografía de la parada, cámaras y coste en el móvil.
 - [ ] **Choques en clasificación**: cuando salen muchos coches a la vez de los garajes, algunos se solapan en la calle (191 en 540 salidas).
-- [ ] **La IA decide parar muy tarde**: en el último minisector, de 24 a 200 m antes de la entrada. Donde el carril real ya se ha separado de la pista (Silverstone, Spielberg e Imola), el coche cruza de la pista al carril por la hierba y el muro. Decidirlo antes mueve los resultados.
 - [ ] **Decorado con tramos** (visto en el Red Bull Ring): los carteles de frenada caen sobre las escapatorias, y los puentes cruzan toda la grava porque sus pilares van detrás de la defensa.
 - [ ] **Hungaroring**: rehacer la zona de boxes con una foto posterior a las obras.
 - [ ] **Monza, Lesmo 1**: barrera a 1 m de la línea (2382–2435 m), por contrastar con la foto.
