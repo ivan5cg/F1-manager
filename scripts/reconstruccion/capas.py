@@ -61,7 +61,7 @@ VISTA=dict(grava=(240,200,60),claro=(80,190,255),oscuro=(40,40,220),verde=(0,255
 class Vuelta:
     """Posición global en teselas de zoom 19 para cualquier metro y lateral."""
     def __init__(s,id):
-        s.plan=leer(f"data/tramos/vueltas/{id}.json");c=[]
+        s.id=id;s.plan=leer(f"data/tramos/vueltas/{id}.json");c=[]
         for n in s.plan:
             t=leer(f"data/tramos/{n}.json")["teselas"];f=2**(19-t[4])
             for q in leer(raiz/n/"eje.json")["cortes"][:-1]:

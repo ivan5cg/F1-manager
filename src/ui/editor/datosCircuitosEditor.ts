@@ -24,7 +24,7 @@ export const GEOREF_BASE: Record<string, { lat: number; lon: number; rot?: numbe
   sepang: { lat: 2.760877, lon: 101.737815, rot: -0.08, scale: 0.9955 },
   singapur: { lat: 1.290734, lon: 103.857994, rot: 0.36, scale: 0.999 },
   bahrein: { lat: 26.031458, lon: 50.514273, rot: -0.19, scale: 0.9992 },
-  lusail: { lat: 25.490475, lon: 51.453725, rot: 0.01, scale: 0.9984 },
+  lusail: { lat: 25.490486, lon: 51.453762, rot: -0.07, scale: 1.0002 },
   yasmarina: { lat: 24.470904, lon: 54.605563, rot: 0.03, scale: 0.9961 },
   monaco: { lat: 43.736739, lon: 7.425791, rot: -0.15, scale: 0.999 },
   barcelona: { lat: 41.569469, lon: 2.257901, rot: -0.04, scale: 0.9972 },
