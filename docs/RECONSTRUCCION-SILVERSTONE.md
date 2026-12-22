@@ -95,7 +95,7 @@ Esto lo ven todos los jugadores, salvo lo de las gradas, que no se han tocado.
 | Validación de perfiles, costuras, paso y anchuras | 15 tramos, 0 incidencias |
 | Carreras completas, semillas 42 y 7 | 83 paradas, 0 contactos con muros, 0 posiciones fuera de la calzada |
 | Carrera con parada doble y bandera roja, semilla 42 | 31 paradas, 0 contactos con muros |
-| Choques entre coches en boxes | 3 con la semilla 7 y 3 con la doble parada: los mismos, en los mismos sitios, que en `main` sin tramos |
+| Choques entre coches en boxes | 3 con la semilla 7 y 3 con la doble parada: los mismos, en los mismos sitios, sin la reconstrucción |
 | Defensas en el carril de boxes (`carril-boxes.mjs`) | 0 |
 | Objetos en pista o escapatorias | 2: el pórtico de salida (14 puntos sobre la grava, 6 m) y una defensa (1 punto, 456 m) |
 
@@ -104,7 +104,7 @@ Se han mirado todas las curvas en vista aérea y las principales a bordo.
 ## Fallos del motor, sin tocar
 
 - **Puentes que desaparecen sin avisar**: el motor ensancha la pista en las vistas lejanas y descarta el puente si un pilar la pisaría entonces. Pasa donde la defensa está a menos de unos 14 m del eje. En Silverstone caían dos de los cuatro de `main`.
-- **Vuelta a la pista tras la parada**: los coches que salen de boxes dan saltos de hasta 30 m hacia 885 m de vuelta. La herramienta cuenta 42 con la semilla 42, los mismos que en `main` sin la reconstrucción.
+- **Vuelta a la pista tras la parada**: los coches que salen de boxes dan saltos de hasta 30 m hacia 885 m de vuelta. La herramienta cuenta 35 con la semilla 7, los mismos sin la reconstrucción.
 - **Postes nocturnos**: tres quedan delante de la primera defensa (1131, 1170 y 1299 m).
 - **Puentes sobre la escapatoria**: los pilares van detrás de la defensa, y el de 2612 m cruza toda la grava.
 
