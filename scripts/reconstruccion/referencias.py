@@ -29,8 +29,13 @@ def referencias(dir):
         nota=contraste+.6*(l-exterior)-.3*np.ptp(rgb,axis=2)
         nota[:,(dist<2.8)|(dist>10.2)]=-200
         nota[(l<140)|(interior<42)|(interior>172)|(contraste<27)|(l-exterior<8)]=-200
-        indice=np.argmax(nota,axis=1)
-        val=np.max(nota,axis=1)
+        # Un guardarraíl también es claro y estrecho, y a veces contrasta más. La
+        # línea es la primera marca clara desde el eje que destaca en su corte.
+        tope=np.max(nota,axis=1)
+        local=(nota>=np.roll(nota,1,axis=1))&(nota>=np.roll(nota,-1,axis=1))
+        vale=local&(nota>=np.minimum(tope,np.maximum(44,.45*tope))[:,None])
+        indice=np.argmax(vale,axis=1)
+        val=nota[np.arange(len(nota)),indice]
         for i in range(2,len(pos)-2,3):
             vecinos=indice[i-2:i+3][val[i-2:i+3]>35]
             if val[i]<44 or len(vecinos)<3 or abs(np.median(vecinos)-indice[i])>4:continue

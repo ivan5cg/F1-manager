@@ -3,7 +3,7 @@ import sys
 import unittest
 sys.path.insert(0,"scripts/reconstruccion")
 import numpy as np
-import bordes,capas
+import bordes,borrador,capas,peraltes
 
 def recta():
     v=capas.Vuelta.__new__(capas.Vuelta)
@@ -25,5 +25,16 @@ class Anotaciones(unittest.TestCase):
     def test_guias_interpolan_solo_cerca(s):
         r=bordes.objetivos([[0,None,8],[30,None,9],[90,None,5]],np.arange(0,99,3.))
         s.assertAlmostEqual(r[5,1],8.5);s.assertTrue(np.isnan(r[15,1]));s.assertTrue(np.isnan(r[:,0]).all())
+
+    def test_gravas_grandes_no_se_omiten(s):
+        q=dict(capa="grava",conf=.55,area=1400,p=[[0,5]])
+        s.assertTrue(borrador.puesta(q));s.assertFalse(borrador.puesta({**q,"area":60}))
+        s.assertTrue(borrador.capas([q])["borrador"])
+    def test_peralte_medido_se_reproduce(s):
+        m=np.arange(0,1500,3.);real=peraltes.modelo([300,520,9.,60,800,1000,-6.,50],m)
+        _,p=peraltes.proponer(m,real,3)
+        s.assertLess(np.abs(peraltes.modelo(np.ravel(p),m)-real).max(),1)
+    def test_dos_circuitos_en_las_muestras(s):
+        n=np.load(borrador.MUESTRAS)["nombres"];s.assertGreaterEqual(len({q.split("-")[0] for q in n}),2)
 
 if __name__=="__main__":unittest.main()

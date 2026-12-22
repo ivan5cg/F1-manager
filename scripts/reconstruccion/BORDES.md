@@ -4,7 +4,7 @@ Flujo usado en Hungaroring y Zandvoort. Los scripts miden las líneas blancas y 
 
 ## 0. Fuente de la foto
 
-`foto.py` usa Esri salvo en los circuitos de su tabla `FUENTES`, que llevan la ortofoto oficial del país. Es preferible cuando existe: PDOK da 8 cm en los Países Bajos, frente a los 50 cm de Esri en Hungaroring. Fija una edición con año y no la «actual», para que la medida se pueda repetir. Si la red bloquea una fuente, busca otra oficial permitida antes de seguir.
+`foto.py` usa Esri salvo en los circuitos de su tabla `FUENTES`, que llevan la ortofoto oficial del país. Es preferible cuando existe: PDOK da 8 cm en los Países Bajos, frente a los 50 cm de Esri en Hungaroring. Spa usa la ortofoto de Valonia de primavera de 2026 (SPW), que se descarga por recuadros. Fija una edición con año y no la «actual», para que la medida se pueda repetir. Si la red bloquea una fuente, busca otra oficial permitida antes de seguir.
 
 ## 1. Encaje y bordes
 
@@ -19,7 +19,28 @@ python -B scripts/reconstruccion/bordes.py ID --aplicar   # escribe izq, der y u
 - En los pianos anchos de bloques el detector se va al centro del bloque, y en las curvas peraltadas la sombra del muro tapa la línea. Los cortes no salen como dudosos: mira `regla.png` en todos los pianos y peraltes y fija ahí las guías.
 - Si una curva mide más de 17 m sobre la normal y la foto lo confirma, declara `anchoMax` en ese tramo del manifiesto de la vuelta. No subas el límite general.
 
-## 2. Anotaciones
+## 2. Borrador automático
+
+```sh
+python -B scripts/reconstruccion/borrador.py ID         # propone gravas, escapatorias claras y pianos
+python -B scripts/reconstruccion/borrador.py ID medir   # solo circuitos incluidos en muestras.npz
+python -B scripts/reconstruccion/borrador.py aprender zandvoort spa   # rehace muestras.npz, con las fotos en local
+```
+
+1. Lanza el comando después de `bordes.py`. Escribe `capas/TRAMO.json` con `"borrador":true` en los tramos sin anotar.
+2. Corrige dos o tres tramos variados contra `regla.png`, completos, con sus escapatorias, y quita la marca `borrador`. Lo que quede sin anotar se aprende como «resto».
+3. Repite el comando. Aprende de los tramos revisados y rehace los que siguen en borrador, sin tocar los demás.
+4. Revisa `comparativas-locales/ID/dudas.png`: bordes con poca confianza y piezas inseguras. «Sin poner» indica que no se ha incluido.
+
+| Prueba, siempre sin el tramo medido | Gravas: encuentra / acierta | Pianos: encuentra / acierta |
+|---|---|---|
+| Spa, aprendiendo solo de Zandvoort | 59 % / 84 % | 100 % / 62 % |
+| Spa, con otros dos tramos suyos | 85 % / 89 % | 91 % / 70 % |
+| Zandvoort, con sus otros nueve tramos y tres de Spa | 88 % / 67 % | 80 % / 86 % |
+
+Las gravas se miden en superficie y los pianos en longitud. En Spa solo hay tres tramos anotados, así que sus cifras son orientativas. Las escapatorias aciertan entre el 39 y el 66 % y por eso casi todas van a dudas. Las defensas y los viales siguen a mano. La hoja de dudas no garantiza que no falte nada: mira también la regla de cada tramo.
+
+## 3. Anotaciones
 
 ```sh
 python -B scripts/reconstruccion/capas.py ID regla            # foto enderezada con regla de metros
@@ -29,7 +50,7 @@ python -B scripts/reconstruccion/capas.py ID casar            # une las defensas
 
 La fuente es `scripts/reconstruccion/capas/TRAMO.json` y el formato está en la cabecera de `capas.py`. No edites a mano en `data/tramos` las capas que escribe la herramienta. Después de `casar` hay que repetir `aplicar`. En el interior de una curva cerrada la regla repite la imagen: contrasta con `foto.png`.
 
-## 3. Campos nuevos del perfil
+## 4. Campos nuevos del perfil
 
 | Campo | Efecto |
 |---|---|
@@ -41,9 +62,9 @@ Los tres son opcionales. Sin ellos el resultado no cambia.
 
 En `capas/TRAMO.json`, cada piano admite un quinto valor opcional con el largo del bloque en metros (1,5 si falta).
 
-Los peraltes no se anotan: salen de `bankings` en `data/visuales/ID.json`. La malla de los tramos sigue la misma cota que los coches, la mantiene hasta 7 m por fuera de la calzada y la devuelve al terreno a 24 m del eje.
+Los peraltes se miden con `peraltes.py ID --aplicar` donde hay un modelo de alturas de 0,5 m (de momento, solo Zandvoort). No se anotan: salen de `bankings` en `data/visuales/ID.json`. La malla de los tramos sigue la misma cota que los coches, la mantiene hasta 7 m por fuera de la calzada y la devuelve al terreno a 24 m del eje.
 
-## 4. Comprobaciones
+## 5. Comprobaciones
 
 - `node --import tsx scripts/reconstruccion/zona-segura.mjs ID` lista los objetos entre la pista y la primera defensa, también sobre césped. `circuito:entorno` solo mira pista y escapatorias.
 - `python -B scripts/reconstruccion/franjas.py ID` compara por color los 25 m de cada lado. Es orientativo: sombras, obras, gradas y árboles introducen error. Sirve para comparar el antes con el después, no como nota absoluta.

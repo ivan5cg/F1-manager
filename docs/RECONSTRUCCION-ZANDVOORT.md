@@ -20,20 +20,20 @@ Ortofoto oficial neerlandesa de 2026 (PDOK Luchtfoto, capa `2026_orthoHR`, 8 cm)
 
 | Tramo | Metros | Error de borde (m) | Mediana final (m) | Ancho (m) | Pianos | Superficies | Defensas |
 |---|---|---|---|---|---|---|---|
-| 01 · Recta de meta | 0–360 | 1,11 → 0,31 | 0,10 | 12,5–13,0 | 0 | 3 | 3 |
-| 02 · Tarzan y Gerlach | 360–828 | 1,08 → 0,42 | 0,13 | 11,7–13,6 | 5 | 8 | 6 |
-| 03 · Hugenholtz | 828–1230 | 1,64 → 1,55 | 0,13 | 8,8–15,7 | 3 | 5 | 7 |
-| 04 · Rob Slotemaker | 1230–1641 | 1,72 → 1,33 | 0,10 | 8,8–9,9 | 3 | 4 | 6 |
-| 05 · Scheivlak | 1641–2166 | 1,56 → 0,22 | 0,07 | 8,8–15,0 | 5 | 5 | 7 |
-| 06 · Curva 8 y Mastersbocht | 2166–2496 | 1,17 → 0,10 | 0,06 | 14,1–15,1 | 3 | 4 | 5 |
-| 07 · Curvas 9 y 10 | 2496–2958 | 1,06 → 0,53 | 0,11 | 11,4–15,4 | 3 | 4 | 7 |
-| 08 · Hans Ernst | 2958–3414 | 1,01 → 0,44 | 0,08 | 9,9–16,0 | 4 | 6 | 8 |
-| 09 · Curva 13 | 3414–3846 | 1,21 → 0,80 | 0,14 | 9,9–11,9 | 3 | 3 | 10 |
-| 10 · Luyendyk | 3846–4266 | 0,89 → 0,41 | 0,10 | 11,8–13,4 | 1 | 3 | 3 |
-| **Vuelta** | 0–4266 | **1,25 → 0,62** | 0,10 | | 30 | 45 | 62 |
+| 01 · Recta de meta | 0–360 | 1,14 → 0,13 | 0,10 | 12,5–13,0 | 0 | 3 | 3 |
+| 02 · Tarzan y Gerlach | 360–828 | 1,18 → 0,36 | 0,13 | 11,7–13,6 | 5 | 8 | 6 |
+| 03 · Hugenholtz | 828–1230 | 1,48 → 0,50 | 0,10 | 8,8–15,7 | 3 | 5 | 7 |
+| 04 · Rob Slotemaker | 1230–1641 | 1,73 → 0,34 | 0,08 | 8,8–9,9 | 3 | 4 | 6 |
+| 05 · Scheivlak | 1641–2166 | 1,53 → 0,10 | 0,07 | 8,8–15,0 | 5 | 5 | 7 |
+| 06 · Curva 8 y Mastersbocht | 2166–2496 | 1,19 → 0,09 | 0,06 | 14,1–15,1 | 3 | 4 | 5 |
+| 07 · Curvas 9 y 10 | 2496–2958 | 0,91 → 0,10 | 0,08 | 11,4–15,4 | 3 | 4 | 7 |
+| 08 · Hans Ernst | 2958–3414 | 0,95 → 0,12 | 0,08 | 9,9–16,0 | 4 | 6 | 8 |
+| 09 · Curva 13 | 3414–3846 | 1,19 → 0,19 | 0,10 | 9,9–11,9 | 3 | 3 | 10 |
+| 10 · Luyendyk | 3846–4266 | 0,86 → 0,31 | 0,10 | 11,8–13,4 | 1 | 3 | 3 |
+| **Vuelta** | 0–4266 | **1,22 → 0,23** | 0,09 | | 30 | 45 | 62 |
 
-- **Error de borde**: distancia lateral media a 744 marcas claras detectadas en la foto. Marcas y bordes salen de la misma imagen: mide ajuste interno, no exactitud contra el circuito real.
-- **Por qué 03 y 04 apenas mejoran en la media**: 83 de las 744 marcas quedan a más de 1,5 m del borde y tiran de ella. De esas 83, 68 caen a menos de 1,3 m de una defensa anotada, así que lo más probable es que el detector tomara el guardarraíl por la línea. No se han descartado ni se ha recalculado la media sin ellas. Las otras 15 no tienen explicación comprobada.
+- **Error de borde**: distancia lateral media a 769 marcas claras detectadas en la foto. Marcas y bordes salen de la misma imagen: mide ajuste interno, no exactitud contra el circuito real.
+- **Cifra corregida**: la primera medida daba 1,25 → 0,62 m porque el detector tomaba a menudo el guardarraíl por la línea (83 marcas a más de 1,5 m del borde). `referencias.py` elige ahora la primera marca clara desde el eje y quedan 20. El trazado de los bordes no ha cambiado.
 
 ### Acierto por color: empeora
 
@@ -84,7 +84,7 @@ Revisión visual: 14 vistas de la versión nueva y 2 de la anterior. No se mirar
 - **Ancho de la simulación**: supone 13 m constantes y la pista real baja a unos 9 m. Dos coches en paralelo pueden pisar fuera en las zonas estrechas.
 - **Hierba junto a la pista**: anotar la franja que se ve en la foto.
 - **Línea izquierda de Luyendyk**: estimada en parte, porque la tapa la sombra del muro.
-- **Medidas**: ajustar los umbrales de `franjas.py` a cada foto y evitar que el detector de marcas se enganche al guardarraíl.
+- **Medidas**: ajustar los umbrales de `franjas.py` a cada foto.
 - No se ha contrastado con vídeo a bordo real.
 
 ## Consumo

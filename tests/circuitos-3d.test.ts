@@ -538,7 +538,8 @@ test("exporta_visuals.ts exporta cotas y peraltes idénticos a buildTrackData (M
       assert.ok(Math.max(...visOut.pista.cotas) > 35, "suzuka debe incluir el paso elevado de trazado.ts");
     }
     if (cid === "zandvoort") {
-      assert.ok(Math.min(...visOut.pista.peraltes) < -0.3 && Math.max(...visOut.pista.peraltes) > 0.3, "zandvoort debe incluir los peraltes de trazado.ts");
+      // Medidos con LIDAR: Luyendyk ronda -0,29 rad y Hugenholtz 0,17 de media a lo ancho.
+      assert.ok(Math.min(...visOut.pista.peraltes) < -0.25 && Math.max(...visOut.pista.peraltes) > 0.15, "zandvoort debe incluir los peraltes de trazado.ts");
     }
   }
 });
