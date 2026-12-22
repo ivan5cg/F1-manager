@@ -13,7 +13,7 @@ Con `npm run dev`: `/vuelta.html?circuito=bahrein&metro=1545` (con `&original`, 
 ## Fuentes
 
 - **Foto**: Esri World Imagery, satélite WorldView-2 del 21 de febrero de 2025, de 0,5 m. Es la misma toma en todos los zooms, según su servicio `identify`. Esri declara un error de posición de 8,5 m, que el encaje corrige en su mayor parte.
-- **Oficiales**: el registro de la propiedad de Baréin (SLRB) tiene [ortofotos](https://www.slrb.gov.bh/en/high-resolution-aerial-photos-orthophoto) y un [modelo de alturas de 1 m](https://www.slrb.gov.bh/en/digital-terrain-model), pero los vende bajo pedido. No se encontró ningún servicio abierto. Los portales `data.gov.bh` y `gis.bahrain.bh` no se pudieron abrir desde aquí.
+- **Oficiales**: el registro de la propiedad de Baréin (SLRB) tiene [ortofotos](https://www.slrb.gov.bh/en/high-resolution-aerial-photos-orthophoto) y un [modelo de alturas de 1 m](https://www.slrb.gov.bh/en/digital-terrain-model), pero los vende bajo pedido. No se encontró ningún servicio abierto. El portal `data.gov.bh` no tiene fotos ni alturas (consultado el 22-12-2026).
 - **Variante**: el eje sigue la de Gran Premio en toda la vuelta. Los enlaces con los circuitos exterior e interior se dibujan como asfalto hasta su defensa.
 
 ## Encaje
