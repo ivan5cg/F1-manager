@@ -16,7 +16,7 @@
 //    (F1_TRACK_ADS, más abajo), por decisión del proyecto.
 import { escalaMonoplaza, cotaPeralte, perfilPiano, fraccionBoxes, esGradaOsmValida, alturaMuroPitSintetico } from "./geometriaVisual";
 import * as THREE from "three";
-import { intervalos, relieveComun, repartirPuente, sitioProtegido, distanciaDefensa, lateralLibre, medirCalzada } from "./editor/conjunto";
+import { intervalos, relieveComun, repartirPuente, sitioProtegido, distanciaDefensa, lateralLibre } from "./editor/conjunto";
 import { tramosMonza } from "./editor/monza";
 import { crearTramo } from "./editor/tramoLocal";
 const planesLocales=import.meta.env?.MODE ? import.meta.glob("../../data/tramos/vueltas/*.json",{eager:true,import:"default"}) : {};
@@ -36,6 +36,7 @@ import { getTrackVisual } from "./trackVisuals";
 import { LANDMARKS, buildLandmarkPlaceholder } from "./landmarks";
 import { createTrackKit } from "./trackKit";
 import { equipo2 } from "./kit3d";
+import { medirCalzada } from "./editor/conjunto";
 import {
   ASSET, loadTrackEnv, KIT_TPL, CITY_TPL, CITY_FAR, HITO_TPL, esferaMat, llamasMat, kitGeo,
   modLoadLandmarkGlb, modLoadKitGlb, modLoadSafetyCar, modLoadEnvTree, modLoadCrewModels,
