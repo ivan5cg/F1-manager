@@ -149,7 +149,7 @@ Se han mirado todas las curvas en vista aérea y las principales a bordo.
 
 ## Fallos del motor, sin tocar
 
-- **Hierba sobre el carril de boxes**: con la reconstrucción, un trozo del carril entre las curvas 1 y 2 queda tapado, y también el final del piano interior de la curva 1. No depende de los peraltes ni de `relieveSuave`.
+- **Hierba sobre el carril de boxes**: el carril sigue ahora la cota del terreno. Queda un resto de un par de metros entre las curvas 1 y 2.
 - **Vuelta a la pista tras la parada**: los coches dan saltos de hasta 12 m entre 3437 y 3680 m, también sin la reconstrucción.
 - **Objetos ante la primera defensa**: siguen, tras la #272, 8 postes nocturnos y 2 pantallas.
 - **Señales** a 2 m del recorrido de boxes, en 287 m.

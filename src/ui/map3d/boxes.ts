@@ -3,7 +3,7 @@
 // se prueba entero en Node (tests/boxes-3d.test.ts). El formato del recorrido, en docs/RECORRIDO-BOXES.md.
 import { repartoBoxes } from "../../sim/cajones";
 import { cotaPeralte } from "../geometriaVisual";
-import { LADO_PISTA, arrAt, pitCocheOf, pitTunnelYOf, sampleTrack } from "./trazado";
+import { LADO_PISTA, arrAt, lateralDe, pitCocheOf, pitCorridoOf, pitTunnelYOf, sampleTrack } from "./trazado";
 
 const mod = (a: number, n: number) => ((a % n) + n) % n;
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
@@ -54,7 +54,7 @@ export function calleSintetica(T: any, track: any): PuntoCalle[] {
   for (let i = 0; i <= n; i++) {
     const s = ini + (mod(fin - ini, T.L) * i) / n, wr = arrAt(T, T.wr, s);
     sampleTrack(T, s, o);
-    const lat = T.PS * pitCocheOf(T, track, s) * wr;
+    const lat = T.PS * (pitCocheOf(T, track, s) * wr + pitCorridoOf(T, track, s) / T.W_REAL);
     r.push({ x: o.x, y: o.y + cotaPeralte(lat * T.W_REAL, T.W_REAL * wr, arrAt(T, T.bank, s)) + pitTunnelYOf(T, s), z: o.z, rx: o.rx, rz: o.rz, latU: lat, latM: 0, s });
   }
   return r;
@@ -72,10 +72,16 @@ export function calleReal(T: any, muestra: (u: number, W: number, o: any) => any
     sPrev = s;
     let { x, z } = a;
     // OSM empieza y acaba en el eje de la pista: dentro de la calzada se va por el lado de boxes
-    const wr = arrAt(T, T.wr, s), borde = LADO * T.W_REAL * wr;
+    const borde = lateralDe(T, s, T.PS * LADO, T.W_REAL) * T.PS;
     sampleTrack(T, s, q);
     const dx = x - q.x, dz = z - q.z, lat = (dx * q.rx + dz * q.rz) * T.PS;
-    if (Math.hypot(dx, dz) < borde + 4 && lat < borde) { x += q.rx * T.PS * (borde - lat); z += q.rz * T.PS * (borde - lat); }
+    let mueve = Math.hypot(dx, dz) < borde + 4 && lat < borde ? borde - lat : 0;
+    if (T.centro) {
+      // La calzada medida no va por el eje: el carril sale de ella y vuelve a ella poco a poco
+      const d = (i / n) * total, w = Math.max(1 - sstep(10, 80, d), sstep(total - 80, total - 10, d));
+      mueve += (borde - lat - mueve) * w * (1 - sstep(6, 14, Math.abs(borde - lat)));
+    }
+    x += q.rx * T.PS * mueve; z += q.rz * T.PS * mueve;
     r.push({ x: x - a.rx * latU * T.W_REAL, y: a.y - 0.04, z: z - a.rz * latU * T.W_REAL, rx: a.rx, rz: a.rz, latU, latM: 0, s });
   }
   return r;
@@ -111,8 +117,8 @@ export function crearRecorrido(T: any, track: any, calle: PuntoCalle[], defensas
   const W = T.W_REAL, o: any = {};
   const enPista = (s: number): PuntoCalle => {
     sampleTrack(T, s, o);
-    const lat = T.PS * LADO * arrAt(T, T.wr, s);
-    return { x: o.x, y: o.y + cotaPeralte(lat * W, W * arrAt(T, T.wr, s), arrAt(T, T.bank, s)), z: o.z, rx: o.rx, rz: o.rz, latU: lat, latM: 0, s };
+    const m = lateralDe(T, s, T.PS * LADO, W);
+    return { x: o.x, y: o.y + cotaPeralte(m, W * arrAt(T, T.wr, s), arrAt(T, T.bank, s)), z: o.z, rx: o.rx, rz: o.rz, latU: m / W, latM: 0, s };
   };
   const s0 = calle[0].s, s1 = calle[calle.length - 1].s, pts: PuntoCalle[] = [];
   for (let d = PREVIO; d > 0.5; d -= PASO) pts.push(enPista(s0 - d));

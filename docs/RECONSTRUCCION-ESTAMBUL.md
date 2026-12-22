@@ -141,9 +141,7 @@ Se han mirado todas las curvas en planta y las principales en vista aérea y a b
 
 ## Fallos del motor, sin tocar
 
-- **El carril de boxes tapa la pista** (solo con la reconstrucción, y solo a la vista): el asfalto oscuro del carril del juego asoma sobre la calzada entre unos 4940 y 4985 m, y a trozos en la salida, de unos 290 a 340 m. Se ve de lejos y a bordo; de cerca y en planta, no. El carril nace en el eje, y ahí la pista real queda unos metros a la izquierda. En el juego normal la pista lo cubre. No depende de `relieveSuave`.
-- **Parrilla** (solo con la reconstrucción): la fila derecha pisa la línea y la hierba. El juego la centra en su eje, y la pista real queda 4,7 m a la izquierda.
-- **Vuelta a la pista tras la parada**: los coches dan saltos de hasta 25 m entre 1022 y 1033 m, y de 4612 a 4942 m. Son iguales sin la reconstrucción.
+- Corregidos después: el carril de boxes que tapaba la pista, la fila derecha de la parrilla sobre la hierba y la mayoría de los saltos al volver de la parada.
 - **Choques entre coches en boxes y en la curva 13**: hasta 6 por carrera, también sin ella.
 
 ## Estimado

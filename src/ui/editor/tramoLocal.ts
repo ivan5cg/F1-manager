@@ -112,14 +112,15 @@ export function crearTramo(datos: Perfil) {
     });
   }
   const vallado=datos.defensas.map(d=>d.p.map(([x,y])=>geo.metros([x,y])));
-  return { ...datos, vallado, sinArboles, protegido, enCalzada, montar: montar.bind(null, datos) };
+  const lineas=[datos.izq,datos.der].map(l=>l.map(([x,y])=>geo.metros([x,y])));
+  return { ...datos, vallado, lineas, sinArboles, protegido, enCalzada, montar: montar.bind(null, datos) };
 }
 
 function montar(datos: Perfil, THREE: any, agregar: (objeto: any) => void, cx: number, cy: number,
   a: Extremo, b: Extremo, texturas: Record<string, {value: unknown}>,
   // terreno: cota del césped si es otra, por debajo de un tramo en paso superior.
   relieve?: ReturnType<typeof relieveComun>&{terreno?:(x:number,y:number)=>number}, suelo?: Punto[][],
-  acabado?: {paleta:number[];anuncios:unknown; longitud:number; muestra:(s:number)=>Extremo}) {
+  acabado?: {paleta:number[];anuncios:unknown; longitud:number; muestra:(s:number)=>Extremo&{centro:number}}) {
   const geo = proyeccion(datos);
   const convertir = (p: Linea) => p.map(([x,y])=>geo.metros([x,y]));
   const borde = (e: Extremo, d: number): Punto => [e.x+e.rx*d, -e.z-e.rz*d];
@@ -330,7 +331,7 @@ function montar(datos: Perfil, THREE: any, agregar: (objeto: any) => void, cx: n
   cerrar("vallas");
   if(acabado){
     // Marcas de la misma parrilla escalonada que usa el asfalto procedural.
-    const punto=(s:number,l:number)=>borde(acabado.muestra(s),l);
+    const punto=(s:number,l:number)=>{const e=acabado.muestra(s);return borde(e,e.centro+l)};
     for(let i=0;i<22;i++){
       const s=acabado.longitud-9-i*8;
       if(s<datos.desde||s>=datos.hasta)continue;
