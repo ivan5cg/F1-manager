@@ -8,9 +8,11 @@ defensas y los pianos se calcan a mano, con los mismos puntos que planta.py:
 {"alcance":70,                         metros desde el eje como máximo
  "alcances":[[1500,1600,85]],          excepciones, por metros de vuelta
  "colores":{"oscuro":[[70,72,65]],     capa de capas.py o "pintura:RRGGBB", y sus colores en la foto
-            "grava":[[245,240,210]]},
+            "grava":[[245,240,210]],
+            "fondo":[[92,100,58]]},    lo que no se dibuja, porque ya lo pone el motor (la hierba)
  "soloEn":{"verde":[[5160,955]]},     metros donde puede aparecer una capa
  "sinSuperficies":[[5300,490,1,11]],   metros, lado (-1 o 1) y lateral desde el que no se dibuja
+ "islas":{"grava":150},                 manchas sueltas de una capa que se quitan por debajo de esos m²
  "sinDefensas":[[372,425,1]],           metros y lado donde una defensa estorba al carril de boxes
  "piezas":[{"recorte":"a1","metros":[600,960],
    "defensas":["1,2 3,4"],"acolchadas":[...],"cierres":[...],
@@ -31,7 +33,7 @@ Sustituye capas/TRAMO.json. Después, capas.py ID casar y capas.py ID aplicar.
 """
 import sys
 import numpy as np
-from PIL import Image,ImageDraw
+from PIL import Image,ImageDraw,ImageFilter
 from scipy import ndimage as nd
 from scipy.spatial import cKDTree
 from shapely.geometry import LineString,Polygon,shape
@@ -156,7 +158,7 @@ def main(id,ruta,*op):
     claves=[];P=[]
     for c,t in datos["colores"].items():
         for q in t:claves.append(c);P.append(q)
-    capas=list(datos["colores"]);foto=np.stack([nd.median_filter(b,5) for b in np.asarray(im).transpose(2,0,1)],-1)[libre]
+    capas=list(datos["colores"]);foto=np.asarray(im.filter(ImageFilter.MedianFilter(5)))[libre]
     A=lab(foto)*np.array([.6,1,1]);B=lab(np.array(P))*np.array([.6,1,1])
     if "--paleta" in op:
         from sklearn.cluster import KMeans
@@ -187,6 +189,9 @@ def main(id,ruta,*op):
     # La sombra de la cabeza de un foco parece asfalto: fuera las islas de menos de 35 m².
     i=capas.index("oscuro") if "oscuro" in capas else -1;et,n=nd.label((clase==i)&libre);isla=(np.bincount(et.ravel())<35*px*px)[et]&(et>0)
     clase=clase[tuple(nd.distance_transform_edt(isla,return_distances=False,return_indices=True))]
+    for c,q in datos.get("islas",{}).items():
+        et,n=nd.label((clase==capas.index(c))&libre);isla=(np.bincount(et.ravel())<q*px*px)[et]&(et>0)
+        clase=clase[tuple(nd.distance_transform_edt(isla,return_distances=False,return_indices=True))]
     for c,q in forzadas:
         a=Image.new("L",(W,H));ImageDraw.Draw(a).polygon(q,fill=255);clase[np.asarray(a)>0]=capas.index(c)
     # Cada superficie, en el tramo del corte más próximo. La pintura recorta al asfalto y este a la arena.
@@ -199,6 +204,7 @@ def main(id,ruta,*op):
     calzada=unary_union([Polygon([tuple(L[0][i]),tuple(L[0][(i+1)%v.n]),tuple(L[1][(i+1)%v.n]),tuple(L[1][i])]).buffer(0) for i in range(v.n)]).buffer(-.35*px)
     vallado=unary_union(vallas)
     orden=lambda c:["pintura","verde","oscuro","claro","tierra","grava"].index(c.split(":")[0])
+    dibujadas=[c for c in capas if c!="fondo"]
     for n,(a,b) in p.R.items():
         if "--solo" in op and n not in op[op.index("--solo")+1].split(","):continue
         suyo=ok&(s>=a)&(s<b);i,j=np.nonzero(suyo)
@@ -209,7 +215,7 @@ def main(id,ruta,*op):
         libre_=(pista|valla)[corte]&nd.binary_dilation(g>0,iterations=3);idx=nd.distance_transform_edt(g==0,return_distances=False,return_indices=True)
         g=np.where(libre_,g[tuple(idx)],g);caja_=Polygon([(x0-9,y0-9),(x0+g.shape[1]+9,y0-9),(x0+g.shape[1]+9,y0+g.shape[0]+9),(x0-9,y0+g.shape[0]+9)])
         ocupado=calzada.intersection(caja_).union(vallado.intersection(caja_))
-        for c in sorted(capas,key=orden):
+        for c in sorted(dibujadas,key=orden):
             k=capas.index(c);tipo,_,color=c.partition(":")
             U=[]
             for h,_ in shapes(g,mask=g==k+1):
@@ -223,7 +229,7 @@ def main(id,ruta,*op):
                 else:C[n].setdefault(tipo+"XY",[]).append(r)
         guardar(n,C[n]);print(n,{c:len(q) for c,q in C[n].items() if q},flush=True)
     if "--ver" in op:
-        T_=np.array([[int(c[-6:][i:i+2],16) for i in (0,2,4)] if ":" in c else dict(oscuro=(95,97,100),claro=(119,121,118),grava=(191,171,138),verde=(39,124,99),tierra=(175,148,114))[c] for c in capas],np.uint8)
+        T_=np.array([[int(c[-6:][i:i+2],16) for i in (0,2,4)] if ":" in c else dict(oscuro=(95,97,100),claro=(119,121,118),grava=(191,171,138),verde=(39,124,99),tierra=(175,148,114),fondo=(60,150,40))[c] for c in capas],np.uint8)
         a=np.asarray(im).copy();z=libre&~pista;a[z]=(.25*a[z]+.75*T_[clase[z]]).astype(np.uint8);a[muro]=(255,0,0)
         Image.fromarray(a).save(raiz/id/"colores.png");print(raiz/id/"colores.png",im.size)
 

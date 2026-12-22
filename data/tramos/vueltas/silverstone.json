@@ -1,0 +1,98 @@
+{
+  "silverstone-01": {
+    "fin": 471,
+    "zoom": 19,
+    "titulo": "Abbey",
+    "camara": 396
+  },
+  "silverstone-02": {
+    "fin": 840,
+    "zoom": 19,
+    "titulo": "Farm",
+    "camara": 780,
+    "anchoMax": 18
+  },
+  "silverstone-03": {
+    "fin": 1308,
+    "zoom": 19,
+    "titulo": "Village, The Loop y Aintree",
+    "camara": 939,
+    "anchoMax": 18
+  },
+  "silverstone-04": {
+    "fin": 1683,
+    "zoom": 19,
+    "titulo": "Recta de Wellington",
+    "camara": 1590
+  },
+  "silverstone-05": {
+    "fin": 2061,
+    "zoom": 19,
+    "titulo": "Brooklands",
+    "camara": 1770
+  },
+  "silverstone-06": {
+    "fin": 2523,
+    "zoom": 19,
+    "titulo": "Luffield y Woodcote",
+    "camara": 2178
+  },
+  "silverstone-07": {
+    "fin": 2940,
+    "zoom": 19,
+    "titulo": "Recta National",
+    "camara": 2790
+  },
+  "silverstone-08": {
+    "fin": 3186,
+    "zoom": 19,
+    "titulo": "Copse",
+    "camara": 3000,
+    "anchoMax": 18
+  },
+  "silverstone-09": {
+    "fin": 3429,
+    "zoom": 19,
+    "titulo": "Hacia Maggotts",
+    "camara": 3300,
+    "anchoMax": 18
+  },
+  "silverstone-10": {
+    "fin": 3780,
+    "zoom": 19,
+    "titulo": "Maggotts",
+    "camara": 3600
+  },
+  "silverstone-11": {
+    "fin": 4242,
+    "zoom": 19,
+    "titulo": "Becketts y Chapel",
+    "camara": 4026,
+    "anchoMax": 18
+  },
+  "silverstone-12": {
+    "fin": 4620,
+    "zoom": 19,
+    "titulo": "Recta del Hangar",
+    "camara": 4317
+  },
+  "silverstone-13": {
+    "fin": 5040,
+    "zoom": 19,
+    "titulo": "Final del Hangar",
+    "camara": 4950
+  },
+  "silverstone-14": {
+    "fin": 5478,
+    "zoom": 19,
+    "titulo": "Stowe y Vale",
+    "camara": 5301
+  },
+  "silverstone-15": {
+    "fin": 5886,
+    "zoom": 19,
+    "titulo": "Club y meta",
+    "camara": 5601,
+    "anchoMax": 18
+  }
+}
