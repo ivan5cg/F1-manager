@@ -2307,7 +2307,9 @@ function buildWorld() {
         GEO[v * 4] = c[0]; GEO[v * 4 + 1] = c[1]; GEO[v * 4 + 2] = c[2]; GEO[v * 4 + 3] = 0;
         UU[v] = c[3]; VV[v] = ps[k]; WR[v] = 1;
       }
-      if (k < M) { const a = k * 2, b = a + 2; idx.push(a, a + 1, b, a + 1, b + 1, b); }
+      // Con tramos reconstruidos la cinta no debe asomar sobre la calzada.
+      const tapada = k < M && tramos.some(({tramo}) => tramo.enCalzada(px[k], pz[k], 1) && tramo.enCalzada(px[k + 1], pz[k + 1], 1));
+      if (k < M && !tapada) { const a = k * 2, b = a + 2; idx.push(a, a + 1, b, a + 1, b + 1, b); }
     }
     const pg = new THREE.BufferGeometry();
     const set = (nm, arr, sz) => pg.setAttribute(nm, new THREE.BufferAttribute(arr, sz));
@@ -2488,7 +2490,7 @@ function buildWorld() {
       const r = hasRealPit ? pitApronRamp(s) : pitVisRamp(s), o = 1.0 + (T.pitOff - 0.55 - 1.0) * 0.5;
       const sm = mod(s, T.L);
       const enTun = !!(T.pitTunnel && sm >= T.pitTunnel.s0 - 6 && sm <= T.pitTunnel.s1 + 6);
-      const h = hasRealPit ? (r > 0.68 ? 0.96 : 0) : alturaMuroPitSintetico(r, T.pitOff, W_REAL * T.wr[i], enTun);
+      const h = hasRealPit ? (r > 0.68 ? 0.96 : tramos.length ? -0.45 : 0) : alturaMuroPitSintetico(r, T.pitOff, W_REAL * T.wr[i], enTun);
       return [[o, 0.18, 0, 3], [o, 0.18, h, 2], [o, -0.18, h, 1], [o, -0.18, 0, 0]];
     }, wallMat, 5, false, () => [3, 0]).userData.editorLayer = "boxes";
     if (!hasRealPit) {
@@ -2542,7 +2544,7 @@ function buildWorld() {
   let sausageMeshes = null, bollardMeshes = null, lastSausageW = -1;
   const celdasLocales=[];
   if (tramos.length) {
-    const relieve = relieveComun(T, tramos.some(({tramo}) => tramo.relieveSuave));
+    const relieve = relieveComun(T, tramos.some(({tramo}) => tramo.relieveSuave), realPit ? (x, y) => realPit.dist(x, -y) : undefined);
     const extremo = i => {
       const q = sample(i * T.ds, mkS()), ancho = W_REAL * T.wr[i];
       const muro = lado => wallPos(i, lado === T.PS ? "P" : "O").distFromEdge + ancho;
@@ -4706,7 +4708,7 @@ function buildWorld() {
   });
   if(inspeccionar){
     poles.name="Poste nocturno"; lamps.name="Luminaria";
-    window.entorno3d={THREE,T,trees,all,sample,objetos:all.slice(inicioObjetos,finObjetos),kit:scene.getObjectByName("track_kit")};
+    window.entorno3d={THREE,T,trees,all,sample,boxes:realPit,W_REAL,objetos:all.slice(inicioObjetos,finObjetos),kit:scene.getObjectByName("track_kit")};
   }
   dObj.kit = trackKit.sitios; dObj.casetas = casetas;
   if (ferrisWheel) trackKit.setFerrisTarget(ferrisWheel);

@@ -45,7 +45,8 @@ export function revisarAnchuras(filas:ReturnType<typeof medirAnchuras>,plan:Reco
       const a=filas[(i-radio+filas.length)%filas.length],b=filas[(i+radio)%filas.length];
       // En horquillas y chicanes los cortes giran y el ancho aparente varía.
       const giro=Math.max(Math.hypot(p.rx-a.rx,p.rz-a.rz),Math.hypot(p.rx-b.rx,p.rz-b.rz));
-      const tolerancia=limite+Math.max(0,giro-.06)*6;
+      // Donde la foto confirma una curva más ancha, el cambio admitido crece igual.
+      const tolerancia=(limite+Math.max(0,giro-.06)*6)*(plan[p.nombre]?.anchoMax??16)/16;
       const residuo=(k:"izq"|"der"|"ancho")=>Math.abs(p[k]-(a[k]+b[k])/2);
       const salto=Math.max(residuo("ancho"),residuo("izq"),residuo("der"));
       if(salto>tolerancia){

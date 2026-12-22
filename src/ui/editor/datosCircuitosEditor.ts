@@ -30,7 +30,7 @@ export const GEOREF_BASE: Record<string, { lat: number; lon: number; rot?: numbe
   barcelona: { lat: 41.569469, lon: 2.257901, rot: -0.04, scale: 0.9972 },
   spielberg: { lat: 47.222833, lon: 14.762357, rot: -0.25, scale: 1.0013 },
   silverstone: { lat: 52.071239, lon: -1.016664, rot: 1.06, scale: 1.0007 },
-  spa: { lat: 50.436947, lon: 5.968961, rot: 2.41, scale: 1.0015 },
+  spa: { lat: 50.436945, lon: 5.968940, rot: 2.33, scale: 1.0009 },
   hungaroring: { lat: 47.582973, lon: 19.249380, rot: -1.15, scale: 1.0013 },
   zandvoort: { lat: 52.388087, lon: 4.545901, rot: 0.0, scale: 0.9999 },
   monza: { lat: 45.621608, lon: 9.288791, rot: 0.03, scale: 0.9992 },

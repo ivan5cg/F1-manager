@@ -1,6 +1,6 @@
 # Bordes automáticos y anotación en metros
 
-Flujo usado en Hungaroring y Zandvoort. Los scripts miden las líneas blancas y los agentes solo anotan lo que hay fuera de ellas, en metro de vuelta y lateral, sin calcular píxeles. Todo se ejecuta desde la raíz después de `npm run circuito -- preparar ID`.
+Flujo usado en Hungaroring, Zandvoort y Spa. Los scripts miden las líneas blancas y los agentes solo anotan lo que hay fuera de ellas, en metro de vuelta y lateral, sin calcular píxeles. Todo se ejecuta desde la raíz después de `npm run circuito -- preparar ID`.
 
 ## 0. Fuente de la foto
 
@@ -38,7 +38,7 @@ python -B scripts/reconstruccion/borrador.py aprender zandvoort spa   # rehace m
 | Spa, con otros dos tramos suyos | 85 % / 89 % | 91 % / 70 % |
 | Zandvoort, con sus otros nueve tramos y tres de Spa | 88 % / 67 % | 80 % / 86 % |
 
-Las gravas se miden en superficie y los pianos en longitud. En Spa solo hay tres tramos anotados, así que sus cifras son orientativas. Las escapatorias aciertan entre el 39 y el 66 % y por eso casi todas van a dudas. Las defensas y los viales siguen a mano. La hoja de dudas no garantiza que no falte nada: mira también la regla de cada tramo.
+Las gravas se miden en superficie y los pianos en longitud. Son cifras tomadas con tres tramos de Spa anotados. Después, en los otros 14, encontró 36 de 37 pianos y 13 de 16 gravas, y fueron correctos 41 de 49 pianos y 13 de 24 gravas propuestas. `muestras.npz` incluye ya las dos vueltas completas. Las escapatorias aciertan entre el 39 y el 66 % y por eso casi todas van a dudas. Las defensas y los viales siguen a mano. La hoja de dudas no garantiza que no falte nada: mira también la regla de cada tramo.
 
 ## 3. Anotaciones
 
@@ -60,12 +60,15 @@ La fuente es `scripts/reconstruccion/capas/TRAMO.json` y el formato está en la 
 
 Los tres son opcionales. Sin ellos el resultado no cambia.
 
+`pintura` en `capas/TRAMO.json` dibuja escapatorias de color. Cada pieza recorta las anteriores, así que se anotan de abajo arriba.
+
 En `capas/TRAMO.json`, cada piano admite un quinto valor opcional con el largo del bloque en metros (1,5 si falta).
 
 Los peraltes se miden con `peraltes.py ID --aplicar` donde hay un modelo de alturas de 0,5 m (de momento, solo Zandvoort). No se anotan: salen de `bankings` en `data/visuales/ID.json`. La malla de los tramos sigue la misma cota que los coches, la mantiene hasta 7 m por fuera de la calzada y la devuelve al terreno a 24 m del eje.
 
 ## 5. Comprobaciones
 
+- `node --import tsx scripts/reconstruccion/carril-boxes.mjs ID` avisa si una defensa invade el recorrido de los coches por boxes. Pásalo siempre: el carril del juego puede cruzar por otro sitio que el real.
 - `node --import tsx scripts/reconstruccion/zona-segura.mjs ID` lista los objetos entre la pista y la primera defensa, también sobre césped. `circuito:entorno` solo mira pista y escapatorias.
 - `python -B scripts/reconstruccion/franjas.py ID` compara por color los 25 m de cada lado. Es orientativo: sombras, obras, gradas y árboles introducen error. Sirve para comparar el antes con el después, no como nota absoluta.
 - `CIRCUITO_NAVEGADOR=chrome` hace que `capturar-vuelta`, `auditar-entorno` y `zona-segura` usen el Chrome instalado con la GPU, mucho más rápido. Usa el mismo navegador en las dos fases. En PowerShell: `$env:CIRCUITO_NAVEGADOR="chrome"`.

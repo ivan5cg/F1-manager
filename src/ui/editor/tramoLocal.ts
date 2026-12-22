@@ -89,6 +89,11 @@ export function crearTramo(datos: Perfil) {
     const [u,v]=geo.pixel([x,-z]);
     return dentroDe(zonas,limitesZona,u,v,margen/geo.m);
   }
+  const calzada=superficies.slice(-1),limitesCalzada=limites.slice(-1);
+  function enCalzada(x:number,z:number,margen=0) {
+    const [u,v]=geo.pixel([x,-z]);
+    return dentroDe(calzada,limitesCalzada,u,v,margen/geo.m);
+  }
   function dentroDe(poligonos:Linea[],cajas:number[][],u:number,v:number,r:number) {
     return poligonos.some((p,k)=>{
       const [x0,x1,y0,y1]=cajas[k];
@@ -107,7 +112,7 @@ export function crearTramo(datos: Perfil) {
     });
   }
   const vallado=datos.defensas.map(d=>d.p.map(([x,y])=>geo.metros([x,y])));
-  return { ...datos, vallado, sinArboles, protegido, montar: montar.bind(null, datos) };
+  return { ...datos, vallado, sinArboles, protegido, enCalzada, montar: montar.bind(null, datos) };
 }
 
 function montar(datos: Perfil, THREE: any, agregar: (objeto: any) => void, cx: number, cy: number,

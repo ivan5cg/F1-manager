@@ -61,7 +61,8 @@ export function intervalos(tramos: Tramo[], id: string, n:number, ds:number) {
 type V = [number,number,number]; // este, norte, altura relativa
 type Eje = {X:ArrayLike<number>; Z:ArrayLike<number>; H:ArrayLike<number>; n:number;
   bank?:ArrayLike<number>; wr?:ArrayLike<number>; W_REAL?:number};
-export function relieveComun(t:Eje,suave=false){
+// boxes da la distancia al carril de boxes. Su explanada va a la cota de la recta.
+export function relieveComun(t:Eje,suave=false,boxes?:(x:number,y:number)=>number){
   const paso=12,{sobrecota,peraltada}=peraltes(t,paso);
   const alturas=new Map<string,number>();
   function cota(i:number,j:number){
@@ -80,7 +81,8 @@ export function relieveComun(t:Eje,suave=false){
       // Entre tramos próximos con cotas distintas la más cercana salta a mitad
       // de camino. Junto a la calzada se conserva y después se reparte.
       if(suave){
-        const u=Math.max(0,Math.min(1,(Math.sqrt(mejor)-12)/12));
+        let u=Math.max(0,Math.min(1,(Math.sqrt(mejor)-12)/12));
+        if(boxes)u*=Math.max(0,Math.min(1,(boxes(i*paso,j*paso)-55)/20));
         h+=(suma/pesos-h)*u*u*(3-2*u);
       }
       alturas.set(clave,h);

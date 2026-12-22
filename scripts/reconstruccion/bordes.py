@@ -119,12 +119,24 @@ def seguir(rgb,guias,s):
         for i,d in enumerate(lados[:,k]):
             v=np.abs(DIST-d)<.5
             fino[i,k]=DIST[v][np.argmax(linea[lado][i,v]-1.2*np.abs(DIST[v]-d))]
-    conf=np.stack([linea[l][np.arange(n),np.rint((fino[:,k]-DIST[0])/PASO).astype(int)] for k,l in enumerate((-1,1))],1)
+    # Una guía manda aunque quede fuera del alcance de la búsqueda (La Source mide 26 m).
+    obj=objetivos(guias,s);lejos=np.isfinite(obj)&(np.abs(fino-obj)>.6);fino[lejos]=obj[lejos]
+    conf=np.stack([linea[l][np.arange(n),np.clip(np.rint((fino[:,k]-DIST[0])/PASO).astype(int),0,len(DIST)-1)] for k,l in enumerate((-1,1))],1)
+    conf[np.isfinite(obj)]=np.maximum(1,conf[np.isfinite(obj)])
     return fino,conf
 
 def suavizar(x,ventana=5,sigma=1.6):
     r=nd.gaussian_filter1d(nd.median_filter(x,(ventana,1),mode="wrap"),sigma,axis=0,mode="wrap")
     return r
+
+def sin_retroceso(xy):
+    # Por dentro de una horquilla los cortes se cruzan y la línea daría marcha atrás.
+    r=[np.array(p) for p in xy]
+    while True:
+        k=next((i for i in range(1,len(r)-1) if (r[i]-r[i-1])@(r[i+1]-r[i])<=0),None)
+        if k is None:return r
+        # Quitar de los dos vecinos el que deja el paso más corto.
+        k+=int(np.hypot(*(r[k+1]-r[k]))<np.hypot(*(r[k]-r[k-1])) and k+2<len(r));r.pop(k)
 
 def main(id):
     plan=leer(f"data/tramos/vueltas/{id}.json")
@@ -151,7 +163,7 @@ def main(id):
             v=c[2:-2];j=np.rint(v[:,0]/3).astype(int)
             for lado,q in (("izq",0),("der",1)):
                 xy=v[:,1:3]+liso[j,q][:,None]*v[:,3:5]
-                d[lado]=[[round(float(a),2),round(float(b),2)] for a,b in xy]
+                d[lado]=[[round(float(a),2),round(float(b),2)] for a,b in sin_retroceso(xy)]
             # Las dos mallas de cada costura comparten la misma sección medida.
             d["uniones"]=[[round(float(x),2) for x in liso[int(q)//3%len(liso)]] for q in (c[0,0],c[-1,0])]
             p.write_text(json.dumps(d,ensure_ascii=False,indent=None)+"\n",encoding="utf8")

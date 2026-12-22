@@ -21,6 +21,7 @@ Requiere bordes.json (bordes.py). Formato de cada anotación, todo en metros:
  "claro":[...], "oscuro":[...], "verde":[...], "tierra":[...],
  "viales":[{"p":[[s,l],...],"ancho":4}],
  "lineas":[{"p":[[s,l],...],"ancho":0.2}],
+ "pintura":[{"p":[[s,l],...],"color":"d9434a"}],   escapatorias pintadas
  "defensas":[{"p":[[s,l],...],"acolchada":true}]}
 claro es escapatoria de asfalto gris claro y oscuro el parche negro encima.
 "b" (o "b1.5") es la línea blanca del lado del polígono más esos metros hacia
@@ -95,6 +96,17 @@ def valido(p,n,capa):
     print("AVISO",n,capa,"polígono con cruces, reparado en",len(partes),"partes")
     return [[[round(x,2),round(y,2)] for x,y in list(q.exterior.coords)[:-1]] for q in partes if q.area>30]
 
+def sin_huecos(g):
+    """Parte un polígono con huecos en piezas simples, que es lo que admite el perfil."""
+    from shapely.geometry import box
+    r=[]
+    for h in getattr(g,"geoms",[g]):
+        if h.geom_type!="Polygon" or h.is_empty:continue
+        if not h.interiors:r.append(h);continue
+        x0,y0,x1,y1=h.bounds;x=h.interiors[0].centroid.x
+        for q in (box(x0,y0,x,y1),box(x,y0,x1,y1)):r+=sin_huecos(h.intersection(q))
+    return r
+
 def compilar(v,n,m):
     a=leer(f"scripts/reconstruccion/capas/{n}.json");ruta=Path(f"data/tramos/{n}.json");d=leer(ruta);t=d["teselas"]
     px=1/m
@@ -113,6 +125,15 @@ def compilar(v,n,m):
     d["extras"]=[dict(p=p,color=OSCURO,h=.022) for p in poli("oscuro")]
     d["viales"]=[]
     for q in a.get("viales",[]):d["viales"]+=valido(limpiar(cinta(v.xy(v.linea(q["p"])),q["ancho"]*px),t,True),n,"viales")
+    # Cada color recorta los anteriores: superpuestos parpadearían de lejos.
+    from shapely.geometry import Polygon
+    libres=[]
+    for q in a.get("pintura",[]):
+        g=Polygon(limpiar(v.xy(v.linea(q["p"],True)),t,True)).buffer(0)
+        libres=[(c,h.difference(g)) for c,h in libres]+[(q["color"],g)]
+    for c,g in libres:
+        for h in sin_huecos(g):
+            if h.area>=30:d["extras"].append(dict(p=[[round(x,2),round(y,2)] for x,y in list(h.exterior.coords)[:-1]],color=int(c,16),h=.027))
     for q in a.get("lineas",[]):
         # Pintura por encima de la calzada.
         d["extras"].append(dict(p=limpiar(cinta(v.xy(v.linea(q["p"])),q.get("ancho",.2)*px),t,True),color=0xf4f3e8,h=.047))
@@ -178,6 +199,7 @@ def regla(v,n,a=None):
     if a:
         for capa in ("claro","tierra","grava","verde","oscuro"):
             for q in a.get(capa,[]):r=v.linea(q,True);e.line([P(*x) for x in r+r[:1]],fill=VISTA[capa],width=2)
+        for q in a.get("pintura",[]):r=v.linea(q["p"],True);e.line([P(*x) for x in r+r[:1]],fill="#"+q["color"],width=2)
         for capa in ("viales","lineas","defensas"):
             for q in a.get(capa,[]):e.line([P(*x) for x in v.linea(q["p"])],fill=VISTA[capa],width=3)
         for lado,s0,s1,w,*_ in a.get("pianos",[]):

@@ -29,7 +29,7 @@ MUESTRAS=Path("scripts/reconstruccion/muestras.npz")
 DS,DL,FUERA=.5,.25,45           # metros por fila y por columna, y alcance lateral
 D=np.arange(.25,FUERA,DL)       # distancia a la línea blanca
 CLASES=("resto","grava","pavimento")
-POR_CLASE=1200                  # muestras por tramo y clase
+POR_CLASE=800                   # muestras por tramo y clase
 PESO=3                          # peso de lo aprendido en el propio circuito
 AREA=40                         # m² mínimos de una pieza
 
