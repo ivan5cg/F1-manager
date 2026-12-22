@@ -13,6 +13,10 @@ defensas y los pianos se calcan a mano, con los mismos puntos que planta.py:
  "soloEn":{"verde":[[5160,955]]},     metros donde puede aparecer una capa
  "sinSuperficies":[[5300,490,1,11]],   metros, lado (-1 o 1) y lateral desde el que no se dibuja
  "islas":{"grava":150},                 manchas sueltas de una capa que se quitan por debajo de esos m²
+ "finas":{"radio":0.3,"minimo":8,       pintura con detalle (Austin): dentro de "zonas" se conserva
+          "capas":["pintura:e6e6e2"],   lo que mida más de dos radios y "minimo" m². "capas" son las
+          "zonas":[["abs","1,2 3,4"]]}, que solo pueden salir ahí: recorte y puntos de cada zona
+ "alisar":0.35,                         metros que se redondean los contornos, para que no queden dentados
  "sinDefensas":[[372,425,1]],           metros y lado donde una defensa estorba al carril de boxes
  "piezas":[{"recorte":"a1","metros":[600,960],
    "defensas":["1,2 3,4"],"acolchadas":[...],"cierres":[...],
@@ -165,6 +169,10 @@ def main(id,ruta,*op):
         q=foto[:: max(1,len(foto)//60000)];r=KMeans(20,n_init=2,random_state=0).fit(q)
         for x,k in sorted(zip(r.cluster_centers_.round().astype(int).tolist(),np.bincount(r.labels_)),key=lambda z:-z[1]):print(x,k)
     dd=np.stack([np.sum((A-b)**2,-1) for b in B],-1);s=np.r_[m,-1][cerca.reshape(H,W)[libre]]
+    finas=datos.get("finas");fina=np.zeros((H,W),np.uint8)
+    if finas:
+        fina[libre]=np.array([capas.index(c) for c in claves])[dd.argmin(-1)]
+        dd[:,[i for i,q in enumerate(claves) if q in finas.get("capas",[])]]+=1e9
     for c,zonas in datos.get("soloEn",{}).items():
         z=np.zeros(len(s),bool)
         for a,b in zonas:z|=(s>=a)&(s<=b) if a<=b else (s>=a)|(s<=b)
@@ -192,8 +200,22 @@ def main(id,ruta,*op):
     for c,q in datos.get("islas",{}).items():
         et,n=nd.label((clase==capas.index(c))&libre);isla=(np.bincount(et.ravel())<q*px*px)[et]&(et>0)
         clase=clase[tuple(nd.distance_transform_edt(isla,return_distances=False,return_indices=True))]
+    if finas:
+        zona=Image.new("L",(W,H));e=ImageDraw.Draw(zona)
+        for corte,q in finas["zonas"]:e.polygon([tuple(P-o) for _,P in p.puntos(q,corte)],fill=255)
+        zona=(np.asarray(zona)>0)&libre;r=max(1,round(finas["radio"]*px));disco=np.hypot(*np.mgrid[-r:r+1,-r:r+1])<=r+.3
+        firme=np.zeros((H,W),bool);tapado=pista|nd.binary_dilation(pista,iterations=1)|nd.binary_dilation(muro,iterations=int(1.3*px))
+        for i in range(len(capas)):firme|=nd.binary_opening((fina==i)&zona&~tapado,disco)
+        fina=fina[tuple(nd.distance_transform_edt(~firme,return_distances=False,return_indices=True))]
+        # Tapar con lo de fuera lo que no es zona, para que las manchas del borde no cuenten como sueltas.
+        clase=np.where(zona,sieve(np.where(zona,fina,clase).astype(np.uint8),int(finas["minimo"]*px*px)),clase)
     for c,q in forzadas:
         a=Image.new("L",(W,H));ImageDraw.Draw(a).polygon(q,fill=255);clase[np.asarray(a)>0]=capas.index(c)
+    if datos.get("alisar"):
+        mejor=np.zeros((H,W),np.float32);nueva=clase.copy()
+        for i in range(len(capas)):
+            a=nd.gaussian_filter((clase==i).astype(np.float32),datos["alisar"]*px);z=a>mejor;nueva[z]=i;mejor[z]=a[z]
+        clase=nueva
     # Cada superficie, en el tramo del corte más próximo. La pintura recorta al asfalto y este a la arena.
     s=np.r_[m,-1][cerca.reshape(H,W)];lado=np.zeros((H,W),np.int8);q=np.r_[eje,eje[:1]]-o
     z=np.minimum(cerca.reshape(H,W),len(m)-1);N=np.array([v.en(v.c,x)[2:4] for x in m])[z]
