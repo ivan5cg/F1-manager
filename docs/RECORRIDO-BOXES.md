@@ -67,11 +67,18 @@ total no cuadra con la distancia, la velocidad delante de los garajes sube hasta
 La simulación usa la fila de garajes de `src/sim/cajones.ts`, que tiene que coincidir con `pitBoxRange`
 (`data/visuales/`). **Cambiarla mueve los resultados con la misma semilla**: un test avisa si no coinciden.
 
+## Parada y garaje
+
+`src/ui/map3d/parada.ts` lleva la coreografía en segundos desde que el coche se detiene: `tiemposParada()` reparte el
+servicio (sanción, gatos, cada rueda, morro) y las demás funciones dicen dónde está cada mecánico, cada rueda, el gato y
+el semáforo. Las ruedas se cambian siempre al mismo ritmo; si la parada es más larga, una se atasca. En una doble parada
+los mecánicos se dibujan una sola vez. A más de 260 m de la cámara no se dibujan.
+
 ## Comprobar
 
 ```bash
 npx tsx --test tests/boxes-3d.test.ts
 node scripts/reconstruccion/carrera-boxes.mjs ID --cola --roja     # saltos, choques, muros…
 node scripts/reconstruccion/carrera-boxes.mjs ID --sesion=Q --roja
-node scripts/reconstruccion/carrera-boxes.mjs ID --secuencia=garaje --cada=4   # fotogramas seguidos
+node scripts/reconstruccion/carrera-boxes.mjs ID --secuencia=garaje --cada=4   # fotogramas seguidos (--camara=boxes: con esa cámara)
 ```

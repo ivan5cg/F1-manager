@@ -5,6 +5,7 @@
 //   --sesion=FP1|Q    libres o clasificación en vez de la carrera
 //   --cola --roja     fuerza dobles paradas de tres equipos y una bandera roja
 //   --fotos           fotografía una parada; --secuencia=entra|parado|garaje… guarda fotogramas seguidos
+//   --camara=boxes|tele|seguir… graba la secuencia con esa cámara del juego
 //   --salida=NOMBRE   guarda el informe en comparativas-locales/boxes/NOMBRE.json
 import {createServer} from "vite";import {existsSync,mkdirSync,readdirSync,writeFileSync} from "node:fs";import {abrir} from "./navegador.mjs";
 const arg=process.argv.slice(2),op=n=>{const a=arg.find(a=>a===`--${n}`||a.startsWith(`--${n}=`));return a&&(a.split("=")[1]??"1")};
@@ -19,8 +20,8 @@ async function prueba(id){
  await p.goto(s.resolvedUrls.local[0]+"scripts/reconstruccion/carrera-boxes.html?"+q);await p.waitForFunction(()=>window.lista,null,{timeout:180000});
  const hasta=async m=>{let r=false;while(!r)r=await p.evaluate(m=>window.avanzar(20000,m),m);return r};
  if(op("fotos")){mkdirSync(dir,{recursive:true});for(const m of ["entra","parado","sale"]){await hasta(m);for(const v of ["cenital","libre"]){const q=await p.evaluate(v=>window.foto(v),v);await p.screenshot({path:dir+m+"-"+v+".png"});console.log(m,v,...q)}}}
- if(op("secuencia")){const m=op("secuencia"),n=Number(op("fotogramas")??40),cada=Number(op("cada")??4),d=dir+m+"/";mkdirSync(d,{recursive:true});await hasta(m);
-  const cam={dist:Number(op("dist")??24),el:Number(op("el")??.6)};
+ if(op("secuencia")){const m=op("secuencia"),n=Number(op("fotogramas")??40),cada=Number(op("cada")??4),d=dir+m+(op("camara")?"-"+op("camara"):"")+"/";mkdirSync(d,{recursive:true});await hasta(m);
+  const cam={modo:op("camara"),dist:Number(op("dist")??24),el:Number(op("el")??.6)};
   for(let i=0;i<n;i++){const r=await p.evaluate(([c,k])=>window.fotograma(c,k),[cada,cam]);if(!r)break;if(op("fija")&&!cam.centro){cam.centro=[r.x+r.tx*Number(op("fija")),r.y,r.z+r.tz*Number(op("fija"))];cam.az=Math.atan2(-r.tz,-r.tx)+Number(op("az")??.6)}await p.screenshot({path:d+String(i).padStart(3,"0")+".png"})}
   console.log(id,"secuencia en",d)}
  if(!op("fotos")&&!op("secuencia")||op("medir")){const t=Date.now();let r=false;while(r!=="fin")r=await p.evaluate(()=>window.avanzar(8000));

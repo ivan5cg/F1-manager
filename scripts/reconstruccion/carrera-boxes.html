@@ -18,7 +18,7 @@ const st=newWeekend(1,def,TEAMS,Number(q.get("semilla")||42));for(const d of st.
 const wk=new Weekend(st,tr,TEAMS,"-");st.next=wk.sessions().indexOf(tipo);
 const sess=wk.build(tipo),debug={};
 const mapa=createMap3d({canvas:document.querySelector("canvas"),labels:document.querySelector("#etiquetas"),box:document.querySelector("main"),
- sess,env:await loadTrackEnv(id),mine:()=>[],selId:()=>window.cual??sess.cars[0].id,alpha:()=>1,paused:()=>false,speed:()=>1,ghosts:()=>[],quality:2,targetFps:()=>60,autoTv:()=>false,scale1a1:true,editor:true,debug});
+ sess,env:await loadTrackEnv(id),mine:()=>window.cual===undefined?[]:[sess.cars.find(c=>c.id===window.cual)],selId:()=>window.cual??sess.cars[0].id,alpha:()=>1,paused:()=>false,speed:()=>1,ghosts:()=>[],quality:2,targetFps:()=>60,autoTv:()=>false,scale1a1:true,editor:true,debug});
 // Calzada y defensas de los circuitos reconstruidos.
 let tramos=[],perfiles={};
 if(conTramos){
@@ -58,6 +58,7 @@ let ultimo=0;
 const cerca=()=>sess.cars.some(c=>c.loc==="pit"||c.loc==="lane_in"||c.loc==="lane_out"||c.loc==="fin"||c.redQ&&!c.redQ.held||c.loc==="track"&&(c.pitRequest||c.run?.phase==="in")&&(tr.pit.entry-c.s%L+L)%L<600);
 const momento={
  entra:c=>c.pit&&c.pit.t<2,parado:c=>c.pit&&c.pit.inT!==undefined&&c.pit.t>c.pit.inT+(c.pit.wait??0)+1,
+ colaLlega:c=>c.pit&&c.pit.wait>1&&c.pit.inT-c.pit.t<2.5,
  llega:c=>c.pit&&c.pit.inT!==undefined&&!c.pit.wait&&c.pit.inT-c.pit.t<4,
  sale:c=>c.pit&&c.pit.total-c.pit.t<1.2,cola:c=>c.pit&&c.pit.wait>0,antes:c=>c.loc==="track"&&c.pitRequest&&tr.pit.entry-c.s%L<260&&tr.pit.entry-c.s%L>0,
  garaje:c=>c.loc==="lane_out",vuelve:c=>c.loc==="lane_in"&&c.lane.total-c.lane.t<5};
@@ -72,6 +73,7 @@ window.foto=(modo)=>{const p=debug.pose.get(window.cual),s=((p.s%L)+L)%L;
  dibuja();dibuja();return [p.c.d.abrev,p.c.loc,Math.round(s)]};
 /** Fotograma de una secuencia: n pasos de simulación y una imagen. Cámara fija, o al coche si no se da centro. */
 window.fotograma=(n,cam)=>{for(let i=0;i<n;i++)paso();const p=debug.pose.get(window.cual);if(!p)return null;
+ if(cam.modo){if(!window.puesta){window.puesta=true;mapa.setEditorCamera(null);mapa.setCamera(cam.modo)}dibujar=true;mapa.draw(n*sess.dt,reloj+=n*sess.dt*1000);dibujar=false;return {loc:p.c.loc}}
  const c=cam.centro??[p.px,p.py,p.pz];mapa.setEditorCamera({mode:"libre",tx:c[0],ty:c[1]+1,tz:c[2],dist:cam.dist,az:cam.az??Math.atan2(-p.tz,-p.tx)+.6*(debug.boxes?.o.R.lado??1),el:cam.el,fov:cam.fov??46});dibuja();
  return {x:p.px,y:p.py,z:p.pz,tx:p.tx,tz:p.tz,rx:p.rx,rz:p.rz,loc:p.c.loc,v:p.vDib}};
 const ejeCalle=()=>{const R=debug.boxes?.o.R,p=[];if(R)for(let i=0;i<R.n;i++){const l=R.latU[i]*R.W+R.latM[i];p.push([R.ax[i]+R.rx[i]*l,R.ay[i],R.az[i]+R.rz[i]*l,R.s[i]%L])}return p};
