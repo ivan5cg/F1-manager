@@ -98,21 +98,25 @@ El muro de boxes no se ha calcado, porque el motor ya dibuja el suyo. **Tampoco 
 
 Los puentes los ven todos los jugadores.
 
-| En la foto | Qué es | En el juego |
-|---|---|---|
-| 25 m | Pórtico de salida | No se ha puesto: el juego ya dibuja el suyo |
-| 396 m | Pasarela peatonal | El motor la descarta por estar en curva |
-| 645 m | Pórtico | Nuevo |
-| 1477 m | Pórtico | Nuevo. Sustituye al de 1640 m |
-| 2298 m | Pasarela peatonal | El motor la descarta por estar en curva |
-| 2976 m | Pórtico | Nuevo. Sustituye al de 3000 m |
-| 3690 m | Pórtico | Nuevo |
-| 3861 m | Pasarela peatonal | Nuevo |
-| 4088 m | Pórtico | Nuevo. Sustituye al de 4020 m |
-| 4459 m | Pórtico | Nuevo |
+Se han declarado los diez que se ven en la foto, en su metro real. Sustituyen a los de 1640, 3000 y 4020 m, que no existen.
 
+| Metro | Qué es | ¿Se dibuja? |
+|---|---|---|
+| 25 | Pórtico | Sí, junto al del semáforo, que el juego pone en la meta |
+| 396 | Pasarela peatonal | No |
+| 645 | Pórtico | Sí |
+| 1477 | Pórtico | Sí |
+| 2298 | Pasarela peatonal | No |
+| 2976 | Pórtico | Sí |
+| 3690 | Pórtico | Sí |
+| 3861 | Pasarela peatonal | Sí |
+| 4088 | Pórtico | Sí |
+| 4459 | Pórtico | Sí |
+
+- El resultado es el mismo con y sin la reconstrucción, medido con el motor de la PR #272.
+- **Las dos que no salen** están en plena curva: el motor no pone puentes donde la curvatura media pasa de 0,0045, y ahí es de 0,007 y 0,008. Quedan declaradas en su sitio.
+- **Pilares**: con la reconstrucción, los de 2976 y 3861 m llevan uno solo y acaban en voladizo. En la foto el de 2976 m también tiene la base solo a la izquierda, pero la pasarela de 3861 m cruza de talud a talud.
 - Las posiciones son las de la estructura. Las sombras caen hasta 10 m más lejos, y de ahí salen los 18, 402, 639 y 1488 m de la primera lectura.
-- El motor dibuja los siete declarados, con y sin la reconstrucción. Antes dibujaba tres. Medido con el motor posterior a la PR #272.
 
 **Gradas**: vistas en planta, coinciden en sitio la principal y las de fuera de las curvas 1, 6, 8, 9, 10, 12 y 14. No se han movido. Diferencias:
 
@@ -131,17 +135,16 @@ Los puentes los ven todos los jugadores.
 | Fallos con y sin la reconstrucción (`--sin-tramos`) | Los mismos y en los mismos sitios: 155 saltos y 15 choques entre coches |
 | Defensas en el carril de boxes (`carril-boxes.mjs`) | No se aplica: Estambul no tiene carril de OpenStreetMap |
 | Objetos en pista o escapatorias | 0 avisos |
-| Objetos delante de la primera defensa | 5: una pantalla (4946 m), dos postes (1170 y 4811 m) y dos puntos de la tribuna principal (5183 y 5333 m) |
+| Objetos delante de la primera defensa | 6: una pantalla (4946 m), un pilar del pórtico de 25 m, junto al muro de boxes, dos postes (1170 y 4811 m) y dos puntos de la tribuna principal (5183 y 5333 m) |
 
 Se han mirado todas las curvas en planta y las principales en vista aérea y a bordo.
 
 ## Fallos del motor, sin tocar
 
-- **El carril de boxes tapa la pista** (solo con la reconstrucción, y solo a la vista): entre unos 4940 y 4985 m, el asfalto oscuro del carril del juego asoma sobre la calzada. El carril nace en el eje, y ahí la pista real queda unos metros a la izquierda. En el juego normal la pista lo cubre. No depende de `relieveSuave`.
+- **El carril de boxes tapa la pista** (solo con la reconstrucción, y solo a la vista): el asfalto oscuro del carril del juego asoma sobre la calzada entre unos 4940 y 4985 m, y a trozos en la salida, de unos 290 a 340 m. Se ve de lejos y a bordo; de cerca y en planta, no. El carril nace en el eje, y ahí la pista real queda unos metros a la izquierda. En el juego normal la pista lo cubre. No depende de `relieveSuave`.
+- **Parrilla** (solo con la reconstrucción): la fila derecha pisa la línea y la hierba. El juego la centra en su eje, y la pista real queda 4,7 m a la izquierda.
 - **Vuelta a la pista tras la parada**: los coches dan saltos de hasta 25 m entre 1022 y 1033 m, y de 4612 a 4942 m. Son iguales sin la reconstrucción.
 - **Choques entre coches en boxes y en la curva 13**: hasta 6 por carrera, también sin ella.
-- **Puentes en curva**: el motor los descarta sin avisar.
-- **Pasarela en voladizo**: con la reconstrucción, la de 3861 m tiene un solo pilar y no llega al otro lado. En la foto cruza de talud a talud.
 
 ## Estimado
 
