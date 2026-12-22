@@ -12,11 +12,15 @@ Todo se ejecuta desde la raíz, con los paquetes de `requirements-circuitos.txt`
 | Manifiesto | `npm run circuito -- plan ID` | Propuesta de tramos. Guárdala en `data/tramos/vueltas/ID.json` con los nombres de las curvas |
 | Preparar | `npm run circuito -- preparar ID` | Perfiles vacíos, fotos y encaje propuesto |
 | Encaje | `python3 -B scripts/reconstruccion/bordes.py ID --encaje --guardar` | Georreferencia corregida |
+| Encaje y guías, con asfalto oscuro | `python3 -B scripts/reconstruccion/lineas.py ID encaje` y `… guias` | Encaje por los peores cortes, y guías de los dos bordes |
 | Bordes | `python3 -B scripts/reconstruccion/bordes.py ID --aplicar --forzar` | `izq`, `der` y costuras en los perfiles |
 | Borrador | `python3 -B scripts/reconstruccion/borrador.py ID` | Pianos y gravas propuestos, y `dudas.png` |
 | Regla | `python3 -B scripts/reconstruccion/capas.py ID regla` y `… hoja TRAMO TRAMO` | Foto enderezada para anotar |
 | Anotar | `python3 -B scripts/reconstruccion/capas.py ID pixeles FICHERO.json` | `capas/TRAMO.json` |
 | Anotar lo ancho | `python3 -B scripts/reconstruccion/planta.py ID ver NOMBRE DESDE HASTA` y `… planta.py ID aplicar FICHERO.json` | Recorte de la foto en planta, y `capas/TRAMO.json` desde sus píxeles |
+| Leer puntos de toda la vuelta | `python3 -B scripts/reconstruccion/planta.py ID cuadricula` | Recortes ampliados con regla, y `planta-indice.png` |
+| Pianos y franjas | `… lineas.py ID pianos` y `… lineas.py ID franjas FICHERO.json` | Textos para el fichero de `colores.py` |
+| Cerrar | `python3 -B scripts/reconstruccion/cierres.py ID FICHERO.json` | Huecos entre defensas, en unos segundos |
 | Anotar por color | `python3 -B scripts/reconstruccion/colores.py ID FICHERO.json --ver` | `capas/TRAMO.json`, con las defensas calcadas y las superficies por color |
 | Montar | `… capas.py ID casar` y `… capas.py ID aplicar` | Perfiles completos y `regla-anotada.png` |
 | Validar | `npm run circuito -- validar ID` | Paso, costuras y anchuras |
@@ -33,7 +37,7 @@ Todo se ejecuta desde la raíz, con los paquetes de `requirements-circuitos.txt`
 
 **Bordes.** El detector falla en silencio en cuatro sitios, así que mira ahí `hoja.png` y fija guías en `guias-bordes-ID.json` como `[metro, izq, der]` (`null` deja libre un lado):
 - Un muro claro junto a la línea: se va al muro.
-- Pianos anchos de bloques: se va al centro del bloque. Busca el canto interior en una ventana de un periodo (dos bloques) y fíjalo con guías (Lusail).
+- Pianos anchos de bloques: se va al centro del bloque. `lineas.py ID guias` lo lleva al canto interior (Lusail).
 - Entradas de boxes y escapatorias del mismo tono que la pista.
 - Horquillas: el eje ataja por dentro y el ancho sobre la normal crece (La Source, 25 m). Declara `anchoMax` en ese tramo del manifiesto cuando la foto lo confirme.
 
@@ -41,7 +45,7 @@ Todo se ejecuta desde la raíz, con los paquetes de `requirements-circuitos.txt`
 
 **Anotar.** Lee los puntos directamente en `hoja.png`, sin convertir a metros. `b` es la línea blanca. Separa las superficies unos 20 cm de las defensas para que no cuenten como contacto. La pintura se anota de abajo arriba: cada pieza recorta las anteriores. En el interior de una curva cerrada la regla repite la imagen; contrasta con `foto.png`. La hoja llega a 43 m por lado. Para escapatorias más anchas usa `planta.py`, que también admite los píxeles de la hoja: sustituye los tramos que toca, así que pon en su fichero todo lo de esos tramos. Con `--contraste` enseña el satélite de Esri, para ver obras posteriores a la foto.
 
-**Por color.** Si el asfalto, la arena y la pintura se separan bien (Baréin), calca solo defensas, cierres y pianos y deja las superficies a `colores.py`. Mira `colores.png`: si el relleno se escapa, falta un cierre. En el desierto el borrador no vale para las gravas. Si las escapatorias pasan de los 70 m (Lusail), sube `alcance`: las teselas que falten se descargan solas. Con hierba (Silverstone), ponla en la capa `fondo`, que se clasifica pero no se dibuja, y quita las motas con `islas`. Bajo nubes y sombras el color engaña: usa `forzadas`. Con dibujos pintados (Austin), usa `finas` y `alisar`.
+**Por color.** Si el asfalto, la arena y la pintura se separan bien (Baréin), calca solo defensas, cierres y pianos y deja las superficies a `colores.py`. Mira `colores.png`: si el relleno se escapa, falta un cierre: búscalo antes con `cierres.py`, que tarda mucho menos. En el desierto el borrador no vale para las gravas. Si las escapatorias pasan de los 70 m (Lusail), sube `alcance`: las teselas que falten se descargan solas. Con hierba (Silverstone), ponla en la capa `fondo`, que se clasifica pero no se dibuja, y quita las motas con `islas`. Bajo nubes y sombras el color engaña: usa `forzadas`. Con dibujos pintados (Austin), usa `finas` y `alisar`.
 
 **Nubes.** `parches` en `fuentes.json` las tapa con otra fuente (Silverstone). Si es más antigua, lee los bordes en la foto principal.
 
