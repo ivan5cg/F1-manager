@@ -47,7 +47,7 @@ Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring, Ba
 - [ ] **Spa**: peraltes (falta un modelo de alturas de Valonia en `fuentes.json`).
 - [ ] **Suzuka**: peraltes, y la grava añadida a la salida de la segunda curva si una foto fechada la confirma.
 - [ ] **Boxes en 3D en el móvil**: medir la fluidez en un teléfono de verdad con varias paradas a la vez, y revisar las repeticiones.
-- [ ] **Coches encima unos de otros en clasificación**: quedan 52 solapes en los 31 circuitos (semilla 42): 27 ya en la pista, 14 al incorporarse y 11 en la calle. Los de la pista vienen de dónde pone la simulación a los coches.
+- [ ] **Coches encima unos de otros**: en clasificación quedan 16 solapes en los 31 circuitos (semilla 42), casi todos en la maniobra del garaje. En carrera la simulación solapa coches 1 s por gran premio, en adelantamientos; quitarlo obliga a recalibrar los adelantamientos.
 - [ ] **Decorado con tramos** (visto en el Red Bull Ring): los carteles de frenada caen sobre las escapatorias, y los puentes cruzan toda la grava porque sus pilares van detrás de la defensa. En Baréin, los focos nocturnos quedan delante de la defensa y los puentes que no caben desaparecen sin avisar. En Silverstone se ve la causa: la defensa a menos de ~14 m del eje no deja sitio al pilar cuando la pista se ensancha en las vistas lejanas.
 - [ ] **Baréin**: peraltes (el modelo de alturas de 1 m del SLRB es de pago), y contrastar el eje con otra fuente entre las curvas 11 y 13.
 - [ ] **Silverstone**: peraltes (la descarga de alturas de la Environment Agency devuelve 429; ver «Relieve DTM»), la grada de fuera de Club, que falta, y el puente del Hangar, que va en 4500 m y el motor descarta.

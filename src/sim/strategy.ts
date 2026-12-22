@@ -2,6 +2,7 @@
 // Cada equipo tiene un conocimiento IMPERFECTO del desgaste real; lo mejora rodando tandas largas
 // en libres. Con lo que sabe simula stints con el mismo modelo de neumáticos que la carrera y
 // busca la mejor combinación de paradas con los juegos que le quedan.
+import { SALE_GARAJE } from "./cajones";
 import { Rng, clamp } from "./rng";
 import { Compound, COMPOUNDS, DRY, HiddenTyre, TyreSet, newSet, updateSet, setGrip, setWear, WET, driverRough, steadyGrip, bestWaterGrip, waterWear, wearGrip, baseWear, rubberGrip } from "./tyres";
 import { msTimeAtGrip } from "./track";
@@ -1262,7 +1263,7 @@ export function qualiTick(sess: Session, car: Car) {
   const R = sess.remaining();
   const aw = sess.avgWater();
   const lap = sess.track.refLap * (1.03 + (aw > 0.03 ? Math.min(0.32, 0.06 + aw * 0.14) : 0));
-  const outLap = sess.track.pit.laneLength / 2 / sess.track.pit.limit + lap / 0.86;
+  const outLap = SALE_GARAJE + sess.track.pit.laneLength / 2 / sess.track.pit.limit + lap / 0.86;
   if (!car.qPlan || car.qPlan.part !== sess.part) {
     const r = sess.rng;
     const deps: number[] = [];
