@@ -502,17 +502,6 @@ export class PasoBoxes {
     return [...this.e.values()].find((o) => o !== e && o.modo === "vuelve" && e.w - o.w < 0.3 && o.gar < 0.8 && o.dFin > d - 25 && o.dFin < d + 9
       && (llega < 0 ? !o.corta || o.dFin < d : o.fuera > llega));
   }
-  /** Cuándo le dejará salir a la pista la simulación: de uno en uno, cada 1,2 s y por el orden de sus coches. */
-  private turno(c: any, w: number, t: number): number {
-    const cola = this.o.sess.cars.filter((o: any) => o.loc === "lane_out" && o.lane).map((o: any) => ({ o, listo: w + o.lane.total - o.lane.t + (o === c ? o.lane.t - t : 0) }));
-    let libre = -1e9;
-    while (cola.length) {
-      const cuando = Math.max(libre, Math.min(...cola.map((x: any) => x.listo))), i = cola.findIndex((x: any) => x.listo <= cuando + 1e-6);
-      if (cola[i].o === c) return cuando;
-      cola.splice(i, 1); libre = cuando + 1.25;
-    }
-    return w + c.lane.total - t;
-  }
   /** En la pista, recién salido o a punto de entrar: se abre hacia los boxes para no ir encima de otro. */
   private esquiva(e: Estado, sR: number, dt: number): void {
     const { T } = this.o, L = this.o.R.L, m = this.o.R.W * nodo(this.o.R, this.o.R.wr, clamp(e.d, 0, this.o.R.largo));
@@ -659,8 +648,7 @@ export class PasoBoxes {
         const enCalle = antes === "vuelve" && e.gar === 0, x = antes === "vuelve" ? e.gar * r.largo : r.largo, ini = enCalle ? e.d : r.d - x;
         e.dSale = enCalle ? e.d : r.d;
         const rampa = { d: e.dSale - 2, v: 5.5 };
-        // al final de la calle se sale de uno en uno, cada 1,2 s: si coincide con otro, va más despacio
-        e.fuera = this.turno(c, w, t);
+        e.fuera = w + c.lane.total - t;
         const total = e.fuera - w + t, plan = planSalida(this.M, ini, 0, 1, rampa).plan;
         // si sobra tiempo, espera dentro; y sale cuando no pasa nadie por delante
         const h0 = corte ? 0 : Math.max(0, total - cuandoPasa(plan, R.dSalida) - 0.2);

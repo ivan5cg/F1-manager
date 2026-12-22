@@ -181,3 +181,21 @@ test("clasificación: salen todos a la vez y ninguno va encima de otro en la cal
   assert.ok(salen >= 5, `coinciden ${salen} en la calle`);
   assert.ok(solapes.size <= 1, `se solapan ${[...solapes].join(", ")}`);
 });
+
+test("clasificación: en la simulación los coches no van uno encima de otro por la pista", () => {
+  let solape = 0, vueltas = 0;
+  for (const id of ["monaco", "singapur"]) {
+    const { sess } = monta(id, "Q"), L = sess.L;
+    while (!sess.finished && sess.t < 9000) {
+      sess.step();
+      const on = sess.onTrack.filter((c: any) => c.loc === "track");
+      for (let i = 0; i < on.length; i++) for (let k = 1; k < Math.min(4, on.length); k++) {
+        const b = on[i], a = on[(i - k + on.length) % on.length], hueco = (((a.s - b.s) % L) + L) % L;
+        if (hueco < 5.2 && Math.abs(a.lat - b.lat) < 1.85) solape += 0.05;
+      }
+    }
+    vueltas += sess.cars.reduce((n: number, c: any) => n + c.lapTimes.length, 0);
+  }
+  assert.ok(vueltas > 120, `${vueltas} vueltas`);
+  assert.ok(solape < 3, `${solape.toFixed(1)} s solapados`); // eran decenas
+});

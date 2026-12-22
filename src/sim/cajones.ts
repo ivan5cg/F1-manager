@@ -45,3 +45,6 @@ export function repartoBoxes(z: ZonaGarajes, len: number, total: number, limit: 
   const entra = Math.max(1, e0 + k * (e1 - e0));
   return { entra, v: fila / t, sale: total - t - entra };
 }
+
+/** Libres y clasificación: lo que se tarda en sacar el coche del garaje (s) y cada cuánto sale uno a la pista (s). */
+export const SALE_GARAJE = 3.5, SALIDA_CADA = 1.6;
