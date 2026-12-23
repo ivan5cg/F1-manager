@@ -4107,6 +4107,8 @@ export class Session {
     if (isRaceKind(this.kind)) for (const c of on) if (c.gridSide && this.launching(c, this.launchClear)) c.latWant = c.gridSide * GRID_SIDE;
     // boxes: el que va a parar se pone del lado de boxes antes de la entrada
     const ps = this.track.def.boxes.lado === "izquierda" ? -1 : 1;
+    // en Yas Marina la salida va en túnel bajo la pista y vuelve a ella por el otro lado
+    const ps1 = (this.track.def.boxes.ladoSalida ?? this.track.def.boxes.lado) === "izquierda" ? -1 : 1;
     for (const c of on) {
       if (c.inMv) continue;
       const goingIn = isRaceKind(this.kind) ? !!c.pitRequest && !c.pitHold : c.run?.phase === "in";
@@ -4115,7 +4117,7 @@ export class Session {
       if (d < 0) d += L;
       if (d < PIT_APPROACH) { c.latWant = ps * PIT_SIDE * Math.min(1, (PIT_APPROACH - d) / 120); c.inMv = true; }
     }
-    if (!isRaceKind(this.kind)) for (const c of on) if (this.reciensalido(c)) { c.latWant = ps * SALE_APARTADO; c.inMv = true; }
+    if (!isRaceKind(this.kind)) for (const c of on) if (this.reciensalido(c)) { c.latWant = ps1 * SALE_APARTADO; c.inMv = true; }
     // coche de seguridad: en fila haciendo eses; los que se desdoblan pasan por un lado
     if (this.flag === "sc") for (const c of on) {
       if (c.inMv) continue;

@@ -9,7 +9,7 @@ import roggia from "../data/tramos/roggia.json";
 import controles from "../scripts/reconstruccion/controles/roggia.json";
 import base from "../scripts/reconstruccion/ascari-base.json";
 import reserva from "../scripts/reconstruccion/ascari-reserva.json";
-import { intervalos, medirCalzada, relieveComun, repartirPuente, sitioProtegido } from "../src/ui/editor/conjunto";
+import { abrirHuecos, intervalos, medirCalzada, relieveComun, repartirPuente, sitioProtegido } from "../src/ui/editor/conjunto";
 import { buildTrack } from "../src/sim/track";
 import { arrAt, buildTrackData, lateralDe, sampleTrack, sitioCoche } from "../src/ui/map3d/trazado";
 import barcelona from "../data/circuitos/barcelona.json";
@@ -334,4 +334,21 @@ test("los circuitos activados se ven sin pedirlos, salvo que se apaguen o la URL
     g.location={search:"?tramos=ninguno"};assert.equal(pideTramos("spa"),false);
     g.location={search:""};usaReconstruidos(false);assert.equal(pideTramos("spa"),false);
   }finally{usaReconstruidos(false);if(antes===undefined)delete g.location;else g.location=antes}
+});
+
+test("el césped de los tramos se abre sobre la zanja del túnel de boxes",()=>{
+  type P=[number,number];
+  const celda=(i:number,j:number):P[]=>[[i,j],[i+12,j],[i+12,j+12],[i,j+12]];
+  const area=(p:P[])=>Math.abs(p.reduce((s,a,i)=>{const b=p[(i+1)%p.length];return s+a[0]*b[1]-b[0]*a[1]},0))/2;
+  const dentro=(p:P[],[x,y]:P)=>{let r=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const [a,b]=p[i],[c,d]=p[j];if((b>y)!==(d>y)&&x<(c-a)*(y-b)/(d-b)+a)r=!r}return r};
+  const celdas=[celda(0,0),celda(12,0),celda(24,0)];
+  // Una zanja oblicua de 4 m de ancho, en dos trozos y con las esquinas en los dos sentidos.
+  const zanja:P[][]=[[[2,3],[10,5],[10,9],[2,7]],[[10,9],[20,11],[20,7],[10,5]]];
+  const r=abrirHuecos(celdas,zanja);
+  assert.deepEqual(r.at(-1),celdas[2],"la celda que no toca la zanja no cambia");
+  assert.ok(r.every(p=>p.length===4),"todas las piezas son cuadriláteros");
+  assert.ok(Math.abs(r.reduce((s,p)=>s+area(p),0)-(432-32-40))<1e-6,"solo falta el área de la zanja");
+  for(const q of [[4,5],[9,7],[11,7],[19,9]] as P[])assert.ok(!r.some(p=>dentro(p,q)),`sigue tapada en ${q}`);
+  for(const q of [[1,1],[6,11],[15,3],[23,9]] as P[])assert.equal(r.filter(p=>dentro(p,q)).length,1,`césped en ${q}`);
+  assert.deepEqual(abrirHuecos(celdas,[]),celdas);
 });

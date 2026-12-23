@@ -132,7 +132,7 @@ export const LANDMARKS: Record<string, readonly LandmarkSpec[]> = {
     { id: "pabellon_lusail", nombre: "Torre VIP de Lusail", sFrac: 0.04, side: 1, dist: 68, closeTrack: true, height: 46, shape: "sail_tower", color: 0xf0ece6, accent: 0x7a123e, glow: 0xffe2a8, prompt: "Stylized low-poly Lusail International Circuit Qatar VIP hospitality tower in white and maroon illuminated at night" },
   ],
   yasmarina: [
-    { id: "hotel_w_yas", nombre: "Hotel W Abu Dhabi", sFrac: 0.72, side: 1, dist: 58, closeTrack: true, height: 36, shape: "arch_hotel", color: 0xdce4ee, accent: 0x2084cc, glow: 0x6c5cff, prompt: "Stylized low-poly W Abu Dhabi Yas Marina hotel with illuminated LED grid shell canopy at night" },
+    { id: "hotel_w_yas", nombre: "Hotel W Abu Dhabi", sFrac: 0.838, side: -1, dist: 90, closeTrack: true, height: 36, shape: "arch_hotel", color: 0xdce4ee, accent: 0x2084cc, glow: 0x6c5cff, prompt: "Stylized low-poly W Abu Dhabi Yas Marina hotel with illuminated LED grid shell canopy at night" },
     { id: "torre_yas", nombre: "Torre del Puerto Yas", sFrac: 0.05, side: 1, dist: 76, height: 52, shape: "spire", color: 0xe4ebf2, accent: 0x1284cf, glow: 0x38c8ff, prompt: "Stylized low-poly Yas Marina Shams observation spire illuminated in cyan blue at night" },
   ],
   sepang: [

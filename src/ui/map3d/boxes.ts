@@ -3,7 +3,7 @@
 // se prueba entero en Node (tests/boxes-3d.test.ts). El formato del recorrido, en docs/RECORRIDO-BOXES.md.
 import { repartoBoxes } from "../../sim/cajones";
 import { cotaPeralte } from "../geometriaVisual";
-import { LADO_PISTA, arrAt, lateralDe, pitCocheOf, pitCorridoOf, pitDesnivelOf, sampleTrack } from "./trazado";
+import { LADO_PISTA, arrAt, lateralDe, pitCocheOf, pitCorridoOf, pitDesnivelOf, pitLadoOf, sampleTrack } from "./trazado";
 
 const mod = (a: number, n: number) => ((a % n) + n) % n;
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
@@ -148,7 +148,7 @@ export function crearRecorrido(T: any, track: any, calle: PuntoCalle[], defensas
   const W = T.W_REAL, o: any = {};
   const enPista = (s: number): PuntoCalle => {
     sampleTrack(T, s, o);
-    const m = lateralDe(T, s, T.PS * LADO, W);
+    const m = lateralDe(T, s, T.PS * pitLadoOf(T, s) * LADO, W);
     return { x: o.x, y: o.y + cotaPeralte(m, W * arrAt(T, T.wr, s), arrAt(T, T.bank, s)), z: o.z, rx: o.rx, rz: o.rz, latU: m / W, latM: 0, s };
   };
   const s0 = calle[0].s, s1 = calle[calle.length - 1].s, pts: PuntoCalle[] = [];
@@ -453,7 +453,7 @@ interface Estado extends PoseBoxes {
   dFin: number;                      // dónde para delante del garaje (para dejar de apartarse)
   fuera: number;                     // cuándo espera salir a la pista (reloj de la sesión)
   wAv: number;                       // cuándo avanza desde detrás del compañero hasta su garaje
-  sR: number; esq: number; haciaBoxes: boolean;          // dónde va en la pista y cuánto se abre para no ir encima de otro
+  sR: number; esq: number; signo: number;          // dónde va en la pista y cuánto se abre para no ir encima de otro
   doble: boolean;                    // con bandera roja, parado en segunda fila
   libre: number;                     // cuándo le deja sitio el compañero (s desde que entra)
   enPistaS: boolean;                 // sigue a la simulación por la pista, no por la calle
@@ -560,8 +560,11 @@ export class PasoBoxes {
     const pend = clamp(((quiere - e.esq) * m) / 10, -0.12, 0.12);
     e.esq = clamp(e.esq + (pend * e.v * clamp(dt, 0, 0.5)) / m, 0, 0.6);
     // por el lado contrario a la trazada; aún en la calle, siempre por el de boxes
-    if (e.esq < 0.02) e.haciaBoxes = e.d < this.o.R.largo - 70 || arrAt(T, T.line, sR + 50) * T.PS < 0.15;
-    e.lado = e.esq * (e.haciaBoxes ? T.PS : -T.PS);
+    if (e.esq < 0.02) {
+      const PS = T.PS * pitLadoOf(T, sR);
+      e.signo = e.d < this.o.R.largo - 70 || arrAt(T, T.line, sR + 50) * PS < 0.15 ? PS : -PS;
+    }
+    e.lado = e.esq * e.signo;
   }
   /** Cuándo sueltan al coche del cajón: si pasa otro por delante, espera hasta 1,8 s a que haya hueco. */
   private soltar(e: Estado, dC: number, sale: number, ahora: number): number {
@@ -628,7 +631,7 @@ export class PasoBoxes {
   coche(c: any, s: number, w: number, falta: number): PoseBoxes | null {
     const { R, sess, track } = this.o, L = R.L;
     let e = this.e.get(c.id);
-    if (!e) this.e.set(c.id, (e = { pista: true, s, v: 0, d: 0, lat: 0, giro: 0, curva: 0, gar: 0, pf: -1, pA: 0, pB: 0, lado: 0, empuja: -1, arcen: 0, modo: "pista", w: -1e9, vSim: 0, sSim: s, k: 1, de: "", w0: 0, w1: 0, libre: 0, persigue: false, par: 1, cose: 0, id: c.id, equipo: c.team.id, dt: 0, ap: 0, vAp: 0, wLat: 0, doble: false, sR: 0, esq: 0, haciaBoxes: true, tSale: 0, dSale: 0, deCalle: false, fuera: 0, wAv: 0, dFin: 1e9, enPistaS: false }));
+    if (!e) this.e.set(c.id, (e = { pista: true, s, v: 0, d: 0, lat: 0, giro: 0, curva: 0, gar: 0, pf: -1, pA: 0, pB: 0, lado: 0, empuja: -1, arcen: 0, modo: "pista", w: -1e9, vSim: 0, sSim: s, k: 1, de: "", w0: 0, w1: 0, libre: 0, persigue: false, par: 1, cose: 0, id: c.id, equipo: c.team.id, dt: 0, ap: 0, vAp: 0, wLat: 0, doble: false, sR: 0, esq: 0, signo: 1, tSale: 0, dSale: 0, deCalle: false, fuera: 0, wAv: 0, dFin: 1e9, enPistaS: false }));
     const wAntes = e.w, dt = w - wAntes, corte = !(dt >= 0 && dt < 2.5), antes = corte ? "pista" : e.modo;
     if (corte || w - e.wLat > 1) e.ap = e.vAp = 0;
     e.w = w; e.dt = dt; e.dFin = 1e9; e.pf = -1; e.empuja = -1; e.arcen = 0; e.lado = 0;
