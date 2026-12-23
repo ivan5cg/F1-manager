@@ -10,7 +10,7 @@ Llegan al zoom 19; Mónaco 2016 y Melbourne 2022 no tienen zoom 20.
 
 | Circuito | Versión | Fecha de la toma | Qué enseña |
 |---|---|---|---|
-| Mónaco | `4222` (25-10-2016) | Sin confirmar: el servicio de fechas no responde. Es un fin de semana de gran premio, de 2016 o anterior | **Todo montado**: pianos, gradas llenas, pasarelas y boxes |
+| Mónaco (hecho) | `4222` (25-10-2016) | Fin de semana de gran premio, **2014 o anterior** | **Todo montado**: pianos, gradas llenas, pasarelas y boxes. La calle entre Tabac y la Piscina cambió después: ver `RECONSTRUCCION-MONACO.md` |
 | Melbourne | `17825` (10-08-2022) | 03-03-2022, 0,46 m | Trazado nuevo, un mes antes de la carrera: pianos, gradas y muros en la recta y varias curvas. En la orilla del lago, sin muros |
 | Bakú | `17632` (10-08-2023) | 21-03-2023, 0,5 m | Boxes montados y muros en la recta y el paseo marítimo. En el centro, sombras muy negras |
 | Bakú, contraste | `10321` (16-03-2022) | 16-05-2021, 0,5 m | Boxes montados y calles del centro bien iluminadas, sin muros |
@@ -20,9 +20,9 @@ Llegan al zoom 19; Mónaco 2016 y Melbourne 2022 no tienen zoom 20.
 
 ## Qué falta
 - **Las Vegas y Singapur**: no hay ninguna toma con la vuelta entera montada. Los muros de la parte de calle habrá que estimarlos y decirlo en su documento.
-- **Mónaco**: lo que haya cambiado desde esa toma se contrasta con la foto actual (07-08-2025, 0,34 m).
+- **Mira si hay una foto aérea oficial**, aunque no esté montada: da la posición sin la inclinación del satélite. En Mónaco sirvió la del IGN francés.
 - Solo se han comparado versiones en un punto de cada circuito (la zona de salida). Una versión que solo cambie en otra parte de la vuelta no saldría en esta lista.
 - Las fotos son de satélite tomadas en ángulo: con edificios altos, la calle se desplaza y queda en sombra. Hay que comprobar el encaje en cada una.
 
 ## Por dónde empezar
-Mónaco es el mejor documentado, seguido de Melbourne y Bakú. Las Vegas y Singapur, al final.
+Mónaco está hecho. Siguen Melbourne y Bakú. Las Vegas y Singapur, al final.

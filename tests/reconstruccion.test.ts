@@ -230,6 +230,18 @@ test("el relieve suave conserva la cota junto a la pista y no salta entre tramos
   for(const y of [0,8,64,72])assert.ok(Math.abs(b.altura(240,y)-a.altura(240,y))<.05);
 });
 
+test("en la horquilla de Mónaco cada brazo conserva su altura y el terreno no invade el otro",()=>{
+  // Los dos brazos pasan a 14 m con varios metros de desnivel: la malla de 12 m desviaba la calzada hasta 4 m.
+  const t=buildTrackData(buildTrack(leer("data/circuitos/monaco.json")),"monaco",null);
+  const peor=(r:ReturnType<typeof relieveComun>)=>{
+    let m=0;
+    for(let i=0;i<t.n;i++)for(const lat of [-4,0,4]){const q=sampleTrack(t,i*t.ds,{});m=Math.max(m,Math.abs(r.altura(q.x+lat*q.rx,-q.z-lat*q.rz)-q.y))}
+    return m;
+  };
+  assert.ok(peor(relieveComun(t,true))>3);
+  assert.ok(peor(relieveComun(t,true,undefined,undefined,undefined,true))<.5);
+});
+
 test("en el cruce de Suzuka cada pista conserva su altura y el terreno queda por debajo del tablero",()=>{
   const t=buildTrackData(buildTrack(leer("data/circuitos/suzuka.json")),"suzuka",null);
   const {sOver,sUnder}=getTrackVisual("suzuka").overpass!;

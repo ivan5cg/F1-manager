@@ -1,0 +1,14 @@
+{
+  "monaco-01": { "fin": 402, "zoom": 19, "titulo": "Recta de meta y Santa Devota", "camara": 243 },
+  "monaco-02": { "fin": 702, "zoom": 19, "titulo": "Subida de Beau Rivage", "camara": 552 },
+  "monaco-03": { "fin": 1002, "zoom": 19, "titulo": "Massenet y Casino", "camara": 900 },
+  "monaco-04": { "fin": 1158, "zoom": 19, "titulo": "Mirabeau alto", "camara": 1146 },
+  "monaco-05": { "fin": 1404, "zoom": 19, "titulo": "La horquilla", "camara": 1284 },
+  "monaco-06": { "fin": 1560, "zoom": 19, "titulo": "Mirabeau bajo y Portier", "camara": 1470 },
+  "monaco-07": { "fin": 1950, "zoom": 19, "titulo": "El túnel", "camara": 1752 },
+  "monaco-08": { "fin": 2262, "zoom": 19, "titulo": "Chicane del puerto", "camara": 2130 },
+  "monaco-09": { "fin": 2535, "zoom": 19, "titulo": "Tabac", "camara": 2412 },
+  "monaco-10": { "fin": 2790, "zoom": 19, "titulo": "La Piscina", "camara": 2640 },
+  "monaco-11": { "fin": 3120, "zoom": 19, "titulo": "La Rascasse y Antony Noghes", "camara": 2958 },
+  "monaco-12": { "fin": 3330, "zoom": 19, "titulo": "Recta de meta y calle de boxes", "camara": 3222 }
+}

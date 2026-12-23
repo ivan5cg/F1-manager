@@ -48,6 +48,11 @@
     "foto": { "nombre": "Esri World Imagery, satélite del 28-05-2025, 0,5 m (Vantor WV02), llevado a la foto aérea de la CMM", "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", "rectifica": "scripts/reconstruccion/rectifica-montreal.json" },
     "contraste": { "nombre": "Imagen aérea continua del Gobierno de Quebec: CMM, primavera de 2022, 0,1 m", "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Continue/Imagerie_GQ/default/GoogleMapsCompatibleExt2:epsg:3857/{z}/{y}/{x}.jpg" }
   },
+  "monaco": {
+    "foto": { "nombre": "Esri World Imagery archivada el 25-10-2016 (versión 4222): fin de semana de gran premio, de 2014 o anterior, llevada a la aérea del IGN", "url": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/4222/{z}/{y}/{x}", "zoomMax": 19, "rectifica": "scripts/reconstruccion/rectifica-monaco.json" },
+    "contraste": { "nombre": "IGN BD ORTHO, edición de 2023, foto aérea (Licence Ouverte 2.0, Etalab)", "url": "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&STYLE=normal&TILEMATRIXSET=PM&FORMAT=image/jpeg&LAYER=ORTHOIMAGERY.ORTHOPHOTOS2023&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}", "zoomMax": 19 },
+    "actual": { "nombre": "Esri World Imagery, satélite del 07-08-2025, 0,34 m (Vantor), llevada a la aérea del IGN", "url": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/49059/{z}/{y}/{x}", "zoomMax": 19, "rectifica": "scripts/reconstruccion/rectifica-monaco-actual.json" }
+  },
   "fuji": {
     "foto": { "nombre": "GSI Seamlessphoto (Japón)", "url": "https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg", "zoomMax": 18 }
   },
