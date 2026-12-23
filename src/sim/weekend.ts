@@ -301,9 +301,11 @@ export class Weekend {
   /** Parrilla de una carrera: resultado de su clasificación aplicando sanciones según Art. B2.3.4b / B2.5.4b. */
   grid(kind: SessionKind): number[] {
     const q = kind === "SPRINT" ? this.st.results.SQ : this.st.results.Q;
-    const ids = q ? q.map((r) => r.id) : this.entrants().map((e) => e.id);
+    const rawIds = q ? q.map((r) => r.id) : this.entrants().map((e) => e.id);
+    const unclassRows = q ? q.filter((r) => r.classified === false) : [];
+    const ids = q ? q.filter((r) => r.classified !== false).map((r) => r.id) : rawIds;
     const pen = kind === "RACE" ? this.penalties() : {};
-    if (!Object.keys(pen).length) return ids;
+    if (!Object.keys(pen).length && !unclassRows.length) return rawIds;
     const n = ids.length;
     const slots: (number | null)[] = new Array(n).fill(null);
     const back: number[] = [];
@@ -337,6 +339,20 @@ export class Weekend {
     for (const id of back) out.push(id);
     // Paso 4: quienes superan 15 puestos salen detrás de todos los demás clasificados, en su orden de clasificación
     for (const id of backIds) out.push(id);
+    // Paso 5: no clasificados (107 % / sin tiempo) detrás de todos los clasificados, ordenados por la última sesión de libres
+    if (unclassRows.length) {
+      const fp = kind === "SPRINT"
+        ? this.st.results.FP1
+        : (this.st.results.FP3 ?? this.st.results.FP2 ?? this.st.results.FP1);
+      const fpPos = new Map<number, number>();
+      if (fp) fp.forEach((r, i) => fpPos.set(r.id, i));
+      const qIdx = new Map<number, number>();
+      rawIds.forEach((id, i) => qIdx.set(id, i));
+      const unclassIds = unclassRows
+        .map((r) => r.id)
+        .sort((a, b) => (fpPos.get(a) ?? Infinity) - (fpPos.get(b) ?? Infinity) || (qIdx.get(a) ?? 0) - (qIdx.get(b) ?? 0));
+      for (const id of unclassIds) out.push(id);
+    }
     return out;
   }
 

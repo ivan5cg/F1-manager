@@ -363,3 +363,30 @@ test("Bloque 3 · Test de pretemporada: 8 h en 2026 y 9 h en 2027+", () => {
   const s27 = new Weekend(st27, track, TEAMS, TEAMS[0].id).build("TEST");
   assert.equal(s27.durationS, 540 * 60);
 });
+
+test("Bloque 3 · Parrilla: no clasificados (107 %) detrás de sanciones >15 puestos y ordenados por últimos libres", () => {
+  const { wk, st } = buildSession("monza", "Q", 2027, 77);
+  const ids = wk.entrants().map((e) => e.id);
+  const makeRow = (id: number, pos: number, classified?: boolean) => ({
+    id, pos, best: 80 + pos * 0.1, time: 0, laps: 5, status: "ok" as const, stops: 0, classified,
+  });
+  // Q: coches 0 y 1 no clasificados (en orden Q: 0 antes que 1); coche 2 con 20 puestos de sanción
+  st.results.Q = ids.map((id, i) => makeRow(id, i + 1, i === 0 || i === 1 ? false : undefined));
+  // FP3: coche 1 fue más rápido que coche 0 → en parrilla 1 debe salir delante de 0
+  st.results.FP3 = [...ids].reverse().map((id, i) => makeRow(id, i + 1));
+  st.gridPens = { 2: { places: 20, why: "prueba >15" } };
+
+  const grid = wk.grid("RACE");
+  assert.equal(grid.length, ids.length);
+  assert.equal(grid[grid.length - 3], 2, "sancionado con >15 puestos delante de los no clasificados");
+  assert.equal(grid[grid.length - 2], 1, "no clasificado mejor en FP3 sale primero de los no clasificados");
+  assert.equal(grid[grid.length - 1], 0, "no clasificado peor en FP3 sale último");
+
+  // En Sprint se ordenan por FP1 (sin sanciones de parrilla)
+  st.sprint = true;
+  st.results.SQ = ids.map((id, i) => makeRow(id, i + 1, i === 3 || i === 4 ? false : undefined));
+  st.results.FP1 = ids.map((id, i) => makeRow(id, i + 1)); // en FP1: 3 antes que 4
+  const sGrid = wk.grid("SPRINT");
+  assert.equal(sGrid[sGrid.length - 2], 3, "en Sprint, no clasificados ordenados por FP1");
+  assert.equal(sGrid[sGrid.length - 1], 4);
+});

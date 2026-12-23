@@ -1,8 +1,9 @@
-import { CIRCUITS, TEAMS, DRIVERS, getTrack, calendarOf } from "../data";
+import { CIRCUITS, TEAMS, DRIVERS, MARKET, BASE_TEAMS, getTrack, calendarOf } from "../data";
 import { esc, fmtLap, tyreHtml, setLabel, groupSets, fmtStep, fmtStepRange } from "../common";
 import type { SeasonState } from "../../sim/season";
 import { Weekend, WeekendState } from "../../sim/weekend";
 import { puPenalty } from "../../sim/powerunit";
+import { publicDriver } from "../../sim/market";
 import { SESSION_NAMES, SessionKind, isRaceKind, isQualiKind, Car, Session, LongRun, TeamDef, DriverDef } from "../../sim/session";
 import { COMPOUNDS, DRY, ALL, setWear, Compound, TyreSet, compoundTag } from "../../sim/tyres";
 import { stintProfile } from "../../sim/strategy";
@@ -14,6 +15,13 @@ import { puSummary, puPanel, wirePu, PLAYER_TEAM_ID } from "../teamBuilder";
 import { setupPlanoHtml } from "../planos";
 import { saveSeason } from "../store";
 import { Nav, SalaHandle, SalaOpciones, abrirSalaHoja, empezarFinDeSemana, flagOf, lanzarConGuarda, resultsSheet } from "./comun";
+
+/** Novatos elegibles (≤ 2 GPs) con respaldo en el mercado si `s.pool` aún no existe. */
+function eligibleRookiesOf(s: SeasonState, year: number): DriverDef[] {
+  const taken = new Set(TEAMS.flatMap((t) => t.pilotos.map((p) => p.abrev)));
+  const rawPool = s.pool ?? MARKET.pilotos.filter((x) => x.rol !== "titular").map((x) => publicDriver(MARKET, BASE_TEAMS, x.abrev));
+  return rawPool.filter((d) => !taken.has(d.abrev) && (!d.debut || year - d.debut <= 0));
+}
 
 // ------------------------------------------------------------ juegos y lo que sabe el equipo
 /** Los juegos de un piloto, agrupados (los iguales, en una sola etiqueta con su número). */
@@ -75,12 +83,13 @@ export function longRunsPanel(runs: { kind: SessionKind; r: LongRun }[], playerT
  * han medido tus ingenieros, los juegos que quedan, la previsión, la parrilla y las unidades de
  * potencia). Lo primero, lo que cuesta caro si se pasa por alto.
  */
-export function nextSteps(wk: Weekend, team: TeamDef, mine: { id: number; d: DriverDef; sets: TyreSet[] }[], outlook: { kind: SessionKind; rain: number }[]): string[] {
+export function nextSteps(wk: Weekend, team: TeamDef, mine: { id: number; d: DriverDef; sets: TyreSet[] }[], outlook: { kind: SessionKind; rain: number }[], rookieWarn?: string): string[] {
   const st = wk.st;
   const next = wk.nextKind();
   if (!next) return [];
   const nameLow = SESSION_NAMES[next];
   const out: string[] = [];
+  if (rookieWarn) out.push(rookieWarn);
   // unidad de potencia fuera del cupo (solo se puede cambiar antes de Libres 1)
   if (st.pu && st.next === 0) for (const e of mine) {
     const p = st.pu[e.id];
@@ -195,13 +204,17 @@ export function abrir(nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaHa
     const sessions = wk.sessions();
     const nextDay = wk.when(sessions[st.next] ?? "RACE").day;
     const past = st.days.map((d, i) => ({ d, i })).filter(({ i }) => i < nextDay);
-    const tips = nextSteps(wk, team, mine, outlook);
-
     const y2027 = (st.year ?? 2026) >= 2027;
     const cal = calendarOf(s);
     const rookieTarget = cal.length >= 18 ? 2 : 1;
     const rd = s.rookieDone ?? [0, 0];
-    const eligibleRookies = (s.pool ?? []).filter((d) => !d.debut || (st.year ?? 2027) - d.debut <= 0);
+    const eligibleRookies = eligibleRookiesOf(s, st.year ?? 2027);
+    const missingRookies = Math.max(0, rookieTarget - rd[0]) + Math.max(0, rookieTarget - rd[1]);
+    const roundsLeft = cal.length - s.round;
+    const rookieWarn = y2027 && !s.gp && (next === "FP1" || next === "FP2") && !st.rookieRun && missingRookies > 0 && roundsLeft <= missingRookies + 2
+      ? `<b>Sesiones de novatos</b>: faltan <span class="yellow">${missingRookies} ${missingRookies === 1 ? "sesión" : "sesiones"}</span> obligatorias y solo quedan ${roundsLeft} GPs (multa FIA al final del año si no se cumplen).`
+      : undefined;
+    const tips = nextSteps(wk, team, mine, outlook, rookieWarn);
     const showRookiePanel = y2027 && (next === "FP1" || next === "FP2") && !pending && !s.gp && eligibleRookies.length > 0;
     const heatPanel = st.heatHazard && !st.results.RACE
       ? `<div class="panel"><div class="hd"><span class="t">Alerta de calor</span><span class="small yellow">&gt; 31 °C</span></div><div class="bd small">
@@ -295,7 +308,7 @@ export function abrir(nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaHa
       rkSet.onclick = () => {
         const seat = Number(root.querySelector<HTMLSelectElement>("#rk-seat")!.value) as 0 | 1;
         const abrev = root.querySelector<HTMLSelectElement>("#rk-drv")!.value;
-        const driver = (s.pool ?? []).find((d) => d.abrev === abrev);
+        const driver = eligibleRookiesOf(s, st.year ?? 2027).find((d) => d.abrev === abrev);
         if (driver) { st.rookieRun = { seat, session: next, driver }; saveAndRedraw(); }
       };
     }
