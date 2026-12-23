@@ -144,6 +144,15 @@ export function weekendForm(seed: number, who: string): number {
   return FORM * Math.sqrt(-2 * Math.log(u[0])) * Math.cos(2 * Math.PI * u[1]);
 }
 
+/** Vueltas de una carrera según año (Art. B2.5.2 y Apéndice B5): 290 km en 2027 (Mónaco 260 km), 305 km en 2026 y 2028+. */
+export function raceLapsOf(def: any, trackLengthM?: number, year?: number): number {
+  if (year === 2027 && trackLengthM && trackLengthM > 500) {
+    const dist = def.id === "monaco" ? 260_000 : 290_000;
+    return Math.ceil(dist / trackLengthM);
+  }
+  return def.vueltas;
+}
+
 /** Vueltas de una sprint (~100 km, reglamento FIA): el dato del circuito o calculado desde su longitud. */
 export function sprintLapsOf(def: any, trackLengthM?: number): number {
   if (def.vueltasSprint) return def.vueltasSprint;
@@ -162,7 +171,7 @@ export const horarioFor = (def: any, sprint: boolean) => {
   return { fp1: h.fp1, fp2: h.sq ?? h.fp1, fp3: h.sprint ?? h.q, q: h.q, carrera: h.carrera };
 };
 
-export function newWeekend(round: number, def: any, teams: TeamDef[], seed: number): WeekendState {
+export function newWeekend(round: number, def: any, teams: TeamDef[], seed: number, year?: number): WeekendState {
   applyNomination(def.compuestos, def.intermedio);
   const rng = new Rng(seed);
   const sprint = def.formato === "sprint";
@@ -176,7 +185,7 @@ export function newWeekend(round: number, def: any, teams: TeamDef[], seed: numb
   for (const t of teams) knowledge[t.id] = buildKnowledge(hidden, t, rng.fork());
   const sets: Record<number, TyreSet[]> = {};
   let id = 0;
-  for (const t of teams) for (const _ of t.pilotos) sets[id++] = allocation(sprint);
+  for (const t of teams) for (const _ of t.pilotos) sets[id++] = allocation(sprint, year);
   const climate: Climate = def.clima;
   const days: { scenario: Scenario; seed: number }[] = [];
   let prev: Scenario | undefined;
@@ -184,7 +193,7 @@ export function newWeekend(round: number, def: any, teams: TeamDef[], seed: numb
     prev = pickScenario(rng, climate, prev);
     days.push({ scenario: prev, seed: rng.int(1, 1e9) });
   }
-  return { round, circuitId: def.id, sprint, seed, next: 0, results: {}, sets, knowledge, hidden, rubber: 0.12, days, anomaly: rng.gauss(0, climate.dispersion) };
+  return { round, circuitId: def.id, sprint, seed, next: 0, results: {}, sets, knowledge, hidden, rubber: 0.12, days, anomaly: rng.gauss(0, climate.dispersion), ...(year !== undefined ? { year } : {}) };
 }
 
 export class Weekend {
@@ -338,7 +347,7 @@ export class Weekend {
       rubber,
       grid: isRaceKind(kind) ? this.grid(kind) : undefined,
       minutes: kind === "TEST" ? 480 : 60,
-      laps: kind === "SPRINT" ? sprintLapsOf(this.def, this.track.length) : this.def.vueltas,
+      laps: kind === "SPRINT" ? sprintLapsOf(this.def, this.track.length) : raceLapsOf(this.def, this.track.length, this.st.year),
       sprintWeekend: this.st.sprint,
       setup: this.sessionSetup(kind),
       year: this.st.year,
@@ -407,7 +416,7 @@ export class Weekend {
       waterOff: cond.waterOff,
       rubber: snap.sess.rubber as number,
       minutes: kind === "TEST" ? 480 : 60,
-      laps: kind === "SPRINT" ? sprintLapsOf(this.def, this.track.length) : this.def.vueltas,
+      laps: kind === "SPRINT" ? sprintLapsOf(this.def, this.track.length) : raceLapsOf(this.def, this.track.length, this.st.year),
       sprintWeekend: this.st.sprint,
       restore: true,
       setup: this.sessionSetup(kind),
@@ -455,6 +464,7 @@ export class Weekend {
       const pl = (this.st.pkgLaps ??= { test: 0, other: 0 });
       for (const c of sess.cars) if (c.player) { pl.test += c.testLaps; pl.other += Math.max(0, c.sessionLaps - c.testLaps); }
     }
+    const y2027 = (this.st.year ?? 2026) >= 2027;
     if (isPracticeKind(sess.kind) && sess.kind !== "TEST") {
       // las vueltas de libres afinan lo que sabe cada equipo del reglaje
       if (this.st.setup) for (const c of sess.cars) { const k = this.st.setup.teams[c.team.id]; if (k) k.laps += c.sessionLaps; }
@@ -462,7 +472,8 @@ export class Weekend {
       // más cercano (`proposedSetup`). Lo que cambie a mano dura hasta el siguiente libre.
       if (this.st.setup && !this.st.setup.locked) this.st.setup.cars = {};
       // reglamento FIA: en fin de semana normal se devuelven 2 juegos de seco tras cada libre (6 en total → 7 para Q+carrera);
-      // en sprint, 1 tras FP1 (quedan 11). Se priorizan los más usados (ver `keep`) sin tocar la reserva de carrera (≥1 H, ≥1 M y ≥3 M+H) ni los 4 blandos de Q.
+      // en sprint, 1 tras FP1 (quedan 11). Se priorizan los más usados (ver `keep`) sin tocar la reserva de carrera (≥1 H, ≥1 M y ≥3 M+H),
+      // los 4 blandos de Q ni el juego reservado para Q3 (2027+, Art. B6.3.8a.i).
       const n = this.st.sprint ? 1 : 2;
       for (const sets of Object.values(this.st.sets)) {
         for (let k = 0; k < n; k++) {
@@ -472,7 +483,7 @@ export class Weekend {
             if (s.c === "M") return left("M") > 1 && left("M") + left("H") > 3;
             return left("S") > (this.st.sprint ? 3 : 4);
           };
-          const dry = sets.filter((s) => !s.returned && DRY.includes(s.c));
+          const dry = sets.filter((s) => !s.returned && !s.reservedQ3 && DRY.includes(s.c));
           // si quedan libres, se guardan los usados que aún aguanten tandas (sin ellos, las de libres 2 y 3 no tienen
           // juego: los medios y duros nuevos son la reserva de carrera y los blandos nuevos, la de clasificación)
           const keep = (s: TyreSet) => sess.kind !== "FP3" && !this.st.sprint && setWear(s) < 0.45 ? 1 : 0;
@@ -484,11 +495,53 @@ export class Weekend {
         }
       }
     }
+    if (sess.kind === "SPRINT" && y2027) {
+      // reglamento 2027 (Art. B6.3.9a.ii): tras la sprint se devuelve 1 juego de seco (el de más vueltas en la sprint)
+      for (const sets of Object.values(this.st.sets)) {
+        const dry = sets.filter((s) => !s.returned && DRY.includes(s.c));
+        const pick = dry.filter((s) => (s.sprintLaps ?? 0) > 0).sort((a, b) => (b.sprintLaps ?? 0) - (a.sprintLaps ?? 0) || setWear(b) - setWear(a))[0]
+          ?? dry.filter((s) => s.laps > 0).sort((a, b) => setWear(b) - setWear(a))[0]
+          ?? dry.sort((a, b) => setWear(b) - setWear(a))[0];
+        if (pick) pick.returned = true;
+      }
+    }
     if (sess.kind === "Q") {
-      // reglamento 2026: el juego extra de blandos de Q3 se devuelve al acabar la clasificación, usado o no (todos
-      // llegan a la carrera con sus 7 juegos de seco). Antes el juego aplicaba la regla vieja: los de Q3 devolvían
-      // uno de sus blandos usados y se quedaban con 6.
-      for (const sets of Object.values(this.st.sets)) for (const s of sets) if (s.id === Q3_SET) s.returned = true;
+      if (y2027) {
+        if (this.st.sprint) {
+          // reglamento 2027 (Art. B6.3.9a.iii): en sprint se devuelven 3 juegos de seco tras Q (quedan 7 para carrera)
+          for (const sets of Object.values(this.st.sets)) {
+            for (let k = 0; k < 3; k++) {
+              const left = (c: Compound) => sets.filter((s) => !s.returned && s.c === c).length;
+              const dry = sets.filter((s) => !s.returned && DRY.includes(s.c));
+              const canKeepMin = (s: TyreSet) => s.c === "S" || left(s.c) > 1;
+              const pick = dry.filter((s) => s.laps > 0 && canKeepMin(s)).sort((a, b) => setWear(b) - setWear(a))[0]
+                ?? dry.filter((s) => canKeepMin(s)).sort((a, b) => setWear(b) - setWear(a))[0]
+                ?? dry.sort((a, b) => setWear(b) - setWear(a))[0];
+              if (pick) pick.returned = true;
+            }
+          }
+        } else {
+          // reglamento 2027 (Art. B6.3.8a.i): quienes llegan a Q3 devuelven 1 blando (el reservado S8 o el más usado);
+          // los eliminados en Q1/Q2 desbloquean su S8 y lo conservan para la carrera.
+          const qRes = this.st.results.Q ?? [];
+          const q3Ids = new Set(qRes.filter((r, i) => r.part === "Q3" || i < 10).map((r) => r.id));
+          for (const [idStr, sets] of Object.entries(this.st.sets)) {
+            const id = Number(idStr);
+            if (q3Ids.has(id)) {
+              const softs = sets.filter((s) => !s.returned && s.c === "S");
+              const pick = softs.find((s) => s.id === "S8")
+                ?? softs.filter((s) => s.laps > 0).sort((a, b) => setWear(b) - setWear(a))[0]
+                ?? softs[softs.length - 1];
+              if (pick) pick.returned = true;
+            }
+            for (const s of sets) if (s.reservedQ3) s.reservedQ3 = false;
+          }
+        }
+      } else {
+        // reglamento 2026: el juego extra de blandos de Q3 se devuelve al acabar la clasificación, usado o no (todos
+        // llegan a la carrera con sus 7 juegos de seco).
+        for (const sets of Object.values(this.st.sets)) for (const s of sets) if (s.id === Q3_SET) s.returned = true;
+      }
     }
     for (const k of Object.values(this.st.knowledge)) { k.fc = null; k.profile = {}; }
     this.st.next++;

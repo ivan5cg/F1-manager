@@ -196,6 +196,10 @@ export interface TyreSet {
   flatSpot: number;
   punctured: boolean;
   returned?: boolean; // devuelto a Pirelli (ya no se puede usar)
+  /** Juego de blandos reservado hasta Q3 en formato normal (2027+, Art. B6.3.8a.i). */
+  reservedQ3?: boolean;
+  /** Vueltas completadas en la carrera Sprint (2027+, Art. B6.3.9a.ii). */
+  sprintLaps?: number;
   /** Lo que vieron los mecánicos la última vez que se quitó (delantero, trasero). */
   insp?: { grain: [number, number]; blister: [number, number] };
 }
@@ -215,11 +219,20 @@ export function newSet(c: Compound, id: string = c, blanket = 70): TyreSet {
 /** Id del juego extra de blandos que reciben los que pasan a Q3 (reglamento 2026); se devuelve tras la clasificación. */
 export const Q3_SET = "SQ3";
 
-/** Juegos de un piloto para el fin de semana. */
-export function allocation(sprint: boolean): TyreSet[] {
-  const n: Record<Compound, number> = sprint ? { S: 6, M: 4, H: 2, I: 6, W: 3 } : { S: 8, M: 3, H: 2, I: 4, W: 3 };
+/** Juegos de un piloto para el fin de semana (en 2027+, 5 I / 2 W en normal y 6 I / 2 W en sprint, Art. B6.2.4). */
+export function allocation(sprint: boolean, year?: number): TyreSet[] {
+  const y2027 = (year ?? 2026) >= 2027;
+  const n: Record<Compound, number> = sprint
+    ? { S: 6, M: 4, H: 2, I: 6, W: y2027 ? 2 : 3 }
+    : { S: 8, M: 3, H: 2, I: y2027 ? 5 : 4, W: y2027 ? 2 : 3 };
   const sets: TyreSet[] = [];
-  for (const c of ALL) for (let i = 1; i <= n[c]; i++) sets.push(newSet(c, `${c}${i}`));
+  for (const c of ALL) {
+    for (let i = 1; i <= n[c]; i++) {
+      const s = newSet(c, `${c}${i}`);
+      if (y2027 && !sprint && c === "S" && i === n.S) s.reservedQ3 = true;
+      sets.push(s);
+    }
+  }
   return sets;
 }
 

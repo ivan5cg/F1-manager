@@ -973,7 +973,7 @@ function reserveSoft(sess: Session) {
 }
 
 function setForPractice(sess: Session, car: Car, c: Compound): TyreSet | undefined {
-  const avail = (x: Compound) => car.e.sets.filter((s) => s.c === x && !s.returned && !s.punctured);
+  const avail = (x: Compound) => car.e.sets.filter((s) => s.c === x && !s.returned && !s.reservedQ3 && !s.punctured);
   const sets = avail(c);
   const fresh = sets.filter((s) => s.laps === 0);
   const usedOk = sets.filter((s) => s.laps > 0 && setWear(s) < 0.55).sort((a, b) => setWear(a) - setWear(b));
@@ -1010,7 +1010,7 @@ function laterPractices(sess: Session): number {
  * en el único libre.
  */
 function softBudget(sess: Session, car: Car): number {
-  const fresh = car.e.sets.filter((s) => s.c === "S" && s.laps === 0 && !s.returned && !s.punctured).length;
+  const fresh = car.e.sets.filter((s) => s.c === "S" && s.laps === 0 && !s.returned && !s.reservedQ3 && !s.punctured).length;
   const spare = Math.max(0, fresh - reserveSoft(sess) - laterPractices(sess));
   const target = sess.sprintWeekend || sess.kind === "FP3" ? Infinity : 1;
   return Math.min(spare, target);
@@ -1034,7 +1034,7 @@ function assignPracticeSets(sess: Session, car: Car, specs: PracticeSpec[]): Run
   const planned = new Map<string, number>(); // desgaste previsto en esta sesión por juego
   const est = (s: TyreSet) => setWear(s) + (planned.get(s.id) ?? 0);
   const isFresh = (s: TyreSet) => s.laps === 0 && !planned.has(s.id);
-  const avail = (c: Compound) => car.e.sets.filter((s) => s.c === c && !s.returned && !s.punctured);
+  const avail = (c: Compound) => car.e.sets.filter((s) => s.c === c && !s.returned && !s.reservedQ3 && !s.punctured);
   const nFresh = (c: Compound) => avail(c).filter(isFresh).length;
   let budget = softBudget(sess, car);
   const pick = (sp: PracticeSpec): TyreSet | undefined => {
@@ -1336,7 +1336,7 @@ export function qualiTick(sess: Session, car: Car) {
   let set = qualiSet(sess, car, c, lastRun, risk);
   if (!set && c === "W") { c = "I"; set = qualiSet(sess, car, c, lastRun, 2); }
   if (!set) return;
-  const freshLeft = car.e.sets.filter((s) => s.c === c && s.laps === 0 && !s.returned).length;
+  const freshLeft = car.e.sets.filter((s) => s.c === c && s.laps === 0 && !s.returned && !s.reservedQ3).length;
   // si no habrá otra salida, dos vueltas lanzadas para tener un margen ante un error o una vuelta anulada
   const lastChance = lastRun && R < outLap + lap * 3.2 + 60;
   // en mojado se rueda seguido: la pista cambia cada vuelta y los neumáticos de agua no piden vuelta de enfriamiento;
@@ -1408,29 +1408,25 @@ function waitForDrier(sess: Session, car: Car, R: number, outLap: number, lap: n
  */
 function qualiSet(sess: Session, car: Car, c: Compound, lastRun: boolean, risk: number): TyreSet | undefined {
   const atRisk = risk > 0;
-  const sets = car.e.sets.filter((s) => s.c === c && !s.returned && !s.punctured && s !== car.tyres).sort((a, b) => setWear(a) - setWear(b));
+  const y2027 = (sess.opt.year ?? 2026) >= 2027;
+  const part = sess.parts[sess.part];
+  const needNewMed = y2027 && sess.kind === "SQ" && part?.compound === "M" && c === "M" && sess.avgWater() < WET.si;
+  const sets = car.e.sets
+    .filter((s) => s.c === c && !s.returned && !s.reservedQ3 && !s.punctured && s !== car.tyres && (!needNewMed || s.laps === 0))
+    .sort((a, b) => setWear(a) - setWear(b));
   if (!sets.length) return undefined;
   if (!DRY.includes(c)) return sets[0];
   const fresh = sets.filter((s) => s.laps === 0);
   const used = sets.filter((s) => s.laps > 0 && setWear(s) < 0.36); // una salida de clasificación deja 0,20-0,33
   if (!fresh.length) return sets[0];
-  const final = sess.parts[sess.part].advance === null;
+  const final = part.advance === null;
   // partes que quedan con este compuesto (en la sprint cada parte obliga a uno)
   const later = sess.parts.slice(sess.part + 1).filter((p) => !p.compound || p.compound === c);
-  // la última parte pide dos nuevos, pero en la clasificación (no en la sprint) Q3 trae uno extra (reglamento 2026)
+  // la última parte pide dos nuevos, pero en la clasificación (no en la sprint) Q3 trae uno reservado/extra
   const reserve = later.length + (later.some((p) => p.advance === null) ? (sess.kind === "Q" ? 0 : 1) : 0);
   if (final) return lastRun || fresh.length >= 2 || !used.length ? fresh[0] : used[0];
-  // última salida de Q1/Q2: nuevo si está fuera o si aún quedan los de reserva (dos para la última parte); si solo va
-  // justo, también en Q1, pero en Q2 sin tocar los dos de la última parte. (Antes el que iba justo en Q2 gastaba uno de
-  // los dos y la mayoría llegaba a Q3 con un solo juego nuevo: 3 de cada 10 hacían la Q3 peor que su Q2; 2026: 1.)
-  // En Q1 el que va justo solo gasta otro nuevo si es de la zona media (pelea por pasar); uno de los de delante repite
-  // con el usado de la primera salida y guarda los nuevos para Q2 y Q3, como en la F1 real. (Antes casi todos iban
-  // «justos» en la última salida de Q1 con la pista mejorando, gastaban dos nuevos y 16 de cada 40 llegaban a Q3 sin
-  // ninguno.)
   const justOk = later.length > 1 ? (strongCar(sess, car) ? reserve : Math.min(reserve, 1)) : reserve;
   if (lastRun) return risk >= 2 || fresh.length > (risk === 1 ? justOk : reserve) || !used.length ? fresh[0] : used[0];
-  // primera salida: nuevo si sobran; si no, usado (salvo que el coche no dé para pasar con uno usado). El usado, poco
-  // gastado: ese tiempo es el que queda si luego se anula la vuelta buena
   const light = used.filter((x) => setWear(x) < 0.12);
   if (fresh.length - 1 >= reserve || !light.length) return fresh[0];
   return strongCar(sess, car) && !atRisk ? light[0] : fresh[0];

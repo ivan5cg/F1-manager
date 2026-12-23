@@ -390,7 +390,7 @@ function develop(s: SeasonState) {
 /** Un fin de semana entero con la simulación (seasonScreen → weekendScreen → simulate → finishSession). */
 function realWeekend(s: SeasonState, r: number, calIds: string[], where: string, fail: (w: string, x: string) => void) {
   // «Ir al gran premio»
-  s.weekend = newWeekend(s.round + 1, circuitOf(s, calIds[s.round]), TEAMS, s.seed * 1000 + s.round * 97 + 1);
+  s.weekend = newWeekend(s.round + 1, circuitOf(s, calIds[s.round]), TEAMS, s.seed * 1000 + s.round * 97 + 1, s.year);
   s.weekend.year = yearOf(s);
   if (s.dev?.aero?.pkgs.some((p) => p.ready === s.round)) s.weekend.pkgTest = s.dev.aero.pkgs.find((p) => p.ready === s.round)!.programa ?? "equilibrado";
   syncMood(s);
