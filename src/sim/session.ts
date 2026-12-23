@@ -780,6 +780,9 @@ export interface SessionOptions {
   pkgTest?: TestProgram;
   /** Carrera con reunión de estrategia antes (PLAN-PADDOCK-GP.md, fase 1): compromiso, plan B y regla de equipo. */
   reunion?: ReunionSesion;
+  /** Alerta de calor declarada (> 31 °C, Art. B1.5.10) y elección del chaleco refrigerante por coche. */
+  heatHazard?: boolean;
+  coolingVest?: Record<number, boolean>;
 }
 
 /** Qué hace saltar el plan B de la reunión de estrategia. */
@@ -985,6 +988,8 @@ export class Session {
   lowGrip = false;
   /** Overtake Mode habilitado (2027+, Art. B7.2.2). */
   overtakeEnabled = false;
+  /** ¿Se declaró pista mojada o baja adherencia durante Q1/SQ1? (exime del 107 %, Art. B2.2.3b/B2.4.3b). */
+  q1Wet = false;
   /** Distancia (m) tras la meta en la que la salida en dos filas no aplica bloqueo longitudinal (antes de la primera frenada). */
   private launchClear = 330;
   /** Reglajes: lo que no cambia en la sesión (ver setup.ts y setupAt). */
@@ -1075,6 +1080,10 @@ export class Session {
     this.xModeWetOff = this.era.activeAero && this.avgWater() > XMODE_WET_OFF;
     this.lowGrip = y2027 && this.xModeWetOff;
     this.overtakeEnabled = y2027 ? (!isRaceKind(this.kind) && !this.lowGrip) : false;
+    this.q1Wet = isQualiKind(this.kind) && (this.lowGrip || this.avgWater() >= WET.si);
+    if (opt.heatHazard && isRaceKind(this.kind) && !opt.restore) {
+      this.log({ kind: "control", text: "🌡️ Dirección de carrera: Alerta de calor (> 31 °C) — sistema de refrigeración obligatorio", important: true });
+    }
     this.updateWind();
     // ¿compensa ir a rebufo de otro en una vuelta lanzada? (Monza sí; en circuitos de curvas, aire limpio)
     let bestG = 9, bestNet = 0;
@@ -1525,6 +1534,7 @@ export class Session {
     if (this.era.activeAero) {
       const aw = this.avgWater();
       const y2027 = (this.opt.year ?? 2026) >= 2027;
+      if (isQualiKind(this.kind) && this.part === 0 && (this.lowGrip || aw >= WET.si)) this.q1Wet = true;
       if (!this.xModeWetOff && aw > XMODE_WET_OFF) {
         this.xModeWetOff = true;
         if (y2027) {
@@ -2298,7 +2308,8 @@ export class Session {
     dragCut -= 100 * air;
     if (su) dragCut -= this.setupK!.dragPerA * su.ea;
     t -= scale * (m.dPower * power + m.dDrag * dragCut);
-    t += m.dMass * (MIN_MASS + c.fuel - REF_CAR.mass);
+    const ballast = this.opt.heatHazard && isRaceKind(this.kind) && this.opt.coolingVest?.[c.id] === false ? 0.5 : 0;
+    t += m.dMass * (MIN_MASS + c.fuel + ballast - REF_CAR.mass);
     if (su) t *= 1 + su.pen;
     t *= 1 + this.deployTrim(c) * this.trimW[m.i] + this.qualiEvo() * this.cornerW[m.i];
     t *= 1 + c.noise;
@@ -3335,6 +3346,7 @@ export class Session {
       const pr = clamp((0.9 - (c.chased ?? 99)) / 0.7, 0, 1);
       p *= 1 + pr * 3.2 * (1.25 - c.d.regularidad / 100);
       if (c.aheadId >= 0 && c.followGap < 0.6) p *= 1.25;
+      if (this.opt.heatHazard && this.opt.coolingVest?.[c.id] === false && this.lapsDone(c) >= this.laps * 0.6) p *= 1.1;
     } else if (isQualiKind(this.kind)) {
       // en clasificación se apura el límite en las vueltas lanzadas (~10 % de sesiones con roja)
       p *= 1.15;
@@ -4568,6 +4580,21 @@ export class Session {
     }
     const winnerLaps = ord.length ? laps(ord[0]) : 0;
     const minLaps = Math.floor(winnerLaps * 9 / 10);
+    const check107 = isQualiKind(this.kind) && (this.opt.year ?? 2026) >= 2027 && !this.q1Wet;
+    const q1Best = check107 ? Math.min(...this.cars.map((c) => c.bestByPart[0] ?? Infinity)) : Infinity;
+    const unclass107 = new Map<number, string>();
+    if (check107 && Number.isFinite(q1Best)) {
+      for (const c of ord) {
+        if (c.eliminated && c.elimPart === 0) {
+          const b = c.bestByPart[0] ?? Infinity;
+          if (!Number.isFinite(b)) unclass107.set(c.id, "sin tiempo");
+          else if (b > q1Best * 1.07) unclass107.set(c.id, "107 %");
+        }
+      }
+      if (unclass107.size) {
+        ord = [...ord.filter((c) => !unclass107.has(c.id)), ...ord.filter((c) => unclass107.has(c.id))];
+      }
+    }
     return ord.map((c, i) => dsq.has(c.id) ? {
       id: c.id, pos: i + 1, best: c.best, time: c.finishT, laps: this.lapsDone(c), status: "dsq" as const,
       reason: "descalificado (dos compuestos)", stops: c.stops, classified: false,
@@ -4578,9 +4605,11 @@ export class Session {
       best: this.parts.length ? (c.bestByPart[c.eliminated ? c.elimPart! : this.part] ?? Infinity) : c.best,
       time: finalRace && c.loc === "out" && Number.isFinite(lineTime(c)) ? lineTime(c) : c.finishT,
       laps: isRaceKind(this.kind) ? laps(c) : c.sessionLaps,
-      classified: finalRace ? winnerLaps > 0 && c.retireReason !== "no sale" && laps(c) >= minLaps : undefined,
+      classified: finalRace
+        ? winnerLaps > 0 && c.retireReason !== "no sale" && laps(c) >= minLaps
+        : unclass107.has(c.id) ? false : undefined,
       status: c.loc === "out" ? (c.retireReason === "no sale" ? "dns" : "out") : isRaceKind(this.kind) ? "fin" : "ok",
-      reason: c.retireReason,
+      reason: unclass107.get(c.id) ?? c.retireReason,
       stops: c.stops,
       part: this.parts.length ? this.parts[c.eliminated ? c.elimPart! : this.part]?.name : undefined,
       grid: isRaceKind(this.kind) && this.lapOrder[0]?.includes(c.id) ? this.lapOrder[0].indexOf(c.id) + 1 : undefined,
