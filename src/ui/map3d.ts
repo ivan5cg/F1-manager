@@ -2095,14 +2095,14 @@ function buildWorld() {
   const wallOutO = (i) => Math.max(0, T.rO[i] + T.wOffO[i]);
   const wallOutP = (i) => Math.max(0, T.rP[i] + T.wOffP[i]);
   const bankW = street ? 10 : 36, bankH = street ? -28 : -16;
-  // Dos calles paralelas a distinta altura (Bakú, Mónaco): el talud de la de arriba acaba antes del asfalto de la de abajo.
+  // Dos calles paralelas a distinta altura (Bakú, Mónaco, Interlagos): el talud de la de arriba acaba antes del asfalto de la de abajo.
   const talud = (i, s, lado, lw, m, bw, bk) => {
     const ancho = 1.3 * (1 - bk);
-    if (!street || bw < 1) return [ancho, bw];
+    if (bw < 1) return [ancho, bw];
     const q = sample(s, mkS()), w = W_REAL * T.wr[i];
     for (let f = 0.05; f <= 1; f += 0.05) {
       const l = lado * ((lw + ancho * f) * w + m + bw * f), d = trackDist(q.x + q.rx * l, q.z + q.rz * l);
-      if (dCirc(tdNear * T.ds, s) > 60 && d < W_REAL * T.wr[tdNear] + 0.8) return [ancho * (f - 0.04), bw * (f - 0.04)];
+      if (dCirc(tdNear * T.ds, s) > 60 && d < W_REAL * T.wr[tdNear] + (street ? 0.8 : 3)) return [ancho * (f - 0.04), bw * (f - 0.04)];
     }
     return [ancho, bw];
   };

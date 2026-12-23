@@ -72,7 +72,7 @@ Todo se ejecuta desde la raíz, con los paquetes de `requirements-circuitos.txt`
 
 **Hierba seca.** Si la hierba y la grava se confunden, contrasta con la de Esri. Si ahí está verde, declárala en `fuentes.json` con otra clave, llévala a la foto principal con `rectifica` (admite `dx` y `dy` por nudo) y pon `"hierba":"CLAVE"` en el fichero de `colores.py` (Portimão). Dos fotos no suelen casar con un solo desplazamiento: mídelo en toda la vuelta.
 
-**Alturas de la pista.** Mira de dónde sale `relieve` en `data/circuitos/ID.json`: el de «terrarium» es de satélite y cuenta los árboles. Con un servicio de alturas de suelo, `NODE_USE_ENV_PROXY=1 npx tsx scripts/reconstruccion/relieve-eje.ts ID --aplicar` lo mide sobre el eje (Spa: había hasta 10 m de error). Solo es dibujo, pero lo ven todos los jugadores.
+**Alturas de la pista.** Mira de dónde sale `relieve` en `data/circuitos/ID.json`: el de «terrarium» es de satélite y cuenta árboles y edificios. `npx tsx scripts/reconstruccion/relieve-eje.ts ID` lo compara con el suelo y, con `--aplicar`, lo cambia (Spa: hasta 10 m de error). Usa `suelo` o `alturas` de `fuentes.json`; sin LIDAR, `--mundial`, que en ciudades no vale. Una fuente nacional también puede fallar: en Imola, TINITALY se iba 14 m y la delató el modelo mundial. Solo es dibujo, pero lo ven todos los jugadores: pasa después `control.mjs`.
 
 **Relieve.** Pon `"relieveSuave":true` en todos los perfiles si hay tramos próximos con desnivel.
 

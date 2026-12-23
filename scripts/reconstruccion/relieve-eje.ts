@@ -1,35 +1,42 @@
 // Mide la altura del suelo a lo largo del eje y la escribe en «relieve» de data/circuitos/ID.json. No cambia la
 // simulación: el relieve solo se dibuja. Para circuitos cuyo relieve sale de un satélite que mide copas de árboles.
-// Uso: npx tsx scripts/reconstruccion/relieve-eje.ts ID [--aplicar]
-// Necesita en fuentes.json «suelo»: {nombre, identify}, con un servicio de ArcGIS que devuelva la altura de un punto.
+// Uso: npx tsx scripts/reconstruccion/relieve-eje.ts ID [--mundial] [--aplicar]
+// La fuente es «suelo» o, si no hay, «alturas» de fuentes.json (claves en alturas.py). Con --mundial, un modelo de 30 m
+// de todo el planeta sin árboles: comparado con LIDAR en cinco circuitos falla 0,5–1,2 m de mediana. En ciudades no
+// vale, porque confunde edificios con suelo (Singapur, Bakú). Necesita los paquetes de requirements-circuitos.txt.
 import {readFileSync,writeFileSync} from "node:fs";
+import {spawn} from "node:child_process";
 import {buildTrack} from "../../src/sim/track";
 import {buildTrackData,sampleTrack} from "../../src/ui/map3d/trazado";
 import {proyeccion} from "../../src/ui/editor/proyeccion";
 import {leer} from "./registro";
-const [id,...op]=process.argv.slice(2),ruta=`data/circuitos/${id}.json`,fuente=leer("scripts/reconstruccion/fuentes.json")[id]?.suelo;
-if(!fuente)throw Error("Falta «suelo» en fuentes.json para "+id);
-const N=512,SUAVE=8; // muestras por vuelta y metros de suavizado: el modelo ya es suelo desnudo
+const [id,...op]=process.argv.slice(2),ruta=`data/circuitos/${id}.json`,mundial=op.includes("--mundial");
+const MUNDIAL={nombre:"GEDTM30 v1.2 de OpenLandMap, 30 m (CC BY 4.0)",crs:"EPSG:4326",cog:"https://s3.opengeohub.org/global/dtm/v1.2/gedtm_rf_m_30m_s_20060101_20151231_go_epsg.4326.3855_v1.2.tif"};
+const f=leer("scripts/reconstruccion/fuentes.json")[id],fuente=mundial?MUNDIAL:f?.suelo??f?.alturas;
+if(!fuente)throw Error("Falta «suelo» o «alturas» en fuentes.json para "+id+". También puedes usar --mundial");
+const N=512,SUAVE=mundial?40:8; // muestras por vuelta y metros de suavizado
 const t:any=buildTrackData(buildTrack(leer(ruta)),id,null),lado=256*2**18,g=proyeccion({id,desde:0,hasta:0,teselas:[0,0,0,0,18]});
 const puntos=Array.from({length:N},(_,i)=>{const q=sampleTrack(t,i*t.L/N,{}),[x,y]=g.pixel([q.x,-q.z]);return {y:q.y,lon:x/lado*360-180,lat:Math.atan(Math.sinh(Math.PI*(1-2*y/lado)))*180/Math.PI}});
-async function altura({lon,lat}:{lon:number;lat:number}):Promise<number>{
-  const e=.0004,p=new URLSearchParams({f:"json",geometry:lon.toFixed(7)+","+lat.toFixed(7),geometryType:"esriGeometryPoint",sr:"4326",layers:"all",tolerance:"1",mapExtent:[lon-e,lat-e,lon+e,lat+e].map(x=>x.toFixed(6)).join(","),imageDisplay:"600,600,96",returnGeometry:"false"});
-  for(let k=0;;k++)try{
-    const r:any=await (await fetch(fuente.identify+"?"+p,{signal:AbortSignal.timeout(20000)})).json(),h=Number(Object.values(r.results[0].attributes)[0]);
-    if(!Number.isFinite(h))throw Error("sin dato en "+lat+","+lon);
-    return h;
-  }catch(err){if(k===3)throw err}
-}
+/** Las lee alturas.py, que sabe abrir ráster remotos, nubes de puntos y servicios de ArcGIS. */
+const alturas=(puntos:{lon:number;lat:number}[]):Promise<(number|null)[]>=>new Promise((bien,mal)=>{
+  const p=spawn("python3",["-B","scripts/reconstruccion/alturas.py"]);let sale="",error="";
+  p.stdout.on("data",d=>sale+=d);p.stderr.on("data",d=>error+=d);p.on("error",mal);p.on("close",c=>c?mal(Error(error.slice(-600))):bien(JSON.parse(sale)));
+  p.stdin.end(JSON.stringify({fuente,puntos:puntos.map(q=>[q.lon,q.lat])}));
+});
 async function principal(){
-  const h:number[]=[];let sig=0;
-  await Promise.all(Array.from({length:8},async()=>{while(sig<N){const i=sig++;h[i]=await altura(puntos[i])}}));
+  const leidas=await alturas(puntos),h=leidas.map((v,i)=>{ // los huecos, entre sus vecinos
+    if(v!==null)return v;
+    let a=1,b=1;while(a<N&&leidas[(i-a+N)%N]===null)a++;while(b<N&&leidas[(i+b)%N]===null)b++;
+    if(a===N)throw Error("la fuente no tiene datos en "+id);
+    return (leidas[(i-a+N)%N]!*b+leidas[(i+b)%N]!*a)/(a+b);
+  });
   const paso=t.L/N,r=Math.ceil(3*SUAVE/paso),w=Array.from({length:2*r+1},(_,k)=>Math.exp(-.5*((k-r)*paso/SUAVE)**2)),suma=w.reduce((a,b)=>a+b);
   const suave=h.map((_,i)=>w.reduce((a,p,k)=>a+p*h[(i+k-r+N)%N],0)/suma),min=Math.min(...suave),m=suave.map(x=>+(x-min).toFixed(2));
   const dif=m.map((x,i)=>puntos[i].y-x),centro=dif.slice().sort((a,b)=>a-b)[N>>1],lejos=dif.map(x=>Math.abs(x-centro)),peor=lejos.indexOf(Math.max(...lejos));
   const cuesta=(a:number[])=>{const c=a.map((_,i)=>100*(a[(i+4)%N]-a[(i-4+N)%N])/(8*paso));return "de "+Math.min(...c).toFixed(1)+" a "+Math.max(...c).toFixed(1)+" %"};
   console.log(`${id}: desnivel ${Math.max(...m).toFixed(1)} m · el juego se aparta ${lejos.slice().sort((a,b)=>a-b)[N>>1].toFixed(1)} m de mediana y ${lejos[peor].toFixed(1)} m en ${Math.round(peor*paso)} m · pendientes: juego ${cuesta(puntos.map(p=>p.y))}, suelo ${cuesta(m)}`);
   if(op.includes("--aplicar")){
-    const texto=readFileSync(ruta,"utf8"),nuevo=texto.replace(/"relieve"\s*:\s*\{[^}]*\}/,()=>`"relieve":${JSON.stringify({fuente:`${fuente.nombre}, suavizado ${SUAVE} m, en el eje georreferenciado de la reconstrucción`,m})}`);
+    const texto=readFileSync(ruta,"utf8"),nuevo=texto.replace(/"relieve"\s*:\s*\{[^}]*\}/,()=>`"relieve":${JSON.stringify({fuente:`${fuente.nombre}, suavizado ${SUAVE} m, leído en el eje georreferenciado`,m})}`);
     if(nuevo===texto)throw Error("No encuentro «relieve» en "+ruta);
     JSON.parse(nuevo);writeFileSync(ruta,nuevo);
   }

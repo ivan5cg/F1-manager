@@ -1,0 +1,16 @@
+Alturas del suelo usadas en el campo «relieve» de data/circuitos/*.json, con cambios:
+leídas en 512 puntos del eje de la pista y suavizadas (scripts/reconstruccion/relieve-eje.ts).
+Los modelos de alturas no se incluyen en el repositorio.
+
+GEDTM30 v1.2, Global Ensemble Digital Terrain Model 30 m, OpenLandMap / OpenGeoHub
+Licencia: Creative Commons Atribución 4.0 Internacional (CC BY 4.0)
+https://codeberg.org/openlandmap/GEDTM30 · https://doi.org/10.7717/peerj.19673
+Baréin, Estambul, Hungaroring, Imola, México, Nürburgring, Portimão, Sepang, Silverstone y Yeda.
+
+Digital Elevation Model (DEM) of Australia derived from LiDAR 5 Metre Grid, Geoscience Australia
+Licencia: Creative Commons Atribución 4.0 Internacional (CC BY 4.0)
+Geoscience Australia, 2015. https://doi.org/10.26186/89644
+https://services.ga.gov.au/gis/rest/services/DEM_LiDAR_5m_2025/MapServer
+Melbourne.
+
+Interlagos: LIDAR de GeoSampa (LICENCIA-GEOSAMPA.txt). Spa: SPW (LICENCIA-SPW.txt).
