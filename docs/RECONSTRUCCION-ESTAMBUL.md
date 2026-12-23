@@ -1,6 +1,6 @@
 # Reconstrucción de Estambul
 
-Vuelta completa en 13 tramos sobre satélite, sin peraltes. El eje y la simulación no cambian. Los tramos se ven en la carrera al añadir `?tramos=estambul`. Sin ese parámetro solo cambian los puentes, de `data/visuales/estambul.json`.
+Vuelta completa en 13 tramos sobre satélite, sin peraltes. El 23-12-2026 se corrigió además el eje de la simulación (ver «Eje corregido»). **Los metros de vuelta de este informe son los del eje anterior**, hasta 7 m distintos de los actuales. Los tramos se ven en la carrera al añadir `?tramos=estambul`. Sin ese parámetro solo cambian los puentes, de `data/visuales/estambul.json`.
 
 ![Curvas 1, 8, 9 y 12, antes y ahora](visuales/estambul/antes-despues.webp)
 
@@ -38,6 +38,26 @@ Con `npm run dev`: `/vuelta.html?circuito=estambul&metro=2460` (con `&original`,
 - `lineas.py encaje` descarta los cortes con el eje pegado a una línea, que aquí eran los peores (2800–3230 m, a la salida de la curva 8). Por eso el ajuste final se hizo con los 1783 cortes, con su misma función.
 - **Lo que queda es la forma del eje, no la foto**: el centro real está unos 4,5 m a la izquierda en la recta de meta y en la recta trasera, unos 5 m a la derecha entre 3500 y 3750 m, y unos 4,5 m a la izquierda entre 2950 y 3350 m. No hay ningún salto en la costura. No se ha cambiado el eje.
 - **Boxes**: donde la salida se une a la pista (310–330 m), el borde pasa de la línea interior a la exterior en unos 20 m. La línea interior, que en la foto acaba en 394 m, está pintada sobre la calzada.
+
+## Eje corregido
+
+El eje venía de un trazado de 84 puntos. `scripts/reconstruccion/recentrar.ts` lo llevó al centro de las líneas medidas y recolocó tramos, decorado y anotaciones. Afecta a todos los jugadores.
+
+| | Antes | Ahora |
+|---|---|---|
+| Distancia del eje al centro de la calzada, mediana | 2,28 m | 0,02 m |
+| Percentil 95 / máximo | 4,81 / 5,37 m | 0,45 / 1,07 m |
+| Longitud de la vuelta | 5348 m | 5350 m |
+| Ancho medio de la pista | 13 m, fijo | 14,6 m, medido por tramos |
+| Velocidad mínima en la curva 8 (cuatro vértices) | 145, 165, 158 y 182 km/h | 190, 187, 176 y 200 km/h |
+| Pole simulada, media de 8 fines de semana (real, estimada: 85,11 s) | 84,53 s | 85,13 s |
+| Adelantamientos por carrera sin la primera vuelta, 40 carreras | 73,9 | 69,5 |
+
+- Entre la entrada y la salida de boxes, el ancho de la simulación se limita al de la recta: la calzada pintada incluye ahí las bocas del carril.
+- El umbral de adelantamientos no se ha tocado: la diferencia es menor que la que hay entre tandas de 10 carreras (de 60 a 77).
+- El carril de boxes se dibuja más largo, más cerca del real: empieza 25 m antes (`pitEntryLead`) y acaba 35 m después (`pitExitExtend` 110, `pitRampOut` 100). La simulación usa la misma entrada y salida.
+- En 12 carreras del juego normal, los saltos de los coches en boxes bajan de 151 a 53 y los choques de 43 a 34. Hay un contacto con el muro que antes no salía: un coche que vuelve a parar en la vuelta siguiente a su parada.
+- Una carrera guardada a medias con el eje anterior se carga y termina con el nuevo.
 
 ## Antes y después
 

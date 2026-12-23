@@ -1,6 +1,6 @@
 {
   "estambul-01": {
-    "fin": 357,
+    "fin": 360,
     "zoom": 19,
     "titulo": "Curva 1",
     "camara": 261,
@@ -10,7 +10,7 @@
     "fin": 840,
     "zoom": 19,
     "titulo": "Curva 2",
-    "camara": 435,
+    "camara": 438,
     "anchoMax": 18
   },
   "estambul-03": {
@@ -21,16 +21,16 @@
     "anchoMax": 22
   },
   "estambul-04": {
-    "fin": 1647,
+    "fin": 1653,
     "zoom": 19,
     "titulo": "Curvas 5 y 6",
-    "camara": 1386
+    "camara": 1389
   },
   "estambul-05": {
     "fin": 2118,
     "zoom": 19,
     "titulo": "Curva 7",
-    "camara": 1884,
+    "camara": 1887,
     "anchoMax": 20
   },
   "estambul-06": {
@@ -40,43 +40,43 @@
     "camara": 2307
   },
   "estambul-07": {
-    "fin": 2880,
+    "fin": 2886,
     "zoom": 19,
     "titulo": "Curva 8",
-    "camara": 2580
+    "camara": 2583
   },
   "estambul-08": {
     "fin": 3336,
     "zoom": 19,
     "titulo": "Curva 9",
-    "camara": 3291,
+    "camara": 3297,
     "anchoMax": 29
   },
   "estambul-09": {
-    "fin": 3702,
+    "fin": 3705,
     "zoom": 19,
     "titulo": "Curva 10",
-    "camara": 3390,
+    "camara": 3393,
     "anchoMax": 18
   },
   "estambul-10": {
-    "fin": 4116,
+    "fin": 4119,
     "zoom": 19,
     "titulo": "Curva 11",
-    "camara": 3912,
+    "camara": 3915,
     "anchoMax": 26
   },
   "estambul-11": {
-    "fin": 4527,
+    "fin": 4530,
     "zoom": 19,
     "titulo": "Recta trasera",
-    "camara": 4170
+    "camara": 4173
   },
   "estambul-12": {
     "fin": 4974,
     "zoom": 19,
     "titulo": "Curvas 12, 13 y 14",
-    "camara": 4710,
+    "camara": 4716,
     "anchoMax": 20
   },
   "estambul-13": {
