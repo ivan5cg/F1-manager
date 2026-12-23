@@ -97,7 +97,7 @@ export function nextSteps(wk: Weekend, team: TeamDef, mine: { id: number; d: Dri
     out.push(`Tu meteorólogo da un <b>${pct} %</b> de lluvia en ${nameLow}: ${what}.${inter}`);
   }
   const k = st.knowledge[team.id];
-  const fresh = (c: Compound) => Math.min(...mine.map((e) => e.sets.filter((x) => x.c === c && x.laps === 0 && !x.returned).length));
+  const fresh = (c: Compound) => Math.min(...mine.map((e) => e.sets.filter((x) => x.c === c && x.laps === 0 && !x.returned && !x.reservedQ3).length));
   const pctErr = (c: Compound) => `±${Math.round(k.noise[c] * 100)} %`;
   const cname = (c: Compound) => COMPOUNDS[c].name.toLowerCase();
   if (next.startsWith("FP")) {
@@ -108,7 +108,8 @@ export function nextSteps(wk: Weekend, team: TeamDef, mine: { id: number; d: Dri
     const s = fresh("S");
     if (s <= reserve) out.push(`Quedan <b>${s} blandos nuevos</b> por piloto: guárdalos para la clasificación (cada salida buena gasta uno).`);
   } else if (isQualiKind(next)) {
-    if (next === "SQ") out.push(`Clasificación sprint: <b>medios</b> en SQ1 y SQ2 y <b>blandos</b> en SQ3. Te quedan ${fresh("M")} medios y ${fresh("S")} blandos nuevos por piloto.`);
+    const medTxt = (st.year ?? 2026) >= 2027 ? "medios nuevos" : "medios";
+    if (next === "SQ") out.push(`Clasificación sprint: <b>${medTxt}</b> en SQ1 y SQ2 y <b>blandos</b> en SQ3. Te quedan ${fresh("M")} medios y ${fresh("S")} blandos nuevos por piloto.`);
     else out.push(`Te quedan <b>${fresh("S")} blandos nuevos</b> por piloto para Q1, Q2 y Q3: cada salida gasta uno. En Q1 y Q2 mira el corte, no el primer puesto.`);
   } else {
     const grid = wk.grid(next);
