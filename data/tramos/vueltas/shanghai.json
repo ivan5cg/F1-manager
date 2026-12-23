@@ -1,0 +1,81 @@
+{
+  "shanghai-01": {
+    "fin": 426,
+    "zoom": 19,
+    "titulo": "Recta de meta",
+    "camara": 336
+  },
+  "shanghai-02": {
+    "fin": 849,
+    "zoom": 19,
+    "titulo": "Curvas 1 y 2",
+    "camara": 744
+  },
+  "shanghai-03": {
+    "fin": 1254,
+    "zoom": 19,
+    "titulo": "Curvas 3 y 4",
+    "camara": 936
+  },
+  "shanghai-04": {
+    "fin": 1644,
+    "zoom": 19,
+    "titulo": "Curvas 5 y 6",
+    "camara": 1569
+  },
+  "shanghai-05": {
+    "fin": 2037,
+    "zoom": 19,
+    "titulo": "Salida de la 6 y entrada de la 7",
+    "camara": 1947
+  },
+  "shanghai-06": {
+    "fin": 2499,
+    "zoom": 19,
+    "titulo": "Curvas 7 y 8",
+    "camara": 2373
+  },
+  "shanghai-07": {
+    "fin": 2934,
+    "zoom": 19,
+    "titulo": "Curvas 9 y 10",
+    "camara": 2574
+  },
+  "shanghai-08": {
+    "fin": 3291,
+    "zoom": 19,
+    "titulo": "Curvas 11 y 12",
+    "camara": 3147
+  },
+  "shanghai-09": {
+    "fin": 3762,
+    "zoom": 19,
+    "titulo": "Curva 13",
+    "camara": 3351
+  },
+  "shanghai-10": {
+    "fin": 4176,
+    "zoom": 19,
+    "titulo": "Recta trasera, principio",
+    "camara": 4011
+  },
+  "shanghai-11": {
+    "fin": 4605,
+    "zoom": 19,
+    "titulo": "Recta trasera, centro",
+    "camara": 4311
+  },
+  "shanghai-12": {
+    "fin": 5022,
+    "zoom": 19,
+    "titulo": "Curvas 14 y 15",
+    "camara": 4803,
+    "anchoMax": 40
+  },
+  "shanghai-13": {
+    "fin": 5445,
+    "zoom": 19,
+    "titulo": "Curva 16 y recta de meta",
+    "camara": 5178
+  }
+}
