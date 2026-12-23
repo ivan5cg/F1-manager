@@ -122,11 +122,13 @@ type Eje = {X:ArrayLike<number>; Z:ArrayLike<number>; H:ArrayLike<number>; n:num
 // El talud se mide desde el eje de abajo porque el cruce puede ser oblicuo.
 type Cruce={sobre:number;bajo:number;ds:number};
 const VUELO=48,TALUD:[number,number]=[19,32],ANCHO_TABLERO:[number,number]=[14,26];
+// Nodos de la rejilla en una sola cifra: con millones de consultas, montar una cadena para cada una se nota.
+const claveNodo=(i:number,j:number)=>(i+32768)*65536+j+32768;
 const suavizar=(a:number,b:number,x:number)=>{const u=Math.max(0,Math.min(1,(x-a)/(b-a)));return u*u*(3-2*u)};
 // corrige suma metros a la cota de un nodo: el perfil propio de la calle de boxes.
 // escalones afina la malla donde dos tramos próximos van a distinta altura (la horquilla de Mónaco). No admite peraltes.
 export function relieveComun(t:Eje,suave=false,boxes?:(x:number,y:number)=>number,cruce?:Cruce,corrige?:(x:number,y:number)=>number,escalones=false){
-  const alturas=new Map<string,number>();
+  const alturas=new Map<number,number>();
   const paso=12,{sobrecota,peraltada}=escalones?desniveles(t,paso,(x,y)=>base(x,y,cota)):peraltes(t,paso,boxes);
   const FINO=escalones?FINO_ESCALON:FINO_PERALTE;
   const lejosDe=(k:number,s:number)=>{const L=t.n*cruce!.ds,d=Math.abs(k*cruce!.ds-s)%L;return Math.min(d,L-d)};
@@ -145,32 +147,31 @@ export function relieveComun(t:Eje,suave=false,boxes?:(x:number,y:number)=>numbe
     return lateral<ANCHO_TABLERO[1]&&largo<VUELO?{h,hueco,lateral}:null;
   }
   function cota(i:number,j:number){
-    const clave=i+","+j;
-    if(!alturas.has(clave)){
-      let mejor=Infinity,h=0,suma=0,pesos=0;
-      for(let k=0;k<t.n;k++){
-        if(cruce&&alCruce(k)<VUELO)continue;
-        const l=(k+1)%t.n, x=i*paso-t.X[k], y=j*paso+t.Z[k];
-        const dx=t.X[l]-t.X[k], dy=t.Z[k]-t.Z[l];
-        const f=Math.max(0,Math.min(1,(x*dx+y*dy)/(dx*dx+dy*dy || 1)));
-        const d=(x-dx*f)**2+(y-dy*f)**2;
-        const cotaEje=t.H[k]+f*(t.H[l]-t.H[k]);
-        if(d<mejor){mejor=d;h=cotaEje}
-        if(suave){const w=1/(d*d+1);suma+=w*cotaEje;pesos+=w}
-      }
-      // Entre tramos próximos con cotas distintas la más cercana salta a mitad
-      // de camino. Junto a la calzada se conserva y después se reparte.
-      if(suave){
-        let u=Math.max(0,Math.min(1,(Math.sqrt(mejor)-12)/12));
-        h+=(suma/pesos-h)*u*u*(3-2*u);
-      }
-      // Talud: el terreno sube del paso inferior al nivel del tablero.
-      const a=arriba(i,j);
-      if(a)h+=(a.h-h)*suavizar(...TALUD,a.hueco)*(1-suavizar(...ANCHO_TABLERO,a.lateral));
-      if(corrige)h+=corrige(i*paso,j*paso);
-      alturas.set(clave,h);
+    const clave=claveNodo(i,j),guardada=alturas.get(clave);
+    if(guardada!==undefined)return guardada;
+    let mejor=Infinity,h=0,suma=0,pesos=0;
+    for(let k=0;k<t.n;k++){
+      if(cruce&&alCruce(k)<VUELO)continue;
+      const l=(k+1)%t.n, x=i*paso-t.X[k], y=j*paso+t.Z[k];
+      const dx=t.X[l]-t.X[k], dy=t.Z[k]-t.Z[l];
+      const f=Math.max(0,Math.min(1,(x*dx+y*dy)/(dx*dx+dy*dy || 1)));
+      const d=(x-dx*f)**2+(y-dy*f)**2;
+      const cotaEje=t.H[k]+f*(t.H[l]-t.H[k]);
+      if(d<mejor){mejor=d;h=cotaEje}
+      if(suave){const w=1/(d*d+1);suma+=w*cotaEje;pesos+=w}
     }
-    return alturas.get(clave)!;
+    // Entre tramos próximos con cotas distintas la más cercana salta a mitad
+    // de camino. Junto a la calzada se conserva y después se reparte.
+    if(suave){
+      let u=Math.max(0,Math.min(1,(Math.sqrt(mejor)-12)/12));
+      h+=(suma/pesos-h)*u*u*(3-2*u);
+    }
+    // Talud: el terreno sube del paso inferior al nivel del tablero.
+    const a=arriba(i,j);
+    if(a)h+=(a.h-h)*suavizar(...TALUD,a.hueco)*(1-suavizar(...ANCHO_TABLERO,a.lateral));
+    if(corrige)h+=corrige(i*paso,j*paso);
+    alturas.set(clave,h);
+    return h;
   }
   const cotasTablero=new Map<string,number>();
   function cotaTablero(i:number,j:number){
@@ -282,12 +283,12 @@ function peraltes(t:Eje,paso:number,boxes?:(x:number,y:number)=>number){
   // La explanada de boxes sigue el plano de la recta: ahí la sobrecota no se
   // desvanece hasta rebasarla.
   const lejos=(k:number)=>boxes&&boxes(t.X[k],-t.Z[k])<40?66:ALCANCE;
-  const FINO=FINO_PERALTE,{bank,wr,W_REAL}=t,celdas=new Set<string>(),cotas=new Map<string,number>();
+  const FINO=FINO_PERALTE,{bank,wr,W_REAL}=t,celdas=new Set<number>(),cotas=new Map<number,number>();
   if(bank&&wr&&W_REAL)for(let k=0;k<t.n;k++){
     if(Math.abs(bank[k])<1e-4)continue;
     const r=lejos(k)+2*FINO;
     for(let i=Math.floor((t.X[k]-r)/paso);i<=Math.floor((t.X[k]+r)/paso);i++)
-      for(let j=Math.floor((-t.Z[k]-r)/paso);j<=Math.floor((-t.Z[k]+r)/paso);j++)celdas.add(i+","+j);
+      for(let j=Math.floor((-t.Z[k]-r)/paso);j<=Math.floor((-t.Z[k]+r)/paso);j++)celdas.add(claveNodo(i,j));
   }
   // Repartir los segmentos del eje por casillas evita recorrer la vuelta entera
   // en cada vértice. Más allá de ALCANCE la cota es cero.
@@ -320,15 +321,15 @@ function peraltes(t:Eje,paso:number,boxes?:(x:number,y:number)=>number){
     return cota;
   }
   function nodo(i:number,j:number){
-    const clave=i+","+j;
-    if(!cotas.has(clave))cotas.set(clave,exacta(i*FINO,j*FINO));
-    return cotas.get(clave)!;
+    const clave=claveNodo(i,j);let v=cotas.get(clave);
+    if(v===undefined)cotas.set(clave,v=exacta(i*FINO,j*FINO));
+    return v;
   }
   function sobrecota(x:number,y:number){
     const i=Math.floor(x/FINO),j=Math.floor(y/FINO),u=x/FINO-i,v=y/FINO-j,h=nodo(i,j);
     return h+(nodo(i+1,j+1)-h)*Math.min(u,v)+(u>v?nodo(i+1,j)-h:nodo(i,j+1)-h)*Math.abs(u-v);
   }
-  return {sobrecota,peraltada:(i:number,j:number)=>celdas.has(i+","+j)};
+  return {sobrecota,peraltada:(i:number,j:number)=>celdas.has(claveNodo(i,j))};
 }
 
 // Corrección de la malla de 12 m donde pasan dos tramos a menos de 36 m y con más de 1 m de desnivel: cada calzada

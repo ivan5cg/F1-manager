@@ -79,9 +79,14 @@ export function crearTramo(datos: Perfil) {
     const [a,b]=k.p![i];
     return {a,b,dx:x-a,dy:y-b,radio:k.ancho/(2*geo.m)};
   })??[]);
+  // Caja de todo lo anterior: casi siempre se pregunta por puntos que están lejos de este tramo.
+  const alcance=[...limites,...pianos.map(({a,b,dx,dy,radio})=>
+    [Math.min(a,a+dx)-radio,Math.max(a,a+dx)+radio,Math.min(b,b+dy)-radio,Math.max(b,b+dy)+radio])]
+    .reduce((t,c)=>[Math.min(t[0],c[0]),Math.max(t[1],c[1]),Math.min(t[2],c[2]),Math.max(t[3],c[3])],[Infinity,-Infinity,Infinity,-Infinity]);
   function sinArboles(x:number,z:number,margen=0) {
     const [u,v]=geo.pixel([x,-z]);
     const r=margen/geo.m;
+    if(u<alcance[0]-r||u>alcance[1]+r||v<alcance[2]-r||v>alcance[3]+r)return false;
     for(const {a,b,dx,dy,radio} of pianos){
       const f=Math.max(0,Math.min(1,((u-a)*dx+(v-b)*dy)/(dx*dx+dy*dy||1)));
       if((u-a-f*dx)**2+(v-b-f*dy)**2<(radio+r)**2)return true;
@@ -146,9 +151,21 @@ function montar(datos: Perfil, THREE: any, agregar: (objeto: any) => void, cx: n
 
   // Una geometría por capa, incluidos los bloques y los postes.
   let posiciones: number[] = [], colores: number[] = [];
+  // Una vuelta tiene cientos de miles de vértices y casi todos repiten uno de los puntos anteriores (las dos caras de
+  // un bloque, sus laterales): se guardan las últimas cotas y los colores ya convertidos.
+  const RECIENTES = 8, rx = new Float64Array(RECIENTES).fill(NaN), ry = new Float64Array(RECIENTES), rh = new Float64Array(RECIENTES);
+  let ri = 0;
+  function alturaReciente(p: Punto) {
+    for (let i=0;i<RECIENTES;i++) if (rx[i]===p[0] && ry[i]===p[1]) return rh[i];
+    ri = (ri+1)%RECIENTES;
+    rx[ri] = p[0]; ry[ri] = p[1];
+    return rh[ri] = altura(p);
+  }
+  const conversiones = new Map<number, {r:number;g:number;b:number}>();
   function vertice(p: Punto, h: number, color: number) {
-    posiciones.push(p[0], altura(p)+h, -p[1]);
-    const c = new THREE.Color(color);
+    posiciones.push(p[0], alturaReciente(p)+h, -p[1]);
+    let c = conversiones.get(color);
+    if (!c) conversiones.set(color, c = new THREE.Color(color) as {r:number;g:number;b:number});
     colores.push(c.r, c.g, c.b);
   }
   function cerrar(capa: string, textura = "asfalto", escala = 3, intensidad = .24) {
@@ -260,6 +277,7 @@ function montar(datos: Perfil, THREE: any, agregar: (objeto: any) => void, cx: n
   }
   cerrar("terreno","hierba",3.5,1.15);
   cota=relieve?.altura;
+  rx.fill(NaN); // las cotas guardadas eran del terreno
 
 
   for (const p of datos.grava) superficie(convertir(p),0xbfab8a,.012);
