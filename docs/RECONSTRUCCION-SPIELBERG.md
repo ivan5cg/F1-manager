@@ -64,7 +64,7 @@ Medido en la foto, en metros de vuelta del juego. No se ha tocado el carril del 
 - **Muro**: va por la derecha de 4155 a unos 430 m, a 3 m del borde de la pista. Es doble hasta unos 315 m, con 2 m entre los dos muros para los puestos de mando.
 - **Zona de garajes**: el carril rápido mide 3,4 m. Lo separa de la zona de trabajo una franja roja de 2,3 m. Los garajes empiezan a unos 16 m del borde de la pista.
 - **Salida**: la línea de fin de límite está en 280 m. El carril, de 5 m, sigue pegado al muro y rodea Niki Lauda por dentro. Se une a la pista entre 480 y 563 m, con una línea que lo separa.
-- **En el juego**: la simulación pone la entrada en 3987 m y la salida en 230 m. El carril dibujado sí sigue bastante bien el real por el interior de las dos curvas.
+- **En el juego**: la simulación pone la entrada en 3877 m (3987 hasta diciembre de 2026) y la salida en 230 m. El carril dibujado sí sigue bastante bien el real por el interior de las dos curvas.
 - La línea de salida de la foto está unos 117 m más adelante que el metro 0 del juego.
 
 ## Comprobaciones

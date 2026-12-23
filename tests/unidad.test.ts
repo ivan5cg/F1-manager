@@ -227,11 +227,16 @@ test("bandera roja: al pit-lane en fila, vuelta tras el coche de seguridad y sal
 });
 
 test("bandera roja: los doblados salen primero del pit-lane, se desdoblan y se ponen a la cola", () => {
-  const s = benchRace("silverstone", 3);
-  const L = s.L;
-  while (s.leaderLap < 40 && !s.finished) s.step();
-  const lead = s.order()[0];
-  const lapped = s.order().filter((c) => c.loc === "track" && lead.s - c.s > L).map((c) => c.id);
+  // la primera semilla con algún doblado a esas alturas de la carrera
+  const conDoblados = (semilla: number) => {
+    const s = benchRace("silverstone", semilla);
+    while (s.leaderLap < 40 && !s.finished) s.step();
+    const lead = s.order()[0];
+    return { s, lapped: s.order().filter((c) => c.loc === "track" && lead.s - c.s > s.L).map((c) => c.id) };
+  };
+  let caso = conDoblados(3);
+  for (let semilla = 4; semilla <= 8 && !caso.lapped.length; semilla++) caso = conDoblados(semilla);
+  const { s, lapped } = caso, L = s.L;
   assert.ok(lapped.length > 0, "hay doblados");
   s.redFlag("prueba");
   const ord0 = s.order().filter((c) => c.loc === "track").map((c) => c.id);
