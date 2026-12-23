@@ -120,11 +120,17 @@ export function crearTramo(datos: Perfil) {
   return { ...datos, vallado, lineas, sinArboles, protegido, enCalzada, montar: montar.bind(null, datos) };
 }
 
+/** Cuánta luz de los focos recoge cada capa de noche: lo mismo que su equivalente del circuito normal (`shaders.ts`). */
+const LUZ_FOCOS: Record<string, number> = { pista: .55, parrilla: .55, escapatorias: .42, pintura: .42, pianos: .32 };
+const luzFocos = (capa: string) => (LUZ_FOCOS[capa] ?? .2).toFixed(2);
+
 function montar(datos: Perfil, THREE: any, agregar: (objeto: any) => void, cx: number, cy: number,
   a: Extremo, b: Extremo, texturas: Record<string, {value: unknown}>,
   // terreno: cota del césped si es otra, por debajo de un tramo en paso superior.
   relieve?: ReturnType<typeof relieveComun>&{terreno?:(x:number,y:number)=>number}, suelo?: Punto[][],
-  acabado?: {paleta:number[];anuncios:unknown; longitud:number; muestra:(s:number)=>Extremo&{centro:number}}) {
+  acabado?: {paleta:number[];anuncios:unknown; longitud:number; muestra:(s:number)=>Extremo&{centro:number}},
+  // intensidad de los focos del circuito, que sube de noche
+  focos: {value: number} = { value: 0 }) {
   const geo = proyeccion(datos);
   const convertir = (p: Linea) => p.map(([x,y])=>geo.metros([x,y]));
   const borde = (e: Extremo, d: number): Punto => [e.x+e.rx*d, -e.z-e.rz*d];
@@ -155,18 +161,20 @@ function montar(datos: Perfil, THREE: any, agregar: (objeto: any) => void, cx: n
     // Los mapas de detalle del juego empaquetan la luminosidad en el canal rojo.
     m.onBeforeCompile = (shader: any) => {
       shader.uniforms.detalle = texturas[textura];
+      shader.uniforms.uFlood = focos;
       shader.uniforms.grano = { value: new THREE.Vector2(escala, intensidad) };
       shader.vertexShader = "varying vec2 plano;\n" + shader.vertexShader.replace(
         "#include <begin_vertex>", "#include <begin_vertex>\n plano = position.xz;");
-      shader.fragmentShader = "varying vec2 plano; uniform sampler2D detalle; uniform vec2 grano;\n" +
+      shader.fragmentShader = "varying vec2 plano; uniform sampler2D detalle; uniform vec2 grano; uniform float uFlood;\n" +
         shader.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>
           vec2 uvLocal = plano / grano.x;
           float fino = texture2D(detalle, uvLocal).r;
           float medio = texture2D(detalle, mat2(.8,.6,-.6,.8)*uvLocal*.24).r;
           float amplio = texture2D(detalle, uvLocal*.067).r;
           diffuseColor.rgb *= max(.35, 1. + grano.y * (fino + .75*medio + .55*amplio - 1.15));
-        `);
+        `).replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * uFlood * ${luzFocos(capa)};`);
     };
+    m.customProgramCacheKey = () => "tramo" + luzFocos(capa);
     const objeto = new THREE.Mesh(g, m);
     objeto.receiveShadow = true;
     objeto.castShadow = capa === "barreras" || capa === "vallas";
@@ -372,12 +380,13 @@ function montar(datos: Perfil, THREE: any, agregar: (objeto: any) => void, cx: n
       g.computeVertexNormals();
       const o=new THREE.Mesh(g,new THREE.MeshStandardMaterial({map:acabado.anuncios,side:THREE.DoubleSide}));
       // Leer cada celda del atlas también desde el reverso de la defensa.
-      o.material.onBeforeCompile=(shader:{fragmentShader:string})=>{
-        shader.fragmentShader=shader.fragmentShader.replace("#include <map_fragment>",`
+      o.material.onBeforeCompile=(shader:{fragmentShader:string;uniforms:Record<string,unknown>})=>{
+        shader.uniforms.uFlood=focos;
+        shader.fragmentShader="uniform float uFlood;\n"+shader.fragmentShader.replace("#include <map_fragment>",`
           vec2 uvPanel = vMapUv;
           if (!gl_FrontFacing) uvPanel.x = (2.0 * floor(uvPanel.x * 8.0) + 1.0) / 8.0 - uvPanel.x;
           diffuseColor *= texture2D(map, uvPanel);
-        `);
+        `).replace("#include <emissivemap_fragment>",`#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * uFlood * ${luzFocos("anuncios")};`);
       };
       o.userData={editorLayer:"anuncios",tramoLocal:true};
       agregar(o);

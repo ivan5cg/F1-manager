@@ -42,7 +42,7 @@ Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring, Ba
       2. Dudosos: México (foto muy oscura) y Madrid (sin construir en la foto).
       3. Urbanos: Bakú, Las Vegas, Singapur y Melbourne. La foto actual muestra la calle sin muros ni pianos; las tomas antiguas con el circuito montado están en `docs/REFERENCIAS-URBANOS.md`. En Las Vegas y Singapur solo cubren una parte.
       4. Fuera del calendario de 2027, al final: Fuji, Imola, Mugello, Nürburgring y Sepang.
-- [ ] **Activar el resto para todos los jugadores**: ya lo están Spa, Baréin, Interlagos, Silverstone, Suzuka, el Red Bull Ring, Monza, Hungaroring y Austin (`ACTIVADOS` en `src/ui/map3d/reconstruidos.ts`; se apagan en Ajustes → «Circuitos detallados»). Si no dan problemas en móviles, añadir los demás por tandas.
+- [ ] **Activar para todos los jugadores** los que se vayan terminando: los ya activados están en `ACTIVADOS` (`src/ui/map3d/reconstruidos.ts`) y se apagan en Ajustes → «Circuitos detallados». Faltan Barcelona y Zandvoort, hechos y fuera del calendario; Zandvoort tiene un pino que invade la calle de boxes, a unos 380 m de recorrido.
 - [ ] **Barreras automáticas**: es lo que más trabajo manual da. El LIDAR de 0,5 m no las distingue (probado en Zandvoort).
 - [ ] **Zandvoort**: anotar la hierba junto a la pista.
 - [ ] **Spa**: peraltes. Las alturas de Valonia (`suelo` en `fuentes.json`) se leen punto a punto, y `peraltes.py` aún no sabe usarlas así.

@@ -213,7 +213,8 @@
       "s": 4071,
       "brand": 10,
       "right": 23,
-      "left": 7.8
+      "left": 7.8,
+      "cantilever": -1
     }
   ],
   "forestCorridors": [

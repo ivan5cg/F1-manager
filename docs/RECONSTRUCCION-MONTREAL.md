@@ -100,7 +100,7 @@ Lo ven todos los jugadores. Sustituyen a los de 1960 y 3320 m; este último no e
 | 2427 | Pasarela | 23 / 23 |
 | 3031 | Pasarela del gran premio | 13 / 16 |
 | 3727 | Pasarela | 23,5 / 10,5 |
-| 4071 | Pórtico | 23 / 7,8 |
+| 4071 | Pórtico. Se dibuja en voladizo: el pilar izquierdo, sobre el muro de boxes, invadía el carril | 23 / 7,8 (sin pilar) |
 
 - Los 12 se dibujan con y sin la reconstrucción. El pórtico de meta (9 m) no se ha puesto porque el juego ya pone el suyo.
 - **Árboles**: cuatro `noTreeZones` donde el motor los sembraba dentro de las escapatorias (715–800 y 2015–2150 m, izquierda; 1240–1395 m, derecha) y en la isla de la chicane.
