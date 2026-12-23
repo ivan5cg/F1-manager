@@ -2322,7 +2322,7 @@ function buildWorld() {
   };
   // Cota común de los tramos reconstruidos. Se crea en cuanto se conoce el carril, que se apoya en ella.
   let relieve = null;
-  const creaRelieve = (dist, corrige) => relieveComun(T, tramos.some(({tramo}) => tramo.relieveSuave), dist, ovp ? { sobre: ovp.sOver, bajo: ovp.sUnder, ds: T.ds } : undefined, corrige);
+  const creaRelieve = (dist, corrige) => relieveComun(T, tramos.some(({tramo}) => tramo.relieveSuave), dist, ovp ? { sobre: ovp.sOver, bajo: ovp.sUnder, ds: T.ds } : undefined, corrige, tramos.some(({ tramo }) => tramo.escalones));
   // Con tramos reconstruidos la cinta del carril empieza donde acaba la calzada, para no asomar sobre ella. Recorta el
   // borde del lado de la pista; `sitio(l, m)` da el punto a l medias anchuras y m metros.
   const recortaCarril = (cols, lado, sitio) => {
@@ -3479,17 +3479,21 @@ function buildWorld() {
     const lwWall = T.SH - 0.02, lwRoof = T.SH + 0.08;
     const Q = (x, y, z, lw, u, v) => [x, y, z, lw, 0, u, v];
     // de Blender (bloque 5): galería del lado del mar, muro de la ladera, techo con el paseo y las dos bocas
+    // Con tramos, las paredes se abren hasta dejar 75 cm detrás de la línea medida; el techo va con ellas.
+    const abre = (s, sg) => !tramos.length ? 0 : Math.max(0, ...[-segL / 2, 0, segL / 2].map((d) =>
+      sg * arrAt(T.bordes[sg > 0 ? 1 : 0], s + d) + 0.75 - lwWall * W_REAL * arrAt(T.wr, s + d)));
     const kG = KE("tunel_galeria"), kM = KE("tunel_muro"), kT = KE("tunel_techo"), kB = KE("tunel_boca"), sh = hT / 6.4;
     for (let k = 0; kG && kM && kT && kB && k < nSeg; k++) {
       const sc = tun.s0 + (k + 0.5) * segL, x0 = -segL / 2 - 0.35, x1 = segL / 2 + 0.35, uo = k * segL;
+      const techo = [[-lwRoof, -abre(sc, -1)], [lwRoof, abre(sc, 1)]];
       for (const sg of [-1, 1]) {
         const t = sg === openS ? kG : kM;
-        B.at(sc, sg); kitPut(t, 0, x1 - x0, t.D, t.H * sh, 2.5, lwWall, 0, 0xffffff, 0, 0, uo, sg > 0);
+        B.at(sc, sg); kitPut(t, 0, x1 - x0, t.D, t.H * sh, 2.5, lwWall, abre(sc, sg), 0xffffff, 0, 0, uo, sg > 0);
       }
       B.at(sc, 1);
-      kitSpan(kT, [-lwRoof, 0], [lwRoof, 0], 0xffffff, 0, 1, { sx: (x1 - x0) / kT.D, sy: sh });
-      if (k === 0) kitSpan(kB, [-lwRoof, 0], [lwRoof, 0], 0xffffff, 0, 2, { sy: sh, xo: x0 });
-      if (k === nSeg - 1) kitSpan(kB, [-lwRoof, 0], [lwRoof, 0], 0xffffff, 1, 2, { sy: sh, xo: x1, flip: true });
+      kitSpan(kT, ...techo, 0xffffff, 0, 1, { sx: (x1 - x0) / kT.D, sy: sh });
+      if (k === 0) kitSpan(kB, ...techo, 0xffffff, 0, 2, { sy: sh, xo: x0 });
+      if (k === nSeg - 1) kitSpan(kB, ...techo, 0xffffff, 1, 2, { sy: sh, xo: x1, flip: true });
     }
     for (let k = 0; !(kG && kM && kT && kB) && k < nSeg; k++) {
       const sc = tun.s0 + (k + 0.5) * segL, x0 = -segL / 2 - 0.35, x1 = segL / 2 + 0.35, uo = k * segL;
@@ -4696,16 +4700,21 @@ function buildWorld() {
             T.env.wet(pc.x + pc.rx * lat1 + btx, pc.z + pc.rz * lat1 + btz) ||
             T.env.wet(pc.x + pc.rx * lat1 - btx, pc.z + pc.rz * lat1 - btz)
           );
+          // con tramos, tampoco encima de una escapatoria ni delante de las defensas
+          const invade = tramos.length > 0 && [-0.5, 0, 0.5].some((a) => [0, 0.5, 1].some((b) => {
+            const l = sg * (lw * W_REAL * T.wr[iOf(sc)] + lm + b * D), x = pc.x + pc.rx * l + pc.tx / ht * a * len, z = pc.z + pc.rz * l + pc.tz / ht * a * len;
+            return tramos.some(({ tramo }) => tramo.protegido(x, z, 1) || tramo.sinArboles(x, z, 1));
+          }));
           // Singapur: en las curvas (el casco antiguo), shophouses de soportales entre las torres
           const ck = cityK.length ? pickCity(isT && !(isBay && curvy && hashS(sc, sg) < 0.6), h, sc * 0.37 + sg) : null;
-          if (!wet && ck) for (const dd of [D, D * 0.5]) { if (tryAdd(() => {
+          if (!wet && !invade && ck) for (const dd of [D, D * 0.5]) { if (tryAdd(() => {
             B.at(sc, sg);
             // retranqueada lo que vuelan balcones, aleros y marquesinas (hasta 3 m), para no pisar la línea de fachada de siempre
             const vuelo = (ck.tpl.zv ?? 0) * (dd / ck.tpl.D);
             kitPut(ck.tpl, -len / 2, len / 2, dd, ck.tpl.H, 7, lw, lm, c, seed, Math.floor(hashS(sc, 3.1 * sg) * 16), 0, sg > 0, 0xffffff, vuelo);
             if (!isT && !isStone) rnd2(); // el mismo azar que el edificio de siempre: el resto de la ciudad no se mueve
           }, 1)) break; }
-          if (!wet && !ck) for (const dd of [D, D * 0.5]) if (tryAdd(() => {
+          if (!wet && !invade && !ck) for (const dd of [D, D * 0.5]) if (tryAdd(() => {
             B.at(sc, sg);
             B.box(-len / 2, len / 2, -4, h, 0, dd, lw, lm, c, { front: [bPat, seed], top: [8, 0] });
             if (roof) B.box(-len / 2 - 0.3, len / 2 + 0.3, h, h + 0.7, -0.4, dd + 0.4, lw, lm, 0xa65a3a, { front: [9, 0], top: [8, 0] });
