@@ -7,7 +7,7 @@ import { Rng, clamp } from "./rng";
 import { Compound, COMPOUNDS, DRY, HiddenTyre, TyreSet, newSet, updateSet, setGrip, setWear, WET, driverRough, steadyGrip, bestWaterGrip, waterWear, wearGrip, baseWear, rubberGrip } from "./tyres";
 import { msTimeAtGrip } from "./track";
 import { forecast, Forecast } from "./weather";
-import type { Session, Car, TeamDef, Run, LapInfo, Respuesta, Pregunta } from "./session";
+import { PIT_DT, PIT_SG, type Session, type Car, type TeamDef, type Run, type LapInfo, type Respuesta, type Pregunta } from "./session";
 
 /** Las preguntas de los libres (bloque 9 de PLAN-REALISMO-EN-PISTA.md). */
 export const PREGUNTAS: Record<Pregunta, string> = { medio: "¿Cuánto dura el medio?", duro: "¿Cómo calienta el duro?", trafico: "¿Cuánto cuesta el tráfico?" };
@@ -472,7 +472,7 @@ export function teamForecast(sess: Session, car: Car): Forecast {
 
 /** Juego disponible de un compuesto: el más nuevo, o uno usado aprovechable. */
 export function pickSet(car: Car, c: Compound, preferNew: boolean): TyreSet | undefined {
-  const sets = car.e.sets.filter((s) => s.c === c && !s.returned && !s.punctured && s !== car.tyres);
+  const sets = car.e.sets.filter((s) => s.c === c && !s.returned && !s.conditionalWet && !s.punctured && s !== car.tyres);
   if (!sets.length) return undefined;
   sets.sort((a, b) => setWear(a) - setWear(b));
   if (!preferNew) {
@@ -629,6 +629,12 @@ export function aiDecide(sess: Session, car: Car, adviceOnly = false): string | 
   const total = sess.laps;
   const left = total - done;
   if (left < 1 || car.pitRequest) return null;
+  if (car.servePen && sess.flag === "green") {
+    const tok = car.servePen.kind === "dt" ? PIT_DT : PIT_SG;
+    if (!adviceOnly) { car.pitRequest = tok; car.pitWhy = `${car.servePen.kind.toUpperCase()} v${done}`; }
+    else car.adviceWhy = `hay que cumplir el ${car.servePen.kind === "dt" ? "Drive-Through" : "Stop-and-Go (10 s)"} (${car.servePen.lapsLeft} v restantes)`;
+    return tok;
+  }
   const decideC = (c: Compound) => {
     // sin intermedios, el de lluvia solo si hay agua para él: con poca se recalienta y se deshace en unas vueltas
     const alt: Compound | null = c === "I" ? (sess.avgWater() > WET.iw * 0.6 ? "W" : null) : c === "W" ? "I" : "M";
@@ -955,12 +961,13 @@ export function aiErs(sess: Session, car: Car) {
   const defending = chased < 1.0;
   // la batería sube y baja dentro de la vuelta: el modo se decide con la media reciente
   const soc = car.socAvg ?? car.soc;
+  const maxMode = (sess.opt.year ?? 2026) >= 2027 && sess.lowGrip ? 1 : 3;
   if (soc < 0.6) car.ers = 0;
-  else if (attacking && soc > 1.2) car.ers = car.followGap < 0.5 ? 3 : 2;
+  else if (attacking && soc > 1.2) car.ers = Math.min(maxMode, car.followGap < 0.5 ? 3 : 2);
   // defenderse también gasta: en 2026 sin batería en recta el modo adelantamiento del otro pasa sin oposición
-  else if (defending && soc > 1.1) car.ers = chased < 0.5 && soc > 1.6 ? 3 : soc > 1.3 ? 2 : 1;
+  else if (defending && soc > 1.1) car.ers = Math.min(maxMode, chased < 0.5 && soc > 1.6 ? 3 : soc > 1.3 ? 2 : 1);
   else if (soc < 2.2) car.ers = 0;
-  else if (soc > 3.6) car.ers = 2;
+  else if (soc > 3.6) car.ers = Math.min(maxMode, 2);
   else car.ers = 1;
 }
 
@@ -973,7 +980,7 @@ function reserveSoft(sess: Session) {
 }
 
 function setForPractice(sess: Session, car: Car, c: Compound): TyreSet | undefined {
-  const avail = (x: Compound) => car.e.sets.filter((s) => s.c === x && !s.returned && !s.reservedQ3 && !s.punctured);
+  const avail = (x: Compound) => car.e.sets.filter((s) => s.c === x && !s.returned && !s.reservedQ3 && !s.conditionalWet && !s.punctured);
   const sets = avail(c);
   const fresh = sets.filter((s) => s.laps === 0);
   const usedOk = sets.filter((s) => s.laps > 0 && setWear(s) < 0.55).sort((a, b) => setWear(a) - setWear(b));
@@ -1034,7 +1041,7 @@ function assignPracticeSets(sess: Session, car: Car, specs: PracticeSpec[]): Run
   const planned = new Map<string, number>(); // desgaste previsto en esta sesión por juego
   const est = (s: TyreSet) => setWear(s) + (planned.get(s.id) ?? 0);
   const isFresh = (s: TyreSet) => s.laps === 0 && !planned.has(s.id);
-  const avail = (c: Compound) => car.e.sets.filter((s) => s.c === c && !s.returned && !s.reservedQ3 && !s.punctured);
+  const avail = (c: Compound) => car.e.sets.filter((s) => s.c === c && !s.returned && !s.reservedQ3 && !s.conditionalWet && !s.punctured);
   const nFresh = (c: Compound) => avail(c).filter(isFresh).length;
   let budget = softBudget(sess, car);
   const pick = (sp: PracticeSpec): TyreSet | undefined => {
@@ -1412,7 +1419,7 @@ function qualiSet(sess: Session, car: Car, c: Compound, lastRun: boolean, risk: 
   const part = sess.parts[sess.part];
   const needNewMed = y2027 && sess.kind === "SQ" && part?.compound === "M" && c === "M" && sess.avgWater() < WET.si;
   const sets = car.e.sets
-    .filter((s) => s.c === c && !s.returned && !s.reservedQ3 && !s.punctured && s !== car.tyres && (!needNewMed || s.laps === 0))
+    .filter((s) => s.c === c && !s.returned && !s.reservedQ3 && !s.conditionalWet && !s.punctured && s !== car.tyres && (!needNewMed || s.laps === 0))
     .sort((a, b) => setWear(a) - setWear(b));
   if (!sets.length) return undefined;
   if (!DRY.includes(c)) return sets[0];

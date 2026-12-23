@@ -1,7 +1,7 @@
 import { CIRCUITS, TEAMS, DRIVERS, MARKET, BASE_TEAMS, getTrack, calendarOf } from "../data";
 import { esc, fmtLap, tyreHtml, setLabel, groupSets, fmtStep, fmtStepRange } from "../common";
 import type { SeasonState } from "../../sim/season";
-import { Weekend, WeekendState } from "../../sim/weekend";
+import { Weekend, WeekendState, raceLapsOf } from "../../sim/weekend";
 import { puPenalty } from "../../sim/powerunit";
 import { publicDriver } from "../../sim/market";
 import { SESSION_NAMES, SessionKind, isRaceKind, isQualiKind, Car, Session, LongRun, TeamDef, DriverDef } from "../../sim/session";
@@ -27,7 +27,12 @@ function eligibleRookiesOf(s: SeasonState, year: number): DriverDef[] {
 /** Los juegos de un piloto, agrupados (los iguales, en una sola etiqueta con su número). */
 export function setPills(sets: TyreSet[]): string {
   const sorted = [...sets].sort((a, b) => Number(!!a.returned) - Number(!!b.returned) || ALL.indexOf(a.c) - ALL.indexOf(b.c) || setWear(a) - setWear(b));
-  return groupSets(sorted).map((g) => `<span class="pill" style="${g.sets[0].returned ? "opacity:.35;text-decoration:line-through" : ""}">${tyreHtml(g.c)} ${setLabel(g.sets[0])}${g.sets.length > 1 ? ` <b>×${g.sets.length}</b>` : ""}</span>`).join("");
+  return groupSets(sorted).map((g) => {
+    const s0 = g.sets[0];
+    const sty = s0.returned ? "opacity:.35;text-decoration:line-through" : s0.conditionalWet ? "opacity:.5;border-style:dashed" : "";
+    const tit = s0.conditionalWet ? ` title="Intermedio condicional (solo si llueve)"` : "";
+    return `<span class="pill" style="${sty}"${tit}>${tyreHtml(g.c)} ${setLabel(s0)}${g.sets.length > 1 ? ` <b>×${g.sets.length}</b>` : ""}${s0.conditionalWet ? " *" : ""}</span>`;
+  }).join("");
 }
 
 /** Tabla «lo que saben tus ingenieros»: ritmo, caída y vida de cada compuesto, con su error. */
@@ -90,10 +95,11 @@ export function nextSteps(wk: Weekend, team: TeamDef, mine: { id: number; d: Dri
   const nameLow = SESSION_NAMES[next];
   const out: string[] = [];
   if (rookieWarn) out.push(rookieWarn);
-  // unidad de potencia fuera del cupo (solo se puede cambiar antes de Libres 1)
-  if (st.pu && st.next === 0) for (const e of mine) {
+  // unidad de potencia fuera del cupo (antes de Libres 1 o tras romper parque cerrado)
+  if (st.pu) for (const e of mine) {
+    if (st.next !== 0 && !st.parcFermeBroken?.[e.id]) continue;
     const p = st.pu[e.id];
-    if (p && puPenalty(p)) out.push(`<b>${esc(e.d.abrev)}</b> estrena una unidad de potencia fuera del cupo: <span class="redt">${puPenalty(p)} puestos de sanción</span> en la carrera. Puedes cambiarla abajo, en «Unidades de potencia», hasta Libres 1.`);
+    if (p && puPenalty(p)) out.push(`<b>${esc(e.d.abrev)}</b> estrena una unidad de potencia fuera del cupo: <span class="redt">${puPenalty(p)} puestos de sanción</span> en la carrera. Puedes cambiarla abajo, en «Unidades de potencia».`);
   }
   // sanción de la carrera anterior sin cumplir: puestos en la parrilla de esta
   for (const e of mine) { const g = st.gridPens?.[e.id]; if (g) out.push(`<b>${esc(e.d.abrev)}</b> arrastra <span class="redt">${g.places} puestos de sanción</span> en la parrilla de la carrera: ${esc(g.why)} en la carrera anterior.`); }
@@ -106,7 +112,7 @@ export function nextSteps(wk: Weekend, team: TeamDef, mine: { id: number; d: Dri
     out.push(`Tu meteorólogo da un <b>${pct} %</b> de lluvia en ${nameLow}: ${what}.${inter}`);
   }
   const k = st.knowledge[team.id];
-  const fresh = (c: Compound) => Math.min(...mine.map((e) => e.sets.filter((x) => x.c === c && x.laps === 0 && !x.returned && !x.reservedQ3).length));
+  const fresh = (c: Compound) => Math.min(...mine.map((e) => e.sets.filter((x) => x.c === c && x.laps === 0 && !x.returned && !x.reservedQ3 && !x.conditionalWet).length));
   const pctErr = (c: Compound) => `±${Math.round(k.noise[c] * 100)} %`;
   const cname = (c: Compound) => COMPOUNDS[c].name.toLowerCase();
   if (next.startsWith("FP")) {
@@ -123,7 +129,7 @@ export function nextSteps(wk: Weekend, team: TeamDef, mine: { id: number; d: Dri
   } else {
     const grid = wk.grid(next);
     const pen = next === "RACE" ? wk.penalties() : {};
-    out.push(`Salís <b>${mine.map((e) => `${esc(e.d.abrev)} P${grid.indexOf(e.id) + 1}${pen[e.id] ? ` (sanción de ${pen[e.id]} puestos)` : ""}`).join(" y ")}</b>. En la parrilla eliges estrategia, neumático de salida y gasolina: con «Exacto» no sobra nada si atacas; «Con margen» es más seguro.`);
+    out.push(`Salís <b>${mine.map((e) => `${esc(e.d.abrev)} ${st.pitLaneStart?.[e.id] ? "PIT" : `P${grid.indexOf(e.id) + 1}`}${pen[e.id] ? ` (sanción de ${pen[e.id]} puestos)` : ""}`).join(" y ")}</b>. En la parrilla eliges estrategia, neumático de salida y gasolina: con «Exacto» no sobra nada si atacas; «Con margen» es más seguro.`);
     const worst = DRY.filter((c) => k.noise[c] > 0.1).sort((a, b) => k.noise[b] - k.noise[a])[0];
     if (next === "RACE" && worst) out.push(`Con el ${cname(worst)} tus ingenieros aún tienen un error de ${pctErr(worst)}: si lo usas, vigila cuánto cae en las primeras vueltas y replanifica en el Muro.`);
   }
@@ -141,19 +147,25 @@ function setupPanel(wk: Weekend, team: TeamDef, mine: { id: number; name: string
   const ss = wk.st.setup;
   if (!ss) return "";
   const locked = wk.setupLocked(), est = setupEstimate(ss, team), prop = proposedSetup(ss, team);
+  const next = wk.nextKind();
   const laps = ss.teams[team.id]?.laps ?? 0, h = setupHalfRange(est.sigma);
   const range = (x: number) => fmtStepRange(x, h);
   const steps = Array.from({ length: SETUP_MAX - SETUP_MIN + 1 }, (_, i) => SETUP_MIN + i);
-  const can = !locked && !pending;
+  const anyCan = !pending && (!locked || mine.some(({ id }) => !!wk.st.parcFermeBroken?.[id]));
   return `<div class="panel"><div class="hd"><span class="t">Reglajes</span>${locked ? `<span class="small yellow">Parque cerrado</span>` : ""}</div><div class="bd">
     <div class="small" style="margin-bottom:6px">El ingeniero cree que el óptimo en seco está en carga <b>${range(est.a)}</b> y en altura <b>${range(est.r)}</b> (${laps ? `${laps} vueltas de libres` : "sin vueltas de libres todavía"}; cuantas más, más afina). Con la pista mojada pide más carga (unos ${fmtStep(WET_SHIFT.a)}) y más altura (${fmtStep(WET_SHIFT.r)}).</div>
     ${mine.map(({ id, name }) => {
+      const broken = !!wk.st.parcFermeBroken?.[id];
+      const can = (!locked || broken) && !pending;
       const cur = carSetup(ss, id, team, true);
+      const breakBtn = locked && !pending && next && isRaceKind(next) && !broken
+        ? `<div style="margin-top:4px"><button class="small red" data-bpf="${id}">Romper Parque Cerrado (salir desde Pit Lane)</button></div>`
+        : broken ? `<div class="small redt" style="margin-top:4px">Parque cerrado roto · Salida desde Pit Lane (reglaje y UP desbloqueados)</div>` : "";
       return `<div class="setrow"><b>${esc(name)}</b><div class="pl-set">${setupPlanoHtml(cur.a, cur.r, `ps${id}`)}</div>${SETUP_ROWS.map(({ k, name: n, lo, hi }) => `<div class="setline"><span class="small dim">${n}</span><span class="small dim">${lo}</span><div class="seg">${steps.map((v) =>
-        `<button data-su="${id}" data-k="${k}" data-v="${v}" class="${cur[k] === v ? "on" : ""}${prop[k] === v ? " prop" : ""}"${can ? "" : " disabled"}>${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v)}</button>`).join("")}</div><span class="small dim">${hi}</span></div>`).join("")}</div>${cur.r < est.r - 0.5 ? `<div class="small redt" style="margin-top:2px">Más baja de lo que cree el ingeniero: gana en las curvas rápidas, pero en carrera los bordillos pueden dañar el fondo, y eso no se arregla en boxes.</div>` : ""}`;
+        `<button data-su="${id}" data-k="${k}" data-v="${v}" class="${cur[k] === v ? "on" : ""}${prop[k] === v ? " prop" : ""}"${can ? "" : " disabled"}>${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v)}</button>`).join("")}</div><span class="small dim">${hi}</span></div>`).join("")}${breakBtn}</div>${cur.r < est.r - 0.5 ? `<div class="small redt" style="margin-top:2px">Más baja de lo que cree el ingeniero: gana en las curvas rápidas, pero en carrera los bordillos pueden dañar el fondo, y eso no se arregla en boxes.</div>` : ""}`;
     }).join("")}
-    ${can && mine.some(({ id }) => ss.cars[id]) ? `<button id="suprop" style="width:100%">Volver a lo que propone el ingeniero</button>` : ""}
-    <div class="small dim" style="margin-top:6px">${locked ? "Desde la clasificación el coche no se toca: es el mismo para la carrera." : pending ? "Termina la sesión a medias para cambiar el reglaje." : "El punto marca la propuesta del ingeniero. Más carga: más paso por curva y menos punta, gasta menos goma y sufre más detrás de otro. Más baja: más agarre en las curvas rápidas, pero toca el suelo en las lentas y gasta más. Al acabar cada libre el ingeniero vuelve a montar su propuesta con lo aprendido. Se fija al empezar la clasificación."}</div>
+    ${anyCan && mine.some(({ id }) => ss.cars[id]) ? `<button id="suprop" style="width:100%">Volver a lo que propone el ingeniero</button>` : ""}
+    <div class="small dim" style="margin-top:6px">${locked ? "Desde la clasificación el coche no se toca salvo rompiendo el parque cerrado (Art. B3.5.3 / B5.3), lo que obliga a salir desde el Pit Lane." : pending ? "Termina la sesión a medias para cambiar el reglaje." : "El punto marca la propuesta del ingeniero. Más carga: más paso por curva y menos punta, gasta menos goma y sufre más detrás de otro. Más baja: más agarre en las curvas rápidas, pero toca el suelo en las lentas y gasta más. Al acabar cada libre el ingeniero vuelve a montar su propuesta con lo aprendido. Se fija al empezar la clasificación."}</div>
   </div></div>`;
 }
 
@@ -166,6 +178,13 @@ function wireSetup(root: HTMLElement, wk: Weekend, team: TeamDef, redraw: () => 
     cur[k] = Number(b.dataset.v);
     ss.cars[id] = cur;
     redraw();
+  }));
+  root.querySelectorAll<HTMLButtonElement>("[data-bpf]").forEach((b) => (b.onclick = () => {
+    const id = Number(b.dataset.bpf);
+    if (confirm("¿Romper el parque cerrado de este coche? Desbloqueará su reglaje y sus elementos de UP, pero obligará a salir desde el Pit Lane.")) {
+      wk.breakParcFerme(id);
+      redraw();
+    }
   }));
   const rp = root.querySelector<HTMLButtonElement>("#suprop");
   if (rp) rp.onclick = () => { ss.cars = {}; redraw(); };
@@ -266,7 +285,7 @@ export function abrir(nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaHa
       <div class="sala-sec" data-sec="pizarra_reglajes">
         ${setupPanel(wk, team, mine.map((e) => ({ id: e.id, name: e.d.nombre })), !!pending)}
       </div>
-      ${st.pu ? `<div class="sala-sec" data-sec="banco_motores">${puPanel(st, mine.map((e) => e.id), mine.map((e) => e.d.nombre), team, def.vueltas, track.length / 1000)}</div>` : ""}
+      ${st.pu ? `<div class="sala-sec" data-sec="banco_motores">${puPanel(st, mine.map((e) => e.id), mine.map((e) => e.d.nombre), team, raceLapsOf(def, track.length, st.year), track.length / 1000)}</div>` : ""}
       <div class="sala-sec" data-sec="pantallas_muro">
         ${longRunsPanel(weekendLongRuns(st), s.playerTeam)}
         <div class="panel"><div class="hd"><span class="t">Lo que saben tus ingenieros</span></div><div class="bd" style="padding:0">

@@ -10,7 +10,12 @@ import {
   CustomTeam, MarketBoss, MarketDriver, MarketEngine, MarketTech, buildGrid, costOf, clauseOf, priceOf, publicDriver, trueDriver,
   trueBoss, trueTech, trueEngine, band, DRIVER_BAND_SD, devBudgetMult, NEW_TEAM, PLAYER_TEAM_ID, devMean,
 } from "../sim/market";
-import { PU_QUOTA, quotaOf, nextPuPenalty, PU_LIFE_KM, PU_WEEKEND_KM, puLife, puPowerLoss, puRaceRisk, fitUnit, PuState } from "../sim/powerunit";
+import {
+  PU_QUOTA, PU_ELEMENTS, PU_ELEM_SHORT, PU_ELEM_NAMES, PU_ELEM_LIFE,
+  quotaOf, nextPuPenalty, nextPoolPenalty, poolPenalty, puPenalty,
+  PU_LIFE_KM, PU_WEEKEND_KM, puLife, elemLife, puPowerLife, puPowerLoss,
+  puRaceRisk, puElemsRaceRisk, fitUnit, fitElem, type PuState, type PuElemKey,
+} from "../sim/powerunit";
 
 const app = () => document.getElementById("app")!;
 const M = MARKET;
@@ -227,17 +232,60 @@ export function puSummary(pu: Record<number, PuState> | undefined, ids: number[]
   return ids.map((id, k) => {
     const p = pu[id];
     if (!p) return "";
+    if (p.elements) {
+      const chips = PU_ELEMENTS.map((ek) => {
+        const pool = p.elements![ek];
+        const u = pool.units[pool.cur];
+        const pct = Math.round(elemLife(ek, u.km) * 100);
+        const over = pool.units.length > pool.quota;
+        return `<span class="pill${over ? " redt" : pct >= 85 ? " yellow" : ""}" style="${u.broken ? "opacity:.45;text-decoration:line-through" : ""}" title="${esc(PU_ELEM_NAMES[ek])} · ${pool.units.length}/${pool.quota}">${PU_ELEM_SHORT[ek]} ${pct}% <small class="dim">${pool.units.length}/${pool.quota}</small></span>`;
+      }).join(" ");
+      return `<div class="row wrap small" style="gap:4px;margin-top:4px"><b style="width:44px">${esc(names[k])}</b><span class="grow row wrap" style="gap:4px">${chips}</span></div>`;
+    }
     return `<div class="row small" style="gap:6px;margin-top:3px"><b style="width:44px">${esc(names[k])}</b><span class="grow">${p.units.map((u, i) => `<span class="pill${i === p.cur ? " yellow" : ""}" style="${u.broken ? "opacity:.45;text-decoration:line-through" : ""}">U${i + 1} ${Math.round(puLife(u.km) * 100)} %</span>`).join(" ")}</span><span class="dim">${Math.min(p.units.length, quotaOf(p))}/${quotaOf(p)} del cupo${p.units.length > quotaOf(p) ? ` <span class="redt">+${p.units.length - quotaOf(p)}</span>` : ""}</span></div>`;
   }).join("");
 }
 
-/** Panel del fin de semana: qué unidad lleva cada piloto, con lo que pierde y su riesgo; se elige antes de Libres 1. */
+/** Panel del fin de semana: qué unidad (o elemento en 2027+) lleva cada piloto, con lo que pierde y su riesgo. */
 export function puPanel(st: WeekendState, ids: number[], names: string[], team: TeamDef, laps: number, lapKm: number): string {
   if (!st.pu) return "";
-  const editable = st.next === 0;
   const spp = secPerPower(st.circuitId);
+  const anyEditable = ids.some((id) => st.next === 0 || !!st.parcFermeBroken?.[id]);
+  const hasElems = ids.some((id) => !!st.pu![id]?.elements);
   const rows = ids.map((id, k) => {
     const p = st.pu![id];
+    const editable = st.next === 0 || !!st.parcFermeBroken?.[id];
+    if (p.elements) {
+      const elemsKm = Object.fromEntries(PU_ELEMENTS.map((ek) => [ek, p.elements![ek].units[p.elements![ek].cur].km])) as Record<PuElemKey, number>;
+      const loss = puPowerLoss(puPowerLife(elemsKm, 300)) * spp;
+      const risk = puElemsRaceRisk(elemsKm, team.fiabilidad, laps, lapKm);
+      const pen = puPenalty(p);
+      const elemRows = PU_ELEMENTS.map((ek) => {
+        const pool = p.elements![ek];
+        const base = pool.base ?? pool.units.length;
+        const opts = pool.units.map((u, i) => ({ u, i })).filter(({ u, i }) => !u.broken && (i < base || i === pool.cur));
+        const nextPen = nextPoolPenalty(pool);
+        const curPen = poolPenalty(pool);
+        const btns = opts.filter(({ i }) => i < base).map(({ u, i }) => {
+          const on = i === pool.cur;
+          return `<button class="small${on ? " on" : ""}"${editable ? ` data-pu="${id}" data-elem="${ek}" data-u="${i}"` : " disabled"}>U${i + 1} ${Math.round(elemLife(ek, u.km) * 100)}%</button>`;
+        }).join("");
+        const newOn = pool.cur >= base;
+        const newBtn = editable || newOn
+          ? `<button class="small${newOn ? " on" : ""}"${editable ? ` data-pu="${id}" data-elem="${ek}" data-u="new"` : " disabled"} title="${nextPen ? `Fuera de cupo: +${nextPen} p.` : "Dentro del cupo"}">${newOn ? `Nueva (U${pool.cur + 1})` : `+Nueva${nextPen ? ` (+${nextPen}p)` : ""}`}</button>`
+          : "";
+        return `<div class="row wrap small" style="gap:4px;margin-top:3px;align-items:center">
+          <b style="width:52px" title="${esc(PU_ELEM_NAMES[ek])}">${PU_ELEM_SHORT[ek]}</b>
+          <span class="dim" style="width:34px">${Math.min(pool.units.length, pool.quota)}/${pool.quota}</span>
+          <span class="grow row wrap" style="gap:3px">${btns}${newBtn}</span>
+          ${curPen ? `<span class="redt">+${curPen} p.</span>` : ""}
+        </div>`;
+      }).join("");
+      return `<div style="margin-bottom:10px">
+        <div class="row"><b class="grow">${esc(names[k])}</b><span class="small ${pen ? "redt" : "dim"}">${loss < 0.005 ? "sin pérdida" : `−${fx(loss, 2)} s/v`} · avería ~${fx(risk * 100, risk < 0.1 ? 1 : 0)} %${pen ? ` · +${pen} p. sanción` : ""}</span></div>
+        ${elemRows}
+      </div>`;
+    }
     const base = p.base ?? p.units.length;
     const opts = p.units.map((u, i) => ({ u, i })).filter(({ u, i }) => !u.broken && (i < base || i === p.cur));
     const newIdx = p.units.findIndex((u, i) => i >= base && !u.broken);
@@ -256,18 +304,24 @@ export function puPanel(st: WeekendState, ids: number[], names: string[], team: 
       ${(editable || p.cur >= base) && nextNewExtra ? `<div class="small ${p.cur >= base ? "redt" : "dim"}">Una nueva está fuera del cupo: ${nextPuPenalty(p)} puestos de sanción en la parrilla de la carrera.</div>` : ""}
     </div>`;
   }).join("");
+  const note = hasElems
+    ? `Elementos FIA (Art. B8.2.2/B8.2.3): ICE/TC/EXH (~${fx(PU_ELEM_LIFE.ICE / 1000, 1)}–${fx(PU_ELEM_LIFE.EXH / 1000, 1)}k km) y ES/CE/MGU-K (~${fx(PU_ELEM_LIFE.ES / 1000, 1)}–${fx(PU_ELEM_LIFE.CE / 1000, 1)}k km). Primera unidad extra de cada elemento: +10 puestos; siguientes: +5. ${anyEditable ? "Se puede cambiar antes de Libres 1 o tras romper Parque Cerrado." : "Ya montados para este fin de semana."}`
+    : `Vida nominal ~${fx(PU_LIFE_KM / 1000, 1)} mil km (un fin de semana gasta ~${PU_WEEKEND_KM}; el modo de motor alto la gasta un 60 % más deprisa y el de ahorro un 25 % menos). Con el desgaste pierde potencia (s/v en este circuito, a mitad de fin de semana) y se rompe más. ${anyEditable ? "El equipo propone la marcada; se puede cambiar hasta Libres 1." : "Ya está montada para este fin de semana."} Una unidad rota no se puede volver a usar.`;
   return `<div class="panel"><div class="hd"><span class="t">Unidades de potencia</span></div><div class="bd">
     ${rows}
-    <div class="small dim">Vida nominal ~${fx(PU_LIFE_KM / 1000, 1)} mil km (un fin de semana gasta ~${PU_WEEKEND_KM}; el modo de motor alto la gasta un 60 % más deprisa y el de ahorro un 25 % menos). Con el desgaste pierde potencia (s/v en este circuito, a mitad de fin de semana) y se rompe más. ${editable ? "El equipo propone la marcada; se puede cambiar hasta Libres 1." : "Ya está montada para este fin de semana."} Una unidad rota no se puede volver a usar.</div>
+    <div class="small dim">${note}</div>
   </div></div>`;
 }
 
-/** Engancha los botones del panel de unidades: cambia la unidad y vuelve a dibujar. */
+/** Engancha los botones del panel de unidades: cambia la unidad o elemento y vuelve a dibujar. */
 export function wirePu(st: WeekendState, onChange: () => void) {
   document.querySelectorAll<HTMLElement>("[data-pu]").forEach((el) => (el.onclick = () => {
-    const p = st.pu?.[Number(el.dataset.pu)];
-    if (!p || st.next !== 0) return;
-    fitUnit(p, el.dataset.u === "new" ? "new" : Number(el.dataset.u));
+    const id = Number(el.dataset.pu);
+    const p = st.pu?.[id];
+    if (!p || (st.next !== 0 && !st.parcFermeBroken?.[id])) return;
+    const choice = el.dataset.u === "new" ? "new" : Number(el.dataset.u);
+    if (el.dataset.elem && p.elements) fitElem(p, el.dataset.elem as PuElemKey, choice);
+    else fitUnit(p, choice);
     onChange();
   }));
 }

@@ -139,7 +139,7 @@ export function empezarFinDeSemana(nav: Nav, s: SeasonState) {
       s.weekend.gridPens = gp;
       s.gridPens = [];
     }
-    if (s.equipo) preparePu(s.weekend, s.pu, DRIVERS.length, quotaFor(cal.length, yearOf(s)));
+    if (s.equipo) preparePu(s.weekend, s.pu, DRIVERS.length, quotaFor(cal.length, yearOf(s)), cal.length);
     saveSeason(s);
   }
   nav.weekend();

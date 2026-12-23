@@ -400,7 +400,7 @@ function realWeekend(s: SeasonState, r: number, calIds: string[], where: string,
     s.weekend.gridPens = gp;
     s.gridPens = [];
   }
-  if (s.equipo) preparePu(s.weekend, s.pu, DRIVERS.length, quotaFor(calIds.length, s.year));
+  if (s.equipo) preparePu(s.weekend, s.pu, DRIVERS.length, quotaFor(calIds.length, s.year), calIds.length);
   const st = s.weekend;
   const extra: Partial<RaceLog> = {};
   let wet = false;

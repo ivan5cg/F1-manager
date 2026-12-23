@@ -11,7 +11,7 @@ import { hechosDeSesion, type Hecho } from "./cronica";
 import { TeamKnowledge, buildKnowledge, planOptions } from "./strategy";
 import { SessionSnapshot, snapshotConditions, applySnapshot } from "./snapshot";
 import type { RaceSummary } from "./season";
-import { PuState, autoFit, bestSpare, clonePu, fitUnit, newPu, puPenalty } from "./powerunit";
+import { PuState, PU_ELEMENTS, type PuElemKey, autoFit, bestSpare, bestSparePool, clonePu, elemQuotaFor, ensurePuElements, fitElem, fitUnit, newPu, newPuElements, puPenalty, syncLegacyFromElements } from "./powerunit";
 import { SetupState, SessionSetup, newSetupState, carSetup } from "./setup";
 import type { TestProgram } from "./development";
 
@@ -66,18 +66,37 @@ export interface WeekendState {
   rookieRun?: { seat: 0 | 1; session: "FP1" | "FP2"; driver: DriverDef };
   /** Sesión obligatoria de novato completada este fin de semana (salió a pista). */
   rookieCompleted?: { seat: 0 | 1; session: "FP1" | "FP2"; driver: string };
+  /** Coches obligados a salir desde el pit-lane (por rotura de parque cerrado, Art. B3.5.3 / B5.3). */
+  pitLaneStart?: Record<number, { why: string }>;
+  /** Coches cuyo parque cerrado se rompió voluntariamente (desbloquea reglajes y UP). */
+  parcFermeBroken?: Record<number, boolean>;
+  /** Sesiones del fin de semana que tuvieron pista mojada o uso de I/W (Art. B6.3.8a.iv / B6.3.8b / B6.3.9b). */
+  wetSessions?: SessionKind[];
 }
 
 /**
  * Unidades de potencia al empezar un fin de semana (modo «crear equipo»): las que traía cada piloto de
  * la carrera anterior; el equipo decide si cambia (la de tus pilotos es una propuesta que puedes cambiar).
  */
-export function preparePu(st: WeekendState, prev: Record<number, PuState> | undefined, nCars: number, quota?: number) {
+export function preparePu(st: WeekendState, prev: Record<number, PuState> | undefined, nCars: number, quota?: number, races?: number) {
   const pu = prev ? clonePu(prev) : {};
+  const year = st.year ?? 2026;
+  const y2027 = year >= 2027;
+  const nRaces = races ?? (quota && quota >= 3 ? 24 : 9);
   for (let id = 0; id < nCars; id++) {
-    const p = (pu[id] ??= newPu(quota));
-    p.base = p.units.length;
-    autoFit(p);
+    if (y2027) {
+      const p = (pu[id] ??= newPuElements(nRaces, year));
+      ensurePuElements(p, nRaces, year);
+      for (const k of PU_ELEMENTS) {
+        p.elements![k].quota = elemQuotaFor(k, nRaces, year);
+        p.elements![k].base = p.elements![k].units.length;
+      }
+      autoFit(p);
+    } else {
+      const p = (pu[id] ??= newPu(quota));
+      p.base = p.units.length;
+      autoFit(p);
+    }
   }
   st.pu = pu;
 }
@@ -220,6 +239,19 @@ export class Weekend {
   /** ¿Ya está el parque cerrado? (desde la primera clasificación del fin de semana) */
   setupLocked(): boolean { return !!this.st.setup?.locked; }
 
+  /** Rompe voluntariamente el parque cerrado de un coche: desbloquea su reglaje y UP a cambio de salir desde el pit-lane (Art. B3.5.3 / B5.3). */
+  breakParcFerme(carId: number, why = "rotura de parque cerrado"): boolean {
+    const ss = this.st.setup;
+    if (!ss?.locked) return false;
+    if (ss.locked[carId]) {
+      ss.cars[carId] = { ...ss.locked[carId] };
+      delete ss.locked[carId];
+    }
+    this.st.parcFermeBroken = { ...(this.st.parcFermeBroken ?? {}), [carId]: true };
+    this.st.pitLaneStart = { ...(this.st.pitLaneStart ?? {}), [carId]: { why } };
+    return true;
+  }
+
   /** Reglajes para una sesión; la primera clasificación cierra el parque y desde ahí no cambian. */
   private sessionSetup(kind: SessionKind): SessionSetup | undefined {
     const ss = this.st.setup;
@@ -254,7 +286,10 @@ export class Weekend {
       t.pilotos.forEach((orig, seat) => {
         const d = rr && t.id === this.playerTeam && seat === rr.seat ? rr.driver : orig;
         const pu = this.st.pu?.[id];
-        out.push({ id, d, team: t, player: t.id === this.playerTeam, sets: this.st.sets[id], knowledge: this.st.knowledge[t.id], pu: pu ? { km0: pu.units[pu.cur].km } : undefined, form: weekendForm(this.st.seed, d.abrev) });
+        const elems = pu?.elements
+          ? (Object.fromEntries(PU_ELEMENTS.map((k) => [k, pu.elements![k].units[pu.elements![k].cur].km])) as Record<PuElemKey, number>)
+          : undefined;
+        out.push({ id, d, team: t, player: t.id === this.playerTeam, sets: this.st.sets[id], knowledge: this.st.knowledge[t.id], pu: pu ? { km0: pu.units[pu.cur].km, ...(elems ? { elems } : {}) } : undefined, form: weekendForm(this.st.seed, d.abrev) });
         id++;
       });
     }
@@ -305,7 +340,8 @@ export class Weekend {
     const unclassRows = q ? q.filter((r) => r.classified === false) : [];
     const ids = q ? q.filter((r) => r.classified !== false).map((r) => r.id) : rawIds;
     const pen = kind === "RACE" ? this.penalties() : {};
-    if (!Object.keys(pen).length && !unclassRows.length) return rawIds;
+    const pls = this.st.pitLaneStart;
+    if (!Object.keys(pen).length && !unclassRows.length && !(pls && Object.keys(pls).length)) return rawIds;
     const n = ids.length;
     const slots: (number | null)[] = new Array(n).fill(null);
     const back: number[] = [];
@@ -353,6 +389,10 @@ export class Weekend {
         .sort((a, b) => (fpPos.get(a) ?? Infinity) - (fpPos.get(b) ?? Infinity) || (qIdx.get(a) ?? 0) - (qIdx.get(b) ?? 0));
       for (const id of unclassIds) out.push(id);
     }
+    // Paso 6: salidas desde el pit-lane (Art. B3.5.3 / B5.3) al final, manteniendo su orden
+    if (pls && Object.keys(pls).length) {
+      return [...out.filter((id) => !pls[id]), ...out.filter((id) => !!pls[id])];
+    }
     return out;
   }
 
@@ -390,6 +430,7 @@ export class Weekend {
       reunion: this.reunionSesion(kind),
       heatHazard: this.st.heatHazard,
       coolingVest: this.st.coolingVest,
+      pitLaneStart: isRaceKind(kind) ? this.st.pitLaneStart : undefined,
     });
     if (kind === "RACE") this.applyReunion(sess);
     if (kind === "RACE") {
@@ -462,6 +503,7 @@ export class Weekend {
       reunion: this.reunionSesion(kind),
       heatHazard: this.st.heatHazard,
       coolingVest: this.st.coolingVest,
+      pitLaneStart: isRaceKind(kind) ? this.st.pitLaneStart : undefined,
     });
     applySnapshot(sess, snap);
     return sess;
@@ -485,12 +527,29 @@ export class Weekend {
       for (const c of sess.cars) {
         const p = this.st.pu[c.id];
         if (!p) continue;
-        const u = p.units[p.cur];
-        u.km += c.puKm;
-        if (c.puBroken) {
-          u.broken = true;
-          // rota antes de la carrera (en la sprint): otra usada si queda, si no una nueva
-          if (sess.kind !== "RACE") { const spare = bestSpare(p); fitUnit(p, spare >= 0 ? spare : "new"); }
+        if (p.elements) {
+          for (const k of PU_ELEMENTS) {
+            const pool = p.elements[k];
+            pool.units[pool.cur].km += c.puKm;
+          }
+          if (c.puBroken) {
+            const elem: PuElemKey = c.puBrokenElem ?? "ICE";
+            const pool = p.elements[elem];
+            pool.units[pool.cur].broken = true;
+            if (sess.kind !== "RACE") {
+              const spare = bestSparePool(pool, elem);
+              fitElem(p, elem, spare >= 0 ? spare : "new");
+            }
+          }
+          syncLegacyFromElements(p);
+        } else {
+          const u = p.units[p.cur];
+          u.km += c.puKm;
+          if (c.puBroken) {
+            u.broken = true;
+            // rota antes de la carrera (en la sprint): otra usada si queda, si no una nueva
+            if (sess.kind !== "RACE") { const spare = bestSpare(p); fitUnit(p, spare >= 0 ? spare : "new"); }
+          }
         }
       }
     }
@@ -498,6 +557,12 @@ export class Weekend {
     const table = sess.pointsTable();
     if (table) this.st.scoring = { ...this.st.scoring, [sess.kind]: table };
     this.st.rubber = sess.rubber;
+    // Registrar sesiones mojadas para devoluciones condicionales (2027+, Art. B6.3.8a.iv / B6.3.8b / B6.3.9b)
+    if (sess.sessionWet) {
+      const ws = this.st.wetSessions ?? [];
+      if (!ws.includes(sess.kind)) this.st.wetSessions = [...ws, sess.kind];
+    }
+    const wetSet = new Set(this.st.wetSessions ?? []);
     // la pista al cerrar: la siguiente sesión del día parte de aquí (ver `conditions()`)
     if (sess.kind !== "TEST") this.st.cierre = { kind: sess.kind, day: this.when(sess.kind).day, clock: sess.weather.clock, water: Array.from(sess.water), waterOff: Array.from(sess.waterOff), rubber: sess.rubber };
     if (sess.kind === "SPRINT" && this.st.setup) {
@@ -505,6 +570,8 @@ export class Weekend {
       // y las vueltas de la sprint afinan la estimación del reglaje
       for (const c of sess.cars) { const k = this.st.setup.teams[c.team.id]; if (k) k.laps += Math.round(c.sessionLaps * 0.5 || c.lapTimes.length * 0.5); }
       this.st.setup.locked = undefined;
+      this.st.parcFermeBroken = undefined;
+      this.st.pitLaneStart = undefined;
     }
     if (sess.kind.startsWith("FP") && this.st.pkgTest) {
       const pl = (this.st.pkgLaps ??= { test: 0, other: 0 });
@@ -518,9 +585,9 @@ export class Weekend {
       // más cercano (`proposedSetup`). Lo que cambie a mano dura hasta el siguiente libre.
       if (this.st.setup && !this.st.setup.locked) this.st.setup.cars = {};
       // reglamento FIA: en fin de semana normal se devuelven 2 juegos de seco tras cada libre (6 en total → 7 para Q+carrera);
-      // en sprint, 1 tras FP1 (quedan 11). Se priorizan los más usados (ver `keep`) sin tocar la reserva de carrera (≥1 H, ≥1 M y ≥3 M+H),
-      // los 4 blandos de Q ni el juego reservado para Q3 (2027+, Art. B6.3.8a.i).
-      const n = this.st.sprint ? 1 : 2;
+      // en sprint, 1 tras FP1 (quedan 11). Si FP1+FP2 fueron en mojado (2027+, Art. B6.3.8a.iv), se devuelve 1 tras FP2 y 3 tras FP3.
+      const fp12Wet = y2027 && !this.st.sprint && wetSet.has("FP1") && wetSet.has("FP2");
+      const n = this.st.sprint ? 1 : fp12Wet && sess.kind === "FP2" ? 1 : fp12Wet && sess.kind === "FP3" ? 3 : 2;
       for (const sets of Object.values(this.st.sets)) {
         for (let k = 0; k < n; k++) {
           const left = (c: Compound) => sets.filter((s) => !s.returned && s.c === c).length;
@@ -539,6 +606,27 @@ export class Weekend {
             ?? dry.filter((s) => s.c === "S" || left(s.c) > 1).sort((a, b) => setWear(b) - setWear(a))[0];
           if (pick) pick.returned = true;
         }
+      }
+      // Art. B6.3.8b: en fin de semana normal 2027+, tras FP3 se devuelve 1 intermedio si algún libre fue en mojado
+      if (y2027 && !this.st.sprint && sess.kind === "FP3" && (wetSet.has("FP1") || wetSet.has("FP2") || wetSet.has("FP3"))) {
+        for (const sets of Object.values(this.st.sets)) {
+          const inters = sets.filter((s) => !s.returned && s.c === "I");
+          const pick = inters.filter((s) => s.laps > 0).sort((a, b) => setWear(b) - setWear(a))[0]
+            ?? inters[inters.length - 1];
+          if (pick) pick.returned = true;
+        }
+      }
+    }
+    // Art. B6.3.9b: en Sprint 2027+, si FP1/SQ/Sprint es en mojado, se desbloquea I6 condicional y se devuelve 1 intermedio usado
+    if (y2027 && this.st.sprint && (sess.kind === "FP1" || sess.kind === "SQ" || sess.kind === "SPRINT") && sess.sessionWet) {
+      for (const sets of Object.values(this.st.sets)) {
+        const cond = sets.find((s) => s.conditionalWet && !s.returned);
+        if (!cond) continue;
+        cond.conditionalWet = false;
+        const inters = sets.filter((s) => !s.returned && s.c === "I" && s !== cond);
+        const pick = inters.filter((s) => s.laps > 0).sort((a, b) => setWear(b) - setWear(a))[0]
+          ?? inters[inters.length - 1];
+        if (pick) pick.returned = true;
       }
     }
     if (sess.kind === "SPRINT" && y2027) {
