@@ -1,6 +1,7 @@
 Datos del SPW (Service public de Wallonie, Bélgica), Géoportail de la Wallonie
-Licencia: por confirmar en la ficha del producto (otros datos del SPW son CC BY 4.0)
-https://geoportail.wallonie.be/catalogue/a004e570-99d6-4fe5-b83d-49b774409278.html
+Licencia: Creative Commons Atribución 4.0 Internacional (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/deed.es
+Ficha: https://geoportail.wallonie.be/catalogue/a004e570-99d6-4fe5-b83d-49b774409278.html
 
 Usados en Spa (campo «relieve» de data/circuitos/spa.json), con cambios: altura del
 suelo leída en 512 puntos del eje de la pista y suavizada.
