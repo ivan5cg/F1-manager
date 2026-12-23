@@ -36,9 +36,9 @@ Sustituye al plan de circuitos compilados en GLB (`PLAN-MAPAS-3D.md`), abandonad
 
 ## 3D · Circuitos reconstruidos sobre ortofoto (`scripts/reconstruccion/GUIA.md`)
 
-Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring, Baréin, Silverstone, Austin, Lusail, Interlagos y Estambul. Se ven con `?tramos=ID`.
+Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring, Baréin, Silverstone, Austin, Lusail, Interlagos, Estambul y Portimão. Se ven con `?tramos=ID`.
 - [ ] **Resto de circuitos**, una PR por circuito. Primero los del calendario de 2027 (`completa2027` en `data/calendario.json`), ordenados según lo que se ve en la foto (diciembre de 2026):
-      1. Permanentes con foto clara: Portimão y Shanghái.
+      1. Permanentes con foto clara: Shanghái.
       2. Con muros próximos, foto clara: Montreal, Miami, Yeda y Yas Marina.
       3. Dudosos: México (foto muy oscura) y Madrid (sin construir en la foto).
       4. Urbanos: Mónaco, Bakú, Las Vegas, Singapur y Melbourne. La foto muestra la calle sin muros ni pianos, así que hace falta otra referencia.
@@ -57,6 +57,7 @@ Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring, Ba
 - [ ] **Lusail**: peraltes (falta un modelo de alturas abierto), y las gradas de fuera de las curvas 1 a 3, que faltan.
 - [ ] **Estambul**: peraltes (falta un modelo de alturas abierto de 1 m), rehacer paddock, gradas y servicios con una foto posterior a la reforma de 2027, y probar desde un navegador la ortofoto del catastro (`ortofotoapi0.tkgm.gov.tr`, corta la conexión desde la nube). En el juego normal sobra la grava de las curvas 1, 4, 7, 8, 9 y 12, falta la grada de fuera de la curva 4 y sobra la del interior de la 11.
 - [ ] **Interlagos**: las obras de 2026, con una foto posterior; la hierba que tapa el carril de boxes entre las curvas 1 y 2; el puente peatonal de 296 m, que pisaría los garajes del juego; y la grada de fuera de la curva 3, que falta.
+- [ ] **Portimão**: peraltes, relieve y una foto mejor. El modelo de alturas de 0,5 m (CC BY 4.0) y la ortofoto aérea de 2025 de la DGT se bajan con cuenta gratuita en `cdd.dgterritorio.gov.pt`. En el juego normal faltan gravas en las curvas 4, 7, 10, 12 y 15, las gradas de fuera de las curvas 8, 9 a 11, 14 y 15, y las de las curvas 1 a 3 pisan la grava real.
 - [ ] **Hungaroring**: rehacer la zona de boxes con una foto posterior a las obras.
 - [ ] **Monza, Lesmo 1**: barrera a 1 m de la línea (2382–2435 m), por contrastar con la foto.
 - [ ] **Herramientas de Monza sin uso** (`corregir`, `continuidad`, `geometria`, `semantica`, `exteriores`, `lote`, `superficies`, `transferir`…): decidir si se borran.
