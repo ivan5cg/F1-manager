@@ -65,21 +65,20 @@ Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring, Ba
 - [ ] **Montreal**: peraltes (hay LIDAR de 1 m de Canadá, el del relieve); el puente de la Concorde (1915–1947 m), que se dibuja como un pórtico; y el muro de boxes del juego, que llega 65 m más allá del real y pisa la zona roja de la salida. En el juego normal sobran la grava de las curvas 2 y 10 y la escapatoria de fuera de la 2, y las gradas de la horquilla no están en su sitio.
 - [ ] **Miami**: perfeccionarlo con una vuelta a bordo (decidido por Iván el 23-12-2026), sobre todo los muros estimados. Además, rehacer el 36 % de las defensas y colocar las gradas con una foto del gran premio montado, que en enero de 2025 no lo estaba; los viaductos de la autopista sobre las curvas 15 y 16, que el juego no dibuja; la salida de boxes, que en la realidad rodea la curva 1 por dentro; la pasarela de 119 m; y el estadio, que en el juego está fuera del trazado y no dentro.
 - [ ] **Mónaco**:
-      - Necesita de Iván: probarlo en el móvil con `?tramos=monaco` (fluidez, horquilla y túnel) y decidir si se activa para todos; y una foto aérea con el circuito montado posterior a 2015, si aparece, para confirmar los muros y pianos de Tabac a la Piscina (los de ahora salen de una de 2014 o anterior).
+      - Una foto aérea con el circuito montado posterior a 2015, si aparece, para confirmar los muros y pianos de Tabac a la Piscina (los de ahora salen de una de 2014 o anterior).
       - Carril de boxes: el del juego corta la isla de Noghes y el interior de Santa Devota, y por eso faltan ahí el muro y los bloques reales.
       - Peraltes (hay LIDAR de 1 m del IGN, el del relieve).
       - Mirar las casas que ha ganado con la regla de edificios de Yeda: van detrás de las defensas, pero solo se han visto algunas zonas.
       - Decorado: la grada principal, que en la foto no existe; la grande de Tabac, que no cabe junto a boxes; cuatro pasarelas (67, 274, 3088 y 3229 m) que caen sobre boxes o su carril; y el agua, que empieza lejos de la pista, con casas en el muelle.
       - Los nombres de las curvas del editor (`datosCircuitosEditor.ts`) van desplazados: Portier está en 1570 m y la curva, en 1470.
 - [ ] **Yeda**:
-      - Necesita de Iván: probarlo en el móvil con `?tramos=jeddah` (fluidez, y si los nueve colores planos convencen) y decidir si se activa para todos.
+      - Confirmar con Iván si los nueve colores planos de las escapatorias convencen.
       - Boxes: el carril del juego sale a la pista en 325 m y el real en 478–505 m, tras rodear la primera curva por dentro. Por eso faltan el muro que separa la salida (230–330 m) y la valla de fuera de la entrada. Los garajes empiezan unos 200 m antes que los reales.
       - Decorado: los dos edificios que cruzan la pista (603–637 con 4130–4164 m, y 4380–4418 m), los viaductos de 5849 y 5973 m, y los pórticos finos de 210, 3325, 3922, 4687 y 5738 m.
       - Con una foto del gran premio montado: las gradas y muros provisionales, el sitio de la grada de 5585–5735 m, que es estimado, y los accesos que se han cerrado con un muro recto (`docs/RECONSTRUCCION-YEDA.md`, «Estimado»).
       - Confirmar la línea de meta: en la foto hay dos, en 6112 y 177 m, y en el juego está en 0 m.
       - Peralte de la curva 13, sin medir: falta un modelo de alturas abierto de 1 m.
-- [ ] **México** (oculto, se ve con `?tramos=mexico`):
-      - Necesita de Iván: probarlo en el móvil y decidir si se activa para todos.
+- [ ] **México**:
       - Foto posterior a 2021 sin festival montado: en la de 2025, la escapatoria izquierda de las curvas 8 y 9 ya no parece pintada.
       - Decorado: el estadio del juego es un campo de béisbol a la derecha de la curva 13 y falta la grada norte del Foro Sol; sobran las dos gradas de dentro de las curvas 2 y 3; el edificio de boxes empieza unos 110 m antes que el real; y el viaducto de 686 m no se dibuja.
       - Adelantamientos: 72 por carrera con el eje corregido (58 antes) y un objetivo de 30. Entra en la calibración general, al acabar los circuitos.

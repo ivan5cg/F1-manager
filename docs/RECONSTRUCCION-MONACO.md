@@ -1,6 +1,6 @@
 # Reconstrucción de Mónaco
 
-Vuelta completa en 12 tramos, con cuatro fotos. El eje, el relieve y la simulación no cambian. Los tramos están ocultos: se ven en la carrera al añadir `?tramos=monaco`. Sin ese parámetro solo cambian el largo del túnel, las pasarelas y dos gradas, de `data/visuales/monaco.json`.
+Vuelta completa en 12 tramos, con cuatro fotos. El eje, el relieve y la simulación no cambian. Los jugadores los ven desde el 23-12-2026 (`ACTIVADOS`). Sin ese parámetro solo cambian el largo del túnel, las pasarelas y dos gradas, de `data/visuales/monaco.json`.
 
 ![Santa Devota, Casino, horquilla, chicane del puerto, la Piscina y la Rascasse, antes y ahora](visuales/monaco/antes-despues.webp)
 

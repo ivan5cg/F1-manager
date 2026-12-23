@@ -4,7 +4,7 @@
 /** Los activados para todos. Antes de añadir uno, pruébalo en un móvil con ?tramos=ID. */
 export const ACTIVADOS: readonly string[] = [
   "spa", "bahrein", "interlagos", "silverstone", "suzuka", "spielberg", "monza", "hungaroring", "austin",
-  "lusail", "estambul", "portimao", "shanghai", "montreal", "miami",
+  "lusail", "estambul", "portimao", "shanghai", "montreal", "miami", "monaco", "jeddah", "mexico",
 ];
 
 // Lo enciende el juego según los ajustes. En el editor y en las herramientas queda apagado: ahí se pide por URL.
