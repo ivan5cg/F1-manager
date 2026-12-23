@@ -162,6 +162,13 @@ export interface TrackBridge {
   s: number;
   /** Índice de marca (0..15) en el atlas de publicidad del circuito. */
   brand?: number;
+  /** Metros del eje a cada pilar, a lo largo del tablero, medidos sobre la foto. Van los dos o ninguno. Con ellos vale en curva y en boxes. */
+  right?: number;
+  left?: number;
+  /** Grados que se adelanta el lado derecho del tablero respecto a la perpendicular (pasarelas oblicuas). */
+  angle?: number;
+  /** Lado que acaba en voladizo, sin pilar: 1 derecha, -1 izquierda. */
+  cantilever?: -1 | 1;
 }
 
 export interface TrackOverArch {
@@ -252,6 +259,8 @@ export interface TrackVisualProfile {
   tecproZones?: readonly (readonly [number, number])[];
   /** Tramos [s0, s1] con corredor denso de arbolado junto a la valla (p. ej. Kemmel, Les Combes y Blanchimont en Spa). */
   forestCorridors?: readonly (readonly [number, number])[];
+  /** Zonas despejadas de árboles [s0, s1, lado, metros desde el eje]: lado 1 derecha, -1 izquierda y 0 los dos. Mandan sobre la máscara de bosque. */
+  noTreeZones?: readonly (readonly [number, number, -1 | 0 | 1, number])[];
   /** Curvas con peralte transversal visible (p. ej. Zandvoort y Madrid). */
   bankings?: readonly TrackBank[];
   /** Tramos [s0, s1] en metros con trampa de grava real (o TrackGravelZone con lado y startOffset). */
@@ -312,7 +321,7 @@ const CLAVES_PERFIL = new Set<string>([
   "biome", "kerbs", "runoff", "asphaltColor", "adBrands", "barrier",
   "urban", "gradas", "boxes", "floodlights", "yachts", "tunnel",
   "pitTunnel", "overpass", "overArch", "castleWall", "bridges",
-  "tecproZones", "forestCorridors", "bankings", "gravelZones",
+  "tecproZones", "forestCorridors", "noTreeZones", "bankings", "gravelZones",
   "gravelStrips", "paintZones", "runoffZones", "kerbWidth",
   "kerbAstroturf", "kerbZones", "sausageKerbs", "shoulderBase",
   "wallMargins", "barrierZones", "pitEntryLead", "pitExitExtend",
@@ -472,11 +481,16 @@ export function validarTrackVisualProfile(raw: unknown, id?: string): ResultadoV
     else {
       raw.bridges.forEach((b, i) => {
         if (!esObj(b)) { errores.push(`${pref}bridges[${i}] debe ser un objeto.`); return; }
-        compruebaClaves(b, new Set(["s", "brand"]), `${pref}bridges[${i}]`, errores);
+        compruebaClaves(b, new Set(["s", "brand", "right", "left", "angle", "cantilever"]), `${pref}bridges[${i}]`, errores);
         if (!esNum(b.s)) errores.push(`${pref}bridges[${i}].s debe ser numérico.`);
         if (b.brand !== undefined && (!Number.isInteger(b.brand) || (b.brand as number) < 0 || (b.brand as number) > 15)) {
           errores.push(`${pref}bridges[${i}].brand debe ser entero 0..15.`);
         }
+        if ((b.right === undefined) !== (b.left === undefined)) errores.push(`${pref}bridges[${i}] lleva right y left, o ninguno.`);
+        for (const k of ["right", "left"]) if (b[k] !== undefined && (!esNum(b[k]) || (b[k] as number) <= 0)) errores.push(`${pref}bridges[${i}].${k} debe ser > 0.`);
+        if (b.angle !== undefined && (!esNum(b.angle) || Math.abs(b.angle as number) > 60)) errores.push(`${pref}bridges[${i}].angle debe estar entre -60 y 60.`);
+        if (b.cantilever !== undefined && b.cantilever !== 1 && b.cantilever !== -1) errores.push(`${pref}bridges[${i}].cantilever debe ser -1 o 1.`);
+        if ((b.angle !== undefined || b.cantilever !== undefined) && b.right === undefined) errores.push(`${pref}bridges[${i}]: angle y cantilever necesitan right y left.`);
       });
     }
   }
@@ -555,12 +569,14 @@ export function validarTrackVisualProfile(raw: unknown, id?: string): ResultadoV
     }
   }
 
-  if (raw.runoffZones !== undefined) {
-    if (!Array.isArray(raw.runoffZones)) errores.push(`${pref}runoffZones debe ser un array.`);
+  for (const clave of ["runoffZones", "noTreeZones"]) {
+    const zonas = raw[clave];
+    if (zonas === undefined) continue;
+    if (!Array.isArray(zonas)) errores.push(`${pref}${clave} debe ser un array.`);
     else {
-      raw.runoffZones.forEach((z, i) => {
+      zonas.forEach((z, i) => {
         if (!Array.isArray(z) || z.length !== 4 || !esNum(z[0]) || !esNum(z[1]) || !esSide3(z[2]) || !esNum(z[3]) || z[3] < 0) {
-          errores.push(`${pref}runoffZones[${i}] debe ser [s0, s1, side, width >= 0].`);
+          errores.push(`${pref}${clave}[${i}] debe ser [s0, s1, side, width >= 0].`);
         }
       });
     }

@@ -98,24 +98,23 @@ El muro de boxes no se ha calcado, porque el motor ya dibuja el suyo. **Tampoco 
 
 Los puentes los ven todos los jugadores.
 
-En la foto se ven diez. Se han puesto siete, en su metro real, y sustituyen a los de 1640, 3000 y 4020 m, que no existen.
+En la foto se ven diez. Se han puesto nueve, en su metro real, y sustituyen a los de 1640, 3000 y 4020 m, que no existen.
 
 | Metro en la foto | Qué es | ¿Puesto? |
 |---|---|---|
 | 25 | Pórtico | No: zona de boxes. El juego ya dibuja ahí el del semáforo |
-| 396 | Pasarela peatonal | No: curva |
+| 397 | Pasarela peatonal | Sí, con los pilares medidos |
 | 645 | Pórtico | Sí |
 | 1477 | Pórtico | Sí |
-| 2298 | Pasarela peatonal | No: curva |
+| 2297 | Pasarela peatonal | Sí, con los pilares medidos |
 | 2976 | Pórtico | Sí |
 | 3690 | Pórtico | Sí |
-| 3861 | Pasarela peatonal | Sí |
+| 3859 | Pasarela peatonal | Sí, con los pilares medidos |
 | 4088 | Pórtico | Sí |
 | 4459 | Pórtico | Sí |
 
-- Los siete se dibujan con y sin la reconstrucción, medido con el motor de la PR #272.
-- **Los tres que faltan**: `tests/unidad.test.ts` no admite puentes en la zona de boxes ni donde la curvatura media pasa de 0,0045, y en las dos pasarelas es de 0,007 y 0,008. Probados los tres, el de 25 m se dibujaba y las pasarelas no, porque el motor aplica el mismo límite.
-- **Pilares**: con la reconstrucción, los de 2976 y 3861 m llevan uno solo y acaban en voladizo. En la foto el de 2976 m también tiene la base solo a la izquierda, pero la pasarela de 3861 m cruza de talud a talud.
+- Los nueve se dibujan con y sin la reconstrucción.
+- **Pilares**: las tres pasarelas llevan los pilares medidos en la foto y cruzan de talud a talud, la de 397 m con 16° de giro. Con la reconstrucción, el de 2976 m lleva uno solo y acaba en voladizo, como en la foto.
 - Las posiciones son las de la estructura. Las sombras caen hasta 10 m más lejos, y de ahí salen los 18, 402, 639 y 1488 m de la primera lectura.
 
 **Gradas**: vistas en planta, coinciden en sitio la principal y las de fuera de las curvas 1, 6, 8, 9, 10, 12 y 14. No se han movido. Diferencias:
@@ -141,9 +140,7 @@ Se han mirado todas las curvas en planta y las principales en vista aérea y a b
 
 ## Fallos del motor, sin tocar
 
-- **El carril de boxes tapa la pista** (solo con la reconstrucción, y solo a la vista): el asfalto oscuro del carril del juego asoma sobre la calzada entre unos 4940 y 4985 m, y a trozos en la salida, de unos 290 a 340 m. Se ve de lejos y a bordo; de cerca y en planta, no. El carril nace en el eje, y ahí la pista real queda unos metros a la izquierda. En el juego normal la pista lo cubre. No depende de `relieveSuave`.
-- **Parrilla** (solo con la reconstrucción): la fila derecha pisa la línea y la hierba. El juego la centra en su eje, y la pista real queda 4,7 m a la izquierda.
-- **Vuelta a la pista tras la parada**: los coches dan saltos de hasta 25 m entre 1022 y 1033 m, y de 4612 a 4942 m. Son iguales sin la reconstrucción.
+- Corregidos después: el carril de boxes que tapaba la pista, la fila derecha de la parrilla sobre la hierba y la mayoría de los saltos al volver de la parada.
 - **Choques entre coches en boxes y en la curva 13**: hasta 6 por carrera, también sin ella.
 
 ## Estimado

@@ -242,6 +242,16 @@ test("convertirGradasOsmAManuales convierte Tribuna N en Barcelona y se puede de
   assert.deepStrictEqual(hist.deshacer(editado), base);
 });
 
+test("los puentes admiten pilares medidos, juntos y con su ángulo", () => {
+  const con = (b: object) => validarTrackVisualProfile({ ...clonarPerfil(getTrackVisual("austin")), bridges: [{ s: 1139, brand: 1, ...b }] }).ok;
+  assert.equal(con({}), true);
+  assert.equal(con({ right: 27, left: 42, angle: -8, cantilever: 1 }), true);
+  assert.equal(con({ right: 27 }), false);
+  assert.equal(con({ right: 27, left: 0 }), false);
+  assert.equal(con({ right: 27, left: 42, angle: 80 }), false);
+  assert.equal(con({ angle: 8 }), false);
+});
+
 test("buildTrackData respeta runoffZones estrechas por debajo de la escapatoria automática", () => {
   const bcnDef = JSON.parse(readFileSync("data/circuitos/barcelona.json", "utf8"));
   const bcnTrack = buildTrack(bcnDef);
@@ -258,4 +268,12 @@ test("buildTrackData respeta runoffZones estrechas por debajo de la escapatoria 
   } finally {
     setTrackVisualOverride("barcelona", null);
   }
+});
+
+test("noTreeZones admite [s0, s1, lado, metros] y rechaza lo demás", () => {
+  const con = (noTreeZones: unknown) => validarTrackVisualProfile({ ...clonarPerfil(getTrackVisual("austin")), noTreeZones }).ok;
+  assert.equal(con([[900, 1250, 0, 50], [5400, 100, -1, 20]]), true);
+  assert.equal(con([[900, 1250, 2, 50]]), false);
+  assert.equal(con([[900, 1250, 0]]), false);
+  assert.equal(con([900, 1250, 0, 50]), false);
 });

@@ -9,9 +9,9 @@ import roggia from "../data/tramos/roggia.json";
 import controles from "../scripts/reconstruccion/controles/roggia.json";
 import base from "../scripts/reconstruccion/ascari-base.json";
 import reserva from "../scripts/reconstruccion/ascari-reserva.json";
-import { intervalos, relieveComun, repartirPuente, sitioProtegido } from "../src/ui/editor/conjunto";
+import { intervalos, medirCalzada, relieveComun, repartirPuente, sitioProtegido } from "../src/ui/editor/conjunto";
 import { buildTrack } from "../src/sim/track";
-import { buildTrackData, sampleTrack } from "../src/ui/map3d/trazado";
+import { arrAt, buildTrackData, lateralDe, sampleTrack, sitioCoche } from "../src/ui/map3d/trazado";
 import barcelona from "../data/circuitos/barcelona.json";
 import { monza, tramosMonza } from "../src/ui/editor/monza";
 import { medirAnchuras, revisarAnchuras } from "../scripts/reconstruccion/anchura";
@@ -269,4 +269,33 @@ test("la malla de los tramos sigue el peralte de los coches y vuelve al terreno"
   // Las celdas finas cubren lo mismo que las grandes.
   const area=(c:number[][][])=>c.reduce((s,p)=>s+(p[1][0]-p[0][0])*(p[2][1]-p[1][1]),0);
   assert.equal(area(r.suelo(280,330)),area(llano.suelo(280,330)));
+});
+
+test("los coches siguen la calzada medida de Estambul y no el eje",()=>{
+  const pista=buildTrack(leer("data/circuitos/estambul.json")),t:any=buildTrackData(pista,"estambul",null);
+  const {lista}=intervalos(Object.values(registro("estambul")).map(crearTramo),"estambul",t.n,t.ds);
+  Object.assign(t,medirCalzada(lista,t,pista.curv));
+  // parrilla: las dos filas dentro de las líneas
+  for(let s=t.L-180;s<t.L;s+=10)for(const u of [-.43,.43]){
+    const l=lateralDe(t,s,u,t.W_REAL),i=Math.floor(s/t.ds);
+    assert.ok(l-1>t.calzada.izq[i]&&l+1<t.calzada.der[i],`metro ${s}, fila ${u}`);
+  }
+  // en toda la vuelta, el sitio más ladeado que usa un coche queda en la calzada
+  for(let i=0;i<t.n;i++)for(const u of [-.82,.82]){
+    const l=lateralDe(t,i*t.ds,u,t.W_REAL);
+    assert.ok(l>t.calzada.izq[i]-1&&l<t.calzada.der[i]+1,`metro ${i*t.ds}, ${u}: ${l}`);
+  }
+  // sin medida, como siempre
+  assert.equal(lateralDe({...t,centro:undefined},300,.5,t.W_REAL),.5*t.W_REAL*arrAt(t,t.wr,300));
+});
+
+test("un coche por dentro de una horquilla no cambia de rumbo ni de velocidad a tirones",()=>{
+  const pista=buildTrack(leer("data/circuitos/bahrein.json")),t:any=buildTrackData(pista,"bahrein",null);
+  const p=(s:number)=>{const o={x:0,z:0};sitioCoche(t,s,.5*t.W_REAL*arrAt(t,t.wr,s),o);return o};
+  let antes=0;
+  for(let s=690;s<790;s+=2){
+    const a=p(s),b=p(s+2),d=Math.hypot(b.x-a.x,b.z-a.z);
+    if(antes)assert.ok(Math.abs(d-antes)<.5,`metro ${s}: ${antes.toFixed(2)} → ${d.toFixed(2)}`);
+    antes=d;
+  }
 });

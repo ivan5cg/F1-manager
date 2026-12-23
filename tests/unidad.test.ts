@@ -309,6 +309,12 @@ test("circuitos 3D: trazado, sentido y configuración de boxes de los 31 circuit
       const nPts = tr.curv.length, win = Math.round(45 / tr.ds);
       for (const br of bridges) {
         const sMod = ((br.s % tr.length) + tr.length) % tr.length;
+        // Con los pilares medidos en la foto vale cualquier sitio, mientras no pisen la pista.
+        if (br.right !== undefined) {
+          const giro = Math.cos(((br.angle ?? 0) * Math.PI) / 180), medio = tr.wReal * (tr.wr?.[Math.floor(sMod / tr.ds)] ?? 1);
+          for (const m of [br.right, br.left!]) assert.ok(m * giro > medio, `${id}: un pilar del puente s=${br.s} pisa la pista`);
+          continue;
+        }
         assert.ok(sMod < tr.length - d.boxes.entrada && sMod > d.boxes.salida, `${id}: pórtico s=${br.s} cae en la zona de boxes`);
         const center = Math.floor(sMod / tr.ds) % nPts;
         let acc = 0;
