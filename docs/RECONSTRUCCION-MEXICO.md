@@ -1,6 +1,6 @@
 # Reconstrucción de México (Autódromo Hermanos Rodríguez)
 
-Vuelta completa en 10 tramos sobre satélite, sin peraltes. Está oculta: se ve en la carrera al añadir `?tramos=mexico`. **El eje y el ancho de la pista sí cambian para todos los jugadores**, y con ellos los resultados de México. También cambian los puentes y los árboles, en `data/visuales/mexico.json`.
+Vuelta completa en 10 tramos sobre satélite, sin peraltes. Los jugadores la ven desde el 23-12-2026 (`ACTIVADOS`). **El eje y el ancho de la pista sí cambian para todos los jugadores**, y con ellos los resultados de México. También cambian los puentes y los árboles, en `data/visuales/mexico.json`.
 
 ![Curvas 1, 2, 4, 5, 7, 8, 10 y 11, Foro Sol y curva 17, antes y ahora](visuales/mexico/antes-despues.webp)
 

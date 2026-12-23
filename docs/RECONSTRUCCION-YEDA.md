@@ -1,6 +1,6 @@
 # Reconstrucción de Yeda
 
-Vuelta completa en 15 tramos sobre una foto de satélite. El eje, el relieve y la simulación no cambian. Los tramos están ocultos: se ven en la carrera al añadir `?tramos=jeddah`. Sin ese parámetro solo cambian las pasarelas y dos gradas, de `data/visuales/jeddah.json`.
+Vuelta completa en 15 tramos sobre una foto de satélite. El eje, el relieve y la simulación no cambian. Los jugadores los ven desde el 23-12-2026 (`ACTIVADOS`). Con «Circuitos detallados» apagado, solo cambian las pasarelas y dos gradas, de `data/visuales/jeddah.json`.
 
 ![Curvas 1 y 2, curva 4, cremas de 1390 m, rosas de 1640 m, curva 13, 3090 m, curva 22 y curva 27, antes y ahora](visuales/yeda/antes-despues.webp)
 
