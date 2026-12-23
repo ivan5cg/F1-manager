@@ -36,9 +36,9 @@ Sustituye al plan de circuitos compilados en GLB (`PLAN-MAPAS-3D.md`), abandonad
 
 ## 3D · Circuitos reconstruidos sobre ortofoto (`scripts/reconstruccion/GUIA.md`)
 
-Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring, Baréin, Silverstone, Austin, Lusail, Interlagos, Estambul, Portimão, Shanghái, Montreal, Miami, Mónaco, Yeda y Yas Marina. Se ven con `?tramos=ID`.
+Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring, Baréin, Silverstone, Austin, Lusail, Interlagos, Estambul, Portimão, Shanghái, Montreal, Miami, Mónaco, Yeda, México y Yas Marina. Se ven con `?tramos=ID`.
 - [ ] **Resto de circuitos**, una PR por circuito. Primero los del calendario de 2027 (`completa2027` en `data/calendario.json`), ordenados según lo que se ve en la foto (diciembre de 2026):
-      1. Dudosos: México (foto muy oscura) y Madrid (sin construir en la foto).
+      1. Dudoso: Madrid (sin construir en la foto).
       2. Urbanos: Bakú, Las Vegas, Singapur y Melbourne. La foto actual muestra la calle sin muros ni pianos; las tomas antiguas con el circuito montado están en `docs/REFERENCIAS-URBANOS.md`. En Las Vegas y Singapur solo cubren una parte.
       3. Fuera del calendario de 2027, al final: Fuji, Imola, Mugello, Nürburgring y Sepang.
 - [ ] **Activar para todos los jugadores** los que se vayan terminando: los ya activados están en `ACTIVADOS` (`src/ui/map3d/reconstruidos.ts`) y se apagan en Ajustes → «Circuitos detallados». Faltan Barcelona y Zandvoort, hechos y fuera del calendario; Zandvoort tiene un pino que invade la calle de boxes, a unos 380 m de recorrido.
@@ -77,6 +77,11 @@ Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring, Ba
       - Con una foto del gran premio montado: las gradas y muros provisionales, el sitio de la grada de 5585–5735 m, que es estimado, y los accesos que se han cerrado con un muro recto (`docs/RECONSTRUCCION-YEDA.md`, «Estimado»).
       - Confirmar la línea de meta: en la foto hay dos, en 6112 y 177 m, y en el juego está en 0 m.
       - Peralte de la curva 13, sin medir: falta un modelo de alturas abierto de 1 m.
+- [ ] **México** (oculto, se ve con `?tramos=mexico`):
+      - Necesita de Iván: probarlo en el móvil y decidir si se activa para todos.
+      - Foto posterior a 2021 sin festival montado: en la de 2025, la escapatoria izquierda de las curvas 8 y 9 ya no parece pintada.
+      - Decorado: el estadio del juego es un campo de béisbol a la derecha de la curva 13 y falta la grada norte del Foro Sol; sobran las dos gradas de dentro de las curvas 2 y 3; el edificio de boxes empieza unos 110 m antes que el real; y el viaducto de 686 m no se dibuja.
+      - Adelantamientos: 72 por carrera con el eje corregido (58 antes) y un objetivo de 30. Entra en la calibración general, al acabar los circuitos.
 - [ ] **Yas Marina**:
       - Necesita de Iván: probarlo en el móvil con `?tramos=yasmarina` (fluidez, túnel y colores) y decidir si se activa para todos.
       - Boxes: el carril del juego se une a la pista en 445 m y el real, en 620; y los garajes empiezan unos 70 m antes que los reales.
