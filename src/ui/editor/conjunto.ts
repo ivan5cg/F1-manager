@@ -291,9 +291,10 @@ function peraltes(t:Eje,paso:number,boxes?:(x:number,y:number)=>number){
 
 // Corrección de la malla de 12 m donde pasan dos tramos a menos de 36 m y con más de 1 m de desnivel: cada calzada
 // conserva su cota hasta LLANO metros del eje y el escalón queda entre las dos. Fuera de esas celdas vale cero.
-const FINO_ESCALON=1.2,LLANO=6.8;
+// SEPARADO: metros de vuelta desde los que otro punto del eje cuenta como otro tramo. Con más, por dentro de una curva queda un salto.
+const FINO_ESCALON=1.2,LLANO=6.8,SEPARADO=24;
 function desniveles(t:Eje,paso:number,base:(x:number,y:number)=>number){
-  const {n}=t,ds=Math.hypot(t.X[1]-t.X[0],t.Z[1]-t.Z[0]),lejos=(a:number,b:number)=>{const d=Math.abs(a-b);return Math.min(d,n-d)*ds>45};
+  const {n}=t,ds=Math.hypot(t.X[1]-t.X[0],t.Z[1]-t.Z[0]),lejos=(a:number,b:number,m=45)=>{const d=Math.abs(a-b);return Math.min(d,n-d)*ds>m};
   const marca=new Uint8Array(n);
   for(let a=0;a<n;a++)for(let b=a+1;b<n;b++){
     if(Math.abs(t.H[a]-t.H[b])<1||!lejos(a,b)||(t.X[a]-t.X[b])**2+(t.Z[a]-t.Z[b])**2>36*36)continue;
@@ -327,7 +328,7 @@ function desniveles(t:Eje,paso:number,base:(x:number,y:number)=>number){
       let v=0;
       if(a.d<8)junto.add(clave);
       if(a.d<22){
-        const b=cerca(x,y,k=>lejos(k,a.cual));
+        const b=cerca(x,y,k=>lejos(k,a.cual,SEPARADO));
         const r=Math.max(.1,(a.d+b.d)/2-LLANO),mezcla=a.d<=LLANO||b.d===Infinity?0:.5*(1-suavizar(0,1,(b.d-a.d)/2/r));
         v=(a.h+(b.cual<0?0:(b.h-a.h)*mezcla)-base(x,y))*(1-suavizar(12,22,a.d));
       }

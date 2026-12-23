@@ -76,6 +76,8 @@ Todo se ejecuta desde la raíz, con los paquetes de `requirements-circuitos.txt`
 
 **Relieve.** Pon `"relieveSuave":true` en todos los perfiles si hay tramos próximos con desnivel.
 
+**Calles pegadas a distinta altura.** `relieveSuave` no basta si dos tramos pasan a menos de 36 m con más de 1 m de desnivel: el terreno de uno levanta el otro (horquilla de Mónaco). Pon `"escalones":true` en todos los perfiles. No admite peraltes. Las costuras, fuera de los tramos paralelos: el ancho se mediría contra el de enfrente.
+
 **Agua junto a la pista.** La malla de relieve de los tramos es rectangular y tapa el río o el lago. Pon `"orilla":true` en todos los perfiles y baja donde el entorno marca agua (Montreal). Míralo desde arriba: si hay mucho desnivel deja un pliegue, y por eso Interlagos no lo lleva.
 
 **Dos fotos.** Si una tiene mejor detalle y la otra la configuración de carrera, mide el desfase entre las dos en toda la vuelta, lleva la segunda a la primera con `rectifica` y declara la otra como `contraste` (Montreal: la aérea sin hojas enseña los bordes que tapan los árboles).
