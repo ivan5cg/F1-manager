@@ -6,11 +6,13 @@ import {GEOREF_BASE} from "../../src/ui/editor/datosCircuitosEditor";
 import {leer,registro} from "./registro";
 import {evaluar} from "./evaluar";
 import {medirAnchuras,revisarAnchuras} from "./anchura";
+import {crearTramo} from "../../src/ui/editor/tramoLocal";
+import {intervalos,medirCalzada} from "../../src/ui/editor/conjunto";
 
-// Flujo de una vuelta: plan, preparar, (anotar), validar, comprobar, publicar. Ver GUIA.md.
+// Flujo de una vuelta: plan, preparar, examinar, (anotar), validar, comprobar, publicar. Ver GUIA.md.
 const [accion,id,...args]=process.argv.slice(2);
 const valido=(s:string)=>!!s&&/^[a-z0-9-]+$/.test(s);
-if(!valido(id)||!Object.hasOwn(GEOREF_BASE,id))throw Error("Uso: npm run circuito -- plan|estado|preparar|validar|comprobar|medidas|publicar ID [tramos]");
+if(!valido(id)||!Object.hasOwn(GEOREF_BASE,id))throw Error("Uso: npm run circuito -- plan|estado|preparar|examinar|validar|comprobar|medidas|publicar ID [tramos]");
 const raiz="comparativas-locales/",dir=raiz+id+"/produccion/",scripts="scripts/reconstruccion/";
 const ruta="data/tramos/vueltas/"+id+".json",perfil=(n:string)=>"data/tramos/"+n+".json";
 const t=buildTrackData(buildTrack(leer("data/circuitos/"+id+".json")),id,null);
@@ -113,6 +115,32 @@ async function medidas(){
   const m=(i:number)=>todas.reduce((s,x)=>s+x[i],0)/todas.length,orden=todas.map(x=>x[1]).sort((a,b)=>a-b);
   console.log("Vuelta: "+f(m(0))+" → "+f(m(1))+" m en "+todas.length+" marcas · mediana "+f(orden[orden.length>>1])+" · a más de 1,5 m "+orden.filter(x=>x>1.5).length);
 }
+/**
+ * Lo que conviene corregir en los datos del juego antes de anotar nada: el eje y el ancho, si ya hay bordes medidos, y la
+ * entrada a boxes, los muros y los puentes. Después habría que volver a medirlo todo.
+ */
+async function examinar(){
+  const f=(x:number,n=2)=>x.toFixed(n).replace(".",","),arreglos:string[]=[],perfiles=especial||existsSync(ruta)&&nombres.every(listo)?registro(id):null;
+  if(perfiles){
+    const pista=buildTrack(leer("data/circuitos/"+id+".json")),{bordes:[izq,der]}=medirCalzada(intervalos(Object.values(perfiles).map(crearTramo),id,t.n,t.ds).lista,t,pista.curv);
+    const fuera=Array.from({length:t.n},(_,i)=>(izq[i]+der[i])/2),lejos=fuera.map(Math.abs).sort((a,b)=>a-b),peor=fuera.reduce((m,x,i)=>Math.abs(x)>Math.abs(fuera[m])?i:m,0);
+    const parte=100*lejos.filter(x=>x>3).length/t.n;
+    console.log("Eje al centro real: mediana "+f(lejos[t.n>>1])+" m · p95 "+f(lejos[Math.floor(.95*t.n)])+" m · peor "+f(lejos[t.n-1])+" m en "+Math.round(peor*t.ds)+" m · más de 3 m en el "+f(parte,0)+" % de la vuelta");
+    if(parte>=10)arreglos.push("Corrige el eje con recentrar.ts antes de anotar (GUIA.md, «Corregir el eje»).");
+    const ancho=Array.from({length:t.n},(_,i)=>der[i]-izq[i]),juego=Array.from({length:t.n},(_,i)=>2*t.W_REAL*t.wr[i]),dif=ancho.map((x,i)=>x-juego[i]).sort((a,b)=>a-b);
+    console.log("Ancho: real "+f(ancho.reduce((a,b)=>a+b)/t.n,1)+" m · juego "+f(juego.reduce((a,b)=>a+b)/t.n,1)+" m · diferencia mediana "+f(dif[t.n>>1],1)+" m");
+    if(Math.abs(dif[t.n>>1])>2)arreglos.push("El ancho del juego no es el real: recentrar.ts también lo mide.");
+  }else console.log("Eje y ancho: sin medir. Hacen falta los bordes de toda la vuelta («Bordes» en GUIA.md).");
+  const {salida}=await ejecutar("control","control.mjs",id,"--json"),linea=salida.split("\n").find(l=>l.startsWith("{"));
+  if(!linea)throw Error("control · "+salida.slice(-700));
+  const c=JSON.parse(linea),e=c.entrada;
+  console.log("Boxes: entrada en "+e.sim+" m en la simulación y "+e.dibujada+" m en el dibujo · salida en "+e.salidaSim+" y "+e.salidaDibujada+" m");
+  if(e.atrapados>10)arreglos.push("Adelanta la entrada a boxes de la simulación unos "+e.atrapados+" m: un coche que esté ahí con bandera roja cruza el muro.");
+  for(const [a,b,v] of c.terreno)arreglos.push("Terreno sobre la calzada en "+a+"–"+b+" m ("+f(v)+" m).");
+  for(const [a,b,v] of c.muros)arreglos.push("Muro "+f(v,1)+" m dentro de la pista en "+a+"–"+b+" m.");
+  for(const q of c.puentes)arreglos.push("Puentes: "+q+".");
+  console.log(arreglos.length?"\nPor corregir antes de anotar:\n"+arreglos.map(a=>"- "+a).join("\n"):"\n"+(perfiles?"Nada que corregir antes de anotar.":"En lo demás, nada que corregir: repítelo cuando tengas los bordes."));
+}
 async function principal(){
   if(accion==="plan"){console.log(json(plan));return}
   mkdirSync(dir,{recursive:true});
@@ -122,7 +150,8 @@ async function principal(){
     await exigir("ejes","preparar-vuelta.ts",id);
     for(const n of nombres)if(!existsSync(raiz+n+"/foto.png"))await exigir("foto","foto.py",n);
     console.log(await exigir("encaje","bordes.py",id,"--encaje"));
-  }else if(accion==="validar"){auditar(seleccion);return}
+  }else if(accion==="examinar"){await examinar();return}
+  else if(accion==="validar"){auditar(seleccion);return}
   else if(accion==="medidas"){await medidas();return}
   else if(accion==="comprobar"){
     auditar(nombres);if(process.exitCode)return;
@@ -146,7 +175,7 @@ async function principal(){
     await exigir("panel","validar-vuelta.ts",id,"--panel");
     console.log("Comparador en /comparativas-locales/"+id+"/index.html");
     return;
-  }else if(accion!=="estado")throw Error("Acciones: plan, estado, preparar, validar, comprobar, medidas, publicar");
+  }else if(accion!=="estado")throw Error("Acciones: plan, estado, preparar, examinar, validar, comprobar, medidas, publicar");
   const capa=(n:string)=>{const r="scripts/reconstruccion/capas/"+n+".json";return existsSync(r)?leer(r).borrador?"borrador":"anotado":"sin anotar"};
   console.log(id,especial?"registro propio":existsSync(ruta)?"":"sin manifiesto",nombres.filter(listo).length+"/"+nombres.length+" tramos con bordes,",nombres.filter(n=>existsSync(raiz+n+"/foto.png")).length+" fotos");
   let ini=0;for(const n of nombres){console.log(" ",n,ini+"–"+plan[n].fin,capa(n),plan[n].titulo);ini=plan[n].fin}

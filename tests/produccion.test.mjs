@@ -1,3 +1,4 @@
+import {comparar,zonas} from "../scripts/reconstruccion/control-zonas.mjs";
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync,existsSync,mkdirSync,copyFileSync,mkdtempSync,writeFileSync,rmSync} from "node:fs";
@@ -45,4 +46,16 @@ test("el plan es reproducible y valida solo los tramos pedidos",t=>{
   assert.notEqual(ejecutar("validar","silverstone","silverstone-01","silverstone-02").status,0);
   assert.equal(JSON.parse(readFileSync(join(dir,"incidencias.json"),"utf8")).length,2);
   assert.notEqual(ejecutar("validar","silverstone","otro").status,0);
+});
+
+test("el control de circuitos agrupa por zonas y solo falla con lo que no estaba apuntado",()=>{
+  // la que cruza la meta es una sola zona
+  assert.deepEqual(zonas([[4990,1],[5,2],[10,1],[2000,.5],[2020,.7]],5000),[[4990,10,2],[2000,2020,.7]]);
+  const r=(terreno,muros=[],atrapados=0)=>({terreno,muros,entrada:{atrapados}}),base={terreno:[[100,200,1]],entrada:60};
+  assert.deepEqual(comparar(r([[105,195,1.2]],[],62),base),{nuevos:[],resueltos:[]});
+  assert.deepEqual(comparar(r([[100,200,1],[900,910,.1]],[[50,60,2]],60),base).nuevos,[["terreno",900,910,.1],["muros",50,60,2]]);
+  assert.equal(comparar(r([[100,260,1]],[],60),base).nuevos.length,1,"la zona ha crecido");
+  assert.equal(comparar(r([[100,200,2]],[],60),base).nuevos.length,1,"asoma más");
+  assert.deepEqual(comparar(r([[100,200,1]],[],120),base).nuevos,[["entrada",120]]);
+  assert.deepEqual(comparar(r([],[],4),base),{nuevos:[],resueltos:[["terreno",100,200,1],["entrada",60]]});
 });

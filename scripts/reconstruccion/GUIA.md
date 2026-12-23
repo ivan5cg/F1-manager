@@ -14,6 +14,7 @@ Todo se ejecuta desde la raíz, con los paquetes de `requirements-circuitos.txt`
 | Encaje | `python3 -B scripts/reconstruccion/bordes.py ID --encaje --guardar` | Georreferencia corregida |
 | Encaje y guías, con asfalto oscuro | `python3 -B scripts/reconstruccion/lineas.py ID encaje` y `… guias` | Encaje por los peores cortes, y guías de los dos bordes |
 | Bordes | `python3 -B scripts/reconstruccion/bordes.py ID --aplicar --forzar` | `izq`, `der` y costuras en los perfiles |
+| Examinar | `npm run circuito -- examinar ID` | Lo que hay que corregir en los datos del juego antes de anotar. Pásalo también antes de medir los bordes |
 | Borrador | `python3 -B scripts/reconstruccion/borrador.py ID` | Pianos y gravas propuestos, y `dudas.png` |
 | Regla | `python3 -B scripts/reconstruccion/capas.py ID regla` y `… hoja TRAMO TRAMO` | Foto enderezada para anotar |
 | Anotar | `python3 -B scripts/reconstruccion/capas.py ID pixeles FICHERO.json` | `capas/TRAMO.json` |
@@ -52,6 +53,10 @@ Todo se ejecuta desde la raíz, con los paquetes de `requirements-circuitos.txt`
 **Nubes.** `parches` en `fuentes.json` las tapa con otra fuente (Silverstone). Si es más antigua, lee los bordes en la foto principal.
 
 **Boxes.** El carril del juego puede ir por otro sitio que el real. `comprobar` corre una carrera y avisa si algún coche toca una defensa. Si ocurre, acorta la defensa, no el carril.
+
+**Examinar antes de anotar.** Si `examinar` pide mover el eje o la entrada a boxes, hazlo antes de anotar: cambia los metros de vuelta y habría que volver a medir. Mover la entrada (`boxes.entrada` en `data/circuitos/ID.json`, metros antes de meta) cambia los resultados, igual que el eje.
+
+**Control de los 31.** `node scripts/reconstruccion/control.mjs todos` busca en el juego normal terreno sobre el asfalto, muros dentro de la pista y entradas a boxes con un muro delante. Se ejecuta en cada PR y falla con lo que no esté en `control-base.json`. Si arreglas algo de esa lista, quítalo de ella (`control.mjs ID --escribe`). No la uses para callar un fallo nuevo.
 
 **Peraltes.** Con un modelo de alturas de 0,5 o 1 m en `fuentes.json`, `peraltes.py ID --aplicar` los escribe en `data/visuales/ID.json`. Una nube de puntos EPT también vale (Interlagos). Si las curvas no llegan a 3°, prueba `--minimo 2` (Red Bull Ring). Afectan también al juego normal.
 
