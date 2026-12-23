@@ -2095,6 +2095,29 @@ function buildWorld() {
   const wallOutO = (i) => Math.max(0, T.rO[i] + T.wOffO[i]);
   const wallOutP = (i) => Math.max(0, T.rP[i] + T.wOffP[i]);
   const bankW = street ? 10 : 36, bankH = street ? -28 : -16;
+  // Dos calles paralelas a distinta altura (Bakú, Mónaco): el talud de la de arriba acaba antes del asfalto de la de abajo.
+  const talud = (i, s, lado, lw, m, bw, bk) => {
+    const ancho = 1.3 * (1 - bk);
+    if (!street || bw < 1) return [ancho, bw];
+    const q = sample(s, mkS()), w = W_REAL * T.wr[i];
+    for (let f = 0.05; f <= 1; f += 0.05) {
+      const l = lado * ((lw + ancho * f) * w + m + bw * f), d = trackDist(q.x + q.rx * l, q.z + q.rz * l);
+      if (dCirc(tdNear * T.ds, s) > 60 && d < W_REAL * T.wr[tdNear] + 0.8) return [ancho * (f - 0.04), bw * (f - 0.04)];
+    }
+    return [ancho, bw];
+  };
+  // Donde lo tapan la calzada o la escapatoria, el arcén se hunde. Cada cinta parte sus tramos por su diagonal, y en una
+  // curva con pendiente la hierba asomaba en cuñas sobre el asfalto.
+  const conEscape = !street || !!vis.runoffZones?.length;
+  const escape = (i, r) => [i - 1, i, i + 1].every((k) => r[(k + n) % n] > 0.15);
+  const bajoEscape = (i, wp, r, lado, fin, y, bk) => {
+    // en un puente el arcén se recoge: nada puede sobresalir de su borde
+    if (bk > 0) return [1 / 3, 2 / 3].map((t) => [lado * (1 + (fin[0] - 1) * t), lado * fin[1] * t, y * t, 0]);
+    const d = wp.distFromEdge, total = (fin[0] - 1) * W_REAL * T.wr[i] + fin[1], tapa = conEscape && d > 1.6 && total > d && escape(i, r);
+    const en = (m) => (tapa ? -0.4 : y * clamp(m / Math.max(0.1, total), 0, 1));
+    const a = Math.min(0.4, d * 0.25), b = d - a;
+    return [[lado, lado * a, en(a), 0], [lado * wp.lw, lado * (wp.lm - a), en(b), 0]];
+  };
   ribbon(0, n, (i, s) => {
     const re = rightEdge(i, s), bk = bridgeK(s);
     const wpO = wallPos(i, "O"), wpP = wallPos(i, "P");
@@ -2111,13 +2134,18 @@ function buildWorld() {
       const tunOpen = Math.max(openEnt, openEx);
       if (tunOpen > 0.001) shRY = (pitTunnelY(s) - 0.25) * tunOpen;
     }
-    const seccion = [[-(shL + 1.3 * (1 - bk)), -(outO + bw), bh, 1 - bk], [-shL, -outO, 0, 0],
-      [-1, 0, 0, 0], [1, 0, 0, 0], [shR, outP, shRY, 0], [shR + 1.3 * (1 - bk), outP + bw, bh, 1 - bk]];
+    const [xO, bwO] = talud(i, s, -T.PS, shL, outO, bw, bk), [xP, bwP] = talud(i, s, T.PS, shR, outP, bw, bk);
+    const seccion = [[-(shL + xO), -(outO + bwO), bh, 1 - bk], [-shL, -outO, 0, 0],
+      [-1, 0, 0, 0], [1, 0, 0, 0], [shR, outP, shRY, 0], [shR + xP, outP + bwP, bh, 1 - bk]];
     if (vis.bankings?.length) {
       // La hierba que cierra el fondo se mantiene bajo la calzada triangulada.
       seccion.splice(4, 0, [1, Math.min(3, (shR - 1) * W_REAL * T.wr[i] + outP), 0, 0]);
       seccion.splice(3, 0, [0, 0, -.5, 0]);
       seccion.splice(2, 0, [-1, -Math.min(3, (shL - 1) * W_REAL * T.wr[i] + outO), 0, 0]);
+    } else {
+      seccion.splice(4, 0, ...bajoEscape(i, wpP, T.rP, 1, [shR, outP], shRY, bk));
+      seccion.splice(3, 0, [0, 0, -0.5, 0]);
+      seccion.splice(2, 0, ...bajoEscape(i, wpO, T.rO, -1, [shL, outO], 0, bk).reverse());
     }
     return seccion;
   }, ribbonMat(grassCol, street || bio.arid ? 4 : 3, 0), 1);
@@ -6011,7 +6039,8 @@ function resolveTvShot(now) {
   const lead = ord[0] && pose.has(ord[0].id) ? ord[0] : followCar();
   const leadP = lead ? pose.get(lead.id) : null;
   const inStart = isRace && !sess.chequered && (
-    (sess.startLights ? sess.startLights() > 0 : false)
+    (sess.isPreStart?.() ?? false)
+    || (sess.startLights ? sess.startLights() > 0 : false)
     || (sess.t === 0 && sess.flag === "green")
     || !!sess.restartHold
     || (sess.t > 0 && sess.t < 20 && (sess.leaderLap ?? 0) === 0 && !!leadP && leadP.s < Math.min(480, T.L * 0.16))
@@ -6548,9 +6577,15 @@ function crashScene(p, c, k, W) {
     beam(_bB, _ws.set(p.px, carTop, p.pz).clone(), 0.06 * us, 0x111111);
   }
 }
-/** Semáforo de salida: lo lleva la simulación (se encienden de uno en uno y la carrera arranca al apagarse). Rojas con bandera roja. */
+/** Semáforo de salida: paneles azules en Pre-Start (2027+, Art. B5.7.2b), 5 rojas una a una y apagado. Rojas con bandera roja. */
 function updateStartLights() {
   if (!startL) return;
+  if (sess.flag !== "red" && sess.isPreStart?.()) {
+    const on = Math.floor(sess.startHold * 4) % 2 === 0;
+    for (let j = 0; j < 10; j++) startL.setColorAt(j, _c3.setRGB(...(on ? [0.15, 0.65, 2.0] : [0.01, 0.02, 0.04])));
+    startL.instanceColor.needsUpdate = true;
+    return;
+  }
   const lit = sess.flag === "red" ? 5 : sess.startLights ? sess.startLights() : 0;
   for (let j = 0; j < 10; j++) startL.setColorAt(j, _c3.setRGB(...(Math.floor(j / 2) < lit ? [1.8, 0, 0] : [0.03, 0.01, 0.01])));
   startL.instanceColor.needsUpdate = true;

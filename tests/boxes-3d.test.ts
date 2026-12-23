@@ -219,3 +219,21 @@ test("el que vuelve a la entrada sin haber alcanzado aún a la simulación entra
   }
   assert.ok(dentro > 5 && T.L > 0);
 });
+
+test("bandera roja: el que ya había dejado la calle de su parada entra por el carril, no pegado a los garajes", () => {
+  const { R, sess, paso } = monta("barcelona"), c = sess.cars[0], dt = 0.05, v = 30;
+  Object.assign(c, { loc: "track", pitRequest: null, v });
+  let s = R.sIni - 100, w = 100;
+  paso.coche(c, s, w, 0);
+  // una vuelta después de su parada todavía «sale», unos metros por detrás de la simulación
+  Object.assign((paso as any).e.get(c.id), { modo: "sale", enPistaS: false, d: recorridoDe(R, s) - 8, v, dSale: (R.dA + R.dB) / 2, de: "cajon", esq: 0 });
+  c.redQ = { entry: s, at: s + 600, held: false };
+  c.s = s;
+  let dentro = 0;
+  while (recorridoDe(R, s) < R.dA - 80) {
+    s += v * dt; w += dt; c.s = s;
+    const p = paso.coche(c, s, w, 0);
+    if (p && p.d > 0) { dentro++; assert.ok(Math.abs(p.lat) < 0.3, `a ${p.d.toFixed(0)} m va a ${p.lat.toFixed(2)} del centro del carril`); }
+  }
+  assert.ok(dentro > 5);
+});

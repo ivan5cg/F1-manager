@@ -44,7 +44,6 @@ Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring, Ba
       4. Urbanos: Mónaco, Bakú, Las Vegas, Singapur y Melbourne. La foto muestra la calle sin muros ni pianos, así que hace falta otra referencia.
       5. Fuera del calendario de 2027, al final: Fuji, Imola, Mugello, Nürburgring y Sepang.
 - [ ] **Activarlos para todos los jugadores**: decidir cuándo, tras medir la carga y la fluidez en el móvil.
-- [ ] **Eje de la simulación en Interlagos y Baréin**: se aparta más de 3 m del centro real en un 15 % de la vuelta. Llevarlo al centro con `recentrar.ts`, como en Estambul; cambia sus resultados. En los demás no compensa.
 - [ ] **Barreras automáticas**: es lo que más trabajo manual da. El LIDAR de 0,5 m no las distingue (probado en Zandvoort).
 - [ ] **Zandvoort**: anotar la hierba junto a la pista.
 - [ ] **Spa**: peraltes (falta un modelo de alturas de Valonia en `fuentes.json`).
@@ -56,6 +55,7 @@ Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring, Ba
 - [ ] **Silverstone**: peraltes (la descarga de alturas de la Environment Agency devuelve 429; ver «Relieve DTM»), y la grada de fuera de Club, que falta.
 - [ ] **Austin**: el edificio de boxes, que empieza unos 100 m antes que el real y pisa el interior de la curva 20.
 - [ ] **Lusail**: peraltes (falta un modelo de alturas abierto), y las gradas de fuera de las curvas 1 a 3, que faltan.
+- [ ] **Bakú, al reconstruirlo**: la entrada a boxes de la simulación (300 m antes de meta) está unos 160 m después de donde empieza la calle dibujada; si la bandera roja pilla a un coche en ese trozo, cruza el muro para entrar. Entre 4590 y 4670 m y hacia 4870 m, las dos calles paralelas no caben con el ancho del juego y el muro de una pisa la otra. Las dos cosas son datos y cambian resultados.
 - [ ] **Estambul**: peraltes (falta un modelo de alturas abierto de 1 m), rehacer paddock, gradas y servicios con una foto posterior a la reforma de 2027, y probar desde un navegador la ortofoto del catastro (`ortofotoapi0.tkgm.gov.tr`, corta la conexión desde la nube). En el juego normal sobra la grava de las curvas 1, 4, 7, 8, 9 y 12, falta la grada de fuera de la curva 4 y sobra la del interior de la 11.
 - [ ] **Interlagos**: las obras de 2026, con una foto posterior; la hierba que tapa el carril de boxes entre las curvas 1 y 2; el puente peatonal de 296 m, que pisaría los garajes del juego; y la grada de fuera de la curva 3, que falta.
 - [ ] **Portimão**: peraltes y relieve. El modelo de alturas de 0,5 m (CC BY 4.0) se baja con cuenta en `cdd.dgterritorio.gov.pt`. En el juego normal faltan gravas en las curvas 4, 7, 10, 12 y 15, las gradas de fuera de las curvas 8, 9 a 11, 14 y 15, y las de las curvas 1 a 3 pisan la grava real.

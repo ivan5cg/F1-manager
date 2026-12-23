@@ -689,6 +689,8 @@ export class PasoBoxes {
       // ya va por el carril (o entrando en él); el que ha pasado la entrada da antes una vuelta por la pista
       const dentro = c.s >= c.redQ.entry - Math.max(0, R.sIni + mod(track.pit.entry - R.sIni + L / 2, L) - L / 2 - R.sIni);
       const libre = antes === "pista" || antes === "garaje" || antes === "regreso" || antes === "averia";
+      // ya había dejado la calle de su parada: entra como los demás, no pegado a su garaje
+      if (antes === "sale" && !e.enPistaS && e.d <= 0) e.de = "";
       if (libre) e.doble = false;
       if (libre && !dentro) { e.modo = "pista"; return null; }
       if (libre) { e.d = dSim; e.v = c.v * escalaDe(R, dSim); e.de = ""; } else if (antes === "vuelve" || (antes === "pit" && e.d < e.dSale - 0.5)) { e.de = ""; e.cose++; } else if (antes === "aprox" && dentro) { e.de = ""; e.cose++; } else if (antes === "aprox" && !dentro) { e.modo = "sale"; e.enPistaS = true; e.d = pistaDe(R, e.d); }

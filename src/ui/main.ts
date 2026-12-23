@@ -69,6 +69,11 @@ function finishSession(wk: Weekend, kind: SessionKind, sess: Session, simulada =
   const st = wk.st;
   clearSession();
   wk.finish(sess);
+  if (st.rookieCompleted && st.rookieCompleted.session === kind) {
+    const rd: [number, number] = s.rookieDone ? [s.rookieDone[0], s.rookieDone[1]] : [0, 0];
+    rd[st.rookieCompleted.seat]++;
+    s.rookieDone = rd;
+  }
   // tras el último libre: lo medido del paquete aerodinámico nuevo y, si no lo has decidido, si se monta
   if (!s.gp) settlePkg(s, wk);
   const gp = kind === "TEST" ? `Test de Pretemporada ${yearOf(s)} · Barcelona` : CIRCUITS[st.circuitId].gp;
@@ -87,7 +92,8 @@ function finishSession(wk: Weekend, kind: SessionKind, sess: Session, simulada =
     s.preseason = { done: true, results: rows0, longRuns: sess.longRuns, myLaps, fiabBonus };
     s.weekend = null;
     useSeason(s);
-    extra = `<div class="panel"><div class="hd"><span class="t">Balance del test (8 h · Barcelona)</span></div><div class="bd small">
+    const testH = yearOf(s) >= 2027 ? 9 : 8;
+    extra = `<div class="panel"><div class="hd"><span class="t">Balance del test (${testH} h · Barcelona)</span></div><div class="bd small">
       Tus pilotos han completado <b>${myLaps} vueltas</b> en la jornada de marzo en Montmeló.${fiabBonus > 0 ? ` El rodaje ha permitido pulir detalles de fiabilidad: <b class="green">−${(fiabBonus * 100).toFixed(1).replace(".", ",")} % averías</b> para toda la temporada ${yearOf(s)}.` : ""}
     </div></div>` + (sess.longRuns.length ? longRunsPanel(sess.longRuns.map((r) => ({ kind, r })), s.playerTeam) : "");
   } else if (kind === "RACE" && s.gp) {

@@ -4,9 +4,9 @@
 //   Sin --aplicar solo informa. Lo que se mueve:
 //   data/circuitos/ID.json     puntos, ancho (256 muestras), relieve y boxes
 //   data/tramos/ID-*.json      costuras y bordes; las superficies y defensas están en píxeles y no se tocan
-//   data/visuales/ID.json      metros de vuelta y pilares de los puentes
+//   data/visuales/ID.json      metros de vuelta y pilares de los puentes; los garajes, también en src/sim/cajones.ts
 //   scripts/reconstruccion/    capas, guías de bordes y colores, para poder seguir editando
-//   datosCircuitosEditor.ts    georreferencia, porque la escena se centra en la caja del trazado
+//   datosCircuitosEditor.ts    nombres de curvas y georreferencia, porque la escena se centra en la caja del trazado
 import {existsSync,readFileSync,writeFileSync} from "node:fs";
 import {buildTrack} from "../../src/sim/track";
 import {buildTrackData,sampleTrack} from "../../src/ui/map3d/trazado";
@@ -90,7 +90,9 @@ const geo=GEOREF_BASE[id],D=[t1.cx-t0.cx,t1.cy-t0.cy] as Punto,z0=proyeccion({id
 const lon=gx/n19*360-180,lat=Math.atan(Math.sinh(Math.PI*(1-2*gy/n19)))*180/Math.PI;
 const rutaGeo="src/ui/editor/datosCircuitosEditor.ts",codigo=readFileSync(rutaGeo,"utf8"),re=new RegExp(`(\\n  ${id}: \\{ lat: )[-\\d.]+(, lon: )[-\\d.]+`);
 if(!re.test(codigo))throw Error("No encuentro la georreferencia");
-if(aplicar)writeFileSync(rutaGeo,codigo.replace(re,`$1${lat.toFixed(7)}$2${lon.toFixed(7)}`));
+if(aplicar)writeFileSync(rutaGeo,codigo.replace(re,`$1${lat.toFixed(7)}$2${lon.toFixed(7)}`)
+  // nombres de las curvas del editor
+  .replace(new RegExp(`\\n  ${id}: \\[[\\s\\S]*?\\n  \\]`),b=>b.replace(/\{ s: ([\d.]+)/g,(_,x)=>`{ s: ${vuelta(+x)}`)));
 
 // 6. Tramos.
 const salidas:Record<string,Perfil>={},corte=(s:number)=>3*Math.round(metro(s)/t1.ds);
@@ -114,6 +116,8 @@ mover(vis);
 for(const k of ["runoffZones","noTreeZones","forestCorridors","tecproZones"])if(vis[k])vis[k]=vis[k].map((z:number[])=>[vuelta(z[0]),vuelta(z[1]),...z.slice(2)]);
 if(vis.pitBoxRange)vis.pitBoxRange=vis.pitBoxRange.map(vuelta);
 escribe(rutaV,vis);
+// La simulación reparte los garajes con el mismo rango.
+if(vis.pitBoxRange&&aplicar){const f="src/sim/cajones.ts",t=readFileSync(f,"utf8"),q=new RegExp(`(\\b${id}: )\\[[^\\]]*\\]`);if(!q.test(t))throw Error("Faltan los garajes en "+f);writeFileSync(f,t.replace(q,`$1[${vis.pitBoxRange.join(", ")}]`))}
 
 // 8. Anotaciones de la reconstrucción: [metro, lateral] desde el eje.
 const punto=([s,l]:any[])=>{if(typeof l!=="number")return [r2(metro(s)*3/t1.ds),l];const s0=s*t0.ds/3,[m,q]=enEje(t1,enT0(mod(s0,L0),l),mod(metro(s0),L1),25);let v=m*3/t1.ds;v+=Math.round((metro(s0)*3/t1.ds-v)/(3*t1.n))*3*t1.n;return [r2(v),r2(q)]};
@@ -140,6 +144,6 @@ console.log(`${id}: ${L0.toFixed(0)} → ${L1.toFixed(0)} m, ${t0.n} → ${t1.n}
 console.log("  eje al centro, antes:",dist(izq0,der0));
 {const a=new Float32Array(t1.n),b=new Float32Array(t1.n);for(let i=0;i<t1.n;i++){a[i]=lateral(0,i*t1.ds);b[i]=lateral(1,i*t1.ds)}console.log("  eje al centro, ahora:",dist(a,b))}
 console.log(`  centro de la escena (${D.map(x=>x.toFixed(2))}) m → lat ${lat.toFixed(7)}, lon ${lon.toFixed(7)}`);
-console.log(`  boxes ${JSON.stringify(def.boxes)} → ${JSON.stringify(nuevo.boxes)}; garajes ${vis.pitBoxRange??"automáticos"} (copiar en src/sim/cajones.ts)`);
+console.log(`  boxes ${JSON.stringify(def.boxes)} → ${JSON.stringify(nuevo.boxes)}; garajes ${vis.pitBoxRange??"automáticos"}`);
 console.log("  puentes",JSON.stringify(vis.bridges));
 if(!aplicar)console.log("  Solo informe: añade --aplicar para escribir.");

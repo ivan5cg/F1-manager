@@ -1,39 +1,39 @@
 {
   "interlagos-01": {
-    "fin": 402,
+    "fin": 405,
     "zoom": 19,
     "titulo": "Meta y S de Senna",
     "camara": 327,
     "anchoMax": 17.5
   },
   "interlagos-02": {
-    "fin": 768,
+    "fin": 771,
     "zoom": 19,
     "titulo": "Curva do Sol",
     "camara": 465
   },
   "interlagos-03": {
-    "fin": 1173,
+    "fin": 1176,
     "zoom": 19,
     "titulo": "Reta Oposta",
-    "camara": 822,
+    "camara": 825,
     "anchoMax": 16.5
   },
   "interlagos-04": {
     "fin": 1590,
     "zoom": 19,
     "titulo": "Descida do Lago",
-    "camara": 1422
+    "camara": 1425
   },
   "interlagos-05": {
-    "fin": 1956,
+    "fin": 1959,
     "zoom": 19,
     "titulo": "Hacia Ferradura",
-    "camara": 1653,
+    "camara": 1656,
     "anchoMax": 17
   },
   "interlagos-06": {
-    "fin": 2397,
+    "fin": 2394,
     "zoom": 19,
     "titulo": "Ferradura y Laranjinha",
     "camara": 2322
@@ -51,23 +51,23 @@
     "camara": 2781
   },
   "interlagos-09": {
-    "fin": 3459,
+    "fin": 3456,
     "zoom": 19,
     "titulo": "Junção",
     "camara": 3267
   },
   "interlagos-10": {
-    "fin": 3930,
+    "fin": 3927,
     "zoom": 19,
     "titulo": "Café y subida",
-    "camara": 3669,
+    "camara": 3666,
     "anchoMax": 17.5
   },
   "interlagos-11": {
-    "fin": 4305,
+    "fin": 4299,
     "zoom": 19,
     "titulo": "Subida de los boxes",
-    "camara": 4041,
+    "camara": 4035,
     "anchoMax": 19.5
   }
 }
