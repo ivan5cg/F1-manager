@@ -358,6 +358,8 @@ if (hasCompressedTex) {
 }
 
 // uniformes que comparten la pista, los coches y la lluvia
+const aguaTex = new THREE.DataTexture(new Uint8Array(1024 * 4), 1024, 1);
+aguaTex.magFilter = aguaTex.minFilter = THREE.LinearFilter; aguaTex.wrapS = THREE.RepeatWrapping;
 const U = {
   uCajon: { value: 0.82 }, uBoxes: { value: new THREE.Vector3() }, // inicio, longitud y paso de las plazas
   uW: { value: 20 }, uDetail: { value: 0 }, uL: { value: 5000 }, uFlood: { value: 0 }, uLight: { value: 0.2 },
@@ -366,6 +368,7 @@ const U = {
   uYel: { value: new THREE.Vector3(0, 0, 0) }, // zona en amarillo: centro (s), media longitud y cuánto se ve
   uLamps: { value: Array.from({ length: 16 }, () => new THREE.Vector4()) }, uNL: { value: 0 }, // focos que se reflejan en el agua
   uTails: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) }, uNT: { value: 0 }, // luz trasera en mojado
+  uAgua: { value: aguaTex }, // agua de la pista a lo largo de la vuelta: R en la trazada, G fuera
   uLampK: { value: 0 }, // brillo de farolas y focos en mojado
   uSlopeCol: { value: new THREE.Color(0x575247) }, uDry: { value: 0.35 }, uMow: { value: 1 }, // bioma del circuito
   uHiQ: { value: 0 }, // 1 con calidad 2 o 3: interiores detrás de los cristales
@@ -2673,7 +2676,7 @@ function buildWorld() {
   road = ribbon(0, n, () => carriles, ribbonMat(vis.asphaltColor ?? 0x5a606a, 1, -4), 4, true);
   if (trazadoLejano) {
     conservarBoxes = true; // también donde hay tramos
-    const mat = ribbonMat(vis.asphaltColor ?? 0x5a606a, 1, -8, { uW: trazadoLejano.uW, uS: trazadoLejano.uS });
+    const mat = ribbonMat(vis.asphaltColor ?? 0x5a606a, 1, -8, { uW: trazadoLejano.uW, uS: trazadoLejano.uS }, { AGUA_TEXTURA: 1 });
     mat.depthWrite = false; // los coches, que se dibujan después, van siempre encima
     trazadoLejano.malla = ribbon(0, n, () => [[-1, 0, 1, -1], [1, 0, 1, 1]], mat, 5, true);
     trazadoLejano.malla.visible = trazadoLejano.malla.castShadow = false;
@@ -2840,8 +2843,41 @@ function buildWorld() {
     }
     const acabado=plan?{paleta:vis.kerbs??[],anuncios:adsTex,longitud:T.L,
       muestra:s=>({...sample(s,mkS()),ancho:lateralDe(T,s,1,W_REAL)-lateralDe(T,s,0,W_REAL),centro:lateralDe(T,s,0,W_REAL)})}:undefined;
+    // La calzada de los tramos usa el asfalto del juego: agua, goma, reflejos y avisos. Su forma y sus cotas no cambian;
+    // solo se le añade por dónde va cada vértice (metro de pista y lateral, de -1 a 1 entre los bordes medidos).
+    const matPista = ribbonMat(vis.asphaltColor ?? 0x5a606a, 1, 0, null, { AGUA_TEXTURA: 1, SIN_MARCAS: 1 });
+    const visteCalzada = (g, inicio, fin) => {
+      // cada punto venía repetido en todos sus triángulos: se queda uno, y ocupa menos que antes de llevar estos datos
+      const suelto = g.attributes.position, unicos = new Map(), indice = new Uint32Array(suelto.count), xyz = [];
+      for (let v = 0; v < suelto.count; v++) {
+        const x = suelto.getX(v), z = suelto.getZ(v), clave = Math.round(x * 200) * 2 ** 25 + Math.round(z * 200);
+        let u = unicos.get(clave);
+        if (u === undefined) { u = xyz.length / 3; unicos.set(clave, u); xyz.push(x, suelto.getY(v), z); }
+        indice[v] = u;
+      }
+      const p = new THREE.BufferAttribute(new Float32Array(xyz), 3), V = p.count, C = road.userData.C, de = road.geometry.attributes, q = mkS();
+      g.setAttribute("position", p); g.setIndex(new THREE.BufferAttribute(indice, 1));
+      const nuevo = (nombre, k) => { const a = new Float32Array(V * k); g.setAttribute(nombre, new THREE.BufferAttribute(a, k)); return a; };
+      const N = nuevo("normal", 3), LA = nuevo("aSide", 3), ED = nuevo("aEdge", 3), GEO = nuevo("aGeo", 4), UU = nuevo("aU", 1), VV = nuevo("aV", 1);
+      const WR = nuevo("aWr", 1), KE = nuevo("aKerb", 1), DA = nuevo("aDash", 1), LI = nuevo("aLine", 1);
+      g.deleteAttribute("color");
+      for (let v = 0; v < V; v++) {
+        const x = p.getX(v), z = p.getZ(v);
+        let mejor = 1e12, k = inicio;
+        for (let j = inicio - 4; j <= fin + 4; j++) { const i = mod(j, n), d = (T.X[i] - x) ** 2 + (T.Z[i] - z) ** 2; if (d < mejor) { mejor = d; k = j; } }
+        sample(mod(k, n) * T.ds, q);
+        const s = k * T.ds + clamp((x - q.x) * q.tx + (z - q.z) * q.tz, -T.ds, T.ds), i = mod(k, n), c = i * C;
+        sample(s, q);
+        const centro = lateralDe(T, s, 0, W_REAL), medio = Math.max(1, lateralDe(T, s, 1, W_REAL) - centro);
+        for (let j = 0; j < 3; j++) { N[v * 3 + j] = de.normal.array[c * 3 + j]; ED[v * 3 + j] = de.aEdge.array[c * 3 + j]; }
+        LA[v * 3] = q.rx; LA[v * 3 + 2] = q.rz; GEO[v * 4 + 3] = Math.tan(T.bank[i]);
+        UU[v] = ((x - q.x) * q.rx + (z - q.z) * q.rz - centro) / medio; VV[v] = s; WR[v] = medio / W_REAL;
+        KE[v] = de.aKerb.array[c]; DA[v] = de.aDash.array[c]; LI[v] = arrAt(T.line, s);
+      }
+    };
     for (const {tramo,inicio,fin} of tramos)
       tramo.montar(THREE, o=>{
+        if (o.userData.editorLayer === "pista") { visteCalzada(o.geometry, inicio, fin); o.material.dispose(); o.material = matPista; }
         if(plan&&o.userData.editorLayer==="terreno")celdasLocales.push(o);
         add(o);
       }, T.cx, T.cy, extremo(inicio), extremo(fin%n), DET_U,
@@ -5328,6 +5364,14 @@ function updateWet(now) {
     for (let j = 0; j < C; j++) { a.array[k * C + j] = on; b.array[k * C + j] = Math.max(on, off); }
   }
   a.needsUpdate = b.needsUpdate = true;
+  // lo mismo en una textura, para la calzada de los tramos y el trazado lejano
+  const px = aguaTex.image.data, N1 = px.length / 4;
+  let cambia = false;
+  for (let k = 0; k < N1; k++) {
+    const j = Math.min(T.n - 1, Math.floor(((k + 0.5) / N1) * T.n)) * C, r = Math.round(a.array[j] * 255), g2 = Math.round(b.array[j] * 255);
+    if (px[k * 4] !== r || px[k * 4 + 1] !== g2) { px[k * 4] = r; px[k * 4 + 1] = g2; cambia = true; }
+  }
+  if (cambia) aguaTex.needsUpdate = true;
 }
 
 /** Nubes y lluvia del juego en una textura sobre el circuito: R = lluvia, G = sombra de nube.

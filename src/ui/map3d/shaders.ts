@@ -14,6 +14,9 @@ vec3 SR(vec3 c){ return pow(max(c, vec3(0.0)), vec3(2.2)); }
 export const RIB_VH = `
 attribute vec3 aSide; attribute vec4 aGeo; attribute float aU, aV, aWet, aWetOff, aKerb, aDash, aLine, aWr; attribute vec3 aEdge;
 uniform float uW, uS;
+#ifdef AGUA_TEXTURA
+uniform sampler2D uAgua; uniform float uL;
+#endif
 varying float vU, vV, vWet, vWetOff, vKerb, vDash, vLine, vWY, vWidth; varying vec3 vEdge; varying vec2 vXZ, vSide;
 `;
 
@@ -21,6 +24,9 @@ export const RIB_VB = `
 vec3 transformed = position + aSide * (uW * aGeo.x * aWr + aGeo.y);
 transformed.y += aGeo.z * (aGeo.z > 0.0 ? uS : 1.0);
 vWidth = uW * aWr; vU = aU; vV = aV; vWet = aWet; vWetOff = aWetOff; vKerb = aKerb; vDash = aDash; vLine = aLine; vEdge = aEdge; vXZ = transformed.xz; vWY = transformed.y; vSide = aSide.xz;
+#ifdef AGUA_TEXTURA
+vec2 agua = texture2D(uAgua, vec2(aV / uL, 0.5)).rg; vWet = agua.x; vWetOff = agua.y;
+#endif
 `;
 
 export const RIB_FH = `` + GLSL_NOISE + `
@@ -153,10 +159,15 @@ float cloudS = texture2D(uCloud, vXZ / (2.0 * uTexR) + 0.5).g;
     float vergeNoise = 0.65 + 0.7 * vn(vec2(vV * 0.85, a * 26.0));
     col = mix(col, mix(col * 0.80, uSlopeCol * 0.70, 0.30), clamp(outerDust * vergeNoise, 0.0, 1.0));
     float lineWear = (0.07 + 0.22 * rub) * smoothstep(0.36, 0.88, vn(vec2(vV * 0.55, a * 18.0))) * detFade * uDetail;
-    float wm = whiteLine * mix(dash, 1., uDetail) * (1.0 - lineWear * 0.24);
+    #ifdef SIN_MARCAS
+    const float marcas = 0.0; // la calzada reconstruida lleva sus líneas, su meta y su parrilla aparte
+    #else
+    const float marcas = 1.0;
+    #endif
+    float wm = marcas * whiteLine * mix(dash, 1., uDetail) * (1.0 - lineWear * 0.24);
     col = mix(col, mix(SR(vEdge), vec3(.84), uDetail) * (0.85 + 0.15 * d1.r) * (1.0 - 0.16 * lineWear), wm);
     float em = wm;
-    float sl = step(vV, uW * 0.45) * step(a, 0.8);
+    float sl = marcas * step(vV, uW * 0.45) * step(a, 0.8);
     float chk = mod(floor(vU * 4.0) + floor(vV / (uW * 0.225)), 2.0);
     col = mix(col, mix(SR(vec3(0.95)), mix(SR(vec3(0.95)), SR(vec3(0.06)), chk), uDetail), sl);
     float g = (uL - vV - 9.0) / 8.0;
@@ -166,9 +177,9 @@ float cloudS = texture2D(uCloud, vXZ / (2.0 * uTexR) + 0.5).g;
     float aaGrid = clamp(px * .42,.01,.15);
     float gridEnd = (1.-smoothstep(.12,.12+aaGrid,gx))*step(gz,1.36);
     float gridLeg = (1.-smoothstep(.045,.045+aaGrid,abs(gz-1.31))) * step(gx,1.65);
-    float slot = step(0.,g) * (1.-step(22.,g)) * max(gridEnd,gridLeg) * uDetail;
+    float slot = marcas * step(0.,g) * (1.-step(22.,g)) * max(gridEnd,gridLeg) * uDetail;
     col = mix(col, SR(vec3(.93)), slot);
-    float gridStop = step(0.,g) * (1.-step(22.,g)) * (1.-smoothstep(.04,.04+aaGrid,abs(gx-1.28))) * step(gz,.68);
+    float gridStop = marcas * step(0.,g) * (1.-step(22.,g)) * (1.-smoothstep(.04,.04+aaGrid,abs(gx-1.28))) * step(gz,.68);
     col = mix(col, SR(vec3(1.,.76,.13)), gridStop * uDetail);
     float paint = max(em, max(sl, slot));
     rough = mix(rough, min(rough, mix(0.55, 0.12, film)), paint); dn *= 1.0 - 0.7 * paint;
@@ -443,10 +454,10 @@ vec4 diffuseColor = vec4(col, alpha);
 
 export function createRibbonMatFactory({ U, DET_U, skyU }) {
   const RIB_DET = [DET_U.hormigon, DET_U.asfalto, DET_U.asfalto, DET_U.hierba, DET_U.grava, null, null, null, DET_U.hormigon, DET_U.asfalto, DET_U.asfalto];
-  return function ribbonMat(color, mode, po, extraU = null) {
+  return function ribbonMat(color, mode, po, extraU = null, extraD = null) {
     const smoothRoad = mode === 1 || mode === 2;
     const m = new THREE.MeshStandardMaterial({ color, roughness: 0.9, metalness: 0, flatShading: !smoothRoad, side: THREE.DoubleSide, transparent: mode === 6, depthWrite: mode !== 6, polygonOffset: true, polygonOffsetFactor: po * 0.045, polygonOffsetUnits: po * 2 });
-    m.defines = { ...m.defines, RMODE: mode };
+    m.defines = { ...m.defines, RMODE: mode, ...extraD };
     const uDet = RIB_DET[mode] || { value: null };
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, U, { uDet, uRock: DET_U.grava, uSkyZen: skyU.uZen, uSkyHor: skyU.uHor, uSkySun: skyU.uSun, uSkySunCol: skyU.uSunCol, uSkyCloud: skyU.uCloudCol, uSkyNight: skyU.uNight }, extraU || {});
