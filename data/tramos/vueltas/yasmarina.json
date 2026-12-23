@@ -1,0 +1,84 @@
+{
+  "yasmarina-01": {
+    "fin": 408,
+    "zoom": 19,
+    "titulo": "Recta de meta y curva 1",
+    "camara": 261
+  },
+  "yasmarina-02": {
+    "fin": 825,
+    "zoom": 19,
+    "titulo": "Curvas 2 a 4",
+    "camara": 507
+  },
+  "yasmarina-03": {
+    "fin": 1212,
+    "zoom": 19,
+    "titulo": "Recta hasta la curva 5",
+    "camara": 1000
+  },
+  "yasmarina-04": {
+    "fin": 1626,
+    "zoom": 19,
+    "titulo": "Curva 5 (horquilla)",
+    "camara": 1338,
+    "anchoMax": 21
+  },
+  "yasmarina-05": {
+    "fin": 2034,
+    "zoom": 19,
+    "titulo": "Primera recta larga, principio",
+    "camara": 1845
+  },
+  "yasmarina-06": {
+    "fin": 2439,
+    "zoom": 19,
+    "titulo": "Primera recta larga, final",
+    "camara": 2154
+  },
+  "yasmarina-07": {
+    "fin": 2904,
+    "zoom": 19,
+    "titulo": "Curvas 6 y 7",
+    "camara": 2526
+  },
+  "yasmarina-08": {
+    "fin": 3249,
+    "zoom": 19,
+    "titulo": "Segunda recta larga",
+    "camara": 3120
+  },
+  "yasmarina-09": {
+    "fin": 3666,
+    "zoom": 19,
+    "titulo": "Curva 9",
+    "camara": 3560,
+    "anchoMax": 19
+  },
+  "yasmarina-10": {
+    "fin": 4062,
+    "zoom": 19,
+    "titulo": "Curva 10",
+    "camara": 3975
+  },
+  "yasmarina-11": {
+    "fin": 4407,
+    "zoom": 19,
+    "titulo": "Curvas 11 a 13",
+    "camara": 4242,
+    "anchoMax": 18
+  },
+  "yasmarina-12": {
+    "fin": 4845,
+    "zoom": 19,
+    "titulo": "Hotel, curvas 14 y 15",
+    "camara": 4470,
+    "anchoMax": 19
+  },
+  "yasmarina-13": {
+    "fin": 5286,
+    "zoom": 19,
+    "titulo": "Curva 16 y recta de meta",
+    "camara": 4998
+  }
+}
