@@ -65,5 +65,11 @@
     "contraste": { "nombre": "Esri World Imagery, satélite de enero y noviembre de 2025, 0,31–0,34 m (edición del 17-12-2026), llevada a la de 2022", "url": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/12718/{z}/{y}/{x}", "zoomMax": 19, "rectifica": "scripts/reconstruccion/rectifica-melbourne-actual.json" },
     "suelo": { "nombre": "Geoscience Australia, DEM de LIDAR de 5 m (CC BY 4.0)", "identify": "https://services.ga.gov.au/gis/rest/services/DEM_LiDAR_5m_2025/MapServer/identify" }
   },
+  "baku": {
+    "foto": { "nombre": "Esri World Imagery archivada el 02-11-2022 (versión 7110): satélite WorldView-3 del 20-04-2022, 0,31 m", "url": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/7110/{z}/{y}/{x}", "zoomMax": 19 },
+    "contraste": { "nombre": "Esri World Imagery archivada el 10-08-2023 (versión 17632): satélite del 21-03-2023, 0,5 m, con muros en la recta y el paseo marítimo, llevado a la principal", "url": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/17632/{z}/{y}/{x}", "zoomMax": 19, "rectifica": "scripts/reconstruccion/rectifica-baku-contraste.json" },
+    "centro": { "nombre": "Esri World Imagery archivada el 16-03-2022 (versión 10321): satélite del 16-05-2021, 0,5 m, llevado a la principal", "url": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/10321/{z}/{y}/{x}", "zoomMax": 19, "rectifica": "scripts/reconstruccion/rectifica-baku-centro.json" },
+    "sinCoches": { "nombre": "Esri World Imagery archivada el 12-12-2019 (versión 4756): satélite WorldView-3 del 14-07-2018, 0,31 m, llevado a la principal", "url": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/4756/{z}/{y}/{x}", "zoomMax": 19, "rectifica": "scripts/reconstruccion/rectifica-baku-sinCoches.json" }
+  },
   "jeddah": { "foto": { "nombre": "Esri World Imagery, satélite WorldView-3 del 25-01-2026, 0,31 m (edición del 17-12-2026)", "url": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/world_imagery/wmts/1.0.0/default028mm/mapserver/tile/12718/{z}/{y}/{x}", "zoomMax": 19 } }
 }

@@ -69,8 +69,9 @@ const bordes={izq:linea("izq"),der:linea("der")};
 const colocados=(t:any)=>(["izq","der"] as const).map(k=>{let s=0;const a=bordes[k],T=t===t1?L1:L0;
   return a.map((p,i)=>{if(i)s+=Math.hypot(p[0]-a[i-1][0],p[1]-a[i-1][1]);const v=enEje(t,p,i?s:0,i?45:30);let m=v[0];if(i===0&&m>T/2)m-=T;if(i)m+=Math.round((s-m)/T)*T;s=m;return [m,v[1],p] as [number,number,P2]})});
 const lados=colocados(t1);
+// Con holgura: un punto que cae justo en un vértice del eje se quedaba fuera por el redondeo (Bakú).
 const lateral=(k:number,m:number)=>{const a=lados[k],q=(x:number)=>mod(x-m+L1/2,L1)-L1/2;let i=1,mejor=Infinity,r=0;
-  for(;i<=a.length;i++){const u=a[i-1],w=a[i%a.length],x=q(u[0]),y=x+(mod(w[0]-u[0]+L1/2,L1)-L1/2);if(x<=0&&y>=0&&y-x<mejor){mejor=y-x;r=u[1]+(w[1]-u[1])*(y===x?0:-x/(y-x))}}
+  for(;i<=a.length;i++){const u=a[i-1],w=a[i%a.length],x=q(u[0]),y=x+(mod(w[0]-u[0]+L1/2,L1)-L1/2);if(x<=1e-6&&y>=-1e-6&&y-x<mejor){mejor=y-x;r=u[1]+(w[1]-u[1])*(y-x<1e-6?0:-x/(y-x))}}
   if(mejor===Infinity)throw Error("Sin borde en "+m);return r};
 
 // 4. Ancho real, relieve y boxes.
@@ -111,7 +112,8 @@ guarda(`data/circuitos/${id}.json`,`{${Object.entries(nuevo).map(([k,v])=>(["sen
 // 7. Decorado: todo lo que va en metros de vuelta. Los pilares, además, se miden desde el eje.
 const rutaV=`data/visuales/${id}.json`,vis=leer(rutaV);
 for(const b of vis.bridges??[])if(b.right!==undefined){const i=Math.floor(mod(b.s,L0)/t0.ds),o=(izq0[i]+der0[i])/2/Math.cos((b.angle??0)*Math.PI/180);b.right=+(b.right-o).toFixed(1);b.left=+(b.left+o).toFixed(1)}
-const mover=(x:any)=>{if(Array.isArray(x))x.forEach(mover);else if(x&&typeof x==="object")for(const k in x){if(["s","s0","s1","sOver","sUnder","sMerge"].includes(k)&&typeof x[k]==="number")x[k]=vuelta(x[k]);else mover(x[k])}};
+// Los tramos que cruzan la meta empiezan en un metro negativo: sin conservarlo, quedan del revés y no se dibujan (Bakú).
+const mover=(x:any)=>{if(Array.isArray(x))x.forEach(mover);else if(x&&typeof x==="object")for(const k in x){if(["s","s0","s1","sOver","sUnder","sMerge"].includes(k)&&typeof x[k]==="number")x[k]=x[k]<0?Math.round(metro(x[k])):vuelta(x[k]);else mover(x[k])}};
 mover(vis);
 for(const k of ["runoffZones","noTreeZones","forestCorridors","tecproZones"])if(vis[k])vis[k]=vis[k].map((z:number[])=>[vuelta(z[0]),vuelta(z[1]),...z.slice(2)]);
 if(vis.pitBoxRange)vis.pitBoxRange=vis.pitBoxRange.map(vuelta);

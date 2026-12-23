@@ -1,0 +1,100 @@
+{
+  "baku-01": {
+    "fin": 348,
+    "zoom": 19,
+    "titulo": "Recta de meta y curva 1",
+    "camara": 210,
+    "anchoMax": 20.4
+  },
+  "baku-02": {
+    "fin": 792,
+    "zoom": 19,
+    "titulo": "Curva 2",
+    "camara": 507
+  },
+  "baku-03": {
+    "fin": 1191,
+    "zoom": 19,
+    "titulo": "Recta hasta la curva 3",
+    "camara": 993
+  },
+  "baku-04": {
+    "fin": 1491,
+    "zoom": 19,
+    "titulo": "Curva 3",
+    "camara": 1386
+  },
+  "baku-05": {
+    "fin": 1785,
+    "zoom": 19,
+    "titulo": "Curva 4",
+    "camara": 1617
+  },
+  "baku-06": {
+    "fin": 2490,
+    "zoom": 19,
+    "titulo": "Curvas 5 a 7",
+    "camara": 1998
+  },
+  "baku-07": {
+    "fin": 2877,
+    "zoom": 19,
+    "titulo": "El castillo, curvas 8 a 12",
+    "camara": 2625,
+    "anchoMax": 17.1
+  },
+  "baku-08": {
+    "fin": 3276,
+    "zoom": 19,
+    "titulo": "Curva 13",
+    "camara": 3174
+  },
+  "baku-09": {
+    "fin": 3699,
+    "zoom": 19,
+    "titulo": "Curvas 14 y 15",
+    "camara": 3615,
+    "anchoMax": 18
+  },
+  "baku-10": {
+    "fin": 4164,
+    "zoom": 19,
+    "titulo": "Curva 16",
+    "camara": 3969,
+    "anchoMax": 18
+  },
+  "baku-11": {
+    "fin": 4527,
+    "zoom": 19,
+    "titulo": "Curvas 17 y 18",
+    "camara": 4404,
+    "anchoMax": 18.9
+  },
+  "baku-12": {
+    "fin": 4962,
+    "zoom": 19,
+    "titulo": "Curvas 19 y 20",
+    "camara": 4581,
+    "anchoMax": 16.6
+  },
+  "baku-13": {
+    "fin": 5361,
+    "zoom": 19,
+    "titulo": "Paseo marítimo",
+    "camara": 5160,
+    "anchoMax": 16.6
+  },
+  "baku-14": {
+    "fin": 5526,
+    "zoom": 19,
+    "titulo": "Hasta la pasarela",
+    "camara": 5451
+  },
+  "baku-15": {
+    "fin": 5973,
+    "zoom": 19,
+    "titulo": "Recta de meta y entrada a boxes",
+    "camara": 5811,
+    "anchoMax": 21.4
+  }
+}
