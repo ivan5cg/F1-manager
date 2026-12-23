@@ -1,0 +1,77 @@
+<!doctype html><html lang="es"><meta charset="UTF-8"><title>Control de un circuito</title>
+<style>body{margin:0;background:#000}main,canvas,#etiquetas{position:absolute;inset:0;width:100%;height:100%}#etiquetas{display:none}</style>
+<main><canvas></canvas><div id="etiquetas"></div></main>
+<script type="module">
+// Monta el circuito del juego normal y busca lo que no debería estar en la calzada. Lo mueve control.mjs.
+import {CIRCUITS,TEAMS} from "/src/ui/data";
+import {buildTrack} from "/src/sim/track";
+import {Weekend,newWeekend} from "/src/sim/weekend";
+const avisos=[],aviso=console.warn;console.warn=(...a)=>{avisos.push(a.join(" "));aviso(...a)}; // los puentes que no caben
+import {createMap3d,loadTrackEnv} from "/src/ui/map3d";
+import {buildTrackData,sampleTrack} from "/src/ui/map3d/trazado";
+import {puntoDe,recorridoDe} from "/src/ui/map3d/boxes";
+import {getTrackVisual} from "/src/ui/trackVisuals";
+import {segmentosDeEscena} from "./medir-boxes.js";
+import {zonas} from "./control-zonas.mjs";
+const id=new URLSearchParams(location.search).get("circuito"),def=JSON.parse(JSON.stringify(CIRCUITS[id])),tr=buildTrack(def),L=tr.length;
+const st=newWeekend(1,def,TEAMS,42),wk=new Weekend(st,tr,TEAMS,"-");st.next=wk.sessions().indexOf("RACE");
+const sess=wk.build("RACE"),debug={};
+createMap3d({canvas:document.querySelector("canvas"),labels:document.querySelector("#etiquetas"),box:document.querySelector("main"),
+ sess,env:await loadTrackEnv(id),mine:()=>[],selId:()=>sess.cars[0].id,alpha:()=>1,paused:()=>false,speed:()=>1,ghosts:()=>[],quality:2,targetFps:()=>60,autoTv:()=>false,scale1a1:true,editor:true,debug});
+debug.renderer.render=()=>{};
+const T=buildTrackData(tr,id,null),W=T.W_REAL,cruce=getTrackVisual(id).overpass,mod=(a,n)=>(a%n+n)%n,junto=(a,b)=>Math.abs(mod(a-b+L/2,L)-L/2);
+/** Las cintas (arcén, escapatorias, calzada, pianos) guardan su sección en atributos: aquí, en metros de mundo. */
+const mundo=o=>{const a=o.geometry.attributes,n=a.position.count,r=new Float32Array(n*3);
+ for(let v=0;v<n;v++){const l=W*a.aGeo.getX(v)*a.aWr.getX(v)+a.aGeo.getY(v);r[v*3]=a.position.getX(v)+a.aSide.getX(v)*l;r[v*3+1]=a.position.getY(v)+a.aGeo.getZ(v);r[v*3+2]=a.position.getZ(v)+a.aSide.getZ(v)*l}return r};
+/** Metros de vuelta en los que el arcén o su talud quedan por encima de la calzada. */
+function terreno(){
+ const K=16,rejilla=new Map();let arcen=0,calzada=0;
+ debug.scene.traverse(o=>{
+  const a=o.geometry?.attributes;if(!o.isMesh||!o.visible||!a?.aGeo||!a.aSide||!a.aWr||o.renderOrder<1||o.renderOrder>4)return;
+  if(o.renderOrder===1)arcen++;if(o.renderOrder===4)calzada++;
+  const g=mundo(o),ix=o.geometry.index;
+  for(let i=0;i<ix.count;i+=3){
+   const q=[0,1,2].map(k=>ix.getX(i+k)*3),x=q.map(v=>g[v]),z=q.map(v=>g[v+2]),D=(z[1]-z[2])*(x[0]-x[2])+(x[2]-x[1])*(z[0]-z[2]);
+   if(Math.abs(D)<.02)continue;
+   const e={x,z,y:q.map(v=>g[v+1]),D,arcen:o.renderOrder===1};
+   for(let a=Math.floor(Math.min(...x)/K);a<=Math.floor(Math.max(...x)/K);a++)for(let b=Math.floor(Math.min(...z)/K);b<=Math.floor(Math.max(...z)/K);b++){const k=a+","+b;(rejilla.get(k)??rejilla.set(k,[]).get(k)).push(e)}
+  }});
+ // Sin estas mallas el control no mediría nada: mejor un error que un «todo bien».
+ if(!arcen||!calzada)throw Error("no encuentro el arcén o la calzada en la escena");
+ const q={},mal=[];
+ for(let i=0;i<T.n;i++)for(const t of [.25,.75]){
+  const s=(i+t)*T.ds;if(cruce&&junto(s,cruce.sUnder)<40)continue; // debajo del puente, el tablero tapa la pista a propósito
+  sampleTrack(T,s,q);const w=W*T.wr[i];
+  for(const u of [-.7,-.35,0,.35,.7]){
+   const x=q.x+q.rx*u*w,z=q.z+q.rz*u*w;let abajo=-1e9,arriba=-1e9;
+   for(const e of rejilla.get(Math.floor(x/K)+","+Math.floor(z/K))??[]){
+    const a=((e.z[1]-e.z[2])*(x-e.x[2])+(e.x[2]-e.x[1])*(z-e.z[2]))/e.D,b=((e.z[2]-e.z[0])*(x-e.x[2])+(e.x[0]-e.x[2])*(z-e.z[2]))/e.D;
+    if(a<0||b<0||a+b>1)continue;const h=a*e.y[0]+b*e.y[1]+(1-a-b)*e.y[2];
+    if(e.arcen)abajo=Math.max(abajo,h);else arriba=Math.max(arriba,h)}
+   if(arriba>-1e8&&abajo>arriba+.003)mal.push([s,abajo-arriba])}
+ }
+ return zonas(mal,L)}
+const muros=segmentosDeEscena(debug.scene,false,W);
+/** ¿Algún muro corta el segmento de A a B, a la altura de la pista? Devuelve a qué fracción. */
+function corta(ax,az,bx,bz,y){
+ let r=null;const dx=bx-ax,dz=bz-az;
+ for(const m of muros){if(Math.abs(m.y-y)>2.4)continue;const ex=m.x1-m.x0,ez=m.z1-m.z0,D=dx*ez-dz*ex;if(Math.abs(D)<1e-6)continue;
+  const t=((m.x0-ax)*ez-(m.z0-az)*ex)/D,u=((m.x0-ax)*dz-(m.z0-az)*dx)/D;if(t>=0&&t<=1&&u>=0&&u<=1&&(r===null||t<r))r=t}
+ return r}
+/** Metros de vuelta con un muro a más de 30 cm por dentro de la línea. */
+function murosEnPista(){
+ if(!muros.length)throw Error("no encuentro los muros en la escena");
+ const q={},mal=[];
+ for(let i=0;i<T.n;i++){const s=i*T.ds;sampleTrack(T,s,q);const w=W*T.wr[i]-.3;
+  for(const l of [-1,1]){const t=corta(q.x,q.z,q.x+q.rx*w*l,q.z+q.rz*w*l,q.y);if(t!==null)mal.push([s,(1-t)*w+.3])}}
+ return zonas(mal,L)}
+/**
+ * La simulación manda a boxes a quien no ha pasado su entrada. Si la calle dibujada ya va detrás de un muro antes de ese
+ * punto, el coche que esté ahí lo cruza: cuántos metros de pista tienen ese problema.
+ */
+function entrada(){
+ debug.colocar(.05);const R=debug.boxes.o.R,q={},p={},larga=mod(tr.pit.entry-R.sIni+L/2,L)-L/2;let muro=null;
+ for(let d=0;d<larga;d+=2){const s=R.sIni+d;sampleTrack(T,s,q);puntoDe(R,recorridoDe(R,s),W,p);if(corta(q.x,q.z,p.x,p.z,q.y)!==null){muro=d;break}}
+ return {sim:Math.round(tr.pit.entry),dibujada:Math.round(mod(R.sIni,L)),salidaSim:Math.round(tr.pit.exit),salidaDibujada:Math.round(mod(R.sFin,L)),atrapados:muro===null?0:Math.round(larga-muro)}}
+window.control=()=>({id,terreno:terreno(),muros:murosEnPista(),entrada:entrada(),puentes:avisos.filter(a=>/el puente de/.test(a)).map(a=>a.replace(/^.*?: /,""))});
+</script></html>
