@@ -68,7 +68,7 @@ El [centro de datos de la DGT](https://cdd.dgterritorio.gov.pt/) tiene el catál
 - **Anchura**: de 13 a 14 m en casi toda la vuelta, y de 17 a 18 m entre la salida de la curva 15 y la curva 1.
 - El borde se lleva al canto interior de los pianos: el detector se iba al centro de los bloques, unos 0,4 m más afuera. Se corrigieron a mano la salida de boxes y cinco vértices (404, 734, 1461, 2088 y 2767 m).
 - Las defensas se calcaron a mano sobre la foto de 2025. `cierres.py` solo deja un recodo de 563 m² tras los neumáticos de la curva 13.
-- El borrador no se usó.
+- El borrador no se usó. Portimão se ha añadido después a sus muestras. Medido en Estambul, el efecto es casi nulo: cinco tramos ganan un punto de acierto, y los pianos encontrados bajan del 80 al 77 %, con el mismo acierto (97 %). Estambul no tiene grava, así que esa parte no se ha podido medir.
 
 ## Superficies
 
