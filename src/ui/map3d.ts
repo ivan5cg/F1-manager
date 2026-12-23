@@ -5600,10 +5600,16 @@ const TV_CAMS = ["tele", "seguir", "boxes", "grua"]; // cámaras de tele que se 
 
 // ------------------------------------------------------------------ carrera
 const visible = (c) => c.loc === "track" || c.loc === "pit";
+/** ¿Se le puede seguir? También por la calle de boxes en libres y clasificación, y hasta que lo dejan dentro del garaje. */
+const seSigue = (c) => {
+  if (visible(c) || c.loc === "lane_in" || c.loc === "lane_out") return true;
+  const p = c.loc === "garage" && pose.get(c.id);
+  return !!p && p.enBoxes && p.gar < 0.98;
+};
 function followCar() {
   const s = opt.selId() === null ? null : sess.cars.find((c) => c.id === opt.selId());
-  if (s && visible(s)) return s;
-  return opt.mine().find(visible) || sess.cars.find(visible) || null;
+  if (s && seSigue(s)) return s;
+  return opt.mine().find(seSigue) || sess.cars.find(visible) || null;
 }
 /**
  * El fov de three es vertical: en una pantalla en vertical (móvil) el a bordo se quedaba con ~40° de horizontal, un

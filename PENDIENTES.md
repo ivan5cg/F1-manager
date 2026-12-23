@@ -45,7 +45,8 @@ Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring, Ba
 - [ ] **Activarlos para todos los jugadores**: decidir cuándo, tras medir la carga y la fluidez en el móvil.
 - [ ] **Barreras automáticas**: es lo que más trabajo manual da. El LIDAR de 0,5 m no las distingue (probado en Zandvoort).
 - [ ] **Zandvoort**: anotar la hierba junto a la pista.
-- [ ] **Spa**: peraltes (falta un modelo de alturas de Valonia en `fuentes.json`).
+- [ ] **Spa**: peraltes. Las alturas de Valonia (`suelo` en `fuentes.json`) se leen punto a punto, y `peraltes.py` aún no sabe usarlas así.
+- [ ] **Relieve medido por satélite**: incluye árboles y edificios, así que puede inventar lomas, como hacía en Spa. Siguen así Baréin, Bakú, Estambul, Hungaroring, Interlagos, Yeda, Lusail, Melbourne, México, Nürburgring, Portimão, Sepang, Shanghái, Silverstone, Singapur y Yas Marina. Con una fuente de suelo desnudo se corrige con `relieve-eje.ts`, sin cambiar resultados. Para Interlagos ya hay una nube LIDAR en `fuentes.json`.
 - [ ] **Suzuka**: peraltes, y la grava añadida a la salida de la segunda curva si una foto fechada la confirma.
 - [ ] **Boxes en 3D en el móvil**: medir la fluidez en un teléfono de verdad con varias paradas a la vez, y revisar las repeticiones.
 - [ ] **Coches encima unos de otros**: en clasificación quedan 16 solapes en los 31 circuitos (semilla 42), casi todos en la maniobra del garaje. En carrera la simulación solapa coches 1 s por gran premio, en adelantamientos; quitarlo obliga a recalibrar los adelantamientos.

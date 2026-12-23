@@ -94,3 +94,7 @@ La misma prueba en los otros circuitos encontró dos barreras que cruzaban el ca
 - No se han medido los peraltes: el juego lleva Spa sin ellos y `peraltes.py` no tiene fuente para Valonia.
 - La simulación usa un ancho constante de 9,8 m y la pista real mide de 9 a 15 m, sin contar La Source.
 - No se ha contrastado con vídeo a bordo real.
+
+## Relieve corregido
+
+El relieve salía de un modelo de satélite que mide las copas de los árboles, e inventaba lomas y bajadas de hasta el 15 %. Desde diciembre de 2026 sale del modelo de suelo de Valonia (SPW, MNT 2021-2022, LIDAR de 0,5 m), leído cada 14 m sobre el eje. El anterior se apartaba 2,6 m de mediana y 9,8 m en 3268 m. El desnivel es de 102 m, y las pendientes van del −7 % en la bajada a Pouhon y Stavelot al 14 % en Raidillon. El terreno a más de unos 135 m de la pista sigue con el modelo antiguo. La simulación no usa el relieve.
