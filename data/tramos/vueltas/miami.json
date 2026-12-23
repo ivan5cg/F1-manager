@@ -1,0 +1,81 @@
+{
+  "miami-01": {
+    "fin": 390,
+    "zoom": 19,
+    "titulo": "Recta de meta y curvas 1 y 2",
+    "camara": 249
+  },
+  "miami-02": {
+    "fin": 834,
+    "zoom": 19,
+    "titulo": "Curva 3",
+    "camara": 456
+  },
+  "miami-03": {
+    "fin": 1236,
+    "zoom": 19,
+    "titulo": "Curvas 4 y 5",
+    "camara": 1122
+  },
+  "miami-04": {
+    "fin": 1674,
+    "zoom": 19,
+    "titulo": "Curvas 6 a 8",
+    "camara": 1539
+  },
+  "miami-05": {
+    "fin": 2109,
+    "zoom": 19,
+    "titulo": "Curva 9",
+    "camara": 2034
+  },
+  "miami-06": {
+    "fin": 2505,
+    "zoom": 19,
+    "titulo": "Curva 10",
+    "camara": 2265
+  },
+  "miami-07": {
+    "fin": 2922,
+    "zoom": 19,
+    "titulo": "Recta hasta la curva 11",
+    "camara": 2787
+  },
+  "miami-08": {
+    "fin": 3402,
+    "zoom": 19,
+    "titulo": "Curvas 11 a 15",
+    "camara": 3000,
+    "anchoMax": 19
+  },
+  "miami-09": {
+    "fin": 3753,
+    "zoom": 19,
+    "titulo": "Curva 16",
+    "camara": 3456
+  },
+  "miami-10": {
+    "fin": 4170,
+    "zoom": 19,
+    "titulo": "Recta trasera, principio",
+    "camara": 4095
+  },
+  "miami-11": {
+    "fin": 4587,
+    "zoom": 19,
+    "titulo": "Recta trasera, final",
+    "camara": 4233
+  },
+  "miami-12": {
+    "fin": 5010,
+    "zoom": 19,
+    "titulo": "Curvas 17 y 18",
+    "camara": 4773
+  },
+  "miami-13": {
+    "fin": 5421,
+    "zoom": 19,
+    "titulo": "Curva 19 y recta de meta",
+    "camara": 5187
+  }
+}
