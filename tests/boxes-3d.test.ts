@@ -274,3 +274,20 @@ test("la salida de boxes de Estambul reparte la bajada de la curva 1, y las call
   const z = monta("zandvoort");
   assert.equal(alzaCalle(z.T, z.track), null);
 });
+
+test("la salida de Yas Marina cruza por debajo de la pista y acaba al otro lado", () => {
+  const { T, R } = monta("yasmarina"), boxes = CIRCUITS.yasmarina.boxes as any, pt = T.pitTunnel, o: any = {};
+  assert.deepEqual([boxes.lado, boxes.ladoSalida], ["derecha", "izquierda"]);
+  assert.ok(pt.cruce, "si ladoSalida es el otro lado, el túnel tiene que cruzar");
+  const lateral = (s: number) => { puntoDe(R, recorridoDe(R, s < 1000 && s < R.sIni ? s + T.L : s), T.W_REAL, o); const i = Math.round((o.s % T.L) / T.ds) % T.n; return { l: (o.x - T.X[i]) * o.rx + (o.z - T.Z[i]) * o.rz, y: o.y - T.H[i], W: T.W_REAL * T.wr[i] }; };
+  assert.ok(lateral(pt.s0).l > 10, "baja por la derecha");
+  assert.ok(lateral(pt.s1).l < -10, "sube por la izquierda");
+  let debajo = 0;
+  for (let i = 0; i < R.n; i++) {
+    const s = R.s[i] % T.L; if (s < pt.s0 || s > pt.s1) continue;
+    const l = R.latU[i] * R.W + R.latM[i], k = Math.round(s / T.ds) % T.n;
+    // media calle más un metro de piano: ahí el techo tiene que caber entre el coche y la calzada
+    if (Math.abs(l) < T.W_REAL * T.wr[k] + 1.9) { debajo++; assert.ok(R.ay[i] - T.H[k] < -1.9, `a ${s.toFixed(0)} m va a ${(R.ay[i] - T.H[k]).toFixed(1)} m de la pista`); }
+  }
+  assert.ok(debajo > 5, "pasa por debajo de la calzada");
+});

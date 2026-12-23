@@ -267,8 +267,12 @@
     "glow": 7101695
   },
   "pitTunnel": {
-    "s0": 230,
-    "s1": 355,
+    "s0": 226,
+    "s1": 352,
+    "cruce": [
+      238,
+      324
+    ],
     "sMerge": 445,
     "depth": 3.8
   },
@@ -347,13 +351,15 @@
     5065,
     195
   ],
+  "pitEntryLead": -55,
   "pitRampIn": 55,
   "pitRampOut": 40,
   "grandstands": [
     {
       "s0": -145,
       "s1": 205,
-      "side": 1,
+      "side": -1,
+      "offset": 11,
       "depth": 24,
       "height": 16,
       "colorIdx": 0,

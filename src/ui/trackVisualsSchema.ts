@@ -132,6 +132,8 @@ export interface TrackPitTunnel {
   s1: number;
   /** Distancia s (m) en la que el carril de salida termina de reincorporarse a la pista. */
   sMerge: number;
+  /** Entre qué metros pasa por debajo de la pista, de los boxes al lado contrario. Sin él, el carril no cambia de lado. */
+  cruce?: [number, number];
   /** Profundidad subterránea del túnel bajo la cota de pista en metros (por defecto 3,8). */
   depth?: number;
 }
@@ -435,9 +437,13 @@ export function validarTrackVisualProfile(raw: unknown, id?: string): ResultadoV
   if (raw.pitTunnel !== undefined) {
     if (!esObj(raw.pitTunnel)) errores.push(`${pref}pitTunnel debe ser un objeto.`);
     else {
-      compruebaClaves(raw.pitTunnel, new Set(["s0", "s1", "sMerge", "depth"]), `${pref}pitTunnel`, errores);
+      compruebaClaves(raw.pitTunnel, new Set(["s0", "s1", "sMerge", "cruce", "depth"]), `${pref}pitTunnel`, errores);
       if (!esNum(raw.pitTunnel.s0) || !esNum(raw.pitTunnel.s1) || !esNum(raw.pitTunnel.sMerge)) {
         errores.push(`${pref}pitTunnel requiere s0, s1 y sMerge numéricos.`);
+      }
+      const { cruce } = raw.pitTunnel, s0 = raw.pitTunnel.s0 as number, s1 = raw.pitTunnel.s1 as number;
+      if (cruce !== undefined && !(Array.isArray(cruce) && cruce.length === 2 && cruce.every(esNum) && s0 < cruce[0] && cruce[0] < cruce[1] && cruce[1] < s1)) {
+        errores.push(`${pref}pitTunnel.cruce debe ser [desde, hasta], entre s0 y s1.`);
       }
       if (raw.pitTunnel.depth !== undefined && (!esNum(raw.pitTunnel.depth) || raw.pitTunnel.depth <= 0)) {
         errores.push(`${pref}pitTunnel.depth debe ser > 0.`);
@@ -658,8 +664,8 @@ export function validarTrackVisualProfile(raw: unknown, id?: string): ResultadoV
     }
   }
 
-  if (raw.pitEntryLead !== undefined && (!esNum(raw.pitEntryLead) || raw.pitEntryLead < 0)) {
-    errores.push(`${pref}pitEntryLead debe ser >= 0.`);
+  if (raw.pitEntryLead !== undefined && (!esNum(raw.pitEntryLead) || raw.pitEntryLead < -80)) {
+    errores.push(`${pref}pitEntryLead debe ser >= -80.`);
   }
   if (raw.pitExitExtend !== undefined && (!esNum(raw.pitExitExtend) || raw.pitExitExtend < 0)) {
     errores.push(`${pref}pitExitExtend debe ser >= 0.`);

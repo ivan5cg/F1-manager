@@ -113,6 +113,8 @@ export function buildTrackData(tr, id, envData, pitOffDef = 2.15) {
   const pitInv = !!tr.def.boxes.invertido;
   const pitOff = pitInv ? 4.75 : pitOffDef;
   const pitTunnel = vis0.pitTunnel || null;
+  // metros entre los que el túnel de salida pasa por debajo de la pista, de un lado al otro (Yas Marina)
+  const pitCruce = pitTunnel?.cruce ?? null;
   const absk = new Float32Array(n);
   for (let i = 0; i < n; i++) absk[i] = wide[i];
   const sw = blur(absk, Math.round(40 / ds), n);
@@ -162,9 +164,15 @@ export function buildTrackData(tr, id, envData, pitOffDef = 2.15) {
         if (wm.side >= 0) wOffR[i] += wm.margin * k;
       }
     }
-    if (inPit) {
+    // Con la salida en túnel bajo la pista, la calle deja su lado al meterse debajo y sigue por el otro hasta unirse.
+    const enOtro = !!pitCruce && s >= pitTunnel.s1 - 40 && s <= pitTunnel.sMerge + 18;
+    if (inPit && !(pitCruce && s < L / 2 && s > pitTunnel.s0 + 40)) {
       (PS > 0 ? rR : rL)[i] = 0;
       (PS > 0 ? wOffR : wOffL)[i] = 0;
+    }
+    if (enOtro) {
+      (PS > 0 ? rL : rR)[i] = 0;
+      (PS > 0 ? wOffL : wOffR)[i] = 0;
     }
     if (ovp && dCirc(s, ovp.sOver) < (ovp.halfSpan ?? 52) + 14) {
       rL[i] = 0; rR[i] = 0; wOffL[i] = Math.min(wOffL[i], 0); wOffR[i] = Math.min(wOffR[i], 0);
@@ -315,7 +323,7 @@ export function buildTrackData(tr, id, envData, pitOffDef = 2.15) {
     dip, env, bank, SH: shBase, n, ds, L, E, Ex: maxx - minx, Ez: maxy - miny, cx, cy, X, Z, H, hmean, axis, line,
     rP, rO, wOffP, wOffO,
     kWP, kWO, kHP, kHO, kAstroP, kAstroO, kStyleP, kStyleO, kBlkP, kBlkO, kColP, kColO, kHasColP, kHasColO,
-    PS, pitInv, pitOff, pitTunnel, pitBoxA, pitBoxB, pitRampIn, pitRampOut,
+    PS, pitInv, pitOff, pitTunnel, pitCruce, pitBoxA, pitBoxB, pitRampIn, pitRampOut,
     pitLead: hasRealPit0 ? 0 : pitLead,
     pitExitExt: hasRealPit0 ? 0 : pitExitExt,
     hasRealPit: hasRealPit0,
@@ -339,8 +347,22 @@ export const lateralDe = (T: any, s: number, u: number, W: number): number =>
   T.centro ? ((arrAt(T, T.centro, s) + u * arrAt(T, T.medio, s)) * W) / T.W_REAL : u * W * arrAt(T, T.wr, s);
 
 /** Metros hacia los boxes que se corre el carril sintético en sus extremos para salir de la calzada medida y volver a ella. */
-export const pitCorridoOf = (T: any, track: any, s: number): number =>
-  T.centro ? (1 - pitRampOf(T, track, s)) * (lateralDe(T, s, T.PS * LADO_PISTA, T.W_REAL) * T.PS - LADO_PISTA * T.W_REAL * arrAt(T, T.wr, s)) : 0;
+export const pitCorridoOf = (T: any, track: any, s: number): number => {
+  if (!T.centro) return 0;
+  const g = pitLadoOf(T, s);
+  return (1 - pitRampOf(T, track, s)) * (lateralDe(T, s, T.PS * g * LADO_PISTA, T.W_REAL) * T.PS - g * LADO_PISTA * T.W_REAL * arrAt(T, T.wr, s));
+};
+
+/**
+ * De qué lado de la pista va la calle: 1 el de los garajes, -1 el contrario. Solo cambia si el túnel de salida cruza por
+ * debajo (`pitTunnel.cruce`): entre esos dos metros pasa poco a poco de uno a otro.
+ */
+export function pitCruceOf(T: any, s: number): number {
+  if (!T.pitCruce) return 1;
+  const p = mod(s, T.L), [a, b] = T.pitCruce;
+  return p < a || p > T.pitTunnel.sMerge + 400 ? 1 : 1 - 2 * sstep(a, b, p);
+}
+export const pitLadoOf = (T: any, s: number): 1 | -1 => (pitCruceOf(T, s) < 0 ? -1 : 1);
 
 /** Punto del eje de la pista a la distancia s: posición, dirección de marcha (3D) y lado derecho. */
 export function sampleTrack(T, s, o) {
@@ -384,7 +406,7 @@ export function pitBoxRampOf(T, track, s) {
 
 export function pitLaneOffOf(T, track, s) {
   const r = pitRampOf(T, track, s);
-  if (!T.pitInv) return r * T.pitOff;
+  if (!T.pitInv) return r * T.pitOff * pitCruceOf(T, s);
   // boxes invertidos: la calle rodea el edificio, y se separa antes de llegar a él
   const p = mod(s - (track.pit.entry + T.pitBoxA - 78) + 200, T.L) - 200, f = T.pitBoxB - T.pitBoxA + 156;
   const off = 1.85 + (T.pitOff - 1.85) * sstep(0, 56, p) * (1 - sstep(f - 56, f, p));
@@ -408,7 +430,7 @@ export function pitDesnivelOf(T, s) {
 /** Por dónde va el coche en la calle paralela a la recta (medias anchuras): del borde de la pista al centro de la calle. */
 export const LADO_PISTA = 0.7;
 export function pitCocheOf(T, track, s) {
-  return pitLaneOffOf(T, track, s) + (1 - pitRampOf(T, track, s)) * LADO_PISTA;
+  return pitLaneOffOf(T, track, s) + (1 - pitRampOf(T, track, s)) * LADO_PISTA * pitLadoOf(T, s);
 }
 
 /**

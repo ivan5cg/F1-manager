@@ -270,7 +270,7 @@ test("circuitos 3D: trazado, sentido y configuración de boxes de los 31 circuit
   const envDir = path.join(process.cwd(), "public", "assets", "env-tracks");
   const files = fs.readdirSync(dir).filter((f) => f.endsWith(".json")).sort();
   assert.equal(files.length, 31, "deben existir 31 circuitos");
-  const leftPits = new Set(["austin", "baku", "estambul", "imola", "interlagos", "jeddah", "lasvegas", "montreal", "singapur", "yasmarina"]);
+  const leftPits = new Set(["austin", "baku", "estambul", "imola", "interlagos", "jeddah", "lasvegas", "montreal", "singapur"]);
 
   for (const f of files) {
     const id = f.replace(/\.json$/, "");

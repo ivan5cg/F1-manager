@@ -79,7 +79,7 @@ Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring, Ba
       - Peralte de la curva 13, sin medir: falta un modelo de alturas abierto de 1 m.
 - [ ] **Yas Marina**:
       - Necesita de Iván: probarlo en el móvil con `?tramos=yasmarina` (fluidez, túnel y colores) y decidir si se activa para todos.
-      - Necesita de Iván: decidir si los boxes pasan a la derecha, como en la foto (`docs/RECONSTRUCCION-YASMARINA.md`). Afecta a todos los jugadores y puede mover los resultados. El motor tendría que llevar el túnel por debajo de la pista.
+      - Boxes: el carril del juego se une a la pista en 445 m y el real, en 620; y los garajes empiezan unos 70 m antes que los reales.
       - Decorado: jardines, puerto y aparcamientos fuera de las defensas; el puente de carretera de 2768 m, que se dibuja como un pórtico; y el pórtico de 3137 m, que no cabe en el circuito normal.
       - Asfalto de noche: el de los tramos no refleja los focos como el normal. Falta ver si pasa en los demás circuitos reconstruidos.
 - [ ] **Puentes en voladizo**: el motor exige sitio también en el extremo sin pilar, y en Shanghái ha habido que alargarlos hasta 5 m para que se dibujen en el juego normal.
