@@ -67,7 +67,7 @@ Medido en la foto, en metros de vuelta del juego. No se ha tocado el carril del 
 - **Muro**: de unos 5830 a 380 m, a entre 0,5 y 2 m de la línea derecha.
 - **Garajes**: el edificio (The Wing) no es paralelo a la pista. El techo empieza a unos 37 m del eje en la meta y a unos 25 m en 300 m. Bajo el techo no se ven los cajones, así que el primero y el último no se han podido medir.
 - **Salida**: otro muro separa el carril de la pista de 385 a 480 m. Dos líneas cruzan el carril hacia 500 m, el carril toca la pista entre 563 y 593 m y la línea interior acaba en unos 621 m.
-- **En el juego**: la entrada está en 5469 m y la salida en 260 m. El carril dibujado ocupa de 5264 a 686 m.
+- **En el juego**: la entrada está en 5379 m (5469 hasta diciembre de 2026) y la salida en 260 m. El carril dibujado ocupa de 5264 a 686 m.
 - **Meta**: la línea de la foto está en 5871 m, unos 15 m antes del metro 0.
 
 El muro de boxes no se ha calcado, porque el motor ya dibuja el suyo. Tampoco el muro de la salida (385–480 m) ni el principio de la valla exterior (414–492 m): por ahí pasa el carril del juego.

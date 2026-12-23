@@ -1,8 +1,4 @@
 {
 "baku": {"terreno":[[4594,4678,1.98],[4804,4888,1.18],[4936,4958,1.49]],"muros":[[2031,2397,5.67],[4593,4962,6.73]],"entrada":68},
-"imola": {"entrada":62},
-"nurburgring": {"entrada":296},
-"silverstone": {"entrada":87},
-"spielberg": {"entrada":109},
 "yasmarina": {"calle":[[752,758,1],[809,815,1]]}
 }
