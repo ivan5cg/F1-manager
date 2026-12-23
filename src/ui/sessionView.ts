@@ -132,7 +132,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     <div class="main"><div class="bigban" id="bigban" aria-live="polite"></div>
       <div class="leftcol"><div class="tower" id="tower"></div><div class="toast" id="toast" title="Dirección de carrera y meteo"></div></div>
       <div class="side${race ? "" : " timed"}">
-        <div class="mapbox"><canvas id="map" title="Toca un coche para seguirlo.${sess.aidShort ? ` Línea discontinua: zona de ${sess.aidShort === "DRS" ? "DRS" : "modo adelantamiento"} ·` : ""} naranja: frenada donde se adelanta${race ? " · círculo discontinuo: dónde estaría tu piloto si parase ahora" : ""}"></canvas><canvas id="map3d" hidden aria-label="Mapa 3D"></canvas><div class="lbl3d" id="lbl3d" hidden></div><div class="drvchips" id="drvchips"></div><div class="selchip" id="selchip"></div><button class="perf3" id="perf3" hidden title="Rendimiento del mapa 3D. Toca para cambiar la calidad (automática, 0, 1, 2, 3)"></button><div class="flyov" id="flyov"></div><div class="tvg" id="tvg" hidden></div><div class="bighud" id="bighud" hidden><div class="minitower" id="minitower"></div><div class="bigbar" id="bigbar"></div></div><div class="obmini" id="obmini" hidden aria-hidden="true"></div><button class="camb" id="camb" title="Cámara: en 2D sigue al coche; en 3D abre el menú de cámaras" aria-label="Cámara" aria-expanded="false"><svg viewBox="0 0 20 16" width="20" height="16" aria-hidden="true"><rect x="1" y="3" width="13" height="10" rx="2" fill="currentColor"/><path d="M14.5 7 19 4.5v7L14.5 9z" fill="currentColor"/></svg><span id="camn"></span></button><div class="campop" id="campop" hidden role="menu" aria-label="Cámaras 3D"></div><button class="repb" id="repb" hidden title="Volver a ver el último percance a cámara lenta" aria-label="Repetición del último percance">↺</button><button class="m3b" id="m3b" title="Cambia entre el mapa 2D y el 3D" aria-label="Mapa en 3D" aria-pressed="false">3D</button><button class="bigb" id="bigb" title="Amplía el mapa sobre la clasificación" aria-label="Ampliar el mapa" aria-pressed="false"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="2"/></svg></button></div>
+        <div class="mapbox"><canvas id="map" title="Toca un coche para seguirlo.${sess.aidShort ? ` Línea discontinua: zona de ${sess.aidShort === "DRS" ? "DRS" : "modo adelantamiento"} ·` : ""} naranja: frenada donde se adelanta${race ? " · círculo discontinuo: dónde estaría tu piloto si parase ahora" : ""}"></canvas><canvas id="map3d" hidden aria-label="Mapa 3D"></canvas><div class="carga3d" id="carga3d" role="status" hidden>Preparando el 3D<i></i></div><div class="lbl3d" id="lbl3d" hidden></div><div class="drvchips" id="drvchips"></div><div class="selchip" id="selchip"></div><button class="perf3" id="perf3" hidden title="Rendimiento del mapa 3D. Toca para cambiar la calidad (automática, 0, 1, 2, 3)"></button><div class="flyov" id="flyov"></div><div class="tvg" id="tvg" hidden></div><div class="bighud" id="bighud" hidden><div class="minitower" id="minitower"></div><div class="bigbar" id="bigbar"></div></div><div class="obmini" id="obmini" hidden aria-hidden="true"></div><button class="camb" id="camb" title="Cámara: en 2D sigue al coche; en 3D abre el menú de cámaras" aria-label="Cámara" aria-expanded="false"><svg viewBox="0 0 20 16" width="20" height="16" aria-hidden="true"><rect x="1" y="3" width="13" height="10" rx="2" fill="currentColor"/><path d="M14.5 7 19 4.5v7L14.5 9z" fill="currentColor"/></svg><span id="camn"></span></button><div class="campop" id="campop" hidden role="menu" aria-label="Cámaras 3D"></div><button class="repb" id="repb" hidden title="Volver a ver el último percance a cámara lenta" aria-label="Repetición del último percance">↺</button><button class="m3b" id="m3b" title="Cambia entre el mapa 2D y el 3D" aria-label="Mapa en 3D" aria-pressed="false">3D</button><button class="bigb" id="bigb" title="Amplía el mapa sobre la clasificación" aria-label="Ampliar el mapa" aria-pressed="false"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="2"/></svg></button></div>
         <canvas id="gapstrip" class="gapstrip" title="${race ? "Toda la parrilla en una vuelta: el líder a la izquierda. El círculo discontinuo es dónde saldría tu piloto si parase ahora." : "Coches en pista alrededor de tu piloto, o de la salida de boxes si los tuyos están en el garaje (en segundos): los de delante a la derecha, los de detrás a la izquierda. Brillantes: en vuelta lanzada; apagados: vuelta de salida, de enfriamiento o de entrada."}"></canvas>
         <div class="wxbox" id="wx"></div>
         <div id="lapban"></div>
@@ -765,15 +765,19 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     if (on && !m3) {
       m3busy = true;
       $("#m3b").classList.add("busy");
+      $("#carga3d").hidden = false;
       try {
         const mod = await import("./map3d");
         if (ended) return;
         const env = await mod.loadTrackEnv(track.id);
         if (ended) return;
-        // el recuadro tiene que estar visible para que el lienzo coja su tamaño
+        // El lienzo ocupa ya su sitio, para coger su tamaño, pero transparente: debajo se sigue viendo el 2D.
+        $("#map3d").classList.add("preparando");
         $("#map3d").hidden = false;
-        // dejar pintar el estado de carga antes de construir la escena
-        await new Promise<void>((r) => requestAnimationFrame(() => r()));
+        drawMap();
+        // Construir la escena para la página un rato. Un solo fotograma de espera no basta: su función se llama antes de pintar.
+        for (let i = 0; i < 2; i++) await new Promise<void>((r) => requestAnimationFrame(() => r()));
+        await new Promise<void>((r) => setTimeout(r, 30));
         if (ended) return;
         ctxLost3d = false;
         m3 = mod.createMap3d({
@@ -805,11 +809,18 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       } finally {
         m3busy = false;
         document.getElementById("m3b")?.classList.remove("busy");
+        const aviso = document.getElementById("carga3d");
+        if (aviso) aviso.hidden = true;
       }
     }
     if (ended) return;
     view3d = on && !!m3;
-    $("#map").hidden = view3d; $("#map3d").hidden = !view3d; $("#lbl3d").hidden = !view3d;
+    // el 2D se queda debajo hasta que acaba el fundido del 3D (.preparando en style.css)
+    const funde = view3d && $("#map3d").classList.contains("preparando");
+    $("#map3d").classList.remove("preparando");
+    if (funde) setTimeout(() => { if (!ended && view3d) $("#map").hidden = true; }, 450);
+    else $("#map").hidden = view3d;
+    $("#map3d").hidden = !view3d; $("#lbl3d").hidden = !view3d;
     $("#m3b").classList.toggle("on", view3d); $("#m3b").setAttribute("aria-pressed", String(view3d));
     if (view3d) { m3!.setCamera("circuito"); m3!.resize(); m3!.idle(); cam3d("circuito"); } else { cam3d(""); drawMap(); }
     renderPerf();

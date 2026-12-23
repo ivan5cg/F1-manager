@@ -5652,29 +5652,27 @@ function makePost(pr = 1) {
   for (const p of [new TexturePass(rt.texture), ao, dof, bloom, new OutputPass(), grade]) composer.addPass(p);
   return { rt, composer, ao, dof, bloom, grade };
 }
-let lastInfo = { calls: 0, tris: 0, q }, lastAoRadius = -1, postReady = false;
+let lastInfo = { calls: 0, tris: 0, q }, lastAoRadius = -1, preparando = false;
 function render() {
-  if (ctxLost) return;
+  if (ctxLost || preparando) return;
   renderer.info.autoReset = false; renderer.info.reset();
   try { render2(); } finally { DBG.info = lastInfo = { calls: renderer.info.render.calls, tris: renderer.info.render.triangles, q }; renderer.info.autoReset = true; }
 }
+/** Hay móviles que no saben dibujar en un búfer HDR con suavizado: se nota aquí (no da error) y se sigue sin efectos. */
+function hdrValido() {
+  if (post.checked) return true;
+  const gl = renderer.getContext();
+  renderer.setRenderTarget(post.rt);
+  const vale = gl.checkFramebufferStatus(gl.DRAW_FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+  renderer.setRenderTarget(null);
+  if (vale) return (post.checked = true);
+  console.warn("mapa 3D: este dispositivo no admite el búfer HDR; sigue sin postproceso");
+  canPost = false; q = 1; applyQuality();
+  return false;
+}
 function render2() {
-  // En el primer fotograma pintamos directo y escalonamos GTAO/Bloom al siguiente para evitar un tirón de compilación inicial
-  if (q < 2 || !post || !postReady) {
-    renderer.render(scene, camera);
-    postReady = true;
-    return;
-  }
+  if (q < 2 || !post || !hdrValido()) { renderer.render(scene, camera); return; }
   renderer.setRenderTarget(post.rt); renderer.render(scene, camera);
-  if (!post.checked) {
-    // hay móviles que no saben dibujar en un búfer HDR con suavizado: se nota aquí (no da error) y se sigue sin efectos
-    const gl = renderer.getContext();
-    post.checked = true;
-    if (gl.checkFramebufferStatus(gl.DRAW_FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
-      console.warn("mapa 3D: este dispositivo no admite el búfer HDR; sigue sin postproceso");
-      renderer.setRenderTarget(null); canPost = false; q = 1; applyQuality(); renderer.render(scene, camera); return;
-    }
-  }
   renderer.setRenderTarget(null);
   post.ao.enabled = q >= 3;
   if (post.ao.enabled && Math.abs(aoRadius - lastAoRadius) > 1e-4) {
@@ -5688,6 +5686,29 @@ function render2() {
     u.uMax.value = dofK * h * 0.008; u.uPx.value.set(1 / post.rt.width, 1 / h);
   }
   post.composer.render();
+}
+
+/** Pide los shaders de la escena y de los efectos con el mismo destino con el que se van a usar, sin esperar a que acaben. */
+function compilaEscena() {
+  const hdr = q >= 2 && post && hdrValido();
+  try {
+    renderer.setRenderTarget(hdr ? post.rt : null);
+    renderer.compile(scene, camera);
+    if (hdr) {
+      const { ao, bloom, dof, grade, composer } = post;
+      const intermedios = [composer.passes[0].material, bloom.materialHighPassFilter, ...bloom.separableBlurMaterials, bloom.compositeMaterial, bloom.blendMaterial];
+      if (q >= 3) intermedios.push(ao.gtaoMaterial, ao.pdMaterial, ao.copyMaterial, ao.blendMaterial, dof.material);
+      // sin normales, como el triángulo de FullScreenQuad: con ellas el shader ya es otro
+      const plano = new THREE.PlaneGeometry(2, 2).deleteAttribute("normal"), pantalla = (mats) => {
+        const g = new THREE.Group();
+        for (const m of mats) g.add(new THREE.Mesh(plano, m));
+        return g;
+      };
+      renderer.setRenderTarget(composer.renderTarget1); renderer.compile(pantalla(intermedios), camera);
+      renderer.setRenderTarget(null); renderer.compile(pantalla([grade.material]), camera);
+      plano.dispose();
+    }
+  } finally { renderer.setRenderTarget(null); }
 }
 
 // ------------------------------------------------------------------ calidad
@@ -8143,12 +8164,42 @@ return {
     return { s, side: (lat >= 0 ? 1 : -1), dist: Math.abs(lat) };
   },
   getEditorTrackInfo: () => ({ cx: T.cx, cy: T.cy, L: T.L, ds: T.ds, W_REAL }),
-  /** Compila shaders en paralelo (KHR_parallel_shader_compile) antes del primer fotograma para evitar el tirón inicial. */
+  /**
+   * Deja listo el primer fotograma sin bloquear: compila los shaders en segundo plano (KHR_parallel_shader_compile) y
+   * hace un dibujo de prueba, que sube la geometría. El lienzo tiene que estar tapado hasta que acabe.
+   */
   async warmUp() {
     if (!alive3d || ctxLost) return;
-    if (typeof renderer.compileAsync === "function") {
-      try { await renderer.compileAsync(scene, camera); } catch { /* sigue con compilación síncrona */ }
+    // Luces, niebla y entorno como en un fotograma de verdad. Los shaders dependen de ellos y del búfer de destino:
+    // con otros valores se compila una tanda que nadie usa y el primer fotograma se para a compilar la buena.
+    preparando = true;
+    try { draw3d(0, performance.now()); } finally { preparando = false; }
+    const vivo = () => alive3d && !ctxLost, respira = (ms) => new Promise((r) => setTimeout(r, ms));
+    const limite = performance.now() + 20000, vistos = new Set();
+    // Mientras se espera pueden llegar modelos con materiales nuevos: se repite hasta que no quede nada por pedir.
+    for (let nuevos = true; nuevos && vivo() && performance.now() < limite;) {
+      compilaEscena();
+      nuevos = false;
+      await respira(0);
+      let t = performance.now();
+      for (const p of [...renderer.info.programs]) {
+        if (vistos.has(p)) continue;
+        vistos.add(p); nuevos = true;
+        while (vivo() && !p.isReady() && performance.now() < limite) { await respira(8); t = performance.now(); }
+        if (!vivo()) return;
+        // Leer los uniformes obliga a acabar el shader. Sin la extensión es aquí donde se espera: de uno en uno, dejando
+        // respirar a la página entre medias, en vez de todos de golpe en el primer fotograma.
+        if (renderer.info.programs.includes(p)) p.getUniforms();
+        if (performance.now() - t > 12) { await respira(0); if (!vivo()) return; t = performance.now(); }
+      }
     }
+    if (!vivo()) return;
+    draw3d(0, performance.now());
+    // La GPU puede tardar en acabar ese primer dibujo. Se le pregunta de vez en cuando: pedirle otra cosa pararía la página.
+    const gl = renderer.getContext(), valla = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    while (valla && vivo() && performance.now() < limite && gl.clientWaitSync(valla, 0, 0) === gl.TIMEOUT_EXPIRED) await respira(16);
+    if (valla) gl.deleteSync(valla);
   },
   dispose() {
     alive3d = false;
