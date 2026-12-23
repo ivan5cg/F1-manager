@@ -1,6 +1,7 @@
-// Datos de los circuitos reconstruidos (data/tramos). Solo se descargan los del circuito que se pide en la URL con
-// ?tramos=ID, en un único fichero: vite.config.ts agrupa los tramos de cada circuito.
+// Datos de los circuitos reconstruidos (data/tramos). Solo se descargan los del circuito que toca (reconstruidos.ts),
+// en un único fichero: vite.config.ts agrupa los tramos de cada circuito.
 import { crearTramo, type Perfil } from "../editor/tramoLocal";
+import { pideTramos } from "./reconstruidos";
 
 type Plan = Record<string, unknown>;
 const enVite = !!import.meta.env?.MODE; // en los tests de Node no existe import.meta.glob
@@ -10,10 +11,7 @@ const perfiles = enVite ? import.meta.glob<Perfil>("../../../data/tramos/*.json"
 type Tramo = ReturnType<typeof crearTramo>;
 const cargados = new Map<string, Tramo[]>();
 
-/** Circuito pedido con ?tramos=ID, si es este. */
-export const pideTramos = (id: string) => new URLSearchParams(globalThis.location?.search).get("tramos") === id;
-
-/** Descarga los tramos del circuito si la URL los pide. Si falla la descarga, avisa y se corre con el circuito normal. */
+/** Descarga los tramos del circuito si le tocan. Si falla la descarga, avisa y se corre con el circuito normal. */
 export async function cargaTramos(id: string): Promise<void> {
   if (!pideTramos(id) || cargados.has(id)) return;
   try {

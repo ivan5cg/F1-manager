@@ -13,6 +13,7 @@ import "./tema-limpio.css";
 
 // tema visual (las fichas de color están en style.css y tema-limpio.css); se elige en Ajustes
 aplicaTema(loadPrefs().tema);
+usaReconstruidos(loadPrefs().reconstruidos !== false);
 
 // Si hay un despliegue nuevo y un chunk dinámico antiguo ya no existe en el servidor, recargar una vez
 window.addEventListener("vite:preloadError", (ev) => {
@@ -51,6 +52,7 @@ import { runToEnd } from "./simulate";
 import { esc, setBack } from "./common";
 import { initPwa } from "./pwa";
 import { jefeDeEquipo } from "../paddock/jefes";
+import { usaReconstruidos } from "./map3d/reconstruidos";
 
 // las partidas se cargan de IndexedDB antes de pintar nada (ver initStore, al final)
 let season: SeasonState | null = null;

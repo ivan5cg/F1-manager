@@ -251,6 +251,8 @@ export interface Prefs {
   calidad3d?: number;
   /** Modo ahorro de batería: limita el mapa 3D a 30 fotogramas por segundo. */
   ahorro3d?: boolean;
+  /** Los circuitos reconstruidos ya activados se ven así en el mapa 3D (por defecto, sí). */
+  reconstruidos?: boolean;
   /** Realización automática en la cámara Tele (salida, boxes, incidentes y batallas; por defecto, sí). */
   autoTv?: boolean;
   /** Vibración háptica discreta en dispositivos compatibles (por defecto, sí). */
@@ -309,6 +311,7 @@ export function loadPrefs(): Prefs {
       if (o.pelea === false) p.pelea = false;
       if ([0, 1, 2, 3].includes(o.calidad3d as number)) p.calidad3d = o.calidad3d;
       if (o.ahorro3d === true) p.ahorro3d = true;
+      if (o.reconstruidos === false) p.reconstruidos = false;
       if (o.autoTv === false) p.autoTv = false;
       if (o.haptica === false) p.haptica = false;
       if (o.capas3d && typeof o.capas3d === "object") {
