@@ -123,7 +123,8 @@ type Eje = {X:ArrayLike<number>; Z:ArrayLike<number>; H:ArrayLike<number>; n:num
 type Cruce={sobre:number;bajo:number;ds:number};
 const VUELO=48,TALUD:[number,number]=[19,32],ANCHO_TABLERO:[number,number]=[14,26];
 const suavizar=(a:number,b:number,x:number)=>{const u=Math.max(0,Math.min(1,(x-a)/(b-a)));return u*u*(3-2*u)};
-export function relieveComun(t:Eje,suave=false,boxes?:(x:number,y:number)=>number,cruce?:Cruce){
+// corrige suma metros a la cota de un nodo: el perfil propio de la calle de boxes.
+export function relieveComun(t:Eje,suave=false,boxes?:(x:number,y:number)=>number,cruce?:Cruce,corrige?:(x:number,y:number)=>number){
   const paso=12,{sobrecota,peraltada}=peraltes(t,paso,boxes);
   const alturas=new Map<string,number>();
   const lejosDe=(k:number,s:number)=>{const L=t.n*cruce!.ds,d=Math.abs(k*cruce!.ds-s)%L;return Math.min(d,L-d)};
@@ -164,6 +165,7 @@ export function relieveComun(t:Eje,suave=false,boxes?:(x:number,y:number)=>numbe
       // Talud: el terreno sube del paso inferior al nivel del tablero.
       const a=arriba(i,j);
       if(a)h+=(a.h-h)*suavizar(...TALUD,a.hueco)*(1-suavizar(...ANCHO_TABLERO,a.lateral));
+      if(corrige)h+=corrige(i*paso,j*paso);
       alturas.set(clave,h);
     }
     return alturas.get(clave)!;
