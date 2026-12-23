@@ -68,7 +68,7 @@ export function medirCalzada(lista:{tramo:Tramo;inicio:number;fin:number}[],
   // La trazada (centro y medio) vuelve al eje en las curvas cerradas: más por dentro, el coche dibujado iría mucho más
   // lento que el simulado. calzada es siempre la medida.
   const en=(x:number)=>1-suavizar(.012,.035,x),f=suave(suave(Float32Array.from({length:n},(_,i)=>en(Math.abs(curv[i])))));
-  return {calzada:{izq,der},centro:izq.map((a,i)=>f[i]*(a+der[i])/2),
+  return {bordes:rellenos,calzada:{izq,der},centro:izq.map((a,i)=>f[i]*(a+der[i])/2),
     medio:izq.map((a,i)=>f[i]*(der[i]-a)/2+(1-f[i])*t.W_REAL*t.wr[i])};
 }
 

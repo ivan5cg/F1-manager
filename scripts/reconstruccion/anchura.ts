@@ -13,7 +13,11 @@ export function medirAnchuras(perfiles:Record<string,Perfil>){
   for(const [nombre,d] of Object.entries(perfiles)){
     const pos=evaluar(d,false,true).capas.get("pintura").geometry.attributes.position;
     for(let s=d.desde+.5;s<d.hasta;s++){
-      const q=sampleTrack(t,s*t.ds/3,{});
+      let q:any,izq=-Infinity,der=Infinity;
+      // Un corte puede caer justo entre dos trozos de la línea: se repite unos centímetros más allá.
+      for(const aparta of [0,.12,-.12]){
+      if(Number.isFinite(der-izq))break;
+      q=sampleTrack(t,(s+aparta)*t.ds/3,{});
       const cortes:number[]=[];
       for(let i=0;i<pos.count;i+=6){
         const x=(pos.getX(i)+pos.getX(i+5))/2-q.x,z=(pos.getZ(i)+pos.getZ(i+5))/2-q.z;
@@ -23,7 +27,8 @@ export function medirAnchuras(perfiles:Record<string,Perfil>){
         const f=a/(a-b), lateral=(x+f*(u-x))*q.rx+(z+f*(v-z))*q.rz;
         if(Math.abs(lateral)<25)cortes.push(lateral);
       }
-      const izq=Math.max(...cortes.filter(x=>x<0)),der=Math.min(...cortes.filter(x=>x>0));
+      izq=Math.max(...cortes.filter(x=>x<0));der=Math.min(...cortes.filter(x=>x>0));
+      }
       filas.push({nombre,s,izq,der,ancho:der-izq,rx:q.rx,rz:q.rz});
     }
   }

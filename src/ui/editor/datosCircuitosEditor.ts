@@ -44,7 +44,7 @@ export const GEOREF_BASE: Record<string, { lat: number; lon: number; rot?: numbe
   lasvegas: { lat: 36.116734, lon: -115.166645, rot: 0.01, scale: 0.9956 },
   jeddah: { lat: 21.637738, lon: 39.103706, rot: 0.01, scale: 0.9951 },
   portimao: { lat: 37.231283, lon: -8.628201, rot: 0.03, scale: 1.0017 },
-  estambul: { lat: 40.957193, lon: 29.408666, rot: -0.01, scale: 1.0053 },
+  estambul: { lat: 40.9572041, lon: 29.4086722, rot: -0.01, scale: 1.0053 },
   imola: { lat: 44.340781, lon: 11.713593, rot: -0.03, scale: 1.0012 },
   nurburgring: { lat: 50.330842, lon: 6.942082, rot: -1.65, scale: 1.0027 },
   mugello: { lat: 43.997405, lon: 11.371522, rot: -0.04, scale: 0.9994 },

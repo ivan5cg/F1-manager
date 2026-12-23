@@ -275,6 +275,9 @@ test("los coches siguen la calzada medida de Estambul y no el eje",()=>{
   const pista=buildTrack(leer("data/circuitos/estambul.json")),t:any=buildTrackData(pista,"estambul",null);
   const {lista}=intervalos(Object.values(registro("estambul")).map(crearTramo),"estambul",t.n,t.ds);
   Object.assign(t,medirCalzada(lista,t,pista.curv));
+  // el eje va por el centro (recentrar.ts)
+  const fuera=Array.from({length:t.n},(_,i)=>Math.abs(t.calzada.izq[i]+t.calzada.der[i])/2).sort((a,b)=>a-b);
+  assert.ok(fuera[Math.floor(.95*t.n)]<.6,`eje a ${fuera[Math.floor(.95*t.n)]} m del centro`);
   // parrilla: las dos filas dentro de las líneas
   for(let s=t.L-180;s<t.L;s+=10)for(const u of [-.43,.43]){
     const l=lateralDe(t,s,u,t.W_REAL),i=Math.floor(s/t.ds);
