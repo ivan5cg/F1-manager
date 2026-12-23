@@ -27,12 +27,10 @@ Con `npm run dev`: `/vuelta.html?circuito=portimao&metro=1420` (con `&original`,
 - **Variante**: el eje sigue la de Gran Premio en toda la vuelta, con sus 15 curvas. Los enlaces se dibujan como asfalto: 412–545 m (curva 1), 1350–1380 y 1540–1570 m (horquilla), 1758–1795 a 2300–2325 m, 3062–3086 a 3314–3336 m, 3395–3555 m (exterior de la curva 14) y 3750–3990 m (última curva).
 - **Obras para 2027**: ni la prensa portuguesa ni el circuito anuncian ninguna en la pista. No se ha dibujado nada que no esté en las fotos.
 
-### Mejores fuentes, que piden cuenta
+### Mejores fuentes, sin usar
 
-El [centro de datos de la DGT](https://cdd.dgterritorio.gov.pt/) tiene el catálogo abierto, pero la descarga lleva al inicio de sesión. No se ha usado. Con una cuenta se podrían bajar, para esta zona:
-
-- **Modelo del terreno de 0,5 m** (`MDT-50cm`), con licencia CC BY 4.0. Los ficheros son de 2024 y cubren el circuito con seis teselas. Basta para medir los peraltes y el relieve.
-- **Ortofoto aérea de 0,25 m**, tomada entre marzo y julio de 2025.
+- **Ortofoto aérea de la DGT de 2025**: 0,25 m, tomada entre marzo y julio de 2025, con licencia CC BY 4.0. Su [ficha oficial](https://snig.dgterritorio.gov.pt/rndg/srv/por/catalog.search#/metadata/96d83932-f957-40d6-a2ea-3a25751c4b2d) da un WMS público, `https://geo.dgterritorio.gov.pt/wms/ortos2025`. No se ha podido probar: la red del entorno no permite ese servidor. Es la primera que conviene contrastar.
+- **Modelo del terreno de 0,5 m** (`MDT-50cm`), con licencia CC BY 4.0. Los ficheros son de 2024 y cubren el circuito con seis teselas. Serviría para medir los peraltes y el relieve, pero el [centro de datos](https://cdd.dgterritorio.gov.pt/) pide iniciar sesión para descargarlo.
 
 ## Encaje
 
@@ -151,7 +149,7 @@ Se han mirado todas las curvas en vista aérea y las principales a bordo, ademá
 
 ## Sin comprobar
 
-- **Peraltes**: sin hacer. El modelo de alturas exige registro. No se han estimado.
+- **Peraltes**: sin hacer. El modelo de alturas pide iniciar sesión. No se han estimado.
 - **Relieve**: el juego tiene unos 30 m de desnivel, de una fuente poco fina. No se ha contrastado con el LIDAR. Los tramos llevan `relieveSuave`, porque hay partes próximas a distinta altura.
 - El día de la foto de 2023, y los cambios posteriores a febrero de 2025.
 - La exactitud absoluta: no hay una tercera fuente que diga cuál de las dos fotos está mejor situada.
