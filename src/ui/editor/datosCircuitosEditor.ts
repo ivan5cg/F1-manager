@@ -35,7 +35,7 @@ export const GEOREF_BASE: Record<string, { lat: number; lon: number; rot?: numbe
   zandvoort: { lat: 52.388087, lon: 4.545901, rot: 0.0, scale: 0.9999 },
   monza: { lat: 45.621608, lon: 9.288791, rot: 0.03, scale: 0.9992 },
   madrid: { lat: 40.47246, lon: -3.618662, rot: 0.02, scale: 1.0068 },
-  baku: { lat: 40.369345, lon: 49.843058, rot: -0.04, scale: 1.0019 },
+  baku: { lat: 40.3693555, lon: 49.8430387, rot: -0.04, scale: 1.0019 },
   miami: { lat: 25.957902, lon: -80.237269, rot: -0.04, scale: 0.9999 },
   montreal: { lat: 45.505679, lon: -73.525832, rot: 1.07, scale: 0.9978 },
   austin: { lat: 30.134786, lon: -97.634000, rot: 0.60, scale: 1.0015 },

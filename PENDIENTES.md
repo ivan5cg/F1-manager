@@ -36,16 +36,16 @@ Sustituye al plan de circuitos compilados en GLB (`PLAN-MAPAS-3D.md`), abandonad
 
 ## 3D · Circuitos reconstruidos sobre ortofoto (`scripts/reconstruccion/GUIA.md`)
 
-Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring, Baréin, Silverstone, Austin, Lusail, Interlagos, Estambul, Portimão, Shanghái, Montreal, Miami, Mónaco, Yeda, México, Yas Marina y Melbourne. Se ven con `?tramos=ID`.
+Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring, Baréin, Silverstone, Austin, Lusail, Interlagos, Estambul, Portimão, Shanghái, Montreal, Miami, Mónaco, Yeda, México, Yas Marina, Melbourne y Bakú. Se ven con `?tramos=ID`.
 - [ ] **Resto de circuitos**, una PR por circuito. Primero los del calendario de 2027 (`completa2027` en `data/calendario.json`), ordenados según lo que se ve en la foto (diciembre de 2026):
       1. Dudoso: Madrid (sin construir en la foto).
-      2. Urbanos: Bakú, Las Vegas y Singapur. La foto actual muestra la calle sin muros ni pianos; las tomas antiguas con el circuito montado están en `docs/REFERENCIAS-URBANOS.md`. En Las Vegas y Singapur solo cubren una parte.
+      2. Urbanos: Las Vegas y Singapur. La foto actual muestra la calle sin muros ni pianos; las tomas antiguas con el circuito montado están en `docs/REFERENCIAS-URBANOS.md`. Solo cubren una parte.
       3. Fuera del calendario de 2027, al final: Fuji, Imola, Mugello, Nürburgring y Sepang.
 - [ ] **Activar para todos los jugadores** los que se vayan terminando: los ya activados están en `ACTIVADOS` (`src/ui/map3d/reconstruidos.ts`) y se apagan en Ajustes → «Circuitos detallados». Faltan Barcelona y Zandvoort, hechos y fuera del calendario; Zandvoort tiene un pino que invade la calle de boxes, a unos 380 m de recorrido.
 - [ ] **Barreras automáticas**: es lo que más trabajo manual da. El LIDAR de 0,5 m no las distingue (probado en Zandvoort).
 - [ ] **Zandvoort**: anotar la hierba junto a la pista.
 - [ ] **Spa**: peraltes. Las alturas de Valonia (`suelo` en `fuentes.json`) se leen punto a punto, y `peraltes.py` aún no sabe usarlas así.
-- [ ] **Relieve de Bakú, Lusail, Shanghái, Singapur y Yas Marina**: sigue saliendo de un satélite que mide edificios. El modelo mundial de `relieve-eje.ts` también los confunde con suelo, así que hace falta LIDAR. Salvo Bakú, son casi llanos.
+- [ ] **Relieve de Bakú, Lusail, Shanghái, Singapur y Yas Marina**: sigue saliendo de un satélite que mide edificios. El modelo mundial de `relieve-eje.ts` también los confunde con suelo, así que hace falta LIDAR. Salvo Bakú, son casi llanos; el de Bakú está corregido a mano en parte.
 - [ ] **Relieve de 1 m para Nürburgring y Silverstone**: usan el modelo mundial de 30 m. Hay LIDAR abierto, pero el servidor de Renania (`geobasis-rlp.de`) corta la conexión y el inglés responde 429. Para Portimão hace falta cuenta (abajo).
 - [ ] **Suzuka**: peraltes, y la grava añadida a la salida de la segunda curva si una foto fechada la confirma.
 - [ ] **Boxes en 3D en el móvil**: medir la fluidez en un teléfono de verdad con varias paradas a la vez, y revisar las repeticiones.
@@ -55,8 +55,6 @@ Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring, Ba
 - [ ] **Silverstone**: peraltes (la descarga de alturas de la Environment Agency devuelve 429; ver «Relieve DTM»), y la grada de fuera de Club, que falta.
 - [ ] **Austin**: el edificio de boxes, que empieza unos 100 m antes que el real y pisa el interior de la curva 20.
 - [ ] **Lusail**: peraltes (falta un modelo de alturas abierto), y las gradas de fuera de las curvas 1 a 3, que faltan.
-- [ ] **Entrada a boxes de Bakú**: el muro de la calle dibujada empieza 68 m antes que la entrada de la simulación, y con bandera roja un coche que esté ahí lo cruza. Se arregla subiendo `boxes.entrada`, que cambia los resultados: al reconstruirlo.
-- [ ] **Bakú, al reconstruirlo**: entre 2031 y 2397 m y entre 4593 y 4962 m, las dos calles paralelas no caben con el ancho del juego y el muro de una pisa la otra. Son datos y corregirlos cambia resultados.
 - [ ] **Estambul**: peraltes (falta un modelo de alturas abierto de 1 m), rehacer paddock, gradas y servicios con una foto posterior a la reforma de 2027, y probar desde un navegador la ortofoto del catastro (`ortofotoapi0.tkgm.gov.tr`, corta la conexión desde la nube). En el juego normal sobra la grava de las curvas 1, 4, 7, 8, 9 y 12, falta la grada de fuera de la curva 4 y sobra la del interior de la 11.
 - [ ] **Interlagos**: las obras de 2026, con una foto posterior; el puente peatonal de 296 m, que pisaría los garajes del juego; y la grada de fuera de la curva 3, que falta.
 - [ ] **Portimão**: peraltes y relieve. El modelo de alturas de 0,5 m (CC BY 4.0) se baja con cuenta en `cdd.dgterritorio.gov.pt`. En el juego normal faltan gravas en las curvas 4, 7, 10, 12 y 15, las gradas de fuera de las curvas 8, 9 a 11, 14 y 15, y las de las curvas 1 a 3 pisan la grava real.
@@ -89,7 +87,12 @@ Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring, Ba
       - Boxes: la entrada real está hacia 4700 m, antes de la curva 14, y la del juego en 4838. Moverla cambia los resultados. Los garajes empiezan unos 40 m antes que los reales y acaban unos 165 después.
       - Decorado: las gradas de la orilla del lago y de la curva 9, por contrastar; y en el juego normal, las gravas y escapatorias, que no siguen la forma real.
       - Peraltes (falta un modelo de alturas abierto de 1 m).
-- [ ] **`recentrar.ts` y las gradas que cruzan la meta**: convierte un `s0` negativo en metros del final de la vuelta y la grada deja de dibujarse. En Melbourne se ha corregido a mano.
+- [ ] **Bakú**:
+      - Necesita de Iván: probarlo en el móvil con `?tramos=baku` y decidir si se activa para todos.
+      - Una foto o un vídeo a bordo del gran premio: los pianos, el cierre de las escapatorias y parte de los muros del centro son estimados.
+      - Relieve: LIDAR abierto, si aparece. Fuera de la subida del castillo se ha rehecho a mano.
+      - Adelantamientos: 68 por carrera con el eje corregido (54 antes) y un objetivo de 38. Entra en la calibración general, al acabar los circuitos.
+      - Boxes: el carril del juego sale unos 170 m antes que el real, y faltan los muros que cruzaría. La grada de 4958–5068 m no cabe.
 - [ ] **Puentes en voladizo**: el motor exige sitio también en el extremo sin pilar, y en Shanghái ha habido que alargarlos hasta 5 m para que se dibujen en el juego normal.
 - [ ] **Hungaroring**: rehacer la zona de boxes con una foto posterior a las obras.
 - [ ] **Monza, Lesmo 1**: barrera a 1 m de la línea (2382–2435 m), por contrastar con la foto.

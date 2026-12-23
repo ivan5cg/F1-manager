@@ -2751,8 +2751,8 @@ function buildWorld() {
     return g > 0 ? q : q.map(([l, m, y, u]) => [-l, -m, y, u]).reverse();
   };
   // por dentro de una curva cerrada (Sainte Dévote) el guardarraíl se cruzaría consigo mismo y con la calle
-  const pliega = (i, o) => { // o, con su signo
-    const q = sample(i * T.ds, tmp), l = T.PS * o * W_REAL * T.wr[i]; return distanciaCalle(calle, q.x + q.rx * l, q.z + q.rz * l) < 2.2; };
+  const pliega = (i, o, min = 2.2) => { // o, con su signo
+    const q = sample(i * T.ds, tmp), l = T.PS * o * W_REAL * T.wr[i]; return distanciaCalle(calle, q.x + q.rx * l, q.z + q.rz * l) < min; };
   if (T.pitInv) {
     ribbon(pitI0, pitN, (i, s) => { const o = pitLaneOff(s), h = o > 1.72 && !pliega(i, o) ? 0.96 : 0; return [[wl, 0.36, 0, 3], [wl, 0.36, h, 2], [wl, 0, h, 1], [wl, 0, 0, 0]]; }, wallMat, 5, false, () => [3, 0]).userData.editorLayer = "boxes";
     ribbon(pitI0, pitN, (i, s) => { const r = pitVisRamp(s), o = pitCoche(s) + 0.60, h = r > 0.35 && !pliega(i, o) ? 0.92 : 0; return [[o, 0.36, 0, 3], [o, 0.36, h, 2], [o, 0, h, 1], [o, 0, 0, 0]]; }, wallMat, 5, false, () => [3, 0]).userData.editorLayer = "boxes";
@@ -2771,7 +2771,9 @@ function buildWorld() {
       ribbon(pitI0, pitN, (i, s) => {
         const r = pitVisRamp(s), apr = pitApronRamp(s), sm = mod(s, T.L);
         const enTun = !!(T.pitTunnel && sm >= T.pitTunnel.s0 - 6 && sm <= T.pitTunnel.s1 + 6);
-        const g = pitLado(s), o = g * pitCoche(s) + 0.60, h = r > 0.22 && apr < 0.05 && !enTun && !pliega(i, g * o) ? 0.92 : 0;
+        // la fila de la bandera roja va más de un metro hacia los garajes: por dentro de una curva hace falta más hueco, sin llegar a lo que hay en recta
+        const holgura = Math.max(2.2, Math.min(3.1, 0.55 * W_REAL * T.wr[i]));
+        const g = pitLado(s), o = g * pitCoche(s) + 0.60, h = r > 0.22 && apr < 0.05 && !enTun && !pliega(i, g * o, holgura) ? 0.92 : 0;
         const m = g * pitCorridoOf(T, track, s);
         return deLado(g, [[o, m + 0.18, 0, 3], [o, m + 0.18, h, 2], [o, m - 0.18, h, 1], [o, m - 0.18, 0, 0]], enTun && !!T.pitCruce);
       }, wallMat, 5, false, () => [0, 0]).userData.editorLayer = "boxes";
@@ -3741,13 +3743,19 @@ function buildWorld() {
   if (vis.castleWall) {
     const cw = vis.castleWall, lenW = Math.max(40, cw.s1 - cw.s0);
     const sides = cw.side === 0 ? [-1, 1] : [cw.side ?? 1];
-    const nSeg = Math.max(8, Math.round(lenW / 12)), segL = lenW / nSeg;
+    const nSeg = Math.max(8, Math.round(lenW / (tramos.length ? 6 : 12))), segL = lenW / nSeg;
     for (const sg of sides) {
       busy[sg === PS ? 0 : 1].push([cw.s0 - 10, cw.s1 + 10]);
-      for (let k = 0; k < nSeg; k++) {
+      const segmento = (k, retira) => {
         const sc = cw.s0 + (k + 0.5) * segL, i = iOf(sc), x0 = -segL / 2 - 0.15, x1 = segL / 2 + 0.15, uo = k * segL;
-        const lm = run(sg, i) + 2.2, lw = T.SH - 0.08;
-        tryAdd(() => {
+        const lw = T.SH - 0.08; let lm = run(sg, i) + 2.2 + retira;
+        if (tramos.length) {
+          // Detrás de la defensa medida; si no cabe, ese trozo no se pone. Ahí sobra mirar las vistas en las que la pista se ensancha.
+          const q = sample(sc, mkS()), h = Math.hypot(q.tx, q.tz) || 1, aw = lw * W_REAL * T.wr[i], tope = lm + 14;
+          while (lm <= tope && !huellaLibre(q.x + q.rx * sg * (aw + lm + 1.8), q.z + q.rz * sg * (aw + lm + 1.8), q.tx / h, q.tz / h, segL + 1, 5)) lm += 0.7;
+          if (lm > tope) return false;
+        }
+        return (tramos.length ? ponerFijo : tryAdd)(() => {
           B.at(sc, sg);
           // lienzo de muralla de piedra arenisca cálida (patrón 16 = piedra histórica)
           B.box(x0, x1, -3, 9.2, 0, 3.6, lw, lm, 0xdac39d, { front: [16, k % 12], back: [16, k % 12], top: [9, 0] }, uo);
@@ -3757,11 +3765,19 @@ function buildWorld() {
             B.box(mx, Math.min(x1, mx + 1.45), 9.45, 10.65, -0.15, 0.85, lw, lm, 0xd8c19a, { front: [16, k], top: [9, 0] }, uo);
           }
           // torreón defensivo cada 5 tramos dominando la curva estrecha
-          if (k % 5 === 2) {
+          if (k % (tramos.length ? 10 : 5) === 2) {
             B.box(-2.8, 2.8, -3, 14.5, -0.7, 4.4, lw, lm, 0xd2b88f, { front: [16, k + 3], top: [9, 0] }, uo);
             B.box(-3.0, 3.0, 14.2, 15.6, -0.85, 4.55, lw, lm, 0xc6aa80, { front: [16, k + 5], top: [9, 0] }, uo);
           }
-        }, 1);
+        }, tramos.length ? undefined : 1);
+      };
+      // Sin tramos, si pegada a la calzada estorba a la pista ensanchada de las vistas aéreas, se retira entera hasta que quepa.
+      const m = B.mark();
+      for (const retira of tramos.length ? [0] : [0, 3, 6, 9, 12, 15, 18]) {
+        B.undo(m);
+        let puestos = 0;
+        for (let k = 0; k < nSeg; k++) if (segmento(k, retira)) puestos++;
+        if (puestos === nSeg) break;
       }
     }
   }
