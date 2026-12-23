@@ -44,7 +44,6 @@ Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring, Ba
       4. Urbanos: Mónaco, Bakú, Las Vegas, Singapur y Melbourne. La foto muestra la calle sin muros ni pianos, así que hace falta otra referencia.
       5. Fuera del calendario de 2027, al final: Fuji, Imola, Mugello, Nürburgring y Sepang.
 - [ ] **Activarlos para todos los jugadores**: decidir cuándo, tras medir la carga y la fluidez en el móvil.
-- [ ] **Eje de la simulación en Interlagos y Baréin**: se aparta más de 3 m del centro real en un 15 % de la vuelta. Llevarlo al centro con `recentrar.ts`, como en Estambul; cambia sus resultados. En los demás no compensa.
 - [ ] **Barreras automáticas**: es lo que más trabajo manual da. El LIDAR de 0,5 m no las distingue (probado en Zandvoort).
 - [ ] **Zandvoort**: anotar la hierba junto a la pista.
 - [ ] **Spa**: peraltes (falta un modelo de alturas de Valonia en `fuentes.json`).

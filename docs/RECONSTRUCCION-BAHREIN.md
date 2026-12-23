@@ -1,6 +1,6 @@
 # Reconstrucción de Baréin (Sakhir)
 
-Vuelta completa en 13 tramos sobre satélite, sin peraltes. El eje y la simulación no cambian. Los tramos se ven en la carrera al añadir `?tramos=bahrein`. Sin ese parámetro solo cambian los puentes de publicidad de `data/visuales/bahrein.json`.
+Vuelta completa en 13 tramos sobre satélite, sin peraltes. El 23-12-2026 se corrigió además el eje de la simulación (ver «Eje corregido»). **Los metros de vuelta de este informe son los del eje anterior**, hasta 10 m distintos de los actuales. Los tramos se ven en la carrera al añadir `?tramos=bahrein`. Sin ese parámetro solo cambian los puentes de publicidad de `data/visuales/bahrein.json`.
 
 ![Curvas 1 a 8, antes y ahora](visuales/bahrein/antes-despues.webp)
 
@@ -27,6 +27,21 @@ El ajuste automático dejaba el centro de la pista a 1,2 m de media del eje, per
 | Posiciones de coche fuera de la calzada, semilla 42 | 1387 | 146 |
 
 El 95 % del centro queda a menos de 3,6 m. El máximo, 6,7 m, está en la curva 4, donde sobra ancho. No se sabe si el resto lo pone la foto o el eje del juego: OpenStreetMap, que habría servido para contrastar, no respondió.
+
+## Eje corregido
+
+`scripts/reconstruccion/recentrar.ts` llevó el eje al centro de las líneas medidas y recolocó tramos, decorado y anotaciones. Afecta a todos los jugadores: la misma semilla da otra carrera.
+
+| | Antes | Ahora |
+|---|---|---|
+| Distancia del eje al centro de la calzada, mediana | 1,99 m | 0,02 m |
+| Percentil 95 / máximo | 3,56 / 6,69 m | 0,32 / 2,12 m |
+| Longitud de la vuelta | 5406 m | 5404 m |
+| Ancho medio de la pista | 13,4 m | 14,3 m |
+| Pole simulada, media de 8 fines de semana (real: 92,35 s) | 92,56 s | calibrada con `poleAjuste` 0,088 |
+| Adelantamientos por carrera sin la primera vuelta, 30 carreras | 76,3 | 76,6 |
+
+- Con la reconstrucción, el carril de boxes lleva `desplazamientoBoxes` 2,0: queda a unos 7 m del borde de la pista, como el real. La defensa de la derecha de la entrada acaba 12 m antes, en 5236 m, porque el primer garaje del juego está justo detrás.
 
 ## Antes y después
 

@@ -271,13 +271,19 @@ test("la malla de los tramos sigue el peralte de los coches y vuelve al terreno"
   assert.equal(area(r.suelo(280,330)),area(llano.suelo(280,330)));
 });
 
+test("en los circuitos recentrados el eje va por el centro de la calzada",()=>{
+  for(const id of ["estambul","interlagos","bahrein"]){
+    const pista=buildTrack(leer(`data/circuitos/${id}.json`)),t:any=buildTrackData(pista,id,null);
+    const {bordes:[izq,der]}=medirCalzada(intervalos(Object.values(registro(id)).map(crearTramo),id,t.n,t.ds).lista,t,pista.curv);
+    const fuera=Array.from({length:t.n},(_,i)=>Math.abs(izq[i]+der[i])/2).sort((a,b)=>a-b),p95=fuera[Math.floor(.95*t.n)];
+    assert.ok(p95<.6,`${id}: eje a ${p95.toFixed(2)} m del centro`);
+  }
+});
+
 test("los coches siguen la calzada medida de Estambul y no el eje",()=>{
   const pista=buildTrack(leer("data/circuitos/estambul.json")),t:any=buildTrackData(pista,"estambul",null);
   const {lista}=intervalos(Object.values(registro("estambul")).map(crearTramo),"estambul",t.n,t.ds);
   Object.assign(t,medirCalzada(lista,t,pista.curv));
-  // el eje va por el centro (recentrar.ts)
-  const fuera=Array.from({length:t.n},(_,i)=>Math.abs(t.calzada.izq[i]+t.calzada.der[i])/2).sort((a,b)=>a-b);
-  assert.ok(fuera[Math.floor(.95*t.n)]<.6,`eje a ${fuera[Math.floor(.95*t.n)]} m del centro`);
   // parrilla: las dos filas dentro de las líneas
   for(let s=t.L-180;s<t.L;s+=10)for(const u of [-.43,.43]){
     const l=lateralDe(t,s,u,t.W_REAL),i=Math.floor(s/t.ds);
