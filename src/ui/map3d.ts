@@ -41,8 +41,8 @@ import {
 import { BIOMES, F1_TRACK_ADS, drawF1AdPanel, hash2, vnoise, detailTex, blur } from "./map3d/biomas";
 import { GLSL_NOISE, createRibbonMatFactory, DOF_SHADER, GRADE_SHADER } from "./map3d/shaders";
 import { T_SALEN, T_VUELVEN, avanceSonido, empujadores, enGatos, mecanicos, ruedaEn, semaforo, sinMorro, tiemposParada } from "./map3d/parada";
-import { PasoBoxes, T_ESPERA, calleReal, calleSintetica, crearRecorrido, distanciaCalle, puntoDe } from "./map3d/boxes";
-import { buildTrackData, sampleTrack, lateralDe, pitCorridoOf, sitioCoche, arrAt as arrAtTrack, pitRampOf, pitBoxRampOf, pitLaneOffOf, pitCocheOf, pitTunnelYOf } from "./map3d/trazado";
+import { PasoBoxes, T_ESPERA, alzaCalle, calleReal, calleSintetica, crearRecorrido, distanciaCalle, puntoDe } from "./map3d/boxes";
+import { buildTrackData, sampleTrack, lateralDe, pitCorridoOf, sitioCoche, arrAt as arrAtTrack, pitRampOf, pitBoxRampOf, pitLaneOffOf, pitCocheOf, pitDesnivelOf, pitTunnelYOf } from "./map3d/trazado";
 import {
   paqueteCircuitoCargado, aplicaLodCircuito, enlazaMaterialesCircuito,
   cotaYPeralteMeta, construyeRealPitDesdeMeta, mideExplanadaGlb, escalaMonoplazaAerea1a1,
@@ -2576,10 +2576,42 @@ function buildWorld() {
       ribbon(apI0, apN, (i, s) => { const r = pitApronRamp(s), o = T.pitOff; return [[1.0, 0, 0.009, 0], [Math.max(1.05, o - 0.48) * r + 1.0 * (1 - r), 0, 0.009, r]]; }, ribbonMat(0x50565f, 8, -2), 3).userData.editorLayer = "boxes";
     }
   } else {
-    ribbon(pitI0, pitN, (i, s) => { const o = pitLaneOff(s), dy = pitTunnelY(s), a = Math.max(o, pitCoche(s) * sstep(0, 0.3, pitRamp(s))); 
+    // La hierba de los tramos va en celdas de 12 m y no se amolda a la calle. En Estambul la tapaba en dos sitios: donde
+    // la calle lleva un perfil suave (`alzaCalle`) y en la hondonada de la meta. Ahí el terreno sigue a la calle; la pista no se toca.
+    T.pitAlza = tramos.length ? alzaCalle(T, track) : null;
+    if (tramos.length) {
+      const centro = [];
+      for (let k = 0; k <= pitN; k++) {
+        const i = (pitI0 + k) % n, s = i * T.ds, q = sample(s, mkS()), w = W_REAL * T.wr[i], lat = T.PS * (pitCoche(s) * w + pitCorridoOf(T, track, s));
+        centro.push({ x: q.x + q.rx * lat, y: -q.z - q.rz * lat, rx: q.rx * T.PS, ry: -q.rz * T.PS, alza: T.pitAlza?.[i] ?? 0, i, cota: q.y, fuera: (0.55 + 1.1 * apronR(s)) * w, baja: 0 });
+      }
+      const cerca = (x, y) => { let d2 = 1e12, c = null; for (const p of centro) { const q = (x - p.x) ** 2 + (y - p.y) ** 2; if (q < d2) { d2 = q; c = p; } } return [Math.sqrt(d2), c]; };
+      const amolda = () => creaRelieve((x, y) => cerca(x, y)[0], (x, y) => {
+        const [d, c] = cerca(x, y);
+        return d > 36 ? 0 : (c.alza - c.baja) * (1 - sstep(18, 36, d)) * sstep(W_REAL + 2, W_REAL + 8, trackDist(x, -y));
+      });
+      const suave = amolda(), asoma = centro.map((c) => {
+        let h = 0;
+        if (!c.alza) for (let l = 0; l <= 1; l += 0.25) h = Math.max(h, suave.altura(c.x + c.rx * c.fuera * l, c.y + c.ry * c.fuera * l) - c.cota);
+        return h;
+      });
+      const tapa = asoma.some((h) => h > 0.015), celda = Math.ceil(15 / T.ds);
+      if (tapa) centro.forEach((c, k) => { for (let j = -celda; j <= celda; j++) c.baja = Math.max(c.baja, ((asoma[k + j] ?? 0) + 0.04) * ((asoma[k + j] ?? 0) > 0.015 ? 1 : 0)); });
+      if (tapa || T.pitAlza) relieve = tapa ? amolda() : suave;
+      for (const c of centro) if (c.alza) T.pitAlza[c.i] = relieve.altura(c.x, c.y) - c.cota;
+    }
+    const carril = ribbon(pitI0, pitN, (i, s) => { const o = pitLaneOff(s), dy = pitDesnivelOf(T, s), a = Math.max(o, pitCoche(s) * sstep(0, 0.3, pitRamp(s))); 
       const q = sample(s, mkS()), w = T.PS * W_REAL * T.wr[i];
-      return recortaCarril([[o - 0.55, 0, 0.018 + dy, -1], [a + 0.55, pitCorridoOf(T, track, s), 0.018 + dy, 1]], 1, (l, m) => [q.x + q.rx * (l * w + T.PS * m), q.z + q.rz * (l * w + T.PS * m)]);
-    }, ribbonMat(0x6d747e, 2, -3), 3).userData.editorLayer = "boxes";
+      const sitio = (l, m) => [q.x + q.rx * (l * w + T.PS * m), q.z + q.rz * (l * w + T.PS * m)];
+      const cols = recortaCarril([[o - 0.55, 0, 0.018 + dy, -1], [a + 0.55, pitCorridoOf(T, track, s), 0.018 + dy, 1]], 1, sitio);
+      if (T.pitAlza) {
+        // columnas intermedias, para que siga los pliegues del terreno
+        for (let j = 1; j < 4; j++) cols.splice(j, 0, cols[0].map((x, m) => x + (cols[cols.length - 1][m] - x) * j / 4));
+        if (Math.abs(dy) > 0.01) for (const c of cols) { const [x, z] = sitio(c[0], c[1]); c[2] = relieve.altura(x, -z) - q.y + 0.05; }
+      }
+      return cols;
+    }, ribbonMat(0x6d747e, 2, -3), 3);
+    Object.assign(carril.userData, { editorLayer: "boxes", suelo: true }); // `suelo`: aunque vaya por encima de la pista, no es un muro
     // zona de trabajo delante de los garajes y paddock detrás (en boxes invertidos, los garajes miran hacia fuera desde entre pista y pit-lane)
     if (T.pitInv) {
       ribbon(pitI0, pitN, (i, s) => { const o = pitLaneOff(s), r = pitBoxRamp(s); return [[o - 0.55 - r * 1.10, 0, 0.012, r], [o - 0.55, 0, 0.012, 0]]; }, ribbonMat(0x9a9fa6, 8, -2), 3, false, () => [0, 1]).userData.editorLayer = "boxes";
