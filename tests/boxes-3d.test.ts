@@ -237,3 +237,25 @@ test("bandera roja: el que ya había dejado la calle de su parada entra por el c
   }
   assert.ok(dentro > 5);
 });
+
+test("al salir de boxes, la trazada no se recupera en plena horquilla si hay sitio antes", () => {
+  for (const id of Object.keys(CIRCUITS)) {
+    const { R, track } = monta(id), s1 = R.sFin - R.posterior;
+    const curva = (d: number) => Math.abs(track.curv[Math.floor(((s1 + d) % track.length) / track.ds) % track.curv.length]);
+    assert.ok(R.posterior > 80 && R.posterior <= 141, `${id}: ${R.posterior} m`);
+    if (R.posterior < 138) assert.ok(curva(R.posterior) < 0.015 && curva(140) > 0.025, `${id}: solo se acorta para no acabar en la curva`);
+  }
+});
+
+test("el que una vuelta después de parar no ha alcanzado a la simulación pasa la entrada por la pista", () => {
+  const { R, sess, paso } = monta("spielberg"), c = sess.cars[0], dt = 0.05, v = 50;
+  Object.assign(c, { loc: "track", pitRequest: null, v });
+  let s = R.sIni - 60, w = 100;
+  paso.coche(c, s, w, 0);
+  Object.assign((paso as any).e.get(c.id), { modo: "sale", enPistaS: false, d: recorridoDe(R, s) - 50, v, dSale: (R.dA + R.dB) / 2, de: "cajon", esq: 0 });
+  for (let k = 0; k < 60; k++) {
+    s += v * dt; w += dt; c.s = s;
+    const p = paso.coche(c, s, w, 0);
+    assert.ok(!p || p.pista, `a ${(s - R.sIni).toFixed(0)} m de la entrada va por la calle de boxes`);
+  }
+});
