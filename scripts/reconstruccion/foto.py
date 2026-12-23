@@ -11,7 +11,7 @@ rasterio), y "niveles" [negro, blanco] estira el contraste.
 píxeles globales de zoom 19, "mueve" lo que hay que desplazarla para que case con la foto
 principal, en esos mismos píxeles, y "color" [ganancia, suma] por canal.
 "rectifica" es un fichero con lo que se aparta la foto de su sitio: una rejilla en píxeles
-globales de zoom 19 (x0, y0, paso) con el desplazamiento "dx" de cada nudo y un "dy" común. Un
+globales de zoom 19 (x0, y0, paso) con el desplazamiento "dx" de cada nudo y un "dy" común o también por nudo. Un
 satélite que mira de lado estira las laderas si la fuente las corrigió con un relieve poco fino
 (Interlagos, hasta 3,5 m), y ningún encaje lo arregla.
 """
@@ -56,7 +56,7 @@ def bloque(f,z,x,y,a=1,b=1):
 @lru_cache(4)
 def rejilla(ruta):
     import numpy as np
-    r=leer(ruta);return r["x0"],r["y0"],r["paso"],np.array(r["dx"]),r["dy"]
+    r=leer(ruta);return r["x0"],r["y0"],r["paso"],np.array(r["dx"]),np.array(r["dy"])
 
 @lru_cache(400)
 def original(clave,z,x,y):return bloque(json.loads(clave),z,x,y)
@@ -66,7 +66,8 @@ def rectificar(f,z,x,y,a,b):
     from scipy import ndimage as nd
     x0,y0,paso,dx,dy=rejilla(f["rectifica"]);e=2.0**(z-19);w,h=256*a,256*b;Y,X=np.mgrid[0:h,0:w]
     # Píxel de la foto que corresponde a cada punto del terreno.
-    q=[((Y+256*y+.5)/e-y0)/paso,((X+256*x+.5)/e-x0)/paso];U=X+nd.map_coordinates(dx,q,order=1,mode="nearest")*e;V=Y+dy*e
+    q=[((Y+256*y+.5)/e-y0)/paso,((X+256*x+.5)/e-x0)/paso];U=X+nd.map_coordinates(dx,q,order=1,mode="nearest")*e
+    V=Y+(nd.map_coordinates(dy,q,order=1,mode="nearest") if dy.ndim else dy)*e
     i0,i1,j0,j1=(int(np.floor(v/256)) for v in (U.min()-1,U.max()+2,V.min()-1,V.max()+2));clave=json.dumps({c:v for c,v in f.items() if c!="rectifica"},sort_keys=True)
     todo=Image.new("RGB",(256*(i1-i0+1),256*(j1-j0+1)))
     for i in range(i0,i1+1):

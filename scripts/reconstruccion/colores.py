@@ -7,6 +7,7 @@ defensas y los pianos se calcan a mano, con los mismos puntos que planta.py:
 
 {"alcance":70,                         metros desde el eje como máximo
  "alcances":[[1500,1600,85]],          excepciones, por metros de vuelta
+ "hierba":"contraste",                 opcional: otra foto de fuentes.json donde la hierba está verde; ahí manda "fondo" (Portimão)
  "colores":{"oscuro":[[70,72,65]],     capa de capas.py o "pintura:RRGGBB", y sus colores en la foto
             "grava":[[245,240,210]],
             "fondo":[[92,100,58]]},    lo que no se dibuja, porque ya lo pone el motor (la hierba)
@@ -50,20 +51,21 @@ from planta import Planta,HUECO
 MINIMO=dict(pintura=7,oscuro=12,grava=12)
 SUAVE=.35                       # metros que puede moverse un contorno al simplificarlo
 
-def mosaico(v):
-    """Las fotos de los tramos en una sola imagen de zoom 19, hasta 120 m del eje."""
+def mosaico(v,otra=None):
+    """Las fotos de los tramos en una sola imagen de zoom 19, hasta 120 m del eje. Con otra, las de esa clave de fuentes.json."""
     T=[(n,leer(f"data/tramos/{n}.json")["teselas"]) for n in v.plan]
     x0,y0=min(t[0] for _,t in T),min(t[1] for _,t in T);x1,y1=max(t[0]+t[2] for _,t in T),max(t[1]+t[3] for _,t in T)
     im=Image.new("RGB",(256*(x1-x0),256*(y1-y0)));hay={(t[0]+i,t[1]+j) for _,t in T for i in range(t[2]) for j in range(t[3])}
+    if otra:hay=set()
     for n,t in T:
         if t[4]!=19:raise SystemExit("Necesita fotos de zoom 19")
-        im.paste(Image.open(raiz/n/"foto.png").convert("RGB"),(256*(t[0]-x0),256*(t[1]-y0)))
+        if not otra:im.paste(Image.open(raiz/n/"foto.png").convert("RGB"),(256*(t[0]-x0),256*(t[1]-y0)))
     # Solo lo que queda cerca de la vuelta.
     o=np.array([x0,y0])*256;P=v.c[:,:2]-o;lejos=120*np.hypot(*v.c[0,2:4])
     a=np.maximum(0,P.min(0)-lejos).astype(int);b=np.minimum(im.size,P.max(0)+lejos).astype(int)
     # Las escapatorias anchas se salen de las fotos de los tramos (Lusail): se bajan las teselas que faltan.
-    from foto import bloque,fuente
-    f=fuente(v.id);arbol=cKDTree(v.c[:,:2]);cache=raiz/v.id/"teselas";cache.mkdir(exist_ok=True)
+    from foto import FUENTES,bloque,fuente
+    f=FUENTES[v.id][otra] if otra else fuente(v.id);arbol=cKDTree(v.c[:,:2]);cache=raiz/v.id/(otra or "teselas");cache.mkdir(exist_ok=True)
     faltan=[(x,y) for x in range(x0,x1) for y in range(y0,y1) if (x,y) not in hay and arbol.query([256*x+128,256*y+128])[0]<lejos+181]
     def pedir(q):
         r=cache/("%d-%d.png"%q)
@@ -194,6 +196,13 @@ def main(id,ruta,*op):
         q=foto[:: max(1,len(foto)//60000)];r=KMeans(20,n_init=2,random_state=0).fit(q)
         for x,k in sorted(zip(r.cluster_centers_.round().astype(int).tolist(),np.bincount(r.labels_)),key=lambda z:-z[1]):print(x,k)
     dd=np.stack([np.sum((A-b)**2,-1) for b in B],-1);s=np.r_[m,-1][cerca.reshape(H,W)[libre]]
+    if datos.get("hierba"):
+        # Verde de planta: más verde que rojo y con menos azul que rojo. La pintura verde tira a azul.
+        r,g,b=(nd.gaussian_filter(np.asarray(c,np.float32),2)[libre] for c in mosaico(v,datos["hierba"])[0].split());planta=(g-r>3)&(g-b>22)&(b<r)
+        # Donde se tocan dos pinturas, la mezcla también parece hierba.
+        pinta=np.zeros((H,W),bool);pinta[libre]=np.array([c.startswith("pintura:") for c in claves])[dd.argmin(-1)]
+        planta&=~nd.binary_dilation(nd.binary_opening(pinta,iterations=2),iterations=int(1.4*px))[libre]
+        dd[planta]+=1e6;dd[:,[i for i,q in enumerate(claves) if q=="fondo"]]-=np.where(planta,1e6,0)[:,None]
     finas=datos.get("finas");fina=np.zeros((H,W),np.uint8)
     if finas:
         fina[libre]=np.array([capas.index(c) for c in claves])[dd.argmin(-1)]

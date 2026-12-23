@@ -269,16 +269,11 @@
   ],
   "bridges": [
     {
-      "s": 1165,
-      "brand": 0
-    },
-    {
-      "s": 2580,
-      "brand": 1
-    },
-    {
-      "s": 3680,
-      "brand": 4
+      "s": 841,
+      "brand": 0,
+      "right": 21.6,
+      "left": 24.3,
+      "angle": -5
     }
   ],
   "pitBoxRange": [

@@ -1,0 +1,72 @@
+{
+  "portimao-01": {
+    "fin": 438,
+    "zoom": 19,
+    "titulo": "Curva 1",
+    "camara": 402,
+    "anchoMax": 20
+  },
+  "portimao-02": {
+    "fin": 801,
+    "zoom": 19,
+    "titulo": "Curvas 2 y 3",
+    "camara": 735,
+    "anchoMax": 19
+  },
+  "portimao-03": {
+    "fin": 1272,
+    "zoom": 19,
+    "titulo": "Curva 4",
+    "camara": 858
+  },
+  "portimao-04": {
+    "fin": 1644,
+    "zoom": 19,
+    "titulo": "Curva 5",
+    "camara": 1455
+  },
+  "portimao-05": {
+    "fin": 2181,
+    "zoom": 19,
+    "titulo": "Curvas 6, 7 y 8",
+    "camara": 2085
+  },
+  "portimao-06": {
+    "fin": 2574,
+    "zoom": 19,
+    "titulo": "Curva 9",
+    "camara": 2454
+  },
+  "portimao-07": {
+    "fin": 2898,
+    "zoom": 19,
+    "titulo": "Curvas 10 y 11",
+    "camara": 2766
+  },
+  "portimao-08": {
+    "fin": 3321,
+    "zoom": 19,
+    "titulo": "Curvas 12 y 13",
+    "camara": 3210
+  },
+  "portimao-09": {
+    "fin": 3771,
+    "zoom": 19,
+    "titulo": "Curva 14",
+    "camara": 3435
+  },
+  "portimao-10": {
+    "fin": 4236,
+    "zoom": 19,
+    "titulo": "Curva 15",
+    "camara": 4041,
+    "anchoMax": 19
+  },
+  "portimao-11": {
+    "fin": 4659,
+    "zoom": 19,
+    "titulo": "Recta de meta",
+    "camara": 4500,
+    "anchoMax": 19
+  }
+}

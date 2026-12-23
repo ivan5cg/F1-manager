@@ -65,7 +65,7 @@ Todo se ejecuta desde la raíz, con los paquetes de `requirements-circuitos.txt`
 
 **Pilares medidos.** Si un puente está en curva, en boxes o cruza en oblicuo, mide los pilares en la foto y decláralos: `right` y `left`, en metros desde el eje a lo largo del tablero; `angle`, los grados que se adelanta el lado derecho; y `cantilever`, el lado que acaba en voladizo. Así se dibuja donde se dice, sin buscar sitio. En el juego normal se descarta si un pilar pisa la pista ensanchada de las vistas aéreas, y en desarrollo sale un aviso en la consola.
 
-**Hierba seca.** Si la foto es de invierno, la hierba y la grava se confunden: contrasta con la de Esri.
+**Hierba seca.** Si la hierba y la grava se confunden, contrasta con la de Esri. Si ahí está verde, declárala en `fuentes.json` con otra clave, llévala a la foto principal con `rectifica` (admite `dx` y `dy` por nudo) y pon `"hierba":"CLAVE"` en el fichero de `colores.py` (Portimão). Dos fotos no suelen casar con un solo desplazamiento: mídelo en toda la vuelta.
 
 **Relieve.** Pon `"relieveSuave":true` en todos los perfiles si hay tramos próximos con desnivel.
 
