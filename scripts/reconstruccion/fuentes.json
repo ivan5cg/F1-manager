@@ -61,6 +61,8 @@
     "foto": { "nombre": "GSI Seamlessphoto (Japón)", "url": "https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg", "zoomMax": 18 }
   },
   "melbourne": {
+    "foto": { "nombre": "Esri World Imagery archivada el 10-08-2022 (versión 17825): satélite del 03-03-2022, 0,46 m, con el circuito a medio montar", "url": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/17825/{z}/{y}/{x}", "zoomMax": 19 },
+    "contraste": { "nombre": "Esri World Imagery, satélite de enero y noviembre de 2025, 0,31–0,34 m (edición del 17-12-2026), llevada a la de 2022", "url": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/12718/{z}/{y}/{x}", "zoomMax": 19, "rectifica": "scripts/reconstruccion/rectifica-melbourne-actual.json" },
     "suelo": { "nombre": "Geoscience Australia, DEM de LIDAR de 5 m (CC BY 4.0)", "identify": "https://services.ga.gov.au/gis/rest/services/DEM_LiDAR_5m_2025/MapServer/identify" }
   },
   "jeddah": { "foto": { "nombre": "Esri World Imagery, satélite WorldView-3 del 25-01-2026, 0,31 m (edición del 17-12-2026)", "url": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/world_imagery/wmts/1.0.0/default028mm/mapserver/tile/12718/{z}/{y}/{x}", "zoomMax": 19 } }
