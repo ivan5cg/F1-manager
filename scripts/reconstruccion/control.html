@@ -12,6 +12,7 @@ import {buildTrackData,sampleTrack} from "/src/ui/map3d/trazado";
 import {puntoDe,recorridoDe} from "/src/ui/map3d/boxes";
 import {getTrackVisual} from "/src/ui/trackVisuals";
 import {segmentosDeEscena} from "./medir-boxes.js";
+import {Matrix4,Vector3} from "three";
 import {zonas} from "./control-zonas.mjs";
 const id=new URLSearchParams(location.search).get("circuito"),def=JSON.parse(JSON.stringify(CIRCUITS[id])),tr=buildTrack(def),L=tr.length;
 const st=newWeekend(1,def,TEAMS,42),wk=new Weekend(st,tr,TEAMS,"-");st.next=wk.sessions().indexOf("RACE");
@@ -73,5 +74,32 @@ function entrada(){
  debug.colocar(.05);const R=debug.boxes.o.R,q={},p={},larga=mod(tr.pit.entry-R.sIni+L/2,L)-L/2;let muro=null;
  for(let d=0;d<larga;d+=2){const s=R.sIni+d;sampleTrack(T,s,q);puntoDe(R,recorridoDe(R,s),W,p);if(corta(q.x,q.z,p.x,p.z,q.y)!==null){muro=d;break}}
  return {sim:Math.round(tr.pit.entry),dibujada:Math.round(mod(R.sIni,L)),salidaSim:Math.round(tr.pit.exit),salidaDibujada:Math.round(mod(R.sFin,L)),atrapados:muro===null?0:Math.round(larga-muro)}}
-window.control=()=>({id,terreno:terreno(),muros:murosEnPista(),entrada:entrada(),puentes:avisos.filter(a=>/el puente de/.test(a)).map(a=>a.replace(/^.*?: /,""))});
+/** Metros de la calle de boxes, desde que empieza, en los que un coche atravesaría algo del decorado. */
+function calle(){
+ debug.colocar(.05);const R=debug.boxes.o.R,K=8,rejilla=new Map(),pts=[],V=new Vector3(),M=new Matrix4(),mal=[];let piezas=0;
+ for(let d=0;d<=R.largo;d++){const o={};puntoDe(R,d,R.W,o);pts.push([o.x,o.y,o.z,-o.tz,o.tx,d]);const a=Math.floor(o.x/K),b=Math.floor(o.z/K);
+  for(let i=-1;i<2;i++)for(let j=-1;j<2;j++){const k=(a+i)+","+(b+j);(rejilla.get(k)??rejilla.set(k,[]).get(k)).push(pts.at(-1))}}
+ const cruza=(A,B,v)=>{const r=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],x=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],e=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+  const e1=r(v[1],v[0]),e2=r(v[2],v[0]),D=r(B,A),h=x(D,e2),det=e(e1,h);if(Math.abs(det)<1e-9)return false;const s=r(A,v[0]),u=e(s,h)/det;if(u<0||u>1)return false;const q=x(s,e1),w=e(D,q)/det;if(w<0||u+w>1)return false;const t=e(e2,q)/det;return t>=0&&t<=1};
+ const lim=[0,2].flatMap(k=>[Math.min(...pts.map(p=>p[k]))-40,Math.max(...pts.map(p=>p[k]))+40]);
+ debug.scene.updateMatrixWorld(true);
+ debug.scene.traverse(o=>{
+  if(!o.isMesh||!o.visible||o.isSkinnedMesh||o.geometry.attributes.aGeo)return;for(let a=o.parent;a;a=a.parent)if(!a.visible)return;
+  // El decorado guarda su sitio en atributos y rehace sus índices según lo que se ve: se recorren todos sus triángulos.
+  const a=o.geometry.attributes,p=a.position,suelto=!!a.aAnc,ix=suelto?null:o.geometry.index,N=ix?ix.count:p.count;if(suelto)piezas++;
+  o.geometry.boundingSphere??o.geometry.computeBoundingSphere();
+  for(let k=0;k<(o.isInstancedMesh?o.count:1);k++){
+   if(o.isInstancedMesh){o.getMatrixAt(k,M);M.premultiply(o.matrixWorld);V.setFromMatrixPosition(M);
+    if(!rejilla.has(Math.floor(V.x/K)+","+Math.floor(V.z/K))&&o.geometry.boundingSphere.radius*M.getMaxScaleOnAxis()<K)continue}else M.copy(o.matrixWorld);
+   for(let i=0;i<N;i+=3){
+    if(suelto){const l=R.W*a.aLw.getX(i),x=p.getX(i)+a.aAnc.getX(i)+a.aSd.getX(i)*l,z=p.getZ(i)+a.aAnc.getZ(i)+a.aSd.getZ(i)*l;if(x<lim[0]||x>lim[1]||z<lim[2]||z>lim[3])continue} // lejos de la calle
+    const v=[0,1,2].map(j=>{const q=ix?ix.getX(i+j):i+j;V.fromBufferAttribute(p,q);if(suelto){const l=R.W*a.aLw.getX(q);V.x+=a.aAnc.getX(q)+a.aSd.getX(q)*l;V.y+=a.aAnc.getY(q);V.z+=a.aAnc.getZ(q)+a.aSd.getZ(q)*l}else V.applyMatrix4(M);return [V.x,V.y,V.z]});
+    const x=v.map(q=>q[0]),z=v.map(q=>q[2]);if(Math.max(...x)-Math.min(...x)>400||Math.max(...z)-Math.min(...z)>400)continue;
+    for(let g=Math.floor(Math.min(...x)/K);g<=Math.floor(Math.max(...x)/K);g++)for(let h=Math.floor(Math.min(...z)/K);h<=Math.floor(Math.max(...z)/K);h++)for(const q of rejilla.get(g+","+h)??[]){
+     const n=pts[q[5]+1];if(!n)continue;
+     for(const l of [-.8,0,.8])for(const y of [.7,1.4]){const A=[q[0]+q[3]*l,q[1]+y,q[2]+q[4]*l];
+      if(cruza(A,[n[0]+n[3]*l,n[1]+y,n[2]+n[4]*l],v)||l&&cruza([q[0],q[1]+y,q[2]],A,v)){mal.push([q[5],1]);break}}}}}});
+ if(!piezas)throw Error("no encuentro el decorado en la escena");
+ return zonas(mal,1e9)}
+window.control=()=>({id,calle:calle(),terreno:terreno(),muros:murosEnPista(),entrada:entrada(),puentes:avisos.filter(a=>/el puente de/.test(a)).map(a=>a.replace(/^.*?: /,""))});
 </script></html>

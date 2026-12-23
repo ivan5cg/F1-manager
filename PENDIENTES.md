@@ -48,10 +48,7 @@ Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring, Ba
 - [ ] **Spa**: peraltes. Las alturas de Valonia (`suelo` en `fuentes.json`) se leen punto a punto, y `peraltes.py` aún no sabe usarlas así.
 - [ ] **Relieve de Bakú, Lusail, Shanghái, Singapur y Yas Marina**: sigue saliendo de un satélite que mide edificios. El modelo mundial de `relieve-eje.ts` también los confunde con suelo, así que hace falta LIDAR. Salvo Bakú, son casi llanos.
 - [ ] **Relieve de 1 m para Nürburgring y Silverstone**: usan el modelo mundial de 30 m. Hay LIDAR abierto, pero el servidor de Renania (`geobasis-rlp.de`) corta la conexión y el inglés responde 429. Para Portimão hace falta cuenta (abajo).
-- [ ] **Pitlanes, circuito a circuito**. Barrido del carril en los 31 (diciembre de 2026), en metros desde que empieza la calle:
-      - El edificio de boxes está en medio del carril en Spa (212–218), Silverstone (486–501), Austin (254–258), Sepang (329–339) y Montreal (en varios puntos de 134 a 697).
-      - Hay carteles u otros objetos en medio en Baréin (269), Estambul (72), Fuji (111 y 1108), Yeda (78), Madrid (63 y 808), Melbourne (81 y 768), Miami (91), Nürburgring (292), Singapur (877), Yas Marina (752–815), y con `?tramos` en Hungaroring (145) y Zandvoort (un árbol, 379).
-      - La entrada no coincide con la de la simulación en cinco (punto siguiente).
+- [ ] **Pitlanes, lo que queda**: el túnel de Yas Marina (a 752 y 809 m del inicio de la calle hay piezas a media altura, y dentro se ve arena en el suelo); en los reconstruidos, rampas bruscas del carril al volver a la pista en Estambul e Interlagos (casi 20 %); y las entradas del punto siguiente.
 - [ ] **Suzuka**: peraltes, y la grava añadida a la salida de la segunda curva si una foto fechada la confirma.
 - [ ] **Boxes en 3D en el móvil**: medir la fluidez en un teléfono de verdad con varias paradas a la vez, y revisar las repeticiones.
 - [ ] **Coches encima unos de otros**: en clasificación quedan 16 solapes en los 31 circuitos (semilla 42), casi todos en la maniobra del garaje. En carrera la simulación solapa coches 1 s por gran premio, en adelantamientos; quitarlo obliga a recalibrar los adelantamientos.

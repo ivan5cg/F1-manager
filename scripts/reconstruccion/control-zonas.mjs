@@ -14,9 +14,9 @@ export const ENTRADA_MINIMA=10;
  */
 export function comparar(r,base={},margen=15){
  const nuevos=[],resueltos=[],dentro=([a,b,v],[c,d,w])=>a>=c-margen&&b<=d+margen&&v<=w+.3,toca=([a,b],[c,d])=>a<=d&&b>=c;
- for(const k of ["terreno","muros"]){const sabidos=base[k]??[];
-  for(const z of r[k])if(!sabidos.some(q=>dentro(z,q)))nuevos.push([k,...z]);
-  for(const q of sabidos)if(!r[k].some(z=>toca(z,q)))resueltos.push([k,...q])}
+ for(const k of ["terreno","muros","calle"]){const sabidos=base[k]??[],hoy=r[k]??[];
+  for(const z of hoy)if(!sabidos.some(q=>dentro(z,q)))nuevos.push([k,...z]);
+  for(const q of sabidos)if(!hoy.some(z=>toca(z,q)))resueltos.push([k,...q])}
  const hoy=r.entrada.atrapados>ENTRADA_MINIMA?r.entrada.atrapados:0,sabida=base.entrada??0;
  if(hoy>sabida+margen)nuevos.push(["entrada",hoy]);
  if(sabida&&!hoy)resueltos.push(["entrada",sabida]);

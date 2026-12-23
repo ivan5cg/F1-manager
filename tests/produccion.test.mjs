@@ -57,5 +57,6 @@ test("el control de circuitos agrupa por zonas y solo falla con lo que no estaba
   assert.equal(comparar(r([[100,260,1]],[],60),base).nuevos.length,1,"la zona ha crecido");
   assert.equal(comparar(r([[100,200,2]],[],60),base).nuevos.length,1,"asoma más");
   assert.deepEqual(comparar(r([[100,200,1]],[],120),base).nuevos,[["entrada",120]]);
+  assert.deepEqual(comparar({...r([[100,200,1]],[],60),calle:[[210,218,1]]},base).nuevos,[["calle",210,218,1]],"algo en medio de la calle de boxes");
   assert.deepEqual(comparar(r([],[],4),base),{nuevos:[],resueltos:[["terreno",100,200,1],["entrada",60]]});
 });
