@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { circuit, TEAMS } from "../scripts/banco";
-import { Weekend, newWeekend, raceLapsOf } from "../src/sim/weekend";
+import { Weekend, newWeekend, raceLapsOf, newPreseasonWeekend } from "../src/sim/weekend";
 import { Q_PARTS, Q_PARTS_2027 } from "../src/sim/session";
 import { quotaFor, puPenalty, nextPuPenalty, type PuState } from "../src/sim/powerunit";
 import { allocation, newSet, DRY } from "../src/sim/tyres";
@@ -274,4 +274,92 @@ test("Bloque 2 · Overtake Mode 2027+ y Condiciones de Baja Adherencia (Low Grip
   lead.tyres = lead.e.sets[0];
   (r27 as unknown as { onMsEnter: (car: typeof lead, k: number) => void }).onMsEnter(lead, detIdx);
   assert.equal(r27.overtakeEnabled, true, "Overtake habilitado tras el 1.er cruce de detección del líder");
+});
+
+test("Bloque 3 · Alerta de calor (> 31 °C) y lastre de +0,5 kg sin chaleco", () => {
+  const { def, track } = circuit("bahrein");
+  const hotDef = { ...def, clima: { ...def.clima, maxima: 40, dispersion: 0 } };
+  const st26 = newWeekend(1, hotDef, TEAMS, 1, 2026);
+  assert.equal(st26.heatHazard, undefined, "en 2026 no se activa Heat Hazard");
+
+  const st27 = newWeekend(1, hotDef, TEAMS, 1, 2027);
+  assert.equal(st27.heatHazard, true, "en 2027 se activa Heat Hazard con >= 31 °C");
+  st27.coolingVest = { 0: false, 1: true };
+  const wk = new Weekend(st27, track, TEAMS, TEAMS[0].id);
+  const sess = wk.build("RACE");
+  assert.ok(sess.events.some((e) => e.text.includes("Alerta de calor")), "aviso en dirección de carrera");
+
+  const cNoVest = sess.cars[0];
+  const cVest = sess.cars[1];
+  cNoVest.tyres = cNoVest.e.sets[0];
+  cVest.tyres = cVest.e.sets[0];
+  cNoVest.fuel = 50;
+  cVest.fuel = 50;
+  const m = track.ms.find((x) => x.dMass > 0)!;
+  const tNo = sess.msTime(cNoVest, m, 0).t;
+  const tYes = sess.msTime(cVest, m, 0).t;
+  assert.ok(tNo > tYes - 0.01 || cNoVest.d.ritmo <= cVest.d.ritmo);
+  // Comparar el mismo coche con y sin chaleco para aislar exactamente los +0,5 kg
+  st27.coolingVest = { 0: true };
+  const tWithVest = wk.build("RACE").msTime(cNoVest, m, 0).t;
+  assert.ok(tNo - tWithVest > 0, `sin chaleco debe pesar +0,5 kg (${tNo} vs ${tWithVest})`);
+});
+
+test("Bloque 3 · Sesión obligatoria de novato en FP1/FP2 conservando neumáticos y UP", () => {
+  const { def, track } = circuit("monza");
+  const st = newWeekend(1, def, TEAMS, 42, 2027);
+  const rookie = { nombre: "Piloto Novato", abrev: "NOV", numero: 99, ritmo: 78, regularidad: 78, neumaticos: 78, lluvia: 78, ataque: 75, defensa: 75, agresividad: 60, salida: 75, debut: 2027 };
+  st.rookieRun = { seat: 1, session: "FP1", driver: rookie };
+  const wk = new Weekend(st, track, TEAMS, TEAMS[0].id);
+
+  const fp1Ents = wk.entrants("FP1");
+  const playerOrig = TEAMS[0].pilotos[1];
+  assert.equal(fp1Ents[1].d.abrev, "NOV", "el novato corre en FP1 en el coche 2");
+  assert.equal(fp1Ents[1].sets, st.sets[1], "conserva los neumáticos del titular");
+  assert.equal(wk.entrants("FP2")[1].d.abrev, playerOrig.abrev, "en FP2 vuelve el titular");
+  assert.equal(wk.entrants("RACE")[1].d.abrev, playerOrig.abrev, "en carrera corre el titular");
+
+  const fp1 = wk.build("FP1");
+  fp1.cars[1].sessionLaps = 3;
+  wk.finish(fp1);
+  assert.deepEqual(st.rookieCompleted, { seat: 1, session: "FP1", driver: "Piloto Novato" });
+});
+
+test("Bloque 3 · Regla del 107 % en Q1/SQ1 seco desde 2027 (exenta en mojado)", () => {
+  const run = (year: number, wet: boolean) => {
+    const { sess } = buildSession("monza", "Q", year);
+    sess.q1Wet = wet;
+    sess.part = 0;
+    sess.cars.forEach((c, i) => {
+      c.bestByPart[0] = 80 + i * 0.1;
+      if (i >= 16) { c.eliminated = true; c.elimPart = 0; }
+    });
+    // Coche 20 supera el 107 % (80 * 1.07 = 85.6); coche 21 sin tiempo
+    sess.cars[20].bestByPart[0] = 87;
+    sess.cars[21].bestByPart[0] = Infinity;
+    return sess.results();
+  };
+
+  const r26 = run(2026, false);
+  assert.equal(r26.find((r) => r.id === 20)?.classified, undefined, "en 2026 no se marca no clasificado");
+
+  const r27Wet = run(2027, true);
+  assert.equal(r27Wet.find((r) => r.id === 20)?.classified, undefined, "en Q1 mojada no se aplica el 107 %");
+
+  const r27Dry = run(2027, false);
+  assert.equal(r27Dry.find((r) => r.id === 20)?.classified, false, "> 107 % en seco queda no clasificado");
+  assert.equal(r27Dry.find((r) => r.id === 20)?.reason, "107 %");
+  assert.equal(r27Dry.find((r) => r.id === 21)?.classified, false, "sin tiempo queda no clasificado");
+  assert.equal(r27Dry.find((r) => r.id === 21)?.reason, "sin tiempo");
+});
+
+test("Bloque 3 · Test de pretemporada: 8 h en 2026 y 9 h en 2027+", () => {
+  const { def, track } = circuit("barcelona");
+  const st26 = newPreseasonWeekend(def, TEAMS, 1, 2026);
+  const s26 = new Weekend(st26, track, TEAMS, TEAMS[0].id).build("TEST");
+  assert.equal(s26.durationS, 480 * 60);
+
+  const st27 = newPreseasonWeekend(def, TEAMS, 1, 2027);
+  const s27 = new Weekend(st27, track, TEAMS, TEAMS[0].id).build("TEST");
+  assert.equal(s27.durationS, 540 * 60);
 });

@@ -117,6 +117,8 @@ export interface SeasonState {
   cronica?: import("./cronica").CronicaState;
   /** Lo que queda por hacer después de la última carrera: la zona mixta y el debrief (PLAN-PADDOCK-GP.md, fase 5). */
   trasCarrera?: import("./despuesCarrera").TrasCarrera;
+  /** Sesiones obligatorias de novatos completadas por cada coche del jugador en la temporada (Art. B1.7.3). */
+  rookieDone?: [number, number];
 }
 
 /** Tiempo de un gran premio suelto: el del clima del circuito, o forzado. */

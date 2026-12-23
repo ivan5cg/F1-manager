@@ -196,9 +196,42 @@ export function abrir(nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaHa
     const past = st.days.map((d, i) => ({ d, i })).filter(({ i }) => i < nextDay);
     const tips = nextSteps(wk, team, mine, outlook);
 
+    const y2027 = (st.year ?? 2026) >= 2027;
+    const cal = calendarOf(s);
+    const rookieTarget = cal.length >= 18 ? 2 : 1;
+    const rd = s.rookieDone ?? [0, 0];
+    const eligibleRookies = (s.pool ?? []).filter((d) => !d.debut || (st.year ?? 2027) - d.debut <= 0);
+    const showRookiePanel = y2027 && (next === "FP1" || next === "FP2") && !pending && !s.gp && eligibleRookies.length > 0;
+    const heatPanel = st.heatHazard && !st.results.RACE
+      ? `<div class="panel"><div class="hd"><span class="t">Alerta de calor</span><span class="small yellow">&gt; 31 °C</span></div><div class="bd small">
+          <div style="margin-bottom:6px">Dirección de carrera ha declarado <b>Alerta de calor</b> (Art. B1.5.10). El sistema de refrigeración es obligatorio; si un piloto renuncia al chaleco lleva <b>+0,5 kg de lastre</b> en cabina y más fatiga térmica en el tramo final.</div>
+          ${mine.map((e) => {
+            const on = st.coolingVest?.[e.id] !== false;
+            return `<div class="row" style="margin-top:4px"><b class="grow">${esc(e.d.nombre)}</b><button data-vest="${e.id}" data-on="${on ? "0" : "1"}" class="${on ? "on" : ""}">${on ? "Chaleco sí" : "Sin chaleco (+0,5 kg)"}</button></div>`;
+          }).join("")}
+        </div></div>`
+      : "";
+    const rookiePanel = showRookiePanel
+      ? `<div class="panel"><div class="hd"><span class="t">Sesiones de novatos</span><span class="small dim">${rd[0]}/${rookieTarget} · ${rd[1]}/${rookieTarget}</span></div><div class="bd small">
+          <div style="margin-bottom:6px">Reglamento 2027 (Art. B1.7.3): cada coche debe ceder ${rookieTarget} ${rookieTarget === 1 ? "sesión" : "sesiones"} de FP1 o FP2 a un novato (≤ 2 GPs). Conserva los neumáticos y la UP del titular.</div>
+          <div class="row wrap" style="gap:6px">
+            <select id="rk-seat"><option value="0">Coche 1 · ${esc(mine[0].d.abrev)} (${rd[0]}/${rookieTarget})</option><option value="1">Coche 2 · ${esc(mine[1].d.abrev)} (${rd[1]}/${rookieTarget})</option></select>
+            <select id="rk-drv">${eligibleRookies.map((d) => `<option value="${esc(d.abrev)}"${st.rookieRun?.driver.abrev === d.abrev ? " selected" : ""}>${esc(d.nombre)} (${esc(d.abrev)})</option>`).join("")}</select>
+            <button id="rk-set"${st.rookieRun?.session === next ? ` class="on"` : ""}>${st.rookieRun?.session === next ? "Cambiar" : `Poner en ${next}`}</button>
+            ${st.rookieRun?.session === next ? `<button id="rk-clr">Quitar</button>` : ""}
+          </div>
+          ${st.rookieRun?.session === next ? `<div class="green" style="margin-top:4px">Programado: <b>${esc(st.rookieRun.driver.nombre)}</b> en el coche ${st.rookieRun.seat + 1} para ${next}.</div>` : ""}
+        </div></div>`
+      : "";
+    const allocText = y2027
+      ? (st.sprint ? "Sprint: 12 de seco (6 blandos, 4 medios, 2 duros), 6 intermedios y 2 de lluvia." : "13 de seco (8 blandos, 3 medios, 2 duros; S8 reservado para Q3), 5 intermedios y 2 de lluvia.")
+      : (st.sprint ? "Sprint: 12 de seco (6 blandos, 4 medios, 2 duros), 6 intermedios y 3 de lluvia." : "13 de seco (8 blandos, 3 medios, 2 duros), 4 intermedios y 3 de lluvia.");
+
     return `
       <div class="sala-sec" data-sec="coche">
         ${tips.length ? `<div class="panel"><div class="hd"><span class="t">¿Y ahora qué?</span></div><div class="bd small">${tips.map((t) => `<div class="tip">${t}</div>`).join("")}</div></div>` : ""}
+        ${heatPanel}
+        ${rookiePanel}
         <div class="panel"><div class="hd"><span class="t">Programa y previsión</span></div><div class="bd" style="padding:0">
           ${sessions.map((kind, i) => {
             const w = wk.when(kind);
@@ -232,7 +265,7 @@ export function abrir(nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaHa
       <div class="sala-sec" data-sec="carro_neumaticos">
         <div class="panel"><div class="hd"><span class="t">Tus juegos de neumáticos</span></div><div class="bd">
           ${mine.map((e) => `<div style="margin-bottom:6px"><b>${esc(e.d.nombre)}</b><div class="row wrap small" style="gap:4px;margin-top:3px">${setPills(e.sets)}</div></div>`).join("")}
-          <div class="small dim">El porcentaje es la goma que le queda a cada juego; tachados, los devueltos. ${st.sprint ? "Sprint: 12 de seco (6 blandos, 4 medios, 2 duros), 6 intermedios y 3 de lluvia." : "13 de seco (8 blandos, 3 medios, 2 duros), 4 intermedios y 3 de lluvia."} Tras cada libre se devuelven los más gastados. En carrera en seco hay que usar dos compuestos.</div>
+          <div class="small dim">El porcentaje es la goma que le queda a cada juego; tachados, los devueltos. ${allocText} Tras cada libre se devuelven los más gastados. En carrera en seco hay que usar dos compuestos.</div>
         </div></div>
       </div>`;
   };
@@ -251,6 +284,22 @@ export function abrir(nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaHa
 
     wirePu(st, saveAndRedraw);
     wireSetup(root, wk, team, saveAndRedraw);
+    root.querySelectorAll<HTMLButtonElement>("[data-vest]").forEach((b) => (b.onclick = () => {
+      const id = Number(b.dataset.vest);
+      st.coolingVest = { ...(st.coolingVest ?? {}), [id]: b.dataset.on === "1" };
+      saveAndRedraw();
+    }));
+    const rkSet = root.querySelector<HTMLButtonElement>("#rk-set");
+    if (rkSet && (next === "FP1" || next === "FP2")) {
+      rkSet.onclick = () => {
+        const seat = Number(root.querySelector<HTMLSelectElement>("#rk-seat")!.value) as 0 | 1;
+        const abrev = root.querySelector<HTMLSelectElement>("#rk-drv")!.value;
+        const driver = (s.pool ?? []).find((d) => d.abrev === abrev);
+        if (driver) { st.rookieRun = { seat, session: next, driver }; saveAndRedraw(); }
+      };
+    }
+    const rkClr = root.querySelector<HTMLButtonElement>("#rk-clr");
+    if (rkClr) rkClr.onclick = () => { st.rookieRun = undefined; saveAndRedraw(); };
 
     const resume = root.querySelector<HTMLButtonElement>("#g-resume");
     if (resume && next && pending) resume.onclick = () => { close(); nav.session(pending.kind, pending); };

@@ -5,7 +5,7 @@ import { Rng, clamp } from "./rng";
 import { Track } from "./track";
 import { Compound, HiddenTyre, TyreSet, allocation, testAllocation, Q3_SET, setWear, DRY, WET, applyNomination } from "./tyres";
 import { Climate, Scenario, WeatherState, createDayWeather, stepWeather, rainAt, pickScenario, evaporation, waterStep } from "./weather";
-import { Session, SessionKind, Entrant, TeamDef, ResultRow, isRaceKind, isPracticeKind, LongRun, type ReunionSesion } from "./session";
+import { Session, SessionKind, Entrant, TeamDef, DriverDef, ResultRow, isRaceKind, isPracticeKind, LongRun, type ReunionSesion } from "./session";
 import type { ReunionState } from "./reunion";
 import { hechosDeSesion, type Hecho } from "./cronica";
 import { TeamKnowledge, buildKnowledge, planOptions } from "./strategy";
@@ -59,6 +59,13 @@ export interface WeekendState {
   reunion?: ReunionState;
   /** Crónica (PLAN-PADDOCK-GP.md, fase 2): lo que pasó en cada sesión ya cerrada (ver cronica.ts). */
   hechos?: Partial<Record<SessionKind, Hecho[]>>;
+  /** Alerta de calor (> 31 °C, Art. B1.5.10) y uso del chaleco refrigerante por coche (sin valor = sí). */
+  heatHazard?: boolean;
+  coolingVest?: Record<number, boolean>;
+  /** Sesión obligatoria de novato programada en FP1 o FP2 (Art. B1.7.3). */
+  rookieRun?: { seat: 0 | 1; session: "FP1" | "FP2"; driver: DriverDef };
+  /** Sesión obligatoria de novato completada este fin de semana (salió a pista). */
+  rookieCompleted?: { seat: 0 | 1; session: "FP1" | "FP2"; driver: string };
 }
 
 /**
@@ -96,7 +103,7 @@ export const BARCELONA_MARCH_CLIMA: Climate = {
   vientoDispersion: 50,
 };
 
-/** Definición del circuito de Barcelona adaptada al test de pretemporada (marzo, 8 h). */
+/** Definición del circuito de Barcelona adaptada al test de pretemporada (marzo; 8 h en 2026, 9 h desde 2027). */
 export function preseasonDef(barcelonaDef: any, year: number): any {
   return {
     ...barcelonaDef,
@@ -193,7 +200,13 @@ export function newWeekend(round: number, def: any, teams: TeamDef[], seed: numb
     prev = pickScenario(rng, climate, prev);
     days.push({ scenario: prev, seed: rng.int(1, 1e9) });
   }
-  return { round, circuitId: def.id, sprint, seed, next: 0, results: {}, sets, knowledge, hidden, rubber: 0.12, days, anomaly: rng.gauss(0, climate.dispersion), ...(year !== undefined ? { year } : {}) };
+  const anomaly = rng.gauss(0, climate.dispersion);
+  const heatHazard = (year ?? 2026) >= 2027 && climate.maxima + anomaly >= 31.0;
+  return {
+    round, circuitId: def.id, sprint, seed, next: 0, results: {}, sets, knowledge, hidden, rubber: 0.12, days, anomaly,
+    ...(year !== undefined ? { year } : {}),
+    ...(heatHazard ? { heatHazard: true } : {}),
+  };
 }
 
 export class Weekend {
@@ -233,13 +246,17 @@ export class Weekend {
   /** Nombre del día (0 a 2) del fin de semana. */
   dayName(i: number): string { return DAY_FULL[daysOf(this.def)[i]] ?? DAY_NAMES[i]; }
 
-  entrants(): Entrant[] {
+  entrants(forKind?: SessionKind): Entrant[] {
     const out: Entrant[] = [];
+    const rr = this.st.rookieRun && (forKind === "FP1" || forKind === "FP2") && this.st.rookieRun.session === forKind ? this.st.rookieRun : null;
     let id = 0;
-    for (const t of this.teams) for (const d of t.pilotos) {
-      const pu = this.st.pu?.[id];
-      out.push({ id, d, team: t, player: t.id === this.playerTeam, sets: this.st.sets[id], knowledge: this.st.knowledge[t.id], pu: pu ? { km0: pu.units[pu.cur].km } : undefined, form: weekendForm(this.st.seed, d.abrev) });
-      id++;
+    for (const t of this.teams) {
+      t.pilotos.forEach((orig, seat) => {
+        const d = rr && t.id === this.playerTeam && seat === rr.seat ? rr.driver : orig;
+        const pu = this.st.pu?.[id];
+        out.push({ id, d, team: t, player: t.id === this.playerTeam, sets: this.st.sets[id], knowledge: this.st.knowledge[t.id], pu: pu ? { km0: pu.units[pu.cur].km } : undefined, form: weekendForm(this.st.seed, d.abrev) });
+        id++;
+      });
     }
     return out;
   }
@@ -339,14 +356,14 @@ export class Weekend {
       kind,
       seed: this.st.seed * 31 + this.sessions().indexOf(kind) * 7919 + seedOffset,
       track: this.track,
-      entrants: this.entrants(),
+      entrants: this.entrants(kind),
       hidden: this.st.hidden,
       weather: cond.weather,
       water: cond.water,
       waterOff: cond.waterOff,
       rubber,
       grid: isRaceKind(kind) ? this.grid(kind) : undefined,
-      minutes: kind === "TEST" ? 480 : 60,
+      minutes: kind === "TEST" ? ((this.st.year ?? 2026) >= 2027 ? 540 : 480) : 60,
       laps: kind === "SPRINT" ? sprintLapsOf(this.def, this.track.length) : raceLapsOf(this.def, this.track.length, this.st.year),
       sprintWeekend: this.st.sprint,
       setup: this.sessionSetup(kind),
@@ -355,6 +372,8 @@ export class Weekend {
       rivals: this.st.rivals,
       pkgTest: kind.startsWith("FP") ? this.st.pkgTest : undefined,
       reunion: this.reunionSesion(kind),
+      heatHazard: this.st.heatHazard,
+      coolingVest: this.st.coolingVest,
     });
     if (kind === "RACE") this.applyReunion(sess);
     if (kind === "RACE") {
@@ -409,13 +428,13 @@ export class Weekend {
       kind,
       seed: this.st.seed * 31 + this.sessions().indexOf(kind) * 7919,
       track: this.track,
-      entrants: this.entrants(),
+      entrants: this.entrants(kind),
       hidden: this.st.hidden,
       weather: cond.weather,
       water: cond.water,
       waterOff: cond.waterOff,
       rubber: snap.sess.rubber as number,
-      minutes: kind === "TEST" ? 480 : 60,
+      minutes: kind === "TEST" ? ((this.st.year ?? 2026) >= 2027 ? 540 : 480) : 60,
       laps: kind === "SPRINT" ? sprintLapsOf(this.def, this.track.length) : raceLapsOf(this.def, this.track.length, this.st.year),
       sprintWeekend: this.st.sprint,
       restore: true,
@@ -425,6 +444,8 @@ export class Weekend {
       rivals: this.st.rivals,
       pkgTest: kind.startsWith("FP") ? this.st.pkgTest : undefined,
       reunion: this.reunionSesion(kind),
+      heatHazard: this.st.heatHazard,
+      coolingVest: this.st.coolingVest,
     });
     applySnapshot(sess, snap);
     return sess;
@@ -435,6 +456,15 @@ export class Weekend {
     this.st.results[sess.kind] = sess.results();
     // la crónica: lo que pasó en la sesión (no toca nada de la simulación)
     this.st.hechos = { ...this.st.hechos, [sess.kind]: hechosDeSesion(sess, this.playerTeam) };
+    // sesión obligatoria de novato (Art. B1.7.3d): cuenta si el piloto salió a pista
+    if (this.st.rookieRun && sess.kind === this.st.rookieRun.session) {
+      const rr = this.st.rookieRun;
+      const myCars = sess.cars.filter((c) => c.player);
+      const car = myCars[rr.seat];
+      if (car && (car.sessionLaps > 0 || car.lapTimes.length > 0)) {
+        this.st.rookieCompleted = { seat: rr.seat, session: rr.session, driver: rr.driver.nombre };
+      }
+    }
     if (this.st.pu) {
       for (const c of sess.cars) {
         const p = this.st.pu[c.id];
