@@ -124,9 +124,11 @@ type Cruce={sobre:number;bajo:number;ds:number};
 const VUELO=48,TALUD:[number,number]=[19,32],ANCHO_TABLERO:[number,number]=[14,26];
 const suavizar=(a:number,b:number,x:number)=>{const u=Math.max(0,Math.min(1,(x-a)/(b-a)));return u*u*(3-2*u)};
 // corrige suma metros a la cota de un nodo: el perfil propio de la calle de boxes.
-export function relieveComun(t:Eje,suave=false,boxes?:(x:number,y:number)=>number,cruce?:Cruce,corrige?:(x:number,y:number)=>number){
-  const paso=12,{sobrecota,peraltada}=peraltes(t,paso,boxes);
+// escalones afina la malla donde dos tramos próximos van a distinta altura (la horquilla de Mónaco). No admite peraltes.
+export function relieveComun(t:Eje,suave=false,boxes?:(x:number,y:number)=>number,cruce?:Cruce,corrige?:(x:number,y:number)=>number,escalones=false){
   const alturas=new Map<string,number>();
+  const paso=12,{sobrecota,peraltada}=escalones?desniveles(t,paso,(x,y)=>base(x,y,cota)):peraltes(t,paso,boxes);
+  const FINO=escalones?FINO_ESCALON:FINO_PERALTE;
   const lejosDe=(k:number,s:number)=>{const L=t.n*cruce!.ds,d=Math.abs(k*cruce!.ds-s)%L;return Math.min(d,L-d)};
   const alCruce=(k:number)=>lejosDe(k,cruce!.sobre);
   // Cota de la pista de arriba en un nodo cercano al tablero, con su distancia a los
@@ -233,12 +235,12 @@ export function relieveComun(t:Eje,suave=false,boxes?:(x:number,y:number)=>numbe
 // Sobrecota de las curvas peraltadas, la misma que siguen los coches. Se
 // interpola en una rejilla más fina, solo en las celdas próximas, y acaba en
 // cero antes de su borde para no abrir grietas con las celdas grandes.
-const FINO=3,ALCANCE=24;
+const FINO_PERALTE=3,ALCANCE=24;
 function peraltes(t:Eje,paso:number,boxes?:(x:number,y:number)=>number){
   // La explanada de boxes sigue el plano de la recta: ahí la sobrecota no se
   // desvanece hasta rebasarla.
   const lejos=(k:number)=>boxes&&boxes(t.X[k],-t.Z[k])<40?66:ALCANCE;
-  const {bank,wr,W_REAL}=t,celdas=new Set<string>(),cotas=new Map<string,number>();
+  const FINO=FINO_PERALTE,{bank,wr,W_REAL}=t,celdas=new Set<string>(),cotas=new Map<string,number>();
   if(bank&&wr&&W_REAL)for(let k=0;k<t.n;k++){
     if(Math.abs(bank[k])<1e-4)continue;
     const r=lejos(k)+2*FINO;
@@ -285,4 +287,71 @@ function peraltes(t:Eje,paso:number,boxes?:(x:number,y:number)=>number){
     return h+(nodo(i+1,j+1)-h)*Math.min(u,v)+(u>v?nodo(i+1,j)-h:nodo(i,j+1)-h)*Math.abs(u-v);
   }
   return {sobrecota,peraltada:(i:number,j:number)=>celdas.has(i+","+j)};
+}
+
+// Corrección de la malla de 12 m donde pasan dos tramos a menos de 36 m y con más de 1 m de desnivel: cada calzada
+// conserva su cota hasta LLANO metros del eje y el escalón queda entre las dos. Fuera de esas celdas vale cero.
+const FINO_ESCALON=1.2,LLANO=6.8;
+function desniveles(t:Eje,paso:number,base:(x:number,y:number)=>number){
+  const {n}=t,ds=Math.hypot(t.X[1]-t.X[0],t.Z[1]-t.Z[0]),lejos=(a:number,b:number)=>{const d=Math.abs(a-b);return Math.min(d,n-d)*ds>45};
+  const marca=new Uint8Array(n);
+  for(let a=0;a<n;a++)for(let b=a+1;b<n;b++){
+    if(Math.abs(t.H[a]-t.H[b])<1||!lejos(a,b)||(t.X[a]-t.X[b])**2+(t.Z[a]-t.Z[b])**2>36*36)continue;
+    for(let k=-8;k<=8;k++)marca[(a+k+n)%n]=marca[(b+k+n)%n]=1;
+  }
+  // Se busca el eje más próximo también 72 m antes y después de lo marcado, para que el final no tire del vecino.
+  const ejes=[...marca.keys()].filter(k=>marca[k]),amplio=new Uint8Array(n);
+  for(const k of ejes)for(let j=-24;j<=24;j++)amplio[(k+j+n)%n]=1;
+  const todos=[...amplio.keys()].filter(k=>amplio[k]);
+  // Los que pueden contar en cada celda, para no recorrerlos todos en cada nodo.
+  const lista=new Map<string,number[]>(),vecinos=(x:number,y:number)=>{
+    const i=Math.round(x/paso),j=Math.round(y/paso),clave=i+","+j;
+    if(!lista.has(clave))lista.set(clave,todos.filter(k=>(t.X[k]-i*paso)**2+(t.Z[k]+j*paso)**2<50*50));
+    return lista.get(clave)!;
+  };
+  const cerca=(x:number,y:number,vale:(k:number)=>boolean)=>{
+    let d2=Infinity,h=0,cual=-1;
+    for(const k of vecinos(x,y)){
+      if(!vale(k))continue;
+      const l=(k+1)%n,dx=t.X[l]-t.X[k],dy=t.Z[k]-t.Z[l],px=x-t.X[k],py=y+t.Z[k];
+      const f=Math.max(0,Math.min(1,(px*dx+py*dy)/(dx*dx+dy*dy||1))),q=(px-dx*f)**2+(py-dy*f)**2;
+      if(q<d2){d2=q;h=t.H[k]+f*(t.H[l]-t.H[k]);cual=k}
+    }
+    return {d:Math.sqrt(d2),h,cual};
+  };
+  const cotas=new Map<string,number>(),celdas=new Set<string>(),junto=new Set<string>(); // junto: nodos en la calzada o a su lado
+  function exacta(i:number,j:number){
+    const clave=i+","+j;
+    if(!cotas.has(clave)){
+      const x=i*FINO_ESCALON,y=j*FINO_ESCALON,a=cerca(x,y,()=>true);
+      let v=0;
+      if(a.d<8)junto.add(clave);
+      if(a.d<22){
+        const b=cerca(x,y,k=>lejos(k,a.cual));
+        const r=Math.max(.1,(a.d+b.d)/2-LLANO),mezcla=a.d<=LLANO||b.d===Infinity?0:.5*(1-suavizar(0,1,(b.d-a.d)/2/r));
+        v=(a.h+(b.cual<0?0:(b.h-a.h)*mezcla)-base(x,y))*(1-suavizar(12,22,a.d));
+      }
+      cotas.set(clave,v);
+    }
+    return cotas.get(clave)!;
+  }
+  const por=Math.round(paso/FINO_ESCALON),candidatas=new Set<string>();
+  for(const k of ejes)for(let i=Math.floor((t.X[k]-22)/paso);i<=Math.floor((t.X[k]+22)/paso);i++)
+    for(let j=Math.floor((-t.Z[k]-22)/paso);j<=Math.floor((-t.Z[k]+22)/paso);j++)candidatas.add(i+","+j);
+  for(const c of candidatas){
+    const [i,j]=c.split(",").map(Number);
+    for(let u=0;u<=por&&!celdas.has(c);u++)for(let v=0;v<=por;v++)if(Math.abs(exacta(i*por+u,j*por+v))>.2&&junto.has((i*por+u)+","+(j*por+v))){celdas.add(c);break}
+  }
+  const peraltada=(i:number,j:number)=>celdas.has(i+","+j);
+  // En el borde con una celda grande la corrección es cero, para no abrir una grieta.
+  const nodo=(i:number,j:number)=>{
+    const a=i/por,b=j/por;
+    for(const u of a%1?[Math.floor(a)]:[a-1,a])for(const v of b%1?[Math.floor(b)]:[b-1,b])if(!peraltada(u,v))return 0;
+    return exacta(i,j);
+  };
+  function sobrecota(x:number,y:number){
+    const i=Math.floor(x/FINO_ESCALON),j=Math.floor(y/FINO_ESCALON),u=x/FINO_ESCALON-i,v=y/FINO_ESCALON-j,h=nodo(i,j);
+    return h+(nodo(i+1,j+1)-h)*Math.min(u,v)+(u>v?nodo(i+1,j)-h:nodo(i,j+1)-h)*Math.abs(u-v);
+  }
+  return {sobrecota,peraltada};
 }

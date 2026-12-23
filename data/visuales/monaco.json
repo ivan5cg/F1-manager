@@ -169,11 +169,18 @@
   "urban": "mediterraneo",
   "yachts": true,
   "tunnel": {
-    "s0": 1560,
-    "s1": 1900,
+    "s0": 1546,
+    "s1": 1915,
     "height": 6.4,
     "openSide": -1
   },
+  "bridges": [
+    { "s": 1051, "brand": 12, "right": 9, "left": 8.5 },
+    { "s": 1441, "brand": 0, "right": 9, "left": 11 },
+    { "s": 2661, "brand": 1, "right": 10.5, "left": 12 },
+    { "s": 2915, "brand": 2, "right": 15, "left": 14, "angle": -34 },
+    { "s": 3000, "brand": 14, "right": 9, "left": 8 }
+  ],
   "tecproZones": [
     [
       185,
@@ -296,7 +303,7 @@
     },
     {
       "s0": 185,
-      "s1": 285,
+      "s1": 234,
       "side": -1,
       "depth": 11,
       "height": 9,
@@ -311,17 +318,17 @@
       "colorIdx": 3
     },
     {
-      "s0": 2380,
-      "s1": 2710,
+      "s0": 2415,
+      "s1": 2550,
       "side": 1,
       "depth": 11,
       "height": 9,
       "colorIdx": 2
     },
     {
-      "s0": 2820,
-      "s1": 2975,
-      "side": 1,
+      "s0": 2788,
+      "s1": 2895,
+      "side": -1,
       "depth": 11,
       "height": 9.5,
       "colorIdx": 1
