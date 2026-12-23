@@ -26,7 +26,7 @@ export const GEOREF_BASE: Record<string, { lat: number; lon: number; rot?: numbe
   bahrein: { lat: 26.0314720, lon: 50.5143137, rot: -0.19, scale: 0.9992 },
   lusail: { lat: 25.490486, lon: 51.453762, rot: -0.07, scale: 1.0002 },
   yasmarina: { lat: 24.470904, lon: 54.605563, rot: 0.03, scale: 0.9961 },
-  monaco: { lat: 43.736739, lon: 7.425791, rot: -0.15, scale: 0.999 },
+  monaco: { lat: 43.7367425, lon: 7.4257765, rot: -0.024, scale: 0.99842 },
   barcelona: { lat: 41.569469, lon: 2.257901, rot: -0.04, scale: 0.9972 },
   spielberg: { lat: 47.222827, lon: 14.762339, rot: -0.07, scale: 1.0009 },
   silverstone: { lat: 52.071259, lon: -1.016682, rot: 1.49, scale: 1.0003 },
