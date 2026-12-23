@@ -15,8 +15,14 @@ if python3 -c "import numpy,scipy,shapely,PIL" 2>/dev/null; then
 else
   echo "Sin los paquetes de scripts/reconstruccion/requirements-circuitos.txt: se omiten los tests de Python"
 fi
+# Los 31 circuitos en 3D, en busca de fallos de dibujo que no dan error (medio minuto).
+if [ -n "$CIRCUITO_NAVEGADOR" ] || command -v google-chrome >/dev/null || node -e 'import("./scripts/reconstruccion/navegador.mjs").then(m=>process.exit(m.hayNavegador()?0:1))'; then
+  lanza circuitos node scripts/reconstruccion/control.mjs todos
+else
+  echo "Sin Chromium ni Chrome: se omite el control de los circuitos en 3D"
+fi
 mal=""
 while read -r n pid; do
-  if wait "$pid"; then echo "bien  $n"; else mal="$mal $n"; echo "MAL   $n"; grep -E "error TS|^not ok|Error|FAIL" "$dir/$n" | head -20; fi
+  if wait "$pid"; then echo "bien  $n"; else mal="$mal $n"; echo "MAL   $n"; grep -E "error TS|^not ok|Error|FAIL|NUEVO" "$dir/$n" | head -20; fi
 done <"$dir/procesos"
 [ -z "$mal" ] || { echo "Fallan:$mal"; exit 1; }
