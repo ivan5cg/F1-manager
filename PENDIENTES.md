@@ -40,7 +40,7 @@ Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring, Ba
 - [ ] **Resto de circuitos**, una PR por circuito. Primero los del calendario de 2027 (`completa2027` en `data/calendario.json`), ordenados según lo que se ve en la foto (diciembre de 2026):
       1. Con muros próximos, foto clara: Miami, Yeda y Yas Marina.
       2. Dudosos: México (foto muy oscura) y Madrid (sin construir en la foto).
-      3. Urbanos: Mónaco, Bakú, Las Vegas, Singapur y Melbourne. La foto muestra la calle sin muros ni pianos, así que hace falta otra referencia.
+      3. Urbanos: Mónaco, Bakú, Las Vegas, Singapur y Melbourne. La foto actual muestra la calle sin muros ni pianos; las tomas antiguas con el circuito montado están en `docs/REFERENCIAS-URBANOS.md`. En Las Vegas y Singapur solo cubren una parte.
       4. Fuera del calendario de 2027, al final: Fuji, Imola, Mugello, Nürburgring y Sepang.
 - [ ] **Activar el resto para todos los jugadores**: ya lo están Spa, Baréin, Interlagos, Silverstone, Suzuka y el Red Bull Ring (`ACTIVADOS` en `src/ui/map3d/reconstruidos.ts`; se apagan en Ajustes → «Circuitos detallados»). Si no dan problemas en móviles, añadir los demás por tandas.
 - [ ] **Barreras automáticas**: es lo que más trabajo manual da. El LIDAR de 0,5 m no las distingue (probado en Zandvoort).
