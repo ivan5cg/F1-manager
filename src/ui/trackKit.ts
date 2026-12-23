@@ -25,6 +25,7 @@ export interface TrackKitInit {
   tramoPersonalizado?: (s: number) => boolean;
   despejar?: (s:number,lat:number,radio:number,maximo?:number)=>number|null;
   fueraDeZona?: (s:number,lat:number,radio:number)=>number|null;
+  trasDefensa?: (s:number,lat:number,radio:number)=>number|null;
   scene: any;
   trackId: string;
   trackName: string;
@@ -301,12 +302,13 @@ export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
     const s = bi * cfg.ds;
     candidateS.push({ s, sg: -cfg.PS });
   }
-  for (const cand of candidateS) {
+  // Con tramos reconstruidos se prueba también un poco antes y después, por si ahí hay un acceso
+  for (const cand of candidateS.flatMap((c) => (cfg.trasDefensa ? [0, 15, -15, 30, -30] : [0]).map((d) => ({ s: mod(c.s + d, cfg.L), sg: c.sg })))) {
     if (jumboSpots.length >= 4) break;
     if (cand.sg === cfg.PS && inPitSpan(cand.s)) continue;
     cfg.sample(cand.s, tmp);
     const base = safeLat(cand.sg, cand.s, 8.5);
-    const fuera = cfg.fueraDeZona ? cfg.fueraDeZona(cand.s, base, 3) : base;
+    const fuera = cfg.trasDefensa ? cfg.trasDefensa(cand.s, base, 3) : base;
     // Sin defensa cercana todavía puede caer sobre un vial o una escapatoria.
     const lat = fuera !== null && cfg.despejar ? cfg.despejar(cand.s, fuera, 6) : fuera;
     if (lat === null) continue;

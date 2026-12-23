@@ -252,6 +252,8 @@ export interface TrackVisualProfile {
   tecproZones?: readonly (readonly [number, number])[];
   /** Tramos [s0, s1] con corredor denso de arbolado junto a la valla (p. ej. Kemmel, Les Combes y Blanchimont en Spa). */
   forestCorridors?: readonly (readonly [number, number])[];
+  /** Zonas despejadas de árboles [s0, s1, lado, metros desde el eje]: lado 1 derecha, -1 izquierda y 0 los dos. Mandan sobre la máscara de bosque. */
+  noTreeZones?: readonly (readonly [number, number, -1 | 0 | 1, number])[];
   /** Curvas con peralte transversal visible (p. ej. Zandvoort y Madrid). */
   bankings?: readonly TrackBank[];
   /** Tramos [s0, s1] en metros con trampa de grava real (o TrackGravelZone con lado y startOffset). */
@@ -312,7 +314,7 @@ const CLAVES_PERFIL = new Set<string>([
   "biome", "kerbs", "runoff", "asphaltColor", "adBrands", "barrier",
   "urban", "gradas", "boxes", "floodlights", "yachts", "tunnel",
   "pitTunnel", "overpass", "overArch", "castleWall", "bridges",
-  "tecproZones", "forestCorridors", "bankings", "gravelZones",
+  "tecproZones", "forestCorridors", "noTreeZones", "bankings", "gravelZones",
   "gravelStrips", "paintZones", "runoffZones", "kerbWidth",
   "kerbAstroturf", "kerbZones", "sausageKerbs", "shoulderBase",
   "wallMargins", "barrierZones", "pitEntryLead", "pitExitExtend",
@@ -555,12 +557,14 @@ export function validarTrackVisualProfile(raw: unknown, id?: string): ResultadoV
     }
   }
 
-  if (raw.runoffZones !== undefined) {
-    if (!Array.isArray(raw.runoffZones)) errores.push(`${pref}runoffZones debe ser un array.`);
+  for (const clave of ["runoffZones", "noTreeZones"]) {
+    const zonas = raw[clave];
+    if (zonas === undefined) continue;
+    if (!Array.isArray(zonas)) errores.push(`${pref}${clave} debe ser un array.`);
     else {
-      raw.runoffZones.forEach((z, i) => {
+      zonas.forEach((z, i) => {
         if (!Array.isArray(z) || z.length !== 4 || !esNum(z[0]) || !esNum(z[1]) || !esSide3(z[2]) || !esNum(z[3]) || z[3] < 0) {
-          errores.push(`${pref}runoffZones[${i}] debe ser [s0, s1, side, width >= 0].`);
+          errores.push(`${pref}${clave}[${i}] debe ser [s0, s1, side, width >= 0].`);
         }
       });
     }

@@ -259,3 +259,11 @@ test("buildTrackData respeta runoffZones estrechas por debajo de la escapatoria 
     setTrackVisualOverride("barcelona", null);
   }
 });
+
+test("noTreeZones admite [s0, s1, lado, metros] y rechaza lo demás", () => {
+  const con = (noTreeZones: unknown) => validarTrackVisualProfile({ ...clonarPerfil(getTrackVisual("austin")), noTreeZones }).ok;
+  assert.equal(con([[900, 1250, 0, 50], [5400, 100, -1, 20]]), true);
+  assert.equal(con([[900, 1250, 2, 50]]), false);
+  assert.equal(con([[900, 1250, 0]]), false);
+  assert.equal(con([900, 1250, 0, 50]), false);
+});
