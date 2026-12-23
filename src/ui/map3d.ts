@@ -1871,18 +1871,18 @@ function buildWorld() {
     const d=sitioProtegido(tramos,q,lado);
     return despejar(s,d===null?lat:lado*d,radio);
   };
-  /** Si el punto queda detrás de la defensa de la pista más cercana, que puede ser otro tramo que pasa al lado. */
-  const trasMuro = (x,z) => {
+  /** Si el punto queda detrás de la defensa de la pista más cercana, que puede ser otro tramo que pasa al lado. sinMuro: qué decir donde no hay. */
+  const trasMuro = (x,z,sinMuro=true) => {
     if(trackDist(x,z)<W_REAL+2)return false;
     const q=sample(tdNear*T.ds,mkS()),l=(x-q.x)*q.rx+(z-q.z)*q.rz,muro=distanciaDefensa(tramos,q,Math.sign(l)||1);
-    return muro>80||Math.abs(l)>muro;
+    return muro>80?sinMuro:Math.abs(l)>muro;
   };
   /** Si una huella rectangular (centro en la calle, de largo por fondo) queda entera detrás de las defensas y fuera de las superficies medidas. */
   const huellaLibre = (x,z,ux,uz,largo,fondo) => {
     const vx=-uz,vz=ux,a=Math.max(1,Math.ceil(largo/4)),b=Math.max(1,Math.ceil(fondo/4));
     for(let i=0;i<=a;i++)for(let j=0;j<=b;j++){
       const l=(i/a-.5)*largo,f=(j/b-.5)*fondo,px=x+ux*l+vx*f,pz=z+uz*l+vz*f;
-      if(!trasMuro(px,pz)||tramos.some(({tramo})=>tramo.sinArboles(px,pz,1.5)||tramo.protegido(px,pz,1)))return false;
+      if(!trasMuro(px,pz,false)||tramos.some(({tramo})=>tramo.sinArboles(px,pz,1.5)||tramo.protegido(px,pz,1)))return false;
     }
     return true;
   };
@@ -4721,21 +4721,16 @@ function buildWorld() {
             T.env.wet(pc.x + pc.rx * lat1 + btx, pc.z + pc.rz * lat1 + btz) ||
             T.env.wet(pc.x + pc.rx * lat1 - btx, pc.z + pc.rz * lat1 - btz)
           );
-          // con tramos, tampoco encima de una escapatoria ni delante de las defensas
-          const invade = tramos.length > 0 && [-0.5, 0, 0.5].some((a) => [0, 0.5, 1].some((b) => {
-            const l = sg * (lw * W_REAL * T.wr[iOf(sc)] + lm + b * D), x = pc.x + pc.rx * l + pc.tx / ht * a * len, z = pc.z + pc.rz * l + pc.tz / ht * a * len;
-            return tramos.some(({ tramo }) => tramo.protegido(x, z, 1) || tramo.sinArboles(x, z, 1));
-          }));
           // Singapur: en las curvas (el casco antiguo), shophouses de soportales entre las torres
           const ck = cityK.length ? pickCity(isT && !(isBay && curvy && hashS(sc, sg) < 0.6), h, sc * 0.37 + sg) : null;
-          if (!wet && !invade && ck) for (const dd of [D, D * 0.5]) { if (tryAdd(() => {
+          if (!wet && ck) for (const dd of [D, D * 0.5]) { if (tryAdd(() => {
             B.at(sc, sg);
             // retranqueada lo que vuelan balcones, aleros y marquesinas (hasta 3 m), para no pisar la línea de fachada de siempre
             const vuelo = (ck.tpl.zv ?? 0) * (dd / ck.tpl.D);
             kitPut(ck.tpl, -len / 2, len / 2, dd, ck.tpl.H, 7, lw, lm, c, seed, Math.floor(hashS(sc, 3.1 * sg) * 16), 0, sg > 0, 0xffffff, vuelo);
             if (!isT && !isStone) rnd2(); // el mismo azar que el edificio de siempre: el resto de la ciudad no se mueve
           }, 1)) break; }
-          if (!wet && !invade && !ck) for (const dd of [D, D * 0.5]) if (tryAdd(() => {
+          if (!wet && !ck) for (const dd of [D, D * 0.5]) if (tryAdd(() => {
             B.at(sc, sg);
             B.box(-len / 2, len / 2, -4, h, 0, dd, lw, lm, c, { front: [bPat, seed], top: [8, 0] });
             if (roof) B.box(-len / 2 - 0.3, len / 2 + 0.3, h, h + 0.7, -0.4, dd + 0.4, lw, lm, 0xa65a3a, { front: [9, 0], top: [8, 0] });

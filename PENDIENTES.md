@@ -36,9 +36,9 @@ Sustituye al plan de circuitos compilados en GLB (`PLAN-MAPAS-3D.md`), abandonad
 
 ## 3D · Circuitos reconstruidos sobre ortofoto (`scripts/reconstruccion/GUIA.md`)
 
-Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring, Baréin, Silverstone, Austin, Lusail, Interlagos, Estambul, Portimão, Shanghái, Montreal, Miami y Mónaco. Se ven con `?tramos=ID`.
+Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring, Baréin, Silverstone, Austin, Lusail, Interlagos, Estambul, Portimão, Shanghái, Montreal, Miami, Mónaco y Yeda. Se ven con `?tramos=ID`.
 - [ ] **Resto de circuitos**, una PR por circuito. Primero los del calendario de 2027 (`completa2027` en `data/calendario.json`), ordenados según lo que se ve en la foto (diciembre de 2026):
-      1. Con muros próximos, foto clara: Yeda y Yas Marina.
+      1. Con muros próximos, foto clara: Yas Marina.
       2. Dudosos: México (foto muy oscura) y Madrid (sin construir en la foto).
       3. Urbanos: Bakú, Las Vegas, Singapur y Melbourne. La foto actual muestra la calle sin muros ni pianos; las tomas antiguas con el circuito montado están en `docs/REFERENCIAS-URBANOS.md`. En Las Vegas y Singapur solo cubren una parte.
       4. Fuera del calendario de 2027, al final: Fuji, Imola, Mugello, Nürburgring y Sepang.
@@ -70,6 +70,11 @@ Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring, Ba
       - Peraltes (hay LIDAR de 1 m del IGN, el del relieve).
       - Decorado: la grada principal, que en la foto no existe; la grande de Tabac, que no cabe junto a boxes; cuatro pasarelas (67, 274, 3088 y 3229 m) que caen sobre boxes o su carril; y el agua, que empieza lejos de la pista, con casas en el muelle.
       - Los nombres de las curvas del editor (`datosCircuitosEditor.ts`) van desplazados: Portier está en 1570 m y la curva, en 1470.
+- [ ] **Yeda**:
+      - Necesita de Iván: probarlo en el móvil con `?tramos=jeddah` (fluidez, y si los nueve colores planos convencen) y decidir si se activa para todos.
+      - Boxes: el carril del juego sale a la pista en 325 m y el real en 478–505 m, tras rodear la primera curva por dentro. Los garajes empiezan unos 200 m antes que los reales.
+      - Decorado: los dos edificios que cruzan la pista (603–637 con 4130–4164 m, y 4380–4418 m), los viaductos de 5849 y 5973 m, y las gradas y muros provisionales, con una foto del gran premio montado.
+      - Peralte de la curva 13, sin medir: falta un modelo de alturas abierto de 1 m.
 - [ ] **Puentes en voladizo**: el motor exige sitio también en el extremo sin pilar, y en Shanghái ha habido que alargarlos hasta 5 m para que se dibujen en el juego normal.
 - [ ] **Hungaroring**: rehacer la zona de boxes con una foto posterior a las obras.
 - [ ] **Monza, Lesmo 1**: barrera a 1 m de la línea (2382–2435 m), por contrastar con la foto.
