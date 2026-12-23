@@ -40,6 +40,10 @@
   "shanghai": {
     "foto": { "nombre": "Esri World Imagery, satélite del 02-05-2025, 0,34 m (Vantor, Vivid Advanced)", "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}" }
   },
+  "montreal": {
+    "foto": { "nombre": "Esri World Imagery, satélite del 28-05-2025, 0,5 m (Vantor WV02), llevado a la foto aérea de la CMM", "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", "rectifica": "scripts/reconstruccion/rectifica-montreal.json" },
+    "contraste": { "nombre": "Imagen aérea continua del Gobierno de Quebec: CMM, primavera de 2022, 0,1 m", "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Continue/Imagerie_GQ/default/GoogleMapsCompatibleExt2:epsg:3857/{z}/{y}/{x}.jpg" }
+  },
   "fuji": {
     "foto": { "nombre": "GSI Seamlessphoto (Japón)", "url": "https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg", "zoomMax": 18 }
   },
