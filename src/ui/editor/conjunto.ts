@@ -29,6 +29,49 @@ export function distanciaDefensa(tramos:{tramo:Tramo}[],q:{x:number;z:number;rx:
   return limite;
 }
 
+// Centro y media anchura de la calzada medida, en metros desde el eje de la simulación y por cada uno de sus
+// puntos. En las costuras, donde no hay línea, se interpola. Con tramos sueltos, el resto de la vuelta queda igual.
+export function medirCalzada(lista:{tramo:Tramo;inicio:number;fin:number}[],
+  t:{X:ArrayLike<number>;Z:ArrayLike<number>;n:number;ds:number;wr:ArrayLike<number>;W_REAL:number},
+  curv:ArrayLike<number>){
+  const {n}=t,bordes=[0,1].map(()=>new Float32Array(n).fill(NaN));
+  for(const {tramo,inicio,fin} of lista)for(let i=inicio;i<fin;i++){
+    const a=(i+n-1)%n,b=(i+1)%n,dx=t.X[b]-t.X[a],dz=t.Z[b]-t.Z[a],h=Math.hypot(dx,dz)||1;
+    const rx=-dz/h,rz=dx/h;
+    tramo.lineas.forEach((l,k)=>{
+      let mejor=NaN;
+      for(let j=1;j<l.length;j++){
+        const [x,y]=l[j-1],[u,v]=l[j];
+        const p=(x-t.X[i])*rz+(y+t.Z[i])*rx,q=(u-t.X[i])*rz+(v+t.Z[i])*rx;
+        if((p>0)===(q>0))continue;
+        const f=p/(p-q),d=(x-t.X[i]+(u-x)*f)*rx-(y+t.Z[i]+(v-y)*f)*rz;
+        if(Math.abs(d)<25&&!(Math.abs(d)>=Math.abs(mejor)))mejor=d;
+      }
+      bordes[k][i]=mejor;
+    });
+  }
+  const nominal=(k:number,i:number)=>(k?1:-1)*t.W_REAL*t.wr[i],dentro=new Uint8Array(n);
+  for(const {inicio,fin} of lista)dentro.fill(1,inicio,fin);
+  const rellenos=bordes.map((b,k)=>b.map((d,i)=>{
+    if(!isNaN(d))return d;
+    if(!dentro[i])return nominal(k,i);
+    let p=1,q=1;
+    while(p<n&&isNaN(b[(i-p+n)%n])&&dentro[(i-p+n)%n])p++;
+    while(q<n&&isNaN(b[(i+q)%n])&&dentro[(i+q)%n])q++;
+    const en=(j:number)=>isNaN(b[j])?nominal(k,j):b[j];
+    return (en((i-p+n)%n)*q+en((i+q)%n)*p)/(p+q);
+  }));
+  // sin escalones: los coches van por aquí
+  const V=Math.max(1,Math.round(24/t.ds)),suave=(a:Float32Array)=>a.map((_,i)=>{
+    let s=0;for(let k=-V;k<=V;k++)s+=a[(i+k+n)%n];return s/(2*V+1)});
+  const [izq,der]=rellenos.map(b=>suave(suave(b)));
+  // La trazada (centro y medio) vuelve al eje en las curvas cerradas: más por dentro, el coche dibujado iría mucho más
+  // lento que el simulado. calzada es siempre la medida.
+  const en=(x:number)=>1-suavizar(.012,.035,x),f=suave(suave(Float32Array.from({length:n},(_,i)=>en(Math.abs(curv[i])))));
+  return {calzada:{izq,der},centro:izq.map((a,i)=>f[i]*(a+der[i])/2),
+    medio:izq.map((a,i)=>f[i]*(der[i]-a)/2+(1-f[i])*t.W_REAL*t.wr[i])};
+}
+
 // Medir la primera defensa a lo largo de la normal, incluido el ancho
 // del objeto. En un acceso abierto se omite el puesto.
 export function sitioProtegido(tramos:{tramo:Tramo}[],q:{x:number;z:number;rx:number;rz:number},lado:number){

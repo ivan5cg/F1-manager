@@ -331,6 +331,17 @@ export function cr(a, i, t, n) {
   _cr.d = 0.5 * (c1 + 2 * c2 * t + 3 * c3 * t * t);
 }
 
+/**
+ * Metros del eje a los que se dibuja algo que va a `u` medias anchuras (derecha +), con la media anchura W. En los
+ * circuitos reconstruidos la calzada medida no va centrada en el eje: T.centro y T.medio (medirCalzada, en conjunto.ts).
+ */
+export const lateralDe = (T: any, s: number, u: number, W: number): number =>
+  T.centro ? ((arrAt(T, T.centro, s) + u * arrAt(T, T.medio, s)) * W) / T.W_REAL : u * W * arrAt(T, T.wr, s);
+
+/** Metros hacia los boxes que se corre el carril sintético en sus extremos para salir de la calzada medida y volver a ella. */
+export const pitCorridoOf = (T: any, track: any, s: number): number =>
+  T.centro ? (1 - pitRampOf(T, track, s)) * (lateralDe(T, s, T.PS * LADO_PISTA, T.W_REAL) * T.PS - LADO_PISTA * T.W_REAL * arrAt(T, T.wr, s)) : 0;
+
 /** Punto del eje de la pista a la distancia s: posición, dirección de marcha (3D) y lado derecho. */
 export function sampleTrack(T, s, o) {
   const f = mod(s, T.L) / T.ds;
@@ -394,3 +405,21 @@ export const LADO_PISTA = 0.7;
 export function pitCocheOf(T, track, s) {
   return pitLaneOffOf(T, track, s) + (1 - pitRampOf(T, track, s)) * LADO_PISTA;
 }
+
+/**
+ * Sitio de un coche a `l` metros del eje (derecha +), para dibujarlo. Usa la perpendicular media de unos metros: la de
+ * cada punto cambia a tirones en las horquillas y al coche, que va por dentro, lo frenaría y lo giraría de golpe.
+ */
+const _ct: any = {};
+export function sitioCoche(T: any, s: number, l: number, o: { x: number; z: number }): void {
+  if (!T.perpX) {
+    const { n } = T, V = Math.max(1, Math.round(SUAVE_PERP / T.ds)), a = new Float32Array(n), b = new Float32Array(n);
+    for (let i = 0; i < n; i++) { sampleTrack(T, i * T.ds, _ct); a[i] = _ct.rx; b[i] = _ct.rz; }
+    const media = (v: Float32Array) => v.map((_, i) => { let t = 0; for (let k = -V; k <= V; k++) t += v[(i + k + n) % n] * (V + 1 - Math.abs(k)); return t; });
+    T.perpX = media(a); T.perpZ = media(b);
+  }
+  sampleTrack(T, s, _ct);
+  const x = arrAt(T, T.perpX, s), z = arrAt(T, T.perpZ, s), h = Math.hypot(x, z) || 1;
+  o.x = _ct.x + (x / h) * l; o.z = _ct.z + (z / h) * l;
+}
+const SUAVE_PERP = 9; // m a cada lado

@@ -86,7 +86,8 @@ Se han mirado todas las curvas en vista aérea y las principales a bordo.
 
 ## Fallos del motor, sin tocar
 
-- **Vuelta a la pista tras la parada**: al llegar a la curva 1 (715 a 740 m) los coches que salen de boxes dan saltos de hasta 34 m. Con la semilla 42 la herramienta cuenta 165, los mismos que en `main` sin esta reconstrucción.
+- **Parrilla**: la calzada medida incluye la boca de boxes. Los cajones se reparten en ella y algunos quedan sobre la línea pintada.
+- Corregido después: los saltos de los coches al volver de la parada en la curva 1.
 - **Focos nocturnos**: 16 torres de luz y 3 postes quedan delante de la primera defensa, varios sobre la escapatoria. No buscan sitio detrás, como ya hacen las gradas. En la foto, las torres están junto a las defensas o detrás.
 - **Puentes**: si no caben, desaparecen sin avisar, y los pilares se van detrás de la defensa. En 4267 m el puente cruza toda la escapatoria.
 
