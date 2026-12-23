@@ -1,6 +1,6 @@
 # Reconstrucción de Melbourne (Albert Park)
 
-Vuelta completa en 13 tramos sobre dos fotos de satélite, sin peraltes. Está oculta: se ve en la carrera al añadir `?tramos=melbourne`. **El eje y el ancho de la pista sí cambian para todos los jugadores**, y con ellos los resultados de Melbourne. También cambian los puentes y las gradas, en `data/visuales/melbourne.json`.
+Vuelta completa en 13 tramos sobre dos fotos de satélite, sin peraltes. Los jugadores la ven desde el 23-12-2026 (`ACTIVADOS`). **El eje y el ancho de la pista también cambian con «Circuitos detallados» apagado**, y con ellos los resultados de Melbourne. También cambian los puentes y las gradas, en `data/visuales/melbourne.json`.
 
 ![Curvas 1, 3, 6, 10, 11, 12, 13 y 14, antes y ahora](visuales/melbourne/antes-despues.webp)
 
