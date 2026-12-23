@@ -22,6 +22,8 @@ defensas y los pianos se calcan a mano, con los mismos puntos que planta.py:
  "piezas":[{"recorte":"a1","metros":[600,960],
    "defensas":["1,2 3,4"],"acolchadas":[...],"cierres":[...],
    "lineas":["0.2 5,6 7,8"],              pintura blanca sobre la calzada: ancho y puntos
+   "bordes":["der 1,2 3,4 5,6"],          trozo de línea blanca calcado ("bordesXY" de capas.py)
+   "bloques":["1.1 2.4 1,2 3,4"],          piano suelto, como el de un enlace: ancho y largo del bloque, y eje
    "forzadas":["oscuro 1,2 3,4 5,6"],     capa puesta a mano donde el color engaña
    "pianos":["izq 607 727 1.5 2.4"]}]}       lado, metros, ancho y, si se sabe, largo del bloque
 
@@ -145,7 +147,7 @@ def main(id,ruta,*op):
     p=Planta(v,{**(leer(lista) if lista.exists() else {}),"abs":dict(x=0,y=0,escala=1)});px=np.hypot(*v.c[0,2:4])
     im,o=mosaico(v);W,H=im.size;C={n:{"pianos":[],"defensas":[]} for n in p.R}
     m=np.arange(v.n*4)*.75;eje=np.array([v.en(v.c,x)[:2] for x in m]);todo=cKDTree(eje)
-    muro=Image.new("L",(W,H));e=ImageDraw.Draw(muro);vallas=[];lineas=[];forzadas=[]
+    muro=Image.new("L",(W,H));e=ImageDraw.Draw(muro);vallas=[];lineas=[];forzadas=[];sueltos=[]
     for d in datos["piezas"]:
         for k in ("defensas","acolchadas","cierres"):
             for t in d.get(k,[]):
@@ -161,6 +163,14 @@ def main(id,ruta,*op):
             for r in linea(p,todo,m,q,px):
                 for n,x in tiras(p,r,[]):
                     if LineString(x).length>=1:C[n].setdefault("lineas",[]).append(dict(p=x,ancho=float(w)))
+        for t in d.get("bordes",[]):
+            lado,q=t.split(" ",1);q=[P for _,P in p.puntos(q,d.get("recorte"))];s_=m[todo.query(q[len(q)//2])[1]]
+            C[next(n for n,(i,j) in p.R.items() if i<=s_<j)].setdefault("bordesXY",[]).append(dict(lado=lado,p=[[round(float(z),1) for z in P] for P in q]))
+        for t in d.get("bloques",[]):
+            ancho,largo,q=t.split(" ",2);g=LineString([P for _,P in p.puntos(q,d.get("recorte"))]);k=max(2,round(g.length/px/float(largo)))
+            for i in range(k):
+                a,b=(np.array(g.interpolate(j/k,normalized=True).coords[0]) for j in (i,i+1));w=np.array([a[1]-b[1],b[0]-a[0]])/np.hypot(*(b-a))*float(ancho)/2*px;s_=m[todo.query((a+b)/2)[1]]
+                sueltos.append((next(n for n,(x,y) in p.R.items() if x<=s_<y),dict(xy=[[round(float(z),1) for z in P] for P in (a+w,b+w,b-w,a-w)],color=("f4f3ee","d9433f")[i%2])))
         for t in d.get("forzadas",[]):
             c,q=t.split(" ",1);forzadas.append((c,[tuple(P-o) for _,P in p.puntos(q,d.get("recorte"))]))
         for t in d.get("pianos",[]):
@@ -284,6 +294,8 @@ def main(id,ruta,*op):
                 r=[[round(float(z),1) for z in P+o] for P in np.array(h.exterior.coords)[:-1]]
                 if color:C[n].setdefault(tipo,[]).append(dict(xy=r,color=color))
                 else:C[n].setdefault(tipo+"XY",[]).append(r)
+        # Los bloques van encima de la pintura calcada por color, sin pasar por su tamaño mínimo.
+        C[n].setdefault("pintura",[]).extend(q for k,q in sueltos if k==n)
         guardar(n,C[n]);print(n,{c:len(q) for c,q in C[n].items() if q},flush=True)
     if "--ver" in op:
         T_=np.array([[int(c[-6:][i:i+2],16) for i in (0,2,4)] if ":" in c else dict(oscuro=(95,97,100),claro=(119,121,118),grava=(191,171,138),verde=(39,124,99),tierra=(175,148,114),fondo=(60,150,40))[c] for c in capas],np.uint8)

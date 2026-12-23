@@ -43,6 +43,9 @@ Requiere bordes.json (bordes.py). Formato de cada anotación, todo en metros:
 "claroXY", "gravaXY", "oscuroXY", "verdeXY" y "tierraXY" son polígonos en píxeles globales
 de zoom 19, para explanadas a las que no llega el lateral, como el interior de Spoon. La
 pintura los admite con "xy" en vez de "p". colores.py escribe así todas sus superficies.
+"bordesXY":[{"lado":"der","p":[[x,y],...]}] sustituye un trozo de la línea blanca, en esos mismos
+píxeles y en el sentido de la marcha. Es para la punta de una horquilla que queda más allá del
+centro de giro del eje, donde metro y lateral no la describen (Shanghái).
 claro es escapatoria de asfalto gris claro y oscuro el parche negro encima.
 "b" (o "b1.5") es la línea blanca del lado del polígono más esos metros hacia
 fuera. El lado lo dan los laterales numéricos, o "bi" y "bd" si hay duda.
@@ -137,6 +140,10 @@ def contorno(h):
 def compilar(v,n,m):
     a=leer(f"scripts/reconstruccion/capas/{n}.json");ruta=Path(f"data/tramos/{n}.json");d=leer(ruta);t=d["teselas"]
     px=1/m
+    for q in a.get("bordesXY",[]):
+        # Trozo de línea calcado en planta: sustituye los vértices que hay entre sus dos extremos.
+        L=np.array(d[q["lado"]]);P=limpiar(q["p"],t);i,j=(int(np.hypot(*(L-np.array(z)).T).argmin()) for z in (P[0],P[-1]))
+        d[q["lado"]]=[*L[:min(i,j)].tolist(),*P,*L[max(i,j)+1:].tolist()]
     def poli(capa):
         r=[]
         for p in a.get(capa,[]):r+=valido(limpiar(v.xy(v.linea(p,True)),t,True),n,capa)
