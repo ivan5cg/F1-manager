@@ -36,10 +36,10 @@ Sustituye al plan de circuitos compilados en GLB (`PLAN-MAPAS-3D.md`), abandonad
 
 ## 3D · Circuitos reconstruidos sobre ortofoto (`scripts/reconstruccion/GUIA.md`)
 
-Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring, Baréin, Silverstone, Austin, Lusail, Interlagos, Estambul, Portimão, Shanghái, Montreal, Miami, Mónaco, Yeda, México y Yas Marina. Se ven con `?tramos=ID`.
+Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring, Baréin, Silverstone, Austin, Lusail, Interlagos, Estambul, Portimão, Shanghái, Montreal, Miami, Mónaco, Yeda, México, Yas Marina y Melbourne. Se ven con `?tramos=ID`.
 - [ ] **Resto de circuitos**, una PR por circuito. Primero los del calendario de 2027 (`completa2027` en `data/calendario.json`), ordenados según lo que se ve en la foto (diciembre de 2026):
       1. Dudoso: Madrid (sin construir en la foto).
-      2. Urbanos: Bakú, Las Vegas, Singapur y Melbourne. La foto actual muestra la calle sin muros ni pianos; las tomas antiguas con el circuito montado están en `docs/REFERENCIAS-URBANOS.md`. En Las Vegas y Singapur solo cubren una parte.
+      2. Urbanos: Bakú, Las Vegas y Singapur. La foto actual muestra la calle sin muros ni pianos; las tomas antiguas con el circuito montado están en `docs/REFERENCIAS-URBANOS.md`. En Las Vegas y Singapur solo cubren una parte.
       3. Fuera del calendario de 2027, al final: Fuji, Imola, Mugello, Nürburgring y Sepang.
 - [ ] **Activar para todos los jugadores** los que se vayan terminando: los ya activados están en `ACTIVADOS` (`src/ui/map3d/reconstruidos.ts`) y se apagan en Ajustes → «Circuitos detallados». Faltan Barcelona y Zandvoort, hechos y fuera del calendario; Zandvoort tiene un pino que invade la calle de boxes, a unos 380 m de recorrido.
 - [ ] **Barreras automáticas**: es lo que más trabajo manual da. El LIDAR de 0,5 m no las distingue (probado en Zandvoort).
@@ -84,6 +84,13 @@ Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring, Ba
 - [ ] **Yas Marina**:
       - Boxes: el carril del juego se une a la pista en 445 m y el real, en 620; y los garajes empiezan unos 70 m antes que los reales.
       - Decorado: jardines, puerto y aparcamientos fuera de las defensas; el puente de carretera de 2768 m, que se dibuja como un pórtico; y el pórtico de 3137 m, que no cabe en el circuito normal.
+- [ ] **Melbourne**:
+      - Necesita de Iván: probarlo en el móvil con `?tramos=melbourne` (fluidez, y si convencen los muros de la orilla del lago) y decidir si se activa para todos.
+      - Una foto con el circuito montado del todo, si aparece: los muros de 1960 a 4060 m son estimados, y faltan los pianos de las curvas 5, 8 y 9.
+      - Boxes: la entrada real está hacia 4700 m, antes de la curva 14, y la del juego en 4838. Moverla cambia los resultados. Los garajes empiezan unos 40 m antes que los reales y acaban unos 165 después.
+      - Decorado: las gradas de la orilla del lago y de la curva 9, por contrastar; y en el juego normal, las gravas y escapatorias, que no siguen la forma real.
+      - Peraltes (falta un modelo de alturas abierto de 1 m).
+- [ ] **`recentrar.ts` y las gradas que cruzan la meta**: convierte un `s0` negativo en metros del final de la vuelta y la grada deja de dibujarse. En Melbourne se ha corregido a mano.
 - [ ] **Puentes en voladizo**: el motor exige sitio también en el extremo sin pilar, y en Shanghái ha habido que alargarlos hasta 5 m para que se dibujen en el juego normal.
 - [ ] **Hungaroring**: rehacer la zona de boxes con una foto posterior a las obras.
 - [ ] **Monza, Lesmo 1**: barrera a 1 m de la línea (2382–2435 m), por contrastar con la foto.

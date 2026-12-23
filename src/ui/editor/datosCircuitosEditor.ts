@@ -18,7 +18,7 @@ export interface CurvaEditor {
 
 /** Coordenadas y ajuste precalculado del centro del trazado respecto a OSM y ortofotos. */
 export const GEOREF_BASE: Record<string, { lat: number; lon: number; rot?: number; scale?: number }> = {
-  melbourne: { lat: -37.845966, lon: 144.970364, rot: 0.03, scale: 0.9996 },
+  melbourne: { lat: -37.8459809, lon: 144.9703815, rot: 0.03, scale: 0.9996 },
   shanghai: { lat: 31.340619, lon: 121.221376, rot: -0.84, scale: 0.9964 },
   suzuka: { lat: 34.843673, lon: 136.532685, rot: 0.96, scale: 1.0000 },
   sepang: { lat: 2.760877, lon: 101.737815, rot: -0.08, scale: 0.9955 },
