@@ -260,8 +260,8 @@
     11
   ],
   "overArch": {
-    "s0": 3920,
-    "s1": 4070,
+    "s0": 4406,
+    "s1": 4440,
     "height": 12.2,
     "color": 2131148,
     "glow": 7101695
@@ -274,12 +274,71 @@
   },
   "bridges": [
     {
-      "s": 1920,
-      "brand": 0
+      "s": 494,
+      "brand": 0,
+      "right": 20,
+      "left": 13.5,
+      "angle": -7
     },
     {
-      "s": 3120,
-      "brand": 9
+      "s": 985,
+      "brand": 9,
+      "right": 14,
+      "left": 21.5,
+      "angle": 5
+    },
+    {
+      "s": 1617,
+      "brand": 5,
+      "right": 25.5,
+      "left": 14
+    },
+    {
+      "s": 2197,
+      "brand": 10,
+      "right": 20.5,
+      "left": 13
+    },
+    {
+      "s": 2768,
+      "brand": 12,
+      "right": 24,
+      "left": 24,
+      "angle": 4
+    },
+    {
+      "s": 3137,
+      "brand": 1,
+      "right": 12.6,
+      "left": 14,
+      "cantilever": 1
+    },
+    {
+      "s": 3627,
+      "brand": 6,
+      "right": 12.6,
+      "left": 27.5,
+      "angle": 2,
+      "cantilever": 1
+    },
+    {
+      "s": 4000,
+      "brand": 15,
+      "right": 13.5,
+      "left": 13.5
+    },
+    {
+      "s": 4645,
+      "brand": 4,
+      "right": 34,
+      "left": 17
+    },
+    {
+      "s": 4811,
+      "brand": 2,
+      "right": 14.5,
+      "left": 18.5,
+      "angle": 1
     }
   ],
   "floodlights": true,
@@ -292,8 +351,8 @@
   "pitRampOut": 40,
   "grandstands": [
     {
-      "s0": -190,
-      "s1": 170,
+      "s0": -145,
+      "s1": 205,
       "side": 1,
       "depth": 24,
       "height": 16,
@@ -302,6 +361,14 @@
     },
     {
       "s0": 1260,
+      "s1": 1312,
+      "side": 1,
+      "depth": 20,
+      "height": 14,
+      "colorIdx": 2
+    },
+    {
+      "s0": 1328,
       "s1": 1430,
       "side": 1,
       "depth": 20,
@@ -309,8 +376,25 @@
       "colorIdx": 2
     },
     {
-      "s0": 2450,
-      "s1": 2640,
+      "s0": 2350,
+      "s1": 2475,
+      "side": 1,
+      "offset": 21,
+      "depth": 18,
+      "height": 13,
+      "colorIdx": 3
+    },
+    {
+      "s0": 2482,
+      "s1": 2545,
+      "side": 1,
+      "depth": 18,
+      "height": 13,
+      "colorIdx": 3
+    },
+    {
+      "s0": 2562,
+      "s1": 2592,
       "side": 1,
       "depth": 18,
       "height": 13,

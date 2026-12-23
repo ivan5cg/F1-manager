@@ -16,7 +16,7 @@
 //    (F1_TRACK_ADS, más abajo), por decisión del proyecto.
 import { escalaMonoplaza, cotaPeralte, perfilPiano, fraccionBoxes, esGradaOsmValida, alturaMuroPitSintetico } from "./geometriaVisual";
 import * as THREE from "three";
-import { intervalos, relieveComun, repartirPuente, sitioProtegido, distanciaDefensa, lateralLibre } from "./editor/conjunto";
+import { abrirHuecos, intervalos, relieveComun, repartirPuente, sitioProtegido, distanciaDefensa, lateralLibre } from "./editor/conjunto";
 import { crearRuidoNubes, LADO_NUBES, VERTICE_CIELO, VOLUMEN_NUBES } from "./nubes3d";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { TexturePass } from "three/addons/postprocessing/TexturePass.js";
@@ -2317,7 +2317,8 @@ function buildWorld() {
     const r = ramp(s);
     if (!T.pitTunnel) return r;
     const sm = mod(s, T.L);
-    if (sm >= track.pit.entry - 60) return r;
+    // con el circuito reconstruido, hasta los garajes el suelo es el de la foto: el de boxes asomaría a trozos sobre él
+    if (sm >= track.pit.entry - 60) return tramos.length ? pitBoxRamp(s) : r;
     return sm <= T.pitTunnel.s0 + 10 ? r * (1 - sstep(T.pitTunnel.s0 - 24, T.pitTunnel.s0 - 4, sm)) : 0;
   };
   // Cota común de los tramos reconstruidos. Se crea en cuanto se conoce el carril, que se apoya en ella.
@@ -2787,6 +2788,13 @@ function buildWorld() {
       const muro = lado => wallPos(i, lado === T.PS ? "P" : "O").distFromEdge + ancho;
       return { ...q, ancho, izquierdo: muro(-1), derecho: muro(1) };
     };
+    // Las bocas del túnel de boxes van a cielo abierto: el césped de los tramos, a ras de pista, taparía la zanja y el carril.
+    const zanja = [];
+    if (T.pitTunnel) for (let s = T.pitTunnel.s0; s < T.pitTunnel.s1; s += 4) {
+      const lado = (s, lw) => { const q = sample(s, mkS()), l = T.PS * lw * W_REAL * arrAt(T.wr, s); return [q.x + q.rx * l, -q.z - q.rz * l]; };
+      const f = Math.min(s + 4, T.pitTunnel.s1), a = T.pitOff - 0.44, b = T.pitOff + 0.52;
+      zanja.push([lado(s, a), lado(f, a), lado(f, b), lado(s, b)]);
+    }
     const acabado=plan?{paleta:vis.kerbs??[],anuncios:adsTex,longitud:T.L,
       muestra:s=>({...sample(s,mkS()),ancho:lateralDe(T,s,1,W_REAL)-lateralDe(T,s,0,W_REAL),centro:lateralDe(T,s,0,W_REAL)})}:undefined;
     for (const {tramo,inicio,fin} of tramos)
@@ -2794,7 +2802,7 @@ function buildWorld() {
         if(plan&&o.userData.editorLayer==="terreno")celdasLocales.push(o);
         add(o);
       }, T.cx, T.cy, extremo(inicio), extremo(fin%n), DET_U,
-        elevado(inicio,fin) ? {...relieve,altura:relieve.tablero,terreno:relieve.altura} : relieve, relieve.suelo(inicio,fin),acabado,U.uFlood);
+        elevado(inicio,fin) ? {...relieve,altura:relieve.tablero,terreno:relieve.altura} : relieve, abrirHuecos(relieve.suelo(inicio,fin),zanja),acabado,U.uFlood);
   }
   const sausageSpecs = (vis.sausageKerbs ?? []).filter(sk => !sustituido(sk.s / T.ds));
   if (sausageSpecs.length) {

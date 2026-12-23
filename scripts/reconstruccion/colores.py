@@ -12,7 +12,8 @@ defensas y los pianos se calcan a mano, con los mismos puntos que planta.py:
             "grava":[[245,240,210]],
             "fondo":[[92,100,58]]},    lo que no se dibuja, porque ya lo pone el motor (la hierba)
  "soloEn":{"verde":[[5160,955]]},     metros donde puede aparecer una capa
- "sinSuperficies":[[5300,490,1,11]],   metros, lado (-1 o 1) y lateral desde el que no se dibuja
+ "sinSuperficies":[[5300,490,1,11]],   metros, lado (-1 o 1) y lateral desde el que no se dibuja (y hasta el
+                                       que no, si se añade otro: deja libre el carril de boxes)
  "islas":{"grava":150},                 manchas sueltas de una capa que se quitan por debajo de esos m²
  "finas":{"radio":0.3,"minimo":8,       pintura con detalle (Austin): dentro de "zonas" se conserva
           "capas":["pintura:e6e6e2"],   lo que mida más de dos radios y "minimo" m². "capas" son las
@@ -265,8 +266,8 @@ def main(id,ruta,*op):
     z=np.minimum(cerca.reshape(H,W),len(m)-1);N=np.array([v.en(v.c,x)[2:4] for x in m])[z]
     lat=((X-q[z,0])*N[...,0]+(Y-q[z,1])*N[...,1])/px**2
     ok=libre&~pista&~valla
-    for x0,x1,k,l in datos.get("sinSuperficies",[]):
-        t=(s>=x0)&(s<=x1) if x0<=x1 else (s>=x0)|(s<=x1);ok&=~(t&(lat*k>l))
+    for x0,x1,k,l,*h in datos.get("sinSuperficies",[]):
+        t=(s>=x0)&(s<=x1) if x0<=x1 else (s>=x0)|(s<=x1);ok&=~(t&(lat*k>l)&(lat*k<(h[0] if h else 9e9)))
     calzada=unary_union([Polygon([tuple(L[0][i]),tuple(L[0][(i+1)%v.n]),tuple(L[1][(i+1)%v.n]),tuple(L[1][i])]).buffer(0) for i in range(v.n)]).buffer(-.35*px)
     vallado=unary_union(vallas)
     orden=lambda c:["pintura","verde","oscuro","claro","tierra","grava"].index(c.split(":")[0])

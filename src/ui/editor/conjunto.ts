@@ -232,6 +232,48 @@ export function relieveComun(t:Eje,suave=false,boxes?:(x:number,y:number)=>numbe
   return {altura,tablero,dividir,paso,suelo};
 }
 
+/**
+ * Quita de unas celdas convexas los huecos, también convexos, y devuelve lo que queda en cuadriláteros (los triángulos
+ * repiten la última esquina). Abre el césped de los tramos sobre la zanja de una calle de boxes en túnel (Yas Marina).
+ */
+export function abrirHuecos(celdas:[number,number][][],huecos:[number,number][][]){
+  type P=[number,number];
+  const area=(p:P[])=>p.reduce((s,a,i)=>{const b=p[(i+1)%p.length];return s+a[0]*b[1]-b[0]*a[1]},0)/2;
+  // Lo que queda a cada lado de la recta a-b.
+  const partir=(p:P[],a:P,b:P)=>{
+    const lado=(q:P)=>(b[0]-a[0])*(q[1]-a[1])-(b[1]-a[1])*(q[0]-a[0]),iz:P[]=[],de:P[]=[];
+    p.forEach((q,i)=>{
+      const r=p[(i+1)%p.length],u=lado(q),v=lado(r);
+      if(u>=0)iz.push(q);
+      if(u<=0)de.push(q);
+      if(u*v<0){const f=u/(u-v),x:P=[q[0]+f*(r[0]-q[0]),q[1]+f*(r[1]-q[1])];iz.push(x);de.push(x)}
+    });
+    return [iz,de];
+  };
+  const limites=(p:P[])=>[Math.min(...p.map(q=>q[0])),Math.min(...p.map(q=>q[1])),Math.max(...p.map(q=>q[0])),Math.max(...p.map(q=>q[1]))];
+  const lista=huecos.map(h=>area(h)<0?[...h].reverse():h).map(h=>({h,l:limites(h)}));
+  return celdas.flatMap(celda=>{
+    let quedan=[celda],tocada=false;
+    const c=limites(celda);
+    for(const {h,l} of lista){
+      if(l[0]>=c[2]||l[2]<=c[0]||l[1]>=c[3]||l[3]<=c[1])continue;
+      tocada=true;
+      quedan=quedan.flatMap(p=>{
+        const fuera:P[][]=[];let resto=p;
+        for(let i=0;i<h.length&&resto.length>2;i++){
+          const [dentro,trozo]=partir(resto,h[i],h[(i+1)%h.length]);
+          if(trozo.length>2&&Math.abs(area(trozo))>1e-4)fuera.push(trozo);
+          resto=dentro;
+        }
+        // Si no se llega a cortar, se conserva entera.
+        return resto.length>2&&Math.abs(area(resto))>1e-4?fuera:[p];
+      });
+    }
+    if(!tocada)return [celda];
+    return quedan.flatMap(p=>Array.from({length:Math.ceil((p.length-2)/2)},(_,k)=>[p[0],p[2*k+1],p[2*k+2],p[2*k+3]??p[2*k+2]]));
+  });
+}
+
 // Sobrecota de las curvas peraltadas, la misma que siguen los coches. Se
 // interpola en una rejilla más fina, solo en las celdas próximas, y acaba en
 // cero antes de su borde para no abrir grietas con las celdas grandes.
