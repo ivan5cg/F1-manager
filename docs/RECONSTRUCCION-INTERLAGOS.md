@@ -1,6 +1,6 @@
 # Reconstrucción de Interlagos
 
-Vuelta completa en 11 tramos sobre satélite y LIDAR, con los peraltes medidos. El eje y la simulación no cambian. Los tramos se ven en la carrera al añadir `?tramos=interlagos`. Sin ese parámetro cambian los peraltes, los pórticos y los árboles junto a la pista, de `data/visuales/interlagos.json`.
+Vuelta completa en 11 tramos sobre satélite y LIDAR, con los peraltes medidos. El 23-12-2026 se corrigió además el eje de la simulación (ver «Eje corregido»). **Los metros de vuelta de este informe son los del eje anterior**, hasta 7 m distintos de los actuales. Los tramos se ven en la carrera al añadir `?tramos=interlagos`. Sin ese parámetro cambian los peraltes, los pórticos y los árboles junto a la pista, de `data/visuales/interlagos.json`.
 
 ![Curvas 1, 4, 6 y 7, y 11, antes y ahora](visuales/interlagos/antes-despues.webp)
 
@@ -51,6 +51,21 @@ En la foto ya se ven obras alrededor de 1230 m (el paso bajo la Reta Oposta) y m
 - **El eje del juego no sigue bien la pista real.** Pasa a menos de 2 m de la línea izquierda en tres zonas: la salida de la curva 2 (528 m), la recta hacia Ferradura (1700–1930 m) y la llegada a Laranjinha (2220 m, 1,3 m, el peor punto). Es del eje y no de la foto, porque sale igual con el LIDAR. No se ha cambiado.
 
 **Concesiones en los bordes**: hasta 0,4 m en la curva 5 (1545–1655 m), para suavizar un quiebro que la malla no admite. También se ha suavizado la línea en la salida de boxes (800–950 m).
+
+## Eje corregido
+
+`scripts/reconstruccion/recentrar.ts` llevó el eje al centro de las líneas medidas y recolocó tramos, decorado y anotaciones. Afecta a todos los jugadores: la misma semilla da otra carrera.
+
+| | Antes | Ahora |
+|---|---|---|
+| Distancia del eje al centro de la calzada, mediana | 1,82 m | 0,03 m |
+| Percentil 95 / máximo | 4,15 / 5,08 m | 0,42 / 0,77 m |
+| Longitud de la vuelta | 4305 m | 4298 m |
+| Ancho medio de la pista | 11,9 m | 12,5 m |
+| Pole simulada, media de 8 fines de semana (real: 72,10 s) | 71,99 s | calibrada con `poleAjuste` 0,41 |
+| Adelantamientos por carrera sin la primera vuelta, 60 carreras | 58,1 | 63,1 |
+
+- El umbral de adelantamientos no se ha tocado: las tandas de 15 carreras van de 50 a 80, con los dos ejes.
 
 ## Antes y después
 
