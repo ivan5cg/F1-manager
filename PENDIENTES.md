@@ -36,13 +36,13 @@ Sustituye al plan de circuitos compilados en GLB (`PLAN-MAPAS-3D.md`), abandonad
 
 ## 3D · Circuitos reconstruidos sobre ortofoto (`scripts/reconstruccion/GUIA.md`)
 
-Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring, Baréin, Silverstone, Austin, Lusail, Interlagos, Estambul, Portimão y Shanghái. Se ven con `?tramos=ID`.
+Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring, Baréin, Silverstone, Austin, Lusail, Interlagos, Estambul, Portimão, Shanghái y Montreal. Se ven con `?tramos=ID`.
 - [ ] **Resto de circuitos**, una PR por circuito. Primero los del calendario de 2027 (`completa2027` en `data/calendario.json`), ordenados según lo que se ve en la foto (diciembre de 2026):
-      1. Con muros próximos, foto clara: Montreal, Miami, Yeda y Yas Marina.
+      1. Con muros próximos, foto clara: Miami, Yeda y Yas Marina.
       2. Dudosos: México (foto muy oscura) y Madrid (sin construir en la foto).
-      3. Urbanos: Mónaco, Bakú, Las Vegas, Singapur y Melbourne. La foto muestra la calle sin muros ni pianos, así que hace falta otra referencia.
+      3. Urbanos: Mónaco, Bakú, Las Vegas, Singapur y Melbourne. La foto actual muestra la calle sin muros ni pianos; las tomas antiguas con el circuito montado están en `docs/REFERENCIAS-URBANOS.md`. En Las Vegas y Singapur solo cubren una parte.
       4. Fuera del calendario de 2027, al final: Fuji, Imola, Mugello, Nürburgring y Sepang.
-- [ ] **Activar el resto para todos los jugadores**: ya lo están Spa, Baréin e Interlagos (`ACTIVADOS` en `src/ui/map3d/reconstruidos.ts`; se apagan en Ajustes → «Circuitos detallados»). Si no dan problemas en móviles, añadir los demás por tandas.
+- [ ] **Activar el resto para todos los jugadores**: ya lo están Spa, Baréin, Interlagos, Silverstone, Suzuka y el Red Bull Ring (`ACTIVADOS` en `src/ui/map3d/reconstruidos.ts`; se apagan en Ajustes → «Circuitos detallados»). Si no dan problemas en móviles, añadir los demás por tandas.
 - [ ] **Barreras automáticas**: es lo que más trabajo manual da. El LIDAR de 0,5 m no las distingue (probado en Zandvoort).
 - [ ] **Zandvoort**: anotar la hierba junto a la pista.
 - [ ] **Spa**: peraltes. Las alturas de Valonia (`suelo` en `fuentes.json`) se leen punto a punto, y `peraltes.py` aún no sabe usarlas así.
@@ -63,6 +63,7 @@ Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring, Ba
 - [ ] **Interlagos**: las obras de 2026, con una foto posterior; el puente peatonal de 296 m, que pisaría los garajes del juego; y la grada de fuera de la curva 3, que falta.
 - [ ] **Portimão**: peraltes y relieve. El modelo de alturas de 0,5 m (CC BY 4.0) se baja con cuenta en `cdd.dgterritorio.gov.pt`. En el juego normal faltan gravas en las curvas 4, 7, 10, 12 y 15, las gradas de fuera de las curvas 8, 9 a 11, 14 y 15, y las de las curvas 1 a 3 pisan la grava real.
 - [ ] **Shanghái**: decidir si se lleva el eje al centro con `recentrar.ts` (se aparta más de 3 m en el 3 % de la vuelta y 5,5 m a la salida de la horquilla; cambia sus resultados); peraltes (falta un modelo de alturas abierto de 1 m); y la tribuna E de 2026, con una foto posterior. En el juego normal falta grava en las curvas 1 a 4 y sobra la de 5050–5130 m, la tribuna principal y los garajes empiezan unos 200 m antes que los reales, y el pabellón del Loto pisa la grava de la curva 1.
+- [ ] **Montreal**: peraltes (hay LIDAR de 1 m de Canadá, el del relieve); el puente de la Concorde (1915–1947 m), que se dibuja como un pórtico; y el muro de boxes del juego, que llega 65 m más allá del real y pisa la zona roja de la salida. En el juego normal sobran la grava de las curvas 2 y 10 y la escapatoria de fuera de la 2, y las gradas de la horquilla no están en su sitio.
 - [ ] **Puentes en voladizo**: el motor exige sitio también en el extremo sin pilar, y en Shanghái ha habido que alargarlos hasta 5 m para que se dibujen en el juego normal.
 - [ ] **Hungaroring**: rehacer la zona de boxes con una foto posterior a las obras.
 - [ ] **Monza, Lesmo 1**: barrera a 1 m de la línea (2382–2435 m), por contrastar con la foto.

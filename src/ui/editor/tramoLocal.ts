@@ -11,6 +11,8 @@ export type Perfil = Mapa & {
   uniones?: [Punto, Punto];
   // Repartir la cota entre tramos próximos con desnivel. Declararlo en toda la vuelta.
   relieveSuave?: boolean;
+  /** La malla de relieve baja donde hay agua, para no tapar un río o un lago que llegue hasta la pista. */
+  orilla?: boolean;
   // Área entre la calzada y las defensas, sin dibujar. Aleja árboles, torres y pantallas.
   zonaSegura?: Linea[];
   extras?: {p:Linea; color:number; h:number}[];
