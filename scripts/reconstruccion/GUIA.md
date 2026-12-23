@@ -61,6 +61,8 @@ Todo se ejecuta desde la raíz, con los paquetes de `requirements-circuitos.txt`
 
 **Paso superior.** Con `overpass` en `data/visuales/ID.json` (Suzuka), los tramos a menos de 60 m del cruce van a la altura del tablero y el terreno a la de abajo. Deja sin defensa el hueco bajo el puente.
 
+**Pilares medidos.** Si un puente está en curva, en boxes o cruza en oblicuo, mide los pilares en la foto y decláralos: `right` y `left`, en metros desde el eje a lo largo del tablero; `angle`, los grados que se adelanta el lado derecho; y `cantilever`, el lado que acaba en voladizo. Así se dibuja donde se dice, sin buscar sitio. En el juego normal se descarta si un pilar pisa la pista ensanchada de las vistas aéreas, y en desarrollo sale un aviso en la consola.
+
 **Hierba seca.** Si la foto es de invierno, la hierba y la grava se confunden: contrasta con la de Esri.
 
 **Relieve.** Pon `"relieveSuave":true` en todos los perfiles si hay tramos próximos con desnivel.

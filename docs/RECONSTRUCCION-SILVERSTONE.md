@@ -81,10 +81,10 @@ Esto lo ven todos los jugadores, salvo lo de las gradas, que no se han tocado.
 | 1580 m | Puente de carretera sobre Wellington, en 1605–1620 m | 1615 m |
 | 2820 m, no se dibujaba | Pórtico en 2612 m, y otro en 2863 m que solo consta en Clarity | 2612 m |
 | 3400 m | Ninguno en 2025 | Quitado |
-| 4560 m, no se dibujaba | Puente de carretera del Hangar, en unos 4500 m | 4560 m. Solo se ve con la reconstrucción |
+| 4560 m, no se dibujaba | Puente de carretera del Hangar, en unos 4500 m | 4499 m, con los pilares medidos. Solo se ve con la reconstrucción |
 | — | Pórtico de la entrada de boxes | 5359 m |
 
-- El motor descarta los puentes de 2863 y 4500 m, y por eso no se han puesto ahí (ver «Fallos del motor»).
+- El de 2863 m no se ha puesto porque solo consta en Clarity.
 - **Bosque**: los corredores de 2950–3850 y 4500–5150 m ponían árboles pegados a la valla. En la foto no hay ninguno: hay casas, hierba, aparcamientos y gradas. Se han quitado. Los árboles que quedan son los de la máscara de bosque de OpenStreetMap.
 - **Gradas**: vistas en planta, coinciden las de Abbey, Village, The Loop, Luffield, Woodcote, Copse, Becketts y Chapel. Falta la grande de fuera de Club y las bajas del interior del Hangar no se han comprobado. Vienen de OpenStreetMap y no se han movido.
 

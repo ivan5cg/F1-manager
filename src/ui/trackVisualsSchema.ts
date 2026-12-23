@@ -162,6 +162,13 @@ export interface TrackBridge {
   s: number;
   /** Índice de marca (0..15) en el atlas de publicidad del circuito. */
   brand?: number;
+  /** Metros del eje a cada pilar, a lo largo del tablero, medidos sobre la foto. Van los dos o ninguno. Con ellos vale en curva y en boxes. */
+  right?: number;
+  left?: number;
+  /** Grados que se adelanta el lado derecho del tablero respecto a la perpendicular (pasarelas oblicuas). */
+  angle?: number;
+  /** Lado que acaba en voladizo, sin pilar: 1 derecha, -1 izquierda. */
+  cantilever?: -1 | 1;
 }
 
 export interface TrackOverArch {
@@ -474,11 +481,16 @@ export function validarTrackVisualProfile(raw: unknown, id?: string): ResultadoV
     else {
       raw.bridges.forEach((b, i) => {
         if (!esObj(b)) { errores.push(`${pref}bridges[${i}] debe ser un objeto.`); return; }
-        compruebaClaves(b, new Set(["s", "brand"]), `${pref}bridges[${i}]`, errores);
+        compruebaClaves(b, new Set(["s", "brand", "right", "left", "angle", "cantilever"]), `${pref}bridges[${i}]`, errores);
         if (!esNum(b.s)) errores.push(`${pref}bridges[${i}].s debe ser numérico.`);
         if (b.brand !== undefined && (!Number.isInteger(b.brand) || (b.brand as number) < 0 || (b.brand as number) > 15)) {
           errores.push(`${pref}bridges[${i}].brand debe ser entero 0..15.`);
         }
+        if ((b.right === undefined) !== (b.left === undefined)) errores.push(`${pref}bridges[${i}] lleva right y left, o ninguno.`);
+        for (const k of ["right", "left"]) if (b[k] !== undefined && (!esNum(b[k]) || (b[k] as number) <= 0)) errores.push(`${pref}bridges[${i}].${k} debe ser > 0.`);
+        if (b.angle !== undefined && (!esNum(b.angle) || Math.abs(b.angle as number) > 60)) errores.push(`${pref}bridges[${i}].angle debe estar entre -60 y 60.`);
+        if (b.cantilever !== undefined && b.cantilever !== 1 && b.cantilever !== -1) errores.push(`${pref}bridges[${i}].cantilever debe ser -1 o 1.`);
+        if ((b.angle !== undefined || b.cantilever !== undefined) && b.right === undefined) errores.push(`${pref}bridges[${i}]: angle y cantilever necesitan right y left.`);
       });
     }
   }

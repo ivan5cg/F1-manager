@@ -126,10 +126,10 @@ Los puentes y el bosque los ven todos los jugadores. Las gradas no se han tocado
 |---|---|---|
 | 1020 m | Pórtico en 992 m | 992 m |
 | 3520 m | Ninguno | Quitado |
-| — | Pórtico en 3823 m | 3784 m, lo más cerca que admite un test |
+| — | Pórtico en 3823 m | 3823 m, con los pilares medidos |
 | — | Puente peatonal en 296 m | Sin poner: está en curva y en la zona de boxes |
 
-Los dos pórticos se dibujan con y sin la reconstrucción, desde que la PR #272 cambió cómo los coloca el motor. El de 3823 m no se ha puesto en su sitio porque `tests/unidad.test.ts` cuenta como boxes todo lo que pasa de 3785 m.
+Los dos pórticos se dibujan con y sin la reconstrucción, desde que la PR #272 cambió cómo los coloca el motor.
 
 - **Bosque**: se han quitado los dos corredores (620–1460 y 2420–3160 m). En la foto hay hierba junto a la valla. A la izquierda de la Reta Oposta sí hay árboles, pero detrás de un camino. **El efecto es pequeño**: entre 620 y 1460 m quedan 42 árboles a menos de 25 m del eje, cuando había 35, aunque más bajos. Los que quedan los siembra el motor con la máscara de bosque de OpenStreetMap, y no se pueden quitar desde los datos.
 - **Gradas**: vistas en planta, coinciden las de la recta y la larga de la subida. Falta la descubierta de fuera de la curva 3 (580–690 m).

@@ -58,7 +58,7 @@ Diferencias conocidas con la realidad:
 
 - Los pianos llevan la paleta tricolor que el juego ya usaba en Hungaroring. En la foto son rojos y blancos.
 - La isleta y el carril de boxes son los del motor, con el edificio a unos 15 m de la pista. La zona está en obras en la foto y convendría repetirla con una imagen posterior.
-- El puente de 965 m se dibuja como pórtico. Faltan las pasarelas de 3703, 3878 y 4222 m.
+- El puente de 965 m se dibuja como pórtico. Las pasarelas de 3700 y 3881 m llevan los pilares medidos en la foto. Falta la de 4222 m, que cruza el carril de boxes del juego.
 - La cuña y la pintura verde de la chicane 6-7 tienen un margen de alrededor de 1 m.
 - Defensas estimadas porque apenas se distinguen: 577–665 derecha, 858–1002 izquierda, 2340–2500 derecha y 3975–4053 izquierda.
 - No se ha contrastado con vídeo a bordo real.
