@@ -56,7 +56,7 @@ El eje venía de un trazado de 84 puntos. `scripts/reconstruccion/recentrar.ts` 
 - Entre la entrada y la salida de boxes, el ancho de la simulación se limita al de la recta: la calzada pintada incluye ahí las bocas del carril.
 - El umbral de adelantamientos no se ha tocado: la diferencia es menor que la que hay entre tandas de 10 carreras (de 60 a 77).
 - El carril de boxes se dibuja más largo, más cerca del real: empieza 25 m antes (`pitEntryLead`) y acaba 35 m después (`pitExitExtend` 110, `pitRampOut` 100). La simulación usa la misma entrada y salida.
-- En 12 carreras del juego normal, los saltos de los coches en boxes bajan de 151 a 53 y los choques de 43 a 34. Hay un contacto con el muro que antes no salía: un coche que vuelve a parar en la vuelta siguiente a su parada.
+- En 12 carreras del juego normal, los saltos de los coches en boxes bajan de 151 a 53 y los choques de 43 a 34. El contacto con el muro que salió en una de ellas era un fallo del dibujo, ya corregido.
 - Una carrera guardada a medias con el eje anterior se carga y termina con el nuevo.
 
 ## Antes y después

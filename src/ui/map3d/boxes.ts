@@ -707,19 +707,22 @@ export class PasoBoxes {
       }
       return this.porPista(e, sR, s, c.v, dt);
     }
-    if (yendo && dSim < R.dEntrada && dSim > inicioAprox(R) && antes !== "sale" && antes !== "roja") {
+    // el que salió de una parada puede no haber alcanzado aún a la simulación al volver a la entrada: ya no sale, entra
+    const vuelveAEntrar = antes === "sale" && !e.enPistaS && e.d <= 0;
+    if (yendo && dSim < R.dEntrada && dSim > inicioAprox(R) && (antes !== "sale" || vuelveAEntrar) && antes !== "roja") {
       const k = clamp(c.v / Math.max(8, this.M.vPista(s)), 0.3, 1.15), dFin = race ? this.cajon(c.team.id) : this.ramal(c).d;
       // si el ritmo cambia por el camino (tráfico, coche de seguridad), se rehace desde donde va
       const nuevo = antes !== "aprox", rehace = !nuevo && Math.abs(k / e.k - 1) > 0.08 && dSim < R.dEntrada - 12 && w - e.w0 > 0.3;
       if (nuevo || rehace) {
-        e.llegada = planLlegada(this.M, dFin, sess.tiempoCajon(c), k, nuevo ? dSim : e.d + e.v * dt, nuevo ? c.v : e.v, dSim);
+        e.llegada = planLlegada(this.M, dFin, sess.tiempoCajon(c), k, nuevo && !vuelveAEntrar ? dSim : e.d + e.v * dt, nuevo && !vuelveAEntrar ? c.v : e.v, dSim);
         e.k = k; e.w0 = w;
       }
       e.modo = "aprox"; e.enPistaS = false;
       e.act = { plan: e.llegada!.plan, t: tiempoAntes(this.M, e.llegada!, dSim) - e.llegada!.t0 };
       const q = enPlan(e.act.plan, e.act.t);
       // la simulación reparte a tirones el tiempo que pierde en el tráfico: aquí se suaviza
-      if (nuevo) { e.d = q.d; e.v = q.v; } else seguir(e, q, dt, race ? 200 : this.enFila(e, ENTRAN));
+      if (vuelveAEntrar && e.esq > 0.01) { e.esq = 0; e.cose++; }
+      if (nuevo && !vuelveAEntrar) { e.d = q.d; e.v = q.v; } else seguir(e, q, dt, race ? 200 : this.enFila(e, ENTRAN));
       if (e.d <= 0) { e.pista = true; return conS(); }
       this.enCarril(e, e.d, e.v, (d) => this.latLlegada(d, dFin, !race));
       return conS();

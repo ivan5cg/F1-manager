@@ -199,3 +199,23 @@ test("clasificación: en la simulación los coches no van uno encima de otro por
   assert.ok(vueltas > 120, `${vueltas} vueltas`);
   assert.ok(solape < 3, `${solape.toFixed(1)} s solapados`); // eran decenas
 });
+
+test("el que vuelve a la entrada sin haber alcanzado aún a la simulación entra por el carril, no pegado a los garajes", () => {
+  const { R, T, sess, paso } = monta("estambul"), c = sess.cars[0], dt = 0.05, v = 40;
+  Object.assign(c, { loc: "track", pitRequest: true, pitHold: false, v });
+  let s = R.sIni - 150, w = 100;
+  paso.coche(c, s, w, 0);
+  // como queda tras una parada: aún «sale» y va 8 m por detrás
+  const e = (paso as any).e.get(c.id);
+  Object.assign(e, { modo: "sale", enPistaS: false, d: recorridoDe(R, s) - 8, v, dSale: (R.dA + R.dB) / 2, de: "cajon", esq: 0 });
+  let antes = e.d, dentro = 0;
+  while (recorridoDe(R, s) < R.dEntrada - 2) {
+    s += v * dt; w += dt;
+    const p = paso.coche(c, s, w, 0)!;
+    assert.ok(p, "se sigue dibujando desde aquí");
+    assert.ok(p.d - antes > 0 && p.d - antes < v * dt * 1.5, `avanza ${(p.d - antes).toFixed(2)} m`);
+    antes = p.d;
+    if (p.d > 0) { dentro++; assert.ok(Math.abs(p.lat) < 0.3, `a ${p.d.toFixed(0)} m va a ${p.lat.toFixed(2)} del centro del carril`); }
+  }
+  assert.ok(dentro > 5 && T.L > 0);
+});
