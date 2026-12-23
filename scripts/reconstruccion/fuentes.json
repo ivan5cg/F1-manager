@@ -7,7 +7,8 @@
     "alturas": { "nombre": "AHN 0,5 m", "crs": "EPSG:28992", "url": "https://service.pdok.nl/rws/ahn/wcs/v1_0?service=WCS&version=2.0.1&request=GetCoverage&coverageId=dtm_05m&format=image/tiff&subset=x({0},{1})&subset=y({2},{3})" }
   },
   "spa": {
-    "foto": { "nombre": "SPW Ortofotos 2026, primavera (Valonia)", "url": "https://geoservices.wallonie.be/arcgis/rest/services/IMAGERIE/ORTHO_2026_PRINTEMPS/MapServer/export?bbox={caja}&bboxSR=3857&imageSR=3857&size={ancho},{alto}&format=jpg&f=image" }
+    "foto": { "nombre": "SPW Ortofotos 2026, primavera (Valonia)", "url": "https://geoservices.wallonie.be/arcgis/rest/services/IMAGERIE/ORTHO_2026_PRINTEMPS/MapServer/export?bbox={caja}&bboxSR=3857&imageSR=3857&size={ancho},{alto}&format=jpg&f=image" },
+    "suelo": { "nombre": "SPW, Relief de la Wallonie, MNT 2021-2022, 0,5 m (LIDAR)", "identify": "https://geoservices.wallonie.be/arcgis/rest/services/RELIEF/WALLONIE_MNT_2021_2022/MapServer/identify" }
   },
   "suzuka": {
     "foto": { "nombre": "GSI Seamlessphoto (Japón)", "url": "https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg", "zoomMax": 18 }
