@@ -2,7 +2,7 @@
 // pantalla de inicio no cargue el generador de tramos.
 
 /** Los activados para todos. Antes de añadir uno, pruébalo en un móvil con ?tramos=ID. */
-export const ACTIVADOS: readonly string[] = ["spa", "bahrein", "interlagos"];
+export const ACTIVADOS: readonly string[] = ["spa", "bahrein", "interlagos", "silverstone", "suzuka", "spielberg"];
 
 // Lo enciende el juego según los ajustes. En el editor y en las herramientas queda apagado: ahí se pide por URL.
 let encendidos = false;

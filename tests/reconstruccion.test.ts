@@ -316,9 +316,9 @@ test("los circuitos activados se ven sin pedirlos, salvo que se apaguen o la URL
   try{
     assert.equal(pideTramos("spa"),false,"fuera del juego, apagado");
     usaReconstruidos(true);
-    assert.equal(pideTramos("spa"),true);assert.equal(pideTramos("suzuka"),false);
-    g.location={search:"?tramos=suzuka"};
-    assert.equal(pideTramos("suzuka"),true);assert.equal(pideTramos("spa"),false);
+    assert.equal(pideTramos("spa"),true);assert.equal(pideTramos("otro"),false);
+    g.location={search:"?tramos=otro"};
+    assert.equal(pideTramos("otro"),true);assert.equal(pideTramos("spa"),false);
     g.location={search:"?tramos=ninguno"};assert.equal(pideTramos("spa"),false);
     g.location={search:""};usaReconstruidos(false);assert.equal(pideTramos("spa"),false);
   }finally{usaReconstruidos(false);if(antes===undefined)delete g.location;else g.location=antes}
