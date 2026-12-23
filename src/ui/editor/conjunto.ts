@@ -159,7 +159,6 @@ export function relieveComun(t:Eje,suave=false,boxes?:(x:number,y:number)=>numbe
       // de camino. Junto a la calzada se conserva y después se reparte.
       if(suave){
         let u=Math.max(0,Math.min(1,(Math.sqrt(mejor)-12)/12));
-        if(boxes)u*=Math.max(0,Math.min(1,(boxes(i*paso,j*paso)-55)/20));
         h+=(suma/pesos-h)*u*u*(3-2*u);
       }
       // Talud: el terreno sube del paso inferior al nivel del tablero.

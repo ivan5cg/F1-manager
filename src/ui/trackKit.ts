@@ -22,6 +22,8 @@ export interface TrackKitSample {
 export interface TrackKitInit {
   /** Dónde aparcar el coche médico: al lado de la calle de boxes dibujada. */
   sitioMedico?: { x: number; y: number; z: number; tx: number; tz: number };
+  /** Si un objeto de radio r en ese punto queda en medio de la calle de boxes. */
+  estorba?: (x: number, z: number, r: number) => boolean;
   tramoPersonalizado?: (s: number) => boolean;
   despejar?: (s:number,lat:number,radio:number,maximo?:number)=>number|null;
   fueraDeZona?: (s:number,lat:number,radio:number)=>number|null;
@@ -191,7 +193,7 @@ export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
     const lat = safeLat(sg, s, 2.2);
     const x = tmp.x + tmp.rx * lat;
     const z = tmp.z + tmp.rz * lat;
-    if (cfg.isWet?.(x, z)) continue;
+    if (cfg.isWet?.(x, z) || cfg.estorba?.(x, z, 1.1)) continue;
     // Mirando hacia los coches que se acercan (-tx, -tz)
     const yaw = Math.atan2(-(tmp.tz), tmp.tx) + Math.PI;
     ledSpots.push({ s, sg, x, y: tmp.y, z, yaw });
@@ -502,7 +504,7 @@ export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
       const lat = vergeLat(sg, s, 2.25);
       const x = tmp.x + tmp.rx * lat;
       const z = tmp.z + tmp.rz * lat;
-      if (cfg.isWet?.(x, z)) continue;
+      if (cfg.isWet?.(x, z) || cfg.estorba?.(x, z, 0.9)) continue;
       const yaw = Math.atan2(-tmp.tz, tmp.tx) + Math.PI;
       drsSpots.push({ x, y: tmp.y + cfg.desnivelLateral(s, lat), z, yaw });
     }
@@ -565,7 +567,7 @@ export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
       cfg.sample(s, tmp);
       const x = tmp.x + tmp.rx * sgIn * latMag;
       const z = tmp.z + tmp.rz * sgIn * latMag;
-      if (cfg.isWet?.(x, z)) continue;
+      if (cfg.isWet?.(x, z) || cfg.estorba?.(x, z, 0.3)) continue;
       pickedS.push(s);
       bollardSpots.push({ x, y: tmp.y + cfg.desnivelLateral(s, sgIn * latMag), z });
     }
@@ -579,7 +581,7 @@ export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
       const lat = cfg.despejar ? cfg.despejar(sIn,base,2,3) : base;
       if(lat===null)continue;
       const x = tmp.x + tmp.rx * lat, z = tmp.z + tmp.rz * lat;
-      if (!cfg.isWet?.(x, z)) bollardSpots.push({ x, y: tmp.y + cfg.desnivelLateral(sIn, lat), z });
+      if (!cfg.isWet?.(x, z) && !cfg.estorba?.(x, z, 0.3)) bollardSpots.push({ x, y: tmp.y + cfg.desnivelLateral(sIn, lat), z });
     }
   }
   if (bollardSpots.length) {
@@ -606,7 +608,12 @@ export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
     if (inTunnelOrOvp(s)) return;
     cfg.sample(s, tmp);
     const base=vergeLat(cfg.PS,s,2.0);
-    const lat=cfg.despejar?cfg.despejar(s,base,1.3,12):base;
+    // En medio de la calle estorba a los coches: hacia fuera hasta que no.
+    let lat:number|null=null;
+    for(let d=0;d<=12&&lat===null;d+=.5){
+      const l=cfg.despejar?cfg.despejar(s,base+cfg.PS*d,1.3,12):base+cfg.PS*d;
+      if(l!==null&&!cfg.estorba?.(tmp.x+tmp.rx*l,tmp.z+tmp.rz*l,.9))lat=l;
+    }
     if(lat===null)return;
     const x = tmp.x + tmp.rx * lat;
     const z = tmp.z + tmp.rz * lat;

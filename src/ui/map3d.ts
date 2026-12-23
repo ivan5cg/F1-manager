@@ -1522,6 +1522,50 @@ PROP_DEPTH.customProgramCacheKey = () => "decorado-sombra";
  * de near(fn) (rótulos, balcones, pilares, banderas…) solo se dibuja con el tramo cerca (ver propLod).
  */
 const PROP_CHUNK = 400;
+/**
+ * El hueco por el que pasan los coches en la calle de boxes, metro a metro: sirve para que nada del decorado quede en
+ * medio. toca(a, b, c) dice si un triángulo lo corta, a media altura del coche o a la del casco; ancho es lo que se
+ * despeja a cada lado del centro, en metros.
+ */
+let huecoCalle = null;
+function creaHueco(R) {
+  const K = 8, G = new Map(), N = [], o = {}, altos = [0.5, 1.5];
+  for (let d = 0; d <= R.largo; d++) { puntoDe(R, d, R.W, o); N.push([o.x, o.y, o.z, -o.tz, o.tx]); }
+  N.forEach((p, i) => { const k = Math.floor(p[0] / K) * 1e5 + Math.floor(p[2] / K); let l = G.get(k); if (!l) G.set(k, l = []); l.push(i); });
+  const corta = (A, B, a, b, c) => {
+    const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], D = [B[0] - A[0], B[1] - A[1], B[2] - A[2]];
+    const h = [D[1] * e2[2] - D[2] * e2[1], D[2] * e2[0] - D[0] * e2[2], D[0] * e2[1] - D[1] * e2[0]], det = e1[0] * h[0] + e1[1] * h[1] + e1[2] * h[2];
+    if (Math.abs(det) < 1e-9) return false;
+    const t = [A[0] - a[0], A[1] - a[1], A[2] - a[2]], u = (t[0] * h[0] + t[1] * h[1] + t[2] * h[2]) / det;
+    if (u < 0 || u > 1) return false;
+    const q = [t[1] * e1[2] - t[2] * e1[1], t[2] * e1[0] - t[0] * e1[2], t[0] * e1[1] - t[1] * e1[0]], v = (D[0] * q[0] + D[1] * q[1] + D[2] * q[2]) / det;
+    if (v < 0 || u + v > 1) return false;
+    const w = (e2[0] * q[0] + e2[1] * q[1] + e2[2] * q[2]) / det;
+    return w >= 0 && w <= 1;
+  };
+  return {
+    toca(a, b, c, ancho = 0.95) {
+      const m = ancho + 0.55, lados = [-ancho, 0, ancho];
+      const x0 = Math.min(a[0], b[0], c[0]) - m, x1 = Math.max(a[0], b[0], c[0]) + m, z0 = Math.min(a[2], b[2], c[2]) - m, z1 = Math.max(a[2], b[2], c[2]) + m;
+      const y0 = Math.min(a[1], b[1], c[1]), y1 = Math.max(a[1], b[1], c[1]);
+      for (let i = Math.floor(x0 / K); i <= Math.floor(x1 / K); i++) for (let j = Math.floor(z0 / K); j <= Math.floor(z1 / K); j++) for (const k of G.get(i * 1e5 + j) || []) {
+        const p = N[k], n = N[k + 1];
+        if (!n || p[0] < x0 || p[0] > x1 || p[2] < z0 || p[2] > z1 || y1 < p[1] + 0.3 || y0 > p[1] + 1.7) continue;
+        for (const l of lados) {
+          const L = [p[0] + p[3] * l, 0, p[2] + p[4] * l], M = [n[0] + n[3] * l, 0, n[2] + n[4] * l];
+          for (const y of altos) {
+            if (corta([L[0], p[1] + y, L[2]], [M[0], n[1] + y, M[2]], a, b, c)) return true;
+            // y a lo ancho del coche: una pared paralela a la marcha no corta ninguna línea en ese sentido
+            if (l && corta([p[0], p[1] + y, p[2]], [L[0], p[1] + y, L[2]], a, b, c)) return true;
+          }
+        }
+      }
+      return false;
+    },
+    /** ¿Un objeto de radio r en ese punto estorba a los coches? */
+    cerca: (x, z, r) => N.some((p) => (p[0] - x) ** 2 + (p[2] - z) ** 2 < (0.95 + r) ** 2),
+  };
+}
 const inspeccionar=import.meta.env?.DEV && new URLSearchParams(globalThis.location?.search).has("auditar");
 function propBuilder() {
   const P = [], AN = [], SD = [], LW = [], CO = [], PA = [], CH = [], LV = [], f = mkS();
@@ -1636,6 +1680,13 @@ function propBuilder() {
         }
       }
       return true;
+    },
+    /** ¿Algo de lo añadido desde m queda en medio de la calle de boxes, a tamaño real? */
+    pisaCalle(m, ancho) {
+      if (!huecoCalle) return false;
+      const V = (i) => [AN[i] + SD[i] * W_REAL * LW[i / 3] + P[i], AN[i + 1] + P[i + 1], AN[i + 2] + SD[i + 2] * W_REAL * LW[i / 3] + P[i + 2]];
+      for (let i = m; i < P.length; i += 9) if (huecoCalle.toca(V(i), V(i + 3), V(i + 6), ancho)) return true;
+      return false;
     },
     /**
      * La malla, con los vértices ordenados por tramo y, dentro de cada tramo, primero lo que se ve siempre y luego lo
@@ -1763,7 +1814,7 @@ function applyEditorLayers() {
   }
 }
 function buildWorld() {
-  paso = recorrido = null;
+  paso = recorrido = huecoCalle = null;
   standS = [];
   if (world) {
     world.glbMats?.dispose();
@@ -1871,7 +1922,12 @@ function buildWorld() {
     const idx = [];
     for (let k = 0; k < count; k++) {
       if (tramos.length && !conservarBoxes && sustituido(mod(i0 + k, n))) continue;
-      for (let j = 0; j < C - 1; j++) { const a = k * C + j, b = a + C; idx.push(a, a + 1, b, a + 1, b + 1, b); }
+      for (let j = 0; j < C - 1; j++) {
+        const a = k * C + j, b = a + C;
+        // Las columnas van hacia el lado de boxes: con los boxes a la izquierda se cambia el giro o la cara de arriba
+        // quedaría hacia abajo, y el carril, negro.
+        if (!road && T.PS < 0) idx.push(a, b, a + 1, a + 1, b, b + 1); else idx.push(a, a + 1, b, a + 1, b + 1, b);
+      }
     }
     const g = new THREE.BufferGeometry();
     const set = (name, arr, size) => g.setAttribute(name, new THREE.BufferAttribute(arr, size));
@@ -2571,6 +2627,7 @@ function buildWorld() {
   conservarBoxes = true;
   // ningún muro puede quedar por donde pasan los coches
   const calle = trazaBoxes(realPit);
+  huecoCalle = creaHueco(calle);
   U.uCajon.value = calle.cajon;
   // por dentro de una curva cerrada (Sainte Dévote) el guardarraíl se cruzaría consigo mismo y con la calle
   const pliega = (i, o) => { const q = sample(i * T.ds, tmp), l = T.PS * o * W_REAL * T.wr[i]; return distanciaCalle(calle, q.x + q.rx * l, q.z + q.rz * l) < 2.2; };
@@ -3060,7 +3117,11 @@ function buildWorld() {
     const base=-T.PS * (wpLamp.lw * W_REAL * T.wr[i] + wpLamp.lm + wpLamp.thick + 4.5);
     // Si junto a un acceso no hay sitio tras la defensa, se busca un poco antes o después; si tampoco, no hay poste.
     let lat = null;
-    for (const d of [0, 6, -6, 12, -12, 24, -24, 36, -36]) if ((lat = trasDefensa(mod(s + d, T.L), base, .65)) !== null) { sample(mod(s + d, T.L), tmp); break; }
+    for (const d of [0, 6, -6, 12, -12, 24, -24, 36, -36]) if ((lat = trasDefensa(mod(s + d, T.L), base, .65)) !== null) {
+      sample(mod(s + d, T.L), tmp);
+      if (!huecoCalle?.cerca(tmp.x + tmp.rx * lat, tmp.z + tmp.rz * lat, 0.4)) break;
+      lat = null;
+    }
     if (lat === null) continue;
     const x = tmp.x + tmp.rx * lat, z = tmp.z + tmp.rz * lat;
     m4.makeScale(1.6, 0.6, 1.6).setPosition(x, tmp.y + 16, z); lamps.setMatrixAt(lampPos.length, m4);
@@ -3152,9 +3213,8 @@ function buildWorld() {
   // ni las luces, o el de cajas si no ha llegado
   { let half = SH * W_REAL + 1.2;
     const kPor = KIT_TPL.get("pista/portico_salida");
-    for(let d=half;d<18;d+=.5){
-      if(despejar(6,d,.75,0)!==null&&despejar(6,-d,.75,0)!==null){half=d;break}
-    }
+    const q=sample(6,mkS()),libre=d=>despejar(6,d,.75,0)!==null&&!huecoCalle?.cerca(q.x+d*q.rx,q.z+d*q.rz,.4);
+    for(let d=half;d<22;d+=.5)if(libre(d)&&libre(-d)){half=d;break}
     let pg;
     if (kPor) {
       const d = kPor.datos || {}, h0 = d.h0 ?? 12, zc = d.zc ?? 2.5, ze = h0 - 0.6, k = (half - 0.6 - zc) / (ze - zc);
@@ -3189,9 +3249,9 @@ function buildWorld() {
   };
   // lo de siempre decide si cabe; el detalle fino (calidad 2 y 3) solo se queda si tampoco pisa la pista de cerca
   B.etapa("Infraestructura");
-  const tryAdd = (fn, margin, near) => {
+  const tryAdd = (fn, margin, near, calle) => {
     const m = B.mark(); fn();
-    if (!B.clear(m, margin, near, false)) { B.undo(m); return false; }
+    if (!B.clear(m, margin, near, false) || B.pisaCalle(m, calle)) { B.undo(m); return false; }
     if (!B.clear(m, margin, true, true)) B.dropFine(m);
     return true;
   };
@@ -3204,7 +3264,7 @@ function buildWorld() {
     if (!kit) return 1;
     B.undo(m); kit();
     let r = 2;
-    if (!B.clear(m, margin, near, false)) { B.undo(m); old(); r = 1; dObj.viejos++; }
+    if (!B.clear(m, margin, near, false) || B.pisaCalle(m)) { B.undo(m); old(); r = 1; dObj.viejos++; }
     if (!B.clear(m, margin, true, true)) B.dropFine(m);
     return r;
   };
@@ -3584,21 +3644,23 @@ function buildWorld() {
     });
     closed(cur, sB + 24);
     const mid = (sA + sB) / 2;
-    let kPd = 0;
+    let kPd = 0, k0 = 0; // k0: el primer tramo que cabe, que lleva el remate del edificio
     pcs.forEach(([a, b], k) => { if (Math.abs((a + b) / 2 - mid) < Math.abs((pcs[kPd][0] + pcs[kPd][1]) / 2 - mid)) kPd = k; });
     pcs.forEach(([a, b, ti], k) => {
       const sc = (a + b) / 2, h = (b - a) / 2, lw = boxLw(sc), x0 = -h - 0.04, x1 = h + 0.04, uo = a - sA + 24;
       const tm = ti >= 0 ? TEAMS[ti] : null;
       // si no cabe entero (urbanos), un edificio menos profundo (las piezas se aplastan en fondo, no en alto)
-      for (const D of boxDepths) if (tryAdd(() => {
+      let puesto = false;
+      for (const D of boxDepths) if ((puesto = tryAdd(() => {
         B.atSmooth(sc, boxSide, 22);
         B.box(x0, x1, -3, -0.05, 0, D, lw, 0, 0xc9ced4, { front: [9, 0], top: [9, 0] }, uo); // zócalo
         kitPut(tm ? kGar : kCer, x0, x1, D, kGar.H, 2.5, lw, 0, pitAccent, 0, tm ? SIGN_TEAM0 + ti : (Math.floor(uo / 30) * 5) % 16, uo, boxSide > 0, tm ? tm.color : 0xffffff);
         kitPut(kPla, x0, x1, D, kPla.H, 2.5, lw, 0, pitAccent, 0, 0, uo, boxSide > 0);
-        if (kExt && k === 0) kitPut(kExt, x0 - kExt.L, x0, D, kExt.H, 2.5, lw, 0, pitAccent, 0, 0, 0, boxSide > 0);
+        if (kExt && k === k0) kitPut(kExt, x0 - kExt.L, x0, D, kExt.H, 2.5, lw, 0, pitAccent, 0, 0, 0, boxSide > 0);
         if (kExt && k === pcs.length - 1) kitPut(kExt, x1 + kExt.L, x1, D, kExt.H, 2.5, lw, 0, pitAccent, 0, 0, 0, boxSide > 0);
         if (kPod && D > 8 && k === kPd) kitPut(kPod, x0, x1, kPod.D, kPod.H, 2.5, lw, 0, pitAccent, 0, 3, uo, boxSide > 0);
-      }, 1.5, D === boxDepths[boxDepths.length - 1])) break;
+      }, 1.5, D === boxDepths[boxDepths.length - 1], tm ? undefined : 3.6))) break; // los extremos, con holgura: ahí gira la calle
+      if (!puesto && k === k0) k0++;
     });
   }
   // Zona de la FIA con las piezas de Blender: la torre de control con el helipuerto detrás y, a su lado, el centro de
@@ -3704,14 +3766,15 @@ function buildWorld() {
         });
       }, 1.5, D === boxDepths[boxDepths.length - 1])) break; // el último intento (urbanos estrechos) solo tiene que caber de cerca
       // el puesto de cada equipo en el muro del pit-lane (en boxes invertidos, en el muro exterior hacia el puerto)
-      if (open && Math.abs(sc - tc) < segL * 0.55) tryAdd(() => B.near(() => {
+      // (si en una calle estrecha estorba a los coches, más hacia la pista)
+      if (open && Math.abs(sc - tc) < segL * 0.55) for (const mueve of [0, 0.4, 0.8, 1.2]) if (tryAdd(() => B.near(() => {
         B.at(tc, PS);
-        const standLw = T.pitInv ? T.pitOff + 0.78 : wallLw, standLm = T.pitInv ? 0 : apartaMuro(iOf(tc), wallLw);
+        const standLw = T.pitInv ? T.pitOff + 0.78 : wallLw, standLm = (T.pitInv ? 0 : apartaMuro(iOf(tc), wallLw)) - mueve;
         const z0Base = T.pitInv ? 0.0 : -0.6, z1Base = T.pitInv ? 1.4 : 0.8;
         const z0Visor = T.pitInv ? -0.7 : -1.3, z1Visor = T.pitInv ? 1.9 : 1.4;
         B.box(-3.2, 3.2, 0, 2.3, z0Base, z1Base, standLw, standLm, 0x2a2e34, { front: [9, 0] });
         B.box(-3.5, 3.5, 2.3, 2.6, z0Visor, z1Visor, standLw, standLm, tm.color, { front: [9, 0] });
-      }));
+      }))) break;
       if (!T.pitInv) {
       // motorhome moderno de 2 plantas y camión tráiler del equipo en el paddock, detrás de su garaje
       if (open && Math.abs(sc - tc) < segL * 0.55 && kMot) {
@@ -4890,6 +4953,7 @@ function buildWorld() {
   })();
   const trackKit = createTrackKit(THREE, {
     sitioMedico,
+    estorba:(x,z,r)=>!!huecoCalle?.cerca(x,z,r),
     despejar:tramos.length?despejar:undefined,
     fueraDeZona:tramos.length?fueraDeZona:undefined,
     trasDefensa:tramos.length?trasDefensa:undefined,

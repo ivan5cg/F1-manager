@@ -138,6 +138,7 @@ async function examinar(){
   if(e.atrapados>10)arreglos.push("Adelanta la entrada a boxes de la simulación unos "+e.atrapados+" m: un coche que esté ahí con bandera roja cruza el muro.");
   for(const [a,b,v] of c.terreno)arreglos.push("Terreno sobre la calzada en "+a+"–"+b+" m ("+f(v)+" m).");
   for(const [a,b,v] of c.muros)arreglos.push("Muro "+f(v,1)+" m dentro de la pista en "+a+"–"+b+" m.");
+  for(const [a,b] of c.calle)arreglos.push("Hay algo en medio de la calle de boxes, a "+a+"–"+b+" m de donde empieza.");
   for(const q of c.puentes)arreglos.push("Puentes: "+q+".");
   console.log(arreglos.length?"\nPor corregir antes de anotar:\n"+arreglos.map(a=>"- "+a).join("\n"):"\n"+(perfiles?"Nada que corregir antes de anotar.":"En lo demás, nada que corregir: repítelo cuando tengas los bordes."));
 }

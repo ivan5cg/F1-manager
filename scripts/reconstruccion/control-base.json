@@ -3,5 +3,6 @@
 "imola": {"entrada":62},
 "nurburgring": {"entrada":296},
 "silverstone": {"entrada":87},
-"spielberg": {"entrada":109}
+"spielberg": {"entrada":109},
+"yasmarina": {"calle":[[752,758,1],[809,815,1]]}
 }
