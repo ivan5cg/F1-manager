@@ -55,12 +55,14 @@ let passTOverride: number | null = null;
 /** Para los scripts de calibración: fuerza el umbral de adelantamiento (null: el del circuito). */
 export function setPassT(t: number | null) { passTOverride = t; }
 const tow = (gap: number) => (gap < 3 ? TOW * Math.exp(-gap * 1.6) : 0);
-/** Reglamento: 2 h de carrera, 3 h en total contando las suspensiones. */
+/** Reglamento: 2 h de carrera (3 h contando suspensiones); en sprint, 1 h (1,5 h contando suspensiones). */
 const RACE_MAX = 2 * 3600;
+const SPRINT_MAX = 3600;
 /** Agua (mm) con la que la salida se hace tras el coche de seguridad, y con la que se retira. */
 const WET_SC_START = 1.35;
 const WET_SC_END = 1.15;
 const RACE_WINDOW = 3 * 3600;
+const SPRINT_WINDOW = 5400;
 // bandera roja: ritmo hasta el pit-lane (fracción de la referencia y tope, m/s) y la fila del fast lane (m)
 const RED_PACE = 0.55;
 const RED_VMAX = 40;
@@ -357,6 +359,11 @@ function partsFor(base: QPart[], n: number): QPart[] {
   if (n === 22) return base;
   return base.map((p, i) => (i === 0 ? { ...p, advance: Math.min(n, 10 + Math.floor((n - 10) / 2)) } : p));
 }
+export const Q_PARTS_2027: QPart[] = [
+  { name: "Q1", minutes: 18, advance: 16 },
+  { name: "Q2", minutes: 15, advance: 10 },
+  { name: "Q3", minutes: 13, advance: null },
+];
 export const SQ_PARTS: QPart[] = [
   { name: "SQ1", minutes: 12, advance: 16, compound: "M" },
   { name: "SQ2", minutes: 10, advance: 10, compound: "M" },
@@ -364,6 +371,8 @@ export const SQ_PARTS: QPart[] = [
 ];
 const Q_BREAKS = [7, 8];
 const SQ_BREAKS = [7, 5];
+const Q_BREAKS_2027 = [7, 7];
+const SQ_BREAKS_2027 = [7, 7];
 
 /**
  * Sonda de adelantamientos (banco, bloque 2 de PLAN-REALISMO-EN-PISTA.md): un aviso en cada momento de una pelea.
@@ -847,12 +856,21 @@ export class Session {
   chequered = false;
   /** Segundos que lleva la parrilla esperando a que se apaguen los semáforos (solo carreras con salida parada). */
   startHold = 0;
-  /** Cuánto dura la secuencia: 5 s de luces y una espera de 0,4 a 2,6 s que cambia de una carrera a otra (sin azar). */
-  startHoldMax() { return 5.4 + ((this.laps * 37 + this.N * 11) % 23) / 10; }
+  /** Segundos de aviso Pre-Start con paneles azules parpadeando antes de encender las 5 luces rojas (2027+, Art. B5.7.2b). */
+  preStartS() { return (this.opt.year ?? 2026) >= 2027 ? 5 : 0; }
+  /** ¿Está activa la fase de Pre-Start (paneles azules parpadeando)? */
+  isPreStart() {
+    const pre = this.preStartS();
+    return pre > 0 && isRaceKind(this.kind) && (this.t === 0 || this.restartHold) && this.flag === "green" && this.startHold < pre;
+  }
+  /** Cuánto dura la secuencia: Pre-Start (5 s en 2027+), 5 s de luces y espera de 0,4 a 2,6 s (sin azar). */
+  startHoldMax() { return this.preStartS() + 5.4 + ((this.laps * 37 + this.N * 11) % 23) / 10; }
   /** Semáforos encendidos ahora mismo (0 a 5): se encienden en la parrilla y se apagan todos a la vez en la salida. */
   startLights() {
     if (!isRaceKind(this.kind) || (this.t > 0 && !this.restartHold) || this.flag !== "green" || this.startHold >= this.startHoldMax()) return 0;
-    return Math.min(5, Math.floor(this.startHold + 1e-6));
+    const redT = this.startHold - this.preStartS();
+    if (redT < 0) return 0;
+    return Math.min(5, Math.floor(redT + 1e-6));
   }
   leaderLap = 0;
   lapRefRace: number;
@@ -1080,8 +1098,9 @@ export class Session {
     this.fuelPerLap = (72 * this.track.length) / 305000;
     this.laps = opt.laps ?? this.track.laps;
     this.durationS = (opt.minutes ?? 60) * 60;
-    if (this.kind === "Q") { this.parts = partsFor(Q_PARTS, opt.entrants.length); this.breaks = Q_BREAKS; }
-    if (this.kind === "SQ") { this.parts = partsFor(SQ_PARTS, opt.entrants.length); this.breaks = SQ_BREAKS; }
+    const y2027 = (opt.year ?? 2026) >= 2027;
+    if (this.kind === "Q") { this.parts = partsFor(y2027 ? Q_PARTS_2027 : Q_PARTS, opt.entrants.length); this.breaks = y2027 ? Q_BREAKS_2027 : Q_BREAKS; }
+    if (this.kind === "SQ") { this.parts = partsFor(SQ_PARTS, opt.entrants.length); this.breaks = y2027 ? SQ_BREAKS_2027 : SQ_BREAKS; }
     if (this.parts.length) this.durationS = this.parts[0].minutes * 60;
 
     this.topTeam = { agarre: Math.max(...opt.entrants.map((e) => e.team.agarre)), potencia: Math.max(...opt.entrants.map((e) => e.team.potencia)) };
@@ -1399,12 +1418,14 @@ export class Session {
         // con lluvia, no se reanuda hasta que la pista lo permita
         const tooWet = this.redReason === "rain" && (this.avgWater() > 1.5 || Math.max(...this.sectorWater()) > 1.7 || this.maxRainOnTrack() > 8);
         if (race) {
-          // reglamento: la carrera no puede pasar de 3 h contando las suspensiones; si no queda
+          // reglamento: la carrera no puede pasar de 3 h contando las suspensiones (1,5 h en sprint); si no queda
           // tiempo para reanudar con garantías, se da por terminada con lo corrido
-          if (this.wall > RACE_WINDOW - 10 * 60) return this.abandon(tooWet ? "la pista sigue impracticable" : "no queda tiempo para reanudar");
+          const win = this.kind === "SPRINT" ? SPRINT_WINDOW : RACE_WINDOW;
+          const winTxt = this.kind === "SPRINT" ? "1,5 h" : "3 h";
+          if (this.wall > win - 10 * 60) return this.abandon(tooWet ? "la pista sigue impracticable" : "no queda tiempo para reanudar");
           if (tooWet) {
             this.flagTimer = 60;
-            if (this.wall - this.redWall > 60 && Math.floor((this.wall - this.redWall) / 1200) !== Math.floor((this.wall - this.redWall - 60) / 1200)) this.log({ kind: "control", text: `🟥 La carrera sigue suspendida: la pista no está en condiciones (agua ${this.avgWater().toFixed(1)} mm). Límite: 3 h desde la salida.`, important: true });
+            if (this.wall - this.redWall > 60 && Math.floor((this.wall - this.redWall) / 1200) !== Math.floor((this.wall - this.redWall - 60) / 1200)) this.log({ kind: "control", text: `🟥 La carrera sigue suspendida: la pista no está en condiciones (agua ${this.avgWater().toFixed(1)} mm). Límite: ${winTxt} desde la salida.`, important: true });
             return;
           }
         } else if (tooWet && this.wall - this.redWall < 45 * 60) { this.flagTimer = 60; return; }
@@ -1892,6 +1913,14 @@ export class Session {
       let n = Math.min(L, this.lapsDone(c));
       while (n > 0 && (c.cross[n * this.N] ?? Infinity) >= cutoff) n--;
       lapsByCar[c.id] = n;
+    }
+    if (this.kind === "RACE" && (this.opt.year ?? 2026) >= 2027) {
+      for (const c of ran) {
+        if (c.loc !== "out" && !ruleSatisfied(c)) {
+          c.penS = (c.penS ?? 0) + 30;
+          this.log({ kind: "control", carId: c.id, text: `⚖️ +30 s a ${c.d.abrev}: carrera no reanudada sin usar dos compuestos de seco`, important: c.player, code: "sancion", n: 30 });
+        }
+      }
     }
     const done = (c: Car) => lapsByCar[c.id];
     const paso = (c: Car) => c.cross[done(c) * this.N] ?? Infinity;
@@ -2630,13 +2659,16 @@ export class Session {
     aiErs(this, c);
     if (this.flag !== "green") return;
     const pushing = !c.run || c.run.phase === "push" || c.run.phase === "long";
-    // libres y clasificación: quien pasa en vuelta lanzada por una amarilla levanta y la vuelta se estropea
+    // libres y clasificación: quien pasa en vuelta lanzada por una amarilla levanta y la vuelta se estropea; con doble amarilla se anula (Art. B1.8.4b)
     if (!isRaceKind(this.kind) && c.run?.phase === "push" && this.yellows.length) {
       const y = this.yellowAt(ms);
       if (y && c.lastImpede !== -2 - ms) {
         c.lastImpede = -2 - ms;
         c.delay += y.double ? this.rng.range(0.8, 2) : this.rng.range(0.15, 0.4);
-        if (c.player) this.log({ kind: "radio", carId: c.id, text: `📻 ${c.d.abrev}: "Amarilla${y.double ? " doble" : ""} en el sector ${m.sector + 1}, he tenido que levantar."`, important: y.double, code: "amarilla" });
+        if (y.double && (this.opt.year ?? 2026) >= 2027 && c.lapValid) {
+          c.lapValid = false;
+          this.log({ kind: "control", text: `🚩 Vuelta anulada a ${c.d.abrev}: doble bandera amarilla en el sector ${m.sector + 1}`, carId: c.id, important: c.player, code: "anulada" });
+        } else if (c.player) this.log({ kind: "radio", carId: c.id, text: `📻 ${c.d.abrev}: "Amarilla${y.double ? " doble" : ""} en el sector ${m.sector + 1}, he tenido que levantar."`, important: y.double, code: "amarilla" });
       }
     }
     if (pushing) this.errorCheck(c, m);
@@ -2768,11 +2800,13 @@ export class Session {
     if (this.probes.length) this.stewards();
     this.lapOrder[lap] = this.order().filter((c) => c.loc !== "out").map((c) => c.id);
     for (const f of this.onLap) f(lap);
-    // reglamento: 2 h de carrera (sin contar las suspensiones) y 3 h en total; al cumplirse, bandera
+    // reglamento: 2 h de carrera (3 h total); en sprint, 1 h (1,5 h total); al cumplirse, bandera
     // a cuadros al final de la vuelta en la que se agota el tiempo
-    if (!this.chequered && lap < this.laps && (this.wall - this.suspended >= RACE_MAX || this.wall >= RACE_WINDOW)) {
+    const maxRun = this.kind === "SPRINT" ? SPRINT_MAX : RACE_MAX;
+    const maxWin = this.kind === "SPRINT" ? SPRINT_WINDOW : RACE_WINDOW;
+    if (!this.chequered && lap < this.laps && (this.wall - this.suspended >= maxRun || this.wall >= maxWin)) {
       this.laps = lap;
-      this.log({ kind: "control", text: `⏱️ Se cumple el tiempo máximo de carrera: bandera a cuadros en la vuelta ${lap}`, important: true });
+      this.log({ kind: "control", text: `⏱️ Se cumple el tiempo máximo de ${this.kind === "SPRINT" ? "sprint" : "carrera"}: bandera a cuadros en la vuelta ${lap}`, important: true });
     }
     if (lap >= this.laps && !this.chequered) {
       this.chequered = true;

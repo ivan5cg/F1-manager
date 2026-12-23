@@ -272,14 +272,46 @@ export class Weekend {
     return { weather: w, water, waterOff: off, rubberLoss };
   }
 
-  /** Parrilla de una carrera: resultado de su clasificación. */
+  /** Parrilla de una carrera: resultado de su clasificación aplicando sanciones según Art. B2.3.4b / B2.5.4b. */
   grid(kind: SessionKind): number[] {
     const q = kind === "SPRINT" ? this.st.results.SQ : this.st.results.Q;
     const ids = q ? q.map((r) => r.id) : this.entrants().map((e) => e.id);
     const pen = kind === "RACE" ? this.penalties() : {};
     if (!Object.keys(pen).length) return ids;
-    // los sancionados retroceden sus puestos; a igualdad, detrás del que no lo está
-    return ids.map((id, i) => ({ id, k: i + (pen[id] ?? 0) + (pen[id] ? 0.5 : 0) })).sort((a, b) => a.k - b.k).map((x) => x.id);
+    const n = ids.length;
+    const slots: (number | null)[] = new Array(n).fill(null);
+    const back: number[] = [];
+    // Paso 1: sancionados con ≤ 15 puestos en posición temporal; con > 15 van al fondo (ordenados por clasificación)
+    // Si varios comparten la misma plaza temporal, el más lento conserva esa plaza y los demás van justo delante.
+    const penMid = ids
+      .map((id, i) => ({ id, i, p: pen[id] ?? 0 }))
+      .filter((x) => x.p > 0 && x.p <= 15);
+    const backIds = ids.filter((id) => (pen[id] ?? 0) > 15);
+    const placeTemp = (target: number, id: number) => {
+      let s = Math.min(n - 1, target);
+      while (s >= 0 && slots[s] !== null) s--;
+      if (s >= 0) slots[s] = id;
+      else back.push(id);
+    };
+    // Procesar de atrás hacia delante para que el más lento (mayor índice) conserve la posición temporal compartida
+    penMid.sort((a, b) => (a.i + a.p) - (b.i + b.p) || a.i - b.i);
+    for (let k = penMid.length - 1; k >= 0; k--) {
+      const x = penMid[k];
+      placeTemp(x.i + x.p, x.id);
+    }
+    // Paso 2: los no sancionados rellenan los huecos libres en orden de clasificación
+    const unpen = ids.filter((id) => !(pen[id] ?? 0));
+    let u = 0;
+    for (let i = 0; i < n && u < unpen.length; i++) {
+      if (slots[i] === null) slots[i] = unpen[u++];
+    }
+    // Paso 3: compactar los huecos restantes manteniendo el orden asignado
+    const out = slots.filter((id): id is number => id !== null);
+    for (; u < unpen.length; u++) out.push(unpen[u]);
+    for (const id of back) out.push(id);
+    // Paso 4: quienes superan 15 puestos salen detrás de todos los demás clasificados, en su orden de clasificación
+    for (const id of backIds) out.push(id);
+    return out;
   }
 
   /** Puestos de sanción en la parrilla de la carrera: unidades de potencia fuera del cupo y sanciones de la carrera anterior. */

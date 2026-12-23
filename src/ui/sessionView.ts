@@ -468,13 +468,14 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
   }
 
   // ------------------------------------------------------------- semáforo
-  /** Cinco luces rojas que se encienden una a una y se apagan de golpe; luego, carrera. */
+  /** Pre-Start azul (2027+, Art. B5.7.2b), cinco luces rojas una a una y apagado de golpe; luego, carrera. */
   function lightsOut(done: () => void) {
     const ov = document.createElement("div");
     ov.className = "lights";
     ov.innerHTML = `<div class="lbox"><div class="lrow">${Array.from({ length: 5 }, () => `<span class="lamp"><i></i><i></i></span>`).join("")}</div><div class="lmsg">Atentos al semáforo</div></div>`;
     document.getElementById("sess")!.appendChild(ov);
     const lamps = ov.querySelectorAll<HTMLElement>(".lamp");
+    const msg = ov.querySelector(".lmsg")!;
     const step = reducedMotion() ? 350 : 900;
     let k = 0;
     const on = () => {
@@ -485,12 +486,34 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
         if (ended) return ov.remove();
         lamps.forEach((l) => l.classList.remove("on"));
         ov.classList.add("go");
-        ov.querySelector(".lmsg")!.textContent = "¡Salida!";
+        msg.textContent = "¡Salida!";
         buzz(HAPTIC.start);
         setTimeout(() => { ov.remove(); done(); }, 650);
       }, reducedMotion() ? 300 : 400 + Math.random() * 1800);
     };
-    setTimeout(on, 400);
+    if (sess.preStartS() > 0) {
+      ov.classList.add("pre");
+      msg.textContent = "Pre-Start";
+      const totalBlinks = reducedMotion() ? 4 : 10;
+      let b = 0;
+      const blink = () => {
+        if (ended) return ov.remove();
+        if (b < totalBlinks) {
+          const onBlue = b % 2 === 0;
+          lamps.forEach((l) => l.classList.toggle("blue", onBlue));
+          b++;
+          setTimeout(blink, reducedMotion() ? 180 : 300);
+          return;
+        }
+        lamps.forEach((l) => l.classList.remove("blue"));
+        ov.classList.remove("pre");
+        msg.textContent = "Atentos al semáforo";
+        setTimeout(on, 250);
+      };
+      setTimeout(blink, 150);
+    } else {
+      setTimeout(on, 400);
+    }
   }
 
   sess.onEvent = (e: RaceEvent) => {

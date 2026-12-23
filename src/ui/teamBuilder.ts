@@ -10,7 +10,7 @@ import {
   CustomTeam, MarketBoss, MarketDriver, MarketEngine, MarketTech, buildGrid, costOf, clauseOf, priceOf, publicDriver, trueDriver,
   trueBoss, trueTech, trueEngine, band, DRIVER_BAND_SD, devBudgetMult, NEW_TEAM, PLAYER_TEAM_ID, devMean,
 } from "../sim/market";
-import { PU_QUOTA, quotaOf, PU_PENALTY, PU_LIFE_KM, PU_WEEKEND_KM, puLife, puPowerLoss, puRaceRisk, fitUnit, PuState } from "../sim/powerunit";
+import { PU_QUOTA, quotaOf, nextPuPenalty, PU_LIFE_KM, PU_WEEKEND_KM, puLife, puPowerLoss, puRaceRisk, fitUnit, PuState } from "../sim/powerunit";
 
 const app = () => document.getElementById("app")!;
 const M = MARKET;
@@ -253,7 +253,7 @@ export function puPanel(st: WeekendState, ids: number[], names: string[], team: 
     return `<div style="margin-bottom:8px"><div class="row"><b class="grow">${esc(names[k])}</b><span class="small dim">${Math.min(p.units.length, quotaOf(p))} de ${quotaOf(p)} del cupo usadas</span></div>
       ${opts.filter(({ i }) => i < base).map(({ u, i }) => line(u.km, i, `Unidad ${i + 1}`)).join("")}
       ${editable || p.cur >= base ? line(p.cur >= base ? p.units[p.cur].km : 0, "new", fresh && !editable ? "" : `Nueva (U${(newIdx >= 0 ? newIdx : p.units.length) + 1})`) : ""}
-      ${(editable || p.cur >= base) && nextNewExtra ? `<div class="small ${p.cur >= base ? "redt" : "dim"}">Una nueva está fuera del cupo: ${PU_PENALTY} puestos de sanción en la parrilla de la carrera.</div>` : ""}
+      ${(editable || p.cur >= base) && nextNewExtra ? `<div class="small ${p.cur >= base ? "redt" : "dim"}">Una nueva está fuera del cupo: ${nextPuPenalty(p)} puestos de sanción en la parrilla de la carrera.</div>` : ""}
     </div>`;
   }).join("");
   return `<div class="panel"><div class="hd"><span class="t">Unidades de potencia</span></div><div class="bd">
