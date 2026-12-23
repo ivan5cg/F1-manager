@@ -1871,11 +1871,20 @@ function buildWorld() {
     const d=sitioProtegido(tramos,q,lado);
     return despejar(s,d===null?lat:lado*d,radio);
   };
-  /** Si el punto queda detrás de la defensa de la pista más cercana, que puede ser otro tramo que pasa al lado. */
-  const trasMuro = (x,z) => {
+  /** Si el punto queda detrás de la defensa de la pista más cercana, que puede ser otro tramo que pasa al lado. sinMuro: qué decir donde no hay. */
+  const trasMuro = (x,z,sinMuro=true) => {
     if(trackDist(x,z)<W_REAL+2)return false;
     const q=sample(tdNear*T.ds,mkS()),l=(x-q.x)*q.rx+(z-q.z)*q.rz,muro=distanciaDefensa(tramos,q,Math.sign(l)||1);
-    return muro>80||Math.abs(l)>muro;
+    return muro>80?sinMuro:Math.abs(l)>muro;
+  };
+  /** Si una huella rectangular (centro en la calle, de largo por fondo) queda entera detrás de las defensas y fuera de las superficies medidas. */
+  const huellaLibre = (x,z,ux,uz,largo,fondo) => {
+    const vx=-uz,vz=ux,a=Math.max(1,Math.ceil(largo/4)),b=Math.max(1,Math.ceil(fondo/4));
+    for(let i=0;i<=a;i++)for(let j=0;j<=b;j++){
+      const l=(i/a-.5)*largo,f=(j/b-.5)*fondo,px=x+ux*l+vx*f,pz=z+uz*l+vz*f;
+      if(!trasMuro(px,pz,false)||tramos.some(({tramo})=>tramo.sinArboles(px,pz,1.5)||tramo.protegido(px,pz,1)))return false;
+    }
+    return true;
   };
   /** Distancia al eje para algo que va detrás de la primera defensa; si base ya lo está, no se mueve. Null si no hay sitio. */
   const trasDefensa = (s,base,radio) => {
@@ -2626,7 +2635,8 @@ function buildWorld() {
         const padFrac = clamp(padOuterM / Math.max(1, 2.8 * W_REAL * T.wr[i] + 10), 0, 1);
         return [[o + 1.65 * r + 0.55 * (1 - r), 0, 0.008, 0], [o + (1.65 + 2.8 * padFrac) * r + 0.55 * (1 - r), 10 * r * padFrac, 0.008, 1]];
       }, ribbonMat(0x8a9097, 8, -1), 2).userData.editorLayer = "boxes";
-      if (vis.biome === "desierto") {
+      // con tramos, el firme entre la pista y la calle lo ponen ellos, con su pintura
+      if (vis.biome === "desierto" && !tramos.length) {
         ribbon(pitI0, pitN, (i, s) => { const r = apronR(s), o = T.pitOff; return [[1.0, 0, 0.009, 0], [Math.max(1.05, o - 0.50) * r + 1.0 * (1 - r), 0, 0.009, r]]; }, ribbonMat(0x50565f, 8, -2), 3).userData.editorLayer = "boxes";
       }
     }
@@ -3867,7 +3877,9 @@ function buildWorld() {
       }, 1.5, D === boxDepths[boxDepths.length - 1])) break; // el último intento (urbanos estrechos) solo tiene que caber de cerca
       // el puesto de cada equipo en el muro del pit-lane (en boxes invertidos, en el muro exterior hacia el puerto)
       // (si en una calle estrecha estorba a los coches, más hacia la pista)
-      if (open && Math.abs(sc - tc) < segL * 0.55) for (const mueve of [0, 0.4, 0.8, 1.2]) if (tryAdd(() => B.near(() => {
+      // Si el muro va pegado a la calzada medida, el puesto se separa de ella mientras quepa antes del carril.
+      const pegado = !T.pitInv && apartaMuro(iOf(tc), wallLw) > 0;
+      if (open && Math.abs(sc - tc) < segL * 0.55) for (const mueve of [...(pegado ? [-0.9, -0.5] : []), 0, 0.4, 0.8, 1.2]) if (tryAdd(() => B.near(() => {
         B.at(tc, PS);
         const standLw = T.pitInv ? T.pitOff + 0.78 : wallLw, standLm = (T.pitInv ? 0 : apartaMuro(iOf(tc), wallLw)) - mueve;
         const z0Base = T.pitInv ? 0.0 : -0.6, z1Base = T.pitInv ? 1.4 : 0.8;
@@ -4697,7 +4709,16 @@ function buildWorld() {
           const D = 12 + rnd2() * 10;
           const c = bakuModern ? BAKU_GLASS[Math.floor(rnd2() * BAKU_GLASS.length)] : PAL[Math.floor(rnd2() * PAL.length)];
           const seed = Math.floor(rnd2() * 50), roof = !isT && !isStone && rnd2() < 0.5;
-          const lm = run(sg, iOf(sc)) + 3, lw = T.SH - 0.08;
+          const lw = T.SH - 0.08; let lm = run(sg, iOf(sc)) + 3;
+          if (tramos.length) {
+            // Detrás de la defensa medida, aunque haya que retirarlo de la acera. Si no cabe, no hay edificio.
+            // Donde no hay defensa (la entrada a boxes) no se sabe qué queda dentro: tampoco.
+            const q = sample(sc, mkS());
+            if (distanciaDefensa(tramos, q, sg) > 100) { s += len; continue; }
+            const h = Math.hypot(q.tx, q.tz) || 1, aw = lw * W_REAL * arrAt(T.wr, sc), tope = lm + 45;
+            while (lm <= tope && !huellaLibre(q.x + q.rx * sg * (aw + lm + D / 2), q.z + q.rz * sg * (aw + lm + D / 2), q.tx / h, q.tz / h, len + 2, D + 4)) lm += 3;
+            if (lm > tope) { s += len; continue; }
+          }
           // en la orilla no hay edificio: comprobar centro y esquinas de la huella para no invadir dársenas (Mónaco)
           const pc = sample(sc, mkS()), lat0 = sg * (lw * W_REAL + lm), latC = sg * (lw * W_REAL + lm + D / 2), lat1 = sg * (lw * W_REAL + lm + D + 2);
           const ht = Math.hypot(pc.tx, pc.tz) || 1, btx = (pc.tx / ht) * (len * 0.5 + 1), btz = (pc.tz / ht) * (len * 0.5 + 1);
@@ -4708,21 +4729,16 @@ function buildWorld() {
             T.env.wet(pc.x + pc.rx * lat1 + btx, pc.z + pc.rz * lat1 + btz) ||
             T.env.wet(pc.x + pc.rx * lat1 - btx, pc.z + pc.rz * lat1 - btz)
           );
-          // con tramos, tampoco encima de una escapatoria ni delante de las defensas
-          const invade = tramos.length > 0 && [-0.5, 0, 0.5].some((a) => [0, 0.5, 1].some((b) => {
-            const l = sg * (lw * W_REAL * T.wr[iOf(sc)] + lm + b * D), x = pc.x + pc.rx * l + pc.tx / ht * a * len, z = pc.z + pc.rz * l + pc.tz / ht * a * len;
-            return tramos.some(({ tramo }) => tramo.protegido(x, z, 1) || tramo.sinArboles(x, z, 1));
-          }));
           // Singapur: en las curvas (el casco antiguo), shophouses de soportales entre las torres
           const ck = cityK.length ? pickCity(isT && !(isBay && curvy && hashS(sc, sg) < 0.6), h, sc * 0.37 + sg) : null;
-          if (!wet && !invade && ck) for (const dd of [D, D * 0.5]) { if (tryAdd(() => {
+          if (!wet && ck) for (const dd of [D, D * 0.5]) { if (tryAdd(() => {
             B.at(sc, sg);
             // retranqueada lo que vuelan balcones, aleros y marquesinas (hasta 3 m), para no pisar la línea de fachada de siempre
             const vuelo = (ck.tpl.zv ?? 0) * (dd / ck.tpl.D);
             kitPut(ck.tpl, -len / 2, len / 2, dd, ck.tpl.H, 7, lw, lm, c, seed, Math.floor(hashS(sc, 3.1 * sg) * 16), 0, sg > 0, 0xffffff, vuelo);
             if (!isT && !isStone) rnd2(); // el mismo azar que el edificio de siempre: el resto de la ciudad no se mueve
           }, 1)) break; }
-          if (!wet && !invade && !ck) for (const dd of [D, D * 0.5]) if (tryAdd(() => {
+          if (!wet && !ck) for (const dd of [D, D * 0.5]) if (tryAdd(() => {
             B.at(sc, sg);
             B.box(-len / 2, len / 2, -4, h, 0, dd, lw, lm, c, { front: [bPat, seed], top: [8, 0] });
             if (roof) B.box(-len / 2 - 0.3, len / 2 + 0.3, h, h + 0.7, -0.4, dd + 0.4, lw, lm, 0xa65a3a, { front: [9, 0], top: [8, 0] });
@@ -4769,7 +4785,8 @@ function buildWorld() {
       take(x, z, rad);
       list.push([x, terrH(x, z), z, w, h, d, ang, bCol, dist - need]);
     }
-    drawCity(list, true);
+    // Con tramos, las escapatorias medidas llegan más lejos que las del juego normal: fuera las manzanas que las pisen.
+    drawCity(tramos.length ? list.filter(([x, , z, w, , d, a]) => huellaLibre(x, z, Math.cos(a), -Math.sin(a), w, d)) : list, true);
   } else if (realBld) {
     // semiurbanos (Miami, Madrid, Melbourne, Montreal): pabellones y edificios reales, sin aceras pegadas a la pista
     drawCity(realCity(), false);
