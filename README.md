@@ -610,7 +610,7 @@ de dibujo por fotograma. Tocando el medidor se pasa a la calidad siguiente. Si e
 el contexto WebGL al cambiar de aplicación y no logra restaurarlo al volver, la vista salta al mapa 2D con un aviso para
 evitar la pantalla negra.
 
-Spa, Baréin, Interlagos, Silverstone, Suzuka y el Red Bull Ring se ven **reconstruidos sobre su foto aérea** (bordes, pianos, gravas, escapatorias y defensas
+Spa, Baréin, Interlagos, Silverstone, Suzuka, el Red Bull Ring, Monza, Hungaroring y Austin se ven **reconstruidos sobre su foto aérea** (bordes, pianos, gravas, escapatorias y defensas
 medidos). En Ajustes → «Circuitos detallados» se vuelve al circuito normal. Los demás reconstruidos se prueban con
 `?tramos=ID` en la URL.
 

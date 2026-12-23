@@ -9,7 +9,7 @@ const mod=(a,n)=>((a%n)+n)%n;
 export function segmentosDeEscena(escena,soloBoxes,W){
  const r=[];
  escena.traverse(o=>{
-  const capa=o.userData?.editorLayer;if(!o.isMesh||!(capa==="boxes"||(capa==="barreras"&&!soloBoxes)))return;
+  const capa=o.userData?.editorLayer;if(!o.isMesh||o.userData.suelo||!(capa==="boxes"||(capa==="barreras"&&!soloBoxes)))return;
   const a=o.geometry?.attributes,ix=o.geometry?.index;if(!a?.aGeo||!a.aSide||!a.aWr||!ix)return;
   const punto=v=>{const l=W*a.aGeo.getX(v)*a.aWr.getX(v)+a.aGeo.getY(v);return [a.position.getX(v)+a.aSide.getX(v)*l,a.position.getY(v),a.position.getZ(v)+a.aSide.getZ(v)*l]};
   const visto=new Set(),cual=capa+"#"+(o.userData.muro??o.id);
