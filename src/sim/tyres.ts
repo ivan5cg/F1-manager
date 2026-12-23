@@ -198,6 +198,8 @@ export interface TyreSet {
   returned?: boolean; // devuelto a Pirelli (ya no se puede usar)
   /** Juego de blandos reservado hasta Q3 en formato normal (2027+, Art. B6.3.8a.i). */
   reservedQ3?: boolean;
+  /** Intermedio condicional en Sprint 2027+ (bloqueado hasta que FP1/SQ/Sprint sea en mojado, Art. B6.3.9b). */
+  conditionalWet?: boolean;
   /** Vueltas completadas en la carrera Sprint (2027+, Art. B6.3.9a.ii). */
   sprintLaps?: number;
   /** Lo que vieron los mecánicos la última vez que se quitó (delantero, trasero). */
@@ -230,6 +232,7 @@ export function allocation(sprint: boolean, year?: number): TyreSet[] {
     for (let i = 1; i <= n[c]; i++) {
       const s = newSet(c, `${c}${i}`);
       if (y2027 && !sprint && c === "S" && i === n.S) s.reservedQ3 = true;
+      if (y2027 && sprint && c === "I" && i === n.I) s.conditionalWet = true;
       sets.push(s);
     }
   }

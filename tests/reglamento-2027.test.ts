@@ -2,10 +2,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { circuit, TEAMS } from "../scripts/banco";
-import { Weekend, newWeekend, raceLapsOf, newPreseasonWeekend } from "../src/sim/weekend";
-import { Q_PARTS, Q_PARTS_2027 } from "../src/sim/session";
-import { quotaFor, puPenalty, nextPuPenalty, type PuState } from "../src/sim/powerunit";
-import { allocation, newSet, DRY } from "../src/sim/tyres";
+import { Weekend, newWeekend, raceLapsOf, newPreseasonWeekend, preparePu } from "../src/sim/weekend";
+import { Q_PARTS, Q_PARTS_2027, ERS_CAP_2027, PIT_DT, PIT_SG } from "../src/sim/session";
+import { quotaFor, elemQuotaFor, puPenalty, nextPuPenalty, newPuElements, fitElem, puPenaltyDetails, PU_ELEMENTS, type PuState } from "../src/sim/powerunit";
+import { allocation, newSet, DRY, WET } from "../src/sim/tyres";
 
 function buildSession(circuitId: string, kind: "Q" | "SQ" | "SPRINT" | "RACE" | "FP1", year?: number, seed = 42) {
   const { def, track } = circuit(circuitId);
@@ -389,4 +389,271 @@ test("Bloque 3 · Parrilla: no clasificados (107 %) detrás de sanciones >15 pue
   const sGrid = wk.grid("SPRINT");
   assert.equal(sGrid[sGrid.length - 2], 3, "en Sprint, no clasificados ordenados por FP1");
   assert.equal(sGrid[sGrid.length - 1], 4);
+});
+
+test("Bloque 4 · Energía 2027: tope por circuito (<5 MJ), +0,5 MJ con Overtake y Boost limitado en Low Grip", () => {
+  assert.equal(Object.values(ERS_CAP_2027).filter((v) => v < 5).length, 4, "exactamente 4 circuitos < 5 MJ");
+  assert.ok(Object.keys(ERS_CAP_2027).length <= 12, "como máximo 12 circuitos con tope reducido");
+
+  const monza26 = buildSession("monza", "RACE", 2026).sess;
+  const monza27 = buildSession("monza", "RACE", 2027).sess;
+  assert.equal(monza26.ersCap, 8.5, "en 2026 sin tope reducido por circuito");
+  assert.equal(monza27.ersCap, 4.5, "Monza 2027 limitado a 4,5 MJ");
+  assert.ok(monza27.ersLap <= 4.5 + 1e-9);
+
+  const monaco27 = buildSession("monaco", "RACE", 2027).sess;
+  assert.equal(monaco27.ersCap, 8.5, "circuitos fuera de la lista mantienen 8,5 MJ");
+
+  // +0,5 MJ extra en vueltas con Overtake Mode habilitado (ersOutlook)
+  const c27 = monza27.cars[0];
+  c27.drsEligible = false;
+  const netOff = monza27.ersOutlook(c27, 1).net;
+  c27.drsEligible = true;
+  const netOn = monza27.ersOutlook(c27, 1).net;
+  // net sube ~0.5 * eff y baja 0.35 por el uso de MO -> siempre mayor que netOff
+  assert.ok(netOn > netOff, "en 2027 con Overtake activo se recarga +0,5 MJ frente a los 0,35 MJ de gasto");
+
+  const c26 = monza26.cars[0];
+  c26.drsEligible = false;
+  const net26Off = monza26.ersOutlook(c26, 1).net;
+  c26.drsEligible = true;
+  const net26On = monza26.ersOutlook(c26, 1).net;
+  assert.ok(net26On < net26Off, "en 2026 no hay +0,5 MJ extra");
+
+  // Boost en Low Grip 2027+: no gana potencia sobre Equilibrado
+  const m = monza27.track.ms[0];
+  monza27.lowGrip = true;
+  c27.soc = 3.5;
+  c27.ers = 1;
+  const tBal = monza27.msTime(c27, m, 0.3).t;
+  c27.ers = 2;
+  const tBoost = monza27.msTime(c27, m, 0.3).t;
+  assert.equal(tBoost, tBal, "en Low Grip 2027+ Boost no da potencia extra sobre Equilibrado");
+});
+
+test("Bloque 4 · Sanciones graves: Drive-Through, Stop-and-Go 10 s, exención SC y conversión +20/+30 s", () => {
+  const { sess } = buildSession("monza", "RACE", 2027, 12);
+  const c0 = sess.cars[0];
+  const c1 = sess.cars[1];
+  sess.flag = "green";
+  sess.t = 100;
+
+  // Imposición normal -> 2 vueltas en verde
+  sess.imposePitPenalty(c0, "dt", "prueba DT");
+  assert.deepEqual(c0.servePen, { kind: "dt", lapsLeft: 2, why: "prueba DT" });
+
+  // Bajo SC no se consume lapsLeft
+  sess.flag = "sc";
+  c0.s = sess.L + 10;
+  c0.cross[sess.N] = sess.t;
+  c0.lapStart = 0;
+  (sess as unknown as { raceLine: (c: typeof c0, k: number, lap: number) => void }).raceLine(c0, sess.N, 1);
+  assert.equal(c0.servePen?.lapsLeft, 2, "bajo SC no se descuenta lapsLeft");
+
+  // En verde sí se descuenta
+  sess.flag = "green";
+  c0.s = 2 * sess.L + 10;
+  c0.cross[2 * sess.N] = sess.t + 90;
+  (sess as unknown as { raceLine: (c: typeof c0, k: number, lap: number) => void }).raceLine(c0, 2 * sess.N, 2);
+  assert.equal(c0.servePen?.lapsLeft, 1, "en verde se descuenta lapsLeft");
+
+  // Cumplimiento de DT: sin parar, sin cambiar neumáticos y sin sumar stops
+  const startTyre = c0.tyres;
+  c0.pitRequest = PIT_DT;
+  (sess as unknown as { enterPit: (c: typeof c0, entryS: number) => void }).enterPit(c0, 2 * sess.L + 10);
+  assert.equal(c0.servePen, undefined);
+  assert.equal(c0.pit?.serve, "dt");
+  assert.equal(c0.pit?.stationary, 0, "DT no se detiene");
+  while (c0.loc === "pit") {
+    sess.t += sess.dt;
+    (sess as unknown as { pitStep: (c: typeof c0, dt: number) => void }).pitStep(c0, sess.dt);
+  }
+  assert.equal(c0.tyres, startTyre, "DT no cambia neumáticos");
+  assert.equal(c0.stops, 0, "DT no cuenta como parada");
+
+  // Cumplimiento de SG 10 s: parado exactamente 10 s, sin cambiar gomas ni sumar stops
+  const c1Tyre = c1.tyres;
+  sess.imposePitPenalty(c1, "sg", "salida insegura del box", "insegura");
+  c1.pitRequest = PIT_SG;
+  (sess as unknown as { enterPit: (c: typeof c1, entryS: number) => void }).enterPit(c1, 2 * sess.L + 10);
+  assert.equal(c1.pit?.serve, "sg");
+  assert.equal(c1.pit?.stationary, 10, "SG para exactamente 10 s");
+  while (c1.loc === "pit") {
+    sess.t += sess.dt;
+    (sess as unknown as { pitStep: (c: typeof c1, dt: number) => void }).pitStep(c1, sess.dt);
+  }
+  assert.equal(c1.tyres, c1Tyre, "SG no cambia neumáticos");
+  assert.equal(c1.stops, 0, "SG no cuenta como parada");
+
+  // En las últimas 3 vueltas: DT → +20 s y SG → +30 s
+  const c2 = sess.cars[2];
+  const c3 = sess.cars[3];
+  c2.s = (sess.laps - 2) * sess.L;
+  c3.s = (sess.laps - 1) * sess.L;
+  sess.imposePitPenalty(c2, "dt", "tardía DT");
+  sess.imposePitPenalty(c3, "sg", "tardía SG");
+  assert.equal(c2.servePen, undefined);
+  assert.equal(c2.penS, 20);
+  assert.equal(c3.servePen, undefined);
+  assert.equal(c3.penS, 30);
+
+  // Sin cumplir al llegar a meta -> se suma +20 s
+  const c4 = sess.cars[4];
+  c4.s = sess.L;
+  sess.imposePitPenalty(c4, "dt", "sin cumplir");
+  (sess as unknown as { finishCar: (c: typeof c4, t: number) => void }).finishCar(c4, 5000);
+  assert.equal(c4.finishT, 5020);
+  assert.equal(c4.penAdded, 20);
+});
+
+test("Bloque 4 · Salida desde Pit Lane y rotura voluntaria de Parque Cerrado", () => {
+  const { wk, st } = buildSession("monza", "Q", 2027, 55);
+  // Simular cierre de parque cerrado tras Q
+  wk.build("Q");
+  assert.equal(wk.setupLocked(), true);
+  assert.ok(st.setup?.locked?.[0], "coche 0 bloqueado en parque cerrado");
+
+  // Romper parque cerrado del coche 0
+  assert.equal(wk.breakParcFerme(0), true);
+  assert.equal(st.setup?.locked?.[0], undefined, "coche 0 desbloqueado");
+  assert.equal(st.parcFermeBroken?.[0], true);
+  assert.ok(st.pitLaneStart?.[0]);
+
+  const grid = wk.grid("RACE");
+  assert.equal(grid[grid.length - 1], 0, "coche de pit-lane va al final del orden");
+
+  const race = wk.build("RACE");
+  const c0 = race.carById(0);
+  assert.equal(c0.loc, "lane_out", "coche 0 arranca en lane_out");
+  assert.equal(c0.pitStart, true);
+
+  // Avanzar la carrera hasta que salga del pit-lane
+  for (let i = 0; i < 600 && c0.loc === "lane_out"; i++) race.step();
+  assert.equal(c0.loc, "track", "coche 0 ya se incorporó a pista");
+  assert.equal(c0.pitStart, undefined);
+  assert.equal(race.lapsDone(c0), 0, "sale en vuelta 0 (NO con una vuelta de ventaja)");
+  assert.ok(c0.s >= race.track.pit.exit && c0.s < race.L, "posición válida tras salida de boxes");
+});
+
+test("Bloque 4 · Salida tras Safety Car en lluvia extrema: W obligatorio y reducción de vueltas en 2027+", () => {
+  const makeWetRace = (year: number) => {
+    const { def, track } = circuit("monza");
+    const st = newWeekend(1, def, TEAMS, 33, year);
+    const wk = new Weekend(st, track, TEAMS, TEAMS[0].id);
+    const baseLaps = raceLapsOf(def, track.length, year);
+    const sess = wk.build("RACE");
+    // Forzar agua extrema antes de re-ejecutar setupRace
+    const wetWk = new Weekend(st, track, TEAMS, TEAMS[0].id);
+    const origCond = wetWk.conditions.bind(wetWk);
+    wetWk.conditions = (day, clock) => {
+      const c = origCond(day, clock);
+      return { ...c, water: c.water.map(() => 1.8), waterOff: c.water.map(() => 1.8) };
+    };
+    const wetSess = wetWk.build("RACE");
+    return { baseLaps, dryLaps: sess.laps, wetSess };
+  };
+
+  const r26 = makeWetRace(2026);
+  assert.equal(r26.wetSess.flag, "sc");
+  assert.equal(r26.wetSess.mandatoryWetStart, false, "en 2026 no se activa mandatoryWetStart");
+  assert.equal(r26.wetSess.laps, r26.baseLaps, "en 2026 no reduce vueltas");
+
+  const r27 = makeWetRace(2027);
+  assert.equal(r27.wetSess.flag, "sc");
+  assert.equal(r27.wetSess.mandatoryWetStart, true, "en 2027+ activa mandatoryWetStart");
+  assert.equal(r27.wetSess.laps, r27.baseLaps - 1, "reduce scFormationLaps - 1 vueltas");
+  for (const c of r27.wetSess.cars) assert.equal(c.tyres?.c, "W", `${c.d.abrev} sale con W`);
+  const c0 = r27.wetSess.cars[0];
+  const sSet = c0.e.sets.find((s) => s.c === "S" && !s.returned)!;
+  r27.wetSess.setStartTyre(c0, sSet.id);
+  assert.equal(c0.tyres?.c, "W", "setStartTyre rechaza cambiar fuera de W");
+});
+
+test("Bloque 4 · Neumáticos de lluvia condicionales: I6 en sprint y devoluciones en normal 2027+", () => {
+  // 1) Sprint 2027+: I6 condicional bloqueado hasta sesión mojada
+  const sprintSets = allocation(true, 2027);
+  const i6 = sprintSets.find((s) => s.id === "I6");
+  assert.ok(i6, "Sprint 2027+ incluye I6");
+  assert.equal(i6?.conditionalWet, true, "I6 nace condicional");
+
+  const { def, track } = circuit("silverstone");
+  const stSp = newWeekend(1, { ...def, formato: "sprint" }, TEAMS, 88, 2027);
+  const wkSp = new Weekend(stSp, track, TEAMS, TEAMS[0].id);
+  const fp1Sp = wkSp.build("FP1");
+  assert.equal(fp1Sp.startRun(fp1Sp.cars[0], { kind: "inst", setId: "I6", pushLaps: 1, fuel: 10 }), false, "no permite montar I6 condicional");
+  fp1Sp.sessionWet = true;
+  stSp.sets[0].find((s) => s.id === "I1")!.laps = 5;
+  wkSp.finish(fp1Sp);
+  const i6After = stSp.sets[0].find((s) => s.id === "I6")!;
+  assert.equal(i6After.conditionalWet, false, "I6 desbloqueado tras FP1 mojado");
+  assert.equal(stSp.sets[0].find((s) => s.id === "I1")!.returned, true, "se devuelve 1 intermedio usado");
+
+  // 2) Normal 2027+: FP1 + FP2 mojados -> devuelve 1 seco tras FP2, 3 tras FP3 y 1 intermedio tras FP3
+  const stNm = newWeekend(1, { ...def, formato: "normal" }, TEAMS, 89, 2027);
+  const wkNm = new Weekend(stNm, track, TEAMS, TEAMS[0].id);
+  const countDryRet = () => stNm.sets[0].filter((s) => s.returned && DRY.includes(s.c)).length;
+
+  const fp1 = wkNm.build("FP1");
+  fp1.sessionWet = true;
+  wkNm.finish(fp1);
+  assert.equal(countDryRet(), 2, "tras FP1 devuelve 2 secos");
+
+  const fp2 = wkNm.build("FP2");
+  fp2.sessionWet = true;
+  wkNm.finish(fp2);
+  assert.equal(countDryRet(), 3, "con FP1+FP2 mojados, tras FP2 solo devuelve 1 seco (total 3)");
+
+  const fp3 = wkNm.build("FP3");
+  wkNm.finish(fp3);
+  assert.equal(countDryRet(), 6, "tras FP3 devuelve 3 secos (total 6)");
+  assert.equal(stNm.sets[0].filter((s) => s.returned && s.c === "I").length, 1, "tras FP3 devuelve 1 intermedio por haber habido libres mojados");
+  assert.ok(WET.si > 0);
+});
+
+test("Bloque 4 · Elementos de Unidad de Potencia por separado (cupos, sanciones 10/5 y rotura aislada)", () => {
+  // Cupos temporada completa (>= 18 carreras)
+  assert.equal(elemQuotaFor("ICE", 24, 2027), 4);
+  assert.equal(elemQuotaFor("TC", 24, 2027), 4);
+  assert.equal(elemQuotaFor("EXH", 24, 2027), 4);
+  assert.equal(elemQuotaFor("ES", 24, 2027), 3);
+  assert.equal(elemQuotaFor("CE", 24, 2027), 3);
+  assert.equal(elemQuotaFor("MGUK", 24, 2027), 3);
+  assert.equal(elemQuotaFor("ICE", 24, 2029), 3);
+  assert.equal(elemQuotaFor("ES", 24, 2029), 2);
+  assert.equal(elemQuotaFor("MGUK", 24, 2029), 2);
+
+  // Sanciones 10/5 independientes por elemento acumuladas
+  const p = newPuElements(24, 2027);
+  // Pre-poblar ICE hasta el cupo (4) y ES hasta el cupo (3)
+  p.elements!.ICE.units = [{ km: 1000 }, { km: 1000 }, { km: 1000 }, { km: 1000 }];
+  p.elements!.ICE.base = 4;
+  p.elements!.ES.units = [{ km: 1000 }, { km: 1000 }, { km: 1000 }];
+  p.elements!.ES.base = 3;
+  // Estrenar 1 ICE extra (+10) y 1 ES extra (+10) en el mismo GP -> 20 puestos (>15 al fondo)
+  fitElem(p, "ICE", "new");
+  fitElem(p, "ES", "new");
+  assert.equal(puPenalty(p), 20);
+  assert.deepEqual(puPenaltyDetails(p), [{ key: "ICE", places: 10 }, { key: "ES", places: 10 }]);
+
+  // Rotura aislada de un único elemento en Weekend.finish
+  const { def, track } = circuit("monza");
+  const st = newWeekend(1, def, TEAMS, 90, 2027);
+  preparePu(st, undefined, TEAMS.length * 2, quotaFor(24, 2027), 24);
+  assert.ok(st.pu?.[0].elements, "preparePu inicializa los 6 elementos en 2027+");
+  const wk = new Weekend(st, track, TEAMS, TEAMS[0].id);
+  const fp1 = wk.build("FP1");
+  fp1.cars[0].puBroken = true;
+  fp1.cars[0].puBrokenElem = "TC";
+  wk.finish(fp1);
+  assert.equal(st.pu![0].elements!.TC.units[0].broken, true, "TC marcado como roto");
+  assert.equal(st.pu![0].elements!.TC.cur, 1, "TC sustituido por nueva unidad");
+  for (const k of PU_ELEMENTS) {
+    if (k === "TC") continue;
+    assert.equal(st.pu![0].elements![k].units[0].broken, undefined, `${k} sigue intacto`);
+  }
+
+  // Compatibilidad legada 2026
+  const st26 = newWeekend(1, def, TEAMS, 91, 2026);
+  preparePu(st26, undefined, TEAMS.length * 2, quotaFor(24, 2026), 24);
+  assert.equal(st26.pu![0].elements, undefined, "en 2026 se conserva el formato legado");
 });
