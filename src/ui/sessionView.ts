@@ -2197,7 +2197,8 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
         : `<button class="cl letp" data-a="let" data-i="${i}" title="Dejar pasar a ${esc(mate.d.abrev)}"><i>▼ ${mate.d.abrev} ${f(gb)}</i><b>Dejar pasar</b></button>`;
       // verde si el hueco mejora (te acercas al de delante o te alejas del de atrás), amarillo si empeora
       // modo adelantamiento / DRS (y aero activa X o Z): junto al de delante, que es contra quien se usa
-      const aid = c.drs ? ` · ${sess.aidShort ?? ""}` : sess.era.activeAero && sess.xModeWetOff ? " · Z" : sess.era.activeAero && c.xMode ? " · X" : "";
+      const y2027 = (sess.opt.year ?? 2026) >= 2027;
+      const aid = c.drs ? ` · ${sess.aidShort ?? ""}` : sess.era.activeAero && sess.xModeWetOff ? (y2027 ? (sess.lowGrip && c.wing <= 0.014 && sess.flag === "green" ? " · SM½" : " · CM") : " · Z") : sess.era.activeAero && c.xMode ? (y2027 ? " · SM" : " · X") : "";
       return cell(`▲ ${ahead ? ahead.d.abrev : ""}${aid}`, f(ga), gapTrend(c.id * 2, ahead?.id, ga, -1)) + behindCell
         + cell("Última", lap1(lt), ltCls)
         + cell("Ruedas", temps, "tc") + fuelCell(c, d, i, cell)
@@ -2447,9 +2448,11 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       if (m < lap * 0.15) return `<span class="yellow">⚠ Muy justo (${plan}): abriría la última lanzada con ${Math.round(m)} s de margen.</span>`;
       return `<span class="green">✓ Da tiempo (${plan}): ${fmtClock(m)} de margen para abrir la última lanzada.</span>`;
     };
+    const y2027 = (sess.opt.year ?? 2026) >= 2027;
+    const needNewMed = y2027 && sess.kind === "SQ" && part.compound === "M" && water <= WET.si;
     open(`<b class="up">${esc(c.d.nombre)} · ${part.name}</b>
-      <div class="small dim">${part.compound ? `Obligatorio: ${COMPOUNDS[part.compound].name.toLowerCase()} (salvo en mojado). ` : ""}Agua en pista ${water.toFixed(2)} mm. Quedan ${fmtClock(sess.remaining())}.</div>
-      ${setButtons(c, (s) => !part.compound || water > WET.si || s.c === part.compound)}
+      <div class="small dim">${part.compound ? `Obligatorio: ${COMPOUNDS[part.compound].name.toLowerCase()}${needNewMed ? " nuevo" : ""} (salvo en mojado). ` : ""}Agua en pista ${water.toFixed(2)} mm. Quedan ${fmtClock(sess.remaining())}.</div>
+      ${setButtons(c, (s) => !s.reservedQ3 && (!part.compound || water > WET.si || (s.c === part.compound && (!needNewMed || s.laps === 0))))}
       <h2>Vueltas lanzadas <span class="dim small" style="text-transform:none">· ${wetChain ? "en mojado se encadenan" : "con una de enfriamiento entre medias"}</span></h2><div class="seg" id="laps">${[1, 2, 3].map((n) => `<button data-n="${n}" class="${n === laps ? "on" : ""}">${n}${fits(n) < 0 ? " ✗" : ""}</button>`).join("")}</div>
       <div class="small" id="lapsinfo" style="margin:4px 0 8px">${fitText(laps)}</div>
       <div class="btnrow" style="padding:0"><button data-close>Cancelar</button><button class="red" id="go" disabled>Salir ahora</button></div>`, (el, close) => {

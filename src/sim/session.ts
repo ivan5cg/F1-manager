@@ -981,6 +981,10 @@ export class Session {
   private moTime = 18;
   /** Aero activa 2026 desactivada por dirección de carrera debido a pista mojada (todos corren en Modo Z). */
   xModeWetOff = false;
+  /** Condiciones de baja adherencia declaradas por dirección de carrera (2027+, Art. B1.5.11). */
+  lowGrip = false;
+  /** Overtake Mode habilitado (2027+, Art. B7.2.2). */
+  overtakeEnabled = false;
   /** Distancia (m) tras la meta en la que la salida en dos filas no aplica bloqueo longitudinal (antes de la primera frenada). */
   private launchClear = 330;
   /** Reglajes: lo que no cambia en la sesión (ver setup.ts y setupAt). */
@@ -1067,7 +1071,10 @@ export class Session {
       this.moTime = Math.max(4, ms.reduce((a, m, i) => a + (m.xZone ? this.tRef[i] : 0), 0));
       this.launchClear = clamp(this.track.t1Dist - 15, 140, 330);
     }
+    const y2027 = (opt.year ?? 2026) >= 2027;
     this.xModeWetOff = this.era.activeAero && this.avgWater() > XMODE_WET_OFF;
+    this.lowGrip = y2027 && this.xModeWetOff;
+    this.overtakeEnabled = y2027 ? (!isRaceKind(this.kind) && !this.lowGrip) : false;
     this.updateWind();
     // ¿compensa ir a rebufo de otro en una vuelta lanzada? (Monza sí; en circuitos de curvas, aire limpio)
     let bestG = 9, bestNet = 0;
@@ -1098,7 +1105,6 @@ export class Session {
     this.fuelPerLap = (72 * this.track.length) / 305000;
     this.laps = opt.laps ?? this.track.laps;
     this.durationS = (opt.minutes ?? 60) * 60;
-    const y2027 = (opt.year ?? 2026) >= 2027;
     if (this.kind === "Q") { this.parts = partsFor(y2027 ? Q_PARTS_2027 : Q_PARTS, opt.entrants.length); this.breaks = y2027 ? Q_BREAKS_2027 : Q_BREAKS; }
     if (this.kind === "SQ") { this.parts = partsFor(SQ_PARTS, opt.entrants.length); this.breaks = y2027 ? SQ_BREAKS_2027 : SQ_BREAKS; }
     if (this.parts.length) this.durationS = this.parts[0].minutes * 60;
@@ -1518,12 +1524,27 @@ export class Session {
     this.wasRaining = now;
     if (this.era.activeAero) {
       const aw = this.avgWater();
+      const y2027 = (this.opt.year ?? 2026) >= 2027;
       if (!this.xModeWetOff && aw > XMODE_WET_OFF) {
         this.xModeWetOff = true;
-        this.log({ kind: "control", text: "⚡ Dirección de carrera: aerodinámica activa (Modo X) desactivada por pista mojada", important: true });
+        if (y2027) {
+          this.lowGrip = true;
+          this.overtakeEnabled = false;
+          this.log({ kind: "control", text: "⚡ Dirección de carrera: condiciones de baja adherencia (Overtake desactivado, aero activa parcial)", important: true });
+        } else {
+          this.log({ kind: "control", text: "⚡ Dirección de carrera: aerodinámica activa (Modo X) desactivada por pista mojada", important: true });
+        }
       } else if (this.xModeWetOff && aw < XMODE_WET_ON) {
+        // Art. B1.5.11b.i: en Q/SQ solo puede volverse a adherencia normal si quedan más de 5 min en la tanda
+        if (y2027 && isQualiKind(this.kind) && this.remaining() <= 300) return;
         this.xModeWetOff = false;
-        this.log({ kind: "control", text: "🟢 Dirección de carrera: aerodinámica activa (Modo X) habilitada", important: false });
+        if (y2027) {
+          this.lowGrip = false;
+          if (!isRaceKind(this.kind) && this.flag === "green") this.overtakeEnabled = true;
+          this.log({ kind: "control", text: "🟢 Dirección de carrera: condiciones de adherencia normal (Straight Mode completo)", important: false });
+        } else {
+          this.log({ kind: "control", text: "🟢 Dirección de carrera: aerodinámica activa (Modo X) habilitada", important: false });
+        }
       }
     }
   }
@@ -2268,8 +2289,11 @@ export class Session {
       power += MO_POWER * moScale;
     }
     let dragCut = -c.team.resistencia - WATER_DRAG * Math.min(3, water);
-    // aero activa 2026: cuando el Modo X está cerrado en recta (pista mojada, neutralización o morro dañado), se corre en Modo Z (+resistencia)
-    if (this.era.activeAero && m.xZone && !this.xModeAllowed(c)) dragCut -= XMODE_DRAG * m.throttle;
+    // aero activa: en baja adherencia 2027+ se permite activación parcial (delantero Straight Mode, trasero Corner Mode)
+    if (this.era.activeAero && m.xZone && !this.xModeAllowed(c)) {
+      const partial = (this.opt.year ?? 2026) >= 2027 && this.lowGrip && this.flag === "green" && c.wing <= 0.014;
+      dragCut -= XMODE_DRAG * (partial ? 0.55 : 1) * m.throttle;
+    }
     if (c.aheadId >= 0) dragCut += tow(c.followGap) * wake(c.aheadDl ?? 0, WAKE_TOW) * m.throttle;
     dragCut -= 100 * air;
     if (su) dragCut -= this.setupK!.dragPerA * su.ea;
@@ -2632,14 +2656,28 @@ export class Session {
       else this.sessionLine(c, k);
       if (c.loc !== "track") return;
     }
+    const y2027 = (this.opt.year ?? 2026) >= 2027;
     c.xMode = this.era.activeAero && m.xZone && this.xModeAllowed(c);
     if (this.era.ayuda === "mo") {
-      // 2026: un único punto de detección por vuelta da derecho al Modo Adelantamiento toda la vuelta siguiente
-      if (m.moDetect) {
-        c.drsEligible = isRaceKind(this.kind) && this.flag === "green" && this.leaderLap + 1 >= this.drsEnabledFromLap && c.followGap < 1.0 && this.avgWater() < 0.35;
+      if (y2027) {
+        // Art. B7.2.2: en LTCS habilitado salvo lowGrip; en TTCS tras el 1.er cruce del líder por detección
+        if (!isRaceKind(this.kind)) this.overtakeEnabled = !this.lowGrip && this.flag === "green";
+        else if (this.flag !== "green" || this.lowGrip) this.overtakeEnabled = false;
+        else if (m.moDetect && c.id === this.leaderId) this.overtakeEnabled = true;
+        if (m.moDetect) {
+          // this.overtakeEnabled sigue la disponibilidad FIA en LTCS, pero drsEligible queda acotado a carrera (isRaceKind) para no sesgar la calibración de pole en clasificación (DEPLOY_TRIM)
+          c.drsEligible = isRaceKind(this.kind) && this.overtakeEnabled && this.flag === "green" && !this.lowGrip && c.followGap < 1.0;
+        }
+        if (this.flag !== "green" || this.lowGrip) { c.drsEligible = false; c.drs = false; }
+        else c.drs = c.drsEligible && m.xZone && c.soc > 0.05;
+      } else {
+        // 2026: un único punto de detección por vuelta da derecho al Modo Adelantamiento toda la vuelta siguiente
+        if (m.moDetect) {
+          c.drsEligible = isRaceKind(this.kind) && this.flag === "green" && this.leaderLap + 1 >= this.drsEnabledFromLap && c.followGap < 1.0 && this.avgWater() < 0.35;
+        }
+        if (this.flag !== "green") { c.drsEligible = false; c.drs = false; }
+        else c.drs = c.drsEligible && m.xZone && c.soc > 0.05;
       }
-      if (this.flag !== "green") { c.drsEligible = false; c.drs = false; }
-      else c.drs = c.drsEligible && m.xZone && c.soc > 0.05;
     } else {
       if (m.drsDetect) {
         c.drsEligible = isRaceKind(this.kind) && this.era.ayuda !== "ninguna" && this.flag === "green" && this.leaderLap + 1 >= this.drsEnabledFromLap && c.followGap < 1.0 && this.avgWater() < 0.35;
@@ -2700,6 +2738,7 @@ export class Session {
       if (lap > 1 && real && lt < c.best) { c.best = lt; c.bestTyre = c.tyres!.c; }
       if (lap > 1 && real && lt < this.bestLap) this.bestLap = lt;
       c.tyres!.laps++;
+      if (this.kind === "SPRINT") c.tyres!.sprintLaps = (c.tyres!.sprintLaps ?? 0) + 1;
       c.lapStart = c.cross[k];
       // en carrera la pista también se engoma (si llovió por la mañana, sale verde y mejora vuelta a vuelta)
       this.rubber = Math.min(1, this.rubber + 0.0009);
@@ -2853,6 +2892,7 @@ export class Session {
       this.unlapWait = 0;
       for (const c of this.cars) { c.scGoT = undefined; c.unlap = undefined; }
       this.drsEnabledFromLap = lap + 3;
+      if ((this.opt.year ?? 2026) >= 2027) this.overtakeEnabled = !this.lowGrip;
       this.log({ kind: "control", text: "🟢 ¡Relanzada! Bandera verde.", important: true, pause: true, code: "verde" });
     }
     // mucha agua pero sin llegar a bandera roja: coche de seguridad
@@ -3119,9 +3159,10 @@ export class Session {
   startRun(c: Car, run: Run) {
     if (c.loc !== "garage" || this.flag === "red" || this.remaining() <= 0) return false;
     const set = c.e.sets.find((s) => s.id === run.setId && !s.returned);
-    if (!set) return false;
+    if (!set || set.reservedQ3) return false;
     const part = this.parts[this.part];
     if (part?.compound && set.c !== part.compound && this.avgWater() < WET.si) return false;
+    if ((this.opt.year ?? 2026) >= 2027 && this.kind === "SQ" && part?.compound === "M" && set.laps > 0 && this.avgWater() < WET.si) return false;
     this.mount(c, set);
     c.fuel = run.fuel;
     c.run = { ...run, phase: "out", done: 0, startT: this.t, lapsData: [], lapsInfo: [] };
@@ -3252,10 +3293,13 @@ export class Session {
       this.chequered = false;
       this.partT = 0;
       this.durationS = this.parts[this.part].minutes * 60;
-      // reglamento 2026: los que pasan a Q3 reciben un juego extra de blandos solo para esa parte (se devuelve al
-      // acabar la clasificación, ver Weekend.finish). Así nadie llega a Q3 sin un juego nuevo.
+      // reglamento 2026: juego extra Q3_SET; 2027+ (Art. B6.3.8a.i): se desbloquea el S8 reservado dentro de los 8 blandos
       if (this.kind === "Q" && this.parts[this.part].advance === null) {
-        for (const c of ord.slice(0, part.advance)) if (!c.e.sets.some((x) => x.id === Q3_SET)) c.e.sets.push(newSet("S", Q3_SET));
+        if ((this.opt.year ?? 2026) >= 2027) {
+          for (const c of ord.slice(0, part.advance)) for (const x of c.e.sets) if (x.reservedQ3) x.reservedQ3 = false;
+        } else {
+          for (const c of ord.slice(0, part.advance)) if (!c.e.sets.some((x) => x.id === Q3_SET)) c.e.sets.push(newSet("S", Q3_SET));
+        }
       }
     } else {
       this.finished = true;
@@ -3488,7 +3532,9 @@ export class Session {
     const keep = (x: Car) => ({ fg: x.followGap, ah: x.aheadId, drs: x.drs, n: x.noise, dl: x.aheadDl, off: x.offLine });
     const put = (x: Car, k: { fg: number; ah: number; drs: boolean; n: number; dl?: number; off?: number }) => { x.followGap = k.fg; x.aheadId = k.ah; x.drs = k.drs; x.noise = k.n; x.aheadDl = k.dl; x.offLine = k.off; };
     const kc = keep(c), ka = keep(a);
-    const moOn = this.flag === "green" && this.leaderLap + 1 >= this.drsEnabledFromLap && this.avgWater() < 0.35;
+    const moOn = (this.opt.year ?? 2026) >= 2027
+      ? this.flag === "green" && this.overtakeEnabled && !this.lowGrip
+      : this.flag === "green" && this.leaderLap + 1 >= this.drsEnabledFromLap && this.avgWater() < 0.35;
     c.noise = 0; a.noise = 0;
     c.followGap = 99; a.followGap = 99;
     const water = this.water[m.i];

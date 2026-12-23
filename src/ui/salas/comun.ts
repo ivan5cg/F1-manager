@@ -127,7 +127,7 @@ export function empezarFinDeSemana(nav: Nav, s: SeasonState) {
   const cal = calendarOf(s);
   if (s.round >= cal.length) return;
   if (!s.weekend || s.weekend.round !== s.round + 1) {
-    s.weekend = newWeekend(s.round + 1, circuitOf(s, cal[s.round]), TEAMS, s.seed * 1000 + s.round * 97 + 1);
+    s.weekend = newWeekend(s.round + 1, circuitOf(s, cal[s.round]), TEAMS, s.seed * 1000 + s.round * 97 + 1, yearOf(s));
     s.weekend.year = yearOf(s);
     // paquete aerodinámico nuevo: el programa de libres para probarlo (el último elegido, o equilibrado)
     if (s.dev?.aero?.pkgs.some((p) => p.ready === s.round)) s.weekend.pkgTest = s.dev.aero.pkgs.find((p) => p.ready === s.round)!.programa ?? "equilibrado";

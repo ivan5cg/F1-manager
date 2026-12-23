@@ -2,18 +2,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { circuit, TEAMS } from "../scripts/banco";
-import { Weekend, newWeekend } from "../src/sim/weekend";
+import { Weekend, newWeekend, raceLapsOf } from "../src/sim/weekend";
 import { Q_PARTS, Q_PARTS_2027 } from "../src/sim/session";
 import { quotaFor, puPenalty, nextPuPenalty, type PuState } from "../src/sim/powerunit";
-import { newSet } from "../src/sim/tyres";
+import { allocation, newSet, DRY } from "../src/sim/tyres";
 
-function buildSession(circuitId: string, kind: "Q" | "SQ" | "SPRINT" | "RACE", year?: number, seed = 42) {
+function buildSession(circuitId: string, kind: "Q" | "SQ" | "SPRINT" | "RACE" | "FP1", year?: number, seed = 42) {
   const { def, track } = circuit(circuitId);
-  const st = newWeekend(1, def, TEAMS, seed);
+  const st = newWeekend(1, def, TEAMS, seed, year);
   if (kind === "SQ" || kind === "SPRINT") st.sprint = true;
   st.year = year;
   const wk = new Weekend(st, track, TEAMS, TEAMS[0].id);
-  return { wk, st, sess: wk.build(kind) };
+  return { wk, st, track, def, sess: wk.build(kind) };
 }
 
 test("Bloque 1 · Clasificación 2027: Q3 de 13 min y pausas de 7 min en Q y SQ", () => {
@@ -141,6 +141,7 @@ test("Bloque 1 · Secuencia de salida Pre-Start de 5 s desde 2027", () => {
   assert.equal(s27.preStartS(), 5);
   assert.equal(s27.isPreStart(), true);
   assert.equal(s27.startLights(), 0);
+  s26.laps = s27.laps;
   assert.equal(s27.startHoldMax(), s26.startHoldMax() + 5);
 
   s27.startHold = 4.9;
@@ -150,4 +151,127 @@ test("Bloque 1 · Secuencia de salida Pre-Start de 5 s desde 2027", () => {
   s27.startHold = 6.1;
   assert.equal(s27.isPreStart(), false);
   assert.equal(s27.startLights(), 1);
+});
+
+test("Bloque 2 · Distancia de carrera: 290 km en 2027, 305 km en 2026/2028+ y Mónaco 260 km", () => {
+  const { def, track } = circuit("monza");
+  const l26 = raceLapsOf(def, track.length, 2026);
+  const l27 = raceLapsOf(def, track.length, 2027);
+  const l28 = raceLapsOf(def, track.length, 2028);
+  assert.equal(l26, def.vueltas);
+  assert.equal(l28, def.vueltas);
+  assert.equal(l27, Math.ceil(290_000 / track.length));
+  assert.ok(l27 < l26, `Monza 2027 (${l27}) debe tener menos vueltas que 2026 (${l26})`);
+
+  const mon = circuit("monaco");
+  assert.equal(raceLapsOf(mon.def, mon.track.length, 2027), Math.ceil(260_000 / mon.track.length));
+});
+
+test("Bloque 2 · Dotación de neumáticos 2027 y reserva de Q3 dentro de los 8 blandos", () => {
+  const count = (sets: ReturnType<typeof allocation>, c: string) => sets.filter((s) => s.c === c).length;
+
+  const n26 = allocation(false, 2026);
+  assert.equal(count(n26, "I"), 4);
+  assert.equal(count(n26, "W"), 3);
+  assert.ok(n26.every((s) => !s.reservedQ3));
+
+  const n27 = allocation(false, 2027);
+  assert.equal(count(n27, "S"), 8);
+  assert.equal(count(n27, "I"), 5);
+  assert.equal(count(n27, "W"), 2);
+  assert.equal(n27.find((s) => s.id === "S8")?.reservedQ3, true);
+
+  const sp27 = allocation(true, 2027);
+  assert.equal(count(sp27, "I"), 6);
+  assert.equal(count(sp27, "W"), 2);
+  assert.ok(sp27.every((s) => !s.reservedQ3));
+});
+
+test("Bloque 2 · Devoluciones 2027: reserva Q3 en normal y 1+1+3 en sprint", () => {
+  // Normal: tras Q, top 10 devuelven 1 blando (S8) y quedan con 6 si hubo 6 en libres; los eliminados conservan S8 desbloqueado
+  const { wk, st, sess: qSess } = buildSession("monza", "Q", 2027);
+  qSess.cars.forEach((c, i) => {
+    c.bestByPart[0] = 80 + i;
+    if (i < 10) { c.bestByPart[2] = 79 + i; c.eliminated = false; }
+    else { c.eliminated = true; c.elimPart = 1; }
+  });
+  qSess.part = 2;
+  wk.finish(qSess);
+  const topSets = st.sets[qSess.cars[0].id];
+  const elimSets = st.sets[qSess.cars[15].id];
+  assert.equal(topSets.find((s) => s.id === "S8")?.returned, true, "quien pasa a Q3 devuelve S8");
+  assert.equal(elimSets.find((s) => s.id === "S8")?.returned, undefined, "el eliminado conserva S8");
+  assert.equal(elimSets.find((s) => s.id === "S8")?.reservedQ3, false, "y queda desbloqueado");
+
+  // Sprint: tras FP1 (1), Sprint (1 con más sprintLaps) y Q (3) quedan 7 de seco
+  const { def, track } = circuit("interlagos");
+  const stSp = newWeekend(1, def, TEAMS, 42, 2027);
+  stSp.sprint = true;
+  const wkSp = new Weekend(stSp, track, TEAMS, TEAMS[0].id);
+  const fp1 = wkSp.build("FP1");
+  wkSp.finish(fp1);
+  const leftDry = () => stSp.sets[0].filter((s) => !s.returned && DRY.includes(s.c)).length;
+  assert.equal(leftDry(), 11, "tras FP1 quedan 11 de seco");
+
+  const sp = wkSp.build("SPRINT");
+  const target = stSp.sets[0].find((s) => s.c === "M" && !s.returned)!;
+  target.sprintLaps = 15;
+  wkSp.finish(sp);
+  assert.equal(target.returned, true, "tras la Sprint se devuelve el juego con más vueltas en Sprint");
+  assert.equal(leftDry(), 10, "tras Sprint quedan 10 de seco");
+
+  const qSp = wkSp.build("Q");
+  wkSp.finish(qSp);
+  assert.equal(leftDry(), 7, "tras Q de Sprint quedan 7 de seco");
+});
+
+test("Bloque 2 · SQ1/SQ2 2027 exige Medio nuevo y bloquea S8 reservado antes de Q3", () => {
+  const { sess: q27 } = buildSession("monza", "Q", 2027);
+  q27.water.fill(0);
+  const c = q27.cars[0];
+  assert.equal(q27.startRun(c, { kind: "quali", setId: "S8", pushLaps: 1, fuel: 5 }), false, "no se puede usar S8 antes de Q3");
+
+  const { sess: sq27 } = buildSession("interlagos", "SQ", 2027);
+  sq27.water.fill(0);
+  const cs = sq27.cars[0];
+  const m1 = cs.e.sets.find((s) => s.c === "M")!;
+  m1.laps = 2;
+  assert.equal(sq27.startRun(cs, { kind: "quali", setId: m1.id, pushLaps: 1, fuel: 5 }), false, "en SQ1 2027 no se permite Medio usado");
+  const m2 = cs.e.sets.find((s) => s.c === "M" && s.laps === 0)!;
+  assert.equal(sq27.startRun(cs, { kind: "quali", setId: m2.id, pushLaps: 1, fuel: 5 }), true, "en SQ1 2027 sí se permite Medio nuevo");
+});
+
+test("Bloque 2 · Overtake Mode 2027+ y Condiciones de Baja Adherencia (Low Grip)", () => {
+  const { sess: q27 } = buildSession("monza", "Q", 2027);
+  q27.water.fill(0.4);
+  q27.flag = "green";
+  (q27 as unknown as { weatherRadio: () => void }).weatherRadio();
+  assert.equal(q27.lowGrip, true, "se declara Baja Adherencia con agua");
+  assert.equal(q27.overtakeEnabled, false, "Overtake deshabilitado en Baja Adherencia");
+
+  // Con <= 5 min restantes en Q no puede volver a adherencia normal (Art. B1.5.11b.i)
+  q27.water.fill(0.05);
+  q27.partT = q27.durationS - 200;
+  (q27 as unknown as { weatherRadio: () => void }).weatherRadio();
+  assert.equal(q27.lowGrip, true, "no se vuelve a normal con <= 5 min en Q");
+
+  // Con > 5 min restantes sí puede volver a normal
+  q27.partT = q27.durationS - 400;
+  (q27 as unknown as { weatherRadio: () => void }).weatherRadio();
+  assert.equal(q27.lowGrip, false, "vuelve a normal con > 5 min en Q");
+
+  // Carrera: deshabilitado antes del 1.er cruce del líder por moDetect; habilitado al cruzar
+  const { sess: r27, track } = buildSession("monza", "RACE", 2027);
+  r27.water.fill(0);
+  r27.flag = "green";
+  r27.lowGrip = false;
+  r27.leaderId = r27.cars[0].id;
+  assert.equal(r27.overtakeEnabled, false, "Overtake deshabilitado antes del 1.er cruce de detección");
+  const detIdx = track.ms.findIndex((m) => m.moDetect);
+  assert.ok(detIdx >= 0);
+  const lead = r27.cars[0];
+  lead.loc = "track";
+  lead.tyres = lead.e.sets[0];
+  (r27 as unknown as { onMsEnter: (car: typeof lead, k: number) => void }).onMsEnter(lead, detIdx);
+  assert.equal(r27.overtakeEnabled, true, "Overtake habilitado tras el 1.er cruce de detección del líder");
 });
