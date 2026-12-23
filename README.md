@@ -610,6 +610,10 @@ de dibujo por fotograma. Tocando el medidor se pasa a la calidad siguiente. Si e
 el contexto WebGL al cambiar de aplicación y no logra restaurarlo al volver, la vista salta al mapa 2D con un aviso para
 evitar la pantalla negra.
 
+Spa, Baréin e Interlagos se ven **reconstruidos sobre su foto aérea** (bordes, pianos, gravas, escapatorias y defensas
+medidos). En Ajustes → «Circuitos detallados» se vuelve al circuito normal. Los demás reconstruidos se prueban con
+`?tramos=ID` en la URL.
+
 Alrededor de la pista hay edificio de boxes con un garaje por equipo (con su cartel), puestos en el muro y
 motorhomes y camiones en el paddock, la zona de la FIA al final del paddock (torre de control, centro de medios y
 helipuerto), tribunas con su perfil de verdad (gradas en pendiente con público y cubierta
