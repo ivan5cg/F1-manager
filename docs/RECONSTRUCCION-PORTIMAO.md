@@ -23,13 +23,24 @@ Con `npm run dev`: `/vuelta.html?circuito=portimao&metro=1420` (con `&original`,
 - **Esri**: satélite de 0,31 m y 8,5 m de error declarado. Las fotos no se guardan en el repositorio.
 - **Las dos no casan, y no basta con moverlas**: la de Esri está unos 1,2 m desplazada en norte-sur (mediana), pero el desvío cambia unos 2 m según la zona. Se ha medido en 964 ventanas y se ha corregido con un campo suave, `rectifica-portimao.json`. El desvío medio que queda es de 0,12 m en este-oeste y 0,20 m en norte-sur; en el 5 % de las ventanas pasa de 0,45 y 0,8 m.
 - **Por qué hacen falta las dos**: en la de la DGT el asfalto y la grava se separan bien, pero la hierba está seca. En la de Esri la hierba está verde, y el asfalto claro y la grava casi se confunden. `colores.py` admite ahora esa segunda foto con `"hierba"`.
-- **Cambios entre 2023 y 2025**: una zona blanca nueva a la izquierda de la recta (248–270 m), la isla de la horquilla repintada de azul y grava donde había asfalto junto a la valla de la curva 11. Manda la de 2025.
+- **Cambios entre 2023 y 2025**: una zona blanca nueva a la izquierda de la recta (248–270 m), la isla de la horquilla, azul en febrero y roja en la foto aérea posterior, y grava donde había asfalto junto a la valla de la curva 11. Manda la de 2025.
 - **Variante**: el eje sigue la de Gran Premio en toda la vuelta, con sus 15 curvas. Los enlaces se dibujan como asfalto: 412–545 m (curva 1), 1350–1380 y 1540–1570 m (horquilla), 1758–1795 a 2300–2325 m, 3062–3086 a 3314–3336 m, 3395–3555 m (exterior de la curva 14) y 3750–3990 m (última curva).
 - **Obras para 2027**: ni la prensa portuguesa ni el circuito anuncian ninguna en la pista. No se ha dibujado nada que no esté en las fotos.
 
-### Mejores fuentes, sin usar
+### Contraste con la foto aérea de 2025
 
-- **Ortofoto aérea de la DGT de 2025**: 0,25 m, tomada entre marzo y julio de 2025, con licencia CC BY 4.0. Su [ficha oficial](https://snig.dgterritorio.gov.pt/rndg/srv/por/catalog.search#/metadata/96d83932-f957-40d6-a2ea-3a25751c4b2d) da un WMS público, `https://geo.dgterritorio.gov.pt/wms/ortos2025`. No se ha podido probar: la red del entorno no permite ese servidor. Es la primera que conviene contrastar.
+La DGT tiene una ortofoto aérea de 0,25 m, tomada entre marzo y julio de 2025, con licencia CC BY 4.0 y un WMS sin clave. Está en `fuentes.json` como `aerea`. Se consiguió con el circuito ya terminado, y se ha usado para comprobar los bordes con el mismo detector en las dos fotos, en 1509 de los 1553 cortes:
+
+- **La forma de los bordes es buena**: descontado lo que se desplaza la foto en cada zona, difieren 0,14 m de media y 0,35 m en el percentil 95.
+- **La foto de 2023 está algo desplazada**: 0,5 m de media, y más de 1 m en el 15 % de la vuelta, sobre todo en 1131–1368, 2157–2286 y 4335–4548 m. El máximo es de unos 2 m. Puede ser el desnivel, que deforma el satélite.
+- **La calzada sale estrecha en 900–1350 m**: 12,9 m, cuando en la aérea mide 13,6 m. En el resto la diferencia es menor (0,2 m de mediana).
+- **La aérea casa mejor con el eje**: con su propio encaje por el peor punto, el centro se desviaría 1,1 m de media y 2,5 m como máximo, en vez de 1,4 y 3,3 m.
+- **Cambio visto**: la isla de la horquilla está ahora pintada de rojo. Se dibuja así.
+
+Los bordes no se han rehecho con ella. Habría que mover también las defensas, las superficies y el encaje.
+
+### Sin usar
+
 - **Modelo del terreno de 0,5 m** (`MDT-50cm`), con licencia CC BY 4.0. Los ficheros son de 2024 y cubren el circuito con seis teselas. Serviría para medir los peraltes y el relieve, pero el [centro de datos](https://cdd.dgterritorio.gov.pt/) pide iniciar sesión para descargarlo.
 
 ## Encaje
@@ -75,7 +86,7 @@ Con `npm run dev`: `/vuelta.html?circuito=portimao&metro=1420` (con `&original`,
   - Por la derecha, en 821–1134 m (curva 4), 1451–1903 m (de la 5 a la 7), 2482–2720 m (de la 9 a la 10) y 2999–3292 m (de la 12 a la 13, más larga que en el juego).
   - Por la izquierda, en 1947–2242 m (de la 7 a la 8), 2708–2938 m (de la 11 a la 12) y 3422–4326 m (de la 14 al final de la 15). La curva 15 no tiene ninguna en el juego.
 - **Franja de asfalto** claro entre el piano y la grava, de 5 a 20 m, en casi todas las curvas.
-- **Pintura**: franja roja de 2 a 3 m por fuera de los pianos, verde junto a casi todas las curvas, isla azul en la horquilla, zona blanca en la curva 9, amarilla por dentro de la 15 y punta blanca a la salida de boxes. Son colores planos, sin rótulos.
+- **Pintura**: franja roja de 2 a 3 m por fuera de los pianos, verde junto a casi todas las curvas, isla roja en la horquilla, zona blanca en la curva 9, amarilla por dentro de la 15 y punta blanca a la salida de boxes. Son colores planos, sin rótulos.
 - **Bloques naranjas** en siete vértices. En la foto tienen relieve; aquí son pintura.
 - **Hierba**: va en la capa `fondo`.
 
@@ -151,7 +162,7 @@ Se han mirado todas las curvas en vista aérea y las principales a bordo, ademá
 
 - **Peraltes**: sin hacer. El modelo de alturas pide iniciar sesión. No se han estimado.
 - **Relieve**: el juego tiene unos 30 m de desnivel, de una fuente poco fina. No se ha contrastado con el LIDAR. Los tramos llevan `relieveSuave`, porque hay partes próximas a distinta altura.
-- El día de la foto de 2023, y los cambios posteriores a febrero de 2025.
-- La exactitud absoluta: no hay una tercera fuente que diga cuál de las dos fotos está mejor situada.
+- El día de la foto de 2023, y los cambios posteriores a julio de 2025.
+- La exactitud absoluta: la foto aérea es la mejor referencia, y frente a ella el error llega a unos 2 m.
 - Las alturas y formas de los pianos, los bloques naranjas y las defensas.
 - No se ha contrastado con vídeo a bordo real ni medido en un móvil.

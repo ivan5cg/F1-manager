@@ -34,7 +34,8 @@
   },
   "portimao": {
     "foto": { "nombre": "DGT OrtoSat2023, satélite de 2023, 0,3 m (Portugal, acceso sin restricciones)", "url": "https://ortos.dgterritorio.gov.pt/wms/ortosat2023?service=WMS&version=1.3.0&request=GetMap&layers=ortoSat2023-CorVerdadeira&styles=&crs=EPSG:3857&bbox={caja}&width={ancho}&height={alto}&format=image/jpeg" },
-    "contraste": { "nombre": "Esri World Imagery, satélite del 06-02-2025, 0,31 m, llevado a la foto de la DGT", "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", "rectifica": "scripts/reconstruccion/rectifica-portimao.json" }
+    "contraste": { "nombre": "Esri World Imagery, satélite del 06-02-2025, 0,31 m, llevado a la foto de la DGT", "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", "rectifica": "scripts/reconstruccion/rectifica-portimao.json" },
+    "aerea": { "nombre": "DGT Ortos2025, foto aérea de marzo a julio de 2025, 0,25 m (Portugal, CC BY 4.0)", "url": "https://geo.dgterritorio.gov.pt/wms/ortos2025?service=WMS&version=1.3.0&request=GetMap&layers=Ortos2025-RGB&styles=&crs=EPSG:3857&bbox={caja}&width={ancho}&height={alto}&format=image/jpeg" }
   },
   "fuji": {
     "foto": { "nombre": "GSI Seamlessphoto (Japón)", "url": "https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg", "zoomMax": 18 }
