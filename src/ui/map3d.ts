@@ -48,7 +48,8 @@ import {
   cotaYPeralteMeta, construyeRealPitDesdeMeta, mideExplanadaGlb, escalaMonoplazaAerea1a1,
 } from "./map3d/circuitoGlb";
 import { creaMaterialesCircuitoGlb } from "./map3d/materialesGlb";
-import { cargaTramos, pideTramos, tramosCargados } from "./map3d/tramosCircuito";
+import { cargaTramos, tramosCargados } from "./map3d/tramosCircuito";
+import { pideTramos } from "./map3d/reconstruidos";
 
 /** Lo que hay que descargar antes de createMap3d: el entorno del circuito (es lo que devuelve) y, si se piden, sus tramos. */
 export const loadTrackEnv = async (id) => (await Promise.all([cargaEntorno(id), cargaTramos(id)]))[0];
@@ -84,6 +85,9 @@ const perfilesLocales = tramosCargados(track.id) ??
   opt.tramosLocales ?? (opt.tramoLocal ? [opt.tramoLocal] : []);
 // Mantener en el mismo sistema el carril, los cajones y el recorrido visual.
 const pitCalibrado = activar ? perfilesLocales.find(p=>p.desplazamientoBoxes)?.desplazamientoBoxes : undefined;
+// Los tramos van siempre a su tamaño. Jugando, de lejos se les pone encima un trazado que engorda con la distancia, como
+// el de los demás circuitos: sin él la pista no se ve en la vista general de un móvil. En el editor no.
+const trazadoLejano = perfilesLocales.length > 0 && !opt.scale1a1 ? { uW: { value: 1 }, uS: { value: 0.01 }, malla: null } : null;
 if (perfilesLocales.length) opt.scale1a1=true;
 // Defensas medidas sobre la foto, en las coordenadas de la escena: los coches en boxes se apartan de ellas.
 const defensasLocales = perfilesLocales.flatMap(p => p.vallado.flatMap(l => l.slice(1).map((q, i) => [l[i][0], -l[i][1], q[0], -q[1]])));
@@ -2569,6 +2573,14 @@ function buildWorld() {
     .map(u => [u, 0, .03, u]);
   conservarBoxes = false;
   road = ribbon(0, n, () => carriles, ribbonMat(vis.asphaltColor ?? 0x5a606a, 1, -4), 4, true);
+  if (trazadoLejano) {
+    conservarBoxes = true; // también donde hay tramos
+    const mat = ribbonMat(vis.asphaltColor ?? 0x5a606a, 1, -8, { uW: trazadoLejano.uW, uS: trazadoLejano.uS });
+    mat.depthWrite = false; // los coches, que se dibujan después, van siempre encima
+    trazadoLejano.malla = ribbon(0, n, () => [[-1, 0, 1, -1], [1, 0, 1, 1]], mat, 5, true);
+    trazadoLejano.malla.visible = trazadoLejano.malla.castShadow = false;
+    conservarBoxes = false;
+  }
   // barrera 3D con volumen real a cada lado (Armco, Tecpro, neumáticos u hormigón FIA) + pianos 3D exteriores y astroturf
   const wallMat = ribbonMat(0xcfd4db, 5, 0);
   const pitGap = (s) => {
@@ -6523,10 +6535,15 @@ function updateCamera(dt, now) {
   skyU.uCam.value.set(cur.pos.x, cur.pos.z);
   // escala de maqueta: de lejos la pista y los coches engordan para leerse; de cerca (y en GLB 1:1 / editor), tamaño real
   const halfH = dist * Math.tan(cur.fov * Math.PI / 360);
-  const wVisT = opt.scale1a1 || onboard || replay || mode === "boxes" ? W_REAL : clamp(halfH * 0.0195, W_REAL, T.Wov);
-  curVisualW = opt.scale1a1 || cut || camSnap ? wVisT : curVisualW + (wVisT - curVisualW) * (1 - Math.exp(-dt / 0.2));
+  const wVisT = (opt.scale1a1 && !trazadoLejano) || onboard || replay || mode === "boxes" ? W_REAL : clamp(halfH * 0.0195, W_REAL, T.Wov);
+  curVisualW = (opt.scale1a1 && !trazadoLejano) || cut || camSnap ? wVisT : curVisualW + (wVisT - curVisualW) * (1 - Math.exp(-dt / 0.2));
   const wT = (opt.scale1a1 || world?.hasGlb) ? W_REAL : wVisT;
   curW = opt.scale1a1 || cut || camSnap ? wT : curW + (wT - curW) * (1 - Math.exp(-dt / 0.2));
+  if (trazadoLejano?.malla) {
+    // sube poco a poco, para tapar defensas y hierba sin dar un salto al aparecer
+    const k = curVisualW / W_REAL;
+    trazadoLejano.malla.visible = k > 1.05; trazadoLejano.uW.value = curVisualW; trazadoLejano.uS.value = Math.max(0.01, (k - 1) * 2);
+  }
   // calima atmosférica exponencial: despega los planos lejanos según clima y lluvia; en vista general se abre para leer todo
   const wxHaze = 1 + 0.55 * (lightInit ? smoothCloud : clamp(sess.weather.cloud ?? 0, 0, 1)) + 0.8 * clamp((lightInit ? smoothRain : rainHere) / 2, 0, 1);
   const bioHaze = getTrackVisual(track.id).biome === "alpino" ? 1.15 : 1.0;
@@ -6859,11 +6876,11 @@ function draw3d(dt, now) {
   const list = updatePoses(dt);
   if (camSnap && camMode !== "circuito") { curW = W_REAL; curVisualW = W_REAL; }
   const W0 = curW;
-  const k0Vis = world?.hasGlb ? escalaMonoplazaAerea1a1(curVisualW, W_REAL, T.Wov) : carK(W0);
+  const k0Vis = world?.hasGlb || trazadoLejano ? escalaMonoplazaAerea1a1(curVisualW, W_REAL, T.Wov) : carK(W0);
   const far0 = placeCars(list, W0, k0Vis);
   const halfH = updateCamera(dt, now);
   const W = curW;
-  const k = world?.hasGlb ? escalaMonoplazaAerea1a1(curVisualW, W_REAL, T.Wov) : carK(W);
+  const k = world?.hasGlb || trazadoLejano ? escalaMonoplazaAerea1a1(curVisualW, W_REAL, T.Wov) : carK(W);
   const farProc = (W === W0 && k === k0Vis) ? far0 : placeCars(list, W, k);
   const farVis = clamp((curVisualW - 10) / Math.max(1, T.Wov * 0.8 - 10), 0, 1);
   const far = world?.hasGlb ? farVis : farProc;

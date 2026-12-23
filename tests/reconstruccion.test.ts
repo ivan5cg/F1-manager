@@ -17,6 +17,7 @@ import { monza, tramosMonza } from "../src/ui/editor/monza";
 import { medirAnchuras, revisarAnchuras } from "../scripts/reconstruccion/anchura";
 import { getTrackVisual } from "../src/ui/trackVisuals";
 import { leer, registro } from "../scripts/reconstruccion/registro";
+import { ACTIVADOS, pideTramos, usaReconstruidos } from "../src/ui/map3d/reconstruidos";
 
 test("Barcelona cubre la vuelta sin saltos de anchura ni huecos",()=>{
   const perfiles=registro("barcelona");
@@ -307,4 +308,18 @@ test("un coche por dentro de una horquilla no cambia de rumbo ni de velocidad a 
     if(antes)assert.ok(Math.abs(d-antes)<.5,`metro ${s}: ${antes.toFixed(2)} → ${d.toFixed(2)}`);
     antes=d;
   }
+});
+
+test("los circuitos activados se ven sin pedirlos, salvo que se apaguen o la URL diga otra cosa",()=>{
+  for(const id of ACTIVADOS)assert.ok(Object.keys(registro(id)).length>5,`${id} no está reconstruido`);
+  const g=globalThis as any,antes=g.location;
+  try{
+    assert.equal(pideTramos("spa"),false,"fuera del juego, apagado");
+    usaReconstruidos(true);
+    assert.equal(pideTramos("spa"),true);assert.equal(pideTramos("suzuka"),false);
+    g.location={search:"?tramos=suzuka"};
+    assert.equal(pideTramos("suzuka"),true);assert.equal(pideTramos("spa"),false);
+    g.location={search:"?tramos=ninguno"};assert.equal(pideTramos("spa"),false);
+    g.location={search:""};usaReconstruidos(false);assert.equal(pideTramos("spa"),false);
+  }finally{usaReconstruidos(false);if(antes===undefined)delete g.location;else g.location=antes}
 });
