@@ -6011,7 +6011,8 @@ function resolveTvShot(now) {
   const lead = ord[0] && pose.has(ord[0].id) ? ord[0] : followCar();
   const leadP = lead ? pose.get(lead.id) : null;
   const inStart = isRace && !sess.chequered && (
-    (sess.startLights ? sess.startLights() > 0 : false)
+    (sess.isPreStart?.() ?? false)
+    || (sess.startLights ? sess.startLights() > 0 : false)
     || (sess.t === 0 && sess.flag === "green")
     || !!sess.restartHold
     || (sess.t > 0 && sess.t < 20 && (sess.leaderLap ?? 0) === 0 && !!leadP && leadP.s < Math.min(480, T.L * 0.16))
@@ -6548,9 +6549,15 @@ function crashScene(p, c, k, W) {
     beam(_bB, _ws.set(p.px, carTop, p.pz).clone(), 0.06 * us, 0x111111);
   }
 }
-/** Semáforo de salida: lo lleva la simulación (se encienden de uno en uno y la carrera arranca al apagarse). Rojas con bandera roja. */
+/** Semáforo de salida: paneles azules en Pre-Start (2027+, Art. B5.7.2b), 5 rojas una a una y apagado. Rojas con bandera roja. */
 function updateStartLights() {
   if (!startL) return;
+  if (sess.flag !== "red" && sess.isPreStart?.()) {
+    const on = Math.floor(sess.startHold * 4) % 2 === 0;
+    for (let j = 0; j < 10; j++) startL.setColorAt(j, _c3.setRGB(...(on ? [0.15, 0.65, 2.0] : [0.01, 0.02, 0.04])));
+    startL.instanceColor.needsUpdate = true;
+    return;
+  }
   const lit = sess.flag === "red" ? 5 : sess.startLights ? sess.startLights() : 0;
   for (let j = 0; j < 10; j++) startL.setColorAt(j, _c3.setRGB(...(Math.floor(j / 2) < lit ? [1.8, 0, 0] : [0.03, 0.01, 0.01])));
   startL.instanceColor.needsUpdate = true;

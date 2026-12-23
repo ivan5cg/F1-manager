@@ -6,7 +6,8 @@
 // rompe no se puede volver a usar. Escalado de la realidad: 4 unidades para 24 carreras → 2 para 9.
 export const PU_LIFE_KM = 2800; // vida nominal (km a modo normal)
 export const PU_QUOTA = 2;
-export const PU_PENALTY = 10; // puestos por cada unidad fuera del cupo
+export const PU_PENALTY = 10; // puestos por la primera unidad fuera del cupo (Art. B8.2.6a)
+export const PU_PENALTY_NEXT = 5; // puestos por cada unidad adicional del mismo tipo (Art. B8.2.6b)
 /** Desgaste por kilómetro según el modo de motor (ahorro, normal, máximo). */
 export const PU_WEAR = [0.75, 1, 1.6];
 
@@ -39,15 +40,28 @@ export function puRaceRisk(km0: number, fiab: number, laps: number, lapKm: numbe
 
 export const newPu = (quota?: number): PuState => (quota && quota !== PU_QUOTA ? { units: [{ km: 0 }], cur: 0, quota } : { units: [{ km: 0 }], cur: 0 });
 export const quotaOf = (p: PuState) => p.quota ?? PU_QUOTA;
-/** Cupo para una temporada de n carreras: las mismas carreras por unidad que en la corta (2 para 9). */
-export const quotaFor = (races: number) => Math.max(PU_QUOTA, Math.round((races * PU_QUOTA) / 9));
+/**
+ * Cupo para una temporada de n carreras. En 2026–2028 se permite una unidad extra (4 en el calendario completo,
+ * Art. B8.2.3a); desde 2029 baja a 3 (Art. B8.2.2). En la temporada corta se mantiene escalado (2 para 9).
+ */
+export const quotaFor = (races: number, year?: number) =>
+  year !== undefined && year >= 2029 && races >= 18 ? 3 : Math.max(PU_QUOTA, Math.round((races * PU_QUOTA) / 9));
 export const clonePu = (p: Record<number, PuState>): Record<number, PuState> => JSON.parse(JSON.stringify(p));
 
-/** Puestos de sanción del fin de semana: unidades estrenadas en él más allá del cupo. */
+/** Puestos de sanción que costaría estrenar la próxima unidad nueva fuera del cupo (10 la primera, 5 las siguientes). */
+export function nextPuPenalty(p: PuState): number {
+  const q = quotaOf(p);
+  const idx = p.units.findIndex((u, i) => i >= (p.base ?? p.units.length) && !u.broken);
+  const pos = idx >= 0 ? idx : p.units.length;
+  return pos === q ? PU_PENALTY : pos > q ? PU_PENALTY_NEXT : 0;
+}
+
+/** Puestos de sanción del fin de semana: 10 por la primera unidad fuera del cupo y 5 por cada adicional (Art. B8.2.6). */
 export function puPenalty(p: PuState): number {
+  const q = quotaOf(p);
   let n = 0;
-  for (let i = Math.max(quotaOf(p), p.base ?? p.units.length); i < p.units.length; i++) n++;
-  return n * PU_PENALTY;
+  for (let i = Math.max(q, p.base ?? p.units.length); i < p.units.length; i++) n += i === q ? PU_PENALTY : PU_PENALTY_NEXT;
+  return n;
 }
 
 /** La mejor unidad usada que sigue sana (la de menos kilómetros), o -1. */
