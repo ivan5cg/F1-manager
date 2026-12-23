@@ -143,7 +143,7 @@ test("ningún circuito tiene gradas OSM invadiendo pista, pit-lane o estadios aj
 });
 
 /** Circuitos con el eje llevado al centro de la calzada medida (scripts/reconstruccion/recentrar.ts). */
-const RECENTRADOS = new Set(["estambul", "interlagos", "bahrein"]);
+const RECENTRADOS = new Set(["estambul", "interlagos", "bahrein", "mexico"]);
 
 test("todas las polilíneas OSM de boxes arrancan cerca de pista, no cruzan al otro lado y no tienen desvíos", () => {
   for (const [id, perfil] of Object.entries(TRACK_VISUALS)) {
