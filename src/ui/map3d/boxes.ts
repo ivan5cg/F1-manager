@@ -3,7 +3,7 @@
 // se prueba entero en Node (tests/boxes-3d.test.ts). El formato del recorrido, en docs/RECORRIDO-BOXES.md.
 import { repartoBoxes } from "../../sim/cajones";
 import { cotaPeralte } from "../geometriaVisual";
-import { LADO_PISTA, arrAt, lateralDe, pitCocheOf, pitCorridoOf, pitTunnelYOf, sampleTrack } from "./trazado";
+import { LADO_PISTA, arrAt, lateralDe, pitCocheOf, pitCorridoOf, pitDesnivelOf, sampleTrack } from "./trazado";
 
 const mod = (a: number, n: number) => ((a % n) + n) % n;
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
@@ -57,7 +57,36 @@ export function calleSintetica(T: any, track: any): PuntoCalle[] {
     const s = ini + (mod(fin - ini, T.L) * i) / n, wr = arrAt(T, T.wr, s);
     sampleTrack(T, s, o);
     const lat = T.PS * (pitCocheOf(T, track, s) * wr + pitCorridoOf(T, track, s) / T.W_REAL);
-    r.push({ x: o.x, y: o.y + cotaPeralte(lat * T.W_REAL, T.W_REAL * wr, arrAt(T, T.bank, s)) + pitTunnelYOf(T, s), z: o.z, rx: o.rx, rz: o.rz, latU: lat, latM: 0, s });
+    r.push({ x: o.x, y: o.y + cotaPeralte(lat * T.W_REAL, T.W_REAL * wr, arrAt(T, T.bank, s)) + pitDesnivelOf(T, s), z: o.z, rx: o.rx, rz: o.rz, latU: lat, latM: 0, s });
+  }
+  return r;
+}
+
+/**
+ * Cuánto subir o bajar la calle paralela a la recta, por muestra del eje. Donde rodea una curva por dentro recorre mucho
+ * menos que el eje y copiaba toda su bajada en unos metros (Estambul, casi un 20 %): aquí se reparte a lo largo de la
+ * calle. Ni en los garajes ni donde toca la pista cambia. `null` si no hace falta o si la calle va en túnel, que ya
+ * tiene su perfil.
+ */
+export function alzaCalle(T: any, track: any): Float32Array | null {
+  if (T.pitTunnel) return null;
+  const c = calleSintetica(T, track), n = c.length, d = [0];
+  const x = (p: PuntoCalle) => p.x + p.rx * p.latU * T.W_REAL, z = (p: PuntoCalle) => p.z + p.rz * p.latU * T.W_REAL;
+  for (let i = 1; i < n; i++) d.push(d[i - 1] + Math.hypot(x(c[i]) - x(c[i - 1]), z(c[i]) - z(c[i - 1])));
+  // más del 10 % en unos 10 m
+  if (!c.some((p, i) => i > 9 && Math.abs(p.y - c[i - 10].y) > 0.1 * (d[i] - d[i - 10]))) return null;
+  const metro = (s: number) => mod(s - c[0].s, T.L), a = metro(track.pit.entry + T.pitBoxA), b = metro(track.pit.entry + T.pitBoxB);
+  const dDe = (m: number) => d[Math.min(n - 1, c.findIndex((p) => p.s - c[0].s >= m))] ?? d[n - 1], dA = dDe(a), dB = dDe(b);
+  const alza = c.map((p, i) => {
+    let suma = 0, pesos = 0;
+    for (let j = 0; j < n; j++) { const e = (d[j] - d[i]) / 20; if (Math.abs(e) < 3) { const w = Math.exp(-0.5 * e * e); suma += w * c[j].y; pesos += w; } }
+    const libre = Math.max(1 - sstep(dA - 30, dA, d[i]), sstep(dB, dB + 30, d[i]));
+    return (suma / pesos - p.y) * libre * sstep(0, 40, d[i]) * sstep(0, 40, d[n - 1] - d[i]);
+  });
+  const r = new Float32Array(T.n), paso = mod(c[n - 1].s - c[0].s, T.L) / (n - 1);
+  for (let i = 0; i < T.n; i++) {
+    const f = metro(i * T.ds) / paso, j = Math.floor(f);
+    if (j < n - 1) r[i] = alza[j] + (alza[j + 1] - alza[j]) * (f - j);
   }
   return r;
 }

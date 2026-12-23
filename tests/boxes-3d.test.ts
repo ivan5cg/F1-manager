@@ -9,7 +9,7 @@ import type { SessionKind } from "../src/sim/session";
 import { buildTrackData } from "../src/ui/map3d/trazado";
 import { getTrackVisual } from "../src/ui/trackVisuals";
 import { avanceSonido, enGatos, mecanicos, ruedaEn, semaforo, sinMorro, tiemposParada } from "../src/ui/map3d/parada";
-import { PasoBoxes, calleSintetica, crearRecorrido, distanciaCalle, duracion, enPlan, esperaLibre, planLlegada, planSalida, puntoDe, recorridoDe, seguir } from "../src/ui/map3d/boxes";
+import { PasoBoxes, alzaCalle, calleSintetica, crearRecorrido, distanciaCalle, duracion, enPlan, esperaLibre, planLlegada, planSalida, puntoDe, recorridoDe, seguir } from "../src/ui/map3d/boxes";
 
 const IDS = Object.keys(CIRCUITS), N = TEAMS.length;
 /** Circuito con la calle paralela a la recta (sin el carril de OSM, que se descarga con el juego). */
@@ -258,4 +258,19 @@ test("el que una vuelta después de parar no ha alcanzado a la simulación pasa 
     const p = paso.coche(c, s, w, 0);
     assert.ok(!p || p.pista, `a ${(s - R.sIni).toFixed(0)} m de la entrada va por la calle de boxes`);
   }
+});
+
+test("la salida de boxes de Estambul reparte la bajada de la curva 1, y las calles sin rampa excesiva no cambian", () => {
+  const rampa = (T: any, track: any) => {
+    const R = crearRecorrido(T, track, calleSintetica(T, track)), a: any = {}, b: any = {};
+    let peor = 0;
+    for (let d = 0; d + 8 < R.largo; d++) peor = Math.max(peor, Math.abs(puntoDe(R, d + 8, R.W, b).y - puntoDe(R, d, R.W, a).y) / 8);
+    return peor;
+  };
+  const { T, track } = monta("estambul"), antes = rampa(T, track);
+  (T as any).pitAlza = alzaCalle(T, track);
+  assert.ok(antes > 0.15 && rampa(T, track) < 0.1, `de ${antes.toFixed(3)} a ${rampa(T, track).toFixed(3)}`);
+  for (const s of [track.pit.entry + T.pitBoxA + 5, track.pit.entry + T.pitBoxB - 5]) assert.equal((T as any).pitAlza[Math.floor((s % T.L) / T.ds)], 0, "los garajes no se mueven");
+  const z = monta("zandvoort");
+  assert.equal(alzaCalle(z.T, z.track), null);
 });

@@ -400,6 +400,11 @@ export function pitTunnelYOf(T, s) {
   return -d * sstep(pt.s0, pt.s0 + rampL, p) * (1 - sstep(pt.s1 - rampL, pt.s1, p));
 }
 
+/** Lo que la calle paralela a la recta se aparta de la cota de la pista: su túnel o su perfil suavizado (`alzaCalle`). */
+export function pitDesnivelOf(T, s) {
+  return pitTunnelYOf(T, s) + (T.pitAlza ? arrAt(T, T.pitAlza, s) : 0);
+}
+
 /** Por dónde va el coche en la calle paralela a la recta (medias anchuras): del borde de la pista al centro de la calle. */
 export const LADO_PISTA = 0.7;
 export function pitCocheOf(T, track, s) {
