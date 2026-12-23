@@ -2665,6 +2665,7 @@ export class Session {
         else if (this.flag !== "green" || this.lowGrip) this.overtakeEnabled = false;
         else if (m.moDetect && c.id === this.leaderId) this.overtakeEnabled = true;
         if (m.moDetect) {
+          // this.overtakeEnabled sigue la disponibilidad FIA en LTCS, pero drsEligible queda acotado a carrera (isRaceKind) para no sesgar la calibración de pole en clasificación (DEPLOY_TRIM)
           c.drsEligible = isRaceKind(this.kind) && this.overtakeEnabled && this.flag === "green" && !this.lowGrip && c.followGap < 1.0;
         }
         if (this.flag !== "green" || this.lowGrip) { c.drsEligible = false; c.drs = false; }
