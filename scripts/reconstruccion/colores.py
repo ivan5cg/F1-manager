@@ -18,6 +18,8 @@ defensas y los pianos se calcan a mano, con los mismos puntos que planta.py:
           "capas":["pintura:e6e6e2"],   lo que mida más de dos radios y "minimo" m². "capas" son las
           "zonas":[["abs","1,2 3,4"]]}, que solo pueden salir ahí: recorte y puntos de cada zona
  "alisar":0.35,                         metros que se redondean los contornos, para que no queden dentados
+ "hueco":[0.32,0.7],"estrecho":0.12,     con muros pegados a la línea (Yeda): hueco a cada lado de la defensa rígida y de
+                                        la acolchada, y media anchura mínima de una superficie, en metros
  "sinDefensas":[[372,425,1]],           metros y lado donde una defensa estorba al carril de boxes
  "piezas":[{"recorte":"a1","metros":[600,960],
    "defensas":["1,2 3,4"],"acolchadas":[...],"cierres":[...],
@@ -113,12 +115,12 @@ def linea(p,arbol,m,P,px):
         s.append([q[x][:2] for x in k])
     return s
 
-def sin_rendijas(g,px):
+def sin_rendijas(g,px,fino=.35):
     """Tapa los huecos tan pequeños o finos que no llegan a superficie: cada uno partiría la pieza en dos."""
     r=[]
     for h in getattr(g,"geoms",[g]):
         if h.geom_type!="Polygon":continue
-        r.append(Polygon(h.exterior,[w for w in h.interiors if Polygon(w).area>=5*px*px and not Polygon(w).buffer(-.35*px).is_empty]))
+        r.append(Polygon(h.exterior,[w for w in h.interiors if Polygon(w).area>=5*px*px and not Polygon(w).buffer(-fino*px).is_empty]))
     return unary_union(r)
 
 def unir(lineas,suelto=lambda i,j,r:None):
@@ -145,6 +147,7 @@ def tiras(p,r,quitar):
 def main(id,ruta,*op):
     v=Vuelta(id);datos=leer(ruta);lista=raiz/id/"planta.json"
     p=Planta(v,{**(leer(lista) if lista.exists() else {}),"abs":dict(x=0,y=0,escala=1)});px=np.hypot(*v.c[0,2:4])
+    hueco=dict(zip((False,True),datos["hueco"])) if "hueco" in datos else HUECO;fino=datos.get("estrecho",.35)
     im,o=mosaico(v);W,H=im.size;C={n:{"pianos":[],"defensas":[]} for n in p.R}
     m=np.arange(v.n*4)*.75;eje=np.array([v.en(v.c,x)[:2] for x in m]);todo=cKDTree(eje)
     muro=Image.new("L",(W,H));e=ImageDraw.Draw(muro);vallas=[];lineas=[];forzadas=[];sueltos=[]
@@ -154,7 +157,7 @@ def main(id,ruta,*op):
                 q=p.puntos(t,d.get("recorte"));e.line([tuple(P-o) for _,P in q],fill=255,width=4);lineas.append((k,t,LineString([P-o for _,P in q])))
                 if k=="cierres":continue
                 blanda=k=="acolchadas"
-                vallas.append(LineString([P-o for _,P in q]).buffer(HUECO[blanda]*px,cap_style="flat"))
+                vallas.append(LineString([P-o for _,P in q]).buffer(hueco[blanda]*px,cap_style="flat"))
                 for n,x in [z for r in linea(p,todo,m,[P for _,P in q],px) for z in tiras(p,r,datos.get("sinDefensas",[]))]:
                     # Una punta suelta al otro lado de la costura no llega a defensa.
                     if LineString(x).length>=2.5:C[n]["defensas"].append(dict(p=x,**({"acolchada":True} if blanda else {})))
@@ -279,7 +282,7 @@ def main(id,ruta,*op):
         y0,x0=max(0,i.min()-4),max(0,j.min()-4);corte=np.s_[y0:i.max()+5,x0:j.max()+5]
         g=np.where(suyo,clase+1,0)[corte].astype(np.uint8)
         # Llevar cada clase bajo la línea blanca y la defensa, para que no quede rendija.
-        libre_=(pista|valla)[corte]&nd.binary_dilation(g>0,iterations=3);idx=nd.distance_transform_edt(g==0,return_distances=False,return_indices=True)
+        libre_=(pista|valla|muro)[corte]&nd.binary_dilation(g>0,iterations=3);idx=nd.distance_transform_edt(g==0,return_distances=False,return_indices=True)
         g=np.where(libre_,g[tuple(idx)],g);caja_=Polygon([(x0-9,y0-9),(x0+g.shape[1]+9,y0-9),(x0+g.shape[1]+9,y0+g.shape[0]+9),(x0-9,y0+g.shape[0]+9)])
         ocupado=calzada.intersection(caja_).union(vallado.intersection(caja_))
         for c in sorted(dibujadas,key=orden):
@@ -289,8 +292,8 @@ def main(id,ruta,*op):
                 h=shape(h);h=Polygon([(x+x0,y+y0) for x,y in h.exterior.coords],[[(x+x0,y+y0) for x,y in w.coords] for w in h.interiors])
                 if h.area>=MINIMO.get(tipo,10)*px*px:U.append(make_valid(h.simplify(SUAVE*px)))
             U=unary_union(U).buffer(.1*px,join_style="mitre");q=U.difference(ocupado);ocupado=ocupado.union(U)
-            for h in sin_huecos(sin_rendijas(make_valid(q.simplify(.12*px)),px)):
-                if h.geom_type!="Polygon" or h.area<5*px*px or h.buffer(-.35*px).is_empty:continue
+            for h in sin_huecos(sin_rendijas(make_valid(q.simplify(.12*px)),px,fino)):
+                if h.geom_type!="Polygon" or h.area<5*px*px or h.buffer(-fino*px).is_empty:continue
                 r=[[round(float(z),1) for z in P+o] for P in np.array(h.exterior.coords)[:-1]]
                 if color:C[n].setdefault(tipo,[]).append(dict(xy=r,color=color))
                 else:C[n].setdefault(tipo+"XY",[]).append(r)

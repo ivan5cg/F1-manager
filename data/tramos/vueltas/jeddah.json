@@ -1,0 +1,93 @@
+{
+  "jeddah-01": {
+    "fin": 363,
+    "zoom": 19,
+    "titulo": "Recta de meta",
+    "camara": 282
+  },
+  "jeddah-02": {
+    "fin": 825,
+    "zoom": 19,
+    "titulo": "Curvas 1 a 3",
+    "camara": 510
+  },
+  "jeddah-03": {
+    "fin": 1185,
+    "zoom": 19,
+    "titulo": "Curva 4",
+    "camara": 984
+  },
+  "jeddah-04": {
+    "fin": 1635,
+    "zoom": 19,
+    "titulo": "Curvas 5 a 7",
+    "camara": 1410
+  },
+  "jeddah-05": {
+    "fin": 2061,
+    "zoom": 19,
+    "titulo": "Curvas 8 a 12",
+    "camara": 1620
+  },
+  "jeddah-06": {
+    "fin": 2526,
+    "zoom": 19,
+    "titulo": "Curva 13, principio",
+    "camara": 2391
+  },
+  "jeddah-07": {
+    "fin": 2901,
+    "zoom": 19,
+    "titulo": "Curva 13, salida, y recta norte",
+    "camara": 2655
+  },
+  "jeddah-08": {
+    "fin": 3255,
+    "zoom": 19,
+    "titulo": "Curvas 14 a 17",
+    "camara": 3060
+  },
+  "jeddah-09": {
+    "fin": 3717,
+    "zoom": 19,
+    "titulo": "Curvas 18 y 19",
+    "camara": 3336
+  },
+  "jeddah-10": {
+    "fin": 4164,
+    "zoom": 19,
+    "titulo": "Curvas 20 y 21",
+    "camara": 3720
+  },
+  "jeddah-11": {
+    "fin": 4533,
+    "zoom": 19,
+    "titulo": "Curvas 22 a 24",
+    "camara": 4290
+  },
+  "jeddah-12": {
+    "fin": 4947,
+    "zoom": 19,
+    "titulo": "Curva 25 y paseo marítimo",
+    "camara": 4794
+  },
+  "jeddah-13": {
+    "fin": 5355,
+    "zoom": 19,
+    "titulo": "Curva 26",
+    "camara": 5139
+  },
+  "jeddah-14": {
+    "fin": 5772,
+    "zoom": 19,
+    "titulo": "Curva 27",
+    "camara": 5520,
+    "anchoMax": 19
+  },
+  "jeddah-15": {
+    "fin": 6183,
+    "zoom": 19,
+    "titulo": "Entrada a boxes y recta de meta",
+    "camara": 5949
+  }
+}
