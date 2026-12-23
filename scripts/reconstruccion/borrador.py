@@ -57,7 +57,8 @@ class Foto:
     def franja(f,k):
         lado=2*k-1;lat=f.b[:,k][:,None]+lado*D[None]
         rel=f.tomar(lat)/np.maximum(20,f.asfalto)[:,None]
-        l=np.log(np.maximum(.1,rel.mean(2)));cal=(rel[...,0]-rel[...,2])/rel.mean(2);ver=(rel[...,1]-(rel[...,0]+rel[...,2])/2)/rel.mean(2)
+        # Un píxel negro del todo daría 0/0, y el suavizado lo extendería.
+        media=np.maximum(1e-6,rel.mean(2));l=np.log(np.maximum(.1,media));cal=(rel[...,0]-rel[...,2])/media;ver=(rel[...,1]-(rel[...,0]+rel[...,2])/2)/media
         r=[]
         for q in (l,cal,ver):
             for m in (.4,1.2,3.5):r.append(nd.gaussian_filter(q,(m/DS,m/DL),mode="nearest"))
