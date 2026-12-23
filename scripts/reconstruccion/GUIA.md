@@ -41,7 +41,7 @@ Todo se ejecuta desde la raíz, con los paquetes de `requirements-circuitos.txt`
 - Un muro claro junto a la línea: se va al muro.
 - Pianos anchos de bloques: se va al centro del bloque. `lineas.py ID guias` lo lleva al canto interior (Lusail).
 - Entradas de boxes y escapatorias del mismo tono que la pista.
-- Horquillas: el eje ataja por dentro y el ancho sobre la normal crece (La Source, 25 m). Declara `anchoMax` en ese tramo del manifiesto cuando la foto lo confirme.
+- Horquillas: el eje ataja por dentro y el ancho sobre la normal crece (La Source, 25 m). Declara `anchoMax` en ese tramo del manifiesto cuando la foto lo confirme. Si el eje gira más cerrado que la línea de dentro, cálcala en planta con `bordes` en el fichero de `colores.py` (Shanghái).
 
 **Borrador.** Acierta con los pianos (en 14 tramos nuevos de Spa encontró 36 de 37, y 41 de 49 propuestos eran correctos) y orienta con las gravas (13 de 16, y 13 de 24). Las escapatorias casi siempre van a dudas. Aprende de los tramos ya revisados: corrige dos o tres variados, quítales `"borrador":true` y repite. Lo que dejes sin anotar en un tramo revisado lo aprende como «resto».
 
@@ -63,7 +63,7 @@ Todo se ejecuta desde la raíz, con los paquetes de `requirements-circuitos.txt`
 
 **Corregir el eje.** Si el centro de la calzada se aparta más de 3 m del eje en buena parte de la vuelta, `npx tsx scripts/reconstruccion/recentrar.ts ID` dice cuánto y, con `--aplicar`, lleva el eje al centro y recoloca tramos, decorado, anotaciones y georreferencia. **Cambia los resultados de ese circuito.** Después: calibra la pole (`scripts/auditoria/calibra-pole.mjs 1-8 ID --escribe`), compara los adelantamientos con los de antes (`scripts/carrera.ts`, 40 carreras) y, si se van, usa `scripts/calibra.ts`; y repasa boxes con `carrera-boxes.mjs`. En un circuito nuevo, hazlo en cuanto estén los bordes y antes de anotar lo demás.
 
-**Pilares medidos.** Si un puente está en curva, en boxes o cruza en oblicuo, mide los pilares en la foto y decláralos: `right` y `left`, en metros desde el eje a lo largo del tablero; `angle`, los grados que se adelanta el lado derecho; y `cantilever`, el lado que acaba en voladizo. Así se dibuja donde se dice, sin buscar sitio. En el juego normal se descarta si un pilar pisa la pista ensanchada de las vistas aéreas, y en desarrollo sale un aviso en la consola.
+**Pilares medidos.** Si un puente está en curva, en boxes o cruza en oblicuo, mide los pilares en la foto y decláralos: `right` y `left`, en metros desde el eje a lo largo del tablero; `angle`, los grados que se adelanta el lado derecho; y `cantilever`, el lado que acaba en voladizo. Así se dibuja donde se dice, sin buscar sitio. En el juego normal se descarta si un pilar pisa la pista ensanchada de las vistas aéreas, y en desarrollo sale un aviso en la consola. Lo mismo pasa con el extremo en voladizo, aunque no lleve pilar: con pista de 13 m tiene que acabar a 12,6 m del eje o más (Shanghái).
 
 **Hierba seca.** Si la hierba y la grava se confunden, contrasta con la de Esri. Si ahí está verde, declárala en `fuentes.json` con otra clave, llévala a la foto principal con `rectifica` (admite `dx` y `dy` por nudo) y pon `"hierba":"CLAVE"` en el fichero de `colores.py` (Portimão). Dos fotos no suelen casar con un solo desplazamiento: mídelo en toda la vuelta.
 
