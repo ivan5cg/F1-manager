@@ -128,7 +128,7 @@ Lo ven todos los jugadores.
 | Objetos sobre la pista | 0 |
 | Objetos sobre escapatorias | 1 punto: una defensa que roza su propia escapatoria, en 2745 m |
 | Control de los 31 circuitos | Ningún fallo nuevo |
-| Triángulos | 905 000, menos que Montreal (1 256 000) y que Spa (1 454 000), que ya está activado. Medido con calidad de escritorio |
+| Triángulos | 899 000, menos que Montreal (1 256 000) y que Spa (1 454 000), que ya está activado. Medido con calidad de escritorio |
 
 Se han mirado todas las curvas desde arriba y a bordo, el túnel por dentro, la calle de boxes entera y la vista general.
 
