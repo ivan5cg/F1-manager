@@ -3746,7 +3746,8 @@ function buildWorld() {
       B.at(s, PS);
       for (const [d, f] of [[-0.44, -0.06], [0.52, 0.06]]) {
         const y = techado ? -0.3 : 0.78;
-        cara([V(-1, d, ya, uo, 0), V(1, d, yb, uo + paso, 0), V(1, d, y, uo + paso, 4), V(-1, d, y, uo, 4)], 0xcad0d8, 9);
+        // bajo la pista, casi del color del asfalto: vistas de canto asoman por él en píxeles sueltos
+        cara([V(-1, d, ya, uo, 0), V(1, d, yb, uo + paso, 0), V(1, d, y, uo + paso, 4), V(-1, d, y, uo, 4)], techado ? 0x555b64 : 0xcad0d8, 9);
         if (techado) continue;
         cara([V(-1, d, y, uo, 0), V(1, d, y, uo + paso, 0), V(1, d + f, y, uo + paso, 0.4), V(-1, d + f, y, uo, 0.4)], 0xd8dee6, 9);
         cara([V(-1, d + f, 0, uo, 0), V(1, d + f, 0, uo + paso, 0), V(1, d + f, y, uo + paso, 1), V(-1, d + f, y, uo, 1)], 0xcad0d8, 9);

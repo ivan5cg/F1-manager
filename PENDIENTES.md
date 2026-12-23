@@ -82,7 +82,6 @@ Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring, Ba
       - Decorado: el estadio del juego es un campo de béisbol a la derecha de la curva 13 y falta la grada norte del Foro Sol; sobran las dos gradas de dentro de las curvas 2 y 3; el edificio de boxes empieza unos 110 m antes que el real; y el viaducto de 686 m no se dibuja.
       - Adelantamientos: 72 por carrera con el eje corregido (58 antes) y un objetivo de 30. Entra en la calibración general, al acabar los circuitos.
 - [ ] **Yas Marina**:
-      - Necesita de Iván: probarlo en el móvil con `?tramos=yasmarina` (fluidez, túnel y colores) y decidir si se activa para todos.
       - Boxes: el carril del juego se une a la pista en 445 m y el real, en 620; y los garajes empiezan unos 70 m antes que los reales.
       - Decorado: jardines, puerto y aparcamientos fuera de las defensas; el puente de carretera de 2768 m, que se dibuja como un pórtico; y el pórtico de 3137 m, que no cabe en el circuito normal.
       - Asfalto de noche: el de los tramos no refleja los focos como el normal. Falta ver si pasa en los demás circuitos reconstruidos.

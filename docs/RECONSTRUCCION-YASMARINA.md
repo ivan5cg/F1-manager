@@ -1,6 +1,6 @@
 # Reconstrucción de Yas Marina
 
-Vuelta completa en 13 tramos sobre satélite. El eje y el relieve no cambian. Los tramos se ven al añadir `?tramos=yasmarina`. Sin ese parámetro cambian el lado de los boxes, los pórticos, las gradas y el sitio del hotel.
+Vuelta completa en 13 tramos sobre satélite. El eje y el relieve no cambian. Los jugadores los ven desde el 23-12-2026 (`ACTIVADOS`). Con «Circuitos detallados» apagado también cambian el lado de los boxes, los pórticos, las gradas y el sitio del hotel.
 
 ![Curvas 2, 5, 6, 7, 11 a 14 y 16, en el circuito normal y con la reconstrucción](visuales/yasmarina/antes-despues.webp)
 
