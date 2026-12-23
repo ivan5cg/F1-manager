@@ -84,7 +84,6 @@ Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring, Ba
 - [ ] **Yas Marina**:
       - Boxes: el carril del juego se une a la pista en 445 m y el real, en 620; y los garajes empiezan unos 70 m antes que los reales.
       - Decorado: jardines, puerto y aparcamientos fuera de las defensas; el puente de carretera de 2768 m, que se dibuja como un pórtico; y el pórtico de 3137 m, que no cabe en el circuito normal.
-      - Asfalto de noche: el de los tramos no refleja los focos como el normal. Falta ver si pasa en los demás circuitos reconstruidos.
 - [ ] **Melbourne**:
       - Necesita de Iván: probarlo en el móvil con `?tramos=melbourne` (fluidez, y si convencen los muros de la orilla del lago) y decidir si se activa para todos.
       - Una foto con el circuito montado del todo, si aparece: los muros de 1960 a 4060 m son estimados, y faltan los pianos de las curvas 5, 8 y 9.

@@ -113,7 +113,7 @@ Lo ven todos los jugadores.
 
 - **Acelerones** hacia 4781 m al ir a entrar en boxes, de unos 26 m/s² (el aviso salta en 24). Solo con los tramos: 35 en 42 paradas. A la vista no se notan.
 - Se han mirado todas las curvas desde arriba, las principales a bordo, la calle de boxes con su túnel, y la vuelta de noche.
-- **De noche**, comparada con `?tramos=ninguno`: se ve bien, pero el asfalto de los tramos no refleja los focos como el normal.
+- **De noche**, comparada con `?tramos=ninguno`: se ve bien.
 
 ## Estimado
 
