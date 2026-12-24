@@ -1255,7 +1255,12 @@ if (P > 0.5 && P < 1.5) {
     float shut = (step(0.17, f.x) * step(f.x, 0.3) + step(0.7, f.x) * step(f.x, 0.83)) * step(0.2, f.y) * step(f.y, 0.85) * step(0.4, h21(vec2(sd, 3.0)));
     float balc = step(0.12, f.y) * step(f.y, 0.22) * step(0.2, f.x) * step(f.x, 0.8) * step(0.5, h21(vec2(c.y, sd)));
     float ledge = step(0.92, f.y);
-    float k = step(px, 0.9);
+    // En planos aéreos se funden primero los marcos y después los huecos de las ventanas.
+    float k = 1.0 - smoothstep(0.65, 1.35, px);
+    vec2 distancia = abs(f - vec2(0.5, 0.525));
+    vec2 hueco = 1.0 - smoothstep(vec2(0.06, 0.15), vec2(0.34, 0.50), distancia);
+    float ventanaMedia = mix(hueco.x * hueco.y, 0.26, smoothstep(1.35, 2.8, px));
+    col *= 1.0 - (1.0 - k) * 0.85 * ventanaMedia;
     // profundidad de hueco de ventana: sombra bajo el dintel y relieve en el marco y la cornisa
     float wDepth = 0.62 + 0.55 * clamp((0.85 - f.y) / 0.65, 0.0, 1.0);
     col *= 1.0 - 0.18 * ledge * k;
@@ -1285,6 +1290,7 @@ if (P > 0.5 && P < 1.5) {
     glowC = SR(vec3(1.0, 0.82, 0.55)) * mix(win * step(0.55, h21(c + sd)) * (0.08 + winOn(c + sd)), 0.03 * winAvg(), smoothstep(2.0, 3.0, px)) * 0.95;
     glowC = mix(glowC, roomC, roomK);
   } else {
+    col *= 0.78;
     glowC = SR(vec3(1.0, 0.82, 0.55)) * 0.03 * winAvg() * 0.95;
   }
 } else if (P < 6.5 && uv.y < 5.6) {
@@ -3010,17 +3016,26 @@ function buildWorld() {
   tg.computeVertexNormals(); // normales suaves: las colinas ya no se ven a facetas
   const terrMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, metalness: 0 });
   const contacto = creaContacto(E);
+  // Reservar el pavimento junto a la pista. Los valores bajos de la máscara urbana
+  // delimitan la franja sin jardines, los altos siguen siendo sombras de contacto.
+  if (street) {
+    const paso = Math.max(1, Math.floor(5 / T.ds));
+    for (let i = 0; i < n; i += paso) {
+      contacto.marca(T.X[i], T.Z[i], 0, 0, 0, W_REAL * T.wr[i] + 36, 0.08);
+    }
+  }
   texturaContacto = new THREE.DataTexture(contacto.datos, contacto.lado, contacto.lado, THREE.RedFormat);
   texturaContacto.magFilter = texturaContacto.minFilter = THREE.LinearFilter;
   texturaContacto.needsUpdate = true;
   const uDetT = street ? DET_U.asfalto : bio.arid ? DET_U.grava : DET_U.hierba;
   terrMat.onBeforeCompile = (sh) => {
     sh.uniforms.uContacto = { value: texturaContacto };
+    sh.uniforms.uCosta = { value: T.env?.hasWater ? T.env.sea : -10000 };
     sh.uniforms.uEscalaContacto = { value: contacto.escalaUV };
     Object.assign(sh.uniforms, { uDet: uDetT, uRock: DET_U.grava, uCloud: U.uCloud, uTexR: U.uTexR, uFlood: U.uFlood, uSlopeCol: U.uSlopeCol, uDry: U.uDry, uCloudShade: U.uCloudShade });
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vTX; varying float vWY, vSlope;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvTX = position.xz; vWY = position.y; vSlope = 1.0 - clamp(normal.y, 0.0, 1.0);");
-    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vTX; varying float vWY, vSlope; uniform sampler2D uDet, uRock, uCloud, uContacto; uniform float uEscalaContacto; uniform float uTexR, uFlood, uDry, uCloudShade; uniform vec3 uSlopeCol;" + GLSL_NOISE)
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vTX; varying float vWY, vSlope; uniform sampler2D uDet, uRock, uCloud, uContacto; uniform float uEscalaContacto, uCosta; uniform float uTexR, uFlood, uDry, uCloudShade; uniform vec3 uSlopeCol;" + GLSL_NOISE)
       .replace("vec4 diffuseColor = vec4( diffuse, opacity );", `const mat2 TR_R = mat2(0.8, 0.6, -0.6, 0.8);
         vec4 t1a = texture2D(uDet, vTX / 3.5), t1b = texture2D(uDet, TR_R * vTX / 4.7 + 0.37);
         vec4 t2a = texture2D(uDet, vTX / 39.0 + 0.31), t2b = texture2D(uDet, TR_R * vTX / 53.0 + 0.63);
@@ -3028,10 +3043,30 @@ function buildWorld() {
         vec4 t1 = mix(t1a, t1b, tMix), t2 = mix(t2a, t2b, tMix);
         // Reservar el contraste para manchas amplias. El detalle fino no debe centellear en la vista aérea.
         float zona = smoothstep(0.18, 0.82, vn(vTX * 0.011) + 0.18 * (t2.r - 0.5));
-        vec3 tcol = diffuse * (0.69 + 0.62 * t1.r) * (0.78 + 0.44 * t2.r) * (0.90 + 0.20 * vn(vTX * 0.13));
-        ${street ? "tcol *= 0.91 + 0.16 * zona;" : bio.arid
-          ? "tcol *= mix(vec3(0.75, 0.70, 0.66), vec3(1.09, 1.07, 1.04), zona);"
-          : "tcol *= mix(vec3(0.67, 0.67, 0.82), vec3(1.42, 0.98, 0.77), zona);"}
+        // Reutilizar el ruido de mezcla en lugar de evaluar otra octava por píxel.
+        vec3 tcol = diffuse * (0.69 + 0.62 * t1.r) * (0.78 + 0.44 * t2.r) * (0.94 + 0.12 * tMix);
+        float apoyo = texture2D(uContacto, vTX * uEscalaContacto + 0.5).r;
+        float mancha = smoothstep(0.24, 0.76, zona * 0.64 + tMix * 0.18 + t2.r * 0.18);
+        ${street ? `
+          // Losas de piedra con juntas filtradas según su tamaño en pantalla.
+          vec2 plaza = TR_R * vTX / vec2(3.2, 2.0);
+          vec2 pixel = max(fwidth(plaza), vec2(0.001));
+          vec2 junta = 1.0 - smoothstep(vec2(0.0), pixel + 0.014, abs(fract(plaza) - 0.5));
+          float detalle = 1.0 - smoothstep(0.16, 0.65, max(pixel.x, pixel.y));
+          vec3 piedra = mix(vec3(0.63, 0.65, 0.66), vec3(1.18, 1.04, 0.87), mancha);
+          piedra *= 1.0 - 0.13 * detalle * max(junta.x, junta.y);
+          // Jardines en los claros y vegetación más continua en las laderas.
+          float libre = (1.0 - smoothstep(0.0, 0.046, apoyo)) * smoothstep(0.8, 3.8, vWY - uCosta);
+          float verde = libre * smoothstep(0.49, 0.76, zona * 0.43 + t2.r * 0.57 + min(0.29, vSlope * 2.4));
+          vec3 jardin = mix(vec3(0.21, 0.36, 0.14), vec3(0.56, 0.72, 0.30), 0.65 * t2.r + 0.35 * tMix);
+          jardin *= 0.76 + 0.48 * t1.r;
+          tcol *= mix(piedra, jardin, verde);
+          apoyo *= smoothstep(0.08, 0.18, apoyo);
+        ` : bio.arid
+          ? "tcol *= mix(vec3(0.72, 0.65, 0.58), vec3(1.12, 1.09, 1.04), mancha);"
+          : `tcol *= mix(vec3(0.59, 0.61, 0.76), vec3(1.50, 1.00, 0.72), mancha);
+             // Sotobosque más frío e irregular debajo de las copas.
+             tcol *= mix(vec3(1.0), vec3(0.53, 0.72, 0.76), smoothstep(0.01, 0.42, apoyo + tMix * 0.08));`}
         ${street || bio.arid ? "" : "tcol = mix(tcol, tcol * vec3(1.42, 1.12, 0.58), smoothstep(0.5, 0.88, vn(vTX * 0.031 + 4.0)) * uDry);"}
         vec2 tdn = (t1.gb - 0.5) * 1.9 + (t2.gb - 0.5) * 0.8;
         // laderas muy empinadas: roca/tierra con estratos en proyección vertical (mantiene verdes las colinas suaves)
@@ -3043,7 +3078,7 @@ function buildWorld() {
           tcol = mix(tcol, rcol, slp * 0.68);
           tdn = mix(tdn, (rk.gb - 0.5) * 2.2, slp);
         }
-        tcol *= 1.0 - texture2D(uContacto, vTX * uEscalaContacto + 0.5).r;
+        tcol *= 1.0 - apoyo;
         tcol *= 1.0 - uCloudShade * texture2D(uCloud, vTX / (2.0 * uTexR) + 0.5).g;
         vec4 diffuseColor = vec4(tcol, opacity);`)
       .replace("#include <normal_fragment_maps>", "normal = normalize(normal + mat3(viewMatrix) * vec3(tdn.x, 0.0, tdn.y));")
@@ -5360,7 +5395,15 @@ function buildWorld() {
               const t = qList[i], s = T.Wov * 1.05 * scMul * t[3];
               tm.compose(tp.set(t[0], t[1], t[2]), tq.setFromAxisAngle(uy, t[5]), ts.set(s, s, s));
               im.setMatrixAt(i, tm);
-              if (pt.tintable) im.setColorAt(i, tc.setHex(bio.tintA).lerp(tintB, t[4]));
+              if (pt.tintable) {
+                // Tono compartido por rodales y variación individual sin alterar la semilla ni las instancias.
+                const tono = 0.55 * vnoise(t[0] / 65, t[2] / 65) + 0.45 * t[4];
+                tc.setHex(bio.tintA).lerp(tintB, tono);
+                tc.r *= 0.39 + 0.54 * tono;
+                tc.g *= 0.57 + 0.38 * tono;
+                tc.b *= 1.45 - 0.34 * tono;
+                im.setColorAt(i, tc);
+              }
             }
             scene.add(im); all.push(im); newMeshes.push(im); out.push(im);
           }
