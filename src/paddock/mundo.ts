@@ -921,8 +921,9 @@ export async function montarRecinto3D(
         propios.push({ id: item.id, clave, x: item.x, z: item.z, rotY: item.rotY, equipoId: item.equipoId, nombre: item.equipoNombre ?? item.etiqueta ?? "", color: item.color ?? "#c8ccd0", color2: item.color2 ?? `#${equipo2(item.color ?? "#8a909b").getHexString()}` });
         const puerta = puertaPorId.get(item.id), fx = Math.sin(item.rotY), fz = Math.cos(item.rotY), d = puertaDe(clave);
         if (puerta) {
-          puerta.pos = { x: item.x + fx * d, z: item.z + fz * d };
-          puerta.umbral = { x: item.x + fx * (d + 2.1), z: item.z + fz * (d + 2.1) };
+          const x = item.x + fz * d.x + fx * d.z, z = item.z - fx * d.x + fz * d.z;
+          puerta.pos = { x, z };
+          puerta.umbral = { x: x + fx * 2.1, z: z + fz * 2.1 };
         }
       }
       stats.piezasCargadas += items.length;
@@ -980,17 +981,6 @@ export async function montarRecinto3D(
         }
         if (item.equipoNombre) {
           rotulosGaraje.push({ x: pos.x, z: pos.z, rotY: item.rotY, nombre: item.equipoNombre, color: item.color ?? "#8a909b", color2: item.color2, esJugador: item.esJugador });
-          // R1: el mismo cartel en la trasera (la fachada que da al paddock): la pieza girada 180° sobre su centro
-          const ancho = paddockJson.garajes.anchoModulo;
-          rotulosGaraje.push({
-            x: pos.x + Math.cos(item.rotY) * ancho,
-            z: pos.z - Math.sin(item.rotY) * ancho,
-            rotY: item.rotY + Math.PI,
-            nombre: item.equipoNombre,
-            color: item.color ?? "#8a909b",
-            color2: item.color2,
-            esJugador: item.esJugador,
-          });
         }
         for (const cName of ["COCHE_1", "COCHE_2"]) {
           const anc = ancla(plantilla.plantilla, cName);
@@ -1011,6 +1001,9 @@ export async function montarRecinto3D(
         dummy.rotation.set(0, item.rotY, 0);
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
+        // la trasera, que da al paddock, la levanta edificios3d.ts
+        vecTmp.set(5, 0, -10).applyMatrix4(dummy.matrix);
+        propios.push({ id: `trasera_${item.id}`, clave: "plaza/garaje", x: vecTmp.x, z: vecTmp.z, rotY: item.rotY + Math.PI, equipoId: item.equipoId, nombre: item.equipoNombre ?? "", color: item.color ?? "#8a909b", color2: item.color2 ?? `#${equipo2(item.color ?? "#8a909b").getHexString()}` });
         modulosGaraje.push({ matriz: dummy.matrix.clone(), color: item.color ?? "#8a909b", esJugador: item.esJugador });
       }
     }
