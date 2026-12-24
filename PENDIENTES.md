@@ -6,8 +6,7 @@ Cuando algo se termine, quítalo de aquí y anótalo en el plan correspondiente.
 ## Simulación en pista y fin de semana
 
 - [ ] [Plan de realismo en pista](docs/PLAN-REALISMO-EN-PISTA.md): los nueve bloques están hechos. Queda:
-      medir en el móvil el coste por paso y la fluidez con el duelo y toda la parrilla; revisar los cinco circuitos que con el duelo
-      no llegan a su objetivo de adelantamientos ni con el umbral al mínimo (Austin, Spa, Sepang, Spielberg y Portimão); y medir con fines de semana completos
+      medir en el móvil el coste por paso y la fluidez con el duelo y toda la parrilla; y medir con fines de semana completos
       el error de la ventana de parada tras los libres orientados a preguntas (bloque 9).
 - [ ] **Banco de circuitos más estable** (`tests/banco-*.test.ts`): con 2 semillas, cualquier cambio que mueva el azar de una
       carrera (una parada en otro sitio) saca el resultado del margen de ±35 % aunque la media no cambie. Baréin, tras el bloque 5:
