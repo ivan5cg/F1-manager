@@ -4,6 +4,8 @@ import type { ResultRow } from "../sim/session";
 import { isClassified, type RaceSummary, type Standing } from "../sim/season";
 import { DRIVERS, CIRCUITS, person } from "./data";
 import { esc, sheet } from "./common";
+import { fueraDeTemporada3d } from "./finTemporada";
+import { loadPrefs } from "./store";
 import { helmetSvg, circuitPoints, reducedMotion, saveFile, shade } from "./visual";
 
 // ------------------------------------------------------------------ podio
@@ -25,6 +27,38 @@ export function podiumHtml(rows: ResultRow[], title: string, playerTeam: string)
     return `<i style="left:${(i * 37) % 100}%;background:${c};animation-delay:${((i * 53) % 900) / 1000}s;animation-duration:${2.2 + ((i * 29) % 140) / 100}s;--rx:${(i * 71) % 360}deg"></i>`;
   }).join("")}</div>`;
   return `<div class="panel podiumwrap"><div class="hd"><span class="t">${esc(title)}</span></div><div class="bd podium">${conf}${col(top[1], 2)}${col(top[0], 1)}${col(top[2], 3)}</div></div>`;
+}
+
+/**
+ * Sustituye el podio dibujado de la pantalla por el 3D, si el juego usa las escenas 3D. Mientras se prepara, y si no se
+ * puede montar, se queda el dibujado. Se cierra solo al cambiar de pantalla.
+ */
+export function montaPodio3d(rows: ResultRow[], titulo: string, playerTeam: string, semilla = 7) {
+  const panel = document.querySelector<HTMLElement>(".podium"), top = rows.filter(isClassified).slice(0, 3);
+  if (!panel || top.length < 3 || !fueraDeTemporada3d()) return;
+  const equipo = (id: number) => { const t = DRIVERS[id].team; return { id: t.id, nombre: t.nombre, color: t.color, color2: t.librea?.color2 }; };
+  // abajo celebra tu gente si tienes a alguien arriba; si no, la del ganador
+  const tuyo = top.find((r) => DRIVERS[r.id].team.id === playerTeam);
+  const caja = document.createElement("div");
+  caja.className = "podio3d";
+  panel.prepend(caja);
+  const q = loadPrefs().calidad3d;
+  void import("../paddock/podio3d")
+    .then((m) => m.montarPodio3D({
+      contenedor: caja, titulo, semilla,
+      pilotos: top.map((r) => ({ nombre: DRIVERS[r.id].d.nombre, equipo: equipo(r.id) })),
+      aficion: equipo((tuyo ?? top[0]).id),
+      calidad: q === 0 || q === 1 ? q : 2,
+    }))
+    .then((escena) => {
+      if (!escena) { caja.remove(); return; }
+      panel.classList.add("en3d");
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "podio-grande"; b.textContent = "⤢"; b.title = "Ver el podio en grande"; b.setAttribute("aria-label", b.title);
+      b.onclick = () => { b.textContent = panel.classList.toggle("grande") ? "✕" : "⤢"; };
+      panel.append(b);
+    })
+    .catch((e) => { console.warn("podio 3D:", e); caja.remove(); });
 }
 
 // ------------------------------------------------------------------ mundial

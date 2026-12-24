@@ -38,7 +38,7 @@ import { claimTab } from "./pestanas";
 import { scenariosScreen } from "./scenarios";
 import { gpSetupScreen, gpSeason, gpWeekend, gpDoneScreen, gpPickOf, type GpPick } from "./grandPrix";
 import { SeasonState, driverStandings, teamStandings, pointsFor, RACE_POINTS, SPRINT_POINTS } from "../sim/season";
-import { podiumHtml, standingsHtml, animateCounts, shareSheet } from "./podium";
+import { podiumHtml, montaPodio3d, standingsHtml, animateCounts, shareSheet } from "./podium";
 import { Weekend, newPreseasonWeekend } from "../sim/weekend";
 import { Session, SessionKind, SESSION_NAMES, isRaceKind } from "../sim/session";
 import { raceSummaryHtml, drawRaceSummary, buildSummary, photosHtml } from "./summary";
@@ -173,6 +173,7 @@ function finishSession(wk: Weekend, kind: SessionKind, sess: Session, simulada =
   }
   resultsScreen(kind, rows, s, gp, extra, () => (kind === "RACE" || kind === "TEST" ? nav.season() : nav.weekend()), top);
   if (sum) requestAnimationFrame(() => drawRaceSummary(sum));
+  if (kind === "RACE" || kind === "SPRINT") montaPodio3d(rows, kind === "SPRINT" ? `Sprint · ${gp.replace("Gran Premio", "GP")}` : gp.replace("Gran Premio", "GP"), s.playerTeam, s.seed + st.round);
   animateCounts();
   const sb = document.getElementById("sharebtn");
   if (sb && (kind === "RACE" || kind === "SPRINT")) sb.onclick = () => {
@@ -343,6 +344,18 @@ void claimTab().then(initStore).then(() => {
   if (ajustaCalendario2027(season, !!loadSession())) saveSeason(season!);
   useSeason(season);
   const params = new URLSearchParams(location.search);
+  // Prueba del podio 3D: ?podio=prueba (&equipo=<id> del ganador, &circuito=<id>)
+  if (params.get("podio") === "prueba") {
+    const cid = CIRCUITS[params.get("circuito") ?? ""] ? params.get("circuito")! : "monza";
+    const eqP = TEAMS.find((x) => x.id === params.get("equipo")) ?? TEAMS[1];
+    const gana = DRIVERS.findIndex((d) => d.team.id === eqP.id);
+    const ids = [gana, ...DRIVERS.map((_, i) => i).filter((i) => i !== gana && i % 4 === 1)].slice(0, 3);
+    const rows = ids.map((id) => ({ id, status: "fin", laps: 50 })) as unknown as Parameters<typeof podiumHtml>[0];
+    const gp = String(CIRCUITS[cid].gp);
+    document.getElementById("app")!.innerHTML = podiumHtml(rows, `Podio · ${gp}`, eqP.id);
+    montaPodio3d(rows, gp.replace("Gran Premio", "GP"), eqP.id);
+    return;
+  }
   // Prueba de la presentación del coche 3D (bloque 8c): ?presentacion=prueba (&q=0|1|2, &equipo=<id>)
   if (params.get("presentacion") === "prueba") {
     const qp = params.get("q");

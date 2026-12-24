@@ -4,7 +4,7 @@ import { BASE_TEAMS, CIRCUITS } from "./data";
 import { $, esc, flagHtml, fmtDate, setBack } from "./common";
 import { helmetSvg, circuitSvg } from "./visual";
 import { resultsTable, mineHeadline, type Nav } from "./hubs";
-import { podiumHtml } from "./podium";
+import { podiumHtml, montaPodio3d } from "./podium";
 import { raceSummaryHtml, drawRaceSummary, photosHtml } from "./summary";
 import { headlines, portadaHtml } from "./prensa";
 import { newWeekend, type WeekendState } from "../sim/weekend";
@@ -141,6 +141,7 @@ export function gpDoneScreen(nav: Nav, s: SeasonState, again: () => void, other:
     <div class="sticky-cta row"><button id="other">Otro gran premio</button><button class="red big-cta grow" id="again">Repetir</button></div>
   </div>`;
   if (r.summary) requestAnimationFrame(() => drawRaceSummary(r.summary!, document.getElementById("gpsum") ?? undefined));
+  montaPodio3d(rows, c.gp.replace("Gran Premio", "GP"), s.playerTeam, s.seed);
   $("#home").onclick = () => nav.home();
   $("#again").onclick = again;
   $("#other").onclick = other;
