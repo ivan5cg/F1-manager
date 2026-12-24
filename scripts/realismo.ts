@@ -25,10 +25,11 @@ const opt = (k: string) => args.find((a) => a.startsWith(`--${k}=`))?.split("=")
 
 if (args[0] === "--hijo") {
   // una tanda de carreras en un circuito: escribe las cifras en JSON
-  const [, id, n, seed0, clima, fast, sinDuelo] = args;
+  const [, id, n, seed0, clima, fast, sinDuelo, yr] = args;
+  const year = Number(yr ?? 2026);
   const out: Race[] = [];
   for (let r = 0; r < Number(n); r++) {
-    const s = benchRace(id, Number(seed0) + r, clima !== "1", fast !== "1");
+    const s = benchRace(id, Number(seed0) + r, clima !== "1", fast !== "1", year);
     if (sinDuelo === "1") s.duelo = false;
     let wet = false;
     while (!s.finished && s.wall < 4 * 3600) { s.step(); if (s.avgWater() > 0.2) wet = true; }
@@ -56,9 +57,10 @@ const fast = args.includes("--rapido");
 let ids = args.filter((a) => !a.startsWith("--"));
 if (!ids.length) ids = readdirSync("data/circuitos").filter((f) => f.endsWith(".json")).map((f) => f.replace(".json", ""));
 
+const yearFlag = args.includes("--2027") ? "2027" : "2026";
 function child(id: string): Promise<Race[]> {
   return new Promise((ok, ko) => {
-    execFile(process.execPath, ["--import", "tsx", "scripts/realismo.ts", "--hijo", id, String(nRaces), String(seed0), clima ? "1" : "0", fast ? "1" : "0", args.includes("--sin-duelo") ? "1" : "0"], { maxBuffer: 1 << 24 }, (err, stdout) => {
+    execFile(process.execPath, ["--import", "tsx", "scripts/realismo.ts", "--hijo", id, String(nRaces), String(seed0), clima ? "1" : "0", fast ? "1" : "0", args.includes("--sin-duelo") ? "1" : "0", yearFlag], { maxBuffer: 1 << 24 }, (err, stdout) => {
       if (err) return ko(err);
       ok(JSON.parse(stdout.trim().split("\n").pop()!));
     });

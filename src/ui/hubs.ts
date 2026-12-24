@@ -2,7 +2,7 @@ import { reaccionDe, type ResultadoPropio } from "../paddock/reacciones";
 import type { SessionSnapshot } from "../sim/snapshot";
 import { abrirReunion, necesitaReunion } from "./reunion";
 import { abrirFabrica } from "./fabrica";
-import { TEAMS, BASE_TEAMS, CIRCUITS, ROUNDS, DRIVERS, getTrack, calendarOf, ensureAeroPkgs, CALENDARS, person, useSeason, circuitOf } from "./data";
+import { TEAMS, BASE_TEAMS, BASE_TEAMS_2027, ATR_2026, CIRCUITS, ROUNDS, DRIVERS, getTrack, calendarOf, ensureAeroPkgs, CALENDARS, CALENDARIO_2027, person, useSeason, circuitOf } from "./data";
 import { $, esc, fmtDate, sheet, flagHtml, setBack } from "./common";
 import { isClassified, SeasonState, driverStandings, teamStandings, personId } from "../sim/season";
 import { construirContextoPartida, type ContextoPartida } from "../paddock/partida";
@@ -106,7 +106,7 @@ export function startScreen(nav: Nav, notice = "") {
   <div style="padding-bottom:16px">
     <div class="hero"><canvas id="herocv" aria-hidden="true"></canvas>
       <div class="herolive" id="herolive"></div>
-      <div class="herotxt"><span class="kick">Temporada 2026</span><h1>Muro de Boxes</h1><div>${ROUNDS.length} o ${CALENDARS.completa.ids.length} grandes premios. Tú decides en el muro.</div></div>
+      <div class="herotxt"><span class="kick">Temporada 2027</span><h1>Muro de Boxes</h1><div>${ROUNDS.length} o ${CALENDARIO_2027.ids.length} grandes premios. Tú decides en el muro.</div></div>
     </div>
     <div id="instslot"></div>
     ${any && isSafariLike() && !installed() && !loadPrefs().sinAvisoSafari ? `<div class="notice" id="safari"><div class="grow small">Instala el juego en la pantalla de inicio (Compartir → «Añadir a pantalla de inicio») o exporta la partida: Safari borra los datos de las webs que no se usan en 7 días.</div><button id="safarix" aria-label="No volver a mostrar">✕</button></div>` : ""}
@@ -122,10 +122,10 @@ export function startScreen(nav: Nav, notice = "") {
       <div class="small dim" style="padding:6px 10px">Las partidas se guardan en este navegador. Para no perderlas o llevarlas a otro dispositivo, expórtalas (⋯) e impórtalas allí.<span id="stuse"></span></div>
     </div></div>` : ""}
     <div class="panel"><div class="hd"><span class="t">Nueva temporada</span></div><div class="bd">
-      <div class="row small" style="gap:6px;margin-bottom:4px"><span class="dim">Calendario</span><div class="seg grow" id="calseg" style="margin:0">${(["corta", "completa"] as const).map((k) => `<button data-cal="${k}" class="${(loadPrefs().calendario ?? "corta") === k ? "on" : ""}">${k === "corta" ? `Corto · ${ROUNDS.length} GP` : `Completo · ${CALENDARS.completa.ids.length} GP`}</button>`).join("")}</div></div>
-      <div class="small dim" style="margin-bottom:8px">El corto es una minitemporada de ${ROUNDS.length} carreras; el completo, el calendario real de 2026, con seis sprints.</div>
+      <div class="row small" style="gap:6px;margin-bottom:4px"><span class="dim">Calendario</span><div class="seg grow" id="calseg" style="margin:0">${(["corta", "completa"] as const).map((k) => `<button data-cal="${k}" class="${(loadPrefs().calendario ?? "corta") === k ? "on" : ""}">${k === "corta" ? `Corto · ${ROUNDS.length} GP` : `Completo · ${CALENDARIO_2027.ids.length} GP`}</button>`).join("")}</div></div>
+      <div class="small dim" style="margin-bottom:8px">El corto es una minitemporada de ${ROUNDS.length} carreras; el completo, el calendario oficial de 2027 (${CALENDARIO_2027.ids.length} GP, 10 sprints). Arrancas en el invierno post-Abu Dabi 2026.</div>
       <div class="newcards">
-        <button class="newcard" id="real"><b>Equipo real</b><span>Uno de los 11 equipos de 2026, tal cual: desde los que aspiran a ganar hasta el farolillo rojo.</span></button>
+        <button class="newcard" id="real"><b>Equipo real</b><span>Uno de los 11 equipos de 2027, partiendo de su rendimiento real al cierre de 2026 y su cuota ATR.</span></button>
         <button class="newcard" id="build"><b>Crea tu equipo</b><span>Ficha pilotos, jefe, técnico y motor con 100 M de techo de gasto, y gestiona las unidades de potencia.</span></button>
       </div>
     </div></div>
@@ -210,30 +210,31 @@ function slotSheet(nav: Nav, slot: number) {
   };
 }
 
-/** Elegir equipo real para una temporada nueva: ninguno marcado de antemano. */
+/** Elegir equipo real para una temporada nueva (arranque post-Abu Dhabi 2026 → 2027). */
 export function teamPickerScreen(nav: Nav, slot: number) {
   let pick: string | null = null;
-  const BT = BASE_TEAMS;
+  const BT = BASE_TEAMS_2027;
   const rank = (key: "agarre" | "potencia", t: TeamDef) => 1 + BT.filter((o) => o[key] > t[key]).length;
   const gMin = Math.min(...BT.map((t) => t.agarre)), gMax = Math.max(...BT.map((t) => t.agarre));
+  const atrOf = (id: string) => Math.round(70 + (50 * Math.max(0, ATR_2026.indexOf(id))) / Math.max(1, ATR_2026.length - 1));
   const level = (t: TeamDef) => { const r = rank("agarre", t); return r <= 2 ? "Aspira a ganar" : r <= 4 ? "Podios a tiro" : r <= 7 ? "Zona de puntos" : r <= 9 ? "Puntuar es un premio" : "Farolillo rojo"; };
   const render = () => {
     const y = window.scrollY;
     const chosen = BT.find((t) => t.id === pick);
     app().innerHTML = `
     <div style="padding-bottom:8px">
-      <div class="panel"><div class="hd"><span class="t">Elige equipo</span><button id="back">Volver</button></div><div class="bd small">
-        Llevas a sus dos pilotos todo el año con el coche que tiene. Cuanto más abajo, más difícil: puntuar con los últimos ya es un éxito.
+      <div class="panel"><div class="hd"><span class="t">Elige equipo · Post-Abu Dabi 2026</span><button id="back">Volver</button></div><div class="bd small">
+        Partes con el rendimiento real de cierre de 2026 y la cuota FIA ATR que obtuvo el equipo en Constructores 2026 para diseñar el coche de 2027 en invierno.
       </div></div>
       <div class="panel"><div class="bd" style="padding:0">
         ${BT.map((t) => `<div class="list-item" data-team="${t.id}" style="cursor:pointer;${pick === t.id ? "background:rgba(225,6,0,.22)" : ""}">
           <span class="teamdot" style="background:${t.color};height:40px;width:6px"></span>
           <span class="hpair">${t.pilotos.map((p) => helmetSvg(t.color, p.numero, p.abrev, 30, p.nombre)).join("")}</span>
-          <div class="grow"><b class="up">${esc(t.nombre)}</b> <span class="dim small">· motor ${esc(t.motor)}</span><br><span class="small">${t.pilotos.map((p) => `#${p.numero} ${esc(p.nombre)}`).join(" · ")}</span>
-            <div class="row small" style="gap:6px;margin-top:3px"><span class="lvl"><i style="width:${Math.round(12 + (88 * (t.agarre - gMin)) / (gMax - gMin))}%"></i></span><span class="dim">coche ${ord(rank("agarre", t))} · motor ${ord(rank("potencia", t))} · <span class="${rank("agarre", t) <= 4 ? "green" : rank("agarre", t) >= 8 ? "yellow" : ""}">${level(t)}</span></span></div></div>
+          <div class="grow"><b class="up">${esc(t.nombre)}</b> <span class="dim small">· motor ${esc(t.motor)} · ATR ${atrOf(t.id)} %</span><br><span class="small">${t.pilotos.map((p) => `#${p.numero} ${esc(p.nombre)}`).join(" · ")}</span>
+            <div class="row small" style="gap:6px;margin-top:3px"><span class="lvl"><i style="width:${Math.round(12 + (88 * (t.agarre - gMin)) / (gMax - gMin))}%"></i></span><span class="dim">coche ${ord(rank("agarre", t))} · ICE ${ord(rank("potencia", t))} · <span class="${rank("agarre", t) <= 4 ? "green" : rank("agarre", t) >= 8 ? "yellow" : ""}">${level(t)}</span></span></div></div>
           <span class="small" style="width:14px">${pick === t.id ? "✔" : ""}</span></div>`).join("")}
       </div></div>
-      <div class="sticky-cta"><button class="red big-cta" id="go" ${chosen ? "" : "disabled"}>${chosen ? `Empezar con ${esc(chosen.nombre)}` : "Elige un equipo"}</button></div>
+      <div class="sticky-cta"><button class="red big-cta" id="go" ${chosen ? "" : "disabled"}>${chosen ? `Planificar invierno 2027 con ${esc(chosen.nombre)}` : "Elige un equipo"}</button></div>
     </div>`;
     window.scrollTo(0, y);
     document.querySelectorAll<HTMLElement>("[data-team]").forEach((el) => (el.onclick = () => { pick = el.dataset.team!; render(); }));
@@ -265,7 +266,7 @@ export function seasonScreen(nav: Nav, s: SeasonState) {
       ${done ? `<div class="champ">${helmetSvg(champ!.team.color, champ!.d.numero, champ!.d.abrev, 72, champ!.d.nombre)}<div><span class="kick">Campeón del mundo</span><h1>🏆 ${esc(champ!.d.nombre)}</h1><div class="dim">${esc(champ!.team.nombre)} · ${ds[0].points} puntos</div></div></div>` : `<div style="display:grid;gap:8px"><button class="red big-cta" id="go">${flagOf(ROUNDS_S[s.round])} ${s.weekend && s.weekend.round === s.round + 1 && s.weekend.next > 0 ? "Seguir en el" : "Ir al"} ${esc(CIRCUITS[ROUNDS_S[s.round]].gp)}</button>${!s.gp ? `<button id="fab-go">🏭 Ir a la fábrica (túnel, motor y taller)</button>` : ""}</div>`}
       ${s.rounds.length ? `<div class="small" style="margin-top:8px">${esc(myTeam.nombre)}: <b>${ord(myPos)}</b> de constructores con ${ts[myPos - 1].points} pts · ${mine.map(({ x, i }) => `${esc(DRIVERS[x.id].d.abrev)} ${ord(i + 1)} (${x.points})`).join(" · ")}</div>` : `<div class="small dim" style="margin-top:6px">Ronda ${Math.min(s.round + 1, ROUNDS_S.length)} de ${ROUNDS_S.length} · ${esc(myTeam.nombre)}</div>`}
     </div></div>
-    ${preReady ? `<div class="notice" id="prenote"><div class="grow small">${flagHtml("🇪🇸")} <b>Test de Pretemporada · Barcelona (8 h)</b> listo en la Oficina técnica antes del GP 1.</div>${fueraDeTemporada3d() ? `<button id="pre3d" title="Ir al paddock de Barcelona">Paddock 3D</button>` : ""}<button class="yellow" id="preopen">Abrir</button></div>` : ""}
+    ${preReady ? `<div class="notice" id="prenote"><div class="grow small">${flagHtml(yearOf(s) >= 2027 ? "🇧🇭" : "🇪🇸")} <b>Test de Pretemporada · ${yearOf(s) >= 2027 ? "Baréin" : "Barcelona"} (8 h)</b> listo en la Oficina técnica antes del GP 1.</div>${fueraDeTemporada3d() ? `<button id="pre3d" title="Ir al paddock del test">Paddock 3D</button>` : ""}<button class="yellow" id="preopen">Abrir</button></div>` : ""}
     ${exportDue(getActiveSlot(), s.rounds.length) ? `<div class="notice" id="expnote"><div class="grow small">Llevas ${s.rounds.length} carreras sin copia de seguridad. Como el juego no está instalado, el navegador podría borrar la partida: expórtala a un archivo.</div><button id="expnow">Exportar</button><button id="expx" title="No volver a recordarlo" aria-label="No volver a recordarlo">✕</button></div>` : ""}
     <div id="salas-host"></div>
     ${done ? `${galaHtml(galaOf(s), yearOf(s))}<div style="padding:0 10px 8px;display:grid;gap:8px"><button class="red big-cta" id="nextyear">Empezar la temporada ${yearOf(s) + 1}</button><button id="again">Otra partida</button></div>` : ""}

@@ -26,7 +26,7 @@ window.addEventListener("vite:preloadError", (ev) => {
   } catch { /* sin sessionStorage */ }
 });
 import { TEAMS, CIRCUITS, ROUNDS, DRIVERS, getTrack, useSeason, devContext, CALENDARS, circuitOf, calendarOf, gridOf } from "./data";
-import { applyMidSeason, yearOf, ajustaCalendario2027 } from "./nextSeason";
+import { applyMidSeason, yearOf, ajustaCalendario2027, initialWinter2027Screen, buildInitial2027CustomSeason } from "./nextSeason";
 import { newDev, newAeroPlan } from "../sim/development";
 import { builderScreen, PLAYER_TEAM_ID } from "./teamBuilder";
 import { GP_SLOT, loadSeason, saveSeason, loadSession, clearSession, isParked, setActiveSlot, deleteSlot, initStore, roomyStorage, askPersist, slotList, loadPrefs, getActiveSlot, aplicaTema } from "./store";
@@ -80,7 +80,8 @@ function finishSession(wk: Weekend, kind: SessionKind, sess: Session, simulada =
   }
   // tras el último libre: lo medido del paquete aerodinámico nuevo y, si no lo has decidido, si se monta
   if (!s.gp) settlePkg(s, wk);
-  const gp = kind === "TEST" ? `Test de Pretemporada ${yearOf(s)} · Barcelona` : CIRCUITS[st.circuitId].gp;
+  const preVenue = yearOf(s) >= 2027 ? "Baréin" : "Barcelona";
+  const gp = kind === "TEST" ? `Test de Pretemporada ${yearOf(s)} · ${preVenue}` : CIRCUITS[st.circuitId].gp;
   const sum = isRaceKind(kind) ? buildSummary(sess) : null;
   // lo que dio que hablar en el paddock ese fin de semana sale en la portada del lunes (y se guarda con ella)
   if (sum && kind === "RACE" && !s.gp && s.paddock?.titulares.length) {
@@ -97,7 +98,7 @@ function finishSession(wk: Weekend, kind: SessionKind, sess: Session, simulada =
     s.weekend = null;
     useSeason(s);
     const testH = yearOf(s) >= 2027 ? 9 : 8;
-    extra = `<div class="panel"><div class="hd"><span class="t">Balance del test (${testH} h · Barcelona)</span></div><div class="bd small">
+    extra = `<div class="panel"><div class="hd"><span class="t">Balance del test (${testH} h · ${preVenue})</span></div><div class="bd small">
       Tus pilotos han completado <b>${myLaps} vueltas</b> en la jornada de marzo en Montmeló.${fiabBonus > 0 ? ` El rodaje ha permitido pulir detalles de fiabilidad: <b class="green">−${(fiabBonus * 100).toFixed(1).replace(".", ",")} % averías</b> para toda la temporada ${yearOf(s)}.` : ""}
     </div></div>` + (sess.longRuns.length ? longRunsPanel(sess.longRuns.map((r) => ({ kind, r })), s.playerTeam) : "");
   } else if (kind === "RACE" && s.gp) {
@@ -209,12 +210,6 @@ function enter() {
   }
 }
 
-/** Calendario elegido en el inicio para las temporadas nuevas (el corto si no se ha tocado). */
-function chosenCalendar(): { calendar: string[]; formatos?: Record<string, "normal" | "sprint"> } {
-  const c = CALENDARS[loadPrefs().calendario ?? "corta"];
-  return Object.keys(c.formatos).length ? { calendar: [...c.ids], formatos: { ...c.formatos } } : { calendar: [...c.ids] };
-}
-
 /** Gran premio nuevo: sustituye al que hubiera guardado (las partidas no se tocan). */
 function startGp(p: GpPick) {
   deleteSlot(GP_SLOT);
@@ -247,11 +242,16 @@ const nav: Nav = {
   open(slot: number) { activate(slot); enter(); },
   pickTeam(slot: number) { teamPickerScreen(nav, slot); },
   startReal(slot: number, team: string) {
-    newSeason(slot, { v: 1, playerTeam: team, seed: Math.floor(Math.random() * 1e6), round: 0, weekend: null, rounds: [], ...chosenCalendar() });
+    const seed = Math.floor(Math.random() * 1e6);
+    const calPref = loadPrefs().calendario ?? "corta";
+    initialWinter2027Screen(team, seed, calPref, (next) => newSeason(slot, next), () => nav.pickTeam(slot));
+    window.scrollTo(0, 0);
   },
   build(slot: number) {
     builderScreen(() => nav.home(), (spec) => {
-      newSeason(slot, { v: 1, playerTeam: PLAYER_TEAM_ID, seed: Math.floor(Math.random() * 1e6), round: 0, weekend: null, rounds: [], ...chosenCalendar(), equipo: spec });
+      const seed = Math.floor(Math.random() * 1e6);
+      const calPref = loadPrefs().calendario ?? "corta";
+      newSeason(slot, buildInitial2027CustomSeason(spec, seed, calPref));
     });
     window.scrollTo(0, 0);
   },
@@ -283,7 +283,9 @@ const nav: Nav = {
     const s = season!;
     const pend = pendingSnap();
     if (!s.weekend || !s.weekend.preseason) {
-      s.weekend = newPreseasonWeekend(CIRCUITS.barcelona, TEAMS, s.seed * 1000 + 7, yearOf(s));
+      const y = yearOf(s);
+      const testCirc = y >= 2027 ? CIRCUITS.bahrein : CIRCUITS.barcelona;
+      s.weekend = newPreseasonWeekend(testCirc, TEAMS, s.seed * 1000 + 7, y);
       saveSeason(s);
     }
     if (sim) nav.simulate("TEST");

@@ -1,16 +1,16 @@
 // Fin de temporada y paso a la siguiente: lo que ha pasado, tus pilotos (renovar o cambiar) y el
 // mercado de los demás (career.ts).
-import { BASE_TEAMS, MARKET, DRIVERS, TEAMS, CALENDARS, CALENDARIO_2027, CIRCUITS, calendarOf, gridOf, who, atrPlan, devContext } from "./data";
+import { BASE_TEAMS, BASE_TEAMS_2027, ATR_2026, MARKET, MARKET_2027, DRIVERS, TEAMS, CALENDARS, CALENDARIO_2027, CIRCUITS, calendarOf, gridOf, who, atrPlan, devContext } from "./data";
 import { $, esc, setBack, sheet } from "./common";
 import type { SeasonState, SeatSwap } from "../sim/season";
 import { driverStandings, teamStandings, pointsFor, RACE_POINTS, SPRINT_POINTS } from "../sim/season";
-import { devLeft, atrAt, lastAeroPeriodRound, AERO_BANDS, splitAt, aeroPeriodOf, aduoMult, isWorks } from "../sim/development";
+import { devLeft, atrAt, atrPercent, lastAeroPeriodRound, AERO_BANDS, splitAt, aeroPeriodOf, aduoMult, isWorks } from "../sim/development";
 import { MORAL0, moralOf, moralLabel, wantsRenew } from "../sim/morale";
 import { recordExtras } from "../sim/hitos";
 import { seatAt, gpOf, galaOf } from "./ritual";
 import { offSeason, initialContracts, rating, ageOf, FIRST_YEAR, SeasonRecord, MAX_AGE, salaryFor, clauseFor, midSeason, SeatNow, WinterPlan, DEFAULT_WINTER, developPlayerWinter, normalizeGridScale } from "../sim/career";
 import { Rng } from "../sim/rng";
-import { publicDriver, trueTech, NEW_TEAM, PLAYER_TEAM_ID, clauseOf, buildGrid, carryCocheDe } from "../sim/market";
+import { publicDriver, trueTech, NEW_TEAM, PLAYER_TEAM_ID, clauseOf, buildGrid, carryCocheDe, type CustomTeam } from "../sim/market";
 import { saveSeason } from "./store";
 import type { DriverDef, TeamDef } from "../sim/session";
 import { tanteosVivos, ordenarCandidatos, factorClausulaTanteo, type CandidatoMercado } from "../paddock/mercado";
@@ -539,10 +539,211 @@ export function historyPanel(s: SeasonState): string {
     </table></div></div>`;
 }
 
-/** Lo que pasó en el mercado antes de esta temporada. */
+/** Lo que pasó en el invierno antes de esta temporada (desarrollo y mercado). */
 export function newsPanel(s: SeasonState): string {
   if (!s.news?.length || s.rounds.length) return "";
-  return `<div class="panel"><div class="hd"><span class="t">Mercado de pilotos ${yearOf(s)}</span></div><div class="bd small">${s.news.map((n) => `<div>${esc(n)}</div>`).join("")}</div></div>`;
+  return `<div class="panel"><div class="hd"><span class="t">Invierno y pretemporada ${yearOf(s)}</span></div><div class="bd small">${s.news.map((n) => `<div>${esc(n)}</div>`).join("")}</div></div>`;
+}
+
+/** Calendario de 2027 según la preferencia del jugador (corto: 9 GP; completo: 24 GP oficiales con 10 sprints). */
+function calendar2027For(calPref: "corta" | "completa", seed: number): { calendar: string[]; formatos: Record<string, "normal" | "sprint">; fechas?: Record<string, string>; sprintIds: string[]; oficial: boolean } {
+  if (calPref === "completa") {
+    const calendar = [...CALENDARIO_2027.ids];
+    const formatos = Object.fromEntries(calendar.map((id) => [id, CALENDARIO_2027.formatos[id]])) as Record<string, "normal" | "sprint">;
+    const sprintIds = calendar.filter((id) => formatos[id] === "sprint");
+    return { calendar, formatos, fechas: { ...CALENDARIO_2027.fechas }, sprintIds, oficial: true };
+  }
+  const calendar = [...CALENDARS.corta.ids];
+  const spr = randomSprintsFor(calendar, 2027, seed);
+  return { calendar, formatos: spr.formatos, sprintIds: spr.sprintIds, oficial: false };
+}
+
+/** Cuotas FIA ATR reales de cierre 2026 (70 % Mercedes → 120 % Cadillac). */
+function atr2026Map(): Record<string, number> {
+  return Object.fromEntries(ATR_2026.map((id, i) => [id, atrPercent(i, ATR_2026.length)]));
+}
+
+/**
+ * Arranca una nueva carrera con equipo real desde el invierno técnico post-Abu Dhabi 2026:
+ * parte de los coches reales de la 2.ª mitad de 2026 (`BASE_TEAMS_2027`), aplica el recorte aero de 2027 y
+ * el desarrollo invernal con las cuotas ATR reales de 2026, manteniendo cerrada la parrilla oficial de 2027.
+ */
+export function buildInitial2027Season(playerTeam: string, seed: number, calPref: "corta" | "completa", winterPlan: WinterPlan = DEFAULT_WINTER): SeasonState {
+  const atrByTeam = atr2026Map();
+  const base27 = BASE_TEAMS_2027;
+  const meanAgarre = base27.reduce((a, t) => a + t.agarre, 0) / base27.length;
+  const meanPotencia = base27.reduce((a, t) => a + t.potencia, 0) / base27.length;
+  const myFin = base27.find((t) => t.id === playerTeam) ?? base27[0];
+  const ai = base27.filter((t) => t.id !== myFin.id);
+
+  // Invierno técnico 2026→2027 en los rivales IA (parrilla 2027 cerrada: se conservan exactamente los pilotos oficiales)
+  const lockedContracts = Object.fromEntries(base27.flatMap((t) => t.pilotos.map((d) => [d.abrev, 2029])));
+  const out = offSeason({
+    year: 2027, seed, final: base27, base: ai, meanAgarre, meanPotencia, atrByTeam,
+    pool: [], contracts: lockedContracts, salaries: {}, mine: [],
+  });
+  const aiClosed: TeamDef[] = out.base.map((b) => {
+    const orig = ai.find((t) => t.id === b.id)!;
+    return { ...b, pilotos: orig.pilotos.map((d) => ({ ...d })) };
+  });
+
+  // Desarrollo invernal del equipo del jugador
+  const myAtrW = atrByTeam[myFin.id] ?? 95;
+  const wRes = developPlayerWinter(myFin, base27, myAtrW, winterPlan, seed, 2027, 1);
+  const myNextCar: TeamDef = { ...wRes.team, pilotos: myFin.pilotos.map((d) => ({ ...d })) };
+
+  const rawGrid = base27.map((t) => (t.id === myFin.id ? myNextCar : aiClosed.find((b) => b.id === t.id)!));
+  const grid = normalizeGridScale(rawGrid, meanAgarre, meanPotencia);
+
+  const sec = (x: number) => `${x >= 0 ? "−" : "+"}${Math.abs(x * 0.98).toFixed(2).replace(".", ",")} s`;
+  const winterNews: string[] = [
+    `🏭 Invierno 2026 → 2027 (${myFin.nombre}, ATR ${myAtrW} %): túnel ${sec(wRes.summary.aero)}/vuelta, motor −${(wRes.summary.motor * 0.22).toFixed(2).replace(".", ",")} s/vuelta${wRes.summary.energiaCut > 0.004 ? `, eficiencia ERS +${Math.round(wRes.summary.energiaCut * 100)} %` : ""}${wRes.summary.fiabCut > 0.01 ? `, fiabilidad −${Math.round(wRes.summary.fiabCut * 100)} %` : ""}${wRes.summary.aireSucioCut > 0.004 ? `, estela −${Math.round(wRes.summary.aireSucioCut * 100)} %` : ""}.`,
+    "⚖️ Reglamento 2027 en vigor: reparto 58 % ICE / 42 % ERS (420/300 kW), cosecha 375 kW, recorte de suelo/alerón trasero y carreras a 290 km.",
+  ];
+  const k = wRes.summary.concept;
+  if (k >= 1.35) winterNews.push("🚀 El coche de 2027 nace muy fuerte: gran paso adelante en fábrica.");
+  else if (k < 0.55) winterNews.push("😬 El concepto de 2027 ha costado más de lo esperado en el túnel.");
+
+  const cal = calendar2027For(calPref, seed);
+  const names = cal.sprintIds.map((id) => CIRCUITS[id]?.gp.replace("Gran Premio de ", "").replace("Gran Premio del ", "").replace(/ \(.*\)$/, "") ?? id);
+  winterNews.push(`📅 Sprints 2027 (${cal.sprintIds.length}${cal.oficial ? ", calendario oficial" : " al azar"}): ${names.join(", ")}.`);
+
+  const contracts = initialContracts(grid, 2027, seed);
+  const salaries = Object.fromEntries(grid.flatMap((t) => t.pilotos.map((d) => [d.abrev, salaryFor(d)])));
+  const taken = new Set(grid.flatMap((t) => t.pilotos.map((d) => d.abrev)));
+  const pool = MARKET_2027.pilotos.filter((p) => !taken.has(p.abrev)).map((p) => publicDriver(MARKET_2027, base27, p.abrev));
+
+  return {
+    v: 1,
+    playerTeam: myFin.id,
+    seed,
+    round: 0,
+    weekend: null,
+    rounds: [],
+    year: 2027,
+    calendar: cal.calendar,
+    formatos: cal.formatos,
+    ...(cal.fechas ? { fechas: cal.fechas } : {}),
+    grid,
+    atrOrder: [...ATR_2026],
+    contracts,
+    salaries,
+    pool,
+    news: winterNews,
+  };
+}
+
+/**
+ * Arranca una nueva carrera en modo «crear equipo» en 2027: los 11 rivales vienen del invierno técnico 2026→2027
+ * y el equipo nuevo del jugador entra con la cuota ATR más alta (12.º).
+ */
+export function buildInitial2027CustomSeason(spec: CustomTeam, seed: number, calPref: "corta" | "completa"): SeasonState {
+  const atrByTeam = atr2026Map();
+  const base27 = BASE_TEAMS_2027;
+  const meanAgarre = base27.reduce((a, t) => a + t.agarre, 0) / base27.length;
+  const meanPotencia = base27.reduce((a, t) => a + t.potencia, 0) / base27.length;
+  const lockedContracts = Object.fromEntries(base27.flatMap((t) => t.pilotos.map((d) => [d.abrev, 2029])));
+  const out = offSeason({
+    year: 2027, seed, final: base27, base: base27, meanAgarre, meanPotencia, atrByTeam,
+    pool: [], contracts: lockedContracts, salaries: {}, mine: [],
+  });
+  const aiClosed = normalizeGridScale(
+    out.base.map((b) => {
+      const orig = base27.find((t) => t.id === b.id)!;
+      return { ...b, pilotos: orig.pilotos.map((d) => ({ ...d })) };
+    }),
+    meanAgarre,
+    meanPotencia,
+  );
+  const cal = calendar2027For(calPref, seed);
+  return {
+    v: 1,
+    playerTeam: PLAYER_TEAM_ID,
+    seed,
+    trueSeed: seed,
+    round: 0,
+    weekend: null,
+    rounds: [],
+    year: 2027,
+    calendar: cal.calendar,
+    formatos: cal.formatos,
+    ...(cal.fechas ? { fechas: cal.fechas } : {}),
+    equipo: spec,
+    grid: aiClosed,
+    atrOrder: [...ATR_2026, PLAYER_TEAM_ID],
+    news: [
+      `🏁 Tu escudería ${spec.nombre} debuta en la temporada 2027 con reglamento 58/42 ICE/ERS, gama Pirelli C1–C6 y carreras de 290 km.`,
+    ],
+  };
+}
+
+/**
+ * Pantalla de invierno técnico inicial (post-Abu Dhabi 2026 → 2027) para partidas con equipo real:
+ * sin mercado de pilotos (parrilla 2027 cerrada); el jugador reparte túnel de viento y enfoque de fábrica
+ * con la cuota FIA ATR real que obtuvo su equipo al cierre de 2026.
+ */
+export function initialWinter2027Screen(
+  teamId: string,
+  seed: number,
+  calPref: "corta" | "completa",
+  onDone: (next: SeasonState) => void,
+  onBack: () => void,
+) {
+  const base27 = BASE_TEAMS_2027;
+  const myFin = base27.find((t) => t.id === teamId) ?? base27[0];
+  const pos26 = ATR_2026.indexOf(myFin.id) + 1;
+  const myAtrW = atrPercent(Math.max(0, pos26 - 1), ATR_2026.length);
+  const topPot = Math.max(...base27.map((t) => t.potencia));
+  const aduoK = aduoMult(myFin.potencia, topPot, isWorks(myFin));
+  const winter: WinterPlan = {
+    aeroSplit: [...DEFAULT_WINTER.aeroSplit],
+    factoryFocus: [...DEFAULT_WINTER.factoryFocus],
+  };
+  const pctW = (x: number) => `${Math.round(x * 100)} %`;
+  const fmtC = (x: number) => `${x >= 0 ? "+" : "−"}${Math.abs(x).toFixed(2).replace(".", ",")}`;
+  const shiftVec = (arr: number[], i: number, delta: number, minV = 0) => {
+    const take = Math.max(minV - arr[i], Math.min(delta, 1 - minV * (arr.length - 1) - arr[i]));
+    if (Math.abs(take) < 1e-6) return;
+    arr[i] += take;
+    const others = arr.map((x, k) => (k === i ? 0 : Math.max(0, x - minV)));
+    const sum = others.reduce((x, y) => x + y, 0);
+    for (let k = 0; k < arr.length; k++) if (k !== i) arr[k] = sum > 1e-9 ? Math.max(minV, arr[k] - (take * others[k]) / sum) : (1 - arr[i]) / (arr.length - 1);
+    const tot = arr.reduce((x, y) => x + y, 0);
+    for (let k = 0; k < arr.length; k++) arr[k] = Math.round((arr[k] / tot) * 1000) / 1000;
+  };
+  const FACT_AREAS = [
+    { name: "Chasis, estela y neumáticos", what: `agarre base, aire sucio (×${(myFin.aireSucio ?? 1).toFixed(2).replace(".", ",")}) y desgaste (×${myFin.desgaste.toFixed(2).replace(".", ",")})` },
+    { name: "Unidad de potencia y ERS", what: `ICE ${fmtC(myFin.potencia)} / ERS ${fmtC(myFin.potenciaErs ?? myFin.potencia)} y eficiencia carrera (×${(myFin.energia ?? 1).toFixed(2).replace(".", ",")})${aduoK > 1.01 ? ` · ADUO ×${aduoK.toFixed(2).replace(".", ",")}` : ""}` },
+    { name: "Fiabilidad", what: `reducir averías (actual ×${myFin.fiabilidad.toFixed(2).replace(".", ",")})` },
+  ];
+  const cv = myFin.curvas ?? [0, 0, 0];
+
+  const render = () => {
+    app().innerHTML = `<div style="padding-bottom:16px">
+      <div class="panel"><div class="hd"><span class="t">Post-Abu Dabi 2026 · Invierno hacia 2027</span><button id="back">Volver</button></div><div class="bd">
+        <div><b class="up">${esc(myFin.nombre)}</b> <span class="small dim">· ${pos26}.º en Constructores 2026 · cuota FIA ATR <b>${myAtrW} %</b></span></div>
+        <div class="small" style="margin-top:4px">Pilotos confirmados 2027: <b>${myFin.pilotos.map((p) => esc(p.nombre)).join(" · ")}</b> <span class="dim">(parrilla cerrada; el mercado se abre al acabar 2027)</span>.</div>
+        <div class="small dim" style="margin-top:6px">Reglamento 2027: reparto de potencia 58 % ICE / 42 % ERS (420/300 kW), cosecha 375 kW, recorte en borde del suelo y alerón trasero (más exigente en curva rápida) y carreras a 290 km.</div>
+      </div></div>
+      <div class="panel"><div class="hd"><span class="t">Plan de desarrollo de invierno (2026 → 2027)</span><span class="small">ATR ${myAtrW} %</span></div><div class="bd">
+        <div class="small dim" style="margin-bottom:6px">Base real al cierre de 2026: agarre ${fmtC(myFin.agarre)} (lenta ${fmtC(cv[0])} · media ${fmtC(cv[1])} · rápida ${fmtC(cv[2])}) · drag ${fmtC(myFin.resistencia)} % · ICE ${fmtC(myFin.potencia)} · ERS ${fmtC(myFin.potenciaErs ?? myFin.potencia)}.</div>
+        <div class="small" style="font-weight:700;margin:6px 0 4px">Túnel de viento invernal</div>
+        ${AERO_BANDS.map((b, i) => `<div class="tunrow"><div><b>${b.name}</b> <span class="mono">${pctW(winter.aeroSplit[i])}</span><br><span class="small dim">${b.what}</span></div>
+          <div class="seg"><button data-wa="${i}" data-d="-1"${winter.aeroSplit[i] > 0.001 ? "" : " disabled"}>−</button><button data-wa="${i}" data-d="1"${winter.aeroSplit[i] < 0.999 ? "" : " disabled"}>+</button></div></div>`).join("")}
+        <div class="small" style="font-weight:700;margin:8px 0 4px;padding-top:6px;border-top:1px solid rgba(255,255,255,.08)">Enfoque de fábrica en invierno</div>
+        ${FACT_AREAS.map((f, i) => `<div class="tunrow"><div><b>${f.name}</b> <span class="mono">${pctW(winter.factoryFocus[i])}</span><br><span class="small dim">${f.what}</span></div>
+          <div class="seg"><button data-wf="${i}" data-d="-1"${winter.factoryFocus[i] > 0.051 ? "" : " disabled"}>−</button><button data-wf="${i}" data-d="1"${winter.factoryFocus[i] < 0.899 ? "" : " disabled"}>+</button></div></div>`).join("")}
+      </div></div>
+      <div class="sticky-cta"><button class="red big-cta" id="go">Construir coche 2027 y empezar</button></div>
+    </div>`;
+    setBack(onBack);
+    $("#back").onclick = onBack;
+    document.querySelectorAll<HTMLButtonElement>("[data-wa]").forEach((b) => (b.onclick = () => { shiftVec(winter.aeroSplit, Number(b.dataset.wa), Number(b.dataset.d) * 0.1, 0); render(); }));
+    document.querySelectorAll<HTMLButtonElement>("[data-wf]").forEach((b) => (b.onclick = () => { shiftVec(winter.factoryFocus, Number(b.dataset.wf), Number(b.dataset.d) * 0.1, 0.05); render(); }));
+    $("#go").onclick = () => onDone(buildInitial2027Season(myFin.id, seed, calPref, winter));
+    window.scrollTo(0, 0);
+  };
+  render();
 }
 
 // --------------------------------------------------------------- a mitad de temporada

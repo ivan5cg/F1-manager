@@ -8,6 +8,7 @@ import { Rng } from "../src/sim/rng";
 
 const tracks = new Map<string, { def: any; track: Track }>();
 export const TEAMS = JSON.parse(readFileSync("data/equipos-2026.json", "utf8")).equipos as TeamDef[];
+export const TEAMS_2027 = JSON.parse(readFileSync("data/equipos-2027.json", "utf8")).equipos as TeamDef[];
 
 export function circuit(id: string) {
   let t = tracks.get(id);
@@ -23,14 +24,16 @@ export function circuit(id: string) {
  * Carrera lista para correr. `dry`: los tres días en seco (si no, el tiempo que toque con esa semilla). `quali`: la
  * parrilla sale de correr la clasificación (si no, una por ritmo con algo de azar, que es más rápida).
  */
-export function benchRace(id: string, seed: number, dry = true, quali = false): Session {
+export function benchRace(id: string, seed: number, dry = true, quali = false, year = 2026): Session {
   const { def, track } = circuit(id);
+  const grid = year >= 2027 ? TEAMS_2027 : TEAMS;
   // una semilla por circuito, como el juego (una por ronda): con la misma en todos, las carreras de una semilla
   // compartían los dados (en la salida, los mismos para cada puesto de parrilla en todos los circuitos)
   let h = 7;
   for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) % 997;
   const ws = seed * 1000 + h;
-  const st = newWeekend(def.ronda, def, TEAMS, ws);
+  const st = newWeekend(def.ronda, def, grid, ws);
+  st.year = year;
   if (dry) for (const d of st.days) d.scenario = "seco";
   // lo que habrían aprendido en los libres
   const kr = new Rng(ws * 77 + 5);
@@ -39,7 +42,7 @@ export function benchRace(id: string, seed: number, dry = true, quali = false): 
     k.hidden.thermalOffset = st.hidden.thermalOffset + kr.gauss(0, 1.5);
   }
   st.rubber = 0.6;
-  const wk = new Weekend(st, track, TEAMS, "-");
+  const wk = new Weekend(st, track, grid, "-");
   if (quali) {
     st.next = wk.sessions().indexOf("Q");
     const q = wk.build("Q");

@@ -1,4 +1,5 @@
 import teamsJson from "../../data/equipos-2026.json";
+import teams2027Json from "../../data/equipos-2027.json";
 import cal from "../../data/calendario.json";
 import silverstone from "../../data/circuitos/silverstone.json";
 import spa from "../../data/circuitos/spa.json";
@@ -39,9 +40,34 @@ import { applyDev, applyGridDev, AtrPlan, atrAt, atrCarOrder, atrMidRound, atrOr
 import { type SeasonState, type SeatSwap, personId, teamStandings } from "../sim/season";
 import { aplicarEfectosPaddockAEquipos } from "../sim/encuentros";
 
-/** Los 11 equipos reales (modo clásico y base del modo «crear equipo»). */
+/** Los 11 equipos reales de 2026 (compatibilidad con partidas guardadas de 2026 y escenarios). */
 export const BASE_TEAMS = teamsJson.equipos as unknown as TeamDef[];
+/** Los 11 equipos reales de 2027 con rendimiento de cierre de 2026 (base del arranque post-Abu Dhabi 2026). */
+export const BASE_TEAMS_2027 = teams2027Json.equipos as unknown as TeamDef[];
+/** Clasificación final real de constructores 2026 (fija las cuotas FIA ATR para el invierno 2026→2027). */
+export const ATR_2026: string[] = teams2027Json.atr2026;
 export const MARKET = market as unknown as Market;
+/** Mercado adaptado a 2027: motores con ICE/ERS de cierre 2026 y alineación 2027 (Câmara titular en Haas, Ocon libre). */
+export const MARKET_2027: Market = (() => {
+  const byMotor = new Map<string, TeamDef>();
+  for (const t of BASE_TEAMS_2027) if (!byMotor.has(t.motor)) byMotor.set(t.motor, t);
+  const titulares27 = new Map<string, string>();
+  for (const t of BASE_TEAMS_2027) for (const d of t.pilotos) titulares27.set(d.abrev, t.id);
+  const pilotos = MARKET.pilotos.map((p) => {
+    const eq27 = titulares27.get(p.abrev);
+    if (eq27) return { ...p, equipo: eq27, rol: "titular" as const };
+    if (p.rol === "titular") return { ...p, equipo: null, rol: "libre" as const };
+    return p;
+  });
+  const motores = MARKET.motores.map((e) => {
+    const ref = byMotor.get(e.nombre);
+    if (!ref) return e;
+    return { ...e, potencia: ref.potencia, ...(ref.potenciaErs !== undefined ? { potenciaErs: ref.potenciaErs } : {}) };
+  });
+  return { ...MARKET, pilotos, motores };
+})();
+export const baseTeamsOf = (s?: { year?: number } | null): TeamDef[] => ((s?.year ?? 2026) >= 2027 ? BASE_TEAMS_2027 : BASE_TEAMS);
+export const marketOf = (s?: { year?: number } | null): Market => ((s?.year ?? 2026) >= 2027 ? MARKET_2027 : MARKET);
 /** Parrilla de la temporada en curso: la real, o la que sale de tus fichajes (cambia con el desarrollo). */
 export let TEAMS: TeamDef[] = BASE_TEAMS;
 /** Quién ha tenido que cubrir a quién por tus fichajes. */
@@ -155,13 +181,14 @@ function gridBase(s: SeasonState, round: number): { teams: TeamDef[]; changes: G
   const calLen = calendarOf(s).length;
   const r = Math.min(round, calLen - 1);
   // temporadas siguientes: los equipos tal como empiezan ese año (career.ts)
-  const base = s.grid ?? BASE_TEAMS;
+  const base = s.grid ?? baseTeamsOf(s);
   if (!s.equipo) {
     // equipo real: con desarrollo por piezas, el tuyo evoluciona con lo que pidas y los rivales con curvas ATR + paquetes
     if (!s.dev) return { teams: base, changes: [] };
     return { teams: applyGridDev(base, s.seed, r, calLen, s.playerTeam, s.dev, atrPlan(s)), changes: [] };
   }
-  const g = buildGrid(base, MARKET, s.equipo, s.trueSeed ?? s.seed, s.dev ? r : devRounds(s, r), !!s.dev, s.grid ? { agarre: s.carry ?? 0, extra: s.misPilotos, ...(s.carryCoche ? { coche: s.carryCoche } : {}) } : undefined, s.dev ? calLen : undefined, s.dev ? atrPlan(s) : undefined);
+  const mkt = marketOf(s);
+  const g = buildGrid(base, mkt, s.equipo, s.trueSeed ?? s.seed, s.dev ? r : devRounds(s, r), !!s.dev, s.grid ? { agarre: s.carry ?? 0, extra: s.misPilotos, ...(s.carryCoche ? { coche: s.carryCoche } : {}) } : undefined, s.dev ? calLen : undefined, s.dev ? atrPlan(s) : undefined);
   const topPot = Math.max(...g.teams.map((t) => t.potencia));
   if (s.dev) g.teams = g.teams.map((t) => (t.id === PLAYER_TEAM_ID ? applyDev(t, s.dev, r, topPot) : t));
   return g;
@@ -176,7 +203,7 @@ export const myTeamId = (s: SeasonState) => (s.equipo ? PLAYER_TEAM_ID : s.playe
  * tras ~el 45 % del calendario, en cuanto se han corrido esas carreras.
  */
 export function atrPlan(s: SeasonState): AtrPlan {
-  const base = s.grid ?? BASE_TEAMS;
+  const base = s.grid ?? baseTeamsOf(s);
   const start = s.atrOrder?.length ? s.atrOrder : atrCarOrder(base, s.equipo ? [PLAYER_TEAM_ID] : []);
   const mid = atrMidRound(calendarOf(s).length);
   const v2 = s.dev?.aero ? { v2: true } : {};
@@ -194,21 +221,22 @@ export const myAtr = (s: SeasonState, round: number) => atrAt(atrPlan(s), myTeam
  *  técnico frente al medio (lo publicado, para lo que se espera; lo real, para lo que rinde). */
 export function devContext(s: SeasonState): { left: number | null; pubK: number; realK: number } {
   if (!s.equipo) return { left: null, pubK: 1, realK: 1 };
-  const tech = MARKET.tecnicos.find((x) => x.nombre === s.equipo!.tecnico);
+  const mkt = marketOf(s);
+  const tech = mkt.tecnicos.find((x) => x.nombre === s.equipo!.tecnico);
   const pub = tech?.desarrollo ?? 0.06, real = tech ? trueTech(tech, s.trueSeed ?? s.seed).desarrollo : pub;
   // temporadas siguientes: el techo lo gastan los salarios de ese año (tus pilotos, jefe y técnico) y el motor;
   // las cláusulas de la primera ya se pagaron
-  let spent = costOf(MARKET, s.equipo);
+  let spent = costOf(mkt, s.equipo);
   if (s.salaries) {
     const e = s.equipo;
-    spent = (MARKET.jefes.find((x) => x.nombre === e.jefe)?.salario ?? 0) + (tech?.salario ?? 0) + (MARKET.motores.find((x) => x.id === e.motor)?.precio ?? 0)
+    spent = (mkt.jefes.find((x) => x.nombre === e.jefe)?.salario ?? 0) + (tech?.salario ?? 0) + (mkt.motores.find((x) => x.id === e.motor)?.precio ?? 0)
       + e.pilotos.reduce((a, p) => a + (s.salaries![p] ?? 0), 0);
   }
-  return { left: MARKET.techo - spent, pubK: pub / 0.06, realK: real / 0.06 };
+  return { left: mkt.techo - spent, pubK: pub / 0.06, realK: real / 0.06 };
 }
 /** Referencias de desarrollo del jugador: rendimientos decrecientes del reglamento (`catchUpK`) y concesiones ADUO (`motorK`). */
 export function devBonuses(s: SeasonState): { catchUpK: number; topPotencia: number; motorK: number } {
-  const base = s.grid ?? BASE_TEAMS;
+  const base = s.grid ?? baseTeamsOf(s);
   const topLevel = Math.max(...base.map(carLevel));
   const topPotencia = Math.max(...base.map((t) => t.potencia));
   const mine = s.equipo ? gridOf(s, 0).teams.find((t) => t.id === PLAYER_TEAM_ID) : base.find((t) => t.id === s.playerTeam);

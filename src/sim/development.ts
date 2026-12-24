@@ -103,12 +103,15 @@ export function splitAt(a: AeroPlan, period: number): number[] {
 export function newAeroPlan(budget: number): AeroPlan {
   return { reserva: Math.round(budget * AERO_RESERVE), reparto: {}, pkgs: [] };
 }
-/** Nivel medio del coche (agarre, curvas, potencia, resistencia, eficiencia energética ERS y desgaste de goma). */
+/** Potencia combinada de un equipo (58/42 ICE/ERS cuando lleva `potenciaErs`, o `potencia` tal cual si no). */
+export const teamPowerVal = (t: TeamDef) => (t.potenciaErs === undefined ? t.potencia : 0.58 * t.potencia + 0.42 * t.potenciaErs);
+
+/** Nivel medio del coche (agarre, curvas, potencia ICE/ERS, resistencia, eficiencia energética ERS y desgaste de goma). */
 export function carLevel(t: TeamDef): number {
   const cv = t.curvas ?? [0, 0, 0];
   const grip = t.agarre + (cv[0] + cv[1] + cv[2]) / 3;
   const en = t.energia ?? 1;
-  return grip + 0.4 * t.potencia - 0.3 * t.resistencia - 2.0 * (en - 1) - 0.8 * (t.desgaste - 1);
+  return grip + 0.4 * teamPowerVal(t) - 0.3 * t.resistencia - 2.0 * (en - 1) - 0.8 * (t.desgaste - 1);
 }
 
 /**
@@ -300,6 +303,7 @@ export function applyDev(t: TeamDef, d: DevState | undefined, round: number, top
     ...t,
     agarre: t.agarre + g.aero,
     potencia: t.potencia + g.motor,
+    ...(t.potenciaErs !== undefined ? { potenciaErs: Math.round((t.potenciaErs + g.motor * 0.9) * 100) / 100 } : {}),
     consumo: (t.consumo ?? 1) * (1 - g.fuel),
     fiabilidad: t.fiabilidad * (1 - g.fiab),
     desgaste: Math.round((t.desgaste - dgCut) * 1000) / 1000,
@@ -520,6 +524,7 @@ export function applyGridDev(base: TeamDef[], seed: number, round: number, total
       ...t,
       agarre: t.agarre + g.aero,
       potencia: t.potencia + g.motor,
+      ...(t.potenciaErs !== undefined ? { potenciaErs: Math.round((t.potenciaErs + g.motor * 0.9) * 100) / 100 } : {}),
       consumo: (t.consumo ?? 1) * (1 - g.fuel),
       fiabilidad: t.fiabilidad * (1 - g.fiab),
       desgaste: Math.round((t.desgaste - dgCut) * 1000) / 1000,
