@@ -28,6 +28,7 @@ const POR_SALA: Record<string, Contenido[]> = {
   sala_prensa: ["crono", "circuito"],
   hospitality_baja: ["crono", "equipo"],
   hospitality_terraza: ["pilotos", "equipo"],
+  zona_mixta: ["circuito", "equipo"],
   gala: ["marcas"],
 };
 

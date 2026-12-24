@@ -521,6 +521,7 @@ export async function montarInterior3D(opts: {
 
   // J5 · En primera persona se ve por la abertura del garaje hacia la calle de boxes: cielo y asfalto fuera,
   // en vez del vacío oscuro (desde arriba no se veía).
+  if (opts.id === "zona_mixta") scene.background = new THREE.Color(0x8fb3d9);
   if (opts.id === "garaje") {
     scene.background = new THREE.Color(0x8fb3d9);
     const asfaltoGeo = new THREE.PlaneGeometry(160, 160);

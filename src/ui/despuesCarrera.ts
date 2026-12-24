@@ -182,6 +182,9 @@ function abrirZonaMixta(s: SeasonState, tc: TrasCarrera, guardar: () => void, si
         periodistas: zona.encuentros.map((e) => e.quien),
         calidad: calidad(),
         semilla: s.seed + tc.ronda,
+        gp,
+        trazado: CIRCUITS[tc.circuitId]?.puntos,
+        vecinos: TEAMS.filter((t) => t.id !== team.id).map((t) => ({ id: t.id, nombre: t.nombre, color: t.color, color2: t.librea?.color2 })),
       }))
       .then((e) => { if (!esc3d.vivo) { e?.dispose(); return; } esc3d.escena = e; if (!e) esc3d.fichas(); empezar(); })
       .catch(() => { if (!esc3d.vivo) return; esc3d.fichas(); empezar(); });

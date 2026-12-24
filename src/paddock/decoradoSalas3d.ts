@@ -18,12 +18,13 @@ export interface DecoradoSala {
 }
 
 /** Medidas de cada sala por dentro: medio ancho, medio fondo y alto. */
-export const MEDIDAS_SALA: Record<InteriorId, [number, number, number]> = {
+export const MEDIDAS_SALA: Record<InteriorId | "zona_mixta", [number, number, number]> = {
   garaje: [9.8, 7.28, 5.5], hospitality_baja: [8.8, 5.8, 3.6], hospitality_terraza: [8.95, 5.9, 3.2], oficina_tecnica: [6.8, 3.8, 3.0], sala_prensa: [7.8, 5.8, 4.0], direccion_carrera: [5.8, 4.8, 3.2],
+  zona_mixta: [4.78, 3.28, 3.6],
 };
 /** Taburetes de la barra del hospitality: los usan también los puestos de la gente (interiores.ts). */
 export const TABURETES_BARRA = { x: [-6.7, -5.5, -4.3], z: -3.35, alto: 0.72 };
-const TEXTOS = ["RUEDA DE PRENSA", "DIRECCIÓN DE CARRERA", "TELEMETRÍA", "BOX 1", "BOX 2", "DESARROLLO", "BIENVENIDOS", "SALIDA", "RECAMBIOS", "NEUMÁTICOS", "SILENCIO", "EN DIRECTO"];
+const TEXTOS = ["RUEDA DE PRENSA", "DIRECCIÓN DE CARRERA", "TELEMETRÍA", "BOX 1", "BOX 2", "DESARROLLO", "BIENVENIDOS", "SALIDA", "RECAMBIOS", "NEUMÁTICOS", "SILENCIO", "EN DIRECTO", "ZONA MIXTA"];
 
 type Lado = "fondo" | "frente" | "izq" | "der";
 interface Ctx { o: Obra; techo: Obra; atlas: Atlas; e: EquipoDecorado; W: number; D: number; H: number; EQ: Acabado; EQL: Acabado; EQ2: Acabado; oscuro: Acabado; pantallas: THREE.Mesh[]; sitios: DecoradoSala["sitios"]; gp: string }
@@ -181,17 +182,47 @@ function direccion(c: Ctx) {
   }
 }
 
-const SALAS: Partial<Record<string, (c: Ctx) => void>> = { garaje, hospitality_baja: hospitality, hospitality_terraza: terraza, oficina_tecnica: oficina, sala_prensa: prensa, direccion_carrera: direccion };
+/** Zona mixta: una carpa abierta al paddock, con el corralito de la prensa y la valla sin patrocinadores. */
+function zonaMixta(c: Ctx) {
+  const { o, techo: t, atlas, EQ, EQL, EQ2, oscuro, W, D, H } = c, azul = acabado("#2f3743", 0.95, 0, MOQUETA), pared = acabado("#d5d9dc", 0.8), rojo = acabado("#b3121f", 0.5);
+  techoLiso(c, LONA); for (const x of [-3.6, -1.2, 1.2, 3.6]) t.caja(0.1, 0.14, D * 2, x, H - 0.14, 0, ALUMINIO, "brl"); for (const z of [-2.2, 1.6]) luzTecho(t, 7.4, 0.16, 0, H - 0.16, z);
+  suelo(o, 9.5, 6.5, 0, 0, azul, 0.016); suelo(o, 7.4, 2.3, 0, -1.2, oscuro, 0.018); suelo(o, 7.4, 0.07, 0, -0.08, EQL, 0.0195); suelo(o, 2.2, 1.6, 0, 2.55, rojo, 0.018);
+  // paredes: zócalo oscuro con su línea, y una pantalla donde la pieza llevaba un rótulo
+  for (const l of ["izq", "der"] as const) enPared(c, l, () => {
+    o.caja(D * 2, H, 0.02, 0, 0, 0.012, pared, "f"); o.caja(D * 2, 0.8, 0.03, 0, 0, 0.02, oscuro, "f"); o.caja(D * 2, 0.05, 0.04, 0, 0.8, 0.025, EQL, "ft");
+    const x = l === "izq" ? 0.8 : -0.8; o.caja(2.74, 1.98, 0.13, x, 0.88, 0.07, NEGRO); pantalla(c, 2.6, 1.46, x, 1.86, 0.14, 0);
+    o.caja(1.5, 0.36, 0.03, x, 3.0, 0.03, rojo, "f"); o.cartel(1.36, 0.34, x, 3.01, 0.05, atlas.chico(l === "izq" ? "ZONA MIXTA" : "EN DIRECTO"));
+  });
+  enPared(c, "fondo", () => { o.caja(W * 2, H, 0.02, 0, 0, 0.012, ACUSTICO, "f"); for (const s of [-1, 1]) { banda(o, s * 4.1 - 0.75, 0.5, 0.2, 3.4, 0.03, EQ, 0.25); banda(o, s * 4.1 - 0.1, 0.09, 0.2, 3.4, 0.03, EQ2, 0.25); } });
+  // salida al paddock: marco del equipo y una ventana a cada lado
+  enPared(c, "frente", () => {
+    for (const s of [-1, 1]) { o.caja(W - 1.1, H, 0.02, s * (W + 1.1) / 2, 0, 0.012, pared, "f"); o.caja(W - 1.1, 0.8, 0.03, s * (W + 1.1) / 2, 0, 0.02, oscuro, "f"); ventanal(c, 2.7, 1.35, s * 3.0, 1.1, false); o.caja(0.12, 2.5, 0.1, s * 1.16, 0, 0.05, EQL, "frl"); }
+    o.caja(2.44, H - 2.4, 0.02, 0, 2.4, 0.012, pared, "f"); o.caja(2.44, 0.12, 0.1, 0, 2.4, 0.05, EQL, "fb"); o.caja(1.8, 0.44, 0.03, 0, 2.8, 0.03, rojo, "f"); o.cartel(1.7, 0.42, 0, 2.81, 0.05, atlas.chico("SALIDA"));
+  });
+  // la valla lleva el gran premio por los dos lados
+  o.caja(7.3, 0.78, 0.1, 0, 0.19, 0.12, oscuro); o.caja(7.32, 0.04, 0.11, 0, 0.97, 0.12, EQL);
+  for (const g of [0, Math.PI]) { const M0 = o.M.clone(); o.M.multiply(new THREE.Matrix4().makeRotationY(g).setPosition(0, 0, g ? 0.062 : 0.178)); o.nombreGrande(2.9, 0.46, 0, 0.35, 0, c.gp, atlas); for (const s of [-1, 1]) o.cartel(1.7, 0.42, s * 2.55, 0.37, 0, atlas.chico("ZONA MIXTA"), 0.6); o.M.copy(M0); }
+  // cajas de transporte de las teles junto a la pared
+  for (const [x, z, k] of [[-4.4, 2.6, 0], [-4.4, 1.7, 1], [4.4, 2.6, 0]]) { o.caja(0.7, 0.5, 0.75, x, 0.06, z, k ? GRAFITO : NEGRO); o.caja(0.73, 0.04, 0.78, x, 0.36, z, ALUMINIO); }
+}
+
+const SALAS: Partial<Record<string, (c: Ctx) => void>> = { garaje, hospitality_baja: hospitality, hospitality_terraza: terraza, oficina_tecnica: oficina, sala_prensa: prensa, direccion_carrera: direccion, zona_mixta: zonaMixta };
 
 /** Lo que se ve fuera: el pit lane desde tu garaje y la plaza desde la terraza. */
 function exterior(sala: string, e: EquipoDecorado, vecinos: EquipoDecorado[], fino: boolean, atlas: Atlas): { obra: Obra; y: number } | null {
-  if (sala !== "garaje" && sala !== "hospitality_terraza") return null;
+  if (sala !== "garaje" && sala !== "hospitality_terraza" && sala !== "zona_mixta") return null;
   const obra = new Obra(fino), fila = [vecinos[1], vecinos[0], e, vecinos[2] ?? vecinos[0], vecinos[3] ?? vecinos[1]];
   const pieza = (clave: string, x: number, z: number, rotY: number, q?: EquipoDecorado): EdificioMundo => ({ id: clave, clave, x, z, rotY, equipoId: q?.id, nombre: q?.nombre ?? "", color: q?.color ?? "#ffffff", color2: q?.color2 ?? "#1c222a", soloFuera: true });
   if (sala === "garaje") {
     fila.forEach((q, i) => q && levanta(obra, pieza("plaza/muro", (i - 2) * 13, 21, Math.PI, q), atlas));
     levanta(obra, pieza("plaza/recta", 0, 29.9, Math.PI), atlas);
     obra.M.identity(); for (let x = -40; x < 40; x += 6) obra.caja(3, 0.002, 0.18, x, 0, 18.7, BLANCO_LISO, "t"); obra.caja(90, 0.002, 0.2, 0, 0, 14.2, BLANCO_LISO, "t");
+    return { obra, y: 0 };
+  }
+  if (sala === "zona_mixta") {
+    fila.forEach((q, i) => q && levanta(obra, pieza("plaza/garaje", (i - 2) * 13, 27, Math.PI, q), atlas));
+    levanta(obra, pieza("plaza/carrito", -3.5, 15, 0.5, vecinos[0]), atlas);
+    obra.M.identity(); obra.caja(120, 0.02, 60, 0, -0.03, 33.6, LOSAS, "t"); for (const x of [-9, 4.5, 12]) { obra.caja(1.4, 0.6, 1.4, x, 0, 17, GRAFITO); obra.caja(1.2, 1.3, 1.2, x, 0.55, 17, VERDE); }
     return { obra, y: 0 };
   }
   fila.forEach((q, i) => q && levanta(obra, pieza("plaza/garaje", (i - 2) * 13, 33, Math.PI, q), atlas));
