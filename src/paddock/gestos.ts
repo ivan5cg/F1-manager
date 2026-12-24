@@ -55,7 +55,8 @@ export type ClipGesto =
   | "paraguas_parado" | "paraguas_andar" | "paraguas_andar_formal"
   | "micro_parado" | "micro_entrevista" | "camara_tv" | "camara_tv_andar"
   | "foto_parado" | "foto_disparar" | "hablar_explica" | "hablar_enfatico"
-  | "brazos_cruzados" | "manos_atras" | "movil_llamada" | "mirar_movil";
+  | "brazos_cruzados" | "manos_atras" | "movil_llamada" | "mirar_movil"
+  | "micro_andar" | "foto_andar";
 
 export interface ContextoGesto {
   rol?: string;
@@ -105,7 +106,9 @@ export function varianteClip(anim: string, c: ContextoGesto, hay: (clip: string)
     // Tramos de 5 s (lo que dura el disparo): dos de cada cinco levanta la cámara y dispara.
     return tramo(c, 5, 1).azar < 0.4 ? elige("foto_disparar") : elige("foto_parado");
   }
-  if (c.micro && quieto) return elige(anim === "hablar" || c.charlando ? "micro_entrevista" : "micro_parado");
+  if (MARCHA.has(anim) && (c.micro || c.rol === "fotografo")) return elige(c.micro ? "micro_andar" : "foto_andar");
+  // Solo tiende el micro a alguien: sin nadie delante, espera con él en la mano
+  if (c.micro && quieto) return elige(c.charlando ? "micro_entrevista" : "micro_parado");
   if (anim === "hablar") {
     if (c.objeto && c.objeto !== "movil") return anim;
     const { azar } = tramo(c, 2.93 * 2, 2);

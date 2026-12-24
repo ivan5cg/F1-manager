@@ -20,7 +20,7 @@ import {
   proyectarRostroMPFB2,
   type OpcionRostroV2,
 } from "./rostroMPFB2";
-import { cargarAnimacionesV2, prepararClipsV2 } from "./animacionesV2";
+import { cargarAnimacionesV2, prepararClipsV2, sitiosAccesoriosV2, type SitiosAccesoriosV2 } from "./animacionesV2";
 
 export type LodPersonajeV2 = "hi" | "lo";
 
@@ -28,6 +28,7 @@ export interface RecursosV2 {
   mallas: Record<GeneroPersonaje, Record<LodPersonajeV2, THREE.Group>>;
   /** Clips preparados para cada cuerpo (prepararClipsV2). */
   clips: Record<GeneroPersonaje, Map<string, THREE.AnimationClip>>;
+  accesorios: Record<GeneroPersonaje, SitiosAccesoriosV2>;
 }
 
 /** El modelo de mujer mide 1,48 m: se lleva a 1,68. */
@@ -190,13 +191,15 @@ export function cargarRecursosV2(): Promise<RecursosV2 | null> {
           loader.loadAsync(`${base}mujer_lo.glb`),
           cargarAnimacionesV2(),
         ]);
+        // sentada, la pelvis queda casi a la misma altura del asiento que la del hombre
+        const deHombre = prepararClipsV2(clips, hHi.scene), deMujer = prepararClipsV2(clips, mHi.scene, 0.67 / ESCALA_V2.mujer);
         cacheRecursosV2 = {
           mallas: {
             hombre: { hi: hHi.scene, lo: hLo.scene },
             mujer: { hi: mHi.scene, lo: mLo.scene },
           },
-          // sentada, la pelvis queda casi a la misma altura del asiento que la del hombre
-          clips: { hombre: prepararClipsV2(clips, hHi.scene), mujer: prepararClipsV2(clips, mHi.scene, 0.67 / ESCALA_V2.mujer) },
+          clips: { hombre: deHombre, mujer: deMujer },
+          accesorios: { hombre: sitiosAccesoriosV2(deHombre, hHi.scene), mujer: sitiosAccesoriosV2(deMujer, mHi.scene) },
         };
         return cacheRecursosV2;
       } catch (err) {
@@ -214,11 +217,14 @@ const ALIAS_CLIPS_V2: Partial<Record<AnimacionPersonaje | ClipGesto, string>> = 
   levantarse: "parado",
   mecanico: "parado",
   agachado: "parado",
-  interactuar: "hablar",
+  interactuar: "hablar_explica",
   celebrar: "aplaudir",
   manos_atras: "parado_formal",
   manos_cintura: "parado_formal",
   mirar_reloj: "parado",
+  mirar_movil: "movil_mirar",
+  movil_llamada: "movil_mirar", // el clip de llamar deja la mano en la frente
+  paraguas_andar_formal: "paraguas_andar",
 };
 
 /** Construye una instancia completa de personaje v2 (malla HI o LO, rostro real o genérico y 21+ acciones). */
@@ -339,7 +345,7 @@ export function construirPersonajeV2(
         m.opacity = 1;
         // las texturas del calzado son muy claras: cuero naranja y zapatilla casi blanca
         if (m.name === "Mat_Calzado_zapato") m.color.setScalar(0.22);
-        else if (m.name === "Mat_Calzado_zapatilla") m.color.setScalar(0.5);
+        else if (m.name === "Mat_Calzado_zapatilla") m.color.setScalar(0.3);
         if (m.name.startsWith("Mat_Calzado_") && cfg.traje === "Traje_casual") recortaCana(m);
         if (m.name.startsWith("Mat_Traje_") && cfg.usarColorEquipo && m.name !== "Mat_Traje_elegante") {
           aplicarTinteEquipoPBR(m, colorEquipo, {
