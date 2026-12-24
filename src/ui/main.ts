@@ -595,6 +595,11 @@ void claimTab().then(initStore).then(() => {
             ultimaCarrera: { gp: gpCorto, ganador: DRIVERS[0].d.nombre, ganadorEquipoId: DRIVERS[0].team.id, mejorPropio: mejor },
             moral: [{ nombre: "Piloto", moral: tono === "crisis" ? 20 : 65 }],
             tono: tono as "euforia" | "bien" | "normal" | "mal" | "crisis",
+            reaccion: tono === "normal" ? null : {
+              tono: tono as "euforia" | "bien" | "mal" | "crisis",
+              piloto: DRIVERS.find((d) => d.team.id === equipoPrueba)?.d.nombre,
+              aviso: tono === "euforia" ? "Tu equipo sigue celebrando la victoria" : tono === "bien" ? "Buen ambiente en el garaje" : "Caras largas en el garaje",
+            },
             liderEquipoId: orden[0].id,
             rivalEquipoId: orden[1].id,
           };

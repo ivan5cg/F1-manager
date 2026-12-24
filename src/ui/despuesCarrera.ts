@@ -9,7 +9,9 @@
 import { CIRCUITS, TEAMS } from "./data";
 import { esc, setBack } from "./common";
 import { saveSeason, loadPrefs } from "./store";
-import type { SeasonState } from "../sim/season";
+import { teamStandings, type SeasonState } from "../sim/season";
+import { animoPiloto } from "../paddock/reacciones";
+import type { TonoPartida } from "../paddock/partida";
 import { aplicarEncuentro, asegurarEstadoPaddock, type Encuentro, type ResultadoEncuentro } from "../sim/encuentros";
 import { debrief, zonaMixta, type TrasCarrera } from "../sim/despuesCarrera";
 import { clasePistaDialogo, replicaDe, resolverDialogo } from "../paddock/dialogos";
@@ -187,6 +189,17 @@ function abrirZonaMixta(s: SeasonState, tc: TrasCarrera, guardar: () => void, si
 }
 
 // ------------------------------------------------------------------------------------------------ debrief
+/** Con qué cara llega cada uno: el piloto, por su carrera; su ingeniero, igual; el estratega, por el mejor de los dos. */
+function animosDebrief(s: SeasonState, tc: TrasCarrera): Record<string, TonoPartida> {
+  const equipo = teamStandings(s, TEAMS).findIndex((x) => x.team.id === s.playerTeam) + 1;
+  const puesto = (p: TrasCarrera["pilotos"][number]) => (p.status === "fin" ? p.pos : null);
+  const out: Record<string, TonoPartida> = {};
+  for (const p of tc.pilotos) out[`p${p.carId}`] = out[`i${p.carId}`] = animoPiloto({ pos: puesto(p) }, equipo);
+  const puestos = tc.pilotos.map(puesto).filter((x): x is number => x !== null);
+  out.estratega = animoPiloto({ pos: puestos.length ? Math.min(...puestos) : null }, equipo);
+  return out;
+}
+
 function abrirDebrief(s: SeasonState, tc: TrasCarrera, guardar: () => void, siguiente: () => void, modo?: "2d") {
   const pdk = asegurarEstadoPaddock(s);
   const d = debrief(s, tc, s.seed + tc.ronda * 11);
@@ -246,6 +259,7 @@ function abrirDebrief(s: SeasonState, tc: TrasCarrera, guardar: () => void, sigu
         equipo: { id: team.id, nombre: team.nombre, color: team.color, color2: team.librea?.color2, librea: team.librea },
         fichaJefe: jefe.ficha,
         pilotos: tc.pilotos.map((p) => ({ id: `p${p.carId}`, nombre: p.nombre, ingeniero: `i${p.carId}` })),
+        animos: animosDebrief(s, tc),
         calidad: calidad(),
         semilla: s.seed + tc.ronda,
       }))

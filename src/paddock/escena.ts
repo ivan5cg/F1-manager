@@ -957,6 +957,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     nombrePorEquipo,
   );
   scene.add(personajes.raiz);
+  if (opts.partida?.reaccion) personajes.fijarAnimo(miEquipo.id, opts.partida.reaccion.tono);
   personajes.fijarCantidad(cantidad);
   if (import.meta.env.DEV) Object.assign((window as unknown as { __pdkEscena: object }).__pdkEscena, { personajes });
 
@@ -1035,6 +1036,9 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   let interiorActivo: InteriorMontado | null = null;
   const interioresCache = new Map<InteriorId, InteriorMontado>();
   let enTransicion = false;
+  let recibimientoVisto = false;
+  /** Segundos de recibimiento por ver: solo cuentan los que se está en el garaje. */
+  let recibimientoQueda = 0;
   let camExteriorGuardada: { objetivo: Punto2D; distancia: number; azimut: number; inclinacion: number; seguir: boolean } | null = null;
   let puntoInteriorObjetivo: PuntoInteractivoInterior | null = null;
   let interiorBloqueadoHasta = 0;
@@ -1138,6 +1142,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
         calidad: Math.min(2, calidad) as CalidadPaddock,
         envTex: entornoInterior(id),
         rivales: rivalesPrensa,
+        reaccion: opts.partida?.reaccion,
         fase: entorno.luz.fase,
         pantallas: { crono: infoCrono(), trazado: CIRCUITS[circuitoId]?.puntos },
         semilla: semillaEscena,
@@ -1214,6 +1219,13 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
       fadeEl.classList.remove("on");
       enTransicion = false;
     });
+    // el recibimiento dura un rato; después, cada uno a lo suyo
+    const reaccion = opts.partida?.reaccion;
+    if (id === "garaje" && reaccion && !recibimientoVisto) {
+      recibimientoVisto = true;
+      opts.onAviso?.(reaccion.aviso);
+      recibimientoQueda = 18;
+    }
   };
 
   const salirAlPaddock = async () => {
@@ -1841,6 +1853,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     frustum.setFromProjectionMatrix(projScreen);
 
     if (interiorActivo) {
+      if (recibimientoQueda > 0 && interiorActivo.id === "garaje" && !enTransicion && (recibimientoQueda -= dt) <= 0) interiorActivo.terminarReaccion();
       interiorActivo.actualizarMuroFrente(camera.position);
       interiorActivo.personajes.actualizar(dt, camera, frustum, false);
 

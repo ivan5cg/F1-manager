@@ -4,6 +4,7 @@
 // desde la malla NAV descontando los muebles fijos, oculta MURO_frente cuando la cámara está fuera,
 // coloca los dos monoplazas en COCHE_1 y COCHE_2 del garaje, sienta/coloca al personal en los SITIO_*
 // y expone los puntos interactivos USO_* y PUERTA_* (paddock, hospitality_terraza, hospitality_baja).
+import { puestosReaccion, semblante, type ReaccionEquipo } from "./reacciones";
 import * as THREE from "three";
 import interioresJson from "../../data/interiores.json";
 import { montarPantallasSala, type InfoPantallasSala } from "./pantallasSala3d";
@@ -138,6 +139,8 @@ export interface InteriorMontado {
   aplicarCalidad: (q: CalidadPaddock, envTex: THREE.Texture | null) => void;
   /** Recoloca al avatar en el umbral de la puerta desde la que se entra. */
   situarEnEntrada: (desde?: "paddock" | InteriorId) => void;
+  /** Acaba el recibimiento del garaje: cada uno vuelve andando a su trabajo. */
+  terminarReaccion: () => void;
   /** Los coches colocados en las anclas COCHE_* (null si la sala no tiene). */
   grupoCoches: THREE.Group | null;
   /** Cambia la librea (y el segundo color) de esos coches al momento: la presentación del coche. */
@@ -467,6 +470,8 @@ export async function montarInterior3D(opts: {
   fase?: "dia" | "tarde" | "noche";
   /** Datos del gran premio para las pantallas de la sala. */
   pantallas?: Pick<InfoPantallasSala, "crono" | "trazado">;
+  /** Cómo recibe tu equipo en el garaje tu último resultado (reacciones.ts). */
+  reaccion?: ReaccionEquipo | null;
   /** No colocar a nadie en los SITIO_* (lo hace quien monta la sala con personajes.colocarEnSitios). */
   sinPoblar?: boolean;
 }): Promise<InteriorMontado | null> {
@@ -690,6 +695,8 @@ export async function montarInterior3D(opts: {
   scene.add(personajes.raiz);
 
   const sitiosAnclas = anclas(obj, "SITIO_");
+  /** Quién está en el recibimiento y a dónde vuelve (índice del puesto). */
+  let recibiendo: { indice: number; vuelve: { x: number; y: number; z: number; yaw: number; animacion: AnimacionPersonaje } }[] = [], recibido = false;
   const poblarSitios = (q: CalidadPaddock) => {
     const limite = cfg.maxNpcsPorCalidad[q];
     // Priorizar roles protagonistas (ponente, director_tecnico, mecanico, ingeniero, comisario, camarero, de_pie) antes de rellenar sillas
@@ -763,7 +770,31 @@ export async function montarInterior3D(opts: {
         opciones,
       };
     });
+    recibiendo = [];
+    if (opts.id === "garaje" && opts.reaccion && !recibido && anclasCoches.length >= 2) {
+      const plan = puestosReaccion(opts.reaccion.tono), a = new THREE.Vector3(), b = new THREE.Vector3();
+      anclasCoches[0].getWorldPosition(a); anclasCoches[1].getWorldPosition(b);
+      const cx = (a.x + b.x) / 2, cz = (a.z + b.z) / 2;
+      puestos.map((p, i) => ({ p, i })).filter(({ p }) => p.rol === "mecanico").slice(0, plan.mecanicos.length).forEach(({ p, i }, k) => {
+        const m = plan.mecanicos[k];
+        recibiendo.push({ indice: i, vuelve: { x: p.x, y: p.y, z: p.z, yaw: p.yaw, animacion: p.animacion } });
+        Object.assign(p, { x: cx + m.x, z: cz + m.z, y: 0, yaw: m.giro, animacion: m.gesto });
+      });
+      // el piloto del resultado baja a compartirlo; luego se queda charlando junto a su coche
+      if (plan.piloto && opts.reaccion.piloto) {
+        const m = plan.piloto, c2 = opts.equipoJugador.color2 ?? "#f4f4f4";
+        recibiendo.push({ indice: puestos.length, vuelve: { x: cx - 0.7, y: 0, z: cz + 1.6, yaw: 0, animacion: "parado" } });
+        puestos.push({ x: cx + m.x, y: 0, z: cz + m.z, yaw: m.giro, rol: "piloto", animacion: m.gesto, alturaAsiento: .5, color: opts.equipoJugador.color, color2: c2, genero: "hombre",
+          opciones: opcionesDePiloto(opts.reaccion.piloto, opts.equipoJugador.color, c2, { equipoId: opts.equipoJugador.id }) });
+      }
+    }
     personajes.colocarEnSitios(puestos);
+    if (opts.id === "garaje" && opts.reaccion) {
+      const { emocion, cabizbajo } = semblante(opts.reaccion.tono);
+      // los gestos del recibimiento ya llevan su postura de cabeza
+      const enCorro = new Set(recibiendo.map((x) => x.indice));
+      puestos.forEach((_, i) => personajes.expresionDeSitio(i, emocion, enCorro.has(i) ? 0 : cabizbajo * 0.5));
+    }
     personajes.fijarSombras(q > 0);
   };
   if (!opts.sinPoblar) poblarSitios(opts.calidad);
@@ -829,6 +860,11 @@ export async function montarInterior3D(opts: {
     puntos,
     limites,
     camaraInicial: camInicial,
+    terminarReaccion() {
+      recibido = true;
+      for (const { indice, vuelve } of recibiendo) personajes.llevarNpc(indice, { x: vuelve.x, z: vuelve.z }, vuelve);
+      recibiendo = [];
+    },
     actualizarMuroFrente,
     aplicarCalidad(q: CalidadPaddock, envTex: THREE.Texture | null) {
       const shadows = q > 0;

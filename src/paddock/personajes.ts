@@ -3,6 +3,8 @@
 // ropa_hombre.glb y ropa_mujer.glb traen las piezas (cabeza, torso, piernas y pies) y los 13 clips del juego; cada
 // persona funde las 3 prendas y añade una cabeza propia. Las prendas se combinan (atuendos.ts) en 1 SkinnedMesh pintado con una paleta de 128x1 (1 llamada de dibujo),
 // con accesorios por rol, colores de equipo, recorte por frustum y LOD de animación por distancia.
+import type { TonoPartida } from "./partida";
+import { semblante } from "./reacciones";
 import { animarRetrato } from "./primerosPlanos3d";
 import { CacheRostrosPaddock, cercaDelRostro, modeloRostro, type RostroVisible } from "./rostrosPaddock";
 import { materialCara, prepararManos, decorarMono, apoyoSentado, modelarCuerpo, perfilCuerpo, rostro, sinBoca } from "./figura3d";
@@ -86,7 +88,12 @@ export type AnimacionPersonaje =
   | "trofeo_una"
   | "trofeo_pecho"
   | "puno"
-  | "saluda_publico";
+  | "saluda_publico"
+  // reacciones a tu resultado (reacciones.ts)
+  | "abrazo"
+  | "abatido"
+  | "manos_cabeza"
+  | "brazos_cruzados";
 
 export const TODOS_LOS_ROLES: readonly RolPersonaje[] = [
   "jefe",
@@ -214,6 +221,8 @@ export interface PersonajeInstancia {
   lodV2?: LodPersonajeV2;
   /** Emoción facial activa en personajes v2 HI (Fase 6: neutra, sonrisa, seriedad, enfado). */
   emocionV2?: EmocionFacialV2;
+  /** Cuánto lleva la cabeza agachada (rad): el ánimo tras un mal resultado. */
+  cabizbajo?: number;
   /** Texto actual del diálogo para sincronizar visemas básicos A/E/O/M/F en personajes v2 HI. */
   textoHablaV2?: string;
   /** Si este NPC tiene un encuentro pendiente asignado (Bloque 5). */
@@ -400,6 +409,13 @@ interface RecursosPersonajes {
 
 /** Huesos del esqueleto modular de los que cuelgan los accesorios. */
 const HUESO_CABEZA = "Head";
+/** Orientación del hueso de la cabeza de un personaje v2 respecto a su cuerpo, en la postura de reposo. */
+function ejesCabezaV2(modelo: THREE.Object3D): THREE.Quaternion | null {
+  let malla: any = null;
+  modelo.traverse((m: any) => { if (m.isSkinnedMesh && !malla) malla = m; });
+  const k = malla?.skeleton.bones.findIndex((b: any) => b.name === "head") ?? -1;
+  return k < 0 ? null : new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().extractRotation(malla.skeleton.boneInverses[k].clone().invert()));
+}
 const HUESO_PECHO = "Chest";
 const HUESO_MANO_D = THREE.PropertyBinding.sanitizeNodeName("Wrist.R"); // GLTFLoader quita el punto: «WristR»
 /** Las mujeres del paquete miden lo mismo que los hombres; se encogen un poco para que no sean igual de altas. */
@@ -954,7 +970,7 @@ export class GestorPersonajes {
   /** Malla de la cara procedural de cada modelo (su morph 0 abre la boca). */
   private caras = new WeakMap<THREE.Object3D, THREE.Mesh>();
   private matParaguas = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.05, side: THREE.DoubleSide });
-  private miradas = new WeakMap<THREE.Object3D, { cabeza?: THREE.Object3D; giro: number; ojos: number; gesto: THREE.Quaternion }>();
+  private miradas = new WeakMap<THREE.Object3D, { cabeza?: THREE.Object3D; giro: number; ojos: number; gesto: THREE.Quaternion; ejes?: THREE.Quaternion | null }>();
   private ejeMirada = new THREE.Euler();
   /** Micro de mano de cada periodista y su sitio en el puño según el clip de referencia. */
   private micros = new WeakMap<THREE.Object3D, { malla: THREE.Object3D; base: THREE.Matrix4; desvio?: [number, number] }>();
@@ -1106,7 +1122,7 @@ export class GestorPersonajes {
   private animarCerca(p: PersonajeInstancia, dt: number, gestos: boolean) {
     let m = this.miradas.get(p.modelo);
     if (!m && gestos) {
-      m = { cabeza: p.modelo.getObjectByName(HUESO_CABEZA), giro: 0, ojos: 0, gesto: new THREE.Quaternion() };
+      m = { cabeza: p.modelo.getObjectByName(HUESO_CABEZA) ?? p.modelo.getObjectByName("head"), giro: 0, ojos: 0, gesto: new THREE.Quaternion(), ejes: p.lodV2 ? ejesCabezaV2(p.modelo) : null };
       this.miradas.set(p.modelo, m);
     }
     const cabeza = m?.cabeza;
@@ -1150,15 +1166,19 @@ export class GestorPersonajes {
     m.ojos += (ojos - m.ojos) * (1 - Math.exp(-dt * 22));
     if (cara?.morphTargetInfluences && cara.morphTargetInfluences.length > 1) cara.morphTargetInfluences[1] = m.ojos;
     const semilla = p.opciones.semilla ?? p.id;
-    let asentir = p.saludoRestante > 0 && p.estado === "parado" ? .105 * Math.sin(p.saludoRestante * 8) : 0;
+    const pesar = p.cabizbajo ?? (this.animo && p.equipoId === this.animo.equipoId ? this.animo.cabizbajo : 0);
+    let asentir = pesar * (p.boca ? 0.7 : 1) + (p.saludoRestante > 0 && p.estado === "parado" ? .105 * Math.sin(p.saludoRestante * 8) : 0);
     // Quien habla marca las sílabas fuertes con la cabeza; quien escucha en una charla asiente de vez en cuando
     if ((p.boca ?? 0) > 0.02) asentir += golpeHabla(this.tiempo, semilla);
     else if (p.charlando || p.corrillo || p.estado === "hablar") asentir += asentirEscucha(this.tiempo, semilla);
     m.gesto.setFromEuler(this.ejeMirada.set(asentir, m.giro, 0));
+    // el hueso de los personajes v2 no está alineado con el cuerpo: se pasa el giro a sus ejes
+    if (m.ejes) m.gesto.premultiply(this.tmpEjes.copy(m.ejes).invert()).multiply(m.ejes);
     cabeza.quaternion.multiply(m.gesto);
     this.apuntarMicro(p, foco);
   }
   private tmpPos = new THREE.Vector3();
+  private tmpEjes = new THREE.Quaternion();
   private tmpSphere = new THREE.Sphere(new THREE.Vector3(), 1.5);
   private marcasExtra: THREE.Group | null = null;
   private vivo = true;
@@ -1925,6 +1945,7 @@ export class GestorPersonajes {
       micro: periodista && !esCamarografo(o),
       camarografo: periodista && esCamarografo(o),
       objeto: objetoEnMano(o),
+      animo: this.animo && !p.fijo && p.equipoId === this.animo.equipoId ? this.animo.tono : undefined,
       // El periodista también tiende el micro cuando escucha en un corrillo
       // y en las escenas fijas (zona mixta), donde siempre hay alguien delante
       charlando: !!p.charlando || (periodista && (!!p.corrillo || (!!p.fijo && p.animDestino === "hablar"))),
@@ -2162,10 +2183,16 @@ export class GestorPersonajes {
     return !!this.todos[indiceSitio + 1]?.acciones[clip];
   }
 
-  /** Expresión de la cara del NPC de un sitio. */
-  expresionDeSitio(indiceSitio: number, emocion: EmocionFacialV2) {
+  /** Expresión de la cara del NPC de un sitio y cuánto agacha la cabeza. */
+  expresionDeSitio(indiceSitio: number, emocion: EmocionFacialV2, cabizbajo?: number) {
     const p = this.todos[indiceSitio + 1];
-    if (p) p.emocionV2 = emocion;
+    if (p) { p.emocionV2 = emocion; p.cabizbajo = cabizbajo; }
+  }
+
+  private animo: { equipoId: string; tono: TonoPartida; emocion: EmocionFacialV2; cabizbajo: number } | null = null;
+  /** Ánimo de la gente de un equipo: se nota en la cara y en lo que hace mientras espera. */
+  fijarAnimo(equipoId: string, tono: TonoPartida) {
+    this.animo = tono === "normal" ? null : { equipoId, tono, ...semblante(tono) };
   }
 
   /** El modelo del NPC de un sitio, para colgarle algo (el trofeo en la mano). */
@@ -2765,7 +2792,7 @@ export class GestorPersonajes {
             habla,
             apertura: p.boca ?? 0,
             texto: p.textoHablaV2,
-            emocion: p.emocionV2 ?? (p.estado === "celebrar" ? "sonrisa" : "neutra"),
+            emocion: p.emocionV2 ?? (this.animo && p.equipoId === this.animo.equipoId && !p.esJugador ? this.animo.emocion : undefined) ?? (p.estado === "celebrar" ? "sonrisa" : "neutra"),
           });
           aplicarExpresionMPFB2(cabV2, estadoFacial, Math.min(1, step * 18));
         }
@@ -2788,7 +2815,7 @@ export class GestorPersonajes {
           this.animarCerca(p, p.acumDt, !sinMovimiento && !modoMuestra && !this.cabezaAvatarOculta);
           this.aplicarCabezaOculta(p);
         } else {
-          this.animarCerca(p, p.acumDt, !sinMovimiento && !modoMuestra && !p.fijo && !p.asiento && dCam < 16);
+          this.animarCerca(p, p.acumDt, !sinMovimiento && !modoMuestra && ((!p.fijo && !p.asiento) || !!p.cabizbajo) && dCam < 16);
         }
         const flash = this.flashes.get(p.modelo);
         if (flash) {

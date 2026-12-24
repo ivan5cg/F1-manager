@@ -1,3 +1,4 @@
+import { reaccionDe, type ResultadoPropio } from "../paddock/reacciones";
 import type { SessionSnapshot } from "../sim/snapshot";
 import { abrirReunion, necesitaReunion } from "./reunion";
 import { abrirFabrica } from "./fabrica";
@@ -340,7 +341,19 @@ function contextoPartidaDe(s: SeasonState): ContextoPartida {
     nombre: d.d.nombre,
     moral: s.weekend?.moral?.[d.id] ?? 60,
   }));
-  return construirContextoPartida({ rondas: s.rounds.length, pilotos, constructores, equipoJugador: s.playerTeam, ultimaCarrera, moral });
+  const partida = construirContextoPartida({ rondas: s.rounds.length, pilotos, constructores, equipoJugador: s.playerTeam, ultimaCarrera, moral });
+  // lo último que ha pasado en pista: la clasificación o la sprint de este fin de semana o, recién llegados, la carrera anterior
+  const st = s.weekend;
+  const mios = (rows: ResultRow[] | undefined, nombre: (id: number) => string): ResultadoPropio[] => (rows ?? [])
+    .filter((r) => DRIVERS[r.id]?.team.id === s.playerTeam)
+    .map((r) => ({ nombre: nombre(r.id), pos: isClassified(r) || r.status === "ok" ? r.pos : null }));
+  partida.reaccion = reaccionDe({
+    posicionPropia: partida.posicionPropia,
+    clasificacion: mios(st?.results.Q, (id) => DRIVERS[id].d.nombre),
+    sprint: mios(st?.results.SPRINT, (id) => DRIVERS[id].d.nombre),
+    carrera: ultima?.race?.length && !st?.next ? { gp: (CIRCUITS[ultima.circuitId]?.gp ?? "").replace("Gran Premio de ", ""), pilotos: mios(ultima.race, (id) => person(personId(s, ri, id)).d.nombre) } : undefined,
+  });
+  return partida;
 }
 
 export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot | null = null, forzar2d = false) {

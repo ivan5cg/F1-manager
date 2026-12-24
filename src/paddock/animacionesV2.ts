@@ -69,6 +69,7 @@ export function cargarAnimacionesV2(): Promise<Map<string, THREE.AnimationClip>>
 /** Brazos libres, que se dejan caer relajados: cuánto se corrige la captura (1 = del todo). */
 const BRAZOS_LIBRES: Record<string, [izquierdo: number, derecho: number]> = {
   trofeo: [0.85, 0.85], trofeo_una: [0.85, 0.85], trofeo_pecho: [0.85, 0.85], champan: [0.85, 0.85], festeja: [0.85, 0.85], festeja_puno: [0.85, 0.85], puno: [0.85, 0.85], saluda_publico: [0.85, 0.85],
+  abrazo: [0.85, 0.85], abatido: [0.95, 0.95], manos_cabeza: [0.85, 0.85],
   parado: [0.85, 0.85], parado_formal: [0.85, 0.85], escuchar: [0.8, 0.8], asentir: [0.85, 0.85], hablar: [0.45, 0.3],
   hablar_explica: [0.85, 0.85], hablar_enfatico: [0.85, 0.85],
   micro_parado: [0.85, 0], micro_entrevista: [0.85, 0], paraguas_parado: [0.85, 0], movil_mirar: [0.85, 0], movil_llamar: [0.85, 0],
@@ -93,6 +94,7 @@ const POSTURAS: Record<string, Record<string, [number, number, number]>> = {
 const MANOS: Record<string, [string, string]> = {
   trofeo: ["base", "base"], trofeo_una: ["puno", "botella"], trofeo_pecho: ["base", "base"], champan: ["botella", "botella"],
   festeja: ["puno", "puno"], festeja_puno: ["", "puno"], puno: ["puno", "puno"], saluda_publico: ["", "abierta"],
+  abrazo: ["base", "base"], abatido: ["", ""], manos_cabeza: ["base", "base"],
 };
 
 /** Clips en los que se camina o se está sentado: conservan las piernas de la captura. */
@@ -250,6 +252,8 @@ export function prepararClipsV2(
       apunta(b.mano, b.medio, new THREE.Vector3(-s * 0.12, agachado ? -0.05 : -0.45, 1), 1);
     });
   };
+  /** Altura de los hombros respecto a la del hombre: con ella se miden los gestos de brazos (la cadera de ella queda más baja). */
+  const eBrazos = pos(brazos[0].brazo).y / 1.453;
   /** Gira antebrazo y muñeca hasta que la palma mire hacia `meta`. */
   const encara = (b: (typeof brazos)[number], meta: THREE.Vector3) => {
     for (const [o, parte] of [[b.antebrazo, 0.5], [b.mano, 1]] as const) {
@@ -281,6 +285,7 @@ export function prepararClipsV2(
     const [ladea, tumba, vuelve, mirada] = ({
       trofeo: [0.035 * Math.sin(w), -0.035, 0, -0.12], trofeo_una: [0.05 + 0.03 * Math.sin(w * 2), -0.03, 0.10, -0.08], trofeo_pecho: [0.02 * Math.sin(w), 0.02, 0, 0.26 - 0.16 * Math.max(0, Math.sin(w))],
       champan: [0.03 * Math.sin(w * 3), 0.05, 0.08 * Math.sin(w), 0], puno: [0.03 * Math.sin(w * 2), 0, 0.09, 0.02], saluda_publico: [0.03 * Math.sin(w), 0, 0.12 * Math.sin(w), -0.04],
+      abrazo: [0.05 * Math.sin(w), 0.13, 0.10, 0.10], abatido: [0.015 * Math.sin(w), 0.24, 0, 0.55 + 0.05 * Math.sin(w)], manos_cabeza: [0.03 * Math.sin(w), 0.06, 0.06 * Math.sin(w), 0.22],
       festeja: [0.03 * Math.sin(w * 2), -0.04, 0, -0.14], festeja_puno: [0.05 * Math.sin(w), -0.02, 0.12, -0.10],
     } as Record<string, number[]>)[nombre];
     const giroCuerpo = new THREE.Quaternion().setFromEuler(new THREE.Euler(tumba / 3, vuelve / 3, ladea / 3));
@@ -299,11 +304,16 @@ export function prepararClipsV2(
         puno: der ? [V(s * (0.30 - 0.04 * rebota), 1.42 + 0.34 * rebota, 0.30 - 0.12 * rebota), abajo, V(-s * 0.05, 1, 0.05), V(-s * 0.5, 0, -1)] : null,
         saluda_publico: der ? [V(s * (0.40 + 0.13 * Math.sin(w * 4)), 1.80 - 0.05 * Math.abs(Math.sin(w * 4)), 0.16), abajo, V(s * 0.35 * Math.sin(w * 4), 1, 0.05), publico] : null,
         festeja: [V(s * (0.32 + 0.05 * Math.sin(w * 5 + s)), 1.86 - 0.12 * (0.5 - 0.5 * Math.cos(w * 5 + (der ? 0 : 1.2))), 0.12), fuera, V(-s * 0.1, 1, 0.05), V(-s * 0.5, 0, 1)],
+        // la derecha por encima del hombro del otro, dando palmadas; la izquierda, por la cintura
+        abrazo: der ? [V(s * 0.10, 1.44 + 0.02 * Math.max(0, Math.sin(w * 6)), 0.44 + 0.03 * Math.sin(w * 6)), V(s, 0.25, -0.1), V(-s * 0.75, -0.35, 0.45), V(0, -0.2, -1)]
+          : [V(s * 0.17, 1.14, 0.42), V(s, -0.35, -0.1), V(-s * 0.85, 0.1, 0.35), V(0, 0, -1)],
+        abatido: null,
+        manos_cabeza: [V(s * 0.165, 0.085, 0.02), /* respecto a la cabeza */ V(s, 0.1, 0.35), V(-s * 0.72, 0.42, -0.5), V(-s * 0.6, -0.6, -0.2)],
         festeja_puno: der ? [V(s * 0.26, 1.90 - 0.22 * rebota, 0.14), abajo, V(-s * 0.05, 1, 0.1), V(-s * 0.4, 0, -1)] : null,
       };
       const paso = gesto[nombre];
       if (!paso) return;
-      alcanza(b.brazo, b.antebrazo, b.mano, paso[0].multiplyScalar(e), paso[1]);
+      alcanza(b.brazo, b.antebrazo, b.mano, nombre === "manos_cabeza" ? pos(cabeza).add(paso[0].multiplyScalar(eBrazos)) : paso[0].multiplyScalar(eBrazos), paso[1]);
       apunta(b.mano, b.medio, paso[2], 1);
       encara(b, paso[3]);
     });
