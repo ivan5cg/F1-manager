@@ -485,6 +485,8 @@ export async function montarInterior3D(opts: {
   estaVivo: () => boolean;
   /** Jefes de otros equipos que comparten contigo la mesa de la sala de prensa. */
   rivales?: { ficha: FichaVisualJefe; equipo: EquipoPaddock }[];
+  /** De qué equipo son los coches expuestos, si no son del tuyo (el campeón, en la gala). */
+  equipoCoches?: EquipoPaddock;
   /** Los demás equipos: sus puestos del pit lane y sus garajes se ven desde el tuyo y desde la terraza. */
   vecinos?: EquipoPaddock[];
   /** Momento del día, para la terraza. */
@@ -554,7 +556,7 @@ export async function montarInterior3D(opts: {
   }
 
   // Iluminación interior limpia (sin techo, pensada para cámara cenital estilo Los Sims)
-  const HEMI = esGala ? 1.35 : esTerraza ? (deNoche ? 0.75 : 1.3) : 1.15;
+  const HEMI = esGala ? 1.05 : esTerraza ? (deNoche ? 0.75 : 1.3) : 1.15;
   const hemi = new THREE.HemisphereLight(
     esTerraza ? 0xe8f3ff : 0xf2f6ff,
     esTerraza ? 0x5c685a : 0x3b404c,
@@ -703,7 +705,7 @@ export async function montarInterior3D(opts: {
   const anclasCoches = anclas(obj, "COCHE_");
   let vivoLocal = true;
   const coches = montarCochesEnGaraje(
-    opts.equipoJugador,
+    opts.equipoCoches ?? opts.equipoJugador,
     anclasCoches,
     opts.calidad,
     () => vivoLocal && opts.estaVivo(),

@@ -22,17 +22,18 @@ export interface DecoradoSala {
 }
 
 /** Medidas de cada sala por dentro: medio ancho, medio fondo y alto. */
-export const MEDIDAS_SALA: Record<InteriorId | "zona_mixta" | "fabrica", [number, number, number]> = {
+export const MEDIDAS_SALA: Record<InteriorId | "zona_mixta" | "fabrica" | "gala", [number, number, number]> = {
   garaje: [9.8, 7.28, 5.5], hospitality_baja: [8.8, 5.8, 3.6], hospitality_terraza: [8.95, 5.9, 3.2], oficina_tecnica: [6.8, 3.8, 3.0], sala_prensa: [7.8, 5.8, 4.0], direccion_carrera: [5.8, 4.8, 3.2],
-  zona_mixta: [4.78, 3.28, 3.6], fabrica: [11.78, 7.78, 5.4],
+  zona_mixta: [4.78, 3.28, 3.6], fabrica: [11.78, 7.78, 5.4], gala: [14.78, 9.78, 6.0],
 };
 /** Taburetes de la barra del hospitality: los usan también los puestos de la gente (interiores.ts). */
 export const TABURETES_BARRA = { x: [-6.7, -5.5, -4.3], z: -3.35, alto: 0.72 };
 const TEXTOS = ["RUEDA DE PRENSA", "DIRECCIÓN DE CARRERA", "TELEMETRÍA", "BOX 1", "BOX 2", "DESARROLLO", "BIENVENIDOS", "SALIDA", "RECAMBIOS", "NEUMÁTICOS", "SILENCIO", "EN DIRECTO", "ZONA MIXTA"];
 const TEXTOS_FABRICA = ["TÚNEL DE VIENTO", "BANCO DE MOTOR", "TALLER", "DIRECCIÓN TÉCNICA", "AUTOCLAVE"];
+const TEXTOS_GALA = ["FIN DE TEMPORADA", "CAMPEONES", "BIENVENIDOS"];
 
 type Lado = "fondo" | "frente" | "izq" | "der";
-interface Ctx { o: Obra; techo: Obra; atlas: Atlas; e: EquipoDecorado; W: number; D: number; H: number; EQ: Acabado; EQL: Acabado; EQ2: Acabado; oscuro: Acabado; pantallas: THREE.Mesh[]; sitios: DecoradoSala["sitios"]; coches: DecoradoSala["coches"]; quitar: number[][]; gp: string }
+interface Ctx { o: Obra; techo: Obra; atlas: Atlas; e: EquipoDecorado; W: number; D: number; H: number; EQ: Acabado; EQL: Acabado; EQ2: Acabado; oscuro: Acabado; pantallas: THREE.Mesh[]; sitios: DecoradoSala["sitios"]; coches: DecoradoSala["coches"]; quitar: number[][]; vecinos: EquipoDecorado[]; gp: string }
 
 /** Trabaja con una pared de frente: x a lo largo (hacia la derecha de quien la mira), y arriba y z hacia la sala. */
 function enPared({ o, W, D }: Ctx, lado: Lado, haz: () => void) {
@@ -303,7 +304,56 @@ function fabrica(c: Ctx) {
   o.caja(1.8, 0.8, 0.42, 9.2, 0.016, 2.15, NOGAL); for (const x of [8.7, 9.2, 9.7]) { o.redondo(0.07, 0.1, 0.06, x, 0.82, 2.15, NEGRO, 10); o.redondo(0.13, 0.04, 0.22, x, 0.9, 2.15, acabado("#c9a24a", 0.25, 0.8), 12); }
 }
 
-const SALAS: Partial<Record<string, (c: Ctx) => void>> = { garaje, hospitality_baja: hospitality, hospitality_terraza: terraza, oficina_tecnica: oficina, sala_prensa: prensa, direccion_carrera: direccion, zona_mixta: zonaMixta, fabrica };
+/** La gala de fin de año: salón con telas y dorados, un estandarte por equipo y el coche campeón. Sin patrocinadores. */
+function gala(c: Ctx) {
+  const { o, atlas, W, D } = c, oro = acabado("#c79a3e", 0.3, 0.75), vino = acabado("#4a1019", 0.9, 0, CHAPA), noche = acabado("#161b2c", 0.95, 0, MOQUETA), rojo = acabado("#8e1220", 0.95, 0, MOQUETA), piano = acabado("#0b0c10", 0.16, 0.2), loza = acabado("#e9e7e1", 0.3), luzOro = new THREE.Color(1, 0.72, 0.34);
+  const conM = (m: THREE.Matrix4, haz: () => void) => { const M0 = o.M.clone(); o.M.multiply(m); haz(); o.M.copy(M0); };
+  const tira = (w: number, h: number, x: number, y: number, z: number) => o.luzFija.cara(o.M, [x - w / 2, y, z], [x + w / 2, y, z], [x + w / 2, y + h, z], [x - w / 2, y + h, z], luzOro, []);
+  // fuera las cerchas que cruzaban por delante del escenario y los rótulos de marcas de la tarima
+  c.quitar.push([-15, 4.9, -7.3, 15, 6.6, -5.9], [-15, 4.9, 0.3, 15, 6.6, 1.7], [-15, 4.9, 5.8, 15, 6.6, 7.2], [-5.9, 0.1, -5.255, 5.9, 0.7, -5.2]);
+  // moqueta, alfombra roja en forma de U entre las mesas y un círculo bajo cada una
+  suelo(o, W * 2, D * 2, 0, 0, noche, 0.014);
+  const via = (w: number, d: number, x: number, z: number) => { suelo(o, w, d, x, z, rojo, 0.0165); };
+  via(2.4, 2.9, 0, 8.3); via(6.2, 0.9, 0, 6.9); for (const s of [-1, 1]) { via(0.9, 9.8, s * 2.5, 1.6); for (const q of [-1, 1]) suelo(o, 0.05, 9.8, s * 2.5 + q * 0.47, 1.6, oro, 0.018); } via(6.2, 1.1, 0, -3.8); for (const s of [-1, 1]) suelo(o, 0.05, 2.5, s * 1.22, 8.55, oro, 0.018);
+  for (let fila = 0; fila < 2; fila++) for (let col = 0; col < 5; col++) {
+    const x = -10 + col * 5, z = -1 + fila * 5.5;
+    o.redondo(1.98, 1.98, 0.001, x, 0.0195, z, oro, 36); o.redondo(1.92, 1.92, 0.001, x, 0.022, z, acabado("#232a40", 0.95, 0, MOQUETA), 36);
+    o.redondo(0.955, 0.955, 0.04, x, 0.7, z, oro, 24, false);
+    for (let k = 0; k < 6; k++) { const a = (k * Math.PI) / 3, u = Math.cos(a), v = Math.sin(a); o.redondo(0.14, 0.14, 0.012, x + u * 0.68, 0.761, z + v * 0.68, loza, 12); o.redondo(0.09, 0.09, 0.006, x + u * 0.68, 0.774, z + v * 0.68, oro, 10); o.redondo(0.02, 0.035, 0.13, x + Math.cos(a + 0.32) * 0.56, 0.761, z + Math.sin(a + 0.32) * 0.56, ALUMINIO, 6); }
+  }
+  // paredes: zócalo de nogal, tela con pilastras doradas y su luz
+  for (const l of ["izq", "der", "fondo"] as const) enPared(c, l, () => {
+    const w = (l === "fondo" ? W : D) * 2, n = l === "fondo" ? 0 : 5;
+    o.caja(w, 1.1, 0.03, 0, 0, 0.018, NOGAL, "f"); o.caja(w, 0.06, 0.05, 0, 1.1, 0.03, oro, "ft"); o.caja(w, 4.8, 0.02, 0, 1.16, 0.012, vino, "f"); o.caja(w, 0.14, 0.08, 0, 5.8, 0.05, oro, "ft"); tira(w, 0.03, 0, 5.72, 0.06);
+    for (let k = 0; k <= n; k++) { if (!n) break; const x = -w / 2 + 0.6 + (k * (w - 1.2)) / n; o.caja(0.34, 4.7, 0.07, x, 1.16, 0.04, oro, "frl"); o.caja(0.22, 4.4, 0.02, x, 1.3, 0.08, piano, "f"); tira(0.05, 3.9, x, 1.5, 0.095); }
+  });
+  // un estandarte por equipo a los lados del escenario
+  enPared(c, "fondo", () => {
+    const todos = [c.e, ...c.vecinos], mitad = Math.ceil(todos.length / 2);
+    todos.forEach((q, i) => {
+      const s = i < mitad ? -1 : 1, x = s * (7.55 + (i < mitad ? i : i - mitad) * 1.32), m = acabado(q.color, 0.75);
+      o.caja(1.16, 0.06, 0.06, x, 5.2, 0.2, oro); o.caja(1.06, 3.5, 0.02, x, 1.7, 0.18, m, "f"); o.solido.cara(o.M, [x - 0.53, 1.7, 0.19], [x, 1.35, 0.19], [x + 0.53, 1.7, 0.19], [x, 1.7, 0.19], m.c, [m.r, m.m, m.t]);
+      const m2 = acabado(q.color2 ?? "#f0f0f0", 0.75); banda(o, x - 0.53, 0.2, 1.7, 2.6, 0.195, m2, 0.55); o.caja(0.5, 3.0, 0.01, x, 2.05, 0.196, piano, "f"); conM(new THREE.Matrix4().makeRotationZ(Math.PI / 2).setPosition(x, 3.55, 0.21), () => o.nombreGrande(2.9, 0.3625, 0, -0.18, 0, q.nombre, atlas));
+    });
+  });
+  // escenario: suelo de piano con filos de luz, marco dorado de la pantalla y columnas luminosas
+  o.caja(12.02, 0.012, 4.5, 0, 0.8, -7.5, piano, "t"); o.caja(12.04, 0.05, 0.05, 0, 0.77, -5.24, oro); for (const s of [-1, 1]) o.caja(0.05, 0.05, 4.5, s * 6.0, 0.77, -7.5, oro);
+  conM(new THREE.Matrix4().makeTranslation(0, 0, -5.235), () => { o.caja(11.98, 0.66, 0.02, 0, 0.08, 0.0, piano, "f"); o.nombreGrande(3.6, 0.45, 0, 0.18, 0.02, c.gp, atlas); for (const s of [-1, 1]) o.cartel(1.5, 0.375, s * 2.85, 0.21, 0.02, atlas.chico("FIN DE TEMPORADA"), 0.8); tira(11.9, 0.025, 0, 0.71, 0.02); tira(11.9, 0.025, 0, 0.08, 0.02); });
+  for (const z of [-9.4]) { for (const y of [1.36, 5.56]) o.caja(10.7, 0.12, 0.2, 0, y, z, oro); for (const s of [-1, 1]) o.caja(0.12, 4.3, 0.2, s * 5.29, 1.36, z, oro); }
+  for (const s of [-1, 1]) for (const [x, h] of [[6.55, 3.6], [6.55 - 0.0, 0]]) { if (!h) continue; o.caja(0.5, h, 0.5, s * x, 0.02, -5.7, piano); for (const g of [0, Math.PI / 2, -Math.PI / 2]) conM(new THREE.Matrix4().makeRotationY(g).setPosition(s * x, 0, -5.7), () => tira(0.07, h - 0.3, 0, 0.17, 0.256)); o.caja(0.58, 0.07, 0.58, s * x, h + 0.02, -5.7, oro); }
+  // la copa grande, junto a la mesa de los trofeos
+  { const x = -5.2, z = -7.3; o.redondo(0.42, 0.36, 0.7, x, 0.81, z, piano, 20); o.redondo(0.37, 0.37, 0.04, x, 1.51, z, oro, 20); let y = 1.55; for (const [r0, r1, h] of [[0.2, 0.08, 0.12], [0.06, 0.06, 0.2], [0.07, 0.28, 0.2], [0.28, 0.34, 0.36], [0.36, 0.36, 0.04]]) { o.redondo(r0, r1, h, x, y, z, oro, 20); y += h; } for (const s of [-1, 1]) { o.viga([x + s * 0.32, 2.42, z], [x + s * 0.52, 2.3, z], 0.05, oro); o.viga([x + s * 0.52, 2.3, z], [x + s * 0.28, 2.1, z], 0.05, oro); } }
+  // a la izquierda, el coche del campeón en su tarima; a la derecha, el rincón de las fotos
+  conM(new THREE.Matrix4().makeRotationY(0.62).setPosition(-10.6, 0, -6.7), () => { o.caja(2.6, 0.16, 5.9, 0, 0.014, 0, piano); for (const s of [-1, 1]) { o.caja(0.04, 0.04, 5.94, s * 1.31, 0.14, 0, oro); o.foco(0.03, 0.03, 5.8, s * 1.315, 0.06, 0); } o.caja(2.66, 0.04, 0.04, 0, 0.14, 2.96, oro); o.foco(2.5, 0.03, 0.03, 0, 0.06, 2.97); });
+  c.coches.push({ x: -10.6, y: 0.175, z: -6.7, yaw: 0.62, escala: 1 });
+  conM(new THREE.Matrix4().makeRotationY(-0.55).setPosition(10.9, 0, -7.4), () => {
+    o.caja(4.4, 2.7, 0.08, 0, 0.1, 0, piano); o.caja(4.5, 0.06, 0.12, 0, 2.8, 0, oro); for (const s of [-1, 1]) o.caja(0.06, 2.8, 0.12, s * 2.23, 0.05, 0, oro); o.caja(3.6, 0.002, 2.0, 0, 0.02, 1.1, rojo, "t");
+    for (let f = 0; f < 5; f++) for (let k = 0; k < 3; k++) { const x = -1.4 + k * 1.4 + (f % 2 ? 0.35 : -0.15), y = 0.4 + f * 0.47; if ((f + k) % 2) o.cartel(1.15, 0.29, x, y, 0.05, atlas.chico("CAMPEONES"), 0.75); else o.nombreGrande(1.2, 0.15, x, y + 0.07, 0.05, c.gp, atlas); }
+    for (const s of [-1, 1]) { o.redondo(0.14, 0.14, 0.03, s * 1.9, 0.02, 1.9, oro, 12); o.redondo(0.025, 0.025, 0.95, s * 1.9, 0.04, 1.9, oro, 8); } for (const [a, b] of [[-1.9, -0.95], [-0.95, 0], [0, 0.95], [0.95, 1.9]] as [number, number][]) { const f = (x: number) => 0.9 - 0.18 * (1 - (x / 1.9) ** 2); o.viga([a, f(a), 1.9], [b, f(b), 1.9], 0.045, rojo); }
+  });
+}
+
+const SALAS: Partial<Record<string, (c: Ctx) => void>> = { garaje, hospitality_baja: hospitality, hospitality_terraza: terraza, oficina_tecnica: oficina, sala_prensa: prensa, direccion_carrera: direccion, zona_mixta: zonaMixta, fabrica, gala };
 
 /** Lo que se ve fuera: el pit lane desde tu garaje y la plaza desde la terraza. */
 function exterior(sala: string, e: EquipoDecorado, vecinos: EquipoDecorado[], fino: boolean, atlas: Atlas): { obra: Obra; y: number } | null {
@@ -333,12 +383,12 @@ function exterior(sala: string, e: EquipoDecorado, vecinos: EquipoDecorado[], fi
 export function decorarSala(sala: string, e: EquipoDecorado, o: { fino: boolean; gp?: string; vecinos?: EquipoDecorado[] }): DecoradoSala | null {
   const haz = SALAS[sala];
   if (!haz || typeof document === "undefined") return null;
-  const [W, D, H] = MEDIDAS_SALA[sala as InteriorId], gp = o.gp || "GRAN PREMIO", vecinos = (o.vecinos ?? []).filter((v) => v.id !== e.id).slice(0, 4);
+  const [W, D, H] = MEDIDAS_SALA[sala as InteriorId], gp = o.gp || "GRAN PREMIO", vecinos = (o.vecinos ?? []).filter((v) => v.id !== e.id).slice(0, sala === "gala" ? 11 : 4);
   const ficha = (clave: string, id: string, nombre: string, color: string, color2: string): EdificioMundo => ({ id, clave, x: 0, z: 0, rotY: 0, nombre, color, color2 });
-  const atlas = new Atlas([ficha("hospitality", "equipo", e.nombre, e.color, e.color2 ?? "#ffffff"), ficha("sala_prensa", "gp", gp, "#ffffff", "#ffffff"), ...vecinos.map((v) => ficha("garaje", v.id, v.nombre, v.color, v.color2 ?? "#ffffff"))].map((x) => ({ ...x, clave: `exterior/${x.clave}` })), sala === "fabrica" ? TEXTOS_FABRICA : [...TEXTOS, "CAFÉ", "ESPRESSO", "CAPPUCCINO"]);
+  const atlas = new Atlas([ficha("hospitality", "equipo", e.nombre, e.color, e.color2 ?? "#ffffff"), ficha("sala_prensa", "gp", gp, "#ffffff", "#ffffff"), ...vecinos.map((v) => ficha("garaje", v.id, v.nombre, v.color, v.color2 ?? "#ffffff"))].map((x) => ({ ...x, clave: `exterior/${x.clave}` })), sala === "fabrica" ? TEXTOS_FABRICA : sala === "gala" ? TEXTOS_GALA : [...TEXTOS, "CAFÉ", "ESPRESSO", "CAPPUCCINO"]);
   const tinte = new THREE.Color(e.color), obra = new Obra(o.fino), techo = new Obra(o.fino);
   techo.dentro = true;
-  const c: Ctx = { o: obra, techo, atlas, e, W, D, H, gp, pantallas: [], sitios: [], coches: [], quitar: [],
+  const c: Ctx = { o: obra, techo, atlas, e, W, D, H, gp, pantallas: [], sitios: [], coches: [], quitar: [], vecinos,
     EQ: acabado(tinte.clone().multiplyScalar(0.9), 0.38, 0.1), EQL: acabado(tinte, 0.36, 0.1), EQ2: acabado(e.color2 ?? "#e8e8e8", 0.45, 0.05), oscuro: acabado(tinte.clone().multiplyScalar(0.10).addScalar(0.014), 0.42, 0.25, CHAPA) };
   haz(c);
   const fuera = exterior(sala, e, vecinos, o.fino, atlas), { mats } = materialesObra(atlas.tex, o.fino), grupo = new THREE.Group();

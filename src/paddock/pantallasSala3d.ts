@@ -121,6 +121,19 @@ function pintaPilotos(g: Ctx, info: InfoPantallasSala) {
   });
 }
 
+/** Cartel de la gala: su nombre en dorado con una copa. */
+function pintaGala(g: Ctx, titulo: string) {
+  const c = g.createLinearGradient(0, 0, 0, ALTO);
+  c.addColorStop(0, "#1b2036"); c.addColorStop(1, "#090b14");
+  g.fillStyle = c; g.fillRect(0, 0, ANCHO, ALTO);
+  g.strokeStyle = "#c79a3e"; g.lineWidth = 5; g.strokeRect(14, 14, ANCHO - 28, ALTO - 28);
+  g.textAlign = "center"; g.fillStyle = "#e7bd62";
+  g.font = `64px ${FONT}`; g.fillText("🏆", ANCHO / 2, 108);
+  g.font = `900 66px ${FONT}`; g.fillText(titulo.toUpperCase(), ANCHO / 2, 190);
+  g.font = `700 24px ${FONT}`; g.fillStyle = "#f3ead6"; g.fillText("FIN DE TEMPORADA", ANCHO / 2, 232);
+  g.textAlign = "left";
+}
+
 /** Lo que se puede pintar con los datos que hay; lo demás enseña el equipo. */
 const disponible = (c: Contenido, info: InfoPantallasSala): boolean =>
   c === "equipo" || c === "marcas" ||
@@ -177,7 +190,7 @@ export function montarPantallasSala(raiz: THREE.Object3D, sala: string, info: In
   const pinta: Record<Contenido, () => void> = {
     crono: () => pintarPantallaCrono(g, ANCHO, ALTO, info.crono!),
     pilotos: () => pintaPilotos(g, info), circuito: () => pintaCircuito(g, info), vuelta: () => pintaVuelta(g, info),
-    equipo: () => pintaEquipo(g, info.equipo), marcas: () => pintaMarcas(g),
+    equipo: () => pintaEquipo(g, info.equipo), marcas: () => (sala === "gala" ? pintaGala(g, info.gp ?? "Gala") : pintaMarcas(g)),
   };
   const dibuja = () => CELDAS.forEach((c, i) => {
     g.save();
