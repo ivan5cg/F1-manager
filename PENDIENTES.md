@@ -54,7 +54,6 @@ Los vídeos: una vuelta entera a bordo, de meta a meta y a velocidad normal, gra
 | Circuito | Qué se necesita de Iván | Para qué |
 |---|---|---|
 | Yeda | Vídeo a bordo reciente, y decir si convencen los colores planos de las escapatorias | Muros provisionales y accesos cerrados a ojo |
-| México | Vídeo a bordo de 2025 o 2026 | Si la escapatoria de las curvas 8 y 9 sigue pintada |
 | Portimão | Crear una cuenta en `cdd.dgterritorio.gov.pt`, bajar el modelo de alturas de 0,5 m de la zona del autódromo y adjuntarlo | Relieve y peraltes |
 | Silverstone | Bajar a mano el «LIDAR Composite DTM 1 m» del portal de la Environment Agency y adjuntarlo (ver «Relieve DTM») | Relieve y peraltes |
 | Estambul | Abrir en un navegador la ortofoto del catastro (`ortofotoapi0.tkgm.gov.tr`) y decir si carga | Confirmar el dibujo con una foto mejor |
@@ -97,7 +96,7 @@ Los vídeos: una vuelta entera a bordo, de meta a meta y a velocidad normal, gra
       - Confirmar la línea de meta: en la foto hay dos, en 6112 y 177 m, y en el juego está en 0 m.
       - Peralte de la curva 13, sin medir: falta un modelo de alturas abierto de 1 m.
 - [ ] **México**:
-      - Foto posterior a 2021 sin festival montado: en la de 2025, la escapatoria izquierda de las curvas 8 y 9 ya no parece pintada.
+      - La meta, que en el vídeo está unos 200 m antes que en el juego. Moverla cambia los resultados.
       - Decorado: el edificio de boxes empieza unos 110 m antes que el real.
       - Adelantamientos: 72 por carrera con el eje corregido (58 antes) y un objetivo de 30. Entra en la calibración general, al acabar los circuitos.
 - [ ] **Yas Marina**:
