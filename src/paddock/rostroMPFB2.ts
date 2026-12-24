@@ -430,6 +430,53 @@ export function proyectarRostroGenericoMPFB2(
   mesh.material = mat;
 }
 
+let trama: THREE.Texture | null = null;
+/** Relieve de la trama de los tejidos, compartido por todas las prendas (null fuera del navegador). */
+export function tramaTejido(): THREE.Texture | null {
+  if (typeof document === "undefined") return null;
+  if (!trama) {
+    trama = new THREE.TextureLoader().load(`${import.meta.env?.BASE_URL ?? "/"}assets/paddock/personajes/v2/trama.webp`);
+    trama.wrapS = trama.wrapT = THREE.RepeatWrapping;
+    trama.anisotropy = 4;
+  }
+  return trama;
+}
+
+let geoCuello: THREE.BufferGeometry | null = null;
+/**
+ * Cuello alto y cerrado del mono de piloto, en coordenadas del cuerpo del hombre en reposo. Va fijo al hueso del pecho
+ * y tapa el pico de la camisa, que el shader del mono recorta.
+ */
+export function cuelloMono(color: string): THREE.Mesh {
+  if (!geoCuello) {
+    // anillos: altura, semieje lateral, semieje de fondo y adelanto (el cuello se inclina hacia delante)
+    const anillos = [[1.462, 0.176, 0.106, -0.012], [1.500, 0.152, 0.098, -0.006], [1.528, 0.121, 0.090, 0.004], [1.548, 0.0900, 0.0845, 0.014], [1.568, 0.0770, 0.0800, 0.021],
+      [1.590, 0.0745, 0.0785, 0.026], [1.595, 0.0720, 0.0760, 0.0265], [1.590, 0.0695, 0.0735, 0.026], [1.545, 0.0695, 0.0735, 0.016]];
+    const N = 40, pos: number[] = [], idx: number[] = [], uv: number[] = [];
+    anillos.forEach(([y, a, b, dz], j) => {
+      for (let i = 0; i <= N; i++) {
+        const g = (i / N) * Math.PI * 2, delante = Math.max(0, Math.cos(g));
+        // por delante el borde baja un poco y deja sitio a la nuez
+        pos.push(Math.sin(g) * a, y - (j >= 4 && j <= 7 ? 0.014 * delante * delante : 0), Math.cos(g) * b + dz);
+        uv.push(i / N * 4, j / 4);
+      }
+    });
+    for (let j = 0; j < anillos.length - 1; j++) for (let i = 0; i < N; i++) {
+      const p = j * (N + 1) + i;
+      idx.push(p, p + 1, p + N + 1, p + 1, p + N + 2, p + N + 1);
+    }
+    geoCuello = new THREE.BufferGeometry();
+    geoCuello.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    geoCuello.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    geoCuello.setIndex(idx);
+    geoCuello.computeVertexNormals();
+  }
+  const m = new THREE.Mesh(geoCuello, new THREE.MeshStandardMaterial({ color, roughness: 0.85, side: THREE.DoubleSide, normalMap: tramaTejido() }));
+  if (m.material.normalMap) m.material.normalScale.set(0.7, 0.7);
+  m.name = "Cuello_mono";
+  return m;
+}
+
 /**
  * Aplica un tinte de color de equipo vivo sobre la prenda PBR (camisa/chaqueta por encima de la cintura
  * en color de equipo; pantalón/vaquero por debajo en gris oscuro), desaturando y realzando la luminancia
@@ -476,8 +523,17 @@ export function aplicarTinteEquipoPBR(
     return;
   }
   const u = mat.userData.tinte = Object.fromEntries(Object.entries(valores).map(([k, value]) => [k, { value }]));
+  // trama del tejido (fotografiada): se suma al relieve de los pliegues; de lejos la promedian los mipmaps
+  const tejido = tramaTejido();
+  mat.userData.tejido = !!tejido;
   mat.onBeforeCompile = (sh: any) => {
-    Object.assign(sh.uniforms, u);
+    Object.assign(sh.uniforms, u, { uTrama: { value: tejido } });
+    if (tejido) sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform sampler2D uTrama;")
+      .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+        #ifdef USE_NORMALMAP_TANGENTSPACE
+        { vec3 h = texture2D(uTrama, vNormalMapUv * 26.0).xyz * 2.0 - 1.0; normal = normalize(normal + tbn * vec3(h.xy * 0.75, 0.0)); }
+        #endif`);
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vReposo; varying vec3 vNReposo;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvReposo = position; vNReposo = normal;");
@@ -494,18 +550,50 @@ export function aplicarTinteEquipoPBR(
           vec3 q = vReposo; float x = abs(q.x), aa = clamp(fwidth(q.y), 0.001, 0.01);
           bool frente = vNReposo.z > 0.0;
           if (uTodoMono > 0.5) {
-            // mono de piloto: el tejido vaquero de las piernas sale más oscuro que la camisa y aquí es una sola prenda
-            tela = mix(0.72, 1.0, tela);
+            // mono de piloto: la camisa, la camiseta y el pantalón vaquero de debajo pasan a ser una sola prenda técnica.
+            // Medidas del cuerpo del hombre en reposo (brazos caídos hacia fuera); uEscala las lleva a la mujer.
+            vec3 r = q / uEscala; float rx = abs(r.x);
+            // el pico del cuello de la camisa se quita: lo cierra el cuello del mono (cuelloMono)
+            if (r.y > 1.525 && rx < 0.15) discard;
+            tela = mix(0.80, 1.0, smoothstep(0.25, 0.95, tela));
             vec3 c = uTintEq;
-            // costados en el color secundario, de la axila al tobillo, con su ribete
-            float lado = abs(normalize(vNReposo).x);
-            if (x > 0.09 && x < 0.24 && q.y < 1.27) c = mix(c, uVivo, smoothstep(0.90, 0.93, lado));
-            // canesú de los hombros
-            float hombro = q.y - 1.40 + 0.10 * x;
-            c = mix(c, uVivo, smoothstep(0.0, aa, hombro) * step(x, 0.23));
-            // cinturón, cremallera y cuello
-            c = mix(c, vec3(0.03, 0.035, 0.045), 1.0 - smoothstep(0.019, 0.019 + aa, abs(q.y - uCintura + 0.03)));
-            if (frente && q.y > uCintura && x < 0.006) c = vec3(0.10);
+            float brazo = step(0.225 + max(0.0, 1.47 - r.y) * 0.24, rx) * step(0.95, r.y);
+            float borde;
+            if (brazo > 0.5) {
+              // manga: banda por fuera, del hombro al puño
+              vec2 m = vec2(rx - 0.19, r.y - 1.453);
+              // el canesú remata en la cabeza de la manga y de él baja la banda
+              borde = max(dot(m, vec2(0.745, 0.667)) - 0.012, 0.075 - dot(m, vec2(0.667, -0.745)));
+            } else if (r.y < uCintura / uEscala - 0.03) {
+              // pierna: franja lateral que se ensancha hacia el muslo
+              float eje = r.y > 0.52 ? mix(0.154, 0.111, (r.y - 0.52) / 0.455) : mix(0.203, 0.154, (r.y - 0.075) / 0.445);
+              borde = rx - eje - mix(0.030, 0.056, smoothstep(0.10, 0.85, r.y));
+            } else {
+              // costado que sube en curva y se une al canesú
+              float lateral = rx - mix(0.118, 0.152, smoothstep(1.04, 1.36, r.y));
+              float canesu = r.y - 1.415 + 0.30 * max(0.0, 0.12 - rx) - 0.05 * rx;
+              borde = max(lateral, canesu);
+            }
+            float af = clamp(fwidth(borde), 0.0006, 0.01);
+            c = mix(c, uVivo, smoothstep(-af, af, borde));
+            // ribete fino a lo largo de la unión y su pespunte
+            c = mix(c, uTinta, (1.0 - smoothstep(0.0022, 0.0022 + af * 1.5, abs(borde + 0.004))) * 0.9);
+            tela *= 1.0 - 0.22 * (1.0 - smoothstep(0.001, 0.001 + af * 1.5, abs(borde + 0.013)));
+            // paneles elásticos acanalados: codos, rodillas y riñones
+            float panel = brazo > 0.5 ? smoothstep(0.055, 0.045, abs(r.y - 1.255)) : max(smoothstep(0.075, 0.065, abs(r.y - 0.52)), smoothstep(0.045, 0.035, abs(r.y - 1.105)) * (frente ? 0.0 : 1.0));
+            float canal = sin(r.y * 6.28318 / 0.011), nitido = 1.0 - smoothstep(0.0015, 0.005, fwidth(r.y));
+            tela *= 1.0 - panel * (0.06 + 0.16 * nitido * (0.5 + 0.5 * canal));
+            // puños y bajos
+            if ((brazo > 0.5 && r.y < 1.135) || r.y < 0.115) c = mix(c, uVivo, 0.0) * 0.72;
+            // cinturón con su hebilla
+            float cinto = abs(r.y - uCintura / uEscala + 0.03);
+            c = mix(c, vec3(0.035, 0.038, 0.046), (1.0 - smoothstep(0.021, 0.021 + aa, cinto)) * (1.0 - brazo));
+            if (frente && cinto < 0.016 && rx < 0.026) c = vec3(0.42, 0.43, 0.45) * (rx < 0.017 && cinto < 0.009 ? 0.35 : 1.0);
+            // solapa y cremallera
+            if (frente && brazo < 0.5 && r.y > uCintura / uEscala - 0.005) {
+              tela *= 1.0 - 0.28 * (1.0 - smoothstep(0.0008, 0.0025 + aa, abs(rx - 0.017)));
+              if (rx < 0.0035) c = mix(vec3(0.05), vec3(0.45), step(0.5, fract(r.y / 0.006)) * nitido);
+            }
             diffuseColor.rgb = c * tela;
           } else {
             float esArriba = smoothstep(uCintura - 0.015, uCintura + 0.025, q.y);
@@ -522,6 +610,6 @@ export function aplicarTinteEquipoPBR(
         }`,
       );
   };
-  mat.customProgramCacheKey = () => "mpfb2_team_tint_v4";
+  mat.customProgramCacheKey = () => `mpfb2_team_tint_v5_${mat.userData.tejido ? 1 : 0}`;
   mat.needsUpdate = true;
 }

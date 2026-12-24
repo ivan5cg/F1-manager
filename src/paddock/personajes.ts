@@ -77,7 +77,11 @@ export type AnimacionPersonaje =
   | "mecanico"
   | "agachado"
   | "interactuar"
-  | "celebrar";
+  | "celebrar"
+  // solo los personajes v2 (podio); los demás se quedan en «parado» (ver tieneClip)
+  | "trofeo"
+  | "champan"
+  | "festeja";
 
 export const TODOS_LOS_ROLES: readonly RolPersonaje[] = [
   "jefe",
@@ -1608,7 +1612,8 @@ export class GestorPersonajes {
       grupo.scale.set(ex, ey, ez);
     }
 
-    const { modelo, mixer, acciones, usaGlb } = this.construirModelo(optsCompletas);
+    // lodV2 dice si es de los nuevos: sin él no cambian de detalle, ni gesticulan con la cara, ni esconden lo de las manos
+    const { modelo, mixer, acciones, usaGlb, lodV2 } = this.construirModelo(optsCompletas);
     grupo.add(modelo);
 
     if (optsCompletas.esJugador) {
@@ -1646,6 +1651,7 @@ export class GestorPersonajes {
       visible: true,
       modelo,
       usaGlb,
+      lodV2,
     };
   }
 
@@ -2144,6 +2150,22 @@ export class GestorPersonajes {
     if (!p || p.esJugador) return;
     p.alLlegar = undefined;
     this.fijarEn(p, sitio);
+  }
+
+  /** Si el NPC del sitio tiene ese clip (los antiguos no tienen los del podio). */
+  tieneClip(indiceSitio: number, clip: AnimacionPersonaje): boolean {
+    return !!this.todos[indiceSitio + 1]?.acciones[clip];
+  }
+
+  /** Expresión de la cara del NPC de un sitio. */
+  expresionDeSitio(indiceSitio: number, emocion: EmocionFacialV2) {
+    const p = this.todos[indiceSitio + 1];
+    if (p) p.emocionV2 = emocion;
+  }
+
+  /** El modelo del NPC de un sitio, para colgarle algo (el trofeo en la mano). */
+  modeloDeSitio(indiceSitio: number): THREE.Object3D | undefined {
+    return this.todos[indiceSitio + 1]?.modelo;
   }
 
   /** Cambia la animación de un NPC fijo (aplausos de una mesa, el presentador que habla). */
