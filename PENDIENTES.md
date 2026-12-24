@@ -106,7 +106,7 @@ Los vídeos: una vuelta entera a bordo, de meta a meta y a velocidad normal, gra
       - Decorado: jardines, puerto y aparcamientos fuera de las defensas; y el pórtico de 3137 m, que no cabe en el circuito normal.
 - [ ] **Melbourne**:
       - La meta, que en el vídeo está unos 75 m antes que en el juego. Moverla cambia los resultados.
-      - Boxes: la entrada real está hacia 4700 m, antes de la curva 14, y la del juego en 4838. Moverla cambia los resultados. Los garajes empiezan unos 40 m antes que los reales y acaban unos 165 después.
+      - Boxes: comprobar la calibración con la entrada nueva (4720 m, antes 4838). El carril real se une a la pista hacia 100 m y el del juego, a unos 260. Los garajes empiezan unos 40 m antes que los reales y acaban unos 165 después.
       - Decorado: en el juego normal, las gravas y escapatorias, que no siguen la forma real.
 - [ ] **Bakú**:
       - La meta, que en el vídeo está unos 165 m antes que en el juego. Moverla cambia los resultados.

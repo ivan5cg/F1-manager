@@ -48,7 +48,7 @@ Casi todo estaba en dos sitios. En la curva 11 el eje giraba antes de tiempo y c
 - El objetivo de adelantamientos es 26. **El umbral no se ha tocado.**
 - Con el eje nuevo y el ajuste antiguo, la pole salía 0,22 s lenta.
 - `recentrar.ts` se ha pasado tres veces. La primera, con un centro trazado a mano, porque a 20 m los cortes no encuentran la calzada.
-- Boxes, en la simulación: entrada en 4838 m (sigue a 425 m de la meta) y salida en 255 m.
+- Boxes, en la simulación: entrada en 4720 m (ver «Boxes») y salida en 255 m.
 
 ## Antes y después
 
@@ -96,8 +96,9 @@ Vuelta a bordo de Russell, clasificación de 2026 (https://www.youtube.com/watch
 
 ## Boxes
 
-- **Lo real**: el carril se separa hacia 4700 m, antes de la curva 14, y se une a la pista hacia 100 m.
-- **En el juego**: el carril sale a unos 4810 m, ya en la recta, y vuelve a unos 260. No se ha movido. El asfalto real de la entrada está dibujado y acaba en el carril del juego.
+- **Entrada, lo real**: la línea discontinua empieza hacia 4655 m, a la salida de la curva 13, y el carril se separa hacia 4715 m, antes de la 14. Pasa por dentro de la curva, detrás del piano. Lo confirman la foto aérea y el vídeo de 2026.
+- **Entrada, en el juego**: desde el 24-12-2026, el carril sale en 4688 m y va por dentro de la 14. La simulación cuenta la entrada en 4720 m (`boxes.entrada`, de 425 a 543 m antes de meta) y `pitEntryLead` es 32. Antes, 4813 y 4838 m, ya en la recta. **Cambia los resultados de Melbourne** con la misma semilla. La pérdida por parada (`perdida`) no se ha tocado. Sin recalibrar.
+- **Salida**: el carril real se une a la pista hacia 100 m, y el del juego, a unos 260. No se ha movido.
 - **Garajes**: de 4967 a 165 m en el juego. El edificio real va de unos 5008 a 5262 m.
 - **La valla real de la derecha entre 7 y 270 m no se ha puesto**: pisaría la salida de boxes del juego.
 
