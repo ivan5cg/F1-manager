@@ -416,15 +416,18 @@ def extract_metrics(rounds: list[tuple[int, str, Path]], sens: dict[str, Any], b
         merged_qr = rp_df.merge(q_pct[["cid", "team", "q_gap_pct"]], on=["cid", "team"], how="inner")
         if not merged_qr.empty:
             merged_qr["qr_diff"] = merged_qr["race_gap_pct"] - merged_qr["q_gap_pct"]
-            med_diff = float(merged_qr["qr_diff"].median())
+            # Anclar el 1.0 en la referencia de cabeza (Mercedes/McLaren) para que `energia` refleje la pérdida real
+            # de despliegue/clipping en carrera: en session.ts DEPLOY_TRIM["RACE"] ≈ 4 %, así que +1 % extra en
+            # carrera frente a Q equivale exactamente a +0,25 en `energia`.
+            top_refs = merged_qr[merged_qr["team"].isin(["mercedes", "mclaren"])]["qr_diff"]
+            ref_diff = float(top_refs.median()) if len(top_refs) >= 4 else float(merged_qr["qr_diff"].quantile(0.25))
             for tid in all_teams:
                 sub = merged_qr[merged_qr["team"] == tid]["qr_diff"]
                 base_en = float(teams_base[tid].get("energia", 1.0))
                 if len(sub) >= 3:
-                    # Cada +0.35% extra perdido en carrera vs Q equivale a ~+0.05 en energia
-                    meas_en = clamp(1.0 + (float(sub.median()) - med_diff) * 0.14, 0.92, 1.22)
-                    # Mezcla 60% medida 2ª mitad + 40% medida global del año (42k vueltas) para estabilidad
-                    energia[tid] = round(0.6 * meas_en + 0.4 * base_en, 3)
+                    # Factor físico exacto: 1 / DEPLOY_TRIM_RACE (0.04) = 0.25 por cada 1 % de gap extra en carrera
+                    meas_en = clamp(0.97 + (float(sub.median()) - ref_diff) * 0.25, 0.84, 1.32)
+                    energia[tid] = round(meas_en, 3)
                 else:
                     energia[tid] = round(base_en, 3)
         else:
@@ -517,6 +520,42 @@ def extract_metrics(rounds: list[tuple[int, str, Path]], sens: dict[str, Any], b
         for tid in all_teams:
             agarre_out[tid] = float(teams_base[tid]["agarre"])
             curvas_out[tid] = list(teams_base[tid].get("curvas", [0.0, 0.0, 0.0]))
+
+    # ---- 3b) Cierre en lazo cerrado de `energia` contra el ritmo real de carrera R13-R23 ----
+    # Comparamos el gap real de carrera de cada equipo (rp_df) frente al gap teórico de Q del simulador
+    # (con los agarre/curvas/potencia/drag recién extraídos + piloto), y ajustamos `energia` con la
+    # sensibilidad física exacta de DEPLOY_TRIM["RACE"] (4 % -> +0,25 en energia por cada +1 % extra en carrera).
+    if not rp_df.empty and not q_df.empty:
+        top_ag = max(agarre_out.values())
+        sim_q_pct: dict[str, list[float]] = {tid: [] for tid in all_teams}
+        for cid, grp in q_df.groupby("cid"):
+            ts = sens[cid]
+            laps_t: dict[str, float] = {}
+            for tid in all_teams:
+                # Piloto medio del equipo
+                drvs = [driver_ritmo.get(d["abrev"].upper(), 85.0) for d in teams_base[tid]["pilotos"]]
+                drv_s = -(float(np.mean(drvs)) - 85.0) * 0.0007 * 100.0 * ts["secPerGrip"]
+                cv = curvas_out[tid]
+                ag_eff = agarre_out[tid] + cv[0] * ts["bands"][0] + cv[1] * ts["bands"][1] + cv[2] * ts["bands"][2]
+                grip_s = (top_ag - ag_eff) * (ts["secPerGrip"] * 100.0 * TEAM_SPREAD / 180.0)
+                pot26 = 0.53 * potencia_ice[tid] + 0.47 * potencia_ers[tid]
+                pow_s = ts["dPower"] * (top_pot_26 - pot26) * TEAM_SPREAD * 0.6
+                drag_s = ts["dDrag"] * resistencia[tid]
+                laps_t[tid] = grip_s + pow_s + drag_s + drv_s
+            best_t = min(laps_t.values())
+            for tid in all_teams:
+                sim_q_pct[tid].append((laps_t[tid] - best_t) / ts["refLap"] * 100.0)
+
+        real_race_med = rp_df.groupby("team")["race_gap_pct"].median().to_dict()
+        # Diferencia entre lo que el equipo pierde en carrera real y lo que pierde en Q del simulador
+        res_diff: dict[str, float] = {}
+        for tid in all_teams:
+            if tid in real_race_med and sim_q_pct[tid]:
+                res_diff[tid] = float(real_race_med[tid]) - float(np.median(sim_q_pct[tid]))
+        if "mercedes" in res_diff:
+            anchor = res_diff["mercedes"]
+            for tid, d_pct in res_diff.items():
+                energia[tid] = round(clamp(0.95 + (d_pct - anchor) * 0.25, 0.84, 1.35), 3)
 
     # ---- 4) Desgaste y Aire Sucio ----
     desgaste_out: dict[str, float] = {}
