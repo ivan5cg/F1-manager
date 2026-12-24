@@ -388,13 +388,14 @@ export async function montarPodio3D(o: OpcionesPodio3D): Promise<{ dispose(): vo
     const cabeza = new THREE.Vector3().setFromMatrixPosition(piel.skeleton.boneInverses[k].clone().invert()), corte = cabeza.y * (1 + 0.088 / 1.66);
     modelo.traverse((m) => {
       if (!m.isMesh || !/^(Mat_Pelo_|Pelo_base)/.test(m.material?.name ?? "")) return;
-      const mat = m.material = guarda(m.material.clone()), antes = mat.onBeforeCompile;
+      const de = m.material, mat = m.material = guarda(de.clone()), antes = de.onBeforeCompile;
       mat.onBeforeCompile = (sh, r) => {
         antes?.call(mat, sh, r);
         sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying float vAltoPelo;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvAltoPelo = position.y;");
         sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vAltoPelo;").replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>\nif (vAltoPelo > ${corte.toFixed(4)}) discard;`);
       };
-      mat.customProgramCacheKey = () => `pelo_gorra_${corte.toFixed(3)}`;
+      const clave = de.customProgramCacheKey();
+      mat.customProgramCacheKey = () => `pelo_gorra_${corte.toFixed(3)}_${clave.length < 60 ? clave : ""}`;
     });
   };
   for (let i = 0; i < 3 + abajo; i++) gente.expresionDeSitio?.(i, "sonrisa");

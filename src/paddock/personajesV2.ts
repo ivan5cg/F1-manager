@@ -2,7 +2,7 @@
 // Fase 5 de PLAN-PERSONAJES-V2.md:
 // Adaptador de personajes v2 (MPFB2 + 2 LODs HI/LO + 21 clips mocap/IK + proyección facial + props en palma)
 // para `GestorPersonajes` (`src/paddock/personajes.ts`) y todas las escenas fijas del paddock.
-import { PELOS_NUEVOS, carasListas, cargaCaras, eligeCara, ponCara, ponPelo, tonoManos } from "./carasV2";
+import { carasListas, cargaCaras, eligeCara, eligePeinado, ponCara, ponPeinado, tonoManos, type Peinado, type TintePelo } from "./carasV2";
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import { getSharedDracoGltfLoader } from "../ui/car3d";
@@ -13,7 +13,7 @@ import { marcasEquipo } from "./marcasV2";
 import { paletaParaRol } from "./personajes";
 import type { ClipGesto } from "./gestos";
 import type { RopaJefe } from "./jefes";
-import { cuelloMono,
+import { peinadoDeFicha, sinTrapecios, cuelloMono,
   aplicarTinteEquipoPBR,
   estiloPeloMPFB2,
   listarRostrosV2,
@@ -290,10 +290,10 @@ export function construirPersonajeV2(
     peloActivo = "Pelo_corto";
     mostrarCasquete = true;
   } else if (o.pelo === "largo" && sexo === "mujer") {
-    const largos = carasListas() ? ["Pelo_largo", "Pelo_coleta", ...PELOS_NUEVOS.mujer] : ["Pelo_largo"];
+    const largos = carasListas() ? ["Pelo_largo", "Pelo_coleta"] : ["Pelo_largo"];
     peloActivo = largos[Math.abs(o.semilla ?? 0) % largos.length];
   } else {
-    const lista = carasListas() ? [...PELOS_GENERICOS[sexo], ...PELOS_NUEVOS[sexo], ...PELOS_NUEVOS[sexo]] : PELOS_GENERICOS[sexo];
+    const lista = PELOS_GENERICOS[sexo];
     peloActivo = lista[Math.abs(o.semilla ?? 0) % lista.length];
     mostrarCasquete = peloActivo !== "Pelo_calvo";
   }
@@ -302,8 +302,17 @@ export function construirPersonajeV2(
   const caras = rostroReal ? null : carasListas();
   const cara = caras && eligeCara(caras.indice, { genero: sexo, piel: o.piel, barba: o.barba, semilla: o.semilla ?? 0 });
   // el rubio y el pelirrojo, solo con las pieles claras
-  if (cara && !/_claro|_barba/.test(cara.piel) && new THREE.Color(tintePelo).getHSL({ h: 0, s: 0, l: 0 }).l > 0.12) tintePelo = "#1f1916";
+  if (cara && !/_claro|_barba/.test(cara.piel) && new THREE.Color(tintePelo).getHSL({ h: 0, s: 0, l: 0 }).l > 0.03) tintePelo = "#1a1412";
   const tonoPiel = rostroReal?.ficha.tono ?? (cara ? tonoManos(cara) : null) ?? pielV2(o.piel ?? "#e3b28b");
+  // peinados de pelo.glb: con foto, el de su ficha; sin foto, uno por persona. Sustituyen a los de MakeHuman y al casquete
+  let peinado: Peinado | null = !carasListas() ? null : rostroReal ? peinadoDeFicha(rostroReal.ficha)
+    : cara && o.pelo === "ninguno" ? "calvo" : cara && o.pelo === "rapado" ? "rapado"
+      : cara ? eligePeinado(sexo, cara.piel, o.semilla ?? 0, o.pelo === "largo") : null;
+  const tinte: TintePelo = { value: new THREE.Color(rostroReal ? "#2a1d15" : tintePelo) };
+  // las melenas de MakeHuman se quedan, con la raíz pintada en vez del casquete, que tenía el borde a picos
+  const deMakeHuman = !!cara && !peinado && peloActivo !== "Pelo_calvo";
+  if (deMakeHuman) mostrarCasquete = false;
+  if (peinado) { peloActivo = "Pelo_calvo"; mostrarCasquete = false; }
   const colorEquipo = colorPrendaV2(o);
   const colorPant = o.pantalon ?? "#23272f";
 
@@ -347,7 +356,7 @@ export function construirPersonajeV2(
     if (n === "Cabeza_base") {
       obj.geometry = obj.geometry.clone();
       if (usarFoto && rostroReal) {
-        proyectarRostroMPFB2(obj, rostroReal.ficha, texLoaderV2);
+        proyectarRostroMPFB2(obj, rostroReal.ficha, texLoaderV2, peinado, tinte);
       } else {
         proyectarRostroGenericoMPFB2(obj, {
           tonoPiel,
@@ -403,8 +412,7 @@ export function construirPersonajeV2(
         m.transparent = false;
         m.depthWrite = true;
         // asoma por los huecos del pelo: tiene que verse como él, que lleva su textura encima del tinte
-        if (PELOS_NUEVOS[sexo].includes(peloActivo)) m.color.set(tintePelo);
-        else m.color.set(tintePelo).multiply(colorMedioPelo(clon, peloActivo));
+        m.color.set(tintePelo).multiply(colorMedioPelo(clon, peloActivo));
         m.needsUpdate = true;
       } else if (m.name === "Mat_Ojos") {
         m.transparent = false;
@@ -415,9 +423,10 @@ export function construirPersonajeV2(
     }
   });
 
-  if (cabeza && cara) ponCara(clon, cabeza, baseV2(), sexo, cara, tintePelo, lod === "hi");
-  if (PELOS_NUEVOS[sexo].includes(peloActivo)) ponPelo(clon, peloActivo, sexo, tintePelo, sombras);
+  if (cabeza && cara) ponCara(clon, cabeza, baseV2(), sexo, cara, tinte, lod === "hi", peinado ?? (deMakeHuman ? "melena" : null));
+  if (peinado) ponPeinado(clon, peinado, sexo, tinte, sombras, lod === "hi");
 
+  if (cfg.todoMono) clon.traverse((m: any) => { if (m.isMesh && (m.name.startsWith("Cabeza_base") || m.parent?.name === "Cabeza_base")) m.geometry = sinTrapecios(m.geometry, sexo === "mujer" ? 1.258 : 1.556); });
   if (cfg.todoMono) {
     let malla: any = null;
     clon.traverse((m: any) => { if (m.isSkinnedMesh && !malla) malla = m; });
