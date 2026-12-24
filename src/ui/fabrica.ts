@@ -212,6 +212,8 @@ export function abrirFabrica(
         fichaJefe: fichaJefe.ficha,
         calidad: cal3d,
         semilla: (s.seed ?? 42) + (s.round ?? 0),
+        gp: done ? undefined : gpNombre(s.round),
+        trazado: CIRCUITS[cal[Math.min(s.round, cal.length - 1)]]?.puntos,
       }),
     )
     .then((e) => {

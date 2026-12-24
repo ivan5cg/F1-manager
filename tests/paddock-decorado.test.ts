@@ -17,8 +17,8 @@ describe("Decorado de las salas", () => {
   });
   after(() => { (globalThis as any).document = previo; });
 
-  it("las seis salas y la zona mixta lo llevan, dentro de sus paredes y sin pasarse de triángulos", () => {
-    for (const id of [...TODOS_LOS_INTERIORES, "zona_mixta"] as const) for (const fino of [true, false]) {
+  it("las seis salas, la zona mixta y la fábrica lo llevan, dentro de sus paredes y sin pasarse de triángulos", () => {
+    for (const id of [...TODOS_LOS_INTERIORES, "zona_mixta", "fabrica"] as const) for (const fino of [true, false]) {
       const d = decorarSala(id, equipo, { fino, gp: "GP de Prueba", vecinos })!, [W, D, H] = MEDIDAS_SALA[id];
       let tri = 0;
       d.grupo.traverse((m: any) => {
