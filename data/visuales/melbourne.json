@@ -262,9 +262,9 @@
     4967,
     165
   ],
-  "pitEntryLead": 25,
+  "pitEntryLead": 150,
   "pitExitExtend": 35,
-  "pitRampIn": 65,
+  "pitRampIn": 48,
   "pitRampOut": 80,
   "grandstands": [
     { "s0": -197, "s1": 13, "side": -1, "depth": 18, "height": 13, "colorIdx": 0, "main": true },
