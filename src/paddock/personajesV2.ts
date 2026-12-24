@@ -100,6 +100,31 @@ function recortaCana(m: any) {
   m.customProgramCacheKey = () => "calzado_recortado";
 }
 
+const mediosPelo = new Map<string, THREE.Color>();
+/** Color medio de la textura de un peinado, sin contar lo transparente. */
+function colorMedioPelo(modelo: THREE.Object3D, peinado: string): THREE.Color {
+  const hit = mediosPelo.get(peinado);
+  if (hit) return hit;
+  let imagen: any = null;
+  modelo.traverse((o: any) => { if (!imagen && o.isMesh) imagen = [].concat(o.material).find((m: any) => m?.name === `Mat_${peinado}`)?.map?.image ?? null; });
+  const medio = new THREE.Color(0.05, 0.045, 0.04);
+  const g = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  if (g && imagen?.width) {
+    g.canvas.width = g.canvas.height = 32;
+    g.drawImage(imagen, 0, 0, 32, 32);
+    const d = g.getImageData(0, 0, 32, 32).data, px = new THREE.Color();
+    let r = 0, v = 0, a = 0, n = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] < 90) continue;
+      px.setRGB(d[i] / 255, d[i + 1] / 255, d[i + 2] / 255, THREE.SRGBColorSpace);
+      r += px.r; v += px.g; a += px.b; n++;
+    }
+    if (n) medio.setRGB(r / n, v / n, a / n);
+  }
+  mediosPelo.set(peinado, medio);
+  return medio;
+}
+
 /** Color de la prenda de arriba. Solo la gente del equipo (y sus aficionados) lleva el color del equipo. */
 export function colorPrendaV2(o: OpcionesPersonaje): string {
   const k = Math.floor(Math.abs(o.semilla ?? 0) / 17);
@@ -215,8 +240,6 @@ export function cargarRecursosV2(): Promise<RecursosV2 | null> {
 const ALIAS_CLIPS_V2: Partial<Record<AnimacionPersonaje | ClipGesto, string>> = {
   sentarse: "sentado",
   levantarse: "parado",
-  mecanico: "parado",
-  agachado: "parado",
   interactuar: "hablar_explica",
   celebrar: "aplaudir",
   manos_atras: "parado_formal",
@@ -369,8 +392,8 @@ export function construirPersonajeV2(
       } else if (m.name === "Pelo_base") {
         m.transparent = false;
         m.depthWrite = true;
-        // el pelo lleva una textura oscura encima del tinte; el casquete no
-        m.color.set(tintePelo === "#ffffff" ? "#1c1714" : tintePelo).multiplyScalar(0.2);
+        // asoma por los huecos del pelo: tiene que verse como él, que lleva su textura encima del tinte
+        m.color.set(tintePelo).multiply(colorMedioPelo(clon, peloActivo));
         m.needsUpdate = true;
       } else if (m.name === "Mat_Ojos") {
         m.transparent = false;

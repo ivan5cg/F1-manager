@@ -61,6 +61,8 @@ export async function montarFabrica3D(o: {
     { id: "director", x: sDir.x, y: sDir.y ?? 0, z: sDir.z, yaw: sDir.yaw, rol: "jefe", genero: "hombre" },
   ];
 
+  /** El del taller trabaja en su mesa mientras no hablas con él. */
+  const reposo = (z: ZonaFabrica): AnimacionPersonaje => (z === "taller" ? "mecanico" : "parado");
   const color = o.equipo.color;
   const color2 = o.equipo.color2 ?? "#f4f4f4";
   montado.personajes.colocarEnSitios(
@@ -70,7 +72,7 @@ export async function montarFabrica3D(o: {
       z: p.z,
       yaw: p.yaw,
       rol: p.rol,
-      animacion: "parado" as AnimacionPersonaje,
+      animacion: reposo(p.id),
       color,
       color2,
       genero: p.genero,
@@ -169,7 +171,7 @@ export async function montarFabrica3D(o: {
 
   return {
     enfocarZona(z) {
-      if (zonaActual && indice.has(zonaActual)) montado.personajes.animarNpc(indice.get(zonaActual)!, "parado");
+      if (zonaActual && indice.has(zonaActual)) montado.personajes.animarNpc(indice.get(zonaActual)!, reposo(zonaActual));
       zonaActual = z;
       objetivo = z ? planoZona(z) : general();
       if (z && indice.has(z)) montado.personajes.animarNpc(indice.get(z)!, "hablar");

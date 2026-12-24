@@ -183,6 +183,56 @@ export function prepararClipsV2(
     gira(b.antebrazo, new THREE.Quaternion().setFromAxisAngle(eje, angulo * 0.5).multiply(giro(b.antebrazo)));
     gira(b.mano, new THREE.Quaternion().setFromAxisAngle(eje, angulo * 0.5).multiply(giro(b.mano)));
   };
+  const EJE_X = new THREE.Vector3(1, 0, 0);
+  const inclina = (o: THREE.Object3D, angulo: number) => gira(o, new THREE.Quaternion().setFromAxisAngle(EJE_X, angulo).multiply(giro(o)));
+  /** Lleva el extremo de una pierna o un brazo a `destino` doblando la rodilla o el codo hacia `hacia`. */
+  const alcanza = (alto: THREE.Object3D, medio: THREE.Object3D, fin: THREE.Object3D, destino: THREE.Vector3, hacia: THREE.Vector3) => {
+    const a = pos(alto), l1 = a.distanceTo(pos(medio)), l2 = pos(medio).distanceTo(pos(fin));
+    const dir = destino.clone().sub(a), d = Math.min(dir.length(), (l1 + l2) * 0.995);
+    dir.normalize();
+    const x = (l1 * l1 - l2 * l2 + d * d) / (2 * d), alza = Math.sqrt(Math.max(0, l1 * l1 - x * x));
+    const lado = hacia.clone().projectOnPlane(dir).normalize();
+    const codo = a.clone().addScaledVector(dir, x).addScaledVector(lado, alza);
+    apunta(alto, medio, codo.sub(a), 1);
+    apunta(medio, fin, a.addScaledVector(dir, d).sub(pos(medio)), 1);
+  };
+  /**
+   * Mecánicos trabajando, que la captura no trae. «mecanico»: de pie e inclinado, con las dos manos en el coche.
+   * «agachado»: rodilla en tierra a la altura de la rueda, con la pistola en la derecha. `f` es el avance del clip (0-1).
+   */
+  const trabaja = (f: number, agachado: boolean) => {
+    const e = yPelvis / PELVIS_REF, w = f * Math.PI * 2, [izq, der] = lados[0].muslo && pos(lados[0].pie).x > 0 ? [0, 1] : [1, 0];
+    const p = agachado ? new THREE.Vector3(0, 0.51 * e, -0.02) : new THREE.Vector3(0.015 * Math.sin(w), 0.9 * e, -0.1);
+    p.applyMatrix4(alPadre);
+    pelvis.position.copy(p);
+    g.updateMatrixWorld(true);
+    inclina(pelvis, agachado ? 0.34 : 0.42);
+    tronco.slice(1).forEach((o) => inclina(o, (agachado ? 0.17 : 0.13) + 0.012 * Math.sin(w * 2)));
+    // la cabeza mira a las manos
+    gira(cabeza, new THREE.Quaternion().setFromAxisAngle(EJE_X, agachado ? 0.45 : 0.55).multiply(cabezaRecta));
+    inclina(cabeza, 0.04 * Math.sin(w * 3));
+    const delante = new THREE.Vector3(0, 0.1, 1);
+    lados.forEach((x, k) => {
+      const s = Math.sign(pos(x.muslo).x) || 1;
+      if (agachado && k === der) { // rodilla en tierra y el pie estirado detrás
+        apunta(x.muslo, x.pierna, new THREE.Vector3(s * 0.12, -1, 0.02), 1);
+        apunta(x.pierna, x.pie, new THREE.Vector3(0, 0.02, -1), 1);
+        gira(x.pie, new THREE.Quaternion().setFromAxisAngle(EJE_X, 1.25).multiply(giroPie[k]));
+        return;
+      }
+      const pie = agachado ? new THREE.Vector3(s * 0.16 * e, yPie, 0.33 * e) : new THREE.Vector3(s * 0.17 * e, yPie, (k === izq ? 0.14 : -0.12) * e);
+      alcanza(x.muslo, x.pierna, x.pie, pie, delante);
+      gira(x.pie, giroPie[k]);
+    });
+    brazos.forEach((b) => {
+      const s = b.signo, esDer = b.l === "r", fase = w * (agachado ? 2 : 3) + (esDer ? 0 : 1.8);
+      const meta = agachado
+        ? new THREE.Vector3(s * (esDer ? 0.05 : 0.17), esDer ? 0.45 : 0.5, 0.54 + (esDer ? 0.035 * Math.max(0, Math.sin(fase)) : 0))
+        : new THREE.Vector3(s * (0.15 + 0.03 * Math.cos(fase)), 0.86 + 0.035 * Math.sin(fase), 0.5 + 0.03 * Math.cos(fase * 0.5));
+      alcanza(b.brazo, b.antebrazo, b.mano, meta.multiplyScalar(e), new THREE.Vector3(s * 0.9, -0.7, -0.4));
+      apunta(b.mano, b.medio, new THREE.Vector3(-s * 0.12, agachado ? -0.05 : -0.45, 1), 1);
+    });
+  };
   const claviculas = new Map(brazos.map((b) => [b.clavicula, b.clavicula.quaternion.clone()]));
   const cuello = h("neck_01"), cabeza = h("head"), cuelloRecto = cuello.quaternion.clone(), cabezaRecta = giro(cabeza);
 
@@ -194,6 +244,7 @@ export function prepararClipsV2(
   const out = new Map<string, THREE.AnimationClip>();
   const fuentes = new Map(clips), quietud = clips.get("parado_formal");
   if (quietud) for (const n of ["hablar_explica", "hablar_enfatico"]) fuentes.set(n, quietud);
+  if (quietud) for (const n of ["mecanico", "agachado"]) fuentes.set(n, quietud);
   for (const [nombre, clip] of fuentes) {
     const c = clip.clone();
     c.name = nombre;
@@ -236,9 +287,15 @@ export function prepararClipsV2(
         const libres = BRAZOS_LIBRES[nombre];
         if (libres) brazos.forEach((b, k) => relaja(b, libres[k]));
         if (nombre.startsWith("hablar_")) brazos.forEach((b) => gesticula(b, i / (n - 1), nombre === "hablar_enfatico"));
-        // los pies no patinan ni se despegan: se mueve la pelvis
         const [a, b] = lados.map((x) => pos(x.pie)), p = pos(pelvis);
-        p.x += centro0.x - (a.x + b.x) / 2; p.z += centro0.z - (a.z + b.z) / 2; p.y += yPie - Math.min(a.y, b.y);
+        if (nombre === "mecanico" || nombre === "agachado") {
+          brazos.forEach((x) => relaja(x, 0.85));
+          trabaja(i / (n - 1), nombre === "agachado");
+          p.copy(pos(pelvis));
+        } else {
+          // los pies no patinan ni se despegan: se mueve la pelvis
+          p.x += centro0.x - (a.x + b.x) / 2; p.z += centro0.z - (a.z + b.z) / 2; p.y += yPie - Math.min(a.y, b.y);
+        }
         p.applyMatrix4(alPadre).toArray(sitio, i * 3);
         for (const o of [...tronco, cuello, cabeza, ...brazos.flatMap((b) => [b.clavicula, b.brazo, b.antebrazo, b.mano]), ...lados.flatMap((x) => [x.muslo, x.pierna, x.pie])]) guarda(o);
       }
@@ -271,7 +328,7 @@ export function prepararClipsV2(
   return out;
 }
 
-export type AccesorioV2 = "micro" | "paraguas" | "camara_foto" | "movil" | "camara_tv" | "plano" | "pase";
+export type AccesorioV2 = "pistola" | "micro" | "paraguas" | "camara_foto" | "movil" | "camara_tv" | "plano" | "pase";
 export type SitiosAccesoriosV2 = Map<AccesorioV2, { hueso: string; matriz: THREE.Matrix4 }>;
 
 /**
@@ -305,6 +362,8 @@ export function sitiosAccesoriosV2(clips: Map<string, THREE.AnimationClip>, plan
   pon("camara_foto", "foto_disparar", 0.5, "hand_r", () => ({ p: palma("r").lerp(palma("l"), 0.5).add(v(0, 0, -0.05)), arriba: v(0, 1, 0), frente: v(0, 0, 1) }));
   pon("movil", "movil_mirar", 0.5, "hand_r", () => { const p = palma("r"), alOjo = pos("head").add(v(0, 0.1, 0.08)).sub(p); return { p: p.add(v(0, 0.04, 0)), arriba: v(0, 1, 0.35), frente: alOjo }; });
   pon("camara_tv", "camara_tv", 0, "spine_03", () => ({ p: pos("upperarm_r").add(v(0.187, 0.02, 0.06)), arriba: v(0, 1, 0), frente: v(0, 0, 1) }));
+  // pistola de ruedas: agarrada desde arriba, con la boca a la altura de la tuerca
+  pon("pistola", "agachado", 0, "hand_r", () => ({ p: palma("r"), arriba: v(0, -1, 0), frente: v(0, 0, 1) }));
   // tableta o carpeta colgando del brazo relajado: se agarra por el canto de arriba
   pon("plano", "parado", 0, "hand_r", () => ({ p: palma("r").add(v(0, 0.03, 0)), arriba: v(0, -1, 0.15), frente: v(1, 0, 0) }));
   return out;

@@ -226,6 +226,16 @@ export function rolYAnimacionDeSitio(
   return { rol: "vip", animacion: indice % 3 === 0 ? "sentado_hablar" : "sentado" };
 }
 
+/** Dónde trabaja cada mecánico del garaje: metros a lo largo del coche (hacia el morro) y a un lado. */
+const PUESTOS_MECANICOS: Record<string, { coche: number; largo: number; lado: number; animacion: AnimacionPersonaje }> = {
+  SITIO_mecanico_1: { coche: 0, largo: -1.7, lado: -1.85, animacion: "agachado" },
+  SITIO_mecanico_2: { coche: 0, largo: -0.5, lado: 1.3, animacion: "mecanico" },
+  SITIO_mecanico_3: { coche: 1, largo: -1.7, lado: -1.85, animacion: "agachado" },
+  SITIO_mecanico_4: { coche: 1, largo: -0.5, lado: 1.3, animacion: "mecanico" },
+  SITIO_mecanico_5: { coche: 0, largo: 1.8, lado: -1.8, animacion: "agachado" },
+  SITIO_mecanico_6: { coche: 1, largo: 1.8, lado: -1.8, animacion: "agachado" },
+};
+
 /** Extrae los triángulos proyectados en el plano XZ de la malla NAV en coordenadas de mundo. */
 export function extraerTriangulosNav(navMesh: THREE.Mesh): Triangulo2D[] {
   navMesh.updateWorldMatrix(true, false);
@@ -694,18 +704,24 @@ export async function montarInterior3D(opts: {
 
     const elegidos = ordenados.slice(0, limite);
     let pilotoSitio = 0, rivalSitio = 0;
+    const vCoche = new THREE.Vector3();
     const puestos = elegidos.map((anc, i) => {
       anc.getWorldPosition(v3);
       let px = v3.x;
       let py = v3.y;
       let pz = v3.z;
       let yaw = yawDeAncla(anc);
-      const { rol, animacion } = rolYAnimacionDeSitio(anc.name, opts.id, i);
+      let { rol, animacion } = rolYAnimacionDeSitio(anc.name, opts.id, i);
+      const puesto = opts.id === "garaje" ? PUESTOS_MECANICOS[anc.name] : undefined, coche = puesto && anclasCoches[puesto.coche];
       // Ajustes de anclas conflictivas por sala
-      if (opts.id === "garaje" && (anc.name === "SITIO_mecanico_5" || anc.name === "SITIO_mecanico_6")) {
-        // Separar de los endplates del alerón delantero de COCHE_1 / COCHE_2
-        pz += 0.9;
-        px += px < 0 ? -0.35 : 0.35;
+      if (puesto && coche) {
+        // Cada mecánico junto a la rueda o al motor en que trabaja, de cara al coche
+        coche.getWorldPosition(vCoche);
+        const giroCoche = yawDeAncla(coche), sx = Math.sin(giroCoche), cz = Math.cos(giroCoche);
+        px = vCoche.x + sx * puesto.largo + cz * puesto.lado;
+        pz = vCoche.z + cz * puesto.largo - sx * puesto.lado;
+        yaw = Math.atan2(-cz * puesto.lado, sx * puesto.lado);
+        animacion = puesto.animacion;
       } else if (opts.id === "hospitality_baja" && anc.name.startsWith("SITIO_de_pie")) {
         // Sentar a la altura de los taburetes altos de la barra para evitar clipping
         py += 0.24;
