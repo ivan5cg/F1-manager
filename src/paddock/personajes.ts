@@ -1148,7 +1148,7 @@ export class GestorPersonajes {
 
   constructor(
     rejilla: RejillaNav,
-    avatarOpts: OpcionesPersonaje,
+    private avatarOpts: OpcionesPersonaje,
     paletas: (Partial<OpcionesPersonaje> & { color: string; color2: string; rol: RolPersonaje; equipoId?: string })[],
     semilla = 2026,
     inicioAvatar: Punto2D = { x: 0, z: -11 },
@@ -1390,6 +1390,11 @@ export class GestorPersonajes {
     }
   }
 
+  /** El equipo que lleva escrito en la ropa. En las salas los figurantes no traen equipo: son del tuyo si visten tu color. */
+  private nombreEnRopa(o: OpcionesPersonaje): string | undefined {
+    return this.nombresEquipo.get(o.equipoId ?? (o.color === this.avatarOpts.color ? this.avatarOpts.equipoId ?? "" : ""));
+  }
+
   /** Construye el modelo 3D (MPFB2 v2 con LOD HI/LO, Quaternius CC0 o respaldo procedural) y sus acciones. */
   private construirModelo(o: OpcionesPersonaje, lodDeseado?: LodPersonajeV2): {
     modelo: THREE.Object3D;
@@ -1403,7 +1408,7 @@ export class GestorPersonajes {
 
     if (this.recursosV2) {
       const lod: LodPersonajeV2 = lodDeseado ?? (this.calidadBaja ? "lo" : "hi");
-      const { modelo, mixer, acciones } = construirPersonajeV2(o, lod, this.recursosV2, this.sombras);
+      const { modelo, mixer, acciones } = construirPersonajeV2(o, lod, this.recursosV2, this.sombras, this.nombreEnRopa(o));
       if (escComp) modelo.scale.set(escComp[0], escComp[1], escComp[2]);
       return { modelo, mixer, acciones: acciones as Partial<Record<AnimacionPersonaje, THREE.AnimationAction>>, usaGlb: true, lodV2: lod };
     }

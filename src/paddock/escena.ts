@@ -12,7 +12,8 @@ import { crearRejilla, bloquearCaja, bloquearPieza, type RejillaNav, type Punto2
 import { CAJAS_CALLE, planificarCalle } from "./calle";
 import { montarCalle } from "./calle3d";
 import { montarLonasGP } from "./fondo3d";
-import { montarPantallasCrono } from "./pantallas3d";
+import { montarPantallasCrono, type InfoPantallaCrono } from "./pantallas3d";
+import { CIRCUITS } from "../ui/data";
 import {
   GestorPersonajes,
   TODOS_LOS_ROLES,
@@ -782,15 +783,10 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   const piezasTotal = plano.colocaciones.length;
   let interaccion: ControlInteraccion | null = null;
 
-  void montarRecinto3D(plano, calidad > 0, () => vivo, () => {
-    interaccion?.fijarPuertas(plano.puertas);
-  }).then((montado) => {
-    if (!vivo) { montado.dispose(); return; }
-    recinto = montado;
-    scene.add(montado.grupo);
-    // M5 · Contenido de las pantallas de crono (GP, próxima sesión, hora, pista y constructores).
+  /** Lo que enseñan las pantallas del paddock y de las salas. */
+  const infoCrono = (): InfoPantallaCrono => {
     const porId = new Map(equipos.map((e) => [e.id, e]));
-    pantallas = montarPantallasCrono(montado.grupo, {
+    return {
       gp: opts.circuitoNombre ?? "Gran Premio",
       sesion: opts.sesionSiguiente,
       horaMin: horaMinActual,
@@ -810,7 +806,17 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
         : undefined,
       equipoJugador: miEquipo.nombre,
       posicionPropia: opts.partida?.posicionPropia,
-    });
+    };
+  };
+
+  void montarRecinto3D(plano, calidad > 0, () => vivo, () => {
+    interaccion?.fijarPuertas(plano.puertas);
+  }).then((montado) => {
+    if (!vivo) { montado.dispose(); return; }
+    recinto = montado;
+    scene.add(montado.grupo);
+    // M5 · Contenido de las pantallas de crono (GP, próxima sesión, hora, pista y constructores).
+    pantallas = montarPantallasCrono(montado.grupo, infoCrono());
     montado.fijarSombras(calidad > 0);
     entorno.aplicarSobreRecinto(montado.grupo);
   });
@@ -1132,6 +1138,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
         calidad: Math.min(2, calidad) as CalidadPaddock,
         envTex: entornoInterior(id),
         rivales: rivalesPrensa,
+        pantallas: { crono: infoCrono(), trazado: CIRCUITS[circuitoId]?.puntos },
         semilla: semillaEscena,
         desde,
         estaVivo: () => vivo,
