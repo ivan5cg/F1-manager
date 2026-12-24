@@ -6,7 +6,8 @@
 //    (solo la prenda superior lleva color de equipo; pantalones/vaqueros y cinturón se quedan oscuros
 //    conservando todas las costuras, botones y normal maps).
 import * as THREE from "three";
-import { detallePiel, sombraRaiz, type Peinado, type TintePelo } from "./carasV2";
+import { moldeaCabeza } from "./rasgosV2";
+import { detallePiel, normalesUnidas, sombraRaiz, type Peinado, type TintePelo } from "./carasV2";
 import { fichasDelRol, type FichaCabeza } from "./cabezaPaddock3d";
 import { retratoDe } from "./retratos";
 import { primerosPlanos } from "./primerosPlanos3d";
@@ -164,17 +165,18 @@ export function proyectarRostroMPFB2(
   const uvs = new Float32Array(pos.count * 2);
   const cols = new Float32Array(pos.count * 3);
   const nor = geo.attributes.normal;
-  const yFinCejas = yOjos + 0.026;
+  // encima de las cejas manda la piel: varias fotos traen el flequillo pintado en la frente
+  const yFinCejas = yOjos + 0.0225 * k;
 
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
     uvs[i * 2] = THREE.MathUtils.clamp(eje + x * escalaX, 0.02, 0.98);
     uvs[i * 2 + 1] = THREE.MathUtils.clamp(mapV(y), 0.02, 0.98);
     const front = THREE.MathUtils.smoothstep(z, 0.018 * k, k < 1 ? 0.05 : 0.068);
-    const ancho = 1 - THREE.MathUtils.smoothstep(Math.abs(x), 0.052 * k, 0.084 * k);
+    const ancho = 1 - THREE.MathUtils.smoothstep(Math.abs(x), 0.045 * k, 0.070 * k);
     const alto =
       THREE.MathUtils.smoothstep(y, yMenton - 0.005, yMenton + 0.025) *
-      (1 - THREE.MathUtils.smoothstep(y, yFinCejas, yFinCejas + 0.022));
+      (1 - THREE.MathUtils.smoothstep(y, yFinCejas, yFinCejas + 0.013));
     // donde la cara gira hacia el lado, la foto se estiraba en rayas: ahí manda la piel
     const deFrente = nor ? THREE.MathUtils.smoothstep(nor.getZ(i), 0.18, 0.55) : 1;
     const m = THREE.MathUtils.clamp(front * ancho * alto * deFrente, 0, 1);
@@ -185,6 +187,15 @@ export function proyectarRostroMPFB2(
 
   geo.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
   geo.setAttribute("color", new THREE.BufferAttribute(cols, 3));
+  // la cabeza deja de ser la misma para todos: con la foto ya repartida, se le dan sus proporciones
+  const rasgos = retratoDe(ficha.rol, ficha.nombre);
+  if (rasgos) {
+    const H = HITOS_MPFB2;
+    geo.setAttribute("position", pos.clone());
+    moldeaCabeza(geo.attributes.position, ficha, rasgos, { nariz: H.nariz - H.ojos, labios: H.labios - H.ojos, menton: H.menton - H.ojos, dxIris: H.dxIris }, yOjos, k);
+    geo.setAttribute("normal", geo.attributes.normal.clone());
+    normalesUnidas(geo);
+  }
 
   const esPrimerPlano = primerosPlanos.has(ficha.nombre as any);
   const urlTex = urlTextura(esPrimerPlano ? { id: ficha.id } : { id: ficha.id, ficha }, true);
@@ -212,10 +223,13 @@ export function proyectarRostroMPFB2(
       .replace("#include <common>", `#include <common>\nvarying float vMask;\nuniform vec3 uSkin;${detalle ? "\nuniform sampler2D uPiel; uniform vec3 uTonoPiel; varying vec2 vUvPiel;" : ""}`)
       .replace("#include <map_fragment>", `#include <map_fragment>
         vec3 pielBase = uSkin${detalle ? " * clamp(texture2D(uPiel, vUvPiel).rgb / uTonoPiel, 0.25, 1.35)" : ""};
+        // la foto trae su propia luz: se le quita buena parte (lo que cambia despacio) y se lleva al tono de la piel
+        vec3 luzFoto = max(textureLod(map, vMapUv, 5.2).rgb, vec3(0.02));
+        diffuseColor.rgb = mix(diffuseColor.rgb, clamp(diffuseColor.rgb / luzFoto, 0.0, 1.5) * uSkin, 0.5);
         diffuseColor.rgb = mix(pielBase, diffuseColor.rgb, vMask);`);
     if (detalle && peinado && tinte) sombraRaiz(sh, peinado, tinte, "vUvPiel");
   };
-  mat.customProgramCacheKey = () => (detalle ? `mpfb2_cara_piel_${peinado ?? ""}` : "mpfb2_cara");
+  mat.customProgramCacheKey = () => (detalle ? `mpfb2_cara_piel2_${peinado ?? ""}` : "mpfb2_cara");
   mesh.material = mat;
 }
 
@@ -604,7 +618,7 @@ export function aplicarTinteEquipoPBR(
             // Medidas del cuerpo del hombre en reposo (brazos caídos hacia fuera); uEscala las lleva a la mujer.
             vec3 r = q / uEscala; float rx = abs(r.x);
             // el pico del cuello de la camisa se quita: lo cierra el cuello del mono (cuelloMono)
-            if (r.y > 1.548 && rx < 0.105) discard;
+            if (r.y > 1.548 && rx < 0.098) discard;
             tela = mix(0.80, 1.0, smoothstep(0.25, 0.95, tela));
             vec3 c = uTintEq;
             float brazo = step(0.225 + max(0.0, 1.47 - r.y) * 0.24, rx) * step(0.95, r.y);

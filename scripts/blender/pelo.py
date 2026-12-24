@@ -48,25 +48,25 @@ def cuero(datos):
     return Image.fromarray(np.minimum(np.asarray(m.filter(ImageFilter.GaussianBlur(4))).astype(int) + 60, np.asarray(b)).clip(0, 255).astype(np.uint8))
 
 
-def atlas(px=416):
+def atlas(px=368):
     """Cuatro columnas de mechones: finos y separados en la punta, tupidos en la raíz (abajo)."""
     e = 3
     im = Image.new("LA", (px * e, px * e), (150, 0))
     d = ImageDraw.Draw(im)
     ancho = px * e / 4
     for c in range(4):
-        n = (46, 34, 26, 40)[c]
+        n = (74, 58, 44, 66)[c]
         for i in range(n):
             u0, u1 = RNG.uniform(0.10, 0.90), 0
             u1 = 0.5 + (u0 - 0.5) * RNG.uniform(0.35, 1.05) + RNG.normal(0, 0.03)
-            largo = RNG.uniform(0.66, 0.98)
+            largo, nace = RNG.uniform(0.66, 0.98), RNG.uniform(0.0, 0.13)  # no nacen todos a la misma altura
             onda, fase = RNG.uniform(0, 0.022), RNG.uniform(0, 6.28)
-            gris = int(np.clip(RNG.normal(178, 34), 95, 255))
-            grueso = RNG.uniform(2.2, 5.0) * e / 2 * px / 512
-            p = [(c * ancho + ancho * (u0 + (u1 - u0) * t + onda * math.sin(fase + 7 * t)), px * e * (1 - t * largo)) for t in np.linspace(0, 1, 26)]
+            gris = int(np.clip(RNG.normal(178, 24), 115, 245))
+            grueso = RNG.uniform(1.5, 3.4) * e / 2 * px / 512
+            p = [(c * ancho + ancho * (u0 + (u1 - u0) * t + onda * math.sin(fase + 7 * t)), px * e * (1 - nace - t * (largo - nace))) for t in np.linspace(0, 1, 26)]
             for k in range(25):
                 t = k / 25
-                d.line([p[k], p[k + 1]], fill=(gris, 255), width=max(1, int(grueso * (1 - t ** 2.2) + 0.8)))
+                d.line([p[k], p[k + 1]], fill=(gris, 255), width=max(1, int(grueso * (1 - t ** 2.2) * min(1, 0.35 + t * 6) + 0.8)))
     im = im.resize((px, px), Image.LANCZOS)
     a = np.asarray(im).copy()
     a[:12, :, 1] = 0  # las puntas no tocan el borde
@@ -248,7 +248,7 @@ def malla_tiras(nombre, tiras):
             for g in (-1, 1):
                 v.append(kit.B(p + l * g * f))
                 uv.append(((columna + (0.03 if g < 0 else 0.97)) / 4, 0.01 + 0.98 * t))
-                col.append(sombra * (0.42 + 0.58 * suave(t, 0, 0.55)))
+                col.append(sombra * (0.68 + 0.32 * suave(t, 0, 0.5)))
                 nor.append(kit.B((n + l.normalized() * g * 0.22).normalized()))
         for s in range(m):
             i = b + 2 * s

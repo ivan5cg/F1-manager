@@ -105,7 +105,7 @@ function vecinosDe(geo: THREE.BufferGeometry, puntos: Int16Array, dy: number): I
 }
 
 /** Normales suavizadas también entre los vértices repetidos en los cortes del mapa de texturas. */
-function normalesUnidas(g: THREE.BufferGeometry) {
+export function normalesUnidas(g: THREE.BufferGeometry) {
   g.computeVertexNormals();
   const p = g.attributes.position, n = g.attributes.normal, suma = new Map<string, number[]>();
   const clave = (i: number) => `${Math.round(p.getX(i) * 2e4)},${Math.round(p.getY(i) * 2e4)},${Math.round(p.getZ(i) * 2e4)}`;
@@ -321,7 +321,16 @@ export function sombraRaiz(sh: any, peinado: Peinado | null, tinte: TintePelo, u
     .replace("#include <common>", "#include <common>\nuniform sampler2D uCuero; uniform vec3 uTinteRaiz;")
     .replace("#include <color_fragment>", `#include <color_fragment>
       { vec2 q = ${uv}; float c = q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0 ? texture2D(uCuero, q).g : 0.0;
-        diffuseColor.rgb = mix(diffuseColor.rgb, uTinteRaiz * 0.75, smoothstep(0.08, 0.85, c) * ${fuerza.toFixed(2)}); }`);
+        diffuseColor.rgb = mix(diffuseColor.rgb, uTinteRaiz * 0.95, smoothstep(0.08, 0.85, c) * ${fuerza.toFixed(2)}); }`);
+}
+
+/** Cejas sueltas sobre una cara con foto. */
+export function ponCejas(modelo: THREE.Object3D, nombre: string, sexo: GeneroPersonaje, tinte: string) {
+  ponComplemento(modelo, nombre, sexo, (m) => {
+    m.material = materialPelo(m.material, tinte, claridadDe(nombre, m.material.map?.image), true);
+    m.material.opacity = 0.85;
+    m.matrix.multiply(new THREE.Matrix4().makeTranslation(0, 0.002, 0.0006));
+  });
 }
 
 /** Viste `Cabeza_base` con la cara elegida. Las cejas y las pestañas, solo en la malla de cerca. */
