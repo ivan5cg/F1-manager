@@ -71,7 +71,8 @@ function finishSession(wk: Weekend, kind: SessionKind, sess: Session, simulada =
   wk.finish(sess);
   // tras el último libre: lo medido del paquete aerodinámico nuevo y, si no lo has decidido, si se monta
   if (!s.gp) settlePkg(s, wk);
-  const gp = kind === "TEST" ? `Test de Pretemporada ${yearOf(s)} · Barcelona` : CIRCUITS[st.circuitId].gp;
+  const preVenue = yearOf(s) >= 2027 ? "Baréin" : "Barcelona";
+  const gp = kind === "TEST" ? `Test de Pretemporada ${yearOf(s)} · ${preVenue}` : CIRCUITS[st.circuitId].gp;
   const sum = isRaceKind(kind) ? buildSummary(sess) : null;
   // lo que dio que hablar en el paddock ese fin de semana sale en la portada del lunes (y se guarda con ella)
   if (sum && kind === "RACE" && !s.gp && s.paddock?.titulares.length) {
@@ -87,7 +88,7 @@ function finishSession(wk: Weekend, kind: SessionKind, sess: Session, simulada =
     s.preseason = { done: true, results: rows0, longRuns: sess.longRuns, myLaps, fiabBonus };
     s.weekend = null;
     useSeason(s);
-    extra = `<div class="panel"><div class="hd"><span class="t">Balance del test (8 h · Barcelona)</span></div><div class="bd small">
+    extra = `<div class="panel"><div class="hd"><span class="t">Balance del test (8 h · ${preVenue})</span></div><div class="bd small">
       Tus pilotos han completado <b>${myLaps} vueltas</b> en la jornada de marzo en Montmeló.${fiabBonus > 0 ? ` El rodaje ha permitido pulir detalles de fiabilidad: <b class="green">−${(fiabBonus * 100).toFixed(1).replace(".", ",")} % averías</b> para toda la temporada ${yearOf(s)}.` : ""}
     </div></div>` + (sess.longRuns.length ? longRunsPanel(sess.longRuns.map((r) => ({ kind, r })), s.playerTeam) : "");
   } else if (kind === "RACE" && s.gp) {
@@ -271,7 +272,9 @@ const nav: Nav = {
     const s = season!;
     const pend = pendingSnap();
     if (!s.weekend || !s.weekend.preseason) {
-      s.weekend = newPreseasonWeekend(CIRCUITS.barcelona, TEAMS, s.seed * 1000 + 7, yearOf(s));
+      const y = yearOf(s);
+      const testCirc = y >= 2027 ? CIRCUITS.bahrein : CIRCUITS.barcelona;
+      s.weekend = newPreseasonWeekend(testCirc, TEAMS, s.seed * 1000 + 7, y);
       saveSeason(s);
     }
     if (sim) nav.simulate("TEST");

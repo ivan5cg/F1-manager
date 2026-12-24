@@ -1,6 +1,6 @@
 // Modo gran premio: eliges equipo (parrilla 2027), circuito, formato y tiempo, y disputas ese fin de semana
 // entero (libres, clasificación, sprint si lo hay y carrera). Se guarda aparte (GP_SLOT), sin tocar las partidas.
-import { BASE_TEAMS_2027 as BASE_TEAMS, CIRCUITS } from "./data";
+import { BASE_TEAMS_2027 as BASE_TEAMS, CIRCUITS, CALENDARIO_2027 } from "./data";
 import { $, esc, flagHtml, fmtDate, setBack } from "./common";
 import { helmetSvg, circuitSvg } from "./visual";
 import { resultsTable, mineHeadline, type Nav } from "./hubs";
@@ -55,12 +55,15 @@ export function gpWeekend(s: SeasonState, def: any, teams: Parameters<typeof new
   return st;
 }
 
+/** Formato oficial de 2027 del circuito (o el de su ficha si no está en el calendario 2027). */
+const defaultSprint = (id: string) => (CALENDARIO_2027.formatos[id] ? CALENDARIO_2027.formatos[id] === "sprint" : CIRCUITS[id].formato === "sprint");
+
 // ------------------------------------------------------------------ elegir
 export function gpSetupScreen(nav: Nav, onStart: (p: GpPick) => void, prev?: Partial<GpPick>) {
   const ids = circuitIds();
   let team: string | null = prev?.team ?? null;
   let circuit: string | null = prev?.circuit ?? null;
-  let sprint = circuit ? CIRCUITS[circuit].formato === "sprint" : false;
+  let sprint = circuit ? defaultSprint(circuit) : false;
   if (prev?.sprint !== undefined && circuit) sprint = prev.sprint;
   let tiempo: GpWeather = prev?.tiempo ?? "clima";
   const render = () => {
@@ -83,7 +86,7 @@ export function gpSetupScreen(nav: Nav, onStart: (p: GpPick) => void, prev?: Par
         <div class="gpgrid">${ids.map((id) => {
           const d = CIRCUITS[id];
           return `<button class="calcard${circuit === id ? " next" : ""}" data-circ="${id}">
-            <div class="cc-top">${flagHtml(d.bandera)}${d.formato === "sprint" ? '<span class="cc-spr">Sprint</span>' : ""}</div>
+            <div class="cc-top">${flagHtml(d.bandera)}${defaultSprint(id) ? '<span class="cc-spr">Sprint</span>' : ""}</div>
             <div class="cc-sil">${circuitSvg(d, 104, 60, circuit === id ? "#ffffff" : "#c9ccd2", 2.2)}</div>
             <b class="cc-gp">${esc(short(d.gp).replace(/ \(.*\)$/, ""))}</b>
             <span class="cc-date">${esc(d.nombre)}</span>
@@ -94,7 +97,7 @@ export function gpSetupScreen(nav: Nav, onStart: (p: GpPick) => void, prev?: Par
         <div class="small dim">Formato</div>
         ${c
           ? `<div class="seg">${[false, true].map((v) => `<button data-fmt="${v ? 1 : 0}" class="${isSprint === v ? "on" : ""}">${v ? "Sprint" : "Normal"}</button>`).join("")}</div>
-             <div class="small dim" style="margin:-2px 0 8px">${isSprint ? "Sprint: libres 1, clasificación sprint, sprint, clasificación y carrera." : "Normal: tres libres, clasificación y carrera."}${(c.formato === "sprint") !== isSprint ? ` En 2026 aquí es ${c.formato === "sprint" ? "sprint" : "normal"}.` : ""}</div>`
+             <div class="small dim" style="margin:-2px 0 8px">${isSprint ? "Sprint: libres 1, clasificación sprint, sprint, clasificación y carrera." : "Normal: tres libres, clasificación y carrera."}${defaultSprint(circuit!) !== isSprint ? ` En 2027 aquí es ${defaultSprint(circuit!) ? "sprint" : "normal"}.` : ""}</div>`
           : `<div class="small" style="margin:3px 0 8px">Elige un circuito.</div>`}
         <div class="small dim">Tiempo</div>
         <div class="seg">${(Object.keys(GP_WEATHER) as GpWeather[]).map((k) => `<button data-wx="${k}" class="${tiempo === k ? "on" : ""}">${GP_WEATHER[k].name}</button>`).join("")}</div>
@@ -104,7 +107,7 @@ export function gpSetupScreen(nav: Nav, onStart: (p: GpPick) => void, prev?: Par
     </div>`;
     window.scrollTo(0, y);
     document.querySelectorAll<HTMLElement>("[data-team]").forEach((el) => (el.onclick = () => { team = el.dataset.team!; render(); }));
-    document.querySelectorAll<HTMLElement>("[data-circ]").forEach((el) => (el.onclick = () => { circuit = el.dataset.circ!; sprint = CIRCUITS[circuit].formato === "sprint"; render(); }));
+    document.querySelectorAll<HTMLElement>("[data-circ]").forEach((el) => (el.onclick = () => { circuit = el.dataset.circ!; sprint = defaultSprint(circuit); render(); }));
     document.querySelectorAll<HTMLElement>("[data-fmt]").forEach((el) => (el.onclick = () => { sprint = el.dataset.fmt === "1"; render(); }));
     document.querySelectorAll<HTMLElement>("[data-wx]").forEach((el) => (el.onclick = () => { tiempo = el.dataset.wx as GpWeather; render(); }));
     $("#back").onclick = () => nav.home();

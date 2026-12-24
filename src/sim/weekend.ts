@@ -96,17 +96,32 @@ export const BARCELONA_MARCH_CLIMA: Climate = {
   vientoDispersion: 50,
 };
 
-/** Definición del circuito de Barcelona adaptada al test de pretemporada (marzo, 8 h). */
-export function preseasonDef(barcelonaDef: any, year: number): any {
+/** Clima típico de febrero en Sakhir (Baréin) para los test de pretemporada 2027+. */
+export const BAHREIN_FEB_CLIMA: Climate = {
+  latitud: 26.03,
+  maxima: 23.0,
+  minima: 15.0,
+  dispersion: 2.2,
+  sol: 19,
+  viento: 18,
+  pequenas: 0.25,
+  pesos: { seco: 94, chubascos: 3, frente: 1, llovizna: 2 },
+  tardeConvectiva: 0.05,
+  vientoDominante: 320,
+  vientoDispersion: 45,
+};
+
+/** Definición del circuito adaptada al test de pretemporada (Baréin en febrero para 2027+, Barcelona en marzo para 2026). */
+export function preseasonDef(trackDef: any, year: number): any {
+  const bahrein = trackDef.id === "bahrein";
   return {
-    ...barcelonaDef,
-    gp: `Test de Pretemporada ${year} · Barcelona`,
-    fecha: `${year}-03-04`,
+    ...trackDef,
+    gp: `Test de Pretemporada ${year} · ${bahrein ? "Baréin" : "Barcelona"}`,
+    fecha: bahrein ? `${year}-02-24` : `${year}-03-04`,
     formato: "normal",
-    clima: {
-      ...BARCELONA_MARCH_CLIMA,
-      fuente: "Marzo en Montmeló: máxima ~16,5 °C, mínima ~8,5 °C, mañanas frescas y algún chubasco o llovizna primaveral",
-    },
+    clima: bahrein
+      ? { ...BAHREIN_FEB_CLIMA, fuente: "Febrero en Sakhir: máxima ~23 °C, mínima ~15 °C, seco y viento del desierto" }
+      : { ...BARCELONA_MARCH_CLIMA, fuente: "Marzo en Montmeló: máxima ~16,5 °C, mínima ~8,5 °C, mañanas frescas y algún chubasco o llovizna primaveral" },
     horario: { test: "V 09:00", fp1: "V 09:00", fp2: "V 13:00", fp3: "S 09:00", q: "S 14:00", carrera: "D 14:00" },
   };
 }
@@ -243,7 +258,7 @@ export class Weekend {
    */
   conditions(day: number, clock: number): { weather: WeatherState; water: number[]; waterOff?: number[]; rubberLoss: number } {
     const d = this.st.days[day];
-    const clima: Climate = this.st.preseason ? BARCELONA_MARCH_CLIMA : this.def.clima;
+    const clima: Climate = this.st.preseason ? (this.def.id === "bahrein" ? BAHREIN_FEB_CLIMA : BARCELONA_MARCH_CLIMA) : this.def.clima;
     const w = createDayWeather(new Rng(d.seed), clima, d.scenario, this.st.anomaly + day * 0.3, 9 * 60);
     const ms = this.track.ms;
     let water = new Array(ms.length).fill(0);
