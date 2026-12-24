@@ -96,9 +96,8 @@ Vuelta a bordo de Russell, clasificación de 2026 (https://www.youtube.com/watch
 
 ## Boxes
 
-- **Entrada, lo real**: la línea discontinua empieza hacia 4655 m, a la salida de la curva 13, y el carril se separa hacia 4715 m, antes de la 14. Pasa por dentro de la curva, detrás del piano. Lo confirman la foto aérea y el vídeo de 2026.
-- **Entrada, en el juego**: desde el 24-12-2026 el carril dibujado sale en 4688 m y va por dentro de la 14 (`pitEntryLead` de 150). Antes salía en 4813 m, ya en la recta. La simulación sigue contando la entrada en 4838 m, así que los tiempos y los resultados no cambian. En ese tramo por dentro de la curva, el coche va a la velocidad de la pista, no a 80 km/h.
-- **Salida**: el carril real se une a la pista hacia 100 m, y el del juego, a unos 260. No se ha movido.
+- **Lo real**: el carril se separa hacia 4700 m, antes de la curva 14, y se une a la pista hacia 100 m.
+- **En el juego**: el carril sale a unos 4810 m, ya en la recta, y vuelve a unos 260. No se ha movido. El asfalto real de la entrada está dibujado y acaba en el carril del juego.
 - **Garajes**: de 4967 a 165 m en el juego. El edificio real va de unos 5008 a 5262 m.
 - **La valla real de la derecha entre 7 y 270 m no se ha puesto**: pisaría la salida de boxes del juego.
 
