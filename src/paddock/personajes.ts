@@ -2157,6 +2157,12 @@ export class GestorPersonajes {
     return !!this.todos[indiceSitio + 1]?.acciones[clip];
   }
 
+  /** Expresión de la cara del NPC de un sitio. */
+  expresionDeSitio(indiceSitio: number, emocion: EmocionFacialV2) {
+    const p = this.todos[indiceSitio + 1];
+    if (p) p.emocionV2 = emocion;
+  }
+
   /** El modelo del NPC de un sitio, para colgarle algo (el trofeo en la mano). */
   modeloDeSitio(indiceSitio: number): THREE.Object3D | undefined {
     return this.todos[indiceSitio + 1]?.modelo;

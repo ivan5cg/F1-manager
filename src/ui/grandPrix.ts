@@ -141,7 +141,7 @@ export function gpDoneScreen(nav: Nav, s: SeasonState, again: () => void, other:
     <div class="sticky-cta row"><button id="other">Otro gran premio</button><button class="red big-cta grow" id="again">Repetir</button></div>
   </div>`;
   if (r.summary) requestAnimationFrame(() => drawRaceSummary(r.summary!, document.getElementById("gpsum") ?? undefined));
-  montaPodio3d(rows, c.gp.replace("Gran Premio", "GP"), s.playerTeam, s.seed);
+  montaPodio3d(rows, c.gp.replace("Gran Premio", "GP"), s.playerTeam, r.circuitId, s.seed);
   $("#home").onclick = () => nav.home();
   $("#again").onclick = again;
   $("#other").onclick = other;

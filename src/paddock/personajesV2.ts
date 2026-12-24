@@ -12,7 +12,7 @@ import { marcasEquipo } from "./marcasV2";
 import { paletaParaRol } from "./personajes";
 import type { ClipGesto } from "./gestos";
 import type { RopaJefe } from "./jefes";
-import {
+import { cuelloMono,
   aplicarTinteEquipoPBR,
   estiloPeloMPFB2,
   listarRostrosV2,
@@ -403,6 +403,19 @@ export function construirPersonajeV2(
       }
     }
   });
+
+  if (cfg.todoMono) {
+    let malla: any = null;
+    clon.traverse((m: any) => { if (m.isSkinnedMesh && !malla) malla = m; });
+    const k = malla?.skeleton.bones.findIndex((b: any) => b.name === "spine_03") ?? -1;
+    if (k >= 0) {
+      const cuello = cuelloMono(o.color2 ?? "#f4f4f4"), s = sexo === "mujer" ? 0.808 : 1;
+      cuello.castShadow = sombras; cuello.receiveShadow = true;
+      cuello.matrixAutoUpdate = false;
+      cuello.matrix.copy(malla.skeleton.boneInverses[k]).multiply(new THREE.Matrix4().makeScale(s, s, s));
+      malla.skeleton.bones[k].add(cuello);
+    }
+  }
 
   clon.scale.setScalar(ESCALA_V2[sexo]);
   const mixer = new THREE.AnimationMixer(clon);

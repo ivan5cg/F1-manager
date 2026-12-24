@@ -173,7 +173,7 @@ function finishSession(wk: Weekend, kind: SessionKind, sess: Session, simulada =
   }
   resultsScreen(kind, rows, s, gp, extra, () => (kind === "RACE" || kind === "TEST" ? nav.season() : nav.weekend()), top);
   if (sum) requestAnimationFrame(() => drawRaceSummary(sum));
-  if (kind === "RACE" || kind === "SPRINT") montaPodio3d(rows, kind === "SPRINT" ? `Sprint · ${gp.replace("Gran Premio", "GP")}` : gp.replace("Gran Premio", "GP"), s.playerTeam, s.seed + st.round);
+  if (kind === "RACE" || kind === "SPRINT") montaPodio3d(rows, kind === "SPRINT" ? `Sprint · ${gp.replace("Gran Premio", "GP")}` : gp.replace("Gran Premio", "GP"), s.playerTeam, st.circuitId, s.seed + st.round);
   animateCounts();
   const sb = document.getElementById("sharebtn");
   if (sb && (kind === "RACE" || kind === "SPRINT")) sb.onclick = () => {
@@ -353,7 +353,7 @@ void claimTab().then(initStore).then(() => {
     const rows = ids.map((id) => ({ id, status: "fin", laps: 50 })) as unknown as Parameters<typeof podiumHtml>[0];
     const gp = String(CIRCUITS[cid].gp);
     document.getElementById("app")!.innerHTML = podiumHtml(rows, `Podio · ${gp}`, eqP.id);
-    montaPodio3d(rows, gp.replace("Gran Premio", "GP"), eqP.id);
+    montaPodio3d(rows, gp.replace("Gran Premio", "GP"), eqP.id, cid);
     return;
   }
   // Prueba de la presentación del coche 3D (bloque 8c): ?presentacion=prueba (&q=0|1|2, &equipo=<id>)

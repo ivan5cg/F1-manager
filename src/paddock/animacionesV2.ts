@@ -253,7 +253,7 @@ export function prepararClipsV2(
     }
     brazos.forEach((b) => {
       const s = b.signo, esDer = b.l === "r";
-      const meta = nombre === "trofeo" ? new THREE.Vector3(s * 0.13, 1.9 + 0.05 * Math.sin(w * 2), 0.2)
+      const meta = nombre === "trofeo" ? new THREE.Vector3(s * 0.128, 1.93 + 0.04 * Math.sin(w * 2), 0.17)
         : nombre === "festeja" ? new THREE.Vector3(s * (0.34 + 0.05 * Math.sin(w * 5 + s)), 1.86 - 0.1 * (0.5 - 0.5 * Math.cos(w * 5 + (esDer ? 0 : 1.2))), 0.12)
           : new THREE.Vector3(s * (esDer ? 0.05 : 0.02), (esDer ? 1.12 : 1.27) + 0.045 * Math.sin(w * 9), (esDer ? 0.34 : 0.44) + 0.03 * Math.sin(w * 9));
       alcanza(b.brazo, b.antebrazo, b.mano, meta.multiplyScalar(e), nombre === "champan" ? new THREE.Vector3(s, -0.6, -0.3) : new THREE.Vector3(s, 0.1, 0.25));

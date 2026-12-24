@@ -144,7 +144,7 @@ function results(nav: ScenarioNav, def: EscenarioDef, built: BuiltScenario, sess
     <div class="sticky-cta row"><button id="rlist">Escenarios</button><button class="red big-cta grow" id="ragain">Reintentar</button></div>
   </div>`;
   requestAnimationFrame(() => drawRaceSummary(sum));
-  montaPodio3d(rows, `${def.gp.replace("Gran Premio", "GP")} ${def.year}`, def.equipo);
+  montaPodio3d(rows, `${def.gp.replace("Gran Premio", "GP")} ${def.year}`, def.equipo, def.circuito);
   animateCounts();
   $("#rlist").onclick = () => scenariosScreen(nav);
   $("#ragain").onclick = () => briefing(nav, def);
