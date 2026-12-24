@@ -33,6 +33,7 @@ El archivo de Esri tiene trece tomas distintas de Bakú, no dos.
 | 2018 | 2,6–3,5 m al este | 73 | 0,51 / 0,96 m |
 
 - **Exactitud absoluta**: 5 m declarados por Esri. No hay una tercera referencia aérea. Se quiso contrastar con OpenStreetMap, pero la red de la sesión no lo permite.
+- **Vuelta a bordo de Russell** (https://www.youtube.com/watch?v=PcaO3aKsOV8), clasificación de 2026, 283 fotogramas: pianos, muros, pintura y pórticos. Cada fotograma se sitúa por el vértice de las curvas y la velocidad del juego, que casan en casi toda la vuelta a menos de 1 s: ±30 m en las rectas y ±10 m en las curvas. No están en el repositorio.
 - **Licencia**: la de Esri no permite redistribuir las imágenes. No se guardan en el repositorio.
 
 ## Eje, ancho y boxes corregidos
@@ -63,18 +64,18 @@ El modelo de satélite medía edificios. No hay LIDAR abierto. Se ha rehecho a m
 
 | Tramo | Metros | Ancho (m) | Pianos | Superficies | Defensas |
 |---|---|---|---|---|---|
-| 01 · Recta de meta y curva 1 | 0–348 | 10,8–15,2 | 3 | 3 | 4 |
-| 02 · Curva 2 | 348–792 | 10,5–13,6 | 2 | 2 | 5 |
+| 01 · Recta de meta y curva 1 | 0–348 | 10,8–15,2 | 1 | 3 | 4 |
+| 02 · Curva 2 | 348–792 | 10,5–13,6 | 0 | 2 | 5 |
 | 03 · Recta hasta la curva 3 | 792–1191 | 9,9–10,7 | 0 | 3 | 2 |
-| 04 · Curva 3 | 1191–1491 | 8,5–12,7 | 2 | 3 | 5 |
-| 05 · Curva 4 | 1491–1785 | 9,9–15,5 | 2 | 6 | 6 |
-| 06 · Curvas 5 a 7 | 1785–2490 | 7,7–14,2 | 5 | 4 | 8 |
+| 04 · Curva 3 | 1191–1491 | 8,5–12,7 | 0 | 3 | 5 |
+| 05 · Curva 4 | 1491–1785 | 9,9–15,5 | 1 | 6 | 6 |
+| 06 · Curvas 5 a 7 | 1785–2490 | 7,7–14,2 | 3 | 4 | 8 |
 | 07 · El castillo, curvas 8 a 12 | 2490–2877 | 7,6–16,1 | 3 | 2 | 2 |
 | 08 · Curva 13 | 2877–3276 | 9,0–11,7 | 0 | 3 | 2 |
-| 09 · Curvas 14 y 15 | 3276–3699 | 10,4–16,9 | 2 | 10 | 5 |
+| 09 · Curvas 14 y 15 | 3276–3699 | 10,4–16,9 | 1 | 10 | 5 |
 | 10 · Curva 16 | 3699–4164 | 9,8–17,4 | 2 | 3 | 6 |
 | 11 · Curvas 17 y 18 | 4164–4527 | 8,6–18,3 | 0 | 3 | 5 |
-| 12 · Curvas 19 y 20 | 4527–4962 | 8,3–15,7 | 1 | 5 | 9 |
+| 12 · Curvas 19 y 20 | 4527–4962 | 8,3–15,7 | 0 | 5 | 9 |
 | 13 · Paseo marítimo | 4962–5361 | 14,8–16,0 | 0 | 4 | 2 |
 | 14 · Hasta la pasarela | 5361–5526 | 14,8–15,6 | 0 | 2 | 3 |
 | 15 · Recta de meta y entrada a boxes | 5526–5973 | 14,4–20,8 | 0 | 3 | 1 |
@@ -88,6 +89,17 @@ El modelo de satélite medía edificios. No hay LIDAR abierto. Se ha rehecho a m
 
 - El punto más estrecho mide 7,6 m, en 2646 m. Ningún muro pisa la calzada y los coches no tocan nada.
 - **La muralla estaba a la derecha, entre 2560 y 3120 m, y en la foto está a la izquierda, entre 2624 y 2702 m.** Corregida para todos los jugadores. En el juego normal se retira unos metros, porque pegada a la calzada estorbaba a las vistas aéreas.
+
+## Qué cambió con el vídeo (24-12-2026)
+
+- **Pianos**: de 22 supuestos a 11 vistos: la derecha de la frenada de la curva 1, y las curvas 4, 6, 7 (vértice y salida), 8, 10, 11, 15 y 16 (vértice y salida). Las demás curvas no tienen.
+- **Muros por dentro**: van varios metros detrás del piano en las curvas 4, 6, 7, 8, 11, 15 y 16. Antes iban a 0,9 m de la línea.
+- **Pintura**: islas roja en la 16, morada y roja en la 15, negra en la 6, verde en la 8 y azul en la 11.
+- **Muros lisos forrados de publicidad**, sin guardarraíl (`adWalls`).
+- **Ocho pórticos** más: 675, 820, 2175, 3710, 4100, 4635, 4920 y 5410 m (±30 m).
+- **La tribuna grande de fuera de la curva 16**, que no salía en las fotos de 2021 a 2023. Su distancia y su largo son estimados.
+- **La meta real está unos 165 m antes** que la del juego, según el cronómetro del vídeo. Moverla cambiaría los resultados y no se ha tocado.
+- **La frenada de la curva 1**: en la realidad hay un carril entero entre el piano y el muro. En el juego la calzada llega hasta el muro y el piano queda junto a él.
 
 ## Boxes
 
@@ -107,7 +119,7 @@ Lo ven todos los jugadores.
 | 1144 y 3354 | Pórticos | Puestos |
 | 1172 y 5240 | — | Los que había, sustituidos por los de arriba |
 | 4958–5068, a la izquierda | Una grada | **Sin poner**: el motor la descarta |
-| 165–245 y 3900–4040, a la derecha | Ninguna grada en las fotos de 2021 a 2023 | Quitadas |
+| 165–245 y 3900–4040, a la derecha | Ninguna grada en las fotos de 2021 a 2023 | Quitadas. La de la curva 16 se ha vuelto a poner, más atrás, por el vídeo |
 
 ## Cambios en el motor y las herramientas
 
@@ -132,7 +144,7 @@ Se han mirado las curvas desde arriba, las principales a bordo, la calle de boxe
 
 ## Estimado
 
-- **Todos los pianos** (22 marcas): ninguna foto enseña los de la carrera. Su sitio sale de la forma de la curva.
+- **La medida exacta de los pianos y las islas pintadas**: su sitio sale del vídeo, ±10 m.
 - **Dónde acaban las escapatorias**: son los cruces reales, pero el muro que los cierra no está en ninguna foto.
 - **El trazado dentro de los cruces grandes** (curvas 1, 4, 7, 15 y 16), donde no hay bordillo por fuera.
 - **Calzada ensanchada a propósito**: hasta 1,1 m entre 2094 y 2294 m, y hasta 0,95 m entre 2478 y 2674 m. La lectura directa daba de 6,7 a 7,9 m, y se ha supuesto que el muro va más cerca del bordillo.
@@ -143,7 +155,7 @@ Se han mirado las curvas desde arriba, las principales a bordo, la calle de boxe
 ## Sin comprobar
 
 - Los cambios posteriores a 2023. La foto de octubre de 2025 tiene la zona de boxes en obras.
-- Vídeo a bordo real y rendimiento en un móvil.
+- Rendimiento en un móvil. Pesa 1,04 M de triángulos como mucho; antes, 1,35 M.
 - Los números de las curvas, salvo la 1, son los habituales, sin una fuente consultada.
 - Peraltes, alturas de muros y pianos.
 - **No se ha añadido a `muestras.npz`**: sus pianos son estimados y enseñarían mal al borrador.

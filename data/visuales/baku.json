@@ -167,34 +167,18 @@
     "side": -1
   },
   "bridges": [
-    {
-      "s": 244,
-      "brand": 5,
-      "right": 15.7,
-      "left": 22,
-      "angle": 0
-    },
-    {
-      "s": 1144,
-      "brand": 1,
-      "right": 12,
-      "left": 17,
-      "angle": 0
-    },
-    {
-      "s": 3354,
-      "brand": 3,
-      "right": 12.5,
-      "left": 12,
-      "angle": 0
-    },
-    {
-      "s": 5544,
-      "brand": 0,
-      "right": 30,
-      "left": 30,
-      "angle": 4.3
-    }
+    { "s": 244, "brand": 5, "right": 15.7, "left": 22, "angle": 0 },
+    { "s": 675, "brand": 1, "right": 9.1, "left": 9.3 },
+    { "s": 820, "brand": 1, "right": 8.7, "left": 8.8 },
+    { "s": 1144, "brand": 1, "right": 12, "left": 17, "angle": 0 },
+    { "s": 2175, "brand": 14, "right": 8.2, "left": 8.2 },
+    { "s": 3354, "brand": 3, "right": 12.5, "left": 12, "angle": 0 },
+    { "s": 3710, "brand": 3, "right": 8.6, "left": 8.8 },
+    { "s": 4100, "brand": 5, "right": 12.1, "left": 12.3 },
+    { "s": 4635, "brand": 14, "right": 8.3, "left": 8.8 },
+    { "s": 4920, "brand": 9, "right": 9.5, "left": 9.7 },
+    { "s": 5410, "brand": 9, "right": 11.0, "left": 11.2 },
+    { "s": 5544, "brand": 0, "right": 30, "left": 30, "angle": 4.3 }
   ],
   "tecproZones": [
     [
@@ -298,5 +282,9 @@
       "main": true
     }
   ],
-  "urban": "piedra"
+  "urban": "piedra",
+  "adWalls": true,
+  "straightStands": [
+    { "s": 3975, "side": 1, "offset": 36, "length": 80, "depth": 18, "angle": 20 }
+  ]
 }
