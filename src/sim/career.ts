@@ -353,14 +353,16 @@ export function offSeason(inp: OffSeasonInput): OffSeasonOutput {
   const topLevel = Math.max(...inp.final.map(carLevel));
   const topPot = Math.max(...inp.final.map((t) => t.potencia));
 
-  // Evolución invernal de unidad de potencia compartida por motorista (con concesiones FIA ADUO)
+  // Evolución invernal de unidad de potencia compartida por motorista (con concesiones FIA ADUO Nivel 1 y 2)
   const puWinter = new Map<string, number>();
   const motors = [...new Set(inp.final.map((t) => t.motor))];
   for (const m of motors) {
     const mPow = Math.max(...inp.final.filter((t) => t.motor === m).map((t) => t.potencia));
     const aduoK = aduoMult(mPow, topPot, true);
     const roll = clamp(rng.gauss(1.0, 0.22), 0.55, 1.45);
-    puWinter.set(m, 0.16 * aduoK * roll);
+    // Recuperación extra de banco/arquitectura cuando el déficit de motor es severo (> 1,5 puntos)
+    const catchUpPu = Math.max(0, topPot - mPow - 1.5) * 0.14;
+    puWinter.set(m, (0.16 * aduoK + catchUpPu) * roll);
   }
 
   const base = teams.map(({ t, seats }) => {
@@ -485,12 +487,13 @@ export function developPlayerWinter(
   ];
   const resistencia = Math.round(clamp(myFin.resistencia - winterAero * sp[3] * DRAG_PER_GRIP, -DRAG_CLAMP, DRAG_CLAMP) * 100) / 100;
 
-  // 2. Unidad de potencia invernal (con concesiones ADUO si el motor va rezagado) + gestión energética ERS en carrera
+  // 2. Unidad de potencia invernal (con concesiones ADUO Nivel 1/2 si el motor va rezagado) + gestión energética ERS en carrera
   const works = isWorks(myFin);
   const aduoK = aduoMult(myFin.potencia, topPot, works);
   const motorRoll = clamp(rng.gauss(1.0, 0.12), 0.75, 1.28);
   const motorBase = works ? 0.18 : 0.11;
-  const motorGain = motorBase * aduoK * (0.50 + 1.45 * fMotor) * devK * motorRoll;
+  const catchUpPu = Math.max(0, topPot - myFin.potencia - 1.5) * (works ? 0.14 : 0.09);
+  const motorGain = (motorBase * aduoK + catchUpPu) * (0.50 + 1.45 * fMotor) * devK * motorRoll;
   const potencia = Math.round((myFin.potencia + motorGain) * 100) / 100;
   const potenciaErs = myFin.potenciaErs !== undefined ? Math.round((myFin.potenciaErs + motorGain * 0.9) * 100) / 100 : undefined;
 
