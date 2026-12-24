@@ -1,6 +1,6 @@
 # Reconstrucción de Bakú
 
-Vuelta completa en 15 tramos sobre fotos de satélite, sin peraltes. Está oculta: se ve al añadir `?tramos=baku`. **El eje, el ancho, el relieve y la entrada a boxes sí cambian para todos los jugadores**, y con ellos los resultados de Bakú. También cambian los puentes, las gradas y la muralla, en `data/visuales/baku.json`.
+Vuelta completa en 15 tramos sobre fotos de satélite, sin peraltes. Los jugadores la ven desde el 24-12-2026 (`ACTIVADOS`). **El eje, el ancho, el relieve y la entrada a boxes sí cambian para todos los jugadores**, y con ellos los resultados de Bakú. También cambian los puentes, las gradas y la muralla, en `data/visuales/baku.json`.
 
 ![Curvas 1, 2, 3 y 4, y debajo 5 a 7, 7, el castillo y 16, antes y ahora](visuales/baku/antes-despues.webp)
 
