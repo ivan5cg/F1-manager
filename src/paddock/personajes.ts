@@ -948,6 +948,8 @@ export class GestorPersonajes {
   private camisetas = new Map<string, THREE.Texture>();
   private cambiarPrenda = new WeakMap<THREE.Object3D, () => void>();
   private relojCara = { value: 0 };
+  /** Sala con mucha gente (la gala): el detalle alto, solo de cerca. */
+  private multitud = false;
   private cacheRostros = new CacheRostrosPaddock();
   private retratos = new WeakMap<THREE.Object3D, RostroVisible & { cerca: boolean }>();
   private rostrosVisibles: RostroVisible[] = [];
@@ -1495,7 +1497,7 @@ export class GestorPersonajes {
     const escComp = o.complexion ? ESCALA_COMPLEXION[o.complexion] : null;
 
     if (this.recursosV2) {
-      const lod: LodPersonajeV2 = lodDeseado ?? (this.calidadBaja ? "lo" : "hi");
+      const lod: LodPersonajeV2 = lodDeseado ?? (this.calidadBaja || (this.multitud && !o.esJugador) ? "lo" : "hi");
       const { modelo, mixer, acciones } = construirPersonajeV2(o, lod, this.recursosV2, this.sombras, this.nombreEnRopa(o));
       if (escComp) modelo.scale.multiply(new THREE.Vector3(...escComp));
       this.equiparV2(modelo, o, pal);
@@ -1595,7 +1597,7 @@ export class GestorPersonajes {
     const prevTime = prevAcc ? prevAcc.time : this.rng() * 2.0;
     p.mixer.stopAllAction();
     p.grupo.remove(p.modelo);
-    const lodIni = lodForzado ?? (this.calidadBaja ? "lo" : (p.fijo || p.esJugador ? "hi" : "lo"));
+    const lodIni = lodForzado ?? (this.calidadBaja || (this.multitud && !p.esJugador) ? "lo" : (p.fijo || p.esJugador ? "hi" : "lo"));
     const { modelo, mixer, acciones, usaGlb, lodV2 } = this.construirModelo(p.opciones, lodIni);
     p.grupo.add(modelo);
     p.modelo = modelo;
@@ -2093,6 +2095,7 @@ export class GestorPersonajes {
       this.raiz.remove(this.todos[i].grupo);
     }
     this.todos.length = 1;
+    this.multitud = sitios.length > 28;
 
     sitios.forEach((s, idx) => {
       const id = idx + 1;
@@ -2771,7 +2774,7 @@ export class GestorPersonajes {
       if (fleco) fleco.visible = dCam * Math.tan(((camara as any).fov ?? 45) * Math.PI / 360) < 2.2;
       // Conmutación automática de LOD HI/LO en personajes v2 (máximo 1 cambio por fotograma para no rascar en móvil)
       if (this.recursosV2 && p.lodV2 && swapsLodFrame < 1) {
-        const lodDeseado = elegirLodPersonajeV2(dCam, !!p.fijo || p.esJugador || modoMuestra, this.calidadBaja || !this.sombras, p.lodV2);
+        const lodDeseado = elegirLodPersonajeV2(this.multitud ? dCam * 0.65 : dCam, (!!p.fijo && !this.multitud) || p.esJugador || modoMuestra, this.calidadBaja || !this.sombras, p.lodV2);
         if (lodDeseado !== p.lodV2) {
           this.actualizarAModeloReal(p, lodDeseado);
           swapsLodFrame++;

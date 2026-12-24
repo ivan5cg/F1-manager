@@ -63,6 +63,42 @@ export interface OpcionesGala3D {
   onVolver: () => void;
 }
 
+/** La pantalla del escenario: el cartel de la gala o el premio que se está dando, con los colores del equipo. */
+function pantallaGala(anio: number) {
+  const cv = document.createElement("canvas");
+  cv.width = 1280; cv.height = 512;
+  const g = cv.getContext("2d")!, FUENTE = '"Titillium Web", system-ui, sans-serif';
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const malla = new THREE.Mesh(new THREE.PlaneGeometry(10, 4), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
+  malla.position.set(0, 3.5, -9.61);
+  const texto = (t: string, y: number, px: number, color: string, peso = 900) => {
+    g.font = `${peso} ${px}px ${FUENTE}`;
+    const w = g.measureText(t).width;
+    if (w > 1120) g.font = `${peso} ${Math.floor((px * 1120) / w)}px ${FUENTE}`;
+    g.fillStyle = color; g.fillText(t, 640, y);
+  };
+  let ultimo: [PasoGala | null, EquipoGala | undefined] = [null, undefined], vivo = true;
+  const pinta = (paso: PasoGala | null, equipo?: EquipoGala) => {
+    ultimo = [paso, equipo];
+    const f = g.createLinearGradient(0, 0, 0, 512);
+    f.addColorStop(0, "#1a2038"); f.addColorStop(1, "#080a13");
+    g.fillStyle = f; g.fillRect(0, 0, 1280, 512);
+    const franja = (x: number, w: number, color: string) => { g.fillStyle = color; g.beginPath(); g.moveTo(x, 512); g.lineTo(x + w, 512); g.lineTo(x + w + 150, 0); g.lineTo(x + 150, 0); g.fill(); };
+    const c1 = paso && equipo ? equipo.color : "#c79a3e", c2 = paso && equipo ? equipo.color2 ?? "#ffffff" : "#6d5220";
+    franja(-150, 120, c1); franja(-10, 18, c2); franja(1180, 120, c1); franja(1132, 18, c2);
+    g.textAlign = "center"; g.textBaseline = "middle";
+    if (paso) {
+      texto(paso.icono, 88, 92, "#ffffff"); texto(paso.titulo.toUpperCase(), 188, 50, "#e7bd62"); texto(paso.quien.toUpperCase(), 300, 118, "#ffffff"); texto(paso.detalle, 400, 42, "#cfd6e4", 600);
+      if (equipo && equipo.nombre !== paso.quien) texto(equipo.nombre, 456, 34, "#9fb0c6", 700);
+    } else { texto("🏆", 120, 120, "#ffffff"); texto(`GALA ${anio}`, 280, 170, "#e7bd62"); texto("FIN DE TEMPORADA", 400, 52, "#f3ead6", 700); }
+    tex.needsUpdate = true;
+  };
+  pinta(null);
+  void document.fonts?.load(`900 40px ${FUENTE}`).then(() => { if (vivo) pinta(...ultimo); }).catch(() => {});
+  return { malla, pinta, dispose() { vivo = false; malla.geometry.dispose(); malla.material.dispose(); tex.dispose(); } };
+}
+
 /** Abre la gala 3D a pantalla completa. Devuelve una función que la cierra y libera todo. */
 export async function abrirGala3D(opts: OpcionesGala3D): Promise<() => void> {
   const root = document.getElementById("app")!;
@@ -89,7 +125,7 @@ export async function abrirGala3D(opts: OpcionesGala3D): Promise<() => void> {
   const fade = root.querySelector<HTMLElement>("#ft-fade")!;
 
   let vivo = true;
-  let cerrar = () => {};
+  let cerrar = () => {}, pantallaMontada: ReturnType<typeof pantallaGala> | undefined;
   const salir = (fn: () => void) => { if (!vivo) return; cerrar(); fn(); };
   root.querySelector<HTMLButtonElement>("#ft-back")!.onclick = () => salir(opts.onVolver);
   root.querySelector<HTMLButtonElement>("#ft-next")!.onclick = () => salir(opts.onContinuar);
@@ -111,13 +147,16 @@ export async function abrirGala3D(opts: OpcionesGala3D): Promise<() => void> {
   cerrar = () => {
     vivo = false;
     escena.dispose();
+    pantallaMontada?.dispose();
     if (toastT !== null) window.clearTimeout(toastT);
   };
 
   const mio = opts.equipos.find((e) => e.id === opts.equipoJugador) ?? opts.equipos[0];
   const jefe = jefeDeEquipo(mio.id, { equipoPropio: opts.equipoPropio, jefeOverride: opts.jefeJugador });
   const semilla = opts.semilla ?? 2026;
-  const montado = await escena.montar("gala", mio, jefe.ficha, semilla);
+  const montado = await escena.montar("gala", mio, jefe.ficha, semilla, {
+    gp: `Gala ${opts.anio}`, vecinos: opts.equipos, equipoCoches: opts.constructores?.equipo ?? opts.equipos[0],
+  });
   if (!vivo) return cerrar;
   if (!montado) {
     // sin la pieza (o sin WebGL): la gala sigue en 2D, se pasa directamente al fin de temporada
@@ -125,6 +164,9 @@ export async function abrirGala3D(opts: OpcionesGala3D): Promise<() => void> {
     return () => {};
   }
   fade.classList.remove("on");
+
+  const pantalla = pantallaMontada = pantallaGala(opts.anio);
+  montado.scene.add(pantalla.malla);
 
   // ---------------------------------------------------------------- gente: mesas por equipo, encuentros y presentador
   const mesas = mesasGala(opts.equipos, opts.equipoJugador);
@@ -404,12 +446,15 @@ export async function abrirGala3D(opts: OpcionesGala3D): Promise<() => void> {
     const paso: PasoGala | undefined = pasos[i];
     if (!paso) { tarjetaFinal(); return; }
     const mesa = mesaDe(paso.equipoId);
-    // sube el protagonista de la mesa del equipo: el piloto (silla 0), o el jefe (silla 3) si es el de constructores
-    const silla = paso.titulo === "Campeón de constructores" ? 3 : 0;
+    // sube el protagonista de la mesa del equipo: el piloto premiado, o el jefe (silla 3) si es el de constructores
+    const silla = paso.titulo === "Campeón de constructores" ? 3 : puestos.find((p) => p.mesa === mesa && p.opciones?.nombre === paso.quien)?.silla ?? 0;
     const idx = mesa >= 0 ? indicePuesto(mesa, silla) : -1;
+    pantalla.pinta(paso, mesa >= 0 ? mesas[mesa] : undefined);
     if (idx >= 0 && premiado) {
       const p = puestos[idx];
       const pie: Punto2D = { x: p.s.x < 0 ? -4.5 : 4.5, z: -4.2 };
+      // desde una mesa lejana ya sale de la alfombra: si no, el escenario se queda vacío casi diez segundos
+      if (Math.hypot(p.s.x - pie.x, p.s.z - pie.z) > 7) montado.personajes.devolverNpc(idx, { x: p.s.x < 0 ? -2.5 : 2.5, y: 0, z: 2.2, yaw: Math.PI, animacion: "parado" });
       montado.personajes.llevarNpc(idx, pie, { x: premiado.x, y: premiado.y, z: premiado.z, yaw: premiado.yaw, animacion: "celebrar" });
       enEscena.push(idx);
       // su mesa se levanta a aplaudir
@@ -419,7 +464,7 @@ export async function abrirGala3D(opts: OpcionesGala3D): Promise<() => void> {
         if (j >= 0) { montado.personajes.devolverNpc(j, { x: puestos[j].s.x, y: puestos[j].s.y, z: puestos[j].s.z, yaw: puestos[j].s.yaw, animacion: "celebrar" }); enEscena.push(j); }
       }
     }
-    escena.enfocar({ x: 0, z: -4.6 }, 15, 0.58);
+    escena.enfocar({ x: 0, z: -5.4 }, 15.5, 0.44);
     const final = i === pasos.length - 1;
     card.innerHTML = `<div class="ft-award${paso.esTuyo ? " mine" : ""}">
       <div class="ft-k">${esc(paso.frase)}</div>
@@ -442,6 +487,7 @@ export async function abrirGala3D(opts: OpcionesGala3D): Promise<() => void> {
 
   const tarjetaFinal = () => {
     actual = pasos.length;
+    pantalla.pinta(null);
     refrescarEncuentrosUI();
     escena.enfocar({ x: 0, z: 2 }, 30, 0.9);
     card.innerHTML = `<div class="ft-award">
@@ -833,7 +879,7 @@ export interface PersonaEscena {
 }
 
 export interface VisorEscena {
-  montar(id: "gala" | "mercado" | "presentacion", equipo: EquipoGala, ficha: any, semilla: number): Promise<InteriorMontado | null>;
+  montar(id: "gala" | "mercado" | "presentacion", equipo: EquipoGala, ficha: any, semilla: number, extra?: Partial<Pick<Parameters<typeof montarInterior3D>[0], "gp" | "vecinos" | "equipoCoches">>): Promise<InteriorMontado | null>;
   /** Lleva la cámara poco a poco a un punto (hasta que el jugador la mueva). */
   enfocar(objetivo: Punto2D, distancia: number, inclinacion: number): void;
   /** Ordena al avatar caminar hasta un punto del suelo (A*). */
@@ -1092,8 +1138,9 @@ export function crearVisorEscena(o: {
   raf = requestAnimationFrame(bucle);
 
   return {
-    async montar(id, equipo, ficha, semilla) {
+    async montar(id, equipo, ficha, semilla, extra) {
       const m = await montarInterior3D({
+        ...extra,
         id,
         equipoJugador: equipo,
         fichaAvatar: ficha,
