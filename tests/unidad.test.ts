@@ -226,6 +226,23 @@ test("bandera roja: al pit-lane en fila, vuelta tras el coche de seguridad y sal
   assert.ok(s.cars.some((c) => c.loc === "fin"));
 });
 
+test("bandera roja: quien llega a fondo a la entrada del pit-lane da otra vuelta, y el que puede frenar entra", () => {
+  const s = benchRace("bahrein", 3), L = s.L, entrada = s.track.pit.entry;
+  const falta = (c: { s: number }) => entrada - (((c.s % L) + L) % L);
+  const cerca = () => s.cars.find((c) => c.loc === "track" && !c.pitRequest && c.v > 60 && falta(c) > 0 && falta(c) < 40);
+  while (!(s.leaderLap >= 8 && cerca()) && !s.finished) s.step();
+  const c = cerca()!;
+  s.redFlag("prueba");
+  assert.ok(c.redQ!.extra && c.redQ!.entry - c.s > L * 0.9, "no puede frenar en 40 m: pasa de largo");
+  for (const o of s.cars) if (o.loc === "track" && falta(o) > 200) assert.ok(!o.redQ!.extra, `${o.d.abrev} tiene sitio para frenar`);
+  // nadie cambia de velocidad de golpe al tomar el pit-lane
+  for (let n = 0; n < 20000 && s.cars.some((o) => o.loc === "track" && !o.redQ?.held); n++) {
+    const antes = s.cars.map((o) => ({ o, v: o.v, dentro: !!o.redQ && o.s >= o.redQ.entry }));
+    s.step();
+    for (const { o, v, dentro } of antes) if (!dentro && o.redQ && !o.redQ.extra && o.s >= o.redQ.entry) assert.ok(v < s.track.pit.limit + 3, `${o.d.abrev} entra a ${(v * 3.6).toFixed(0)} km/h`);
+  }
+});
+
 test("bandera roja: los doblados salen primero del pit-lane, se desdoblan y se ponen a la cola", () => {
   // la primera semilla con algún doblado a esas alturas de la carrera
   const conDoblados = (semilla: number) => {

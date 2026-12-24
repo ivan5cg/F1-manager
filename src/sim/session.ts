@@ -70,6 +70,7 @@ const RED_PACE = 0.55;
 const RED_VMAX = 40;
 const RED_Q_HEAD = 25; // del primero de la fila a la salida del pit-lane
 const RED_Q_GAP = 9; // entre coches de la fila
+const RED_BRAKE = 25; // frenada (m/s²) con la que un coche aún puede entrar al pit-lane al salir la bandera roja
 /** Fracción del agua de la trazada que aparta cada coche al pasar (a ritmo de carrera). */
 const CAR_DRY = 0.0035;
 const ENGINE_FAIL = [0.6, 1, 2.2];
@@ -1968,10 +1969,10 @@ export class Session {
         c.loc = "track";
         c.redQ = { entry, at: Math.max(c.s, entry + laneDist - RED_Q_HEAD - i * gap), held: false };
       } else {
-        // la próxima entrada al pit-lane (si ya ha pasado la de esta vuelta, la de la siguiente: esa vuelta no cuenta,
-        // ver `redDrive()`)
+        // la próxima entrada al pit-lane (si ya ha pasado la de esta vuelta, o llega tan deprisa que no puede frenar para
+        // tomarla, la de la siguiente: esa vuelta no cuenta, ver `redDrive()`)
         let entry = Math.floor(c.s / L) * L + tr.pit.entry;
-        const extra = entry < c.s;
+        const extra = entry < c.s + Math.max(0, c.v ** 2 - tr.pit.limit ** 2) / (2 * RED_BRAKE);
         if (extra) entry += L;
         c.redQ = { entry, at: entry + laneDist - RED_Q_HEAD - i * gap, held: false, extra };
       }
