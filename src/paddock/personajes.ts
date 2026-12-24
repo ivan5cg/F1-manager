@@ -81,7 +81,12 @@ export type AnimacionPersonaje =
   // solo los personajes v2 (podio); los demás se quedan en «parado» (ver tieneClip)
   | "trofeo"
   | "champan"
-  | "festeja";
+  | "festeja"
+  | "festeja_puno"
+  | "trofeo_una"
+  | "trofeo_pecho"
+  | "puno"
+  | "saluda_publico";
 
 export const TODOS_LOS_ROLES: readonly RolPersonaje[] = [
   "jefe",

@@ -68,7 +68,7 @@ export function cargarAnimacionesV2(): Promise<Map<string, THREE.AnimationClip>>
 
 /** Brazos libres, que se dejan caer relajados: cuánto se corrige la captura (1 = del todo). */
 const BRAZOS_LIBRES: Record<string, [izquierdo: number, derecho: number]> = {
-  trofeo: [0.85, 0.85], champan: [0.85, 0.85], festeja: [0.85, 0.85],
+  trofeo: [0.85, 0.85], trofeo_una: [0.85, 0.85], trofeo_pecho: [0.85, 0.85], champan: [0.85, 0.85], festeja: [0.85, 0.85], festeja_puno: [0.85, 0.85], puno: [0.85, 0.85], saluda_publico: [0.85, 0.85],
   parado: [0.85, 0.85], parado_formal: [0.85, 0.85], escuchar: [0.8, 0.8], asentir: [0.85, 0.85], hablar: [0.45, 0.3],
   hablar_explica: [0.85, 0.85], hablar_enfatico: [0.85, 0.85],
   micro_parado: [0.85, 0], micro_entrevista: [0.85, 0], paraguas_parado: [0.85, 0], movil_mirar: [0.85, 0], movil_llamar: [0.85, 0],
@@ -80,6 +80,19 @@ const MIRA_LA_MANO = /^(movil_mirar|foto)/;
 /** Cuánto se cierra cada falange con la mano en reposo (rad). */
 const DEDOS: Record<string, [number, number, number]> = {
   index: [0.22, 0.34, 0.22], middle: [0.32, 0.42, 0.28], ring: [0.40, 0.48, 0.32], pinky: [0.46, 0.50, 0.34], thumb: [0.05, 0.15, 0.2],
+};
+
+/** Otras posturas de la mano: el puño, alrededor de la base de un trofeo, alrededor de una botella y abierta para saludar. */
+const POSTURAS: Record<string, Record<string, [number, number, number]>> = {
+  puno: { index: [1.25, 1.55, 1.0], middle: [1.3, 1.6, 1.0], ring: [1.35, 1.6, 1.0], pinky: [1.4, 1.55, 1.0], thumb: [0.35, 0.75, 0.75] },
+  base: { index: [0.30, 0.45, 0.45], middle: [0.34, 0.50, 0.48], ring: [0.40, 0.55, 0.5], pinky: [0.48, 0.60, 0.5], thumb: [0.05, 0.25, 0.35] },
+  botella: { index: [0.75, 0.95, 0.6], middle: [0.8, 1.0, 0.65], ring: [0.85, 1.05, 0.7], pinky: [0.9, 1.05, 0.7], thumb: [0.2, 0.5, 0.5] },
+  abierta: { index: [0.04, 0.06, 0.04], middle: [0.05, 0.06, 0.04], ring: [0.07, 0.08, 0.05], pinky: [0.09, 0.1, 0.06], thumb: [0, 0.03, 0.05] },
+};
+/** Postura de la mano izquierda y de la derecha en los clips que no la llevan relajada. */
+const MANOS: Record<string, [string, string]> = {
+  trofeo: ["base", "base"], trofeo_una: ["puno", "botella"], trofeo_pecho: ["base", "base"], champan: ["botella", "botella"],
+  festeja: ["puno", "puno"], festeja_puno: ["", "puno"], puno: ["puno", "puno"], saluda_publico: ["", "abierta"],
 };
 
 /** Clips en los que se camina o se está sentado: conservan las piernas de la captura. */
@@ -129,8 +142,9 @@ export function prepararClipsV2(
     const palma = pos(h(`index_01_${l}`)).sub(pos(mano)).cross(pos(h(`pinky_01_${l}`)).sub(pos(mano))).normalize();
     if (palma.dot(new THREE.Vector3(-signo, -1, 0)) < 0) palma.negate();
     const alMedio = pos(h(`middle_02_${l}`)).sub(pos(medio)).normalize();
-    const dedos: { hueso: THREE.Object3D; q: THREE.Quaternion }[] = [];
-    for (const [dedo, angulos] of Object.entries(DEDOS)) angulos.forEach((angulo, k) => {
+    const cierra = (tabla: typeof DEDOS) => {
+     const dedos: { hueso: THREE.Object3D; q: THREE.Quaternion }[] = [];
+     for (const [dedo, angulos] of Object.entries(tabla)) angulos.forEach((angulo, k) => {
       const hueso = h(`${dedo}_0${k + 1}_${l}`), sig = h(`${dedo}_0${k + 2}_${l}`);
       if (!hueso) return;
       if (sig) hueso.userData.dir = pos(sig).sub(pos(hueso)).normalize();
@@ -142,9 +156,11 @@ export function prepararClipsV2(
         q.copy(giro(hueso.parent).invert().multiply(junto));
       }
       dedos.push({ hueso, q: q.multiply(new THREE.Quaternion().setFromAxisAngle(eje, angulo)) });
-    });
+     });
+     return dedos;
+    };
     const palmaLocal = palma.clone().applyQuaternion(giro(mano).invert());
-    return { l, signo, clavicula: h(`clavicle_${l}`), brazo: h(`upperarm_${l}`), antebrazo: h(`lowerarm_${l}`), mano, medio, palmaLocal, dedos };
+    return { l, signo, clavicula: h(`clavicle_${l}`), brazo: h(`upperarm_${l}`), antebrazo: h(`lowerarm_${l}`), mano, medio, palmaLocal, dedos: cierra(DEDOS), posturas: new Map(Object.entries(POSTURAS).map(([n, t]) => [n, cierra(t)])) };
   });
   /** Orienta un hueso para que apunte a `destino`, en la proporción `k`. */
   const apunta = (o: THREE.Object3D, hijo: THREE.Object3D, destino: THREE.Vector3, k: number) =>
@@ -234,30 +250,62 @@ export function prepararClipsV2(
       apunta(b.mano, b.medio, new THREE.Vector3(-s * 0.12, agachado ? -0.05 : -0.45, 1), 1);
     });
   };
+  /** Gira antebrazo y muñeca hasta que la palma mire hacia `meta`. */
+  const encara = (b: (typeof brazos)[number], meta: THREE.Vector3) => {
+    for (const [o, parte] of [[b.antebrazo, 0.5], [b.mano, 1]] as const) {
+      const eje = pos(b.medio).sub(pos(b.mano)).normalize();
+      const n = b.palmaLocal.clone().applyQuaternion(giro(b.mano)).projectOnPlane(eje).normalize();
+      const m = meta.clone().projectOnPlane(eje).normalize();
+      gira(o, new THREE.Quaternion().setFromAxisAngle(eje, Math.atan2(n.clone().cross(m).dot(eje), n.dot(m)) * parte).multiply(giro(o)));
+    }
+  };
   /**
-   * Gestos del podio: «trofeo» (en alto con las dos manos), «champan» (agitar la botella, inclinada hacia delante) y
-   * «festeja» (brazos arriba dando botes). `f` es el avance del clip (0-1).
+   * Gestos de celebración; `f` es el avance del clip (0-1).
+   * Pilotos: «trofeo» (en alto con las dos manos), «trofeo_una» (en alto con la derecha y el puño izquierdo), «trofeo_pecho»
+   * (lo sujeta delante y lo mira), «champan», «puno» y «saluda_publico». Equipo: «festeja» (los dos puños, dando botes) y
+   * «festeja_puno» (solo el derecho).
    */
   const celebra = (nombre: string, f: number) => {
-    const e = yPelvis / PELVIS_REF, w = f * Math.PI * 2;
-    if (nombre === "festeja") {
-      const bote = 0.06 * e * (0.5 - 0.5 * Math.cos(w * 5)), p = pos(pelvis);
-      p.set(0, yPelvis - 0.02 * e - bote, 0);
+    const e = yPelvis / PELVIS_REF, w = f * Math.PI * 2, V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+    if (nombre.startsWith("festeja")) {
+      const bote = 0.06 * e * (0.5 - 0.5 * Math.cos(w * 5)), p = V(0, yPelvis - 0.02 * e - bote, 0);
       pelvis.position.copy(p.applyMatrix4(alPadre));
       g.updateMatrixWorld(true);
       lados.forEach((x, k) => {
         const s = Math.sign(pos(x.muslo).x) || 1;
-        alcanza(x.muslo, x.pierna, x.pie, new THREE.Vector3(s * 0.15 * e, yPie, 0), new THREE.Vector3(0, 0, 1));
+        alcanza(x.muslo, x.pierna, x.pie, V(s * 0.15 * e, yPie, 0), V(0, 0, 1));
         gira(x.pie, giroPie[k]);
       });
     }
+    // el cuerpo acompaña: se balancea, se echa atrás al levantar los brazos y saca un hombro
+    const [ladea, tumba, vuelve, mirada] = ({
+      trofeo: [0.035 * Math.sin(w), -0.035, 0, -0.12], trofeo_una: [0.05 + 0.03 * Math.sin(w * 2), -0.03, 0.10, -0.08], trofeo_pecho: [0.02 * Math.sin(w), 0.02, 0, 0.26 - 0.16 * Math.max(0, Math.sin(w))],
+      champan: [0.03 * Math.sin(w * 3), 0.05, 0.08 * Math.sin(w), 0], puno: [0.03 * Math.sin(w * 2), 0, 0.09, 0.02], saluda_publico: [0.03 * Math.sin(w), 0, 0.12 * Math.sin(w), -0.04],
+      festeja: [0.03 * Math.sin(w * 2), -0.04, 0, -0.14], festeja_puno: [0.05 * Math.sin(w), -0.02, 0.12, -0.10],
+    } as Record<string, number[]>)[nombre];
+    const giroCuerpo = new THREE.Quaternion().setFromEuler(new THREE.Euler(tumba / 3, vuelve / 3, ladea / 3));
+    tronco.slice(1).forEach((o) => gira(o, giroCuerpo.clone().multiply(giro(o))));
+    gira(cabeza, new THREE.Quaternion().setFromEuler(new THREE.Euler(mirada, vuelve * 0.4, ladea * 0.6)).multiply(cabezaRecta));
+    const rebota = 0.5 - 0.5 * Math.cos(w * 5);
     brazos.forEach((b) => {
-      const s = b.signo, esDer = b.l === "r";
-      const meta = nombre === "trofeo" ? new THREE.Vector3(s * 0.128, 1.93 + 0.04 * Math.sin(w * 2), 0.17)
-        : nombre === "festeja" ? new THREE.Vector3(s * (0.34 + 0.05 * Math.sin(w * 5 + s)), 1.86 - 0.1 * (0.5 - 0.5 * Math.cos(w * 5 + (esDer ? 0 : 1.2))), 0.12)
-          : new THREE.Vector3(s * (esDer ? 0.05 : 0.02), (esDer ? 1.12 : 1.27) + 0.045 * Math.sin(w * 9), (esDer ? 0.34 : 0.44) + 0.03 * Math.sin(w * 9));
-      alcanza(b.brazo, b.antebrazo, b.mano, meta.multiplyScalar(e), nombre === "champan" ? new THREE.Vector3(s, -0.6, -0.3) : new THREE.Vector3(s, 0.1, 0.25));
-      apunta(b.mano, b.medio, nombre === "champan" ? new THREE.Vector3(-s * 0.7, 0.2, 0.7) : new THREE.Vector3(-s * 0.15, 1, 0.1), 1);
+      const s = b.signo, der = b.l === "r", fuera = V(s, 0.1, 0.25), abajo = V(s * 0.8, -0.7, -0.2), dentro = V(-s, 0, 0), publico = V(0, 0, 1);
+      // [dónde va la muñeca, hacia dónde el codo, hacia dónde los dedos, hacia dónde la palma]; null: el brazo cae relajado
+      const gesto: Record<string, [THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3] | null> = {
+        trofeo: [V(s * 0.118, 1.93 + 0.04 * Math.sin(w * 2), 0.16), fuera, V(-s * 0.05, 1, 0.05), dentro],
+        trofeo_una: der ? [V(s * 0.20, 1.97 + 0.03 * Math.sin(w * 2), 0.14), fuera, V(-s * 0.25, 1, 0.12), V(-s, 0, 0.5)]
+          : [V(s * 0.36, 1.50 + 0.13 * Math.sin(w * 4), 0.24), abajo, V(-s * 0.1, 1, 0.1), V(-s * 0.4, 0, -1)],
+        trofeo_pecho: [V(s * 0.120, 1.10 + 0.10 * Math.max(0, Math.sin(w)), 0.33), abajo, V(-s * 0.15, 0.55, 0.85), dentro],
+        champan: [V(s * (der ? 0.05 : 0.02), (der ? 1.12 : 1.27) + 0.045 * Math.sin(w * 9), (der ? 0.34 : 0.44) + 0.03 * Math.sin(w * 9)), V(s, -0.6, -0.3), V(-s * 0.7, 0.2, 0.7), V(-s * 0.4, 0.2, -1)],
+        puno: der ? [V(s * (0.30 - 0.04 * rebota), 1.42 + 0.34 * rebota, 0.30 - 0.12 * rebota), abajo, V(-s * 0.05, 1, 0.05), V(-s * 0.5, 0, -1)] : null,
+        saluda_publico: der ? [V(s * (0.40 + 0.13 * Math.sin(w * 4)), 1.80 - 0.05 * Math.abs(Math.sin(w * 4)), 0.16), abajo, V(s * 0.35 * Math.sin(w * 4), 1, 0.05), publico] : null,
+        festeja: [V(s * (0.32 + 0.05 * Math.sin(w * 5 + s)), 1.86 - 0.12 * (0.5 - 0.5 * Math.cos(w * 5 + (der ? 0 : 1.2))), 0.12), fuera, V(-s * 0.1, 1, 0.05), V(-s * 0.5, 0, 1)],
+        festeja_puno: der ? [V(s * 0.26, 1.90 - 0.22 * rebota, 0.14), abajo, V(-s * 0.05, 1, 0.1), V(-s * 0.4, 0, -1)] : null,
+      };
+      const paso = gesto[nombre];
+      if (!paso) return;
+      alcanza(b.brazo, b.antebrazo, b.mano, paso[0].multiplyScalar(e), paso[1]);
+      apunta(b.mano, b.medio, paso[2], 1);
+      encara(b, paso[3]);
     });
   };
   const claviculas = new Map(brazos.map((b) => [b.clavicula, b.clavicula.quaternion.clone()]));
@@ -271,7 +319,7 @@ export function prepararClipsV2(
   const out = new Map<string, THREE.AnimationClip>();
   const fuentes = new Map(clips), quietud = clips.get("parado_formal");
   if (quietud) for (const n of ["hablar_explica", "hablar_enfatico"]) fuentes.set(n, quietud);
-  if (quietud) for (const n of ["mecanico", "agachado", "trofeo", "champan", "festeja"]) fuentes.set(n, quietud);
+  if (quietud) for (const n of ["mecanico", "agachado", ...Object.keys(MANOS)]) fuentes.set(n, quietud);
   for (const [nombre, clip] of fuentes) {
     const c = clip.clone();
     c.name = nombre;
@@ -319,11 +367,11 @@ export function prepararClipsV2(
           brazos.forEach((x) => relaja(x, 0.85));
           trabaja(i / (n - 1), nombre === "agachado");
           p.copy(pos(pelvis));
-        } else if (nombre === "festeja") {
+        } else if (nombre.startsWith("festeja")) {
           celebra(nombre, i / (n - 1));
           p.copy(pos(pelvis));
         } else {
-          if (nombre === "trofeo" || nombre === "champan") celebra(nombre, i / (n - 1));
+          if (MANOS[nombre]) celebra(nombre, i / (n - 1));
           // los pies no patinan ni se despegan: se mueve la pelvis
           p.x += centro0.x - (a.x + b.x) / 2; p.z += centro0.z - (a.z + b.z) / 2; p.y += yPie - Math.min(a.y, b.y);
         }
@@ -337,7 +385,7 @@ export function prepararClipsV2(
     }
     // manos libres en reposo
     const cerrada = new Set(AGARRE.filter(([r]) => r.test(nombre)).map(([, l]) => l));
-    const sueltos = brazos.filter((b) => !cerrada.has(b.l)).flatMap((b) => b.dedos);
+    const sueltos = brazos.filter((b) => !cerrada.has(b.l)).flatMap((b, k) => b.posturas.get(MANOS[nombre]?.[k] ?? "") ?? b.dedos);
     const nombres = new Set(sueltos.map((d) => `${d.hueso.name}.quaternion`));
     c.tracks = [...c.tracks.filter((t: any) => !nombres.has(t.name)), ...sueltos.map((d) => new THREE.QuaternionKeyframeTrack(`${d.hueso.name}.quaternion`, [0], d.q.toArray()))];
     mx.stopAllAction();
@@ -359,7 +407,7 @@ export function prepararClipsV2(
   return out;
 }
 
-export type AccesorioV2 = "trofeo" | "botella" | "pistola" | "micro" | "paraguas" | "camara_foto" | "movil" | "camara_tv" | "plano" | "pase";
+export type AccesorioV2 = "trofeo" | "trofeo_una" | "trofeo_pecho" | "botella" | "pistola" | "micro" | "paraguas" | "camara_foto" | "movil" | "camara_tv" | "plano" | "pase";
 export type SitiosAccesoriosV2 = Map<AccesorioV2, { hueso: string; matriz: THREE.Matrix4 }>;
 
 /**
@@ -395,6 +443,8 @@ export function sitiosAccesoriosV2(clips: Map<string, THREE.AnimationClip>, plan
   pon("camara_tv", "camara_tv", 0, "spine_03", () => ({ p: pos("upperarm_r").add(v(0.187, 0.02, 0.06)), arriba: v(0, 1, 0), frente: v(0, 0, 1) }));
   // podio: la copa entre las dos manos, y la botella en la derecha con la boca hacia delante
   pon("trofeo", "trofeo", 0, "hand_r", () => ({ p: palma("r").lerp(palma("l"), 0.5), arriba: v(0, 1, 0.05), frente: v(0, 0, 1) }));
+  pon("trofeo_pecho", "trofeo_pecho", 0, "hand_r", () => ({ p: palma("r").lerp(palma("l"), 0.5), arriba: v(0, 1, 0.05), frente: v(0, 0, 1) }));
+  pon("trofeo_una", "trofeo_una", 0, "hand_r", () => ({ p: palma("r"), arriba: v(0.06, 1, 0.05), frente: v(0, 0, 1) }));
   pon("botella", "champan", 0, "hand_r", () => ({ p: palma("r"), arriba: palma("l").sub(palma("r")).setX(0).normalize().add(v(0, 0.1, 0.5)), frente: v(0, -0.7, 0.7) }));
   // pistola de ruedas: agarrada desde arriba, con la boca a la altura de la tuerca
   pon("pistola", "agachado", 0, "hand_r", () => ({ p: palma("r"), arriba: v(0, -1, 0), frente: v(0, 0, 1) }));

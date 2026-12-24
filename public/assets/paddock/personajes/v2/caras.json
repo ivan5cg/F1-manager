@@ -1,0 +1,171 @@
+{
+ "formas": [
+  "cuadrada",
+  "alargada",
+  "ancha",
+  "afilada",
+  "aguilena",
+  "chata",
+  "curtida",
+  "fina"
+ ],
+ "cabezas": {
+  "hombre": {
+   "puntos": 2874,
+   "desde": 0,
+   "alto": 1.8163,
+   "escalas": [
+    0.012228,
+    0.016911,
+    0.013389,
+    0.006903,
+    0.008517,
+    0.005367,
+    0.003517,
+    0.008527
+   ]
+  },
+  "mujer": {
+   "puntos": 2768,
+   "desde": 86220,
+   "alto": 1.4652,
+   "escalas": [
+    0.009866,
+    0.013656,
+    0.010801,
+    0.005569,
+    0.006895,
+    0.004343,
+    0.002825,
+    0.006991
+   ]
+  }
+ },
+ "pieles": {
+  "h_claro_1": {
+   "genero": "hombre",
+   "origen": "claro",
+   "edad": "joven",
+   "barba": false,
+   "tono": "#dba07d"
+  },
+  "h_claro_2": {
+   "genero": "hombre",
+   "origen": "claro",
+   "edad": "joven",
+   "barba": false,
+   "tono": "#c99c7d"
+  },
+  "h_claro_3": {
+   "genero": "hombre",
+   "origen": "claro",
+   "edad": "media",
+   "barba": false,
+   "tono": "#d0a07f"
+  },
+  "h_claro_4": {
+   "genero": "hombre",
+   "origen": "claro",
+   "edad": "mayor",
+   "barba": false,
+   "tono": "#e3ae87"
+  },
+  "h_barba_1": {
+   "genero": "hombre",
+   "origen": "claro",
+   "edad": "media",
+   "barba": true,
+   "tono": "#cfa082"
+  },
+  "h_barba_2": {
+   "genero": "hombre",
+   "origen": "claro",
+   "edad": "media",
+   "barba": true,
+   "tono": "#cfa082"
+  },
+  "h_asia_1": {
+   "genero": "hombre",
+   "origen": "asia",
+   "edad": "joven",
+   "barba": false,
+   "tono": "#c99c7d"
+  },
+  "h_asia_2": {
+   "genero": "hombre",
+   "origen": "asia",
+   "edad": "media",
+   "barba": false,
+   "tono": "#d2a281"
+  },
+  "h_oscuro_1": {
+   "genero": "hombre",
+   "origen": "oscuro",
+   "edad": "joven",
+   "barba": false,
+   "tono": "#4a3023"
+  },
+  "h_oscuro_2": {
+   "genero": "hombre",
+   "origen": "oscuro",
+   "edad": "media",
+   "barba": false,
+   "tono": "#573624"
+  },
+  "m_claro_1": {
+   "genero": "mujer",
+   "origen": "claro",
+   "edad": "joven",
+   "barba": false,
+   "tono": "#d4a88c"
+  },
+  "m_claro_2": {
+   "genero": "mujer",
+   "origen": "claro",
+   "edad": "joven",
+   "barba": false,
+   "tono": "#d3a186"
+  },
+  "m_claro_3": {
+   "genero": "mujer",
+   "origen": "claro",
+   "edad": "media",
+   "barba": false,
+   "tono": "#d2a78a"
+  },
+  "m_asia_1": {
+   "genero": "mujer",
+   "origen": "asia",
+   "edad": "joven",
+   "barba": false,
+   "tono": "#d5a685"
+  },
+  "m_asia_2": {
+   "genero": "mujer",
+   "origen": "asia",
+   "edad": "media",
+   "barba": false,
+   "tono": "#d7ac8d"
+  },
+  "m_oscuro_1": {
+   "genero": "mujer",
+   "origen": "oscuro",
+   "edad": "joven",
+   "barba": false,
+   "tono": "#663928"
+  },
+  "m_oscuro_2": {
+   "genero": "mujer",
+   "origen": "oscuro",
+   "edad": "media",
+   "barba": false,
+   "tono": "#663827"
+  }
+ },
+ "zona": [
+  0.628,
+  0.145,
+  1.0,
+  0.85
+ ]
+}
