@@ -50,7 +50,7 @@ export interface TrackKitInit {
   wr?: Float32Array;
   desnivelLateral: (s: number, lateral: number) => number;
   drsStarts?: number[]; // distancias s de inicio de zona DRS / Modo X
-  tunnel?: { s0: number; s1: number } | null;
+  tunnel?: { s0: number; s1: number }[];
   overpass?: { sOver: number; sUnder: number; halfSpan?: number } | null;
   sample: (s: number, out: TrackKitSample) => TrackKitSample;
   terrY: (x: number, z: number) => number;
@@ -170,7 +170,7 @@ export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
   const dCirc = (a: number, b: number) => Math.min(mod(a - b, cfg.L), mod(b - a, cfg.L));
   const inTunnelOrOvp = (s: number) => {
     const sm = mod(s, cfg.L);
-    if (cfg.tunnel && sm >= cfg.tunnel.s0 - 15 && sm <= cfg.tunnel.s1 + 15) return true;
+    if (cfg.tunnel?.some((t) => sm >= t.s0 - 15 && sm <= t.s1 + 15)) return true;
     if (cfg.overpass) {
       const hs = cfg.overpass.halfSpan ?? 52;
       if (dCirc(sm, cfg.overpass.sOver) < hs + 14) return true;

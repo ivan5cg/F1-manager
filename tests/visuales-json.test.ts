@@ -11,6 +11,7 @@ import {
 } from "../src/ui/trackVisuals";
 import {
   assertTrackVisualProfile,
+  tuneles,
   validarTrackVisualProfile,
 } from "../src/ui/trackVisualsSchema";
 
@@ -97,4 +98,13 @@ test("validarTrackVisualProfile rechaza perfiles inválidos", () => {
     false,
   );
   assert.throws(() => assertTrackVisualProfile({ ...base, biome: "invalido" }, "test"));
+});
+
+test("un circuito puede tener ninguno, uno o varios túneles", () => {
+  assert.equal(tuneles({}).length, 0);
+  assert.equal(tuneles(getTrackVisual("monaco")).length, 1);
+  assert.equal(tuneles(getTrackVisual("madrid")).length, 2);
+  const dos = { ...DEFAULT_TRACK_VISUAL, tunnel: [{ s0: 10, s1: 20 }, { s0: 30, s1: 40 }] };
+  assert.equal(validarTrackVisualProfile(dos).ok, true);
+  assert.ok(validarTrackVisualProfile({ ...dos, tunnel: [{ s0: 10, s1: 20 }, { s0: 30 }] }).ok === false);
 });

@@ -1,5 +1,7 @@
 # Referencias para Madrid (Madring)
 
+> Ya reconstruido: ver `RECONSTRUCCION-MADRID.md`. Los metros de esta página son los del eje antiguo; el actual se aparta de ellos 10 m como mucho.
+
 Reunido el 24-12-2026. No hay todavía una foto aérea publicada con el circuito terminado, pero sí datos para situarlo y una vuelta a bordo para saber qué hay a los lados.
 
 ## Qué hay
