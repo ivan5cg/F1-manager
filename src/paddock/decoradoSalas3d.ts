@@ -22,9 +22,9 @@ export interface DecoradoSala {
 }
 
 /** Medidas de cada sala por dentro: medio ancho, medio fondo y alto. */
-export const MEDIDAS_SALA: Record<InteriorId | "zona_mixta" | "fabrica" | "gala" | "mercado", [number, number, number]> = {
+export const MEDIDAS_SALA: Record<InteriorId | "zona_mixta" | "fabrica" | "gala" | "mercado" | "presentacion", [number, number, number]> = {
   garaje: [9.8, 7.28, 5.5], hospitality_baja: [8.8, 5.8, 3.6], hospitality_terraza: [8.95, 5.9, 3.2], oficina_tecnica: [6.8, 3.8, 3.0], sala_prensa: [7.8, 5.8, 4.0], direccion_carrera: [5.8, 4.8, 3.2],
-  zona_mixta: [4.78, 3.28, 3.6], fabrica: [11.78, 7.78, 5.4], gala: [14.78, 9.78, 6.0], mercado: [7.78, 5.78, 3.4],
+  zona_mixta: [4.78, 3.28, 3.6], fabrica: [11.78, 7.78, 5.4], gala: [14.78, 9.78, 6.0], mercado: [7.78, 5.78, 3.4], presentacion: [11.78, 8.78, 7.0],
 };
 /** Taburetes de la barra del hospitality: los usan también los puestos de la gente (interiores.ts). */
 export const TABURETES_BARRA = { x: [-6.7, -5.5, -4.3], z: -3.35, alto: 0.72 };
@@ -421,7 +421,49 @@ function mercado(c: Ctx) {
   });
 }
 
-const SALAS: Partial<Record<string, (c: Ctx) => void>> = { garaje, hospitality_baja: hospitality, hospitality_terraza: terraza, oficina_tecnica: oficina, sala_prensa: prensa, direccion_carrera: direccion, zona_mixta: zonaMixta, fabrica, gala, mercado };
+/** La presentación del coche: plató oscuro con suelo de luces, tótems del equipo, cascos expuestos y barra para la prensa. */
+function presentacion(c: Ctx) {
+  const { o, atlas, e, W, D, EQ, EQL, EQ2, oscuro } = c, brillo = acabado("#0e1014", 0.2, 0.2), telon = acabado("#15171c", 0.95, 0, CHAPA), lona = acabado("#e6e4df", 0.8), tinte = new THREE.Color(e.color), tenue = tinte.clone().multiplyScalar(0.55), blanca = new THREE.Color(0.9, 0.92, 0.95);
+  const conM = (m: THREE.Matrix4, haz: () => void) => { const M0 = o.M.clone(); o.M.multiply(m); haz(); o.M.copy(M0); };
+  // las torres y cerchas cruzaban por delante del coche; las tres pantallas pasan a ser un muro continuo (fueraTemporada.ts)
+  for (const x of [-7.5, 7.5]) { for (const z of [-6.6, 0.6]) c.quitar.push([x - 0.48, -0.005, z - 0.48, x + 0.48, 6.9, z + 0.48]); c.quitar.push([x - 0.4, 5.6, -7.2, x + 0.4, 6.9, 1.2]); }
+  for (const z of [-6.6, 0.6]) c.quitar.push([-8.1, 5.6, z - 0.5, 8.1, 6.9, z + 0.5]);
+  c.quitar.push([-11.75, 0.2, -8.885, 11.75, 6.8, -8.5]);
+  // suelo brillante con anillos y rayos de luz alrededor de la plataforma
+  suelo(o, W * 2, D * 2, 0, 0, brillo, 0.014);
+  const anillo = (r0: number, r1: number, col: THREE.Color, y: number, n = 64) => { for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2, b = ((k + 1) / n) * Math.PI * 2, p = (r: number, t: number): Punto => [r * Math.sin(t), y, -3 + r * Math.cos(t)]; o.luzFija.cara(o.M, p(r0, a), p(r1, a), p(r1, b), p(r0, b), col, []); } };
+  anillo(3.55, 3.62, blanca, 0.017); anillo(4.15, 4.32, tinte, 0.017); anillo(5.2, 5.24, tenue, 0.017);
+  for (let k = 0; k < 24; k++) { const a = (k / 24) * Math.PI * 2 + 0.13, d = 0.012, p = (r: number, t: number): Punto => [r * Math.sin(t), 0.0165, -3 + r * Math.cos(t)]; o.luzFija.cara(o.M, p(4.5, a - d), p(5.0, a - d), p(5.0, a + d), p(4.5, a + d), k % 2 ? tenue : blanca, []); }
+  suelo(o, 2.4, 2.9, 0, 7.35, EQ, 0.016); for (const s of [-1, 1]) suelo(o, 0.06, 2.9, s * 1.23, 7.35, EQ2, 0.0175);
+  // paredes: telón negro plisado con columnas de luz y el nombre del equipo
+  for (const l of ["izq", "der"] as const) enPared(c, l, () => {
+    o.caja(D * 2, 6.8, 0.02, 0, 0, 0.012, telon, "f"); o.caja(D * 2, 0.05, 0.05, 0, 0.35, 0.03, EQL, "ft");
+    for (let k = 0; k <= 6; k++) { const x = -8.1 + k * 2.7; if (k === 2 || k === 4) continue; o.caja(0.24, 6.2, 0.12, x, 0.2, 0.06, brillo, "frl"); o.luzFija.cara(o.M, [x - 0.03, 0.4, 0.125], [x + 0.03, 0.4, 0.125], [x + 0.03, 6.2, 0.125], [x - 0.03, 6.2, 0.125], k % 2 ? tinte : blanca, []); }
+  });
+  enPared(c, "fondo", () => {
+    o.caja(W * 2, 6.8, 0.02, 0, 0, 0.012, telon, "f"); o.caja(23.0, 0.12, 0.3, 0, 1.2, 0.15, GRAFITO); o.caja(23.0, 0.12, 0.3, 0, 5.86, 0.15, GRAFITO); for (const y of [1.17, 5.99]) o.luzFija.cara(o.M, [-11.5, y, 0.31], [11.5, y, 0.31], [11.5, y + 0.03, 0.31], [-11.5, y + 0.03, 0.31], tinte, []);
+    for (let k = 0; k < 9; k++) { const x = -10 + k * 2.5; o.caja(0.26, 0.3, 0.3, x, 6.25, 0.35, NEGRO); o.foco(0.2, 0.22, 0.02, x, 6.28, 0.52); }
+  });
+  // tótems a los lados del muro, con el nombre en vertical
+  for (const s of [-1, 1]) conM(new THREE.Matrix4().makeRotationY(-s * 0.5).setPosition(s * 9.7, 0, -5.9), () => {
+    o.caja(1.5, 0.12, 0.8, 0, 0.014, 0, GRAFITO); o.caja(1.2, 4.6, 0.4, 0, 0.13, 0, oscuro); banda(o, -0.6, 0.35, 0.13, 1.2, 0.205, EQ, 0.6); banda(o, -0.16, 0.07, 0.13, 1.2, 0.205, EQ2, 0.6); o.caja(1.24, 0.06, 0.44, 0, 4.73, 0, EQL);
+    for (const q of [-1, 1]) o.luzFija.cara(o.M, [q * 0.57 - 0.02, 0.2, 0.207], [q * 0.57 + 0.02, 0.2, 0.207], [q * 0.57 + 0.02, 4.65, 0.207], [q * 0.57 - 0.02, 4.65, 0.207], tinte, []);
+    conM(new THREE.Matrix4().makeRotationZ(Math.PI / 2).setPosition(0.02, 3.0, 0.215), () => o.nombreGrande(3.0, 0.62, 0, -0.31, 0, e.nombre, atlas));
+  });
+  // los cascos de los pilotos en sus peanas
+  for (const s of [-1, 1]) {
+    const x = s * 5.7, z = -1.4; o.redondo(0.34, 0.3, 0.95, x, 0.014, z, oscuro, 20); o.redondo(0.31, 0.31, 0.03, x, 0.96, z, EQL, 20);
+    const perfil: [number, number][] = [[0.105, 0], [0.135, 0.05], [0.15, 0.12], [0.147, 0.18], [0.125, 0.235], [0.085, 0.272], [0.03, 0.288]];
+    for (let k = 1; k < perfil.length; k++) o.redondo(perfil[k - 1][0], perfil[k][0], perfil[k][1] - perfil[k - 1][1], x, 1.0 + perfil[k - 1][1], z, k === 5 ? EQ2 : k > 4 ? (s > 0 ? EQ2 : EQ) : EQ, 20);
+    for (let k = -5; k < 5; k++) { const p = (i: number, y: number, r: number): Punto => [x + r * Math.sin(i * 0.17), y, z + r * Math.cos(i * 0.17)]; o.solido.cara(o.M, p(k, 1.115, 0.156), p(k + 1, 1.115, 0.156), p(k + 1, 1.19, 0.152), p(k, 1.19, 0.152), NEGRO.c, [0.08, 0.3, LISO]); }
+  }
+  // barra para la prensa a un lado y mesa de dosieres al otro
+  o.caja(0.8, 0.9, 3.6, -11.1, 0.014, 0.4, lona); o.caja(0.86, 0.04, 3.66, -11.1, 0.914, 0.4, BLANCO_LISO); o.caja(0.02, 0.5, 3.6, -10.69, 0.2, 0.4, EQ, "r");
+  for (let k = 0; k < 18; k++) o.redondo(0.022, 0.04, 0.16, -11.2 + (k % 3) * 0.16, 0.955, -0.9 + Math.floor(k / 3) * 0.2, ALUMINIO, 7); for (let k = 0; k < 6; k++) { o.redondo(0.045, 0.045, 0.2, -11.3 + (k % 2) * 0.15, 0.955, 1.0 + Math.floor(k / 2) * 0.16, VERDE, 8); o.redondo(0.045, 0.016, 0.12, -11.3 + (k % 2) * 0.15, 1.155, 1.0 + Math.floor(k / 2) * 0.16, VERDE, 8); }
+  o.caja(0.8, 0.9, 3.0, 11.1, 0.014, 0.4, oscuro); o.caja(0.86, 0.04, 3.06, 11.1, 0.914, 0.4, EQL); for (let k = 0; k < 8; k++) { o.caja(0.24, 0.03 + 0.02 * (k % 3), 0.32, 10.95 + (k % 2) * 0.32, 0.955, -0.8 + Math.floor(k / 2) * 0.7, k % 3 ? BLANCO_LISO : EQ); }
+}
+
+const SALAS: Partial<Record<string, (c: Ctx) => void>> = { garaje, hospitality_baja: hospitality, hospitality_terraza: terraza, oficina_tecnica: oficina, sala_prensa: prensa, direccion_carrera: direccion, zona_mixta: zonaMixta, fabrica, gala, mercado, presentacion };
 
 /** Lo que se ve fuera: el pit lane desde tu garaje y la plaza desde la terraza. */
 function exterior(sala: string, e: EquipoDecorado, vecinos: EquipoDecorado[], fino: boolean, atlas: Atlas): { obra: Obra; y: number } | null {

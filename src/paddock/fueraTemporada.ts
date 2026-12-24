@@ -777,6 +777,67 @@ export interface OpcionesPresentacion3D {
   onSeguir: () => void;
 }
 
+/** El muro de pantallas de la presentación: el equipo, el año y los dos pilotos, con los colores de la librea. */
+function muroPresentacion(equipo: EquipoGala, anio: number, pilotos: { nombre: string }[]) {
+  const cv = document.createElement("canvas");
+  cv.width = 2048; cv.height = 398;
+  const g = cv.getContext("2d")!, FUENTE = '"Titillium Web", system-ui, sans-serif';
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const malla = new THREE.Mesh(new THREE.PlaneGeometry(22.6, 4.39), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
+  malla.position.set(0, 3.6, -8.55);
+  let vivo = true, segundo = equipo.color2 ?? "#f4f4f4";
+  const texto = (t: string, x: number, y: number, px: number, ancho: number, color: string, alinea: CanvasTextAlign = "center") => {
+    g.font = `italic 900 ${px}px ${FUENTE}`;
+    const w = g.measureText(t).width;
+    if (w > ancho) g.font = `italic 900 ${Math.floor((px * ancho) / w)}px ${FUENTE}`;
+    g.textAlign = alinea; g.fillStyle = color; g.fillText(t, x, y);
+  };
+  const pinta = (color2 = segundo) => {
+    segundo = color2;
+    const f = g.createLinearGradient(0, 0, 0, 398);
+    f.addColorStop(0, "#171b26"); f.addColorStop(1, "#07090e");
+    g.fillStyle = f; g.fillRect(0, 0, 2048, 398);
+    const franja = (x: number, w: number, color: string, alfa = 1) => { g.globalAlpha = alfa; g.fillStyle = color; g.beginPath(); g.moveTo(x, 398); g.lineTo(x + w, 398); g.lineTo(x + w + 170, 0); g.lineTo(x + 170, 0); g.fill(); g.globalAlpha = 1; };
+    for (let k = 0; k < 12; k++) franja(-160 + k * 190, 60, equipo.color, 0.07);
+    franja(500, 58, equipo.color); franja(572, 14, segundo); franja(1292, 58, equipo.color); franja(1264, 14, segundo);
+    g.textBaseline = "middle";
+    texto(equipo.nombre.toUpperCase(), 1010, 160, 190, 560, "#ffffff"); texto(String(anio), 1000, 306, 120, 500, equipo.color);
+    pilotos.slice(0, 2).forEach((p, i) => {
+      const [nombre, ...ap] = p.nombre.toUpperCase().split(" "), x = i ? 1770 : 290;
+      texto(nombre, x, 138, 56, 420, "#b9c3d4"); texto(ap.join(" ") || nombre, x, 218, 104, 440, "#ffffff"); g.fillStyle = i ? segundo : equipo.color; g.fillRect(x - 110, 286, 220, 8);
+    });
+    tex.needsUpdate = true;
+  };
+  pinta();
+  void document.fonts?.load(`900 40px ${FUENTE}`).then(() => { if (vivo) pinta(); }).catch(() => {});
+  return { malla, pinta, dispose() { vivo = false; malla.geometry.dispose(); malla.material.dispose(); tex.dispose(); } };
+}
+
+/** La lona que tapa el coche nuevo (en coordenadas del coche: el morro hacia +z) y cómo se levanta. */
+function lonaDelCoche(color: string) {
+  const g = new THREE.PlaneGeometry(2.9, 6.3, 28, 56).rotateX(-Math.PI / 2), p = g.attributes.position;
+  // silueta del coche bajo la tela: alto según el largo, del alerón trasero (-z) al morro (+z)
+  const largo = [[-3.15, 0.05], [-2.95, 0.55], [-2.7, 1.02], [-2.2, 1.0], [-1.6, 0.96], [-0.7, 1.2], [-0.1, 1.2], [0.6, 1.0], [1.3, 0.86], [2.2, 0.84], [2.7, 0.5], [3.05, 0.2], [3.15, 0.05]];
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), z = Math.max(-3.15, Math.min(3.15, p.getZ(i))), k = Math.max(1, largo.findIndex(([q]) => q >= z)), [a, ha] = largo[k - 1], [b, hb] = largo[k];
+    const h = ha + (hb - ha) * ((z - a) / (b - a)), u = Math.abs(x) / 1.45, lado = u > 0.76 ? 0.92 * (1 - ((u - 0.76) / 0.24) ** 1.6) : 1 - 0.14 * u * u;
+    p.setY(i, 0.05 + h * lado + 0.018 * Math.sin(z * 9 + x * 3) * (1 - lado * 0.4) + 0.012 * Math.sin(x * 17));
+  }
+  g.computeVertexNormals();
+  const malla = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.05, side: THREE.DoubleSide, transparent: true }));
+  malla.castShadow = true;
+  return {
+    malla,
+    /** `k` de 0 (tapado) a 1 (fuera). */
+    levanta(k: number) {
+      const s = k * k * (3 - 2 * k);
+      malla.position.y = 4.6 * s; malla.scale.set(1 - 0.5 * s, 1 + 1.3 * s, 1 - 0.55 * s); malla.material.opacity = 1 - Math.max(0, (k - 0.55) / 0.45); malla.visible = k < 1;
+    },
+    dispose() { malla.geometry.dispose(); malla.material.dispose(); },
+  };
+}
+
 /** Abre el escenario de la presentación del coche nuevo. Devuelve una función que lo cierra. */
 export async function abrirPresentacion3D(opts: OpcionesPresentacion3D): Promise<() => void> {
   const root = document.getElementById("app")!;
@@ -802,7 +863,8 @@ export async function abrirPresentacion3D(opts: OpcionesPresentacion3D): Promise
 
   const escena = crearVisorEscena({ contenedor: stage, capaPins: pins, calidad: opts.calidad ?? 2 });
   let raf = 0;
-  cerrar = () => { vivo = false; cancelAnimationFrame(raf); escena.dispose(); };
+  let muro: ReturnType<typeof muroPresentacion> | undefined, lona: ReturnType<typeof lonaDelCoche> | undefined;
+  cerrar = () => { vivo = false; cancelAnimationFrame(raf); escena.dispose(); muro?.dispose(); lona?.dispose(); };
   const jefe = jefeDeEquipo(opts.equipoId, { equipoPropio: opts.equipoPropio, jefeOverride: opts.jefeJugador });
   const color2 = opts.color2 ?? (opts.librea?.color2 || (SECOND as Record<string, string>)[opts.equipoId] || opts.equipo.color2 || "#16181c");
   const equipo = { ...opts.equipo, id: opts.equipoId, librea: opts.librea ?? undefined, color2 };
@@ -811,7 +873,10 @@ export async function abrirPresentacion3D(opts: OpcionesPresentacion3D): Promise
   if (!montado) { salir(opts.onSeguir); return () => {}; }
   fade.classList.remove("on");
 
-  // el coche gira despacio sobre la plataforma (COCHE_1)
+  muro = muroPresentacion({ ...opts.equipo, color2 }, opts.anio, opts.pilotos);
+  montado.scene.add(muro.malla);
+
+  // el coche gira despacio sobre la plataforma (COCHE_1), tapado hasta que se levanta la lona
   const coche = montado.anclaMundo("COCHE_1");
   if (montado.grupoCoches && coche) {
     const pivote = new THREE.Group();
@@ -819,12 +884,21 @@ export async function abrirPresentacion3D(opts: OpcionesPresentacion3D): Promise
     montado.scene.add(pivote);
     pivote.add(montado.grupoCoches);
     montado.grupoCoches.position.set(-coche.x, 0, -coche.z);
-    let t0 = performance.now();
+    if (!reducedMotion()) {
+      lona = lonaDelCoche(opts.equipo.color);
+      const soporte = new THREE.Group();
+      soporte.position.y = coche.y; soporte.rotation.y = coche.yaw;
+      soporte.add(lona.malla);
+      pivote.add(soporte);
+    }
+    let t0 = performance.now(), espera = 0;
     const gira = () => {
       if (!vivo) return;
       raf = requestAnimationFrame(gira);
       const t = performance.now();
-      if (!reducedMotion()) pivote.rotation.y += Math.min(0.1, (t - t0) / 1000) * 0.35;
+      const dt = Math.min(0.1, (t - t0) / 1000);
+      if (!reducedMotion()) pivote.rotation.y += dt * 0.35;
+      if (lona?.malla.visible) { espera += dt; lona.levanta(Math.min(1, Math.max(0, (espera - 1.4) / 1.8))); }
       t0 = t;
     };
     raf = requestAnimationFrame(gira);
@@ -848,6 +922,8 @@ export async function abrirPresentacion3D(opts: OpcionesPresentacion3D): Promise
     const s = sitio.get(`SITIO_periodista_${orden[i - 1]}`);
     if (s) puestos.push({ s, rol: i % 4 === 0 ? "fotografo" : "periodista", anim: i % 3 === 0 ? "sentado_hablar" : "sentado", color: "#3d4a5c", color2: "#d9dce2" });
   }
+  // la gente del equipo aplaude detrás del coche
+  if ((opts.calidad ?? 2) > 0) for (const [i, x] of [-3.9, -2.9, 2.9, 3.9].entries()) puestos.push({ s: { nombre: `equipo_${i}`, x, y: 0, z: -6.9, yaw: -x * 0.09 }, rol: i % 3 ? "mecanico" : "ingeniero", anim: "aplaudir", color: opts.equipo.color, color2 });
   montado.personajes.colocarEnSitios(puestos.map((p, i) => ({
     x: p.s.x, y: p.s.y, z: p.s.z, yaw: p.s.yaw, rol: p.rol, animacion: p.anim, color: p.color, color2: p.color2 ?? "#f4f4f4", opciones: p.opciones,
     genero: i % 3 === 2 ? "mujer" : "hombre",
@@ -858,7 +934,7 @@ export async function abrirPresentacion3D(opts: OpcionesPresentacion3D): Promise
   let actual: Librea = opts.librea ? { ...opts.librea, marcas: [...(opts.librea.marcas ?? [])] } : { estilo: "", color2, marcas: [] };
   let guardada = JSON.stringify(actual);
   const tarjetaInicio = () => {
-    escena.enfocar({ x: 0, z: -1.5 }, 21, 0.72);
+    escena.enfocar({ x: 0, z: -2.4 }, 19, 0.5);
     card.innerHTML = `<div class="ft-award">
       <div class="ft-k">Temporada ${opts.anio}</div>
       <div class="ft-t">🎉 Así es el coche nuevo de ${esc(opts.equipo.nombre)}</div>
@@ -888,6 +964,7 @@ export async function abrirPresentacion3D(opts: OpcionesPresentacion3D): Promise
   };
   const aplicar = () => {
     montado.cambiarLibrea({ ...actual }, actual.color2);
+    muro?.pinta(actual.color2);
     tarjetaLibrea();
   };
   tarjetaInicio();
