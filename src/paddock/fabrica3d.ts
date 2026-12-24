@@ -2,6 +2,8 @@
 // La fábrica en 3D (PLAN-PADDOCK-GP.md, fase 6): carga la nave paddock/escenas/fabrica construida con Blender
 // y ofrece plano general + 4 vistas fijas por zona (túnel, motor, taller, director técnico), sin paseo libre.
 import * as THREE from "three";
+import { esperaShaders } from "../ui/precompila";
+import { entornoDeSala, sueltaEntornoDeSala } from "./luzSala3d";
 import { reducedMotion } from "../ui/visual";
 import { montarInterior3D, type InteriorMontado } from "./interiores";
 import { type AnimacionPersonaje, type RolPersonaje } from "./personajes";
@@ -87,7 +89,7 @@ export async function montarFabrica3D(o: {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, o.calidad === 0 ? 1 : o.calidad === 1 ? 1.5 : 2));
   renderer.domElement.className = "pdk-canvas";
   o.contenedor.appendChild(renderer.domElement);
-  montado.aplicarCalidad(o.calidad, null);
+  montado.aplicarCalidad(o.calidad, o.calidad > 0 ? entornoDeSala(renderer) : null);
 
   const camera = new THREE.PerspectiveCamera(48, 1, 0.2, 160);
   let rehacer: (() => void) | null = null;
@@ -159,7 +161,11 @@ export async function montarFabrica3D(o: {
     montado.personajes.actualizar(dt, camera, frustum, false);
     renderer.render(montado.scene, camera);
   };
-  raf = requestAnimationFrame(bucle);
+  camera.position.copy(camPos);
+  camera.lookAt(camMira);
+  void esperaShaders(renderer, () => renderer.compile(montado.scene, camera), () => vivo, 8000).then((sigue) => {
+    if (sigue) raf = requestAnimationFrame(bucle);
+  });
 
   return {
     enfocarZona(z) {
@@ -173,6 +179,7 @@ export async function montarFabrica3D(o: {
       cancelAnimationFrame(raf);
       ro.disconnect();
       montado.dispose();
+      sueltaEntornoDeSala(renderer);
       renderer.dispose();
       renderer.domElement.remove();
     },

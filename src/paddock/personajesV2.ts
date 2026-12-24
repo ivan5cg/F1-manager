@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import { getSharedDracoGltfLoader } from "../ui/car3d";
 import type { AnimacionPersonaje, GeneroPersonaje, OpcionesPersonaje, RolPersonaje } from "./personajes";
+import { paletaParaRol } from "./personajes";
 import type { ClipGesto } from "./gestos";
 import type { RopaJefe } from "./jefes";
 import {
@@ -64,6 +65,21 @@ export interface ConfigTrajeV2 {
   usarColorEquipo: boolean;
   mangaCorta: boolean;
   cinturaY: number;
+}
+
+/** Prensa: tonos de calle, para que una sala llena no parezca de uniforme. */
+const ROPA_PRENSA = ["#2b323e", "#4a3f38", "#39463c", "#5a5f69", "#6b5a45", "#27364f"];
+const ROPA_INVITADAS = ["#7a2f3b", "#2f4a5f", "#4b3a57", "#8a7a66", "#26443d"];
+
+/** Color de la prenda de arriba. Solo la gente del equipo (y sus aficionados) lleva el color del equipo. */
+export function colorPrendaV2(o: OpcionesPersonaje): string {
+  const k = Math.floor(Math.abs(o.semilla ?? 0) / 17);
+  switch (o.rol) {
+    case "periodista": return ROPA_PRENSA[k % ROPA_PRENSA.length];
+    case "vip": return ROPA_INVITADAS[k % ROPA_INVITADAS.length];
+    case "fotografo": case "fia": case "comisario": return paletaParaRol(o).equipo;
+    default: return o.color || "#3b4252";
+  }
 }
 
 /** Asigna prenda, calzado y reglas de tinte de MPFB2 según rol, sexo y estilo de jefe. */
@@ -220,7 +236,7 @@ export function construirPersonajeV2(
   }
 
   const tonoPiel = rostroReal?.ficha.tono ?? o.piel ?? "#d8a888";
-  const colorEquipo = o.color || "#3b4252";
+  const colorEquipo = colorPrendaV2(o);
   const colorPant = o.pantalon ?? "#23272f";
 
   // Clonar materiales por instancia para permitir tintes distintos por equipo/personaje

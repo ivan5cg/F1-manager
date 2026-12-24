@@ -17,6 +17,7 @@
 import { escalaMonoplaza, cotaPeralte, perfilPiano, fraccionBoxes, esGradaOsmValida, alturaMuroPitSintetico } from "./geometriaVisual";
 import * as THREE from "three";
 import { abrirHuecos, intervalos, relieveComun, repartirPuente, sitioProtegido, distanciaDefensa, lateralLibre } from "./editor/conjunto";
+import { compilaEfectos, esperaGpu, esperaShaders } from "./precompila";
 import { crearRuidoNubes, LADO_NUBES, VERTICE_CIELO, VOLUMEN_NUBES } from "./nubes3d";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { TexturePass } from "three/addons/postprocessing/TexturePass.js";
@@ -5698,15 +5699,7 @@ function compilaEscena() {
       const { ao, bloom, dof, grade, composer } = post;
       const intermedios = [composer.passes[0].material, bloom.materialHighPassFilter, ...bloom.separableBlurMaterials, bloom.compositeMaterial, bloom.blendMaterial];
       if (q >= 3) intermedios.push(ao.gtaoMaterial, ao.pdMaterial, ao.copyMaterial, ao.blendMaterial, dof.material);
-      // sin normales, como el triángulo de FullScreenQuad: con ellas el shader ya es otro
-      const plano = new THREE.PlaneGeometry(2, 2).deleteAttribute("normal"), pantalla = (mats) => {
-        const g = new THREE.Group();
-        for (const m of mats) g.add(new THREE.Mesh(plano, m));
-        return g;
-      };
-      renderer.setRenderTarget(composer.renderTarget1); renderer.compile(pantalla(intermedios), camera);
-      renderer.setRenderTarget(null); renderer.compile(pantalla([grade.material]), camera);
-      plano.dispose();
+      compilaEfectos(renderer, composer, intermedios, grade.material, camera);
     }
   } finally { renderer.setRenderTarget(null); }
 }
@@ -8174,32 +8167,10 @@ return {
     // con otros valores se compila una tanda que nadie usa y el primer fotograma se para a compilar la buena.
     preparando = true;
     try { draw3d(0, performance.now()); } finally { preparando = false; }
-    const vivo = () => alive3d && !ctxLost, respira = (ms) => new Promise((r) => setTimeout(r, ms));
-    const limite = performance.now() + 20000, vistos = new Set();
-    // Mientras se espera pueden llegar modelos con materiales nuevos: se repite hasta que no quede nada por pedir.
-    for (let nuevos = true; nuevos && vivo() && performance.now() < limite;) {
-      compilaEscena();
-      nuevos = false;
-      await respira(0);
-      let t = performance.now();
-      for (const p of [...renderer.info.programs]) {
-        if (vistos.has(p)) continue;
-        vistos.add(p); nuevos = true;
-        while (vivo() && !p.isReady() && performance.now() < limite) { await respira(8); t = performance.now(); }
-        if (!vivo()) return;
-        // Leer los uniformes obliga a acabar el shader. Sin la extensión es aquí donde se espera: de uno en uno, dejando
-        // respirar a la página entre medias, en vez de todos de golpe en el primer fotograma.
-        if (renderer.info.programs.includes(p)) p.getUniforms();
-        if (performance.now() - t > 12) { await respira(0); if (!vivo()) return; t = performance.now(); }
-      }
-    }
-    if (!vivo()) return;
+    const vivo = () => alive3d && !ctxLost;
+    if (!(await esperaShaders(renderer, compilaEscena, vivo))) return;
     draw3d(0, performance.now());
-    // La GPU puede tardar en acabar ese primer dibujo. Se le pregunta de vez en cuando: pedirle otra cosa pararía la página.
-    const gl = renderer.getContext(), valla = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-    gl.flush();
-    while (valla && vivo() && performance.now() < limite && gl.clientWaitSync(valla, 0, 0) === gl.TIMEOUT_EXPIRED) await respira(16);
-    if (valla) gl.deleteSync(valla);
+    await esperaGpu(renderer, vivo);
   },
   dispose() {
     alive3d = false;

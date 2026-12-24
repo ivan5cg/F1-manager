@@ -2,6 +2,8 @@
 // Zona mixta en 3D (PLAN-PADDOCK-GP.md, fase 5): tú, de pie delante del fondo de patrocinadores, y los periodistas al
 // otro lado de la valla, con sus micrófonos y cámaras de TV. Usa la pieza de Blender paddock/escenas/zona_mixta.
 import * as THREE from "three";
+import { esperaShaders } from "../ui/precompila";
+import { entornoDeSala, sueltaEntornoDeSala } from "./luzSala3d";
 import { reducedMotion } from "../ui/visual";
 import { montarInterior3D, type InteriorMontado } from "./interiores";
 import { opcionesDeJefe, type AnimacionPersonaje, type OpcionesPersonaje, type RolPersonaje } from "./personajes";
@@ -108,7 +110,7 @@ export async function montarZonaMixta3D(o: {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, o.calidad === 0 ? 1 : o.calidad === 1 ? 1.5 : 2));
   renderer.domElement.className = "pdk-canvas";
   o.contenedor.appendChild(renderer.domElement);
-  montado.aplicarCalidad(o.calidad, null);
+  montado.aplicarCalidad(o.calidad, o.calidad > 0 ? entornoDeSala(renderer) : null);
 
   const camera = new THREE.PerspectiveCamera(48, 1, 0.1, 120);
   let rehacer: (() => void) | null = null;
@@ -172,7 +174,11 @@ export async function montarZonaMixta3D(o: {
     montado.personajes.actualizar(dt, camera, frustum, false);
     renderer.render(montado.scene, camera);
   };
-  raf = requestAnimationFrame(bucle);
+  camera.position.copy(camPos);
+  camera.lookAt(camMira);
+  void esperaShaders(renderer, () => renderer.compile(montado.scene, camera), () => vivo, 8000).then((sigue) => {
+    if (sigue) raf = requestAnimationFrame(bucle);
+  });
   if (import.meta.env?.DEV) (window as any).__zona3d = { cx, zTu, zPerio, puestos, camara: () => camera.position.toArray() };
 
   let hablando: string | null = null;
@@ -192,6 +198,7 @@ export async function montarZonaMixta3D(o: {
       ro.disconnect();
       props.traverse((m) => { if (m.geometry) m.geometry.dispose(); if (m.material) { m.material.map?.dispose(); m.material.dispose(); } });
       montado.dispose();
+      sueltaEntornoDeSala(renderer);
       renderer.dispose();
       renderer.domElement.remove();
     },

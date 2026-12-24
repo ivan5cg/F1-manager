@@ -5,6 +5,8 @@
 // Las posiciones salen de las anclas de la pieza de Blender (SITIO_ponente, USO_atril, SITIO_periodista): no hace falta
 // pieza nueva. El guion y el panel los lleva src/ui/ruedaPrensa.ts.
 import * as THREE from "three";
+import { esperaShaders } from "../ui/precompila";
+import { entornoDeSala, sueltaEntornoDeSala } from "./luzSala3d";
 import { reducedMotion } from "../ui/visual";
 import { montarInterior3D, type InteriorMontado, type SitioMundo } from "./interiores";
 import { opcionesDeJefe, type AnimacionPersonaje, type OpcionesPersonaje, type RolPersonaje } from "./personajes";
@@ -128,7 +130,7 @@ export async function montarRuedaPrensa3D(o: {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, o.calidad === 0 ? 1 : o.calidad === 1 ? 1.5 : 2));
   renderer.domElement.className = "pdk-canvas";
   o.contenedor.appendChild(renderer.domElement);
-  montado.aplicarCalidad(o.calidad, null);
+  montado.aplicarCalidad(o.calidad, o.calidad > 0 ? entornoDeSala(renderer) : null);
 
   const camera = new THREE.PerspectiveCamera(48, 1, 0.2, 120);
   let rehacer: (() => void) | null = null;
@@ -202,7 +204,11 @@ export async function montarRuedaPrensa3D(o: {
     montado.personajes.actualizar(dt, camera, frustum, false);
     renderer.render(montado.scene, camera);
   };
-  raf = requestAnimationFrame(bucle);
+  camera.position.copy(camPos);
+  camera.lookAt(camMira);
+  void esperaShaders(renderer, () => renderer.compile(montado.scene, camera), () => vivo, 8000).then((sigue) => {
+    if (sigue) raf = requestAnimationFrame(bucle);
+  });
 
   // para revisar el encuadre desde la consola (solo en desarrollo)
   if (import.meta.env?.DEV) (window as any).__rueda3d = { mesa, sala, f, u, puestos, camara: () => camera.position.toArray(), mira: () => camMira.toArray() };
@@ -222,6 +228,7 @@ export async function montarRuedaPrensa3D(o: {
       cancelAnimationFrame(raf);
       ro.disconnect();
       montado.dispose();
+      sueltaEntornoDeSala(renderer);
       renderer.dispose();
       renderer.domElement.remove();
     },
