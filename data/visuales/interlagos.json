@@ -426,5 +426,8 @@
       0,
       45
     ]
+  ],
+  "grandstands": [
+    { "s0": 522, "s1": 662, "side": 1, "offset": 25, "depth": 10, "height": 7 }
   ]
 }

@@ -152,70 +152,18 @@
     ]
   ],
   "bridges": [
-    {
-      "s": 485,
-      "brand": 6,
-      "right": 13,
-      "left": 17
-    },
-    {
-      "s": 872,
-      "brand": 0
-    },
-    {
-      "s": 1110,
-      "brand": 4
-    },
-    {
-      "s": 1511,
-      "brand": 11
-    },
-    {
-      "s": 1930,
-      "brand": 3
-    },
-    {
-      "s": 2241,
-      "brand": 6,
-      "right": 23,
-      "left": 20,
-      "angle": -5
-    },
-    {
-      "s": 2427,
-      "brand": 14,
-      "right": 23,
-      "left": 23,
-      "angle": 2
-    },
-    {
-      "s": 3031,
-      "brand": 1,
-      "right": 13,
-      "left": 16
-    },
-    {
-      "s": 3117,
-      "brand": 2
-    },
-    {
-      "s": 3428,
-      "brand": 7
-    },
-    {
-      "s": 3727,
-      "brand": 6,
-      "right": 23.5,
-      "left": 10.5,
-      "angle": -2
-    },
-    {
-      "s": 4071,
-      "brand": 10,
-      "right": 23,
-      "left": 7.8,
-      "cantilever": -1
-    }
+    { "s": 485, "brand": 6, "right": 13, "left": 17 },
+    { "s": 872, "brand": 0 },
+    { "s": 1110, "brand": 4 },
+    { "s": 1511, "brand": 11 },
+    { "s": 1931, "right": 40, "left": 24, "width": 30 },
+    { "s": 2241, "brand": 6, "right": 23, "left": 20, "angle": -5 },
+    { "s": 2427, "brand": 14, "right": 23, "left": 23, "angle": 2 },
+    { "s": 3031, "brand": 1, "right": 13, "left": 16 },
+    { "s": 3117, "brand": 2 },
+    { "s": 3428, "brand": 7 },
+    { "s": 3727, "brand": 6, "right": 23.5, "left": 10.5, "angle": -2 },
+    { "s": 4071, "brand": 10, "right": 23, "left": 7.8, "cantilever": -1 }
   ],
   "forestCorridors": [
     [

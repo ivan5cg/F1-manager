@@ -172,54 +172,16 @@
     8
   ],
   "bridges": [
-    {
-      "s": 451,
-      "brand": 5,
-      "right": 24,
-      "left": 13.9,
-      "angle": 8
-    },
-    {
-      "s": 1301,
-      "brand": 10,
-      "right": 20.4,
-      "left": 24.5,
-      "angle": -2
-    },
-    {
-      "s": 1596,
-      "brand": 11,
-      "right": 16.2,
-      "left": 14.1,
-      "angle": -3
-    },
-    {
-      "s": 2440,
-      "brand": 0,
-      "right": 13,
-      "left": 14.5
-    },
-    {
-      "s": 2864,
-      "brand": 4,
-      "right": 14.5,
-      "left": 18.1,
-      "angle": -3
-    },
-    {
-      "s": 3235,
-      "brand": 14,
-      "right": 13,
-      "left": 18.9,
-      "angle": -8
-    },
-    {
-      "s": 5150,
-      "brand": 7,
-      "right": 38,
-      "left": 43.5,
-      "angle": 2
-    }
+    { "s": 451, "brand": 5, "right": 24, "left": 13.9, "angle": 8 },
+    { "s": 1301, "brand": 10, "right": 20.4, "left": 24.5, "angle": -2 },
+    { "s": 1596, "brand": 11, "right": 16.2, "left": 14.1, "angle": -3 },
+    { "s": 2440, "brand": 0, "right": 13, "left": 14.5 },
+    { "s": 2864, "brand": 4, "right": 14.5, "left": 18.1, "angle": -3 },
+    { "s": 3235, "brand": 14, "right": 13, "left": 18.9, "angle": -8 },
+    { "s": 3376, "right": 60, "left": 60, "angle": 12, "width": 13 },
+    { "s": 3432, "right": 60, "left": 35, "angle": -14, "width": 16 },
+    { "s": 3505, "right": 50, "left": 50, "angle": -53, "width": 13 },
+    { "s": 5150, "brand": 7, "right": 38, "left": 43.5, "angle": 2 }
   ],
   "barrierZones": [
     {

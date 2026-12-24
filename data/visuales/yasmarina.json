@@ -277,73 +277,16 @@
     "depth": 3.8
   },
   "bridges": [
-    {
-      "s": 494,
-      "brand": 0,
-      "right": 20,
-      "left": 13.5,
-      "angle": -7
-    },
-    {
-      "s": 985,
-      "brand": 9,
-      "right": 14,
-      "left": 21.5,
-      "angle": 5
-    },
-    {
-      "s": 1617,
-      "brand": 5,
-      "right": 25.5,
-      "left": 14
-    },
-    {
-      "s": 2197,
-      "brand": 10,
-      "right": 20.5,
-      "left": 13
-    },
-    {
-      "s": 2768,
-      "brand": 12,
-      "right": 24,
-      "left": 24,
-      "angle": 4
-    },
-    {
-      "s": 3137,
-      "brand": 1,
-      "right": 12.6,
-      "left": 14,
-      "cantilever": 1
-    },
-    {
-      "s": 3627,
-      "brand": 6,
-      "right": 12.6,
-      "left": 27.5,
-      "angle": 2,
-      "cantilever": 1
-    },
-    {
-      "s": 4000,
-      "brand": 15,
-      "right": 13.5,
-      "left": 13.5
-    },
-    {
-      "s": 4645,
-      "brand": 4,
-      "right": 34,
-      "left": 17
-    },
-    {
-      "s": 4811,
-      "brand": 2,
-      "right": 14.5,
-      "left": 18.5,
-      "angle": 1
-    }
+    { "s": 494, "brand": 0, "right": 20, "left": 13.5, "angle": -7 },
+    { "s": 985, "brand": 9, "right": 14, "left": 21.5, "angle": 5 },
+    { "s": 1617, "brand": 5, "right": 25.5, "left": 14 },
+    { "s": 2197, "brand": 10, "right": 20.5, "left": 13 },
+    { "s": 2768, "right": 40, "left": 40, "angle": 4, "width": 14 },
+    { "s": 3137, "brand": 1, "right": 12.6, "left": 14, "cantilever": 1 },
+    { "s": 3627, "brand": 6, "right": 12.6, "left": 27.5, "angle": 2, "cantilever": 1 },
+    { "s": 4000, "brand": 15, "right": 13.5, "left": 13.5 },
+    { "s": 4645, "brand": 4, "right": 34, "left": 17 },
+    { "s": 4811, "brand": 2, "right": 14.5, "left": 18.5, "angle": 1 }
   ],
   "floodlights": true,
   "yachts": true,

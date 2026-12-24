@@ -3241,7 +3241,22 @@ function buildWorld() {
     }
   }
   // Áreas ocupadas por gradas reales de OSM (solo si hay >= 2 gradas mapeadas; si no, conserva las procedurales)
-  const osmGradas = !street && !vis.ignoreOsmGradas && T.env?.gradas && T.env.gradas.length >= 2 ? T.env.gradas : null;
+  // Las rectas medidas en la foto (vis.straightStands) van con ellas; el último dato es hacia dónde suben los asientos.
+  const osmGradas = (() => {
+    const cerca = (gx, gy) => { let k = 0, m = 1e12; for (let i = 0; i < n; i++) { const d = (T.X[i] + T.cx - gx) ** 2 + (T.cy - T.Z[i] - gy) ** 2; if (d < m) { m = d; k = i; } } return k; };
+    const sobra = ([gx, gy]) => {
+      const i = cerca(gx, gy), j = (i + 1) % n, sg = (gx - T.cx - T.X[i]) * (T.Z[i] - T.Z[j]) - (T.cy - gy - T.Z[i]) * (T.X[i] - T.X[j]) >= 0 ? 1 : -1;
+      return vis.noStandZones.some(([a, b, l]) => (l === 0 || l === sg) && mod(i * T.ds - a, T.L) <= mod(b - a, T.L));
+    };
+    const osm = !street && !vis.ignoreOsmGradas && T.env?.gradas?.length >= 2 ? (vis.noStandZones ? T.env.gradas.filter((g) => !sobra(g)) : T.env.gradas) : [];
+    const q = mkS(), rectas = (vis.straightStands ?? []).map(({ s, side, offset, length, depth, angle = 0 }) => {
+      sample(mod(s, T.L), q);
+      const c = Math.cos(angle * Math.PI / 180), e = Math.sin(angle * Math.PI / 180);
+      const ax = side * q.rx * c + q.tx * e, az = side * q.rz * c + q.tz * e, l = W_REAL * arrAt(T.wr, s) + offset + depth / 2;
+      return [q.x + ax * l + T.cx, T.cy - q.z - az * l, length, depth, Math.atan2(ax, az), "", [ax, az]];
+    });
+    return osm.length || rectas.length ? [...osm, ...rectas] : null;
+  })();
   const gradaClear = osmGradas ? osmGradas.map(([gx, gy, gl, gd]) => [gx - T.cx, -(gy - T.cy), Math.max(gl, gd) * 0.52 + 12]) : [];
   // Huellas de los edificios reales de Overture («edificios» de env-tracks): celdas de 6 m que ocupan, para que el
   // arbolado no salga de dentro de un edificio. [x, y, ancho, fondo, alto, ángulo] en el plano 2D del mapa (Z = -Y).
@@ -4178,7 +4193,7 @@ function buildWorld() {
   }
   if (osmGradas) {
     // Gradas reales extraídas de OpenStreetMap: posición, longitud, profundidad y orientación exactas
-    osmGradas.forEach(([gx, gy, glen, gdep, ang, gname], ci) => {
+    osmGradas.forEach(([gx, gy, glen, gdep, ang, gname, sube], ci) => {
       const wx = gx - T.cx, wz = -(gy - T.cy);
       let ux = Math.cos(ang), uz = -Math.sin(ang);
       // v = (-sin(ang), cos(ang)) en XY apunta hacia la pista; en 3D (Z = -Y) hacia atrás (subiendo asientos) es bx = sin(ang), bz = cos(ang)
@@ -4199,8 +4214,8 @@ function buildWorld() {
       }
       const ni1 = (nearI + 1) % n, ntx = T.X[ni1] - T.X[nearI], ntz = T.Z[ni1] - T.Z[nearI], ntl = Math.hypot(ntx, ntz) || 1;
       const angTrk = Math.acos(clamp(Math.abs(ux * (ntx / ntl) + uz * (ntz / ntl)), 0, 1)) * (180 / Math.PI);
-      if (!esGradaOsmValida(Math.sqrt(bd2), angTrk, gname || "")) return;
-      if ((-bx) * (T.X[nearI] - wx) + (-bz) * (T.Z[nearI] - wz) < 0) {
+      if (!sube && !esGradaOsmValida(Math.sqrt(bd2), angTrk, gname || "")) return;
+      if (sube ? bx * sube[0] + bz * sube[1] < 0 : (-bx) * (T.X[nearI] - wx) + (-bz) * (T.Z[nearI] - wz) < 0) {
         bx = -bx; bz = -bz; ux = -ux; uz = -uz;
       }
       // Empuje suave con uW (lw=1.15, lm=-W_REAL*lw) + retranqueo de seguridad si el frente o la trasera tocan pista, escapatoria o pit-lane
@@ -4484,10 +4499,10 @@ function buildWorld() {
     }
     // En las vistas aéreas el pilar engorda con la pista: su cara interior se acerca 0,7 m por cada vez que crece.
     const holgura = Math.max(0.6, 0.7 * T.Wov / W_REAL - 1.6);
-    bridges.forEach(({ s, brand, right, left, angle, cantilever }, bk) => {
+    bridges.forEach(({ s, brand, right, left, angle, cantilever, width }, bk) => {
       // El decorado se abre con la pista según su anchura en ese punto (wr). Donde es más estrecha que la nominal hay
       // que compensarlo (salvo en los automáticos, que siguen solo donde ya cabían), o el pilar acabaría dentro de la pista ensanchada de las vistas aéreas y no se pondría nunca.
-      const i = iOf(s), wr = arrAt(T.wr, s), auto = brand === undefined, lw = (T.SH + 0.02) / (auto ? 1 : Math.min(1, wr));
+      const i = iOf(s), wr = arrAt(T.wr, s), auto = brand === undefined && !width, lw = (T.SH + 0.02) / (auto ? 1 : Math.min(1, wr));
       const base=lw*W_REAL*wr+1.8, reconstruido=sustituido(s/T.ds), medido=right!==undefined;
       // con los pilares medidos en la foto no se busca sitio
       const ang=(angle??0)*Math.PI/180, hondo=medido?-6:-2;
@@ -4498,16 +4513,28 @@ function buildWorld() {
       const cell = brand !== undefined ? brand % 16 : (bk * 6 + 2) % 16;
       // de Blender: los pilares (1 m hacia fuera: en las vistas aéreas el decorado crece y no deben pisar la pista) y,
       // si caben, el tablero de uno a otro (va sobre la pista: no se comprueba), con un rótulo cada 10 m o así
-      const pilares = kPil && kTab && (() => {
+      const pilares = !width && kPil && kTab && (() => {
         for (const [sg, r] of lados) { B.atGirado(s, sg, ang); kitPut(kPil, 0, kPil.L, kPil.D, kPil.H, medido ? 6 : 2.5, lw, r + 1.8, pitAccent, 0, 0, 0, sg > 0, 0xffffff, 1.0); }
       });
       const apoyos = () => {
         B.atGirado(s, 1, ang);
-        for (const [sg, r] of lados) B.box(-0.7, 0.7, hondo, 9.8, -0.7, 0.7, lw * sg, (r + 1.8) * sg, 0xd0d4d9, { front: [9, 0], top: [9, 0] });
+        if (width) { for (const [sg, r] of lados) for (const x of [-0.3, 0.3]) B.box(x * width - 0.8, x * width + 0.8, hondo, 7.2, -0.8, 0.8, lw * sg, (r + 1.8) * sg, 0xb9b5ad, { front: [9, 0], top: [9, 0] }); }
+        else for (const [sg, r] of lados) B.box(-0.7, 0.7, hondo, 9.8, -0.7, 0.7, lw * sg, (r + 1.8) * sg, 0xd0d4d9, { front: [9, 0], top: [9, 0] });
       };
       const pasarela = () => {
         apoyos();
         const Lq = [-lw, -(rL + 1.8)], Rq = [lw, rR + 1.8], C = (x, y, e, u, v) => [x, y, 0, e[0], e[1], u, v];
+        if (width) {
+          // de carretera: losa de hormigón con pretil a los dos lados y asfalto encima
+          const w = width / 2, c = 0xb9b5ad;
+          B.quad(C(-w, 7, Lq, 0, 0), C(-w, 7, Rq, 9, 0), C(-w, 9.4, Rq, 9, 1), C(-w, 9.4, Lq, 0, 1), c, 9, 0);
+          B.quad(C(w, 7, Rq, 0, 0), C(w, 7, Lq, 9, 0), C(w, 9.4, Lq, 9, 1), C(w, 9.4, Rq, 0, 1), c, 9, 0);
+          B.quad(C(-w, 7, Rq, 0, 0), C(-w, 7, Lq, 0, 0), C(w, 7, Lq, 0, 0), C(w, 7, Rq, 0, 0), 0x77746e, 0, 0);
+          B.quad(C(-w, 8.6, Lq, 0, 0), C(-w, 8.6, Rq, 0, 0), C(w, 8.6, Rq, 0, 0), C(w, 8.6, Lq, 0, 0), 0x6d6f72, 0, 0);
+          B.quad(C(-w, 9.4, Rq, 9, 0), C(-w, 9.4, Lq, 0, 0), C(-w, 8.6, Lq, 0, 1), C(-w, 8.6, Rq, 9, 1), c, 9, 0);
+          B.quad(C(w, 9.4, Lq, 9, 0), C(w, 9.4, Rq, 0, 0), C(w, 8.6, Rq, 0, 1), C(w, 8.6, Lq, 9, 1), c, 9, 0);
+          return;
+        }
         B.quad(C(-0.75, 7, Lq, 0, 0), C(-0.75, 7, Rq, 3, 0), C(-0.75, 9.5, Rq, 3, 1), C(-0.75, 9.5, Lq, 0, 1), 0xffffff, 4, cell);
         B.quad(C(0.75, 7, Rq, 0, 0), C(0.75, 7, Lq, 3, 0), C(0.75, 9.5, Lq, 3, 1), C(0.75, 9.5, Rq, 0, 1), 0xffffff, 4, (cell + 5) % 16);
         B.quad(C(-0.75, 9.5, Lq, 0, 0), C(-0.75, 9.5, Rq, 9, 0), C(0.75, 9.5, Rq, 9, 1), C(0.75, 9.5, Lq, 0, 1), 0x8d949c, 8, 0);
@@ -4534,7 +4561,7 @@ function buildWorld() {
           if (tryAdd(pilares || apoyos, 0.2)) { B.undo(m); r = ponerFijo(pasarela, pilares); break intentos; }
         }
       }
-      if (r === 2) {
+      if (r === 2 && !width) {
         B.atGirado(s, 1, ang);
         const span = rL + rR + 5.6 + 2 * lw * W_REAL * arrAt(T.wr, s);
         kitSpan(kTab, [-lw, -(rL + 2.8)], [lw, rR + 2.8], pitAccent, cell, Math.max(1, Math.round(span / 10)));

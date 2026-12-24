@@ -108,12 +108,7 @@ Los puentes los ven todos los jugadores.
 - **El juego normal añade uno que no existe, en 4179 m**: el motor completa hasta tres cuando hay menos declarados, y no se puede evitar desde los datos.
 - En 1708 m hay una estructura ligera sobre el camino de servicio, a la izquierda, que no cruza la pista. No se ha puesto.
 
-**Gradas**: no se han movido. Comparadas en planta:
-
-- **Principal**: la cubierta real va de 4374 a 87 m, a unos 20 m del eje. En el juego llega a 170 m y sobran unos 80 m.
-- **Curvas 1 a 3**: las reales están detrás de la valla, de 429 a 720 m y a entre 50 y 100 m del eje. En el juego están mucho más cerca (340–480 y 700–840 m) y **pisan la escapatoria y la grava reales**. Se ve con la reconstrucción.
-- **Faltan** las de fuera de la curva 8 (2100–2260 m), las curvas 9 a 11 (2540–2724 m) y las curvas 14 y 15 (3498–3910 m).
-- Son descubiertas, sobre un talud. En el juego llevan techo.
+**Gradas**: puestas como en la foto el 24-12-2026. La principal va de 4380 a 87 m; las de las curvas 1 a 3, detrás de la valla (455–708 m); y se han añadido las de fuera de la curva 8, las curvas 9 a 11 y las curvas 14 y 15. En la foto son descubiertas, sobre un talud, y en el juego llevan techo.
 
 **Árboles**: en el juego no hay ninguno junto a la pista, igual que en la foto. No ha hecho falta `noTreeZones`.
 

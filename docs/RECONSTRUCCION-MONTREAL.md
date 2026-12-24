@@ -95,7 +95,7 @@ Lo ven todos los jugadores. Sustituyen a los de 1960 y 3320 m; este último no e
 |---|---|---|
 | 485 | Pasarela | 13 / 17 |
 | 872, 1110, 1511, 3117, 3428 | Pórticos | Los coloca el juego |
-| 1930 | Puente de la Concorde, de unos 30 m de fondo. Se dibuja como un pórtico | Los coloca el juego |
+| 1931 | Puente de la Concorde, de unos 30 m de fondo. Se dibuja como puente de carretera (`width`) | Los coloca el juego |
 | 2241 | Pasarela del gran premio | 23 / 20 |
 | 2427 | Pasarela | 23 / 23 |
 | 3031 | Pasarela del gran premio | 13 / 16 |
@@ -104,7 +104,7 @@ Lo ven todos los jugadores. Sustituyen a los de 1960 y 3320 m; este último no e
 
 - Los 12 se dibujan con y sin la reconstrucción. El pórtico de meta (9 m) no se ha puesto porque el juego ya pone el suyo.
 - **Árboles**: cuatro `noTreeZones` donde el motor los sembraba dentro de las escapatorias (715–800 y 2015–2150 m, izquierda; 1240–1395 m, derecha) y en la isla de la chicane.
-- **Gradas**, sin tocar: en la foto hay además a los dos lados de la horquilla y por la izquierda de 2780 a 3010 m. El juego pone las suyas en otros sitios.
+- **Gradas**, sin tocar: en la foto hay además a los dos lados de la horquilla y por la izquierda de 2780 a 3010 m. El juego pone las suyas en otros sitios. Se probó a ponerlas donde la foto (24-12-2026) y acaban en el agua: el río del juego está más cerca de la pista que el real.
 
 ## El río
 
@@ -136,6 +136,6 @@ Se han mirado todas las curvas desde arriba, las principales a bordo, la calle d
 
 - Si algún coche sale de la calzada: `comprobar` ya no lo cuenta. El juego usa 9,7 m de ancho y la calzada dibujada tiene 10,6 m, con el centro a 1 m como mucho en el 95 % de la vuelta.
 - Los cambios posteriores a mayo de 2025.
-- **Peraltes**: no se han medido. Hay LIDAR de 1 m de Canadá, el mismo del relieve, que no se ha tocado.
+- **Peraltes**: medidos el 24-12-2026 en el LIDAR de 1 m de Canadá (residuo de 1 cm). Ninguna curva llega a 2°, así que no se ha puesto ninguno.
 - Las alturas y formas de los pianos y las defensas.
 - No se ha contrastado con vídeo a bordo real ni medido en un móvil.

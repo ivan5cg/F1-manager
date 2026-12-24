@@ -80,39 +80,38 @@ Los vídeos: una vuelta entera a bordo, de meta a meta y a velocidad normal, gra
 - [ ] **Baréin**: peraltes (el modelo de alturas de 1 m del SLRB es de pago), y contrastar el eje con otra fuente entre las curvas 11 y 13.
 - [ ] **Silverstone**: peraltes (la descarga de alturas de la Environment Agency devuelve 429; ver «Relieve DTM»).
 - [ ] **Austin**: el edificio de boxes, que empieza unos 100 m antes que el real y pisa el interior de la curva 20.
-- [ ] **Lusail**: peraltes (falta un modelo de alturas abierto), y las gradas de fuera de las curvas 1 a 3, que faltan.
-- [ ] **Estambul**: peraltes (falta un modelo de alturas abierto de 1 m), rehacer paddock, gradas y servicios con una foto posterior a la reforma de 2027, y probar desde un navegador la ortofoto del catastro (`ortofotoapi0.tkgm.gov.tr`, corta la conexión desde la nube). En el juego normal sobra la grava de las curvas 1, 4, 7, 8, 9 y 12, falta la grada de fuera de la curva 4 y sobra la del interior de la 11.
-- [ ] **Interlagos**: las obras de 2026, con una foto posterior; el puente peatonal de 296 m, que pisaría los garajes del juego; y la grada de fuera de la curva 3, que falta.
-- [ ] **Portimão**: peraltes y relieve. El modelo de alturas de 0,5 m (CC BY 4.0) se baja con cuenta en `cdd.dgterritorio.gov.pt`. En el juego normal faltan gravas en las curvas 4, 7, 10, 12 y 15, las gradas de fuera de las curvas 8, 9 a 11, 14 y 15, y las de las curvas 1 a 3 pisan la grava real.
+- [ ] **Lusail**: peraltes (falta un modelo de alturas abierto).
+- [ ] **Estambul**: peraltes (falta un modelo de alturas abierto de 1 m), rehacer paddock, gradas y servicios con una foto posterior a la reforma de 2027, y probar desde un navegador la ortofoto del catastro (`ortofotoapi0.tkgm.gov.tr`, corta la conexión desde la nube). En el juego normal sobra la grava de las curvas 1, 4, 7, 8, 9 y 12.
+- [ ] **Interlagos**: las obras de 2026, con una foto posterior; y el puente peatonal de 296 m, que pisaría los garajes del juego.
+- [ ] **Portimão**: peraltes y relieve. El modelo de alturas de 0,5 m (CC BY 4.0) se baja con cuenta en `cdd.dgterritorio.gov.pt`. En el juego normal faltan gravas en las curvas 4, 7, 10, 12 y 15.
 - [ ] **Shanghái**: decidir si se lleva el eje al centro con `recentrar.ts` (se aparta más de 3 m en el 3 % de la vuelta y 5,5 m a la salida de la horquilla; cambia sus resultados); peraltes (falta un modelo de alturas abierto de 1 m); y la tribuna E de 2026, con una foto posterior. En el juego normal falta grava en las curvas 1 a 4 y sobra la de 5050–5130 m, la tribuna principal y los garajes empiezan unos 200 m antes que los reales, y el pabellón del Loto pisa la grava de la curva 1.
-- [ ] **Montreal**: peraltes (hay LIDAR de 1 m de Canadá, el del relieve); el puente de la Concorde (1915–1947 m), que se dibuja como un pórtico; y el muro de boxes del juego, que llega 65 m más allá del real y pisa la zona roja de la salida. En el juego normal sobran la grava de las curvas 2 y 10 y la escapatoria de fuera de la 2, y las gradas de la horquilla no están en su sitio.
-- [ ] **Miami**: perfeccionarlo con una vuelta a bordo (decidido por Iván el 23-12-2026), sobre todo los muros estimados. Además, rehacer el 36 % de las defensas y colocar las gradas con una foto del gran premio montado, que en enero de 2025 no lo estaba; los viaductos de la autopista sobre las curvas 15 y 16, que el juego no dibuja; la salida de boxes, que en la realidad rodea la curva 1 por dentro; la pasarela de 119 m; y el estadio, que en el juego está fuera del trazado y no dentro.
+- [ ] **Montreal**: el muro de boxes del juego, que llega 65 m más allá del real y pisa la zona roja de la salida. En el juego normal sobran la grava de las curvas 2 y 10 y la escapatoria de fuera de la 2, y las gradas de la horquilla no están en su sitio: en el real caerían al agua, porque el río del juego está más cerca.
+- [ ] **Miami**: perfeccionarlo con una vuelta a bordo (decidido por Iván el 23-12-2026), sobre todo los muros estimados. Además, rehacer el 36 % de las defensas y colocar las gradas con una foto del gran premio montado, que en enero de 2025 no lo estaba; la salida de boxes, que en la realidad rodea la curva 1 por dentro; y la pasarela de 119 m.
 - [ ] **Mónaco**:
       - Una foto aérea con el circuito montado posterior a 2015, si aparece, para confirmar los muros y pianos de Tabac a la Piscina (los de ahora salen de una de 2014 o anterior).
       - Carril de boxes: el del juego corta la isla de Noghes y el interior de Santa Devota, y por eso faltan ahí el muro y los bloques reales.
-      - Peraltes (hay LIDAR de 1 m del IGN, el del relieve).
+      - Peraltes: el LIDAR de 1 m del IGN no sirve, por los muros y los edificios, y el motor no los admite con `escalones`.
       - Mirar las casas que ha ganado con la regla de edificios de Yeda: van detrás de las defensas, pero solo se han visto algunas zonas.
       - Decorado: la grada principal, que en la foto no existe; la grande de Tabac, que no cabe junto a boxes; cuatro pasarelas (67, 274, 3088 y 3229 m) que caen sobre boxes o su carril; y el agua, que empieza lejos de la pista, con casas en el muelle.
       - Los nombres de las curvas del editor (`datosCircuitosEditor.ts`) van desplazados: Portier está en 1570 m y la curva, en 1470.
 - [ ] **Yeda**:
       - Confirmar con Iván si los nueve colores planos de las escapatorias convencen.
       - Boxes: el carril del juego sale a la pista en 325 m y el real en 478–505 m, tras rodear la primera curva por dentro. Por eso faltan el muro que separa la salida (230–330 m) y la valla de fuera de la entrada. Los garajes empiezan unos 200 m antes que los reales.
-      - Decorado: los dos edificios que cruzan la pista (603–637 con 4130–4164 m, y 4380–4418 m), los viaductos de 5849 y 5973 m, y los pórticos finos de 210, 3325, 3922, 4687 y 5738 m.
+      - Decorado: los dos edificios que cruzan la pista (603–637 con 4130–4164 m, y 4380–4418 m), y los pórticos finos de 210, 3325, 3922, 4687 y 5738 m.
       - Con una foto del gran premio montado: las gradas y muros provisionales, el sitio de la grada de 5585–5735 m, que es estimado, y los accesos que se han cerrado con un muro recto (`docs/RECONSTRUCCION-YEDA.md`, «Estimado»).
       - Confirmar la línea de meta: en la foto hay dos, en 6112 y 177 m, y en el juego está en 0 m.
       - Peralte de la curva 13, sin medir: falta un modelo de alturas abierto de 1 m.
 - [ ] **México**:
       - Foto posterior a 2021 sin festival montado: en la de 2025, la escapatoria izquierda de las curvas 8 y 9 ya no parece pintada.
-      - Decorado: el estadio del juego es un campo de béisbol a la derecha de la curva 13 y falta la grada norte del Foro Sol; sobran las dos gradas de dentro de las curvas 2 y 3; el edificio de boxes empieza unos 110 m antes que el real; y el viaducto de 686 m no se dibuja.
+      - Decorado: el edificio de boxes empieza unos 110 m antes que el real.
       - Adelantamientos: 72 por carrera con el eje corregido (58 antes) y un objetivo de 30. Entra en la calibración general, al acabar los circuitos.
 - [ ] **Yas Marina**:
       - Boxes: el carril del juego se une a la pista en 445 m y el real, en 620; y los garajes empiezan unos 70 m antes que los reales.
-      - Decorado: jardines, puerto y aparcamientos fuera de las defensas; el puente de carretera de 2768 m, que se dibuja como un pórtico; y el pórtico de 3137 m, que no cabe en el circuito normal.
+      - Decorado: jardines, puerto y aparcamientos fuera de las defensas; y el pórtico de 3137 m, que no cabe en el circuito normal.
 - [ ] **Melbourne**:
       - Una foto con el circuito montado del todo, si aparece: los muros de 1960 a 4060 m son estimados, y faltan los pianos de las curvas 5, 8 y 9.
       - Boxes: la entrada real está hacia 4700 m, antes de la curva 14, y la del juego en 4838. Moverla cambia los resultados. Los garajes empiezan unos 40 m antes que los reales y acaban unos 165 después.
       - Decorado: las gradas de la orilla del lago y de la curva 9, por contrastar; y en el juego normal, las gravas y escapatorias, que no siguen la forma real.
-      - Peraltes (falta un modelo de alturas abierto de 1 m).
 - [ ] **Bakú**:
       - Una foto o un vídeo a bordo del gran premio: los pianos, el cierre de las escapatorias y parte de los muros del centro son estimados.
       - Relieve: LIDAR abierto, si aparece. Fuera de la subida del castillo se ha rehecho a mano.

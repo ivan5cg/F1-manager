@@ -295,5 +295,9 @@
   "pitExitExtend": 110,
   "pitRampIn": 60,
   "pitRampOut": 100,
-  "pitEntryLead": 25
+  "pitEntryLead": 25,
+  "straightStands": [
+    { "s": 1225, "side": 1, "offset": 137, "length": 91, "depth": 18, "angle": 27 }
+  ],
+  "noStandZones": [[3890, 3990, 0]]
 }

@@ -86,7 +86,8 @@ Lo ven todos los jugadores.
 | 2920 | Ninguna | Quitada |
 
 - Las siete se dibujan con y sin la reconstrucción, y ningún pilar pisa la pista ni la calle de boxes.
-- **Los viaductos de la autopista** cruzan sobre la pista en 3368–3385, 3425–3440 y 3490–3520 m, y otro corre junto a la recta trasera. El juego no los dibuja, así que no cortan nada, pero faltan.
+- **Los viaductos de la autopista** cruzan sobre la pista en 3376, 3432 y 3505 m, y se dibujan desde el 24-12-2026, cortados a los 35–60 m. El que corre junto a la recta trasera sigue sin dibujarse.
+- **El estadio** está en su sitio real, dentro del trazado.
 - **Gradas**: cuatro pisaban las escapatorias reales. Se han movido fuera de las defensas (335–425, 1345–1455, 3095–3225 y 4815–4900 m). El sitio es estimado, porque en enero no estaban montadas.
 
 ## Comprobaciones
