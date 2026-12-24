@@ -2,8 +2,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { eligeCara, eligePeinado, leeFormas, matizPiel } from "../src/paddock/carasV2";
-import { listarRostrosV2, peinadoDeFicha } from "../src/paddock/rostroMPFB2";
+import { eligeCara, eligeCorte, leeFormas, matizPiel } from "../src/paddock/carasV2";
 
 const DIR = "public/assets/paddock/personajes/v2/";
 const indice = JSON.parse(fs.readFileSync(`${DIR}caras.json`, "utf8"));
@@ -42,13 +41,13 @@ describe("Caras de los personajes v2", () => {
     assert.ok(matizPiel("#dba07d").r < 0.85);
   });
 
-  it("cada peinado que se puede elegir está en pelo.glb, con su versión ligera", () => {
-    const b = fs.readFileSync(`${DIR}pelo.glb`), json = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString("utf8"));
-    const nodos = new Set(json.nodes.map((n: { name: string }) => n.name));
-    const pedidos = new Set<string>(listarRostrosV2().map((r) => peinadoDeFicha(r.ficha)));
-    for (let i = 0; i < 80; i++) for (const p of [eligePeinado("hombre", "h_claro_1", i, false), eligePeinado("hombre", "h_oscuro_1", i, false), eligePeinado("mujer", "m_claro_1", i, true)]) if (p) pedidos.add(p);
-    assert.ok(pedidos.size >= 8, [...pedidos].join(", "));
-    for (const p of pedidos) if (p.startsWith("Pelo_")) for (const n of [p, `${p}_lo`]) assert.ok(nodos.has(n), n);
-    assert.ok(fs.existsSync(`${DIR}cuero.webp`));
+  it("los cortes sin foto son variados y siempre los mismos para cada persona", () => {
+    const vistos = new Set<string>();
+    for (let i = 0; i < 80; i++) {
+      const c = eligeCorte("hombre", i % 2 ? "h_claro_1" : "h_oscuro_1", i, false)!;
+      assert.deepEqual(c, eligeCorte("hombre", i % 2 ? "h_claro_1" : "h_oscuro_1", i, false));
+      vistos.add(c.estilo);
+    }
+    assert.ok(vistos.size >= 7, [...vistos].join(", "));
   });
 });

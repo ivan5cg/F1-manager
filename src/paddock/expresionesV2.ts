@@ -108,6 +108,9 @@ export function calcularEstadoFacialV2(opts: {
     }
   }
 
+  // nadie mira con los ojos como platos: el párpado baja un poco siempre
+  e.parpadeo = Math.max(e.parpadeo, 0.12);
+
   switch (opts.emocion) {
     case "sonrisa":
       e.sonrisa = 0.85;
@@ -120,6 +123,8 @@ export function calcularEstadoFacialV2(opts: {
       e.visema_M = Math.max(e.visema_M, 0.25);
       break;
     default:
+      // en reposo, gesto amable: con la boca recta parecían todos enfadados
+      e.sonrisa = 0.38;
       break;
   }
 
