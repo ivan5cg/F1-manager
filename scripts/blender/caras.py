@@ -5,7 +5,7 @@ No rehace los cuerpos de personajes_v2.py: saca datos que el juego aplica sobre 
   public/assets/paddock/personajes/v2/pieles/<piel>.webp   la cabeza y el cuello de cada piel, en el mapa de MakeHuman
   public/assets/paddock/personajes/v2/formas.bin           cuánto se mueve cada punto de la cabeza en cada forma de cara
   public/assets/paddock/personajes/v2/caras.json           índice: zona del mapa, tono de cada piel y formas
-  public/assets/paddock/personajes/v2/complementos.glb     un peinado, cejas, pestañas y gorra, ajustados a la cabeza en reposo
+  public/assets/paddock/personajes/v2/complementos.glb     cejas, pestañas y gorra, ajustadas a la cabeza en reposo
 
 Hacen falta la extensión MPFB instalada en Blender y los paquetes CC0 de https://files.makehumancommunity.org/asset_packs/
 (makehuman_system_assets, skins02 y hats01) descomprimidos en CARPETA:
@@ -79,9 +79,8 @@ FORMAS = {
 MACRO = {"hombre": dict(gender=1.0, age=0.45, height=0.62, muscle=0.58, weight=0.45), "mujer": dict(gender=0.0, age=0.45, height=0.38, muscle=0.42, weight=0.42)}
 #: zona del mapa de MakeHuman con la cabeza y el cuello, (u0, v0, u1, v1) con v hacia arriba: el cuerpo no se guarda
 ZONA = (0.628, 0.145, 1.0, 0.85)
-#: complementos: nombre -> (sexo, tipo, carpeta de MakeHuman, triángulos)
+#: complementos (los peinados los hace pelo.py): nombre -> (sexo, tipo, carpeta de MakeHuman, triángulos)
 COMPLEMENTOS = {
-    "Pelo_raya": ("hombre", "hair", "short03", 1500),
     "Gorra": ("hombre", "clothes", "toigo_maga_hat", 2400),
     "Cejas_h1": ("hombre", "eyebrows", "eyebrow001", 400), "Cejas_h2": ("hombre", "eyebrows", "eyebrow012", 400), "Cejas_h3": ("hombre", "eyebrows", "eyebrow009", 400),
     "Cejas_m1": ("mujer", "eyebrows", "eyebrow010", 400), "Cejas_m2": ("mujer", "eyebrows", "eyebrow005", 400),
@@ -177,7 +176,7 @@ def complementos(datos):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--datos", required=True)
-    ap.add_argument("--px", type=int, default=416)
+    ap.add_argument("--px", type=int, default=360)
     a = ap.parse_args()
     os.makedirs(os.path.join(SALIDA, "pieles"), exist_ok=True)
     indice = {"formas": list(FORMAS), "cabezas": {}, "pieles": {}}
@@ -227,7 +226,7 @@ def main():
             im = Image.fromarray(np.clip(np.asarray(im) * f, 0, 255).astype(np.uint8))
             m = m * f
         im = im.resize((a.px, round(a.px * 1.9)), Image.LANCZOS)
-        im.save(os.path.join(SALIDA, "pieles", nombre + ".webp"), quality=80, method=6)
+        im.save(os.path.join(SALIDA, "pieles", nombre + ".webp"), quality=74, method=6)
         indice["pieles"][nombre] = {"genero": genero, "origen": origen, "edad": edad, "barba": barba, "tono": "#%02x%02x%02x" % tuple(int(v) for v in m)}
     with open(os.path.join(SALIDA, "formas.bin"), "wb") as fb:
         fb.write(binario)

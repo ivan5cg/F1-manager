@@ -2763,6 +2763,9 @@ export class GestorPersonajes {
       this.tmpPos.set(p.pos.x, 0.95, p.pos.z);
       const dCam = camPos.distanceTo(this.tmpPos);
       if (p.lodV2) this.muestraEnMano(p);
+      // las puntas finas del pelo solo se aprecian de cerca (con teleobjetivo, desde más lejos)
+      const fleco = p.modelo.userData.fleco;
+      if (fleco) fleco.visible = dCam * Math.tan(((camara as any).fov ?? 45) * Math.PI / 360) < 2.2;
       // Conmutación automática de LOD HI/LO en personajes v2 (máximo 1 cambio por fotograma para no rascar en móvil)
       if (this.recursosV2 && p.lodV2 && swapsLodFrame < 1) {
         const lodDeseado = elegirLodPersonajeV2(dCam, !!p.fijo || p.esJugador || modoMuestra, this.calidadBaja || !this.sombras, p.lodV2);

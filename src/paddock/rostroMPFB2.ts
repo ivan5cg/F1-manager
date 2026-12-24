@@ -6,7 +6,7 @@
 //    (solo la prenda superior lleva color de equipo; pantalones/vaqueros y cinturón se quedan oscuros
 //    conservando todas las costuras, botones y normal maps).
 import * as THREE from "three";
-import { detallePiel } from "./carasV2";
+import { detallePiel, sombraRaiz, type Peinado, type TintePelo } from "./carasV2";
 import { fichasDelRol, type FichaCabeza } from "./cabezaPaddock3d";
 import { retratoDe } from "./retratos";
 import { primerosPlanos } from "./primerosPlanos3d";
@@ -69,6 +69,28 @@ export function estiloPeloMPFB2(ficha: FichaCabeza): EstiloPeloMPFB2 {
   return { malla: "Pelo_corto", mostrarCasquete: true, tintePelo: "#ffffff" };
 }
 
+/** Peinado de pelo.glb que le toca a una ficha con foto. */
+export function peinadoDeFicha(ficha: FichaCabeza): Peinado {
+  const p = retratoDe(ficha.rol, ficha.nombre)?.peinado ?? "corto";
+  if (p === "calvo" || ficha.corte[1] <= 2) return "calvo";
+  return ({ ondas: "Pelo_ondas", rizos: "Pelo_rizos", trenzas: "Pelo_trenzas", raya: "Pelo_raya", plata: "Pelo_raya", melena: "Pelo_melena", nuca: "Pelo_melena" } as Record<string, Peinado>)[p] ?? "Pelo_corto";
+}
+
+/** Los tres primeros planos llevan otra escala en la foto: su color va a mano. */
+const COLOR_PELO: Record<string, string> = { alonso: "#3b2a1f", hamilton: "#1d1613", max: "#5a4531" };
+
+/** Color medio del pelo en la foto, alrededor del punto que marca la ficha. */
+function colorPeloFoto(imagen: any, [x, y]: readonly [number, number]): THREE.Color | null {
+  const g = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  if (!g || !imagen?.width) return null;
+  const e = imagen.width / 768, r = 26;
+  g.canvas.width = g.canvas.height = 16;
+  g.drawImage(imagen, (x - r) * e, (y - r) * e, 2 * r * e, 2 * r * e, 0, 0, 16, 16);
+  const d = g.getImageData(0, 0, 16, 16).data, c = new THREE.Color(0, 0, 0), px = new THREE.Color();
+  for (let i = 0; i < d.length; i += 4) c.add(px.setRGB(d[i] / 255, d[i + 1] / 255, d[i + 2] / 255, THREE.SRGBColorSpace));
+  return c.multiplyScalar(4 / d.length);
+}
+
 /** Lista ordenada de todos los pilotos, jefes y periodistas con ficha facial real. */
 export function listarRostrosV2(): OpcionRostroV2[] {
   const mk = (lista: FichaCabeza[], pref: string) =>
@@ -95,6 +117,8 @@ export function proyectarRostroMPFB2(
   mesh: THREE.Mesh,
   ficha: FichaCabeza,
   texLoader: THREE.TextureLoader,
+  peinado: Peinado | null = null,
+  tinte: TintePelo | null = null,
 ): void {
   const geo = mesh.geometry;
   if (!geo.userData.origUv && geo.attributes.uv) {
@@ -139,6 +163,7 @@ export function proyectarRostroMPFB2(
 
   const uvs = new Float32Array(pos.count * 2);
   const cols = new Float32Array(pos.count * 3);
+  const nor = geo.attributes.normal;
   const yFinCejas = yOjos + 0.026;
 
   for (let i = 0; i < pos.count; i++) {
@@ -150,7 +175,9 @@ export function proyectarRostroMPFB2(
     const alto =
       THREE.MathUtils.smoothstep(y, yMenton - 0.005, yMenton + 0.025) *
       (1 - THREE.MathUtils.smoothstep(y, yFinCejas, yFinCejas + 0.022));
-    const m = THREE.MathUtils.clamp(front * ancho * alto, 0, 1);
+    // donde la cara gira hacia el lado, la foto se estiraba en rayas: ahí manda la piel
+    const deFrente = nor ? THREE.MathUtils.smoothstep(nor.getZ(i), 0.18, 0.55) : 1;
+    const m = THREE.MathUtils.clamp(front * ancho * alto * deFrente, 0, 1);
     cols[i * 3] = m;
     cols[i * 3 + 1] = m;
     cols[i * 3 + 2] = m;
@@ -161,7 +188,8 @@ export function proyectarRostroMPFB2(
 
   const esPrimerPlano = primerosPlanos.has(ficha.nombre as any);
   const urlTex = urlTextura(esPrimerPlano ? { id: ficha.id } : { id: ficha.id, ficha }, true);
-  const tex = texLoader.load(urlTex);
+  if (tinte && COLOR_PELO[ficha.id]) tinte.value.set(COLOR_PELO[ficha.id]);
+  const tex = texLoader.load(urlTex, (t: any) => { const c = tinte && !COLOR_PELO[ficha.id] && colorPeloFoto(t.image, ficha.pelo); if (c) tinte.value.copy(c); });
   tex.colorSpace = THREE.SRGBColorSpace;
   const baseCol = new THREE.Color(ficha.tono);
   // orejas, cuello y nuca: poros y sombras de una piel fotografiada, llevada al tono de la foto
@@ -185,8 +213,9 @@ export function proyectarRostroMPFB2(
       .replace("#include <map_fragment>", `#include <map_fragment>
         vec3 pielBase = uSkin${detalle ? " * clamp(texture2D(uPiel, vUvPiel).rgb / uTonoPiel, 0.25, 1.35)" : ""};
         diffuseColor.rgb = mix(pielBase, diffuseColor.rgb, vMask);`);
+    if (detalle && peinado && tinte) sombraRaiz(sh, peinado, tinte, "vUvPiel");
   };
-  mat.customProgramCacheKey = () => (detalle ? "mpfb2_cara_piel" : "mpfb2_cara");
+  mat.customProgramCacheKey = () => (detalle ? `mpfb2_cara_piel_${peinado ?? ""}` : "mpfb2_cara");
   mesh.material = mat;
 }
 
@@ -448,6 +477,21 @@ export function tramaTejido(): THREE.Texture | null {
   return trama;
 }
 
+/** La cabeza sin los trapecios, que asoman por encima de los hombros del mono: el cuello ya los tapa. */
+export function sinTrapecios(geo: THREE.BufferGeometry, altura: number): THREE.BufferGeometry {
+  if (!geo.index) return geo;
+  const g = new THREE.BufferGeometry(), p = geo.attributes.position, de = geo.index, idx: number[] = [];
+  for (const [n, a] of Object.entries(geo.attributes)) g.setAttribute(n, a as THREE.BufferAttribute);
+  g.morphAttributes = geo.morphAttributes; g.morphTargetsRelative = geo.morphTargetsRelative;
+  for (let i = 0; i < de.count; i += 3) {
+    const t = [de.getX(i), de.getX(i + 1), de.getX(i + 2)];
+    if (t.every((v) => p.getY(v) > altura)) idx.push(...t);
+  }
+  g.setIndex(idx);
+  g.boundingSphere = geo.boundingSphere?.clone() ?? null;
+  return g;
+}
+
 let geoCuello: THREE.BufferGeometry | null = null;
 /**
  * Cuello alto y cerrado del mono de piloto, en coordenadas del cuerpo del hombre en reposo. Va fijo al hueso del pecho
@@ -456,7 +500,7 @@ let geoCuello: THREE.BufferGeometry | null = null;
 export function cuelloMono(color: string): THREE.Mesh {
   if (!geoCuello) {
     // anillos: altura, semieje lateral, semieje de fondo y adelanto (el cuello se inclina hacia delante)
-    const anillos = [[1.462, 0.176, 0.106, -0.012], [1.500, 0.152, 0.098, -0.006], [1.528, 0.121, 0.090, 0.004], [1.548, 0.0900, 0.0845, 0.014], [1.568, 0.0770, 0.0800, 0.021],
+    const anillos = [[1.462, 0.176, 0.106, -0.012], [1.500, 0.166, 0.110, -0.006], [1.528, 0.137, 0.102, 0.003], [1.548, 0.0900, 0.0845, 0.014], [1.568, 0.0770, 0.0800, 0.021],
       [1.590, 0.0745, 0.0785, 0.026], [1.595, 0.0720, 0.0760, 0.0265], [1.590, 0.0695, 0.0735, 0.026], [1.545, 0.0695, 0.0735, 0.016]];
     const N = 40, pos: number[] = [], idx: number[] = [], uv: number[] = [];
     anillos.forEach(([y, a, b, dz], j) => {
@@ -560,7 +604,7 @@ export function aplicarTinteEquipoPBR(
             // Medidas del cuerpo del hombre en reposo (brazos caídos hacia fuera); uEscala las lleva a la mujer.
             vec3 r = q / uEscala; float rx = abs(r.x);
             // el pico del cuello de la camisa se quita: lo cierra el cuello del mono (cuelloMono)
-            if (r.y > 1.535 && rx < 0.118) discard;
+            if (r.y > 1.548 && rx < 0.105) discard;
             tela = mix(0.80, 1.0, smoothstep(0.25, 0.95, tela));
             vec3 c = uTintEq;
             float brazo = step(0.225 + max(0.0, 1.47 - r.y) * 0.24, rx) * step(0.95, r.y);

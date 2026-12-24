@@ -17,6 +17,9 @@ export interface DatosCaras {
   formas: Record<GeneroPersonaje, { puntos: Int16Array; difs: Int8Array[] }>;
   /** Peinados, cejas, pestañas y gorra: en coordenadas del cuerpo en reposo. */
   complementos: Map<string, THREE.Mesh>;
+  /** Peinados de pelo.py (y su versión `_lo`) y dónde nace el pelo. */
+  peinados: Map<string, THREE.Mesh>;
+  cuero: THREE.Texture;
 }
 /** Cara de un personaje sin foto. */
 export interface CaraElegida { piel: string; tono: string; forma: number; fuerza: number; cejas: string; pestanas: string }
@@ -40,15 +43,20 @@ export async function cargaCaras(base: string): Promise<DatosCaras | null> {
   if (datos) return datos;
   try {
     const loader = await getSharedDracoGltfLoader();
-    const [indice, bin, glb] = await Promise.all([
+    const [indice, bin, glb, glbPelo, cuero] = await Promise.all([
       fetch(`${base}caras.json`).then((r) => { if (!r.ok) throw new Error(`caras.json ${r.status}`); return r.json(); }),
       fetch(`${base}formas.bin`).then((r) => { if (!r.ok) throw new Error(`formas.bin ${r.status}`); return r.arrayBuffer(); }),
       loader.loadAsync(`${base}complementos.glb`),
+      loader.loadAsync(`${base}pelo.glb`),
+      new THREE.TextureLoader().loadAsync(`${base}cuero.webp`),
     ]);
     const complementos = new Map<string, THREE.Mesh>();
     glb.scene.updateMatrixWorld(true);
     glb.scene.traverse((m) => { if (m.isMesh) complementos.set(m.name.replace(/_\d$/, "").replace(/^Mesh_/, ""), m); });
-    datos = { indice, formas: leeFormas(indice, bin), complementos };
+    const peinados = new Map<string, THREE.Mesh>();
+    glbPelo.scene.updateMatrixWorld(true);
+    glbPelo.scene.traverse((m) => { if (m.isMesh) peinados.set(m.name, m); });
+    datos = { peinados, cuero, indice, formas: leeFormas(indice, bin), complementos };
   } catch (e) {
     console.warn("caras v2 (se usan las dibujadas):", e);
   }
@@ -223,8 +231,8 @@ function matrizCabeza(modelo: THREE.Object3D): { hueso: THREE.Object3D; inversa:
 }
 
 /** Cuelga un complemento de la cabeza. `prepara` puede cambiarle la geometría o el material. */
-export function ponComplemento(modelo: THREE.Object3D, nombre: string, sexo: GeneroPersonaje, prepara: (m: THREE.Mesh, dy: number) => void): THREE.Mesh | null {
-  const d = datos, plantilla = d?.complementos.get(nombre), sitio = plantilla && matrizCabeza(modelo);
+export function ponComplemento(modelo: THREE.Object3D, nombre: string, sexo: GeneroPersonaje, prepara: (m: THREE.Mesh, dy: number) => void, otra?: THREE.Mesh): THREE.Mesh | null {
+  const d = datos, plantilla = otra ?? d?.complementos.get(nombre), sitio = plantilla && matrizCabeza(modelo);
   let cabeza: THREE.BufferGeometry | null = null;
   modelo.traverse((m) => { if (m.isMesh && /^Cabeza_base/.test(m.name + "|") || (m.isMesh && m.parent?.name === "Cabeza_base")) cabeza ??= m.geometry; });
   if (!d || !plantilla || !sitio || !cabeza) return null;
@@ -238,21 +246,89 @@ export function ponComplemento(modelo: THREE.Object3D, nombre: string, sexo: Gen
   return m;
 }
 
-export const PELOS_NUEVOS: Record<GeneroPersonaje, string[]> = { hombre: ["Pelo_raya"], mujer: [] };
+export type Peinado = "Pelo_corto" | "Pelo_ondas" | "Pelo_rizos" | "Pelo_raya" | "Pelo_melena" | "Pelo_trenzas" | "Pelo_recogido" | "rapado" | "calvo" | "melena";
+/** Color del pelo de una cabeza: lo comparten los mechones y la sombra de la raíz, y puede llegar tarde (sale de la foto). */
+export type TintePelo = { value: THREE.Color };
 
-/** Pone un peinado de complementos.glb teñido. */
-export function ponPelo(modelo: THREE.Object3D, nombre: string, sexo: GeneroPersonaje, tinte: string, sombras: boolean): boolean {
-  return !!ponComplemento(modelo, nombre, sexo, (m) => {
-    m.material = materialPelo(m.material, tinte, claridadDe(nombre, m.material.map?.image));
-    m.castShadow = sombras; m.receiveShadow = true;
-  });
+/** Peinado de un personaje sin foto. */
+export function eligePeinado(sexo: GeneroPersonaje, piel: string, semilla: number, largo: boolean): Peinado | null {
+  const h = mezcla(semilla * 7 + 3) >>> 5;
+  if (sexo === "mujer") return largo && h % 3 === 0 ? "Pelo_recogido" : null; // las otras melenas son las de MakeHuman
+  const lista: Peinado[] = /_oscuro/.test(piel) ? ["Pelo_corto", "rapado", "Pelo_rizos", "Pelo_trenzas", "rapado"] : ["Pelo_corto", "Pelo_ondas", "Pelo_raya", "Pelo_corto", "Pelo_ondas", "Pelo_rizos", "rapado", "Pelo_melena"];
+  return lista[h % lista.length];
+}
+
+/** Material de los mechones. `fleco`: la segunda pasada, solo las puntas finas, fundidas con lo de detrás. */
+function materialMechones(m: THREE.MeshStandardMaterial, tinte: TintePelo, fleco: boolean): THREE.MeshStandardMaterial {
+  const mat = m.clone();
+  Object.assign(mat, { side: THREE.DoubleSide, vertexColors: true, roughness: 0.66, metalness: 0, alphaTest: fleco ? 0.03 : 0.5, transparent: fleco, depthWrite: !fleco, envMapIntensity: 0.7 });
+  mat.color.set(0xffffff);
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uTinte = tinte;
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform vec3 uTinte;")
+      .replace("#include <color_fragment>", `
+        // el mechón más claro y más oscuro, y la raíz en sombra (COLOR_0)
+        float hebra = diffuseColor.r;
+        diffuseColor.rgb = uTinte * mix(0.45, 1.5, smoothstep(0.12, 0.85, hebra)) * vColor.r;`)
+      .replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
+        #if NUM_DIR_LIGHTS > 0
+        {
+          // brillo alargado a lo largo del mechón (Kajiya-Kay), con la luz principal
+          vec3 dpx = dFdx(vViewPosition), dpy = dFdy(vViewPosition); vec2 dtx = dFdx(vMapUv), dty = dFdy(vMapUv);
+          vec3 T = dpy * dtx.x - dpx * dty.x; float lt = length(T);
+          if (lt > 1e-9) {
+            T = normalize(T / lt + normal * (hebra - 0.6) * 0.35);
+            vec3 L = directionalLights[0].direction, H = normalize(L + normalize(vViewPosition));
+            float th = dot(T, H), s = sqrt(max(0.0, 1.0 - th * th));
+            float luz = smoothstep(-0.1, 0.5, dot(normal, L)) * vColor.r;
+            reflectedLight.directSpecular += directionalLights[0].color * luz * (pow(s, 70.0) * 0.035 + pow(s, 18.0) * uTinte * 0.30);
+          }
+        }
+        #endif`);
+  };
+  mat.customProgramCacheKey = () => "mechones_v1";
+  return mat;
+}
+
+/** Pone un peinado de pelo.glb. En la malla de cerca lleva una segunda pasada con las puntas finas. */
+export function ponPeinado(modelo: THREE.Object3D, peinado: Peinado, sexo: GeneroPersonaje, tinte: TintePelo, sombras: boolean, cerca: boolean): boolean {
+  if (peinado === "rapado" || peinado === "calvo") return true;
+  const plantilla = datos?.peinados.get(cerca ? peinado : `${peinado}_lo`);
+  if (!plantilla) return false;
+  for (const fleco of cerca ? [false, true] : [false]) {
+    const puesto = ponComplemento(modelo, peinado, sexo, (m) => {
+      m.material = materialMechones(plantilla.material, tinte, fleco);
+      if (!cerca) m.material.alphaTest = 0.32;
+      m.castShadow = sombras && !fleco; m.receiveShadow = true;
+      if (fleco) m.renderOrder = 1;
+    }, plantilla);
+    if (!puesto) return false;
+    if (fleco) modelo.userData.fleco = puesto;
+  }
+  return true;
+}
+
+/** Cuánto pinta la raíz del pelo sobre la piel con cada peinado. */
+const RAIZ: Partial<Record<Peinado, number>> = { rapado: 0.82, calvo: 0.10, Pelo_trenzas: 0.45 };
+
+/** GLSL que pinta la sombra de la raíz sobre la piel; `uv` son las coordenadas de la zona de la cabeza. */
+export function sombraRaiz(sh: any, peinado: Peinado | null, tinte: TintePelo, uv: string) {
+  if (!datos || !peinado) return;
+  Object.assign(sh.uniforms, { uCuero: { value: datos.cuero }, uTinteRaiz: tinte });
+  const fuerza = RAIZ[peinado] ?? 0.9;
+  sh.fragmentShader = sh.fragmentShader
+    .replace("#include <common>", "#include <common>\nuniform sampler2D uCuero; uniform vec3 uTinteRaiz;")
+    .replace("#include <color_fragment>", `#include <color_fragment>
+      { vec2 q = ${uv}; float c = q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0 ? texture2D(uCuero, q).g : 0.0;
+        diffuseColor.rgb = mix(diffuseColor.rgb, uTinteRaiz * 0.75, smoothstep(0.08, 0.85, c) * ${fuerza.toFixed(2)}); }`);
 }
 
 /** Viste `Cabeza_base` con la cara elegida. Las cejas y las pestañas, solo en la malla de cerca. */
-export function ponCara(modelo: THREE.Object3D, malla: THREE.Mesh, base: string, sexo: GeneroPersonaje, cara: CaraElegida, tintePelo: string, cerca: boolean) {
+export function ponCara(modelo: THREE.Object3D, malla: THREE.Mesh, base: string, sexo: GeneroPersonaje, cara: CaraElegida, tintePelo: TintePelo, cerca: boolean, peinado: Peinado | null) {
   const d = datos!, dy = desnivel(malla.geometry, d.indice.cabezas[sexo].alto);
   if (cerca) {
-    const pelillos = new THREE.Color(tintePelo).lerp(new THREE.Color(0x1a120d), 0.35);
+    const pelillos = tintePelo.value.clone().lerp(new THREE.Color(0x1a120d), 0.35);
     for (const [nombre, tinte] of [[cara.cejas, `#${pelillos.getHexString()}`], [cara.pestanas, "#120d0a"]] as const)
       ponComplemento(modelo, nombre, sexo, (m) => {
         m.geometry = conForma(m.geometry, d, sexo, cara, 0, false);
@@ -264,4 +340,8 @@ export function ponCara(modelo: THREE.Object3D, malla: THREE.Mesh, base: string,
   }
   malla.geometry = conForma(malla.geometry, d, sexo, cara, dy, true);
   malla.material = new THREE.MeshStandardMaterial({ map: texturaPiel(base, cara.piel), color: matizPiel(cara.tono), roughness: 0.58, metalness: 0 });
+  if (peinado) {
+    malla.material.onBeforeCompile = (sh) => sombraRaiz(sh, peinado, tintePelo, "vMapUv");
+    malla.material.customProgramCacheKey = () => `piel_raiz_${peinado}`;
+  }
 }
