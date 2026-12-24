@@ -715,6 +715,16 @@ function geoMicroMano(color: string): THREE.BufferGeometry {
   ]);
 }
 
+/** Pistola de ruedas: empuñadura en el origen, cuerpo encima y boca hacia +Z. */
+function geoPistola(): THREE.BufferGeometry {
+  return combinarPartes([
+    { geo: new THREE.BoxGeometry(0.036, 0.13, 0.045), color: "#17191e" },
+    { geo: new THREE.CylinderGeometry(0.05, 0.055, 0.2, 12), y: 0.1, z: 0.045, rx: Math.PI / 2, color: "#c9ccd2" },
+    { geo: new THREE.CylinderGeometry(0.036, 0.05, 0.05, 12), y: 0.1, z: 0.165, rx: Math.PI / 2, color: "#2b2f37" },
+    { geo: new THREE.CylinderGeometry(0.03, 0.03, 0.07, 12), y: 0.1, z: 0.215, rx: Math.PI / 2, color: "#e3261c" },
+  ]);
+}
+
 /** Réflex con teleobjetivo corto: el centro del cuerpo en el origen y el objetivo hacia +Z. */
 function geoCamaraFoto(): THREE.BufferGeometry {
   return combinarPartes([
@@ -1429,6 +1439,7 @@ export class GestorPersonajes {
         this.flashes.set(modelo, flash);
       }
     }
+    if (rol === "mecanico") pon("pistola", geoPistola, "acc_pistola", /^agachado/);
     const obj = objetoEnMano(o);
     if (obj === "movil") pon("movil", geoMovilMano, "acc_movil", /movil/);
     else if (obj === "tableta" || obj === "carpeta") pon("plano", () => geoObjetoMano(obj), `mano|${obj}`, /^(parado|andar|escuchar|hablar$)/);
@@ -1789,6 +1800,8 @@ export class GestorPersonajes {
 
   /** Cambia la animación activa de un personaje concreto (con transición suave crossFadeTo). */
   reproducirAnimacion(p: PersonajeInstancia, anim: AnimacionPersonaje, escalaTiempo = 1) {
+    // Trabajar en el coche solo tiene sentido en un puesto fijo del garaje: por el paddock sería hacerlo en el aire
+    if (p.lodV2 && !p.fijo && p.rol === "mecanico" && (anim === "mecanico" || anim === "agachado")) anim = "parado";
     if (!p.acciones[anim]) anim = "parado";
     // Variante con gestos: paraguas, cámaras, micro, brazos cruzados, gesticular al hablar…
     const real = p.usaGlb ? varianteClip(anim, this.contextoGesto(p), (c) => !!p.acciones[c]) as AnimacionPersonaje | ClipGesto : anim;
