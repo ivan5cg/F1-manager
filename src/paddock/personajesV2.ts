@@ -206,6 +206,9 @@ function baseV2(): string {
   return `${b}assets/paddock/personajes/v2/`;
 }
 
+/** Los modelos de la gente si ya están cargados; null si aún no. */
+export const recursosV2Listos = (): RecursosV2 | null => cacheRecursosV2;
+
 /** Carga y cachea las 4 mallas MPFB2 (`hombre/mujer` × `hi/lo`) y los 21 clips mocap/IK. */
 export function cargarRecursosV2(): Promise<RecursosV2 | null> {
   if (cacheRecursosV2) return Promise.resolve(cacheRecursosV2);

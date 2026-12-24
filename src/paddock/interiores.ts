@@ -5,6 +5,7 @@
 // coloca los dos monoplazas en COCHE_1 y COCHE_2 del garaje, sienta/coloca al personal en los SITIO_*
 // y expone los puntos interactivos USO_* y PUERTA_* (paddock, hospitality_terraza, hospitality_baja).
 import { TABURETES_BARRA, decorarSala } from "./decoradoSalas3d";
+import { cargarRecursosV2 } from "./personajesV2";
 import { puestosReaccion, semblante, type ReaccionEquipo } from "./reacciones";
 import * as THREE from "three";
 import interioresJson from "../../data/interiores.json";
@@ -279,6 +280,9 @@ function yawDeAncla(obj: THREE.Object3D): number {
   return Math.atan2(dir.x, dir.z);
 }
 
+/** Lo más que espera una sala a los modelos de la gente (ms). */
+const ESPERA_GENTE_MS = 8000;
+
 /** Quita de una sala los triángulos que caen enteros dentro de alguna caja [x0, y0, z0, x1, y1, z1]. */
 function quitaTrozos(obj: THREE.Object3D, cajas: number[][]): { dispose(): void } {
   const nuevas: THREE.BufferGeometry[] = [], zonas = cajas.map((c) => new THREE.Box3(new THREE.Vector3(c[0], c[1], c[2]), new THREE.Vector3(c[3], c[4], c[5]))), v = new THREE.Vector3();
@@ -501,7 +505,11 @@ export async function montarInterior3D(opts: {
   sinPoblar?: boolean;
 }): Promise<InteriorMontado | null> {
   const cfg = configInterior(opts.id);
-  const pieza = await cargaPieza("paddock", cfg.clave);
+  // la sala espera a los modelos de la gente: si no, se abre con los muñecos de respaldo a la vista (con mala conexión, a los 8 s sigue sin ellos)
+  const [pieza] = await Promise.all([
+    cargaPieza("paddock", cfg.clave),
+    Promise.race([cargarRecursosV2(), new Promise((r) => setTimeout(r, ESPERA_GENTE_MS))]),
+  ]);
   if (!pieza || !opts.estaVivo()) return null;
 
   const scene = new THREE.Scene();
