@@ -40,6 +40,7 @@ import {
   modLoadLandmarkGlb, modLoadKitGlb, modLoadSafetyCar, modLoadEnvTree, modLoadCrewModels,
   modLoadYachtModel, modLoadTexImage, modLoadHdriRaw, cloneTemplateTex,
 } from "./map3d/recursos";
+import { creaContacto } from "./map3d/contacto";
 import { BIOMES, F1_TRACK_ADS, drawF1AdPanel, hash2, vnoise, detailTex, blur } from "./map3d/biomas";
 import { GLSL_NOISE, createRibbonMatFactory, DOF_SHADER, GRADE_SHADER } from "./map3d/shaders";
 import { T_SALEN, T_VUELVEN, avanceSonido, empujadores, enGatos, mecanicos, ruedaEn, semaforo, sinMorro, tiemposParada } from "./map3d/parada";
@@ -1829,6 +1830,7 @@ function buildWorld() {
   paso = recorrido = huecoCalle = null;
   standS = [];
   if (world) {
+    world.texturaContacto?.dispose();
     world.glbMats?.dispose();
     world.trackKit?.dispose();
     for (const o of world.all) {
@@ -2004,6 +2006,7 @@ function buildWorld() {
   const trees = [];
   let inicioObjetos=0,finObjetos=0;
   const glbPkg = opt.circuitoGlb ?? paqueteCircuitoCargado(track.id);
+  let texturaContacto = null;
 
   if (glbPkg) {
     hasGlb = true;
@@ -2883,7 +2886,7 @@ function buildWorld() {
     for (const {tramo,inicio,fin} of tramos)
       tramo.montar(THREE, o=>{
         if (o.userData.editorLayer === "pista") { visteCalzada(o.geometry, inicio, fin); o.material.dispose(); o.material = matPista; }
-        if(plan&&o.userData.editorLayer==="terreno")celdasLocales.push(o);
+        if(o.userData.editorLayer==="terreno")celdasLocales.push(o);
         add(o);
       }, T.cx, T.cy, extremo(inicio), extremo(fin%n), DET_U,
         elevado(inicio,fin) ? {...relieve,altura:relieve.tablero,terreno:relieve.altura} : relieve, abrirHuecos(relieve.suelo(inicio,fin),zanja),acabado,U.uFlood);
@@ -3006,18 +3009,29 @@ function buildWorld() {
   tg.setIndex(ti);
   tg.computeVertexNormals(); // normales suaves: las colinas ya no se ven a facetas
   const terrMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, metalness: 0 });
+  const contacto = creaContacto(E);
+  texturaContacto = new THREE.DataTexture(contacto.datos, contacto.lado, contacto.lado, THREE.RedFormat);
+  texturaContacto.magFilter = texturaContacto.minFilter = THREE.LinearFilter;
+  texturaContacto.needsUpdate = true;
   const uDetT = street ? DET_U.asfalto : bio.arid ? DET_U.grava : DET_U.hierba;
   terrMat.onBeforeCompile = (sh) => {
+    sh.uniforms.uContacto = { value: texturaContacto };
+    sh.uniforms.uEscalaContacto = { value: contacto.escalaUV };
     Object.assign(sh.uniforms, { uDet: uDetT, uRock: DET_U.grava, uCloud: U.uCloud, uTexR: U.uTexR, uFlood: U.uFlood, uSlopeCol: U.uSlopeCol, uDry: U.uDry, uCloudShade: U.uCloudShade });
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vTX; varying float vWY, vSlope;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvTX = position.xz; vWY = position.y; vSlope = 1.0 - clamp(normal.y, 0.0, 1.0);");
-    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vTX; varying float vWY, vSlope; uniform sampler2D uDet, uRock, uCloud; uniform float uTexR, uFlood, uDry, uCloudShade; uniform vec3 uSlopeCol;" + GLSL_NOISE)
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vTX; varying float vWY, vSlope; uniform sampler2D uDet, uRock, uCloud, uContacto; uniform float uEscalaContacto; uniform float uTexR, uFlood, uDry, uCloudShade; uniform vec3 uSlopeCol;" + GLSL_NOISE)
       .replace("vec4 diffuseColor = vec4( diffuse, opacity );", `const mat2 TR_R = mat2(0.8, 0.6, -0.6, 0.8);
         vec4 t1a = texture2D(uDet, vTX / 3.5), t1b = texture2D(uDet, TR_R * vTX / 4.7 + 0.37);
         vec4 t2a = texture2D(uDet, vTX / 39.0 + 0.31), t2b = texture2D(uDet, TR_R * vTX / 53.0 + 0.63);
         float tMix = smoothstep(0.25, 0.75, vn(vTX * 0.09));
         vec4 t1 = mix(t1a, t1b, tMix), t2 = mix(t2a, t2b, tMix);
-        vec3 tcol = diffuse * (0.54 + 0.92 * t1.r) * (0.72 + 0.56 * t2.r) * (0.82 + 0.36 * vn(vTX * 0.13)) * (0.84 + 0.32 * vn(vTX * 0.011));
+        // Reservar el contraste para manchas amplias. El detalle fino no debe centellear en la vista aérea.
+        float zona = smoothstep(0.18, 0.82, vn(vTX * 0.011) + 0.18 * (t2.r - 0.5));
+        vec3 tcol = diffuse * (0.69 + 0.62 * t1.r) * (0.78 + 0.44 * t2.r) * (0.90 + 0.20 * vn(vTX * 0.13));
+        ${street ? "tcol *= 0.91 + 0.16 * zona;" : bio.arid
+          ? "tcol *= mix(vec3(0.75, 0.70, 0.66), vec3(1.09, 1.07, 1.04), zona);"
+          : "tcol *= mix(vec3(0.67, 0.67, 0.82), vec3(1.42, 0.98, 0.77), zona);"}
         ${street || bio.arid ? "" : "tcol = mix(tcol, tcol * vec3(1.42, 1.12, 0.58), smoothstep(0.5, 0.88, vn(vTX * 0.031 + 4.0)) * uDry);"}
         vec2 tdn = (t1.gb - 0.5) * 1.9 + (t2.gb - 0.5) * 0.8;
         // laderas muy empinadas: roca/tierra con estratos en proyección vertical (mantiene verdes las colinas suaves)
@@ -3029,6 +3043,7 @@ function buildWorld() {
           tcol = mix(tcol, rcol, slp * 0.68);
           tdn = mix(tdn, (rk.gb - 0.5) * 2.2, slp);
         }
+        tcol *= 1.0 - texture2D(uContacto, vTX * uEscalaContacto + 0.5).r;
         tcol *= 1.0 - uCloudShade * texture2D(uCloud, vTX / (2.0 * uTexR) + 0.5).g;
         vec4 diffuseColor = vec4(tcol, opacity);`)
       .replace("#include <normal_fragment_maps>", "normal = normalize(normal + mat3(viewMatrix) * vec3(tdn.x, 0.0, tdn.y));")
@@ -3040,6 +3055,14 @@ function buildWorld() {
   // Interpolar los mismos colores de bioma y el mismo material que el terreno
   // contiguo para que el borde de la malla de relieve no dibuje escalones.
   const celda=v=>Math.max(0,Math.min(G-1e-5,(1+Math.sign(v)*Math.pow(Math.abs(v)/R,1/PW))*G/2));
+  // El terreno local sin plan conserva sus dos caras, incluso en los taludes.
+  let materialLocal = terrMat;
+  if (!plan && celdasLocales.length) {
+    materialLocal = terrMat.clone();
+    materialLocal.side = THREE.DoubleSide;
+    materialLocal.onBeforeCompile = terrMat.onBeforeCompile;
+    materialLocal.customProgramCacheKey = terrMat.customProgramCacheKey;
+  }
   for(const o of celdasLocales){
     const {position:p,color:c}=o.geometry.attributes;
     for(let i=0;i<p.count;i++){
@@ -3051,7 +3074,7 @@ function buildWorld() {
       }
     }
     o.material.dispose();
-    o.material=terrMat;
+    o.material=materialLocal;
   }
 
   // Consulta O(1) de altura del terreno por interpolación bilineal sobre la malla ya calculada
@@ -3074,7 +3097,7 @@ function buildWorld() {
   // La malla de relieve de los tramos es rectangular: con `orilla`, donde hay agua baja con el terreno general, para no tapar el río (Montreal).
   // Se mira también alrededor, para que la orilla baje en pendiente y no a escalones.
   const cerca = [[0, 0], ...[20, 40, 60].flatMap((r) => [0, 1, 2, 3, 4, 5, 6, 7].map((k) => [r * Math.cos(k * Math.PI / 4), r * Math.sin(k * Math.PI / 4)]))];
-  if (T.env && tramos.some(({ tramo }) => tramo.orilla)) for (const { geometry: g } of celdasLocales) {
+  if (plan && T.env && tramos.some(({ tramo }) => tramo.orilla)) for (const { geometry: g } of celdasLocales) {
     const p = g.attributes.position; let cambia = false;
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), z = p.getZ(i), y = terrH(x, z) + 0.85;
@@ -4171,7 +4194,12 @@ function buildWorld() {
           }
         });
         for (const [kk, x] of [[0, -L2], [nS - 1, L2]]) if (k === kk) B.quad(Q(x, -2.5, 0.5, 0, 0), Q(x, 2.4, 0.5, 0, 0), Q(x, H + 1.2, D, 0, 0), Q(x, -2.5, D, 0, 0), 0xc4c9cf, 9, 0);
-      })) ok++;
+      })) {
+        ok++;
+        const centro = sample(sc, mkS()), lateral = sg * (W_REAL * lw * T.wr[iOf(sc)] + lm + D / 2);
+        contacto.marca(centro.x + centro.rx * lateral, centro.z + centro.rz * lateral,
+          2 * L2, D, Math.atan2(-centro.tz, centro.tx), 7, 0.52);
+      }
     }
     if (ok) { busy[sg === PS ? 0 : 1].push([s0, s1]); standS.push([(s0 + s1) / 2, sg, s1 - s0]); }
   };
@@ -4282,6 +4310,7 @@ function buildWorld() {
         }
         if (invadida) continue;
         segOk++;
+        contacto.marca(sx0 + bx * D / 2, sz0 + bz * D / 2, 2 * L2, D, Math.atan2(-uz, ux), 7, 0.52);
         const wy = terrH(sx0 + bx * D * 0.35, sz0 + bz * D * 0.35);
         B.atWorld(sx0, wy, sz0, ux, uz, bx, bz, sNear);
         if (tT) {
@@ -4449,6 +4478,7 @@ function buildWorld() {
     treeMesh = add(new THREE.InstancedMesh(treeGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 }), trees.length));
     trees.forEach((t, i) => {
       const s = T.Wov * 1.05 * t[3];
+      if (i < aerialTreeCount) contacto.marca(t[0], t[2], 0, 0, 0, s * 0.81, 0.54);
       m4.compose(tPos.set(t[0], t[1], t[2]), tQuat.setFromAxisAngle(yUp, t[5]), tScl.set(s, s, s));
       treeMesh.setMatrixAt(i, m4);
       treeMesh.setColorAt(i, col.setHex(bio.treeA).lerp(c2, t[4]));
@@ -4766,6 +4796,7 @@ function buildWorld() {
   /** Dibuja las manzanas (cubos con tejado y siluetas de Blender, en 4 cuadrantes). Sin calle: cubos de azotea plana. */
   const drawCity = (list, conCalle) => {
     if (!list.length) return;
+    for (const [x, , z, w, , d, a] of list) contacto.marca(x, z, w, d, a, 7, 0.46);
     // primero las que están cerca de la pista: solo esas dan sombra, con una copia que se dibuja únicamente en la
     // sombra (capa 1; la cámara solo ve la 0). Las de lejos no se ven con detalle y su sombra no se aprecia.
     list.sort((a, b) => a[8] - b[8]);
@@ -5263,7 +5294,7 @@ function buildWorld() {
   }
   dObj.kit = trackKit.sitios; dObj.casetas = casetas;
   if (ferrisWheel) trackKit.setFerrisTarget(ferrisWheel);
-  const curWorld = { all, hasGlb, glbRoot, glbMeta, glbMats, glbLodFar, pitExpW, trackKit, realPit, cityRoofs, brakeBoards, props, propsList, updateSausages, trees: treeMesh, treeMeshes: treeMesh ? [treeMesh] : [], treeLod: null, townLights, sparkMesh, fists, chk, beams, towers, night, lampPos, debris, marsh, crane, blank, gant, glit, markMesh, posts, flags, scCar, scBar, road, cars, wheels, crewS, crewC, jacks, loose, puffs, blobs, spray, discs, rings, ghostRings, lamps, poles, halos, decals, steer, torso, carIdx, c2src: c2a.slice(), hlsA: hla, hlsB: hlb, hlA: CAR_LO.attributes.aHelm, hlB: CAR_LO.attributes.aHelm2, hlAH: CAR_GEO.attributes.aHelm, hlBH: CAR_GEO.attributes.aHelm2, carsHi, wheelsHi, col2: CAR_LO.attributes.aCol2, livSrc, carData: CAR_LO.attributes.aCarData, col2H: CAR_GEO.attributes.aCol2, carDataH: CAR_GEO.attributes.aCarData, brakeH, brakeL, wheelFxH, wheelFxL, cell: dg.attributes.aCell };
+  const curWorld = { texturaContacto, all, hasGlb, glbRoot, glbMeta, glbMats, glbLodFar, pitExpW, trackKit, realPit, cityRoofs, brakeBoards, props, propsList, updateSausages, trees: treeMesh, treeMeshes: treeMesh ? [treeMesh] : [], treeLod: null, townLights, sparkMesh, fists, chk, beams, towers, night, lampPos, debris, marsh, crane, blank, gant, glit, markMesh, posts, flags, scCar, scBar, road, cars, wheels, crewS, crewC, jacks, loose, puffs, blobs, spray, discs, rings, ghostRings, lamps, poles, halos, decals, steer, torso, carIdx, c2src: c2a.slice(), hlsA: hla, hlsB: hlb, hlA: CAR_LO.attributes.aHelm, hlB: CAR_LO.attributes.aHelm2, hlAH: CAR_GEO.attributes.aHelm, hlBH: CAR_GEO.attributes.aHelm2, carsHi, wheelsHi, col2: CAR_LO.attributes.aCol2, livSrc, carData: CAR_LO.attributes.aCarData, col2H: CAR_GEO.attributes.aCol2, carDataH: CAR_GEO.attributes.aCarData, brakeH, brakeL, wheelFxH, wheelFxL, cell: dg.attributes.aCell };
   world = curWorld;
   applyEditorLayers();
   syncTreeShadows();
@@ -5607,13 +5638,14 @@ function updateLight(dt, now) {
   _dayDir.set(-Math.sin(az) * Math.cos(el), Math.max(0.1, Math.sin(el)), Math.cos(az) * Math.cos(el) * (lat < 0 ? -1 : 1)).normalize();
   sunDir.copy(_moonDir).lerp(_dayDir, sunK).normalize();
   // transición continua entre luz lunar (noche) y luz solar (cálida al atardecer, blanca de día)
-  _c4.setHex(0xfff3dd).lerp(_c1.setHex(0xff9a52), warm);
+  // Sol cálido en claros, luz más neutra bajo las nubes. Se conserva la luz lunar.
+  _c4.setHex(0xffedcf).lerp(_c1.setHex(0xfff6eb), cloud).lerp(_c1.setHex(0xff9958), warm);
   sun.color.setHex(0x8fa8ff).lerp(_c4, sunK);
   // intensidades en unidades físicas de three (π ≈ «blanco a pleno sol»); contraste sol/sombra nítido estilo mánager moderno
   // con lluvia no hay sol directo: si no, las sombras nítidas de pórticos y tribunas se ven sobre el asfalto mojado
   // (que hace de espejo) como cortes rectos en la pista. Lo que se quita lo pone el entorno, que es luz difusa.
   const rainDim = sstep(0.05, 1.2, smoothRain);
-  const sunTotal = (3.35 * day * (1 - 0.78 * cloud) + 0.35 * (1 - sunK)) * (1 - 0.9 * rainDim);
+  const sunTotal = (3.68 * day * (1 - 0.78 * cloud) + 0.35 * (1 - sunK)) * (1 - 0.9 * rainDim);
   sunFar.color.copy(sun.color);
   if (csmActive) {
     sun.intensity = sunTotal * 0.65;
@@ -5642,7 +5674,8 @@ function updateLight(dt, now) {
   needHdri(preset);
   const fl = flashK(now);
   const targetEnv = (hdriEnv ? (0.78 + 0.38 * (1 - day) + 0.45 * warm) : (0.94 + 0.62 * (1 - day) + 0.6 * warm)) + 0.3 * rainDim * day;
-  smoothEnvInt += (targetEnv - smoothEnvInt) * (1 - Math.exp(-dt / 0.55));
+  const contraste = 1 - 0.13 * day * (1 - cloud) * (1 - rainDim);
+  smoothEnvInt += (targetEnv * contraste - smoothEnvInt) * (1 - Math.exp(-dt / 0.55));
   // suaviza brevemente la exposición si acaba de cambiar el HDRI para evitar un fogonazo seco
   const swapT = clamp((now - hdriSwapAt) / 600, 0, 1);
   const swapDip = 1 - 0.08 * Math.sin(swapT * Math.PI);
@@ -6840,7 +6873,8 @@ function updateCamera(dt, now) {
   // calima atmosférica exponencial: despega los planos lejanos según clima y lluvia; en vista general se abre para leer todo
   const wxHaze = 1 + 0.55 * (lightInit ? smoothCloud : clamp(sess.weather.cloud ?? 0, 0, 1)) + 0.8 * clamp((lightInit ? smoothRain : rainHere) / 2, 0, 1);
   const bioHaze = getTrackVisual(track.id).biome === "alpino" ? 1.15 : 1.0;
-  fog.density = 0.00046 * wxHaze * bioHaze * Math.min(1, 460 / Math.max(1, dist)) * (editorCam?.mode === "cenital" ? 0.18 : 1);
+  const bruma = Math.min(0.00046 + 0.00016 * dayK, 0.00046 * 460 / Math.max(1, dist));
+  fog.density = bruma * wxHaze * bioHaze * (editorCam?.mode === "cenital" ? 0.18 : 1);
   // el sol ilumina (y da sombra) alrededor de lo que mira la cámara
   // el tamaño va a saltos y el centro se mueve de téxel en téxel: así el borde de las sombras no tiembla al mover la cámara
   // con el sol bajo (atardecer) las sombras son largas: la caja de sombras se agranda para que no se corten
@@ -8222,6 +8256,7 @@ return {
       editorHlMesh.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
       editorHlMesh = null;
     }
+    world?.texturaContacto?.dispose();
     world?.glbMats?.dispose();
     world?.trackKit?.dispose();
     glc.removeEventListener("webglcontextlost", onCtxLost);
