@@ -470,6 +470,7 @@ export function buildTrack(def: any): Track {
       y: ys[mid],
     });
   }
+  const curvas = curvasDe(base.v, curv, ds, length);
   // Zonas de adelantamiento: minisector con frenada fuerte desde alta velocidad.
   for (let k = 0; k < N; k++) {
     let vmax = 0, vmin = 999;
@@ -482,6 +483,26 @@ export function buildTrack(def: any): Track {
     const straight = (prev.throttle + prev2.throttle) / 2;
     const drop = (vmax - vmin) * 3.6;
     if (drop > 80 && straight > 0.55) ms[k].overtake = Math.min(1, (drop - 60) / 180) * straight;
+  }
+  // Recuperar frenadas fuertes de `curvas` que caen a caballo entre dos minisectores de 150 m
+  // (p. ej. Les Combes y Bus Stop en Spa, T3 en Spielberg, T1/T15 en Sepang, T1/T12 en Austin)
+  const straightWin = Math.max(1, Math.round(300 / ds));
+  for (const c of curvas) {
+    const drop = (c.vMax - c.vMin) * 3.6;
+    if (drop <= 100) continue;
+    const iFrena = Math.floor(c.frena / ds) % n;
+    let thrT = 0, totT = 0;
+    for (let j = 1; j <= straightWin; j++) {
+      const idx = (iFrena - j + n) % n;
+      totT += base.dt[idx];
+      if (base.ax[idx] > -0.5 && Math.abs(base.ay[idx]) < 8) thrT += base.dt[idx];
+    }
+    const straight = totT > 0 ? thrT / totT : 0;
+    if (straight > 0.55) {
+      const score = Math.min(1, (drop - 60) / 180) * straight;
+      const mi = msOfPoint[Math.floor(c.vertice / ds) % n];
+      if (score > ms[mi].overtake) ms[mi].overtake = score;
+    }
   }
   // DRS: los dos tramos más largos a fondo
   const runs: { start: number; len: number }[] = [];
@@ -550,7 +571,7 @@ export function buildTrack(def: any): Track {
     inside: insideSide(curv, ds),
     runoff: runoffProfile(curv, ds, urban),
     t1Dist,
-    curvas: curvasDe(base.v, curv, ds, length),
+    curvas,
   };
 }
 
