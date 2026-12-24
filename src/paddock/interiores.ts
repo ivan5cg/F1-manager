@@ -4,7 +4,7 @@
 // desde la malla NAV descontando los muebles fijos, oculta MURO_frente cuando la cámara está fuera,
 // coloca los dos monoplazas en COCHE_1 y COCHE_2 del garaje, sienta/coloca al personal en los SITIO_*
 // y expone los puntos interactivos USO_* y PUERTA_* (paddock, hospitality_terraza, hospitality_baja).
-import { decorarSala } from "./decoradoSalas3d";
+import { TABURETES_BARRA, decorarSala } from "./decoradoSalas3d";
 import { puestosReaccion, semblante, type ReaccionEquipo } from "./reacciones";
 import * as THREE from "three";
 import interioresJson from "../../data/interiores.json";
@@ -747,9 +747,9 @@ export async function montarInterior3D(opts: {
         yaw = Math.atan2(-cz * puesto.lado, sx * puesto.lado);
         animacion = puesto.animacion;
       } else if (opts.id === "hospitality_baja" && anc.name.startsWith("SITIO_de_pie")) {
-        // Sentar a la altura de los taburetes altos de la barra para evitar clipping
-        py += 0.24;
-        pz += 0.1;
+        // en su taburete alto
+        py += TABURETES_BARRA.alto - 0.46;
+        pz = TABURETES_BARRA.z;
       } else if (opts.id === "sala_prensa" && anc.name.startsWith("SITIO_ponente")) {
         // Asegurar visibilidad clara en el estrado FIA mirando hacia los periodistas
         py = Math.max(py, 0.42);

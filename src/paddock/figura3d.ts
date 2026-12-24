@@ -418,6 +418,13 @@ export function apoyoSentado(mujer: boolean, escalaY: number, escalaZ: number, a
   return { y: peso * (altura - (mujer ? 0.533 : 0.503) * escalaY), z: peso * (mujer ? 0.221 : 0.206) * escalaZ };
 }
 
+/** Altura de la pelvis (m) de los cuerpos nuevos en el clip de sentado, y lo que hay de ella al asiento. */
+const PELVIS_SENTADA = { hombre: 0.71, mujer: 0.67 }, PELVIS_AL_ASIENTO = 0.155, AL_RESPALDO = 0.09;
+/** Cuánto hay que mover un cuerpo nuevo sentado para que apoye en un asiento a `altura`, sin quedarse en el borde. */
+export function apoyoSentadoV2(mujer: boolean, escala: number, altura: number, peso: number) {
+  return { y: peso * (altura + PELVIS_AL_ASIENTO - (mujer ? PELVIS_SENTADA.mujer : PELVIS_SENTADA.hombre) * escala), z: -peso * AL_RESPALDO };
+}
+
 // La mano original mide casi 26 cm extendida. Las falanges no tienen pistas
 // propias, por lo que podemos relajar los dedos una vez al vestir el modelo.
 export function prepararManos(modelo: T.Object3D, camara: boolean, objeto: boolean) {

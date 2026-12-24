@@ -124,7 +124,7 @@ export async function montarReunion3D(o: {
   const charla = (p: Puesto): AnimacionPersonaje => (p.sentado ? "sentado_hablar" : "hablar");
   montado.personajes.colocarEnSitios(puestos.map((p, i) => ({
     x: p.x, y: 0, z: p.z, yaw: p.yaw, rol: p.rol, animacion: reposo(p), color: p.color, color2: p.color2,
-    genero: p.rol === "ingeniero" && i % 2 === 1 ? "mujer" : "hombre", opciones: p.opciones,
+    genero: p.rol === "ingeniero" && i % 2 === 1 ? "mujer" : "hombre", alturaAsiento: 0.52, opciones: p.opciones,
   })));
   puestos.forEach((p, i) => { const { emocion, cabizbajo } = semblante(animoDe(p)); if (emocion !== "neutra") montado.personajes.expresionDeSitio(i, emocion, reposo(p) === "abatido" ? 0 : cabizbajo * 1.3); });
   // el avatar no sale: tú eres el jefe sentado a la mesa

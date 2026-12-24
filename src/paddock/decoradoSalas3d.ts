@@ -21,6 +21,8 @@ export interface DecoradoSala {
 export const MEDIDAS_SALA: Record<InteriorId, [number, number, number]> = {
   garaje: [9.8, 7.28, 5.5], hospitality_baja: [8.8, 5.8, 3.6], hospitality_terraza: [8.95, 5.9, 3.2], oficina_tecnica: [6.8, 3.8, 3.0], sala_prensa: [7.8, 5.8, 4.0], direccion_carrera: [5.8, 4.8, 3.2],
 };
+/** Taburetes de la barra del hospitality: los usan también los puestos de la gente (interiores.ts). */
+export const TABURETES_BARRA = { x: [-6.7, -5.5, -4.3], z: -3.35, alto: 0.72 };
 const TEXTOS = ["RUEDA DE PRENSA", "DIRECCIÓN DE CARRERA", "TELEMETRÍA", "BOX 1", "BOX 2", "DESARROLLO", "BIENVENIDOS", "SALIDA", "RECAMBIOS", "NEUMÁTICOS", "SILENCIO", "EN DIRECTO"];
 
 type Lado = "fondo" | "frente" | "izq" | "der";
@@ -105,6 +107,8 @@ function hospitality(c: Ctx) {
   enPared(c, "der", () => { ventanal(c, 4.6, 1.75, 2.6, 0.95); });
   enPared(c, "frente", () => { for (const s of [-1, 1]) ventanal(c, 5.2, 2.1, s * 4.7, 0.65, false); o.caja(2.3, 0.44, 0.03, 0, 2.62, 0.02, EQL, "f"); o.cartel(1.7, 0.42, 0, 2.63, 0.04, atlas.chico("SALIDA")); });
   for (const [x, z] of [[-6, 0], [-2.5, -1.5], [1.5, 0.5]]) colgante(o, x, z, 2.35, H, acabado("#b08a4a", 0.35, 0.6)); for (let k = 0; k < 4; k++) colgante(o, -7 + k * 1.0, -3.9, 2.3, H, NEGRO);
+  // un taburete bajo cada uno de los que están sentados a la barra (la pieza solo trae los de los extremos, vacíos)
+  for (const x of TABURETES_BARRA.x) { const z = TABURETES_BARRA.z, y = TABURETES_BARRA.alto; o.redondo(0.2, 0.2, 0.015, x, 0.013, z, ALUMINIO, 14); o.redondo(0.025, 0.025, y - 0.07, x, 0.02, z, ALUMINIO, 8, false); o.redondo(0.19, 0.19, 0.06, x, y - 0.06, z, NEGRO, 16); }
   // segundo salón: sofá con mesa baja, y jardinera que separa el rincón del otro
   mueble(o, 1, -4.55, 0.014, 4.72, tela);
   o.caja(1.1, 0.34, 0.6, -4.55, 0.014, 3.7, NOGAL); o.caja(1.14, 0.03, 0.64, -4.55, 0.35, 3.7, NEGRO); o.redondo(0.07, 0.09, 0.2, -4.75, 0.38, 3.7, EQ2, 8);
