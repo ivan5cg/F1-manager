@@ -63,6 +63,38 @@ export interface OpcionesGala3D {
   onVolver: () => void;
 }
 
+/** El tablón del salón: quién está en el mercado, su equipo y si ya habéis hablado. */
+function tablonMercado(anio: number, candidatos: readonly CandidatoMercado[], colorDe: (c: CandidatoMercado) => string) {
+  const cv = document.createElement("canvas");
+  cv.width = 1000; cv.height = 600;
+  const g = cv.getContext("2d")!, FUENTE = '"Titillium Web", system-ui, sans-serif';
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const malla = new THREE.Mesh(new THREE.PlaneGeometry(3, 1.8), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
+  malla.position.set(1.5, 1.7, -5.72);
+  let vivo = true;
+  const pinta = () => {
+    g.fillStyle = "#0a1020"; g.fillRect(0, 0, 1000, 600);
+    g.fillStyle = "#c79a3e"; g.fillRect(0, 0, 1000, 10);
+    g.textBaseline = "middle"; g.textAlign = "left"; g.fillStyle = "#f4f6fa";
+    g.font = `900 62px ${FUENTE}`; g.fillText(`MERCADO ${anio}`, 40, 66);
+    g.textAlign = "right"; g.fillStyle = "#c79a3e"; g.font = `700 32px ${FUENTE}`; g.fillText(`${candidatos.length} pilotos`, 960, 70);
+    candidatos.slice(0, 6).forEach((c, i) => {
+      const y = 124 + i * 77;
+      g.fillStyle = i % 2 ? "#111a2e" : "#16213a"; g.fillRect(30, y, 940, 68);
+      g.fillStyle = colorDe(c); g.fillRect(30, y, 14, 68);
+      g.textAlign = "left"; g.fillStyle = "#ffffff"; g.font = `800 38px ${FUENTE}`; g.fillText(c.nombre, 66, y + 36, 580);
+      const estado = c.tanteo?.estado === "tanteado" ? "Tanteado" : c.tanteo ? "En conversación" : "Disponible";
+      g.textAlign = "right"; g.fillStyle = c.tanteo ? "#e7bd62" : "#9fb0c6"; g.font = `700 30px ${FUENTE}`; g.fillText(estado, 950, y + 36);
+    });
+    if (!candidatos.length) { g.textAlign = "center"; g.fillStyle = "#9fb0c6"; g.font = `700 40px ${FUENTE}`; g.fillText("Sin pilotos disponibles", 500, 330); }
+    tex.needsUpdate = true;
+  };
+  pinta();
+  void document.fonts?.load(`900 40px ${FUENTE}`).then(() => { if (vivo) pinta(); }).catch(() => {});
+  return { malla, dispose() { vivo = false; malla.geometry.dispose(); malla.material.dispose(); tex.dispose(); } };
+}
+
 /** La pantalla del escenario: el cartel de la gala o el premio que se está dando, con los colores del equipo. */
 function pantallaGala(anio: number) {
   const cv = document.createElement("canvas");
@@ -581,7 +613,7 @@ export async function abrirMercado3D(opts: OpcionesMercado3D): Promise<() => voi
   const toast = root.querySelector<HTMLElement>("#ft-toast")!;
   const fade = root.querySelector<HTMLElement>("#ft-fade")!;
   let vivo = true;
-  let cerrar = () => {};
+  let cerrar = () => {}, tablon: ReturnType<typeof tablonMercado> | undefined;
   const salir = (fn: () => void) => { if (!vivo) return; cerrar(); fn(); };
   root.querySelector<HTMLButtonElement>("#ft-back")!.onclick = () => salir(opts.onVolver);
   root.querySelector<HTMLButtonElement>("#ft-next")!.onclick = () => salir(opts.onNegociar);
@@ -597,6 +629,7 @@ export async function abrirMercado3D(opts: OpcionesMercado3D): Promise<() => voi
   cerrar = () => {
     vivo = false;
     escena.dispose();
+    tablon?.dispose();
     if (toastT !== null) window.clearTimeout(toastT);
   };
   const mio = opts.equipos.find((e) => e.id === opts.equipoJugador) ?? opts.equipos[0];
@@ -608,10 +641,12 @@ export async function abrirMercado3D(opts: OpcionesMercado3D): Promise<() => voi
     return () => {};
   }
   fade.classList.remove("on");
+  const colorDe = (c: CandidatoMercado) => opts.equipos.find((e) => e.id === c.equipoId)?.color ?? (c.serie ? "#c9a227" : "#6b7686");
+  tablon = tablonMercado(sig, opts.candidatos, colorDe);
+  montado.scene.add(tablon.malla);
 
   // ---------------------------------------------------------------- gente
   const sitio = new Map(montado.sitios.map((x) => [x.nombre, x] as [string, SitioMundo]));
-  const colorDe = (c: CandidatoMercado) => opts.equipos.find((e) => e.id === c.equipoId)?.color ?? (c.serie ? "#c9a227" : "#6b7686");
   type Puesto = { s: SitioMundo; rol: RolPersonaje; anim: AnimacionPersonaje; color: string; color2?: string; opciones?: Partial<OpcionesPersonaje> };
   const puestos: Puesto[] = [];
   const rotulos: PersonaEscena[] = [];
@@ -637,6 +672,11 @@ export async function abrirMercado3D(opts: OpcionesMercado3D): Promise<() => voi
       id: `cand_${c.abrev}`, etiqueta: c.nombre, icono: c.tanteo?.estado === "tanteado" ? "🤝" : c.tanteo ? "💬" : "👤",
       color: colorDe(c), x: s.x, y: 0, z: s.z, destacado: !!c.tanteo, alTocar: () => tarjetaCandidato(c),
     });
+  }
+  // dos representantes haciendo tiempo en las butacas
+  if ((opts.calidad ?? 2) > 0) for (const [i, nombre] of ["SITIO_agente_1", "SITIO_agente_2"].entries()) {
+    const s = sitio.get(nombre);
+    if (s) puestos.push({ s, rol: "vip", anim: i ? "sentado" : "sentado_hablar", color: i ? "#5a3b2e" : "#26364f", color2: "#d9dce2" });
   }
   // Garantizar al menos 3 agentes/directivos en el salón del mercado aunque la lista de candidatos venga vacía
   if (puestos.length < 3) {
@@ -1152,6 +1192,7 @@ export function crearVisorEscena(o: {
       });
       if (!m || !vivo) return null;
       montado = m;
+      if (import.meta.env?.DEV) (window as any).__visor3d = { renderer, scene: m.scene, camera };
       m.scene.add(aro);
       m.aplicarCalidad(calidad, calidad > 0 ? entornoDeSala(renderer) : null);
       const c = m.camaraInicial;

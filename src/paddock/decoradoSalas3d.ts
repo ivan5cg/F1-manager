@@ -5,7 +5,7 @@
 // ven. Lo que estorba el paso está también en `obstaculos` de data/interiores.json.
 import * as THREE from "three";
 import type { InteriorId } from "./interiores";
-import { ALUMINIO, Atlas, BLANCO, BLANCO_LISO, CHAPA, GRAFITO, LAMAS, LISO, LONA, LOSA, LOSAS, MADERA, MOQUETA, NEGRO, NOGAL, Obra, TARIMA, VERDE, acabado, levanta, materialesObra, mueble, type Acabado, type EdificioMundo, type Punto } from "./edificios3d";
+import { ALUMINIO, Atlas, BLANCO, BLANCO_LISO, CHAPA, GRAFITO, LAMAS, LISO, LONA, LOSA, LOSAS, MADERA, MOQUETA, NEGRO, NOGAL, Obra, PARQUE, TARIMA, VERDE, acabado, levanta, materialesObra, mueble, type Acabado, type EdificioMundo, type Punto } from "./edificios3d";
 
 export interface EquipoDecorado { id: string; nombre: string; color: string; color2?: string }
 export interface DecoradoSala {
@@ -22,14 +22,15 @@ export interface DecoradoSala {
 }
 
 /** Medidas de cada sala por dentro: medio ancho, medio fondo y alto. */
-export const MEDIDAS_SALA: Record<InteriorId | "zona_mixta" | "fabrica" | "gala", [number, number, number]> = {
+export const MEDIDAS_SALA: Record<InteriorId | "zona_mixta" | "fabrica" | "gala" | "mercado", [number, number, number]> = {
   garaje: [9.8, 7.28, 5.5], hospitality_baja: [8.8, 5.8, 3.6], hospitality_terraza: [8.95, 5.9, 3.2], oficina_tecnica: [6.8, 3.8, 3.0], sala_prensa: [7.8, 5.8, 4.0], direccion_carrera: [5.8, 4.8, 3.2],
-  zona_mixta: [4.78, 3.28, 3.6], fabrica: [11.78, 7.78, 5.4], gala: [14.78, 9.78, 6.0],
+  zona_mixta: [4.78, 3.28, 3.6], fabrica: [11.78, 7.78, 5.4], gala: [14.78, 9.78, 6.0], mercado: [7.78, 5.78, 3.4],
 };
 /** Taburetes de la barra del hospitality: los usan también los puestos de la gente (interiores.ts). */
 export const TABURETES_BARRA = { x: [-6.7, -5.5, -4.3], z: -3.35, alto: 0.72 };
 const TEXTOS = ["RUEDA DE PRENSA", "DIRECCIÓN DE CARRERA", "TELEMETRÍA", "BOX 1", "BOX 2", "DESARROLLO", "BIENVENIDOS", "SALIDA", "RECAMBIOS", "NEUMÁTICOS", "SILENCIO", "EN DIRECTO", "ZONA MIXTA"];
 const TEXTOS_FABRICA = ["TÚNEL DE VIENTO", "BANCO DE MOTOR", "TALLER", "DIRECCIÓN TÉCNICA", "AUTOCLAVE"];
+const TEXTOS_MERCADO = ["GRAN HOTEL", "BAR", "SALIDA"];
 const TEXTOS_GALA = ["FIN DE TEMPORADA", "CAMPEONES", "BIENVENIDOS"];
 
 type Lado = "fondo" | "frente" | "izq" | "der";
@@ -353,7 +354,74 @@ function gala(c: Ctx) {
   });
 }
 
-const SALAS: Partial<Record<string, (c: Ctx) => void>> = { garaje, hospitality_baja: hospitality, hospitality_terraza: terraza, oficina_tecnica: oficina, sala_prensa: prensa, direccion_carrera: direccion, zona_mixta: zonaMixta, fabrica, gala };
+/** El mercado de fichajes: salón de un gran hotel con chimenea, piano, butacas y la ciudad al anochecer. */
+function mercado(c: Ctx) {
+  const { o, atlas, W, D, H, EQ, EQ2 } = c, oro = acabado("#b98f3c", 0.32, 0.75), verde = acabado("#1f4038", 0.85), verde2 = acabado("#28503f", 0.85), marmol = acabado("#d8d4cb", 0.22, 0, LOSA), parque = acabado("#8a5c38", 0.38, 0, PARQUE), nogal = acabado("#5f3a22", 0.42, 0, PARQUE), cuero = acabado("#6b3a22", 0.45), piano = acabado("#0a0b0d", 0.12, 0.2), crema = acabado("#d9cfb8", 0.95, 0, MOQUETA), azul = acabado("#22304a", 0.95, 0, MOQUETA);
+  const conM = (m: THREE.Matrix4, haz: () => void) => { const M0 = o.M.clone(); o.M.multiply(m); haz(); o.M.copy(M0); };
+  const en = (x: number, z: number, giro: number, haz: () => void) => conM(new THREE.Matrix4().makeRotationY(giro).setPosition(x, 0, z), haz);
+  const luz = (x0: number, y0: number, x1: number, y1: number, z: number, k: number[]) => o.luzFija.cara(o.M, [x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z], new THREE.Color(k[0], k[1], k[2]), []);
+  // los cuadros y el letrero de la barra traían marcas
+  c.quitar.push([4.5, 1.0, -5.9, 7.1, 2.7, -5.6], [-7.9, 0.85, 0.0, -7.6, 2.4, 2.0], [-6.85, 1.8, -5.85, -4.65, 2.3, -5.6]);
+  // suelo: parqué, paso de mármol junto a la puerta y alfombras con cenefa
+  suelo(o, W * 2, D * 2, 0, 0, parque, 0.013); suelo(o, W * 2, 1.05, 0, 5.2, marmol, 0.0145); suelo(o, W * 2, 0.06, 0, 4.66, oro, 0.016);
+  const alfombra = (x: number, z: number, w: number, d: number, m: Acabado) => { suelo(o, w, d, x, z, m, 0.016); for (const s of [-1, 1]) { suelo(o, w - 0.3, 0.06, x, z + s * (d / 2 - 0.18), oro, 0.0175); suelo(o, 0.06, d - 0.3, x + s * (w / 2 - 0.18), z, oro, 0.0175); } };
+  alfombra(1.5, -1.5, 5.4, 4.2, azul); alfombra(-5.5, 3.1, 4.3, 2.6, crema); alfombra(5.7, -3.7, 3.6, 2.6, crema);
+  // paredes: zócalo de nogal, papel verde con molduras, cornisa y apliques
+  for (const l of ["izq", "der", "fondo", "frente"] as const) enPared(c, l, () => {
+    const w = (l === "izq" || l === "der" ? D : W) * 2, tramos = l === "frente" ? [[-W, 4.15], [5.85, W]] : [[-w / 2, w / 2]]; // la puerta, a x = -5 de la sala
+    for (const [a, b] of tramos) {
+      const an = b - a, xc = (a + b) / 2, n = Math.max(1, Math.round(an / 1.5));
+      o.caja(an, 1.0, 0.02, xc, 0, 0.011, nogal, "f"); o.caja(an, 0.05, 0.05, xc, 1.0, 0.025, oro, "ft"); o.caja(an, H - 1.05, 0.01, xc, 1.05, 0.006, verde, "f"); o.caja(an, 0.12, 0.08, xc, H - 0.14, 0.04, BLANCO_LISO, "fb"); o.caja(an, 0.03, 0.09, xc, H - 0.17, 0.045, oro, "f");
+      for (let k = 0; k < n; k++) { const x = a + ((k + 0.5) * an) / n, m = an / n - 0.24; o.caja(m, 1.85, 0.006, x, 1.22, 0.014, verde2, "f"); o.caja(m, 0.72, 0.006, x, 0.14, 0.024, acabado("#4a2c19", 0.45, 0, PARQUE), "f"); }
+      // apliques donde no hay barra, pantalla, cuadro ni espejo
+      const libre = (x: number) => (l === "fondo" ? (x > -3.5 && x < -0.4) || (x > 3.4 && x < 4.6) || x > 7.1 : l === "izq" ? Math.abs(x + 1) > 1.2 : true);
+      if (l !== "der") for (let k = 1; k < n; k++) { const x = a + (k * an) / n; if (!libre(x)) continue; o.caja(0.07, 0.16, 0.09, x, 1.72, 0.06, oro); luz(x - 0.06, 1.9, x + 0.06, 2.14, 0.115, [1, 0.72, 0.36]); luz(x - 0.09, 2.2, x + 0.09, 2.6, 0.018, [0.34, 0.33, 0.16]); }
+    }
+  });
+  // ventanal: la bahía al anochecer, con las torres encendidas
+  enPared(c, "der", () => {
+    const X = 1.2, a = X - 2.98, b = X + 2.98, cielo: [number, number[]][] = [[0.62, [0.05, 0.07, 0.13]], [1.15, [0.62, 0.30, 0.16]], [1.45, [0.46, 0.24, 0.27]], [1.8, [0.23, 0.19, 0.36]], [2.2, [0.11, 0.13, 0.30]], [2.72, [0.05, 0.08, 0.20]]];
+    for (let k = 1; k < cielo.length; k++) luz(a, cielo[k - 1][0], b, cielo[k][0], 0.035, k === 1 ? [0.05, 0.08, 0.14] : cielo[k][1]);
+    for (let k = 0, x = a; x < b - 0.12; k++) { const w = Math.min(0.24 + 0.09 * ((k * 5) % 4), b - x), h = 0.3 + 0.16 * ((k * 7) % 6); luz(x, 1.12, x + w - 0.03, 1.12 + h, 0.037, [0.035, 0.04, 0.075]); for (let i = 0; i < Math.floor(h / 0.09); i++) for (let j = 0; j < 3; j++) if ((i * 5 + j * 3 + k) % 4 < 2) luz(x + 0.03 + j * ((w - 0.08) / 3), 1.15 + i * 0.09, x + 0.065 + j * ((w - 0.08) / 3), 1.19 + i * 0.09, 0.039, [1, 0.74, 0.34]); luz(x + 0.02, 0.9 - 0.05 * (k % 3), x + 0.06, 1.1, 0.037, [0.42, 0.26, 0.12]); x += w; }
+    for (const s of [-1, 1]) { const x = X + s * 3.2; for (let k = 0; k < 5; k++) o.caja(0.1, 2.75, 0.06 + 0.04 * (k % 2), x - 0.2 + k * 0.1, 0.05, 0.08, acabado("#7a2230", 0.9), "frl"); o.caja(0.56, 0.05, 0.16, x, 1.15, 0.09, oro); } o.redondo(0.001, 0.001, 0.001, X, 2.86, 0.1, oro, 4); o.caja(7.0, 0.05, 0.06, X, 2.84, 0.12, oro);
+  });
+  // chimenea de mármol encendida, con espejo encima
+  enPared(c, "izq", () => {
+    const x = -1.0; o.caja(1.9, 1.15, 0.34, x, 0, 0.17, marmol); o.caja(2.1, 0.08, 0.44, x, 1.15, 0.22, marmol); o.caja(1.1, 0.78, 0.02, x, 0.04, 0.345, NEGRO, "f"); o.caja(1.24, 0.05, 0.05, x, 0.82, 0.35, oro); for (const s of [-1, 1]) o.caja(0.05, 0.82, 0.05, x + s * 0.6, 0.02, 0.35, oro); o.caja(2.0, 0.03, 0.6, x, 0.013, 0.62, piano, "tfrl");
+    for (let k = 0; k < 7; k++) { const fx = x - 0.36 + k * 0.12, h = 0.2 + 0.09 * ((k * 5) % 4), col: number[] = k % 2 ? [1, 0.42, 0.06] : [1, 0.72, 0.2]; o.luzFija.cara(o.M, [fx - 0.075, 0.14, 0.36 + 0.002 * k], [fx + 0.075, 0.14, 0.36 + 0.002 * k], [fx + 0.015, 0.14 + h, 0.36 + 0.002 * k], [fx - 0.015, 0.14 + h, 0.36 + 0.002 * k], new THREE.Color(...col), []); }
+    for (const q of [-0.12, 0.12]) o.viga([x - 0.38, 0.1, 0.38 + q * 0.3], [x + 0.38, 0.13, 0.38 - q * 0.3], 0.08, NOGAL);
+    o.caja(1.5, 1.25, 0.04, x, 1.45, 0.04, oro); o.caja(1.36, 1.11, 0.01, x, 1.52, 0.066, acabado("#9fb0b8", 0.06, 0.9), "f"); for (const s of [-0.75, 0.75]) { o.redondo(0.06, 0.05, 0.05, x + s, 1.23, 0.24, oro, 8); o.redondo(0.025, 0.025, 0.2, x + s, 1.28, 0.24, BLANCO_LISO, 8); luz(x + s - 0.015, 1.48, x + s + 0.015, 1.55, 0.24, [1, 0.8, 0.4]); }
+  });
+  // pared del fondo: marco de la pantalla, letrero de la barra y cuadro con los colores del equipo
+  enPared(c, "fondo", () => {
+    for (const y of [0.68, 2.62]) o.caja(3.3, 0.07, 0.1, 1.5, y, 0.05, oro); for (const s of [-1, 1]) o.caja(0.07, 2.0, 0.1, 1.5 + s * 1.62, 0.68, 0.05, oro);
+    o.caja(1.5, 0.36, 0.02, -5.75, 1.84, 0.12, piano, "f"); o.cartel(1.2, 0.3, -5.75, 1.87, 0.135, atlas.chico("GRAN HOTEL"), 0.95);
+    o.caja(2.0, 1.4, 0.04, 5.8, 1.3, 0.04, oro); o.caja(1.86, 1.26, 0.01, 5.8, 1.37, 0.066, crema, "f"); banda(o, 4.95, 0.35, 1.37, 2.63, 0.075, EQ, 0.7); banda(o, 5.4, 0.1, 1.37, 2.63, 0.075, piano, 0.7); banda(o, 5.6, 0.2, 1.37, 2.63, 0.075, EQ2, 0.45);
+  });
+  // rincón de butacas en el centro del salón, con velador
+  const butaca = (tela: Acabado) => { o.caja(0.78, 0.3, 0.74, 0, 0.1, 0, tela); o.caja(0.56, 0.12, 0.6, 0, 0.36, 0.05, tela); o.caja(0.78, 0.55, 0.16, 0, 0.36, -0.32, tela); for (const s of [-1, 1]) { o.caja(0.13, 0.24, 0.7, s * 0.34, 0.38, 0, tela); for (const q of [-1, 1]) o.caja(0.05, 0.1, 0.05, s * 0.32, 0.013, q * 0.3, oro); } };
+  o.redondo(1.75, 1.75, 0.001, -2.7, 0.0185, 1.75, oro, 40); o.redondo(1.68, 1.68, 0.001, -2.7, 0.0205, 1.75, acabado("#5b1f2b", 0.95, 0, MOQUETA), 40);
+  for (const [x, giro] of [[-3.75, Math.PI / 2], [-1.65, -Math.PI / 2]]) en(x, 1.75, giro, () => butaca(cuero));
+  o.redondo(0.05, 0.04, 0.5, -2.7, 0.03, 1.75, oro, 10, false); o.redondo(0.24, 0.2, 0.03, -2.7, 0.018, 1.75, oro, 20); o.redondo(0.42, 0.42, 0.035, -2.7, 0.52, 1.75, marmol, 28); for (const s of [-1, 1]) { o.redondo(0.075, 0.075, 0.008, -2.7 + s * 0.2, 0.556, 1.75, BLANCO_LISO, 12); o.redondo(0.03, 0.045, 0.06, -2.7 + s * 0.2, 0.563, 1.75, BLANCO_LISO, 10); }
+  c.sitios.push({ nombre: "SITIO_agente_1", x: -3.6, z: 1.75, yaw: Math.PI / 2 }, { nombre: "SITIO_agente_2", x: -1.8, z: 1.75, yaw: -Math.PI / 2 });
+  // piano de cola con la tapa abierta
+  en(4.7, 3.0, -0.35, () => {
+    const P: [number, number][] = [[-0.75, 0.7], [0.75, 0.7], [0.75, -0.1], [0.62, -0.55], [0.35, -0.85], [0.1, -1.25], [-0.25, -1.45], [-0.6, -1.4], [-0.75, -1.1]];
+    const tapa = (y: number, alza = 0) => { const q = ([x, z]: number[]): Punto => [x - (alza ? (x + 0.75) * (1 - Math.cos(alza)) : 0), y + (alza ? (x + 0.75) * Math.sin(alza) : 0), z]; for (let k = 1; k < P.length - 1; k++) { o.solido.cara(o.M, q(P[0]), q(P[k]), q(P[k + 1]), q(P[k + 1]), piano.c, [piano.r, piano.m, LISO]); o.solido.cara(o.M, q(P[k + 1]), q(P[k]), q(P[0]), q(P[0]), piano.c, [piano.r, piano.m, LISO]); } };
+    for (let k = 0; k < P.length; k++) { const a = P[k], b = P[(k + 1) % P.length]; for (const [p, q] of [[a, b], [b, a]]) o.solido.cara(o.M, [p[0], 0.62, p[1]], [q[0], 0.62, q[1]], [q[0], 0.92, q[1]], [p[0], 0.92, p[1]], piano.c, [piano.r, piano.m, LISO]); }
+    tapa(0.62); tapa(0.9); conM(new THREE.Matrix4().makeScale(0.93, 1, 0.93), () => o.caja(1.2, 0.01, 1.2, -0.05, 0.905, -0.1, oro, "t")); tapa(0.93, 0.62); o.viga([0.6, 0.92, -0.2], [0.42, 1.62, -0.2], 0.025, oro);
+    o.caja(1.5, 0.1, 0.32, 0, 0.62, 0.84, piano); o.caja(1.3, 0.02, 0.17, 0, 0.72, 0.87, BLANCO_LISO); for (let k = 0; k < 35; k++) if (![2, 6].includes(k % 7)) o.caja(0.018, 0.018, 0.1, -0.62 + k * 0.037, 0.735, 0.83, piano); o.caja(0.7, 0.3, 0.02, 0, 0.94, 0.55, piano);
+    for (const [x, z] of [[-0.62, 0.6], [0.62, 0.6], [-0.3, -1.15]]) { o.redondo(0.05, 0.07, 0.6, x, 0.03, z, piano, 10); o.redondo(0.05, 0.05, 0.03, x, 0.014, z, oro, 10); }
+    o.caja(0.75, 0.09, 0.34, 0, 0.42, 1.45, cuero); for (const s of [-1, 1]) for (const q of [-1, 1]) o.caja(0.05, 0.42, 0.05, s * 0.32, 0.013, 1.45 + q * 0.12, piano);
+  });
+  // carrito de maletas junto a la entrada
+  en(1.2, 5.0, 0.12, () => {
+    o.caja(1.05, 0.06, 0.58, 0, 0.16, 0, acabado("#6d1c28", 0.9)); for (const s of [-1, 1]) for (const q of [-1, 1]) { o.redondo(0.06, 0.06, 0.05, s * 0.42, 0.05, q * 0.2, NEGRO, 10); o.viga([s * 0.48, 0.2, q * 0.25], [s * 0.48, 1.45, q * 0.25], 0.03, oro); o.viga([s * 0.48, 1.45, q * 0.25], [0, 1.78, 0], 0.03, oro); }
+    o.caja(0.5, 0.56, 0.26, -0.2, 0.22, 0.08, cuero); o.caja(0.4, 0.42, 0.22, 0.25, 0.22, -0.05, azul); o.caja(0.42, 0.24, 0.28, -0.18, 0.78, 0.06, EQ); for (const y of [0.36, 0.62]) o.caja(0.51, 0.025, 0.27, -0.2, y, 0.08, oro);
+  });
+}
+
+const SALAS: Partial<Record<string, (c: Ctx) => void>> = { garaje, hospitality_baja: hospitality, hospitality_terraza: terraza, oficina_tecnica: oficina, sala_prensa: prensa, direccion_carrera: direccion, zona_mixta: zonaMixta, fabrica, gala, mercado };
 
 /** Lo que se ve fuera: el pit lane desde tu garaje y la plaza desde la terraza. */
 function exterior(sala: string, e: EquipoDecorado, vecinos: EquipoDecorado[], fino: boolean, atlas: Atlas): { obra: Obra; y: number } | null {
@@ -385,7 +453,7 @@ export function decorarSala(sala: string, e: EquipoDecorado, o: { fino: boolean;
   if (!haz || typeof document === "undefined") return null;
   const [W, D, H] = MEDIDAS_SALA[sala as InteriorId], gp = o.gp || "GRAN PREMIO", vecinos = (o.vecinos ?? []).filter((v) => v.id !== e.id).slice(0, sala === "gala" ? 11 : 4);
   const ficha = (clave: string, id: string, nombre: string, color: string, color2: string): EdificioMundo => ({ id, clave, x: 0, z: 0, rotY: 0, nombre, color, color2 });
-  const atlas = new Atlas([ficha("hospitality", "equipo", e.nombre, e.color, e.color2 ?? "#ffffff"), ficha("sala_prensa", "gp", gp, "#ffffff", "#ffffff"), ...vecinos.map((v) => ficha("garaje", v.id, v.nombre, v.color, v.color2 ?? "#ffffff"))].map((x) => ({ ...x, clave: `exterior/${x.clave}` })), sala === "fabrica" ? TEXTOS_FABRICA : sala === "gala" ? TEXTOS_GALA : [...TEXTOS, "CAFÉ", "ESPRESSO", "CAPPUCCINO"]);
+  const atlas = new Atlas([ficha("hospitality", "equipo", e.nombre, e.color, e.color2 ?? "#ffffff"), ficha("sala_prensa", "gp", gp, "#ffffff", "#ffffff"), ...vecinos.map((v) => ficha("garaje", v.id, v.nombre, v.color, v.color2 ?? "#ffffff"))].map((x) => ({ ...x, clave: `exterior/${x.clave}` })), sala === "fabrica" ? TEXTOS_FABRICA : sala === "gala" ? TEXTOS_GALA : sala === "mercado" ? TEXTOS_MERCADO : [...TEXTOS, "CAFÉ", "ESPRESSO", "CAPPUCCINO"]);
   const tinte = new THREE.Color(e.color), obra = new Obra(o.fino), techo = new Obra(o.fino);
   techo.dentro = true;
   const c: Ctx = { o: obra, techo, atlas, e, W, D, H, gp, pantallas: [], sitios: [], coches: [], quitar: [], vecinos,
