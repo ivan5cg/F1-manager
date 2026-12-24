@@ -342,10 +342,33 @@ const XMODE_WET_OFF = 0.22, XMODE_WET_ON = 0.15;
  *  - vsc: hay coche de seguridad virtual (desde 2015);
  *  - activeAero: aerodinámica activa Modo X / Modo Z en rectas (desde 2026; desactivada por la FIA en mojado).
  */
-export interface Era { ayuda: "mo" | "drs" | "ninguna"; ers: number; vsc: boolean; activeAero: boolean }
-export const ERA_2026: Era = { ayuda: "mo", ers: 1, vsc: true, activeAero: true };
+export interface Era {
+  ayuda: "mo" | "drs" | "ninguna";
+  ers: number;
+  vsc: boolean;
+  activeAero: boolean;
+  /** Reparto ICE / eléctrico (MGU-K) en potencia: 0,53/0,47 en 2026; 0,58/0,42 en 2027. */
+  iceShare?: number;
+  ersShare?: number;
+  /** Tope de cosecha eléctrica en frenada (kW): 350 en 2026, 375 en 2027. */
+  harvestKw?: number;
+  /** Multiplicador del salto de Modo Adelantamiento: 1 en 2026, 1,18 en 2027 (300→350 kW). */
+  moBonus?: number;
+  /** En lluvia/baja visibilidad (2027): se desactiva Modo Adelantamiento y se restringe Boost. */
+  wetNoMo?: boolean;
+  /** Distancia estándar de GP (km): 305 hasta 2026, 290 en 2027. */
+  raceKm?: number;
+  /** Multiplicador de flujo de combustible (+5 % en 2027 por ICE 400→420 kW). */
+  fuelFlowK?: number;
+  /** Alivio del recorte eléctrico en carrera (`energia`) al subir cosecha a 375 kW y bajar despliegue normal a 300 kW. */
+  trimRelief?: number;
+}
+export const ERA_2026: Era = { ayuda: "mo", ers: 1, vsc: true, activeAero: true, iceShare: 0.53, ersShare: 0.47, harvestKw: 350, moBonus: 1, wetNoMo: false, raceKm: 305, fuelFlowK: 1, trimRelief: 1 };
+/** Reglamento técnico y deportivo de 2027: 58/42 ICE/ERS (420/300 kW), cosecha 375 kW, MO 350 kW, 290 km y restricción en mojado. */
+export const ERA_2027: Era = { ayuda: "mo", ers: 0.89, vsc: true, activeAero: true, iceShare: 0.58, ersShare: 0.42, harvestKw: 375, moBonus: 1.18, wetNoMo: true, raceKm: 290, fuelFlowK: 1.05, trimRelief: 0.88 };
 /** Reglamento de una temporada (de 2010 en adelante). */
 export function eraOf(year: number): Era {
+  if (year >= 2027) return ERA_2027;
   if (year >= 2026) return ERA_2026;
   if (year >= 2014) return { ayuda: "drs", ers: 0.45, vsc: year >= 2015, activeAero: false };
   if (year >= 2011) return { ayuda: "drs", ers: 0.12, vsc: false, activeAero: false };
@@ -427,6 +450,8 @@ export interface SondaEvento {
 export interface TeamDef {
   id: string; nombre: string; motor: string; color: string;
   agarre: number; potencia: number; resistencia: number; desgaste: number;
+  /** Potencia/eficiencia eléctrica (MGU-K + despliegue) en las mismas unidades % que `potencia` (ICE). Sin ella, igual a `potencia`. */
+  potenciaErs?: number;
   /** Lo que gana (+) o pierde (−) el coche sobre su agarre en curva lenta, media y rápida (mismas unidades). */
   curvas?: [number, number, number];
   /**
@@ -1033,7 +1058,7 @@ export class Session {
   get ersLabel(): string | null { return this.era.ers <= 0 ? null : this.era.ers < 0.3 ? "KERS" : "Batería"; }
 
   constructor(public opt: SessionOptions) {
-    this.era = opt.era ?? ERA_2026;
+    this.era = opt.era ?? (opt.year ? eraOf(opt.year) : ERA_2026);
     this.kind = opt.kind;
     this.track = opt.track;
     applyNomination(this.track.def.compuestos, this.track.def.intermedio);
@@ -1084,13 +1109,15 @@ export class Session {
     {
       const ms = this.track.ms, tr = this.track, nP = tr.vref.length;
       const brake = ms.map(() => 0);
+      const harvestW = (this.era.harvestKw ?? 350) * 1e3;
+      const harvestMJ = (this.era.harvestKw ?? 350) / 1000;
       for (let i = 0; i < nP; i++) {
         const v0 = tr.vref[i], v1 = tr.vref[(i + 1) % nP];
         if (v1 >= v0) continue;
-        const ke = 0.5 * (MIN_MASS + 30) * (v0 * v0 - v1 * v1), cap = 350e3 * (tr.ds / Math.max(10, (v0 + v1) / 2));
+        const ke = 0.5 * (MIN_MASS + 30) * (v0 * v0 - v1 * v1), cap = harvestW * (tr.ds / Math.max(10, (v0 + v1) / 2));
         brake[tr.msOfPoint[i]] += Math.min(ERS_ETA * ke, cap) / 1e6;
       }
-      const lift = ms.map((m, i) => 0.35 * (1 - m.throttle) * this.tRef[i]);
+      const lift = ms.map((m, i) => harvestMJ * (1 - m.throttle) * this.tRef[i]);
       const off = ms.map((_, i) => brake[i] + ERS_LIFT * lift[i]);
       const on = ms.map((m, i) => m.throttle * clamp((345 - m.vAvg) / 60, 0.3, 1) * this.tRef[i]);
       const sOff = off.reduce((a, b) => a + b, 0) || 1, sOn = on.reduce((a, b) => a + b, 0) || 1;
@@ -1140,15 +1167,20 @@ export class Session {
     let t0 = 0, t1 = 0;
     for (const m of this.track.ms) { t0 += msTimeAtGrip(m, 1); t1 += msTimeAtGrip(m, 0.99); }
     this.secPerGrip = t1 - t0;
-    // 2026: ~70 kg para una carrera de 305 km
-    this.fuelPerLap = (72 * this.track.length) / 305000;
-    this.laps = opt.laps ?? this.track.laps;
+    // 2026: ~72 kg para 305 km; 2027: +5 % flujo de combustible en carreras acortadas a 290 km
+    const raceKm = this.era.raceKm ?? 305;
+    const fuelFlowK = this.era.fuelFlowK ?? 1;
+    this.fuelPerLap = (72 * fuelFlowK * this.track.length) / 305000;
+    const defaultLaps = this.kind === "RACE" && raceKm < 305
+      ? Math.min(this.track.laps, Math.max(1, Math.ceil((raceKm * 1000) / this.track.length)))
+      : this.track.laps;
+    this.laps = opt.laps ?? defaultLaps;
     this.durationS = (opt.minutes ?? 60) * 60;
     if (this.kind === "Q") { this.parts = partsFor(y2027 ? Q_PARTS_2027 : Q_PARTS, opt.entrants.length); this.breaks = y2027 ? Q_BREAKS_2027 : Q_BREAKS; }
     if (this.kind === "SQ") { this.parts = partsFor(SQ_PARTS, opt.entrants.length); this.breaks = y2027 ? SQ_BREAKS_2027 : SQ_BREAKS; }
     if (this.parts.length) this.durationS = this.parts[0].minutes * 60;
 
-    this.topTeam = { agarre: Math.max(...opt.entrants.map((e) => e.team.agarre)), potencia: Math.max(...opt.entrants.map((e) => e.team.potencia)) };
+    this.topTeam = { agarre: Math.max(...opt.entrants.map((e) => e.team.agarre)), potencia: Math.max(...opt.entrants.map((e) => this.teamPower(e.team))) };
     {
       const w = [0, 0, 0];
       this.track.ms.forEach((m, i) => { for (let b = 0; b < 3; b++) w[b] += m.band[b] * m.cornerSens * this.tRef[i]; });
@@ -2386,18 +2418,19 @@ export class Session {
     grip *= 1 + 0.5 * m.aero * m.cornerSens * air;
     let t = msTimeAtGrip(m, grip);
     const scale = t / this.tRef[m.i];
+    const teamPot = this.teamPower(c.team);
     let ersP = c.soc > 0.05 || c.ers === 0 ? ERS_POWER[c.ers] : -3.5;
     // Art. B7.2.1g.i: en baja adherencia (2027+), Boost solo inhibe la reducción de potencia y no añade potencia extra
     if ((this.opt.year ?? 2026) >= 2027 && this.lowGrip && c.ers >= 2) ersP = Math.min(0, ersP);
-    let power = (this.topTeam.potencia + (c.team.potencia - this.topTeam.potencia) * TEAM_SPREAD) * 0.6 + ENGINE_POWER[c.engine] + this.era.ers * ersP;
+    let power = (this.topTeam.potencia + (teamPot - this.topTeam.potencia) * TEAM_SPREAD) * 0.6 + ENGINE_POWER[c.engine] + this.era.ers * ersP;
     if (c.e.pu) power -= puPowerLoss(c.e.pu.elems ? puPowerLife(c.e.pu.elems, c.puKm) : puLife(c.e.pu.km0 + c.puKm));
     // un motor o una batería tocados no dan todo
     if (c.fault && (c.fault.what === "motor" || c.fault.what === "unidad de potencia" || c.fault.what === "turbo (TC)" || c.fault.what === "escape (EXH)" || c.fault.what === "MGU-K" || c.fault.what === "batería" || c.fault.what === "electrónica (PU-CE)")) power -= 1.2 * c.fault.lvl;
     const moZone = this.era.ayuda === "mo" ? m.xZone : m.drs;
     if (c.drs && moZone && (this.era.ayuda !== "mo" || c.soc > 0.05)) {
-      // en 2026 el modo adelantamiento mantiene los 350 kW hasta ~337 km/h cuando el modo normal recorta desde ~280 km/h:
-      // la ganancia real crece con la velocidad en recta
-      const moScale = this.era.ayuda === "mo" ? clamp((m.vAvg - 190) / 85, 0.35, 1.15) : 1;
+      // en 2026 el modo adelantamiento mantiene los 350 kW hasta ~337 km/h cuando el modo normal recorta desde ~280 km/h;
+      // en 2027 el modo normal baja a 300 kW pero MO mantiene 350 kW (moBonus = 1,18)
+      const moScale = this.era.ayuda === "mo" ? clamp((m.vAvg - 190) / 85, 0.35, 1.15) * (this.era.moBonus ?? 1) : 1;
       power += MO_POWER * moScale;
     }
     let dragCut = -c.team.resistencia - WATER_DRAG * Math.min(3, water);
@@ -2451,9 +2484,19 @@ export class Session {
     return Math.max(0, from - this.qualiEvo(this.durationS));
   }
 
+  /** Potencia efectiva del equipo según el reparto ICE / MGU-K del reglamento (53/47 en 2026; 58/42 en 2027). */
+  private teamPower(t: TeamDef): number {
+    if (t.potenciaErs === undefined) return t.potencia;
+    const iceW = this.era.iceShare ?? 0.53;
+    const ersW = this.era.ersShare ?? 0.47;
+    return iceW * t.potencia + ersW * t.potenciaErs;
+  }
+
   /** Eficiencia energética en tanda larga/carrera (compatibilidad si una partida antigua solo guardaba ritmoCarrera). */
   private teamEnergy(t: TeamDef): number {
-    return t.energia ?? (t.ritmoCarrera !== undefined ? clamp(1 - t.ritmoCarrera * 0.14, 0.88, 1.25) : 1);
+    const raw = t.energia ?? (t.ritmoCarrera !== undefined ? clamp(1 - t.ritmoCarrera * 0.14, 0.88, 1.25) : 1);
+    const relief = this.era.trimRelief ?? 1;
+    return relief === 1 ? raw : 1 + (raw - 1) * relief;
   }
 
   /** Lo que se pierde por no ir en modo de clasificación (gestión energética ERS y refrigeración en carrera/tandas largas). */
@@ -2605,8 +2648,9 @@ export class Session {
     const underFlag = this.flag !== "green" || ph.speed < 1;
     c.fuel -= (this.fuelLap(c) * ENGINE_FUEL[c.engine] * PUSH_FUEL[c.push] * (underFlag ? 0.5 : 1) * move) / L;
     if (!underFlag) {
-      // eficiencia de cosecha eléctrica en 2026: depende de la unidad de potencia y de la gestión energética (`energia`)
-      const ersEff = this.era.ers >= 0.8 ? clamp(1 + (c.team.potencia - 0.3) * 0.035 - (this.teamEnergy(c.team) - 1) * 0.18, 0.88, 1.06) : 1;
+      // eficiencia de cosecha eléctrica (2026/2027): depende de la parte eléctrica de la UP y de la gestión energética (`energia`)
+      const ersPot = c.team.potenciaErs ?? c.team.potencia;
+      const ersEff = this.era.ers >= 0.8 ? clamp(1 + (ersPot - 0.3) * 0.035 - (this.teamEnergy(c.team) - 1) * 0.18, 0.88, 1.06) : 1;
       // MJ por segundo en este minisector: lo recuperado (repartido por la vuelta según la energía de cada frenada) y
       // lo entregado según el modo; en 2027+ con Modo Adelantamiento activo se permite +0,5 MJ extra (Art. B7.2.1b.v)
       const moRec = (this.opt.year ?? 2026) >= 2027 && this.era.ayuda === "mo" && c.drsEligible ? 0.5 : 0;
@@ -2682,7 +2726,8 @@ export class Session {
    * adelantamiento si lo lleva) y vueltas hasta vaciarla (Infinity si no se vacía). Sin azar: es la cuenta del ingeniero.
    */
   ersOutlook(c: Car, mode = c.ers): { net: number; laps: number } {
-    const eff = this.era.ers >= 0.8 ? clamp(1 + (c.team.potencia - 0.3) * 0.035 - (this.teamEnergy(c.team) - 1) * 0.18, 0.88, 1.06) : 1;
+    const ersPot = c.team.potenciaErs ?? c.team.potencia;
+    const eff = this.era.ers >= 0.8 ? clamp(1 + (ersPot - 0.3) * 0.035 - (this.teamEnergy(c.team) - 1) * 0.18, 0.88, 1.06) : 1;
     const mo = this.era.ayuda === "mo" && c.drsEligible ? 0.35 : 0;
     const moRec = (this.opt.year ?? 2026) >= 2027 && this.era.ayuda === "mo" && c.drsEligible ? 0.5 : 0;
     const net = (this.ersLap + moRec) * eff - (this.ersLap - ERS_NET[mode]) - mo;

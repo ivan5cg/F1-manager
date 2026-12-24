@@ -2,7 +2,7 @@
 // mono, la gorra y los colores de SU equipo. Es pura (sin Three.js). Los pilotos que no están en
 // data/pilotos-aspecto.json (cantera, mercado, equipo propio) salen de un cálculo determinista por nombre.
 // Los rasgos de los titulares se definen en retratos.ts.
-import equiposJson from "../../data/equipos-2026.json";
+import equiposJson from "../../data/equipos-2027.json";
 import aspectosJson from "../../data/pilotos-aspecto.json";
 import { COMPLEXIONES, hashNombre, type ComplexionJefe } from "./jefes";
 import type { OpcionesPersonaje } from "./personajes";
@@ -62,7 +62,7 @@ export function opcionesDePiloto(
   };
 }
 
-/** Nombres de los pilotos titulares de un equipo según data/equipos-2026.json (vacío si no es un equipo real). */
+/** Nombres de los pilotos titulares de un equipo según data/equipos-2027.json (vacío si no es un equipo real). */
 export function pilotosDeEquipo(equipoId: string): string[] {
   return EQUIPOS.find((e) => e.id === equipoId)?.pilotos.map((p) => p.nombre) ?? [];
 }

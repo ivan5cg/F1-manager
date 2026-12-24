@@ -1,6 +1,6 @@
 # Reconstrucción de Singapur (Marina Bay)
 
-Vuelta completa en 19 tramos, con el trazado vigente desde 2023. Está oculta: se ve con `?tramos=singapur` y no está en `ACTIVADOS`. **El eje, el ancho, el relieve y la entrada a boxes sí cambian para todos los jugadores**, y con ellos los resultados de Singapur. También cambian los pórticos y las gradas, en `data/visuales/singapur.json`.
+Vuelta completa en 19 tramos, con el trazado vigente desde 2023. Los jugadores la ven desde el 24-12-2026 (`ACTIVADOS`). **El eje, el ancho, el relieve y la entrada a boxes sí cambian para todos los jugadores**, y con ellos los resultados de Singapur. También cambian los pórticos y las gradas, en `data/visuales/singapur.json`.
 
 ![Curvas 8 y 18, curva 1, y a bordo 9, 11 y 17: antes arriba y ahora abajo](visuales/singapur/antes-despues.webp)
 

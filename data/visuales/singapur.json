@@ -269,8 +269,9 @@
       "s": 4737,
       "brand": 5,
       "right": 10.5,
-      "left": 10.5,
-      "angle": 0
+      "left": 8.2,
+      "angle": 0,
+      "cantilever": -1
     },
     {
       "s": 477,

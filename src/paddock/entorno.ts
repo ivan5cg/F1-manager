@@ -197,11 +197,13 @@ export function calcularLuzSolar(
   if (esNoche) {
     zenitBase = 0x050914;
     horizBase = conFocosCircuito ? 0x162440 : 0x0e172a;
-    solColor = 0x8fb0e0;
-    solInt = conFocosCircuito ? 0.58 : 0.42;
-    hemiCielo = 0x2d426c;
-    hemiSuelo = 0x161922;
-    hemiInt = conFocosCircuito ? 0.38 : 0.28;
+    // la noche de un gran premio la iluminan los focos de la calle de boxes, no la luna: la luz principal es blanca y
+    // cae del lado de los garajes, y el suelo claro la devuelve. Con la de antes la gente se veía negra
+    solColor = conFocosCircuito ? 0xf4ecdc : 0xe6e2dc;
+    solInt = conFocosCircuito ? 1.05 : 0.9;
+    hemiCielo = 0x8493b4;
+    hemiSuelo = 0x4a4440;
+    hemiInt = conFocosCircuito ? 0.55 : 0.5;
     exposicion = conFocosCircuito ? 1.06 : 0.94;
   } else if (fase === "tarde") {
     const kTarde = clamp01((m - 17 * 60) / (2.25 * 60));
@@ -242,7 +244,7 @@ export function calcularLuzSolar(
   // Posición solar según la hora local (de este a oeste), más rasante para proyectar sombras con volumen
   let solPos: [number, number, number];
   if (esNoche) {
-    solPos = [-45, 78, 52];
+    solPos = [-42, 70, -66];
   } else {
     const fracDia = clamp01((m - 6.5 * 60) / (13 * 60)); // 0 alba, 0.5 mediodía, 1 ocaso
     const elev = Math.max(0.2, Math.sin(fracDia * Math.PI));
@@ -866,7 +868,7 @@ export function crearEntornoPaddock(opts: OpcionesEntorno3D): ControlEntorno3D {
   // 3. Vegetación perimetral por bioma (2-3 InstancedMesh, sin invadir el recinto)
   const MAX_ARBOLES = 90;
   // M2: en los circuitos con puerto no crecen árboles en el mar.
-  const arbolesData = posicionesVegetacion(semilla, MAX_ARBOLES, perfil.especies).filter((a) => !enElMar(circuitoId, a.x, a.z));
+  const arbolesData = posicionesVegetacion(semilla, MAX_ARBOLES, perfil.especies).filter((a) => !enElMar(circuitoId, a.x, a.z) && !(a.z < -58 && a.z > -78)); // ni en la recta de meta (edificios3d.ts)
   const vegGrupo = new THREE.Group();
   vegGrupo.name = "paddock_vegetacion";
   grupo.add(vegGrupo);
@@ -1135,6 +1137,11 @@ export function crearEntornoPaddock(opts: OpcionesEntorno3D): ControlEntorno3D {
     hemi.groundColor.setHex(luz.hemiSuelo);
     // M5: algo más de luz de cielo de día para levantar las zonas en sombra (de noche, la de siempre).
     hemi.intensity = luz.hemiIntensidad * (luz.esNoche ? 1 : 1.12);
+    if (luz.esNoche && calidad < 2) {
+      // sin todos los focos (y en la baja, sin luz de entorno), la reparten la principal y la del cielo
+      hemi.intensity *= calidad === 0 ? 2.6 : 1.35;
+      sol.intensity *= calidad === 0 ? 1.7 : 1.25;
+    }
     sol.shadow.intensity = luz.esNoche ? 0.62 : 0.74;
     renderer.toneMappingExposure = luz.exposicion;
 

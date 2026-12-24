@@ -1,6 +1,6 @@
 # Reconstrucción de Las Vegas
 
-Vuelta completa en 20 tramos. Está oculta: se ve con `?tramos=lasvegas` y no está en `ACTIVADOS`. **El eje, el ancho y los boxes sí cambian para todos los jugadores**, y con ellos los resultados de Las Vegas. También cambian los pórticos, las gradas, la Esfera y la Torre Eiffel, en `data/visuales/lasvegas.json` y `src/ui/landmarks.ts`.
+Vuelta completa en 20 tramos. Los jugadores la ven desde el 24-12-2026 (`ACTIVADOS`). **El eje, el ancho y los boxes sí cambian para todos los jugadores**, y con ellos los resultados de Las Vegas. También cambian los pórticos, las gradas, la Esfera y la Torre Eiffel, en `data/visuales/lasvegas.json` y `src/ui/landmarks.ts`.
 
 ![Curva 1, la Esfera y la 14 desde arriba, y a bordo la 1, la 7 y el Strip: antes arriba y ahora abajo](visuales/lasvegas/antes-despues.webp)
 
