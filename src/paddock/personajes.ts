@@ -948,7 +948,7 @@ export class GestorPersonajes {
   private camisetas = new Map<string, THREE.Texture>();
   private cambiarPrenda = new WeakMap<THREE.Object3D, () => void>();
   private relojCara = { value: 0 };
-  /** Sala con mucha gente (la gala): el detalle alto, solo de cerca. */
+  /** Sala con mucha gente (gala, prensa, presentación): el detalle alto, solo de cerca. */
   private multitud = false;
   private cacheRostros = new CacheRostrosPaddock();
   private retratos = new WeakMap<THREE.Object3D, RostroVisible & { cerca: boolean }>();
@@ -2095,7 +2095,7 @@ export class GestorPersonajes {
       this.raiz.remove(this.todos[i].grupo);
     }
     this.todos.length = 1;
-    this.multitud = sitios.length > 28;
+    this.multitud = sitios.length > 18;
 
     sitios.forEach((s, idx) => {
       const id = idx + 1;
