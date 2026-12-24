@@ -26,4 +26,4 @@ Llegan al zoom 19; Mónaco 2016 y Melbourne 2022 no tienen zoom 20.
 - Las fotos son de satélite tomadas en ángulo: con edificios altos, la calle se desplaza y queda en sombra. Hay que comprobar el encaje en cada una.
 
 ## Por dónde empezar
-Mónaco, Melbourne y Bakú están hechos. Quedan Las Vegas y Singapur.
+Mónaco, Melbourne y Bakú están hechos. Quedan Las Vegas y Singapur. Madrid va aparte, en `REFERENCIAS-MADRID.md`.

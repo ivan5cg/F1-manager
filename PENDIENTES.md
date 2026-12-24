@@ -38,10 +38,42 @@ Sustituye al plan de circuitos compilados en GLB (`PLAN-MAPAS-3D.md`), abandonad
 
 Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring, Baréin, Silverstone, Austin, Lusail, Interlagos, Estambul, Portimão, Shanghái, Montreal, Miami, Mónaco, Yeda, México, Yas Marina, Melbourne y Bakú. Se ven con `?tramos=ID`.
 - [ ] **Resto de circuitos**, una PR por circuito. Primero los del calendario de 2027 (`completa2027` en `data/calendario.json`), ordenados según lo que se ve en la foto (diciembre de 2026):
-      1. Dudoso: Madrid (sin construir en la foto).
-      2. Urbanos: Las Vegas y Singapur. La foto actual muestra la calle sin muros ni pianos; las tomas antiguas con el circuito montado están en `docs/REFERENCIAS-URBANOS.md`. Solo cubren una parte.
+      1. Madrid: se hace ya, con lo que hay (decidido por Iván el 24-12-2026). La foto lo enseña en obras, pero hay ficha oficial de cada curva y un plano. Ver `docs/REFERENCIAS-MADRID.md`. Se repasa con la ortofoto de 2026 cuando el IGN la publique, durante 2027.
+      2. Las Vegas y Singapur: la foto actual muestra la calle sin muros ni pianos, y las tomas antiguas con el circuito montado solo cubren una parte (`docs/REFERENCIAS-URBANOS.md`). Falta el vídeo a bordo (abajo).
       3. Fuera del calendario de 2027, al final: Fuji, Imola, Mugello, Nürburgring y Sepang.
 - [ ] **Activar para todos los jugadores** los que se vayan terminando: los ya activados están en `ACTIVADOS` (`src/ui/map3d/reconstruidos.ts`) y se apagan en Ajustes → «Circuitos detallados». Faltan Barcelona y Zandvoort, hechos y fuera del calendario; Zandvoort tiene un pino que invade la calle de boxes, a unos 380 m de recorrido.
+### Qué hace falta de Iván
+
+Los vídeos: una vuelta entera a bordo, de meta a meta y a velocidad normal, grabada a pantalla completa (1080p, horizontal, sin controles ni subtítulos) y adjuntada a la conversación. Si no cabe, en trozos. Se usan para medir y no se suben al repositorio.
+
+**Para terminar el calendario**
+
+| Circuito | Qué falta | Qué se necesita de Iván |
+|---|---|---|
+| Las Vegas | Todo. La foto solo enseña los boxes y la curva 1 | **Vídeo a bordo de 2025 o 2026.** Sin él, casi todos los muros serían inventados |
+| Singapur | Todo. La foto montada es de 2022, con el último sector antiguo | **Vídeo a bordo de 2023 o posterior** |
+| Madrid | Todo. Se puede empezar sin esperar | **Vídeo a bordo del gran premio de 2026**, para escapatorias, muros y pianos |
+
+**Para mejorar los hechos, por orden de utilidad**
+
+| Circuito | Qué se necesita de Iván | Para qué |
+|---|---|---|
+| Miami | Vídeo a bordo de 2025 o 2026 | Muros y defensas estimados |
+| Bakú | Vídeo a bordo, de cualquier año reciente | Pianos, cierre de las escapatorias y muros del centro |
+| Melbourne | Vídeo a bordo de 2022 o posterior | Muros de la orilla del lago (1960–4060 m) y pianos de las curvas 5, 8 y 9 |
+| Mónaco | Vídeo a bordo reciente | Muros y pianos de Tabac a la Piscina, que salen de una foto de 2014 o anterior |
+| Yeda | Vídeo a bordo reciente, y decir si convencen los colores planos de las escapatorias | Muros provisionales y accesos cerrados a ojo |
+| México | Vídeo a bordo de 2025 o 2026 | Si la escapatoria de las curvas 8 y 9 sigue pintada |
+| Portimão | Crear una cuenta en `cdd.dgterritorio.gov.pt`, bajar el modelo de alturas de 0,5 m de la zona del autódromo y adjuntarlo | Relieve y peraltes |
+| Silverstone | Bajar a mano el «LIDAR Composite DTM 1 m» del portal de la Environment Agency y adjuntarlo (ver «Relieve DTM») | Relieve y peraltes |
+| Estambul | Abrir en un navegador la ortofoto del catastro (`ortofotoapi0.tkgm.gov.tr`) y decir si carga | Confirmar el dibujo con una foto mejor |
+
+**En el móvil**, que no se puede probar desde la nube: fluidez de una carrera con lluvia en Spa, y de Yeda, Lusail, México y Melbourne, que son los que más cargan. Si alguno va a tirones, decir el modelo de teléfono.
+
+**De los demás no hace falta nada**: Spa, Baréin, Interlagos, Suzuka, Red Bull Ring, Monza, Hungaroring, Austin, Lusail, Shanghái, Montreal y Yas Marina. Lo que les falta es trabajo nuestro o depende de datos que aún no se han publicado.
+
+### Por circuito y por tema
+
 - [ ] **Barreras automáticas**: es lo que más trabajo manual da. El LIDAR de 0,5 m no las distingue (probado en Zandvoort).
 - [ ] **Zandvoort**: anotar la hierba junto a la pista.
 - [ ] **Spa**: peraltes. Las alturas de Valonia (`suelo` en `fuentes.json`) se leen punto a punto, y `peraltes.py` aún no sabe usarlas así.
@@ -50,6 +82,7 @@ Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring, Ba
 - [ ] **Suzuka**: peraltes, y la grava añadida a la salida de la segunda curva si una foto fechada la confirma.
 - [ ] **Boxes en 3D en el móvil**: medir la fluidez en un teléfono de verdad con varias paradas a la vez, y revisar las repeticiones.
 - [ ] **Coches encima unos de otros**: en clasificación quedan 16 solapes en los 31 circuitos (semilla 42), casi todos en la maniobra del garaje. En carrera la simulación solapa coches 1 s por gran premio, en adelantamientos; quitarlo obliga a recalibrar los adelantamientos.
+- [ ] **Bandera roja al pasar por la entrada a boxes**: un coche que en ese instante va a fondo por la entrada salta de golpe y toca el muro. Visto en Bakú y en Hungaroring con la semilla 7, también en el circuito normal; en las otras semillas probadas no ocurre.
 - [ ] **Decorado con tramos**: en el juego normal, ocho circuitos tienen algún puente declarado que no cabe, en varios porque choca con otro tramo de pista.
 - [ ] **Baréin**: peraltes (el modelo de alturas de 1 m del SLRB es de pago), y contrastar el eje con otra fuente entre las curvas 11 y 13.
 - [ ] **Silverstone**: peraltes (la descarga de alturas de la Environment Agency devuelve 429; ver «Relieve DTM»), y la grada de fuera de Club, que falta.
@@ -88,7 +121,6 @@ Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring, Ba
       - Decorado: las gradas de la orilla del lago y de la curva 9, por contrastar; y en el juego normal, las gravas y escapatorias, que no siguen la forma real.
       - Peraltes (falta un modelo de alturas abierto de 1 m).
 - [ ] **Bakú**:
-      - Necesita de Iván: probarlo en el móvil con `?tramos=baku` y decidir si se activa para todos.
       - Una foto o un vídeo a bordo del gran premio: los pianos, el cierre de las escapatorias y parte de los muros del centro son estimados.
       - Relieve: LIDAR abierto, si aparece. Fuera de la subida del castillo se ha rehecho a mano.
       - Adelantamientos: 68 por carrera con el eje corregido (54 antes) y un objetivo de 38. Entra en la calibración general, al acabar los circuitos.
