@@ -30,7 +30,7 @@ export function puertaDe(clave: string): { x: number; z: number } {
 
 // ------------------------------------------------------------------ geometría
 /** Acabados que pinta el sombreador de obra. */
-export const LISO = 0, CHAPA = 1, MADERA = 2, LOSA = 3, SETO = 4, REJILLA = 5, ASFALTO = 6, MOQUETA = 7;
+export const LISO = 0, CHAPA = 1, MADERA = 2, LOSA = 3, SETO = 4, REJILLA = 5, ASFALTO = 6, MOQUETA = 7, PARQUE = 8;
 export interface Acabado { c: THREE.Color; r: number; m: number; t: number }
 export const acabado = (c: THREE.ColorRepresentation, r = 0.6, m = 0, t = LISO): Acabado => ({ c: new THREE.Color(c), r, m, t });
 export const GRAFITO = acabado("#22272e", 0.45, 0.4), ALUMINIO = acabado("#a9b0b6", 0.35, 0.7), BLANCO = acabado("#d5d8da", 0.5, 0.05, CHAPA), BLANCO_LISO = acabado("#d5d8da", 0.5, 0.05), NOGAL = acabado("#8a5d3b", 0.65, 0, MADERA), TARIMA = acabado("#77695c", 0.8, 0, MADERA), LOSAS = acabado("#8c8e8f", 0.85, 0, LOSA), VERDE = acabado("#3f6b2c", 0.95, 0, SETO), NEGRO = acabado("#14171b", 0.6, 0.1), LAMAS = acabado("#6f777e", 0.5, 0.4, REJILLA), LONA = acabado("#e4e0d6", 0.85);
@@ -418,7 +418,8 @@ function materialObra(uNoche: { value: number }): THREE.MeshStandardMaterial {
       float junta(float x, float paso, float g) { float d = abs(fract(x / paso + 0.5) - 0.5) * paso, w = fwidth(x) + 0.0005; return (1.0 - smoothstep(g, g + w, d)) * clamp(g * 3.0 / w, 0.0, 1.0); }`)
       .replace("#include <color_fragment>", `#include <color_fragment>
         vec3 an = abs(vCara); vec2 q = an.y > 0.7 ? vMundo.xz : an.x > an.z ? vMundo.zy : vMundo.xy; float tipo = vExt.z, rugoso = 0.0, dentro = step(1.5, vExt.x);
-        if (tipo > 6.5) { vec2 lo = q / 0.5; diffuseColor.rgb *= (0.93 + 0.12 * azar(floor(lo))) * (0.90 + 0.18 * suaveR(q * 70.0) * clamp(1.0 - fwidth(q.x) * 40.0, 0.0, 1.0)); }
+        if (tipo > 7.5) { float fp = floor(q.y / 0.13); vec2 tp = vec2(floor(q.x / 1.15 + azar(vec2(fp, 3.0))), fp); float lp = min(fract(q.y / 0.13), 1.0 - fract(q.y / 0.13)) * 0.13; float cercaP = clamp(1.0 - fwidth(q.y) * 28.0, 0.0, 1.0); diffuseColor.rgb *= (0.86 + 0.26 * azar(tp)) * (0.94 + 0.12 * suaveR(vec2(q.x * 3.0, q.y * 60.0)) * cercaP) * (1.0 - 0.42 * cercaP * (1.0 - step(0.003, lp))); }
+        else if (tipo > 6.5) { vec2 lo = q / 0.5; diffuseColor.rgb *= (0.93 + 0.12 * azar(floor(lo))) * (0.90 + 0.18 * suaveR(q * 70.0) * clamp(1.0 - fwidth(q.x) * 40.0, 0.0, 1.0)); }
         else if (tipo > 5.5) { diffuseColor.rgb *= (0.86 + 0.2 * suaveR(q * 0.35)) * (0.9 + 0.2 * suaveR(q * 38.0) * clamp(1.0 - fwidth(q.x) * 30.0, 0.0, 1.0)) * (1.0 - 0.22 * exp(-pow((abs(q.y + 67.2) - 1.1) * 1.1, 2.0))); }
         else if (tipo > 4.5) { float l = fract(q.y / 0.11), v = clamp(fwidth(q.y) * 12.0, 0.0, 1.0); diffuseColor.rgb *= mix(mix(0.22, 1.1, smoothstep(0.25, 0.9, l)), 0.66, v); }
         else if (tipo > 3.5) { float n = suaveR(q * 26.0) * 0.6 + suaveR(q * 61.0) * 0.4; diffuseColor.rgb *= mix(0.28, 1.5, n) * mix(vec3(0.9, 1.0, 0.8), vec3(1.15, 1.05, 0.7), suaveR(q * 5.0)); }
@@ -432,7 +433,7 @@ function materialObra(uNoche: { value: number }): THREE.MeshStandardMaterial {
       // de noche, los focos de los vuelos y las propias salas bañan la fachada
       .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.80, 0.56) * uNoche * (1.0 - dentro) * (vCara.y < -0.5 ? 0.42 : vCara.y > 0.5 ? 0.12 : 0.24); totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.98, 0.94) * dentro * (vCara.y > 0.5 ? 0.34 : vCara.y < -0.5 ? 0.12 : 0.20 + 0.12 * smoothstep(0.0, 4.0, vMundo.y));");
   };
-  mat.customProgramCacheKey = () => "obra_v2";
+  mat.customProgramCacheKey = () => "obra_v3";
   return mat;
 }
 

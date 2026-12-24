@@ -17,8 +17,8 @@ describe("Decorado de las salas", () => {
   });
   after(() => { (globalThis as any).document = previo; });
 
-  it("las seis salas, la zona mixta, la fábrica y la gala lo llevan, dentro de sus paredes y sin pasarse de triángulos", () => {
-    for (const id of [...TODOS_LOS_INTERIORES, "zona_mixta", "fabrica", "gala"] as const) for (const fino of [true, false]) {
+  it("las seis salas, la zona mixta, la fábrica, la gala y el mercado lo llevan, dentro de sus paredes y sin pasarse de triángulos", () => {
+    for (const id of [...TODOS_LOS_INTERIORES, "zona_mixta", "fabrica", "gala", "mercado"] as const) for (const fino of [true, false]) {
       const d = decorarSala(id, equipo, { fino, gp: "GP de Prueba", vecinos })!, [W, D, H] = MEDIDAS_SALA[id];
       let tri = 0;
       d.grupo.traverse((m: any) => {
@@ -32,7 +32,7 @@ describe("Decorado de las salas", () => {
       assert.ok(tri > 200 && tri < 25000, `${id}: ${tri} triángulos`);
       d.dispose();
     }
-    assert.equal(decorarSala("mercado", equipo, { fino: true }), null);
+    assert.equal(decorarSala("presentacion", equipo, { fino: true }), null);
   });
 
   it("los operadores de dirección de carrera se sientan dentro de un obstáculo, no en medio del paso", () => {

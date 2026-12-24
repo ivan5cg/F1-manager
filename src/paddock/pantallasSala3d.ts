@@ -31,6 +31,7 @@ const POR_SALA: Record<string, Contenido[]> = {
   fabrica: ["vuelta", "circuito", "equipo"],
   zona_mixta: ["circuito", "equipo"],
   gala: ["marcas"],
+  mercado: ["equipo"],
 };
 
 type Ctx = CanvasRenderingContext2D;
