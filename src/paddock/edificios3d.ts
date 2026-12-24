@@ -30,7 +30,7 @@ export function puertaDe(clave: string): { x: number; z: number } {
 
 // ------------------------------------------------------------------ geometría
 /** Acabados que pinta el sombreador de obra. */
-const LISO = 0, CHAPA = 1, MADERA = 2, LOSA = 3, SETO = 4, REJILLA = 5;
+const LISO = 0, CHAPA = 1, MADERA = 2, LOSA = 3, SETO = 4, REJILLA = 5, ASFALTO = 6;
 interface Acabado { c: THREE.Color; r: number; m: number; t: number }
 const acabado = (c: THREE.ColorRepresentation, r = 0.6, m = 0, t = LISO): Acabado => ({ c: new THREE.Color(c), r, m, t });
 const GRAFITO = acabado("#22272e", 0.45, 0.4), ALUMINIO = acabado("#a9b0b6", 0.35, 0.7), BLANCO = acabado("#d5d8da", 0.5, 0.05, CHAPA), BLANCO_LISO = acabado("#d5d8da", 0.5, 0.05), NOGAL = acabado("#8a5d3b", 0.65, 0, MADERA), TARIMA = acabado("#77695c", 0.8, 0, MADERA), LOSAS = acabado("#8c8e8f", 0.85, 0, LOSA), VERDE = acabado("#3f6b2c", 0.95, 0, SETO), NEGRO = acabado("#14171b", 0.6, 0.1), LAMAS = acabado("#6f777e", 0.5, 0.4, REJILLA), LONA = acabado("#e4e0d6", 0.85);
@@ -59,15 +59,23 @@ class Lote {
 
 /** Los lotes de una zona del paddock y las herramientas para llenarlos. */
 class Obra {
-  solido = new Lote(3); cristal = new Lote(4); vidrio = new Lote(0); luz = new Lote(0); rotulo = new Lote(0); charco = new Lote(0);
+  solido = new Lote(3); cristal = new Lote(4); vidrio = new Lote(0); luz = new Lote(0); rotulo = new Lote(0); charco = new Lote(0); luzFija = new Lote(0);
+  /** Dentro de un garaje: las piezas reciben la luz del techo, de día y de noche, y sus focos no se apagan. */
+  dentro = false;
   M = new THREE.Matrix4();
   constructor(readonly fino: boolean) {}
 
   /** Caja apoyada en `y`, centrada en x y z. `caras`: cuáles se hacen (r l t b f a: derecha, izquierda, arriba, abajo, frente, atrás). */
   caja(w: number, h: number, d: number, x: number, y: number, z: number, a: Acabado, caras = "rltbfa") {
-    this.prisma(this.solido, w, h, d, x, y, z, a.c, [a.r, a.m, a.t], caras);
+    this.prisma(this.solido, w, h, d, x, y, z, a.c, [a.r + (this.dentro ? 2 : 0), a.m, a.t], caras);
   }
-  foco(w: number, h: number, d: number, x: number, y: number, z: number) { this.prisma(this.luz, w, h, d, x, y, z, new THREE.Color(1, 1, 1), [], "rltbfa"); }
+  foco(w: number, h: number, d: number, x: number, y: number, z: number) { this.prisma(this.dentro ? this.luzFija : this.luz, w, h, d, x, y, z, new THREE.Color(1, 1, 1), [], "rltbfa"); }
+  /** Pantalla encendida, con su gráfica y un par de líneas de datos, hacia la cara `cara` (f, r o l). */
+  pantallita(w: number, h: number, x: number, y: number, z: number, cara: "f" | "r" | "l", i: number) {
+    const c = [[0.03, 0.12, 0.24], [0.04, 0.17, 0.11], [0.05, 0.07, 0.10], [0.20, 0.05, 0.04]][i], de = cara === "f", s = cara === "l" ? -1 : 1;
+    const p = (an: number, al: number, du: number, dy: number, sale: number, col: number[]) => this.prisma(this.luzFija, de ? an : 0.004, al, de ? 0.004 : an, x + (de ? du : s * sale), y + dy, z + (de ? sale : du), new THREE.Color(...col), [], cara);
+    p(w, h, 0, 0, 0, c); p(w * 0.66, h * 0.07, -w * 0.1, h * 0.74, 0.004, [0.45, 0.5, 0.52]); p(w * 0.42, h * 0.07, -w * 0.2, h * 0.52, 0.004, [0.5, 0.36, 0.06]); p(w * 0.8, h * 0.05, 0, h * 0.24, 0.004, [0.08, 0.42, 0.2]);
+  }
   baranda(w: number, h: number, d: number, x: number, y: number, z: number) { this.prisma(this.vidrio, w, h, d, x, y, z, new THREE.Color("#9fb9c4"), [], "rlfa"); }
   /** Paño de cristal con sala detrás. `tipo`: 0 hospitality, 1 redacción, 2 sala de control. */
   ventana(w: number, h: number, d: number, x: number, y: number, z: number, color: THREE.Color, tipo: number, caras: string, suelo = y, alto = h) {
@@ -80,17 +88,17 @@ class Obra {
     if (caras.includes("r")) l.cara(M, [b, y, f], [b, y, t], [b, u, t], [b, u, f], c, e);
     if (caras.includes("l")) l.cara(M, [a, y, t], [a, y, f], [a, u, f], [a, u, t], c, e);
     if (caras.includes("t")) l.cara(M, [a, u, f], [b, u, f], [b, u, t], [a, u, t], c, e);
-    if (caras.includes("b")) l.cara(M, [a, y, t], [b, y, t], [b, y, f], [a, y, f], c, e);
+    if (caras.includes("b") && y > 0.001) l.cara(M, [a, y, t], [b, y, t], [b, y, f], [a, y, f], c, e);
   }
   /** Barra cuadrada entre dos puntos. */
   viga(p: Punto, q: Punto, g: number, a: Acabado) {
     const P = new THREE.Vector3(...p), Q = new THREE.Vector3(...q), eje = Q.clone().sub(P).normalize(), l = new THREE.Vector3().crossVectors(eje, Math.abs(eje.y) > 0.9 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0, 1, 0)).normalize(), v = new THREE.Vector3().crossVectors(l, eje);
     const e = (o: THREE.Vector3, s: number, t: number): Punto => { const r = o.clone().addScaledVector(l, (s * g) / 2).addScaledVector(v, (t * g) / 2); return [r.x, r.y, r.z]; };
-    for (const [s0, t0, s1, t1] of [[1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1], [-1, -1, 1, -1]]) this.solido.cara(this.M, e(P, s0, t0), e(P, s1, t1), e(Q, s1, t1), e(Q, s0, t0), a.c, [a.r, a.m, a.t]);
+    for (const [s0, t0, s1, t1] of [[1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1], [-1, -1, 1, -1]]) this.solido.cara(this.M, e(P, s0, t0), e(P, s1, t1), e(Q, s1, t1), e(Q, s0, t0), a.c, [a.r + (this.dentro ? 2 : 0), a.m, a.t]);
   }
   /** Tronco de cono (o cilindro) vertical, con tapa. */
   redondo(r0: number, r1: number, h: number, x: number, y: number, z: number, a: Acabado, lados = 10, tapa = true) {
-    const e = [a.r, a.m, a.t], p = (i: number, r: number, yy: number): Punto => { const t = (i / lados) * Math.PI * 2; return [x + Math.sin(t) * r, yy, z + Math.cos(t) * r]; };
+    const e = [a.r + (this.dentro ? 2 : 0), a.m, a.t], p = (i: number, r: number, yy: number): Punto => { const t = (i / lados) * Math.PI * 2; return [x + Math.sin(t) * r, yy, z + Math.cos(t) * r]; };
     for (let i = 0; i < lados; i++) {
       this.solido.cara(this.M, p(i, r0, y), p(i + 1, r0, y), p(i + 1, r1, y + h), p(i, r1, y + h), a.c, e);
       if (tapa && i % 2 === 0) this.solido.cara(this.M, [x, y + h, z], p(i, r1, y + h), p(i + 1, r1, y + h), p(i + 2, r1, y + h), a.c, e);
@@ -99,7 +107,7 @@ class Obra {
   /** Luz que sale por la fachada al suelo, de noche: `z` es la fachada. */
   /** Cilindro tumbado, con el eje en z: ruedas, toldos. */
   tumbado(r: number, d: number, x: number, y: number, z: number, a: Acabado, lados = 14) {
-    const e = [a.r, a.m, a.t], p = (i: number, zz: number): Punto => { const t = (i / lados) * Math.PI * 2; return [x + Math.cos(t) * r, y + Math.sin(t) * r, zz]; }, f = z + d / 2, t = z - d / 2;
+    const e = [a.r + (this.dentro ? 2 : 0), a.m, a.t], p = (i: number, zz: number): Punto => { const t = (i / lados) * Math.PI * 2; return [x + Math.cos(t) * r, y + Math.sin(t) * r, zz]; }, f = z + d / 2, t = z - d / 2;
     for (let i = 0; i < lados; i++) this.solido.cara(this.M, p(i, t), p(i + 1, t), p(i + 1, f), p(i, f), a.c, e);
     for (let i = 0; i < lados; i += 2) { this.solido.cara(this.M, [x, y, f], p(i, f), p(i + 1, f), p(i + 2, f), a.c, e); this.solido.cara(this.M, [x, y, t], p(i + 2, t), p(i + 1, t), p(i, t), a.c, e); }
   }
@@ -129,7 +137,7 @@ class Atlas {
   readonly W = 1024; readonly H: number; private cv = document.createElement("canvas"); private g: CanvasRenderingContext2D; readonly tex: THREE.CanvasTexture;
   private lista: EdificioMundo[]; private textos: string[];
   constructor(todos: EdificioMundo[]) {
-    this.textos = [...new Set(todos.filter((e) => /hospitality|sala_prensa|direccion|camion|garaje/.test(e.clave)).map((e) => e.nombre))];
+    this.textos = [...new Set(todos.filter((e) => /hospitality|sala_prensa|direccion|camion|garaje/.test(e.clave) && e.nombre).map((e) => e.nombre))];
     this.lista = todos.filter((e) => e.clave.includes("hospitality"));
     this.H = this.textos.length * 112 + 192 + 300;
     this.cv.width = this.W; this.cv.height = this.H;
@@ -409,20 +417,21 @@ function materialObra(uNoche: { value: number }): THREE.MeshStandardMaterial {
       // raya fina que se desvanece de lejos en vez de parpadear
       float junta(float x, float paso, float g) { float d = abs(fract(x / paso + 0.5) - 0.5) * paso, w = fwidth(x) + 0.0005; return (1.0 - smoothstep(g, g + w, d)) * clamp(g * 3.0 / w, 0.0, 1.0); }`)
       .replace("#include <color_fragment>", `#include <color_fragment>
-        vec3 an = abs(vCara); vec2 q = an.y > 0.7 ? vMundo.xz : an.x > an.z ? vMundo.zy : vMundo.xy; float tipo = vExt.z, rugoso = 0.0;
-        if (tipo > 4.5) { float l = fract(q.y / 0.11), v = clamp(fwidth(q.y) * 12.0, 0.0, 1.0); diffuseColor.rgb *= mix(mix(0.22, 1.1, smoothstep(0.25, 0.9, l)), 0.66, v); }
+        vec3 an = abs(vCara); vec2 q = an.y > 0.7 ? vMundo.xz : an.x > an.z ? vMundo.zy : vMundo.xy; float tipo = vExt.z, rugoso = 0.0, dentro = step(1.5, vExt.x);
+        if (tipo > 5.5) { diffuseColor.rgb *= (0.86 + 0.2 * suaveR(q * 0.35)) * (0.9 + 0.2 * suaveR(q * 38.0) * clamp(1.0 - fwidth(q.x) * 30.0, 0.0, 1.0)) * (1.0 - 0.22 * exp(-pow((abs(q.y + 67.2) - 1.1) * 1.1, 2.0))); }
+        else if (tipo > 4.5) { float l = fract(q.y / 0.11), v = clamp(fwidth(q.y) * 12.0, 0.0, 1.0); diffuseColor.rgb *= mix(mix(0.22, 1.1, smoothstep(0.25, 0.9, l)), 0.66, v); }
         else if (tipo > 3.5) { float n = suaveR(q * 26.0) * 0.6 + suaveR(q * 61.0) * 0.4; diffuseColor.rgb *= mix(0.28, 1.5, n) * mix(vec3(0.9, 1.0, 0.8), vec3(1.15, 1.05, 0.7), suaveR(q * 5.0)); }
         else if (tipo > 2.5) { diffuseColor.rgb *= (0.92 + 0.12 * azar(floor(q / 0.6 + 0.5))) * (0.94 + 0.1 * suaveR(q * 9.0)) * (1.0 - 0.45 * max(junta(q.x, 0.6, 0.004), junta(q.y, 0.6, 0.004))); }
         else if (tipo > 1.5) { float f = floor(q.y / 0.115 + 0.5); diffuseColor.rgb *= (0.78 + 0.34 * azar(vec2(f, floor(q.x / 2.3 + azar(vec2(f, 3.0)))))) * (0.9 + 0.2 * suaveR(vec2(q.x * 3.0, q.y * 90.0))) * (1.0 - 0.72 * junta(q.y + 0.0575, 0.115, 0.007)); }
         else if (tipo > 0.5) { vec2 pan = vec2(1.2, 0.8); float t = azar(floor(q / pan + 0.5)); diffuseColor.rgb *= (0.955 + 0.07 * t) * (1.0 - 0.6 * max(junta(q.x + 0.6, 1.2, 0.007), junta(q.y + 0.4, 0.8, 0.007))); rugoso = 0.09 * (t - 0.5); }
         // suciedad junto al suelo y chorretones muy leves
         if (an.y < 0.7) diffuseColor.rgb *= mix(0.72, 1.0, smoothstep(0.0, 0.55, vMundo.y + 0.12 * suaveR(q * vec2(4.0, 1.0)))) * (0.96 + 0.05 * suaveR(q * vec2(6.0, 0.5)));`)
-      .replace("#include <roughnessmap_fragment>", "float roughnessFactor = clamp(vExt.x + rugoso, 0.05, 1.0);")
+      .replace("#include <roughnessmap_fragment>", "float roughnessFactor = clamp(vExt.x - 2.0 * dentro + rugoso, 0.05, 1.0);")
       .replace("#include <metalnessmap_fragment>", "float metalnessFactor = vExt.y;")
       // de noche, los focos de los vuelos y las propias salas bañan la fachada
-      .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.80, 0.56) * uNoche * (vCara.y < -0.5 ? 0.42 : vCara.y > 0.5 ? 0.12 : 0.24);");
+      .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.80, 0.56) * uNoche * (1.0 - dentro) * (vCara.y < -0.5 ? 0.42 : vCara.y > 0.5 ? 0.12 : 0.24); totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.98, 0.94) * dentro * (vCara.y > 0.5 ? 0.34 : vCara.y < -0.5 ? 0.12 : 0.20 + 0.12 * smoothstep(0.0, 4.0, vMundo.y));");
   };
-  mat.customProgramCacheKey = () => "obra_v1";
+  mat.customProgramCacheKey = () => "obra_v2";
   return mat;
 }
 
@@ -602,8 +611,85 @@ function garaje(o: Obra, e: EdificioMundo, atlas: Atlas) {
   for (const y of [6.55, 7.0]) o.caja(9.8, 0.04, 0.04, 0, y, -0.4, ALUMINIO); for (let k = 0; k <= 5; k++) o.caja(0.045, 1.0, 0.045, -4.85 + k * 1.94, 6.03, -0.4, ALUMINIO);
   o.redondo(0.035, 0.02, 1.9, 0.4, 6.02, -2.4, ALUMINIO, 6, false); o.redondo(0.08, 0.42, 0.14, -0.6, 6.7, -2.6, BLANCO_LISO, 8); o.redondo(0.03, 0.03, 0.7, -0.6, 6.02, -2.6, ALUMINIO, 6, false);
   // costados que dan a los pasillos: zócalo oscuro, chapa clara y una línea de luz
-  for (const s of [-1, 1]) { const c = s > 0 ? "r" : "l"; o.caja(0.02, 3.3, 19.4, s * 5.002, 0, -9.9, oscuro, c); o.caja(0.02, 2.7, 19.4, s * 5.004, 3.3, -9.9, BLANCO, c); o.caja(0.06, 0.1, 19.4, s * 5.0, 3.24, -9.9, EQL); o.foco(0.03, 0.03, 19.2, s * 5.02, 3.2, -9.9); }
+  for (const l of [-1, 1]) { const c = l > 0 ? "r" : "l"; o.caja(0.02, 3.3, 19.6, l * 4.98, 0, -10, oscuro, c); o.caja(0.02, 2.7, 19.6, l * 4.98, 3.3, -10, BLANCO, c); o.caja(0.06, 0.1, 19.2, l * 4.99, 3.24, -9.9, EQL); o.foco(0.03, 0.03, 19.2, l * 5.02, 3.2, -9.9); }
+  o.caja(10, 0.02, 20, 0, 5.98, -10, BLANCO, "t");
   o.charcoLuz(9, 5, 0.3);
+  box(o, e, atlas, { EQ, EQL, EQ2, oscuro });
+}
+
+/** El box por dentro y su frente al pit lane. Aquí x va de 0 a 10 y z de -4 (fondo) a 10 (portón), como en la pieza de Blender. */
+function box(o: Obra, e: EdificioMundo, atlas: Atlas, { EQ, EQL, EQ2, oscuro }: Record<string, Acabado>) {
+  const M0 = o.M.clone(), fino = o.fino, HP = 4.4;
+  o.M.multiply(new THREE.Matrix4().makeRotationY(Math.PI)).multiply(new THREE.Matrix4().makeTranslation(-5, 0, 10));
+  const resina = acabado("#a9adb0", 0.16, 0), pared = acabado("#c9cdd0", 0.45, 0.05, CHAPA), techo = acabado("#2a2e33", 0.8), tapa = acabado("#d3d6d8", 0.3, 0.1), goma = acabado("#17191c", 0.9), acero = acabado("#aeb4b9", 0.25, 0.8), negro = acabado("#101316", 0.5, 0.2);
+  o.dentro = true;
+  // suelo de resina con las plazas de los coches, techo registrable y paredes
+  o.caja(9.4, 0.02, 14, 5, 0, 3, resina, "t"); o.caja(9.4, 0.004, 0.22, 5, 0.02, 9.6, EQL, "t");
+  for (const x of [3, 7]) { for (const d of [-1.3, 1.3]) o.caja(0.07, 0.006, 6.2, x + d, 0.02, 4.2, EQL, "t"); o.caja(2.67, 0.006, 0.07, x, 0.02, 1.1, EQL, "t"); }
+  o.caja(9.4, 0.02, 14, 5, HP, 3, techo, "b");
+  for (const l of [0, 1]) {
+    const s = l ? -1 : 1, x = l ? 9.7 : 0.3, c = l ? "l" : "r", en = (d: number) => x + s * d;
+    o.caja(0.02, HP, 14, x, 0, 3, pared, c); o.caja(0.02, 0.5, 14, en(0.012), 0, 3, oscuro, c); o.caja(0.02, 0.34, 14, en(0.012), 3.25, 3, EQL, c); o.caja(0.02, 0.05, 14, en(0.016), 3.17, 3, EQ2, c);
+    // banco de trabajo con cajoneras, panel de herramientas y pantalla
+    o.caja(0.62, 0.9, 5.2, en(0.33), 0.05, 5.7, EQ); o.caja(0.66, 0.05, 5.26, en(0.34), 0.95, 5.7, acero); o.caja(0.6, 0.06, 5.2, en(0.31), 0, 5.7, negro);
+    for (let k = 0; k < 5; k++) { const z = 3.62 + k * 1.04; for (let h = 0; h < (fino ? 4 : 2); h++) { const q = fino ? 1 : 2; o.caja(0.02, 0.17 * q, 0.96, en(0.645), 0.12 + h * 0.2 * q, z, k % 2 ? EQL : oscuro, c); o.caja(0.03, 0.02, 0.5, en(0.66), 0.25 * q + h * 0.2 * q, z, acero, c + "t"); } }
+    o.caja(0.05, 1.15, 5.0, en(0.04), 1.45, 5.7, negro, c + "t"); o.foco(0.05, 0.03, 4.8, en(0.12), 2.66, 5.7);
+    if (fino) {
+      for (let k = 0; k < 12; k++) o.caja(0.03, 0.2 + 0.09 * ((k * 5) % 4), 0.035 + 0.03 * (k % 2), en(0.085), 1.62 + 0.38 * (k % 2), 3.5 + k * 0.38, k % 4 === 1 ? EQL : acero, c + "t");
+      for (const [z, h, a] of [[4.0, 0.22, EQL], [5.1, 0.3, negro], [6.4, 0.18, acero], [7.5, 0.26, EQ2]] as [number, number, Acabado][]) o.caja(0.34, h, 0.42, en(0.3), 1.0, z, a);
+    }
+    // estantería con las ruedas de reserva, en sus mantas
+    for (const z of [-3.75, -1.95, -0.15, 1.65]) o.caja(0.9, 2.55, 0.06, en(0.47), 0, z, GRAFITO); for (const y of [0.12, 1.32, 2.5]) o.caja(0.9, 0.06, 5.4, en(0.47), y, -1.05, GRAFITO);
+    for (let k = 0; k < 3; k++) for (const y of [0.18, 1.38]) for (const d of fino ? [-0.42, 0.42] : [0]) { const z = -2.85 + k * 1.8 + d; o.redondo(0.35, 0.35, 1.0, en(0.48), y, z, goma, fino ? 8 : 6); o.redondo(0.362, 0.362, 0.24, en(0.48), y + 0.4, z, (k + (y > 1 ? 1 : 0)) % 2 ? EQL : EQ2, fino ? 8 : 6, false); }
+  }
+  // fondo: panel del equipo con su nombre, pantallas y el puesto de los ingenieros
+  o.caja(9.4, HP, 0.02, 5, 0, -4, oscuro, "f"); o.caja(5.9, 2.0, 0.05, 5, 1.9, -3.99, EQ, "f"); o.nombreGrande(5.2, 0.62, 5, 3.12, -3.93, e.nombre, atlas); o.foco(5.9, 0.03, 0.03, 5, 3.92, -3.93);
+  for (const x of [3.2, 6.8]) o.caja(1.62, 0.95, 0.05, x, 1.95, -3.965, negro, "f");
+  o.caja(1.0, 2.2, 0.04, 5, 0, -3.97, negro, "f"); o.caja(0.05, 0.5, 0.06, 5.36, 0.9, -3.94, acero, "f");
+  o.caja(1.05, 0.06, 3.0, 5, 0.94, 0.9, tapa); for (const z of [-0.45, 2.25]) o.caja(0.95, 0.94, 0.06, 5, 0, z, EQ); o.caja(0.7, 0.8, 2.6, 5, 0.06, 0.9, oscuro);
+  for (const z of [-0.05, 0.9, 1.85]) for (const s of [-1, 1]) { o.caja(0.03, 0.36, 0.62, 5 + s * 0.14, 1.12, z, negro, "rlt"); o.pantallita(0.56, 0.3, 5 + s * 0.158, 1.15, z, s > 0 ? "r" : "l", Math.round(z + s + 2) % 4); }
+  if (fino) for (const [x, z] of [[4.2, 0.2], [5.8, 1.6]]) { o.redondo(0.02, 0.02, 0.62, x, 0.02, z, acero, 5, false); o.redondo(0.17, 0.17, 0.06, x, 0.64, z, negro, 8); }
+  // sobre cada coche: marco de luz, brazo con mangueras de aire y pantalla (las pinta garajesDetalle3d.ts)
+  for (const x of [3, 7]) {
+    for (const d of [-1.15, 1.15]) { o.caja(0.16, 0.08, 6.0, x + d, HP - 0.1, 4.2, negro); o.foco(0.1, 0.02, 5.9, x + d, HP - 0.12, 4.2); } for (const z of [1.25, 7.15]) o.foco(2.2, 0.02, 0.1, x, HP - 0.12, z);
+    o.caja(0.1, 0.1, 5.2, x, 3.5, 4.4, acero); for (const z of [2.2, 6.6]) o.caja(0.06, 0.8, 0.06, x, 3.58, z, acero); o.caja(1.2, 0.76, 0.05, x, 2.97, 1.0, negro); o.caja(0.05, 0.7, 0.05, x, 3.7, 0.99, acero);
+    if (fino) for (const [d, z] of [[-0.9, 3.0], [0.9, 5.8]]) { o.viga([x, 3.5, z], [x + d, 3.3, z], 0.04, acero); o.viga([x + d, 3.3, z], [x + d * 1.05, 1.5, z + 0.15], 0.03, EQL); o.caja(0.07, 0.2, 0.12, x + d * 1.05, 1.32, z + 0.15, negro); }
+  }
+  o.dentro = false;
+  // frente al pit lane: pilares, dintel, friso con el nombre y tambor de la persiana
+  for (const l of [0, 1]) { const x = l ? 9.75 : 0.25; o.caja(0.5, 6, 0.5, x, 0, 9.76, oscuro); o.caja(0.2, HP - 0.5, 0.03, x, 0.4, 10.02, EQL, "f"); o.caja(0.52, 0.4, 0.54, x, 0, 9.76, EQ2); o.foco(0.03, HP - 0.7, 0.02, x + (l ? -0.17 : 0.17), 0.5, 10.03); }
+  o.caja(9.0, 1.6, 0.4, 5, HP, 9.8, oscuro); o.caja(10, 0.22, 0.1, 5, HP - 0.02, 10.02, EQL); o.caja(9.0, 0.34, 0.5, 5, HP - 0.34, 9.6, LAMAS); o.nombreGrande(8.2, 1.12, 5, HP + 0.32, 10.015, e.nombre, atlas); o.caja(10.02, 0.16, 0.5, 5, 5.92, 9.82, GRAFITO); o.foco(9.0, 0.03, 0.03, 5, 5.88, 10.04);
+  // en el suelo del pit lane, el nombre del equipo delante de su puesto
+  const w = Math.min(5.6, e.nombre.length * 0.5 + 1), [u0, v0, u1, v1] = atlas.nombre(e.nombre), f = Math.min(1, e.nombre.length * 0.057 + 0.05), um = (u0 + u1) / 2, ua = ((u1 - u0) * f) / 2, h = Math.min(1.1, (w * 108) / (1024 * f));
+  o.rotulo.cara(o.M, [5 - w / 2, 0.035, 11.2 + h], [5 + w / 2, 0.035, 11.2 + h], [5 + w / 2, 0.035, 11.2], [5 - w / 2, 0.035, 11.2], new THREE.Color(0.8, 0.8, 0.8), [], [um - ua, v0, um + ua, v0, um + ua, v1, um - ua, v1]);
+  o.M.copy(M0);
+}
+
+/** La recta de meta, detrás del muro: asfalto con la parrilla pintada, la línea y el muro del otro lado. Origen en su eje. */
+function recta(o: Obra) {
+  const L = 370, A = 14.4, y = -0.1, asfalto = acabado("#4a4d52", 0.88, 0, ASFALTO), blanco = acabado("#d9dbdb", 0.7), rojo = acabado("#b8121c", 0.6);
+  const raya = (w: number, d: number, x: number, z: number, m = blanco) => o.caja(w, 0.012, d, x, y, z, m, "t");
+  o.caja(L, 0.004, A, 0, y, 0, asfalto, "t");
+  for (const s of [-1, 1]) raya(L, 0.16, 0, s * (A / 2 - 0.35));
+  raya(0.5, A - 0.9, 8, 0);
+  for (let k = 0; k < 22; k++) { const x = -k * 8, z = k % 2 ? 2.9 : -2.9; raya(0.16, 2.5, x, z); for (const s of [-1, 1]) raya(1.1, 0.12, x - 0.5, z + s * 1.25); }
+  o.caja(L, 1.0, 0.4, 0, y, -A / 2 - 0.5, acabado("#b9bbb9", 0.85, 0, LOSA), "tf"); o.caja(L, 0.18, 0.02, 0, 0.45, -A / 2 - 0.29, rojo, "f");
+  for (let x = -L / 2; x <= L / 2; x += o.fino ? 6 : 12) o.caja(0.08, 2.2, 0.08, x, 0.9, -A / 2 - 0.6, ALUMINIO, "rlf"); for (const h of [1.6, 2.3, 3.0]) o.caja(L, 0.03, 0.03, 0, h, -A / 2 - 0.6, ALUMINIO, "f");
+}
+
+/** Muro de boxes: un tramo de hormigón con su valla y el puesto de mando de un equipo. El frente (+z) mira a los garajes. */
+function muroBoxes(o: Obra, e: EdificioMundo, atlas: Atlas) {
+  const L = 13, hormigon = acabado("#b9bbb9", 0.85, 0, LOSA), negro = acabado("#111417", 0.45, 0.2), acero = acabado("#aeb4b9", 0.25, 0.8);
+  o.caja(L, 1.05, 0.5, 0, 0, -0.75, hormigon); o.caja(L, 0.12, 0.56, 0, 1.05, -0.75, acabado("#e8e8e6", 0.6)); o.caja(L, 0.16, 0.02, 0, 0.62, -0.49, acabado("#c8141f", 0.5), "f");
+  for (let x = -L / 2; x < L / 2; x += 3.25) o.caja(0.07, 2.1, 0.07, x, 1.15, -0.9, acero); for (const y of [1.6, 2.4, 3.2]) o.caja(L, 0.03, 0.03, 0, y, -0.9, acero); o.baranda(L, 1.9, 0.01, 0, 1.25, -0.92);
+  if (!e.nombre) return;
+  const tinte = new THREE.Color(e.color), EQL = acabado(tinte, 0.34, 0.12), EQ2 = acabado(e.color2, 0.4, 0.1), oscuro = acabado(tinte.clone().multiplyScalar(0.10).addScalar(0.014), 0.4, 0.3);
+  // plataforma, mesa con monitores hacia el pit lane, taburetes y techo con el nombre
+  o.caja(5.6, 0.22, 1.5, 0, 0, 0.25, GRAFITO); o.caja(5.6, 0.03, 0.06, 0, 0.19, 0.99, EQL); o.caja(5.3, 0.95, 0.5, 0, 0.22, -0.22, oscuro); o.caja(5.4, 0.05, 0.66, 0, 1.17, -0.16, acero);
+  for (let k = 0; k < 6; k++) { const x = -2.2 + k * 0.88; for (const y of [1.3, 1.78]) { o.caja(0.8, 0.44, 0.04, x, y, -0.36, negro); o.pantallita(0.74, 0.38, x, y + 0.03, -0.335, "f", (k * 3 + (y > 1.5 ? 1 : 0)) % 4); } if (o.fino || k % 2 === 0) { o.redondo(0.022, 0.022, 0.6, x, 0.22, 0.45, acero, 5, false); o.redondo(0.17, 0.15, 0.08, x, 0.82, 0.45, k % 2 ? EQL : negro, 6); o.caja(0.32, 0.28, 0.04, x, 0.92, 0.62, k % 2 ? EQL : negro); } }
+  for (const s of [-1, 1]) { o.caja(0.1, 2.7, 0.1, s * 2.72, 0.22, -0.4, GRAFITO); o.viga([s * 2.72, 2.4, -0.4], [s * 2.72, 2.85, 0.9], 0.07, GRAFITO); }
+  o.caja(5.9, 0.1, 1.9, 0, 2.9, 0.2, oscuro); o.caja(5.9, 0.5, 0.06, 0, 2.95, 1.14, EQL); o.caja(5.9, 0.06, 0.08, 0, 2.9, 1.15, EQ2); o.nombreGrande(5.4, 0.42, 0, 2.99, 1.175, e.nombre, atlas); o.foco(5.2, 0.02, 0.08, 0, 2.885, 0.3);
+  o.redondo(0.03, 0.02, 1.4, 2.4, 3.0, -0.2, acero, 5, false); o.redondo(0.06, 0.34, 0.12, -2.3, 3.4, -0.2, BLANCO_LISO, 10); o.redondo(0.025, 0.025, 0.45, -2.3, 3.0, -0.2, acero, 5, false);
 }
 
 /** Camión de un equipo: remolque con la oficina técnica (la puerta, en la cara +z) y cabeza tractora hacia +x. */
@@ -656,7 +742,7 @@ function camion(o: Obra, e: EdificioMundo, atlas: Atlas) {
 
 function levanta(o: Obra, e: EdificioMundo, atlas: Pick<Atlas, "nombre" | "pantalla" | "chico">) {
   o.M.makeRotationY(e.rotY).setPosition(e.x, 0, e.z);
-  const como = { "exterior/sala_prensa": salaPrensa, "exterior/direccion_carrera": direccion, "exterior/quiosco": quiosco, "exterior/camion_equipo": camion, "plaza/garaje": garaje, "plaza/carrito": carrito, "plaza/poste": poste }[e.clave] ?? hospitality;
+  const como = { "exterior/sala_prensa": salaPrensa, "exterior/direccion_carrera": direccion, "exterior/quiosco": quiosco, "exterior/camion_equipo": camion, "plaza/garaje": garaje, "plaza/muro": muroBoxes, "plaza/recta": recta, "plaza/carrito": carrito, "plaza/poste": poste }[e.clave] ?? hospitality;
   como(o, e, atlas as Atlas);
 }
 /** Un edificio suelto, sin carteles: para comprobar medidas y triángulos. */
@@ -665,10 +751,10 @@ export function mideEdificio(e: EdificioMundo, fino: boolean): { caja: THREE.Box
   levanta(o, e, { nombre: h, pantalla: h, chico: h });
   const caja = new THREE.Box3(), paso = new THREE.Box3(), v = new THREE.Vector3(); // `paso`: lo que hay a la altura de la gente
   for (const l of [o.solido, o.cristal]) for (let i = 0; i < l.pos.length; i += 3) { caja.expandByPoint(v.fromArray(l.pos, i)); if (v.y < 2.3) paso.expandByPoint(v); }
-  return { caja, paso, triangulos: [o.solido, o.cristal, o.vidrio, o.luz, o.rotulo, o.charco].reduce((n, l) => n + l.pos.length / 9, 0) };
+  return { caja, paso, triangulos: [o.solido, o.cristal, o.vidrio, o.luz, o.luzFija, o.rotulo, o.charco].reduce((n, l) => n + l.pos.length / 9, 0) };
 }
 
-/** Levanta todos los edificios propios: tres zonas (para no dibujar las que no se ven) de seis materiales. */
+/** Levanta todos los edificios propios: tres zonas (para no dibujar las que no se ven) de siete materiales. */
 export function montarEdificios(edificios: EdificioMundo[], fino: boolean): { grupo: THREE.Group; dispose(): void } {
   const grupo = new THREE.Group();
   grupo.name = "edificios_propios";
@@ -688,11 +774,12 @@ export function montarEdificios(edificios: EdificioMundo[], fino: boolean): { gr
       fragmentShader: "varying vec2 vUv; uniform float uNoche; void main() { float b = smoothstep(0.0, 0.16, vUv.x) * (1.0 - smoothstep(0.84, 1.0, vUv.x)); gl_FragColor = vec4(vec3(1.0, 0.74, 0.46) * 0.55 * uNoche * b * vUv.y * vUv.y, 1.0); }",
     }),
     vidrio: new THREE.MeshStandardMaterial({ name: "BARANDA", vertexColors: true, roughness: 0.05, transparent: true, opacity: 0.2, depthWrite: false, envMapIntensity: 1.6 }),
+    luzFija: new THREE.MeshBasicMaterial({ name: "LUZ_FIJA", vertexColors: true, color: new THREE.Color(1.7, 1.66, 1.58) }),
     luz: new THREE.MeshStandardMaterial({ name: "LUZ", color: 0xfff4e2, roughness: 0.5 }),
     rotulo: new THREE.MeshStandardMaterial({ name: "ROTULOS", vertexColors: true, map: atlas.tex, transparent: true, alphaTest: 0.05, depthWrite: false, roughness: 0.5, emissive: 0xffffff, emissiveMap: atlas.tex, emissiveIntensity: 0.22 }),
   };
   const charcos: THREE.Mesh[] = [];
-  for (const [z, o] of zonas) for (const k of ["solido", "cristal", "luz", "rotulo", "vidrio", "charco"] as const) {
+  for (const [z, o] of zonas) for (const k of ["solido", "cristal", "luz", "luzFija", "rotulo", "vidrio", "charco"] as const) {
     const g = o[k].geometria();
     if (!g) continue;
     const m = new THREE.Mesh(g, mats[k]);

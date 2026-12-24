@@ -868,7 +868,7 @@ export function crearEntornoPaddock(opts: OpcionesEntorno3D): ControlEntorno3D {
   // 3. Vegetación perimetral por bioma (2-3 InstancedMesh, sin invadir el recinto)
   const MAX_ARBOLES = 90;
   // M2: en los circuitos con puerto no crecen árboles en el mar.
-  const arbolesData = posicionesVegetacion(semilla, MAX_ARBOLES, perfil.especies).filter((a) => !enElMar(circuitoId, a.x, a.z));
+  const arbolesData = posicionesVegetacion(semilla, MAX_ARBOLES, perfil.especies).filter((a) => !enElMar(circuitoId, a.x, a.z) && !(a.z < -58 && a.z > -78)); // ni en la recta de meta (edificios3d.ts)
   const vegGrupo = new THREE.Group();
   vegGrupo.name = "paddock_vegetacion";
   grupo.add(vegGrupo);
