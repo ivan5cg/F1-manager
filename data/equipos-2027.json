@@ -20,9 +20,9 @@
    "nombre": "Mercedes",
    "motor": "Mercedes",
    "color": "#00D7B6",
-   "agarre": 1.6,
-   "potencia": 1.18,
-   "resistencia": 1.03,
+   "agarre": 1.72,
+   "potencia": 0.55,
+   "resistencia": 0.37,
    "desgaste": 0.981,
    "energia": 0.95,
    "aireSucio": 0.982,
@@ -64,21 +64,21 @@
    ],
    "curvas": [
     -0.2,
-    0.12,
-    0.08
+    0.11,
+    0.09
    ],
-   "potenciaErs": 1.36
+   "potenciaErs": 1.45
   },
   {
    "id": "ferrari",
    "nombre": "Ferrari",
    "motor": "Ferrari",
    "color": "#E8002D",
-   "agarre": 1.72,
-   "potencia": -0.15,
-   "resistencia": 1.01,
+   "agarre": 1.67,
+   "potencia": 0.05,
+   "resistencia": 0.99,
    "desgaste": 0.993,
-   "energia": 0.99,
+   "energia": 0.977,
    "aireSucio": 0.951,
    "boxes": 2.3,
    "fiabilidad": 1.0,
@@ -117,22 +117,22 @@
     }
    ],
    "curvas": [
-    0.29,
-    -0.31,
-    0.02
+    0.32,
+    -0.32,
+    0.01
    ],
-   "potenciaErs": -0.04
+   "potenciaErs": 0.3
   },
   {
    "id": "mclaren",
    "nombre": "McLaren",
    "motor": "Mercedes",
    "color": "#FF8000",
-   "agarre": 1.22,
-   "potencia": 1.18,
-   "resistencia": 0.52,
+   "agarre": 1.31,
+   "potencia": 0.55,
+   "resistencia": -0.1,
    "desgaste": 0.963,
-   "energia": 1.083,
+   "energia": 1.077,
    "aireSucio": 1.029,
    "boxes": 2.25,
    "fiabilidad": 0.95,
@@ -172,21 +172,21 @@
    ],
    "curvas": [
     -0.08,
-    0.01,
+    -0.0,
     0.08
    ],
-   "potenciaErs": 1.36
+   "potenciaErs": 1.45
   },
   {
    "id": "redbull",
    "nombre": "Red Bull Racing",
    "motor": "Red Bull Ford",
    "color": "#3671C6",
-   "agarre": 1.6,
-   "potencia": 0.31,
-   "resistencia": 0.64,
+   "agarre": 1.57,
+   "potencia": 1.25,
+   "resistencia": 0.91,
    "desgaste": 0.99,
-   "energia": 0.976,
+   "energia": 0.98,
    "aireSucio": 1.03,
    "boxes": 2.2,
    "fiabilidad": 1.1,
@@ -225,22 +225,22 @@
     }
    ],
    "curvas": [
-    -0.04,
-    -0.05,
-    0.09
+    -0.03,
+    -0.07,
+    0.1
    ],
-   "potenciaErs": 0.64
+   "potenciaErs": 0.75
   },
   {
    "id": "racingbulls",
    "nombre": "Racing Bulls",
    "motor": "Red Bull Ford",
    "color": "#6C98FF",
-   "agarre": 1.02,
-   "potencia": 0.31,
-   "resistencia": -0.64,
+   "agarre": 0.96,
+   "potencia": 1.25,
+   "resistencia": -0.25,
    "desgaste": 0.993,
-   "energia": 1.144,
+   "energia": 1.137,
    "aireSucio": 1.065,
    "boxes": 2.4,
    "fiabilidad": 1.1,
@@ -279,22 +279,22 @@
     }
    ],
    "curvas": [
-    -0.11,
-    -0.03,
+    -0.1,
+    -0.04,
     0.14
    ],
-   "potenciaErs": 0.64
+   "potenciaErs": 0.75
   },
   {
    "id": "alpine",
    "nombre": "Alpine",
    "motor": "Mercedes",
    "color": "#2293D1",
-   "agarre": 0.58,
-   "potencia": 1.18,
-   "resistencia": -1.12,
+   "agarre": 0.73,
+   "potencia": 0.55,
+   "resistencia": -1.25,
    "desgaste": 1.0,
-   "energia": 1.171,
+   "energia": 1.169,
    "aireSucio": 1.057,
    "boxes": 2.45,
    "fiabilidad": 1.0,
@@ -337,18 +337,18 @@
     -0.13,
     0.17
    ],
-   "potenciaErs": 1.36
+   "potenciaErs": 1.45
   },
   {
    "id": "haas",
    "nombre": "Haas",
    "motor": "Ferrari",
    "color": "#9AA0A6",
-   "agarre": -0.22,
-   "potencia": -0.15,
-   "resistencia": -1.25,
+   "agarre": -0.19,
+   "potencia": 0.05,
+   "resistencia": -1.09,
    "desgaste": 1.02,
-   "energia": 1.099,
+   "energia": 1.097,
    "aireSucio": 0.985,
    "boxes": 2.5,
    "fiabilidad": 1.1,
@@ -388,21 +388,21 @@
    ],
    "curvas": [
     -0.1,
-    0.1,
-    0.0
+    0.08,
+    0.01
    ],
-   "potenciaErs": -0.04
+   "potenciaErs": 0.3
   },
   {
    "id": "audi",
    "nombre": "Audi",
    "motor": "Audi",
    "color": "#C8102E",
-   "agarre": 0.85,
-   "potencia": 0.19,
-   "resistencia": 0.4,
+   "agarre": 0.9,
+   "potencia": -0.05,
+   "resistencia": 0.0,
    "desgaste": 0.983,
-   "energia": 1.126,
+   "energia": 1.122,
    "aireSucio": 1.01,
    "boxes": 2.45,
    "fiabilidad": 1.25,
@@ -441,22 +441,22 @@
     }
    ],
    "curvas": [
-    -0.05,
-    -0.11,
-    0.16
+    -0.04,
+    -0.12,
+    0.17
    ],
-   "potenciaErs": -0.3
+   "potenciaErs": -0.15
   },
   {
    "id": "williams",
    "nombre": "Williams",
    "motor": "Mercedes",
    "color": "#64C4FF",
-   "agarre": -1.28,
-   "potencia": 1.18,
-   "resistencia": -0.43,
+   "agarre": -1.16,
+   "potencia": 0.55,
+   "resistencia": -0.95,
    "desgaste": 1.031,
-   "energia": 1.046,
+   "energia": 1.044,
    "aireSucio": 1.044,
    "boxes": 2.4,
    "fiabilidad": 1.05,
@@ -496,22 +496,22 @@
    ],
    "curvas": [
     0.33,
-    -0.31,
+    -0.32,
     -0.02
    ],
-   "potenciaErs": 1.36
+   "potenciaErs": 1.45
   },
   {
    "id": "astonmartin",
    "nombre": "Aston Martin",
    "motor": "Honda",
    "color": "#229971",
-   "agarre": -0.99,
-   "potencia": -1.98,
-   "resistencia": 0.6,
-   "desgaste": 0.997,
-   "energia": 1.01,
-   "aireSucio": 0.997,
+   "agarre": 1.1,
+   "potencia": -1.75,
+   "resistencia": 0.1,
+   "desgaste": 0.968,
+   "energia": 1.005,
+   "aireSucio": 0.975,
    "boxes": 2.4,
    "fiabilidad": 1.5,
    "estrategia": 76,
@@ -549,22 +549,22 @@
     }
    ],
    "curvas": [
-    0.21,
-    -0.31,
-    0.1
+    0.06,
+    -0.02,
+    -0.04
    ],
-   "potenciaErs": -2.24
+   "potenciaErs": -1.95
   },
   {
    "id": "cadillac",
    "nombre": "Cadillac",
    "motor": "Ferrari",
    "color": "#E6E6E6",
-   "agarre": -2.28,
-   "potencia": -0.15,
-   "resistencia": 0.28,
+   "agarre": -2.33,
+   "potencia": 0.05,
+   "resistencia": 0.33,
    "desgaste": 1.033,
-   "energia": 1.197,
+   "energia": 1.187,
    "aireSucio": 1.06,
    "boxes": 2.6,
    "fiabilidad": 1.4,
@@ -603,11 +603,11 @@
     }
    ],
    "curvas": [
-    0.11,
-    -0.12,
-    0.01
+    0.13,
+    -0.13,
+    -0.0
    ],
-   "potenciaErs": -0.04
+   "potenciaErs": 0.3
   }
  ]
 }

@@ -115,13 +115,17 @@ export function carLevel(t: TeamDef): number {
 }
 
 /**
- * Concesiones FIA 2026 (ADUO) para motoristas rezagados: si la unidad de potencia está claramente por debajo del mejor
- * motor de la parrilla (> 0,6 puntos), dispone de más margen de banco y mejoras más efectivas (hasta ×1,45 oficial).
+ * Concesiones FIA (ADUO) para motoristas rezagados:
+ *  - Nivel 1 (déficit > 0,6 puntos): más margen de banco y mejoras más efectivas (hasta ×1,45 oficial).
+ *  - Nivel 2 (déficit severo > 1,8 puntos, p. ej. Honda al cierre de 2026): concesiones ampliadas de homologación y
+ *    banco (hasta ×2,20 oficial) para permitir convergencia en 2-3 temporadas.
  */
 export function aduoMult(potencia: number, topPotencia: number, works = true): number {
   const gap = topPotencia - potencia;
   if (gap <= 0.6) return 1;
-  const bonus = clamp((gap - 0.6) * 0.22, 0, 0.45);
+  const tier1 = clamp((gap - 0.6) * 0.22, 0, 0.45);
+  const tier2 = gap > 1.8 ? clamp((gap - 1.8) * 0.45, 0, 0.60) : 0;
+  const bonus = tier1 + tier2;
   return 1 + (works ? bonus : bonus * 0.5);
 }
 

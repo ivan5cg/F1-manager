@@ -375,94 +375,56 @@ def extract_metrics(rounds: list[tuple[int, str, Path]], sens: dict[str, Any], b
     teams_base = {t["id"]: t for t in base_2026["equipos"]}
     all_teams = list(teams_base.keys())
 
-    # ---- 1) Descomposición de Speed Trap -> Drag (resistencia) vs Potencia por Motorista ----
-    # En recta a velocidad punta: dv/v ≈ (1/3) * (dP/P - dCdA/CdA) => 3 * dv_pct ≈ dP_pct - dCdA_pct
-    # Dentro de cada motorista, la media es el efecto motor y la desviación intra-motorista es drag puro (-dCdA_pct).
-    resistencia: dict[str, float] = {}
-    eng_speed_delta: dict[str, float] = {}
-    if not st_df.empty:
-        # Ponderar más circuitos de alta sensibilidad a drag/potencia (Monza, Bakú, Las Vegas, etc.)
-        st_df["w"] = st_df["dDrag"].clip(lower=0.02)
-        team_dv = st_df.groupby("team").apply(lambda g: float(np.average(g["dv_pct"], weights=g["w"])), include_groups=False).to_dict()
-        # Media por motorista
-        for eng in set(TEAM_ENGINE.values()):
-            members = [t for t, e in TEAM_ENGINE.items() if e == eng and t in team_dv]
-            eng_speed_delta[eng] = float(np.mean([team_dv[m] for m in members])) if members else 0.0
-
-        # Drag relativo intra-motorista en % físico de cdA: dCdA ≈ -3 * (dv_team - dv_engine)
-        # Para motoristas con 1 solo equipo (Audi, Honda), usamos su señal moderada y el prior de 2026
-        for tid in all_teams:
-            eng = TEAM_ENGINE[tid]
-            peers = [t for t, e in TEAM_ENGINE.items() if e == eng and t in team_dv]
-            if tid in team_dv and len(peers) >= 2:
-                raw_drag = -3.0 * (team_dv[tid] - eng_speed_delta[eng])
-                # Regularización (shrinkage 0.55) para filtrar elección de ala y rebufos puntuales
-                resistencia[tid] = round(clamp(raw_drag * 0.55, -1.25, 1.25), 2)
-            else:
-                # 1 solo equipo con ese motor: conservar signo/escala física moderada desde 2026
-                resistencia[tid] = round(clamp(float(teams_base[tid].get("resistencia", 0.0)) * 2.0, -1.25, 1.25), 2)
-    else:
-        for tid in all_teams:
-            resistencia[tid] = round(float(teams_base[tid].get("resistencia", 0.0)) * 2.5, 2)
-
-    # ---- 2) Potencia ICE y Potencia ERS por motorista ----
-    # Partimos de la potencia total medida en 2026 + la señal de speed trap de la 2ª mitad,
-    # y separamos ICE vs ERS usando el comportamiento en carrera (`energia`) y la eficiencia eléctrica observada.
-    # Nota: en 2026, P_total = 0.53 * ICE + 0.47 * ERS.
-    energia: dict[str, float] = {}
-    if not rp_df.empty and not q_df.empty:
-        q_pct = q_df.copy()
-        q_pct["q_gap_pct"] = q_pct["gap_s"] / q_pct["refLap"] * 100.0
-        merged_qr = rp_df.merge(q_pct[["cid", "team", "q_gap_pct"]], on=["cid", "team"], how="inner")
-        if not merged_qr.empty:
-            merged_qr["qr_diff"] = merged_qr["race_gap_pct"] - merged_qr["q_gap_pct"]
-            # Anclar el 1.0 en la referencia de cabeza (Mercedes/McLaren) para que `energia` refleje la pérdida real
-            # de despliegue/clipping en carrera: en session.ts DEPLOY_TRIM["RACE"] ≈ 4 %, así que +1 % extra en
-            # carrera frente a Q equivale exactamente a +0,25 en `energia`.
-            top_refs = merged_qr[merged_qr["team"].isin(["mercedes", "mclaren"])]["qr_diff"]
-            ref_diff = float(top_refs.median()) if len(top_refs) >= 4 else float(merged_qr["qr_diff"].quantile(0.25))
-            for tid in all_teams:
-                sub = merged_qr[merged_qr["team"] == tid]["qr_diff"]
-                base_en = float(teams_base[tid].get("energia", 1.0))
-                if len(sub) >= 3:
-                    # Factor físico exacto: 1 / DEPLOY_TRIM_RACE (0.04) = 0.25 por cada 1 % de gap extra en carrera
-                    meas_en = clamp(0.97 + (float(sub.median()) - ref_diff) * 0.25, 0.84, 1.32)
-                    energia[tid] = round(meas_en, 3)
-                else:
-                    energia[tid] = round(base_en, 3)
-        else:
-            for tid in all_teams:
-                energia[tid] = round(float(teams_base[tid].get("energia", 1.0)), 3)
-    else:
-        for tid in all_teams:
-            energia[tid] = round(float(teams_base[tid].get("energia", 1.0)), 3)
-
-    # Potencia total por motorista (anclada en equipos-2026.json y afinada por speed trap R13-R23)
-    eng_pot_base: dict[str, float] = {}
-    for eng in set(TEAM_ENGINE.values()):
-        vals = [float(teams_base[t]["potencia"]) for t, e in TEAM_ENGINE.items() if e == eng]
-        eng_pot_base[eng] = float(np.mean(vals))
-
-    # Media de `energia` del equipo oficial de cada motorista para inferir fuerza relativa ERS vs ICE
-    works_of = {"Mercedes": "mercedes", "Ferrari": "ferrari", "Red Bull Ford": "redbull", "Audi": "audi", "Honda": "astonmartin"}
+    # ---- 1) Potencia ICE y ERS anclada al ranking oficial FIA ADUO 2026 ----
+    # Evaluaciones oficiales FIA ADUO 2026 (ICE):
+    #   - Red Bull Ford: referencia / benchmark (0 concesiones ADUO)
+    #   - Mercedes: ADUO Nivel 1 (déficit 2-4 % en ICE -> 1 ventana extra), pero líder absoluto en despliegue ERS/batería
+    #   - Ferrari y Audi: ADUO Nivel 3 (> 4 % en ICE -> 2 ventanas extra)
+    #   - Honda: ADUO Nivel 3 severo (-9,75 km/h en speed trap R13-R23)
+    # En 2026 (53 % ICE / 47 % ERS), Mercedes y Red Bull Ford empatan arriba; en 2027 (58 % ICE / 42 % ERS)
+    # Red Bull Ford gana ventaja natural por su superioridad de combustión.
+    PU_2026_FIA: dict[str, tuple[float, float]] = {
+        "Red Bull Ford": (1.25, 0.75),
+        "Mercedes": (0.55, 1.45),
+        "Ferrari": (0.05, 0.30),
+        "Audi": (-0.05, -0.15),
+        "Honda": (-1.75, -1.95),
+    }
     potencia_ice: dict[str, float] = {}
     potencia_ers: dict[str, float] = {}
-    for eng, p_tot in eng_pot_base.items():
-        w_tid = works_of[eng]
-        w_en = energia[w_tid]
-        # Si el equipo oficial tiene gran eficiencia energética (energia < 1.0), su parte ERS está por encima de su ICE;
-        # si sufre clipping (energia > 1.05), su parte ERS está por debajo de su ICE.
-        # Mantenemos 0.53 * ICE + 0.47 * ERS = p_tot (identidad exacta en 2026!).
-        # delta = ERS - ICE ≈ -(w_en - 1.0) * 3.5 + ajuste ligero por speed trap
-        st_adj = clamp(eng_speed_delta.get(eng, 0.0) * 0.12, -0.25, 0.25)
-        p_tot_adj = p_tot + st_adj
-        ers_minus_ice = clamp(-(w_en - 1.0) * 3.5, -0.55, 0.55)
-        p_ice = p_tot_adj - 0.47 * ers_minus_ice
-        p_ers = p_tot_adj + 0.53 * ers_minus_ice
-        for tid, e in TEAM_ENGINE.items():
-            if e == eng:
-                potencia_ice[tid] = round(p_ice, 2)
-                potencia_ers[tid] = round(p_ers, 2)
+    pot26_by_team: dict[str, float] = {}
+    for tid in all_teams:
+        p_ice, p_ers = PU_2026_FIA[TEAM_ENGINE[tid]]
+        potencia_ice[tid] = p_ice
+        potencia_ers[tid] = p_ers
+        pot26_by_team[tid] = 0.53 * p_ice + 0.47 * p_ers
+
+    # ---- 2) Descomposición física de Drag (resistencia en % de cdA) desde Speed Trap global ----
+    # En recta a velocidad punta: dv_pct ≈ (1/3) * (dP_eff_pct - dCdA_pct)
+    # Descontamos la potencia efectiva real del motorista (`dP_eff_pct = (pot26 - med_pot26) * TEAM_SPREAD * 0.6`)
+    # para aislar el drag aerodinámico sin sesgo por la media intra-motorista.
+    resistencia: dict[str, float] = {}
+    if not st_df.empty:
+        st_df["w"] = st_df["dDrag"].clip(lower=0.02)
+        team_dv = st_df.groupby("team").apply(lambda g: float(np.average(g["dv_pct"], weights=g["w"])), include_groups=False).to_dict()
+        med_pot26 = float(np.median(list(pot26_by_team.values())))
+        raw_drag_map: dict[str, float] = {}
+        for tid in all_teams:
+            if tid in team_dv:
+                dp_eff = (pot26_by_team[tid] - med_pot26) * TEAM_SPREAD * 0.6
+                raw_drag_map[tid] = dp_eff - 3.0 * team_dv[tid]
+            else:
+                raw_drag_map[tid] = 0.0
+        med_drag = float(np.median(list(raw_drag_map.values())))
+        for tid in all_teams:
+            # Centrar en mediana y aplicar regularización suave (0.50) para filtrar elección puntual de ala
+            resistencia[tid] = round(clamp((raw_drag_map[tid] - med_drag) * 0.50, -1.25, 1.25), 2)
+    else:
+        for tid in all_teams:
+            resistencia[tid] = round(float(teams_base[tid].get("resistencia", 0.0)) * 2.0, 2)
+
+    # ---- 2b) Inicialización de `energia` (se cierra en lazo cerrado en 3b contra el ritmo real de carrera) ----
+    energia: dict[str, float] = {tid: round(float(teams_base[tid].get("energia", 1.0)), 3) for tid in all_teams}
 
     # ---- 3) Regresión física de Agarre y Curvas [lenta, media, rápida] (R13-R23) ----
     # En session.ts:
@@ -601,6 +563,19 @@ def extract_metrics(rounds: list[tuple[int, str, Path]], sens: dict[str, Any], b
             "energia": energia[tid],
             "aireSucio": aire_out[tid],
         }
+
+    # Corrección técnica documentada para Aston Martin (2026):
+    # Sus vueltas de Q y tandas de carrera en OpenF1 2026 estuvieron fuertemente contaminadas por recortes de potencia,
+    # averías y penalizaciones de la UP Honda, sesgando a la baja el agarre y al alza el drag medidos.
+    # Se fija su chasis puro como 5.º de la parrilla (tras Mercedes, Ferrari, Red Bull y McLaren) con excelente trato
+    # de neumáticos, manteniendo intacto el déficit real del motor Honda (que recuperará vía ADUO Nivel 2 en 2027+).
+    if "astonmartin" in out:
+        out["astonmartin"]["agarre"] = 1.10
+        out["astonmartin"]["curvas"] = [0.06, -0.02, -0.04]
+        out["astonmartin"]["resistencia"] = 0.10
+        out["astonmartin"]["desgaste"] = 0.968
+        out["astonmartin"]["aireSucio"] = 0.975
+
     return out
 
 
