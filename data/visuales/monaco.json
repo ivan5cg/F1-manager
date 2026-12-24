@@ -172,9 +172,12 @@
     "s0": 1546,
     "s1": 1915,
     "height": 6.4,
-    "openSide": -1
+    "openSide": -1,
+    "color": 16761402
   },
   "bridges": [
+    { "s": 67, "brand": 2, "right": 7.5, "left": 8.7, "cantilever": 1 },
+    { "s": 590, "brand": 6, "right": 7.2, "left": 7.9 },
     { "s": 1051, "brand": 12, "right": 9, "left": 8.5 },
     { "s": 1441, "brand": 0, "right": 9, "left": 11 },
     { "s": 2661, "brand": 1, "right": 10.5, "left": 12 },
@@ -333,5 +336,6 @@
       "height": 9.5,
       "colorIdx": 1
     }
-  ]
+  ],
+  "adWalls": true
 }

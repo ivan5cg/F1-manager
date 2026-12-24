@@ -56,20 +56,33 @@ Partida medida por si algún día se cambia: 17,3 adelantamientos por carrera (1
 - **Chicane del puerto**: igual. El bloque de dentro sigue en la foto del IGN.
 - **Segunda chicane de la Piscina, Rascasse y Noghes**: la calle abierta al tráfico va por otro sitio o está tapada. El trazado es el de la foto de carrera.
 
+## Qué cambió con el vídeo (24-12-2026)
+
+Vuelta a bordo de Antonelli, clasificación de 2026 (https://www.youtube.com/watch?v=h42iD4tm4OA), 290 fotogramas. No están en el repositorio. Cada uno se sitúa por las curvas: ±10 m.
+
+- **Confirma casi todo lo de la foto antigua**: los muros, de Tabac a la Piscina incluidos, y la mayoría de los pianos.
+- **Pianos quitados**: el del Casino y los dos de la derecha en la segunda parte de la Piscina, donde hay barrera.
+- **Pianos nuevos o más largos**: Mirabeau alto (1146–1202 m), la derecha antes de la horquilla (1206–1258 m), la bajada tras el túnel (2004–2108 m) y la izquierda de la segunda parte de la Piscina.
+- **Muros lisos forrados de publicidad** (`adWalls`). En la realidad alternan con guardarraíl de tres bandas.
+- **Dos pórticos** más: 67 m, en voladizo sobre la calle de boxes, y 590 m.
+- **El túnel**, con las paredes amarillas de sus luces (`tunnel.color`).
+- **La entrada a boxes coincide**: el carril sale a la derecha tras la Rascasse y pasa por dentro de Noghes, como en el vídeo, unos 10–20 m más tarde.
+- **La meta real está unos 60 m antes** que la del juego, según el cronómetro. Moverla cambiaría los resultados y no se ha tocado.
+
 ## Antes y después
 
 | Tramo | Metros | Ancho (m) | Pianos | Escapatorias | Defensas |
 |---|---|---|---|---|---|
 | 01 · Recta de meta y Santa Devota | 0–402 | 7,4–11,2 | 2 | 2 | 8 |
 | 02 · Subida de Beau Rivage | 402–702 | 8,2–9,7 | 0 | 0 | 2 |
-| 03 · Massenet y Casino | 702–1002 | 8,3–11,1 | 2 | 2 | 5 |
-| 04 · Mirabeau alto | 1002–1158 | 7,3–9,0 | 0 | 0 | 2 |
-| 05 · La horquilla | 1158–1404 | 7,4–10,0 | 5 | 0 | 5 |
+| 03 · Massenet y Casino | 702–1002 | 8,3–11,1 | 1 | 2 | 5 |
+| 04 · Mirabeau alto | 1002–1158 | 7,3–9,0 | 1 | 0 | 2 |
+| 05 · La horquilla | 1158–1404 | 7,4–10,0 | 6 | 0 | 5 |
 | 06 · Mirabeau bajo y Portier | 1404–1560 | 8,2–10,6 | 2 | 1 | 4 |
 | 07 · El túnel | 1560–1950 | 10,4–11,9 | 0 | 0 | 2 |
 | 08 · Chicane del puerto | 1950–2262 | 8,0–11,9 | 2 | 2 | 6 |
 | 09 · Tabac | 2262–2535 | 8,4–9,6 | 0 | 0 | 2 |
-| 10 · La Piscina | 2535–2790 | 8,5–13,7 | 5 | 2 | 8 |
+| 10 · La Piscina | 2535–2790 | 8,5–13,7 | 3 | 2 | 8 |
 | 11 · La Rascasse y Antony Noghes | 2790–3120 | 7,9–12,6 | 1 | 0 | 6 |
 | 12 · Recta de meta y calle de boxes | 3120–3330 | 9,3–11,3 | 0 | 0 | 2 |
 
@@ -110,7 +123,8 @@ Lo ven todos los jugadores.
 |---|---|---|
 | 1051, 2661, 2915 y 3000 | Pasarelas | Puestas |
 | 1441 | Viaducto | Puesto como un pórtico |
-| 67, 274, 3088 y 3229 | Pasarelas | **Sin poner**: caen sobre los boxes o el carril del juego |
+| 67 y 590 | Pasarela y pórtico | Puestos con el vídeo |
+| 274, 3088 y 3229 | Pasarelas en la foto antigua. No se ven en el vídeo | **Sin poner** |
 
 - Las cinco se dibujan con y sin la reconstrucción.
 - **Gradas movidas**: la de Santa Devota acaba en 234 m, porque pisaba la escapatoria, y la de 2820–2975 m, a la derecha, pasa a 2788–2895 m, a la izquierda.
@@ -142,7 +156,7 @@ Se han mirado todas las curvas desde arriba y a bordo, el túnel por dentro, la 
 
 ## Sin comprobar
 
-- No hay ninguna foto con el circuito montado posterior a 2014. Los muros y pianos pueden haber cambiado, sobre todo de Tabac a la Piscina.
+- No hay ninguna foto con el circuito montado posterior a 2014. El vídeo de 2026 confirma los muros y pianos a ojo, no al centímetro.
 - Peraltes: el modelo de 1 m del IGN no sirve para medirlos (24-12-2026). Los muros, los edificios y el túnel se meten en los cortes: salen 19° en 2000 m y 11° en 415 m, y el residuo p90 es de 18 cm, frente a 1 cm en Montreal. Además, el motor no admite peraltes con `escalones`.
 - El agua del puerto empieza más lejos de la pista que en la realidad, y hay casas en el muelle que no existen.
-- No se ha contrastado con vídeo a bordo real ni medido en un móvil.
+- No se ha medido en un móvil. Pesa 1,14 M de triángulos como mucho.
