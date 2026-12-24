@@ -16,6 +16,7 @@ import { getSharedDracoGltfLoader } from "../ui/car3d";
 import type { AccesorioV2 } from "./animacionesV2";
 import {
   cargarRecursosV2,
+  recursosV2Listos,
   construirPersonajeV2,
   elegirLodPersonajeV2,
   type LodPersonajeV2,
@@ -1207,6 +1208,7 @@ export class GestorPersonajes {
       metalness: 0.08,
     });
     this.raiz.name = "paddock_personajes";
+    this.recursosV2 = recursosV2Listos(); // si ya están, nadie pasa por el muñeco de respaldo
     this.avatar = this.crearInstancia(0, { ...avatarOpts, esJugador: true, rol: avatarOpts.rol ?? "jefe" }, inicioAvatar);
     this.todos.push(this.avatar);
     this.raiz.add(this.avatar.grupo);
