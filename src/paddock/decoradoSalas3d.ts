@@ -14,20 +14,25 @@ export interface DecoradoSala {
   pantallas: THREE.Mesh[];
   /** Sitios de más para la gente: nombre del ancla, x, z y hacia dónde mira. */
   sitios: { nombre: string; x: number; z: number; yaw: number }[];
+  /** Coches del equipo que añade: sitio, hacia dónde miran y escala. */
+  coches: { x: number; y: number; z: number; yaw: number; escala: number }[];
+  /** Trozos de la pieza original que se quitan porque aquí se rehacen: [x0, y0, z0, x1, y1, z1]. */
+  quitar: number[][];
   dispose(): void;
 }
 
 /** Medidas de cada sala por dentro: medio ancho, medio fondo y alto. */
-export const MEDIDAS_SALA: Record<InteriorId | "zona_mixta", [number, number, number]> = {
+export const MEDIDAS_SALA: Record<InteriorId | "zona_mixta" | "fabrica", [number, number, number]> = {
   garaje: [9.8, 7.28, 5.5], hospitality_baja: [8.8, 5.8, 3.6], hospitality_terraza: [8.95, 5.9, 3.2], oficina_tecnica: [6.8, 3.8, 3.0], sala_prensa: [7.8, 5.8, 4.0], direccion_carrera: [5.8, 4.8, 3.2],
-  zona_mixta: [4.78, 3.28, 3.6],
+  zona_mixta: [4.78, 3.28, 3.6], fabrica: [11.78, 7.78, 5.4],
 };
 /** Taburetes de la barra del hospitality: los usan también los puestos de la gente (interiores.ts). */
 export const TABURETES_BARRA = { x: [-6.7, -5.5, -4.3], z: -3.35, alto: 0.72 };
 const TEXTOS = ["RUEDA DE PRENSA", "DIRECCIÓN DE CARRERA", "TELEMETRÍA", "BOX 1", "BOX 2", "DESARROLLO", "BIENVENIDOS", "SALIDA", "RECAMBIOS", "NEUMÁTICOS", "SILENCIO", "EN DIRECTO", "ZONA MIXTA"];
+const TEXTOS_FABRICA = ["TÚNEL DE VIENTO", "BANCO DE MOTOR", "TALLER", "DIRECCIÓN TÉCNICA", "AUTOCLAVE"];
 
 type Lado = "fondo" | "frente" | "izq" | "der";
-interface Ctx { o: Obra; techo: Obra; atlas: Atlas; e: EquipoDecorado; W: number; D: number; H: number; EQ: Acabado; EQL: Acabado; EQ2: Acabado; oscuro: Acabado; pantallas: THREE.Mesh[]; sitios: DecoradoSala["sitios"]; gp: string }
+interface Ctx { o: Obra; techo: Obra; atlas: Atlas; e: EquipoDecorado; W: number; D: number; H: number; EQ: Acabado; EQL: Acabado; EQ2: Acabado; oscuro: Acabado; pantallas: THREE.Mesh[]; sitios: DecoradoSala["sitios"]; coches: DecoradoSala["coches"]; quitar: number[][]; gp: string }
 
 /** Trabaja con una pared de frente: x a lo largo (hacia la derecha de quien la mira), y arriba y z hacia la sala. */
 function enPared({ o, W, D }: Ctx, lado: Lado, haz: () => void) {
@@ -127,6 +132,10 @@ function terraza(c: Ctx) {
   for (const x of [-5, 5]) colgante(o, x, -3.2, 2.2, H, acabado("#b08a4a", 0.35, 0.6));
 }
 
+/** Plano enmarcado en una pared: el perfil del coche en azul. */
+function plano(o: Obra, x: number) { o.caja(1.3, 0.92, 0.04, x, 1.35, 0.03, BLANCO_LISO, "f"); o.luzFija.cara(o.M, [x - 0.6, 1.4, 0.055], [x + 0.6, 1.4, 0.055], [x + 0.6, 2.22, 0.055], [x - 0.6, 2.22, 0.055], new THREE.Color(0.015, 0.07, 0.20), []);
+      const P: [number, number][] = [[-0.5, 0.14], [-0.42, 0.2], [-0.2, 0.24], [-0.05, 0.36], [0.08, 0.36], [0.14, 0.44], [0.3, 0.34], [0.42, 0.28], [0.46, 0.5], [0.52, 0.5], [0.52, 0.14], [-0.5, 0.14]], rr = (cx: number) => Array.from({ length: 13 }, (_, k) => [cx + 0.1 * Math.cos((k / 6) * Math.PI), 0.2 + 0.1 * Math.sin((k / 6) * Math.PI)] as [number, number]);
+      for (const linea of [P, rr(-0.32), rr(0.36)]) for (let k = 1; k < linea.length; k++) { const [a, b] = [linea[k - 1], linea[k]], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, nx = (-dy / l) * 0.005, ny = (dx / l) * 0.005, q = (p: number[], s: number): Punto => [x + p[0] + nx * s, 1.45 + p[1] + ny * s, 0.058]; o.luzFija.cara(o.M, q(a, -1), q(b, -1), q(b, 1), q(a, 1), new THREE.Color(0.5, 0.62, 0.75), []); } }
 function oficina(c: Ctx) {
   const { o, techo: t, atlas, EQ, EQL, EQ2, oscuro, H } = c, moqueta = acabado("#4a5058", 0.95, 0, MOQUETA);
   techoLiso(c, CIELO_RASO); for (const x of [-4.6, -1.5, 1.6]) luzTecho(t, 0.22, 5.4, x, H, 0); luzTecho(t, 1.6, 0.22, 5.5, H, 2.0); t.caja(13.6, 0.1, 0.3, 0, H - 0.12, -3.5, EQL, "b");
@@ -136,9 +145,7 @@ function oficina(c: Ctx) {
   });
   enPared(c, "izq", () => { o.caja(1.7, 0.42, 0.03, 0, 2.2, 0.03, EQL, "f"); o.cartel(1.55, 0.39, 0, 2.215, 0.05, atlas.chico("DESARROLLO")); o.caja(1.6, 1.1, 0.03, 2.7, 1.0, 0.02, NEGRO, "f"); pantalla(c, 1.5, 0.94, 2.7, 1.55, 0.045, 0); });
   enPared(c, "der", () => { // planos enmarcados: el perfil del coche en azul
-    for (const x of [-0.4 + 1.9, 1.5 + 1.6]) { o.caja(1.3, 0.92, 0.04, x, 1.35, 0.03, BLANCO_LISO, "f"); o.luzFija.cara(o.M, [x - 0.6, 1.4, 0.055], [x + 0.6, 1.4, 0.055], [x + 0.6, 2.22, 0.055], [x - 0.6, 2.22, 0.055], new THREE.Color(0.015, 0.07, 0.20), []);
-      const P: [number, number][] = [[-0.5, 0.14], [-0.42, 0.2], [-0.2, 0.24], [-0.05, 0.36], [0.08, 0.36], [0.14, 0.44], [0.3, 0.34], [0.42, 0.28], [0.46, 0.5], [0.52, 0.5], [0.52, 0.14], [-0.5, 0.14]], rr = (cx: number) => Array.from({ length: 13 }, (_, k) => [cx + 0.1 * Math.cos((k / 6) * Math.PI), 0.2 + 0.1 * Math.sin((k / 6) * Math.PI)] as [number, number]);
-      for (const linea of [P, rr(-0.32), rr(0.36)]) for (let k = 1; k < linea.length; k++) { const [a, b] = [linea[k - 1], linea[k]], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, nx = (-dy / l) * 0.005, ny = (dx / l) * 0.005, q = (p: number[], s: number): Punto => [x + p[0] + nx * s, 1.45 + p[1] + ny * s, 0.058]; o.luzFija.cara(o.M, q(a, -1), q(b, -1), q(b, 1), q(a, 1), new THREE.Color(0.5, 0.62, 0.75), []); } }
+    for (const x of [1.5, 3.1]) plano(o, x);
   });
   enPared(c, "frente", () => { ventanal(c, 2.6, 1.0, -1.9, 1.35, false); ventanal(c, 2.6, 1.0, 5.1, 1.35, false); });
   // peana con un alerón en pruebas, entre la mesa de planos y los puestos
@@ -164,6 +171,13 @@ function prensa(c: Ctx) {
   enPared(c, "frente", () => { o.caja(15.5, 2.4, 0.02, 0, 0.6, 0.012, ACUSTICO, "f"); o.caja(2.2, 0.44, 0.03, -5.5, 3.0, 0.03, rojo, "f"); o.cartel(1.7, 0.42, -5.5, 3.01, 0.05, atlas.chico("SALIDA")); o.caja(2.4, 0.5, 0.03, 1.5, 3.0, 0.03, rojo, "f"); o.cartel(1.9, 0.47, 1.5, 3.01, 0.05, atlas.chico("EN DIRECTO")); });
 }
 
+/** Silla de oficina que mira hacia -z (o hacia +z con `gira`); el asiento, a 0,53 m. */
+function silla(o: Obra, x: number, z: number, tela: Acabado, gira = false) {
+  const g = gira ? -1 : 1;
+  o.caja(0.5, 0.09, 0.48, x, 0.44, z, NEGRO); o.caja(0.48, 0.62, 0.08, x, 0.56, z + g * 0.24, tela); o.redondo(0.03, 0.03, 0.34, x, 0.1, z, ALUMINIO, 6, false);
+  for (let k = 0; k < 5; k++) { const a = (k / 5) * Math.PI * 2; o.viga([x, 0.09, z], [x + 0.28 * Math.sin(a), 0.05, z + 0.28 * Math.cos(a)], 0.035, NEGRO); }
+}
+
 function direccion(c: Ctx) {
   const { o, techo: t, atlas, H } = c, azul = acabado("#262d37", 0.95, 0, MOQUETA), rojo = acabado("#b3121f", 0.5), blanco = acabado("#c9cdd1", 0.35), neon = new THREE.Color(0.12, 0.42, 0.85);
   techoLiso(c, TECHO_NEGRO); for (const z of [-3.0, -0.2, 2.6]) luzTecho(t, 7.6, 0.14, 0, H - 0.02, z); for (const x of [-5.2, 5.2]) t.luzFija.cara(t.M, [x - 0.03, H - 0.06, -4.6], [x + 0.03, H - 0.06, -4.6], [x + 0.03, H - 0.06, 4.6], [x - 0.03, H - 0.06, 4.6], neon, []);
@@ -176,7 +190,7 @@ function direccion(c: Ctx) {
     const w = 2.7; o.caja(w, 0.05, 0.8, x, 0.72, 1.15, blanco); o.caja(w, 0.68, 0.05, x, 0.04, 0.8, GRAFITO); for (const s of [-1, 1]) o.caja(0.06, 0.72, 0.76, x + s * (w / 2 - 0.03), 0, 1.15, GRAFITO); o.caja(w, 0.02, 0.02, x, 0.6, 0.77, rojo);
     for (let k = 0; k < 3; k++) { const mx = x - 0.88 + k * 0.88; o.caja(0.06, 0.2, 0.05, mx, 0.77, 0.98, NEGRO); o.caja(0.26, 0.02, 0.18, mx, 0.77, 0.98, NEGRO); o.caja(0.78, 0.46, 0.035, mx, 0.92, 0.98, NEGRO); pantalla(c, 0.73, 0.41, mx, 1.15, 1.0, 0); }
     for (const s of [-1, 1]) {
-      const sx = x + s * 0.62, sz = 2.0; o.caja(0.5, 0.09, 0.48, sx, 0.44, sz, NEGRO); o.caja(0.48, 0.62, 0.08, sx, 0.56, sz + 0.24, acabado("#3b2023", 0.8)); o.redondo(0.03, 0.03, 0.34, sx, 0.1, sz, ALUMINIO, 6, false); for (let k = 0; k < 5; k++) { const a = (k / 5) * Math.PI * 2; o.viga([sx, 0.09, sz], [sx + 0.28 * Math.sin(a), 0.05, sz + 0.28 * Math.cos(a)], 0.035, NEGRO); }
+      const sx = x + s * 0.62, sz = 2.0; silla(o, sx, sz, acabado("#3b2023", 0.8));
       o.caja(0.44, 0.02, 0.15, sx, 0.77, 1.33, NEGRO); c.sitios.push({ nombre: `SITIO_comisario_op${c.sitios.length + 1}`, x: sx, z: sz, yaw: Math.PI });
     }
   }
@@ -206,7 +220,90 @@ function zonaMixta(c: Ctx) {
   for (const [x, z, k] of [[-4.4, 2.6, 0], [-4.4, 1.7, 1], [4.4, 2.6, 0]]) { o.caja(0.7, 0.5, 0.75, x, 0.06, z, k ? GRAFITO : NEGRO); o.caja(0.73, 0.04, 0.78, x, 0.36, z, ALUMINIO); }
 }
 
-const SALAS: Partial<Record<string, (c: Ctx) => void>> = { garaje, hospitality_baja: hospitality, hospitality_terraza: terraza, oficina_tecnica: oficina, sala_prensa: prensa, direccion_carrera: direccion, zona_mixta: zonaMixta };
+/** La fábrica: túnel de viento con una maqueta, el coche del año al fondo, banco de motor, taller y dirección técnica. */
+function fabrica(c: Ctx) {
+  const { o, techo: t, atlas, EQ, EQL, EQ2, oscuro, W, D, H } = c, gris = acabado("#8b9198", 0.5, 0.3), claro = acabado("#d9dcde", 0.6), calle = acabado("#3a4048", 0.7), azul = acabado("#2f3743", 0.95, 0, MOQUETA), carbono = acabado("#16181b", 0.32, 0.3), aviso = acabado("#d9b41f", 0.6);
+  const conM = (m: THREE.Matrix4, haz: () => void) => { const M0 = o.M.clone(); o.M.multiply(m); haz(); o.M.copy(M0); };
+  const enSuelo = (t2: string, x: number, z: number, w = 2.8) => conM(new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(x, 0.024, z), () => o.cartel(w, w / 4, 0, -w / 8, 0, atlas.chico(t2), 0.5));
+  // cubierta de chapa con vigas y tiras de luz
+  techoLiso(c, acabado("#a9aeb3", 0.8, 0, CHAPA)); for (let x = -10; x <= 10; x += 4) t.caja(0.22, 0.24, D * 2, x, H - 0.24, 0, GRAFITO, "b"); for (const z of [-6, -2.2, 2.2, 6]) for (const x of [-8, 0, 8]) luzTecho(t, 3.0, 0.24, x, H - 0.03, z);
+  // suelo de resina, calles con sus líneas y el nombre de cada zona
+  suelo(o, 23.5, 15.5, 0, 0, acabado("#b4b9bc", 0.55), 0.016); suelo(o, 2.6, 15.5, 0, 0, calle, 0.018); suelo(o, 23.5, 2.0, 0, 0, calle, 0.0185);
+  for (const s of [-1, 1]) { for (const q of [-1, 1]) { suelo(o, 0.08, 6.7, s * 1.3, q * 4.4, EQL, 0.021); suelo(o, 10.4, 0.08, s * 6.5, q * 1.0, EQL, 0.021); } }
+  enSuelo("TÚNEL DE VIENTO", -6.4, -0.5); enSuelo("TALLER", -6.4, 0.5); enSuelo("BANCO DE MOTOR", 6.8, -0.5); enSuelo("DIRECCIÓN TÉCNICA", 6.8, 0.5);
+  // paredes: zócalo, línea del equipo y friso con el nombre
+  for (const l of ["izq", "der", "fondo"] as const) enPared(c, l, () => {
+    const w = (l === "fondo" ? W : D) * 2;
+    // a la derecha, el zócalo se interrumpe en el puesto de pantallas de la dirección técnica
+    for (const [a, b] of l === "der" ? [[-D, 3.1], [6.1, D]] : [[-w / 2, w / 2]]) { o.caja(b - a, 1.1, 0.02, (a + b) / 2, 0, 0.012, oscuro, "f"); o.caja(b - a, 0.06, 0.03, (a + b) / 2, 1.1, 0.016, EQL, "ft"); }
+    o.caja(w, 1.2, 0.02, 0, 4.15, 0.012, oscuro, "f"); o.caja(w, 0.06, 0.03, 0, 4.1, 0.016, EQL, "ft");
+    if (l !== "fondo") o.nombreGrande(6.4, 0.8, l === "izq" ? -3 : 3.2, 4.34, 0.03, c.e.nombre, atlas);
+  });
+  // el coche del año, al fondo del pasillo, sobre su tarima y con el mural detrás
+  enPared(c, "fondo", () => mural(c, 4.1, 3.0, 0, 1.0));
+  o.caja(2.7, 0.14, 6.0, 0, 0.016, -4.6, GRAFITO); o.caja(2.5, 0.01, 5.8, 0, 0.156, -4.6, carbono, "t"); for (const s of [-1, 1]) o.foco(0.03, 0.03, 5.9, s * 1.36, 0.07, -4.6); o.foco(2.7, 0.03, 0.03, 0, 0.07, -1.59);
+  c.coches.push({ x: 0, y: 0.17, z: -4.6, yaw: 0, escala: 1 });
+  for (const s of [-1, 1]) { o.redondo(0.12, 0.12, 0.03, s * 1.55, 0.016, -1.3, ALUMINIO, 12); o.redondo(0.02, 0.02, 0.95, s * 1.55, 0.04, -1.3, ALUMINIO, 8); } o.viga([-1.55, 0.95, -1.3], [0, 0.78, -1.3], 0.03, EQL); o.viga([0, 0.78, -1.3], [1.55, 0.95, -1.3], 0.03, EQL);
+
+  // ---- túnel de viento: la pieza traía un bloque macizo; aquí es una cámara con ventana, ventilador, cinta y maqueta
+  c.quitar.push([-11.3, 0.013, -7.1, -2.15, 3.7, -3.3]);
+  const X0 = -11, X1 = -2.2, xc = (X0 + X1) / 2, L = X1 - X0;
+  o.caja(L, 0.34, 3.7, xc, 0, -5.2, gris); o.caja(L, 0.3, 3.7, xc, 3.2, -5.2, gris); o.caja(L, 0.05, 3.72, xc, 3.5, -5.2, EQL, "rlfa"); o.caja(L, 2.9, 0.1, xc, 0.34, -7.0, claro, "f");
+  for (const x of [X0 + 0.1, -8.7, -4.4, X1 - 0.1]) o.caja(0.16, 2.9, 0.16, x, 0.34, -3.44, GRAFITO); o.caja(L, 0.08, 0.2, xc, 0.34, -3.42, GRAFITO); o.caja(L, 0.12, 0.2, xc, 3.1, -3.42, GRAFITO);
+  o.caja(0.12, 2.9, 3.5, X1 - 0.06, 0.34, -5.2, gris, "rl"); o.caja(0.04, 0.6, 3.6, X1 + 0.01, 1.5, -5.2, oscuro, "r"); conM(new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(X1 + 0.04, 0, -5.2), () => o.cartel(2.2, 0.55, 0, 1.52, 0, atlas.chico("TÚNEL DE VIENTO")));
+  for (let k = 0; k < 6; k++) o.caja(L - 0.4, 0.02, 0.02, xc, 0.7 + k * 0.42, -6.93, acabado("#aeb4b9", 0.6), "f"); o.foco(L - 1, 0.05, 0.1, xc, 3.16, -6.5); o.foco(L - 1, 0.05, 0.1, xc, 3.16, -4.0);
+  o.caja(5.4, 0.03, 2.0, -6.2, 0.34, -5.2, carbono); for (const s of [-1, 1]) o.caja(5.4, 0.035, 0.05, -6.2, 0.34, -5.2 + s * 1.02, aviso, "tfa");
+  // ventilador a un lado y tobera al otro
+  conM(new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(-10.3, 1.75, -5.2), () => {
+    o.tumbado(1.38, 0.1, 0, 0, -0.35, NEGRO, 28); for (let k = 0; k < 28; k++) { const a = (k / 28) * Math.PI * 2, b = ((k + 1) / 28) * Math.PI * 2; o.viga([1.36 * Math.cos(a), 1.36 * Math.sin(a), 0.1], [1.36 * Math.cos(b), 1.36 * Math.sin(b), 0.1], 0.12, EQL); }
+    for (let k = 0; k < 9; k++) { const a = (k / 9) * Math.PI * 2, p = (r: number, d: number, z: number): Punto => [r * Math.cos(a + d), r * Math.sin(a + d), z]; for (const cara of [[p(0.25, -0.2, 0), p(1.28, -0.04, 0), p(1.28, 0.24, 0.12), p(0.25, 0.3, 0.12)]]) o.solido.cara(o.M, cara[0], cara[1], cara[2], cara[3], ALUMINIO.c, [ALUMINIO.r, ALUMINIO.m, LISO]); }
+    o.tumbado(0.3, 0.3, 0, 0, 0.05, GRAFITO, 16);
+  });
+  for (let k = 0; k < 7; k++) { o.caja(0.5, 0.03, 3.3, -2.65, 0.62 + k * 0.38, -5.2, ALUMINIO, "tbl"); o.caja(0.5, 2.6, 0.03, -2.65, 0.4, -6.6 + k * 0.47, ALUMINIO, "lfa"); }
+  // maqueta al 60 % colgada de su brazo, con las líneas de humo
+  c.coches.push({ x: -6.3, y: 0.38, z: -5.2, yaw: Math.PI / 2, escala: 0.6 });
+  o.viga([-6.6, 3.2, -5.2], [-6.6, 1.0, -5.2], 0.09, ALUMINIO); o.caja(0.3, 0.16, 0.3, -6.6, 3.05, -5.2, NEGRO);
+  for (let k = 0; k < 7; k++) { const z = -5.95 + k * 0.25, y0 = 0.72 + (k % 3) * 0.16; let a: Punto | null = null; for (let i = 0; i <= 22; i++) { const x = -3.1 - i * 0.3, f = Math.exp(-(((x + 6.6) / 1.5) ** 2)), q: Punto = [x, y0 + f * (0.42 + 0.06 * k * 0.5) + (x < -8.2 ? 0.05 * Math.sin(x * 5 + k) : 0), z]; if (a) o.luzFija.cara(o.M, [q[0], q[1] - 0.011, z], [a[0], a[1] - 0.011, z], [a[0], a[1] + 0.011, z], [q[0], q[1] + 0.011, z], new THREE.Color(0.03, 0.30, 0.75), []); a = q; } }
+  // servidores de cálculo junto a la pared
+  for (let k = 0; k < 3; k++) { const z = -2.7 + k * 0.72; o.caja(0.8, 2.1, 0.68, -11.3, 0.016, z, NEGRO); for (let i = 0; i < 9; i++) { o.caja(0.01, 0.13, 0.58, -10.9, 0.2 + i * 0.2, z, GRAFITO, "r"); o.foco(0.012, 0.02, 0.05, -10.892, 0.26 + i * 0.2, z - 0.2 + ((i * 5 + k) % 4) * 0.12); } }
+
+  // ---- banco de motor: cabina insonorizada con freno, escapes y armario de herramienta
+  suelo(o, 9.2, 5.9, 6.95, -4.7, acabado("#5b626a", 0.6), 0.021); for (const s of [-1, 1]) { suelo(o, 3.6, 0.09, 7.0, -5.0 + s * 1.15, aviso, 0.0225); suelo(o, 0.09, 2.39, 7.0 + s * 1.8, -5.0, aviso, 0.0225); }
+  enPared(c, "fondo", () => { for (let k = 0; k < 6; k++) if (k !== 4) o.caja(1.42, 2.6, 0.08, 3.1 + k * 1.52, 1.3, 0.05, k % 2 ? ACUSTICO : acabado("#464d58", 0.95), "ftrl"); o.cartel(1.7, 0.42, 6.9, 4.5, 0.04, atlas.chico("BANCO DE MOTOR")); });
+  o.caja(0.95, 0.9, 1.1, 5.3, 0.016, -5.1, EQL); o.caja(1.0, 0.06, 1.15, 5.3, 0.9, -5.1, NEGRO); conM(new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(5.6, 1.12, -5.1), () => { o.tumbado(0.3, 0.5, 0, 0, 0, ALUMINIO, 18); o.tumbado(0.08, 0.9, 0, 0, 0.4, GRAFITO, 10); });
+  for (const s of [-1, 1]) { o.viga([7.7, 0.95, -5 + s * 0.3], [8.5, 1.3, -5.3 + s * 0.2], 0.1, acabado("#8a6a4a", 0.35, 0.7)); o.viga([8.5, 1.3, -5.3 + s * 0.2], [9.35, 2.2, -6.0], 0.1, acabado("#8a6a4a", 0.35, 0.7)); }
+  o.caja(0.6, 1.0, 3.4, 11.4, 0.016, -4.4, EQ); for (let k = 0; k < 4; k++) for (let i = 0; i < 4; i++) { o.caja(0.02, 0.2, 0.78, 11.09, 0.1 + i * 0.23, -5.7 + k * 0.85, oscuro, "l"); o.caja(0.03, 0.02, 0.4, 11.07, 0.24 + i * 0.23, -5.7 + k * 0.85, ALUMINIO, "ltb"); } o.caja(0.64, 0.05, 3.44, 11.4, 1.016, -4.4, GRAFITO);
+  o.caja(1.3, 0.12, 1.0, 10.0, 0.016, -2.6, NOGAL); o.caja(0.9, 0.42, 0.5, 10.0, 0.14, -2.6, ALUMINIO); o.caja(0.5, 0.18, 0.3, 10.0, 0.56, -2.6, carbono); o.tumbado(0.13, 0.16, 10.5, 0.4, -2.35, ALUMINIO, 14);
+
+  // ---- taller: autoclave redondo, alerón en caballetes, moldes y pieza de carbono
+  c.quitar.push([-10.95, 0.013, 3.75, -6.2, 2.5, 5.85]);
+  conM(new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(-8.7, 1.45, 4.8), () => {
+    o.tumbado(1.08, 3.9, 0, 0, 0, acabado("#b9bec3", 0.3, 0.5), 28); for (const z of [-1.3, 0, 1.3]) o.tumbado(1.12, 0.1, 0, 0, z, GRAFITO, 28); o.tumbado(1.2, 0.2, 0, 0, 2.05, EQL, 28); o.tumbado(1.0, 0.1, 0, 0, 2.2, GRAFITO, 28); o.tumbado(0.16, 0.2, 0, 0, 2.3, ALUMINIO, 14);
+    for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2; o.tumbado(0.045, 0.08, 1.1 * Math.cos(a), 1.1 * Math.sin(a), 2.18, ALUMINIO, 6); } for (let k = 0; k < 4; k++) { const a = (k / 4) * Math.PI * 2 + 0.4; o.viga([0, 0, 2.38], [0.5 * Math.cos(a), 0.5 * Math.sin(a), 2.38], 0.05, aviso); }
+  });
+  for (const x of [-10, -7.4]) o.caja(0.3, 0.6, 1.7, x, 0.016, 4.8, GRAFITO); o.redondo(0.09, 0.09, 1.6, -9.4, 2.4, 4.8, ALUMINIO, 10, false); o.caja(0.5, 1.3, 0.35, -6.2, 0.016, 6.15, oscuro); o.foco(0.06, 0.04, 0.02, -6.05, 1.1, 5.96); { conM(new THREE.Matrix4().makeTranslation(-8.7, 0, 5.92), () => o.cartel(1.5, 0.375, 0, 1.25, 0, atlas.chico("AUTOCLAVE"))); }
+  for (const s of [-1, 1]) { const x = -4.0 + s * 0.75; for (const q of [-1, 1]) { o.viga([x, 0.8, 6.0], [x, 0.02, 6.0 + q * 0.35], 0.05, NOGAL); } o.caja(0.1, 0.06, 0.8, x, 0.8, 6.0, NOGAL); }
+  for (let k = 0; k < 4; k++) for (const s of [-1, 1]) o.caja(0.8 - k * 0.03, 0.014, 0.12, -4.0 + s * 0.52, 0.87 + k * 0.045, 6.24 - k * 0.135, k === 3 ? EQL : carbono); o.caja(0.3, 0.02, 0.5, -4.0, 0.87, 6.04, carbono); for (const s of [-1, 1]) { o.caja(0.015, 0.24, 0.56, -4.0 + s * 0.93, 0.86, 6.04, EQ); o.caja(0.12, 0.012, 0.56, -4.0 + s * 0.98, 0.86, 6.04, carbono); }
+  // morro: secciones que se van ensanchando hacia atrás
+  const morro = [[6.26, 0.05, 0.9, 0.95], [6.18, 0.08, 0.89, 0.99], [5.95, 0.11, 0.89, 1.05], [5.88, 0.115, 0.89, 1.06], [5.2, 0.19, 0.92, 1.24]];
+  const seccion = ([z, w, y0, y1]: number[]): Punto[] => [[-w, y0], [w, y0], [w, y1 - w * 0.5], [w * 0.45, y1], [-w * 0.45, y1], [-w, y1 - w * 0.5]].map(([x, y]) => [-4.0 + x, y, z]);
+  for (let k = 0; k < morro.length; k++) {
+    const p = seccion(morro[k]), m = k === 2 ? EQ2 : EQ, datos = [m.r, m.m, m.t];
+    if (k + 1 < morro.length) { const q = seccion(morro[k + 1]); for (let i = 0; i < 6; i++) { const j = (i + 1) % 6; o.solido.cara(o.M, p[i], q[i], q[j], p[j], m.c, datos); o.solido.cara(o.M, p[j], q[j], q[i], p[i], m.c, datos); } }
+    if (k === 0) { o.solido.cara(o.M, p[0], p[1], p[2], p[5], m.c, datos); o.solido.cara(o.M, p[5], p[2], p[3], p[4], m.c, datos); }
+  }
+  for (const [y, n] of [[0.67, 3], [1.37, 4], [2.07, 3]]) for (let k = 0; k < n; k++) o.caja(0.42, 0.26 + 0.06 * (k % 2), 0.55, -11.35, y, 2.6 + k * (2.6 / n) + 0.2, k % 3 ? carbono : EQ2);
+  for (const [x, z, y] of [[-2.2, 7.1, 0], [-2.2, 7.1, 0.62], [-3.1, 7.2, 0]]) { o.caja(0.8, 0.56, 0.7, x, 0.03 + y, z, y ? EQL : NEGRO); o.caja(0.83, 0.04, 0.73, x, 0.4 + y, z, ALUMINIO); }
+
+  // ---- dirección técnica: suelo de roble, planos, sillas y su sitio de reunión
+  suelo(o, 9.2, 5.8, 6.95, 4.8, ROBLE, 0.021); suelo(o, 4.6, 3.6, 6.8, 4.6, azul, 0.0225); suelo(o, 4.6, 0.07, 6.8, 2.8, EQL, 0.024);
+  for (const x of [6.1, 7.5]) { silla(o, x, 3.6, oscuro, true); silla(o, x, 5.6, oscuro); }
+  enPared(c, "der", () => { for (const x of [2.3, 6.9]) plano(o, x); o.caja(2.2, 0.5, 0.03, 4.6, 2.75, 0.02, EQL, "f"); o.cartel(1.9, 0.47, 4.6, 2.76, 0.045, atlas.chico("DIRECCIÓN TÉCNICA")); });
+  for (let k = 0; k < 3; k++) colgante(o, 5.7 + k * 1.1, 4.6, 2.5, 4.9, acabado("#b08a4a", 0.35, 0.6));
+  o.caja(1.8, 0.8, 0.42, 9.2, 0.016, 2.15, NOGAL); for (const x of [8.7, 9.2, 9.7]) { o.redondo(0.07, 0.1, 0.06, x, 0.82, 2.15, NEGRO, 10); o.redondo(0.13, 0.04, 0.22, x, 0.9, 2.15, acabado("#c9a24a", 0.25, 0.8), 12); }
+}
+
+const SALAS: Partial<Record<string, (c: Ctx) => void>> = { garaje, hospitality_baja: hospitality, hospitality_terraza: terraza, oficina_tecnica: oficina, sala_prensa: prensa, direccion_carrera: direccion, zona_mixta: zonaMixta, fabrica };
 
 /** Lo que se ve fuera: el pit lane desde tu garaje y la plaza desde la terraza. */
 function exterior(sala: string, e: EquipoDecorado, vecinos: EquipoDecorado[], fino: boolean, atlas: Atlas): { obra: Obra; y: number } | null {
@@ -238,10 +335,10 @@ export function decorarSala(sala: string, e: EquipoDecorado, o: { fino: boolean;
   if (!haz || typeof document === "undefined") return null;
   const [W, D, H] = MEDIDAS_SALA[sala as InteriorId], gp = o.gp || "GRAN PREMIO", vecinos = (o.vecinos ?? []).filter((v) => v.id !== e.id).slice(0, 4);
   const ficha = (clave: string, id: string, nombre: string, color: string, color2: string): EdificioMundo => ({ id, clave, x: 0, z: 0, rotY: 0, nombre, color, color2 });
-  const atlas = new Atlas([ficha("hospitality", "equipo", e.nombre, e.color, e.color2 ?? "#ffffff"), ficha("sala_prensa", "gp", gp, "#ffffff", "#ffffff"), ...vecinos.map((v) => ficha("garaje", v.id, v.nombre, v.color, v.color2 ?? "#ffffff"))].map((x) => ({ ...x, clave: `exterior/${x.clave}` })), [...TEXTOS, "CAFÉ", "ESPRESSO", "CAPPUCCINO"]);
+  const atlas = new Atlas([ficha("hospitality", "equipo", e.nombre, e.color, e.color2 ?? "#ffffff"), ficha("sala_prensa", "gp", gp, "#ffffff", "#ffffff"), ...vecinos.map((v) => ficha("garaje", v.id, v.nombre, v.color, v.color2 ?? "#ffffff"))].map((x) => ({ ...x, clave: `exterior/${x.clave}` })), sala === "fabrica" ? TEXTOS_FABRICA : [...TEXTOS, "CAFÉ", "ESPRESSO", "CAPPUCCINO"]);
   const tinte = new THREE.Color(e.color), obra = new Obra(o.fino), techo = new Obra(o.fino);
   techo.dentro = true;
-  const c: Ctx = { o: obra, techo, atlas, e, W, D, H, gp, pantallas: [], sitios: [],
+  const c: Ctx = { o: obra, techo, atlas, e, W, D, H, gp, pantallas: [], sitios: [], coches: [], quitar: [],
     EQ: acabado(tinte.clone().multiplyScalar(0.9), 0.38, 0.1), EQL: acabado(tinte, 0.36, 0.1), EQ2: acabado(e.color2 ?? "#e8e8e8", 0.45, 0.05), oscuro: acabado(tinte.clone().multiplyScalar(0.10).addScalar(0.014), 0.42, 0.25, CHAPA) };
   haz(c);
   const fuera = exterior(sala, e, vecinos, o.fino, atlas), { mats } = materialesObra(atlas.tex, o.fino), grupo = new THREE.Group();
@@ -256,5 +353,5 @@ export function decorarSala(sala: string, e: EquipoDecorado, o: { fino: boolean;
     m.castShadow = !m.userData.sinSombra; m.receiveShadow = nombre !== "techo";
     grupo.add(m);
   }
-  return { grupo, pantallas: c.pantallas, sitios: c.sitios, dispose() { grupo.traverse((m) => m.geometry?.dispose()); for (const m of Object.values(mats)) m.dispose(); atlas.tex.dispose(); } };
+  return { grupo, pantallas: c.pantallas, sitios: c.sitios, coches: c.coches, quitar: c.quitar, dispose() { grupo.traverse((m) => m.geometry?.dispose()); for (const m of Object.values(mats)) m.dispose(); atlas.tex.dispose(); } };
 }

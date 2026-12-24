@@ -279,6 +279,24 @@ function yawDeAncla(obj: THREE.Object3D): number {
   return Math.atan2(dir.x, dir.z);
 }
 
+/** Quita de una sala los triángulos que caen enteros dentro de alguna caja [x0, y0, z0, x1, y1, z1]. */
+function quitaTrozos(obj: THREE.Object3D, cajas: number[][]): { dispose(): void } {
+  const nuevas: THREE.BufferGeometry[] = [], zonas = cajas.map((c) => new THREE.Box3(new THREE.Vector3(c[0], c[1], c[2]), new THREE.Vector3(c[3], c[4], c[5]))), v = new THREE.Vector3();
+  obj.updateMatrixWorld(true);
+  obj.traverse((m: any) => {
+    if (!m.isMesh || m.isInstancedMesh || m.name === "NAV") return;
+    const p = m.geometry.attributes.position, idx = m.geometry.index, n = idx ? idx.count : p.count, i = (k: number) => (idx ? idx.getX(k) : k);
+    const dentro = Array.from({ length: p.count }, (_, k) => { v.fromBufferAttribute(p, k).applyMatrix4(m.matrixWorld); return zonas.reduce((a, z, j) => (z.containsPoint(v) ? a | (1 << j) : a), 0); });
+    const queda: number[] = [];
+    for (let k = 0; k < n; k += 3) if (!(dentro[i(k)] & dentro[i(k + 1)] & dentro[i(k + 2)])) queda.push(i(k), i(k + 1), i(k + 2));
+    if (queda.length === n) return;
+    m.geometry = m.geometry.clone();
+    m.geometry.setIndex(queda);
+    nuevas.push(m.geometry);
+  });
+  return { dispose: () => nuevas.forEach((g) => g.dispose()) };
+}
+
 /** Construye los dos monoplazas reales del equipo del jugador en COCHE_1 y COCHE_2 (usando car3d.ts). */
 function montarCochesEnGaraje(
   equipo: EquipoPaddock,
@@ -353,7 +371,7 @@ function montarCochesEnGaraje(
     const yaw = yawDeAncla(anc) - Math.PI / 2;
     tr.makeTranslation(pos.x, pos.y, pos.z);
     rotY.makeRotationY(yaw);
-    carMat4.multiplyMatrices(tr, rotY);
+    carMat4.multiplyMatrices(tr, rotY).scale(anc.scale);
 
     cars.setMatrixAt(i, carMat4);
     cars.setColorAt(i, col.set(equipo.color));
@@ -588,7 +606,13 @@ export async function montarInterior3D(opts: {
     scene.add(decorado.grupo);
     if (opts.calidad === 0) decorado.grupo.traverse((m: any) => { m.castShadow = false; });
     extraDisposables.push(decorado);
+    if (decorado.quitar.length) extraDisposables.push(quitaTrozos(obj, decorado.quitar));
     for (const p of decorado.pantallas) obj.add(p);
+    decorado.coches.forEach((p, i) => {
+      const a = new THREE.Object3D();
+      a.name = `COCHE_${i + 1}`; a.position.set(p.x, p.y, p.z); a.rotation.y = p.yaw; a.scale.setScalar(p.escala);
+      obj.add(a);
+    });
     for (const p of decorado.sitios) {
       const a = new THREE.Object3D();
       a.name = p.nombre; a.position.set(p.x, 0, p.z); a.rotation.y = p.yaw;
