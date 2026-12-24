@@ -1954,7 +1954,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     {
       const l = entorno.luz;
       // V2: de noche la luz de entorno (cielo HDR) ilumina como una tarde: la luz la ponen focos y farolas
-      if (scene.environment) scene.environmentIntensity = l.esNoche ? 0.12 : l.fase === "tarde" ? 0.45 : 0.52;
+      if (scene.environment) scene.environmentIntensity = l.esNoche ? 0.2 : l.fase === "tarde" ? 0.45 : 0.52;
       post.fijarAmbiente({
         calido: l.fase === "tarde" ? 0.8 : 0,
         gris: tiempoActual.llueve ? 1 : Math.max(0, (tiempoActual.nubosidad - 0.5) * 1.6),

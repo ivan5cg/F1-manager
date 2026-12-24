@@ -10,7 +10,7 @@ const sitios = [...paddockJson.hospitalities, ...paddockJson.edificios].filter((
 const edificio = (s: { clave: string }, equipoId = "mclaren") => ({ id: s.clave, clave: s.clave, x: 0, z: 0, rotY: 0, equipoId, nombre: "Equipo", color: "#ff8000", color2: "#111111" });
 
 describe("Edificios del paddock", () => {
-  it("son las hospitalities, la sala de prensa y dirección de carrera", () => assert.equal(sitios.length, paddockJson.hospitalities.length + 2));
+  it("son las hospitalities, la sala de prensa, dirección de carrera y el quiosco", () => assert.equal(sitios.length, paddockJson.hospitalities.length + 3));
 
   it("con cualquier estilo, no salen de la huella que respeta la navegación", () => {
     const porEstilo = ESTILOS_FACHADA.map((e) => equipos.find((q) => estiloDe(q.id) === e)!.id);
