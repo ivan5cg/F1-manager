@@ -21,10 +21,10 @@
    "motor": "Mercedes",
    "color": "#00D7B6",
    "agarre": 1.6,
-   "potencia": 1.2,
+   "potencia": 1.18,
    "resistencia": 1.03,
    "desgaste": 0.981,
-   "energia": 0.96,
+   "energia": 0.95,
    "aireSucio": 0.982,
    "boxes": 2.3,
    "fiabilidad": 0.9,
@@ -67,7 +67,7 @@
     0.12,
     0.08
    ],
-   "potenciaErs": 1.34
+   "potenciaErs": 1.36
   },
   {
    "id": "ferrari",
@@ -75,10 +75,10 @@
    "motor": "Ferrari",
    "color": "#E8002D",
    "agarre": 1.72,
-   "potencia": -0.18,
+   "potencia": -0.15,
    "resistencia": 1.01,
    "desgaste": 0.993,
-   "energia": 0.951,
+   "energia": 0.99,
    "aireSucio": 0.951,
    "boxes": 2.3,
    "fiabilidad": 1.0,
@@ -121,7 +121,7 @@
     -0.31,
     0.02
    ],
-   "potenciaErs": -0.01
+   "potenciaErs": -0.04
   },
   {
    "id": "mclaren",
@@ -129,10 +129,10 @@
    "motor": "Mercedes",
    "color": "#FF8000",
    "agarre": 1.22,
-   "potencia": 1.2,
+   "potencia": 1.18,
    "resistencia": 0.52,
    "desgaste": 0.963,
-   "energia": 0.987,
+   "energia": 1.083,
    "aireSucio": 1.029,
    "boxes": 2.25,
    "fiabilidad": 0.95,
@@ -175,7 +175,7 @@
     0.01,
     0.08
    ],
-   "potenciaErs": 1.34
+   "potenciaErs": 1.36
   },
   {
    "id": "redbull",
@@ -183,10 +183,10 @@
    "motor": "Red Bull Ford",
    "color": "#3671C6",
    "agarre": 1.6,
-   "potencia": 0.36,
+   "potencia": 0.31,
    "resistencia": 0.64,
    "desgaste": 0.99,
-   "energia": 0.94,
+   "energia": 0.976,
    "aireSucio": 1.03,
    "boxes": 2.2,
    "fiabilidad": 1.1,
@@ -229,7 +229,7 @@
     -0.05,
     0.09
    ],
-   "potenciaErs": 0.57
+   "potenciaErs": 0.64
   },
   {
    "id": "racingbulls",
@@ -237,10 +237,10 @@
    "motor": "Red Bull Ford",
    "color": "#6C98FF",
    "agarre": 1.02,
-   "potencia": 0.36,
+   "potencia": 0.31,
    "resistencia": -0.64,
    "desgaste": 0.993,
-   "energia": 1.107,
+   "energia": 1.144,
    "aireSucio": 1.065,
    "boxes": 2.4,
    "fiabilidad": 1.1,
@@ -283,7 +283,7 @@
     -0.03,
     0.14
    ],
-   "potenciaErs": 0.57
+   "potenciaErs": 0.64
   },
   {
    "id": "alpine",
@@ -291,10 +291,10 @@
    "motor": "Mercedes",
    "color": "#2293D1",
    "agarre": 0.58,
-   "potencia": 1.2,
+   "potencia": 1.18,
    "resistencia": -1.12,
    "desgaste": 1.0,
-   "energia": 1.088,
+   "energia": 1.171,
    "aireSucio": 1.057,
    "boxes": 2.45,
    "fiabilidad": 1.0,
@@ -337,7 +337,7 @@
     -0.13,
     0.17
    ],
-   "potenciaErs": 1.34
+   "potenciaErs": 1.36
   },
   {
    "id": "haas",
@@ -345,10 +345,10 @@
    "motor": "Ferrari",
    "color": "#9AA0A6",
    "agarre": -0.22,
-   "potencia": -0.18,
+   "potencia": -0.15,
    "resistencia": -1.25,
    "desgaste": 1.02,
-   "energia": 1.047,
+   "energia": 1.099,
    "aireSucio": 0.985,
    "boxes": 2.5,
    "fiabilidad": 1.1,
@@ -391,7 +391,7 @@
     0.1,
     0.0
    ],
-   "potenciaErs": -0.01
+   "potenciaErs": -0.04
   },
   {
    "id": "audi",
@@ -399,10 +399,10 @@
    "motor": "Audi",
    "color": "#C8102E",
    "agarre": 0.85,
-   "potencia": 0.09,
+   "potencia": 0.19,
    "resistencia": 0.4,
    "desgaste": 0.983,
-   "energia": 1.081,
+   "energia": 1.126,
    "aireSucio": 1.01,
    "boxes": 2.45,
    "fiabilidad": 1.25,
@@ -445,7 +445,7 @@
     -0.11,
     0.16
    ],
-   "potenciaErs": -0.19
+   "potenciaErs": -0.3
   },
   {
    "id": "williams",
@@ -453,10 +453,10 @@
    "motor": "Mercedes",
    "color": "#64C4FF",
    "agarre": -1.28,
-   "potencia": 1.2,
+   "potencia": 1.18,
    "resistencia": -0.43,
    "desgaste": 1.031,
-   "energia": 1.039,
+   "energia": 1.046,
    "aireSucio": 1.044,
    "boxes": 2.4,
    "fiabilidad": 1.05,
@@ -499,7 +499,7 @@
     -0.31,
     -0.02
    ],
-   "potenciaErs": 1.34
+   "potenciaErs": 1.36
   },
   {
    "id": "astonmartin",
@@ -507,10 +507,10 @@
    "motor": "Honda",
    "color": "#229971",
    "agarre": -0.99,
-   "potencia": -2.02,
+   "potencia": -1.98,
    "resistencia": 0.6,
    "desgaste": 0.997,
-   "energia": 1.05,
+   "energia": 1.01,
    "aireSucio": 0.997,
    "boxes": 2.4,
    "fiabilidad": 1.5,
@@ -553,7 +553,7 @@
     -0.31,
     0.1
    ],
-   "potenciaErs": -2.19
+   "potenciaErs": -2.24
   },
   {
    "id": "cadillac",
@@ -561,10 +561,10 @@
    "motor": "Ferrari",
    "color": "#E6E6E6",
    "agarre": -2.28,
-   "potencia": -0.18,
+   "potencia": -0.15,
    "resistencia": 0.28,
    "desgaste": 1.033,
-   "energia": 1.11,
+   "energia": 1.197,
    "aireSucio": 1.06,
    "boxes": 2.6,
    "fiabilidad": 1.4,
@@ -607,7 +607,7 @@
     -0.12,
     0.01
    ],
-   "potenciaErs": -0.01
+   "potenciaErs": -0.04
   }
  ]
 }
