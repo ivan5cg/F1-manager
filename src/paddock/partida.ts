@@ -35,6 +35,8 @@ export interface ContextoPartida {
   /** Moral de tus pilotos (0-100). */
   moral: { nombre: string; moral: number }[];
   tono: TonoPartida;
+  /** Cómo reacciona tu equipo a tu resultado más reciente (reacciones.ts); null si no hay nada que celebrar ni lamentar. */
+  reaccion?: import("./reacciones").ReaccionEquipo | null;
   /** Equipo líder del mundial de constructores. */
   liderEquipoId?: string;
   /** Equipo inmediatamente por delante (o por detrás si vas líder) en constructores. */

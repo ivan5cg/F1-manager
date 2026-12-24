@@ -13,6 +13,8 @@ import { reducedMotion } from "../ui/visual";
 import { montarInterior3D, type InteriorMontado, type SitioMundo } from "./interiores";
 import { opcionesDeJefe, type AnimacionPersonaje, type OpcionesPersonaje, type RolPersonaje } from "./personajes";
 import { opcionesDePiloto } from "./pilotos";
+import type { TonoPartida } from "./partida";
+import { semblante } from "./reacciones";
 import type { EquipoPaddock } from "./escena";
 import type { FichaVisualJefe } from "./jefes";
 
@@ -52,6 +54,8 @@ export async function montarReunion3D(o: {
   pilotos: { id: string; nombre: string; ingeniero: string }[];
   calidad: 0 | 1 | 2;
   semilla: number;
+  /** Cómo llega cada uno (por su id): en el debrief, según acabó su carrera. */
+  animos?: Record<string, TonoPartida>;
 }): Promise<ReunionEscena3D | null> {
   let vivo = true;
   const montado: InteriorMontado | null = await montarInterior3D({
@@ -115,12 +119,14 @@ export async function montarReunion3D(o: {
     const s = lejos[1];
     puestos.push({ id: "jefe", sentado: true, x: s.x, z: s.z, fx: v.x, fz: v.z, yaw: s.yaw, rol: "jefe", color, color2, opciones: opcionesDeJefe(o.fichaJefe, color, color2, { equipoId: o.equipo.id }) });
   }
-  const reposo = (p: Puesto): AnimacionPersonaje => (p.sentado ? "sentado" : "parado");
+  const animoDe = (p: Puesto) => o.animos?.[p.id] ?? "normal";
+  const reposo = (p: Puesto): AnimacionPersonaje => (p.sentado ? "sentado" : animoDe(p) === "crisis" ? "abatido" : animoDe(p) === "mal" ? "brazos_cruzados" : "parado");
   const charla = (p: Puesto): AnimacionPersonaje => (p.sentado ? "sentado_hablar" : "hablar");
   montado.personajes.colocarEnSitios(puestos.map((p, i) => ({
     x: p.x, y: 0, z: p.z, yaw: p.yaw, rol: p.rol, animacion: reposo(p), color: p.color, color2: p.color2,
     genero: p.rol === "ingeniero" && i % 2 === 1 ? "mujer" : "hombre", opciones: p.opciones,
   })));
+  puestos.forEach((p, i) => { const { emocion, cabizbajo } = semblante(animoDe(p)); if (emocion !== "neutra") montado.personajes.expresionDeSitio(i, emocion, reposo(p) === "abatido" ? 0 : cabizbajo * 1.3); });
   // el avatar no sale: tú eres el jefe sentado a la mesa
   montado.personajes.situarAvatar({ x: centro.x - u.x * 6, z: centro.z - u.z * 6 });
   montado.personajes.avatar.grupo.visible = false;

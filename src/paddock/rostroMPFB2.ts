@@ -560,7 +560,7 @@ export function aplicarTinteEquipoPBR(
             // Medidas del cuerpo del hombre en reposo (brazos caídos hacia fuera); uEscala las lleva a la mujer.
             vec3 r = q / uEscala; float rx = abs(r.x);
             // el pico del cuello de la camisa se quita: lo cierra el cuello del mono (cuelloMono)
-            if (r.y > 1.525 && rx < 0.15) discard;
+            if (r.y > 1.535 && rx < 0.118) discard;
             tela = mix(0.80, 1.0, smoothstep(0.25, 0.95, tela));
             vec3 c = uTintEq;
             float brazo = step(0.225 + max(0.0, 1.47 - r.y) * 0.24, rx) * step(0.95, r.y);
