@@ -1,4 +1,4 @@
-"""Podio de la ceremonia (src/paddock/podio3d.ts): tarima, cajones, muro, edificio de boxes, trofeos, botella y gorra.
+"""Podio de la ceremonia (src/paddock/podio3d.ts): tarima, cajones, muro, edificio de boxes; trofeos y botella.
 
 A diferencia de las piezas de kit.py, lleva materiales fotográficos (Poly Haven, CC0) y las sombras de contacto en una
 textura propia, porque la cámara se acerca mucho. Coordenadas del juego: el suelo de la tarima es y = 0, el público
@@ -56,7 +56,6 @@ MAT = {
     "PEANA": ((0.01, 0.01, 0.012), 0.12, 0, None, 1, 0),
     "VIDRIO": ((0.010, 0.045, 0.018), 0.06, 0, None, 1, 0),
     "ETIQUETA": ((0.82, 0.78, 0.66), 0.55, 0, None, 1, 0),
-    "TELA_GORRA": ((0.7, 0.7, 0.7), 0.85, 0, None, 1, 0),
 }
 TEX = ""
 
@@ -560,51 +559,6 @@ def botella():
     torno([(0.0641, -0.012), (0.0645, -0.011), (0.0645, -0.006), (0.0641, -0.005)], "ORO", 40)
 
 
-def gorra():
-    """Gorra de podio: copa de seis gajos con costuras, botón, ojetes y visera curva. Origen: centro de la cabeza a la altura de la frente."""
-    _grupo[0] = "GORRA"
-    A, C, H = 0.0865, 0.1095, 0.088  # semiejes de la planta y altura de la copa
-    nu, nv, v, c = 96, 16, [], []
-    # perfil: pared casi vertical abajo y techo redondeado (más alto delante, con el frontal armado)
-    perfil = spline([(1.0, 0), (1.005, 0.2), (0.985, 0.45), (0.90, 0.72), (0.70, 0.91), (0.38, 0.99), (0.0, 1.0)], 4)
-    for r, h in perfil:
-        for i in range(nu):
-            a = 2 * math.pi * i / nu
-            costura = min(abs(a / (math.pi / 3) - round(a / (math.pi / 3))) * 9, 1)
-            k = r * (1 - 0.016 * (1 - costura) * min(1, h * 3))
-            frente = max(0, math.cos(a)) * r
-            v.append((A * k * math.sin(a), H * h * (1 + 0.10 * frente), C * k * math.cos(a) + 0.010 * frente * h))
-    for j in range(len(perfil) - 1):
-        for i in range(nu):
-            k = (i + 1) % nu
-            c.append((j * nu + i, j * nu + k, (j + 1) * nu + k, (j + 1) * nu + i))
-    o = malla(v, c, True)
-    sd = o.modifiers.new("s", "SOLIDIFY")
-    sd.thickness, sd.offset = 0.002, -1
-    fin(o, "TELA_GORRA", 0, suave=True)
-    # visera: sale recta hacia delante, con los lados caídos y pespuntes
-    v, c, n, m = [], [], 32, 9
-    for j in range(m + 1):
-        t = j / m
-        for i in range(n + 1):
-            u = -1 + 2 * i / n
-            a = math.radians(74 * u)
-            largo = 0.082 * (1 - abs(u) ** 2.8) ** 0.6 if abs(u) < 1 else 0
-            x = A * 1.0 * math.sin(a) * (1 + 0.02 * t)
-            z = C * 1.0 * math.cos(a) + largo * t
-            y = 0.008 - 0.022 * t - 2.0 * x * x * (0.35 + 0.65 * t) + (0.0009 if j in (3, 5, 7) else 0)
-            v.append((x, y, z))
-    for j in range(m):
-        for i in range(n):
-            c.append((j * (n + 1) + i, (j + 1) * (n + 1) + i, (j + 1) * (n + 1) + i + 1, j * (n + 1) + i + 1))
-    o = malla(v, c)
-    sd = o.modifiers.new("s", "SOLIDIFY")
-    sd.thickness, sd.offset = 0.0035, 0
-    fin(o, "TELA_GORRA", 0, suave=True)
-    # cinta interior y botón
-    torno(spline([(0, 0.006), (0.006, 0.004), (0.0075, 0), (0.0075, -0.003)], 3), "TELA_GORRA", 14, pos=(0, H + 0.002, 0.004))
-
-
 # ---------------------------------------------------------------- montaje
 def aplica(o):
     bpy.ops.object.select_all(action="DESELECT")
@@ -700,7 +654,7 @@ def main():
     TEX, FUENTE = os.path.abspath(a.texturas), a.fuente
     os.makedirs(TEX, exist_ok=True)
     kit.nueva_escena()
-    tarima(); cajones(); muro(); cubierta(); edificio(); calle(); valla(); tablon(); trofeos(); botella(); gorra()
+    tarima(); cajones(); muro(); cubierta(); edificio(); calle(); valla(); tablon(); trofeos(); botella()
     hechos = {g: une("DECORADO_" + g if g in ("grande", "fino", "muro", "suelo") else g, objs) for g, objs in list(GRUPOS.items())}
     aparte = [o for g, o in hechos.items() if g not in ("grande", "fino", "muro", "suelo")]
     for o in aparte:

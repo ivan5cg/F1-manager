@@ -6,6 +6,7 @@
 //    (solo la prenda superior lleva color de equipo; pantalones/vaqueros y cinturón se quedan oscuros
 //    conservando todas las costuras, botones y normal maps).
 import * as THREE from "three";
+import { detallePiel } from "./carasV2";
 import { fichasDelRol, type FichaCabeza } from "./cabezaPaddock3d";
 import { retratoDe } from "./retratos";
 import { primerosPlanos } from "./primerosPlanos3d";
@@ -163,6 +164,8 @@ export function proyectarRostroMPFB2(
   const tex = texLoader.load(urlTex);
   tex.colorSpace = THREE.SRGBColorSpace;
   const baseCol = new THREE.Color(ficha.tono);
+  // orejas, cuello y nuca: poros y sombras de una piel fotografiada, llevada al tono de la foto
+  const detalle = detallePiel(geo, `${import.meta.env?.BASE_URL ?? "/"}assets/paddock/personajes/v2/`, ficha.tono, k < 1);
 
   const mat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
@@ -173,14 +176,17 @@ export function proyectarRostroMPFB2(
   });
   mat.onBeforeCompile = (sh: any) => {
     sh.uniforms.uSkin = { value: baseCol };
+    if (detalle) { sh.uniforms.uPiel = { value: detalle.mapa }; sh.uniforms.uTonoPiel = { value: detalle.tono }; }
     sh.vertexShader = sh.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute vec3 color;\nvarying float vMask;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvMask = color.r;");
+      .replace("#include <common>", `#include <common>\nattribute vec3 color;\nvarying float vMask;${detalle ? "\nattribute vec2 uvPiel; varying vec2 vUvPiel;" : ""}`)
+      .replace("#include <begin_vertex>", `#include <begin_vertex>\nvMask = color.r;${detalle ? " vUvPiel = uvPiel;" : ""}`);
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", `#include <common>\nvarying float vMask;\nuniform vec3 uSkin;`)
-      .replace("#include <map_fragment>", "#include <map_fragment>\ndiffuseColor.rgb = mix(uSkin, diffuseColor.rgb, vMask);");
+      .replace("#include <common>", `#include <common>\nvarying float vMask;\nuniform vec3 uSkin;${detalle ? "\nuniform sampler2D uPiel; uniform vec3 uTonoPiel; varying vec2 vUvPiel;" : ""}`)
+      .replace("#include <map_fragment>", `#include <map_fragment>
+        vec3 pielBase = uSkin${detalle ? " * clamp(texture2D(uPiel, vUvPiel).rgb / uTonoPiel, 0.25, 1.35)" : ""};
+        diffuseColor.rgb = mix(pielBase, diffuseColor.rgb, vMask);`);
   };
-  mat.customProgramCacheKey = () => "mpfb2_cara";
+  mat.customProgramCacheKey = () => (detalle ? "mpfb2_cara_piel" : "mpfb2_cara");
   mesh.material = mat;
 }
 

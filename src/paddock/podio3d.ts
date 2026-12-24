@@ -3,7 +3,7 @@
 // segundo y el tercero, champán y confeti, con su equipo abajo junto al coche. Va dentro de la pantalla de resultados
 // (podium.ts), que conserva el podio dibujado si esto no se puede montar.
 //
-// El decorado, los trofeos, la botella y la gorra salen de scripts/blender/podio.py (assets/podio/podio.glb).
+// El decorado, los trofeos y la botella salen de scripts/blender/podio.py (assets/podio/podio.glb); la gorra, de caras.py.
 import * as THREE from "three";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import { esperaGpu, esperaShaders } from "../ui/precompila";
@@ -14,7 +14,7 @@ import { monoplazasEstaticos } from "./garajes3d";
 import { crearRejilla } from "./navegacion";
 import { GestorPersonajes, type AnimacionPersonaje } from "./personajes";
 import { cargarRecursosV2 } from "./personajesV2";
-import { tramaTejido } from "./rostroMPFB2";
+import { ponComplemento } from "./carasV2";
 import { opcionesDePiloto } from "./pilotos";
 import { crearPostPaddock } from "./post3d";
 
@@ -48,7 +48,7 @@ const PLANOS: Plano[] = [
   { t: 0, mira: [0, -0.7, 0.6], hasta: [0, 1.0, 0], ancho: 5.4, alto: 5.0, giro: [0.34, 0.1], pica: [-0.02, 0.05], aire: [1.18, 1] },
   { t: T_TROFEO[0] - 0.2, mira: [0, 2.45, Z_PILOTO], hasta: [0, 2.62, Z_PILOTO], ancho: 1.3, alto: 1.95, giro: [-0.34, -0.12], pica: [-0.1, -0.06], aire: [1.12, 1] },
   { t: T_TROFEO[1] - 0.3, mira: [-1.86, 2.32, Z_PILOTO], ancho: 1.3, alto: 1.9, giro: [0.12, 0.34], pica: [-0.05, -0.09] },
-  { t: T_TROFEO[2] - 0.3, mira: [1.86, 2.1, Z_PILOTO], ancho: 1.3, alto: 1.9, giro: [-0.12, -0.34], pica: [-0.05, -0.09] },
+  { t: T_TROFEO[2] - 0.3, mira: [1.86, 1.72, Z_PILOTO], hasta: [1.86, 1.82, Z_PILOTO], ancho: 1.2, alto: 1.6, giro: [-0.12, -0.34], pica: [-0.05, -0.09] },
   { t: 14.4, mira: [0, 1.15, 0], ancho: 5.8, alto: 5.3, giro: [-0.16, 0.08], pica: [0.03, 0.06] },
   { t: 21, mira: [-0.2, 1.75, Z_PILOTO], ancho: 3.1, alto: 2.4, giro: [0.62, 0.42], pica: [-0.05, 0.02] },
   { t: 25, mira: [0, 1.15, 0], ancho: 5.8, alto: 5.3, giro: [0.26, 0], pica: [0.12, 0.05] },
@@ -195,7 +195,7 @@ export async function montarPodio3D(o: OpcionesPodio3D): Promise<{ dispose(): vo
     m.castShadow = sombras && !luz && m.material.name !== "CRISTAL";
     m.receiveShadow = sombras && !luz;
   });
-  for (const n of ["VALLA", "TABLON_1", "TABLON_2", "TABLON_3", "TROFEO_1", "TROFEO_2", "TROFEO_3", "BOTELLA", "GORRA"]) {
+  for (const n of ["VALLA", "TABLON_1", "TABLON_2", "TABLON_3", "TROFEO_1", "TROFEO_2", "TROFEO_3", "BOTELLA"]) {
     piezas[n] = decorado.getObjectByName(n)!;
     piezas[n]?.removeFromParent();
   }
@@ -326,35 +326,43 @@ export async function montarPodio3D(o: OpcionesPodio3D): Promise<{ dispose(): vo
   const copas: THREE.Object3D[] = [], botellas: THREE.Object3D[] = [];
   const sitios = recursos?.accesorios.hombre, enMano = nuevos && !!sitios;
   const ESCALA = [1.2, 1.18, 1.12];
+  // cómo celebra cada uno: antes de recibirlo, con el trofeo en la mano y cuánto queda este por encima del agarre
+  const ANTES = ["puno", "saluda_publico", "celebrar"] as const, CON_TROFEO = ["trofeo", "trofeo_una", "trofeo_pecho"] as const;
+  const ALZA = [0.17 * ESCALA[0], 0.085 * ESCALA[1], 0.15 * ESCALA[2]];
   for (let i = 0; i < 3; i++) {
     const c = piezas[`TROFEO_${i + 1}`].clone(), b = piezas.BOTELLA.clone();
     c.scale.setScalar(ESCALA[i]);
-    if (enMano) { c.position.y = 0.17 * ESCALA[i]; botellas.push(b); b.visible = false; }
+    if (enMano) { c.position.y = ALZA[i]; botellas.push(b); b.visible = false; }
     else { c.position.set(CAJONES[i].x + 0.55, CAJONES[i].alto + 0.245 * ESCALA[i], 0); scene.add(c); }
     copas.push(c);
   }
   /** Gorra del equipo, con el número del puesto (pilotos) o lisa (gente del equipo). */
-  const tela = guarda(tramaTejido()!.clone());
-  tela.repeat.set(28, 28);
-  const gorra = (e: EquipoPodio, puesto = 0) => {
-    const g = piezas.GORRA.clone();
-    g.traverse((m) => { if (m.isMesh) { m.material = guarda(m.material.clone()); m.material.color.copy(colorVivo(e)); m.material.side = THREE.DoubleSide;
-      m.material.normalMap = tela; m.material.normalScale.set(0.6, 0.6); } });
-    // la malla trae las coordenadas de textura en metros
-    if (puesto) {
-      const c = color(e.color), claro = c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722 > 0.42;
-      const mapa = guarda(lienzo(128, 128, (x) => { x.fillStyle = "#fff"; x.textAlign = "center"; x.textBaseline = "middle"; x.font = `italic 900 118px ${FONT}`; x.fillText(String(puesto), 60, 70); }));
-      const geo = guarda(new THREE.PlaneGeometry(0.05, 0.05, 8, 4)), p = geo.attributes.position;
-      for (let i = 0; i < p.count; i++) p.setZ(i, -(p.getX(i) ** 2) * 6 - Math.max(0, p.getY(i) + 0.005) ** 2 * 5);
-      geo.computeVertexNormals();
-      const n = new THREE.Mesh(geo, guarda(new THREE.MeshStandardMaterial({ map: mapa, color: claro ? 0x10151c : 0xffffff, transparent: true, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -4 })));
-      n.position.set(0, 0.044, 0.121); n.rotation.x = -0.1;
-      g.add(n);
+  const gorra = (modelo: THREE.Object3D, sexo: "hombre" | "mujer", e: EquipoPodio, puesto = 0) => {
+    const m = ponComplemento(modelo, "Gorra", sexo, (x) => {
+      x.material = guarda(new THREE.MeshStandardMaterial({ color: colorVivo(e), roughness: 0.82, side: THREE.DoubleSide }));
+      x.castShadow = sombras; x.receiveShadow = sombras;
+    });
+    if (!m || !puesto) return !!m;
+    // el número del puesto, bordado en el frontal
+    const c = color(e.color), claro = c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722 > 0.42;
+    const mapa = guarda(lienzo(128, 128, (x) => { x.fillStyle = "#fff"; x.textAlign = "center"; x.textBaseline = "middle"; x.font = `italic 900 118px ${FONT}`; x.fillText(String(puesto), 60, 70); }));
+    // se pega al frontal lanzando rayos desde delante, sea como sea la gorra
+    const geo = guarda(new THREE.PlaneGeometry(0.052, 0.052, 8, 8)), p = geo.attributes.position, rayo = new THREE.Raycaster();
+    m.geometry.computeBoundingBox();
+    const caja = m.geometry.boundingBox, y0 = caja.min.y + (caja.max.y - caja.min.y) * 0.56, suelta = new THREE.Mesh(m.geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i) + (caja.min.x + caja.max.x) / 2, y = p.getY(i) + y0;
+      rayo.set(new THREE.Vector3(x, y, 1), new THREE.Vector3(0, 0, -1));
+      const z = rayo.intersectObject(suelta)[0]?.point.z ?? caja.max.z;
+      p.setXYZ(i, x, y, z + 0.0012);
     }
-    return g;
+    suelta.material.dispose();
+    geo.computeVertexNormals();
+    m.add(new THREE.Mesh(geo, guarda(new THREE.MeshStandardMaterial({ map: mapa, color: claro ? 0x10151c : 0xffffff, transparent: true, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -4 }))));
+    return true;
   };
   // el gestor cambia el modelo al variar el detalle: se cuelgan otra vez del nuevo
-  const colgados: (THREE.Object3D | undefined)[] = [], gorras: THREE.Object3D[] = [];
+  const colgados: (THREE.Object3D | undefined)[] = [];
   const cuelgaCosas = () => {
     if (!enMano) return;
     for (let i = 0; i < 3 + abajo; i++) {
@@ -366,23 +374,18 @@ export async function montarPodio3D(o: OpcionesPodio3D): Promise<{ dispose(): vo
         g.matrixAutoUpdate = false; g.matrix.copy(sitio.matriz); g.add(malla);
         modelo.getObjectByName(sitio.hueso)?.add(g);
       };
-      if (i < 3) { pon(copas[i], sitios.get("trofeo")); pon(botellas[i], sitios.get("botella")); }
-      if (i < 3 || i % 2) ponGorra(modelo, gorras[i] ??= (i < 3 ? gorra(pilotos[i].equipo, i + 1) : gorra(o.aficion)));
+      if (i < 3) { pon(copas[i], sitios.get(CON_TROFEO[i])); pon(botellas[i], sitios.get("botella")); }
+      if (i < 3) { if (gorra(modelo, "hombre", pilotos[i].equipo, i + 1)) recortaPelo(modelo); }
+      else if (i % 2 && gorra(modelo, (i - 3) % 3 === 1 ? "mujer" : "hombre", o.aficion)) recortaPelo(modelo);
     }
   };
-  /** La coloca sobre la cabeza en reposo y recorta el pelo que asomaría por encima. */
-  const ponGorra = (modelo: THREE.Object3D, malla: THREE.Object3D) => {
+  /** Recorta el pelo que asomaría por encima de la gorra. */
+  const recortaPelo = (modelo: THREE.Object3D) => {
     let piel: THREE.SkinnedMesh | null = null;
     modelo.traverse((m) => { if (m.isSkinnedMesh && !piel) piel = m; });
     const k = piel?.skeleton.bones.findIndex((b) => b.name === "head") ?? -1;
     if (k < 0) return;
-    const g = new THREE.Group(), cabeza = new THREE.Vector3().setFromMatrixPosition(piel.skeleton.boneInverses[k].clone().invert());
-    const s = cabeza.y / 1.66; // la mujer es más baja que el hombre, para el que están tomadas las medidas
-    g.matrixAutoUpdate = false;
-    g.matrix.copy(piel.skeleton.boneInverses[k]).multiply(new THREE.Matrix4().makeTranslation(0, cabeza.y + 0.090 * s, cabeza.z - 0.006 * s)).scale(new THREE.Vector3(1.02, 1, 1.01).multiplyScalar(s));
-    g.add(malla);
-    piel.skeleton.bones[k].add(g);
-    const corte = cabeza.y + 0.092 * s;
+    const cabeza = new THREE.Vector3().setFromMatrixPosition(piel.skeleton.boneInverses[k].clone().invert()), corte = cabeza.y * (1 + 0.088 / 1.66);
     modelo.traverse((m) => {
       if (!m.isMesh || !/^(Mat_Pelo_|Pelo_base)/.test(m.material?.name ?? "")) return;
       const mat = m.material = guarda(m.material.clone()), antes = mat.onBeforeCompile;
@@ -533,11 +536,11 @@ export async function montarPodio3D(o: OpcionesPodio3D): Promise<{ dispose(): vo
   const guion = (t: number) => {
     const champan = !quieto && t >= T_CHAMPAN && t < T_FIN_CHAMPAN;
     T_TROFEO.forEach((t0, i) => {
-      const c = champan ? "champan" : quieto || t >= t0 ? "trofeo" : "celebrar";
+      const conTrofeo = quieto || t >= t0, c = champan ? "champan" : conTrofeo ? CON_TROFEO[i] : ANTES[i];
       pon(i, c);
-      if (enMano) { copas[i].visible = c === "trofeo"; botellas[i].visible = c === "champan"; }
+      if (enMano) { copas[i].visible = !champan && conTrofeo; botellas[i].visible = c === "champan"; }
     });
-    for (let i = 0; i < abajo; i++) pon(3 + i, (i + Math.floor(t / 5)) % 4 === 0 ? "celebrar" : "festeja");
+    for (let i = 0; i < abajo; i++) pon(3 + i, (["festeja", "festeja_puno", "festeja", "celebrar"] as const)[(i + Math.floor(t / 5)) % 4]);
     // las banderas suben mientras se presenta a los tres
     const sube = quieto ? 1 : THREE.MathUtils.smootherstep(t, 0, 14);
     for (const f of telas) f.malla.position.y = f.y - (1 - sube) * 1.15;

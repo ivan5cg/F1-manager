@@ -1,0 +1,9 @@
+Caras, peinados y gorra de los personajes v2 (paddock/personajes/v2/pieles, formas.bin y complementos.glb)
+
+Sacados con scripts/blender/caras.py de los paquetes de MakeHuman Community
+(https://files.makehumancommunity.org/asset_packs/), todos con licencia CC0 1.0 (dominio público):
+
+- makehuman_system_assets: pieles young/middleage/old_*, peinado short03, cejas 001, 005, 009, 010 y 012,
+  pestañas 01 y 02, y las formas de cara de MPFB.
+- skins02: jartur69_middleage_slavic_male y jartur69_old_slavic_male (jartur69).
+- hats01: toigo_maga_hat (Margaret Toigo), solo la malla, sin su textura.
