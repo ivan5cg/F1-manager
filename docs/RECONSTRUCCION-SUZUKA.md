@@ -1,6 +1,6 @@
 # Reconstrucción de Suzuka
 
-Vuelta completa en 14 tramos sobre ortofoto, con el paso superior a dos alturas. El eje y la simulación no cambian. Los tramos se ven en la carrera al añadir `?tramos=suzuka`. Sin ese parámetro solo cambian las gradas de las eses y de Dunlop y los puentes de publicidad de `data/visuales/suzuka.json`.
+Vuelta completa en 14 tramos sobre ortofoto, con el paso superior a dos alturas. El eje y la simulación no cambian. Los jugadores los ven desde diciembre de 2026 (`ACTIVADOS`). Con «Circuitos detallados» apagado solo cambian los peraltes, las gradas de las eses y de Dunlop y los puentes de publicidad de `data/visuales/suzuka.json`.
 
 ## Cómo verla
 
@@ -82,7 +82,7 @@ Se han mirado todas las curvas en vista aérea y las principales a bordo. No se 
 ## Sin comprobar
 
 - **Fecha de la foto y obras posteriores.** Esri muestra más grava a la salida de la segunda curva (920–975 m) y logotipos pintados en Casio y Spoon, que no están en la foto del GSI. No se han añadido.
-- **Peraltes**: no hay modelo de alturas de 0,5 m para Japón en `fuentes.json`.
+- **Peraltes**: medidos el 24-12-2026 en el modelo de 5 m del GSI (DEM5A, LIDAR), porque el de 1 m no cubre Suzuka. Probado en Spa, con celdas de 5 m el error p95 es de 0,5°. Los mayores: la horquilla (4,3° a la izquierda), curvas 1 y 2 (4,2° a la derecha) y Degner (3,7°). Junto al paso superior no se han medido.
 - Tipo exacto de cada barrera (neumáticos, TecPro o guardarraíl): se deduce del aspecto desde arriba.
 - Alturas y formas de los pianos.
 - No se ha contrastado con vídeo a bordo real ni medido en un móvil.

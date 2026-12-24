@@ -37,7 +37,7 @@ Sustituye al plan de circuitos compilados en GLB (`PLAN-MAPAS-3D.md`), abandonad
 ## 3D · Circuitos reconstruidos sobre ortofoto (`scripts/reconstruccion/GUIA.md`)
 
 Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring, Baréin, Silverstone, Austin, Lusail, Interlagos, Estambul, Portimão, Shanghái, Montreal, Miami, Mónaco, Yeda, México, Yas Marina, Melbourne, Bakú, Madrid, Singapur y Las Vegas. Se ven con `?tramos=ID`.
-- [ ] **Resto de circuitos**, una PR por circuito: Fuji, Imola, Mugello, Nürburgring y Sepang, fuera del calendario. Los del calendario de 2027 (`completa2027` en `data/calendario.json`) están todos hechos.
+- [ ] **Resto de circuitos**, una PR por circuito: Fuji, Imola, Mugello, Nürburgring y Sepang, fuera del calendario. Para Fuji, el GSI tiene alturas de 1 m (`dem1a_png`, zoom 17). Los del calendario de 2027 (`completa2027` en `data/calendario.json`) están todos hechos.
 - [ ] **Repasar Madrid con la ortofoto de 2026** cuando el IGN la publique, durante 2027: se ha hecho sobre una foto de las obras (`docs/RECONSTRUCCION-MADRID.md`).
 - [ ] **Activar para todos los jugadores** los que se vayan terminando: los ya activados están en `ACTIVADOS` (`src/ui/map3d/reconstruidos.ts`) y se apagan en Ajustes → «Circuitos detallados». Faltan Madrid, Singapur y Las Vegas, recién hechos, y Barcelona y Zandvoort, hechos y fuera del calendario; Zandvoort tiene un pino que invade la calle de boxes, a unos 380 m de recorrido.
 ### Qué hace falta de Iván
@@ -72,10 +72,9 @@ Los vídeos: una vuelta entera a bordo, de meta a meta y a velocidad normal, gra
 
 - [ ] **Barreras automáticas**: es lo que más trabajo manual da. El LIDAR de 0,5 m no las distingue (probado en Zandvoort).
 - [ ] **Zandvoort**: anotar la hierba junto a la pista.
-- [ ] **Spa**: peraltes. Las alturas de Valonia (`suelo` en `fuentes.json`) se leen punto a punto, y `peraltes.py` aún no sabe usarlas así.
 - [ ] **Relieve de Bakú, Lusail, Shanghái, Singapur y Yas Marina**: sigue saliendo de un satélite que mide edificios. El modelo mundial de `relieve-eje.ts` también los confunde con suelo, así que hace falta LIDAR. Salvo Bakú, son casi llanos; el de Bakú está corregido a mano en parte.
 - [ ] **Relieve de 1 m para Nürburgring y Silverstone**: usan el modelo mundial de 30 m. Hay LIDAR abierto, pero el servidor de Renania (`geobasis-rlp.de`) corta la conexión y el inglés responde 429. Para Portimão hace falta cuenta (abajo).
-- [ ] **Suzuka**: peraltes, y la grava añadida a la salida de la segunda curva si una foto fechada la confirma.
+- [ ] **Suzuka**: la grava añadida a la salida de la segunda curva si una foto fechada la confirma.
 - [ ] **Boxes en 3D en el móvil**: medir la fluidez en un teléfono de verdad con varias paradas a la vez, y revisar las repeticiones.
 - [ ] **Coches encima unos de otros**: en clasificación quedan 16 solapes en los 31 circuitos (semilla 42), casi todos en la maniobra del garaje. En carrera la simulación solapa coches 1 s por gran premio, en adelantamientos; quitarlo obliga a recalibrar los adelantamientos.
 - [ ] **Bandera roja al pasar por la entrada a boxes**: un coche que en ese instante va a fondo por la entrada salta de golpe y toca el muro. Visto en Bakú y en Hungaroring con la semilla 7, también en el circuito normal; en las otras semillas probadas no ocurre.
