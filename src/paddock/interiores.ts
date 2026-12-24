@@ -552,6 +552,8 @@ export async function montarInterior3D(opts: {
   semilla: number;
   desde?: "paddock" | InteriorId;
   estaVivo: () => boolean;
+  /** Jefes de otros equipos que comparten contigo la mesa de la sala de prensa. */
+  rivales?: { ficha: FichaVisualJefe; equipo: EquipoPaddock }[];
   /** No colocar a nadie en los SITIO_* (lo hace quien monta la sala con personajes.colocarEnSitios). */
   sinPoblar?: boolean;
 }): Promise<InteriorMontado | null> {
@@ -563,7 +565,8 @@ export async function montarInterior3D(opts: {
   const esTerraza = opts.id === "hospitality_terraza";
   const esGala = opts.id === "gala";
   scene.background = new THREE.Color(esTerraza ? 0x82b4e4 : esGala ? 0x1c2233 : 0x11151d);
-  if (opts.calidad >= 1 && opts.envTex) scene.environment = opts.envTex;
+  const INTENSIDAD_ENTORNO = esTerraza ? 0.52 : esGala || opts.id === "presentacion" ? 0.5 : 0.62;
+  scene.environmentIntensity = INTENSIDAD_ENTORNO;
 
   const extraDisposables: { dispose: () => void }[] = [];
 
@@ -607,12 +610,16 @@ export async function montarInterior3D(opts: {
   }
 
   // Iluminación interior limpia (sin techo, pensada para cámara cenital estilo Los Sims)
+  const HEMI = esGala ? 1.35 : esTerraza ? 1.3 : 1.15;
   const hemi = new THREE.HemisphereLight(
     esTerraza ? 0xe8f3ff : 0xf2f6ff,
     esTerraza ? 0x5c685a : 0x3b404c,
-    esGala ? 1.35 : esTerraza ? 1.3 : 1.15,
+    HEMI,
   );
   scene.add(hemi);
+  // en calidad 0 no hay entorno: lo suple la luz de relleno
+  const ponerEntorno = (tex: THREE.Texture | null) => { scene.environment = tex; hemi.intensity = tex ? HEMI : HEMI * 2; };
+  ponerEntorno(opts.calidad >= 1 ? opts.envTex : null);
 
   const [cMin, cMax] = pieza.entrada.caja;
   const limites = { minX: cMin[0], maxX: cMax[0], minZ: cMin[2], maxZ: cMax[2] };
@@ -809,7 +816,7 @@ export async function montarInterior3D(opts: {
     });
 
     const elegidos = ordenados.slice(0, limite);
-    let pilotoSitio = 0;
+    let pilotoSitio = 0, rivalSitio = 0;
     const puestos = elegidos.map((anc, i) => {
       anc.getWorldPosition(v3);
       let px = v3.x;
@@ -847,6 +854,8 @@ export async function montarInterior3D(opts: {
         const nombre = pilotosDeEquipo(opts.equipoJugador.id)[pilotoSitio++];
         if (nombre) opciones = opcionesDePiloto(nombre, opts.equipoJugador.color, opts.equipoJugador.color2 ?? "#f4f4f4", { equipoId: opts.equipoJugador.id });
       }
+      const rival = anc.name.startsWith("SITIO_ponente") && rol === "jefe" ? opts.rivales?.[rivalSitio++] : undefined;
+      if (rival) opciones = opcionesDeJefe(rival.ficha, rival.equipo.color, rival.equipo.color2 ?? "#f4f4f4", { equipoId: rival.equipo.id });
       return {
         x: px,
         y: py,
@@ -942,7 +951,7 @@ export async function montarInterior3D(opts: {
         if (o.isMesh && o.name !== "NAV") o.castShadow = shadows;
       });
       coches.fijarSombras(shadows);
-      scene.environment = q >= 1 ? envTex : null;
+      ponerEntorno(q >= 1 ? envTex : null);
       if (q !== calidadActual) {
         calidadActual = q;
         if (!opts.sinPoblar) poblarSitios(q);

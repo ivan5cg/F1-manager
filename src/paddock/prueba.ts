@@ -307,8 +307,8 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
 
   const stage = document.getElementById("pdk-stage");
   if (!stage) return cerrar;
-  document.getElementById("pdk-load")?.remove();
 
+  const quitarCarga = () => document.getElementById("pdk-load")?.remove();
   if (!mod.soportaWebGL2()) {
     stage.innerHTML = `<div class="pdk-fallback">
       <b>WebGL2 no disponible</b>
@@ -668,6 +668,7 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
 
   ctrl = mod.crearEscenaPaddock({
     contenedor: stage,
+    onListo: quitarCarga,
     capaRotulos: pinsEl,
     equipos: opts.equipos,
     equipoJugador: opts.equipoJugador,
