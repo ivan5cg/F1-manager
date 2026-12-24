@@ -4,7 +4,8 @@ type Linea = number[][];
 export type Perfil = Mapa & {
   izq: Linea; der: Linea; terreno?: Linea; grava: Linea[]; asfalto: Linea[]; verde: Linea[];
   viales?: Linea[];
-  materiales?: Partial<Record<"tierra"|"grava"|"pavimento"|"verde",Linea[]>>;
+  /** «verde» es césped artificial o pintura; «hierba», la segada junto a la pista donde el terreno de alrededor es otro (Zandvoort). */
+  materiales?: Partial<Record<"tierra"|"grava"|"pavimento"|"verde"|"hierba",Linea[]>>;
   basePintura?: Linea[];
   desplazamientoBoxes?: number;
   // Distancias laterales [izq, der] en metros de las costuras inicial y final.
@@ -283,6 +284,8 @@ function montar(datos: Perfil, THREE: any, agregar: (objeto: any) => void, cx: n
   for (const p of datos.grava) superficie(convertir(p),0xbfab8a,.012);
   for (const p of datos.materiales?.grava??[]) superficie(convertir(p),0xbfab8a,.014);
   cerrar("grava","grava",1.9,1.14);
+  for (const p of datos.materiales?.hierba??[]) superficie(convertir(p),0x707a4c,.011);
+  cerrar("hierba","hierba",3.5,.9);
   for (const p of datos.materiales?.tierra??[]) superficie(convertir(p),0xaf9472,.021);
   cerrar("tierra","grava",2.5,.76);
   for (const p of datos.basePintura??[]) superficie(convertir(p),0x505755,.016);

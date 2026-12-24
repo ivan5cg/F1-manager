@@ -58,7 +58,7 @@ Todo se ejecuta desde la raíz, con los paquetes de `requirements-circuitos.txt`
 
 **Control de los 31.** `node scripts/reconstruccion/control.mjs todos` busca en el juego normal terreno sobre el asfalto, muros dentro de la pista, decorado en medio de la calle de boxes y entradas a boxes con un muro delante. Se ejecuta en cada PR y falla con lo que no esté en `control-base.json`. Si arreglas algo de esa lista, quítalo de ella (`control.mjs ID --escribe`). No la uses para callar un fallo nuevo.
 
-**Peraltes.** Con un modelo de alturas de 0,5 o 1 m en `fuentes.json`, `peraltes.py ID --aplicar` los escribe en `data/visuales/ID.json`. Una nube de puntos EPT también vale (Interlagos). Si las curvas no llegan a 3°, prueba `--minimo 2` (Red Bull Ring). Afectan también al juego normal.
+**Peraltes.** Con un modelo de alturas de 0,5 a 5 m en `fuentes.json` (con 5 m, error p95 de 0,5°), `peraltes.py ID --aplicar` los escribe en `data/visuales/ID.json`. Una nube de puntos EPT también vale (Interlagos). Si las curvas no llegan a 3°, prueba `--minimo 2` (Red Bull Ring). Afectan también al juego normal.
 
 **Árboles.** Si el motor siembra árboles donde en la foto no los hay, declara `noTreeZones` en `data/visuales/ID.json`: `[s0, s1, lado, metros desde el eje]`, con lado 1 a la derecha, -1 a la izquierda y 0 en los dos. Afecta también al juego normal.
 

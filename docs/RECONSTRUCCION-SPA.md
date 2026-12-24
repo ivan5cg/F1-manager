@@ -91,7 +91,7 @@ La misma prueba en los otros circuitos encontró dos barreras que cruzaban el ca
 - La pintura de la salida de Bus Stop acaba unos 80 m antes que en la realidad, porque el carril de boxes del juego cruza antes.
 - Defensas estimadas por estar bajo la sombra de los árboles: 4540–4596 y 4596–4690 m, a la izquierda.
 - El fondo de Pouhon, más allá de 43 m a la derecha, se ha trazado de forma aproximada.
-- No se han medido los peraltes: el juego lleva Spa sin ellos y `peraltes.py` no tiene fuente para Valonia.
+- Peraltes: medidos el 24-12-2026 en el LIDAR de Valonia (0,5 m) y puestos en `bankings`, para todos los jugadores. La calzada sale plana con 1 cm de error. Los mayores: Kemmel nada más pasar Raidillon (4,3° a la derecha), La Source (4,1°) y Blanchimont (3,7° a la izquierda). Solo se dibujan los de más de 2°. Error que queda frente a lo medido: 0,6° de media.
 - La simulación usa un ancho constante de 9,8 m y la pista real mide de 9 a 15 m, sin contar La Source.
 - No se ha contrastado con vídeo a bordo real.
 

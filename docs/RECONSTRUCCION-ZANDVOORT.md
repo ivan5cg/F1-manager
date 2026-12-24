@@ -39,7 +39,7 @@ Ortofoto oficial neerlandesa de 2026 (PDOK Luchtfoto, capa `2026_orthoHR`, 8 cm)
 
 La parte de los 25 m de cada lado clasificada igual que la foto baja de 0,171 a 0,155. El pavimento sube de 0,120 a 0,164, pero la vegetación cae de 0,143 a 0,031 y la arena sigue casi a cero (0,003 → 0,002).
 
-La medida sirve poco aquí: los umbrales se pensaron para otras fotos y, en la del tramo 07, dan un 88 % de pavimento y un 0 % de arena aunque se ven dunas, matorral y dos gravas. Aun así, en ese tramo hay una diferencia real que apunta en la misma dirección: la versión anterior dibujaba una franja verde junto a la pista y la nueva pone terreno de duna hasta el borde. En la foto hay una franja de hierba apagada en varias zonas, que no se ha anotado.
+La medida sirve poco aquí: los umbrales se pensaron para otras fotos y, en la del tramo 07, dan un 88 % de pavimento y un 0 % de arena aunque se ven dunas, matorral y dos gravas. Aun así, en ese tramo hay una diferencia real que apunta en la misma dirección: la versión anterior dibujaba una franja verde junto a la pista y la nueva pone terreno de duna hasta el borde. En la foto hay una franja de hierba apagada junto a la pista. **Anotada el 24-12-2026**: rellena lo que queda entre la línea y las defensas sin grava ni asfalto (3,5 ha), en la capa nueva `hierba`.
 
 ## Peraltes
 
