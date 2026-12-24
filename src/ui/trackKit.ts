@@ -763,6 +763,13 @@ export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
       j.fillStyle = "#ffffff";
       j.font = "900 44px 'Titillium Web', sans-serif";
       j.fillText(`1. ${rows[0].abrev}`, 48, 122);
+      // Progreso de carrera en la pantalla existente, sin aumentar la tasa de refresco.
+      if (u.laps > 0 && (u.kind === "RACE" || u.kind === "SPRINT")) {
+        j.fillStyle = "#374252";
+        j.fillRect(266, 108, 222, 12);
+        j.fillStyle = fCol;
+        j.fillRect(266, 108, 222 * Math.max(0, Math.min(1, u.lap / u.laps)), 12);
+      }
     }
     for (let k = 1; k < Math.min(4, rows.length); k++) {
       const rx = 20 + (k - 1) * 162;
