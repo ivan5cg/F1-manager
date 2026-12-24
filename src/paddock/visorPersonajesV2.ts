@@ -14,6 +14,7 @@ import {
   proyectarRostroGenericoMPFB2,
   proyectarRostroMPFB2,
 } from "./rostroMPFB2";
+import { marcasEquipo } from "./marcasV2";
 import { adaptarClipAEsqueleto, cargarAnimacionesV2, CLIPS_V2 } from "./animacionesV2";
 import { aplicarExpresionMPFB2, calcularEstadoFacialV2, type EmocionFacialV2 } from "./expresionesV2";
 
@@ -349,8 +350,10 @@ export function abrirVisorPersonajesV2(onVolver: () => void) {
           m.opacity = 1;
           if (m.name.startsWith("Mat_Traje_") && m.name !== "Mat_Traje_elegante") {
             aplicarTinteEquipoPBR(m, eq.color, {
-              todoMono: m.name === "Mat_Traje_mono",
+              todoMono: rostroSel?.ficha.rol === "piloto" && m.name === "Mat_Traje_casual",
               cinturaY,
+              color2Hex: eq.librea?.color2,
+              marcas: marcasEquipo(eq.nombre, rostroSel?.ficha.rol === "piloto"),
             });
           } else {
             m.needsUpdate = true;

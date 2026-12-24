@@ -6,6 +6,8 @@ import * as THREE from "three";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import { getSharedDracoGltfLoader } from "../ui/car3d";
 import type { AnimacionPersonaje, GeneroPersonaje, OpcionesPersonaje, RolPersonaje } from "./personajes";
+import { visteEquipo } from "./atuendos";
+import { marcasEquipo } from "./marcasV2";
 import { paletaParaRol } from "./personajes";
 import type { ClipGesto } from "./gestos";
 import type { RopaJefe } from "./jefes";
@@ -96,7 +98,8 @@ export function trajeParaRolV2(
 
   switch (rol) {
     case "piloto":
-      traje = "Traje_mono";
+      // La malla «Traje_mono» es una chaqueta acolchada: el mono se pinta sobre la prenda ceñida (aplicarTinteEquipoPBR)
+      traje = "Traje_casual";
       calzado = "Calzado_bota";
       todoMono = true;
       break;
@@ -198,6 +201,8 @@ export function construirPersonajeV2(
   lod: LodPersonajeV2,
   rec: RecursosV2,
   sombras: boolean,
+  /** Nombre del equipo que lleva en la ropa, si lo lleva. */
+  nombreEquipo?: string,
 ): {
   modelo: THREE.Group;
   mixer: THREE.AnimationMixer;
@@ -308,6 +313,8 @@ export function construirPersonajeV2(
             todoMono: cfg.todoMono,
             colorPantalonHex: colorPant,
             cinturaY: cfg.cinturaY,
+            color2Hex: o.color2,
+            marcas: nombreEquipo && visteEquipo(rol) ? marcasEquipo(nombreEquipo, cfg.todoMono) : null,
           });
         } else {
           m.needsUpdate = true;

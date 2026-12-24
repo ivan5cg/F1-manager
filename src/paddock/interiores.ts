@@ -6,6 +6,7 @@
 // y expone los puntos interactivos USO_* y PUERTA_* (paddock, hospitality_terraza, hospitality_baja).
 import * as THREE from "three";
 import interioresJson from "../../data/interiores.json";
+import { montarPantallasSala, type InfoPantallasSala } from "./pantallasSala3d";
 import escenasJson from "../../data/escenas.json";
 import { cargaPieza, clonaPieza, pintaEquipo, anclas, ancla, navDe } from "../ui/kit3d";
 import {
@@ -409,108 +410,6 @@ function montarCochesEnGaraje(
   };
 }
 
-// Caché ligera de 3 CanvasTexture compartidas para pantallas murales, monitores y paneles F1
-let cachePantallas: {
-  telemetria: THREE.CanvasTexture;
-  parrilla: THREE.CanvasTexture;
-  escudo: THREE.CanvasTexture;
-} | null = null;
-
-function obtenerTexturasPantallas() {
-  if (cachePantallas || typeof document === "undefined") return cachePantallas;
-  const crear = (dibujar: (ctx: CanvasRenderingContext2D, w: number, h: number) => void) => {
-    const cv = document.createElement("canvas");
-    cv.width = 256;
-    cv.height = 128;
-    const ctx = cv.getContext("2d")!;
-    dibujar(ctx, 256, 128);
-    const tex = new THREE.CanvasTexture(cv);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    return tex;
-  };
-
-  const telemetria = crear((ctx, w, h) => {
-    ctx.fillStyle = "#0b1322";
-    ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = "#e10600";
-    ctx.fillRect(0, 0, w, 14);
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "bold 9px sans-serif";
-    ctx.fillText("LIVE TELEMETRY · SECTOR 1-3", 8, 10);
-    // Rejilla sutil
-    ctx.strokeStyle = "rgba(120,170,230,0.16)";
-    ctx.lineWidth = 1;
-    for (let y = 26; y < h; y += 22) {
-      ctx.beginPath(); ctx.moveTo(8, y); ctx.lineTo(w - 8, y); ctx.stroke();
-    }
-    // Curvas de telemetría (velocidad, acelerador, freno)
-    const trazar = (col: string, amp: number, off: number, phase: number) => {
-      ctx.strokeStyle = col;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      for (let x = 8; x < w - 8; x += 6) {
-        const y = off + Math.sin(x * 0.055 + phase) * amp + Math.cos(x * 0.13) * (amp * 0.45);
-        if (x === 8) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-      }
-      ctx.stroke();
-    };
-    trazar("#38d9ff", 16, 48, 0.2);
-    trazar("#ffd84a", 12, 82, 1.4);
-    trazar("#ff453a", 8, 106, 2.5);
-  });
-
-  const parrilla = crear((ctx, w, h) => {
-    ctx.fillStyle = "#0e1420";
-    ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = "#1a2436";
-    ctx.fillRect(0, 0, w, 16);
-    ctx.fillStyle = "#ffd84a";
-    ctx.font = "bold 9px sans-serif";
-    ctx.fillText("F1 TIMING TOWER · LIVE", 8, 11);
-    const cols = ["#e10600", "#00d2be", "#ff8000", "#1e41ff", "#229971", "#ff87bc", "#64c4ff"];
-    const tags = ["VER  1:28.412", "HAM  +0.148", "LEC  +0.219", "NOR  +0.305", "ALO  +0.482", "RUS  +0.511", "PIA  +0.640"];
-    ctx.font = "bold 9px monospace";
-    for (let i = 0; i < 7; i++) {
-      const y = 22 + i * 15;
-      ctx.fillStyle = i % 2 === 0 ? "rgba(255,255,255,0.06)" : "rgba(255,255,255,0.02)";
-      ctx.fillRect(6, y, w - 12, 12);
-      ctx.fillStyle = cols[i];
-      ctx.fillRect(8, y + 2, 4, 8);
-      ctx.fillStyle = "#edf2fa";
-      ctx.fillText(`P${i + 1}  ${tags[i]}`, 18, y + 9);
-      ctx.fillStyle = i < 2 ? "#b66dff" : "#34c759";
-      ctx.fillRect(w - 46, y + 3, 34, 6);
-    }
-  });
-
-  const escudo = crear((ctx, w, h) => {
-    const grd = ctx.createLinearGradient(0, 0, w, h);
-    grd.addColorStop(0, "#141d2e");
-    grd.addColorStop(0.5, "#1f2b42");
-    grd.addColorStop(1, "#0f1522");
-    ctx.fillStyle = grd;
-    ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = "#e10600";
-    ctx.fillRect(0, 0, w, 6);
-    ctx.fillRect(0, h - 6, w, 6);
-    // Franjas diagonales estilizadas
-    ctx.fillStyle = "rgba(255,216,74,0.16)";
-    ctx.beginPath();
-    ctx.moveTo(w * 0.62, 6); ctx.lineTo(w * 0.78, 6);
-    ctx.lineTo(w * 0.66, h - 6); ctx.lineTo(w * 0.50, h - 6);
-    ctx.closePath(); ctx.fill();
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "bold 24px sans-serif";
-    ctx.fillText("F1 PADDOCK", 24, 62);
-    ctx.fillStyle = "#ffd84a";
-    ctx.font = "bold 11px sans-serif";
-    ctx.fillText("WORLD CHAMPIONSHIP", 26, 84);
-  });
-
-  cachePantallas = { telemetria, parrilla, escudo };
-  return cachePantallas;
-}
-
 /** Construye halos discretos en el suelo para marcar las anclas USO_ y PUERTA_ (1 solo draw call). */
 function construirHalosInterior(puntos: PuntoInteractivoInterior[]): THREE.InstancedMesh | null {
   if (!puntos.length) return null;
@@ -554,6 +453,8 @@ export async function montarInterior3D(opts: {
   estaVivo: () => boolean;
   /** Jefes de otros equipos que comparten contigo la mesa de la sala de prensa. */
   rivales?: { ficha: FichaVisualJefe; equipo: EquipoPaddock }[];
+  /** Datos del gran premio para las pantallas de la sala. */
+  pantallas?: Pick<InfoPantallasSala, "crono" | "trazado">;
   /** No colocar a nadie en los SITIO_* (lo hace quien monta la sala con personajes.colocarEnSitios). */
   sinPoblar?: boolean;
 }): Promise<InteriorMontado | null> {
@@ -650,45 +551,16 @@ export async function montarInterior3D(opts: {
   // Clonar sala y teñir EQUIPO / EQUIPO_2 (pintaEquipo conserva vertexColors con las sombras horneadas)
   const obj = clonaPieza(pieza);
   pintaEquipo(obj, opts.equipoJugador.color, opts.equipoJugador.color2);
-  const pantallasTex = obtenerTexturasPantallas();
-  let pantallaIdx = 0;
   obj.traverse((o: any) => {
     if (o.isMesh && o.name !== "NAV") {
       o.castShadow = opts.calidad > 0;
       o.receiveShadow = true;
-      // Iluminar monitores/pantallas murales (PANTALLA) y paneles en blanco (RÓTULO_1 en mercado/gala/presentacion)
-      if (pantallasTex) {
-        const procesarPantalla = (m: any) => {
-          const nm = m?.name ?? "";
-          const esPantalla = nm === "PANTALLA";
-          const esPanelEscena = nm === "RÓTULO_1" && (opts.id === "mercado" || opts.id === "gala" || opts.id === "presentacion");
-          if (!esPantalla && !esPanelEscena) return m;
-          const cl = m.clone();
-          let tex = pantallasTex.escudo;
-          if (esPantalla) {
-            if (opts.id === "garaje" || opts.id === "oficina_tecnica") {
-              tex = pantallaIdx % 2 === 0 ? pantallasTex.telemetria : pantallasTex.parrilla;
-            } else if (opts.id === "direccion_carrera") {
-              tex = pantallaIdx % 2 === 0 ? pantallasTex.parrilla : pantallasTex.telemetria;
-            } else {
-              tex = pantallaIdx % 2 === 0 ? pantallasTex.escudo : pantallasTex.parrilla;
-            }
-            pantallaIdx++;
-          }
-          cl.color?.setHex(0xffffff);
-          cl.map = tex;
-          cl.emissive?.setHex(0xffffff);
-          cl.emissiveMap = tex;
-          cl.emissiveIntensity = esPantalla ? 0.72 : 0.35;
-          cl.roughness = 0.28;
-          extraDisposables.push(cl);
-          return cl;
-        };
-        if (Array.isArray(o.material)) o.material = o.material.map(procesarPantalla);
-        else if (o.material) o.material = procesarPantalla(o.material);
-      }
     }
   });
+  extraDisposables.push(montarPantallasSala(
+    obj, opts.id, { equipo: opts.equipoJugador, ...opts.pantallas },
+    opts.id === "mercado" || opts.id === "gala" || opts.id === "presentacion",
+  ));
   scene.add(obj);
   obj.updateMatrixWorld(true);
 
@@ -797,7 +669,7 @@ export async function montarInterior3D(opts: {
     opts.semilla + opts.id.length * 31,
     inicio,
     esTerraza ? opts.ropaExterior : opts.id === "hospitality_baja" || opts.id === "oficina_tecnica" ? "camiseta" : undefined,
-    new Map([[opts.equipoJugador.id, opts.equipoJugador.nombre]]),
+    new Map([opts.equipoJugador, ...(opts.rivales ?? []).map((r) => r.equipo)].map((e) => [e.id, e.nombre])),
   );
   personajes.fijarSombras(opts.calidad > 0);
   scene.add(personajes.raiz);

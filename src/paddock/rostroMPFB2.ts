@@ -426,49 +426,87 @@ export function proyectarRostroGenericoMPFB2(
 export function aplicarTinteEquipoPBR(
   mat: any,
   colorHex: string,
-  opts: { todoMono?: boolean; colorPantalonHex?: string; cinturaY?: number } = {},
+  opts: {
+    todoMono?: boolean; colorPantalonHex?: string; cinturaY?: number;
+    /** Color secundario: vivos del mono. */
+    color2Hex?: string;
+    /** Escudos y patrocinadores (marcasV2.ts). */
+    marcas?: THREE.Texture | null;
+  } = {},
 ): void {
   if (!mat) return;
-  const cEq = new THREE.Color(colorHex);
-  const cPant = new THREE.Color(opts.colorPantalonHex ?? "#23272f");
-  const todo = opts.todoMono ? 1.0 : 0.0;
-  const cintura = opts.cinturaY ?? 1.045;
   mat.vertexColors = false;
   mat.transparent = false;
   mat.depthWrite = true;
   mat.depthTest = true;
   mat.opacity = 1;
   mat.color.set(0xffffff);
-  if (!mat.userData.uTintEq) {
-    mat.userData.uTintEq = { value: cEq.clone() };
-    mat.userData.uTintPant = { value: cPant.clone() };
-    mat.userData.uTodoMono = { value: todo };
-    mat.userData.uCintura = { value: cintura };
-    mat.onBeforeCompile = (sh: any) => {
-      sh.uniforms.uTintEq = mat.userData.uTintEq;
-      sh.uniforms.uTintPant = mat.userData.uTintPant;
-      sh.uniforms.uTodoMono = mat.userData.uTodoMono;
-      sh.uniforms.uCintura = mat.userData.uCintura;
-      sh.vertexShader = sh.vertexShader
-        .replace("#include <common>", "#include <common>\nvarying float vAlt;")
-        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvAlt = position.y;");
-      sh.fragmentShader = sh.fragmentShader
-        .replace("#include <common>", "#include <common>\nvarying float vAlt;\nuniform vec3 uTintEq;\nuniform vec3 uTintPant;\nuniform float uTodoMono;\nuniform float uCintura;")
-        .replace(
-          "#include <map_fragment>",
-          `#include <map_fragment>
+  const cEq = new THREE.Color(colorHex), cVivo = new THREE.Color(opts.color2Hex ?? "#f4f4f4");
+  const claro = cEq.r * 0.2126 + cEq.g * 0.7152 + cEq.b * 0.0722 > 0.42;
+  const cTinta = new THREE.Color(claro ? 0x10151c : 0xf9fbff);
+  // un secundario casi igual que el principal no se vería
+  if (Math.abs(cEq.r - cVivo.r) + Math.abs(cEq.g - cVivo.g) + Math.abs(cEq.b - cVivo.b) < 0.24) cVivo.copy(cTinta);
+  const valores: Record<string, unknown> = {
+    uTintEq: cEq,
+    uTintPant: new THREE.Color(opts.colorPantalonHex ?? "#23272f"),
+    uTodoMono: opts.todoMono ? 1 : 0,
+    uCintura: opts.cinturaY ?? 1.045,
+    uVivo: cVivo,
+    uTinta: cTinta,
+    uMarcas: opts.marcas ?? null,
+    uConMarcas: opts.marcas ? 1 : 0,
+  };
+  if (mat.userData.tinte) {
+    for (const [k, v] of Object.entries(valores)) mat.userData.tinte[k].value = v;
+    return;
+  }
+  const u = mat.userData.tinte = Object.fromEntries(Object.entries(valores).map(([k, value]) => [k, { value }]));
+  mat.onBeforeCompile = (sh: any) => {
+    Object.assign(sh.uniforms, u);
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vReposo; varying vec3 vNReposo;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvReposo = position; vNReposo = normal;");
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", `#include <common>
+        varying vec3 vReposo; varying vec3 vNReposo;
+        uniform vec3 uTintEq, uTintPant, uVivo, uTinta; uniform float uTodoMono, uCintura, uConMarcas; uniform sampler2D uMarcas;`)
+      .replace(
+        "#include <map_fragment>",
+        `#include <map_fragment>
+        {
           float lumPbr = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
           float tela = clamp(pow(max(lumPbr, 0.001), 0.55) * 1.15, 0.15, 1.0);
-          float esArriba = max(uTodoMono, smoothstep(uCintura - 0.015, uCintura + 0.025, vAlt));
-          diffuseColor.rgb = mix(uTintPant * (0.45 + 0.75 * tela), uTintEq * tela, esArriba);`,
-        );
-    };
-    mat.customProgramCacheKey = () => "mpfb2_team_tint_v3";
-    mat.needsUpdate = true;
-  } else {
-    mat.userData.uTintEq.value.copy(cEq);
-    mat.userData.uTintPant.value.copy(cPant);
-    mat.userData.uTodoMono.value = todo;
-    mat.userData.uCintura.value = cintura;
-  }
+          vec3 q = vReposo; float x = abs(q.x), aa = clamp(fwidth(q.y), 0.001, 0.01);
+          bool frente = vNReposo.z > 0.0;
+          if (uTodoMono > 0.5) {
+            // mono de piloto: el tejido vaquero de las piernas sale más oscuro que la camisa y aquí es una sola prenda
+            tela = mix(0.72, 1.0, tela);
+            vec3 c = uTintEq;
+            // costados en el color secundario, de la axila al tobillo, con su ribete
+            float lado = abs(normalize(vNReposo).x);
+            if (x > 0.09 && x < 0.24 && q.y < 1.27) c = mix(c, uVivo, smoothstep(0.90, 0.93, lado));
+            // canesú de los hombros
+            float hombro = q.y - 1.40 + 0.10 * x;
+            c = mix(c, uVivo, smoothstep(0.0, aa, hombro) * step(x, 0.23));
+            // cinturón, cremallera y cuello
+            c = mix(c, vec3(0.03, 0.035, 0.045), 1.0 - smoothstep(0.019, 0.019 + aa, abs(q.y - uCintura + 0.03)));
+            if (frente && q.y > uCintura && x < 0.006) c = vec3(0.10);
+            diffuseColor.rgb = c * tela;
+          } else {
+            float esArriba = smoothstep(uCintura - 0.015, uCintura + 0.025, q.y);
+            diffuseColor.rgb = mix(uTintPant * (0.45 + 0.75 * tela), uTintEq * tela, esArriba);
+          }
+          if (uConMarcas > 0.5) {
+            // 34 cm de ancho a la altura del pecho; el texto se lee desde fuera por los dos lados
+            vec2 uv = vec2((frente ? q.x : -q.x) / 0.34 + 0.5, (q.y - 1.17) / 0.255);
+            if (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0 && abs(vNReposo.z) > 0.25) {
+              float m = texture2D(uMarcas, vec2(uv.x, uv.y * 0.5 + (frente ? 0.5 : 0.0))).a;
+              diffuseColor.rgb = mix(diffuseColor.rgb, uTinta * mix(0.8, 1.0, tela), m);
+            }
+          }
+        }`,
+      );
+  };
+  mat.customProgramCacheKey = () => "mpfb2_team_tint_v4";
+  mat.needsUpdate = true;
 }
