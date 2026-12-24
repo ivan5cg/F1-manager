@@ -7,7 +7,7 @@ import type { TonoPartida } from "./partida";
 import { semblante } from "./reacciones";
 import { animarRetrato } from "./primerosPlanos3d";
 import { CacheRostrosPaddock, cercaDelRostro, modeloRostro, type RostroVisible } from "./rostrosPaddock";
-import { materialCara, prepararManos, decorarMono, apoyoSentado, modelarCuerpo, perfilCuerpo, rostro, sinBoca } from "./figura3d";
+import { materialCara, prepararManos, decorarMono, apoyoSentado, apoyoSentadoV2, modelarCuerpo, perfilCuerpo, rostro, sinBoca } from "./figura3d";
 import { aperturaBoca, asentirEscucha, destelloFlash, giroCabeza, giroOjos, golpeHabla, ojeada, turnoCorrillo, varianteClip, type ClipGesto } from "./gestos";
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
@@ -2829,6 +2829,12 @@ export class GestorPersonajes {
           const v = a && !sinMovimiento && dCam < 45 ? destelloFlash(a.time, a.getClip().duration) : 0;
           flash.visible = v > 0;
           if (v > 0) flash.scale.setScalar(0.25 + 0.55 * v);
+        }
+        if (p.lodV2 && !p.esJugador && (p.fijo || p.asiento || p.modelo.position.y)) {
+          const peso = (a?: THREE.AnimationAction) => a?.isRunning() ? a.getEffectiveWeight() : 0;
+          const mezcla = Math.min(1, peso(p.acciones.sentado) + peso(p.acciones.sentado_hablar)), escala = p.grupo.scale.y;
+          const apoyo = apoyoSentadoV2(p.opciones.genero === "mujer", escala, p.alturaAsiento ?? (p.asiento ? .5 : .47), mezcla);
+          p.modelo.position.set(0, mezcla ? apoyo.y / escala : 0, mezcla ? apoyo.z / escala : 0);
         }
         if (p.usaGlb && !p.lodV2 && !p.esJugador && (p.fijo || p.asiento || p.modelo.position.z)) {
           const peso = (a?: THREE.AnimationAction) => a?.isRunning() ? a.getEffectiveWeight() : 0;

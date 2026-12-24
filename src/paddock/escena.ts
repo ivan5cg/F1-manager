@@ -1142,6 +1142,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
         calidad: Math.min(2, calidad) as CalidadPaddock,
         envTex: entornoInterior(id),
         rivales: rivalesPrensa,
+        vecinos: equipos,
         reaccion: opts.partida?.reaccion,
         fase: entorno.luz.fase,
         pantallas: { crono: infoCrono(), trazado: CIRCUITS[circuitoId]?.puntos },

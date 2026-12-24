@@ -1,10 +1,10 @@
-import { test } from "node:test";
+import { describe, it, test } from "node:test";
 import assert from "node:assert/strict";
 // @ts-expect-error Three.js se instala sin declaraciones de tipos en el proyecto.
 import * as T from "three";
 // @ts-expect-error Three.js se instala sin declaraciones de tipos en el proyecto.
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { apoyoSentado, modelarCuerpo, perfilCuerpo, rostro } from "../src/paddock/figura3d";
+import { apoyoSentado, apoyoSentadoV2, modelarCuerpo, perfilCuerpo, rostro } from "../src/paddock/figura3d";
 import { volumenesPlanta, follajeInterior } from "../src/paddock/plantasEdificios";
 
 test("El asiento centra la cadera y separa el torso del respaldo al variar la escala", () => {
@@ -70,4 +70,14 @@ test("Separa copas y arbustos de terraza aunque compartan una sola malla", () =>
   assert.ok(hojas.index.count / 3 < 1600);
   g.dispose();
   hojas.dispose();
+});
+
+describe("Cuerpos nuevos sentados", () => {
+  it("la pelvis queda a la misma distancia del asiento en cualquier silla y talla, y de pie no se mueven", () => {
+    for (const mujer of [true, false]) for (const escala of [0.95, 1, 1.05]) for (const altura of [0.44, 0.5, 0.52]) {
+      const pelvis = (mujer ? 0.67 : 0.71) * escala + apoyoSentadoV2(mujer, escala, altura, 1).y;
+      assert.ok(Math.abs(pelvis - altura - 0.155) < 1e-9);
+      assert.equal(Math.abs(apoyoSentadoV2(mujer, escala, altura, 0).y), 0);
+    }
+  });
 });
