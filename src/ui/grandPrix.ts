@@ -1,6 +1,6 @@
-// Modo gran premio: eliges equipo (de los 11 de 2026), circuito, formato y tiempo, y disputas ese fin de semana
+// Modo gran premio: eliges equipo (parrilla 2027), circuito, formato y tiempo, y disputas ese fin de semana
 // entero (libres, clasificación, sprint si lo hay y carrera). Se guarda aparte (GP_SLOT), sin tocar las partidas.
-import { BASE_TEAMS, CIRCUITS } from "./data";
+import { BASE_TEAMS_2027 as BASE_TEAMS, CIRCUITS } from "./data";
 import { $, esc, flagHtml, fmtDate, setBack } from "./common";
 import { helmetSvg, circuitSvg } from "./visual";
 import { resultsTable, mineHeadline, type Nav } from "./hubs";
@@ -27,11 +27,11 @@ export interface GpPick { team: string; circuit: string; sprint: boolean; tiempo
 /** Circuitos ordenados por su fecha del calendario. */
 const circuitIds = () => Object.keys(CIRCUITS).sort((a, b) => String(CIRCUITS[a].fecha).localeCompare(String(CIRCUITS[b].fecha)));
 
-/** Temporada de un solo gran premio, lista para empezar. */
+/** Temporada de un solo gran premio (2027), lista para empezar. */
 export function gpSeason(p: GpPick): SeasonState {
   const def = CIRCUITS[p.circuit];
   const sprint = p.sprint;
-  const s: SeasonState = { v: 1, playerTeam: p.team, seed: Math.floor(Math.random() * 1e6), round: 0, weekend: null, rounds: [], calendar: [p.circuit], gp: { tiempo: p.tiempo } };
+  const s: SeasonState = { v: 1, year: 2027, grid: BASE_TEAMS, playerTeam: p.team, seed: Math.floor(Math.random() * 1e6), round: 0, weekend: null, rounds: [], calendar: [p.circuit], gp: { tiempo: p.tiempo } };
   if (sprint !== (def.formato === "sprint")) s.formatos = { [p.circuit]: sprint ? "sprint" : "normal" };
   return s;
 }
@@ -50,6 +50,7 @@ export function applyGpWeather(st: WeekendState, tiempo: GpWeather) {
 /** Fin de semana del gran premio (el único de su «temporada»). */
 export function gpWeekend(s: SeasonState, def: any, teams: Parameters<typeof newWeekend>[2]): WeekendState {
   const st = newWeekend(1, def, teams, s.seed * 1000 + 1);
+  st.year = s.year ?? 2027;
   applyGpWeather(st, s.gp?.tiempo ?? "clima");
   return st;
 }
