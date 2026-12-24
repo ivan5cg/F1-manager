@@ -12,7 +12,7 @@ import { primerosPlanos } from "./primerosPlanos3d";
 import { rostrosPilotos } from "./rostrosPilotos";
 import { rostrosJefes } from "./rostrosJefes";
 import { rostrosPrensa } from "./rostrosPrensa";
-import { rutaRostro } from "./rostrosPaddock";
+import { urlTextura } from "./rostrosPaddock";
 
 const pilotoPrimerPlano = fichasDelRol("piloto");
 // Los 3 pilotos de `primerosPlanos3d.ts` (textura 1254 px en `/assets/paddock/<id>.webp`)
@@ -82,6 +82,9 @@ export function listarRostrosV2(): OpcionRostroV2[] {
   ];
 }
 
+/** Los hitos están medidos en la cabeza de hombre (coronilla a 1,83 m); la de mujer es un 11 % más pequeña. */
+const escalaCabeza = (yMax: number) => (yMax < 1.65 ? 0.886 : 1);
+
 /**
  * Proyecta la textura fotográfica de `ficha` sobre los vértices frontales de `Cabeza_base` (MPFB2),
  * alineando ojos, nariz, labios y mentón tramo a tramo y fundiendo mandíbula, laterales y frente
@@ -103,11 +106,12 @@ export function proyectarRostroMPFB2(
     if (y > yMax) yMax = y;
   }
 
-  const yMenton = yMax - HITOS_MPFB2.menton;
-  const yLabios = yMax - HITOS_MPFB2.labios;
-  const yNariz = yMax - HITOS_MPFB2.nariz;
-  const yOjos = yMax - HITOS_MPFB2.ojos;
-  const yFrente = yMax - HITOS_MPFB2.frente;
+  const k = escalaCabeza(yMax);
+  const yMenton = yMax - HITOS_MPFB2.menton * k;
+  const yLabios = yMax - HITOS_MPFB2.labios * k;
+  const yNariz = yMax - HITOS_MPFB2.nariz * k;
+  const yOjos = yMax - HITOS_MPFB2.ojos * k;
+  const yFrente = yMax - HITOS_MPFB2.frente * k;
   const hitosY = [yMenton, yLabios, yNariz, yOjos, yFrente];
   const hitosV = [
     1 - ficha.menton / 768,
@@ -119,14 +123,14 @@ export function proyectarRostroMPFB2(
 
   const eje = ficha.eje / 768;
   const dxIris = Math.abs(ficha.iris[0] - ficha.eje) / 768;
-  const escalaX = dxIris / HITOS_MPFB2.dxIris;
+  const escalaX = dxIris / (HITOS_MPFB2.dxIris * k);
 
   const mapV = (y: number) => {
     if (y <= hitosY[0]) return hitosV[0];
-    for (let k = 0; k < hitosY.length - 1; k++) {
-      if (y <= hitosY[k + 1]) {
-        const t = (y - hitosY[k]) / Math.max(1e-4, hitosY[k + 1] - hitosY[k]);
-        return hitosV[k] + t * (hitosV[k + 1] - hitosV[k]);
+    for (let j = 0; j < hitosY.length - 1; j++) {
+      if (y <= hitosY[j + 1]) {
+        const t = (y - hitosY[j]) / Math.max(1e-4, hitosY[j + 1] - hitosY[j]);
+        return hitosV[j] + t * (hitosV[j + 1] - hitosV[j]);
       }
     }
     return hitosV[hitosV.length - 1];
@@ -140,8 +144,8 @@ export function proyectarRostroMPFB2(
     const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
     uvs[i * 2] = THREE.MathUtils.clamp(eje + x * escalaX, 0.02, 0.98);
     uvs[i * 2 + 1] = THREE.MathUtils.clamp(mapV(y), 0.02, 0.98);
-    const front = THREE.MathUtils.smoothstep(z, 0.018, 0.068);
-    const ancho = 1 - THREE.MathUtils.smoothstep(Math.abs(x), 0.052, 0.084);
+    const front = THREE.MathUtils.smoothstep(z, 0.018 * k, k < 1 ? 0.05 : 0.068);
+    const ancho = 1 - THREE.MathUtils.smoothstep(Math.abs(x), 0.052 * k, 0.084 * k);
     const alto =
       THREE.MathUtils.smoothstep(y, yMenton - 0.005, yMenton + 0.025) *
       (1 - THREE.MathUtils.smoothstep(y, yFinCejas, yFinCejas + 0.022));
@@ -155,7 +159,7 @@ export function proyectarRostroMPFB2(
   geo.setAttribute("color", new THREE.BufferAttribute(cols, 3));
 
   const esPrimerPlano = primerosPlanos.has(ficha.nombre as any);
-  const urlTex = rutaRostro(esPrimerPlano ? { id: ficha.id } : { id: ficha.id, ficha }, true);
+  const urlTex = urlTextura(esPrimerPlano ? { id: ficha.id } : { id: ficha.id, ficha }, true);
   const tex = texLoader.load(urlTex);
   tex.colorSpace = THREE.SRGBColorSpace;
   const baseCol = new THREE.Color(ficha.tono);
@@ -168,14 +172,15 @@ export function proyectarRostroMPFB2(
     vertexColors: false,
   });
   mat.onBeforeCompile = (sh: any) => {
+    sh.uniforms.uSkin = { value: baseCol };
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", "#include <common>\nattribute vec3 color;\nvarying float vMask;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvMask = color.r;");
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", `#include <common>\nvarying float vMask;\nconst vec3 uSkin = vec3(${baseCol.r.toFixed(4)}, ${baseCol.g.toFixed(4)}, ${baseCol.b.toFixed(4)});`)
+      .replace("#include <common>", `#include <common>\nvarying float vMask;\nuniform vec3 uSkin;`)
       .replace("#include <map_fragment>", "#include <map_fragment>\ndiffuseColor.rgb = mix(uSkin, diffuseColor.rgb, vMask);");
   };
-  mat.customProgramCacheKey = () => `mpfb2_face_${ficha.tono}`;
+  mat.customProgramCacheKey = () => "mpfb2_cara";
   mesh.material = mat;
 }
 
@@ -204,8 +209,12 @@ function crearTexturaRostroGenerico(opts: {
   // Si el pelo es muy claro/blanco, usar cejas ligeramente más oscuras para que se lean bien
   const lumPelo = pelo.r * 0.299 + pelo.g * 0.587 + pelo.b * 0.114;
   const ceja = lumPelo > 0.65 ? pelo.clone().multiplyScalar(0.62) : pelo.clone().multiplyScalar(0.82);
-  const toRgb = (c: THREE.Color, a = 1) =>
-    `rgba(${Math.round(c.r * 255)}, ${Math.round(c.g * 255)}, ${Math.round(c.b * 255)}, ${a})`;
+  // el lienzo va en sRGB y THREE.Color guarda valores lineales: sin convertir, todo salía mucho más oscuro
+  const canal = new THREE.Color();
+  const toRgb = (c: THREE.Color, a = 1) => {
+    c.getRGB(canal, THREE.SRGBColorSpace);
+    return `rgba(${Math.round(canal.r * 255)}, ${Math.round(canal.g * 255)}, ${Math.round(canal.b * 255)}, ${a})`;
+  };
 
   // Base de piel cálida
   ctx.fillStyle = `#${piel.getHexString()}`;
@@ -216,10 +225,11 @@ function crearTexturaRostroGenerico(opts: {
   const luz = piel.clone().lerp(new THREE.Color(0xffffff), 0.14);
   const rubor = piel.clone().lerp(new THREE.Color(0xc8645a), opts.genero === "mujer" ? 0.24 : 0.14);
 
-  const rad = (x: number, y: number, r: number, col: string) => {
+  const rad = (x: number, y: number, r: number, color: THREE.Color, a: number) => {
     const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-    g.addColorStop(0, col);
-    g.addColorStop(1, "rgba(0,0,0,0)");
+    // a transparente del mismo color: hacia el negro dejaba un cerco oscuro
+    g.addColorStop(0, toRgb(color, a));
+    g.addColorStop(1, toRgb(color, 0));
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
@@ -227,14 +237,14 @@ function crearTexturaRostroGenerico(opts: {
   };
 
   // Mejillas y puente de nariz
-  rad(84, 138, 30, toRgb(rubor, 0.35));
-  rad(172, 138, 30, toRgb(rubor, 0.35));
-  rad(128, 126, 22, toRgb(luz, 0.25));
+  rad(84, 138, 30, rubor, 0.35);
+  rad(172, 138, 30, rubor, 0.35);
+  rad(128, 126, 22, luz, 0.25);
   // Sombra suave bajo la nariz, cuenca ocular y bajo el labio inferior
-  rad(128, 149, 16, toRgb(sombra, 0.36));
-  rad(98, 104, 22, toRgb(sombra, 0.26));
-  rad(158, 104, 22, toRgb(sombra, 0.26));
-  rad(128, 184, 16, toRgb(sombra, 0.32));
+  rad(128, 149, 16, sombra, 0.36);
+  rad(98, 104, 22, sombra, 0.26);
+  rad(158, 104, 22, sombra, 0.26);
+  rad(128, 184, 16, sombra, 0.32);
 
   // Barba / sombra de afeitado suave en hombres con barba
   if (opts.barba && opts.genero === "hombre") {
@@ -350,21 +360,22 @@ export function proyectarRostroGenericoMPFB2(
     if (y > yMax) yMax = y;
   }
 
-  const yMenton = yMax - HITOS_MPFB2.menton;
-  const yLabios = yMax - HITOS_MPFB2.labios;
-  const yNariz = yMax - HITOS_MPFB2.nariz;
-  const yOjos = yMax - HITOS_MPFB2.ojos;
-  const yFrente = yMax - HITOS_MPFB2.frente;
+  const k = escalaCabeza(yMax);
+  const yMenton = yMax - HITOS_MPFB2.menton * k;
+  const yLabios = yMax - HITOS_MPFB2.labios * k;
+  const yNariz = yMax - HITOS_MPFB2.nariz * k;
+  const yOjos = yMax - HITOS_MPFB2.ojos * k;
+  const yFrente = yMax - HITOS_MPFB2.frente * k;
   const hitosY = [yMenton, yLabios, yNariz, yOjos, yFrente];
   const hitosV = [1 - 222 / 256, 1 - 172 / 256, 1 - 144 / 256, 1 - 104 / 256, 1 - 46 / 256];
-  const escalaX = (30 / 256) / HITOS_MPFB2.dxIris;
+  const escalaX = (30 / 256) / (HITOS_MPFB2.dxIris * k);
 
   const mapV = (y: number) => {
     if (y <= hitosY[0]) return hitosV[0];
-    for (let k = 0; k < hitosY.length - 1; k++) {
-      if (y <= hitosY[k + 1]) {
-        const t = (y - hitosY[k]) / Math.max(1e-4, hitosY[k + 1] - hitosY[k]);
-        return hitosV[k] + t * (hitosV[k + 1] - hitosV[k]);
+    for (let j = 0; j < hitosY.length - 1; j++) {
+      if (y <= hitosY[j + 1]) {
+        const t = (y - hitosY[j]) / Math.max(1e-4, hitosY[j + 1] - hitosY[j]);
+        return hitosV[j] + t * (hitosV[j + 1] - hitosV[j]);
       }
     }
     return hitosV[hitosV.length - 1];
@@ -377,8 +388,8 @@ export function proyectarRostroGenericoMPFB2(
     const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
     uvs[i * 2] = THREE.MathUtils.clamp(0.5 + x * escalaX, 0.02, 0.98);
     uvs[i * 2 + 1] = THREE.MathUtils.clamp(mapV(y), 0.02, 0.98);
-    const front = THREE.MathUtils.smoothstep(z, 0.015, 0.062);
-    const ancho = 1 - THREE.MathUtils.smoothstep(Math.abs(x), 0.056, 0.088);
+    const front = THREE.MathUtils.smoothstep(z, 0.015 * k, k < 1 ? 0.046 : 0.062);
+    const ancho = 1 - THREE.MathUtils.smoothstep(Math.abs(x), 0.056 * k, 0.088 * k);
     const alto =
       THREE.MathUtils.smoothstep(y, yMenton - 0.006, yMenton + 0.022) *
       (1 - THREE.MathUtils.smoothstep(y, yFinCejas, yFinCejas + 0.025));
@@ -406,14 +417,15 @@ export function proyectarRostroGenericoMPFB2(
   });
   if (tex) {
     mat.onBeforeCompile = (sh: any) => {
+      sh.uniforms.uSkin = { value: baseCol };
       sh.vertexShader = sh.vertexShader
         .replace("#include <common>", "#include <common>\nattribute vec3 color;\nvarying float vMask;")
         .replace("#include <begin_vertex>", "#include <begin_vertex>\nvMask = color.r;");
       sh.fragmentShader = sh.fragmentShader
-        .replace("#include <common>", `#include <common>\nvarying float vMask;\nconst vec3 uSkin = vec3(${baseCol.r.toFixed(4)}, ${baseCol.g.toFixed(4)}, ${baseCol.b.toFixed(4)});`)
+        .replace("#include <common>", `#include <common>\nvarying float vMask;\nuniform vec3 uSkin;`)
         .replace("#include <map_fragment>", "#include <map_fragment>\ndiffuseColor.rgb = mix(uSkin, diffuseColor.rgb, vMask);");
     };
-    mat.customProgramCacheKey = () => `mpfb2_face_gen_${opts.tonoPiel}`;
+    mat.customProgramCacheKey = () => "mpfb2_cara";
   }
   mesh.material = mat;
 }
@@ -428,6 +440,8 @@ export function aplicarTinteEquipoPBR(
   colorHex: string,
   opts: {
     todoMono?: boolean; colorPantalonHex?: string; cinturaY?: number;
+    /** Tamaño del cuerpo respecto al del hombre, para colocar vivos y escudos. */
+    escala?: number;
     /** Color secundario: vivos del mono. */
     color2Hex?: string;
     /** Escudos y patrocinadores (marcasV2.ts). */
@@ -451,6 +465,7 @@ export function aplicarTinteEquipoPBR(
     uTintPant: new THREE.Color(opts.colorPantalonHex ?? "#23272f"),
     uTodoMono: opts.todoMono ? 1 : 0,
     uCintura: opts.cinturaY ?? 1.045,
+    uEscala: opts.escala ?? 1,
     uVivo: cVivo,
     uTinta: cTinta,
     uMarcas: opts.marcas ?? null,
@@ -469,7 +484,7 @@ export function aplicarTinteEquipoPBR(
     sh.fragmentShader = sh.fragmentShader
       .replace("#include <common>", `#include <common>
         varying vec3 vReposo; varying vec3 vNReposo;
-        uniform vec3 uTintEq, uTintPant, uVivo, uTinta; uniform float uTodoMono, uCintura, uConMarcas; uniform sampler2D uMarcas;`)
+        uniform vec3 uTintEq, uTintPant, uVivo, uTinta; uniform float uTodoMono, uCintura, uConMarcas, uEscala; uniform sampler2D uMarcas;`)
       .replace(
         "#include <map_fragment>",
         `#include <map_fragment>
@@ -498,7 +513,7 @@ export function aplicarTinteEquipoPBR(
           }
           if (uConMarcas > 0.5) {
             // 34 cm de ancho a la altura del pecho; el texto se lee desde fuera por los dos lados
-            vec2 uv = vec2((frente ? q.x : -q.x) / 0.34 + 0.5, (q.y - 1.17) / 0.255);
+            vec2 uv = vec2((frente ? q.x : -q.x) / (0.34 * uEscala) + 0.5, (q.y / uEscala - 1.17) / 0.255);
             if (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0 && abs(vNReposo.z) > 0.25) {
               float m = texture2D(uMarcas, vec2(uv.x, uv.y * 0.5 + (frente ? 0.5 : 0.0))).a;
               diffuseColor.rgb = mix(diffuseColor.rgb, uTinta * mix(0.8, 1.0, tela), m);

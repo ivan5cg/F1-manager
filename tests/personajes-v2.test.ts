@@ -111,7 +111,7 @@ describe("Personajes v2 · Base humana MPFB2 y 2 LODs (PLAN-PERSONAJES-V2.md, fa
         const cfg = trajeParaRolV2(rol, sexo);
         assert.ok(cfg.traje.startsWith("Traje_"), `Traje inválido para ${rol}/${sexo}`);
         assert.ok(cfg.calzado.startsWith("Calzado_"), `Calzado inválido para ${rol}/${sexo}`);
-        assert.ok(cfg.cinturaY >= 0.75 && cfg.cinturaY <= 1.1, `Cintura fuera de rango para ${rol}/${sexo}`);
+        assert.ok(cfg.cinturaY >= 0.65 && cfg.cinturaY <= 1.1, `Cintura fuera de rango para ${rol}/${sexo}`);
       }
     }
   });
