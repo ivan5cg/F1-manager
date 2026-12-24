@@ -53,7 +53,7 @@ Los vídeos: una vuelta entera a bordo, de meta a meta y a velocidad normal, gra
 
 | Circuito | Qué se necesita de Iván | Para qué |
 |---|---|---|
-| Yeda | Vídeo a bordo reciente, y decir si convencen los colores planos de las escapatorias | Muros provisionales y accesos cerrados a ojo |
+| Yeda | Decir si convencen los colores planos de las escapatorias | En la realidad llevan dibujos encima |
 | México | Vídeo a bordo de 2025 o 2026 | Si la escapatoria de las curvas 8 y 9 sigue pintada |
 | Portimão | Crear una cuenta en `cdd.dgterritorio.gov.pt`, bajar el modelo de alturas de 0,5 m de la zona del autódromo y adjuntarlo | Relieve y peraltes |
 | Silverstone | Bajar a mano el «LIDAR Composite DTM 1 m» del portal de la Environment Agency y adjuntarlo (ver «Relieve DTM») | Relieve y peraltes |
@@ -91,8 +91,8 @@ Los vídeos: una vuelta entera a bordo, de meta a meta y a velocidad normal, gra
       - Los nombres de las curvas del editor (`datosCircuitosEditor.ts`) van desplazados: Portier está en 1570 m y la curva, en 1470.
 - [ ] **Yeda**:
       - Confirmar con Iván si los nueve colores planos de las escapatorias convencen.
-      - Boxes: el carril del juego sale a la pista en 325 m y el real en 478–505 m, tras rodear la primera curva por dentro. Por eso faltan el muro que separa la salida (230–330 m) y la valla de fuera de la entrada. Los garajes empiezan unos 200 m antes que los reales.
-      - Decorado: los dos edificios que cruzan la pista (603–637 con 4130–4164 m, y 4380–4418 m), y los pórticos finos de 210, 3325, 3922, 4687 y 5738 m.
+      - Boxes: el carril del juego se une a la pista en 325 m y el real en 478–505, tras rodear la primera curva por dentro. Un carril paralelo a la pista no cabe ahí. Por eso faltan el muro que separa la salida (230–330 m) y la valla de fuera de la entrada. Los garajes empiezan unos 200 m antes que los reales.
+      - Decorado: los dos edificios que cruzan la pista (603–637 con 4130–4164 m, y 4380–4418 m), y el pórtico fino de 210 m, que cae en boxes.
       - Con una foto del gran premio montado: las gradas y muros provisionales, el sitio de la grada de 5585–5735 m, que es estimado, y los accesos que se han cerrado con un muro recto (`docs/RECONSTRUCCION-YEDA.md`, «Estimado»).
       - Confirmar la línea de meta: en la foto hay dos, en 6112 y 177 m, y en el juego está en 0 m.
       - Peralte de la curva 13, sin medir: falta un modelo de alturas abierto de 1 m.
