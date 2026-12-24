@@ -1,6 +1,6 @@
 # Reconstrucción de Miami
 
-Vuelta completa en 13 tramos sobre la ortofoto del condado. El eje, el relieve y la simulación no cambian. Los tramos se ven en la carrera al añadir `?tramos=miami`. Sin ese parámetro solo cambian los puentes y cuatro gradas, de `data/visuales/miami.json`.
+Vuelta completa en 13 tramos sobre la ortofoto del condado, repasada el 24-12-2026 con una vuelta a bordo de 2026. El eje, el relieve y la simulación no cambian. Los tramos se ven en la carrera al añadir `?tramos=miami`. Sin ese parámetro solo cambian los puentes y cuatro gradas, de `data/visuales/miami.json`.
 
 ![Curvas 1, 4, 5, 7, 11, 14, 15 y 17, antes y ahora](visuales/miami/antes-despues.webp)
 
@@ -19,6 +19,7 @@ Con `npm run dev`: `/vuelta.html?circuito=miami&metro=1440` (con `&original`, la
 - **El servidor del condado** (`gisweb.miamidade.gov`) sirve otra imagen que dice ser de 2026. Su fecha no se ha podido confirmar y no se ha usado.
 - **El circuito está a medio montar.** Se ven los muros de casi toda la recta trasera, boxes, y las curvas 1 a 3, 7, 8, 17 y 18. Faltan junto al estadio, en los cruces de calles y en el aparcamiento de las curvas 11 a 15. No se ven gradas.
 - **Alturas**: USGS 3DEP de 1 m, vuelo de 2024, solo para buscar peraltes. El relieve del juego no se ha tocado.
+- **Vuelta a bordo de Antonelli** (https://www.youtube.com/watch?v=7pGVugNI59c), clasificación de 2026, 300 fotogramas: pintura, colores, muros y pórticos con el gran premio montado. Cada fotograma se sitúa por los pianos, que están medidos en la foto; entre ellos, ±30 m. No están en el repositorio.
 - **Licencia**: la de Esri no permite redistribuir la imagen, y la del condado no se ha comprobado. No se guarda en el repositorio.
 - **Variante**: la de Gran Premio en toda la vuelta. Los enlaces con otras pistas (575–598, 2287–2320, 2503–2526, 3990–4075, 4480–4500 y 5098–5114 m) se cierran con el muro.
 
@@ -56,11 +57,21 @@ No llega al 10 % acordado para corregirlo, así que los resultados de Miami son 
 - En el tramo 09 el error sube (1,16 → 1,32 m) porque la pista está en la sombra del viaducto. Ahí los bordes se leyeron a mano, aclarando la foto.
 - El tramo 08 lleva `anchoMax` de 19 m: en la curva 11 la pista mide 16,6 m.
 
+## Qué cambió con el vídeo
+
+- **Escapatorias**: las de las curvas 1, 3, 4, 5, 6, 7, 8, 17 y 18 están pintadas de turquesa hasta la barrera. En la foto de enero eran de asfalto oscuro. Siguen oscuras la de fuera de la curva 11 y el principio de la de la 6.
+- **Colores**: el turquesa tira a verde (`22b5a5`) y los pianos son naranjas y blancos.
+- **Muros**: lisos y forrados de publicidad, sin guardarraíl (`adWalls`).
+- **Muros movidos**: el derecho de 3080 a 3298 m estaba a 13–16 m del eje y va a 2–3 m de la línea; el izquierdo de 3178 a 3270 m pasa de 7 a 2 m de la línea; y el izquierdo de 3884 a 4052 m, de 5 a 1,3 m.
+- **Un piano** más, a la derecha, de 3392 a 3440 m.
+- **Cuatro pórticos** más: 660, 955, 1895 y 2165 m.
+- **La meta real está unos 130 m antes** que la del juego, según el cronómetro del vídeo. Moverla cambiaría los resultados y no se ha tocado.
+
 ## Superficies y defensas
 
-- **Escapatorias**: asfalto oscuro en casi todas, y turquesa en las curvas 15, 17 y 18, la entrada de boxes y parte de la 16. Las bandas junto a la línea y los rótulos «Miami» también van pintados.
+- **Escapatorias**: turquesa en casi todas (arriba). Las bandas junto a la línea y los rótulos «Miami» también van pintados.
 - **Aparcamientos**: son del mismo color que las escapatorias. El límite lo ponen las defensas, y `cierres.py` no encuentra ninguna fuga.
-- **Defensas**: unos 10,9 km de línea. El 64 % está calcado de la foto. **El 36 % (3,9 km) es estimado**, porque en enero no estaba montado.
+- **Defensas**: unos 10,9 km de línea. El 64 % está calcado de la foto. **El 36 % (3,9 km) no estaba montado en enero.** Comparado con el vídeo, coincide salvo en los tres sitios corregidos; la distancia exacta sigue siendo estimada.
 - **Dónde es estimado**: por la izquierda, 574–733, 796–1130, 1657–1720, 2130–2310, 2500–3339 y 3872–4064 m. Por la derecha, 620–650, 685–1290, 1660–2203 y 2614–3318 m. Va a 1,5–2 m de la línea o por el límite del asfalto nuevo.
 
 ## Boxes
@@ -113,13 +124,10 @@ Se han mirado todas las curvas desde arriba, las principales a bordo, la calle d
 - El tipo de cada barrera, por su aspecto desde arriba.
 - Los bordes en el cruce de calles de 2625–2668 m y bajo los viaductos y pasarelas, en línea con lo que se ve a cada lado.
 - El ancho de la banda turquesa junto a los muros, que se estrecha para que quepa.
-- El color de los pianos: en la foto son blancos y naranjas, y el juego los pone rojos y blancos.
 
 ## Sin comprobar
 
-- El montaje completo del gran premio, y cualquier cambio posterior a enero de 2025.
 - Alturas y formas de pianos y defensas.
-- Qué marcas de la recta son la meta y cuáles las de límite de velocidad de boxes.
-- Vídeo a bordo real y rendimiento en un móvil.
+- Rendimiento en un móvil. Ahora pesa 1,25 M de triángulos como mucho; antes, 1,60 M.
 
 **Peraltes**: medidos en el modelo de 1 m. Ninguna curva llega a 2°, así que no se ha puesto ninguno.

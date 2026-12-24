@@ -284,6 +284,8 @@ export interface TrackVisualProfile {
   noTreeZones?: readonly (readonly [number, number, -1 | 0 | 1, number])[];
   /** Curvas con peralte transversal visible (p. ej. Zandvoort y Madrid). */
   bankings?: readonly TrackBank[];
+  /** En los circuitos reconstruidos, defensas lisas forradas de publicidad (Miami) en vez de guardarraíl con carteles encima. */
+  adWalls?: boolean;
   /** Tramos [s0, s1] en metros con trampa de grava real (o TrackGravelZone con lado y startOffset). */
   gravelZones?: readonly (readonly [number, number] | TrackGravelZone)[];
   /** Tramos [s0, s1] con tira estrecha de grava FIA (~2,8 m) pegada al piano exterior delante del asfalto pintado. */
@@ -350,7 +352,7 @@ const CLAVES_PERFIL = new Set<string>([
   "gravelStrips", "paintZones", "runoffZones", "kerbWidth",
   "kerbAstroturf", "kerbZones", "sausageKerbs", "shoulderBase",
   "wallMargins", "barrierZones", "pitEntryLead", "pitExitExtend",
-  "useOsmPit", "grandstands", "straightStands", "noStandZones", "ignoreOsmGradas", "pitBoxRange",
+  "useOsmPit", "grandstands", "straightStands", "noStandZones", "adWalls", "ignoreOsmGradas", "pitBoxRange",
   "pitRampIn", "pitRampOut", "georef",
 ]);
 
@@ -698,6 +700,7 @@ export function validarTrackVisualProfile(raw: unknown, id?: string): ResultadoV
     errores.push(`${pref}useOsmPit debe ser boolean.`);
   }
 
+  if (raw.adWalls !== undefined && typeof raw.adWalls !== "boolean") errores.push(`${pref}adWalls debe ser boolean.`);
   if (raw.straightStands !== undefined) {
     if (!Array.isArray(raw.straightStands)) errores.push(`${pref}straightStands debe ser un array.`);
     else raw.straightStands.forEach((z, i) => {

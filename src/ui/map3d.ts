@@ -2846,7 +2846,7 @@ function buildWorld() {
       if (T.pitCruce && s >= T.pitTunnel.s0 + BOCA_TUNEL && f <= T.pitTunnel.s1 - BOCA_TUNEL) continue; // aquí lo tapa la pista
       zanja.push([lado(s, a), lado(f, a), lado(f, b), lado(s, b)]);
     }
-    const acabado=plan?{paleta:vis.kerbs??[],anuncios:adsTex,longitud:T.L,
+    const acabado=plan?{paleta:vis.kerbs??[],anuncios:adsTex,murosLisos:vis.adWalls,longitud:T.L,
       muestra:s=>({...sample(s,mkS()),ancho:lateralDe(T,s,1,W_REAL)-lateralDe(T,s,0,W_REAL),centro:lateralDe(T,s,0,W_REAL)})}:undefined;
     // La calzada de los tramos usa el asfalto del juego: agua, goma, reflejos y avisos. Su forma y sus cotas no cambian;
     // solo se le añade por dónde va cada vértice (metro de pista y lateral, de -1 a 1 entre los bordes medidos).

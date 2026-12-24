@@ -54,7 +54,6 @@ Los vídeos: una vuelta entera a bordo, de meta a meta y a velocidad normal, gra
 
 | Circuito | Qué se necesita de Iván | Para qué |
 |---|---|---|
-| Miami | Vídeo a bordo de 2025 o 2026 | Muros y defensas estimados |
 | Bakú | Vídeo a bordo, de cualquier año reciente | Pianos, cierre de las escapatorias y muros del centro |
 | Melbourne | Vídeo a bordo de 2022 o posterior | Muros de la orilla del lago (1960–4060 m) y pianos de las curvas 5, 8 y 9 |
 | Mónaco | Vídeo a bordo reciente | Muros y pianos de Tabac a la Piscina, que salen de una foto de 2014 o anterior |
@@ -86,7 +85,7 @@ Los vídeos: una vuelta entera a bordo, de meta a meta y a velocidad normal, gra
 - [ ] **Portimão**: peraltes y relieve. El modelo de alturas de 0,5 m (CC BY 4.0) se baja con cuenta en `cdd.dgterritorio.gov.pt`. En el juego normal faltan gravas en las curvas 4, 7, 10, 12 y 15.
 - [ ] **Shanghái**: decidir si se lleva el eje al centro con `recentrar.ts` (se aparta más de 3 m en el 3 % de la vuelta y 5,5 m a la salida de la horquilla; cambia sus resultados); peraltes (falta un modelo de alturas abierto de 1 m); y la tribuna E de 2026, con una foto posterior. En el juego normal falta grava en las curvas 1 a 4 y sobra la de 5050–5130 m, la tribuna principal y los garajes empiezan unos 200 m antes que los reales, y el pabellón del Loto pisa la grava de la curva 1.
 - [ ] **Montreal**: el muro de boxes del juego, que llega 65 m más allá del real y pisa la zona roja de la salida. En el juego normal sobran la grava de las curvas 2 y 10 y la escapatoria de fuera de la 2, y las gradas de la horquilla no están en su sitio: en el real caerían al agua, porque el río del juego está más cerca.
-- [ ] **Miami**: perfeccionarlo con una vuelta a bordo (decidido por Iván el 23-12-2026), sobre todo los muros estimados. Además, rehacer el 36 % de las defensas y colocar las gradas con una foto del gran premio montado, que en enero de 2025 no lo estaba; la salida de boxes, que en la realidad rodea la curva 1 por dentro; y la pasarela de 119 m.
+- [ ] **Miami**: la salida de boxes, que en la realidad rodea la curva 1 por dentro; la pasarela de 119 m; la meta, que en el vídeo está unos 130 m antes que en el juego (moverla cambia los resultados); y el sitio de las gradas.
 - [ ] **Mónaco**:
       - Una foto aérea con el circuito montado posterior a 2015, si aparece, para confirmar los muros y pianos de Tabac a la Piscina (los de ahora salen de una de 2014 o anterior).
       - Carril de boxes: el del juego corta la isla de Noghes y el interior de Santa Devota, y por eso faltan ahí el muro y los bloques reales.
