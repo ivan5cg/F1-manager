@@ -35,7 +35,7 @@ pixeles  crea capas/TRAMO.json desde puntos "x,y" leídos en hoja.png, sin conve
 Requiere bordes.json (bordes.py). Formato de cada anotación, todo en metros:
 {"pianos":[["der",610,668,1.6]],          lado, desde, hasta, ancho, bloque (1,5 m)
  "grava":[[[2370,"b"],[2370,-30],...]],   polígonos [metro, lateral]
- "claro":[...], "oscuro":[...], "verde":[...], "tierra":[...],
+ "claro":[...], "oscuro":[...], "verde":[...], "tierra":[...], "hierba":[...],
  "viales":[{"p":[[s,l],...],"ancho":4}],
  "lineas":[{"p":[[s,l],...],"ancho":0.2}],
  "pintura":[{"p":[[s,l],...],"color":"d9434a"}],   escapatorias pintadas
@@ -46,6 +46,7 @@ pintura los admite con "xy" en vez de "p". colores.py escribe así todas sus sup
 "bordesXY":[{"lado":"der","p":[[x,y],...]}] sustituye un trozo de la línea blanca, en esos mismos
 píxeles y en el sentido de la marcha. Es para la punta de una horquilla que queda más allá del
 centro de giro del eje, donde metro y lateral no la describen (Shanghái).
+hierba es la segada junto a la pista, para donde el terreno de alrededor es otro (las dunas de Zandvoort); verde es pintura.
 claro es escapatoria de asfalto gris claro y oscuro el parche negro encima.
 "b" (o "b1.5") es la línea blanca del lado del polígono más esos metros hacia
 fuera. El lado lo dan los laterales numéricos, o "bi" y "bd" si hay duda.
@@ -157,6 +158,7 @@ def compilar(v,n,m):
         d["pianos"].append(dict(p=limpiar(xy+nor*(ancho/2+.05)*px,t),ancho=ancho,paso=(resto or [1.5])[0],rampa=4))
     d["grava"]=poli("grava");d["asfalto"]=[];d["verde"]=poli("verde")
     d["materiales"]=dict(pavimento=poli("claro"),tierra=poli("tierra"))
+    if a.get("hierba") or a.get("hierbaXY"):d["materiales"]["hierba"]=poli("hierba")
     oscuro=poli("oscuro");d["extras"]=[]
     d["viales"]=[]
     for q in a.get("viales",[]):d["viales"]+=valido(limpiar(cinta(v.xy(v.linea(q["p"])),q["ancho"]*px),t,True),n,"viales")

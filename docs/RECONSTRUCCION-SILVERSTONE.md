@@ -86,7 +86,7 @@ Esto lo ven todos los jugadores, salvo lo de las gradas, que no se han tocado.
 
 - El de 2863 m no se ha puesto porque solo consta en Clarity.
 - **Bosque**: los corredores de 2950–3850 y 4500–5150 m ponían árboles pegados a la valla. En la foto no hay ninguno: hay casas, hierba, aparcamientos y gradas. Se han quitado. Los árboles que quedan son los de la máscara de bosque de OpenStreetMap.
-- **Gradas**: vistas en planta, coinciden las de Abbey, Village, The Loop, Luffield, Woodcote, Copse, Becketts y Chapel. Falta la grande de fuera de Club y las bajas del interior del Hangar no se han comprobado. Vienen de OpenStreetMap y no se han movido.
+- **Gradas**: vistas en planta, coinciden las de Abbey, Village, The Loop, Luffield, Woodcote, Copse, Becketts y Chapel. La grande de fuera de Club, que faltaba, está puesta a mano desde el 24-12-2026 (5635–5825 m, a la izquierda). Las bajas del interior del Hangar no se han comprobado. Vienen de OpenStreetMap y no se han movido.
 
 ## Comprobaciones
 
