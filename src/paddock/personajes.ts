@@ -11,6 +11,7 @@ import * as THREE from "three";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { getSharedDracoGltfLoader } from "../ui/car3d";
+import type { AccesorioV2 } from "./animacionesV2";
 import {
   cargarRecursosV2,
   construirPersonajeV2,
@@ -959,7 +960,7 @@ export class GestorPersonajes {
       const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
       return t * t * (3 - 2 * t);
     };
-    const peso = foco && a ? suave(f, 30 / 144, 44 / 144) * (1 - suave(f, 126 / 144, 140 / 144)) * Math.min(1, a.getEffectiveWeight()) : 0;
+    const peso = foco && a && p.lodV2 ? Math.min(1, a.getEffectiveWeight()) : foco && a ? suave(f, 30 / 144, 44 / 144) * (1 - suave(f, 126 / 144, 140 / 144)) * Math.min(1, a.getEffectiveWeight()) : 0;
     mic.malla.matrix.copy(mic.base);
     mic.desvio = undefined;
     if (peso <= 0.001 || !foco || !mic.malla.parent) return;
@@ -1390,6 +1391,53 @@ export class GestorPersonajes {
     }
   }
 
+  /** Cada accesorio se ve solo con los clips que lo sujetan; con el paraguas abierto, la mano ya está ocupada. */
+  private muestraEnMano(p: PersonajeInstancia) {
+    const clip = p.clip ?? p.estado;
+    for (const m of (p.modelo.userData.enMano ?? []) as THREE.Mesh[]) m.visible = (m.userData.clips as RegExp).test(clip);
+    if (p.paraguas) p.paraguas.visible = p.llevaParaguas && clip.startsWith("paraguas");
+  }
+
+  /** Accesorios de los personajes v2: en la mano o en el pecho, según el oficio. Cada uno dice con qué clips se ve. */
+  private equiparV2(modelo: THREE.Object3D, o: OpcionesPersonaje, pal: PaletaCuerpo) {
+    const sitios = this.recursosV2!.accesorios[o.genero === "mujer" ? "mujer" : "hombre"], rol = o.rol ?? "piloto";
+    const pon = (acc: AccesorioV2, geo: () => THREE.BufferGeometry, clave: string, clips: RegExp) => {
+      const s = sitios.get(acc), hueso = s && modelo.getObjectByName(s.hueso);
+      if (!s || !hueso) return null;
+      const m = new THREE.Mesh(this.geoAccesorio(clave, geo), this.matVertexColor);
+      m.name = clave;
+      m.castShadow = this.sombras;
+      m.matrixAutoUpdate = false;
+      m.matrix.copy(s.matriz);
+      m.userData.clips = clips;
+      hueso.add(m);
+      (modelo.userData.enMano ??= []).push(m);
+      return m;
+    };
+    if (rol === "periodista" && esCamarografo(o)) pon("camara_tv", geoCamaraTv, "camara_tv", /^camara_tv/);
+    else if (rol === "periodista") {
+      const k = (o.semilla ?? 0) % 4, malla = pon("micro", () => geoMicroMano(["#e3261c", "#1f6fd1", "#f2b705", "#13a36b"][k]), `acc_micro_${k}`, /^micro/);
+      if (malla) this.micros.set(modelo, { malla, base: malla.matrix.clone() });
+    } else if (rol === "fotografo") {
+      const camara = pon("camara_foto", geoCamaraFoto, "acc_camara_foto", /^foto/);
+      if (camara) {
+        const flash = new THREE.Sprite(materialFlash());
+        flash.name = "flash";
+        flash.position.set(0, 0.112, 0.06);
+        flash.visible = false;
+        camara.add(flash);
+        this.flashes.set(modelo, flash);
+      }
+    }
+    const obj = objetoEnMano(o);
+    if (obj === "movil") pon("movil", geoMovilMano, "acc_movil", /movil/);
+    else if (obj === "tableta" || obj === "carpeta") pon("plano", () => geoObjetoMano(obj), `mano|${obj}`, /^(parado|andar|escuchar|hablar$)/);
+    if (rol === "periodista" || rol === "vip" || rol === "fia" || rol === "aficionado" || rol === "fotografo") {
+      const cordon = rol === "periodista" || rol === "fotografo" ? "#ffd84a" : rol === "fia" ? "#1c56b8" : rol === "aficionado" ? "#2fbf71" : pal.equipo2;
+      pon("pase", () => geoPase(cordon, "#ffffff"), `pase|${cordon}|#ffffff`, /./);
+    }
+  }
+
   /** El equipo que lleva escrito en la ropa. En las salas los figurantes no traen equipo: son del tuyo si visten tu color. */
   private nombreEnRopa(o: OpcionesPersonaje): string | undefined {
     return this.nombresEquipo.get(o.equipoId ?? (o.color === this.avatarOpts.color ? this.avatarOpts.equipoId ?? "" : ""));
@@ -1410,6 +1458,7 @@ export class GestorPersonajes {
       const lod: LodPersonajeV2 = lodDeseado ?? (this.calidadBaja ? "lo" : "hi");
       const { modelo, mixer, acciones } = construirPersonajeV2(o, lod, this.recursosV2, this.sombras, this.nombreEnRopa(o));
       if (escComp) modelo.scale.multiply(new THREE.Vector3(...escComp));
+      this.equiparV2(modelo, o, pal);
       return { modelo, mixer, acciones: acciones as Partial<Record<AnimacionPersonaje, THREE.AnimationAction>>, usaGlb: true, lodV2: lod };
     }
 
@@ -1515,7 +1564,7 @@ export class GestorPersonajes {
     p.usaGlb = usaGlb;
     p.lodV2 = lodV2;
     p.clip = undefined;
-    if (!lodV2) this.recolgarParaguas(p);
+    this.recolgarParaguas(p);
     const animObjetivo = p.fijo ? p.animDestino : p.estado;
     const accion = p.acciones[prevClip] ?? p.acciones[animObjetivo] ?? p.acciones.parado;
     if (accion) {
@@ -1807,7 +1856,7 @@ export class GestorPersonajes {
     // El cámara de TV lleva las dos manos en la cámara (y la funda de lluvia): sin paraguas
     if (p.rol === "periodista" && esCamarografo(p.opciones)) activo = false;
     p.llevaParaguas = activo;
-    const sitio = p.usaGlb ? this.recursos?.ropa[p.opciones.genero === "mujer" ? "mujer" : "hombre"].accesorios.get("paraguas") : undefined;
+    const sitio = p.lodV2 ? this.recursosV2?.accesorios[p.opciones.genero === "mujer" ? "mujer" : "hombre"].get("paraguas") : p.usaGlb ? this.recursos?.ropa[p.opciones.genero === "mujer" ? "mujer" : "hombre"].accesorios.get("paraguas") : undefined;
     const mano = sitio && p.modelo.getObjectByName(sitio.hueso);
     if (activo && !p.paraguas && mano) {
       // Con los gestos de Blender: paraguas de golf del equipo en el puño izquierdo (clips paraguas_*)
@@ -1853,7 +1902,8 @@ export class GestorPersonajes {
       camarografo: periodista && esCamarografo(o),
       objeto: objetoEnMano(o),
       // El periodista también tiende el micro cuando escucha en un corrillo
-      charlando: !!p.charlando || (periodista && !!p.corrillo),
+      // y en las escenas fijas (zona mixta), donde siempre hay alguien delante
+      charlando: !!p.charlando || (periodista && (!!p.corrillo || (!!p.fijo && p.animDestino === "hablar"))),
     };
   }
 
@@ -2645,6 +2695,7 @@ export class GestorPersonajes {
 
       this.tmpPos.set(p.pos.x, 0.95, p.pos.z);
       const dCam = camPos.distanceTo(this.tmpPos);
+      if (p.lodV2) this.muestraEnMano(p);
       // Conmutación automática de LOD HI/LO en personajes v2 (máximo 1 cambio por fotograma para no rascar en móvil)
       if (this.recursosV2 && p.lodV2 && swapsLodFrame < 1) {
         const lodDeseado = elegirLodPersonajeV2(dCam, !!p.fijo || p.esJugador || modoMuestra, this.calidadBaja || !this.sombras, p.lodV2);
