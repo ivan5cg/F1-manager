@@ -282,12 +282,12 @@ export interface Prefs {
   /** Tema visual: «grafito» (rótulos de tele, por defecto) o «limpio» (tarjetas planas y redondeadas). */
   tema?: Tema;
 }
-/** Temas visuales; sus fichas de color están en style.css y tema-limpio.css. */
+/** Temas visuales; la interfaz usa siempre «limpio» y el grafismo de tele se queda en los rótulos del cuadro 3D. */
 export type Tema = "grafito" | "limpio";
-export const TEMAS: [Tema, string][] = [["grafito", "Grafismo de tele"], ["limpio", "Limpio"]];
+export const TEMAS: [Tema, string][] = [["limpio", "Limpio"]];
 /** Pone el tema en la página (atributo data-tema de <html>). */
-export function aplicaTema(t: Tema | undefined) {
-  document.documentElement.dataset.tema = t ?? "grafito";
+export function aplicaTema(_t?: Tema) {
+  document.documentElement.dataset.tema = "limpio";
 }
 /** Velocidades de la sesión (× tiempo real). */
 export const SPEEDS = [1, 2, 4, 8, 16, 64];

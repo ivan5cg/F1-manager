@@ -227,7 +227,7 @@ export function teamPickerScreen(nav: Nav, slot: number) {
         Partes con el rendimiento real de cierre de 2026 y la cuota FIA ATR que obtuvo el equipo en Constructores 2026 para diseñar el coche de 2027 en invierno.
       </div></div>
       <div class="panel"><div class="bd" style="padding:0">
-        ${BT.map((t) => `<div class="list-item" data-team="${t.id}" style="cursor:pointer;${pick === t.id ? "background:rgba(225,6,0,.22)" : ""}">
+        ${BT.map((t) => `<div class="list-item${pick === t.id ? " sel" : ""}" data-team="${t.id}" style="cursor:pointer">
           <span class="teamdot" style="background:${t.color};height:40px;width:6px"></span>
           <span class="hpair">${t.pilotos.map((p) => helmetSvg(t.color, p.numero, p.abrev, 30, p.nombre)).join("")}</span>
           <div class="grow"><b class="up">${esc(t.nombre)}</b> <span class="dim small">· motor ${esc(t.motor)} · ATR ${atrOf(t.id)} %</span><br><span class="small">${t.pilotos.map((p) => `#${p.numero} ${esc(p.nombre)}`).join(" · ")}</span>
@@ -440,7 +440,7 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
         equipoPropio: s.equipo,
         ordenConstructores,
         partida: contextoPartidaDe(s),
-        titulo: `Paddock 3D · ${gpCorto}`,
+        titulo: gpCorto,
         circuitoId: st.circuitId,
         circuitoNombre: gpCorto,
         hora,

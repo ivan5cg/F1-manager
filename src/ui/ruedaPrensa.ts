@@ -67,7 +67,7 @@ export function abrirRuedaPrensa(s: SeasonState, onHecho: () => void, opts: { pr
     <div class="reu-cast" id="rp-cast" hidden></div>
     <div class="pdk-top">
       <button id="rp-skip" title="Salir sin contestar: la prensa lo apuntará">← Salir</button>
-      <div class="pdk-title">🎙️ Rueda de prensa · ${esc(ctx.gp.replace("Gran Premio de ", "GP de "))}</div>
+      <div class="pdk-title"><span class="pdk-title-main">Rueda de prensa</span><span class="pdk-title-sub">${esc(ctx.gp.replace("Gran Premio de ", "GP de "))}</span></div>
     </div>
     <div class="pdk-dlg-wrap" id="rp-dlg" hidden></div>
   </div>`;

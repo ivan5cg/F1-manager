@@ -23,7 +23,7 @@ import { createVoces, voiceOf, Orden } from "./voces";
 import { moralLabel } from "../sim/morale";
 import { usaReconstruidos } from "./map3d/reconstruidos";
 import { createAudio, type CarHeard, type PitStopHeard, type OnboardAudioFx } from "./audio";
-import { saveSession, loadPrefs, savePrefs, setParked, PausePrefs, SPEEDS, aplicaTema, TEMAS, type Tema } from "./store";
+import { saveSession, loadPrefs, savePrefs, setParked, PausePrefs, SPEEDS } from "./store";
 
 type TowerMode = "int" | "gap" | "last" | "tyre";
 
@@ -3345,9 +3345,6 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       ${([["volumen", "Volumen general"], ["motores", "Motores"], ["ambiente", "Ambiente"], ["radio", "Radio"]] as const).map(([k, n]) => `<label class="optrow volrow"><span class="grow">${n}</span><input type="range" min="0" max="100" step="5" data-vol="${k}" value="${Math.round(prefs.sonido[k] * 100)}" aria-label="${n}"></label>`).join("")}
       <h2>Vibración</h2>
       <label class="optrow"><input type="checkbox" id="phap" ${prefs.haptica !== false ? "checked" : ""}><span><b>Vibración háptica</b><br><span class="small dim">Toque suave en Android con los semáforos de salida, coche de seguridad, confirmación de parada y controles clave.</span></span></label>
-      <h2>Apariencia</h2>
-      <div class="optrow" style="display:block"><b>Tema</b><br><span class="small dim">Grafismo de tele: rótulos inclinados y con brillo. Limpio: tarjetas planas y redondeadas. Se cambia al momento.</span>
-        <div class="row qsel" style="gap:4px;margin-top:6px">${TEMAS.map(([v, n]) => `<button class="grow${(prefs.tema ?? "grafito") === v ? " on" : ""}" data-tema="${v}">${n}</button>`).join("")}</div></div>
       <h2>Mapa 3D</h2>
       <label class="optrow"><input type="checkbox" id="pperf" ${prefs.rendimiento3d ? "checked" : ""}><span><b>Mostrar rendimiento del 3D</b><br><span class="small dim">Fotogramas por segundo, calidad, resolución y triángulos, en una esquina del mapa. Tocándolo cambia la calidad.</span></span></label>
       <label class="optrow"><input type="checkbox" id="pahorro" ${prefs.ahorro3d ? "checked" : ""}><span><b>Ahorro de batería (30 fps)</b><br><span class="small dim">Limita el mapa 3D a 30 fotogramas por segundo para gastar menos batería y evitar que el móvil se caliente.</span></span></label>
@@ -3383,12 +3380,6 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       pa.onchange = () => { prefs.ahorro3d = pa.checked; savePrefs(prefs); m3?.idle(); renderPerf(); };
       const prc = el.querySelector<HTMLInputElement>("#prec")!;
       prc.onchange = () => { prefs.reconstruidos = prc.checked; savePrefs(prefs); usaReconstruidos(prc.checked); };
-      const tb = el.querySelectorAll<HTMLButtonElement>("button[data-tema]");
-      tb.forEach((b) => (b.onclick = () => {
-        prefs.tema = b.dataset.tema as Tema; savePrefs(prefs); aplicaTema(prefs.tema);
-        tb.forEach((x) => x.classList.toggle("on", x === b));
-        renderTop();
-      }));
       const qb = el.querySelectorAll<HTMLButtonElement>("[data-q]");
       qb.forEach((b) => (b.onclick = () => {
         setQuality3d(b.dataset.q === "auto" ? undefined : Number(b.dataset.q));

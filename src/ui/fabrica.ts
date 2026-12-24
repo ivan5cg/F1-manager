@@ -66,7 +66,7 @@ export function abrirFabrica(
     <div class="pdk-stage reu-stage" id="fab-stage"><div class="pdk-fade on" id="fab-fade"></div></div>
     <div class="pdk-top">
       <button id="fab-back">← Temporada</button>
-      <div class="pdk-title">🏭 Fábrica · ${esc(team.nombre)}</div>
+      <div class="pdk-title"><span class="pdk-title-main">Fábrica</span><span class="pdk-title-sub">${esc(team.nombre)}</span></div>
       <button id="fab-2d" title="Abrir el panel completo de la oficina">Vista 2D</button>
     </div>
     <div class="pdk-dlg-wrap" id="fab-panel"></div>
@@ -103,8 +103,8 @@ export function abrirFabrica(
       { id: "taller", label: "🔧 Taller" },
       { id: "director", label: "📐 Dirección" },
     ];
-    return `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">${items
-      .map((it) => `<button type="button" class="${zona === it.id ? "red" : ""}" data-zona="${it.id ?? "general"}" style="flex:1 1 auto;padding:6px 8px;font-size:12px">${it.label}</button>`)
+    return `<div class="fab-tabs">${items
+      .map((it) => `<button type="button" class="${zona === it.id ? "on" : ""}" data-zona="${it.id ?? "general"}">${it.label}</button>`)
       .join("")}</div>`;
   };
 
