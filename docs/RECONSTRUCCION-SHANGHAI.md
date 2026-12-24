@@ -33,7 +33,7 @@ Con `npm run dev`: `/vuelta.html?circuito=shanghai&metro=4800` (con `&original`,
 
 - Las tres columnas usan los 1815 cortes, con los bordes revisados. Se ha guardado el ajuste del peor punto.
 - **Lo que queda es la forma del eje.** Se aparta más de 3 m del centro en el 3,4 % de la vuelta: 528–543, 912–918, 1542–1566, 2025–2037, 3177–3198, 3375–3408 y, sobre todo, a la salida de la horquilla (4821–4872 m, 4,6 m de media).
-- `recentrar.ts`, solo para medir, dejaría el centro a 0,02 m de mediana y 1,3 m como máximo. La vuelta pasaría de 5445 a 5434 m. No se ha aplicado, porque cambia los resultados.
+- **Corregido el 24-12-2026** con `recentrar.ts`: el eje queda a 0,02 m del centro de mediana (antes, 0,66) y a 1,3 m como máximo (antes, 5,5). La vuelta pasa de 5445 a 5434 m y el ancho medio del juego, de 13,0 a 14,2 m. **Cambia los resultados de Shanghái.** `poleAjuste` pasa de 0,606 a 0,48. Los adelantamientos no cambian (87,0 por carrera, antes 85,6, en 18 carreras) y el umbral no se ha tocado. Los metros de vuelta de este documento son los de antes: cambian hasta 11 m.
 
 ## Antes y después
 

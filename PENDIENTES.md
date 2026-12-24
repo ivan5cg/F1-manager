@@ -62,6 +62,15 @@ Los vídeos: una vuelta entera a bordo, de meta a meta y a velocidad normal, gra
 
 **De los demás no hace falta nada**: Spa, Baréin, Interlagos, Suzuka, Red Bull Ring, Monza, Hungaroring, Austin, Lusail, Shanghái, Montreal y Yas Marina. Lo que les falta es trabajo nuestro o depende de datos que aún no se han publicado.
 
+### Lo que cambia resultados, por orden
+
+De uno en uno y en una PR aparte. Después de cada uno: `pole.ts` con varias semillas, `carrera.ts` y las carreras en 3D.
+- [ ] **Líneas de meta**: la real está antes que la del juego en México (unos 200 m), Bakú (165), Miami (130), Melbourne (75) y Mónaco (60). Son medidas del cronómetro del vídeo, aproximadas. Mover una obliga a mover todos los metros del circuito: tramos, pianos, defensas, boxes, garajes, puentes, gradas y nombres de curvas. No hay herramienta; `recentrar.ts` ya recoloca casi todo eso y es el punto de partida. En Yeda falta confirmar cuál es la buena.
+- [ ] **Salidas de boxes**: Melbourne (real hacia 100 m, juego 260) y Yas Marina (620 y 445). En Yeda y Miami la real rodea la primera curva por dentro: el motor tiene que admitir antes un carril que no vaya paralelo a la pista.
+- [ ] **Entrada a boxes de Bakú**: el carril del juego sale unos 170 m antes que el real.
+- [ ] **Garajes que no están donde los reales**: Shanghái y Yeda (empiezan unos 200 m antes), México (110), Austin (100), Yas Marina (70) y Melbourne (40).
+- [ ] **Adelantamientos sin recalibrar tras corregir el circuito**: Melbourne, Shanghái, México y Bakú. Por carrera (18 carreras los dos primeros, 6 los otros): 27, 87, 54 y 62. `calibra.ts` busca el dato del circuito por 2,4: 62, 115, 72 y 91. La calibración del 24-12-2026 (#352) solo cubrió Austin, Sepang, Spa, Spielberg, Portimão y Baréin.
+
 ### Por circuito y por tema
 
 - [ ] **Barreras automáticas**: es lo que más trabajo manual da. El LIDAR de 0,5 m no las distingue (probado en Zandvoort).
@@ -78,7 +87,7 @@ Los vídeos: una vuelta entera a bordo, de meta a meta y a velocidad normal, gra
 - [ ] **Estambul**: peraltes (falta un modelo de alturas abierto de 1 m), rehacer paddock, gradas y servicios con una foto posterior a la reforma de 2027, y probar desde un navegador la ortofoto del catastro (`ortofotoapi0.tkgm.gov.tr`, corta la conexión desde la nube). En el juego normal sobra la grava de las curvas 1, 4, 7, 8, 9 y 12.
 - [ ] **Interlagos**: las obras de 2026, con una foto posterior; y el puente peatonal de 296 m, que pisaría los garajes del juego.
 - [ ] **Portimão**: peraltes y relieve. El modelo de alturas de 0,5 m (CC BY 4.0) se baja con cuenta en `cdd.dgterritorio.gov.pt`. En el juego normal faltan gravas en las curvas 4, 7, 10, 12 y 15.
-- [ ] **Shanghái**: decidir si se lleva el eje al centro con `recentrar.ts` (se aparta más de 3 m en el 3 % de la vuelta y 5,5 m a la salida de la horquilla; cambia sus resultados); peraltes (falta un modelo de alturas abierto de 1 m); y la tribuna E de 2026, con una foto posterior. En el juego normal falta grava en las curvas 1 a 4 y sobra la de 5050–5130 m, la tribuna principal y los garajes empiezan unos 200 m antes que los reales, y el pabellón del Loto pisa la grava de la curva 1.
+- [ ] **Shanghái**: peraltes (falta un modelo de alturas abierto de 1 m); y la tribuna E de 2026, con una foto posterior. En el juego normal falta grava en las curvas 1 a 4 y sobra la de 5050–5130 m, la tribuna principal y los garajes empiezan unos 200 m antes que los reales, y el pabellón del Loto pisa la grava de la curva 1.
 - [ ] **Montreal**: el muro de boxes del juego, que llega 65 m más allá del real y pisa la zona roja de la salida. En el juego normal sobran la grava de las curvas 2 y 10 y la escapatoria de fuera de la 2, y las gradas de la horquilla no están en su sitio: en el real caerían al agua, porque el río del juego está más cerca.
 - [ ] **Miami**: la salida de boxes, que en la realidad rodea la curva 1 por dentro; la pasarela de 119 m; la meta, que en el vídeo está unos 130 m antes que en el juego (moverla cambia los resultados); y el sitio de las gradas.
 - [ ] **Mónaco**:
@@ -98,18 +107,16 @@ Los vídeos: una vuelta entera a bordo, de meta a meta y a velocidad normal, gra
 - [ ] **México**:
       - La meta, que en el vídeo está unos 200 m antes que en el juego. Moverla cambia los resultados.
       - Decorado: el edificio de boxes empieza unos 110 m antes que el real.
-      - Adelantamientos: 72 por carrera con el eje corregido (58 antes) y un objetivo de 30. Entra en la calibración general, al acabar los circuitos.
 - [ ] **Yas Marina**:
       - Boxes: el carril del juego se une a la pista en 445 m y el real, en 620; y los garajes empiezan unos 70 m antes que los reales.
       - Decorado: jardines, puerto y aparcamientos fuera de las defensas; y el pórtico de 3137 m, que no cabe en el circuito normal.
 - [ ] **Melbourne**:
       - La meta, que en el vídeo está unos 75 m antes que en el juego. Moverla cambia los resultados.
-      - Boxes: comprobar la calibración con la entrada nueva (4720 m, antes 4838). El carril real se une a la pista hacia 100 m y el del juego, a unos 260. Los garajes empiezan unos 40 m antes que los reales y acaban unos 165 después.
+      - Boxes: el carril real se une a la pista hacia 100 m y el del juego, a unos 260. Los garajes empiezan unos 40 m antes que los reales y acaban unos 165 después.
       - Decorado: en el juego normal, las gravas y escapatorias, que no siguen la forma real.
 - [ ] **Bakú**:
       - La meta, que en el vídeo está unos 165 m antes que en el juego. Moverla cambia los resultados.
       - Relieve: LIDAR abierto, si aparece. Fuera de la subida del castillo se ha rehecho a mano.
-      - Adelantamientos: 68 por carrera con el eje corregido (54 antes) y un objetivo de 38. Entra en la calibración general, al acabar los circuitos.
       - Boxes: el carril del juego sale unos 170 m antes que el real, y faltan los muros que cruzaría. La grada de 4958–5068 m no cabe.
 - [ ] **Puentes en voladizo**: el motor exige sitio también en el extremo sin pilar, y en Shanghái ha habido que alargarlos hasta 5 m para que se dibujen en el juego normal.
 - [ ] **Hungaroring**: rehacer la zona de boxes con una foto posterior a las obras.
