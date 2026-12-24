@@ -17,13 +17,12 @@ Llegan al zoom 19; Mónaco 2016 y Melbourne 2022 no tienen zoom 20.
 | Bakú, contraste | `10321` (16-03-2022) | 16-05-2021, 0,5 m | Boxes montados y calles del centro bien iluminadas, sin muros |
 | Singapur | `57965` (23-02-2023) | 06-08-2022, 0,5 m | Boxes, y muros provisionales en parte de la vuelta. Es **anterior al trazado de 2023**: no vale para el último sector |
 | Singapur, actual | la de siempre | 07-05-2025, 0,5 m | Trazado vigente, sin montar |
-| Las Vegas | la de siempre | 12-09-2025, 0,34 m | Edificio de boxes, primera curva con pianos y muros, y pasarela. El resto es calle abierta |
+| Las Vegas | la de siempre | 12-09-2025, 0,34 m | Boxes, primera curva, muros de la zona de la Esfera (1550–2050 m) y pasarela. El resto es calle abierta |
 
 ## Qué falta
-- **Las Vegas**: no hay ninguna toma con la vuelta entera montada. Los muros de la parte de calle habrá que estimarlos y decirlo en su documento.
 - **Mira si hay una foto aérea oficial**, aunque no esté montada: da la posición sin la inclinación del satélite. En Mónaco sirvió la del IGN francés.
 - Solo se han comparado versiones en un punto de cada circuito (la zona de salida). Una versión que solo cambie en otra parte de la vuelta no saldría en esta lista.
 - Las fotos son de satélite tomadas en ángulo: con edificios altos, la calle se desplaza y queda en sombra. Hay que comprobar el encaje en cada una.
 
 ## Por dónde empezar
-Mónaco, Melbourne, Bakú y Singapur están hechos. Queda Las Vegas. Madrid va aparte, en `REFERENCIAS-MADRID.md`.
+Mónaco, Melbourne, Bakú, Singapur y Las Vegas están hechos. Madrid va aparte, en `REFERENCIAS-MADRID.md`.

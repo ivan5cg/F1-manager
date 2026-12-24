@@ -86,5 +86,17 @@
       "url": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/57965/{z}/{y}/{x}",
       "zoomMax": 19
     }
+  },
+  "lasvegas": {
+    "foto": {
+      "nombre": "Esri World Imagery archivada (versión 13192): satélite del 12-09-2025, 0,34 m, con los muros a medio montar",
+      "url": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/13192/{z}/{y}/{x}",
+      "zoomMax": 19
+    },
+    "contraste": {
+      "nombre": "Esri World Imagery archivada (versión 48925), publicada el 26-06-2025, sin montar",
+      "url": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/48925/{z}/{y}/{x}",
+      "zoomMax": 19
+    }
   }
 }

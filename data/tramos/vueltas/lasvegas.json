@@ -1,0 +1,142 @@
+{
+  "lasvegas-01": {
+    "fin": 327,
+    "zoom": 19,
+    "titulo": "Recta de meta y curvas 1 y 2",
+    "camara": 162,
+    "anchoMax": 20
+  },
+  "lasvegas-02": {
+    "fin": 597,
+    "zoom": 19,
+    "titulo": "Curvas 3 y 4",
+    "camara": 462,
+    "anchoMax": 20
+  },
+  "lasvegas-03": {
+    "fin": 987,
+    "zoom": 19,
+    "titulo": "Koval Lane, primera parte",
+    "camara": 792,
+    "anchoMax": 20
+  },
+  "lasvegas-04": {
+    "fin": 1377,
+    "zoom": 19,
+    "titulo": "Koval Lane, frenada de la 5",
+    "camara": 1182,
+    "anchoMax": 20
+  },
+  "lasvegas-05": {
+    "fin": 1614,
+    "zoom": 19,
+    "titulo": "Curva 5",
+    "camara": 1494,
+    "anchoMax": 20
+  },
+  "lasvegas-06": {
+    "fin": 1857,
+    "zoom": 19,
+    "titulo": "Curva 6",
+    "camara": 1734,
+    "anchoMax": 20
+  },
+  "lasvegas-07": {
+    "fin": 1992,
+    "zoom": 19,
+    "titulo": "Curvas 7 y 8, la Esfera",
+    "camara": 1920,
+    "anchoMax": 20
+  },
+  "lasvegas-08": {
+    "fin": 2406,
+    "zoom": 19,
+    "titulo": "Curva 9 y Sands Avenue",
+    "camara": 2190,
+    "anchoMax": 20
+  },
+  "lasvegas-09": {
+    "fin": 3006,
+    "zoom": 19,
+    "titulo": "Curvas 10 y 11, Sands Avenue",
+    "camara": 2697,
+    "anchoMax": 20
+  },
+  "lasvegas-10": {
+    "fin": 3219,
+    "zoom": 19,
+    "titulo": "Curva 12, entrada al Strip",
+    "camara": 3114,
+    "anchoMax": 20
+  },
+  "lasvegas-11": {
+    "fin": 3579,
+    "zoom": 19,
+    "titulo": "El Strip, primera parte",
+    "camara": 3399,
+    "anchoMax": 20
+  },
+  "lasvegas-12": {
+    "fin": 3939,
+    "zoom": 19,
+    "titulo": "El Strip, Caesars Palace",
+    "camara": 3759,
+    "anchoMax": 20
+  },
+  "lasvegas-13": {
+    "fin": 4299,
+    "zoom": 19,
+    "titulo": "El Strip, Bellagio",
+    "camara": 4119,
+    "anchoMax": 20
+  },
+  "lasvegas-14": {
+    "fin": 4659,
+    "zoom": 19,
+    "titulo": "El Strip, curva 13",
+    "camara": 4479,
+    "anchoMax": 20
+  },
+  "lasvegas-15": {
+    "fin": 4959,
+    "zoom": 19,
+    "titulo": "Frenada de la 14",
+    "camara": 4809,
+    "anchoMax": 20
+  },
+  "lasvegas-16": {
+    "fin": 5196,
+    "zoom": 19,
+    "titulo": "Curvas 14 a 16",
+    "camara": 5079,
+    "anchoMax": 20
+  },
+  "lasvegas-17": {
+    "fin": 5307,
+    "zoom": 19,
+    "titulo": "Harmon Avenue, primera parte",
+    "camara": 5250,
+    "anchoMax": 20
+  },
+  "lasvegas-18": {
+    "fin": 5589,
+    "zoom": 19,
+    "titulo": "Harmon Avenue",
+    "camara": 5445,
+    "anchoMax": 20
+  },
+  "lasvegas-19": {
+    "fin": 5856,
+    "zoom": 19,
+    "titulo": "Frenada de la 17",
+    "camara": 5724,
+    "anchoMax": 20
+  },
+  "lasvegas-20": {
+    "fin": 6186,
+    "zoom": 19,
+    "titulo": "Curva 17 y recta de meta",
+    "camara": 6021,
+    "anchoMax": 20
+  }
+}
