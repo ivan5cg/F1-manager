@@ -1,6 +1,6 @@
 # Reconstrucción de Madrid (Madring)
 
-Vuelta completa en 17 tramos. Está oculta: se ve con `?tramos=madrid` y no está en `ACTIVADOS`. **El eje, el ancho, el relieve y los boxes sí cambian para todos los jugadores**, y con ellos los resultados de Madrid. También cambian los túneles, las pasarelas, las gradas y el color de los pianos, en `data/visuales/madrid.json`.
+Vuelta completa en 17 tramos. Los jugadores la ven desde el 24-12-2026 (`ACTIVADOS`). **El eje, el ancho, el relieve y los boxes sí cambian para todos los jugadores**, y con ellos los resultados de Madrid. También cambian los túneles, las pasarelas, las gradas y el color de los pianos, en `data/visuales/madrid.json`.
 
 **No hay ninguna foto aérea del circuito terminado.** La posición sale de una foto de las obras; los muros, los pianos y la pintura, de una vuelta a bordo de 2026. Hay que repasarlo con la ortofoto de 2026 cuando el IGN la publique.
 

@@ -157,9 +157,9 @@ export function montarDetalleGarajes(modulos: ModuloGaraje[]): DetalleGarajes | 
     texs.push(texCartel);
     const geoCartel = new THREE.PlaneGeometry(2.6, 0.65);
     geos.push(geoCartel);
-    const matCartel = new THREE.MeshBasicMaterial({ map: texCartel, color: new THREE.Color(1.15, 1.15, 1.15), side: THREE.DoubleSide });
+    const matCartel = new THREE.MeshBasicMaterial({ map: texCartel, color: new THREE.Color(1.15, 1.15, 1.15), side: THREE.FrontSide });
     mats.push(matCartel);
-    const carteles = new THREE.InstancedMesh(geoCartel, matCartel, huecos.length);
+    const carteles = new THREE.InstancedMesh(geoCartel, matCartel, huecos.length); // solo por la cara del paddock: por detrás se leía al revés
     carteles.name = "garajes_carteles_pitlane";
     const d = new THREE.Object3D();
     huecos.forEach((h, i) => {

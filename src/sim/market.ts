@@ -19,7 +19,7 @@ export interface MarketDriver extends Partial<Record<Attr, number>> {
 }
 export interface MarketBoss { nombre: string; equipo: string | null; estrategia: number; meteo: number; boxes: number; salario: number; inc: number; nota?: string }
 export interface MarketTech { nombre: string; equipo: string | null; diseno: number; resistencia: number; desgaste: number; desarrollo: number; fiabilidad: number; salario: number; inc: number; nota?: string }
-export interface MarketEngine { id: string; nombre: string; potencia: number; fiabilidad: number; precio: number; inc: number }
+export interface MarketEngine { id: string; nombre: string; potencia: number; potenciaErs?: number; fiabilidad: number; precio: number; inc: number }
 export interface Market { techo: number; pilotos: MarketDriver[]; jefes: MarketBoss[]; tecnicos: MarketTech[]; motores: MarketEngine[] }
 
 /** Lo que ficha el jugador. */
@@ -119,7 +119,13 @@ export function trueTech(t: MarketTech, seed: number): MarketTech {
 
 export function trueEngine(e: MarketEngine, seed: number): MarketEngine {
   const g = z(seed, "m:" + e.id, 2);
-  return { ...e, potencia: e.potencia + g[0] * 0.2 * e.inc, fiabilidad: e.fiabilidad * Math.exp(g[1] * 0.06 * e.inc) };
+  const dp = g[0] * 0.2 * e.inc;
+  return {
+    ...e,
+    potencia: e.potencia + dp,
+    ...(e.potenciaErs !== undefined ? { potenciaErs: e.potenciaErs + dp * 0.9 } : {}),
+    fiabilidad: e.fiabilidad * Math.exp(g[1] * 0.06 * e.inc),
+  };
 }
 
 /** Desarrollo medio de los directores técnicos de la parrilla: la parrilla en conjunto no se acelera. */
@@ -240,6 +246,7 @@ export function buildGrid(base: TeamDef[], m: Market, spec: CustomTeam, seed: nu
     // (temporadas de antes), mejora solo según su director técnico y lo que quedó del techo de gasto
     agarre: td.diseno + NEW_TEAM.agarre + (carry?.agarre ?? 0) + ((ownDev ? 0 : td.desarrollo * devBudgetMult(m, spec)) - dm) * devR,
     potencia: e.potencia + (cc?.potencia ?? 0),
+    ...(e.potenciaErs !== undefined ? { potenciaErs: Math.round((e.potenciaErs + (cc?.potencia ?? 0)) * 100) / 100 } : {}),
     resistencia: td.resistencia + (cc?.resistencia ?? 0),
     desgaste: td.desgaste + (cc?.desgaste ?? 0),
     boxes: j.boxes + NEW_TEAM.boxes,

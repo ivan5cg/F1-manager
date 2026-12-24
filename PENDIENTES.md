@@ -39,7 +39,7 @@ Sustituye al plan de circuitos compilados en GLB (`PLAN-MAPAS-3D.md`), abandonad
 Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring, Baréin, Silverstone, Austin, Lusail, Interlagos, Estambul, Portimão, Shanghái, Montreal, Miami, Mónaco, Yeda, México, Yas Marina, Melbourne, Bakú, Madrid, Singapur y Las Vegas. Se ven con `?tramos=ID`.
 - [ ] **Resto de circuitos**, una PR por circuito: Fuji, Imola, Mugello, Nürburgring y Sepang, fuera del calendario. Para Fuji, el GSI tiene alturas de 1 m (`dem1a_png`, zoom 17). Los del calendario de 2027 (`completa2027` en `data/calendario.json`) están todos hechos.
 - [ ] **Repasar Madrid con la ortofoto de 2026** cuando el IGN la publique, durante 2027: se ha hecho sobre una foto de las obras (`docs/RECONSTRUCCION-MADRID.md`).
-- [ ] **Activar para todos los jugadores** los que se vayan terminando: los ya activados están en `ACTIVADOS` (`src/ui/map3d/reconstruidos.ts`) y se apagan en Ajustes → «Circuitos detallados». Faltan Madrid, Singapur y Las Vegas, recién hechos, y Barcelona y Zandvoort, hechos y fuera del calendario.
+- [ ] **Activar para todos los jugadores** los que se vayan terminando: los ya activados están en `ACTIVADOS` (`src/ui/map3d/reconstruidos.ts`) y se apagan en Ajustes → «Circuitos detallados». Están todos los del calendario de 2027. Faltan Barcelona y Zandvoort, hechos y fuera del calendario.
 ### Qué hace falta de Iván
 
 Los vídeos: una vuelta entera a bordo, de meta a meta y a velocidad normal, grabada a pantalla completa (1080p, horizontal, sin controles ni subtítulos) y adjuntada a la conversación. Si no cabe, en trozos. Se usan para medir y no se suben al repositorio.
@@ -75,8 +75,7 @@ Los vídeos: una vuelta entera a bordo, de meta a meta y a velocidad normal, gra
 - [ ] **Relieve de 1 m para Nürburgring y Silverstone**: usan el modelo mundial de 30 m. Hay LIDAR abierto, pero el servidor de Renania (`geobasis-rlp.de`) corta la conexión y el inglés responde 429. Para Portimão hace falta cuenta (abajo).
 - [ ] **Suzuka**: la grava añadida a la salida de la segunda curva si una foto fechada la confirma.
 - [ ] **Boxes en 3D en el móvil**: medir la fluidez en un teléfono de verdad con varias paradas a la vez, y revisar las repeticiones.
-- [ ] **Coches encima unos de otros**: en clasificación quedan 16 solapes en los 31 circuitos (semilla 42), casi todos en la maniobra del garaje. En carrera la simulación solapa coches 1 s por gran premio, en adelantamientos; quitarlo obliga a recalibrar los adelantamientos.
-- [ ] **Bandera roja al pasar por la entrada a boxes**: un coche que en ese instante va a fondo por la entrada salta de golpe y toca el muro. Visto en Bakú y en Hungaroring con la semilla 7, también en el circuito normal; en las otras semillas probadas no ocurre.
+- [ ] **Coches encima unos de otros**: en clasificación quedan 16 solapes en los 31 circuitos (semilla 42), casi todos en la maniobra del garaje. En carrera la simulación solapa coches 1 s por gran premio, en adelantamientos; quitarlo obliga a recalibrar los adelantamientos. Con bandera roja, el que llega tarde a la fila pasa por dentro a los ya parados, y si uno de ellos se quedó en el carril interior, lo atraviesa (Bakú, semilla 7).
 - [ ] **Decorado con tramos**: en el juego normal, la pasarela de Yas Marina en 3137 m no cabe y no se dibuja.
 - [ ] **Baréin**: peraltes (el modelo de alturas de 1 m del SLRB es de pago), y contrastar el eje con otra fuente entre las curvas 11 y 13.
 - [ ] **Silverstone**: peraltes (la descarga de alturas de la Environment Agency devuelve 429; ver «Relieve DTM»).

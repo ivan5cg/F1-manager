@@ -398,11 +398,21 @@ const POSTES_PADDOCK: readonly { x: number; z: number; rotY: number }[] = [
 
 const CAJA_CARRITO: Caja3D = [[-1.15, 0, -0.68], [1.15, 1.75, 0.68]];
 
+const CAJA_MURO: Caja3D = [[-6.5, 0, -1.1], [6.5, 3.5, 1.0]];
+/** Un tramo de muro de boxes delante de cada garaje, al otro lado del pit lane. */
+export function murosDeBoxes(plano: PlanoRecinto): { x: number; z: number; rotY: number; garaje: ColocacionMundo }[] {
+  return plano.colocaciones.filter((c) => c.clave === paddockJson.garajes.modulo).map((garaje) => {
+    const cos = Math.cos(garaje.rotY), sin = Math.sin(garaje.rotY), lx = paddockJson.garajes.anchoModulo / 2, lz = 23.3;
+    return { x: garaje.x + lx * cos + lz * sin, z: garaje.z - lx * sin + lz * cos, rotY: garaje.rotY + Math.PI, garaje };
+  });
+}
+
 /** Bloquea todas las huellas de edificios y mobiliario del plano en la rejilla A*. */
 export function bloquearRecintoEnRejilla(rejilla: RejillaNav, plano: PlanoRecinto) {
   for (const item of plano.colocaciones) {
     bloquearPieza(rejilla, item.x, item.z, item.cajaFallback, item.rotY, 0.6);
   }
+  for (const m of murosDeBoxes(plano)) bloquearPieza(rejilla, m.x, m.z, CAJA_MURO, m.rotY, 0.5);
   for (const cart of CARRITOS_PADDOCK) {
     bloquearPieza(rejilla, cart.x, cart.z, CAJA_CARRITO, cart.rotY, 0.55);
   }
@@ -418,17 +428,6 @@ function cajaRespaldo(caja: Caja3D, color?: string): THREE.Mesh {
   m.castShadow = true;
   m.receiveShadow = true;
   return m;
-}
-
-interface RotuloGaraje {
-  x: number;
-  z: number;
-  rotY: number;
-  nombre: string;
-  color: string;
-  color2?: string;
-  /** M3: el del jugador lleva marco y fondo del color del equipo para destacar. */
-  esJugador?: boolean;
 }
 
 /** Materiales del contrato que no se fusionan: llevan color de equipo, cambian de noche o tienen rótulo encima. */
@@ -504,137 +503,6 @@ function fusionarSubmallas(subMeshes: THREE.Mesh[], conRelieve: (nombreMat: stri
     });
   }
   return salida;
-}
-
-/** Caja (en el espacio de la pieza) de las mallas de un material del contrato, p. ej. el cartel RÓTULO_1. */
-function cajaMaterial(raiz: THREE.Object3D, nombreMat: string): THREE.Box3 | null {
-  const caja = new THREE.Box3();
-  const tmp = new THREE.Box3();
-  raiz.updateMatrixWorld(true);
-  raiz.traverse((o: any) => {
-    if (!o.isMesh) return;
-    const mats = Array.isArray(o.material) ? o.material : [o.material];
-    if (!mats.some((m: any) => m?.name === nombreMat)) return;
-    o.geometry.computeBoundingBox();
-    tmp.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld);
-    caja.union(tmp);
-  });
-  return caja.isEmpty() ? null : caja;
-}
-
-/** Dibuja el cartel de un equipo en su franja del atlas: fondo en su tono oscuro, nombre en blanco y su color debajo. */
-function pintaRotulo(g: CanvasRenderingContext2D, r: RotuloGaraje, y: number, w: number, h: number) {
-  const fondo = r.color2 ? new THREE.Color(r.color2) : equipo2(r.color);
-  // si el segundo color es claro, el nombre en blanco no se leería: se oscurece
-  const hsl = { h: 0, s: 0, l: 0 };
-  fondo.getHSL(hsl);
-  if (hsl.l > 0.32) fondo.setHSL(hsl.h, hsl.s, 0.18);
-  if (r.esJugador) {
-    // Tu garaje: fondo del color del equipo (oscurecido si hace falta) y marco blanco.
-    fondo.set(r.color).getHSL(hsl);
-    if (hsl.l > 0.42) fondo.setHSL(hsl.h, hsl.s, 0.36);
-  }
-  fondo.multiplyScalar(0.32);
-  g.fillStyle = `#${fondo.getHexString()}`;
-  g.fillRect(0, y, w, h);
-  g.fillStyle = r.color;
-  g.fillRect(0, y + h - h * 0.14, w, h * 0.14);
-  if (r.esJugador) {
-    g.strokeStyle = "#ffffff";
-    g.lineWidth = 3;
-    g.strokeRect(3, y + 3, w - 6, h - 6);
-  }
-  const texto = r.nombre.toUpperCase();
-  // M3: letra más grande y con contorno oscuro para que se lea de lejos (Haas, Cadillac…).
-  let px = Math.round(h * 0.62);
-  const fuente = (t: number) => `900 ${t}px "Titillium Web", "Arial Narrow", system-ui, sans-serif`;
-  g.font = fuente(px);
-  const maxW = w * 0.9;
-  const ancho = g.measureText(texto).width;
-  if (ancho > maxW) {
-    px = Math.max(12, Math.floor(px * (maxW / ancho)));
-    g.font = fuente(px);
-  }
-  g.textAlign = "center";
-  g.textBaseline = "middle";
-  g.lineJoin = "round";
-  g.lineWidth = Math.max(3, px * 0.12);
-  g.strokeStyle = "rgba(0,0,0,0.75)";
-  g.strokeText(texto, w / 2, y + h * 0.45);
-  g.fillStyle = "#ffffff";
-  g.fillText(texto, w / 2, y + h * 0.45);
-}
-
-/**
- * El nombre de cada equipo en el cartel (RÓTULO_1) de su garaje. Los garajes van instanciados y comparten el
- * material del cartel, así que los nombres van en un atlas (una franja por equipo) sobre una sola malla con un
- * cuadro delante de cada cartel.
- */
-function construirRotulosGaraje(rotulos: RotuloGaraje[], caja: THREE.Box3) {
-  if (!rotulos.length || typeof document === "undefined") return null;
-  const W = 512;
-  const H = 128; // 4:1, como el cartel
-  const cv = document.createElement("canvas");
-  cv.width = W;
-  cv.height = H * rotulos.length;
-  const g = cv.getContext("2d");
-  if (!g) return null;
-  const pintar = () => rotulos.forEach((r, i) => pintaRotulo(g, r, i * H, W, H));
-  pintar();
-  const tex = new THREE.CanvasTexture(cv);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  // la fuente del juego puede llegar después: se repinta al cargarse
-  document.fonts?.ready.then(() => {
-    pintar();
-    tex.needsUpdate = true;
-  });
-
-  const n = rotulos.length;
-  const pos = new Float32Array(n * 12);
-  const nor = new Float32Array(n * 12);
-  const uv = new Float32Array(n * 8);
-  const idx: number[] = [];
-  const m = new THREE.Matrix4();
-  const v = new THREE.Vector3();
-  const nrm = new THREE.Vector3();
-  // un poco por dentro del borde del cartel y 6 mm por delante de su cara
-  const x0 = caja.min.x + 0.04, x1 = caja.max.x - 0.04;
-  const y0 = caja.min.y + 0.04, y1 = caja.max.y - 0.04;
-  const zf = caja.max.z + 0.006;
-  const esquinas = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
-  rotulos.forEach((r, i) => {
-    m.makeRotationY(r.rotY).setPosition(r.x, 0, r.z);
-    nrm.set(Math.sin(r.rotY), 0, Math.cos(r.rotY));
-    const vb = 1 - (i + 1) / n;
-    const vt = 1 - i / n;
-    const uvs = [[0, vb], [1, vb], [1, vt], [0, vt]];
-    esquinas.forEach(([x, y], k) => {
-      v.set(x, y, zf).applyMatrix4(m);
-      pos.set([v.x, v.y, v.z], i * 12 + k * 3);
-      nor.set([nrm.x, nrm.y, nrm.z], i * 12 + k * 3);
-      uv.set(uvs[k], i * 8 + k * 2);
-    });
-    const b = i * 4;
-    idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
-  });
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-  geo.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
-  geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
-  geo.setIndex(idx);
-  const mat = new THREE.MeshStandardMaterial({
-    map: tex,
-    roughness: 0.5,
-    metalness: 0,
-    emissive: 0xffffff,
-    emissiveMap: tex,
-    emissiveIntensity: 0.14,
-  });
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.name = "rotulos_garaje";
-  mesh.receiveShadow = true;
-  return mesh;
 }
 
 /**
@@ -880,7 +748,7 @@ export async function montarRecinto3D(
   const plantillas = new Map<string, Pieza>();
   await Promise.all(
     clavesUnicas.map(async (clave) => {
-      if (clave === "exterior/macetero" || esEdificioPropio(clave)) return;
+      if (clave === "exterior/macetero" || esEdificioPropio(clave) || clave === paddockJson.garajes.modulo) return;
       const p = await cargaPieza("paddock", clave);
       if (p) plantillas.set(clave, p);
     }),
@@ -906,8 +774,6 @@ export async function montarRecinto3D(
   const propios: EdificioMundo[] = [];
   const cochesGaraje: CocheGaraje[] = [];
   const modulosGaraje: ModuloGaraje[] = [];
-  const rotulosGaraje: RotuloGaraje[] = [];
-  let cajaRotulo: THREE.Box3 | null = null;
   const dummy = new THREE.Object3D();
   const matWorld = new THREE.Matrix4();
   const matItem = new THREE.Matrix4();
@@ -916,6 +782,30 @@ export async function montarRecinto3D(
 
   for (const [clave, items] of porClave.entries()) {
     if (clave === "exterior/macetero") { stats.piezasCargadas += items.length; continue; }
+    if (clave === paddockJson.garajes.modulo) {
+      // cada garaje, entero, lo levanta edificios3d.ts: por dentro, el frente al pit lane y la trasera que da al paddock
+      for (const item of items) {
+        dummy.position.set(item.x, 0, item.z);
+        dummy.rotation.set(0, item.rotY, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        const color2 = item.color2 ?? `#${equipo2(item.color ?? "#8a909b").getHexString()}`, nombre = item.equipoNombre ?? "", color = item.color ?? "#8a909b";
+        const en = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyMatrix4(dummy.matrix);
+        const tras = en(5, 0, -10);
+        propios.push({ id: `trasera_${item.id}`, clave: "plaza/garaje", x: tras.x, z: tras.z, rotY: item.rotY + Math.PI, equipoId: item.equipoId, nombre, color, color2 });
+        modulosGaraje.push({ matriz: dummy.matrix.clone(), color, esJugador: item.esJugador });
+        const puerta = puertaPorId.get(item.id);
+        if (puerta) {
+          const p = en(5, 0, -10.2), r = en(5, 7.36, -10.16);
+          puerta.pos = { x: p.x, z: p.z };
+          puerta.umbral = { x: p.x + Math.sin(item.rotY) * -2.1, z: p.z + Math.cos(item.rotY) * -2.1 };
+          puerta.rotulo = { x: r.x, y: r.y, z: r.z };
+        }
+        for (const x of [3, 7]) cochesGaraje.push({ equipo: item.equipoGaraje, pos: en(x, 0, 4), rotY: item.rotY, color: item.color ?? "#e3261c", esJugador: item.esJugador });
+      }
+      stats.piezasCargadas += items.length;
+      continue;
+    }
     if (esEdificioPropio(clave)) {
       for (const item of items) {
         propios.push({ id: item.id, clave, x: item.x, z: item.z, rotY: item.rotY, equipoId: item.equipoId, nombre: item.equipoNombre ?? item.etiqueta ?? "", color: item.color ?? "#c8ccd0", color2: item.color2 ?? `#${equipo2(item.color ?? "#8a909b").getHexString()}` });
@@ -968,43 +858,6 @@ export async function montarRecinto3D(
           const fz = Math.cos(item.rotY);
           puerta.umbral = { x: vecTmp.x + fx * 2.1, z: vecTmp.z + fz * 2.1 };
         }
-      }
-
-      // Extraer anclas COCHE_1 y COCHE_2 de cada garaje
-      if (item.esGaraje) {
-        cajaRotulo ??= cajaMaterial(plantilla.plantilla, "RÓTULO_1");
-        // La etiqueta se proyecta en la fachada que se ve desde la plaza. Desde el portón del
-        // pit lane, 20 m más allá, parecía flotar sobre los pasillos de los equipos vecinos.
-        if (puerta && cajaRotulo) {
-          vecTmp.set((cajaRotulo.min.x + cajaRotulo.max.x) / 2, cajaRotulo.max.y + 1.4, -10.16).applyMatrix4(dummy.matrix);
-          puerta.rotulo = { x: vecTmp.x, y: vecTmp.y, z: vecTmp.z };
-        }
-        if (item.equipoNombre) {
-          rotulosGaraje.push({ x: pos.x, z: pos.z, rotY: item.rotY, nombre: item.equipoNombre, color: item.color ?? "#8a909b", color2: item.color2, esJugador: item.esJugador });
-        }
-        for (const cName of ["COCHE_1", "COCHE_2"]) {
-          const anc = ancla(plantilla.plantilla, cName);
-          if (anc) {
-            anc.getWorldPosition(vecTmp);
-            vecTmp.applyMatrix4(dummy.matrix);
-            cochesGaraje.push({ equipo: item.equipoGaraje, pos: vecTmp.clone(), rotY: item.rotY, color: item.color ?? "#e3261c", esJugador: item.esJugador });
-          }
-        }
-      }
-    }
-
-    // V3: posición y color de cada módulo de garaje, para el detalle instanciado (monitores, LED, reflejo)
-    if (clave === paddockJson.garajes.modulo) {
-      for (const item of items) {
-        const pos = posAjustadas.get(item.id)!;
-        dummy.position.set(pos.x, 0, pos.z);
-        dummy.rotation.set(0, item.rotY, 0);
-        dummy.scale.set(1, 1, 1);
-        dummy.updateMatrix();
-        // la trasera, que da al paddock, la levanta edificios3d.ts
-        vecTmp.set(5, 0, -10).applyMatrix4(dummy.matrix);
-        propios.push({ id: `trasera_${item.id}`, clave: "plaza/garaje", x: vecTmp.x, z: vecTmp.z, rotY: item.rotY + Math.PI, equipoId: item.equipoId, nombre: item.equipoNombre ?? "", color: item.color ?? "#8a909b", color2: item.color2 ?? `#${equipo2(item.color ?? "#8a909b").getHexString()}` });
-        modulosGaraje.push({ matriz: dummy.matrix.clone(), color: item.color ?? "#8a909b", esJugador: item.esJugador });
       }
     }
 
@@ -1164,12 +1017,10 @@ export async function montarRecinto3D(
   // Hospitalities, sala de prensa, dirección de carrera y lo que hay suelto en la plaza
   const suelto = (clave: string) => (p: { x: number; z: number; rotY: number }, i: number): EdificioMundo => ({ ...p, id: `${clave}_${i}`, clave, nombre: "", color: ["#e8eaec", plano.ordenEquipos[0]?.color ?? "#c8141f", "#2f3b46", "#dfe3e6"][i % 4], color2: "#c8141f" });
   propios.push(...CARRITOS_PADDOCK.map(suelto("plaza/carrito")), ...POSTES_PADDOCK.map(suelto("plaza/poste")));
+  propios.push(...murosDeBoxes(plano).map(({ x, z, rotY, garaje: g }) => ({ id: `muro_${g.id}`, clave: "plaza/muro", x, z, rotY, equipoId: g.equipoId, nombre: g.equipoNombre ?? "", color: g.color ?? "#8a909b", color2: g.color2 ?? `#${equipo2(g.color ?? "#8a909b").getHexString()}` })));
+  propios.push({ id: "recta", clave: "plaza/recta", x: 0, z: -67.2, rotY: 0, nombre: "", color: "#ffffff", color2: "#ffffff" });
   const edificios = montarEdificios(propios, sombrasIniciales);
   grupo.add(edificios.grupo);
-
-  // El nombre de cada equipo en el cartel de su garaje (1 draw call para todos)
-  const rotulos = cajaRotulo ? construirRotulosGaraje(rotulosGaraje, cajaRotulo) : null;
-  if (rotulos) grupo.add(rotulos);
 
   // Añadir señalética de la explanada, tarimas, herramientas, carritos y arbustos suaves sobre maceteros
   const posMaceteros = plano.colocaciones
@@ -1225,11 +1076,6 @@ export async function montarRecinto3D(
           o.material?.dispose();
         }
       });
-      if (rotulos) {
-        rotulos.geometry.dispose();
-        rotulos.material.map?.dispose();
-        rotulos.material.dispose();
-      }
       if (halos) {
         halos.geometry.dispose();
         (halos.material as THREE.Material).dispose();

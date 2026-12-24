@@ -1,5 +1,5 @@
 // Modo «crear equipo»: pantalla de fichajes, panel de tu equipo y panel de unidades de potencia.
-import { BASE_TEAMS, MARKET, ROUNDS, getTrack } from "./data";
+import { BASE_TEAMS_2027 as BASE_TEAMS, MARKET_2027 as MARKET, ROUNDS, getTrack } from "./data";
 import { $, esc, setBack } from "./common";
 import { BRANDS, LIV_STYLES, LIV_NAMES } from "./livery";
 import { CREST_MOTIFS, CREST_SHAPES, crestDefault, crestSvg, teamCrest } from "./visual";

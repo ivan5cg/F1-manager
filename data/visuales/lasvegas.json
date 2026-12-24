@@ -207,15 +207,17 @@
       "s": 6087,
       "brand": 0,
       "right": 9.7,
-      "left": 20,
-      "angle": 0
+      "left": 9.2,
+      "angle": 0,
+      "cantilever": -1
     },
     {
       "s": 62,
       "brand": 0,
       "right": 9.9,
-      "left": 20,
-      "angle": 0
+      "left": 9.2,
+      "angle": 0,
+      "cantilever": -1
     },
     {
       "s": 553,

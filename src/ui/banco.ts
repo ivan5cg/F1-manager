@@ -1,7 +1,7 @@
 // Prueba de rendimiento del 3D en el móvil (banco.html): una carrera de verdad con la cámara rotando, alternando por
 // bloques las texturas de ahora (tex/*.webp) y las altas (tex-alta/*.ktx2) para que el calentamiento les afecte por
 // igual. Al acabar enseña un resumen para copiar y pegar. No forma parte del juego ni del service worker.
-import teamsJson from "../../data/equipos-2026.json";
+import teamsJson from "../../data/equipos-2027.json";
 import type { TeamDef } from "../sim/session";
 import { buildTrack } from "../sim/track";
 import { Weekend, newWeekend } from "../sim/weekend";
@@ -33,7 +33,9 @@ async function empezar(id: string, q: number, minutos: number) {
   try { wake = await (navigator as any).wakeLock?.request("screen"); } catch { /* sin wake lock: que no se apague la pantalla a mano */ }
 
   const def = JSON.parse(JSON.stringify(CIRCUITS[id]));
-  const wk = new Weekend(newWeekend(1, def, TEAMS, 42), buildTrack(def), TEAMS, TEAMS[0].id);
+  const st = newWeekend(1, def, TEAMS, 42);
+  st.year = 2027;
+  const wk = new Weekend(st, buildTrack(def), TEAMS, TEAMS[0].id);
   const sess: any = wk.build("RACE");
   for (let i = 0; i < 1800; i++) sess.step(); // ya con la salida dada
   const env = await loadTrackEnv(id);

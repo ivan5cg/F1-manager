@@ -8,18 +8,20 @@
 // resistencia ≈ 0,39 % (más resistencia, más lento). No toca la simulación.
 import type { TeamDef } from "../sim/session";
 import type { SeasonState } from "../sim/season";
+import { teamPowerVal } from "../sim/development";
 import { calendarOf, gridOf } from "./data";
 import { esc } from "./common";
 import { reducedMotion, teamCrest } from "./visual";
 
 const LAP_S = 90;
-const K_AGARRE = 1.09, K_POTENCIA = 0.24, K_RESIST = 0.39; // % de la vuelta por unidad
+// 1 de agarre ≈ 1,09 % de la vuelta, 1 de potencia (58/42 ICE/ERS) ≈ 0,24 % y 1 % físico de drag (`resistencia`) ≈ 0,08 %
+const K_AGARRE = 1.09, K_POTENCIA = 0.24, K_RESIST = 0.08;
 
 /** Nivel del coche en s por vuelta (más es más rápido; solo vale para comparar). */
 export function carLevel(t: TeamDef): number {
   const cv = t.curvas ?? [0, 0, 0];
   const grip = t.agarre + (cv[0] + cv[1] + cv[2]) / 3;
-  return ((K_AGARRE * grip + K_POTENCIA * t.potencia - K_RESIST * t.resistencia) / 100) * LAP_S;
+  return ((K_AGARRE * grip + K_POTENCIA * teamPowerVal(t) - K_RESIST * t.resistencia) / 100) * LAP_S;
 }
 
 export interface PerfSeries {

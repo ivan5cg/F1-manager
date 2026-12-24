@@ -3,6 +3,8 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import paddockJson from "../data/paddock.json";
 import equiposJson from "../data/equipos-2026.json";
+import { bloquearRecintoEnRejilla, construirPlanoRecinto, murosDeBoxes } from "../src/paddock/mundo";
+import { buscarCamino, crearRejilla } from "../src/paddock/navegacion";
 import { ESTILOS_FACHADA, esEdificioPropio, estiloDe, mideEdificio, puertaDe } from "../src/paddock/edificios3d";
 
 const equipos = equiposJson.equipos;
@@ -23,11 +25,21 @@ describe("Edificios del paddock", () => {
     }
   });
 
-  it("todos juntos caben en 45.000 triángulos, y en calidad baja son menos", () => {
-    const todos = [...sitios, ...Array(4).fill({ clave: "exterior/camion_equipo" }), ...Array(paddockJson.garajes.maxEquipos).fill({ clave: "plaza/garaje" })];
+  it("todos juntos caben en 80.000 triángulos, y en calidad baja son menos", () => {
+    const todos = [...sitios, ...Array(4).fill({ clave: "exterior/camion_equipo" }), ...Array(paddockJson.garajes.maxEquipos).fill({ clave: "plaza/garaje" }), ...Array(paddockJson.garajes.maxEquipos).fill({ clave: "plaza/muro" })];
     const suma = (fino: boolean) => todos.reduce((n, s) => n + mideEdificio(edificio(s), fino).triangulos, 0);
-    assert.ok(suma(true) < 45000, String(suma(true)));
+    assert.ok(suma(true) < 80000, String(suma(true)));
     assert.ok(suma(false) < suma(true) * 0.85, `${suma(false)} de ${suma(true)}`);
+  });
+
+  it("el muro de boxes deja paso por el pit lane", () => {
+    const equiposMundo = equipos.map((e, i) => ({ id: e.id, nombre: e.nombre, color: e.color, posicion: i + 1 }));
+    const plano = construirPlanoRecinto(equiposMundo as never, "ferrari"), muros = murosDeBoxes(plano), rejilla = crearRejilla(plano.ancho, plano.fondo, 1);
+    bloquearRecintoEnRejilla(rejilla, plano);
+    assert.equal(muros.length, 11);
+    for (const m of muros) assert.ok(m.z < -57 && m.z > -59.5, String(m.z));
+    // de punta a punta de la calle de boxes, por delante de los garajes
+    assert.ok(buscarCamino(rejilla, { x: -70, z: -53 }, { x: 70, z: -53 }).length > 0);
   });
 
   it("cada equipo tiene siempre el mismo estilo y se usan los cuatro", () => {
