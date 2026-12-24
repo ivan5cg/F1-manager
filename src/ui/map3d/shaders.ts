@@ -30,6 +30,7 @@ vec2 agua = texture2D(uAgua, vec2(aV / uL, 0.5)).rg; vWet = agua.x; vWetOff = ag
 `;
 
 export const RIB_FH = `` + GLSL_NOISE + `
+uniform float uGoma;
 uniform float uW, uDetail, uL, uFlood, uTexR, uTime, uNL, uNT, uLampK, uDry, uMow, uTacDrs, uTacWet, uSkyNight, uKerbN, uRunPat, uCloudShade, uCajon; uniform vec3 uBoxes, uYel, uSlopeCol, uSkyZen, uSkyHor, uSkySun, uSkySunCol, uSkyCloud, uKerbA, uKerbB, uKerbC, uBarA, uBarB, uRunAcc; uniform vec4 uLamps[16], uTails[6]; uniform sampler2D uCloud, uAds, uDet, uRock;
 varying float vU, vV, vWet, vWetOff, vKerb, vDash, vLine, vWY, vWidth; varying vec3 vEdge; varying vec2 vXZ, vSide;
 `;
@@ -58,7 +59,7 @@ float cloudS = texture2D(uCloud, vXZ / (2.0 * uTexR) + 0.5).g;
     float patchT = h21(vec2(floor(patchCoord), 19.3));
     float patchSeam = (1.0 - smoothstep(0.0, 0.010, abs(fract(patchCoord) - 0.5) * 2.0)) * detFade * uDetail;
     col *= (0.95 + 0.10 * patchT) * mix(vec3(1.0), vec3(0.96, 0.98, 1.03), step(0.55, patchT) * 0.45);
-    col *= 1.0 - 0.07 * patchSeam;
+    col *= 1.0 - 0.14 * patchSeam;
     rough += (patchT - 0.5) * 0.05;
     float dl = (vU - vLine + .045 * (vn(vec2(vV * .047, 2.)) - .5)) / .37;
     float rub = exp(-dl * dl) * (0.35 + 0.65 * uDetail) * (0.8 + 0.4 * vn(vec2(vV * 0.15, vU * 4.0)));
@@ -69,8 +70,10 @@ float cloudS = texture2D(uCloud, vXZ / (2.0 * uTexR) + 0.5).g;
     float lockStreaks = max(exp(-t3 * t3), exp(-t4 * t4)) * smoothstep(0.42, 0.85, vn(vec2(vV * 0.055, vU * 8.0)));
     float brkTex = 0.50 + 0.50 * vn(vec2(vV * 0.14, vU * 22.0));
     float brkMark = clamp(brkZone * (tyreTracks * 1.15 + lockStreaks * 0.65) * brkTex, 0.0, 1.0);
-    col *= (1.0 - .235 * rub) * (1.0 - .105 * tyreTracks * rub - .31 * brkMark);
-    rough -= 0.2 * rub + 0.14 * brkMark;
+    // La trazada se oscurece y se pule con las vueltas. El lavado lo calcula la sesión.
+    float carga = mix(0.70, 1.38, uGoma);
+    col *= (1.0 - .235 * carga * rub) * (1.0 - .105 * tyreTracks * rub - .31 * brkMark);
+    rough -= 0.2 * carga * rub + 0.14 * brkMark;
     dn *= 1.0 - 0.5 * clamp(rub + 0.45 * brkMark, 0.0, 1.0);
     float offLine = smoothstep(0.32, 0.58, abs(vU - vLine)) * (1.0 - smoothstep(0.84, 0.90, a)) * detFade * uDetail;
     if (offLine > 0.01) {
@@ -79,7 +82,7 @@ float cloudS = texture2D(uCloud, vXZ / (2.0 * uTexR) + 0.5).g;
       float marbleSpot = step(0.66, mh) * (1.0 - smoothstep(0.09, 0.23, length(mf - (vec2(h21(mc + 1.3), h21(mc + 8.1)) - 0.5) * 0.45)));
       float clagBand = smoothstep(0.36, 0.78, vn(vXZ * 1.8 + 2.7)) * 0.35 + marbleSpot * 0.65;
       float marbles = clamp(offLine * clagBand * (0.58 + 0.42 * brkZone + 0.35 * step(0.5, vKerb)), 0.0, 1.0);
-      col *= 1.0 - 0.36 * marbles;
+      col *= 1.0 - 0.36 * carga * marbles;
       rough = clamp(rough + 0.10 * marbles, 0.04, 1.0);
       dn += (vec2(h21(mc + 2.1), h21(mc + 5.7)) - 0.5) * 0.45 * marbleSpot * offLine;
     }
@@ -158,7 +161,7 @@ float cloudS = texture2D(uCloud, vXZ / (2.0 * uTexR) + 0.5).g;
     float outerDust = smoothstep(0.972, 0.999, a) * uDetail;
     float vergeNoise = 0.65 + 0.7 * vn(vec2(vV * 0.85, a * 26.0));
     col = mix(col, mix(col * 0.80, uSlopeCol * 0.70, 0.30), clamp(outerDust * vergeNoise, 0.0, 1.0));
-    float lineWear = (0.07 + 0.22 * rub) * smoothstep(0.36, 0.88, vn(vec2(vV * 0.55, a * 18.0))) * detFade * uDetail;
+    float lineWear = (0.11 + 0.32 * rub) * smoothstep(0.36, 0.88, vn(vec2(vV * 0.55, a * 18.0))) * detFade * uDetail;
     #ifdef SIN_MARCAS
     const float marcas = 0.0; // la calzada reconstruida lleva sus líneas, su meta y su parrilla aparte
     #else
@@ -418,7 +421,7 @@ float cloudS = texture2D(uCloud, vXZ / (2.0 * uTexR) + 0.5).g;
     float sawMask = smoothstep(0.4, 0.8, vKerb);
     float kRib = sin(fract(vV / 0.42) * 6.28318) * (1.0 - smoothstep(0.06, 0.24, px)) * sawMask;
     float kScuff = (1.0 - smoothstep(0.0, 0.48, vU)) * (0.35 + 0.65 * vn(vec2(vV * 0.35, vU * 12.0)));
-    col = kBase * (0.80 + 0.36 * mix(0.5, d1.r, detFadeK)) * (0.78 + 0.22 * kJoint) * (1.0 - 0.28 * kScuff) * (1.0 - 0.09 * max(0.0, -kRib) * sawMask);
+    col = kBase * (0.80 + 0.36 * mix(0.5, d1.r, detFadeK)) * (0.78 + 0.22 * kJoint) * (1.0 - (0.25 + 0.20 * uGoma) * kScuff) * (1.0 - 0.09 * max(0.0, -kRib) * sawMask);
     float kerbSeam = smoothstep(0.86, 0.99, vU) * detFadeK;
     col = mix(col, mix(col * 0.56, uSlopeCol * 0.55, 0.42), kerbSeam * (0.45 + 0.55 * vn(vec2(vV * 1.1, vU * 18.0))));
     dn = (d1.gb - 0.5) * (0.45 * detFadeK) + vTan * kRib * (0.65 + 0.25 * step(1.5, vKerb));
@@ -498,12 +501,19 @@ export const DOF_SHADER = {
 };
 
 export const GRADE_SHADER = {
-  uniforms: { tDiffuse: { value: null }, uWarm: { value: 0 }, uOvercast: { value: 0 }, uNight: { value: 0 }, uVig: { value: 0 }, uSpeedBlur: { value: 0 } },
+  uniforms: { tDiffuse: { value: null }, uWarm: { value: 0 }, uOvercast: { value: 0 }, uNight: { value: 0 }, uVig: { value: 0 }, uSpeedBlur: { value: 0 },
+    uPlano: { value: 0 }, uTiempo: { value: 0 }, uCalor: { value: 0 } },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uWarm, uOvercast, uNight, uVig, uSpeedBlur; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uWarm, uOvercast, uNight, uVig, uSpeedBlur, uPlano, uTiempo, uCalor; varying vec2 vUv;
     void main(){
       vec2 p = vUv * 2.0 - 1.0;
-      vec4 tex = texture2D(tDiffuse, vUv);
+      // Refracción muy leve con teleobjetivo y calor. Reutiliza la lectura central.
+      vec2 uv = vUv;
+      if (uCalor > 0.01) {
+        float banda = 1.0 - smoothstep(0.0, 0.20, abs(p.y - 0.16));
+        uv.y += 0.00072 * uCalor * banda * sin(p.x * 63.0 + uTiempo * 5.0) * sin(p.y * 97.0 - uTiempo * 9.0);
+      }
+      vec4 tex = texture2D(tDiffuse, uv);
       vec3 c = clamp(tex.rgb, 0.0, 1.0);
       float edgeW = smoothstep(0.32, 1.02, abs(p.x)) * (0.45 + 0.55 * smoothstep(0.28, 1.0, length(p))) * (1.0 - 0.58 * smoothstep(-0.28, -0.92, p.y));
       float sb = uSpeedBlur * edgeW;
@@ -516,14 +526,18 @@ export const GRADE_SHADER = {
         b += clamp(texture2D(tDiffuse, clamp(vUv + dir * 1.48, 0.001, 0.999)).rgb, 0.0, 1.0) * 0.09;
         c = b;
       }
-      float ct = 0.13 + 0.08 * uNight;
+      float ct = 0.105 + 0.052 * uPlano + 0.06 * uNight;
       c = mix(c, c * c * (3.0 - 2.0 * c), ct);
       vec3 tint = vec3(1.0);
       tint = mix(tint, vec3(1.035, 1.005, 0.945), uWarm * 0.85);
       tint = mix(tint, vec3(0.955, 0.985, 1.035), uOvercast * 0.75);
       c *= tint;
       float luma = dot(c, vec3(0.299, 0.587, 0.114));
-      float sat = 1.0 + 0.05 * (1.0 - uOvercast) - 0.09 * uOvercast;
+      // Sombras frías y luces cálidas sin teñir los blancos de los coches.
+      float sombra = (1.0 - smoothstep(0.16, 0.55, luma)) * (1.0 - 0.65 * uNight);
+      c *= mix(vec3(1.0), vec3(0.945, 0.988, 1.065), sombra);
+      c += vec3(0.013, 0.015, 0.021) * (1.0 - luma) * (0.4 + 0.6 * uNight);
+      float sat = 1.015 + 0.035 * uPlano - 0.08 * uOvercast;
       c = mix(vec3(luma), c, sat);
       float vig = 1.0 - uVig * smoothstep(0.45, 1.32, dot(p, p));
       gl_FragColor = vec4(clamp(c * vig, 0.0, 1.0), tex.a);

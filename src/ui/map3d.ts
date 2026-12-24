@@ -40,6 +40,8 @@ import {
   modLoadLandmarkGlb, modLoadKitGlb, modLoadSafetyCar, modLoadEnvTree, modLoadCrewModels,
   modLoadYachtModel, modLoadTexImage, modLoadHdriRaw, cloneTemplateTex,
 } from "./map3d/recursos";
+import { ejesBarrio, SUELO_URBANO } from "./map3d/barrio";
+import { creaContacto } from "./map3d/contacto";
 import { BIOMES, F1_TRACK_ADS, drawF1AdPanel, hash2, vnoise, detailTex, blur } from "./map3d/biomas";
 import { GLSL_NOISE, createRibbonMatFactory, DOF_SHADER, GRADE_SHADER } from "./map3d/shaders";
 import { T_SALEN, T_VUELVEN, avanceSonido, empujadores, enGatos, mecanicos, ruedaEn, semaforo, sinMorro, tiemposParada } from "./map3d/parada";
@@ -366,6 +368,7 @@ const U = {
   uCajon: { value: 0.82 }, uBoxes: { value: new THREE.Vector3() }, // inicio, longitud y paso de las plazas
   uW: { value: 20 }, uDetail: { value: 0 }, uL: { value: 5000 }, uFlood: { value: 0 }, uLight: { value: 0.2 },
   uCloud: { value: null }, uTexR: { value: 3000 }, uTime: { value: 0 },
+  uGoma: { value: 0 }, uBrisa: { value: new THREE.Vector2() },
   uDrops: { value: -1 }, // gotas en los coches: 0 secos … 1 empapados (−1: aún sin calcular)
   uYel: { value: new THREE.Vector3(0, 0, 0) }, // zona en amarillo: centro (s), media longitud y cuánto se ve
   uLamps: { value: Array.from({ length: 16 }, () => new THREE.Vector4()) }, uNL: { value: 0 }, // focos que se reflejan en el agua
@@ -1177,7 +1180,15 @@ if (P > 0.5 && P < 1.5) {
   vec2 g = uv / vec2(0.55, 0.8), c = floor(g), f = fract(g);
   float h = h21(c + sd * 13.1);
   vec3 shirt = SR(hsv(h21(c + 7.1), 0.1 + 0.5 * h21(c + 1.7) * h21(c + 5.9), 0.25 + 0.6 * h21(c + 3.3)));
-  float body = step(0.15, h) * smoothstep(0.3, 0.22, length((f - vec2(0.5 + 0.12 * (h21(c + 2.2) - 0.5), 0.45)) * vec2(1.0, 0.6)));
+  // Pequeñas oleadas por filas y destellos de cámaras entre los espectadores.
+  float gesto = 0.0;
+  if (uHiQ > 0.5 && px < 0.5 && ${reduced ? "false" : "true"}) {
+    gesto = 0.072 * sin(uTime * 2.4 + c.x * 0.29 + c.y * 0.6 + h) * (1.0 - smoothstep(0.12, 0.5, px));
+    float foto = max(0.0, 1.0 - 42.0 * abs(fract(uTime * 0.17 + h) - 0.5));
+    glowC = vec3(1.9, 2.1, 2.35) * foto * step(0.96, h21(c + sd)) * (1.0 - smoothstep(0.05, 0.18, length(f - vec2(0.58, 0.69))));
+  }
+  f.y -= gesto;
+  float body = step(0.15, h) * (1.0 - smoothstep(0.22, 0.3, length((f - vec2(0.5 + 0.12 * (h21(c + 2.2) - 0.5), 0.45)) * vec2(1.0, 0.6))));
   body = max(body, step(0.15, h) * smoothstep(0.16, 0.1, length(f - vec2(0.5, 0.82)))); // la cabeza
   shirt = mix(shirt, SR(vec3(0.85, 0.66, 0.52)) * (0.5 + 0.5 * h21(c + 4.4)), step(0.7, f.y));
   vec3 det = mix(col, shirt, body) * (0.55 + 0.45 * step(0.13, f.y));
@@ -1254,7 +1265,12 @@ if (P > 0.5 && P < 1.5) {
     float shut = (step(0.17, f.x) * step(f.x, 0.3) + step(0.7, f.x) * step(f.x, 0.83)) * step(0.2, f.y) * step(f.y, 0.85) * step(0.4, h21(vec2(sd, 3.0)));
     float balc = step(0.12, f.y) * step(f.y, 0.22) * step(0.2, f.x) * step(f.x, 0.8) * step(0.5, h21(vec2(c.y, sd)));
     float ledge = step(0.92, f.y);
-    float k = step(px, 0.9);
+    // En planos aéreos se funden primero los marcos y después los huecos de las ventanas.
+    float k = 1.0 - smoothstep(0.65, 1.35, px);
+    vec2 distancia = abs(f - vec2(0.5, 0.525));
+    vec2 hueco = 1.0 - smoothstep(vec2(0.06, 0.15), vec2(0.34, 0.50), distancia);
+    float ventanaMedia = mix(hueco.x * hueco.y, 0.26, smoothstep(1.35, 2.8, px));
+    col *= 1.0 - (1.0 - k) * 0.85 * ventanaMedia;
     // profundidad de hueco de ventana: sombra bajo el dintel y relieve en el marco y la cornisa
     float wDepth = 0.62 + 0.55 * clamp((0.85 - f.y) / 0.65, 0.0, 1.0);
     col *= 1.0 - 0.18 * ledge * k;
@@ -1284,6 +1300,7 @@ if (P > 0.5 && P < 1.5) {
     glowC = SR(vec3(1.0, 0.82, 0.55)) * mix(win * step(0.55, h21(c + sd)) * (0.08 + winOn(c + sd)), 0.03 * winAvg(), smoothstep(2.0, 3.0, px)) * 0.95;
     glowC = mix(glowC, roomC, roomK);
   } else {
+    col *= 0.78;
     glowC = SR(vec3(1.0, 0.82, 0.55)) * 0.03 * winAvg() * 0.95;
   }
 } else if (P < 6.5 && uv.y < 5.6) {
@@ -1374,7 +1391,7 @@ if (P > 0.5 && P < 1.5) {
   float hNeo = h21(vec2(sd, 3.7));
   vec3 neoA = hNeo < 0.2 ? SR(vec3(1.0, 0.16, 0.62)) : hNeo < 0.4 ? SR(vec3(0.05, 0.88, 1.0)) : hNeo < 0.6 ? SR(vec3(1.0, 0.72, 0.12)) : hNeo < 0.8 ? SR(vec3(0.65, 0.25, 1.0)) : SR(vec3(1.0, 0.22, 0.28));
   vec3 neoB = SR(hsv(fract(hNeo + 0.38), 0.85, 1.0));
-  float nLit = 0.35 + 1.45 * uFlood;
+  float nLit = 0.32 + 1.18 * uFlood;
   if (uv.y < 5.6) {
     float fx = fract(uv.x / 3.4), colM = step(fx, 0.08);
     float marq = step(4.0, uv.y) * step(uv.y, 5.35);
@@ -1391,7 +1408,7 @@ if (P > 0.5 && P < 1.5) {
     rough = mix(0.07, 0.52, sp); metal = 0.56;
     pDn = vec2((step(f.x, 0.08) - step(0.94, f.x)) * 0.35, (step(f.y, 0.22) - step(0.96, f.y)) * 0.45) * k;
     float suite = step(0.45, h21(vec2(floor(c.x / 2.0), c.y) + sd)) * (1.0 - sp) * (1.0 - fr * 0.8 * k) * winOn(vec2(floor(c.x / 2.0), c.y) + sd);
-    glowC = SR(vec3(1.0, 0.84, 0.55)) * suite * 0.58;
+    glowC = SR(vec3(1.0, 0.84, 0.55)) * mix(suite, 0.38 * winAvg(), smoothstep(1.1, 3.8, px)) * 0.51;
     // tiras arquitectónicas de neón horizontales cada ~13,6 m y pilares luminosos verticales
     float hBand = step(0.90, fract((uv.y - 5.6) / 13.6));
     float vBand = step(0.93, fract((uv.x + sd * 2.1) / 12.0));
@@ -1457,7 +1474,9 @@ if (P > 0.5 && P < 1.5) {
 }
 // oclusión de contacto donde los muros, fachadas y pilares apoyan en el suelo
 if (P < 0.5 || (P > 4.5 && P < 6.5) || (P > 8.5 && P < 9.5) || (P > 14.5 && P < 16.5) || P > 16.5) {
-  col *= mix(0.62, 1.0, smoothstep(-0.1, 1.8, vGroundY));
+  float base = 1.0 - smoothstep(-0.1, 2.1, vGroundY);
+  col *= mix(vec3(1.0), vec3(0.49, 0.53, 0.58), base);
+  rough = mix(rough, 0.87, base * 0.36);
 }
 col *= 1.0 - 0.35 * texture2D(uCloud, vWXZ / (2.0 * uTexR) + 0.5).g;
 vec4 diffuseColor = vec4(col, opacity);
@@ -1829,6 +1848,7 @@ function buildWorld() {
   paso = recorrido = huecoCalle = null;
   standS = [];
   if (world) {
+    world.texturaContacto?.dispose();
     world.glbMats?.dispose();
     world.trackKit?.dispose();
     for (const o of world.all) {
@@ -2004,6 +2024,7 @@ function buildWorld() {
   const trees = [];
   let inicioObjetos=0,finObjetos=0;
   const glbPkg = opt.circuitoGlb ?? paqueteCircuitoCargado(track.id);
+  let texturaContacto = null;
 
   if (glbPkg) {
     hasGlb = true;
@@ -2883,7 +2904,7 @@ function buildWorld() {
     for (const {tramo,inicio,fin} of tramos)
       tramo.montar(THREE, o=>{
         if (o.userData.editorLayer === "pista") { visteCalzada(o.geometry, inicio, fin); o.material.dispose(); o.material = matPista; }
-        if(plan&&o.userData.editorLayer==="terreno")celdasLocales.push(o);
+        if(o.userData.editorLayer==="terreno")celdasLocales.push(o);
         add(o);
       }, T.cx, T.cy, extremo(inicio), extremo(fin%n), DET_U,
         elevado(inicio,fin) ? {...relieve,altura:relieve.tablero,terreno:relieve.altura} : relieve, abrirHuecos(relieve.suelo(inicio,fin),zanja),acabado,U.uFlood);
@@ -3006,18 +3027,50 @@ function buildWorld() {
   tg.setIndex(ti);
   tg.computeVertexNormals(); // normales suaves: las colinas ya no se ven a facetas
   const terrMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, metalness: 0 });
+  const contacto = creaContacto(E);
+  const ejes = new THREE.Vector4(1, 0, 0, 0);
+  // Reservar el pavimento junto a la pista. Los valores bajos de la máscara urbana
+  // delimitan la franja sin jardines, los altos siguen siendo sombras de contacto.
+  if (street) {
+    const paso = Math.max(1, Math.floor(5 / T.ds));
+    for (let i = 0; i < n; i += paso) {
+      contacto.marca(T.X[i], T.Z[i], 0, 0, 0, W_REAL * T.wr[i] + 36, 0.08);
+    }
+  }
+  texturaContacto = new THREE.DataTexture(contacto.datos, contacto.lado, contacto.lado, THREE.RedFormat);
+  texturaContacto.magFilter = texturaContacto.minFilter = THREE.LinearFilter;
+  texturaContacto.needsUpdate = true;
   const uDetT = street ? DET_U.asfalto : bio.arid ? DET_U.grava : DET_U.hierba;
   terrMat.onBeforeCompile = (sh) => {
+    sh.uniforms.uContacto = { value: texturaContacto };
+    sh.uniforms.uEjes = { value: ejes };
+    sh.uniforms.uHiQ = U.uHiQ;
+    sh.uniforms.uCosta = { value: T.env?.hasWater ? T.env.sea : -10000 };
+    sh.uniforms.uEscalaContacto = { value: contacto.escalaUV };
     Object.assign(sh.uniforms, { uDet: uDetT, uRock: DET_U.grava, uCloud: U.uCloud, uTexR: U.uTexR, uFlood: U.uFlood, uSlopeCol: U.uSlopeCol, uDry: U.uDry, uCloudShade: U.uCloudShade });
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vTX; varying float vWY, vSlope;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvTX = position.xz; vWY = position.y; vSlope = 1.0 - clamp(normal.y, 0.0, 1.0);");
-    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vTX; varying float vWY, vSlope; uniform sampler2D uDet, uRock, uCloud; uniform float uTexR, uFlood, uDry, uCloudShade; uniform vec3 uSlopeCol;" + GLSL_NOISE)
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vTX; varying float vWY, vSlope; uniform sampler2D uDet, uRock, uCloud, uContacto; uniform vec4 uEjes; uniform float uEscalaContacto, uCosta, uHiQ; uniform float uTexR, uFlood, uDry, uCloudShade; uniform vec3 uSlopeCol;" + GLSL_NOISE)
       .replace("vec4 diffuseColor = vec4( diffuse, opacity );", `const mat2 TR_R = mat2(0.8, 0.6, -0.6, 0.8);
-        vec4 t1a = texture2D(uDet, vTX / 3.5), t1b = texture2D(uDet, TR_R * vTX / 4.7 + 0.37);
-        vec4 t2a = texture2D(uDet, vTX / 39.0 + 0.31), t2b = texture2D(uDet, TR_R * vTX / 53.0 + 0.63);
-        float tMix = smoothstep(0.25, 0.75, vn(vTX * 0.09));
-        vec4 t1 = mix(t1a, t1b, tMix), t2 = mix(t2a, t2b, tMix);
-        vec3 tcol = diffuse * (0.54 + 0.92 * t1.r) * (0.72 + 0.56 * t2.r) * (0.82 + 0.36 * vn(vTX * 0.13)) * (0.84 + 0.32 * vn(vTX * 0.011));
+        vec4 t1 = texture2D(uDet, vTX / 3.5), t2 = texture2D(uDet, vTX / 39.0 + 0.31);
+        float tMix = t2.r;
+        // En calidades 0 y 1 se conservan las dos escalas sin las dos lecturas giradas.
+        if (uHiQ > 0.5) {
+          tMix = smoothstep(0.25, 0.75, vn(vTX * 0.09));
+          t1 = mix(t1, texture2D(uDet, TR_R * vTX / 4.7 + 0.37), tMix);
+          t2 = mix(t2, texture2D(uDet, TR_R * vTX / 53.0 + 0.63), tMix);
+        }
+        // Reservar el contraste para manchas amplias. El detalle fino no debe centellear en la vista aérea.
+        float zona = smoothstep(0.18, 0.82, vn(vTX * 0.011) + 0.18 * (t2.r - 0.5));
+        // Reutilizar el ruido de mezcla en lugar de evaluar otra octava por píxel.
+        vec3 tcol = diffuse * (0.69 + 0.62 * t1.r) * (0.78 + 0.44 * t2.r) * (0.94 + 0.12 * tMix);
+        float apoyo = texture2D(uContacto, vTX * uEscalaContacto + 0.5).r;
+        float mancha = smoothstep(0.24, 0.76, zona * 0.64 + tMix * 0.18 + t2.r * 0.18);
+        ${street ? SUELO_URBANO : bio.arid
+          ? "tcol *= mix(vec3(0.72, 0.65, 0.58), vec3(1.12, 1.09, 1.04), mancha);"
+          : `tcol *= mix(vec3(0.59, 0.61, 0.76), vec3(1.50, 1.00, 0.72), mancha);
+             // Sotobosque más frío e irregular debajo de las copas.
+             tcol *= mix(vec3(1.0), vec3(0.53, 0.72, 0.76), smoothstep(0.01, 0.42, apoyo + tMix * 0.08));`}
         ${street || bio.arid ? "" : "tcol = mix(tcol, tcol * vec3(1.42, 1.12, 0.58), smoothstep(0.5, 0.88, vn(vTX * 0.031 + 4.0)) * uDry);"}
         vec2 tdn = (t1.gb - 0.5) * 1.9 + (t2.gb - 0.5) * 0.8;
         // laderas muy empinadas: roca/tierra con estratos en proyección vertical (mantiene verdes las colinas suaves)
@@ -3029,8 +3082,12 @@ function buildWorld() {
           tcol = mix(tcol, rcol, slp * 0.68);
           tdn = mix(tdn, (rk.gb - 0.5) * 2.2, slp);
         }
-        tcol *= 1.0 - uCloudShade * texture2D(uCloud, vTX / (2.0 * uTexR) + 0.5).g;
+        tcol *= 1.0 - apoyo;
+        // La misma muestra aporta lluvia local y sombra de nube.
+        vec2 tiempo = texture2D(uCloud, vTX / (2.0 * uTexR) + 0.5).rg;
+        tcol *= (1.0 - uCloudShade * tiempo.g) * (1.0 - 0.22 * tiempo.r);
         vec4 diffuseColor = vec4(tcol, opacity);`)
+      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor -= 0.29 * tiempo.r * (1.0 - slp);")
       .replace("#include <normal_fragment_maps>", "normal = normalize(normal + mat3(viewMatrix) * vec3(tdn.x, 0.0, tdn.y));")
       .replace("vec3 totalEmissiveRadiance = emissive;", "vec3 totalEmissiveRadiance = emissive + diffuseColor.rgb * vColor.rgb * uFlood * 0.12;");
   };
@@ -3040,6 +3097,14 @@ function buildWorld() {
   // Interpolar los mismos colores de bioma y el mismo material que el terreno
   // contiguo para que el borde de la malla de relieve no dibuje escalones.
   const celda=v=>Math.max(0,Math.min(G-1e-5,(1+Math.sign(v)*Math.pow(Math.abs(v)/R,1/PW))*G/2));
+  // El terreno local sin plan conserva sus dos caras, incluso en los taludes.
+  let materialLocal = terrMat;
+  if (!plan && celdasLocales.length) {
+    materialLocal = terrMat.clone();
+    materialLocal.side = THREE.DoubleSide;
+    materialLocal.onBeforeCompile = terrMat.onBeforeCompile;
+    materialLocal.customProgramCacheKey = terrMat.customProgramCacheKey;
+  }
   for(const o of celdasLocales){
     const {position:p,color:c}=o.geometry.attributes;
     for(let i=0;i<p.count;i++){
@@ -3051,7 +3116,7 @@ function buildWorld() {
       }
     }
     o.material.dispose();
-    o.material=terrMat;
+    o.material=materialLocal;
   }
 
   // Consulta O(1) de altura del terreno por interpolación bilineal sobre la malla ya calculada
@@ -3074,7 +3139,7 @@ function buildWorld() {
   // La malla de relieve de los tramos es rectangular: con `orilla`, donde hay agua baja con el terreno general, para no tapar el río (Montreal).
   // Se mira también alrededor, para que la orilla baje en pendiente y no a escalones.
   const cerca = [[0, 0], ...[20, 40, 60].flatMap((r) => [0, 1, 2, 3, 4, 5, 6, 7].map((k) => [r * Math.cos(k * Math.PI / 4), r * Math.sin(k * Math.PI / 4)]))];
-  if (T.env && tramos.some(({ tramo }) => tramo.orilla)) for (const { geometry: g } of celdasLocales) {
+  if (plan && T.env && tramos.some(({ tramo }) => tramo.orilla)) for (const { geometry: g } of celdasLocales) {
     const p = g.attributes.position; let cambia = false;
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), z = p.getZ(i), y = terrH(x, z) + 0.85;
@@ -4177,7 +4242,12 @@ function buildWorld() {
           }
         });
         for (const [kk, x] of [[0, -L2], [nS - 1, L2]]) if (k === kk) B.quad(Q(x, -2.5, 0.5, 0, 0), Q(x, 2.4, 0.5, 0, 0), Q(x, H + 1.2, D, 0, 0), Q(x, -2.5, D, 0, 0), 0xc4c9cf, 9, 0);
-      })) ok++;
+      })) {
+        ok++;
+        const centro = sample(sc, mkS()), lateral = sg * (W_REAL * lw * T.wr[iOf(sc)] + lm + D / 2);
+        contacto.marca(centro.x + centro.rx * lateral, centro.z + centro.rz * lateral,
+          2 * L2, D, Math.atan2(-centro.tz, centro.tx), 7, 0.52);
+      }
     }
     if (ok) { busy[sg === PS ? 0 : 1].push([s0, s1]); standS.push([(s0 + s1) / 2, sg, s1 - s0]); }
   };
@@ -4288,6 +4358,7 @@ function buildWorld() {
         }
         if (invadida) continue;
         segOk++;
+        contacto.marca(sx0 + bx * D / 2, sz0 + bz * D / 2, 2 * L2, D, Math.atan2(-uz, ux), 7, 0.52);
         const wy = terrH(sx0 + bx * D * 0.35, sz0 + bz * D * 0.35);
         B.atWorld(sx0, wy, sz0, ux, uz, bx, bz, sNear);
         if (tT) {
@@ -4455,6 +4526,7 @@ function buildWorld() {
     treeMesh = add(new THREE.InstancedMesh(treeGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 }), trees.length));
     trees.forEach((t, i) => {
       const s = T.Wov * 1.05 * t[3];
+      if (i < aerialTreeCount) contacto.marca(t[0], t[2], 0, 0, 0, s * 0.81, 0.54);
       m4.compose(tPos.set(t[0], t[1], t[2]), tQuat.setFromAxisAngle(yUp, t[5]), tScl.set(s, s, s));
       treeMesh.setMatrixAt(i, m4);
       treeMesh.setColorAt(i, col.setHex(bio.treeA).lerp(c2, t[4]));
@@ -4772,6 +4844,8 @@ function buildWorld() {
   /** Dibuja las manzanas (cubos con tejado y siluetas de Blender, en 4 cuadrantes). Sin calle: cubos de azotea plana. */
   const drawCity = (list, conCalle) => {
     if (!list.length) return;
+    if (street) ejes.set(...ejesBarrio(list));
+    for (const [x, , z, w, , d, a] of list) contacto.marca(x, z, w, d, a, 7, 0.46);
     // primero las que están cerca de la pista: solo esas dan sombra, con una copia que se dibuja únicamente en la
     // sombra (capa 1; la cámara solo ve la 0). Las de lejos no se ven con detalle y su sombra no se aprecia.
     list.sort((a, b) => a[8] - b[8]);
@@ -5269,7 +5343,7 @@ function buildWorld() {
   }
   dObj.kit = trackKit.sitios; dObj.casetas = casetas;
   if (ferrisWheel) trackKit.setFerrisTarget(ferrisWheel);
-  const curWorld = { all, hasGlb, glbRoot, glbMeta, glbMats, glbLodFar, pitExpW, trackKit, realPit, cityRoofs, brakeBoards, props, propsList, updateSausages, trees: treeMesh, treeMeshes: treeMesh ? [treeMesh] : [], treeLod: null, townLights, sparkMesh, fists, chk, beams, towers, night, lampPos, debris, marsh, crane, blank, gant, glit, markMesh, posts, flags, scCar, scBar, road, cars, wheels, crewS, crewC, jacks, loose, puffs, blobs, spray, discs, rings, ghostRings, lamps, poles, halos, decals, steer, torso, carIdx, c2src: c2a.slice(), hlsA: hla, hlsB: hlb, hlA: CAR_LO.attributes.aHelm, hlB: CAR_LO.attributes.aHelm2, hlAH: CAR_GEO.attributes.aHelm, hlBH: CAR_GEO.attributes.aHelm2, carsHi, wheelsHi, col2: CAR_LO.attributes.aCol2, livSrc, carData: CAR_LO.attributes.aCarData, col2H: CAR_GEO.attributes.aCol2, carDataH: CAR_GEO.attributes.aCarData, brakeH, brakeL, wheelFxH, wheelFxL, cell: dg.attributes.aCell };
+  const curWorld = { texturaContacto, all, hasGlb, glbRoot, glbMeta, glbMats, glbLodFar, pitExpW, trackKit, realPit, cityRoofs, brakeBoards, props, propsList, updateSausages, trees: treeMesh, treeMeshes: treeMesh ? [treeMesh] : [], treeLod: null, townLights, sparkMesh, fists, chk, beams, towers, night, lampPos, debris, marsh, crane, blank, gant, glit, markMesh, posts, flags, scCar, scBar, road, cars, wheels, crewS, crewC, jacks, loose, puffs, blobs, spray, discs, rings, ghostRings, lamps, poles, halos, decals, steer, torso, carIdx, c2src: c2a.slice(), hlsA: hla, hlsB: hlb, hlA: CAR_LO.attributes.aHelm, hlB: CAR_LO.attributes.aHelm2, hlAH: CAR_GEO.attributes.aHelm, hlBH: CAR_GEO.attributes.aHelm2, carsHi, wheelsHi, col2: CAR_LO.attributes.aCol2, livSrc, carData: CAR_LO.attributes.aCarData, col2H: CAR_GEO.attributes.aCol2, carDataH: CAR_GEO.attributes.aCarData, brakeH, brakeL, wheelFxH, wheelFxL, cell: dg.attributes.aCell };
   world = curWorld;
   applyEditorLayers();
   syncTreeShadows();
@@ -5285,6 +5359,20 @@ function buildWorld() {
         if (!tpl) return;
         const wrapParts = (parts) => parts.map((pt) => {
           const mat = pt.mat.clone();
+          if (pt.tintable && !reduced && q >= 2) {
+            // Solo las copas. La oscilación depende de la posición, sin actualizar las instancias.
+            mat.onBeforeCompile = (sh) => {
+              Object.assign(sh.uniforms, { uBrisa: U.uBrisa, uTime: U.uTime });
+              sh.vertexShader = "uniform vec2 uBrisa; uniform float uTime;\n" + sh.vertexShader.replace(
+                "#include <begin_vertex>", `#include <begin_vertex>
+                  vec2 raiz = instanceMatrix[3].xz;
+                  float fase = dot(raiz, vec2(0.072, 0.046)) + uTime * 2.1;
+                  vec2 viento = uBrisa * sin(fase) * max(0.0, position.y);
+                  transformed.xz += viento * mat2(instanceMatrix[0].xz, instanceMatrix[2].xz)
+                    / max(0.001, dot(instanceMatrix[0].xz, instanceMatrix[0].xz));`);
+            };
+            mat.customProgramCacheKey = () => "copas-brisa";
+          }
           if (pt.mat.map) mat.map = cloneTemplateTex(pt.mat.map, maxAniso, envResDispose);
           envResDispose.push(mat);
           return { geo: pt.geo, mat, tintable: pt.tintable };
@@ -5335,7 +5423,15 @@ function buildWorld() {
               const t = qList[i], s = T.Wov * 1.05 * scMul * t[3];
               tm.compose(tp.set(t[0], t[1], t[2]), tq.setFromAxisAngle(uy, t[5]), ts.set(s, s, s));
               im.setMatrixAt(i, tm);
-              if (pt.tintable) im.setColorAt(i, tc.setHex(bio.tintA).lerp(tintB, t[4]));
+              if (pt.tintable) {
+                // Tono compartido por rodales y variación individual sin alterar la semilla ni las instancias.
+                const tono = 0.55 * vnoise(t[0] / 65, t[2] / 65) + 0.45 * t[4];
+                tc.setHex(bio.tintA).lerp(tintB, tono);
+                tc.r *= 0.39 + 0.54 * tono;
+                tc.g *= 0.57 + 0.38 * tono;
+                tc.b *= 1.45 - 0.34 * tono;
+                im.setColorAt(i, tc);
+              }
             }
             scene.add(im); all.push(im); newMeshes.push(im); out.push(im);
           }
@@ -5613,13 +5709,14 @@ function updateLight(dt, now) {
   _dayDir.set(-Math.sin(az) * Math.cos(el), Math.max(0.1, Math.sin(el)), Math.cos(az) * Math.cos(el) * (lat < 0 ? -1 : 1)).normalize();
   sunDir.copy(_moonDir).lerp(_dayDir, sunK).normalize();
   // transición continua entre luz lunar (noche) y luz solar (cálida al atardecer, blanca de día)
-  _c4.setHex(0xfff3dd).lerp(_c1.setHex(0xff9a52), warm);
+  // Sol cálido en claros, luz más neutra bajo las nubes. Se conserva la luz lunar.
+  _c4.setHex(0xffedcf).lerp(_c1.setHex(0xfff6eb), cloud).lerp(_c1.setHex(0xff9958), warm);
   sun.color.setHex(0x8fa8ff).lerp(_c4, sunK);
   // intensidades en unidades físicas de three (π ≈ «blanco a pleno sol»); contraste sol/sombra nítido estilo mánager moderno
   // con lluvia no hay sol directo: si no, las sombras nítidas de pórticos y tribunas se ven sobre el asfalto mojado
   // (que hace de espejo) como cortes rectos en la pista. Lo que se quita lo pone el entorno, que es luz difusa.
   const rainDim = sstep(0.05, 1.2, smoothRain);
-  const sunTotal = (3.35 * day * (1 - 0.78 * cloud) + 0.35 * (1 - sunK)) * (1 - 0.9 * rainDim);
+  const sunTotal = (3.68 * day * (1 - 0.78 * cloud) + 0.35 * (1 - sunK)) * (1 - 0.9 * rainDim);
   sunFar.color.copy(sun.color);
   if (csmActive) {
     sun.intensity = sunTotal * 0.65;
@@ -5639,8 +5736,10 @@ function updateLight(dt, now) {
   skyU.uSunCol.value.copy(sun.color).multiplyScalar(day * (1 - 0.7 * cloud) + 0.25 * (1 - sunK));
   skyU.uCloudCol.value.setRGB(1, 1, 1).lerp(hor, 0.3 + 0.4 * cloud).multiplyScalar((0.25 + 0.75 * day) * 1.1);
   // el suelo que ve el entorno: lo que el sol y el cielo sacan del verde (o del gris en los urbanos)
-  skyU.uGround.value.setHex(T.street ? 0x3a3d42 : 0x26381f).multiplyScalar(0.25 + 0.9 * day * (1 - 0.5 * cloud));
+  const arido = getTrackVisual(track.id).biome === "desierto";
+  skyU.uGround.value.setHex(T.street ? 0x3a3d42 : arido ? 0x725942 : 0x26381f).multiplyScalar(0.25 + 0.9 * day * (1 - 0.5 * cloud));
   fog.color.copy(hor);
+  if (arido) fog.color.lerp(_c3.setHex(0xe4c49e), 0.38 * day * (1 - rainDim));
   SPRAY_MAT.uniforms.uCol.value.setRGB(0.8, 0.84, 0.88).lerp(hor, 0.35).multiplyScalar(0.2 + 0.7 * day);
   renderer.setClearColor(hor, 1);
   // al atardecer y de noche el cielo apenas alumbra: sube un poco lo que aporta el entorno para que se siga viendo
@@ -5648,7 +5747,8 @@ function updateLight(dt, now) {
   needHdri(preset);
   const fl = flashK(now);
   const targetEnv = (hdriEnv ? (0.78 + 0.38 * (1 - day) + 0.45 * warm) : (0.94 + 0.62 * (1 - day) + 0.6 * warm)) + 0.3 * rainDim * day;
-  smoothEnvInt += (targetEnv - smoothEnvInt) * (1 - Math.exp(-dt / 0.55));
+  const contraste = 1 - 0.13 * day * (1 - cloud) * (1 - rainDim);
+  smoothEnvInt += (targetEnv * contraste - smoothEnvInt) * (1 - Math.exp(-dt / 0.55));
   // suaviza brevemente la exposición si acaba de cambiar el HDRI para evitar un fogonazo seco
   const swapT = clamp((now - hdriSwapAt) / 600, 0, 1);
   const swapDip = 1 - 0.08 * Math.sin(swapT * Math.PI);
@@ -5657,13 +5757,18 @@ function updateLight(dt, now) {
   updateEnv(now, [sunDir.x, sunDir.y, sunDir.z, zen.r, zen.g, zen.b, hor.r, hor.g, hor.b, cloud, wxMean, Math.min(smoothRain, 3) / 2].map((v) => v.toFixed(2)).join());
   U.uFlood.value = (1 - day) * 0.8;
   U.uDay.value = day * (1 - 0.55 * cloud);
-  U.uCloudShade.value = 0.36 * day * (1 - 0.65 * cloud);
+  U.uCloudShade.value = 0.42 * day * (1 - 0.65 * cloud);
+  U.uGoma.value = clamp(sess.rubber ?? 0.12, 0, 1);
+  const brisa = reduced || q < 2 ? 0 : clamp((sess.weather.surfaceWind ?? 0) / 100, 0, 0.18);
+  U.uBrisa.value.set(Math.cos(smoothWindDir) * brisa, -Math.sin(smoothWindDir) * brisa);
   skyU.uCity.value = T.street ? 1 : 0.3;
   if (post?.grade) {
     const gu = post.grade.uniforms;
     gu.uWarm.value = warm;
     gu.uOvercast.value = clamp(cloud * 0.75 + clamp(smoothRain / 2.5, 0, 1) * 0.45, 0, 1) * day;
     gu.uNight.value = 1 - day;
+    post.bloom.strength = 0.14 + 0.10 * (1 - day) + 0.04 * warm;
+    post.bloom.threshold = 2.25 - 0.52 * (1 - day);
   }
   // luces de los pueblos en el horizonte: con la noche (solo en calidad 2 y 3)
   if (world.townLights) { const k = sstep(0.25, 0.75, 1 - day); world.townLights.visible = q >= 2 && k > 0.01; world.townLights.material.opacity = k; }
@@ -6845,8 +6950,10 @@ function updateCamera(dt, now) {
   }
   // calima atmosférica exponencial: despega los planos lejanos según clima y lluvia; en vista general se abre para leer todo
   const wxHaze = 1 + 0.55 * (lightInit ? smoothCloud : clamp(sess.weather.cloud ?? 0, 0, 1)) + 0.8 * clamp((lightInit ? smoothRain : rainHere) / 2, 0, 1);
-  const bioHaze = getTrackVisual(track.id).biome === "alpino" ? 1.15 : 1.0;
-  fog.density = 0.00046 * wxHaze * bioHaze * Math.min(1, 460 / Math.max(1, dist)) * (editorCam?.mode === "cenital" ? 0.18 : 1);
+  const bioma = getTrackVisual(track.id).biome;
+  const bioHaze = bioma === "alpino" ? 1.15 : bioma === "desierto" ? 1 + 0.36 * dayK * sstep(2, 24, sess.weather.surfaceWind) : 1;
+  const bruma = Math.min(0.00046 + 0.00016 * dayK, 0.00046 * 460 / Math.max(1, dist));
+  fog.density = bruma * wxHaze * bioHaze * (editorCam?.mode === "cenital" ? 0.18 : 1);
   // el sol ilumina (y da sombra) alrededor de lo que mira la cámara
   // el tamaño va a saltos y el centro se mueve de téxel en téxel: así el borde de las sombras no tiembla al mover la cámara
   // con el sol bajo (atardecer) las sombras son largas: la caja de sombras se agranda para que no se corten
@@ -6880,6 +6987,11 @@ function updateCamera(dt, now) {
   if (post?.grade) {
     post.grade.uniforms.uVig.value = vigK;
     post.grade.uniforms.uSpeedBlur.value = speedBlurK;
+    const gu = post.grade.uniforms;
+    gu.uPlano.value = onboard ? 1 : mode === "tele" ? 0.65 : 0;
+    gu.uCalor.value = !reduced && !replay && mode === "tele" && !opt.debug?.view
+      ? sstep(37, 55, sess.weather.trackT) * dayK * (1 - smoothCloud) * (1 - sstep(0, 0.3, smoothRain)) : 0;
+    gu.uTiempo.value = U.uTime.value;
   }
   // adaptación de exposición al atravesar y salir de un túnel (p. ej. Mónaco hacia la chicane del puerto)
   let expTgt = 0.94;
@@ -6943,7 +7055,9 @@ function crashScene(p, c, k, W) {
   // comisarios: saltan la barrera a los 6 s y se quedan junto al coche
   if (t > 6) for (let j = 0; j < 3; j++) {
     const e = sstep(6, 13, t), lat = barrier + 2 * us - e * (2 * us + 2.2 * k) + (j - 1) * 0.3 * k;
-    at(lat, (j - 1) * 2.4 * k, 0, e < 1 ? Math.PI / 2 : Math.PI / 2 + (j - 1) * 0.6, marsh, cs.m, k);
+    const gesto = reduced ? 0 : Math.sin(t * (e < 1 ? 8 : 1.8) + j * 2);
+    at(lat, (j - 1) * 2.4 * k, e < 1 ? 0.045 * k * Math.abs(gesto) : 0,
+      Math.PI / 2 + (e < 1 ? 0.06 * gesto : (j - 1) * 0.6 + 0.16 * gesto), marsh, cs.m, k);
     marsh.setColorAt(cs.m++, _c3.set(0xff6a00));
   }
   // grúa detrás de la barrera; la pluma va del pivote a un punto sobre el coche y el cable baja hasta él
@@ -8228,6 +8342,7 @@ return {
       editorHlMesh.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
       editorHlMesh = null;
     }
+    world?.texturaContacto?.dispose();
     world?.glbMats?.dispose();
     world?.trackKit?.dispose();
     glc.removeEventListener("webglcontextlost", onCtxLost);
