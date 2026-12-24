@@ -81,8 +81,8 @@ export function puestosReaccion(tono: TonoPartida): { piloto: PuestoReaccion | n
 
 /** Lo que hace de pie alguien de tu equipo en un rato suelto, según el ánimo; null: lo de siempre. `azar` y `cual`, de 0 a 1. */
 export function gestoSuelto(tono: TonoPartida, azar: number, cual: number): GestoReaccion | null {
-  if (tono === "euforia") return azar < 0.35 ? (cual < 0.5 ? "puno" : "celebrar") : null;
-  if (tono === "bien") return azar < 0.12 ? "puno" : null;
+  // la fiesta es en el garaje: por el paddock, un gesto suelto muy de vez en cuando y solo tras ganar
+  if (tono === "euforia") return azar < 0.08 ? (cual < 0.5 ? "puno" : "celebrar") : null;
   if (tono === "mal") return azar < 0.35 ? (cual < 0.6 ? "abatido" : "brazos_cruzados") : null;
   if (tono === "crisis") return azar < 0.55 ? (cual < 0.55 ? "abatido" : cual < 0.8 ? "brazos_cruzados" : "manos_cabeza") : null;
   return null;

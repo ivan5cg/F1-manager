@@ -46,7 +46,9 @@ describe("Reacciones al resultado", () => {
   it("los gestos sueltos acompañan al ánimo", () => {
     assert.equal(gestoSuelto("normal", 0, 0), null);
     assert.equal(gestoSuelto("crisis", 0.1, 0.1), "abatido");
-    assert.equal(gestoSuelto("euforia", 0.1, 0.1), "puno");
+    assert.equal(gestoSuelto("euforia", 0.05, 0.1), "puno");
+    assert.equal(gestoSuelto("euforia", 0.3, 0.1), null, "por el paddock no se va celebrando todo el rato");
+    assert.equal(gestoSuelto("bien", 0.01, 0.1), null);
     assert.equal(animoPiloto({ pos: null }, 5), "crisis");
     assert.equal(animoPiloto({ pos: 1 }, 5), "euforia");
   });

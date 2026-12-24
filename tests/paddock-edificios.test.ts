@@ -12,7 +12,7 @@ const sitios = [...paddockJson.hospitalities, ...paddockJson.edificios, paddockJ
 const edificio = (s: { clave: string }, equipoId = "mclaren") => ({ id: s.clave, clave: s.clave, x: 0, z: 0, rotY: 0, equipoId, nombre: "Equipo", color: "#ff8000", color2: "#111111" });
 
 describe("Edificios del paddock", () => {
-  it("son las hospitalities, la sala de prensa, dirección de carrera, el quiosco y el camión", () => assert.equal(sitios.length, paddockJson.hospitalities.length + 3 + 1));
+  it("son las hospitalities, la sala de prensa, dirección de carrera, el quiosco, el centro médico, la carpa y el camión", () => assert.equal(sitios.length, paddockJson.hospitalities.length + 5 + 1));
 
   it("con cualquier estilo, no salen de la huella que respeta la navegación", () => {
     const porEstilo = ESTILOS_FACHADA.map((e) => equipos.find((q) => estiloDe(q.id) === e)!.id);
@@ -25,10 +25,10 @@ describe("Edificios del paddock", () => {
     }
   });
 
-  it("todos juntos caben en 80.000 triángulos, y en calidad baja son menos", () => {
+  it("todos juntos caben en 85.000 triángulos, y en calidad baja son menos", () => {
     const todos = [...sitios, ...Array(4).fill({ clave: "exterior/camion_equipo" }), ...Array(paddockJson.garajes.maxEquipos).fill({ clave: "plaza/garaje" }), ...Array(paddockJson.garajes.maxEquipos).fill({ clave: "plaza/muro" })];
     const suma = (fino: boolean) => todos.reduce((n, s) => n + mideEdificio(edificio(s), fino).triangulos, 0);
-    assert.ok(suma(true) < 80000, String(suma(true)));
+    assert.ok(suma(true) < 85000, String(suma(true)));
     assert.ok(suma(false) < suma(true) * 0.85, `${suma(false)} de ${suma(true)}`);
   });
 

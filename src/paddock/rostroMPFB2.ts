@@ -183,9 +183,11 @@ export function proyectarRostroMPFB2(
     uvs[i * 2 + 1] = THREE.MathUtils.clamp(mapV(y), 0.02, 0.98);
     const front = THREE.MathUtils.smoothstep(z, 0.018 * k, k < 1 ? 0.05 : 0.068);
     const ancho = 1 - THREE.MathUtils.smoothstep(Math.abs(x), 0.045 * k, 0.070 * k);
+    // con flequillo, la foto acaba antes entre las cejas: ahí caía pintado un mechón
+    const finAqui = yFinCejas - (aspecto.corte.flequillo > 0.3 ? 0.0085 * k * (1 - THREE.MathUtils.smoothstep(Math.abs(x), 0.009 * k, 0.017 * k)) : 0);
     const alto =
       THREE.MathUtils.smoothstep(y, yMenton - 0.005, yMenton + 0.025) *
-      (1 - THREE.MathUtils.smoothstep(y, yFinCejas, yFinCejas + 0.009));
+      (1 - THREE.MathUtils.smoothstep(y, finAqui, finAqui + 0.009));
     // donde la cara gira hacia el lado, la foto se estiraba en rayas: ahí manda la piel
     const deFrente = nor ? THREE.MathUtils.smoothstep(nor.getZ(i), 0.18, 0.55) : 1;
     const m = THREE.MathUtils.clamp(front * ancho * alto * deFrente, 0, 1);
