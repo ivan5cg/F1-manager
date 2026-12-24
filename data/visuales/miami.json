@@ -1,10 +1,7 @@
 {
   "boxes": "moderna",
   "biome": "tropical",
-  "kerbs": [
-    13115430,
-    15461872
-  ],
+  "kerbs": [12745246, 15461872],
   "kerbWidth": 1.2,
   "kerbAstroturf": false,
   "kerbZones": [
@@ -83,8 +80,8 @@
   ],
   "runoff": {
     "mode": "asfalto",
-    "color": 2011348,
-    "accent": 1339032,
+    "color": 2274725,
+    "accent": 1542784,
     "pattern": 2
   },
   "runoffZones": [
@@ -173,8 +170,12 @@
   ],
   "bridges": [
     { "s": 451, "brand": 5, "right": 24, "left": 13.9, "angle": 8 },
+    { "s": 660, "brand": 4, "right": 11.8, "left": 8.5 },
+    { "s": 955, "brand": 4, "right": 10.5, "left": 9.8 },
     { "s": 1301, "brand": 10, "right": 20.4, "left": 24.5, "angle": -2 },
     { "s": 1596, "brand": 11, "right": 16.2, "left": 14.1, "angle": -3 },
+    { "s": 1895, "brand": 0, "right": 8.8, "left": 11.2 },
+    { "s": 2165, "brand": 6, "right": 10.5, "left": 10.2 },
     { "s": 2440, "brand": 0, "right": 13, "left": 14.5 },
     { "s": 2864, "brand": 4, "right": 14.5, "left": 18.1, "angle": -3 },
     { "s": 3235, "brand": 14, "right": 13, "left": 18.9, "angle": -8 },
@@ -317,5 +318,6 @@
       "height": 11,
       "colorIdx": 1
     }
-  ]
+  ],
+  "adWalls": true
 }

@@ -134,7 +134,7 @@ function montar(datos: Perfil, THREE: any, agregar: (objeto: any) => void, cx: n
   a: Extremo, b: Extremo, texturas: Record<string, {value: unknown}>,
   // terreno: cota del césped si es otra, por debajo de un tramo en paso superior.
   relieve?: ReturnType<typeof relieveComun>&{terreno?:(x:number,y:number)=>number}, suelo?: Punto[][],
-  acabado?: {paleta:number[];anuncios:unknown; longitud:number; muestra:(s:number)=>Extremo&{centro:number}},
+  acabado?: {paleta:number[];anuncios:unknown; murosLisos?:boolean; longitud:number; muestra:(s:number)=>Extremo&{centro:number}},
   // intensidad de los focos del circuito, que sube de noche
   focos: {value: number} = { value: 0 }) {
   const geo = proyeccion(datos);
@@ -343,6 +343,7 @@ function montar(datos: Perfil, THREE: any, agregar: (objeto: any) => void, cx: n
     recorrer(linea,2.1,(p,q,i)=>{
       if (d.acolchada && (d.hastaY===undefined || geo.pixel(p)[1]>d.hastaY))
         banda(p,q,1.15,1.1,Math.floor(i/3)%2 ? 0x284839 : 0x355e45,-.18);
+      else if (acabado?.murosLisos) banda(p,q,.38,1.12,0xb4b7b8,-.18);
       else {
         banda(p,q,.38,1.02,0x929996,-.15);
         for (const h of [.32,.61,.90]) banda(p,q,.44,h,0xc3c9c6,h-.1);
@@ -380,16 +381,29 @@ function montar(datos: Perfil, THREE: any, agregar: (objeto: any) => void, cx: n
     cerrar("parrilla");
     // Colocar los paneles en la defensa reconstruida, sin cortar sus aperturas.
     const uv:number[]=[];
-    defensas.forEach((linea,k)=>{
+    const cartel=(celda:number,a:number,b:number)=>{
+      const u=(x:number)=>(celda%8+.012+.976*Math.max(0,Math.min(1,x)))/8,v=(h:number)=>(1-Math.floor(celda/8)+h)/2;
+      for(const [x,h] of [[a,.03],[b,.03],[a,.97],[b,.03],[b,.97],[a,.97]])uv.push(u(x),v(h));
+    };
+    if(acabado.murosLisos)defensas.forEach((linea,k)=>{
+      // Muros forrados de publicidad, sin huecos: un cartel de 8 m en cada cara, la misma marca durante 48 m.
+      const fondo=datos.defensas[k].acolchada?.59:.2;let largo=0;
+      recorrer(linea,8,(p,q,i)=>{
+        const [dx,dy]=normal(p,q,2*fondo),celda=(Math.floor(datos.desde/100)+k*5+Math.floor(i/6))%16;
+        for(const g of [1,-1]){
+          lateral([p[0]+g*dx,p[1]+g*dy],[q[0]+g*dx,q[1]+g*dy],.1,1.08,blanco);
+          cartel(celda,largo/8-i,(largo+distancia(p,q))/8-i);
+        }
+        largo+=distancia(p,q);
+      });
+    }); else defensas.forEach((linea,k)=>{
       let largo=0;
       recorrer(linea,5,(p,q,i)=>{
         const fin=largo+distancia(p,q);
         if(i%13<9){
           const celda=(Math.floor(datos.desde/100)+k*5+Math.floor(i/13))%16;
-          const u=(s:number)=>(celda%8+.012+.976*Math.max(0,Math.min(1,s/5-i)))/8;
-          const v=(h:number)=>(1-Math.floor(celda/8)+h)/2;
           lateral(p,q,1.14,2.25,blanco);
-          for(const [s,h] of [[largo,.03],[fin,.03],[largo,.97],[fin,.03],[fin,.97],[largo,.97]])uv.push(u(s),v(h));
+          cartel(celda,largo/5-i,fin/5-i);
         }
         largo=fin;
       });
