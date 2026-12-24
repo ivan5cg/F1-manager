@@ -1,12 +1,8 @@
 {
   "gradas": "moderna",
   "boxes": "moderna",
-  "biome": "seco",
-  "kerbs": [
-    1670458,
-    15461872,
-    12721956
-  ],
+  "biome": "bosque",
+  "kerbs": [13120044, 15461872],
   "kerbWidth": 1.3,
   "kerbAstroturf": false,
   "kerbZones": [
@@ -98,9 +94,9 @@
   ],
   "runoff": {
     "mode": "asfalto",
-    "color": 1996348,
-    "accent": 1331240,
-    "pattern": 1
+    "color": 5593437,
+    "accent": 4168520,
+    "pattern": 0
   },
   "runoffZones": [
     [
@@ -244,6 +240,7 @@
     { "s": 691, "right": 20, "left": 30, "width": 10 },
     { "s": 1333, "brand": 1, "right": 22.9, "left": 23.9, "angle": -4 },
     { "s": 1637, "brand": 6, "right": 17.4, "left": 29.5, "angle": -3 },
+    { "s": 3230, "brand": 14, "right": 10.8, "left": 11.0 },
     { "s": 3793, "brand": 8, "right": 20, "left": 29.6, "angle": -1 }
   ],
   "forestCorridors": [
@@ -268,5 +265,6 @@
   ],
   "straightStands": [
     { "s": 3665, "side": 1, "offset": 66, "length": 118, "depth": 25 }
-  ]
+  ],
+  "adWalls": true
 }

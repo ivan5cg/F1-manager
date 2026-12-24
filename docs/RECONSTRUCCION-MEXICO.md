@@ -38,6 +38,20 @@ Se apartaba más de 3 m en el 19 % de la vuelta, por encima del 10 % acordado. `
 - **La vuelta mide 31 m menos que la oficial.** Parte puede venir de la escala de la georreferencia (0,9956), que se ha conservado.
 - Boxes, en la simulación: entrada en 3853 m (sigue a 420 m de la meta) y salida en 300 m.
 
+## Qué cambió con el vídeo (24-12-2026)
+
+Vuelta a bordo de Hamilton, clasificación de 2026 (https://www.youtube.com/watch?v=2J4PA64Gn3s), 231 fotogramas. No están en el repositorio. Cada uno se sitúa por los pianos y los vértices: ±15 m. La foto aérea es de 2021, así que en la pintura manda el vídeo.
+
+- **Pianos rojos y blancos**, sin verde. Confirma los 37 que había, y se añade uno: la izquierda de la curva 15 (3692–3738 m), que en la foto tapaban las gradas. El muro de detrás se ha apartado de 1,3 a 3 m.
+- **Césped verde**, no seco (`biome` pasa de `seco` a `bosque`).
+- **Franjas verdes** detrás de los pianos de casi todas las salidas.
+- **Escapatoria izquierda de las curvas 8 y 9**: sigue pintada, ahora entera de rojo. La derecha de la 7 y la 8, blanca con una franja roja.
+- **Curvas 1 y 6**: asfalto con la franja verde. En 2021 eran turquesas.
+- **Estadio**: ya no están las bandas blancas. Azul por fuera de las curvas 13 y 14, y verde por dentro. La isla de la entrada a boxes, morada.
+- **Muros lisos forrados de publicidad** (`adWalls`) y un pórtico más, en 3230 m (±30 m).
+- **La entrada a boxes coincide** con la real: se separa tras la curva 16 y va por dentro de la 17.
+- **La meta real está unos 200 m antes** que la del juego, según el cronómetro. Moverla cambiaría los resultados y no se ha tocado.
+
 ## Antes y después
 
 | Tramo | Metros | Error de borde (m) | Ancho (m) | Pianos | Superficies | Defensas |
@@ -50,9 +64,9 @@ Se apartaba más de 3 m en el 19 % de la vuelta, por encima del 10 % acordado. `
 | 06 · Curvas 7 y 8 | 2139–2520 | 0,21 → 0,19 | 11,8–13,8 | 4 | 18 | 6 |
 | 07 · Curvas 9 a 11 | 2520–3009 | 0,24 → 0,18 | 11,4–14,7 | 7 | 12 | 12 |
 | 08 · Recta hasta la curva 12 | 3009–3450 | 0,44 → 0,40 | 12,2–13,9 | 4 | 4 | 2 |
-| 09 · Curva 12 y Foro Sol (13 a 16) | 3450–3861 | 1,08 → 0,96 | 12,1–17,7 | 6 | 8 | 8 |
+| 09 · Curva 12 y Foro Sol (13 a 16) | 3450–3861 | 1,08 → 0,96 | 12,1–17,7 | 7 | 8 | 8 |
 | 10 · Curva 17 y recta de meta | 3861–4272 | 0,22 → 0,24 | 13,6–16,1 | 2 | 10 | 1 |
-| **Vuelta** | 0–4272 | **0,32 → 0,27** | | 37 | 85 | 54 |
+| **Vuelta** | 0–4272 | **0,32 → 0,27** | | 38 | 85 | 54 |
 
 - **Error de borde**: distancia lateral media a las marcas claras de la foto. «Antes» ya lleva el eje corregido.
 - **En el tramo 09 no mide bien**: en 2021 había pintado otro trazado dentro del estadio, y la herramienta lo toma por la línea buena. Ahí los bordes salen de la foto de 2020.
@@ -69,7 +83,7 @@ Se apartaba más de 3 m en el 19 % de la vuelta, por encima del 10 % acordado. `
 ## Superficies y defensas
 
 - **Escapatorias**: asfalto en las curvas 1, 6, 9, 10, 11 y 12 y en todo el estadio, y hierba en el resto.
-- **Pintura**: blanco, rojo y turquesa en las curvas 7 a 9; turquesa en la 1, la 6 y de la 9 a la 10; azul en la 11, la 12, la 17 y la recta; y las bandas blancas del estadio. Son colores lisos, sin rótulos.
+- **Pintura**: la de 2026 (arriba). Son colores lisos, sin rótulos.
 - **Defensas**: 7,7 km de línea. `cierres.py` no encuentra ninguna fuga.
 - **Un muro temporal sin poner**: la valla recta que en 2021 cruza el aparcamiento de las curvas 4 a 6. En 2020 no está.
 
@@ -124,12 +138,11 @@ Se han mirado todas las curvas desde arriba, las principales a bordo, la calle d
 - **Borde derecho en la salida de boxes**: pasa de la línea del carril al borde del asfalto entre 300 y 345 m.
 - **Defensas**: la derecha de la recta principal, que solo se ve a trozos entre los árboles; las de dentro del estadio, leídas a 0,5 m; el interior de la curva 12; y los cierres de los accesos de servicio (hacia 63, 128, 3100 y 3260 m).
 - El tipo de cada barrera, por su aspecto desde arriba.
-- Los pianos del estadio, que en 2021 están medio borrados, y los tonos de la pintura.
+- El contorno de las zonas pintadas nuevas, sacado del vídeo a ojo.
 
 ## Sin comprobar
 
-- **Cambios desde 2021**. En la foto de 2025 la escapatoria izquierda de las curvas 8 y 9 ya no parece pintada, y el estadio tiene techo nuevo. El festival tapa buena parte del resto.
 - **Exactitud absoluta**: 5 m declarados por Esri. Las dos fechas casan, pero pueden compartir el mismo error.
 - **Peraltes**: no se ha buscado un modelo de alturas mejor que el mundial de 30 m, que no sirve para medirlos.
 - Alturas y formas de pianos y defensas.
-- Vídeo a bordo real y rendimiento en un móvil.
+- Rendimiento en un móvil. Pesa 1,37 M de triángulos como mucho.
