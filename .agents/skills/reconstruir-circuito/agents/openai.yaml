@@ -1,0 +1,4 @@
+interface:
+  display_name: "Reconstruir circuito"
+  short_description: "Ajustar curvas de Muro de Boxes con ortofotos"
+  default_prompt: "Usa $reconstruir-circuito para ajustar una curva y comprobarla sobre la ortofoto."

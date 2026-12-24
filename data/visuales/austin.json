@@ -295,12 +295,53 @@
   ],
   "bridges": [
     {
-      "s": 2860,
+      "s": 328,
       "brand": 6
     },
     {
-      "s": 4415,
+      "s": 756,
+      "brand": 0
+    },
+    {
+      "s": 1139,
+      "brand": 6,
+      "right": 27.2,
+      "left": 42,
+      "angle": -1
+    },
+    {
+      "s": 1585,
+      "brand": 9,
+      "right": 18.6,
+      "left": 16.7,
+      "angle": 5,
+      "cantilever": -1
+    },
+    {
+      "s": 2167,
+      "brand": 4,
+      "right": 26.2,
+      "left": 20.5,
+      "angle": 2
+    },
+    {
+      "s": 2411,
       "brand": 1
+    },
+    {
+      "s": 3380,
+      "brand": 3,
+      "right": 18.2,
+      "left": 8.7,
+      "angle": -1,
+      "cantilever": -1
+    },
+    {
+      "s": 4500,
+      "brand": 8,
+      "right": 25.9,
+      "left": 41.7,
+      "angle": -3
     }
   ],
   "pitBoxRange": [
@@ -308,5 +349,27 @@
     290
   ],
   "pitRampIn": 55,
-  "pitRampOut": 65
+  "pitRampOut": 65,
+  "bankings": [
+    {
+      "s0": 574,
+      "s1": 738,
+      "angle": 0.067,
+      "ramp": 33
+    }
+  ],
+  "noTreeZones": [
+    [
+      900,
+      1250,
+      0,
+      50
+    ],
+    [
+      2650,
+      3730,
+      0,
+      55
+    ]
+  ]
 }

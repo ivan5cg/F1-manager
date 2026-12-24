@@ -1,0 +1,88 @@
+{
+  "suzuka-01": {
+    "fin": 414,
+    "zoom": 19,
+    "titulo": "Recta de meta",
+    "camara": 72,
+    "anchoMax": 18
+  },
+  "suzuka-02": {
+    "fin": 762,
+    "zoom": 19,
+    "titulo": "Primera curva (1)",
+    "camara": 687
+  },
+  "suzuka-03": {
+    "fin": 1278,
+    "zoom": 18,
+    "titulo": "Segunda curva (2) y entrada a las eses (3)",
+    "camara": 885
+  },
+  "suzuka-04": {
+    "fin": 1656,
+    "zoom": 19,
+    "titulo": "Eses (4 y 5)",
+    "camara": 1395
+  },
+  "suzuka-05": {
+    "fin": 2034,
+    "zoom": 19,
+    "titulo": "Eses (6) y Dunlop (7)",
+    "camara": 1725
+  },
+  "suzuka-06": {
+    "fin": 2493,
+    "zoom": 19,
+    "titulo": "Salida de Dunlop y Degner 1 (8)",
+    "camara": 2298
+  },
+  "suzuka-07": {
+    "fin": 2850,
+    "zoom": 19,
+    "titulo": "Degner 2 (9) y paso inferior",
+    "camara": 2775
+  },
+  "suzuka-08": {
+    "fin": 3249,
+    "zoom": 19,
+    "titulo": "Horquilla (11)",
+    "camara": 2919
+  },
+  "suzuka-09": {
+    "fin": 3720,
+    "zoom": 19,
+    "titulo": "200R (12)",
+    "camara": 3573
+  },
+  "suzuka-10": {
+    "fin": 4122,
+    "zoom": 19,
+    "titulo": "Llegada a Spoon y Spoon 1 (13)",
+    "camara": 3948
+  },
+  "suzuka-11": {
+    "fin": 4563,
+    "zoom": 19,
+    "titulo": "Spoon 2 (14) y recta trasera",
+    "camara": 4452
+  },
+  "suzuka-12": {
+    "fin": 4911,
+    "zoom": 19,
+    "titulo": "Recta trasera",
+    "camara": 4632
+  },
+  "suzuka-13": {
+    "fin": 5352,
+    "zoom": 19,
+    "titulo": "Paso superior y 130R (15)",
+    "camara": 4971
+  },
+  "suzuka-14": {
+    "fin": 5802,
+    "zoom": 19,
+    "titulo": "Chicane Casio (16 y 17) y última curva (18)",
+    "camara": 5442,
+    "anchoMax": 18
+  }
+}

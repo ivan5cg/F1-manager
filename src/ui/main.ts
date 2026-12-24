@@ -13,6 +13,8 @@ import "./tema-limpio.css";
 
 // tema visual (las fichas de color están en style.css y tema-limpio.css); se elige en Ajustes
 aplicaTema(loadPrefs().tema);
+usaReconstruidos(loadPrefs().reconstruidos !== false);
+recuerdaGente();
 
 // Si hay un despliegue nuevo y un chunk dinámico antiguo ya no existe en el servidor, recargar una vez
 window.addEventListener("vite:preloadError", (ev) => {
@@ -36,7 +38,7 @@ import { claimTab } from "./pestanas";
 import { scenariosScreen } from "./scenarios";
 import { gpSetupScreen, gpSeason, gpWeekend, gpDoneScreen, gpPickOf, type GpPick } from "./grandPrix";
 import { SeasonState, driverStandings, teamStandings, pointsFor, RACE_POINTS, SPRINT_POINTS } from "../sim/season";
-import { podiumHtml, standingsHtml, animateCounts, shareSheet } from "./podium";
+import { podiumHtml, montaPodio3d, standingsHtml, animateCounts, shareSheet } from "./podium";
 import { Weekend, newPreseasonWeekend } from "../sim/weekend";
 import { Session, SessionKind, SESSION_NAMES, isRaceKind } from "../sim/session";
 import { raceSummaryHtml, drawRaceSummary, buildSummary, photosHtml } from "./summary";
@@ -51,6 +53,8 @@ import { runToEnd } from "./simulate";
 import { esc, setBack } from "./common";
 import { initPwa } from "./pwa";
 import { jefeDeEquipo } from "../paddock/jefes";
+import { usaReconstruidos } from "./map3d/reconstruidos";
+import { recuerdaGente } from "../paddock/gente";
 
 // las partidas se cargan de IndexedDB antes de pintar nada (ver initStore, al final)
 let season: SeasonState | null = null;
@@ -69,6 +73,11 @@ function finishSession(wk: Weekend, kind: SessionKind, sess: Session, simulada =
   const st = wk.st;
   clearSession();
   wk.finish(sess);
+  if (st.rookieCompleted && st.rookieCompleted.session === kind) {
+    const rd: [number, number] = s.rookieDone ? [s.rookieDone[0], s.rookieDone[1]] : [0, 0];
+    rd[st.rookieCompleted.seat]++;
+    s.rookieDone = rd;
+  }
   // tras el último libre: lo medido del paquete aerodinámico nuevo y, si no lo has decidido, si se monta
   if (!s.gp) settlePkg(s, wk);
   const preVenue = yearOf(s) >= 2027 ? "Baréin" : "Barcelona";
@@ -88,7 +97,8 @@ function finishSession(wk: Weekend, kind: SessionKind, sess: Session, simulada =
     s.preseason = { done: true, results: rows0, longRuns: sess.longRuns, myLaps, fiabBonus };
     s.weekend = null;
     useSeason(s);
-    extra = `<div class="panel"><div class="hd"><span class="t">Balance del test (8 h · ${preVenue})</span></div><div class="bd small">
+    const testH = yearOf(s) >= 2027 ? 9 : 8;
+    extra = `<div class="panel"><div class="hd"><span class="t">Balance del test (${testH} h · ${preVenue})</span></div><div class="bd small">
       Tus pilotos han completado <b>${myLaps} vueltas</b> en la jornada de marzo en Montmeló.${fiabBonus > 0 ? ` El rodaje ha permitido pulir detalles de fiabilidad: <b class="green">−${(fiabBonus * 100).toFixed(1).replace(".", ",")} % averías</b> para toda la temporada ${yearOf(s)}.` : ""}
     </div></div>` + (sess.longRuns.length ? longRunsPanel(sess.longRuns.map((r) => ({ kind, r })), s.playerTeam) : "");
   } else if (kind === "RACE" && s.gp) {
@@ -164,6 +174,7 @@ function finishSession(wk: Weekend, kind: SessionKind, sess: Session, simulada =
   }
   resultsScreen(kind, rows, s, gp, extra, () => (kind === "RACE" || kind === "TEST" ? nav.season() : nav.weekend()), top);
   if (sum) requestAnimationFrame(() => drawRaceSummary(sum));
+  if (kind === "RACE" || kind === "SPRINT") montaPodio3d(rows, kind === "SPRINT" ? `Sprint · ${gp.replace("Gran Premio", "GP")}` : gp.replace("Gran Premio", "GP"), s.playerTeam, st.circuitId, s.seed + st.round);
   animateCounts();
   const sb = document.getElementById("sharebtn");
   if (sb && (kind === "RACE" || kind === "SPRINT")) sb.onclick = () => {
@@ -335,6 +346,18 @@ void claimTab().then(initStore).then(() => {
   if (ajustaCalendario2027(season, !!loadSession())) saveSeason(season!);
   useSeason(season);
   const params = new URLSearchParams(location.search);
+  // Prueba del podio 3D: ?podio=prueba (&equipo=<id> del ganador, &circuito=<id>)
+  if (params.get("podio") === "prueba") {
+    const cid = CIRCUITS[params.get("circuito") ?? ""] ? params.get("circuito")! : "monza";
+    const eqP = TEAMS.find((x) => x.id === params.get("equipo")) ?? TEAMS[1];
+    const gana = DRIVERS.findIndex((d) => d.team.id === eqP.id);
+    const ids = [gana, ...DRIVERS.map((_, i) => i).filter((i) => i !== gana && i % 4 === 1)].slice(0, 3);
+    const rows = ids.map((id) => ({ id, status: "fin", laps: 50 })) as unknown as Parameters<typeof podiumHtml>[0];
+    const gp = String(CIRCUITS[cid].gp);
+    document.getElementById("app")!.innerHTML = podiumHtml(rows, `Podio · ${gp}`, eqP.id);
+    montaPodio3d(rows, gp.replace("Gran Premio", "GP"), eqP.id, cid);
+    return;
+  }
   // Prueba de la presentación del coche 3D (bloque 8c): ?presentacion=prueba (&q=0|1|2, &equipo=<id>)
   if (params.get("presentacion") === "prueba") {
     const qp = params.get("q");
@@ -574,6 +597,11 @@ void claimTab().then(initStore).then(() => {
             ultimaCarrera: { gp: gpCorto, ganador: DRIVERS[0].d.nombre, ganadorEquipoId: DRIVERS[0].team.id, mejorPropio: mejor },
             moral: [{ nombre: "Piloto", moral: tono === "crisis" ? 20 : 65 }],
             tono: tono as "euforia" | "bien" | "normal" | "mal" | "crisis",
+            reaccion: tono === "normal" ? null : {
+              tono: tono as "euforia" | "bien" | "mal" | "crisis",
+              piloto: DRIVERS.find((d) => d.team.id === equipoPrueba)?.d.nombre,
+              aviso: tono === "euforia" ? "Tu equipo sigue celebrando la victoria" : tono === "bien" ? "Buen ambiente en el garaje" : "Caras largas en el garaje",
+            },
             liderEquipoId: orden[0].id,
             rivalEquipoId: orden[1].id,
           };

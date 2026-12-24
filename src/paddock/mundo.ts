@@ -3,6 +3,7 @@
 // por clasificación de constructores, instancia las piezas repetidas (garajes, camiones, bancos, farolas,
 // maceteros, banderolas y coches en garajes) con InstancedMesh para bajar drásticamente las llamadas de dibujo,
 // y extrae las puertas interactivas desde las anclas PUERTA_* / USO_* del contrato (kit3d.ts).
+import { esEdificioPropio, montarEdificios, puertaDe, type EdificioMundo } from "./edificios3d";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { plantar } from "./vegetacion3d";
@@ -379,12 +380,20 @@ export function ordenarConJugadorEnMedio(ordenados: EquipoMundo[], jugador: Equi
   return fila;
 }
 
-/** Carritos de servicio aparcados en el pasillo del paddock (renderizados en 3 InstancedMesh). */
+/** Carritos de servicio aparcados en el pasillo del paddock (los dibuja edificios3d.ts). */
 export const CARRITOS_PADDOCK: readonly { x: number; z: number; rotY: number }[] = [
   { x: -26, z: -4.5, rotY: 0.18 },
   { x: 15.2, z: -5.2, rotY: -0.22 },
   { x: 48, z: -17.5, rotY: 1.52 },
   { x: -48, z: -17.5, rotY: -1.48 },
+];
+
+/** Postes de señales de la plaza (calle.ts aparta el resto de objetos de aquí). */
+const POSTES_PADDOCK: readonly { x: number; z: number; rotY: number }[] = [
+  { x: -15, z: -3.2, rotY: 0.25 },
+  { x: 15, z: -3.2, rotY: -0.25 },
+  { x: -50, z: -12, rotY: 0.3 },
+  { x: 50, z: -12, rotY: -0.3 },
 ];
 
 const CAJA_CARRITO: Caja3D = [[-1.15, 0, -0.68], [1.15, 1.75, 0.68]];
@@ -788,41 +797,6 @@ function construirDetallesPlaza(
   g.name = "plaza_detalles";
   const dummy = new THREE.Object3D();
 
-  // 1. Tótems de señalética F1 en el pasillo compacto (2 draw calls: cuerpo + franja luminosa)
-  const totems: [number, number, number][] = [
-    [-15, -3.2, 0.25],
-    [15, -3.2, -0.25],
-    [-50, -12, 0.3],
-    [50, -12, -0.3],
-  ];
-  const totGeo = new THREE.BoxGeometry(0.9, 2.85, 0.24);
-  totGeo.translate(0, 1.425, 0);
-  const totMat = new THREE.MeshStandardMaterial({ color: 0x1b2029, roughness: 0.48, metalness: 0.35 });
-  const totInst = new THREE.InstancedMesh(totGeo, totMat, totems.length);
-  totInst.castShadow = sombras;
-  totInst.receiveShadow = true;
-
-  const bandGeo = new THREE.BoxGeometry(0.94, 0.28, 0.27);
-  bandGeo.translate(0, 2.48, 0);
-  const bandMat = new THREE.MeshStandardMaterial({
-    color: 0xe10600,
-    emissive: 0xe10600,
-    emissiveIntensity: 0.32,
-    roughness: 0.35,
-  });
-  const bandInst = new THREE.InstancedMesh(bandGeo, bandMat, totems.length);
-  totems.forEach(([x, z, ry], i) => {
-    dummy.position.set(x, 0, z);
-    dummy.rotation.set(0, ry, 0);
-    dummy.scale.set(1, 1, 1);
-    dummy.updateMatrix();
-    totInst.setMatrixAt(i, dummy.matrix);
-    bandInst.setMatrixAt(i, dummy.matrix);
-  });
-  totInst.instanceMatrix.needsUpdate = true;
-  bandInst.instanceMatrix.needsUpdate = true;
-  g.add(totInst, bandInst);
-
   // Jardinera, sustrato y olivo comparten un solo lote en toda la plaza.
   if (maceteros.length) {
     const olivos = plantar("olivo", maceteros.map((m,i) => ({
@@ -874,44 +848,6 @@ function construirDetallesPlaza(
   cajaInst.instanceMatrix.needsUpdate = true;
   g.add(cajaInst);
 
-  // 5. Carritos de servicio / golf carts low-poly en bordes despejados del pasillo (3 draw calls)
-  if (CARRITOS_PADDOCK.length) {
-    const chasisGeo = new THREE.BoxGeometry(2.05, 0.34, 1.15);
-    chasisGeo.translate(0, 0.28, 0);
-    const chasisMat = new THREE.MeshStandardMaterial({ color: 0x1a1e26, roughness: 0.78, metalness: 0.2 });
-    const chasisInst = new THREE.InstancedMesh(chasisGeo, chasisMat, CARRITOS_PADDOCK.length);
-    chasisInst.castShadow = sombras;
-    chasisInst.receiveShadow = true;
-
-    const cuerpoGeo = new THREE.BoxGeometry(1.78, 0.56, 1.06);
-    cuerpoGeo.translate(0, 0.62, 0);
-    const cuerpoMat = new THREE.MeshStandardMaterial({ color: 0xedf1f6, roughness: 0.42, metalness: 0.12 });
-    const cuerpoInst = new THREE.InstancedMesh(cuerpoGeo, cuerpoMat, CARRITOS_PADDOCK.length);
-    cuerpoInst.castShadow = sombras;
-    cuerpoInst.receiveShadow = true;
-
-    const techoGeo = new THREE.BoxGeometry(1.52, 0.1, 1.08);
-    techoGeo.translate(-0.08, 1.66, 0);
-    const techoMat = new THREE.MeshStandardMaterial({ color: 0xc8d0dc, roughness: 0.52, metalness: 0.18 });
-    const techoInst = new THREE.InstancedMesh(techoGeo, techoMat, CARRITOS_PADDOCK.length);
-    techoInst.castShadow = sombras;
-    techoInst.receiveShadow = true;
-
-    CARRITOS_PADDOCK.forEach((c, i) => {
-      dummy.position.set(c.x, 0, c.z);
-      dummy.rotation.set(0, c.rotY, 0);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      chasisInst.setMatrixAt(i, dummy.matrix);
-      cuerpoInst.setMatrixAt(i, dummy.matrix);
-      techoInst.setMatrixAt(i, dummy.matrix);
-    });
-    chasisInst.instanceMatrix.needsUpdate = true;
-    cuerpoInst.instanceMatrix.needsUpdate = true;
-    techoInst.instanceMatrix.needsUpdate = true;
-    g.add(chasisInst, cuerpoInst, techoInst);
-  }
-
   return g;
 }
 
@@ -944,7 +880,7 @@ export async function montarRecinto3D(
   const plantillas = new Map<string, Pieza>();
   await Promise.all(
     clavesUnicas.map(async (clave) => {
-      if (clave === "exterior/macetero") return;
+      if (clave === "exterior/macetero" || esEdificioPropio(clave)) return;
       const p = await cargaPieza("paddock", clave);
       if (p) plantillas.set(clave, p);
     }),
@@ -967,6 +903,7 @@ export async function montarRecinto3D(
   }
 
   const puertaPorId = new Map(plano.puertas.map((p) => [p.id, p]));
+  const propios: EdificioMundo[] = [];
   const cochesGaraje: CocheGaraje[] = [];
   const modulosGaraje: ModuloGaraje[] = [];
   const rotulosGaraje: RotuloGaraje[] = [];
@@ -979,6 +916,19 @@ export async function montarRecinto3D(
 
   for (const [clave, items] of porClave.entries()) {
     if (clave === "exterior/macetero") { stats.piezasCargadas += items.length; continue; }
+    if (esEdificioPropio(clave)) {
+      for (const item of items) {
+        propios.push({ id: item.id, clave, x: item.x, z: item.z, rotY: item.rotY, equipoId: item.equipoId, nombre: item.equipoNombre ?? item.etiqueta ?? "", color: item.color ?? "#c8ccd0", color2: item.color2 ?? `#${equipo2(item.color ?? "#8a909b").getHexString()}` });
+        const puerta = puertaPorId.get(item.id), fx = Math.sin(item.rotY), fz = Math.cos(item.rotY), d = puertaDe(clave);
+        if (puerta) {
+          const x = item.x + fz * d.x + fx * d.z, z = item.z - fx * d.x + fz * d.z;
+          puerta.pos = { x, z };
+          puerta.umbral = { x: x + fx * 2.1, z: z + fz * 2.1 };
+        }
+      }
+      stats.piezasCargadas += items.length;
+      continue;
+    }
     const plantilla = plantillas.get(clave);
 
     if (!plantilla) {
@@ -1031,17 +981,6 @@ export async function montarRecinto3D(
         }
         if (item.equipoNombre) {
           rotulosGaraje.push({ x: pos.x, z: pos.z, rotY: item.rotY, nombre: item.equipoNombre, color: item.color ?? "#8a909b", color2: item.color2, esJugador: item.esJugador });
-          // R1: el mismo cartel en la trasera (la fachada que da al paddock): la pieza girada 180° sobre su centro
-          const ancho = paddockJson.garajes.anchoModulo;
-          rotulosGaraje.push({
-            x: pos.x + Math.cos(item.rotY) * ancho,
-            z: pos.z - Math.sin(item.rotY) * ancho,
-            rotY: item.rotY + Math.PI,
-            nombre: item.equipoNombre,
-            color: item.color ?? "#8a909b",
-            color2: item.color2,
-            esJugador: item.esJugador,
-          });
         }
         for (const cName of ["COCHE_1", "COCHE_2"]) {
           const anc = ancla(plantilla.plantilla, cName);
@@ -1062,6 +1001,9 @@ export async function montarRecinto3D(
         dummy.rotation.set(0, item.rotY, 0);
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
+        // la trasera, que da al paddock, la levanta edificios3d.ts
+        vecTmp.set(5, 0, -10).applyMatrix4(dummy.matrix);
+        propios.push({ id: `trasera_${item.id}`, clave: "plaza/garaje", x: vecTmp.x, z: vecTmp.z, rotY: item.rotY + Math.PI, equipoId: item.equipoId, nombre: item.equipoNombre ?? "", color: item.color ?? "#8a909b", color2: item.color2 ?? `#${equipo2(item.color ?? "#8a909b").getHexString()}` });
         modulosGaraje.push({ matriz: dummy.matrix.clone(), color: item.color ?? "#8a909b", esJugador: item.esJugador });
       }
     }
@@ -1219,6 +1161,12 @@ export async function montarRecinto3D(
   const detalleGarajes = montarDetalleGarajes(modulosGaraje);
   if (detalleGarajes) grupo.add(detalleGarajes.grupo);
 
+  // Hospitalities, sala de prensa, dirección de carrera y lo que hay suelto en la plaza
+  const suelto = (clave: string) => (p: { x: number; z: number; rotY: number }, i: number): EdificioMundo => ({ ...p, id: `${clave}_${i}`, clave, nombre: "", color: ["#e8eaec", plano.ordenEquipos[0]?.color ?? "#c8141f", "#2f3b46", "#dfe3e6"][i % 4], color2: "#c8141f" });
+  propios.push(...CARRITOS_PADDOCK.map(suelto("plaza/carrito")), ...POSTES_PADDOCK.map(suelto("plaza/poste")));
+  const edificios = montarEdificios(propios, sombrasIniciales);
+  grupo.add(edificios.grupo);
+
   // El nombre de cada equipo en el cartel de su garaje (1 draw call para todos)
   const rotulos = cajaRotulo ? construirRotulosGaraje(rotulosGaraje, cajaRotulo) : null;
   if (rotulos) grupo.add(rotulos);
@@ -1252,7 +1200,7 @@ export async function montarRecinto3D(
       sombras = on;
       grupo.traverse((o: any) => {
         if ((o.isMesh || o.isInstancedMesh) && o.name !== "NAV" && o.name !== "halos_puertas") {
-          o.castShadow = on;
+          o.castShadow = on && !o.userData.sinSombra;
           o.receiveShadow = true;
         }
       });
@@ -1264,6 +1212,7 @@ export async function montarRecinto3D(
     dispose() {
       garajesVivos.dispose();
       detalleGarajes?.dispose();
+      edificios.dispose();
       texPanel?.dispose();
       for (const m of materialesPropios) m.dispose();
       for (const t of texturasPropias) t.dispose();

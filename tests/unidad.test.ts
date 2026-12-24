@@ -227,11 +227,16 @@ test("bandera roja: al pit-lane en fila, vuelta tras el coche de seguridad y sal
 });
 
 test("bandera roja: los doblados salen primero del pit-lane, se desdoblan y se ponen a la cola", () => {
-  const s = benchRace("silverstone", 3);
-  const L = s.L;
-  while (s.leaderLap < 40 && !s.finished) s.step();
-  const lead = s.order()[0];
-  const lapped = s.order().filter((c) => c.loc === "track" && lead.s - c.s > L).map((c) => c.id);
+  // la primera semilla con algún doblado a esas alturas de la carrera
+  const conDoblados = (semilla: number) => {
+    const s = benchRace("silverstone", semilla);
+    while (s.leaderLap < 40 && !s.finished) s.step();
+    const lead = s.order()[0];
+    return { s, lapped: s.order().filter((c) => c.loc === "track" && lead.s - c.s > s.L).map((c) => c.id) };
+  };
+  let caso = conDoblados(3);
+  for (let semilla = 4; semilla <= 8 && !caso.lapped.length; semilla++) caso = conDoblados(semilla);
+  const { s, lapped } = caso, L = s.L;
   assert.ok(lapped.length > 0, "hay doblados");
   s.redFlag("prueba");
   const ord0 = s.order().filter((c) => c.loc === "track").map((c) => c.id);
@@ -265,7 +270,7 @@ test("circuitos 3D: trazado, sentido y configuración de boxes de los 31 circuit
   const envDir = path.join(process.cwd(), "public", "assets", "env-tracks");
   const files = fs.readdirSync(dir).filter((f) => f.endsWith(".json")).sort();
   assert.equal(files.length, 31, "deben existir 31 circuitos");
-  const leftPits = new Set(["austin", "baku", "estambul", "imola", "interlagos", "jeddah", "lasvegas", "montreal", "singapur", "yasmarina"]);
+  const leftPits = new Set(["austin", "baku", "estambul", "imola", "interlagos", "jeddah", "lasvegas", "montreal", "singapur"]);
 
   for (const f of files) {
     const id = f.replace(/\.json$/, "");
@@ -309,6 +314,12 @@ test("circuitos 3D: trazado, sentido y configuración de boxes de los 31 circuit
       const nPts = tr.curv.length, win = Math.round(45 / tr.ds);
       for (const br of bridges) {
         const sMod = ((br.s % tr.length) + tr.length) % tr.length;
+        // Con los pilares medidos en la foto vale cualquier sitio, mientras no pisen la pista.
+        if (br.right !== undefined) {
+          const giro = Math.cos(((br.angle ?? 0) * Math.PI) / 180), medio = tr.wReal * (tr.wr?.[Math.floor(sMod / tr.ds)] ?? 1);
+          for (const m of [br.right, br.left!]) assert.ok(m * giro > medio, `${id}: un pilar del puente s=${br.s} pisa la pista`);
+          continue;
+        }
         assert.ok(sMod < tr.length - d.boxes.entrada && sMod > d.boxes.salida, `${id}: pórtico s=${br.s} cae en la zona de boxes`);
         const center = Math.floor(sMod / tr.ds) % nPts;
         let acc = 0;

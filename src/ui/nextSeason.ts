@@ -298,6 +298,17 @@ export function buildNextSeason(s: SeasonState, choices: { keep: boolean; sign?:
     const names = spr.sprintIds.map((id) => CIRCUITS[id]?.gp.replace("Gran Premio de ", "").replace(/ \(.*\)$/, "") ?? id);
     winterNews.push(`📅 Sprints ${y} (${spr.sprintIds.length}${oficial27 ? ", los del calendario oficial" : " al azar"}): ${names.join(", ")}.`);
   }
+  let rookieFine = 0;
+  if (y - 1 >= 2027) {
+    const prevCalLen = (s.calendar ?? CALENDARS.corta.ids).length;
+    const target = prevCalLen >= 18 ? 2 : 1;
+    const rd = s.rookieDone ?? [0, 0];
+    const missed = Math.max(0, target - rd[0]) + Math.max(0, target - rd[1]);
+    if (missed > 0) {
+      rookieFine = missed * 0.5;
+      winterNews.push(`⚖️ Multa FIA (Art. B1.7.3): faltaron ${missed} ${missed === 1 ? "sesión" : "sesiones"} obligatorias de novato en ${y - 1} (−${rookieFine.toFixed(1)} M€ del presupuesto de desarrollo).`);
+    }
+  }
 
   const next: SeasonState = {
     v: 1, playerTeam: s.playerTeam, seed, round: 0, weekend: null, rounds: [],
@@ -308,8 +319,8 @@ export function buildNextSeason(s: SeasonState, choices: { keep: boolean; sign?:
     history: [...(s.history ?? []), rec],
     // el reparto ATR del año que viene sale de la clasificación de constructores de este
     atrOrder: teamStandings(s, fin).map((x) => x.team.id),
-    // las cláusulas que has pagado salen del presupuesto de desarrollo
-    devBonus: -out.cost,
+    // las cláusulas que has pagado (y posibles multas FIA) salen del presupuesto de desarrollo
+    devBonus: -out.cost - rookieFine,
     // la moral vuelve a medias hacia lo normal en invierno; las rivalidades se enfrían, pero no se olvidan
     ...(s.moral ? { moral: Object.fromEntries(Object.entries(s.moral).map(([n, m]) => [n, Math.round((MORAL0 + (m - MORAL0) * 0.5) * 10) / 10])) } : {}),
     ...(s.hitos ? { hitos: s.hitos } : {}),

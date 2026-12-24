@@ -1,0 +1,293 @@
+// Paso por boxes en 3D: el recorrido, las velocidades y las fases (src/ui/map3d/boxes.ts) sobre la simulación de verdad.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { CIRCUITS, TEAMS } from "../src/ui/data";
+import { buildTrack } from "../src/sim/track";
+import { FILA_GARAJES, repartoBoxes } from "../src/sim/cajones";
+import { Weekend, newWeekend } from "../src/sim/weekend";
+import type { SessionKind } from "../src/sim/session";
+import { buildTrackData } from "../src/ui/map3d/trazado";
+import { getTrackVisual } from "../src/ui/trackVisuals";
+import { avanceSonido, enGatos, mecanicos, ruedaEn, semaforo, sinMorro, tiemposParada } from "../src/ui/map3d/parada";
+import { PasoBoxes, alzaCalle, calleSintetica, crearRecorrido, distanciaCalle, duracion, enPlan, esperaLibre, planLlegada, planSalida, puntoDe, recorridoDe, seguir } from "../src/ui/map3d/boxes";
+
+const IDS = Object.keys(CIRCUITS), N = TEAMS.length;
+/** Circuito con la calle paralela a la recta (sin el carril de OSM, que se descarga con el juego). */
+function monta(id: string, sesion: SessionKind = "RACE", semilla = 42) {
+  const def = JSON.parse(JSON.stringify(CIRCUITS[id])), track = buildTrack(def) as any;
+  const st = newWeekend(1, def, TEAMS, semilla);
+  for (const d of st.days as any[]) d.scenario = "seco";
+  const wk = new Weekend(st, track, TEAMS, "-");
+  st.next = wk.sessions().indexOf(sesion);
+  const sess = wk.build(sesion) as any, T = buildTrackData(track, id, null) as any, R = crearRecorrido(T, track, calleSintetica(T, track));
+  const largo = T.L - track.pit.entry + track.pit.exit, hueco = (T.pitBoxB - T.pitBoxA) / N;
+  const fracciones = new Map<string, number>(TEAMS.map((t, k) => [t.id, (T.pitBoxA + (k + 0.5) * hueco) / largo]));
+  return { track, T, R, sess, hueco, fracciones, paso: new PasoBoxes({ T, track, sess, R, fracciones, hueco }) };
+}
+
+test("los garajes de la simulación son los que se dibujan", () => {
+  for (const id of IDS) {
+    assert.deepEqual(FILA_GARAJES[id], getTrackVisual(id).pitBoxRange, `${id}: si cambias pitBoxRange, copia el valor en src/sim/cajones.ts (mueve los resultados)`);
+    const track = buildTrack(CIRCUITS[id]) as any, T = buildTrackData(track, id, null) as any;
+    assert.ok(Math.abs(track.pit.zona.boxA - T.pitBoxA) < 0.01 && Math.abs(track.pit.zona.boxB - T.pitBoxB) < 0.01, id);
+  }
+});
+
+test("el tiempo del pit-lane se reparte entero y a velocidades creíbles", () => {
+  for (const id of IDS) {
+    const { pit, length } = buildTrack(CIRCUITS[id]) as any, total = pit.laneLength / pit.limit;
+    const r = repartoBoxes(pit.zona, length - pit.entry + pit.exit, total, pit.limit);
+    assert.ok(Math.abs(r.entra + (pit.zona.boxB - pit.zona.boxA) / r.v + r.sale - total) < 1e-6, id);
+    assert.ok(r.entra > 1 && r.sale > 1, `${id}: ${r.entra.toFixed(1)} / ${r.sale.toFixed(1)} s`);
+    assert.ok(r.v / pit.limit > 0.79 && r.v / pit.limit < 1.16, `${id}: ${(r.v * 3.6).toFixed(0)} km/h`);
+  }
+});
+
+test("el recorrido es continuo, sin quiebros, y pasa por la calle", () => {
+  const a: any = {}, b: any = {};
+  // los que se juegan con esta calle: los demás llevan la de OSM, y la paralela se pliega en alguna curva (Austin)
+  for (const id of ["monaco", "baku", "jeddah", "lasvegas", "interlagos", "yasmarina", "silverstone", "suzuka", "spa"]) {
+    const { R, T } = monta(id);
+    for (let d = 1; d < R.largo; d++) {
+      puntoDe(R, d - 1, R.W, a); puntoDe(R, d, R.W, b);
+      const p = Math.hypot(b.x - a.x, b.z - a.z);
+      assert.ok(p > 0.5 && p < 1.5, `${id} d=${d}: avanza ${p.toFixed(2)} m`);
+    }
+    assert.ok(R.dEntrada < R.dA && R.dA < R.dB && R.dB < R.dSalida && R.dSalida < R.largo, id);
+    assert.equal(R.lado, (T.pitInv ? -1 : 1) * T.PS);
+    puntoDe(R, (R.dA + R.dB) / 2, R.W, a);
+    assert.ok(distanciaCalle(R, a.x, a.z) < 1.1);
+    assert.ok(Math.abs(recorridoDe(R, R.sIni - 50) + 50) < 1e-6 && Math.abs(recorridoDe(R, R.sFin + 50) - R.largo - 50) < 1e-3);
+  }
+});
+
+test("los planes cumplen los tiempos sin aceleraciones imposibles", () => {
+  for (const id of IDS) {
+    const { paso, sess, R, track } = monta(id), total = track.pit.laneLength / track.pit.limit;
+    for (const c of [sess.cars[0], sess.cars.at(-1)]) {
+      const dC = paso.cajon(c.team.id), T = sess.tiempoCajon(c), l = planLlegada(paso.M, dC, T, 1, Math.min(R.dEntrada - 300, -10)), s = planSalida(paso.M, dC, total - T, 1);
+      assert.ok(Math.abs(enPlan(l.plan, 1e9).d - dC) < 1e-3 && l.plan.v.at(-1) === 0, `${id}: para en su cajón`);
+      assert.ok(l.desvio < 1.6 && l.desvio > -0.05, `${id} ${c.team.id}: llega ${l.desvio.toFixed(2)} s tarde`);
+      assert.ok(Math.abs(s.desvio) < 2.2, `${id} ${c.team.id}: vuelve a la pista con ${s.desvio.toFixed(2)} s`);
+      for (const p of [l.plan, s.plan]) for (let i = 1; i < p.t.length; i++) {
+        const a = (p.v[i] - p.v[i - 1]) / Math.max(1e-6, p.t[i] - p.t[i - 1]);
+        assert.ok(a < 13 && a > -49, `${id}: ${a.toFixed(0)} m/s²`);
+      }
+      assert.ok(duracion(l.plan) > 0);
+    }
+  }
+});
+
+test("seguir alcanza al objetivo sin pasarse de aceleración", () => {
+  const e = { d: 0, v: 22 }; let obj = 0, antes = e.v;
+  for (let t = 0; t < 60; t += 0.05) { obj += 70 * 0.05; seguir(e, { d: obj, v: 70 }, 0.05); assert.ok(Math.abs(e.v - antes) < 2.2); antes = e.v; }
+  assert.ok(Math.abs(e.d - obj) < 0.5, `queda a ${(obj - e.d).toFixed(1)} m`);
+});
+
+/** Corre la sesión y mide lo que avanza cada coche entre dos pasos mientras está en boxes. */
+function sigueBoxes(id: string, sesion: SessionKind, hasta: (s: any) => boolean, prepara?: (s: any) => void) {
+  const { sess, paso, R } = monta(id, sesion), antes = new Map<number, any>(), o: any = {};
+  let salto = 0, paradas = 0, peor = "", movido = 0;
+  for (let n = 0; n < 200000 && !hasta(sess); n++) {
+    prepara?.(sess);
+    sess.step();
+    for (const c of sess.cars) {
+      const b = paso.coche(c, c.s, sess.wall, 0), a = antes.get(c.id);
+      if (!b || b.pista) { antes.delete(c.id); continue; }
+      puntoDe(R, b.d, R.W, o);
+      const l = b.lat * R.lado * R.W * o.wr, x = o.x + o.rx * l, z = o.z + o.rz * l;
+      if (a && a.cose === b.cose) { const v = Math.hypot(x - a.x, z - a.z) / sess.dt; if (Math.abs(v - a.v) > salto && a.v >= 0) { salto = Math.abs(v - a.v); peor = `${c.d.abrev} ${a.loc}>${c.loc} d=${b.d.toFixed(0)}`; } a.v = v; Object.assign(a, { x, z, loc: c.loc }); }
+      else antes.set(c.id, { x, z, v: -1, loc: c.loc, cose: b.cose });
+      if (c.pit && b.pf > b.pA + 0.012 && b.pf < b.pB - 0.005) { movido = Math.max(movido, Math.abs(b.v)); paradas++; }
+    }
+  }
+  return { salto, peor, paradas, movido, sess };
+}
+
+test("carrera: entra, para quieto y sale sin saltos, también en la cola del compañero", () => {
+  for (const id of ["silverstone", "monaco"]) {
+    let hecho = false, cola = 0;
+    const r = sigueBoxes(id, "RACE", (s) => s.leaderLap >= 12, (s) => {
+      for (const c of s.cars) if (c.pit?.wait > 0) cola++;
+      if (hecho || s.leaderLap < 5) return;
+      hecho = true;
+      for (const e of [0, 5, 10]) for (const c of s.cars.filter((c: any) => c.team.id === TEAMS[e].id)) c.pitRequest ??= c.e.sets.find((k: any) => k !== c.tyres && !k.returned && (k.c === "M" || k.c === "H"))!.id;
+    });
+    assert.ok(r.paradas > 50, `${id}: hay paradas`);
+    assert.ok(r.salto < 6, `${id}: salto de ${r.salto.toFixed(1)} m/s (${r.peor})`);
+    assert.ok(r.movido < 0.1, `${id}: se mueve en el cajón a ${r.movido.toFixed(2)} m/s`);
+    assert.ok(cola > 0, `${id}: alguno espera en la cola`);
+  }
+});
+
+test("libres: sale del garaje y vuelve a él sin saltos", () => {
+  let salen = 0, dentro = 0;
+  const r = sigueBoxes("interlagos", "FP1", (s) => s.partT > 1500, (s) => { for (const c of s.cars) { if (c.loc === "lane_out") salen++; if (c.loc === "lane_in") dentro++; } });
+  assert.ok(salen > 0 && dentro > 0);
+  assert.ok(r.salto < 6, `salto de ${r.salto.toFixed(1)} m/s (${r.peor})`);
+});
+
+test("parada: baja de los gatos con las cuatro ruedas puestas y antes de salir", () => {
+  for (const [dura, pen, morro] of [[1.9, 0, false], [2.4, 0, false], [7, 0, false], [7.4, 5, false], [10, 0, true], [1.2, 5, false]] as [number, number, boolean][]) {
+    const T = tiemposParada(dura, pen, morro, 0.6), que = `${dura} s, sanción ${pen}, morro ${morro}`;
+    assert.equal(enGatos(T, 0), 0, que); assert.equal(enGatos(T, dura - 0.1), 0, que);
+    assert.equal(semaforo(T, dura - 0.2), "ambar", que); assert.equal(semaforo(T, dura), "verde", que);
+    for (let i = 0; i < 4; i++) {
+      const r = T.ruedas[i];
+      assert.ok(r.every((x, k) => !k || x >= r[k - 1]) && r[0] >= T.empieza && r[4] <= T.baja + 1e-6, `${que}: rueda ${i} ${r.map((x) => x.toFixed(2))}`);
+      assert.ok(ruedaEn(T, i, -1, 1).puesta && ruedaEn(T, i, T.baja, 1).puesta && !ruedaEn(T, i, (r[1] + r[3]) / 2, 1).puesta, que);
+      assert.ok(enGatos(T, r[1]) > 0.5 || pen > dura, `${que}: quita la rueda sin levantarlo`);
+    }
+    assert.equal(sinMorro(T, dura - 0.3), false, que);
+    assert.ok(avanceSonido(T, T.ruedas[0][0] + 0.01) >= 0.12 && avanceSonido(T, T.ruedas[0][3] + 0.01) >= 0.52);
+  }
+});
+
+test("parada: nadie en el camino del coche cuando entra ni cuando sale", () => {
+  const T = tiemposParada(2.4);
+  for (const lado of [1, -1]) {
+    // el coche entra y sale en diagonal desde el lado de la calle (el contrario al garaje)
+    const cruza = (t: number, x: number, z: number) => {
+      const s = t < 0 ? -5 * t * t : t < T.dura ? 0 : 5.5 * (t - T.dura) ** 2, f = Math.min(1, Math.abs(s) / 20), l = -lado * 5.5 * f * f * (3 - 2 * f);
+      return Math.abs(x - s) < 2.75 && Math.abs(z - l) < 0.95;
+    };
+    for (let t = -2.2; t < 6; t += 0.02) {
+      if (t > 0 && t < T.dura) continue;
+      for (const m of mecanicos(T, t, lado, lado * 7)) assert.ok(!cruza(t, m.x, m.z), `lado ${lado} t=${t.toFixed(2)}: (${m.x.toFixed(1)}, ${m.z.toFixed(1)})`);
+    }
+    assert.equal(mecanicos(T, -7, lado, lado * 7).length, 0);
+    assert.equal(mecanicos(T, 1, lado, lado * 7).length, 14);
+  }
+});
+
+test("esperaLibre deja pasar a los que vienen y no se mete entre dos si no cabe", () => {
+  assert.equal(esperaLibre(0, [], 0.8), 0);
+  assert.equal(esperaLibre(0, [[5, 5, 5]], 0.8), 0);
+  assert.ok(Math.abs(esperaLibre(0, [[0.3, 0.3, 0.3]], 0.8) - 1.1) < 1e-9);
+  assert.ok(Math.abs(esperaLibre(0, [[1.8, 1.8], [0.3, 0.3]], 0.8) - 2.6) < 1e-9);
+  // sale delante, pero el otro lo alcanzaría antes del final
+  assert.ok(esperaLibre(0, [[2, -1]], 0.8) >= 2.8);
+});
+
+test("clasificación: salen todos a la vez y ninguno va encima de otro en la calle", () => {
+  const { sess, paso, R } = monta("interlagos", "Q"), solapes = new Set<string>();
+  let salen = 0;
+  while (sess.partT < 700 && sess.parts.length) {
+    sess.step();
+    const v = sess.cars.map((c: any) => [c, paso.coche(c, c.s, sess.wall, 0)]).filter(([c, b]: any) => b && !b.pista && b.gar === 0 && c.loc !== "track") as [any, any][];
+    salen = Math.max(salen, sess.cars.filter((c: any) => c.loc === "lane_out").length);
+    for (const [c, a] of v) for (const [o, b] of v) if (c.id < o.id && Math.abs(a.d - b.d) < 5 && Math.abs(a.lat - b.lat) * R.W < 1.5) solapes.add(`${c.d.abrev}-${o.d.abrev}`);
+  }
+  assert.ok(salen >= 5, `coinciden ${salen} en la calle`);
+  assert.ok(solapes.size <= 1, `se solapan ${[...solapes].join(", ")}`);
+});
+
+test("clasificación: en la simulación los coches no van uno encima de otro por la pista", () => {
+  let solape = 0, vueltas = 0;
+  for (const id of ["monaco", "singapur"]) {
+    const { sess } = monta(id, "Q"), L = sess.L;
+    while (!sess.finished && sess.t < 9000) {
+      sess.step();
+      const on = sess.onTrack.filter((c: any) => c.loc === "track");
+      for (let i = 0; i < on.length; i++) for (let k = 1; k < Math.min(4, on.length); k++) {
+        const b = on[i], a = on[(i - k + on.length) % on.length], hueco = (((a.s - b.s) % L) + L) % L;
+        if (hueco < 5.2 && Math.abs(a.lat - b.lat) < 1.85) solape += 0.05;
+      }
+    }
+    vueltas += sess.cars.reduce((n: number, c: any) => n + c.lapTimes.length, 0);
+  }
+  assert.ok(vueltas > 120, `${vueltas} vueltas`);
+  assert.ok(solape < 3, `${solape.toFixed(1)} s solapados`); // eran decenas
+});
+
+test("el que vuelve a la entrada sin haber alcanzado aún a la simulación entra por el carril, no pegado a los garajes", () => {
+  const { R, T, sess, paso } = monta("estambul"), c = sess.cars[0], dt = 0.05, v = 40;
+  Object.assign(c, { loc: "track", pitRequest: true, pitHold: false, v });
+  let s = R.sIni - 150, w = 100;
+  paso.coche(c, s, w, 0);
+  // como queda tras una parada: aún «sale» y va 8 m por detrás
+  const e = (paso as any).e.get(c.id);
+  Object.assign(e, { modo: "sale", enPistaS: false, d: recorridoDe(R, s) - 8, v, dSale: (R.dA + R.dB) / 2, de: "cajon", esq: 0 });
+  let antes = e.d, dentro = 0;
+  while (recorridoDe(R, s) < R.dEntrada - 2) {
+    s += v * dt; w += dt;
+    const p = paso.coche(c, s, w, 0)!;
+    assert.ok(p, "se sigue dibujando desde aquí");
+    assert.ok(p.d - antes > 0 && p.d - antes < v * dt * 1.5, `avanza ${(p.d - antes).toFixed(2)} m`);
+    antes = p.d;
+    if (p.d > 0) { dentro++; assert.ok(Math.abs(p.lat) < 0.3, `a ${p.d.toFixed(0)} m va a ${p.lat.toFixed(2)} del centro del carril`); }
+  }
+  assert.ok(dentro > 5 && T.L > 0);
+});
+
+test("bandera roja: el que ya había dejado la calle de su parada entra por el carril, no pegado a los garajes", () => {
+  const { R, sess, paso } = monta("barcelona"), c = sess.cars[0], dt = 0.05, v = 30;
+  Object.assign(c, { loc: "track", pitRequest: null, v });
+  let s = R.sIni - 100, w = 100;
+  paso.coche(c, s, w, 0);
+  // una vuelta después de su parada todavía «sale», unos metros por detrás de la simulación
+  Object.assign((paso as any).e.get(c.id), { modo: "sale", enPistaS: false, d: recorridoDe(R, s) - 8, v, dSale: (R.dA + R.dB) / 2, de: "cajon", esq: 0 });
+  c.redQ = { entry: s, at: s + 600, held: false };
+  c.s = s;
+  let dentro = 0;
+  while (recorridoDe(R, s) < R.dA - 80) {
+    s += v * dt; w += dt; c.s = s;
+    const p = paso.coche(c, s, w, 0);
+    if (p && p.d > 0) { dentro++; assert.ok(Math.abs(p.lat) < 0.3, `a ${p.d.toFixed(0)} m va a ${p.lat.toFixed(2)} del centro del carril`); }
+  }
+  assert.ok(dentro > 5);
+});
+
+test("al salir de boxes, la trazada no se recupera en plena horquilla si hay sitio antes", () => {
+  for (const id of Object.keys(CIRCUITS)) {
+    const { R, track } = monta(id), s1 = R.sFin - R.posterior;
+    const curva = (d: number) => Math.abs(track.curv[Math.floor(((s1 + d) % track.length) / track.ds) % track.curv.length]);
+    assert.ok(R.posterior > 80 && R.posterior <= 141, `${id}: ${R.posterior} m`);
+    if (R.posterior < 138) assert.ok(curva(R.posterior) < 0.015 && curva(140) > 0.025, `${id}: solo se acorta para no acabar en la curva`);
+  }
+});
+
+test("el que una vuelta después de parar no ha alcanzado a la simulación pasa la entrada por la pista", () => {
+  const { R, sess, paso } = monta("spielberg"), c = sess.cars[0], dt = 0.05, v = 50;
+  Object.assign(c, { loc: "track", pitRequest: null, v });
+  let s = R.sIni - 60, w = 100;
+  paso.coche(c, s, w, 0);
+  Object.assign((paso as any).e.get(c.id), { modo: "sale", enPistaS: false, d: recorridoDe(R, s) - 50, v, dSale: (R.dA + R.dB) / 2, de: "cajon", esq: 0 });
+  for (let k = 0; k < 60; k++) {
+    s += v * dt; w += dt; c.s = s;
+    const p = paso.coche(c, s, w, 0);
+    assert.ok(!p || p.pista, `a ${(s - R.sIni).toFixed(0)} m de la entrada va por la calle de boxes`);
+  }
+});
+
+test("la salida de boxes de Estambul reparte la bajada de la curva 1, y las calles sin rampa excesiva no cambian", () => {
+  const rampa = (T: any, track: any) => {
+    const R = crearRecorrido(T, track, calleSintetica(T, track)), a: any = {}, b: any = {};
+    let peor = 0;
+    for (let d = 0; d + 8 < R.largo; d++) peor = Math.max(peor, Math.abs(puntoDe(R, d + 8, R.W, b).y - puntoDe(R, d, R.W, a).y) / 8);
+    return peor;
+  };
+  const { T, track } = monta("estambul"), antes = rampa(T, track);
+  (T as any).pitAlza = alzaCalle(T, track);
+  assert.ok(antes > 0.15 && rampa(T, track) < 0.1, `de ${antes.toFixed(3)} a ${rampa(T, track).toFixed(3)}`);
+  for (const s of [track.pit.entry + T.pitBoxA + 5, track.pit.entry + T.pitBoxB - 5]) assert.equal((T as any).pitAlza[Math.floor((s % T.L) / T.ds)], 0, "los garajes no se mueven");
+  const z = monta("zandvoort");
+  assert.equal(alzaCalle(z.T, z.track), null);
+});
+
+test("la salida de Yas Marina cruza por debajo de la pista y acaba al otro lado", () => {
+  const { T, R } = monta("yasmarina"), boxes = CIRCUITS.yasmarina.boxes as any, pt = T.pitTunnel, o: any = {};
+  assert.deepEqual([boxes.lado, boxes.ladoSalida], ["derecha", "izquierda"]);
+  assert.ok(pt.cruce, "si ladoSalida es el otro lado, el túnel tiene que cruzar");
+  const lateral = (s: number) => { puntoDe(R, recorridoDe(R, s < 1000 && s < R.sIni ? s + T.L : s), T.W_REAL, o); const i = Math.round((o.s % T.L) / T.ds) % T.n; return { l: (o.x - T.X[i]) * o.rx + (o.z - T.Z[i]) * o.rz, y: o.y - T.H[i], W: T.W_REAL * T.wr[i] }; };
+  assert.ok(lateral(pt.s0).l > 10, "baja por la derecha");
+  assert.ok(lateral(pt.s1).l < -10, "sube por la izquierda");
+  let debajo = 0;
+  for (let i = 0; i < R.n; i++) {
+    const s = R.s[i] % T.L; if (s < pt.s0 || s > pt.s1) continue;
+    const l = R.latU[i] * R.W + R.latM[i], k = Math.round(s / T.ds) % T.n;
+    // media calle más un metro de piano: ahí el techo tiene que caber entre el coche y la calzada
+    if (Math.abs(l) < T.W_REAL * T.wr[k] + 1.9) { debajo++; assert.ok(R.ay[i] - T.H[k] < -1.9, `a ${s.toFixed(0)} m va a ${(R.ay[i] - T.H[k]).toFixed(1)} m de la pista`); }
+  }
+  assert.ok(debajo > 5, "pasa por debajo de la calzada");
+});

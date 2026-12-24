@@ -3,97 +3,53 @@
   "boxes": "moderna",
   "biome": "seco",
   "kerbs": [
-    12852774,
-    15461872
+    15125276,
+    12853291
   ],
   "kerbWidth": 1.25,
   "kerbAstroturf": false,
   "kerbZones": [
     {
       "s0": 175,
-      "s1": 430,
+      "s1": 426,
       "side": 0,
       "style": "sawtooth",
       "width": 1.25
     },
     {
-      "s0": 1275,
-      "s1": 1890,
+      "s0": 1263,
+      "s1": 1876,
       "side": 0,
       "style": "sawtooth",
       "width": 1.25
     },
     {
-      "s0": 2270,
-      "s1": 2770,
+      "s0": 2261,
+      "s1": 2777,
       "side": 0,
       "style": "flat",
       "width": 1.3
     },
     {
-      "s0": 3060,
-      "s1": 3340,
+      "s0": 3067,
+      "s1": 3342,
       "side": 0,
       "style": "sawtooth",
       "width": 1.25
     },
     {
-      "s0": 3710,
-      "s1": 3840,
+      "s0": 3713,
+      "s1": 3842,
       "side": 0,
       "style": "high",
       "width": 1.35
     },
     {
-      "s0": 4570,
-      "s1": 5090,
+      "s0": 4567,
+      "s1": 5085,
       "side": 0,
       "style": "sawtooth",
       "width": 1.25
-    }
-  ],
-  "sausageKerbs": [
-    {
-      "s": 204,
-      "side": -1,
-      "offset": 0.9,
-      "bollard": true
-    },
-    {
-      "s": 252,
-      "side": 1,
-      "offset": 0.9,
-      "bollard": true
-    },
-    {
-      "s": 1305,
-      "side": -1,
-      "offset": 0.9,
-      "bollard": true
-    },
-    {
-      "s": 3093,
-      "side": -1,
-      "offset": 0.9,
-      "bollard": true
-    },
-    {
-      "s": 3799,
-      "side": 1,
-      "offset": 0.9,
-      "bollard": true
-    },
-    {
-      "s": 4600,
-      "side": -1,
-      "offset": 0.9,
-      "bollard": true
-    },
-    {
-      "s": 5059,
-      "side": 1,
-      "offset": 0.9,
-      "bollard": true
     }
   ],
   "runoff": {
@@ -105,96 +61,70 @@
   "runoffZones": [
     [
       175,
-      232,
+      231,
       1,
       18
     ],
     [
-      238,
-      295,
+      237,
+      293,
       -1,
       22
     ],
     [
-      1265,
-      1332,
+      1253,
+      1321,
       1,
       26
     ],
     [
-      1990,
-      2080,
+      1975,
+      2062,
       -1,
       18
     ],
     [
-      2260,
-      2815,
+      2251,
+      2822,
       -1,
       30
     ],
     [
-      3055,
-      3150,
+      3062,
+      3151,
       1,
       24
     ],
     [
-      3745,
-      3850,
+      3748,
+      3852,
       -1,
       22
     ],
     [
-      4570,
-      4675,
+      4567,
+      4670,
       1,
       20
     ]
   ],
-  "gravelZones": [
-    {
-      "s0": 1270,
-      "s1": 1328,
-      "side": 1,
-      "startOffset": 5
-    },
-    {
-      "s0": 2260,
-      "s1": 2810,
-      "side": -1,
-      "startOffset": 3
-    },
-    {
-      "s0": 3060,
-      "s1": 3145,
-      "side": 1,
-      "startOffset": 4
-    },
-    {
-      "s0": 3760,
-      "s1": 3845,
-      "side": -1,
-      "startOffset": 4
-    }
-  ],
   "shoulderBase": 1.28,
   "wallMargins": [
     {
-      "s0": 460,
-      "s1": 1240,
+      "s0": 455,
+      "s1": 1229,
       "side": 0,
       "margin": -1.1
     },
     {
-      "s0": 2790,
-      "s1": 3040,
+      "s0": 2797,
+      "s1": 3047,
       "side": 0,
       "margin": -1
     },
     {
-      "s0": 3860,
-      "s1": 4540,
+      "s0": 3862,
+      "s1": 4537,
       "side": 0,
       "margin": -1.2
     }
@@ -202,43 +132,43 @@
   "barrierZones": [
     {
       "s0": 175,
-      "s1": 295,
+      "s1": 293,
       "side": 0,
       "type": "tecpro"
     },
     {
-      "s0": 460,
-      "s1": 1240,
+      "s0": 455,
+      "s1": 1229,
       "side": 0,
       "type": "concrete"
     },
     {
-      "s0": 1270,
-      "s1": 1415,
+      "s0": 1258,
+      "s1": 1402,
       "side": 1,
       "type": "tecpro"
     },
     {
-      "s0": 2260,
-      "s1": 2815,
+      "s0": 2251,
+      "s1": 2822,
       "side": -1,
       "type": "tecpro"
     },
     {
-      "s0": 3055,
-      "s1": 3150,
+      "s0": 3062,
+      "s1": 3151,
       "side": 1,
       "type": "tecpro"
     },
     {
-      "s0": 3745,
-      "s1": 3850,
+      "s0": 3748,
+      "s1": 3852,
       "side": -1,
       "type": "tecpro"
     },
     {
-      "s0": 3860,
-      "s1": 4540,
+      "s0": 3862,
+      "s1": 4537,
       "side": 0,
       "type": "concrete"
     }
@@ -264,30 +194,99 @@
   ],
   "bridges": [
     {
-      "s": 1220,
-      "brand": 13
+      "s": 580,
+      "brand": 0,
+      "right": 10.5,
+      "left": 10.5,
+      "angle": 0
     },
     {
-      "s": 3915,
-      "brand": 0
+      "s": 815,
+      "brand": 3,
+      "right": 10.5,
+      "left": 10.5,
+      "angle": 0
+    },
+    {
+      "s": 948,
+      "brand": 6,
+      "right": 10.5,
+      "left": 10.5,
+      "angle": 0
+    },
+    {
+      "s": 1945,
+      "brand": 9,
+      "right": 10.5,
+      "left": 10.5,
+      "angle": 0
+    },
+    {
+      "s": 2245,
+      "brand": 12,
+      "right": 11,
+      "left": 10.5,
+      "angle": 0
+    },
+    {
+      "s": 2925,
+      "brand": 15,
+      "right": 10.5,
+      "left": 10.5,
+      "angle": 0
+    },
+    {
+      "s": 3262,
+      "brand": 2,
+      "right": 10.5,
+      "left": 10.5,
+      "angle": 0
+    },
+    {
+      "s": 4268,
+      "brand": 5,
+      "right": 10.5,
+      "left": 10.5,
+      "angle": 0
+    },
+    {
+      "s": 4390,
+      "brand": 8,
+      "right": 10.5,
+      "left": 10.5,
+      "angle": 0
+    },
+    {
+      "s": 4522,
+      "brand": 11,
+      "right": 10.5,
+      "left": 10.5,
+      "angle": 0
+    },
+    {
+      "s": 5094,
+      "brand": 0,
+      "right": 30,
+      "left": 13,
+      "angle": 0
     }
   ],
   "bankings": [
     {
-      "s0": 2285,
-      "s1": 2750,
+      "s0": 2276,
+      "s1": 2756,
       "angle": -0.23554498072086333,
       "ramp": 65
     }
   ],
   "pitBoxRange": [
-    5170,
+    5165,
     120
   ],
-  "pitEntryLead": 40,
-  "pitExitExtend": 120,
+  "pitEntryLead": 45,
+  "pitExitExtend": 100,
   "pitRampIn": 55,
-  "pitRampOut": 65,
+  "pitRampOut": 150,
   "grandstands": [
     {
       "s0": -180,
@@ -300,19 +299,81 @@
     },
     {
       "s0": 195,
-      "s1": 310,
+      "s1": 308,
       "side": -1,
       "depth": 14,
       "height": 11,
       "colorIdx": 0
     },
     {
-      "s0": 2980,
-      "s1": 3160,
+      "s0": 2987,
+      "s1": 3161,
       "side": 1,
       "depth": 16,
       "height": 12,
       "colorIdx": 5
+    },
+    {
+      "s0": 590,
+      "s1": 790,
+      "side": 1,
+      "depth": 14,
+      "height": 11,
+      "colorIdx": 2
+    },
+    {
+      "s0": 1020,
+      "s1": 1180,
+      "side": -1,
+      "depth": 12,
+      "height": 9,
+      "colorIdx": 1
+    },
+    {
+      "s0": 2300,
+      "s1": 2680,
+      "side": -1,
+      "depth": 22,
+      "height": 15,
+      "colorIdx": 4
+    },
+    {
+      "s0": 3180,
+      "s1": 3420,
+      "side": -1,
+      "depth": 14,
+      "height": 10,
+      "colorIdx": 3
+    },
+    {
+      "s0": 3640,
+      "s1": 3760,
+      "side": -1,
+      "depth": 14,
+      "height": 10,
+      "colorIdx": 0
+    },
+    {
+      "s0": 4150,
+      "s1": 4255,
+      "side": 1,
+      "depth": 9,
+      "height": 8,
+      "colorIdx": 2
+    }
+  ],
+  "tunnel": [
+    {
+      "s0": 1374,
+      "s1": 1464,
+      "height": 5.8,
+      "openSide": 0
+    },
+    {
+      "s0": 3870,
+      "s1": 4000,
+      "height": 5.8,
+      "openSide": 0
     }
   ]
 }

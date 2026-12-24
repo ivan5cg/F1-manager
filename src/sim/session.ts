@@ -3,6 +3,7 @@
 // tiempo que tardaría ÉL en ese minisector con su adherencia, potencia, resistencia y masa de ese
 // instante. Aire sucio, rebufo, modo adelantamiento, tapones y adelantamientos salen de las
 // distancias reales entre coches.
+import { repartoBoxes, SALE_GARAJE, SALIDA_CADA } from "./cajones";
 import type { TestProgram } from "./development";
 import { Rng, clamp } from "./rng";
 import { caracterOf, type Caracter } from "./caracter";
@@ -10,9 +11,11 @@ import { Track, Minisector, msTimeAtGrip, MIN_MASS, REF_CAR } from "./track";
 import { type Setup, type SessionSetup, WET_SHIFT, SETUP_Q, SETUP_GRIP } from "./setup";
 import { Compound, COMPOUNDS, DRY, HiddenTyre, TyreSet, Q3_SET, newSet, applyNomination, setGrip, waterGrip, updateSet, rubberGrip, axleGrip, warmBlankets, setWear, bestWaterGrip, WET, treadT, blisterT, grainT, driverRough } from "./tyres";
 import { WeatherState, stepWeather, rainAt, evaporation, waterStep, windNow } from "./weather";
-import { PU_WEAR, puLife, puPowerLoss, puHazard, FAIL_LAPS } from "./powerunit";
+import { PU_WEAR, PU_ELEMENTS, type PuElemKey, puLife, puPowerLife, puPowerLoss, puHazard, puElemHazards, FAIL_LAPS } from "./powerunit";
 import { Plan, type Stint, planStrategy, planWithStops, stintProfile, aiDecide, aiModes, aiErs, TeamKnowledge, practiceProgram, qualiTick, pickSet, learnFromRun, aiRedFlagTyres, practiceWeather, wrongTyresForWater, teamForecast, ruleSatisfied, NOSE_TIME, qualiCanImprove } from "./strategy";
 
+export const PIT_DT = "__DT__";
+export const PIT_SG = "__SG__";
 export const PUSH_NAMES = ["Conservar", "Gestionar", "Normal", "Atacar", "Al límite"];
 export const ENGINE_NAMES = ["Ahorro", "Normal", "Potencia"];
 export const ERS_NAMES = ["Recargar", "Equilibrado", "Ataque", "Adelantar"];
@@ -54,12 +57,14 @@ let passTOverride: number | null = null;
 /** Para los scripts de calibración: fuerza el umbral de adelantamiento (null: el del circuito). */
 export function setPassT(t: number | null) { passTOverride = t; }
 const tow = (gap: number) => (gap < 3 ? TOW * Math.exp(-gap * 1.6) : 0);
-/** Reglamento: 2 h de carrera, 3 h en total contando las suspensiones. */
+/** Reglamento: 2 h de carrera (3 h contando suspensiones); en sprint, 1 h (1,5 h contando suspensiones). */
 const RACE_MAX = 2 * 3600;
+const SPRINT_MAX = 3600;
 /** Agua (mm) con la que la salida se hace tras el coche de seguridad, y con la que se retira. */
 const WET_SC_START = 1.35;
 const WET_SC_END = 1.15;
 const RACE_WINDOW = 3 * 3600;
+const SPRINT_WINDOW = 5400;
 // bandera roja: ritmo hasta el pit-lane (fracción de la referencia y tope, m/s) y la fila del fast lane (m)
 const RED_PACE = 0.55;
 const RED_VMAX = 40;
@@ -155,6 +160,7 @@ const TL_P = 0.0011;
 const KERB_P = 0.00003;
 /** Segundos que necesita el piloto para reaccionar a la orden de parar (si llega más tarde, para en la siguiente). */
 const PIT_REACT = 2.5;
+const PIT_DECIDE = 350; // m antes de la entrada del pit-lane
 /** Parada segura, normal y rápida: segundos de más (o de menos), probabilidad de que salga mal y de salida insegura. */
 const PIT_MODE_T = [0.4, 0, -0.25];
 const PIT_MODE_P = [0.02, 0.05, 0.09];
@@ -164,6 +170,9 @@ export const PIT_MODE_NAMES = ["Segura", "Normal", "Rápida"];
 const FAULT_SIGNS: Record<string, string> = {
   motor: "temperatura de agua y aceite muy alta",
   "unidad de potencia": "la unidad de potencia pierde presión de aceite",
+  "turbo (TC)": "el turbocompresor pierde presión de soplado",
+  "escape (EXH)": "fuga en el sistema de escape",
+  "electrónica (PU-CE)": "fallo en la centralita electrónica",
   "MGU-K": "el MGU-K se está calentando",
   batería: "la batería se calienta demasiado",
   "caja de cambios": "la caja de cambios pierde presión: los cambios van lentos",
@@ -186,6 +195,9 @@ const rivals = (a: Car, b: Car) => RIVALS.some(([x, y]) => (a.d.abrev === x && b
  * Posición lateral (fase 1): a cuántos metros del de delante se aparta uno (1,3 coches), cuánto (fracción de la media
  * anchura) se aparta él y cuánto cede el de delante, lo deprisa que se mueve (s) y hasta dónde puede llegar.
  */
+// libres y clasificación: sitio a los lados para ponerse al lado de otro (m), lo que tarda en dejarlo a distancia y, al
+// salir de boxes, cuánto va por su lado (m), el hueco que espera (s del que llega; m del que va delante) y lo que espera
+const SITIO = 2.2, SALE_LADO = 120, SALE_HUECO = 0.6, SALE_DELANTE = 12, SALE_ESPERA = 5, LADO_A_LADO = 9, SALE_APARTADO = 0.45, GIRO_LADO = 0.1;
 const LAT_CLOSE = 5.6 * 1.3, LAT_SIDE = 0.4, LAT_YIELD = 0.3, LAT_TAU = 0.7, LAT_MAX = 0.82;
 /** Segundos de antelación con los que se aparta según lo deprisa que se acerca, y lo deprisa que se mueve si va pegado. */
 const LAT_LOOK = 1.4, LAT_TAU_QUICK = 0.18;
@@ -304,6 +316,12 @@ const RM_T0 = 20, RM_TA = 50, RM_BLOCK = 30, ACCESS_RO = 20, VSC_T0 = 60, SC_LAP
 const ERS_POWER = [-3.5, 0, 2.0, 4.5];
 const ERS_NET = [1.1, 0, -0.9, -2.4];
 export const SOC_MAX = 4;
+/** Topes de recarga eléctrica por vuelta (MJ) en 2027+ (Art. B7.2.1c: 4 circuitos < 5 MJ y 12 reducidos en total). */
+export const ERS_CAP_2027: Record<string, number> = {
+  monza: 4.5, jeddah: 4.6, lasvegas: 4.7, spa: 4.8,
+  silverstone: 6.0, spielberg: 6.2, melbourne: 6.5, baku: 6.5,
+  miami: 6.8, suzuka: 7.0, montreal: 7.2, imola: 7.4,
+};
 /** Lo que se recupera de la energía cinética de una frenada (el resto, frenos de fricción) y peso del levantar sin frenar. */
 const ERS_ETA = 0.4, ERS_LIFT = 0.25;
 const MO_POWER = 5.2; // % extra del modo adelantamiento (2026, escalado por velocidad) o del DRS (2011-2025)
@@ -375,6 +393,11 @@ function partsFor(base: QPart[], n: number): QPart[] {
   if (n === 22) return base;
   return base.map((p, i) => (i === 0 ? { ...p, advance: Math.min(n, 10 + Math.floor((n - 10) / 2)) } : p));
 }
+export const Q_PARTS_2027: QPart[] = [
+  { name: "Q1", minutes: 18, advance: 16 },
+  { name: "Q2", minutes: 15, advance: 10 },
+  { name: "Q3", minutes: 13, advance: null },
+];
 export const SQ_PARTS: QPart[] = [
   { name: "SQ1", minutes: 12, advance: 16, compound: "M" },
   { name: "SQ2", minutes: 10, advance: 10, compound: "M" },
@@ -382,6 +405,8 @@ export const SQ_PARTS: QPart[] = [
 ];
 const Q_BREAKS = [7, 8];
 const SQ_BREAKS = [7, 5];
+const Q_BREAKS_2027 = [7, 7];
+const SQ_BREAKS_2027 = [7, 7];
 
 /**
  * Sonda de adelantamientos (banco, bloque 2 de PLAN-REALISMO-EN-PISTA.md): un aviso en cada momento de una pelea.
@@ -472,8 +497,8 @@ export interface Entrant {
   player: boolean;
   sets: TyreSet[];
   knowledge: TeamKnowledge;
-  /** Modo «crear equipo»: kilómetros que lleva la unidad de potencia montada al empezar la sesión. */
-  pu?: { km0: number };
+  /** Modo «crear equipo»: kilómetros que lleva la unidad de potencia montada al empezar la sesión (y por elemento en 2027+). */
+  pu?: { km0: number; elems?: Record<PuElemKey, number> };
   /** Forma del piloto este fin de semana (fracción de agarre, ver FORM en weekend.ts); sin ella, 0. */
   form?: number;
 }
@@ -534,7 +559,7 @@ export interface Car {
    * queda hasta la salida; `svcEnd` es el instante (s de sesión) en que deja libre el cajón. Sin `inT` (una parada
    * empezada en una partida antigua), el coche cruza el pit-lane a velocidad constante con los tiempos que tenía.
    */
-  pit?: { noseChange: boolean; t: number; total: number; entryS: number; dist: number; stationary: number; setId: string; changed: boolean; pen?: number; inT?: number; wait?: number; svcEnd?: number; box?: number; mode?: number };
+  pit?: { noseChange: boolean; t: number; total: number; entryS: number; dist: number; stationary: number; setId: string; changed: boolean; pen?: number; inT?: number; wait?: number; svcEnd?: number; box?: number; mode?: number; serve?: "dt" | "sg" };
   lane?: { t: number; total: number }; // calle de boxes en libres/clasificación
   /**
    * Bandera roja en carrera: dónde entra al pit-lane (`entry`, s absoluta), su sitio en la fila del fast lane (`at`) y
@@ -662,6 +687,12 @@ export interface Car {
   stintLog: { c: Compound; from: number; used: boolean }[]; // carrera: neumáticos montados y desde qué vuelta
   puKm: number; // km de desgaste que suma a su unidad de potencia en esta sesión (ponderados por el modo de motor)
   puBroken?: boolean; // la unidad de potencia se ha roto
+  puBrokenElem?: PuElemKey; // elemento exacto roto en 2027+
+  /** Sanción grave pendiente de cumplir en boxes con bandera verde (DT o SG 10 s, Art. B1.9.5–6). */
+  servePen?: { kind: "dt" | "sg"; lapsLeft: number; why: string };
+  /** Salida desde el pit-lane (espera a que la parrilla pase pit.exit, Art. B5.7.3). */
+  pitStart?: boolean;
+  pitStartOrder?: number;
   setup?: Setup; // reglaje (carga y altura, -2 … 2); sin él, el coche de referencia de siempre
   /** Salida: tiempo de reacción (s) y aceleración frente a la normal (1). */
   launch?: { react: number; k: number };
@@ -713,7 +744,7 @@ export interface Car {
   blueFor?: number;
   blueHold?: number;
   /** Avería que se está gestando: qué es, lo cerca que está de romperse (0 a 1) y si es de la unidad de potencia. */
-  fault?: { what: string; lvl: number; pu: boolean; warned: number };
+  fault?: { what: string; lvl: number; pu: boolean; warned: number; puElem?: PuElemKey };
 }
 
 export type FlagState = "green" | "vsc" | "sc" | "sc_in" | "red";
@@ -791,6 +822,11 @@ export interface SessionOptions {
   pkgTest?: TestProgram;
   /** Carrera con reunión de estrategia antes (PLAN-PADDOCK-GP.md, fase 1): compromiso, plan B y regla de equipo. */
   reunion?: ReunionSesion;
+  /** Alerta de calor declarada (> 31 °C, Art. B1.5.10) y elección del chaleco refrigerante por coche. */
+  heatHazard?: boolean;
+  coolingVest?: Record<number, boolean>;
+  /** Coches que salen desde el pit-lane (por rotura de parque cerrado o sanción, Art. B3.5.3 / B5.3). */
+  pitLaneStart?: Record<number, { why: string }>;
 }
 
 /** Qué hace saltar el plan B de la reunión de estrategia. */
@@ -867,12 +903,21 @@ export class Session {
   chequered = false;
   /** Segundos que lleva la parrilla esperando a que se apaguen los semáforos (solo carreras con salida parada). */
   startHold = 0;
-  /** Cuánto dura la secuencia: 5 s de luces y una espera de 0,4 a 2,6 s que cambia de una carrera a otra (sin azar). */
-  startHoldMax() { return 5.4 + ((this.laps * 37 + this.N * 11) % 23) / 10; }
+  /** Segundos de aviso Pre-Start con paneles azules parpadeando antes de encender las 5 luces rojas (2027+, Art. B5.7.2b). */
+  preStartS() { return (this.opt.year ?? 2026) >= 2027 ? 5 : 0; }
+  /** ¿Está activa la fase de Pre-Start (paneles azules parpadeando)? */
+  isPreStart() {
+    const pre = this.preStartS();
+    return pre > 0 && isRaceKind(this.kind) && (this.t === 0 || this.restartHold) && this.flag === "green" && this.startHold < pre;
+  }
+  /** Cuánto dura la secuencia: Pre-Start (5 s en 2027+), 5 s de luces y espera de 0,4 a 2,6 s (sin azar). */
+  startHoldMax() { return this.preStartS() + 5.4 + ((this.laps * 37 + this.N * 11) % 23) / 10; }
   /** Semáforos encendidos ahora mismo (0 a 5): se encienden en la parrilla y se apagan todos a la vez en la salida. */
   startLights() {
     if (!isRaceKind(this.kind) || (this.t > 0 && !this.restartHold) || this.flag !== "green" || this.startHold >= this.startHoldMax()) return 0;
-    return Math.min(5, Math.floor(this.startHold + 1e-6));
+    const redT = this.startHold - this.preStartS();
+    if (redT < 0) return 0;
+    return Math.min(5, Math.floor(redT + 1e-6));
   }
   leaderLap = 0;
   lapRefRace: number;
@@ -927,6 +972,8 @@ export class Session {
    * coche en el pit-lane. Con el azar de la sesión, cualquier cambio en las paradas movía toda la carrera.
    */
   pitOutS = 1;
+  /** Minisector en el que el muro decide si para esta vuelta: con sitio para dejar la trazada y frenar (`PIT_DECIDE`). */
+  msParada = 0;
   /** Tras una bandera roja por lluvia: cuando se retire el coche de seguridad, salida parada (si la pista lo permite). */
   standAfterSc = false;
   /** Tras la bandera roja: el coche de seguridad lleva a todos a la parrilla y se paran en su casilla. */
@@ -974,6 +1021,8 @@ export class Session {
   private estimating = false;
   /** Energía recuperada por vuelta (MJ) y cómo se reparten la recarga y el gasto entre los minisectores. */
   ersLap = 6;
+  /** Tope de recarga por vuelta (MJ) aplicado en este circuito (2027+, Art. B7.2.1c). */
+  ersCap = 8.5;
   private ersIn: number[] = [];
   private ersOut: number[] = [];
   /** Tiempo de referencia (s) por vuelta en zonas DRS (2011-2025) y en zonas X/MO (2026). */
@@ -981,6 +1030,16 @@ export class Session {
   private moTime = 18;
   /** Aero activa 2026 desactivada por dirección de carrera debido a pista mojada (todos corren en Modo Z). */
   xModeWetOff = false;
+  /** Condiciones de baja adherencia declaradas por dirección de carrera (2027+, Art. B1.5.11). */
+  lowGrip = false;
+  /** Overtake Mode habilitado (2027+, Art. B7.2.2). */
+  overtakeEnabled = false;
+  /** ¿Se declaró pista mojada o baja adherencia durante Q1/SQ1? (exime del 107 %, Art. B2.2.3b/B2.4.3b). */
+  q1Wet = false;
+  /** Salida tras SC en lluvia extrema 2027+: neumáticos W obligatorios (Art. B6.3.7). */
+  mandatoryWetStart = false;
+  /** ¿La sesión tuvo pista mojada o uso de neumáticos de lluvia/intermedios? (Art. B6.3.8b / B6.3.9b). */
+  sessionWet = false;
   /** Distancia (m) tras la meta en la que la salida en dos filas no aplica bloqueo longitudinal (antes de la primera frenada). */
   private launchClear = 330;
   /** Reglajes: lo que no cambia en la sesión (ver setup.ts y setupAt). */
@@ -1003,6 +1062,10 @@ export class Session {
     this.track = opt.track;
     applyNomination(this.track.def.compuestos, this.track.def.intermedio);
     this.N = this.track.ms.length;
+    // el último que empieza a PIT_DECIDE m o más de la entrada; antes era siempre el tercero por el final, y en algunos
+    // circuitos la orden llegaba a 24 m, con el carril de boxes ya separado de la pista
+    this.msParada = this.N - 3;
+    while (this.msParada > 1 && this.track.pit.entry - this.track.ms[this.msParada].s0 < PIT_DECIDE) this.msParada--;
     this.rng = new Rng(opt.seed);
     this.moodS = ((opt.seed ^ 0x5bd1e995) >>> 0) || 1;
     this.blueS = ((opt.seed ^ 0x1b873593) >>> 0) || 1;
@@ -1057,15 +1120,26 @@ export class Session {
       const off = ms.map((_, i) => brake[i] + ERS_LIFT * lift[i]);
       const on = ms.map((m, i) => m.throttle * clamp((345 - m.vAvg) / 60, 0.3, 1) * this.tRef[i]);
       const sOff = off.reduce((a, b) => a + b, 0) || 1, sOn = on.reduce((a, b) => a + b, 0) || 1;
-      // lo que da de sí el circuito: 350 kW el 55 % del tiempo sin gas, con el tope de 8,5 MJ por vuelta (lo de siempre)
-      this.ersLap = clamp(0.55 * lift.reduce((a, b) => a + b, 0), 2.5, 8.5);
+      // lo que da de sí el circuito: 350 kW el 55 % del tiempo sin gas, con el tope de 8,5 MJ por vuelta (y topes por circuito en 2027+)
+      const rawErs = clamp(0.55 * lift.reduce((a, b) => a + b, 0), 2.5, 8.5);
+      const y27Ers = (opt.year ?? 2026) >= 2027;
+      this.ersCap = y27Ers ? (ERS_CAP_2027[this.track.id] ?? 8.5) : 8.5;
+      this.ersLap = y27Ers ? Math.min(rawErs, this.ersCap) : rawErs;
       this.ersIn = off.map((x) => x / sOff);
       this.ersOut = on.map((x) => x / sOn);
       this.drsTime = Math.max(4, ms.reduce((a, m, i) => a + (m.drs ? this.tRef[i] : 0), 0));
       this.moTime = Math.max(4, ms.reduce((a, m, i) => a + (m.xZone ? this.tRef[i] : 0), 0));
       this.launchClear = clamp(this.track.t1Dist - 15, 140, 330);
     }
+    const y2027 = (opt.year ?? 2026) >= 2027;
     this.xModeWetOff = this.era.activeAero && this.avgWater() > XMODE_WET_OFF;
+    this.lowGrip = y2027 && this.xModeWetOff;
+    this.overtakeEnabled = y2027 ? (!isRaceKind(this.kind) && !this.lowGrip) : false;
+    this.q1Wet = isQualiKind(this.kind) && (this.lowGrip || this.avgWater() >= WET.si);
+    this.sessionWet = this.lowGrip || this.avgWater() >= WET.si;
+    if (opt.heatHazard && isRaceKind(this.kind) && !opt.restore) {
+      this.log({ kind: "control", text: "🌡️ Dirección de carrera: Alerta de calor (> 31 °C) — sistema de refrigeración obligatorio", important: true });
+    }
     this.updateWind();
     // ¿compensa ir a rebufo de otro en una vuelta lanzada? (Monza sí; en circuitos de curvas, aire limpio)
     let bestG = 9, bestNet = 0;
@@ -1101,8 +1175,8 @@ export class Session {
       : this.track.laps;
     this.laps = opt.laps ?? defaultLaps;
     this.durationS = (opt.minutes ?? 60) * 60;
-    if (this.kind === "Q") { this.parts = partsFor(Q_PARTS, opt.entrants.length); this.breaks = Q_BREAKS; }
-    if (this.kind === "SQ") { this.parts = partsFor(SQ_PARTS, opt.entrants.length); this.breaks = SQ_BREAKS; }
+    if (this.kind === "Q") { this.parts = partsFor(y2027 ? Q_PARTS_2027 : Q_PARTS, opt.entrants.length); this.breaks = y2027 ? Q_BREAKS_2027 : Q_BREAKS; }
+    if (this.kind === "SQ") { this.parts = partsFor(SQ_PARTS, opt.entrants.length); this.breaks = y2027 ? SQ_BREAKS_2027 : SQ_BREAKS; }
     if (this.parts.length) this.durationS = this.parts[0].minutes * 60;
 
     this.topTeam = { agarre: Math.max(...opt.entrants.map((e) => e.team.agarre)), potencia: Math.max(...opt.entrants.map((e) => this.teamPower(e.team))) };
@@ -1194,14 +1268,25 @@ export class Session {
   private setupRace(grid: number[]) {
     this.lapOrder[0] = [...grid];
     const now = this.avgWater();
+    const y2027 = (this.opt.year ?? 2026) >= 2027;
     // con mucha agua la carrera empieza detrás del coche de seguridad, hasta que se pueda correr
     if (now > WET_SC_START) {
       this.flag = "sc";
       this.scLapsLeft = 2;
       this.scWet = true;
-      this.log({ kind: "control", text: `🟨 Salida detrás del coche de seguridad: demasiada agua en pista (${now.toFixed(1)} mm)`, important: true, code: "sc" });
+      if (y2027) {
+        this.mandatoryWetStart = true;
+        const cut = Math.max(1, this.scLapsLeft - 1);
+        this.laps = Math.max(1, this.laps - cut);
+        this.log({ kind: "control", text: `🟨 Salida detrás del coche de seguridad (${now.toFixed(1)} mm): neumáticos de lluvia extrema (W) obligatorios y carrera reducida en ${cut} ${cut === 1 ? "vuelta" : "vueltas"} (Art. B5.10.7 / B6.3.7)`, important: true, code: "sc" });
+      } else {
+        this.log({ kind: "control", text: `🟨 Salida detrás del coche de seguridad: demasiada agua en pista (${now.toFixed(1)} mm)`, important: true, code: "sc" });
+      }
     }
-    grid.forEach((id, i) => {
+    const pls = this.opt.pitLaneStart ?? {};
+    const gridCars = grid.filter((id) => !pls[id]);
+    const pitCars = grid.filter((id) => !!pls[id]);
+    gridCars.forEach((id, i) => {
       const c = this.carById(id);
       c.loc = "track";
       c.gridS = -12 - i * 8;
@@ -1211,16 +1296,30 @@ export class Session {
       if (c.player) c.fuel = this.fuelLap(c) * this.laps + 0.5;
       this.rollLaunch(c);
     });
+    pitCars.forEach((id, pitIdx) => {
+      const c = this.carById(id);
+      c.loc = "lane_out";
+      c.pitStart = true;
+      c.pitStartOrder = pitIdx;
+      c.lane = { t: 0, total: 0.5 + pitIdx * 0.5 };
+      c.gridS = -12 - (gridCars.length + pitIdx) * 8;
+      c.s = c.gridS;
+      c.v = 0;
+      c.fuel = this.fuelLap(c) * this.laps * this.rng.range(0.985, 1.01) + 0.8;
+      if (c.player) c.fuel = this.fuelLap(c) * this.laps + 0.5;
+      this.log({ kind: "control", carId: c.id, important: c.player, text: `🔧 ${c.d.abrev} sale desde el pit-lane (${pls[id].why})` });
+    });
     for (const c of this.cars) {
       if (!grid.includes(c.id)) { c.loc = "out"; c.retireReason = "no sale"; continue; }
       c.plan = planStrategy(this, c, c.e.knowledge, 0, null, 0, this.rng.fork());
       let start = c.plan.stints[0]?.c ?? "M";
       // el muro no mira solo el agua de ahora: también hacia dónde va (radar y previsión)
       const wet = this.startWater(c);
-      if (wet > WET.iw * 1.05) start = "W"; else if (wet > WET.si && DRY.includes(start)) start = "I";
-      const set = pickSet(c, start, true) ?? pickSet(c, start, false) ?? c.e.sets.find((s) => !s.returned && DRY.includes(s.c))!;
+      if (this.mandatoryWetStart) start = "W";
+      else if (wet > WET.iw * 1.05) start = "W"; else if (wet > WET.si && DRY.includes(start)) start = "I";
+      const set = pickSet(c, start, true) ?? pickSet(c, start, false) ?? c.e.sets.find((s) => !s.returned && !s.conditionalWet && DRY.includes(s.c))!;
       this.mount(c, set);
-      if (this.flag === "green") this.formationLap(c);
+      if (this.flag === "green" && !c.pitStart) this.formationLap(c);
     }
   }
 
@@ -1261,6 +1360,7 @@ export class Session {
     set.flatSpot = 0;
     c.tyres = set;
     c.usedCompounds.add(set.c);
+    if (set.c === "I" || set.c === "W") this.sessionWet = true;
     c.stintW0 = setWear(set);
     c.stintL0 = set.laps;
   }
@@ -1291,8 +1391,9 @@ export class Session {
   /** Cambia el neumático de salida (antes de la salida). */
   setStartTyre(c: Car, setId: string) {
     if (this.t > 0) return;
-    const set = c.e.sets.find((s) => s.id === setId);
+    const set = c.e.sets.find((s) => s.id === setId && !s.returned && !s.conditionalWet);
     if (!set) return;
+    if (this.mandatoryWetStart && set.c !== "W") return;
     c.usedCompounds = new Set();
     this.mount(c, set);
     c.plan = planStrategy(this, c, c.e.knowledge, 0, set.c, set.laps, null); // un juego usado dura menos
@@ -1420,12 +1521,14 @@ export class Session {
         // con lluvia, no se reanuda hasta que la pista lo permita
         const tooWet = this.redReason === "rain" && (this.avgWater() > 1.5 || Math.max(...this.sectorWater()) > 1.7 || this.maxRainOnTrack() > 8);
         if (race) {
-          // reglamento: la carrera no puede pasar de 3 h contando las suspensiones; si no queda
+          // reglamento: la carrera no puede pasar de 3 h contando las suspensiones (1,5 h en sprint); si no queda
           // tiempo para reanudar con garantías, se da por terminada con lo corrido
-          if (this.wall > RACE_WINDOW - 10 * 60) return this.abandon(tooWet ? "la pista sigue impracticable" : "no queda tiempo para reanudar");
+          const win = this.kind === "SPRINT" ? SPRINT_WINDOW : RACE_WINDOW;
+          const winTxt = this.kind === "SPRINT" ? "1,5 h" : "3 h";
+          if (this.wall > win - 10 * 60) return this.abandon(tooWet ? "la pista sigue impracticable" : "no queda tiempo para reanudar");
           if (tooWet) {
             this.flagTimer = 60;
-            if (this.wall - this.redWall > 60 && Math.floor((this.wall - this.redWall) / 1200) !== Math.floor((this.wall - this.redWall - 60) / 1200)) this.log({ kind: "control", text: `🟥 La carrera sigue suspendida: la pista no está en condiciones (agua ${this.avgWater().toFixed(1)} mm). Límite: 3 h desde la salida.`, important: true });
+            if (this.wall - this.redWall > 60 && Math.floor((this.wall - this.redWall) / 1200) !== Math.floor((this.wall - this.redWall - 60) / 1200)) this.log({ kind: "control", text: `🟥 La carrera sigue suspendida: la pista no está en condiciones (agua ${this.avgWater().toFixed(1)} mm). Límite: ${winTxt} desde la salida.`, important: true });
             return;
           }
         } else if (tooWet && this.wall - this.redWall < 45 * 60) { this.flagTimer = 60; return; }
@@ -1454,7 +1557,7 @@ export class Session {
       else if (c.loc === "lane_out" || c.loc === "lane_in") this.laneStep(c, dt);
       if (c.e.pu && c.s > s0) c.puKm += ((c.s - s0) / 1000) * PU_WEAR[c.engine];
     }
-    this.interactions();
+    this.interactions(dt);
     this.lateral(dt);
     this.flagWatch();
     if (!isRaceKind(this.kind)) this.sessionTick();
@@ -1497,6 +1600,7 @@ export class Session {
     }
     raining /= this.N;
     if (raining > 0.5) this.rubber = Math.max(0, this.rubber - 0.0004 * raining * dtS);
+    if (!this.sessionWet && this.avgWater() >= WET.si) this.sessionWet = true;
   }
 
   private weatherRadio() {
@@ -1518,12 +1622,28 @@ export class Session {
     this.wasRaining = now;
     if (this.era.activeAero) {
       const aw = this.avgWater();
+      const y2027 = (this.opt.year ?? 2026) >= 2027;
+      if (isQualiKind(this.kind) && this.part === 0 && (this.lowGrip || aw >= WET.si)) this.q1Wet = true;
       if (!this.xModeWetOff && aw > XMODE_WET_OFF) {
         this.xModeWetOff = true;
-        this.log({ kind: "control", text: "⚡ Dirección de carrera: aerodinámica activa (Modo X) desactivada por pista mojada", important: true });
+        if (y2027) {
+          this.lowGrip = true;
+          this.overtakeEnabled = false;
+          this.log({ kind: "control", text: "⚡ Dirección de carrera: condiciones de baja adherencia (Overtake desactivado, aero activa parcial)", important: true });
+        } else {
+          this.log({ kind: "control", text: "⚡ Dirección de carrera: aerodinámica activa (Modo X) desactivada por pista mojada", important: true });
+        }
       } else if (this.xModeWetOff && aw < XMODE_WET_ON) {
+        // Art. B1.5.11b.i: en Q/SQ solo puede volverse a adherencia normal si quedan más de 5 min en la tanda
+        if (y2027 && isQualiKind(this.kind) && this.remaining() <= 300) return;
         this.xModeWetOff = false;
-        this.log({ kind: "control", text: "🟢 Dirección de carrera: aerodinámica activa (Modo X) habilitada", important: false });
+        if (y2027) {
+          this.lowGrip = false;
+          if (!isRaceKind(this.kind) && this.flag === "green") this.overtakeEnabled = true;
+          this.log({ kind: "control", text: "🟢 Dirección de carrera: condiciones de adherencia normal (Straight Mode completo)", important: false });
+        } else {
+          this.log({ kind: "control", text: "🟢 Dirección de carrera: aerodinámica activa (Modo X) habilitada", important: false });
+        }
       }
     }
   }
@@ -1684,10 +1804,32 @@ export class Session {
     this.log({ kind: "control", carId: c.id, text: `⚖️ ${secs} s de sanción para ${c.d.abrev}: ${why}`, important: c.player, pause: c.player, code: "sancion", n: secs, motivo, cierra });
   }
 
+  /** Sanción grave (Drive-Through o Stop-and-Go 10 s, Art. B1.9.5–6): 2 vueltas en verde o +20/+30 s en las 3 últimas. */
+  imposePitPenalty(c: Car, kind: "dt" | "sg", why: string, motivo?: RaceEvent["motivo"]) {
+    if (c.loc === "out" || c.loc === "fin") return;
+    this.stats.pens++;
+    const label = kind === "dt" ? "Drive-Through" : "Stop-and-Go (10 s)";
+    const eqSecs = kind === "dt" ? 20 : 30;
+    if (this.chequered || this.laps - this.lapsDone(c) <= 3) {
+      c.penS = (c.penS ?? 0) + eqSecs;
+      this.log({ kind: "control", carId: c.id, text: `⚖️ ${label} para ${c.d.abrev} (${why}) → +${eqSecs} s al tiempo final (últimas 3 vueltas)`, important: c.player, pause: c.player, code: "sancion", n: eqSecs, motivo });
+      return;
+    }
+    c.servePen = { kind, lapsLeft: 2, why };
+    this.log({ kind: "control", carId: c.id, text: `⚖️ ${label} para ${c.d.abrev}: ${why} (2 vueltas en verde para cumplirlo)`, important: c.player, pause: c.player, code: "sancion", motivo });
+  }
+
   /** Llega a meta: lo que no ha cumplido en una parada se suma al tiempo. */
   private finishCar(c: Car, t: number) {
     c.loc = "fin";
     c.finishT = t;
+    if (c.servePen) {
+      const sp = c.servePen;
+      const eq = sp.kind === "dt" ? 20 : 30;
+      c.penS = (c.penS ?? 0) + eq;
+      this.log({ kind: "control", carId: c.id, text: `⚖️ ${c.d.abrev} no cumplió el ${sp.kind === "dt" ? "Drive-Through" : "Stop-and-Go (10 s)"}: +${eq} s`, important: c.player });
+      c.servePen = undefined;
+    }
     if (c.penS) {
       c.finishT += c.penS;
       c.penAdded = c.penS;
@@ -1797,7 +1939,7 @@ export class Session {
     // la fila del fast lane, en el orden de carrera: el líder delante, junto a la salida del pit-lane
     const tr = this.track, L = this.L;
     const laneDist = L - tr.pit.entry + tr.pit.exit;
-    const ord0 = this.order().filter((c) => c.loc === "track" || c.loc === "pit");
+    const ord0 = this.order().filter((c) => c.loc === "track" || c.loc === "pit" || c.loc === "lane_out");
     // los doblados se ponen delante de la fila (junto a la salida): al reanudarse salen los primeros para desdoblarse
     const leadS = ord0[0]?.s ?? 0;
     for (const c of ord0) c.redLapped = leadS - c.s > L;
@@ -1809,10 +1951,18 @@ export class Session {
       c.unlapFrom = undefined;
       c.unlap = undefined;
       c.gridAt = undefined;
+      if (c.loc === "lane_out") {
+        c.loc = "track";
+        c.lane = undefined;
+        c.pitStart = undefined;
+        c.pitStartOrder = undefined;
+      }
       if (c.loc === "pit" && c.pit) {
-        // la parada en curso se completa y el coche se queda en el pit-lane
-        const set = c.e.sets.find((x) => x.id === c.pit!.setId);
-        if (set && !c.pit.changed) { this.mount(c, set); c.stops++; c.lastPitLap = this.lapsDone(c); if (c.pit.noseChange) c.wing = 0; }
+        // la parada en curso se completa y el coche se queda en el pit-lane (en DT/SG sin tocar neumáticos ni sumar parada)
+        if (!c.pit.serve) {
+          const set = c.e.sets.find((x) => x.id === c.pit!.setId);
+          if (set && !c.pit.changed) { this.mount(c, set); c.stops++; c.lastPitLap = this.lapsDone(c); if (c.pit.noseChange) c.wing = 0; }
+        }
         const entry = c.pit.entryS;
         c.pit = undefined;
         c.loc = "track";
@@ -1879,7 +2029,7 @@ export class Session {
   /** Cambio de neumáticos durante la bandera roja (no cuenta como parada). */
   redFlagChange(c: Car, setId: string) {
     if (!this.redHeld(c)) return false;
-    const set = c.e.sets.find((x) => x.id === setId && !x.returned);
+    const set = c.e.sets.find((x) => x.id === setId && !x.returned && !x.conditionalWet);
     if (!set || set === c.tyres) return false;
     this.mount(c, set);
     c.plan = { stints: [...c.plan.stints.slice(0, c.stops), ...planStrategy(this, c, c.e.knowledge, this.lapsDone(c), set.c, set.laps, null).stints] };
@@ -1905,6 +2055,14 @@ export class Session {
   private abandon(why: string) {
     const L = Math.max(0, this.redLap - 2);
     const ran = this.cars.filter((c) => c.retireReason !== "no sale");
+    for (const c of ran) {
+      if (c.loc !== "out" && c.servePen) {
+        const eq = c.servePen.kind === "dt" ? 20 : 30;
+        c.penS = (c.penS ?? 0) + eq;
+        this.log({ kind: "control", carId: c.id, text: `⚖️ ${c.d.abrev} no pudo cumplir el ${c.servePen.kind === "dt" ? "Drive-Through" : "Stop-and-Go (10 s)"}: +${eq} s`, important: c.player });
+        c.servePen = undefined;
+      }
+    }
     // Antes del primer paso del líder al cierre de L+1: descartar también las vueltas que
     // un doblado haya ganado después, incluso durante el regreso al pit-lane.
     const cutoff = Math.min(...ran.map((c) => c.cross[(L + 1) * this.N] ?? Infinity));
@@ -1913,6 +2071,14 @@ export class Session {
       let n = Math.min(L, this.lapsDone(c));
       while (n > 0 && (c.cross[n * this.N] ?? Infinity) >= cutoff) n--;
       lapsByCar[c.id] = n;
+    }
+    if (this.kind === "RACE" && (this.opt.year ?? 2026) >= 2027) {
+      for (const c of ran) {
+        if (c.loc !== "out" && !ruleSatisfied(c)) {
+          c.penS = (c.penS ?? 0) + 30;
+          this.log({ kind: "control", carId: c.id, text: `⚖️ +30 s a ${c.d.abrev}: carrera no reanudada sin usar dos compuestos de seco`, important: c.player, code: "sancion", n: 30 });
+        }
+      }
     }
     const done = (c: Car) => lapsByCar[c.id];
     const paso = (c: Car) => c.cross[done(c) * this.N] ?? Infinity;
@@ -2183,9 +2349,12 @@ export class Session {
    * Empieza una avería. La mitad rompe de golpe; el resto avisa antes (temperaturas, presión) y va a más cada vuelta:
    * mucho más despacio con el motor en Ahorro y levantando (ritmo bajo), así que a veces se puede llegar a meta.
    */
-  private fault(c: Car, what: string, pu: boolean) {
-    if (c.fault || !FAULT_SIGNS[what] || this.rng.chance(0.5)) { if (pu) c.puBroken = true; return this.failure(c, what); }
-    c.fault = { what, lvl: this.rng.range(0.25, 0.5), pu, warned: 0 };
+  private fault(c: Car, what: string, pu: boolean, puElem?: PuElemKey) {
+    if (c.fault || !FAULT_SIGNS[what] || this.rng.chance(0.5)) {
+      if (pu) { c.puBroken = true; if (puElem) c.puBrokenElem = puElem; }
+      return this.failure(c, what);
+    }
+    c.fault = { what, lvl: this.rng.range(0.25, 0.5), pu, warned: 0, ...(puElem ? { puElem } : {}) };
     this.faultRadio(c);
   }
 
@@ -2196,7 +2365,7 @@ export class Session {
     f.lvl += grow;
     if (f.lvl >= 1) {
       c.fault = undefined;
-      if (f.pu) c.puBroken = true;
+      if (f.pu) { c.puBroken = true; if (f.puElem) c.puBrokenElem = f.puElem; }
       return this.failure(c, f.what);
     }
     if (f.lvl > 0.75 && f.warned < 2) { f.warned = 2; this.faultRadio(c); }
@@ -2249,11 +2418,13 @@ export class Session {
     let t = msTimeAtGrip(m, grip);
     const scale = t / this.tRef[m.i];
     const teamPot = this.teamPower(c.team);
-    const ersModePow = c.soc > 0.05 || c.ers === 0 ? (this.era.wetNoMo && this.xModeWetOff && c.ers >= 2 ? 0 : ERS_POWER[c.ers]) : -3.5;
-    let power = (this.topTeam.potencia + (teamPot - this.topTeam.potencia) * TEAM_SPREAD) * 0.6 + ENGINE_POWER[c.engine] + this.era.ers * ersModePow;
-    if (c.e.pu) power -= puPowerLoss(puLife(c.e.pu.km0 + c.puKm));
+    let ersP = c.soc > 0.05 || c.ers === 0 ? ERS_POWER[c.ers] : -3.5;
+    // Art. B7.2.1g.i: en baja adherencia (2027+), Boost solo inhibe la reducción de potencia y no añade potencia extra
+    if ((this.opt.year ?? 2026) >= 2027 && this.lowGrip && c.ers >= 2) ersP = Math.min(0, ersP);
+    let power = (this.topTeam.potencia + (teamPot - this.topTeam.potencia) * TEAM_SPREAD) * 0.6 + ENGINE_POWER[c.engine] + this.era.ers * ersP;
+    if (c.e.pu) power -= puPowerLoss(c.e.pu.elems ? puPowerLife(c.e.pu.elems, c.puKm) : puLife(c.e.pu.km0 + c.puKm));
     // un motor o una batería tocados no dan todo
-    if (c.fault && (c.fault.what === "motor" || c.fault.what === "unidad de potencia" || c.fault.what === "MGU-K" || c.fault.what === "batería")) power -= 1.2 * c.fault.lvl;
+    if (c.fault && (c.fault.what === "motor" || c.fault.what === "unidad de potencia" || c.fault.what === "turbo (TC)" || c.fault.what === "escape (EXH)" || c.fault.what === "MGU-K" || c.fault.what === "batería" || c.fault.what === "electrónica (PU-CE)")) power -= 1.2 * c.fault.lvl;
     const moZone = this.era.ayuda === "mo" ? m.xZone : m.drs;
     if (c.drs && moZone && (this.era.ayuda !== "mo" || c.soc > 0.05)) {
       // en 2026 el modo adelantamiento mantiene los 350 kW hasta ~337 km/h cuando el modo normal recorta desde ~280 km/h;
@@ -2262,13 +2433,17 @@ export class Session {
       power += MO_POWER * moScale;
     }
     let dragCut = -c.team.resistencia - WATER_DRAG * Math.min(3, water);
-    // aero activa 2026: cuando el Modo X está cerrado en recta (pista mojada, neutralización o morro dañado), se corre en Modo Z (+resistencia)
-    if (this.era.activeAero && m.xZone && !this.xModeAllowed(c)) dragCut -= XMODE_DRAG * m.throttle;
+    // aero activa: en baja adherencia 2027+ se permite activación parcial (delantero Straight Mode, trasero Corner Mode)
+    if (this.era.activeAero && m.xZone && !this.xModeAllowed(c)) {
+      const partial = (this.opt.year ?? 2026) >= 2027 && this.lowGrip && this.flag === "green" && c.wing <= 0.014;
+      dragCut -= XMODE_DRAG * (partial ? 0.55 : 1) * m.throttle;
+    }
     if (c.aheadId >= 0) dragCut += tow(c.followGap) * wake(c.aheadDl ?? 0, WAKE_TOW) * m.throttle;
     dragCut -= 100 * air;
     if (su) dragCut -= this.setupK!.dragPerA * su.ea;
     t -= scale * (m.dPower * power + m.dDrag * dragCut);
-    t += m.dMass * (MIN_MASS + c.fuel - REF_CAR.mass);
+    const ballast = this.opt.heatHazard && isRaceKind(this.kind) && this.opt.coolingVest?.[c.id] === false ? 0.5 : 0;
+    t += m.dMass * (MIN_MASS + c.fuel + ballast - REF_CAR.mass);
     if (su) t *= 1 + su.pen;
     t *= 1 + this.deployTrim(c) * this.trimW[m.i] + this.qualiEvo() * this.cornerW[m.i];
     t *= 1 + c.noise;
@@ -2476,8 +2651,9 @@ export class Session {
       const ersPot = c.team.potenciaErs ?? c.team.potencia;
       const ersEff = this.era.ers >= 0.8 ? clamp(1 + (ersPot - 0.3) * 0.035 - (this.teamEnergy(c.team) - 1) * 0.18, 0.88, 1.06) : 1;
       // MJ por segundo en este minisector: lo recuperado (repartido por la vuelta según la energía de cada frenada) y
-      // lo entregado según el modo
-      const rec = (this.ersLap * ersEff * this.ersIn[m.i]) / (this.tRef[m.i] * trimK);
+      // lo entregado según el modo; en 2027+ con Modo Adelantamiento activo se permite +0,5 MJ extra (Art. B7.2.1b.v)
+      const moRec = (this.opt.year ?? 2026) >= 2027 && this.era.ayuda === "mo" && c.drsEligible ? 0.5 : 0;
+      const rec = ((this.ersLap + moRec) * ersEff * this.ersIn[m.i]) / (this.tRef[m.i] * trimK);
       // en 2026 el modo adelantamiento tira de la batería (~0,35 MJ por vuelta de uso en rectas X)
       const moDrain = this.era.ayuda === "mo" && c.drs && m.xZone && c.soc > 0.05 ? 0.35 / this.moTime : 0;
       const dep = ((this.ersLap - ERS_NET[c.ers]) * this.ersOut[m.i]) / (this.tRef[m.i] * trimK) + moDrain;
@@ -2524,12 +2700,18 @@ export class Session {
     else if (c.pitCallT === undefined) c.pitCallT = this.t;
     if (passedEntry && oldS > 0) {
       if (isRaceKind(this.kind)) {
-        if (c.pitRequest && !this.chequered && !this.gridForm) {
+        // Art. B1.9.6c.ii: si vence el plazo en verde, entra automáticamente a cumplir DT/SG
+        if (c.servePen && c.servePen.lapsLeft <= 0 && this.flag === "green" && !c.pitRequest && !this.chequered && !this.gridForm) {
+          c.pitRequest = c.servePen.kind === "dt" ? PIT_DT : PIT_SG;
+          c.pitCallT = this.t - PIT_REACT;
+        }
+        const isServeReq = c.pitRequest === PIT_DT || c.pitRequest === PIT_SG;
+        if (c.pitRequest && !this.chequered && !this.gridForm && !(isServeReq && (this.flag === "sc" || this.flag === "vsc"))) {
           // la parada pedida justo antes de la entrada no llega: el piloto ya no puede meterse
-          if (c.player && !this.autoPlayers && this.t - c.pitCallT! < PIT_REACT) {
+          if (!isServeReq && c.player && !this.autoPlayers && this.t - c.pitCallT! < PIT_REACT) {
             c.pitCallT = this.t - PIT_REACT;
             this.log({ kind: "radio", carId: c.id, text: `📻 ${c.d.abrev}: "¡Demasiado tarde, ya he pasado la entrada! Paro en la siguiente."`, important: true, code: "tarde" });
-          } else if (this.refusesStop(c)) {
+          } else if (!isServeReq && this.refusesStop(c)) {
             c.pitHold = true;
             this.log({ kind: "radio", carId: c.id, text: `📻 ${c.d.abrev}: "Una vuelta más, las gomas aguantan."`, important: true, code: "desobedece", n: 1 });
           } else this.enterPit(c, oldS);
@@ -2546,7 +2728,8 @@ export class Session {
     const ersPot = c.team.potenciaErs ?? c.team.potencia;
     const eff = this.era.ers >= 0.8 ? clamp(1 + (ersPot - 0.3) * 0.035 - (this.teamEnergy(c.team) - 1) * 0.18, 0.88, 1.06) : 1;
     const mo = this.era.ayuda === "mo" && c.drsEligible ? 0.35 : 0;
-    const net = this.ersLap * eff - (this.ersLap - ERS_NET[mode]) - mo;
+    const moRec = (this.opt.year ?? 2026) >= 2027 && this.era.ayuda === "mo" && c.drsEligible ? 0.5 : 0;
+    const net = (this.ersLap + moRec) * eff - (this.ersLap - ERS_NET[mode]) - mo;
     return { net, laps: net < 0 ? c.soc / -net : Infinity };
   }
 
@@ -2638,15 +2821,28 @@ export class Session {
       else this.sessionLine(c, k);
       if (c.loc !== "track") return;
     }
+    const y2027 = (this.opt.year ?? 2026) >= 2027;
     c.xMode = this.era.activeAero && m.xZone && this.xModeAllowed(c);
     if (this.era.ayuda === "mo") {
-      // 2026/2027: un único punto de detección por vuelta da derecho al Modo Adelantamiento toda la vuelta siguiente
-      const wetBlock = this.era.wetNoMo ? this.xModeWetOff : this.avgWater() >= 0.35;
-      if (m.moDetect) {
-        c.drsEligible = isRaceKind(this.kind) && this.flag === "green" && this.leaderLap + 1 >= this.drsEnabledFromLap && c.followGap < 1.0 && !wetBlock;
+      if (y2027) {
+        // Art. B7.2.2: en LTCS habilitado salvo lowGrip; en TTCS tras el 1.er cruce del líder por detección
+        if (!isRaceKind(this.kind)) this.overtakeEnabled = !this.lowGrip && this.flag === "green";
+        else if (this.flag !== "green" || this.lowGrip) this.overtakeEnabled = false;
+        else if (m.moDetect && c.id === this.leaderId) this.overtakeEnabled = true;
+        if (m.moDetect) {
+          // this.overtakeEnabled sigue la disponibilidad FIA en LTCS, pero drsEligible queda acotado a carrera (isRaceKind) para no sesgar la calibración de pole en clasificación (DEPLOY_TRIM)
+          c.drsEligible = isRaceKind(this.kind) && this.overtakeEnabled && this.flag === "green" && !this.lowGrip && c.followGap < 1.0;
+        }
+        if (this.flag !== "green" || this.lowGrip) { c.drsEligible = false; c.drs = false; }
+        else c.drs = c.drsEligible && m.xZone && c.soc > 0.05;
+      } else {
+        // 2026: un único punto de detección por vuelta da derecho al Modo Adelantamiento toda la vuelta siguiente
+        if (m.moDetect) {
+          c.drsEligible = isRaceKind(this.kind) && this.flag === "green" && this.leaderLap + 1 >= this.drsEnabledFromLap && c.followGap < 1.0 && this.avgWater() < 0.35;
+        }
+        if (this.flag !== "green") { c.drsEligible = false; c.drs = false; }
+        else c.drs = c.drsEligible && m.xZone && c.soc > 0.05;
       }
-      if (this.flag !== "green" || (this.era.wetNoMo && this.xModeWetOff)) { c.drsEligible = false; c.drs = false; }
-      else c.drs = c.drsEligible && m.xZone && c.soc > 0.05;
     } else {
       if (m.drsDetect) {
         c.drsEligible = isRaceKind(this.kind) && this.era.ayuda !== "ninguna" && this.flag === "green" && this.leaderLap + 1 >= this.drsEnabledFromLap && c.followGap < 1.0 && this.avgWater() < 0.35;
@@ -2657,22 +2853,25 @@ export class Session {
 
     if (isRaceKind(this.kind)) {
       // al simular hasta el final, el equipo también lleva a tus pilotos (con la estrategia elegida)
-      if (ms === this.N - 3 && !this.gridForm && (!c.player || this.autoPlayers)) { aiDecide(this, c); aiModes(this, c, this.laps - this.lapsDone(c) - 1); }
-      if (ms === this.N - 3 && c.player && !this.autoPlayers) this.playerAdvice(c);
+      if (ms === this.msParada && !this.gridForm && (!c.player || this.autoPlayers)) { aiDecide(this, c); aiModes(this, c, this.laps - this.lapsDone(c) - 1); }
+      if (ms === this.msParada && c.player && !this.autoPlayers) this.playerAdvice(c);
       // ritmo en «Auto»: lo decide el ingeniero con las mismas cuentas que la IA (el motor sigue siendo tuyo)
-      if (ms === this.N - 3 && c.player && !this.autoPlayers && c.autoPush && !this.gridForm) aiModes(this, c, this.laps - this.lapsDone(c) - 1);
+      if (ms === this.msParada && c.player && !this.autoPlayers && c.autoPush && !this.gridForm) aiModes(this, c, this.laps - this.lapsDone(c) - 1);
       if (c.player && !this.autoPlayers) this.playerFight(c);
     }
     aiErs(this, c);
     if (this.flag !== "green") return;
     const pushing = !c.run || c.run.phase === "push" || c.run.phase === "long";
-    // libres y clasificación: quien pasa en vuelta lanzada por una amarilla levanta y la vuelta se estropea
+    // libres y clasificación: quien pasa en vuelta lanzada por una amarilla levanta y la vuelta se estropea; con doble amarilla se anula (Art. B1.8.4b)
     if (!isRaceKind(this.kind) && c.run?.phase === "push" && this.yellows.length) {
       const y = this.yellowAt(ms);
       if (y && c.lastImpede !== -2 - ms) {
         c.lastImpede = -2 - ms;
         c.delay += y.double ? this.rng.range(0.8, 2) : this.rng.range(0.15, 0.4);
-        if (c.player) this.log({ kind: "radio", carId: c.id, text: `📻 ${c.d.abrev}: "Amarilla${y.double ? " doble" : ""} en el sector ${m.sector + 1}, he tenido que levantar."`, important: y.double, code: "amarilla" });
+        if (y.double && (this.opt.year ?? 2026) >= 2027 && c.lapValid) {
+          c.lapValid = false;
+          this.log({ kind: "control", text: `🚩 Vuelta anulada a ${c.d.abrev}: doble bandera amarilla en el sector ${m.sector + 1}`, carId: c.id, important: c.player, code: "anulada" });
+        } else if (c.player) this.log({ kind: "radio", carId: c.id, text: `📻 ${c.d.abrev}: "Amarilla${y.double ? " doble" : ""} en el sector ${m.sector + 1}, he tenido que levantar."`, important: y.double, code: "amarilla" });
       }
     }
     if (pushing) this.errorCheck(c, m);
@@ -2704,6 +2903,7 @@ export class Session {
       if (lap > 1 && real && lt < c.best) { c.best = lt; c.bestTyre = c.tyres!.c; }
       if (lap > 1 && real && lt < this.bestLap) this.bestLap = lt;
       c.tyres!.laps++;
+      if (this.kind === "SPRINT") c.tyres!.sprintLaps = (c.tyres!.sprintLaps ?? 0) + 1;
       c.lapStart = c.cross[k];
       // en carrera la pista también se engoma (si llovió por la mañana, sale verde y mejora vuelta a vuelta)
       this.rubber = Math.min(1, this.rubber + 0.0009);
@@ -2715,6 +2915,7 @@ export class Session {
       const ah = c.aheadId >= 0 && c.followGap < 1.0 && this.flag === "green" ? this.carById(c.aheadId) : null;
       if (ah && ah.loc === "track" && Math.abs(ah.s - c.s) < 200) c.stuck = { id: ah.id, n: c.stuck?.id === ah.id ? c.stuck.n + 1 : 1 };
       else c.stuck = undefined;
+      if (c.servePen && this.flag === "green") c.servePen.lapsLeft = Math.max(0, c.servePen.lapsLeft - 1);
     }
     if (lap > this.leaderLap) {
       this.leaderLap = lap;
@@ -2804,11 +3005,13 @@ export class Session {
     if (this.probes.length) this.stewards();
     this.lapOrder[lap] = this.order().filter((c) => c.loc !== "out").map((c) => c.id);
     for (const f of this.onLap) f(lap);
-    // reglamento: 2 h de carrera (sin contar las suspensiones) y 3 h en total; al cumplirse, bandera
+    // reglamento: 2 h de carrera (3 h total); en sprint, 1 h (1,5 h total); al cumplirse, bandera
     // a cuadros al final de la vuelta en la que se agota el tiempo
-    if (!this.chequered && lap < this.laps && (this.wall - this.suspended >= RACE_MAX || this.wall >= RACE_WINDOW)) {
+    const maxRun = this.kind === "SPRINT" ? SPRINT_MAX : RACE_MAX;
+    const maxWin = this.kind === "SPRINT" ? SPRINT_WINDOW : RACE_WINDOW;
+    if (!this.chequered && lap < this.laps && (this.wall - this.suspended >= maxRun || this.wall >= maxWin)) {
       this.laps = lap;
-      this.log({ kind: "control", text: `⏱️ Se cumple el tiempo máximo de carrera: bandera a cuadros en la vuelta ${lap}`, important: true });
+      this.log({ kind: "control", text: `⏱️ Se cumple el tiempo máximo de ${this.kind === "SPRINT" ? "sprint" : "carrera"}: bandera a cuadros en la vuelta ${lap}`, important: true });
     }
     if (lap >= this.laps && !this.chequered) {
       this.chequered = true;
@@ -2855,6 +3058,7 @@ export class Session {
       this.unlapWait = 0;
       for (const c of this.cars) { c.scGoT = undefined; c.unlap = undefined; }
       this.drsEnabledFromLap = lap + 3;
+      if ((this.opt.year ?? 2026) >= 2027) this.overtakeEnabled = !this.lowGrip;
       this.log({ kind: "control", text: "🟢 ¡Relanzada! Bandera verde.", important: true, pause: true, code: "verde" });
     }
     // mucha agua pero sin llegar a bandera roja: coche de seguridad
@@ -2865,11 +3069,28 @@ export class Session {
       // la fiabilidad de cada equipo pesa mucho: los coches frágiles se rompen bastante más que los buenos
       const hz = (1 / FAIL_LAPS) * Math.pow(c.team.fiabilidad, 2.5) * ENGINE_FAIL[c.engine] * (1 + c.floor * 5);
       if (c.e.pu) {
-        // con unidades de potencia: la mitad de las averías son del motor y crecen con su desgaste
-        if (this.rng.chance(hz * 0.5 * puHazard(puLife(c.e.pu.km0 + c.puKm)))) {
-          this.fault(c, this.rng.pick(["motor", "unidad de potencia", "MGU-K", "batería"]), true);
-        } else if (this.rng.chance(hz * 0.5)) {
-          this.fault(c, this.rng.pick(["caja de cambios", "hidráulica", "fallo eléctrico", "frenos"]), false);
+        if (c.e.pu.elems) {
+          const hs = puElemHazards(c.e.pu.elems, c.puKm);
+          const hAvg = PU_ELEMENTS.reduce((a, k) => a + hs[k], 0) / PU_ELEMENTS.length;
+          if (this.rng.chance(hz * 0.5 * hAvg)) {
+            let r = this.rng.next() * PU_ELEMENTS.reduce((a, k) => a + hs[k], 0);
+            let elem: PuElemKey = "ICE";
+            for (const k of PU_ELEMENTS) { r -= hs[k]; if (r <= 0) { elem = k; break; } }
+            const names: Record<PuElemKey, string> = {
+              ICE: "motor", TC: "turbo (TC)", EXH: "escape (EXH)",
+              ES: "batería", CE: "electrónica (PU-CE)", MGUK: "MGU-K",
+            };
+            this.fault(c, names[elem], true, elem);
+          } else if (this.rng.chance(hz * 0.5)) {
+            this.fault(c, this.rng.pick(["caja de cambios", "hidráulica", "fallo eléctrico", "frenos"]), false);
+          }
+        } else {
+          // con unidades de potencia (modo legado 2026): la mitad de las averías son del motor y crecen con su desgaste
+          if (this.rng.chance(hz * 0.5 * puHazard(puLife(c.e.pu.km0 + c.puKm)))) {
+            this.fault(c, this.rng.pick(["motor", "unidad de potencia", "MGU-K", "batería"]), true);
+          } else if (this.rng.chance(hz * 0.5)) {
+            this.fault(c, this.rng.pick(["caja de cambios", "hidráulica", "fallo eléctrico", "frenos"]), false);
+          }
         }
       } else if (this.rng.chance(hz)) {
         this.fault(c, this.rng.pick(["motor", "caja de cambios", "hidráulica", "fallo eléctrico", "frenos", "batería"]), false);
@@ -2976,6 +3197,12 @@ export class Session {
     if (c.pitRequest) return;
     const sugg = aiDecide(this, c, true);
     const lap = this.lapsDone(c);
+    if (sugg === PIT_DT || sugg === PIT_SG) {
+      if (c.advice?.setId === sugg && lap - c.advice.lap < 1) return;
+      c.advice = { lap, setId: sugg };
+      this.log({ kind: "radio", carId: c.id, text: `⚖️ Estratega: ${c.d.abrev}, debemos entrar ESTA vuelta para cumplir el ${sugg === PIT_DT ? "Drive-Through" : "Stop-and-Go (10 s)"}${c.adviceWhy ? ` (${c.adviceWhy})` : ""}.`, pause: true, important: true, code: "estratega" });
+      return;
+    }
     if (sugg && c.advice && this.carSetCompound(c, c.advice.setId) === this.carSetCompound(c, sugg) && lap - c.advice.lap < 3) return;
     if (sugg) {
       c.advice = { lap, setId: sugg };
@@ -2987,7 +3214,7 @@ export class Session {
 
   /** El mejor juego disponible de un compuesto (nuevo primero, luego el menos gastado). */
   bestSetFor(c: Car, comp: Compound): TyreSet | undefined {
-    return c.e.sets.filter((s) => s.c === comp && !s.returned && s !== c.tyres && !s.punctured).sort((a, b) => setWear(a) - setWear(b))[0];
+    return c.e.sets.filter((s) => s.c === comp && !s.returned && !s.conditionalWet && s !== c.tyres && !s.punctured).sort((a, b) => setWear(a) - setWear(b))[0];
   }
 
   // ------------------------------------------------------ meta: libres / Q
@@ -3121,16 +3348,17 @@ export class Session {
   startRun(c: Car, run: Run) {
     if (c.loc !== "garage" || this.flag === "red" || this.remaining() <= 0) return false;
     const set = c.e.sets.find((s) => s.id === run.setId && !s.returned);
-    if (!set) return false;
+    if (!set || set.reservedQ3 || set.conditionalWet) return false;
     const part = this.parts[this.part];
     if (part?.compound && set.c !== part.compound && this.avgWater() < WET.si) return false;
+    if ((this.opt.year ?? 2026) >= 2027 && this.kind === "SQ" && part?.compound === "M" && set.laps > 0 && this.avgWater() < WET.si) return false;
     this.mount(c, set);
     c.fuel = run.fuel;
     c.run = { ...run, phase: "out", done: 0, startT: this.t, lapsData: [], lapsInfo: [] };
     c.lapTraffic = 0;
     c.wetWarned = false;
     c.loc = "lane_out";
-    c.lane = { t: 0, total: (this.track.pit.laneLength / this.track.pit.limit) * (1 - this.garageAt(c)) };
+    c.lane = { t: 0, total: this.huecoSalida(SALE_GARAJE + this.track.pit.laneLength / this.track.pit.limit - this.tiempoCajon(c), c) };
     c.gapWant = this.rng.chance(0.15) ? 0 : this.towTrack ? this.outLapGap + this.rng.range(-0.15, 0.4) : this.outLapGap * this.rng.range(0.7, 1.5);
     c.push = 2;
     c.wing = 0;
@@ -3141,11 +3369,36 @@ export class Session {
   private laneStep(c: Car, dt: number) {
     const l = c.lane!;
     l.t += dt;
+    if (isRaceKind(this.kind) && c.pitStart) {
+      c.v = 0;
+      if (l.t < l.total) return;
+      // Art. B5.7.3: salen del pit-lane una vez toda la parrilla ha pasado la salida de boxes (salvaguarda t > 35 s)
+      const gridStillBeforeExit = this.t < 35 && this.cars.some((o) => o.loc === "track" && !o.pitStart && o.s < this.track.pit.exit + 20);
+      if (gridStillBeforeExit) return;
+      const myOrd = c.pitStartOrder ?? 0;
+      if (this.cars.some((o) => o !== c && o.loc === "lane_out" && o.pitStart && (o.pitStartOrder ?? 0) < myOrd)) return;
+      if (this.t - this.lastPitExit < SALIDA_CADA) return;
+      this.lastPitExit = this.t;
+      c.loc = "track";
+      c.pitStart = undefined;
+      c.pitStartOrder = undefined;
+      c.lane = undefined;
+      // Vuelta 0: NO sumar + this.L para evitar salir con una vuelta de ventaja
+      c.s = this.track.pit.exit;
+      c.v = this.track.pit.limit;
+      c.msK = this.msIndexAt(c.s);
+      c.lapStart = 0;
+      c.pitOutT = this.t;
+      if (c.player) this.log({ kind: "pit", carId: c.id, text: `↪️ ${c.d.abrev} sale del pit-lane a la carrera`, important: true, code: "sale", n: this.order().indexOf(c) + 1 });
+      return;
+    }
     c.v = this.track.pit.limit;
     if (l.t < l.total) return;
     if (c.loc === "lane_out") {
-      // al final del pit-lane se sale de uno en uno
-      if (this.t - this.lastPitExit < 1.2) return;
+      // al final del pit-lane se sale de uno en uno, por orden de llegada
+      if (this.t - this.lastPitExit < SALIDA_CADA) return;
+      if (this.cars.some((o) => o !== c && o.loc === "lane_out" && o.lane && o.lane.t - o.lane.total > l.t - l.total + 1e-6)) return;
+      if (!isRaceKind(this.kind) && l.t < l.total + SALE_ESPERA && this.pasaPorLaSalida()) return;
       this.lastPitExit = this.t;
       c.loc = "track";
       const base = (Math.floor(Math.max(0, c.s) / this.L) + 1) * this.L;
@@ -3156,15 +3409,40 @@ export class Session {
     } else this.toGarage(c);
   }
 
-  private enterLaneIn(c: Car) {
-    c.loc = "lane_in";
-    c.lane = { t: 0, total: (this.track.pit.laneLength / this.track.pit.limit) * this.garageAt(c) };
+  /** Lo sueltan cuando tiene hueco: lo que tarda en llegar a la pista, sin coincidir con ninguno que ya está saliendo. */
+  private huecoSalida(total: number, c: Car): number {
+    const otros = this.cars.filter((o) => o !== c && o.loc === "lane_out" && o.lane).map((o) => o.lane!.total - o.lane!.t).sort((a, b) => a - b);
+    for (const o of otros) if (Math.abs(o - total) < SALIDA_CADA) total = o + SALIDA_CADA;
+    return total;
   }
 
-  /** Posición del garaje en el pit-lane (0 = entrada, 1 = salida): por el orden de los equipos. */
+  /** Hay un coche en la pista a la altura de la salida de boxes, o a punto de llegar. */
+  private pasaPorLaSalida(): boolean {
+    return this.cars.some((o) => {
+      if (o.loc !== "track") return false;
+      const d = (((o.s - this.track.pit.exit) % this.L) + this.L) % this.L;
+      return d < SALE_DELANTE || this.L - d < Math.max(SALE_DELANTE, o.v * SALE_HUECO);
+    });
+  }
+
+  private enterLaneIn(c: Car) {
+    c.loc = "lane_in";
+    c.lane = { t: 0, total: this.tiempoCajon(c) };
+  }
+
+  /** Posición del garaje en el pit-lane, por distancia (0 = entrada, 1 = salida): por el orden de los equipos. */
   garageAt(c: Car): number {
-    const teams = [...new Set(this.cars.map((x) => x.team.id))];
-    return 0.12 + (0.76 * teams.indexOf(c.team.id)) / Math.max(1, teams.length - 1);
+    const teams = [...new Set(this.cars.map((x) => x.team.id))], k = teams.indexOf(c.team.id), { pit, length } = this.track;
+    if (!pit.zona) return 0.12 + (0.76 * k) / Math.max(1, teams.length - 1);
+    return (pit.zona.boxA + ((k + 0.5) * (pit.zona.boxB - pit.zona.boxA)) / teams.length) / (length - pit.entry + pit.exit);
+  }
+
+  /** Segundos desde la entrada del pit-lane hasta su garaje. */
+  tiempoCajon(c: Car): number {
+    const { pit, length } = this.track, total = pit.laneLength / pit.limit, len = length - pit.entry + pit.exit;
+    if (!pit.zona) return total * this.garageAt(c);
+    const r = repartoBoxes(pit.zona, len, total, pit.limit);
+    return r.entra + (this.garageAt(c) * len - pit.zona.boxA) / r.v;
   }
 
   toGarage(c: Car) {
@@ -3227,10 +3505,13 @@ export class Session {
       this.chequered = false;
       this.partT = 0;
       this.durationS = this.parts[this.part].minutes * 60;
-      // reglamento 2026: los que pasan a Q3 reciben un juego extra de blandos solo para esa parte (se devuelve al
-      // acabar la clasificación, ver Weekend.finish). Así nadie llega a Q3 sin un juego nuevo.
+      // reglamento 2026: juego extra Q3_SET; 2027+ (Art. B6.3.8a.i): se desbloquea el S8 reservado dentro de los 8 blandos
       if (this.kind === "Q" && this.parts[this.part].advance === null) {
-        for (const c of ord.slice(0, part.advance)) if (!c.e.sets.some((x) => x.id === Q3_SET)) c.e.sets.push(newSet("S", Q3_SET));
+        if ((this.opt.year ?? 2026) >= 2027) {
+          for (const c of ord.slice(0, part.advance)) for (const x of c.e.sets) if (x.reservedQ3) x.reservedQ3 = false;
+        } else {
+          for (const c of ord.slice(0, part.advance)) if (!c.e.sets.some((x) => x.id === Q3_SET)) c.e.sets.push(newSet("S", Q3_SET));
+        }
       }
     } else {
       this.finished = true;
@@ -3266,6 +3547,7 @@ export class Session {
       const pr = clamp((0.9 - (c.chased ?? 99)) / 0.7, 0, 1);
       p *= 1 + pr * 3.2 * (1.25 - c.d.regularidad / 100);
       if (c.aheadId >= 0 && c.followGap < 0.6) p *= 1.25;
+      if (this.opt.heatHazard && this.opt.coolingVest?.[c.id] === false && this.lapsDone(c) >= this.laps * 0.6) p *= 1.1;
     } else if (isQualiKind(this.kind)) {
       // en clasificación se apura el límite en las vueltas lanzadas (~10 % de sesiones con roja)
       p *= 1.15;
@@ -3463,7 +3745,9 @@ export class Session {
     const keep = (x: Car) => ({ fg: x.followGap, ah: x.aheadId, drs: x.drs, n: x.noise, dl: x.aheadDl, off: x.offLine });
     const put = (x: Car, k: { fg: number; ah: number; drs: boolean; n: number; dl?: number; off?: number }) => { x.followGap = k.fg; x.aheadId = k.ah; x.drs = k.drs; x.noise = k.n; x.aheadDl = k.dl; x.offLine = k.off; };
     const kc = keep(c), ka = keep(a);
-    const moOn = this.flag === "green" && this.leaderLap + 1 >= this.drsEnabledFromLap && this.avgWater() < 0.35;
+    const moOn = (this.opt.year ?? 2026) >= 2027
+      ? this.flag === "green" && this.overtakeEnabled && !this.lowGrip
+      : this.flag === "green" && this.leaderLap + 1 >= this.drsEnabledFromLap && this.avgWater() < 0.35;
     c.noise = 0; a.noise = 0;
     c.followGap = 99; a.followGap = 99;
     const water = this.water[m.i];
@@ -3868,6 +4152,8 @@ export class Session {
     if (isRaceKind(this.kind)) for (const c of on) if (c.gridSide && this.launching(c, this.launchClear)) c.latWant = c.gridSide * GRID_SIDE;
     // boxes: el que va a parar se pone del lado de boxes antes de la entrada
     const ps = this.track.def.boxes.lado === "izquierda" ? -1 : 1;
+    // en Yas Marina la salida va en túnel bajo la pista y vuelve a ella por el otro lado
+    const ps1 = (this.track.def.boxes.ladoSalida ?? this.track.def.boxes.lado) === "izquierda" ? -1 : 1;
     for (const c of on) {
       if (c.inMv) continue;
       const goingIn = isRaceKind(this.kind) ? !!c.pitRequest && !c.pitHold : c.run?.phase === "in";
@@ -3876,6 +4162,7 @@ export class Session {
       if (d < 0) d += L;
       if (d < PIT_APPROACH) { c.latWant = ps * PIT_SIDE * Math.min(1, (PIT_APPROACH - d) / 120); c.inMv = true; }
     }
+    if (!isRaceKind(this.kind)) for (const c of on) if (this.reciensalido(c)) { c.latWant = ps1 * SALE_APARTADO; c.inMv = true; }
     // coche de seguridad: en fila haciendo eses; los que se desdoblan pasan por un lado
     if (this.flag === "sc") for (const c of on) {
       if (c.inMv) continue;
@@ -3917,9 +4204,20 @@ export class Session {
         }
       }
     }
+    // libres y clasificación: mientras van uno al lado del otro, cada uno sigue por su lado (el que acaba de ser pasado
+    // no se cruza por detrás)
+    if (!isRaceKind(this.kind)) for (let i = 0; i < n; i++) for (let k = 1; k <= Math.min(2, n - 1); k++) {
+      const me = on[i], front = on[(i - k + n) % n], gap = (((posOf(front) - posOf(me)) % L) + L) % L, dl = (me.lat ?? 0) - (front.lat ?? 0);
+      if (gap > LADO_A_LADO || Math.abs(dl) < 0.8 || (me.inMv && front.inMv)) continue;
+      const sg = Math.sign(dl);
+      if (!me.inMv) { me.latWant = sg * Math.max(0.5, sg * me.latWant!); me.latQuick = true; }
+      if (!front.inMv) { front.latWant = -sg * Math.max(0.38, -sg * front.latWant!); front.latQuick = true; }
+    }
     const k = 1 - Math.exp(-dt / LAT_TAU), kq = 1 - Math.exp(-dt / LAT_TAU_QUICK);
     for (const c of this.cars) {
-      const off = (c.latOff ?? 0) + (c.latWant! - (c.latOff ?? 0)) * (c.latQuick ? kq : k);
+      let off = (c.latOff ?? 0) + (c.latWant! - (c.latOff ?? 0)) * (c.latQuick ? kq : k);
+      // libres y clasificación: se aparta girando, no de lado (si no llega a tiempo, el de detrás espera)
+      if (!isRaceKind(this.kind)) { const paso = (GIRO_LADO * c.v * dt) / tr.wReal; off = clamp(off, (c.latOff ?? 0) - paso, (c.latOff ?? 0) + paso); }
       c.latQuick = false;
       c.latOff = off;
       if (c.loc !== "track") continue;
@@ -4041,8 +4339,41 @@ export class Session {
     return (this._cvReact = out);
   }
 
+  /** Libres y clasificación: b se queda a `hueco` m de a, acercándose poco a poco (`k`, 1/s) y sin pararse. */
+  private retiene(b: Car, a: Car, gapM: number, hueco: number, k: number, dt: number) {
+    // (al que va perdiendo tiempo le cunde menos lo que avanza)
+    const va = a.v * (a.delay > 0.03 ? 0.4 : 1), sobra = b.v - Math.max(va * 0.7, va + (gapM - hueco) * k);
+    if (sobra <= 0) return;
+    const back = sobra * dt;
+    b.v -= sobra;
+    b.s -= back;
+    // esa distancia se volverá a recorrer: no debe gastar combustible dos veces
+    b.fuel += (this.fuelLap(b) * ENGINE_FUEL[b.engine] * PUSH_FUEL[b.push] * back) / this.L;
+  }
+  /** Con permiso para pasar, pero sin sitio todavía a los lados: espera detrás a que se abra. */
+  private sinSitio(b: Car, a: Car, gapM: number, dt: number, otro?: Car) {
+    // delante ya van dos en paralelo: de tres en tres no caben
+    const d = otro && otro !== b ? (((otro.s - a.s) % this.L) + this.L) % this.L : 99;
+    if (gapM < 25 && d < LADO_A_LADO && Math.abs((otro!.lat ?? 0) - (a.lat ?? 0)) > 1.2) return this.retiene(b, a, gapM, 7, 1.5, dt);
+    if (gapM < 25 && Math.abs((b.lat ?? 0) - (a.lat ?? 0)) < SITIO) this.retiene(b, a, gapM, CAR_LEN + 0.6, 4, dt);
+  }
+  /** Libres y clasificación: si b puede pasar a a, los dos lanzados o ninguno de los dos. */
+  private puedePasar(b: Car, a: Car): boolean {
+    if (this.isFlying(b) !== this.isFlying(a)) return false;
+    if (a.slowPuncture || a.tyres?.punctured || a.delay > 0.5) return true;
+    // cada uno frente a la velocidad de referencia de su punto: en una frenada el de delante siempre va más despacio
+    const ritmo = (c: Car) => c.v / Math.max(15, this.track.vref[Math.min(this.track.vref.length - 1, Math.floor((((c.s % this.L) + this.L) % this.L) / this.track.ds))]);
+    if (this.isFlying(b)) return ritmo(b) > ritmo(a) * 1.02;
+    if (b.run?.phase === "in" || this.reciensalido(a) || this.reciensalido(b)) return false;
+    return a.run?.phase === "in" || ritmo(b) > ritmo(a) * 1.05;
+  }
+  /** Acaba de salir de boxes: va por ese lado hasta que coge velocidad. */
+  private reciensalido(c: Car): boolean {
+    return c.run?.phase === "out" && (((c.s - this.track.pit.exit) % this.L) + this.L) % this.L < SALE_LADO;
+  }
+
   /** Orden físico en pista, aire sucio y tapones. */
-  private interactions() {
+  private interactions(dt: number) {
     const L = this.L;
     const on = this.cars.filter((c) => c.loc === "track" && c.s > -200);
     const posOf = (c: Car) => ((c.s % L) + L) % L;
@@ -4074,14 +4405,21 @@ export class Session {
       if (!race && b.followGap < 1.2 && this.isFlying(b) && !this.isFlying(a)) {
         if (b.lastImpede !== a.id) {
           b.lastImpede = a.id;
-          if (!this.rng.chance(0.1)) { b.delay += this.rng.range(0.02, 0.15); if (gapM < 25) this.grantPass(b, a, 0.15); continue; }
+          if (!this.rng.chance(0.1)) { b.delay += this.rng.range(0.02, 0.15); if (gapM < 25) this.grantPass(b, a, 0.15); this.sinSitio(b, a, gapM, dt, on[(i - 2 + n) % n]); continue; }
           b.delay += this.rng.range(0.3, 1.2);
           if (b.player || a.player) this.log({ kind: "incident", text: `🚧 ${a.d.abrev} estorba a ${b.d.abrev} en su vuelta rápida`, carId: b.id, important: b.player, code: "trafico", other: a.id });
         }
         if (gapM < 25) this.grantPass(b, a, 0.15);
+        this.sinSitio(b, a, gapM, dt, on[(i - 2 + n) % n]);
         continue;
       }
       const minGap = 7;
+      if (!race) {
+        // (los dos lanzados, o ninguno: pasa el que va claramente más deprisa)
+        if (gapM < minGap + 8 && !(b.grant === a.id && this.t < b.grantUntil) && this.puedePasar(b, a)) this.grantPass(b, a, 0.1);
+        if (b.grant === a.id && this.t < b.grantUntil) this.sinSitio(b, a, gapM, dt, on[(i - 2 + n) % n]); else if (gapM < 40) this.retiene(b, a, gapM, minGap, 1.5, dt);
+        continue;
+      }
       // lento de verdad (avería, daños, salida de pista): se compara cada uno con la velocidad de
       // referencia de SU punto, no en bruto (en una frenada el de delante siempre va más despacio)
       const rel = (c: Car) => c.v / Math.max(15, this.track.vref[Math.min(this.track.vref.length - 1, Math.floor(posOf(c) / this.track.ds))]);
@@ -4097,13 +4435,17 @@ export class Session {
       }
       // (un toque en marcha: le deja llegar hasta tocarle)
       if (gapM < minGap && !(b.grant === a.id && this.t < b.grantUntil) && !(b.maneuver?.touch && b.maneuver.a === a.id && gapM > 0.5) && !this.alongside(b, a)) {
-        if (!race && this.isFlying(b) === this.isFlying(a) && (b.v > a.v * 1.05 || a.run?.phase === "in")) { this.grantPass(b, a, 0.1); continue; }
         const back = minGap - gapM;
         b.s -= back;
         // esa distancia se volverá a recorrer: no debe gastar combustible dos veces
         b.fuel += (this.fuelLap(b) * ENGINE_FUEL[b.engine] * PUSH_FUEL[b.push] * back) / L;
         b.followGap = minGap / Math.max(20, b.v);
       }
+    }
+    // (y con los que van un puesto o dos más allá, si otro se ha metido en medio al pasar)
+    if (!race) for (let i = 0; i < n; i++) for (let k = 2; k <= Math.min(3, n - 1); k++) {
+      const b = on[i], a = on[(i - k + n) % n], gapM = (((a.s - b.s) % L) + L) % L;
+      this.sinSitio(b, a, gapM, dt);
     }
     for (const c of this.cars) if (c.grant >= 0 && this.t > c.grantUntil) c.grant = -1;
     // anuncia los adelantamientos que ya se han completado
@@ -4183,7 +4525,7 @@ export class Session {
    */
   boxWait(c: Car, arrive?: number): number {
     if (!isRaceKind(this.kind)) return 0;
-    const tr = this.track, L = this.L, inT = (tr.pit.laneLength / tr.pit.limit) * this.garageAt(c);
+    const tr = this.track, L = this.L, inT = this.tiempoCajon(c);
     const toEntry = (x: Car) => ((((tr.pit.entry - x.s) % L) + L) % L) / Math.max(30, x.v || 30);
     const mine = arrive ?? this.t + toEntry(c) + inT;
     let free = -Infinity;
@@ -4203,6 +4545,22 @@ export class Session {
     const lapBase = Math.floor(entryS / this.L) * this.L;
     const entryAbs = lapBase + tr.pit.entry;
     const exitAbs = lapBase + this.L + tr.pit.exit;
+    const box = this.garageAt(c), lane = tr.pit.laneLength / tr.pit.limit;
+    const inT = this.tiempoCajon(c);
+    // Art. B1.9.6c.iv: cumplir Drive-Through o Stop-and-Go (10 s) sin tocar neumáticos ni morro ni sumar parada
+    if ((c.pitRequest === PIT_DT || c.pitRequest === PIT_SG) && c.servePen) {
+      const serve: "dt" | "sg" = c.pitRequest === PIT_DT ? "dt" : "sg";
+      const stationary = serve === "sg" ? 10 : 0;
+      const wait = serve === "sg" ? this.boxWait(c, this.t + inT) : 0;
+      c.pit = { noseChange: false, t: 0, total: lane + wait + stationary, entryS: entryAbs, dist: exitAbs - entryAbs, stationary, setId: "", changed: false, pen: 0, inT, wait, svcEnd: this.t + inT + wait + stationary, mode: 1, box, serve };
+      c.servePen = undefined;
+      c.pitRequest = null;
+      c.pitWhy = undefined;
+      c.loc = "pit";
+      c.s = entryAbs;
+      this.log({ kind: "pit", carId: c.id, text: `⚖️ ${c.d.abrev} entra al pit-lane para cumplir ${serve === "dt" ? "Drive-Through" : "Stop-and-Go (10 s)"}`, important: c.player, code: "boxes" });
+      return;
+    }
     // parada normal o rápida (la del jugador; la IA, normal); con el compañero parando justo antes, los mecánicos van
     // con prisa y sale mal más a menudo: en esa doble parada tu equipo pasa solo a la segura si la tenías en normal
     const stacked = this.cars.some((o) => o !== c && o.team === c.team && o.loc === "pit");
@@ -4221,8 +4579,7 @@ export class Session {
     }
     const setId = c.pitRequest!;
     // por fases: hasta su cajón, cola si el compañero aún lo ocupa al llegar, servicio y hasta la salida
-    const box = this.garageAt(c), lane = tr.pit.laneLength / tr.pit.limit;
-    const inT = lane * box, wait = this.boxWait(c, this.t + inT);
+    const wait = this.boxWait(c, this.t + inT);
     c.pit = { noseChange, t: 0, total: lane + wait + stationary, entryS: entryAbs, dist: exitAbs - entryAbs, stationary, setId, changed: false, pen, inT, wait, svcEnd: this.t + inT + wait + stationary, mode, box };
     if (wait > 0) this.log({ kind: "pit", carId: c.id, text: `⏳ ${c.d.abrev} espera ${wait.toFixed(1)} s a que su compañero deje libre el cajón`, important: c.player, code: "cola", n: wait });
     c.loc = "pit";
@@ -4255,31 +4612,35 @@ export class Session {
     c.fuel -= ((0.2 * this.fuelLap(c)) / this.lapRefRace) * dt;
     if (!p.changed && svcDone) {
       p.changed = true;
-      const set = c.e.sets.find((s) => s.id === p.setId)!;
-      this.mount(c, set);
-      if (p.noseChange) { c.wing = 0; c.nose = undefined; }
-      c.slowPuncture = false;
-      c.stops++;
-      c.lastPitLap = this.lapsDone(c);
-      c.pitRequest = null;
-      // El jugador puede parar fuera del plan (otra vuelta u otro compuesto). El plan se rehace
-      // desde aquí para que lo que enseña la tarjeta y lo que aconseja el estratega cuadre con lo
-      // que lleva montado. La IA ya actualiza el suyo al decidir la parada.
-      if (c.player && !this.autoPlayers && DRY.includes(set.c)) {
-        const lap = Math.min(this.laps - 1, Math.round(c.s / this.L));
-        const cur = c.plan.stints[c.stops];
-        const plannedLap = c.plan.stints[c.stops - 1]?.endLap;
-        if (!cur || cur.c !== set.c || plannedLap === undefined || Math.abs(plannedLap - lap) > 1) {
-          const past = Array.from({ length: c.stops }, (_, j) => ({ ...(c.plan.stints[j] ?? { c: set.c }), endLap: j === c.stops - 1 ? lap : c.plan.stints[j]?.endLap ?? lap }));
-          c.plan = { stints: [...past, ...planStrategy(this, c, c.e.knowledge, lap, set.c, set.laps, null).stints] };
+      if (p.serve) {
+        this.log({ kind: "pit", carId: c.id, text: `⚖️ ${c.d.abrev} cumple ${p.serve === "dt" ? "Drive-Through" : "Stop-and-Go (10 s)"} (sin cambio de neumáticos)`, important: c.player });
+      } else {
+        const set = c.e.sets.find((s) => s.id === p.setId)!;
+        this.mount(c, set);
+        if (p.noseChange) { c.wing = 0; c.nose = undefined; }
+        c.slowPuncture = false;
+        c.stops++;
+        c.lastPitLap = this.lapsDone(c);
+        c.pitRequest = null;
+        // El jugador puede parar fuera del plan (otra vuelta u otro compuesto). El plan se rehace
+        // desde aquí para que lo que enseña la tarjeta y lo que aconseja el estratega cuadre con lo
+        // que lleva montado. La IA ya actualiza el suyo al decidir la parada.
+        if (c.player && !this.autoPlayers && DRY.includes(set.c)) {
+          const lap = Math.min(this.laps - 1, Math.round(c.s / this.L));
+          const cur = c.plan.stints[c.stops];
+          const plannedLap = c.plan.stints[c.stops - 1]?.endLap;
+          if (!cur || cur.c !== set.c || plannedLap === undefined || Math.abs(plannedLap - lap) > 1) {
+            const past = Array.from({ length: c.stops }, (_, j) => ({ ...(c.plan.stints[j] ?? { c: set.c }), endLap: j === c.stops - 1 ? lap : c.plan.stints[j]?.endLap ?? lap }));
+            c.plan = { stints: [...past, ...planStrategy(this, c, c.e.knowledge, lap, set.c, set.laps, null).stints] };
+          }
         }
+        // `n` es lo que tardan los mecánicos: sin la sanción cumplida ni el cambio de morro (antes una parada con
+        // 5 s de sanción salía como «¡problema en la parada!»)
+        const pen = p.pen ?? 0;
+        const crew = p.stationary - pen - (p.noseChange ? NOSE_TIME : 0);
+        const extra = [pen > 0 ? `${pen} s de sanción` : "", p.noseChange ? "cambio de morro" : ""].filter(Boolean).join(" y ");
+        if (c.player || crew > 4) this.log({ kind: "pit", carId: c.id, text: `⏱️ Parada de ${c.d.abrev}: ${p.stationary.toFixed(1)} s${extra ? ` (${extra})` : ""}${crew > 4 ? " — ¡problema en la parada!" : ""}`, code: "parada", n: crew });
       }
-      // `n` es lo que tardan los mecánicos: sin la sanción cumplida ni el cambio de morro (antes una parada con
-      // 5 s de sanción salía como «¡problema en la parada!»)
-      const pen = p.pen ?? 0;
-      const crew = p.stationary - pen - (p.noseChange ? NOSE_TIME : 0);
-      const extra = [pen > 0 ? `${pen} s de sanción` : "", p.noseChange ? "cambio de morro" : ""].filter(Boolean).join(" y ");
-      if (c.player || crew > 4) this.log({ kind: "pit", carId: c.id, text: `⏱️ Parada de ${c.d.abrev}: ${p.stationary.toFixed(1)} s${extra ? ` (${extra})` : ""}${crew > 4 ? " — ¡problema en la parada!" : ""}`, code: "parada", n: crew });
     }
     const newK = Math.floor(c.s / this.L) * this.N + this.msIndexAt(c.s);
     for (let k = c.msK + 1; k <= newK; k++) {
@@ -4304,7 +4665,11 @@ export class Session {
       if (near) {
         const x = new Rng(this.pitOutS).next();
         this.pitOutS = ((this.pitOutS >>> 0 || 1) + 0x6d2b79f5) >>> 0;
-        if (x < UNSAFE_P[mode]) this.penalize(c, 5, "salida insegura del box", "insegura");
+        if (x < UNSAFE_P[mode]) {
+          // Art. B1.6.2b.ii: desde 2027, salida insegura en carrera lleva Stop-and-Go de 10 s
+          if ((this.opt.year ?? 2026) >= 2027) this.imposePitPenalty(c, "sg", "salida insegura del box", "insegura");
+          else this.penalize(c, 5, "salida insegura del box", "insegura");
+        }
       }
       if (c.player) this.log({ kind: "pit", carId: c.id, text: `↪️ ${c.d.abrev} sale de boxes P${this.order().indexOf(c) + 1}`, important: true, code: "sale", n: this.order().indexOf(c) + 1 });
     }
@@ -4388,8 +4753,17 @@ export class Session {
    */
   gridPenaltiesNext(): { carId: number; places: number; why: string }[] {
     if (!isRaceKind(this.kind)) return [];
-    return this.cars.filter((c) => c.loc === "out" && (c.penS ?? 0) > 0)
-      .map((c) => ({ carId: c.id, places: Math.min(10, (c.penS ?? 0) >= 10 ? 5 : 3), why: `${c.penS} s de sanción sin cumplir` }));
+    const out: { carId: number; places: number; why: string }[] = [];
+    for (const c of this.cars) {
+      if (c.loc !== "out") continue;
+      if (c.servePen) {
+        const places = c.servePen.kind === "sg" ? 10 : 5;
+        out.push({ carId: c.id, places, why: `${c.servePen.kind === "sg" ? "Stop-and-Go (10 s)" : "Drive-Through"} sin cumplir` });
+      } else if ((c.penS ?? 0) > 0) {
+        out.push({ carId: c.id, places: Math.min(10, (c.penS ?? 0) >= 10 ? 5 : 3), why: `${c.penS} s de sanción sin cumplir` });
+      }
+    }
+    return out;
   }
 
   /** Rivalidad de temporada entre dos coches (0 a 1). */
@@ -4441,6 +4815,21 @@ export class Session {
     }
     const winnerLaps = ord.length ? laps(ord[0]) : 0;
     const minLaps = Math.floor(winnerLaps * 9 / 10);
+    const check107 = isQualiKind(this.kind) && (this.opt.year ?? 2026) >= 2027 && !this.q1Wet;
+    const q1Best = check107 ? Math.min(...this.cars.map((c) => c.bestByPart[0] ?? Infinity)) : Infinity;
+    const unclass107 = new Map<number, string>();
+    if (check107 && Number.isFinite(q1Best)) {
+      for (const c of ord) {
+        if (c.eliminated && c.elimPart === 0) {
+          const b = c.bestByPart[0] ?? Infinity;
+          if (!Number.isFinite(b)) unclass107.set(c.id, "sin tiempo");
+          else if (b > q1Best * 1.07) unclass107.set(c.id, "107 %");
+        }
+      }
+      if (unclass107.size) {
+        ord = [...ord.filter((c) => !unclass107.has(c.id)), ...ord.filter((c) => unclass107.has(c.id))];
+      }
+    }
     return ord.map((c, i) => dsq.has(c.id) ? {
       id: c.id, pos: i + 1, best: c.best, time: c.finishT, laps: this.lapsDone(c), status: "dsq" as const,
       reason: "descalificado (dos compuestos)", stops: c.stops, classified: false,
@@ -4451,9 +4840,11 @@ export class Session {
       best: this.parts.length ? (c.bestByPart[c.eliminated ? c.elimPart! : this.part] ?? Infinity) : c.best,
       time: finalRace && c.loc === "out" && Number.isFinite(lineTime(c)) ? lineTime(c) : c.finishT,
       laps: isRaceKind(this.kind) ? laps(c) : c.sessionLaps,
-      classified: finalRace ? winnerLaps > 0 && c.retireReason !== "no sale" && laps(c) >= minLaps : undefined,
+      classified: finalRace
+        ? winnerLaps > 0 && c.retireReason !== "no sale" && laps(c) >= minLaps
+        : unclass107.has(c.id) ? false : undefined,
       status: c.loc === "out" ? (c.retireReason === "no sale" ? "dns" : "out") : isRaceKind(this.kind) ? "fin" : "ok",
-      reason: c.retireReason,
+      reason: unclass107.get(c.id) ?? c.retireReason,
       stops: c.stops,
       part: this.parts.length ? this.parts[c.eliminated ? c.elimPart! : this.part]?.name : undefined,
       grid: isRaceKind(this.kind) && this.lapOrder[0]?.includes(c.id) ? this.lapOrder[0].indexOf(c.id) + 1 : undefined,

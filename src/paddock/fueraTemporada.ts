@@ -7,6 +7,7 @@
 // con los premios del año: el presentador habla, el premiado sube al escenario desde la mesa de su equipo y su mesa
 // lo celebra. Al salir por la puerta (o con «Continuar») se pasa al mercado de fichajes (8b).
 import * as THREE from "three";
+import { entornoDeSala, sueltaEntornoDeSala } from "./luzSala3d";
 import { esc } from "../ui/common";
 import { reducedMotion } from "../ui/visual";
 import type { Punto2D } from "./navegacion";
@@ -1105,7 +1106,7 @@ export function crearVisorEscena(o: {
       if (!m || !vivo) return null;
       montado = m;
       m.scene.add(aro);
-      m.aplicarCalidad(calidad, null);
+      m.aplicarCalidad(calidad, calidad > 0 ? entornoDeSala(renderer) : null);
       const c = m.camaraInicial;
       cam.objetivo.set(c.objetivo.x, 0, c.objetivo.z);
       cam.distancia = c.distancia * factorVertical();
@@ -1146,6 +1147,7 @@ export function crearVisorEscena(o: {
       aro.geometry.dispose();
       (aro.material as THREE.Material).dispose();
       montado?.dispose();
+      sueltaEntornoDeSala(renderer);
       renderer.dispose();
       renderer.domElement.remove();
     },

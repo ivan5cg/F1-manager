@@ -1,0 +1,32 @@
+# Corrección automática en planta
+
+Desde la raíz, con Pillow, numpy, scipy, shapely, contourpy y los paquetes del proyecto instalados, genera primero la foto y la captura 3D del tramo. El perfil debe usar pianos con coordenadas explícitas.
+
+1. Antes de ajustar, registra puntos de línea blanca en scripts/reconstruccion/NOMBRE-reserva.json como pares [x,y]. El algoritmo omite esas filas y cuatro a cada lado al buscar bordes. La segmentación de grava usa la foto completa.
+2. Ejecuta `npm run circuito:corregir -- ascari`. La primera ejecución conserva el perfil y la captura en comparativas-locales/ascari/antes. Las siguientes parten de esa misma copia. Examina propuesta.json, cambios.json y las vistas base/comparar.html y ajuste/comparar.html. Para reproducir la prueba inicial en otra instalación, el perfil de partida es ascari-base.json. Genera la captura previa con ese perfil en un espacio de trabajo separado.
+3. Ejecuta `npm run circuito:corregir -- ascari --aplicar` si la revisión es satisfactoria. Solo aplica con una reserva mejorada y paso libre. Revisa aparte los controles históricos, la forma de cada curva y las superficies. Los pianos se desplazan respecto al borde. Las defensas y las vías auxiliares conservan el perfil previo.
+4. Ejecuta `npm run circuito:vuelta -- ascari` y luego `npm run circuito:superficies`. Abre comparativas-locales/ascari/cambios.html. Ambas versiones usan el mismo margen y exclusiones para el IoU. El panel de Monza calcula el IoU individual de cada tramo, por lo que puede dar cifras distintas.
+
+La reserva mide el ajuste interno a la misma foto. Las filas vecinas están correlacionadas. Una prueba independiente requiere validar con otra fuente o nuevos controles tras fijar los parámetros.
+
+## Continuidad en Monza
+
+Ejecuta `npm run circuito:anchura` después de cambiar un perfil. Produce comparativas-locales/anchuras.json. Cada metro se corta la pintura ya generada con una normal al eje. Se comprueba cada borde y la anchura frente a sus vecinos a 6, 15 y 25 m, también al cambiar de tramo. La tolerancia crece en curvas cerradas. Las cotas son específicas de esta vuelta. Una alerta exige inspección en planta. Un vial debe conservar su propio polígono en asfalto y nunca prolongar el borde de carrera.
+
+Para analizar de nuevo las rectas largas con las ortofotos locales ejecuta `node --import tsx scripts/reconstruccion/secciones.ts | Set-Content -Encoding utf8 comparativas-locales/secciones.json` en PowerShell y después `python scripts/reconstruccion/rectas.py`. Cada bordes.json guarda pares de distancias laterales en metros. Se estiman las dos líneas juntas usando el contraste interior y un ancho de referencia. Son propuestas para revisar, especialmente bajo sombras y junto a pianos. En las costuras ambas mallas deben usar los mismos desplazamientos. Usa `npm run circuito:corregir -- ascari --evaluar-actual` para regenerar las métricas de una revisión manual frente al perfil inicial. Este comando actualiza la copia local propuesta.json.
+
+## Comparación de la vuelta completa
+
+Con las fotos y los mosaicos 3D de partida al día, ejecuta `npm run circuito:lote -- --preparar`. La primera ejecución protege las copias anteriores en comparativas-locales/monza-ajuste. Para otra referencia archiva la carpeta completa antes de preparar. Revisa los intentos y ejecuta `npm run circuito:lote -- --aplicar` para repetir la selección y actualizar los perfiles desde la misma base. Regenera con `npm run circuito:vuelta`, `npm run circuito:superficies` y `npm run circuito:panel-lote`. Abre comparativas-locales/monza-ajuste/index.html.
+
+El muestreo alterna cortes de selección y de prueba cada 9 m. Los dos grupos se excluyen de la búsqueda de bordes. El contraste también detecta falsos positivos en pianos, vías y sombras. La selección usa el primer grupo, los controles históricos y el IoU de las superficies, que sí utiliza la foto completa. El segundo grupo se usa para informar de la distancia final. No es una medición topográfica independiente.
+
+Se prueban desplazamientos al 100 %, al 50 % y solo grava. Los cambios de borde requieren mejorar al menos 5 mm en selección y no empeorar más de 12 cm en históricos. Se descartan pérdidas superiores a un punto porcentual en asfalto o grava. La puntuación suma la mejora en metros y las dos diferencias de IoU como fracciones. Se comprueba cada opción con la vuelta ensamblada, incluidas las uniones y el límite específico de la recta opuesta. Antes de escribir se verifican los rayos en relieve.
+
+## Barreras, viales, pintura y boxes
+
+Parte de las ortofotos y de una captura completa actual de Monza. Ejecuta `npm run circuito:exteriores` para guardar la referencia y generar propuestas. El registro de semillas y controles es guias-monza.json. Las coordenadas se expresan en las dimensiones de vista de cada tramo. Los elementos muros de índice par sirven de anclaje y los impares de control. Cada vial tiene un ancho aproximado en metros y una guía de posición. Los cortes de comprobación contienen los dos extremos del intervalo visible. Los caminos ocultos por árboles y las continuaciones fuera de la guía no se infieren.
+
+Revisa los archivos propuesta.json y metricas.json dentro de comparativas-locales/exteriores. `npm run circuito:exteriores -- --aplicar` valida la vuelta y aplica las propuestas. Para volver a partir de esa misma referencia tras revisar guías usa `--revisar --aplicar` si la geometría coincide con la última aplicación. Para otro punto de partida archiva la carpeta exteriores y genera capturas nuevas. La calibración de boxes presupone el desplazamiento del modelo original de Monza, por lo que para comparar con él hay que mantener la primera referencia. Ejecuta `npm run circuito:vuelta` y `npm run circuito:exteriores -- --panel` para generar comparativas-locales/exteriores/index.html.
+
+La distancia de barreras mide las polilíneas de perfil antes del suavizado visual. Los viales se miden por intersección sobre unión de longitudes en cortes escogidos. La pintura verde se clasifica por color en un radio de 14 m de la calzada, excluyendo pista y marcas superpuestas. Los píxeles de comprobación se enmascaran durante la detección pero tienen vecinos correlacionados. Este IoU usa otro dominio y clasificador que el panel general. El carril de boxes se evalúa en el tramo frente a los garajes donde el motor usa el desplazamiento completo. Se mantiene la ruta real de entrada y salida. No interpretar las métricas como validación topográfica ni de la posición de cada edificio.

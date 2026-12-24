@@ -71,7 +71,7 @@ CIRCUITS = {
     "mexico": ("mx-1962", "MexicoCity", "horario", "derecha"),
     "lasvegas": ("us-2023", None, "antihorario", "izquierda"),
     "lusail": ("qa-2004", None, "horario", "derecha"),
-    "yasmarina": ("ae-2009", None, "antihorario", "izquierda"),
+    "yasmarina": ("ae-2009", None, "antihorario", "derecha"),
     # circuitos futuros (2027+)
     "jeddah": ("sa-2021", None, "antihorario", "izquierda"),
     "portimao": ("pt-2008", None, "horario", "derecha"),

@@ -14,7 +14,9 @@ import {
   proyectarRostroGenericoMPFB2,
   proyectarRostroMPFB2,
 } from "./rostroMPFB2";
-import { adaptarClipAEsqueleto, cargarAnimacionesV2, CLIPS_V2 } from "./animacionesV2";
+import { marcasEquipo } from "./marcasV2";
+import { ESCALA_V2 } from "./personajesV2";
+import { cargarAnimacionesV2, prepararClipsV2, CLIPS_V2 } from "./animacionesV2";
 import { aplicarExpresionMPFB2, calcularEstadoFacialV2, type EmocionFacialV2 } from "./expresionesV2";
 
 const TRAJES_POR_SEXO: Record<string, string[]> = {
@@ -273,8 +275,7 @@ export function abrirVisorPersonajesV2(onVolver: () => void) {
     const baseClip = clipsMapa.get(nombre);
     if (!baseClip) return;
     if (!mixer) mixer = new THREE.AnimationMixer(actual);
-    const clip = adaptarClipAEsqueleto(baseClip, actual);
-    const nueva = mixer.clipAction(clip);
+    const nueva = mixer.clipAction(baseClip);
     nueva.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).setLoop(THREE.LoopRepeat, Infinity).play();
     accionActual = nueva;
     const eq = TEAMS.find((t) => t.id === sel("pv2-equipo")) ?? TEAMS[0];
@@ -302,7 +303,7 @@ export function abrirVisorPersonajesV2(onVolver: () => void) {
     const tonoPiel = rostroSel?.ficha.tono ?? "#d8a888";
     const esMujer = sel("pv2-sexo") === "mujer";
     const mangaCorta = false;
-    const cinturaY = traje === "Traje_chaqueta" ? (esMujer ? 0.78 : 0.84) : (esMujer ? 0.96 : 1.045);
+    const cinturaY = traje === "Traje_chaqueta" ? (esMujer ? 0.68 : 0.84) : (esMujer ? 0.96 : 1.045);
 
     grupo.traverse((obj: any) => {
       if (!obj.isMesh) return;
@@ -313,12 +314,13 @@ export function abrirVisorPersonajesV2(onVolver: () => void) {
         n === "Cuerpo_base" ||
         (mangaCorta && n === "Brazos_corta") ||
         n === "Cabeza_base" ||
-        (!usarFoto && n === "Ojos_base") ||
+        n === "Ojos_base" ||
         (estiloPelo.mostrarCasquete && n === "Casquete_pelo") ||
         (peloActivo !== "Pelo_calvo" && n === peloActivo) ||
         n === traje ||
         n === calzado;
       obj.visible = vis;
+      obj.morphTargetInfluences?.fill(0);
       if (!vis) return;
       const idx = obj.geometry.index;
       tris += idx ? idx.count / 3 : obj.geometry.attributes.position.count / 3;
@@ -349,8 +351,11 @@ export function abrirVisorPersonajesV2(onVolver: () => void) {
           m.opacity = 1;
           if (m.name.startsWith("Mat_Traje_") && m.name !== "Mat_Traje_elegante") {
             aplicarTinteEquipoPBR(m, eq.color, {
-              todoMono: m.name === "Mat_Traje_mono",
+              todoMono: rostroSel?.ficha.rol === "piloto" && m.name === "Mat_Traje_casual",
               cinturaY,
+              escala: esMujer ? 0.808 : 1,
+              color2Hex: eq.librea?.color2,
+              marcas: marcasEquipo(eq.nombre, rostroSel?.ficha.rol === "piloto"),
             });
           } else {
             m.needsUpdate = true;
@@ -364,7 +369,7 @@ export function abrirVisorPersonajesV2(onVolver: () => void) {
           m.color.set(estiloPelo.tintePelo);
           m.needsUpdate = true;
         }
-        if (m.name === "Mat_Casquete") {
+        if (m.name === "Pelo_base") {
           m.color.set(estiloPelo.tintePelo === "#ffffff" ? "#1c1714" : estiloPelo.tintePelo);
           m.needsUpdate = true;
         }
@@ -379,6 +384,7 @@ export function abrirVisorPersonajesV2(onVolver: () => void) {
     stats.textContent = `${Math.round(tris)} tris · ${sel("pv2-lod").toUpperCase()}`;
   };
 
+  const clipsPorCuerpo = new Map<string, Map<string, THREE.AnimationClip>>();
   const cargar = async () => {
     try {
       const clave = `${sel("pv2-sexo")}_${sel("pv2-lod")}`;
@@ -386,13 +392,15 @@ export function abrirVisorPersonajesV2(onVolver: () => void) {
       let g = cache.get(clave);
       if (!g) {
         const loader = await getSharedDracoGltfLoader();
-        const gltf = await loader.loadAsync(`/assets/paddock/personajes/v2/${clave}.glb`);
+        const gltf = await loader.loadAsync(`${import.meta.env.BASE_URL}assets/paddock/personajes/v2/${clave}.glb`);
         g = gltf.scene;
+        const sexo = sel("pv2-sexo") as "hombre" | "mujer";
+        clipsPorCuerpo.set(clave, prepararClipsV2(await cargarAnimacionesV2(), g, sexo === "mujer" ? 0.67 / ESCALA_V2.mujer : undefined));
+        g.scale.setScalar(ESCALA_V2[sexo]);
         cache.set(clave, g);
       }
       if (!vivo) return;
-      if (!clipsMapa) clipsMapa = await cargarAnimacionesV2();
-      if (!vivo) return;
+      clipsMapa = clipsPorCuerpo.get(clave)!;
       if (actual) actual.removeFromParent();
       if (mixer) { mixer.stopAllAction(); mixer = null; accionActual = null; }
       actual = g;

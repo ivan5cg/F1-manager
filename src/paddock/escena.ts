@@ -12,7 +12,8 @@ import { crearRejilla, bloquearCaja, bloquearPieza, type RejillaNav, type Punto2
 import { CAJAS_CALLE, planificarCalle } from "./calle";
 import { montarCalle } from "./calle3d";
 import { montarLonasGP } from "./fondo3d";
-import { montarPantallasCrono } from "./pantallas3d";
+import { montarPantallasCrono, type InfoPantallaCrono } from "./pantallas3d";
+import { CIRCUITS } from "../ui/data";
 import {
   GestorPersonajes,
   TODOS_LOS_ROLES,
@@ -80,6 +81,9 @@ import { crearSonidoPaddock, type ControlSonidoPaddock } from "./sonido";
 import { prendaExterior } from "./atuendos";
 import { densidadPaddock } from "./rendimiento";
 import { crearPostPaddock } from "./post3d";
+import { esperaGpu, esperaShaders } from "../ui/precompila";
+import { cargarRecursosV2 } from "./personajesV2";
+import { entornoDeSala, sueltaEntornoDeSala } from "./luzSala3d";
 import { acabadoSuelo, crearTexturasSuelo } from "./suelo3d";
 import { montarDetalles } from "./detalles3d";
 import { crearComentarios } from "./comentarios";
@@ -160,6 +164,8 @@ export interface OpcionesEscena {
   onMetricas?: (m: MetricasPaddock) => void;
   obtenerAvisos?: () => Partial<Record<SalaId, AvisoSala3D>>;
   encuentros?: Encuentro[];
+  /** Ya hay imagen: quitar el aviso de carga. */
+  onListo?: () => void;
   onAbrirPuerta?: (puerta: PuertaMundo) => void;
   onAbrirUso?: (sala: SalaId, seccion: string, etiqueta: string) => void;
   onCambioEscena?: (interiorId: InteriorId | null, titulo: string | null) => void;
@@ -245,6 +251,7 @@ export function soportaWebGL2(): boolean {
 
 const hdrLoaderPdk = new HDRLoader();
 const hdrCachePdk = new Map<string, Promise<any>>();
+const ficheroHdr = (fase: Light) => (fase === "noche" ? "noche.hdr" : fase === "tarde" ? "tarde.hdr" : "dia.hdr");
 function cargarHdrPaddock(hdrFile: string): Promise<any> {
   let p = hdrCachePdk.get(hdrFile);
   if (!p) {
@@ -290,6 +297,17 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   contenedor.appendChild(renderer.domElement);
   const esEscritorio = typeof matchMedia === "function" && !matchMedia("(pointer: coarse)").matches;
   const post = crearPostPaddock(renderer, esEscritorio);
+  renderer.domElement.style.opacity = "0"; // hasta el primer dibujo (ver el arranque del bucle)
+  /** Mientras se compilan los shaders la escena avanza pero no se dibuja. */
+  let preparando = 1;
+  const prepararShaders = async () => {
+    preparando++;
+    // un fotograma para que las luces y la cámara queden como en el dibujo de verdad
+    await new Promise<void>((r) => requestAnimationFrame(() => r()));
+    try {
+      await esperaShaders(renderer, () => post.compila(interiorActivo ? interiorActivo.scene : scene, camera), () => vivo, 8000);
+    } finally { preparando--; }
+  };
 
   const scene = new THREE.Scene();
   const skyHex = opts.hora === "noche" ? 0x0c111c : opts.hora === "tarde" ? 0x6f82a3 : 0x7da9d9;
@@ -560,6 +578,9 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   let envCargando = false;
   let pmremGen: THREE.PMREMGenerator | null = null;
   const envRTCache = new Map<Light, THREE.WebGLRenderTarget>();
+  /** La terraza está al aire libre y recibe el cielo del paddock; las demás salas, su propia luz. */
+  const entornoInterior = (id: InteriorId): THREE.Texture | null =>
+    calidad < 1 ? null : id === "hospitality_terraza" ? envRT?.texture ?? null : entornoDeSala(renderer);
   const aplicarEnvRT = (fase: Light, rt: THREE.WebGLRenderTarget) => {
     envRT = rt;
     envFaseCargada = fase;
@@ -567,7 +588,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
       scene.environment = rt.texture;
       scene.environmentIntensity = 0.52;
     }
-    if (interiorActivo && calidad >= 1) interiorActivo.aplicarCalidad(Math.min(2, calidad) as CalidadPaddock, rt.texture);
+    if (interiorActivo && calidad >= 1) interiorActivo.aplicarCalidad(Math.min(2, calidad) as CalidadPaddock, entornoInterior(interiorActivo.id));
   };
   const asegurarEnvHdr = (faseForzada?: Light) => {
     const fase = faseForzada ?? entorno.luz.fase;
@@ -575,8 +596,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     const hit = envRTCache.get(fase);
     if (hit) { aplicarEnvRT(fase, hit); return; }
     envCargando = true;
-    const hdrFile = fase === "noche" ? "noche.hdr" : fase === "tarde" ? "tarde.hdr" : "dia.hdr";
-    cargarHdrPaddock(hdrFile).then((tex: any) => {
+    cargarHdrPaddock(ficheroHdr(fase)).then((tex: any) => {
       envCargando = false;
       if (!vivo || !tex) return;
       if (!pmremGen) pmremGen = new THREE.PMREMGenerator(renderer);
@@ -763,15 +783,10 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   const piezasTotal = plano.colocaciones.length;
   let interaccion: ControlInteraccion | null = null;
 
-  void montarRecinto3D(plano, calidad > 0, () => vivo, () => {
-    interaccion?.fijarPuertas(plano.puertas);
-  }).then((montado) => {
-    if (!vivo) { montado.dispose(); return; }
-    recinto = montado;
-    scene.add(montado.grupo);
-    // M5 · Contenido de las pantallas de crono (GP, próxima sesión, hora, pista y constructores).
+  /** Lo que enseñan las pantallas del paddock y de las salas. */
+  const infoCrono = (): InfoPantallaCrono => {
     const porId = new Map(equipos.map((e) => [e.id, e]));
-    pantallas = montarPantallasCrono(montado.grupo, {
+    return {
       gp: opts.circuitoNombre ?? "Gran Premio",
       sesion: opts.sesionSiguiente,
       horaMin: horaMinActual,
@@ -791,7 +806,17 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
         : undefined,
       equipoJugador: miEquipo.nombre,
       posicionPropia: opts.partida?.posicionPropia,
-    });
+    };
+  };
+
+  void montarRecinto3D(plano, calidad > 0, () => vivo, () => {
+    interaccion?.fijarPuertas(plano.puertas);
+  }).then((montado) => {
+    if (!vivo) { montado.dispose(); return; }
+    recinto = montado;
+    scene.add(montado.grupo);
+    // M5 · Contenido de las pantallas de crono (GP, próxima sesión, hora, pista y constructores).
+    pantallas = montarPantallasCrono(montado.grupo, infoCrono());
     montado.fijarSombras(calidad > 0);
     entorno.aplicarSobreRecinto(montado.grupo);
   });
@@ -874,6 +899,11 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     jefesPorEquipo: opts.jefesPorEquipo,
   });
 
+  // Con quién compartes la mesa de la sala de prensa: dos jefes rivales, los mismos todo el fin de semana
+  const rivalesPrensa = equipos.filter((e) => e.id !== miEquipo.id && mapaJefes.has(e.id))
+    .map((equipo, i) => ({ equipo, ficha: mapaJefes.get(equipo.id)!.ficha, orden: ((semillaEscena + 1) * (i + 3) * 7919) % 97 }))
+    .sort((a, b) => a.orden - b.orden).slice(0, 2);
+
   // Los aficionados van aparte, uno por equipo al final: solo salen con la carga alta (25-40 personas).
   const rolesSinJefe: readonly RolPersonaje[] = TODOS_LOS_ROLES.filter((r) => r !== "jefe" && r !== "aficionado");
   const paletas: (Partial<import("./personajes").OpcionesPersonaje> & { color: string; color2: string; rol: RolPersonaje; equipoId?: string })[] = [];
@@ -927,6 +957,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     nombrePorEquipo,
   );
   scene.add(personajes.raiz);
+  if (opts.partida?.reaccion) personajes.fijarAnimo(miEquipo.id, opts.partida.reaccion.tono);
   personajes.fijarCantidad(cantidad);
   if (import.meta.env.DEV) Object.assign((window as unknown as { __pdkEscena: object }).__pdkEscena, { personajes });
 
@@ -1005,6 +1036,9 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   let interiorActivo: InteriorMontado | null = null;
   const interioresCache = new Map<InteriorId, InteriorMontado>();
   let enTransicion = false;
+  let recibimientoVisto = false;
+  /** Segundos de recibimiento por ver: solo cuentan los que se está en el garaje. */
+  let recibimientoQueda = 0;
   let camExteriorGuardada: { objetivo: Punto2D; distancia: number; azimut: number; inclinacion: number; seguir: boolean } | null = null;
   let puntoInteriorObjetivo: PuntoInteractivoInterior | null = null;
   let interiorBloqueadoHasta = 0;
@@ -1106,7 +1140,11 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
         fichaAvatar: jefeJugadorActual.ficha,
         ropaExterior: prendaActual(),
         calidad: Math.min(2, calidad) as CalidadPaddock,
-        envTex: envRT?.texture ?? null,
+        envTex: entornoInterior(id),
+        rivales: rivalesPrensa,
+        reaccion: opts.partida?.reaccion,
+        fase: entorno.luz.fase,
+        pantallas: { crono: infoCrono(), trazado: CIRCUITS[circuitoId]?.puntos },
         semilla: semillaEscena,
         desde,
         estaVivo: () => vivo,
@@ -1150,7 +1188,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     }
 
     montado.situarEnEntrada(desde);
-    montado.aplicarCalidad(Math.min(2, calidad) as CalidadPaddock, envRT?.texture ?? null);
+    montado.aplicarCalidad(Math.min(2, calidad) as CalidadPaddock, entornoInterior(id));
 
     // Mover indicadores de destino a la escena interior (el exterior queda congelado)
     montado.scene.add(destinoGrupo);
@@ -1173,11 +1211,21 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     interiorBloqueadoHasta = performance.now() + 400;
     sonido.fijarEnInterior(true);
     opts.onCambioEscena?.(id, montado.config.titulo);
+    // la pantalla sigue en negro: compilar ahora la sala en vez de dar el tirón al descubrirla
+    await prepararShaders();
+    if (!vivo) return;
 
     requestAnimationFrame(() => {
       fadeEl.classList.remove("on");
       enTransicion = false;
     });
+    // el recibimiento dura un rato; después, cada uno a lo suyo
+    const reaccion = opts.partida?.reaccion;
+    if (id === "garaje" && reaccion && !recibimientoVisto) {
+      recibimientoVisto = true;
+      opts.onAviso?.(reaccion.aviso);
+      recibimientoQueda = 18;
+    }
   };
 
   const salirAlPaddock = async () => {
@@ -1397,7 +1445,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     post.fijarCalidad(q);
     if (q >= 1) asegurarEnvHdr();
     else scene.environment = null;
-    if (interiorActivo) interiorActivo.aplicarCalidad(qBase, q >= 1 ? (envRT?.texture ?? null) : null);
+    if (interiorActivo) interiorActivo.aplicarCalidad(qBase, entornoInterior(interiorActivo.id));
     redimensionar();
   };
 
@@ -1649,6 +1697,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     pmremGen?.dispose();
     pmremGen = null;
     post.dispose();
+    sueltaEntornoDeSala(renderer);
     renderer.dispose();
     dom.remove();
   };
@@ -1660,6 +1709,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     const dt = Math.min(0.1, Math.max(0.001, (now - prevT) / 1000));
     prevT = now;
 
+    if (preparando) dts.length = 0; // compilando: estos parones no cuentan para bajar la calidad
     dts.push(dt);
     if (dts.length > 60) dts.shift();
 
@@ -1803,6 +1853,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     frustum.setFromProjectionMatrix(projScreen);
 
     if (interiorActivo) {
+      if (recibimientoQueda > 0 && interiorActivo.id === "garaje" && !enTransicion && (recibimientoQueda -= dt) <= 0) interiorActivo.terminarReaccion();
       interiorActivo.actualizarMuroFrente(camera.position);
       interiorActivo.personajes.actualizar(dt, camera, frustum, false);
 
@@ -1903,14 +1954,14 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     {
       const l = entorno.luz;
       // V2: de noche la luz de entorno (cielo HDR) ilumina como una tarde: la luz la ponen focos y farolas
-      if (scene.environment) scene.environmentIntensity = l.esNoche ? 0.12 : l.fase === "tarde" ? 0.45 : 0.52;
+      if (scene.environment) scene.environmentIntensity = l.esNoche ? 0.2 : l.fase === "tarde" ? 0.45 : 0.52;
       post.fijarAmbiente({
         calido: l.fase === "tarde" ? 0.8 : 0,
         gris: tiempoActual.llueve ? 1 : Math.max(0, (tiempoActual.nubosidad - 0.5) * 1.6),
         noche: l.esNoche ? 1 : 0,
       });
     }
-    post.render(interiorActivo ? interiorActivo.scene : scene, camera);
+    if (!preparando) post.render(interiorActivo ? interiorActivo.scene : scene, camera);
 
     // Auto-degradación de calidad si fpsMedio < 28 durante 3 s consecutivos (presupuesto PWA móvil)
     if (dts.length >= 30 && calidad > 0) {
@@ -1974,6 +2025,21 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     }
   };
   raf = requestAnimationFrame(bucle);
+  // Con el lienzo tapado: esperar un poco al cielo y a la gente, que cambian los shaders, y compilarlos sin parar la página.
+  void Promise.race([Promise.all([calidad >= 1 ? cargarHdrPaddock(ficheroHdr(entorno.luz.fase)) : null, cargarRecursosV2()]), esperarMs(4000)])
+    .then(prepararShaders)
+    .then(async () => {
+      if (!vivo) return;
+      // Un solo dibujo y esperar a que acabe. Tapado, el navegador no frena el bucle y los fotogramas se amontonarían en la GPU.
+      post.render(interiorActivo ? interiorActivo.scene : scene, camera);
+      await esperaGpu(renderer, () => vivo, 5000);
+    })
+    .finally(() => {
+      preparando--;
+      if (!vivo) return;
+      dom.style.opacity = "";
+      opts.onListo?.();
+    });
 
   return {
     fijarCalidad(q, ajustarLimite = false) {

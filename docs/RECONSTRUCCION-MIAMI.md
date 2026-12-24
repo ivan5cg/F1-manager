@@ -1,0 +1,124 @@
+# Reconstrucción de Miami
+
+Vuelta completa en 13 tramos sobre la ortofoto del condado. El eje, el relieve y la simulación no cambian. Los tramos se ven en la carrera al añadir `?tramos=miami`. Sin ese parámetro solo cambian los puentes y cuatro gradas, de `data/visuales/miami.json`.
+
+![Curvas 1, 4, 5, 7, 11, 14, 15 y 17, antes y ahora](visuales/miami/antes-despues.webp)
+
+![Vista general, curvas 3, 8, 10, 12, 18 y 19, y la entrada de boxes](visuales/miami/curvas.webp)
+
+![A bordo, con la reconstrucción](visuales/miami/a-bordo.webp)
+
+## Cómo verla
+
+Con `npm run dev`: `/vuelta.html?circuito=miami&metro=1440` (con `&original`, la versión anterior) o `/?tramos=miami` dentro del juego. Las fotos son locales. En otro equipo, `npm run circuito -- preparar miami` las descarga.
+
+## Fuentes
+
+- **Foto**: ortofoto del condado de Miami-Dade del 8 de enero de 2025, de 0,08 m y 0,1 m de error declarado. Es la misma toma en 84 puntos repartidos por toda la zona. Se descarga de Esri, en la edición archivada del 29 de enero de 2026, para que la medida se pueda repetir.
+- **Otras miradas**: las del condado de 2021 a 2024, también en el archivo de Esri. La del 5 de abril de 2023 es la más próxima a un gran premio, pero es anterior a las obras de boxes. Solo se usó para contrastar.
+- **El servidor del condado** (`gisweb.miamidade.gov`) sirve otra imagen que dice ser de 2026. Su fecha no se ha podido confirmar y no se ha usado.
+- **El circuito está a medio montar.** Se ven los muros de casi toda la recta trasera, boxes, y las curvas 1 a 3, 7, 8, 17 y 18. Faltan junto al estadio, en los cruces de calles y en el aparcamiento de las curvas 11 a 15. No se ven gradas.
+- **Alturas**: USGS 3DEP de 1 m, vuelo de 2024, solo para buscar peraltes. El relieve del juego no se ha tocado.
+- **Licencia**: la de Esri no permite redistribuir la imagen, y la del condado no se ha comprobado. No se guarda en el repositorio.
+- **Variante**: la de Gran Premio en toda la vuelta. Los enlaces con otras pistas (575–598, 2287–2320, 2503–2526, 3990–4075, 4480–4500 y 5098–5114 m) se cierran con el muro.
+
+## El eje no se ha tocado
+
+| | Antes del encaje | Guardado |
+|---|---|---|
+| Desviación media del centro | 1,02 m | 0,98 m |
+| Percentil 95 | 2,98 m | 2,54 m |
+| Máximo | 3,82 m (4665 m) | 3,48 m (1815 m) |
+| Más de 3 m | 4,7 % de la vuelta | **1,7 % de la vuelta** |
+
+No llega al 10 % acordado para corregirlo, así que los resultados de Miami son los mismos y no ha hecho falta recalibrar. El ancho real medio es de 12,4 m y el del juego, de 13,3 m. Antes de anotar, `examinar` solo pidió quitar el puente de 4520 m. Ahora no pide nada.
+
+## Antes y después
+
+| Tramo | Metros | Error de borde (m) | Ancho (m) | Pianos | Superficies | Defensas |
+|---|---|---|---|---|---|---|
+| 01 · Recta de meta y curvas 1 y 2 | 0–390 | 1,41 → 0,42 | 11,7–15,9 | 3 | 15 | 6 |
+| 02 · Curva 3 | 390–834 | 1,04 → 0,35 | 11,7–12,2 | 2 | 8 | 14 |
+| 03 · Curvas 4 y 5 | 834–1236 | 0,98 → 0,43 | 11,8–12,3 | 2 | 8 | 6 |
+| 04 · Curvas 6 a 8 | 1236–1674 | 0,85 → 0,44 | 12,0–12,4 | 4 | 22 | 17 |
+| 05 · Curva 9 | 1674–2109 | 1,97 → 0,32 | 11,6–12,5 | 0 | 11 | 3 |
+| 06 · Curva 10 | 2109–2505 | 0,92 → 0,73 | 11,8–13,5 | 0 | 7 | 6 |
+| 07 · Recta hasta la curva 11 | 2505–2922 | 1,19 → 0,53 | 11,9–15,3 | 1 | 6 | 3 |
+| 08 · Curvas 11 a 15 | 2922–3402 | 1,45 → 0,44 | 9,9–16,6 | 8 | 15 | 9 |
+| 09 · Curva 16 | 3402–3753 | 1,16 → 1,32 | 9,3–10,7 | 2 | 8 | 5 |
+| 10 · Recta trasera, principio | 3753–4170 | 1,79 → 0,62 | 9,0–12,3 | 0 | 11 | 8 |
+| 11 · Recta trasera, final | 4170–4587 | 1,27 → 0,88 | 11,0–11,9 | 0 | 2 | 2 |
+| 12 · Curvas 17 y 18 | 4587–5010 | 2,12 → 0,80 | 10,9–15,4 | 4 | 16 | 8 |
+| 13 · Curva 19 y recta de meta | 5010–5421 | 1,36 → 0,56 | 14,8–15,1 | 2 | 8 | 5 |
+| **Vuelta** | 0–5421 | **1,37 → 0,59** | | 28 | 137 | 92 |
+
+- **Los 0,59 m no son el error de los bordes.** En Miami la marca del borde es una línea blanca, una banda turquesa y otra línea blanca, de un metro en total. La herramienta mide a su centro, y el borde se ha puesto en el canto interior de la primera línea. Medido aparte en 2683 cortes, queda a 0,00 m de ese canto (mediana).
+- En el tramo 09 el error sube (1,16 → 1,32 m) porque la pista está en la sombra del viaducto. Ahí los bordes se leyeron a mano, aclarando la foto.
+- El tramo 08 lleva `anchoMax` de 19 m: en la curva 11 la pista mide 16,6 m.
+
+## Superficies y defensas
+
+- **Escapatorias**: asfalto oscuro en casi todas, y turquesa en las curvas 15, 17 y 18, la entrada de boxes y parte de la 16. Las bandas junto a la línea y los rótulos «Miami» también van pintados.
+- **Aparcamientos**: son del mismo color que las escapatorias. El límite lo ponen las defensas, y `cierres.py` no encuentra ninguna fuga.
+- **Defensas**: unos 10,9 km de línea. El 64 % está calcado de la foto. **El 36 % (3,9 km) es estimado**, porque en enero no estaba montado.
+- **Dónde es estimado**: por la izquierda, 574–733, 796–1130, 1657–1720, 2130–2310, 2500–3339 y 3872–4064 m. Por la derecha, 620–650, 685–1290, 1660–2203 y 2614–3318 m. Va a 1,5–2 m de la línea o por el límite del asfalto nuevo.
+
+## Boxes
+
+- **Lo real**: la calle sale por la derecha hacia 4955–4995 m, tras la curva 18, y pasa por detrás de una zona turquesa. El muro va de unos 5165 a 205 m. A la salida rodea la curva 1 por dentro, a más de 20 m del eje, y se une a la pista entre las curvas 1 y 2, hacia 320–345 m.
+- **En el juego**: la entrada está en 5022 m, la salida en 225 m y la calle dibujada va de 4902 a 470 m. Se junta antes a la pista, pegada al interior de la curva 1. No se ha tocado.
+- **Dos arreglos por eso**: no se dibuja la defensa exterior de la calle real entre 95 y 300 m, que el carril del juego cruzaba, y la calle va en gris sobre la zona turquesa de la entrada.
+
+## Puentes y gradas
+
+Lo ven todos los jugadores.
+
+| Metro | En la foto | Ahora |
+|---|---|---|
+| 119 | Pasarela tras la meta | **Sin poner**: cae en la zona de boxes del juego |
+| 451 | Pasarela ancha en la curva 3 | Puesta, pilares medidos |
+| 1301 | Pasarela en la curva 6 | Puesta, pilares medidos |
+| 1596 | Pasarela en la curva 8 | Puesta, pilares medidos |
+| 2440 | Pasarela en la curva 10 | Puesta, pilares medidos |
+| 2864 | Pasarela antes de la curva 11 | Puesta, pilares medidos |
+| 3235 | Pasarela en la curva 13 | Puesta. El pilar derecho, a 13 m y no a 9,6 |
+| 5150 | Pasarela larga que cruza la curva 19, boxes y la recta trasera | Puesta como un solo puente. Por eso se quita el de **4520 m**, que no cabía |
+| 2920 | Ninguna | Quitada |
+
+- Las siete se dibujan con y sin la reconstrucción, y ningún pilar pisa la pista ni la calle de boxes.
+- **Los viaductos de la autopista** cruzan sobre la pista en 3368–3385, 3425–3440 y 3490–3520 m, y otro corre junto a la recta trasera. El juego no los dibuja, así que no cortan nada, pero faltan.
+- **Gradas**: cuatro pisaban las escapatorias reales. Se han movido fuera de las defensas (335–425, 1345–1455, 3095–3225 y 4815–4900 m). El sitio es estimado, porque en enero no estaban montadas.
+
+## Comprobaciones
+
+| Aspecto | Resultado |
+|---|---|
+| Validación de perfiles, costuras, paso y anchuras | 13 tramos, 0 incidencias |
+| Carreras completas, semillas 42 y 7 | 80 paradas, 0 contactos con muros, 0 posiciones fuera de la calzada |
+| Con parada doble y bandera roja, semillas 42 y 7 | 82 paradas, 0 contactos con muros, 0 posiciones fuera |
+| Saltos de coches, semillas 42 y 7 | 1 y 5. Sin la reconstrucción, 6 y 7 |
+| Choques entre coches, semillas 42 y 7 | 3 y 0. Sin la reconstrucción, 2 y 0 |
+| Choques con bandera roja, semillas 42 y 7 | 4 y 9. Sin la reconstrucción, 5 y 9 |
+| Objetos en pista, en escapatorias o ante la primera defensa | 0 |
+| Objetos junto al carril de boxes | 2 señales en 230 m, a 1,6 m de los coches. Sin la reconstrucción, 2 en 4990 m |
+| Control de los 31 circuitos | Sin fallos nuevos |
+| Un gran premio desde el menú, con los tramos | Sin errores de página |
+
+Se han mirado todas las curvas desde arriba, las principales a bordo, la calle de boxes entera con una parada y la vista general.
+
+## Estimado
+
+- El 36 % de las defensas y el sitio de las gradas (arriba).
+- El tipo de cada barrera, por su aspecto desde arriba.
+- Los bordes en el cruce de calles de 2625–2668 m y bajo los viaductos y pasarelas, en línea con lo que se ve a cada lado.
+- El ancho de la banda turquesa junto a los muros, que se estrecha para que quepa.
+- El color de los pianos: en la foto son blancos y naranjas, y el juego los pone rojos y blancos.
+
+## Sin comprobar
+
+- El montaje completo del gran premio, y cualquier cambio posterior a enero de 2025.
+- Alturas y formas de pianos y defensas.
+- Qué marcas de la recta son la meta y cuáles las de límite de velocidad de boxes.
+- Vídeo a bordo real y rendimiento en un móvil.
+
+**Peraltes**: medidos en el modelo de 1 m. Ninguna curva llega a 2°, así que no se ha puesto ninguno.

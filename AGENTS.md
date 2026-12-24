@@ -1,60 +1,29 @@
 # AGENTS.md · Muro de Boxes
 
-Juego de gestión y simulación de F1 (temporadas 2026) en el navegador: PWA, TypeScript con Vite y Three.js para el 3D.
-Esta guía la leen los agentes (Claude Code, Antigravity y otros). Léela entera antes de explorar el repo.
+Juego de gestión y simulación de F1 en el navegador (PWA, TypeScript, Vite y Three.js). Es un proyecto personal de Iván. Aquí solo está lo que no se ve en el código.
 
-## Ahorra contexto: no explores a ciegas
+## Qué tener en cuenta
 
-El repo pesa unos 37 MB, la mayoría en binarios. Sigue estas reglas:
+- **Fusionar en `main` publica la web del juego** (GitHub Pages), con jugadores reales. Trabaja en una rama y abre una PR; fusiona solo si Iván lo pide.
+- **La simulación es determinista**: misma semilla, mismo resultado. Las partidas guardadas y los bancos de realismo dependen de ello. Si un cambio mueve resultados a propósito, dilo en el commit y recalibra con `scripts/calibra.ts`.
+- **Los circuitos reconstruidos de `ACTIVADOS` (`src/ui/map3d/reconstruidos.ts`) ya los ven los jugadores.** Los demás están ocultos y solo se ven con `?tramos=ID` en la URL. `?tramos=ninguno` enseña el normal. Lo que toques en `data/visuales/`, `data/circuitos/` o el motor sí lo ven todos.
+- **Se juega sobre todo en el móvil.** Un cambio en 3D tiene que caber en su presupuesto de triángulos y memoria.
+- **Todo en español**: textos del juego, comentarios, commits y documentación.
+- **Activos**: los `.glb` van con Draco y las texturas en WebP o KTX2, porque el juego se descarga en el móvil. Cada activo de terceros lleva su licencia en `public/assets/LICENCIA-*.txt` o `data/circuitos/LICENCIA-*.txt`.
 
-- **No leas el `README.md` entero** (100 KB). Busca la sección que necesites con `grep -n '^## ' README.md` y lee solo esa.
-- **Los planes (`PLAN-*.md`, `docs/PLAN-LATERAL.md`) son históricos.** Para saber qué queda, lee solo `PENDIENTES.md`.
-- **No leas ni listes** `public/assets/**`, `docs/blender/**`, `docs/f1-hud-2011-2014/**` ni `docs/paddock/capturas/**` salvo que la tarea lo pida. Son imágenes, modelos y texturas.
-- **No leas los `.log`** de `scripts/partidas/` ni los ficheros generados (`auditoria-out/`, `partidas/`, `f1_cache/`, `datos-reales/`).
-- Para buscar en código usa `grep`/`rg` con `--glob` acotado a `src/`, `scripts/`, `tests/` o `data/`, en vez de leer carpetas enteras.
+## Dónde mirar
 
-## Mapa del repo
+- Qué queda por hacer: `PENDIENTES.md`. Los `PLAN-*.md` y `docs/archivo/` son historia y pueden contradecir al código. Al terminar algo, quítalo de `PENDIENTES.md`.
+- `README.md` ocupa 125 KB. Busca la sección con `grep -n '^## ' README.md` y lee solo esa.
+- Las carpetas de imágenes y modelos (`public/assets`, `docs/blender`, `docs/paddock/capturas`) gastan mucho contexto y casi nunca hacen falta.
+- Reconstruir circuitos: `scripts/reconstruccion/GUIA.md`.
 
-| Carpeta | Qué hay |
-|---|---|
-| `src/sim/` | Simulación pura, sin DOM: carrera (`session.ts`), clasificación (`weekend.ts`), neumáticos, meteo, temporada, mercado, moral, hitos. |
-| `src/ui/` | Interfaz y 3D: `main.ts` (arranque), `map3d.ts` (circuito 3D), `car3d.ts` (coche), `sessionView.ts` (sesión), `hubs.ts` y `salas/` (menús), `banco.ts`. |
-| `src/paddock/` | Paddock en 3D: escena, interiores, encuentros, diálogos, gala y mercado de fuera de temporada. |
-| `data/` | Datos del juego en JSON: calendario, circuitos (`circuitos/`), equipos, paddock, escenas. |
-| `public/assets/` | Activos que se cargan en el navegador: `env-tracks/`, `kit/`, `paddock/`, `models/`, `tex/`, `tex-alta/`, `flags/`. |
-| `scripts/` | Herramientas de simulación y de generación de activos. Ver «Comandos». |
-| `scripts/blender/` | Piezas 3D generadas con Blender (`construye.py`). Su salida está en `public/assets/kit/` y `public/assets/paddock/`. |
-| `scripts/auditoria/` | Auditoría por lotes de fines de semana completos (ver su `LEEME.md`). |
-| `tests/` | Tests con `node --test` (ver «Comandos»). |
-| `poc3d/` | Prototipos de 3D. No forman parte del juego. |
-| `docs/` | Guías y auditorías (`AUDITORIA-SIMULACION.md`, `PRUEBAS-TEMPORADA.md`, `GUIA-BLENDER-COCHE.md`). |
-
-Ficheros de la raíz: `README.md` (documentación del juego), `PENDIENTES.md` (lo que queda), `PLAN-*.md` (planes con pendientes todavía). Los planes terminados están en `docs/archivo/`.
-
-## Comandos
+## Comprobar
 
 ```bash
-npm run dev            # servidor de desarrollo (Vite)
-npm run build          # compilación de producción
-npm run check          # tipos (tsc --noEmit)
-npm run test:rapido    # tests rápidos (~1 s)
-npm test               # tipos y todos los tests (~3 min)
+bash scripts/check.sh   # tipos, tests rápidos y herramientas (~1 min). Lo mismo que se ejecuta en la PR
+npm test                # todos los tests, con los bancos de carreras (~5 min)
+npx tsx --test tests/FICHERO.test.ts
 ```
 
-Simular sin interfaz:
-
-```bash
-npx tsx scripts/finde.ts silverstone 42 --resumen   # fin de semana completo
-npx tsx scripts/realismo.ts --carreras=8            # banco de realismo de todos los circuitos
-npx tsx scripts/muro.ts --carreras=8                # aciertos de las previsiones del muro de boxes
-```
-
-## Reglas de trabajo
-
-- **Idioma**: todo en español (textos del juego, comentarios, mensajes de commit y documentación).
-- **Simulación determinista**: misma semilla, mismo resultado. Si un cambio mueve resultados a propósito, dilo en el commit y recalibra con `scripts/calibra.ts` si hace falta.
-- **Antes de dar algo por hecho**: `npm run check` y el test que toque el cambio. Si cambias la simulación, `npm test`.
-- **Activos**: los `.glb` van con Draco y las texturas en WebP o KTX2. No añadas modelos grandes al repo sin pedirlo.
-- **Licencias**: todo activo de terceros lleva su licencia en `public/assets/LICENCIA-*.txt` o en `data/circuitos/LICENCIA-*.txt`.
-- **Pendientes**: cuando termines algo de `PENDIENTES.md`, quítalo de allí y anótalo en el plan o la sección que corresponda.
-- **Ramas**: trabaja en la rama que te indique la tarea. No empujes a `main` sin permiso.
+Ejecuta una vez los tests de lo que hayas cambiado, y `npm test` una vez al final si tocas `src/sim/` o el motor 3D. Para una migración o un fallo difícil de reproducir, comprueba lo que haga falta.

@@ -1,0 +1,139 @@
+# Reconstrucción de Melbourne (Albert Park)
+
+Vuelta completa en 13 tramos sobre dos fotos de satélite, sin peraltes. Los jugadores la ven desde el 23-12-2026 (`ACTIVADOS`). **El eje y el ancho de la pista también cambian con «Circuitos detallados» apagado**, y con ellos los resultados de Melbourne. También cambian los puentes y las gradas, en `data/visuales/melbourne.json`.
+
+![Curvas 1, 3, 6, 10, 11, 12, 13 y 14, antes y ahora](visuales/melbourne/antes-despues.webp)
+
+![Vuelta completa, curvas 2 y 9, boxes, salida de boxes y orilla del lago](visuales/melbourne/curvas.webp)
+
+![A bordo: curvas 1, 3, 6, 10, 11 y 13](visuales/melbourne/a-bordo.webp)
+
+El «antes» de las imágenes ya lleva el eje corregido.
+
+## Cómo verla
+
+Con `npm run dev`: `/vuelta.html?circuito=melbourne&metro=4070` (con `&original`, la versión sin tramos) o `/?tramos=melbourne` dentro del juego. Las fotos son locales. En otro equipo, `npm run circuito -- preparar melbourne` las descarga.
+
+## Fuentes
+
+| | Principal | Contraste |
+|---|---|---|
+| Foto | Esri World Imagery archivada el 10-08-2022 (versión 17825) | Esri World Imagery, edición del 17-12-2026 |
+| Fecha de la toma | 3 de marzo de 2022 | Enero y noviembre de 2025 |
+| Detalle | 0,46 m | 0,31–0,34 m |
+| Para qué | Muros, bases de los pianos, gradas y pasarelas | Orilla de la calzada, y separar la grava de la hierba seca |
+
+- **Las fechas** son las de `REFERENCIAS-URBANOS.md`. No se han vuelto a consultar punto a punto.
+- **Casadas entre sí.** La de 2025 está 0,7 m al oeste y de 0,7 a 2,3 m al sur de la de 2022. `rectifica-melbourne-actual.json` la lleva a la de 2022, y en los puntos medibles queda a 0,2 m de mediana (0,55 m en el percentil 90).
+- **Exactitud absoluta**: sin comprobar. Las dos son de satélite. La foto aérea del estado de Victoria (`base.maps.vic.gov.au`) serviría de tercera referencia, pero la red de la sesión no la permite.
+- **Relieve**: el LIDAR de 5 m de siempre, sin cambiar alturas. Solo se ha recolocado en los metros de vuelta del eje nuevo.
+- **Licencia**: la de Esri no permite redistribuir las imágenes. No se guardan en el repositorio.
+
+## Eje corregido
+
+Se apartaba más de 3 m del centro de la calzada en el **10,6 % de la vuelta**, por encima del 10 % acordado, aunque por poco. Con el encaje que más reduce la media quedaba en el 10,2–10,3 %. Solo bajaba del límite, al 9,7 %, con un encaje buscado para eso.
+
+Casi todo estaba en dos sitios. En la curva 11 el eje giraba antes de tiempo y cruzaba la hierba, hasta a 22 m de la calzada. Entre 2520 y 2720 m se iba hacia el lago, también unos 20 m.
+
+| | Antes | Ahora |
+|---|---|---|
+| Distancia del eje al centro de la calzada, mediana | 1,1 m | 0,03 m |
+| Percentil 95 / máximo | 7,6 / 21,8 m | 0,27 / 1,7 m (curva 11) |
+| Longitud de la vuelta | 5281 m | 5263 m (oficial: 5278 m) |
+| Ancho medio de la pista | 12,3 m | 12,1 m, medido por tramos |
+| `poleAjuste` | 0,327 | 0,16 |
+| Pole simulada, mediana (real: 78,518 s) | sin medir | 78,522 s, 11 poles de 12 semillas |
+| Adelantamientos por carrera, 18 carreras | 21,4 (tandas de 6: 24,0, 19,2 y 21,0) | 26,6 (tandas de 6: 29,8, 25,8 y 24,2) |
+
+- El objetivo de adelantamientos es 26. **El umbral no se ha tocado.**
+- Con el eje nuevo y el ajuste antiguo, la pole salía 0,22 s lenta.
+- `recentrar.ts` se ha pasado tres veces. La primera, con un centro trazado a mano, porque a 20 m los cortes no encuentran la calzada.
+- Boxes, en la simulación: entrada en 4838 m (sigue a 425 m de la meta) y salida en 255 m.
+
+## Antes y después
+
+| Tramo | Metros | Error de borde (m) | Ancho (m) | Pianos | Superficies | Defensas |
+|---|---|---|---|---|---|---|
+| 01 · Recta de meta y curva 1 | 0–360 | 1,19 → 0,96 | 12,9–15,8 | 1 | 1 | 3 |
+| 02 · Curva 2 y recta hacia la 3 | 360–810 | 1,93 → 1,99 | 9,6–13,9 | 2 | 2 | 3 |
+| 03 · Curvas 3 y 4 | 810–1278 | 0,53 → 0,47 | 9,9–14,5 | 2 | 4 | 5 |
+| 04 · Curva 5 | 1278–1662 | 0,93 → 0,88 | 9,6–11,1 | 1 | 3 | 2 |
+| 05 · Curvas 6 y 7 | 1662–1989 | 1,26 → 1,27 | 9,3–14,5 | 2 | 2 | 4 |
+| 06 · Curva 8, junto al lago | 1989–2352 | 0,45 → 0,36 | 11,3–12,5 | 0 | 0 | 2 |
+| 07 · Orilla del lago, primera mitad | 2352–2817 | 0,51 → 0,51 | 11,1–12,5 | 0 | 1 | 2 |
+| 08 · Orilla del lago, segunda mitad | 2817–3189 | 1,44 → 1,46 | 11,0–11,5 | 0 | 0 | 2 |
+| 09 · Curvas 9 y 10 | 3189–3600 | 1,04 → 1,06 | 11,3–18,7 | 1 | 3 | 5 |
+| 10 · Recta hacia la curva 11 | 3600–4050 | 0,67 → 0,69 | 10,8–16,1 | 0 | 1 | 2 |
+| 11 · Curvas 11 y 12 | 4050–4458 | 0,77 → 0,76 | 9,8–15,4 | 3 | 3 | 6 |
+| 12 · Curvas 13 y 14 | 4458–4857 | 1,60 → 1,54 | 10,2–13,3 | 3 | 3 | 6 |
+| 13 · Recta de boxes | 4857–5262 | 2,54 → 2,55 | 12,8–13,6 | 1 | 0 | 1 |
+
+- **El error de borde no sirve aquí.** Mide la distancia a la marca clara más próxima, y en esta carretera suele ser la línea de un carril, el aparcamiento o la base de un piano. Lo que vale es la revisión de la vuelta entera sobre la foto enderezada, a 10 píxeles por metro: los bordes quedan a medio metro como mucho donde se ve la orilla.
+- **El borde es la línea exterior, junto a la hierba.** Las líneas interiores del carril bici, del aparcamiento y de los carriles se han descartado.
+- **`anchoMax`** declarado en los tramos 09 y 10: la calzada mide 18,7 m en las curvas 9 y 10 y 16,2 m hacia 3590 m.
+
+## Pianos, superficies y defensas
+
+- **Pianos**: 14, en las bases de hormigón blanco de la foto de 2022, que aún están sin pintar. Interior de las curvas 1, 2, 3, 6, 11 y 13, y salida de la 2, la 3, la 5, la 6, la 10, la 11, la 12 y la 14. El azul y el blanco son los que ya tenía el juego.
+- **Grava**: fuera de las curvas 1 y 2, 3, 6, 9, 10, 11 y 12. Se ha anotado solo donde el suelo está pelado **en las dos fechas**. El resto de zonas marrones de 2022 está verde en 2025: es hierba seca.
+- **Asfalto**: el triángulo de 2376–2452 m, el ensanche de la curva 10, las bocas de las calles en las curvas 6, 11 y 13, la entrada de boxes y las franjas del aparcamiento entre las curvas 3 y 5.
+- **Defensas leídas en la foto**: recta de meta, curvas 1 y 2, 580–1030 m, interior de la 3, de la 11 a la 14 y el exterior de la 14.
+- **La valla roja de plástico del aparcamiento** (1118–1352 m) está en la propia orilla. En el juego hay muro en la misma línea, 1,3 m más afuera.
+
+## Boxes
+
+- **Lo real**: el carril se separa hacia 4700 m, antes de la curva 14, y se une a la pista hacia 100 m.
+- **En el juego**: el carril sale a unos 4810 m, ya en la recta, y vuelve a unos 260. No se ha movido. El asfalto real de la entrada está dibujado y acaba en el carril del juego.
+- **Garajes**: de 4967 a 165 m en el juego. El edificio real va de unos 5008 a 5262 m.
+- **La valla real de la derecha entre 7 y 270 m no se ha puesto**: pisaría la salida de boxes del juego.
+
+## Puentes, gradas y lago
+
+Los puentes y las gradas los ven todos los jugadores.
+
+| | En la foto | Ahora |
+|---|---|---|
+| Pasarelas de 177, 816 y 4501 m | Están | Puestas, con los pilares medidos |
+| Puentes de 1635, 2880 y 4460 m (metros antiguos) | No están | Quitados |
+| Pórtico ligero de 5026 m | Está | **Sin poner**: su pilar caería en el carril de boxes |
+| Gradas de la recta de meta, curvas 1 a 3 y salida de la 5 | Están | Siete, en su sitio |
+| Gradas de la orilla del lago (2431–2715 m) y de la curva 9 | No están montadas | Sin tocar |
+| Grada de la curva 13 | Hay casetas y una fila de módulos, en otro punto | Sin tocar. Con los tramos no se dibuja |
+
+**Lago**: los perfiles llevan `"orilla":true`. El terreno baja donde hay agua y no la tapa. Queda un pliegue suave en la hierba junto al agua entre 2350 y 2650 m.
+
+## Comprobaciones
+
+| Aspecto | Resultado |
+|---|---|
+| `examinar`, antes de anotar | Nada que corregir |
+| Validación de perfiles, costuras, paso y anchuras | 13 tramos, 0 incidencias |
+| `comprobar`, carrera completa | 32 paradas, 0 contactos con muros |
+| Con parada doble y bandera roja, semillas 42 y 7 | 63 paradas, 0 contactos con muros |
+| Libres y clasificación, semilla 42 | 207 salidas de garaje, 0 contactos con muros |
+| Fallos de dibujo con parada doble y bandera roja, semilla 42: `main` anterior y ahora | Saltos 6 y 4, frenadas 5 y 3, acelerones 51 y 30, derrapes 12 y 6, choques 1 y 1 |
+| Objetos en pista o escapatorias | 0 |
+| Un gran premio desde el menú, con los tramos | Sin errores de página |
+| Un fin de semana simulado dos veces, semilla 42 | Mismo resultado |
+| Control de los 31 circuitos | Sin fallos nuevos. No se ha tocado `control-base.json` |
+| Triángulos de la escena | 1 393 000, menos que Spa (1 456 000), que ya está activado. Medido con calidad de escritorio |
+
+Se han mirado todas las curvas desde arriba, las principales a bordo, la calle de boxes entera y la vista general.
+
+## Estimado
+
+- **Todos los muros de 1960 a 4060 m, por los dos lados**: la orilla del lago y Lakeside Drive. En la foto de 2022 aún no estaban. Van a unos 3 m de la línea, y rodean las escapatorias de las curvas 9 y 10.
+- **Otros muros estimados**: de 1352 a 1960 m; la derecha de 443 a 520 m; el cierre de las escapatorias de las curvas 1, 3, 6, 10, 11 y 13; y la derecha de 4620 a 4690 m.
+- **Cuáles son de neumáticos** y cuáles de hormigón: por su sitio, no por la foto.
+- **Bordes tapados por árboles**: el izquierdo en 555–615, 840–1015, 1640–1660, 1700–1770, 1965–2010, 2210–2260 y 3615–3680 m; el derecho en 830–880, 920–1010, 1510–1625, 3795–3805 y 4405–4420 m. Van en línea con lo que se ve a cada lado y, donde se puede, con la foto de 2025.
+- **El borde exterior de la curva 11**, bajo un árbol: arco entre las dos calles.
+- **El contorno de las gravas** y que lo sean: en 2022 la de la curva 6 aún parece hierba seca, y la de la 9 tiene casetas al lado.
+
+## Sin comprobar
+
+- **Los pianos de las curvas 5, 8 y 9 y los interiores de la 10 y la 12**: en 2022 no hay base blanca, así que no se han puesto.
+- Colores, alturas y formas de los pianos y las defensas.
+- Los cambios del circuito posteriores a marzo de 2022.
+- **Peraltes**: no se han medido. El modelo de alturas de 5 m no basta.
+- El umbral de adelantamientos con más carreras: las tandas de 6 varían hasta 6 entre sí.
+- Vídeo a bordo real y rendimiento en un móvil.

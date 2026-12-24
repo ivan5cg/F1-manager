@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="es">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monza · Variante del Rettifilo</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#10171b;color:white;font:14px system-ui}
+main,canvas,#etiquetas{position:absolute;inset:0;width:100%;height:100%}#etiquetas{pointer-events:none;overflow:hidden}
+header,nav{position:fixed;left:2%;display:flex;align-items:center;gap:6px;flex-wrap:wrap;background:#10171bef;padding:10px;border-radius:10px;max-width:96%}header{top:3%}nav{bottom:3%}
+strong{border-left:4px solid #eb443b;padding:0 12px;font-style:italic;letter-spacing:1px}
+button,a{font:inherit;color:white;text-decoration:none;background:#2c363e;border:0;border-radius:5px;padding:8px 12px;cursor:pointer}
+[aria-pressed=true]{color:#102320;background:#79ebce}button:hover,a:hover{outline:1px solid white}
+</style>
+<main><canvas></canvas><div id="etiquetas"></div></main>
+<header><strong>MONZA &nbsp; / &nbsp; T1–T2</strong><a href="?rettifilo=0">Original</a><a href="?rettifilo=1">Prueba</a></header>
+<nav>Cargando circuito…</nav>
+<script type="module">
+import { Vista3DEditor } from "./src/ui/editor/vista3d";
+import { getTrackVisual } from "./src/ui/trackVisuals";
+import { crearTramo } from "./src/ui/editor/tramoLocal";
+import { proyeccion } from "./src/ui/editor/proyeccion";
+const $ = s=>document.querySelector(s);
+const params = new URLSearchParams(location.search);
+const nombre = params.get("tramo") || "rettifilo";
+const perfiles = import.meta.glob("./data/tramos/*.json");
+const datos = (await perfiles["./data/tramos/"+nombre+".json"]()).default;
+const prueba = params.get("rettifilo") !== "0";
+document.title = datos.id + " · " + nombre;
+$("strong").textContent = document.title.toUpperCase();
+document.querySelectorAll("a").forEach((a,i)=>a.href="?tramo="+nombre+"&rettifilo="+i);
+const vista = new Vista3DEditor({canvas:$("canvas"),box:$("main"),labels:$("#etiquetas"),onPickTrack:()=>{},
+  tramoLocal: prueba ? crearTramo(datos) : undefined});
+const s = (datos.desde+datos.hasta)/2;
+const camaras = nombre === "rettifilo" ? {
+  "Chicane": {modo:"cenital",cenitalS:954,cenitalSpan:96},
+  "Conjunto": {modo:"cenital",cenitalS:1012,cenitalSpan:211},
+  "Aérea": {modo:"heli",s:955,heliDist:121,heliAltura:90},
+  "Frenada": {modo:"abordo",s:884,altura:2.1,yaw:7,pitch:-2,fov:48},
+  "Primer vértice": {modo:"abordo",s:928,altura:1.55,yaw:41,pitch:-6,fov:68},
+  "Salida": {modo:"abordo",s:978,altura:1.45,yaw:-23,pitch:-4,fov:60},
+} : {
+  "Detalle": {modo:"cenital",cenitalS:s,cenitalSpan:115},
+  "Conjunto": {modo:"cenital",cenitalS:s,cenitalSpan:datos.hasta-datos.desde},
+  "Aérea": {modo:"heli",s,heliDist:170,heliAltura:150},
+  "Frenada": {modo:"abordo",s:datos.desde+30,altura:1.6,pitch:-2,fov:55},
+  "Vértice": {modo:"abordo",s:s-23,altura:1.5,pitch:-4,fov:68},
+  "Salida": {modo:"abordo",s:s+24,altura:1.5,pitch:-4,fov:60},
+};
+function seleccionar(i){
+  vista.setCamara(Object.values(camaras)[i]);
+  history.replaceState(null,"",location.search+"#"+i);
+  document.querySelectorAll("a").forEach((a,j)=>{a.hash=i;a.ariaPressed=String(j===Number(prueba))});
+  document.querySelectorAll("button").forEach((b,j)=>b.ariaPressed=String(i===j));
+}
+await vista.cargarCircuito(datos.id,getTrackVisual(datos.id));
+$("nav").replaceChildren();
+Object.keys(camaras).forEach((nombre,i)=>{
+  const b=document.createElement("button"); b.textContent=nombre; b.onclick=()=>seleccionar(i); $("nav").append(b);
+});
+seleccionar(Object.keys(camaras)[Number(location.hash.slice(1))]?Number(location.hash.slice(1)):0);
+if (params.has("mosaico")) {
+  const geo=proyeccion(datos);
+  const [x,y]=geo.metros([datos.teselas[2]*128,datos.teselas[3]*128]);
+  const alto=datos.teselas[3]*256*geo.m;
+  vista.setCamara({modo:"cenital",cenitalS:s,centro:[x,-y],cenitalSpan:alto/(2*1.45*Math.tan(22*Math.PI/180))});
+}
+</script>
+</html>

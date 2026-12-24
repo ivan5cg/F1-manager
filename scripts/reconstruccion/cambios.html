@@ -1,0 +1,65 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ajuste automático · Monza</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;width:min(96vw,1500px);background:#101618;color:#f7faf9;font:14px system-ui}
+header,nav,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:15px 0}
+h1{font-size:21px;text-transform:uppercase;letter-spacing:1px;border-left:4px solid #ff5249;padding-left:12px;margin:0 auto 0 0}
+section{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;height:65vh}
+figure{margin:0;position:relative;min-width:0;overflow:hidden;background:#1a2226;border-radius:6px}
+canvas{width:100%;height:100%;cursor:grab;touch-action:none}
+b{position:absolute;top:10px;left:10px;background:#101618e8;padding:6px 10px;border-radius:5px;pointer-events:none}
+button,select,a{border:none;background:#29353c;color:white;border-radius:6px;padding:8px 11px;font:inherit;cursor:pointer;text-decoration:none}
+[aria-pressed=true]{background:#86e5ce;color:#101618}
+output{color:#92eed5;font-weight:600}input{accent-color:#86e5ce;vertical-align:middle}
+p,footer{color:#bdcbd0;line-height:1.55}small{font-size:13px;color:#bdcbd0}
+@media(max-width:740px){body{font-size:12px}section{height:48vh}b{left:2px;top:3px;padding:4px}}
+</style>
+<header><h1></h1><output></output></header>
+<nav><button>Conjunto</button><button>Entrada</button><button>Centro</button><button>Salida</button>
+<label>Ortofoto sobre el 3D <input type="range" min="0" max="100" value="0"></label>
+<select aria-label="Controles"><option>Sin puntos</option><option>Reserva</option><option>Históricos</option></select></nav>
+<section><figure><canvas></canvas><b>Antes</b></figure><figure><canvas></canvas><b>Ortofoto · Esri</b></figure><figure><canvas></canvas><b>Después</b></figure></section>
+<footer><a href="antes/comparar-3d.html">Separador · Antes</a><a href="comparar-3d.html">Separador · Después</a><small>Arrastra cualquier vista y usa la rueda para acercarte. Los puntos rojos superan 60 cm en su versión.</small></footer>
+<p></p>
+<script type="module">
+const {nombre,resultados:[a,b],imagenes}=DATOS_JSON;
+const $=s=>document.querySelector(s), paneles=[...document.querySelectorAll("canvas")];
+if(nombre==="ascari"){
+ const boton=document.createElement("button");boton.textContent="Enlace con la recta";
+ $("nav").insertBefore(boton,$("label"));
+}
+const botones=[...document.querySelectorAll("button")];
+const fotos=await Promise.all(imagenes.map(async src=>{const i=new Image;i.src="data:image/png;base64,"+src;await i.decode();return i}));
+const fmt=(n,d=2)=>n.toFixed(d).replace(".",",");
+const par=(f,d=2)=>fmt(f(a),d)+" → "+fmt(f(b),d);
+$("h1").textContent=nombre+" · Ajuste automático";
+$("output").textContent="Error medio en reserva   "+par(r=>100*r.reserva,1)+" cm     |     Grava "+par(r=>100*r.superficies.grava.iou,1)+" %     |     Asfalto "+par(r=>100*r.superficies.asfalto.iou,1)+" %";
+$("p").textContent="Reserva de "+a.puntos.length+" puntos sobre líneas visibles. Error máximo "+par(r=>r.maxima)+" m. En los "+a.historicos.length+" controles históricos la media pasa de "+fmt(a.original)+" a "+fmt(b.original)+" m. El IoU de las superficies se calcula por color en un área común. Las sombras y los pianos pueden alterar la clasificación. Fecha de vuelo sin confirmar.";
+const W=fotos[2].width,H=fotos[2].height;
+const vistas=nombre==="ascari"?[[660,1152,2010],[723,775,575],[570,1260,610],[320,1730,520]]:[[W/2,H/2,H],[W/2,H*.25,H*.5],[W/2,H/2,H*.5],[W/2,H*.75,H*.5]];
+if(nombre==="ascari")vistas.push([292,1970,630]);
+let x,y,h,escala;
+function pintar(){
+ paneles.forEach((c,i)=>{
+  const w=c.width=Math.round(c.clientWidth*devicePixelRatio),alto=c.height=Math.round(c.clientHeight*devicePixelRatio),g=c.getContext("2d");
+  escala=alto/h;
+  g.translate(w/2,alto/2);g.scale(escala,escala);g.translate(-x,-y);
+  g.drawImage(fotos[[0,2,1][i]],0,0);
+  if(i!==1){g.globalAlpha=$("input").value/100;g.drawImage(fotos[2],0,0);g.globalAlpha=1}
+  const modo=$("select").selectedIndex;
+  if(modo)for(const p of (i===2?b:a)[modo===1?"puntos":"historicos"]){
+   g.beginPath();g.arc(p.x,p.y,5*devicePixelRatio/escala,0,2*Math.PI);
+   g.lineWidth=2*devicePixelRatio/escala;g.strokeStyle=i===1?"#ffcd48":p.metros>.6?"#ff4545":"#00ffe2";g.stroke();
+  }
+ });
+}
+botones.forEach((btn,i)=>btn.onclick=()=>{[x,y,h]=vistas[i];botones.forEach(el=>el.ariaPressed=String(el===btn));pintar()});
+paneles.forEach(c=>{
+ c.onpointerdown=e=>c.setPointerCapture(e.pointerId);
+ c.onpointermove=e=>{if(c.hasPointerCapture(e.pointerId)){x-=e.movementX*devicePixelRatio/escala;y-=e.movementY*devicePixelRatio/escala;pintar()}};
+ c.onwheel=e=>{e.preventDefault();const nuevo=Math.min(H*1.3,Math.max(90,h*Math.exp(e.deltaY*.001)));
+ x+=(e.offsetX-c.clientWidth/2)*(h-nuevo)/c.clientHeight;y+=(e.offsetY-c.clientHeight/2)*(h-nuevo)/c.clientHeight;h=nuevo;pintar()};
+});
+$("input").oninput=$("select").onchange=window.onresize=pintar;
+botones[location.hash==="#enlace"&&nombre==="ascari"?4:0].click();
+</script></html>

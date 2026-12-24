@@ -1,0 +1,9 @@
+Podio de la ceremonia (podio/podio.glb) y trama de los tejidos (paddock/personajes/v2/trama.webp)
+
+Modelado propio con scripts/blender/podio.py.
+
+Texturas de Poly Haven (https://polyhaven.com), licencia CC0 1.0 (dominio público):
+- asphalt_pit_lane, concrete_wall_007 y rubber_tiles (podio.glb)
+- waffle_pique_cotton, mapa de relieve (trama.webp)
+
+Números en relieve con el tipo de letra Inter Display (https://rsms.me/inter), SIL Open Font License 1.1.

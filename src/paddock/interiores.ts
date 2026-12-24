@@ -4,8 +4,10 @@
 // desde la malla NAV descontando los muebles fijos, oculta MURO_frente cuando la cámara está fuera,
 // coloca los dos monoplazas en COCHE_1 y COCHE_2 del garaje, sienta/coloca al personal en los SITIO_*
 // y expone los puntos interactivos USO_* y PUERTA_* (paddock, hospitality_terraza, hospitality_baja).
+import { puestosReaccion, semblante, type ReaccionEquipo } from "./reacciones";
 import * as THREE from "three";
 import interioresJson from "../../data/interiores.json";
+import { montarPantallasSala, type InfoPantallasSala } from "./pantallasSala3d";
 import escenasJson from "../../data/escenas.json";
 import { cargaPieza, clonaPieza, pintaEquipo, anclas, ancla, navDe } from "../ui/kit3d";
 import {
@@ -137,6 +139,8 @@ export interface InteriorMontado {
   aplicarCalidad: (q: CalidadPaddock, envTex: THREE.Texture | null) => void;
   /** Recoloca al avatar en el umbral de la puerta desde la que se entra. */
   situarEnEntrada: (desde?: "paddock" | InteriorId) => void;
+  /** Acaba el recibimiento del garaje: cada uno vuelve andando a su trabajo. */
+  terminarReaccion: () => void;
   /** Los coches colocados en las anclas COCHE_* (null si la sala no tiene). */
   grupoCoches: THREE.Group | null;
   /** Cambia la librea (y el segundo color) de esos coches al momento: la presentación del coche. */
@@ -224,6 +228,16 @@ export function rolYAnimacionDeSitio(
   }
   return { rol: "vip", animacion: indice % 3 === 0 ? "sentado_hablar" : "sentado" };
 }
+
+/** Dónde trabaja cada mecánico del garaje: metros a lo largo del coche (hacia el morro) y a un lado. */
+const PUESTOS_MECANICOS: Record<string, { coche: number; largo: number; lado: number; animacion: AnimacionPersonaje }> = {
+  SITIO_mecanico_1: { coche: 0, largo: -1.7, lado: -1.85, animacion: "agachado" },
+  SITIO_mecanico_2: { coche: 0, largo: -0.5, lado: 1.3, animacion: "mecanico" },
+  SITIO_mecanico_3: { coche: 1, largo: -1.7, lado: -1.85, animacion: "agachado" },
+  SITIO_mecanico_4: { coche: 1, largo: -0.5, lado: 1.3, animacion: "mecanico" },
+  SITIO_mecanico_5: { coche: 0, largo: 1.8, lado: -1.8, animacion: "agachado" },
+  SITIO_mecanico_6: { coche: 1, largo: 1.8, lado: -1.8, animacion: "agachado" },
+};
 
 /** Extrae los triángulos proyectados en el plano XZ de la malla NAV en coordenadas de mundo. */
 export function extraerTriangulosNav(navMesh: THREE.Mesh): Triangulo2D[] {
@@ -409,108 +423,6 @@ function montarCochesEnGaraje(
   };
 }
 
-// Caché ligera de 3 CanvasTexture compartidas para pantallas murales, monitores y paneles F1
-let cachePantallas: {
-  telemetria: THREE.CanvasTexture;
-  parrilla: THREE.CanvasTexture;
-  escudo: THREE.CanvasTexture;
-} | null = null;
-
-function obtenerTexturasPantallas() {
-  if (cachePantallas || typeof document === "undefined") return cachePantallas;
-  const crear = (dibujar: (ctx: CanvasRenderingContext2D, w: number, h: number) => void) => {
-    const cv = document.createElement("canvas");
-    cv.width = 256;
-    cv.height = 128;
-    const ctx = cv.getContext("2d")!;
-    dibujar(ctx, 256, 128);
-    const tex = new THREE.CanvasTexture(cv);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    return tex;
-  };
-
-  const telemetria = crear((ctx, w, h) => {
-    ctx.fillStyle = "#0b1322";
-    ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = "#e10600";
-    ctx.fillRect(0, 0, w, 14);
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "bold 9px sans-serif";
-    ctx.fillText("LIVE TELEMETRY · SECTOR 1-3", 8, 10);
-    // Rejilla sutil
-    ctx.strokeStyle = "rgba(120,170,230,0.16)";
-    ctx.lineWidth = 1;
-    for (let y = 26; y < h; y += 22) {
-      ctx.beginPath(); ctx.moveTo(8, y); ctx.lineTo(w - 8, y); ctx.stroke();
-    }
-    // Curvas de telemetría (velocidad, acelerador, freno)
-    const trazar = (col: string, amp: number, off: number, phase: number) => {
-      ctx.strokeStyle = col;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      for (let x = 8; x < w - 8; x += 6) {
-        const y = off + Math.sin(x * 0.055 + phase) * amp + Math.cos(x * 0.13) * (amp * 0.45);
-        if (x === 8) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-      }
-      ctx.stroke();
-    };
-    trazar("#38d9ff", 16, 48, 0.2);
-    trazar("#ffd84a", 12, 82, 1.4);
-    trazar("#ff453a", 8, 106, 2.5);
-  });
-
-  const parrilla = crear((ctx, w, h) => {
-    ctx.fillStyle = "#0e1420";
-    ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = "#1a2436";
-    ctx.fillRect(0, 0, w, 16);
-    ctx.fillStyle = "#ffd84a";
-    ctx.font = "bold 9px sans-serif";
-    ctx.fillText("F1 TIMING TOWER · LIVE", 8, 11);
-    const cols = ["#e10600", "#00d2be", "#ff8000", "#1e41ff", "#229971", "#ff87bc", "#64c4ff"];
-    const tags = ["VER  1:28.412", "HAM  +0.148", "LEC  +0.219", "NOR  +0.305", "ALO  +0.482", "RUS  +0.511", "PIA  +0.640"];
-    ctx.font = "bold 9px monospace";
-    for (let i = 0; i < 7; i++) {
-      const y = 22 + i * 15;
-      ctx.fillStyle = i % 2 === 0 ? "rgba(255,255,255,0.06)" : "rgba(255,255,255,0.02)";
-      ctx.fillRect(6, y, w - 12, 12);
-      ctx.fillStyle = cols[i];
-      ctx.fillRect(8, y + 2, 4, 8);
-      ctx.fillStyle = "#edf2fa";
-      ctx.fillText(`P${i + 1}  ${tags[i]}`, 18, y + 9);
-      ctx.fillStyle = i < 2 ? "#b66dff" : "#34c759";
-      ctx.fillRect(w - 46, y + 3, 34, 6);
-    }
-  });
-
-  const escudo = crear((ctx, w, h) => {
-    const grd = ctx.createLinearGradient(0, 0, w, h);
-    grd.addColorStop(0, "#141d2e");
-    grd.addColorStop(0.5, "#1f2b42");
-    grd.addColorStop(1, "#0f1522");
-    ctx.fillStyle = grd;
-    ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = "#e10600";
-    ctx.fillRect(0, 0, w, 6);
-    ctx.fillRect(0, h - 6, w, 6);
-    // Franjas diagonales estilizadas
-    ctx.fillStyle = "rgba(255,216,74,0.16)";
-    ctx.beginPath();
-    ctx.moveTo(w * 0.62, 6); ctx.lineTo(w * 0.78, 6);
-    ctx.lineTo(w * 0.66, h - 6); ctx.lineTo(w * 0.50, h - 6);
-    ctx.closePath(); ctx.fill();
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "bold 24px sans-serif";
-    ctx.fillText("F1 PADDOCK", 24, 62);
-    ctx.fillStyle = "#ffd84a";
-    ctx.font = "bold 11px sans-serif";
-    ctx.fillText("WORLD CHAMPIONSHIP", 26, 84);
-  });
-
-  cachePantallas = { telemetria, parrilla, escudo };
-  return cachePantallas;
-}
-
 /** Construye halos discretos en el suelo para marcar las anclas USO_ y PUERTA_ (1 solo draw call). */
 function construirHalosInterior(puntos: PuntoInteractivoInterior[]): THREE.InstancedMesh | null {
   if (!puntos.length) return null;
@@ -552,6 +464,14 @@ export async function montarInterior3D(opts: {
   semilla: number;
   desde?: "paddock" | InteriorId;
   estaVivo: () => boolean;
+  /** Jefes de otros equipos que comparten contigo la mesa de la sala de prensa. */
+  rivales?: { ficha: FichaVisualJefe; equipo: EquipoPaddock }[];
+  /** Momento del día, para la terraza. */
+  fase?: "dia" | "tarde" | "noche";
+  /** Datos del gran premio para las pantallas de la sala. */
+  pantallas?: Pick<InfoPantallasSala, "crono" | "trazado">;
+  /** Cómo recibe tu equipo en el garaje tu último resultado (reacciones.ts). */
+  reaccion?: ReaccionEquipo | null;
   /** No colocar a nadie en los SITIO_* (lo hace quien monta la sala con personajes.colocarEnSitios). */
   sinPoblar?: boolean;
 }): Promise<InteriorMontado | null> {
@@ -562,8 +482,11 @@ export async function montarInterior3D(opts: {
   const scene = new THREE.Scene();
   const esTerraza = opts.id === "hospitality_terraza";
   const esGala = opts.id === "gala";
-  scene.background = new THREE.Color(esTerraza ? 0x82b4e4 : esGala ? 0x1c2233 : 0x11151d);
-  if (opts.calidad >= 1 && opts.envTex) scene.environment = opts.envTex;
+  // la terraza está al aire libre: cielo y luz de la hora del paddock
+  const fase = esTerraza ? opts.fase ?? "dia" : "dia", deNoche = fase === "noche";
+  scene.background = new THREE.Color(esTerraza ? (deNoche ? 0x0a101d : fase === "tarde" ? 0xc99a78 : 0x82b4e4) : esGala ? 0x1c2233 : 0x11151d);
+  const INTENSIDAD_ENTORNO = esTerraza ? 0.52 : esGala || opts.id === "presentacion" ? 0.5 : 0.62;
+  scene.environmentIntensity = INTENSIDAD_ENTORNO;
 
   const extraDisposables: { dispose: () => void }[] = [];
 
@@ -571,7 +494,7 @@ export async function montarInterior3D(opts: {
   if (esTerraza) {
     const cieloGeo = new THREE.SphereGeometry(75, 20, 12);
     const cieloMat = new THREE.MeshBasicMaterial({
-      color: 0x9ec6ec,
+      color: deNoche ? 0x0d1526 : fase === "tarde" ? 0xd9a988 : 0x9ec6ec,
       side: THREE.BackSide,
       fog: false,
     });
@@ -580,7 +503,7 @@ export async function montarInterior3D(opts: {
     scene.add(cieloDome);
     const horizGeo = new THREE.CylinderGeometry(64, 64, 14, 24, 1, true);
     const horizMat = new THREE.MeshBasicMaterial({
-      color: 0xc8ddf0,
+      color: deNoche ? 0x2a3550 : fase === "tarde" ? 0xf0c9a0 : 0xc8ddf0,
       side: THREE.BackSide,
       transparent: true,
       opacity: 0.65,
@@ -607,18 +530,23 @@ export async function montarInterior3D(opts: {
   }
 
   // Iluminación interior limpia (sin techo, pensada para cámara cenital estilo Los Sims)
+  const HEMI = esGala ? 1.35 : esTerraza ? (deNoche ? 0.75 : 1.3) : 1.15;
   const hemi = new THREE.HemisphereLight(
     esTerraza ? 0xe8f3ff : 0xf2f6ff,
     esTerraza ? 0x5c685a : 0x3b404c,
-    esGala ? 1.35 : esTerraza ? 1.3 : 1.15,
+    HEMI,
   );
   scene.add(hemi);
+  // en calidad 0 no hay entorno: lo suple la luz de relleno
+  const ponerEntorno = (tex: THREE.Texture | null) => { scene.environment = tex; hemi.intensity = tex ? HEMI : HEMI * 2; };
+  ponerEntorno(opts.calidad >= 1 ? opts.envTex : null);
 
   const [cMin, cMax] = pieza.entrada.caja;
   const limites = { minX: cMin[0], maxX: cMax[0], minZ: cMin[2], maxZ: cMax[2] };
   const sLim = Math.max(14, Math.hypot(limites.maxX - limites.minX, limites.maxZ - limites.minZ) * 0.62);
 
-  const luz = new THREE.DirectionalLight(0xfff9ee, esGala ? 1.25 : 1.35);
+  // de noche, la luz de los focos de la terraza
+  const luz = new THREE.DirectionalLight(deNoche ? 0xffdcae : fase === "tarde" ? 0xffcf9a : 0xfff9ee, esGala ? 1.25 : deNoche ? 0.95 : 1.35);
   luz.position.set(9, 18, 11);
   luz.castShadow = opts.calidad > 0;
   luz.shadow.camera.near = 2;
@@ -643,45 +571,16 @@ export async function montarInterior3D(opts: {
   // Clonar sala y teñir EQUIPO / EQUIPO_2 (pintaEquipo conserva vertexColors con las sombras horneadas)
   const obj = clonaPieza(pieza);
   pintaEquipo(obj, opts.equipoJugador.color, opts.equipoJugador.color2);
-  const pantallasTex = obtenerTexturasPantallas();
-  let pantallaIdx = 0;
   obj.traverse((o: any) => {
     if (o.isMesh && o.name !== "NAV") {
       o.castShadow = opts.calidad > 0;
       o.receiveShadow = true;
-      // Iluminar monitores/pantallas murales (PANTALLA) y paneles en blanco (RÓTULO_1 en mercado/gala/presentacion)
-      if (pantallasTex) {
-        const procesarPantalla = (m: any) => {
-          const nm = m?.name ?? "";
-          const esPantalla = nm === "PANTALLA";
-          const esPanelEscena = nm === "RÓTULO_1" && (opts.id === "mercado" || opts.id === "gala" || opts.id === "presentacion");
-          if (!esPantalla && !esPanelEscena) return m;
-          const cl = m.clone();
-          let tex = pantallasTex.escudo;
-          if (esPantalla) {
-            if (opts.id === "garaje" || opts.id === "oficina_tecnica") {
-              tex = pantallaIdx % 2 === 0 ? pantallasTex.telemetria : pantallasTex.parrilla;
-            } else if (opts.id === "direccion_carrera") {
-              tex = pantallaIdx % 2 === 0 ? pantallasTex.parrilla : pantallasTex.telemetria;
-            } else {
-              tex = pantallaIdx % 2 === 0 ? pantallasTex.escudo : pantallasTex.parrilla;
-            }
-            pantallaIdx++;
-          }
-          cl.color?.setHex(0xffffff);
-          cl.map = tex;
-          cl.emissive?.setHex(0xffffff);
-          cl.emissiveMap = tex;
-          cl.emissiveIntensity = esPantalla ? 0.72 : 0.35;
-          cl.roughness = 0.28;
-          extraDisposables.push(cl);
-          return cl;
-        };
-        if (Array.isArray(o.material)) o.material = o.material.map(procesarPantalla);
-        else if (o.material) o.material = procesarPantalla(o.material);
-      }
     }
   });
+  extraDisposables.push(montarPantallasSala(
+    obj, opts.id, { equipo: opts.equipoJugador, ...opts.pantallas },
+    opts.id === "mercado" || opts.id === "gala" || opts.id === "presentacion",
+  ));
   scene.add(obj);
   obj.updateMatrixWorld(true);
 
@@ -790,12 +689,14 @@ export async function montarInterior3D(opts: {
     opts.semilla + opts.id.length * 31,
     inicio,
     esTerraza ? opts.ropaExterior : opts.id === "hospitality_baja" || opts.id === "oficina_tecnica" ? "camiseta" : undefined,
-    new Map([[opts.equipoJugador.id, opts.equipoJugador.nombre]]),
+    new Map([opts.equipoJugador, ...(opts.rivales ?? []).map((r) => r.equipo)].map((e) => [e.id, e.nombre])),
   );
   personajes.fijarSombras(opts.calidad > 0);
   scene.add(personajes.raiz);
 
   const sitiosAnclas = anclas(obj, "SITIO_");
+  /** Quién está en el recibimiento y a dónde vuelve (índice del puesto). */
+  let recibiendo: { indice: number; vuelve: { x: number; y: number; z: number; yaw: number; animacion: AnimacionPersonaje } }[] = [], recibido = false;
   const poblarSitios = (q: CalidadPaddock) => {
     const limite = cfg.maxNpcsPorCalidad[q];
     // Priorizar roles protagonistas (ponente, director_tecnico, mecanico, ingeniero, comisario, camarero, de_pie) antes de rellenar sillas
@@ -809,19 +710,25 @@ export async function montarInterior3D(opts: {
     });
 
     const elegidos = ordenados.slice(0, limite);
-    let pilotoSitio = 0;
+    let pilotoSitio = 0, rivalSitio = 0;
+    const vCoche = new THREE.Vector3();
     const puestos = elegidos.map((anc, i) => {
       anc.getWorldPosition(v3);
       let px = v3.x;
       let py = v3.y;
       let pz = v3.z;
       let yaw = yawDeAncla(anc);
-      const { rol, animacion } = rolYAnimacionDeSitio(anc.name, opts.id, i);
+      let { rol, animacion } = rolYAnimacionDeSitio(anc.name, opts.id, i);
+      const puesto = opts.id === "garaje" ? PUESTOS_MECANICOS[anc.name] : undefined, coche = puesto && anclasCoches[puesto.coche];
       // Ajustes de anclas conflictivas por sala
-      if (opts.id === "garaje" && (anc.name === "SITIO_mecanico_5" || anc.name === "SITIO_mecanico_6")) {
-        // Separar de los endplates del alerón delantero de COCHE_1 / COCHE_2
-        pz += 0.9;
-        px += px < 0 ? -0.35 : 0.35;
+      if (puesto && coche) {
+        // Cada mecánico junto a la rueda o al motor en que trabaja, de cara al coche
+        coche.getWorldPosition(vCoche);
+        const giroCoche = yawDeAncla(coche), sx = Math.sin(giroCoche), cz = Math.cos(giroCoche);
+        px = vCoche.x + sx * puesto.largo + cz * puesto.lado;
+        pz = vCoche.z + cz * puesto.largo - sx * puesto.lado;
+        yaw = Math.atan2(-cz * puesto.lado, sx * puesto.lado);
+        animacion = puesto.animacion;
       } else if (opts.id === "hospitality_baja" && anc.name.startsWith("SITIO_de_pie")) {
         // Sentar a la altura de los taburetes altos de la barra para evitar clipping
         py += 0.24;
@@ -847,6 +754,8 @@ export async function montarInterior3D(opts: {
         const nombre = pilotosDeEquipo(opts.equipoJugador.id)[pilotoSitio++];
         if (nombre) opciones = opcionesDePiloto(nombre, opts.equipoJugador.color, opts.equipoJugador.color2 ?? "#f4f4f4", { equipoId: opts.equipoJugador.id });
       }
+      const rival = anc.name.startsWith("SITIO_ponente") && rol === "jefe" ? opts.rivales?.[rivalSitio++] : undefined;
+      if (rival) opciones = opcionesDeJefe(rival.ficha, rival.equipo.color, rival.equipo.color2 ?? "#f4f4f4", { equipoId: rival.equipo.id });
       return {
         x: px,
         y: py,
@@ -861,7 +770,31 @@ export async function montarInterior3D(opts: {
         opciones,
       };
     });
+    recibiendo = [];
+    if (opts.id === "garaje" && opts.reaccion && !recibido && anclasCoches.length >= 2) {
+      const plan = puestosReaccion(opts.reaccion.tono), a = new THREE.Vector3(), b = new THREE.Vector3();
+      anclasCoches[0].getWorldPosition(a); anclasCoches[1].getWorldPosition(b);
+      const cx = (a.x + b.x) / 2, cz = (a.z + b.z) / 2;
+      puestos.map((p, i) => ({ p, i })).filter(({ p }) => p.rol === "mecanico").slice(0, plan.mecanicos.length).forEach(({ p, i }, k) => {
+        const m = plan.mecanicos[k];
+        recibiendo.push({ indice: i, vuelve: { x: p.x, y: p.y, z: p.z, yaw: p.yaw, animacion: p.animacion } });
+        Object.assign(p, { x: cx + m.x, z: cz + m.z, y: 0, yaw: m.giro, animacion: m.gesto });
+      });
+      // el piloto del resultado baja a compartirlo; luego se queda charlando junto a su coche
+      if (plan.piloto && opts.reaccion.piloto) {
+        const m = plan.piloto, c2 = opts.equipoJugador.color2 ?? "#f4f4f4";
+        recibiendo.push({ indice: puestos.length, vuelve: { x: cx - 0.7, y: 0, z: cz + 1.6, yaw: 0, animacion: "parado" } });
+        puestos.push({ x: cx + m.x, y: 0, z: cz + m.z, yaw: m.giro, rol: "piloto", animacion: m.gesto, alturaAsiento: .5, color: opts.equipoJugador.color, color2: c2, genero: "hombre",
+          opciones: opcionesDePiloto(opts.reaccion.piloto, opts.equipoJugador.color, c2, { equipoId: opts.equipoJugador.id }) });
+      }
+    }
     personajes.colocarEnSitios(puestos);
+    if (opts.id === "garaje" && opts.reaccion) {
+      const { emocion, cabizbajo } = semblante(opts.reaccion.tono);
+      // los gestos del recibimiento ya llevan su postura de cabeza
+      const enCorro = new Set(recibiendo.map((x) => x.indice));
+      puestos.forEach((_, i) => personajes.expresionDeSitio(i, emocion, enCorro.has(i) ? 0 : cabizbajo * 0.5));
+    }
     personajes.fijarSombras(q > 0);
   };
   if (!opts.sinPoblar) poblarSitios(opts.calidad);
@@ -927,6 +860,11 @@ export async function montarInterior3D(opts: {
     puntos,
     limites,
     camaraInicial: camInicial,
+    terminarReaccion() {
+      recibido = true;
+      for (const { indice, vuelve } of recibiendo) personajes.llevarNpc(indice, { x: vuelve.x, z: vuelve.z }, vuelve);
+      recibiendo = [];
+    },
     actualizarMuroFrente,
     aplicarCalidad(q: CalidadPaddock, envTex: THREE.Texture | null) {
       const shadows = q > 0;
@@ -942,7 +880,7 @@ export async function montarInterior3D(opts: {
         if (o.isMesh && o.name !== "NAV") o.castShadow = shadows;
       });
       coches.fijarSombras(shadows);
-      scene.environment = q >= 1 ? envTex : null;
+      ponerEntorno(q >= 1 ? envTex : null);
       if (q !== calidadActual) {
         calidadActual = q;
         if (!opts.sinPoblar) poblarSitios(q);

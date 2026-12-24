@@ -1,8 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { buildTrackData } from "../src/ui/map3d/trazado";
+import { calleReal } from "../src/ui/map3d/boxes";
 import { buildTrack } from "../src/sim/track";
-import { cotaPeralte, escalaMonoplaza, espacioLateral, fraccionBoxes, perfilPiano, suavizarMuro, esGradaOsmValida, progresoBoxesReal, alturaMuroPitSintetico } from "../src/ui/geometriaVisual";
+import { cotaPeralte, escalaMonoplaza, espacioLateral, fraccionBoxes, perfilPiano, suavizarMuro, esGradaOsmValida, alturaMuroPitSintetico } from "../src/ui/geometriaVisual";
 import { TRACK_VISUALS } from "../src/ui/trackVisuals";
 
 test("la escala de cerca conserva el tamaño del coche en pistas anchas y estrechas", () => {
@@ -140,6 +142,9 @@ test("ningún circuito tiene gradas OSM invadiendo pista, pit-lane o estadios aj
   }
 });
 
+/** Circuitos con el eje llevado al centro de la calzada medida (scripts/reconstruccion/recentrar.ts). */
+const RECENTRADOS = new Set(["estambul", "interlagos", "bahrein", "mexico"]);
+
 test("todas las polilíneas OSM de boxes arrancan cerca de pista, no cruzan al otro lado y no tienen desvíos", () => {
   for (const [id, perfil] of Object.entries(TRACK_VISUALS)) {
     const def = JSON.parse(readFileSync(`data/circuitos/${id}.json`, "utf8"));
@@ -166,8 +171,23 @@ test("todas las polilíneas OSM de boxes arrancan cerca de pista, no cruzan al o
     assert.ok(pEnd.d <= 5.0, `${id} salida pit OSM a ${pEnd.d.toFixed(1)}m`);
     pit.forEach(([px, py], k) => {
       const pr = proj(px, py);
-      assert.ok(pr.lat * PS >= -1.5, `${id} pit[${k}] cruza al lado contrario (${(pr.lat * PS).toFixed(1)}m)`);
+      // En los circuitos recentrados el eje es el centro medido y no el de OSM: el dato puede quedar al otro lado sin salir
+      // de la calzada, y se comprueba abajo por dónde van los coches.
+      const margen = RECENTRADOS.has(id) ? pista.wReal * pista.wr[Math.round(pr.s / pista.ds) % n] : 1.5;
+      assert.ok(pr.lat * PS >= -margen, `${id} pit[${k}] cruza al lado contrario (${(pr.lat * PS).toFixed(1)}m)`);
     });
+    if (RECENTRADOS.has(id)) {
+      const T = buildTrackData(pista, id, null) as any, acum = [0];
+      for (let k = 1; k < pit.length; k++) acum.push(acum[k - 1] + Math.hypot(pit[k][0] - pit[k - 1][0], pit[k][1] - pit[k - 1][1]));
+      const total = acum.at(-1)!;
+      const calle = calleReal(T, (u, _W, o) => {
+        let k = 1; while (k < pit.length - 1 && acum[k] < u * total) k++;
+        const f = Math.min(1, (u * total - acum[k - 1]) / (acum[k] - acum[k - 1])), dx = pit[k][0] - pit[k - 1][0], dy = pit[k][1] - pit[k - 1][1], h = Math.hypot(dx, dy);
+        const gx = pit[k - 1][0] + dx * f, gy = pit[k - 1][1] + dy * f;
+        return Object.assign(o, { x: gx - T.cx, y: 0, z: -(gy - T.cy), rx: dy / h, rz: dx / h, s: proj(gx, gy).s });
+      }, total);
+      for (const c of calle) assert.ok(proj(c.x + T.cx, -c.z + T.cy).lat * PS > 2, `${id}: a ${c.s.toFixed(0)} m el coche no va por el lado de boxes`);
+    }
     if (id === "fuji") {
       // Comprobar que el tramo de garajes no se desvía > 22 m del eje
       const midPts = pit.slice(5, 16);
@@ -175,28 +195,6 @@ test("todas las polilíneas OSM de boxes arrancan cerca de pista, no cruzan al o
     }
     assert.ok(perfil.biome.length > 0);
   }
-});
-
-test("progresoBoxesReal mantiene continuidad sin saltos en los tres regímenes", () => {
-  // 1. Entrada temprana (sEntry < simEntry) y salida tardía (sExit > simExit)
-  const cfg1 = { L: 5000, sEntry: 4400, sExit: 500, simEntry: 4600, simExit: 300, uSimEntry: 0.18, uSimExit: 0.82, uGar: 0.5 };
-  const appEnd = progresoBoxesReal({ ...cfg1, s: 4599, phase: "entry_approach" });
-  const pitStart = progresoBoxesReal({ ...cfg1, s: 4600, phase: "pit", f: 0, fq: 0.35, A: 0.35, B: 0.65, uQ: 0.5 });
-  assert.ok(appEnd.activo && pitStart.usarReal);
-  assert.ok(Math.abs(pitStart.u - cfg1.uSimEntry) < 0.01);
-
-  const pitEnd = progresoBoxesReal({ ...cfg1, s: 300, phase: "pit", f: 1, fq: 0.35, A: 0.35, B: 0.65, uQ: 0.5 });
-  const mergeStart = progresoBoxesReal({ ...cfg1, s: 301, phase: "exit_merge" });
-  assert.ok(mergeStart.activo && Math.abs(pitEnd.u - cfg1.uSimExit) < 0.01);
-  assert.equal(progresoBoxesReal({ ...cfg1, s: 510, phase: "exit_merge" }).activo, false);
-
-  // 2. Entrada tardía (sEntry > simEntry)
-  const cfg2 = { L: 5000, sEntry: 4700, sExit: 300, simEntry: 4600, simExit: 300, uSimEntry: 0, uSimExit: 1, uGar: 0.5, laneLen: 700 };
-  const early = progresoBoxesReal({ ...cfg2, s: 4650, phase: "pit", f: 0.04, fq: 0.35, A: 0.35, B: 0.65, uQ: 0.5, g: 0.05 });
-  assert.equal(early.usarReal, false);
-  const entered = progresoBoxesReal({ ...cfg2, s: 4720, phase: "pit", f: 0.15, fq: 0.35, A: 0.35, B: 0.65, uQ: 0.5, g: 0.16 });
-  assert.equal(entered.usarReal, true);
-  assert.ok(entered.u >= 0 && entered.u < 0.12);
 });
 
 test("alturaMuroPitSintetico solo levanta el muro cuando el carril de asfalto ya queda por fuera", () => {

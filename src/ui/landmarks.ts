@@ -125,14 +125,14 @@ export const LANDMARKS: Record<string, readonly LandmarkSpec[]> = {
     { id: "skyline_saopaulo", nombre: "Skyline de São Paulo", sFrac: 0.52, side: -1, dist: 190, height: 112, shape: "sands", color: 0x768494, accent: 0xd0d6dc, glow: 0xffe09c, prompt: "Stylized low-poly Sao Paulo distant residential and office high-rise skyline behind Interlagos" },
   ],
   lasvegas: [
-    { id: "esfera", nombre: "The Sphere", sFrac: 0.34, side: 1, dist: 118, closeTrack: true, height: 96, shape: "sphere", color: 0x22d8ff, accent: 0xff2ea8, glow: 0xffd028, prompt: "Stylized low-poly Las Vegas MSG Sphere giant glowing LED exosphere arena with vibrant cyan and magenta patterns" },
-    { id: "torre_paris", nombre: "Torre París Strip", sFrac: 0.68, side: -1, dist: 118, height: 118, shape: "lattice_tower", color: 0xd4a44a, accent: 0xffd24c, glow: 0xffc438, prompt: "Stylized low-poly Paris Las Vegas illuminated golden Eiffel lattice tower replica at night" },
+    { id: "esfera", nombre: "The Sphere", sFrac: 0.3152, side: -1, dist: 118, gameXY: [324.2, 480.3], plaza: true, height: 96, shape: "sphere", color: 0x22d8ff, accent: 0xff2ea8, glow: 0xffd028, prompt: "Stylized low-poly Las Vegas MSG Sphere giant glowing LED exosphere arena with vibrant cyan and magenta patterns" },
+    { id: "torre_paris", nombre: "Torre París Strip", sFrac: 0.7386, side: -1, dist: 88, gameXY: [-567.5, -444.9], plaza: true, height: 118, shape: "lattice_tower", color: 0xd4a44a, accent: 0xffd24c, glow: 0xffc438, prompt: "Stylized low-poly Paris Las Vegas illuminated golden Eiffel lattice tower replica at night" },
   ],
   lusail: [
     { id: "pabellon_lusail", nombre: "Torre VIP de Lusail", sFrac: 0.04, side: 1, dist: 68, closeTrack: true, height: 46, shape: "sail_tower", color: 0xf0ece6, accent: 0x7a123e, glow: 0xffe2a8, prompt: "Stylized low-poly Lusail International Circuit Qatar VIP hospitality tower in white and maroon illuminated at night" },
   ],
   yasmarina: [
-    { id: "hotel_w_yas", nombre: "Hotel W Abu Dhabi", sFrac: 0.72, side: 1, dist: 58, closeTrack: true, height: 36, shape: "arch_hotel", color: 0xdce4ee, accent: 0x2084cc, glow: 0x6c5cff, prompt: "Stylized low-poly W Abu Dhabi Yas Marina hotel with illuminated LED grid shell canopy at night" },
+    { id: "hotel_w_yas", nombre: "Hotel W Abu Dhabi", sFrac: 0.838, side: -1, dist: 90, closeTrack: true, height: 36, shape: "arch_hotel", color: 0xdce4ee, accent: 0x2084cc, glow: 0x6c5cff, prompt: "Stylized low-poly W Abu Dhabi Yas Marina hotel with illuminated LED grid shell canopy at night" },
     { id: "torre_yas", nombre: "Torre del Puerto Yas", sFrac: 0.05, side: 1, dist: 76, height: 52, shape: "spire", color: 0xe4ebf2, accent: 0x1284cf, glow: 0x38c8ff, prompt: "Stylized low-poly Yas Marina Shams observation spire illuminated in cyan blue at night" },
   ],
   sepang: [

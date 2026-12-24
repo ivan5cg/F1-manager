@@ -29,7 +29,8 @@ export function rutaRostro(modelo: ModeloRostro, cerca: boolean) {
   return `/assets/paddock/${modelo.ficha ? "rostros/" : ""}${modelo.id}.webp`;
 }
 
-function urlTextura(modelo: ModeloRostro, cerca: boolean) {
+/** Dirección para descargarla: la web publicada cuelga de una carpeta y desde la raíz no se encontraría. */
+export function urlTextura(modelo: ModeloRostro, cerca: boolean) {
   return `${import.meta.env?.BASE_URL ?? "/"}${rutaRostro(modelo, cerca).slice(1)}`;
 }
 

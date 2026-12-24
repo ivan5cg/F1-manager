@@ -1,0 +1,13 @@
+{
+  "montreal-01": { "fin": 462, "zoom": 19, "titulo": "Recta de meta y curvas 1 y 2", "camara": 261 },
+  "montreal-02": { "fin": 828, "zoom": 19, "titulo": "Curvas 3 y 4", "camara": 738 },
+  "montreal-03": { "fin": 1167, "zoom": 19, "titulo": "Curva 5", "camara": 1008 },
+  "montreal-04": { "fin": 1590, "zoom": 19, "titulo": "Curvas 6 y 7", "camara": 1260 },
+  "montreal-05": { "fin": 1989, "zoom": 19, "titulo": "Recta hacia la curva 8", "camara": 1842 },
+  "montreal-06": { "fin": 2313, "zoom": 19, "titulo": "Curvas 8 y 9", "camara": 2064 },
+  "montreal-07": { "fin": 2790, "zoom": 19, "titulo": "Curva 10, la horquilla", "camara": 2700 },
+  "montreal-08": { "fin": 3144, "zoom": 19, "titulo": "Recta del Casino, principio", "camara": 2844 },
+  "montreal-09": { "fin": 3573, "zoom": 19, "titulo": "Recta del Casino, centro", "camara": 3219 },
+  "montreal-10": { "fin": 3984, "zoom": 19, "titulo": "Curvas 13 y 14 y Muro de los Campeones", "camara": 3909 },
+  "montreal-11": { "fin": 4359, "zoom": 19, "titulo": "Recta de meta", "camara": 4080 }
+}

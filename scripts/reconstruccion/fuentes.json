@@ -1,0 +1,102 @@
+{
+  "esri": {
+    "foto": { "nombre": "Esri World Imagery", "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}" }
+  },
+  "zandvoort": {
+    "foto": { "nombre": "PDOK Luchtfoto 2026 (Países Bajos)", "url": "https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/2026_orthoHR/EPSG:3857/{z}/{x}/{y}.jpeg" },
+    "alturas": { "nombre": "AHN 0,5 m", "crs": "EPSG:28992", "url": "https://service.pdok.nl/rws/ahn/wcs/v1_0?service=WCS&version=2.0.1&request=GetCoverage&coverageId=dtm_05m&format=image/tiff&subset=x({0},{1})&subset=y({2},{3})" }
+  },
+  "spa": {
+    "foto": { "nombre": "SPW Ortofotos 2026, primavera (Valonia)", "url": "https://geoservices.wallonie.be/arcgis/rest/services/IMAGERIE/ORTHO_2026_PRINTEMPS/MapServer/export?bbox={caja}&bboxSR=3857&imageSR=3857&size={ancho},{alto}&format=jpg&f=image" },
+    "suelo": { "nombre": "SPW, Relief de la Wallonie, MNT 2021-2022, 0,5 m (LIDAR)", "identify": "https://geoservices.wallonie.be/arcgis/rest/services/RELIEF/WALLONIE_MNT_2021_2022/MapServer/identify" }
+  },
+  "suzuka": {
+    "foto": { "nombre": "GSI Seamlessphoto (Japón)", "url": "https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg", "zoomMax": 18 }
+  },
+  "spielberg": {
+    "foto": { "nombre": "BEV DOP 2022260, verano de 2022 (Austria, CC BY 4.0)", "cog": "https://data.bev.gv.at/download/DOP/20221231/2022260_Mosaik_RGB.tif", "niveles": [40, 236] },
+    "alturas": { "nombre": "BEV ALS DTM 1 m, corte 15-09-2025 (CC BY 4.0)", "crs": "EPSG:3035", "cog": "https://data.bev.gv.at/download/ALS/DTM/20250915/ALS_DTM_CRS3035RES50000mN2650000E4650000.tif" }
+  },
+  "silverstone": {
+    "foto": { "nombre": "Esri World Imagery, satélite del 18-06-2025, y Esri Clarity bajo las nubes", "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+      "parches": [{ "nombre": "Esri World Imagery (Clarity), sin fecha", "url": "https://clarity.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", "zoomMax": 18,
+        "mueve": [2, -2], "color": [[1.03, -12], [1.18, -37], [0.79, 0]], "zona": [[66729400, 44288846], [66729350, 44287846], [66729230, 44287566], [66729040, 44287316], [66728550, 44287256], [66728470, 44287396], [66728380, 44287496], [66728160, 44287486], [66727960, 44287276], [66728000, 44286996], [66727800, 44286946], [66727800, 44285496], [66731050, 44285496], [66731050, 44286416], [66731480, 44286456], [66731730, 44286696], [66731900, 44287026], [66732050, 44287076], [66732090, 44287396], [66732150, 44287846], [66732060, 44288196], [66731920, 44288826], [66731700, 44289026], [66731480, 44289026], [66731260, 44289076], [66731160, 44289176], [66731230, 44289256], [66731000, 44289456], [66730400, 44289256], [66729700, 44289256]] }] }
+  },
+  "austin": {
+    "foto": { "nombre": "Esri World Imagery: Nearmap del 05-11-2025, 0,04 m (teselas hasta el zoom 20)", "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", "zoomMax": 20 },
+    "alturas": { "nombre": "USGS 3DEP 1 m, TX Central B1 2017 (dominio público)", "crs": "EPSG:26914", "cog": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/TX_Central_B1_2017/TIFF/USGS_one_meter_x63y334_TX_Central_B1_2017.tif" }
+  },
+  "estambul": {
+    "foto": { "nombre": "Esri World Imagery, satélite del 04-04-2025 (norte) y del 10-06-2025 (sur), 0,34 m", "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}" }
+  },
+  "interlagos": {
+    "foto": { "nombre": "Esri World Imagery, satélite del 08-04-2025, rectificado con el LIDAR de São Paulo", "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", "rectifica": "scripts/reconstruccion/rectifica-interlagos.json" },
+    "alturas": { "nombre": "LIDAR de São Paulo (GeoSampa), vuelo de 2017 (GPL v3)", "crs": "EPSG:31983", "ept": "https://ept-m3dc-pmsp.s3-sa-east-1.amazonaws.com/", "clases": [2, 20], "celda": 1 }
+  },
+  "portimao": {
+    "foto": { "nombre": "DGT Ortos2025, foto aérea de marzo a julio de 2025, 0,25 m (Portugal, CC BY 4.0)", "url": "https://geo.dgterritorio.gov.pt/wms/ortos2025?service=WMS&version=1.3.0&request=GetMap&layers=Ortos2025-RGB&styles=&crs=EPSG:3857&bbox={caja}&width={ancho}&height={alto}&format=image/jpeg" },
+    "contraste": { "nombre": "Esri World Imagery, satélite del 06-02-2025, 0,31 m, llevado a la foto aérea", "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", "rectifica": "scripts/reconstruccion/rectifica-portimao.json" }
+  },
+  "shanghai": {
+    "foto": { "nombre": "Esri World Imagery, satélite del 02-05-2025, 0,34 m (Vantor, Vivid Advanced)", "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}" }
+  },
+  "miami": {
+    "foto": { "nombre": "Condado de Miami-Dade, ortofoto del 08-01-2025, 0,08 m (Esri World Imagery, edición del 29-01-2026)", "url": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/world_imagery/wmts/1.0.0/default028mm/mapserver/tile/22252/{z}/{y}/{x}", "zoomMax": 20 },
+    "alturas": { "nombre": "USGS 3DEP 1 m, FL MiamiDade D23 (dominio público)", "crs": "EPSG:26917", "cog": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/FL_MiamiDade_D23/TIFF/USGS_1M_17_x57y288_FL_MiamiDade_D23.tif" }
+  },
+  "montreal": {
+    "foto": { "nombre": "Esri World Imagery, satélite del 28-05-2025, 0,5 m (Vantor WV02), llevado a la foto aérea de la CMM", "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", "rectifica": "scripts/reconstruccion/rectifica-montreal.json" },
+    "contraste": { "nombre": "Imagen aérea continua del Gobierno de Quebec: CMM, primavera de 2022, 0,1 m", "url": "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Continue/Imagerie_GQ/default/GoogleMapsCompatibleExt2:epsg:3857/{z}/{y}/{x}.jpg" }
+  },
+  "monaco": {
+    "foto": { "nombre": "Esri World Imagery archivada el 25-10-2016 (versión 4222): fin de semana de gran premio, de 2014 o anterior, llevada a la aérea del IGN", "url": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/4222/{z}/{y}/{x}", "zoomMax": 19, "rectifica": "scripts/reconstruccion/rectifica-monaco.json" },
+    "contraste": { "nombre": "IGN BD ORTHO, edición de 2023, foto aérea (Licence Ouverte 2.0, Etalab)", "url": "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&STYLE=normal&TILEMATRIXSET=PM&FORMAT=image/jpeg&LAYER=ORTHOIMAGERY.ORTHOPHOTOS2023&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}", "zoomMax": 19 },
+    "actual": { "nombre": "Esri World Imagery, satélite del 07-08-2025, 0,34 m (Vantor), llevada a la aérea del IGN", "url": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/49059/{z}/{y}/{x}", "zoomMax": 19, "rectifica": "scripts/reconstruccion/rectifica-monaco-actual.json" }
+  },
+  "mexico": {
+    "foto": { "nombre": "Esri World Imagery archivada el 08-06-2022 (versión 44710): satélite del 19-02-2021, 0,31 m", "url": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/44710/{z}/{y}/{x}" },
+    "contraste": { "nombre": "Esri World Imagery archivada el 23-09-2020 (versión 19187): satélite del 14-01-2020, 0,5 m", "url": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/19187/{z}/{y}/{x}" }
+  },
+  "fuji": {
+    "foto": { "nombre": "GSI Seamlessphoto (Japón)", "url": "https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg", "zoomMax": 18 }
+  },
+  "melbourne": {
+    "foto": { "nombre": "Esri World Imagery archivada el 10-08-2022 (versión 17825): satélite del 03-03-2022, 0,46 m, con el circuito a medio montar", "url": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/17825/{z}/{y}/{x}", "zoomMax": 19 },
+    "contraste": { "nombre": "Esri World Imagery, satélite de enero y noviembre de 2025, 0,31–0,34 m (edición del 17-12-2026), llevada a la de 2022", "url": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/12718/{z}/{y}/{x}", "zoomMax": 19, "rectifica": "scripts/reconstruccion/rectifica-melbourne-actual.json" },
+    "suelo": { "nombre": "Geoscience Australia, DEM de LIDAR de 5 m (CC BY 4.0)", "identify": "https://services.ga.gov.au/gis/rest/services/DEM_LiDAR_5m_2025/MapServer/identify" }
+  },
+  "baku": {
+    "foto": { "nombre": "Esri World Imagery archivada el 02-11-2022 (versión 7110): satélite WorldView-3 del 20-04-2022, 0,31 m", "url": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/7110/{z}/{y}/{x}", "zoomMax": 19 },
+    "contraste": { "nombre": "Esri World Imagery archivada el 10-08-2023 (versión 17632): satélite del 21-03-2023, 0,5 m, con muros en la recta y el paseo marítimo, llevado a la principal", "url": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/17632/{z}/{y}/{x}", "zoomMax": 19, "rectifica": "scripts/reconstruccion/rectifica-baku-contraste.json" },
+    "centro": { "nombre": "Esri World Imagery archivada el 16-03-2022 (versión 10321): satélite del 16-05-2021, 0,5 m, llevado a la principal", "url": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/10321/{z}/{y}/{x}", "zoomMax": 19, "rectifica": "scripts/reconstruccion/rectifica-baku-centro.json" },
+    "sinCoches": { "nombre": "Esri World Imagery archivada el 12-12-2019 (versión 4756): satélite WorldView-3 del 14-07-2018, 0,31 m, llevado a la principal", "url": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/4756/{z}/{y}/{x}", "zoomMax": 19, "rectifica": "scripts/reconstruccion/rectifica-baku-sinCoches.json" }
+  },
+  "jeddah": { "foto": { "nombre": "Esri World Imagery, satélite WorldView-3 del 25-01-2026, 0,31 m (edición del 17-12-2026)", "url": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/world_imagery/wmts/1.0.0/default028mm/mapserver/tile/12718/{z}/{y}/{x}", "zoomMax": 19 } },
+  "madrid": {
+    "foto": { "nombre": "Esri World Imagery archivada el 30-06-2026 (versión 32246): satélite del 10-11-2025, 0,31 m, con el circuito en obras", "url": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/32246/{z}/{y}/{x}", "zoomMax": 19 }
+  },
+  "singapur": {
+    "foto": {
+      "nombre": "Esri World Imagery archivada (versión 22252): satélite del 07-05-2025, 0,5 m, con el trazado vigente y sin montar",
+      "url": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/22252/{z}/{y}/{x}",
+      "zoomMax": 19
+    },
+    "contraste": {
+      "nombre": "Esri World Imagery archivada (versión 57965): satélite del 06-08-2022, 0,5 m, con parte del circuito montado y el último sector antiguo",
+      "url": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/57965/{z}/{y}/{x}",
+      "zoomMax": 19
+    }
+  },
+  "lasvegas": {
+    "foto": {
+      "nombre": "Esri World Imagery archivada (versión 13192): satélite del 12-09-2025, 0,34 m, con los muros a medio montar",
+      "url": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/13192/{z}/{y}/{x}",
+      "zoomMax": 19
+    },
+    "contraste": {
+      "nombre": "Esri World Imagery archivada (versión 48925), publicada el 26-06-2025, sin montar",
+      "url": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/48925/{z}/{y}/{x}",
+      "zoomMax": 19
+    }
+  }
+}

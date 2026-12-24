@@ -1,0 +1,70 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verificación de geometría</title>
+<style>
+body{background:#101618;color:#fff;font:15px system-ui;margin:1.5vw auto;width:min(96vw,1280px)}
+nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+strong{text-transform:uppercase;letter-spacing:2px;margin-right:auto}
+button{color:white;background:#2c363e;border:none;padding:9px 13px;border-radius:6px;cursor:pointer}
+[aria-pressed=true]{background:#86e5ce;color:#101618}
+figure{margin:auto;position:relative;overflow:hidden}
+canvas,input{position:absolute;width:100%;height:100%;inset:0;margin:0}
+input{cursor:ew-resize;opacity:0;touch-action:none}
+i{position:absolute;left:50%;height:100%;border-left:2px solid white;filter:drop-shadow(0 1px 3px black)}
+i:after{content:"↔";position:absolute;top:50%;transform:translate(-50%,-50%);background:white;color:#101618;border-radius:50%;padding:8px;font:22px system-ui}
+b,span{position:absolute;background:#101618db;padding:6px;top:10px;left:10px;border-radius:4px}
+b+b,span{left:auto;right:10px;color:#86e5ce}span{bottom:8px;top:auto;border-bottom:3px solid white;text-align:center;padding:0}
+p{color:#bbcad0}
+</style>
+<nav><strong></strong><button>Conjunto</button><button>Detalle</button><button>Superposición</button><button>Controles</button><button>Superficies</button></nav>
+<figure><canvas></canvas><i></i><b>Esri World Imagery</b><b>Geometría en planta</b><span>10 m</span><input aria-label="Proporción de ortofoto" type="range" value="50" step=".1"></figure>
+<p>Arrastra el separador. En superposición regula la transparencia. Los puntos indican las muestras de línea blanca. Se muestran las mallas del tramo desde arriba, sin texturas ni entorno. Fecha de vuelo sin confirmar.</p>
+<script>
+/* MEDIR */
+let mapa, superficies=false;
+const {nombre,caras,m,errores,imagen,giro}=DATOS_JSON;
+const $=s=>document.querySelector(s), botones=document.querySelectorAll('button'),foto=new Image;
+$('strong').textContent=nombre;
+let cerca=false, mezcla=false, puntos=false;
+const plano=document.createElement('canvas'), c=$('canvas'),g=c.getContext('2d');
+foto.onload=()=>{
+ plano.width=foto.width;plano.height=foto.height;
+ mapa=medir(foto,caras,m);
+ window.metricas=mapa.datos;
+ const ctx=plano.getContext('2d');
+ ctx.fillStyle='#385634';ctx.fillRect(0,0,foto.width,foto.height);
+ for(const [color,x,y,a,b,u,v] of caras){
+   ctx.fillStyle=ctx.strokeStyle='#'+color;ctx.lineWidth=.6;ctx.beginPath();
+   ctx.moveTo(x,y);ctx.lineTo(a,b);ctx.lineTo(u,v);ctx.closePath();ctx.fill();ctx.stroke();
+ }
+ if(imagen){
+   const captura=new Image;
+   captura.onload=()=>{
+     ctx.translate(foto.width/2,foto.height/2);ctx.rotate(giro);
+     ctx.drawImage(captura,-foto.width/2,-foto.height/2);
+     $('b+b').textContent='Motor 3D';
+     $('p').textContent='Arrastra el separador o activa Superposición. Los controles rojos superan 0,6 m. La perspectiva afecta a elementos elevados. Fecha de vuelo sin confirmar.';
+     dibujar();
+   };
+   captura.src='data:image/png;base64,'+imagen;
+ }else dibujar();
+};
+function dibujar(){
+ const k=cerca?.54:1,w=Math.round(foto.width*k),h=Math.round(foto.height*k);
+ const x=(foto.width-w)/2,y=(foto.height-h)/2;
+ c.width=w;c.height=h;
+ $('figure').style.cssText='aspect-ratio:'+w+'/'+h+';width:min(100%,'+(w/h*76)+'vh)';
+ const f=$('input').value/100;
+ g.drawImage(superficies?mapa.lienzo:plano,-x,-y);g.save();
+ $('b+b').textContent=superficies?'Turquesa · coincide | Rojo · difiere | Ámbar · falta':imagen?'Motor 3D':'Geometría en planta';
+ if(mezcla)g.globalAlpha=f;else{g.beginPath();g.rect(0,0,w*f,h);g.clip()}
+ g.drawImage(foto,-x,-y);g.restore();
+ if(puntos)for(const p of errores){g.beginPath();g.arc(p.x-x,p.y-y,4,0,2*Math.PI);g.strokeStyle=p.metros>.6?'#ff5252':'#00ffda';g.lineWidth=2;g.stroke()}
+ $('i').style.left=f*100+'%';$('i').hidden=mezcla;
+ $('span').style.width=1000/m/w+'%';
+ [!cerca,cerca,mezcla,puntos,superficies].forEach((activo,i)=>botones[i].ariaPressed=String(activo));
+}
+botones.forEach((b,i)=>b.onclick=()=>{if(i<2)cerca=!!i;else if(i===2){mezcla=!mezcla;$('input').value=50}else puntos=!puntos;dibujar()});
+$('input').oninput=dibujar;
+botones[4].onclick=()=>{superficies=!superficies;mezcla=false;$('input').value=superficies?0:50;dibujar()};
+foto.src='data:image/png;base64,FOTO_BASE64';
+</script></html>

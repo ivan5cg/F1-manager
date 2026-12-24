@@ -1,0 +1,106 @@
+{
+  "spa-01": {
+    "fin": 441,
+    "zoom": 19,
+    "titulo": "Recta de meta y La Source (1)",
+    "camara": 366,
+    "anchoMax": 25
+  },
+  "spa-02": {
+    "fin": 825,
+    "zoom": 19,
+    "titulo": "Bajada a Eau Rouge",
+    "camara": 720,
+    "anchoMax": 18
+  },
+  "spa-03": {
+    "fin": 1248,
+    "zoom": 19,
+    "titulo": "Eau Rouge (2) y Raidillon (3)",
+    "camara": 1134
+  },
+  "spa-04": {
+    "fin": 1671,
+    "zoom": 19,
+    "titulo": "Salida de Raidillon",
+    "camara": 1302
+  },
+  "spa-05": {
+    "fin": 2055,
+    "zoom": 19,
+    "titulo": "Kemmel, primera mitad",
+    "camara": 1923
+  },
+  "spa-06": {
+    "fin": 2466,
+    "zoom": 19,
+    "titulo": "Kemmel, segunda mitad",
+    "camara": 2391
+  },
+  "spa-07": {
+    "fin": 2877,
+    "zoom": 19,
+    "titulo": "Les Combes (5 y 6) y Malmedy (7)",
+    "camara": 2673
+  },
+  "spa-08": {
+    "fin": 3234,
+    "zoom": 19,
+    "titulo": "Bajada a Bruxelles (8)",
+    "camara": 3006
+  },
+  "spa-09": {
+    "fin": 3708,
+    "zoom": 19,
+    "titulo": "Curva 9 y recta a Pouhon",
+    "camara": 3297
+  },
+  "spa-10": {
+    "fin": 4173,
+    "zoom": 19,
+    "titulo": "Pouhon (10 y 11)",
+    "camara": 3888
+  },
+  "spa-11": {
+    "fin": 4596,
+    "zoom": 19,
+    "titulo": "Bajada a Les Fagnes",
+    "camara": 4521
+  },
+  "spa-12": {
+    "fin": 4893,
+    "zoom": 19,
+    "titulo": "Les Fagnes (12 y 13)",
+    "camara": 4662
+  },
+  "spa-13": {
+    "fin": 5286,
+    "zoom": 19,
+    "titulo": "Campus (14) y Paul Frère (15)",
+    "camara": 4950
+  },
+  "spa-14": {
+    "fin": 5781,
+    "zoom": 18,
+    "titulo": "Recta a Blanchimont",
+    "camara": 5580
+  },
+  "spa-15": {
+    "fin": 6123,
+    "zoom": 19,
+    "titulo": "Blanchimont (16)",
+    "camara": 5955
+  },
+  "spa-16": {
+    "fin": 6615,
+    "zoom": 18,
+    "titulo": "Blanchimont (17) y recta",
+    "camara": 6207
+  },
+  "spa-17": {
+    "fin": 6999,
+    "zoom": 19,
+    "titulo": "Chicane Bus Stop (18 y 19)",
+    "camara": 6750
+  }
+}

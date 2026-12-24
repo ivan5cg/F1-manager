@@ -5,7 +5,7 @@ import { CIRCUITS, getTrack, useGrid } from "./data";
 import { $, esc, flagHtml, tyreHtml, setBack } from "./common";
 import { helmetSvg } from "./visual";
 import { sessionView } from "./sessionView";
-import { podiumHtml, animateCounts } from "./podium";
+import { podiumHtml, montaPodio3d, animateCounts } from "./podium";
 import { resultsTable, mineHeadline } from "./hubs";
 import { raceSummaryHtml, drawRaceSummary, buildSummary, photosHtml } from "./summary";
 import { takeLastPhotos } from "./photos";
@@ -144,6 +144,7 @@ function results(nav: ScenarioNav, def: EscenarioDef, built: BuiltScenario, sess
     <div class="sticky-cta row"><button id="rlist">Escenarios</button><button class="red big-cta grow" id="ragain">Reintentar</button></div>
   </div>`;
   requestAnimationFrame(() => drawRaceSummary(sum));
+  montaPodio3d(rows, `${def.gp.replace("Gran Premio", "GP")} ${def.year}`, def.equipo, def.circuito);
   animateCounts();
   $("#rlist").onclick = () => scenariosScreen(nav);
   $("#ragain").onclick = () => briefing(nav, def);

@@ -219,11 +219,19 @@
   },
   "bridges": [
     {
-      "s": 2185,
+      "s": 3375,
+      "brand": 1
+    },
+    {
+      "s": 4404,
       "brand": 8
     },
     {
-      "s": 4380,
+      "s": 4517,
+      "brand": 0
+    },
+    {
+      "s": 5329,
       "brand": 1
     }
   ],
@@ -245,17 +253,28 @@
   "pitRampOut": 85,
   "grandstands": [
     {
-      "s0": 1380,
-      "s1": 1640,
+      "s0": 1400,
+      "s1": 1512,
       "side": -1,
+      "offset": 22,
       "depth": 16,
       "height": 12,
       "colorIdx": 0
     },
     {
-      "s0": 1740,
-      "s1": 1900,
+      "s0": 1525,
+      "s1": 1600,
       "side": -1,
+      "offset": 31,
+      "depth": 12,
+      "height": 10,
+      "colorIdx": 0
+    },
+    {
+      "s0": 1775,
+      "s1": 1885,
+      "side": -1,
+      "offset": 17,
       "depth": 15,
       "height": 11.5,
       "colorIdx": 2
