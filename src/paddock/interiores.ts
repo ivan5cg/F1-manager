@@ -4,6 +4,7 @@
 // desde la malla NAV descontando los muebles fijos, oculta MURO_frente cuando la cámara está fuera,
 // coloca los dos monoplazas en COCHE_1 y COCHE_2 del garaje, sienta/coloca al personal en los SITIO_*
 // y expone los puntos interactivos USO_* y PUERTA_* (paddock, hospitality_terraza, hospitality_baja).
+import { decorarSala } from "./decoradoSalas3d";
 import { puestosReaccion, semblante, type ReaccionEquipo } from "./reacciones";
 import * as THREE from "three";
 import interioresJson from "../../data/interiores.json";
@@ -466,10 +467,14 @@ export async function montarInterior3D(opts: {
   estaVivo: () => boolean;
   /** Jefes de otros equipos que comparten contigo la mesa de la sala de prensa. */
   rivales?: { ficha: FichaVisualJefe; equipo: EquipoPaddock }[];
+  /** Los demás equipos: sus puestos del pit lane y sus garajes se ven desde el tuyo y desde la terraza. */
+  vecinos?: EquipoPaddock[];
   /** Momento del día, para la terraza. */
   fase?: "dia" | "tarde" | "noche";
   /** Datos del gran premio para las pantallas de la sala. */
   pantallas?: Pick<InfoPantallasSala, "crono" | "trazado">;
+  /** Nombre del gran premio, si no viene en `pantallas`. */
+  gp?: string;
   /** Cómo recibe tu equipo en el garaje tu último resultado (reacciones.ts). */
   reaccion?: ReaccionEquipo | null;
   /** No colocar a nadie en los SITIO_* (lo hace quien monta la sala con personajes.colocarEnSitios). */
@@ -577,8 +582,20 @@ export async function montarInterior3D(opts: {
       o.receiveShadow = true;
     }
   });
+  const decorado = decorarSala(opts.id, opts.equipoJugador, { fino: opts.calidad > 0, gp: opts.pantallas?.crono?.gp ?? opts.gp, vecinos: opts.vecinos });
+  if (decorado) {
+    scene.add(decorado.grupo);
+    if (opts.calidad === 0) decorado.grupo.traverse((m: any) => { m.castShadow = false; });
+    extraDisposables.push(decorado);
+    for (const p of decorado.pantallas) obj.add(p);
+    for (const p of decorado.sitios) {
+      const a = new THREE.Object3D();
+      a.name = p.nombre; a.position.set(p.x, 0, p.z); a.rotation.y = p.yaw;
+      obj.add(a);
+    }
+  }
   extraDisposables.push(montarPantallasSala(
-    obj, opts.id, { equipo: opts.equipoJugador, ...opts.pantallas },
+    obj, opts.id, { equipo: opts.equipoJugador, gp: opts.gp, ...opts.pantallas },
     opts.id === "mercado" || opts.id === "gala" || opts.id === "presentacion",
   ));
   scene.add(obj);

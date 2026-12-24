@@ -53,6 +53,9 @@ export async function montarRuedaPrensa3D(o: {
   periodistas: string[];
   calidad: 0 | 1 | 2;
   semilla: number;
+  /** Nombre del gran premio y trazado, para el fondo y las pantallas de la sala. */
+  gp?: string;
+  trazado?: number[][];
 }): Promise<RuedaEscena3D | null> {
   let vivo = true;
   const montado: InteriorMontado | null = await montarInterior3D({
@@ -64,6 +67,8 @@ export async function montarRuedaPrensa3D(o: {
     semilla: o.semilla,
     estaVivo: () => vivo,
     sinPoblar: true,
+    gp: o.gp,
+    pantallas: { trazado: o.trazado },
   });
   if (!montado) return null;
 

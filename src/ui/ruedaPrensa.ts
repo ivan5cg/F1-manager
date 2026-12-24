@@ -207,6 +207,8 @@ export function abrirRuedaPrensa(s: SeasonState, onHecho: () => void, opts: { pr
         periodistas,
         calidad,
         semilla: st.seed,
+        gp: ctx.gp.replace("Gran Premio de ", "GP de "),
+        trazado: def?.puntos,
       }))
       .then((e) => {
         if (!vivo) { e?.dispose(); return; }

@@ -10,6 +10,8 @@ export interface InfoPantallasSala {
   equipo: { nombre: string; color: string; color2?: string };
   /** Datos del gran premio y del mundial. Sin ellos (escenas de fuera de temporada) todas enseñan el equipo. */
   crono?: InfoPantallaCrono;
+  /** Nombre del gran premio, si no hay `crono`. */
+  gp?: string;
   /** Trazado del circuito [x, y] en metros. */
   trazado?: number[][];
 }
@@ -23,7 +25,7 @@ const POR_SALA: Record<string, Contenido[]> = {
   garaje: ["vuelta", "crono", "circuito"],
   oficina_tecnica: ["vuelta", "circuito", "equipo"],
   direccion_carrera: ["circuito", "crono", "vuelta", "pilotos"],
-  sala_prensa: ["marcas", "crono"],
+  sala_prensa: ["crono", "circuito"],
   hospitality_baja: ["crono", "equipo"],
   hospitality_terraza: ["pilotos", "equipo"],
   gala: ["marcas"],
@@ -68,7 +70,7 @@ function encaja(tr: number[][], x: number, y: number, w: number, h: number): [nu
 }
 
 function pintaCircuito(g: Ctx, info: InfoPantallasSala) {
-  cabecera(g, info.crono!.gp, info.equipo.color);
+  cabecera(g, info.crono?.gp ?? info.gp ?? "Circuito", info.equipo.color);
   const pts = encaja(info.trazado!, 40, 56, ANCHO - 80, ALTO - 76);
   const traza = (color: string, ancho: number) => {
     g.strokeStyle = color; g.lineWidth = ancho; g.lineJoin = "round";
@@ -120,7 +122,7 @@ function pintaPilotos(g: Ctx, info: InfoPantallasSala) {
 /** Lo que se puede pintar con los datos que hay; lo demás enseña el equipo. */
 const disponible = (c: Contenido, info: InfoPantallasSala): boolean =>
   c === "equipo" || c === "marcas" ||
-  (!!info.crono && (c === "crono" || (c === "pilotos" ? !!info.crono.pilotos?.length : !!info.trazado?.length)));
+  (c === "circuito" || c === "vuelta" ? !!info.trazado?.length : !!info.crono && (c === "crono" || !!info.crono.pilotos?.length));
 
 /** Separa las pantallas de una malla (cada una es una caja suelta) y pone a cada una el recuadro que le toca. */
 function reparteUv(malla: THREE.Mesh, siguiente: () => Contenido): THREE.BufferGeometry {

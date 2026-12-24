@@ -5,7 +5,7 @@
 // equipo lleva su estilo de fachada. Detrás de los cristales hay salas dibujadas en el sombreador, con fondo real al moverse.
 import * as THREE from "three";
 
-export interface EdificioMundo { id: string; clave: string; x: number; z: number; rotY: number; equipoId?: string; nombre: string; color: string; color2: string }
+export interface EdificioMundo { id: string; clave: string; x: number; z: number; rotY: number; equipoId?: string; nombre: string; color: string; color2: string; /** Garaje sin el box por dentro (visto de lejos). */ soloFuera?: boolean }
 export const ESTILOS_FACHADA = ["lamas", "marco", "celosia", "bandas"] as const;
 export type EstiloFachada = (typeof ESTILOS_FACHADA)[number];
 
@@ -30,12 +30,12 @@ export function puertaDe(clave: string): { x: number; z: number } {
 
 // ------------------------------------------------------------------ geometría
 /** Acabados que pinta el sombreador de obra. */
-const LISO = 0, CHAPA = 1, MADERA = 2, LOSA = 3, SETO = 4, REJILLA = 5, ASFALTO = 6;
-interface Acabado { c: THREE.Color; r: number; m: number; t: number }
-const acabado = (c: THREE.ColorRepresentation, r = 0.6, m = 0, t = LISO): Acabado => ({ c: new THREE.Color(c), r, m, t });
-const GRAFITO = acabado("#22272e", 0.45, 0.4), ALUMINIO = acabado("#a9b0b6", 0.35, 0.7), BLANCO = acabado("#d5d8da", 0.5, 0.05, CHAPA), BLANCO_LISO = acabado("#d5d8da", 0.5, 0.05), NOGAL = acabado("#8a5d3b", 0.65, 0, MADERA), TARIMA = acabado("#77695c", 0.8, 0, MADERA), LOSAS = acabado("#8c8e8f", 0.85, 0, LOSA), VERDE = acabado("#3f6b2c", 0.95, 0, SETO), NEGRO = acabado("#14171b", 0.6, 0.1), LAMAS = acabado("#6f777e", 0.5, 0.4, REJILLA), LONA = acabado("#e4e0d6", 0.85);
+export const LISO = 0, CHAPA = 1, MADERA = 2, LOSA = 3, SETO = 4, REJILLA = 5, ASFALTO = 6, MOQUETA = 7;
+export interface Acabado { c: THREE.Color; r: number; m: number; t: number }
+export const acabado = (c: THREE.ColorRepresentation, r = 0.6, m = 0, t = LISO): Acabado => ({ c: new THREE.Color(c), r, m, t });
+export const GRAFITO = acabado("#22272e", 0.45, 0.4), ALUMINIO = acabado("#a9b0b6", 0.35, 0.7), BLANCO = acabado("#d5d8da", 0.5, 0.05, CHAPA), BLANCO_LISO = acabado("#d5d8da", 0.5, 0.05), NOGAL = acabado("#8a5d3b", 0.65, 0, MADERA), TARIMA = acabado("#77695c", 0.8, 0, MADERA), LOSAS = acabado("#8c8e8f", 0.85, 0, LOSA), VERDE = acabado("#3f6b2c", 0.95, 0, SETO), NEGRO = acabado("#14171b", 0.6, 0.1), LAMAS = acabado("#6f777e", 0.5, 0.4, REJILLA), LONA = acabado("#e4e0d6", 0.85);
 
-type Punto = [number, number, number];
+export type Punto = [number, number, number];
 /** Junta piezas en una sola geometría, ya colocadas en el mundo. */
 class Lote {
   pos: number[] = []; nor: number[] = []; col: number[] = []; ext: number[] = []; uv: number[] = [];
@@ -58,7 +58,7 @@ class Lote {
 }
 
 /** Los lotes de una zona del paddock y las herramientas para llenarlos. */
-class Obra {
+export class Obra {
   solido = new Lote(3); cristal = new Lote(4); vidrio = new Lote(0); luz = new Lote(0); rotulo = new Lote(0); charco = new Lote(0); luzFija = new Lote(0);
   /** Dentro de un garaje: las piezas reciben la luz del techo, de día y de noche, y sus focos no se apagan. */
   dentro = false;
@@ -133,10 +133,10 @@ const FUENTE = `"Titillium Web", "Arial Narrow", system-ui, sans-serif`;
 /** Letreros pequeños de la plaza. */
 const CHICOS = ["PADDOCK", "CAFÉ", "↑  BOXES", "↓  BOXES", "↑  HOSPITALITIES", "↓  HOSPITALITIES", "←  PRENSA", "PRENSA  →", "←  DIRECCIÓN", "DIRECCIÓN  →", "ESPRESSO", "CAPPUCCINO", "CENTRO MÉDICO", "URGENCIAS", "ESCALERA", "INVITADOS"] as const;
 /** Un atlas con el nombre de cada edificio (letras sueltas), los letreros de la plaza y las pantallas de las fachadas. */
-class Atlas {
+export class Atlas {
   readonly W = 1024; readonly H: number; private cv = document.createElement("canvas"); private g: CanvasRenderingContext2D; readonly tex: THREE.CanvasTexture;
   private lista: EdificioMundo[]; private textos: string[];
-  constructor(todos: EdificioMundo[]) {
+  constructor(todos: EdificioMundo[], private chicos: readonly string[] = CHICOS) {
     this.textos = [...new Set(todos.filter((e) => /hospitality|sala_prensa|direccion|camion|garaje/.test(e.clave) && e.nombre).map((e) => e.nombre))];
     this.lista = todos.filter((e) => e.clave.includes("hospitality"));
     this.H = this.textos.length * 112 + 256 + 300;
@@ -149,12 +149,12 @@ class Atlas {
   }
   nombre(n: string): Hueco { const i = Math.max(0, this.textos.indexOf(n)); return [0, 1 - ((i + 1) * 112 - 2) / this.H, 1, 1 - (i * 112 + 2) / this.H]; }
   /** Letrero de la plaza, 4 por fila (proporción 4:1). */
-  chico(t: (typeof CHICOS)[number]): Hueco { const i = CHICOS.indexOf(t), x = (i % 4) * 256, y = this.textos.length * 112 + Math.floor(i / 4) * 64; return [(x + 2) / this.W, 1 - (y + 62) / this.H, (x + 254) / this.W, 1 - (y + 2) / this.H]; }
+  chico(t: string): Hueco { const i = Math.max(0, this.chicos.indexOf(t)), x = (i % 4) * 256, y = this.textos.length * 112 + Math.floor(i / 4) * 64; return [(x + 2) / this.W, 1 - (y + 62) / this.H, (x + 254) / this.W, 1 - (y + 2) / this.H]; }
   pantalla(id: string): Hueco { const i = Math.max(0, this.lista.findIndex((e) => e.id === id)), w = this.W / Math.max(1, this.lista.length); return [(i * w + 2) / this.W, 2 / this.H, ((i + 1) * w - 2) / this.W, 298 / this.H]; }
   private pinta() {
     const { g, W, H } = this;
     g.clearRect(0, 0, W, H);
-    CHICOS.forEach((t, i) => {
+    this.chicos.forEach((t, i) => {
       const x = (i % 4) * 256, y = this.textos.length * 112 + Math.floor(i / 4) * 64;
       g.fillStyle = "rgba(255,255,255,0.004)"; g.fillRect(x, y, 256, 64);
       g.fillStyle = "#ffffff"; g.textAlign = "center"; g.textBaseline = "middle";
@@ -198,7 +198,7 @@ class Atlas {
 const AP = 3.6, ZOC = 0.3, HV = 3.2; // alto de planta, zócalo y alto de cristal
 
 /** Mueble de terraza: mesa alta con taburetes, sofá o sombrilla. */
-function mueble(o: Obra, tipo: number, x: number, y: number, z: number, color: Acabado) {
+export function mueble(o: Obra, tipo: number, x: number, y: number, z: number, color: Acabado) {
   if (tipo === 0) {
     o.redondo(0.035, 0.035, 1.05, x, y, z, GRAFITO, 6, false); o.redondo(0.34, 0.34, 0.04, x, y + 1.05, z, NOGAL, 12);
     for (const [dx, dz] of [[-0.62, 0.1], [0.6, -0.12]]) { o.redondo(0.025, 0.025, 0.74, x + dx, y, z + dz, GRAFITO, 5, false); o.redondo(0.17, 0.17, 0.06, x + dx, y + 0.74, z + dz, color, 8); }
@@ -418,7 +418,8 @@ function materialObra(uNoche: { value: number }): THREE.MeshStandardMaterial {
       float junta(float x, float paso, float g) { float d = abs(fract(x / paso + 0.5) - 0.5) * paso, w = fwidth(x) + 0.0005; return (1.0 - smoothstep(g, g + w, d)) * clamp(g * 3.0 / w, 0.0, 1.0); }`)
       .replace("#include <color_fragment>", `#include <color_fragment>
         vec3 an = abs(vCara); vec2 q = an.y > 0.7 ? vMundo.xz : an.x > an.z ? vMundo.zy : vMundo.xy; float tipo = vExt.z, rugoso = 0.0, dentro = step(1.5, vExt.x);
-        if (tipo > 5.5) { diffuseColor.rgb *= (0.86 + 0.2 * suaveR(q * 0.35)) * (0.9 + 0.2 * suaveR(q * 38.0) * clamp(1.0 - fwidth(q.x) * 30.0, 0.0, 1.0)) * (1.0 - 0.22 * exp(-pow((abs(q.y + 67.2) - 1.1) * 1.1, 2.0))); }
+        if (tipo > 6.5) { vec2 lo = q / 0.5; diffuseColor.rgb *= (0.93 + 0.12 * azar(floor(lo))) * (0.90 + 0.18 * suaveR(q * 70.0) * clamp(1.0 - fwidth(q.x) * 40.0, 0.0, 1.0)); }
+        else if (tipo > 5.5) { diffuseColor.rgb *= (0.86 + 0.2 * suaveR(q * 0.35)) * (0.9 + 0.2 * suaveR(q * 38.0) * clamp(1.0 - fwidth(q.x) * 30.0, 0.0, 1.0)) * (1.0 - 0.22 * exp(-pow((abs(q.y + 67.2) - 1.1) * 1.1, 2.0))); }
         else if (tipo > 4.5) { float l = fract(q.y / 0.11), v = clamp(fwidth(q.y) * 12.0, 0.0, 1.0); diffuseColor.rgb *= mix(mix(0.22, 1.1, smoothstep(0.25, 0.9, l)), 0.66, v); }
         else if (tipo > 3.5) { float n = suaveR(q * 26.0) * 0.6 + suaveR(q * 61.0) * 0.4; diffuseColor.rgb *= mix(0.28, 1.5, n) * mix(vec3(0.9, 1.0, 0.8), vec3(1.15, 1.05, 0.7), suaveR(q * 5.0)); }
         else if (tipo > 2.5) { diffuseColor.rgb *= (0.92 + 0.12 * azar(floor(q / 0.6 + 0.5))) * (0.94 + 0.1 * suaveR(q * 9.0)) * (1.0 - 0.45 * max(junta(q.x, 0.6, 0.004), junta(q.y, 0.6, 0.004))); }
@@ -440,9 +441,9 @@ function materialCristal(fino: boolean): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.05, metalness: 0, envMapIntensity: 2.6 });
   mat.name = "CRISTAL"; // de noche, aplicarMaterialesNoche le sube `emissive`: aquí es cuánto se encienden las salas
   mat.onBeforeCompile = (sh) => {
-    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec4 aExt; flat varying vec4 vExt; varying vec3 vMundo, vCara;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvExt = aExt; vMundo = position; vCara = normal;");
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec4 aExt; flat varying vec4 vExt; flat varying vec3 vCam; varying vec3 vMundo, vCara;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvCam = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz; vExt = aExt; vMundo = position; vCara = normal;");
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>
-      flat varying vec4 vExt; varying vec3 vMundo, vCara;
+      flat varying vec4 vExt; flat varying vec3 vCam; varying vec3 vMundo, vCara;
       float azar(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float bloque(vec2 p, vec2 c, vec2 m, float r) { vec2 d = abs(p - c) - m + r; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - r; }
       // gente y muebles recortados en un plano: color y opacidad
@@ -471,7 +472,7 @@ function materialCristal(fino: boolean): THREE.MeshStandardMaterial {
       .replace("#include <emissivemap_fragment>", `
         float noche = clamp(emissive.r * 1.9, 0.0, 1.0); totalEmissiveRadiance = vec3(0.0);
         {
-          vec3 V = normalize(vMundo - cameraPosition), an = abs(vCara); bool porX = an.x > an.z;
+          vec3 V = normalize(vMundo - vCam), an = abs(vCara); bool porX = an.x > an.z;
           float dv = max(0.06, -(porX ? V.x * sign(vCara.x) : V.z * sign(vCara.z))), du = porX ? V.z : V.x, u = porX ? vMundo.z : vMundo.x;
           float y = vMundo.y - vExt.x, H = vExt.y, tipo = vExt.z, D = tipo > 1.5 ? 4.2 : 5.5, W = 6.4, sala = floor(u / W);
           vec2 inc = vec2(du, V.y) / dv; // lo que se desplaza la vista por metro de fondo
@@ -512,7 +513,7 @@ function materialCristal(fino: boolean): THREE.MeshStandardMaterial {
           totalEmissiveRadiance = c * mix(vec3(0.86, 0.95, 0.93) * 0.42, vec3(1.0, 0.84, 0.64) * 0.85, noche) * (1.0 - 0.75 * fres);
         }`);
   };
-  mat.customProgramCacheKey = () => `cristal_salas_v1_${fino}`;
+  mat.customProgramCacheKey = () => `cristal_salas_v2_${fino}`;
   return mat;
 }
 
@@ -614,7 +615,7 @@ function garaje(o: Obra, e: EdificioMundo, atlas: Atlas) {
   for (const l of [-1, 1]) { const c = l > 0 ? "r" : "l"; o.caja(0.02, 3.3, 19.6, l * 4.98, 0, -10, oscuro, c); o.caja(0.02, 2.7, 19.6, l * 4.98, 3.3, -10, BLANCO, c); o.caja(0.06, 0.1, 19.2, l * 4.99, 3.24, -9.9, EQL); o.foco(0.03, 0.03, 19.2, l * 5.02, 3.2, -9.9); }
   o.caja(10, 0.02, 20, 0, 5.98, -10, BLANCO, "t");
   o.charcoLuz(9, 5, 0.3);
-  box(o, e, atlas, { EQ, EQL, EQ2, oscuro });
+  if (!e.soloFuera) box(o, e, atlas, { EQ, EQL, EQ2, oscuro });
 }
 
 /** Centro médico: 10 × 8 m, con la entrada de ambulancias bajo una marquesina y la cruz en la fachada. */
@@ -799,7 +800,7 @@ function camion(o: Obra, e: EdificioMundo, atlas: Atlas) {
   o.charcoLuz(12, 3.2, 1.3);
 }
 
-function levanta(o: Obra, e: EdificioMundo, atlas: Pick<Atlas, "nombre" | "pantalla" | "chico">) {
+export function levanta(o: Obra, e: EdificioMundo, atlas: Pick<Atlas, "nombre" | "pantalla" | "chico">) {
   o.M.makeRotationY(e.rotY).setPosition(e.x, 0, e.z);
   const como = { "exterior/sala_prensa": salaPrensa, "exterior/direccion_carrera": direccion, "exterior/quiosco": quiosco, "exterior/camion_equipo": camion, "plaza/garaje": garaje, "plaza/muro": muroBoxes, "plaza/recta": recta, "exterior/centro_medico": centroMedico, "exterior/carpa": carpa, "exterior/garaje_extremo_izq": extremo, "exterior/garaje_extremo_der": extremo, "plaza/carrito": carrito, "plaza/poste": poste }[e.clave] ?? hospitality;
   como(o, e, atlas as Atlas);
@@ -813,17 +814,8 @@ export function mideEdificio(e: EdificioMundo, fino: boolean): { caja: THREE.Box
   return { caja, paso, triangulos: [o.solido, o.cristal, o.vidrio, o.luz, o.luzFija, o.rotulo, o.charco].reduce((n, l) => n + l.pos.length / 9, 0) };
 }
 
-/** Levanta todos los edificios propios: tres zonas (para no dibujar las que no se ven) de siete materiales. */
-export function montarEdificios(edificios: EdificioMundo[], fino: boolean): { grupo: THREE.Group; dispose(): void } {
-  const grupo = new THREE.Group();
-  grupo.name = "edificios_propios";
-  if (!edificios.length || typeof document === "undefined") return { grupo, dispose() {} };
-  const atlas = new Atlas(edificios), zonas = new Map<number, Obra>();
-  edificios.forEach((e) => {
-    const z = e.x < -30 ? 0 : e.x < 36 ? 1 : 2, o = zonas.get(z) ?? new Obra(fino);
-    zonas.set(z, o);
-    levanta(o, e, atlas);
-  });
+/** Los materiales de una obra; `tex` es la de sus carteles. */
+export function materialesObra(tex: THREE.Texture, fino: boolean) {
   const uNoche = { value: 0 };
   const mats = {
     solido: materialObra(uNoche), cristal: materialCristal(fino),
@@ -835,8 +827,23 @@ export function montarEdificios(edificios: EdificioMundo[], fino: boolean): { gr
     vidrio: new THREE.MeshStandardMaterial({ name: "BARANDA", vertexColors: true, roughness: 0.05, transparent: true, opacity: 0.2, depthWrite: false, envMapIntensity: 1.6 }),
     luzFija: new THREE.MeshBasicMaterial({ name: "LUZ_FIJA", vertexColors: true, color: new THREE.Color(1.7, 1.66, 1.58) }),
     luz: new THREE.MeshStandardMaterial({ name: "LUZ", color: 0xfff4e2, roughness: 0.5 }),
-    rotulo: new THREE.MeshStandardMaterial({ name: "ROTULOS", vertexColors: true, map: atlas.tex, transparent: true, alphaTest: 0.05, depthWrite: false, roughness: 0.5, emissive: 0xffffff, emissiveMap: atlas.tex, emissiveIntensity: 0.22 }),
+    rotulo: new THREE.MeshStandardMaterial({ name: "ROTULOS", vertexColors: true, map: tex, transparent: true, alphaTest: 0.05, depthWrite: false, roughness: 0.5, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.22 }),
   };
+  return { mats, uNoche };
+}
+
+/** Levanta todos los edificios propios: tres zonas (para no dibujar las que no se ven) de siete materiales. */
+export function montarEdificios(edificios: EdificioMundo[], fino: boolean): { grupo: THREE.Group; dispose(): void } {
+  const grupo = new THREE.Group();
+  grupo.name = "edificios_propios";
+  if (!edificios.length || typeof document === "undefined") return { grupo, dispose() {} };
+  const atlas = new Atlas(edificios), zonas = new Map<number, Obra>();
+  edificios.forEach((e) => {
+    const z = e.x < -30 ? 0 : e.x < 36 ? 1 : 2, o = zonas.get(z) ?? new Obra(fino);
+    zonas.set(z, o);
+    levanta(o, e, atlas);
+  });
+  const { mats, uNoche } = materialesObra(atlas.tex, fino);
   const charcos: THREE.Mesh[] = [];
   for (const [z, o] of zonas) for (const k of ["solido", "cristal", "luz", "luzFija", "rotulo", "vidrio", "charco"] as const) {
     const g = o[k].geometria();
