@@ -79,7 +79,7 @@ FORMAS = {
 MACRO = {"hombre": dict(gender=1.0, age=0.45, height=0.62, muscle=0.58, weight=0.45), "mujer": dict(gender=0.0, age=0.45, height=0.38, muscle=0.42, weight=0.42)}
 #: zona del mapa de MakeHuman con la cabeza y el cuello, (u0, v0, u1, v1) con v hacia arriba: el cuerpo no se guarda
 ZONA = (0.628, 0.145, 1.0, 0.85)
-#: complementos (los peinados los hace pelo.py): nombre -> (sexo, tipo, carpeta de MakeHuman, triángulos)
+#: complementos (los peinados los hace el juego, src/paddock/peloV2.ts): nombre -> (sexo, tipo, carpeta de MakeHuman, triángulos)
 COMPLEMENTOS = {
     "Gorra": ("hombre", "clothes", "toigo_maga_hat", 2400),
     "Cejas_h1": ("hombre", "eyebrows", "eyebrow001", 400), "Cejas_h2": ("hombre", "eyebrows", "eyebrow012", 400), "Cejas_h3": ("hombre", "eyebrows", "eyebrow009", 400),

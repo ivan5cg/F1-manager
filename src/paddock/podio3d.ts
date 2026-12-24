@@ -342,6 +342,7 @@ export async function montarPodio3D(o: OpcionesPodio3D): Promise<{ dispose(): vo
       x.material = guarda(new THREE.MeshStandardMaterial({ color: colorVivo(e), roughness: 0.82, side: THREE.DoubleSide }));
       x.castShadow = sombras; x.receiveShadow = sombras;
     });
+    if (m) modelo.userData.bajoGorra?.();
     if (!m || !puesto) return !!m;
     // el número del puesto, bordado en el frontal
     const c = color(e.color), claro = c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722 > 0.42;

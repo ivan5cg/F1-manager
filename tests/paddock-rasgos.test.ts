@@ -2,8 +2,12 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { alturasPropias, caraAMedida, cejasDeApoyo, irisDe } from "../src/paddock/rasgosV2";
+import { alturasPropias, caraAMedida, irisDe } from "../src/paddock/rasgosV2";
 import { HITOS_MPFB2 as H, listarRostrosV2 } from "../src/paddock/rostroMPFB2";
+import { aspectoDe, tieneAspecto } from "../src/paddock/aspectosV2";
+import { corteDe, generaPelo, mideCabeza } from "../src/paddock/peloV2";
+// @ts-ignore (three no trae tipos)
+import * as THREE from "three";
 import { retratoDe } from "../src/paddock/retratos";
 
 const comun = { nariz: H.nariz - H.ojos, labios: H.labios - H.ojos, menton: H.menton - H.ojos, dxIris: H.dxIris };
@@ -29,10 +33,31 @@ describe("Rasgos de las caras v2", () => {
     assert.equal(caraAMedida("Otro Piloto"), undefined);
   });
 
-  it("las cejas de apoyo son de pilotos con foto y los ojos, fijos por persona", () => {
-    const conFoto = listarRostrosV2().filter((r) => r.ficha.rol === "piloto").map((r) => r.ficha.nombre);
-    assert.equal(conFoto.filter((n) => cejasDeApoyo(n)).length, 3);
+  it("los ojos de quien no tiene foto son fijos por persona", () => {
     assert.equal(irisDe("h_claro_1", 9), irisDe("h_claro_1", 9));
     assert.ok(new Set(Array.from({ length: 40 }, (_, i) => irisDe("h_claro_1", i))).size > 3);
+  });
+
+  it("todas las caras con foto tienen su corte, y nadie se queda sin cejas", () => {
+    for (const { ficha } of listarRostrosV2()) {
+      assert.ok(tieneAspecto(ficha.nombre), `${ficha.nombre} sin aspecto`);
+      const { corte } = aspectoDe(ficha, H.dxIris);
+      assert.ok(corte.linea >= 0.055 && corte.linea <= 0.085, `${ficha.nombre}: línea del pelo a ${corte.linea}`);
+    }
+    // sus fotos casi no las enseñan
+    for (const n of ["Fred Vasseur", "Adrian Newey", "Alan Permane"]) assert.ok(aspectoDe(listarRostrosV2().find((r) => r.ficha.nombre === n)!.ficha, H.dxIris).cuerpoCejas >= 0.5, n);
+  });
+
+  it("el pelo nace en su línea, es ligero de lejos y siempre igual", () => {
+    const craneo = new THREE.SphereGeometry(0.105, 40, 40);
+    const cab = mideCabeza(craneo, 0.116, 1);
+    for (const estilo of ["corto", "lado", "atras", "tupe", "raya", "rizos", "melena", "trenzas", "recogido", "corona"] as const) {
+      const corte = corteDe(estilo), cerca = generaPelo(corte, cab, true, 3)!, lejos = generaPelo(corte, cab, false, 3)!;
+      const tri = (g: any) => g.index.count / 3;
+      assert.ok(tri(cerca) < 16000 && tri(lejos) < 1700, `${estilo}: ${tri(cerca)} y ${tri(lejos)} triángulos`);
+      assert.deepEqual(generaPelo(corte, cab, false, 3)!.attributes.position.array, lejos.attributes.position.array);
+      for (const v of cerca.attributes.position.array) assert.ok(Math.abs(v) < 0.3, `${estilo}: mechón suelto`);
+    }
+    assert.equal(generaPelo(corteDe("rapado"), cab, true, 3), null);
   });
 });

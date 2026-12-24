@@ -7,7 +7,9 @@
 //    conservando todas las costuras, botones y normal maps).
 import * as THREE from "three";
 import { moldeaCabeza } from "./rasgosV2";
-import { detallePiel, normalesUnidas, sombraRaiz, type Peinado, type TintePelo } from "./carasV2";
+import { cabezaDe, detallePiel, normalesUnidas, sombraRaiz } from "./carasV2";
+import { lineaDeFoto, type Aspecto } from "./aspectosV2";
+import type { TintePelo } from "./peloV2";
 import { fichasDelRol, type FichaCabeza } from "./cabezaPaddock3d";
 import { retratoDe } from "./retratos";
 import { primerosPlanos } from "./primerosPlanos3d";
@@ -70,26 +72,33 @@ export function estiloPeloMPFB2(ficha: FichaCabeza): EstiloPeloMPFB2 {
   return { malla: "Pelo_corto", mostrarCasquete: true, tintePelo: "#ffffff" };
 }
 
-/** Peinado de pelo.glb que le toca a una ficha con foto. */
-export function peinadoDeFicha(ficha: FichaCabeza): Peinado {
-  const p = retratoDe(ficha.rol, ficha.nombre)?.peinado ?? "corto";
-  if (p === "calvo" || ficha.corte[1] <= 2) return "calvo";
-  return ({ ondas: "Pelo_ondas", rizos: "Pelo_rizos", trenzas: "Pelo_trenzas", raya: "Pelo_raya", plata: "Pelo_raya", melena: "Pelo_melena", nuca: "Pelo_melena" } as Record<string, Peinado>)[p] ?? "Pelo_corto";
+/** Un tono de piel medido en una foto con mala luz sale rosa o naranja: se lleva a uno posible. */
+export function pielNatural(tono: string): string {
+  const c = new THREE.Color(tono), h = c.getHSL({ h: 0, s: 0, l: 0 }, THREE.SRGBColorSpace);
+  return `#${c.setHSL(THREE.MathUtils.clamp(h.h, 0.056, 0.074), Math.min(h.s, 0.34), Math.min(h.l, 0.62), THREE.SRGBColorSpace).getHexString(THREE.SRGBColorSpace)}`;
 }
 
-/** Los tres primeros planos llevan otra escala en la foto: su color va a mano. */
-const COLOR_PELO: Record<string, string> = { alonso: "#3b2a1f", hamilton: "#1d1613", max: "#5a4531" };
-
-/** Color medio del pelo en la foto, alrededor del punto que marca la ficha. */
-function colorPeloFoto(imagen: any, [x, y]: readonly [number, number]): THREE.Color | null {
-  const g = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
-  if (!g || !imagen?.width) return null;
-  const e = imagen.width / 768, r = 26;
-  g.canvas.width = g.canvas.height = 16;
-  g.drawImage(imagen, (x - r) * e, (y - r) * e, 2 * r * e, 2 * r * e, 0, 0, 16, 16);
-  const d = g.getImageData(0, 0, 16, 16).data, c = new THREE.Color(0, 0, 0), px = new THREE.Color();
-  for (let i = 0; i < d.length; i += 4) c.add(px.setRGB(d[i] / 255, d[i + 1] / 255, d[i + 2] / 255, THREE.SRGBColorSpace));
-  return c.multiplyScalar(4 / d.length);
+/** Busca las cejas en la foto: su altura sobre los ojos (en medias distancias entre iris) y cuánto se notan (0-1). */
+function mideCejas(imagen: any, f: FichaCabeza): { alto: number; cuerpo: number } {
+  const nada = { alto: 0.52, cuerpo: 0 }, g = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  if (!g || !imagen?.width) return nada;
+  const e = imagen.width / 768, d = Math.abs(f.iris[0] - f.eje), N = 40, filas = new Float32Array(N);
+  g.canvas.width = 24; g.canvas.height = N;
+  for (const l of [-1, 1]) {
+    g.drawImage(imagen, (f.eje + l * d - d * 0.42) * e, (f.iris[1] - d * 1.0) * e, d * 0.84 * e, d * 0.8 * e, 0, 0, 24, N);
+    const px = g.getImageData(0, 0, 24, N).data;
+    for (let i = 0; i < px.length; i += 4) filas[Math.floor(i / 4 / 24)] += (px[i] * 0.3 + px[i + 1] * 0.59 + px[i + 2] * 0.11) / 48;
+  }
+  // la fila más oscura respecto a la piel de justo encima y justo debajo, entre 0,34 y 0,80 sobre el iris
+  let mejor = nada;
+  for (let y = 10; y < N - 6; y++) {
+    const alto = 1 - (y / N) * 0.8;
+    if (alto < 0.28 || alto > 0.80) continue;
+    const arriba = Math.max(...filas.subarray(Math.max(0, y - 11), y - 3)), abajo = Math.max(...filas.subarray(y + 4, Math.min(N, y + 11)));
+    const cuerpo = 1 - filas[y] / Math.max(1, Math.min(arriba, abajo));
+    if (cuerpo > mejor.cuerpo) mejor = { alto, cuerpo };
+  }
+  return mejor;
 }
 
 /** Lista ordenada de todos los pilotos, jefes y periodistas con ficha facial real. */
@@ -118,8 +127,8 @@ export function proyectarRostroMPFB2(
   mesh: THREE.Mesh,
   ficha: FichaCabeza,
   texLoader: THREE.TextureLoader,
-  peinado: Peinado | null = null,
-  tinte: TintePelo | null = null,
+  aspecto: Aspecto,
+  tinte: TintePelo,
 ): void {
   const geo = mesh.geometry;
   if (!geo.userData.origUv && geo.attributes.uv) {
@@ -137,14 +146,12 @@ export function proyectarRostroMPFB2(
   const yLabios = yMax - HITOS_MPFB2.labios * k;
   const yNariz = yMax - HITOS_MPFB2.nariz * k;
   const yOjos = yMax - HITOS_MPFB2.ojos * k;
-  const yFrente = yMax - HITOS_MPFB2.frente * k;
-  const hitosY = [yMenton, yLabios, yNariz, yOjos, yFrente];
+    const hitosY = [yMenton, yLabios, yNariz, yOjos];
   const hitosV = [
     1 - ficha.menton / 768,
     1 - ficha.labios / 768,
     1 - ficha.nariz / 768,
     1 - ficha.iris[1] / 768,
-    1 - ficha.frente / 768,
   ];
 
   const eje = ficha.eje / 768;
@@ -153,6 +160,8 @@ export function proyectarRostroMPFB2(
 
   const mapV = (y: number) => {
     if (y <= hitosY[0]) return hitosV[0];
+    // por encima de los ojos, a la escala de la foto: estirada hasta la frente, bajaba las cejas
+    if (y > yOjos) return hitosV[3] + (y - yOjos) * escalaX;
     for (let j = 0; j < hitosY.length - 1; j++) {
       if (y <= hitosY[j + 1]) {
         const t = (y - hitosY[j]) / Math.max(1e-4, hitosY[j + 1] - hitosY[j]);
@@ -165,8 +174,8 @@ export function proyectarRostroMPFB2(
   const uvs = new Float32Array(pos.count * 2);
   const cols = new Float32Array(pos.count * 3);
   const nor = geo.attributes.normal;
-  // encima de las cejas manda la piel: varias fotos traen el flequillo pintado en la frente
-  const yFinCejas = yOjos + 0.0225 * k;
+  // la foto llega hasta poco antes de donde empieza el pelo en ella: el pelo pintado no se queda en la frente
+  const finFoto = THREE.MathUtils.clamp(lineaDeFoto(ficha, HITOS_MPFB2.dxIris) - 0.014, 0.0205, aspecto.corte.flequillo > 0.3 ? 0.0205 : ficha.rol === "piloto" ? 0.0235 : 0.044) * k, yFinCejas = yOjos + finFoto;
 
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
@@ -176,7 +185,7 @@ export function proyectarRostroMPFB2(
     const ancho = 1 - THREE.MathUtils.smoothstep(Math.abs(x), 0.045 * k, 0.070 * k);
     const alto =
       THREE.MathUtils.smoothstep(y, yMenton - 0.005, yMenton + 0.025) *
-      (1 - THREE.MathUtils.smoothstep(y, yFinCejas, yFinCejas + 0.013));
+      (1 - THREE.MathUtils.smoothstep(y, yFinCejas, yFinCejas + 0.009));
     // donde la cara gira hacia el lado, la foto se estiraba en rayas: ahí manda la piel
     const deFrente = nor ? THREE.MathUtils.smoothstep(nor.getZ(i), 0.18, 0.55) : 1;
     const m = THREE.MathUtils.clamp(front * ancho * alto * deFrente, 0, 1);
@@ -199,12 +208,18 @@ export function proyectarRostroMPFB2(
 
   const esPrimerPlano = primerosPlanos.has(ficha.nombre as any);
   const urlTex = urlTextura(esPrimerPlano ? { id: ficha.id } : { id: ficha.id, ficha }, true);
-  if (tinte && COLOR_PELO[ficha.id]) tinte.value.set(COLOR_PELO[ficha.id]);
-  const tex = texLoader.load(urlTex, (t: any) => { const c = tinte && !COLOR_PELO[ficha.id] && colorPeloFoto(t.image, ficha.pelo); if (c) tinte.value.copy(c); });
+  const ceja = { uFoto: { value: 0 }, uCeja: { value: new THREE.Vector4(eje, 1 - ficha.iris[1] / 768, dxIris, 0) }, uAltoCeja: { value: 0.52 }, uColorCeja: { value: new THREE.Color(aspecto.cejas) } };
+  // donde la foto casi no enseña las cejas (canosas, tapadas, quemadas) se completan, a su altura
+  const tex = texLoader.load(urlTex, (t: any) => {
+    ceja.uFoto.value = 1;
+    const m = mideCejas(t.image, ficha);
+    ceja.uAltoCeja.value = m.cuerpo > 0.3 ? m.alto : 0.50;
+    ceja.uCeja.value.w = THREE.MathUtils.clamp((aspecto.cuerpoCejas - m.cuerpo) * 1.9, 0, 0.9);
+  });
   tex.colorSpace = THREE.SRGBColorSpace;
-  const baseCol = new THREE.Color(ficha.tono);
+  const tono = pielNatural(ficha.tono), baseCol = new THREE.Color(tono), cab = cabezaDe(geo, k < 1 ? "mujer" : "hombre", ficha.id);
   // orejas, cuello y nuca: poros y sombras de una piel fotografiada, llevada al tono de la foto
-  const detalle = detallePiel(geo, `${import.meta.env?.BASE_URL ?? "/"}assets/paddock/personajes/v2/`, ficha.tono, k < 1);
+  const detalle = detallePiel(geo, `${import.meta.env?.BASE_URL ?? "/"}assets/paddock/personajes/v2/`, tono, k < 1);
 
   const mat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
@@ -215,21 +230,37 @@ export function proyectarRostroMPFB2(
   });
   mat.onBeforeCompile = (sh: any) => {
     sh.uniforms.uSkin = { value: baseCol };
+    Object.assign(sh.uniforms, ceja, { uBarba: { value: new THREE.Vector4(...new THREE.Color(aspecto.colorBarba).toArray(), aspecto.barba) }, uCab: { value: new THREE.Vector3(cab.yOjos, cab.centro.z, cab.k) } });
     if (detalle) { sh.uniforms.uPiel = { value: detalle.mapa }; sh.uniforms.uTonoPiel = { value: detalle.tono }; }
     sh.vertexShader = sh.vertexShader
-      .replace("#include <common>", `#include <common>\nattribute vec3 color;\nvarying float vMask;${detalle ? "\nattribute vec2 uvPiel; varying vec2 vUvPiel;" : ""}`)
-      .replace("#include <begin_vertex>", `#include <begin_vertex>\nvMask = color.r;${detalle ? " vUvPiel = uvPiel;" : ""}`);
+      .replace("#include <common>", `#include <common>\nattribute vec3 color;\nvarying float vMask; varying vec3 vReposo;${detalle ? "\nattribute vec2 uvPiel; varying vec2 vUvPiel;" : ""}`)
+      .replace("#include <begin_vertex>", `#include <begin_vertex>\nvMask = color.r; vReposo = position;${detalle ? " vUvPiel = uvPiel;" : ""}`);
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", `#include <common>\nvarying float vMask;\nuniform vec3 uSkin;${detalle ? "\nuniform sampler2D uPiel; uniform vec3 uTonoPiel; varying vec2 vUvPiel;" : ""}`)
+      .replace("#include <common>", `#include <common>\nvarying float vMask; varying vec3 vReposo;\nuniform vec3 uSkin; uniform vec4 uCeja, uBarba; uniform float uAltoCeja, uFoto; uniform vec3 uColorCeja, uCab;${detalle ? "\nuniform sampler2D uPiel; uniform vec3 uTonoPiel; varying vec2 vUvPiel;" : ""}`)
       .replace("#include <map_fragment>", `#include <map_fragment>
         vec3 pielBase = uSkin${detalle ? " * clamp(texture2D(uPiel, vUvPiel).rgb / uTonoPiel, 0.25, 1.35)" : ""};
         // la foto trae su propia luz: se le quita buena parte (lo que cambia despacio) y se lleva al tono de la piel
         vec3 luzFoto = max(textureLod(map, vMapUv, 5.2).rgb, vec3(0.02));
         diffuseColor.rgb = mix(diffuseColor.rgb, clamp(diffuseColor.rgb / luzFoto, 0.0, 1.5) * uSkin, 0.5);
-        diffuseColor.rgb = mix(pielBase, diffuseColor.rgb, vMask);`);
-    if (detalle && peinado && tinte) sombraRaiz(sh, peinado, tinte, "vUvPiel");
+        diffuseColor.rgb = mix(pielBase, diffuseColor.rgb, vMask * uFoto); // hasta que llega la foto, piel lisa
+        {
+          // cejas: arco con pelillos inclinados hacia fuera
+          vec2 q = vec2(abs(vMapUv.x - uCeja.x), vMapUv.y - uCeja.y) / uCeja.z;
+          float t = (q.x - 0.42) / 1.22;
+          float eje = uAltoCeja - 0.03 + 0.10 * sin(clamp(t, 0.0, 1.0) * 2.5) - 0.05 * t, gordo = mix(0.19, 0.08, clamp(t, 0.0, 1.0));
+          float pelillos = 0.86 + 0.14 * sin((q.x * 0.75 - q.y) * 42.0 + sin(q.x * 17.0) * 1.4);
+          float forma = (1.0 - smoothstep(gordo * 0.35, gordo, abs(q.y - eje))) * smoothstep(-0.03, 0.12, t) * (1.0 - smoothstep(0.82, 1.04, t));
+          diffuseColor.rgb = mix(diffuseColor.rgb, uColorCeja * 0.8, forma * pelillos * uCeja.w * step(0.04, vReposo.z));
+          // barba y sombra de la barba por los lados, donde la foto ya no llega: de la patilla al mentón
+          vec3 b = vec3(abs(vReposo.x), vReposo.y - uCab.x, vReposo.z - uCab.y) / uCab.z;
+          float az = degrees(atan(b.x, b.z)), borde = mix(-0.055, -0.012, smoothstep(42.0, 80.0, az));
+          float zona = (1.0 - smoothstep(borde - 0.016, borde + 0.006, b.y)) * smoothstep(-0.140, -0.108, b.y) * (1.0 - smoothstep(84.0, 97.0, az)) * smoothstep(18.0, 40.0, az);
+          float puntos = 0.90 + 0.10 * sin(vReposo.y * 1100.0 + sin(vReposo.z * 800.0) * 2.0) * sin(vReposo.z * 950.0 + vReposo.x * 700.0);
+          diffuseColor.rgb = mix(diffuseColor.rgb, uBarba.rgb, zona * puntos * uBarba.w * (1.0 - 0.75 * vMask));
+        }`);
+    sombraRaiz(sh, aspecto.corte, tinte, cab);
   };
-  mat.customProgramCacheKey = () => (detalle ? `mpfb2_cara_piel2_${peinado ?? ""}` : "mpfb2_cara");
+  mat.customProgramCacheKey = () => (detalle ? "mpfb2_cara_piel3" : "mpfb2_cara3");
   mesh.material = mat;
 }
 
@@ -414,13 +445,14 @@ export function proyectarRostroGenericoMPFB2(
   const yLabios = yMax - HITOS_MPFB2.labios * k;
   const yNariz = yMax - HITOS_MPFB2.nariz * k;
   const yOjos = yMax - HITOS_MPFB2.ojos * k;
-  const yFrente = yMax - HITOS_MPFB2.frente * k;
-  const hitosY = [yMenton, yLabios, yNariz, yOjos, yFrente];
+    const hitosY = [yMenton, yLabios, yNariz, yOjos];
   const hitosV = [1 - 222 / 256, 1 - 172 / 256, 1 - 144 / 256, 1 - 104 / 256, 1 - 46 / 256];
   const escalaX = (30 / 256) / (HITOS_MPFB2.dxIris * k);
 
   const mapV = (y: number) => {
     if (y <= hitosY[0]) return hitosV[0];
+    // por encima de los ojos, a la escala de la foto: estirada hasta la frente, bajaba las cejas
+    if (y > yOjos) return hitosV[3] + (y - yOjos) * escalaX;
     for (let j = 0; j < hitosY.length - 1; j++) {
       if (y <= hitosY[j + 1]) {
         const t = (y - hitosY[j]) / Math.max(1e-4, hitosY[j + 1] - hitosY[j]);
@@ -467,11 +499,12 @@ export function proyectarRostroGenericoMPFB2(
   if (tex) {
     mat.onBeforeCompile = (sh: any) => {
       sh.uniforms.uSkin = { value: baseCol };
+    Object.assign(sh.uniforms, ceja, { uBarba: { value: new THREE.Vector4(...new THREE.Color(aspecto.colorBarba).toArray(), aspecto.barba) }, uCab: { value: new THREE.Vector3(cab.yOjos, cab.centro.z, cab.k) } });
       sh.vertexShader = sh.vertexShader
-        .replace("#include <common>", "#include <common>\nattribute vec3 color;\nvarying float vMask;")
-        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvMask = color.r;");
+        .replace("#include <common>", "#include <common>\nattribute vec3 color;\nvarying float vMask; varying vec3 vReposo;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvMask = color.r; vReposo = position;");
       sh.fragmentShader = sh.fragmentShader
-        .replace("#include <common>", `#include <common>\nvarying float vMask;\nuniform vec3 uSkin;`)
+        .replace("#include <common>", `#include <common>\nvarying float vMask; varying vec3 vReposo;\nuniform vec3 uSkin; uniform vec4 uCeja, uBarba; uniform float uAltoCeja, uFoto; uniform vec3 uColorCeja, uCab;`)
         .replace("#include <map_fragment>", "#include <map_fragment>\ndiffuseColor.rgb = mix(uSkin, diffuseColor.rgb, vMask);");
     };
     mat.customProgramCacheKey = () => "mpfb2_cara";

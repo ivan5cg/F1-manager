@@ -3,7 +3,7 @@
 // (retratos.ts), color de los ojos y caras hechas a medida para quien no tiene foto.
 import * as THREE from "three";
 import type { FichaCabeza } from "./cabezaPaddock3d";
-import type { Peinado } from "./carasV2";
+import { corteDe, type CortePelo } from "./peloV2";
 
 /** Lo que se usa de la ficha de retratos.ts. */
 export interface RasgosRetrato { ancho: number; mandibula: number; menton: number; nariz: number; punta: number; iris: number }
@@ -56,7 +56,7 @@ export function moldeaCabeza(p: THREE.BufferAttribute, ficha: FichaCabeza, r: Ra
 
 // ------------------------------------------------------------------ ojos
 /** Centro de cada ojo (|x|, y, z) en una malla de ojos, y su radio. */
-function medidasOjos(geo: THREE.BufferGeometry): { centro: THREE.Vector3; radio: number } {
+export function medidasOjos(geo: THREE.BufferGeometry): { centro: THREE.Vector3; radio: number } {
   if (!geo.userData.ojos) {
     const p = geo.attributes.position, a = new THREE.Vector3(9, 9, 9), b = new THREE.Vector3(-9, -9, -9), v = new THREE.Vector3();
     for (let i = 0; i < p.count; i++) if (p.getX(i) > 0) { v.fromBufferAttribute(p, i); a.min(v); b.max(v); }
@@ -83,14 +83,14 @@ export function materialOjos(geo: THREE.BufferGeometry, iris: THREE.ColorReprese
         {
           vec2 q = vec2(abs(vOjo.x) - uCentroOjo.x, vOjo.y - uCentroOjo.y) / uCentroOjo.w;
           float r = length(q), a = atan(q.y, q.x), aa = fwidth(r) + 0.01;
-          vec3 blanco = vec3(0.60, 0.56, 0.53) * mix(1.0, 0.72, smoothstep(0.45, 1.0, r));
+          vec3 blanco = vec3(0.50, 0.465, 0.44) * mix(1.0, 0.72, smoothstep(0.45, 1.0, r));
           blanco = mix(blanco, vec3(0.50, 0.30, 0.27), 0.35 * smoothstep(0.62, 1.05, abs(q.x)));
           float fibras = 0.5 + 0.5 * sin(a * 23.0 + sin(a * 7.0) * 2.0) * sin(a * 41.0 + r * 9.0);
-          vec3 iris = mix(vec3(dot(uIris, vec3(0.3, 0.59, 0.11))), uIris, 0.72) * mix(0.55, 1.05, fibras * smoothstep(0.12, 0.30, r)) * mix(1.15, 0.7, smoothstep(0.14, 0.40, r));
-          iris *= 1.0 - 0.75 * smoothstep(0.34, 0.41, r);                 // anillo oscuro del borde
-          vec3 c = mix(iris, blanco, smoothstep(0.405 - aa, 0.405 + aa, r));
-          c *= smoothstep(0.150 - aa, 0.150 + aa, r) * 0.97 + 0.03;         // pupila
-          c *= mix(0.50, 1.0, smoothstep(0.42, 0.02, q.y));                 // sombra del párpado de arriba
+          vec3 iris = mix(vec3(dot(uIris, vec3(0.3, 0.59, 0.11))), uIris, 0.58) * mix(0.55, 1.05, fibras * smoothstep(0.15, 0.34, r)) * mix(1.15, 0.7, smoothstep(0.17, 0.46, r));
+          iris *= 1.0 - 0.75 * smoothstep(0.40, 0.475, r);                 // anillo oscuro del borde
+          vec3 c = mix(iris, blanco, smoothstep(0.470 - aa, 0.470 + aa, r));
+          c *= smoothstep(0.185 - aa, 0.185 + aa, r) * 0.97 + 0.03;         // pupila
+          c *= mix(1.0, 0.45, smoothstep(0.02, 0.42, q.y));                 // sombra del párpado de arriba
           diffuseColor.rgb = c;
         }`);
   };
@@ -98,14 +98,10 @@ export function materialOjos(geo: THREE.BufferGeometry, iris: THREE.ColorReprese
   return mat;
 }
 
-/** Pilotos cuyo flequillo tapa o difumina las cejas en la foto: se les ponen encima unas de verdad. */
-const CEJAS_DE_APOYO: Record<string, string> = { "Kimi Antonelli": "Cejas_h2", "Oliver Bearman": "Cejas_h2", "Oscar Piastri": "Cejas_h2" };
-export const cejasDeApoyo = (nombre: string): string | undefined => CEJAS_DE_APOYO[nombre];
-
 // ------------------------------------------------------------------ caras a medida
-export interface CaraAMedida { piel: string; forma: string; fuerza: number; cejas: string; iris: string; peinado: Peinado; pelo: string }
+export interface CaraAMedida { piel: string; forma: string; fuerza: number; cejas: string; iris: string; corte: CortePelo; pelo: string }
 /** Pilotos sin foto con una cara hecha con las piezas del juego, en vez de la que les tocaría por su semilla. */
 const A_MEDIDA: Record<string, CaraAMedida> = {
-  "Rafael Câmara": { piel: "h_claro_2", forma: "aguilena", fuerza: 0.6, cejas: "Cejas_h3", iris: "#3a2417", peinado: "Pelo_ondas", pelo: "#231914" },
+  "Rafael Câmara": { piel: "h_claro_2", forma: "aguilena", fuerza: 0.45, cejas: "Cejas_h2", iris: "#3a2417", corte: corteDe("tupe", { sentido: 0.5, largo: 0.06, lados: 0.018, linea: 0.066, entradas: 0.15, flequillo: 0.1 }), pelo: "#231914" },
 };
 export const caraAMedida = (nombre?: string): CaraAMedida | undefined => A_MEDIDA[nombre?.trim() ?? ""];
