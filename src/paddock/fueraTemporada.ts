@@ -29,7 +29,7 @@ import {
   type PasoGala,
   type PremioGala,
 } from "./gala";
-import { resolverDialogo, textoResultadoDialogo } from "./dialogos";
+import { clasePistaDialogo, resolverDialogo, textoResultadoDialogo } from "./dialogos";
 import type { Encuentro, ResultadoEncuentro } from "../sim/encuentros";
 import { factorClausulaTanteo, repartoMercado, SITIOS_MESA, type CandidatoMercado } from "./mercado";
 import { LIV_STYLES, LIV_NAMES } from "../ui/livery";
@@ -108,7 +108,7 @@ export async function abrirGala3D(opts: OpcionesGala3D): Promise<() => void> {
     <div class="pdk-pins-int" id="ft-pins"></div>
     <div class="pdk-top">
       <button id="ft-back" title="Volver a la temporada">← Temporada</button>
-      <div class="pdk-title">🎬 Gala de fin de temporada ${opts.anio}</div>
+      <div class="pdk-title"><span class="pdk-title-main">Gala de fin de temporada</span><span class="pdk-title-sub">Temporada ${opts.anio}</span></div>
       <button id="ft-enc" hidden title="Charlas pendientes en las mesas"></button>
       <button class="red" id="ft-next" title="Ir al mercado de fichajes">Continuar ▶</button>
     </div>
@@ -275,8 +275,8 @@ export async function abrirGala3D(opts: OpcionesGala3D): Promise<() => void> {
         <div class="pdk-dlg-opts">
           ${dlg.opciones.map((o, i) => `
             <button type="button" class="pdk-dlg-opt" data-opt="${i}">
-              <span>${esc(o.texto)}</span>
-              ${o.pista ? `<small>${esc(o.pista)}</small>` : ""}
+              <span class="opt-txt">${esc(o.texto)}</span>
+              ${o.pista ? `<small class="pdk-pill ${clasePistaDialogo(o.pista)}">${esc(o.pista)}</small>` : ""}
             </button>`).join("")}
           <button type="button" class="pdk-dlg-opt ign" data-opt="-1">${esc(dlg.textoIgnorar)}</button>
         </div>
@@ -569,7 +569,7 @@ export async function abrirMercado3D(opts: OpcionesMercado3D): Promise<() => voi
     <div class="pdk-pins-int" id="ft-pins"></div>
     <div class="pdk-top">
       <button id="ft-back" title="Volver a la temporada">← Temporada</button>
-      <div class="pdk-title">🤝 Mercado de fichajes ${sig}</div>
+      <div class="pdk-title"><span class="pdk-title-main">Mercado de fichajes</span><span class="pdk-title-sub">Temporada ${sig}</span></div>
       <button class="red" id="ft-next" title="Ir a la mesa de negociación">Negociar ▶</button>
     </div>
     <div class="ft-card" id="ft-card"></div>
@@ -745,7 +745,7 @@ export async function abrirPresentacion3D(opts: OpcionesPresentacion3D): Promise
     <div class="pdk-stage" id="ft-stage"><div class="pdk-fade on" id="ft-fade"></div></div>
     <div class="pdk-pins-int" id="ft-pins"></div>
     <div class="pdk-top">
-      <div class="pdk-title">🎉 Presentación ${esc(opts.equipo.nombre)} ${opts.anio}</div>
+      <div class="pdk-title"><span class="pdk-title-main">Presentación ${esc(opts.equipo.nombre)}</span><span class="pdk-title-sub">Temporada ${opts.anio}</span></div>
       <button class="red" id="ft-next" title="Seguir">Seguir ▶</button>
     </div>
     <div class="ft-card" id="ft-card"></div>

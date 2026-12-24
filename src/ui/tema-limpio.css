@@ -1,24 +1,27 @@
 /* ===================================================================================
-   TEMA «LIMPIO». Se elige en Ajustes (data-tema="limpio" en <html>). Tarjetas planas y
-   redondeadas sobre fondo oscuro, sin diagonales ni brillos y sin bordes de color en las
-   tarjetas: el color de la escudería se queda en la raya fina de la torre. Los rótulos de
-   tele que salen sobre el mapa (récord, batalla, radio, vuelta lanzada) siguen como en la
-   tele. Todo cuelga de html[data-tema="limpio"] para no tocar el tema de siempre.
+   SISTEMA VISUAL «LIMPIO» (base única para toda la app: inicio, temporada, salas,
+   hojas, paddock 3D, escenas y la interfaz de sesión #sess).
+   El grafismo de tele se conserva únicamente en los rótulos que salen sobre el
+   cuadro 3D / mapa (.mapbox: récord, batalla, radio, vuelta lanzada, parada).
    =================================================================================== */
-html[data-tema="limpio"] {
+html[data-tema] {
   --bg: #0d1015;
   --page: #0d1015;
   --chrome: transparent;
   --text: #eef1f5; --dim: #8b95a3; --line: #252c36;
   --srf: #161b22;          /* superficie de las tarjetas */
-  --srf2: #1e242d;         /* celdas dentro de una tarjeta */
-  --srf3: #283039;         /* botones y celdas resaltadas */
+  --srf2: #1e242d;         /* celdas y botones secundarios */
+  --srf3: #283039;         /* controles resaltados */
+  --srf-glass: rgba(22, 27, 34, .86);
+  --srf-glass-hi: rgba(18, 22, 28, .94);
   --acc: #f5c518;          /* amarillo de lo elegido */
+  --danger: #d9342a;       /* rojo de CTA principal / alerta */
   --r: 10px;               /* radio de las tarjetas */
   --r2: 7px;               /* radio de botones y celdas */
+  --r-sheet: 16px;         /* radio superior de hojas */
   --gl: var(--srf);
   --gl-pos: var(--srf2);
-  --gl-red: #d9342a;
+  --gl-red: var(--danger);
   --gl-gold: var(--acc);
   --gl-white: #eef1f5;
   --gl-me: #2b2716;
@@ -32,16 +35,49 @@ html[data-tema="limpio"] {
   --sl: 0px;
 }
 
-/* --- general: botones, pestañas y paneles planos y redondeados --- */
-html[data-tema="limpio"] button { border-radius: var(--r2); border-color: var(--line); text-shadow: none; }
-html[data-tema="limpio"] button:disabled { opacity: .35; }
-html[data-tema="limpio"] button.on { background: var(--acc); color: #000; }
-html[data-tema="limpio"] button.red { background: var(--gl-red); }
-html[data-tema="limpio"] .tab { clip-path: none; border-radius: 5px; padding-right: 8px; }
-html[data-tema="limpio"] .panel { border-radius: var(--r); overflow: hidden; }
-html[data-tema="limpio"] .panel > .bd { background: var(--srf); box-shadow: none; }
-html[data-tema="limpio"] .sheet { border-radius: 16px 16px 0 0; border-top: 0; }
-html[data-tema="limpio"] select, html[data-tema="limpio"] input { border-radius: var(--r2); }
+/* --- base limpia para toda la app (fuera del grafismo de tele en #sess) --- */
+html[data-tema] body { background: var(--bg); color: var(--text); }
+html[data-tema] button { border-radius: var(--r2); background: var(--srf2); border: 1px solid var(--line); color: var(--text); text-shadow: none; }
+html[data-tema] button:disabled { opacity: .35; }
+html[data-tema] button.on { background: var(--acc); color: #0d1015; border-color: transparent; }
+html[data-tema] button.red { background: var(--danger); color: #fff; border-color: transparent; }
+html[data-tema] button.yellow { background: var(--acc); color: #0d1015; border-color: transparent; }
+html[data-tema] select, html[data-tema] input { border-radius: var(--r2); background: var(--srf2); border-color: var(--line); color: var(--text); }
+html[data-tema] .tab { clip-path: none; border-radius: 5px; padding-right: 8px; }
+
+/* paneles y tarjetas: planos, redondeados, cabecera integrada sin pestaña inclinada */
+html[data-tema] .panel { border-radius: var(--r); background: var(--srf); border: 1px solid var(--line); overflow: hidden; }
+html[data-tema] .panel > .hd { padding: 8px 10px; background: transparent; border-bottom: 1px solid var(--line); min-height: 40px; }
+html[data-tema] .panel > .hd > .t { background: none; clip-path: none; color: var(--text); font-weight: 800; font-size: 13px; letter-spacing: .04em; padding: 0; }
+html[data-tema] .panel > .hd button { background: var(--srf2); border: 1px solid var(--line); border-radius: var(--r2); min-height: 30px; padding: 4px 10px; font-size: 11.5px; }
+html[data-tema] .panel > .bd { background: transparent; border-top: 0; box-shadow: none; padding: 10px; }
+
+/* hojas inferiores (.sheet), avisos, listas y tablas */
+html[data-tema] .sheet-bg { background: rgba(6, 8, 12, .72); }
+html[data-tema] .sheet { background: var(--sheet); border-radius: var(--r-sheet) var(--r-sheet) 0 0; border-top: 1px solid var(--line); box-shadow: 0 -10px 32px rgba(0, 0, 0, .55); scrollbar-width: thin; scrollbar-color: var(--srf3) transparent; }
+html[data-tema] .notice { border-radius: var(--r); background: rgba(245, 197, 24, .1); border: 1px solid rgba(245, 197, 24, .32); }
+html[data-tema] .newcard { border-radius: var(--r); background: var(--srf2); border: 1px solid var(--line); }
+html[data-tema] .newcard.wide { box-shadow: inset 3px 0 0 var(--blue); }
+html[data-tema] .newcard.gpcard { box-shadow: inset 3px 0 0 var(--danger); }
+html[data-tema] .slotrow { border-bottom-color: var(--line); }
+html[data-tema] .slotrow.on { background: rgba(245, 197, 24, .08); }
+html[data-tema] .list-item { border-bottom-color: var(--line); }
+html[data-tema] .list-item.sel { background: rgba(245, 197, 24, .12); box-shadow: inset 3px 0 0 var(--acc); }
+html[data-tema] .pill { border-radius: 5px; background: var(--srf2); border: 1px solid var(--line); }
+html[data-tema] .pill.yellow { background: var(--acc); color: #0d1015; border: 0; }
+html[data-tema] .hero { border-bottom: 1px solid var(--line); }
+html[data-tema] .champ .kick { border-radius: 5px; background: var(--acc); color: #0d1015; }
+html[data-tema] .sticky-cta { background: linear-gradient(180deg, rgba(13, 16, 21, 0), var(--bg) 28%); }
+html[data-tema] table.tv th { background: var(--srf2); color: var(--dim); border-bottom: 1px solid var(--line); padding: 4px 6px; }
+html[data-tema] table.tv tr td { background: transparent; border-bottom-color: var(--line); }
+html[data-tema] table.tv tr.me td { background: rgba(245, 197, 24, .08); color: var(--acc); }
+html[data-tema] table.tv td:first-child .pos { border-radius: 4px; background: var(--srf3); color: var(--text); }
+html[data-tema] table.tv tr:first-child td:first-child .pos { background: var(--danger); color: #fff; }
+html[data-tema] .pr-wx { border-radius: var(--r); background: var(--srf2); border-color: var(--line); }
+html[data-tema] .pr-mini { border-radius: var(--r2); overflow: hidden; border-color: var(--line); }
+html[data-tema] .pr-plan { border-radius: var(--r2); }
+html[data-tema] .pr-plan.on { box-shadow: inset 0 0 0 1.5px var(--acc); background: rgba(245, 197, 24, .08); }
+html[data-tema] .pr-wet { border-radius: var(--r2); }
 
 /* --- sesión: sin diagonales en los paneles (los rótulos de tele del mapa no se tocan) --- */
 html[data-tema="limpio"] #sess { background: var(--bg); }
