@@ -281,7 +281,7 @@ export function cuelgaDeCabeza(modelo: THREE.Object3D, cosa: THREE.Object3D) {
 }
 
 /** Cuánto pinta la raíz del pelo sobre la piel con cada corte. */
-const RAIZ: Partial<Record<EstiloPelo, number>> = { rapado: 0.62, corona: 0.5, calvo: 0, trenzas: 0.45 };
+const RAIZ: Partial<Record<EstiloPelo, number>> = { rapado: 0.62, corona: 0.66, calvo: 0, trenzas: 0.45 };
 
 /** Pinta en la piel la sombra de la raíz, por la misma línea por la que nacen los mechones. */
 export function sombraRaiz(sh: any, corte: CortePelo | null, tinte: TintePelo, cab: MedidasCabeza) {

@@ -182,7 +182,8 @@ function trenzas(t: Tiras, c: CortePelo, cab: MedidasCabeza, filas: number, cara
 
 /** Malla del pelo en coordenadas de la cabeza en reposo (null si el corte no lleva mechones). */
 export function generaPelo(c: CortePelo, cab: MedidasCabeza, cerca: boolean, semilla: number): THREE.BufferGeometry | null {
-  if (c.estilo === "rapado" || c.estilo === "calvo") return null;
+  // con los lados casi al cero, los mechones quedaban en puntitos sueltos: ahí basta la raíz pintada
+  if (c.estilo === "rapado" || c.estilo === "calvo" || (c.estilo === "corona" && c.largo < 0.008)) return null;
   const t: Tiras = { pos: [], nor: [], uv: [], col: [], idx: [] }, k = cab.k, rnd = azar(semilla * 7919 + 17);
   const normal = () => (rnd() + rnd() + rnd() + rnd() - 2) * 1.0;
   if (c.estilo === "trenzas") trenzas(t, c, cab, cerca ? 11 : 8, cerca ? 5 : 3);

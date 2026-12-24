@@ -20,7 +20,7 @@ export function estiloDe(id: string): EstiloFachada {
 
 const MEDIDAS = { pequena: [12, 8, 1], mediana: [16, 9, 2], grande: [22, 12, 3] } as const;
 /** Las piezas de exterior/ que levanta este módulo. */
-export const esEdificioPropio = (clave: string) => /^exterior\/(hospitality_|sala_prensa$|direccion_carrera$|quiosco$|camion_equipo$)/.test(clave);
+export const esEdificioPropio = (clave: string) => /^exterior\/(hospitality_|sala_prensa$|direccion_carrera$|quiosco$|camion_equipo$|centro_medico$|carpa$|garaje_extremo_)/.test(clave);
 /** Dónde está la puerta de cada pieza, en su propio espacio (las anclas de Blender). */
 export function puertaDe(clave: string): { x: number; z: number } {
   const m = clave.match(/hospitality_(\w+)/)?.[1] as keyof typeof MEDIDAS | undefined;
@@ -131,7 +131,7 @@ class Obra {
 type Hueco = [number, number, number, number];
 const FUENTE = `"Titillium Web", "Arial Narrow", system-ui, sans-serif`;
 /** Letreros pequeños de la plaza. */
-const CHICOS = ["PADDOCK", "CAFÉ", "↑  BOXES", "↓  BOXES", "↑  HOSPITALITIES", "↓  HOSPITALITIES", "←  PRENSA", "PRENSA  →", "←  DIRECCIÓN", "DIRECCIÓN  →", "ESPRESSO", "CAPPUCCINO"] as const;
+const CHICOS = ["PADDOCK", "CAFÉ", "↑  BOXES", "↓  BOXES", "↑  HOSPITALITIES", "↓  HOSPITALITIES", "←  PRENSA", "PRENSA  →", "←  DIRECCIÓN", "DIRECCIÓN  →", "ESPRESSO", "CAPPUCCINO", "CENTRO MÉDICO", "URGENCIAS", "ESCALERA", "INVITADOS"] as const;
 /** Un atlas con el nombre de cada edificio (letras sueltas), los letreros de la plaza y las pantallas de las fachadas. */
 class Atlas {
   readonly W = 1024; readonly H: number; private cv = document.createElement("canvas"); private g: CanvasRenderingContext2D; readonly tex: THREE.CanvasTexture;
@@ -139,7 +139,7 @@ class Atlas {
   constructor(todos: EdificioMundo[]) {
     this.textos = [...new Set(todos.filter((e) => /hospitality|sala_prensa|direccion|camion|garaje/.test(e.clave) && e.nombre).map((e) => e.nombre))];
     this.lista = todos.filter((e) => e.clave.includes("hospitality"));
-    this.H = this.textos.length * 112 + 192 + 300;
+    this.H = this.textos.length * 112 + 256 + 300;
     this.cv.width = this.W; this.cv.height = this.H;
     this.g = this.cv.getContext("2d")!;
     this.pinta();
@@ -617,6 +617,65 @@ function garaje(o: Obra, e: EdificioMundo, atlas: Atlas) {
   box(o, e, atlas, { EQ, EQL, EQ2, oscuro });
 }
 
+/** Centro médico: 10 × 8 m, con la entrada de ambulancias bajo una marquesina y la cruz en la fachada. */
+function centroMedico(o: Obra, e: EdificioMundo, atlas: Atlas) {
+  const rojo = acabado("#c4161c", 0.4, 0.05), tinte = new THREE.Color("#8fb3bd"), claro = acabado("#dfe3e4", 0.45, 0.05, CHAPA);
+  o.caja(10, 0.3, 8, 0, 0, 0, LOSAS); o.caja(9.8, 3.5, 7.8, 0, 0.1, 0, claro, "rlfa"); o.caja(9.86, 0.34, 7.86, 0, 2.9, 0, rojo, "rlfa"); o.caja(10.1, 0.42, 8.1, 0, 3.55, 0, BLANCO_LISO); o.foco(9.9, 0.03, 0.03, 0, 3.6, 4.065);
+  // puertas correderas anchas y marquesina con sus pilares
+  o.caja(3.3, 2.66, 0.1, -2.2, 0.28, 3.92, GRAFITO); o.ventana(3.1, 2.46, 0.02, -2.2, 0.34, 3.99, tinte, 1, "f", 0.3, 3.0); for (const x of [-3.72, -2.2, -0.68]) o.caja(0.06, 2.5, 0.06, x, 0.32, 4.0, GRAFITO, "rlf"); for (const s of [-1, 1]) o.caja(0.035, 0.7, 0.05, -2.2 + s * 0.13, 1.0, 4.03, ALUMINIO);
+  o.caja(4.4, 0.16, 2.0, -2.2, 3.02, 4.9, rojo); o.caja(4.3, 0.02, 1.9, -2.2, 3.0, 4.9, BLANCO_LISO, "b"); o.foco(3.6, 0.02, 0.1, -2.2, 2.985, 4.9); for (const s of [-1, 1]) o.redondo(0.07, 0.07, 3.02, -2.2 + s * 2.0, 0, 5.7, ALUMINIO, 10, false);
+  // ventanas de las consultas, cruz en relieve y rótulo
+  o.caja(2.5, 1.4, 0.08, 3.35, 1.15, 3.92, GRAFITO); o.ventana(2.3, 1.2, 0.02, 3.35, 1.25, 3.97, tinte, 1, "f", 0.3, 3.0); o.caja(0.05, 1.2, 0.05, 3.35, 1.25, 3.99, GRAFITO);
+  o.caja(0.95, 0.95, 0.1, 1.2, 1.35, 3.94, BLANCO_LISO); o.caja(0.7, 0.22, 0.06, 1.2, 1.71, 4.0, rojo); o.caja(0.22, 0.7, 0.06, 1.2, 1.47, 4.0, rojo);
+  o.caja(3.4, 0.6, 0.12, 2.6, 2.42, 3.97, rojo); o.cartel(3.0, 0.75, 2.6, 2.34, 4.04, atlas.chico("CENTRO MÉDICO")); o.cartel(2.2, 0.55, -2.2, 3.18, 5.905, atlas.chico("URGENCIAS"), 1); o.caja(2.4, 0.58, 0.06, -2.2, 3.16, 5.86, rojo);
+  for (const s of [-1, 1]) for (const z of [-2.2, 1.4]) { const c = s > 0 ? "r" : "l"; o.caja(0.08, 1.3, 2.4, s * 4.9, 1.2, z, GRAFITO); o.ventana(0.02, 1.1, 2.2, s * 4.95, 1.3, z, tinte, 1, c, 0.3, 3.0); }
+  o.caja(1.1, 2.2, 0.06, -3, 0.3, -3.92, GRAFITO); for (const x of [1, 3]) o.caja(1.4, 0.9, 0.06, x, 1.6, -3.92, LAMAS);
+  // helipuerto pintado en la cubierta, climatizadora y botiquín de fuera
+  o.caja(9.7, 0.02, 7.7, 0, 3.97, 0, acabado("#6d7377", 0.9), "t"); o.caja(1.9, 0.9, 1.3, 3.2, 3.97, -2.3, ALUMINIO); o.caja(1.7, 0.7, 0.04, 3.2, 4.07, -1.63, LAMAS, "f"); o.redondo(0.12, 0.12, 0.3, -4.5, 3.97, 3.6, rojo, 10); o.foco(0.14, 0.12, 0.14, -4.5, 4.27, 3.6);
+  for (const x of [0.4, 4.6]) { o.caja(1.0, 0.42, 0.5, x, 0, 4.35, GRAFITO); o.caja(0.92, 0.42, 0.42, x, 0.4, 4.35, VERDE); }
+  o.charcoLuz(9, 4, 4.1);
+}
+
+/** Carpa de invitados: 6 × 6 m, con lona tensada, faldón, guirnaldas de luz, sofás y barra. */
+function carpa(o: Obra, e: EdificioMundo, atlas: Atlas) {
+  const lona = acabado("#efece4", 0.8), tela = acabado(e.color2, 0.6), oro = acabado("#b08a4a", 0.35, 0.6);
+  o.caja(6, 0.1, 6, 0, 0, 0, TARIMA);
+  for (const x of [-2.88, 2.88]) for (const z of [-2.88, 2.88]) { o.redondo(0.055, 0.055, 2.9, x, 0.1, z, ALUMINIO, 8, false); o.caja(0.34, 0.12, 0.34, x, 0.1, z, GRAFITO); }
+  // tejado en dos tramos, que cae desde un mástil central, y faldón ondulado
+  const R = [[3.1, 2.86], [1.5, 3.3], [0.12, 4.25]], q = (i: number, r: number, y: number): Punto => { const a = (i * Math.PI) / 2 + Math.PI / 4; return [Math.sin(a) * r * Math.SQRT2, y, Math.cos(a) * r * Math.SQRT2]; };
+  for (let i = 0; i < 4; i++) {
+    for (let k = 0; k < 2; k++) { const [r0, y0] = R[k], [r1, y1] = R[k + 1], P = [q(i, r0, y0), q(i + 1, r0, y0), q(i + 1, r1, y1), q(i, r1, y1)] as [Punto, Punto, Punto, Punto]; o.solido.cara(o.M, ...P, lona.c, [lona.r, 0, LISO]); o.solido.cara(o.M, P[1], P[0], P[3], P[2], lona.c.clone().multiplyScalar(0.72), [lona.r, 0, LISO]); }
+    const A = q(i, 3.1, 2.86), B = q(i + 1, 3.1, 2.86), n = 10;
+    for (let k = 0; k < n; k++) { const m = (t: number, y: number): Punto => [A[0] + (B[0] - A[0]) * t, y, A[2] + (B[2] - A[2]) * t], a = k / n, b = (k + 1) / n, c = k % 2 ? tela : lona, F = [m(a, 2.62), m(b, 2.62), m(b, 2.86), m(a, 2.86)] as [Punto, Punto, Punto, Punto]; o.solido.cara(o.M, ...F, c.c, [0.8, 0, LISO]); o.solido.cara(o.M, F[1], F[0], F[3], F[2], c.c, [0.8, 0, LISO]); }
+    if (o.fino) for (let k = 1; k < 9; k++) { const t = k / 9, y = 2.62 - 0.3 * Math.sin(t * Math.PI); o.foco(0.05, 0.07, 0.05, A[0] * 0.93 + (B[0] - A[0]) * 0.93 * t, y, A[2] * 0.93 + (B[2] - A[2]) * 0.93 * t); }
+  }
+  o.redondo(0.05, 0.02, 0.5, 0, 4.2, 0, oro, 8);
+  // barra al fondo, sofás enfrentados, mesa baja y mesas altas en la entrada
+  o.caja(2.8, 1.02, 0.55, 0, 0.1, -2.3, NOGAL); o.caja(3.0, 0.06, 0.7, 0, 1.12, -2.28, acabado("#2a2d30", 0.2)); o.foco(2.7, 0.02, 0.03, 0, 1.08, -2.0); for (let k = 0; k < 7; k++) o.redondo(0.035, 0.02, 0.26, -1.1 + k * 0.36, 1.18, -2.4, k % 2 ? acabado("#1f3b26", 0.15) : oro, 6);
+  for (const s of [-1, 1]) mueble(o, 1, s * 1.75, 0.1, -0.55 + s * 0.1, tela);
+  o.caja(0.95, 0.36, 0.6, 0, 0.1, -0.3, NOGAL); o.redondo(0.1, 0.13, 0.2, 0, 0.46, -0.3, oro, 8); for (const s of [-1, 1]) mueble(o, 0, s * 1.6, 0.1, 1.75, tela);
+  for (const s of [-1, 1]) { o.redondo(0.24, 0.3, 0.5, s * 2.45, 0.1, 2.5, GRAFITO, 10); o.caja(0.5, 0.75, 0.5, s * 2.45, 0.6, 2.5, VERDE); }
+  o.caja(1.7, 0.42, 0.05, 0, 2.86, 3.08, tela); o.cartel(1.6, 0.4, 0, 2.87, 3.11, atlas.chico("INVITADOS"));
+  o.charcoLuz(5, 3, 3);
+}
+
+/** Cierre de la fila de garajes: 4 × 20 m, con la escalera acristalada por la cara de fuera. x de 0 a 4, frente al pit lane en +z. */
+function extremo(o: Obra, e: EdificioMundo, atlas: Atlas) {
+  const izq = e.clave.endsWith("izq"), s = izq ? -1 : 1, xo = izq ? 0 : 4, tinte = new THREE.Color("#7d8894"), oscuro = acabado("#1b2027", 0.4, 0.3, CHAPA), rojo = acabado("#b3121f", 0.4, 0.1), c = izq ? "l" : "r";
+  o.caja(4, 6.0, 20, 2, 0, 0, BLANCO, "rlfa"); o.caja(4.04, 0.6, 20.1, 2, 6.0, 0, GRAFITO); o.caja(4.08, 0.1, 20.14, 2, 6.35, 0, rojo, "rlfa");
+  for (const z of [-1, 1]) { // las dos puntas: puerta de cristal alta, faja oscura y luz
+    const M0 = o.M.clone(); o.M.multiply(new THREE.Matrix4().makeTranslation(2, 0, 0)).multiply(new THREE.Matrix4().makeRotationY(z > 0 ? 0 : Math.PI));
+    o.caja(3.96, 1.1, 0.06, 0, 4.9, 10.0, oscuro, "f"); o.caja(3.0, 4.5, 0.1, 0, 0, 9.98, GRAFITO); o.ventana(2.8, 4.3, 0.02, 0, 0.1, 10.04, tinte, 1, "f", 0, 4.4); for (const x of [-0.7, 0.7]) o.caja(0.06, 4.3, 0.07, x, 0.1, 10.06, GRAFITO); o.caja(2.8, 0.07, 0.07, 0, 2.5, 10.06, GRAFITO);
+    o.foco(3.9, 0.03, 0.03, 0, 4.86, 10.05); o.cartel(2.2, 0.55, 0, 5.16, 10.04, atlas.chico(z > 0 ? "PADDOCK" : "ESCALERA")); o.M.copy(M0);
+  }
+  // escalera a la vista: tres paños altos y, detrás, los tramos en diagonal
+  o.caja(0.1, 5.5, 9.4, xo + s * 0.0, 0.25, 0, GRAFITO); o.ventana(0.02, 5.2, 9.1, xo + s * 0.06, 0.4, 0, tinte, 1, c, 0.3, 5.4);
+  for (const z of [-3.04, 0, 3.04]) o.caja(0.08, 5.3, 0.07, xo + s * 0.08, 0.35, z, GRAFITO); for (const y of [2.1, 3.85]) o.caja(0.08, 0.07, 9.2, xo + s * 0.08, y, 0, GRAFITO);
+  for (const [z0, y0, z1, y1] of [[-4.4, 0.5, 0, 3.0], [4.4, 5.4, 0, 3.0]]) o.viga([xo + s * 0.12, y0, z0], [xo + s * 0.12, y1, z1], 0.14, rojo);
+  for (const z of [-7.6, 7.6]) { o.caja(0.04, 1.9, 2.4, xo + s * 0.02, 1.2, z, LAMAS, c); }
+  o.caja(0.05, 0.5, 20, xo + s * 0.01, 0, 0, oscuro, c); o.caja(2.2, 0.9, 3, 2, 6.6, -3, ALUMINIO); o.caja(2.0, 0.7, 0.04, 2, 6.7, -1.48, LAMAS, "f");
+}
+
 /** El box por dentro y su frente al pit lane. Aquí x va de 0 a 10 y z de -4 (fondo) a 10 (portón), como en la pieza de Blender. */
 function box(o: Obra, e: EdificioMundo, atlas: Atlas, { EQ, EQL, EQ2, oscuro }: Record<string, Acabado>) {
   const M0 = o.M.clone(), fino = o.fino, HP = 4.4;
@@ -742,7 +801,7 @@ function camion(o: Obra, e: EdificioMundo, atlas: Atlas) {
 
 function levanta(o: Obra, e: EdificioMundo, atlas: Pick<Atlas, "nombre" | "pantalla" | "chico">) {
   o.M.makeRotationY(e.rotY).setPosition(e.x, 0, e.z);
-  const como = { "exterior/sala_prensa": salaPrensa, "exterior/direccion_carrera": direccion, "exterior/quiosco": quiosco, "exterior/camion_equipo": camion, "plaza/garaje": garaje, "plaza/muro": muroBoxes, "plaza/recta": recta, "plaza/carrito": carrito, "plaza/poste": poste }[e.clave] ?? hospitality;
+  const como = { "exterior/sala_prensa": salaPrensa, "exterior/direccion_carrera": direccion, "exterior/quiosco": quiosco, "exterior/camion_equipo": camion, "plaza/garaje": garaje, "plaza/muro": muroBoxes, "plaza/recta": recta, "exterior/centro_medico": centroMedico, "exterior/carpa": carpa, "exterior/garaje_extremo_izq": extremo, "exterior/garaje_extremo_der": extremo, "plaza/carrito": carrito, "plaza/poste": poste }[e.clave] ?? hospitality;
   como(o, e, atlas as Atlas);
 }
 /** Un edificio suelto, sin carteles: para comprobar medidas y triángulos. */

@@ -64,8 +64,8 @@
     {
       "id": "centro_medico",
       "clave": "exterior/centro_medico",
-      "x": 72,
-      "z": -35,
+      "x": 84,
+      "z": -31,
       "rotY": 0,
       "etiqueta": "Centro médico",
       "caja": [[-5, 0, -4], [5, 4, 4.07]]

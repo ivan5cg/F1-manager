@@ -1945,7 +1945,8 @@ export class GestorPersonajes {
       micro: periodista && !esCamarografo(o),
       camarografo: periodista && esCamarografo(o),
       objeto: objetoEnMano(o),
-      animo: this.animo && !p.fijo && p.equipoId === this.animo.equipoId ? this.animo.tono : undefined,
+      // el avatar no: lo llevas tú, y se ponía a celebrar solo
+      animo: this.animo && !p.fijo && !p.esJugador && p.equipoId === this.animo.equipoId ? this.animo.tono : undefined,
       // El periodista también tiende el micro cuando escucha en un corrillo
       // y en las escenas fijas (zona mixta), donde siempre hay alguien delante
       charlando: !!p.charlando || (periodista && (!!p.corrillo || (!!p.fijo && p.animDestino === "hablar"))),
@@ -2533,7 +2534,9 @@ export class GestorPersonajes {
     const trote = v > (p.estado === "trotar" ? 2.25 : 2.65);
     const clipAndar = trote && p.acciones.trotar ? "trotar"
       : formal && p.acciones.andar_formal ? "andar_formal" : "andar";
-    const scale = Math.max(.32, Math.min(1.4, v / (clipAndar === "trotar" ? 3.45 : clipAndar === "andar_formal" ? 1.48 : 1.65)));
+    const scale = Math.max(.32, Math.min(1.6, v / (!p.lodV2 ? (clipAndar === "trotar" ? 3.45 : clipAndar === "andar_formal" ? 1.48 : 1.65)
+      // a lo que avanza de verdad cada clip (medido en el pie de apoyo), para que no patine
+      : clipAndar === "trotar" ? 3.1 : 1.26)));
     this.reproducirAnimacion(p, clipAndar, scale);
   }
 
