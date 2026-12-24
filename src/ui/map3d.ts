@@ -4494,16 +4494,19 @@ function buildWorld() {
       const [der,izq,pilarD,pilarI]=medido?[right,left,cantilever!==1,cantilever!==-1]:reconstruido?apoyosPuente(s,wr):
         [1,-1].map(sg=>base+(sg===PS?T.rP:T.rO)[i]+(auto?0:holgura)).concat(true,true);
       if(!(der>0&&izq>0))return;
-      const rR=der-base,rL=izq-base, lados=[[1,rR,pilarD],[-1,rL,pilarI]].filter(q=>q[2]);
+      let rR=der-base,rL=izq-base, lados=[[1,rR,pilarD],[-1,rL,pilarI]].filter(q=>q[2]);
       const cell = brand !== undefined ? brand % 16 : (bk * 6 + 2) % 16;
       // de Blender: los pilares (1 m hacia fuera: en las vistas aéreas el decorado crece y no deben pisar la pista) y,
       // si caben, el tablero de uno a otro (va sobre la pista: no se comprueba), con un rótulo cada 10 m o así
       const pilares = kPil && kTab && (() => {
         for (const [sg, r] of lados) { B.atGirado(s, sg, ang); kitPut(kPil, 0, kPil.L, kPil.D, kPil.H, medido ? 6 : 2.5, lw, r + 1.8, pitAccent, 0, 0, 0, sg > 0, 0xffffff, 1.0); }
       });
-      const r = (reconstruido ? ponerFijo : swapAdd)(() => {
+      const apoyos = () => {
         B.atGirado(s, 1, ang);
         for (const [sg, r] of lados) B.box(-0.7, 0.7, hondo, 9.8, -0.7, 0.7, lw * sg, (r + 1.8) * sg, 0xd0d4d9, { front: [9, 0], top: [9, 0] });
+      };
+      const pasarela = () => {
+        apoyos();
         const Lq = [-lw, -(rL + 1.8)], Rq = [lw, rR + 1.8], C = (x, y, e, u, v) => [x, y, 0, e[0], e[1], u, v];
         B.quad(C(-0.75, 7, Lq, 0, 0), C(-0.75, 7, Rq, 3, 0), C(-0.75, 9.5, Rq, 3, 1), C(-0.75, 9.5, Lq, 0, 1), 0xffffff, 4, cell);
         B.quad(C(0.75, 7, Rq, 0, 0), C(0.75, 7, Lq, 3, 0), C(0.75, 9.5, Lq, 3, 1), C(0.75, 9.5, Rq, 0, 1), 0xffffff, 4, (cell + 5) % 16);
@@ -4517,7 +4520,20 @@ function buildWorld() {
           const span = Math.round((rL + rR + 3.6 + 2 * lw * W_REAL) / 1.2) * 1.2;
           for (const x of [-0.72, 0.72]) B.quad(C(x, 9.5, Lq, 0, 0), C(x, 9.5, Rq, span, 0), C(x, 10.6, Rq, span, 1), C(x, 10.6, Lq, 0, 1), 0xffffff, 13, 0);
         });
-      }, pilares, 0.2);
+      };
+      let r = (reconstruido ? ponerFijo : swapAdd)(pasarela, pilares, 0.2);
+      // En las vistas en las que la pista se ensancha, un pilar medido puede quedar demasiado cerca, o pisar otro tramo.
+      // Si no cabe, se aparta lo justo y, si aún así no, acaba en voladizo por un lado.
+      if (!r && !auto) {
+        const van = lados.map((q) => q[0]);
+        intentos: for (const mas of [0, 3, 7]) for (const quien of van.length === 2 ? [van, [van[0]], [van[1]]] : [van]) {
+          rR = Math.max(der - base, holgura + mas); rL = Math.max(izq - base, holgura + mas);
+          lados = quien.map((sg) => [sg, sg > 0 ? rR : rL, true]);
+          // el tablero va por encima de la pista: solo cuentan los pilares
+          const m = B.mark();
+          if (tryAdd(pilares || apoyos, 0.2)) { B.undo(m); r = ponerFijo(pasarela, pilares); break intentos; }
+        }
+      }
       if (r === 2) {
         B.atGirado(s, 1, ang);
         const span = rL + rR + 5.6 + 2 * lw * W_REAL * arrAt(T.wr, s);
