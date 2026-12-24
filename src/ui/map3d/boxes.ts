@@ -19,6 +19,7 @@ const LADO = LADO_PISTA;    // por dónde va en la pista antes de entrar y al sa
 const PREVIO = 60, POSTERIOR = 140; // m de pista que se añaden para dejar y recuperar la trazada (como mucho)
 const LAT_CAJON = 0.82;             // del centro de la calle al cajón
 const LAT_RAPIDO = -0.2, LAT_INTERIOR = 0.2; // carril rápido (de los que pasan) y el de los que salen de su cajón
+const LAT_TERCERA = 0.6;            // con bandera roja, el que pasa a uno parado en el carril interior
 const LAT_RAMAL = 0.5;               // dónde para el que va al garaje: al empujarlo, el morro no invade el carril rápido
 const HUECO_COLA = 8.5;     // m entre el que espera y el cajón
 
@@ -454,7 +455,7 @@ interface Estado extends PoseBoxes {
   fuera: number;                     // cuándo espera salir a la pista (reloj de la sesión)
   wAv: number;                       // cuándo avanza desde detrás del compañero hasta su garaje
   sR: number; esq: number; signo: number;          // dónde va en la pista y cuánto se abre para no ir encima de otro
-  doble: boolean;                    // con bandera roja, parado en segunda fila
+  fila: number; latFila: number;     // con bandera roja, en qué fila para (0 en el carril rápido, 1 en el interior, 2 junto a los cajones) y por dónde va
   libre: number;                     // cuándo le deja sitio el compañero (s desde que entra)
   enPistaS: boolean;                 // sigue a la simulación por la pista, no por la calle
 }
@@ -631,7 +632,7 @@ export class PasoBoxes {
   coche(c: any, s: number, w: number, falta: number): PoseBoxes | null {
     const { R, sess, track } = this.o, L = R.L;
     let e = this.e.get(c.id);
-    if (!e) this.e.set(c.id, (e = { pista: true, s, v: 0, d: 0, lat: 0, giro: 0, curva: 0, gar: 0, pf: -1, pA: 0, pB: 0, lado: 0, empuja: -1, arcen: 0, modo: "pista", w: -1e9, vSim: 0, sSim: s, k: 1, de: "", w0: 0, w1: 0, libre: 0, persigue: false, par: 1, cose: 0, id: c.id, equipo: c.team.id, dt: 0, ap: 0, vAp: 0, wLat: 0, doble: false, sR: 0, esq: 0, signo: 1, tSale: 0, dSale: 0, deCalle: false, fuera: 0, wAv: 0, dFin: 1e9, enPistaS: false }));
+    if (!e) this.e.set(c.id, (e = { pista: true, s, v: 0, d: 0, lat: 0, giro: 0, curva: 0, gar: 0, pf: -1, pA: 0, pB: 0, lado: 0, empuja: -1, arcen: 0, modo: "pista", w: -1e9, vSim: 0, sSim: s, k: 1, de: "", w0: 0, w1: 0, libre: 0, persigue: false, par: 1, cose: 0, id: c.id, equipo: c.team.id, dt: 0, ap: 0, vAp: 0, wLat: 0, fila: 0, latFila: LAT_RAPIDO, sR: 0, esq: 0, signo: 1, tSale: 0, dSale: 0, deCalle: false, fuera: 0, wAv: 0, dFin: 1e9, enPistaS: false }));
     const wAntes = e.w, dt = w - wAntes, corte = !(dt >= 0 && dt < 2.5), antes = corte ? "pista" : e.modo;
     if (corte || w - e.wLat > 1) e.ap = e.vAp = 0;
     e.w = w; e.dt = dt; e.dFin = 1e9; e.pf = -1; e.empuja = -1; e.arcen = 0; e.lado = 0;
@@ -736,19 +737,29 @@ export class PasoBoxes {
       if (e.enPistaS && antes === "sale" && dentro && recorridoDe(R, e.d) < R.dEntrada) { e.d = recorridoDe(R, e.d); e.enPistaS = false; e.de = ""; e.cose++; }
       // ya había dejado la calle de su parada: entra como los demás, no pegado a su garaje
       if (antes === "sale" && !e.enPistaS && e.d < e.dSale - 1) e.de = "";
-      if (libre) e.doble = false;
+      if (libre) { e.fila = 0; e.latFila = LAT_RAPIDO; }
       if (libre && !dentro) { e.modo = "pista"; return null; }
       if (libre) { e.d = dSim; e.v = c.v * escalaDe(R, dSim); e.de = ""; e.enPistaS = false; } else if (antes === "vuelve" || (antes === "pit" && e.d < e.dSale - 0.5)) { e.de = ""; e.cose++; } else if (antes === "aprox" && dentro) { e.de = ""; e.cose++; } else if (antes === "aprox" && !dentro) { e.modo = "sale"; e.enPistaS = true; e.d = pistaDe(R, e.d); }
       if (!e.enPistaS) {
         if (!libre && antes !== "roja") e.cose++;
-        if (!libre) this.sigue(e, dSim, c.v, dt);
+        // La fila de la simulación acaba junto a la salida, donde solo caben dos coches a lo ancho: mientras dura la
+        // bandera roja se dibuja unos metros más atrás, delante de los garajes. Al reanudar, alcanzan a la simulación.
+        const atras = sess.flag === "red" ? Math.min(Math.max(0, R.dSalida - 25 - (R.dB - 6)), R.dA * 0.4) * sstep(0, R.dA, dSim) : 0;
+        if (!libre) this.sigue(e, dSim - atras, c.v, dt);
         e.modo = "roja";
         if ((e.d <= 0 || e.d >= R.largo) && Math.abs(e.d - dSim) < 0.1) { e.modo = "pista"; return null; }
-        // si para llegar a su sitio tiene que pasar a otro ya parado, se queda en el carril interior
+        // si para llegar a su sitio tiene que pasar a otro ya parado, va por la fila siguiente a la de ese y se queda en ella
         const sitio = (o: any) => o.redQ.at - o.redQ.entry, va = (o: any) => o.s - o.redQ.entry;
-        e.doble ||= sess.cars.some((o: any) => o !== c && o.redQ && sitio(o) < sitio(c) - 1 && va(o) > va(c) + 3 && va(o) < sitio(o) + 1 && va(c) > -30);
-        const ini = e.dSale, de = e.de, fila = e.doble ? LAT_INTERIOR : LAT_RAPIDO;
-        const carril = (d: number) => fila * sstep(R.dA - 70, R.dA - 25, d) * (1 - sstep(R.dSalida - 15, R.dSalida + 30, d));
+        if (e.fila < 2 && va(c) > -30) for (const o of sess.cars as any[]) {
+          if (o !== c && o.redQ && sitio(o) < sitio(c) - 1 && va(o) > va(c) + 3 && va(o) < sitio(o) + 1) e.fila = Math.max(e.fila, Math.min(2, (this.e.get(o.id)?.fila ?? 0) + 1));
+        }
+        const meta = [LAT_RAPIDO, LAT_INTERIOR, LAT_TERCERA][e.fila];
+        // si cambia de fila por el camino, se abre en unos 25 m
+        e.latFila = e.d < R.dA - 70 ? meta : e.latFila + clamp(meta - e.latFila, -0.016 * e.v * clamp(dt, 0, 0.5), 0.016 * e.v * clamp(dt, 0, 0.5));
+        const ini = e.dSale, de = e.de, fila = e.latFila;
+        // la tercera fila solo se abre delante de los garajes: antes y después, el carril es más estrecho
+        const ancho = (d: number) => Math.min(fila, LAT_INTERIOR) * sstep(R.dA - 70, R.dA - 25, d) + Math.max(0, fila - LAT_INTERIOR) * sstep(R.dA - 8, R.dA + 27, d) * (1 - sstep(R.dB - 8, R.dB + 20, d));
+        const carril = (d: number) => ancho(d) * (1 - sstep(R.dSalida - 15, R.dSalida + 30, d));
         this.enCarril(e, e.d, e.v, (d) => (de === "cajon" ? R.cajon + (carril(d) - R.cajon) * sstep(ini + 0.4, ini + this.largoCajon, d) : carril(d)));
         return conS();
       }
