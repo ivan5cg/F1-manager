@@ -33,6 +33,16 @@ No llega al 10 % acordado, así que **los resultados de Yeda son los mismos** y 
 
 `examinar` se pasó antes de anotar. Solo pidió los puentes de 2120 y 3455 m.
 
+## Qué cambió con el vídeo (24-12-2026)
+
+Vuelta a bordo de Verstappen, clasificación de **2025** (https://www.youtube.com/watch?v=yArPBLg2ZKI), 256 fotogramas. No están en el repositorio. Cada uno se sitúa por los pianos y las curvas: ±15 m. La foto aérea es posterior (enero de 2026), así que en la pintura manda la foto.
+
+- **Confirma los muros y los pianos** de toda la vuelta: su sitio, su lado y, a ojo, su distancia.
+- **Muros lisos forrados de publicidad** (`adWalls`).
+- **Cuatro pórticos finos** de los que se veían en la foto: 3325, 3922, 4687 y 5738 m.
+- **La entrada a boxes** se dibuja en su sitio (abajo).
+- **Colores**: en 2025 las escapatorias llevaban dibujos y logotipos sobre los mismos fondos de color, y varios tonos eran otros.
+
 ## Antes y después
 
 | Tramo | Metros | Error de borde (m) | Ancho (m) | Pianos | Superficies | Defensas |
@@ -69,7 +79,7 @@ No llega al 10 % acordado, así que **los resultados de Yeda son los mismos** y 
 ## Boxes
 
 - **Lo real**: el carril se separa entre 5825 y 5900 m, rodea por fuera una isla pintada que llega a 20 m del eje, y pasa a unos 14 m frente a los garajes, de unos 6095 a 210 m. Sale en paralelo, da un rodeo de hasta 33 m por dentro de la primera curva y se une a la pista entre 478 y 505 m.
-- **En el juego**: la entrada está en 5822 m, la salida en 260 m y los garajes van de 5890 a 150 m. El carril dibujado sale antes y se junta antes, hacia 325 m. No se ha tocado.
+- **En el juego**: la entrada está en 5822 m, la salida en 260 m y los garajes van de 5890 a 150 m. Desde el 24-12-2026 el carril dibujado sale en 5822 m (`pitEntryLead` de 50 a 0), como el real, y no en 5772. Se junta antes que el real, hacia 325 m: con el carril paralelo a la pista, a 14,5 m, no cabe por dentro de la primera curva, que tiene 20 m de radio.
 - **`desplazamientoBoxes` de 2,9**: con la reconstrucción, el carril va a 14,5 m del eje, como el real. Con los 10,8 m de siempre pisaba la calzada medida entre 100 y 330 m.
 - **Lo que falta por eso**: el muro que separa la pista de la salida real (230–330 m) y la valla de fuera de la entrada, porque el carril del juego los cruzaría. La isla pintada se corta donde empieza el carril.
 
@@ -85,7 +95,8 @@ Lo ven todos los jugadores.
 | 603–637 y 4130–4164 | Un edificio sobre las dos calzadas | **Sin poner** |
 | 4380–4418 | Otro edificio, que tapa también la salida de boxes en 316–335 m | **Sin poner** |
 | 5849 y 5973 | Dos viaductos sobre la pista y la entrada a boxes | Puestos el 24-12-2026. Acaban en voladizo por boxes y antes de las casas del juego |
-| 210, 3325, 3922, 4687 y 5738 | Pórticos finos | **Sin poner** |
+| 3325, 3922, 4687 y 5738 | Pórticos finos | Puestos el 24-12-2026 |
+| 210 | Pórtico fino | **Sin poner**: cae en la zona de boxes |
 
 - Los tres se dibujan con y sin la reconstrucción, y sus pilares quedan fuera de la pista y de la calle de boxes. El sitio de los pilares es el de los extremos en la foto. El apoyo intermedio de las pasarelas no se dibuja.
 - **Gradas**: la de 400–530 m pisaba la escapatoria de la primera curva y pasa a 262–388 m, donde está la real. La de 5490–5640 m pisaba la de la última horquilla y pasa a 5585–5735 m. Este último sitio es estimado.
@@ -132,4 +143,4 @@ Se han mirado las escapatorias y curvas desde arriba, las principales a bordo de
 - Alturas de muros y pianos. Los pianos son blancos con huecos oscuros en la foto, y el juego los pone verdes y blancos.
 - Cuál es la línea de meta: hay dos líneas de lado a lado, en 6112 y 177 m, y la parrilla pintada va de una a otra. En el juego la meta está en 0 m.
 - El peralte de la curva 13, que ya estaba declarado. Sin LIDAR abierto no se puede medir.
-- Vídeo a bordo real y rendimiento en un móvil.
+- Rendimiento en un móvil. Pesa 1,25 M de triángulos como mucho; antes, 1,61 M.
