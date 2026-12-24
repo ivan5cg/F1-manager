@@ -36,12 +36,12 @@ Sustituye al plan de circuitos compilados en GLB (`PLAN-MAPAS-3D.md`), abandonad
 
 ## 3D · Circuitos reconstruidos sobre ortofoto (`scripts/reconstruccion/GUIA.md`)
 
-Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring, Baréin, Silverstone, Austin, Lusail, Interlagos, Estambul, Portimão, Shanghái, Montreal, Miami, Mónaco, Yeda, México, Yas Marina, Melbourne, Bakú y Madrid. Se ven con `?tramos=ID`.
+Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring, Baréin, Silverstone, Austin, Lusail, Interlagos, Estambul, Portimão, Shanghái, Montreal, Miami, Mónaco, Yeda, México, Yas Marina, Melbourne, Bakú, Madrid y Singapur. Se ven con `?tramos=ID`.
 - [ ] **Resto de circuitos**, una PR por circuito. Primero los del calendario de 2027 (`completa2027` en `data/calendario.json`), ordenados según lo que se ve en la foto (diciembre de 2026):
-      1. Las Vegas y Singapur: la foto actual muestra la calle sin muros ni pianos, y las tomas antiguas con el circuito montado solo cubren una parte (`docs/REFERENCIAS-URBANOS.md`). Falta el vídeo a bordo (abajo).
+      1. Las Vegas: la foto actual solo muestra los boxes y la primera curva (`docs/REFERENCIAS-URBANOS.md`). Falta el vídeo a bordo (abajo).
       2. Fuera del calendario de 2027, al final: Fuji, Imola, Mugello, Nürburgring y Sepang.
 - [ ] **Repasar Madrid con la ortofoto de 2026** cuando el IGN la publique, durante 2027: se ha hecho sobre una foto de las obras (`docs/RECONSTRUCCION-MADRID.md`).
-- [ ] **Activar para todos los jugadores** los que se vayan terminando: los ya activados están en `ACTIVADOS` (`src/ui/map3d/reconstruidos.ts`) y se apagan en Ajustes → «Circuitos detallados». Faltan Madrid, recién hecho, y Barcelona y Zandvoort, hechos y fuera del calendario; Zandvoort tiene un pino que invade la calle de boxes, a unos 380 m de recorrido.
+- [ ] **Activar para todos los jugadores** los que se vayan terminando: los ya activados están en `ACTIVADOS` (`src/ui/map3d/reconstruidos.ts`) y se apagan en Ajustes → «Circuitos detallados». Faltan Madrid y Singapur, recién hechos, y Barcelona y Zandvoort, hechos y fuera del calendario; Zandvoort tiene un pino que invade la calle de boxes, a unos 380 m de recorrido.
 ### Qué hace falta de Iván
 
 Los vídeos: una vuelta entera a bordo, de meta a meta y a velocidad normal, grabada a pantalla completa (1080p, horizontal, sin controles ni subtítulos) y adjuntada a la conversación. Si no cabe, en trozos. Se usan para medir y no se suben al repositorio.
@@ -51,7 +51,6 @@ Los vídeos: una vuelta entera a bordo, de meta a meta y a velocidad normal, gra
 | Circuito | Qué falta | Qué se necesita de Iván |
 |---|---|---|
 | Las Vegas | Todo. La foto solo enseña los boxes y la curva 1 | **Vídeo a bordo de 2025 o 2026.** Sin él, casi todos los muros serían inventados |
-| Singapur | Todo. La foto montada es de 2022, con el último sector antiguo | **Vídeo a bordo de 2023 o posterior** |
 | Madrid | Nada para jugarlo. Se puede afinar | La ortofoto de 2026, cuando salga. Se busca sola |
 
 **Para mejorar los hechos, por orden de utilidad**
