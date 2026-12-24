@@ -487,7 +487,7 @@ export interface DriverDef {
  * blister: 0 nada, 1 el piloto nota vibraciones (sospecha), 2 confirmadas por los ingenieros.
  * risk: la telemetría ve la banda pasada de temperatura (riesgo de ampollas).
  */
-export interface TyreFeel { set: string; grain: [number, number]; blister: [number, number]; risk: [boolean, boolean]; hotLaps?: [number, number]; warned?: [boolean, boolean] }
+export interface TyreFeel { set: string; grain: [number, number]; blister: [number, number]; risk: [boolean, boolean]; hotLaps?: [number, number]; warned?: [boolean, boolean]; grainSaid?: [number, number]; grainCleanSaid?: [boolean, boolean] }
 export const GRAIN_WORDS = ["", "leve", "moderado", "fuerte"];
 
 /** Lo que dura todo el fin de semana: juegos de neumáticos y lo que sabe el equipo. */
@@ -3115,17 +3115,29 @@ export class Session {
     const sd = clamp(0.05 + (95 - c.d.neumaticos) / 250, 0.04, 0.2);
     const say = (text: string, important = false) => { if (c.player) this.log({ kind: "radio", carId: c.id, text, important }); };
     const AX = ["delanteros", "traseros"];
+    const grainSaid = (f.grainSaid ??= [0, 0]);
+    const grainCleanSaid = (f.grainCleanSaid ??= [false, false]);
+    const canRadioGrain = t.laps >= 2 && !isQualiKind(this.kind) && c.run?.kind !== "quali";
+    const grainUp: { k: number; lvl: number; cold: boolean }[] = [];
+    const grainClean: number[] = [];
     for (let k = 0; k < 2; k++) {
       const a = k === 0 ? t.F : t.R;
-      // graining: el piloto lo nota; se informa cuando empeora un escalón o cuando desaparece
-      const g = a.grain + this.rng.gauss(0, sd);
-      const lvl = g < 0.12 ? 0 : g < 0.3 ? 1 : g < 0.55 ? 2 : 3;
+      // graining: se consume siempre el ruido para conservar el determinismo, pero solo se aplica
+      // cuando existe graining real y tras al menos 2 vueltas con el juego (evita falsos positivos en vuelta 1)
+      const noiseG = this.rng.gauss(0, sd);
+      const g = t.laps < 2 || a.grain < 0.12 ? 0 : Math.max(0, a.grain + noiseG * clamp(a.grain * 2, 0.15, 0.5));
+      const lvl = g < 0.14 ? 0 : g < 0.32 ? 1 : g < 0.55 ? 2 : 3;
       if (lvl > f.grain[k]) {
-        const cold = treadT(a) < grainT(t.c);
-        if (lvl >= 2) say(`📻 ${c.d.abrev}: "Graining ${GRAIN_WORDS[lvl]} en los ${AX[k]}, el coche no gira."${cold ? " Ingeniero: les falta temperatura, hay que calentarlos." : " Ingeniero: ya están en temperatura, se limpiará en unas vueltas."}`, lvl >= 3);
+        if (canRadioGrain && lvl >= 2 && lvl > grainSaid[k]) {
+          grainSaid[k] = lvl;
+          grainUp.push({ k, lvl, cold: treadT(a) < grainT(t.c) });
+        }
         f.grain[k] = lvl;
       } else if (lvl < f.grain[k] - 1 || (lvl === 0 && f.grain[k] > 0)) {
-        if (f.grain[k] >= 2 && lvl <= 1) say(`📻 ${c.d.abrev}: "Los ${AX[k]} ya se han limpiado, vuelven a agarrar."`);
+        if (canRadioGrain && grainSaid[k] >= 2 && !grainCleanSaid[k] && lvl === 0 && a.grain < 0.08) {
+          grainCleanSaid[k] = true;
+          grainClean.push(k);
+        }
         f.grain[k] = lvl;
       }
       // riesgo de ampollas: la telemetría ve la banda pasada de temperatura un buen rato de la vuelta,
@@ -3141,11 +3153,21 @@ export class Session {
       const b = a.blister + this.rng.gauss(0, sd);
       if (f.blister[k] === 0 && b > 0.3) {
         f.blister[k] = 1;
-        say(`📻 ${c.d.abrev}: "Noto vibraciones en los ${AX[k]}… ¿ampollas?"`, true);
+        if (t.laps >= 2 && a.blister >= 0.12) say(`📻 ${c.d.abrev}: "Noto vibraciones en los ${AX[k]}… ¿ampollas?"`, true);
       } else if (f.blister[k] === 1 && a.blister > 0.45 && this.rng.chance(0.5)) {
         f.blister[k] = 2;
         say(`📻 Ingeniero: confirmado, ${c.d.abrev} tiene ampollas en los ${AX[k]}. Van a caer rápido.`, true);
       }
+    }
+    if (grainUp.length) {
+      const worst = grainUp.reduce((a, b) => (b.lvl > a.lvl ? b : a));
+      const where = grainUp.length === 2 ? "los cuatro neumáticos" : `los ${AX[worst.k]}`;
+      const cue = worst.k === 0 ? "el coche no gira" : "pierdo tracción atrás";
+      const cold = grainUp.some((x) => x.cold);
+      say(`📻 ${c.d.abrev}: "Graining ${GRAIN_WORDS[worst.lvl]} en ${where}, ${grainUp.length === 2 ? "el coche patina" : cue}."${cold ? " Ingeniero: les falta temperatura, hay que calentarlos." : " Ingeniero: ya están en temperatura, se limpiará en unas vueltas."}`, worst.lvl >= 3);
+    } else if (grainClean.length) {
+      const where = grainClean.length === 2 ? "Las gomas" : `Los ${AX[grainClean[0]]}`;
+      say(`📻 ${c.d.abrev}: "${where} ya se han limpiado, vuelven a agarrar."`);
     }
   }
 

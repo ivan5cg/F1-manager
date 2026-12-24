@@ -48,7 +48,7 @@ Casi todo estaba en dos sitios. En la curva 11 el eje giraba antes de tiempo y c
 - El objetivo de adelantamientos es 26. **El umbral no se ha tocado.**
 - Con el eje nuevo y el ajuste antiguo, la pole salía 0,22 s lenta.
 - `recentrar.ts` se ha pasado tres veces. La primera, con un centro trazado a mano, porque a 20 m los cortes no encuentran la calzada.
-- Boxes, en la simulación: entrada en 4838 m (sigue a 425 m de la meta) y salida en 255 m.
+- Boxes, en la simulación: entrada en 4720 m (ver «Boxes») y salida en 255 m.
 
 ## Antes y después
 
@@ -56,25 +56,39 @@ Casi todo estaba en dos sitios. En la curva 11 el eje giraba antes de tiempo y c
 |---|---|---|---|---|---|---|
 | 01 · Recta de meta y curva 1 | 0–360 | 1,19 → 0,96 | 12,9–15,8 | 1 | 1 | 3 |
 | 02 · Curva 2 y recta hacia la 3 | 360–810 | 1,93 → 1,99 | 9,6–13,9 | 2 | 2 | 3 |
-| 03 · Curvas 3 y 4 | 810–1278 | 0,53 → 0,47 | 9,9–14,5 | 2 | 4 | 5 |
-| 04 · Curva 5 | 1278–1662 | 0,93 → 0,88 | 9,6–11,1 | 1 | 3 | 2 |
+| 03 · Curvas 3 y 4 | 810–1278 | 0,53 → 0,47 | 9,9–14,5 | 4 | 4 | 5 |
+| 04 · Curva 5 | 1278–1662 | 0,93 → 0,88 | 9,6–11,1 | 2 | 3 | 2 |
 | 05 · Curvas 6 y 7 | 1662–1989 | 1,26 → 1,27 | 9,3–14,5 | 2 | 2 | 4 |
 | 06 · Curva 8, junto al lago | 1989–2352 | 0,45 → 0,36 | 11,3–12,5 | 0 | 0 | 2 |
 | 07 · Orilla del lago, primera mitad | 2352–2817 | 0,51 → 0,51 | 11,1–12,5 | 0 | 1 | 2 |
 | 08 · Orilla del lago, segunda mitad | 2817–3189 | 1,44 → 1,46 | 11,0–11,5 | 0 | 0 | 2 |
-| 09 · Curvas 9 y 10 | 3189–3600 | 1,04 → 1,06 | 11,3–18,7 | 1 | 3 | 5 |
+| 09 · Curvas 9 y 10 | 3189–3600 | 1,04 → 1,06 | 11,3–18,7 | 3 | 3 | 5 |
 | 10 · Recta hacia la curva 11 | 3600–4050 | 0,67 → 0,69 | 10,8–16,1 | 0 | 1 | 2 |
-| 11 · Curvas 11 y 12 | 4050–4458 | 0,77 → 0,76 | 9,8–15,4 | 3 | 3 | 6 |
-| 12 · Curvas 13 y 14 | 4458–4857 | 1,60 → 1,54 | 10,2–13,3 | 3 | 3 | 6 |
+| 11 · Curvas 11 y 12 | 4050–4458 | 0,77 → 0,76 | 9,8–15,4 | 4 | 3 | 6 |
+| 12 · Curvas 13 y 14 | 4458–4857 | 1,60 → 1,54 | 10,2–13,3 | 5 | 3 | 6 |
 | 13 · Recta de boxes | 4857–5262 | 2,54 → 2,55 | 12,8–13,6 | 1 | 0 | 1 |
 
 - **El error de borde no sirve aquí.** Mide la distancia a la marca clara más próxima, y en esta carretera suele ser la línea de un carril, el aparcamiento o la base de un piano. Lo que vale es la revisión de la vuelta entera sobre la foto enderezada, a 10 píxeles por metro: los bordes quedan a medio metro como mucho donde se ve la orilla.
 - **El borde es la línea exterior, junto a la hierba.** Las líneas interiores del carril bici, del aparcamiento y de los carriles se han descartado.
 - **`anchoMax`** declarado en los tramos 09 y 10: la calzada mide 18,7 m en las curvas 9 y 10 y 16,2 m hacia 3590 m.
 
+## Qué cambió con el vídeo (24-12-2026)
+
+Vuelta a bordo de Russell, clasificación de 2026 (https://www.youtube.com/watch?v=Rbll4MnQuec), 262 fotogramas. No están en el repositorio. Cada uno se sitúa por los pianos y las curvas: ±10 m en las curvas y ±30 m en las rectas.
+
+- **Pianos verdes y amarillos**, no azules y blancos.
+- **Ocho pianos más**: interior y salida de la curva 4, e interior de la 5, la 9, la 10, la 12 y la 14; y salida de la 13.
+- **Muros del lago**: a 1 m de la línea por la izquierda de 1990 a 2335 m y por la derecha de 2505 a 3205 m, donde el vídeo no deja hierba. Al otro lado sí hay hierba y siguen a 3 m. También a 1 m la izquierda de 3625 a 3725 m y la derecha de 3770 a 3940 m.
+- **Muros de las curvas 4 y 5**: más atrás. El de dentro de la 4 deja ver el aparcamiento de asfalto, y el de dentro de la 5, una franja ancha de hierba.
+- **Pintura detrás de los pianos** de las curvas 1, 3, 11, 13 y 14.
+- **Muros lisos forrados de publicidad** (`adWalls`).
+- **Seis pórticos** más: 1622, 2133, 2715, 2878, 3778 y 4235 m (±30 m).
+- **Gradas**: la de la orilla del lago (2431–2715 m) estaba en el lado del agua y va a la izquierda. Entre las curvas 13 y 14 hay una a cada lado; su distancia y su largo son estimados.
+- **La meta real está unos 75 m antes** que la del juego, según el cronómetro del vídeo. Moverla cambiaría los resultados y no se ha tocado.
+
 ## Pianos, superficies y defensas
 
-- **Pianos**: 14, en las bases de hormigón blanco de la foto de 2022, que aún están sin pintar. Interior de las curvas 1, 2, 3, 6, 11 y 13, y salida de la 2, la 3, la 5, la 6, la 10, la 11, la 12 y la 14. El azul y el blanco son los que ya tenía el juego.
+- **Pianos**: 22. De ellos, 14 están en las bases de hormigón blanco de la foto de 2022, que aún están sin pintar. Interior de las curvas 1, 2, 3, 6, 11 y 13, y salida de la 2, la 3, la 5, la 6, la 10, la 11, la 12 y la 14.
 - **Grava**: fuera de las curvas 1 y 2, 3, 6, 9, 10, 11 y 12. Se ha anotado solo donde el suelo está pelado **en las dos fechas**. El resto de zonas marrones de 2022 está verde en 2025: es hierba seca.
 - **Asfalto**: el triángulo de 2376–2452 m, el ensanche de la curva 10, las bocas de las calles en las curvas 6, 11 y 13, la entrada de boxes y las franjas del aparcamiento entre las curvas 3 y 5.
 - **Defensas leídas en la foto**: recta de meta, curvas 1 y 2, 580–1030 m, interior de la 3, de la 11 a la 14 y el exterior de la 14.
@@ -82,8 +96,9 @@ Casi todo estaba en dos sitios. En la curva 11 el eje giraba antes de tiempo y c
 
 ## Boxes
 
-- **Lo real**: el carril se separa hacia 4700 m, antes de la curva 14, y se une a la pista hacia 100 m.
-- **En el juego**: el carril sale a unos 4810 m, ya en la recta, y vuelve a unos 260. No se ha movido. El asfalto real de la entrada está dibujado y acaba en el carril del juego.
+- **Entrada, lo real**: la línea discontinua empieza hacia 4655 m, a la salida de la curva 13, y el carril se separa hacia 4715 m, antes de la 14. Pasa por dentro de la curva, detrás del piano. Lo confirman la foto aérea y el vídeo de 2026.
+- **Entrada, en el juego**: desde el 24-12-2026, el carril sale en 4688 m y va por dentro de la 14. La simulación cuenta la entrada en 4720 m (`boxes.entrada`, de 425 a 543 m antes de meta) y `pitEntryLead` es 32. Antes, 4813 y 4838 m, ya en la recta. **Cambia los resultados de Melbourne** con la misma semilla. La pérdida por parada (`perdida`) no se ha tocado. Sin recalibrar.
+- **Salida**: el carril real se une a la pista hacia 100 m, y el del juego, a unos 260. No se ha movido.
 - **Garajes**: de 4967 a 165 m en el juego. El edificio real va de unos 5008 a 5262 m.
 - **La valla real de la derecha entre 7 y 270 m no se ha puesto**: pisaría la salida de boxes del juego.
 
@@ -97,8 +112,8 @@ Los puentes y las gradas los ven todos los jugadores.
 | Puentes de 1635, 2880 y 4460 m (metros antiguos) | No están | Quitados |
 | Pórtico ligero de 5026 m | Está | **Sin poner**: su pilar caería en el carril de boxes |
 | Gradas de la recta de meta, curvas 1 a 3 y salida de la 5 | Están | Siete, en su sitio |
-| Gradas de la orilla del lago (2431–2715 m) y de la curva 9 | No están montadas | Sin tocar |
-| Grada de la curva 13 | Hay casetas y una fila de módulos, en otro punto | Sin tocar. Con los tramos no se dibuja |
+| Gradas de la orilla del lago (2431–2715 m) y de la curva 9 | No están montadas | La del lago, a la izquierda, por el vídeo. La de la 9, sin tocar |
+| Grada de la curva 13 | Hay casetas y una fila de módulos, en otro punto | Dos gradas entre la 13 y la 14, por el vídeo |
 
 **Lago**: los perfiles llevan `"orilla":true`. El terreno baja donde hay agua y no la tapa. Queda un pliegue suave en la hierba junto al agua entre 2350 y 2650 m.
 
@@ -122,7 +137,7 @@ Se han mirado todas las curvas desde arriba, las principales a bordo, la calle d
 
 ## Estimado
 
-- **Todos los muros de 1960 a 4060 m, por los dos lados**: la orilla del lago y Lakeside Drive. En la foto de 2022 aún no estaban. Van a unos 3 m de la línea, y rodean las escapatorias de las curvas 9 y 10.
+- **Todos los muros de 1960 a 4060 m, por los dos lados**: la orilla del lago y Lakeside Drive. En la foto de 2022 aún no estaban. Su distancia sale del vídeo, a ojo: 1 o 3 m de la línea. Rodean las escapatorias de las curvas 9 y 10.
 - **Otros muros estimados**: de 1352 a 1960 m; la derecha de 443 a 520 m; el cierre de las escapatorias de las curvas 1, 3, 6, 10, 11 y 13; y la derecha de 4620 a 4690 m.
 - **Cuáles son de neumáticos** y cuáles de hormigón: por su sitio, no por la foto.
 - **Bordes tapados por árboles**: el izquierdo en 555–615, 840–1015, 1640–1660, 1700–1770, 1965–2010, 2210–2260 y 3615–3680 m; el derecho en 830–880, 920–1010, 1510–1625, 3795–3805 y 4405–4420 m. Van en línea con lo que se ve a cada lado y, donde se puede, con la foto de 2025.
@@ -131,9 +146,8 @@ Se han mirado todas las curvas desde arriba, las principales a bordo, la calle d
 
 ## Sin comprobar
 
-- **Los pianos de las curvas 5, 8 y 9 y los interiores de la 10 y la 12**: en 2022 no hay base blanca, así que no se han puesto.
-- Colores, alturas y formas de los pianos y las defensas.
+- Alturas y formas de los pianos y las defensas.
 - Los cambios del circuito posteriores a marzo de 2022.
 - **Peraltes**: medidos el 24-12-2026 en el modelo de 5 m, que en Spa da un error p95 de 0,5°. Ninguna curva llega a 2°, así que no se ha puesto ninguno.
 - El umbral de adelantamientos con más carreras: las tandas de 6 varían hasta 6 entre sí.
-- Vídeo a bordo real y rendimiento en un móvil.
+- Rendimiento en un móvil. Pesa 1,29 M de triángulos como mucho; antes, 1,39 M.

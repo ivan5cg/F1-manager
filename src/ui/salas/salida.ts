@@ -2,7 +2,7 @@ import { calendarOf } from "../data";
 import { esc, haptic, HAPTIC } from "../common";
 import type { SeasonState } from "../../sim/season";
 import { yearOf } from "../nextSeason";
-import { getActiveSlot, exportDue, loadPrefs, savePrefs, aplicaTema, TEMAS, type PausePrefs, type Tema } from "../store";
+import { getActiveSlot, exportDue, loadPrefs, savePrefs, type PausePrefs } from "../store";
 import { EXPERTA } from "../experta";
 import { Nav, SalaHandle, SalaOpciones, abrirSalaHoja, exportarPartida } from "./comun";
 import { empezarFueraDeTemporada } from "../finTemporada";
@@ -65,10 +65,6 @@ export function abrir(nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaHa
           <label class="optrow"><input type="checkbox" id="s-pvozl" ${prefs.sonido.vozLobato ? "checked" : ""}><span><b>Voz de Lobato</b><br><span class="small dim">Sus comentarios en voz alta, con otra voz.</span></span></label>
           ${([["volumen", "Volumen general"], ["motores", "Motores"], ["ambiente", "Ambiente"], ["radio", "Radio"]] as const).map(([k, n]) => `<label class="optrow volrow"><span class="grow">${n}</span><input type="range" min="0" max="100" step="5" data-vol="${k}" value="${Math.round(prefs.sonido[k] * 100)}" aria-label="${n}"></label>`).join("")}
           <label class="optrow"><input type="checkbox" id="s-phap" ${prefs.haptica !== false ? "checked" : ""}><span><b>Vibración háptica</b><br><span class="small dim">Toque suave en Android con los semáforos, coche de seguridad y controles clave.</span></span></label>
-          <h2>Apariencia</h2>
-          <div class="optrow" style="display:block"><b>Tema</b><br><span class="small dim">Grafismo de tele: rótulos inclinados y con brillo, como la retransmisión. Limpio: tarjetas planas y redondeadas, más fácil de leer en el móvil.</span>
-            <div class="row qsel" style="gap:4px;margin-top:6px">${TEMAS.map(([v, n]) => `<button class="grow${(prefs.tema ?? "grafito") === v ? " on" : ""}" data-tema="${v}">${n}</button>`).join("")}</div>
-          </div>
           <h2>Paddock y gráficos 3D</h2>
           <div class="optrow" style="display:block"><b>Paddock 3D o salas 2D</b><br><span class="small dim">En Paddock 3D recorres el recinto y los interiores con tu jefe de equipo; en Salas 2D ves las tarjetas en pantalla plana. Sin WebGL2 se usan siempre las salas 2D.</span>
             <div class="row qsel" style="gap:4px;margin-top:6px">${([["3d", "Paddock 3D"], ["2d", "Salas 2D"]] as const).map(([v, n]) => `<button class="grow${(prefs.paddock ?? "3d") === v ? " on" : ""}" data-pdkmodo="${v}">${n}</button>`).join("")}</div>
@@ -127,13 +123,6 @@ export function abrir(nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaHa
     root.querySelectorAll<HTMLInputElement>("[data-vol]").forEach((r) => (r.oninput = () => {
       prefs.sonido[r.dataset.vol as "volumen" | "motores" | "ambiente" | "radio"] = Number(r.value) / 100;
       savePrefs(prefs);
-    }));
-    const tb = root.querySelectorAll<HTMLButtonElement>("button[data-tema]");
-    tb.forEach((b) => (b.onclick = () => {
-      prefs.tema = b.dataset.tema as Tema;
-      savePrefs(prefs);
-      aplicaTema(prefs.tema);
-      tb.forEach((x) => x.classList.toggle("on", x === b));
     }));
     const pb = root.querySelectorAll<HTMLButtonElement>("[data-pdkmodo]");
     pb.forEach((b) => (b.onclick = () => {

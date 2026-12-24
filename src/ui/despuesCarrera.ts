@@ -30,6 +30,8 @@ interface Escena { enfocar(id: string | null): void; hablar(id: string | null, t
 
 /** Un escenario con su panel: decir una línea, preguntar con opciones y cerrar. Lo comparten la zona mixta y el debrief. */
 function escenario(titulo: string, actores: Map<string, Actor>, onSalir: () => void) {
+  const limpio = titulo.replace(/^[^\p{L}\p{N}]+/u, "").trim();
+  const [titMain, titSub] = limpio.split(/\s*·\s*/);
   const root = document.getElementById("app")!;
   root.innerHTML = `
   <div class="pdk-screen reu-screen">
@@ -37,7 +39,7 @@ function escenario(titulo: string, actores: Map<string, Actor>, onSalir: () => v
     <div class="reu-cast" id="dc-cast" hidden></div>
     <div class="pdk-top">
       <button id="dc-skip" title="Irte sin contestar lo que queda">← Salir</button>
-      <div class="pdk-title">${esc(titulo)}</div>
+      <div class="pdk-title"><span class="pdk-title-main">${esc(titMain || limpio)}</span>${titSub ? `<span class="pdk-title-sub">${esc(titSub)}</span>` : ""}</div>
     </div>
     <div class="pdk-dlg-wrap" id="dc-dlg" hidden></div>
   </div>`;

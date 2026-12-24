@@ -99,7 +99,7 @@ export function abrirReunion(s: SeasonState, onHecho: () => void, onVolver: () =
     <div class="reu-cast" id="reu-cast" hidden></div>
     <div class="pdk-top">
       <button id="reu-back" title="Volver al fin de semana sin decidir">← Volver</button>
-      <div class="pdk-title">🧠 Reunión de estrategia</div>
+      <div class="pdk-title"><span class="pdk-title-main">Reunión de estrategia</span><span class="pdk-title-sub">${esc(gp)}</span></div>
       <button id="reu-skip" title="El estratega elige en la parrilla, como siempre">Que decida el equipo</button>
     </div>
     <div class="pdk-dlg-wrap" id="reu-dlg" hidden></div>

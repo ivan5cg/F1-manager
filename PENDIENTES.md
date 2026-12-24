@@ -53,7 +53,6 @@ Los vídeos: una vuelta entera a bordo, de meta a meta y a velocidad normal, gra
 
 | Circuito | Qué se necesita de Iván | Para qué |
 |---|---|---|
-| Melbourne | Vídeo a bordo de 2022 o posterior | Muros de la orilla del lago (1960–4060 m) y pianos de las curvas 5, 8 y 9 |
 | Mónaco | Vídeo a bordo reciente | Muros y pianos de Tabac a la Piscina, que salen de una foto de 2014 o anterior |
 | Yeda | Vídeo a bordo reciente, y decir si convencen los colores planos de las escapatorias | Muros provisionales y accesos cerrados a ojo |
 | México | Vídeo a bordo de 2025 o 2026 | Si la escapatoria de las curvas 8 y 9 sigue pintada |
@@ -106,9 +105,9 @@ Los vídeos: una vuelta entera a bordo, de meta a meta y a velocidad normal, gra
       - Boxes: el carril del juego se une a la pista en 445 m y el real, en 620; y los garajes empiezan unos 70 m antes que los reales.
       - Decorado: jardines, puerto y aparcamientos fuera de las defensas; y el pórtico de 3137 m, que no cabe en el circuito normal.
 - [ ] **Melbourne**:
-      - Una foto con el circuito montado del todo, si aparece: los muros de 1960 a 4060 m son estimados, y faltan los pianos de las curvas 5, 8 y 9.
-      - Boxes: la entrada real está hacia 4700 m, antes de la curva 14, y la del juego en 4838. Moverla cambia los resultados. Los garajes empiezan unos 40 m antes que los reales y acaban unos 165 después.
-      - Decorado: las gradas de la orilla del lago y de la curva 9, por contrastar; y en el juego normal, las gravas y escapatorias, que no siguen la forma real.
+      - La meta, que en el vídeo está unos 75 m antes que en el juego. Moverla cambia los resultados.
+      - Boxes: comprobar la calibración con la entrada nueva (4720 m, antes 4838). El carril real se une a la pista hacia 100 m y el del juego, a unos 260. Los garajes empiezan unos 40 m antes que los reales y acaban unos 165 después.
+      - Decorado: en el juego normal, las gravas y escapatorias, que no siguen la forma real.
 - [ ] **Bakú**:
       - La meta, que en el vídeo está unos 165 m antes que en el juego. Moverla cambia los resultados.
       - Relieve: LIDAR abierto, si aparece. Fuera de la subida del castillo se ha rehecho a mano.
@@ -150,7 +149,6 @@ Fase 6 hecha el 18-12-2026 (la fábrica entre carreras con vistas fijas por zona
 
 M1 a M8 hechos el 10-12-2026 (en el móvil, q2 con 40 personas: 60-67 FPS, mínimo 60).
 - [ ] **Medir en el móvil la mejora visual V1-V4** (q2 y q3 con 40 personas, de día y de noche con lluvia).
-- [ ] **Estilo plano** en `fueraTemporada.ts`, gala y mercado (resto de M9).
 
 ## Opcional (no bloquea nada)
 
