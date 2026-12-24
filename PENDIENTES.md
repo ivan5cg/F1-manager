@@ -53,7 +53,6 @@ Los vídeos: una vuelta entera a bordo, de meta a meta y a velocidad normal, gra
 
 | Circuito | Qué se necesita de Iván | Para qué |
 |---|---|---|
-| Mónaco | Vídeo a bordo reciente | Muros y pianos de Tabac a la Piscina, que salen de una foto de 2014 o anterior |
 | Yeda | Vídeo a bordo reciente, y decir si convencen los colores planos de las escapatorias | Muros provisionales y accesos cerrados a ojo |
 | México | Vídeo a bordo de 2025 o 2026 | Si la escapatoria de las curvas 8 y 9 sigue pintada |
 | Portimão | Crear una cuenta en `cdd.dgterritorio.gov.pt`, bajar el modelo de alturas de 0,5 m de la zona del autódromo y adjuntarlo | Relieve y peraltes |
@@ -84,11 +83,11 @@ Los vídeos: una vuelta entera a bordo, de meta a meta y a velocidad normal, gra
 - [ ] **Montreal**: el muro de boxes del juego, que llega 65 m más allá del real y pisa la zona roja de la salida. En el juego normal sobran la grava de las curvas 2 y 10 y la escapatoria de fuera de la 2, y las gradas de la horquilla no están en su sitio: en el real caerían al agua, porque el río del juego está más cerca.
 - [ ] **Miami**: la salida de boxes, que en la realidad rodea la curva 1 por dentro; la pasarela de 119 m; la meta, que en el vídeo está unos 130 m antes que en el juego (moverla cambia los resultados); y el sitio de las gradas.
 - [ ] **Mónaco**:
-      - Una foto aérea con el circuito montado posterior a 2015, si aparece, para confirmar los muros y pianos de Tabac a la Piscina (los de ahora salen de una de 2014 o anterior).
+      - La meta, que en el vídeo está unos 60 m antes que en el juego. Moverla cambia los resultados.
       - Carril de boxes: el del juego corta la isla de Noghes y el interior de Santa Devota, y por eso faltan ahí el muro y los bloques reales.
       - Peraltes: el LIDAR de 1 m del IGN no sirve, por los muros y los edificios, y el motor no los admite con `escalones`.
       - Mirar las casas que ha ganado con la regla de edificios de Yeda: van detrás de las defensas, pero solo se han visto algunas zonas.
-      - Decorado: la grada principal, que en la foto no existe; la grande de Tabac, que no cabe junto a boxes; cuatro pasarelas (67, 274, 3088 y 3229 m) que caen sobre boxes o su carril; y el agua, que empieza lejos de la pista, con casas en el muelle.
+      - Decorado: la grada principal, que en la foto no existe; la grande de Tabac, que no cabe junto a boxes; y el agua, que empieza lejos de la pista, con casas en el muelle.
       - Los nombres de las curvas del editor (`datosCircuitosEditor.ts`) van desplazados: Portier está en 1570 m y la curva, en 1470.
 - [ ] **Yeda**:
       - Confirmar con Iván si los nueve colores planos de las escapatorias convencen.

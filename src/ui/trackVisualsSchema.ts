@@ -127,6 +127,8 @@ export interface TrackTunnel {
   height?: number;
   /** Lado con pilares abiertos al exterior/mar (-1 izquierda, +1 derecha, 0 ambos cerrados). */
   openSide?: -1 | 0 | 1;
+  /** Tinte de las paredes, 0xRRGGBB (las de Mónaco se ven amarillas con sus luces). */
+  color?: number;
 }
 
 export interface TrackPitTunnel {
@@ -452,10 +454,11 @@ export function validarTrackVisualProfile(raw: unknown, id?: string): ResultadoV
   if (raw.tunnel !== undefined) {
     for (const tun of Array.isArray(raw.tunnel) ? raw.tunnel : [raw.tunnel]) {
       if (!esObj(tun)) { errores.push(`${pref}tunnel debe ser un objeto o una lista de objetos.`); continue; }
-      compruebaClaves(tun, new Set(["s0", "s1", "height", "openSide"]), `${pref}tunnel`, errores);
+      compruebaClaves(tun, new Set(["s0", "s1", "height", "openSide", "color"]), `${pref}tunnel`, errores);
       if (!esNum(tun.s0) || !esNum(tun.s1)) errores.push(`${pref}tunnel requiere s0 y s1 numéricos.`);
       if (tun.height !== undefined && (!esNum(tun.height) || tun.height <= 0)) errores.push(`${pref}tunnel.height debe ser > 0.`);
       if (tun.openSide !== undefined && !esSide3(tun.openSide)) errores.push(`${pref}tunnel.openSide debe ser -1, 0 o 1.`);
+      if (tun.color !== undefined && (!Number.isInteger(tun.color) || (tun.color as number) < 0 || (tun.color as number) > 0xffffff)) errores.push(`${pref}tunnel.color debe ser 0..0xffffff.`);
     }
   }
 

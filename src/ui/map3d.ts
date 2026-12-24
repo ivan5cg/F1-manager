@@ -3580,6 +3580,7 @@ function buildWorld() {
   };
   const KE = (k) => KIT_TPL.get(`especiales/${k}`);
   // ---- Estructuras especiales del trazado: túnel de Mónaco (bocas arquitectónicas, pilares al mar y luz cálida) y puente en «8» de Suzuka
+  const oscurece = (c, k) => new THREE.Color(c).multiplyScalar(k).getHex();
   for (const tun of tuneles(vis)) {
     const hT = tun.height ?? 6.4, openS = tun.openSide ?? -1;
     busy[0].push([tun.s0 - 18, tun.s1 + 18]);
@@ -3598,6 +3599,11 @@ function buildWorld() {
       for (const sg of [-1, 1]) {
         const t = sg === openS ? kG : kM;
         B.at(sc, sg); kitPut(t, 0, x1 - x0, t.D, t.H * sh, 2.5, lwWall, abre(sc, sg), 0xffffff, 0, 0, uo, sg > 0);
+        // paño liso teñido por las luces del techo, hasta la altura de los ojos y otro más tenue arriba
+        if (tun.color !== undefined) for (const [y0, y1, c] of [[0.05, 1.3, tun.color], [1.3, 3.1, oscurece(tun.color, 0.62)]]) {
+          const lm = abre(sc, sg), z = -0.9;
+          B.quad([x0, y0, z, lwWall, lm, 0, 0], [x1, y0, z, lwWall, lm, 1, 0], [x1, y1, z, lwWall, lm, 1, 1], [x0, y1, z, lwWall, lm, 0, 1], c, 17, 0);
+        }
       }
       B.at(sc, 1);
       kitSpan(kT, ...techo, 0xffffff, 0, 1, { sx: (x1 - x0) / kT.D, sy: sh });
