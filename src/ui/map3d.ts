@@ -30,6 +30,7 @@ import { BRANDS, FONT, SECOND, MATTE_TEAMS, collect, skin, carGeometry, carMinGe
 import { gearFor, rpmFor } from "./audio";
 import { helmetDesign } from "./visual";
 import { getTrackVisual } from "./trackVisuals";
+import { tuneles } from "./trackVisualsSchema";
 import { LANDMARKS, buildLandmarkPlaceholder } from "./landmarks";
 import { createTrackKit } from "./trackKit";
 import { equipo2 } from "./kit3d";
@@ -1963,6 +1964,7 @@ function buildWorld() {
     return add(mesh);
   }
   const vis = getTrackVisual(track.id);
+  const enTunel = (sm, margen) => tuneles(vis).some((x) => sm >= x.s0 - margen && sm <= x.s1 + margen);
   paintTrackAds(vis.adBrands);
   const bio = BIOMES[vis.biome] || BIOMES.bosque;
   U.uSlopeCol.value.setHex(bio.slope);
@@ -2116,7 +2118,7 @@ function buildWorld() {
   const inTecpro = (i, s) => {
     if (!street) return false;
     const sm = mod(s, T.L);
-    if (vis.tunnel && sm >= vis.tunnel.s0 - 8 && sm <= vis.tunnel.s1 + 8) return false;
+    if (enTunel(sm, 8)) return false;
     if (vis.tecproZones?.some(([a, b]) => sm >= a && sm <= b)) return true;
     return Math.abs(track.curv[i]) > 0.013;
   };
@@ -2810,7 +2812,7 @@ function buildWorld() {
   // Publicidad continua también en curvas (clave para leer el radio en cámara a bordo); solo se abre en túnel, puente y boxes
   const adH = (i, s) => {
     const sm = mod(s, T.L);
-    if (vis.tunnel && sm >= vis.tunnel.s0 - 12 && sm <= vis.tunnel.s1 + 12) return 0;
+    if (enTunel(sm, 12)) return 0;
     if (ovp && dCirc(sm, ovp.sOver) < (ovp.halfSpan ?? 52) + 10) return 0;
     return 1;
   };
@@ -3563,8 +3565,8 @@ function buildWorld() {
   };
   const KE = (k) => KIT_TPL.get(`especiales/${k}`);
   // ---- Estructuras especiales del trazado: túnel de Mónaco (bocas arquitectónicas, pilares al mar y luz cálida) y puente en «8» de Suzuka
-  if (vis.tunnel) {
-    const tun = vis.tunnel, hT = tun.height ?? 6.4, openS = tun.openSide ?? -1;
+  for (const tun of tuneles(vis)) {
+    const hT = tun.height ?? 6.4, openS = tun.openSide ?? -1;
     busy[0].push([tun.s0 - 18, tun.s1 + 18]);
     busy[1].push([tun.s0 - 18, tun.s1 + 18]);
     const nSeg = Math.max(12, Math.round((tun.s1 - tun.s0) / 10)), segL = (tun.s1 - tun.s0) / nSeg;
@@ -4346,7 +4348,7 @@ function buildWorld() {
     for (let pass = 0; pass < 2 && nearPts.length < nearBudget; pass++) {
       for (let s = pass * (sStep * 0.5); s < T.L && nearPts.length < nearBudget; s += sStep) {
         const sm = mod(s + (nearRnd() - 0.5) * sStep * 0.55, T.L);
-        if (vis.tunnel && sm >= vis.tunnel.s0 - 20 && sm <= vis.tunnel.s1 + 20) continue;
+        if (enTunel(sm, 20)) continue;
         if (ovp && (dCirc(sm, ovp.sOver) < (ovp.halfSpan ?? 52) + 22 || dCirc(sm, ovp.sUnder) < 34)) continue;
         sample(sm, nearS);
         const idxS = Math.min(n - 1, Math.floor(sm / T.ds));
@@ -5199,7 +5201,7 @@ function buildWorld() {
     tramoPersonalizado: tramos.length ? s => sustituido(s / T.ds) : undefined,
     scene, trackId: track.id, trackName: track.name, L: T.L, ds: T.ds, PS: T.PS, SH: T.SH, W_REAL, street,
     pitEntry: track.pit.entry, pitExit: track.pit.exit, brakes, salidaCruzada: T.pitCruce ? [T.pitTunnel.s1, T.pitTunnel.sMerge] : null, standS, rP: T.rP, rO: T.rO,
-    curv: track.curv, vref: track.vref, wr: T.wr, drsStarts, tunnel: vis.tunnel ?? null, overpass: ovp ?? null,
+    curv: track.curv, vref: track.vref, wr: T.wr, drsStarts, tunnel: tuneles(vis), overpass: ovp ?? null,
     desnivelLateral: (s, lat) => cotaPeralte(lat, W_REAL * arrAt(T.wr, s), arrAt(T.bank, s)),
     sample, terrY: terrYFn, trackDist,
     isWet: T.env ? (x, z) => T.env.wet(x, z) : undefined,
@@ -6492,8 +6494,8 @@ function updateCamera(dt, now) {
     want.fov = T.street ? 40 : 38;
   } else if (mode === "seguir" && T.street) {
     // en urbanos, la cámara sigue el corredor abierto de la calzada (y se agacha suavemente dentro del túnel de Mónaco)
-    const tun = getTrackVisual(track.id).tunnel;
-    const inTun = tun && p.s >= tun.s0 - 14 && p.s <= tun.s1 + 14;
+    const tun = tuneles(getTrackVisual(track.id)).find((x) => p.s >= x.s0 - 14 && p.s <= x.s1 + 14);
+    const inTun = !!tun;
     sample(p.s - (inTun ? 14 : 26 * fast), _tq);
     sample(p.s + 18, _tp);
     const lat = clamp(p.l0, -W_REAL * 0.6, W_REAL * 0.6) * 0.4;
@@ -6832,8 +6834,7 @@ function updateCamera(dt, now) {
   }
   // adaptación de exposición al atravesar y salir de un túnel (p. ej. Mónaco hacia la chicane del puerto)
   let expTgt = 0.94;
-  const tunVis = getTrackVisual(track.id).tunnel;
-  if (tunVis && p && (mode === "abordo" || mode === "piloto") && !opt.debug?.view) {
+  if (p && (mode === "abordo" || mode === "piloto") && !opt.debug?.view) for (const tunVis of tuneles(getTrackVisual(track.id))) {
     const sm = mod(p.s, T.L);
     if (sm >= tunVis.s0 + 4 && sm <= tunVis.s1 - 12) expTgt = 0.86;
     else if (sm > tunVis.s1 - 12 && sm <= tunVis.s1 + 42) {
@@ -7687,9 +7688,8 @@ function audioView(now) {
   if (tgt) {
     const tp = pose.get(tgt.id);
     if (tp) {
-      const tun = getTrackVisual(track.id).tunnel;
       const sm = mod(tp.s, T.L);
-      const tunnel = tun ? sstep(tun.s0 - 6, tun.s0 + 12, sm) * (1 - sstep(tun.s1 - 12, tun.s1 + 6, sm)) : 0;
+      const tunnel = Math.max(0, ...tuneles(getTrackVisual(track.id)).map((tun) => sstep(tun.s0 - 6, tun.s0 + 12, sm) * (1 - sstep(tun.s1 - 12, tun.s1 + 6, sm))));
       const canyon = T.street ? clamp(0.45 + 0.35 * clamp(Math.abs(arrAt(track.curv, tp.s)) * 55, 0, 1), 0, 1) : 0;
       onboardFx = { v: tp.c.v || 0, kerb: obOnKerb, offTrk: obOffTrk, tunnel, canyon };
     }

@@ -115,6 +115,10 @@ export interface TrackRunoff {
   pattern?: 0 | 1 | 2;
 }
 
+/** Los túneles de un circuito, tenga uno, varios o ninguno. */
+export const tuneles = (vis: { tunnel?: TrackTunnel | TrackTunnel[] }): TrackTunnel[] =>
+  !vis.tunnel ? [] : Array.isArray(vis.tunnel) ? vis.tunnel : [vis.tunnel];
+
 export interface TrackTunnel {
   /** Inicio y fin del túnel en metros a lo largo de la vuelta (s). */
   s0: number;
@@ -245,8 +249,8 @@ export interface TrackVisualProfile {
   floodlights?: boolean;
   /** Yates amarrados en puerto deportivo junto al trazado (Mónaco, Singapur, Yas Marina). */
   yachts?: boolean;
-  /** Túnel cubierto sobre el trazado (p. ej. Mónaco). */
-  tunnel?: TrackTunnel;
+  /** Túnel cubierto sobre el trazado (Mónaco), o varios (los dos pasos bajo la M-11 de Madrid). */
+  tunnel?: TrackTunnel | TrackTunnel[];
   /** Túnel subterráneo de salida de boxes bajo la curva 1 (p. ej. Yas Marina). */
   pitTunnel?: TrackPitTunnel;
   /** Puente de cruce en «8» sobre la propia pista (p. ej. Suzuka). */
@@ -425,12 +429,12 @@ export function validarTrackVisualProfile(raw: unknown, id?: string): ResultadoV
   }
 
   if (raw.tunnel !== undefined) {
-    if (!esObj(raw.tunnel)) errores.push(`${pref}tunnel debe ser un objeto.`);
-    else {
-      compruebaClaves(raw.tunnel, new Set(["s0", "s1", "height", "openSide"]), `${pref}tunnel`, errores);
-      if (!esNum(raw.tunnel.s0) || !esNum(raw.tunnel.s1)) errores.push(`${pref}tunnel requiere s0 y s1 numéricos.`);
-      if (raw.tunnel.height !== undefined && (!esNum(raw.tunnel.height) || raw.tunnel.height <= 0)) errores.push(`${pref}tunnel.height debe ser > 0.`);
-      if (raw.tunnel.openSide !== undefined && !esSide3(raw.tunnel.openSide)) errores.push(`${pref}tunnel.openSide debe ser -1, 0 o 1.`);
+    for (const tun of Array.isArray(raw.tunnel) ? raw.tunnel : [raw.tunnel]) {
+      if (!esObj(tun)) { errores.push(`${pref}tunnel debe ser un objeto o una lista de objetos.`); continue; }
+      compruebaClaves(tun, new Set(["s0", "s1", "height", "openSide"]), `${pref}tunnel`, errores);
+      if (!esNum(tun.s0) || !esNum(tun.s1)) errores.push(`${pref}tunnel requiere s0 y s1 numéricos.`);
+      if (tun.height !== undefined && (!esNum(tun.height) || tun.height <= 0)) errores.push(`${pref}tunnel.height debe ser > 0.`);
+      if (tun.openSide !== undefined && !esSide3(tun.openSide)) errores.push(`${pref}tunnel.openSide debe ser -1, 0 o 1.`);
     }
   }
 

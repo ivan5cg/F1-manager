@@ -71,5 +71,8 @@
     "centro": { "nombre": "Esri World Imagery archivada el 16-03-2022 (versión 10321): satélite del 16-05-2021, 0,5 m, llevado a la principal", "url": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/10321/{z}/{y}/{x}", "zoomMax": 19, "rectifica": "scripts/reconstruccion/rectifica-baku-centro.json" },
     "sinCoches": { "nombre": "Esri World Imagery archivada el 12-12-2019 (versión 4756): satélite WorldView-3 del 14-07-2018, 0,31 m, llevado a la principal", "url": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/4756/{z}/{y}/{x}", "zoomMax": 19, "rectifica": "scripts/reconstruccion/rectifica-baku-sinCoches.json" }
   },
-  "jeddah": { "foto": { "nombre": "Esri World Imagery, satélite WorldView-3 del 25-01-2026, 0,31 m (edición del 17-12-2026)", "url": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/world_imagery/wmts/1.0.0/default028mm/mapserver/tile/12718/{z}/{y}/{x}", "zoomMax": 19 } }
+  "jeddah": { "foto": { "nombre": "Esri World Imagery, satélite WorldView-3 del 25-01-2026, 0,31 m (edición del 17-12-2026)", "url": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/world_imagery/wmts/1.0.0/default028mm/mapserver/tile/12718/{z}/{y}/{x}", "zoomMax": 19 } },
+  "madrid": {
+    "foto": { "nombre": "Esri World Imagery archivada el 30-06-2026 (versión 32246): satélite del 10-11-2025, 0,31 m, con el circuito en obras", "url": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/32246/{z}/{y}/{x}", "zoomMax": 19 }
+  }
 }
