@@ -74,5 +74,17 @@
   "jeddah": { "foto": { "nombre": "Esri World Imagery, satélite WorldView-3 del 25-01-2026, 0,31 m (edición del 17-12-2026)", "url": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/world_imagery/wmts/1.0.0/default028mm/mapserver/tile/12718/{z}/{y}/{x}", "zoomMax": 19 } },
   "madrid": {
     "foto": { "nombre": "Esri World Imagery archivada el 30-06-2026 (versión 32246): satélite del 10-11-2025, 0,31 m, con el circuito en obras", "url": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/32246/{z}/{y}/{x}", "zoomMax": 19 }
+  },
+  "singapur": {
+    "foto": {
+      "nombre": "Esri World Imagery archivada (versión 22252): satélite del 07-05-2025, 0,5 m, con el trazado vigente y sin montar",
+      "url": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/22252/{z}/{y}/{x}",
+      "zoomMax": 19
+    },
+    "contraste": {
+      "nombre": "Esri World Imagery archivada (versión 57965): satélite del 06-08-2022, 0,5 m, con parte del circuito montado y el último sector antiguo",
+      "url": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/57965/{z}/{y}/{x}",
+      "zoomMax": 19
+    }
   }
 }
