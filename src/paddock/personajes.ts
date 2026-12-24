@@ -8,6 +8,7 @@ import { semblante } from "./reacciones";
 import { animarRetrato } from "./primerosPlanos3d";
 import { CacheRostrosPaddock, cercaDelRostro, modeloRostro, type RostroVisible } from "./rostrosPaddock";
 import { materialCara, prepararManos, decorarMono, apoyoSentado, apoyoSentadoV2, modelarCuerpo, perfilCuerpo, rostro, sinBoca } from "./figura3d";
+import { cabezaAlHablar, lineaDe, lineaDeCharla, type Linea } from "./hablaV2";
 import { aperturaBoca, asentirEscucha, destelloFlash, giroCabeza, giroOjos, golpeHabla, ojeada, turnoCorrillo, varianteClip, type ClipGesto } from "./gestos";
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
@@ -135,6 +136,8 @@ export interface OpcionesPersonaje {
   gafas?: GafasJefe;
   complexion?: ComplexionJefe;
   ropaJefe?: RopaJefe;
+  /** Fuera del circuito: traje, camisa o chaqueta en vez del mono o la ropa del equipo. */
+  deCalle?: boolean;
   /** P3: acompaña al NPC anterior del reparto (el fisio que va con su piloto). */
   acompana?: boolean;
   genero?: GeneroPersonaje;
@@ -206,6 +209,12 @@ export interface PersonajeInstancia {
   clip?: AnimacionPersonaje | ClipGesto;
   /** Hasta cuándo (reloj de la escena) dice su frase en un encuentro. */
   hablaHasta?: number;
+  /** Lo que está diciendo y desde cuándo; `n`, cuántas frases de relleno lleva. */
+  voz?: { linea: Linea; desde: number; n: number; propia?: boolean };
+  /** A quién atiende en una conversación de escena (hacia él giran la cabeza y los ojos). */
+  atiende?: PersonajeInstancia;
+  /** Postura a la que vuelve cuando acaba su frase. */
+  trasHablar?: AnimacionPersonaje;
   /** Apertura actual de la boca (0-1), suavizada. */
   boca?: number;
   /** En un corrillo de la plaza, ya en su sitio: si tiene el turno de palabra y a quién mira (se calcula cada fotograma). */
@@ -1039,7 +1048,7 @@ export class GestorPersonajes {
     if (p.esJugador) return this.interlocutorAvatar?.pos ?? null;
     if (p.corrillo) return p.corrillo.foco;
     if (p.charlando || (p.persigue && p.camino.length === 0)) return this.avatar.pos;
-    return null;
+    return p.atiende?.pos ?? null;
   }
 
   /**
@@ -1172,9 +1181,13 @@ export class GestorPersonajes {
     const pesar = p.cabizbajo ?? (this.animo && p.equipoId === this.animo.equipoId ? this.animo.cabizbajo : 0);
     let asentir = pesar * (p.boca ? 0.7 : 1) + (p.saludoRestante > 0 && p.estado === "parado" ? .105 * Math.sin(p.saludoRestante * 8) : 0);
     // Quien habla marca las sílabas fuertes con la cabeza; quien escucha en una charla asiente de vez en cuando
-    if ((p.boca ?? 0) > 0.02) asentir += golpeHabla(this.tiempo, semilla);
-    else if (p.charlando || p.corrillo || p.estado === "hablar") asentir += asentirEscucha(this.tiempo, semilla);
-    m.gesto.setFromEuler(this.ejeMirada.set(asentir, m.giro, 0));
+    let vaiven = 0, ladeo = 0;
+    if (p.voz && this.hablaAhora(p)) {
+      const c = cabezaAlHablar(this.tiempo, semilla);
+      asentir += c.cabeceo + golpeHabla(this.tiempo, semilla); vaiven = c.giro; ladeo = c.ladeo;
+    } else if ((p.boca ?? 0) > 0.02) asentir += golpeHabla(this.tiempo, semilla);
+    else if (p.atiende || p.charlando || p.corrillo || p.estado === "hablar") asentir += asentirEscucha(this.tiempo, semilla);
+    m.gesto.setFromEuler(this.ejeMirada.set(asentir, m.giro + vaiven, ladeo));
     // el hueso de los personajes v2 no está alineado con el cuerpo: se pasa el giro a sus ejes
     if (m.ejes) m.gesto.premultiply(this.tmpEjes.copy(m.ejes).invert()).multiply(m.ejes);
     cabeza.quaternion.multiply(m.gesto);
@@ -2215,6 +2228,30 @@ export class GestorPersonajes {
   }
 
   /**
+   * El NPC de un sitio dice `texto`: mueve los labios lo que dura la frase y luego vuelve a `reposo`. Los demás le miran,
+   * y él, a quien habló antes. Sin texto, habla hasta que se le calle con `callaSitios`.
+   */
+  diceSitio(indiceSitio: number, texto: string | undefined, charla: AnimacionPersonaje, reposo: AnimacionPersonaje) {
+    const p = this.todos[indiceSitio + 1];
+    if (!p) return;
+    const antes = this.todos.find((q) => q !== p && q.trasHablar !== undefined) ?? p.atiende;
+    this.callaSitios();
+    if (texto) p.voz = { linea: lineaDe(texto), desde: this.tiempo + 0.15, n: 0, propia: true };
+    p.trasHablar = reposo;
+    p.atiende = antes === p ? undefined : antes;
+    for (const q of this.todos) if (q !== p && !q.esJugador) q.atiende = p;
+    this.animarNpc(indiceSitio, charla);
+  }
+
+  /** Quien estuviera hablando en una escena se calla y vuelve a su postura. */
+  callaSitios() {
+    for (const q of this.todos) {
+      if (q.voz?.propia) q.voz = undefined;
+      if (q.trasHablar !== undefined) { const r = q.trasHablar; q.trasHablar = undefined; if (q.fijo && q.animDestino !== r) { q.animDestino = r; this.reproducirAnimacion(q, r, 1); } }
+    }
+  }
+
+  /**
    * J5: los NPC activos a menos de `radio` metros de `pos`, con su rol y su orden dentro de ese rol
    * (el primer piloto de la sala es el 0, el segundo el 1...).
    */
@@ -2392,6 +2429,7 @@ export class GestorPersonajes {
    * cuando lo tiene en la boca (al principio del clip micro_entrevista); en un corrillo, a turnos.
    */
   private hablaAhora(p: PersonajeInstancia): boolean {
+    if (p.voz?.propia) return true;
     if (p.esJugador) return false;
     if (p.charlando) return this.tiempo < (p.hablaHasta ?? 0);
     if (p.corrillo) return p.corrillo.habla;
@@ -2406,7 +2444,9 @@ export class GestorPersonajes {
   /** El NPC de un encuentro dice `texto` (la boca se mueve lo que tarda en decirlo, ~14 letras por segundo). */
   decirEncuentro(encId: string, texto: string) {
     const p = this.todos.find((x) => x.encuentroId === encId);
-    if (p) p.hablaHasta = this.tiempo + Math.min(9, Math.max(1.4, texto.length / 14));
+    if (!p) return;
+    p.voz = { linea: lineaDe(texto), desde: this.tiempo + 0.12, n: 0, propia: true };
+    p.hablaHasta = this.tiempo + p.voz.linea.dur;
   }
 
   /** Gira el NPC de un encuentro hacia el avatar y activa la animación de hablar. */
@@ -2784,7 +2824,17 @@ export class GestorPersonajes {
       }
       // Boca: sílabas mientras habla (de cerca; de lejos no se ve y se queda cerrada)
       const habla = !sinMovimiento && dCam < 22 && this.hablaAhora(p);
-      const abre = habla ? aperturaBoca(this.tiempo, (p.opciones.semilla ?? p.id) + p.id) : 0;
+      if (p.voz?.propia && this.tiempo - p.voz.desde > p.voz.linea.dur + 0.1) {
+        p.voz = undefined;
+        // acabó su frase: baja las manos y se queda escuchando
+        if (p.trasHablar !== undefined && p.fijo) { p.animDestino = p.trasHablar; this.reproducirAnimacion(p, p.trasHablar, 1); }
+      }
+      if (habla && (!p.voz || this.tiempo - p.voz.desde > p.voz.linea.dur + 0.35)) {
+        const n = (p.voz?.n ?? 0) + 1;
+        p.voz = { linea: lineaDeCharla((p.opciones.semilla ?? 0) + p.id, n), desde: this.tiempo, n };
+      }
+      const boca = habla && p.voz ? p.voz.linea.en(this.tiempo - p.voz.desde) : undefined;
+      const abre = !habla ? 0 : p.lodV2 && boca ? Math.min(1, boca.A * 1.4) : aperturaBoca(this.tiempo, (p.opciones.semilla ?? p.id) + p.id);
       p.boca = (p.boca ?? 0) + (abre - (p.boca ?? 0)) * Math.min(1, step * 24);
       if (p.boca < 0.003) p.boca = 0;
       const cara = this.caras.get(p.modelo);
@@ -2803,9 +2853,12 @@ export class GestorPersonajes {
             habla,
             apertura: p.boca ?? 0,
             texto: p.textoHablaV2,
+            boca,
             emocion: p.emocionV2 ?? (this.animo && p.equipoId === this.animo.equipoId && !p.esJugador ? this.animo.emocion : undefined) ?? (p.estado === "celebrar" ? "sonrisa" : "neutra"),
           });
-          aplicarExpresionMPFB2(cabV2, estadoFacial, Math.min(1, step * 18));
+          aplicarExpresionMPFB2(cabV2, estadoFacial, Math.min(1, step * 30));
+          const w = (k: string) => cabV2!.morphTargetInfluences![cabV2!.morphTargetDictionary![k]] ?? 0;
+          p.modelo.userData.mueveBoca?.(w("visema_A"), w("visema_A") + w("visema_E") * 0.4 + w("visema_O") * 0.4 + w("visema_F") * 0.4 > 0.05);
         }
       }
       const retrato = this.retratos.get(p.modelo);
@@ -2826,7 +2879,7 @@ export class GestorPersonajes {
           this.animarCerca(p, p.acumDt, !sinMovimiento && !modoMuestra && !this.cabezaAvatarOculta);
           this.aplicarCabezaOculta(p);
         } else {
-          this.animarCerca(p, p.acumDt, !sinMovimiento && !modoMuestra && ((!p.fijo && !p.asiento) || !!p.cabizbajo) && dCam < 16);
+          this.animarCerca(p, p.acumDt, !sinMovimiento && !modoMuestra && ((!p.fijo && !p.asiento) || !!p.cabizbajo || !!p.atiende || !!p.voz) && dCam < 16);
         }
         const flash = this.flashes.get(p.modelo);
         if (flash) {

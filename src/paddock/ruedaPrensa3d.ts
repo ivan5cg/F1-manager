@@ -18,7 +18,7 @@ export interface RuedaEscena3D {
   /** Lleva la cámara a quien habla (su id: «tu», «r:<equipo>», «mod», «per:<nombre>») o al plano general (null). */
   enfocar(id: string | null): void;
   /** Quien habla mueve la boca y gesticula (null: nadie). */
-  hablar(id: string | null): void;
+  hablar(id: string | null, texto?: string): void;
   dispose(): void;
 }
 
@@ -155,7 +155,7 @@ export async function montarRuedaPrensa3D(o: {
 
   type Plano = { pos: THREE.Vector3; mira: THREE.Vector3; fov: number };
   // el panel tapa la parte de abajo: se mira un poco más abajo para que las caras queden arriba
-  const bajar = () => (camera.aspect < 1 ? 0.4 : 0.14);
+  const bajar = () => (camera.aspect < 1 ? 0.25 : 0.14);
   const alto = (p: Puesto) => p.y + (p.sentado ? OJOS_SENTADO : OJOS_DE_PIE);
   // plano general: desde la sala, por encima de las primeras filas, con la tarima entera (en vertical, más abierto)
   const general = (): Plano => {
@@ -176,7 +176,7 @@ export async function montarRuedaPrensa3D(o: {
     return {
       pos: new THREE.Vector3(p.x + p.fx * d + u.x * lado, ojos + 0.12, p.z + p.fz * d + u.z * lado),
       mira: new THREE.Vector3(p.x, ojos - 0.05 - bajar(), p.z),
-      fov: camera.aspect < 1 ? 58 : 42,
+      fov: camera.aspect < 1 ? 48 : 35,
     };
   };
   let objetivo = general();
@@ -217,16 +217,14 @@ export async function montarRuedaPrensa3D(o: {
 
   // para revisar el encuadre desde la consola (solo en desarrollo)
   if (import.meta.env?.DEV) (window as any).__rueda3d = { mesa, sala, f, u, puestos, camara: () => camera.position.toArray(), mira: () => camMira.toArray() };
-  let hablando: string | null = null;
   return {
     enfocar(id) {
       enfocado = id && indice.has(id) ? id : null;
       objetivo = enfocado ? planoDe(enfocado) : general();
     },
-    hablar(id) {
-      if (hablando && indice.has(hablando)) montado.personajes.animarNpc(indice.get(hablando)!, reposo(puestos[indice.get(hablando)!]));
-      hablando = id;
-      if (id && indice.has(id)) montado.personajes.animarNpc(indice.get(id)!, charla(puestos[indice.get(id)!]));
+    hablar(id, texto) {
+      if (id && indice.has(id)) montado.personajes.diceSitio(indice.get(id)!, texto, charla(puestos[indice.get(id)!]), reposo(puestos[indice.get(id)!]));
+      else montado.personajes.callaSitios();
     },
     dispose() {
       vivo = false;

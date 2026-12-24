@@ -107,10 +107,10 @@ export function abrirRuedaPrensa(s: SeasonState, onHecho: () => void, opts: { pr
     cast.innerHTML = [...actores.entries()].filter(([id]) => !id.startsWith("per:")).map(([id, a]) => `<div class="reu-ficha" data-actor="${id}"><span class="ico">${a.icono}</span><b>${esc(a.corto)}</b></div>`).join("")
       + `<div class="reu-ficha" data-actor="per"><span class="ico">📰</span><b>Prensa</b></div>`;
   };
-  const resaltar = (id: string | null) => {
+  const resaltar = (id: string | null, texto?: string) => {
     cast.querySelectorAll<HTMLElement>("[data-actor]").forEach((el) => el.classList.toggle("on", el.dataset.actor === id || (el.dataset.actor === "per" && !!id?.startsWith("per:"))));
     escena?.enfocar(id);
-    escena?.hablar(id);
+    escena?.hablar(id, texto);
   };
 
   // ---------------------------------------------------------------- panel
@@ -124,7 +124,7 @@ export function abrirRuedaPrensa(s: SeasonState, onHecho: () => void, opts: { pr
   };
   const decir = (l: LineaRueda, nota?: string) => new Promise<void>((ok) => {
     if (!vivo) return;
-    resaltar(l.quien);
+    resaltar(l.quien, l.texto);
     dlg.hidden = false;
     dlg.innerHTML = `<div class="pdk-dlg pdk-dlg-enc reu-dlg">${cabecera(l.quien)}<div class="pdk-dlg-line">«${esc(l.texto.replace(/^«|»$/g, ""))}»</div>${nota ? `<div class="small dim">${esc(nota)}</div>` : ""}<button type="button" class="reu-seguir" id="rp-seguir">Seguir ›</button></div>`;
     const seguir = () => { dlg.onclick = null; ok(); };
@@ -137,7 +137,7 @@ export function abrirRuedaPrensa(s: SeasonState, onHecho: () => void, opts: { pr
     if (!vivo || enc.resuelto !== undefined) { ok(); return; }
     const d = resolverDialogo(enc, usados);
     const quien = `per:${enc.quien}`;
-    resaltar(quien);
+    resaltar(quien, d.linea);
     dlg.hidden = false;
     dlg.onclick = null;
     dlg.innerHTML = `<div class="pdk-dlg pdk-dlg-enc reu-dlg">${cabecera(quien)}

@@ -3,6 +3,7 @@
 // Adaptador de personajes v2 (MPFB2 + 2 LODs HI/LO + 21 clips mocap/IK + proyección facial + props en palma)
 // para `GestorPersonajes` (`src/paddock/personajes.ts`) y todas las escenas fijas del paddock.
 import { aspectoDe } from "./aspectosV2";
+import { montaBoca } from "./bocaV2";
 import { hazCascos, hazGafas } from "./gafasV2";
 import { corteDe, type CortePelo, type TintePelo } from "./peloV2";
 import { caraAMedida, irisDe, materialOjos, medidasOjos } from "./rasgosV2";
@@ -83,6 +84,8 @@ export interface ConfigTrajeV2 {
 
 /** Prensa: tonos de calle, para que una sala llena no parezca de uniforme. */
 const ROPA_PRENSA = ["#2b323e", "#4a3f38", "#39463c", "#5a5f69", "#6b5a45", "#27364f"];
+/** Camisas y chaquetas de quien va de paisano. */
+const ROPA_CALLE = ["#26344d", "#e4e6ea", "#3b3f46", "#5b2f36", "#8fa3b8", "#2f4238"];
 const ROPA_INVITADAS = ["#7a2f3b", "#2f4a5f", "#4b3a57", "#8a7a66", "#26443d"];
 
 /**
@@ -134,6 +137,7 @@ function colorMedioPelo(modelo: THREE.Object3D, peinado: string): THREE.Color {
 /** Color de la prenda de arriba. Solo la gente del equipo (y sus aficionados) lleva el color del equipo. */
 export function colorPrendaV2(o: OpcionesPersonaje): string {
   const k = Math.floor(Math.abs(o.semilla ?? 0) / 17);
+  if (o.deCalle) return ROPA_CALLE[k % ROPA_CALLE.length];
   switch (o.rol) {
     case "periodista": return ROPA_PRENSA[k % ROPA_PRENSA.length];
     case "vip": return ROPA_INVITADAS[k % ROPA_INVITADAS.length];
@@ -280,7 +284,7 @@ export function construirPersonajeV2(
 
   const rostroReal = o.nombre ? ROSTROS_POR_NOMBRE.get(o.nombre.trim().toLowerCase()) : undefined;
   const usarFoto = !!rostroReal;
-  const cfg = trajeParaRolV2(rol, sexo, o.ropaJefe);
+  const cfg = o.deCalle ? trajeParaRolV2("jefe", sexo, ([undefined, "traje", "chaqueta"] as const)[Math.abs(o.semilla ?? 0) % 3]) : trajeParaRolV2(rol, sexo, o.ropaJefe);
 
   let peloActivo = "Pelo_corto";
   let mostrarCasquete = true;
@@ -338,7 +342,7 @@ export function construirPersonajeV2(
     return matsClon.get(m);
   };
 
-  let cabeza: any = null, ojos: any = null;
+  let cabeza: any = null, cabezaComun: any = null, ojos: any = null;
   clon.traverse((obj: any) => {
     if (!obj.isMesh) return;
     obj.frustumCulled = false;
@@ -372,6 +376,7 @@ export function construirPersonajeV2(
       ojos = obj.geometry;
       return;
     }
+    if (n === "Cabeza_base") cabezaComun = obj.geometry;
     if (n === "Cabeza_base" && cara) { cabeza = obj; return; }
     if (n === "Cabeza_base") {
       obj.geometry = obj.geometry.clone();
@@ -417,7 +422,7 @@ export function construirPersonajeV2(
             cinturaY: cfg.cinturaY,
             escala: sexo === "mujer" ? 0.808 : 1,
             color2Hex: o.color2,
-            marcas: nombreEquipo && visteEquipo(rol) ? marcasEquipo(nombreEquipo, cfg.todoMono) : null,
+            marcas: nombreEquipo && !o.deCalle && visteEquipo(rol) ? marcasEquipo(nombreEquipo, cfg.todoMono) : null,
           });
         } else {
           m.needsUpdate = true;
@@ -465,6 +470,8 @@ export function construirPersonajeV2(
       malla.skeleton.bones[k].add(cuello);
     }
   }
+
+  if (cabeza && lod === "hi") montaBoca(clon, cabeza, sexo, cabezaComun);
 
   clon.scale.setScalar(ESCALA_V2[sexo]);
   const mixer = new THREE.AnimationMixer(clon);

@@ -26,7 +26,7 @@ const POR_SALA: Record<string, Contenido[]> = {
   oficina_tecnica: ["vuelta", "circuito", "equipo"],
   direccion_carrera: ["circuito", "crono", "vuelta", "pilotos"],
   sala_prensa: ["crono", "circuito"],
-  hospitality_baja: ["crono", "equipo"],
+  hospitality_baja: ["equipo", "crono", "circuito"],
   hospitality_terraza: ["pilotos", "equipo"],
   fabrica: ["vuelta", "circuito", "equipo"],
   zona_mixta: ["circuito", "equipo"],
