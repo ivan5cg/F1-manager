@@ -102,7 +102,7 @@ function garaje(c: Ctx) {
 }
 
 function hospitality(c: Ctx) {
-  const { o, techo: t, atlas, e, EQL, EQ2, W, D, H } = c, tela = acabado(e.color, 0.8), gris = acabado("#8d9299", 0.9);
+  const { o, techo: t, atlas, e, EQL, EQ2, H } = c, tela = acabado(e.color, 0.8), gris = acabado("#8d9299", 0.9);
   techoLiso(c, CIELO_RASO); t.caja(6.4, 0.06, 5.0, -5.4, H - 0.1, -3.2, NOGAL, "b"); t.caja(5.6, 0.06, 4.4, 0.4, H - 0.1, 2.6, NOGAL, "b");
   for (const [x, z] of [[-7.4, 1.8], [-4.4, 1.8], [-1.6, -4.4], [1.6, -4.4], [6.2, -3.6], [6.4, 2.6], [-6.4, 4.4]]) luzTecho(t, 1.3, 0.16, x, H, z); for (const x of [-1.4, 0.4, 2.2]) luzTecho(t, 0.18, 3.6, x, H - 0.1, 2.6);
   // suelos: roble en la zona común, alfombra del equipo en la entrada y otra en cada salón
@@ -115,6 +115,25 @@ function hospitality(c: Ctx) {
   enPared(c, "der", () => { ventanal(c, 4.6, 1.75, 2.6, 0.95); });
   enPared(c, "frente", () => { for (const s of [-1, 1]) ventanal(c, 5.2, 2.1, s * 4.7, 0.65, false); o.caja(2.3, 0.44, 0.03, 0, 2.62, 0.02, EQL, "f"); o.cartel(1.7, 0.42, 0, 2.63, 0.04, atlas.chico("SALIDA")); });
   for (const [x, z] of [[-6, 0], [-2.5, -1.5], [1.5, 0.5]]) colgante(o, x, z, 2.35, H, acabado("#b08a4a", 0.35, 0.6)); for (let k = 0; k < 4; k++) colgante(o, -7 + k * 1.0, -3.9, 2.3, H, NEGRO);
+  // sala de reuniones: moqueta, pared de nogal con la pantalla enmarcada en luz y pizarra con las estrategias
+  suelo(o, 3.75, 4.65, 5.55, -3.42, acabado("#2f3743", 0.95, 0, MOQUETA), 0.013); suelo(o, 3.75, 0.07, 5.55, -1.16, EQL, 0.0145); luzTecho(t, 2.4, 0.2, 6.2, H, -3.6); luzTecho(t, 0.2, 2.6, 4.2, H, -3.6);
+  enPared(c, "fondo", () => {
+    o.caja(3.78, H, 0.02, 5.57, 0, 0.011, acabado("#7a5233", 0.45, 0, PARQUE), "f"); o.caja(3.78, 0.1, 0.03, 5.57, 0, 0.016, NEGRO, "ft"); o.caja(2.5, 1.65, 0.012, 5.7, 0.85, 0.026, c.oscuro, "f");
+    for (const y of [0.85, 2.5]) o.foco(2.5, 0.02, 0.012, 5.7, y, 0.034); o.nombreGrande(1.5, 0.19, 5.7, 2.78, 0.03, e.nombre, atlas);
+  });
+  { const M0 = o.M.clone(); o.M.multiply(new THREE.Matrix4().makeRotationY(-Math.PI / 2).setPosition(7.445, 0, -4.15)); // x local, a lo largo de la pared (hacia +z de la sala)
+    o.caja(3.3, H, 0.012, 0, 0, 0.007, ACUSTICO, "f"); o.caja(3.3, 0.05, 0.02, 0, 0.8, 0.014, EQL, "ft");
+    o.caja(2.3, 1.25, 0.02, 0, 1.0, 0.016, ALUMINIO); o.caja(2.22, 1.17, 0.004, 0, 1.04, 0.028, acabado("#eceff0", 0.25), "f"); o.caja(1.2, 0.03, 0.08, 0, 0.97, 0.06, ALUMINIO);
+    const duro = acabado("#d9dde0", 0.6), medio = acabado("#e8b81f", 0.6), blando = acabado("#d02a26", 0.6), tinta = acabado("#25324a", 0.7), roja = acabado("#c0282d", 0.7);
+    [[[0.42, medio], [0.62, duro], [0, duro]], [[0.3, blando], [0.4, medio], [0.34, duro]], [[0.55, duro], [0.26, medio], [0.23, blando]]].forEach((tandas, f) => { // tres planes de neumáticos
+      const y = 1.92 - f * 0.17; let x = -0.72; o.caja(0.07, 0.07, 0.002, -0.9, y, 0.032, f ? tinta : roja, "f");
+      for (const [w, m] of tandas as [number, Acabado][]) { if (!w) continue; o.caja(w - 0.012, 0.085, 0.002, x + w / 2, y - 0.005, 0.032, tinta, "f"); o.caja(w - 0.028, 0.069, 0.002, x + w / 2, y + 0.003, 0.034, m, "f"); x += w; }
+    });
+    for (let k = 0; k < 9; k++) { const x0 = -0.95 + k * 0.11, y = (n: number) => 1.18 + 0.14 * Math.abs(Math.sin(n * 0.9)) + 0.018 * n; o.viga([x0, y(k), 0.033], [x0 + 0.11, y(k + 1), 0.033], 0.008, roja); } o.caja(1.05, 0.008, 0.002, -0.45, 1.13, 0.032, tinta, "f"); o.caja(0.008, 0.42, 0.002, -0.97, 1.13, 0.032, tinta, "f");
+    for (let k = 0; k < 5; k++) o.caja(0.62 - 0.13 * (k % 3), 0.014, 0.002, 0.62 - 0.065 * (k % 3), 1.42 - k * 0.075, 0.032, k === 2 ? roja : tinta, "f");
+    o.M.copy(M0); }
+  // en la mesa, dos portátiles abiertos y la jarra de agua
+  for (const [x, z, g] of [[6.2, -4.02, Math.PI], [6.2, -3.2, 0]]) { const M0 = o.M.clone(); o.M.multiply(new THREE.Matrix4().makeRotationY(g).setPosition(x, 0.765, z)); o.caja(0.32, 0.014, 0.22, 0, 0, 0, ALUMINIO); o.M.multiply(new THREE.Matrix4().makeRotationX(-0.32).setPosition(0, 0.012, -0.11)); o.caja(0.32, 0.21, 0.01, 0, 0, 0, GRAFITO); o.luzFija.cara(o.M, [-0.148, 0.012, 0.006], [0.148, 0.012, 0.006], [0.148, 0.198, 0.006], [-0.148, 0.198, 0.006], new THREE.Color(0.05, 0.16, 0.30), []); o.M.copy(M0); }
   // un taburete bajo cada uno de los que están sentados a la barra (la pieza solo trae los de los extremos, vacíos)
   for (const x of TABURETES_BARRA.x) { const z = TABURETES_BARRA.z, y = TABURETES_BARRA.alto; o.redondo(0.2, 0.2, 0.015, x, 0.013, z, ALUMINIO, 14); o.redondo(0.025, 0.025, y - 0.07, x, 0.02, z, ALUMINIO, 8, false); o.redondo(0.19, 0.19, 0.06, x, y - 0.06, z, NEGRO, 16); }
   // segundo salón: sofá con mesa baja, y jardinera que separa el rincón del otro
@@ -249,6 +268,7 @@ function fabrica(c: Ctx) {
 
   // ---- túnel de viento: la pieza traía un bloque macizo; aquí es una cámara con ventana, ventilador, cinta y maqueta
   c.quitar.push([-11.3, 0.013, -7.1, -2.15, 3.7, -3.3]);
+  for (const z of [-4.5, 0, 4.5]) c.quitar.push([-11.85, 4.6, z - 0.6, 11.85, 5.5, z + 0.6]); // cerchas: cruzaban por delante en la vista general
   const X0 = -11, X1 = -2.2, xc = (X0 + X1) / 2, L = X1 - X0;
   o.caja(L, 0.34, 3.7, xc, 0, -5.2, gris); o.caja(L, 0.3, 3.7, xc, 3.2, -5.2, gris); o.caja(L, 0.05, 3.72, xc, 3.5, -5.2, EQL, "rlfa"); o.caja(L, 2.9, 0.1, xc, 0.34, -7.0, claro, "f");
   for (const x of [X0 + 0.1, -8.7, -4.4, X1 - 0.1]) o.caja(0.16, 2.9, 0.16, x, 0.34, -3.44, GRAFITO); o.caja(L, 0.08, 0.2, xc, 0.34, -3.42, GRAFITO); o.caja(L, 0.12, 0.2, xc, 3.1, -3.42, GRAFITO);

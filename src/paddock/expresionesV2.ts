@@ -2,6 +2,8 @@
 // Motor puro de expresiones faciales, parpadeo natural y visemas básicos (A/E/O/M/F) sincronizados
 // con texto en español para los shape keys de `Cabeza_base` (MPFB2).
 
+import type { PesosBoca } from "./hablaV2";
+
 export const SHAPE_KEYS_V2 = [
   "parpadeo",
   "visema_A",
@@ -82,6 +84,8 @@ export function calcularEstadoFacialV2(opts: {
   apertura?: number;
   texto?: string;
   emocion?: EmocionFacialV2;
+  /** Boca de lo que está diciendo (hablaV2.ts): manda sobre `texto` y `apertura`. */
+  boca?: PesosBoca;
 }): EstadoFacialV2 {
   const e: EstadoFacialV2 = {
     parpadeo: parpadeoNatural(opts.tiempo, opts.semilla),
@@ -94,7 +98,9 @@ export function calcularEstadoFacialV2(opts: {
     enfado: 0,
   };
 
-  if (opts.habla) {
+  if (opts.boca) {
+    for (const k of ["A", "E", "O", "M", "F"] as const) e[`visema_${k}`] = opts.boca[k];
+  } else if (opts.habla) {
     const amp = Math.max(0, Math.min(1, opts.apertura ?? 0.85));
     const visemas = opts.texto ? textoAVisemas(opts.texto) : [];
     if (visemas.length > 0) {
@@ -128,6 +134,8 @@ export function calcularEstadoFacialV2(opts: {
       break;
   }
 
+  // hablando, la sonrisa se recoge: con las comisuras fijas los labios casi no se movían
+  if (opts.boca) e.sonrisa *= 0.6;
   return e;
 }
 

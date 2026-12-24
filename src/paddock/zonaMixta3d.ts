@@ -14,7 +14,7 @@ import type { FichaVisualJefe } from "./jefes";
 export interface ZonaMixtaEscena3D {
   /** Lleva la cámara a quien habla («tu» o «per:<nombre>») o al plano general (null). */
   enfocar(id: string | null): void;
-  hablar(id: string | null): void;
+  hablar(id: string | null, texto?: string): void;
   dispose(): void;
 }
 
@@ -146,7 +146,7 @@ export async function montarZonaMixta3D(o: {
   redimensionar();
 
   type Plano = { pos: THREE.Vector3; mira: THREE.Vector3; fov: number };
-  const bajar = () => (camera.aspect < 1 ? 0.38 : 0.12);
+  const bajar = () => (camera.aspect < 1 ? 0.26 : 0.12);
   // general: desde detrás de los periodistas, contigo de frente ante el fondo
   const general = (): Plano => ({
     pos: new THREE.Vector3(cx + 1.55, 2.0, zPerio + (camera.aspect < 1 ? 2.6 : 2.1)),
@@ -157,10 +157,10 @@ export async function montarZonaMixta3D(o: {
     const p = puestos[indice.get(id) ?? -1];
     if (!p) return general();
     if (p.id === "tu") {
-      return { pos: new THREE.Vector3(cx + 0.5, 1.7, zPerio + 0.3), mira: new THREE.Vector3(cx, 1.55 - bajar(), zTu), fov: camera.aspect < 1 ? 56 : 40 };
+      return { pos: new THREE.Vector3(cx + 0.5, 1.7, zPerio + 0.3), mira: new THREE.Vector3(cx, 1.55 - bajar(), zTu), fov: camera.aspect < 1 ? 44 : 32 };
     }
     const lado = p.x >= cx ? 0.75 : -0.75;
-    return { pos: new THREE.Vector3(p.x + lado, 1.62, zTu - 0.2), mira: new THREE.Vector3(p.x, 1.45 - bajar() * 0.6, p.z), fov: camera.aspect < 1 ? 62 : 46 };
+    return { pos: new THREE.Vector3(p.x + lado, 1.62, zTu - 0.2), mira: new THREE.Vector3(p.x, 1.45 - bajar() * 0.6, p.z), fov: camera.aspect < 1 ? 50 : 38 };
   };
   let objetivo = general();
   const camPos = objetivo.pos.clone(), camMira = objetivo.mira.clone();
@@ -199,16 +199,14 @@ export async function montarZonaMixta3D(o: {
   });
   if (import.meta.env?.DEV) (window as any).__zona3d = { renderer, scene: montado.scene, camera, cx, zTu, zPerio, puestos, camara: () => camera.position.toArray() };
 
-  let hablando: string | null = null;
   return {
     enfocar(id) {
       enfocado = id && indice.has(id) ? id : null;
       objetivo = enfocado ? planoDe(enfocado) : general();
     },
-    hablar(id) {
-      if (hablando && indice.has(hablando)) montado.personajes.animarNpc(indice.get(hablando)!, reposo());
-      hablando = id;
-      if (id && indice.has(id)) montado.personajes.animarNpc(indice.get(id)!, charla());
+    hablar(id, texto) {
+      if (id && indice.has(id)) montado.personajes.diceSitio(indice.get(id)!, texto, charla(), reposo());
+      else montado.personajes.callaSitios();
     },
     dispose() {
       vivo = false;

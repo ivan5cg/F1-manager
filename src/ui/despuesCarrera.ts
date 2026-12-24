@@ -26,7 +26,7 @@ const en3d = (modo?: "2d") => modo !== "2d" && (loadPrefs().paddock ?? "3d") ===
 const calidad = (): 0 | 1 | 2 => { const q = loadPrefs().calidad3d; return q === 0 || q === 1 || q === 2 ? q : 1; };
 
 interface Actor { nombre: string; corto: string; papel: string; tag: string; icono: string }
-interface Escena { enfocar(id: string | null): void; hablar(id: string | null): void; dispose(): void }
+interface Escena { enfocar(id: string | null): void; hablar(id: string | null, texto?: string): void; dispose(): void }
 
 /** Un escenario con su panel: decir una línea, preguntar con opciones y cerrar. Lo comparten la zona mixta y el debrief. */
 function escenario(titulo: string, actores: Map<string, Actor>, onSalir: () => void) {
@@ -57,10 +57,10 @@ function escenario(titulo: string, actores: Map<string, Actor>, onSalir: () => v
       cast.hidden = false;
       cast.innerHTML = [...actores.entries()].map(([id, a]) => `<div class="reu-ficha" data-actor="${id}"><span class="ico">${a.icono}</span><b>${esc(a.corto)}</b></div>`).join("");
     },
-    resaltar(id: string | null) {
+    resaltar(id: string | null, texto?: string) {
       cast.querySelectorAll<HTMLElement>("[data-actor]").forEach((el) => el.classList.toggle("on", el.dataset.actor === id));
       st.escena?.enfocar(id);
-      st.escena?.hablar(id);
+      st.escena?.hablar(id, texto);
     },
     cabecera(id: string | null, titulo?: string, sub?: string) {
       const a = id ? actores.get(id) : undefined;
@@ -69,7 +69,7 @@ function escenario(titulo: string, actores: Map<string, Actor>, onSalir: () => v
     decir(quien: string, texto: string, nota?: string) {
       return new Promise<void>((ok) => {
         if (!st.vivo) return;
-        st.resaltar(quien);
+        st.resaltar(quien, texto);
         dlg.hidden = false;
         dlg.innerHTML = `<div class="pdk-dlg pdk-dlg-enc reu-dlg">${st.cabecera(quien)}<div class="pdk-dlg-line">«${esc(texto.replace(/^«|»$/g, ""))}»</div>${nota ? `<div class="small dim">${esc(nota)}</div>` : ""}<button type="button" class="reu-seguir" id="dc-seguir">Seguir ›</button></div>`;
         const seguir = () => { dlg.onclick = null; ok(); };
@@ -82,7 +82,7 @@ function escenario(titulo: string, actores: Map<string, Actor>, onSalir: () => v
       return new Promise<{ i: number; texto: string }>((ok) => {
         if (!st.vivo) return;
         const d = resolverDialogo(enc, usados);
-        st.resaltar(quien);
+        st.resaltar(quien, linea ?? d.linea);
         dlg.hidden = false;
         dlg.onclick = null;
         dlg.innerHTML = `<div class="pdk-dlg pdk-dlg-enc reu-dlg">${st.cabecera(quien, undefined, sub)}
@@ -265,6 +265,8 @@ function abrirDebrief(s: SeasonState, tc: TrasCarrera, guardar: () => void, sigu
         fichaJefe: jefe.ficha,
         pilotos: tc.pilotos.map((p) => ({ id: `p${p.carId}`, nombre: p.nombre, ingeniero: `i${p.carId}` })),
         animos: animosDebrief(s, tc),
+        gp: String(CIRCUITS[tc.circuitId]?.gp ?? "").replace("Gran Premio de ", "GP de ") || undefined,
+        trazado: CIRCUITS[tc.circuitId]?.puntos,
         calidad: calidad(),
         semilla: s.seed + tc.ronda,
       }))

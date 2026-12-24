@@ -133,10 +133,10 @@ export function abrirReunion(s: SeasonState, onHecho: () => void, onVolver: () =
     cast.hidden = false;
     cast.innerHTML = [...actores.entries()].map(([id, a]) => `<div class="reu-ficha" data-actor="${id}"><span class="ico">${a.icono}</span><b>${esc(a.corto)}</b></div>`).join("");
   };
-  const resaltar = (id: string | null) => {
+  const resaltar = (id: string | null, texto?: string) => {
     cast.querySelectorAll<HTMLElement>("[data-actor]").forEach((el) => el.classList.toggle("on", el.dataset.actor === id));
     escena?.enfocar(id);
-    escena?.hablar(id);
+    escena?.hablar(id, texto);
   };
 
   // ---------------------------------------------------------------- panel: una frase o una elección
@@ -151,7 +151,7 @@ export function abrirReunion(s: SeasonState, onHecho: () => void, onVolver: () =
   const decir = (l: LineaReunion) => new Promise<void>((ok) => {
     if (!vivo) return;
     const id = idDe(l.quien);
-    resaltar(id);
+    resaltar(id, l.texto);
     dlg.hidden = false;
     dlg.innerHTML = `<div class="pdk-dlg pdk-dlg-enc reu-dlg">${cabecera(id)}<div class="pdk-dlg-line">«${esc(l.texto)}»</div><button type="button" class="reu-seguir" id="reu-seguir">Seguir ›</button></div>`;
     const seguir = () => { dlg.onclick = null; ok(); };
@@ -163,7 +163,7 @@ export function abrirReunion(s: SeasonState, onHecho: () => void, onVolver: () =
   interface Opcion<T> { valor: T; html: string }
   const elegir = <T>(id: string | null, titulo: string, sub: string, ops: Opcion<T>[]) => new Promise<T>((ok) => {
     if (!vivo) return;
-    resaltar(id);
+    resaltar(id, titulo);
     if (!id) escena?.enfocar(null);
     dlg.hidden = false;
     dlg.onclick = null;
@@ -278,6 +278,8 @@ export function abrirReunion(s: SeasonState, onHecho: () => void, onVolver: () =
         pilotos: d.pilotos.map((p) => ({ id: `p${p.carId}`, nombre: p.nombre, ingeniero: `i${p.carId}` })),
         calidad,
         semilla: st.seed,
+        gp: String(CIRCUITS[st.circuitId]?.gp ?? "").replace("Gran Premio de ", "GP de ") || undefined,
+        trazado: CIRCUITS[st.circuitId]?.puntos,
       }))
       .then((e) => {
         if (!vivo) { e?.dispose(); return; }

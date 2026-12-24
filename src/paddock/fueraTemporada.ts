@@ -653,7 +653,7 @@ export async function abrirMercado3D(opts: OpcionesMercado3D): Promise<() => voi
   opts.mios.slice(0, 2).forEach((m, i) => {
     const s = sitio.get(SITIOS_MESA.pilotos[i]);
     if (!s) return;
-    puestos.push({ s, rol: "piloto", anim: i ? "sentado" : "sentado_hablar", color: mio.color, color2: mio.color2, opciones: opcionesDePiloto(m.nombre, mio.color, mio.color2 ?? "#f4f4f4", { equipoId: mio.id }) });
+    puestos.push({ s, rol: "piloto", anim: i ? "sentado" : "sentado_hablar", color: mio.color, color2: mio.color2, opciones: opcionesDePiloto(m.nombre, mio.color, mio.color2 ?? "#f4f4f4", { equipoId: mio.id, deCalle: true }) });
     rotulos.push({ id: `mio_${m.abrev}`, etiqueta: m.nombre, icono: m.noRenueva ? "⚠️" : "🏎️", color: mio.color, x: s.x, y: 0, z: s.z, destacado: m.noRenueva, alTocar: () => tarjetaMio(m) });
   });
   for (const nombre of SITIOS_MESA.agentes) {
@@ -667,7 +667,7 @@ export async function abrirMercado3D(opts: OpcionesMercado3D): Promise<() => voi
     const s = sitio.get(nombre);
     if (!s || puestos.length >= limite) continue;
     const dePie = nombre.startsWith("SITIO_de_pie");
-    puestos.push({ s, rol: "piloto", anim: dePie ? (puestos.length % 2 ? "hablar" : "parado") : "sentado", color: colorDe(c), color2: "#f4f4f4", opciones: opcionesDePiloto(c.nombre, colorDe(c), "#f4f4f4", { equipoId: c.equipoId }) });
+    puestos.push({ s, rol: "piloto", anim: dePie ? (puestos.length % 2 ? "hablar" : "parado") : "sentado", color: colorDe(c), color2: "#f4f4f4", opciones: opcionesDePiloto(c.nombre, colorDe(c), "#f4f4f4", { equipoId: c.equipoId, deCalle: true }) });
     rotulos.push({
       id: `cand_${c.abrev}`, etiqueta: c.nombre, icono: c.tanteo?.estado === "tanteado" ? "🤝" : c.tanteo ? "💬" : "👤",
       color: colorDe(c), x: s.x, y: 0, z: s.z, destacado: !!c.tanteo, alTocar: () => tarjetaCandidato(c),

@@ -24,7 +24,7 @@ export interface ReunionEscena3D {
   /** Lleva la cámara a quien habla (por su id) o al plano general (null). */
   enfocar(id: string | null): void;
   /** Quien habla mueve la boca y gesticula; los demás escuchan (null: nadie). */
-  hablar(id: string | null): void;
+  hablar(id: string | null, texto?: string): void;
   dispose(): void;
 }
 
@@ -56,6 +56,9 @@ export async function montarReunion3D(o: {
   semilla: number;
   /** Cómo llega cada uno (por su id): en el debrief, según acabó su carrera. */
   animos?: Record<string, TonoPartida>;
+  /** Gran premio y trazado, para la pantalla de la sala. */
+  gp?: string;
+  trazado?: number[][];
 }): Promise<ReunionEscena3D | null> {
   let vivo = true;
   const montado: InteriorMontado | null = await montarInterior3D({
@@ -67,6 +70,8 @@ export async function montarReunion3D(o: {
     semilla: o.semilla,
     estaVivo: () => vivo,
     sinPoblar: true,
+    gp: o.gp,
+    pantallas: { trazado: o.trazado },
   });
   if (!montado) return null;
 
@@ -163,7 +168,7 @@ export async function montarReunion3D(o: {
   /** Un plano: dónde está la cámara, a qué mira y su campo vertical (más abierto en vertical, que el móvil es estrecho). */
   type Plano = { pos: THREE.Vector3; mira: THREE.Vector3; fov: number };
   // el panel tapa la parte de abajo: se mira un poco más abajo para que las caras queden arriba
-  const bajar = () => (camera.aspect < 1 ? 0.42 : 0.16);
+  const bajar = () => (camera.aspect < 1 ? 0.27 : 0.16);
   // plano general: picado desde detrás de tu silla, con los pilotos y sus ingenieros de cara (en horizontal, también
   // el estratega). En vertical, centrado y más abierto: si no, solo cabe una pareja.
   const general = (): Plano => camera.aspect < 1
@@ -186,7 +191,7 @@ export async function montarReunion3D(o: {
     return {
       pos: new THREE.Vector3(p.x + p.fx * d + lado.x * l, ojos + 0.12, p.z + p.fz * d + lado.z * l),
       mira: new THREE.Vector3(p.x, ojos - 0.05 - bajar(), p.z),
-      fov: camera.aspect < 1 ? 60 : 46,
+      fov: camera.aspect < 1 ? 46 : 36,
     };
   };
   let objetivo = general();
@@ -226,17 +231,15 @@ export async function montarReunion3D(o: {
   });
 
   // para revisar el encuadre desde la consola (solo en desarrollo)
-  if (import.meta.env?.DEV) (window as any).__reunion3d = { centro, u, v, puestos, sillas, camara: () => camera.position.toArray(), mira: () => camMira.toArray() };
-  let hablando: string | null = null;
+  if (import.meta.env?.DEV) (window as any).__reunion3d = { renderer, scene: montado.scene, camera, centro, u, v, puestos, sillas, camara: () => camera.position.toArray(), mira: () => camMira.toArray() };
   return {
     enfocar(id) {
       enfocado = id;
       objetivo = id ? planoDe(id) : general();
     },
-    hablar(id) {
-      if (hablando && indice.has(hablando)) montado.personajes.animarNpc(indice.get(hablando)!, reposo(puestos[indice.get(hablando)!]));
-      hablando = id;
-      if (id && indice.has(id)) montado.personajes.animarNpc(indice.get(id)!, charla(puestos[indice.get(id)!]));
+    hablar(id, texto) {
+      if (id && indice.has(id)) montado.personajes.diceSitio(indice.get(id)!, texto, charla(puestos[indice.get(id)!]), reposo(puestos[indice.get(id)!]));
+      else montado.personajes.callaSitios();
     },
     dispose() {
       vivo = false;
