@@ -290,26 +290,11 @@
     9
   ],
   "bridges": [
-    {
-      "s": 1236,
-      "brand": 0,
-      "right": 13.3,
-      "left": 101.2,
-      "angle": 12.6
-    },
-    {
-      "s": 1955,
-      "brand": 5,
-      "right": 20,
-      "left": 98.5,
-      "angle": -17.7
-    },
-    {
-      "s": 5315,
-      "brand": 1,
-      "right": 11,
-      "left": 12
-    }
+    { "s": 1236, "brand": 0, "right": 13.3, "left": 101.2, "angle": 12.6 },
+    { "s": 1955, "brand": 5, "right": 20, "left": 98.5, "angle": -17.7 },
+    { "s": 5315, "brand": 1, "right": 11, "left": 12 },
+    { "s": 5849, "right": 17, "left": 16, "cantilever": -1, "width": 12 },
+    { "s": 5973, "right": 17, "left": 16, "cantilever": -1, "width": 14 }
   ],
   "bankings": [
     {

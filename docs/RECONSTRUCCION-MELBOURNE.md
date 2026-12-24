@@ -134,6 +134,6 @@ Se han mirado todas las curvas desde arriba, las principales a bordo, la calle d
 - **Los pianos de las curvas 5, 8 y 9 y los interiores de la 10 y la 12**: en 2022 no hay base blanca, así que no se han puesto.
 - Colores, alturas y formas de los pianos y las defensas.
 - Los cambios del circuito posteriores a marzo de 2022.
-- **Peraltes**: no se han medido. El modelo de alturas de 5 m no basta.
+- **Peraltes**: medidos el 24-12-2026 en el modelo de 5 m, que en Spa da un error p95 de 0,5°. Ninguna curva llega a 2°, así que no se ha puesto ninguno.
 - El umbral de adelantamientos con más carreras: las tandas de 6 varían hasta 6 entre sí.
 - Vídeo a bordo real y rendimiento en un móvil.

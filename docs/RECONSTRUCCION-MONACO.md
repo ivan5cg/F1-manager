@@ -143,6 +143,6 @@ Se han mirado todas las curvas desde arriba y a bordo, el túnel por dentro, la 
 ## Sin comprobar
 
 - No hay ninguna foto con el circuito montado posterior a 2014. Los muros y pianos pueden haber cambiado, sobre todo de Tabac a la Piscina.
-- Peraltes: no se han medido.
+- Peraltes: el modelo de 1 m del IGN no sirve para medirlos (24-12-2026). Los muros, los edificios y el túnel se meten en los cortes: salen 19° en 2000 m y 11° en 415 m, y el residuo p90 es de 18 cm, frente a 1 cm en Montreal. Además, el motor no admite peraltes con `escalones`.
 - El agua del puerto empieza más lejos de la pista que en la realidad, y hay casas en el muelle que no existen.
 - No se ha contrastado con vídeo a bordo real ni medido en un móvil.

@@ -139,8 +139,8 @@ En la foto se ven diez. Se han puesto nueve, en su metro real, y sustituyen a lo
 
 **Gradas**: vistas en planta, coinciden en sitio la principal y las de fuera de las curvas 1, 6, 8, 9, 10, 12 y 14. No se han movido. Diferencias:
 
-- Falta la de fuera de la curva 4, al este (hacia 1150 m).
-- Sobra una en el interior de la curva 11 (hacia 3930 m), donde en la foto hay una pista de arena.
+- La de fuera de la curva 4, al este, está puesta desde el 24-12-2026 (`straightStands`).
+- La del interior de la curva 11 (hacia 3930 m), donde en la foto hay una pista de arena, está quitada (`noStandZones`).
 - En la foto solo tiene techo la principal. En el juego llevan techo casi todas.
 - La cubierta principal está partida en la foto, con un hueco de 134 a 156 m. En el juego es continua.
 

@@ -96,8 +96,9 @@ Los ven todos los jugadores.
 | 3745 | Paso entre las dos gradas del estadio | **Sin poner** |
 
 - **Árboles**: quitados del triángulo de las curvas 4 a 7, donde uno caía sobre el asfalto del enlace.
-- **Gradas**: no se han tocado. En la foto no hay gradas por dentro de las curvas 2 y 3, y el juego pone dos. Falta la grada norte del estadio.
-- **El estadio del juego** es un campo de béisbol a la derecha de la curva 13. El campo real está dentro de la recta trasera, y la pista pasa por medio de las gradas del Foro Sol.
+- **Gradas**: no se han tocado. La norte del estadio está puesta desde el 24-12-2026. Las dos de dentro de las curvas 2 y 3 no salen en la foto de 2021, pero sí en la de 2025, y se quedan.
+- **El campo de béisbol** estaba a la derecha de la curva 13. Ahora está en su sitio real, dentro del trazado, a la derecha de la recta principal.
+- **El viaducto de 691 m** se dibuja como puente de carretera.
 
 ## Comprobaciones
 

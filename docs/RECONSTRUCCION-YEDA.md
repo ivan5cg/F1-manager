@@ -84,7 +84,7 @@ Lo ven todos los jugadores.
 | 5315 | Pórtico | El que estaba en 5190 m |
 | 603–637 y 4130–4164 | Un edificio sobre las dos calzadas | **Sin poner** |
 | 4380–4418 | Otro edificio, que tapa también la salida de boxes en 316–335 m | **Sin poner** |
-| 5840–5858 y 5963–5984 | Dos viaductos sobre la pista y la entrada a boxes | **Sin poner** |
+| 5849 y 5973 | Dos viaductos sobre la pista y la entrada a boxes | Puestos el 24-12-2026. Acaban en voladizo por boxes y antes de las casas del juego |
 | 210, 3325, 3922, 4687 y 5738 | Pórticos finos | **Sin poner** |
 
 - Los tres se dibujan con y sin la reconstrucción, y sus pilares quedan fuera de la pista y de la calle de boxes. El sitio de los pilares es el de los extremos en la foto. El apoyo intermedio de las pasarelas no se dibuja.

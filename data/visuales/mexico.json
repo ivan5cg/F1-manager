@@ -239,41 +239,12 @@
     4
   ],
   "bridges": [
-    {
-      "s": 280,
-      "brand": 4,
-      "right": 22.8,
-      "left": 38.5,
-      "angle": -1
-    },
-    {
-      "s": 667,
-      "brand": 13,
-      "right": 15.3,
-      "left": 23.1,
-      "angle": 1
-    },
-    {
-      "s": 1333,
-      "brand": 1,
-      "right": 22.9,
-      "left": 23.9,
-      "angle": -4
-    },
-    {
-      "s": 1637,
-      "brand": 6,
-      "right": 17.4,
-      "left": 29.5,
-      "angle": -3
-    },
-    {
-      "s": 3793,
-      "brand": 8,
-      "right": 20,
-      "left": 29.6,
-      "angle": -1
-    }
+    { "s": 280, "brand": 4, "right": 22.8, "left": 38.5, "angle": -1 },
+    { "s": 667, "brand": 13, "right": 15.3, "left": 23.1, "angle": 1 },
+    { "s": 691, "right": 20, "left": 30, "width": 10 },
+    { "s": 1333, "brand": 1, "right": 22.9, "left": 23.9, "angle": -4 },
+    { "s": 1637, "brand": 6, "right": 17.4, "left": 29.5, "angle": -3 },
+    { "s": 3793, "brand": 8, "right": 20, "left": 29.6, "angle": -1 }
   ],
   "forestCorridors": [
     [
@@ -294,5 +265,8 @@
       1,
       75
     ]
+  ],
+  "straightStands": [
+    { "s": 3665, "side": 1, "offset": 66, "length": 118, "depth": 25 }
   ]
 }

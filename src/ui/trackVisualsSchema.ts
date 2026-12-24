@@ -175,6 +175,8 @@ export interface TrackBridge {
   angle?: number;
   /** Lado que acaba en voladizo, sin pilar: 1 derecha, -1 izquierda. */
   cantilever?: -1 | 1;
+  /** Puente de carretera: metros de fondo de la calzada, a lo largo de la pista. Se dibuja sin rótulos. */
+  width?: number;
 }
 
 export interface TrackOverArch {
@@ -194,6 +196,19 @@ export interface TrackCastleWall {
   s1: number;
   /** Lado principal de la muralla (-1 izquierda, +1 derecha, 0 ambos lados). */
   side?: -1 | 0 | 1;
+}
+
+/** Grada recta, colocada sobre la foto. El motor la trata como las de OSM. */
+export interface TrackStraightStand {
+  /** Metro de la vuelta frente al centro de la grada, y su lado: 1 derecha, -1 izquierda. */
+  s: number;
+  side: -1 | 1;
+  /** Metros del borde del asfalto al frente de la grada. */
+  offset: number;
+  length: number;
+  depth: number;
+  /** Grados que se adelanta la grada respecto a la perpendicular a la pista en `s`. */
+  angle?: number;
 }
 
 export interface TrackGrandstandSpec {
@@ -299,6 +314,10 @@ export interface TrackVisualProfile {
   useOsmPit?: boolean;
   /** Gradas declarativas reales en metros (complementan a OSM o sustituyen a las genéricas). */
   grandstands?: readonly TrackGrandstandSpec[];
+  /** Gradas rectas medidas en la foto, además de las de OSM. */
+  straightStands?: readonly TrackStraightStand[];
+  /** Tramos [s0, s1, lado] donde sobran las gradas de OSM: se quitan las que tienen ahí su centro. */
+  noStandZones?: readonly (readonly [number, number, -1 | 0 | 1])[];
   /** Ignora las gradas de OSM cuando el fichero contenga ruido externo. */
   ignoreOsmGradas?: boolean;
   /** Tramo [sStart, sEnd] en metros (puede cruzar meta) donde se ubica el edificio de boxes en la recta principal. */
@@ -331,7 +350,7 @@ const CLAVES_PERFIL = new Set<string>([
   "gravelStrips", "paintZones", "runoffZones", "kerbWidth",
   "kerbAstroturf", "kerbZones", "sausageKerbs", "shoulderBase",
   "wallMargins", "barrierZones", "pitEntryLead", "pitExitExtend",
-  "useOsmPit", "grandstands", "ignoreOsmGradas", "pitBoxRange",
+  "useOsmPit", "grandstands", "straightStands", "noStandZones", "ignoreOsmGradas", "pitBoxRange",
   "pitRampIn", "pitRampOut", "georef",
 ]);
 
@@ -491,7 +510,7 @@ export function validarTrackVisualProfile(raw: unknown, id?: string): ResultadoV
     else {
       raw.bridges.forEach((b, i) => {
         if (!esObj(b)) { errores.push(`${pref}bridges[${i}] debe ser un objeto.`); return; }
-        compruebaClaves(b, new Set(["s", "brand", "right", "left", "angle", "cantilever"]), `${pref}bridges[${i}]`, errores);
+        compruebaClaves(b, new Set(["s", "brand", "right", "left", "angle", "cantilever", "width"]), `${pref}bridges[${i}]`, errores);
         if (!esNum(b.s)) errores.push(`${pref}bridges[${i}].s debe ser numérico.`);
         if (b.brand !== undefined && (!Number.isInteger(b.brand) || (b.brand as number) < 0 || (b.brand as number) > 15)) {
           errores.push(`${pref}bridges[${i}].brand debe ser entero 0..15.`);
@@ -500,7 +519,8 @@ export function validarTrackVisualProfile(raw: unknown, id?: string): ResultadoV
         for (const k of ["right", "left"]) if (b[k] !== undefined && (!esNum(b[k]) || (b[k] as number) <= 0)) errores.push(`${pref}bridges[${i}].${k} debe ser > 0.`);
         if (b.angle !== undefined && (!esNum(b.angle) || Math.abs(b.angle as number) > 60)) errores.push(`${pref}bridges[${i}].angle debe estar entre -60 y 60.`);
         if (b.cantilever !== undefined && b.cantilever !== 1 && b.cantilever !== -1) errores.push(`${pref}bridges[${i}].cantilever debe ser -1 o 1.`);
-        if ((b.angle !== undefined || b.cantilever !== undefined) && b.right === undefined) errores.push(`${pref}bridges[${i}]: angle y cantilever necesitan right y left.`);
+        if (b.width !== undefined && (!esNum(b.width) || (b.width as number) < 2 || (b.width as number) > 60)) errores.push(`${pref}bridges[${i}].width debe estar entre 2 y 60 m.`);
+        if ((b.angle !== undefined || b.cantilever !== undefined || b.width !== undefined) && b.right === undefined) errores.push(`${pref}bridges[${i}]: angle, cantilever y width necesitan right y left.`);
       });
     }
   }
@@ -676,6 +696,26 @@ export function validarTrackVisualProfile(raw: unknown, id?: string): ResultadoV
   }
   if (raw.useOsmPit !== undefined && typeof raw.useOsmPit !== "boolean") {
     errores.push(`${pref}useOsmPit debe ser boolean.`);
+  }
+
+  if (raw.straightStands !== undefined) {
+    if (!Array.isArray(raw.straightStands)) errores.push(`${pref}straightStands debe ser un array.`);
+    else raw.straightStands.forEach((z, i) => {
+      const n = `${pref}straightStands[${i}]`;
+      if (!esObj(z)) { errores.push(`${n} debe ser un objeto.`); return; }
+      compruebaClaves(z, new Set(["s", "side", "offset", "length", "depth", "angle"]), n, errores);
+      if (!esNum(z.s)) errores.push(`${n}.s debe ser numérico.`);
+      if (!esSide2(z.side)) errores.push(`${n}.side debe ser -1 o 1.`);
+      if (!esNum(z.offset) || z.offset < 0 || z.offset > 150) errores.push(`${n}.offset debe estar entre 0 y 150 m.`);
+      for (const k of ["length", "depth"]) if (!esNum(z[k]) || (z[k] as number) <= 0) errores.push(`${n}.${k} debe ser > 0.`);
+      if (z.angle !== undefined && (!esNum(z.angle) || Math.abs(z.angle) > 80)) errores.push(`${n}.angle debe estar entre -80 y 80.`);
+    });
+  }
+  if (raw.noStandZones !== undefined) {
+    if (!Array.isArray(raw.noStandZones)) errores.push(`${pref}noStandZones debe ser un array.`);
+    else raw.noStandZones.forEach((z, i) => {
+      if (!Array.isArray(z) || z.length !== 3 || !esNum(z[0]) || !esNum(z[1]) || !esSide3(z[2])) errores.push(`${pref}noStandZones[${i}] debe ser [s0, s1, side].`);
+    });
   }
 
   if (raw.grandstands !== undefined) {
