@@ -97,8 +97,8 @@ Vuelta a bordo de Russell, clasificación de 2026 (https://www.youtube.com/watch
 ## Boxes
 
 - **Entrada, lo real**: la línea discontinua empieza hacia 4655 m, a la salida de la curva 13, y el carril se separa hacia 4715 m, antes de la 14. Pasa por dentro de la curva, detrás del piano. Lo confirman la foto aérea y el vídeo de 2026.
-- **Entrada, en el juego**: desde el 24-12-2026, el carril sale en 4688 m y va por dentro de la 14. La simulación cuenta la entrada en 4720 m (`boxes.entrada`, de 425 a 543 m antes de meta) y `pitEntryLead` es 32. Antes, 4813 y 4838 m, ya en la recta. **Cambia los resultados de Melbourne** con la misma semilla. La pérdida por parada (`perdida`) no se ha tocado. Medido después: 26,7 adelantamientos por carrera en 18 carreras (antes de mover la entrada, 29,3; objetivo, 26) y pole mediana de 78,58 s en 7 semillas (real, 78,518). No hace falta recalibrar.
-- **Salida**: en la foto y en el vídeo, el asfalto de la salida sigue junto a la pista hasta cerca de la curva 1 (unos 280 m). El carril del juego se une a unos 260 m, que encaja.
+- **Entrada, en el juego**: desde el 24-12-2026, el carril sale en 4688 m y va por dentro de la 14. La simulación cuenta la entrada en 4720 m (`boxes.entrada`, de 425 a 543 m antes de meta) y `pitEntryLead` es 32. Antes, 4813 y 4838 m, ya en la recta. **Cambia los resultados de Melbourne** con la misma semilla. La pérdida por parada (`perdida`) no se ha tocado. Medido después: 26,7 adelantamientos por carrera en 18 carreras (antes de mover la entrada, 29,3) y pole mediana de 78,58 s en 7 semillas (real, 78,518). La pole no necesita ajuste. Los adelantamientos se parecen al dato del circuito (26), pero `calibra.ts` busca ese dato por 2,4, unos 62: el umbral no se ha recalibrado.
+- **Salida**: el carril real se une a la pista hacia 100 m, y el del juego, a unos 260. En el vídeo, desde unos 110 m el muro va ya pegado a la pista. No se ha movido.
 - **Garajes**: de 4967 a 165 m en el juego. El edificio real va de unos 5008 a 5262 m.
 - **La valla real de la derecha entre 7 y 270 m no se ha puesto**: pisaría la salida de boxes del juego.
 
