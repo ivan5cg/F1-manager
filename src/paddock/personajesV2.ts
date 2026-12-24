@@ -7,6 +7,7 @@ import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import { getSharedDracoGltfLoader } from "../ui/car3d";
 import type { AnimacionPersonaje, GeneroPersonaje, OpcionesPersonaje, RolPersonaje } from "./personajes";
 import { visteEquipo } from "./atuendos";
+import { genteNueva } from "./gente";
 import { marcasEquipo } from "./marcasV2";
 import { paletaParaRol } from "./personajes";
 import type { ClipGesto } from "./gestos";
@@ -179,7 +180,7 @@ export function cargarRecursosV2(): Promise<RecursosV2 | null> {
   if (!promesaRecursosV2) {
     promesaRecursosV2 = (async () => {
       try {
-        if (typeof fetch !== "function" || typeof document === "undefined") return null;
+        if (typeof fetch !== "function" || typeof document === "undefined" || !genteNueva()) return null;
         const loader = await getSharedDracoGltfLoader();
         const base = baseV2();
         const [hHi, hLo, mHi, mLo, clips] = await Promise.all([
