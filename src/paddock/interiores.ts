@@ -453,6 +453,8 @@ export async function montarInterior3D(opts: {
   estaVivo: () => boolean;
   /** Jefes de otros equipos que comparten contigo la mesa de la sala de prensa. */
   rivales?: { ficha: FichaVisualJefe; equipo: EquipoPaddock }[];
+  /** Momento del día, para la terraza. */
+  fase?: "dia" | "tarde" | "noche";
   /** Datos del gran premio para las pantallas de la sala. */
   pantallas?: Pick<InfoPantallasSala, "crono" | "trazado">;
   /** No colocar a nadie en los SITIO_* (lo hace quien monta la sala con personajes.colocarEnSitios). */
@@ -465,7 +467,9 @@ export async function montarInterior3D(opts: {
   const scene = new THREE.Scene();
   const esTerraza = opts.id === "hospitality_terraza";
   const esGala = opts.id === "gala";
-  scene.background = new THREE.Color(esTerraza ? 0x82b4e4 : esGala ? 0x1c2233 : 0x11151d);
+  // la terraza está al aire libre: cielo y luz de la hora del paddock
+  const fase = esTerraza ? opts.fase ?? "dia" : "dia", deNoche = fase === "noche";
+  scene.background = new THREE.Color(esTerraza ? (deNoche ? 0x0a101d : fase === "tarde" ? 0xc99a78 : 0x82b4e4) : esGala ? 0x1c2233 : 0x11151d);
   const INTENSIDAD_ENTORNO = esTerraza ? 0.52 : esGala || opts.id === "presentacion" ? 0.5 : 0.62;
   scene.environmentIntensity = INTENSIDAD_ENTORNO;
 
@@ -475,7 +479,7 @@ export async function montarInterior3D(opts: {
   if (esTerraza) {
     const cieloGeo = new THREE.SphereGeometry(75, 20, 12);
     const cieloMat = new THREE.MeshBasicMaterial({
-      color: 0x9ec6ec,
+      color: deNoche ? 0x0d1526 : fase === "tarde" ? 0xd9a988 : 0x9ec6ec,
       side: THREE.BackSide,
       fog: false,
     });
@@ -484,7 +488,7 @@ export async function montarInterior3D(opts: {
     scene.add(cieloDome);
     const horizGeo = new THREE.CylinderGeometry(64, 64, 14, 24, 1, true);
     const horizMat = new THREE.MeshBasicMaterial({
-      color: 0xc8ddf0,
+      color: deNoche ? 0x2a3550 : fase === "tarde" ? 0xf0c9a0 : 0xc8ddf0,
       side: THREE.BackSide,
       transparent: true,
       opacity: 0.65,
@@ -511,7 +515,7 @@ export async function montarInterior3D(opts: {
   }
 
   // Iluminación interior limpia (sin techo, pensada para cámara cenital estilo Los Sims)
-  const HEMI = esGala ? 1.35 : esTerraza ? 1.3 : 1.15;
+  const HEMI = esGala ? 1.35 : esTerraza ? (deNoche ? 0.75 : 1.3) : 1.15;
   const hemi = new THREE.HemisphereLight(
     esTerraza ? 0xe8f3ff : 0xf2f6ff,
     esTerraza ? 0x5c685a : 0x3b404c,
@@ -526,7 +530,8 @@ export async function montarInterior3D(opts: {
   const limites = { minX: cMin[0], maxX: cMax[0], minZ: cMin[2], maxZ: cMax[2] };
   const sLim = Math.max(14, Math.hypot(limites.maxX - limites.minX, limites.maxZ - limites.minZ) * 0.62);
 
-  const luz = new THREE.DirectionalLight(0xfff9ee, esGala ? 1.25 : 1.35);
+  // de noche, la luz de los focos de la terraza
+  const luz = new THREE.DirectionalLight(deNoche ? 0xffdcae : fase === "tarde" ? 0xffcf9a : 0xfff9ee, esGala ? 1.25 : deNoche ? 0.95 : 1.35);
   luz.position.set(9, 18, 11);
   luz.castShadow = opts.calidad > 0;
   luz.shadow.camera.near = 2;

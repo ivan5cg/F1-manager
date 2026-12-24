@@ -128,6 +128,7 @@ Fase 6 hecha el 18-12-2026 (la fábrica entre carreras con vistas fijas por zona
 ## Paddock · revisión (`docs/PLAN-PADDOCK-REVISION.md`)
 
 M1 a M8 hechos el 10-12-2026 (en el móvil, q2 con 40 personas: 60-67 FPS, mínimo 60).
+- [ ] **Medir en el móvil los personajes v2** (q1 y q2 con 40 personas): hasta el 24-12-2026 no cargaban en la web publicada, que enseñaba los antiguos, así que las medidas anteriores hechas allí no valen.
 - [ ] **Medir en el móvil la mejora visual V1-V4** (q2 y q3 con 40 personas, de día y de noche con lluvia).
 - [ ] **Estilo plano** en `fueraTemporada.ts`, gala y mercado (resto de M9).
 

@@ -1409,7 +1409,7 @@ export class GestorPersonajes {
     if (this.recursosV2) {
       const lod: LodPersonajeV2 = lodDeseado ?? (this.calidadBaja ? "lo" : "hi");
       const { modelo, mixer, acciones } = construirPersonajeV2(o, lod, this.recursosV2, this.sombras, this.nombreEnRopa(o));
-      if (escComp) modelo.scale.set(escComp[0], escComp[1], escComp[2]);
+      if (escComp) modelo.scale.multiply(new THREE.Vector3(...escComp));
       return { modelo, mixer, acciones: acciones as Partial<Record<AnimacionPersonaje, THREE.AnimationAction>>, usaGlb: true, lodV2: lod };
     }
 
@@ -1881,6 +1881,42 @@ export class GestorPersonajes {
       }
       const dest = agenda.siguienteDestino(p.id, p.rol, p.equipoId);
       this.aplicarDestino(p, dest, true);
+    }
+  }
+
+  private proximoPaseo = 0;
+  private rngPaseo = mulberry32(7331);
+  /**
+   * 40 personas en 250 × 120 m dejan casi vacío lo que tienes delante. A los figurantes que están lejos y fuera de
+   * cámara se les trae, uno cada segundo, a cruzar por tu zona: aparecen también fuera de cámara y luego siguen su rutina.
+   */
+  private traePaseantes(step: number, frustum: THREE.Frustum) {
+    this.proximoPaseo -= step;
+    if (this.proximoPaseo > 0 || !this.agenda) return;
+    this.proximoPaseo = 1;
+    const av = this.avatar.pos, lejos: PersonajeInstancia[] = [];
+    let cerca = 0;
+    for (let i = 1; i < this.activos; i++) {
+      const p = this.todos[i], d = Math.hypot(p.pos.x - av.x, p.pos.z - av.z);
+      if (d < 26) { cerca++; continue; }
+      if (d < 45 || p.visible || p.fijo || p.asiento || p.corrillo || p.charlando || p.persigue || p.opciones.nombre || p.opciones.acompana) continue;
+      if (p.rol === "jefe" || p.rol === "piloto" || p.rol === "mecanico") continue;
+      lejos.push(p);
+    }
+    if (cerca >= 9 || !lejos.length) return;
+    const p = lejos[Math.floor(this.rngPaseo() * lejos.length) % lejos.length];
+    for (let k = 0; k < 6; k++) {
+      const a = this.rngPaseo() * Math.PI * 2, r = 17 + this.rngPaseo() * 12;
+      const x = av.x + Math.cos(a) * r, z = av.z + Math.sin(a) * r;
+      if (!esTransitable(this.rejilla, x, z)) continue;
+      this.tmpSphere.center.set(x, 0.95, z);
+      if (frustum.intersectsSphere(this.tmpSphere)) continue;
+      const b = a + Math.PI + (this.rngPaseo() - 0.5) * 1.5, r2 = 10 + this.rngPaseo() * 14;
+      const pos = { x: av.x + Math.cos(b) * r2, z: av.z + Math.sin(b) * r2 };
+      if (!esTransitable(this.rejilla, pos.x, pos.z)) continue;
+      p.pos.x = x; p.pos.z = z;
+      this.aplicarDestino(p, { estado: "ir_a", pos, animacion: "parado", duracion: 1.5 + this.rngPaseo() * 4, zona: "paseo", llevaParaguas: this.agenda.ctx.lluvia });
+      return;
     }
   }
 
@@ -2390,6 +2426,7 @@ export class GestorPersonajes {
     this.tiempo += step;
     let swapsLodFrame = 0;
 
+    if (!modoMuestra) this.traePaseantes(step, frustum);
     const sinMovimiento = reducedMotion();
     this.relojCara.value = sinMovimiento ? 0 : this.tiempo;
     const posiciones = this.posiciones;

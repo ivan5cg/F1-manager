@@ -19,14 +19,18 @@ import {
   proyectarRostroMPFB2,
   type OpcionRostroV2,
 } from "./rostroMPFB2";
-import { adaptarClipAEsqueleto, cargarAnimacionesV2 } from "./animacionesV2";
+import { cargarAnimacionesV2, prepararClipsV2 } from "./animacionesV2";
 
 export type LodPersonajeV2 = "hi" | "lo";
 
 export interface RecursosV2 {
   mallas: Record<GeneroPersonaje, Record<LodPersonajeV2, THREE.Group>>;
-  clips: Map<string, THREE.AnimationClip>;
+  /** Clips preparados para cada cuerpo (prepararClipsV2). */
+  clips: Record<GeneroPersonaje, Map<string, THREE.AnimationClip>>;
 }
+
+/** El modelo de mujer mide 1,48 m: se lleva a 1,68. */
+export const ESCALA_V2: Record<GeneroPersonaje, number> = { hombre: 1, mujer: 1.135 };
 
 const ROSTROS_POR_NOMBRE = new Map<string, OpcionRostroV2>(
   listarRostrosV2().map((r) => [r.ficha.nombre.trim().toLowerCase(), r]),
@@ -72,6 +76,27 @@ export interface ConfigTrajeV2 {
 /** Prensa: tonos de calle, para que una sala llena no parezca de uniforme. */
 const ROPA_PRENSA = ["#2b323e", "#4a3f38", "#39463c", "#5a5f69", "#6b5a45", "#27364f"];
 const ROPA_INVITADAS = ["#7a2f3b", "#2f4a5f", "#4b3a57", "#8a7a66", "#26443d"];
+
+/**
+ * Los tonos de piel de los figurantes se eligieron para los personajes antiguos y con la luz del paddock salían casi
+ * blancos. Se llevan a la escala de los tonos de las caras con foto (ROSTROS_PILOTOS: de #a86f55 a #d09a80).
+ */
+function pielV2(hex: string): string {
+  const c = new THREE.Color(hex), k = 0.35 + 0.65 * Math.min(1, c.r / 0.9); // las pieles oscuras casi no cambian
+  c.r *= 1 - 0.42 * k; c.g *= 1 - 0.59 * k; c.b *= 1 - 0.67 * k;
+  return `#${c.getHexString()}`;
+}
+
+/** La caña del calzado asomaba a través del pantalón: por encima del bajo no se dibuja. */
+function recortaCana(m: any) {
+  m.onBeforeCompile = (sh: any) => {
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying float vAltura;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvAltura = position.y;");
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vAltura;")
+      .replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\nif (vAltura > 0.115) discard;");
+  };
+  m.customProgramCacheKey = () => "calzado_recortado";
+}
 
 /** Color de la prenda de arriba. Solo la gente del equipo (y sus aficionados) lleva el color del equipo. */
 export function colorPrendaV2(o: OpcionesPersonaje): string {
@@ -139,7 +164,7 @@ export function trajeParaRolV2(
   }
 
   const mangaCorta = false;
-  const cinturaY = traje === "Traje_chaqueta" ? (esMujer ? 0.78 : 0.84) : (esMujer ? 0.96 : 1.045);
+  const cinturaY = traje === "Traje_chaqueta" ? (esMujer ? 0.68 : 0.84) : (esMujer ? 0.96 : 1.045);
   return { traje, calzado, todoMono, usarColorEquipo, mangaCorta, cinturaY };
 }
 
@@ -169,7 +194,8 @@ export function cargarRecursosV2(): Promise<RecursosV2 | null> {
             hombre: { hi: hHi.scene, lo: hLo.scene },
             mujer: { hi: mHi.scene, lo: mLo.scene },
           },
-          clips,
+          // sentada, la pelvis queda casi a la misma altura del asiento que la del hombre
+          clips: { hombre: prepararClipsV2(clips, hHi.scene), mujer: prepararClipsV2(clips, mHi.scene, 0.67 / ESCALA_V2.mujer) },
         };
         return cacheRecursosV2;
       } catch (err) {
@@ -183,7 +209,6 @@ export function cargarRecursosV2(): Promise<RecursosV2 | null> {
 
 /** Alias de clips heredados de Quaternius hacia los 21 clips reales de MPFB2. */
 const ALIAS_CLIPS_V2: Partial<Record<AnimacionPersonaje | ClipGesto, string>> = {
-  trotar: "andar_formal",
   sentarse: "sentado",
   levantarse: "parado",
   mecanico: "parado",
@@ -240,7 +265,7 @@ export function construirPersonajeV2(
     mostrarCasquete = peloActivo !== "Pelo_calvo";
   }
 
-  const tonoPiel = rostroReal?.ficha.tono ?? o.piel ?? "#d8a888";
+  const tonoPiel = rostroReal?.ficha.tono ?? pielV2(o.piel ?? "#e3b28b");
   const colorEquipo = colorPrendaV2(o);
   const colorPant = o.pantalon ?? "#23272f";
 
@@ -267,7 +292,7 @@ export function construirPersonajeV2(
       n === "Cuerpo_base" ||
       (cfg.mangaCorta && n === "Brazos_corta") ||
       n === "Cabeza_base" ||
-      (!usarFoto && n === "Ojos_base") ||
+      n === "Ojos_base" ||
       (mostrarCasquete && n === "Casquete_pelo") ||
       (peloActivo !== "Pelo_calvo" && n === peloActivo) ||
       n === cfg.traje ||
@@ -275,6 +300,9 @@ export function construirPersonajeV2(
 
     obj.visible = vis;
     if (!vis) return;
+
+    // el .glb guarda todas las formas de la cara al máximo: ojos cerrados y todos los visemas a la vez
+    obj.morphTargetInfluences?.fill(0);
 
     if (n === "Cabeza_base") {
       obj.geometry = obj.geometry.clone();
@@ -298,7 +326,7 @@ export function construirPersonajeV2(
     for (const m of mats) {
       if (!m?.name) continue;
       if (m.name.startsWith("Piel")) {
-        m.color.set(tonoPiel).multiplyScalar(usarFoto ? 1.0 : 0.88);
+        m.color.set(tonoPiel);
         m.roughness = 0.74;
         m.transparent = false;
         m.depthWrite = true;
@@ -308,11 +336,16 @@ export function construirPersonajeV2(
         m.depthWrite = true;
         m.depthTest = true;
         m.opacity = 1;
+        // las texturas del calzado son muy claras: cuero naranja y zapatilla casi blanca
+        if (m.name === "Mat_Calzado_zapato") m.color.setScalar(0.22);
+        else if (m.name === "Mat_Calzado_zapatilla") m.color.setScalar(0.5);
+        if (m.name.startsWith("Mat_Calzado_") && cfg.traje === "Traje_casual") recortaCana(m);
         if (m.name.startsWith("Mat_Traje_") && cfg.usarColorEquipo && m.name !== "Mat_Traje_elegante") {
           aplicarTinteEquipoPBR(m, colorEquipo, {
             todoMono: cfg.todoMono,
             colorPantalonHex: colorPant,
             cinturaY: cfg.cinturaY,
+            escala: sexo === "mujer" ? 0.808 : 1,
             color2Hex: o.color2,
             marcas: nombreEquipo && visteEquipo(rol) ? marcasEquipo(nombreEquipo, cfg.todoMono) : null,
           });
@@ -326,10 +359,11 @@ export function construirPersonajeV2(
         m.depthWrite = true;
         m.color.set(tintePelo);
         m.needsUpdate = true;
-      } else if (m.name === "Mat_Casquete") {
+      } else if (m.name === "Pelo_base") {
         m.transparent = false;
         m.depthWrite = true;
-        m.color.set(tintePelo === "#ffffff" ? "#1c1714" : tintePelo);
+        // el pelo lleva una textura oscura encima del tinte; el casquete no
+        m.color.set(tintePelo === "#ffffff" ? "#1c1714" : tintePelo).multiplyScalar(0.2);
         m.needsUpdate = true;
       } else if (m.name === "Mat_Ojos") {
         m.transparent = false;
@@ -340,10 +374,10 @@ export function construirPersonajeV2(
     }
   });
 
+  clon.scale.setScalar(ESCALA_V2[sexo]);
   const mixer = new THREE.AnimationMixer(clon);
   const acciones: Partial<Record<AnimacionPersonaje | ClipGesto, THREE.AnimationAction>> = {};
-  for (const [nombre, clipBase] of rec.clips.entries()) {
-    const clip = adaptarClipAEsqueleto(clipBase, clon);
+  for (const [nombre, clip] of rec.clips[sexo]) {
     acciones[nombre as AnimacionPersonaje | ClipGesto] = mixer.clipAction(clip);
   }
   for (const [alias, destino] of Object.entries(ALIAS_CLIPS_V2)) {
