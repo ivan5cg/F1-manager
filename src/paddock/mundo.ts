@@ -380,12 +380,20 @@ export function ordenarConJugadorEnMedio(ordenados: EquipoMundo[], jugador: Equi
   return fila;
 }
 
-/** Carritos de servicio aparcados en el pasillo del paddock (renderizados en 3 InstancedMesh). */
+/** Carritos de servicio aparcados en el pasillo del paddock (los dibuja edificios3d.ts). */
 export const CARRITOS_PADDOCK: readonly { x: number; z: number; rotY: number }[] = [
   { x: -26, z: -4.5, rotY: 0.18 },
   { x: 15.2, z: -5.2, rotY: -0.22 },
   { x: 48, z: -17.5, rotY: 1.52 },
   { x: -48, z: -17.5, rotY: -1.48 },
+];
+
+/** Postes de señales de la plaza (calle.ts aparta el resto de objetos de aquí). */
+const POSTES_PADDOCK: readonly { x: number; z: number; rotY: number }[] = [
+  { x: -15, z: -3.2, rotY: 0.25 },
+  { x: 15, z: -3.2, rotY: -0.25 },
+  { x: -50, z: -12, rotY: 0.3 },
+  { x: 50, z: -12, rotY: -0.3 },
 ];
 
 const CAJA_CARRITO: Caja3D = [[-1.15, 0, -0.68], [1.15, 1.75, 0.68]];
@@ -789,41 +797,6 @@ function construirDetallesPlaza(
   g.name = "plaza_detalles";
   const dummy = new THREE.Object3D();
 
-  // 1. Tótems de señalética F1 en el pasillo compacto (2 draw calls: cuerpo + franja luminosa)
-  const totems: [number, number, number][] = [
-    [-15, -3.2, 0.25],
-    [15, -3.2, -0.25],
-    [-50, -12, 0.3],
-    [50, -12, -0.3],
-  ];
-  const totGeo = new THREE.BoxGeometry(0.9, 2.85, 0.24);
-  totGeo.translate(0, 1.425, 0);
-  const totMat = new THREE.MeshStandardMaterial({ color: 0x1b2029, roughness: 0.48, metalness: 0.35 });
-  const totInst = new THREE.InstancedMesh(totGeo, totMat, totems.length);
-  totInst.castShadow = sombras;
-  totInst.receiveShadow = true;
-
-  const bandGeo = new THREE.BoxGeometry(0.94, 0.28, 0.27);
-  bandGeo.translate(0, 2.48, 0);
-  const bandMat = new THREE.MeshStandardMaterial({
-    color: 0xe10600,
-    emissive: 0xe10600,
-    emissiveIntensity: 0.32,
-    roughness: 0.35,
-  });
-  const bandInst = new THREE.InstancedMesh(bandGeo, bandMat, totems.length);
-  totems.forEach(([x, z, ry], i) => {
-    dummy.position.set(x, 0, z);
-    dummy.rotation.set(0, ry, 0);
-    dummy.scale.set(1, 1, 1);
-    dummy.updateMatrix();
-    totInst.setMatrixAt(i, dummy.matrix);
-    bandInst.setMatrixAt(i, dummy.matrix);
-  });
-  totInst.instanceMatrix.needsUpdate = true;
-  bandInst.instanceMatrix.needsUpdate = true;
-  g.add(totInst, bandInst);
-
   // Jardinera, sustrato y olivo comparten un solo lote en toda la plaza.
   if (maceteros.length) {
     const olivos = plantar("olivo", maceteros.map((m,i) => ({
@@ -874,44 +847,6 @@ function construirDetallesPlaza(
   });
   cajaInst.instanceMatrix.needsUpdate = true;
   g.add(cajaInst);
-
-  // 5. Carritos de servicio / golf carts low-poly en bordes despejados del pasillo (3 draw calls)
-  if (CARRITOS_PADDOCK.length) {
-    const chasisGeo = new THREE.BoxGeometry(2.05, 0.34, 1.15);
-    chasisGeo.translate(0, 0.28, 0);
-    const chasisMat = new THREE.MeshStandardMaterial({ color: 0x1a1e26, roughness: 0.78, metalness: 0.2 });
-    const chasisInst = new THREE.InstancedMesh(chasisGeo, chasisMat, CARRITOS_PADDOCK.length);
-    chasisInst.castShadow = sombras;
-    chasisInst.receiveShadow = true;
-
-    const cuerpoGeo = new THREE.BoxGeometry(1.78, 0.56, 1.06);
-    cuerpoGeo.translate(0, 0.62, 0);
-    const cuerpoMat = new THREE.MeshStandardMaterial({ color: 0xedf1f6, roughness: 0.42, metalness: 0.12 });
-    const cuerpoInst = new THREE.InstancedMesh(cuerpoGeo, cuerpoMat, CARRITOS_PADDOCK.length);
-    cuerpoInst.castShadow = sombras;
-    cuerpoInst.receiveShadow = true;
-
-    const techoGeo = new THREE.BoxGeometry(1.52, 0.1, 1.08);
-    techoGeo.translate(-0.08, 1.66, 0);
-    const techoMat = new THREE.MeshStandardMaterial({ color: 0xc8d0dc, roughness: 0.52, metalness: 0.18 });
-    const techoInst = new THREE.InstancedMesh(techoGeo, techoMat, CARRITOS_PADDOCK.length);
-    techoInst.castShadow = sombras;
-    techoInst.receiveShadow = true;
-
-    CARRITOS_PADDOCK.forEach((c, i) => {
-      dummy.position.set(c.x, 0, c.z);
-      dummy.rotation.set(0, c.rotY, 0);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      chasisInst.setMatrixAt(i, dummy.matrix);
-      cuerpoInst.setMatrixAt(i, dummy.matrix);
-      techoInst.setMatrixAt(i, dummy.matrix);
-    });
-    chasisInst.instanceMatrix.needsUpdate = true;
-    cuerpoInst.instanceMatrix.needsUpdate = true;
-    techoInst.instanceMatrix.needsUpdate = true;
-    g.add(chasisInst, cuerpoInst, techoInst);
-  }
 
   return g;
 }
@@ -1233,7 +1168,9 @@ export async function montarRecinto3D(
   const detalleGarajes = montarDetalleGarajes(modulosGaraje);
   if (detalleGarajes) grupo.add(detalleGarajes.grupo);
 
-  // Hospitalities, sala de prensa y dirección de carrera
+  // Hospitalities, sala de prensa, dirección de carrera y lo que hay suelto en la plaza
+  const suelto = (clave: string) => (p: { x: number; z: number; rotY: number }, i: number): EdificioMundo => ({ ...p, id: `${clave}_${i}`, clave, nombre: "", color: ["#e8eaec", plano.ordenEquipos[0]?.color ?? "#c8141f", "#2f3b46", "#dfe3e6"][i % 4], color2: "#c8141f" });
+  propios.push(...CARRITOS_PADDOCK.map(suelto("plaza/carrito")), ...POSTES_PADDOCK.map(suelto("plaza/poste")));
   const edificios = montarEdificios(propios, sombrasIniciales);
   grupo.add(edificios.grupo);
 
