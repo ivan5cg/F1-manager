@@ -113,7 +113,7 @@ export function releva(c, base, foto, plantillas) {
   for (const { especie, plantados, cerca } of base) {
     const i = plantillas.findIndex((p) => p.clave === especie); if (i < 0) continue;
     const mat = materialFoto(foto, i); usar.push(mat);
-    sectores.push({ sec: new Sectores("arboles", plantados.filter((a) => !c.tapa(a.x, a.z)), cerca, [{ geo: plano, mat, tintable: true, sinSombra: true }], 90, { lado: 110 }), arbol: true });
+    sectores.push({ sec: new Sectores("arboles", plantados.filter((a) => !c.tapa(a.x, a.z)), cerca, [{ geo: plano, mat, tintable: true, sinSombra: true }], 110, { lado: 80, aRatos: 8 }), arbol: true });
   }
   return { sectores, mallas: [], usar };
 }
@@ -131,7 +131,7 @@ function tonos(bio, vnoise) {
 /** Siembra los bosques del mapa: cerca de la pista árboles .glb que pasan a foto al alejarse, y el resto, fotos por celdas. */
 export async function siembra(c, foto, piezas) {
   const { T, E, bio, rnd, vnoise } = c, tono = tonos(bio, vnoise), ns = foto.especies.length;
-  const CERCA = 95, aerea = T.SH * T.Wov + 34, dentro = Math.max(CERCA, aerea + 6), S = T.Wov * 1.05;
+  const ORILLA = 42, CERCA = 95, aerea = T.SH * T.Wov + 34, dentro = Math.max(CERCA, aerea + 6), S = T.Wov * 1.05;
   const peso = foto.especies.map((e) => e.peso), suma = peso.reduce((a, b) => a + b, 0);
   // Las coníferas y las hojas anchas forman rodales, no una mezcla uniforme.
   const especie = (x, z) => { let r = (0.6 * sstep(0.28, 0.72, vnoise(x / 130 + 3, z / 130 + 8)) + 0.4 * rnd()) * suma; for (let i = 0; i < ns; i++) { r -= peso[i]; if (r <= 0) return i; } return ns - 1; };
@@ -141,12 +141,12 @@ export async function siembra(c, foto, piezas) {
     // orillas irregulares: la máscara va por casillas de más de 50 m
     return f + (vnoise(x / 24 + 5, z / 24 + 2) - 0.5) * 0.55 + (vnoise(x / 9, z / 9) - 0.5) * 0.2;
   };
-  const cerca = Array.from({ length: ns }, () => []), celdas = new Map(), matas = [];
+  const cerca = Array.from({ length: ns }, () => []), fondo = Array.from({ length: ns }, () => []), celdas = new Map(), matas = [];
   let sueltos = 0;
   const pone = (x, z, sz, fuera) => {
     const i = especie(x, z), s = S * c.escala[i] * sz, y = c.suelo(x, z) - 1.0, col = tono(x, z, rnd()), d = c.lejos(x, z);
     if (d < dentro && !fuera) {
-      cerca[i].push({ matriz: pon(x, y, z, rnd() * 6.283, s), x, y, z, radio: Math.max(8, s * 0.9), alto: s * 1.6, tam: s * 1.1, color: col.clone(), aerea: d > aerea + s * 0.4 });
+      (d < ORILLA ? cerca : fondo)[i].push({ matriz: pon(x, y, z, rnd() * 6.283, s), x, y, z, radio: Math.max(8, s * 0.9), alto: s * 1.6, tam: s * 1.1, color: col.clone(), aerea: d > aerea + s * 0.4 });
       return;
     }
     const L = d < 700 ? 420 : 1300, k = `${L}:${Math.floor(x / L)},${Math.floor(z / L)}`;
@@ -176,14 +176,16 @@ export async function siembra(c, foto, piezas) {
     listaMatas.push({ matriz: pon(x, y, z, 0, s), x, y, z, radio: s, alto: s * 1.5, tam: s, color: tono(x, z, rnd()).clone(), aerea: d > aerea });
   }
   const sectores = [], mallas = [], plano = PLANO(), usar = [plano];
-  cerca.forEach((lista, i) => {
+  // Las hojas recortadas se pintan unas sobre otras y es lo que más cuesta en el móvil: con todas sus ramas solo van la
+  // primera fila de la orilla y lo que un teleobjetivo enseña muy grande. Lo de detrás, tapado por ella, son fotos.
+  for (const [listas, px] of [[cerca, 165], [fondo, 480]]) listas.forEach((lista, i) => {
     if (!lista.length) return;
     const mat = materialFoto(foto, i); usar.push(mat);
-    sectores.push({ sec: new Sectores("bosque-hd", lista, piezas[i], [{ geo: plano, mat, tintable: true, sinSombra: true }], 105, { lado: 60 }), arbol: true });
+    sectores.push({ sec: new Sectores("bosque-hd", lista, piezas[i], [{ geo: plano, mat, tintable: true, sinSombra: true }], px, { lado: 50, aRatos: 8 }), arbol: true });
   });
   if (listaMatas.length) {
     const mat = materialFoto(foto, 0); usar.push(mat);
-    sectores.push({ sec: new Sectores("matas-hd", listaMatas, [{ geo: plano, mat, tintable: true, sinSombra: true }], null, 0, { lado: 90, minPx: 5, soloVista: true }), arbol: true });
+    sectores.push({ sec: new Sectores("matas-hd", listaMatas, [{ geo: plano, mat, tintable: true, sinSombra: true }], null, 0, { lado: 90, minPx: 5, soloVista: true, aRatos: 10 }), arbol: true });
   }
   const mat = materialFoto(foto, null); usar.push(mat);
   for (const g of celdas.values()) {
@@ -199,7 +201,7 @@ export async function siembra(c, foto, piezas) {
     mallas.push(malla);
   }
   if (!await oscurece(c, masa)) return null;
-  return { sectores, mallas, usar, datos: { cerca: cerca.map((l) => l.length), lejos: sueltos, matas: listaMatas.length } };
+  return { sectores, mallas, usar, datos: { cerca: cerca.map((l) => l.length), fondo: fondo.map((l) => l.length), lejos: sueltos, matas: listaMatas.length } };
 }
 const sstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 

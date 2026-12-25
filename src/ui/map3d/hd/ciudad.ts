@@ -168,7 +168,7 @@ export async function engalana(c) {
   for (const [k, f, lado, minPx, m = mat] of [["balcon", geoBalcon, 90, 6, barr], ["toldo", geoToldo, 90, 5], ["caja", geoCaja, 160, 3], ["sombrilla", () => geoSombrilla(false), 160, 4], ["terraza", () => geoSombrilla(true), 60, 7], ["moto", geoMoto, 60, 6], ["coche", geoCoche, 90, 5], ["kiosco", geoKiosco, 120, 4], ["jardinera", geoJardinera, 90, 5], ["farola", geoFarola, 90, 9]]) {
     if (!L[k].length) continue;
     const geo = f(); usar.push(geo);
-    sectores.push({ sec: new Sectores("ciudad-hd", L[k], [{ geo, mat: m, tintable: true }], null, 0, { lado, minPx, soloVista: k === "caja" || k === "farola" }), arbol: false });
+    sectores.push({ sec: new Sectores("ciudad-hd", L[k], [{ geo, mat: m, tintable: true }], null, 0, { lado, minPx, soloVista: k === "caja" || k === "farola", aRatos: 10 }), arbol: false });
   }
   return { sectores, mallas: [], usar, datos: { casas, plazas, ...Object.fromEntries(Object.entries(L).map(([k, l]) => [k, l.length])), asomados: gente.length, plantas: plantas.length, matas: matas.length } };
 }
@@ -180,9 +180,9 @@ export function ajardina(c, foto, plantillas) {
   plantillas.forEach((p, i) => {
     const lista = c.plantas.filter((t) => t[3] === p.clave).map(([x, y, z, , alto]) => uno(i, x, y, z, alto)); if (!lista.length) return;
     const mat = materialFoto(foto, i); usar.push(mat);
-    sectores.push({ sec: new Sectores("plantas-hd", lista, p.hi, [{ geo: plano, mat, tintable: true, sinSombra: true }], p.clave === "palm" ? 150 : 105, { lado: 60, minPx: 4 }), arbol: true });
+    sectores.push({ sec: new Sectores("plantas-hd", lista, p.hi, [{ geo: plano, mat, tintable: true, sinSombra: true }], p.clave === "palm" ? 150 : 105, { lado: 60, minPx: 4, aRatos: 8 }), arbol: true });
   });
   const hoja = Math.max(0, plantillas.findIndex((p) => p.clave === "leaf")), mat = materialFoto(foto, hoja); usar.push(mat);
-  if (c.matas.length) sectores.push({ sec: new Sectores("matas-hd", c.matas.map(([x, y, z, alto]) => uno(hoja, x, y - alto * 0.62, z, alto * 1.65)), [{ geo: plano, mat, tintable: true, sinSombra: true }], null, 0, { lado: 100, minPx: 3, soloVista: true }), arbol: true });
+  if (c.matas.length) sectores.push({ sec: new Sectores("matas-hd", c.matas.map(([x, y, z, alto]) => uno(hoja, x, y - alto * 0.62, z, alto * 1.65)), [{ geo: plano, mat, tintable: true, sinSombra: true }], null, 0, { lado: 100, minPx: 3, soloVista: true, aRatos: 10 }), arbol: true });
   return { sectores, mallas: [], usar };
 }

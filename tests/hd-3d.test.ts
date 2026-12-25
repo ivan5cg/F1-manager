@@ -43,3 +43,26 @@ test("capa HD: por debajo del tamaño mínimo la celda no se dibuja, y no parpad
   assert.equal(ve(210), 0, "3,8 px: no estaba y no vuelve");
   assert.equal(ve(150), 1);
 });
+
+test("capa HD: repasar las celdas a ratos no deja huecos con el coche en marcha, y rehace mucho menos", () => {
+  const g = new THREE.BoxGeometry(), mat = new THREE.MeshBasicMaterial(), lista = [];
+  for (let x = -600; x <= 600; x += 12) for (let z = -600; z <= 600; z += 12) lista.push({ matriz: pon(x, 0, z, 0), x, y: 0, z, radio: 1, alto: 2, tam: 2 });
+  const crea = (op) => new Sectores("x", lista, [{ geo: g, mat }], null, 0, { lado: 26, soloVista: true, ...op });
+  const aRatos = crea({ aRatos: 10 }), siempre = crea({});
+  const cam = new THREE.PerspectiveCamera(60, 1, 0.1, 5000), f = new THREE.Frustum(), p = new THREE.Vector3();
+  let rumbo = 0, cambiosA = 0, cambiosB = 0;
+  cam.position.set(-300, 3, 0);
+  for (let i = 0; i < 400; i++) {
+    rumbo += 0.7 * Math.sin(i / 40) * (Math.PI / 180); // hasta 42° por segundo
+    cam.position.x += 1.4 * Math.cos(rumbo); cam.position.z += 1.4 * Math.sin(rumbo); // 300 km/h
+    cam.lookAt(p.set(cam.position.x + Math.cos(rumbo), 3, cam.position.z + Math.sin(rumbo))); cam.updateMatrixWorld();
+    f.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    const v = { camara: f, sombras: [], posicion: cam.position, pxPorMetro: 400, aerea: false };
+    if (aRatos.actualiza(v)) cambiosA++;
+    if (siempre.actualiza(v)) cambiosB++;
+    const m = aRatos.mallas[0], hay = new Set();
+    for (let k = 0; k < m.count; k++) hay.add(m.instanceMatrix.array[k * 16 + 12] + "," + m.instanceMatrix.array[k * 16 + 14]);
+    for (const o of lista) if (p.set(o.x, 0.5, o.z).distanceTo(cam.position) < 150 && f.containsPoint(p)) assert.ok(hay.has(o.x + "," + o.z), `falta una pieza a la vista en el fotograma ${i}`);
+  }
+  assert.ok(cambiosA < cambiosB / 3, `${cambiosA} frente a ${cambiosB}`);
+});

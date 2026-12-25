@@ -5,8 +5,10 @@
 import * as THREE from "three";
 
 export interface Pieza { geo: THREE.BufferGeometry; mat: THREE.Material; tintable?: boolean; sinSombra?: boolean }
-/** lado: metros de cada celda. minPx: por debajo de este tamaño la celda no se dibuja. soloVista: no da sombra. */
-export interface Opciones { lado?: number; minPx?: number; soloVista?: boolean }
+/** lado: metros de cada celda. minPx: por debajo de este tamaño la celda no se dibuja. soloVista: no da sombra.
+ * aRatos: se rehace como mucho cada tantos fotogramas (salvo corte o giro de cámara) y dibuja las celdas de cerca a lejos. Con
+ * muchas piezas pequeñas evita mandar las matrices a la gráfica casi en cada fotograma, y que las hojas se pinten unas sobre otras. */
+export interface Opciones { lado?: number; minPx?: number; soloVista?: boolean; aRatos?: number }
 export interface Instancia {
   matriz: THREE.Matrix4;
   x: number; y: number; z: number;
@@ -32,6 +34,8 @@ export interface Vista {
   entero?: boolean;
 }
 
+const HOLGURA = 14; // con aRatos, metros de más alrededor de cada celda para lo que se avanza entre dos repasos
+let turnos = 0;
 const LADO = 220; // metros de cada celda
 const MARGEN = 0.12; // entrar y salir de un nivel a tamaños distintos evita que parpadee en el límite
 
@@ -41,7 +45,7 @@ export function lejosDe(px: number, umbral: number, estaba: boolean | null) {
   return estaba ? px < umbral * (1 + MARGEN) : px < umbral * (1 - MARGEN);
 }
 
-interface Celda { ini: number; aereas: number; fin: number; tam: number; caja: THREE.Box3; cuadrante: number; estado: number; lejos: boolean | null }
+interface Celda { ini: number; aereas: number; fin: number; tam: number; caja: THREE.Box3; cuadrante: number; estado: number; lejos: boolean | null; lejania: number }
 // Qué ve cada juego de mallas. «sombra» va en la capa 1, que solo mira la cámara de sombras.
 const PASADAS = ["vista", "ambas", "sombra"] as const;
 
@@ -53,6 +57,10 @@ export class Sectores {
   private matrices: Float32Array;
   private colores: Float32Array;
   private aerea: boolean | null = null;
+  private espera = 0;
+  private desde = new THREE.Vector3(Infinity, 0, 0);
+  private hacia = new THREE.Vector3();
+  private ancha = new THREE.Box3();
 
   /** umbral: tamaño en píxeles por debajo del cual se usa la malla ligera. */
   constructor(readonly nombre: string, lista: Instancia[], cerca: Pieza[], lejos: Pieza[] | null, private umbral: number, private op: Opciones = {}) {
@@ -80,7 +88,7 @@ export class Sectores {
       }
       const cuadrante = (g[0].x >= 0 ? 1 : 0) + (g[0].z >= 0 ? 2 : 0);
       this.cuadrantes[cuadrante].union(caja);
-      this.celdas.push({ ini, aereas: ini + g.filter((o) => o.aerea ?? true).length, fin: i, tam, caja, cuadrante, estado: -1, lejos: null });
+      this.celdas.push({ ini, aereas: ini + g.filter((o) => o.aerea ?? true).length, fin: i, tam, caja, cuadrante, estado: -1, lejos: null, lejania: 0 });
     }
     for (const [piezas, esLejos] of [[cerca, false], [lejos, true]] as const) {
       if (!piezas) continue;
@@ -106,11 +114,19 @@ export class Sectores {
 
   /** Antes de cada fotograma. Devuelve true si ha habido que rehacer las mallas. */
   actualiza(v: Vista): boolean {
+    if (this.op.aRatos) {
+      const n = v.camara.planes[5].normal; // hacia dónde mira la cámara
+      const corte = this.aerea !== v.aerea || this.desde.distanceToSquared(v.posicion) > HOLGURA ** 2 || this.hacia.dot(n) < 0.9976; // unos 4°
+      if (!corte && --this.espera > 0) return false;
+      // cada grupo repasa en un fotograma distinto
+      this.espera = corte ? 1 + (turnos++ % this.op.aRatos) : this.op.aRatos;
+      this.desde.copy(v.posicion); this.hacia.copy(n);
+    }
     let cambia = this.aerea !== v.aerea;
     this.aerea = v.aerea;
     const conLejos = this.conLejos;
     for (const c of this.celdas) {
-      const caja = v.clasico ? this.cuadrantes[c.cuadrante] : c.caja;
+      const caja = v.clasico ? this.cuadrantes[c.cuadrante] : this.op.aRatos ? this.ancha.copy(c.caja).expandByScalar(HOLGURA) : c.caja;
       const todo = !!(v.clasico && v.entero);
       const px = c.tam * v.pxPorMetro / Math.max(1, c.caja.distanceToPoint(v.posicion));
       const cabe = !this.op.minPx || !lejosDe(px, this.op.minPx, c.estado > 0 ? false : c.estado < 0 ? null : true);
@@ -126,15 +142,19 @@ export class Sectores {
       } else c.lejos = null;
       if (estado !== c.estado) { c.estado = estado; cambia = true; }
     }
-    if (cambia) this.junta();
+    if (cambia) {
+      if (this.op.aRatos) for (const c of this.celdas) c.lejania = c.caja.distanceToPoint(v.posicion);
+      this.junta();
+    }
     return cambia;
   }
 
   private junta() {
+    const orden = this.op.aRatos ? this.celdas.filter((c) => c.estado > 0).sort((a, b) => a.lejania - b.lejania) : this.celdas;
     for (const j of this.juegos) {
       const codigo = 1 + (j.lejos ? 3 : 0) + j.pasada;
       let n = 0;
-      for (const c of this.celdas) {
+      for (const c of orden) {
         if (c.estado !== codigo) continue;
         const fin = this.aerea ? c.aereas : c.fin;
         if (fin <= c.ini) continue;
