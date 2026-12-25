@@ -594,7 +594,7 @@ vec2 sello(vec2 local, vec2 tam, vec4 rect) {
   if (any(greaterThan(abs(q - 0.5), vec2(0.48)))) return vec2(-1.0);
   return rect.xy + q * rect.zw;
 }
-vec4 viniloDetalle(vec3 p, vec3 n, float lado, bool segundo, vec2 origen, vec2 escala, bool lateralLargo) {
+vec4 viniloDetalle(vec3 p, vec3 n, float lado, bool segundo, vec2 origen, vec2 escala, bool lateralLargo, bool ficha) {
   // El nivel de detalle depende de la superficie, no del salto de coordenadas
   // al cambiar de recuadro. Así no se mezclan las tintas de vinilos vecinos.
   float huella = max(length(dFdx(p)), length(dFdy(p)));
@@ -616,13 +616,16 @@ vec4 viniloDetalle(vec3 p, vec3 n, float lado, bool segundo, vec2 origen, vec2 e
       if (p.x < -1.14) px = sello(vec2(lado * (p.x + 1.387), 0.751 - p.y), vec2(0.212, 0.148), segundo ? ${rectVinilo("lado2")} : ${rectVinilo("lado1")});
       else if (p.y > 0.942) px = sello(vec2(lado * (p.x + 0.255), 0.984 - p.y), vec2(0.286, 0.076), ${rectVinilo("nimbo")});
       else if (p.x < -0.91) px = sello(vec2(lado * (p.x + 1.007), 0.804 - p.y), vec2(0.152), ${rectVinilo("sol")});
+      else if (ficha) px = sello(vec2(lado * (p.x + 0.628), 0.816 - p.y), vec2(0.45, 0.16), ${rectVinilo("taiga")});
       else px = sello(vec2(lado * (p.x + 0.628), 0.816 - p.y), vec2(0.62, 0.146), ${rectVinilo("veltra")});
     } else if (p.x < -1.88 && p.y > 0.72 && z > 0.47) {
+      cobertura = lateral;
       px = sello(vec2(lado * (p.x + 2.17), 0.81 - p.y), vec2(0.48, 0.132), ${rectVinilo("orvane")});
     } else if (p.x > -1.35 && p.x < 0.63 && p.y > 0.3 && p.y < 0.71) {
-      if (p.x < -0.8) cobertura = lateral;
-      if (p.x < -0.8) px = sello(vec2(lado * (p.x + 1.13), 0.504 - p.y), vec2(0.32, 0.094), ${rectVinilo("selna")});
+      if (p.x < -0.8 || (ficha && p.y < 0.57)) cobertura = lateral;
+      if (!ficha && p.x < -0.8) px = sello(vec2(lado * (p.x + 1.13), 0.504 - p.y), vec2(0.32, 0.094), ${rectVinilo("selna")});
       else if (p.y > 0.54 && z > 0.3) px = sello(vec2(lado * (p.x - 0.205), z - 0.56), vec2(0.324, 0.134), ${rectVinilo("taiga")});
+      else if (ficha && p.x < 0.17) px = sello(vec2(lado * (p.x + 0.68), 0.48 - p.y), vec2(0.78, 0.186), ${rectVinilo("veltra")});
       else if (p.x < -0.2) px = sello(vec2(lado * (p.x + 0.408), 0.414 - p.y), vec2(0.196, 0.143), ${rectVinilo("sol")});
       else if (p.x < 0.17) px = sello(vec2(lado * (p.x - 0.012), 0.428 - p.y), vec2(0.31, 0.113), ${rectVinilo("nimbo")});
       else px = sello(vec2(lado * (p.x - 0.368), 0.509 - p.y), vec2(0.295, 0.106), ${rectVinilo("koru")});
@@ -669,12 +672,11 @@ vec3 liveryAt(vec3 p, vec3 n, float indice, out float vinilo){
   float yt = 384.0 + clamp(0.5 + p.z / ${(2 * LIV_Z).toFixed(2)}, 0.008, 0.992) * 128.0;
   bool papaya = abs(cell - uAtlas.y) < 0.5;
   bool detalle = tieneVinilos(cell);
+  // Las libreas con ficha comparten el reparto de vinilos. Ferrari y McLaren tienen el suyo.
+  bool ficha = detalle && !papaya && abs(cell - uAtlas.x) > 0.5;
   vec2 escala = uRejilla.yz;
   vec2 origen = c * escala;
-  if (detalle) {
-    escala = uAtlas.zw;
-
-  }
+  if (detalle) escala = uAtlas.zw;
   // Los vinilos de las alas se leen en la dirección del espectador. Combinar
   // altura y profundidad sigue la inclinación del flap incluso con DRS abierto.
   float z = abs(p.z);
@@ -702,7 +704,10 @@ vec3 liveryAt(vec3 p, vec3 n, float indice, out float vinilo){
     if (p.x > 2.16 && p.y < 0.4 && (z > 0.155 || p.y < 0.19)) {
       // Separar los soportes del morro de las láminas y sus derivas.
       peso = 1.0 - smoothstep(0.71, 0.75, z);
-      if (!papaya && z > 0.155 && z < 0.71 && p.y < 0.27 && p.x < 2.76) return vec3(0.009);
+      if (!papaya && z > 0.155 && z < 0.71 && p.y < 0.27 && p.x < 2.76) {
+        // Las láminas continúan el fondo de su rótulo (un punto libre a la izquierda del texto).
+        return ficha ? texture2D(uLiv, vec2(origen.x, 1.0 - origen.y) + vec2(0.5815, -0.4096) * escala).rgb : vec3(0.009);
+      }
     }
     if (p.x < -1.85 && z > 0.47 && p.y > 0.45 && n.z * p.z * (gl_FrontFacing ? 1.0 : -1.0) < -0.18) return vec3(0.009);
     if (p.x < -2.05 && z < 0.48 && p.y > 0.76) peso = 1.0;
@@ -759,9 +764,14 @@ vec3 liveryAt(vec3 p, vec3 n, float indice, out float vinilo){
       side = mix(side, blanco, 1.0 - smoothstep(0.008 - aa, 0.008 + aa, trazo));
     }
   }
+  // La tapa del motor se pinta entera desde el lado: así ninguna franja cenital mancha los flancos.
+  if (ficha && p.x > -1.9 && p.x < 0.02 && z < 0.34) peso = 0.0;
   vec3 base = mix(side, topc, peso);
-  vec4 tinta = viniloDetalle(p, n, 1.0 - 2.0 * left, indice - cell > 0.2, origen, escala, abs(cell - uAtlas.x) > 0.5);
+  vec4 tinta = viniloDetalle(p, n, 1.0 - 2.0 * left, indice - cell > 0.2, origen, escala, abs(cell - uAtlas.x) > 0.5, ficha);
   vinilo = tinta.a;
+  // Los rótulos sin color propio salen en claro u oscuro según la chapa que tienen debajo.
+  if (ficha && max(max(tinta.r, tinta.g), tinta.b) - min(min(tinta.r, tinta.g), tinta.b) < 0.09)
+    tinta.rgb = dot(base, vec3(0.2126, 0.7152, 0.0722)) > 0.2 ? vec3(0.008, 0.009, 0.012) : vec3(0.95);
   return mix(base, tinta.rgb, tinta.a);
 }`;
 // Carrocería: pintura con barniz (dos capas de brillo) que refleja el cielo. La geometría mezcla pintura, fibra de

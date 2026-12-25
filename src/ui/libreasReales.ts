@@ -42,6 +42,19 @@ function carbonFrontWing(g: G, top: boolean, accent?: string, tipCol?: string) {
   });
 }
 
+/** Alerones vistos desde arriba en las libreas con ficha: láminas delanteras, filete del borde y plano trasero. */
+function alas(g: G, delante: string, filete: string, detras: string) {
+  sym(s => {
+    shape(g, mir([[3.3, 0.165], [3.3, 1.25], [2.05, 1.25], [2.05, 0.165]], s), delante, true);
+    line(g, [[fwLE(0.18), 0.18 * s], [fwLE(0.97), 0.97 * s]], 0.032, filete);
+  });
+  // El color queda en el plano móvil. El fijo es de carbono y un corte a media pieza saldría mellado.
+  g.fillStyle = "#101216"; g.fillRect(-2.8, -0.65, 0.92, 1.3);
+  g.fillStyle = detras; g.fillRect(-2.8, -0.65, 0.5, 1.3);
+}
+/** Carbono del final de la carrocería, donde nacen los brazos de la suspensión trasera. */
+const cola = (g: G) => shape(g, [[-1.16, 0.05], [-1.3, 0.56], [-1.95, 0.62], [-1.95, 0.05]], "#101216", true);
+
 /** Dorsal de competición sobre el morro (arriba) o la aleta dorsal (costado). */
 function raceNumber(g: G, top: boolean, num: string, col: string, outlineCol?: string) {
   g.save();
@@ -80,13 +93,12 @@ function drawBull(g: G, cx: number, cy: number, sc: number, dir: number, col: st
   g.restore();
 }
 
-function rotulo(g: G, nombre: string, ancho: number, color = "#fffefa", borde = false) {
+function rotulo(g: G, nombre: string, ancho: number, color = "#fffefa") {
   return () => {
     g.fillStyle = color;
     g.font = (nombre === "VELTRA" ? "italic 900 " : "bold ") + "100px Arial, sans-serif";
     g.textBaseline = "middle"; g.textAlign = "center";
     g.scale(ancho / g.measureText(nombre).width, 0.013);
-    if (borde) g.strokeText(nombre, 0, 4);
     g.fillText(nombre, 0, 4);
   };
 }
@@ -123,8 +135,8 @@ export function pintarVinilos(g: G, dorsales: string[], equipo: string) {
     g.font = "italic 900 144px 'Titillium Web', 'Arial Narrow', sans-serif";
     g.textAlign = "center"; g.textBaseline = "middle";
     g.scale(Math.min(1, 202 / g.measureText(num).width), 1);
-    if (ficha || (frontal && !papaya)) {
-      g.lineWidth = 18; g.lineJoin = "round"; g.strokeStyle = ficha && ficha.numero === "#141820" ? blanco : tinta;
+    if (!ficha && frontal && !papaya) {
+      g.lineWidth = 18; g.lineJoin = "round"; g.strokeStyle = tinta;
       g.strokeText(num, 0, 7);
     }
     g.fillStyle = ficha ? ficha.numero : papaya ? tinta : frontal ? blanco : "#e50920";
@@ -135,15 +147,10 @@ export function pintarVinilos(g: G, dorsales: string[], equipo: string) {
     sello(i ? "lado2" : "lado1", () => numero(num, false), 1);
   });
   if (ficha) {
-    const { marcas, acento, oscuro } = ficha;
+    const { marcas, acento, tintas } = ficha;
     const campos = ["veltra", "nimbo", "koru", "taiga", "orvane", "selna"] as const;
     campos.forEach((campo, i) => {
-      const color = oscuro.includes(i) ? "#141820" : blanco;
-      sello(campo, () => {
-        g.strokeStyle = color === blanco ? "#081021" : blanco;
-        g.lineWidth = 6; g.lineJoin = "round";
-        rotulo(g, marcas[i], [4.9, 4.1, 3.8, 3.9, 4.75, 4.3][i], color, true)();
-      }, [92, 54, 60, 72, 64, 66][i]);
+      sello(campo, rotulo(g, marcas[i], [4.9, 4.1, 3.8, 3.9, 4.75, 4.3][i], tintas?.[i] ?? blanco), [92, 54, 60, 72, 64, 66][i]);
     });
     for (const id of ["sol", "azul"] as const) sello(id, () => {
       g.fillStyle = acento;
@@ -197,10 +204,14 @@ export interface RealLivery {
   noPod?: boolean;
   numeros?: [number, number];
   vinilos?: {
+    /** Los colores grises, blancos y negros los ajusta el sombreador al fondo. Los demás salen tal cual. */
     numero: string;
     acento: string;
+    /** Pontón, toma de aire, morro, tapa del motor, deriva trasera y flancos. */
     marcas: [string, string, string, string, string, string];
-    oscuro: number[];
+    tintas?: Partial<Record<number, string>>;
+    /** Fondo y tinta de los rótulos del alerón trasero y del delantero. */
+    alas?: { trasera?: [string, string]; delantera?: [string, string] };
     emblema(g: G): void;
   };
 }
@@ -210,44 +221,54 @@ export function pintarAlas(g: G, equipo: string, trasera: boolean) {
   const ficha = REAL_LIVERIES[equipo].vinilos;
   if (!ficha) return;
   g.save();
-  g.fillStyle = "#14161b"; g.fillRect(0.65, 1.06, 2.45, 0.24);
+  const [fondo, tinta] = (trasera ? ficha.alas?.trasera : ficha.alas?.delantera) ?? ["#14161b", "#fffefa"];
+  g.fillStyle = fondo; g.fillRect(0.65, 1.06, 2.45, 0.24);
   g.translate(1.875, 1.18); g.scale(0.16, -0.145);
-  rotulo(g, ficha.marcas[trasera ? 0 : 4], trasera ? 11.6 : 9.6)();
+  rotulo(g, ficha.marcas[trasera ? 0 : 4], trasera ? 11.6 : 9.6, tinta)();
   g.restore();
 }
 
 export const REAL_LIVERIES: Record<string, RealLivery> = {
-  // 1. Mercedes W17: plata brillante delante que funde a negro carbono, gran banda turquesa Petronas, detalle rojo
-  // INEOS en la toma de aire y estrellas plateadas en la tapa del motor.
+  // Mercedes W17. Negro casi completo, filete turquesa del morro al pontón y tres cortes plateados en el hombro.
   mercedes: {
     numeros: [63, 12],
     vinilos: {
-      numero: "#00e4ce", acento: "#00cdb8", oscuro: [0, 5],
-      marcas: ["AEROLIQ", "VANTA", "EONIX", "AEROLIQ", "NORDEN", "VANTA"],
+      numero: "#fffefa", acento: "#00cdb8",
+      marcas: ["AEROLIQ", "VANTA", "EONIX", "SOLVANE", "NORDEN", "VANTA"],
       emblema(g) {
         g.beginPath(); g.moveTo(0.34, -0.49); g.quadraticCurveTo(-0.74, 0.04, -0.17, 0.42);
         g.lineTo(0.24, -0.16); g.lineTo(0, 0.46); g.quadraticCurveTo(0.53, 0.39, 0.34, -0.49); g.fill();
       },
     },
     paint(g, top) {
-      const SIL = "#dfe4ea", BLK = "#0e1013", TEAL = "#00e5cc", RED = "#d81920";
-      g.fillStyle = BLK; g.fillRect(-4, -2, 8, 4);
-      if (!top) {
-        shape(g, [[3.4, -0.1], [3.4, 1.6], [-0.4, 1.6], [-1.3, 1.0], [-0.5, 0.72], [0.5, 0.5], [1.6, 0.25], [2.6, 0.1]], gradX(g, 0.5, SIL, -1.2, "#1c1f24"));
-        g.fillStyle = RED; g.fillRect(-0.55, 0.98, 0.58, 0.28); // toma de aire INEOS
-        line(g, [[3.2, 0.155], [2.1, 0.215], [1.1, 0.295], [0.2, 0.36], [-0.7, 0.43], [-1.6, 0.53], [-1.9, 0.58]], 0.045, TEAL);
-        line(g, [[1.8, 0.28], [0.8, 0.36], [-0.2, 0.44], [-1.2, 0.54]], 0.012, "#ffffff");
-        for (const [sx, sy] of [[-0.95, 0.78], [-1.2, 0.68], [-1.45, 0.76], [-1.32, 0.58]]) drawStar(g, sx, sy, 0.042, "#9ea6b0");
-        floorEdge(g, top);
-        g.fillStyle = TEAL; g.fillRect(-2.65, 0.58, 0.07, 0.48);
-        // El filete separa la plata del carbono bajo los pontones.
-        line(g, [[1.94, 0.22], [0.6, 0.28], [-0.48, 0.34], [-1.76, 0.49]], 0.019, "#008f89");
+      const negro = "#15171a", plata = "#c3c9cf", turquesa = "#00c9b7";
+      g.fillStyle = negro; g.fillRect(-4, -2, 8, 4);
+      if (top) {
+        // La plata del morro se apaga hacia el habitáculo.
+        shape(g, [[3.4, -0.2], [3.4, 0.2], [1.2, 0.2], [1.2, -0.2]], gradX(g, 3.1, plata, 1.5, negro), true);
+        sym(s => {
+          line(g, mir([[3.1, 0.06], [2.2, 0.1], [1.3, 0.17], [0.7, 0.3]], s), 0.03, turquesa);
+          line(g, mir([[0.62, 0.37], [0.1, 0.42], [-0.5, 0.4], [-1.2, 0.36]], s), 0.026, turquesa);
+        });
+        // Tres cortes plateados en el hombro del pontón.
+        sym(s => {
+          for (let i = 0; i < 3; i++) {
+            const x = -0.12 - i * 0.15;
+            shape(g, mir([[x, 0.33], [x - 0.075, 0.33], [x - 0.235, 0.8], [x - 0.16, 0.8]], s), ["#e6eaee", plata, "#8d959d"][i], true);
+          }
+        });
+        alas(g, negro, turquesa, negro);
       } else {
-        sym((s) => shape(g, mir([[3.4, 0], [3.4, 0.15], [2.0, 0.19], [0.9, 0.35], [0.2, 0.44], [-0.6, 0.3], [-1.4, 0.1], [-1.7, 0]], s), gradX(g, 0.4, SIL, -1.3, "#1c1f24")));
-        g.fillStyle = RED; g.fillRect(-0.55, -0.12, 0.58, 0.24);
-        sym((s) => line(g, mir([[0.65, 0.48], [-0.3, 0.45], [-1.4, 0.28]], s), 0.036, TEAL));
-        carbonFrontWing(g, top, TEAL);
-        sym(s => line(g, mir([[1.1, 0.157], [1.84, 0.117], [2.83, 0.065]], s), 0.017, TEAL));
+        // Trama de rombos que se pierde hacia la aleta.
+        for (let i = 0; i < 26; i++) {
+          const x = -0.72 - (i % 9) * 0.085, v = 0.7 + Math.floor(i / 9) * 0.075 + (i % 2) * 0.03, t = 0.02 - (i % 9) * 0.0012;
+          shape(g, [[x - t, v], [x, v + t], [x + t, v], [x, v - t]], "#41474e", true);
+        }
+        line(g, [[2.1, 0.33], [1.2, 0.5], [0.7, 0.57], [0.2, 0.572], [-0.6, 0.57], [-1.2, 0.6], [-1.9, 0.63]], 0.026, turquesa);
+        line(g, [[0.5, 0.29], [-0.3, 0.27], [-1.3, 0.33]], 0.012, plata);
+        cola(g);
+        floorEdge(g, false);
+        g.fillStyle = turquesa; g.fillRect(-2.8, 0.7, 0.92, 0.02);
       }
     },
   },
