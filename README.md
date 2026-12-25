@@ -33,7 +33,7 @@ Es una web para el móvil (se instala como aplicación desde el navegador) y fun
 En libres y clasificación cambia lo que se decide:
 - **Línea de arriba:** el tiempo de sesión; en clasificación, un trozo por parte.
 - **Línea de coches:** tu piloto en el centro (o la salida de boxes), los lanzados vivos y los lentos apagados.
-- **Vueltas lanzadas,** con el rótulo de tele (aquí, con el apellido entero) y hasta tres en paralelo: las tuyas, la del coche que sigues y, en clasificación, las de los rivales directos (`rivalesDirectos`: los de alrededor de los tuyos y los del corte).
+- **Vueltas lanzadas,** con el rótulo de tele (aquí, con el apellido entero) y hasta cuatro en paralelo: las tuyas, la del coche que sigues y, en clasificación, las de los rivales directos (`rivalesDirectos`: los de alrededor de los tuyos y los del corte).
 - **Torre:** tiempos, quién va lanzado (▶) o en boxes (P) y, en Q1 y Q2, la línea del corte con los dos de cada lado.
 - **Tarjetas:** la tanda o los sectores en la cabecera, que se quedan unos segundos al acabar la vuelta; en libres, última y mejor vuelta, datos de la goma y reglaje; en clasificación, margen con el corte, juegos nuevos e intentos. El interruptor «Equipo / Yo» dice quién lleva al piloto.
 

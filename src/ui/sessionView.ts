@@ -2828,7 +2828,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     if (!box) return;
     if (race) { setHtml(box, pitFlyHtml()); return; }
     // Vueltas lanzadas, en pequeño y en paralelo: las de tus pilotos, la del que sigues y, en clasificación, las de tus
-    // rivales directos. Como mucho tres; la que ya está en pantalla se queda hasta que acaba, salvo que salga uno tuyo.
+    // rivales directos. Como mucho cuatro; la que ya está en pantalla se queda hasta que acaba, salvo que salga uno tuyo.
     const now = performance.now(), sc = selCar(), orden = sess.timingOrder().filter((x) => !x.eliminated);
     const p1 = flyRef(orden);
     const visibles = new Set<number>();
@@ -2857,7 +2857,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       if (st.active || (st.result && st.result.part === sess.part && (now - st.result.real < 4000 || sess.t - st.result.t < 10))) visibles.add(c.id);
     }
     const mios = mine().map((c) => c.id), directos = quali ? rivalesDirectos(orden.map((c) => c.id), mios, sess.parts[sess.part]?.advance ?? 0) : [];
-    const fila = [...new Set([...mios, ...(sc ? [sc.id] : []), ...[...lanzadas].filter((id) => directos.includes(id)), ...directos])].filter((id) => visibles.has(id)).slice(0, 3);
+    const fila = [...new Set([...mios, ...(sc ? [sc.id] : []), ...[...lanzadas].filter((id) => directos.includes(id)), ...directos])].filter((id) => visibles.has(id)).slice(0, 4);
     lanzadas.clear();
     fila.forEach((id) => lanzadas.add(id));
     // El rótulo de tele de siempre: nombre, tiempo y diferencia con la referencia
@@ -2865,7 +2865,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       const c = sess.carById(id), st = fly.get(id)!;
       // aquí sí va el apellido entero, como en la tele; los muy largos, con la letra algo más pequeña
       const ape = c.d.nombre.trim().split(/\s+/).slice(1).join(" ") || c.d.nombre;
-      const name = `<div class="fn"${ape.length > 11 ? ` style="font-size:${(126 / ape.length).toFixed(1)}px"` : ""}>${esc(ape)}</div>`;
+      const name = `<div class="fn"${ape.length > 10 ? ` style="--k:${(10.6 / ape.length).toFixed(2)}"` : ""}>${esc(ape)}</div>`;
       // meta: tiempo, posición y la diferencia con la referencia que tenía durante la vuelta (en morado si mejora la P1)
       if (!st.active && st.result) {
         const x = st.result, d = x.valid && x.ref ? x.time - x.ref.time : null;
