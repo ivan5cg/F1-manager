@@ -161,7 +161,7 @@ export function makeAeroPkg(a: AeroPlan, period: number, cal: number, seed: numb
   if (ready === null) return null;
   const r = new Rng(((seed * 2654435761) ^ (period * 7919 + 0xa3c5)) >>> 0);
   const expect = aeroExpect(cal, atr, devK, catchUpK);
-  const f = r.chance(AERO_BAD) ? r.range(-0.5, 0.4) : clamp(r.gauss(1.02, 0.15), 0.75, 1.35);
+  const f = r.chance(AERO_BAD) ? r.range(-0.65, 0.25) : clamp(r.gauss(1.02, 0.15), 0.75, 1.35);
   return { period, ready, split: [...splitAt(a, period)], atr, expect, real: expect * f * (realK / Math.max(0.01, devK)) };
 }
 /** Error de la medida en libres (agarre): sin vueltas de prueba de piezas, ±0,11 s (lo que se intuye del resto de

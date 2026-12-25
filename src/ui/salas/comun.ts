@@ -12,6 +12,7 @@ import { raceSummaryHtml, drawRaceSummary, photosHtml } from "../summary";
 import { headlines, portadaHtml } from "../prensa";
 import { syncMood } from "../vestuario";
 import { hitosHtml } from "../ritual";
+import { aplicarSetupTecnicoPaddock } from "../../sim/encuentros";
 
 export interface Nav {
   home(): void;
@@ -134,6 +135,7 @@ export function empezarFinDeSemana(nav: Nav, s: SeasonState) {
     s.weekend.year = yearOf(s);
     // paquete aerodinámico nuevo: el programa de libres para probarlo (el último elegido, o equilibrado)
     if (s.dev?.aero?.pkgs.some((p) => p.ready === s.round)) s.weekend.pkgTest = s.dev.aero.pkgs.find((p) => p.ready === s.round)!.programa ?? "equilibrado";
+    aplicarSetupTecnicoPaddock(s, s.weekend);
     syncMood(s);
     // sanciones sin cumplir de la carrera anterior: puestos en esta parrilla (por nombre: el asiento puede cambiar)
     if (s.gridPens?.length) {

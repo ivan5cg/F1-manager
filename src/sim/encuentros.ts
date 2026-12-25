@@ -266,7 +266,7 @@ export const CARRERAS_SIN_REPETIR = 3;
 export const AJUSTE_HILO: Record<TonoOpcion, number> = { agresivo: 0.15, evasivo: 0.05, estrategico: 0, cercano: -0.1, diplomatico: -0.1 };
 
 /** Cuántas frases de NPC se recuerdan al cambiar de ronda (unas 6 carreras). */
-export const MEMORIA_DIALOGOS = 120;
+export const MEMORIA_DIALOGOS = 260;
 
 /** Inicializa o actualiza el estado del paddock al cambiar de ronda. */
 export function asegurarEstadoPaddock(s: SeasonState): PaddockState {

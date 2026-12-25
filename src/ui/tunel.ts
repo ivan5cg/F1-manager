@@ -40,7 +40,8 @@ export function settlePkg(s: SeasonState, wk: Weekend): boolean {
   p.laps = wk.st.pkgLaps?.test ?? 0;
   p.otherLaps = wk.st.pkgLaps?.other ?? 0;
   measurePkg(p, seedOf(s), wk.st.sprint);
-  p.montar = aeroPosterior(p).mean > 0;
+  const post = aeroPosterior(p);
+  p.montar = post.mean > 0 && post.probPos >= 0.55;
   useSeason(s);
   return true;
 }
@@ -62,8 +63,8 @@ export function pkgWeekendHtml(s: SeasonState, wk: Weekend, pending: boolean): s
     const can = st.next <= q && !wk.setupLocked() && !pending;
     const lo = p.medido - 1.6 * p.sigma!, hi = p.medido + 1.6 * p.sigma!;
     const post = aeroPosterior(p);
-    const note = post.mean <= 0
-      ? ` <span class="redt">Parece que va peor que la pieza vieja (prob. positivo ${Math.round(post.probPos * 100)} %).</span>`
+    const note = post.mean <= 0 || post.probPos < 0.55
+      ? ` <span class="redt">Parece que va peor que la pieza vieja (prob. positivo ${Math.round(post.probPos * 100)} %): se recomienda descartar.</span>`
       : p.medido < 0
         ? ` <span class="yellow">Dato dudoso por el ruido de los libres, pero lo más probable es que siga dando ganancia (${Math.round(post.probPos * 100)} %).</span>`
         : "";
