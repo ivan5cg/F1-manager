@@ -477,27 +477,43 @@ export const REAL_LIVERIES: Record<string, RealLivery> = {
     },
   },
 
-  // 7. Haas VF-26 (TGR Haas F1 Team): blanco limpio, bajos y zaga en negro carbono, franja roja limpia y punta del morro roja.
+  // Haas VF-26. Blanco con toma y alerón rojos, corte negro en la tapa y bajos en carbono.
   haas: {
+    numeros: [31, 87],
+    vinilos: {
+      numero: "#141820", acento: "#e10a17",
+      marcas: ["GRANTEK", "RUVO", "MODEX", "TAIRO", "CASTELL", "ORBIS"],
+      alas: { trasera: ["#d90b18", "#fffefa"], delantera: ["#e6e6e7", "#d90b18"] },
+      emblema(g) {
+        // Tuerca abierta con una muesca diagonal.
+        g.lineWidth = 0.2; g.strokeStyle = "#e10a17"; g.beginPath();
+        for (let i = 0; i < 6; i++) g.lineTo(Math.cos(i * Math.PI / 3) * 0.36, Math.sin(i * Math.PI / 3) * 0.36);
+        g.stroke();
+      },
+    },
     paint(g, top) {
-      const WHT = "#f4f4f4", BLK = "#121316", RED = "#e60012";
-      g.fillStyle = WHT; g.fillRect(-4, -2, 8, 4);
-      if (!top) {
-        const edge: Pt[] = [[3.4, 0.12], [2.0, 0.18], [1.0, 0.27], [0.4, 0.33], [-0.45, 0.39], [-1.15, 0.58], [-1.88, 0.78]];
-        shape(g, below(edge), BLK);
-        line(g, edge.map(([x, v]) => [x, v + 0.024]), 0.028, RED);
-        line(g, [[-0.25, 0.95], [-1.1, 0.88], [-1.88, 0.72]], 0.032, RED);
-        g.fillStyle = BLK; g.fillRect(-2.8, -1, 0.92, 1.6); g.fillStyle = RED; g.fillRect(-2.8, 0.88, 0.92, 0.32);
-        shape(g, [[2.92, -1], [2.92, 1], [3.4, 1], [3.4, -1]], RED, true);
-        raceNumber(g, false, "31", RED);
-      } else {
-        sym((s) => {
-          shape(g, mir([[-0.9, 1.3], [-0.9, 0.36], [-1.5, 0.22], [-3, 0.16], [-3, 1.3]], s), BLK);
-          line(g, mir([[-0.2, 0.14], [-1.0, 0.28], [-1.8, 0.2]], s), 0.03, RED);
+      const blanco = "#e6e6e7", negro = "#121316", rojo = "#e10a17";
+      g.fillStyle = blanco; g.fillRect(-4, -2, 8, 4);
+      if (top) {
+        sym(s => {
+          line(g, mir([[3.1, 0.085], [2.2, 0.128], [1.35, 0.185]], s), 0.03, rojo);
+          shape(g, mir([[1.35, 0.17], [1.0, 0.13], [0.8, 0.3], [1.1, 0.3]], s), negro, true);
+          shape(g, mir([[-0.95, 0.3], [-1.2, 0.8], [-1.95, 0.8], [-1.95, 0.2]], s), negro, true);
         });
-        shape(g, [[2.92, -0.12], [3.4, -0.12], [3.4, 0.12], [2.92, 0.12]], RED, true);
-        carbonFrontWing(g, top, RED, RED);
-        raceNumber(g, true, "31", BLK);
+        shape(g, [[3.4, -0.165], [3.4, 0.165], [2.92, 0.165], [2.8, 0], [2.92, -0.165]], rojo, true);
+        alas(g, blanco, rojo, rojo);
+      } else {
+        g.fillStyle = rojo; g.fillRect(-0.42, 0.92, 0.6, 0.4);
+        // Corte negro diagonal con remate rojo detrás.
+        shape(g, [[-0.4, 1.3], [-0.62, 1.3], [-1.02, 0.9], [-0.42, 0.93]], negro, true);
+        shape(g, [[-1.0, 1.0], [-1.2, 1.0], [-1.95, 0.74], [-1.95, 0.6], [-1.28, 0.68]], rojo, true);
+        // Cuña roja que nace en el habitáculo y se abre hacia la zaga.
+        shape(g, [[0.02, 0.69], [-1.0, 0.655], [-1.95, 0.56], [-1.95, 0.45], [-1.2, 0.575], [-0.4, 0.655]], rojo, true);
+        shape(g, [[2.16, 0.05], [2.16, 0.27], [1.3, 0.4], [0.68, 0.4], [0.45, 0.28], [-0.5, 0.23], [-1.1, 0.29], [-1.95, 0.42], [-1.95, 0.05]], negro, true);
+        line(g, [[2.16, 0.285], [1.3, 0.415], [0.68, 0.415]], 0.024, rojo);
+        cola(g);
+        floorEdge(g, false);
+        g.fillStyle = negro; g.fillRect(-2.8, 0.3, 0.92, 0.36);
       }
     },
   },
