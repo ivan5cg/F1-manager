@@ -39,7 +39,7 @@ export function abrirAjustes(onChange?: () => void) {
       ${toggle("modoRapido", "Modo rápido de fin de semana", "Salta la reunión previa automática al ir a carrera", !!p.modoRapido)}
       ${toggle("mapa3d", "Mapa de sesión en 3D", "Al abrir libres, clasificación o carrera", p.mapa3d !== false)}
       ${toggle("ahorro3d", "Ahorro de batería (30 fps)", "Limita la tasa de refresco del mapa 3D", !!p.ahorro3d)}
-      ${toggle("hd3d", "Gráficos HD (experimental)", "Bosque, público y ciudad con más detalle en Spa, Mónaco y Monza. Gasta más batería", !!p.hd3d)}
+      ${toggle("hd3d", "Gráficos HD (experimental)", "Bosque, público y ciudad con más detalle en Spa, Mónaco, Monza y Spielberg. Gasta más batería", !!p.hd3d)}
       ${toggle("rendimiento3d", "Medidor de rendimiento 3D", "Muestra FPS, calidad y triángulos", !!p.rendimiento3d)}
       <button type="button" data-banco style="width:100%;margin:8px 0">Prueba de rendimiento 3D</button>
       <div class="small dim" style="margin:10px 0 4px">Retransmisión y ayudas</div>
