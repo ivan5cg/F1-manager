@@ -8,6 +8,9 @@ import { fotografia, luzDeFotos, ramasBaratas, releva, siembra, uAerea } from ".
 import { ajardina, engalana } from "./hd/ciudad";
 import { puebla } from "./hd/gente";
 
+/** El árbol de hoja del juego es muy oscuro: en masa, el bosque quedaba casi negro. */
+const BRILLO: Record<string, number> = { leaf: 3.4 };
+
 /** Suelo ocupado por el decorado: piezas de pista, gradas, casas, vallas y muros de los tramos. */
 function ocupado(c) {
   const oc = new Ocupacion(), g = c.props.geometry.attributes, P = g.position, A = g.aAnc, S = g.aSd, L = g.aLw;
@@ -68,15 +71,16 @@ export async function montaHd(c) {
   await pausa(); if (!c.viva()) return null;
   const arboles = await c.arbolesListos;
   if (!c.viva()) return null;
-  const plantillas = (c.bio.species ?? []).filter(([k]) => arboles?.byKey.has(k)).slice(0, 4).map(([clave, peso]) => ({ clave, peso, hi: arboles.byKey.get(clave).hi, escala: c.escalaEspecie[clave] ?? 0.88 }));
+  const plantillas = (c.bio.species ?? []).filter(([k]) => arboles?.byKey.has(k)).slice(0, 4).map(([clave, peso]) => ({ clave, peso: c.ajuste.arboles?.[clave] ?? peso, hi: arboles.byKey.get(clave).hi, escala: c.escalaEspecie[clave] ?? 0.88 }));
   let foto = null, luz = null, turnoLuz = 0;
   const t1 = performance.now();
   if (plantillas.length) {
+    // antes de fotografiarlos, para que de lejos tengan el mismo tono
+    const ramas = [];
+    for (const p of plantillas) { p.hi = ramasBaratas(p.hi, BRILLO[p.clave]); ramas.push(...p.hi.map((x) => x.mat)); }
+    partes.push({ mallas: [], sectores: [], usar: ramas });
     foto = fotografia(c.renderer, plantillas.map((p) => ({ partes: p.hi, peso: p.peso })));
     luz = luzDeFotos(c.renderer, c.escena, c.sol);
-    const ramas = [];
-    for (const p of plantillas) { p.hi = ramasBaratas(p.hi); ramas.push(...p.hi.map((x) => x.mat)); }
-    partes.push({ mallas: [], sectores: [], usar: ramas });
     c.escala = plantillas.map((p) => p.escala);
     // Los árboles de siempre siguen en su sitio; de lejos pasan a ser fotos.
     const viejos = c.sectores.filter((s) => s.sec.nombre === "arboles");

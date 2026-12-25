@@ -42,6 +42,7 @@ import {
 } from "./map3d/recursos";
 import { ejesBarrio, SUELO_URBANO } from "./map3d/barrio";
 import { creaContacto } from "./map3d/contacto";
+import { HD } from "./map3d/hd/circuitos";
 import { BIOMES, F1_TRACK_ADS, drawF1AdPanel, hash2, vnoise, detailTex, blur } from "./map3d/biomas";
 import { GLSL_NOISE, createRibbonMatFactory, DOF_SHADER, GRADE_SHADER } from "./map3d/shaders";
 import { T_SALEN, T_VUELVEN, avanceSonido, empujadores, enGatos, mecanicos, ruedaEn, semaforo, sinMorro, tiemposParada } from "./map3d/parada";
@@ -1855,7 +1856,6 @@ function cityMat(style, part = 0) {
 let world = null, gaV = new Map(), gSlot = 20, startL = null;
 let standS = []; // gradas para el sonido del público: [s del centro, lado, largo]
 const editorMode = !!opt.editor;
-const HD_CIRCUITOS = new Set(["spa", "monaco"]); // circuitos con capa HD (map3d/hd.ts)
 let editorLayers = {};
 let editorCam = null;
 let editorEnv = { hour: undefined, clouds: undefined };
@@ -2846,7 +2846,7 @@ function buildWorld() {
       muestra:s=>({...sample(s,mkS()),ancho:lateralDe(T,s,1,W_REAL)-lateralDe(T,s,0,W_REAL),centro:lateralDe(T,s,0,W_REAL)})}:undefined;
     // La calzada de los tramos usa el asfalto del juego: agua, goma, reflejos y avisos. Su forma y sus cotas no cambian;
     // solo se le añade por dónde va cada vértice (metro de pista y lateral, de -1 a 1 entre los bordes medidos).
-    const matPista = ribbonMat(vis.asphaltColor ?? 0x5a606a, 1, 0, null, { AGUA_TEXTURA: 1, SIN_MARCAS: 1, ...(opt.hd && HD_CIRCUITOS.has(track.id) && q >= 2 ? { HD_PISTA: 1 } : null) });
+    const matPista = ribbonMat(vis.asphaltColor ?? 0x5a606a, 1, 0, null, { AGUA_TEXTURA: 1, SIN_MARCAS: 1, ...(opt.hd && HD[track.id] && q >= 2 ? { HD_PISTA: 1 } : null) });
     const visteCalzada = (g, inicio, fin) => {
       // cada punto venía repetido en todos sus triángulos: se queda uno, y ocupa menos que antes de llevar estos datos
       const suelto = g.attributes.position, unicos = new Map(), indice = new Uint32Array(suelto.count), xyz = [];
@@ -5454,11 +5454,11 @@ function buildWorld() {
     });
   }
   hdPend = null;
-  if (opt.hd && HD_CIRCUITOS.has(track.id) && q >= 2 && !editorMode) {
+  if (opt.hd && HD[track.id] && q >= 2 && !editorMode) {
     const viva = () => alive3d && world === curWorld;
     hdPend = import("./map3d/hd").then(({ montaHd }) => viva() ? montaHd({
       id: track.id, T, E, U, W_REAL, bio, renderer, escena: scene, sol: sun, vnoise, trackDist, cercano: () => tdNear, props, kit: scene.getObjectByName("track_kit"),
-      ...entornoHd, texturaContacto, celdasLocales: celdasHd, manzanas: track.id === "monaco" ? manzanasHd : [], zocalo: CITY_ZOC, add, sectores: curWorld.sectores, viva, arbolesListos, quita: (m) => { scene.remove(m); const i = all.indexOf(m); if (i >= 0) all.splice(i, 1); m.dispose?.(); }, escalaEspecie: ESCALA_ARBOL,
+      ...entornoHd, texturaContacto, celdasLocales: celdasHd, ajuste: HD[track.id], manzanas: HD[track.id].ciudad ? manzanasHd : [], zocalo: CITY_ZOC, add, sectores: curWorld.sectores, viva, arbolesListos, quita: (m) => { scene.remove(m); const i = all.indexOf(m); if (i >= 0) all.splice(i, 1); m.dispose?.(); }, escalaEspecie: ESCALA_ARBOL,
       camaras: dObj.tv.map(([s, sg]) => { const q = sample(s, mkS()), l = sg * (W_REAL + 6); return [q.x + q.rx * l, q.z + q.rz * l, s]; }),
       borde: (s, lado) => { const q = sample(mod(s, T.L), mkS()), lat = muroEn(Math.floor(mod(s, T.L) / T.ds) % T.n, lado); return lat > 80 || lat < 1 ? null : { ...q, lat }; },
       sitioLibre: (x, z) => {
