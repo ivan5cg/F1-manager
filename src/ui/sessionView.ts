@@ -1,3 +1,4 @@
+import { precargarPiezas } from "./precarga3d";
 import { $, esc, fmtLap, fmtStep, fmtStepRange, fmtClock, tyreHtml, setLabel, sheet, dirName, flagHtml, lifeLeft, wearColor, groupSets, keepAwake, setBack, closeTopSheet, closeAllSheets, anySheetOpen, haptic, HAPTIC } from "./common";
 import { setLastPhotos, type Photo } from "./photos";
 import { CIRCUITS } from "./data";
@@ -765,6 +766,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       m3busy = true;
       $("#m3b").classList.add("busy");
       try {
+        void precargarPiezas("kit");
         const mod = await import("./map3d");
         if (ended) return;
         const env = await mod.loadTrackEnv(track.id);
@@ -947,6 +949,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
   if (!prefs.mapa3d && !(navigator as { connection?: { saveData?: boolean } }).connection?.saveData) {
     const preload3d = () => {
       if (ended || m3 || m3busy) return;
+      void precargarPiezas("kit");
       import("./map3d").then((mod) => { if (!ended && !m3) void mod.loadTrackEnv(track.id); }).catch(() => {});
     };
     const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;

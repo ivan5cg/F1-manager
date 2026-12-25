@@ -765,10 +765,10 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
 
   void montarRecinto3D(plano, calidad > 0, () => vivo, () => {
     interaccion?.fijarPuertas(plano.puertas);
-  }).then((montado) => {
+  }, grupo => scene.add(grupo)).then((montado) => {
     if (!vivo) { montado.dispose(); return; }
     recinto = montado;
-    scene.add(montado.grupo);
+    if (!montado.grupo.parent) scene.add(montado.grupo);
     // M5 · Contenido de las pantallas de crono (GP, próxima sesión, hora, pista y constructores).
     const porId = new Map(equipos.map((e) => [e.id, e]));
     pantallas = montarPantallasCrono(montado.grupo, {
@@ -927,6 +927,10 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     nombrePorEquipo,
   );
   scene.add(personajes.raiz);
+  // En pantallas táctiles repartir la creación de figurantes entre fotogramas.
+  // Los encuentros con personajes concretos necesitan la plantilla completa al asignarse.
+  let objetivoInicial = cantidad;
+  if (!esEscritorio && !opts.encuentros?.length) cantidad = Math.min(12, cantidad);
   personajes.fijarCantidad(cantidad);
   if (import.meta.env.DEV) Object.assign((window as unknown as { __pdkEscena: object }).__pdkEscena, { personajes });
 
@@ -1912,6 +1916,11 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     }
     post.render(interiorActivo ? interiorActivo.scene : scene, camera);
 
+    if (!modoMuestra && !interiorActivo && cantidad < objetivoInicial) {
+      cantidad = Math.min(objetivoInicial, cantidad + 4);
+      personajes.fijarCantidad(cantidad);
+    }
+
     // Auto-degradación de calidad si fpsMedio < 28 durante 3 s consecutivos (presupuesto PWA móvil)
     if (dts.length >= 30 && calidad > 0) {
       let sumFps = 0;
@@ -1937,7 +1946,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
             aplicarCalidad(nuevaQ, true);
             const topeGente = LIMITE_POR_CALIDAD[nuevaQ];
             if (!modoMuestra && cantidad > topeGente) {
-              cantidad = topeGente;
+              objetivoInicial = cantidad = topeGente;
               personajes.fijarCantidad(cantidad);
             }
           }
@@ -1979,12 +1988,12 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     fijarCalidad(q, ajustarLimite = false) {
       aplicarCalidad(q);
       if (ajustarLimite) {
-        cantidad = LIMITE_POR_CALIDAD[q];
+        objetivoInicial = cantidad = LIMITE_POR_CALIDAD[q];
         personajes.fijarCantidad(cantidad);
       }
     },
     fijarCantidad(n) {
-      cantidad = Math.max(1, Math.min(40, Math.round(n)));
+      objetivoInicial = cantidad = Math.max(1, Math.min(40, Math.round(n)));
       personajes.fijarCantidad(cantidad);
     },
     centrarAvatar() {

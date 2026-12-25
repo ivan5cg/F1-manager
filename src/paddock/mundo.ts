@@ -7,7 +7,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { plantar } from "./vegetacion3d";
 import paddockJson from "../../data/paddock.json";
-import { cargaPieza, clonaPieza, equipo2, pintaEquipo, ancla, type Pieza } from "../ui/kit3d";
+import { cargaPieza, clonaPieza, equipo2, pintaEquipo, ancla } from "../ui/kit3d";
 import type { SalaId } from "../ui/salas/comun";
 import { bloquearPieza, type RejillaNav, type Punto2D } from "./navegacion";
 import { construirGarajesVivos, type CocheGaraje } from "./garajes3d";
@@ -924,6 +924,7 @@ export async function montarRecinto3D(
   sombrasIniciales: boolean,
   estaVivo: () => boolean,
   onListo?: () => void,
+  alMontarEdificios?: (grupo: THREE.Group) => void,
 ): Promise<RecintoMontado> {
   const grupo = new THREE.Group();
   grupo.name = "paddock_edificios";
@@ -938,21 +939,13 @@ export async function montarRecinto3D(
   const geometriasPropias: THREE.BufferGeometry[] = [];
   const texturasPropias: THREE.Texture[] = [];
   const texPanel = crearTexturaPaneladoFachada();
+  const liberarPiezas = () => {
+    texPanel?.dispose();
+    for (const m of materialesPropios) m.dispose();
+    for (const t of texturasPropias) t.dispose();
+    for (const g of geometriasPropias) g.dispose();
+  };
   let sombras = sombrasIniciales;
-
-  const clavesUnicas = [...new Set(plano.colocaciones.map((c) => c.clave))];
-  const plantillas = new Map<string, Pieza>();
-  await Promise.all(
-    clavesUnicas.map(async (clave) => {
-      if (clave === "exterior/macetero") return;
-      const p = await cargaPieza("paddock", clave);
-      if (p) plantillas.set(clave, p);
-    }),
-  );
-
-  if (!estaVivo()) {
-    return { grupo, puertas: plano.puertas, stats, fijarSombras: () => {}, dispose: () => {} };
-  }
 
   // R1: las posiciones del plano ya cuadran los anchos de las piezas y los pasillos entre garajes
   const posAjustadas = new Map<string, { x: number; z: number }>();
@@ -977,9 +970,29 @@ export async function montarRecinto3D(
   const colTmp = new THREE.Color();
   const vecTmp = new THREE.Vector3();
 
-  for (const [clave, items] of porClave.entries()) {
+  // Se descargan en paralelo. El garaje y el hospitality propios se muestran
+  // en cuanto están listos, aunque falten otras fachadas o el mobiliario.
+  const lotes = [...porClave].map(([clave, items]) => ({
+    clave, items, propio: items.some(item => item.esJugador),
+    carga: clave === "exterior/macetero" ? null : cargaPieza("paddock", clave),
+  })).sort((a, b) => Number(b.propio) - Number(a.propio));
+  let visible = false;
+  for (const { clave, items, carga, propio } of lotes) {
+    if (!propio && !visible && alMontarEdificios && estaVivo()) {
+      visible = true;
+      alMontarEdificios(grupo);
+      // Con las plantillas en caché, ceder un fotograma antes del resto de edificios.
+      if (typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches) {
+        await new Promise<void>(resolver => requestAnimationFrame(() => resolver()));
+      }
+    }
+    const plantilla = await carga;
+    if (!estaVivo()) {
+      liberarPiezas();
+      grupo.traverse((o: any) => { if (o.isInstancedMesh) o.dispose(); });
+      return { grupo, puertas: plano.puertas, stats, fijarSombras: () => {}, dispose: () => {} };
+    }
     if (clave === "exterior/macetero") { stats.piezasCargadas += items.length; continue; }
-    const plantilla = plantillas.get(clave);
 
     if (!plantilla) {
       for (const item of items) {
@@ -1264,10 +1277,7 @@ export async function montarRecinto3D(
     dispose() {
       garajesVivos.dispose();
       detalleGarajes?.dispose();
-      texPanel?.dispose();
-      for (const m of materialesPropios) m.dispose();
-      for (const t of texturasPropias) t.dispose();
-      for (const g of geometriasPropias) g.dispose();
+      liberarPiezas();
       gPlaza.traverse((o: any) => {
         if (o.isMesh || o.isInstancedMesh) {
           if (o.isInstancedMesh) o.dispose();

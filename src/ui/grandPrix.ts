@@ -3,7 +3,7 @@
 import { BASE_TEAMS, CIRCUITS } from "./data";
 import { $, esc, flagHtml, fmtDate, setBack } from "./common";
 import { helmetSvg, circuitSvg } from "./visual";
-import { resultsTable, mineHeadline, type Nav } from "./hubs";
+import { resultsTable, mineHeadline, prepararEntradaPaddock, type Nav } from "./hubs";
 import { podiumHtml } from "./podium";
 import { raceSummaryHtml, drawRaceSummary, photosHtml } from "./summary";
 import { headlines, portadaHtml } from "./prensa";
@@ -107,6 +107,7 @@ export function gpSetupScreen(nav: Nav, onStart: (p: GpPick) => void, prev?: Par
     document.querySelectorAll<HTMLElement>("[data-fmt]").forEach((el) => (el.onclick = () => { sprint = el.dataset.fmt === "1"; render(); }));
     document.querySelectorAll<HTMLElement>("[data-wx]").forEach((el) => (el.onclick = () => { tiempo = el.dataset.wx as GpWeather; render(); }));
     $("#back").onclick = () => nav.home();
+    prepararEntradaPaddock($("#go"));
     $("#go").onclick = () => { if (team && circuit) onStart({ team, circuit, sprint: isSprint, tiempo }); };
   };
   setBack(() => nav.home());
