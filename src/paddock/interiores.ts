@@ -336,7 +336,7 @@ function montarCochesEnGaraje(
     for (let i = 0; i < n; i++) {
       aCol2.set([col2.r, col2.g, col2.b], i * 3);
       // [liveryIdx, damage, ...]: índice 0 usa la primera franja de liveryTexture([equipo])
-      aCarData.set([0, 0, 0, 0], i * 4);
+      aCarData.set([equipo.id === "ferrari" && i % 2 ? 0.25 : 0, 0, 0, 0], i * 4);
       aHelm.set([colHelm1.r, colHelm1.g, colHelm1.b], i * 3);
       aHelm2.set([colHelm2.r, colHelm2.g, colHelm2.b], i * 3);
     }

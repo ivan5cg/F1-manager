@@ -286,19 +286,48 @@ const LIV_STYLE = { mercedes: "degradado", ferrari: "bandas", redbull: "rayo", m
 const THIRD = { mercedes: "#c9ced6", ferrari: "#ffd400", redbull: "#d8242c", mclaren: "#3a7be8", racingbulls: "#d8242c", alpine: "#ffffff", haas: "#16181c", audi: "#16181c", williams: "#0a2342", astonmartin: "#16181c", cadillac: "#c8a24a" };
 const liveryCanvasCache = new Map();
 export function liveryTexture(teams, size = 2048) {
-  const sig = size + "|" + teams.slice(0, 16).map((tm) => `${tm.id}:${tm.color}:${tm.librea?.estilo || ""}:${tm.librea?.color2 || ""}:${(tm.librea?.marcas || []).join(",")}`).join(";");
-  const cachedCv = liveryCanvasCache.get(sig);
-  if (cachedCv) {
-    const t = new THREE.CanvasTexture(cachedCv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  // Dos franjas de 1024 × 512 para los dorsales. En móvil se apilan y en PC
+  // van en paralelo. Se conserva un solo muestreador y el mismo número de mallas.
+  const especial = teams.slice(0, 16).findIndex(tm => tm.id === "ferrari" && !tm.librea?.estilo && !tm.librea?.marcas?.length);
+  const dorsales = [0, 1].map(i => String(teams[especial]?.pilotos?.[i]?.numero ?? [16, 44][i]));
+  if (especial >= 0) size = Math.max(1024, size);
+  const solo = especial === 0 && teams.length === 1;
+  const ancho = solo ? 1024 : size;
+  const base = solo ? 0 : size;
+  const columnas = ancho >= 2048 ? 2 : 1;
+  const alto = base + (especial < 0 ? 0 : 1024 / columnas);
+  function textura(canvas) {
+    const t = new THREE.CanvasTexture(canvas);
+    t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+    t.userData.atlas = new THREE.Vector4(especial, base / alto, 1024 / ancho, 512 / alto);
     return t;
   }
-  const cv = document.createElement("canvas"); cv.width = cv.height = size;
+  const sig = size + "|" + dorsales.join(",") + "|" + teams.slice(0, 16).map((tm) => `${tm.id}:${tm.color}:${tm.librea?.estilo || ""}:${tm.librea?.color2 || ""}:${(tm.librea?.marcas || []).join(",")}`).join(";");
+  const cachedCv = liveryCanvasCache.get(sig);
+  if (cachedCv) return textura(cachedCv);
+  const cv = document.createElement("canvas"); cv.width = ancho; cv.height = alto;
   const g = cv.getContext("2d", { willReadFrequently: true });
   const tile = size / 4;
   const SX = tile / (LIV_X1 - LIV_X0), REG = [[0, tile * 0.375], [tile * 0.375, tile * 0.375], [tile * 0.75, tile * 0.25]]; // [fila, alto] de cada vista
   const lum = (hex) => { const c = new THREE.Color(hex); return 0.3 * c.r + 0.59 * c.g + 0.11 * c.b; };
   teams.forEach((tm, ti) => {
     if (ti >= 16) return;
+    if (ti === especial) {
+      dorsales.forEach((dorsal, i) => {
+        const x = (i % columnas) * 1024, y = base + Math.floor(i / columnas) * 512;
+        for (let reg = 0; reg < 3; reg++) {
+          const top = reg === 2, h = top ? 128 : 192;
+          const sx = 1024 / (LIV_X1 - LIV_X0), sy = top ? h / (2 * LIV_Z) : h / LIV_Y1;
+          const fila = y + reg * 192;
+          g.save(); g.beginPath(); g.rect(x, fila, 1024, h); g.clip();
+          g.setTransform(sx, 0, 0, top ? sy : -sy, x - LIV_X0 * sx, fila + (top ? h / 2 : h));
+          REAL_LIVERIES.ferrari.paint(g, top, reg === 1 ? -1 : 1, dorsal);
+          paintCarDetails(g, top);
+          g.restore();
+        }
+      });
+      return;
+    }
     const ox = (ti % 4) * tile, oy = Math.floor(ti / 4) * tile;
     const c1 = tm.color, c2 = tm.librea?.color2 || SECOND[tm.id] || (lum(c1) > 0.5 ? "#1b1d22" : "#eef0f3"), c3 = THIRD[tm.id] || (lum(c1) > 0.5 ? "#16181c" : "#f4f4f4");
     let h = 0; for (const ch of String(tm.id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
@@ -359,8 +388,7 @@ export function liveryTexture(teams, size = 2048) {
   });
   if (liveryCanvasCache.size >= 4) liveryCanvasCache.clear();
   liveryCanvasCache.set(sig, cv);
-  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-  return t;
+  return textura(cv);
 }
 /** Juntas de carrocería y branquias de refrigeración sobre la librea. */
 function paintCarDetails(g, top) {
@@ -493,15 +521,30 @@ export function paintDesign(g, st, top, c1, c2, c3) {
 }
 export const LIV_GLSL = `
 uniform sampler2D uLiv;
-vec3 liveryAt(vec3 p, vec3 n, float cell){
+uniform vec4 uAtlas;
+vec3 liveryAt(vec3 p, vec3 n, float indice){
+  float cell = floor(indice + 0.1);
   float cy = floor((cell + 0.5) / 4.0); vec2 c = vec2(floor(cell + 0.5) - 4.0 * cy, cy);
   float u = clamp((p.x - ${LIV_X0.toFixed(2)}) / ${(LIV_X1 - LIV_X0).toFixed(2)}, 0.002, 0.998);
   float left = (abs(p.z) > 0.03 ? p.z : n.z) < 0.0 ? 1.0 : 0.0; // por la posición: algunas pieles tienen la normal hacia dentro
   float ys = clamp(1.0 - p.y / ${LIV_Y1.toFixed(2)}, 0.004, 0.996) * 192.0 + left * 192.0;
   float yt = 384.0 + clamp(0.5 + p.z / ${(2 * LIV_Z).toFixed(2)}, 0.008, 0.992) * 128.0;
-  vec3 side = texture2D(uLiv, vec2((c.x + u) / 4.0, 1.0 - (c.y * 512.0 + ys) / 2048.0)).rgb;
-  vec3 topc = texture2D(uLiv, vec2((c.x + u) / 4.0, 1.0 - (c.y * 512.0 + yt) / 2048.0)).rgb;
-  return mix(side, topc, smoothstep(0.5, 0.8, abs(n.y)));
+  bool detalle = abs(cell - uAtlas.x) < 0.5;
+  vec2 escala = vec2(0.25, 0.25 * uAtlas.y);
+  vec2 origen = c * escala;
+  if (detalle) {
+    float segundo = step(0.2, indice - cell);
+    escala = uAtlas.zw;
+    origen = vec2(0.0, uAtlas.y) + segundo * (escala.x > 0.5 ? vec2(0.0, escala.y) : vec2(escala.x, 0.0));
+  }
+  vec2 uv = vec2(origen.x + u * escala.x, 1.0 - origen.y);
+  vec3 side = texture2D(uLiv, uv - vec2(0.0, ys * escala.y / 512.0)).rgb;
+  vec3 topc = texture2D(uLiv, uv - vec2(0.0, yt * escala.y / 512.0)).rgb;
+  float peso = detalle ? smoothstep(0.54, 0.67, abs(n.y)) : smoothstep(0.5, 0.8, abs(n.y));
+  // El dorsal cruza la unión de la aleta y la toma de aire. Conservar su
+  // proyección lateral en la zona curva evita cortar los números por la mitad.
+  if (detalle) peso *= 1.0 - smoothstep(0.71, 0.78, p.y) * (1.0 - smoothstep(0.16, 0.32, abs(p.x + 1.19)));
+  return mix(side, topc, peso);
 }`;
 // Carrocería: pintura con barniz (dos capas de brillo) que refleja el cielo. La geometría mezcla pintura, fibra de
 // carbono, casco y luz trasera: vPaint dice cuánto de pintura tiene cada punto y el resto sale mate y sin barniz.
@@ -553,6 +596,7 @@ CAR_MAT.onBeforeCompile = (sh) => {
     uFlood: U.uFlood,
     uLight: U.uLight,
     uLiv,
+    uAtlas: { get value() { return uLiv.value.userData.atlas; } },
     uDrops: U.uDrops || { value: 0 },
     uOnboard: U.uOnboard || { value: 0 },
     uHeadYaw: U.uHeadYaw || { value: 0 },
@@ -605,11 +649,11 @@ CAR_MAT.onBeforeCompile = (sh) => {
       vec3 tcamCol = mix(vec3(0.014, 0.016, 0.02), vec3(0.85, 0.98, 0.03), isCar2);
       float isSpecial = h1 + h2 + vis + tcam;
       vColor = vec4(INST_COL * kr + aCol2 * kb + vec3(pow(clamp(color.g, 0.0, 1.0), 2.2)) * (1.0 - isSpecial) + aHelm * h1 + aHelm2 * h2 + vec3(0.015, 0.022, 0.038) * vis + tcamCol * tcam + vec3(0.25, 0.0, 0.0) * red, 1.0);
-      vPaint = step(0.25, color.r + color.b); vGlow = red * max(uLight, aCarData.w); vShade = max(kr, kb); vLiv = floor(aCarData.x); vLP = position; vLN = normal; vNearCar = nearCarV;`);
+      vPaint = step(0.25, color.r + color.b); vGlow = red * max(uLight, aCarData.w); vShade = max(kr, kb); vLiv = floor(aCarData.x) + 0.25 * isCar2; vLP = position; vLN = normal; vNearCar = nearCarV;`);
   sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uFlood, uDrops; varying float vPaint, vGlow, vShade, vLiv, vHelm, vMatte, vNearCar; varying vec3 vLP, vLN;" + LIV_GLSL + DROPS_GLSL + CARBON_GLSL)
     .replace("#include <color_fragment>", `#include <color_fragment>
 vec3 nL = normalize(vLN);
-if (vPaint > 0.5) diffuseColor.rgb = liveryAt(vLP, nL, floor(vLiv + 0.5)) * vShade;
+if (vPaint > 0.5) diffuseColor.rgb = liveryAt(vLP, nL, vLiv) * vShade;
 isCarb = (1.0 - vPaint) * (1.0 - step(0.5, vHelm)) * (1.0 - step(0.06, diffuseColor.r + diffuseColor.g + diffuseColor.b));
 float isHaloZone = step(0.76, vLP.y) * step(-0.45, vLP.x) * step(vLP.x, 1.32) * (1.0 - step(0.36, abs(vLP.z))) * (1.0 - step(0.5, vHelm));
 float isPodCarb = step(-0.35, vLP.x) * step(vLP.x, 0.92) * step(0.32, abs(vLP.z)) * step(0.50, vLP.y) * (1.0 - step(0.5, vHelm));

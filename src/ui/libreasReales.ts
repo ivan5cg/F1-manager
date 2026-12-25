@@ -81,7 +81,7 @@ function drawBull(g: G, cx: number, cy: number, sc: number, dir: number, col: st
 }
 
 export interface RealLivery {
-  paint(g: G, top: boolean, side: number): void;
+  paint(g: G, top: boolean, side: number, dorsal?: string): void;
   noPod?: boolean;
 }
 
@@ -111,27 +111,49 @@ export const REAL_LIVERIES: Record<string, RealLivery> = {
     },
   },
 
-  // 2. Ferrari SF-26: rojo Scuderia brillante, gran zona blanca curva en la tapa del motor con filete azul/negro,
-  // escudo amarillo Scuderia en el morro y dorsal blanco.
+  // SF-26 de presentación. Diseño propio sin escudos ni publicidad.
   ferrari: {
-    paint(g, top) {
-      const RED = "#e00011", WHT = "#f5f5f3", BLK = "#111214", YEL = "#ffd100", BLU = "#005eb8";
-      g.fillStyle = RED; g.fillRect(-4, -2, 8, 4);
-      if (!top) {
-        const edge: Pt[] = [[0.26, 1.1], [-0.04, 0.92], [-0.72, 0.84], [-1.48, 0.7], [-1.86, 0.62]];
-        shape(g, [[0.38, 1.6], ...edge, [-1.86, 1.6]], WHT);
-        line(g, edge, 0.018, BLK);
-        line(g, edge.map(([x, v]) => [x, v + 0.025]), 0.012, BLU);
-        line(g, [[2.95, 0.19], [1.9, 0.26], [0.95, 0.34]], 0.014, WHT);
-        floorEdge(g, top);
-        g.fillStyle = WHT; g.fillRect(-2.8, 0.88, 0.92, 0.34); g.fillStyle = BLK; g.fillRect(-2.8, 0.42, 0.92, 0.12);
-        raceNumber(g, false, "16", RED);
+    paint(g, top, side, dorsal = "16") {
+      const rojo = "#ed1024", blanco = "#fffdf7", carbono = "#141519";
+      g.fillStyle = rojo; g.fillRect(-4, -2, 8, 4);
+      if (top) {
+        sym((s) => {
+          const borde = mir([[-1.85, 0.045], [-1.12, 0.115], [-0.36, 0.19], [0.12, 0.32],
+            [0.54, 0.345], [0.96, 0.29], [1.19, 0.135], [1.24, 0]], s);
+          shape(g, [[-1.85, -0.02 * s], ...borde, [1.24, -0.02 * s]], blanco, true);
+          line(g, borde, 0.016, carbono);
+          // Filete que sigue el estrechamiento del morro y remata en la punta.
+          line(g, mir([[1.25, 0.218], [1.78, 0.168], [2.4, 0.121], [2.9, 0.076]], s), 0.014, blanco);
+          line(g, mir([[0.63, 0.73], [0.28, 0.78], [-0.35, 0.74], [-1.18, 0.49]], s), 0.022, "#a3081a");
+        });
+        g.fillStyle = carbono; g.fillRect(-2.8, -0.65, 0.92, 1.3);
+        g.fillStyle = rojo; g.fillRect(-2.55, -0.56, 0.37, 1.12);
+        carbonFrontWing(g, top, rojo, rojo);
+        // Tricolore transversal en la nariz.
+        ["#008555", blanco, rojo].forEach((color, i) => {
+          g.fillStyle = color; g.fillRect(2.48, (i - 1.5) * 0.056, 0.055, 0.056);
+        });
+        raceNumber(g, true, dorsal, blanco, carbono);
       } else {
-        sym((s) => shape(g, mir([[0.22, 0], [0.08, 0.2], [-0.65, 0.18], [-1.4, 0.12], [-1.86, 0.07], [-1.86, 0]], s), WHT));
-        g.fillStyle = YEL; g.fillRect(2.38, -0.055, 0.13, 0.11); // escudo Scuderia en el morro
-        g.fillStyle = WHT; g.fillRect(-2.65, -0.58, 0.72, 1.16); // plano superior del alerón trasero blanco
-        carbonFrontWing(g, top, WHT, RED);
-        raceNumber(g, true, "16", WHT, BLK);
+        const borde: Pt[] = [[-1.88, 0.61], [-1.22, 0.705], [-0.32, 0.76], [0.13, 0.635],
+          [0.64, 0.56], [1.03, 0.58], [1.24, 0.67]];
+        shape(g, [[-1.88, 1.4], ...borde, [1.24, 1.4]], blanco, true);
+        line(g, borde, 0.018, carbono);
+        line(g, [[1.12, 0.49], [1.85, 0.31], [2.9, 0.16]], 0.014, blanco);
+        const bajos: Pt[] = [[-1.84, 0.27], [-1.1, 0.22], [-0.5, 0.225], [0.23, 0.31], [0.68, 0.44]];
+        shape(g, [...bajos, [0.68, 0], [-1.84, 0]], carbono, true);
+        line(g, bajos, 0.016, "#ff5860");
+        // Pincelada tricolor sobre el flanco del pontón, sin marcas comerciales.
+        shape(g, [[-1.11, 0.295], [-0.12, 0.415], [0.55, 0.54], [0.46, 0.47], [-0.18, 0.37]], blanco, true);
+        shape(g, [[-1.11, 0.295], [-0.32, 0.365], [-0.25, 0.349]], "#009464", true);
+        shape(g, [[0.55, 0.54], [0.46, 0.47], [0.32, 0.444], [0.4, 0.51]], "#bc0b20", true);
+        floorEdge(g, false);
+        g.fillStyle = carbono; g.fillRect(-2.8, 0.42, 0.9, 0.8);
+        g.fillStyle = rojo; g.fillRect(-2.8, 0.91, 0.9, 0.18);
+        // El dorsal se lee desde fuera en los dos costados.
+        g.save(); g.translate(-1.19, 0.855); g.scale(side, 1); g.translate(1.26, -0.87);
+        raceNumber(g, false, dorsal, rojo);
+        g.restore();
       }
     },
   },
