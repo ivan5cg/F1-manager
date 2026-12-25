@@ -437,25 +437,42 @@ export const REAL_LIVERIES: Record<string, RealLivery> = {
     },
   },
 
-  // 6. Alpine A526: azul eléctrico francés con bandas rosa BWT dinámicas por los pontones, zaga y alerón.
+  // Alpine A526. Azul metalizado que cae a negro, zaga y derivas rosas y morro rosa por dentro.
   alpine: {
+    numeros: [10, 43],
+    vinilos: {
+      numero: "#fffefa", acento: "#ff5fae",
+      marcas: ["LYMA", "ARVEN", "OSMO", "CIRRUS", "VELIA", "MARE"],
+      tintas: { 0: "#ff5fae" },
+      alas: { trasera: ["#101a3c", "#ff5fae"], delantera: ["#12151f", "#fffefa"] },
+      emblema(g) {
+        // Gota partida en tres láminas.
+        for (let i = 0; i < 3; i++) shape(g, [[-0.42 + i * 0.27, 0.4], [-0.1 + i * 0.27, -0.44], [0.08 + i * 0.27, -0.44], [-0.24 + i * 0.27, 0.4]], "#ff5fae", true);
+      },
+    },
     paint(g, top) {
-      const BLU = "#005ce6", PINK = "#ff66b2", WHT = "#ffffff";
-      g.fillStyle = BLU; g.fillRect(-4, -2, 8, 4);
-      if (!top) {
-        const edge: Pt[] = [[1.55, 0.22], [0.8, 0.32], [0.1, 0.46], [-0.65, 0.65], [-1.4, 0.88], [-1.88, 1.05]];
-        shape(g, [...edge, [-1.88, 0.25], [0.2, 0.15]], PINK);
-        line(g, edge.map(([x, v]) => [x, v + 0.018]), 0.018, WHT);
-        g.fillStyle = PINK; g.fillRect(-2.8, 0.45, 0.92, 0.65);
-        floorEdge(g, top);
-        raceNumber(g, false, "10", WHT);
-      } else {
-        sym((s) => {
-          shape(g, mir([[1.3, 0.22], [0.4, 0.52], [-0.4, 0.65], [-1.4, 0.4], [-1.9, 0.25], [-1.2, 0.14], [0.4, 0.28]], s), PINK);
-          line(g, mir([[1.3, 0.22], [0.4, 0.28], [-1.2, 0.14]], s), 0.018, WHT);
+      const azul = "#0d53d8", noche = "#0a1433", rosa = "#ff5fae", negro = "#101319";
+      g.fillStyle = azul; g.fillRect(-4, -2, 8, 4);
+      if (top) {
+        // Banda rosa del habitáculo al morro con la punta azul.
+        shape(g, [[2.72, 0], [2.3, 0.075], [1.2, 0.13], [0.8, 0.2], [0.8, -0.2], [1.2, -0.13], [2.3, -0.075]], rosa, true);
+        sym(s => {
+          shape(g, mir([[-0.72, 0.3], [-1.0, 0.8], [-1.95, 0.8], [-1.95, 0.2]], s), rosa, true);
+          line(g, mir([[0.6, 0.37], [0.1, 0.42], [-0.6, 0.4]], s), 0.02, rosa);
         });
-        carbonFrontWing(g, top, PINK, PINK);
-        raceNumber(g, true, "10", WHT, "#082d6e");
+        alas(g, negro, rosa, noche);
+      } else {
+        g.fillStyle = gradV(g, 0.62, azul, 0.26, noche); g.fillRect(-2, 0, 4.2, 0.62);
+        // Corte rosa de la zaga, con dos láminas sueltas por delante.
+        shape(g, [[-1.06, 0.1], [-1.25, 0.72], [-1.29, 0.95], [-1.95, 0.95], [-1.95, 0.1]], rosa, true);
+        for (let i = 0; i < 2; i++) {
+          const x = -1.0 + i * 0.065, w = 0.045 - i * 0.017;
+          shape(g, [[x, 0.1], [x + w, 0.1], [x + w - 0.19, 0.72], [x - 0.19, 0.72]], rosa, true);
+        }
+        cola(g);
+        floorEdge(g, false);
+        g.fillStyle = rosa; g.fillRect(2.16, 0, 1.2, 0.42);
+        g.fillStyle = rosa; g.fillRect(-2.8, 0.4, 0.92, 0.8);
       }
     },
   },
