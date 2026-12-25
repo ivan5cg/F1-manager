@@ -96,7 +96,7 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 /**
- * opt: { canvas, labels, box, sess, env?, mine(), selId(), alpha(), paused(), speed(), ghosts(), quality?, targetFps?, autoTv?, onContextLost?, onContextRestored? }
+ * opt: { canvas, labels, box, sess, env?, mine(), selId(), alpha(), paused(), speed(), ghosts(), quality?, hd?, targetFps?, autoTv?, onContextLost?, onContextRestored? }
  *  · alpha(): cuánto del paso de simulación en curso ha pasado ya (0..1), para interpolar posiciones;
  *  · ghosts(): [{ s, text, color }] con los fantasmas de parada;
  *  · quality (opcional): calidad fija de 0 a 3, sin memoria y sin bajar sola (pruebas, o fijada a mano en Ajustes);
@@ -1855,6 +1855,7 @@ function cityMat(style, part = 0) {
 let world = null, gaV = new Map(), gSlot = 20, startL = null;
 let standS = []; // gradas para el sonido del público: [s del centro, lado, largo]
 const editorMode = !!opt.editor;
+const HD_CIRCUITOS = new Set(["spa", "monaco"]); // circuitos con capa HD (map3d/hd.ts)
 let editorLayers = {};
 let editorCam = null;
 let editorEnv = { hour: undefined, clouds: undefined };
@@ -1871,6 +1872,7 @@ function buildWorld() {
   paso = recorrido = huecoCalle = null;
   standS = [];
   if (world) {
+    world.hd?.dispose();
     world.texturaContacto?.dispose();
     world.trackKit?.dispose();
     for (const o of world.all) {
@@ -2042,7 +2044,8 @@ function buildWorld() {
   let lampPos = [], lamps = null, poles = null, halos = null;
   let dObj = (DBG.objs = { tv: [], puente: [], focos: [], comisarios: [], frenada: brakes.map((bi) => mod(bi * T.ds - 128, T.L)), viejos: 0 });
   let terrYFn = (x, z) => (T.env ? T.env.at(x, z) : T.hmean);
-  const trees = [];
+  const trees = [], celdasHd = [], manzanasHd = [];
+  let entornoHd = null; // lo que necesita la capa HD del terreno y de lo ya construido
   let inicioObjetos=0,finObjetos=0;
   let texturaContacto = null;
 
@@ -2806,7 +2809,7 @@ function buildWorld() {
   ribbon(0, n, (i, s) => { const wp = wallPos(i, "P"), h = pitGap(s) || hairpinTip(i, T.PS) ? 0 : adH(i, s), off = wp.lm + wp.thick + 0.16; return h > 0 ? [[wp.lw, off, adBot * h, 0], [wp.lw, off, adTop * h, 1]] : [[wp.lw, off, -0.45, 0], [wp.lw, off, -0.45, 1]]; }, adMat, 5, false, (i, s, c) => [0, sideOf(c)]).userData.editorLayer = "vallas";
   // Salchichas 3D disuasorias y bolardos flexibles FIA (sausageKerbs)
   let sausageMeshes = null, bollardMeshes = null, lastSausageW = -1;
-  const celdasLocales=[];
+  const celdasLocales=celdasHd;
   if (tramos.length) {
     // Sin carril real, distancia al sintético, que corre paralelo a la recta.
     const carril = [];
@@ -2835,7 +2838,7 @@ function buildWorld() {
       muestra:s=>({...sample(s,mkS()),ancho:lateralDe(T,s,1,W_REAL)-lateralDe(T,s,0,W_REAL),centro:lateralDe(T,s,0,W_REAL)})}:undefined;
     // La calzada de los tramos usa el asfalto del juego: agua, goma, reflejos y avisos. Su forma y sus cotas no cambian;
     // solo se le añade por dónde va cada vértice (metro de pista y lateral, de -1 a 1 entre los bordes medidos).
-    const matPista = ribbonMat(vis.asphaltColor ?? 0x5a606a, 1, 0, null, { AGUA_TEXTURA: 1, SIN_MARCAS: 1 });
+    const matPista = ribbonMat(vis.asphaltColor ?? 0x5a606a, 1, 0, null, { AGUA_TEXTURA: 1, SIN_MARCAS: 1, ...(opt.hd && HD_CIRCUITOS.has(track.id) && q >= 2 ? { HD_PISTA: 1 } : null) });
     const visteCalzada = (g, inicio, fin) => {
       // cada punto venía repetido en todos sus triángulos: se queda uno, y ocupa menos que antes de llevar estos datos
       const suelto = g.attributes.position, unicos = new Map(), indice = new Uint32Array(suelto.count), xyz = [];
@@ -4846,6 +4849,10 @@ function buildWorld() {
     envResDispose.push(boxGeo, cMatBase, rMatGab, rMatTop);
     const cuboQ = [[], [], [], []];
     cubo.forEach((k) => cuboQ[quadOf(list[k][0], list[k][2])].push(k));
+    if (opt.hd) {
+      for (const k of cubo) manzanasHd.push({ b: list[k], geo: null, teja: conCalle && !tower && !isStone && h21js(list[k][0], list[k][2]) < 0.55 });
+      farV.forEach((fv, i) => { for (const k of porV[i]) manzanasHd.push({ b: list[k], geo: fv.geo, teja: false }); });
+    }
     for (const qIdx of cuboQ) {
       if (!qIdx.length) continue;
       const city = add(new THREE.InstancedMesh(boxGeo, cMatBase, qIdx.length));
@@ -5087,6 +5094,7 @@ function buildWorld() {
     const pts = add(new THREE.Points(g, m)); pts.frustumCulled = false; pts.visible = false; pts.name = "pueblos";
     return pts;
   })();
+  entornoHd = { terrH, contacto, terreno: terrain, enCasa: inRealBld, hitos: lmClear };
   } // fin de la construcción del circuito
   const flags = add(new THREE.InstancedMesh(FLAG_GEO, FLAG_MAT, Math.max(1, posts.length)));
   flags.frustumCulled = false; flags.castShadow = true; flags.count = 0;
@@ -5314,9 +5322,10 @@ function buildWorld() {
   applyEditorLayers();
   syncTreeShadows();
   // ---- carga asíncrona de los .glb de entorno (árboles del bioma, mecánicos y yates) sin bloquear el arranque
+  let arbolesListos = null;
   if (trees.length && bio.species?.length) {
     const spKeys = bio.species.map(([k]) => k);
-    Promise.all(spKeys.map((k) => modLoadEnvTree(k))).then((loaded) => {
+    arbolesListos = Promise.all(spKeys.map((k) => modLoadEnvTree(k))).then((loaded) => {
       if (!alive3d || world !== curWorld) return;
       const byKey = new Map();
       const maxAniso = Math.min(4, renderer.capabilities.getMaxAnisotropy());
@@ -5355,13 +5364,13 @@ function buildWorld() {
         for (const [k, w] of avail) { r -= w; if (r <= 0) { chosen = k; break; } }
         buckets.get(chosen).push(t);
       }
-      const spScale = { leaf: 1.05, pine: 1.16, palm: 0.72 };
+      const spScale = ESCALA_ARBOL;
       const tintB = new THREE.Color(bio.tintB), tc = new THREE.Color();
       const tm = new THREE.Matrix4(), tp = new THREE.Vector3(), tq = new THREE.Quaternion(), ts = new THREE.Vector3(), uy = new THREE.Vector3(0, 1, 0);
-      const nuevos = [];
+      const nuevos = [], base = [];
       /** Reparte los árboles por celdas (map3d/sectores.ts). lejos: malla ligera, si la especie la tiene. */
-      const planta = (cerca, lejos, list, scMul) => {
-        nuevos.push(new Sectores("arboles", list.map((t) => {
+      const planta = (cerca, lejos, list, scMul, k) => {
+        const plantados = list.map((t) => {
           const s = T.Wov * 1.05 * scMul * t[3], r = Math.max(12, s * 1.4);
           // Tono compartido por rodales y variación individual sin alterar la semilla ni las instancias.
           const tono = 0.55 * vnoise(t[0] / 65, t[2] / 65) + 0.45 * t[4];
@@ -5373,7 +5382,9 @@ function buildWorld() {
             matriz: tm.compose(tp.set(t[0], t[1], t[2]), tq.setFromAxisAngle(uy, t[5]), ts.set(s, s, s)).clone(),
             x: t[0], y: t[1], z: t[2], radio: r, alto: r * 2.2, tam: s * 1.1, color: tc.clone(), aerea: !!(t[7] ?? 1),
           };
-        }), cerca, lejos, ARBOL_PX));
+        });
+        if (opt.hd) base.push({ especie: k, plantados, cerca });
+        nuevos.push(new Sectores("arboles", plantados, cerca, lejos, ARBOL_PX));
       };
       for (const [k, list] of buckets) {
         if (!list.length) continue;
@@ -5382,9 +5393,9 @@ function buildWorld() {
           // Palmeras cercanas (< 75 m de la pista) usan malla .glb detallada; las de fondo usan LOD ligero (~40 tris)
           const nearPalms = [], farPalms = [];
           for (const t of list) (trackDist(t[0], t[2]) < 75 ? nearPalms : farPalms).push(t);
-          if (nearPalms.length) planta(tpl.hi, tpl.lo, nearPalms, scMul);
-          if (farPalms.length) planta(tpl.lo, null, farPalms, scMul);
-        } else planta(tpl.hi, tpl.lo, list, scMul);
+          if (nearPalms.length) planta(tpl.hi, tpl.lo, nearPalms, scMul, k);
+          if (farPalms.length) planta(tpl.lo, null, farPalms, scMul, k);
+        } else planta(tpl.hi, tpl.lo, list, scMul, k);
       }
       for (const sec of nuevos) for (const m of sec.mallas) add(m);
       // retirar el sustituto procedural
@@ -5395,6 +5406,7 @@ function buildWorld() {
       curWorld.trees = null;
       curWorld.treeMeshes = [];
       curWorld.sectores.push(...nuevos.map((sec) => ({ sec, arbol: true })));
+      return { byKey, base };
     });
   }
   modLoadCrewModels().then((cr) => {
@@ -5429,6 +5441,29 @@ function buildWorld() {
       for (const m of sec.mallas) add(m);
       curWorld.sectores.push({ sec, arbol: false });
     });
+  }
+  hdPend = null;
+  if (opt.hd && HD_CIRCUITOS.has(track.id) && q >= 2 && !editorMode) {
+    const viva = () => alive3d && world === curWorld;
+    // distancia a la primera defensa en cada punto del trazado y lado: es lo más caro de consultar, así que se guarda
+    const muros = new Float32Array(T.n * 2).fill(-1);
+    const muro = (i, lado) => { const k = i * 2 + (lado > 0 ? 1 : 0); return muros[k] >= 0 ? muros[k] : (muros[k] = Math.max(0, distanciaDefensa(tramos, sample(i * T.ds, mkS()), lado))); };
+    hdPend = import("./map3d/hd").then(({ montaHd }) => viva() ? montaHd({
+      id: track.id, T, E, U, W_REAL, bio, renderer, vnoise, trackDist, cercano: () => tdNear, props, kit: scene.getObjectByName("track_kit"),
+      ...entornoHd, texturaContacto, celdasLocales: celdasHd, manzanas: track.id === "monaco" ? manzanasHd : [], zocalo: CITY_ZOC, add, sectores: curWorld.sectores, viva, arbolesListos, quita: (m) => { scene.remove(m); const i = all.indexOf(m); if (i >= 0) all.splice(i, 1); m.dispose?.(); }, escalaEspecie: ESCALA_ARBOL,
+      camaras: dObj.tv.map(([s, sg]) => { const q = sample(s, mkS()), l = sg * (W_REAL + 6); return [q.x + q.rx * l, q.z + q.rz * l, s]; }),
+      borde: (s, lado) => { const q = sample(mod(s, T.L), mkS()), lat = muro(Math.floor(mod(s, T.L) / T.ds) % T.n, lado); return lat > 80 || lat < 1 ? null : { ...q, lat }; },
+      sitioLibre: (x, z) => {
+        if (trackDist(x, z) < W_REAL + 2) return false;
+        const i = tdNear, q = sample(i * T.ds, mkS()), l = (x - q.x) * q.rx + (z - q.z) * q.rz, m = muro(i, Math.sign(l) || 1);
+        return (m > 80 || Math.abs(l) > m) && !tramos.some(({ tramo }) => tramo.sinArboles(x, z, 0.8) || tramo.protegido(x, z, 0.8)) && !T.env?.wet(x, z) && !entornoHd.enCasa(x, z) && !(realPit && realPit.dist(x, z) < 11) && !huecoCalle?.cerca(x, z, 1) && !entornoHd.hitos.some(([a, b, r]) => (x - a) ** 2 + (z - b) ** 2 < r * r);
+      },
+}) : null).then((hd) => {
+      if (!hd) return null;
+      if (!viva()) { hd.dispose(); return null; }
+      curWorld.hd = hd;
+      return hd.datos;
+    }).catch((e) => { console.warn("capa HD:", e); return null; });
   }
   U.uL.value = T.L;
   wetT = -1e9;
@@ -5810,12 +5845,13 @@ function syncTreeShadows() {
   const cast = treeCastShadowNow();
   for (const tr of world.treeMeshes || []) tr.castShadow = cast;
 }
+let lastre = null; // carga añadida por setPrueba({ lastre: triángulos })
 let prueba = {}; // banco.html: efectos apagados o cambiados a mano (setPrueba)
 function applyQuality() {
   if (q >= 2 && !canPost) q = 1;
   const box = opt.box, w = box.clientWidth, h = box.clientHeight;
   // con efectos, antes de quitarlos se prueba a dibujar con algo menos de resolución (prScale)
-  const pr = Math.min(devicePixelRatio || 1, Q_PR[q]) * (q >= 2 ? prScale : 1);
+  const pr = Math.min(devicePixelRatio || 1, Q_PR[q]) * (q >= 2 ? prScale : 1) * (prueba.escala ?? 1);
   renderer.setPixelRatio(pr);
   renderer.setSize(w, h, false);
   if (q >= 2) {
@@ -7185,6 +7221,8 @@ function drawFlags(now, W, k) {
 // índices: sigue siendo una única llamada de dibujo (y otra para la sombra).
 const PROP_FAR = [170, 220, 300, 380]; // metros (a escala real) a partir de los que un tramo va sin detalle, por calidad
 const ARBOL_PX = 46, YATE_PX = 50; // píxeles CSS por debajo de los que basta la malla ligera (árbol, eslora)
+let hdPend = null; // capa HD en camino (opt.hd)
+const ESCALA_ARBOL = { leaf: 1.05, pine: 1.16, palm: 0.72 };
 const _fr = new THREE.Frustum(), _pm = new THREE.Matrix4();
 let sinSectores = false; // banco.html: dibuja como antes de recortar por sectores, para comparar
 /** Lo que ven la cámara y las luces con sombra en este fotograma. */
@@ -7197,6 +7235,7 @@ function vistaActual() {
 /** Árboles y yates por celdas, y las defensas y vallas de los tramos que de lejos no llegan a verse. */
 function sectoresLod(v) {
   const arbolSombra = treeCastShadowNow();
+  world.hd?.fotograma(v);
   for (const { sec, arbol } of world.sectores) sec.actualiza({ ...v, sombras: arbol && !arbolSombra ? [] : v.sombras, entero: !arbol });
   // La sombra de un muro o de una valla se pierde cuando un téxel del mapa de sombras mide más que ellos.
   const texel = 2 * sun.shadow.camera.right / sun.shadow.mapSize.x;
@@ -7798,6 +7837,7 @@ const onCtxRestored = () => {
   envHdriU.uHdriMix.value = 1; envHdriU.uHdriHas.value = 0;
   if (envRT) { envRT.dispose(); envRT = null; }
   envSig = ""; hdriPreset = ""; hdriEnv = null;
+  world?.hd?.renueva();
   applyQuality();
   busyUntil = performance.now() + 500;
   opt.onContextRestored?.();
@@ -7962,9 +8002,20 @@ return {
   /** Prueba de rendimiento (banco.html): texturas altas sí o no, y la memoria de GPU de texturas y geometría. */
   setTexAlta,
   /** banco.html: sectores: false dibuja como antes de recortar por sectores; sombra (lado del mapa), ao y dof aíslan su coste. */
-  setPrueba(p = {}) { sinSectores = p.sectores === false; prueba = p; applyQuality(); },
+  setPrueba(p = {}) {
+    sinSectores = p.sectores === false; prueba = p; applyQuality();
+    if (!lastre && p.lastre) {
+      // rejilla de bolas de 2.000 triángulos con luz, siempre a la vista, que añade carga conocida para buscar el límite
+      const geo = new THREE.SphereGeometry(0.5, 40, 26), n = Math.round(p.lastre / (geo.index.count / 3)), lado = Math.ceil(Math.sqrt(n * 2)), m4 = new THREE.Matrix4();
+      lastre = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: 0x9aa4b0, roughness: 0.8 }), n);
+      for (let i = 0; i < n; i++) lastre.setMatrixAt(i, m4.makeTranslation(((i % lado) / lado - 0.5) * lado * 1.1, 4 + Math.floor(i / lado) * 1.1, -lado * 1.1));
+      lastre.frustumCulled = false; camera.add(lastre); scene.add(camera);
+    }
+  },
   /** Memoria de GPU reservada, por clases y con el pico (con opt.medirGpu). */
   memoria: () => gpu?.lee() ?? null,
+  /** Se cumple cuando la capa HD ya está puesta, con lo que ha colocado, o con null si no la hay. */
+  hdListo: async () => hdPend,
   /** Lo que hay que saber de la escena para comparar dos medidas. */
   escena: () => ({ cam: camMode, lluvia: rainHere > 0.05, calidad: q, pedida: fixedQ ?? "auto", ancho: renderer.domElement.width, alto: renderer.domElement.height, sombra: sun.castShadow ? sun.shadow.mapSize.x : 0 }),
   gpuMem: () => ({ detalle: detGpuBytes(), texturas: renderer.info.memory.textures, geometrias: renderer.info.memory.geometries }),
@@ -8269,6 +8320,7 @@ return {
       editorHlMesh.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
       editorHlMesh = null;
     }
+    world?.hd?.dispose();
     world?.texturaContacto?.dispose();
     world?.glbMats?.dispose();
     world?.trackKit?.dispose();

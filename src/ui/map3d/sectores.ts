@@ -4,7 +4,9 @@
 // color de cada pieza son los mismos. Las matrices se vuelven a juntar solo cuando una celda cambia de estado.
 import * as THREE from "three";
 
-export interface Pieza { geo: THREE.BufferGeometry; mat: THREE.Material; tintable?: boolean }
+export interface Pieza { geo: THREE.BufferGeometry; mat: THREE.Material; tintable?: boolean; sinSombra?: boolean }
+/** lado: metros de cada celda. minPx: por debajo de este tamaño la celda no se dibuja. soloVista: no da sombra. */
+export interface Opciones { lado?: number; minPx?: number; soloVista?: boolean }
 export interface Instancia {
   matriz: THREE.Matrix4;
   x: number; y: number; z: number;
@@ -53,10 +55,11 @@ export class Sectores {
   private aerea: boolean | null = null;
 
   /** umbral: tamaño en píxeles por debajo del cual se usa la malla ligera. */
-  constructor(nombre: string, lista: Instancia[], cerca: Pieza[], lejos: Pieza[] | null, private umbral: number) {
+  constructor(readonly nombre: string, lista: Instancia[], cerca: Pieza[], lejos: Pieza[] | null, private umbral: number, private op: Opciones = {}) {
+    const lado = op.lado ?? LADO;
     const grupos = new Map<string, Instancia[]>();
     for (const o of lista) {
-      const k = `${Math.floor(o.x / LADO)},${Math.floor(o.z / LADO)}`;
+      const k = `${Math.floor(o.x / lado)},${Math.floor(o.z / lado)}`;
       const g = grupos.get(k);
       if (g) g.push(o); else grupos.set(k, [o]);
     }
@@ -82,6 +85,7 @@ export class Sectores {
     for (const [piezas, esLejos] of [[cerca, false], [lejos, true]] as const) {
       if (!piezas) continue;
       PASADAS.forEach((_, pasada) => {
+        if (op.soloVista && pasada) return;
         this.juegos.push({ lejos: esLejos, pasada, mallas: piezas.map((p) => {
           const m = new THREE.InstancedMesh(p.geo, p.mat, lista.length);
           m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -89,7 +93,7 @@ export class Sectores {
           if (p.tintable) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(lista.length * 3), 3).setUsage(THREE.DynamicDrawUsage);
           m.name = nombre; m.userData = { sharedGeo: true, sharedMat: true };
           m.count = 0; m.visible = false; m.frustumCulled = false;
-          m.castShadow = pasada > 0; m.receiveShadow = true;
+          m.castShadow = pasada > 0 && !p.sinSombra; m.receiveShadow = true;
           if (pasada === 2) m.layers.set(1);
           this.mallas.push(m);
           return { m, color: !!p.tintable };
@@ -108,13 +112,15 @@ export class Sectores {
     for (const c of this.celdas) {
       const caja = v.clasico ? this.cuadrantes[c.cuadrante] : c.caja;
       const todo = !!(v.clasico && v.entero);
-      const enVista = todo || v.camara.intersectsBox(caja), enSombra = todo ? v.sombras.length > 0 : v.sombras.some((f) => f.intersectsBox(caja));
+      const px = c.tam * v.pxPorMetro / Math.max(1, c.caja.distanceToPoint(v.posicion));
+      const cabe = !this.op.minPx || !lejosDe(px, this.op.minPx, c.estado > 0 ? false : c.estado < 0 ? null : true);
+      const enVista = cabe && (todo || v.camara.intersectsBox(caja)), enSombra = !cabe || this.op.soloVista ? false : todo ? v.sombras.length > 0 : v.sombras.some((f) => f.intersectsBox(caja));
       let estado = 0;
       if (enVista || enSombra) {
         if (!conLejos) c.lejos = false;
         else if (v.clasico) c.lejos = v.aerea && !v.entero;
         else if (v.aerea) c.lejos = true;
-        else c.lejos = lejosDe(c.tam * v.pxPorMetro / Math.max(1, c.caja.distanceToPoint(v.posicion)), this.umbral, c.lejos);
+        else c.lejos = lejosDe(px, this.umbral, c.lejos);
         const pasada = enVista && enSombra ? 1 : enVista ? 0 : 2;
         estado = 1 + (c.lejos ? 3 : 0) + pasada;
       } else c.lejos = null;

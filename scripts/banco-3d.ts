@@ -16,12 +16,19 @@ usaReconstruidos(true);
 const TEAMS = teamsJson.equipos as unknown as TeamDef[];
 const SEMILLA = 42;
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-const CAMS = ["abordo", "tele", "seguir", "piloto", "circuito"]; // siempre en el mismo orden
+let CAMS = ["abordo", "tele", "seguir", "piloto", "circuito"]; // siempre en el mismo orden
 
-interface Variante { nombre: string; q?: number; circuito?: string; prueba?: Record<string, unknown> }
+interface Variante { nombre: string; q?: number; hd?: boolean; circuito?: string; prueba?: Record<string, unknown> }
 const q3 = (nombre: string, prueba = {}): Variante => ({ nombre, q: 3, prueba });
 /** vueltas: cuántas veces se repite la serie de variantes. */
-const PRUEBAS: Record<string, { variantes: Variante[]; vueltas: number }> = {
+const M = 1e6, lastre = (n: number): Variante => ({ nombre: `+${String(n).replace(".", ",")} M`, hd: true, prueba: { lastre: n * M } });
+const PRUEBAS: Record<string, { variantes: Variante[]; vueltas: number; camaras?: string[] }> = {
+  hd: { variantes: [{ nombre: "normal" }, { nombre: "HD", hd: true }], vueltas: 2 },
+  limite: {
+    // de menos a más, sin alternar: se busca dónde deja de llegar a 60
+    variantes: [{ nombre: "HD", hd: true }, ...[0.5, 1, 2, 3, 4.5, 6].map(lastre), ...[1.25, 1.5].map((escala) => ({ nombre: `resolución ×${String(escala).replace(".", ",")}`, hd: true, prueba: { escala } }))],
+    vueltas: 1, camaras: ["seguir"],
+  },
   sectores: { variantes: [{ nombre: "antes", prueba: { sectores: false } }, { nombre: "ahora" }], vueltas: 3 },
   calidades: { variantes: [0, 1, 2, 3].map((q) => ({ nombre: `calidad ${q}`, q })), vueltas: 2 },
   efectos: {
@@ -38,7 +45,7 @@ for (const [id, c] of Object.entries(CIRCUITS).sort((a, b) => a[1].nombre.locale
   selC.add(new Option(c.nombre, id, false, id === "spa"));
 for (const id of ["prueba", "c", "q", "clima"]) if (url.has(id)) $<HTMLSelectElement>(id).value = url.get(id)!;
 const camS = Math.max(1, Number(url.get("cam")) || 12);
-const minutos = () => { const p = PRUEBAS[$<HTMLSelectElement>("prueba").value]; return Math.ceil(p.variantes.length * p.vueltas * (CAMS.length * camS + 6) / 60); };
+const minutos = () => { const p = PRUEBAS[$<HTMLSelectElement>("prueba").value]; return Math.ceil(p.variantes.length * p.vueltas * ((p.camaras ?? CAMS).length * camS + 12) / 60); };
 const pintaDuracion = () => { $("dura").textContent = `Dura unos ${minutos()} minutos.`; };
 $("prueba").onchange = pintaDuracion; pintaDuracion();
 $("empezar").onclick = () => void empezar();
@@ -64,6 +71,7 @@ function carrera(id: string, lluvia: boolean) {
 async function empezar() {
   const tipo = $<HTMLSelectElement>("prueba").value, id = selC.value, q = +$<HTMLSelectElement>("q").value, lluvia = $<HTMLSelectElement>("clima").value === "lluvia";
   const { variantes, vueltas } = PRUEBAS[tipo];
+  if (PRUEBAS[tipo].camaras) CAMS = PRUEBAS[tipo].camaras!;
   $("inicio").style.display = "none";
   const box = document.querySelector<HTMLElement>(".mapbox")!, hud = $("hud"), parar = $("parar");
   box.style.display = hud.style.display = parar.style.display = "block";
@@ -108,7 +116,7 @@ async function bloque(va: Variante, id: string, q: number, lluvia: boolean, box:
     canvas, labels, box, sess, env, medirGpu: true,
     mine: () => sess.cars.filter((c: any) => c.team.id === TEAMS[0].id), selId: () => (sess.leaderId >= 0 ? sess.leaderId : sess.cars[0].id),
     alpha: () => Math.min(1, leftover / sess.dt), paused: () => false, speed: () => 1, ghosts: () => [],
-    quality: q, targetFps: () => 60, autoTv: () => false,
+    quality: q, hd: !!va.hd, targetFps: () => 60, autoTv: () => false,
   });
   try {
     m.setPrueba(va.prueba ?? {});
@@ -120,6 +128,8 @@ async function bloque(va: Variante, id: string, q: number, lluvia: boolean, box:
     await fotograma();
     const primerGesto = Math.round(performance.now() - t0);
     m.resetOrbit();
+    const hd = await Promise.race([m.hdListo(), (async () => { while (!parado()) { m.draw(1 / 60, performance.now()); await fotograma(); } return null; })()]);
+    const montarHd = va.hd ? Math.round(performance.now() - t0) - primerGesto : 0;
     // texturas y modelos que llegan después de abrir, antes de empezar a medir
     for (const fin = performance.now() + 3000; performance.now() < fin && !parado();) { m.draw(1 / 60, performance.now()); await fotograma(); }
 
@@ -145,7 +155,7 @@ async function bloque(va: Variante, id: string, q: number, lluvia: boolean, box:
       }
     }
     return {
-      variante: va.nombre, circuito: id, primerGestoMs: primerGesto, perdidasContexto: perdidas, ritmoSim: real ? Math.round(100 * sim / real) / 100 : 0,
+      variante: va.nombre, circuito: id, primerGestoMs: primerGesto, montarHdMs: montarHd, hd, perdidasContexto: perdidas, ritmoSim: real ? Math.round(100 * sim / real) / 100 : 0,
       total: resume(reg.todos()), escenas: reg.informe(), memoria: m.memoria(), pasadas: perdidas ? null : m.desglose()?.pasadas, equipo: dispositivo(canvas.getContext("webgl2")),
       memoriaJs: (performance as any).memory?.usedJSHeapSize ?? null,
     };

@@ -54,6 +54,19 @@ float cloudS = texture2D(uCloud, vXZ / (2.0 * uTexR) + 0.5).g;
   col *= (0.72 + 0.56 * d1r) * (0.86 + 0.28 * d2.r) * (0.88 + 0.24 * big);
   dn = (d1.gb - 0.5) * (1.15 * detFade) + (d2.gb - 0.5) * (0.35 * (0.35 + 0.65 * detFade));
   rough = 0.85 + (mix(0.5, d1.a, detFade) - 0.5) * 0.18;
+  #ifdef HD_PISTA
+    // árido de cerca, juntas de extendido y grietas selladas con betún
+    float hdCerca = 1.0 - smoothstep(0.006, 0.035, px), hdMedio = 1.0 - smoothstep(0.03, 0.16, px);
+    if (hdCerca > 0.01) {
+      vec4 ar = texture2D(uDet, ASF_R * vXZ / 0.71 + 0.13);
+      col *= 1.0 + (ar.r - 0.5) * 0.75 * hdCerca; dn += (ar.gb - 0.5) * 1.3 * hdCerca; rough += (ar.a - 0.5) * 0.16 * hdCerca;
+    }
+    float junta = min(abs(vU + 0.30 + 0.006 * sin(vV * 0.21)), abs(vU - 0.36 + 0.005 * sin(vV * 0.17))) * vWidth;
+    float grieta = abs(vn(vXZ * vec2(0.17, 0.15) + 11.0) + 0.10 * vn(vXZ * 1.7) - 0.60) * 5.0, zonaG = smoothstep(0.56, 0.74, vn(vXZ * 0.021 + 3.0));
+    float bet = max((1.0 - smoothstep(0.012, 0.03 + px, junta)) * 0.6 * step(0.25, vn(vec2(vV * 0.05, 3.0))), (1.0 - smoothstep(0.02, 0.045 + px, grieta)) * zonaG) * hdMedio;
+    col *= 1.0 - 0.42 * bet; rough -= 0.22 * bet;
+    col *= 0.93 + 0.14 * vn(vec2(vV * 0.35, vU * 9.0)) * hdMedio + 0.07 * vn(vXZ * 0.31);
+  #endif
   #if RMODE == 1
     float patchCoord = vV / 115.0 + 0.35 * sin(vV * 0.009);
     float patchT = h21(vec2(floor(patchCoord), 19.3));
@@ -111,14 +124,26 @@ float cloudS = texture2D(uCloud, vXZ / (2.0 * uTexR) + 0.5).g;
       vec3 Rw = reflect(-Vw, Nw);
       float rUp = clamp(Rw.y, 0.0, 1.0);
       vec3 skyR = mix(uSkyHor, uSkyZen, pow(rUp, 0.55));
+      #ifdef HD_PISTA
+        // el horizonte que se refleja no es cielo: es la masa oscura de árboles y casas, con el borde roto
+        float perfil = 0.10 + 0.07 * vn(vec2(atan(Rw.z, Rw.x) * 14.0, 1.0));
+        skyR *= mix(vec3(0.30, 0.35, 0.33), vec3(1.0), smoothstep(perfil - 0.03, perfil + 0.03, rUp));
+      #endif
       float rSun = max(dot(Rw, uSkySun), 0.0);
       skyR += uSkySunCol * (pow(rSun, 8.0) * 0.16 + pow(rSun, 48.0) * 0.45 + smoothstep(0.997, 0.9995, rSun) * 4.2);
       skyR = mix(skyR, uSkyCloud * 0.85, clamp(cloudS * 0.72, 0.0, 0.82));
       skyR += vec3(1.0, 0.55, 0.25) * uSkyNight * exp(-rUp * 8.0) * 0.08;
       float fres = 0.04 + 0.96 * pow(1.0 - clamp(dot(Nw, Vw), 0.0, 1.0), 4.0);
+      #ifdef HD_PISTA
+      float refK = max(pud * (0.10 + 0.62 * fres), film * (0.05 + 0.45 * fres)) * uDetail * 0.62; // agua oscura, con brillo solo al ras
+      #else
       float refK = max(pud * (0.48 + 0.52 * fres), film * fres * 0.36) * uDetail;
+      #endif
       refC += skyR * refK * 0.78;
     }
+    #ifdef HD_PISTA
+    rough = max(rough, mix(0.30, 0.42, smoothstep(0.02, 0.2, px)) * film); // el cielo ya va en refC: que no lo sume otra vez el entorno
+    #endif
     if (uNL > 0.5 && film > 0.02) {
       vec3 F = vec3(vXZ.x, vWY, vXZ.y), d1 = normalize(F - cameraPosition);
       float sgm = mix(0.03, 0.006, pud), acc = 0.0;
