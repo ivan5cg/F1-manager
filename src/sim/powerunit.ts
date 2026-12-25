@@ -147,20 +147,28 @@ export function ensurePuElements(p: PuState, races: number, year: number) {
 
 export const clonePu = (p: Record<number, PuState>): Record<number, PuState> => JSON.parse(JSON.stringify(p));
 
-/** Puestos de sanción que costaría estrenar la próxima unidad nueva en un pool (10 la primera, 5 las siguientes). */
-export function nextPoolPenalty(pool: PuElemPool): number {
-  const q = pool.quota;
+/** Puestos de sanción que costaría estrenar la próxima unidad nueva en un pool genérico. */
+function nextPenaltyInPool(pool: { units: PuUnit[]; base?: number }, q: number): number {
   const idx = pool.units.findIndex((u, i) => i >= (pool.base ?? pool.units.length) && !u.broken);
   const pos = idx >= 0 ? idx : pool.units.length;
   return pos === q ? PU_PENALTY : pos > q ? PU_PENALTY_NEXT : 0;
 }
 
-/** Puestos de sanción del fin de semana en un pool concreto. */
-export function poolPenalty(pool: PuElemPool): number {
-  const q = pool.quota;
+/** Puestos de sanción acumulados del fin de semana en un pool genérico. */
+function penaltyInPool(pool: { units: PuUnit[]; base?: number }, q: number): number {
   let n = 0;
   for (let i = Math.max(q, pool.base ?? pool.units.length); i < pool.units.length; i++) n += i === q ? PU_PENALTY : PU_PENALTY_NEXT;
   return n;
+}
+
+/** Puestos de sanción que costaría estrenar la próxima unidad nueva en un pool (10 la primera, 5 las siguientes). */
+export function nextPoolPenalty(pool: PuElemPool): number {
+  return nextPenaltyInPool(pool, pool.quota);
+}
+
+/** Puestos de sanción del fin de semana en un pool concreto. */
+export function poolPenalty(pool: PuElemPool): number {
+  return penaltyInPool(pool, pool.quota);
 }
 
 /** Detalle de sanciones por elemento (solo los que suman puestos). */
@@ -176,33 +184,30 @@ export function puPenaltyDetails(p: PuState): { key: PuElemKey; places: number }
 
 /** Puestos de sanción que costaría estrenar la próxima unidad nueva fuera del cupo (10 la primera, 5 las siguientes). */
 export function nextPuPenalty(p: PuState): number {
-  const q = quotaOf(p);
-  const idx = p.units.findIndex((u, i) => i >= (p.base ?? p.units.length) && !u.broken);
-  const pos = idx >= 0 ? idx : p.units.length;
-  return pos === q ? PU_PENALTY : pos > q ? PU_PENALTY_NEXT : 0;
+  return nextPenaltyInPool(p, quotaOf(p));
 }
 
 /** Puestos de sanción del fin de semana: 10 por la primera unidad fuera del cupo y 5 por cada adicional (Art. B8.2.6). */
 export function puPenalty(p: PuState): number {
   if (p.elements) return PU_ELEMENTS.reduce((sum, k) => sum + poolPenalty(p.elements![k]), 0);
-  const q = quotaOf(p);
-  let n = 0;
-  for (let i = Math.max(q, p.base ?? p.units.length); i < p.units.length; i++) n += i === q ? PU_PENALTY : PU_PENALTY_NEXT;
-  return n;
+  return penaltyInPool(p, quotaOf(p));
+}
+
+/** La mejor unidad sana de un pool genérico (la de menos kilómetros), o -1. */
+function bestSpareInPool(pool: { units: PuUnit[] }, lifeKm: number, maxLife = Infinity): number {
+  let best = -1;
+  pool.units.forEach((u, i) => { if (!u.broken && u.km / lifeKm < maxLife && (best < 0 || u.km < pool.units[best].km)) best = i; });
+  return best;
 }
 
 /** La mejor unidad usada que sigue sana (la de menos kilómetros), o -1. */
 export function bestSpare(p: PuState, maxLife = Infinity): number {
-  let best = -1;
-  p.units.forEach((u, i) => { if (!u.broken && puLife(u.km) < maxLife && (best < 0 || u.km < p.units[best].km)) best = i; });
-  return best;
+  return bestSpareInPool(p, PU_LIFE_KM, maxLife);
 }
 
 /** La mejor unidad sana de un pool concreto de elemento, o -1. */
 export function bestSparePool(pool: PuElemPool, key: PuElemKey, maxLife = Infinity): number {
-  let best = -1;
-  pool.units.forEach((u, i) => { if (!u.broken && elemLife(key, u.km) < maxLife && (best < 0 || u.km < pool.units[best].km)) best = i; });
-  return best;
+  return bestSpareInPool(pool, PU_ELEM_LIFE[key], maxLife);
 }
 
 function fitInPool(pool: { units: PuUnit[]; cur: number; base?: number }, choice: number | "new") {
@@ -237,16 +242,20 @@ export const PU_WEEKEND_KM = 650;
 /** Fuera del cupo, hasta dónde se estira una unidad antes de aceptar la sanción por estrenar otra. */
 const PU_STRETCH = 1.15;
 
-export function autoFitPool(pool: PuElemPool, key: PuElemKey, weekendKm = PU_WEEKEND_KM) {
-  const w = weekendKm / PU_ELEM_LIFE[key];
+function autoFitInPool(pool: { units: PuUnit[]; cur: number; base?: number }, quota: number, lifeKm: number, weekendKm = PU_WEEKEND_KM) {
+  const w = weekendKm / lifeKm;
   const cur = pool.units[pool.cur];
-  if (!cur.broken && elemLife(key, cur.km) + w <= 1) return;
-  const spare = bestSparePool(pool, key, 1 - w);
+  if (!cur.broken && cur.km / lifeKm + w <= 1) return;
+  const spare = bestSpareInPool(pool, lifeKm, 1 - w);
   if (spare >= 0 && spare !== pool.cur) { fitInPool(pool, spare); return; }
-  if (pool.units.length < pool.quota) { fitInPool(pool, "new"); return; }
-  const least = bestSparePool(pool, key, PU_STRETCH - w);
+  if (pool.units.length < quota) { fitInPool(pool, "new"); return; }
+  const least = bestSpareInPool(pool, lifeKm, PU_STRETCH - w);
   if (least >= 0) { if (least !== pool.cur) fitInPool(pool, least); return; }
   fitInPool(pool, "new");
+}
+
+export function autoFitPool(pool: PuElemPool, key: PuElemKey, weekendKm = PU_WEEKEND_KM) {
+  autoFitInPool(pool, pool.quota, PU_ELEM_LIFE[key], weekendKm);
 }
 
 /**
@@ -265,13 +274,5 @@ export function autoFit(p: PuState, weekendKm = PU_WEEKEND_KM) {
     syncLegacyFromElements(p);
     return;
   }
-  const w = weekendKm / PU_LIFE_KM;
-  const cur = p.units[p.cur];
-  if (!cur.broken && puLife(cur.km) + w <= 1) return;
-  const spare = bestSpare(p, 1 - w);
-  if (spare >= 0 && spare !== p.cur) { fitUnit(p, spare); return; }
-  if (p.units.length < quotaOf(p)) { fitUnit(p, "new"); return; }
-  const least = bestSpare(p, PU_STRETCH - w);
-  if (least >= 0) { if (least !== p.cur) fitUnit(p, least); return; }
-  fitUnit(p, "new");
+  autoFitInPool(p, quotaOf(p), PU_LIFE_KM, weekendKm);
 }

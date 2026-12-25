@@ -1,5 +1,5 @@
 // Banco del duelo en tres zonas (bloque 3 de PLAN-REALISMO-EN-PISTA.md).
-//   npx tsx scripts/duelo.ts [zona] [--semillas=3] [--pareja=ALB-SAI] [--desgaste=0.35] [--sin-duelo] [--todo] [--avisos]
+//   npx tsx scripts/duelo.ts [zona] [--semillas=3] [--pareja=ALB-SAI] [--desgaste=0.35] [--todo] [--avisos]
 //                            [--umbral-real]
 // Zonas: santa-devota (Mónaco), variante (Monza, primera variante desde la salida de Parabólica) y brooklands
 // (Silverstone, Brooklands y Luffield). Sin zona, las tres.
@@ -25,7 +25,6 @@ const pos = args.filter((a) => !a.startsWith("--"));
 const nSem = Number(opt("semillas") ?? 3);
 const [abA, abD] = (opt("pareja") ?? "ALB-SAI").toUpperCase().split("-");
 const wearD = Number(opt("desgaste") ?? 0.35);
-const duelo = !args.includes("--sin-duelo");
 const todo = args.includes("--todo");
 const avisos = args.includes("--avisos");
 // las ganas de atacar son las del modelo de antes (bloque 4): aquí se fuerzan para ver qué hace la geometría
@@ -67,7 +66,6 @@ const L0 = 4; // vuelta en la que se ponen
 /** Carrera de banco con unas vueltas en verde: así hay gomas usadas, rebufo y modos en marcha. */
 function preparar(circuito: string, semilla: number): Session {
   const s = benchRace(circuito, semilla, true, false);
-  s.duelo = duelo;
   while (!s.finished && (s.leaderLap < 3 || s.flag !== "green" || s.yellows.length)) s.step();
   return s;
 }
@@ -156,7 +154,7 @@ function correr(z: Zona, semilla: number, caso: Caso, solo?: "A" | "D"): Medida 
 const f1 = (x?: number) => (x === undefined || isNaN(x) ? "-" : x.toFixed(1));
 const f2 = (x?: number) => (x === undefined || isNaN(x) ? "-" : x.toFixed(2));
 const zonas = pos.length ? ZONAS.filter((z) => pos.includes(z.id)) : ZONAS;
-console.log(`Duelo en tres zonas · ${abA} ataca a ${abD} · defensor con el medio al ${Math.round(wearD * 100)} % de desgaste · ${duelo ? "con duelo" : "SIN duelo (modelo anterior)"} · ${umbralReal ? "ganas de atacar del circuito" : "ganas de atacar forzadas"} · semillas 42-${41 + nSem}`);
+console.log(`Duelo en tres zonas · ${abA} ataca a ${abD} · defensor con el medio al ${Math.round(wearD * 100)} % de desgaste · ${umbralReal ? "ganas de atacar del circuito" : "ganas de atacar forzadas"} · semillas 42-${41 + nSem}`);
 for (const z of zonas) {
   const tr = preparar(z.circuito, 42).track;
   const cv = tr.curvas.find((c) => Math.abs(c.vertice - z.vertice) < 30)!;

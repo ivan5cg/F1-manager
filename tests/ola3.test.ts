@@ -1,0 +1,134 @@
+// Regresiones y garantías de la Ola 3 (física en pista, IA estratégica, muro y reglamento).
+import test from "node:test";
+import assert from "node:assert/strict";
+import { benchRace } from "../scripts/banco";
+import { applyNomination, newSet, setGrip, type Compound } from "../src/sim/tyres";
+import { planStrategy } from "../src/sim/strategy";
+import { undercut } from "../src/sim/pitwall";
+
+test("applyNomination reinicia gripRef al cambiar la nominación de compuestos", () => {
+  applyNomination(["C1", "C2", "C3"]);
+  const s1 = setGrip(newSet("S"), 0);
+  applyNomination(["C3", "C4", "C5"]);
+  const s2 = setGrip(newSet("S"), 0);
+  // C5 es más blando y tiene distinto agarre de referencia relativo que C3; restaurar por defecto
+  applyNomination(["C1", "C2", "C3"]);
+  const s3 = setGrip(newSet("S"), 0);
+  assert.ok(Number.isFinite(s1) && Number.isFinite(s2) && Number.isFinite(s3));
+  assert.equal(s1, s3, "volver a la nominación original debe reproducir exactamente el agarre");
+  assert.notEqual(s1, s2, "cambiar nominación no debe arrastrar un gripRef obsoleto");
+});
+
+test("mount (vía redFlagChange) conserva flatSpot en un juego reutilizado", () => {
+  const s = benchRace("silverstone", 42);
+  while (s.leaderLap < 2 || s.flag !== "green") s.step();
+  const c = s.cars[0];
+  const spare = c.e.sets.find((x) => x !== c.tyres && !x.returned && !x.conditionalWet)!;
+  assert.ok(spare);
+  spare.flatSpot = 0.45;
+  (s as any).redFlag("prueba de plano");
+  assert.equal(s.flag, "red");
+  c.redQ!.held = true;
+  const ok = s.redFlagChange(c, spare.id);
+  assert.equal(ok, true);
+  assert.equal(c.tyres, spare);
+  assert.equal(c.tyres!.flatSpot, 0.45);
+});
+
+test("playerFight respeta modos conservadores elegidos por el jugador (engine=0 o push<=1)", () => {
+  const s = benchRace("monza", 7);
+  while (s.leaderLap < 3 || s.flag !== "green") s.step();
+  const ord = s.order().filter((x) => x.loc === "track");
+  const ahead = ord[2], me = ord[3];
+  ahead.s = me.s + 20;
+  me.player = true;
+  me.autoPush = false;
+  me.aheadId = ahead.id;
+  me.followGap = 0.4;
+  me.fightBoost = undefined;
+  me.fuel = (s as any).fuelLap(me) * (s.laps + 2);
+  s.autoFight = true;
+
+  // engine === 0 no se debe tocar aunque push === 2
+  me.engine = 0; me.push = 2;
+  (s as any).playerFight(me);
+  assert.equal(me.engine, 0);
+  assert.equal(me.push, 2);
+
+  // push <= 1 no se debe tocar aunque engine === 1
+  me.engine = 1; me.push = 1;
+  (s as any).playerFight(me);
+  assert.equal(me.engine, 1);
+  assert.equal(me.push, 1);
+
+  // Normal/Normal sí activa el empujón de pelea
+  me.engine = 1; me.push = 2;
+  (s as any).playerFight(me);
+  assert.equal(me.engine, 2);
+  assert.equal(me.push, 3);
+});
+
+test("muestra de combustible FIA (< 0,25 kg) descalifica en ruleBreakers() y results()", () => {
+  const s = benchRace("silverstone", 11);
+  while (s.leaderLap < 3) s.step();
+  const c = s.cars[0];
+  c.loc = "fin";
+  c.finishT = s.t;
+  c.usedCompounds = new Set<Compound>(["M", "H"]);
+  c.fuel = 0.1;
+  const dsq = s.ruleBreakers();
+  assert.ok(dsq.has(c.id), "debe descalificar con menos de 0,25 kg");
+  const row = s.results().find((r) => r.id === c.id)!;
+  assert.equal(row.status, "dsq");
+  assert.match(row.reason ?? "", /combustible/i);
+
+  c.fuel = 0.5;
+  assert.ok(!s.ruleBreakers().has(c.id), "con 0,5 kg pasa la muestra");
+});
+
+test("planStrategy maneja ausencia en lapOrder[0] (indexOf === -1) sin fallar", () => {
+  const s = benchRace("monza", 3);
+  const c = s.cars[0];
+  s.lapOrder[0] = [];
+  const plan = planStrategy(s, c, c.e.knowledge, 0, c.tyres!.c, c.tyres!.laps, null);
+  assert.ok(plan.stints.length >= 2, "debe devolver una estrategia válida");
+  assert.ok(Number.isFinite(plan.total ?? 0));
+});
+
+test("pitwall.undercut no lee el plan secreto del rival", () => {
+  const s = benchRace("silverstone", 19);
+  while (s.leaderLap < 5 || s.flag !== "green") s.step();
+  const ord = s.order().filter((x) => x.loc === "track");
+  const ahead = ord[2], me = ord[3], behind = ord[4];
+  const u1 = undercut(s, me);
+
+  // Cambiar radicalmente los planes secretos de los rivales no debe cambiar la estimación
+  ahead.plan = { stints: [{ c: ahead.tyres!.c, endLap: 20 }, { c: "S", endLap: 52 }], total: 0 };
+  behind.plan = { stints: [{ c: behind.tyres!.c, endLap: 20 }, { c: "H", endLap: 52 }], total: 0 };
+  const u2 = undercut(s, me);
+
+  assert.equal(u1.attack?.rivalTyre, u2.attack?.rivalTyre);
+  assert.equal(u1.attack?.after, u2.attack?.after);
+  assert.equal(u1.defend?.rivalTyre, u2.defend?.rivalTyre);
+  assert.equal(u1.defend?.after, u2.defend?.after);
+});
+
+test("bandera roja mantiene pinchazo hasta cambiar gomas y conserva penS", () => {
+  const s = benchRace("monza", 5);
+  while (s.leaderLap < 3 || s.flag !== "green") s.step();
+  const c = s.cars[0];
+  c.slowPuncture = true;
+  c.tyres!.punctured = true;
+  c.penS = 5;
+  (s as any).redFlag("prueba de bandera roja");
+  assert.equal(c.slowPuncture, true);
+  assert.equal(c.tyres!.punctured, true);
+  assert.equal(c.penS, 5);
+
+  c.redQ!.held = true;
+  const spare = c.e.sets.find((x) => x !== c.tyres && !x.returned && !x.conditionalWet)!;
+  assert.equal(s.redFlagChange(c, spare.id), true);
+  assert.equal(c.slowPuncture, false);
+  assert.equal(c.tyres!.punctured, false);
+  assert.equal(c.penS, 5);
+});

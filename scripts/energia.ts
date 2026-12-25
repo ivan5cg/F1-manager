@@ -22,7 +22,7 @@ function correr(modo: number) {
   const tr = s.track, L = tr.length;
   const A = s.cars.find((c) => c.d.abrev === abA)!, D = s.cars.find((c) => c.d.abrev === abD)!;
   for (const c of s.cars) if (c !== A && c !== D) c.loc = "garage";
-  s.autoFight = false; s.duelo = false; // solo la recta: sin intentos de adelantar que muevan el resultado
+  s.autoFight = false; // solo la recta: sin intentos de adelantar que muevan el resultado
   const vAt = (p: number) => tr.vref[Math.min(tr.vref.length - 1, Math.floor((((p % L) + L) % L) / tr.ds))];
   const desde = 5450, sD = 4 * L + desde, sA = sD - hueco * vAt(desde);
   for (const [c, x] of [[D, sD], [A, sA]] as [Car, number][]) {
@@ -31,6 +31,7 @@ function correr(modo: number) {
     c.player = true; c.autoErs = false; c.ers = 1; c.drsEligible = c === A; c.drs = false;
     c.ersSoc0 = undefined;
   }
+  A.passedBy = { id: D.id, t: 1e9 }; // evita que overtakeCheck lance duelos sin quitar aire sucio ni rebufo
   A.ers = modo;
   const cv = tr.curvas, t1 = cv[0], rog = cv.find((k) => Math.abs(k.vertice - 2148) < 40) ?? cv[1];
   const at = (lap: number, p: number) => lap * L + p;
