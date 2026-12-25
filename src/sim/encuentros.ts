@@ -228,7 +228,6 @@ export interface PaddockState {
   acciones?: string[];
   /** J5: lo que has sacado espiando en la ronda (se ve en el garaje con las pistas de los garajes rivales). */
   notasEspionaje?: string[];
-  ropaAvatar?: { chaqueta?: string; gafas?: boolean };
   /** Directivas técnicas de la FIA que frenan temporalmente a un rival tras una denuncia. */
   directivasFia?: DirectivaFia[];
   /** Alianzas políticas activas con jefes de equipos rivales. */

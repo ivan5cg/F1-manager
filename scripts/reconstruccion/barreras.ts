@@ -1,12 +1,12 @@
 import {execFileSync} from "node:child_process";
 import {existsSync,mkdirSync,readFileSync,writeFileSync} from "node:fs";
 import {registro,leer} from "./registro";
-import {proyeccion} from "../../src/ui/editor/proyeccion";
+import {proyeccion} from "../../src/ui/map3d/proyeccion";
 import {buildTrack} from "../../src/sim/track";
 import {buildTrackData} from "../../src/ui/map3d/trazado";
 import {evaluar} from "./evaluar";
 import {isDeepStrictEqual as igual} from "node:util";
-import type {Perfil} from "../../src/ui/editor/tramoLocal";
+import type {Perfil} from "../../src/ui/map3d/tramoLocal";
 
 const ids=process.argv.slice(2).filter(s=>!s.startsWith("--"));
 const aplicar=process.argv.includes("--aplicar");

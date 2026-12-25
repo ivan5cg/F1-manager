@@ -16,7 +16,6 @@ import { carLevel, catchUpMult, aduoMult, atrMult, isWorks, DRAG_PER_GRIP } from
 
 export const FIRST_YEAR = 2026;
 /** @deprecated Mantenido solo por compatibilidad: la evolución entre años ahora ocurre 100 % vía desarrollo de invierno. */
-export const CAR_CARRY = 0.65;
 /**
  * El coche nuevo del invierno, como múltiplo del paso medio (WINTER_STEP): es cuando más cambian los coches (conceptos
  * nuevos). Casi siempre un paso grande (a veces un gran acierto); 1 de cada 10, apenas nada; 1 de cada 12, algo peor
@@ -68,7 +67,6 @@ export interface SeasonRecord {
   /** Tu equipo: puesto en constructores y tus pilotos (puesto en el mundial). */
   mine: { equipo: string; pos: number; puntos: number; pilotos: { nombre: string; pos: number; puntos: number }[] };
   /** Objetivos de la directiva (solo las temporadas jugadas antes de quitarla, en noviembre de 2026). */
-  objetivos?: { text: string; done: boolean }[];
   carreras: number;
   /** Tus podios de la temporada (sala de trofeos), quién ganó en cada circuito (previa) y la gala (ver hitos.ts). */
   trofeos?: { year: number; round: number; circuitId: string; gp: string; nombre: string; pos: number }[];
@@ -206,6 +204,8 @@ export interface OffSeasonInput {
   /** Tus pilotos y lo que decides con cada uno: seguir (renovar si acaba) o cambiarlo por otro: uno libre o de otro
    *  equipo (si tiene contrato, pagando su cláusula). Romper el contrato del tuyo también se paga. */
   mine: { d: DriverDef; keep: boolean; sign?: string }[];
+  /** Factor de descuento en cláusulas por tanteo en el paddock (por nombre del piloto). */
+  clauseFactor?: Record<string, number>;
 }
 
 export interface OffSeasonOutput {
@@ -271,9 +271,10 @@ export function offSeason(inp: OffSeasonInput): OffSeasonOutput {
         pick = d;
         x.seats[j] = null;
         from = x.t.nombre;
-        const c = clauseFor(salaries[d.abrev] ?? salaryFor(d), contracts[d.abrev] ?? y - 1, y);
+        const mult = inp.clauseFactor?.[d.nombre] ?? 1;
+        const c = Math.round(clauseFor(salaries[d.abrev] ?? salaryFor(d), contracts[d.abrev] ?? y - 1, y) * mult * 10) / 10;
         cost += c;
-        if (c) from += ` (cláusula de ${c} M)`;
+        if (c) from += ` (cláusula de ${c} M${mult < 1 ? ", rebajada" : ""})`;
       });
     }
     pick ??= pool.slice().sort((a, b) => rating(b) - rating(a)).find((d) => d !== m.d)!;

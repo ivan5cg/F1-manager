@@ -15,7 +15,7 @@ export interface SessionSnapshot {
 }
 
 // campos de la sesión que se reconstruyen al crearla (o son referencias)
-const SKIP_SESS = new Set(["opt", "track", "onEvent", "cars", "rng", "weather", "water", "waterOff", "hidden", "parts", "breaks", "tRef", "secStart", "windAir", "setupK", "onTrack", "breatheMap", "drsTime", "moTime", "launchClear", "_cvDec", "_cvReact", "_meanAccess"]);
+const SKIP_SESS = new Set(["opt", "track", "onEvent", "onLap", "timers", "sonda", "cars", "carsById", "sectorMs", "teamIdx", "teamCount", "_tyreEnv", "_yellowsPrunedAt", "rng", "weather", "water", "waterOff", "hidden", "parts", "breaks", "tRef", "secStart", "windAir", "setupK", "onTrack", "breatheMap", "drsTime", "moTime", "launchClear", "ersIn", "ersOut", "trimW", "cornerW", "neutralCap", "topTeam", "bandShare", "_cvDec", "_cvReact", "_meanAccess"]);
 // campos de cada coche que son referencias a otros objetos
 const SKIP_CAR = new Set(["e", "d", "team", "tyres", "usedCompounds", "cross"]);
 const CROSS_KEEP_LAPS = 6;
@@ -96,6 +96,7 @@ export function applySnapshot(sess: Session, snap: SessionSnapshot) {
     if (k === "cars" || k === "weather" || k === "water" || k === "waterOff" || k === "rngS") continue;
     (sess as unknown as Record<string, unknown>)[k] = v;
   }
+  sess.timers = [];
   setRngState(sess.rng, s.rngS as number);
   for (const o of s.cars as Record<string, unknown>[]) {
     const c = sess.carById(o.id as number);

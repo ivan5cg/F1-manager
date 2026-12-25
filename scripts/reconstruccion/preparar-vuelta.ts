@@ -1,7 +1,7 @@
 import {readFileSync,writeFileSync,mkdirSync,existsSync} from "node:fs";
 import {buildTrack} from "../../src/sim/track";
 import {buildTrackData,sampleTrack} from "../../src/ui/map3d/trazado";
-import {proyeccion} from "../../src/ui/editor/proyeccion";
+import {proyeccion} from "../../src/ui/map3d/proyeccion";
 const id=process.argv[2];
 if(!/^[a-z0-9-]+$/.test(id))throw Error("Falta el circuito");
 const plan=JSON.parse(readFileSync("data/tramos/vueltas/"+id+".json","utf8").replace(/^\uFEFF/,""));

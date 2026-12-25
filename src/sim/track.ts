@@ -291,12 +291,12 @@ export interface LapSimResult {
 }
 
 /** Simulación cuasiestática de vuelta. gripScale: array opcional de multiplicadores locales de mu. */
-export function lapSim(curv: Float64Array, ds: number, car: CarParams, gripScale?: (i: number) => number, dragScale?: (i: number) => number): LapSimResult {
+export function lapSim(curv: Float64Array, ds: number, car: CarParams, gripScale?: (i: number) => number): LapSimResult {
   const n = curv.length;
   const g = 9.81;
   const vmaxLat = new Float64Array(n);
   const mu = (i: number) => car.mu * (gripScale ? gripScale(i) : 1);
-  const cd = (i: number) => car.cdA * (dragScale ? dragScale(i) : 1);
+  const cd = car.cdA;
   for (let i = 0; i < n; i++) {
     const R = 1 / Math.max(Math.abs(curv[i]), 1e-5);
     const m = mu(i);
@@ -315,14 +315,13 @@ export function lapSim(curv: Float64Array, ds: number, car: CarParams, gripScale
     for (let i = 0; i < n; i++) {
       v = Math.min(v, vmaxLat[i]);
       vf[i] = v;
-      const { ayMax, r } = latUse(i, v);
+      const { r } = latUse(i, v);
       const fric = Math.sqrt(Math.max(0, 1 - r * r));
       const df = 0.5 * car.rho * car.clA * v * v;
       const traction = mu(i) * 0.6 * (car.mass * g + df) * fric; // eje trasero ~ 60 % de la carga tracción
       const drive = Math.min(car.power / Math.max(v, 5), traction);
-      const drag = 0.5 * car.rho * cd(i) * v * v + 0.012 * car.mass * g;
+      const drag = 0.5 * car.rho * cd * v * v + 0.012 * car.mass * g;
       const a = (drive - drag) / car.mass;
-      void ayMax;
       v = Math.sqrt(Math.max(1, v * v + 2 * a * ds));
     }
   }
@@ -337,7 +336,7 @@ export function lapSim(curv: Float64Array, ds: number, car: CarParams, gripScale
       const fric = Math.sqrt(Math.max(0, 1 - r * r));
       const df = 0.5 * car.rho * car.clA * v * v;
       const brake = mu(i) * (car.mass * g + df) * fric * 0.97;
-      const drag = 0.5 * car.rho * cd(i) * v * v;
+      const drag = 0.5 * car.rho * cd * v * v;
       const a = (brake + drag) / car.mass;
       v = Math.sqrt(v * v + 2 * a * ds);
     }

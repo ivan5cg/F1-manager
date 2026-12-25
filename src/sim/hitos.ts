@@ -71,7 +71,7 @@ export function hitosAfterRace(s: SeasonState, at: SeatAt, gpOf: (id: string) =>
   // el primer podio de un piloto, solo si el equipo ya tenía (si no, ya lo dice el del equipo)
   if (before.length) podium.filter((i) => i > 0).forEach((i) => { const w = name(i); if (!before.some((t) => t.nombre === w)) add("🥂", `Primer podio de ${w} con ${team}`); });
   // primeros puntos (partida entera)
-  const prevPts = (s.history ?? []).reduce((a, h) => a + h.mine.puntos, 0) + s.rounds.slice(0, ri).reduce((a, x) => a + (x.race ?? []).slice(0, 10).filter((row, i) => isClassified(row) && at(s.rounds.indexOf(x), row.id).mine && i < 10).length, 0);
+  const prevPts = (s.history ?? []).reduce((a, h) => a + h.mine.puntos, 0) + s.rounds.slice(0, ri).reduce((a, x, xri) => a + (x.race ?? []).slice(0, 10).filter((row, i) => isClassified(row) && at(xri, row.id).mine && i < 10).length, 0);
   if (prevPts === 0 && !podium.length && r.race.slice(0, 10).some((row, i) => fin(r, i) && at(ri, row.id).mine)) add("✨", `Primeros puntos de ${team}`);
   // carreras redondas
   const races = (s.history ?? []).reduce((a, h) => a + h.carreras, 0) + s.rounds.length;

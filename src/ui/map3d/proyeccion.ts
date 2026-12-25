@@ -1,4 +1,4 @@
-import { GEOREF_BASE } from "./datosCircuitosEditor";
+import { GEOREF_BASE } from "../editor/datosCircuitosEditor";
 export type Punto = [number, number];
 export type Mapa = {id:string; desde:number; hasta:number; teselas:number[]};
 

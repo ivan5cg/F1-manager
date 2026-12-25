@@ -8,7 +8,7 @@ import {CIRCUITS,TEAMS} from "/src/ui/data";
 import {buildTrack} from "/src/sim/track";
 import {Weekend,newWeekend} from "/src/sim/weekend";
 import {createMap3d,loadTrackEnv} from "/src/ui/map3d";
-import {crearTramo} from "/src/ui/editor/tramoLocal";
+import {crearTramo} from "/src/ui/map3d/tramoLocal";
 import {getTrackVisual} from "/src/ui/trackVisuals";
 import {buildTrackData} from "/src/ui/map3d/trazado";
 import * as THREE from "three";
@@ -24,7 +24,7 @@ const mapa=createMap3d({canvas:document.querySelector("canvas"),labels:document.
 let tramos=[],perfiles={};
 if(conTramos){
  const planes=import.meta.glob("/data/tramos/vueltas/*.json",{import:"default"}),datos=import.meta.glob("/data/tramos/*.json",{import:"default"});
- if(id==="monza")perfiles=(await import("/src/ui/editor/monza")).monza;
+ if(id==="monza")perfiles=(await import("/src/ui/map3d/monza")).monza;
  else perfiles=Object.fromEntries(await Promise.all(Object.keys(await planes["/data/tramos/vueltas/"+id+".json"]()).map(async n=>[n,await datos["/data/tramos/"+n+".json"]()])));
  tramos=Object.entries(perfiles).map(([n,d])=>({n,t:crearTramo(d)}));
 }

@@ -4,10 +4,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runCareer, randomSpec, type CareerResult } from "./partida";
-import { MARKET, BASE_TEAMS, CALENDARS, useSeason, TEAMS, DRIVERS, gridOf } from "../src/ui/data";
-import { buildNextSeason, randomSprintsFor, yearOf } from "../src/ui/nextSeason";
+import { MARKET, BASE_TEAMS, MARKET_2027, BASE_TEAMS_2027, CALENDARS, useSeason, TEAMS, DRIVERS, gridOf } from "../src/ui/data";
+import { buildNextSeason, buildInitial2027CustomSeason, randomSprintsFor, yearOf } from "../src/ui/nextSeason";
 import { costOf, publicDriver } from "../src/sim/market";
-import { ageStep, retireChance, rating, winterConcept, WINTER_STEP, WINTER_WORSE } from "../src/sim/career";
+import { ageStep, retireChance, rating, winterConcept, WINTER_STEP, WINTER_WORSE, offSeason } from "../src/sim/career";
 import { expectedPos, carRank } from "../src/sim/morale";
 import { Rng } from "../src/sim/rng";
 import type { DriverDef } from "../src/sim/session";
@@ -322,3 +322,86 @@ test("tope de 50 años: nadie corre con más, tampoco tus pilotos", () => {
   assert.ok(next.news!.some((n) => /Alonso se retira a los 51/.test(n)), next.news!.join(" | "));
   for (const t of next.grid!) for (const d of t.pilotos) assert.ok(born + 51 - (d.nacimiento ?? 0) <= 50 || d.abrev !== "ALO");
 });
+
+test("offSeason aplica clauseFactor al fichar a un piloto de otro equipo", () => {
+  const base = BASE_TEAMS.map((t) => ({ ...t, pilotos: t.pilotos.map((d) => ({ ...d })) }));
+  const mineTeam = base.find((t) => t.id === "williams")!;
+  const rivalTeam = base.find((t) => t.id === "haas")!;
+  const target = rivalTeam.pilotos[0];
+  const contracts = Object.fromEntries(base.flatMap((t) => t.pilotos.map((d) => [d.abrev, 2028])));
+  const salaries = Object.fromEntries(base.flatMap((t) => t.pilotos.map((d) => [d.abrev, 5])));
+  const meanAgarre = base.reduce((a, t) => a + t.agarre, 0) / base.length;
+  const inp = {
+    year: 2027,
+    seed: 5,
+    final: base,
+    base,
+    meanAgarre,
+    pool: [],
+    contracts,
+    salaries,
+    mine: [{ d: mineTeam.pilotos[0], keep: false, sign: target.abrev }, { d: mineTeam.pilotos[1], keep: true }],
+  };
+  const sinDesc = offSeason(inp);
+  const conDesc = offSeason({ ...inp, clauseFactor: { [target.nombre]: 0.5 } });
+  assert.ok(conDesc.cost < sinDesc.cost, `con descuento (${conDesc.cost}) debe costar menos que sin descuento (${sinDesc.cost})`);
+  assert.ok(Math.abs((sinDesc.cost - conDesc.cost) - 2.5) < 0.2, `descuento esperado ~2.5 M, obtenido ${sinDesc.cost - conDesc.cost}`);
+});
+
+test("crea tu equipo 2027→2028: conserva carry sin sumar +0,30 repetido, puebla pool/contratos y retiene el paddock enfriado", () => {
+  const spec = {
+    nombre: "Ibérica GP",
+    color: "#FFD60A",
+    pilotos: ["SAI", "CAM"],
+    jefe: MARKET_2027.jefes[4].nombre,
+    tecnico: MARKET_2027.tecnicos[4].nombre,
+    motor: "mercedes",
+  };
+  const s27 = buildInitial2027CustomSeason(spec, 99, "corta");
+  assert.ok(s27.pool && s27.pool.length > 0, "buildInitial2027CustomSeason debe poblar pool");
+  assert.ok(s27.contracts && s27.contracts.SAI === 2028, "buildInitial2027CustomSeason debe poblar contracts");
+  assert.ok(s27.salaries && s27.salaries.SAI > 0, "buildInitial2027CustomSeason debe poblar salaries");
+  s27.round = s27.calendar!.length;
+  s27.paddock = {
+    rondaActual: s27.round,
+    repPrensa: 90,
+    repRivales: { ferrari: 20, mercedes: 80 },
+    resueltos: { viejo: 1 },
+    prensaJuevesHecha: true,
+    prensaJuevesFaltaAplicada: false,
+    titulares: ["Titular viejo"],
+    rumores: [],
+    pistasGaraje: [],
+    garajesVistos: ["ferrari"],
+    denuncias: [],
+    dialogosUsados: ["d1"],
+    promesas: [
+      { id: "p1", tipo: "podio", origen: "prensa", ronda: 6, estado: "pendiente" },
+      { id: "p2", tipo: "puntos", origen: "prensa", ronda: 3, estado: "cumplida" },
+    ],
+    alianzas: [
+      { equipoId: "ferrari", hastaRonda: s27.round + 1 },
+      { equipoId: "mercedes", hastaRonda: 2 },
+    ],
+    notasEspionaje: ["nota"],
+  };
+  useSeason(s27);
+  const s28 = buildNextSeason(s27, [{ keep: true }, { keep: true }]);
+  assert.equal(yearOf(s28), 2028);
+  assert.ok(s28.paddock, "s.paddock debe conservarse al cambiar de temporada");
+  assert.equal(s28.paddock!.repPrensa, 70, "repPrensa debe enfriarse a la mitad hacia 50");
+  assert.equal(s28.paddock!.repRivales.ferrari, 35);
+  assert.equal(s28.paddock!.repRivales.mercedes, 65);
+  assert.equal(s28.paddock!.promesas!.length, 1);
+  assert.equal(s28.paddock!.promesas![0].ronda, 0);
+  assert.equal(s28.paddock!.alianzas!.length, 1);
+  assert.equal(s28.paddock!.alianzas![0].hastaRonda, 4);
+  assert.deepEqual(s28.paddock!.titulares, []);
+  // un segundo invierno sin mejoras no debe inflar carry indefinidamente (+0,30 cada vez)
+  s28.round = s28.calendar!.length;
+  useSeason(s28);
+  const s29 = buildNextSeason(s28, [{ keep: true }, { keep: true }]);
+  assert.ok(Math.abs((s29.carry ?? 0) - (s28.carry ?? 0)) < 1.2, `carry no debe crecer descontroladamente: ${s28.carry} → ${s29.carry}`);
+  void BASE_TEAMS_2027;
+});
+

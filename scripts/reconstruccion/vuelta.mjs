@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 const cargar=createRequire(import.meta.url);
 const { informe }=cargar("./evaluar.ts");
-const { monza }=cargar("../../src/ui/editor/monza.ts");
+const { monza }=cargar("../../src/ui/map3d/monza.ts");
 const base="comparativas-locales";
 mkdirSync(base,{recursive:true});
 const servidor=await createServer({server:{host:"127.0.0.1",port:5193,open:false,hmr:false}});

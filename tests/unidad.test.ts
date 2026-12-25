@@ -21,6 +21,7 @@ import { carLevel } from "../src/ui/rendimiento";
 import { ENV_TRACK_IDS, TRACK_VISUALS } from "../src/ui/trackVisuals";
 import { carSetup, proposedSetup } from "../src/sim/setup";
 import { isPracticeKind } from "../src/sim/session";
+import { snapshotSession, parseSnapshot, applySnapshot } from "../src/sim/snapshot";
 
 test("la simulación es determinista: la misma carrera da lo mismo dos veces", () => {
   const run = () => {
@@ -633,3 +634,28 @@ test("ficheros sin comprobación de tipos: no llaman por error a funciones globa
   }
   assert.deepEqual(fallos, []);
 });
+
+test("instantánea de sesión: omite y reinicia timers sin fallar al restaurar", () => {
+  const { def, track } = circuit("bahrein");
+  const st = newWeekend(def.ronda, def, TEAMS, 11);
+  const s1 = new Weekend(st, track, TEAMS, "-").build("RACE");
+  for (let i = 0; i < 400; i++) s1.step();
+  let fired1 = false, fired2 = false;
+  s1.timers.push({ t: s1.t + 5, fn: () => { fired1 = true; } });
+  const raw = snapshotSession(s1, st);
+  assert.ok(!raw.includes('"timers"'), "snapshotSession no debe serializar closures de timers");
+  const snap = parseSnapshot(raw)!;
+  const s2 = new Weekend(snap.weekend, track, TEAMS, "-").restore(snap);
+  assert.deepEqual(s2.timers, [], "restore debe dejar timers vacíos");
+  for (let i = 0; i < 100; i++) { s1.step(); s2.step(); }
+  assert.equal(fired1, true, "el timer de s1 sigue activo en s1");
+  assert.equal(Math.round(s2.cars[0].s * 100), Math.round(s1.cars[0].s * 100), "la simulación restaurada sigue el mismo paso");
+  // comprobar también que applySnapshot limpia timers previos en la instancia destino
+  const s3 = new Weekend(snap.weekend, track, TEAMS, "-").build("RACE");
+  s3.timers.push({ t: snap.sess.t as number + 1, fn: () => { fired2 = true; } });
+  applySnapshot(s3, snap);
+  assert.deepEqual(s3.timers, [], "applySnapshot debe limpiar timers previos");
+  for (let i = 0; i < 50; i++) s3.step();
+  assert.equal(fired2, false, "un timer antiguo no debe dispararse tras applySnapshot");
+});
+

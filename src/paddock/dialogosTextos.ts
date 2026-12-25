@@ -23,10 +23,6 @@ export const duelo = (t: string, igualdad: string, respaldo: string, pista: stri
   t,
   o: { jueves_duelo_igualdad: igualdad, jueves_duelo_respaldo: respaldo, jueves_duelo_pista: pista },
 });
-export const riv = (t: string, picante: string, respeto: string): Linea => ({
-  t,
-  o: { jueves_riv_picante: picante, jueves_riv_respeto: respeto },
-});
 export const tec = (t: string, arriesgar: string, validar: string, conservador: string): Linea => ({
   t,
   o: { tec_arriesgar: arriesgar, tec_validar: validar, tec_conservador: conservador },
@@ -137,39 +133,7 @@ export const LINEAS_TEMA: Record<string, Linea[]> = {
     ),
   ],
 
-  jueves_rivales: [
-    "Media parrilla trae suelo nuevo a {circuito} y vosotros llegáis discretos. ¿Os preocupa quedaros atrapados en el pelotón del DRS?",
-    "Un par de jefes rivales han soltado indirectas sobre vuestra flexibilidad de alerones. ¿Contestáis aquí o en el camión de la FIA?",
-    "¿A qué escudería miras de reojo este fin de semana como el rival directo a batir?",
-    "Con la gestión de batería de 2026 tan igualada, ¿dónde marcáis diferencias frente a los de alrededor?",
-    riv(
-      "Un jefe rival dijo ayer en petit comité que sois «mucho ruido en redes y poco ritmo en tanda larga». ¿Qué le respondes?",
-      "«Que mire sus espejos el domingo antes de hablar de nuestro ritmo en tanda larga.»",
-      "«Cada cual hace su campaña en los medios; nosotros preferimos hablar con los tiempos.»",
-    ),
-    riv(
-      "Se comenta que os han estado espiando el difusor con teleobjetivo desde el pit wall de enfrente. ¿Subís biombos o devolvéis la jugada?",
-      "«Que saquen todas las fotos que quieran: para cuando lo copien, ya llevaremos otra evolución.»",
-      "«Todo en nuestro coche cumple el reglamento; si tienen dudas, que pregunten a la FIA.»",
-    ),
-    riv(
-      "¿Qué piloto rival te saca más de quicio cuando le toca defenderse delante de los vuestros?",
-      "«Hay alguno que confunde defender posición con cerrar la carretera entera; ya se lo recordaremos.»",
-      "«Peleamos contra pilotos muy duros, y eso es precisamente lo que hace bonito este campeonato.»",
-    ),
-    riv(
-      "Os acusan por lo bajini de filtrar dudas técnicas sobre los rivales para forzar directivas de la FIA. ¿Estrategia política o habladurías?",
-      "«Si la FIA mira algo y ve irregularidades, el problema es de quien hace trampas, no nuestro.»",
-      "«Nosotros nos dedicamos a diseñar nuestro coche, no a hacer el trabajo de los comisarios.»",
-    ),
-  ],
 
-  jueves_evoluciones: [
-    "Han descargado cajas sin pintar en vuestro garaje esta mañana. ¿Qué trae de nuevo el paquete de {circuito}?",
-    "¿La actualización que montáis aquí cambia el balance del coche o es solo un parche para sobrevivir a las rectas?",
-    "Los mecánicos cerraron el box pasadas las dos de la madrugada. ¿Problema de montaje o truco aerodinámico nuevo?",
-    "Con los periodos del túnel de viento tan contados este año, ¿os la jugáis todo a esta evolución o guardáis balas?",
-  ],
 
   tecnico_paquete: [
     "Jefe, ya tenemos {lapieza} montado en el caballete. En el CFD da ganancia clara, pero si lo forzamos en {circuito} puede sufrir la fiabilidad.",
@@ -195,53 +159,7 @@ export const LINEAS_TEMA: Record<string, Linea[]> = {
     ),
   ],
 
-  tecnico_tunel: [
-    tec(
-      "Acaba de llegar la última corrida del túnel para {lapieza}: hay ganancia real rodando un milímetro más bajos, pero arriesgamos tocar plancha y desgaste extra.",
-      "«Baja el coche ese milímetro. Quiero agarre puro aunque saltemos chispas en cada recta.»",
-      "«Medimos desgaste del patín en tanda corta antes de comprometernos para el parque cerrado.»",
-      "«Dejamos margen de altura. No pienso regalar una descalificación por dos milímetros de madera.»",
-    ),
-    tec(
-      "El túnel sugiere probar un mapa agresivo de aerodinámica activa con {lapieza} en {circuito}. Más velocidad en curva rápida, más estrés térmico.",
-      "«Adelante con el mapa agresivo. Aquí hay que arriesgar si queremos pescar arriba.»",
-      "«Lo probamos en libres con sensores térmicos y ajustamos el setup fino.»",
-      "«Mapa conservador: la temperatura del domingo va a castigar demasiado las piezas.»",
-    ),
-    tec(
-      "Entre el túnel y la pista hay diferencia de correlación en {lapieza}. ¿Buscamos velocidad pura a una vuelta o protegemos la carrera?",
-      "«Velocidad pura ya. En este trazado adelantar cuesta la vida.»",
-      "«Validamos el equilibrio en tandas largas para clavar el reglaje antes de Q1.»",
-      "«Protegemos la carrera: mejor ritmo constante y mecánica fría el domingo.»",
-    ),
-    tec(
-      "Esta solución en {lapieza} camina por la cuerda floja del reglamento 2026: es legal por dos décimas de milímetro, pero si algún comisario se pone tonto…",
-      "«Para eso pagamos ingenieros caros: a pista pegados al borde del reglamento.»",
-      "«La ensayamos en libres y dejamos listo un reglaje limpio por si la FIA pregunta.»",
-      "«Metemos margen de seguridad. No quiero pasar el domingo en el despacho de comisarios.»",
-    ),
-  ],
 
-  tecnico_reglaje: [
-    tec(
-      "El viento ha rolado veinte grados en {circuito} respecto al simulador. Si descargamos ala corremos más en recta, pero {piloto} sufrirá en tracción.",
-      "«Descarga ala y a volar en recta; de la tracción ya se apaña {piloto}.»",
-      "«Comparamos las dos alturas en FP1 y fijamos el compromiso óptimo.»",
-      "«Cargamos el coche para cuidar gomas y fiabilidad aunque nos cueste punta.»",
-    ),
-    tec(
-      "Los ingenieros están partidos por la mitad: configuración agresiva contra los bordillos para ganar tiempo o reglaje alto para no destrozar el fondo.",
-      "«Agresivo contra los pianos. Si no arriesgamos aquí, nos comen en Q2.»",
-      "«Damos unas vueltas de validación para afinar el punto exacto de altura.»",
-      "«Reglaje alto y seguro; un fondo roto el domingo nos cuesta la carrera.»",
-    ),
-    tec(
-      "Previsión cambiante y asfalto verde en {circuito}. ¿Apostamos por un coche afilado de seco al límite o nos cubrimos las espaldas?",
-      "«Afilado de seco al límite. La fortuna ayuda a quien empuja.»",
-      "«Preparamos correlación de datos para adaptar el ala justo antes del parque cerrado.»",
-      "«Configuración conservadora para proteger gomas y mecánica pase lo que pase.»",
-    ),
-  ],
 
   jefe_alianza: [
     jefe(
@@ -306,65 +224,8 @@ export const LINEAS_TEMA: Record<string, Linea[]> = {
     ),
   ],
 
-  prensa_post_carrera: [
-    "Bandera a cuadros en {circuito} y el paddock está ardiendo en redes sociales. ¿Balance rápido desde el muro antes de entrar al debriefing?",
-    "Decisiones valientes hoy en boxes con el tráfico y la degradación. ¿Salís reforzados o toca autocrítica puertas adentro?",
-    "Todo el mundo comenta lo que pasó con vuestros coches en pista. ¿Qué titular quieres que salga mañana en portada?",
-    per(
-      "Las radios de {piloto} durante la carrera ya son meme en medio mundo. ¿Hubo caos de comunicación en el muro o estaba todo controlado?",
-      "«En caliente por radio todo suena dramático, pero este muro sabe perfectamente lo que hace.»",
-      "«La tensión en pista es normal; revisaremos los mensajes con tranquilidad en el box.»",
-      "«Las conversaciones internas de radio se analizan dentro, no en un corrillo.»",
-    ),
-    per(
-      "Muchos analistas dicen que la estrategia hoy os costó posiciones claras frente a rivales directos. ¿Asumes el error o culpas al safety car?",
-      "«Cuando arriesgas para ganar, a veces sale cruz, pero jamás nos veréis correr con miedo.»",
-      "«Tomamos la decisión con los datos disponibles en ese giro; toca aprender y mejorar.»",
-      "«No voy a señalar culpables ni a dar excusas ante diez micrófonos.»",
-    ),
-    per(
-      "Habéis acabado el gran premio con el corazón en un puño y casi sin margen en goma. ¿Satisfacción o sabor a oportunidad perdida?",
-      "«Orgullo total de cómo peleó el equipo hasta la última curva; la próxima cae de nuestro lado.»",
-      "«Sumamos experiencia valiosa y datos reales de degradación para las siguientes citas.»",
-      "«Prefiero digerir la carrera primero con los ingenieros antes de opinar.»",
-    ),
-  ],
 
-  prensa_clasi: [
-    "Parque cerrado echado para la carrera en {circuito}. ¿Tenéis ritmo oculto para remontar el domingo o vais con el gancho?",
-    "Vaya igualdad a una vuelta hoy: tres décimas separan la gloria del desastre. ¿Os sorprendió algún rival?",
-    "Mañana la gestión de neumáticos y batería puede volver loca la carrera. ¿Tenéis plan A, B y C?",
-    per(
-      "Se vio a {piloto} gesticular dentro del casco al bajarse del coche. ¿Tráfico en su vuelta buena o frustración con el balance?",
-      "«Hambre pura. Sabe que mañana tenemos coche para pasar a unos cuantos en la salida.»",
-      "«Quedó algo de margen en el último sector, pero seguimos metidos en la pelea.»",
-      "«Lo que sienta el piloto al bajarse se habla en la reunión técnica.»",
-    ),
-    per(
-      "Con lo fácil que es borrar tiempos por límites de pista aquí, ¿habéis ido con margen o tocando la línea blanca?",
-      "«Al límite absoluto, como hay que ir cuando sales a morder el sábado.»",
-      "«Intentando ser limpios y constantes para asegurar una buena posición de salida.»",
-      "«Mientras el tiempo sea válido en la tabla de la FIA, lo demás sobra.»",
-    ),
-  ],
 
-  prensa_rumor: [
-    "Los corrillos del paddock hierven con nombres de pilotos y cláusulas de salida. ¿Vuestra alineación duerme tranquila esta noche?",
-    "Te hemos visto charlando demasiado tiempo detrás de los camiones con gente de otro equipo. ¿Cortesía o movimiento de mercado?",
-    "Suena el rumor de que buscáis golpe de efecto para el próximo año. ¿Confirmas contactos o tiras balones fuera?",
-    per(
-      "Un agente me acaba de decir frente a la máquina de café que ya habéis preguntado condiciones por un piloto estrella. ¿Verdad o humo?",
-      "«Un equipo ganador siempre habla con los mejores; que nadie se relaje en este paddock.»",
-      "«Tenemos plena confianza en nuestra pareja actual y el mercado aún está lejos.»",
-      "«No comento rumores de cafetería. Siguiente.»",
-    ),
-    per(
-      "Se filtra que {piloto} tiene novias en dos equipos rivales por si no dais el salto este año. ¿Te preocupa perderle?",
-      "«{piloto} sabe perfectamente que el proyecto ganador está aquí, no en la puerta de al lado.»",
-      "«Es normal que los grandes pilotos despierten interés; trabajamos para darle el mejor coche.»",
-      "«Sus asuntos contractuales se tratan en privado, no en directo.»",
-    ),
-  ],
 
   gala_jefe_tension: [
     "Bonito esmoquin para llevar media temporada tirándonos puñales en la prensa, ¿eh? En {equipo} no olvidamos ni una. ¿Paz o seguimos en marzo?",
@@ -790,16 +651,6 @@ export const OPCIONES: Record<string, string[]> = {
     "«La pista ordenará a cada uno; mientras sumen para el equipo, adelante.»",
     "«Menos teatro por radio y más adelantamientos limpios.»",
   ],
-  jueves_riv_picante: [
-    "«Algunos hablan tanto de nosotros en prensa porque en pista nos ven demasiado cerca en el retrovisor.»",
-    "«Quien más llora en los micrófonos es quien más miedo tiene a perder su sitio.»",
-    "«Que sigan mirando nuestros alerones; el domingo se enteran de lo que hay.»",
-  ],
-  jueves_riv_respeto: [
-    "«Respetamos a todos los rivales, pero nuestra energía está cien por cien en nuestro coche.»",
-    "«No pierdo tiempo opinando de otros garajes; bastante trabajo tenemos en el nuestro.»",
-    "«Cada escudería hace su camino; nosotros nos centramos en mejorar cada vuelta.»",
-  ],
   tec_arriesgar: [
     "«A por todas: montamos la configuración agresiva desde ya y asumimos el riesgo.»",
     "«Todo al rojo: quiero esa ganancia de ritmo aunque sufran las piezas.»",
@@ -1043,14 +894,6 @@ export const REPLICAS: Record<string, string[]> = {
     "Cada uno a lo suyo y sin mojarte, clásico de jefe experimentado.",
     "Entendido: luz verde para pelear mientras no rompan carbono.",
   ],
-  jueves_riv_picante: [
-    "Eso va a escocer muchísimo en el box de enfrente. Mañana abre el periódico.",
-    "Dardo directo al mentón. Seguro que te responden antes de los libres.",
-  ],
-  jueves_riv_respeto: [
-    "Fino y elegante. Así no te metes en líos en la sala de prensa.",
-    "Diplomacia pura; en el garaje rival respiran aliviados.",
-  ],
   tec_arriesgar: [
     "Entendido, jefe. Montamos la configuración agresiva al límite. Si rompe algo, que conste en acta.",
     "Así me gusta: ambición pura. Ajustamos altura y carga para atacar desde ya.",
@@ -1208,47 +1051,6 @@ export const REPLICAS_IGNORAR: Record<string, string[]> = {
  * Remate que se suma a lo que te dice tu piloto según en qué punto del fin de semana estáis.
  * Son neutras de ánimo y no mencionan resultados de clasificación ni «había más».
  */
-export const CODAS_MOMENTO: Record<string, string[]> = {
-  jueves: [
-    "Por cierto, en el simulador noté un bache raro justo antes de la frenada fuerte.",
-    "Y ojo con el viento cruzado del sábado, que puede descolocar el tren trasero.",
-    "Quiero salir de los primeros en FP1 para coger pista limpia cuanto antes.",
-    "He caminado el circuito esta mañana y los pianos nuevos muerden bastante.",
-  ],
-  antes_libres: [
-    "Quiero salir puntual al semáforo verde y no perder tiempo en el box.",
-    "Hoy prefiero entender el desgaste real antes que buscar una vuelta de galería.",
-    "Ojo al principio de la tanda: la pista está verde y patina como hielo.",
-    "Si me das margen, pruebo dos trazadas distintas en la curva lenta.",
-  ],
-  despues_libres: [
-    "Los libres me dejan dudas con el sobrecalentamiento trasero en tanda larga.",
-    "Las gomas blandas cayeron antes de lo esperado; toca revisar presiones.",
-    "El viento cambió el equilibrio del coche entre la primera y la segunda tanda.",
-    "Hay dos décimas escondidas en el segundo sector si afinamos el diferencial.",
-  ],
-  antes_clasi: [
-    "En clasificación quiero salir en hueco limpio, sin trenes de coches estorbando.",
-    "Dame gomas bien calentadas en la vuelta de lanzamiento y me juego la décima.",
-    "Hoy decidimos media carrera en la tabla de tiempos, así que cero errores.",
-  ],
-  despues_clasi: [
-    "La carrera de mañana va a ser una batalla táctica brutal con esta parrilla.",
-    "Hay oportunidades claras en la salida si salimos limpios del embudo.",
-    "Con el ritmo de tanda larga que tenemos, esto sigue muy abierto.",
-  ],
-  antes_carrera: [
-    "Tengo clarísimo el plan para las dos primeras curvas. Confía en mí.",
-    "Si el radar amenaza lluvia, avísame con tiempo y no cuando ya estemos encima.",
-    "Cabeza fría en la salida y el pie derecho decidido cuando toque adelantar.",
-  ],
-  despues_carrera: [
-    "Tengo que mirar la telemetría del último stint, ahí pasaron cosas curiosas.",
-    "Luego repasamos con calma las ventanas de parada y el tráfico.",
-    "Algo me dice que lo de hoy va a dar para resúmenes toda la semana.",
-    "Ahora toca desconectar un par de horas y pensar ya en la próxima cita.",
-  ],
-};
 
 /**
  * Lo que dice tu piloto al salir de la clasificación (la del sprint), según dónde haya quedado:
@@ -1401,25 +1203,3 @@ export const CODAS_CIRCUITO: Record<string, string[]> = {
 };
 
 /** Guiños según el resultado real de la última carrera del piloto/equipo. */
-export const CODAS_CONTEXTO: Record<string, string[]> = {
-  victoria: [
-    "Todavía llevo la sonrisa de la victoria pasada; ahora a demostrar que no fue casualidad.",
-    "Venimos de ganar y eso da un respeto tremendo en el pit lane; sigamos mordiendo.",
-  ],
-  podio: [
-    "El podio de la última cita nos dio alas, pero quiero subir algún escalón más esta vez.",
-    "Venimos dulces del último podio; si afinamos detalles, repetimos fiesta.",
-  ],
-  dnf: [
-    "Después del abandono de la última carrera necesito ver la bandera a cuadros sí o sí.",
-    "Lo de quedarse tirado el domingo pasado todavía escuece; hoy quiero fiabilidad total.",
-  ],
-  fuera: [
-    "Quedarse fuera de los puntos la ronda pasada nos obliga a reaccionar desde el primer libre.",
-    "No pienso encadenar otro domingo mirando los puntos desde fuera.",
-  ],
-  puntos: [
-    "Sumar la carrera pasada estuvo bien, pero este equipo está para apuntar más arriba.",
-    "Buenas sensaciones de la última ronda; ahora toca dar un paso adelante real.",
-  ],
-};

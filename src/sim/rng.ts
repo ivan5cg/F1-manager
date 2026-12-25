@@ -50,7 +50,6 @@ export class Rng {
 }
 
 export const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
-export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 /** Interpolación lineal en una tabla [[x, y], ...] ordenada por x */
 export function interp(table: readonly (readonly [number, number])[], x: number): number {
   if (x <= table[0][0]) return table[0][1];

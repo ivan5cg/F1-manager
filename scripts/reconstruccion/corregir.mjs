@@ -7,7 +7,7 @@ const cargar=createRequire(import.meta.url);
 const { evaluar,informe }=cargar("./evaluar.ts");
 const { medirAnchuras,revisarAnchuras }=cargar("./anchura.ts");
 const {registro}=cargar("./registro.ts");
-const { proyeccion }=cargar("../../src/ui/editor/proyeccion.ts");
+const { proyeccion }=cargar("../../src/ui/map3d/proyeccion.ts");
 const nombre=process.argv[2], aplicar=process.argv.includes("--aplicar");
 if(!/^[a-z0-9-]+$/.test(nombre??""))throw Error("Falta nombre de tramo");
 const leer=p=>readFileSync(p,"utf8").replace(/^\uFEFF/,"");

@@ -3,12 +3,8 @@ import "./salas/salas.css";
 import "../paddock/paddock.css";
 import { actualizarCronica, hechosDelFinde } from "../sim/cronica";
 import { contextoCronica } from "./cronica";
-import { abrirRuedaPrensa } from "./ruedaPrensa";
-import { abrirTrasCarrera } from "./despuesCarrera";
-import { prepararTrasCarrera, tocaTrasCarrera, trasCarreraDePrueba } from "../sim/despuesCarrera";
-import { cronicaDePrueba } from "../sim/anclas";
-import { abrirReunion, necesitaReunion } from "./reunion";
-import { abrirFabrica } from "./fabrica";
+import { prepararTrasCarrera, tocaTrasCarrera } from "../sim/despuesCarrera";
+const necesitaReunion = (s: SeasonState | null | undefined) => { const st = s?.weekend; return !!s && !!st && !st.preseason && !st.reunion && new Weekend(st, getTrack(st.circuitId), TEAMS, s.playerTeam).nextKind() === "RACE"; };
 import "./tema-limpio.css";
 
 // tema visual (las fichas de color están en style.css y tema-limpio.css); se elige en Ajustes
@@ -29,13 +25,11 @@ import { TEAMS, CIRCUITS, ROUNDS, DRIVERS, getTrack, useSeason, devContext, CALE
 import { applyMidSeason, yearOf, ajustaCalendario2027, initialWinter2027Screen, buildInitial2027CustomSeason } from "./nextSeason";
 import { newDev, newAeroPlan } from "../sim/development";
 import { builderScreen, PLAYER_TEAM_ID } from "./teamBuilder";
-import { GP_SLOT, loadSeason, saveSeason, loadSession, clearSession, isParked, setActiveSlot, deleteSlot, initStore, roomyStorage, askPersist, slotList, loadPrefs, getActiveSlot, aplicaTema } from "./store";
+import { GP_SLOT, loadSeason, saveSeason, saveRoundPhotos, loadSession, clearSession, isParked, setActiveSlot, deleteSlot, initStore, roomyStorage, askPersist, slotList, loadPrefs, getActiveSlot, aplicaTema } from "./store";
 import type { SessionSnapshot } from "../sim/snapshot";
 import { startScreen, seasonScreen, weekendScreen, resultsScreen, longRunsPanel, teamPickerScreen, Nav } from "./hubs";
 import { settlePkg } from "./tunel";
-import { sessionView } from "./sessionView";
 import { claimTab } from "./pestanas";
-import { scenariosScreen } from "./scenarios";
 import { gpSetupScreen, gpSeason, gpWeekend, gpDoneScreen, gpPickOf, type GpPick } from "./grandPrix";
 import { SeasonState, driverStandings, teamStandings, pointsFor, RACE_POINTS, SPRINT_POINTS } from "../sim/season";
 import { podiumHtml, montaPodio3d, standingsHtml, animateCounts, shareSheet } from "./podium";
@@ -99,7 +93,7 @@ function finishSession(wk: Weekend, kind: SessionKind, sess: Session, simulada =
     useSeason(s);
     const testH = yearOf(s) >= 2027 ? 9 : 8;
     extra = `<div class="panel"><div class="hd"><span class="t">Balance del test (${testH} h · ${preVenue})</span></div><div class="bd small">
-      Tus pilotos han completado <b>${myLaps} vueltas</b> en la jornada de marzo en Montmeló.${fiabBonus > 0 ? ` El rodaje ha permitido pulir detalles de fiabilidad: <b class="green">−${(fiabBonus * 100).toFixed(1).replace(".", ",")} % averías</b> para toda la temporada ${yearOf(s)}.` : ""}
+      Tus pilotos han completado <b>${myLaps} vueltas</b> en la jornada de ${yearOf(s) >= 2027 ? "febrero en Baréin" : "marzo en Montmeló"}.${fiabBonus > 0 ? ` El rodaje ha permitido pulir detalles de fiabilidad: <b class="green">−${(fiabBonus * 100).toFixed(1).replace(".", ",")} % averías</b> para toda la temporada ${yearOf(s)}.` : ""}
     </div></div>` + (sess.longRuns.length ? longRunsPanel(sess.longRuns.map((r) => ({ kind, r })), s.playerTeam) : "");
   } else if (kind === "RACE" && s.gp) {
     // gran premio suelto: sin mundial ni cambios de pilotos
@@ -158,7 +152,10 @@ function finishSession(wk: Weekend, kind: SessionKind, sess: Session, simulada =
   const pics = sum ? takeLastPhotos().slice(0, 10) : [];
   if (pics.length) {
     extra = photosHtml(pics) + extra;
-    if (roomyStorage() && sum) sum.photos = pics;
+    if (roomyStorage() && sum) {
+      saveRoundPhotos(st.round, pics, kind);
+      sum.photoCount = pics.length;
+    }
   }
   if (sum) extra = raceSummaryHtml(sum) + extra;
   // la portada del periódico del lunes
@@ -272,7 +269,7 @@ const nav: Nav = {
       return;
     }
     // después de la carrera: la zona mixta y, si se corrió, el debrief (PLAN-PADDOCK-GP.md, fase 5)
-    if (s && tocaTrasCarrera(s)) { abrirTrasCarrera(s, () => nav.season()); return; }
+    if (s && tocaTrasCarrera(s)) { void import("./despuesCarrera").then((m) => m.abrirTrasCarrera(s, () => nav.season())); return; }
     if (s) seasonScreen(nav, s); else nav.home();
     window.scrollTo(0, 0);
   },
@@ -306,21 +303,21 @@ const nav: Nav = {
   session(kind: SessionKind, snap?: SessionSnapshot) {
     const s = season!;
     // antes de la carrera, la reunión de estrategia en el hospitality (PLAN-PADDOCK-GP.md, fase 1)
-    if (!snap && kind === "RACE" && necesitaReunion(s)) { abrirReunion(s, () => nav.session(kind), () => nav.weekend()); return; }
+    if (!snap && kind === "RACE" && necesitaReunion(s)) { void import("./reunion").then((m) => m.abrirReunion(s, () => nav.session(kind), () => nav.weekend())); return; }
     // al retomar una sesión a medias, el fin de semana es el de la instantánea (neumáticos ya usados, etc.)
     if (snap) s.weekend = snap.weekend;
     const st = s.weekend!;
     const wk = new Weekend(st, getTrack(st.circuitId), TEAMS, s.playerTeam);
     // salir a medias: la sesión queda guardada y se retoma con «Reanudar»
-    sessionView(wk, kind, (sess) => finishSession(wk, kind, sess), snap, () => (kind === "TEST" ? nav.season() : nav.weekend()));
+    void import("./sessionView").then((m) => m.sessionView(wk, kind, (sess) => finishSession(wk, kind, sess), snap, () => (kind === "TEST" ? nav.season() : nav.weekend())));
   },
   scenarios() {
     // al volver, la parrilla vuelve a ser la de la partida activa
-    scenariosScreen({ home: () => { useSeason(season); nav.home(); } });
+    void import("./scenarios").then((m) => m.scenariosScreen({ home: () => { useSeason(season); nav.home(); } }));
   },
   simulate(kind: SessionKind) {
     const s = season!;
-    if (kind === "RACE" && necesitaReunion(s)) { abrirReunion(s, () => nav.simulate(kind), () => nav.weekend(), { simulada: true }); return; }
+    if (kind === "RACE" && necesitaReunion(s)) { void import("./reunion").then((m) => m.abrirReunion(s, () => nav.simulate(kind), () => nav.weekend(), { simulada: true })); return; }
     const st = s.weekend!;
     const wk = new Weekend(st, getTrack(st.circuitId), TEAMS, s.playerTeam);
     const sess = wk.build(kind);
@@ -345,6 +342,7 @@ void claimTab().then(initStore).then(() => {
   season = loadSeason();
   if (ajustaCalendario2027(season, !!loadSession())) saveSeason(season!);
   useSeason(season);
+  if (import.meta.env.DEV) {
   const params = new URLSearchParams(location.search);
   // Prueba del podio 3D: ?podio=prueba (&equipo=<id> del ganador, &circuito=<id>)
   if (params.get("podio") === "prueba") {
@@ -390,7 +388,7 @@ void claimTab().then(initStore).then(() => {
     sp.weekend = gpWeekend(sp, CIRCUITS[cid], TEAMS);
     sp.weekend.next = new Weekend(sp.weekend, getTrack(cid), TEAMS, t.id).sessions().indexOf("RACE");
     const otra = () => location.reload();
-    abrirReunion(sp, otra, otra, { prueba: true, modo: params.get("modo") === "2d" ? "2d" : undefined });
+    void import("./reunion").then((rm) => rm.abrirReunion(sp, otra, otra, { prueba: true, modo: params.get("modo") === "2d" ? "2d" : undefined }));
     return;
   }
   // Prueba de la rueda de prensa del jueves (PLAN-PADDOCK-GP.md, fase 4): ?rueda=prueba (&equipo=<id>, &circuito=<id>,
@@ -405,9 +403,11 @@ void claimTab().then(initStore).then(() => {
     sp.weekend = gpWeekend(sp, CIRCUITS[cid], TEAMS);
     sp.weekend.next = 0;
     sp.weekend.preseason = false;
-    sp.cronica = cronicaDePrueba(t, TEAMS);
-    const otra = () => location.reload();
-    abrirRuedaPrensa(sp, otra, { prueba: true, modo: params.get("modo") === "2d" ? "2d" : undefined });
+    void import("../sim/anclas").then((an) => {
+      sp.cronica = an.cronicaDePrueba(t, TEAMS);
+      const otra = () => location.reload();
+      void import("./ruedaPrensa").then((rm) => rm.abrirRuedaPrensa(sp, otra, { prueba: true, modo: params.get("modo") === "2d" ? "2d" : undefined }));
+    });
     return;
   }
   // Prueba de después de la carrera (PLAN-PADDOCK-GP.md, fase 5): ?trascarrera=prueba (&equipo=<id>, &circuito=<id>,
@@ -420,9 +420,11 @@ void claimTab().then(initStore).then(() => {
     sp.round = 3;
     sp.seed = Number(params.get("semilla") ?? 7);
     sp.weekend = null;
-    sp.cronica = cronicaDePrueba(t, TEAMS);
-    sp.trasCarrera = trasCarreraDePrueba(t, TEAMS, 2, cid, params.get("simulada") === "1");
-    abrirTrasCarrera(sp, () => location.reload(), { prueba: true, modo: params.get("modo") === "2d" ? "2d" : undefined });
+    void Promise.all([import("../sim/anclas"), import("../sim/despuesCarrera")]).then(([an, dc]) => {
+      sp.cronica = an.cronicaDePrueba(t, TEAMS);
+      sp.trasCarrera = dc.trasCarreraDePrueba(t, TEAMS, 2, cid, params.get("simulada") === "1");
+      void import("./despuesCarrera").then((dc2) => dc2.abrirTrasCarrera(sp, () => location.reload(), { prueba: true, modo: params.get("modo") === "2d" ? "2d" : undefined }));
+    });
     return;
   }
   // Prueba de la fábrica 3D (PLAN-PADDOCK-GP.md, fase 6): ?fabrica=prueba (&equipo=<id>, &modo=2d)
@@ -431,9 +433,11 @@ void claimTab().then(initStore).then(() => {
     const sp = gpSeason({ team: t.id, circuit: "monza", sprint: false, tiempo: "seco" });
     sp.gp = undefined;
     sp.dev = { budget: 35, parts: [] };
-    sp.cronica = cronicaDePrueba(t, TEAMS);
-    const otra = () => location.reload();
-    abrirFabrica(nav, sp, otra, { prueba: true, modo: params.get("modo") === "2d" ? "2d" : undefined });
+    void import("../sim/anclas").then((an) => {
+      sp.cronica = an.cronicaDePrueba(t, TEAMS);
+      const otra = () => location.reload();
+      void import("./fabrica").then((fb) => fb.abrirFabrica(nav, sp, otra, { prueba: true, modo: params.get("modo") === "2d" ? "2d" : undefined }));
+    });
     return;
   }
   // Visor interactivo de Personajes v2 MPFB2 (PLAN-PERSONAJES-V2.md, fase 1): ?personajes=v2
@@ -640,6 +644,7 @@ void claimTab().then(initStore).then(() => {
       }),
     );
     return;
+  }
   }
   enter();
 });

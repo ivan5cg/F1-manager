@@ -6,8 +6,8 @@ import {GEOREF_BASE} from "../../src/ui/editor/datosCircuitosEditor";
 import {leer,registro} from "./registro";
 import {evaluar} from "./evaluar";
 import {medirAnchuras,revisarAnchuras} from "./anchura";
-import {crearTramo} from "../../src/ui/editor/tramoLocal";
-import {intervalos,medirCalzada} from "../../src/ui/editor/conjunto";
+import {crearTramo} from "../../src/ui/map3d/tramoLocal";
+import {intervalos,medirCalzada} from "../../src/ui/map3d/conjunto";
 
 // Flujo de una vuelta: plan, preparar, examinar, (anotar), validar, comprobar, publicar. Ver GUIA.md.
 const [accion,id,...args]=process.argv.slice(2);

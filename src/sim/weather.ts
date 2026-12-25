@@ -188,7 +188,6 @@ export function frameRainAt(f: RadarFrame, x: number, y: number): number {
 export function radarFrame(w: WeatherState): RadarFrame {
   return { clock: w.clock, cells: w.cells.map((c) => ({ ...c })), drizzle: w.drizzle, dz: w.dz ? [w.dz[0], w.dz[1]] : undefined };
 }
-const snapshot = radarFrame;
 
 /** Nube que pone una célula en (x, y): crece y se deshace con ella. La misma para la simulación (sol y temperatura) y
  *  para el cielo del 3D, que así va al compás del radar. */
@@ -485,7 +484,7 @@ export function createDayWeather(rng: Rng, climate: Climate, scenario: Scenario,
   w.cloud = cloudAt(w, 0, 0);
   w.airT = diurnal(w) + (w.massT ?? 0);
   w.trackT = w.airT + climate.sol * 1.15 * (1 - 0.85 * w.cloud) * asphaltSun(w.clock) + 1.5;
-  w.history = [snapshot(w)];
+  w.history = [radarFrame(w)];
   return w;
 }
 
@@ -495,7 +494,7 @@ export function createDayWeather(rng: Rng, climate: Climate, scenario: Scenario,
  * reloj. Así el tiempo de un día es el mismo se avance a pasos de 5 s (en sesión) o de 1 min (al recrear el día para la
  * sesión siguiente): una tormenta que se ve llegar al final de los libres sigue ahí al empezar la clasificación.
  */
-export function stepWeather(w: WeatherState, dtMin: number): void {
+export function stepWeather(w: WeatherState, dtMin: number, recordHistory = true): void {
   let rem = dtMin;
   while (rem > 1e-9) {
     const next = Math.floor(w.clock + 1e-7) + 1;
@@ -510,12 +509,12 @@ export function stepWeather(w: WeatherState, dtMin: number): void {
     const dzs = (0.8 * w.windSpeed * d) / 60, dz = w.dz ?? [0, 0];
     w.dz = [dz[0] + Math.cos(w.windDir) * dzs, dz[1] + Math.sin(w.windDir) * dzs];
     rem -= d;
-    if (w.clock >= next - 1e-7) { w.clock = next; weatherMinute(w); }
+    if (w.clock >= next - 1e-7) { w.clock = next; weatherMinute(w, recordHistory); }
   }
 }
 
 /** Lo que cambia con cada minuto del reloj (w.clock ya es el minuto nuevo, entero). */
-function weatherMinute(w: WeatherState): void {
+function weatherMinute(w: WeatherState, recordHistory = true): void {
   const r = w.rng;
   const cl = w.climate;
   const prevClock = w.clock - 1;
@@ -576,9 +575,11 @@ function weatherMinute(w: WeatherState): void {
   w.airT += (airEq - w.airT) / 12;
   const trackEq = w.airT + cl.sol * 1.15 * (1 - 0.85 * w.cloud) * asphaltSun(w.clock) + 1.5 - (rainHere > 0.2 ? 3 + 4 * Math.min(1, rainHere / 5) : 0);
   w.trackT += (trackEq - w.trackT) / 9;
-  // radar: un fotograma cada minuto, los últimos 30
-  w.history.push(snapshot(w));
-  if (w.history.length > RADAR_KEEP) w.history.shift();
+  // radar: un fotograma cada minuto, los últimos 30 (se omite en previsiones outlook())
+  if (recordHistory) {
+    w.history.push(radarFrame(w));
+    if (w.history.length > RADAR_KEEP) w.history.shift();
+  }
 }
 
 /** Fotogramas del radar que se guardan: uno por minuto, los últimos 30 min y el del minuto en curso. */
@@ -626,11 +627,6 @@ export function evaporation(w: WeatherState): number {
 export function waterStep(d: number, rain: number, dtS: number, evap: number): number {
   const dd = (1.62 * rain) / 3600 - 8e-4 * d - 1e-3 * d * d - (d > 0 ? evap : 0);
   return clamp(d + dd * dtS, 0, 4);
-}
-
-/** Copia profunda (para previsiones que no alteran el estado real). */
-export function cloneWeather(w: WeatherState, rng: Rng): WeatherState {
-  return { ...w, cells: w.cells.map((c) => ({ ...c })), rng, history: [...w.history], dz: w.dz ? [w.dz[0], w.dz[1]] : undefined };
 }
 
 export interface Forecast {

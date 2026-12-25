@@ -21,7 +21,9 @@ export interface RaceSummary {
   mine: number[]; // ids de los pilotos del jugador
   key: { lap: number; text: string }[]; // momentos clave
   fl?: { id: number; t: number; lap: number }; // vuelta rápida
-  photos?: { src: string; text: string; lap: number }[]; // fotos del 3D (máx. 10), si se vio en 3D y hay sitio
+  photos?: { src: string; text: string; lap: number }[];
+  /** Número de fotos guardadas aparte en IndexedDB (para no serializar JPEGs base64 con cada clic). */
+  photoCount?: number; // fotos del 3D (máx. 10), si se vio en 3D y hay sitio
   /** Titulares del paddock de ese fin de semana (plantón del jueves, encuentros), para la portada del lunes. */
   paddock?: string[];
 }
@@ -36,8 +38,6 @@ export interface RoundResult {
   sprintTable?: number[];
   summary?: RaceSummary;
   sprintSummary?: RaceSummary;
-  /** Lo que escribió la directiva tras la carrera (partidas de antes de quitarla: ya no se enseña). */
-  board?: string;
 }
 
 export interface SeasonState {
@@ -58,8 +58,6 @@ export interface SeasonState {
   pu?: Record<number, PuState>;
   /** Desarrollo del coche por piezas (las temporadas de antes no lo tienen: su coche mejora solo, como entonces). */
   dev?: DevState;
-  /** Objetivos de la directiva (partidas de antes de quitarla, en noviembre de 2026: ya no se usan). */
-  objetivos?: { kind: string; target: number }[];
   // ---- varias temporadas (career.ts): las de la primera temporada no tienen nada de esto (es 2026)
   /** Año de la temporada (sin él, 2026). */
   year?: number;

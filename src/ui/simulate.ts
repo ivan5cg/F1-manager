@@ -2,6 +2,7 @@
 // si no se puede, aquí mismo por trozos. Lo usan el ⏭ de la sesión y «Simular» en el fin de semana.
 import type { Session } from "../sim/session";
 import { isRaceKind } from "../sim/session";
+import { CIRCUITS } from "./data";
 import type { Weekend } from "../sim/weekend";
 import { snapshotSession, parseSnapshot, applySnapshot, snapshotConditions, SessionSnapshot } from "../sim/snapshot";
 
@@ -50,7 +51,7 @@ export function runToEnd(sess: Session, wk: Weekend, onProgress: (p: number) => 
         } else { worker.terminate(); chunk(); }
       };
       worker.onerror = () => { worker.terminate(); chunk(); };
-      worker.postMessage({ raw: snapshotSession(sess, wk.st), playerTeam: wk.playerTeam, teams: wk.teams });
+      worker.postMessage({ raw: snapshotSession(sess, wk.st), playerTeam: wk.playerTeam, teams: wk.teams, circuitDef: CIRCUITS[wk.st.circuitId] });
       return;
     } catch { /* sin workers: por trozos */ }
   }

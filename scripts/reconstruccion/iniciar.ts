@@ -1,7 +1,7 @@
 import { existsSync,readFileSync,writeFileSync } from "node:fs";
 import { buildTrack } from "../../src/sim/track";
 import { buildTrackData,sampleTrack } from "../../src/ui/map3d/trazado";
-import { proyeccion } from "../../src/ui/editor/proyeccion";
+import { proyeccion } from "../../src/ui/map3d/proyeccion";
 
 const [nombre,id,inicio,fin,zoom="19"]=process.argv.slice(2);
 const desde=Number(inicio),hasta=Number(fin),z=Number(zoom);
