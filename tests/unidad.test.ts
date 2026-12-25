@@ -9,7 +9,7 @@ import { benchRace, circuit, TEAMS } from "../scripts/banco";
 import { Weekend, newWeekend, newPreseasonWeekend, sprintLapsOf, horarioFor, BARCELONA_MARCH_CLIMA } from "../src/sim/weekend";
 import {
   newAeroPlan, makeAeroPkg, aeroGains, aeroPkgCount, aeroPkgRound, aeroSigma, measurePkg, aeroPosterior,
-  newDev, devLeft, AERO_BAD, DRAG_PER_GRIP, aduoMult, motorCapFor, catchUpMult, carLevel as simCarLevel,
+  newDev, devLeft, AERO_BAD, DRAG_PER_GRIP, aduoMult, motorCapFor, catchUpMult, carLevel as simCarLevel, orderPart,
 } from "../src/sim/development";
 import { developPlayerWinter, DEFAULT_WINTER, normalizeGridScale } from "../src/sim/career";
 import { randomSprintsFor, calendarForSeason, ajustaCalendario2027 } from "../src/ui/nextSeason";
@@ -658,4 +658,39 @@ test("instantánea de sesión: omite y reinicia timers sin fallar al restaurar",
   for (let i = 0; i < 50; i++) s3.step();
   assert.equal(fired2, false, "un timer antiguo no debe dispararse tras applySnapshot");
 });
+
+test("reglajes: un cambio manual del jugador se conserva entre libres; los no tocados siguen la propuesta", () => {
+  const { def, track } = circuit("silverstone");
+  const st = newWeekend(def.ronda, def, TEAMS, 2029);
+  const wk = new Weekend(st, track, TEAMS, "williams");
+  const ss = st.setup!;
+  const fp = wk.build("FP1");
+  const [c0, c1] = fp.cars.filter((c) => c.player);
+  ss.cars[c0.id] = { a: -2, r: 2 };
+  ss.manual = { [c0.id]: true };
+  ss.cars[c1.id] = { a: 2, r: -2 }; // sin marcar manual: se borra al acabar el libre
+  wk.finish(fp);
+  assert.deepEqual(ss.cars[c0.id], { a: -2, r: 2 }, "el ajuste manual debe sobrevivir a FP1");
+  assert.equal(ss.cars[c1.id], undefined, "el no manual se reinicia a la propuesta del ingeniero");
+});
+
+test("fábrica: máximo 2 piezas simultáneas, tope de motor y bono +12 % en piezas grandes", () => {
+  const d = newDev(null);
+  const p1 = orderPart(d, "aero", 1, 0, 1, 1);
+  const p2 = orderPart(d, "fiab", 1, 0, 1, 1);
+  const p3 = orderPart(d, "motor", 1, 0, 1, 1);
+  assert.ok(p1 && p2, "deben permitirse 2 piezas simultáneas");
+  assert.equal(p3, null, "no se debe permitir una 3.ª pieza simultánea");
+  const d2 = newDev(null);
+  const pm = orderPart(d2, "motor", 2, 0, 1, 1, 1, 1, 1, 0.01);
+  assert.ok(pm);
+  const pm2 = orderPart(d2, "motor", 1, 5, 1, 1, 1, 1, 1, 0.01);
+  assert.equal(pm2, null, "debe bloquear pedidos de motor una vez alcanzado motorCap");
+  // Grande rinde +12 % por millón respecto a Pequeña
+  const d3 = newDev(null);
+  const small = orderPart(d3, "aero", 1, 0, 99, 1)!;
+  const large = orderPart(d3, "aero", 3, 0, 99, 1)!;
+  assert.ok(Math.abs((large.expect / large.cost) / (small.expect / small.cost) - 1.12) < 1e-6);
+});
+
 

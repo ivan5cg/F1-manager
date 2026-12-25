@@ -134,6 +134,8 @@ export function carRank(teams: TeamDef[], teamId: string): number {
 
 /** El puesto que se espera de tu coche en una carrera según lo bueno que es frente a la parrilla: los dos mejores,
  *  ganar; 3.º y 4.º, el podio; el 5.º, puntos holgados; el resto, puntuar. Para la moral (moraleAfterRace). */
+const EXPECTED_POS_BY_RANK = [1, 2, 4, 5, 7, 9, 11, 13, 15, 17, 18];
 export function expectedPos(rank: number): number {
-  return rank <= 2 ? 1 : rank <= 4 ? 3 : rank <= 5 ? 8 : 10;
+  const i = Math.min(EXPECTED_POS_BY_RANK.length - 1, Math.max(0, Math.round(rank) - 1));
+  return EXPECTED_POS_BY_RANK[i];
 }

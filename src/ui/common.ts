@@ -100,12 +100,68 @@ export function closeTopSheet(): boolean {
 export const anySheetOpen = () => sheets.length > 0;
 /** Cierra todas las hojas, también las obligatorias (al cambiar de pantalla). */
 export function closeAllSheets() {
-  while (sheets.length) {
-    const top = sheets.pop()!;
-    ignorePops++;
-    try { history.back(); } catch { ignorePops--; }
-    top.close();
+  const n = sheets.length;
+  if (!n) return;
+  const toClose = sheets.splice(0, n).reverse();
+  ignorePops += n;
+  try { history.go(-n); } catch { ignorePops -= n; }
+  for (const top of toClose) top.close();
+}
+
+/** Apellido o nombre corto de un piloto/persona. */
+export const apellido = (nombre?: string) => (nombre ? nombre.split(" ").slice(1).join(" ") || nombre : "");
+
+/** Comprueba si el navegador soporta WebGL2. */
+export function hayWebGL2(): boolean {
+  try {
+    const c = document.createElement("canvas");
+    return !!c.getContext("webgl2");
+  } catch {
+    return false;
   }
+}
+
+/** Diálogo de confirmación no bloqueante basado en `sheet()`. */
+export function confirmSheet(msg: string, okLabel = "Confirmar", cancelLabel = "Cancelar"): Promise<boolean> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (v: boolean, close: () => void) => {
+      if (settled) return;
+      settled = true;
+      close();
+      resolve(v);
+    };
+    const { el, close } = sheet(
+      `<div class="bd" style="padding:14px 12px 10px">
+        <div class="small" style="line-height:1.45;margin-bottom:14px">${esc(msg)}</div>
+        <div class="row" style="gap:8px;justify-content:flex-end">
+          <button type="button" data-cs="no">${esc(cancelLabel)}</button>
+          <button type="button" class="red" data-cs="ok">${esc(okLabel)}</button>
+        </div>
+      </div>`,
+      () => { if (!settled) { settled = true; resolve(false); } },
+      { modal: true },
+    );
+    el.querySelector<HTMLButtonElement>("[data-cs='no']")!.onclick = () => finish(false, close);
+    el.querySelector<HTMLButtonElement>("[data-cs='ok']")!.onclick = () => finish(true, close);
+  });
+}
+
+/** Diálogo informativo no bloqueante basado en `sheet()`. */
+export function alertSheet(msg: string, okLabel = "Entendido"): Promise<void> {
+  return new Promise((resolve) => {
+    const { el, close } = sheet(
+      `<div class="bd" style="padding:14px 12px 10px">
+        <div class="small" style="line-height:1.45;margin-bottom:14px">${esc(msg)}</div>
+        <div class="row" style="justify-content:flex-end">
+          <button type="button" class="red" data-as="ok">${esc(okLabel)}</button>
+        </div>
+      </div>`,
+      () => resolve(),
+      { modal: true },
+    );
+    el.querySelector<HTMLButtonElement>("[data-as='ok']")!.onclick = () => close();
+  });
 }
 
 /**

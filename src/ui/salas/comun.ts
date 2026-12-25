@@ -48,6 +48,8 @@ export interface SalaOpciones {
   seccion?: string;
   /** Aviso al contenedor cuando cambia algo dentro de la sala (refresca tarjetas y barra rápida). */
   onChange?: () => void;
+  /** Aviso al contenedor cuando se cierra la hoja de la sala. */
+  onClose?: () => void;
 }
 
 export interface SalaHandle {
@@ -95,11 +97,12 @@ export function abrirSalaHoja(
   icono: string,
   renderBody: () => string,
   wire: (root: HTMLElement, redraw: () => void, close: () => void) => void,
-  opts: { seccion?: string; onChange?: () => void; subtitulo?: string } = {},
+  opts: { seccion?: string; onChange?: () => void; onClose?: () => void; subtitulo?: string } = {},
 ): SalaHandle {
   const { el, close } = sheet(
     `<div class="sala-hd row"><div class="grow" style="min-width:0"><b class="up">${icono} ${esc(titulo)}</b>${opts.subtitulo ? `<div class="small dim">${esc(opts.subtitulo)}</div>` : ""}</div><button data-close>Cerrar</button></div>
     <div class="sala-body"></div>`,
+    opts.onClose,
   );
   const panel = el.querySelector<HTMLElement>(".sheet")!;
   const body = el.querySelector<HTMLElement>(".sala-body")!;

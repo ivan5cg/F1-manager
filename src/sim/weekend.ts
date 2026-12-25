@@ -470,6 +470,7 @@ export class Weekend {
     return {
       cars: Object.fromEntries(ru.pilotos.map((p) => [p.carId, { compromiso: p.compromiso, planB: p.planB }])),
       regla: ru.regla,
+      prioridad: ru.prioridad,
     };
   }
 
@@ -598,7 +599,12 @@ export class Weekend {
       if (this.st.setup) for (const c of sess.cars) { const k = this.st.setup.teams[c.team.id]; if (k) k.laps += c.sessionLaps; }
       // y el jugador vuelve a lo que propone el ingeniero con lo aprendido: el centro de la nueva horquilla, al paso
       // más cercano (`proposedSetup`). Lo que cambie a mano dura hasta el siguiente libre.
-      if (this.st.setup && !this.st.setup.locked) this.st.setup.cars = {};
+      if (this.st.setup && !this.st.setup.locked) {
+        for (const key of Object.keys(this.st.setup.cars)) {
+          const cid = Number(key);
+          if (!this.st.setup.manual?.[cid]) delete this.st.setup.cars[cid];
+        }
+      }
       // reglamento FIA: en fin de semana normal se devuelven 2 juegos de seco tras cada libre (6 en total → 7 para Q+carrera);
       // en sprint, 1 tras FP1 (quedan 11). Si FP1+FP2 fueron en mojado (2027+, Art. B6.3.8a.iv), se devuelve 1 tras FP2 y 3 tras FP3.
       const fp12Wet = y2027 && !this.st.sprint && wetSet.has("FP1") && wetSet.has("FP2");

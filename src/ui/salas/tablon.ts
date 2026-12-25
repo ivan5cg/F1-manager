@@ -160,6 +160,7 @@ export function abrir(_nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaH
   return abrirSalaHoja("Tablón y cronometraje", "📊", render, wire, {
     seccion: opts.seccion,
     onChange: opts.onChange,
+    onClose: opts.onClose,
     subtitulo: s.gp ? "Tiempos del gran premio" : "Calendario, mundiales y rendimiento",
   });
 }

@@ -7,7 +7,8 @@
 // se hace siempre; el debrief, solo si la carrera se corrió (no si se simuló) y hubo reunión. Se pueden dejar: lo que
 // queda se pierde con su efecto de ignorarlo.
 import { CIRCUITS, TEAMS } from "./data";
-import { esc, setBack } from "./common";
+import { esc, setBack, confirmSheet, apellido, hayWebGL2 } from "./common";
+import { escenaShellHtml, actorCabeceraHtml, type ActorEscena } from "./escenaDialogo";
 import { saveSeason, loadPrefs } from "./store";
 import { teamStandings, type SeasonState } from "../sim/season";
 import { animoPiloto } from "../paddock/reacciones";
@@ -17,15 +18,10 @@ import { debrief, zonaMixta, type TrasCarrera } from "../sim/despuesCarrera";
 import { clasePistaDialogo, replicaDe, resolverDialogo } from "../paddock/dialogos";
 import { jefeDelJugador } from "../paddock/jefes";
 
-const apellido = (n: string) => n.split(" ").slice(1).join(" ") || n;
-
-function hayWebGL2(): boolean {
-  try { return !!document.createElement("canvas").getContext("webgl2"); } catch { return false; }
-}
 const en3d = (modo?: "2d") => modo !== "2d" && (loadPrefs().paddock ?? "3d") === "3d" && hayWebGL2();
 const calidad = (): 0 | 1 | 2 => { const q = loadPrefs().calidad3d; return q === 0 || q === 1 || q === 2 ? q : 1; };
 
-interface Actor { nombre: string; corto: string; papel: string; tag: string; icono: string }
+type Actor = ActorEscena;
 interface Escena { enfocar(id: string | null): void; hablar(id: string | null, texto?: string): void; dispose(): void }
 
 /** Un escenario con su panel: decir una línea, preguntar con opciones y cerrar. Lo comparten la zona mixta y el debrief. */
@@ -33,16 +29,7 @@ function escenario(titulo: string, actores: Map<string, Actor>, onSalir: () => v
   const limpio = titulo.replace(/^[^\p{L}\p{N}]+/u, "").trim();
   const [titMain, titSub] = limpio.split(/\s*·\s*/);
   const root = document.getElementById("app")!;
-  root.innerHTML = `
-  <div class="pdk-screen reu-screen">
-    <div class="pdk-stage reu-stage" id="dc-stage"><div class="pdk-fade on" id="dc-fade"></div></div>
-    <div class="reu-cast" id="dc-cast" hidden></div>
-    <div class="pdk-top">
-      <button id="dc-skip" title="Irte sin contestar lo que queda">← Salir</button>
-      <div class="pdk-title"><span class="pdk-title-main">${esc(titMain || limpio)}</span>${titSub ? `<span class="pdk-title-sub">${esc(titSub)}</span>` : ""}</div>
-    </div>
-    <div class="pdk-dlg-wrap" id="dc-dlg" hidden></div>
-  </div>`;
+  root.innerHTML = escenaShellHtml("dc", titMain || limpio, titSub ?? "", "← Salir", "Irte sin contestar lo que queda");
   const stage = root.querySelector<HTMLElement>("#dc-stage")!;
   const cast = root.querySelector<HTMLElement>("#dc-cast")!;
   const dlg = root.querySelector<HTMLElement>("#dc-dlg")!;
@@ -62,10 +49,7 @@ function escenario(titulo: string, actores: Map<string, Actor>, onSalir: () => v
       st.escena?.enfocar(id);
       st.escena?.hablar(id, texto);
     },
-    cabecera(id: string | null, titulo?: string, sub?: string) {
-      const a = id ? actores.get(id) : undefined;
-      return `<div class="pdk-dlg-hd"><div>${a ? `<span class="pdk-dlg-tag ${a.tag}">${esc(a.papel)}</span>` : ""}<div class="pdk-dlg-title">${esc(titulo ?? a?.nombre ?? "")}</div>${sub ? `<div class="pdk-dlg-sub">${esc(sub)}</div>` : ""}</div></div>`;
-    },
+    cabecera(id: string | null, titulo?: string, sub?: string) { return actorCabeceraHtml(id ? actores.get(id) : undefined, titulo, sub); },
     decir(quien: string, texto: string, nota?: string) {
       return new Promise<void>((ok) => {
         if (!st.vivo) return;
@@ -81,7 +65,7 @@ function escenario(titulo: string, actores: Map<string, Actor>, onSalir: () => v
     preguntar(quien: string, enc: Encuentro, usados: Set<string>, sub?: string, linea?: string) {
       return new Promise<{ i: number; texto: string }>((ok) => {
         if (!st.vivo) return;
-        const d = resolverDialogo(enc, usados);
+        const d = resolverDialogo(enc, linea ? new Set(usados) : usados);
         st.resaltar(quien, linea ?? d.linea);
         dlg.hidden = false;
         dlg.onclick = null;
@@ -141,9 +125,9 @@ function abrirZonaMixta(s: SeasonState, tc: TrasCarrera, guardar: () => void, si
     pdk.dialogosUsados = [...usados];
     guardar();
   };
-  const esc3d = escenario(`🎤 Zona mixta · ${gp}`, actores, () => {
+  const esc3d = escenario(`🎤 Zona mixta · ${gp}`, actores, async () => {
     const quedan = zona.encuentros.filter((e) => e.resuelto === undefined).length;
-    if (quedan && !confirm(`¿Irte de la zona mixta? Quedan ${quedan} ${quedan === 1 ? "pregunta" : "preguntas"} y la prensa lo va a apuntar.`)) return;
+    if (quedan && !(await confirmSheet(`¿Irte de la zona mixta? Quedan ${quedan} ${quedan === 1 ? "pregunta" : "preguntas"} y la prensa lo va a apuntar.`, "Salir"))) return;
     cerrarZona();
     esc3d.cerrar();
     siguiente();

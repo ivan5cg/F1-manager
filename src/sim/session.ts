@@ -838,6 +838,7 @@ export interface PlanBCoche { stints: Stint[]; stops: number; disparador: Dispar
 export interface ReunionSesion {
   cars: Record<number, { compromiso: number; planB?: { stints: Stint[]; stops: number; disparador: DisparadorPlanB } }>;
   regla?: ReglaEquipo;
+  prioridad?: number;
 }
 /** Puntos de moral que vale el compromiso entero con el plan a la hora de obedecer (ver `disobeys`). */
 const COMPROMISO_MORAL = 20;
@@ -1062,9 +1063,12 @@ export class Session {
   get aidShort(): string | null { return this.era.ayuda === "mo" ? "MO" : this.era.ayuda === "drs" ? "DRS" : null; }
   /** Nombre de la parte eléctrica («Batería», «KERS») o null si no hay (2010). */
   get ersLabel(): string | null { return this.era.ers <= 0 ? null : this.era.ers < 0.3 ? "KERS" : "Batería"; }
+  /** Coche del jugador con prioridad estratégica fijada en la reunión previa. */
+  reunionPrioridad?: number;
 
   constructor(public opt: SessionOptions) {
     this.era = opt.era ?? (opt.year ? eraOf(opt.year) : ERA_2026);
+    this.reunionPrioridad = opt.reunion?.prioridad;
     this.kind = opt.kind;
     this.track = opt.track;
     applyNomination(this.track.def.compuestos, this.track.def.intermedio);

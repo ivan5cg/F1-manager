@@ -6,7 +6,8 @@
 // Es una parada obligatoria: se abre sola el jueves al entrar en el fin de semana (hubs.ts, weekendScreen). Se puede
 // salir sin contestar: las preguntas que quedan se pierden (con su efecto en la prensa) y ya no vuelve en esa ronda.
 import { CIRCUITS, TEAMS } from "./data";
-import { esc, setBack } from "./common";
+import { esc, setBack, confirmSheet, apellido, hayWebGL2 } from "./common";
+import { escenaShellHtml, actorCabeceraHtml, type ActorEscena } from "./escenaDialogo";
 import { saveSeason, loadPrefs } from "./store";
 import { syncMood } from "./vestuario";
 import type { SeasonState } from "../sim/season";
@@ -16,12 +17,6 @@ import { clasePistaDialogo, nombreCircuito, replicaDe, resolverDialogo } from ".
 import { lineaModeradora, lineasRival, type ContextoRueda, type LineaRueda } from "../paddock/dialogosRueda";
 import { jefeDelJugador, jefesDeParrilla } from "../paddock/jefes";
 import type { RuedaEscena3D } from "../paddock/ruedaPrensa3d";
-
-const apellido = (n: string) => n.split(" ").slice(1).join(" ") || n;
-
-function hayWebGL2(): boolean {
-  try { return !!document.createElement("canvas").getContext("webgl2"); } catch { return false; }
-}
 
 /** La rueda de este jueves (la misma que da `encuentrosDe` para el momento «jueves»). */
 export function ruedaDeHoy(s: SeasonState): RuedaPrensa {
@@ -50,8 +45,7 @@ export function abrirRuedaPrensa(s: SeasonState, onHecho: () => void, opts: { pr
   const resultados: { enc: Encuentro; res: ResultadoEncuentro }[] = [];
 
   // ---------------------------------------------------------------- reparto
-  interface Actor { nombre: string; corto: string; papel: string; tag: string; icono: string }
-  const actores = new Map<string, Actor>();
+  const actores = new Map<string, ActorEscena>();
   const jefesRivales = jefesDeParrilla(TEAMS, { equipoPropio: s.equipo });
   for (const p of rueda.ponentes.slice(0, 1)) actores.set(`r:${p.equipoId}`, { nombre: p.jefe, corto: apellido(p.jefe), papel: `Jefe de ${p.equipo}`, tag: "rival", icono: "💼" });
   actores.set("tu", { nombre: jefe.nombre, corto: "Tú", papel: `Tú · jefe de ${team.nombre}`, tag: "vip", icono: "👔" });
@@ -61,16 +55,7 @@ export function abrirRuedaPrensa(s: SeasonState, onHecho: () => void, opts: { pr
   for (const n of periodistas) actores.set(`per:${n}`, { nombre: n, corto: apellido(n), papel: "Prensa", tag: "prensa", icono: "📰" });
 
   const root = document.getElementById("app")!;
-  root.innerHTML = `
-  <div class="pdk-screen reu-screen">
-    <div class="pdk-stage reu-stage" id="rp-stage"><div class="pdk-fade on" id="rp-fade"></div></div>
-    <div class="reu-cast" id="rp-cast" hidden></div>
-    <div class="pdk-top">
-      <button id="rp-skip" title="Salir sin contestar: la prensa lo apuntará">← Salir</button>
-      <div class="pdk-title"><span class="pdk-title-main">Rueda de prensa</span><span class="pdk-title-sub">${esc(ctx.gp.replace("Gran Premio de ", "GP de "))}</span></div>
-    </div>
-    <div class="pdk-dlg-wrap" id="rp-dlg" hidden></div>
-  </div>`;
+  root.innerHTML = escenaShellHtml("rp", "Rueda de prensa", ctx.gp.replace("Gran Premio de ", "GP de "), "← Salir", "Salir sin contestar: la prensa lo apuntará");
   const stage = root.querySelector<HTMLElement>("#rp-stage")!;
   const fade = root.querySelector<HTMLElement>("#rp-fade")!;
   const cast = root.querySelector<HTMLElement>("#rp-cast")!;
@@ -90,10 +75,10 @@ export function abrirRuedaPrensa(s: SeasonState, onHecho: () => void, opts: { pr
     syncMood(s);
     guardar();
   };
-  const salir = () => {
+  const salir = async () => {
     if (!vivo) return;
     const quedan = rueda.encuentros.filter((e) => e.resuelto === undefined).length;
-    if (quedan && !confirm(`¿Salir de la rueda de prensa? Quedan ${quedan} ${quedan === 1 ? "pregunta" : "preguntas"} para ti y la prensa lo va a apuntar.`)) return;
+    if (quedan && !(await confirmSheet(`¿Salir de la rueda de prensa? Quedan ${quedan} ${quedan === 1 ? "pregunta" : "preguntas"} para ti y la prensa lo va a apuntar.`, "Salir"))) return;
     terminar();
     cerrar();
     onHecho();
@@ -114,14 +99,7 @@ export function abrirRuedaPrensa(s: SeasonState, onHecho: () => void, opts: { pr
   };
 
   // ---------------------------------------------------------------- panel
-  const cabecera = (id: string | null, titulo?: string, sub?: string) => {
-    const a = id ? actores.get(id) : undefined;
-    return `<div class="pdk-dlg-hd"><div>
-      ${a ? `<span class="pdk-dlg-tag ${a.tag}">${esc(a.papel)}</span>` : ""}
-      <div class="pdk-dlg-title">${esc(titulo ?? a?.nombre ?? "")}</div>
-      ${sub ? `<div class="pdk-dlg-sub">${esc(sub)}</div>` : ""}
-    </div></div>`;
-  };
+  const cabecera = (id: string | null, titulo?: string, sub?: string) => actorCabeceraHtml(id ? actores.get(id) : undefined, titulo, sub);
   const decir = (l: LineaRueda, nota?: string) => new Promise<void>((ok) => {
     if (!vivo) return;
     resaltar(l.quien, l.texto);

@@ -289,6 +289,8 @@ export interface Prefs {
   rotulos?: boolean;
   /** Tus pilotos suben motor y ritmo solos en plena pelea (por defecto, sí). */
   pelea?: boolean;
+  /** Modo rápido: salta reuniones previas obligatorias para encadenar sesiones más ágilmente. */
+  modoRapido?: boolean;
   /** Medidor de rendimiento del mapa 3D (fps, calidad, triángulos). */
   rendimiento3d?: boolean;
   /** Calidad del mapa 3D fijada a mano (0 a 3); sin ella, automática. */

@@ -150,8 +150,8 @@ export function zonaMixta(s: SeasonState, tc: TrasCarrera, semilla: number, equi
     const id = `zona_${medio}`;
     const malo = ancla ? ancla.polaridad === "malo" : !bien(sobre);
     const ops: OpcionEncuentro[] = opciones ?? [
-      { id: "titular", claveTexto: "per_titular", tono: "agresivo", efecto: acotarEfecto({ repPrensa: malo ? 3 : 5, moral: { [sobre]: malo ? 3 : 2 }, titular: malo ? `${mio.nombre} promete reaccionar: «La próxima, puntos»` : `${mio.nombre}, eufórico en la zona mixta`, ...(malo ? { promesa: { tipo: "puntos", origen: "prensa" } } : {}) }) },
-      { id: "templado", claveTexto: "per_templado", tono: "diplomatico", efecto: acotarEfecto({ repPrensa: 3, moral: { [sobre]: 1 } }) },
+      { id: "titular", claveTexto: "per_titular", tono: "agresivo", efecto: acotarEfecto({ repPrensa: malo ? 3 : 4, moral: { [sobre]: malo ? 3 : 1 }, titular: malo ? `${mio.nombre} promete reaccionar: «La próxima, puntos»` : `${mio.nombre} sube la apuesta en la zona mixta`, promesa: { tipo: "puntos", origen: "prensa" } }) },
+      { id: "templado", claveTexto: "per_templado", tono: "diplomatico", efecto: acotarEfecto({ repPrensa: 2, moral: { [sobre]: 1 } }) },
       { id: "sin_comentarios", claveTexto: "per_sin_comentarios", tono: "evasivo", efecto: acotarEfecto({ repPrensa: malo ? -4 : -2 }) },
     ];
     const quien = per[medios.length % per.length];
@@ -323,9 +323,9 @@ export function debrief(s: SeasonState, tc: TrasCarrera, semilla: number): Debri
       ...(hilo ? { ancla: { id: `debrief:${hilo.id}`, fuente: "hilo" as const, rol: "mi_piloto" as const, tema: "ctx_pique_companeros", polaridad: "malo" as const, piloto: p.nombre, otro: otro?.nombre, hiloId: hilo.id, datos: {}, peso: 1, resumen: hilo.ultimo } } : {}),
       contexto: { pilotoPropio: p.nombre, companero: otro?.nombre, moral, circuitoId: tc.circuitId },
       opciones: [
-        { id: "apoyar", claveTexto: "piloto_apoyar", tono: "cercano", efecto: acotarEfecto({ moral: { [p.nombre]: bien ? 3 : 4 } }) },
-        { id: "exigir", claveTexto: "piloto_exigir", tono: "agresivo", efecto: acotarEfecto({ moral: { [p.nombre]: moral >= 60 || bien ? 2 : -3 } }) },
-        { id: "calmar", claveTexto: "piloto_calmar", tono: "diplomatico", efecto: acotarEfecto({ moral: { [p.nombre]: 1 } }) },
+        { id: "apoyar", claveTexto: "piloto_apoyar", tono: "cercano", efecto: acotarEfecto({ moral: { [p.nombre]: bien ? 3 : 4, ...(bien && otro ? { [otro.nombre]: -1 } : {}) }, ...(bien ? {} : { repPrensa: -1 }) }) },
+        { id: "exigir", claveTexto: "piloto_exigir", tono: "agresivo", efecto: acotarEfecto({ moral: { [p.nombre]: moral >= 55 || bien ? 2 : -3 }, repPrensa: 2 }) },
+        { id: "calmar", claveTexto: "piloto_calmar", tono: "diplomatico", efecto: acotarEfecto({ moral: { [p.nombre]: 1 }, ...(otro ? { rival: { a: p.nombre, b: otro.nombre, k: -0.15 } } : {}) }) },
       ],
       alIgnorar: acotarEfecto({ moral: { [p.nombre]: -2 } }),
     };

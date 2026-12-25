@@ -1,7 +1,8 @@
 import { TEAMS, BASE_TEAMS, MARKET, CIRCUITS, DRIVERS, getTrack, calendarOf, devContext, devBonuses, atrPlan, myAtr, ensureAeroPkgs, useSeason } from "../data";
 import { rivalTechMult } from "../../sim/market";
-import { DEV_AREAS, DEV_SIZES, motorCapFor, DevArea, DevSize, devLeft, devExpect, orderPart, isWorks, devGains, rivalDevAt, atrMult, atrMidRound } from "../../sim/development";
-import { esc, fmtLap, flagHtml, sheet } from "../common";
+import { motorCapFor, DevArea, devLeft, isWorks, devGains, rivalDevAt, atrMult, atrMidRound, DEV_AREAS, DEV_SIZES } from "../../sim/development";
+import { AERO_S, POWER_S, fmtDevS as fmtS, devGainText, devOrderHtml, wireDevOrder } from "../devPanel";
+import { esc, fmtLap, flagHtml, sheet, confirmSheet } from "../common";
 import type { SeasonState } from "../../sim/season";
 import { Weekend } from "../../sim/weekend";
 import type { SessionKind, TeamDef } from "../../sim/session";
@@ -49,8 +50,8 @@ export function wirePreseason(root: HTMLElement, nav: Nav, s: SeasonState, redra
   const play = root.querySelector<HTMLButtonElement>("#preplay");
   if (play) play.onclick = () => { beforeLeave?.(); nav.preseason(false); };
   const sim = root.querySelector<HTMLButtonElement>("#presim");
-  if (sim) sim.onclick = () => {
-    if (confirm(`¿Simular la jornada completa de ${info.hours} horas de test en ${info.city}? El equipo completará el programa de correlación, tandas largas y vueltas rápidas.`)) {
+  if (sim) sim.onclick = async () => {
+    if (await confirmSheet(`¿Simular la jornada completa de ${info.hours} horas de test en ${info.city}? El equipo completará el programa de correlación, tandas largas y vueltas rápidas.`, "Simular test")) {
       beforeLeave?.();
       nav.preseason(true);
     }
@@ -74,13 +75,7 @@ export function wirePreseason(root: HTMLElement, nav: Nav, s: SeasonState, redra
 }
 
 // --------------------------------------------------------------- desarrollo
-const AERO_S = 0.98, POWER_S = 0.22;
-const fmtS = (x: number) => `${x >= 0 ? "−" : "+"}${Math.abs(x).toFixed(2).replace(".", ",")} s`;
-function devGainText(area: DevArea, x: number): string {
-  if (area === "aero") return `${fmtS(x * AERO_S)}/vuelta`;
-  if (area === "motor") return `${fmtS(x * POWER_S)}/vuelta`;
-  return `−${Math.round(x * 100)} % averías`;
-}
+// devGainText, AERO_S, POWER_S, fmtS vienen de ../devPanel
 
 function devPanel(s: SeasonState, team: TeamDef, cal: string[], done: boolean, hasWeekendPkg: boolean): string {
   const d = s.dev;
@@ -96,10 +91,7 @@ function devPanel(s: SeasonState, team: TeamDef, cal: string[], done: boolean, h
   const cap = motorCapFor(team, topPotencia);
   const now = devGains(d, s.round, isWorks(team), cap);
   const ICON: Record<DevArea, string> = { aero: "🌀", motor: "⚡", fiab: "🔧" };
-  const order = done ? "" : `<div class="devorder">${(Object.keys(DEV_AREAS) as DevArea[]).filter((a) => !(d.aero && a === "aero")).map((a) => `<div class="devrow"><div class="dv-h"><span class="dv-i">${ICON[a]}</span><b>${DEV_AREAS[a].name}</b><span class="dim small">${a === "motor" ? `tope ${devGainText("motor", cap)}${isWorks(team) ? "" : " · cliente"}${motorK > 1.01 ? ` · <span class="green">ADUO ×${motorK.toFixed(2).replace(".", ",")}</span>` : ""}` : DEV_AREAS[a].what}</span></div><div class="seg">${([1, 2, 3] as DevSize[]).map((z) => {
-    const sz = DEV_SIZES[z], ready = s.round + sz.delay, ok = left >= sz.cost && ready < cal.length;
-    return `<button data-dev="${a}" data-size="${z}"${ok ? "" : " disabled"} title="${sz.name}: ${sz.cost} M, llega para el ${gp(ready)}">${sz.name}<br><span class="small">${sz.cost} M · ${devGainText(a, devExpect(a, z, ctx.pubK, aeroK, motorK))}</span></button>`;
-  }).join("")}</div></div>`).join("")}</div>`;
+  const order = done ? "" : devOrderHtml(s, d, team, (Object.keys(DEV_AREAS) as DevArea[]).filter((a) => !(d.aero && a === "aero")), cal.length, gp);
   const parts = d.parts.slice().sort((a, b) => b.id - a.id);
   const partsHtml = parts.length ? `<div class="dv-parts">${parts.map((p) => {
     const arrived = p.ready <= s.round, k = p.real / Math.max(1e-9, p.expect);
@@ -163,14 +155,9 @@ function devPanel(s: SeasonState, team: TeamDef, cal: string[], done: boolean, h
 }
 
 function wireDev(root: HTMLElement, s: SeasonState, redraw: () => void) {
-  if (!s.dev) return;
-  const ctx = devContext(s);
-  const { motorK } = devBonuses(s);
-  root.querySelectorAll<HTMLButtonElement>("[data-dev]").forEach((b) => (b.onclick = () => {
-    const a = b.dataset.dev as DevArea, z = Number(b.dataset.size) as DevSize, sz = DEV_SIZES[z];
-    if (!confirm(`¿Pedir una pieza ${sz.name.toLowerCase()} de ${DEV_AREAS[a].name.toLowerCase()} por ${sz.cost} M? Llega en ${sz.delay} rondas.`)) return;
-    if (orderPart(s.dev!, a, z, s.round, s.seed, ctx.pubK, ctx.realK, atrMult(myAtr(s, s.round)), motorK)) { saveSeason(s); redraw(); }
-  }));
+  const team = TEAMS.find((t) => t.id === s.playerTeam);
+  if (!team) return;
+  wireDevOrder(root, s, team, () => { saveSeason(s); redraw(); });
 }
 
 // ------------------------------------------------------------ sala: oficina técnica
@@ -220,6 +207,7 @@ export function abrir(nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaHa
   return abrirSalaHoja("Oficina técnica", "📐", render, wire, {
     seccion: opts.seccion,
     onChange: opts.onChange,
+    onClose: opts.onClose,
     subtitulo: "Desarrollo, túnel de viento y test",
   });
 }

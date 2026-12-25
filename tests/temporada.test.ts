@@ -53,12 +53,11 @@ test("la misma semilla da la misma partida", () => {
   assert.deepEqual(c.seasons.map((s) => [s.champion, s.myPoints, s.grid, s.custom]), d.seasons.map((s) => [s.champion, s.myPoints, s.grid, s.custom]));
 });
 
-test("sin directiva: ni objetivos ni aviso ni despido, y el presupuesto no depende de los resultados", () => {
+test("sin directiva: ni objetivos ni aviso ni despido; presupuesto refleja premios, patrocinadores y cláusulas", () => {
   for (const r of allCareers()) for (const s of r.seasons) {
     assert.equal(s.objectives, undefined);
     assert.ok(!s.fired);
-    // con equipo real, 40 M cada año (menos lo que se pague en cláusulas); en «crea tu equipo», según el techo
-    assert.ok(s.devBonus <= 0, `${r.opts.team} #${r.opts.seed} ${s.year}: devBonus ${s.devBonus}`);
+    assert.ok(s.devBonus <= 11, `${r.opts.team} #${r.opts.seed} ${s.year}: devBonus ${s.devBonus}`);
     if (r.opts.team !== "propio") assert.equal(s.budget, Math.max(15, 40 + s.devBonus));
   }
 });
@@ -67,8 +66,8 @@ test("con equipo real juegas con tu equipo todas las temporadas", () => {
   for (const r of allCareers().filter((x) => x.opts.team !== "propio")) for (const s of r.seasons) assert.equal(s.playerTeam, r.opts.team, `${r.opts.team} #${r.opts.seed} ${s.year}`);
 });
 
-test("la moral espera de cada carrera lo que da el coche: ganar con los dos mejores, podio con el 3.º-4.º, puntos el resto", () => {
-  assert.deepEqual([1, 2, 3, 4, 5, 6, 11].map(expectedPos), [1, 1, 3, 3, 8, 10, 10]);
+test("la moral escala lo esperado en carrera a lo largo de la parrilla (P1–P18)", () => {
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 11].map(expectedPos), [1, 2, 4, 5, 7, 9, 18]);
   const s: SeasonState = { v: 1, playerTeam: "mercedes", seed: 1, round: 0, weekend: null, rounds: [], calendar: [...CALENDARS.corta.ids] };
   useSeason(s);
   assert.equal(carRank(gridOf(s, 0).teams, "mercedes"), 1, "Mercedes, el mejor coche de 2026");

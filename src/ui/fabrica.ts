@@ -4,18 +4,8 @@ import { CIRCUITS, TEAMS, calendarOf, devBonuses, devContext, ensureAeroPkgs, my
 import { esc, setBack } from "./common";
 import { loadPrefs, saveSeason } from "./store";
 import type { SeasonState } from "../sim/season";
-import {
-  DEV_AREAS,
-  DEV_SIZES,
-  atrMult,
-  devExpect,
-  devLeft,
-  isWorks,
-  motorCapFor,
-  orderPart,
-  type DevArea,
-  type DevSize,
-} from "../sim/development";
+import { DEV_AREAS, DEV_SIZES, atrMult, devLeft, type DevArea } from "../sim/development";
+import { devOrderHtml, wireDevOrder } from "./devPanel";
 import { informeFabrica, type ZonaFabrica } from "../sim/fabrica";
 import type { FabricaEscena3D } from "../paddock/fabrica3d";
 import { jefeDelJugador } from "../paddock/jefes";
@@ -138,16 +128,7 @@ export function abrirFabrica(
       if (zona === "tunel" && d?.aero) {
         controles = `<div style="max-height:34vh;overflow:auto;margin-top:6px">${tunnelHtml(s, done)}</div>`;
       } else if (zona === "motor" && d && !done) {
-        const cap = motorCapFor(team, topPotencia);
-        const areas: DevArea[] = ["motor", "fiab"];
-        controles = `<div style="margin-top:6px;display:grid;gap:6px">${areas.map((a) => `
-          <div class="devrow">
-            <div class="dv-h"><b>${DEV_AREAS[a].name}</b> <span class="dim small">${a === "motor" ? `tope ${gainTxt("motor", cap)}${isWorks(team) ? "" : " · cliente"}` : DEV_AREAS[a].what}</span></div>
-            <div class="seg">${([1, 2, 3] as DevSize[]).map((z) => {
-              const sz = DEV_SIZES[z], ready = s.round + sz.delay, ok = left >= sz.cost && ready < cal.length;
-              return `<button type="button" data-dev="${a}" data-size="${z}"${ok ? "" : " disabled"}>${sz.name}<br><span class="small">${sz.cost} M · ${gainTxt(a, devExpect(a, z, ctx.pubK, aeroK, motorK))}</span></button>`;
-            }).join("")}</div>
-          </div>`).join("")}</div>`;
+        controles = `<div style="margin-top:6px">${devOrderHtml(s, d, team, ["motor", "fiab"], cal.length, gpNombre)}</div>`;
       } else if (zona === "taller" && d) {
         const parts = d.parts.slice().sort((a, b) => b.id - a.id).slice(0, 6);
         controles = `<div style="max-height:30vh;overflow:auto;margin-top:6px">
@@ -182,19 +163,7 @@ export function abrirFabrica(
     });
     if (zona === "tunel") wireTunnel(s, () => { guardar(); renderPanel(); });
     if (zona === "motor" && d) {
-      panel.querySelectorAll<HTMLButtonElement>("[data-dev]").forEach((b) => {
-        b.onclick = () => {
-          const a = b.dataset.dev as DevArea;
-          const z = Number(b.dataset.size) as DevSize;
-          const sz = DEV_SIZES[z];
-          if (!confirm(`¿Pedir una pieza ${sz.name.toLowerCase()} de ${DEV_AREAS[a].name.toLowerCase()} por ${sz.cost} M? Llega en ${sz.delay} rondas.`)) return;
-          if (orderPart(d, a, z, s.round, s.seed, ctx.pubK, ctx.realK, aeroK, motorK)) {
-            guardar();
-            useSeason(s);
-            renderPanel();
-          }
-        };
-      });
+      wireDevOrder(panel, s, team, () => { guardar(); useSeason(s); renderPanel(); });
     }
     const full = panel.querySelector<HTMLButtonElement>("#fab-oficina-full");
     if (full) {

@@ -77,12 +77,15 @@ function finishSession(wk: Weekend, kind: SessionKind, sess: Session, simulada =
   const preVenue = yearOf(s) >= 2027 ? "Baréin" : "Barcelona";
   const gp = kind === "TEST" ? `Test de Pretemporada ${yearOf(s)} · ${preVenue}` : CIRCUITS[st.circuitId].gp;
   const sum = isRaceKind(kind) ? buildSummary(sess) : null;
-  // lo que dio que hablar en el paddock ese fin de semana sale en la portada del lunes (y se guarda con ella)
+  const rows0 = sess.results();
+  const promPre = kind === "RACE" && !s.gp
+    ? evaluarPromesasTrasCarrera(s, rows0, sess.cars.filter((c) => c.player).map((c) => ({ id: c.id, nombre: c.d.nombre })))
+    : { cumplidas: [], incumplidas: [], moralDelta: {} };
+  // lo que dio que hablar en el paddock ese fin de semana (incluidas promesas rotas) sale en la portada del lunes
   if (sum && kind === "RACE" && !s.gp && s.paddock?.titulares.length) {
     sum.paddock = s.paddock.titulares.slice(-2);
     s.paddock.titulares = [];
   }
-  const rows0 = sess.results();
   if (sum) st.summaries = { ...st.summaries, [kind]: sum };
   let extra = "", hitos = "";
   if (kind === "TEST") {
@@ -128,7 +131,7 @@ function finishSession(wk: Weekend, kind: SessionKind, sess: Session, simulada =
     const myCars = sess.cars.filter((c) => c.player).map((c) => ({ id: c.id, nombre: c.d.nombre }));
     // lo que se espera según lo bueno que era tu coche frente a la parrilla al empezar el año
     const changes = moraleAfterRace(s, rows0, myCars, sess.orders, expectedPos(carRank(gridOf(s, 0).teams, s.playerTeam)));
-    const promRes = evaluarPromesasTrasCarrera(s, rows0, myCars);
+    const promRes = promPre;
     const born = rivalsAfterRace(s, Object.entries(sess.duels).map(([k, v]) => { const [a, b] = k.split("-").map(Number); return { a: sess.carById(a).d.nombre, b: sess.carById(b).d.nombre, ...v }; }));
     if (promRes.cumplidas.length || promRes.incumplidas.length) {
       const lineas = [
@@ -303,7 +306,7 @@ const nav: Nav = {
   session(kind: SessionKind, snap?: SessionSnapshot) {
     const s = season!;
     // antes de la carrera, la reunión de estrategia en el hospitality (PLAN-PADDOCK-GP.md, fase 1)
-    if (!snap && kind === "RACE" && necesitaReunion(s)) { void import("./reunion").then((m) => m.abrirReunion(s, () => nav.session(kind), () => nav.weekend())); return; }
+    if (!snap && kind === "RACE" && !s.gp && !loadPrefs().modoRapido && necesitaReunion(s)) { void import("./reunion").then((m) => m.abrirReunion(s, () => nav.session(kind), () => nav.weekend())); return; }
     // al retomar una sesión a medias, el fin de semana es el de la instantánea (neumáticos ya usados, etc.)
     if (snap) s.weekend = snap.weekend;
     const st = s.weekend!;
@@ -317,7 +320,7 @@ const nav: Nav = {
   },
   simulate(kind: SessionKind) {
     const s = season!;
-    if (kind === "RACE" && necesitaReunion(s)) { void import("./reunion").then((m) => m.abrirReunion(s, () => nav.simulate(kind), () => nav.weekend(), { simulada: true })); return; }
+    // en simulación directa el estratega elige automáticamente sin forzar la reunión
     const st = s.weekend!;
     const wk = new Weekend(st, getTrack(st.circuitId), TEAMS, s.playerTeam);
     const sess = wk.build(kind);

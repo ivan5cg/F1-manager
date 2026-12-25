@@ -2,7 +2,7 @@ import { CIRCUITS, TEAMS, getTrack } from "../data";
 import { esc, flagHtml } from "../common";
 import type { SeasonState } from "../../sim/season";
 import { Weekend } from "../../sim/weekend";
-import { newsPanel, swapsPanel, yearOf } from "../nextSeason";
+import { newsPanel, yearOf } from "../nextSeason";
 import { headlines, portadaHtml } from "../prensa";
 import { previaHtml } from "../ritual";
 import { Nav, SalaHandle, SalaOpciones, abrirSalaHoja } from "./comun";
@@ -45,9 +45,8 @@ export function abrir(_nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaH
     const newsArchive = !newsNow && s.news?.length
       ? `<details class="panel fold"><summary>Mercado de pilotos ${yearOf(s)}</summary><div class="bd small">${s.news.map((n) => `<div>${esc(n)}</div>`).join("")}</div></details>`
       : "";
-    const swaps = swapsPanel(s);
 
-    const expositorBody = `${portadasHtml}${newsNow}${newsArchive}${swaps}`;
+    const expositorBody = `${portadasHtml}${newsNow}${newsArchive}`;
     return `
       <div class="sala-sec" data-sec="atril">${atrilHtml}</div>
       <div class="sala-sec" data-sec="expositor_portadas">
@@ -60,6 +59,7 @@ export function abrir(_nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaH
   return abrirSalaHoja("Sala de prensa (FIA)", "🎙️", render, wire, {
     seccion: opts.seccion,
     onChange: opts.onChange,
+    onClose: opts.onClose,
     subtitulo: "Rueda de prensa, previa y portadas",
   });
 }
