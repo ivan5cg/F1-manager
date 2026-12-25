@@ -113,7 +113,7 @@ export function carLevel(t: TeamDef): number {
   const cv = t.curvas ?? [0, 0, 0];
   const grip = t.agarre + (cv[0] + cv[1] + cv[2]) / 3;
   const en = t.energia ?? 1;
-  return grip + 0.4 * teamPowerVal(t) - 0.3 * t.resistencia - 2.0 * (en - 1) - 0.8 * (t.desgaste - 1);
+  return grip + 0.4 * teamPowerVal(t) - 0.12 * t.resistencia - 2.0 * (en - 1) - 0.8 * (t.desgaste - 1);
 }
 
 /**
@@ -234,7 +234,7 @@ export const DEV_SIZES: Record<DevSize, { cost: number; delay: number; name: str
 /** Lo que da cada M gastado con un director técnico medio (0,06 de desarrollo). */
 export const DEV_RATE: Record<DevArea, number> = { aero: 0.012, motor: 0.02, fiab: 0.008 };
 /** Rivales con equipo real: agarre que ganan por ronda. */
-export const DEV_RIVAL = 0.06;
+export const DEV_RIVAL = 0.072;
 /** Tope de mejora del motor en la temporada: un fabricante puede más que un cliente. */
 export const MOTOR_CAP = { works: 0.8, client: 0.3 };
 /** Consumo: lo que baja por cada punto de potencia ganado (fracción), con su tope. */
@@ -339,6 +339,7 @@ export interface RivalDevAt {
   team: string;
   atr: number; // % de túnel de viento / CFD FIA (70..120)
   aero: number; // agarre ganado hasta la ronda
+  drag: number; // reducción acumulada de resistencia (drag) en recta
   motor: number; // potencia ganada hasta la ronda
   fuel: number; // reducción fraccional de consumo
   fiab: number; // reducción fraccional de averías
@@ -418,7 +419,7 @@ export function rivalDevAt(base: TeamDef[], seed: number, round: number, totalRo
   const atrPlan: AtrPlan = plan ?? { start: atrCarOrder(base) };
 
   if (maxR <= 0) {
-    for (const t of base) out.set(t.id, { teamId: t.id, team: t.nombre, atr: atrAt(atrPlan, t.id, 0), aero: 0, motor: 0, fuel: 0, fiab: 0, arrivals: [] });
+    for (const t of base) out.set(t.id, { teamId: t.id, team: t.nombre, atr: atrAt(atrPlan, t.id, 0), aero: 0, drag: 0, motor: 0, fuel: 0, fiab: 0, arrivals: [] });
     return out;
   }
 
@@ -440,7 +441,7 @@ export function rivalDevAt(base: TeamDef[], seed: number, round: number, totalRo
     for (const a of anchors) {
       const wr = clamp(Math.round(a * maxR + rng.range(-0.08, 0.08) * maxR), 1, maxR);
       // ~0,22 de potencia en la temporada (repartida entre sus olas), escalado por ADUO si el motor está rezagado
-      const expect = (0.22 * seasonScale * aduoK) / anchors.length;
+      const expect = (0.26 * seasonScale * aduoK) / anchors.length;
       const f = rng.chance(0.2) ? rng.range(0.35, 0.65) : clamp(rng.gauss(1.0, 0.2), 0.7, 1.4);
       const gain = expect * f;
       waves.push({ round: wr, gain, expect, verdict: f < 0.7 ? "fallo" : f > 1.2 ? "salto" : "ok" });
@@ -509,7 +510,8 @@ export function rivalDevAt(base: TeamDef[], seed: number, round: number, totalRo
     const fiabMax = clamp(0.06 + Math.max(0, t.fiabilidad - 0.95) * 0.25 + rng.range(-0.02, 0.04), 0.04, 0.22) * seasonScale;
     const fiab = Math.min(FIAB_CAP, fiabMax * prog);
 
-    out.set(t.id, { teamId: t.id, team: t.nombre, atr, aero, motor, fuel, fiab, arrivals });
+    const drag = aero > 0 ? aero * 0.22 * DRAG_PER_GRIP : 0;
+    out.set(t.id, { teamId: t.id, team: t.nombre, atr, aero, drag, motor, fuel, fiab, arrivals });
   }
   return out;
 }
@@ -521,7 +523,7 @@ export function applyGridDev(base: TeamDef[], seed: number, round: number, total
   return base.map((t) => {
     if (t.id === playerTeamId) return applyDev(t, playerDev, round, topPotencia);
     const g = rivals.get(t.id);
-    if (!g || (!g.aero && !g.motor && !g.fiab)) return t;
+    if (!g || (!g.aero && !g.drag && !g.motor && !g.fiab)) return t;
     const en0 = t.energia ?? 1;
     const enCut = g.motor > 0 && en0 > 0.95 ? Math.min(en0 - 0.95, g.motor * 0.08) : 0;
     const da0 = t.aireSucio ?? 1;
@@ -530,6 +532,7 @@ export function applyGridDev(base: TeamDef[], seed: number, round: number, total
     return {
       ...t,
       agarre: t.agarre + g.aero,
+      ...(g.drag > 0 ? { resistencia: Math.round(clamp(t.resistencia - g.drag, -DRAG_CLAMP, DRAG_CLAMP) * 100) / 100 } : {}),
       potencia: t.potencia + g.motor,
       ...(t.potenciaErs !== undefined ? { potenciaErs: Math.round((t.potenciaErs + g.motor * 0.9) * 100) / 100 } : {}),
       consumo: (t.consumo ?? 1) * (1 - g.fuel),

@@ -287,6 +287,7 @@ export function buildNextSeason(s: SeasonState, choices: { keep: boolean; sign?:
   const mktNext = marketOf({ year: y });
   const meanAgarre = baseNext.reduce((a, t) => a + t.agarre, 0) / baseNext.length;
   const meanPotencia = baseNext.reduce((a, t) => a + t.potencia, 0) / baseNext.length;
+  const meanResistencia = baseNext.reduce((a, t) => a + t.resistencia, 0) / baseNext.length;
   // los que han salido de un asiento este año (y los sustitutos de los lesionados que vuelven) quedan libres
   const departed = (s.swaps ?? []).flatMap((x) => [x.out, x.in]).filter((d, i, a) => !taken.has(d.abrev) && a.findIndex((z) => z.abrev === d.abrev) === i);
   const basePool = poolOf(s, taken);
@@ -383,7 +384,7 @@ export function buildNextSeason(s: SeasonState, choices: { keep: boolean; sign?:
     // el reparto ATR del año que viene sale de la clasificación de constructores de este
     atrOrder: teamStandings(s, fin).map((x) => x.team.id),
     // premios de constructores (+8..0 M) y patrocinadores por imagen de prensa (+1..+3 M), menos cláusulas y multas
-    devBonus: prizeM + sponsorM - out.cost - rookieFine,
+    devBonus: Math.round((prizeM + sponsorM - out.cost - rookieFine) * 10) / 10,
     // la moral vuelve a medias hacia lo normal en invierno; las rivalidades se enfrían, pero no se olvidan
     ...(s.moral ? { moral: Object.fromEntries(Object.entries(s.moral).map(([n, m]) => [n, Math.round((MORAL0 + (m - MORAL0) * 0.5) * 10) / 10])) } : {}),
     ...(s.hitos ? { hitos: s.hitos } : {}),
@@ -415,8 +416,8 @@ export function buildNextSeason(s: SeasonState, choices: { keep: boolean; sign?:
     const nextEquipo = { ...s.equipo, pilotos: out.mine.map((d) => d.abrev), ...(opts.staff ?? {}) };
     next.equipo = nextEquipo;
     // un jefe o un técnico de otro equipo se paga con su cláusula, del presupuesto de desarrollo
-    if (opts.staff) next.devBonus = (next.devBonus ?? 0) - staffCost(s, opts.staff);
-    const normAll = normalizeGridScale([...out.base, myNextCar], meanAgarre, meanPotencia);
+    if (opts.staff) next.devBonus = Math.round(((next.devBonus ?? 0) - staffCost(s, opts.staff)) * 10) / 10;
+    const normAll = normalizeGridScale([...out.base, myNextCar], meanAgarre, meanPotencia, meanResistencia);
     next.grid = normAll.slice(0, out.base.length);
     const myNorm = normAll[normAll.length - 1];
     next.misPilotos = out.mine;
@@ -428,7 +429,7 @@ export function buildNextSeason(s: SeasonState, choices: { keep: boolean; sign?:
     if (nuevo) next.carryCoche = carryCocheDe(myNorm, nuevo);
   } else {
     const rawGrid = (s.grid ?? BASE_TEAMS).map((t) => (t.id === s.playerTeam ? myNextCar : out.base.find((b) => b.id === t.id)!));
-    next.grid = normalizeGridScale(rawGrid, meanAgarre, meanPotencia);
+    next.grid = normalizeGridScale(rawGrid, meanAgarre, meanPotencia, meanResistencia);
   }
   return next;
 }
@@ -786,6 +787,7 @@ export function buildInitial2027Season(playerTeam: string, seed: number, calPref
   const base27 = BASE_TEAMS_2027;
   const meanAgarre = base27.reduce((a, t) => a + t.agarre, 0) / base27.length;
   const meanPotencia = base27.reduce((a, t) => a + t.potencia, 0) / base27.length;
+  const meanResistencia = base27.reduce((a, t) => a + t.resistencia, 0) / base27.length;
   const myFin = base27.find((t) => t.id === playerTeam) ?? base27[0];
   const ai = base27.filter((t) => t.id !== myFin.id);
 
@@ -806,7 +808,7 @@ export function buildInitial2027Season(playerTeam: string, seed: number, calPref
   const myNextCar: TeamDef = { ...wRes.team, pilotos: myFin.pilotos.map((d) => ({ ...d })) };
 
   const rawGrid = base27.map((t) => (t.id === myFin.id ? myNextCar : aiClosed.find((b) => b.id === t.id)!));
-  const grid = normalizeGridScale(rawGrid, meanAgarre, meanPotencia);
+  const grid = normalizeGridScale(rawGrid, meanAgarre, meanPotencia, meanResistencia);
 
   const sec = (x: number) => `${x >= 0 ? "−" : "+"}${Math.abs(x * 0.98).toFixed(2).replace(".", ",")} s`;
   const winterNews: string[] = [
@@ -855,6 +857,7 @@ export function buildInitial2027CustomSeason(spec: CustomTeam, seed: number, cal
   const base27 = BASE_TEAMS_2027;
   const meanAgarre = base27.reduce((a, t) => a + t.agarre, 0) / base27.length;
   const meanPotencia = base27.reduce((a, t) => a + t.potencia, 0) / base27.length;
+  const meanResistencia = base27.reduce((a, t) => a + t.resistencia, 0) / base27.length;
   const lockedContracts = Object.fromEntries(base27.flatMap((t) => t.pilotos.map((d) => [d.abrev, 2029])));
   const out = offSeason({
     year: 2027, seed, final: base27, base: base27, meanAgarre, meanPotencia, atrByTeam,
@@ -867,6 +870,7 @@ export function buildInitial2027CustomSeason(spec: CustomTeam, seed: number, cal
     }),
     meanAgarre,
     meanPotencia,
+    meanResistencia,
   );
   const cal = calendar2027For(calPref, seed);
   const taken = new Set([...aiClosed.flatMap((t) => t.pilotos.map((d) => d.abrev)), ...spec.pilotos]);

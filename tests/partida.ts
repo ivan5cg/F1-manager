@@ -206,7 +206,7 @@ export function runCareer(o: CareerOptions): CareerResult {
     const sl: Partial<SeasonLog> = {
       year: Y, playerTeam: s.playerTeam, teamName: TEAMS.find((t) => t.id === s.playerTeam)?.nombre ?? "?", calendar: calIds,
       sprints: calIds.filter((id) => circuitOf(s, id).formato === "sprint"),
-      budget: s.dev.budget, devBonus: s.devBonus ?? 0, devLeftStart: devLeft(s.dev), levels0: lv0, carRank0: rank(lv0), spread0: spread(lv0),
+      budget: s.dev.budget, devBonus: s.devBonus ?? 0, devLeftStart: devLeft(s.dev), levels0: lv0, carRank0: carRank(TEAMS, s.playerTeam), spread0: spread(lv0),
       races: [], news: s.news ?? [], expectedPos: expect,
     };
     if (custom) {
