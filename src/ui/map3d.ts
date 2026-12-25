@@ -1923,10 +1923,18 @@ function buildWorld() {
     const d=sitioProtegido(tramos,q,lado);
     return despejar(s,d===null?lat:lado*d,radio);
   };
+  // Distancia a la primera defensa en cada punto del trazado y lado. Recorre todas las vallas del circuito y se pregunta
+  // miles de veces por los mismos puntos: sin guardarla era más de la mitad de lo que tarda en abrirse Mónaco.
+  const muros = new Float64Array(n * 2).fill(NaN);
+  const muroEn = (i, lado) => {
+    const k = i * 2 + (lado > 0 ? 1 : 0);
+    if (Number.isNaN(muros[k])) muros[k] = distanciaDefensa(tramos, sample(i * T.ds, mkS()), lado);
+    return muros[k];
+  };
   /** Si el punto queda detrás de la defensa de la pista más cercana, que puede ser otro tramo que pasa al lado. sinMuro: qué decir donde no hay. */
   const trasMuro = (x,z,sinMuro=true) => {
     if(trackDist(x,z)<W_REAL+2)return false;
-    const q=sample(tdNear*T.ds,mkS()),l=(x-q.x)*q.rx+(z-q.z)*q.rz,muro=distanciaDefensa(tramos,q,Math.sign(l)||1);
+    const q=sample(tdNear*T.ds,mkS()),l=(x-q.x)*q.rx+(z-q.z)*q.rz,muro=muroEn(tdNear,Math.sign(l)||1);
     return muro>80?sinMuro:Math.abs(l)>muro;
   };
   /** Si una huella rectangular (centro en la calle, de largo por fondo) queda entera detrás de las defensas y fuera de las superficies medidas. */
@@ -2854,10 +2862,13 @@ function buildWorld() {
       const N = nuevo("normal", 3), LA = nuevo("aSide", 3), ED = nuevo("aEdge", 3), GEO = nuevo("aGeo", 4), UU = nuevo("aU", 1), VV = nuevo("aV", 1);
       const WR = nuevo("aWr", 1), KE = nuevo("aKerb", 1), DA = nuevo("aDash", 1), LI = nuevo("aLine", 1);
       g.deleteAttribute("color");
+      // el eje de este tramo, seguido, para buscar en él el punto más próximo a cada vértice
+      const ejes = fin - inicio + 9, ejeX = new Float64Array(ejes), ejeZ = new Float64Array(ejes);
+      for (let j = 0; j < ejes; j++) { const i = mod(inicio - 4 + j, n); ejeX[j] = T.X[i]; ejeZ[j] = T.Z[i]; }
       for (let v = 0; v < V; v++) {
         const x = p.getX(v), z = p.getZ(v);
         let mejor = 1e12, k = inicio;
-        for (let j = inicio - 4; j <= fin + 4; j++) { const i = mod(j, n), d = (T.X[i] - x) ** 2 + (T.Z[i] - z) ** 2; if (d < mejor) { mejor = d; k = j; } }
+        for (let j = 0; j < ejes; j++) { const dx = ejeX[j] - x, dz = ejeZ[j] - z, d = dx * dx + dz * dz; if (d < mejor) { mejor = d; k = inicio - 4 + j; } }
         sample(mod(k, n) * T.ds, q);
         const s = k * T.ds + clamp((x - q.x) * q.tx + (z - q.z) * q.tz, -T.ds, T.ds), i = mod(k, n), c = i * C;
         sample(s, q);
@@ -5445,17 +5456,14 @@ function buildWorld() {
   hdPend = null;
   if (opt.hd && HD_CIRCUITOS.has(track.id) && q >= 2 && !editorMode) {
     const viva = () => alive3d && world === curWorld;
-    // distancia a la primera defensa en cada punto del trazado y lado: es lo más caro de consultar, así que se guarda
-    const muros = new Float32Array(T.n * 2).fill(-1);
-    const muro = (i, lado) => { const k = i * 2 + (lado > 0 ? 1 : 0); return muros[k] >= 0 ? muros[k] : (muros[k] = Math.max(0, distanciaDefensa(tramos, sample(i * T.ds, mkS()), lado))); };
     hdPend = import("./map3d/hd").then(({ montaHd }) => viva() ? montaHd({
       id: track.id, T, E, U, W_REAL, bio, renderer, escena: scene, sol: sun, vnoise, trackDist, cercano: () => tdNear, props, kit: scene.getObjectByName("track_kit"),
       ...entornoHd, texturaContacto, celdasLocales: celdasHd, manzanas: track.id === "monaco" ? manzanasHd : [], zocalo: CITY_ZOC, add, sectores: curWorld.sectores, viva, arbolesListos, quita: (m) => { scene.remove(m); const i = all.indexOf(m); if (i >= 0) all.splice(i, 1); m.dispose?.(); }, escalaEspecie: ESCALA_ARBOL,
       camaras: dObj.tv.map(([s, sg]) => { const q = sample(s, mkS()), l = sg * (W_REAL + 6); return [q.x + q.rx * l, q.z + q.rz * l, s]; }),
-      borde: (s, lado) => { const q = sample(mod(s, T.L), mkS()), lat = muro(Math.floor(mod(s, T.L) / T.ds) % T.n, lado); return lat > 80 || lat < 1 ? null : { ...q, lat }; },
+      borde: (s, lado) => { const q = sample(mod(s, T.L), mkS()), lat = muroEn(Math.floor(mod(s, T.L) / T.ds) % T.n, lado); return lat > 80 || lat < 1 ? null : { ...q, lat }; },
       sitioLibre: (x, z) => {
         if (trackDist(x, z) < W_REAL + 2) return false;
-        const i = tdNear, q = sample(i * T.ds, mkS()), l = (x - q.x) * q.rx + (z - q.z) * q.rz, m = muro(i, Math.sign(l) || 1);
+        const i = tdNear, q = sample(i * T.ds, mkS()), l = (x - q.x) * q.rx + (z - q.z) * q.rz, m = muroEn(i, Math.sign(l) || 1);
         return (m > 80 || Math.abs(l) > m) && !tramos.some(({ tramo }) => tramo.sinArboles(x, z, 0.8) || tramo.protegido(x, z, 0.8)) && !T.env?.wet(x, z) && !entornoHd.enCasa(x, z) && !(realPit && realPit.dist(x, z) < 11) && !huecoCalle?.cerca(x, z, 1) && !entornoHd.hitos.some(([a, b, r]) => (x - a) ** 2 + (z - b) ** 2 < r * r);
       },
 }) : null).then((hd) => {
