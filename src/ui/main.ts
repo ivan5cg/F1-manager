@@ -1,3 +1,4 @@
+import { cargarPaddock3d, precargarPiezas } from "./precarga3d";
 import "./style.css";
 import "./salas/salas.css";
 import "../paddock/paddock.css";
@@ -296,7 +297,11 @@ const nav: Nav = {
       weekendScreen(nav, season, pendingSnap());
       const cid = season.weekend.circuitId;
       if (!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData) {
-        const preload = () => { import("./map3d").then((mod) => void mod.loadTrackEnv(cid)).catch(() => {}); };
+        const preload = () => {
+          if (season?.weekend?.circuitId !== cid) return;
+          void precargarPiezas("kit");
+          import("./map3d").then(mod => mod.loadTrackEnv(cid)).catch(() => {});
+        };
         const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
         if (ric) ric(preload, { timeout: 2000 }); else setTimeout(preload, 900);
       }
@@ -567,7 +572,7 @@ void claimTab().then(initStore).then(() => {
             { def: circDef },
           ))
       : Promise.resolve(undefined);
-    void Promise.all([import("../paddock/prueba"), encuentrosPrueba]).then(([m, encuentros]) =>
+    void Promise.all([cargarPaddock3d(), encuentrosPrueba]).then(([m, encuentros]) =>
       m.abrirPruebaPaddock({
         encuentros,
         semilla: semillaPrueba,
@@ -628,6 +633,7 @@ void claimTab().then(initStore).then(() => {
     const nParam = params.get("nubes");
     const nNum = nParam !== null && nParam !== "" ? Number(nParam) : NaN;
     const nubesVal = Number.isFinite(nNum) ? Math.max(0, Math.min(1, nNum)) : null;
+    void precargarPiezas("kit");
     void import("./visor3d").then((m) =>
       m.abrirVisorCircuitos3D({
         circuito: params.get("circuito") ?? "melbourne",

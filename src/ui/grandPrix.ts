@@ -3,7 +3,7 @@
 import { BASE_TEAMS as BASE_TEAMS_2026, BASE_TEAMS_2027, CIRCUITS, CALENDARIO_2027 } from "./data";
 import { $, esc, flagHtml, fmtDate, setBack } from "./common";
 import { helmetSvg, circuitSvg } from "./visual";
-import { resultsTable, mineHeadline, type Nav } from "./hubs";
+import { resultsTable, mineHeadline, prepararEntradaPaddock, type Nav } from "./hubs";
 import { podiumHtml, montaPodio3d } from "./podium";
 import { raceSummaryHtml, drawRaceSummary, photosHtml } from "./summary";
 import { headlines, portadaHtml } from "./prensa";
@@ -163,6 +163,7 @@ export function gpSetupScreen(nav: Nav, onStart: (p: GpPick) => void, prev?: Par
     document.querySelectorAll<HTMLElement>("[data-start]").forEach((el) => (el.onclick = () => { startAt = el.dataset.start as "libres" | "Q" | "RACE"; render(); }));
     document.querySelectorAll<HTMLElement>("[data-wx]").forEach((el) => (el.onclick = () => { tiempo = el.dataset.wx as GpWeather; render(); }));
     $("#back").onclick = () => nav.home();
+    prepararEntradaPaddock($("#go"));
     $("#go").onclick = () => { if (team && circuit) onStart({ team, circuit, sprint: isSprint, tiempo, year, startAt }); };
   };
   setBack(() => nav.home());

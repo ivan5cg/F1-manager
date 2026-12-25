@@ -8,7 +8,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { plantar } from "./vegetacion3d";
 import paddockJson from "../../data/paddock.json";
-import { cargaPieza, clonaPieza, equipo2, pintaEquipo, ancla, type Pieza } from "../ui/kit3d";
+import { cargaPieza, clonaPieza, equipo2, pintaEquipo, ancla } from "../ui/kit3d";
 import type { SalaId } from "../ui/salas/comun";
 import { bloquearPieza, type RejillaNav, type Punto2D } from "./navegacion";
 import { construirGarajesVivos, type CocheGaraje } from "./garajes3d";
@@ -728,6 +728,7 @@ export async function montarRecinto3D(
   sombrasIniciales: boolean,
   estaVivo: () => boolean,
   onListo?: () => void,
+  alMontarEdificios?: (grupo: THREE.Group) => void,
 ): Promise<RecintoMontado> {
   const grupo = new THREE.Group();
   grupo.name = "paddock_edificios";
@@ -742,21 +743,13 @@ export async function montarRecinto3D(
   const geometriasPropias: THREE.BufferGeometry[] = [];
   const texturasPropias: THREE.Texture[] = [];
   const texPanel = crearTexturaPaneladoFachada();
+  const liberarPiezas = () => {
+    texPanel?.dispose();
+    for (const m of materialesPropios) m.dispose();
+    for (const t of texturasPropias) t.dispose();
+    for (const g of geometriasPropias) g.dispose();
+  };
   let sombras = sombrasIniciales;
-
-  const clavesUnicas = [...new Set(plano.colocaciones.map((c) => c.clave))];
-  const plantillas = new Map<string, Pieza>();
-  await Promise.all(
-    clavesUnicas.map(async (clave) => {
-      if (clave === "exterior/macetero" || esEdificioPropio(clave) || clave === paddockJson.garajes.modulo) return;
-      const p = await cargaPieza("paddock", clave);
-      if (p) plantillas.set(clave, p);
-    }),
-  );
-
-  if (!estaVivo()) {
-    return { grupo, puertas: plano.puertas, stats, fijarSombras: () => {}, dispose: () => {} };
-  }
 
   // R1: las posiciones del plano ya cuadran los anchos de las piezas y los pasillos entre garajes
   const posAjustadas = new Map<string, { x: number; z: number }>();
@@ -780,7 +773,9 @@ export async function montarRecinto3D(
   const colTmp = new THREE.Color();
   const vecTmp = new THREE.Vector3();
 
-  for (const [clave, items] of porClave.entries()) {
+  // Descargar el mobiliario mientras se generan las fachadas y los garajes.
+  const pendientes = [];
+  for (const [clave, items] of porClave) {
     if (clave === "exterior/macetero") { stats.piezasCargadas += items.length; continue; }
     if (clave === paddockJson.garajes.modulo) {
       // cada garaje, entero, lo levanta edificios3d.ts: por dentro, el frente al pit lane y la trasera que da al paddock
@@ -819,7 +814,26 @@ export async function montarRecinto3D(
       stats.piezasCargadas += items.length;
       continue;
     }
-    const plantilla = plantillas.get(clave);
+    pendientes.push({ clave, items, carga: cargaPieza("paddock", clave) });
+  }
+
+  // Hospitalities, sala de prensa, dirección de carrera y lo que hay suelto en la plaza
+  const suelto = (clave: string) => (p: { x: number; z: number; rotY: number }, i: number): EdificioMundo => ({ ...p, id: `${clave}_${i}`, clave, nombre: "", color: ["#e8eaec", plano.ordenEquipos[0]?.color ?? "#c8141f", "#2f3b46", "#dfe3e6"][i % 4], color2: "#c8141f" });
+  propios.push(...CARRITOS_PADDOCK.map(suelto("plaza/carrito")), ...POSTES_PADDOCK.map(suelto("plaza/poste")));
+  propios.push(...murosDeBoxes(plano).map(({ x, z, rotY, garaje: g }) => ({ id: `muro_${g.id}`, clave: "plaza/muro", x, z, rotY, equipoId: g.equipoId, nombre: g.equipoNombre ?? "", color: g.color ?? "#8a909b", color2: g.color2 ?? `#${equipo2(g.color ?? "#8a909b").getHexString()}` })));
+  propios.push({ id: "recta", clave: "plaza/recta", x: 0, z: -67.2, rotY: 0, nombre: "", color: "#ffffff", color2: "#ffffff" });
+  const edificios = montarEdificios(propios, sombrasIniciales);
+  grupo.add(edificios.grupo);
+
+  if (estaVivo()) alMontarEdificios?.(grupo);
+  await Promise.all(pendientes.map(p => p.carga));
+  if (!estaVivo()) {
+    edificios.dispose();
+    liberarPiezas();
+    return { grupo, puertas: plano.puertas, stats, fijarSombras: () => {}, dispose: () => {} };
+  }
+  for (const { clave, items, carga } of pendientes) {
+    const plantilla = await carga;
 
     if (!plantilla) {
       for (const item of items) {
@@ -1014,14 +1028,6 @@ export async function montarRecinto3D(
   const detalleGarajes = montarDetalleGarajes(modulosGaraje);
   if (detalleGarajes) grupo.add(detalleGarajes.grupo);
 
-  // Hospitalities, sala de prensa, dirección de carrera y lo que hay suelto en la plaza
-  const suelto = (clave: string) => (p: { x: number; z: number; rotY: number }, i: number): EdificioMundo => ({ ...p, id: `${clave}_${i}`, clave, nombre: "", color: ["#e8eaec", plano.ordenEquipos[0]?.color ?? "#c8141f", "#2f3b46", "#dfe3e6"][i % 4], color2: "#c8141f" });
-  propios.push(...CARRITOS_PADDOCK.map(suelto("plaza/carrito")), ...POSTES_PADDOCK.map(suelto("plaza/poste")));
-  propios.push(...murosDeBoxes(plano).map(({ x, z, rotY, garaje: g }) => ({ id: `muro_${g.id}`, clave: "plaza/muro", x, z, rotY, equipoId: g.equipoId, nombre: g.equipoNombre ?? "", color: g.color ?? "#8a909b", color2: g.color2 ?? `#${equipo2(g.color ?? "#8a909b").getHexString()}` })));
-  propios.push({ id: "recta", clave: "plaza/recta", x: 0, z: -67.2, rotY: 0, nombre: "", color: "#ffffff", color2: "#ffffff" });
-  const edificios = montarEdificios(propios, sombrasIniciales);
-  grupo.add(edificios.grupo);
-
   // Añadir señalética de la explanada, tarimas, herramientas, carritos y arbustos suaves sobre maceteros
   const posMaceteros = plano.colocaciones
     .filter((c) => c.clave === "exterior/macetero")
@@ -1064,10 +1070,7 @@ export async function montarRecinto3D(
       garajesVivos.dispose();
       detalleGarajes?.dispose();
       edificios.dispose();
-      texPanel?.dispose();
-      for (const m of materialesPropios) m.dispose();
-      for (const t of texturasPropias) t.dispose();
-      for (const g of geometriasPropias) g.dispose();
+      liberarPiezas();
       gPlaza.traverse((o: any) => {
         if (o.isMesh || o.isInstancedMesh) {
           if (o.isInstancedMesh) o.dispose();

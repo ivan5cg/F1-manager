@@ -54,10 +54,14 @@ function loadEspecialesTemplates(id, vis) {
 export async function loadTrackEnv(id) {
   const vis = getTrackVisual(id);
   const urb = vis.urban;
+  // El relieve y el agua se esperan siempre. En móvil se usan las alternativas
+  // procedurales si el decorado tarda demasiado. Las plantillas quedan para la siguiente sesión.
+  const limite = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches ? 2000 : 6000;
+  let reloj;
   const kit = Promise.race([
     Promise.all([loadKitTemplates(), loadEspecialesTemplates(id, vis), urb ? loadCityTemplates(urb) : null, loadHitoTemplates(id)]),
-    new Promise((r) => setTimeout(r, 6000)),
-  ]);
+    new Promise((r) => { reloj = setTimeout(r, limite); }),
+  ]).finally(() => clearTimeout(reloj));
   if (!ENV_TRACK_IDS.has(id)) {
     await kit;
     return null;
@@ -112,18 +116,16 @@ export function loadCityTemplates(style) {
     try {
       const man = await cargaManifiesto("kit");
       const claves = Object.keys(man?.piezas ?? {}).filter((k) => k.startsWith(`ciudad/${style}_`));
-      const out = [];
-      await Promise.all(claves.map(async (k) => {
+      const lejanas = [], out = [];
+      const fondo = Object.keys(man?.piezas ?? {}).filter(k => k.startsWith(`ciudad/lejana_${style}_`));
+      await Promise.all([...claves, ...fondo].map(async (k) => {
         const pz = await cargaPieza("kit", k);
-        if (pz) out.push({ k, tpl: kitTemplate(pz.plantilla, pz.entrada), torre: !!pz.entrada.datos?.torre });
+        if (!pz) return;
+        if (k.startsWith("ciudad/lejana_")) lejanas.push({ k, geo: cityFarGeo(pz.plantilla, pz.entrada), alta: !!pz.entrada.datos?.alta });
+        else out.push({ k, tpl: kitTemplate(pz.plantilla, pz.entrada), torre: !!pz.entrada.datos?.torre });
       }));
       out.sort((a, b) => a.k.localeCompare(b.k));
       CITY_TPL.set(style, out);
-      const lejanas = [];
-      await Promise.all(Object.keys(man?.piezas ?? {}).filter((k) => k.startsWith(`ciudad/lejana_${style}_`)).map(async (k) => {
-        const pz = await cargaPieza("kit", k);
-        if (pz) lejanas.push({ k, geo: cityFarGeo(pz.plantilla, pz.entrada), alta: !!pz.entrada.datos?.alta });
-      }));
       lejanas.sort((a, b) => a.k.localeCompare(b.k));
       CITY_FAR.set(style, lejanas);
     } catch (e) { console.warn("edificios de Blender:", e); }

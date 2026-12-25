@@ -1,3 +1,4 @@
+import { cargarPaddock3d } from "./precarga3d";
 import { reaccionDe, type ResultadoPropio } from "../paddock/reacciones";
 import type { SessionSnapshot } from "../sim/snapshot";
 const necesitaReunion = (s: SeasonState | null | undefined) => { const st = s?.weekend; return !!s && !!st && !st.preseason && !st.reunion && new Weekend(st, getTrack(st.circuitId), TEAMS, s.playerTeam).nextKind() === "RACE"; };
@@ -288,7 +289,10 @@ export function seasonScreen(nav: Nav, s: SeasonState) {
   setBack(() => nav.home());
   $("#home").onclick = () => nav.home();
   const sa = document.getElementById("sea-aj"); if (sa) sa.onclick = () => abrirAjustes();
-  if (!done) $("#go").onclick = () => empezarFinDeSemana(nav, s);
+  if (!done) {
+    prepararEntradaPaddock($("#go"));
+    $("#go").onclick = () => empezarFinDeSemana(nav, s);
+  }
   const fg = document.getElementById("fab-go");
   if (fg) fg.onclick = () => void import("./fabrica").then((m) => m.abrirFabrica(nav, s, () => nav.season()));
   else {
@@ -307,6 +311,18 @@ export function seasonScreen(nav: Nav, s: SeasonState) {
 }
 
 // -------------------------------------------------------------- fin de semana (paddock 3D o respaldo 2D por salas)
+// Al elegir el GP o preparar la ronda, adelantar la descarga sin abrir otro contexto WebGL.
+export function prepararEntradaPaddock(boton: HTMLElement) {
+  const red = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+  if (red?.saveData || red?.effectiveType?.endsWith("2g") || typeof WebGL2RenderingContext === "undefined") return;
+  const preparar = () => {
+    if (!boton.isConnected || document.hidden || loadPrefs().paddock === "2d") return;
+    void cargarPaddock3d().catch(() => {});
+  };
+  if (window.requestIdleCallback) window.requestIdleCallback(preparar, { timeout: 2000 });
+  else setTimeout(preparar, 900);
+}
+
 function soportaWebGL2Rapido(): boolean {
   try {
     const cv = document.createElement("canvas");
@@ -431,7 +447,7 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
     const qPref = loadPrefs().calidad3d;
     const calidadInicial = (qPref === 0 || qPref === 1 || qPref === 2 || qPref === 3 ? qPref : 2) as 0 | 1 | 2 | 3;
 
-    void import("../paddock/prueba")
+    void cargarPaddock3d()
       .then((m) => {
         try { sessionStorage.removeItem("pdk_chunk_reload"); } catch { /* noop */ }
         return m.abrirPruebaPaddock({

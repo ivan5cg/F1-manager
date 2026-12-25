@@ -4,6 +4,7 @@
 // el año delante) y, desde su mesa, el fin de temporada de siempre (renovaciones, fichajes, personal e invierno), del
 // que se puede volver al salón. Sin WebGL2, o con el paddock en 2D en Ajustes, se va directamente al fin de temporada
 // (la gala sale en la pantalla de la temporada).
+import { cargarPaddock3d } from "./precarga3d";
 import type { SeasonState } from "../sim/season";
 import { driverStandings, teamStandings } from "../sim/season";
 import { TEAMS, DRIVERS, who, useSeason } from "./data";
@@ -153,7 +154,7 @@ export function abrirPresentacion(nav: Nav, s: SeasonState, calidad: 0 | 1 | 2) 
 export function abrirTestBarcelona(nav: Nav, s: SeasonState) {
   const q = loadPrefs().calidad3d;
   const calidad = q === 0 || q === 1 || q === 2 || q === 3 ? q : 2;
-  void import("../paddock/prueba")
+  void cargarPaddock3d()
     .then((m) =>
       m.abrirPruebaPaddock({
         equipos: TEAMS.map((t) => ({ id: t.id, nombre: t.nombre, color: t.color, color2: t.librea?.color2 })),

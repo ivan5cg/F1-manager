@@ -13,7 +13,8 @@
 // Las piezas solo se cargan si figuran en el manifiesto; si no, se devuelve null y quien llama usa lo de siempre.
 // El suelo transitable NAV llega oculto (visible = false): sirve para la navegación, no se dibuja.
 import * as THREE from "three";
-import { getSharedDracoGltfLoader } from "./car3d";
+import { getSharedDracoGltfLoader } from "./draco";
+import { base, cargaManifiesto, descargarPaquete } from "./precarga3d";
 import { renovarPlantas } from "../paddock/plantasEdificios";
 
 export type GrupoPiezas = "kit" | "paddock";
@@ -22,6 +23,7 @@ export type TipoPieza = "modulo" | "edificio" | "interior" | "escena" | "mueble"
 /** Una pieza del manifiesto (lo escribe scripts/blender/construye.py). Coordenadas del juego, en metros. */
 export interface EntradaPieza {
   glb: string;
+  intervalo?: [number, number];
   lo?: string;
   tipo: TipoPieza;
   /** ancho (x), alto (y), fondo (z) */
@@ -47,6 +49,7 @@ export interface EntradaPieza {
 }
 
 export interface Manifiesto {
+  paquete?: string;
   version: number;
   nota?: string;
   piezas: Record<string, EntradaPieza>;
@@ -60,22 +63,8 @@ export interface Pieza {
   plantilla: THREE.Group;
 }
 
-const base = (g: GrupoPiezas) => `${import.meta.env.BASE_URL}assets/${g}/`;
-const manCache = new Map<GrupoPiezas, Promise<Manifiesto | null>>();
 const piezaCache = new Map<string, Promise<Pieza | null>>();
-let loaderP: Promise<any> | null = null;
-
-/** Manifiesto de un grupo (en caché). null si no existe o no se puede leer. */
-export function cargaManifiesto(grupo: GrupoPiezas): Promise<Manifiesto | null> {
-  let p = manCache.get(grupo);
-  if (!p) {
-    p = fetch(`${base(grupo)}manifest.json`, { cache: "no-cache" })
-      .then((r) => (r.ok ? r.json() : null))
-      .catch(() => null);
-    manCache.set(grupo, p);
-  }
-  return p;
-}
+export { cargaManifiesto };
 
 /** Entrada del manifiesto de una pieza, o null si no está. */
 export async function entradaPieza(grupo: GrupoPiezas, clave: string): Promise<EntradaPieza | null> {
@@ -90,12 +79,20 @@ export function cargaPieza(grupo: GrupoPiezas, clave: string, opt: { lo?: boolea
   if (!p) {
     p = (async () => {
       try {
-        const e = await entradaPieza(grupo, clave);
+        const man = await cargaManifiesto(grupo);
+        const e = man?.piezas[clave];
         if (!e) return null;
-        const loader = await getSharedDracoGltfLoader();
+        const lote = e.intervalo && man.paquete && !(opt.lo && e.lo)
+          ? descargarPaquete(base(grupo) + man.paquete) : null;
+        const [loader, datos] = await Promise.all([getSharedDracoGltfLoader(), lote]);
         const file = opt.lo && e.lo ? e.lo : e.glb;
         // el hash en la URL evita que el service worker (caché primero) sirva una versión vieja
-        const gltf = await loader.loadAsync(`${base(grupo)}${file}?v=${e.hash}`);
+        let gltf;
+        if (datos && e.intervalo && e.intervalo[1] <= datos.byteLength) {
+          const parte = datos.slice(...e.intervalo);
+          gltf = await loader.parseAsync(parte, base(grupo)).catch(() => null);
+        }
+        gltf ??= await loader.loadAsync(`${base(grupo)}${file}?v=${e.hash}`);
         const plantilla: THREE.Group = gltf.scene;
         plantilla.traverse((o: any) => {
           if (grupo === "paddock" && o.isMesh) renovarPlantas(o, clave);
@@ -109,6 +106,7 @@ export function cargaPieza(grupo: GrupoPiezas, clave: string, opt: { lo?: boolea
       }
     })();
     piezaCache.set(key, p);
+    p.then(pieza => { if (!pieza) piezaCache.delete(key); });
   }
   return p;
 }

@@ -1,6 +1,8 @@
 // @ts-nocheck
 // El monoplaza en 3D y su librea: geometría, textura de la decoración (dibujo y patrocinadores de cada equipo) y
 // materiales. Lo usan el mapa 3D de la sesión (map3d.ts) y la vista previa del creador de equipo.
+import { getSharedDracoGltfLoader } from "./draco";
+export { createDracoGltfLoader, getSharedDracoGltfLoader } from "./draco";
 import * as THREE from "three";
 import { toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
@@ -951,28 +953,6 @@ export function extractCarFromGltf(root, separateWheel = false) {
     wheelBase.setAttribute("aWheelFx", new THREE.BufferAttribute(new Float32Array(wheelBase.attributes.position.count * 2), 2));
   }
   return { carBase, wheelBase };
-}
-
-/** Crea un GLTFLoader con decodificador Draco WASM servido directamente desde three/addons. */
-export async function createDracoGltfLoader() {
-  const [{ GLTFLoader }, { DRACOLoader }, { default: js }, { default: wasm }] = await Promise.all([
-    import("three/addons/loaders/GLTFLoader.js"),
-    import("three/addons/loaders/DRACOLoader.js"),
-    import("three/addons/libs/draco/gltf/draco_wasm_wrapper.js?url"),
-    import("three/addons/libs/draco/gltf/draco_decoder.wasm?url"),
-  ]);
-  const draco = new DRACOLoader();
-  draco.setDecoderPath({ js, wasm });
-  const loader = new GLTFLoader();
-  loader.setDRACOLoader(draco);
-  return { loader, draco };
-}
-
-let sharedDracoGltfP = null;
-/** Instancia única compartida de GLTFLoader + DRACOLoader para evitar múltiples pools de workers y compilaciones WASM. */
-export function getSharedDracoGltfLoader() {
-  if (!sharedDracoGltfP) sharedDracoGltfP = createDracoGltfLoader().then(({ loader }) => loader);
-  return sharedDracoGltfP;
 }
 
 /** Carga de forma asíncrona el monoplaza .glb (con Draco) si existe en assets/models/manifest.json. */
