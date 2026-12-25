@@ -128,11 +128,17 @@ async function bloque(va: Variante, id: string, q: number, lluvia: boolean, box:
     await fotograma();
     const primerGesto = Math.round(performance.now() - t0);
     m.resetOrbit();
-    const hd = await Promise.race([m.hdListo(), (async () => { while (!parado()) { m.draw(1 / 60, performance.now()); await fotograma(); } return null; })()]);
+    let hd: unknown, montado = false;
+    void m.hdListo().then((d: unknown) => { hd = d; montado = true; });
+    while (!montado && !parado()) { m.draw(1 / 60, performance.now()); await fotograma(); }
     const montarHd = va.hd ? Math.round(performance.now() - t0) - primerGesto : 0;
     // texturas y modelos que llegan después de abrir, antes de empezar a medir
     for (const fin = performance.now() + 3000; performance.now() < fin && !parado();) { m.draw(1 / 60, performance.now()); await fotograma(); }
 
+    // cada fotograma medido se dibuja una sola vez: si otro bucle dibuja a la vez, la medida no vale
+    let dibujos = 0, medidos = 0;
+    const dibuja = m.draw;
+    m.draw = (...a: unknown[]) => { dibujos++; return dibuja.apply(m, a); };
     const reg = new Registro();
     let last = await fotograma(), sim = 0, real = 0;
     for (const cam of CAMS) {
@@ -147,13 +153,14 @@ async function bloque(va: Variante, id: string, q: number, lluvia: boolean, box:
           m.beforeStep(); sess.step(); leftover -= sess.dt; sim += sess.dt;
           if ((n & 15) === 15 && performance.now() > tope) { leftover = Math.min(leftover, sess.dt * 4); break; }
         }
-        m.draw(dt, now);
+        m.draw(dt, now); medidos++;
         // el primer segundo de cada cámara no cuenta: es el corte
         const s = m.stats();
         if (now - ini > Math.min(1000, camS * 250)) reg.fotograma(now, m.escena(), s.tris, s.calls); else reg.corta();
         if (Math.floor(now / 500) !== Math.floor((now - dt * 1000) / 500)) di(`${cam} · ${s.fps.toFixed(0)} fps`);
       }
     }
+    if (dibujos !== medidos) throw Error(`se han hecho ${dibujos} dibujos en ${medidos} fotogramas`);
     return {
       variante: va.nombre, circuito: id, primerGestoMs: primerGesto, montarHdMs: montarHd, hd, perdidasContexto: perdidas, ritmoSim: real ? Math.round(100 * sim / real) / 100 : 0,
       total: resume(reg.todos()), escenas: reg.informe(), memoria: m.memoria(), pasadas: perdidas ? null : m.desglose()?.pasadas, equipo: dispositivo(canvas.getContext("webgl2")),
