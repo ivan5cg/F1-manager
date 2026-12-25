@@ -1,7 +1,7 @@
 // Pantalla de carrera: qué enseña la torre comprimida y los tramos de color de la línea de vueltas.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { filasTorre, filasQueCaben, tramosBandera } from "../src/ui/pantallaCarrera";
+import { filasTorre, filasQueCaben, tramosBandera, rivalesDirectos } from "../src/ui/pantallaCarrera";
 
 test("la torre enseña al líder, a tus pilotos y a sus vecinos, y abre alrededor con lo que sobra", () => {
   assert.deepEqual(filasTorre([11, 14], 22, 13), [1, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
@@ -36,4 +36,15 @@ test("la línea de vueltas pasa los tiempos de las banderas a vueltas del líder
   assert.ok(Math.abs(t[1].desde - 3.3) < 1e-9 && t[1].hasta === 3.5, "una bandera abierta llega hasta ahora");
   // la roja se pinta la última, encima
   assert.equal(tramosBandera([{ flag: "red", t0: 10, t1: 20 }, { flag: "sc", t0: 50, t1: 60 }], cruces, 350, 3.5).at(-1)!.bandera, "red");
+});
+
+test("rivales directos en clasificación: los de alrededor y los del corte, nunca los tuyos", () => {
+  const orden = Array.from({ length: 16 }, (_, k) => 100 + k); // 100 es el primero
+  assert.deepEqual(rivalesDirectos(orden, [100], 0).slice(0, 4), [101, 102, 103, 104]);
+  // P7 con el corte en P10: entran también los de la línea, por delante de los que están igual de lejos
+  const r = rivalesDirectos(orden, [106], 10);
+  assert.ok([108, 109, 110, 111].every((id) => r.includes(id)));
+  assert.ok(!r.includes(106) && !r.includes(100));
+  assert.ok(r.indexOf(111) < r.indexOf(102), "el del corte pesa más que uno a cuatro puestos");
+  assert.deepEqual(rivalesDirectos(orden, [999], 10), [], "sin pilotos tuyos en liza no hay rivales");
 });
