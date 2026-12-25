@@ -131,20 +131,18 @@ float cloudS = texture2D(uCloud, vXZ / (2.0 * uTexR) + 0.5).g;
         skyR *= mix(vec3(0.30, 0.35, 0.33), vec3(1.0), smoothstep(perfil - 0.03, perfil + 0.03, rUp));
       #endif
       float rSun = max(dot(Rw, uSkySun), 0.0);
-      skyR += uSkySunCol * (pow(rSun, 8.0) * 0.16 + pow(rSun, 48.0) * 0.45 + smoothstep(0.997, 0.9995, rSun) * 4.2);
+      skyR += uSkySunCol * (pow(rSun, 8.0) * 0.06 + pow(rSun, 48.0) * 0.45 + smoothstep(0.997, 0.9995, rSun) * 4.2);
       skyR = mix(skyR, uSkyCloud * 0.85, clamp(cloudS * 0.72, 0.0, 0.82));
       skyR += vec3(1.0, 0.55, 0.25) * uSkyNight * exp(-rUp * 8.0) * 0.08;
       float fres = 0.04 + 0.96 * pow(1.0 - clamp(dot(Nw, Vw), 0.0, 1.0), 4.0);
-      #ifdef HD_PISTA
-      float refK = max(pud * (0.10 + 0.62 * fres), film * (0.05 + 0.45 * fres)) * uDetail * 0.62; // agua oscura, con brillo solo al ras
-      #else
-      float refK = max(pud * (0.48 + 0.52 * fres), film * fres * 0.36) * uDetail;
-      #endif
+      // De día el agua es oscura y solo brilla al ras: reflejar medio cielo nublado dejaba la pista blanca, como nevada.
+      // De noche el cielo es negro y lo que se refleja son las luces, así que se queda el espejo entero.
+      float refDia = max(pud * (0.10 + 0.62 * fres), film * (0.05 + 0.45 * fres)) * 0.62;
+      float refNoche = max(pud * (0.48 + 0.52 * fres), film * fres * 0.36);
+      float refK = mix(refDia, refNoche, uSkyNight) * uDetail;
       refC += skyR * refK * 0.78;
     }
-    #ifdef HD_PISTA
-    rough = max(rough, mix(0.30, 0.42, smoothstep(0.02, 0.2, px)) * film); // el cielo ya va en refC: que no lo sume otra vez el entorno
-    #endif
+    rough = max(rough, mix(0.46, 0.60, smoothstep(0.02, 0.2, px)) * film * (1.0 - uSkyNight)); // el cielo ya va en refC: que no lo sume otra vez el entorno
     if (uNL > 0.5 && film > 0.02) {
       vec3 F = vec3(vXZ.x, vWY, vXZ.y), d1 = normalize(F - cameraPosition);
       float sgm = mix(0.03, 0.006, pud), acc = 0.0;

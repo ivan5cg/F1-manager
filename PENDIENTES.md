@@ -15,7 +15,6 @@ Cuando algo se termine, quítalo de aquí y anótalo en el plan correspondiente.
 ## 3D · Calidad HD en móvil
 
 - [ ] [Plan HD para el Xiaomi 15T Pro](docs/PLAN-HD-15T-PRO.md). Piloto de Spa y Mónaco terminado, con el rendimiento dado por bueno. Queda decidir si se extiende a otros circuitos (fase 4). También: medir en el móvil lo que tarda en abrirse el 3D (6 s en Spa y 10 en Mónaco el 25-12-2026, antes de guardar la distancia a las defensas) y, si hace falta, seguir acortándolo.
-- [ ] 3D · Con mucha agua, la pista reconstruida se ve blanca en los gráficos normales (en HD está corregido con `HD_PISTA`, en `src/ui/map3d/shaders.ts`).
 
 ## 3D · Relieve DTM (`PLAN-OVERTURE-DTM.md`, sección 3)
 
