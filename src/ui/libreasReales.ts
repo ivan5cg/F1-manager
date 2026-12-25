@@ -322,32 +322,36 @@ export const REAL_LIVERIES: Record<string, RealLivery> = {
     },
   },
 
-  // 3. Red Bull RB22: azul marino mate con el sol amarillo y los dos toros rojos GRANDES tanto en la tapa del motor
-  // como en el pontón, morro amarillo y franja roja en los bajos.
+  // Red Bull RB22. Azul brillante, tapa amarilla con cuña roja y morro a juego.
   redbull: {
-    noPod: true,
+    numeros: [3, 6],
+    vinilos: {
+      numero: "#fffefa", acento: "#ed2548",
+      marcas: ["VORTEX", "NAVYX", "KILOX", "TORVA", "SCANDRA", "AXION"],
+      alas: { delantera: ["#102a86", "#fffefa"] },
+      emblema(g) {
+        g.beginPath(); g.arc(0, 0, 0.41, 0, Math.PI * 2); g.fillStyle = "#ffcf14"; g.fill();
+        shape(g, [[-0.47, 0.2], [0.49, -0.46], [0.18, 0.1], [-0.12, 0.06], [-0.29, 0.4]], "#ef153d", true);
+      },
+    },
     paint(g, top) {
-      const NAVY = "#141f48", RED = "#e2183d", YEL = "#ffd000";
-      g.fillStyle = NAVY; g.fillRect(-4, -2, 8, 4);
-      if (!top) {
-        floorEdge(g, top);
-        line(g, [[2.7, 0.205], [1.4, 0.25], [0.0, 0.285], [-1.0, 0.31], [-1.85, 0.36]], 0.03, RED);
-        shape(g, [[2.88, -1], [2.88, 1], [3.4, 1], [3.4, -1]], YEL, true);
-        // gran sol amarillo y toro rojo en la tapa del motor (icónico de Red Bull)
-        g.fillStyle = YEL; g.beginPath(); g.arc(-0.92, 0.92, 0.19, 0, Math.PI * 2); g.fill();
-        drawBull(g, -0.96, 0.93, 1.45, 1, RED);
-        // sol y dos toros en el pontón
-        g.fillStyle = YEL; g.beginPath(); g.arc(-0.02, 0.47, 0.105, 0, Math.PI * 2); g.fill();
-        drawBull(g, -0.2, 0.47, 0.95, -1, RED);
-        drawBull(g, 0.16, 0.47, 0.95, 1, RED);
-        g.fillStyle = RED; g.fillRect(-2.8, 0.64, 0.92, 0.11);
-        raceNumber(g, false, "1", YEL);
+      const azul = "#102a86", noche = "#0a1230", rojo = "#d9102f", oro = "#ffbe0a", blanco = "#fffefa";
+      g.fillStyle = azul; g.fillRect(-4, -2, 8, 4);
+      if (top) {
+        alas(g, azul, rojo, noche);
+        shape(g, [[3.4, -0.165], [3.4, 0.165], [2.42, 0.165], [2.24, 0], [2.42, -0.165]], oro, true);
+        // Dos rayos rojos que se cruzan con el amarillo.
+        sym(s => shape(g, mir([[2.72, 0.02], [2.46, 0.17], [2.05, 0.17], [2.3, 0.05]], s), rojo, true));
       } else {
-        shape(g, [[2.9, -0.13], [3.4, -0.13], [3.4, 0.13], [2.9, 0.13]], YEL, true);
-        g.fillStyle = YEL; g.beginPath(); g.arc(-1.02, 0, 0.12, 0, Math.PI * 2); g.fill();
-        sym((s) => shape(g, [[-0.98, 0.05 * s], [-1.2, 0.16 * s], [-1.32, 0.07 * s], [-1.16, 0.02 * s]], RED));
-        carbonFrontWing(g, top, RED);
-        raceNumber(g, true, "1", YEL, NAVY);
+        g.fillStyle = gradV(g, 0.5, azul, 0.24, noche); g.fillRect(-2, 0, 2.7, 0.5);
+        shape(g, [[0.1, 1.3], [-0.95, 1.3], [-1.02, 0.73], [-0.3, 0.7], [0.1, 0.76]], oro, true);
+        const rayo: Pt[] = [[-0.3, 1.3], [-1.3, 1.3], [-1.86, 0.72], [-1.3, 0.76], [-1.18, 0.7], [-0.72, 0.725], [-0.42, 0.78], [-0.5, 0.86]];
+        shape(g, rayo, rojo, true);
+        line(g, [[-1.86, 0.71], [-1.3, 0.748], [-1.18, 0.688], [-0.72, 0.712], [-0.41, 0.77]], 0.014, blanco);
+        line(g, [[0.6, 0.3], [-0.3, 0.27], [-1.3, 0.33], [-1.9, 0.4]], 0.018, rojo);
+        cola(g);
+        floorEdge(g, false);
+        g.fillStyle = noche; g.fillRect(-2.8, 0.42, 0.92, 0.3);
       }
     },
   },
