@@ -1,6 +1,6 @@
 // @ts-nocheck (three no incluye declaraciones .d.ts en este proyecto; los tipos exportados sí se comprueban)
 // Coches estacionados sin piloto y mecánicos de los equipos rivales.
-import { carGeometry, wheelGeometry, makeCarMaterial, makeWheelMaterial, liveryTexture, SECOND, MATTE_TEAMS } from "../ui/car3d";
+import { llantasEstaticas, loadCarAssets, carGeometry, wheelGeometry, makeCarMaterial, makeWheelMaterial, liveryTexture, SECOND, MATTE_TEAMS } from "../ui/car3d";
 import type { EquipoPaddock } from "./escena";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -40,6 +40,7 @@ export function monoplazasEstaticos(coches: CocheGaraje[], detalle = false) {
   }
   const carrocerias = new THREE.InstancedMesh(geo, makeCarMaterial(tex, { uFlood: { value: 0 }, uLight: { value: 0 } }), n);
   const ruedas = new THREE.InstancedMesh(wheelGeometry(detalle), makeWheelMaterial(), n * 4);
+  llantasEstaticas(ruedas.geometry, equipos);
   carrocerias.name = "monoplazas_garaje";
   ruedas.name = "ruedas_garaje";
   const anclajes = [[1.8, .83, .92], [1.8, -.83, .92], [-1.7, .82, 1.18], [-1.7, -.82, 1.18]];
@@ -59,7 +60,29 @@ export function monoplazasEstaticos(coches: CocheGaraje[], detalle = false) {
   });
   const mallas = [carrocerias, ruedas];
   for (const m of mallas) m.receiveShadow = true;
+  // El coche de exposición y los del podio se ven de cerca. En el pit lane
+  // se conserva la malla ligera para el conjunto de coches estacionados.
+  let vivo = true;
+  if (detalle && typeof document !== "undefined") loadCarAssets(({ carGeo, wheelGeo, carLoGeo }) => {
+    carLoGeo?.dispose();
+    if (!vivo) { carGeo?.dispose(); wheelGeo?.dispose(); return; }
+    if (carGeo) {
+      // La geometría extraída del GLB es una lista de triángulos sin índices.
+      // Los coches estacionados no llevan el casco del piloto.
+      const color = carGeo.attributes.color, indices = [];
+      for (let i = 0; i < color.count; i += 3) {
+        const zona = color.getY(i);
+        if (zona < 1.5 || zona > 4.5) indices.push(i, i + 1, i + 2);
+      }
+      carGeo.setIndex(indices);
+      for (const nombre of ["aCol2", "aCarData", "aHelm", "aHelm2"]) carGeo.setAttribute(nombre, geo.attributes[nombre]);
+      carrocerias.geometry = carGeo;
+      geo.dispose();
+    }
+    if (wheelGeo) { llantasEstaticas(wheelGeo, equipos); ruedas.geometry.dispose(); ruedas.geometry = wheelGeo; }
+  });
   return { mallas, dispose() {
+    vivo = false;
     tex.dispose();
     for (const m of mallas) { m.dispose(); m.material.dispose(); m.geometry.dispose(); }
   } };

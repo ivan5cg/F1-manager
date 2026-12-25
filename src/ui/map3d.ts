@@ -26,7 +26,7 @@ import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { rainAt, cellCloud } from "../sim/weather";
-import { BRANDS, FONT, SECOND, MATTE_TEAMS, collect, skin, carGeometry, carMinGeometry, wheelGeometry, steerGeometry, driverTorsoGeometry, liveryTexture, makeCarMaterial, makeWheelMaterial, loadCarAssets } from "./car3d";
+import { aroEquipo, BRANDS, FONT, SECOND, MATTE_TEAMS, collect, skin, carGeometry, carMinGeometry, wheelGeometry, steerGeometry, driverTorsoGeometry, liveryTexture, makeCarMaterial, makeWheelMaterial, loadCarAssets } from "./car3d";
 import { gearFor, rpmFor } from "./audio";
 import { helmetDesign } from "./visual";
 import { getTrackVisual } from "./trackVisuals";
@@ -727,7 +727,9 @@ const DECAL_GEO = (() => {
   g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
   return g;
 })();
-const LIV_TEX = liveryTexture(TEAMS, (!isDesktop || q <= 2) ? 1024 : 2048);
+// Los dorsales siguen el mismo orden que el indicador de segundo coche de livSrc.
+const equiposLibrea = TEAMS.map(t => ({ ...t, pilotos: sess.cars.filter(c => c.team.id === t.id).map(c => c.d) }));
+const LIV_TEX = liveryTexture(equiposLibrea, (!isDesktop || q <= 2) ? 1024 : 2048);
 const CAR_MAT = makeCarMaterial(LIV_TEX, U), WHEEL_MAT = makeWheelMaterial();
 /** Datos de cada coche que comparten sus mallas (la fina, la ligera y la mínima): segundo color, estado empaquetado (librea/daños/DRS/luz) y casco. */
 const CAR_INST = ["aCol2", "aCarData", "aHelm", "aHelm2"];
@@ -5160,8 +5162,8 @@ function buildWorld() {
   const loose = inst(WHEEL_GEO.clone(), WHEEL_MAT, NC * 8, 10);
   const brakeH = new THREE.InstancedBufferAttribute(new Float32Array(NC * 4), 1).setUsage(THREE.DynamicDrawUsage);
   const brakeL = new THREE.InstancedBufferAttribute(new Float32Array(NC * 4), 1).setUsage(THREE.DynamicDrawUsage);
-  const wheelFxH = new THREE.InstancedBufferAttribute(new Float32Array(NC * 4 * 2), 2).setUsage(THREE.DynamicDrawUsage);
-  const wheelFxL = new THREE.InstancedBufferAttribute(new Float32Array(NC * 4 * 2), 2).setUsage(THREE.DynamicDrawUsage);
+  const wheelFxH = new THREE.InstancedBufferAttribute(new Float32Array(NC * 4 * 3), 3).setUsage(THREE.DynamicDrawUsage);
+  const wheelFxL = new THREE.InstancedBufferAttribute(new Float32Array(NC * 4 * 3), 3).setUsage(THREE.DynamicDrawUsage);
   WHEEL_GEO.setAttribute("aBrake", brakeH); WHEEL_GEO.setAttribute("aWheelFx", wheelFxH);
   WHEEL_LO.setAttribute("aBrake", brakeL); WHEEL_LO.setAttribute("aWheelFx", wheelFxL);
   const steer = inst(STEER_GEO, STEER_MAT, NC, 10);
@@ -7404,13 +7406,11 @@ function draw3d(dt, now) {
       if (hi >= 0) {
         wheelsHi.setMatrixAt(hi * 4 + w, mW); wheelsHi.setColorAt(hi * 4 + w, _col);
         world.brakeH.array[hi * 4 + w] = brkGlow;
-        world.wheelFxH.array[(hi * 4 + w) * 2] = spd01;
-        world.wheelFxH.array[(hi * 4 + w) * 2 + 1] = wear01;
+        world.wheelFxH.setXYZ(hi * 4 + w, spd01, wear01, aroEquipo(c.team));
       } else {
         wheels.setMatrixAt(lo * 4 + w, mW); wheels.setColorAt(lo * 4 + w, _col);
         world.brakeL.array[lo * 4 + w] = brkGlow;
-        world.wheelFxL.array[(lo * 4 + w) * 2] = spd01;
-        world.wheelFxL.array[(lo * 4 + w) * 2 + 1] = wear01;
+        world.wheelFxL.setXYZ(lo * 4 + w, spd01, wear01, aroEquipo(c.team));
       }
       if (p.gar >= 0.999) { blank.setMatrixAt(nB, mW); blank.setColorAt(nB++, _c3.set(c.team.color)); } // en el garaje, con las mantas puestas
     }
