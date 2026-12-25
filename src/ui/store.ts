@@ -293,6 +293,8 @@ export interface Prefs {
   modoRapido?: boolean;
   /** Medidor de rendimiento del mapa 3D (fps, calidad, triángulos). */
   rendimiento3d?: boolean;
+  /** Gráficos HD experimentales en Spa y Mónaco (por defecto, no). */
+  hd3d?: boolean;
   /** Calidad del mapa 3D fijada a mano (0 a 3); sin ella, automática. */
   calidad3d?: number;
   /** Modo ahorro de batería: limita el mapa 3D a 30 fotogramas por segundo. */
@@ -354,6 +356,7 @@ export function loadPrefs(): Prefs {
       if (o.lobato === false) p.lobato = false;
       if (o.experta === false) p.experta = false;
       if (o.rendimiento3d === true) p.rendimiento3d = true;
+      if (o.hd3d === true) p.hd3d = true;
       if (o.rotulos === false) p.rotulos = false;
       if (o.pelea === false) p.pelea = false;
       if ([0, 1, 2, 3].includes(o.calidad3d as number)) p.calidad3d = o.calidad3d;

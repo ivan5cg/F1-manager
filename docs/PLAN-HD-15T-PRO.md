@@ -1,6 +1,6 @@
 # Muro de Boxes en HD · Xiaomi 15T Pro
 
-**Estado** — Fase 1 programada (25-12-2026). Falta medirla en el teléfono antes de empezar las fases 2 y 3. Decidido con Iván: se prueba en la web publicada, HD saldrá en Ajustes como experimental y apagado, 60 FPS van antes que el detalle, y el arte puede ser propio, CC0 o CC BY.
+**Estado** — Fase 1 hecha y medida en Mónaco (60 FPS, p99 de 16,7 ms, 437 MB de GPU). Piloto de la fase 3 programado (25-12-2026) y pendiente de medir en el teléfono. No necesita descargas: todo se genera con lo que el juego ya tiene, así que la fase 2 queda en espera. Decidido con Iván: se prueba en la web publicada, HD saldrá en Ajustes como experimental y apagado, 60 FPS van antes que el detalle, y el arte puede ser propio, CC0 o CC BY.
 
 **Objetivo** — Que una cámara de TV muestre un Gran Premio habitado y que desde el aire se reconozca el lugar incluso sin coches. Seguir con la PWA y Three.js. Priorizar el uso personal en el 15T Pro sin forzar descargas ni ajustes más caros a los demás jugadores.
 
@@ -58,6 +58,18 @@ Memoria de GPU estimada: 446 MB en Spa y 358 MB en Mónaco, de ellos 212 de somb
 **Protección de los circuitos** — Generar el decorado en una capa visual desconectable con semilla propia. Leer sin modificar las huellas existentes. Excluir pista, pianos, vallas, escapatorias, pit lane, accesos, agua y edificios, con margen para el tamaño completo de cada objeto. Ante incertidumbre omitirlo. No desplazar piezas, cambiar cotas, editar datos ni consumir aleatoriedad de la simulación. Revisar visibilidad a bordo y desde TV.
 
 **Entrega** — Interruptor base/HD, vídeo corto en movimiento y comparador deslizante. Misma versión de simulación, semilla 42, instante, cámara, hora, clima y resolución. Archivar las métricas junto a cada pareja. Conservar solo los cambios visibles en el teléfono que superen la prueba de rendimiento.
+
+**Medido en el ordenador** (25-12-2026, calidad 2, pantalla de móvil, `scripts/banco-3d.mjs hd:spa hd:monaco`). Triángulos por fotograma, normal → HD:
+
+| Cámara | Spa | Mónaco |
+|---|---:|---:|
+| A bordo | 870 k → 879 k | 793 k → 835 k |
+| Tele | 777 k → 873 k | 765 k → 880 k |
+| Seguir | 601 k → 680 k | 806 k → 912 k |
+| Piloto | 807 k → 926 k | 678 k → 740 k |
+| Circuito | 1697 k → 1671 k | 967 k → 972 k |
+
+La GPU sube 23 MB. Montar la capa tarda unos 6 s en Spa y 2 s en Mónaco en el ordenador, repartidos entre fotogramas con la carrera en marcha. Quedan fuera del piloto los carros, los mecánicos fuera de boxes y los caminos.
 
 ## 4. Extender lo que funcione
 

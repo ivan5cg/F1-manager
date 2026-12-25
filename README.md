@@ -617,9 +617,16 @@ de dibujo por fotograma. Tocando el medidor se pasa a la calidad siguiente. Los 
 yates se reparten por celdas de 220 m (`src/ui/map3d/sectores.ts`): solo se dibuja lo que cae en la vista o en la sombra, y con
 la malla ligera cuando ocupa pocos píxeles. Las vallas y las sombras de los muros se quitan cuando ya no se distinguen.
 
+**Gráficos HD (experimental)**: apagados de serie, se encienden en Ajustes y solo existen en Spa y Mónaco con calidad 2 o 3.
+`src/ui/map3d/hd.ts` se carga aparte y monta encima de la escena, a ratos y con su propio azar, bosques hasta el horizonte,
+público en las gradas y tras las vallas, acampadas, balcones, toldos y terrazas. No descarga modelos: los árboles lejanos son
+fotos de los `.glb` del juego hechas al arrancar. Solo pone algo donde `sitioLibre` y lo ya construido dejan hueco, y nunca
+entre una cámara de televisión y su trozo de pista. El asfalto HD (`HD_PISTA` en `shaders.ts`) añade juntas, grietas y otro reflejo en mojado.
+
 **Medir el 3D**: con el medidor encendido antes de abrir el 3D, las opciones de la sesión guardan en un JSON lo medido (fotogramas,
 percentiles, pausas y memoria de GPU por cámara, clima y calidad). «Prueba de rendimiento 3D», en Ajustes, abre `banco.html`: repite la misma carrera con las
-mismas cámaras para comparar el dibujo de antes y el de ahora, las calidades, cada efecto o el cambio de circuito.
+mismas cámaras para comparar el gráfico normal y el HD, buscar hasta dónde aguanta el móvil (añade triángulos y resolución),
+o ver el dibujo de antes y el de ahora, las calidades, cada efecto o el cambio de circuito.
 `node scripts/banco-3d.mjs sectores:monaco` la lanza en el ordenador. Nada se envía fuera del dispositivo.
 
 Si el navegador o el sistema móvil suspende

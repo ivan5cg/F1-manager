@@ -1,6 +1,6 @@
 // Juega un gran premio suelto desde el menú, como lo haría una persona, y falla si la página da errores.
-// Uso: node scripts/probar-juego.mjs ID [vueltas=3] [--tramos] [--2d]
-// --tramos activa la reconstrucción del circuito. --2d deja el mapa plano, mucho más rápido sin GPU.
+// Uso: node scripts/probar-juego.mjs ID [vueltas=3] [--tramos] [--2d] [--hd]
+// --tramos activa la reconstrucción del circuito. --hd enciende los gráficos HD con calidad 2. --2d deja el mapa plano, mucho más rápido sin GPU.
 import {createServer} from "vite";
 import {mkdirSync} from "node:fs";
 import {abrir} from "./reconstruccion/navegador.mjs";
@@ -15,7 +15,7 @@ try{
  const foto=async t=>{const r=dir+id+"-"+(n++)+"-"+t+".png";await p.screenshot({path:r});console.log(r)};
  const visible=q=>p.locator(q).first().isVisible().catch(()=>false);
  // Las salas en 2D y sin pausas llegan antes a la carrera. Son ajustes normales del juego.
- await p.addInitScript(d3=>localStorage.setItem("muro-preferencias",JSON.stringify({paddock:"2d",mapa3d:d3,calidad3d:0,velCarrera:64,pausas:{control:false,partes:false,estratega:false,radio:false,garaje:false}})),!con("--2d"));
+ await p.addInitScript(([d3,hd])=>localStorage.setItem("muro-preferencias",JSON.stringify({paddock:"2d",mapa3d:d3,calidad3d:hd?2:0,hd3d:hd,velCarrera:64,pausas:{control:false,partes:false,estratega:false,radio:false,garaje:false}})),[!con("--2d"),con("--hd")]);
  await p.goto(s.resolvedUrls.local[0]+(con("--tramos")?"?tramos="+id:""));
  await p.click("#gpnew");await p.locator("[data-team]").first().click();await p.click(`[data-circ=${id}]`);await p.click("[data-fmt='0']");await p.click("[data-wx=seco]");await p.click("#go");
  for(;;){

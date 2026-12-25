@@ -864,7 +864,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
           canvas: $<HTMLCanvasElement>("#map3d"), labels: $("#lbl3d"), box: document.querySelector<HTMLElement>(".mapbox")!, sess, env,
           mine, selId: () => selId,
           alpha: () => (paused ? 1 : Math.min(1, leftover / sess.dt)),
-          paused: () => paused, speed: () => (ff ? FF_SPEED : speed), quality: prefs.calidad3d,
+          paused: () => paused, speed: () => (ff ? FF_SPEED : speed), quality: prefs.calidad3d, hd: !!prefs.hd3d,
           targetFps: () => (prefs.ahorro3d ? 30 : 60),
           autoTv: () => prefs.autoTv !== false,
           layers: layers3d(), medirGpu: !!prefs.rendimiento3d,
