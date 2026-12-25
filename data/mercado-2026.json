@@ -7,154 +7,183 @@
    "equipo": "mercedes",
    "rol": "titular",
    "salario": 28,
-   "inc": 1
+   "inc": 1,
+   "potencial": 94
   },
   {
    "abrev": "ANT",
    "equipo": "mercedes",
    "rol": "titular",
    "salario": 10,
-   "inc": 2
+   "inc": 2,
+   "potencial": 96,
+   "academia": "mercedes"
   },
   {
    "abrev": "LEC",
    "equipo": "ferrari",
    "rol": "titular",
    "salario": 34,
-   "inc": 1
+   "inc": 1,
+   "potencial": 95
   },
   {
    "abrev": "HAM",
    "equipo": "ferrari",
    "rol": "titular",
    "salario": 50,
-   "inc": 1
+   "inc": 1,
+   "potencial": 94
   },
   {
    "abrev": "VER",
    "equipo": "redbull",
    "rol": "titular",
    "salario": 55,
-   "inc": 1
+   "inc": 1,
+   "potencial": 97
   },
   {
    "abrev": "HAD",
    "equipo": "redbull",
    "rol": "titular",
    "salario": 4,
-   "inc": 2
+   "inc": 2,
+   "potencial": 90,
+   "academia": "redbull"
   },
   {
    "abrev": "NOR",
    "equipo": "mclaren",
    "rol": "titular",
    "salario": 33,
-   "inc": 1
+   "inc": 1,
+   "potencial": 95
   },
   {
    "abrev": "PIA",
    "equipo": "mclaren",
    "rol": "titular",
    "salario": 24,
-   "inc": 1.5
+   "inc": 1.5,
+   "potencial": 94
   },
   {
    "abrev": "LAW",
    "equipo": "racingbulls",
    "rol": "titular",
    "salario": 3,
-   "inc": 2
+   "inc": 2,
+   "potencial": 87,
+   "academia": "redbull"
   },
   {
    "abrev": "LIN",
    "equipo": "racingbulls",
    "rol": "titular",
    "salario": 2,
-   "inc": 3
+   "inc": 3,
+   "potencial": 92,
+   "academia": "redbull"
   },
   {
    "abrev": "GAS",
    "equipo": "alpine",
    "rol": "titular",
    "salario": 10,
-   "inc": 1
+   "inc": 1,
+   "potencial": 88
   },
   {
    "abrev": "COL",
    "equipo": "alpine",
    "rol": "titular",
    "salario": 3,
-   "inc": 2
+   "inc": 2,
+   "potencial": 88,
+   "academia": "alpine"
   },
   {
    "abrev": "OCO",
    "equipo": "haas",
    "rol": "titular",
    "salario": 7,
-   "inc": 1
+   "inc": 1,
+   "potencial": 85
   },
   {
    "abrev": "BEA",
    "equipo": "haas",
    "rol": "titular",
    "salario": 4,
-   "inc": 2
+   "inc": 2,
+   "potencial": 91,
+   "academia": "ferrari"
   },
   {
    "abrev": "HUL",
    "equipo": "audi",
    "rol": "titular",
    "salario": 6,
-   "inc": 1
+   "inc": 1,
+   "potencial": 86
   },
   {
    "abrev": "BOR",
    "equipo": "audi",
    "rol": "titular",
    "salario": 3,
-   "inc": 2
+   "inc": 2,
+   "potencial": 89,
+   "academia": "audi"
   },
   {
    "abrev": "SAI",
    "equipo": "williams",
    "rol": "titular",
    "salario": 14,
-   "inc": 1
+   "inc": 1,
+   "potencial": 91
   },
   {
    "abrev": "ALB",
    "equipo": "williams",
    "rol": "titular",
    "salario": 10,
-   "inc": 1
+   "inc": 1,
+   "potencial": 87
   },
   {
    "abrev": "ALO",
    "equipo": "astonmartin",
    "rol": "titular",
    "salario": 22,
-   "inc": 1
+   "inc": 1,
+   "potencial": 92
   },
   {
    "abrev": "STR",
    "equipo": "astonmartin",
    "rol": "titular",
    "salario": 12,
-   "inc": 1
+   "inc": 1,
+   "potencial": 83
   },
   {
    "abrev": "PER",
    "equipo": "cadillac",
    "rol": "titular",
    "salario": 10,
-   "inc": 1
+   "inc": 1,
+   "potencial": 86
   },
   {
    "abrev": "BOT",
    "equipo": "cadillac",
    "rol": "titular",
    "salario": 6,
-   "inc": 1
+   "inc": 1,
+   "potencial": 85
   },
   {
    "nombre": "Frederik Vesti",
@@ -172,7 +201,9 @@
    "defensa": 80,
    "agresividad": 64,
    "salida": 80,
-   "nacimiento": 2002
+   "nacimiento": 2002,
+   "potencial": 86,
+   "academia": "mercedes"
   },
   {
    "nombre": "Antonio Giovinazzi",
@@ -192,7 +223,8 @@
    "salida": 80,
    "nota": "reserva de Ferrari en años anteriores; sin confirmar para 2026",
    "nacimiento": 1993,
-   "debut": 2017
+   "debut": 2017,
+   "potencial": 82
   },
   {
    "nombre": "Yuki Tsunoda",
@@ -211,7 +243,9 @@
    "agresividad": 74,
    "salida": 82,
    "nacimiento": 2000,
-   "debut": 2021
+   "debut": 2021,
+   "potencial": 86,
+   "academia": "redbull"
   },
   {
    "nombre": "Pato O'Ward",
@@ -229,7 +263,8 @@
    "defensa": 80,
    "agresividad": 72,
    "salida": 82,
-   "nacimiento": 1999
+   "nacimiento": 1999,
+   "potencial": 84
   },
   {
    "nombre": "Leonardo Fornaroli",
@@ -247,7 +282,9 @@
    "defensa": 82,
    "agresividad": 62,
    "salida": 80,
-   "nacimiento": 2004
+   "nacimiento": 2004,
+   "potencial": 90,
+   "academia": "mclaren"
   },
   {
    "nombre": "Ayumu Iwasa",
@@ -265,7 +302,9 @@
    "defensa": 78,
    "agresividad": 68,
    "salida": 80,
-   "nacimiento": 2001
+   "nacimiento": 2001,
+   "potencial": 85,
+   "academia": "redbull"
   },
   {
    "nombre": "Paul Aron",
@@ -283,12 +322,14 @@
    "defensa": 78,
    "agresividad": 70,
    "salida": 78,
-   "nacimiento": 2004
+   "nacimiento": 2004,
+   "potencial": 87,
+   "academia": "alpine"
   },
   {
    "nombre": "Ryo Hirakawa",
    "abrev": "HIR",
-   "numero": 28,
+   "numero": 62,
    "equipo": "haas",
    "rol": "reserva",
    "salario": 1,
@@ -301,7 +342,8 @@
    "defensa": 80,
    "agresividad": 60,
    "salida": 80,
-   "nacimiento": 1994
+   "nacimiento": 1994,
+   "potencial": 81
   },
   {
    "nombre": "Luke Browning",
@@ -320,7 +362,9 @@
    "agresividad": 66,
    "salida": 78,
    "nota": "sin confirmar",
-   "nacimiento": 2002
+   "nacimiento": 2002,
+   "potencial": 86,
+   "academia": "williams"
   },
   {
    "nombre": "Jak Crawford",
@@ -338,7 +382,9 @@
    "defensa": 78,
    "agresividad": 70,
    "salida": 80,
-   "nacimiento": 2005
+   "nacimiento": 2005,
+   "potencial": 86,
+   "academia": "astonmartin"
   },
   {
    "nombre": "Zhou Guanyu",
@@ -357,7 +403,8 @@
    "agresividad": 58,
    "salida": 80,
    "nacimiento": 1999,
-   "debut": 2022
+   "debut": 2022,
+   "potencial": 84
   },
   {
    "nombre": "Mick Schumacher",
@@ -376,7 +423,8 @@
    "agresividad": 62,
    "salida": 80,
    "nacimiento": 1999,
-   "debut": 2021
+   "debut": 2021,
+   "potencial": 84
   },
   {
    "nombre": "Kevin Magnussen",
@@ -395,7 +443,8 @@
    "agresividad": 82,
    "salida": 82,
    "nacimiento": 1992,
-   "debut": 2014
+   "debut": 2014,
+   "potencial": 84
   },
   {
    "nombre": "Jack Doohan",
@@ -414,7 +463,8 @@
    "agresividad": 74,
    "salida": 78,
    "nacimiento": 2003,
-   "debut": 2024
+   "debut": 2024,
+   "potencial": 85
   },
   {
    "nombre": "Felipe Drugovich",
@@ -432,7 +482,8 @@
    "defensa": 80,
    "agresividad": 62,
    "salida": 80,
-   "nacimiento": 2000
+   "nacimiento": 2000,
+   "potencial": 85
   },
   {
    "nombre": "Théo Pourchaire",
@@ -450,7 +501,8 @@
    "defensa": 78,
    "agresividad": 64,
    "salida": 80,
-   "nacimiento": 2003
+   "nacimiento": 2003,
+   "potencial": 86
   },
   {
    "nombre": "Nyck de Vries",
@@ -469,7 +521,8 @@
    "agresividad": 60,
    "salida": 80,
    "nacimiento": 1995,
-   "debut": 2022
+   "debut": 2022,
+   "potencial": 81
   },
   {
    "nombre": "Logan Sargeant",
@@ -488,7 +541,8 @@
    "agresividad": 66,
    "salida": 76,
    "nacimiento": 2000,
-   "debut": 2023
+   "debut": 2023,
+   "potencial": 81
   },
   {
    "nombre": "Richard Verschoor",
@@ -506,7 +560,8 @@
    "defensa": 80,
    "agresividad": 62,
    "salida": 80,
-   "nacimiento": 2000
+   "nacimiento": 2000,
+   "potencial": 83
   },
   {
    "nombre": "Alex Dunne",
@@ -526,7 +581,9 @@
    "salida": 80,
    "nacimiento": 2005,
    "nota": "F2 en 2026 (Rodin)",
-   "serie": "F2"
+   "serie": "F2",
+   "potencial": 88,
+   "academia": "mclaren"
   },
   {
    "nombre": "Gabriele Minì",
@@ -546,7 +603,9 @@
    "salida": 78,
    "nacimiento": 2005,
    "nota": "F2 en 2026 (MP Motorsport)",
-   "serie": "F2"
+   "serie": "F2",
+   "potencial": 88,
+   "academia": "alpine"
   },
   {
    "nombre": "Dino Beganovic",
@@ -566,7 +625,9 @@
    "salida": 78,
    "nacimiento": 2004,
    "nota": "F2 en 2026 (DAMS)",
-   "serie": "F2"
+   "serie": "F2",
+   "potencial": 87,
+   "academia": "ferrari"
   },
   {
    "nombre": "Victor Martins",
@@ -584,7 +645,9 @@
    "defensa": 78,
    "agresividad": 66,
    "salida": 78,
-   "nacimiento": 2001
+   "nacimiento": 2001,
+   "potencial": 84,
+   "academia": "williams"
   },
   {
    "nombre": "Sebastián Montoya",
@@ -604,7 +667,9 @@
    "salida": 78,
    "nacimiento": 2005,
    "nota": "F2 en 2026 (Prema)",
-   "serie": "F2"
+   "serie": "F2",
+   "potencial": 86,
+   "academia": "redbull"
   },
   {
    "nombre": "Kush Maini",
@@ -624,7 +689,8 @@
    "salida": 78,
    "nacimiento": 2000,
    "nota": "F2 en 2026 (ART)",
-   "serie": "F2"
+   "serie": "F2",
+   "potencial": 83
   },
   {
    "nombre": "Rafael Câmara",
@@ -644,7 +710,9 @@
    "salida": 82,
    "nacimiento": 2005,
    "serie": "F2",
-   "nota": "F2 en 2026 (Invicta)"
+   "nota": "F2 en 2026 (Invicta)",
+   "potencial": 89,
+   "academia": "ferrari"
   },
   {
    "nombre": "Joshua Dürksen",
@@ -664,7 +732,8 @@
    "salida": 79,
    "nacimiento": 2003,
    "serie": "F2",
-   "nota": "F2 en 2026 (Invicta)"
+   "nota": "F2 en 2026 (Invicta)",
+   "potencial": 85
   },
   {
    "nombre": "Ritomo Miyata",
@@ -684,7 +753,8 @@
    "salida": 78,
    "nacimiento": 1999,
    "serie": "F2",
-   "nota": "F2 en 2026 (Hitech)"
+   "nota": "F2 en 2026 (Hitech)",
+   "potencial": 82
   },
   {
    "nombre": "Colton Herta",
@@ -704,7 +774,8 @@
    "salida": 81,
    "nacimiento": 2000,
    "serie": "F2",
-   "nota": "F2 en 2026 (Hitech)"
+   "nota": "F2 en 2026 (Hitech)",
+   "potencial": 86
   },
   {
    "nombre": "Noel León",
@@ -724,7 +795,9 @@
    "salida": 78,
    "nacimiento": 2004,
    "serie": "F2",
-   "nota": "F2 en 2026 (Campos)"
+   "nota": "F2 en 2026 (Campos)",
+   "potencial": 84,
+   "academia": "redbull"
   },
   {
    "nombre": "Nikola Tsolov",
@@ -744,7 +817,9 @@
    "salida": 81,
    "nacimiento": 2006,
    "serie": "F2",
-   "nota": "F2 en 2026 (Campos)"
+   "nota": "F2 en 2026 (Campos)",
+   "potencial": 89,
+   "academia": "redbull"
   },
   {
    "nombre": "Roman Bilinski",
@@ -764,7 +839,8 @@
    "salida": 77,
    "nacimiento": 2004,
    "serie": "F2",
-   "nota": "F2 en 2026 (DAMS)"
+   "nota": "F2 en 2026 (DAMS)",
+   "potencial": 83
   },
   {
    "nombre": "Oliver Goethe",
@@ -784,7 +860,9 @@
    "salida": 78,
    "nacimiento": 2004,
    "serie": "F2",
-   "nota": "F2 en 2026 (MP Motorsport)"
+   "nota": "F2 en 2026 (MP Motorsport)",
+   "potencial": 84,
+   "academia": "redbull"
   },
   {
    "nombre": "Mari Boya",
@@ -804,7 +882,9 @@
    "salida": 77,
    "nacimiento": 2004,
    "serie": "F2",
-   "nota": "F2 en 2026 (Prema)"
+   "nota": "F2 en 2026 (Prema)",
+   "potencial": 84,
+   "academia": "astonmartin"
   },
   {
    "nombre": "Martinius Stenshorne",
@@ -824,7 +904,9 @@
    "salida": 79,
    "nacimiento": 2005,
    "serie": "F2",
-   "nota": "F2 en 2026 (Rodin)"
+   "nota": "F2 en 2026 (Rodin)",
+   "potencial": 88,
+   "academia": "mclaren"
   },
   {
    "nombre": "Tasanapol Inthraphuvasak",
@@ -844,7 +926,8 @@
    "salida": 77,
    "nacimiento": 2006,
    "serie": "F2",
-   "nota": "F2 en 2026 (ART)"
+   "nota": "F2 en 2026 (ART)",
+   "potencial": 83
   },
   {
    "nombre": "Emerson Fittipaldi Jr.",
@@ -864,7 +947,8 @@
    "salida": 76,
    "nacimiento": 2007,
    "serie": "F2",
-   "nota": "F2 en 2026 (AIX Racing)"
+   "nota": "F2 en 2026 (AIX Racing)",
+   "potencial": 85
   },
   {
    "nombre": "Cian Shields",
@@ -884,7 +968,8 @@
    "salida": 75,
    "nacimiento": 2005,
    "serie": "F2",
-   "nota": "F2 en 2026 (AIX Racing)"
+   "nota": "F2 en 2026 (AIX Racing)",
+   "potencial": 81
   },
   {
    "nombre": "Hiroki Yamakoshi",
@@ -904,7 +989,8 @@
    "salida": 75,
    "nacimiento": 2006,
    "serie": "F2",
-   "nota": "F2 en 2026 (Van Amersfoort)"
+   "nota": "F2 en 2026 (Van Amersfoort)",
+   "potencial": 84
   },
   {
    "nombre": "Rafael Villagomez",
@@ -924,7 +1010,8 @@
    "salida": 76,
    "nacimiento": 2001,
    "serie": "F2",
-   "nota": "F2 en 2026 (Van Amersfoort)"
+   "nota": "F2 en 2026 (Van Amersfoort)",
+   "potencial": 80
   },
   {
    "nombre": "Laurens van Hoepen",
@@ -944,7 +1031,8 @@
    "salida": 78,
    "nacimiento": 2005,
    "serie": "F2",
-   "nota": "F2 en 2026 (Trident)"
+   "nota": "F2 en 2026 (Trident)",
+   "potencial": 85
   },
   {
    "nombre": "John Bennett",
@@ -964,7 +1052,8 @@
    "salida": 76,
    "nacimiento": 2005,
    "serie": "F2",
-   "nota": "F2 en 2026 (Trident)"
+   "nota": "F2 en 2026 (Trident)",
+   "potencial": 82
   }
  ],
  "jefes": [
@@ -1139,11 +1228,11 @@
   {
    "nombre": "Loïc Serra",
    "equipo": "ferrari",
-   "diseno": 1.0,
-   "resistencia": 0.0,
+   "diseno": 1,
+   "resistencia": 0,
    "desgaste": 0.99,
    "desarrollo": 0.06,
-   "fiabilidad": 1.0,
+   "fiabilidad": 1,
    "salario": 14,
    "inc": 1.5
   },
@@ -1152,9 +1241,9 @@
    "equipo": "redbull",
    "diseno": 1.2,
    "resistencia": -0.3,
-   "desgaste": 1.0,
+   "desgaste": 1,
    "desarrollo": 0.075,
-   "fiabilidad": 1.0,
+   "fiabilidad": 1,
    "salario": 18,
    "inc": 1
   },
@@ -1162,7 +1251,7 @@
    "nombre": "Peter Prodromou",
    "equipo": "mclaren",
    "diseno": 1.2,
-   "resistencia": 0.0,
+   "resistencia": 0,
    "desgaste": 0.96,
    "desarrollo": 0.08,
    "fiabilidad": 0.97,
@@ -1174,10 +1263,10 @@
    "nombre": "Dan Fallows",
    "equipo": "racingbulls",
    "diseno": 0.3,
-   "resistencia": 0.0,
-   "desgaste": 1.0,
+   "resistencia": 0,
+   "desgaste": 1,
    "desarrollo": 0.06,
-   "fiabilidad": 1.0,
+   "fiabilidad": 1,
    "salario": 8,
    "inc": 2,
    "nota": "cargo sin confirmar"
@@ -1187,9 +1276,9 @@
    "equipo": "alpine",
    "diseno": 0.2,
    "resistencia": 0.2,
-   "desgaste": 1.0,
+   "desgaste": 1,
    "desarrollo": 0.05,
-   "fiabilidad": 1.0,
+   "fiabilidad": 1,
    "salario": 7,
    "inc": 2,
    "nota": "director técnico ejecutivo"
@@ -1198,7 +1287,7 @@
    "nombre": "Andrea De Zordo",
    "equipo": "haas",
    "diseno": -0.2,
-   "resistencia": 0.0,
+   "resistencia": 0,
    "desgaste": 1.02,
    "desarrollo": 0.05,
    "fiabilidad": 1.02,
@@ -1210,7 +1299,7 @@
    "equipo": "audi",
    "diseno": 0.3,
    "resistencia": 0.1,
-   "desgaste": 1.0,
+   "desgaste": 1,
    "desarrollo": 0.055,
    "fiabilidad": 1.05,
    "salario": 9,
@@ -1233,7 +1322,7 @@
    "equipo": "astonmartin",
    "diseno": 0.4,
    "resistencia": 0.2,
-   "desgaste": 1.0,
+   "desgaste": 1,
    "desarrollo": 0.05,
    "fiabilidad": 1.05,
    "salario": 10,
@@ -1259,7 +1348,7 @@
    "resistencia": 0.1,
    "desgaste": 0.99,
    "desarrollo": 0.06,
-   "fiabilidad": 1.0,
+   "fiabilidad": 1,
    "salario": 8,
    "inc": 2.5
   },
@@ -1267,8 +1356,8 @@
    "nombre": "Aldo Costa",
    "equipo": null,
    "diseno": 0.6,
-   "resistencia": 0.0,
-   "desgaste": 1.0,
+   "resistencia": 0,
+   "desgaste": 1,
    "desarrollo": 0.05,
    "fiabilidad": 0.98,
    "salario": 6,
@@ -1279,9 +1368,9 @@
    "equipo": null,
    "diseno": 0.5,
    "resistencia": 0.1,
-   "desgaste": 1.0,
+   "desgaste": 1,
    "desarrollo": 0.05,
-   "fiabilidad": 1.0,
+   "fiabilidad": 1,
    "salario": 5,
    "inc": 3
   }

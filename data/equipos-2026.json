@@ -10,7 +10,7 @@
    "potencia": 1.2,
    "resistencia": 0.2,
    "desgaste": 0.97,
-   "energia": 1.0,
+   "energia": 1,
    "aireSucio": 0.95,
    "boxes": 2.3,
    "fiabilidad": 0.9,
@@ -30,7 +30,8 @@
      "agresividad": 62,
      "salida": 85,
      "nacimiento": 1998,
-     "debut": 2019
+     "debut": 2019,
+     "potencial": 94
     },
     {
      "nombre": "Kimi Antonelli",
@@ -45,13 +46,15 @@
      "agresividad": 74,
      "salida": 87,
      "nacimiento": 2006,
-     "debut": 2025
+     "debut": 2025,
+     "potencial": 96,
+     "academia": "mercedes"
     }
    ],
    "curvas": [
-    0.0,
-    0.0,
-    0.0
+    0,
+    0,
+    0
    ]
   },
   {
@@ -61,12 +64,12 @@
    "color": "#E8002D",
    "agarre": 1.72,
    "potencia": -0.06,
-   "resistencia": 0.0,
+   "resistencia": 0,
    "desgaste": 0.99,
    "energia": 0.96,
    "aireSucio": 0.94,
    "boxes": 2.3,
-   "fiabilidad": 1.0,
+   "fiabilidad": 1,
    "estrategia": 78,
    "meteo": 78,
    "pilotos": [
@@ -83,7 +86,8 @@
      "agresividad": 70,
      "salida": 83,
      "nacimiento": 1997,
-     "debut": 2018
+     "debut": 2018,
+     "potencial": 95
     },
     {
      "nombre": "Lewis Hamilton",
@@ -98,7 +102,8 @@
      "agresividad": 62,
      "salida": 85,
      "nacimiento": 1985,
-     "debut": 2007
+     "debut": 2007,
+     "potencial": 94
     }
    ],
    "curvas": [
@@ -117,7 +122,7 @@
    "resistencia": -0.4,
    "desgaste": 0.99,
    "energia": 0.97,
-   "aireSucio": 1.0,
+   "aireSucio": 1,
    "boxes": 2.2,
    "fiabilidad": 1.1,
    "estrategia": 88,
@@ -136,7 +141,8 @@
      "agresividad": 78,
      "salida": 88,
      "nacimiento": 1997,
-     "debut": 2015
+     "debut": 2015,
+     "potencial": 97
     },
     {
      "nombre": "Isack Hadjar",
@@ -151,7 +157,9 @@
      "agresividad": 72,
      "salida": 81,
      "nacimiento": 2004,
-     "debut": 2025
+     "debut": 2025,
+     "potencial": 90,
+     "academia": "redbull"
     }
    ],
    "curvas": [
@@ -167,10 +175,10 @@
    "color": "#FF8000",
    "agarre": 1.21,
    "potencia": 1.2,
-   "resistencia": 0.0,
+   "resistencia": 0,
    "desgaste": 0.96,
    "energia": 0.98,
-   "aireSucio": 1.0,
+   "aireSucio": 1,
    "boxes": 2.25,
    "fiabilidad": 0.95,
    "estrategia": 82,
@@ -189,7 +197,8 @@
      "agresividad": 62,
      "salida": 82,
      "nacimiento": 1999,
-     "debut": 2019
+     "debut": 2019,
+     "potencial": 95
     },
     {
      "nombre": "Oscar Piastri",
@@ -204,7 +213,8 @@
      "agresividad": 64,
      "salida": 82,
      "nacimiento": 2001,
-     "debut": 2023
+     "debut": 2023,
+     "potencial": 94
     }
    ],
    "curvas": [
@@ -220,8 +230,8 @@
    "color": "#6C98FF",
    "agarre": 1.2,
    "potencia": 0.47,
-   "resistencia": 0.0,
-   "desgaste": 1.0,
+   "resistencia": 0,
+   "desgaste": 1,
    "energia": 1.15,
    "aireSucio": 1.1,
    "boxes": 2.4,
@@ -242,7 +252,9 @@
      "agresividad": 78,
      "salida": 82,
      "nacimiento": 2002,
-     "debut": 2023
+     "debut": 2023,
+     "potencial": 87,
+     "academia": "redbull"
     },
     {
      "nombre": "Arvid Lindblad",
@@ -257,12 +269,14 @@
      "agresividad": 74,
      "salida": 82,
      "nacimiento": 2007,
-     "debut": 2026
+     "debut": 2026,
+     "potencial": 92,
+     "academia": "redbull"
     }
    ],
    "curvas": [
-    -0.0,
-    -0.0,
+    0,
+    0,
     0.01
    ]
   },
@@ -274,11 +288,11 @@
    "agarre": 0.86,
    "potencia": 1.2,
    "resistencia": 0.3,
-   "desgaste": 1.0,
+   "desgaste": 1,
    "energia": 1.13,
    "aireSucio": 1.1,
    "boxes": 2.45,
-   "fiabilidad": 1.0,
+   "fiabilidad": 1,
    "estrategia": 72,
    "meteo": 72,
    "pilotos": [
@@ -295,7 +309,8 @@
      "agresividad": 64,
      "salida": 82,
      "nacimiento": 1996,
-     "debut": 2017
+     "debut": 2017,
+     "potencial": 88
     },
     {
      "nombre": "Franco Colapinto",
@@ -310,7 +325,9 @@
      "agresividad": 76,
      "salida": 79,
      "nacimiento": 2003,
-     "debut": 2024
+     "debut": 2024,
+     "potencial": 88,
+     "academia": "alpine"
     }
    ],
    "curvas": [
@@ -326,7 +343,7 @@
    "color": "#9AA0A6",
    "agarre": 1.02,
    "potencia": -0.06,
-   "resistencia": 0.0,
+   "resistencia": 0,
    "desgaste": 1.02,
    "energia": 1.1,
    "aireSucio": 0.98,
@@ -348,7 +365,8 @@
      "agresividad": 66,
      "salida": 81,
      "nacimiento": 1996,
-     "debut": 2016
+     "debut": 2016,
+     "potencial": 85
     },
     {
      "nombre": "Oliver Bearman",
@@ -363,7 +381,9 @@
      "agresividad": 74,
      "salida": 82,
      "nacimiento": 2005,
-     "debut": 2024
+     "debut": 2024,
+     "potencial": 91,
+     "academia": "ferrari"
     }
    ],
    "curvas": [
@@ -401,7 +421,8 @@
      "agresividad": 58,
      "salida": 82,
      "nacimiento": 1987,
-     "debut": 2010
+     "debut": 2010,
+     "potencial": 86
     },
     {
      "nombre": "Gabriel Bortoleto",
@@ -416,7 +437,9 @@
      "agresividad": 68,
      "salida": 80,
      "nacimiento": 2004,
-     "debut": 2025
+     "debut": 2025,
+     "potencial": 89,
+     "academia": "audi"
     }
    ],
    "curvas": [
@@ -454,7 +477,8 @@
      "agresividad": 60,
      "salida": 84,
      "nacimiento": 1994,
-     "debut": 2015
+     "debut": 2015,
+     "potencial": 91
     },
     {
      "nombre": "Alexander Albon",
@@ -469,7 +493,8 @@
      "agresividad": 60,
      "salida": 82,
      "nacimiento": 1996,
-     "debut": 2019
+     "debut": 2019,
+     "potencial": 87
     }
    ],
    "curvas": [
@@ -488,7 +513,7 @@
    "resistencia": 0.3,
    "desgaste": 0.99,
    "energia": 1.12,
-   "aireSucio": 1.0,
+   "aireSucio": 1,
    "boxes": 2.4,
    "fiabilidad": 1.5,
    "estrategia": 76,
@@ -507,7 +532,8 @@
      "agresividad": 66,
      "salida": 90,
      "nacimiento": 1981,
-     "debut": 2001
+     "debut": 2001,
+     "potencial": 92
     },
     {
      "nombre": "Lance Stroll",
@@ -522,7 +548,8 @@
      "agresividad": 64,
      "salida": 82,
      "nacimiento": 1998,
-     "debut": 2017
+     "debut": 2017,
+     "potencial": 83
     }
    ],
    "curvas": [
@@ -560,7 +587,8 @@
      "agresividad": 62,
      "salida": 83,
      "nacimiento": 1990,
-     "debut": 2011
+     "debut": 2011,
+     "potencial": 86
     },
     {
      "nombre": "Valtteri Bottas",
@@ -575,7 +603,8 @@
      "agresividad": 52,
      "salida": 84,
      "nacimiento": 1989,
-     "debut": 2013
+     "debut": 2013,
+     "potencial": 85
     }
    ],
    "curvas": [

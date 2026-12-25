@@ -4,6 +4,7 @@ import type { SeasonState } from "../../sim/season";
 import { Weekend, WeekendState, raceLapsOf } from "../../sim/weekend";
 import { puPenalty } from "../../sim/powerunit";
 import { publicDriver } from "../../sim/market";
+import { academyAffinity, rating } from "../../sim/career";
 import { SESSION_NAMES, SessionKind, isRaceKind, isQualiKind, Car, Session, LongRun, TeamDef, DriverDef } from "../../sim/session";
 import { COMPOUNDS, DRY, ALL, setWear, Compound, TyreSet, compoundTag } from "../../sim/tyres";
 import { stintProfile } from "../../sim/strategy";
@@ -16,12 +17,16 @@ import { setupPlanoHtml } from "../planos";
 import { saveSeason } from "../store";
 import { Nav, SalaHandle, SalaOpciones, abrirSalaHoja, empezarFinDeSemana, flagOf, lanzarConGuarda, resultsSheet } from "./comun";
 
-/** Novatos elegibles (≤ 2 GPs) con respaldo en el mercado si `s.pool` aún no existe. */
+/** Novatos elegibles (≤ 2 GPs) con respaldo en el mercado si `s.pool` aún no existe; prioriza academia propia y socia. */
 function eligibleRookiesOf(s: SeasonState, year: number): DriverDef[] {
   const taken = new Set(TEAMS.flatMap((t) => t.pilotos.map((p) => p.abrev)));
   const mk = marketOf(s), bt = baseTeamsOf(s);
+  const myId = s.equipo ? PLAYER_TEAM_ID : s.playerTeam;
   const rawPool = s.pool ?? mk.pilotos.filter((x) => x.rol !== "titular").map((x) => publicDriver(mk, bt, x.abrev));
-  return rawPool.filter((d) => !taken.has(d.abrev) && (!d.debut || year - d.debut <= 0));
+  const rank = (d: DriverDef) => { const a = academyAffinity(d, myId); return a === "propia" ? 2 : a === "socia" ? 1 : 0; };
+  return rawPool
+    .filter((d) => !taken.has(d.abrev) && (!d.debut || year - d.debut <= 0))
+    .sort((a, b) => rank(b) - rank(a) || rating(b) - rating(a));
 }
 
 // ------------------------------------------------------------ juegos y lo que sabe el equipo
@@ -251,7 +256,12 @@ export function abrir(nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaHa
           <div style="margin-bottom:6px">Reglamento 2027 (Art. B1.7.3): cada coche debe ceder ${rookieTarget} ${rookieTarget === 1 ? "sesión" : "sesiones"} de FP1 o FP2 a un novato (≤ 2 GPs). Conserva los neumáticos y la UP del titular.</div>
           <div class="row wrap" style="gap:6px">
             <select id="rk-seat"><option value="0">Coche 1 · ${esc(mine[0].d.abrev)} (${rd[0]}/${rookieTarget})</option><option value="1">Coche 2 · ${esc(mine[1].d.abrev)} (${rd[1]}/${rookieTarget})</option></select>
-            <select id="rk-drv">${eligibleRookies.map((d) => `<option value="${esc(d.abrev)}"${st.rookieRun?.driver.abrev === d.abrev ? " selected" : ""}>${esc(d.nombre)} (${esc(d.abrev)})</option>`).join("")}</select>
+            <select id="rk-drv">${eligibleRookies.map((d) => {
+              const myId = s.equipo ? PLAYER_TEAM_ID : s.playerTeam;
+              const aff = academyAffinity(d, myId);
+              const tag = aff === "propia" ? " · 🎓 Academia" : aff === "socia" ? " · 🎓 Socio" : "";
+              return `<option value="${esc(d.abrev)}"${st.rookieRun?.driver.abrev === d.abrev ? " selected" : ""}>${esc(d.nombre)} (${esc(d.abrev)})${tag}</option>`;
+            }).join("")}</select>
             <button id="rk-set"${st.rookieRun?.session === next ? ` class="on"` : ""}>${st.rookieRun?.session === next ? "Cambiar" : `Poner en ${next}`}</button>
             ${st.rookieRun?.session === next ? `<button id="rk-clr">Quitar</button>` : ""}
           </div>
