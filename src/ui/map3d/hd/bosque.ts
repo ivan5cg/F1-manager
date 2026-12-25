@@ -57,6 +57,13 @@ export function fotografia(renderer, especies) {
     for (const p of e.partes) { p.geo.computeBoundingBox(); b.union(p.geo.boundingBox); }
     e.r = Math.max(b.max.x, -b.min.x, b.max.z, -b.min.z);
     e.alto = b.max.y - b.min.y; e.cy = (b.max.y + b.min.y) / 2; e.h = Math.hypot((b.max.y - b.min.y) / 2, e.r) * 1.01;
+    // Un abeto acaba en punta: arriba el recorte puede ser más estrecho que abajo, sin cortar ninguna rama.
+    e.punta = 0;
+    for (const p of e.partes) { const q = p.geo.attributes.position; for (let i = 0; i < q.count; i++) {
+      const t = (q.getY(i) - b.min.y) / e.alto; if (t < 0.02) continue;
+      e.punta = Math.max(e.punta, (Math.hypot(q.getX(i), q.getZ(i)) / e.r - (1 - t)) / t);
+    } }
+    e.punta = Math.min(1, e.punta + 0.06);
   }
   const color = nuevo(), relieve = nuevo(), renueva = () => { hornea("color", color); hornea("relieve", relieve); };
   renueva();
@@ -101,16 +108,18 @@ export function luzDeFotos(renderer, escena, sol) {
 /**
  * Material de los árboles de 2 triángulos. especie: columna fija con InstancedMesh; sin ella, sale de cada dato (aPie, aTono).
  * En el móvil lo que cuesta es pintar unas capas sobre otras, así que la luz va casi toda por vértice, el rectángulo se
- * ciñe al árbol y, a ras de suelo, se dejan de dibujar los árboles lejanos que otros tapan.
+ * ciñe al árbol y, a ras de suelo, se dejan de dibujar los árboles lejanos que otros tapan (ralea: solo en masas de bosque).
  */
-export function materialFoto(foto, especie: number | null) {
+export function materialFoto(foto, especie: number | null, ralea = especie === null) {
   const ns = foto.especies.length, m = new THREE.MeshBasicMaterial({ alphaTest: 0.42 });
   const caja = Array.from({ length: 4 }, (_, i) => { const e = foto.especies[i % ns]; return new THREE.Vector4(e.cy, e.h, e.r, e.alto / 2); });
   if (especie === null) m.defines = { ...m.defines, HD_SUELTO: 1 };
+  if (ralea) m.defines = { ...m.defines, HD_RALEA: 1 };
+  const punta = Array.from({ length: 4 }, (_, i) => foto.especies[i % ns].punta);
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, LUZ, { uFoto: { value: foto.color.texture }, uRelieve: { value: foto.relieve.texture }, uCaja: { value: caja }, uAerea });
+    Object.assign(sh.uniforms, LUZ, { uFoto: { value: foto.color.texture }, uRelieve: { value: foto.relieve.texture }, uCaja: { value: caja }, uPunta: { value: punta }, uAerea });
     sh.vertexShader = sh.vertexShader.replace("#include <common>", `#include <common>
-      uniform vec4 uCaja[4]; uniform float uAerea; uniform sampler2D uCielo; uniform vec3 uSolDir;
+      uniform vec4 uCaja[4]; uniform float uAerea, uPunta[4]; uniform sampler2D uCielo; varying float vCerca; uniform vec3 uSolDir;
       varying vec2 vF; varying vec3 vTono, vSol, vArriba, vLado;
       #ifdef HD_SUELTO
       attribute vec4 aPie; attribute vec4 aTono;
@@ -126,9 +135,10 @@ export function materialFoto(foto, especie: number | null) {
       float gir = step(0.5, fract(sem * 17.0)) * ${Math.floor(COLS / ns) > 1 ? ns.toFixed(1) : "0.0"};
       vec4 cj = uCaja[int(esp)];
       vec3 cen = pie + vec3(0.0, cj.x * esc, 0.0), hacia = cameraPosition - cen; float lejos = length(hacia); vec3 D = hacia / lejos;
-      #ifdef HD_SUELTO
+      vCerca = 1.0 - smoothstep(150.0, 190.0, lejos);
+      #ifdef HD_RALEA
         // a ras de suelo, de lejos solo se ven las primeras filas y las puntas: quedan menos árboles, algo más anchos
-        float quedan = max(mix(1.0, 0.18, smoothstep(120.0, 700.0, lejos)), max(uAerea, smoothstep(0.10, 0.40, D.y)));
+        float quedan = max(mix(1.0, 0.45, smoothstep(55.0, 150.0, lejos)) * mix(1.0, 0.36, smoothstep(150.0, 600.0, lejos)), max(uAerea, smoothstep(0.10, 0.40, D.y)));
         float sigue = smoothstep(0.0, 0.06, quedan - fract(sem * 53.0) * 0.94);
         esc *= sigue; float ancho = mix(1.35, 1.0, quedan);
       #else
@@ -139,7 +149,7 @@ export function materialFoto(foto, especie: number | null) {
       float fila = el < 13.0 ? 0.0 : el < 36.0 ? 1.0 : el < 64.0 ? 2.0 : 3.0;
       float ef = fila < 0.5 ? ${ELEV[0].toFixed(4)} : fila < 1.5 ? ${ELEV[1].toFixed(4)} : fila < 2.5 ? ${ELEV[2].toFixed(4)} : ${ELEV[3].toFixed(4)};
       vec2 cine = min(vec2(cj.z, cj.w * cos(ef) + cj.z * sin(ef)) * 1.03 / cj.y, vec2(1.0)); // lo que ocupa el árbol en su foto
-      vec2 q = position.xy * cine;
+      vec2 q = position.xy * cine; if (position.y > 0.0) q.x *= fila < 0.5 ? uPunta[int(esp)] : 1.0;
       float esp2 = fract(sem * 7.0) < 0.5 ? -1.0 : 1.0; // la mitad, en espejo
       vF = (vec2(esp + gir, fila) + vec2(q.x * esp2 + 0.5, q.y + 0.5) * 0.984 + 0.008) / 4.0;
       vec3 Rm = R * esp2;
@@ -151,16 +161,20 @@ export function materialFoto(foto, especie: number | null) {
       vec3 transformed = cen + (R * q.x * ancho + Up * q.y) * 2.0 * cj.y * esc;`)
       .replace("#include <project_vertex>", "vec4 mvPosition = viewMatrix * vec4(transformed, 1.0); gl_Position = projectionMatrix * mvPosition;")
       .replace("#include <worldpos_vertex>", "");
-    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D uFoto, uRelieve; uniform vec3 uSolCol; varying vec2 vF; varying vec3 vTono, vSol, vArriba, vLado;")
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D uFoto, uRelieve; uniform vec3 uSolCol; varying float vCerca; varying vec2 vF; varying vec3 vTono, vSol, vArriba, vLado;")
       .replace("#include <map_fragment>", `vec4 foto = texture2D(uFoto, vF);
-        float nivel = max(0.0, log2(max(length(dFdx(vF)), length(dFdy(vF))) * ${(COLS * LADO).toFixed(1)}));
+        vec2 gx = dFdx(vF), gy = dFdy(vF);
+        float nivel = max(0.0, log2(max(length(gx), length(gy)) * ${(COLS * LADO).toFixed(1)}));
         diffuseColor.a = foto.a * (1.0 + 0.26 * nivel);
         if (diffuseColor.a < 0.42) discard;
-        vec3 fc = foto.rgb / max(foto.a, 0.05); vec4 rl = texture2D(uRelieve, vF); vec3 rn = rl.rgb / max(rl.a, 0.05) * 2.0 - 1.0; rn.y += 0.25; rn = normalize(rn);
-        vec3 cielo = mix(vLado, vArriba, clamp(rn.y, 0.0, 1.0));
+        vec3 fc = foto.rgb / max(foto.a, 0.05); vec3 rn = vec3(0.0, 0.12, 0.42); // corta: la media de muchas hojas que miran a todas partes
+        if (vCerca > 0.0) { // de lejos el relieve no se distingue: basta una normal media
+          vec4 rl = textureGrad(uRelieve, vF, gx, gy); vec3 r1 = rl.rgb / max(rl.a, 0.05) * 2.0 - 1.0; rn = mix(rn, normalize(r1), vCerca);
+        }
+        vec3 cielo = mix(vLado * 0.8, vArriba, clamp(rn.y, 0.0, 1.0));
         diffuseColor.rgb = fc * fc * vTono * (uSolCol * max(0.0, dot(rn, vSol)) + cielo) + 0.03 * cielo; // lo último, el brillo mate de las hojas`);
   };
-  m.customProgramCacheKey = () => "hd-foto" + (especie ?? "x") + ns;
+  m.customProgramCacheKey = () => "hd-foto" + (especie ?? "x") + ns + ralea;
   return m;
 }
 /**
@@ -234,7 +248,7 @@ export async function siembra(c, foto, piezas) {
     }
     const L = d < 700 ? 420 : 1300, k = `${L}:${Math.floor(x / L)},${Math.floor(z / L)}`;
     let g = celdas.get(k); if (!g) celdas.set(k, (g = []));
-    g.push([x, y, z, s, col.r, col.g, col.b, i]); sueltos++;
+    g.push([x, y, z, s, col.r, col.g, col.b, i, d]); sueltos++;
   };
   // Corona cercana, densa, y corona lejana, con menos árboles y más grandes.
   const R1 = E * 0.62 + 700, R2 = Math.min(E * 2.2, 4600), P1 = 8.6, P2 = 17;
@@ -252,7 +266,7 @@ export async function siembra(c, foto, piezas) {
   } }
   // Sotobosque: matas en la orilla del bosque.
   const listaMatas = [];
-  for (const [x0, z0, u] of matas) for (let k = 0; k < 3; k++) {
+  for (const [x0, z0, u] of matas) for (let k = 0; k < 2; k++) {
     const x = x0 + (rnd() - 0.5) * 7, z = z0 + (rnd() - 0.5) * 7, d = c.trackDist(x, z);
     if (d > 260 || !c.libre(x, z, 1.6)) continue;
     const s = 1.6 + 2.2 * rnd() * (0.5 + u), y = c.suelo(x, z) - s * 0.32;
@@ -261,17 +275,18 @@ export async function siembra(c, foto, piezas) {
   const sectores = [], mallas = [], plano = PLANO(), usar = [plano];
   // Las hojas recortadas se pintan unas sobre otras y es lo que más cuesta en el móvil: con todas sus ramas solo van la
   // primera fila de la orilla y lo que un teleobjetivo enseña muy grande. Lo de detrás, tapado por ella, son fotos.
-  for (const [listas, px] of [[cerca, 165], [fondo, 480]]) listas.forEach((lista, i) => {
+  for (const [listas, px] of [[cerca, 210], [fondo, 480]]) listas.forEach((lista, i) => {
     if (!lista.length) return;
-    const mat = materialFoto(foto, i); usar.push(mat);
+    const mat = materialFoto(foto, i, listas === fondo); usar.push(mat); // la primera fila, siempre completa: si no, se la vería crecer
     sectores.push({ sec: new Sectores("bosque-hd", lista, piezas[i], [{ geo: plano, mat, tintable: true, sinSombra: true }], px, { lado: 50, aRatos: 8 }), arbol: true });
   });
   if (listaMatas.length) {
     const mat = materialFoto(foto, 0); usar.push(mat);
-    sectores.push({ sec: new Sectores("matas-hd", listaMatas, [{ geo: plano, mat, tintable: true, sinSombra: true }], null, 0, { lado: 90, minPx: 5, soloVista: true, aRatos: 10 }), arbol: true });
+    sectores.push({ sec: new Sectores("matas-hd", listaMatas, [{ geo: plano, mat, tintable: true, sinSombra: true }], null, 0, { lado: 90, minPx: 13, soloVista: true, aRatos: 10 }), arbol: true });
   }
   const mat = materialFoto(foto, null); usar.push(mat);
   for (const g of celdas.values()) {
+    g.sort((p, q) => p[8] - q[8]); // primero los más próximos a la pista: tapan a los de detrás y esos ya no se pintan
     const geo = new THREE.InstancedBufferGeometry(); geo.index = plano.index; geo.setAttribute("position", plano.attributes.position); geo.setAttribute("normal", plano.attributes.normal); geo.setAttribute("uv", plano.attributes.uv);
     const pie = new Float32Array(g.length * 4), ton = new Uint8Array(g.length * 4), caja = new THREE.Box3(), v = new THREE.Vector3();
     g.forEach((t, k) => {
@@ -280,7 +295,7 @@ export async function siembra(c, foto, piezas) {
     });
     geo.setAttribute("aPie", new THREE.InstancedBufferAttribute(pie, 4)); geo.setAttribute("aTono", new THREE.InstancedBufferAttribute(ton, 4, true));
     geo.instanceCount = g.length; geo.boundingSphere = caja.getBoundingSphere(new THREE.Sphere()); geo.boundingBox = caja;
-    const malla = new THREE.Mesh(geo, mat); malla.name = "bosque-hd-lejos"; malla.userData.sharedMat = true;
+    const malla = new THREE.Mesh(geo, mat); malla.name = "bosque-hd-lejos"; malla.renderOrder = 0.2; // detrás de lo macizo, que tapa mucho malla.userData.sharedMat = true;
     mallas.push(malla);
   }
   if (!await oscurece(c, masa)) return null;
