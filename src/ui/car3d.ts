@@ -988,9 +988,15 @@ WHEEL_MAT.onBeforeCompile = (sh) => {
         diffuseColor.rgb = mix(vec3(0.006), diffuseColor.rgb, mix(tinta, 0.52 * (1.0 - smoothstep(0.011, 0.024, d)), lejos));
       }
       if (vAro > 0.5 && vMetal > 0.5 && rad > 0.188 && rad < 0.227) {
-        // Degradado de la llanta, independiente de la banda del compuesto.
-        vec3 iris = 0.53 + 0.47 * cos(ang + vec3(3.2, 4.65, 5.84));
-        diffuseColor.rgb = mix(iris * iris, vec3(0.28, 0.35, 0.39), blurK) * 1.65;
+        // Medio aro azul y tres sectores de 60° en la otra mitad.
+        // El desenfoque de giro converge al promedio ponderado de las cuatro pinturas.
+        vec3 azul = vec3(0.054, 0.242, 0.905);
+        vec3 rojo = vec3(0.823, 0.058, 0.035);
+        vec3 amarillo = vec3(0.973, 0.503, 0.002);
+        vec3 verde = vec3(0.034, 0.381, 0.080);
+        vec3 sector = vLP.x >= 0.0 ? azul : abs(vLP.y) < 0.5 * rad ? amarillo : vLP.y > 0.0 ? rojo : verde;
+        vec3 promedio = (3.0 * azul + rojo + amarillo + verde) / 6.0;
+        diffuseColor.rgb = mix(sector, promedio, blurK) * 1.65;
       }
       if (vDisc > 0.5) {
         float ranura = smoothstep(0.54, 0.95, sin(ang * 32.0 + rad * 34.0));
