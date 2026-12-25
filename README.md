@@ -613,7 +613,16 @@ cada ventana ocupa menos de medio píxel, cambian sus ventanas encendidas por un
 En Ajustes se puede fijar la calidad a mano (0 a 3, o automática; fijada no baja sola), activar **«Ahorro de batería
 (30 fps)»** para limitar la tasa de fotogramas sin degradar el nivel de detalle, y encender un medidor de
 rendimiento: fotogramas por segundo (media del último segundo), calidad, escala de resolución y triángulos y llamadas
-de dibujo por fotograma. Tocando el medidor se pasa a la calidad siguiente. Si el navegador o el sistema móvil suspende
+de dibujo por fotograma. Tocando el medidor se pasa a la calidad siguiente. Los árboles y los
+yates se reparten por celdas de 220 m (`src/ui/map3d/sectores.ts`): solo se dibuja lo que cae en la vista o en la sombra, y con
+la malla ligera cuando ocupa pocos píxeles. Las vallas y las sombras de los muros se quitan cuando ya no se distinguen.
+
+**Medir el 3D**: con el medidor encendido antes de abrir el 3D, las opciones de la sesión guardan en un JSON lo medido (fotogramas,
+percentiles, pausas y memoria de GPU por cámara, clima y calidad). «Prueba de rendimiento 3D», en Ajustes, abre `banco.html`: repite la misma carrera con las
+mismas cámaras para comparar el dibujo de antes y el de ahora, las calidades, cada efecto o el cambio de circuito.
+`node scripts/banco-3d.mjs sectores:monaco` la lanza en el ordenador. Nada se envía fuera del dispositivo.
+
+Si el navegador o el sistema móvil suspende
 el contexto WebGL al cambiar de aplicación y no logra restaurarlo al volver, la vista salta al mapa 2D con un aviso para
 evitar la pantalla negra.
 

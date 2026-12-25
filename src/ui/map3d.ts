@@ -49,6 +49,8 @@ import { PasoBoxes, T_ESPERA, alzaCalle, calleReal, calleSintetica, crearRecorri
 import { buildTrackData, sampleTrack, lateralDe, pitCorridoOf, sitioCoche, arrAt as arrAtTrack, pitRampOf, pitBoxRampOf, pitLaneOffOf, pitCocheOf, pitDesnivelOf, pitTunnelYOf, pitCruceOf, pitLadoOf } from "./map3d/trazado";
 import { cargaTramos, tramosCargados } from "./map3d/tramosCircuito";
 import { pideTramos } from "./map3d/reconstruidos";
+import { Sectores, lejosDe } from "./map3d/sectores";
+import { cuentaGpu } from "./map3d/diagnostico";
 
 const escalaMonoplazaAerea1a1 = (visualW, wReal, wOv) => {
   const denom = wOv - wReal;
@@ -99,6 +101,7 @@ const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t 
  *  · ghosts(): [{ s, text, color }] con los fantasmas de parada;
  *  · quality (opcional): calidad fija de 0 a 3, sin memoria y sin bajar sola (pruebas, o fijada a mano en Ajustes);
  *  · autoTv (opcional): realiza la cámara Tele con dirección automática (salida, boxes, incidentes, batallas);
+ *  · medirGpu (opcional): cuenta la memoria de GPU que se reserva, para el diagnóstico;
  *  · debug (opcional, solo pruebas): { view: { pos, look, fov, s? } } pone la cámara a mano, relativa al coche seguido
  *    (o al punto s de la pista); en el mismo objeto se dejan algunos datos internos para comprobarlos.
  * Devuelve { beforeStep, draw, idle, audioView, stats, setQuality, moving, lastIncident, replay, stopReplay, replaying,
@@ -140,6 +143,7 @@ const glc = opt.canvas;
 let renderer;
 try { renderer = new THREE.WebGLRenderer({ canvas: glc, antialias: true, powerPreference: "high-performance" }); }
 catch (e) { throw new Error("sin WebGL"); }
+const gpu = opt.medirGpu ? cuentaGpu(renderer.getContext()) : null;
 // La escena se calcula en luz lineal y con valores por encima de 1 (el sol, los focos); la curva de tonos
 // la lleva a pantalla. La «neutra» comprime solo los brillos: los colores de los equipos salen como son.
 renderer.toneMapping = THREE.NeutralToneMapping;
@@ -3186,6 +3190,7 @@ function buildWorld() {
       boats.forEach(([x, z, L, a], k) => { bm.setMatrixAt(k, mb.compose(vv.set(x, T.env.sea + 0.1, z), qq.setFromAxisAngle(yAx, a), sc3.set(L, L, L))); });
       bm.castShadow = true; bm.frustumCulled = false;
       bm.name = "yates";
+      bm.userData.barcos = boats;
       boatMeshRef = bm;
     }
   }
@@ -5303,7 +5308,8 @@ function buildWorld() {
   }
   dObj.kit = trackKit.sitios; dObj.casetas = casetas;
   if (ferrisWheel) trackKit.setFerrisTarget(ferrisWheel);
-  const curWorld = { texturaContacto, all, trackKit, realPit, cityRoofs, brakeBoards, props, propsList, updateSausages, trees: treeMesh, treeMeshes: treeMesh ? [treeMesh] : [], treeLod: null, townLights, sparkMesh, fists, chk, beams, towers, night, lampPos, debris, marsh, crane, blank, gant, glit, markMesh, posts, flags, scCar, scBar, road, cars, wheels, crewS, crewC, jacks, loose, puffs, blobs, spray, discs, rings, ghostRings, lamps, poles, halos, decals, steer, torso, carIdx, c2src: c2a.slice(), hlsA: hla, hlsB: hlb, hlA: CAR_LO.attributes.aHelm, hlB: CAR_LO.attributes.aHelm2, hlAH: CAR_GEO.attributes.aHelm, hlBH: CAR_GEO.attributes.aHelm2, carsHi, wheelsHi, col2: CAR_LO.attributes.aCol2, livSrc, carData: CAR_LO.attributes.aCarData, col2H: CAR_GEO.attributes.aCol2, carDataH: CAR_GEO.attributes.aCarData, brakeH, brakeL, wheelFxH, wheelFxL, cell: dg.attributes.aCell };
+  const curWorld = { texturaContacto, all, trackKit, realPit, cityRoofs, brakeBoards, props, propsList, updateSausages, trees: treeMesh, treeMeshes: treeMesh ? [treeMesh] : [], sectores: [], townLights, sparkMesh, fists, chk, beams, towers, night, lampPos, debris, marsh, crane, blank, gant, glit, markMesh, posts, flags, scCar, scBar, road, cars, wheels, crewS, crewC, jacks, loose, puffs, blobs, spray, discs, rings, ghostRings, lamps, poles, halos, decals, steer, torso, carIdx, c2src: c2a.slice(), hlsA: hla, hlsB: hlb, hlA: CAR_LO.attributes.aHelm, hlB: CAR_LO.attributes.aHelm2, hlAH: CAR_GEO.attributes.aHelm, hlBH: CAR_GEO.attributes.aHelm2, carsHi, wheelsHi, col2: CAR_LO.attributes.aCol2, livSrc, carData: CAR_LO.attributes.aCarData, col2H: CAR_GEO.attributes.aCol2, carDataH: CAR_GEO.attributes.aCarData, brakeH, brakeL, wheelFxH, wheelFxL, cell: dg.attributes.aCell };
+  curWorld.finos = all.filter((o) => o.userData?.tramoLocal && o.castShadow);
   world = curWorld;
   applyEditorLayers();
   syncTreeShadows();
@@ -5352,51 +5358,22 @@ function buildWorld() {
       const spScale = { leaf: 1.05, pine: 1.16, palm: 0.72 };
       const tintB = new THREE.Color(bio.tintB), tc = new THREE.Color();
       const tm = new THREE.Matrix4(), tp = new THREE.Vector3(), tq = new THREE.Quaternion(), ts = new THREE.Vector3(), uy = new THREE.Vector3(0, 1, 0);
-      const newMeshes = [], lodHi = [], lodLo = [];
-      const tinyNow = cars.geometry === CAR_MIN;
-      const buildInst = (parts, list, scMul, visible) => {
-        const out = [];
-        // Dividir vegetación en 4 cuadrantes espaciales (2×2) con boundingSphere para habilitar frustumCulled = true
-        const quads = [[], [], [], []];
-        for (const t of list) quads[(t[0] >= 0 ? 1 : 0) + (t[2] >= 0 ? 2 : 0)].push(t);
-        const bb = new THREE.Box3(), bv = new THREE.Vector3();
-        for (const qList of quads) {
-          if (!qList.length) continue;
-          qList.sort((a, b) => (b[7] ?? 1) - (a[7] ?? 1));
-          const aerialCount = qList.reduce((acc, t) => acc + ((t[7] ?? 1) ? 1 : 0), 0);
-          bb.makeEmpty();
-          for (const t of qList) {
-            const r = Math.max(12, T.Wov * 1.05 * scMul * t[3] * 1.4);
-            bb.expandByPoint(bv.set(t[0] - r, t[1] - 4, t[2] - r));
-            bb.expandByPoint(bv.set(t[0] + r, t[1] + r * 2.2, t[2] + r));
-          }
-          const bs = bb.getBoundingSphere(new THREE.Sphere());
-          for (const pt of parts) {
-            const im = new THREE.InstancedMesh(pt.geo, pt.mat, qList.length);
-            im.userData.sharedGeo = true; im.userData.sharedMat = true;
-            im.userData.aerialCount = aerialCount; im.userData.fullCount = qList.length;
-            im.boundingSphere = bs.clone();
-            im.frustumCulled = true; im.castShadow = treeCastShadowNow(); im.receiveShadow = true; im.visible = visible;
-            im.count = tinyNow ? aerialCount : qList.length;
-            im.name = "arboles";
-            for (let i = 0; i < qList.length; i++) {
-              const t = qList[i], s = T.Wov * 1.05 * scMul * t[3];
-              tm.compose(tp.set(t[0], t[1], t[2]), tq.setFromAxisAngle(uy, t[5]), ts.set(s, s, s));
-              im.setMatrixAt(i, tm);
-              if (pt.tintable) {
-                // Tono compartido por rodales y variación individual sin alterar la semilla ni las instancias.
-                const tono = 0.55 * vnoise(t[0] / 65, t[2] / 65) + 0.45 * t[4];
-                tc.setHex(bio.tintA).lerp(tintB, tono);
-                tc.r *= 0.39 + 0.54 * tono;
-                tc.g *= 0.57 + 0.38 * tono;
-                tc.b *= 1.45 - 0.34 * tono;
-                im.setColorAt(i, tc);
-              }
-            }
-            scene.add(im); all.push(im); newMeshes.push(im); out.push(im);
-          }
-        }
-        return out;
+      const nuevos = [];
+      /** Reparte los árboles por celdas (map3d/sectores.ts). lejos: malla ligera, si la especie la tiene. */
+      const planta = (cerca, lejos, list, scMul) => {
+        nuevos.push(new Sectores("arboles", list.map((t) => {
+          const s = T.Wov * 1.05 * scMul * t[3], r = Math.max(12, s * 1.4);
+          // Tono compartido por rodales y variación individual sin alterar la semilla ni las instancias.
+          const tono = 0.55 * vnoise(t[0] / 65, t[2] / 65) + 0.45 * t[4];
+          tc.setHex(bio.tintA).lerp(tintB, tono);
+          tc.r *= 0.39 + 0.54 * tono;
+          tc.g *= 0.57 + 0.38 * tono;
+          tc.b *= 1.45 - 0.34 * tono;
+          return {
+            matriz: tm.compose(tp.set(t[0], t[1], t[2]), tq.setFromAxisAngle(uy, t[5]), ts.set(s, s, s)).clone(),
+            x: t[0], y: t[1], z: t[2], radio: r, alto: r * 2.2, tam: s * 1.1, color: tc.clone(), aerea: !!(t[7] ?? 1),
+          };
+        }), cerca, lejos, ARBOL_PX));
       };
       for (const [k, list] of buckets) {
         if (!list.length) continue;
@@ -5405,26 +5382,19 @@ function buildWorld() {
           // Palmeras cercanas (< 75 m de la pista) usan malla .glb detallada; las de fondo usan LOD ligero (~40 tris)
           const nearPalms = [], farPalms = [];
           for (const t of list) (trackDist(t[0], t[2]) < 75 ? nearPalms : farPalms).push(t);
-          if (nearPalms.length) {
-            lodHi.push(...buildInst(tpl.hi, nearPalms, scMul, !tinyNow));
-            lodLo.push(...buildInst(tpl.lo, nearPalms, scMul, tinyNow));
-          }
-          if (farPalms.length) buildInst(tpl.lo, farPalms, scMul, true);
-        } else if (tpl.lo) {
-          lodHi.push(...buildInst(tpl.hi, list, scMul, !tinyNow));
-          lodLo.push(...buildInst(tpl.lo, list, scMul, tinyNow));
-        } else {
-          buildInst(tpl.hi, list, scMul, true);
-        }
+          if (nearPalms.length) planta(tpl.hi, tpl.lo, nearPalms, scMul);
+          if (farPalms.length) planta(tpl.lo, null, farPalms, scMul);
+        } else planta(tpl.hi, tpl.lo, list, scMul);
       }
+      for (const sec of nuevos) for (const m of sec.mallas) add(m);
       // retirar el sustituto procedural
       scene.remove(treeMesh);
       const idxAll = all.indexOf(treeMesh); if (idxAll >= 0) all.splice(idxAll, 1);
       treeMesh.userData.near?.dispose(); treeMesh.userData.far?.dispose();
       treeMesh.material?.dispose();
       curWorld.trees = null;
-      curWorld.treeMeshes = newMeshes;
-      curWorld.treeLod = lodLo.length ? { hi: lodHi, lo: lodLo } : null;
+      curWorld.treeMeshes = [];
+      curWorld.sectores.push(...nuevos.map((sec) => ({ sec, arbol: true })));
     });
   }
   modLoadCrewModels().then((cr) => {
@@ -5443,16 +5413,21 @@ function buildWorld() {
   if (boatMeshRef) {
     modLoadYachtModel().then((y) => {
       if (!y || !alive3d || world !== curWorld) return;
-      const oldMat = boatMeshRef.material;
       const maxAniso = Math.min(4, renderer.capabilities.getMaxAnisotropy());
       const mat = y.mat.clone();
       if (y.mat.map) mat.map = cloneTemplateTex(y.mat.map, maxAniso, envResDispose);
-      envResDispose.push(mat);
-      boatMeshRef.geometry = y.geo;
-      boatMeshRef.material = mat;
-      boatMeshRef.userData.sharedGeo = true;
-      boatMeshRef.userData.sharedMat = true;
-      oldMat?.dispose();
+      const matLejos = boatMeshRef.material;
+      envResDispose.push(mat, matLejos);
+      // De cerca, el yate de Blender (2333 triángulos). De lejos, la silueta con la que arranca el mapa.
+      const sec = new Sectores("yates", boatMeshRef.userData.barcos.map(([x, z, L], k) => {
+        const matriz = new THREE.Matrix4(); boatMeshRef.getMatrixAt(k, matriz);
+        return { matriz, x, y: T.env.sea, z, radio: L * 0.6, alto: L * 0.6, tam: L };
+      }), [{ geo: y.geo, mat }], [{ geo: BOAT_GEO, mat: matLejos }], YATE_PX);
+      scene.remove(boatMeshRef);
+      const i = all.indexOf(boatMeshRef); if (i >= 0) all.splice(i, 1);
+      boatMeshRef.dispose();
+      for (const m of sec.mallas) add(m);
+      curWorld.sectores.push({ sec, arbol: false });
     });
   }
   U.uL.value = T.L;
@@ -5794,14 +5769,14 @@ function render2() {
   renderer.setRenderTarget(post.rt); renderer.render(scene, camera);
   renderer.setRenderTarget(null);
   if (post.ao) {
-    post.ao.enabled = q >= 3;
+    post.ao.enabled = q >= 3 && prueba.ao !== false;
     if (post.ao.enabled && Math.abs(aoRadius - lastAoRadius) > 1e-4) {
       lastAoRadius = aoRadius;
       post.ao.updateGtaoMaterial({ radius: aoRadius });
     }
   }
   if (post.dof) {
-    post.dof.enabled = q >= 3 && dofK > 0.02;
+    post.dof.enabled = q >= 3 && dofK > 0.02 && prueba.dof !== false;
     if (post.dof.enabled) {
       const u = post.dof.uniforms, h = post.rt.height;
       u.uNear.value = camera.near; u.uFar.value = camera.far; u.uFocus.value = dofFocus; u.uRange.value = Math.max(10, dofFocus * 0.12);
@@ -5835,6 +5810,7 @@ function syncTreeShadows() {
   const cast = treeCastShadowNow();
   for (const tr of world.treeMeshes || []) tr.castShadow = cast;
 }
+let prueba = {}; // banco.html: efectos apagados o cambiados a mano (setPrueba)
 function applyQuality() {
   if (q >= 2 && !canPost) q = 1;
   const box = opt.box, w = box.clientWidth, h = box.clientHeight;
@@ -5858,7 +5834,8 @@ function applyQuality() {
   sun.castShadow = q > 0;
   skyU.uVol.value = [3, 5, 8, 12][q];
   const useCsm = q >= 3 && isDesktop;
-  const ms = useCsm ? 2048 : (!isDesktop ? Math.min(2048, Q_SHADOW[q]) : Q_SHADOW[q]);
+  let ms = useCsm ? 2048 : (!isDesktop ? Math.min(2048, Q_SHADOW[q]) : Q_SHADOW[q]);
+  if (prueba.sombra && sun.castShadow) ms = Math.min(prueba.sombra, renderer.capabilities.maxTextureSize);
   if (sun.shadow.mapSize.x !== ms) { sun.shadow.mapSize.set(ms, ms); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
   if (useCsm) {
     if (sunFar.shadow.mapSize.x !== 2048) { sunFar.shadow.mapSize.set(2048, 2048); if (sunFar.shadow.map) { sunFar.shadow.map.dispose(); sunFar.shadow.map = null; } }
@@ -7207,13 +7184,37 @@ function drawFlags(now, W, k) {
 // esos, cuáles están lejos (la distancia se divide por lo que ha crecido la maqueta). Solo si algo cambia se rehacen los
 // índices: sigue siendo una única llamada de dibujo (y otra para la sombra).
 const PROP_FAR = [170, 220, 300, 380]; // metros (a escala real) a partir de los que un tramo va sin detalle, por calidad
+const ARBOL_PX = 46, YATE_PX = 50; // píxeles CSS por debajo de los que basta la malla ligera (árbol, eslora)
 const _fr = new THREE.Frustum(), _pm = new THREE.Matrix4();
-function propLod(uS) {
+let sinSectores = false; // banco.html: dibuja como antes de recortar por sectores, para comparar
+/** Lo que ven la cámara y las luces con sombra en este fotograma. */
+function vistaActual() {
+  _pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); _fr.setFromProjectionMatrix(_pm);
+  const sombras = [];
+  for (const l of [sun, sunFar]) if (l.castShadow && l.visible) { l.updateMatrixWorld(); l.target.updateMatrixWorld(); l.shadow.updateMatrices(l); sombras.push(l.shadow.getFrustum()); }
+  return { camara: _fr, sombras, posicion: camera.position, pxPorMetro: _boxH / (2 * Math.tan(camera.fov * Math.PI / 360)), aerea: world.cars.geometry === CAR_MIN, clasico: sinSectores };
+}
+/** Árboles y yates por celdas, y las defensas y vallas de los tramos que de lejos no llegan a verse. */
+function sectoresLod(v) {
+  const arbolSombra = treeCastShadowNow();
+  for (const { sec, arbol } of world.sectores) sec.actualiza({ ...v, sombras: arbol && !arbolSombra ? [] : v.sombras, entero: !arbol });
+  // La sombra de un muro o de una valla se pierde cuando un téxel del mapa de sombras mide más que ellos.
+  const texel = 2 * sun.shadow.camera.right / sun.shadow.mapSize.x;
+  finoSinSombra = lejosDe(1 / texel, TEXEL_FINO, finoSinSombra);
+  for (const o of world.finos) {
+    o.castShadow = sinSectores || !finoSinSombra;
+    if (o.userData.editorLayer !== "vallas") continue;
+    if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+    const e = o.geometry.boundingSphere, px = v.pxPorMetro / Math.max(1, e.center.distanceTo(v.posicion) - e.radius);
+    o.userData.lejos = lejosDe(px, VALLA_PX, o.userData.lejos ?? null);
+    o.visible = editorLayers.vallas !== false && (sinSectores || !o.userData.lejos);
+  }
+}
+const TEXEL_FINO = 1, VALLA_PX = 0.8; // téxeles de sombra y píxeles CSS por metro por debajo de los que ya no se ven
+let finoSinSombra = null;
+function propLod(uS, v) {
   const list = world?.propsList || (world?.props ? [world.props] : []);
   if (!list.length) return;
-  _pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); _fr.setFromProjectionMatrix(_pm);
-  let sf = null;
-  if (sun.castShadow) { sun.updateMatrixWorld(); sun.target.updateMatrixWorld(); sun.shadow.updateMatrices(sun); sf = sun.shadow.getFrustum(); }
   const far2 = ((DBG.propFar ?? PROP_FAR[q]) * uS) ** 2;
   const fineQ = q >= 2 ? 1 : 0;
   for (const pm of list) {
@@ -7222,7 +7223,8 @@ function propLod(uS) {
     let changed = false;
     for (let c = 0; c < chunks.length; c++) {
       const ch = chunks[c], b = ch.box;
-      const st = b.isEmpty() || !(DBG.noCull || _fr.intersectsBox(b) || (sf && sf.intersectsBox(b))) ? 0 : b.distanceToPoint(camera.position) ** 2 > far2 ? 1 : 2;
+      const st = b.isEmpty() || !(DBG.noCull || _fr.intersectsBox(b) || v.sombras.some((f) => f.intersectsBox(b))) ? 0
+        : b.distanceToPoint(camera.position) ** 2 > far2 * (sinSectores ? 1 : state[c] === 1 ? 0.8 : state[c] === 2 ? 1.25 : 1) ? 1 : 2; // entra y sale a distancias distintas
       if (st !== state[c]) { state[c] = st; changed = true; }
     }
     if (L.fine !== fineQ) { L.fine = fineQ; changed = true; }
@@ -7257,7 +7259,6 @@ function draw3d(dt, now) {
   record(list, W);
   U.uW.value = W; U.uS.value = Math.max(1, W / W_REAL);
   world.updateSausages?.(W);
-  if (!DBG.noLod) propLod(U.uS.value);
   U.uDetail.value = clamp((T.Wov * 0.8 - curVisualW) / Math.max(1, T.Wov * 0.8 - W_REAL), 0, 1);
   updateWet(now); updateCloud(dt, now); updateLight(dt, now);
   if (!isPaused()) U.uTime.value = (U.uTime.value + dt * (replay ? REPLAY_SPEED : 1)) % 1000;
@@ -7278,13 +7279,6 @@ function draw3d(dt, now) {
     if (tr) {
       tr.geometry = tiny ? tr.userData.far : tr.userData.near; // los árboles, igual
       if (tr.userData.aerialCount !== undefined) tr.count = tiny ? tr.userData.aerialCount : tr.userData.fullCount;
-    }
-    for (const m of world.treeMeshes || []) {
-      if (m.userData?.aerialCount !== undefined) m.count = tiny ? m.userData.aerialCount : m.userData.fullCount;
-    }
-    if (world.treeLod) {
-      for (const m of world.treeLod.hi) m.visible = !tiny;
-      for (const m of world.treeLod.lo) m.visible = tiny;
     }
     for (const b of world.brakeBoards || []) b.visible = !tiny;
   }
@@ -7622,6 +7616,7 @@ function draw3d(dt, now) {
       mu.uLum.value = 0.35 + 0.65 * dayK + 0.25 * U.uFlood.value;
     }
   }
+  if (!DBG.noLod) { const v = vistaActual(); propLod(U.uS.value, v); sectoresLod(v); }
   render();
   // rótulos tocables y enriquecidos de cerca (posición + compuesto)
   const w = _boxW || opt.box.clientWidth, h = _boxH || opt.box.clientHeight, close = W < 12;
@@ -7792,11 +7787,12 @@ function audioView(now) {
 const onCtxLost = (e) => {
   e.preventDefault();
   ctxLost = true;
+  gpu?.vacia();
   opt.onContextLost?.();
 };
 const onCtxRestored = () => {
   ctxLost = false;
-  if (post) { post.rt.dispose(); post.composer.dispose(); post.ao.dispose(); post.bloom.dispose(); post = null; }
+  if (post) { post.rt.dispose(); post.composer.dispose(); post.ao?.dispose(); post.bloom.dispose(); post = null; }
   hdriCache.clear();
   envHdriU.uHdriA.value = envHdriU.uHdriB.value = _dummyTex;
   envHdriU.uHdriMix.value = 1; envHdriU.uHdriHas.value = 0;
@@ -7888,9 +7884,9 @@ return {
       }
       renderer.setRenderTarget(null);
       if (q >= 2 && post) {
-        post.ao.enabled = false;
+        if (post.ao) post.ao.enabled = false;
         postOtros = mide(() => { post.composer.render(); });
-        if (q >= 3) {
+        if (q >= 3 && post.ao) {
           post.ao.enabled = true;
           post.ao.updateGtaoMaterial({ radius: aoRadius });
           const rAo = mide(() => { post.composer.render(); });
@@ -7928,7 +7924,7 @@ return {
     const cochesDetalle = {};
     const kitRoot = scene.getObjectByName("track_kit");
     const cocheSet = world ? new Set([world.cars, world.carsHi, world.wheels, world.wheelsHi, world.steer, world.torso, world.decals, world.blobs, world.scCar, world.scBar, mirrorL, mirrorR, dashMesh]) : new Set();
-    const arbolSet = world ? new Set([world.trees, ...(world.treeMeshes || []), ...(world.treeLod?.hi || []), ...(world.treeLod?.lo || [])].filter(Boolean)) : new Set();
+    const arbolSet = world ? new Set([world.trees, ...(world.treeMeshes || [])].filter(Boolean)) : new Set();
     const enKit = (o) => !!(kitRoot && esHijo(o, kitRoot));
 
     scene.traverseVisible((o) => {
@@ -7965,6 +7961,12 @@ return {
   },
   /** Prueba de rendimiento (banco.html): texturas altas sí o no, y la memoria de GPU de texturas y geometría. */
   setTexAlta,
+  /** banco.html: sectores: false dibuja como antes de recortar por sectores; sombra (lado del mapa), ao y dof aíslan su coste. */
+  setPrueba(p = {}) { sinSectores = p.sectores === false; prueba = p; applyQuality(); },
+  /** Memoria de GPU reservada, por clases y con el pico (con opt.medirGpu). */
+  memoria: () => gpu?.lee() ?? null,
+  /** Lo que hay que saber de la escena para comparar dos medidas. */
+  escena: () => ({ cam: camMode, lluvia: rainHere > 0.05, calidad: q, pedida: fixedQ ?? "auto", ancho: renderer.domElement.width, alto: renderer.domElement.height, sombra: sun.castShadow ? sun.shadow.mapSize.x : 0 }),
   gpuMem: () => ({ detalle: detGpuBytes(), texturas: renderer.info.memory.textures, geometrias: renderer.info.memory.geometries }),
   /** Fija la calidad (0 a 3) o la deja automática (undefined): la automática empieza en la que recuerda el dispositivo. */
   setQuality(v) {
@@ -8286,7 +8288,7 @@ return {
     _dummyTex.dispose();
     if (sunFar.shadow.map) { sunFar.shadow.map.dispose(); sunFar.shadow.map = null; }
     envScene.children[0].material.dispose(); envCube.dispose(); if (envRT) envRT.dispose(); pmrem.dispose();
-    if (post) { post.rt.dispose(); post.composer.dispose(); post.ao.dispose(); post.bloom.dispose(); post.dof?.dispose?.(); post.grade?.dispose?.(); }
+    if (post) { post.rt.dispose(); post.composer.dispose(); post.ao?.dispose(); post.bloom.dispose(); post.dof?.dispose?.(); post.grade?.dispose?.(); }
     renderer.dispose(); renderer.forceContextLoss();
     opt.labels.innerHTML = "";
   },

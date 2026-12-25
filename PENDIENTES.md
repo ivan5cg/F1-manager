@@ -14,7 +14,7 @@ Cuando algo se termine, quítalo de aquí y anótalo en el plan correspondiente.
 
 ## 3D · Calidad HD en móvil
 
-- [ ] [Plan HD para el Xiaomi 15T Pro](docs/PLAN-HD-15T-PRO.md). Medir primero la PWA en el teléfono y preparar el piloto de Spa y Mónaco con descarga opcional y comparativas.
+- [ ] [Plan HD para el Xiaomi 15T Pro](docs/PLAN-HD-15T-PRO.md). Fase 1 programada. Falta pasar en el teléfono Ajustes → «Prueba de rendimiento 3D» (antes y después en Mónaco y Spa, y qué cuesta cada efecto). Con esos datos, el piloto de Spa y Mónaco con descarga opcional.
 
 ## 3D · Relieve DTM (`PLAN-OVERTURE-DTM.md`, sección 3)
 
