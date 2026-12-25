@@ -143,7 +143,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       <div class="leftcol"><div class="tower" id="tower"></div><div class="toast" id="toast" title="Dirección de carrera y meteo"${race ? " hidden" : ""}></div></div>
       <div class="side${race ? "" : " timed"}">
         <div class="mapbox"><canvas id="map" title="Toca un coche para seguirlo.${sess.aidShort ? ` Línea discontinua: zona de ${sess.aidShort === "DRS" ? "DRS" : "modo adelantamiento"} ·` : ""} naranja: frenada donde se adelanta${race ? " · círculo discontinuo: dónde estaría tu piloto si parase ahora" : ""}"></canvas><canvas id="map3d" hidden aria-label="Mapa 3D"></canvas><div class="carga3d" id="carga3d" role="status" hidden>Preparando el 3D<i></i></div><div class="lbl3d" id="lbl3d" hidden></div><div class="drvchips" id="drvchips"></div><div class="selchip" id="selchip"></div>${race ? `<div class="hudflag" id="hudflag" hidden></div>` : ""}<button class="perf3" id="perf3" hidden title="Rendimiento del mapa 3D. Toca para cambiar la calidad (automática, 0, 1, 2, 3)"></button><div class="flyov" id="flyov"></div>${race ? `<div class="hudbl"><div class="tvg" id="tvg" hidden></div><div class="tvmsg" id="tvmsg" hidden></div></div><div class="hudial" id="hudial" hidden></div>` : `<div class="tvg" id="tvg" hidden></div>`}<div class="bighud" id="bighud" hidden><div class="minitower" id="minitower"></div><div class="bigbar" id="bigbar"></div></div><div class="obmini" id="obmini" hidden aria-hidden="true"></div><button class="camb" id="camb" title="Cámara: en 2D sigue al coche; en 3D abre el menú de cámaras" aria-label="Cámara" aria-expanded="false"><svg viewBox="0 0 20 16" width="20" height="16" aria-hidden="true"><rect x="1" y="3" width="13" height="10" rx="2" fill="currentColor"/><path d="M14.5 7 19 4.5v7L14.5 9z" fill="currentColor"/></svg><span id="camn"></span></button><div class="campop" id="campop" hidden role="menu" aria-label="Cámaras 3D"></div><button class="repb" id="repb" hidden title="Volver a ver el último percance a cámara lenta" aria-label="Repetición del último percance">↺</button><button class="m3b" id="m3b" title="Cambia entre el mapa 2D y el 3D" aria-label="Mapa en 3D" aria-pressed="false">3D</button><button class="bigb" id="bigb" title="Amplía el mapa sobre la clasificación" aria-label="Ampliar el mapa" aria-pressed="false"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="2"/></svg></button></div>
-        ${race ? "" : `<canvas id="gapstrip" class="gapstrip" title="Coches en pista alrededor de tu piloto, o de la salida de boxes si los tuyos están en el garaje (en segundos): los de delante a la derecha, los de detrás a la izquierda. Brillantes: en vuelta lanzada; apagados: vuelta de salida, de enfriamiento o de entrada."></canvas>`}
+        ${race ? `<canvas id="gapline" class="gapline" title="Toda la parrilla en una vuelta: el líder a la izquierda; los tuyos, en blanco. El círculo es dónde saldría tu piloto si parase ahora. Toca un coche para seguirlo."></canvas>` : `<canvas id="gapstrip" class="gapstrip" title="Coches en pista alrededor de tu piloto, o de la salida de boxes si los tuyos están en el garaje (en segundos): los de delante a la derecha, los de detrás a la izquierda. Brillantes: en vuelta lanzada; apagados: vuelta de salida, de enfriamiento o de entrada."></canvas>`}
         <div class="wxbox" id="wx"></div>
         <div id="lapban"${race ? " hidden" : ""}></div>
         <div class="ticker" id="ticker"${race ? " hidden" : ""}></div>
@@ -1112,7 +1112,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
   function select(id: number | null) {
     selId = id !== null && id === selId ? null : id;
     m3?.selChanged();
-    renderSel(); renderDrvChips(); renderBigHud(); renderTower(); drawMap(); drawStrip();
+    renderSel(); renderDrvChips(); renderBigHud(); renderTower(); drawMap(); drawStrip(race ? "gapline" : "gapstrip");
   }
   const L = track.length;
   const modL = (s: number) => ((s % L) + L) % L;
@@ -1544,12 +1544,14 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
   // ---------------------------------------------------- franja de huecos (carrera)
   // Toda la parrilla en una vuelta, el líder a la izquierda: se ven los huecos libres y dónde
   // caería tu piloto si parase ahora (círculo discontinuo con la posición de salida).
-  let stripPts: { id: number; x: number }[] = [];
+  // En carrera hay dos: una línea fina bajo el mapa, sin rótulos, y la completa en el Muro.
+  type StripPts = { id: number; x: number }[];
+  const stripPts = new WeakMap<HTMLCanvasElement, StripPts>();
   /**
    * Libres y clasificación: los coches en pista alrededor de tu piloto (o del que sigues), en segundos de vuelta,
    * para encontrar huecos limpios. Delante a la derecha, detrás a la izquierda; con el circuito dando la vuelta entera.
    */
-  function drawPosStrip(g: CanvasRenderingContext2D, W: number, H: number) {
+  function drawPosStrip(g: CanvasRenderingContext2D, W: number, H: number): StripPts {
     const onTrack = sess.cars.filter((c) => c.loc === "track");
     const sel = selCar();
     const ref = (sel && sel.loc === "track" ? sel : null) ?? mine().find((c) => c.loc === "track") ?? null;
@@ -1563,7 +1565,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     // sin coche tuyo en pista, el centro es la salida del pit-lane: para elegir cuándo salir con la pista libre
     const refS = ref ? ref.s : track.pit.exit;
     const L = track.length;
-    const pts: typeof stripPts = [];
+    const pts: StripPts = [];
     const near: { c: Car; dt: number }[] = [];
     for (const c of onTrack) {
       if (c === ref) continue;
@@ -1611,19 +1613,19 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       g.fillStyle = c.run?.phase === "push" ? "#fff" : "#8b8f97";
       g.fillText(`${c.d.abrev} ${dt > 0 ? "+" : "−"}${Math.abs(dt).toFixed(0)}`, lx, 8);
     }
-    stripPts = pts;
+    return pts;
   }
-  function drawStrip() {
-    const cv = document.getElementById("gapstrip") as HTMLCanvasElement | null;
-    if (!cv || wide) return;
+  function drawStrip(id: "gapstrip" | "gapline" = "gapstrip") {
+    const cv = document.getElementById(id) as HTMLCanvasElement | null, fina = id === "gapline";
+    if (!cv) return;
     const dpr = window.devicePixelRatio || 1;
-    const W = cv.clientWidth, H = 34;
-    if (W < 20) return;
+    const W = cv.clientWidth, H = fina ? 18 : 34;
+    if (W < 20) return; // oculta (torre o mapa ampliados)
     if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = H * dpr; }
     const g = cv.getContext("2d")!;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, W, H);
-    if (!race) { drawPosStrip(g, W, H); return; }
+    if (!race) { stripPts.set(cv, drawPosStrip(g, W, H)); return; }
     const rows = sess.intervals().filter((r) => r.car.loc !== "out" && r.car.loc !== "fin");
     const lead = rows[0]?.car;
     // la vuelta de referencia: la última normal del líder (tras una bandera roja, la que acaba nada más salir de la
@@ -1631,13 +1633,13 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     const ref = sess.lapRefRace || 90;
     let lap = ref;
     if (lead) for (let i = lead.lapTimes.length - 1; i >= 0; i--) { const t = lead.lapTimes[i]; if (t > 0.85 * ref && t < 1.6 * ref) { lap = t; break; } }
-    const pad = 6, y0 = 11, y1 = 23;
+    const pad = 6, y0 = fina ? 4 : 11, y1 = fina ? 14 : 23;
     const X = (t: number) => pad + ((((t % lap) + lap) % lap) / lap) * (W - 2 * pad);
     g.fillStyle = "#15171b"; g.fillRect(0, y0 - 2, W, y1 - y0 + 4);
     g.strokeStyle = "#2c3038"; g.lineWidth = 1;
     for (let t = 10; t < lap; t += 10) { const x = Math.round(X(t)) + 0.5; g.beginPath(); g.moveTo(x, y0 - 2); g.lineTo(x, y1 + 2); g.stroke(); }
     const sel = selCar();
-    const pts: typeof stripPts = [];
+    const pts: StripPts = [];
     const ordered = [...rows].sort((a, b) => Number(a.car.player || a.car === sel) - Number(b.car.player || b.car === sel));
     // etiquetas sin pisarse: si caen juntas, la siguiente se corre a la derecha
     const place = (used: number[], x: number, w: number) => {
@@ -1658,26 +1660,28 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       g.fillStyle = c.team.color;
       g.fillRect(x - (big ? 2 : 1), big ? y0 - 3 : y0, big ? 4 : 2.5, big ? y1 - y0 + 6 : y1 - y0);
       g.globalAlpha = 1;
-      if (big) { g.fillStyle = c === sel ? "#ffd84a" : "#fff"; g.fillText(c.d.abrev, place(bottom, x, 22), H - 1); }
+      if (fina && big) { g.fillStyle = c === sel ? "#ffd84a" : "#fff"; g.fillRect(x - 2, 0, 4, H); g.fillStyle = c.team.color; g.fillRect(x - 1, 1, 2, H - 2); }
+      else if (big) { g.fillStyle = c === sel ? "#ffd84a" : "#fff"; g.fillText(c.d.abrev, place(bottom, x, 22), H - 1); }
     }
-    stripPts = pts;
+    stripPts.set(cv, pts);
     for (const c of mine()) {
       const gh = ghosts.get(c.id);
       if (!gh) continue;
       const x = X(gh.at);
       g.save(); g.setLineDash([2, 2]); g.strokeStyle = c.team.color; g.lineWidth = 1.6;
-      g.beginPath(); g.arc(x, (y0 + y1) / 2, 4.5, 0, 7); g.stroke(); g.restore();
+      g.beginPath(); g.arc(x, (y0 + y1) / 2, fina ? 5 : 4.5, 0, 7); g.stroke(); g.restore();
+      if (fina) continue;
       g.fillStyle = "#fff"; g.font = `900 8.5px "Titillium Web", sans-serif`;
       g.fillText(`${c.d.abrev} P${gh.pos}`, place(top, x, 40), 8);
     }
   }
   app.addEventListener("click", (e) => {
-    const cv = (e.target as HTMLElement | null)?.closest?.("#gapstrip");
+    const cv = (e.target as HTMLElement | null)?.closest?.<HTMLCanvasElement>("#gapstrip, #gapline");
     if (!cv) return;
     const r = cv.getBoundingClientRect();
     const x = e.clientX - r.left;
     let best: number | null = null, bd = 10;
-    for (const p of stripPts) { const d = Math.abs(p.x - x); if (d < bd) { bd = d; best = p.id; } }
+    for (const p of stripPts.get(cv) ?? []) { const d = Math.abs(p.x - x); if (d < bd) { bd = d; best = p.id; } }
     if (best !== null) select(best);
   });
 
@@ -4009,7 +4013,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
         if (prefs.rendimiento3d && busy) { const st = m3!.stats(); registro3d.fotograma(now, m3!.escena(), st.tris, st.calls); } else registro3d.corta();
         last3d = now;
       }
-      if (!skipping && due) { lastDraw = now; if (!in3d) drawMap(); if (!race) drawStrip(); renderFly(); updateObMini(in3d); if (race) renderDial(in3d); }
+      if (!skipping && due) { lastDraw = now; if (!in3d) drawMap(); drawStrip(race ? "gapline" : "gapstrip"); renderFly(); updateObMini(in3d); if (race) renderDial(in3d); }
       if (now - lastUi > (busy ? 250 : 500) && !skipping) {
         lastUi = now;
         updateGhosts(); updateRainAlert(); fastestLapCheck();
