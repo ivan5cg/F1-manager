@@ -439,8 +439,7 @@ export function liveryTexture(teams, size = 2048) {
         g.restore();
       };
       if (!top) {
-        if (real?.noPod) put(sp[0], -0.75, 0.8, 0.62, 0.12, false); // tapa del motor (el pontón lleva el dibujo)
-        else put(sp[0], 0.0, 0.47, 1.15, 0.17, false);   // pontón
+        put(sp[0], 0.0, 0.47, 1.15, 0.17, false);   // pontón
         put(sp[0], -2.28, 0.8, 0.62, 0.15, false);  // deriva del alerón trasero
         put(sp[1], 1.85, 0.3, 0.55, 0.085, true);   // morro
         put(sp[2], -0.85, 0.8, 0.42, 0.1, true);    // aleta de la tapa del motor

@@ -3,7 +3,8 @@ import test from "node:test";
 // @ts-ignore El proyecto usa Three sin declaraciones de tipos.
 import * as THREE from "three";
 import { carGeometry, extractCarFromGltf, llantasEstaticas, planLibreas, wheelGeometry } from "../src/ui/car3d";
-import { VINILOS } from "../src/ui/libreasReales";
+import { REAL_LIVERIES, VINILOS } from "../src/ui/libreasReales";
+import datos from "../data/equipos-2026.json";
 
 test("Ferrari y McLaren comparten textura móvil y respetan el orden de los pilotos", () => {
   const equipos = Array.from({ length: 11 }, (_, i) => ({ id: String(i) }));
@@ -16,6 +17,16 @@ test("Ferrari y McLaren comparten textura móvil y respetan el orden de los pilo
   assert.equal(atlas.columnas * atlas.tile, atlas.ancho);
   assert.equal(atlas.mascara, 9);
   assert.deepEqual([atlas.ancho, atlas.alto], [2048, 1536]);
+});
+
+test("toda la parrilla de 2026 lleva librea detallada con los dorsales de sus pilotos", () => {
+  const { equipos } = datos;
+  const atlas = planLibreas(equipos, 1024);
+  assert.equal(atlas.equipos.length, equipos.length);
+  assert.deepEqual([atlas.ancho, atlas.alto], [2048, 1536]);
+  for (const e of equipos) {
+    assert.deepEqual(REAL_LIVERIES[e.id].numeros, e.pilotos.map(p => p.numero), e.id);
+  }
 });
 
 test("el McLaren de exposición tiene dorsales propios y admite libreas personalizadas", () => {

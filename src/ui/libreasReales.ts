@@ -23,7 +23,6 @@ function line(g: G, pts: Pt[], w: number, col: string) {
   for (let i = 1; i < pts.length - 1; i++) { const m: Pt = [(pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2]; g.quadraticCurveTo(pts[i][0], pts[i][1], m[0], m[1]); }
   const l = pts[pts.length - 1]; g.lineTo(l[0], l[1]); g.stroke();
 }
-const below = (cur: Pt[]): Pt[] => [[3.4, -0.4], ...cur, [cur[cur.length - 1][0], -0.4]];
 const sym = (f: (s: number) => void) => { f(1); f(-1); };
 const mir = (pts: Pt[], s: number): Pt[] => pts.map(([x, v]) => [x, v * s]);
 const fwLE = (z: number) => 3.0 - 0.3 * Math.abs(z) / 0.95;
@@ -54,44 +53,6 @@ function alas(g: G, delante: string, filete: string, detras: string) {
 }
 /** Carbono del final de la carrocería, donde nacen los brazos de la suspensión trasera. */
 const cola = (g: G) => shape(g, [[-1.16, 0.05], [-1.3, 0.56], [-1.95, 0.62], [-1.95, 0.05]], "#101216", true);
-
-/** Dorsal de competición sobre el morro (arriba) o la aleta dorsal (costado). */
-function raceNumber(g: G, top: boolean, num: string, col: string, outlineCol?: string) {
-  g.save();
-  if (top) {
-    g.translate(1.9, 0); g.rotate(Math.PI / 2); g.scale(0.0016, 0.0016);
-  } else {
-    g.translate(-1.26, 0.87); g.scale(0.0018, -0.0018);
-  }
-  g.font = "italic 900 100px 'Titillium Web', 'Arial Narrow', sans-serif";
-  g.textAlign = "center"; g.textBaseline = "middle";
-  if (outlineCol) { g.lineWidth = 14; g.strokeStyle = outlineCol; g.strokeText(num, 0, 0); }
-  g.fillStyle = col; g.fillText(num, 0, 0);
-  g.restore();
-}
-
-/** Estrella de tres puntas (Mercedes). */
-function drawStar(g: G, x: number, v: number, r: number, col: string) {
-  g.fillStyle = col;
-  for (let k = 0; k < 3; k++) {
-    const a = -Math.PI / 2 + (k * Math.PI * 2) / 3;
-    g.beginPath(); g.moveTo(x + Math.cos(a) * r, v + Math.sin(a) * r);
-    g.lineTo(x + Math.cos(a + 0.5) * r * 0.22, v + Math.sin(a + 0.5) * r * 0.22);
-    g.lineTo(x + Math.cos(a - 0.5) * r * 0.22, v + Math.sin(a - 0.5) * r * 0.22);
-    g.closePath(); g.fill();
-  }
-}
-
-/** Toro embistiendo (Red Bull). */
-function drawBull(g: G, cx: number, cy: number, sc: number, dir: number, col: string) {
-  g.save(); g.translate(cx, cy); g.scale(sc * dir, sc);
-  shape(g, [[0.14, -0.02], [0.16, 0.05], [0.06, 0.1], [-0.06, 0.09], [-0.14, 0.04], [-0.19, -0.02], [-0.11, -0.06], [0.02, -0.04]], col);
-  shape(g, [[-0.12, 0.03], [-0.2, 0.06], [-0.26, 0.12], [-0.18, 0.02]], col, true);
-  shape(g, [[0.12, -0.02], [0.19, -0.11], [0.14, -0.11], [0.07, -0.03]], col, true);
-  shape(g, [[-0.08, -0.04], [-0.15, -0.11], [-0.19, -0.09], [-0.12, -0.02]], col, true);
-  line(g, [[0.15, 0.04], [0.23, 0.09], [0.27, 0.05]], 0.022, col);
-  g.restore();
-}
 
 function rotulo(g: G, nombre: string, ancho: number, color = "#fffefa") {
   return () => {
@@ -201,7 +162,6 @@ export const VINILOS = {
 
 export interface RealLivery {
   paint(g: G, top: boolean, side: number): void;
-  noPod?: boolean;
   numeros?: [number, number];
   vinilos?: {
     /** Los colores grises, blancos y negros los ajusta el sombreador al fondo. Los demás salen tal cual. */
