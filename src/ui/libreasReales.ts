@@ -591,22 +591,41 @@ export const REAL_LIVERIES: Record<string, RealLivery> = {
     },
   },
 
-  // 10. Aston Martin AMR26: verde esmeralda británico vivo con franjas lima neón bien visibles en costado, morro y alerones.
+  // Aston Martin AMR26. Verde satinado, bajos negros, filete lima y plano trasero celeste.
   astonmartin: {
+    numeros: [14, 18],
+    vinilos: {
+      numero: "#fffefa", acento: "#d3ea1f",
+      marcas: ["ARGENTO", "COREA", "NEXUM", "MADERA", "COBALT", "BASTION"],
+      alas: { trasera: ["#3aa6de", "#fffefa"] },
+      emblema(g) {
+        // Tres plumas en abanico.
+        for (const [x, giro] of [[-0.2, -0.5], [0, 0], [0.2, 0.5]]) {
+          g.save(); g.translate(x, 0.05); g.rotate(giro);
+          shape(g, [[-0.06, 0.4], [-0.11, -0.1], [0, -0.48], [0.11, -0.1], [0.06, 0.4]], "#d3ea1f", true);
+          g.restore();
+        }
+      },
+    },
     paint(g, top) {
-      const GRN = "#006e58", BLK = "#0f1112", LIME = "#d8f000";
-      g.fillStyle = GRN; g.fillRect(-4, -2, 8, 4);
-      if (!top) {
-        const edge: Pt[] = [[3.4, 0.12], [2.0, 0.19], [1.0, 0.27], [-0.5, 0.34], [-1.88, 0.46]];
-        shape(g, below(edge), BLK);
-        line(g, edge.map(([x, v]) => [x, v + 0.035]), 0.032, LIME);
-        line(g, [[0.15, 0.98], [-0.7, 0.92], [-1.6, 0.72]], 0.022, LIME); // filete lima en la cubierta del motor
-        g.fillStyle = LIME; g.fillRect(-2.66, 0.56, 0.07, 0.5);
-        raceNumber(g, false, "14", LIME);
+      const verde = "#00705f", hondo = "#01483f", negro = "#101314", lima = "#d3ea1f";
+      g.fillStyle = verde; g.fillRect(-4, -2, 8, 4);
+      if (top) {
+        sym(s => {
+          // Destello lima en el hombro del pontón.
+          shape(g, mir([[-0.12, 0.42], [-0.45, 0.7], [-1.2, 0.62], [-1.2, 0.36]], s), gradX(g, -0.15, lima, -0.95, verde), true);
+          line(g, mir([[2.7, 0.092], [2.2, 0.128], [1.3, 0.19]], s), 0.018, lima);
+        });
+        alas(g, negro, lima, "#3aa6de");
       } else {
-        sym((s) => line(g, mir([[0.15, 0.17], [-0.8, 0.14], [-1.7, 0.06]], s), 0.028, LIME));
-        carbonFrontWing(g, top, LIME, LIME);
-        raceNumber(g, true, "14", LIME);
+        g.fillStyle = gradV(g, 0.7, verde, 0.3, hondo); g.fillRect(-2, 0, 4.2, 0.7);
+        shape(g, [[2.16, 0.05], [2.16, 0.27], [1.3, 0.38], [0.68, 0.38], [0.45, 0.31], [-0.4, 0.27], [-1.0, 0.31], [-1.95, 0.42], [-1.95, 0.05]], negro, true);
+        line(g, [[2.16, 0.285], [1.3, 0.395], [0.68, 0.395], [0.45, 0.325], [-0.4, 0.285], [-1.0, 0.325], [-1.95, 0.435]], 0.018, lima);
+        g.fillStyle = lima; g.fillRect(-0.1, 0.92, 0.05, 0.4);
+        cola(g);
+        floorEdge(g, false);
+        g.fillStyle = hondo; g.fillRect(-2.8, 0.42, 0.92, 0.8);
+        g.fillStyle = lima; g.fillRect(-2.8, 0.7, 0.92, 0.018);
       }
     },
   },
