@@ -553,34 +553,40 @@ export const REAL_LIVERIES: Record<string, RealLivery> = {
     },
   },
 
-  // 9. Williams FW48: azul cobalto brillante, negro carbono en bajos y zaga, franja blanca y filete rojo/blanco clásico
-  // (homenaje FW14B/FW18) + toma de aire pila Duracell (negro y cobre).
+  // Williams FW48. Azul brillante, pontón con ola celeste y blanca y toma negra y cobre.
   williams: {
+    numeros: [55, 23],
+    vinilos: {
+      numero: "#fffefa", acento: "#38b6f5",
+      marcas: ["KOMETA", "VOLTIA", "BARLEN", "ATLYS", "KRONA", "STENMAR"],
+      alas: { trasera: ["#111317", "#fffefa"], delantera: ["#f3f5f8", "#1546d2"] },
+      emblema(g) {
+        // Dos velas superpuestas.
+        shape(g, [[-0.42, 0.42], [-0.02, -0.46], [0.02, 0.42]], "#fffefa", true);
+        shape(g, [[0.08, 0.42], [0.08, -0.16], [0.42, 0.42]], "#38b6f5", true);
+      },
+    },
     paint(g, top) {
-      const ROY = "#0055e6", BLK = "#101216", LBLU = "#00b8ff", COP = "#d4843a", WHT = "#f4f6f8", RED = "#e41828";
-      g.fillStyle = ROY; g.fillRect(-4, -2, 8, 4);
-      if (!top) {
-        const edge: Pt[] = [[3.4, 0.12], [2.2, 0.19], [1.2, 0.3], [0.4, 0.38], [-0.5, 0.45], [-1.3, 0.64], [-1.88, 0.82]];
-        shape(g, below(edge), BLK);
-        line(g, edge.map(([x, v]) => [x, v + 0.025]), 0.032, WHT);
-        line(g, edge.map(([x, v]) => [x, v + 0.055]), 0.014, RED);
-        line(g, [[2.8, 0.21], [1.6, 0.28], [0.5, 0.41], [-0.8, 0.56]], 0.022, LBLU);
-        // pila Duracell en la toma de aire: cuerpo negro y cabeza cobre
-        g.fillStyle = BLK; g.fillRect(-0.62, 0.94, 0.66, 0.28);
-        g.fillStyle = COP; g.fillRect(-0.22, 0.94, 0.26, 0.28);
-        g.fillStyle = WHT; g.fillRect(-2.8, 0.92, 0.92, 0.16);
-        raceNumber(g, false, "55", WHT);
-      } else {
-        g.fillStyle = BLK; g.fillRect(-0.62, -0.13, 0.66, 0.26);
-        g.fillStyle = COP; g.fillRect(-0.22, -0.13, 0.26, 0.26);
-        sym((s) => {
-          shape(g, mir([[-0.9, 1.3], [-0.9, 0.35], [-1.5, 0.22], [-3, 0.16], [-3, 1.3]], s), BLK);
-          line(g, mir([[0.8, 0.46], [-0.2, 0.46], [-1.4, 0.26]], s), 0.038, WHT);
-          line(g, mir([[0.8, 0.42], [-0.2, 0.42], [-1.4, 0.22]], s), 0.016, RED);
+      const azul = "#1546d2", negro = "#111317", celeste = "#38b6f5", blanco = "#f3f5f8", cobre = "#c9762c";
+      g.fillStyle = azul; g.fillRect(-4, -2, 8, 4);
+      if (top) {
+        sym(s => {
+          line(g, mir([[2.95, 0.085], [2.2, 0.125], [1.3, 0.19], [0.8, 0.29]], s), 0.018, celeste);
+          shape(g, mir([[0.62, 0.72], [0.2, 0.76], [-0.5, 0.62], [-1.2, 0.42], [-1.2, 0.8], [0.62, 0.85]], s), celeste, true);
         });
-        g.fillStyle = WHT; g.fillRect(-2.65, -0.58, 0.72, 1.16);
-        carbonFrontWing(g, top, WHT, LBLU);
-        raceNumber(g, true, "55", WHT);
+        alas(g, blanco, azul, negro);
+      } else {
+        // La pila de la toma: cabeza de cobre y cuerpo negro.
+        g.fillStyle = negro; g.fillRect(-0.6, 0.93, 0.8, 0.4);
+        g.fillStyle = cobre; g.fillRect(-0.16, 0.93, 0.4, 0.4);
+        // Ola del pontón: celeste delante, blanca detrás y suelo negro.
+        shape(g, [[0.66, 0.56], [0.2, 0.555], [-0.4, 0.56], [-1.0, 0.6], [-1.5, 0.66], [-1.95, 0.66], [-1.95, 0.05], [0.66, 0.05]], celeste);
+        shape(g, [[0.12, 0.54], [-0.4, 0.555], [-1.0, 0.585], [-1.5, 0.64], [-1.95, 0.64], [-1.95, 0.05], [-0.4, 0.05], [-0.1, 0.3]], blanco);
+        shape(g, [[2.16, 0.05], [2.16, 0.24], [1.3, 0.35], [0.68, 0.36], [0.3, 0.3], [-0.5, 0.25], [-1.95, 0.31], [-1.95, 0.05]], negro, true);
+        cola(g);
+        floorEdge(g, false);
+        g.fillStyle = negro; g.fillRect(2.16, 0, 1.2, 0.42);
+        g.fillStyle = blanco; g.fillRect(-2.8, 0.42, 0.92, 0.3);
       }
     },
   },
