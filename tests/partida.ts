@@ -194,7 +194,7 @@ export function runCareer(o: CareerOptions): CareerResult {
     checkSeasonStart(s, Y, custom, fail);
     // quien se lesionó al final del año anterior (y no se ha retirado ni acababa contrato) sigue en su equipo
     for (const x of injured) {
-      if ((s.news ?? []).some((n) => n.includes(x.nombre) && /se retira|no renueva|deja|Fichas a/.test(n))) continue;
+      if ((s.news ?? []).some((n) => n.includes(x.nombre) && /se retira|no renueva|deja|Fichas a|paga la cláusula de/.test(n))) continue;
       if ((s.contracts?.[x.abrev] ?? 0) < Y) continue;
       const now = DRIVERS.find((d) => d.d.abrev === x.abrev);
       if (now?.team.id !== x.teamId) fail(`${Y} inicio`, `${x.nombre} se lesionó en la R${x.round + 1} de ${Y - 1} y ha perdido su asiento en ${x.team} (ahora ${now ? now.team.nombre : "sin equipo"}; lo ocupa ${x.sub})`);
@@ -206,7 +206,7 @@ export function runCareer(o: CareerOptions): CareerResult {
     const sl: Partial<SeasonLog> = {
       year: Y, playerTeam: s.playerTeam, teamName: TEAMS.find((t) => t.id === s.playerTeam)?.nombre ?? "?", calendar: calIds,
       sprints: calIds.filter((id) => circuitOf(s, id).formato === "sprint"),
-      budget: s.dev.budget, devBonus: s.devBonus ?? 0, devLeftStart: devLeft(s.dev), levels0: lv0, carRank0: rank(lv0), spread0: spread(lv0),
+      budget: s.dev.budget, devBonus: s.devBonus ?? 0, devLeftStart: devLeft(s.dev), levels0: lv0, carRank0: carRank(TEAMS, s.playerTeam), spread0: spread(lv0),
       races: [], news: s.news ?? [], expectedPos: expect,
     };
     if (custom) {

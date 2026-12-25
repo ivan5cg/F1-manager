@@ -4,9 +4,12 @@
 // el agua y lo ya construido. Si no está claro que un sitio esté libre, no pone nada.
 import * as THREE from "three";
 import { Ocupacion, alturas, azar } from "./hd/base";
-import { fotografia, releva, siembra, uAerea } from "./hd/bosque";
+import { fotografia, luzDeFotos, ramasBaratas, releva, siembra, uAerea } from "./hd/bosque";
 import { ajardina, engalana } from "./hd/ciudad";
 import { puebla } from "./hd/gente";
+
+/** El árbol de hoja del juego es muy oscuro: en masa, el bosque quedaba casi negro. */
+const BRILLO: Record<string, number> = { leaf: 3.4 };
 
 /** Suelo ocupado por el decorado: piezas de pista, gradas, casas, vallas y muros de los tramos. */
 function ocupado(c) {
@@ -68,11 +71,16 @@ export async function montaHd(c) {
   await pausa(); if (!c.viva()) return null;
   const arboles = await c.arbolesListos;
   if (!c.viva()) return null;
-  const plantillas = (c.bio.species ?? []).filter(([k]) => arboles?.byKey.has(k)).slice(0, 4).map(([clave, peso]) => ({ clave, peso, hi: arboles.byKey.get(clave).hi, escala: c.escalaEspecie[clave] ?? 0.88 }));
-  let foto = null;
+  const plantillas = (c.bio.species ?? []).filter(([k]) => arboles?.byKey.has(k)).slice(0, 4).map(([clave, peso]) => ({ clave, peso: c.ajuste.arboles?.[clave] ?? peso, hi: arboles.byKey.get(clave).hi, escala: c.escalaEspecie[clave] ?? 0.88 }));
+  let foto = null, luz = null, turnoLuz = 0;
   const t1 = performance.now();
   if (plantillas.length) {
+    // antes de fotografiarlos, para que de lejos tengan el mismo tono
+    const ramas = [];
+    for (const p of plantillas) { p.hi = ramasBaratas(p.hi, BRILLO[p.clave]); ramas.push(...p.hi.map((x) => x.mat)); }
+    partes.push({ mallas: [], sectores: [], usar: ramas });
     foto = fotografia(c.renderer, plantillas.map((p) => ({ partes: p.hi, peso: p.peso })));
+    luz = luzDeFotos(c.renderer, c.escena, c.sol);
     c.escala = plantillas.map((p) => p.escala);
     // Los árboles de siempre siguen en su sitio; de lejos pasan a ser fotos.
     const viejos = c.sectores.filter((s) => s.sec.nombre === "arboles");
@@ -89,7 +97,8 @@ export async function montaHd(c) {
   }
   c.texturaContacto.needsUpdate = true;
   datos.ms = Math.round(performance.now() - t0);
-  return { datos, fotograma(v) { uAerea.value = v.aerea ? 1 : 0; }, 
+  return { datos, /** Antes de cada fotograma. La luz del cielo cambia despacio: basta con repasarla de vez en cuando. */
+    fotograma(v) { uAerea.value = v.aerea ? 1 : 0; if (luz && turnoLuz-- <= 0) { luz.pon(); turnoLuz = 20; } }, 
     /** Tras recuperar el contexto WebGL: las fotos de los árboles se habían perdido. */
-    renueva() { foto?.renueva(); }, dispose() { foto?.dispose(); for (const p of partes) for (const u of p.usar) u.dispose(); } };
+    renueva() { foto?.renueva(); turnoLuz = 0; }, dispose() { foto?.dispose(); luz?.dispose(); for (const p of partes) for (const u of p.usar) u.dispose(); } };
 }

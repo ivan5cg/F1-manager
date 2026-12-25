@@ -266,7 +266,7 @@ export const CARRERAS_SIN_REPETIR = 3;
 export const AJUSTE_HILO: Record<TonoOpcion, number> = { agresivo: 0.15, evasivo: 0.05, estrategico: 0, cercano: -0.1, diplomatico: -0.1 };
 
 /** Cuántas frases de NPC se recuerdan al cambiar de ronda (unas 6 carreras). */
-export const MEMORIA_DIALOGOS = 120;
+export const MEMORIA_DIALOGOS = 260;
 
 /** Inicializa o actualiza el estado del paddock al cambiar de ronda. */
 export function asegurarEstadoPaddock(s: SeasonState): PaddockState {
@@ -288,6 +288,8 @@ export function asegurarEstadoPaddock(s: SeasonState): PaddockState {
     };
   } else if (s.paddock.rondaActual !== ronda) {
     s.paddock.rondaActual = ronda;
+    // Enfriamiento suave de reputación de prensa hacia lo neutro entre carreras
+    s.paddock.repPrensa = Math.round(50 + (s.paddock.repPrensa - 50) * 0.9);
     s.paddock.resueltos = {};
     s.paddock.prensaJuevesHecha = false;
     s.paddock.prensaJuevesFaltaAplicada = false;
@@ -1089,14 +1091,27 @@ export function aplicarEncuentro(
     }
   }
 
+  // Rendimientos decrecientes en moral alta (>= 80) para evitar que se clave en 100
+  if (efecto.moral) {
+    const mod: Record<string, number> = {};
+    for (const [n, d] of Object.entries(efecto.moral)) {
+      const v = d > 0 && moralOf(s, n) >= 80 ? Math.round(d * 0.5 * 10) / 10 : d;
+      if (v !== 0) mod[n] = v;
+    }
+    efecto.moral = Object.keys(mod).length ? mod : undefined;
+  }
+
   // Moral y rivalidades (reutilizando applyPress de morale.ts)
   if (efecto.moral || efecto.rival) {
     applyPress(s, { moral: efecto.moral, rival: efecto.rival });
   }
 
-  // Reputación prensa y jefes rivales (0..100)
+  // Reputación prensa y jefes rivales (0..100; rendimientos decrecientes por encima de 75)
   if (efecto.repPrensa) {
-    pdk.repPrensa = clamp(pdk.repPrensa + efecto.repPrensa, 0, 100);
+    const rp = efecto.repPrensa > 0 && pdk.repPrensa >= 75
+      ? Math.max(1, Math.round(efecto.repPrensa * 0.5))
+      : efecto.repPrensa;
+    pdk.repPrensa = clamp(pdk.repPrensa + rp, 0, 100);
   }
   if (efecto.repRival) {
     const prev = pdk.repRivales[efecto.repRival.equipoId] ?? 50;
@@ -1412,15 +1427,15 @@ export function evaluarPromesasTrasCarrera(
 
     if (ok) {
       cumplidas.push(`Cumpliste ${descTipo}`);
-      if (prom.piloto) sumarMoral(prom.piloto, 4);
-      else for (const c of myCars) sumarMoral(c.nombre, 3);
-      if (prom.origen === "prensa") pdk.repPrensa = clamp(pdk.repPrensa + 3, 0, 100);
+      if (prom.piloto) sumarMoral(prom.piloto, 3);
+      else for (const c of myCars) sumarMoral(c.nombre, 2);
+      if (prom.origen === "prensa") pdk.repPrensa = clamp(pdk.repPrensa + 2, 0, 100);
     } else {
       incumplidas.push(`Incumpliste ${descTipo}`);
-      if (prom.piloto) sumarMoral(prom.piloto, -9);
-      else for (const c of myCars) sumarMoral(c.nombre, -6);
+      if (prom.piloto) sumarMoral(prom.piloto, -12);
+      else for (const c of myCars) sumarMoral(c.nombre, -8);
       if (prom.origen === "prensa") {
-        pdk.repPrensa = clamp(pdk.repPrensa - 5, 0, 100);
+        pdk.repPrensa = clamp(pdk.repPrensa - 9, 0, 100);
         const tit = `Factura en el paddock: se quedó sin ${descTipo}`;
         if (!pdk.titulares.includes(tit)) pdk.titulares.push(tit);
       }

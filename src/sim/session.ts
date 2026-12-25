@@ -225,7 +225,7 @@ const BREATHE_GAP = 1.0, BREATHE_MIN = 0.25, LAT_BREATHE = 0.25, BREATHE_AHEAD =
  * coste de salirse de la trazada, el duro usable en pistas frías y el modo adelantamiento con coste de batería, el
  * volumen de adelantamientos siga calibrado a 2026 (~55-65 en seco).
  */
-const PASS_LAT = -0.22;
+const PASS_LAT = -0.45;
 /**
  * Adelantar como maniobra (fase 3). El que ataca se pone a un lado (MV_SIDE, fracción de la media anchura): por el
  * interior de la curva o, si el de delante le cierra el interior, por fuera. El de delante se aparta un poco hacia el
@@ -479,6 +479,10 @@ export interface DriverDef {
   nacimiento?: number; debut?: number;
   /** Categoría en la que corre si no está en la F1 (p. ej. «F2»). */
   serie?: string;
+  /** Techo de desarrollo estimado del piloto (55–99). Si no existe (partidas antiguas), se deduce por edad y nivel. */
+  potencial?: number;
+  /** Id de la escudería cuya academia representa (p. ej. «redbull», «ferrari», «mercedes»). */
+  academia?: string;
 }
 
 /**
@@ -2285,7 +2289,7 @@ export class Session {
     // un accidente fuerte (barreras dañadas o pista bloqueada) puede parar la carrera; más en vuelta 1 y entre muros
     // (como siempre: con lo urbano que es el circuito)
     const lap1Red = this.leaderLap === 0 ? 1.45 : 1;
-    if (kind === "crash" && severity >= 0.65 && this.rng.chance((0.19 + 0.16 * this.track.urban) * severity * lap1Red)) {
+    if (kind === "crash" && severity >= 0.68 && this.rng.chance((0.12 + 0.11 * this.track.urban) * severity * lap1Red)) {
       this.redFlag(`accidente de ${c.d.abrev}, reparación de barreras`);
       this.flagNote("red", `accidente de ${c.d.abrev}`, site, ms);
       return;
@@ -2295,9 +2299,9 @@ export class Session {
     const u = clamp(this.track.urban + ACCESS_K * (site.access - mean), 0, 1);
     const lerp = (a: number, b: number) => a + (b - a) * u;
     let pSC: number, pVSC: number;
-    if (kind === "crash") { pSC = lerp(0.45 + 0.4 * severity, 0.75); pVSC = lerp(0.4, 0.2); }
-    else if (kind === "failure") { pSC = lerp(0.18 + 0.3 * severity, 0.45); pVSC = lerp(0.42, 0.4); }
-    else { pSC = lerp(0.08, 0.25); pVSC = lerp(0.28, 0.4); }
+    if (kind === "crash") { pSC = lerp(0.38 + 0.34 * severity, 0.65); pVSC = lerp(0.4, 0.2); }
+    else if (kind === "failure") { pSC = lerp(0.14 + 0.25 * severity, 0.38); pVSC = lerp(0.42, 0.4); }
+    else { pSC = lerp(0.06, 0.2); pVSC = lerp(0.28, 0.4); }
     // antes de 2015 no había virtual: algunas de esas veces salía el de verdad y el resto bastaba con amarillas
     if (!this.era.vsc) { pSC += pVSC * 0.35; pVSC = 0; }
     const r = this.rng.next();

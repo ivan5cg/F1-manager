@@ -10,9 +10,11 @@
 //    algo peor.
 // Todo sale de la semilla de la temporada: la misma partida da el mismo mercado.
 import { Rng, clamp } from "./rng";
+import { hash } from "./caracter";
 import type { TeamDef, DriverDef } from "./session";
 import type { SeatSwap } from "./season";
 import { carLevel, catchUpMult, aduoMult, atrMult, isWorks, DRAG_PER_GRIP, DRAG_CLAMP } from "./development";
+import { factorClausulaTanteo } from "../paddock/mercado";
 
 export const FIRST_YEAR = 2026;
 /** @deprecated Mantenido solo por compatibilidad: la evolución entre años ahora ocurre 100 % vía desarrollo de invierno. */
@@ -76,6 +78,52 @@ export interface SeasonRecord {
 export const rating = (d: DriverDef) => 0.55 * d.ritmo + 0.15 * d.regularidad + 0.1 * d.neumaticos + 0.1 * d.lluvia + 0.05 * d.ataque + 0.05 * d.defensa;
 export const ageOf = (d: DriverDef, year: number) => year - (d.nacimiento ?? year - 28);
 
+/** Vínculos bidireccionales de academia/cantera entre equipos socios. */
+export const ACADEMY_PARTNERS: Record<string, string[]> = {
+  redbull: ["racingbulls"],
+  racingbulls: ["redbull"],
+  ferrari: ["haas"],
+  haas: ["ferrari"],
+  mercedes: ["williams"],
+  williams: ["mercedes"],
+};
+
+export type AcademyAffinity = "propia" | "socia" | "rival" | "libre";
+
+/** Relación de un piloto con la academia de un equipo concreto. */
+export function academyAffinity(d: DriverDef, teamId: string): AcademyAffinity {
+  if (!d.academia) return "libre";
+  if (d.academia === teamId) return "propia";
+  if (ACADEMY_PARTNERS[teamId]?.includes(d.academia)) return "socia";
+  return "rival";
+}
+
+/** Techo de desarrollo real del piloto (compatible con partidas antiguas sin `potencial`). */
+export function potentialOf(d: DriverDef, year: number): number {
+  const cur = Math.max(d.ritmo, rating(d));
+  if (typeof d.potencial === "number" && Number.isFinite(d.potencial)) return Math.round(clamp(Math.max(d.potencial, cur), 55, 99));
+  const age = ageOf(d, year);
+  const bonus = age <= 20 ? 5 : age <= 22 ? 3.5 : age <= 24 ? 2 : age <= 27 ? 1 : 0;
+  return Math.round(clamp(cur + bonus, 55, 99));
+}
+
+/** Etiqueta orientativa de proyección sin revelar el potencial numérico exacto (ligera incertidumbre en jóvenes sin debut). */
+export function projectionLabel(d: DriverDef, year: number, seed: number): { label: string; cls: string; tip: string } {
+  const age = ageOf(d, year);
+  if (age >= 34) return { label: "Veterano", cls: "dim", tip: "Experiencia máxima; ligera pérdida gradual de ritmo puro." };
+  const realPot = potentialOf(d, year);
+  const uncertain = d.debut === undefined || age <= 21;
+  const noise = uncertain ? (((hash(`${d.abrev}|${seed}|pot`) % 5) - 2) * 1.0) : 0;
+  const est = realPot + noise;
+  const headroom = realPot - d.ritmo;
+  if (headroom <= 1 && age >= 26) return { label: "En su techo", cls: "dim", tip: "Ya rinde muy cerca de su máximo nivel." };
+  if (est >= 93 && headroom >= 1) return { label: "Talento generacional", cls: "green", tip: "Proyección de campeón del mundo." };
+  if (est >= 89 && headroom >= 1.5) return { label: "Gran promesa", cls: "green", tip: "Alto margen de mejora para pelear arriba." };
+  if (est >= 85 && headroom >= 1.5) return { label: "Proyección sólida", cls: "yellow", tip: "Margen claro para consolidarse en F1." };
+  if (headroom <= 1.5) return { label: "En su techo", cls: "dim", tip: "Margen de progresión muy reducido." };
+  return { label: "Techo limitado", cls: "dim", tip: "Puede progresar algo, sin perfil de estrella." };
+}
+
 /** Cuánto cambia un piloto en un año según la edad que cumple (puntos de ritmo). */
 export function ageStep(age: number): number {
   if (age <= 21) return 2.2;
@@ -89,17 +137,26 @@ export function ageStep(age: number): number {
   return -1.2;
 }
 
-/** Un año más: los jóvenes ganan ritmo y oficio; los mayores pierden ritmo pero no la cabeza. */
-export function ageDriver(d: DriverDef, year: number, rng: Rng, growthScale = 1): DriverDef {
+/** Un año más: los jóvenes ganan ritmo y oficio hacia su techo; los mayores pierden ritmo pero no la cabeza. */
+export function ageDriver(d: DriverDef, year: number, rng: Rng, growthScale = 1, perfBonus = 0, preF1Cap?: number): DriverDef {
   const age = ageOf(d, year);
   const step = ageStep(age);
-  const g = (step > 0 ? step * growthScale : step) + rng.gauss(0, 0.9 * (growthScale < 1 ? 0.7 : 1));
+  const pot = potentialOf(d, year);
+  const headroom = Math.max(0, pot - d.ritmo);
+  let baseG = step;
+  if (step > 0) {
+    const potMult = headroom >= 6 ? 1.25 : headroom >= 3 ? 1.0 : headroom > 1 ? 0.65 : headroom > 0 ? 0.3 : 0.1;
+    baseG = step * growthScale * potMult;
+  }
+  const pb = clamp(perfBonus, -0.5, 0.7);
+  const g = baseG + (age <= 31 ? pb : pb * 0.35) + rng.gauss(0, 0.9 * (growthScale < 1 ? 0.7 : 1));
   const exp = age <= 30 ? 0.4 : 0.1; // los años en la F1 enseñan a cuidar gomas y a ser regular
-  const r = (x: number) => Math.round(clamp(x, 55, 99));
+  const r = (x: number, cap = 99) => Math.round(clamp(x, 55, cap));
+  const maxRitmo = preF1Cap !== undefined ? Math.min(preF1Cap, Math.max(d.ritmo, pot)) : Math.max(d.ritmo, pot);
   return {
     ...d,
-    ritmo: r(d.ritmo + g),
-    regularidad: r(d.regularidad + 0.6 * g + exp),
+    ritmo: r(d.ritmo + g, step >= 0 ? maxRitmo : 99),
+    regularidad: r(d.regularidad + 0.6 * g + exp, preF1Cap !== undefined ? Math.min(preF1Cap + 1, 99) : 99),
     neumaticos: r(d.neumaticos + 0.5 * g + exp),
     lluvia: r(d.lluvia + 0.6 * g + 0.2),
     ataque: r(d.ataque + 0.7 * g),
@@ -136,6 +193,92 @@ export function clauseFor(salary: number, until: number, year: number): number {
   return left <= 0 ? 0 : Math.max(1, Math.round(left * salary * 0.5 * 10) / 10);
 }
 
+/** Desglose del coste total de fichar a un piloto: cláusula, prima de fichaje y compensación de academia. */
+export function signingCost(inp: {
+  driver: DriverDef;
+  targetTeamId: string;
+  currentTeamId: string | null;
+  salary?: number;
+  contractUntil?: number;
+  year: number;
+  tanteo?: { estado: "tanteado" | "rumor"; interes: number };
+  /** Factor multiplicador exacto de la cláusula (si se pasa, sustituye al calculado desde `tanteo`). */
+  clauseMult?: number;
+}): { total: number; clause: number; fee: number; academyFee: number } {
+  const sal = inp.salary ?? salaryFor(inp.driver);
+  const aff = academyAffinity(inp.driver, inp.targetTeamId);
+  const mult = inp.clauseMult ?? factorClausulaTanteo(inp.tanteo);
+  const clause = inp.currentTeamId
+    ? Math.round(clauseFor(sal, inp.contractUntil ?? inp.year - 1, inp.year) * mult * 10) / 10
+    : 0;
+  // Prima de fichaje proporcional al salario para estrellas libres o que acaban contrato (academia propia/socia: 0 M)
+  const fee = aff === "propia" || aff === "socia" || sal <= 5
+    ? 0
+    : Math.round(sal * 0.25 * 10) / 10;
+  const age = ageOf(inp.driver, inp.year);
+  const academyFee = aff === "rival" && age <= 23 ? 1.5 : 0;
+  const total = Math.round((clause + fee + academyFee) * 10) / 10;
+  return { total, clause, fee, academyFee };
+}
+
+/** Determina si un piloto acepta fichar por un equipo concreto según nivel deportivo, academia y tanteo. */
+export function driverWillingness(inp: {
+  driver: DriverDef;
+  targetTeamId: string;
+  targetCarRank: number;
+  totalTeams: number;
+  currentTeamId: string | null;
+  currentCarRank?: number;
+  year: number;
+  tanteo?: { estado: "tanteado" | "rumor"; interes: number };
+  contractEnds?: boolean;
+  moral?: number;
+  academyTeamName?: string;
+}): { willing: boolean; reason: string; score: number } {
+  const aff = academyAffinity(inp.driver, inp.targetTeamId);
+  const r = rating(inp.driver);
+  const age = ageOf(inp.driver, inp.year);
+  const isTanteado = inp.tanteo?.estado === "tanteado";
+  const interes = isTanteado ? inp.tanteo!.interes : 0;
+  // 1. Academia propia o socia: siempre acepta (salto natural de cantera/filial)
+  if (aff === "propia") return { willing: true, reason: "Piloto de tu academia", score: 100 };
+  if (aff === "socia" && (!inp.currentTeamId || age <= 25 || (inp.currentCarRank ?? 99) > inp.targetCarRank)) {
+    return { willing: true, reason: "Vínculo con equipo socio", score: 92 };
+  }
+  // 2. Piloto libre o en F2: siempre quiere un asiento en F1
+  if (!inp.currentTeamId) return { willing: true, reason: "Libre / busca asiento en F1", score: 85 };
+
+  // 3. Junior de academia rival top-4 (sin tanteo fuerte)
+  if (aff === "rival" && age <= 23 && interes < 70) {
+    const teamLbl = inp.academyTeamName ?? inp.driver.academia;
+    return { willing: false, reason: `Vinculado a la academia de ${teamLbl}`, score: 15 };
+  }
+
+  const curRank = inp.currentCarRank ?? Math.ceil(inp.totalTeams / 2);
+  // 4. Muy enfadado en su equipo actual: abre la puerta
+  const unhappy = inp.moral !== undefined && inp.moral < 35;
+  // 5. Mejora clara de coche (≥ 2 puestos mejor)
+  if (inp.targetCarRank <= curRank - 2) return { willing: true, reason: "Salto claro a un coche mejor", score: 82 };
+
+  if (r >= 91) {
+    const maxRank = interes >= 75 ? 5 : unhappy ? 6 : 4;
+    if (inp.targetCarRank <= maxRank) return { willing: true, reason: "Proyecto competitivo para ganar", score: 78 - inp.targetCarRank * 3 };
+    return { willing: false, reason: "Busca un coche para luchar por el título", score: 20 };
+  }
+  if (r >= 87) {
+    const maxRank = interes >= 65 ? 8 : unhappy ? 9 : 7;
+    if (inp.targetCarRank <= maxRank || inp.targetCarRank <= curRank) {
+      return { willing: true, reason: "Ve un proyecto atractivo", score: 70 - inp.targetCarRank * 2 };
+    }
+    return { willing: false, reason: "No quiere bajar a un equipo de menor nivel", score: 30 };
+  }
+  const maxStepDown = curRank + 3;
+  if (inp.targetCarRank <= maxStepDown || (inp.contractEnds && (inp.targetCarRank <= 9 || isTanteado)) || unhappy) {
+    return { willing: true, reason: "Dispuesto a cambiar de aires", score: 62 - inp.targetCarRank };
+  }
+  return { willing: false, reason: "Prefiere quedarse en un coche más competitivo", score: 35 };
+}
+
 /** Años de contrato que se firman: los novatos y los mayores, cortos; los buenos en su mejor edad, largos. */
 function contractYears(d: DriverDef, year: number, rng: Rng): number {
   const age = ageOf(d, year);
@@ -169,19 +312,42 @@ export function rookie(year: number, rng: Rng, used: Set<string>, numbers: Set<n
   numbers.add(numero);
   const base = rng.gauss(80.5, 1.6);
   const a = (k: number, sd = 1.5) => Math.round(clamp(base + k + rng.gauss(0, sd), 70, 90));
+  const ritmo = a(0.5, 1);
+  const potencial = Math.round(clamp(Math.max(ritmo + 2, rng.gauss(84.5, 3.8)), 78, 96));
   return {
     nombre, abrev, numero,
-    ritmo: a(0.5, 1), regularidad: a(-2), neumaticos: a(-2), lluvia: a(-2), ataque: a(0), defensa: a(-2), agresividad: a(-8, 4), salida: a(-1),
+    ritmo, regularidad: a(-2), neumaticos: a(-2), lluvia: a(-2), ataque: a(0), defensa: a(-2), agresividad: a(-8, 4), salida: a(-1),
     nacimiento: year - rng.int(19, 21), debut: year,
+    potencial,
   };
 }
 
+const DEFAULT_ACADEMIES = ["redbull", "ferrari", "mercedes", "mclaren", "alpine", "williams", "astonmartin", "audi"];
+
 /** Un joven que llega a la F2 desde la F3 (inventado): aún le falta para la F1, pero con los años puede llegar. */
-export function f2Newcomer(year: number, rng: Rng, used: Set<string>, numbers: Set<number>): DriverDef {
+export function f2Newcomer(year: number, rng: Rng, used: Set<string>, numbers: Set<number>, academyTeams?: string[]): DriverDef {
   const d = rookie(year, rng, used, numbers);
   const k = rng.range(2.5, 5.5);
   const r = (x: number) => Math.round(clamp(x - k, 66, 86));
-  return { ...d, ritmo: r(d.ritmo), regularidad: r(d.regularidad), neumaticos: r(d.neumaticos), lluvia: r(d.lluvia), ataque: r(d.ataque), defensa: r(d.defensa), salida: r(d.salida), nacimiento: year - rng.int(18, 19), debut: undefined, serie: "F2" };
+  const ritmo = r(d.ritmo);
+  const potencial = Math.round(clamp(Math.max(ritmo + 3, rng.gauss(84.5, 4.0)), 78, 96));
+  const poolAcad = academyTeams?.length ? academyTeams : DEFAULT_ACADEMIES;
+  const academia = rng.chance(0.5) ? rng.pick(poolAcad) : undefined;
+  return {
+    ...d,
+    ritmo,
+    regularidad: r(d.regularidad),
+    neumaticos: r(d.neumaticos),
+    lluvia: r(d.lluvia),
+    ataque: r(d.ataque),
+    defensa: r(d.defensa),
+    salida: r(d.salida),
+    nacimiento: year - rng.int(18, 19),
+    debut: undefined,
+    serie: "F2",
+    potencial,
+    ...(academia ? { academia } : {}),
+  };
 }
 
 export interface OffSeasonInput {
@@ -205,6 +371,14 @@ export interface OffSeasonInput {
   mine: { d: DriverDef; keep: boolean; sign?: string }[];
   /** Factor de descuento en cláusulas por tanteo en el paddock (por nombre del piloto). */
   clauseFactor?: Record<string, number>;
+  /** Id de la escudería del jugador (para academias y primas de fichaje). */
+  playerTeamId?: string;
+  /** Bonus de desarrollo según rendimiento en pista del año anterior (por abrev, acotado en [-0.5, +0.7]). */
+  perfByDriver?: Record<string, number>;
+  /** Abrevs de jóvenes libres que el jugador apadrina en su academia este invierno. */
+  academySponsors?: string[];
+  /** Abrevs de jóvenes que el jugador libera de su academia este invierno. */
+  academyDrop?: string[];
 }
 
 export interface OffSeasonOutput {
@@ -233,15 +407,49 @@ export function offSeason(inp: OffSeasonInput): OffSeasonOutput {
   const used = new Set<string>([...inp.base.flatMap((t) => t.pilotos.map((d) => d.abrev)), ...inp.pool.map((d) => d.abrev), ...inp.mine.map((m) => m.d.abrev)]);
   // dorsales ocupados: los de la parrilla y también los de los libres (pueden volver a la parrilla con el suyo)
   const numbers = new Set<number>([...inp.base.flatMap((t) => t.pilotos.map((d) => d.numero)), ...inp.mine.map((m) => m.d.numero), ...inp.pool.map((d) => d.numero)]);
-  const age = (d: DriverDef) => ageDriver(d, y, rng);
-  const agePool = (d: DriverDef) => ageDriver(d, y, rng, 0.45);
+  const age = (d: DriverDef) => ageDriver(d, y, rng, 1, inp.perfByDriver?.[d.abrev] ?? 0);
+  const agePool = (d: DriverDef) => ageDriver(d, y, rng, 0.75, 0, d.serie === "F2" || d.debut === undefined ? 84 : undefined);
 
-  // 1. un año más para todos (los pilotos sin asiento progresan al 45 %)
+  // 1. un año más para todos (los jóvenes F2/pool progresan al 75 % hacia su techo pre-F1)
   const teams = inp.base.map((t) => ({ t, seats: t.pilotos.map(age) as (DriverDef | null)[] }));
   let pool = inp.pool.map(agePool);
   const mineAged = inp.mine.map((m) => ({ ...m, d: age(m.d) }));
 
-  // 1b. tus fichajes van primero: de los libres, o de otro equipo pagando la cláusula si tiene contrato
+  // 1a. Apadrinamiento y bajas en la academia del jugador (antes de que la IA elija)
+  const myTeamId = inp.playerTeamId ?? "_mios";
+  if (inp.academyDrop?.length) {
+    const dropSet = new Set(inp.academyDrop);
+    pool = pool.map((d) => (dropSet.has(d.abrev) && d.academia === myTeamId ? { ...d, academia: undefined } : d));
+  }
+  if (inp.academySponsors?.length) {
+    const spSet = new Set(inp.academySponsors);
+    pool = pool.map((d) => {
+      if (!spSet.has(d.abrev) || d.academia) return d;
+      news.push(`🎓 Tu academia ficha a ${d.nombre} (${ageOf(d, y)} años).`);
+      return { ...d, academia: myTeamId };
+    });
+  }
+
+  // 1b. Mini-temporada anual de F2: corona al campeón (impulso +1 en ritmo y regularidad) y rota veteranos de F2
+  const f2Contenders = pool.filter((d) => d.serie === "F2" || (d.debut === undefined && ageOf(d, y) <= 24));
+  if (f2Contenders.length >= 4) {
+    const rankedF2 = f2Contenders
+      .map((d) => ({ d, pts: rating(d) + rng.gauss(0, 2.2) }))
+      .sort((a, b) => b.pts - a.pts);
+    const champ = rankedF2[0].d;
+    const pot = potentialOf(champ, y);
+    const boosted: DriverDef = {
+      ...champ,
+      ritmo: Math.min(85, Math.max(champ.ritmo, pot), champ.ritmo + 1),
+      regularidad: Math.min(99, champ.regularidad + 1),
+    };
+    pool = pool.map((d) => (d === champ ? boosted : d));
+    const acadTeam = champ.academia ? inp.base.find((t) => t.id === champ.academia)?.nombre ?? (champ.academia === myTeamId ? "tu academia" : undefined) : undefined;
+    news.push(`🏆 ${champ.nombre} gana la F2${acadTeam ? ` (${acadTeam === "tu academia" ? "tu academia" : `academia ${acadTeam}`})` : ""} y llama a la puerta de la F1.`);
+  }
+  pool = pool.filter((d) => !(d.serie === "F2" && d.debut === undefined && ageOf(d, y) > 25 && d.academia !== myTeamId));
+
+  // 1c. tus fichajes van primero: de los libres, o de otro equipo pagando cláusula + prima (academia propia/socia: prima 0)
   const mine: DriverDef[] = [];
   for (const m of mineAged) {
     // retirada también para tus pilotos (si superan MAX_AGE o por probabilidad desde los 35 años)
@@ -265,19 +473,40 @@ export function offSeason(inp: OffSeasonInput): OffSeasonOutput {
     pool.push(m.d);
     let pick = pool.find((d) => d.abrev === m.sign && d !== m.d);
     let from = "";
+    let pickedFromTeam: string | null = null;
     if (!pick) {
       for (const x of teams) x.seats.forEach((d, j) => {
         if (pick || !d || d.abrev !== m.sign) return;
         pick = d;
         x.seats[j] = null;
         from = x.t.nombre;
-        const mult = inp.clauseFactor?.[d.nombre] ?? 1;
-        const c = Math.round(clauseFor(salaries[d.abrev] ?? salaryFor(d), contracts[d.abrev] ?? y - 1, y) * mult * 10) / 10;
-        cost += c;
-        if (c) from += ` (cláusula de ${c} M${mult < 1 ? ", rebajada" : ""})`;
+        pickedFromTeam = x.t.id;
       });
     }
     pick ??= pool.slice().sort((a, b) => rating(b) - rating(a)).find((d) => d !== m.d)!;
+    const mult = inp.clauseFactor?.[pick.nombre] ?? 1;
+    const sc = signingCost({
+      driver: pick,
+      targetTeamId: myTeamId,
+      currentTeamId: pickedFromTeam,
+      salary: salaries[pick.abrev] ?? salaryFor(pick),
+      contractUntil: contracts[pick.abrev] ?? y - 1,
+      year: y,
+      clauseMult: mult,
+    });
+    cost += sc.total;
+    if (pickedFromTeam) {
+      const parts: string[] = [];
+      if (sc.clause) parts.push(`cláusula de ${sc.clause} M${mult < 1 ? ", rebajada" : ""}`);
+      if (sc.fee) parts.push(`prima de ${sc.fee} M`);
+      if (sc.academyFee) parts.push(`academia ${sc.academyFee} M`);
+      if (parts.length) from += ` (${parts.join(" + ")})`;
+    } else if (sc.fee || sc.academyFee) {
+      const parts: string[] = [];
+      if (sc.fee) parts.push(`prima de ${sc.fee} M`);
+      if (sc.academyFee) parts.push(`academia ${sc.academyFee} M`);
+      from = `agente libre (${parts.join(" + ")})`;
+    }
     pool = pool.filter((d) => d !== pick);
     sign(pick);
     news.push(`✍️ Fichas a ${pick.nombre}${from ? ` de ${from}` : ""} en lugar de ${m.d.nombre}${out ? ` (romper su contrato cuesta ${out} M)` : ""}.`);
@@ -313,9 +542,13 @@ export function offSeason(inp: OffSeasonInput): OffSeasonOutput {
     for (let k = 0; k < x.seats.length; k++) {
       if (x.seats[k]) continue;
       const cands = order.slice(i + 1).flatMap((o) => o.seats.map((d, j) => ({ o, d, j }))).filter((c) => c.d && free.has(c.d.abrev) && rating(c.d) >= want(x) - 1);
-      cands.sort((a, b) => rating(b.d!) - rating(a.d!));
+      cands.sort((a, b) => {
+        const sa = rating(a.d!) + (academyAffinity(a.d!, x.t.id) === "propia" ? 4 : academyAffinity(a.d!, x.t.id) === "socia" ? 2.5 : 0);
+        const sb = rating(b.d!) + (academyAffinity(b.d!, x.t.id) === "propia" ? 4 : academyAffinity(b.d!, x.t.id) === "socia" ? 2.5 : 0);
+        return sb - sa;
+      });
       const c = cands[0];
-      if (!c || !rng.chance(0.6)) continue;
+      if (!c || !rng.chance(0.65)) continue;
       x.seats[k] = c.d;
       c.o.seats[c.j] = null;
       free.delete(c.d!.abrev);
@@ -324,14 +557,61 @@ export function offSeason(inp: OffSeasonInput): OffSeasonOutput {
     }
   }
 
-  // 5. asientos libres: los mejores equipos eligen primero entre los mejores que queden (libres, reservas y los de la
-  // F2, que con los años van llegando); solo si no queda nadie sube un novato inventado. Cada año llegan a la F2
-  // unos cuantos jóvenes nuevos (inventados) que irán madurando.
-  for (let k = 0; k < 4; k++) pool.push(f2Newcomer(y, rng, used, numbers));
-  for (const x of order) {
+  // poaching con contrato para equipos top-3 si siguen con hueco y no hay estrella/joya en el pool
+  for (let i = 0; i < Math.min(3, order.length); i++) {
+    const x = order[i];
+    for (let k = 0; k < x.seats.length; k++) {
+      if (x.seats[k]) continue;
+      const goodInPool = pool.some((p) => rating(p) >= want(x) - 1.5 || (p.academia === x.t.id && potentialOf(p, y) >= 90));
+      if (goodInPool || !rng.chance(0.65)) continue;
+      const poach = order
+        .slice(Math.max(i + 1, 4))
+        .flatMap((o) => o.seats.map((d, j) => ({ o, d, j })))
+        .filter((c) => c.d && rating(c.d) >= want(x) - 1.5 && ageOf(c.d, y) <= 33)
+        .sort((a, b) => {
+          const affA = academyAffinity(a.d!, x.t.id);
+          const affB = academyAffinity(b.d!, x.t.id);
+          const sa = rating(a.d!) + (affA === "propia" ? 5 : affA === "socia" ? 3.5 : 0) + (potentialOf(a.d!, y) >= 90 ? 1.5 : 0);
+          const sb = rating(b.d!) + (affB === "propia" ? 5 : affB === "socia" ? 3.5 : 0) + (potentialOf(b.d!, y) >= 90 ? 1.5 : 0);
+          return sb - sa;
+        })[0];
+      if (!poach) continue;
+      x.seats[k] = poach.d;
+      poach.o.seats[poach.j] = null;
+      sign(poach.d!);
+      news.push(`💰 ${x.t.nombre} paga la cláusula de ${poach.d!.nombre} (${poach.o.t.nombre}).`);
+    }
+  }
+
+  // 5. asientos libres: criterio por nivel de equipo (top/medio/modesto), academia y potencial.
+  // Cada año llegan a la F2 unos cuantos jóvenes nuevos (inventados) con potencial y posible academia.
+  const acadTeamIds = teams.map((x) => x.t.id);
+  for (let k = 0; k < 4; k++) pool.push(f2Newcomer(y, rng, used, numbers, acadTeamIds));
+  const aiCandidateScore = (d: DriverDef, teamId: string, tier: number) => {
+    const r = rating(d);
+    const pot = potentialOf(d, y);
+    const age = ageOf(d, y);
+    const aff = academyAffinity(d, teamId);
+    let score = 0;
+    if (tier <= 0.35) {
+      // Equipos top: calidad inmediata, joyas de academia/alto potencial y evitan veteranos en declive
+      score = r + (aff === "propia" ? 4.5 : aff === "socia" ? 3.0 : 0) + (pot >= 90 && age <= 24 ? 3.5 : 0);
+      if (age >= 34 && r < 88) score -= 8;
+    } else if (tier <= 0.7) {
+      // Zona media: equilibrio entre rendimiento actual y potencial
+      score = 0.75 * r + 0.25 * pot + (aff === "propia" ? 3.0 : aff === "socia" ? 2.0 : 0);
+    } else {
+      // Modestos: priorizan jóvenes F2, academia propia/socia y proyección
+      score = 0.65 * r + 0.35 * pot + (aff === "propia" ? 4.0 : aff === "socia" ? 3.0 : 0) + (age <= 23 ? 2.5 : 0);
+    }
+    return score + rng.gauss(0, 0.6);
+  };
+  for (let idx = 0; idx < order.length; idx++) {
+    const x = order[idx];
+    const tier = idx / Math.max(1, order.length - 1);
     x.seats = x.seats.map((d) => {
       if (d) return d;
-      const poolScore = new Map(pool.map((p) => [p.abrev, rating(p) + rng.gauss(0, 0.6)]));
+      const poolScore = new Map(pool.map((p) => [p.abrev, aiCandidateScore(p, x.t.id, tier)]));
       pool.sort((a, b) => poolScore.get(b.abrev)! - poolScore.get(a.abrev)!);
       let pick = pool.find((p) => released.get(p.abrev) !== x.t.id);
       if (!pick) {
@@ -341,13 +621,18 @@ export function offSeason(inp: OffSeasonInput): OffSeasonOutput {
       }
       pool = pool.filter((p) => p !== pick);
       sign(pick);
-      news.push(pick.debut === y ? `🆕 ${x.t.nombre} sube a ${pick.nombre}, novato de ${ageOf(pick, y)} años.` : `✍️ ${x.t.nombre} ficha a ${pick.nombre}.`);
+      const isRookie = pick.debut === y || pick.debut === undefined;
+      const acadTag = pick.academia === x.t.id ? " (su academia)" : ACADEMY_PARTNERS[x.t.id]?.includes(pick.academia ?? "") ? " (equipo socio)" : "";
+      news.push(isRookie ? `🆕 ${x.t.nombre} sube a ${pick.nombre}, novato de ${ageOf(pick, y)} años${acadTag}.` : `✍️ ${x.t.nombre} ficha a ${pick.nombre}${acadTag}.`);
       return pick;
     });
   }
-  // el grupo de libres no crece sin fin: se quedan los 24 mejores
-  // (los mejores, y los jóvenes de la F2 que pueden llegar)
-  pool = pool.sort((a, b) => rating(b) + (ageOf(b, y) <= 21 ? 3 : 0) - rating(a) - (ageOf(a, y) <= 21 ? 3 : 0)).slice(0, 40);
+  // el grupo de libres no crece sin fin: se quedan los 40 mejores (priorizando jóvenes F2 y pilotos de academia)
+  pool = pool.sort((a, b) => {
+    const ba = rating(a) + (ageOf(a, y) <= 21 ? 3 : 0) + (a.academia ? 1.5 : 0) + Math.max(0, potentialOf(a, y) - 86) * 0.5;
+    const bb = rating(b) + (ageOf(b, y) <= 21 ? 3 : 0) + (b.academia ? 1.5 : 0) + Math.max(0, potentialOf(b, y) - 86) * 0.5;
+    return bb - ba;
+  }).slice(0, 40);
 
   // 6. coches de la IA: 100 % vía desarrollo de invierno (conservan TODO lo ganado en el año + mejoras invernales
   //    con ATR, rendimientos decrecientes del reglamento y concesiones ADUO de motor; cero reseteos ni CAR_CARRY).
@@ -529,18 +814,22 @@ export function developPlayerWinter(
  * para mantener los tiempos por vuelta realistas a lo largo de 5-10 temporadas SIN alterar ni una milésima
  * las diferencias entre equipos.
  */
-export function normalizeGridScale(teams: TeamDef[], refMeanAgarre: number, refMeanPotencia: number): TeamDef[] {
+export function normalizeGridScale(teams: TeamDef[], refMeanAgarre: number, refMeanPotencia: number, refMeanResistencia = 0): TeamDef[] {
   if (!teams.length) return teams;
   const mAg = teams.reduce((a, t) => a + t.agarre, 0) / teams.length;
   const mPot = teams.reduce((a, t) => a + t.potencia, 0) / teams.length;
+  const mRes = teams.reduce((a, t) => a + t.resistencia, 0) / teams.length;
   // Solo recortar si la media global sube por encima de la referencia + 0,25 (los coches pueden evolucionar algo, sin dispararse)
   const dAg = mAg > refMeanAgarre + 0.25 ? mAg - (refMeanAgarre + 0.15) : 0;
   const dPot = mPot > refMeanPotencia + 0.25 ? mPot - (refMeanPotencia + 0.15) : 0;
-  if (!dAg && !dPot) return teams;
+  // Re-centrar también la resistencia (drag) si la media se hunde por debajo de referencia - 1,5
+  const dRes = mRes < refMeanResistencia - 1.5 ? (refMeanResistencia - 0.5) - mRes : 0;
+  if (!dAg && !dPot && !dRes) return teams;
   return teams.map((t) => ({
     ...t,
     agarre: Math.round((t.agarre - dAg) * 100) / 100,
     potencia: Math.round((t.potencia - dPot) * 100) / 100,
+    resistencia: dRes ? Math.round(clamp(t.resistencia + dRes, -DRAG_CLAMP, DRAG_CLAMP) * 100) / 100 : t.resistencia,
     ...(t.potenciaErs !== undefined ? { potenciaErs: Math.round((t.potenciaErs - dPot) * 100) / 100 } : {}),
   }));
 }

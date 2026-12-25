@@ -18,7 +18,7 @@ export function filasTorre(clave: number[], total: number, n: number): number[] 
 
 /** Filas que caben en la torre según el alto de la pantalla: el 3D se queda al menos con un tercio. Siempre impar: el último hueco es de los botones. */
 export function filasQueCaben(alto: number, tarjetas: number): number {
-  const sitio = alto - 162 - 122 * tarjetas - 0.34 * alto;
+  const sitio = alto - 164 - 122 * tarjetas - 0.34 * alto;
   return Math.max(7, Math.min(13, 2 * Math.floor(sitio / 20.5) - 1));
 }
 
@@ -45,4 +45,19 @@ export function tramosBandera(log: { flag: string; t0: number; t1?: number }[], 
   }
   // la roja, encima de lo demás: es lo que más cuenta
   return out.sort((a, b) => Number(a.bandera === "red") - Number(b.bandera === "red") || a.desde - b.desde);
+}
+
+/**
+ * Clasificación: rivales directos, de más a menos. Lo son los que están a `cerca` puestos o menos de alguno de los tuyos
+ * y, si hay corte y alguno de los tuyos anda por él, los que están a dos puestos de la línea a cada lado.
+ * `orden`: ids por tiempo, sin los eliminados. `mias`: ids de tus pilotos. `corte`: cuántos pasan (0 si pasan todos).
+ */
+export function rivalesDirectos(orden: number[], mias: number[], corte: number, cerca = 4): number[] {
+  const pos = mias.map((id) => orden.indexOf(id) + 1).filter((p) => p > 0);
+  if (!pos.length) return [];
+  const enCorte = corte > 0 && pos.some((p) => Math.abs(p - corte - 0.5) <= cerca);
+  return orden.map((id, k) => {
+    const p = k + 1, d = Math.min(...pos.map((x) => Math.abs(x - p)));
+    return { id, d: enCorte && Math.abs(p - corte - 0.5) < 2 ? Math.min(d, 2) : d };
+  }).filter((x) => !mias.includes(x.id) && x.d <= cerca).sort((a, b) => a.d - b.d).map((x) => x.id);
 }

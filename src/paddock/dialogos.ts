@@ -198,6 +198,29 @@ function elegirLibre(
   return { idx, clave: k };
 }
 
+function elegirConLru<T extends { k: string }>(cands: readonly T[], usados?: Set<string>): T {
+  const sinUsar = cands.find((c) => !usados?.has(c.k));
+  if (sinUsar) return sinUsar;
+  const sinUsarWk = cands.find((c) => !usados?.has(`wk:${c.k}`));
+  if (sinUsarWk) return sinUsarWk;
+  if (!usados) return cands[0];
+  const orden = [...usados];
+  const byKey = new Map(cands.map((c) => [c.k, c]));
+  for (const k of orden) {
+    const hit = byKey.get(k);
+    if (hit) return hit;
+  }
+  return cands[0];
+}
+
+function marcarUsado(k: string, usados?: Set<string>) {
+  if (!usados) return;
+  usados.delete(k);
+  usados.add(k);
+  usados.delete(`wk:${k}`);
+  usados.add(`wk:${k}`);
+}
+
 /**
  * Resuelve los textos de un encuentro sin repetir frases usadas durante el mismo fin de semana
  * (`usados`): la línea del NPC y, salvo que la línea traiga las suyas, una variante de cada respuesta.
@@ -243,11 +266,9 @@ export function resolverDialogo(enc: Encuentro, usados?: Set<string>): DialogoRe
   }
   // 1.º una frase que no se haya oído en las últimas carreras; 2.º si todas suenan, al menos una
   // que no haya salido este fin de semana (la marca «wk:» se olvida al cambiar de ronda); 3.º la primera.
-  const elegida =
-    cands.find((c) => !usados?.has(c.k)) ?? cands.find((c) => !usados?.has(`wk:${c.k}`)) ?? cands[0];
+  const elegida = elegirConLru(cands, usados);
   const clave = elegida.k;
-  usados?.add(clave);
-  usados?.add(`wk:${clave}`);
+  marcarUsado(clave, usados);
   const texto = typeof elegida.l === "string" ? elegida.l : elegida.l.t;
   const propias = typeof elegida.l === "string" ? undefined : elegida.l.o;
 
@@ -286,10 +307,9 @@ export function resolverDialogo(enc: Encuentro, usados?: Set<string>): DialogoRe
     const propias = car ? (banco[car] ?? []).map((l, i) => ({ l, k: `ap:${ancla.tema}:${car}:${i}` })) : [];
     const comunes = banco._.map((l, i) => ({ l, k: `ap:${ancla.tema}:_:${i}` }));
     const cs = [...rotar(propias, enc.variante >> 2), ...rotar(comunes, enc.variante >> 2)];
-    const ap = cs.find((c) => !usados?.has(c.k)) ?? cs.find((c) => !usados?.has(`wk:${c.k}`)) ?? cs[0];
+    const ap = cs.length ? elegirConLru(cs, usados) : undefined;
     if (ap) {
-      usados?.add(ap.k);
-      usados?.add(`wk:${ap.k}`);
+      marcarUsado(ap.k, usados);
       linea = `${interpolar(ap.l, enc)} ${linea}`;
     }
   }

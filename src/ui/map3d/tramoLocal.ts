@@ -104,18 +104,36 @@ export function crearTramo(datos: Perfil) {
     const [u,v]=geo.pixel([x,-z]);
     return dentroDe(calzada,limitesCalzada,u,v,margen/geo.m);
   }
+  // Los contornos tienen miles de lados (el de la calzada da la vuelta entera) y se consultan cientos de miles de veces.
+  // Cada franja horizontal guarda los lados que la tocan, así que cada consulta mira unos pocos.
+  const indices=new Map<Linea,{alto:number;bandas:number[][]}>();
+  function franjas(p:Linea,y0:number,y1:number) {
+    let x=indices.get(p);
+    if(!x){
+      const n=Math.max(1,Math.min(2048,p.length>>2)),alto=(y1-y0)/n||1,bandas:number[][]=Array.from({length:n},()=>[]);
+      const banda=(w:number)=>Math.max(0,Math.min(n-1,Math.floor((w-y0)/alto)));
+      p.forEach(([,d],i)=>{
+        const b=p[i?i-1:p.length-1][1];
+        for(let k=banda(Math.min(b,d)),fin=banda(Math.max(b,d));k<=fin;k++)bandas[k].push(i);
+      });
+      indices.set(p,x={alto,bandas});
+    }
+    return x;
+  }
   function dentroDe(poligonos:Linea[],cajas:number[][],u:number,v:number,r:number) {
     return poligonos.some((p,k)=>{
       const [x0,x1,y0,y1]=cajas[k];
       if(u<x0-r||u>x1+r||v<y0-r||v>y1+r)return false;
+      const {alto,bandas}=franjas(p,y0,y1),banda=(w:number)=>Math.max(0,Math.min(bandas.length-1,Math.floor((w-y0)/alto)));
+      // cerca de un lado: solo pueden estarlo los de las franjas que toca el margen
+      if(r>0)for(let k=banda(v-r),fin=banda(v+r);k<=fin;k++)for(const i of bandas[k]){
+        const [a,b]=p[i?i-1:p.length-1],[c,d]=p[i],dx=c-a,dy=d-b;
+        const f=Math.max(0,Math.min(1,((u-a)*dx+(v-b)*dy)/(dx*dx+dy*dy||1)));
+        if((u-a-f*dx)**2+(v-b-f*dy)**2<r*r)return true;
+      }
       let dentro=false;
-      for(let i=0,j=p.length-1;i<p.length;j=i++){
-        const [a,b]=p[j], [c,d]=p[i];
-        if(r>0){
-          const dx=c-a,dy=d-b;
-          const f=Math.max(0,Math.min(1,((u-a)*dx+(v-b)*dy)/(dx*dx+dy*dy||1)));
-          if((u-a-f*dx)**2+(v-b-f*dy)**2<r*r)return true;
-        }
+      if(v>=y0&&v<=y1)for(const i of bandas[banda(v)]){
+        const [a,b]=p[i?i-1:p.length-1],[c,d]=p[i];
         if ((b>v)!==(d>v) && u<a+(c-a)*(v-b)/(d-b)) dentro=!dentro;
       }
       return dentro;

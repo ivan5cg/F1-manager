@@ -1,6 +1,6 @@
 # Muro de Boxes en HD · Xiaomi 15T Pro
 
-**Estado** — Fase 1 hecha y medida en Mónaco (60 FPS, p99 de 16,7 ms, 437 MB de GPU). Piloto de la fase 3 programado (25-12-2026) y pendiente de medir en el teléfono. No necesita descargas: todo se genera con lo que el juego ya tiene, así que la fase 2 queda en espera. Decidido con Iván: se prueba en la web publicada, HD saldrá en Ajustes como experimental y apagado, 60 FPS van antes que el detalle, y el arte puede ser propio, CC0 o CC BY.
+**Estado** — Fase 1 hecha y medida en Mónaco (60 FPS, p99 de 16,7 ms, 437 MB de GPU). Piloto de la fase 3 terminado y medido (25-12-2026): Mónaco HD a 57 FPS y Spa HD con lluvia a 56. No necesita descargas: todo se genera con lo que el juego ya tiene, así que la fase 2 queda en espera. Decidido con Iván: se prueba en la web publicada, HD saldrá en Ajustes como experimental y apagado, 60 FPS van antes que el detalle, y el arte puede ser propio, CC0 o CC BY.
 
 **Objetivo** — Que una cámara de TV muestre un Gran Premio habitado y que desde el aire se reconozca el lugar incluso sin coches. Seguir con la PWA y Three.js. Priorizar el uso personal en el 15T Pro sin forzar descargas ni ajustes más caros a los demás jugadores.
 
@@ -79,6 +79,10 @@ Memoria de GPU estimada: 446 MB en Spa y 358 MB en Mónaco, de ellos 212 de somb
 El límite del teléfono son los píxeles, no los triángulos: Mónaco HD con 3 millones de triángulos añadidos da 56,8 FPS y con 6 millones, 51,6; con un 25 % más de resolución por lado, 40,1. Hay sitio para más objetos, no para más capas de hojas ni efectos por píxel.
 
 En Spa, el ordenador señalaba a los árboles cercanos con todas sus ramas. Aligerarlos (PR 374) bajó su sobrecoste de 1,5 a 0,4 ms en el ordenador, pero **no mejoró el teléfono**: 47,8 FPS, y 36,6 en Seguir. La gráfica del ordenador no sirve para saber qué cuesta en el móvil. La prueba «Qué cuesta cada parte del HD» lo mide allí, quitando una pieza cada vez.
+
+Resultado en el teléfono (Spa con lluvia, Seguir): normal 60,1 FPS; HD 41,5; sin bosque lejano 55,3; sin árboles cercanos 44; sin público ni campas 40,9; sin asfalto HD 42,3; HD con la mitad de píxeles 59,6. El freno era pintar unas fotos de árbol sobre otras: 10,8 capas por píxel de media y hasta 542 en el horizonte, cada una con la luz del entorno calculada por píxel. Ahora son 3,2, con la luz por vértice, el rectángulo ceñido al árbol y menos árboles lejanos a ras de suelo. Medido después: 54,8 FPS en total (antes 47,8), Seguir 51,1 (antes 36,6) y Circuito 59,9. Los árboles enteros de cerca llevan la misma luz barata (`ramasBaratas`), que apenas sumó: 55,4 FPS.
+
+Segunda prueba por piezas (Seguir): HD 53,1; sin bosque lejano 58,7; sin árboles cercanos 57,4; sin matas 55,5; sin asfalto HD 55; sin público ni campas 54,1; mitad de píxeles 60,1; solo asfalto HD 60,1. El exceso estaba repartido por todo lo verde. Las capas de fotos bajan de 3,2 a 1,6 por píxel en Seguir y de 4,9 a 4,1 a bordo: se ralea también el fondo cercano, el recorte de los abetos acaba en punta y los más próximos a la pista se dibujan primero. Medido después: 56,3 FPS en total, Seguir 54,6, a bordo 55,4, Piloto 55,1, Tele 56,4 y Circuito 60,3. Iván lo da por bueno así (25-12-2026), sin bajar la resolución. Si hiciera falta más, lo que queda es pintar menos píxeles: con la mitad, 60.
 
 La GPU sube 23 MB. Montar la capa tarda unos 6 s en Spa y 2 s en Mónaco en el ordenador, repartidos entre fotogramas con la carrera en marcha. Quedan fuera del piloto los carros, los mecánicos fuera de boxes y los caminos.
 
