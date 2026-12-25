@@ -207,8 +207,7 @@ export const REAL_LIVERIES: Record<string, RealLivery> = {
         // La plata del morro se apaga hacia el habitáculo.
         shape(g, [[3.4, -0.2], [3.4, 0.2], [1.2, 0.2], [1.2, -0.2]], gradX(g, 3.1, plata, 1.5, negro), true);
         sym(s => {
-          line(g, mir([[3.1, 0.06], [2.2, 0.1], [1.3, 0.17], [0.7, 0.3]], s), 0.03, turquesa);
-          line(g, mir([[0.62, 0.37], [0.1, 0.42], [-0.5, 0.4], [-1.2, 0.36]], s), 0.026, turquesa);
+          line(g, mir([[3.1, 0.085], [2.2, 0.128], [1.3, 0.19], [0.7, 0.3]], s), 0.03, turquesa);
         });
         // Tres cortes plateados en el hombro del pontón.
         sym(s => {
@@ -224,7 +223,8 @@ export const REAL_LIVERIES: Record<string, RealLivery> = {
           const x = -0.72 - (i % 9) * 0.085, v = 0.7 + Math.floor(i / 9) * 0.075 + (i % 2) * 0.03, t = 0.02 - (i % 9) * 0.0012;
           shape(g, [[x - t, v], [x, v + t], [x + t, v], [x, v - t]], "#41474e", true);
         }
-        line(g, [[2.1, 0.33], [1.2, 0.5], [0.7, 0.57], [0.2, 0.572], [-0.6, 0.57], [-1.2, 0.6], [-1.9, 0.63]], 0.026, turquesa);
+        line(g, [[2.1, 0.36], [1.6, 0.5], [1.2, 0.585], [0.66, 0.6]], 0.026, turquesa);
+        line(g, [[-0.42, 0.578], [-0.9, 0.575], [-1.9, 0.58]], 0.026, turquesa);
         line(g, [[0.5, 0.29], [-0.3, 0.27], [-1.3, 0.33]], 0.012, plata);
         cola(g);
         floorEdge(g, false);
@@ -295,19 +295,18 @@ export const REAL_LIVERIES: Record<string, RealLivery> = {
       },
     },
     paint(g, top) {
-      const azul = "#102a86", noche = "#0a1230", rojo = "#d9102f", oro = "#ffbe0a", blanco = "#fffefa";
+      const azul = "#102a86", noche = "#0a1230", rojo = "#d9102f", oro = "#ffbe0a";
       g.fillStyle = azul; g.fillRect(-4, -2, 8, 4);
       if (top) {
         alas(g, azul, rojo, noche);
-        shape(g, [[3.4, -0.165], [3.4, 0.165], [2.42, 0.165], [2.24, 0], [2.42, -0.165]], oro, true);
+        shape(g, [[3.4, -0.165], [3.4, 0.165], [2.74, 0.165], [2.6, 0], [2.74, -0.165]], oro, true);
         // Dos rayos rojos que se cruzan con el amarillo.
-        sym(s => shape(g, mir([[2.72, 0.02], [2.46, 0.17], [2.05, 0.17], [2.3, 0.05]], s), rojo, true));
+        sym(s => shape(g, mir([[2.98, 0.02], [2.78, 0.17], [2.5, 0.17], [2.62, 0.05]], s), rojo, true));
       } else {
         g.fillStyle = gradV(g, 0.5, azul, 0.24, noche); g.fillRect(-2, 0, 2.7, 0.5);
         shape(g, [[0.1, 1.3], [-0.95, 1.3], [-1.02, 0.73], [-0.3, 0.7], [0.1, 0.76]], oro, true);
-        const rayo: Pt[] = [[-0.3, 1.3], [-1.3, 1.3], [-1.86, 0.72], [-1.3, 0.76], [-1.18, 0.7], [-0.72, 0.725], [-0.42, 0.78], [-0.5, 0.86]];
+        const rayo: Pt[] = [[-0.28, 1.3], [-1.9, 1.3], [-1.9, 0.68], [-0.5, 0.68], [-0.36, 0.78], [-0.4, 0.88]];
         shape(g, rayo, rojo, true);
-        line(g, [[-1.86, 0.71], [-1.3, 0.748], [-1.18, 0.688], [-0.72, 0.712], [-0.41, 0.77]], 0.014, blanco);
         line(g, [[0.6, 0.3], [-0.3, 0.27], [-1.3, 0.33], [-1.9, 0.4]], 0.018, rojo);
         cola(g);
         floorEdge(g, false);
@@ -381,12 +380,12 @@ export const REAL_LIVERIES: Record<string, RealLivery> = {
           line(g, mir([[1.3, 0.2], [0.95, 0.27], [0.6, 0.33]], s), 0.03, azul);
         });
         alas(g, blanco, azul, "#e9ebee");
-        shape(g, [[3.4, -0.165], [3.4, 0.165], [2.58, 0.165], [2.42, 0], [2.58, -0.165]], oro, true);
-        sym(s => shape(g, mir([[2.8, 0.03], [2.6, 0.17], [2.22, 0.17], [2.45, 0.05]], s), rojo, true));
+        shape(g, [[3.4, -0.165], [3.4, 0.165], [2.78, 0.165], [2.64, 0], [2.78, -0.165]], oro, true);
+        sym(s => shape(g, mir([[3.0, 0.03], [2.82, 0.17], [2.53, 0.17], [2.66, 0.05]], s), rojo, true));
       } else {
-        shape(g, [[-0.62, 0.1], [-0.98, 0.42], [-1.12, 0.6], [-1.35, 0.71], [-1.95, 0.71], [-1.95, 0.1]], azul, true);
+        shape(g, [[-0.76, 0.1], [-1.05, 0.42], [-1.15, 0.6], [-1.35, 0.71], [-1.95, 0.71], [-1.95, 0.1]], azul, true);
         shape(g, [[0.1, 1.3], [-0.95, 1.3], [-1.0, 0.73], [-0.3, 0.7], [0.1, 0.76]], oro, true);
-        shape(g, [[-0.3, 1.3], [-1.2, 1.3], [-1.2, 0.71], [-0.72, 0.725], [-0.42, 0.78], [-0.5, 0.86]], rojo, true);
+        shape(g, [[-0.28, 1.3], [-1.22, 1.3], [-1.22, 0.68], [-0.5, 0.68], [-0.36, 0.78], [-0.4, 0.88]], rojo, true);
         // Bajos negros del chasis y del pontón.
         shape(g, [[2.16, 0.05], [2.16, 0.3], [1.3, 0.41], [0.66, 0.42], [0.45, 0.29], [-0.4, 0.23], [-1.95, 0.29], [-1.95, 0.05]], negro, true);
         line(g, [[2.16, 0.31], [1.3, 0.42], [0.66, 0.43]], 0.018, azul);
@@ -415,10 +414,9 @@ export const REAL_LIVERIES: Record<string, RealLivery> = {
       g.fillStyle = azul; g.fillRect(-4, -2, 8, 4);
       if (top) {
         // Banda rosa del habitáculo al morro con la punta azul.
-        shape(g, [[2.72, 0], [2.3, 0.075], [1.2, 0.13], [0.8, 0.2], [0.8, -0.2], [1.2, -0.13], [2.3, -0.075]], rosa, true);
+        shape(g, [[2.26, 0], [2.04, 0.138], [1.2, 0.185], [0.8, 0.24], [0.8, -0.24], [1.2, -0.185], [2.04, -0.138]], rosa, true);
         sym(s => {
           shape(g, mir([[-0.72, 0.3], [-1.0, 0.8], [-1.95, 0.8], [-1.95, 0.2]], s), rosa, true);
-          line(g, mir([[0.6, 0.37], [0.1, 0.42], [-0.6, 0.4]], s), 0.02, rosa);
         });
         alas(g, negro, rosa, noche);
       } else {
@@ -467,8 +465,8 @@ export const REAL_LIVERIES: Record<string, RealLivery> = {
         // Corte negro diagonal con remate rojo detrás.
         shape(g, [[-0.4, 1.3], [-0.62, 1.3], [-1.02, 0.9], [-0.42, 0.93]], negro, true);
         shape(g, [[-1.0, 1.0], [-1.2, 1.0], [-1.95, 0.74], [-1.95, 0.6], [-1.28, 0.68]], rojo, true);
-        // Cuña roja que nace en el habitáculo y se abre hacia la zaga.
-        shape(g, [[0.02, 0.69], [-1.0, 0.655], [-1.95, 0.56], [-1.95, 0.45], [-1.2, 0.575], [-0.4, 0.655]], rojo, true);
+        // Cuña roja que cubre el hombro hasta la zaga.
+        shape(g, [[-0.8, 0.7], [-1.95, 0.7], [-1.95, 0.5], [-1.2, 0.575]], rojo, true);
         shape(g, [[2.16, 0.05], [2.16, 0.27], [1.3, 0.4], [0.68, 0.4], [0.45, 0.28], [-0.5, 0.23], [-1.1, 0.29], [-1.95, 0.42], [-1.95, 0.05]], negro, true);
         line(g, [[2.16, 0.285], [1.3, 0.415], [0.68, 0.415]], 0.024, rojo);
         cola(g);
@@ -500,7 +498,7 @@ export const REAL_LIVERIES: Record<string, RealLivery> = {
       } else {
         g.fillStyle = gradV(g, 0.66, titanio, 0.24, humo); g.fillRect(-2, 0, 4.2, 0.66);
         // La tapa cambia a negro detrás de la toma. El corte baja en diagonal hasta el suelo.
-        shape(g, [[-0.4, 1.3], [-0.34, 0.9], [-0.42, 0.7], [-0.62, 0.62], [-0.78, 0.4], [-0.66, 0.05], [-2, 0.05], [-2, 1.3]], negro, true);
+        shape(g, [[-0.44, 1.3], [-0.41, 0.9], [-0.42, 0.7], [-0.62, 0.62], [-0.78, 0.4], [-0.66, 0.05], [-2, 0.05], [-2, 1.3]], negro, true);
         shape(g, [[-0.62, 0.62], [-0.78, 0.4], [-0.66, 0.05], [-1.0, 0.05], [-1.16, 0.42], [-1.02, 0.66]], gradX(g, -0.66, lava, -1.1, ambar), true);
         g.fillStyle = lava; g.fillRect(-0.09, 0.92, 0.3, 0.3);
         shape(g, [[2.16, 0.05], [2.16, 0.24], [1.3, 0.35], [0.68, 0.36], [0.4, 0.28], [-0.5, 0.24], [-0.7, 0.05]], negro, true);
@@ -538,10 +536,10 @@ export const REAL_LIVERIES: Record<string, RealLivery> = {
       } else {
         // La pila de la toma: cabeza de cobre y cuerpo negro.
         g.fillStyle = negro; g.fillRect(-0.6, 0.93, 0.8, 0.4);
-        g.fillStyle = cobre; g.fillRect(-0.16, 0.93, 0.4, 0.4);
+        g.fillStyle = cobre; g.fillRect(-0.105, 0.93, 0.4, 0.4);
         // Ola del pontón: celeste delante, blanca detrás y suelo negro.
-        shape(g, [[0.66, 0.56], [0.2, 0.555], [-0.4, 0.56], [-1.0, 0.6], [-1.5, 0.66], [-1.95, 0.66], [-1.95, 0.05], [0.66, 0.05]], celeste);
-        shape(g, [[0.12, 0.54], [-0.4, 0.555], [-1.0, 0.585], [-1.5, 0.64], [-1.95, 0.64], [-1.95, 0.05], [-0.4, 0.05], [-0.1, 0.3]], blanco);
+        shape(g, [[0.66, 0.56], [0.2, 0.555], [-0.4, 0.56], [-1.0, 0.575], [-1.5, 0.585], [-1.95, 0.585], [-1.95, 0.05], [0.66, 0.05]], celeste);
+        shape(g, [[0.12, 0.54], [-0.4, 0.555], [-1.0, 0.55], [-1.5, 0.56], [-1.95, 0.56], [-1.95, 0.05], [-0.4, 0.05], [-0.1, 0.3]], blanco);
         shape(g, [[2.16, 0.05], [2.16, 0.24], [1.3, 0.35], [0.68, 0.36], [0.3, 0.3], [-0.5, 0.25], [-1.95, 0.31], [-1.95, 0.05]], negro, true);
         cola(g);
         floorEdge(g, false);
@@ -590,38 +588,39 @@ export const REAL_LIVERIES: Record<string, RealLivery> = {
     },
   },
 
-  // Cadillac. Un costado blanco y otro negro: cada lado se funde hacia la zaga con el color del contrario.
+  // Cadillac desde el GP de Austria: los dos costados iguales. Blanco por arriba, flancos negros con una ola blanca
+  // en el pontón y lamas negras que cierran la tapa.
   cadillac: {
     numeros: [11, 77],
     vinilos: {
-      numero: "#fffefa", acento: "#c6a765",
+      numero: "#fffefa", acento: "#fffefa",
       marcas: ["TRIGON", "HUDSON", "SIERRA", "COREVA", "IVERS", "LARKIN"],
+      alas: { trasera: ["#e2e4e7", "#111215"] },
       emblema(g) {
         // Galones apilados.
-        for (let i = 0; i < 3; i++) shape(g, [[-0.4, -0.38 + i * 0.26], [0, -0.14 + i * 0.26], [0.4, -0.38 + i * 0.26], [0.4, -0.24 + i * 0.26], [0, i * 0.26], [-0.4, -0.24 + i * 0.26]], "#c6a765", true);
+        for (let i = 0; i < 3; i++) shape(g, [[-0.4, -0.38 + i * 0.26], [0, -0.14 + i * 0.26], [0.4, -0.38 + i * 0.26], [0.4, -0.24 + i * 0.26], [0, i * 0.26], [-0.4, -0.24 + i * 0.26]], "#fffefa", true);
       },
     },
-    paint(g, top, side) {
-      const blanco = "#e2e4e7", negro = "#111215", cromo = "#a5abb2";
+    paint(g, top) {
+      const blanco = "#e2e4e7", negro = "#111215";
+      g.fillStyle = blanco; g.fillRect(-4, -2, 8, 4);
       if (top) {
-        g.fillStyle = negro; g.fillRect(-4, 0, 8, 2);
-        g.fillStyle = blanco; g.fillRect(-4, -2, 8, 2);
-        alas(g, negro, cromo, negro);
-        line(g, [[3.4, 0], [2.06, 0]], 0.02, cromo);
+        // La boca del pontón es negra y el blanco vuelve por detrás en diagonal.
+        sym(s => shape(g, mir([[0.75, 0.34], [-0.05, 0.34], [-0.32, 0.9], [0.75, 0.9]], s), negro, true));
+        alas(g, negro, blanco, blanco);
       } else {
-        const base = side < 0 ? blanco : negro, contra = side < 0 ? negro : blanco;
-        g.fillStyle = base; g.fillRect(-4, -2, 8, 4);
-        // Lamas que se ensanchan hasta cubrir la zaga.
-        for (let i = 0; i < 9; i++) {
-          const x = -0.98 - i * 0.1, w = 0.012 + i * 0.011;
-          shape(g, [[x, 0.05], [x - w, 0.05], [x - w - 0.14, 0.67], [x - 0.14, 0.67]], contra, true);
-        }
-        line(g, [[2.1, 0.33], [1.2, 0.49], [0.7, 0.55]], 0.016, cromo);
-        shape(g, [[2.16, 0.05], [2.16, 0.24], [1.3, 0.35], [0.68, 0.36], [0.4, 0.28], [-0.5, 0.24], [-1.95, 0.3], [-1.95, 0.05]], "#111215", true);
-        line(g, [[0.68, 0.375], [0.4, 0.295], [-0.5, 0.255], [-1.95, 0.315]], 0.012, cromo);
+        // Chasis negro bajo una línea que sube del morro al habitáculo.
+        shape(g, [[2.16, 0.05], [2.16, 0.37], [1.3, 0.55], [0.7, 0.6], [-0.05, 0.6], [-0.05, 0.05]], negro, true);
+        // Ola del pontón: blanca sobre fondo negro, más alta hacia la zaga.
+        shape(g, [[0.02, 0.6], [-0.1, 0.56], [-0.26, 0.4], [-0.55, 0.3], [-1.95, 0.24], [-1.95, 0.05], [0.02, 0.05]], negro, true);
+        // Lamas horizontales. Cada una entra un poco más que la de abajo.
+        for (let i = 0; i < 4; i++) shape(g, [[-1.98, 0.765 + i * 0.04], [-1.14 + i * 0.03, 0.765 + i * 0.04], [-1.17 + i * 0.03, 0.788 + i * 0.04], [-1.98, 0.788 + i * 0.04]], negro, true);
+        shape(g, [[-1.98, 0.74], [-1.24, 0.74], [-1.24, 1.1], [-1.98, 1.1]], negro, true);
+        for (let i = 0; i < 4; i++) g.fillRect(-1.98, 0.36 + i * 0.06, 0.9 - i * 0.06, 0.028);
         cola(g);
         floorEdge(g, false);
-        g.fillStyle = base; g.fillRect(-2.8, 0.42, 0.92, 0.8);
+        g.fillStyle = blanco; g.fillRect(2.16, 0, 1.2, 0.42);
+        g.fillStyle = blanco; g.fillRect(-2.8, 0.42, 0.95, 0.8);
       }
     },
   },

@@ -334,6 +334,8 @@ export function wheelGeometry(hi) {
 // casillas de 512 px. En cada casilla: el costado derecho, el izquierdo (los rótulos van en espejo para leerse bien) y la
 // vista de arriba. El sombreador proyecta la casilla sobre la carrocería según hacia dónde mira cada punto.
 const LIV_X0 = -2.8, LIV_X1 = 3.15, LIV_Y1 = 1.3, LIV_Z = 1.1;
+/** Reparto de la vista en planta de las libreas detalladas: hasta dónde llega la franja fina y hasta dónde el dibujo. */
+const PLANTA = { dentro: 0.2, fuera: 0.85 };
 const LIV_STYLE = { mercedes: "degradado", ferrari: "bandas", redbull: "rayo", mclaren: "aguja", racingbulls: "ondas", alpine: "partido", haas: "bloques", audi: "chevron", williams: "rayas", astonmartin: "puntos", cadillac: "llama" };
 const THIRD = { mercedes: "#c9ced6", ferrari: "#ffd400", redbull: "#d8242c", mclaren: "#3a7be8", racingbulls: "#d8242c", alpine: "#ffffff", haas: "#16181c", audi: "#16181c", williams: "#0a2342", astonmartin: "#16181c", cadillac: "#c8a24a" };
 const liveryCanvasCache = new Map();
@@ -377,17 +379,22 @@ export function liveryTexture(teams, size = 2048) {
     const bloque = equipos.indexOf(ti);
     if (bloque >= 0) {
       g.save(); g.translate((ti % columnas) * tile, Math.floor(ti / columnas) * tile); g.scale(tile / 1024, tile / 1024);
-      for (let reg = 0; reg < 3; reg++) {
-        const top = reg === 2, h = top ? 128 : 192;
-        const sx = 1024 / (LIV_X1 - LIV_X0), sy = top ? h / (2 * LIV_Z) : h / LIV_Y1;
-        const fila = reg * 192;
-        g.save(); g.beginPath(); g.rect(0, fila, 1024, h); g.clip();
-        g.transform(sx, 0, 0, top ? sy : -sy, -LIV_X0 * sx, fila + (top ? h / 2 : h));
-        REAL_LIVERIES[tm.id].paint(g, top, reg === 1 ? -1 : 1);
-        paintCarDetails(g, top);
-        if (!top) pintarAlas(g, tm.id, reg === 0);
+      const sx = 1024 / (LIV_X1 - LIV_X0);
+      const vista = (fila, alto, sy, origen, top, lado) => {
+        g.save(); g.beginPath(); g.rect(0, fila, 1024, alto); g.clip();
+        g.transform(sx, 0, 0, sy, -LIV_X0 * sx, origen);
+        REAL_LIVERIES[tm.id].paint(g, top, lado);
+        paintCarDetails(g, top, false);
+        if (!top) pintarAlas(g, tm.id, lado > 0);
         g.restore();
-      }
+      };
+      vista(0, 192, -192 / LIV_Y1, 192, false, 1);
+      vista(192, 192, -192 / LIV_Y1, 384, false, -1);
+      // Planta: la mitad de las filas son para el morro y la tapa (|z| < 0,2) y el resto para pontones y alas.
+      const { dentro, fuera } = PLANTA, fino = 32 / dentro, grueso = 32 / (fuera - dentro);
+      vista(416, 64, fino, 448, true, 1);
+      vista(480, 32, grueso, 480 - dentro * grueso, true, 1);
+      vista(384, 32, grueso, 416 + dentro * grueso, true, 1);
       g.translate(0, 512);
       pintarVinilos(g, dorsales[bloque], tm.id);
       g.restore();
@@ -455,7 +462,7 @@ export function liveryTexture(teams, size = 2048) {
   return textura(cv);
 }
 /** Juntas de carrocería y branquias de refrigeración sobre la librea. */
-function paintCarDetails(g, top) {
+function paintCarDetails(g, top, branquias = true) {
   g.save();
   const line = (pts, w = 0.012, col = "rgba(0,0,0,.32)") => {
     g.strokeStyle = col; g.lineWidth = w; g.lineCap = "round"; g.lineJoin = "round";
@@ -464,9 +471,9 @@ function paintCarDetails(g, top) {
   if (!top) {
     // corte del morro, división de la tapa del motor y branquias laterales en el pontón
     line([[2.18, 0.14], [2.14, 0.36]]);
-    line([[0.32, 0.34], [0.2, 0.68], [-0.45, 0.72], [-1.5, 0.56]]);
+    if (branquias) line([[0.32, 0.34], [0.2, 0.68], [-0.45, 0.72], [-1.5, 0.56]]);
     line([[-0.4, 0.72], [-0.4, 1.06]]);
-    for (let k = 0; k < 8; k++) {
+    if (branquias) for (let k = 0; k < 8; k++) {
       const x = 0.28 - k * 0.11;
       line([[x, 0.58], [x - 0.05, 0.64]], 0.015, "rgba(10,12,16,.5)");
       line([[x + 0.01, 0.58], [x - 0.04, 0.64]], 0.005, "rgba(255,255,255,.1)");
@@ -475,7 +482,7 @@ function paintCarDetails(g, top) {
     for (const s of [1, -1]) {
       line([[2.18, 0.02 * s], [2.14, 0.14 * s]]);
       line([[0.45, 0.3 * s], [-0.25, 0.42 * s], [-1.45, 0.26 * s]]);
-      for (let k = 0; k < 8; k++) {
+      if (branquias) for (let k = 0; k < 8; k++) {
         const x = 0.24 - k * 0.1;
         line([[x, 0.48 * s], [x - 0.05, 0.61 * s]], 0.016, "rgba(10,12,16,.48)");
       }
@@ -601,9 +608,14 @@ vec4 viniloDetalle(vec3 p, vec3 n, float lado, bool segundo, vec2 origen, vec2 e
   vec2 px;
   float z = abs(p.z);
   float cobertura = 1.0;
-  if (lateralLargo) {
-    // Evita que la proyección lateral se estire sobre la parte superior de la carrocería.
-    float lateral = smoothstep(0.32, 0.62, abs(n.z));
+  // Evita que la proyección lateral se estire sobre la parte superior de la carrocería.
+  // El pontón y la toma se inclinan más que la joroba y admiten un recorte más suave.
+  float lateral = smoothstep(0.52, 0.74, abs(n.z)), suave = smoothstep(0.18, 0.4, abs(n.z));
+  if (p.x > 0.74 && p.x < 1.2 && p.y > 0.4 && p.y < 0.6 && z > 0.14 && z < 0.36) {
+    // Entre la boca del pontón y la varilla del flanco. Más adelante lo taparían la varilla y la rueda.
+    cobertura = lateral;
+    px = sello(vec2(lado * (p.x - 0.965), 0.505 - p.y), vec2(0.355, 0.105), ${rectVinilo("selna")});
+  } else if (lateralLargo) {
     if (p.x > 1.28 && p.x < 3.06 && z < 0.14 && p.y > 0.12) {
       vec2 frente = vec2(-p.z, p.x);
       if (p.x < 1.65) px = sello(frente - vec2(0, 1.47), vec2(0.19), ${rectVinilo("azul")});
@@ -611,9 +623,9 @@ vec4 viniloDetalle(vec3 p, vec3 n, float lado, bool segundo, vec2 origen, vec2 e
       else if (p.x < 2.76) px = sello(frente - vec2(0, 2.36), vec2(0.21, 0.079), ${rectVinilo("koru")});
       else px = sello(frente - vec2(0, 2.91), vec2(0.122), ${rectVinilo("sol")});
     } else if (p.y > 0.705 && p.x > -1.54 && p.x < 0.0 && z < 0.25) {
-      cobertura = lateral;
+      cobertura = p.y > 0.932 ? suave : lateral;
       if (p.x < -1.14) px = sello(vec2(lado * (p.x + 1.387), 0.751 - p.y), vec2(0.212, 0.148), segundo ? ${rectVinilo("lado2")} : ${rectVinilo("lado1")});
-      else if (p.y > 0.942) px = sello(vec2(lado * (p.x + 0.255), 0.984 - p.y), vec2(0.286, 0.076), ${rectVinilo("nimbo")});
+      else if (p.y > 0.932) px = sello(vec2(lado * (p.x + 0.255), 0.972 - p.y), vec2(0.286, 0.076), ${rectVinilo("nimbo")});
       else if (p.x < -0.91) px = sello(vec2(lado * (p.x + 1.007), 0.804 - p.y), vec2(0.152), ${rectVinilo("sol")});
       else if (ficha) px = sello(vec2(lado * (p.x + 0.628), 0.816 - p.y), vec2(0.45, 0.16), ${rectVinilo("taiga")});
       else px = sello(vec2(lado * (p.x + 0.628), 0.816 - p.y), vec2(0.62, 0.146), ${rectVinilo("veltra")});
@@ -621,15 +633,13 @@ vec4 viniloDetalle(vec3 p, vec3 n, float lado, bool segundo, vec2 origen, vec2 e
       cobertura = lateral;
       px = sello(vec2(lado * (p.x + 2.17), 0.81 - p.y), vec2(0.48, 0.132), ${rectVinilo("orvane")});
     } else if (p.x > -1.35 && p.x < 0.63 && p.y > 0.3 && p.y < 0.71) {
-      if (p.x < -0.8 || (ficha && p.y < 0.57)) cobertura = lateral;
+      if (p.x < -0.8 || (ficha && p.y < 0.57)) cobertura = suave;
       if (!ficha && p.x < -0.8) px = sello(vec2(lado * (p.x + 1.13), 0.504 - p.y), vec2(0.32, 0.094), ${rectVinilo("selna")});
       else if (p.y > 0.54 && z > 0.3) px = sello(vec2(lado * (p.x - 0.205), z - 0.56), vec2(0.324, 0.134), ${rectVinilo("taiga")});
-      else if (ficha && p.x < 0.17) px = sello(vec2(lado * (p.x + 0.68), 0.48 - p.y), vec2(0.78, 0.186), ${rectVinilo("veltra")});
+      else if (ficha && p.x < 0.17) px = sello(vec2(lado * (p.x + 0.68), 0.468 - p.y), vec2(0.76, 0.176), ${rectVinilo("veltra")});
       else if (p.x < -0.2) px = sello(vec2(lado * (p.x + 0.408), 0.414 - p.y), vec2(0.196, 0.143), ${rectVinilo("sol")});
       else if (p.x < 0.17) px = sello(vec2(lado * (p.x - 0.012), 0.428 - p.y), vec2(0.31, 0.113), ${rectVinilo("nimbo")});
-      else px = sello(vec2(lado * (p.x - 0.368), 0.509 - p.y), vec2(0.295, 0.106), ${rectVinilo("koru")});
-    } else if (p.x > 1.08 && p.x < 1.74 && p.y > 0.43 && z > 0.14) {
-      px = sello(vec2(lado * (p.x - 1.37), 0.51 - p.y), vec2(0.355, 0.105), ${rectVinilo("selna")});
+      else px = sello(vec2(lado * (p.x - 0.31), 0.512 - p.y), vec2(0.27, 0.097), ${rectVinilo("koru")});
     } else return vec4(0.0);
   } else if (p.x > 1.32 && p.x < 2.37 && z < 0.132 && p.y > 0.18) {
     vec2 frente = vec2(-p.z, p.x);
@@ -637,18 +647,19 @@ vec4 viniloDetalle(vec3 p, vec3 n, float lado, bool segundo, vec2 origen, vec2 e
     else if (p.x > 2.08) px = sello(frente - vec2(0, 2.23), vec2(0.147), ${rectVinilo("sol")});
     else px = sello(frente - vec2(0, 1.9), vec2(0.274, 0.211), segundo ? ${rectVinilo("frente2")} : ${rectVinilo("frente1")});
   } else if (p.y > 0.715 && p.x > -1.05 && p.x < -0.07 && z < 0.25) {
+    cobertura = lateral;
     if (p.x < -0.69) px = sello(vec2(lado * (p.x + 0.845), 0.805 - p.y), vec2(0.283, 0.196), segundo ? ${rectVinilo("lado2")} : ${rectVinilo("lado1")});
     else if (p.x < -0.414) px = sello(vec2(lado * (p.x + 0.56), 0.846 - p.y), vec2(0.27, 0.101), ${rectVinilo("nimbo")});
     else px = sello(vec2(lado * (p.x + 0.25), 0.895 - p.y), vec2(0.239), ${rectVinilo("azul")});
   } else if (p.x > -1.1 && p.x < 0.56 && p.y > 0.32 && p.y < 0.7 && z > 0.24) {
+    if (p.y < 0.568) cobertura = suave;
     if (p.y > 0.568 && p.x > -0.02) px = sello(vec2(lado * (p.x - 0.22), z - 0.54), vec2(0.467, 0.187), ${rectVinilo("taiga")});
     else if (p.x < -0.302) px = sello(vec2(lado * (p.x + 0.68), 0.485 - p.y), vec2(0.75, 0.188), ${rectVinilo("veltra")});
     else if (p.x < 0.093) px = sello(vec2(lado * (p.x + 0.12), 0.462 - p.y), vec2(0.238, 0.20), ${rectVinilo("sol")});
-    else px = sello(vec2(lado * (p.x - 0.295), 0.49 - p.y), vec2(0.363, 0.136), ${rectVinilo("koru")});
+    else px = sello(vec2(lado * (p.x - 0.27), 0.5 - p.y), vec2(0.32, 0.12), ${rectVinilo("koru")});
   } else if (p.x < -1.88 && p.y > 0.72 && z > 0.47) {
+    cobertura = lateral;
     px = sello(vec2(lado * (p.x + 2.17), 0.82 - p.y), vec2(0.484, 0.132), ${rectVinilo("orvane")});
-  } else if (p.x > 1.12 && p.x < 1.61 && p.y > 0.43 && z > 0.13) {
-    px = sello(vec2(lado * (p.x - 1.37), 0.51 - p.y), vec2(0.354, 0.106), ${rectVinilo("selna")});
   } else return vec4(0.0);
   if (px.x < 0.0) return vec4(0.0);
   vec2 inicio = origen + vec2(0.0, escala.y);
@@ -675,7 +686,12 @@ vec3 liveryAt(vec3 p, vec3 n, float indice, out float vinilo){
   bool ficha = detalle && !papaya && abs(cell - uAtlas.x) > 0.5;
   vec2 escala = uRejilla.yz;
   vec2 origen = c * escala;
-  if (detalle) escala = uAtlas.zw;
+  if (detalle) {
+    escala = uAtlas.zw;
+    float az = abs(p.z);
+    float fila = az < ${PLANTA.dentro.toFixed(2)} ? az * ${(32 / PLANTA.dentro).toFixed(2)} : 32.0 + (az - ${PLANTA.dentro.toFixed(2)}) * ${(32 / (PLANTA.fuera - PLANTA.dentro)).toFixed(3)};
+    yt = 448.0 + sign(p.z) * min(fila, 63.0);
+  }
   // Los vinilos de las alas se leen en la dirección del espectador. Combinar
   // altura y profundidad sigue la inclinación del flap incluso con DRS abierto.
   float z = abs(p.z);
@@ -711,7 +727,7 @@ vec3 liveryAt(vec3 p, vec3 n, float indice, out float vinilo){
     if (p.x < -1.85 && z > 0.47 && p.y > 0.45 && n.z * p.z * (gl_FrontFacing ? 1.0 : -1.0) < -0.18) return vec3(0.009);
     if (p.x < -2.05 && z < 0.48 && p.y > 0.76) peso = 1.0;
     // Evitar que la pintura del morro y de la aleta tiña los brazos de suspensión.
-    if (z > (p.x > 0.0 ? 0.215 : 0.19) && p.y > 0.18 && p.y < 0.55 &&
+    if (z > (p.x > 0.0 ? 0.228 - 0.1 * (p.x - 1.32) : 0.19) && p.y > 0.18 && p.y < 0.55 &&
         ((p.x > 1.32 && p.x < 2.13) || (p.x < -1.42 && p.x > -2.04))) return vec3(0.008);
   }
   if (!detalle) return mix(side, topc, peso);
@@ -763,8 +779,18 @@ vec3 liveryAt(vec3 p, vec3 n, float indice, out float vinilo){
       side = mix(side, blanco, 1.0 - smoothstep(0.008 - aa, 0.008 + aa, trazo));
     }
   }
-  // La tapa del motor se pinta entera desde el lado: así ninguna franja cenital mancha los flancos.
-  if (ficha && p.x > -1.9 && p.x < 0.02 && z < 0.34) peso = 0.0;
+  if (ficha && p.x > -1.9 && p.x < 0.02 && z < 0.34) {
+    // La tapa se pinta desde el lado. El hombro casi plano que une flanco y joroba estiraría el dibujo:
+    // hasta el pliegue continúa el color del flanco y por encima empieza el de la joroba.
+    peso = 0.0;
+    if (p.y > 0.62 && p.y < 0.79) {
+      float aa = max(fwidth(p.y), 0.0005);
+      vec3 flanco = texture2D(uLiv, uv - vec2(0.0, (0.523077 + left) * 192.0 * escala.y / 512.0)).rgb;
+      vec3 joroba = texture2D(uLiv, uv - vec2(0.0, (1.0 - max(p.y, 0.765) / 1.3 + left) * 192.0 * escala.y / 512.0)).rgb;
+      // La aleta es vertical y conserva el color de la joroba hasta su base.
+      side = z < 0.06 && abs(n.z) > 0.6 ? joroba : mix(flanco, joroba, smoothstep(0.728 - aa, 0.728 + aa, p.y));
+    }
+  }
   vec3 base = mix(side, topc, peso);
   vec4 tinta = viniloDetalle(p, n, 1.0 - 2.0 * left, indice - cell > 0.2, origen, escala, abs(cell - uAtlas.x) > 0.5, ficha);
   vinilo = tinta.a;
