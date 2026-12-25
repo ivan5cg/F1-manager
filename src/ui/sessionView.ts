@@ -1,5 +1,5 @@
 import { precargarPiezas } from "./precarga3d";
-import { $, esc, fmtLap, fmtStep, fmtStepRange, fmtClock, tyreHtml, setLabel, sheet, dirName, flagHtml, lifeLeft, wearColor, groupSets, keepAwake, setBack, closeTopSheet, closeAllSheets, anySheetOpen, haptic, HAPTIC, confirmSheet } from "./common";
+import { $, esc, fmtLap, fmtStep, fmtStepRange, fmtClock, tyreHtml, setLabel, sheet, dirName, lifeLeft, wearColor, groupSets, keepAwake, setBack, closeTopSheet, closeAllSheets, anySheetOpen, haptic, HAPTIC, confirmSheet } from "./common";
 import { setLastPhotos, type Photo } from "./photos";
 import { CIRCUITS } from "./data";
 import { puLife, puPowerLife } from "../sim/powerunit";
@@ -2220,12 +2220,15 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     if (c.loc === "out") return cab(`<span class="kfin">Fuera${c.retireReason ? ` · ${esc(c.retireReason)}` : ""}</span>`);
     const lanzado = c.loc === "track" && r?.phase === "push" && c.lapStart > 0;
     const lt = c.lapTimes[c.lapTimes.length - 1];
+    // los sectores se quedan unos segundos al acabar la vuelta (también si enlaza otra, hasta su primer parcial)
+    const fin = fly.get(c.id)?.result, reciente = !!fin && fin.part === sess.part && (performance.now() - fin.real < 9000 || sess.t - fin.t < 15);
+    const enCurso = lanzado && (!reciente || c.secCur.some((x) => !isNaN(x)));
     // en medio de la cabecera: la tanda, los sectores de la vuelta lanzada o qué está haciendo
     let centro: string;
     if (c.loc === "track" && r && (r.kind === "long" || r.kind === "test")) {
       centro = `<span class="kprog"><i style="width:${((100 * r.done) / Math.max(1, r.pushLaps)).toFixed(1)}%"></i><span>${r.kind === "test" ? "Piezas" : "Larga"} ${r.done}/${r.pushLaps}</span></span>`;
-    } else if (lanzado) {
-      centro = `<span class="ksec">${[0, 1, 2].map((j) => { const v = c.secCur[j]; return `<i class="${isNaN(v) ? "" : tcls(v, c.secBest[j], sess.secBest[j])}">${isNaN(v) ? "" : v.toFixed(1)}</i>`; }).join("")}</span>`;
+    } else if (enCurso || reciente) {
+      centro = `<span class="ksec">${[0, 1, 2].map((j) => { const v = (enCurso ? c.secCur : fin!.secs)[j]; return `<i class="${isNaN(v) ? "" : tcls(v, c.secBest[j], sess.secBest[j])}">${isNaN(v) ? "" : v.toFixed(3)}</i>`; }).join("")}</span>`;
     } else {
       let txt = c.loc === "track" && r ? (PHASE_SHORT[r.phase] ?? phaseName(c)) + (r.kind !== "quali" ? ` · ${(RUN_SHORT[r.kind] ?? "").toLowerCase()}` : "") : phaseName(c), goma = "";
       if (c.loc === "garage" && quali) { const n = attempts(c); txt = n === 0 ? "Garaje · ya no llega" : n === 1 ? "Garaje · último intento" : `Garaje · le da para ${n} intentos`; }
@@ -2239,7 +2242,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     // a la derecha: la diferencia en la vuelta lanzada, el margen con el corte o la última vuelta
     const dl = liveDelta(c), ci = quali ? cutInfo(c) : null;
     const der = dl !== null ? `<span class="${dl < 0 ? "green" : "yellow"}" title="Contra su mejor vuelta">${signed3(dl)}</span>`
-      : lt && isFinite(lt) ? `<span class="${!c.lastLapValid ? "dim" : lt <= sess.bestLap + 1e-6 ? "purple" : lt <= c.best + 1e-6 ? "green" : ""}" title="Última vuelta">${fmtMinSec(lt, 1)}</span>` : "";
+      : lt && isFinite(lt) ? `<span class="${!c.lastLapValid ? "dim" : lt <= sess.bestLap + 1e-6 ? "purple" : lt <= c.best + 1e-6 ? "green" : ""}" title="Última vuelta">${fmtLap(lt)}</span>` : "";
     const goma = t && c.loc !== "garage" ? `${tyreHtml(t.c)}<span class="kvida">${t.laps} v · <b class="${lifeLeft(t) < 25 ? "redt" : ""}">${lifeLeft(t)}%</b></span>` : "";
     const cabeza = cab(`${goma}${centro}<span class="kult">${der}</span>`);
     const cel = (k: string, v: string, tip = "", extra = "") => `<div class="kd"${tip ? ` title="${esc(tip)}"` : ""}><i>${k}${extra}</i><b>${v}</b></div>`;
@@ -2786,7 +2789,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
   // S1, del S2 y meta) aparece el parcial de la vuelta más rápida hasta el momento (al día si alguien mejora);
   // al pasarlo, la diferencia (verde mejor, amarillo peor), y en meta el tiempo, la posición y la diferencia.
   type FlyRef = { car: Car; pos: number; time: number; splits: number[] } | null;
-  type FlyState = { lapStart: number; laps: number; active: boolean; ref: FlyRef; splitN: number; splitReal: number; splitT: number; splitRef?: FlyRef; result?: { time: number; pos: number; ref: FlyRef; valid: boolean; real: number; t: number; part: number } };
+  type FlyState = { lapStart: number; laps: number; active: boolean; ref: FlyRef; splitN: number; splitReal: number; splitT: number; splitRef?: FlyRef; result?: { time: number; pos: number; ref: FlyRef; valid: boolean; real: number; t: number; part: number; secs: number[] }; secs?: number[] };
   const fly = new Map<number, FlyState>();
   const bestOf = (c: Car) => (sess.parts.length ? c.bestByPart[sess.part] : c.best);
   const splitsOf = (c: Car) => (sess.parts.length ? c.bestSecsByPart[sess.part] : c.bestSecs) ?? [];
@@ -2825,7 +2828,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     if (!box) return;
     if (race) { setHtml(box, pitFlyHtml()); return; }
     // Vueltas lanzadas, en pequeño y en paralelo: las de tus pilotos, la del que sigues y, en clasificación, las de tus
-    // rivales directos. Como mucho tres; la que ya está en pantalla se queda hasta que acaba, salvo que salga uno tuyo.
+    // rivales directos. Como mucho cuatro; la que ya está en pantalla se queda hasta que acaba, salvo que salga uno tuyo.
     const now = performance.now(), sc = selCar(), orden = sess.timingOrder().filter((x) => !x.eliminated);
     const p1 = flyRef(orden);
     const visibles = new Set<number>();
@@ -2836,16 +2839,17 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       if (c.lapTimes.length > st.laps) {
         if (st.active) {
           const ref = st.ref ?? p1;
-          st.result = { time: c.lapTimes[c.lapTimes.length - 1], pos: orden.indexOf(c) + 1, ref: ref && ref.car !== c ? ref : null, valid: c.lastLapValid, real: now, t: sess.t, part: sess.part };
+          st.result = { time: c.lapTimes[c.lapTimes.length - 1], pos: orden.indexOf(c) + 1, ref: ref && ref.car !== c ? ref : null, valid: c.lastLapValid, real: now, t: sess.t, part: sess.part, secs: (c.lastLapValid ? c.secLast : st.secs ?? c.secCur).slice() };
         }
         st.laps = c.lapTimes.length;
         st.active = false;
       }
       const done = c.secCur.filter((x) => !Number.isNaN(x)).length;
       const pushing = c.run?.phase === "push" && c.loc === "track" && c.lapStart > 0;
-      if (pushing && st.lapStart !== c.lapStart) Object.assign(st, { lapStart: c.lapStart, active: true, ref: p1, splitN: 0, splitRef: undefined, result: undefined });
+      if (pushing && st.lapStart !== c.lapStart) Object.assign(st, { lapStart: c.lapStart, active: true, ref: p1, splitN: 0, splitRef: undefined });
       if (!pushing) st.active = false;
       if (st.active) {
+        st.secs = c.secCur; // si la vuelta se anula, la sesión no guarda sus sectores
         st.ref = p1 ?? st.ref; // siempre contra la referencia del momento: alguien puede marcar tiempo durante la vuelta
         // al pasar el punto de control la referencia se queda fija: la diferencia no cambia aunque luego alguien mejore
         if (done > st.splitN) { st.splitN = done; st.splitReal = now; st.splitT = sess.t; st.splitRef = st.ref && { ...st.ref, splits: st.ref.splits.slice() }; }
@@ -2853,13 +2857,15 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       if (st.active || (st.result && st.result.part === sess.part && (now - st.result.real < 4000 || sess.t - st.result.t < 10))) visibles.add(c.id);
     }
     const mios = mine().map((c) => c.id), directos = quali ? rivalesDirectos(orden.map((c) => c.id), mios, sess.parts[sess.part]?.advance ?? 0) : [];
-    const fila = [...new Set([...mios, ...(sc ? [sc.id] : []), ...[...lanzadas].filter((id) => directos.includes(id)), ...directos])].filter((id) => visibles.has(id)).slice(0, 3);
+    const fila = [...new Set([...mios, ...(sc ? [sc.id] : []), ...[...lanzadas].filter((id) => directos.includes(id)), ...directos])].filter((id) => visibles.has(id)).slice(0, 4);
     lanzadas.clear();
     fila.forEach((id) => lanzadas.add(id));
-    // El rótulo de tele de siempre (nombre, tiempo y diferencia con la referencia); carrera.css lo reduce entero
+    // El rótulo de tele de siempre: nombre, tiempo y diferencia con la referencia
     const html = fila.map((id) => {
-      const c = sess.carById(id), st = fly.get(id)!, f = driverFlag(c.d.nombre);
-      const name = `<div class="fn">${esc(c.d.abrev)}${f ? `<span class="nfl">${flagHtml(f)}</span>` : ""}</div>`;
+      const c = sess.carById(id), st = fly.get(id)!;
+      // aquí sí va el apellido entero, como en la tele; los muy largos, con la letra algo más pequeña
+      const ape = c.d.nombre.trim().split(/\s+/).slice(1).join(" ") || c.d.nombre;
+      const name = `<div class="fn"${ape.length > 10 ? ` style="--k:${(10.6 / ape.length).toFixed(2)}"` : ""}>${esc(ape)}</div>`;
       // meta: tiempo, posición y la diferencia con la referencia que tenía durante la vuelta (en morado si mejora la P1)
       if (!st.active && st.result) {
         const x = st.result, d = x.valid && x.ref ? x.time - x.ref.time : null;

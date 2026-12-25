@@ -84,9 +84,9 @@ html[data-tema] #sess.pista .lbl3.sel span { background: var(--fom-gold); color:
 /* parada de tu piloto: arriba, para no pisar la radio */
 html[data-tema] #sess.pista .mapbox .flyov:not(.lanz) { left: 6px; top: 54px; bottom: auto; }
 /* avisos y radio, pequeños, abajo a la izquierda */
-.hudbl { position: absolute; left: 6px; bottom: 6px; z-index: 5; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; max-width: min(270px, calc(100% - 104px)); pointer-events: none; }
-html[data-tema] #sess.pista .hudbl .tvg { position: static; max-width: 100%; }
-#sess.pista .main.mapbig .hudbl { max-width: calc(100% - 180px); }
+.hudbl { position: absolute; left: 6px; right: 6px; bottom: 6px; z-index: 5; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; pointer-events: none; }
+.hudbl .tvmsg, .hudbl .tvg { max-width: min(270px, calc(100% - 92px)); }
+html[data-tema] #sess.pista .hudbl .tvg { position: static; }
 .tvmsg { filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .7)); }
 .tvmsg[hidden] { display: none; }
 .tvm-h { display: flex; height: 17px; font: 900 10.5px/17px var(--font-tv); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
@@ -105,11 +105,19 @@ html[data-tema] #sess.pista .hudbl .tvg { position: static; max-width: 100%; }
 .tvm.pend .tvm-b { font-size: 12.5px; padding-block: 5px 7px; }
 .tvm.pend .tvm-h { height: 22px; line-height: 22px; font-size: 12px; }
 .main.mapbig .mapbox.hudclean :is(.hudflag, .hudial, .hudbl:not(:has(.pend))) { opacity: 0; pointer-events: none; }
-/* vueltas lanzadas: el rótulo de tele de siempre, reducido entero, y hasta tres en paralelo */
-html[data-tema] #sess.pista .mapbox .lanz { position: static; flex-direction: row; align-items: flex-end; gap: 4px; margin-right: -90px; }
-.lanz:empty { display: none; }
-.lanz .fly { zoom: .74; min-width: 122px; }
-.lanz .fly .fr { height: 20px; }
+/* vueltas lanzadas: el rótulo de tele, hasta cuatro en paralelo a todo el ancho del mapa */
+html[data-tema] #sess.pista .mapbox .lanz { position: static; flex-direction: row; align-items: flex-end; gap: 3px; width: 100%; }
+#sess.pista .mapbox .lanz:empty { display: none; }
+#sess.pista .lanz .fly { flex: 0 0 calc((100% - 9px) / 4); width: auto; max-width: 130px; min-width: 0; }
+/* nombre, tiempo y diferencia: tres líneas del mismo grosor, todo a la izquierda */
+#sess.pista .lanz .fly :is(.fn, .ft, .fr) { box-sizing: border-box; height: 19px; line-height: 19px; text-align: left; white-space: nowrap; }
+#sess.pista .lanz .fly .fn { padding: 0 8px 0 10px; font-size: calc(11.5px * var(--k, 1)); overflow: hidden; }
+#sess.pista .lanz .fly .ft .mono { padding: 0 8px 0 10px; font-size: 14.5px; line-height: 19px; text-align: left; }
+#sess.pista .lanz .fly .fpos { padding: 0 7px 0 9px; font-size: 12.5px; }
+#sess.pista .lanz .fly .fp { min-width: 0; padding: 0 7px 0 10px; }
+#sess.pista .lanz .fly .fd { padding: 0 9px; font-size: 11.5px; }
+/* con cuatro, el velocímetro sube para dejarles el sitio */
+#sess.pista .hudbl:has(.lanz .fly:nth-child(4)) + .hudial { bottom: 66px; }
 /* velocímetro */
 .hudial { position: absolute; right: 6px; bottom: 4px; z-index: 3; line-height: 0; pointer-events: none; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .7)); }
 .hudial[hidden] { display: none; }
@@ -313,7 +321,11 @@ html[data-tema] .bx .bx-pen { width: 100%; background: #a3261c; color: #fff; fon
   .kd, html[data-tema] .kcard .ko { padding: 3px 4px; }
   .kd > b { font-size: 12.5px; }
   .fila { gap: 4px; }
-  .lanz .fly { zoom: .66; }
+  #sess.pista .lanz .fly .fn { padding: 0 6px 0 8px; font-size: calc(10.2px * var(--k, 1)); }
+  #sess.pista .lanz .fly .ft .mono { padding: 0 6px 0 8px; font-size: 13px; }
+  #sess.pista .lanz .fly .fpos { padding: 0 6px 0 8px; font-size: 11.5px; }
+  #sess.pista .lanz .fly .fp { padding: 0 6px 0 8px; }
+  #sess.pista .lanz .fly .fd { padding: 0 8px; font-size: 10.5px; }
   .kq { flex-basis: 92px; }
   html[data-tema] .kcard .ks.eq { padding: 0 7px; font-size: 11.5px; }
   .kd > b small { font-size: 9px; }
