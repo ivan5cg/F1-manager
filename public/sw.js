@@ -203,7 +203,7 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (url.origin !== self.location.origin) return;
   const p = url.pathname;
-  const isNav = e.request.mode === "navigate" || p.endsWith("/") || p.endsWith("/index.html") || p.endsWith("/manifest.webmanifest") || p.endsWith("/manifest.json");
+  const isNav = e.request.mode === "navigate" || p.endsWith("/") || p.endsWith("/index.html") || p.endsWith("/manifest.webmanifest") || (p.endsWith("/manifest.json") && !url.href.startsWith(BASE + "assets/"));
   if (isNav) { e.respondWith(networkFirst(e.request)); return; }
   const rel = url.href.startsWith(BASE) ? url.href.slice(BASE.length).replace(/[?#].*$/, "") : "";
   const soloVersion = !url.search || [...url.searchParams.keys()].every((k) => k === "v" || k === "h");

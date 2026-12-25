@@ -57,6 +57,29 @@ const escalaMonoplazaAerea1a1 = (visualW, wReal, wOv) => {
   return 1 + t * Math.max(0, wOv / 3.1 - 1);
 };
 
+// Una única tanda de mipmaps comprimidos en CPU para todas las sesiones del GP.
+// Cada renderer recibe sus propias texturas y libera su memoria de GPU al salir.
+let detallesKtx;
+async function detallesCompartidos(renderer, claves) {
+  const { KTX2Loader } = await import("three/addons/loaders/KTX2Loader.js");
+  const ld = new KTX2Loader().setTranscoderPath(ASSET("tex-alta/")).detectSupport(renderer);
+  const soporte = JSON.stringify(ld.workerConfig);
+  if (detallesKtx?.soporte === soporte) return detallesKtx.carga;
+  const carga = Promise.allSettled(claves.map(k => ld.loadAsync(ASSET(`tex-alta/${k}.ktx2`))))
+    .then(resultados => {
+      const fallo = resultados.find(r => r.status === "rejected");
+      if (fallo) throw fallo.reason;
+      const texturas = resultados.map(r => r.value);
+      if (texturas.some(t => !t.isCompressedTexture || t.format === THREE.RGBAFormat)) {
+        throw new Error("La GPU no admite el formato comprimido");
+      }
+      return texturas;
+    }).finally(() => ld.dispose());
+  detallesKtx = { soporte, carga };
+  carga.catch(() => { if (detallesKtx?.carga === carga) detallesKtx = null; });
+  return carga;
+}
+
 /** Lo que hay que descargar antes de createMap3d: el entorno del circuito (es lo que devuelve) y, si se piden, sus tramos. */
 export const loadTrackEnv = async (id) => (await Promise.all([cargaEntorno(id), cargaTramos(id)]))[0];
 
@@ -328,39 +351,34 @@ async function setTexAlta(on) {
   texAltaOn = !!on;
   if (on && !detAlta) {
     detAlta = (async () => {
-      const { KTX2Loader } = await import("three/addons/loaders/KTX2Loader.js");
-      // el transcodificador va junto a las texturas: la ruta por defecto (junto al cargador) no sobrevive al empaquetado de Vite
-      const ld = new KTX2Loader().setTranscoderPath(ASSET("tex-alta/")).detectSupport(renderer);
+      const texturas = await detallesCompartidos(renderer, DET_KEYS);
+      if (!alive3d) return {};
       const out = {};
-      await Promise.all(DET_KEYS.map(async (k) => {
-        const t = await ld.loadAsync(ASSET(`tex-alta/${k}.ktx2`));
+      DET_KEYS.forEach((k, i) => {
+        const t = texturas[i].clone();
         t.minFilter = t.mipmaps?.length > 1 ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
         out[k] = detSetup(t);
-      }));
-      ld.dispose();
+      });
       return out;
     })();
   }
   const set = on ? await detAlta : await loadDetBase();
   if (!alive3d) return null;
-  // Si el dispositivo no pudo comprimir KTX2 y cayó a RGBA sin comprimir, usar .webp más ligero
-  if (on && set?.asfalto?.isCompressedTexture && set.asfalto.format === THREE.RGBAFormat) {
-    texAltaOn = false;
-    const baseSet = await loadDetBase();
-    if (!alive3d) return null;
-    for (const k of DET_KEYS) if (baseSet[k]) DET_U[k].value = baseSet[k];
-    return "WebP (RGBA)";
-  }
   for (const k of DET_KEYS) if (set[k] && texAltaOn === !!on) DET_U[k].value = set[k];
   const t = DET_U.asfalto.value;
   return t?.isCompressedTexture ? ({ [THREE.RGBA_ASTC_4x4_Format]: "ASTC", [THREE.RGBA_BPTC_Format]: "BC7", [THREE.RGBA_ETC2_EAC_Format]: "ETC2", [THREE.RGBA_S3TC_DXT5_Format]: "DXT5", [THREE.RGBAFormat]: "RGBA sin comprimir" }[t.format] ?? `formato ${t.format}`) : "WebP (RGBA)";
 }
-// Activa KTX2 comprimidas automáticamente si la GPU soporta ASTC/BC7/ETC2/S3TC (~4× menos VRAM); si no, fallback a .webp
-if (hasCompressedTex) {
-  setTexAlta(true).catch(() => { texAltaOn = false; loadDetBase(); });
-} else {
-  loadDetBase();
-}
+// En móvil, dejar libres la red y los workers hasta dibujar la pista con las texturas provisionales.
+const iniciarDetalle = () => {
+  if (!alive3d || detAlta || detBaseP) return;
+  if (hasCompressedTex) setTexAlta(true).catch(() => {
+    texAltaOn = false;
+    if (alive3d) loadDetBase();
+  });
+  else loadDetBase();
+};
+let detallePendiente = matchMedia("(pointer: coarse)").matches;
+if (!detallePendiente) iniciarDetalle();
 
 // uniformes que comparten la pista, los coches y la lluvia
 const aguaTex = new THREE.DataTexture(new Uint8Array(1024 * 4), 1024, 1);
@@ -7810,6 +7828,10 @@ return {
       photoNow = shot; curW = W_REAL; curVisualW = W_REAL; draw3d(0, now); grabPhoto(shot); photoNow = null; camSnap = true;
     }
     draw3d(Math.max(0, dt), now);
+    if (detallePendiente) {
+      detallePendiente = false;
+      iniciarDetalle();
+    }
     if (opt.paused()) { fN = 0; fT = now; lowSecs = 0; fps = 0; return; } // en pausa se dibuja poco a propósito: no cuenta
     // calidad automática: si no llega al mínimo tres segundos seguidos, baja un escalón (ver lowerQuality)
     const target = opt.targetFps ? opt.targetFps() : 60;
