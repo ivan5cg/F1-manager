@@ -23,6 +23,20 @@ const q3 = (nombre: string, prueba = {}): Variante => ({ nombre, q: 3, prueba })
 /** vueltas: cuántas veces se repite la serie de variantes. */
 const M = 1e6, lastre = (n: number): Variante => ({ nombre: `+${String(n).replace(".", ",")} M`, hd: true, prueba: { lastre: n * M } });
 const PRUEBAS: Record<string, { variantes: Variante[]; vueltas: number; camaras?: string[] }> = {
+  piezas: {
+    // qué parte del HD cuesta en este teléfono: la misma escena quitando una cosa cada vez
+    variantes: [
+      { nombre: "normal" }, { nombre: "HD", hd: true },
+      { nombre: "HD, mitad de píxeles", hd: true, prueba: { escala: Math.SQRT1_2 } },
+      { nombre: "sin árboles cercanos", hd: true, prueba: { sin: ["bosque-hd", "plantas-hd"] } },
+      { nombre: "sin bosque lejano", hd: true, prueba: { sin: ["bosque-hd-lejos"] } },
+      { nombre: "sin matas", hd: true, prueba: { sin: ["matas-hd"] } },
+      { nombre: "sin público ni campas", hd: true, prueba: { sin: ["publico-hd", "campa-hd", "ciudad-hd"] } },
+      { nombre: "sin asfalto HD", hd: true, prueba: { asfaltoHd: false } },
+      { nombre: "solo asfalto HD", hd: true, prueba: { sin: ["bosque-hd", "plantas-hd", "bosque-hd-lejos", "matas-hd", "publico-hd", "campa-hd", "ciudad-hd"] } },
+    ],
+    vueltas: 1, camaras: ["seguir"],
+  },
   hd: { variantes: [{ nombre: "normal" }, { nombre: "HD", hd: true }], vueltas: 2 },
   limite: {
     // de menos a más, sin alternar: se busca dónde deja de llegar a 60
@@ -131,6 +145,7 @@ async function bloque(va: Variante, id: string, q: number, lluvia: boolean, box:
     let hd: unknown, montado = false;
     void m.hdListo().then((d: unknown) => { hd = d; montado = true; });
     while (!montado && !parado()) { m.draw(1 / 60, performance.now()); await fotograma(); }
+    if (va.hd) m.setPrueba(va.prueba ?? {}); // las piezas del HD ya existen
     const montarHd = va.hd ? Math.round(performance.now() - t0) - primerGesto : 0;
     // texturas y modelos que llegan después de abrir, antes de empezar a medir
     for (const fin = performance.now() + 3000; performance.now() < fin && !parado();) { m.draw(1 / 60, performance.now()); await fotograma(); }
