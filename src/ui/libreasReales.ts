@@ -398,30 +398,41 @@ export const REAL_LIVERIES: Record<string, RealLivery> = {
     },
   },
 
-  // 5. Racing Bulls VCARB 03: blanco dominante con bajos en carbono oscuro, líneas azul Ford y el toro azul/rojo en la tapa.
+  // Racing Bulls VCARB 03. Blanco con barrido azul en la zaga, tapa amarilla y roja y bajos negros.
   racingbulls: {
+    numeros: [30, 41],
+    vinilos: {
+      numero: "#1431a6", acento: "#e8203a",
+      marcas: ["NUVIA", "PAYLO", "KORDA", "TORVA", "FINTRA", "HELIX"],
+      tintas: { 5: "#e8203a" },
+      alas: { trasera: ["#e9ebee", "#1431a6"], delantera: ["#e6e8eb", "#e8203a"] },
+      emblema(g) {
+        // Dos cuñas enfrentadas dentro de un rombo.
+        shape(g, [[-0.46, 0], [0, -0.46], [0, -0.1], [-0.2, 0.1], [0, 0.46]], "#1431a6", true);
+        shape(g, [[0.46, 0], [0, 0.46], [0, 0.1], [0.2, -0.1], [0, -0.46]], "#e8203a", true);
+      },
+    },
     paint(g, top) {
-      const WHT = "#f5f6f8", BLK = "#14161a", BLU = "#0055e6", RED = "#e4002b";
-      g.fillStyle = WHT; g.fillRect(-4, -2, 8, 4);
-      if (!top) {
-        const edge: Pt[] = [[3.4, 0.12], [2.2, 0.19], [1.2, 0.29], [0.5, 0.37], [-0.4, 0.41], [-1.25, 0.56], [-1.88, 0.72]];
-        shape(g, below(edge), BLK);
-        line(g, edge.map(([x, v]) => [x, v + 0.022]), 0.026, BLU);
-        line(g, [[2.95, 0.19], [1.8, 0.27], [0.7, 0.38]], 0.012, RED);
-        // toro azul en la tapa del motor
-        drawBull(g, -0.55, 0.85, 1.1, 1, BLU);
-        g.fillStyle = WHT; g.fillRect(-2.8, 0.42, 0.92, 0.68);
-        g.fillStyle = BLU; g.fillRect(-2.8, 0.42, 0.92, 0.12);
-        floorEdge(g, top);
-        raceNumber(g, false, "30", BLU);
-      } else {
-        sym((s) => {
-          shape(g, mir([[-0.9, 1.3], [-0.9, 0.38], [-1.5, 0.26], [-3, 0.2], [-3, 1.3]], s), BLK);
-          line(g, mir([[1.6, 0.12], [0.75, 0.36], [-0.1, 0.45], [-1.2, 0.28]], s), 0.028, BLU);
+      const blanco = "#e6e8eb", negro = "#101216", azul = "#1431a6", rojo = "#e01b2f", oro = "#ffc010";
+      g.fillStyle = blanco; g.fillRect(-4, -2, 8, 4);
+      if (top) {
+        sym(s => {
+          shape(g, mir([[-0.75, 0.3], [-0.4, 0.72], [-0.6, 1.2], [-1.9, 1.2], [-1.9, 0.2]], s), azul, true);
+          line(g, mir([[1.3, 0.2], [0.95, 0.27], [0.6, 0.33]], s), 0.03, azul);
         });
-        g.fillStyle = WHT; g.fillRect(-2.7, -0.58, 0.78, 1.16); // alerón trasero blanco
-        carbonFrontWing(g, top, BLU, WHT);
-        raceNumber(g, true, "30", BLU);
+        alas(g, blanco, azul, "#e9ebee");
+        shape(g, [[3.4, -0.165], [3.4, 0.165], [2.58, 0.165], [2.42, 0], [2.58, -0.165]], oro, true);
+        sym(s => shape(g, mir([[2.8, 0.03], [2.6, 0.17], [2.22, 0.17], [2.45, 0.05]], s), rojo, true));
+      } else {
+        shape(g, [[-0.62, 0.1], [-0.98, 0.42], [-1.12, 0.6], [-1.35, 0.71], [-1.95, 0.71], [-1.95, 0.1]], azul, true);
+        shape(g, [[0.1, 1.3], [-0.95, 1.3], [-1.0, 0.73], [-0.3, 0.7], [0.1, 0.76]], oro, true);
+        shape(g, [[-0.3, 1.3], [-1.2, 1.3], [-1.2, 0.71], [-0.72, 0.725], [-0.42, 0.78], [-0.5, 0.86]], rojo, true);
+        // Bajos negros del chasis y del pontón.
+        shape(g, [[2.16, 0.05], [2.16, 0.3], [1.3, 0.41], [0.66, 0.42], [0.45, 0.29], [-0.4, 0.23], [-1.95, 0.29], [-1.95, 0.05]], negro, true);
+        line(g, [[2.16, 0.31], [1.3, 0.42], [0.66, 0.43]], 0.018, azul);
+        cola(g);
+        floorEdge(g, false);
+        g.fillStyle = negro; g.fillRect(-2.8, 0.3, 0.92, 0.9);
       }
     },
   },
