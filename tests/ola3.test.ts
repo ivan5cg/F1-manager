@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { benchRace } from "../scripts/banco";
 import { applyNomination, newSet, setGrip, type Compound } from "../src/sim/tyres";
 import { planStrategy } from "../src/sim/strategy";
-import { undercut } from "../src/sim/pitwall";
+import { undercut, undercutFase } from "../src/sim/pitwall";
 
 test("applyNomination reinicia gripRef al cambiar la nominación de compuestos", () => {
   applyNomination(["C1", "C2", "C3"]);
@@ -131,4 +131,19 @@ test("bandera roja mantiene pinchazo hasta cambiar gomas y conserva penS", () =>
   assert.equal(c.slowPuncture, false);
   assert.equal(c.tyres!.punctured, false);
   assert.equal(c.penS, 5);
+});
+
+test("undercutFase: en la vuelta 1 nadie «ha parado», aunque lleve gomas nuevas", () => {
+  const s = benchRace("bahrein", 42);
+  while (s.t < 40) s.step();
+  const enPista = s.cars.filter((c) => c.stops === 0 && c.loc === "track");
+  assert.ok(enPista.length > 10);
+  for (const c of enPista) assert.equal(undercutFase(s, c), "pronto");
+  // y quien para de verdad sí lo dice, hasta dos vueltas después
+  while (!s.cars.some((c) => c.stops > 0 && c.loc === "track") && s.leaderLap < s.laps) s.step();
+  const p = s.cars.find((c) => c.stops > 0 && c.loc === "track")!;
+  assert.ok(p, "alguien tiene que parar en la carrera");
+  assert.equal(undercutFase(s, p), "parado");
+  while (p.loc === "track" && s.lapsDone(p) - p.lastPitLap <= 2) s.step();
+  if (p.loc === "track") assert.equal(undercutFase(s, p), "abierto");
 });

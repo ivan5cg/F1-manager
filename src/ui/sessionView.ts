@@ -16,7 +16,7 @@ import { helmetSvg, reducedMotion, lightAt, skyIcon, driverFlag, luminance } fro
 import { makeRun, planOptions, teamTakesOver, NOSE_TIME, ruleSatisfied, PREGUNTAS } from "../sim/strategy";
 import { Rng } from "../sim/rng";
 import { snapshotSession, SessionSnapshot } from "../sim/snapshot";
-import { stopOptions, undercut, gapHistory, pitLoss, StopOption } from "../sim/pitwall";
+import { stopOptions, undercut, undercutFase, gapHistory, pitLoss, StopOption } from "../sim/pitwall";
 import { createLobato } from "./lobato";
 import { createExperta, EXPERTA } from "./experta";
 import { createVoces, voiceOf, Orden } from "./voces";
@@ -2984,7 +2984,9 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       const u = uc[k];
       if (!u || Math.max(0, u.gapNow) > 30) continue;
       const r = u.rival.d.abrev;
-      if ((u.rival.tyres?.laps ?? 99) <= 2 || u.rival.loc === "pit") { duels.push(duelCard(k === "attack" ? `Undercut a ${r}` : `Undercut de ${r}`, true, "Ya ha parado", `${r} acaba de parar: no hay undercut`)); continue; }
+      const fase = undercutFase(sess, u.rival);
+      if (fase === "pronto") continue;
+      if (fase === "parado") { duels.push(duelCard(k === "attack" ? `Undercut a ${r}` : `Undercut de ${r}`, true, "Ya ha parado", `${r} acaba de parar: no hay undercut`)); continue; }
       if (k === "attack") duels.push(duelCard(`Undercut a ${r}`, u.after < 0, u.after < 0 ? `Le pasas` : "No le pasas", `si paras ya a ${tyreHtml(u.myTyre)} y ${r} (a ${n1(Math.max(0, u.gapNow))} s) en la siguiente: ${u.after < 0 ? "por" : "sigue delante por"} ${n1(Math.abs(u.after))} s`));
       else duels.push(duelCard(`Undercut de ${r}`, u.after > 0, u.after > 0 ? "Sigues delante" : "Te pasa", `si ${r} (a ${n1(Math.max(0, u.gapNow))} s) para ya a ${tyreHtml(u.rivalTyre)} y tú en la siguiente: por ${n1(Math.abs(u.after))} s`));
     }
