@@ -4,7 +4,7 @@
 // el agua y lo ya construido. Si no está claro que un sitio esté libre, no pone nada.
 import * as THREE from "three";
 import { Ocupacion, alturas, azar } from "./hd/base";
-import { fotografia, luzDeFotos, releva, siembra, uAerea } from "./hd/bosque";
+import { fotografia, luzDeFotos, ramasBaratas, releva, siembra, uAerea } from "./hd/bosque";
 import { ajardina, engalana } from "./hd/ciudad";
 import { puebla } from "./hd/gente";
 
@@ -74,6 +74,9 @@ export async function montaHd(c) {
   if (plantillas.length) {
     foto = fotografia(c.renderer, plantillas.map((p) => ({ partes: p.hi, peso: p.peso })));
     luz = luzDeFotos(c.renderer, c.escena, c.sol);
+    const ramas = [];
+    for (const p of plantillas) { p.hi = ramasBaratas(p.hi); ramas.push(...p.hi.map((x) => x.mat)); }
+    partes.push({ mallas: [], sectores: [], usar: ramas });
     c.escala = plantillas.map((p) => p.escala);
     // Los árboles de siempre siguen en su sitio; de lejos pasan a ser fotos.
     const viejos = c.sectores.filter((s) => s.sec.nombre === "arboles");

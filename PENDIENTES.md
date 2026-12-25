@@ -14,7 +14,7 @@ Cuando algo se termine, quítalo de aquí y anótalo en el plan correspondiente.
 
 ## 3D · Calidad HD en móvil
 
-- [ ] [Plan HD para el Xiaomi 15T Pro](docs/PLAN-HD-15T-PRO.md). Piloto de Spa y Mónaco programado (Ajustes → «Gráficos HD»). En el teléfono, Mónaco HD va casi a 60 FPS; Spa HD con lluvia va a 48. El freno era el bosque lejano y se ha aligerado: falta volver a medir «normal contra HD» en Spa con lluvia. Si convence, extenderlo a otros circuitos.
+- [ ] [Plan HD para el Xiaomi 15T Pro](docs/PLAN-HD-15T-PRO.md). Piloto de Spa y Mónaco programado (Ajustes → «Gráficos HD»). En el teléfono, Mónaco HD va casi a 60 FPS; Spa HD con lluvia ha subido de 48 a 55 tras aligerar el bosque lejano. Aligerados también los árboles cercanos: falta volver a medir «normal contra HD» en Spa con lluvia. Si convence, extenderlo a otros circuitos.
 - [ ] 3D · Con mucha agua, la pista reconstruida se ve blanca en los gráficos normales (en HD está corregido con `HD_PISTA`, en `src/ui/map3d/shaders.ts`).
 
 ## 3D · Relieve DTM (`PLAN-OVERTURE-DTM.md`, sección 3)

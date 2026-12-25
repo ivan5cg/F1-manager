@@ -163,15 +163,40 @@ export function materialFoto(foto, especie: number | null) {
   m.customProgramCacheKey = () => "hd-foto" + (especie ?? "x") + ns;
   return m;
 }
+/**
+ * Los árboles enteros del juego, con la misma luz barata que las fotos: de cerca ocupan media pantalla y sus hojas se
+ * pintan en varias capas. Pierden la sombra que reciben, que entre ramas apenas se nota. Conservan color y brisa.
+ */
+export function ramasBaratas(partes) {
+  return partes.map((p) => {
+    const o = p.mat, m = new THREE.MeshBasicMaterial({ map: o.map, color: o.color, alphaTest: o.alphaTest, side: o.side });
+    m.onBeforeCompile = (sh, r) => {
+      o.onBeforeCompile?.(sh, r); // la brisa
+      Object.assign(sh.uniforms, LUZ);
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nuniform sampler2D uCielo; uniform vec3 uSolDir; varying vec2 vCara; varying vec3 vArriba, vAbajo, vLado;")
+        .replace("#include <project_vertex>", `#include <project_vertex>
+          vec3 nm = normalize(mat3(instanceMatrix) * normal); vCara = vec2(dot(nm, uSolDir), nm.y);
+          vArriba = texture2D(uCielo, vec2(0.5 / 6.0, 0.5)).rgb; vAbajo = texture2D(uCielo, vec2(1.5 / 6.0, 0.5)).rgb;
+          vLado = 0.25 * (texture2D(uCielo, vec2(2.5 / 6.0, 0.5)).rgb + texture2D(uCielo, vec2(3.5 / 6.0, 0.5)).rgb + texture2D(uCielo, vec2(4.5 / 6.0, 0.5)).rgb + texture2D(uCielo, vec2(5.5 / 6.0, 0.5)).rgb);`);
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec3 uSolCol; varying vec2 vCara; varying vec3 vArriba, vAbajo, vLado;")
+        .replace("#include <alphatest_fragment>", `#include <alphatest_fragment>
+          vec2 cara = gl_FrontFacing ? vCara : -vCara;
+          vec3 cielo = cara.y > 0.0 ? mix(vLado, vArriba, cara.y) : mix(vLado, vAbajo, -cara.y);
+          diffuseColor.rgb = diffuseColor.rgb * (uSolCol * max(0.0, cara.x) + cielo) + 0.03 * cielo;`);
+    };
+    m.customProgramCacheKey = () => "hd-ramas" + o.customProgramCacheKey();
+    return { ...p, mat: m };
+  });
+}
 export const PLANO = () => new THREE.PlaneGeometry(1, 1);
 
 /** Los árboles del juego, con la foto como malla lejana y sin los que tapaban una cámara de televisión. */
 export function releva(c, base, foto, plantillas) {
   const plano = PLANO(), usar = [plano], sectores = [];
-  for (const { especie, plantados, cerca } of base) {
+  for (const { especie, plantados } of base) {
     const i = plantillas.findIndex((p) => p.clave === especie); if (i < 0) continue;
     const mat = materialFoto(foto, i); usar.push(mat);
-    sectores.push({ sec: new Sectores("arboles", plantados.filter((a) => !c.tapa(a.x, a.z)), cerca, [{ geo: plano, mat, tintable: true, sinSombra: true }], 110, { lado: 80, aRatos: 8 }), arbol: true });
+    sectores.push({ sec: new Sectores("arboles", plantados.filter((a) => !c.tapa(a.x, a.z)), plantillas[i].hi, [{ geo: plano, mat, tintable: true, sinSombra: true }], 110, { lado: 80, aRatos: 8 }), arbol: true });
   }
   return { sectores, mallas: [], usar };
 }
