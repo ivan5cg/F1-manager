@@ -12,6 +12,10 @@ Cuando algo se termine, quítalo de aquí y anótalo en el plan correspondiente.
       carrera (una parada en otro sitio) saca el resultado del margen de ±35 % aunque la media no cambie. Baréin, tras el bloque 5:
       145 de media en las semillas 1-3 y 103 en las 1-6. Más semillas, o referencias de 6 y un margen acorde.
 
+## 3D · Calidad HD en móvil
+
+- [ ] [Plan HD para el Xiaomi 15T Pro](docs/PLAN-HD-15T-PRO.md). Medir primero la PWA en el teléfono y preparar el piloto de Spa y Mónaco con descarga opcional y comparativas.
+
 ## 3D · Relieve DTM (`PLAN-OVERTURE-DTM.md`, sección 3)
 
 - [ ] **DTM de los circuitos que faltan** (14 hechos, ver el plan):
