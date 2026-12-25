@@ -1,7 +1,6 @@
 import { reaccionDe, type ResultadoPropio } from "../paddock/reacciones";
 import type { SessionSnapshot } from "../sim/snapshot";
-import { abrirReunion, necesitaReunion } from "./reunion";
-import { abrirFabrica } from "./fabrica";
+const necesitaReunion = (s: SeasonState | null | undefined) => { const st = s?.weekend; return !!s && !!st && !st.preseason && !st.reunion && new Weekend(st, getTrack(st.circuitId), TEAMS, s.playerTeam).nextKind() === "RACE"; };
 import { TEAMS, BASE_TEAMS, BASE_TEAMS_2027, ATR_2026, CIRCUITS, ROUNDS, DRIVERS, getTrack, calendarOf, ensureAeroPkgs, CALENDARS, CALENDARIO_2027, person, useSeason, circuitOf } from "./data";
 import { $, esc, fmtDate, sheet, flagHtml, setBack } from "./common";
 import { isClassified, SeasonState, driverStandings, teamStandings, personId } from "../sim/season";
@@ -13,7 +12,6 @@ import {
   encuentrosDe,
   aplicarEncuentro,
   aplicarSetupTecnicoPaddock,
-  verificarFaltaPrensaJueves,
   asomarseGarajeRival,
   charlarConIngeniero,
   animarMecanicos,
@@ -33,7 +31,6 @@ import { GP_SLOT, hasSession, saveSeason, loadSeason, slotList, getActiveSlot, d
 import { syncMood } from "./vestuario";
 import { galaHtml, galaOf } from "./ritual";
 import { settlePkg } from "./tunel";
-import { abrirRuedaPrensa } from "./ruedaPrensa";
 import { tocaRuedaPrensa } from "../sim/ruedaPrensa";
 import {
   type Nav,
@@ -49,12 +46,12 @@ import {
   weekendLongRuns,
   longRunsPanel,
   nextSteps,
+  resumenSalas,
   tarjetasSalasHtml,
   wireTarjetasSalas,
   barraRapidaHtml,
   wireBarraRapida,
   abrirSala,
-  resumenSalas,
   type SalaId,
 } from "./salas";
 import { empezarFueraDeTemporada, fueraDeTemporada3d, abrirTestBarcelona } from "./finTemporada";
@@ -266,7 +263,7 @@ export function seasonScreen(nav: Nav, s: SeasonState) {
       ${done ? `<div class="champ">${helmetSvg(champ!.team.color, champ!.d.numero, champ!.d.abrev, 72, champ!.d.nombre)}<div><span class="kick">Campeón del mundo</span><h1>🏆 ${esc(champ!.d.nombre)}</h1><div class="dim">${esc(champ!.team.nombre)} · ${ds[0].points} puntos</div></div></div>` : `<div style="display:grid;gap:8px"><button class="red big-cta" id="go">${flagOf(ROUNDS_S[s.round])} ${s.weekend && s.weekend.round === s.round + 1 && s.weekend.next > 0 ? "Seguir en el" : "Ir al"} ${esc(CIRCUITS[ROUNDS_S[s.round]].gp)}</button>${!s.gp ? `<button id="fab-go">🏭 Ir a la fábrica (túnel, motor y taller)</button>` : ""}</div>`}
       ${s.rounds.length ? `<div class="small" style="margin-top:8px">${esc(myTeam.nombre)}: <b>${ord(myPos)}</b> de constructores con ${ts[myPos - 1].points} pts · ${mine.map(({ x, i }) => `${esc(DRIVERS[x.id].d.abrev)} ${ord(i + 1)} (${x.points})`).join(" · ")}</div>` : `<div class="small dim" style="margin-top:6px">Ronda ${Math.min(s.round + 1, ROUNDS_S.length)} de ${ROUNDS_S.length} · ${esc(myTeam.nombre)}</div>`}
     </div></div>
-    ${preReady ? `<div class="notice" id="prenote"><div class="grow small">${flagHtml(yearOf(s) >= 2027 ? "🇧🇭" : "🇪🇸")} <b>Test de Pretemporada · ${yearOf(s) >= 2027 ? "Baréin" : "Barcelona"} (8 h)</b> listo en la Oficina técnica antes del GP 1.</div>${fueraDeTemporada3d() ? `<button id="pre3d" title="Ir al paddock del test">Paddock 3D</button>` : ""}<button class="yellow" id="preopen">Abrir</button></div>` : ""}
+    ${preReady ? `<div class="notice" id="prenote"><div class="grow small">${flagHtml(yearOf(s) >= 2027 ? "🇧🇭" : "🇪🇸")} <b>Test de Pretemporada · ${yearOf(s) >= 2027 ? "Baréin (9 h)" : "Barcelona (8 h)"}</b> listo en la Oficina técnica antes del GP 1.</div>${fueraDeTemporada3d() ? `<button id="pre3d" title="Ir al paddock del test">Paddock 3D</button>` : ""}<button class="yellow" id="preopen">Abrir</button></div>` : ""}
     ${exportDue(getActiveSlot(), s.rounds.length) ? `<div class="notice" id="expnote"><div class="grow small">Llevas ${s.rounds.length} carreras sin copia de seguridad. Como el juego no está instalado, el navegador podría borrar la partida: expórtala a un archivo.</div><button id="expnow">Exportar</button><button id="expx" title="No volver a recordarlo" aria-label="No volver a recordarlo">✕</button></div>` : ""}
     <div id="salas-host"></div>
     ${done ? `${galaHtml(galaOf(s), yearOf(s))}<div style="padding:0 10px 8px;display:grid;gap:8px"><button class="red big-cta" id="nextyear">Empezar la temporada ${yearOf(s) + 1}</button><button id="again">Otra partida</button></div>` : ""}
@@ -279,9 +276,10 @@ export function seasonScreen(nav: Nav, s: SeasonState) {
     if (!host || !qhost) return;
     if (s.preseason?.done) document.getElementById("prenote")?.remove();
     if (!exportDue(getActiveSlot(), s.rounds.length)) document.getElementById("expnote")?.remove();
-    host.innerHTML = tarjetasSalasHtml(s, "temporada");
+    const res = resumenSalas(s, "temporada");
+    host.innerHTML = tarjetasSalasHtml(s, "temporada", null, res);
     wireTarjetasSalas(host, nav, s, null, refreshHub);
-    qhost.innerHTML = barraRapidaHtml(s, "temporada");
+    qhost.innerHTML = barraRapidaHtml(s, "temporada", null, res);
     wireBarraRapida(qhost, nav, s, "temporada", null, refreshHub);
   };
   refreshHub();
@@ -290,7 +288,7 @@ export function seasonScreen(nav: Nav, s: SeasonState) {
   $("#home").onclick = () => nav.home();
   if (!done) $("#go").onclick = () => empezarFinDeSemana(nav, s);
   const fg = document.getElementById("fab-go");
-  if (fg) fg.onclick = () => abrirFabrica(nav, s, () => nav.season());
+  if (fg) fg.onclick = () => void import("./fabrica").then((m) => m.abrirFabrica(nav, s, () => nav.season()));
   else {
     $("#again").onclick = () => nav.home();
     const ny = document.getElementById("nextyear");
@@ -365,7 +363,7 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
     asegurarEstadoPaddock(s);
     if (tocaRuedaPrensa(s)) {
       const modo = forzar2d || (loadPrefs().paddock ?? "3d") !== "3d" || !soportaWebGL2Rapido() ? "2d" as const : undefined;
-      abrirRuedaPrensa(s, () => weekendScreen(nav, s, pending, forzar2d), { modo });
+      void import("./ruedaPrensa").then((m) => m.abrirRuedaPrensa(s, () => weekendScreen(nav, s, pending, forzar2d), { modo }));
       return;
     }
   }
@@ -403,10 +401,6 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
       : 0;
     const lluvia = aguaPista >= 0.35 || (nextOl?.rain ?? 0) >= 0.45;
     const gpCorto = def.gp.replace("Gran Premio de ", "GP de ");
-    const ganadorRow = st.results.RACE?.[0];
-    const equipoGanador = ganadorRow ? DRIVERS[ganadorRow.id]?.team.id : undefined;
-    const faltaPrensa = verificarFaltaPrensaJueves(s, momento);
-    if (faltaPrensa.aplicada) saveSeason(s);
     const encuentros = encuentrosDe(s, momento, st.seed, TEAMS, st, { def });
     const dialogosUsados = new Set<string>(pdk.dialogosUsados);
     const jefeJugador = jefeDelJugador(s);
@@ -451,7 +445,6 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
         weather: cond.weather,
         aguaPista,
         calidadInicial,
-        equipoGanador,
         semilla: st.seed,
         encuentros,
         dialogosUsados,
@@ -462,12 +455,10 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
           pr.camaraPaddock = vista;
           savePrefs(pr);
         },
-        avisoInicial: faltaPrensa.aplicada
-          ? `Faltaste a la rueda de prensa del jueves · Prensa ${faltaPrensa.deltaRep}`
-          : necesitaReunion(s) ? "Antes de la carrera: el equipo te espera en el hospitality para la reunión de estrategia" : undefined,
+        avisoInicial: necesitaReunion(s) ? "Antes de la carrera: el equipo te espera en el hospitality para la reunión de estrategia" : undefined,
         // la reunión de estrategia empieza al entrar en el hospitality (o al pulsar «Carrera»)
         alEntrarInterior: (id) => (id === "hospitality_baja" && necesitaReunion(s)
-          ? () => { fijarGuardaSesion(null); abrirReunion(s, () => nav.session("RACE"), () => weekendScreen(nav, s, pending)); }
+          ? () => { fijarGuardaSesion(null); void import("./reunion").then((m) => m.abrirReunion(s, () => nav.session("RACE"), () => weekendScreen(nav, s, pending))); }
           : null),
         onResolverEncuentro: (enc, opcionIdx) => {
           const res = aplicarEncuentro(s, enc, opcionIdx, st.seed);

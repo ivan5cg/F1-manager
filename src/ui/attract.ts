@@ -49,7 +49,7 @@ export function startAttract(cv: HTMLCanvasElement, label: HTMLElement) {
   let id = ALL[Math.floor(Math.random() * ALL.length)];
   let seed = Math.floor(Math.random() * 1e6);
   let { sess, track } = buildRace(id, seed);
-  for (let i = 0; i < 500; i++) sess.step(); // ya en marcha
+  for (let i = 0; i < 120; i++) sess.step(); // ya en marcha
   let startLap = 0;
   let last = performance.now(), lastDraw = 0, lastLabel = 0, acc = 0;
   const still = reducedMotion();
@@ -81,14 +81,11 @@ export function startAttract(cv: HTMLCanvasElement, label: HTMLElement) {
     g.clearRect(0, 0, cv.width, cv.height);
     const night = lightAt(sess.weather.clock) === "noche";
     g.lineJoin = "round"; g.lineCap = "round";
-    g.save();
-    g.strokeStyle = night ? "rgba(255,236,190,.22)" : "rgba(255,255,255,.10)";
-    g.shadowColor = night ? "rgba(255,225,160,.6)" : "rgba(120,170,255,.35)"; g.shadowBlur = 16 * dpr;
+    g.strokeStyle = night ? "rgba(255,236,190,.18)" : "rgba(255,255,255,.10)";
     g.lineWidth = 10 * dpr;
     g.beginPath();
     for (let i = 0; i < track.xs.length; i += 2) { const x = X(track.xs[i]), y = Y(track.ys[i]); if (i) g.lineTo(x, y); else g.moveTo(x, y); }
     g.closePath(); g.stroke();
-    g.restore();
     g.strokeStyle = "#7b818c"; g.lineWidth = 3.2 * dpr;
     g.stroke();
     const order = sess.order();
@@ -125,7 +122,7 @@ export function startAttract(cv: HTMLCanvasElement, label: HTMLElement) {
     id = others[Math.floor(Math.random() * others.length)];
     seed = Math.floor(Math.random() * 1e6);
     ({ sess, track } = buildRace(id, seed));
-    for (let i = 0; i < 500; i++) sess.step();
+    for (let i = 0; i < 120; i++) sess.step();
     startLap = sess.leaderLap;
     fit.w = 0;
   }

@@ -1,12 +1,12 @@
 // Prueba de rendimiento del 3D en el móvil (banco.html): una carrera de verdad con la cámara rotando, alternando por
 // bloques las texturas de ahora (tex/*.webp) y las altas (tex-alta/*.ktx2) para que el calentamiento les afecte por
 // igual. Al acabar enseña un resumen para copiar y pegar. No forma parte del juego ni del service worker.
-import teamsJson from "../../data/equipos-2027.json";
-import type { TeamDef } from "../sim/session";
-import { buildTrack } from "../sim/track";
-import { Weekend, newWeekend } from "../sim/weekend";
-import { CIRCUITS } from "./data";
-import { createMap3d, loadTrackEnv } from "./map3d";
+import teamsJson from "../data/equipos-2027.json";
+import type { TeamDef } from "../src/sim/session";
+import { buildTrack } from "../src/sim/track";
+import { Weekend, newWeekend } from "../src/sim/weekend";
+import { CIRCUITS } from "../src/ui/data";
+import { createMap3d, loadTrackEnv } from "../src/ui/map3d";
 
 const TEAMS = teamsJson.equipos as unknown as TeamDef[];
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;

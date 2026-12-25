@@ -422,25 +422,6 @@ canvas.gapchart { width: 100%; height: 150px; display: block; margin: 2px 0 4px;
 html[data-tema] {
   --sl: 7px;
 }
-html[data-tema="grafito"] {
-  --bg: #151a21;
-  --page: radial-gradient(130% 70% at 50% -10%, #263040 0%, #171c24 55%, #12161c 100%);
-  --chrome: rgba(10, 13, 18, .55);
-  --text: #f4f6f9; --dim: #9aa5b4; --line: #2c3440;
-  --gl: linear-gradient(180deg, #2f3742 0%, #262d36 100%);
-  --gl-pos: linear-gradient(180deg, #46505d 0%, #39424e 100%);
-  --gl-red: linear-gradient(180deg, #f2463a 0%, #cf271c 100%);
-  --gl-gold: linear-gradient(180deg, #ffdc5a 0%, #f6bf22 100%);
-  --gl-white: linear-gradient(180deg, #ffffff 0%, #e7eaee 100%);
-  --gl-me: linear-gradient(180deg, #574c2b 0%, #463d22 100%);
-  --row-hi: inset 0 1px 0 rgba(255, 255, 255, .07);
-  --panel: #1e242d; --sheet: #1b2129;
-  --btn: linear-gradient(180deg, #343d49 0%, #2a313b 100%); --btn-line: #3d4755;
-  --map-bg: radial-gradient(120% 90% at 50% 40%, #222a35 0%, #1a2029 70%, #161b23 100%);
-  --map-track: #8b95a3; --map-label: #ffffff;
-  --gauge-bg: rgba(14, 18, 24, .92);
-  --yellow-ink: #ffd84a; --green-ink: #3ee36a; --purple-ink: #c27dff;
-}
 /* --- aplicación de las fichas --- */
 html[data-tema], html[data-tema] body { background: var(--bg); color: var(--text); }
 html[data-tema] #sess { background: var(--page); }
@@ -954,16 +935,6 @@ canvas.champchart { display: block; width: 100%; height: 200px; margin: 6px 0 2p
    arriba más clara, corte nítido a media altura), caja del número oscura con cifra
    blanca, barra secundaria plateada con texto oscuro y extremos inclinados
    =================================================================================== */
-html[data-tema="grafito"] {
-  --gl: linear-gradient(180deg, #3d4148 0%, #2a2d32 46%, #17181b 54%, #202226 100%);
-  --gl-pos: linear-gradient(180deg, #5f646d 0%, #474b53 46%, #2f3237 54%, #3a3e44 100%);
-  --gl-white: linear-gradient(180deg, #eef0f2 0%, #d3d6da 46%, #b9bdc2 54%, #c5c8cd 100%);
-  --gl-red: linear-gradient(180deg, #f25a4e 0%, #df3a2e 46%, #c1241a 54%, #cd2c21 100%);
-  --gl-gold: linear-gradient(180deg, #ffe684 0%, #fbd348 46%, #eeb821 54%, #f4c536 100%);
-  --gl-me: linear-gradient(180deg, #65582a 0%, #4f4420 46%, #362e15 54%, #40371a 100%);
-  --row-hi: inset 0 1px 0 rgba(255, 255, 255, .16), inset 0 -1px 0 rgba(0, 0, 0, .45);
-  --btn: linear-gradient(180deg, #454a52 0%, #32353b 46%, #202226 54%, #292b30 100%); --btn-line: #4c515a;
-}
 /* texto blanco con sombra sobre las barras oscuras, como en la tele */
 html[data-tema] .bar, html[data-tema] .tr .body, html[data-tema] .tr .p, html[data-tema] .dcard .h .nm { text-shadow: 0 1px 1px rgba(0, 0, 0, .9); }
 html[data-tema] .tab, html[data-tema] .gold, html[data-tema] .dcard .cl.gold, html[data-tema] .dcard .cl.gain, html[data-tema] button.on, html[data-tema] button.yellow { text-shadow: none; }
@@ -1198,7 +1169,6 @@ html[data-tema] .dcard .cl i { color: #aab0ba; }
 .paper-b li { padding: 2px 0 2px 12px; position: relative; }
 .paper-b li::before { content: "■"; position: absolute; left: 0; font-size: 8px; top: 6px; color: #8c2a1c; }
 .paper-f { margin-top: 6px; font-size: 10px; color: #8a8474; text-align: right; font-style: italic; }
-.board .board-m { font-style: italic; line-height: 1.4; }
 
 /* ---------------------------------------------------------------- vestuario: moral (8.2) */
 .moralbar { display: inline-block; width: 70px; height: 6px; background: #2a313b; border-radius: 3px; overflow: hidden; flex: none; }

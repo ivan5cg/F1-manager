@@ -60,6 +60,26 @@ export async function keys(): Promise<string[]> {
   return (await done((await tx("readonly")).objectStore(STORE).getAllKeys())).map(String);
 }
 
+/** Todo el almacén excepto las claves con cierto prefijo (para no cargar las fotos al arrancar). */
+export async function allExceptPrefix(prefix: string): Promise<Map<string, string>> {
+  const st = (await tx("readonly")).objectStore(STORE);
+  const ks = (await done(st.getAllKeys())).map(String).filter((k) => !k.startsWith(prefix));
+  const vals = await Promise.all(ks.map((k) => done<string | undefined>(st.get(k))));
+  const out = new Map<string, string>();
+  for (let i = 0; i < ks.length; i++) if (vals[i] !== undefined) out.set(ks[i], vals[i]!);
+  return out;
+}
+
+/** Borra todas las claves que empiecen por un prefijo (p. ej. las fotos de una partida). */
+export async function delByPrefix(prefix: string): Promise<void> {
+  const t = await tx("readwrite");
+  const st = t.objectStore(STORE);
+  const ks = (await done(st.getAllKeys())).map(String);
+  for (const k of ks) if (k.startsWith(prefix)) st.delete(k);
+  (t as IDBTransaction & { commit?: () => void }).commit?.();
+  return finished(t);
+}
+
 /** Todo el almacén (para cargarlo a memoria al arrancar). */
 export async function all(): Promise<Map<string, string>> {
   const st = (await tx("readonly")).objectStore(STORE);

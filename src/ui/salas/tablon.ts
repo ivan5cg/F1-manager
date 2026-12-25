@@ -4,7 +4,7 @@ import { isClassified, SeasonState, driverStandings, teamStandings } from "../..
 import { SESSION_NAMES, SessionKind } from "../../sim/session";
 import { historyPanel, yearOf } from "../nextSeason";
 import { helmetSvg, circuitSvg, reducedMotion, teamCrest } from "../visual";
-import { perfPanel, drawPerfChart } from "../rendimiento";
+import { perfPanel, drawPerfChart, perfSeries } from "../rendimiento";
 import { Nav, SalaHandle, SalaOpciones, abrirSalaHoja, resultsSheet, roundSheet } from "./comun";
 
 /**
@@ -13,7 +13,8 @@ import { Nav, SalaHandle, SalaOpciones, abrirSalaHoja, resultsSheet, roundSheet 
  */
 function drawChampChart(cv: HTMLCanvasElement, s: SeasonState, cal: string[]) {
   const n = s.rounds.length;
-  const per = Array.from({ length: n + 1 }, (_, r) => new Map(driverStandings({ ...s, rounds: s.rounds.slice(0, r) }, DRIVERS.length).map((x) => [x.id, x.points])));
+  const per: Map<number, number>[] = [new Map()];
+  for (let r = 1; r <= n; r++) per.push(new Map(driverStandings({ ...s, rounds: s.rounds.slice(0, r) }, DRIVERS.length).map((x) => [x.id, x.points])));
   const final = driverStandings(s, DRIVERS.length);
   const ids = [...new Set([...final.slice(0, 5).map((x) => x.id), ...final.filter((x) => x.id < 1000 && DRIVERS[x.id].team.id === s.playerTeam).map((x) => x.id)])];
   const dpr = window.devicePixelRatio || 1;
@@ -69,6 +70,7 @@ function drawChampChart(cv: HTMLCanvasElement, s: SeasonState, cal: string[]) {
 
 // ------------------------------------------------------------ sala: tablón y pantallas de cronometraje
 export function abrir(_nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaHandle {
+  let perfCache: ReturnType<typeof perfSeries> | undefined;
   const render = () => {
     if (s.gp) {
       const st = s.weekend;
@@ -90,6 +92,7 @@ export function abrir(_nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaH
     const ds = driverStandings(s, DRIVERS.length);
     const ts = teamStandings(s, TEAMS);
     const prevPos = new Map(driverStandings({ ...s, rounds: s.rounds.slice(0, -1) }, DRIVERS.length).map((x, i) => [x.id, i]));
+    perfCache = perfSeries(s);
 
     return `
       <div class="sala-sec" data-sec="tablon">
@@ -113,7 +116,7 @@ export function abrir(_nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaH
         </div></div>
       </div>
       <div class="sala-sec" data-sec="pantalla_crono">
-        ${perfPanel(s)}
+        ${perfPanel(s, perfCache)}
         <div class="panel"><div class="hd"><span class="t">Mundial de pilotos</span></div><div class="bd" style="padding:0">
           ${s.rounds.length ? `<canvas class="champchart" id="champchart"></canvas><div class="small dim" style="padding:0 10px 6px">Puntos acumulados ronda a ronda: los cinco primeros y tus pilotos (línea gruesa).</div>` : ""}
           <table class="tv">${ds.map((x, i) => {
@@ -147,7 +150,7 @@ export function abrir(_nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaH
     const cc = root.querySelector<HTMLCanvasElement>("#champchart");
     if (cc) requestAnimationFrame(() => { if (cc.isConnected) drawChampChart(cc, s, cal); });
     const pc = root.querySelector<HTMLCanvasElement>("#perfchart");
-    if (pc) requestAnimationFrame(() => { if (pc.isConnected) drawPerfChart(pc, s); });
+    if (pc) requestAnimationFrame(() => { if (pc.isConnected) drawPerfChart(pc, s, perfCache); });
     root.querySelectorAll<HTMLElement>("[data-round]").forEach((el) => (el.onclick = () => {
       const r = s.rounds.find((x) => x.round === Number(el.dataset.round));
       if (r) roundSheet(r, s.playerTeam, (s.hitos ?? []).filter((h) => h.year === yearOf(s)));

@@ -54,8 +54,8 @@ const fmt = (x: number, d = 2) => x.toFixed(d).replace(".", ",");
 const delta = (x: number) => (Math.abs(x) < 0.005 ? `<span class="dim">=</span>` : `<span class="${x < 0 ? "green" : "redt"}">${x < 0 ? "▲" : "▼"}${fmt(Math.abs(x))}</span>`);
 
 /** Panel «Rendimiento de los coches»: la gráfica ronda a ronda y la tabla con la ronda actual. */
-export function perfPanel(s: SeasonState): string {
-  const p = perfSeries(s);
+export function perfPanel(s: SeasonState, pre?: ReturnType<typeof perfSeries>): string {
+  const p = pre ?? perfSeries(s);
   const r = p.rounds[p.rounds.length - 1];
   const rows = p.teams.slice().sort((a, b) => a.gap[r] - b.gap[r]);
   const chart = p.rounds.length > 1;
@@ -71,8 +71,8 @@ export function perfPanel(s: SeasonState): string {
 }
 
 /** La gráfica: hueco al mejor (s, abajo es más lento) en cada ronda; tu equipo con línea gruesa. */
-export function drawPerfChart(cv: HTMLCanvasElement, s: SeasonState) {
-  const p = perfSeries(s);
+export function drawPerfChart(cv: HTMLCanvasElement, s: SeasonState, pre?: ReturnType<typeof perfSeries>) {
+  const p = pre ?? perfSeries(s);
   const cal = calendarOf(s).length;
   const last = p.rounds[p.rounds.length - 1];
   const dpr = window.devicePixelRatio || 1;

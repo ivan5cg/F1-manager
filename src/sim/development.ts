@@ -201,13 +201,6 @@ export function aeroPosterior(p: AeroPkg): { mean: number; probPos: number } {
   if (wSum <= 0) return { mean: p.medido, probPos: p.medido > 0 ? 1 : 0 };
   return { mean: xSum / wSum, probPos: pPos / wSum };
 }
-/**
- * Las horas del último periodo (que ya no dan paquete en la temporada) van al coche del año siguiente: lo que se
- * espera de un paquete con la cuota ATR de ese periodo y el ritmo del director técnico (agarre en un circuito medio).
- */
-export function nextYearAero(cal: number, atr: number, devK = 1, catchUpK = 1): number {
-  return aeroExpect(cal, atr, devK, catchUpK);
-}
 /** Ronda (índice) con la que empieza el último periodo de túnel (el que trabaja para el año siguiente). */
 export const lastAeroPeriodRound = (cal: number) => (Math.ceil(cal / aeroPeriodLen(cal)) - 1) * aeroPeriodLen(cal);
 

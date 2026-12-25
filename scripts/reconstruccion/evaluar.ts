@@ -1,10 +1,10 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { buildTrack } from "../../src/sim/track";
 import { buildTrackData, sampleTrack } from "../../src/ui/map3d/trazado";
-import { crearTramo, type Perfil } from "../../src/ui/editor/tramoLocal";
-import { proyeccion, type Punto } from "../../src/ui/editor/proyeccion";
+import { crearTramo, type Perfil } from "../../src/ui/map3d/tramoLocal";
+import { proyeccion, type Punto } from "../../src/ui/map3d/proyeccion";
 import { GEOREF_BASE } from "../../src/ui/editor/datosCircuitosEditor";
-import { relieveComun } from "../../src/ui/editor/conjunto";
+import { relieveComun } from "../../src/ui/map3d/conjunto";
 // @ts-expect-error Three sin declaraciones en este proyecto
 import * as THREE from "three";
 

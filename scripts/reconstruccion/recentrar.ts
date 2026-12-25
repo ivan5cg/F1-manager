@@ -10,10 +10,10 @@
 import {existsSync,readFileSync,writeFileSync} from "node:fs";
 import {buildTrack} from "../../src/sim/track";
 import {buildTrackData,sampleTrack} from "../../src/ui/map3d/trazado";
-import {proyeccion,type Punto} from "../../src/ui/editor/proyeccion";
+import {proyeccion,type Punto} from "../../src/ui/map3d/proyeccion";
 import {GEOREF_BASE} from "../../src/ui/editor/datosCircuitosEditor";
-import {crearTramo,type Perfil} from "../../src/ui/editor/tramoLocal";
-import {intervalos,medirCalzada} from "../../src/ui/editor/conjunto";
+import {crearTramo,type Perfil} from "../../src/ui/map3d/tramoLocal";
+import {intervalos,medirCalzada} from "../../src/ui/map3d/conjunto";
 import {leer,registro} from "./registro";
 
 const [id,...op]=process.argv.slice(2),aplicar=op.includes("--aplicar");

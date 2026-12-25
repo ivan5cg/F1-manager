@@ -12,18 +12,23 @@ import { tunnelHtml, tunnelFacts, tunnelHelp, wireTunnel, pkgWeekendHtml, wirePk
 import { Nav, SalaHandle, SalaOpciones, abrirSalaHoja, resultsTable } from "./comun";
 import { longRunsPanel } from "./garaje";
 
-// --------------------------------------------------------------- test de pretemporada (Barcelona, 8 h, marzo)
+// --------------------------------------------------------------- test de pretemporada (Barcelona 2026: 8 h, marzo; Baréin 2027+: 9 h, febrero)
+const preInfo = (s: SeasonState) => (yearOf(s) >= 2027
+  ? { flag: "🇧🇭", city: "Baréin", circuit: "Sakhir", month: "febrero", hours: 9, desc: "el calor seco típico de febrero en el desierto (~22–30 °C, asfalto abrasivo y viento)" }
+  : { flag: "🇪🇸", city: "Barcelona", circuit: "Barcelona-Catalunya", month: "marzo", hours: 8, desc: "el tiempo típico de marzo (~8–16 °C, mañanas frescas y riesgo de chubasco)" });
+
 export function preseasonPanel(s: SeasonState): string {
   if (s.gp) return "";
   if (s.weekend && !s.weekend.preseason) return "";
   const pre = s.preseason;
+  const info = preInfo(s);
   if (s.round === 0 && !s.rounds.length && !pre?.done) {
     const paused = !!s.weekend?.preseason && hasSession(getActiveSlot());
-    return `<div class="panel"><div class="hd"><span class="t">${flagHtml("🇪🇸")} Test de Pretemporada ${yearOf(s)} · Barcelona</span><span class="small">8 h · marzo</span></div><div class="bd">
-      <div class="small" style="margin-bottom:8px">Jornada completa de 8 horas (09:00–17:00) en Barcelona-Catalunya con el tiempo típico de marzo (~8–16 °C, mañanas frescas y riesgo de chubasco). Sirve para rodar a fondo el coche de ${yearOf(s)}, medir las tandas largas de la parrilla y pulir fiabilidad (hasta <b>−5 % averías</b> al completar ≥ 160 vueltas).</div>
+    return `<div class="panel"><div class="hd"><span class="t">${flagHtml(info.flag)} Test de Pretemporada ${yearOf(s)} · ${info.city}</span><span class="small">${info.hours} h · ${info.month}</span></div><div class="bd">
+      <div class="small" style="margin-bottom:8px">Jornada completa de ${info.hours} horas en ${info.circuit} con ${info.desc}. Sirve para rodar a fondo el coche de ${yearOf(s)}, medir las tandas largas de la parrilla y pulir fiabilidad (hasta <b>−5 % averías</b> al completar ≥ 160 vueltas).</div>
       <div class="btnrow" style="padding:0">
-        <button class="red" id="preplay">${paused ? "Reanudar test (8 h)" : "Entrar al test (8 h)"}</button>
-        ${paused ? "" : `<button id="presim">Simular test (8 h)</button>`}
+        <button class="red" id="preplay">${paused ? `Reanudar test (${info.hours} h)` : `Entrar al test (${info.hours} h)`}</button>
+        ${paused ? "" : `<button id="presim">Simular test (${info.hours} h)</button>`}
         <button id="preskip">Saltar al GP 1</button>
       </div>
     </div></div>`;
@@ -32,7 +37,7 @@ export function preseasonPanel(s: SeasonState): string {
     const top = pre.results[0];
     const topD = DRIVERS[top.id];
     const fb = pre.fiabBonus ?? 0;
-    return `<div class="panel"><div class="hd"><span class="t">${flagHtml("🇪🇸")} Test de Barcelona ${yearOf(s)}</span><button id="preview">Ver datos</button></div><div class="bd small">
+    return `<div class="panel"><div class="hd"><span class="t">${flagHtml(info.flag)} Test de ${info.city} ${yearOf(s)}</span><button id="preview">Ver datos</button></div><div class="bd small">
       Mejor tiempo: <b>${topD ? esc(topD.d.nombre) : ""}</b> (${fmtLap(top.best)}) · Tus pilotos: <b>${pre.myLaps ?? 0} vueltas</b>${fb > 0 ? ` · <span class="green">fiabilidad −${(fb * 100).toFixed(1).replace(".", ",")} %</span>` : ""}.
     </div></div>`;
   }
@@ -40,11 +45,12 @@ export function preseasonPanel(s: SeasonState): string {
 }
 
 export function wirePreseason(root: HTMLElement, nav: Nav, s: SeasonState, redraw: () => void, beforeLeave?: () => void) {
+  const info = preInfo(s);
   const play = root.querySelector<HTMLButtonElement>("#preplay");
   if (play) play.onclick = () => { beforeLeave?.(); nav.preseason(false); };
   const sim = root.querySelector<HTMLButtonElement>("#presim");
   if (sim) sim.onclick = () => {
-    if (confirm(`¿Simular la jornada completa de 8 horas de test en Barcelona? El equipo completará el programa de correlación, tandas largas y vueltas rápidas.`)) {
+    if (confirm(`¿Simular la jornada completa de ${info.hours} horas de test en ${info.city}? El equipo completará el programa de correlación, tandas largas y vueltas rápidas.`)) {
       beforeLeave?.();
       nav.preseason(true);
     }
@@ -60,7 +66,7 @@ export function wirePreseason(root: HTMLElement, nav: Nav, s: SeasonState, redra
   if (view && s.preseason?.results) view.onclick = () => {
     const pre = s.preseason!;
     const lr = pre.longRuns?.length ? longRunsPanel(pre.longRuns.map((r) => ({ kind: "TEST" as SessionKind, r })), s.playerTeam) : "";
-    sheet(`<div class="row"><h1 class="grow" style="font-size:18px">${flagHtml("🇪🇸")} Test de Pretemporada ${yearOf(s)} · Barcelona</h1><button data-close>Cerrar</button></div>
+    sheet(`<div class="row"><h1 class="grow" style="font-size:18px">${flagHtml(info.flag)} Test de Pretemporada ${yearOf(s)} · ${info.city}</h1><button data-close>Cerrar</button></div>
       ${resultsTable("TEST", pre.results!, s.playerTeam)}
       ${lr}
       <button data-close style="width:100%;margin-top:10px">Cerrar</button>`);

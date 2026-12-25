@@ -1,6 +1,6 @@
 // Datos de los circuitos reconstruidos (data/tramos). Solo se descargan los del circuito que toca (reconstruidos.ts),
 // en un único fichero: vite.config.ts agrupa los tramos de cada circuito.
-import { crearTramo, type Perfil } from "../editor/tramoLocal";
+import { crearTramo, type Perfil } from "./tramoLocal";
 import { pideTramos } from "./reconstruidos";
 
 type Plan = Record<string, unknown>;
@@ -15,7 +15,7 @@ const cargados = new Map<string, Tramo[]>();
 export async function cargaTramos(id: string): Promise<void> {
   if (!pideTramos(id) || cargados.has(id)) return;
   try {
-    if (id === "monza") { cargados.set(id, (await import("../editor/monza")).tramosMonza()); return; }
+    if (id === "monza") { cargados.set(id, (await import("./monza")).tramosMonza()); return; }
     const plan = await planes[`../../../data/tramos/vueltas/${id}.json`]?.();
     if (!plan) return;
     cargados.set(id, (await Promise.all(Object.keys(plan).map((n) => perfiles[`../../../data/tramos/${n}.json`]()))).map(crearTramo));

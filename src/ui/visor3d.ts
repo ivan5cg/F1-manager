@@ -2,7 +2,7 @@
 import { buildTrack } from "../sim/track";
 import { Weekend, newWeekend } from "../sim/weekend";
 import { CIRCUITS, TEAMS } from "./data";
-import { cargaPaqueteCircuito, createMap3d, loadTrackEnv } from "./map3d";
+import { createMap3d, loadTrackEnv } from "./map3d";
 
 export interface Visor3dOpciones {
   circuito: string;
@@ -220,18 +220,13 @@ export async function abrirVisorCircuitos3D(opt: Visor3dOpciones): Promise<void>
     applyHora();
     applyNubes(curNubes);
     applyBandera(curBandera);
-    // Esperar al paquete GLB antes de crear la escena para garantizar el primer fotograma con GLB y cotas reales.
-    const [env, circuitoGlb] = await Promise.all([
-      loadTrackEnv(curId),
-      cargaPaqueteCircuito(curId).catch(() => null),
-    ]);
+    const env = await loadTrackEnv(curId);
     m3d = createMap3d({
       canvas,
       labels,
       box,
       sess,
       env,
-      circuitoGlb,
       mine: () => [sess.cars[0]],
       selId: () => sess.cars[0].id,
       alpha: () => 1,
@@ -303,7 +298,7 @@ export async function abrirVisorCircuitos3D(opt: Visor3dOpciones): Promise<void>
     },
     stats: () => m3d?.stats?.(),
     desglose: () => m3d?.desglose?.(),
-    hasGlb: () => Boolean(m3d?.hasGlb?.()),
+    hasGlb: () => false,
     trackLength: () => tr?.length ?? 0,
   };
 

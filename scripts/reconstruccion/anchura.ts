@@ -2,7 +2,7 @@ import { buildTrack } from "../../src/sim/track";
 import { buildTrackData, sampleTrack } from "../../src/ui/map3d/trazado";
 import { readFileSync } from "node:fs";
 import { evaluar } from "./evaluar";
-import type { Perfil } from "../../src/ui/editor/tramoLocal";
+import type { Perfil } from "../../src/ui/map3d/tramoLocal";
 
 const RADIO_MINIMO=15;
 

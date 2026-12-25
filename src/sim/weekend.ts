@@ -700,6 +700,7 @@ export class Weekend {
   outlook(quality: number): { kind: SessionKind; rain: number; air: [number, number]; track: number }[] {
     const rng = new Rng(this.st.seed ^ 0xf0ca);
     const miss = (1 - quality / 100) * 0.6;
+    const msSample = this.track.ms.filter((_, j) => j % 5 === 0);
     return this.sessions().slice(this.st.next).map((kind) => {
       const { day, clock } = this.when(kind);
       const truth = this.st.days[day].scenario;
@@ -711,13 +712,13 @@ export class Weekend {
       for (let i = 0; i < N; i++) {
         const sc: Scenario = rng.chance(miss) ? pickScenario(rng, this.def.clima) : truth;
         const w = createDayWeather(new Rng(rng.int(1, 1e9)), this.def.clima, sc, this.st.anomaly + rng.gauss(0, 1.5 * (1.3 - quality / 100)), 9 * 60);
-        while (w.clock < clock) stepWeather(w, 3);
+        while (w.clock < clock) stepWeather(w, 3, false);
         temps.push(w.airT);
         tracks.push(w.trackT);
         let wet = false;
         for (let t = 0; t < dur && !wet; t += 3) {
-          stepWeather(w, 3);
-          for (const m of this.track.ms.filter((_, j) => j % 5 === 0)) if (rainAt(w, m.x / 1000, m.y / 1000) > 0.5) { wet = true; break; }
+          stepWeather(w, 3, false);
+          for (const m of msSample) if (rainAt(w, m.x / 1000, m.y / 1000) > 0.5) { wet = true; break; }
         }
         if (wet) rainy++;
       }

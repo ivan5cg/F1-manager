@@ -15,8 +15,6 @@ import { LINEAS_RUEDA } from "./dialogosRueda";
 import {
   CODAS_CIRCUITO,
   CODAS_CLASI,
-  CODAS_CONTEXTO,
-  CODAS_MOMENTO,
   LINEAS_CARACTER,
   LINEAS_TEMA,
   OPCIONES,
@@ -270,34 +268,6 @@ export function resolverDialogo(enc: Encuentro, usados?: Set<string>): DialogoRe
     }
   } else if ((enc.tipo === "periodista" || enc.tipo === "prensa_jueves") && ancla) {
     // (la pregunta ya es concreta: sin coletillas)
-  } else if (enc.tipo === "mi_piloto") {
-    const momento = Object.keys(CODAS_MOMENTO).find((m) => enc.id.endsWith(`_${m}`));
-    // Tras la clasificación habla de dónde ha quedado de verdad (pole, podio, medio, atrás).
-    const pos = enc.contexto.posicionClasi;
-    const nivel = pos === undefined ? undefined : pos === 1 ? "pole" : pos <= 3 ? "podio" : pos <= 10 ? "medio" : "atras";
-    if (momento === "despues_clasi" && nivel) {
-      const codas = CODAS_CLASI[nivel];
-      const { idx } = elegirLibre(codas.length, enc.variante >> 3, (i) => `coda:${momento}_${nivel}:${i}`, usados);
-      linea = `${linea} ${codas[idx]}`;
-    } else if (momento) {
-      const circId = enc.contexto.circuitoId;
-      const codasCirc = circId ? CODAS_CIRCUITO[circId] : undefined;
-      const resUlt = enc.contexto.ultimoResultado;
-      const codasCtx = resUlt ? CODAS_CONTEXTO[resUlt] : undefined;
-      if (codasCirc?.length && (momento === "jueves" || momento === "antes_libres") && enc.variante % 2 === 0) {
-        const { idx } = elegirLibre(codasCirc.length, enc.variante >> 3, (i) => `coda:circ_${circId}:${i}`, usados);
-        linea = `${linea} ${codasCirc[idx]}`;
-      } else if (codasCtx?.length && (momento === "jueves" || momento === "antes_libres") && !enc.contexto.promesaRota && enc.variante % 3 === 1) {
-        const { idx } = elegirLibre(codasCtx.length, enc.variante >> 3, (i) => `coda:ctx_${resUlt}:${i}`, usados);
-        linea = `${linea} ${codasCtx[idx]}`;
-      } else {
-        const codas = CODAS_MOMENTO[momento];
-        if (codas) {
-          const { idx } = elegirLibre(codas.length, enc.variante >> 3, (i) => `coda:${momento}:${i}`, usados);
-          linea = `${linea} ${codas[idx]}`;
-        }
-      }
-    }
   } else if (enc.tipo === "prensa_jueves" || enc.tipo === "periodista") {
     if (enc.contexto.promesaRota && enc.tema === "jueves_expectativas") {
       linea = `${linea} (Y ojo: todavía colea lo que prometisteis en la última ronda y no salió.)`;

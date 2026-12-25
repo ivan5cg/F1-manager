@@ -2,7 +2,7 @@ import { createRequire } from "node:module";
 import { readFileSync,writeFileSync,mkdirSync,copyFileSync,existsSync,statSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 const cargar=createRequire(import.meta.url);
-const { monza }=cargar("../../src/ui/editor/monza.ts");
+const { monza }=cargar("../../src/ui/map3d/monza.ts");
 const { evaluar }=cargar("./evaluar.ts");
 const { medirAnchuras,revisarAnchuras }=cargar("./anchura.ts");
 const base="comparativas-locales/",destino=base+"exteriores/";

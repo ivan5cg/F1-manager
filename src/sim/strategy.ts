@@ -228,21 +228,29 @@ function stintCost(sess: Session, car: Car, k: TeamKnowledge, c: Compound, from:
   return t;
 }
 
+const _pitLossCache = new WeakMap<Session, number>();
 export function pitLoss(sess: Session): number {
+  const hit = _pitLossCache.get(sess);
+  if (hit !== undefined) return hit;
   const tr = sess.track;
   let tPortion = 0;
   for (let i = 0; i < tr.vref.length; i++) {
     const s = i * tr.ds;
     if (s >= tr.pit.entry || s < tr.pit.exit) tPortion += tr.ds / tr.vref[i];
   }
-  return tr.pit.laneLength / tr.pit.limit - tPortion * 1.07;
+  const v = tr.pit.laneLength / tr.pit.limit - tPortion * 1.07;
+  _pitLossCache.set(sess, v);
+  return v;
 }
 
 /**
  * Lo que cuesta parar con el virtual o con el coche de seguridad, en veces lo que cuesta en verde: el pit-lane va a la
  * velocidad de siempre y el tramo que se salta, con los topes del circuito (Session.neutralCap).
  */
+const _pitLossUnderCache = new WeakMap<Session, { vsc?: number; sc?: number }>();
 export function pitLossUnder(sess: Session, flag: "vsc" | "sc"): number {
+  let e = _pitLossUnderCache.get(sess);
+  if (e && e[flag] !== undefined) return e[flag]!;
   const tr = sess.track, cap = sess.neutralCap[flag];
   let tG = 0, tN = 0;
   for (let i = 0; i < tr.vref.length; i++) {
@@ -250,7 +258,10 @@ export function pitLossUnder(sess: Session, flag: "vsc" | "sc"): number {
     if (s >= tr.pit.entry || s < tr.pit.exit) { tG += tr.ds / tr.vref[i]; tN += tr.ds / Math.min(tr.vref[i], cap); }
   }
   const lane = tr.pit.laneLength / tr.pit.limit + 2.4;
-  return clamp((lane - tN * 1.07) / Math.max(1, lane - tG * 1.07), 0.2, 1);
+  const v = clamp((lane - tN * 1.07) / Math.max(1, lane - tG * 1.07), 0.2, 1);
+  if (!e) { e = {}; _pitLossUnderCache.set(sess, e); }
+  e[flag] = v;
+  return v;
 }
 
 /** Juegos disponibles (sin el montado), del menos al más gastado. */
@@ -344,6 +355,24 @@ function enumeratePlans(sess: Session, car: Car, k: TeamKnowledge, fromLap = 0, 
     while (a < MAX_AGE - 1 && p.wear[a] < w) a++;
     return a;
   };
+  const profs: Partial<Record<Compound, ReturnType<typeof stintProfile>>> = {
+    S: stintProfile(sess, car, k, "S"),
+    M: stintProfile(sess, car, k, "M"),
+    H: stintProfile(sess, car, k, "H"),
+  };
+  const costOf = (c: Compound, from: number, laps: number) => {
+    if (laps <= 0) return 0;
+    if (from + laps > MAX_AGE) return 1e9;
+    const p = profs[c] ?? (profs[c] = stintProfile(sess, car, k, c));
+    let t: number;
+    if (p.cum) t = p.cum[from + laps] - p.cum[from];
+    else { t = 0; for (let a = from; a < from + laps; a++) t += p.dt[a]; }
+    const w = p.wear[from + laps - 1];
+    const cliff = COMPOUNDS[c].cliff;
+    if (w > cliff - 0.02) t += (w - (cliff - 0.02)) * 85;
+    if (w > 0.93) t += (w - 0.93) * 400;
+    return t;
+  };
   const options: Plan[] = [];
   const starts: { c: Compound; age: number; own: boolean }[] = curC
     ? [{ c: curC, age: curAge, own: false }]
@@ -357,24 +386,27 @@ function enumeratePlans(sess: Session, car: Car, k: TeamKnowledge, fromLap = 0, 
     const scFront = c0 === "S" && a0 > 2 ? 0 : (START_FRONT[c0] ?? 0);
     const startCost = st.own && fromLap === 0 && (isRace || sess.kind === "SPRINT") ? (scBase + scFront * Math.max(0, 1 - gridPos / 10)) * (isRace ? 1 : SPRINT_START_K) : 0;
     const idx = (c: Compound, n: number) => n + (st.own && c === c0 ? 1 : 0); // índice del juego libre
-    if (ruleOk([c0])) { const t = startCost + stintCost(sess, car, k, c0, a0, remain); if (keep(t)) options.push({ stints: [{ c: c0, endLap: total, setId: id0 }], total: t }); }
+    if (ruleOk([c0])) { const t = startCost + costOf(c0, a0, remain); if (keep(t)) options.push({ stints: [{ c: c0, endLap: total, setId: id0 }], total: t }); }
     for (const c2 of DRY) {
       const i2 = idx(c2, 0);
       if (!avail[c2][i2] || !ruleOk([c0, c2])) continue;
-      const a2 = ageOf(c2, i2);
+      const a2 = ageOf(c2, i2), id2 = avail[c2][i2].id;
       for (let l1 = 4; l1 <= remain - 4; l1++) {
-        const t = startCost + stintCost(sess, car, k, c0, a0, l1) + stintCost(sess, car, k, c2, a2, remain - l1) + loss;
-        if (keep(t)) options.push({ stints: [{ c: c0, endLap: fromLap + l1, setId: id0 }, { c: c2, endLap: total, setId: avail[c2][i2].id }], total: t });
+        const t = startCost + costOf(c0, a0, l1) + costOf(c2, a2, remain - l1) + loss;
+        if (keep(t)) options.push({ stints: [{ c: c0, endLap: fromLap + l1, setId: id0 }, { c: c2, endLap: total, setId: id2 }], total: t });
       }
     }
     for (const c2 of DRY) for (const c3 of DRY) {
       const i2 = idx(c2, 0);
       const i3 = idx(c3, c3 === c2 ? 1 : 0);
       if (!avail[c2][i2] || !avail[c3][i3] || !ruleOk([c0, c2, c3])) continue;
-      const a2 = ageOf(c2, i2), a3 = ageOf(c3, i3);
-      for (let l1 = 4; l1 <= remain - 8; l1++) for (let l2 = 4; l1 + l2 <= remain - 4; l2++) {
-        const t = startCost + stintCost(sess, car, k, c0, a0, l1) + stintCost(sess, car, k, c2, a2, l2) + stintCost(sess, car, k, c3, a3, remain - l1 - l2) + 2 * loss;
-        if (keep(t)) options.push({ stints: [{ c: c0, endLap: fromLap + l1, setId: id0 }, { c: c2, endLap: fromLap + l1 + l2, setId: avail[c2][i2].id }, { c: c3, endLap: total, setId: avail[c3][i3].id }], total: t });
+      const a2 = ageOf(c2, i2), a3 = ageOf(c3, i3), id2 = avail[c2][i2].id, id3 = avail[c3][i3].id;
+      for (let l1 = 4; l1 <= remain - 8; l1++) {
+        const t01 = startCost + costOf(c0, a0, l1) + 2 * loss;
+        for (let l2 = 4; l1 + l2 <= remain - 4; l2++) {
+          const t = t01 + costOf(c2, a2, l2) + costOf(c3, a3, remain - l1 - l2);
+          if (keep(t)) options.push({ stints: [{ c: c0, endLap: fromLap + l1, setId: id0 }, { c: c2, endLap: fromLap + l1 + l2, setId: id2 }, { c: c3, endLap: total, setId: id3 }], total: t });
+        }
       }
     }
   }

@@ -1,6 +1,6 @@
 // Fin de temporada y paso a la siguiente: lo que ha pasado, tus pilotos (renovar o cambiar) y el
 // mercado de los demás (career.ts).
-import { BASE_TEAMS, BASE_TEAMS_2027, ATR_2026, MARKET, MARKET_2027, DRIVERS, TEAMS, CALENDARS, CALENDARIO_2027, CIRCUITS, calendarOf, gridOf, who, atrPlan, devContext } from "./data";
+import { BASE_TEAMS, BASE_TEAMS_2027, ATR_2026, MARKET, MARKET_2027, DRIVERS, TEAMS, CALENDARS, CALENDARIO_2027, CIRCUITS, calendarOf, gridOf, who, atrPlan, devContext, baseTeamsOf, marketOf } from "./data";
 import { $, esc, setBack, sheet } from "./common";
 import type { SeasonState, SeatSwap } from "../sim/season";
 import { driverStandings, teamStandings, pointsFor, RACE_POINTS, SPRINT_POINTS } from "../sim/season";
@@ -95,7 +95,8 @@ function rosters(s: SeasonState): { ai: TeamDef[]; mine: DriverDef[]; fin: TeamD
 
 /** Pilotos libres: el grupo de la temporada o, en la primera, los reservas y libres del mercado. */
 function poolOf(s: SeasonState, taken: Set<string>): DriverDef[] {
-  const p = s.pool ?? MARKET.pilotos.filter((x) => x.rol !== "titular").map((x) => publicDriver(MARKET, BASE_TEAMS, x.abrev));
+  const mk = marketOf(s), bt = baseTeamsOf(s);
+  const p = s.pool ?? mk.pilotos.filter((x) => x.rol !== "titular").map((x) => publicDriver(mk, bt, x.abrev));
   return p.filter((d) => !taken.has(d.abrev));
 }
 
@@ -103,7 +104,7 @@ function poolOf(s: SeasonState, taken: Set<string>): DriverDef[] {
 function salariesOf(s: SeasonState, drivers: DriverDef[]): Record<string, number> {
   if (s.salaries) return s.salaries;
   const out: Record<string, number> = {};
-  for (const d of drivers) out[d.abrev] = MARKET.pilotos.find((p) => p.abrev === d.abrev)?.salario ?? salaryFor(d);
+  for (const d of drivers) out[d.abrev] = marketOf(s).pilotos.find((p) => p.abrev === d.abrev)?.salario ?? salaryFor(d);
   return out;
 }
 
@@ -238,8 +239,10 @@ export function buildNextSeason(s: SeasonState, choices: { keep: boolean; sign?:
   const allTeams = [...ai, { ...ai[0], id: "_mios", pilotos: mine }];
   const contracts = s.contracts ?? initialContracts(allTeams, yearOf(s), s.seed);
   const salaries = salariesOf(s, allTeams.flatMap((t) => t.pilotos));
-  const meanAgarre = BASE_TEAMS.reduce((a, t) => a + t.agarre, 0) / BASE_TEAMS.length;
-  const meanPotencia = BASE_TEAMS.reduce((a, t) => a + t.potencia, 0) / BASE_TEAMS.length;
+  const baseNext = baseTeamsOf({ year: y });
+  const mktNext = marketOf({ year: y });
+  const meanAgarre = baseNext.reduce((a, t) => a + t.agarre, 0) / baseNext.length;
+  const meanPotencia = baseNext.reduce((a, t) => a + t.potencia, 0) / baseNext.length;
   // los que han salido de un asiento este año (y los sustitutos de los lesionados que vuelven) quedan libres
   const departed = (s.swaps ?? []).flatMap((x) => [x.out, x.in]).filter((d, i, a) => !taken.has(d.abrev) && a.findIndex((z) => z.abrev === d.abrev) === i);
   const basePool = poolOf(s, taken);
@@ -248,9 +251,13 @@ export function buildNextSeason(s: SeasonState, choices: { keep: boolean; sign?:
   const plan = atrPlan(s);
   const r0 = lastAeroPeriodRound(races);
   const atrByTeam = Object.fromEntries(fin.map((t) => [t.id, atrAt(plan, t.id, r0)]));
+  const vivos = tanteosVivos(s.paddock?.rumores);
+  const clauseFactor: Record<string, number> = {};
+  for (const [nombre, r] of vivos) { const f = factorClausulaTanteo(r); if (f < 1) clauseFactor[nombre] = f; }
   const out = offSeason({
     year: y, seed: s.seed, final: fin, base: ai, meanAgarre, meanPotencia, atrByTeam, pool: pool0, contracts, salaries,
     mine: mine.map((d, i) => ({ d, keep: choices[i]?.keep ?? true, sign: choices[i]?.sign })),
+    clauseFactor,
   });
 
   // Desarrollo invernal del coche del jugador (100 % orgánico desde cómo acabó su coche + plan invernal elegido)
@@ -326,21 +333,42 @@ export function buildNextSeason(s: SeasonState, choices: { keep: boolean; sign?:
     ...(s.hitos ? { hitos: s.hitos } : {}),
     ...(s.records ? { records: s.records } : {}),
     ...(s.rivals ? { rivals: s.rivals.map((r) => ({ ...r, k: Math.round(r.k * 0.6 * 100) / 100 })).filter((r) => r.k >= 0.15) } : {}),
+    ...(s.paddock ? { paddock: {
+      ...s.paddock,
+      rondaActual: 0,
+      repPrensa: Math.round(50 + (s.paddock.repPrensa - 50) * 0.5),
+      repRivales: Object.fromEntries(Object.entries(s.paddock.repRivales).map(([k2, v]) => [k2, Math.round(50 + (v - 50) * 0.5)])),
+      resueltos: {},
+      promesas: (s.paddock.promesas ?? []).filter((p) => p.estado === "pendiente").map((p) => ({ ...p, ronda: 0 })),
+      alianzas: (s.paddock.alianzas ?? []).filter((a) => a.hastaRonda >= races).map((a) => ({ ...a, hastaRonda: 4 })),
+      titulares: [],
+      denuncias: [],
+      directivasFia: [],
+      prensaJuevesHecha: false,
+      prensaJuevesFaltaAplicada: false,
+      ruedaCerrada: false,
+      ajusteTecnico: undefined,
+      acciones: [],
+      notasEspionaje: [],
+      pistasGaraje: [],
+      garajesVistos: [],
+      anclasRonda: {},
+    } } : {}),
   };
   if (s.equipo) {
-    next.equipo = { ...s.equipo, pilotos: out.mine.map((d) => d.abrev), ...(opts.staff ?? {}) };
+    const nextEquipo = { ...s.equipo, pilotos: out.mine.map((d) => d.abrev), ...(opts.staff ?? {}) };
+    next.equipo = nextEquipo;
     // un jefe o un técnico de otro equipo se paga con su cláusula, del presupuesto de desarrollo
     if (opts.staff) next.devBonus = (next.devBonus ?? 0) - staffCost(s, opts.staff);
     const normAll = normalizeGridScale([...out.base, myNextCar], meanAgarre, meanPotencia);
     next.grid = normAll.slice(0, out.base.length);
     const myNorm = normAll[normAll.length - 1];
     next.misPilotos = out.mine;
-    // lo que conserva tu coche frente al que haría tu director técnico de cero; ya no es un equipo nuevo
-    const tech = MARKET.tecnicos.find((x) => x.nombre === s.equipo!.tecnico);
+    // lo que conserva tu coche frente al diseño base del técnico NUEVO y la parrilla del año NUEVO (sin sumar +0,30 cada invierno)
+    const tech = mktNext.tecnicos.find((x) => x.nombre === nextEquipo.tecnico);
     const design = (tech ? trueTech(tech, s.trueSeed ?? s.seed).diseno : 0) + NEW_TEAM.agarre;
-    next.carry = Math.round((myNorm.agarre - design - NEW_TEAM.agarre * 0.5) * 100) / 100;
-    // y el resto del coche de invierno (motor, fiabilidad, batería, estela, curvas), frente a uno recién hecho
-    const nuevo = buildGrid(BASE_TEAMS, MARKET, s.equipo, s.trueSeed ?? s.seed, 0, true, { agarre: 0, extra: s.misPilotos }).teams.find((t) => t.id === PLAYER_TEAM_ID);
+    next.carry = Math.round((myNorm.agarre - design) * 100) / 100;
+    const nuevo = buildGrid(baseNext, mktNext, nextEquipo, s.trueSeed ?? s.seed, 0, true, { agarre: 0, extra: out.mine }).teams.find((t) => t.id === PLAYER_TEAM_ID);
     if (nuevo) next.carryCoche = carryCocheDe(myNorm, nuevo);
   } else {
     const rawGrid = (s.grid ?? BASE_TEAMS).map((t) => (t.id === s.playerTeam ? myNextCar : out.base.find((b) => b.id === t.id)!));
@@ -416,7 +444,6 @@ export function offSeasonScreen(s: SeasonState, onDone: (next: SeasonState) => v
   const refuses = mine.map((d, i) => retires[i] || ((contracts[d.abrev] ?? y) <= y && !wantsRenew(s, d.nombre)));
   const choices = mine.map(() => ({ keep: true, sign: undefined as string | undefined }));
   refuses.forEach((no, i) => { if (no) { choices[i].keep = false; choices[i].sign = [...pool, ...others].find((p) => !choices.some((o) => !o.keep && o.sign === p.abrev))?.abrev; } });
-  const cost = () => choices.reduce((a, c, i) => a + (c.keep ? 0 : swapCost(s, mine[i], c.sign, contracts, sal, ai)), 0);
   const optLabel = (p: DriverDef) => {
     const t = teamOf.get(p.abrev);
     const tq = tanteado(p);
@@ -491,9 +518,9 @@ export function offSeasonScreen(s: SeasonState, onDone: (next: SeasonState) => v
     const who = (x: { nombre: string; equipo: string | null; salario: number }, extra: string) => `${x.nombre} · ${x.equipo ? `${teamName(x.equipo)}, cláusula ${clauseOf(x)} M` : "libre"} · ${x.salario} M/año · ${extra}`;
     const sc = staffCost(s, staff);
     return `<div class="panel"><div class="hd"><span class="t">Tu equipo técnico para ${y + 1}</span></div><div class="bd small">
-      <div style="margin:2px 0">Jefe de equipo <select data-staff="jefe" style="width:100%">${MARKET.jefes.map((j) => opt(staff.jefe, j.nombre, who(j, `estrategia ${j.estrategia}, meteo ${j.meteo}`))).join("")}</select></div>
-      <div style="margin:2px 0">Director técnico <select data-staff="tecnico" style="width:100%">${MARKET.tecnicos.map((t) => opt(staff.tecnico, t.nombre, who(t, `diseño ${t.diseno > 0 ? "+" : ""}${t.diseno}, desarrollo ${t.desarrollo}`))).join("")}</select></div>
-      <div style="margin:2px 0">Motor <select data-staff="motor" style="width:100%">${MARKET.motores.map((e) => opt(staff.motor, e.id, `${e.nombre} · potencia ${e.potencia > 0 ? "+" : ""}${e.potencia} · fiabilidad ${e.fiabilidad} · ${e.precio} M/año`)).join("")}</select></div>
+      <div style="margin:2px 0">Jefe de equipo <select data-staff="jefe" style="width:100%">${marketOf(s).jefes.map((j) => opt(staff.jefe, j.nombre, who(j, `estrategia ${j.estrategia}, meteo ${j.meteo}`))).join("")}</select></div>
+      <div style="margin:2px 0">Director técnico <select data-staff="tecnico" style="width:100%">${marketOf(s).tecnicos.map((t) => opt(staff.tecnico, t.nombre, who(t, `diseño ${t.diseno > 0 ? "+" : ""}${t.diseno}, desarrollo ${t.desarrollo}`))).join("")}</select></div>
+      <div style="margin:2px 0">Motor <select data-staff="motor" style="width:100%">${marketOf(s).motores.map((e) => opt(staff.motor, e.id, `${e.nombre} · potencia ${e.potencia > 0 ? "+" : ""}${e.potencia} · fiabilidad ${e.fiabilidad} · ${e.precio} M/año`)).join("")}</select></div>
       <div class="dim" style="margin-top:4px">Fichar a un jefe o un técnico de otro equipo cuesta su cláusula${sc ? `: <b class="redt">−${sc} M</b> del presupuesto de desarrollo de ${y + 1}` : ""}; su equipo se queda con un interino. Los salarios y el motor cuentan en el techo de gasto del año que viene (lo que quede, para desarrollar). Lo que valen de verdad no se sabe hasta verlos trabajar.</div>
     </div></div>`;
   };
@@ -656,6 +683,16 @@ export function buildInitial2027CustomSeason(spec: CustomTeam, seed: number, cal
     meanPotencia,
   );
   const cal = calendar2027For(calPref, seed);
+  const taken = new Set([...aiClosed.flatMap((t) => t.pilotos.map((d) => d.abrev)), ...spec.pilotos]);
+  const contracts = {
+    ...initialContracts(aiClosed, 2027, seed),
+    ...Object.fromEntries(spec.pilotos.map((a) => [a, 2028])),
+  };
+  const myDrivers = MARKET_2027.pilotos.filter((p) => spec.pilotos.includes(p.abrev)).map((p) => publicDriver(MARKET_2027, base27, p.abrev));
+  const salaries = Object.fromEntries(
+    [...aiClosed.flatMap((t) => t.pilotos), ...myDrivers].map((d) => [d.abrev, MARKET_2027.pilotos.find((p) => p.abrev === d.abrev)?.salario ?? salaryFor(d)]),
+  );
+  const pool = MARKET_2027.pilotos.filter((p) => !taken.has(p.abrev)).map((p) => publicDriver(MARKET_2027, base27, p.abrev));
   return {
     v: 1,
     playerTeam: PLAYER_TEAM_ID,
@@ -671,6 +708,9 @@ export function buildInitial2027CustomSeason(spec: CustomTeam, seed: number, cal
     equipo: spec,
     grid: aiClosed,
     atrOrder: [...ATR_2026, PLAYER_TEAM_ID],
+    contracts,
+    salaries,
+    pool,
     news: [
       `🏁 Tu escudería ${spec.nombre} debuta en la temporada 2027 con reglamento 58/42 ICE/ERS, gama Pirelli C1–C6 y carreras de 290 km.`,
     ],
@@ -807,7 +847,7 @@ function midSwapCost(s: SeasonState, out: DriverDef, inn: DriverDef, fromTeam: b
   const y = yearOf(s);
   const contracts = s.contracts ?? {};
   const sal = s.salaries ?? {};
-  const mk = (d: DriverDef) => MARKET.pilotos.find((p) => p.abrev === d.abrev)?.salario ?? salaryFor(d);
+  const mk = (d: DriverDef) => marketOf(s).pilotos.find((p) => p.abrev === d.abrev)?.salario ?? salaryFor(d);
   let c = clauseFor(sal[out.abrev] ?? mk(out), contracts[out.abrev] ?? y, y);
   if (fromTeam) c += clauseFor(sal[inn.abrev] ?? mk(inn), contracts[inn.abrev] ?? y, y);
   return Math.round(c * 10) / 10;

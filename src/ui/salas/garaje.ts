@@ -1,4 +1,4 @@
-import { CIRCUITS, TEAMS, DRIVERS, MARKET, BASE_TEAMS, getTrack, calendarOf } from "../data";
+import { CIRCUITS, TEAMS, DRIVERS, getTrack, calendarOf, marketOf, baseTeamsOf } from "../data";
 import { esc, fmtLap, tyreHtml, setLabel, groupSets, fmtStep, fmtStepRange } from "../common";
 import type { SeasonState } from "../../sim/season";
 import { Weekend, WeekendState, raceLapsOf } from "../../sim/weekend";
@@ -19,7 +19,8 @@ import { Nav, SalaHandle, SalaOpciones, abrirSalaHoja, empezarFinDeSemana, flagO
 /** Novatos elegibles (≤ 2 GPs) con respaldo en el mercado si `s.pool` aún no existe. */
 function eligibleRookiesOf(s: SeasonState, year: number): DriverDef[] {
   const taken = new Set(TEAMS.flatMap((t) => t.pilotos.map((p) => p.abrev)));
-  const rawPool = s.pool ?? MARKET.pilotos.filter((x) => x.rol !== "titular").map((x) => publicDriver(MARKET, BASE_TEAMS, x.abrev));
+  const mk = marketOf(s), bt = baseTeamsOf(s);
+  const rawPool = s.pool ?? mk.pilotos.filter((x) => x.rol !== "titular").map((x) => publicDriver(mk, bt, x.abrev));
   return rawPool.filter((d) => !taken.has(d.abrev) && (!d.debut || year - d.debut <= 0));
 }
 
