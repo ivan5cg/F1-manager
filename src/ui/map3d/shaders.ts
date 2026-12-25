@@ -62,10 +62,11 @@ float cloudS = texture2D(uCloud, vXZ / (2.0 * uTexR) + 0.5).g;
       col *= 1.0 + (ar.r - 0.5) * 0.75 * hdCerca; dn += (ar.gb - 0.5) * 1.3 * hdCerca; rough += (ar.a - 0.5) * 0.16 * hdCerca;
     }
     float junta = min(abs(vU + 0.30 + 0.006 * sin(vV * 0.21)), abs(vU - 0.36 + 0.005 * sin(vV * 0.17))) * vWidth;
-    float grieta = abs(vn(vXZ * vec2(0.17, 0.15) + 11.0) + 0.10 * vn(vXZ * 1.7) - 0.60) * 5.0, zonaG = smoothstep(0.56, 0.74, vn(vXZ * 0.021 + 3.0));
-    float bet = max((1.0 - smoothstep(0.012, 0.03 + px, junta)) * 0.6 * step(0.25, vn(vec2(vV * 0.05, 3.0))), (1.0 - smoothstep(0.02, 0.045 + px, grieta)) * zonaG) * hdMedio;
+    float bet = (1.0 - smoothstep(0.012, 0.03 + px, junta)) * 0.6, zonaG = smoothstep(0.56, 0.74, big) * hdMedio;
+    // el ruido se calcula solo donde puede haber una grieta
+    if (zonaG > 0.01) bet = max(bet, (1.0 - smoothstep(0.02, 0.045 + px, abs(vn(vXZ * vec2(0.17, 0.15) + 11.0) + 0.05 * (d1.r + d2.r) - 0.60) * 5.0)) * zonaG);
+    bet *= hdMedio;
     col *= 1.0 - 0.42 * bet; rough -= 0.22 * bet;
-    col *= 0.93 + 0.14 * vn(vec2(vV * 0.35, vU * 9.0)) * hdMedio + 0.07 * vn(vXZ * 0.31);
   #endif
   #if RMODE == 1
     float patchCoord = vV / 115.0 + 0.35 * sin(vV * 0.009);
@@ -126,7 +127,7 @@ float cloudS = texture2D(uCloud, vXZ / (2.0 * uTexR) + 0.5).g;
       vec3 skyR = mix(uSkyHor, uSkyZen, pow(rUp, 0.55));
       #ifdef HD_PISTA
         // el horizonte que se refleja no es cielo: es la masa oscura de árboles y casas, con el borde roto
-        float perfil = 0.10 + 0.07 * vn(vec2(atan(Rw.z, Rw.x) * 14.0, 1.0));
+        float perfil = 0.11 + 0.05 * sin(Rw.x * 23.0) * sin(Rw.z * 31.0 + 1.0);
         skyR *= mix(vec3(0.30, 0.35, 0.33), vec3(1.0), smoothstep(perfil - 0.03, perfil + 0.03, rUp));
       #endif
       float rSun = max(dot(Rw, uSkySun), 0.0);

@@ -205,14 +205,14 @@ export async function puebla(c) {
     if (!lista.length) continue;
     const mat = materialGente(c.U.uTime), cerca = persona(sentada), lejos = silueta(sentada);
     mat.userData.hombro = (sentada ? 0.42 : 0.84) + 0.54; usar.push(mat, cerca, lejos);
-    sectores.push({ sec: new Sectores("publico-hd", lista, [{ geo: cerca, mat, tintable: true }], [{ geo: lejos, mat, tintable: true, sinSombra: true }], 24, { lado: 26, minPx: 2.2, soloVista: sentada }), arbol: false });
+    sectores.push({ sec: new Sectores("publico-hd", lista, [{ geo: cerca, mat, tintable: true }], [{ geo: lejos, mat, tintable: true, sinSombra: true }], 24, { lado: 26, minPx: 2.2, soloVista: sentada, aRatos: 10 }), arbol: false });
   }
   if (z) {
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.05, side: THREE.DoubleSide }); usar.push(mat);
     for (const [k, f] of [["coche", VEHICULO], ["caravana", CARAVANA], ["tienda", TIENDA], ["carpa", CARPA], ["camion", CAMION]]) {
       if (!z.L[k].length) continue;
       const geo = f(); usar.push(geo);
-      sectores.push({ sec: new Sectores("campa-hd", z.L[k], [{ geo, mat, tintable: true }], null, 0, { lado: 120, minPx: 3 }), arbol: false });
+      sectores.push({ sec: new Sectores("campa-hd", z.L[k], [{ geo, mat, tintable: true }], null, 0, { lado: 120, minPx: 3, aRatos: 10 }), arbol: false });
     }
   }
   return { sectores, usar, mallas: [], datos: { plazas: g.plazas, sentados: g.sentados.length, depie: depie.length, valla: v.length, campas: z?.sitios ?? 0, coches: z?.L.coche.length ?? 0 } };
