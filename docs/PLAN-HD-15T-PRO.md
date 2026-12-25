@@ -1,6 +1,6 @@
 # Muro de Boxes en HD · Xiaomi 15T Pro
 
-**Estado** — Propuesta de ejecución. La única medición nueva es el inventario de archivos. Faltan las pruebas en el teléfono.
+**Estado** — Fase 1 programada (25-12-2026). Falta medirla en el teléfono antes de empezar las fases 2 y 3. Decidido con Iván: se prueba en la web publicada, HD saldrá en Ajustes como experimental y apagado, 60 FPS van antes que el detalle, y el arte puede ser propio, CC0 o CC BY.
 
 **Objetivo** — Que una cámara de TV muestre un Gran Premio habitado y que desde el aire se reconozca el lugar incluso sin coches. Seguir con la PWA y Three.js. Priorizar el uso personal en el 15T Pro sin forzar descargas ni ajustes más caros a los demás jugadores.
 
@@ -21,12 +21,24 @@ Son techos de revisión. No hace falta agotarlos. Medir por separado el tamaño 
 
 ## 1. Medir y recuperar margen de dibujo
 
-- [ ] Añadir un diagnóstico local exportable a JSON. Guardar versión, circuito, semilla, cámara, clima, calidad solicitada y efectiva, resolución interna, tiempo hasta que la cámara responde al primer gesto, mediana y percentiles 95 y 99 de los intervalos entre fotogramas, pausas mayores de 100 ms y pérdidas de contexto. Sin telemetría externa.
-- [ ] Acumular triángulos y llamadas de todas las pasadas con `renderer.info`. Estimar memoria de texturas por formato final, niveles de detalle y dimensiones, más buffers de geometría, sombras y superficies de posprocesado. Anotar los picos mientras se cambia de circuito. El peso de un WebP en disco no predice su coste en GPU.
-- [ ] Comparar los cuatro niveles existentes de `src/ui/map3d.ts`. En calidad 3 aislar el coste de sombras de 4096 frente a 2048, oclusión ambiental y desenfoque. Reutilizar la escala dinámica actual. Medir antes de cambiar sus umbrales.
-- [ ] Agrupar decorado repetido por sector y material. Descartar sectores fuera de cámara, usar instancias cerca, siluetas a media distancia y fondos agrupados lejos. Cambiar según tamaño en pantalla con márgenes distintos de entrada y salida para evitar saltos. Liberar recursos sin referencias al cambiar de GP.
+- [x] Añadir un diagnóstico local exportable a JSON. Guardar versión, circuito, semilla, cámara, clima, calidad solicitada y efectiva, resolución interna, tiempo hasta que la cámara responde al primer gesto, mediana y percentiles 95 y 99 de los intervalos entre fotogramas, pausas mayores de 100 ms y pérdidas de contexto. Sin telemetría externa.
+- [x] Acumular triángulos y llamadas de todas las pasadas con `renderer.info`. Estimar memoria de texturas por formato final, niveles de detalle y dimensiones, más buffers de geometría, sombras y superficies de posprocesado. Anotar los picos mientras se cambia de circuito. El peso de un WebP en disco no predice su coste en GPU.
+- [ ] Comparar los cuatro niveles existentes de `src/ui/map3d.ts`. En calidad 3 aislar el coste de sombras de 4096 frente a 2048, oclusión ambiental y desenfoque. Reutilizar la escala dinámica actual. Medir antes de cambiar sus umbrales. La prueba está lista («Qué cuesta cada efecto»); falta pasarla en el teléfono. En pantallas táctiles la calidad 3 ya usaba sombras de 2048, no de 4096.
+- [x] Agrupar decorado repetido por sector y material. Descartar sectores fuera de cámara, usar instancias cerca, siluetas a media distancia y fondos agrupados lejos. Cambiar según tamaño en pantalla con márgenes distintos de entrada y salida para evitar saltos. Liberar recursos sin referencias al cambiar de GP.
 
 **Entrega** — Comparativa de la misma escena antes y después de optimizar, todavía sin arte nuevo. Reservar el margen medido para el piloto. Si el coste está en píxeles, priorizar sombras y resolución. Si está en geometría, priorizar sectores y niveles de detalle.
+
+**Medido en el ordenador** (25-12-2026, calidad 2, pantalla de móvil, `scripts/banco-3d.mjs`; triángulos de todas las pasadas). El dibujo es el mismo salvo píxeles sueltos en la vista general.
+
+| Cámara | Mónaco antes | Mónaco ahora | Spa con lluvia antes | Spa con lluvia ahora |
+|---|---:|---:|---:|---:|
+| A bordo | 1942 k | 782 k | 1336 k | 816 k |
+| Tele | 1838 k | 670 k | 948 k | 717 k |
+| Seguir | 1804 k | 641 k | 826 k | 646 k |
+| Piloto | 1862 k | 650 k | 1239 k | 787 k |
+| Circuito | 2146 k | 962 k | 2728 k | 1696 k |
+
+Memoria de GPU estimada: 446 MB en Spa y 358 MB en Mónaco, de ellos 212 de sombras y efectos y 50 del lienzo. No crece tras cinco cambios de circuito. La geometría de Spa ocupa 157 MB: es lo primero que recortar si falta memoria para HD.
 
 ## 2. Descargar HD solo cuando se elija
 

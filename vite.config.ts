@@ -114,7 +114,7 @@ function ficheroDeTramos(id: string) {
 }
 
 // __BUILD__: versión de cada compilación (la usa el service worker para estrenar la caché del shell y borrar las viejas)
-// banco.html: la prueba de rendimiento del 3D en el móvil (no la enlaza el juego)
+// banco.html: la prueba de rendimiento del 3D en el móvil (se abre desde Ajustes)
 export default defineConfig({
   base: "./",
   define: { __BUILD__: JSON.stringify(Date.now().toString(36)) },

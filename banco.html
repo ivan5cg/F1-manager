@@ -20,34 +20,44 @@
     #hud { position: fixed; left: 8px; top: calc(8px + env(safe-area-inset-top)); display: none; padding: 6px 9px; border-radius: 6px; background: rgba(15, 18, 24, .78); font: 12px/1.4 ui-monospace, Menlo, monospace; pointer-events: none; z-index: 5; }
     #hud b { color: #fff; }
     #parar { position: fixed; right: 8px; top: calc(8px + env(safe-area-inset-top)); width: auto; margin: 0; padding: 6px 12px; display: none; z-index: 5; font-size: 13px; }
-    pre { white-space: pre-wrap; word-break: break-word; background: #11141a; border: 1px solid #2c323d; border-radius: 8px; padding: 12px; font: 12px/1.45 ui-monospace, Menlo, monospace; color: #dfe3ea; }
-    .ok { color: #6fd08c; } .mal { color: #f08a7a; }
+    h2 { font-size: 15px; margin: 18px 0 4px; } table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: right; padding: 4px 3px; border-bottom: 1px solid #2c323d; } th:first-child, td:first-child { text-align: left; }
+    .mal { color: #f08a7a; }
   </style>
 </head>
 <body>
   <div id="inicio">
     <h1>Prueba de rendimiento 3D</h1>
-    <p>Compara las texturas de ahora con las altas (1024 px en KTX2) durante una carrera de verdad, alternando las dos cada pocos minutos para que el calentamiento del móvil les afecte por igual.</p>
+    <p>Repite la misma carrera con las mismas cámaras y mide la fluidez y la memoria. Los datos se quedan en el móvil: al final puedes guardarlos en un archivo.</p>
     <ul>
-      <li>Con la batería por encima del 30 % y <b>sin cargar</b>, y sin el modo de ahorro de energía.</li>
-      <li>Brillo normal. La pantalla no se apaga sola durante la prueba.</li>
+      <li>Con la batería por encima del 30 %, <b>sin cargar</b> y sin el modo de ahorro de energía.</li>
+      <li>Brillo fijo, y el móvil en la posición en la que juegas.</li>
       <li>No cambies de aplicación ni toques la pantalla hasta que acabe.</li>
     </ul>
+    <label for="prueba">Prueba</label>
+    <select id="prueba">
+      <option value="sectores" selected>Antes y después de optimizar el dibujo</option>
+      <option value="calidades">Las cuatro calidades</option>
+      <option value="efectos">Qué cuesta cada efecto de la calidad 3</option>
+      <option value="larga">Carrera larga, para ver si se calienta</option>
+      <option value="cambios">Cambiar cinco veces entre Spa y Mónaco</option>
+    </select>
+    <p id="dura"></p>
     <label for="c">Circuito</label><select id="c"></select>
+    <label for="clima">Clima</label>
+    <select id="clima"><option value="seco" selected>El de la carrera</option><option value="lluvia">Lluvia</option></select>
     <label for="q">Calidad</label>
-    <select id="q"><option value="1">1 (baja)</option><option value="2" selected>2 (la normal en móvil)</option><option value="3">3 (alta)</option></select>
-    <label for="d">Duración</label>
-    <select id="d"><option value="15" selected>15 minutos (la buena)</option><option value="6">6 minutos (rápida)</option><option value="1.5">90 segundos (solo para probar que va)</option></select>
+    <select id="q"><option value="0">0 (baja)</option><option value="1">1 (media)</option><option value="2" selected>2 (la normal en móvil)</option><option value="3">3 (máxima)</option></select>
     <button id="empezar">Empezar</button>
   </div>
-  <div class="mapbox"><canvas id="c3d"></canvas><div id="lbl"></div></div>
+  <div class="mapbox"></div>
   <div id="hud"></div>
   <button id="parar" class="sec">Parar</button>
   <div id="fin" style="display:none">
     <h1>Resultado</h1>
     <div id="veredicto"></div>
-    <button id="copiar">Copiar el resultado</button>
-    <pre id="res"></pre>
+    <button id="guardar">Guardar el resultado (JSON)</button>
+    <button id="copiar" class="sec">Copiar el resultado</button>
     <button id="otra" class="sec">Hacer otra</button>
   </div>
   <script type="module" src="/scripts/banco-3d.ts"></script>

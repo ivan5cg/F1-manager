@@ -40,6 +40,7 @@ export function abrirAjustes(onChange?: () => void) {
       ${toggle("mapa3d", "Mapa de sesión en 3D", "Al abrir libres, clasificación o carrera", p.mapa3d !== false)}
       ${toggle("ahorro3d", "Ahorro de batería (30 fps)", "Limita la tasa de refresco del mapa 3D", !!p.ahorro3d)}
       ${toggle("rendimiento3d", "Medidor de rendimiento 3D", "Muestra FPS, calidad y triángulos", !!p.rendimiento3d)}
+      <button type="button" data-banco style="width:100%;margin:8px 0">Prueba de rendimiento 3D</button>
       <div class="small dim" style="margin:10px 0 4px">Retransmisión y ayudas</div>
       ${toggle("lobato", "Comentarios de Antonio Lobato", "", p.lobato !== false)}
       ${toggle("experta", "Análisis técnico (Toni Cuquerella)", "", p.experta !== false)}
@@ -60,6 +61,7 @@ export function abrirAjustes(onChange?: () => void) {
       </div>
     `;
 
+    body.querySelector<HTMLButtonElement>("[data-banco]")!.onclick = () => { location.href = "banco.html"; };
     body.querySelectorAll<HTMLInputElement>("[data-aj]").forEach((chk) => {
       chk.onchange = () => {
         const k = chk.dataset.aj!;

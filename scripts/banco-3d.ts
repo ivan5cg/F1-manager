@@ -1,162 +1,189 @@
-// Prueba de rendimiento del 3D en el móvil (banco.html): una carrera de verdad con la cámara rotando, alternando por
-// bloques las texturas de ahora (tex/*.webp) y las altas (tex-alta/*.ktx2) para que el calentamiento les afecte por
-// igual. Al acabar enseña un resumen para copiar y pegar. No forma parte del juego ni del service worker.
+// Prueba de rendimiento del 3D en el móvil (banco.html, desde Ajustes). Compara dos o más formas de dibujar la misma
+// carrera: cada bloque vuelve a empezar con la semilla 42, en el mismo instante y con las mismas cámaras, y los bloques se
+// alternan para que el calentamiento afecte a todos por igual. Al acabar deja un JSON. No envía nada.
+//   banco.html?prueba=sectores&c=spa&q=2&clima=seco&cam=12&auto=1 la lanza sola; el resultado queda en window.resultado.
 import teamsJson from "../data/equipos-2027.json";
 import type { TeamDef } from "../src/sim/session";
 import { buildTrack } from "../src/sim/track";
 import { Weekend, newWeekend } from "../src/sim/weekend";
 import { CIRCUITS } from "../src/ui/data";
 import { createMap3d, loadTrackEnv } from "../src/ui/map3d";
+import { usaReconstruidos } from "../src/ui/map3d/reconstruidos";
+import { Registro, dispositivo, guardaJson, resume } from "../src/ui/map3d/diagnostico";
 
+declare const __BUILD__: string;
+usaReconstruidos(true);
 const TEAMS = teamsJson.equipos as unknown as TeamDef[];
+const SEMILLA = 42;
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-const CAMS = ["abordo", "tele", "seguir", "piloto", "circuito"]; // 12 s cada una, siempre en el mismo orden
-const CAM_S = 12, WARM_S = 4, BLOQUES = 6; // bloques A B A B A B; los 4 primeros segundos de cada uno no cuentan
+const CAMS = ["abordo", "tele", "seguir", "piloto", "circuito"]; // siempre en el mismo orden
 
-interface Bloque { alta: boolean; ms: number[]; sim: number; real: number; perdidas: number }
+interface Variante { nombre: string; q?: number; circuito?: string; prueba?: Record<string, unknown> }
+const q3 = (nombre: string, prueba = {}): Variante => ({ nombre, q: 3, prueba });
+/** vueltas: cuántas veces se repite la serie de variantes. */
+const PRUEBAS: Record<string, { variantes: Variante[]; vueltas: number }> = {
+  sectores: { variantes: [{ nombre: "antes", prueba: { sectores: false } }, { nombre: "ahora" }], vueltas: 3 },
+  calidades: { variantes: [0, 1, 2, 3].map((q) => ({ nombre: `calidad ${q}`, q })), vueltas: 2 },
+  efectos: {
+    variantes: [q3("completa"), q3("sombras de 4096", { sombra: 4096 }), q3("sombras de 1024", { sombra: 1024 }), q3("sin oclusión", { ao: false }), q3("sin desenfoque", { dof: false })],
+    vueltas: 2,
+  },
+  larga: { variantes: [{ nombre: "seguida" }], vueltas: 20 },
+  cambios: { variantes: [{ nombre: "spa", circuito: "spa" }, { nombre: "monaco", circuito: "monaco" }], vueltas: 5 },
+};
 
+const url = new URLSearchParams(location.search);
 const selC = $<HTMLSelectElement>("c");
 for (const [id, c] of Object.entries(CIRCUITS).sort((a, b) => a[1].nombre.localeCompare(b[1].nombre, "es")))
   selC.add(new Option(c.nombre, id, false, id === "spa"));
-
-$("empezar").onclick = () => void empezar(selC.value, +$<HTMLSelectElement>("q").value, +$<HTMLSelectElement>("d").value);
+for (const id of ["prueba", "c", "q", "clima"]) if (url.has(id)) $<HTMLSelectElement>(id).value = url.get(id)!;
+const camS = Math.max(1, Number(url.get("cam")) || 12);
+const minutos = () => { const p = PRUEBAS[$<HTMLSelectElement>("prueba").value]; return Math.ceil(p.variantes.length * p.vueltas * (CAMS.length * camS + 6) / 60); };
+const pintaDuracion = () => { $("dura").textContent = `Dura unos ${minutos()} minutos.`; };
+$("prueba").onchange = pintaDuracion; pintaDuracion();
+$("empezar").onclick = () => void empezar();
 $("otra").onclick = () => location.reload();
 
-async function empezar(id: string, q: number, minutos: number) {
-  $("inicio").style.display = "none";
-  const box = document.querySelector<HTMLElement>(".mapbox")!;
-  box.style.display = "block";
-  const hud = $("hud"), parar = $("parar");
-  hud.style.display = "block"; parar.style.display = "block";
-  hud.textContent = "Cargando el circuito…";
-  let wake: any = null;
-  try { wake = await (navigator as any).wakeLock?.request("screen"); } catch { /* sin wake lock: que no se apague la pantalla a mano */ }
+const espera = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+const fotograma = () => new Promise<number>((r) => requestAnimationFrame(r));
 
+/** La carrera, siempre igual: 30 s después de la salida. */
+function carrera(id: string, lluvia: boolean) {
   const def = JSON.parse(JSON.stringify(CIRCUITS[id]));
-  const st = newWeekend(1, def, TEAMS, 42);
+  const st = newWeekend(1, def, TEAMS, SEMILLA);
   st.year = 2027;
-  const wk = new Weekend(st, buildTrack(def), TEAMS, TEAMS[0].id);
-  const sess: any = wk.build("RACE");
-  for (let i = 0; i < 1800; i++) sess.step(); // ya con la salida dada
-  const env = await loadTrackEnv(id);
-  let leftover = 0;
+  const sess: any = new Weekend(st, buildTrack(def), TEAMS, TEAMS[0].id).build("RACE");
+  if (lluvia) {
+    // lluvia pareja en toda la pista, sin células que lleguen o se vayan según el momento
+    sess.weather.cells = []; sess.weather.drizzle = 1.4; sess.weather.baseCloud = sess.weather.cloud = 1;
+  }
+  for (let i = 0; i < 1800; i++) sess.step();
+  return sess;
+}
+
+async function empezar() {
+  const tipo = $<HTMLSelectElement>("prueba").value, id = selC.value, q = +$<HTMLSelectElement>("q").value, lluvia = $<HTMLSelectElement>("clima").value === "lluvia";
+  const { variantes, vueltas } = PRUEBAS[tipo];
+  $("inicio").style.display = "none";
+  const box = document.querySelector<HTMLElement>(".mapbox")!, hud = $("hud"), parar = $("parar");
+  box.style.display = hud.style.display = parar.style.display = "block";
+  let wake: any = null, stop = false, oculta = 0;
+  try { wake = await (navigator as any).wakeLock?.request("screen"); } catch { /* que no se apague la pantalla a mano */ }
+  parar.onclick = () => { stop = true; };
+  document.addEventListener("visibilitychange", () => { if (document.hidden) oculta++; });
+  const bateria = async () => { try { const b = await (navigator as any).getBattery(); return { nivel: b.level, cargando: b.charging }; } catch { return null; } };
+  const antes = await bateria(), bloques: any[] = [], orden: Variante[] = [];
+  // ida y vuelta (A B, B A…) para que ninguna variante vaya siempre después de la otra
+  for (let v = 0; v < vueltas; v++) orden.push(...(v % 2 ? [...variantes].reverse() : variantes));
+  let equipo: any = null, error: string | null = null;
+
+  for (const [n, va] of orden.entries()) {
+    if (stop) break;
+    try {
+      hud.textContent = `Bloque ${n + 1} de ${orden.length} · ${va.nombre} · cargando…`;
+      await fotograma(); await espera(30);
+      const b = await bloque(va, va.circuito ?? id, va.q ?? q, lluvia, box, () => stop, (t) => { hud.textContent = `Bloque ${n + 1} de ${orden.length} · ${va.nombre} · ${t}`; });
+      equipo ??= b.equipo; delete (b as any).equipo;
+      bloques.push(b);
+    } catch (e) { error = `${va.nombre}: ${(e as Error).message}`; console.error(e); break; }
+  }
+  try { await wake?.release(); } catch { /* nada */ }
+  box.style.display = hud.style.display = parar.style.display = "none";
+  ensena({
+    tipo: "muro-banco-3d", formato: 1, version: typeof __BUILD__ === "string" ? __BUILD__ : "dev", fecha: new Date().toISOString(),
+    prueba: tipo, circuito: id, semilla: SEMILLA, clima: lluvia ? "lluvia" : "el de la carrera", calidad: q, segundosPorCamara: camS,
+    completa: !stop && !error && bloques.length === orden.length, error, vecesOculta: oculta,
+    dispositivo: equipo, bateria: { antes, despues: await bateria() }, resumen: resumen(variantes, bloques), bloques,
+  });
+}
+
+async function bloque(va: Variante, id: string, q: number, lluvia: boolean, box: HTMLElement, parado: () => boolean, di: (t: string) => void) {
+  // cada bloque estrena lienzo: al cerrar el mapa se suelta el contexto WebGL
+  const canvas = document.createElement("canvas"), labels = document.createElement("div");
+  box.replaceChildren(canvas, labels);
+  const sess = carrera(id, lluvia), t0 = performance.now(), env = await loadTrackEnv(id);
+  let leftover = 0, perdidas = 0;
+  canvas.addEventListener("webglcontextlost", () => { perdidas++; });
   const m: any = createMap3d({
-    canvas: $("c3d"), labels: $("lbl"), box, sess, env,
-    mine: () => sess.cars.filter((c: any) => c.team.id === TEAMS[0].id), selId: () => sess.leaderId >= 0 ? sess.leaderId : sess.cars[0].id,
+    canvas, labels, box, sess, env, medirGpu: true,
+    mine: () => sess.cars.filter((c: any) => c.team.id === TEAMS[0].id), selId: () => (sess.leaderId >= 0 ? sess.leaderId : sess.cars[0].id),
     alpha: () => Math.min(1, leftover / sess.dt), paused: () => false, speed: () => 1, ghosts: () => [],
     quality: q, targetFps: () => 60, autoTv: () => false,
   });
-  // las dos texturas cargadas y subidas a la GPU antes de empezar a medir
-  hud.textContent = "Preparando las texturas…";
-  const tarde = (ms: number) => new Promise((_, no) => setTimeout(() => no(new Error("las texturas altas no cargan")), ms));
-  let fmtAlta: string;
-  try { fmtAlta = (await Promise.race([m.setTexAlta(true), tarde(60000)])) as string; }
-  catch (e) { hud.textContent = `Error: ${(e as Error).message}. Recarga la página para volver a intentarlo.`; return; }
-  for (let i = 0; i < 20; i++) { m.draw(1 / 60, performance.now()); await new Promise((r) => requestAnimationFrame(r)); }
-  const memAlta = m.gpuMem().detalle;
-  const fmtBase = await m.setTexAlta(false);
-  for (let i = 0; i < 20; i++) { m.draw(1 / 60, performance.now()); await new Promise((r) => requestAnimationFrame(r)); }
-  const memBase = m.gpuMem().detalle;
+  try {
+    m.setPrueba(va.prueba ?? {});
+    await m.warmUp?.();
+    // el primer gesto: mover la cámara y ver el fotograma que ya responde
+    m.setCamera("circuito");
+    m.orbit(0.02, 0);
+    m.draw(1 / 60, performance.now());
+    await fotograma();
+    const primerGesto = Math.round(performance.now() - t0);
+    m.resetOrbit();
+    // texturas y modelos que llegan después de abrir, antes de empezar a medir
+    for (const fin = performance.now() + 3000; performance.now() < fin && !parado();) { m.draw(1 / 60, performance.now()); await fotograma(); }
 
-  const bloqueS = (minutos * 60) / BLOQUES, warm = Math.min(WARM_S, bloqueS * 0.25);
-  const bloques: Bloque[] = [];
-  let perdido = false;
-  const canvas = $<HTMLCanvasElement>("c3d");
-  canvas.addEventListener("webglcontextlost", () => { perdido = true; });
-  let stop = false;
-  parar.onclick = () => { stop = true; };
+    const reg = new Registro();
+    let last = await fotograma(), sim = 0, real = 0;
+    for (const cam of CAMS) {
+      if (parado() || perdidas) break;
+      m.setCamera(cam);
+      const ini = last;
+      while (last - ini < camS * 1000 && !parado() && !perdidas) {
+        const now = await fotograma(), dt = Math.min(0.1, (now - last) / 1000);
+        real += (now - last) / 1000; last = now; leftover += dt;
+        const tope = performance.now() + 10; // como en el juego: unos 10 ms de simulación por fotograma
+        for (let n = 0; leftover >= sess.dt && !sess.finished; n++) {
+          m.beforeStep(); sess.step(); leftover -= sess.dt; sim += sess.dt;
+          if ((n & 15) === 15 && performance.now() > tope) { leftover = Math.min(leftover, sess.dt * 4); break; }
+        }
+        m.draw(dt, now);
+        // el primer segundo de cada cámara no cuenta: es el corte
+        const s = m.stats();
+        if (now - ini > Math.min(1000, camS * 250)) reg.fotograma(now, m.escena(), s.tris, s.calls); else reg.corta();
+        if (Math.floor(now / 500) !== Math.floor((now - dt * 1000) / 500)) di(`${cam} · ${s.fps.toFixed(0)} fps`);
+      }
+    }
+    return {
+      variante: va.nombre, circuito: id, primerGestoMs: primerGesto, perdidasContexto: perdidas, ritmoSim: real ? Math.round(100 * sim / real) / 100 : 0,
+      total: resume(reg.todos()), escenas: reg.informe(), memoria: m.memoria(), pasadas: perdidas ? null : m.desglose()?.pasadas, equipo: dispositivo(canvas.getContext("webgl2")),
+      memoriaJs: (performance as any).memory?.usedJSHeapSize ?? null,
+    };
+  } finally {
+    m.dispose(); box.replaceChildren();
+    await espera(300);
+  }
+}
 
-  for (let b = 0; b < BLOQUES && !stop && !perdido; b++) {
-    const alta = b % 2 === 1;
-    await m.setTexAlta(alta);
-    const blo: Bloque = { alta, ms: [], sim: 0, real: 0, perdidas: 0 };
-    bloques.push(blo);
-    await new Promise<void>((done) => {
-      const t0 = performance.now();
-      let last = t0, cam = -1;
-      const loop = (now: number) => {
-        const dtMs = now - last, real = Math.min(0.1, dtMs / 1000);
-        last = now;
-        const el = (now - t0) / 1000;
-        const ci = Math.floor(el / CAM_S) % CAMS.length;
-        if (ci !== cam) { cam = ci; m.setCamera(CAMS[ci]); }
-        // la simulación como en la sesión del juego: como mucho ~10 ms por fotograma
-        leftover += real;
-        let simAdv = 0, n = 0;
-        const budget = performance.now() + 10;
-        if (!sess.finished) while (leftover >= sess.dt && n < 6000) {
-          m.beforeStep?.(); sess.step(); leftover -= sess.dt; simAdv += sess.dt; n++;
-          if ((n & 15) === 0 && performance.now() > budget) { leftover = Math.min(leftover, sess.dt * 4); break; }
-        }
-        m.draw(real, now);
-        if (el > warm && el <= bloqueS) {
-          blo.ms.push(dtMs); blo.sim += simAdv; blo.real += dtMs / 1000;
-          if (dtMs > 33.4) blo.perdidas++;
-        }
-        const queda = Math.max(0, minutos * 60 - (b * bloqueS + el));
-        hud.innerHTML = `Bloque <b>${b + 1}/${BLOQUES}</b> · texturas <b>${alta ? "altas" : "actuales"}</b><br>${m.stats().fps.toFixed(0)} fps · quedan ${Math.floor(queda / 60)}:${String(Math.floor(queda % 60)).padStart(2, "0")}`;
-        if (el >= bloqueS || stop || perdido) { done(); return; }
-        requestAnimationFrame(loop);
-      };
-      requestAnimationFrame(loop);
+const media = (l: number[]) => (l.length ? Math.round(10 * l.reduce((a, b) => a + b, 0) / l.length) / 10 : 0);
+/** Media de los bloques de cada variante, entera y por cámara. */
+function resumen(variantes: Variante[], bloques: any[]) {
+  return variantes.map(({ nombre }) => {
+    const bs = bloques.filter((b) => b.variante === nombre), de = (l: any[]) => ({
+      fps: media(l.map((x) => x.fps)), mediana: media(l.map((x) => x.mediana)), p95: media(l.map((x) => x.p95)), p99: media(l.map((x) => x.p99)), pausas: l.reduce((a, x) => a + x.pausas, 0),
     });
-  }
-  try { await wake?.release(); } catch { /* nada */ }
-  resultado({ id, q, minutos, bloques, perdido, fmtAlta, fmtBase, memAlta, memBase, canvas, stats: m.stats() });
-  m.dispose?.();
-  box.style.display = "none"; hud.style.display = "none"; parar.style.display = "none";
+    return {
+      variante: nombre, bloques: bs.length, ...de(bs.map((b) => b.total)), primerGestoMs: media(bs.map((b) => b.primerGestoMs)), picoGpuMB: media(bs.map((b) => (b.memoria?.pico ?? 0) / 1048576)),
+      camaras: Object.fromEntries(CAMS.map((cam) => {
+        const l = bs.flatMap((b) => b.escenas.filter((e: any) => e.cam === cam));
+        return [cam, { ...de(l), triangulos: Math.round(media(l.map((x) => x.triangulos))), llamadas: Math.round(media(l.map((x) => x.llamadas))) }];
+      })),
+    };
+  });
 }
 
-function pct(a: number[], p: number) { const s = a.slice().sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(p * s.length))] : 0; }
-const f1 = (x: number) => x.toFixed(1).replace(".", ",");
-const mb = (b: number) => f1(b / 1048576) + " MB";
-
-function medir(bs: Bloque[]) {
-  const ms = bs.flatMap((b) => b.ms), tot = ms.reduce((a, x) => a + x, 0);
-  return {
-    fps: ms.length ? (1000 * ms.length) / tot : 0,
-    bajo: ms.length ? 1000 / pct(ms, 0.99) : 0, // el 1 % de fotogramas más lentos, en fps
-    lentos: ms.length ? (100 * bs.reduce((a, b) => a + b.perdidas, 0)) / ms.length : 0,
-    sim: bs.reduce((a, b) => a + b.sim, 0) / Math.max(1e-6, bs.reduce((a, b) => a + b.real, 0)),
-  };
-}
-
-function resultado(r: any) {
-  const gl = (r.canvas.getContext("webgl2") || r.canvas.getContext("webgl")) as WebGLRenderingContext | null;
-  const dbg = gl?.getExtension("WEBGL_debug_renderer_info");
-  const gpu = gl && dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl?.getParameter(gl.RENDERER) ?? "?";
-  const descarga = (dir: string) => performance.getEntriesByType("resource").filter((e) => e.name.includes(`/assets/${dir}/`))
-    .reduce((a, e: any) => a + (e.encodedBodySize || e.transferSize || 0), 0);
-  const A = r.bloques.filter((b: Bloque) => !b.alta), B = r.bloques.filter((b: Bloque) => b.alta);
-  const a = medir(A), b = medir(B);
-  const lineas = [
-    `Prueba 3D · ${CIRCUITS[r.id].nombre} · calidad ${r.q} · ${r.minutos} min${r.bloques.length < BLOQUES ? ` (parada en el bloque ${r.bloques.length})` : ""}${r.perdido ? " · ¡SE PERDIÓ EL CONTEXTO WEBGL!" : ""}`,
-    `Móvil: ${navigator.userAgent}`,
-    `Pantalla: ${screen.width}×${screen.height} @${devicePixelRatio} · dibujo ${r.canvas.width}×${r.canvas.height} · GPU: ${gpu}`,
-    `Texturas actuales: ${r.fmtBase}, ${mb(r.memBase)} en GPU, ${mb(descarga("tex"))} de descarga`,
-    `Texturas altas: ${r.fmtAlta}, ${mb(r.memAlta)} en GPU, ${mb(descarga("tex-alta"))} de descarga`,
-    "",
-    "Bloque  Texturas   FPS   1% peor  >33 ms  sim",
-    ...r.bloques.map((bl: Bloque, i: number) => {
-      const s = medir([bl]);
-      return `${String(i + 1).padEnd(7)} ${(bl.alta ? "altas" : "actuales").padEnd(9)} ${f1(s.fps).padStart(5)} ${f1(s.bajo).padStart(8)} ${(f1(s.lentos) + " %").padStart(7)}  ${f1(s.sim)}×`;
-    }),
-    "",
-    `Actuales: ${f1(a.fps)} fps, 1% peor ${f1(a.bajo)}, lentos ${f1(a.lentos)} %`,
-    `Altas:    ${f1(b.fps)} fps, 1% peor ${f1(b.bajo)}, lentos ${f1(b.lentos)} %`,
-  ];
-  if (A.length >= 2 && B.length >= 2) {
-    const ini = medir([r.bloques[0]]).fps, fin = medir([r.bloques[r.bloques.length - (r.bloques.length % 2 ? 1 : 2)]]).fps;
-    lineas.push(`Calentamiento (texturas actuales, primer bloque → último): ${f1(ini)} → ${f1(fin)} fps`);
-  }
-  $("res").textContent = lineas.join("\n");
-  const d = a.fps ? (100 * (b.fps - a.fps)) / a.fps : 0;
-  $("veredicto").innerHTML = !B.some((x: Bloque) => x.ms.length) || !A.some((x: Bloque) => x.ms.length) ? "<p>No hay medidas de las dos texturas: la prueba se paró demasiado pronto.</p>"
-    : Math.abs(d) < 3 && b.lentos - a.lentos < 1 ? `<p class="ok">Sin diferencia apreciable entre las dos (${d >= 0 ? "+" : ""}${f1(d)} % de fps).</p>`
-    : `<p class="${d < 0 ? "mal" : "ok"}">Las texturas altas van un ${f1(Math.abs(d))} % ${d < 0 ? "más lentas" : "más rápidas"} que las actuales.</p>`;
+function ensena(r: any) {
+  (window as any).resultado = r;
+  const n = (x: number, d = 1) => x.toFixed(d).replace(".", ",");
+  const tabla = (tit: string, filas: string[][]) => `<h2>${tit}</h2><table>${filas.map((f, i) => `<tr>${f.map((c) => `<${i ? "td" : "th"}>${c}</${i ? "td" : "th"}>`).join("")}</tr>`).join("")}</table>`;
+  $("veredicto").innerHTML = (r.completa ? "" : `<p class="mal">Prueba incompleta${r.error ? `: ${r.error.replace(/</g, "&lt;")}` : ""}.</p>`)
+    + (r.vecesOculta ? `<p class="mal">La pantalla se ocultó ${r.vecesOculta} veces: conviene repetirla.</p>` : "")
+    + tabla("Total", [["", "FPS", "p95 ms", "p99 ms", "Pausas", "GPU MB"], ...r.resumen.map((v: any) => [v.variante, n(v.fps), n(v.p95), n(v.p99), String(v.pausas), n(v.picoGpuMB, 0)])])
+    + CAMS.map((c) => tabla(c, [["", "FPS", "p95 ms", "Triáng.", "Llam."], ...r.resumen.map((v: any) => { const x = v.camaras[c]; return [v.variante, n(x.fps), n(x.p95), `${Math.round(x.triangulos / 1000)} k`, String(x.llamadas)]; })])).join("");
   $("fin").style.display = "block";
+  $("guardar").onclick = () => guardaJson(`muro-3d-${r.prueba}-${r.circuito}-${r.fecha.slice(0, 16).replace(/[:T]/g, "-")}.json`, r);
   $("copiar").onclick = async () => {
-    try { await navigator.clipboard.writeText($("res").textContent!); $("copiar").textContent = "Copiado"; }
-    catch { const s = getSelection(), rg = document.createRange(); rg.selectNodeContents($("res")); s?.removeAllRanges(); s?.addRange(rg); $("copiar").textContent = "Selecciona y copia a mano"; }
+    try { await navigator.clipboard.writeText(JSON.stringify(r)); $("copiar").textContent = "Copiado"; } catch { $("copiar").textContent = "No se puede copiar: usa el botón de guardar"; }
   };
 }
+if (url.has("auto")) void empezar();

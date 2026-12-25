@@ -24,7 +24,9 @@ import { createLobato } from "./lobato";
 import { createExperta, EXPERTA } from "./experta";
 import { createVoces, voiceOf, Orden } from "./voces";
 import { moralLabel } from "../sim/morale";
+declare const __BUILD__: string;
 import { usaReconstruidos } from "./map3d/reconstruidos";
+import { Registro, dispositivo, guardaJson } from "./map3d/diagnostico";
 import { createAudio, type CarHeard, type PitStopHeard, type OnboardAudioFx } from "./audio";
 import { saveSession, loadPrefs, savePrefs, setParked, PausePrefs, SPEEDS } from "./store";
 
@@ -79,6 +81,9 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
   };
   if (!scn) setParked(false); // está dentro de la sesión: si se cierra la app, al volver se retoma sola
   let ctxLost3d = false, ctxLostTimer = 0;
+  // Medidas del 3D para el diagnóstico: solo se toman con el medidor de rendimiento encendido
+  const registro3d = new Registro();
+  let abre3d = 0, listo3d = 0, gesto3d = 0, espera3d = false, perdidas3d = 0;
   const onHide = () => {
     if (document.visibilityState === "hidden") { persist(); hush(); clearTimeout(ctxLostTimer); }
     else if (ctxLost3d) scheduleCtxFallback();
@@ -683,6 +688,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       if (movedBeyond && m3.canOrbit()) {
         const dx = e.clientX - dragLast.x, dy = e.clientY - dragLast.y;
         m3.orbit(dx * 0.0075, dy * 0.0055);
+        if (!gesto3d) espera3d = true;
       }
       dragLast = { x: e.clientX, y: e.clientY };
     });
@@ -839,6 +845,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       $("#m3b").classList.add("busy");
       $("#carga3d").hidden = false;
       try {
+        abre3d = performance.now();
         void precargarPiezas("kit");
         const mod = await import("./map3d");
         if (ended) return;
@@ -860,8 +867,9 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
           paused: () => paused, speed: () => (ff ? FF_SPEED : speed), quality: prefs.calidad3d,
           targetFps: () => (prefs.ahorro3d ? 30 : 60),
           autoTv: () => prefs.autoTv !== false,
-          layers: layers3d(),
+          layers: layers3d(), medirGpu: !!prefs.rendimiento3d,
           onContextLost: () => {
+            perdidas3d++;
             ctxLost3d = true;
             clearTimeout(ctxLostTimer);
             if (document.visibilityState === "visible") scheduleCtxFallback();
@@ -909,6 +917,16 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     const st = m3!.stats() as { fps: number; q: number; scale: number; pr: number; calls: number; tris: number; fixed: boolean };
     const k = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} M` : n >= 1e3 ? `${Math.round(n / 1e3)} k` : String(n));
     el.innerHTML = `<b>${paused ? "pausa" : `${Math.round(st.fps)} fps`}</b>${prefs.ahorro3d ? " (30)" : ""} · C${st.q}${st.fixed ? "" : " auto"} · ×${(st.pr).toFixed(2).replace(".", ",")}${st.scale < 1 ? ` (${Math.round(st.scale * 100)} %)` : ""}<br>${k(st.tris)} triáng. · ${st.calls} llam.`;
+  }
+  /** Guarda en un JSON lo medido en esta sesión con el medidor encendido. No se envía a ningún sitio. */
+  function exportaDiagnostico() {
+    const escenas = registro3d.informe();
+    if (!m3 || !escenas.length) { showToast("Aún no hay medidas: enciende el medidor y juega un rato en 3D.", 3500, "Mapa"); return; }
+    guardaJson(`muro-3d-${track.id}-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.json`, {
+      tipo: "muro-sesion-3d", formato: 1, version: __BUILD__, fecha: new Date().toISOString(), circuito: track.id, semilla: wk.st.seed, ahorro30: !!prefs.ahorro3d,
+      primerFotogramaMs: Math.round(listo3d), primerGestoMs: gesto3d ? Math.round(gesto3d) : null, perdidasContexto: perdidas3d,
+      dispositivo: dispositivo($<HTMLCanvasElement>("#map3d").getContext("webgl2")), memoria: m3.memoria(), escenas,
+    });
   }
   /** Calidad del 3D: undefined = automática. Se guarda y se aplica al momento. */
   function setQuality3d(v: number | undefined) {
@@ -3490,6 +3508,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       <label class="optrow"><input type="checkbox" id="phap" ${prefs.haptica !== false ? "checked" : ""}><span><b>Vibración háptica</b><br><span class="small dim">Toque suave en Android con los semáforos de salida, coche de seguridad, confirmación de parada y controles clave.</span></span></label>
       <h2>Mapa 3D</h2>
       <label class="optrow"><input type="checkbox" id="pperf" ${prefs.rendimiento3d ? "checked" : ""}><span><b>Mostrar rendimiento del 3D</b><br><span class="small dim">Fotogramas por segundo, calidad, resolución y triángulos, en una esquina del mapa. Tocándolo cambia la calidad.</span></span></label>
+      <button type="button" id="pdiag" style="width:100%;margin:4px 0 8px">Guardar las medidas de esta sesión (JSON)</button>
       <label class="optrow"><input type="checkbox" id="pahorro" ${prefs.ahorro3d ? "checked" : ""}><span><b>Ahorro de batería (30 fps)</b><br><span class="small dim">Limita el mapa 3D a 30 fotogramas por segundo para gastar menos batería y evitar que el móvil se caliente.</span></span></label>
       <label class="optrow"><input type="checkbox" id="prec" ${prefs.reconstruidos !== false ? "checked" : ""}><span><b>Circuitos detallados</b><br><span class="small dim">La mayoría de los circuitos del calendario, dibujados sobre su foto aérea. Quítalo si ahí el mapa va a tirones. Se aplica al abrir la siguiente sesión.</span></span></label>
       <div class="optrow" style="display:block"><b>Calidad del 3D</b><br><span class="small dim">Automática: empieza alta y baja sola si el dispositivo no llega. 0: sin sombras ni efectos · 1: sombras · 2: resplandor · 3: oclusión ambiental y desenfoque.</span>
@@ -3518,6 +3537,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       const ph = el.querySelector<HTMLInputElement>("#phap")!;
       ph.onchange = () => { prefs.haptica = ph.checked; savePrefs(prefs); if (ph.checked) haptic(HAPTIC.tap); };
       const pf = el.querySelector<HTMLInputElement>("#pperf")!;
+      el.querySelector<HTMLButtonElement>("#pdiag")!.onclick = exportaDiagnostico;
       pf.onchange = () => { prefs.rendimiento3d = pf.checked; savePrefs(prefs); renderPerf(); };
       const pa = el.querySelector<HTMLInputElement>("#pahorro")!;
       pa.onchange = () => { prefs.ahorro3d = pa.checked; savePrefs(prefs); m3?.idle(); renderPerf(); };
@@ -3984,6 +4004,9 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       const gap3d = prefs.ahorro3d ? 32 : 0;
       if (in3d && !skipping && (due || m3!.moving()) && (!gap3d || now - last3d >= gap3d)) {
         m3!.draw(Math.min(0.1, (now - last3d) / 1000), now);
+        if (!listo3d) listo3d = performance.now() - abre3d;
+        if (espera3d) { espera3d = false; gesto3d = performance.now() - abre3d; }
+        if (prefs.rendimiento3d && busy) { const st = m3!.stats(); registro3d.fotograma(now, m3!.escena(), st.tris, st.calls); } else registro3d.corta();
         last3d = now;
       }
       if (!skipping && due) { lastDraw = now; if (!in3d) drawMap(); if (!race) drawStrip(); renderFly(); updateObMini(in3d); if (race) renderDial(in3d); }
