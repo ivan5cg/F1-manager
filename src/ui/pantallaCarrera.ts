@@ -18,7 +18,7 @@ export function filasTorre(clave: number[], total: number, n: number): number[] 
 
 /** Filas que caben en la torre según el alto de la pantalla: el 3D se queda al menos con un tercio. Siempre impar: el último hueco es de los botones. */
 export function filasQueCaben(alto: number, tarjetas: number): number {
-  const sitio = alto - 162 - 122 * tarjetas - 0.34 * alto;
+  const sitio = alto - 164 - 122 * tarjetas - 0.34 * alto;
   return Math.max(7, Math.min(13, 2 * Math.floor(sitio / 20.5) - 1));
 }
 
