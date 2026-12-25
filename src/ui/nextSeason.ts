@@ -5,11 +5,11 @@ import { $, esc, setBack, sheet } from "./common";
 import type { SeasonState, SeatSwap } from "../sim/season";
 import { driverStandings, teamStandings, pointsFor, RACE_POINTS, SPRINT_POINTS } from "../sim/season";
 import { devLeft, atrAt, atrPercent, lastAeroPeriodRound, AERO_BANDS, splitAt, aeroPeriodOf, aduoMult, isWorks } from "../sim/development";
-import { MORAL0, moralOf, moralLabel, wantsRenew } from "../sim/morale";
+import { MORAL0, moralOf, moralLabel, wantsRenew, expectedPos, carRank } from "../sim/morale";
 import { recordExtras } from "../sim/hitos";
 import { seatAt, gpOf, galaOf } from "./ritual";
-import { offSeason, initialContracts, rating, ageOf, FIRST_YEAR, SeasonRecord, MAX_AGE, salaryFor, clauseFor, midSeason, SeatNow, WinterPlan, DEFAULT_WINTER, developPlayerWinter, normalizeGridScale } from "../sim/career";
-import { Rng } from "../sim/rng";
+import { offSeason, initialContracts, rating, ageOf, FIRST_YEAR, SeasonRecord, MAX_AGE, salaryFor, clauseFor, midSeason, SeatNow, WinterPlan, DEFAULT_WINTER, developPlayerWinter, normalizeGridScale, academyAffinity, driverWillingness, signingCost, projectionLabel } from "../sim/career";
+import { clamp, Rng } from "../sim/rng";
 import { publicDriver, trueTech, NEW_TEAM, PLAYER_TEAM_ID, clauseOf, buildGrid, carryCocheDe, type CustomTeam } from "../sim/market";
 import { saveSeason } from "./store";
 import type { DriverDef, TeamDef } from "../sim/session";
@@ -108,16 +108,60 @@ function salariesOf(s: SeasonState, drivers: DriverDef[]): Record<string, number
   return out;
 }
 
-/** Lo que cuesta cambiar a uno de tus pilotos por otro (cláusulas: la del tuyo si tiene contrato y la del nuevo si es
- *  de otro equipo). */
-function swapCost(s: SeasonState, out: DriverDef, inAbrev: string | undefined, contracts: Record<string, number>, sal: Record<string, number>, ai: TeamDef[]): number {
+/** Lo que cuesta cambiar a uno de tus pilotos por otro (cláusula saliente + cláusula entrante + prima + academia). */
+function swapCost(s: SeasonState, out: DriverDef, inAbrev: string | undefined, contracts: Record<string, number>, sal: Record<string, number>, ai: TeamDef[], pool: DriverDef[] = []): number {
   const y = yearOf(s) + 1;
+  const myId = s.equipo ? PLAYER_TEAM_ID : s.playerTeam;
   let c = clauseFor(sal[out.abrev] ?? salaryFor(out), contracts[out.abrev] ?? y - 1, y);
-  const other = ai.flatMap((t) => t.pilotos).find((d) => d.abrev === inAbrev);
-  // J6: si lo tanteaste y quiere venir, su cláusula baja
-  if (other) c += clauseFor(sal[other.abrev] ?? salaryFor(other), contracts[other.abrev] ?? y - 1, y) * factorClausulaTanteo(tanteosVivos(s.paddock?.rumores).get(other.nombre));
+  const inTeam = ai.find((t) => t.pilotos.some((d) => d.abrev === inAbrev));
+  const other = inTeam?.pilotos.find((d) => d.abrev === inAbrev) ?? pool.find((d) => d.abrev === inAbrev);
+  if (other) {
+    const sc = signingCost({
+      driver: other,
+      targetTeamId: myId,
+      currentTeamId: inTeam?.id ?? null,
+      salary: sal[other.abrev] ?? salaryFor(other),
+      contractUntil: contracts[other.abrev] ?? y - 1,
+      year: y,
+      tanteo: tanteosVivos(s.paddock?.rumores).get(other.nombre),
+    });
+    c += sc.total;
+  }
   return Math.round(c * 10) / 10;
 }
+
+/** Calcula el bonus/penalización de desarrollo por rendimiento en pista durante la temporada que acaba (por abrev). */
+function perfByDriverOf(s: SeasonState, fin: TeamDef[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  const ds = driverStandings(s, DRIVERS.length);
+  const posBySeat = new Map<number, number>();
+  ds.forEach((x, i) => posBySeat.set(x.id, i + 1));
+  const ptsBySeat = new Map<number, number>();
+  ds.forEach((x) => ptsBySeat.set(x.id, x.points));
+  let seat = 0;
+  for (const t of fin) {
+    const exp = expectedPos(carRank(fin, t.id));
+    const seats = t.pilotos.map((d) => ({ d, id: seat++ }));
+    for (let i = 0; i < seats.length; i++) {
+      const me = seats[i], mate = seats[1 - i];
+      const myPos = posBySeat.get(me.id);
+      if (!myPos) continue;
+      const myPts = ptsBySeat.get(me.id) ?? 0;
+      const matePts = mate ? (ptsBySeat.get(mate.id) ?? 0) : myPts;
+      const vsExp = clamp((exp - myPos) * 0.08, -0.35, 0.45);
+      const vsMate = mate ? clamp((myPts - matePts) / Math.max(20, myPts + matePts) * 0.25, -0.2, 0.25) : 0;
+      out[me.d.abrev] = Math.round(clamp(vsExp + vsMate, -0.5, 0.7) * 100) / 100;
+    }
+  }
+  return out;
+}
+
+/** Nombre corto de una escudería a partir de su id. */
+const acadNameOf = (s: SeasonState, teamId: string | undefined): string => {
+  if (!teamId) return "";
+  if (s.equipo && teamId === PLAYER_TEAM_ID) return s.equipo.nombre;
+  return baseTeamsOf(s).find((t) => t.id === teamId)?.nombre ?? BASE_TEAMS.find((t) => t.id === teamId)?.nombre ?? teamId;
+};
 
 /** La temporada siguiente, con tus decisiones sobre tus pilotos. */
 /** Cambios de personal entre temporadas en «crear equipo»: jefe de equipo, director técnico y motor. */
@@ -232,7 +276,7 @@ export function randomSprintsFor(cal: string[], year: number, seed: number): { f
   return { formatos, sprintIds };
 }
 
-export function buildNextSeason(s: SeasonState, choices: { keep: boolean; sign?: string }[], opts: { staff?: StaffChoice; winter?: WinterPlan } = {}): SeasonState {
+export function buildNextSeason(s: SeasonState, choices: { keep: boolean; sign?: string }[], opts: { staff?: StaffChoice; winter?: WinterPlan; academySponsors?: string[]; academyDrop?: string[] } = {}): SeasonState {
   const y = yearOf(s) + 1;
   const { ai, mine, fin } = rosters(s);
   const taken = new Set([...ai.flatMap((t) => t.pilotos.map((d) => d.abrev)), ...mine.map((d) => d.abrev)]);
@@ -254,14 +298,19 @@ export function buildNextSeason(s: SeasonState, choices: { keep: boolean; sign?:
   const vivos = tanteosVivos(s.paddock?.rumores);
   const clauseFactor: Record<string, number> = {};
   for (const [nombre, r] of vivos) { const f = factorClausulaTanteo(r); if (f < 1) clauseFactor[nombre] = f; }
+  const myId = s.equipo ? PLAYER_TEAM_ID : s.playerTeam;
+  const perfByDriver = s.rounds.length ? perfByDriverOf(s, fin) : undefined;
   const out = offSeason({
     year: y, seed: s.seed, final: fin, base: ai, meanAgarre, meanPotencia, atrByTeam, pool: pool0, contracts, salaries,
     mine: mine.map((d, i) => ({ d, keep: choices[i]?.keep ?? true, sign: choices[i]?.sign })),
     clauseFactor,
+    playerTeamId: myId,
+    perfByDriver,
+    academySponsors: opts.academySponsors,
+    academyDrop: opts.academyDrop,
   });
 
   // Desarrollo invernal del coche del jugador (100 % orgánico desde cómo acabó su coche + plan invernal elegido)
-  const myId = s.equipo ? PLAYER_TEAM_ID : s.playerTeam;
   const myFin = fin.find((t) => t.id === myId)!;
   const lastPer = aeroPeriodOf(Math.max(0, races - 1), races);
   const defaultSplit = s.dev?.aero ? splitAt(s.dev.aero, lastPer) : DEFAULT_WINTER.aeroSplit;
@@ -394,7 +443,9 @@ export function mercadoDeInvierno(s: SeasonState, n = 20): {
   mios: { abrev: string; nombre: string; edad: number; ritmo: number; contratoHasta: number; acaba: boolean; seRetira: boolean; noRenueva: boolean; moral: number }[];
 } {
   const y = yearOf(s);
-  const { ai, mine } = rosters(s);
+  const { ai, mine, fin } = rosters(s);
+  const myId = s.equipo ? PLAYER_TEAM_ID : s.playerTeam;
+  const myRank = carRank(fin, myId);
   const taken = new Set([...ai.flatMap((t) => t.pilotos.map((d) => d.abrev)), ...mine.map((d) => d.abrev)]);
   const contracts = s.contracts ?? initialContracts([...ai, { ...ai[0], id: "_mios", pilotos: mine }], y, s.seed);
   const sal = salariesOf(s, [...ai.flatMap((t) => t.pilotos), ...mine]);
@@ -404,13 +455,43 @@ export function mercadoDeInvierno(s: SeasonState, n = 20): {
   const otros = ai.flatMap((t) => t.pilotos);
   const cand = (d: DriverDef): CandidatoMercado => {
     const t = teamOf.get(d.abrev);
+    const tq = tanteos.get(d.nombre);
+    const sc = signingCost({
+      driver: d,
+      targetTeamId: myId,
+      currentTeamId: t?.id ?? null,
+      salary: sal[d.abrev] ?? salaryFor(d),
+      contractUntil: contracts[d.abrev] ?? y,
+      year: y + 1,
+      tanteo: tq,
+    });
+    const w = driverWillingness({
+      driver: d,
+      targetTeamId: myId,
+      targetCarRank: myRank,
+      totalTeams: fin.length,
+      currentTeamId: t?.id ?? null,
+      currentCarRank: t ? carRank(fin, t.id) : undefined,
+      year: y + 1,
+      tanteo: tq,
+      contractEnds: !!t && (contracts[d.abrev] ?? y) <= y,
+      academyTeamName: acadNameOf(s, d.academia),
+    });
+    const proj = projectionLabel(d, y + 1, s.seed);
     return {
       abrev: d.abrev, nombre: d.nombre, edad: ageOf(d, y + 1), ritmo: d.ritmo,
       equipo: t?.nombre ?? null, equipoId: t?.id ?? null, serie: d.serie,
       pide: salaryFor(d),
-      clausula: t ? Math.round(clauseFor(sal[d.abrev] ?? salaryFor(d), contracts[d.abrev] ?? y, y + 1) * factorClausulaTanteo(tanteos.get(d.nombre)) * 10) / 10 : 0,
+      clausula: sc.clause,
+      prima: sc.fee,
       valoracion: Math.round(rating(d) * 10) / 10,
-      tanteo: tanteos.get(d.nombre),
+      tanteo: tq,
+      proyeccion: proj.label,
+      proyeccionCls: proj.cls,
+      academia: d.academia ?? null,
+      afinidad: academyAffinity(d, myId),
+      acepta: w.willing,
+      motivoRechazo: w.willing ? undefined : w.reason,
     };
   };
   const candidatos = ordenarCandidatos([...libres, ...otros].map(cand));
@@ -429,34 +510,80 @@ export function mercadoDeInvierno(s: SeasonState, n = 20): {
 export function offSeasonScreen(s: SeasonState, onDone: (next: SeasonState) => void, onBack: () => void, etiquetaVolver = "Temporada") {
   const y = yearOf(s);
   const rec = seasonRecord(s);
-  const { ai, mine } = rosters(s);
+  const { ai, mine, fin } = rosters(s);
+  const myId = s.equipo ? PLAYER_TEAM_ID : s.playerTeam;
+  const myRank = carRank(fin, myId);
   const taken = new Set([...ai.flatMap((t) => t.pilotos.map((d) => d.abrev)), ...mine.map((d) => d.abrev)]);
   const contracts = s.contracts ?? initialContracts([...ai, { ...ai[0], id: "_mios", pilotos: mine }], y, s.seed);
   const sal = salariesOf(s, [...ai.flatMap((t) => t.pilotos), ...mine]);
-  // a quién se puede fichar: los libres (con los de la F2) y los de los demás equipos (pagando su cláusula)
-  const pool = poolOf(s, taken).sort((a, b) => rating(b) - rating(a)).slice(0, 20);
-  const teamOf = new Map(ai.flatMap((t) => t.pilotos.map((d) => [d.abrev, t.nombre] as [string, string])));
+  // a quién se puede fichar: los libres (con los de la F2) y los de los demás equipos (con filtro de interés y prima)
+  const fullPool = poolOf(s, taken);
+  const pool = fullPool.slice().sort((a, b) => rating(b) - rating(a)).slice(0, 20);
+  const teamOf = new Map(ai.flatMap((t) => t.pilotos.map((d) => [d.abrev, t] as [string, TeamDef])));
   const others = ai.flatMap((t) => t.pilotos).sort((a, b) => rating(b) - rating(a));
   // los que tanteaste durante el año (encuentros del paddock), los primeros de la lista y marcados
   const tanteos = tanteosVivos(s.paddock?.rumores);
   const tanteado = (d: DriverDef) => tanteos.get(d.nombre);
-  const options = [...pool, ...others].map((d, i) => ({ d, i })).sort((a, b) => {
+  const willOf = (d: DriverDef) => {
+    const t = teamOf.get(d.abrev);
+    return driverWillingness({
+      driver: d,
+      targetTeamId: myId,
+      targetCarRank: myRank,
+      totalTeams: fin.length,
+      currentTeamId: t?.id ?? null,
+      currentCarRank: t ? carRank(fin, t.id) : undefined,
+      year: y + 1,
+      tanteo: tanteado(d),
+      contractEnds: !!t && (contracts[d.abrev] ?? y) <= y,
+      academyTeamName: acadNameOf(s, d.academia),
+    });
+  };
+  const costOfCand = (d: DriverDef) => {
+    const t = teamOf.get(d.abrev);
+    return signingCost({
+      driver: d,
+      targetTeamId: myId,
+      currentTeamId: t?.id ?? null,
+      salary: sal[d.abrev] ?? salaryFor(d),
+      contractUntil: contracts[d.abrev] ?? y,
+      year: y + 1,
+      tanteo: tanteado(d),
+    });
+  };
+  const options = [...pool, ...others].map((d, i) => ({ d, i, w: willOf(d) })).sort((a, b) => {
+    if (a.w.willing !== b.w.willing) return a.w.willing ? -1 : 1;
     const ta = tanteado(a.d), tb = tanteado(b.d);
     const pa = ta ? (ta.estado === "tanteado" ? 2000 : 1000) + ta.interes : 0, pb = tb ? (tb.estado === "tanteado" ? 2000 : 1000) + tb.interes : 0;
     return pb - pa || a.i - b.i;
   }).map((x) => x.d);
+  // academia del jugador (hasta 2 jóvenes libres apadrinados)
+  const academyDrop = new Set<string>();
+  const academySponsors = new Set<string>();
+  const myJuniorsBase = fullPool.filter((d) => d.academia === myId);
+  const freeJuniors = fullPool.filter((d) => !d.academia && ageOf(d, y + 1) <= 23).sort((a, b) => rating(b) - rating(a));
   // con la moral por los suelos, alguno no quiere renovar: hay que buscarle sustituto
   // y con más de MAX_AGE años se retira: también hay que buscarle sustituto
   const retires = mine.map((d) => ageOf(d, y + 1) > MAX_AGE);
   const refuses = mine.map((d, i) => retires[i] || ((contracts[d.abrev] ?? y) <= y && !wantsRenew(s, d.nombre)));
   const choices = mine.map(() => ({ keep: true, sign: undefined as string | undefined }));
-  refuses.forEach((no, i) => { if (no) { choices[i].keep = false; choices[i].sign = [...pool, ...others].find((p) => !choices.some((o) => !o.keep && o.sign === p.abrev))?.abrev; } });
+  const firstWilling = (exclude: (abrev: string) => boolean) => options.find((p) => willOf(p).willing && !exclude(p.abrev))?.abrev;
+  refuses.forEach((no, i) => { if (no) { choices[i].keep = false; choices[i].sign = firstWilling((ab) => choices.some((o) => !o.keep && o.sign === ab)); } });
   const optLabel = (p: DriverDef) => {
     const t = teamOf.get(p.abrev);
     const tq = tanteado(p);
+    const w = willOf(p);
+    const sc = costOfCand(p);
+    const aff = academyAffinity(p, myId);
+    const proj = projectionLabel(p, y + 1, s.seed);
     const rebaja = factorClausulaTanteo(tq);
-    const cl = t ? Math.round(clauseFor(sal[p.abrev] ?? salaryFor(p), contracts[p.abrev] ?? y, y + 1) * rebaja * 10) / 10 : 0;
-    return `${tq ? (tq.estado === "tanteado" ? "🤝 " : "💬 ") : ""}${esc(p.nombre)} · ${ageOf(p, y + 1)} años · ritmo ${p.ritmo} · ${t ? `${esc(t)}${cl ? `, cláusula ${cl} M${rebaja < 1 ? " (rebajada: quiere venir)" : ""}` : ", acaba contrato"}` : p.serie ? esc(p.serie) : "libre"}${p.debut === undefined ? " · sin experiencia en F1" : ""} · pide ${salaryFor(p)} M`;
+    const acadStr = aff === "propia" ? "🎓 Tu academia" : aff === "socia" ? "🎓 Socio" : aff === "rival" ? `🎓 ${esc(acadNameOf(s, p.academia))}` : "";
+    const costParts: string[] = [];
+    if (sc.clause) costParts.push(`cláusula ${sc.clause} M${rebaja < 1 ? " reb." : ""}`);
+    if (sc.fee) costParts.push(`prima ${sc.fee} M`);
+    if (sc.academyFee) costParts.push(`academia ${sc.academyFee} M`);
+    const costStr = costParts.length ? costParts.join(" + ") : (aff === "propia" || aff === "socia" ? "0 M · tu academia" : (t ? "acaba contrato" : "0 M"));
+    return `${tq ? (tq.estado === "tanteado" ? "🤝 " : "💬 ") : ""}${esc(p.nombre)} · ${ageOf(p, y + 1)}a · rit ${p.ritmo} · ${esc(proj.label)}${acadStr ? ` · ${acadStr}` : ""} · ${t ? esc(t.nombre) : p.serie ? esc(p.serie) : "libre"} (${costStr})${!w.willing ? ` — No interesado (${esc(w.reason)})` : ""}`;
   };
   const card = (d: DriverDef, i: number) => {
     const until = contracts[d.abrev] ?? y;
@@ -464,21 +591,20 @@ export function offSeasonScreen(s: SeasonState, onDone: (next: SeasonState) => v
     const c = choices[i];
     const out = clauseFor(sal[d.abrev] ?? salaryFor(d), until, y + 1);
     const ml = moralLabel(moralOf(s, d.nombre));
+    const proj = projectionLabel(d, y + 1, s.seed);
     return `<div class="list-item" style="display:block">
-      <div class="row"><b class="grow">${esc(d.nombre)}</b><span class="small dim">${ageOf(d, y + 1)} años en ${y + 1} · ritmo ${d.ritmo} · ${sal[d.abrev] ?? salaryFor(d)} M/año</span></div>
+      <div class="row"><b class="grow">${esc(d.nombre)}</b><span class="small dim">${ageOf(d, y + 1)} años en ${y + 1} · ritmo ${d.ritmo} · <span class="${proj.cls}">${esc(proj.label)}</span> · ${sal[d.abrev] ?? salaryFor(d)} M/año</span></div>
       <div class="small"><span class="${ml.cls}">${ml.icon} ${ml.text}</span> <span class="dim">(moral ${Math.round(moralOf(s, d.nombre))})</span></div>
       <div class="small ${refuses[i] ? "redt" : ends ? "yellow" : "dim"}">${retires[i] ? `Se retira: en ${y + 1} tendría ${ageOf(d, y + 1)} años (como mucho se corre con ${MAX_AGE}).` : refuses[i] ? "Se le acaba el contrato y no quiere renovar: está harto del equipo." : ends ? `Se le acaba el contrato (renovar: pide ${salaryFor(d)} M/año).` : `Con contrato hasta ${until}: romperlo cuesta ${out} M.`}</div>
       <div class="seg" style="margin-top:4px">${refuses[i] ? "" : `<button data-keep="${i}" class="${c.keep ? "on" : ""}">${ends ? "Renovar" : "Seguir"}</button>`}<button data-swap="${i}" class="${c.keep ? "" : "on"}">Cambiar</button></div>
-      ${c.keep ? "" : `<select data-sign="${i}" style="width:100%">${options.filter((p) => !choices.some((o, j) => j !== i && !o.keep && o.sign === p.abrev)).map((p) => `<option value="${p.abrev}" ${c.sign === p.abrev ? "selected" : ""}>${optLabel(p)}</option>`).join("")}</select>
-      <div class="small dim">Cuesta ${swapCost(s, d, c.sign, contracts, sal, ai)} M del presupuesto de desarrollo de ${y + 1}.</div>`}
+      ${c.keep ? "" : `<select data-sign="${i}" style="width:100%">${options.filter((p) => !choices.some((o, j) => j !== i && !o.keep && o.sign === p.abrev)).map((p) => { const w = willOf(p); return `<option value="${p.abrev}"${c.sign === p.abrev ? " selected" : ""}${w.willing ? "" : " disabled"}>${optLabel(p)}</option>`; }).join("")}</select>
+      <div class="small dim">Cuesta ${swapCost(s, d, c.sign, contracts, sal, ai, fullPool)} M del presupuesto de desarrollo de ${y + 1}.</div>`}
     </div>`;
   };
   // «crear equipo»: el equipo técnico para el año que viene (jefe, director técnico y motor)
   const staff: StaffChoice | null = s.equipo ? { jefe: s.equipo.jefe, tecnico: s.equipo.tecnico, motor: s.equipo.motor } : null;
   const teamName = (id: string | null) => (id ? BASE_TEAMS.find((t) => t.id === id)?.nombre ?? id : "");
   // desarrollo de invierno (entre la última carrera de este año y el test de pretemporada del siguiente)
-  const { fin } = rosters(s);
-  const myId = s.equipo ? PLAYER_TEAM_ID : s.playerTeam;
   const myFin = fin.find((t) => t.id === myId)!;
   const races = calendarOf(s).length;
   const lastPer = aeroPeriodOf(Math.max(0, races - 1), races);
@@ -531,8 +657,27 @@ export function offSeasonScreen(s: SeasonState, onDone: (next: SeasonState) => v
       <div class="dim" style="margin-top:4px">Fichar a un jefe o un técnico de otro equipo cuesta su cláusula${sc ? `: <b class="redt">−${sc} M</b> del presupuesto de desarrollo de ${y + 1}` : ""}; su equipo se queda con un interino. Los salarios y el motor cuentan en el techo de gasto del año que viene (lo que quede, para desarrollar). Lo que valen de verdad no se sabe hasta verlos trabajar.</div>
     </div></div>`;
   };
+  const academyPanel = () => {
+    const active = [
+      ...myJuniorsBase.filter((d) => !academyDrop.has(d.abrev)),
+      ...freeJuniors.filter((d) => academySponsors.has(d.abrev)),
+    ];
+    const slotsLeft = Math.max(0, 2 - active.length);
+    const available = freeJuniors.filter((d) => !academySponsors.has(d.abrev));
+    return `<div class="panel"><div class="hd"><span class="t">Tu academia de jóvenes (${active.length}/2)</span><span class="small dim">Sin coste</span></div><div class="bd small">
+      ${active.length ? active.map((d) => {
+        const proj = projectionLabel(d, y + 1, s.seed);
+        return `<div class="row" style="margin-bottom:4px"><span class="grow">🎓 <b>${esc(d.nombre)}</b> · ${ageOf(d, y + 1)}a · rit ${d.ritmo} · <span class="${proj.cls}">${esc(proj.label)}</span></span><button data-acad-drop="${esc(d.abrev)}">Soltar</button></div>`;
+      }).join("") : `<div class="dim" style="margin-bottom:4px">No tienes jóvenes apadrinados todavía.</div>`}
+      ${slotsLeft > 0 && available.length ? `<div class="row wrap" style="gap:6px;margin-top:6px"><select id="acad-pick" class="grow">${available.map((d) => {
+        const proj = projectionLabel(d, y + 1, s.seed);
+        return `<option value="${esc(d.abrev)}">${esc(d.nombre)} · ${ageOf(d, y + 1)}a · rit ${d.ritmo} · ${esc(proj.label)}${d.serie ? ` (${esc(d.serie)})` : ""}</option>`;
+      }).join("")}</select><button id="acad-add">Apadrinar</button></div>` : ""}
+      <div class="dim" style="margin-top:4px">Subir a un piloto de tu academia o equipo socio siempre es gratis y siempre acepta.</div>
+    </div></div>`;
+  };
   const render = () => {
-    const clausesTotal = choices.reduce((acc, c, i) => acc + (c.keep ? 0 : swapCost(s, mine[i], c.sign, contracts, sal, ai)), 0) + (staff ? staffCost(s, staff) : 0);
+    const clausesTotal = choices.reduce((acc, c, i) => acc + (c.keep ? 0 : swapCost(s, mine[i], c.sign, contracts, sal, ai, fullPool)), 0) + (staff ? staffCost(s, staff) : 0);
     const overDev = s.dev ? (s.dev.budget - clausesTotal) < 10 : clausesTotal > 35;
     const mkNow = marketOf(s);
     const customOverCap = (() => {
@@ -554,8 +699,9 @@ export function offSeasonScreen(s: SeasonState, onDone: (next: SeasonState) => v
         <div class="small" style="margin-top:4px">${esc(rec.mine.equipo)}: ${rec.mine.pos}.º de constructores · ${rec.mine.pilotos.map((p) => `${esc(p.nombre)} ${p.pos}.º`).join(" · ")}</div>
       </div></div>
       <div class="panel"><div class="hd"><span class="t">Tus pilotos para ${y + 1}</span></div><div class="bd" style="padding:0">${mine.map(card).join("")}
-        <div class="small dim" style="padding:6px 10px">Se puede fichar a cualquiera: a los libres y los de la F2, o a uno de otro equipo pagando su cláusula (la mitad de lo que le queda por cobrar); romper el contrato de uno tuyo también se paga. Las cláusulas salen del presupuesto de desarrollo. Con los años, los jóvenes ganan ritmo y oficio; desde los ~35 se pierde algo de ritmo, poco a poco, y alguno se retira (los que siguen arriba aguantan más). Los demás equipos renuevan o fichan por su cuenta, y suben novatos de la F2.</div>
+        <div class="small dim" style="padding:6px 10px">Los pilotos deciden si aceptan según el nivel de tu coche, su academia y tus tanteos del paddock. Las estrellas libres o al acabar contrato piden una prima de fichaje; subir a un piloto de tu academia o equipo socio siempre acepta y cuesta 0 M. Los jóvenes progresan según su techo y su rendimiento en pista.</div>
       </div></div>
+      ${academyPanel()}
       ${staffPanel()}
       ${winterPanel()}
       ${blocked ? `<div class="notice" style="margin:6px 10px"><div class="small redt">${customOverCap ? `⚠️ Superas el techo de gasto (${mkNow.techo} M) con salarios y motor.` : `⚠️ Las cláusulas (${clausesTotal.toFixed(1)} M) dejan el presupuesto de desarrollo por debajo del mínimo operativo (10 M).`}</div></div>` : ""}
@@ -567,14 +713,30 @@ export function offSeasonScreen(s: SeasonState, onDone: (next: SeasonState) => v
     document.querySelectorAll<HTMLElement>("[data-swap]").forEach((b) => (b.onclick = () => {
       const c = choices[Number(b.dataset.swap)];
       c.keep = false;
-      c.sign = options.find((p) => !choices.some((o) => o !== c && !o.keep && o.sign === p.abrev))?.abrev;
+      c.sign = firstWilling((ab) => choices.some((o) => o !== c && !o.keep && o.sign === ab));
       render();
     }));
     document.querySelectorAll<HTMLSelectElement>("[data-sign]").forEach((el) => (el.onchange = () => { choices[Number(el.dataset.sign)].sign = el.value; render(); }));
+    document.querySelectorAll<HTMLButtonElement>("[data-acad-drop]").forEach((b) => (b.onclick = () => {
+      const ab = b.dataset.acadDrop!;
+      if (academySponsors.has(ab)) academySponsors.delete(ab);
+      else academyDrop.add(ab);
+      render();
+    }));
+    const acadAdd = document.querySelector<HTMLButtonElement>("#acad-add");
+    if (acadAdd) acadAdd.onclick = () => {
+      const sel = document.querySelector<HTMLSelectElement>("#acad-pick");
+      if (sel?.value) { academySponsors.add(sel.value); render(); }
+    };
     document.querySelectorAll<HTMLSelectElement>("[data-staff]").forEach((el) => (el.onchange = () => { if (staff) { staff[el.dataset.staff as keyof StaffChoice] = el.value; render(); } }));
     document.querySelectorAll<HTMLButtonElement>("[data-wa]").forEach((b) => (b.onclick = () => { shiftVec(winter.aeroSplit, Number(b.dataset.wa), Number(b.dataset.d) * 0.1, 0); render(); }));
     document.querySelectorAll<HTMLButtonElement>("[data-wf]").forEach((b) => (b.onclick = () => { shiftVec(winter.factoryFocus, Number(b.dataset.wf), Number(b.dataset.d) * 0.1, 0.05); render(); }));
-    $("#go").onclick = () => onDone(buildNextSeason(s, choices, { ...(staff ? { staff } : {}), winter }));
+    $("#go").onclick = () => onDone(buildNextSeason(s, choices, {
+      ...(staff ? { staff } : {}),
+      winter,
+      ...(academySponsors.size ? { academySponsors: [...academySponsors] } : {}),
+      ...(academyDrop.size ? { academyDrop: [...academyDrop] } : {}),
+    }));
     window.scrollTo(0, 0);
   };
   render();
@@ -866,35 +1028,70 @@ function syncMine(s: SeasonState) {
   if (s.misPilotos) s.misPilotos = mine.map((d) => s.misPilotos!.find((m) => m.abrev === d.abrev) ?? d);
 }
 
-/** Lo que cuesta cambiar a uno de tus pilotos a mitad de temporada (cláusulas, como entre temporadas). */
-function midSwapCost(s: SeasonState, out: DriverDef, inn: DriverDef, fromTeam: boolean): number {
+/** Lo que cuesta cambiar a uno de tus pilotos a mitad de temporada (cláusula saliente + cláusula entrante + prima + academia). */
+function midSwapCost(s: SeasonState, out: DriverDef, inn: DriverDef, fromTeamId: string | null): number {
   const y = yearOf(s);
+  const myId = s.equipo ? PLAYER_TEAM_ID : s.playerTeam;
   const contracts = s.contracts ?? {};
   const sal = s.salaries ?? {};
   const mk = (d: DriverDef) => marketOf(s).pilotos.find((p) => p.abrev === d.abrev)?.salario ?? salaryFor(d);
   let c = clauseFor(sal[out.abrev] ?? mk(out), contracts[out.abrev] ?? y, y);
-  if (fromTeam) c += clauseFor(sal[inn.abrev] ?? mk(inn), contracts[inn.abrev] ?? y, y);
+  const sc = signingCost({
+    driver: inn,
+    targetTeamId: myId,
+    currentTeamId: fromTeamId,
+    salary: sal[inn.abrev] ?? mk(inn),
+    contractUntil: contracts[inn.abrev] ?? y,
+    year: y,
+    tanteo: tanteosVivos(s.paddock?.rumores).get(inn.nombre),
+  });
+  c += sc.total;
   return Math.round(c * 10) / 10;
 }
 
-/** Hoja para cambiar a uno de tus pilotos entre carreras: un libre, uno de la F2 o uno de otro equipo (con cláusula). */
+/** Hoja para cambiar a uno de tus pilotos entre carreras: un libre, uno de la F2 o uno de otro equipo (con filtro de interés y prima). */
 export function swapSheet(s: SeasonState, onDone: (news: string) => void) {
   const seats = seatsAt(s, s.round);
+  const teamsNow = gridOf(s, s.round).teams;
+  const myId = s.equipo ? PLAYER_TEAM_ID : s.playerTeam;
+  const myRank = carRank(teamsNow, myId);
   const mine = seats.filter((x) => x.player);
   const taken = new Set(seats.map((x) => x.d.abrev));
   const pool = poolOf(s, taken).sort((a, b) => rating(b) - rating(a)).slice(0, 20);
   const others = seats.filter((x) => !x.player).sort((a, b) => rating(b.d) - rating(a.d));
+  const tanteos = tanteosVivos(s.paddock?.rumores);
   const left = s.dev ? devLeft(s.dev) : 0;
-  let pick = 0, inAb = pool[0]?.abrev ?? "";
-  const options = () => [...pool.map((d) => ({ d, team: null as SeatNow | null })), ...others.map((x) => ({ d: x.d, team: x }))];
+  const willOf = (d: DriverDef, t: SeatNow | null) => driverWillingness({
+    driver: d,
+    targetTeamId: myId,
+    targetCarRank: myRank,
+    totalTeams: teamsNow.length,
+    currentTeamId: t?.teamId ?? null,
+    currentCarRank: t ? carRank(teamsNow, t.teamId) : undefined,
+    year: yearOf(s),
+    tanteo: tanteos.get(d.nombre),
+    contractEnds: false,
+    academyTeamName: acadNameOf(s, d.academia),
+  });
+  const options = () => [...pool.map((d) => ({ d, team: null as SeatNow | null })), ...others.map((x) => ({ d: x.d, team: x }))]
+    .map((o) => ({ ...o, w: willOf(o.d, o.team) }))
+    .sort((a, b) => (a.w.willing === b.w.willing ? 0 : a.w.willing ? -1 : 1));
+  let pick = 0, inAb = options().find((x) => x.w.willing)?.d.abrev ?? pool[0]?.abrev ?? "";
   const body = () => {
-    const o = options().find((x) => x.d.abrev === inAb) ?? options()[0];
-    const cost = o ? midSwapCost(s, mine[pick].d, o.d, !!o.team) : 0;
+    const opts = options();
+    const o = opts.find((x) => x.d.abrev === inAb) ?? opts[0];
+    const cost = o ? midSwapCost(s, mine[pick].d, o.d, o.team?.teamId ?? null) : 0;
+    const canSign = !!o && o.w.willing && cost <= left;
     return `<div class="row"><b class="up grow">Cambiar un piloto</b><span class="small dim">desde la próxima carrera</span></div>
       <div class="seg">${mine.map((x, i) => `<button data-who="${i}" class="${i === pick ? "on" : ""}">${esc(x.d.nombre)}</button>`).join("")}</div>
-      <select id="swin" style="width:100%">${options().map((x) => `<option value="${x.d.abrev}" ${x.d.abrev === inAb ? "selected" : ""}>${esc(x.d.nombre)} · ${ageOf(x.d, yearOf(s))} años · ritmo ${x.d.ritmo} · ${x.team ? esc(x.team.team) : x.d.serie ? esc(x.d.serie) : "libre"}${x.d.debut === undefined ? " · sin experiencia en F1" : ""}</option>`).join("")}</select>
-      <div class="small" style="margin:6px 0">Cuesta <b>${cost} M</b> del presupuesto de desarrollo (quedan ${left} M): romper el contrato de ${esc(mine[pick].d.nombre)}${o?.team ? ` y la cláusula de ${esc(o.d.nombre)} con ${esc(o.team.team)}, que pondrá a otro` : ""}.</div>
-      <div class="btnrow" style="padding:0"><button data-close>Cancelar</button><button class="red" id="swok" ${o && cost <= left ? "" : "disabled"}>Cambiar</button></div>`;
+      <select id="swin" style="width:100%">${opts.map((x) => {
+        const proj = projectionLabel(x.d, yearOf(s), s.seed);
+        const aff = academyAffinity(x.d, myId);
+        const acadStr = aff === "propia" ? " · 🎓 Tu academia" : aff === "socia" ? " · 🎓 Socio" : "";
+        return `<option value="${x.d.abrev}"${x.d.abrev === inAb ? " selected" : ""}${x.w.willing ? "" : " disabled"}>${esc(x.d.nombre)} · ${ageOf(x.d, yearOf(s))}a · rit ${x.d.ritmo} · ${esc(proj.label)}${acadStr} · ${x.team ? esc(x.team.team) : x.d.serie ? esc(x.d.serie) : "libre"}${!x.w.willing ? ` — No interesado (${esc(x.w.reason)})` : ""}</option>`;
+      }).join("")}</select>
+      <div class="small" style="margin:6px 0">Cuesta <b>${cost} M</b> del presupuesto de desarrollo (quedan ${left} M): romper el contrato de ${esc(mine[pick].d.nombre)}${o?.team ? ` y fichar a ${esc(o.d.nombre)} de ${esc(o.team.team)}, que pondrá a otro` : ""}.${o && !o.w.willing ? ` <span class="redt">${esc(o.w.reason)}.</span>` : ""}</div>
+      <div class="btnrow" style="padding:0"><button data-close>Cancelar</button><button class="red" id="swok" ${canSign ? "" : "disabled"}>Cambiar</button></div>`;
   };
   const { el, close } = sheet(`<div id="swb">${body()}</div>`);
   const wire = () => {
@@ -904,8 +1101,9 @@ export function swapSheet(s: SeasonState, onDone: (news: string) => void) {
     const ok = el.querySelector<HTMLButtonElement>("#swok");
     if (ok) ok.onclick = () => {
       const o = options().find((x) => x.d.abrev === inAb)!;
+      if (!o.w.willing) return;
       const out = mine[pick];
-      const cost = midSwapCost(s, out.d, o.d, !!o.team);
+      const cost = midSwapCost(s, out.d, o.d, o.team?.teamId ?? null);
       if (s.dev) s.dev.budget = Math.round((s.dev.budget - cost) * 10) / 10;
       let rest = poolOf(s, taken).filter((d) => d.abrev !== o.d.abrev);
       const swaps: SeatSwap[] = [{ round: s.round, seat: out.seat, in: o.d, out: out.d, why: "fichaje" }];

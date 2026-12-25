@@ -479,6 +479,10 @@ export interface DriverDef {
   nacimiento?: number; debut?: number;
   /** Categoría en la que corre si no está en la F1 (p. ej. «F2»). */
   serie?: string;
+  /** Techo de desarrollo estimado del piloto (55–99). Si no existe (partidas antiguas), se deduce por edad y nivel. */
+  potencial?: number;
+  /** Id de la escudería cuya academia representa (p. ej. «redbull», «ferrari», «mercedes»). */
+  academia?: string;
 }
 
 /**

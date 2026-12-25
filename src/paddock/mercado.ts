@@ -26,6 +26,19 @@ export interface CandidatoMercado {
   valoracion: number;
   /** Lo tanteaste (o sonó para tu equipo) durante el año. */
   tanteo?: { estado: "tanteado" | "rumor"; interes: number };
+  /** Etiqueta orientativa de proyección (p. ej. «Gran promesa», «En su techo»). */
+  proyeccion?: string;
+  proyeccionCls?: string;
+  /** Id de la escudería de academia del piloto, si pertenece a alguna. */
+  academia?: string | null;
+  /** Relación del piloto con la academia del jugador. */
+  afinidad?: "propia" | "socia" | "rival" | "libre";
+  /** Prima de fichaje adicional sobre el salario (M; 0 para academia propia/socia o salarios bajos). */
+  prima?: number;
+  /** Si el piloto acepta fichar por el equipo del jugador. */
+  acepta?: boolean;
+  /** Motivo por el que el piloto rechaza fichar. */
+  motivoRechazo?: string;
 }
 
 /** Los tanteos que siguen vivos al acabar el año, por nombre del piloto. */
