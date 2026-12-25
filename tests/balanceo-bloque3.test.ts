@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { BASE_TEAMS, CALENDARS, CIRCUITS, getTrack, useSeason } from "../src/ui/data";
-import { newDev, newAeroPlan, aeroPosterior, type AeroPkg } from "../src/sim/development";
+import { newDev, newAeroPlan, aeroPosterior, makeAeroPkg, measurePkg, type AeroPkg } from "../src/sim/development";
 import { newWeekend, Weekend } from "../src/sim/weekend";
 import { settlePkg } from "../src/ui/tunel";
 import { aplicarSetupTecnicoPaddock, CARRERAS_SIN_REPETIR, MEMORIA_DIALOGOS, type Encuentro } from "../src/sim/encuentros";
@@ -90,4 +90,29 @@ test("MEMORIA_DIALOGOS ampliado y resolverDialogo rota con LRU", () => {
   let consec = 0;
   for (let i = 1; i < vistas.length; i++) if (vistas[i] === vistas[i - 1]) consec++;
   assert.equal(consec, 0, `no debería repetir la misma frase de forma consecutiva: ${vistas.join(" | ")}`);
+});
+
+test("túnel de viento: validar en libres detecta la mayoría de paquetes malos con pocos falsos descartes", () => {
+  const plan = newAeroPlan(40);
+  let badN = 0, badCaught = 0, goodN = 0, goodDropped = 0;
+  for (let seed = 1; seed <= 500; seed++) {
+    const p = makeAeroPkg(plan, 0, 24, seed, 95)!;
+    p.laps = 36;
+    p.otherLaps = 20;
+    measurePkg(p, seed);
+    const post = aeroPosterior(p);
+    const mount = post.mean > 0 && post.probPos >= 0.55;
+    if (p.real < -0.02) {
+      badN++;
+      if (!mount) badCaught++;
+    } else if (p.real > p.expect * 0.7) {
+      goodN++;
+      if (!mount) goodDropped++;
+    }
+  }
+  assert.ok(badN >= 25, `muestra suficiente de paquetes malos: ${badN}`);
+  const catchRate = badCaught / badN;
+  const falseDrop = goodDropped / goodN;
+  assert.ok(catchRate >= 0.5, `debe detectar >= 50 % de paquetes malos al validar: ${(catchRate * 100).toFixed(1)} % (${badCaught}/${badN})`);
+  assert.ok(falseDrop < 0.05, `falsos descartes de buenos < 5 %: ${(falseDrop * 100).toFixed(1)} % (${goodDropped}/${goodN})`);
 });
