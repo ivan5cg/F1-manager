@@ -34,7 +34,7 @@ export interface TeamKnowledge {
 
 const MAX_AGE = 70;
 /** Calentar el juego nuevo en la vuelta de salida (s): los duros tardan más. */
-const WARM_UP: Record<Compound, number> = { S: 0.6, M: 0.9, H: 1.3, I: 0.5, W: 0.4 };
+export const WARM_UP: Record<Compound, number> = { S: 0.6, M: 0.9, H: 1.3, I: 0.5, W: 0.4 };
 
 export function buildKnowledge(truth: HiddenTyre, team: TeamDef, rng: Rng): TeamKnowledge {
   const n0 = 0.06 + ((100 - team.estrategia) / 100) * 0.3;
@@ -188,7 +188,7 @@ export function stintProfile(sess: Session, car: Car, k: TeamKnowledge, c: Compo
     let gripSum = 0, tSum = 0;
     for (const m of tr.ms) {
       const tm = msTimeAtGrip(m, 1);
-      const steps = Math.max(1, Math.round(tm / 2.0));
+      const steps = Math.max(1, Math.ceil(tm / 1.25));
       const h = tm / steps;
       for (let s = 0; s < steps; s++) {
         updateSet(set, {
@@ -228,21 +228,29 @@ function stintCost(sess: Session, car: Car, k: TeamKnowledge, c: Compound, from:
   return t;
 }
 
+const _pitLossCache = new WeakMap<Session, number>();
 export function pitLoss(sess: Session): number {
+  const hit = _pitLossCache.get(sess);
+  if (hit !== undefined) return hit;
   const tr = sess.track;
   let tPortion = 0;
   for (let i = 0; i < tr.vref.length; i++) {
     const s = i * tr.ds;
     if (s >= tr.pit.entry || s < tr.pit.exit) tPortion += tr.ds / tr.vref[i];
   }
-  return tr.pit.laneLength / tr.pit.limit - tPortion * 1.07;
+  const v = tr.pit.laneLength / tr.pit.limit - tPortion * 1.07;
+  _pitLossCache.set(sess, v);
+  return v;
 }
 
 /**
  * Lo que cuesta parar con el virtual o con el coche de seguridad, en veces lo que cuesta en verde: el pit-lane va a la
  * velocidad de siempre y el tramo que se salta, con los topes del circuito (Session.neutralCap).
  */
+const _pitLossUnderCache = new WeakMap<Session, { vsc?: number; sc?: number }>();
 export function pitLossUnder(sess: Session, flag: "vsc" | "sc"): number {
+  let e = _pitLossUnderCache.get(sess);
+  if (e && e[flag] !== undefined) return e[flag]!;
   const tr = sess.track, cap = sess.neutralCap[flag];
   let tG = 0, tN = 0;
   for (let i = 0; i < tr.vref.length; i++) {
@@ -250,7 +258,10 @@ export function pitLossUnder(sess: Session, flag: "vsc" | "sc"): number {
     if (s >= tr.pit.entry || s < tr.pit.exit) { tG += tr.ds / tr.vref[i]; tN += tr.ds / Math.min(tr.vref[i], cap); }
   }
   const lane = tr.pit.laneLength / tr.pit.limit + 2.4;
-  return clamp((lane - tN * 1.07) / Math.max(1, lane - tG * 1.07), 0.2, 1);
+  const v = clamp((lane - tN * 1.07) / Math.max(1, lane - tG * 1.07), 0.2, 1);
+  if (!e) { e = {}; _pitLossUnderCache.set(sess, e); }
+  e[flag] = v;
+  return v;
 }
 
 /** Juegos disponibles (sin el montado), del menos al más gastado. */
@@ -344,6 +355,24 @@ function enumeratePlans(sess: Session, car: Car, k: TeamKnowledge, fromLap = 0, 
     while (a < MAX_AGE - 1 && p.wear[a] < w) a++;
     return a;
   };
+  const profs: Partial<Record<Compound, ReturnType<typeof stintProfile>>> = {
+    S: stintProfile(sess, car, k, "S"),
+    M: stintProfile(sess, car, k, "M"),
+    H: stintProfile(sess, car, k, "H"),
+  };
+  const costOf = (c: Compound, from: number, laps: number) => {
+    if (laps <= 0) return 0;
+    if (from + laps > MAX_AGE) return 1e9;
+    const p = profs[c] ?? (profs[c] = stintProfile(sess, car, k, c));
+    let t: number;
+    if (p.cum) t = p.cum[from + laps] - p.cum[from];
+    else { t = 0; for (let a = from; a < from + laps; a++) t += p.dt[a]; }
+    const w = p.wear[from + laps - 1];
+    const cliff = COMPOUNDS[c].cliff;
+    if (w > cliff - 0.02) t += (w - (cliff - 0.02)) * 85;
+    if (w > 0.93) t += (w - 0.93) * 400;
+    return t;
+  };
   const options: Plan[] = [];
   const starts: { c: Compound; age: number; own: boolean }[] = curC
     ? [{ c: curC, age: curAge, own: false }]
@@ -352,29 +381,43 @@ function enumeratePlans(sess: Session, car: Car, k: TeamKnowledge, fromLap = 0, 
     const c0 = st.c, a0 = st.age;
     const id0 = st.own ? avail[c0][0]?.id : undefined;
     // salida: con el duro se tracciona peor y, frío, se pierden puestos en la primera vuelta; el bono de tracción del blando solo aplica a juegos frescos
-    const gridPos = Math.max(0, sess.lapOrder[0]?.indexOf(car.id) ?? 10);
+    const rawPos = sess.lapOrder[0]?.indexOf(car.id);
+    const gridPos = rawPos !== undefined && rawPos >= 0 ? rawPos : 10;
     const scBase = c0 === "S" && a0 > 2 ? 0 : (START_COST[c0] ?? 0);
     const scFront = c0 === "S" && a0 > 2 ? 0 : (START_FRONT[c0] ?? 0);
     const startCost = st.own && fromLap === 0 && (isRace || sess.kind === "SPRINT") ? (scBase + scFront * Math.max(0, 1 - gridPos / 10)) * (isRace ? 1 : SPRINT_START_K) : 0;
     const idx = (c: Compound, n: number) => n + (st.own && c === c0 ? 1 : 0); // índice del juego libre
-    if (ruleOk([c0])) { const t = startCost + stintCost(sess, car, k, c0, a0, remain); if (keep(t)) options.push({ stints: [{ c: c0, endLap: total, setId: id0 }], total: t }); }
+    if (ruleOk([c0])) { const t = startCost + costOf(c0, a0, remain); if (keep(t)) options.push({ stints: [{ c: c0, endLap: total, setId: id0 }], total: t }); }
     for (const c2 of DRY) {
       const i2 = idx(c2, 0);
       if (!avail[c2][i2] || !ruleOk([c0, c2])) continue;
-      const a2 = ageOf(c2, i2);
+      const a2 = ageOf(c2, i2), id2 = avail[c2][i2].id;
       for (let l1 = 4; l1 <= remain - 4; l1++) {
-        const t = startCost + stintCost(sess, car, k, c0, a0, l1) + stintCost(sess, car, k, c2, a2, remain - l1) + loss;
-        if (keep(t)) options.push({ stints: [{ c: c0, endLap: fromLap + l1, setId: id0 }, { c: c2, endLap: total, setId: avail[c2][i2].id }], total: t });
+        const t = startCost + costOf(c0, a0, l1) + costOf(c2, a2, remain - l1) + loss;
+        if (keep(t)) options.push({ stints: [{ c: c0, endLap: fromLap + l1, setId: id0 }, { c: c2, endLap: total, setId: id2 }], total: t });
       }
     }
     for (const c2 of DRY) for (const c3 of DRY) {
       const i2 = idx(c2, 0);
       const i3 = idx(c3, c3 === c2 ? 1 : 0);
       if (!avail[c2][i2] || !avail[c3][i3] || !ruleOk([c0, c2, c3])) continue;
-      const a2 = ageOf(c2, i2), a3 = ageOf(c3, i3);
-      for (let l1 = 4; l1 <= remain - 8; l1++) for (let l2 = 4; l1 + l2 <= remain - 4; l2++) {
-        const t = startCost + stintCost(sess, car, k, c0, a0, l1) + stintCost(sess, car, k, c2, a2, l2) + stintCost(sess, car, k, c3, a3, remain - l1 - l2) + 2 * loss;
-        if (keep(t)) options.push({ stints: [{ c: c0, endLap: fromLap + l1, setId: id0 }, { c: c2, endLap: fromLap + l1 + l2, setId: avail[c2][i2].id }, { c: c3, endLap: total, setId: avail[c3][i3].id }], total: t });
+      const a2 = ageOf(c2, i2), a3 = ageOf(c3, i3), id2 = avail[c2][i2].id, id3 = avail[c3][i3].id;
+      let bestL1 = 4, bestL2 = 4, bestPair = Infinity;
+      for (let l1 = 4; l1 <= remain - 8; l1 += 2) {
+        const t01 = startCost + costOf(c0, a0, l1) + 2 * loss;
+        for (let l2 = 4; l1 + l2 <= remain - 4; l2 += 2) {
+          const t = t01 + costOf(c2, a2, l2) + costOf(c3, a3, remain - l1 - l2);
+          if (t < bestPair) { bestPair = t; bestL1 = l1; bestL2 = l2; }
+          if (keep(t)) options.push({ stints: [{ c: c0, endLap: fromLap + l1, setId: id0 }, { c: c2, endLap: fromLap + l1 + l2, setId: id2 }, { c: c3, endLap: total, setId: id3 }], total: t });
+        }
+      }
+      for (let l1 = Math.max(4, bestL1 - 1); l1 <= Math.min(remain - 8, bestL1 + 1); l1++) {
+        const t01 = startCost + costOf(c0, a0, l1) + 2 * loss;
+        for (let l2 = Math.max(4, bestL2 - 1); l2 <= Math.min(remain - 4 - l1, bestL2 + 1); l2++) {
+          if (l1 % 2 === 0 && l2 % 2 === 0) continue;
+          const t = t01 + costOf(c2, a2, l2) + costOf(c3, a3, remain - l1 - l2);
+          if (keep(t)) options.push({ stints: [{ c: c0, endLap: fromLap + l1, setId: id0 }, { c: c2, endLap: fromLap + l1 + l2, setId: id2 }, { c: c3, endLap: total, setId: id3 }], total: t });
+        }
       }
     }
   }
@@ -664,9 +707,11 @@ export function aiDecide(sess: Session, car: Car, adviceOnly = false): string | 
   const needRule = sess.kind === "RACE" && !ruleSatisfied(car);
   const fresh = car.tyres.laps < 10 || car.lastPitLap >= done - 8;
 
-  // aprende en carrera: compara el desgaste de ESTE stint con el que esperaba y replanifica
+  // aprende en carrera: compara el desgaste de ESTE stint (solo vueltas en verde) con el esperado
   const n = car.tyres.laps - car.stintL0;
-  if (n >= 4 && done - car.learnedLap >= 3 && !adviceOnly) {
+  if (!adviceOnly && sess.flag === "green") car.stintGreenLaps = (car.stintGreenLaps ?? 0) + 1;
+  const nGreen = car.stintGreenLaps ?? n;
+  if (n >= 4 && nGreen >= Math.max(3, n * 0.75) && done - car.learnedLap >= 3 && !adviceOnly) {
     const p = stintProfile(sess, car, k, cur);
     let a0 = 0;
     while (a0 < MAX_AGE - 1 && p.wear[a0] < car.stintW0) a0++;
@@ -751,11 +796,16 @@ export function aiDecide(sess: Session, car: Car, adviceOnly = false): string | 
         if (!adviceOnly) car.plan = { stints: [...car.plan.stints.slice(0, car.stops), ...stay.stints] };
       }
     }
+    // prioridad de estrategia fijada en la reunión previa (doble parada / undercut)
+    const priId = car.player ? sess.reunionPrioridad : undefined;
+    const priMate = priId !== undefined && priId !== car.id ? sess.cars.find((o) => o.id === priId && o.team === car.team && o.loc === "track") : undefined;
+    const priSoon = !!priMate && (!!priMate.pitRequest || (priMate.plan.stints[priMate.stops]?.endLap ?? 999) <= done + 1);
+    const isPriority = priId !== undefined && priId === car.id;
     // la ventana está abierta, pero saldría en mitad de un grupo o tendría que esperar al compañero: si las gomas
     // aguantan, una vuelta más (los muros buenos lo ven; no se alarga más de tres vueltas)
     const hold = car.plan.hold ?? 0;
     const tr = traffic(lossGreen);
-    if (!adviceOnly && hold < 3 && roomLaps >= 1 && (tr > 2 || stack > 1.5) && sess.flag === "green" && left > 6 && sess.rng.chance(sharp)) {
+    if (!adviceOnly && hold < 3 && roomLaps >= 1 && (tr > 2 || (stack > 1.5 && !isPriority) || (priSoon && stack > 0.5)) && sess.flag === "green" && left > 6 && sess.rng.chance(sharp)) {
       box = false; why = "";
       car.plan.hold = hold + 1;
     }
@@ -785,7 +835,7 @@ export function aiDecide(sess: Session, car: Car, adviceOnly = false): string | 
       // más o menos la mitad de los de detrás se quedará fuera; recuperar cada puesto cuesta según el circuito
       const posCost = 0.5 * behind * 0.7 * sess.passHard;
       const gain = stay.total! - (pit.total! + lossNow + posCost) + sess.rng.gauss(0, (1 - sharp) * 5);
-      if (gain > 1.5 && sess.rng.chance(0.55 + 0.45 * sharp)) { box = true; why = `${sess.flag === "sc" ? "SC" : "VSC"} (+${gain.toFixed(0)} s)`; say = `con el coche de seguridad${sess.flag === "vsc" ? " virtual" : ""} la parada sale barata`; }
+      if (gain > 1.5 && (done >= 10 || wear > 0.18 || needRule) && sess.rng.chance(0.55 + 0.45 * sharp)) { box = true; why = `${sess.flag === "sc" ? "SC" : "VSC"} (+${gain.toFixed(0)} s)`; say = `con el coche de seguridad${sess.flag === "vsc" ? " virtual" : ""} la parada sale barata`; }
     }
     if (!box && needRule && left < 25) { box = true; why = "SC regla"; say = "falta el segundo compuesto y ahora la parada sale barata"; }
   }
@@ -799,7 +849,7 @@ export function aiDecide(sess: Session, car: Car, adviceOnly = false): string | 
         const eff = sess.gapBetween(car, o) - lossGreen; // lo que le quedaría de ventaja si para ahora
         if (eff < -1.5 || eff > 3.5) continue;
         if (!sess.rng.chance(sharp)) break;
-        if (eff > 0.4 + freshGain()) { box = true; why = "cubrir undercut"; say = `${o.d.abrev} acaba de parar y nos puede pasar en boxes: hay que cubrirle`; }
+        if (eff > 0.4) { box = true; why = "cubrir undercut"; say = `${o.d.abrev} acaba de parar y nos puede pasar en boxes: hay que cubrirle`; }
         else if (!adviceOnly && roomLaps >= 3 && plannedEnd - done < Math.min(4, roomLaps) && plannedEnd + 3 < total - 4) {
           // ya está perdida: tres o cuatro vueltas más (las que aguanten las gomas) para tenerlas mejores que él al final
           car.plan.stints[car.stops] = { ...car.plan.stints[car.stops], endLap: done + Math.min(4, roomLaps) };
@@ -807,9 +857,12 @@ export function aiDecide(sess: Session, car: Car, adviceOnly = false): string | 
         break;
       }
     }
+    const priId2 = car.player ? sess.reunionPrioridad : undefined;
+    const priMate2 = priId2 !== undefined && priId2 !== car.id ? sess.cars.find((o) => o.id === priId2 && o.team === car.team && o.loc === "track") : undefined;
+    const yieldPri = !!priMate2 && (!!priMate2.pitRequest || (priMate2.plan.stints[priMate2.stops]?.endLap ?? 999) <= done + 1);
     // ataque: atascado detrás de un rival al que no se pasa en pista y con la parada cerca: se adelanta en boxes
     // (sin hacer undercut deliberado al compañero de equipo que va delante con la misma estrategia)
-    if (!box && early >= 1 && early <= 5 && car.aheadId >= 0 && nextLasts()) {
+    if (!box && !yieldPri && early >= 1 && early <= 5 && car.aheadId >= 0 && nextLasts()) {
       const a = sess.carById(car.aheadId);
       const g = sess.gapBetween(a, car);
       const fg = freshGain();
@@ -817,7 +870,7 @@ export function aiDecide(sess: Session, car: Car, adviceOnly = false): string | 
     }
     // prioridad del de delante: con un rival de su vuelta a tiro de undercut detrás, con gomas de la misma edad (le
     // toca parar como a él) y la ventana abierta, el muro no espera a que pare el otro: para primero.
-    if (!box && early >= 1 && early <= 4 && nextLasts() && traffic(lossGreen) < 1.6 && stack < 0.5) {
+    if (!box && !yieldPri && early >= 1 && early <= 4 && nextLasts() && traffic(lossGreen) < 1.6 && stack < 0.5) {
       const b = ord[me + 1];
       const threat = clamp(2 * freshGain() + 0.6, 1.2, 4.2);
       const coverP = me < 3 ? 0.85 * sharp : 0.65 * sharp;
@@ -879,7 +932,6 @@ const PUSH_WEAR = [0.74, 0.87, 1, 1.12, 1.25].map((x) => Math.pow(x, 1.6));
  */
 export function aiModes(sess: Session, car: Car, left: number) {
   if (!car.tyres) return;
-  const fuelLaps = car.fuel / sess.fuelLap(car);
   const sp = COMPOUNDS[car.tyres.c];
   const wear = setWear(car.tyres);
   const stint = car.plan.stints[car.stops];
@@ -915,8 +967,11 @@ export function aiModes(sess: Session, car: Car, left: number) {
   // --- lo que se puede permitir: el ritmo más alto con el que las gomas llegan al final de la tanda
   let cap = 4;
   const n = car.tyres.laps - car.stintL0;
+  car.stintPushSum = (car.stintPushSum ?? 0) + PUSH_WEAR[car.push];
+  car.stintPushLaps = (car.stintPushLaps ?? 0) + 1;
+  const avgPush = car.stintPushSum / Math.max(1, car.stintPushLaps);
   if (toEnd > 0 && DRY.includes(car.tyres.c)) {
-    const rate = n >= 3 ? ((wear - car.stintW0) / n) / PUSH_WEAR[car.push] : baseWear(car.tyres.c) * 0.9;
+    const rate = n >= 3 ? ((wear - car.stintW0) / n) / avgPush : baseWear(car.tyres.c) * 0.9;
     const limit = sp.cliff - (toEnd > 8 ? 0.03 : 0);
     while (cap > 0 && wear + rate * PUSH_WEAR[cap] * toEnd > limit) cap--;
     // a un par de vueltas de parar, lo que quede se puede gastar
@@ -928,15 +983,18 @@ export function aiModes(sess: Session, car: Car, left: number) {
   let push = Math.min(want, cap);
   // con las gomas justas y nadie cerca no se regala nada; pero defendiendo posición se aguanta el ritmo normal
   if (cap < 2 && (gapB < 0.8 || gapA < 0.8) && toEnd <= 10) push = Math.max(push, Math.min(2, cap + 1));
-  if (fuelLaps < left + 0.3) push = Math.min(push, 1);
-  if (fuelLaps < left - 0.5) push = 0;
+  // la IA reserva 0,35 kg para superar la muestra FIA post-carrera (>= 0,25 kg) y mide las vueltas exactas restantes
+  const remLaps = Math.max(0, sess.laps - car.s / sess.L);
+  const fuelSafe = Math.max(0, car.fuel - 0.35) / sess.fuelLap(car);
+  if (fuelSafe < remLaps + 0.3) push = Math.min(push, 1);
+  if (fuelSafe < remLaps - 0.1) push = 0;
   // una avería que avisa: a cuidarla para llegar (motor en Ahorro y levantando)
   if (car.fault) push = Math.min(push, car.fault.lvl > 0.7 ? 0 : 1);
   if (!car.player || car.autoPush || sess.autoPlayers) car.push = push;
   if (!car.player || sess.autoPlayers) {
     // motor: a tope solo en plena pelea y con combustible de sobra (castiga la fiabilidad)
     const fight = (gapA < 0.7 && !cooling) || gapB < 0.7;
-    car.engine = fuelLaps < left - 0.3 ? 0 : fight && fuelLaps > left + 0.8 && sess.flag === "green" ? 2 : 1;
+    car.engine = fuelSafe < remLaps + 0.1 ? 0 : fight && fuelSafe > remLaps + 0.8 && sess.flag === "green" ? 2 : 1;
     if (car.fault) car.engine = 0;
   }
   // órdenes de equipo: si el compañero viene pegado y es claramente más rápido (otra estrategia, gomas mucho más

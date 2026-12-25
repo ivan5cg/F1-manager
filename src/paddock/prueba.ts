@@ -307,8 +307,8 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
 
   const stage = document.getElementById("pdk-stage");
   if (!stage) return cerrar;
-  document.getElementById("pdk-load")?.remove();
 
+  const quitarCarga = () => document.getElementById("pdk-load")?.remove();
   if (!mod.soportaWebGL2()) {
     stage.innerHTML = `<div class="pdk-fallback">
       <b>WebGL2 no disponible</b>
@@ -370,7 +370,6 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
   const encPorId = new Map(encuentros.map((e) => [e.id, e] as const));
   let dlgAbiertoId: string | null = null;
   let salaAbierta = false;
-  let prensaEnCurso = false;
 
   const LLAMADAS: Record<string, string> = {
     periodista: "¡Jefe! ¿Dos preguntas rápidas?",
@@ -383,7 +382,7 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
 
   const actualizarBotonEncuentros = () => {
     const pend = abordajesPendientes(director);
-    if (!pend || prensaEnCurso) {
+    if (!pend) {
       encBtn.hidden = true;
       return;
     }
@@ -480,26 +479,8 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
         const idx = Number(b.dataset.opt);
         cerrarDlg();
         resolverEncuentro(enc, idx);
-        if (enc.tipo === "prensa_jueves") siguientePregunta();
       };
     });
-  };
-
-  /** Rueda de prensa del jueves: las preguntas salen una tras otra; al acabar vuelves al paddock. */
-  const siguientePregunta = () => {
-    const sig = encuentros.find((e) => e.tipo === "prensa_jueves" && e.resuelto === undefined);
-    if (sig) {
-      window.setTimeout(() => { if (!cerrado) abrirDialogoEncuentro(sig); }, 900);
-      return;
-    }
-    if (!prensaEnCurso) return;
-    window.setTimeout(() => {
-      if (cerrado) return;
-      prensaEnCurso = false;
-      mostrarAviso("Rueda de prensa terminada. El paddock es tuyo.");
-      if (ctrl?.interiorActual() === "sala_prensa") void ctrl.salirAlPaddock();
-      actualizarBotonEncuentros();
-    }, 2400);
   };
 
   actualizarBotonEncuentros();
@@ -615,7 +596,7 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
       if (cerrado) window.clearInterval(tickAbordajes);
       return;
     }
-    const pausado = !!dlgAbiertoId || salaAbierta || prensaEnCurso || document.hidden || !!ctrl.interiorActual();
+    const pausado = !!dlgAbiertoId || salaAbierta || document.hidden || !!ctrl.interiorActual();
     const eventos = pasoDirector(director, PASO_MS / 1000, {
       pausado,
       distancia: (id) => ctrl?.distanciaEncuentro(id) ?? null,
@@ -668,6 +649,7 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
 
   ctrl = mod.crearEscenaPaddock({
     contenedor: stage,
+    onListo: quitarCarga,
     capaRotulos: pinsEl,
     equipos: opts.equipos,
     equipoJugador: opts.equipoJugador,
@@ -777,17 +759,6 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
     hintTxtEl.textContent = "Complexión, pelo, gafas y ropa estilizados · Cada jefe con su ficha visual";
   } else if (opts.interiorInicial) {
     void ctrl.entrarInterior(opts.interiorInicial);
-  } else if (encuentros.some((e) => e.tipo === "prensa_jueves" && e.resuelto === undefined)) {
-    // J1 · Rueda de prensa del jueves: la jefa de prensa te lleva a la sala y las preguntas salen solas.
-    prensaEnCurso = true;
-    actualizarBotonEncuentros();
-    mostrarAviso("Jefa de prensa: «Jefe, empezamos ya en la sala de prensa.»");
-    window.setTimeout(() => {
-      if (cerrado || !ctrl) return;
-      void ctrl.entrarInterior("sala_prensa").then(() => {
-        if (!cerrado) siguientePregunta();
-      });
-    }, 1600);
   }
 
   const sndBtn = document.getElementById("pdk-snd") as HTMLButtonElement;

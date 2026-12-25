@@ -1,0 +1,72 @@
+"""Altura del suelo en una lista de puntos. La usa relieve-eje.ts.
+
+Entrada (stdin): {"fuente": {...}, "puntos": [[lon, lat], ...]}. Salida: la lista de alturas en metros (null sin dato).
+La fuente es una de fuentes.json («suelo» o «alturas») con "crs" y una de estas claves:
+  "cog"       GeoTIFF remoto, del que solo se lee la ventana necesaria
+  "ept"       nube de puntos en ese formato; solo se bajan los trozos por los que pasa la pista
+  "url"       servicio que devuelve un GeoTIFF para el recuadro {0} a {3}
+  "identify"  servicio de ArcGIS que da la altura de un punto (sin "crs")
+"""
+import io,json,sys,time
+from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import urlencode
+from urllib.request import Request,urlopen
+import numpy as np
+from scipy import ndimage as nd
+
+def pedir(u):
+    for k in range(4):
+        try:return urlopen(Request(u,headers={"User-Agent":"muro-de-boxes/1.0"}),timeout=60).read()
+        except Exception:
+            if k==3:raise
+            time.sleep(1+2*k)
+
+def en_raster(d,x,y,ventana=True):
+    from rasterio.windows import from_bounds
+    m=3*max(d.res);w=from_bounds(x.min()-m,y.min()-m,x.max()+m,y.max()+m,d.transform).round_offsets().round_lengths()
+    a=d.read(1,window=w).astype(float);q=d.window_transform(w)
+    if d.nodata is not None:a[a==d.nodata]=np.nan
+    a[np.abs(a)>9000]=np.nan
+    return nd.map_coordinates(a,[(y-q.f)/q.e-.5,(x-q.c)/q.a-.5],order=1,mode="nearest")
+
+def en_ept(f,x,y):
+    """Mediana de los puntos de suelo a menos de 2 m de cada punto; 6 m si no hay bastantes (árbol o puente encima)."""
+    import laspy
+    from scipy.spatial import cKDTree
+    b=json.loads(pedir(f["ept"]+"ept.json"))["bounds"];P=cKDTree(np.c_[x,y]);nodos=[];cola=["0-0-0-0"]
+    def toca(k):
+        d,i,j,_=map(int,k.split("-"));w=(b[3]-b[0])/2**d;c=[b[0]+(i+.5)*w,b[1]+(j+.5)*w]
+        q=P.data;return bool(np.any((np.abs(q[:,0]-c[0])<w/2+6)&(np.abs(q[:,1]-c[1])<w/2+6)))
+    def leer(k):
+        q=laspy.read(io.BytesIO(pedir(f["ept"]+f"ept-data/{k}.laz")));p=np.c_[np.array(q.x),np.array(q.y),np.array(q.z)][np.isin(np.array(q.classification),f["clases"])]
+        return p[P.query(p[:,:2],distance_upper_bound=6)[0]<6] if len(p) else np.empty((0,3))
+    with ThreadPoolExecutor(12) as pool:
+        while cola:
+            r=[(k,v) for h in pool.map(lambda k:json.loads(pedir(f["ept"]+f"ept-hierarchy/{k}.json")),cola) for k,v in h.items() if toca(k)]
+            cola=[k for k,v in r if v==-1];nodos+=[k for k,v in r if v>0]
+        p=np.vstack(list(pool.map(leer,sorted(set(nodos)))))
+    T=cKDTree(p[:,:2]);z=[]
+    for q in P.data:
+        i=T.query_ball_point(q,2);i=i if len(i)>4 else T.query_ball_point(q,6);z.append(np.median(p[i,2]) if i else np.nan)
+    return np.array(z)
+
+def en_punto(u,q):
+    x,y=q;e=.0004
+    r=json.loads(pedir(u+"?"+urlencode(dict(f="json",geometry=f"{x:.7f},{y:.7f}",geometryType="esriGeometryPoint",sr=4326,layers="all",tolerance=1,mapExtent=f"{x-e:.6f},{y-e:.6f},{x+e:.6f},{y+e:.6f}",imageDisplay="600,600,96",returnGeometry="false"))))
+    try:return float(next(iter(r["results"][0]["attributes"].values())))
+    except (LookupError,ValueError,StopIteration):return np.nan
+
+def alturas(f,puntos):
+    if "identify" in f:
+        with ThreadPoolExecutor(8) as pool:return np.array(list(pool.map(lambda q:en_punto(f["identify"],q),puntos)))
+    import os,rasterio
+    from pyproj import Transformer
+    os.environ.setdefault("GDAL_DISABLE_READDIR_ON_OPEN","EMPTY_DIR")
+    x,y=map(np.array,Transformer.from_crs("EPSG:4326",f["crs"],always_xy=True).transform(*zip(*puntos)))
+    if "ept" in f:return en_ept(f,x,y)
+    if "cog" in f:
+        with rasterio.open("/vsicurl/"+f["cog"]) as d:return en_raster(d,x,y)
+    with rasterio.MemoryFile(pedir(f["url"].format(int(x.min())-20,int(x.max())+20,int(y.min())-20,int(y.max())+20))) as m,m.open() as d:return en_raster(d,x,y)
+
+if __name__=="__main__":
+    e=json.load(sys.stdin);print(json.dumps([None if not np.isfinite(v) else round(float(v),3) for v in alturas(e["fuente"],e["puntos"])]))

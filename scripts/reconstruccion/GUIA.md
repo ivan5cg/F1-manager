@@ -14,6 +14,7 @@ Todo se ejecuta desde la raíz, con los paquetes de `requirements-circuitos.txt`
 | Encaje | `python3 -B scripts/reconstruccion/bordes.py ID --encaje --guardar` | Georreferencia corregida |
 | Encaje y guías, con asfalto oscuro | `python3 -B scripts/reconstruccion/lineas.py ID encaje` y `… guias` | Encaje por los peores cortes, y guías de los dos bordes |
 | Bordes | `python3 -B scripts/reconstruccion/bordes.py ID --aplicar --forzar` | `izq`, `der` y costuras en los perfiles |
+| Examinar | `npm run circuito -- examinar ID` | Lo que hay que corregir en los datos del juego antes de anotar. Pásalo también antes de medir los bordes |
 | Borrador | `python3 -B scripts/reconstruccion/borrador.py ID` | Pianos y gravas propuestos, y `dudas.png` |
 | Regla | `python3 -B scripts/reconstruccion/capas.py ID regla` y `… hoja TRAMO TRAMO` | Foto enderezada para anotar |
 | Anotar | `python3 -B scripts/reconstruccion/capas.py ID pixeles FICHERO.json` | `capas/TRAMO.json` |
@@ -41,19 +42,23 @@ Todo se ejecuta desde la raíz, con los paquetes de `requirements-circuitos.txt`
 - Un muro claro junto a la línea: se va al muro.
 - Pianos anchos de bloques: se va al centro del bloque. `lineas.py ID guias` lo lleva al canto interior (Lusail).
 - Entradas de boxes y escapatorias del mismo tono que la pista.
-- Horquillas: el eje ataja por dentro y el ancho sobre la normal crece (La Source, 25 m). Declara `anchoMax` en ese tramo del manifiesto cuando la foto lo confirme.
+- Horquillas: el eje ataja por dentro y el ancho sobre la normal crece (La Source, 25 m). Declara `anchoMax` en ese tramo del manifiesto cuando la foto lo confirme. Si el eje gira más cerrado que la línea de dentro, cálcala en planta con `bordes` en el fichero de `colores.py` (Shanghái).
 
 **Borrador.** Acierta con los pianos (en 14 tramos nuevos de Spa encontró 36 de 37, y 41 de 49 propuestos eran correctos) y orienta con las gravas (13 de 16, y 13 de 24). Las escapatorias casi siempre van a dudas. Aprende de los tramos ya revisados: corrige dos o tres variados, quítales `"borrador":true` y repite. Lo que dejes sin anotar en un tramo revisado lo aprende como «resto».
 
 **Anotar.** Lee los puntos directamente en `hoja.png`, sin convertir a metros. `b` es la línea blanca. Separa las superficies unos 20 cm de las defensas para que no cuenten como contacto. La pintura se anota de abajo arriba: cada pieza recorta las anteriores. En el interior de una curva cerrada la regla repite la imagen; contrasta con `foto.png`. La hoja llega a 43 m por lado. Para escapatorias más anchas usa `planta.py`, que también admite los píxeles de la hoja: sustituye los tramos que toca, así que pon en su fichero todo lo de esos tramos. Con `--contraste` enseña el satélite de Esri, para ver obras posteriores a la foto.
 
-**Por color.** Si el asfalto, la arena y la pintura se separan bien (Baréin), calca solo defensas, cierres y pianos y deja las superficies a `colores.py`. Mira `colores.png`: si el relleno se escapa, falta un cierre: búscalo antes con `cierres.py`, que tarda mucho menos. Separa los cierres un metro de la calzada: si la pisan, el relleno se escapa al otro lado y `cierres.py` no lo ve (Estambul). En el desierto el borrador no vale para las gravas. Si las escapatorias pasan de los 70 m (Lusail), sube `alcance`: las teselas que falten se descargan solas. Con hierba (Silverstone), ponla en la capa `fondo`, que se clasifica pero no se dibuja, y quita las motas con `islas`. Bajo nubes y sombras el color engaña: usa `forzadas`. Con dibujos pintados (Austin), usa `finas` y `alisar`.
+**Por color.** Si el asfalto, la arena y la pintura se separan bien (Baréin), calca solo defensas, cierres y pianos y deja las superficies a `colores.py`. Mira `colores.png`: si el relleno se escapa, falta un cierre: búscalo antes con `cierres.py`, que tarda mucho menos. Separa los cierres un metro de la calzada: si la pisan, el relleno se escapa al otro lado y `cierres.py` no lo ve (Estambul). En el desierto el borrador no vale para las gravas. Si las escapatorias pasan de los 70 m (Lusail), sube `alcance`: las teselas que falten se descargan solas. Con hierba (Silverstone), ponla en la capa `fondo`, que se clasifica pero no se dibuja, y quita las motas con `islas`. Bajo nubes y sombras el color engaña: usa `forzadas`. Con dibujos pintados (Austin), usa `finas` y `alisar`. Con los muros a un metro de la línea (Yeda), usa `hueco` y `estrecho`, o la franja de asfalto desaparece.
 
 **Nubes.** `parches` en `fuentes.json` las tapa con otra fuente (Silverstone). Si es más antigua, lee los bordes en la foto principal.
 
 **Boxes.** El carril del juego puede ir por otro sitio que el real. `comprobar` corre una carrera y avisa si algún coche toca una defensa. Si ocurre, acorta la defensa, no el carril.
 
-**Peraltes.** Con un modelo de alturas de 0,5 o 1 m en `fuentes.json`, `peraltes.py ID --aplicar` los escribe en `data/visuales/ID.json`. Una nube de puntos EPT también vale (Interlagos). Si las curvas no llegan a 3°, prueba `--minimo 2` (Red Bull Ring). Afectan también al juego normal.
+**Examinar antes de anotar.** Si `examinar` pide mover el eje o la entrada a boxes, hazlo antes de anotar: cambia los metros de vuelta y habría que volver a medir. Mover la entrada (`boxes.entrada` en `data/circuitos/ID.json`, metros antes de meta) cambia los resultados, igual que el eje.
+
+**Control de los 31.** `node scripts/reconstruccion/control.mjs todos` busca en el juego normal terreno sobre el asfalto, muros dentro de la pista, decorado en medio de la calle de boxes y entradas a boxes con un muro delante. Se ejecuta en cada PR y falla con lo que no esté en `control-base.json`. Si arreglas algo de esa lista, quítalo de ella (`control.mjs ID --escribe`). No la uses para callar un fallo nuevo.
+
+**Peraltes.** Con un modelo de alturas de 0,5 a 5 m en `fuentes.json` (con 5 m, error p95 de 0,5°), `peraltes.py ID --aplicar` los escribe en `data/visuales/ID.json`. Una nube de puntos EPT también vale (Interlagos). Si las curvas no llegan a 3°, prueba `--minimo 2` (Red Bull Ring). Afectan también al juego normal.
 
 **Árboles.** Si el motor siembra árboles donde en la foto no los hay, declara `noTreeZones` en `data/visuales/ID.json`: `[s0, s1, lado, metros desde el eje]`, con lado 1 a la derecha, -1 a la izquierda y 0 en los dos. Afecta también al juego normal.
 
@@ -63,11 +68,21 @@ Todo se ejecuta desde la raíz, con los paquetes de `requirements-circuitos.txt`
 
 **Corregir el eje.** Si el centro de la calzada se aparta más de 3 m del eje en buena parte de la vuelta, `npx tsx scripts/reconstruccion/recentrar.ts ID` dice cuánto y, con `--aplicar`, lleva el eje al centro y recoloca tramos, decorado, anotaciones y georreferencia. **Cambia los resultados de ese circuito.** Después: calibra la pole (`scripts/auditoria/calibra-pole.mjs 1-8 ID --escribe`), compara los adelantamientos con los de antes (`scripts/carrera.ts`, 40 carreras) y, si se van, usa `scripts/calibra.ts`; y repasa boxes con `carrera-boxes.mjs`. En un circuito nuevo, hazlo en cuanto estén los bordes y antes de anotar lo demás.
 
-**Pilares medidos.** Si un puente está en curva, en boxes o cruza en oblicuo, mide los pilares en la foto y decláralos: `right` y `left`, en metros desde el eje a lo largo del tablero; `angle`, los grados que se adelanta el lado derecho; y `cantilever`, el lado que acaba en voladizo. Así se dibuja donde se dice, sin buscar sitio. En el juego normal se descarta si un pilar pisa la pista ensanchada de las vistas aéreas, y en desarrollo sale un aviso en la consola.
+**Pilares medidos.** Si un puente está en curva, en boxes o cruza en oblicuo, mide los pilares en la foto y decláralos: `right` y `left`, en metros desde el eje a lo largo del tablero; `angle`, los grados que se adelanta el lado derecho; y `cantilever`, el lado que acaba en voladizo. Así se dibuja donde se dice, sin buscar sitio. En el juego normal se descarta si un pilar pisa la pista ensanchada de las vistas aéreas, y en desarrollo sale un aviso en la consola. Lo mismo pasa con el extremo en voladizo, aunque no lleve pilar: con pista de 13 m tiene que acabar a 12,6 m del eje o más (Shanghái). Un puente de carretera lleva además `width`, los metros de fondo de la calzada.
+
+**Gradas.** Las de OSM salen solas. Las que falten van en `straightStands` (rectas: metro frente a su centro, lado, separación del asfalto, largo, fondo y giro) o en `grandstands` (siguen la curva). Las que sobren se quitan con `noStandZones`: `[s0, s1, lado]`.
 
 **Hierba seca.** Si la hierba y la grava se confunden, contrasta con la de Esri. Si ahí está verde, declárala en `fuentes.json` con otra clave, llévala a la foto principal con `rectifica` (admite `dx` y `dy` por nudo) y pon `"hierba":"CLAVE"` en el fichero de `colores.py` (Portimão). Dos fotos no suelen casar con un solo desplazamiento: mídelo en toda la vuelta.
 
+**Alturas de la pista.** Mira de dónde sale `relieve` en `data/circuitos/ID.json`: el de «terrarium» es de satélite y cuenta árboles y edificios. `npx tsx scripts/reconstruccion/relieve-eje.ts ID` lo compara con el suelo y, con `--aplicar`, lo cambia (Spa: hasta 10 m de error). Usa `suelo` o `alturas` de `fuentes.json`; sin LIDAR, `--mundial`, que en ciudades no vale. Una fuente nacional también puede fallar: en Imola, TINITALY se iba 14 m y la delató el modelo mundial. Solo es dibujo, pero lo ven todos los jugadores: pasa después `control.mjs`.
+
 **Relieve.** Pon `"relieveSuave":true` en todos los perfiles si hay tramos próximos con desnivel.
+
+**Calles pegadas a distinta altura.** `relieveSuave` no basta si dos tramos pasan a menos de 36 m con más de 1 m de desnivel: el terreno de uno levanta el otro (horquilla de Mónaco). Pon `"escalones":true` en todos los perfiles. No admite peraltes. Las costuras, fuera de los tramos paralelos: el ancho se mediría contra el de enfrente.
+
+**Agua junto a la pista.** La malla de relieve de los tramos es rectangular y tapa el río o el lago. Pon `"orilla":true` en todos los perfiles y baja donde el entorno marca agua (Montreal). Míralo desde arriba: si hay mucho desnivel deja un pliegue, y por eso Interlagos no lo lleva.
+
+**Dos fotos.** Si una tiene mejor detalle y la otra la configuración de carrera, mide el desfase entre las dos en toda la vuelta, lleva la segunda a la primera con `rectifica` y declara la otra como `contraste` (Montreal: la aérea sin hojas enseña los bordes que tapan los árboles).
 
 ## Al terminar
 

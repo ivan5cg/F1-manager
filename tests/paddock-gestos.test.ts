@@ -16,7 +16,9 @@ test("gestos: lo que se lleva en las manos manda sobre el clip", () => {
   assert.equal(varianteClip("andar_formal", { ...base, paraguas: true }, todos), "paraguas_andar_formal");
   assert.equal(varianteClip("parado", { ...base, paraguas: true }, todos), "paraguas_parado");
   assert.equal(varianteClip("andar", { ...base, rol: "periodista", camarografo: true, paraguas: true }, todos), "camara_tv_andar");
-  assert.equal(varianteClip("hablar", { ...base, rol: "periodista", micro: true }, todos), "micro_entrevista");
+  assert.equal(varianteClip("hablar", { ...base, rol: "periodista", micro: true, charlando: true }, todos), "micro_entrevista");
+  // sin nadie delante no entrevista al aire
+  assert.equal(varianteClip("hablar", { ...base, rol: "periodista", micro: true }, todos), "micro_parado");
   assert.equal(varianteClip("parado", { ...base, rol: "periodista", micro: true }, todos), "micro_parado");
   // Sentarse no cambia aunque lleve paraguas
   assert.equal(varianteClip("sentado", { ...base, paraguas: true }, todos), "sentado");

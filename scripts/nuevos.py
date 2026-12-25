@@ -99,7 +99,7 @@ C = {
    adel=adel(34), clima=clima(25.49, 28.0, 20.0, 1.5, 20, 15, 0.2, 97, 2, 0, 1, 0.0, "Finales de noviembre en Doha: máxima ~28 °C, mínima ~20 °C, casi nunca llueve (medias aproximadas)")),
  "yasmarina": dict(bac="ae-2009", largo=5281, nombre="Yas Marina", gp="Gran Premio de Abu Dabi", pais="Emiratos Árabes Unidos", bandera="🇦🇪",
    fecha="2026-12-06", formato="normal", vueltas=58, pole25=82.207, poleNota="Verstappen 1:22.207 en 2025", aero=(1.0, 1.0), abr=0.8,
-   boxes=("izquierda", 420, 300, 22.0, 80), horario={"fp1": "V 13:30", "fp2": "V 17:00", "fp3": "S 14:30", "q": "S 18:00", "carrera": "D 17:00"},
+   boxes=("derecha", 420, 300, 22.0, 80), horario={"fp1": "V 13:30", "fp2": "V 17:00", "fp3": "S 14:30", "q": "S 18:00", "carrera": "D 17:00"},
    adel=adel(30), clima=clima(24.47, 27.0, 19.0, 1.5, 22, 12, 0.2, 96, 2, 1, 1, 0.1, "Diciembre en Abu Dabi: máxima ~27 °C, mínima ~19 °C, casi nunca llueve (medias aproximadas)")),
  # Circuitos para temporadas futuras (2027+)
  "jeddah": dict(bac="sa-2021", largo=6174, nombre="Jeddah Corniche", gp="Gran Premio de Arabia Saudí", pais="Arabia Saudí", bandera="🇸🇦",

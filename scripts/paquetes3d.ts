@@ -3,6 +3,8 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
+import { esEdificioPropio } from "../src/paddock/edificios3d";
+import paddock from "../data/paddock.json";
 import type { ManifiestoPesados } from "./pesados";
 import type { Manifiesto } from "../src/ui/kit3d";
 
@@ -18,7 +20,10 @@ export function agruparPiezas(publicDir: string, outDir: string, pesados: Manifi
     const trozos: Buffer[] = [];
     let inicio = 0;
     for (const [clave, pieza] of Object.entries(man.piezas)) {
-      if (grupo === "kit" ? !/^(gradas|boxes|pista)\//.test(clave) : !clave.startsWith("exterior/") || clave === "exterior/macetero") continue;
+      const comun = grupo === "kit" ? /^(gradas|boxes|pista)\//.test(clave)
+        : clave.startsWith("exterior/") && !esEdificioPropio(clave)
+          && clave !== paddock.garajes.modulo && clave !== "exterior/macetero";
+      if (!comun) continue;
       const glb = readFileSync(join(publicDir, dir, pieza.glb));
       pieza.intervalo = [inicio, inicio + glb.length];
       trozos.push(glb);

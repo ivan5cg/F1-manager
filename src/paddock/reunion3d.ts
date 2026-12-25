@@ -7,10 +7,14 @@
 // la mesa de reuniones (las más cercanas a USO_mesa_reunion): no hace falta tocar la pieza de Blender.
 // El guion y el panel de diálogo los lleva src/ui/reunion.ts: aquí solo se monta la escena y se mueve la cámara.
 import * as THREE from "three";
+import { esperaShaders } from "../ui/precompila";
+import { entornoDeSala, sueltaEntornoDeSala } from "./luzSala3d";
 import { reducedMotion } from "../ui/visual";
 import { montarInterior3D, type InteriorMontado, type SitioMundo } from "./interiores";
 import { opcionesDeJefe, type AnimacionPersonaje, type OpcionesPersonaje, type RolPersonaje } from "./personajes";
 import { opcionesDePiloto } from "./pilotos";
+import type { TonoPartida } from "./partida";
+import { semblante } from "./reacciones";
 import type { EquipoPaddock } from "./escena";
 import type { FichaVisualJefe } from "./jefes";
 
@@ -20,7 +24,7 @@ export interface ReunionEscena3D {
   /** Lleva la cámara a quien habla (por su id) o al plano general (null). */
   enfocar(id: string | null): void;
   /** Quien habla mueve la boca y gesticula; los demás escuchan (null: nadie). */
-  hablar(id: string | null): void;
+  hablar(id: string | null, texto?: string): void;
   dispose(): void;
 }
 
@@ -50,6 +54,11 @@ export async function montarReunion3D(o: {
   pilotos: { id: string; nombre: string; ingeniero: string }[];
   calidad: 0 | 1 | 2;
   semilla: number;
+  /** Cómo llega cada uno (por su id): en el debrief, según acabó su carrera. */
+  animos?: Record<string, TonoPartida>;
+  /** Gran premio y trazado, para la pantalla de la sala. */
+  gp?: string;
+  trazado?: number[][];
 }): Promise<ReunionEscena3D | null> {
   let vivo = true;
   const montado: InteriorMontado | null = await montarInterior3D({
@@ -61,6 +70,8 @@ export async function montarReunion3D(o: {
     semilla: o.semilla,
     estaVivo: () => vivo,
     sinPoblar: true,
+    gp: o.gp,
+    pantallas: { trazado: o.trazado },
   });
   if (!montado) return null;
 
@@ -113,12 +124,14 @@ export async function montarReunion3D(o: {
     const s = lejos[1];
     puestos.push({ id: "jefe", sentado: true, x: s.x, z: s.z, fx: v.x, fz: v.z, yaw: s.yaw, rol: "jefe", color, color2, opciones: opcionesDeJefe(o.fichaJefe, color, color2, { equipoId: o.equipo.id }) });
   }
-  const reposo = (p: Puesto): AnimacionPersonaje => (p.sentado ? "sentado" : "parado");
+  const animoDe = (p: Puesto) => o.animos?.[p.id] ?? "normal";
+  const reposo = (p: Puesto): AnimacionPersonaje => (p.sentado ? "sentado" : animoDe(p) === "crisis" ? "abatido" : animoDe(p) === "mal" ? "brazos_cruzados" : "parado");
   const charla = (p: Puesto): AnimacionPersonaje => (p.sentado ? "sentado_hablar" : "hablar");
   montado.personajes.colocarEnSitios(puestos.map((p, i) => ({
     x: p.x, y: 0, z: p.z, yaw: p.yaw, rol: p.rol, animacion: reposo(p), color: p.color, color2: p.color2,
-    genero: p.rol === "ingeniero" && i % 2 === 1 ? "mujer" : "hombre", opciones: p.opciones,
+    genero: p.rol === "ingeniero" && i % 2 === 1 ? "mujer" : "hombre", alturaAsiento: 0.52, opciones: p.opciones,
   })));
+  puestos.forEach((p, i) => { const { emocion, cabizbajo } = semblante(animoDe(p)); if (emocion !== "neutra") montado.personajes.expresionDeSitio(i, emocion, reposo(p) === "abatido" ? 0 : cabizbajo * 1.3); });
   // el avatar no sale: tú eres el jefe sentado a la mesa
   montado.personajes.situarAvatar({ x: centro.x - u.x * 6, z: centro.z - u.z * 6 });
   montado.personajes.avatar.grupo.visible = false;
@@ -134,7 +147,7 @@ export async function montarReunion3D(o: {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, o.calidad === 0 ? 1 : o.calidad === 1 ? 1.5 : 2));
   renderer.domElement.className = "pdk-canvas";
   o.contenedor.appendChild(renderer.domElement);
-  montado.aplicarCalidad(o.calidad, null);
+  montado.aplicarCalidad(o.calidad, o.calidad > 0 ? entornoDeSala(renderer) : null);
 
   const camera = new THREE.PerspectiveCamera(48, 1, 0.2, 120);
   let rehacer: (() => void) | null = null;
@@ -155,7 +168,7 @@ export async function montarReunion3D(o: {
   /** Un plano: dónde está la cámara, a qué mira y su campo vertical (más abierto en vertical, que el móvil es estrecho). */
   type Plano = { pos: THREE.Vector3; mira: THREE.Vector3; fov: number };
   // el panel tapa la parte de abajo: se mira un poco más abajo para que las caras queden arriba
-  const bajar = () => (camera.aspect < 1 ? 0.42 : 0.16);
+  const bajar = () => (camera.aspect < 1 ? 0.27 : 0.16);
   // plano general: picado desde detrás de tu silla, con los pilotos y sus ingenieros de cara (en horizontal, también
   // el estratega). En vertical, centrado y más abierto: si no, solo cabe una pareja.
   const general = (): Plano => camera.aspect < 1
@@ -178,7 +191,7 @@ export async function montarReunion3D(o: {
     return {
       pos: new THREE.Vector3(p.x + p.fx * d + lado.x * l, ojos + 0.12, p.z + p.fz * d + lado.z * l),
       mira: new THREE.Vector3(p.x, ojos - 0.05 - bajar(), p.z),
-      fov: camera.aspect < 1 ? 60 : 46,
+      fov: camera.aspect < 1 ? 46 : 36,
     };
   };
   let objetivo = general();
@@ -211,26 +224,29 @@ export async function montarReunion3D(o: {
     montado.personajes.actualizar(dt, camera, frustum, false);
     renderer.render(montado.scene, camera);
   };
-  raf = requestAnimationFrame(bucle);
+  camera.position.copy(camPos);
+  camera.lookAt(camMira);
+  void esperaShaders(renderer, () => renderer.compile(montado.scene, camera), () => vivo, 8000).then((sigue) => {
+    if (sigue) raf = requestAnimationFrame(bucle);
+  });
 
   // para revisar el encuadre desde la consola (solo en desarrollo)
-  if (import.meta.env?.DEV) (window as any).__reunion3d = { centro, u, v, puestos, sillas, camara: () => camera.position.toArray(), mira: () => camMira.toArray() };
-  let hablando: string | null = null;
+  if (import.meta.env?.DEV) (window as any).__reunion3d = { renderer, scene: montado.scene, camera, centro, u, v, puestos, sillas, camara: () => camera.position.toArray(), mira: () => camMira.toArray() };
   return {
     enfocar(id) {
       enfocado = id;
       objetivo = id ? planoDe(id) : general();
     },
-    hablar(id) {
-      if (hablando && indice.has(hablando)) montado.personajes.animarNpc(indice.get(hablando)!, reposo(puestos[indice.get(hablando)!]));
-      hablando = id;
-      if (id && indice.has(id)) montado.personajes.animarNpc(indice.get(id)!, charla(puestos[indice.get(id)!]));
+    hablar(id, texto) {
+      if (id && indice.has(id)) montado.personajes.diceSitio(indice.get(id)!, texto, charla(puestos[indice.get(id)!]), reposo(puestos[indice.get(id)!]));
+      else montado.personajes.callaSitios();
     },
     dispose() {
       vivo = false;
       cancelAnimationFrame(raf);
       ro.disconnect();
       montado.dispose();
+      sueltaEntornoDeSala(renderer);
       renderer.dispose();
       renderer.domElement.remove();
     },

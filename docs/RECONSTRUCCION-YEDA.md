@@ -1,0 +1,146 @@
+# Reconstrucción de Yeda
+
+Vuelta completa en 15 tramos sobre una foto de satélite. El eje, el relieve y la simulación no cambian. Los jugadores los ven desde el 23-12-2026 (`ACTIVADOS`). Con «Circuitos detallados» apagado, solo cambian las pasarelas y dos gradas, de `data/visuales/jeddah.json`.
+
+![Curvas 1 y 2, curva 4, cremas de 1390 m, rosas de 1640 m, curva 13, 3090 m, curva 22 y curva 27, antes y ahora](visuales/yeda/antes-despues.webp)
+
+![Vista general, las dos pasarelas, la recta norte, 4240 m, el paseo marítimo, y la entrada y la salida de boxes](visuales/yeda/curvas.webp)
+
+![A bordo, de noche](visuales/yeda/a-bordo.webp)
+
+## Cómo verla
+
+Con `npm run dev`: `/vuelta.html?circuito=jeddah&metro=1350` (con `&original`, la versión anterior) o `/?tramos=jeddah` dentro del juego. Las fotos son locales. En otro equipo, `npm run circuito -- preparar jeddah` las descarga.
+
+## Fuentes
+
+- **Foto**: Esri World Imagery, satélite WorldView-3 del 25 de enero de 2026, de 0,31 m y 8,5 m de error declarado. Es la misma toma en los 249 puntos consultados: 83 cortes de la vuelta, en el eje y a 60 m a cada lado.
+- **Edición fijada**: la del archivo del 17 de diciembre de 2026 (`fuentes.json`). Sus teselas son idénticas a las que sirve hoy Esri en los 77 sitios comparados.
+- **Trazado**: el eje del juego casa con la foto en toda la vuelta, así que es la variante actual.
+- **Montaje**: faltaban meses para la carrera. Están los muros, los pianos y la pintura. Hay barreras rojas atravesadas en los accesos y ninguna grada provisional.
+- **Licencia**: la de Esri no permite redistribuir la imagen. No se guarda en el repositorio.
+
+## El eje no se ha tocado
+
+| | Antes del encaje | Guardado |
+|---|---|---|
+| Desviación media del centro | 1,05 m | 1,04 m |
+| Percentil 95 | 2,8 m | 3,0 m |
+| Máximo | 4,8 m (4320 m) | 4,3 m (5522 m) |
+| Más de 3 m | 4,4 % de la vuelta | **4,9 % de la vuelta** |
+
+No llega al 10 % acordado, así que **los resultados de Yeda son los mismos** y no se ha recalibrado. Había un encaje con menos error medio (0,92 m), pero dejaba el eje a 0,3 m de la línea en 4320 m. El guardado lo deja a 1,5 m. El ancho real medio es de 11,2 m y el del juego, de 10,0 m.
+
+`examinar` se pasó antes de anotar. Solo pidió los puentes de 2120 y 3455 m.
+
+## Qué cambió con el vídeo (24-12-2026)
+
+Vuelta a bordo de Verstappen, clasificación de **2025** (https://www.youtube.com/watch?v=yArPBLg2ZKI), 256 fotogramas. No están en el repositorio. Cada uno se sitúa por los pianos y las curvas: ±15 m. La foto aérea es posterior (enero de 2026), así que en la pintura manda la foto.
+
+- **Confirma los muros y los pianos** de toda la vuelta: su sitio, su lado y, a ojo, su distancia.
+- **Muros lisos forrados de publicidad** (`adWalls`).
+- **Cuatro pórticos finos** de los que se veían en la foto: 3325, 3922, 4687 y 5738 m.
+- **La entrada a boxes** se dibuja en su sitio (abajo).
+- **Colores**: en 2025 las escapatorias llevaban dibujos y logotipos sobre los mismos fondos de color, y varios tonos eran otros.
+
+## Antes y después
+
+| Tramo | Metros | Error de borde (m) | Ancho (m) | Pianos | Superficies | Defensas |
+|---|---|---|---|---|---|---|
+| 01 · Recta de meta | 0–363 | 2,11 → 0,65 | 13,6–14,5 | 0 | 3 | 3 |
+| 02 · Curvas 1 a 3 | 363–825 | 1,90 → 0,72 | 10,7–14,4 | 4 | 14 | 12 |
+| 03 · Curva 4 | 825–1185 | 1,12 → 0,47 | 9,8–11,4 | 3 | 10 | 4 |
+| 04 · Curvas 5 a 7 | 1185–1635 | 1,39 → 0,54 | 9,7–11,8 | 6 | 11 | 6 |
+| 05 · Curvas 8 a 12 | 1635–2061 | 1,14 → 0,42 | 10,4–11,6 | 3 | 10 | 6 |
+| 06 · Curva 13, principio | 2061–2526 | 1,25 → 0,52 | 10,1–12,1 | 2 | 13 | 4 |
+| 07 · Curva 13, salida, y recta norte | 2526–2901 | 1,33 → 0,37 | 10,8–12,4 | 2 | 10 | 2 |
+| 08 · Curvas 14 a 17 | 2901–3255 | 0,96 → 0,43 | 10,0–12,1 | 3 | 14 | 7 |
+| 09 · Curvas 18 y 19 | 3255–3717 | 0,91 → 0,36 | 9,8–11,5 | 3 | 9 | 3 |
+| 10 · Curvas 20 y 21 | 3717–4164 | 1,33 → 0,56 | 9,9–11,3 | 2 | 6 | 2 |
+| 11 · Curvas 22 a 24 | 4164–4533 | 1,68 → 0,78 | 10,0–12,4 | 4 | 8 | 4 |
+| 12 · Curva 25 y paseo marítimo | 4533–4947 | 0,88 → 0,51 | 10,0–11,4 | 3 | 7 | 2 |
+| 13 · Curva 26 | 4947–5355 | 0,89 → 0,73 | 9,1–10,8 | 3 | 8 | 2 |
+| 14 · Curva 27 | 5355–5772 | 1,56 → 0,63 | 10,0–17,2 | 3 | 8 | 4 |
+| 15 · Entrada a boxes y recta de meta | 5772–6183 | 1,46 → 0,72 | 9,7–13,7 | 0 | 6 | 1 |
+| **Vuelta** | 0–6183 | **1,31 → 0,56** | | 41 | 137 | 62 |
+
+- **Qué se toma como borde**: el canto interior de la línea blanca. Donde no hay línea y el piano la tapa, el canto interior de los bloques.
+- **Los 0,56 m no son el error del borde**: la herramienta mide al centro de lo claro, que con pianos o muros pegados queda por fuera. Los bordes se han repasado enteros sobre la foto enderezada.
+- El tramo 14 lleva `anchoMax` de 19 m: la última horquilla mide 17,2 m.
+- **Los números de las curvas** son seguros en la 1, la 13, la 22 y la 27. En los demás tramos son aproximados.
+
+## Superficies y defensas
+
+- **Pintura**: nueve colores planos, sin los dibujos. En la foto hay palmeras, camellos, coches y olas.
+- **Defensas**: 12,3 km de línea, de los que 1,3 km son de bloques acolchados. Van de 0,9 a 1,6 m de la línea en casi toda la vuelta. El punto más próximo está a 0,73 m, en 2307 m.
+- **Viales de servicio**: quedan fuera, detrás del muro. Solo son escapatoria las cuñas de asfalto que en la foto están por dentro del muro, como las de 2002, 2249, 3431 o 5338 m.
+- **Ida y vuelta**: ningún muro ni escapatoria de una pisa la otra.
+
+## Boxes
+
+- **Lo real**: el carril se separa entre 5825 y 5900 m, rodea por fuera una isla pintada que llega a 20 m del eje, y pasa a unos 14 m frente a los garajes, de unos 6095 a 210 m. Sale en paralelo, da un rodeo de hasta 33 m por dentro de la primera curva y se une a la pista entre 478 y 505 m.
+- **En el juego**: la entrada está en 5822 m, la salida en 260 m y los garajes van de 5890 a 150 m. Desde el 24-12-2026 el carril dibujado sale en 5822 m (`pitEntryLead` de 50 a 0), como el real, y no en 5772. Se junta antes que el real, hacia 325 m: con el carril paralelo a la pista, a 14,5 m, no cabe por dentro de la primera curva, que tiene 20 m de radio.
+- **`desplazamientoBoxes` de 2,9**: con la reconstrucción, el carril va a 14,5 m del eje, como el real. Con los 10,8 m de siempre pisaba la calzada medida entre 100 y 330 m.
+- **Lo que falta por eso**: el muro que separa la pista de la salida real (230–330 m) y la valla de fuera de la entrada, porque el carril del juego los cruzaría. La isla pintada se corta donde empieza el carril.
+
+## Puentes y gradas
+
+Lo ven todos los jugadores.
+
+| Metro | En la foto | Ahora |
+|---|---|---|
+| 1236 | Pasarela que cruza la ida y la vuelta (3561 m) | Puesta de una pieza, de 114 m. Sustituye al puente de 3455 m, que no cabía |
+| 1955 | Otra pasarela sobre la ida y la vuelta (2833 m) | Puesta de una pieza, de 118 m. Sustituye al de 2120 m, que no cabía y no existe |
+| 5315 | Pórtico | El que estaba en 5190 m |
+| 603–637 y 4130–4164 | Un edificio sobre las dos calzadas | **Sin poner** |
+| 4380–4418 | Otro edificio, que tapa también la salida de boxes en 316–335 m | **Sin poner** |
+| 5849 y 5973 | Dos viaductos sobre la pista y la entrada a boxes | Puestos el 24-12-2026. Acaban en voladizo por boxes y antes de las casas del juego |
+| 3325, 3922, 4687 y 5738 | Pórticos finos | Puestos el 24-12-2026 |
+| 210 | Pórtico fino | **Sin poner**: cae en la zona de boxes |
+
+- Los tres se dibujan con y sin la reconstrucción, y sus pilares quedan fuera de la pista y de la calle de boxes. El sitio de los pilares es el de los extremos en la foto. El apoyo intermedio de las pasarelas no se dibuja.
+- **Gradas**: la de 400–530 m pisaba la escapatoria de la primera curva y pasa a 262–388 m, donde está la real. La de 5490–5640 m pisaba la de la última horquilla y pasa a 5585–5735 m. Este último sitio es estimado.
+
+## Cambios en el motor
+
+Solo actúan en circuitos reconstruidos.
+
+- **Edificios de calle**: van detrás de la defensa medida y nunca sobre una escapatoria. Mónaco quitaba los que invadían. Ahora se retiran hasta donde quepan, así que **Mónaco reconstruido, que sigue oculto, tiene más casas**.
+- **Puestos del muro de boxes**: se separan de la calzada medida mientras quepan antes del carril.
+- **Firme entre la pista y los boxes**: en el desierto ya no se dibuja encima de la pintura medida.
+- **`colores.py`** admite `hueco` y `estrecho`, para muros pegados a la línea.
+
+## Noche
+
+Comparado con `?tramos=ninguno` a las 21 h: la pista, los pianos, la pintura y las defensas se ven iluminados. En tres puntos iguales, el asfalto sale algo más oscuro y menos azul que el normal (hasta 18 niveles de 255).
+
+## Comprobaciones
+
+| Aspecto | Resultado |
+|---|---|
+| Validación de perfiles, costuras, paso y anchuras | 15 tramos, 0 incidencias |
+| Carrera con parada doble y bandera roja, semillas 42 y 7 | 54 paradas, 0 contactos con muros, 0 posiciones fuera de la calzada |
+| Libres 1, semilla 42 | 104 salidas de garaje, 0 contactos con muros |
+| Saltos de coches, semillas 42 y 7 | 3 y 2. Sin la reconstrucción, 3 y 3 |
+| Choques entre coches, semillas 42 y 7 | 1 y 6. Sin la reconstrucción, 1 y 6 |
+| Objetos en la pista o ante la primera defensa | 0 |
+| Objetos sobre escapatorias o pianos | Tres puestos del muro de boxes sobre el firme de al lado, y carteles de frenada colgados de la valla |
+| Control de los 31 circuitos | Sin fallos nuevos |
+| Triángulos de los tramos | 886 000. Austin, 828 000; Miami, 750 000 |
+
+Se han mirado las escapatorias y curvas desde arriba, las principales a bordo de día y de noche, la calle de boxes entera y la vista general.
+
+## Estimado
+
+- **Los bordes bajo edificios, pasarelas y viaductos**, unidos con una curva entre lo que se ve a cada lado: 601–648, 1230–1244, 1948–1964, 2826–2842, 3548–3568, 4128–4166, 4374–4418, 5838–5862 y 5962–5984 m. Son 0,23 km, el 4 % de la vuelta.
+- **Un 5 % de las defensas (0,6 km)**: bajo esos mismos edificios, y en los accesos abiertos, donde se ha cerrado con un muro recto. Por la izquierda, 718–760, 4016–4055, 4765–4797 y 4855–4905 m. Por la derecha, 640–645 y 6058–6135 m.
+- La sombra de una torre tapa 1790–1930 m. Los bordes se leyeron aclarando la foto.
+- El tipo de cada barrera, por su aspecto desde arriba.
+
+## Sin comprobar
+
+- Las gradas y los muros provisionales de la carrera, y cualquier cambio posterior al 25 de enero de 2026.
+- Alturas de muros y pianos. Los pianos son blancos con huecos oscuros en la foto, y el juego los pone verdes y blancos.
+- Cuál es la línea de meta: hay dos líneas de lado a lado, en 6112 y 177 m, y la parrilla pintada va de una a otra. En el juego la meta está en 0 m.
+- El peralte de la curva 13, que ya estaba declarado. Sin LIDAR abierto no se puede medir.
+- Rendimiento en un móvil. Pesa 1,25 M de triángulos como mucho; antes, 1,61 M.

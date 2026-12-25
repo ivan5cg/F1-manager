@@ -2,6 +2,9 @@
 // sujetar el paraguas, el micro o la cámara se hacen en Blender, scripts/blender/gestos.py), la boca al
 // hablar y los cabeceos. Todo es determinista con el reloj de la escena y la semilla de cada persona.
 
+import type { TonoPartida } from "./partida";
+import { gestoSuelto } from "./reacciones";
+
 const hash = (n: number) => {
   let x = Math.imul(n | 0, 2654435761) >>> 0;
   x ^= x >>> 15;
@@ -55,7 +58,8 @@ export type ClipGesto =
   | "paraguas_parado" | "paraguas_andar" | "paraguas_andar_formal"
   | "micro_parado" | "micro_entrevista" | "camara_tv" | "camara_tv_andar"
   | "foto_parado" | "foto_disparar" | "hablar_explica" | "hablar_enfatico"
-  | "brazos_cruzados" | "manos_atras" | "movil_llamada" | "mirar_movil";
+  | "brazos_cruzados" | "manos_atras" | "movil_llamada" | "mirar_movil"
+  | "micro_andar" | "foto_andar" | "puno" | "celebrar" | "abatido" | "manos_cabeza";
 
 export interface ContextoGesto {
   rol?: string;
@@ -69,6 +73,8 @@ export interface ContextoGesto {
   camarografo: boolean;
   /** Lo que lleva en la mano derecha (móvil, café, tableta, carpeta). */
   objeto: string | null;
+  /** Cómo están los de tu equipo tras el último resultado (reacciones.ts). */
+  animo?: TonoPartida;
   /** Habla con el avatar (encuentro abierto). */
   charlando: boolean;
 }
@@ -105,7 +111,9 @@ export function varianteClip(anim: string, c: ContextoGesto, hay: (clip: string)
     // Tramos de 5 s (lo que dura el disparo): dos de cada cinco levanta la cámara y dispara.
     return tramo(c, 5, 1).azar < 0.4 ? elige("foto_disparar") : elige("foto_parado");
   }
-  if (c.micro && quieto) return elige(anim === "hablar" || c.charlando ? "micro_entrevista" : "micro_parado");
+  if (MARCHA.has(anim) && (c.micro || c.rol === "fotografo")) return elige(c.micro ? "micro_andar" : "foto_andar");
+  // Solo tiende el micro a alguien: sin nadie delante, espera con él en la mano
+  if (c.micro && quieto) return elige(c.charlando ? "micro_entrevista" : "micro_parado");
   if (anim === "hablar") {
     if (c.objeto && c.objeto !== "movil") return anim;
     const { azar } = tramo(c, 2.93 * 2, 2);
@@ -113,6 +121,8 @@ export function varianteClip(anim: string, c: ContextoGesto, hay: (clip: string)
   }
   if (anim === "parado" && !c.charlando) {
     const { azar } = tramo(c, 9, 3);
+    const suelto = c.animo && !c.objeto ? gestoSuelto(c.animo, tramo(c, 6, 5).azar, tramo(c, 6, 6).azar) : null;
+    if (suelto && hay(suelto)) return suelto;
     if (c.objeto === "movil") return azar < 0.35 ? elige("mirar_movil") : azar < 0.6 ? elige("movil_llamada") : anim;
     if (c.objeto) return anim;
     const formal = c.rol === "jefe" || c.rol === "fia" || c.rol === "comisario" || c.rol === "vip";

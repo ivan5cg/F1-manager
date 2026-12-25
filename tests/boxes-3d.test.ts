@@ -9,7 +9,7 @@ import type { SessionKind } from "../src/sim/session";
 import { buildTrackData } from "../src/ui/map3d/trazado";
 import { getTrackVisual } from "../src/ui/trackVisuals";
 import { avanceSonido, enGatos, mecanicos, ruedaEn, semaforo, sinMorro, tiemposParada } from "../src/ui/map3d/parada";
-import { PasoBoxes, calleSintetica, crearRecorrido, distanciaCalle, duracion, enPlan, esperaLibre, planLlegada, planSalida, puntoDe, recorridoDe, seguir } from "../src/ui/map3d/boxes";
+import { PasoBoxes, alzaCalle, calleSintetica, crearRecorrido, distanciaCalle, duracion, enPlan, esperaLibre, planLlegada, planSalida, puntoDe, recorridoDe, seguir } from "../src/ui/map3d/boxes";
 
 const IDS = Object.keys(CIRCUITS), N = TEAMS.length;
 /** Circuito con la calle paralela a la recta (sin el carril de OSM, que se descarga con el juego). */
@@ -236,4 +236,58 @@ test("bandera roja: el que ya había dejado la calle de su parada entra por el c
     if (p && p.d > 0) { dentro++; assert.ok(Math.abs(p.lat) < 0.3, `a ${p.d.toFixed(0)} m va a ${p.lat.toFixed(2)} del centro del carril`); }
   }
   assert.ok(dentro > 5);
+});
+
+test("al salir de boxes, la trazada no se recupera en plena horquilla si hay sitio antes", () => {
+  for (const id of Object.keys(CIRCUITS)) {
+    const { R, track } = monta(id), s1 = R.sFin - R.posterior;
+    const curva = (d: number) => Math.abs(track.curv[Math.floor(((s1 + d) % track.length) / track.ds) % track.curv.length]);
+    assert.ok(R.posterior > 80 && R.posterior <= 141, `${id}: ${R.posterior} m`);
+    if (R.posterior < 138) assert.ok(curva(R.posterior) < 0.015 && curva(140) > 0.025, `${id}: solo se acorta para no acabar en la curva`);
+  }
+});
+
+test("el que una vuelta después de parar no ha alcanzado a la simulación pasa la entrada por la pista", () => {
+  const { R, sess, paso } = monta("spielberg"), c = sess.cars[0], dt = 0.05, v = 50;
+  Object.assign(c, { loc: "track", pitRequest: null, v });
+  let s = R.sIni - 60, w = 100;
+  paso.coche(c, s, w, 0);
+  Object.assign((paso as any).e.get(c.id), { modo: "sale", enPistaS: false, d: recorridoDe(R, s) - 50, v, dSale: (R.dA + R.dB) / 2, de: "cajon", esq: 0 });
+  for (let k = 0; k < 60; k++) {
+    s += v * dt; w += dt; c.s = s;
+    const p = paso.coche(c, s, w, 0);
+    assert.ok(!p || p.pista, `a ${(s - R.sIni).toFixed(0)} m de la entrada va por la calle de boxes`);
+  }
+});
+
+test("la salida de boxes de Estambul reparte la bajada de la curva 1, y las calles sin rampa excesiva no cambian", () => {
+  const rampa = (T: any, track: any) => {
+    const R = crearRecorrido(T, track, calleSintetica(T, track)), a: any = {}, b: any = {};
+    let peor = 0;
+    for (let d = 0; d + 8 < R.largo; d++) peor = Math.max(peor, Math.abs(puntoDe(R, d + 8, R.W, b).y - puntoDe(R, d, R.W, a).y) / 8);
+    return peor;
+  };
+  const { T, track } = monta("estambul"), antes = rampa(T, track);
+  (T as any).pitAlza = alzaCalle(T, track);
+  assert.ok(antes > 0.15 && rampa(T, track) < 0.1, `de ${antes.toFixed(3)} a ${rampa(T, track).toFixed(3)}`);
+  for (const s of [track.pit.entry + T.pitBoxA + 5, track.pit.entry + T.pitBoxB - 5]) assert.equal((T as any).pitAlza[Math.floor((s % T.L) / T.ds)], 0, "los garajes no se mueven");
+  const z = monta("zandvoort");
+  assert.equal(alzaCalle(z.T, z.track), null);
+});
+
+test("la salida de Yas Marina cruza por debajo de la pista y acaba al otro lado", () => {
+  const { T, R } = monta("yasmarina"), boxes = CIRCUITS.yasmarina.boxes as any, pt = T.pitTunnel, o: any = {};
+  assert.deepEqual([boxes.lado, boxes.ladoSalida], ["derecha", "izquierda"]);
+  assert.ok(pt.cruce, "si ladoSalida es el otro lado, el túnel tiene que cruzar");
+  const lateral = (s: number) => { puntoDe(R, recorridoDe(R, s < 1000 && s < R.sIni ? s + T.L : s), T.W_REAL, o); const i = Math.round((o.s % T.L) / T.ds) % T.n; return { l: (o.x - T.X[i]) * o.rx + (o.z - T.Z[i]) * o.rz, y: o.y - T.H[i], W: T.W_REAL * T.wr[i] }; };
+  assert.ok(lateral(pt.s0).l > 10, "baja por la derecha");
+  assert.ok(lateral(pt.s1).l < -10, "sube por la izquierda");
+  let debajo = 0;
+  for (let i = 0; i < R.n; i++) {
+    const s = R.s[i] % T.L; if (s < pt.s0 || s > pt.s1) continue;
+    const l = R.latU[i] * R.W + R.latM[i], k = Math.round(s / T.ds) % T.n;
+    // media calle más un metro de piano: ahí el techo tiene que caber entre el coche y la calzada
+    if (Math.abs(l) < T.W_REAL * T.wr[k] + 1.9) { debajo++; assert.ok(R.ay[i] - T.H[k] < -1.9, `a ${s.toFixed(0)} m va a ${(R.ay[i] - T.H[k]).toFixed(1)} m de la pista`); }
+  }
+  assert.ok(debajo > 5, "pasa por debajo de la calzada");
 });

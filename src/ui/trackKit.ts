@@ -22,6 +22,8 @@ export interface TrackKitSample {
 export interface TrackKitInit {
   /** Dónde aparcar el coche médico: al lado de la calle de boxes dibujada. */
   sitioMedico?: { x: number; y: number; z: number; tx: number; tz: number };
+  /** Si un objeto de radio r en ese punto queda en medio de la calle de boxes. */
+  estorba?: (x: number, z: number, r: number) => boolean;
   tramoPersonalizado?: (s: number) => boolean;
   despejar?: (s:number,lat:number,radio:number,maximo?:number)=>number|null;
   fueraDeZona?: (s:number,lat:number,radio:number)=>number|null;
@@ -37,6 +39,8 @@ export interface TrackKitInit {
   street: boolean;
   pitEntry: number;
   pitExit: number;
+  /** Si la salida de boxes cruza bajo la pista, metros por los que va al otro lado hasta unirse a ella. */
+  salidaCruzada?: [number, number] | null;
   brakes: number[]; // índices de curva de frenada fuerte
   standS: [number, number, number][]; // [s, sg, len]
   rP: Float32Array;
@@ -46,7 +50,7 @@ export interface TrackKitInit {
   wr?: Float32Array;
   desnivelLateral: (s: number, lateral: number) => number;
   drsStarts?: number[]; // distancias s de inicio de zona DRS / Modo X
-  tunnel?: { s0: number; s1: number } | null;
+  tunnel?: { s0: number; s1: number }[];
   overpass?: { sOver: number; sUnder: number; halfSpan?: number } | null;
   sample: (s: number, out: TrackKitSample) => TrackKitSample;
   terrY: (x: number, z: number) => number;
@@ -152,6 +156,7 @@ export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
     const i = Math.min(cfg.rP.length - 1, Math.floor(mod(s, cfg.L) / cfg.ds));
     return (sg === cfg.PS ? cfg.rP : cfg.rO)[i];
   };
+  const enCalle = (sg: number, s: number) => sg === cfg.PS ? inPitSpan(s) : !!cfg.salidaCruzada && mod(s, cfg.L) > cfg.salidaCruzada[0] - 30 && mod(s, cfg.L) < cfg.salidaCruzada[1] + 45;
   const inPitSpan = (s: number) => {
     const sm = mod(s, cfg.L);
     return sm >= cfg.pitEntry - 45 || sm <= cfg.pitExit + 45;
@@ -165,7 +170,7 @@ export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
   const dCirc = (a: number, b: number) => Math.min(mod(a - b, cfg.L), mod(b - a, cfg.L));
   const inTunnelOrOvp = (s: number) => {
     const sm = mod(s, cfg.L);
-    if (cfg.tunnel && sm >= cfg.tunnel.s0 - 15 && sm <= cfg.tunnel.s1 + 15) return true;
+    if (cfg.tunnel?.some((t) => sm >= t.s0 - 15 && sm <= t.s1 + 15)) return true;
     if (cfg.overpass) {
       const hs = cfg.overpass.halfSpan ?? 52;
       if (dCirc(sm, cfg.overpass.sOver) < hs + 14) return true;
@@ -186,12 +191,12 @@ export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
   for (let k = 0; k < nLed; k++) {
     const s = mod(75 + (k * cfg.L) / nLed, cfg.L);
     if (cfg.tramoPersonalizado?.(s)) continue;
-    const sg = k % 2 === 0 ? -cfg.PS : (inPitSpan(s) ? -cfg.PS : cfg.PS);
+    const sg0 = k % 2 === 0 ? -cfg.PS : cfg.PS, sg = enCalle(sg0, s) ? -sg0 : sg0;
     cfg.sample(s, tmp);
     const lat = safeLat(sg, s, 2.2);
     const x = tmp.x + tmp.rx * lat;
     const z = tmp.z + tmp.rz * lat;
-    if (cfg.isWet?.(x, z)) continue;
+    if (cfg.isWet?.(x, z) || cfg.estorba?.(x, z, 1.1)) continue;
     // Mirando hacia los coches que se acercan (-tx, -tz)
     const yaw = Math.atan2(-(tmp.tz), tmp.tx) + Math.PI;
     ledSpots.push({ s, sg, x, y: tmp.y, z, yaw });
@@ -305,7 +310,7 @@ export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
   // Con tramos reconstruidos se prueba también un poco antes y después, por si ahí hay un acceso
   for (const cand of candidateS.flatMap((c) => (cfg.trasDefensa ? [0, 15, -15, 30, -30] : [0]).map((d) => ({ s: mod(c.s + d, cfg.L), sg: c.sg })))) {
     if (jumboSpots.length >= 4) break;
-    if (cand.sg === cfg.PS && inPitSpan(cand.s)) continue;
+    if (enCalle(cand.sg, cand.s)) continue;
     cfg.sample(cand.s, tmp);
     const base = safeLat(cand.sg, cand.s, 8.5);
     const fuera = cfg.trasDefensa ? cfg.trasDefensa(cand.s, base, 3) : base;
@@ -363,7 +368,7 @@ export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
       const s = mod(bi * cfg.ds + 18, cfg.L);
       if (cfg.tramoPersonalizado?.(s)) continue;
       const sg = runAt(-cfg.PS, s) >= runAt(cfg.PS, s) ? -cfg.PS : cfg.PS;
-      if (sg === cfg.PS && inPitSpan(s)) continue;
+      if (enCalle(sg, s)) continue;
       const r = runAt(sg, s);
       if (r < 5) continue;
       cfg.sample(s, tmp);
@@ -498,11 +503,11 @@ export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
     if (inTunnelOrOvp(s)) continue;
     cfg.sample(s, tmp);
     for (const sg of [-cfg.PS, cfg.PS]) {
-      if (sg === cfg.PS && inPitSpan(s)) continue;
+      if (enCalle(sg, s)) continue;
       const lat = vergeLat(sg, s, 2.25);
       const x = tmp.x + tmp.rx * lat;
       const z = tmp.z + tmp.rz * lat;
-      if (cfg.isWet?.(x, z)) continue;
+      if (cfg.isWet?.(x, z) || cfg.estorba?.(x, z, 0.9)) continue;
       const yaw = Math.atan2(-tmp.tz, tmp.tx) + Math.PI;
       drsSpots.push({ x, y: tmp.y + cfg.desnivelLateral(s, lat), z, yaw });
     }
@@ -557,7 +562,7 @@ export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
       if (inTunnelOrOvp(s)) continue;
       if (pickedS.some((ps) => dCirc(ps, s) < minSepS)) continue;
       const sgIn = cfg.curv[i] > 0 ? -1 : 1;
-      if (sgIn === cfg.PS && inPitSpan(s)) continue;
+      if (enCalle(sgIn, s)) continue;
       const w = cfg.W_REAL * wrAt(s);
       const latMag = w * 1.03 + 0.55;
       // en urbanos muy pegados al muro solo se coloca si queda hueco libre dentro de la barrera
@@ -565,7 +570,7 @@ export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
       cfg.sample(s, tmp);
       const x = tmp.x + tmp.rx * sgIn * latMag;
       const z = tmp.z + tmp.rz * sgIn * latMag;
-      if (cfg.isWet?.(x, z)) continue;
+      if (cfg.isWet?.(x, z) || cfg.estorba?.(x, z, 0.3)) continue;
       pickedS.push(s);
       bollardSpots.push({ x, y: tmp.y + cfg.desnivelLateral(s, sgIn * latMag), z });
     }
@@ -579,7 +584,7 @@ export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
       const lat = cfg.despejar ? cfg.despejar(sIn,base,2,3) : base;
       if(lat===null)continue;
       const x = tmp.x + tmp.rx * lat, z = tmp.z + tmp.rz * lat;
-      if (!cfg.isWet?.(x, z)) bollardSpots.push({ x, y: tmp.y + cfg.desnivelLateral(sIn, lat), z });
+      if (!cfg.isWet?.(x, z) && !cfg.estorba?.(x, z, 0.3)) bollardSpots.push({ x, y: tmp.y + cfg.desnivelLateral(sIn, lat), z });
     }
   }
   if (bollardSpots.length) {
@@ -602,11 +607,16 @@ export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
   }
 
   // 7.3 Balizas de entrada y salida de pit-lane (cartel PIT ENTRY + baliza azul de PIT EXIT)
-  const addPitSign = (s: number, topTxt: string, botTxt: string, barCol: string, accCol: string, withBlueBeacon: boolean) => {
+  const addPitSign = (sg: number, s: number, topTxt: string, botTxt: string, barCol: string, accCol: string, withBlueBeacon: boolean) => {
     if (inTunnelOrOvp(s)) return;
     cfg.sample(s, tmp);
-    const base=vergeLat(cfg.PS,s,2.0);
-    const lat=cfg.despejar?cfg.despejar(s,base,1.3,12):base;
+    const base=vergeLat(sg,s,2.0);
+    // En medio de la calle estorba a los coches: hacia fuera hasta que no.
+    let lat:number|null=null;
+    for(let d=0;d<=12&&lat===null;d+=.5){
+      const l=cfg.despejar?cfg.despejar(s,base+sg*d,1.3,12):base+sg*d;
+      if(l!==null&&!cfg.estorba?.(tmp.x+tmp.rx*l,tmp.z+tmp.rz*l,.9))lat=l;
+    }
     if(lat===null)return;
     const x = tmp.x + tmp.rx * lat;
     const z = tmp.z + tmp.rz * lat;
@@ -640,8 +650,8 @@ export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
     }
     vergeGroup.add(g);
   };
-  addPitSign(mod(cfg.pitEntry - 32, cfg.L), "BOXES", cfg.PS > 0 ? "ENTRADA >>>" : "<<< ENTRADA", "#ff6b1a", "#ffd040", false);
-  addPitSign(mod(cfg.pitExit + 6, cfg.L), "PIT EXIT", "ATENCIÓN", "#0e76d8", "#4fc3ff", true);
+  addPitSign(cfg.PS, mod(cfg.pitEntry - 32, cfg.L), "BOXES", cfg.PS > 0 ? "ENTRADA >>>" : "<<< ENTRADA", "#ff6b1a", "#ffd040", false);
+  addPitSign(cfg.salidaCruzada ? -cfg.PS : cfg.PS, mod((cfg.salidaCruzada?.[0] ?? cfg.pitExit) + 6, cfg.L), "PIT EXIT", "ATENCIÓN", "#0e76d8", "#4fc3ff", true);
   root.add(vergeGroup);
   if(import.meta.env?.DEV){
     towerGroup.name="Torre de clasificación";
@@ -753,6 +763,13 @@ export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
       j.fillStyle = "#ffffff";
       j.font = "900 44px 'Titillium Web', sans-serif";
       j.fillText(`1. ${rows[0].abrev}`, 48, 122);
+      // Progreso de carrera en la pantalla existente, sin aumentar la tasa de refresco.
+      if (u.laps > 0 && (u.kind === "RACE" || u.kind === "SPRINT")) {
+        j.fillStyle = "#374252";
+        j.fillRect(266, 108, 222, 12);
+        j.fillStyle = fCol;
+        j.fillRect(266, 108, 222 * Math.max(0, Math.min(1, u.lap / u.laps)), 12);
+      }
     }
     for (let k = 1; k < Math.min(4, rows.length); k++) {
       const rx = 20 + (k - 1) * 162;

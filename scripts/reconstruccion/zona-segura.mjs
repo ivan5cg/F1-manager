@@ -5,7 +5,7 @@ import {createServer} from "vite";
 import {mkdirSync,writeFileSync} from "node:fs";
 import {abrir} from "./navegador.mjs";
 import reg from "./registro.ts";
-import tramo from "../../src/ui/editor/tramoLocal.ts";
+import tramo from "../../src/ui/map3d/tramoLocal.ts";
 const {registro}=reg,{crearTramo}=tramo;
 const id=process.argv[2];
 const s=await createServer({server:{host:"127.0.0.1",port:5231,open:false,hmr:false,watch:null}});await s.listen();const b=await abrir();

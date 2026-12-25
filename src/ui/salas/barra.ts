@@ -51,13 +51,6 @@ export function abrirSala(id: SalaId, nav: Nav, s: SeasonState, opts?: SalaOpcio
   return SALAS[id].abrir(nav, s, opts);
 }
 
-/** Abre la sala y sección correspondientes a un ancla `USO_*` de CONTRATO-RECURSOS.md. */
-export function abrirUso(uso: string, nav: Nav, s: SeasonState, opts?: SalaOpciones): SalaHandle | null {
-  const dest = USO_A_SALA[uso];
-  if (!dest) return null;
-  return abrirSala(dest.sala, nav, s, { ...opts, seccion: opts?.seccion ?? dest.seccion });
-}
-
 const SHORT_SESSION: Record<SessionKind, string> = {
   TEST: "Test",
   FP1: "Libres 1",
@@ -130,8 +123,10 @@ export function resumenSalas(
         ofiResumen = `Paquete del periodo ${pkg.period + 1} · quedan ${String(left).replace(".", ",")} M`;
       }
     } else if (prePending) {
-      ofiResumen = `Test de Barcelona (8 h) listo · quedan ${String(left).replace(".", ",")} M`;
-      ofiAviso = "Test 8 h";
+      const h = yearOf(s) >= 2027 ? 9 : 8;
+      const sed = yearOf(s) >= 2027 ? "Baréin" : "Barcelona";
+      ofiResumen = `Test de ${sed} (${h} h) listo · quedan ${String(left).replace(".", ",")} M`;
+      ofiAviso = `Test ${h} h`;
     } else if (s.dev) {
       const building = s.dev.parts.filter((p) => p.ready > s.round).length;
       ofiResumen = `Quedan ${String(left).replace(".", ",")} M${building ? ` · ${building} en fábrica` : " · túnel ATR"}`;
@@ -239,8 +234,8 @@ export function ordenSalas2D(s: SeasonState, modo: HubModo): SalaId[] {
 }
 
 /** HTML de la cuadrícula de tarjetas 2D (una por sala). */
-export function tarjetasSalasHtml(s: SeasonState, modo: HubModo, pending: SessionSnapshot | null = null): string {
-  const res = resumenSalas(s, modo, pending);
+export function tarjetasSalasHtml(s: SeasonState, modo: HubModo, pending: SessionSnapshot | null = null, preRes?: Record<SalaId, SalaResumen>): string {
+  const res = preRes ?? resumenSalas(s, modo, pending);
   const ids = ordenSalas2D(s, modo);
   const oddLast = ids.length % 2 === 1 ? ids[ids.length - 1] : null;
   return `<div class="salas-wrap">
@@ -288,8 +283,8 @@ function ctaInfo(s: SeasonState, modo: HubModo, pending: SessionSnapshot | null)
 }
 
 /** HTML de la barra rápida fija abajo: CTA principal, Garaje, Oficina, Prensa, Tablón y «⋯». */
-export function barraRapidaHtml(s: SeasonState, modo: HubModo, pending: SessionSnapshot | null = null): string {
-  const res = resumenSalas(s, modo, pending);
+export function barraRapidaHtml(s: SeasonState, modo: HubModo, pending: SessionSnapshot | null = null, preRes?: Record<SalaId, SalaResumen>): string {
+  const res = preRes ?? resumenSalas(s, modo, pending);
   const cta = ctaInfo(s, modo, pending);
   const dot = (r: SalaResumen) => (r.aviso ? `<i class="qdot${r.urgente ? " red" : ""}" aria-hidden="true"></i>` : "");
   const moreUrg = !!(res.hospitality.urgente || res.direccion.urgente || res.salida.urgente);

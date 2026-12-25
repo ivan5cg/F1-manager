@@ -125,7 +125,6 @@ export const INTERMEDIOS: Record<Intermedio, Partial<CompoundSpec>> = {
 };
 /** Máxima media (°C) a partir de la cual Pirelli lleva el intermedio cálido. */
 export const INTERMEDIO_CALIDO_T = 28;
-export const intermedioFor = (maxima: number): Intermedio => (maxima >= INTERMEDIO_CALIDO_T ? "calido" : "fresco");
 
 /**
  * Pone en duro, medio y blando los tres compuestos del circuito (de duro a blando, p. ej. ["C1","C2","C3"]) y el
@@ -138,6 +137,7 @@ export function applyNomination(cs?: readonly string[] | null, inter?: string | 
   const key = `${cs?.join(",") ?? ""}|${it}`;
   if (key === nominated) return;
   nominated = key;
+  gripRef = 0;
   Object.assign(COMPOUNDS.I, GENERIC.I, INTERMEDIOS[it]);
   for (const c of DRY) Object.assign(COMPOUNDS[c], GENERIC[c], { pirelli: undefined });
   // tres compuestos distintos de la gama; se ordenan de duro a blando por si el JSON los trae en otro orden
@@ -248,7 +248,6 @@ export function testAllocation(): TyreSet[] {
 }
 
 export const setWear = (t: TyreSet) => Math.max(t.F.wear, t.R.wear);
-export const isNew = (t: TyreSet) => t.laps === 0;
 
 /** Mantas: al montar un juego (nuevo o usado) sale a 70 °C. La goma rasgada de un juego usado sigue
  * ahí, aunque al enfriarse y volver a calentarse parte de los rollitos se suelta. */
@@ -416,12 +415,26 @@ const BLISTER_GEN = 0.0009;
 /** Avanza el estado de un juego dt segundos. lapRef: duración de vuelta de referencia. */
 export function updateSet(t: TyreSet, env: TyreEnv, dt: number, lapRef: number, hidden: HiddenTyre): void {
   const sp = COMPOUNDS[t.c];
+  const isDry = t.c === "S" || t.c === "M" || t.c === "H";
   const wet = Math.min(1, env.water / 0.8);
   // en pista verde la goma no "engancha" en el asfalto: el neumático desliza más y se rasga más
   const green = 1 + 1.6 * (1 - clamp(env.rubber ?? 1, 0, 1));
   // con agua la banda desliza sobre una película que la lubrica: no se rasga
   const dry = Math.max(0, 1 - env.water / 0.25);
   const rough = env.rough ?? 1;
+  const sqrtRough = Math.sqrt(rough);
+  const trackHeatW = isDry ? clamp(1 + (env.trackT - 34) * 0.013, 0.74, 1.35) : 1;
+  const waterW = waterWear(t.c, env.water);
+  const bWear = baseWear(t.c);
+  const gT = grainT(t.c);
+  const bT = blisterT(t.c);
+  const pushPow = Math.pow(env.push, 1.6);
+  const commonRate = (bWear * hidden.wearMult[t.c] * env.abrasiveness * env.carWear * pushPow * trackHeatW * waterW) / lapRef;
+  const pushWarm = 0.45 * (env.push - 1);
+  const pushSurf = 35 * (env.push - 1);
+  const wetCool = wet * sp.cooling;
+  const optHalf = sp.opt + sp.window * 0.5;
+  const eqBase = 14.4 + 0.30 * (env.trackT - 32) + 0.15 * env.airT + hidden.thermalOffset - 34 * wetCool;
   for (let k = 0; k < 2; k++) {
     const front = k === 0;
     const a = front ? t.F : t.R;
@@ -429,29 +442,25 @@ export function updateSet(t: TyreSet, env: TyreEnv, dt: number, lapRef: number, 
     const slideX = (front ? env.slideF : env.slideR) ?? 0;
     // apretar calienta, pero menos que proporcional (el piloto gestiona la temperatura); la carcasa acopla al asfalto
     // de forma moderada (14,4 + 0,30×(trackT−32), igual a 32 °C: evita congelar a 15 °C y sobrecalentar en Q a 52 °C)
-    const e = eLoc * (1 + 0.45 * (env.push - 1));
-    const eq = 14.4 + 0.30 * (env.trackT - 32) + 0.15 * env.airT + 79 * Math.min(e, 2.2) + hidden.thermalOffset - 34 * wet * sp.cooling + (front ? 11 : -2);
+    const e = eLoc * (1 + pushWarm);
+    const eq = eqBase + 79 * Math.min(e, 2.2) + (front ? 11 : -2);
     a.tBulk += ((eq - a.tBulk) * dt) / 32;
     // deslizar calienta la superficie (el aire sucio hace patinar el delantero y lo recalienta)
-    const surfEq = a.tBulk + 30 * (eLoc - 1) + 35 * (env.push - 1) + 12 * slideX - 12 * wet * sp.cooling;
+    const surfEq = a.tBulk + 30 * (eLoc - 1) + pushSurf + 12 * slideX - 12 * wetCool;
     a.tSurf += ((surfEq - a.tSurf) * dt) / 2.5;
     const tTread = treadT(a);
 
-    const over = a.tBulk - (sp.opt + sp.window * 0.5);
+    const over = a.tBulk - optHalf;
     // el calor gasta más goma, pero sin dispararse; el desgaste en frío ya lo aporta el graining (GRAIN_TEAR)
     const wMult = over > 0 ? Math.exp(over / 30) : 1;
-    // sensibilidad térmica del asfalto (global 2026): pistas frías (<25 °C) desgastan menos; calientes (>42 °C), bastante más
-    const trackHeatW = DRY.includes(t.c) ? clamp(1 + (env.trackT - 34) * 0.013, 0.74, 1.35) : 1;
-    const waterW = waterWear(t.c, env.water);
-    const axleShare = front ? env.eF : env.eR;
-    const rate = (baseWear(t.c) * hidden.wearMult[t.c] * env.abrasiveness * env.carWear * axleShare * Math.pow(env.push, 1.6) * wMult * trackHeatW * waterW) / lapRef;
+    const rate = commonRate * eLoc * wMult;
     // con ampollas se arrancan trozos; con graining la banda patina sobre los rollitos y se gasta más
     a.wear = clamp(a.wear + rate * dt * (1 + 0.8 * a.blister + 0.3 * a.grain), 0, 1);
 
     // --- graining: frío × deslizamiento. El deslizamiento crece con la energía de la curva y, mucho,
     // con apretar (al cuadrado: atacar con el neumático frío es lo que más lo rasga)
     // por debajo de ~15 °C del umbral ya no rasga más: lo que limita entonces es cuánto desliza
-    const cold = Math.min(1.5, (grainT(t.c) - tTread) / 10);
+    const cold = Math.min(1.5, (gT - tTread) / 10);
     let gen = 0;
     if (cold > 0 && dry > 0) {
       const slip = Math.max(0, eLoc - 0.7) * env.push * env.push + 1.5 * slideX;
@@ -460,15 +469,15 @@ export function updateSet(t: TyreSet, env: TyreEnv, dt: number, lapRef: number, 
     }
     // limpieza: hace falta banda caliente (goma blanda que se deja arrastrar) y carga; el asfalto
     // abrasivo la limpia antes. Es proporcional a lo que hay (los rollitos se van arrancando)
-    const warm = clamp((tTread - (grainT(t.c) - 6)) / 15, 0, 1.5);
+    const warm = clamp((tTread - (gT - 6)) / 15, 0, 1.5);
     const clean = a.grain * GRAIN_CLEAN * warm * env.abrasiveness * Math.min(1.6, Math.max(0.2, eLoc));
     a.grain = clamp(a.grain + (gen - clean) * dt, 0, 1);
 
     // --- ampollas: banda por encima de su temperatura crítica (pico de energía en curva, bloqueos)
     // con la carcasa ya caliente, que no deja salir ese calor hacia dentro
-    const hot = tTread - blisterT(t.c);
-    const soak = clamp((a.tBulk - (sp.opt + sp.window * 0.5)) / sp.window, 0, 2);
+    const hot = tTread - bT;
+    const soak = clamp((a.tBulk - optHalf) / sp.window, 0, 2);
     if (hot > 0 && soak > 0)
-      a.blister = Math.min(1, a.blister + dt * BLISTER_GEN * sp.blisterK * Math.pow(hot / 8, 1.5) * soak * Math.sqrt(rough));
+      a.blister = Math.min(1, a.blister + dt * BLISTER_GEN * sp.blisterK * Math.pow(hot / 8, 1.5) * soak * sqrtRough);
   }
 }

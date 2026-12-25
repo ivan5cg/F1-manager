@@ -1,5 +1,5 @@
 import { precargarPiezas } from "./precarga3d";
-import { $, esc, fmtLap, fmtStep, fmtStepRange, fmtClock, tyreHtml, setLabel, sheet, dirName, flagHtml, lifeLeft, wearColor, groupSets, keepAwake, setBack, closeTopSheet, closeAllSheets, anySheetOpen, haptic, HAPTIC } from "./common";
+import { $, esc, fmtLap, fmtStep, fmtStepRange, fmtClock, tyreHtml, setLabel, sheet, dirName, flagHtml, lifeLeft, wearColor, groupSets, keepAwake, setBack, closeTopSheet, closeAllSheets, anySheetOpen, haptic, HAPTIC, confirmSheet } from "./common";
 import { setLastPhotos, type Photo } from "./photos";
 import { CIRCUITS } from "./data";
 import { puLife, puPowerLife } from "../sim/powerunit";
@@ -22,8 +22,9 @@ import { createLobato } from "./lobato";
 import { createExperta, EXPERTA } from "./experta";
 import { createVoces, voiceOf, Orden } from "./voces";
 import { moralLabel } from "../sim/morale";
+import { usaReconstruidos } from "./map3d/reconstruidos";
 import { createAudio, type CarHeard, type PitStopHeard, type OnboardAudioFx } from "./audio";
-import { saveSession, loadPrefs, savePrefs, setParked, PausePrefs, SPEEDS, aplicaTema, TEMAS, type Tema } from "./store";
+import { saveSession, loadPrefs, savePrefs, setParked, PausePrefs, SPEEDS } from "./store";
 
 type TowerMode = "int" | "gap" | "last" | "tyre";
 
@@ -132,7 +133,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     <div class="main"><div class="bigban" id="bigban" aria-live="polite"></div>
       <div class="leftcol"><div class="tower" id="tower"></div><div class="toast" id="toast" title="Dirección de carrera y meteo"></div></div>
       <div class="side${race ? "" : " timed"}">
-        <div class="mapbox"><canvas id="map" title="Toca un coche para seguirlo.${sess.aidShort ? ` Línea discontinua: zona de ${sess.aidShort === "DRS" ? "DRS" : "modo adelantamiento"} ·` : ""} naranja: frenada donde se adelanta${race ? " · círculo discontinuo: dónde estaría tu piloto si parase ahora" : ""}"></canvas><canvas id="map3d" hidden aria-label="Mapa 3D"></canvas><div class="lbl3d" id="lbl3d" hidden></div><div class="drvchips" id="drvchips"></div><div class="selchip" id="selchip"></div><button class="perf3" id="perf3" hidden title="Rendimiento del mapa 3D. Toca para cambiar la calidad (automática, 0, 1, 2, 3)"></button><div class="flyov" id="flyov"></div><div class="tvg" id="tvg" hidden></div><div class="bighud" id="bighud" hidden><div class="minitower" id="minitower"></div><div class="bigbar" id="bigbar"></div></div><div class="obmini" id="obmini" hidden aria-hidden="true"></div><button class="camb" id="camb" title="Cámara: en 2D sigue al coche; en 3D abre el menú de cámaras" aria-label="Cámara" aria-expanded="false"><svg viewBox="0 0 20 16" width="20" height="16" aria-hidden="true"><rect x="1" y="3" width="13" height="10" rx="2" fill="currentColor"/><path d="M14.5 7 19 4.5v7L14.5 9z" fill="currentColor"/></svg><span id="camn"></span></button><div class="campop" id="campop" hidden role="menu" aria-label="Cámaras 3D"></div><button class="repb" id="repb" hidden title="Volver a ver el último percance a cámara lenta" aria-label="Repetición del último percance">↺</button><button class="m3b" id="m3b" title="Cambia entre el mapa 2D y el 3D" aria-label="Mapa en 3D" aria-pressed="false">3D</button><button class="bigb" id="bigb" title="Amplía el mapa sobre la clasificación" aria-label="Ampliar el mapa" aria-pressed="false"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="2"/></svg></button></div>
+        <div class="mapbox"><canvas id="map" title="Toca un coche para seguirlo.${sess.aidShort ? ` Línea discontinua: zona de ${sess.aidShort === "DRS" ? "DRS" : "modo adelantamiento"} ·` : ""} naranja: frenada donde se adelanta${race ? " · círculo discontinuo: dónde estaría tu piloto si parase ahora" : ""}"></canvas><canvas id="map3d" hidden aria-label="Mapa 3D"></canvas><div class="carga3d" id="carga3d" role="status" hidden>Preparando el 3D<i></i></div><div class="lbl3d" id="lbl3d" hidden></div><div class="drvchips" id="drvchips"></div><div class="selchip" id="selchip"></div><button class="perf3" id="perf3" hidden title="Rendimiento del mapa 3D. Toca para cambiar la calidad (automática, 0, 1, 2, 3)"></button><div class="flyov" id="flyov"></div><div class="tvg" id="tvg" hidden></div><div class="bighud" id="bighud" hidden><div class="minitower" id="minitower"></div><div class="bigbar" id="bigbar"></div></div><div class="obmini" id="obmini" hidden aria-hidden="true"></div><button class="camb" id="camb" title="Cámara: en 2D sigue al coche; en 3D abre el menú de cámaras" aria-label="Cámara" aria-expanded="false"><svg viewBox="0 0 20 16" width="20" height="16" aria-hidden="true"><rect x="1" y="3" width="13" height="10" rx="2" fill="currentColor"/><path d="M14.5 7 19 4.5v7L14.5 9z" fill="currentColor"/></svg><span id="camn"></span></button><div class="campop" id="campop" hidden role="menu" aria-label="Cámaras 3D"></div><button class="repb" id="repb" hidden title="Volver a ver el último percance a cámara lenta" aria-label="Repetición del último percance">↺</button><button class="m3b" id="m3b" title="Cambia entre el mapa 2D y el 3D" aria-label="Mapa en 3D" aria-pressed="false">3D</button><button class="bigb" id="bigb" title="Amplía el mapa sobre la clasificación" aria-label="Ampliar el mapa" aria-pressed="false"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="2"/></svg></button></div>
         <canvas id="gapstrip" class="gapstrip" title="${race ? "Toda la parrilla en una vuelta: el líder a la izquierda. El círculo discontinuo es dónde saldría tu piloto si parase ahora." : "Coches en pista alrededor de tu piloto, o de la salida de boxes si los tuyos están en el garaje (en segundos): los de delante a la derecha, los de detrás a la izquierda. Brillantes: en vuelta lanzada; apagados: vuelta de salida, de enfriamiento o de entrada."}"></canvas>
         <div class="wxbox" id="wx"></div>
         <div id="lapban"></div>
@@ -214,7 +215,6 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     if (!b) return;
     buzz(HAPTIC.tap);
     if (b.dataset.ff) fastForward();
-    else if (b.dataset.d) stepSpeed(Number(b.dataset.d));
     else setSpeed(Number(b.dataset.v));
   };
   $("#menu").onclick = () => menuSheet();
@@ -289,6 +289,8 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     return mine().some((c) => new RegExp(`\\b${c.d.abrev}\\b`).test(e.text));
   };
   const noteHtml = (n: Note, hint: boolean) => `<div class="rm ${n.cls}${hint ? " pend" : ""}"><div class="row" style="gap:0"><span class="tab">${n.tab}</span>${hint ? `<span class="hint">▶ Seguir</span>` : ""}</div><div class="bar">${clean(n.html)}</div></div>`;
+  const _htmlCache = new WeakMap<Element, string>();
+  const setHtml = (el: Element, h: string) => { if (_htmlCache.get(el) !== h) { _htmlCache.set(el, h); el.innerHTML = h; } };
   let lastLeft = "", lastRight = "";
   function renderMessages() {
     const now = performance.now();
@@ -315,7 +317,24 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     const items: string[] = [];
     if (pend.right) items.push(noteHtml(pend.right, true));
     else if (temp.right) items.push(noteHtml(temp.right, false));
-    const evs = sess.events.filter((e) => e.kind !== "control" && e.kind !== "weather" && isMineEv(e) && !staleAdvice(e)).slice(-6).reverse();
+    const lastAdvT = new Map<number, number>();
+    for (let i = 0; i < sess.events.length; i++) {
+      const ev = sess.events[i];
+      if (ev.carId !== undefined && (/Estratega/.test(ev.text) || /entra a boxes/.test(ev.text))) {
+        const prev = lastAdvT.get(ev.carId) ?? -Infinity;
+        if (ev.t > prev) lastAdvT.set(ev.carId, ev.t);
+      }
+    }
+    const evs: RaceEvent[] = [];
+    for (let i = sess.events.length - 1; i >= 0 && evs.length < 4; i--) {
+      const e = sess.events[i];
+      if (e.kind === "control" || e.kind === "weather" || !isMineEv(e)) continue;
+      if (/Estratega/.test(e.text) && e.carId !== undefined) {
+        const c = sess.carById(e.carId);
+        if ((lastAdvT.get(e.carId) ?? -Infinity) > e.t || !c.advice || sess.leaderLap + 1 - e.lap >= 2 || c.loc === "out") continue;
+      }
+      evs.push(e);
+    }
     for (const e of evs) {
       if (pend.right && e.text === pend.right.html) continue;
       const age = race ? Math.max(0, sess.leaderLap + 1 - e.lap) : 0;
@@ -326,16 +345,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     if (rh !== lastRight) {
       lastRight = rh;
       tk.innerHTML = rh;
-      while (tk.children.length > 1 && tk.scrollHeight > tk.clientHeight + 1) tk.lastElementChild!.remove();
     }
-  }
-
-  /** Un consejo del estratega ya no vale si el piloto ha parado desde entonces, hay otro más nuevo o han pasado 2 vueltas. */
-  function staleAdvice(e: RaceEvent) {
-    if (!/Estratega/.test(e.text) || e.carId === undefined) return false;
-    const c = sess.carById(e.carId);
-    const newer = sess.events.some((x) => x !== e && x.carId === e.carId && x.t > e.t && (/Estratega/.test(x.text) || /entra a boxes/.test(x.text)));
-    return newer || !c.advice || sess.leaderLap + 1 - e.lap >= 2 || c.loc === "out";
   }
 
   // ----------------------------------------------------- avisos grandes (como en la tele)
@@ -765,16 +775,20 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     if (on && !m3) {
       m3busy = true;
       $("#m3b").classList.add("busy");
+      $("#carga3d").hidden = false;
       try {
         void precargarPiezas("kit");
         const mod = await import("./map3d");
         if (ended) return;
         const env = await mod.loadTrackEnv(track.id);
         if (ended) return;
-        // el recuadro tiene que estar visible para que el lienzo coja su tamaño
+        // El lienzo ocupa ya su sitio, para coger su tamaño, pero transparente: debajo se sigue viendo el 2D.
+        $("#map3d").classList.add("preparando");
         $("#map3d").hidden = false;
-        // dejar pintar el estado de carga antes de construir la escena
-        await new Promise<void>((r) => requestAnimationFrame(() => r()));
+        drawMap();
+        // Construir la escena para la página un rato. Un solo fotograma de espera no basta: su función se llama antes de pintar.
+        for (let i = 0; i < 2; i++) await new Promise<void>((r) => requestAnimationFrame(() => r()));
+        await new Promise<void>((r) => setTimeout(r, 30));
         if (ended) return;
         ctxLost3d = false;
         m3 = mod.createMap3d({
@@ -806,11 +820,18 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       } finally {
         m3busy = false;
         document.getElementById("m3b")?.classList.remove("busy");
+        const aviso = document.getElementById("carga3d");
+        if (aviso) aviso.hidden = true;
       }
     }
     if (ended) return;
     view3d = on && !!m3;
-    $("#map").hidden = view3d; $("#map3d").hidden = !view3d; $("#lbl3d").hidden = !view3d;
+    // el 2D se queda debajo hasta que acaba el fundido del 3D (.preparando en style.css)
+    const funde = view3d && $("#map3d").classList.contains("preparando");
+    $("#map3d").classList.remove("preparando");
+    if (funde) setTimeout(() => { if (!ended && view3d) $("#map").hidden = true; }, 450);
+    else $("#map").hidden = view3d;
+    $("#map3d").hidden = !view3d; $("#lbl3d").hidden = !view3d;
     $("#m3b").classList.toggle("on", view3d); $("#m3b").setAttribute("aria-pressed", String(view3d));
     if (view3d) { m3!.setCamera("circuito"); m3!.resize(); m3!.idle(); cam3d("circuito"); } else { cam3d(""); drawMap(); }
     renderPerf();
@@ -858,7 +879,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     const el = document.getElementById("drvchips");
     if (!el) return;
     const html = mine().map((c) => `<button type="button" class="dchip${selId === c.id ? " on" : ""}${c.loc === "out" ? " out" : ""}" data-drv="${c.id}" aria-pressed="${selId === c.id}" title="Seguir a ${esc(c.d.abrev)}"><i style="background:${c.team.color}"></i><span>${esc(c.d.abrev)}</span></button>`).join("");
-    if (el.innerHTML !== html) el.innerHTML = html;
+    setHtml(el, html);
   }
   $("#drvchips").addEventListener("click", (e) => {
     const b = (e.target as HTMLElement | null)?.closest("[data-drv]") as HTMLElement | null;
@@ -892,7 +913,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     const needSep = extras.some((c) => ord.indexOf(c) > 3);
     const mtHtml = ord.slice(0, 3).map(rowHtml).join("") + (needSep ? `<div class="mt-sep"></div>` : "") + extras.map(rowHtml).join("");
     const mt = $("#minitower");
-    if (mt.innerHTML !== mtHtml) mt.innerHTML = mtHtml;
+    setHtml(mt, mtHtml);
 
     const myCars = mine();
     const sel = selCar();
@@ -904,7 +925,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     const barHtml = `<button type="button" id="bigpp" class="pp${paused ? " go" : ""}" aria-label="Pausa o seguir" ${skipping ? "disabled" : ""}>${paused ? ICON.play : ICON.pause}</button>`
       + `<button type="button" id="bigbox" class="bigbox${boxCls}" ${boxDis ? "disabled" : ""}>${esc(boxLabel)}</button>`;
     const bar = $("#bigbar");
-    if (bar.innerHTML !== barHtml) bar.innerHTML = barHtml;
+    setHtml(bar, barHtml);
   }
   $("#minitower").addEventListener("click", (e) => {
     const row = (e.target as HTMLElement | null)?.closest(".mtr[data-id]") as HTMLElement | null;
@@ -983,11 +1004,12 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
   const my = (y: number) => mapOy - y * mapScale;
   // capa de lluvia del mapa (mismo campo que el radar), se recalcula cada pocos segundos de sesión
   const rainLayer = document.createElement("canvas");
-  let rainLayerT = -1, rainLayerOn = false, rainNow = 0;
+  let rainLayerT = -1, rainLayerReal = 0, rainLayerOn = false, rainNow = 0;
   function updateRainLayer(cv: HTMLCanvasElement) {
     if (cv.width < 20 || cv.height < 20) { rainLayerOn = false; return; }
-    if (rainLayerT >= 0 && Math.abs(sess.wall - rainLayerT) < 4) return;
-    rainLayerT = sess.wall;
+    const nowR = performance.now();
+    if (rainLayerT >= 0 && (Math.abs(sess.wall - rainLayerT) < 4 || nowR - rainLayerReal < 400)) return;
+    rainLayerT = sess.wall; rainLayerReal = nowR;
     const S = 110, H = Math.max(8, Math.round((S * cv.height) / cv.width));
     // siempre en la vista base: con la cámara se dibuja ampliada
     const R = cv.width / 2 / bScale / 1000; // km
@@ -1581,7 +1603,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     }
     const html = `<span class="posbox mono">${pos}</span><span class="nm"><span class="teamdot" style="background:${c.team.color}"></span>${c.d.abrev}</span><span class="in">${tyre}<span>${info}</span></span><span class="x" title="Dejar de seguir">✕</span>`;
     el.classList.add("on");
-    if (el.innerHTML !== html) el.innerHTML = html;
+    setHtml(el, html);
   }
   $("#selchip").onclick = () => select(null);
 
@@ -1669,12 +1691,10 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     else head = SESSION_NAMES[kind];
     // tema limpio, modo Neumático: sin pastilla; la ruedita enseña la vida que le queda (aro que se vacía) y
     // las vueltas se colorean solo en los extremos: verde recién puesto, naranja al final, rojo pasado el límite
-    const limpio = temaLimpio();
     const tyreLaps = (c: Car) => { const v = tyreVida(c); return `<small class="tv ${v.cls}" title="${v.tip}">${c.tyres!.laps}</small>`; };
     const tyreRing = (c: Car) => { const t = c.tyres!, v = tyreVida(c); return `<span class="tyre tw" style="--tc:${COMPOUNDS[t.c].color};--v:${Math.round(v.frac * 100)}%" title="${v.tip}">${t.c}</span>`; };
     // neumático actual como en la tele: pastilla con el compuesto y las vueltas que lleva
-    const cmpName: Record<Compound, string> = { S: "Blando", M: "Medio", H: "Duro", I: "Inter", W: "Lluvia" };
-    const tyreNow = (c: Car) => (c.tyres && tyreSeen(c) && (race || c.loc !== "garage") ? (limpio ? tyreLaps(c) : `<span class="cmp fom-skew cmp-${c.tyres.c}" style="background:${COMPOUNDS[c.tyres.c].color}">${cmpName[c.tyres.c]}</span><small>${c.tyres.laps}</small>`) : "");
+    const tyreNow = (c: Car) => (c.tyres && tyreSeen(c) && (race || c.loc !== "garage") ? tyreLaps(c) : "");
     let html = `<div class="th"><span class="tab">${head}</span><span class="grow"></span>${wide ? "" : `<button>${names[mode]}</button>`}<button data-w="1">${wide ? "⤡ Mapa" : "⤢"}</button></div>`;
     if (wide) html += race
       ? `<div class="trh"><span class="p"></span><span class="n">Piloto</span><span class="w">Int.</span><span class="w">Líder</span><span class="l">Última</span><span class="s">S1</span><span class="s">S2</span><span class="s">S3</span><span class="t">Neu</span><span class="k">P</span></div>`
@@ -1685,7 +1705,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     rows.forEach(({ car: c, gap, interval, lapsDown }, i) => {
       if (i === cutAt) html += `<div class="cut"></div>`;
       const seen = !!c.tyres && tyreSeen(c) && (race || c.loc !== "garage");
-      const tyre = seen ? (limpio && (mode === "tyre" || wide) ? tyreRing(c) : tyreHtml(c.tyres!.c)) : "";
+      const tyre = seen ? ((mode === "tyre" || wide) ? tyreRing(c) : tyreHtml(c.tyres!.c)) : "";
       // pelea: a menos de un segundo del de delante, los dos en pista y en la misma vuelta
       const prev = rows[i - 1];
       const fight = race && started && prev && c.loc === "track" && prev.car.loc === "track" && prev.lapsDown === lapsDown && interval > 0 && interval < 1;
@@ -1698,11 +1718,11 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
         if (race) {
           const iv = c.loc === "out" ? "OUT" : i === 0 ? "—" : lapsDown > 0 ? `+${lapsDown}V` : `+${Math.max(0, interval).toFixed(1)}`;
           const gp = c.loc === "out" || i === 0 ? "" : lapsDown > 0 ? `+${lapsDown}V` : `+${Math.max(0, gap).toFixed(1)}`;
-          cells = `<span class="w mono">${iv}</span><span class="w mono">${gp}</span><span class="l mono">${lastLap(c)}</span>${sectorCells(c)}<span class="t">${tyre}${limpio && seen ? tyreLaps(c) : `<span class="small mono">${c.tyres ? c.tyres.laps : ""}</span>`}</span><span class="k mono">${c.stops}</span>`;
+          cells = `<span class="w mono">${iv}</span><span class="w mono">${gp}</span><span class="l mono">${lastLap(c)}</span>${sectorCells(c)}<span class="t">${tyre}${seen ? tyreLaps(c) : `<span class="small mono">${c.tyres ? c.tyres.laps : ""}</span>`}</span><span class="k mono">${c.stops}</span>`;
         } else {
           const b = quali ? c.bestByPart[c.eliminated ? c.elimPart! : sess.part] : c.best;
           const has = b !== undefined && isFinite(b);
-          cells = `<span class="l mono ${has && b === sessBest ? "purple" : ""}">${has ? fmtLap(b) : "—"}</span><span class="w mono">${has && i > 0 && isFinite(gap) ? `+${gap.toFixed(3)}` : ""}</span><span class="l mono">${lastLap(c)}</span>${sectorCells(c)}<span class="t">${tyre}${limpio && seen ? tyreLaps(c) : `<span class="small mono">${c.tyres ? c.tyres.laps : ""}</span>`}</span><span class="k mono">${c.sessionLaps}</span>`;
+          cells = `<span class="l mono ${has && b === sessBest ? "purple" : ""}">${has ? fmtLap(b) : "—"}</span><span class="w mono">${has && i > 0 && isFinite(gap) ? `+${gap.toFixed(3)}` : ""}</span><span class="l mono">${lastLap(c)}</span>${sectorCells(c)}<span class="t">${tyre}${seen ? tyreLaps(c) : `<span class="small mono">${c.tyres ? c.tyres.laps : ""}</span>`}</span><span class="k mono">${c.sessionLaps}</span>`;
         }
         html += `<div class="${cls}" data-id="${c.id}">${pre}${cells}</span>${whereCell(c)}</div>`;
         return;
@@ -1727,6 +1747,8 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       const tyreCell = race || mode === "tyre" ? tyre : bt ? tyreHtml(bt) : "";
       html += `<div class="${cls}" data-id="${c.id}">${pre}<span class="g mono">${g}</span><span class="t">${tyreCell}</span></span>${whereCell(c)}</div>`;
     });
+    if (_htmlCache.get(towerEl) === html) return;
+    _htmlCache.set(towerEl, html);
     towerEl.innerHTML = html;
     animateTower();
   }
@@ -1773,9 +1795,10 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     }
     const mu = document.getElementById("bdg-muro");
     if (mu) {
-      const adv = race && mine().some((c) => c.loc === "track" && !!c.advice && !c.pitRequest);
+      const planBOn = race && mine().some((c) => c.loc === "track" && c.planB?.estado === "ofrecido");
+      const adv = planBOn || (race && mine().some((c) => c.loc === "track" && !!c.advice && !c.pitRequest));
       mu.hidden = !adv;
-      mu.parentElement?.setAttribute("title", adv ? "El estratega recomienda parar" : "Muro de boxes");
+      mu.parentElement?.setAttribute("title", planBOn ? "Plan B disponible en el Muro" : adv ? "El estratega recomienda parar" : "Muro de boxes");
     }
     const rd = document.getElementById("bdg-rad");
     if (rd) {
@@ -1899,14 +1922,10 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     const pistaHtml = `<span class="mono" title="Temperatura del asfalto">${T}°</span><span class="wxsec grow">${sw.map((x, k) => `<div title="S${k + 1}: ${x.toFixed(2)} mm · agarre ${pctTxt(secPct[k])}" style="background:${segCol(x, secPct[k])}">${x >= 0.005 ? x.toFixed(2) : ""}</div>`).join("")}</span><span class="mono small wxg${wMax > 0.05 ? " wet" : rub < 0.3 ? " verde" : ""}"><span class="wxw">${wState} </span>${pctTxt(lapPct)}${lossS >= 0.05 ? `<span class="wxw dim"> +${lossS.toFixed(1).replace(".", ",")}s</span>` : ""}</span>${wMax > 0.05 ? tyreHtml(best) : ""}`;
     const pistaTitle = `Agarre de la pista frente a la mejor posible (seca, a su temperatura y con toda la goma), con el compuesto que mejor va: ${COMPOUNDS[best].name.toLowerCase()}. ${wState}: ${lossS >= 0.05 ? `+${lossS.toFixed(1)} s por vuelta` : "lo mejor posible"}. Goma en la trazada: ${Math.round(rub * 100)} %. Asfalto a ${T} °C.`;
     // tema limpio: hora, aire y cielo en tres celdas con su rótulo encima, y la pista debajo a lo ancho
-    if (document.documentElement.dataset.tema === "limpio") {
-      $("#wx").innerHTML = `<div class="wxc"><i>Hora</i><b class="sky">${fmtHour(w.clock)}${skyIcon(w.cloud, rAvg, w.clock)}</b></div>
-        <div class="wxc"><i>Aire</i><b class="sky" title="Temperatura del aire y viento">${w.airT.toFixed(0)}°<span class="dim">${arrow}${Math.round(wn.speed)}</span></b></div>
-        ${cieloLimpio(rMax, rAvg, sw, skyTxt)}
-        <div class="wxc wxp" title="${pistaTitle}"><i>Pista</i><b>${pistaHtml}</b></div>`;
-    } else $("#wx").innerHTML = `<span class="tab">Hora</span><span class="bar mono"><span class="sky">${fmtHour(w.clock)}${skyIcon(w.cloud, rAvg, w.clock)}</span><span title="Temperatura del aire">${w.airT.toFixed(0)}°<span class="wxw dim"> aire</span></span><span class="grow"></span><span class="sky" title="Viento">${arrow}${Math.round(wn.speed)}<span class="wxw">${sub("&nbsp;km/h")}</span></span></span>
-      <span class="tab">Cielo</span><span class="bar wxsky">${skyTxt}</span>
-      <span class="tab">Pista</span><span class="bar" title="${pistaTitle}">${pistaHtml}</span>`;
+    $("#wx").innerHTML = `<div class="wxc"><i>Hora</i><b class="sky">${fmtHour(w.clock)}${skyIcon(w.cloud, rAvg, w.clock)}</b></div>
+      <div class="wxc"><i>Aire</i><b class="sky" title="Temperatura del aire y viento">${w.airT.toFixed(0)}°<span class="dim">${arrow}${Math.round(wn.speed)}</span></b></div>
+      ${cieloLimpio(rMax, rAvg, sw, skyTxt)}
+      <div class="wxc wxp" title="${pistaTitle}"><i>Pista</i><b>${pistaHtml}</b></div>`;
     // última vuelta de tu piloto (libres/clasificación): [P][NOMBRE][TIEMPO][+DIF]
     const lb = $("#lapban");
     if (!race) {
@@ -2124,6 +2143,8 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     const html = ((): string => {
       if (c.loc !== "track" || sess.flag === "red") return cell("Si para", "—", "dim");
       const dry = !!c.tyres && DRY.includes(c.tyres.c);
+      // 0. Plan B ofrecido
+      if (c.planB?.estado === "ofrecido") return act("planb", "Plan B", "Activar", "yellow", `Cambiar a ${c.planB.stops} parada(s): ${c.planB.stints.map((x) => COMPOUNDS[x.c].short).join("-")}`);
       // 1. lluvia
       if (rainAlert.kind === "start" && dry && rainAlert.minH <= 15) return cell("Lluvia", `${rainAlert.minH} min`, rainAlert.minH <= 5 ? "redt" : "yellow", `Tu meteorólogo: ${rainAlert.text}`);
       if (rainAlert.kind === "stop" && !dry) return cell("Escampa", rainAlert.text.replace(/^escampa\s*/, ""), "yellow", "Tu meteorólogo: deja de llover en toda la pista");
@@ -2253,7 +2274,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       drvEl.dataset.built = "1";
       drvEl.innerHTML = cars.map((c) => `<div class="dcard" data-card="${c.id}" style="--tc:${c.team.color};--tci:${luminance(c.team.color) > 0.5 ? "#0d1015" : "#ffffff"}"><div class="h"></div><div class="ln"></div><div class="mid"><div class="stats"></div></div><div class="b"></div></div>`).join("");
     }
-    const set = (el: Element, h: string) => { if (el.innerHTML !== h) el.innerHTML = h; };
+    const set = setHtml;
     cars.forEach((c, i) => {
       if (race) anotaTanda(c);
       const card = drvEl.querySelector<HTMLElement>(`[data-card="${c.id}"]`)!;
@@ -2273,7 +2294,12 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
         const onTrack = c.loc === "track";
         const pb = onTrack && !c.pitRequest ? planBox(c) : null;
         const lbl = c.pitRequest ? "BOX ✓" : pb ? `BOX ${tyreHtml(pb.comp)}` : "BOX";
-        btns = `<div class="pads" role="group" aria-label="Ritmo">${pads}</div><button class="bx${c.pitRequest ? " yellow" : ""}" data-a="${pb ? "boxplan" : "box"}" data-i="${i}" ${onTrack ? "" : "disabled"} title="${pb ? `Parar al final de esta vuelta con ${COMPOUNDS[pb.comp].name.toLowerCase()}, como dice el plan` : "Parada"}">${lbl}</button><button class="bxm" data-a="box" data-i="${i}" ${onTrack ? "" : "disabled"} aria-label="Elegir los neumáticos de la parada" title="Elegir neumáticos y tipo de parada">▾</button>`;
+        const engTag = ["E0", "E1", "E2"][c.engine];
+        const ersPct = sess.ersLabel ? Math.round((c.soc / SOC_MAX) * 100) : null;
+        const ersBtn = ersPct !== null ? `<button class="eq mono" data-a="ers" data-i="${i}" title="${c.autoErs ? "ERS en Auto" : ERS_NAMES[c.ers]}">${c.autoErs ? "A" : ["R", "N", "Q"][c.ers]}·${ersPct}%</button>` : "";
+        const engBtn = `<button class="eq mono" data-a="eng" data-i="${i}" title="Motor: ${ENGINE_NAMES[c.engine]}">${engTag}</button>`;
+        const fightTag = sess.autoFight && c.autoPush && c.push >= 3 ? `<span class="small yellow" title="Lucha automática activa">⚔</span>` : "";
+        btns = `<div class="pads" role="group" aria-label="Ritmo">${pads}</div>${fightTag}${engBtn}${ersBtn}<button class="bx${c.pitRequest ? " yellow" : ""}" data-a="${pb ? "boxplan" : "box"}" data-i="${i}" ${onTrack ? "" : "disabled"} title="${pb ? `Parar al final de esta vuelta con ${COMPOUNDS[pb.comp].name.toLowerCase()}, como dice el plan` : "Parada"}">${lbl}</button><button class="bxm" data-a="box" data-i="${i}" ${onTrack ? "" : "disabled"} aria-label="Elegir los neumáticos de la parada" title="Elegir neumáticos y tipo de parada">▾</button>`;
       } else if (c.auto) btns = `<button data-a="auto" data-i="${i}">Tomar el mando</button>`;
       else {
         const team = `<button class="eq" data-a="auto" data-i="${i}" title="Que el equipo lleve el programa">Equipo</button>`;
@@ -2307,7 +2333,10 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     if (a === "averia" && c.fault) { buzz(HAPTIC.tap); const lim = c.fault.lvl > 0.7 ? 0 : 1; ritmoOrden(c, () => { c.autoPush = false; c.engine = 0; c.push = Math.min(c.push, lim); }); }
     if (a === "cuidar") { buzz(HAPTIC.tap); ritmoOrden(c, () => { c.autoPush = false; c.push = Math.min(c.push, 1); }); }
     if (a === "defender") { buzz(HAPTIC.tap); c.fight = "defend"; defensaPedida.add(c.id); ordenRadio(c, "defender"); }
-    if (a === "averia" || a === "cuidar" || a === "defender" || a === "boxplan") alertMemo.delete(c.id);
+    if (a === "planb") { buzz(HAPTIC.tap); if (sess.activatePlanB(c)) showToast(`📋 ${c.d.abrev}: Plan B activado`, 3000, "Muro"); }
+    if (a === "eng") { buzz(HAPTIC.tap); c.engine = (c.engine + 1) % 3; }
+    if (a === "ers") { buzz(HAPTIC.tap); if (c.autoErs) { c.autoErs = false; c.ers = 2; c.ersHasta = undefined; } else if (c.ers === 2) { c.ers = 0; } else { c.autoErs = true; c.ersHasta = undefined; } }
+    if (a === "planb" || a === "averia" || a === "cuidar" || a === "defender" || a === "boxplan") alertMemo.delete(c.id);
     if (a === "red") redSheet(c);
     if (a === "go") quali ? qualiSheet(c) : practiceSheet(c);
     if (a === "in") { sess.abortRun(c); showToast(`📻 ${c.d.abrev}: "Entendido, entro a boxes."`, 2500); }
@@ -2566,19 +2595,6 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
   // «Equilibrado» no cabe en un botón de un sexto de móvil
   const ERS_SHORT = ERS_NAMES.map((n) => (n === "Equilibrado" ? "Equilib." : n));
   /**
-   * Batería: «Auto» (el ingeniero decide en cada minisector), y dos órdenes de dos vueltas que vuelven solas a «Auto»:
-   * «Guardar» (Recargar) y «Gastar» (Ataque). Los modos fijos, debajo, para quien quiera llevarla a mano.
-   */
-  function ersRow(c: Car, idx: number): string {
-    const tact = c.ersHasta !== undefined && !c.autoErs;
-    const left = tact ? Math.max(1, c.ersHasta! - sess.lapsDone(c)) : 0;
-    const on = (v: string) => (v === "auto" ? c.autoErs : tact && (v === "gastar" ? c.ers === 2 : c.ers === 0)) ? "on" : "";
-    const b = (v: string, n: string, tip: string) => `<button data-v="${v}" class="${on(v)}" title="${tip}">${n}</button>`;
-    const quick = `<span class="sl" data-k="erst">${sess.ersLabel}</span><div class="seg" data-k="erst" data-i="${idx}">${b("auto", "Auto", "El ingeniero la lleva")}${b("guardar", tact && c.ers === 0 ? `Guardar · ${left} v` : "Guardar", "Recargar dos vueltas y vuelta a Auto")}${b("gastar", tact && c.ers === 2 ? `Gastar · ${left} v` : "Gastar", "Ataque dos vueltas y vuelta a Auto")}</div>`;
-    const fixed = `<span class="sl dim" data-k="ers">fijo</span><div class="seg" data-k="ers" data-i="${idx}">${ERS_SHORT.map((n, i) => `<button data-v="${i}" class="${!c.autoErs && !tact && c.ers === i ? "on" : c.ers === i ? "cur" : ""}" title="${ERS_NAMES[i]} hasta que lo cambies">${n}</button>`).join("")}</div>`;
-    return quick + fixed;
-  }
-  /**
    * Mandos de la hoja de Pilotos en el tema limpio, compactos para ver los dos pilotos a la vez. Ritmo y motor
    * son barras de color de frío a caliente (el ritmo dice arriba cuál lleva y si es del ingeniero); la batería,
    * su modo, la carga y las órdenes de dos vueltas, con los modos fijos plegados en «Manual»; pelea y riesgo,
@@ -2586,7 +2602,6 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
    * llevan los mismos data-k / data-v y los atiende el mismo manejador.
    */
   const ersManual = new Set<number>(); // pilotos con los modos fijos de batería desplegados
-  const temaLimpio = () => document.documentElement.dataset.tema === "limpio";
   /**
    * Vida del neumático para la torre del tema limpio: lo que le queda hasta el punto en que cae de golpe
    * (cliff), de 1 (nuevo) a 0. De tus pilotos, el desgaste real (lo ve tu telemetría); de los rivales, una
@@ -2719,9 +2734,9 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
         <div class="pc-h"><span class="teamdot" style="background:${c.team.color}"></span><span class="pnum mono" style="--tc:${c.team.color};--tci:${luminance(c.team.color) > 0.5 ? "#0d1015" : "#ffffff"}">${c.d.numero}</span><b class="nm">${esc(shortName(c.d.nombre))}</b>${c.moral !== undefined ? `<span title="Moral: ${moralLabel(c.moral).text} (${Math.round(c.moral)})">${moralLabel(c.moral).icon}</span>` : ""}${confHtml(c)}${t ? `<span class="tyl">${tyreHtml(t.c)}<span class="mono">${t.laps} v</span></span>` : `<span class="dim">en el garaje</span>`}${race ? `<button data-let="${idx}" title="Dejar pasar al compañero">Dejar pasar</button>` : ""}</div>
         <div class="pc-al">${c.wing > 0 ? `<span class="yellow" title="Lo que cuesta por vuelta">alerón −${sess.wingLoss(c).toFixed(1)} s</span>` : ""}${race && c.fault ? `<span class="redt" title="Motor en Ahorro y ritmo bajo para que aguante">⚠️ ${esc(c.fault.what)} ${Math.round(c.fault.lvl * 100)} %</span>` : ""}${c.floor > 0 ? `<span class="redt" title="No se puede arreglar en boxes">fondo −${(c.floor * 100 * sess.secPerGrip).toFixed(1)} s</span>` : ""}${race && c.servePen ? `<span class="redt" title="Cumplir en boxes con bandera verde (${c.servePen.why})">${c.servePen.kind === "dt" ? "DT" : "SG 10 s"} (${c.servePen.lapsLeft} v)</span>` : ""}${race && c.penS ? `<span class="redt" title="Se cumple en la próxima parada o se suma al final">+${c.penS} s</span>` : ""}${race && (c.tlStrikes ?? 0) >= 3 ? `<span class="dim" title="Bandera blanca y negra: límites de pista">🏁 ${c.tlStrikes}</span>` : ""}</div>
         ${t ? `<div class="pc-t">${axle("Del.", t.F, 0)}${axle("Tras.", t.R, 1)}</div>` : ""}
-        <div class="pc-s">${cell("Última", fmtLap(c.lapTimes[c.lapTimes.length - 1]))}${cell("Mejor", fmtLap(c.best))}${t ? cell("Posible", fmtLap(sess.estLap(c))) : ""}${cell("Combust.", `${c.fuel.toFixed(1)} kg${race ? ` <small>${fuelDelta >= 0 ? "+" : ""}${fuelDelta.toFixed(1)} v</small>` : ""}`)}${sess.ersLabel && !(race && temaLimpio()) ? cell(sess.ersLabel, `${Math.round((c.soc / SOC_MAX) * 100)} %`) : ""}${c.e.pu ? cell("Motor", `${Math.round((c.e.pu.elems ? puPowerLife(c.e.pu.elems, c.puKm) : puLife(c.e.pu.km0 + c.puKm)) * 100)} % vida`) : ""}${race && !temaLimpio() ? cell("Plan", plan || "—", !c.e.pu) : ""}</div>
-        ${race && temaLimpio() ? planBarLimpio(c) : ""}
-        ${race && temaLimpio() ? ctlLimpio(c, idx) : race ? `<div class="pc-c">${seg("push", "Ritmo", PUSH_NAMES, c.push, c.autoPush, c.push)}${seg("engine", "Motor", ENGINE_NAMES, c.engine)}${sess.ersLabel ? ersRow(c, idx) : ""}${seg("fight", (c.fight ?? "auto") === "auto" && sess.fightMode(c) === "defend" ? `<span title="En Auto, ahora defiende la posición: gasta más las gomas delanteras">Pelea<span class="pst"> · <span class="yellow">defiende</span></span></span>` : "Pelea", ["Defender", "No pelear"], c.fight === "yield" ? 1 : 0, (c.fight ?? "auto") === "auto", sess.fightMode(c) === "defend" ? 0 : undefined)}${seg("risk", "Riesgo", RISK_NAMES, c.risk === "duro" ? 1 : 0)}${c.wing > 0 ? seg("nose", "Morro", ["Cambiar", "Dejar"], c.nose === "no" ? 1 : 0, (c.nose ?? "auto") === "auto") : ""}</div>` : ""}
+        <div class="pc-s">${cell("Última", fmtLap(c.lapTimes[c.lapTimes.length - 1]))}${cell("Mejor", fmtLap(c.best))}${t ? cell("Posible", fmtLap(sess.estLap(c))) : ""}${cell("Combust.", `${c.fuel.toFixed(1)} kg${race ? ` <small>${fuelDelta >= 0 ? "+" : ""}${fuelDelta.toFixed(1)} v</small>` : ""}`)}${sess.ersLabel && !race ? cell(sess.ersLabel, `${Math.round((c.soc / SOC_MAX) * 100)} %`) : ""}${c.e.pu ? cell("Motor", `${Math.round((c.e.pu.elems ? puPowerLife(c.e.pu.elems, c.puKm) : puLife(c.e.pu.km0 + c.puKm)) * 100)} % vida`) : ""}</div>
+        ${race ? planBarLimpio(c) : ""}
+        ${race ? ctlLimpio(c, idx) : ""}
       </div>`;
     };
     const body = () => mine().map(card).join("");
@@ -2814,7 +2829,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
   function renderFly() {
     const box = document.getElementById("flyov");
     if (!box) return;
-    if (race) { const h = pitFlyHtml(); if (box.innerHTML !== h) box.innerHTML = h; return; }
+    if (race) { setHtml(box, pitFlyHtml()); return; }
     const now = performance.now();
     const out: string[] = [];
     // el piloto que sigues va encima de los tuyos
@@ -2875,7 +2890,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       out.push(`<div class="fly">${name}<div class="ft"><span class="mono">${time}</span></div>${row ? `<div class="fr">${row}</div>` : ""}</div>`);
     }
     const html = out.join("");
-    if (box.innerHTML !== html) box.innerHTML = html;
+    setHtml(box, html);
   }
 
   // ------------------------------------------------------- muro de boxes
@@ -3336,12 +3351,10 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       ${([["volumen", "Volumen general"], ["motores", "Motores"], ["ambiente", "Ambiente"], ["radio", "Radio"]] as const).map(([k, n]) => `<label class="optrow volrow"><span class="grow">${n}</span><input type="range" min="0" max="100" step="5" data-vol="${k}" value="${Math.round(prefs.sonido[k] * 100)}" aria-label="${n}"></label>`).join("")}
       <h2>Vibración</h2>
       <label class="optrow"><input type="checkbox" id="phap" ${prefs.haptica !== false ? "checked" : ""}><span><b>Vibración háptica</b><br><span class="small dim">Toque suave en Android con los semáforos de salida, coche de seguridad, confirmación de parada y controles clave.</span></span></label>
-      <h2>Apariencia</h2>
-      <div class="optrow" style="display:block"><b>Tema</b><br><span class="small dim">Grafismo de tele: rótulos inclinados y con brillo. Limpio: tarjetas planas y redondeadas. Se cambia al momento.</span>
-        <div class="row qsel" style="gap:4px;margin-top:6px">${TEMAS.map(([v, n]) => `<button class="grow${(prefs.tema ?? "grafito") === v ? " on" : ""}" data-tema="${v}">${n}</button>`).join("")}</div></div>
       <h2>Mapa 3D</h2>
       <label class="optrow"><input type="checkbox" id="pperf" ${prefs.rendimiento3d ? "checked" : ""}><span><b>Mostrar rendimiento del 3D</b><br><span class="small dim">Fotogramas por segundo, calidad, resolución y triángulos, en una esquina del mapa. Tocándolo cambia la calidad.</span></span></label>
       <label class="optrow"><input type="checkbox" id="pahorro" ${prefs.ahorro3d ? "checked" : ""}><span><b>Ahorro de batería (30 fps)</b><br><span class="small dim">Limita el mapa 3D a 30 fotogramas por segundo para gastar menos batería y evitar que el móvil se caliente.</span></span></label>
+      <label class="optrow"><input type="checkbox" id="prec" ${prefs.reconstruidos !== false ? "checked" : ""}><span><b>Circuitos detallados</b><br><span class="small dim">La mayoría de los circuitos del calendario, dibujados sobre su foto aérea. Quítalo si ahí el mapa va a tirones. Se aplica al abrir la siguiente sesión.</span></span></label>
       <div class="optrow" style="display:block"><b>Calidad del 3D</b><br><span class="small dim">Automática: empieza alta y baja sola si el dispositivo no llega. 0: sin sombras ni efectos · 1: sombras · 2: resplandor · 3: oclusión ambiental y desenfoque.</span>
         <div class="row qsel" style="gap:4px;margin-top:6px">${[["auto", "Auto"], ["0", "0"], ["1", "1"], ["2", "2"], ["3", "3"]].map(([v, n]) => `<button class="grow${(prefs.calidad3d === undefined ? "auto" : String(prefs.calidad3d)) === v ? " on" : ""}" data-q="${v}">${n}</button>`).join("")}</div></div>
       <div class="small dim">Un aviso que para la sesión se reanuda tocándolo o con ▶. La velocidad que elijas se recuerda para la próxima sesión. ⏩ avanza a toda velocidad hasta que pasa algo de tus pilotos (sale o vuelve, marca tiempo, para, un aviso del ingeniero) o de dirección de carrera.<br>Teclado: espacio pausa, 1-6 o −/+ velocidad, F hasta lo siguiente, P pilotos, M muro, R radar, D radio, T columna de la torre, Esc cierra.</div>
@@ -3371,12 +3384,8 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       pf.onchange = () => { prefs.rendimiento3d = pf.checked; savePrefs(prefs); renderPerf(); };
       const pa = el.querySelector<HTMLInputElement>("#pahorro")!;
       pa.onchange = () => { prefs.ahorro3d = pa.checked; savePrefs(prefs); m3?.idle(); renderPerf(); };
-      const tb = el.querySelectorAll<HTMLButtonElement>("button[data-tema]");
-      tb.forEach((b) => (b.onclick = () => {
-        prefs.tema = b.dataset.tema as Tema; savePrefs(prefs); aplicaTema(prefs.tema);
-        tb.forEach((x) => x.classList.toggle("on", x === b));
-        renderTop();
-      }));
+      const prc = el.querySelector<HTMLInputElement>("#prec")!;
+      prc.onchange = () => { prefs.reconstruidos = prc.checked; savePrefs(prefs); usaReconstruidos(prc.checked); };
       const qb = el.querySelectorAll<HTMLButtonElement>("[data-q]");
       qb.forEach((b) => (b.onclick = () => {
         setQuality3d(b.dataset.q === "auto" ? undefined : Number(b.dataset.q));
@@ -3424,6 +3433,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     const comp0 = new Map(me.map((c) => [c.id, c.compromiso]));
     const grid = sess.order();
     let cur = 0;
+    let showManual = !reu;
 
     // ---- condiciones: lo mismo que ve el meteorólogo en el radar, resumido
     const w = sess.weather;
@@ -3532,17 +3542,19 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       ${wxHtml}
       <div class="small dim" style="margin:6px 0 4px">${kind === "RACE" ? "En seco hay que usar dos compuestos distintos. " : "Sin parada obligatoria. "}Sin repostaje: el combustible que cargues es el que hay.</div>
       ${sess.flag === "sc" ? `<div class="small yellow" style="margin-top:4px">🟨 Salida detrás del coche de seguridad: hay demasiada agua (${water.toFixed(1)} mm).${sess.mandatoryWetStart ? " <b>Neumáticos de lluvia extrema (W) obligatorios.</b>" : ""} Sigue en pista hasta que se pueda correr.</div>` : ""}
-      ${me.length > 1 ? `<div class="pr-tabs">${me.map(tabHtml).join("")}</div>` : `<div class="pr-tabs one">${tabHtml(me[0], 0)}</div>`}
-      ${driverHtml(me[cur], cur)}
+      ${reu ? `<div class="panel" style="margin:6px 0"><div class="bd small"><div class="row"><b class="grow">📋 Plan acordado en la reunión</b><button type="button" class="small" id="pr-toggle-man">${showManual ? "Ocultar ajustes" : "Ajustar manualmente"}</button></div><div class="dim" style="margin-top:4px">${me.map((c) => `<div><b>${esc(c.d.abrev)}</b>: salida ${tyreHtml(c.tyres?.c ?? "M")}${reuOf(c)?.planB ? " · Plan B armado" : ""}</div>`).join("")}</div></div></div>` : ""}
+      ${showManual ? `${me.length > 1 ? `<div class="pr-tabs">${me.map(tabHtml).join("")}</div>` : `<div class="pr-tabs one">${tabHtml(me[0], 0)}</div>`}${driverHtml(me[cur], cur)}` : ""}
       <details class="fold"><summary>Parrilla completa · ${grid.length} coches</summary>
         <table class="tv">${grid.map((c, i) => `<tr class="${c.player ? "me" : ""}"><td><span class="pos">${c.pitStart ? "PIT" : i + 1}</span></td><td><span class="teamdot" style="background:${c.team.color}"></span>${esc(c.d.nombre)}</td><td>${c.player && c.tyres ? tyreHtml(c.tyres.c) : ""}</td></tr>`).join("")}</table>
         <div class="small dim" style="padding:4px 2px">Con qué neumático sale cada rival no se sabe hasta que se apagan los semáforos.</div>
       </details>`;
 
+    let miniCache: HTMLCanvasElement | null = null;
     /** Radar en pequeño: la lluvia de ahora alrededor del circuito, con el trazado y el viento. */
     const drawMini = () => {
       const cv = el.querySelector<HTMLCanvasElement>("#preradar canvas");
       if (!cv) return;
+      if (miniCache) { cv.width = miniCache.width; cv.height = miniCache.height; cv.getContext("2d")!.drawImage(miniCache, 0, 0); return; }
       let minx = 1e9, maxx = -1e9, miny = 1e9, maxy = -1e9;
       for (let i = 0; i < track.xs.length; i++) { minx = Math.min(minx, track.xs[i]); maxx = Math.max(maxx, track.xs[i]); miny = Math.min(miny, track.ys[i]); maxy = Math.max(maxy, track.ys[i]); }
       const cx = (minx + maxx) / 2000, cy = (miny + maxy) / 2000;
@@ -3591,6 +3603,8 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     const reopen = () => { sheetOpen = true; };
     const wire = () => {
       const c = me[cur];
+      const tmb = el.querySelector<HTMLButtonElement>("#pr-toggle-man");
+      if (tmb) tmb.onclick = () => { showManual = !showManual; rerender(); };
       el.querySelectorAll<HTMLButtonElement>("[data-drv]").forEach((b) => (b.onclick = () => { cur = Number(b.dataset.drv); buzz(HAPTIC.tap); rerender(); }));
       el.querySelectorAll<HTMLButtonElement>("[data-plan]").forEach((b) => (b.onclick = () => {
         const o = plansOf.get(c.id)![Number(b.dataset.plan)];
@@ -3620,6 +3634,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       el.querySelector<HTMLButtonElement>("#predata")!.onclick = () => dataSheet(reopen);
       el.querySelector<HTMLButtonElement>("#preradar")!.onclick = () => weatherSheet(reopen);
       drawMini();
+      if (!miniCache) { const src = el.querySelector<HTMLCanvasElement>("#preradar canvas"); if (src) { miniCache = document.createElement("canvas"); miniCache.width = src.width; miniCache.height = src.height; miniCache.getContext("2d")!.drawImage(src, 0, 0); } }
     };
     wire();
     el.querySelector<HTMLButtonElement>("#lights")!.onclick = () => { unlockAudio(); close(); lightsOut(start); };
@@ -3726,7 +3741,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     window.removeEventListener("pagehide", persist);
     document.removeEventListener("keydown", onKey);
     cancelAnimationFrame(raf);
-    window.onresize = null;
+    window.removeEventListener("resize", sizeMap);
     mapObs.disconnect();
     if (m3 && race) setLastPhotos(m3.photos() as Photo[]);
     m3?.dispose(); m3 = null;
@@ -3748,9 +3763,9 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     closeAllSheets();
     onExit();
   }
-  function skipToEnd() {
+  async function skipToEnd() {
     if (skipping || ended) return;
-    if (!confirm(race ? "¿Simular hasta el final? El equipo llevará a tus pilotos con la estrategia elegida (paradas, neumáticos y lluvia)." : "¿Simular hasta el final de la sesión? El equipo se hace cargo del programa de tus dos pilotos (la tanda que estén haciendo sigue).")) return;
+    if (!(await confirmSheet(race ? "¿Simular hasta el final? El equipo llevará a tus pilotos con la estrategia elegida (paradas, neumáticos y lluvia)." : "¿Simular hasta el final de la sesión? El equipo se hace cargo del programa de tus dos pilotos (la tanda que estén haciendo sigue).", "Simular"))) return;
     skipping = true;
     paused = true;
     updSpeed();
@@ -3791,7 +3806,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
   }
 
   sizeMap();
-  window.onresize = sizeMap;
+  window.addEventListener("resize", sizeMap);
   renderTower(); renderTop(); renderDrivers(); renderDrvChips(); renderBigHud(); updateSideBadges();
   const mapObs = new ResizeObserver(() => { sizeMap(); m3?.resize(); });
   mapObs.observe(document.querySelector(".mapbox")!);
@@ -3861,7 +3876,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     } catch (err) {
       console.error(err); // un fallo de dibujo no puede parar la sesión
     }
-    if (!paused && now - lastSave > 8000) persist();
+    if (!paused && now - lastSave > 20000) persist();
     if (sess.finished) return finish();
     raf = requestAnimationFrame(loop);
   };

@@ -1,6 +1,6 @@
 import {readFileSync} from "node:fs";
-import type {Perfil} from "../../src/ui/editor/tramoLocal";
-import {monza} from "../../src/ui/editor/monza";
+import type {Perfil} from "../../src/ui/map3d/tramoLocal";
+import {monza} from "../../src/ui/map3d/monza";
 import {buildTrack} from "../../src/sim/track";
 import {buildTrackData} from "../../src/ui/map3d/trazado";
 

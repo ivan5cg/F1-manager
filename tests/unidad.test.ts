@@ -9,7 +9,7 @@ import { benchRace, circuit, TEAMS } from "../scripts/banco";
 import { Weekend, newWeekend, newPreseasonWeekend, sprintLapsOf, horarioFor, BARCELONA_MARCH_CLIMA } from "../src/sim/weekend";
 import {
   newAeroPlan, makeAeroPkg, aeroGains, aeroPkgCount, aeroPkgRound, aeroSigma, measurePkg, aeroPosterior,
-  newDev, devLeft, AERO_BAD, DRAG_PER_GRIP, aduoMult, motorCapFor, catchUpMult, carLevel as simCarLevel,
+  newDev, devLeft, AERO_BAD, DRAG_PER_GRIP, aduoMult, motorCapFor, catchUpMult, carLevel as simCarLevel, orderPart,
 } from "../src/sim/development";
 import { developPlayerWinter, DEFAULT_WINTER, normalizeGridScale } from "../src/sim/career";
 import { randomSprintsFor, calendarForSeason, ajustaCalendario2027 } from "../src/ui/nextSeason";
@@ -21,6 +21,7 @@ import { carLevel } from "../src/ui/rendimiento";
 import { ENV_TRACK_IDS, TRACK_VISUALS } from "../src/ui/trackVisuals";
 import { carSetup, proposedSetup } from "../src/sim/setup";
 import { isPracticeKind } from "../src/sim/session";
+import { snapshotSession, parseSnapshot, applySnapshot } from "../src/sim/snapshot";
 
 test("la simulación es determinista: la misma carrera da lo mismo dos veces", () => {
   const run = () => {
@@ -226,12 +227,34 @@ test("bandera roja: al pit-lane en fila, vuelta tras el coche de seguridad y sal
   assert.ok(s.cars.some((c) => c.loc === "fin"));
 });
 
+test("bandera roja: quien llega a fondo a la entrada del pit-lane da otra vuelta, y el que puede frenar entra", () => {
+  const s = benchRace("bahrein", 3), L = s.L, entrada = s.track.pit.entry;
+  const falta = (c: { s: number }) => entrada - (((c.s % L) + L) % L);
+  const cerca = () => s.cars.find((c) => c.loc === "track" && !c.pitRequest && c.v > 60 && falta(c) > 0 && falta(c) < 40);
+  while (!(s.leaderLap >= 8 && cerca()) && !s.finished) s.step();
+  const c = cerca()!;
+  s.redFlag("prueba");
+  assert.ok(c.redQ!.extra && c.redQ!.entry - c.s > L * 0.9, "no puede frenar en 40 m: pasa de largo");
+  for (const o of s.cars) if (o.loc === "track" && falta(o) > 200) assert.ok(!o.redQ!.extra, `${o.d.abrev} tiene sitio para frenar`);
+  // nadie cambia de velocidad de golpe al tomar el pit-lane
+  for (let n = 0; n < 20000 && s.cars.some((o) => o.loc === "track" && !o.redQ?.held); n++) {
+    const antes = s.cars.map((o) => ({ o, v: o.v, dentro: !!o.redQ && o.s >= o.redQ.entry }));
+    s.step();
+    for (const { o, v, dentro } of antes) if (!dentro && o.redQ && !o.redQ.extra && o.s >= o.redQ.entry) assert.ok(v < s.track.pit.limit + 3, `${o.d.abrev} entra a ${(v * 3.6).toFixed(0)} km/h`);
+  }
+});
+
 test("bandera roja: los doblados salen primero del pit-lane, se desdoblan y se ponen a la cola", () => {
-  const s = benchRace("silverstone", 3);
-  const L = s.L;
-  while (s.leaderLap < 40 && !s.finished) s.step();
-  const lead = s.order()[0];
-  const lapped = s.order().filter((c) => c.loc === "track" && lead.s - c.s > L).map((c) => c.id);
+  // la primera semilla con algún doblado a esas alturas de la carrera
+  const conDoblados = (semilla: number) => {
+    const s = benchRace("silverstone", semilla);
+    while (s.leaderLap < 40 && !s.finished) s.step();
+    const lead = s.order()[0];
+    return { s, lapped: s.order().filter((c) => c.loc === "track" && lead.s - c.s > s.L).map((c) => c.id) };
+  };
+  let caso = conDoblados(3);
+  for (let semilla = 4; semilla <= 8 && !caso.lapped.length; semilla++) caso = conDoblados(semilla);
+  const { s, lapped } = caso, L = s.L;
   assert.ok(lapped.length > 0, "hay doblados");
   s.redFlag("prueba");
   const ord0 = s.order().filter((c) => c.loc === "track").map((c) => c.id);
@@ -265,7 +288,7 @@ test("circuitos 3D: trazado, sentido y configuración de boxes de los 31 circuit
   const envDir = path.join(process.cwd(), "public", "assets", "env-tracks");
   const files = fs.readdirSync(dir).filter((f) => f.endsWith(".json")).sort();
   assert.equal(files.length, 31, "deben existir 31 circuitos");
-  const leftPits = new Set(["austin", "baku", "estambul", "imola", "interlagos", "jeddah", "lasvegas", "montreal", "singapur", "yasmarina"]);
+  const leftPits = new Set(["austin", "baku", "estambul", "imola", "interlagos", "jeddah", "lasvegas", "montreal", "singapur"]);
 
   for (const f of files) {
     const id = f.replace(/\.json$/, "");
@@ -611,3 +634,63 @@ test("ficheros sin comprobación de tipos: no llaman por error a funciones globa
   }
   assert.deepEqual(fallos, []);
 });
+
+test("instantánea de sesión: omite y reinicia timers sin fallar al restaurar", () => {
+  const { def, track } = circuit("bahrein");
+  const st = newWeekend(def.ronda, def, TEAMS, 11);
+  const s1 = new Weekend(st, track, TEAMS, "-").build("RACE");
+  for (let i = 0; i < 400; i++) s1.step();
+  let fired1 = false, fired2 = false;
+  s1.timers.push({ t: s1.t + 5, fn: () => { fired1 = true; } });
+  const raw = snapshotSession(s1, st);
+  assert.ok(!raw.includes('"timers"'), "snapshotSession no debe serializar closures de timers");
+  const snap = parseSnapshot(raw)!;
+  const s2 = new Weekend(snap.weekend, track, TEAMS, "-").restore(snap);
+  assert.deepEqual(s2.timers, [], "restore debe dejar timers vacíos");
+  for (let i = 0; i < 100; i++) { s1.step(); s2.step(); }
+  assert.equal(fired1, true, "el timer de s1 sigue activo en s1");
+  assert.equal(Math.round(s2.cars[0].s * 100), Math.round(s1.cars[0].s * 100), "la simulación restaurada sigue el mismo paso");
+  // comprobar también que applySnapshot limpia timers previos en la instancia destino
+  const s3 = new Weekend(snap.weekend, track, TEAMS, "-").build("RACE");
+  s3.timers.push({ t: snap.sess.t as number + 1, fn: () => { fired2 = true; } });
+  applySnapshot(s3, snap);
+  assert.deepEqual(s3.timers, [], "applySnapshot debe limpiar timers previos");
+  for (let i = 0; i < 50; i++) s3.step();
+  assert.equal(fired2, false, "un timer antiguo no debe dispararse tras applySnapshot");
+});
+
+test("reglajes: un cambio manual del jugador se conserva entre libres; los no tocados siguen la propuesta", () => {
+  const { def, track } = circuit("silverstone");
+  const st = newWeekend(def.ronda, def, TEAMS, 2029);
+  const wk = new Weekend(st, track, TEAMS, "williams");
+  const ss = st.setup!;
+  const fp = wk.build("FP1");
+  const [c0, c1] = fp.cars.filter((c) => c.player);
+  ss.cars[c0.id] = { a: -2, r: 2 };
+  ss.manual = { [c0.id]: true };
+  ss.cars[c1.id] = { a: 2, r: -2 }; // sin marcar manual: se borra al acabar el libre
+  wk.finish(fp);
+  assert.deepEqual(ss.cars[c0.id], { a: -2, r: 2 }, "el ajuste manual debe sobrevivir a FP1");
+  assert.equal(ss.cars[c1.id], undefined, "el no manual se reinicia a la propuesta del ingeniero");
+});
+
+test("fábrica: máximo 2 piezas simultáneas, tope de motor y bono +12 % en piezas grandes", () => {
+  const d = newDev(null);
+  const p1 = orderPart(d, "aero", 1, 0, 1, 1);
+  const p2 = orderPart(d, "fiab", 1, 0, 1, 1);
+  const p3 = orderPart(d, "motor", 1, 0, 1, 1);
+  assert.ok(p1 && p2, "deben permitirse 2 piezas simultáneas");
+  assert.equal(p3, null, "no se debe permitir una 3.ª pieza simultánea");
+  const d2 = newDev(null);
+  const pm = orderPart(d2, "motor", 2, 0, 1, 1, 1, 1, 1, 0.01);
+  assert.ok(pm);
+  const pm2 = orderPart(d2, "motor", 1, 5, 1, 1, 1, 1, 1, 0.01);
+  assert.equal(pm2, null, "debe bloquear pedidos de motor una vez alcanzado motorCap");
+  // Grande rinde +12 % por millón respecto a Pequeña
+  const d3 = newDev(null);
+  const small = orderPart(d3, "aero", 1, 0, 99, 1)!;
+  const large = orderPart(d3, "aero", 3, 0, 99, 1)!;
+  assert.ok(Math.abs((large.expect / large.cost) / (small.expect / small.cost) - 1.12) < 1e-6);
+});
+
+

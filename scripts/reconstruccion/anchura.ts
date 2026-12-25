@@ -2,7 +2,9 @@ import { buildTrack } from "../../src/sim/track";
 import { buildTrackData, sampleTrack } from "../../src/ui/map3d/trazado";
 import { readFileSync } from "node:fs";
 import { evaluar } from "./evaluar";
-import type { Perfil } from "../../src/ui/editor/tramoLocal";
+import type { Perfil } from "../../src/ui/map3d/tramoLocal";
+
+const RADIO_MINIMO=15;
 
 // Cortes normales al eje de simulación. Usar los centros de las bandas de
 // pintura finales incluye los extremos automáticos y el redondeo del motor.
@@ -10,6 +12,11 @@ export function medirAnchuras(perfiles:Record<string,Perfil>){
   const id=Object.values(perfiles)[0].id;
   const t=buildTrackData(buildTrack(JSON.parse(readFileSync("data/circuitos/"+id+".json","utf8"))),id,null);
   const filas=[];
+  // Radio del eje, medido entre tres metros antes y tres después.
+  const radio=(s:number)=>{
+    const a=sampleTrack(t,(s-3)*t.ds/3,{}),b=sampleTrack(t,(s+3)*t.ds/3,{});
+    return 6/Math.max(1e-6,Math.hypot(b.rx-a.rx,b.rz-a.rz));
+  };
   for(const [nombre,d] of Object.entries(perfiles)){
     const pos=evaluar(d,false,true).capas.get("pintura").geometry.attributes.position;
     for(let s=d.desde+.5;s<d.hasta;s++){
@@ -28,6 +35,17 @@ export function medirAnchuras(perfiles:Record<string,Perfil>){
         if(Math.abs(lateral)<25)cortes.push(lateral);
       }
       izq=Math.max(...cortes.filter(x=>x<0));der=Math.min(...cortes.filter(x=>x>0));
+      }
+      // Si el eje gira más cerrado que la línea de dentro, el corte pasa el centro de giro sin tocarla
+      // (horquilla de Shanghái, y hasta 8 m antes y después). Ahí vale la distancia al trozo de línea más próximo de ese lado.
+      if(!Number.isFinite(der-izq)&&[-8,-4,0,4,8].some(k=>radio(s+k)<RADIO_MINIMO)){
+        const cerca=[Infinity,Infinity];
+        for(let i=0;i<pos.count;i+=6){
+          const x=(pos.getX(i)+pos.getX(i+5))/2-q.x,z=(pos.getZ(i)+pos.getZ(i+5))/2-q.z,k=+(x*q.rx+z*q.rz>0);
+          cerca[k]=Math.min(cerca[k],Math.hypot(x,z));
+        }
+        if(!Number.isFinite(izq))izq=-cerca[0];
+        if(!Number.isFinite(der))der=cerca[1];
       }
       filas.push({nombre,s,izq,der,ancho:der-izq,rx:q.rx,rz:q.rz});
     }

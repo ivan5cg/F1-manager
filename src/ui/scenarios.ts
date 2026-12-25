@@ -5,7 +5,7 @@ import { CIRCUITS, getTrack, useGrid } from "./data";
 import { $, esc, flagHtml, tyreHtml, setBack } from "./common";
 import { helmetSvg } from "./visual";
 import { sessionView } from "./sessionView";
-import { podiumHtml, animateCounts } from "./podium";
+import { podiumHtml, montaPodio3d, animateCounts } from "./podium";
 import { resultsTable, mineHeadline } from "./hubs";
 import { raceSummaryHtml, drawRaceSummary, buildSummary, photosHtml } from "./summary";
 import { takeLastPhotos } from "./photos";
@@ -103,18 +103,18 @@ function briefing(nav: ScenarioNav, def: EscenarioDef) {
 }
 
 // ------------------------------------------------------------------ carrera
-function play(nav: ScenarioNav, def: EscenarioDef) {
-  const built = buildScenario(def, PILOTOS, CIRCUITS[def.circuito], getTrack(def.circuito), Math.floor(Math.random() * 1e9));
+function play(nav: ScenarioNav, def: EscenarioDef, seed = Math.floor(Math.random() * 1e9)) {
+  const built = buildScenario(def, PILOTOS, CIRCUITS[def.circuito], getTrack(def.circuito), seed);
   useGrid(built.teams);
   takeLastPhotos(); // las fotos de antes no son de esta carrera
   const intro = `${def.titulo} · ${def.objetivos[0].txt}. Pulsa ▶ para seguir.`;
-  sessionView(built.wk, "RACE", (sess) => results(nav, def, built, sess), undefined, () => briefing(nav, def), {
+  sessionView(built.wk, "RACE", (sess) => results(nav, def, built, sess, seed), undefined, () => briefing(nav, def), {
     session: built.sess, intro, exitLabel: "Salir del escenario", exitHint: "Vuelves a la previa: el escenario no se guarda",
   });
 }
 
 // ------------------------------------------------------------------ resultado
-function results(nav: ScenarioNav, def: EscenarioDef, built: BuiltScenario, sess: Session) {
+function results(nav: ScenarioNav, def: EscenarioDef, built: BuiltScenario, sess: Session, seed: number) {
   const rows = sess.results();
   const ok = evaluate(def, rows, built.idOf);
   const n = starsOf(ok);
@@ -132,6 +132,7 @@ function results(nav: ScenarioNav, def: EscenarioDef, built: BuiltScenario, sess
   }
   app().innerHTML = `<div style="padding-bottom:8px">
     <div class="scenres${n ? " won" : ""}"><span class="kick">${esc(def.year + " · " + short(def.gp))}</span><h1>${n ? "Escenario superado" : "No lo has conseguido"}</h1>${starsHtml(n, true)}
+      <div class="small dim mono">Semilla #${seed}</div>
       ${n > prev && prev > 0 ? `<div class="small">¡Mejoras tu marca (${prev} ${prev === 1 ? "estrella" : "estrellas"})!</div>` : ""}</div>
     <div class="panel"><div class="hd"><span class="t">Objetivos</span></div><div class="bd">${def.objetivos.map((o, i) => `<div class="objrow${ok[i] && ok[0] ? " got" : ""}"><span class="${ok[i] ? "green" : "redt"}">${ok[i] ? "✓" : "✗"}</span><span class="grow">${esc(o.txt)}</span></div>`).join("")}</div></div>
     ${podiumHtml(rows, `Podio · ${short(def.gp)} ${def.year}`, def.equipo)}
@@ -141,12 +142,14 @@ function results(nav: ScenarioNav, def: EscenarioDef, built: BuiltScenario, sess
     ${raceSummaryHtml(sum)}
     ${pics.length ? photosHtml(pics) : ""}
     <details class="fold panel"><summary>Lo que pasó de verdad</summary><div class="small" style="line-height:1.45;padding:6px 2px">${esc(def.historia)}</div></details>
-    <div class="sticky-cta row"><button id="rlist">Escenarios</button><button class="red big-cta grow" id="ragain">Reintentar</button></div>
+    <div class="sticky-cta row"><button id="rlist">Escenarios</button><button id="rseed">Repetir semilla</button><button class="red big-cta grow" id="ragain">Otra semilla</button></div>
   </div>`;
   requestAnimationFrame(() => drawRaceSummary(sum));
+  montaPodio3d(rows, `${def.gp.replace("Gran Premio", "GP")} ${def.year}`, def.equipo, def.circuito);
   animateCounts();
   $("#rlist").onclick = () => scenariosScreen(nav);
-  $("#ragain").onclick = () => briefing(nav, def);
+  $("#rseed").onclick = () => play(nav, def, seed);
+  $("#ragain").onclick = () => play(nav, def);
   setBack(() => scenariosScreen(nav));
   window.scrollTo(0, 0);
 }

@@ -2,8 +2,8 @@ import {readFileSync,writeFileSync} from "node:fs";
 import {registro,leer} from "./registro";
 import {evaluar} from "./evaluar";
 import {medirAnchuras,revisarAnchuras} from "./anchura";
-import {intervalos} from "../../src/ui/editor/conjunto";
-import {crearTramo} from "../../src/ui/editor/tramoLocal";
+import {intervalos} from "../../src/ui/map3d/conjunto";
+import {crearTramo} from "../../src/ui/map3d/tramoLocal";
 import {buildTrack} from "../../src/sim/track";
 import {buildTrackData} from "../../src/ui/map3d/trazado";
 

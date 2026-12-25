@@ -1,7 +1,7 @@
 import { buildTrack } from "../../src/sim/track";
 import { buildTrackData, sampleTrack, pitBoxRampOf } from "../../src/ui/map3d/trazado";
 import { readFileSync } from "node:fs";
-import { proyeccion } from "../../src/ui/editor/proyeccion";
+import { proyeccion } from "../../src/ui/map3d/proyeccion";
 import meta from "../../data/tramos/meta.json";
 const leer=(p:string)=>JSON.parse(readFileSync(p,"utf8"));
 const pista=buildTrack(leer("data/circuitos/monza.json"));

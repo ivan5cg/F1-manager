@@ -1,10 +1,10 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { buildTrack } from "../../src/sim/track";
 import { buildTrackData, sampleTrack } from "../../src/ui/map3d/trazado";
-import { crearTramo, type Perfil } from "../../src/ui/editor/tramoLocal";
-import { proyeccion, type Punto } from "../../src/ui/editor/proyeccion";
+import { crearTramo, type Perfil } from "../../src/ui/map3d/tramoLocal";
+import { proyeccion, type Punto } from "../../src/ui/map3d/proyeccion";
 import { GEOREF_BASE } from "../../src/ui/editor/datosCircuitosEditor";
-import { relieveComun } from "../../src/ui/editor/conjunto";
+import { relieveComun } from "../../src/ui/map3d/conjunto";
 // @ts-expect-error Three sin declaraciones en este proyecto
 import * as THREE from "three";
 
@@ -34,7 +34,7 @@ export function evaluar(d:Perfil, conRelieve=false, soloPlanta=false) {
   crearTramo(d).montar(THREE,o=>{
     if (!o.geometry.attributes.position.array.every(Number.isFinite)) throw Error("Vértices inválidos en "+o.userData.editorLayer);
     capas.set(o.userData.editorLayer,o);
-  },t.cx,t.cy,extremo(desde),extremo(hasta),{},conRelieve?relieveComun(t,!!d.relieveSuave):undefined);
+  },t.cx,t.cy,extremo(desde),extremo(hasta),{},conRelieve?relieveComun(t,!!d.relieveSuave,undefined,undefined,undefined,!!d.escalones):undefined);
   const ray=new THREE.Raycaster();
   ray.ray.direction.set(0,-1,0);
   const obstaculos=["barreras","vallas","pianos"].map(c=>capas.get(c)).filter(Boolean);

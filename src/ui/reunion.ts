@@ -5,7 +5,7 @@
 // Es una parada obligatoria: se abre sola antes de la carrera, se empiece o se simule (main.ts, nav.session y
 // nav.simulate). «Que decida el equipo» la salta: el estratega elige en la parrilla, como antes, sin compromiso ni plan B.
 import { CIRCUITS, TEAMS, getTrack } from "./data";
-import { esc, setBack } from "./common";
+import { esc, setBack, confirmSheet } from "./common";
 import { saveSeason, loadPrefs } from "./store";
 import { syncMood } from "./vestuario";
 import type { SeasonState } from "../sim/season";
@@ -99,7 +99,7 @@ export function abrirReunion(s: SeasonState, onHecho: () => void, onVolver: () =
     <div class="reu-cast" id="reu-cast" hidden></div>
     <div class="pdk-top">
       <button id="reu-back" title="Volver al fin de semana sin decidir">← Volver</button>
-      <div class="pdk-title">🧠 Reunión de estrategia</div>
+      <div class="pdk-title"><span class="pdk-title-main">Reunión de estrategia</span><span class="pdk-title-sub">${esc(gp)}</span></div>
       <button id="reu-skip" title="El estratega elige en la parrilla, como siempre">Que decida el equipo</button>
     </div>
     <div class="pdk-dlg-wrap" id="reu-dlg" hidden></div>
@@ -120,8 +120,8 @@ export function abrirReunion(s: SeasonState, onHecho: () => void, onVolver: () =
   const volver = () => { if (!vivo) return; cerrar(); onVolver(); };
   root.querySelector<HTMLButtonElement>("#reu-back")!.onclick = volver;
   setBack(volver);
-  root.querySelector<HTMLButtonElement>("#reu-skip")!.onclick = () => {
-    if (!vivo || !confirm("¿Saltar la reunión? El estratega elegirá la estrategia en la parrilla y no habrá plan B.")) return;
+  root.querySelector<HTMLButtonElement>("#reu-skip")!.onclick = async () => {
+    if (!vivo || !(await confirmSheet("¿Saltar la reunión? El estratega elegirá la estrategia en la parrilla y no habrá plan B.", "Saltar"))) return;
     st.reunion = reunionAutomatica();
     guardar();
     cerrar();
@@ -133,10 +133,10 @@ export function abrirReunion(s: SeasonState, onHecho: () => void, onVolver: () =
     cast.hidden = false;
     cast.innerHTML = [...actores.entries()].map(([id, a]) => `<div class="reu-ficha" data-actor="${id}"><span class="ico">${a.icono}</span><b>${esc(a.corto)}</b></div>`).join("");
   };
-  const resaltar = (id: string | null) => {
+  const resaltar = (id: string | null, texto?: string) => {
     cast.querySelectorAll<HTMLElement>("[data-actor]").forEach((el) => el.classList.toggle("on", el.dataset.actor === id));
     escena?.enfocar(id);
-    escena?.hablar(id);
+    escena?.hablar(id, texto);
   };
 
   // ---------------------------------------------------------------- panel: una frase o una elección
@@ -151,7 +151,7 @@ export function abrirReunion(s: SeasonState, onHecho: () => void, onVolver: () =
   const decir = (l: LineaReunion) => new Promise<void>((ok) => {
     if (!vivo) return;
     const id = idDe(l.quien);
-    resaltar(id);
+    resaltar(id, l.texto);
     dlg.hidden = false;
     dlg.innerHTML = `<div class="pdk-dlg pdk-dlg-enc reu-dlg">${cabecera(id)}<div class="pdk-dlg-line">«${esc(l.texto)}»</div><button type="button" class="reu-seguir" id="reu-seguir">Seguir ›</button></div>`;
     const seguir = () => { dlg.onclick = null; ok(); };
@@ -163,7 +163,7 @@ export function abrirReunion(s: SeasonState, onHecho: () => void, onVolver: () =
   interface Opcion<T> { valor: T; html: string }
   const elegir = <T>(id: string | null, titulo: string, sub: string, ops: Opcion<T>[]) => new Promise<T>((ok) => {
     if (!vivo) return;
-    resaltar(id);
+    resaltar(id, titulo);
     if (!id) escena?.enfocar(null);
     dlg.hidden = false;
     dlg.onclick = null;
@@ -278,6 +278,8 @@ export function abrirReunion(s: SeasonState, onHecho: () => void, onVolver: () =
         pilotos: d.pilotos.map((p) => ({ id: `p${p.carId}`, nombre: p.nombre, ingeniero: `i${p.carId}` })),
         calidad,
         semilla: st.seed,
+        gp: String(CIRCUITS[st.circuitId]?.gp ?? "").replace("Gran Premio de ", "GP de ") || undefined,
+        trazado: CIRCUITS[st.circuitId]?.puntos,
       }))
       .then((e) => {
         if (!vivo) { e?.dispose(); return; }

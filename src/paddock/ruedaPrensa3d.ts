@@ -5,6 +5,8 @@
 // Las posiciones salen de las anclas de la pieza de Blender (SITIO_ponente, USO_atril, SITIO_periodista): no hace falta
 // pieza nueva. El guion y el panel los lleva src/ui/ruedaPrensa.ts.
 import * as THREE from "three";
+import { esperaShaders } from "../ui/precompila";
+import { entornoDeSala, sueltaEntornoDeSala } from "./luzSala3d";
 import { reducedMotion } from "../ui/visual";
 import { montarInterior3D, type InteriorMontado, type SitioMundo } from "./interiores";
 import { opcionesDeJefe, type AnimacionPersonaje, type OpcionesPersonaje, type RolPersonaje } from "./personajes";
@@ -16,7 +18,7 @@ export interface RuedaEscena3D {
   /** Lleva la cámara a quien habla (su id: «tu», «r:<equipo>», «mod», «per:<nombre>») o al plano general (null). */
   enfocar(id: string | null): void;
   /** Quien habla mueve la boca y gesticula (null: nadie). */
-  hablar(id: string | null): void;
+  hablar(id: string | null, texto?: string): void;
   dispose(): void;
 }
 
@@ -51,6 +53,9 @@ export async function montarRuedaPrensa3D(o: {
   periodistas: string[];
   calidad: 0 | 1 | 2;
   semilla: number;
+  /** Nombre del gran premio y trazado, para el fondo y las pantallas de la sala. */
+  gp?: string;
+  trazado?: number[][];
 }): Promise<RuedaEscena3D | null> {
   let vivo = true;
   const montado: InteriorMontado | null = await montarInterior3D({
@@ -62,6 +67,8 @@ export async function montarRuedaPrensa3D(o: {
     semilla: o.semilla,
     estaVivo: () => vivo,
     sinPoblar: true,
+    gp: o.gp,
+    pantallas: { trazado: o.trazado },
   });
   if (!montado) return null;
 
@@ -128,7 +135,7 @@ export async function montarRuedaPrensa3D(o: {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, o.calidad === 0 ? 1 : o.calidad === 1 ? 1.5 : 2));
   renderer.domElement.className = "pdk-canvas";
   o.contenedor.appendChild(renderer.domElement);
-  montado.aplicarCalidad(o.calidad, null);
+  montado.aplicarCalidad(o.calidad, o.calidad > 0 ? entornoDeSala(renderer) : null);
 
   const camera = new THREE.PerspectiveCamera(48, 1, 0.2, 120);
   let rehacer: (() => void) | null = null;
@@ -148,7 +155,7 @@ export async function montarRuedaPrensa3D(o: {
 
   type Plano = { pos: THREE.Vector3; mira: THREE.Vector3; fov: number };
   // el panel tapa la parte de abajo: se mira un poco más abajo para que las caras queden arriba
-  const bajar = () => (camera.aspect < 1 ? 0.4 : 0.14);
+  const bajar = () => (camera.aspect < 1 ? 0.25 : 0.14);
   const alto = (p: Puesto) => p.y + (p.sentado ? OJOS_SENTADO : OJOS_DE_PIE);
   // plano general: desde la sala, por encima de las primeras filas, con la tarima entera (en vertical, más abierto)
   const general = (): Plano => {
@@ -169,7 +176,7 @@ export async function montarRuedaPrensa3D(o: {
     return {
       pos: new THREE.Vector3(p.x + p.fx * d + u.x * lado, ojos + 0.12, p.z + p.fz * d + u.z * lado),
       mira: new THREE.Vector3(p.x, ojos - 0.05 - bajar(), p.z),
-      fov: camera.aspect < 1 ? 58 : 42,
+      fov: camera.aspect < 1 ? 48 : 35,
     };
   };
   let objetivo = general();
@@ -202,26 +209,29 @@ export async function montarRuedaPrensa3D(o: {
     montado.personajes.actualizar(dt, camera, frustum, false);
     renderer.render(montado.scene, camera);
   };
-  raf = requestAnimationFrame(bucle);
+  camera.position.copy(camPos);
+  camera.lookAt(camMira);
+  void esperaShaders(renderer, () => renderer.compile(montado.scene, camera), () => vivo, 8000).then((sigue) => {
+    if (sigue) raf = requestAnimationFrame(bucle);
+  });
 
   // para revisar el encuadre desde la consola (solo en desarrollo)
   if (import.meta.env?.DEV) (window as any).__rueda3d = { mesa, sala, f, u, puestos, camara: () => camera.position.toArray(), mira: () => camMira.toArray() };
-  let hablando: string | null = null;
   return {
     enfocar(id) {
       enfocado = id && indice.has(id) ? id : null;
       objetivo = enfocado ? planoDe(enfocado) : general();
     },
-    hablar(id) {
-      if (hablando && indice.has(hablando)) montado.personajes.animarNpc(indice.get(hablando)!, reposo(puestos[indice.get(hablando)!]));
-      hablando = id;
-      if (id && indice.has(id)) montado.personajes.animarNpc(indice.get(id)!, charla(puestos[indice.get(id)!]));
+    hablar(id, texto) {
+      if (id && indice.has(id)) montado.personajes.diceSitio(indice.get(id)!, texto, charla(puestos[indice.get(id)!]), reposo(puestos[indice.get(id)!]));
+      else montado.personajes.callaSitios();
     },
     dispose() {
       vivo = false;
       cancelAnimationFrame(raf);
       ro.disconnect();
       montado.dispose();
+      sueltaEntornoDeSala(renderer);
       renderer.dispose();
       renderer.domElement.remove();
     },

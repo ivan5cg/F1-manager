@@ -1,5 +1,5 @@
 // Modo «crear equipo»: pantalla de fichajes, panel de tu equipo y panel de unidades de potencia.
-import { BASE_TEAMS, MARKET, ROUNDS, getTrack } from "./data";
+import { BASE_TEAMS_2027 as BASE_TEAMS, MARKET_2027 as MARKET, ROUNDS, getTrack } from "./data";
 import { $, esc, setBack } from "./common";
 import { BRANDS, LIV_STYLES, LIV_NAMES } from "./livery";
 import { CREST_MOTIFS, CREST_SHAPES, crestDefault, crestSvg, teamCrest } from "./visual";
@@ -8,8 +8,9 @@ import type { SeasonState } from "../sim/season";
 import type { WeekendState } from "../sim/weekend";
 import {
   CustomTeam, MarketBoss, MarketDriver, MarketEngine, MarketTech, buildGrid, costOf, clauseOf, priceOf, publicDriver, trueDriver,
-  trueBoss, trueTech, trueEngine, band, DRIVER_BAND_SD, devBudgetMult, NEW_TEAM, PLAYER_TEAM_ID, devMean,
+  trueBoss, trueTech, trueEngine, band, DRIVER_BAND_SD, NEW_TEAM, PLAYER_TEAM_ID, devMean,
 } from "../sim/market";
+import { devBudget } from "../sim/development";
 import {
   PU_QUOTA, PU_ELEMENTS, PU_ELEM_SHORT, PU_ELEM_NAMES, PU_ELEM_LIFE,
   quotaOf, nextPuPenalty, nextPoolPenalty, poolPenalty, puPenalty,
@@ -115,7 +116,7 @@ export function builderScreen(onCancel: () => void, onCreate: (spec: CustomTeam)
     const left = M.techo - cost;
     const over = left < 0;
     const complete = spec.pilotos.length === 2 && spec.jefe && spec.tecnico && spec.motor;
-    const mult = complete ? devBudgetMult(M, spec as CustomTeam) : 0.7 + 0.6 * Math.min(1, Math.max(0, left) / 50);
+    const pDev = devBudget(left);
     const changes = spec.pilotos.length || spec.jefe || spec.tecnico ? buildGrid(BASE_TEAMS, M, spec, 1, 0).changes : [];
     const drivers = M.pilotos.filter((p) => filt === "todos" || p.rol === filt).sort((a, b) => priceOf(b) - priceOf(a));
     const item = (key: string, sel: boolean, title: string, sub: string, body: string, price: string) =>
@@ -130,7 +131,7 @@ export function builderScreen(onCancel: () => void, onCreate: (spec: CustomTeam)
     } else if (tab === "jefe") {
       list = M.jefes.slice().sort((a, b) => priceOf(b) - priceOf(a)).map((j) => item(j.nombre, spec.jefe === j.nombre, esc(j.nombre), `${j.equipo ? esc(teamName(j.equipo)) : "sin equipo"} ${incDots(j.inc)}${j.nota ? ` · <i>${esc(j.nota)}</i>` : ""}`, bossBars(j), priceHtml(j))).join("");
     } else if (tab === "tecnico") {
-      list = M.tecnicos.slice().sort((a, b) => priceOf(b) - priceOf(a)).map((t) => item(t.nombre, spec.tecnico === t.nombre, esc(t.nombre), `${t.equipo ? esc(teamName(t.equipo)) : "sin equipo"} ${incDots(t.inc)}${t.nota ? ` · <i>${esc(t.nota)}</i>` : ""}`, techBars(t, undefined, 0, mult), priceHtml(t))).join("");
+      list = M.tecnicos.slice().sort((a, b) => priceOf(b) - priceOf(a)).map((t) => item(t.nombre, spec.tecnico === t.nombre, esc(t.nombre), `${t.equipo ? esc(teamName(t.equipo)) : "sin equipo"} ${incDots(t.inc)}${t.nota ? ` · <i>${esc(t.nota)}</i>` : ""}`, techBars(t, undefined, 0, 1), priceHtml(t))).join("");
       list = `<div class="small dim" style="padding:6px 10px">Coche: segundos por vuelta frente a la media de la parrilla con su diseño, ya contando que un equipo nuevo empieza con desventaja (− es más rápido). Desarrollo: lo que habrá ganado o perdido frente a la media al llegar a la última carrera (${DEV_ROUNDS} rondas de evoluciones), con tu presupuesto. Desg. neum.: cuánto más (+) o menos (−) gasta los neumáticos.</div>` + list;
     } else {
       list = `<div class="small dim" style="padding:6px 10px">Potencia: segundos por vuelta en Silverstone frente al motor medio (− es más rápido). Averías: multiplicador de la probabilidad de avería (×1 normal). Lo real del motor vale para todos sus clientes.</div>` + M.motores.map((e) => item(e.id, spec.motor === e.id, esc(e.nombre), `${BASE_TEAMS.filter((t) => t.motor === e.nombre).map((t) => esc(t.nombre)).join(", ")} ${incDots(e.inc)}`, engineBars(e), `<div class="price"><b class="mono">${fmtM(e.precio)}</b><span class="small dim">por temporada</span></div>`)).join("");
@@ -150,7 +151,7 @@ export function builderScreen(onCancel: () => void, onCreate: (spec: CustomTeam)
         <div class="crestpick" id="crestpick">${crestPick()}</div>
         <div class="budget${over ? " over" : ""}"><div class="row"><b class="grow">Techo de gasto</b><b class="mono">${fmtM(cost)} / ${fmtM(M.techo)}</b></div>
           <div class="progress"><i style="width:${Math.min(100, (cost / M.techo) * 100)}%"></i></div>
-          <div class="small ${over ? "redt" : "dim"}">${over ? `Te pasas ${fmtM(-left)}.` : `Quedan ${fmtM(left)} para evoluciones: el coche se desarrolla ×${fx(mult, 2)} de rápido que con el presupuesto normal.`}</div></div>
+          <div class="small ${over ? "redt" : "dim"}">${over ? `Te pasas ${fmtM(-left)}.` : `Presupuesto de desarrollo de la temporada: ${fmtM(pDev)} (margen sobrante del techo).`}</div></div>
         <div class="small dim" style="margin-top:6px">Los informes son horquillas: el valor real de cada uno puede caer dentro o algo fuera, y no se sabe hasta verlo en pista (●●● muy conocido, ●○○ casi desconocido). El precio va por la fama y el contrato, no por lo que rinde de verdad. Fichar a alguien de otro equipo cuesta su cláusula, y ese equipo tira de su reserva o de un interino.</div>
       </div></div>
       ${changes.length ? `<div class="panel"><div class="hd"><span class="t">Así cambia la parrilla</span></div><div class="bd small">${changes.map((c) => `${esc(c.team)}: ${c.what === "piloto" ? `${esc(c.in)} sustituye a ${esc(c.out)}` : `un interino sustituye a ${esc(c.out)} (${c.what === "jefe" ? "jefe de equipo" : "director técnico: se desarrollarán más despacio"})`}`).join("<br>")}</div></div>` : ""}
@@ -202,7 +203,7 @@ export function myTeamPanel(s: SeasonState, teams: TeamDef[]): string {
   const j = M.jefes.find((x) => x.nombre === spec.jefe)!;
   const t = M.tecnicos.find((x) => x.nombre === spec.tecnico)!;
   const e = M.motores.find((x) => x.id === spec.motor)!;
-  const mult = devBudgetMult(M, spec);
+  const pDev = devBudget(M.techo - costOf(M, spec));
   // temporadas siguientes: tus pilotos tal como son ahora (edad, fichajes, novatos); los valores reales, de la primera
   const extra = s.misPilotos, ts = s.trueSeed ?? s.seed;
   const drivers = spec.pilotos.map((a) => {
@@ -212,10 +213,10 @@ export function myTeamPanel(s: SeasonState, teams: TeamDef[]): string {
   }).join("");
   const rank = 1 + teams.filter((x) => x.id !== PLAYER_TEAM_ID && x.agarre > me.agarre).length;
   return `<div class="panel"><div class="hd"><span class="t">${teamCrest(spec, 18)} ${esc(spec.nombre)} · lo que sabéis</span></div><div class="bd">
-    <div class="small dim">Gasto ${fmtM(costOf(M, spec))} de ${fmtM(M.techo)} · desarrollo ×${fx(mult, 2)}. ${seen ? `Tras ${seen} carrera${seen > 1 ? "s" : ""} los datos afinan las horquillas.` : "Antes de rodar solo hay los informes del mercado."}</div>
+    <div class="small dim">Gasto ${fmtM(costOf(M, spec))} de ${fmtM(M.techo)} · presupuesto I+D ${fmtM(pDev)}. ${seen ? `Tras ${seen} carrera${seen > 1 ? "s" : ""} los datos afinan las horquillas.` : "Antes de rodar solo hay los informes del mercado."}</div>
     ${drivers}
     <div class="mkh" style="margin-top:8px"><b class="grow">Jefe de equipo: ${esc(j.nombre)}</b>${incDots(j.inc)}</div>${bossBars(j, trueBoss(j, ts), seen)}
-    <div class="mkh" style="margin-top:8px"><b class="grow">Director técnico: ${esc(t.nombre)}</b>${incDots(t.inc)}</div>${techBars(t, trueTech(t, ts), seen, mult)}
+    <div class="mkh" style="margin-top:8px"><b class="grow">Director técnico: ${esc(t.nombre)}</b>${incDots(t.inc)}</div>${techBars(t, trueTech(t, ts), seen, 1)}
     <div class="mkh" style="margin-top:8px"><b class="grow">Motor ${esc(e.nombre)}</b>${incDots(e.inc)}</div>${engineBars(e, trueEngine(e, ts), seen)}
     ${seen ? `<div class="small" style="margin-top:6px">Por agarre, vuestro coche es ahora el ${rank}.º de ${teams.length} según los datos de pista.</div>` : ""}
   </div></div>`;

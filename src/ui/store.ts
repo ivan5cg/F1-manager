@@ -23,14 +23,20 @@ const suffix = (n: number) => (n === 1 ? "" : `-${n}`);
 const seasonKey = (n: number) => (n === GP_SLOT ? "muro-gp-temporada" : `muro-temporada-2026${suffix(n)}`);
 const sessionKey = (n: number) => (n === GP_SLOT ? "muro-gp-sesion" : `muro-sesion-2026${suffix(n)}`);
 const parkedKey = (n: number) => (n === GP_SLOT ? "muro-gp-aparcada" : `muro-sesion-aparcada${suffix(n)}`);
+const PHOTO_PREFIX = "muro-fotos-";
+const photoKey = (n: number, round: number, kind = "RACE") => `${PHOTO_PREFIX}${n}-${round}-${kind}`;
 const SLOT_KEYS = Array.from({ length: SLOTS }, (_, i) => [seasonKey(i + 1), sessionKey(i + 1), parkedKey(i + 1)]).flat();
 
-/** Lo que hay en IndexedDB, en memoria. null: sin IndexedDB (todo en localStorage). */
+/** Último error de almacenamiento (cuota llena, etc.), si lo hubo. */
+let storageErr: string | null = null;
+export const lastStorageError = () => storageErr;
+
+/** Lo que hay en IndexedDB (sin fotos), en memoria. null: sin IndexedDB (todo en localStorage). */
 let cache: Map<string, string> | null = null;
 
 const lsGet = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const lsDel = (k: string) => { if (tabBlocked()) return; try { localStorage.removeItem(k); } catch { /* nada */ } };
-const lsSet = (k: string, v: string) => { if (tabBlocked()) return false; try { localStorage.setItem(k, v); return true; } catch { return false; } };
+const lsSet = (k: string, v: string) => { if (tabBlocked()) return false; try { localStorage.setItem(k, v); return true; } catch (e) { storageErr = String(e); console.warn("localStorage:", e); return false; } };
 
 const get = (k: string) => (cache ? cache.get(k) ?? null : lsGet(k));
 // Si otra pestaña ha pasado a jugar (pestanas.ts), esta ya no escribe: pisaría su partida.
@@ -38,23 +44,38 @@ const del = (k: string) => {
   if (tabBlocked()) return;
   if (!cache) return lsDel(k);
   cache.delete(k);
-  db.del(k).catch(() => { /* se queda en memoria hasta cerrar */ });
+  db.del(k).catch((e) => { console.warn("IndexedDB del:", e); });
 };
 /** Guarda una clave. false solo si no hay sitio en localStorage (con IndexedDB no se espera a saberlo). */
 const put = (k: string, v: string) => {
   if (tabBlocked()) return false;
   if (!cache) return lsSet(k, v);
   cache.set(k, v);
-  db.set(k, v).catch(() => { /* sin sitio: dura lo que la pestaña */ });
+  db.set(k, v).catch((e) => { storageErr = String(e); console.warn("IndexedDB set:", e); });
   return true;
 };
 
-/** Carga las partidas a memoria (y pasa a IndexedDB las de antes, si las hay). Antes de pintar nada. */
+export function saveRoundPhotos(round: number, pics: { src: string; text: string; lap: number }[], kind = "RACE", slot = getActiveSlot()) {
+  if (!cache || tabBlocked() || !pics.length) return;
+  db.set(photoKey(slot, round, kind), JSON.stringify(pics)).catch((e) => { storageErr = String(e); console.warn("IndexedDB photos:", e); });
+}
+
+export async function loadRoundPhotos(round: number, kind = "RACE", slot = getActiveSlot()): Promise<{ src: string; text: string; lap: number }[]> {
+  if (!cache) return [];
+  try {
+    const raw = await db.get(photoKey(slot, round, kind));
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Carga las partidas a memoria (sin fotos; y pasa a IndexedDB las de antes, si las hay). Antes de pintar nada. */
 export async function initStore(): Promise<void> {
   const ok = await db.openDb();
   if (!ok) return;
   let mem: Map<string, string>;
-  try { mem = await db.all(); } catch { return; }
+  try { mem = await db.allExceptPrefix(PHOTO_PREFIX); } catch { return; }
   if (!mem.size) {
     // partidas de versiones anteriores, en localStorage: se copian y, solo con la copia hecha, se borran
     const old = SLOT_KEYS.map((k) => [k, lsGet(k)] as [string, string | null]).filter((e): e is [string, string] => e[1] !== null);
@@ -62,7 +83,7 @@ export async function initStore(): Promise<void> {
       try {
         await db.setMany(old);
         // se comprueba leyendo de vuelta antes de borrar nada
-        const back = await db.all();
+        const back = await db.allExceptPrefix(PHOTO_PREFIX);
         if (old.some(([k, v]) => back.get(k) !== v)) return;
       } catch { return; } // si no se puede copiar, todo sigue en localStorage
       for (const [k, v] of old) { mem.set(k, v); lsDel(k); }
@@ -117,18 +138,41 @@ export function loadSeason(slot = getActiveSlot()): SeasonState | null {
   return parseSeason(get(seasonKey(slot)));
 }
 
+/** Extrae fotos inline a IndexedDB y devuelve una copia ligera de `rounds` sin base64. */
+function detachPhotos(rounds: SeasonState["rounds"], slot: number): SeasonState["rounds"] {
+  let changed = false;
+  const out = rounds.map((r) => {
+    const rSum = r.summary, sSum = r.sprintSummary;
+    const hasR = !!rSum?.photos?.length, hasS = !!sSum?.photos?.length;
+    if (!hasR && !hasS) return r;
+    changed = true;
+    const nr = { ...r };
+    if (hasR && rSum) {
+      saveRoundPhotos(r.round, rSum.photos!, "RACE", slot);
+      nr.summary = { ...rSum, photoCount: rSum.photos!.length };
+      delete nr.summary.photos;
+    }
+    if (hasS && sSum) {
+      saveRoundPhotos(r.round, sSum.photos!, "SPRINT", slot);
+      nr.sprintSummary = { ...sSum, photoCount: sSum.photos!.length };
+      delete nr.sprintSummary.photos;
+    }
+    return nr;
+  });
+  return changed ? out : rounds;
+}
+
 export function saveSeason(s: SeasonState) {
+  const slot = getActiveSlot();
+  const rounds = cache ? detachPhotos(s.rounds, slot) : s.rounds;
   // sin almacenamiento: la partida dura lo que la pestaña
-  put(seasonKey(getActiveSlot()), JSON.stringify({ ...s, weekend: s.weekend ? stripForSave(s.weekend) : null }, replacer));
+  put(seasonKey(slot), JSON.stringify({ ...s, rounds, weekend: s.weekend ? stripForSave(s.weekend) : null }, replacer));
 }
 
-export function clearSeason() {
-  del(seasonKey(getActiveSlot()));
-}
-
-/** Borra una partida entera: temporada, sesión a medias y marca de aparcada. */
+/** Borra una partida entera: temporada, sesión a medias, marca de aparcada y fotos. */
 export function deleteSlot(n: number) {
   del(seasonKey(n)); del(sessionKey(n)); del(parkedKey(n));
+  if (cache && !tabBlocked()) db.delByPrefix(`${PHOTO_PREFIX}${n}-`).catch((e) => { console.warn("IndexedDB photos del:", e); });
 }
 
 /** Resumen de cada partida para la pantalla de inicio. */
@@ -245,12 +289,16 @@ export interface Prefs {
   rotulos?: boolean;
   /** Tus pilotos suben motor y ritmo solos en plena pelea (por defecto, sí). */
   pelea?: boolean;
+  /** Modo rápido: salta reuniones previas obligatorias para encadenar sesiones más ágilmente. */
+  modoRapido?: boolean;
   /** Medidor de rendimiento del mapa 3D (fps, calidad, triángulos). */
   rendimiento3d?: boolean;
   /** Calidad del mapa 3D fijada a mano (0 a 3); sin ella, automática. */
   calidad3d?: number;
   /** Modo ahorro de batería: limita el mapa 3D a 30 fotogramas por segundo. */
   ahorro3d?: boolean;
+  /** Los circuitos reconstruidos ya activados se ven así en el mapa 3D (por defecto, sí). */
+  reconstruidos?: boolean;
   /** Realización automática en la cámara Tele (salida, boxes, incidentes y batallas; por defecto, sí). */
   autoTv?: boolean;
   /** Vibración háptica discreta en dispositivos compatibles (por defecto, sí). */
@@ -280,12 +328,11 @@ export interface Prefs {
   /** Tema visual: «grafito» (rótulos de tele, por defecto) o «limpio» (tarjetas planas y redondeadas). */
   tema?: Tema;
 }
-/** Temas visuales; sus fichas de color están en style.css y tema-limpio.css. */
+/** Temas visuales; la interfaz usa siempre «limpio» y el grafismo de tele se queda en los rótulos del cuadro 3D. */
 export type Tema = "grafito" | "limpio";
-export const TEMAS: [Tema, string][] = [["grafito", "Grafismo de tele"], ["limpio", "Limpio"]];
 /** Pone el tema en la página (atributo data-tema de <html>). */
-export function aplicaTema(t: Tema | undefined) {
-  document.documentElement.dataset.tema = t ?? "grafito";
+export function aplicaTema(_t?: Tema) {
+  document.documentElement.dataset.tema = "limpio";
 }
 /** Velocidades de la sesión (× tiempo real). */
 export const SPEEDS = [1, 2, 4, 8, 16, 64];
@@ -309,6 +356,7 @@ export function loadPrefs(): Prefs {
       if (o.pelea === false) p.pelea = false;
       if ([0, 1, 2, 3].includes(o.calidad3d as number)) p.calidad3d = o.calidad3d;
       if (o.ahorro3d === true) p.ahorro3d = true;
+      if (o.reconstruidos === false) p.reconstruidos = false;
       if (o.autoTv === false) p.autoTv = false;
       if (o.haptica === false) p.haptica = false;
       if (o.capas3d && typeof o.capas3d === "object") {

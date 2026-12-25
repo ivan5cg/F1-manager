@@ -16,7 +16,8 @@
 //    (F1_TRACK_ADS, más abajo), por decisión del proyecto.
 import { escalaMonoplaza, cotaPeralte, perfilPiano, fraccionBoxes, esGradaOsmValida, alturaMuroPitSintetico } from "./geometriaVisual";
 import * as THREE from "three";
-import { intervalos, relieveComun, repartirPuente, sitioProtegido, distanciaDefensa, lateralLibre } from "./editor/conjunto";
+import { abrirHuecos, intervalos, relieveComun, repartirPuente, sitioProtegido, distanciaDefensa, lateralLibre } from "./map3d/conjunto";
+import { compilaEfectos, esperaGpu, esperaShaders } from "./precompila";
 import { crearRuidoNubes, LADO_NUBES, VERTICE_CIELO, VOLUMEN_NUBES } from "./nubes3d";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { TexturePass } from "three/addons/postprocessing/TexturePass.js";
@@ -29,26 +30,32 @@ import { BRANDS, FONT, SECOND, MATTE_TEAMS, collect, skin, carGeometry, carMinGe
 import { gearFor, rpmFor } from "./audio";
 import { helmetDesign } from "./visual";
 import { getTrackVisual } from "./trackVisuals";
+import { tuneles } from "./trackVisualsSchema";
 import { LANDMARKS, buildLandmarkPlaceholder } from "./landmarks";
 import { createTrackKit } from "./trackKit";
 import { equipo2 } from "./kit3d";
-import { medirCalzada } from "./editor/conjunto";
+import { medirCalzada } from "./map3d/conjunto";
 import {
   ASSET, loadTrackEnv as cargaEntorno, KIT_TPL, CITY_TPL, CITY_FAR, HITO_TPL, esferaMat, llamasMat, kitGeo,
   modLoadLandmarkGlb, modLoadKitGlb, modLoadSafetyCar, modLoadEnvTree, modLoadCrewModels,
   modLoadYachtModel, modLoadTexImage, modLoadHdriRaw, cloneTemplateTex,
 } from "./map3d/recursos";
+import { ejesBarrio, SUELO_URBANO } from "./map3d/barrio";
+import { creaContacto } from "./map3d/contacto";
 import { BIOMES, F1_TRACK_ADS, drawF1AdPanel, hash2, vnoise, detailTex, blur } from "./map3d/biomas";
 import { GLSL_NOISE, createRibbonMatFactory, DOF_SHADER, GRADE_SHADER } from "./map3d/shaders";
 import { T_SALEN, T_VUELVEN, avanceSonido, empujadores, enGatos, mecanicos, ruedaEn, semaforo, sinMorro, tiemposParada } from "./map3d/parada";
-import { PasoBoxes, T_ESPERA, calleReal, calleSintetica, crearRecorrido, distanciaCalle, puntoDe } from "./map3d/boxes";
-import { buildTrackData, sampleTrack, lateralDe, pitCorridoOf, sitioCoche, arrAt as arrAtTrack, pitRampOf, pitBoxRampOf, pitLaneOffOf, pitCocheOf, pitTunnelYOf } from "./map3d/trazado";
-import {
-  paqueteCircuitoCargado, aplicaLodCircuito, enlazaMaterialesCircuito,
-  cotaYPeralteMeta, construyeRealPitDesdeMeta, mideExplanadaGlb, escalaMonoplazaAerea1a1,
-} from "./map3d/circuitoGlb";
-import { creaMaterialesCircuitoGlb } from "./map3d/materialesGlb";
-import { cargaTramos, pideTramos, tramosCargados } from "./map3d/tramosCircuito";
+import { PasoBoxes, T_ESPERA, alzaCalle, calleReal, calleSintetica, crearRecorrido, distanciaCalle, puntoDe } from "./map3d/boxes";
+import { buildTrackData, sampleTrack, lateralDe, pitCorridoOf, sitioCoche, arrAt as arrAtTrack, pitRampOf, pitBoxRampOf, pitLaneOffOf, pitCocheOf, pitDesnivelOf, pitTunnelYOf, pitCruceOf, pitLadoOf } from "./map3d/trazado";
+import { cargaTramos, tramosCargados } from "./map3d/tramosCircuito";
+import { pideTramos } from "./map3d/reconstruidos";
+
+const escalaMonoplazaAerea1a1 = (visualW, wReal, wOv) => {
+  const denom = wOv - wReal;
+  if (!(denom > 1e-6)) return 1;
+  const t = Math.max(0, Math.min(1, (visualW - wReal) / denom));
+  return 1 + t * Math.max(0, wOv / 3.1 - 1);
+};
 
 // Una única tanda de mipmaps comprimidos en CPU para todas las sesiones del GP.
 // Cada renderer recibe sus propias texturas y libera su memoria de GPU al salir.
@@ -75,7 +82,6 @@ async function detallesCompartidos(renderer, claves) {
 
 /** Lo que hay que descargar antes de createMap3d: el entorno del circuito (es lo que devuelve) y, si se piden, sus tramos. */
 export const loadTrackEnv = async (id) => (await Promise.all([cargaEntorno(id), cargaTramos(id)]))[0];
-export { cargaMetaCircuito, cargaPaqueteCircuito } from "./map3d/circuitoGlb";
 
 // las cuatro del botón (se van rotando) y las de «Más cámaras» (manteniendo pulsado el botón)
 const CAMS = ["circuito", "seguir", "tele", "abordo"];
@@ -107,6 +113,9 @@ const perfilesLocales = tramosCargados(track.id) ??
   opt.tramosLocales ?? (opt.tramoLocal ? [opt.tramoLocal] : []);
 // Mantener en el mismo sistema el carril, los cajones y el recorrido visual.
 const pitCalibrado = activar ? perfilesLocales.find(p=>p.desplazamientoBoxes)?.desplazamientoBoxes : undefined;
+// Los tramos van siempre a su tamaño. Jugando, de lejos se les pone encima un trazado que engorda con la distancia, como
+// el de los demás circuitos: sin él la pista no se ve en la vista general de un móvil. En el editor no.
+const trazadoLejano = perfilesLocales.length > 0 && !opt.scale1a1 ? { uW: { value: 1 }, uS: { value: 0.01 }, malla: null } : null;
 if (perfilesLocales.length) opt.scale1a1=true;
 // Defensas medidas sobre la foto, en las coordenadas de la escena: los coches en boxes se apartan de ellas.
 const defensasLocales = perfilesLocales.flatMap(p => p.vallado.flatMap(l => l.slice(1).map((q, i) => [l[i][0], -l[i][1], q[0], -q[1]])));
@@ -372,14 +381,18 @@ let detallePendiente = matchMedia("(pointer: coarse)").matches;
 if (!detallePendiente) iniciarDetalle();
 
 // uniformes que comparten la pista, los coches y la lluvia
+const aguaTex = new THREE.DataTexture(new Uint8Array(1024 * 4), 1024, 1);
+aguaTex.magFilter = aguaTex.minFilter = THREE.LinearFilter; aguaTex.wrapS = THREE.RepeatWrapping;
 const U = {
   uCajon: { value: 0.82 }, uBoxes: { value: new THREE.Vector3() }, // inicio, longitud y paso de las plazas
   uW: { value: 20 }, uDetail: { value: 0 }, uL: { value: 5000 }, uFlood: { value: 0 }, uLight: { value: 0.2 },
   uCloud: { value: null }, uTexR: { value: 3000 }, uTime: { value: 0 },
+  uGoma: { value: 0 }, uBrisa: { value: new THREE.Vector2() },
   uDrops: { value: -1 }, // gotas en los coches: 0 secos … 1 empapados (−1: aún sin calcular)
   uYel: { value: new THREE.Vector3(0, 0, 0) }, // zona en amarillo: centro (s), media longitud y cuánto se ve
   uLamps: { value: Array.from({ length: 16 }, () => new THREE.Vector4()) }, uNL: { value: 0 }, // focos que se reflejan en el agua
   uTails: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) }, uNT: { value: 0 }, // luz trasera en mojado
+  uAgua: { value: aguaTex }, // agua de la pista a lo largo de la vuelta: R en la trazada, G fuera
   uLampK: { value: 0 }, // brillo de farolas y focos en mojado
   uSlopeCol: { value: new THREE.Color(0x575247) }, uDry: { value: 0.35 }, uMow: { value: 1 }, // bioma del circuito
   uHiQ: { value: 0 }, // 1 con calidad 2 o 3: interiores detrás de los cristales
@@ -1109,7 +1122,10 @@ const pitRamp = (s) => pitRampOf(T, track, s);
 const pitBoxRamp = (s) => pitBoxRampOf(T, track, s);
 const pitLaneOff = (s) => pitLaneOffOf(T, track, s);
 const pitCoche = (s) => pitCocheOf(T, track, s);
+const pitLado = (s) => pitLadoOf(T, s);
 const pitTunnelY = (s) => pitTunnelYOf(T, s);
+/** Metros de cada boca del túnel de boxes que van sin techo. */
+const BOCA_TUNEL = 23;
 
 // ------------------------------------------------------------------ decorado pegado a la pista
 // La pista se ensancha al alejar la cámara (escala de maqueta), así que lo que va junto a ella se ensancha con ella:
@@ -1183,7 +1199,15 @@ if (P > 0.5 && P < 1.5) {
   vec2 g = uv / vec2(0.55, 0.8), c = floor(g), f = fract(g);
   float h = h21(c + sd * 13.1);
   vec3 shirt = SR(hsv(h21(c + 7.1), 0.1 + 0.5 * h21(c + 1.7) * h21(c + 5.9), 0.25 + 0.6 * h21(c + 3.3)));
-  float body = step(0.15, h) * smoothstep(0.3, 0.22, length((f - vec2(0.5 + 0.12 * (h21(c + 2.2) - 0.5), 0.45)) * vec2(1.0, 0.6)));
+  // Pequeñas oleadas por filas y destellos de cámaras entre los espectadores.
+  float gesto = 0.0;
+  if (uHiQ > 0.5 && px < 0.5 && ${reduced ? "false" : "true"}) {
+    gesto = 0.072 * sin(uTime * 2.4 + c.x * 0.29 + c.y * 0.6 + h) * (1.0 - smoothstep(0.12, 0.5, px));
+    float foto = max(0.0, 1.0 - 42.0 * abs(fract(uTime * 0.17 + h) - 0.5));
+    glowC = vec3(1.9, 2.1, 2.35) * foto * step(0.96, h21(c + sd)) * (1.0 - smoothstep(0.05, 0.18, length(f - vec2(0.58, 0.69))));
+  }
+  f.y -= gesto;
+  float body = step(0.15, h) * (1.0 - smoothstep(0.22, 0.3, length((f - vec2(0.5 + 0.12 * (h21(c + 2.2) - 0.5), 0.45)) * vec2(1.0, 0.6))));
   body = max(body, step(0.15, h) * smoothstep(0.16, 0.1, length(f - vec2(0.5, 0.82)))); // la cabeza
   shirt = mix(shirt, SR(vec3(0.85, 0.66, 0.52)) * (0.5 + 0.5 * h21(c + 4.4)), step(0.7, f.y));
   vec3 det = mix(col, shirt, body) * (0.55 + 0.45 * step(0.13, f.y));
@@ -1260,7 +1284,12 @@ if (P > 0.5 && P < 1.5) {
     float shut = (step(0.17, f.x) * step(f.x, 0.3) + step(0.7, f.x) * step(f.x, 0.83)) * step(0.2, f.y) * step(f.y, 0.85) * step(0.4, h21(vec2(sd, 3.0)));
     float balc = step(0.12, f.y) * step(f.y, 0.22) * step(0.2, f.x) * step(f.x, 0.8) * step(0.5, h21(vec2(c.y, sd)));
     float ledge = step(0.92, f.y);
-    float k = step(px, 0.9);
+    // En planos aéreos se funden primero los marcos y después los huecos de las ventanas.
+    float k = 1.0 - smoothstep(0.65, 1.35, px);
+    vec2 distancia = abs(f - vec2(0.5, 0.525));
+    vec2 hueco = 1.0 - smoothstep(vec2(0.06, 0.15), vec2(0.34, 0.50), distancia);
+    float ventanaMedia = mix(hueco.x * hueco.y, 0.26, smoothstep(1.35, 2.8, px));
+    col *= 1.0 - (1.0 - k) * 0.85 * ventanaMedia;
     // profundidad de hueco de ventana: sombra bajo el dintel y relieve en el marco y la cornisa
     float wDepth = 0.62 + 0.55 * clamp((0.85 - f.y) / 0.65, 0.0, 1.0);
     col *= 1.0 - 0.18 * ledge * k;
@@ -1290,6 +1319,7 @@ if (P > 0.5 && P < 1.5) {
     glowC = SR(vec3(1.0, 0.82, 0.55)) * mix(win * step(0.55, h21(c + sd)) * (0.08 + winOn(c + sd)), 0.03 * winAvg(), smoothstep(2.0, 3.0, px)) * 0.95;
     glowC = mix(glowC, roomC, roomK);
   } else {
+    col *= 0.78;
     glowC = SR(vec3(1.0, 0.82, 0.55)) * 0.03 * winAvg() * 0.95;
   }
 } else if (P < 6.5 && uv.y < 5.6) {
@@ -1380,7 +1410,7 @@ if (P > 0.5 && P < 1.5) {
   float hNeo = h21(vec2(sd, 3.7));
   vec3 neoA = hNeo < 0.2 ? SR(vec3(1.0, 0.16, 0.62)) : hNeo < 0.4 ? SR(vec3(0.05, 0.88, 1.0)) : hNeo < 0.6 ? SR(vec3(1.0, 0.72, 0.12)) : hNeo < 0.8 ? SR(vec3(0.65, 0.25, 1.0)) : SR(vec3(1.0, 0.22, 0.28));
   vec3 neoB = SR(hsv(fract(hNeo + 0.38), 0.85, 1.0));
-  float nLit = 0.35 + 1.45 * uFlood;
+  float nLit = 0.32 + 1.18 * uFlood;
   if (uv.y < 5.6) {
     float fx = fract(uv.x / 3.4), colM = step(fx, 0.08);
     float marq = step(4.0, uv.y) * step(uv.y, 5.35);
@@ -1397,7 +1427,7 @@ if (P > 0.5 && P < 1.5) {
     rough = mix(0.07, 0.52, sp); metal = 0.56;
     pDn = vec2((step(f.x, 0.08) - step(0.94, f.x)) * 0.35, (step(f.y, 0.22) - step(0.96, f.y)) * 0.45) * k;
     float suite = step(0.45, h21(vec2(floor(c.x / 2.0), c.y) + sd)) * (1.0 - sp) * (1.0 - fr * 0.8 * k) * winOn(vec2(floor(c.x / 2.0), c.y) + sd);
-    glowC = SR(vec3(1.0, 0.84, 0.55)) * suite * 0.58;
+    glowC = SR(vec3(1.0, 0.84, 0.55)) * mix(suite, 0.38 * winAvg(), smoothstep(1.1, 3.8, px)) * 0.51;
     // tiras arquitectónicas de neón horizontales cada ~13,6 m y pilares luminosos verticales
     float hBand = step(0.90, fract((uv.y - 5.6) / 13.6));
     float vBand = step(0.93, fract((uv.x + sd * 2.1) / 12.0));
@@ -1463,7 +1493,9 @@ if (P > 0.5 && P < 1.5) {
 }
 // oclusión de contacto donde los muros, fachadas y pilares apoyan en el suelo
 if (P < 0.5 || (P > 4.5 && P < 6.5) || (P > 8.5 && P < 9.5) || (P > 14.5 && P < 16.5) || P > 16.5) {
-  col *= mix(0.62, 1.0, smoothstep(-0.1, 1.8, vGroundY));
+  float base = 1.0 - smoothstep(-0.1, 2.1, vGroundY);
+  col *= mix(vec3(1.0), vec3(0.49, 0.53, 0.58), base);
+  rough = mix(rough, 0.87, base * 0.36);
 }
 col *= 1.0 - 0.35 * texture2D(uCloud, vWXZ / (2.0 * uTexR) + 0.5).g;
 vec4 diffuseColor = vec4(col, opacity);
@@ -1540,6 +1572,50 @@ PROP_DEPTH.customProgramCacheKey = () => "decorado-sombra";
  * de near(fn) (rótulos, balcones, pilares, banderas…) solo se dibuja con el tramo cerca (ver propLod).
  */
 const PROP_CHUNK = 400;
+/**
+ * El hueco por el que pasan los coches en la calle de boxes, metro a metro: sirve para que nada del decorado quede en
+ * medio. toca(a, b, c) dice si un triángulo lo corta, a media altura del coche o a la del casco; ancho es lo que se
+ * despeja a cada lado del centro, en metros.
+ */
+let huecoCalle = null;
+function creaHueco(R) {
+  const K = 8, G = new Map(), N = [], o = {}, altos = [0.5, 1.5];
+  for (let d = 0; d <= R.largo; d++) { puntoDe(R, d, R.W, o); N.push([o.x, o.y, o.z, -o.tz, o.tx]); }
+  N.forEach((p, i) => { const k = Math.floor(p[0] / K) * 1e5 + Math.floor(p[2] / K); let l = G.get(k); if (!l) G.set(k, l = []); l.push(i); });
+  const corta = (A, B, a, b, c) => {
+    const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], D = [B[0] - A[0], B[1] - A[1], B[2] - A[2]];
+    const h = [D[1] * e2[2] - D[2] * e2[1], D[2] * e2[0] - D[0] * e2[2], D[0] * e2[1] - D[1] * e2[0]], det = e1[0] * h[0] + e1[1] * h[1] + e1[2] * h[2];
+    if (Math.abs(det) < 1e-9) return false;
+    const t = [A[0] - a[0], A[1] - a[1], A[2] - a[2]], u = (t[0] * h[0] + t[1] * h[1] + t[2] * h[2]) / det;
+    if (u < 0 || u > 1) return false;
+    const q = [t[1] * e1[2] - t[2] * e1[1], t[2] * e1[0] - t[0] * e1[2], t[0] * e1[1] - t[1] * e1[0]], v = (D[0] * q[0] + D[1] * q[1] + D[2] * q[2]) / det;
+    if (v < 0 || u + v > 1) return false;
+    const w = (e2[0] * q[0] + e2[1] * q[1] + e2[2] * q[2]) / det;
+    return w >= 0 && w <= 1;
+  };
+  return {
+    toca(a, b, c, ancho = 0.95) {
+      const m = ancho + 0.55, lados = [-ancho, 0, ancho];
+      const x0 = Math.min(a[0], b[0], c[0]) - m, x1 = Math.max(a[0], b[0], c[0]) + m, z0 = Math.min(a[2], b[2], c[2]) - m, z1 = Math.max(a[2], b[2], c[2]) + m;
+      const y0 = Math.min(a[1], b[1], c[1]), y1 = Math.max(a[1], b[1], c[1]);
+      for (let i = Math.floor(x0 / K); i <= Math.floor(x1 / K); i++) for (let j = Math.floor(z0 / K); j <= Math.floor(z1 / K); j++) for (const k of G.get(i * 1e5 + j) || []) {
+        const p = N[k], n = N[k + 1];
+        if (!n || p[0] < x0 || p[0] > x1 || p[2] < z0 || p[2] > z1 || y1 < p[1] + 0.3 || y0 > p[1] + 1.7) continue;
+        for (const l of lados) {
+          const L = [p[0] + p[3] * l, 0, p[2] + p[4] * l], M = [n[0] + n[3] * l, 0, n[2] + n[4] * l];
+          for (const y of altos) {
+            if (corta([L[0], p[1] + y, L[2]], [M[0], n[1] + y, M[2]], a, b, c)) return true;
+            // y a lo ancho del coche: una pared paralela a la marcha no corta ninguna línea en ese sentido
+            if (l && corta([p[0], p[1] + y, p[2]], [L[0], p[1] + y, L[2]], a, b, c)) return true;
+          }
+        }
+      }
+      return false;
+    },
+    /** ¿Un objeto de radio r en ese punto estorba a los coches? */
+    cerca: (x, z, r) => N.some((p) => (p[0] - x) ** 2 + (p[2] - z) ** 2 < (0.95 + r) ** 2),
+  };
+}
 const inspeccionar=import.meta.env?.DEV && new URLSearchParams(globalThis.location?.search).has("auditar");
 function propBuilder() {
   const P = [], AN = [], SD = [], LW = [], CO = [], PA = [], CH = [], LV = [], f = mkS();
@@ -1654,6 +1730,13 @@ function propBuilder() {
         }
       }
       return true;
+    },
+    /** ¿Algo de lo añadido desde m queda en medio de la calle de boxes, a tamaño real? */
+    pisaCalle(m, ancho) {
+      if (!huecoCalle) return false;
+      const V = (i) => [AN[i] + SD[i] * W_REAL * LW[i / 3] + P[i], AN[i + 1] + P[i + 1], AN[i + 2] + SD[i + 2] * W_REAL * LW[i / 3] + P[i + 2]];
+      for (let i = m; i < P.length; i += 9) if (huecoCalle.toca(V(i), V(i + 3), V(i + 6), ancho)) return true;
+      return false;
     },
     /**
      * La malla, con los vértices ordenados por tramo y, dentro de cada tramo, primero lo que se ve siempre y luego lo
@@ -1781,10 +1864,10 @@ function applyEditorLayers() {
   }
 }
 function buildWorld() {
-  paso = recorrido = null;
+  paso = recorrido = huecoCalle = null;
   standS = [];
   if (world) {
-    world.glbMats?.dispose();
+    world.texturaContacto?.dispose();
     world.trackKit?.dispose();
     for (const o of world.all) {
       scene.remove(o);
@@ -1834,11 +1917,20 @@ function buildWorld() {
     const d=sitioProtegido(tramos,q,lado);
     return despejar(s,d===null?lat:lado*d,radio);
   };
-  /** Si el punto queda detrás de la defensa de la pista más cercana, que puede ser otro tramo que pasa al lado. */
-  const trasMuro = (x,z) => {
+  /** Si el punto queda detrás de la defensa de la pista más cercana, que puede ser otro tramo que pasa al lado. sinMuro: qué decir donde no hay. */
+  const trasMuro = (x,z,sinMuro=true) => {
     if(trackDist(x,z)<W_REAL+2)return false;
     const q=sample(tdNear*T.ds,mkS()),l=(x-q.x)*q.rx+(z-q.z)*q.rz,muro=distanciaDefensa(tramos,q,Math.sign(l)||1);
-    return muro>80||Math.abs(l)>muro;
+    return muro>80?sinMuro:Math.abs(l)>muro;
+  };
+  /** Si una huella rectangular (centro en la calle, de largo por fondo) queda entera detrás de las defensas y fuera de las superficies medidas. */
+  const huellaLibre = (x,z,ux,uz,largo,fondo) => {
+    const vx=-uz,vz=ux,a=Math.max(1,Math.ceil(largo/4)),b=Math.max(1,Math.ceil(fondo/4));
+    for(let i=0;i<=a;i++)for(let j=0;j<=b;j++){
+      const l=(i/a-.5)*largo,f=(j/b-.5)*fondo,px=x+ux*l+vx*f,pz=z+uz*l+vz*f;
+      if(!trasMuro(px,pz,false)||tramos.some(({tramo})=>tramo.sinArboles(px,pz,1.5)||tramo.protegido(px,pz,1)))return false;
+    }
+    return true;
   };
   /** Distancia al eje para algo que va detrás de la primera defensa; si base ya lo está, no se mueve. Null si no hay sitio. */
   const trasDefensa = (s,base,radio) => {
@@ -1853,11 +1945,12 @@ function buildWorld() {
     const N = count + 1, C = cols(0, 0).length, V = N * C;
     const P = new Float32Array(V * 3), NO = new Float32Array(V * 3), S = new Float32Array(V * 3), ED = new Float32Array(V * 3), GEO = new Float32Array(V * 4);
     const f1 = () => new Float32Array(V), UU = f1(), VV = f1(), WET = f1(), WETO = f1(), KE = f1(), DA = f1(), LI = f1(), WR = f1();
-    const msIdx = new Int16Array(N);
+    const msIdx = new Int16Array(N), saltos = [];
     for (let k = 0; k < N; k++) {
       const i = mod(i0 + k, n), s = (i0 + k) * T.ds;
       sample(s, tmp);
       const m = track.ms[track.msOfPoint[i]], cs = cols(i, s), pendiente = Math.tan(T.bank[i]);
+      saltos.push(cs.salta);
       // normal suave de la superficie sin peralte (perpendicular a la tangente 3D y al eje lateral)
       const snx = -tmp.rz * tmp.ty, sny = tmp.rz * tmp.tx - tmp.rx * tmp.tz, snz = tmp.rx * tmp.ty;
       const snl = Math.hypot(snx, sny, snz) || 1;
@@ -1889,7 +1982,13 @@ function buildWorld() {
     const idx = [];
     for (let k = 0; k < count; k++) {
       if (tramos.length && !conservarBoxes && sustituido(mod(i0 + k, n))) continue;
-      for (let j = 0; j < C - 1; j++) { const a = k * C + j, b = a + C; idx.push(a, a + 1, b, a + 1, b + 1, b); }
+      for (let j = 0; j < C - 1; j++) {
+        if (saltos[k]?.(j)) continue;
+        const a = k * C + j, b = a + C;
+        // Las columnas van hacia el lado de boxes: con los boxes a la izquierda se cambia el giro o la cara de arriba
+        // quedaría hacia abajo, y el carril, negro.
+        if (!road && T.PS < 0) idx.push(a, b, a + 1, a + 1, b, b + 1); else idx.push(a, a + 1, b, a + 1, b + 1, b);
+      }
     }
     const g = new THREE.BufferGeometry();
     const set = (name, arr, size) => g.setAttribute(name, new THREE.BufferAttribute(arr, size));
@@ -1903,6 +2002,7 @@ function buildWorld() {
     return add(mesh);
   }
   const vis = getTrackVisual(track.id);
+  const enTunel = (sm, margen) => tuneles(vis).some((x) => sm >= x.s0 - margen && sm <= x.s1 + margen);
   paintTrackAds(vis.adBrands);
   const bio = BIOMES[vis.biome] || BIOMES.bosque;
   U.uSlopeCol.value.setHex(bio.slope);
@@ -1935,71 +2035,14 @@ function buildWorld() {
 
   let realPit = null, road = null, updateSausages = null, boatMeshRef = null, treeMesh = null, props = null, propsList = [], ferrisWheel = null;
   let towers = [], night = !!vis.floodlights, posts = [], casetas = [], brakeBoards = [], townLights = null;
-  let glbRoot = null, glbMats = null, glbMeta = null, hasGlb = false, glbLodFar = false, pitExpW = 8.0;
   let lampPos = [], lamps = null, poles = null, halos = null;
   let dObj = (DBG.objs = { tv: [], puente: [], focos: [], comisarios: [], frenada: brakes.map((bi) => mod(bi * T.ds - 128, T.L)), viejos: 0 });
   let terrYFn = (x, z) => (T.env ? T.env.at(x, z) : T.hmean);
   const trees = [];
   let inicioObjetos=0,finObjetos=0;
-  const glbPkg = opt.circuitoGlb ?? paqueteCircuitoCargado(track.id);
+  let texturaContacto = null;
 
-  if (glbPkg) {
-    hasGlb = true;
-    glbMeta = glbPkg.meta;
-    U.uTexR.value = E * 1.5;
-    glbRoot = glbPkg.escena.clone(true);
-    glbRoot.traverse((o) => { if (o.isMesh) o.userData.sharedGeo = true; });
-    if (Math.abs(glbMeta.georef.cx - T.cx) > 1e-3 || Math.abs(glbMeta.georef.cy - T.cy) > 1e-3) {
-      glbRoot.position.set(glbMeta.georef.cx - T.cx, 0, -(glbMeta.georef.cy - T.cy));
-    }
-    realPit = construyeRealPitDesdeMeta(glbMeta, { L: T.L, X: T.X, Z: T.Z, n: T.n, W_REAL, wr: T.wr });
-    realPit.asignaEquipos(TEAMS.map((tm) => tm.id));
-    if (realPit.cajonS.length) {
-      gaV = new Map(TEAMS.map((tm, k) => {
-        const sCajon = realPit.cajonS[Math.min(realPit.cajonS.length - 1, k)];
-        return [tm.id, mod(sCajon - track.pit.entry, T.L) / laneLen0];
-      }));
-      gSlot = realPit.boxSlotDist > 1 ? realPit.boxSlotDist : slot0;
-      DBG.gaV = gaV;
-    }
-    const { anchoExp, cajonU } = mideExplanadaGlb(glbRoot, glbMeta);
-    pitExpW = anchoExp;
-    const pitBoxMeta = realPit.boxSlotDist > 1
-      ? {
-          ini: realPit.boxIniDist,
-          span: realPit.boxSpanDist,
-          slot: realPit.boxSlotDist,
-          expW: anchoExp,
-          cajonU,
-          entS: glbMeta.pitlane.entradaS,
-          spanS: mod(glbMeta.pitlane.salidaS - glbMeta.pitlane.entradaS, T.L),
-          pitLen: glbMeta.pitlane.longitud,
-        }
-      : { ini: T.pitBoxA, span: T.pitBoxB - T.pitBoxA, slot: 0, expW: anchoExp, cajonU, entS: glbMeta.pitlane.entradaS, spanS: mod(glbMeta.pitlane.salidaS - glbMeta.pitlane.entradaS, T.L), pitLen: glbMeta.pitlane.longitud };
-    glbMats = creaMaterialesCircuitoGlb({ THREE, U, DET_U, skyU, FAN_U, adTex: adsTex, vis, bio, T, track, sess, W_REAL, pitBoxMeta });
-    enlazaMaterialesCircuito(glbRoot, glbMats.mapa);
-    glbLodFar = camMode === "circuito";
-    aplicaLodCircuito(glbRoot, glbLodFar);
-    add(glbRoot);
-    const nP = Math.floor(T.L / 130);
-    lamps = add(new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff1c9).multiplyScalar(4), fog: false }), nP));
-    poles = add(new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: 0x30353c, roughness: 0.6, metalness: 0.5 }), nP));
-    for (let k = 0; k < nP; k++) {
-      const s = k * 130, i = Math.floor(s / T.ds);
-      sample(s, tmp);
-      const lat = -T.PS * (T.SH * W_REAL * T.wr[i] + T.rO[i] + T.wOffO[i] + 4.5), x = tmp.x + tmp.rx * lat, z = tmp.z + tmp.rz * lat;
-      m4.makeScale(1.6, 0.6, 1.6).setPosition(x, tmp.y + 16, z); lamps.setMatrixAt(k, m4); lampPos.push({ x, y: tmp.y + 16, z });
-      m4.makeScale(0.35, 16, 0.35).setPosition(x, tmp.y, z); poles.setMatrixAt(k, m4);
-    }
-    lamps.frustumCulled = poles.frustumCulled = false;
-    const hc = document.createElement("canvas"); hc.width = hc.height = 64;
-    { const g = hc.getContext("2d"), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, "rgba(255,244,214,1)"); gr.addColorStop(0.25, "rgba(255,236,190,.45)"); gr.addColorStop(1, "rgba(255,230,170,0)"); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); }
-    const hpos = new Float32Array(nP * 3);
-    for (let k = 0; k < nP; k++) { lamps.getMatrixAt(k, m4); hpos[k * 3] = m4.elements[12]; hpos[k * 3 + 1] = m4.elements[13]; hpos[k * 3 + 2] = m4.elements[14]; }
-    const hg = new THREE.BufferGeometry(); hg.setAttribute("position", new THREE.BufferAttribute(hpos, 3));
-    halos = add(new THREE.Points(hg, new THREE.PointsMaterial({ map: srgb(new THREE.CanvasTexture(hc)), size: 26, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })));
-    halos.frustumCulled = false; halos.renderOrder = 15;
-  } else {
+  {
   // el DSM de Singapur y Las Vegas mide las torres: se aplana. Con un DTM de suelo desnudo («suelo»: "dtm") no hace falta
   const dsmFlat = (urbanStyle === "bahia" || urbanStyle === "neones") && T.env?.en?.suelo !== "dtm";
   const ramp = (s) => pitRamp(s);
@@ -2040,6 +2083,14 @@ function buildWorld() {
     }
     return e;
   };
+  // Cada boca del túnel que cruza bajo la pista (g: 1 la de bajada, -1 la de subida): lateral de la zanja, cuánto se abre
+  // el arcén para ella, si va a cielo abierto y si justo aquí empieza el techo.
+  const bocaTunel = (s, g) => {
+    if (!T.pitCruce) return { o: 0, k: 0, abre: false, borde: false };
+    const pt = T.pitTunnel, sm = mod(s, T.L), a = pt.s0 + BOCA_TUNEL, b = pt.s1 - BOCA_TUNEL, abre = (x) => (g > 0 ? x > pt.s0 - 20 && x < a : x > b && x < pt.s1 + 20);
+    return { o: T.pitOff * g * pitCruceOf(T, g > 0 ? Math.min(sm, a) : Math.max(sm, b)), abre: abre(sm), borde: g > 0 ? abre(sm) && sm + T.ds >= a : !abre(sm) && sm <= b && sm + T.ds > b,
+      k: g > 0 ? sstep(pt.s0 - 20, pt.s0 - 6, sm) * (1 - sstep(a + 4, a + 18, sm)) : sstep(b - 18, b - 4, sm) * (1 - sstep(pt.s1 + 6, pt.s1 + 20, sm)) };
+  };
   const grassCol = street ? (urbanStyle === "neones" ? 0x353942 : 0x7c8187) : bio.grass;
   // arcén con su talud suave (aU = 1 abajo: pasa a tierra/roca triplanar sin estirar la hierba), escapatoria (grava o asfalto pintado), pianos 3D, boxes, asfalto y muros
   // En el puente de Suzuka, el talud se recoge para dejar totalmente libre el paso inferior.
@@ -2048,7 +2099,7 @@ function buildWorld() {
   const inTecpro = (i, s) => {
     if (!street) return false;
     const sm = mod(s, T.L);
-    if (vis.tunnel && sm >= vis.tunnel.s0 - 8 && sm <= vis.tunnel.s1 + 8) return false;
+    if (enTunel(sm, 8)) return false;
     if (vis.tecproZones?.some(([a, b]) => sm >= a && sm <= b)) return true;
     return Math.abs(track.curv[i]) > 0.013;
   };
@@ -2113,14 +2164,14 @@ function buildWorld() {
   const wallOutO = (i) => Math.max(0, T.rO[i] + T.wOffO[i]);
   const wallOutP = (i) => Math.max(0, T.rP[i] + T.wOffP[i]);
   const bankW = street ? 10 : 36, bankH = street ? -28 : -16;
-  // Dos calles paralelas a distinta altura (Bakú, Mónaco): el talud de la de arriba acaba antes del asfalto de la de abajo.
+  // Dos calles paralelas a distinta altura (Bakú, Mónaco, Interlagos): el talud de la de arriba acaba antes del asfalto de la de abajo.
   const talud = (i, s, lado, lw, m, bw, bk) => {
     const ancho = 1.3 * (1 - bk);
-    if (!street || bw < 1) return [ancho, bw];
+    if (bw < 1) return [ancho, bw];
     const q = sample(s, mkS()), w = W_REAL * T.wr[i];
     for (let f = 0.05; f <= 1; f += 0.05) {
       const l = lado * ((lw + ancho * f) * w + m + bw * f), d = trackDist(q.x + q.rx * l, q.z + q.rz * l);
-      if (dCirc(tdNear * T.ds, s) > 60 && d < W_REAL * T.wr[tdNear] + 0.8) return [ancho * (f - 0.04), bw * (f - 0.04)];
+      if (dCirc(tdNear * T.ds, s) > 60 && d < W_REAL * T.wr[tdNear] + (street ? 0.8 : 3)) return [ancho * (f - 0.04), bw * (f - 0.04)];
     }
     return [ancho, bw];
   };
@@ -2139,31 +2190,38 @@ function buildWorld() {
   ribbon(0, n, (i, s) => {
     const re = rightEdge(i, s), bk = bridgeK(s);
     const wpO = wallPos(i, "O"), wpP = wallPos(i, "P");
-    const shL = Math.min(SH, wpO.lw + 0.08) * (1 - bk) + 1.12 * bk;
+    const shL0 = Math.min(SH, wpO.lw + 0.08) * (1 - bk) + 1.12 * bk, salida = bocaTunel(s, -1), shL = shL0 + Math.max(0, salida.o + 0.9 - shL0) * salida.k;
     const shRBase = pitApronRamp(s) <= 0.01 ? Math.min(SH, wpP.lw + 0.08) : Math.max(re, wpP.lw + 0.08);
-    const shR = shRBase * (1 - bk) + 1.12 * bk;
+    // Con la calle en túnel (Yas Marina), el arcén llega más allá de ella y lleva una zanja con el fondo bajo el carril
+    const bocaP = bocaTunel(s, 1), bocaO = bocaTunel(s, -1);
+    const zanja = T.pitCruce ? bocaP.k : T.pitTunnel ? sstep(T.pitTunnel.s0 - 20, T.pitTunnel.s0 - 6, mod(s, T.L)) * (1 - sstep(T.pitTunnel.s1 + 6, T.pitTunnel.s1 + 20, mod(s, T.L))) : 0;
+    const shR0 = shRBase * (1 - bk) + 1.12 * bk, shR = shR0 + Math.max(0, (T.pitCruce ? bocaP.o : T.pitOff) + 0.9 - shR0) * zanja;
     const bw = bankW * (1 - bk), bh = bankH * (1 - bk) - 1.3 * bk;
     const outO = wpO.lm + wpO.thick * (1 - bk), outP = Math.max(wallOutP(i), wpP.lm + wpP.thick * (1 - bk));
-    let shRY = 0;
-    if (T.pitTunnel) {
-      const sm = mod(s, T.L), pt = T.pitTunnel;
-      const openEnt = sstep(pt.s0 - 4, pt.s0 + 8, sm) * (1 - sstep(pt.s0 + 22, pt.s0 + 32, sm));
-      const openEx = sstep(pt.s1 - 32, pt.s1 - 22, sm) * (1 - sstep(pt.s1 - 8, pt.s1 + 4, sm));
-      const tunOpen = Math.max(openEnt, openEx);
-      if (tunOpen > 0.001) shRY = (pitTunnelY(s) - 0.25) * tunOpen;
-    }
     const [xO, bwO] = talud(i, s, -T.PS, shL, outO, bw, bk), [xP, bwP] = talud(i, s, T.PS, shR, outP, bw, bk);
     const seccion = [[-(shL + xO), -(outO + bwO), bh, 1 - bk], [-shL, -outO, 0, 0],
-      [-1, 0, 0, 0], [1, 0, 0, 0], [shR, outP, shRY, 0], [shR + xP, outP + bwP, bh, 1 - bk]];
+      [-1, 0, 0, 0], [1, 0, 0, 0], [shR, outP, 0, 0], [shR + xP, outP + bwP, bh, 1 - bk]];
     if (vis.bankings?.length) {
       // La hierba que cierra el fondo se mantiene bajo la calzada triangulada.
       seccion.splice(4, 0, [1, Math.min(3, (shR - 1) * W_REAL * T.wr[i] + outP), 0, 0]);
       seccion.splice(3, 0, [0, 0, -.5, 0]);
       seccion.splice(2, 0, [-1, -Math.min(3, (shL - 1) * W_REAL * T.wr[i] + outO), 0, 0]);
     } else {
-      seccion.splice(4, 0, ...bajoEscape(i, wpP, T.rP, 1, [shR, outP], shRY, bk));
+      seccion.splice(4, 0, ...bajoEscape(i, wpP, T.rP, 1, [shR, outP], 0, bk));
       seccion.splice(3, 0, [0, 0, -0.5, 0]);
       seccion.splice(2, 0, ...bajoEscape(i, wpO, T.rO, -1, [shL, outO], 0, bk).reverse());
+    }
+    if (T.pitCruce) {
+      const y = pitTunnelY(s) < -0.02 ? pitTunnelY(s) - 0.3 : 0;
+      const corte = (g, l0, m0, b, hondo) => (g > 0 ? [[-0.50, 0], [-0.49, hondo], [0.57, hondo], [0.58, 0]] : [[-0.58, 0], [-0.57, hondo], [0.49, hondo], [0.50, 0]]).map(([d, h]) => [g * (l0 + (b.o + d - l0) * b.k), g * m0 * (1 - b.k), h, 0]);
+      const cP = corte(1, shR, outP, bocaP, bocaP.abre ? y : 0), cO = corte(-1, shL, outO, bocaO, bocaO.abre ? y : 0).reverse();
+      seccion.splice(-2, 0, ...cP);
+      seccion.splice(2, 0, ...cO);
+      // Donde empieza el techo no puede haber una pared de tierra que cierre el túnel.
+      seccion.salta = (j) => { const de = seccion.indexOf(bocaP.borde ? cP[0] : bocaO.borde ? cO[0] : null); return de >= 0 && j >= de && j < de + 3; };
+    } else if (T.pitTunnel) {
+      const y = pitTunnelY(s) < -0.02 ? pitTunnelY(s) - 0.3 : 0, x = (lw) => shR + (lw - shR) * zanja;
+      seccion.splice(-2, 0, [x(T.pitOff - 0.45), outP * (1 - zanja), 0, 0], [x(T.pitOff - 0.44), outP * (1 - zanja), y, 0], [x(T.pitOff + 0.52), outP * (1 - zanja), y, 0], [x(T.pitOff + 0.53), outP * (1 - zanja), 0, 0]);
     }
     return seccion;
   }, ribbonMat(grassCol, street || bio.arid ? 4 : 3, 0), 1);
@@ -2277,12 +2335,13 @@ function buildWorld() {
     const r = ramp(s);
     if (!T.pitTunnel) return r;
     const sm = mod(s, T.L);
-    if (sm >= track.pit.entry - 60) return r;
+    // con el circuito reconstruido, hasta los garajes el suelo es el de la foto: el de boxes asomaría a trozos sobre él
+    if (sm >= track.pit.entry - 60) return tramos.length ? pitBoxRamp(s) : r;
     return sm <= T.pitTunnel.s0 + 10 ? r * (1 - sstep(T.pitTunnel.s0 - 24, T.pitTunnel.s0 - 4, sm)) : 0;
   };
   // Cota común de los tramos reconstruidos. Se crea en cuanto se conoce el carril, que se apoya en ella.
   let relieve = null;
-  const creaRelieve = (dist) => relieveComun(T, tramos.some(({tramo}) => tramo.relieveSuave), dist, ovp ? { sobre: ovp.sOver, bajo: ovp.sUnder, ds: T.ds } : undefined);
+  const creaRelieve = (dist, corrige) => relieveComun(T, tramos.some(({tramo}) => tramo.relieveSuave), dist, ovp ? { sobre: ovp.sOver, bajo: ovp.sUnder, ds: T.ds } : undefined, corrige, tramos.some(({ tramo }) => tramo.escalones));
   // Con tramos reconstruidos la cinta del carril empieza donde acaba la calzada, para no asomar sobre ella. Recorta el
   // borde del lado de la pista; `sitio(l, m)` da el punto a l medias anchuras y m metros.
   const recortaCarril = (cols, lado, sitio) => {
@@ -2384,6 +2443,23 @@ function buildWorld() {
       // la hierba de los tramos no sigue la cota del eje lejos de él: el carril va a la del terreno
       relieve = creaRelieve((x, y) => pitDist(x, -y));
       for (let k = 0; k <= M; k++) py[k] = relieve.altura(px[k], -pz[k]);
+      // Donde la calle pasa de estar junto a un tramo de pista a estar junto a otro, esa cota da un escalón (Interlagos,
+      // de la recta a la S de Senna). Se le da un perfil suave y el terreno de alrededor lo sigue; la pista no se toca.
+      const paso = totL / M, R = Math.ceil(60 / paso), peso = Array.from({ length: 2 * R + 1 }, (_, j) => Math.exp(-0.5 * (((j - R) * paso) / 20) ** 2));
+      const delta = py.map((h, k) => {
+        let s = 0, w = 0;
+        for (let j = -R; j <= R; j++) { const q = k + j; if (q < 0 || q > M) continue; s += py[q] * peso[j + R]; w += peso[j + R]; }
+        return (s / w - h) * sstep(0, 40, ps[k]) * sstep(0, 40, totL - ps[k]);
+      });
+      if (delta.some((d) => Math.abs(d) > 0.25)) {
+        relieve = creaRelieve((x, y) => pitDist(x, -y), (x, y) => {
+          let d2 = 1e12, c = 0;
+          for (let k = 0; k <= M; k++) { const q = (x - px[k]) ** 2 + (y + pz[k]) ** 2; if (q < d2) { d2 = q; c = k; } }
+          const d = Math.sqrt(d2);
+          return d > 36 ? 0 : delta[c] * (1 - sstep(18, 36, d)) * sstep(W_REAL + 4, W_REAL + 11, trackDist(x, -y));
+        });
+        for (let k = 0; k <= M; k++) py[k] = relieve.altura(px[k], -pz[k]);
+      }
     }
     // Construir cinta de asfalto del pit-lane real usando el mismo shader RMODE=2
     const NC = relieve ? 5 : 2;
@@ -2413,6 +2489,22 @@ function buildWorld() {
       if (k < M) {
         for (let j = 0; j < NC - 1; j++) { const a = k * NC + j, b = a + NC; idx.push(a, a + 1, b, a + 1, b + 1, b); }
         const a = k * 2, b = a + 2; idxMuro.push(a, a + 1, b, a + 1, b + 1, b);
+      }
+    }
+    // Entre corte y corte el terreno puede hacer un pliegue por encima del carril, y asomaba hierba: se sube lo que falte
+    if (relieve) {
+      const xy = (v) => { const l = (GEO[v * 4] * W_REAL + GEO[v * 4 + 1]); return [P[v * 3] + S2[v * 3] * l, -(P[v * 3 + 2] + S2[v * 3 + 2] * l)]; };
+      const falta = new Float32Array(M + 1);
+      for (let k = 0; k < M; k++) for (let j = 0; j < NC - 1; j++) {
+        const a = k * NC + j, q = [a, a + 1, a + NC, a + NC + 1], c = q.map(xy);
+        for (const [u, w] of [[0, 1], [0, 2], [1, 2], [1, 3], [2, 3]]) for (const f of [0.25, 0.5, 0.75]) {
+          const h = relieve.altura(c[u][0] + (c[w][0] - c[u][0]) * f, c[u][1] + (c[w][1] - c[u][1]) * f) - (P[q[u] * 3 + 1] * (1 - f) + P[q[w] * 3 + 1] * f);
+          if (h > falta[k]) falta[k] = h;
+        }
+      }
+      for (let k = 0; k <= M; k++) {
+        const sube = Math.min(0.25, Math.max(falta[k], falta[Math.max(0, k - 1)])) * sstep(W_REAL, W_REAL + 4, distTr[k]);
+        for (let j = 0; j < NC; j++) P[(k * NC + j) * 3 + 1] += sube;
       }
     }
     const pg = new THREE.BufferGeometry();
@@ -2503,10 +2595,44 @@ function buildWorld() {
       ribbon(apI0, apN, (i, s) => { const r = pitApronRamp(s), o = T.pitOff; return [[1.0, 0, 0.009, 0], [Math.max(1.05, o - 0.48) * r + 1.0 * (1 - r), 0, 0.009, r]]; }, ribbonMat(0x50565f, 8, -2), 3).userData.editorLayer = "boxes";
     }
   } else {
-    ribbon(pitI0, pitN, (i, s) => { const o = pitLaneOff(s), dy = pitTunnelY(s), a = Math.max(o, pitCoche(s) * sstep(0, 0.3, pitRamp(s))); 
+    // La hierba de los tramos va en celdas de 12 m y no se amolda a la calle. En Estambul la tapaba en dos sitios: donde
+    // la calle lleva un perfil suave (`alzaCalle`) y en la hondonada de la meta. Ahí el terreno sigue a la calle; la pista no se toca.
+    T.pitAlza = tramos.length ? alzaCalle(T, track) : null;
+    if (tramos.length) {
+      const centro = [];
+      for (let k = 0; k <= pitN; k++) {
+        const i = (pitI0 + k) % n, s = i * T.ds, q = sample(s, mkS()), w = W_REAL * T.wr[i], lat = T.PS * (pitCoche(s) * w + pitCorridoOf(T, track, s));
+        centro.push({ x: q.x + q.rx * lat, y: -q.z - q.rz * lat, rx: q.rx * T.PS, ry: -q.rz * T.PS, alza: T.pitAlza?.[i] ?? 0, i, cota: q.y, fuera: (0.55 + 1.1 * apronR(s)) * w, baja: 0 });
+      }
+      const cerca = (x, y) => { let d2 = 1e12, c = null; for (const p of centro) { const q = (x - p.x) ** 2 + (y - p.y) ** 2; if (q < d2) { d2 = q; c = p; } } return [Math.sqrt(d2), c]; };
+      const amolda = () => creaRelieve((x, y) => cerca(x, y)[0], (x, y) => {
+        const [d, c] = cerca(x, y);
+        return d > 36 ? 0 : (c.alza - c.baja) * (1 - sstep(18, 36, d)) * sstep(W_REAL + 2, W_REAL + 8, trackDist(x, -y));
+      });
+      const suave = amolda(), asoma = centro.map((c) => {
+        let h = 0;
+        if (!c.alza) for (let l = 0; l <= 1; l += 0.25) h = Math.max(h, suave.altura(c.x + c.rx * c.fuera * l, c.y + c.ry * c.fuera * l) - c.cota);
+        return h;
+      });
+      const tapa = asoma.some((h) => h > 0.015), celda = Math.ceil(15 / T.ds);
+      if (tapa) centro.forEach((c, k) => { for (let j = -celda; j <= celda; j++) c.baja = Math.max(c.baja, ((asoma[k + j] ?? 0) + 0.04) * ((asoma[k + j] ?? 0) > 0.015 ? 1 : 0)); });
+      if (tapa || T.pitAlza) relieve = tapa ? amolda() : suave;
+      for (const c of centro) if (c.alza) T.pitAlza[c.i] = relieve.altura(c.x, c.y) - c.cota;
+    }
+    const carril = ribbon(pitI0, pitN, (i, s) => { const o = pitLaneOff(s), dy = pitDesnivelOf(T, s), g = pitLado(s), a = g * Math.max(g * o, g * pitCoche(s) * sstep(0, 0.3, pitRamp(s))); 
       const q = sample(s, mkS()), w = T.PS * W_REAL * T.wr[i];
-      return recortaCarril([[o - 0.55, 0, 0.018 + dy, -1], [a + 0.55, pitCorridoOf(T, track, s), 0.018 + dy, 1]], 1, (l, m) => [q.x + q.rx * (l * w + T.PS * m), q.z + q.rz * (l * w + T.PS * m)]);
-    }, ribbonMat(0x6d747e, 2, -3), 3).userData.editorLayer = "boxes";
+      const sitio = (l, m) => [q.x + q.rx * (l * w + T.PS * m), q.z + q.rz * (l * w + T.PS * m)];
+      const m = pitCorridoOf(T, track, s), sec = g > 0 ? [[o - 0.55, 0, 0.018 + dy, -1], [a + 0.55, m, 0.018 + dy, 1]] : [[a - 0.55, m, 0.018 + dy, -1], [o + 0.55, 0, 0.018 + dy, 1]];
+      // en el túnel puede ir por debajo de la calzada: ahí no hay nada que recortar
+      const cols = T.pitCruce && dy < -1 ? sec : recortaCarril(sec, g, sitio);
+      if (T.pitAlza) {
+        // columnas intermedias, para que siga los pliegues del terreno
+        for (let j = 1; j < 4; j++) cols.splice(j, 0, cols[0].map((x, m) => x + (cols[cols.length - 1][m] - x) * j / 4));
+        if (Math.abs(dy) > 0.01) for (const c of cols) { const [x, z] = sitio(c[0], c[1]); c[2] = relieve.altura(x, -z) - q.y + 0.05; }
+      }
+      return cols;
+    }, ribbonMat(0x6d747e, 2, -3), 3);
+    Object.assign(carril.userData, { editorLayer: "boxes", suelo: true }); // `suelo`: aunque vaya por encima de la pista, no es un muro
     // zona de trabajo delante de los garajes y paddock detrás (en boxes invertidos, los garajes miran hacia fuera desde entre pista y pit-lane)
     if (T.pitInv) {
       ribbon(pitI0, pitN, (i, s) => { const o = pitLaneOff(s), r = pitBoxRamp(s); return [[o - 0.55 - r * 1.10, 0, 0.012, r], [o - 0.55, 0, 0.012, 0]]; }, ribbonMat(0x9a9fa6, 8, -2), 3, false, () => [0, 1]).userData.editorLayer = "boxes";
@@ -2520,7 +2646,8 @@ function buildWorld() {
         const padFrac = clamp(padOuterM / Math.max(1, 2.8 * W_REAL * T.wr[i] + 10), 0, 1);
         return [[o + 1.65 * r + 0.55 * (1 - r), 0, 0.008, 0], [o + (1.65 + 2.8 * padFrac) * r + 0.55 * (1 - r), 10 * r * padFrac, 0.008, 1]];
       }, ribbonMat(0x8a9097, 8, -1), 2).userData.editorLayer = "boxes";
-      if (vis.biome === "desierto") {
+      // con tramos, el firme entre la pista y la calle lo ponen ellos, con su pintura
+      if (vis.biome === "desierto" && !tramos.length) {
         ribbon(pitI0, pitN, (i, s) => { const r = apronR(s), o = T.pitOff; return [[1.0, 0, 0.009, 0], [Math.max(1.05, o - 0.50) * r + 1.0 * (1 - r), 0, 0.009, r]]; }, ribbonMat(0x50565f, 8, -2), 3).userData.editorLayer = "boxes";
       }
     }
@@ -2531,14 +2658,25 @@ function buildWorld() {
     .map(u => [u, 0, .03, u]);
   conservarBoxes = false;
   road = ribbon(0, n, () => carriles, ribbonMat(vis.asphaltColor ?? 0x5a606a, 1, -4), 4, true);
+  if (trazadoLejano) {
+    conservarBoxes = true; // también donde hay tramos
+    const mat = ribbonMat(vis.asphaltColor ?? 0x5a606a, 1, -8, { uW: trazadoLejano.uW, uS: trazadoLejano.uS }, { AGUA_TEXTURA: 1 });
+    mat.depthWrite = false; // los coches, que se dibujan después, van siempre encima
+    trazadoLejano.malla = ribbon(0, n, () => [[-1, 0, 1, -1], [1, 0, 1, 1]], mat, 5, true);
+    trazadoLejano.malla.visible = trazadoLejano.malla.castShadow = false;
+    conservarBoxes = false;
+  }
   // barrera 3D con volumen real a cada lado (Armco, Tecpro, neumáticos u hormigón FIA) + pianos 3D exteriores y astroturf
   const wallMat = ribbonMat(0xcfd4db, 5, 0);
-  const pitGap = (s) => {
+  // g: 1 el lado de los garajes, -1 el contrario, por el que sale la calle si el túnel cruza bajo la pista
+  const pitGap = (s, g = 1) => {
+    if (T.pitCruce ? g !== pitLado(s) : g < 0) return false;
     if (!realPit) {
       if (pitVisRamp(s) <= 0.02) return false;
       if (T.pitTunnel) {
         const sm = mod(s, T.L);
-        if (sm >= T.pitTunnel.s0 + 10 && sm <= T.pitTunnel.s1 - 10) return false;
+        const m = T.pitCruce ? BOCA_TUNEL + 3 : 10;
+        if (sm >= T.pitTunnel.s0 + m && sm <= T.pitTunnel.s1 - m) return false;
       }
       return true;
     }
@@ -2558,7 +2696,7 @@ function buildWorld() {
     const tipo = T["kStyle" + lado], bloque = T["kBlk" + lado];
     const personalizado = T["kHasCol" + lado], color = T["kCol" + lado];
     ribbon(0, n, (i, s) => {
-      const borde = signo > 0 && pitGap(s) ? 0 : ancho[i];
+      const borde = pitGap(s, signo) ? 0 : ancho[i];
       const extra = borde > .02 ? cesped[i] : 0;
       const perfil = perfilPiano(tipo[i], borde, alto[i], extra);
       const cols = perfil.map(([d, y, u]) => [signo, signo * d, y, u]);
@@ -2577,8 +2715,8 @@ function buildWorld() {
     return false;
   };
   // Barreras 3D con volumen real (4 columnas: pie interior -> techo interior -> techo exterior -> pie exterior)
-  ribbon(0, n, (i) => {
-    const wp = wallPos(i, "O"), tip = hairpinTip(i, -T.PS), y0 = tip ? -0.45 : 0, y1 = tip ? -0.45 : 1.08, th = wp.thick;
+  ribbon(0, n, (i, s) => {
+    const wp = wallPos(i, "O"), tip = pitGap(s, -1) || hairpinTip(i, -T.PS), y0 = tip ? -0.45 : 0, y1 = tip ? -0.45 : 1.08, th = wp.thick;
     return [[-wp.lw, -wp.lm, y0, 0], [-wp.lw, -wp.lm, y1, 1], [-wp.lw, -(wp.lm + th), y1, 2], [-wp.lw, -(wp.lm + th), y0, 3]];
   }, wallMat, 5, false, (i) => { const wp = wallPos(i, "O"); return [wp.code, 0, wp.hasCol, wp.cr, wp.cg, wp.cb]; }).userData.editorLayer = "barreras";
   ribbon(0, n, (i, s) => {
@@ -2589,9 +2727,16 @@ function buildWorld() {
   conservarBoxes = true;
   // ningún muro puede quedar por donde pasan los coches
   const calle = trazaBoxes(realPit);
+  huecoCalle = creaHueco(calle);
   U.uCajon.value = calle.cajon;
+  // La misma sección al otro lado de la pista, con las caras hacia fuera (hundida: encima del túnel que cruza no hay muro, y su base se vería en el suelo)
+  const deLado = (g, sec, hundida) => {
+    const q = hundida ? sec.map(([l, m, , u]) => [l, m, -0.5, u]) : sec;
+    return g > 0 ? q : q.map(([l, m, y, u]) => [-l, -m, y, u]).reverse();
+  };
   // por dentro de una curva cerrada (Sainte Dévote) el guardarraíl se cruzaría consigo mismo y con la calle
-  const pliega = (i, o) => { const q = sample(i * T.ds, tmp), l = T.PS * o * W_REAL * T.wr[i]; return distanciaCalle(calle, q.x + q.rx * l, q.z + q.rz * l) < 2.2; };
+  const pliega = (i, o, min = 2.2) => { // o, con su signo
+    const q = sample(i * T.ds, tmp), l = T.PS * o * W_REAL * T.wr[i]; return distanciaCalle(calle, q.x + q.rx * l, q.z + q.rz * l) < min; };
   if (T.pitInv) {
     ribbon(pitI0, pitN, (i, s) => { const o = pitLaneOff(s), h = o > 1.72 && !pliega(i, o) ? 0.96 : 0; return [[wl, 0.36, 0, 3], [wl, 0.36, h, 2], [wl, 0, h, 1], [wl, 0, 0, 0]]; }, wallMat, 5, false, () => [3, 0]).userData.editorLayer = "boxes";
     ribbon(pitI0, pitN, (i, s) => { const r = pitVisRamp(s), o = pitCoche(s) + 0.60, h = r > 0.35 && !pliega(i, o) ? 0.92 : 0; return [[o, 0.36, 0, 3], [o, 0.36, h, 2], [o, 0, h, 1], [o, 0, 0, 0]]; }, wallMat, 5, false, () => [3, 0]).userData.editorLayer = "boxes";
@@ -2600,19 +2745,21 @@ function buildWorld() {
       const r = hasRealPit ? pitApronRamp(s) : pitVisRamp(s), o = 1.0 + (T.pitOff - 0.55 - 1.0) * 0.5;
       const sm = mod(s, T.L);
       const enTun = !!(T.pitTunnel && sm >= T.pitTunnel.s0 - 6 && sm <= T.pitTunnel.s1 + 6);
-      const w = W_REAL * T.wr[i], m = apartaMuro(i, o);
+      const w = W_REAL * T.wr[i], g = pitLado(s), m = apartaMuro(i, o, g);
       // el muro se abre donde lo cruza la calle
       const libre = r > 0.68 && hasRealPit && (sample(s, tmp), distanciaCalle(calle, tmp.x + tmp.rx * T.PS * (o * w + m), tmp.z + tmp.rz * T.PS * (o * w + m)) > 2.6);
       const h = hasRealPit ? (libre ? 0.96 : tramos.length ? -0.45 : 0) : alturaMuroPitSintetico(r, T.pitOff, W_REAL * T.wr[i], enTun);
-      return [[o, m + 0.18, 0, 3], [o, m + 0.18, h, 2], [o, m - 0.18, h, 1], [o, m - 0.18, 0, 0]];
+      return deLado(g, [[o, m + 0.18, 0, 3], [o, m + 0.18, h, 2], [o, m - 0.18, h, 1], [o, m - 0.18, 0, 0]], enTun && !!T.pitCruce);
     }, wallMat, 5, false, () => [3, 0]).userData.editorLayer = "boxes";
     if (!hasRealPit) {
       ribbon(pitI0, pitN, (i, s) => {
         const r = pitVisRamp(s), apr = pitApronRamp(s), sm = mod(s, T.L);
         const enTun = !!(T.pitTunnel && sm >= T.pitTunnel.s0 - 6 && sm <= T.pitTunnel.s1 + 6);
-        const o = pitCoche(s) + 0.60, h = r > 0.22 && apr < 0.05 && !enTun && !pliega(i, o) ? 0.92 : 0;
-        const m = pitCorridoOf(T, track, s);
-        return [[o, m + 0.18, 0, 3], [o, m + 0.18, h, 2], [o, m - 0.18, h, 1], [o, m - 0.18, 0, 0]];
+        // la fila de la bandera roja va más de un metro hacia los garajes: por dentro de una curva hace falta más hueco, sin llegar a lo que hay en recta
+        const holgura = Math.max(2.2, Math.min(3.1, 0.55 * W_REAL * T.wr[i]));
+        const g = pitLado(s), o = g * pitCoche(s) + 0.60, h = r > 0.22 && apr < 0.05 && !enTun && !pliega(i, g * o, holgura) ? 0.92 : 0;
+        const m = g * pitCorridoOf(T, track, s);
+        return deLado(g, [[o, m + 0.18, 0, 3], [o, m + 0.18, h, 2], [o, m - 0.18, h, 1], [o, m - 0.18, 0, 0]], enTun && !!T.pitCruce);
       }, wallMat, 5, false, () => [0, 0]).userData.editorLayer = "boxes";
     }
   }
@@ -2620,7 +2767,6 @@ function buildWorld() {
   conservarBoxes = false;
   const sideOf = (c) => (Math.sign(c[0]) * T.PS > 0 ? 1 : 0);
   const fenceMat = ribbonMat(0x80868e, 6, 0), adMat = ribbonMat(0xffffff, 7, 0);
-  const pitSide = (s) => pitGap(s);
   // Recorta la valla alta cuando dos tramos paralelos quedan a < 25 m (horquilla de Shanghái) para evitar cruces en X sobre el césped
   const fenceBlocked = (i, s, sg) => {
     const wp = wallPos(i, sg === T.PS ? "P" : "O");
@@ -2636,7 +2782,7 @@ function buildWorld() {
   for (const signo of [-1, 1]) {
     ribbon(0, n, (i, s) => {
       const wp = wallPos(i, signo < 0 ? "O" : "P"), lado = signo * T.PS;
-      const oculta = (signo > 0 && pitSide(s)) || hairpinTip(i, lado) || fenceBlocked(i, s, lado);
+      const oculta = pitGap(s, signo) || hairpinTip(i, lado) || fenceBlocked(i, s, lado);
       const pie = wp.lm + wp.thick + .55;
       // Tramo superior en voladizo hacia la pista y cable en el pliegue.
       return [[signo * wp.lw, signo * pie, oculta ? -.45 : 0, 0],
@@ -2647,13 +2793,13 @@ function buildWorld() {
   // Publicidad continua también en curvas (clave para leer el radio en cámara a bordo); solo se abre en túnel, puente y boxes
   const adH = (i, s) => {
     const sm = mod(s, T.L);
-    if (vis.tunnel && sm >= vis.tunnel.s0 - 12 && sm <= vis.tunnel.s1 + 12) return 0;
+    if (enTunel(sm, 12)) return 0;
     if (ovp && dCirc(sm, ovp.sOver) < (ovp.halfSpan ?? 52) + 10) return 0;
     return 1;
   };
   const adBot = isSemiFence ? 0.92 : 1.12, adTop = isSemiFence ? 2.12 : 2.18;
-  ribbon(0, n, (i, s) => { const wp = wallPos(i, "O"), h = hairpinTip(i, -T.PS) ? 0 : adH(i, s), off = wp.lm + wp.thick + 0.16; return h > 0 ? [[-wp.lw, -off, adBot * h, 0], [-wp.lw, -off, adTop * h, 1]] : [[-wp.lw, -off, -0.45, 0], [-wp.lw, -off, -0.45, 1]]; }, adMat, 5, false, (i, s, c) => [0, sideOf(c)]).userData.editorLayer = "vallas";
-  ribbon(0, n, (i, s) => { const wp = wallPos(i, "P"), h = pitSide(s) || hairpinTip(i, T.PS) ? 0 : adH(i, s), off = wp.lm + wp.thick + 0.16; return h > 0 ? [[wp.lw, off, adBot * h, 0], [wp.lw, off, adTop * h, 1]] : [[wp.lw, off, -0.45, 0], [wp.lw, off, -0.45, 1]]; }, adMat, 5, false, (i, s, c) => [0, sideOf(c)]).userData.editorLayer = "vallas";
+  ribbon(0, n, (i, s) => { const wp = wallPos(i, "O"), h = pitGap(s, -1) || hairpinTip(i, -T.PS) ? 0 : adH(i, s), off = wp.lm + wp.thick + 0.16; return h > 0 ? [[-wp.lw, -off, adBot * h, 0], [-wp.lw, -off, adTop * h, 1]] : [[-wp.lw, -off, -0.45, 0], [-wp.lw, -off, -0.45, 1]]; }, adMat, 5, false, (i, s, c) => [0, sideOf(c)]).userData.editorLayer = "vallas";
+  ribbon(0, n, (i, s) => { const wp = wallPos(i, "P"), h = pitGap(s) || hairpinTip(i, T.PS) ? 0 : adH(i, s), off = wp.lm + wp.thick + 0.16; return h > 0 ? [[wp.lw, off, adBot * h, 0], [wp.lw, off, adTop * h, 1]] : [[wp.lw, off, -0.45, 0], [wp.lw, off, -0.45, 1]]; }, adMat, 5, false, (i, s, c) => [0, sideOf(c)]).userData.editorLayer = "vallas";
   // Salchichas 3D disuasorias y bolardos flexibles FIA (sausageKerbs)
   let sausageMeshes = null, bollardMeshes = null, lastSausageW = -1;
   const celdasLocales=[];
@@ -2673,14 +2819,55 @@ function buildWorld() {
       const muro = lado => wallPos(i, lado === T.PS ? "P" : "O").distFromEdge + ancho;
       return { ...q, ancho, izquierdo: muro(-1), derecho: muro(1) };
     };
-    const acabado=plan?{paleta:vis.kerbs??[],anuncios:adsTex,longitud:T.L,
+    // Las bocas del túnel de boxes van a cielo abierto: el césped de los tramos, a ras de pista, taparía la zanja y el carril.
+    const zanja = [];
+    if (T.pitTunnel) for (let s = T.pitTunnel.s0; s < T.pitTunnel.s1; s += 4) {
+      const lado = (s, d) => { const q = sample(s, mkS()), o = T.pitCruce ? pitCruceOf(T, s) * T.pitOff : T.pitOff, l = T.PS * (o + d) * W_REAL * arrAt(T.wr, s); return [q.x + q.rx * l, -q.z - q.rz * l]; };
+      const f = Math.min(s + 4, T.pitTunnel.s1), a = -0.44, b = 0.52;
+      if (T.pitCruce && s >= T.pitTunnel.s0 + BOCA_TUNEL && f <= T.pitTunnel.s1 - BOCA_TUNEL) continue; // aquí lo tapa la pista
+      zanja.push([lado(s, a), lado(f, a), lado(f, b), lado(s, b)]);
+    }
+    const acabado=plan?{paleta:vis.kerbs??[],anuncios:adsTex,murosLisos:vis.adWalls,longitud:T.L,
       muestra:s=>({...sample(s,mkS()),ancho:lateralDe(T,s,1,W_REAL)-lateralDe(T,s,0,W_REAL),centro:lateralDe(T,s,0,W_REAL)})}:undefined;
+    // La calzada de los tramos usa el asfalto del juego: agua, goma, reflejos y avisos. Su forma y sus cotas no cambian;
+    // solo se le añade por dónde va cada vértice (metro de pista y lateral, de -1 a 1 entre los bordes medidos).
+    const matPista = ribbonMat(vis.asphaltColor ?? 0x5a606a, 1, 0, null, { AGUA_TEXTURA: 1, SIN_MARCAS: 1 });
+    const visteCalzada = (g, inicio, fin) => {
+      // cada punto venía repetido en todos sus triángulos: se queda uno, y ocupa menos que antes de llevar estos datos
+      const suelto = g.attributes.position, unicos = new Map(), indice = new Uint32Array(suelto.count), xyz = [];
+      for (let v = 0; v < suelto.count; v++) {
+        const x = suelto.getX(v), z = suelto.getZ(v), clave = Math.round(x * 200) * 2 ** 25 + Math.round(z * 200);
+        let u = unicos.get(clave);
+        if (u === undefined) { u = xyz.length / 3; unicos.set(clave, u); xyz.push(x, suelto.getY(v), z); }
+        indice[v] = u;
+      }
+      const p = new THREE.BufferAttribute(new Float32Array(xyz), 3), V = p.count, C = road.userData.C, de = road.geometry.attributes, q = mkS();
+      g.setAttribute("position", p); g.setIndex(new THREE.BufferAttribute(indice, 1));
+      const nuevo = (nombre, k) => { const a = new Float32Array(V * k); g.setAttribute(nombre, new THREE.BufferAttribute(a, k)); return a; };
+      const N = nuevo("normal", 3), LA = nuevo("aSide", 3), ED = nuevo("aEdge", 3), GEO = nuevo("aGeo", 4), UU = nuevo("aU", 1), VV = nuevo("aV", 1);
+      const WR = nuevo("aWr", 1), KE = nuevo("aKerb", 1), DA = nuevo("aDash", 1), LI = nuevo("aLine", 1);
+      g.deleteAttribute("color");
+      for (let v = 0; v < V; v++) {
+        const x = p.getX(v), z = p.getZ(v);
+        let mejor = 1e12, k = inicio;
+        for (let j = inicio - 4; j <= fin + 4; j++) { const i = mod(j, n), d = (T.X[i] - x) ** 2 + (T.Z[i] - z) ** 2; if (d < mejor) { mejor = d; k = j; } }
+        sample(mod(k, n) * T.ds, q);
+        const s = k * T.ds + clamp((x - q.x) * q.tx + (z - q.z) * q.tz, -T.ds, T.ds), i = mod(k, n), c = i * C;
+        sample(s, q);
+        const centro = lateralDe(T, s, 0, W_REAL), medio = Math.max(1, lateralDe(T, s, 1, W_REAL) - centro);
+        for (let j = 0; j < 3; j++) { N[v * 3 + j] = de.normal.array[c * 3 + j]; ED[v * 3 + j] = de.aEdge.array[c * 3 + j]; }
+        LA[v * 3] = q.rx; LA[v * 3 + 2] = q.rz; GEO[v * 4 + 3] = Math.tan(T.bank[i]);
+        UU[v] = ((x - q.x) * q.rx + (z - q.z) * q.rz - centro) / medio; VV[v] = s; WR[v] = medio / W_REAL;
+        KE[v] = de.aKerb.array[c]; DA[v] = de.aDash.array[c]; LI[v] = arrAt(T.line, s);
+      }
+    };
     for (const {tramo,inicio,fin} of tramos)
       tramo.montar(THREE, o=>{
-        if(plan&&o.userData.editorLayer==="terreno")celdasLocales.push(o);
+        if (o.userData.editorLayer === "pista") { visteCalzada(o.geometry, inicio, fin); o.material.dispose(); o.material = matPista; }
+        if(o.userData.editorLayer==="terreno")celdasLocales.push(o);
         add(o);
       }, T.cx, T.cy, extremo(inicio), extremo(fin%n), DET_U,
-        elevado(inicio,fin) ? {...relieve,altura:relieve.tablero,terreno:relieve.altura} : relieve, relieve.suelo(inicio,fin),acabado);
+        elevado(inicio,fin) ? {...relieve,altura:relieve.tablero,terreno:relieve.altura} : relieve, abrirHuecos(relieve.suelo(inicio,fin),zanja),acabado,U.uFlood);
   }
   const sausageSpecs = (vis.sausageKerbs ?? []).filter(sk => !sustituido(sk.s / T.ds));
   if (sausageSpecs.length) {
@@ -2731,6 +2918,13 @@ function buildWorld() {
   const sn = Math.ceil(n / step);
   const sx = new Float64Array(sn), sz = new Float64Array(sn), sh = new Float64Array(sn);
   for (let i = 0, k = 0; i < n; i += step, k++) { sx[k] = T.X[i]; sz[k] = T.Z[i]; sh[k] = T.H[i]; }
+  // Las bocas del túnel van a cielo abierto; en medio, con techo.
+  const abierto = (s) => s < T.pitTunnel.s0 + BOCA_TUNEL || s > T.pitTunnel.s1 - BOCA_TUNEL;
+  const tunel = [];
+  if (T.pitTunnel) for (let s = T.pitTunnel.s0; s <= T.pitTunnel.s1; s += 6) {
+    const q = sample(s, mkS()), l = T.PS * pitLaneOff(s) * W_REAL * arrAt(T.wr, s);
+    if (!T.pitCruce || abierto(s)) tunel.push([q.x + q.rx * l, q.z + q.rz * l, q.y + pitTunnelY(s)]);
+  }
   const terrExact = (x, z, rc) => {
     let wsum = 0, hsum = 0, dmin = 1e12, cap = 1e9;
     const rc2 = rc * rc;
@@ -2753,6 +2947,8 @@ function buildWorld() {
     }
     const rawH = near + (far - near) * b - 0.85;
     // Recorte vertical más holgado en zonas cóncavas (p. ej. subida a T1 en Austin) para que la malla no atraviese el asfalto
+    // (y el túnel de la calle de boxes tampoco)
+    if (tunel.length) for (const [tx, tz, th] of tunel) if ((x - tx) ** 2 + (z - tz) ** 2 < (rc + 12) ** 2) cap = Math.min(cap, th);
     return { h: cap < 1e8 ? Math.min(rawH, cap - 2.15) : rawH, rawH, d, wet };
   };
   const park = (x, z) => sstep(0.24, 0.16, vnoise(x / 240 + 5, z / 240 + 9)); // zonas verdes de las ciudades
@@ -2791,18 +2987,50 @@ function buildWorld() {
   tg.setIndex(ti);
   tg.computeVertexNormals(); // normales suaves: las colinas ya no se ven a facetas
   const terrMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, metalness: 0 });
+  const contacto = creaContacto(E);
+  const ejes = new THREE.Vector4(1, 0, 0, 0);
+  // Reservar el pavimento junto a la pista. Los valores bajos de la máscara urbana
+  // delimitan la franja sin jardines, los altos siguen siendo sombras de contacto.
+  if (street) {
+    const paso = Math.max(1, Math.floor(5 / T.ds));
+    for (let i = 0; i < n; i += paso) {
+      contacto.marca(T.X[i], T.Z[i], 0, 0, 0, W_REAL * T.wr[i] + 36, 0.08);
+    }
+  }
+  texturaContacto = new THREE.DataTexture(contacto.datos, contacto.lado, contacto.lado, THREE.RedFormat);
+  texturaContacto.magFilter = texturaContacto.minFilter = THREE.LinearFilter;
+  texturaContacto.needsUpdate = true;
   const uDetT = street ? DET_U.asfalto : bio.arid ? DET_U.grava : DET_U.hierba;
   terrMat.onBeforeCompile = (sh) => {
+    sh.uniforms.uContacto = { value: texturaContacto };
+    sh.uniforms.uEjes = { value: ejes };
+    sh.uniforms.uHiQ = U.uHiQ;
+    sh.uniforms.uCosta = { value: T.env?.hasWater ? T.env.sea : -10000 };
+    sh.uniforms.uEscalaContacto = { value: contacto.escalaUV };
     Object.assign(sh.uniforms, { uDet: uDetT, uRock: DET_U.grava, uCloud: U.uCloud, uTexR: U.uTexR, uFlood: U.uFlood, uSlopeCol: U.uSlopeCol, uDry: U.uDry, uCloudShade: U.uCloudShade });
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vTX; varying float vWY, vSlope;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvTX = position.xz; vWY = position.y; vSlope = 1.0 - clamp(normal.y, 0.0, 1.0);");
-    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vTX; varying float vWY, vSlope; uniform sampler2D uDet, uRock, uCloud; uniform float uTexR, uFlood, uDry, uCloudShade; uniform vec3 uSlopeCol;" + GLSL_NOISE)
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vTX; varying float vWY, vSlope; uniform sampler2D uDet, uRock, uCloud, uContacto; uniform vec4 uEjes; uniform float uEscalaContacto, uCosta, uHiQ; uniform float uTexR, uFlood, uDry, uCloudShade; uniform vec3 uSlopeCol;" + GLSL_NOISE)
       .replace("vec4 diffuseColor = vec4( diffuse, opacity );", `const mat2 TR_R = mat2(0.8, 0.6, -0.6, 0.8);
-        vec4 t1a = texture2D(uDet, vTX / 3.5), t1b = texture2D(uDet, TR_R * vTX / 4.7 + 0.37);
-        vec4 t2a = texture2D(uDet, vTX / 39.0 + 0.31), t2b = texture2D(uDet, TR_R * vTX / 53.0 + 0.63);
-        float tMix = smoothstep(0.25, 0.75, vn(vTX * 0.09));
-        vec4 t1 = mix(t1a, t1b, tMix), t2 = mix(t2a, t2b, tMix);
-        vec3 tcol = diffuse * (0.54 + 0.92 * t1.r) * (0.72 + 0.56 * t2.r) * (0.82 + 0.36 * vn(vTX * 0.13)) * (0.84 + 0.32 * vn(vTX * 0.011));
+        vec4 t1 = texture2D(uDet, vTX / 3.5), t2 = texture2D(uDet, vTX / 39.0 + 0.31);
+        float tMix = t2.r;
+        // En calidades 0 y 1 se conservan las dos escalas sin las dos lecturas giradas.
+        if (uHiQ > 0.5) {
+          tMix = smoothstep(0.25, 0.75, vn(vTX * 0.09));
+          t1 = mix(t1, texture2D(uDet, TR_R * vTX / 4.7 + 0.37), tMix);
+          t2 = mix(t2, texture2D(uDet, TR_R * vTX / 53.0 + 0.63), tMix);
+        }
+        // Reservar el contraste para manchas amplias. El detalle fino no debe centellear en la vista aérea.
+        float zona = smoothstep(0.18, 0.82, vn(vTX * 0.011) + 0.18 * (t2.r - 0.5));
+        // Reutilizar el ruido de mezcla en lugar de evaluar otra octava por píxel.
+        vec3 tcol = diffuse * (0.69 + 0.62 * t1.r) * (0.78 + 0.44 * t2.r) * (0.94 + 0.12 * tMix);
+        float apoyo = texture2D(uContacto, vTX * uEscalaContacto + 0.5).r;
+        float mancha = smoothstep(0.24, 0.76, zona * 0.64 + tMix * 0.18 + t2.r * 0.18);
+        ${street ? SUELO_URBANO : bio.arid
+          ? "tcol *= mix(vec3(0.72, 0.65, 0.58), vec3(1.12, 1.09, 1.04), mancha);"
+          : `tcol *= mix(vec3(0.59, 0.61, 0.76), vec3(1.50, 1.00, 0.72), mancha);
+             // Sotobosque más frío e irregular debajo de las copas.
+             tcol *= mix(vec3(1.0), vec3(0.53, 0.72, 0.76), smoothstep(0.01, 0.42, apoyo + tMix * 0.08));`}
         ${street || bio.arid ? "" : "tcol = mix(tcol, tcol * vec3(1.42, 1.12, 0.58), smoothstep(0.5, 0.88, vn(vTX * 0.031 + 4.0)) * uDry);"}
         vec2 tdn = (t1.gb - 0.5) * 1.9 + (t2.gb - 0.5) * 0.8;
         // laderas muy empinadas: roca/tierra con estratos en proyección vertical (mantiene verdes las colinas suaves)
@@ -2814,8 +3042,12 @@ function buildWorld() {
           tcol = mix(tcol, rcol, slp * 0.68);
           tdn = mix(tdn, (rk.gb - 0.5) * 2.2, slp);
         }
-        tcol *= 1.0 - uCloudShade * texture2D(uCloud, vTX / (2.0 * uTexR) + 0.5).g;
+        tcol *= 1.0 - apoyo;
+        // La misma muestra aporta lluvia local y sombra de nube.
+        vec2 tiempo = texture2D(uCloud, vTX / (2.0 * uTexR) + 0.5).rg;
+        tcol *= (1.0 - uCloudShade * tiempo.g) * (1.0 - 0.22 * tiempo.r);
         vec4 diffuseColor = vec4(tcol, opacity);`)
+      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor -= 0.29 * tiempo.r * (1.0 - slp);")
       .replace("#include <normal_fragment_maps>", "normal = normalize(normal + mat3(viewMatrix) * vec3(tdn.x, 0.0, tdn.y));")
       .replace("vec3 totalEmissiveRadiance = emissive;", "vec3 totalEmissiveRadiance = emissive + diffuseColor.rgb * vColor.rgb * uFlood * 0.12;");
   };
@@ -2825,6 +3057,14 @@ function buildWorld() {
   // Interpolar los mismos colores de bioma y el mismo material que el terreno
   // contiguo para que el borde de la malla de relieve no dibuje escalones.
   const celda=v=>Math.max(0,Math.min(G-1e-5,(1+Math.sign(v)*Math.pow(Math.abs(v)/R,1/PW))*G/2));
+  // El terreno local sin plan conserva sus dos caras, incluso en los taludes.
+  let materialLocal = terrMat;
+  if (!plan && celdasLocales.length) {
+    materialLocal = terrMat.clone();
+    materialLocal.side = THREE.DoubleSide;
+    materialLocal.onBeforeCompile = terrMat.onBeforeCompile;
+    materialLocal.customProgramCacheKey = terrMat.customProgramCacheKey;
+  }
   for(const o of celdasLocales){
     const {position:p,color:c}=o.geometry.attributes;
     for(let i=0;i<p.count;i++){
@@ -2836,7 +3076,7 @@ function buildWorld() {
       }
     }
     o.material.dispose();
-    o.material=terrMat;
+    o.material=materialLocal;
   }
 
   // Consulta O(1) de altura del terreno por interpolación bilineal sobre la malla ya calculada
@@ -2856,6 +3096,17 @@ function buildWorld() {
     return { h: terrH(x, z), d: trackDist(x, z), wet: T.env ? T.env.wet(x, z) : false };
   };
   terrYFn = terrH;
+  // La malla de relieve de los tramos es rectangular: con `orilla`, donde hay agua baja con el terreno general, para no tapar el río (Montreal).
+  // Se mira también alrededor, para que la orilla baje en pendiente y no a escalones.
+  const cerca = [[0, 0], ...[20, 40, 60].flatMap((r) => [0, 1, 2, 3, 4, 5, 6, 7].map((k) => [r * Math.cos(k * Math.PI / 4), r * Math.sin(k * Math.PI / 4)]))];
+  if (plan && T.env && tramos.some(({ tramo }) => tramo.orilla)) for (const { geometry: g } of celdasLocales) {
+    const p = g.attributes.position; let cambia = false;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), z = p.getZ(i), y = terrH(x, z) + 0.85;
+      if (y < p.getY(i) && cerca.some(([a, b]) => T.env.wet(x + a, z + b))) { p.setY(i, y); cambia = true; }
+    }
+    if (cambia) { p.needsUpdate = true; g.computeVertexNormals(); g.computeBoundingSphere(); g.boundingBox = null; }
+  }
   // ---- mar, puertos, lagos y ríos: lámina de agua a su cota real (solo en circuitos que tienen agua en el entorno)
   if (T.env && T.env.hasWater) {
     const en = T.env.en, NE = en.n, md = new Uint8Array(NE * NE * 4), wm0 = T.env.wMask;
@@ -3015,7 +3266,22 @@ function buildWorld() {
     }
   }
   // Áreas ocupadas por gradas reales de OSM (solo si hay >= 2 gradas mapeadas; si no, conserva las procedurales)
-  const osmGradas = !street && !vis.ignoreOsmGradas && T.env?.gradas && T.env.gradas.length >= 2 ? T.env.gradas : null;
+  // Las rectas medidas en la foto (vis.straightStands) van con ellas; el último dato es hacia dónde suben los asientos.
+  const osmGradas = (() => {
+    const cerca = (gx, gy) => { let k = 0, m = 1e12; for (let i = 0; i < n; i++) { const d = (T.X[i] + T.cx - gx) ** 2 + (T.cy - T.Z[i] - gy) ** 2; if (d < m) { m = d; k = i; } } return k; };
+    const sobra = ([gx, gy]) => {
+      const i = cerca(gx, gy), j = (i + 1) % n, sg = (gx - T.cx - T.X[i]) * (T.Z[i] - T.Z[j]) - (T.cy - gy - T.Z[i]) * (T.X[i] - T.X[j]) >= 0 ? 1 : -1;
+      return vis.noStandZones.some(([a, b, l]) => (l === 0 || l === sg) && mod(i * T.ds - a, T.L) <= mod(b - a, T.L));
+    };
+    const osm = !street && !vis.ignoreOsmGradas && T.env?.gradas?.length >= 2 ? (vis.noStandZones ? T.env.gradas.filter((g) => !sobra(g)) : T.env.gradas) : [];
+    const q = mkS(), rectas = (vis.straightStands ?? []).map(({ s, side, offset, length, depth, angle = 0 }) => {
+      sample(mod(s, T.L), q);
+      const c = Math.cos(angle * Math.PI / 180), e = Math.sin(angle * Math.PI / 180);
+      const ax = side * q.rx * c + q.tx * e, az = side * q.rz * c + q.tz * e, l = W_REAL * arrAt(T.wr, s) + offset + depth / 2;
+      return [q.x + ax * l + T.cx, T.cy - q.z - az * l, length, depth, Math.atan2(ax, az), "", [ax, az]];
+    });
+    return osm.length || rectas.length ? [...osm, ...rectas] : null;
+  })();
   const gradaClear = osmGradas ? osmGradas.map(([gx, gy, gl, gd]) => [gx - T.cx, -(gy - T.cy), Math.max(gl, gd) * 0.52 + 12]) : [];
   // Huellas de los edificios reales de Overture («edificios» de env-tracks): celdas de 6 m que ocupan, para que el
   // arbolado no salga de dentro de un edificio. [x, y, ancho, fondo, alto, ángulo] en el plano 2D del mapa (Z = -Y).
@@ -3078,7 +3344,11 @@ function buildWorld() {
     const base=-T.PS * (wpLamp.lw * W_REAL * T.wr[i] + wpLamp.lm + wpLamp.thick + 4.5);
     // Si junto a un acceso no hay sitio tras la defensa, se busca un poco antes o después; si tampoco, no hay poste.
     let lat = null;
-    for (const d of [0, 6, -6, 12, -12, 24, -24, 36, -36]) if ((lat = trasDefensa(mod(s + d, T.L), base, .65)) !== null) { sample(mod(s + d, T.L), tmp); break; }
+    for (const d of [0, 6, -6, 12, -12, 24, -24, 36, -36]) if ((lat = trasDefensa(mod(s + d, T.L), base, .65)) !== null) {
+      sample(mod(s + d, T.L), tmp);
+      if (!huecoCalle?.cerca(tmp.x + tmp.rx * lat, tmp.z + tmp.rz * lat, 0.4)) break;
+      lat = null;
+    }
     if (lat === null) continue;
     const x = tmp.x + tmp.rx * lat, z = tmp.z + tmp.rz * lat;
     m4.makeScale(1.6, 0.6, 1.6).setPosition(x, tmp.y + 16, z); lamps.setMatrixAt(lampPos.length, m4);
@@ -3131,7 +3401,7 @@ function buildWorld() {
       const s = mod(bi * T.ds - d - 28, T.L), i2 = Math.min(n - 1, Math.floor(s / T.ds));
       // Lado exterior a la curva siguiente (salvo si coincide con pit-lane, donde pasa al lado opuesto)
       let sg = track.curv[bi] > 0 ? 1 : -1;
-      if (sg === T.PS && pitGap(s)) sg = -T.PS;
+      if (pitGap(s, sg * T.PS)) sg = -sg;
       const wLoc = W_REAL * T.wr[i2];
       const wpBrk = wallPos(i2, sg === T.PS ? "P" : "O");
       // En urbanos y semiurbanos los carteles cuelgan altos por delante de la valla para no quedar tapados por la malla ni la publicidad
@@ -3145,7 +3415,7 @@ function buildWorld() {
         const valla = (g) => { const m = distanciaDefensa(tramos, q, g); return m <= 45 && libre(g * m) ? g * (m + 0.2) : null; };
         lat = valla(sg);
         if (lat !== null) alto = 2.35;
-        else if (-sg !== T.PS || !pitGap(s)) {
+        else if (!pitGap(s, -sg * T.PS)) {
           lat = despejar(s,-sg*(wLoc+2.35),1.15,0);
           if (lat === null && (lat = valla(-sg)) !== null) alto = 2.35;
         }
@@ -3170,9 +3440,8 @@ function buildWorld() {
   // ni las luces, o el de cajas si no ha llegado
   { let half = SH * W_REAL + 1.2;
     const kPor = KIT_TPL.get("pista/portico_salida");
-    for(let d=half;d<18;d+=.5){
-      if(despejar(6,d,.75,0)!==null&&despejar(6,-d,.75,0)!==null){half=d;break}
-    }
+    const q=sample(6,mkS()),libre=d=>despejar(6,d,.75,0)!==null&&!huecoCalle?.cerca(q.x+d*q.rx,q.z+d*q.rz,.4);
+    for(let d=half;d<22;d+=.5)if(libre(d)&&libre(-d)){half=d;break}
     let pg;
     if (kPor) {
       const d = kPor.datos || {}, h0 = d.h0 ?? 12, zc = d.zc ?? 2.5, ze = h0 - 0.6, k = (half - 0.6 - zc) / (ze - zc);
@@ -3207,9 +3476,9 @@ function buildWorld() {
   };
   // lo de siempre decide si cabe; el detalle fino (calidad 2 y 3) solo se queda si tampoco pisa la pista de cerca
   B.etapa("Infraestructura");
-  const tryAdd = (fn, margin, near) => {
+  const tryAdd = (fn, margin, near, calle) => {
     const m = B.mark(); fn();
-    if (!B.clear(m, margin, near, false)) { B.undo(m); return false; }
+    if (!B.clear(m, margin, near, false) || B.pisaCalle(m, calle)) { B.undo(m); return false; }
     if (!B.clear(m, margin, true, true)) B.dropFine(m);
     return true;
   };
@@ -3222,7 +3491,7 @@ function buildWorld() {
     if (!kit) return 1;
     B.undo(m); kit();
     let r = 2;
-    if (!B.clear(m, margin, near, false)) { B.undo(m); old(); r = 1; dObj.viejos++; }
+    if (!B.clear(m, margin, near, false) || B.pisaCalle(m)) { B.undo(m); old(); r = 1; dObj.viejos++; }
     if (!B.clear(m, margin, true, true)) B.dropFine(m);
     return r;
   };
@@ -3336,25 +3605,35 @@ function buildWorld() {
   };
   const KE = (k) => KIT_TPL.get(`especiales/${k}`);
   // ---- Estructuras especiales del trazado: túnel de Mónaco (bocas arquitectónicas, pilares al mar y luz cálida) y puente en «8» de Suzuka
-  if (vis.tunnel) {
-    const tun = vis.tunnel, hT = tun.height ?? 6.4, openS = tun.openSide ?? -1;
+  const oscurece = (c, k) => new THREE.Color(c).multiplyScalar(k).getHex();
+  for (const tun of tuneles(vis)) {
+    const hT = tun.height ?? 6.4, openS = tun.openSide ?? -1;
     busy[0].push([tun.s0 - 18, tun.s1 + 18]);
     busy[1].push([tun.s0 - 18, tun.s1 + 18]);
     const nSeg = Math.max(12, Math.round((tun.s1 - tun.s0) / 10)), segL = (tun.s1 - tun.s0) / nSeg;
     const lwWall = T.SH - 0.02, lwRoof = T.SH + 0.08;
     const Q = (x, y, z, lw, u, v) => [x, y, z, lw, 0, u, v];
     // de Blender (bloque 5): galería del lado del mar, muro de la ladera, techo con el paseo y las dos bocas
+    // Con tramos, las paredes se abren hasta dejar 75 cm detrás de la línea medida; el techo va con ellas.
+    const abre = (s, sg) => !tramos.length ? 0 : Math.max(0, ...[-segL / 2, 0, segL / 2].map((d) =>
+      sg * arrAt(T.bordes[sg > 0 ? 1 : 0], s + d) + 0.75 - lwWall * W_REAL * arrAt(T.wr, s + d)));
     const kG = KE("tunel_galeria"), kM = KE("tunel_muro"), kT = KE("tunel_techo"), kB = KE("tunel_boca"), sh = hT / 6.4;
     for (let k = 0; kG && kM && kT && kB && k < nSeg; k++) {
       const sc = tun.s0 + (k + 0.5) * segL, x0 = -segL / 2 - 0.35, x1 = segL / 2 + 0.35, uo = k * segL;
+      const techo = [[-lwRoof, -abre(sc, -1)], [lwRoof, abre(sc, 1)]];
       for (const sg of [-1, 1]) {
         const t = sg === openS ? kG : kM;
-        B.at(sc, sg); kitPut(t, 0, x1 - x0, t.D, t.H * sh, 2.5, lwWall, 0, 0xffffff, 0, 0, uo, sg > 0);
+        B.at(sc, sg); kitPut(t, 0, x1 - x0, t.D, t.H * sh, 2.5, lwWall, abre(sc, sg), 0xffffff, 0, 0, uo, sg > 0);
+        // paño liso teñido por las luces del techo, hasta la altura de los ojos y otro más tenue arriba
+        if (tun.color !== undefined) for (const [y0, y1, c] of [[0.05, 1.3, tun.color], [1.3, 3.1, oscurece(tun.color, 0.62)]]) {
+          const lm = abre(sc, sg), z = -0.9;
+          B.quad([x0, y0, z, lwWall, lm, 0, 0], [x1, y0, z, lwWall, lm, 1, 0], [x1, y1, z, lwWall, lm, 1, 1], [x0, y1, z, lwWall, lm, 0, 1], c, 17, 0);
+        }
       }
       B.at(sc, 1);
-      kitSpan(kT, [-lwRoof, 0], [lwRoof, 0], 0xffffff, 0, 1, { sx: (x1 - x0) / kT.D, sy: sh });
-      if (k === 0) kitSpan(kB, [-lwRoof, 0], [lwRoof, 0], 0xffffff, 0, 2, { sy: sh, xo: x0 });
-      if (k === nSeg - 1) kitSpan(kB, [-lwRoof, 0], [lwRoof, 0], 0xffffff, 1, 2, { sy: sh, xo: x1, flip: true });
+      kitSpan(kT, ...techo, 0xffffff, 0, 1, { sx: (x1 - x0) / kT.D, sy: sh });
+      if (k === 0) kitSpan(kB, ...techo, 0xffffff, 0, 2, { sy: sh, xo: x0 });
+      if (k === nSeg - 1) kitSpan(kB, ...techo, 0xffffff, 1, 2, { sy: sh, xo: x1, flip: true });
     }
     for (let k = 0; !(kG && kM && kT && kB) && k < nSeg; k++) {
       const sc = tun.s0 + (k + 0.5) * segL, x0 = -segL / 2 - 0.35, x1 = segL / 2 + 0.35, uo = k * segL;
@@ -3513,13 +3792,19 @@ function buildWorld() {
   if (vis.castleWall) {
     const cw = vis.castleWall, lenW = Math.max(40, cw.s1 - cw.s0);
     const sides = cw.side === 0 ? [-1, 1] : [cw.side ?? 1];
-    const nSeg = Math.max(8, Math.round(lenW / 12)), segL = lenW / nSeg;
+    const nSeg = Math.max(8, Math.round(lenW / (tramos.length ? 6 : 12))), segL = lenW / nSeg;
     for (const sg of sides) {
       busy[sg === PS ? 0 : 1].push([cw.s0 - 10, cw.s1 + 10]);
-      for (let k = 0; k < nSeg; k++) {
+      const segmento = (k, retira) => {
         const sc = cw.s0 + (k + 0.5) * segL, i = iOf(sc), x0 = -segL / 2 - 0.15, x1 = segL / 2 + 0.15, uo = k * segL;
-        const lm = run(sg, i) + 2.2, lw = T.SH - 0.08;
-        tryAdd(() => {
+        const lw = T.SH - 0.08; let lm = run(sg, i) + 2.2 + retira;
+        if (tramos.length) {
+          // Detrás de la defensa medida; si no cabe, ese trozo no se pone. Ahí sobra mirar las vistas en las que la pista se ensancha.
+          const q = sample(sc, mkS()), h = Math.hypot(q.tx, q.tz) || 1, aw = lw * W_REAL * T.wr[i], tope = lm + 14;
+          while (lm <= tope && !huellaLibre(q.x + q.rx * sg * (aw + lm + 1.8), q.z + q.rz * sg * (aw + lm + 1.8), q.tx / h, q.tz / h, segL + 1, 5)) lm += 0.7;
+          if (lm > tope) return false;
+        }
+        return (tramos.length ? ponerFijo : tryAdd)(() => {
           B.at(sc, sg);
           // lienzo de muralla de piedra arenisca cálida (patrón 16 = piedra histórica)
           B.box(x0, x1, -3, 9.2, 0, 3.6, lw, lm, 0xdac39d, { front: [16, k % 12], back: [16, k % 12], top: [9, 0] }, uo);
@@ -3529,45 +3814,73 @@ function buildWorld() {
             B.box(mx, Math.min(x1, mx + 1.45), 9.45, 10.65, -0.15, 0.85, lw, lm, 0xd8c19a, { front: [16, k], top: [9, 0] }, uo);
           }
           // torreón defensivo cada 5 tramos dominando la curva estrecha
-          if (k % 5 === 2) {
+          if (k % (tramos.length ? 10 : 5) === 2) {
             B.box(-2.8, 2.8, -3, 14.5, -0.7, 4.4, lw, lm, 0xd2b88f, { front: [16, k + 3], top: [9, 0] }, uo);
             B.box(-3.0, 3.0, 14.2, 15.6, -0.85, 4.55, lw, lm, 0xc6aa80, { front: [16, k + 5], top: [9, 0] }, uo);
           }
-        }, 1);
+        }, tramos.length ? undefined : 1);
+      };
+      // Sin tramos, si pegada a la calzada estorba a la pista ensanchada de las vistas aéreas, se retira entera hasta que quepa.
+      const m = B.mark();
+      for (const retira of tramos.length ? [0] : [0, 3, 6, 9, 12, 15, 18]) {
+        B.undo(m);
+        let puestos = 0;
+        for (let k = 0; k < nSeg; k++) if (segmento(k, retira)) puestos++;
+        if (puestos === nSeg) break;
       }
     }
   }
   // Túnel subterráneo de salida de boxes (p. ej. Yas Marina bajo T1)
   if (T.pitTunnel) {
-    const pt = T.pitTunnel, depth = pt.depth ?? 3.8, pitAcc = vis.runoff.accent ?? vis.kerbs[0] ?? 0x1284cf;
-    const lwIn = Math.max(T.SH + 0.05, T.pitOff - 0.44), lwOut = T.pitOff + 0.52;
-    const Q = (x, y, z, lw, u, v) => [x, y, z, lw, 0, u, v];
-    const buildRampPortal = (sStart, sEnd, isEntry) => {
-      const nSeg = 5, segL = (sEnd - sStart) / nSeg;
-      for (let k = 0; k < nSeg; k++) {
-        const sc = sStart + (k + 0.5) * segL, x0 = -segL / 2 - 0.15, x1 = segL / 2 + 0.15, uo = k * segL;
-        const yBot = -depth - 0.6, yTop = 0.06;
-        B.at(sc, PS);
-        // muros laterales de contención en rampa (interior pegado a pista y exterior)
-        B.box(x0, x1, yBot, yTop + 0.72, -0.35, 0.35, lwIn, 0, 0xcad0d8, { front: [9, 0], top: [9, 0] }, uo);
-        B.box(x0, x1, yBot, yTop + 0.72, -0.35, 0.35, lwOut, 0, 0xcad0d8, { front: [9, 0], top: [9, 0] }, uo);
-        // cubierta y boca del túnel en el tramo profundo (deja >2 m de gálibo libre)
-        const covered = isEntry ? k >= 3 : k <= 1;
-        if (covered) {
-          B.quad(Q(x0, yTop + 0.12, 0, lwIn, uo, 0), Q(x1, yTop + 0.12, 0, lwIn, uo + segL, 0), Q(x1, yTop + 0.12, 0, lwOut, uo + segL, 8), Q(x0, yTop + 0.12, 0, lwOut, uo, 8), 0xd4dae2, 9, 0);
-          B.quad(Q(x0, -0.25, 0, lwIn, 0, 0), Q(x1, -0.25, 0, lwIn, 1, 0), Q(x1, -0.25, 0, lwOut, 1, 1), Q(x0, -0.25, 0, lwOut, 0, 1), 0x1a1e26, 0, 0);
-        }
-        // dintel arquitectónico con acento azul en la embocadura del portal
-        if ((isEntry && k === 3) || (!isEntry && k === 1)) {
-          const xe = isEntry ? x0 : x1, sgn = isEntry ? -1 : 1;
-          B.quad(Q(xe, -0.25, 0, lwIn, 0, 0), Q(xe, -0.25, 0, lwOut, 6, 0), Q(xe, 0.95, 0, lwOut, 6, 1.2), Q(xe, 0.95, 0, lwIn, 0, 1.2), 0xd8dee6, 9, 0);
-          B.quad(Q(xe + sgn * 0.08, 0.58, 0, lwIn, 0, 0), Q(xe + sgn * 0.08, 0.58, 0, lwOut, 6, 0), Q(xe + sgn * 0.08, 0.95, 0, lwOut, 6, 0.4), Q(xe + sgn * 0.08, 0.95, 0, lwIn, 0, 0.4), pitAcc, 0, 0);
-          B.quad(Q(xe - sgn * 0.08, yBot + 0.5, 0, lwIn + 0.05, 0, 0), Q(xe - sgn * 0.08, yBot + 0.5, 0, lwOut - 0.05, 1, 0), Q(xe - sgn * 0.08, -0.22, 0, lwOut - 0.05, 1, 1), Q(xe - sgn * 0.08, -0.22, 0, lwIn + 0.05, 0, 1), 0x10141b, 0, 0);
+    // Paredes en todo el recorrido y techo entre las dos bocas. Va en piezas cortas, con el largo que tiene la calle a
+    // cada lado: en curva, por fuera es bastante más larga que el eje.
+    const pt = T.pitTunnel, pitAcc = vis.runoff.accent ?? vis.kerbs[0] ?? 0x1284cf;
+    const lwIn = T.pitOff - 0.44, lwOut = T.pitOff + 0.52, boca = BOCA_TUNEL, nSeg = Math.round((pt.s1 - pt.s0) / 4), paso = (pt.s1 - pt.s0) / nSeg;
+    const punto = (s, lw) => { const q = sample(s, mkS()), l = PS * lw * W_REAL * arrAt(T.wr, s); return [q.x + q.rx * l, q.z + q.rz * l]; };
+    const medio = (s, lw) => { const a = punto(s - paso / 2, lw), b = punto(s + paso / 2, lw); return Math.hypot(b[0] - a[0], b[1] - a[1]) / 2 + 0.12; };
+    // Si cruza bajo la pista va en oblicuo: las paredes siguen el carril punto a punto, y encima queda la calzada.
+    if (T.pitCruce) for (let k = 0; k < nSeg; k++) {
+      const s = pt.s0 + (k + 0.5) * paso, uo = k * paso, ya = pitTunnelY(s - paso / 2) - 0.6, yb = pitTunnelY(s + paso / 2) - 0.6, techado = !abierto(s);
+      const eje = (d) => pitCruceOf(T, s + d) * T.pitOff, a = eje(-paso / 2), b = eje(paso / 2);
+      const V = (g, d, y, u, v) => { const lw = (g < 0 ? a : b) + d; return [g * medio(s, lw), y, 0, lw, 0, u, v]; };
+      const cara = (p, c, pat) => { B.quad(...p, c, pat, 0); B.quad(p[1], p[0], p[3], p[2], c, pat, 0); };
+      B.at(s, PS);
+      for (const [d, f] of [[-0.44, -0.06], [0.52, 0.06]]) {
+        const y = techado ? -0.3 : 0.78;
+        // bajo la pista, casi del color del asfalto: vistas de canto asoman por él en píxeles sueltos
+        cara([V(-1, d, ya, uo, 0), V(1, d, yb, uo + paso, 0), V(1, d, y, uo + paso, 4), V(-1, d, y, uo, 4)], techado ? 0x555b64 : 0xcad0d8, 9);
+        if (techado) continue;
+        cara([V(-1, d, y, uo, 0), V(1, d, y, uo + paso, 0), V(1, d + f, y, uo + paso, 0.4), V(-1, d + f, y, uo, 0.4)], 0xd8dee6, 9);
+        cara([V(-1, d + f, 0, uo, 0), V(1, d + f, 0, uo + paso, 0), V(1, d + f, y, uo + paso, 1), V(-1, d + f, y, uo, 1)], 0xcad0d8, 9);
+      }
+      if (techado) {
+        cara([V(-1, -0.44, -0.35, uo, 0), V(1, -0.44, -0.35, uo + paso, 0), V(1, 0.52, -0.35, uo + paso, 8), V(-1, 0.52, -0.35, uo, 8)], 0x767c86, 9);
+        if (k % 3 === 0) B.box(-0.9, 0.9, -0.47, -0.37, -0.12, 0.12, (a + b) / 2 + 0.04, 0, 0xffffff, { front: [10, 0], top: [10, 0] });
+        const g = abierto(s - paso) ? -1 : abierto(s + paso) ? 1 : 0;
+        if (g) for (const [y0, y1, c] of [[-0.35, 0.95, 0xd8dee6], [0.5, 0.9, pitAcc]]) {
+          const x = c === pitAcc ? 0.06 : 0, W4 = (d, y, u, v) => { const p = V(g, d, y, u, v); p[0] += g * x; return p; };
+          cara([W4(-0.5, y0, 0, 0), W4(0.58, y0, 6, 0), W4(0.58, y1, 6, 1.2), W4(-0.5, y1, 0, 1.2)], c, c === pitAcc ? 0 : 9);
         }
       }
-    };
-    buildRampPortal(pt.s0, pt.s0 + 38, true);
-    buildRampPortal(pt.s1 - 38, pt.s1, false);
+    }
+    for (let k = 0; !T.pitCruce && k < nSeg; k++) {
+      const s = pt.s0 + (k + 0.5) * paso, hi = medio(s, lwIn), ho = medio(s, lwOut), uo = k * paso, suelo = pitTunnelY(s) - 0.6;
+      const techado = s > pt.s0 + boca && s < pt.s1 - boca, arriba = techado ? 0.1 : 0.78;
+      B.at(s, PS);
+      B.box(-hi, hi, suelo, arriba, -0.35, 0.05, lwIn, 0, 0xcad0d8, { front: [9, 0], top: [9, 0] }, uo);
+      B.box(-ho, ho, suelo, arriba, -0.05, 0.35, lwOut, 0, 0xcad0d8, { front: [9, 0], top: [9, 0] }, uo);
+      if (techado) {
+        const losa = (y, c, pat) => B.quad([-hi, y, 0, lwIn, 0, uo, 0], [hi, y, 0, lwIn, 0, uo + paso, 0], [ho, y, 0, lwOut, 0, uo + paso, 8], [-ho, y, 0, lwOut, 0, uo, 8], c, pat, 0);
+        losa(0.1, grassCol, 0); losa(-0.35, 0x767c86, 9);
+        if (k % 3 === 0) B.box(-0.9, 0.9, -0.47, -0.37, -0.12, 0.12, T.pitOff + 0.04, 0, 0xffffff, { front: [10, 0], top: [10, 0] }); // luces
+      }
+      // dintel de cada boca, con el color del circuito
+      const primera = techado && s - paso <= pt.s0 + boca, ultima = techado && s + paso >= pt.s1 - boca;
+      if (primera || ultima) {
+        const g = primera ? -1 : 1;
+        for (const [y0, y1, d, c] of [[-0.35, 0.95, 0, 0xd8dee6], [0.5, 0.9, 0.06, pitAcc]]) B.quad([g * (hi + d), y0, 0, lwIn, 0, 0, 0], [g * (ho + d), y0, 0, lwOut, 0, 6, 0], [g * (ho + d), y1, 0, lwOut, 0, 6, 1.2], [g * (hi + d), y1, 0, lwIn, 0, 0, 1.2], c, c === pitAcc ? 0 : 9, 0);
+      }
+    }
   }
   const isBusy = (sg, s0, s1) => busy[sg === PS ? 0 : 1].some(([a, b]) => mod(s0 - a, T.L) < b - a || mod(a - s0, T.L) < s1 - s0);
   let rs = 4321 + n; const rnd2 = () => ((rs = (rs * 1664525 + 1013904223) >>> 0) / 4294967296);
@@ -3576,7 +3889,10 @@ function buildWorld() {
   const sA = sA0, sB = sB0, slot = slot0;
   if (editorMode) B = B_BOXES;
   B.etapa("Boxes");
-  busy[0].push([track.pit.entry - 40, track.pit.entry + (T.pitTunnel ? T.L - track.pit.entry + T.pitTunnel.sMerge + 30 : laneLen + 40)]);
+  busy[0].push([track.pit.entry - 40, track.pit.entry + (T.pitCruce ? T.L - track.pit.entry + T.pitTunnel.s0 + BOCA_TUNEL : T.pitTunnel ? T.L - track.pit.entry + T.pitTunnel.sMerge + 30 : laneLen + 40)]);
+  // ¿va por ahí la salida de boxes que ha cruzado bajo la pista?
+  const enSalida = (sg, s) => !!T.pitCruce && sg !== PS && mod(s, T.L) > T.pitTunnel.s1 - 40 && mod(s, T.L) < T.pitTunnel.sMerge + 20;
+  if (T.pitCruce) busy[1].push([T.pitTunnel.s1 - BOCA_TUNEL, T.pitTunnel.sMerge + 30]);
   const wallLw = 1.0 + (T.pitOff - 0.55 - 1.0) * 0.5;
   const boxSide = T.pitInv ? -PS : PS;
   const boxLw = (_sc) => (T.pitInv ? -(T.pitOff - 1.65) : T.pitOff + 1.65);
@@ -3602,21 +3918,23 @@ function buildWorld() {
     });
     closed(cur, sB + 24);
     const mid = (sA + sB) / 2;
-    let kPd = 0;
+    let kPd = 0, k0 = 0; // k0: el primer tramo que cabe, que lleva el remate del edificio
     pcs.forEach(([a, b], k) => { if (Math.abs((a + b) / 2 - mid) < Math.abs((pcs[kPd][0] + pcs[kPd][1]) / 2 - mid)) kPd = k; });
     pcs.forEach(([a, b, ti], k) => {
       const sc = (a + b) / 2, h = (b - a) / 2, lw = boxLw(sc), x0 = -h - 0.04, x1 = h + 0.04, uo = a - sA + 24;
       const tm = ti >= 0 ? TEAMS[ti] : null;
       // si no cabe entero (urbanos), un edificio menos profundo (las piezas se aplastan en fondo, no en alto)
-      for (const D of boxDepths) if (tryAdd(() => {
+      let puesto = false;
+      for (const D of boxDepths) if ((puesto = tryAdd(() => {
         B.atSmooth(sc, boxSide, 22);
         B.box(x0, x1, -3, -0.05, 0, D, lw, 0, 0xc9ced4, { front: [9, 0], top: [9, 0] }, uo); // zócalo
         kitPut(tm ? kGar : kCer, x0, x1, D, kGar.H, 2.5, lw, 0, pitAccent, 0, tm ? SIGN_TEAM0 + ti : (Math.floor(uo / 30) * 5) % 16, uo, boxSide > 0, tm ? tm.color : 0xffffff);
         kitPut(kPla, x0, x1, D, kPla.H, 2.5, lw, 0, pitAccent, 0, 0, uo, boxSide > 0);
-        if (kExt && k === 0) kitPut(kExt, x0 - kExt.L, x0, D, kExt.H, 2.5, lw, 0, pitAccent, 0, 0, 0, boxSide > 0);
+        if (kExt && k === k0) kitPut(kExt, x0 - kExt.L, x0, D, kExt.H, 2.5, lw, 0, pitAccent, 0, 0, 0, boxSide > 0);
         if (kExt && k === pcs.length - 1) kitPut(kExt, x1 + kExt.L, x1, D, kExt.H, 2.5, lw, 0, pitAccent, 0, 0, 0, boxSide > 0);
         if (kPod && D > 8 && k === kPd) kitPut(kPod, x0, x1, kPod.D, kPod.H, 2.5, lw, 0, pitAccent, 0, 3, uo, boxSide > 0);
-      }, 1.5, D === boxDepths[boxDepths.length - 1])) break;
+      }, 1.5, D === boxDepths[boxDepths.length - 1], tm ? undefined : 3.6))) break; // los extremos, con holgura: ahí gira la calle
+      if (!puesto && k === k0) k0++;
     });
   }
   // Zona de la FIA con las piezas de Blender: la torre de control con el helipuerto detrás y, a su lado, el centro de
@@ -3722,14 +4040,17 @@ function buildWorld() {
         });
       }, 1.5, D === boxDepths[boxDepths.length - 1])) break; // el último intento (urbanos estrechos) solo tiene que caber de cerca
       // el puesto de cada equipo en el muro del pit-lane (en boxes invertidos, en el muro exterior hacia el puerto)
-      if (open && Math.abs(sc - tc) < segL * 0.55) tryAdd(() => B.near(() => {
+      // (si en una calle estrecha estorba a los coches, más hacia la pista)
+      // Si el muro va pegado a la calzada medida, el puesto se separa de ella mientras quepa antes del carril.
+      const pegado = !T.pitInv && apartaMuro(iOf(tc), wallLw) > 0;
+      if (open && Math.abs(sc - tc) < segL * 0.55) for (const mueve of [...(pegado ? [-0.9, -0.5] : []), 0, 0.4, 0.8, 1.2]) if (tryAdd(() => B.near(() => {
         B.at(tc, PS);
-        const standLw = T.pitInv ? T.pitOff + 0.78 : wallLw, standLm = T.pitInv ? 0 : apartaMuro(iOf(tc), wallLw);
+        const standLw = T.pitInv ? T.pitOff + 0.78 : wallLw, standLm = (T.pitInv ? 0 : apartaMuro(iOf(tc), wallLw)) - mueve;
         const z0Base = T.pitInv ? 0.0 : -0.6, z1Base = T.pitInv ? 1.4 : 0.8;
         const z0Visor = T.pitInv ? -0.7 : -1.3, z1Visor = T.pitInv ? 1.9 : 1.4;
         B.box(-3.2, 3.2, 0, 2.3, z0Base, z1Base, standLw, standLm, 0x2a2e34, { front: [9, 0] });
         B.box(-3.5, 3.5, 2.3, 2.6, z0Visor, z1Visor, standLw, standLm, tm.color, { front: [9, 0] });
-      }));
+      }))) break;
       if (!T.pitInv) {
       // motorhome moderno de 2 plantas y camión tráiler del equipo en el paddock, detrás de su garaje
       if (open && Math.abs(sc - tc) < segL * 0.55 && kMot) {
@@ -3881,7 +4202,12 @@ function buildWorld() {
           }
         });
         for (const [kk, x] of [[0, -L2], [nS - 1, L2]]) if (k === kk) B.quad(Q(x, -2.5, 0.5, 0, 0), Q(x, 2.4, 0.5, 0, 0), Q(x, H + 1.2, D, 0, 0), Q(x, -2.5, D, 0, 0), 0xc4c9cf, 9, 0);
-      })) ok++;
+      })) {
+        ok++;
+        const centro = sample(sc, mkS()), lateral = sg * (W_REAL * lw * T.wr[iOf(sc)] + lm + D / 2);
+        contacto.marca(centro.x + centro.rx * lateral, centro.z + centro.rz * lateral,
+          2 * L2, D, Math.atan2(-centro.tz, centro.tx), 7, 0.52);
+      }
     }
     if (ok) { busy[sg === PS ? 0 : 1].push([s0, s1]); standS.push([(s0 + s1) / 2, sg, s1 - s0]); }
   };
@@ -3903,7 +4229,7 @@ function buildWorld() {
   }
   if (osmGradas) {
     // Gradas reales extraídas de OpenStreetMap: posición, longitud, profundidad y orientación exactas
-    osmGradas.forEach(([gx, gy, glen, gdep, ang, gname], ci) => {
+    osmGradas.forEach(([gx, gy, glen, gdep, ang, gname, sube], ci) => {
       const wx = gx - T.cx, wz = -(gy - T.cy);
       let ux = Math.cos(ang), uz = -Math.sin(ang);
       // v = (-sin(ang), cos(ang)) en XY apunta hacia la pista; en 3D (Z = -Y) hacia atrás (subiendo asientos) es bx = sin(ang), bz = cos(ang)
@@ -3924,8 +4250,8 @@ function buildWorld() {
       }
       const ni1 = (nearI + 1) % n, ntx = T.X[ni1] - T.X[nearI], ntz = T.Z[ni1] - T.Z[nearI], ntl = Math.hypot(ntx, ntz) || 1;
       const angTrk = Math.acos(clamp(Math.abs(ux * (ntx / ntl) + uz * (ntz / ntl)), 0, 1)) * (180 / Math.PI);
-      if (!esGradaOsmValida(Math.sqrt(bd2), angTrk, gname || "")) return;
-      if ((-bx) * (T.X[nearI] - wx) + (-bz) * (T.Z[nearI] - wz) < 0) {
+      if (!sube && !esGradaOsmValida(Math.sqrt(bd2), angTrk, gname || "")) return;
+      if (sube ? bx * sube[0] + bz * sube[1] < 0 : (-bx) * (T.X[nearI] - wx) + (-bz) * (T.Z[nearI] - wz) < 0) {
         bx = -bx; bz = -bz; ux = -ux; uz = -uz;
       }
       // Empuje suave con uW (lw=1.15, lm=-W_REAL*lw) + retranqueo de seguridad si el frente o la trasera tocan pista, escapatoria o pit-lane
@@ -3992,6 +4318,7 @@ function buildWorld() {
         }
         if (invadida) continue;
         segOk++;
+        contacto.marca(sx0 + bx * D / 2, sz0 + bz * D / 2, 2 * L2, D, Math.atan2(-uz, ux), 7, 0.52);
         const wy = terrH(sx0 + bx * D * 0.35, sz0 + bz * D * 0.35);
         B.atWorld(sx0, wy, sz0, ux, uz, bx, bz, sNear);
         if (tT) {
@@ -4073,7 +4400,7 @@ function buildWorld() {
     for (let pass = 0; pass < 2 && nearPts.length < nearBudget; pass++) {
       for (let s = pass * (sStep * 0.5); s < T.L && nearPts.length < nearBudget; s += sStep) {
         const sm = mod(s + (nearRnd() - 0.5) * sStep * 0.55, T.L);
-        if (vis.tunnel && sm >= vis.tunnel.s0 - 20 && sm <= vis.tunnel.s1 + 20) continue;
+        if (enTunel(sm, 20)) continue;
         if (ovp && (dCirc(sm, ovp.sOver) < (ovp.halfSpan ?? 52) + 22 || dCirc(sm, ovp.sUnder) < 34)) continue;
         sample(sm, nearS);
         const idxS = Math.min(n - 1, Math.floor(sm / T.ds));
@@ -4159,6 +4486,7 @@ function buildWorld() {
     treeMesh = add(new THREE.InstancedMesh(treeGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 }), trees.length));
     trees.forEach((t, i) => {
       const s = T.Wov * 1.05 * t[3];
+      if (i < aerialTreeCount) contacto.marca(t[0], t[2], 0, 0, 0, s * 0.81, 0.54);
       m4.compose(tPos.set(t[0], t[1], t[2]), tQuat.setFromAxisAngle(yUp, t[5]), tScl.set(s, s, s));
       treeMesh.setMatrixAt(i, m4);
       treeMesh.setColorAt(i, col.setHex(bio.treeA).lerp(c2, t[4]));
@@ -4175,6 +4503,7 @@ function buildWorld() {
   { const nCam = Math.max(3, Math.round(T.L / 360)), sp = T.L / nCam, h = 9 + sp * 0.012 - 1.5;
     for (let k = 0; k < nCam; k++) {
       const cs = k * sp, sg = -PS;
+      if (enSalida(sg, cs)) continue;
       if (isBusy(sg, cs - 8, cs + 8)) continue;
       const st = street, lw = st ? T.SH - 0.08 : 1.7, a = st ? 0.6 : 1.2;
       const ancho=lw*W_REAL*arrAt(T.wr,cs);
@@ -4208,27 +4537,42 @@ function buildWorld() {
     }
     // En las vistas aéreas el pilar engorda con la pista: su cara interior se acerca 0,7 m por cada vez que crece.
     const holgura = Math.max(0.6, 0.7 * T.Wov / W_REAL - 1.6);
-    bridges.forEach(({ s, brand, right, left, angle, cantilever }, bk) => {
+    bridges.forEach(({ s, brand, right, left, angle, cantilever, width }, bk) => {
       // El decorado se abre con la pista según su anchura en ese punto (wr). Donde es más estrecha que la nominal hay
       // que compensarlo (salvo en los automáticos, que siguen solo donde ya cabían), o el pilar acabaría dentro de la pista ensanchada de las vistas aéreas y no se pondría nunca.
-      const i = iOf(s), wr = arrAt(T.wr, s), auto = brand === undefined, lw = (T.SH + 0.02) / (auto ? 1 : Math.min(1, wr));
+      const i = iOf(s), wr = arrAt(T.wr, s), auto = brand === undefined && !width, lw = (T.SH + 0.02) / (auto ? 1 : Math.min(1, wr));
       const base=lw*W_REAL*wr+1.8, reconstruido=sustituido(s/T.ds), medido=right!==undefined;
       // con los pilares medidos en la foto no se busca sitio
       const ang=(angle??0)*Math.PI/180, hondo=medido?-6:-2;
       const [der,izq,pilarD,pilarI]=medido?[right,left,cantilever!==1,cantilever!==-1]:reconstruido?apoyosPuente(s,wr):
         [1,-1].map(sg=>base+(sg===PS?T.rP:T.rO)[i]+(auto?0:holgura)).concat(true,true);
       if(!(der>0&&izq>0))return;
-      const rR=der-base,rL=izq-base, lados=[[1,rR,pilarD],[-1,rL,pilarI]].filter(q=>q[2]);
+      let rR=der-base,rL=izq-base, lados=[[1,rR,pilarD],[-1,rL,pilarI]].filter(q=>q[2]);
       const cell = brand !== undefined ? brand % 16 : (bk * 6 + 2) % 16;
       // de Blender: los pilares (1 m hacia fuera: en las vistas aéreas el decorado crece y no deben pisar la pista) y,
       // si caben, el tablero de uno a otro (va sobre la pista: no se comprueba), con un rótulo cada 10 m o así
-      const pilares = kPil && kTab && (() => {
+      const pilares = !width && kPil && kTab && (() => {
         for (const [sg, r] of lados) { B.atGirado(s, sg, ang); kitPut(kPil, 0, kPil.L, kPil.D, kPil.H, medido ? 6 : 2.5, lw, r + 1.8, pitAccent, 0, 0, 0, sg > 0, 0xffffff, 1.0); }
       });
-      const r = (reconstruido ? ponerFijo : swapAdd)(() => {
+      const apoyos = () => {
         B.atGirado(s, 1, ang);
-        for (const [sg, r] of lados) B.box(-0.7, 0.7, hondo, 9.8, -0.7, 0.7, lw * sg, (r + 1.8) * sg, 0xd0d4d9, { front: [9, 0], top: [9, 0] });
+        if (width) { for (const [sg, r] of lados) for (const x of [-0.3, 0.3]) B.box(x * width - 0.8, x * width + 0.8, hondo, 7.2, -0.8, 0.8, lw * sg, (r + 1.8) * sg, 0xb9b5ad, { front: [9, 0], top: [9, 0] }); }
+        else for (const [sg, r] of lados) B.box(-0.7, 0.7, hondo, 9.8, -0.7, 0.7, lw * sg, (r + 1.8) * sg, 0xd0d4d9, { front: [9, 0], top: [9, 0] });
+      };
+      const pasarela = () => {
+        apoyos();
         const Lq = [-lw, -(rL + 1.8)], Rq = [lw, rR + 1.8], C = (x, y, e, u, v) => [x, y, 0, e[0], e[1], u, v];
+        if (width) {
+          // de carretera: losa de hormigón con pretil a los dos lados y asfalto encima
+          const w = width / 2, c = 0xb9b5ad;
+          B.quad(C(-w, 7, Lq, 0, 0), C(-w, 7, Rq, 9, 0), C(-w, 9.4, Rq, 9, 1), C(-w, 9.4, Lq, 0, 1), c, 9, 0);
+          B.quad(C(w, 7, Rq, 0, 0), C(w, 7, Lq, 9, 0), C(w, 9.4, Lq, 9, 1), C(w, 9.4, Rq, 0, 1), c, 9, 0);
+          B.quad(C(-w, 7, Rq, 0, 0), C(-w, 7, Lq, 0, 0), C(w, 7, Lq, 0, 0), C(w, 7, Rq, 0, 0), 0x77746e, 0, 0);
+          B.quad(C(-w, 8.6, Lq, 0, 0), C(-w, 8.6, Rq, 0, 0), C(w, 8.6, Rq, 0, 0), C(w, 8.6, Lq, 0, 0), 0x6d6f72, 0, 0);
+          B.quad(C(-w, 9.4, Rq, 9, 0), C(-w, 9.4, Lq, 0, 0), C(-w, 8.6, Lq, 0, 1), C(-w, 8.6, Rq, 9, 1), c, 9, 0);
+          B.quad(C(w, 9.4, Lq, 9, 0), C(w, 9.4, Rq, 0, 0), C(w, 8.6, Rq, 0, 1), C(w, 8.6, Lq, 9, 1), c, 9, 0);
+          return;
+        }
         B.quad(C(-0.75, 7, Lq, 0, 0), C(-0.75, 7, Rq, 3, 0), C(-0.75, 9.5, Rq, 3, 1), C(-0.75, 9.5, Lq, 0, 1), 0xffffff, 4, cell);
         B.quad(C(0.75, 7, Rq, 0, 0), C(0.75, 7, Lq, 3, 0), C(0.75, 9.5, Lq, 3, 1), C(0.75, 9.5, Rq, 0, 1), 0xffffff, 4, (cell + 5) % 16);
         B.quad(C(-0.75, 9.5, Lq, 0, 0), C(-0.75, 9.5, Rq, 9, 0), C(0.75, 9.5, Rq, 9, 1), C(0.75, 9.5, Lq, 0, 1), 0x8d949c, 8, 0);
@@ -4241,8 +4585,21 @@ function buildWorld() {
           const span = Math.round((rL + rR + 3.6 + 2 * lw * W_REAL) / 1.2) * 1.2;
           for (const x of [-0.72, 0.72]) B.quad(C(x, 9.5, Lq, 0, 0), C(x, 9.5, Rq, span, 0), C(x, 10.6, Rq, span, 1), C(x, 10.6, Lq, 0, 1), 0xffffff, 13, 0);
         });
-      }, pilares, 0.2);
-      if (r === 2) {
+      };
+      let r = (reconstruido ? ponerFijo : swapAdd)(pasarela, pilares, 0.2);
+      // En las vistas en las que la pista se ensancha, un pilar medido puede quedar demasiado cerca, o pisar otro tramo.
+      // Si no cabe, se aparta lo justo y, si aún así no, acaba en voladizo por un lado.
+      if (!r && !auto) {
+        const van = lados.map((q) => q[0]);
+        intentos: for (const mas of [0, 3, 7]) for (const quien of van.length === 2 ? [van, [van[0]], [van[1]]] : [van]) {
+          rR = Math.max(der - base, holgura + mas); rL = Math.max(izq - base, holgura + mas);
+          lados = quien.map((sg) => [sg, sg > 0 ? rR : rL, true]);
+          // el tablero va por encima de la pista: solo cuentan los pilares
+          const m = B.mark();
+          if (tryAdd(pilares || apoyos, 0.2)) { B.undo(m); r = ponerFijo(pasarela, pilares); break intentos; }
+        }
+      }
+      if (r === 2 && !width) {
         B.atGirado(s, 1, ang);
         const span = rL + rR + 5.6 + 2 * lw * W_REAL * arrAt(T.wr, s);
         kitSpan(kTab, [-lw, -(rL + 2.8)], [lw, rR + 2.8], pitAccent, cell, Math.max(1, Math.round(span / 10)));
@@ -4447,6 +4804,8 @@ function buildWorld() {
   /** Dibuja las manzanas (cubos con tejado y siluetas de Blender, en 4 cuadrantes). Sin calle: cubos de azotea plana. */
   const drawCity = (list, conCalle) => {
     if (!list.length) return;
+    if (street) ejes.set(...ejesBarrio(list));
+    for (const [x, , z, w, , d, a] of list) contacto.marca(x, z, w, d, a, 7, 0.46);
     // primero las que están cerca de la pista: solo esas dan sombra, con una copia que se dibuja únicamente en la
     // sombra (capa 1; la cámara solo ve la 0). Las de lejos no se ven con detalle y su sombra no se aprecia.
     list.sort((a, b) => a[8] - b[8]);
@@ -4552,7 +4911,16 @@ function buildWorld() {
           const D = 12 + rnd2() * 10;
           const c = bakuModern ? BAKU_GLASS[Math.floor(rnd2() * BAKU_GLASS.length)] : PAL[Math.floor(rnd2() * PAL.length)];
           const seed = Math.floor(rnd2() * 50), roof = !isT && !isStone && rnd2() < 0.5;
-          const lm = run(sg, iOf(sc)) + 3, lw = T.SH - 0.08;
+          const lw = T.SH - 0.08; let lm = run(sg, iOf(sc)) + 3;
+          if (tramos.length) {
+            // Detrás de la defensa medida, aunque haya que retirarlo de la acera. Si no cabe, no hay edificio.
+            // Donde no hay defensa (la entrada a boxes) no se sabe qué queda dentro: tampoco.
+            const q = sample(sc, mkS());
+            if (distanciaDefensa(tramos, q, sg) > 100) { s += len; continue; }
+            const h = Math.hypot(q.tx, q.tz) || 1, aw = lw * W_REAL * arrAt(T.wr, sc), tope = lm + 45;
+            while (lm <= tope && !huellaLibre(q.x + q.rx * sg * (aw + lm + D / 2), q.z + q.rz * sg * (aw + lm + D / 2), q.tx / h, q.tz / h, len + 2, D + 4)) lm += 3;
+            if (lm > tope) { s += len; continue; }
+          }
           // en la orilla no hay edificio: comprobar centro y esquinas de la huella para no invadir dársenas (Mónaco)
           const pc = sample(sc, mkS()), lat0 = sg * (lw * W_REAL + lm), latC = sg * (lw * W_REAL + lm + D / 2), lat1 = sg * (lw * W_REAL + lm + D + 2);
           const ht = Math.hypot(pc.tx, pc.tz) || 1, btx = (pc.tx / ht) * (len * 0.5 + 1), btz = (pc.tz / ht) * (len * 0.5 + 1);
@@ -4619,7 +4987,8 @@ function buildWorld() {
       take(x, z, rad);
       list.push([x, terrH(x, z), z, w, h, d, ang, bCol, dist - need]);
     }
-    drawCity(list, true);
+    // Con tramos, las escapatorias medidas llegan más lejos que las del juego normal: fuera las manzanas que las pisen.
+    drawCity(tramos.length ? list.filter(([x, , z, w, , d, a]) => huellaLibre(x, z, Math.cos(a), -Math.sin(a), w, d)) : list, true);
   } else if (realBld) {
     // semiurbanos (Miami, Madrid, Melbourne, Montreal): pabellones y edificios reales, sin aceras pegadas a la pista
     drawCity(realCity(), false);
@@ -4628,7 +4997,7 @@ function buildWorld() {
   // torres de focos de las carreras de noche: celosía estilizada con batería LED inclinada sobre la pista
   if (night) for (let k = 0; k < Math.floor(T.L / 85); k++) {
     const s0 = 40 + k * 85, sg = k % 2 ? PS : -PS;
-    if (sg === PS && ramp(s0) > 0.02) continue;
+    if ((sg === PS && ramp(s0) > 0.02) || enSalida(sg, s0)) continue;
     let s = s0, lw = T.SH - 0.08, lm = run(sg, iOf(s)) + 2.2;
     const reconstruido = sustituido(s / T.ds);
     if (reconstruido) {
@@ -4713,7 +5082,7 @@ function buildWorld() {
     const pts = add(new THREE.Points(g, m)); pts.frustumCulled = false; pts.visible = false; pts.name = "pueblos";
     return pts;
   })();
-  } // fin del modo procedural (!glbPkg)
+  } // fin de la construcción del circuito
   const flags = add(new THREE.InstancedMesh(FLAG_GEO, FLAG_MAT, Math.max(1, posts.length)));
   flags.frustumCulled = false; flags.castShadow = true; flags.count = 0;
   for (let k = 0; k < posts.length; k++) flags.setColorAt(k, col.set(0xffd200));
@@ -4902,19 +5271,20 @@ function buildWorld() {
     }
   }
   // el coche médico, pasado el último garaje, en la zona de trabajo
-  const sitioMedico = hasGlb ? undefined : (() => {
+  const sitioMedico = (() => {
     const c = trazaBoxes(realPit), q = puntoDe(c, c.dB + 14, W_REAL, {}), l = c.lado * (0.55 * W_REAL * q.wr + 2.3);
     return { x: q.x - q.tz * l, y: q.y, z: q.z + q.tx * l, tx: q.tx, tz: q.tz };
   })();
   const trackKit = createTrackKit(THREE, {
     sitioMedico,
+    estorba:(x,z,r)=>!!huecoCalle?.cerca(x,z,r),
     despejar:tramos.length?despejar:undefined,
     fueraDeZona:tramos.length?fueraDeZona:undefined,
     trasDefensa:tramos.length?trasDefensa:undefined,
     tramoPersonalizado: tramos.length ? s => sustituido(s / T.ds) : undefined,
     scene, trackId: track.id, trackName: track.name, L: T.L, ds: T.ds, PS: T.PS, SH: T.SH, W_REAL, street,
-    pitEntry: track.pit.entry, pitExit: track.pit.exit, brakes, standS, rP: T.rP, rO: T.rO,
-    curv: track.curv, vref: track.vref, wr: T.wr, drsStarts, tunnel: vis.tunnel ?? null, overpass: ovp ?? null,
+    pitEntry: track.pit.entry, pitExit: track.pit.exit, brakes, salidaCruzada: T.pitCruce ? [T.pitTunnel.s1, T.pitTunnel.sMerge] : null, standS, rP: T.rP, rO: T.rO,
+    curv: track.curv, vref: track.vref, wr: T.wr, drsStarts, tunnel: tuneles(vis), overpass: ovp ?? null,
     desnivelLateral: (s, lat) => cotaPeralte(lat, W_REAL * arrAt(T.wr, s), arrAt(T.bank, s)),
     sample, terrY: terrYFn, trackDist,
     isWet: T.env ? (x, z) => T.env.wet(x, z) : undefined,
@@ -4933,7 +5303,7 @@ function buildWorld() {
   }
   dObj.kit = trackKit.sitios; dObj.casetas = casetas;
   if (ferrisWheel) trackKit.setFerrisTarget(ferrisWheel);
-  const curWorld = { all, hasGlb, glbRoot, glbMeta, glbMats, glbLodFar, pitExpW, trackKit, realPit, cityRoofs, brakeBoards, props, propsList, updateSausages, trees: treeMesh, treeMeshes: treeMesh ? [treeMesh] : [], treeLod: null, townLights, sparkMesh, fists, chk, beams, towers, night, lampPos, debris, marsh, crane, blank, gant, glit, markMesh, posts, flags, scCar, scBar, road, cars, wheels, crewS, crewC, jacks, loose, puffs, blobs, spray, discs, rings, ghostRings, lamps, poles, halos, decals, steer, torso, carIdx, c2src: c2a.slice(), hlsA: hla, hlsB: hlb, hlA: CAR_LO.attributes.aHelm, hlB: CAR_LO.attributes.aHelm2, hlAH: CAR_GEO.attributes.aHelm, hlBH: CAR_GEO.attributes.aHelm2, carsHi, wheelsHi, col2: CAR_LO.attributes.aCol2, livSrc, carData: CAR_LO.attributes.aCarData, col2H: CAR_GEO.attributes.aCol2, carDataH: CAR_GEO.attributes.aCarData, brakeH, brakeL, wheelFxH, wheelFxL, cell: dg.attributes.aCell };
+  const curWorld = { texturaContacto, all, trackKit, realPit, cityRoofs, brakeBoards, props, propsList, updateSausages, trees: treeMesh, treeMeshes: treeMesh ? [treeMesh] : [], treeLod: null, townLights, sparkMesh, fists, chk, beams, towers, night, lampPos, debris, marsh, crane, blank, gant, glit, markMesh, posts, flags, scCar, scBar, road, cars, wheels, crewS, crewC, jacks, loose, puffs, blobs, spray, discs, rings, ghostRings, lamps, poles, halos, decals, steer, torso, carIdx, c2src: c2a.slice(), hlsA: hla, hlsB: hlb, hlA: CAR_LO.attributes.aHelm, hlB: CAR_LO.attributes.aHelm2, hlAH: CAR_GEO.attributes.aHelm, hlBH: CAR_GEO.attributes.aHelm2, carsHi, wheelsHi, col2: CAR_LO.attributes.aCol2, livSrc, carData: CAR_LO.attributes.aCarData, col2H: CAR_GEO.attributes.aCol2, carDataH: CAR_GEO.attributes.aCarData, brakeH, brakeL, wheelFxH, wheelFxL, cell: dg.attributes.aCell };
   world = curWorld;
   applyEditorLayers();
   syncTreeShadows();
@@ -4949,6 +5319,20 @@ function buildWorld() {
         if (!tpl) return;
         const wrapParts = (parts) => parts.map((pt) => {
           const mat = pt.mat.clone();
+          if (pt.tintable && !reduced && q >= 2) {
+            // Solo las copas. La oscilación depende de la posición, sin actualizar las instancias.
+            mat.onBeforeCompile = (sh) => {
+              Object.assign(sh.uniforms, { uBrisa: U.uBrisa, uTime: U.uTime });
+              sh.vertexShader = "uniform vec2 uBrisa; uniform float uTime;\n" + sh.vertexShader.replace(
+                "#include <begin_vertex>", `#include <begin_vertex>
+                  vec2 raiz = instanceMatrix[3].xz;
+                  float fase = dot(raiz, vec2(0.072, 0.046)) + uTime * 2.1;
+                  vec2 viento = uBrisa * sin(fase) * max(0.0, position.y);
+                  transformed.xz += viento * mat2(instanceMatrix[0].xz, instanceMatrix[2].xz)
+                    / max(0.001, dot(instanceMatrix[0].xz, instanceMatrix[0].xz));`);
+            };
+            mat.customProgramCacheKey = () => "copas-brisa";
+          }
           if (pt.mat.map) mat.map = cloneTemplateTex(pt.mat.map, maxAniso, envResDispose);
           envResDispose.push(mat);
           return { geo: pt.geo, mat, tintable: pt.tintable };
@@ -4999,7 +5383,15 @@ function buildWorld() {
               const t = qList[i], s = T.Wov * 1.05 * scMul * t[3];
               tm.compose(tp.set(t[0], t[1], t[2]), tq.setFromAxisAngle(uy, t[5]), ts.set(s, s, s));
               im.setMatrixAt(i, tm);
-              if (pt.tintable) im.setColorAt(i, tc.setHex(bio.tintA).lerp(tintB, t[4]));
+              if (pt.tintable) {
+                // Tono compartido por rodales y variación individual sin alterar la semilla ni las instancias.
+                const tono = 0.55 * vnoise(t[0] / 65, t[2] / 65) + 0.45 * t[4];
+                tc.setHex(bio.tintA).lerp(tintB, tono);
+                tc.r *= 0.39 + 0.54 * tono;
+                tc.g *= 0.57 + 0.38 * tono;
+                tc.b *= 1.45 - 0.34 * tono;
+                im.setColorAt(i, tc);
+              }
             }
             scene.add(im); all.push(im); newMeshes.push(im); out.push(im);
           }
@@ -5074,10 +5466,6 @@ function buildWorld() {
 let wetT = -1e9, wetMap = null;
 const wetVis = (w) => clamp(w < 0.02 ? w * 12 : 0.24 + w * 0.76, 0, 1);
 function updateWet(now) {
-  if (world?.glbMats) {
-    world.glbMats.actualizaHumedad(now, sess, wetVis);
-    return;
-  }
   if (!world?.road || now - wetT < 400) return;
   wetT = now;
   const g = world.road.geometry, a = g.attributes.aWet, b = g.attributes.aWetOff, C = world.road.userData.C, N = a.count / C, M = track.ms.length;
@@ -5096,6 +5484,14 @@ function updateWet(now) {
     for (let j = 0; j < C; j++) { a.array[k * C + j] = on; b.array[k * C + j] = Math.max(on, off); }
   }
   a.needsUpdate = b.needsUpdate = true;
+  // lo mismo en una textura, para la calzada de los tramos y el trazado lejano
+  const px = aguaTex.image.data, N1 = px.length / 4;
+  let cambia = false;
+  for (let k = 0; k < N1; k++) {
+    const j = Math.min(T.n - 1, Math.floor(((k + 0.5) / N1) * T.n)) * C, r = Math.round(a.array[j] * 255), g2 = Math.round(b.array[j] * 255);
+    if (px[k * 4] !== r || px[k * 4 + 1] !== g2) { px[k * 4] = r; px[k * 4 + 1] = g2; cambia = true; }
+  }
+  if (cambia) aguaTex.needsUpdate = true;
 }
 
 /** Nubes y lluvia del juego en una textura sobre el circuito: R = lluvia, G = sombra de nube.
@@ -5103,8 +5499,10 @@ function updateWet(now) {
 const cloudNext = new Uint8Array(CN * CN * 4);
 let cloudReady = false, cloudRow = 0, cloudRmax = 0, rainHere = 0;
 let windInit = false, windPosX = 0, windPosY = 0, smoothWindDir = 0;
-let smoothClock = NaN, smoothCloud = 0, smoothRain = 0;
+let smoothClock = NaN, smoothCloud = 0, smoothRain = 0, _cloudOnce = false;
 function updateCloud(dt, now) {
+  if (_cloudOnce && isPaused()) return;
+  _cloudOnce = true;
   const w = sess.weather, TR = U.uTexR.value;
   // Reloj continuo: el clima de la simulación avanza cada 5 s, aquí interpolamos suavemente entre pasos
   const simDt = isPaused() ? 0 : dt * (replay ? REPLAY_SPEED : curSpeed());
@@ -5269,13 +5667,14 @@ function updateLight(dt, now) {
   _dayDir.set(-Math.sin(az) * Math.cos(el), Math.max(0.1, Math.sin(el)), Math.cos(az) * Math.cos(el) * (lat < 0 ? -1 : 1)).normalize();
   sunDir.copy(_moonDir).lerp(_dayDir, sunK).normalize();
   // transición continua entre luz lunar (noche) y luz solar (cálida al atardecer, blanca de día)
-  _c4.setHex(0xfff3dd).lerp(_c1.setHex(0xff9a52), warm);
+  // Sol cálido en claros, luz más neutra bajo las nubes. Se conserva la luz lunar.
+  _c4.setHex(0xffedcf).lerp(_c1.setHex(0xfff6eb), cloud).lerp(_c1.setHex(0xff9958), warm);
   sun.color.setHex(0x8fa8ff).lerp(_c4, sunK);
   // intensidades en unidades físicas de three (π ≈ «blanco a pleno sol»); contraste sol/sombra nítido estilo mánager moderno
   // con lluvia no hay sol directo: si no, las sombras nítidas de pórticos y tribunas se ven sobre el asfalto mojado
   // (que hace de espejo) como cortes rectos en la pista. Lo que se quita lo pone el entorno, que es luz difusa.
   const rainDim = sstep(0.05, 1.2, smoothRain);
-  const sunTotal = (3.35 * day * (1 - 0.78 * cloud) + 0.35 * (1 - sunK)) * (1 - 0.9 * rainDim);
+  const sunTotal = (3.68 * day * (1 - 0.78 * cloud) + 0.35 * (1 - sunK)) * (1 - 0.9 * rainDim);
   sunFar.color.copy(sun.color);
   if (csmActive) {
     sun.intensity = sunTotal * 0.65;
@@ -5295,8 +5694,10 @@ function updateLight(dt, now) {
   skyU.uSunCol.value.copy(sun.color).multiplyScalar(day * (1 - 0.7 * cloud) + 0.25 * (1 - sunK));
   skyU.uCloudCol.value.setRGB(1, 1, 1).lerp(hor, 0.3 + 0.4 * cloud).multiplyScalar((0.25 + 0.75 * day) * 1.1);
   // el suelo que ve el entorno: lo que el sol y el cielo sacan del verde (o del gris en los urbanos)
-  skyU.uGround.value.setHex(T.street ? 0x3a3d42 : 0x26381f).multiplyScalar(0.25 + 0.9 * day * (1 - 0.5 * cloud));
+  const arido = getTrackVisual(track.id).biome === "desierto";
+  skyU.uGround.value.setHex(T.street ? 0x3a3d42 : arido ? 0x725942 : 0x26381f).multiplyScalar(0.25 + 0.9 * day * (1 - 0.5 * cloud));
   fog.color.copy(hor);
+  if (arido) fog.color.lerp(_c3.setHex(0xe4c49e), 0.38 * day * (1 - rainDim));
   SPRAY_MAT.uniforms.uCol.value.setRGB(0.8, 0.84, 0.88).lerp(hor, 0.35).multiplyScalar(0.2 + 0.7 * day);
   renderer.setClearColor(hor, 1);
   // al atardecer y de noche el cielo apenas alumbra: sube un poco lo que aporta el entorno para que se siga viendo
@@ -5304,7 +5705,8 @@ function updateLight(dt, now) {
   needHdri(preset);
   const fl = flashK(now);
   const targetEnv = (hdriEnv ? (0.78 + 0.38 * (1 - day) + 0.45 * warm) : (0.94 + 0.62 * (1 - day) + 0.6 * warm)) + 0.3 * rainDim * day;
-  smoothEnvInt += (targetEnv - smoothEnvInt) * (1 - Math.exp(-dt / 0.55));
+  const contraste = 1 - 0.13 * day * (1 - cloud) * (1 - rainDim);
+  smoothEnvInt += (targetEnv * contraste - smoothEnvInt) * (1 - Math.exp(-dt / 0.55));
   // suaviza brevemente la exposición si acaba de cambiar el HDRI para evitar un fogonazo seco
   const swapT = clamp((now - hdriSwapAt) / 600, 0, 1);
   const swapDip = 1 - 0.08 * Math.sin(swapT * Math.PI);
@@ -5313,13 +5715,18 @@ function updateLight(dt, now) {
   updateEnv(now, [sunDir.x, sunDir.y, sunDir.z, zen.r, zen.g, zen.b, hor.r, hor.g, hor.b, cloud, wxMean, Math.min(smoothRain, 3) / 2].map((v) => v.toFixed(2)).join());
   U.uFlood.value = (1 - day) * 0.8;
   U.uDay.value = day * (1 - 0.55 * cloud);
-  U.uCloudShade.value = 0.36 * day * (1 - 0.65 * cloud);
+  U.uCloudShade.value = 0.42 * day * (1 - 0.65 * cloud);
+  U.uGoma.value = clamp(sess.rubber ?? 0.12, 0, 1);
+  const brisa = reduced || q < 2 ? 0 : clamp((sess.weather.surfaceWind ?? 0) / 100, 0, 0.18);
+  U.uBrisa.value.set(Math.cos(smoothWindDir) * brisa, -Math.sin(smoothWindDir) * brisa);
   skyU.uCity.value = T.street ? 1 : 0.3;
   if (post?.grade) {
     const gu = post.grade.uniforms;
     gu.uWarm.value = warm;
     gu.uOvercast.value = clamp(cloud * 0.75 + clamp(smoothRain / 2.5, 0, 1) * 0.45, 0, 1) * day;
     gu.uNight.value = 1 - day;
+    post.bloom.strength = 0.14 + 0.10 * (1 - day) + 0.04 * warm;
+    post.bloom.threshold = 2.25 - 0.52 * (1 - day);
   }
   // luces de los pueblos en el horizonte: con la noche (solo en calidad 2 y 3)
   if (world.townLights) { const k = sstep(0.25, 0.75, 1 - day); world.townLights.visible = q >= 2 && k > 0.01; world.townLights.material.opacity = k; }
@@ -5337,18 +5744,21 @@ function updateLight(dt, now) {
 let canPost = renderer.capabilities.isWebGL2 && (renderer.extensions.has("EXT_color_buffer_half_float") || renderer.extensions.has("EXT_color_buffer_float"));
 if (!canPost) q = Math.min(q, 1);
 let post = null, dofK = 0, dofFocus = 50, aoRadius = 1, vigK = 0, speedBlurK = 0;
-function makePost(pr = 1) {
-  // profundidad en coma flotante (WebGL2): evita los anillos de cuantización en la oclusión ambiental sobre el asfalto
-  const depth = new THREE.DepthTexture(2, 2, THREE.FloatType);
+function makePost(pr = 1, withHi = false) {
+  // En q=2 (móvil por defecto) no se reservan DepthTexture float, GTAO ni DOF: ahorra VRAM y ancho de banda.
+  const depth = withHi ? new THREE.DepthTexture(2, 2, THREE.FloatType) : undefined;
   const rtSamples = isDesktop ? 4 : (pr >= 1.5 ? 0 : 2);
-  const rt = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, samples: rtSamples, depthTexture: depth });
+  const rt = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, samples: rtSamples, ...(depth ? { depthTexture: depth } : {}) });
   const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType }));
-  const ao = new GTAOPass(scene, camera, 2, 2, { depthTexture: depth });
-  ao.blendIntensity = 0.85;
-  ao.updateGtaoMaterial({ samples: isDesktop ? 12 : 8, distanceExponent: 1.5, distanceFallOff: 1, thickness: 1, scale: 1.15, screenSpaceRadius: false });
-  ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 8 });
-  const dof = new ShaderPass(DOF_SHADER);
-  dof.uniforms.tDepth.value = depth;
+  let ao = null, dof = null;
+  if (withHi && depth) {
+    ao = new GTAOPass(scene, camera, 2, 2, { depthTexture: depth });
+    ao.blendIntensity = 0.85;
+    ao.updateGtaoMaterial({ samples: isDesktop ? 12 : 8, distanceExponent: 1.5, distanceFallOff: 1, thickness: 1, scale: 1.15, screenSpaceRadius: false });
+    ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 8 });
+    dof = new ShaderPass(DOF_SHADER);
+    dof.uniforms.tDepth.value = depth;
+  }
   // umbral alto para que solo resplandezcan luces de verdad (sol, focos, pilotos, frenos, chispas) y no pintura blanca;
   // filtramos posibles NaN/Inf del búfer HDR para que un píxel suelto no pueda teñir toda la pantalla en el desenfoque
   const bloom = new UnrealBloomPass(new THREE.Vector2(2, 2), 0.18, 0.45, 2.2);
@@ -5357,45 +5767,63 @@ function makePost(pr = 1) {
     "vec4 texel = texture2D( tDiffuse, vUv ); texel.r = (texel.r >= 0.0 && texel.r <= 32.0) ? texel.r : 0.0; texel.g = (texel.g >= 0.0 && texel.g <= 32.0) ? texel.g : 0.0; texel.b = (texel.b >= 0.0 && texel.b <= 32.0) ? texel.b : 0.0;"
   );
   const grade = new ShaderPass(GRADE_SHADER);
-  for (const p of [new TexturePass(rt.texture), ao, dof, bloom, new OutputPass(), grade]) composer.addPass(p);
-  return { rt, composer, ao, dof, bloom, grade };
+  const passes = [new TexturePass(rt.texture), ...(ao ? [ao] : []), ...(dof ? [dof] : []), bloom, new OutputPass(), grade];
+  for (const p of passes) composer.addPass(p);
+  return { rt, composer, ao, dof, bloom, grade, withHi };
 }
-let lastInfo = { calls: 0, tris: 0, q }, lastAoRadius = -1, postReady = false;
+let _boxW = 0, _boxH = 0, lastInfo = { calls: 0, tris: 0, q }, lastAoRadius = -1, preparando = false;
 function render() {
-  if (ctxLost) return;
+  if (ctxLost || preparando) return;
   renderer.info.autoReset = false; renderer.info.reset();
   try { render2(); } finally { DBG.info = lastInfo = { calls: renderer.info.render.calls, tris: renderer.info.render.triangles, q }; renderer.info.autoReset = true; }
 }
+/** Hay móviles que no saben dibujar en un búfer HDR con suavizado: se nota aquí (no da error) y se sigue sin efectos. */
+function hdrValido() {
+  if (post.checked) return true;
+  const gl = renderer.getContext();
+  renderer.setRenderTarget(post.rt);
+  const vale = gl.checkFramebufferStatus(gl.DRAW_FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+  renderer.setRenderTarget(null);
+  if (vale) return (post.checked = true);
+  console.warn("mapa 3D: este dispositivo no admite el búfer HDR; sigue sin postproceso");
+  canPost = false; q = 1; applyQuality();
+  return false;
+}
 function render2() {
-  // En el primer fotograma pintamos directo y escalonamos GTAO/Bloom al siguiente para evitar un tirón de compilación inicial
-  if (q < 2 || !post || !postReady) {
-    renderer.render(scene, camera);
-    postReady = true;
-    return;
-  }
+  if (q < 2 || !post || !hdrValido()) { renderer.render(scene, camera); return; }
   renderer.setRenderTarget(post.rt); renderer.render(scene, camera);
-  if (!post.checked) {
-    // hay móviles que no saben dibujar en un búfer HDR con suavizado: se nota aquí (no da error) y se sigue sin efectos
-    const gl = renderer.getContext();
-    post.checked = true;
-    if (gl.checkFramebufferStatus(gl.DRAW_FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
-      console.warn("mapa 3D: este dispositivo no admite el búfer HDR; sigue sin postproceso");
-      renderer.setRenderTarget(null); canPost = false; q = 1; applyQuality(); renderer.render(scene, camera); return;
+  renderer.setRenderTarget(null);
+  if (post.ao) {
+    post.ao.enabled = q >= 3;
+    if (post.ao.enabled && Math.abs(aoRadius - lastAoRadius) > 1e-4) {
+      lastAoRadius = aoRadius;
+      post.ao.updateGtaoMaterial({ radius: aoRadius });
     }
   }
-  renderer.setRenderTarget(null);
-  post.ao.enabled = q >= 3;
-  if (post.ao.enabled && Math.abs(aoRadius - lastAoRadius) > 1e-4) {
-    lastAoRadius = aoRadius;
-    post.ao.updateGtaoMaterial({ radius: aoRadius });
-  }
-  post.dof.enabled = q >= 3 && dofK > 0.02;
-  if (post.dof.enabled) {
-    const u = post.dof.uniforms, h = post.rt.height;
-    u.uNear.value = camera.near; u.uFar.value = camera.far; u.uFocus.value = dofFocus; u.uRange.value = Math.max(10, dofFocus * 0.12);
-    u.uMax.value = dofK * h * 0.008; u.uPx.value.set(1 / post.rt.width, 1 / h);
+  if (post.dof) {
+    post.dof.enabled = q >= 3 && dofK > 0.02;
+    if (post.dof.enabled) {
+      const u = post.dof.uniforms, h = post.rt.height;
+      u.uNear.value = camera.near; u.uFar.value = camera.far; u.uFocus.value = dofFocus; u.uRange.value = Math.max(10, dofFocus * 0.12);
+      u.uMax.value = dofK * h * 0.008; u.uPx.value.set(1 / post.rt.width, 1 / h);
+    }
   }
   post.composer.render();
+}
+
+/** Pide los shaders de la escena y de los efectos con el mismo destino con el que se van a usar, sin esperar a que acaben. */
+function compilaEscena() {
+  const hdr = q >= 2 && post && hdrValido();
+  try {
+    renderer.setRenderTarget(hdr ? post.rt : null);
+    renderer.compile(scene, camera);
+    if (hdr) {
+      const { ao, bloom, dof, grade, composer } = post;
+      const intermedios = [composer.passes[0].material, bloom.materialHighPassFilter, ...bloom.separableBlurMaterials, bloom.compositeMaterial, bloom.blendMaterial];
+      if (q >= 3 && ao && dof) intermedios.push(ao.gtaoMaterial, ao.pdMaterial, ao.copyMaterial, ao.blendMaterial, dof.material);
+      compilaEfectos(renderer, composer, intermedios, grade.material, camera);
+    }
+  } finally { renderer.setRenderTarget(null); }
 }
 
 // ------------------------------------------------------------------ calidad
@@ -5416,11 +5844,15 @@ function applyQuality() {
   renderer.setSize(w, h, false);
   if (q >= 2) {
     try {
-      post = post || makePost(pr);
+      const wantHi = q >= 3;
+      if (!post || post.withHi !== wantHi) {
+        if (post) { post.rt.dispose(); post.composer.renderTarget1?.dispose(); post.composer.renderTarget2?.dispose(); }
+        post = makePost(pr, wantHi);
+      }
       const pw = Math.max(2, Math.floor(w * pr)), ph = Math.max(2, Math.floor(h * pr));
       post.rt.setSize(pw, ph); post.composer.setSize(pw, ph);
       // GTAO a media resolución: reduce ~4× el coste GPU manteniendo el contacto suave con el filtro bilateral
-      post.ao.setSize(Math.max(2, Math.floor(pw * 0.5)), Math.max(2, Math.floor(ph * 0.5)));
+      if (post.ao) post.ao.setSize(Math.max(2, Math.floor(pw * 0.5)), Math.max(2, Math.floor(ph * 0.5)));
     } catch (e) { console.warn("mapa 3D: sin postproceso", e); post = null; q = 1; applyQuality(); return; }
   }
   sun.castShadow = q > 0;
@@ -5618,10 +6050,16 @@ const TV_CAMS = ["tele", "seguir", "boxes", "grua"]; // cámaras de tele que se 
 
 // ------------------------------------------------------------------ carrera
 const visible = (c) => c.loc === "track" || c.loc === "pit";
+/** ¿Se le puede seguir? También por la calle de boxes en libres y clasificación, y hasta que lo dejan dentro del garaje. */
+const seSigue = (c) => {
+  if (visible(c) || c.loc === "lane_in" || c.loc === "lane_out") return true;
+  const p = c.loc === "garage" && pose.get(c.id);
+  return !!p && p.enBoxes && p.gar < 0.98;
+};
 function followCar() {
   const s = opt.selId() === null ? null : sess.cars.find((c) => c.id === opt.selId());
-  if (s && visible(s)) return s;
-  return opt.mine().find(visible) || sess.cars.find(visible) || null;
+  if (s && seSigue(s)) return s;
+  return opt.mine().find(seSigue) || sess.cars.find(visible) || null;
 }
 /**
  * El fov de three es vertical: en una pantalla en vertical (móvil) el a bordo se quedaba con ~40° de horizontal, un
@@ -5783,12 +6221,12 @@ function boxes() {
   return (paso = DBG.boxes = new PasoBoxes({ T, track, sess, R: trazaBoxes(world.realPit), fracciones: gaV, hueco: gSlot }));
 }
 /** Metros que se corre el muro de boxes (a `o` medias anchuras) para salir de la calzada medida, mientras quepa antes del carril. */
-function apartaMuro(i, o) {
+function apartaMuro(i, o, g = 1) {
   if (!T.calzada) return 0;
-  const w = W_REAL * T.wr[i], borde = T.PS > 0 ? T.calzada.der[i] : -T.calzada.izq[i];
+  const w = W_REAL * T.wr[i], lado = T.PS * g, borde = lado > 0 ? T.calzada.der[i] : -T.calzada.izq[i];
   let m = Math.max(0, Math.min(borde + 0.4, T.pitOff * w - 2.9) - o * w);
   // ni pegado a los coches: el carril no va siempre a la misma distancia de la pista
-  const q = sample(i * T.ds, mkS()), cerca = () => distanciaCalle(recorrido, q.x + q.rx * T.PS * (o * w + m), q.z + q.rz * T.PS * (o * w + m)) < 2.7;
+  const q = sample(i * T.ds, mkS()), cerca = () => distanciaCalle(recorrido, q.x + q.rx * lado * (o * w + m), q.z + q.rz * lado * (o * w + m)) < 2.7;
   while (recorrido && m > 0 && cerca()) m = Math.max(0, m - 0.25);
   return m;
 }
@@ -6180,8 +6618,8 @@ function updateCamera(dt, now) {
     want.fov = T.street ? 40 : 38;
   } else if (mode === "seguir" && T.street) {
     // en urbanos, la cámara sigue el corredor abierto de la calzada (y se agacha suavemente dentro del túnel de Mónaco)
-    const tun = getTrackVisual(track.id).tunnel;
-    const inTun = tun && p.s >= tun.s0 - 14 && p.s <= tun.s1 + 14;
+    const tun = tuneles(getTrackVisual(track.id)).find((x) => p.s >= x.s0 - 14 && p.s <= x.s1 + 14);
+    const inTun = !!tun;
     sample(p.s - (inTun ? 14 : 26 * fast), _tq);
     sample(p.s + 18, _tp);
     const lat = clamp(p.l0, -W_REAL * 0.6, W_REAL * 0.6) * 0.4;
@@ -6268,25 +6706,13 @@ function updateCamera(dt, now) {
     want.pos.copy(heliPos); want.look.set(p.px + ax * 6, p.py, p.pz + az * 6);
     want.fov = clamp(2 * Math.atan(22 * fast / want.pos.distanceTo(want.look)) * 180 / Math.PI, 6, 30);
   } else if (mode === "boxes") {
-    // pit-lane: desde el muro sobre la calle rápida mirando al cajón en BOXES_EXPLANADA y la fachada del equipo
-    const cajonCam = world?.hasGlb ? world.realPit?.cajonDeEquipo?.(p.c.team.id) : null;
-    if (cajonCam) {
-      const side = Math.sign(cajonCam.lat) || (T.pitInv ? -1 : 1) * T.PS;
-      want.pos.set(
-        cajonCam.x - cajonCam.tx * 13.5 - cajonCam.rx * side * 8.2,
-        cajonCam.y + 3.2,
-        cajonCam.z - cajonCam.tz * 13.5 - cajonCam.rz * side * 8.2,
-      );
-      want.look.set(p.px, p.py + 0.7, p.pz);
-      want.fov = clamp(2 * Math.atan(5.5 / want.pos.distanceTo(want.look)) * 180 / Math.PI, 20, 56);
-    } else {
-      const pb = boxes(), R = pb.o.R, boxW = Math.min(curW, W_REAL * 1.25), q = puntoDe(R, pb.cajon(p.c.team.id) - 16, boxW, _xA);
-      // (en las calles estrechas, al otro lado del muro: si no, los que pasan van rozándola)
-      const wl = -R.lado * Math.max(4.6, 0.58 * boxW * q.wr);
-      want.pos.set(q.x + q.rx * wl, q.y + 3.0, q.z + q.rz * wl);
-      want.look.set(p.px, p.py + 0.7, p.pz);
-      want.fov = clamp(2 * Math.atan(5 / want.pos.distanceTo(want.look)) * 180 / Math.PI, 18, 55);
-    }
+    // pit-lane: desde el muro mirando al cajón del equipo
+    const pb = boxes(), R = pb.o.R, boxW = Math.min(curW, W_REAL * 1.25), q = puntoDe(R, pb.cajon(p.c.team.id) - 16, boxW, _xA);
+    // (en las calles estrechas, al otro lado del muro: si no, los que pasan van rozándola)
+    const wl = -R.lado * Math.max(4.6, 0.58 * boxW * q.wr);
+    want.pos.set(q.x + q.rx * wl, q.y + 3.0, q.z + q.rz * wl);
+    want.look.set(p.px, p.py + 0.7, p.pz);
+    want.fov = clamp(2 * Math.atan(5 / want.pos.distanceTo(want.look)) * 180 / Math.PI, 18, 55);
   } else if (mode === "trasera") {
     // alerón trasero: en la deriva, mirando hacia atrás (se ve al que viene detrás)
     const k = carK(curW);
@@ -6471,14 +6897,21 @@ function updateCamera(dt, now) {
   skyU.uCam.value.set(cur.pos.x, cur.pos.z);
   // escala de maqueta: de lejos la pista y los coches engordan para leerse; de cerca (y en GLB 1:1 / editor), tamaño real
   const halfH = dist * Math.tan(cur.fov * Math.PI / 360);
-  const wVisT = opt.scale1a1 || onboard || replay || mode === "boxes" ? W_REAL : clamp(halfH * 0.0195, W_REAL, T.Wov);
-  curVisualW = opt.scale1a1 || cut || camSnap ? wVisT : curVisualW + (wVisT - curVisualW) * (1 - Math.exp(-dt / 0.2));
-  const wT = (opt.scale1a1 || world?.hasGlb) ? W_REAL : wVisT;
+  const wVisT = (opt.scale1a1 && !trazadoLejano) || onboard || replay || mode === "boxes" ? W_REAL : clamp(halfH * 0.0195, W_REAL, T.Wov);
+  curVisualW = (opt.scale1a1 && !trazadoLejano) || cut || camSnap ? wVisT : curVisualW + (wVisT - curVisualW) * (1 - Math.exp(-dt / 0.2));
+  const wT = opt.scale1a1 ? W_REAL : wVisT;
   curW = opt.scale1a1 || cut || camSnap ? wT : curW + (wT - curW) * (1 - Math.exp(-dt / 0.2));
+  if (trazadoLejano?.malla) {
+    // sube poco a poco, para tapar defensas y hierba sin dar un salto al aparecer
+    const k = curVisualW / W_REAL;
+    trazadoLejano.malla.visible = k > 1.05; trazadoLejano.uW.value = curVisualW; trazadoLejano.uS.value = Math.max(0.01, (k - 1) * 2);
+  }
   // calima atmosférica exponencial: despega los planos lejanos según clima y lluvia; en vista general se abre para leer todo
   const wxHaze = 1 + 0.55 * (lightInit ? smoothCloud : clamp(sess.weather.cloud ?? 0, 0, 1)) + 0.8 * clamp((lightInit ? smoothRain : rainHere) / 2, 0, 1);
-  const bioHaze = getTrackVisual(track.id).biome === "alpino" ? 1.15 : 1.0;
-  fog.density = 0.00046 * wxHaze * bioHaze * Math.min(1, 460 / Math.max(1, dist)) * (editorCam?.mode === "cenital" ? 0.18 : 1);
+  const bioma = getTrackVisual(track.id).biome;
+  const bioHaze = bioma === "alpino" ? 1.15 : bioma === "desierto" ? 1 + 0.36 * dayK * sstep(2, 24, sess.weather.surfaceWind) : 1;
+  const bruma = Math.min(0.00046 + 0.00016 * dayK, 0.00046 * 460 / Math.max(1, dist));
+  fog.density = bruma * wxHaze * bioHaze * (editorCam?.mode === "cenital" ? 0.18 : 1);
   // el sol ilumina (y da sombra) alrededor de lo que mira la cámara
   // el tamaño va a saltos y el centro se mueve de téxel en téxel: así el borde de las sombras no tiembla al mover la cámara
   // con el sol bajo (atardecer) las sombras son largas: la caja de sombras se agranda para que no se corten
@@ -6512,11 +6945,15 @@ function updateCamera(dt, now) {
   if (post?.grade) {
     post.grade.uniforms.uVig.value = vigK;
     post.grade.uniforms.uSpeedBlur.value = speedBlurK;
+    const gu = post.grade.uniforms;
+    gu.uPlano.value = onboard ? 1 : mode === "tele" ? 0.65 : 0;
+    gu.uCalor.value = !reduced && !replay && mode === "tele" && !opt.debug?.view
+      ? sstep(37, 55, sess.weather.trackT) * dayK * (1 - smoothCloud) * (1 - sstep(0, 0.3, smoothRain)) : 0;
+    gu.uTiempo.value = U.uTime.value;
   }
   // adaptación de exposición al atravesar y salir de un túnel (p. ej. Mónaco hacia la chicane del puerto)
   let expTgt = 0.94;
-  const tunVis = getTrackVisual(track.id).tunnel;
-  if (tunVis && p && (mode === "abordo" || mode === "piloto") && !opt.debug?.view) {
+  if (p && (mode === "abordo" || mode === "piloto") && !opt.debug?.view) for (const tunVis of tuneles(getTrackVisual(track.id))) {
     const sm = mod(p.s, T.L);
     if (sm >= tunVis.s0 + 4 && sm <= tunVis.s1 - 12) expTgt = 0.86;
     else if (sm > tunVis.s1 - 12 && sm <= tunVis.s1 + 42) {
@@ -6576,7 +7013,9 @@ function crashScene(p, c, k, W) {
   // comisarios: saltan la barrera a los 6 s y se quedan junto al coche
   if (t > 6) for (let j = 0; j < 3; j++) {
     const e = sstep(6, 13, t), lat = barrier + 2 * us - e * (2 * us + 2.2 * k) + (j - 1) * 0.3 * k;
-    at(lat, (j - 1) * 2.4 * k, 0, e < 1 ? Math.PI / 2 : Math.PI / 2 + (j - 1) * 0.6, marsh, cs.m, k);
+    const gesto = reduced ? 0 : Math.sin(t * (e < 1 ? 8 : 1.8) + j * 2);
+    at(lat, (j - 1) * 2.4 * k, e < 1 ? 0.045 * k * Math.abs(gesto) : 0,
+      Math.PI / 2 + (e < 1 ? 0.06 * gesto : (j - 1) * 0.6 + 0.16 * gesto), marsh, cs.m, k);
     marsh.setColorAt(cs.m++, _c3.set(0xff6a00));
   }
   // grúa detrás de la barrera; la pluma va del pivote a un punto sobre el coche y el cable baja hasta él
@@ -6807,26 +7246,19 @@ function draw3d(dt, now) {
   const list = updatePoses(dt);
   if (camSnap && camMode !== "circuito") { curW = W_REAL; curVisualW = W_REAL; }
   const W0 = curW;
-  const k0Vis = world?.hasGlb ? escalaMonoplazaAerea1a1(curVisualW, W_REAL, T.Wov) : carK(W0);
+  const k0Vis = trazadoLejano ? escalaMonoplazaAerea1a1(curVisualW, W_REAL, T.Wov) : carK(W0);
   const far0 = placeCars(list, W0, k0Vis);
   const halfH = updateCamera(dt, now);
   const W = curW;
-  const k = world?.hasGlb ? escalaMonoplazaAerea1a1(curVisualW, W_REAL, T.Wov) : carK(W);
+  const k = trazadoLejano ? escalaMonoplazaAerea1a1(curVisualW, W_REAL, T.Wov) : carK(W);
   const farProc = (W === W0 && k === k0Vis) ? far0 : placeCars(list, W, k);
   const farVis = clamp((curVisualW - 10) / Math.max(1, T.Wov * 0.8 - 10), 0, 1);
-  const far = world?.hasGlb ? farVis : farProc;
+  const far = farProc;
   record(list, W);
   U.uW.value = W; U.uS.value = Math.max(1, W / W_REAL);
   world.updateSausages?.(W);
   if (!DBG.noLod) propLod(U.uS.value);
   U.uDetail.value = clamp((T.Wov * 0.8 - curVisualW) / Math.max(1, T.Wov * 0.8 - W_REAL), 0, 1);
-  if (world?.hasGlb && world.glbRoot) {
-    const esAerea = camMode === "circuito" || farVis > 0.55;
-    if (world.glbLodFar !== esAerea) {
-      world.glbLodFar = esAerea;
-      aplicaLodCircuito(world.glbRoot, esAerea);
-    }
-  }
   updateWet(now); updateCloud(dt, now); updateLight(dt, now);
   if (!isPaused()) U.uTime.value = (U.uTime.value + dt * (replay ? REPLAY_SPEED : 1)) % 1000;
   // gotas en la carrocería: aparecen enseguida con la lluvia y tardan en irse cuando para (al ritmo de la sesión)
@@ -6942,22 +7374,14 @@ function draw3d(dt, now) {
       if (p.gar >= 0.999) { blank.setMatrixAt(nB, mW); blank.setColorAt(nB++, _c3.set(c.team.color)); } // en el garaje, con las mantas puestas
     }
     if (crewOn) {
-      // mecánicos y pórtico: anclados al cajón real de meta.json cuando hay GLB (sobre BOXES_EXPLANADA)
-      let bx0, by0, bz0, bfx, bfz, brx, brz, bWr = 1;
-      const cajon = world?.hasGlb ? world.realPit?.cajonDeEquipo?.(c.team.id) : null;
-      if (cajon) {
-        bx0 = cajon.x; by0 = cajon.y + 0.04; bz0 = cajon.z;
-        bfx = cajon.tx; bfz = cajon.tz; brx = cajon.rx; brz = cajon.rz;
-      } else {
-        const pb = boxes(), R = pb.o.R, dC = pb.cajon(c.team.id), q = puntoDe(R, dC, W, _xA), u1 = puntoDe(R, dC + 2.5, W, _xB), v1 = puntoDe(R, dC - 2.5, W, _xC);
-        const bh = Math.hypot(u1.x - v1.x, u1.z - v1.z) || 1, bLat = R.cajon * R.lado * W * q.wr;
-        bfx = (u1.x - v1.x) / bh; bfz = (u1.z - v1.z) / bh; brx = -bfz; brz = bfx; bWr = q.wr;
-        bx0 = q.x + brx * bLat; by0 = q.y + 0.02; bz0 = q.z + brz * bLat;
-      }
+      const pb = boxes(), R = pb.o.R, dC = pb.cajon(c.team.id), q = puntoDe(R, dC, W, _xA), u1 = puntoDe(R, dC + 2.5, W, _xB), v1 = puntoDe(R, dC - 2.5, W, _xC);
+      const bh = Math.hypot(u1.x - v1.x, u1.z - v1.z) || 1, bLat = R.cajon * R.lado * W * q.wr;
+      const bfx = (u1.x - v1.x) / bh, bfz = (u1.z - v1.z) / bh, brx = -bfz, brz = bfx, bWr = q.wr;
+      const bx0 = q.x + brx * bLat, by0 = q.y + 0.02, bz0 = q.z + brz * bLat;
       mG.set(bfx * k, 0, brx * k, bx0, 0, k, 0, by0, bfz * k, 0, brz * k, bz0, 0, 0, 0, 1);
       const tc = _col.set(c.team.color);
-      const gs = cajon ? (Math.sign(cajon.lat) || (T.pitInv ? -T.PS : T.PS)) : (T.pitInv ? -T.PS : T.PS);
-      const gz = (world?.hasGlb ? gs * Math.max(3.6, (world.pitExpW ?? 8.0) * 0.5 + 0.3) : gs * (0.83 * W * bWr + 3.2)) / k;
+      const gs = T.pitInv ? -T.PS : T.PS;
+      const gz = (gs * (0.83 * W * bWr + 3.2)) / k;
       const ci2 = world.carIdx.get(c.id) * 3, c2 = world.c2src.subarray(ci2, ci2 + 3); // segundo color del equipo
       const lado = Math.sign(gs), T2 = P.T;
       const pon = (m) => {
@@ -7109,8 +7533,9 @@ function draw3d(dt, now) {
   blobs.count = discs.count = world.decals.count = i;
   world.steer.count = nSt; world.torso.count = nTo; spray.geometry.instanceCount = ns;
   crewS.count = nS; crewC.count = nC; jacks.count = nJ; loose.count = nL; gant.count = glit.count = nG; blank.count = nB; fists.count = nF; world.debris.count = cs.d; world.marsh.count = cs.m; world.crane.count = cs.c; world.beams.count = cs.b;
-  for (const m of [crewS, crewC, jacks, loose, gant, glit, blank, fists, world.debris, world.marsh, world.crane, world.beams]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
-  crewS.geometry.attributes.aCrew2.needsUpdate = crewC.geometry.attributes.aCrew2.needsUpdate = true;
+  for (const m of [crewS, crewC, jacks, loose, gant, glit, blank, fists, world.debris, world.marsh, world.crane, world.beams]) { if (m.count > 0) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } }
+  if (crewS.count > 0) crewS.geometry.attributes.aCrew2.needsUpdate = true;
+  if (crewC.count > 0) crewC.geometry.attributes.aCrew2.needsUpdate = true;
   // humo y polvo: avanzan con el reloj de la sesión (en pausa se quedan quietos)
   stepParts(dt * (isPaused() ? 0 : Math.min(8, curSpeed())));
   { const pa = world.puffs.geometry.attributes.aP, pc = world.puffs.geometry.attributes.aC, P = parts;
@@ -7119,18 +7544,18 @@ function draw3d(dt, now) {
       pa.array.set([P.x[j * 3], P.x[j * 3 + 1], P.x[j * 3 + 2], P.s0[j] + (P.s1[j] - P.s0[j]) * Math.sqrt(f)], j * 4);
       pc.array.set([P.c[j * 3], P.c[j * 3 + 1], P.c[j * 3 + 2], P.a[j] * sstep(0, 0.06, f) * (1 - f) ** 1.4], j * 4);
     }
-    world.puffs.geometry.instanceCount = P.n; pa.needsUpdate = pc.needsUpdate = true;
+    world.puffs.geometry.instanceCount = P.n; if (P.n > 0) { pa.needsUpdate = pc.needsUpdate = true; }
     PUFF_MAT.uniforms.uLum.value = 0.18 + 0.82 * dayK + 0.3 * U.uFlood.value; }
   stepSparks(dt * (isPaused() ? 0 : Math.min(8, curSpeed())));
   { const g = world.sparkMesh.geometry, pa = g.attributes.aP, aa = g.attributes.aV, P = sparks;
     for (let j = 0; j < P.n; j++) { pa.array.set([P.x[j * 3], P.x[j * 3 + 1], P.x[j * 3 + 2], P.sz[j]], j * 4); aa.array.set([P.v[j * 3], P.v[j * 3 + 1], P.v[j * 3 + 2], 1 - P.age[j] / P.life[j]], j * 4); }
-    g.instanceCount = P.n; pa.needsUpdate = aa.needsUpdate = true; SPARK_MAT.uniforms.uNight.value = 1 - dayK; }
-  for (const a of Object.values(spray.geometry.attributes)) if (a.isInstancedBufferAttribute) a.needsUpdate = true;
+    g.instanceCount = P.n; if (P.n > 0) { pa.needsUpdate = aa.needsUpdate = true; } SPARK_MAT.uniforms.uNight.value = 1 - dayK; }
+  if (ns > 0) for (const a of Object.values(spray.geometry.attributes)) if (a.isInstancedBufferAttribute) a.needsUpdate = true;
   discs.visible = far > 0.02;
-  world.cell.needsUpdate = world.col2.needsUpdate = world.carData.needsUpdate = world.hlA.needsUpdate = world.hlB.needsUpdate = true;
+  if (nLo > 0) { world.cell.needsUpdate = world.col2.needsUpdate = world.carData.needsUpdate = world.hlA.needsUpdate = world.hlB.needsUpdate = world.brakeL.needsUpdate = world.wheelFxL.needsUpdate = true; }
   carsHi.count = nH; wheelsHi.count = nH * 4;
-  world.carDataH.needsUpdate = world.col2H.needsUpdate = world.brakeH.needsUpdate = world.brakeL.needsUpdate = world.wheelFxH.needsUpdate = world.wheelFxL.needsUpdate = world.hlAH.needsUpdate = world.hlBH.needsUpdate = true;
-  for (const m of [cars, wheels, carsHi, wheelsHi, blobs, discs, world.decals, world.steer, world.torso]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+  if (nH > 0) { world.carDataH.needsUpdate = world.col2H.needsUpdate = world.brakeH.needsUpdate = world.wheelFxH.needsUpdate = world.hlAH.needsUpdate = world.hlBH.needsUpdate = true; }
+  for (const m of [cars, wheels, carsHi, wheelsHi, blobs, discs, world.decals, world.steer, world.torso]) { if (m.count > 0) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } }
   const sel = opt.selId() === null ? null : pose.get(opt.selId());
   const ringFor = [...opt.mine().map((c) => (c.id === opt.selId() ? null : pose.get(c.id))), sel];
   world.rings.forEach((r, j) => {
@@ -7163,7 +7588,7 @@ function draw3d(dt, now) {
     lens.visible = (on && (rainHere > 0.1 || dirt > 0.02)) || tv;
     if (lens.visible) {
       const u2 = LENS_MAT.uniforms;
-      u2.uRain.value = tv ? clamp(rainHere / 12, 0, 0.16) : clamp(rainHere / 2.5, 0, 0.85); u2.uDirt.value = tv ? 0 : dirt; u2.uAsp.value = opt.box.clientWidth / Math.max(1, opt.box.clientHeight);
+      u2.uRain.value = tv ? clamp(rainHere / 12, 0, 0.16) : clamp(rainHere / 2.5, 0, 0.85); u2.uDirt.value = tv ? 0 : dirt; u2.uAsp.value = (_boxW || opt.box.clientWidth) / Math.max(1, _boxH || opt.box.clientHeight);
       u2.uSpeed.value = tv || !fc2 ? 0 : clamp((fc2.v || 0) / 80, 0, 1); u2.uLum.value = 0.25 + 0.75 * dayK + 0.3 * U.uFlood.value;
       if (!isPaused()) u2.uTime.value += dt;
     }
@@ -7199,7 +7624,7 @@ function draw3d(dt, now) {
   }
   render();
   // rótulos tocables y enriquecidos de cerca (posición + compuesto)
-  const box = opt.box, w = box.clientWidth, h = box.clientHeight, close = W < 12;
+  const w = _boxW || opt.box.clientWidth, h = _boxH || opt.box.clientHeight, close = W < 12;
   screenPts = [];
   const placed = [], fc = camFocusCar || followCar(), fp = fc && pose.get(fc.id), selIdNow = opt.selId();
   const posMap = close && typeof sess.order === "function" ? new Map(sess.order().map((c, idx) => [c.id, idx + 1])) : null;
@@ -7297,20 +7722,6 @@ function applyLayers(l) {
 }
 applyLayers(opt.layers);
 T = buildTrackData(track, track.id, opt.env, pitCalibrado ?? PIT_OFF);
-const initGlbPkg = opt.circuitoGlb ?? paqueteCircuitoCargado(track.id);
-if (initGlbPkg?.meta) {
-  let hSum = 0;
-  for (let i = 0; i < T.n; i++) {
-    const cp = cotaYPeralteMeta(initGlbPkg.meta, i * T.ds);
-    T.H[i] = cp.y;
-    T.bank[i] = cp.peralte;
-    hSum += cp.y;
-  }
-  T.hmean = hSum / Math.max(1, T.n);
-  for (let i = 0; i < T.n; i++) {
-    T.dip[i] = Math.max(0, (T.H[(i + 3) % T.n] - 2 * T.H[i] + T.H[(i - 3 + T.n) % T.n]) / (9 * T.ds * T.ds));
-  }
-}
 W_REAL = T.W_REAL;
 const remember = () => { for (const c of sess.cars) { prevS.set(c.id, c.s); prevV.set(c.id, c.v); prevL.set(c.id, c.latOff ?? 0); } };
 remember();
@@ -7327,7 +7738,7 @@ for (const c of sess.cars) {
 const repEl = document.createElement("div"); repEl.className = "rep3"; repEl.hidden = true; repEl.textContent = "Repetición"; opt.labels.appendChild(repEl);
 const ghostEls = [0, 1].map(() => { const el = document.createElement("div"); el.className = "gh3"; el.hidden = true; opt.labels.appendChild(el); return el; });
 function resize() {
-  const w = opt.box.clientWidth, h = opt.box.clientHeight;
+  const w = _boxW = opt.box.clientWidth, h = _boxH = opt.box.clientHeight;
   if (w < 10 || h < 10) return;
   applyQuality();
   camera.aspect = w / h; camera.updateProjectionMatrix();
@@ -7370,9 +7781,8 @@ function audioView(now) {
   if (tgt) {
     const tp = pose.get(tgt.id);
     if (tp) {
-      const tun = getTrackVisual(track.id).tunnel;
       const sm = mod(tp.s, T.L);
-      const tunnel = tun ? sstep(tun.s0 - 6, tun.s0 + 12, sm) * (1 - sstep(tun.s1 - 12, tun.s1 + 6, sm)) : 0;
+      const tunnel = Math.max(0, ...tuneles(getTrackVisual(track.id)).map((tun) => sstep(tun.s0 - 6, tun.s0 + 12, sm) * (1 - sstep(tun.s1 - 12, tun.s1 + 6, sm))));
       const canyon = T.street ? clamp(0.45 + 0.35 * clamp(Math.abs(arrAt(track.curv, tp.s)) * 55, 0, 1), 0, 1) : 0;
       onboardFx = { v: tp.c.v || 0, kerb: obOnKerb, offTrk: obOffTrk, tunnel, canyon };
     }
@@ -7440,7 +7850,6 @@ return {
   /** Para el medidor de rendimiento: fotogramas por segundo (media del último segundo; 0 en pausa), calidad, escala de
    *  resolución (sobre la de la calidad), llamadas de dibujo y triángulos del último fotograma, y si la calidad es fija. */
   stats: () => ({ fps, q, scale: q >= 2 ? prScale : 1, pr: renderer.getPixelRatio(), calls: lastInfo.calls, tris: lastInfo.tris, fixed: fixedQ !== undefined }),
-  hasGlb: () => !!world?.hasGlb,
   /** Desglose real de triángulos por pasada (principal, sombras, GTAO, post) y por grupo de escena. */
   desglose() {
     if (ctxLost) return null;
@@ -7509,7 +7918,6 @@ return {
       return false;
     };
     const grupos = {
-      glb: 0,
       coches: 0,
       publicoProcedural: 0,
       arbolesProcedurales: 0,
@@ -7517,22 +7925,17 @@ return {
       trackKit: 0,
       efectosYOtros: 0,
     };
-    const glbNodos = {};
     const cochesDetalle = {};
     const kitRoot = scene.getObjectByName("track_kit");
     const cocheSet = world ? new Set([world.cars, world.carsHi, world.wheels, world.wheelsHi, world.steer, world.torso, world.decals, world.blobs, world.scCar, world.scBar, mirrorL, mirrorR, dashMesh]) : new Set();
     const arbolSet = world ? new Set([world.trees, ...(world.treeMeshes || []), ...(world.treeLod?.hi || []), ...(world.treeLod?.lo || [])].filter(Boolean)) : new Set();
-    const enGlb = (o) => !!(world?.glbRoot && esHijo(o, world.glbRoot));
     const enKit = (o) => !!(kitRoot && esHijo(o, kitRoot));
 
     scene.traverseVisible((o) => {
       if (!o.isMesh && !o.isPoints && !o.isLine) return;
       const t = triDe(o);
       if (t <= 0) return;
-      if (enGlb(o)) {
-        grupos.glb += t;
-        glbNodos[o.name || "sin_nombre"] = (glbNodos[o.name || "sin_nombre"] || 0) + t;
-      } else if (cocheSet.has(o)) {
+      if (cocheSet.has(o)) {
         grupos.coches += t;
         const lbl = o === world?.cars ? "cars" : o === world?.carsHi ? "carsHi" : o === world?.wheels ? "wheels" : o === world?.wheelsHi ? "wheelsHi" : o === world?.steer ? "steer" : o === world?.torso ? "torso" : o === world?.decals ? "decals" : o === world?.blobs ? "blobs" : (o.name || "cocheOtro");
         cochesDetalle[lbl] = (cochesDetalle[lbl] || 0) + t;
@@ -7540,11 +7943,11 @@ return {
         grupos.arbolesProcedurales += t;
       } else if (enKit(o)) {
         grupos.trackKit += t;
-      } else if (!world?.hasGlb && world?.props && esHijo(o, world.props)) {
+      } else if (world?.props && esHijo(o, world.props)) {
         const mn = Array.isArray(o.material) ? o.material.map((m) => m?.name).join(",") : (o.material?.name || "");
         if (/public/i.test(mn) || /publico/i.test(o.name || "")) grupos.publicoProcedural += t;
         else grupos.gradasProcedurales += t;
-      } else if (!world?.hasGlb && /grada|publico/i.test(o.name || "")) {
+      } else if (/grada|publico/i.test(o.name || "")) {
         grupos.gradasProcedurales += t;
       } else {
         grupos.efectosYOtros += t;
@@ -7554,11 +7957,9 @@ return {
     return {
       q,
       cam: camMode,
-      hasGlb: !!world?.hasGlb,
       hud: { calls: lastInfo.calls, tris: lastInfo.tris },
       pasadas: { principal, sombrasSol, sombrasLejano, gtao, postOtros },
       grupos,
-      glbNodos,
       cochesDetalle,
     };
   },
@@ -7844,15 +8245,20 @@ return {
     return { s, side: (lat >= 0 ? 1 : -1), dist: Math.abs(lat) };
   },
   getEditorTrackInfo: () => ({ cx: T.cx, cy: T.cy, L: T.L, ds: T.ds, W_REAL }),
-  /** Compila shaders en paralelo (KHR_parallel_shader_compile) antes del primer fotograma para evitar el tirón inicial. */
+  /**
+   * Deja listo el primer fotograma sin bloquear: compila los shaders en segundo plano (KHR_parallel_shader_compile) y
+   * hace un dibujo de prueba, que sube la geometría. El lienzo tiene que estar tapado hasta que acabe.
+   */
   async warmUp() {
     if (!alive3d || ctxLost) return;
-    // Sin la extensión, compileAsync compila en serie incluso los materiales ocultos.
-    // En móvil dejar que el primer dibujo prepare solo los que necesita la cámara.
-    if (matchMedia("(pointer: coarse)").matches && !renderer.extensions.has("KHR_parallel_shader_compile")) return;
-    if (typeof renderer.compileAsync === "function") {
-      try { await renderer.compileAsync(scene, camera); } catch { /* sigue con compilación síncrona */ }
-    }
+    // Luces, niebla y entorno como en un fotograma de verdad. Los shaders dependen de ellos y del búfer de destino:
+    // con otros valores se compila una tanda que nadie usa y el primer fotograma se para a compilar la buena.
+    preparando = true;
+    try { draw3d(0, performance.now()); } finally { preparando = false; }
+    const vivo = () => alive3d && !ctxLost;
+    if (!(await esperaShaders(renderer, compilaEscena, vivo))) return;
+    draw3d(0, performance.now());
+    await esperaGpu(renderer, vivo);
   },
   dispose() {
     alive3d = false;
@@ -7861,6 +8267,7 @@ return {
       editorHlMesh.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
       editorHlMesh = null;
     }
+    world?.texturaContacto?.dispose();
     world?.glbMats?.dispose();
     world?.trackKit?.dispose();
     glc.removeEventListener("webglcontextlost", onCtxLost);

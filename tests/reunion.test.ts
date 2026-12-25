@@ -164,3 +164,21 @@ test("la crónica entra en la reunión: la tanda larga, la clasificación, el ci
   assert.match(lineasApertura(d, "GP").map((l) => l.texto).join(" "), /Sin tandas largas en los libres/);
   assert.ok(lineasPiloto(lec)[0].texto.includes(lec.dato!));
 });
+
+test("la prioridad elegida en la reunión llega a Session.reunionPrioridad", () => {
+  const st = antesDeCarrera(23);
+  const d = prepararReunion(st, track, teams, EQUIPO)!;
+  const [p0, p1] = d.pilotos;
+  st.reunion = decidirReunion(
+    d,
+    [
+      { carId: p0.carId, planA: 0, planB: null, disparador: "desgaste" },
+      { carId: p1.carId, planA: 0, planB: null, disparador: "desgaste" },
+    ],
+    "libres",
+    p1.carId,
+  );
+  const sess = new Weekend(st, track, teams, EQUIPO).build("RACE");
+  assert.equal(sess.reunionPrioridad, p1.carId, "Session debe exponer la prioridad elegida en la reunión");
+});
+

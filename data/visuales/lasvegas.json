@@ -10,78 +10,52 @@
   "kerbZones": [
     {
       "s0": 95,
-      "s1": 300,
+      "s1": 297,
       "side": 0,
       "style": "flat",
       "width": 0.95
     },
     {
-      "s0": 335,
-      "s1": 555,
+      "s0": 332,
+      "s1": 551,
       "side": 0,
       "style": "flat",
       "width": 0.9
     },
     {
-      "s0": 1395,
-      "s1": 1445,
+      "s0": 1391,
+      "s1": 1439,
       "side": 0,
       "style": "flat",
       "width": 0.95
     },
     {
-      "s0": 1655,
-      "s1": 2160,
+      "s0": 1648,
+      "s1": 2136,
       "side": 0,
       "style": "high",
       "width": 0.95
     },
     {
-      "s0": 2525,
-      "s1": 2635,
+      "s0": 2501,
+      "s1": 2605,
       "side": 0,
       "style": "flat",
       "width": 0.9
     },
     {
-      "s0": 2820,
-      "s1": 3095,
+      "s0": 2789,
+      "s1": 3075,
       "side": 0,
       "style": "flat",
       "width": 0.95
     },
     {
-      "s0": 5010,
-      "s1": 5190,
+      "s0": 4990,
+      "s1": 5169,
       "side": 0,
       "style": "high",
       "width": 1
-    }
-  ],
-  "sausageKerbs": [
-    {
-      "s": 133,
-      "side": -1,
-      "offset": 0.85,
-      "bollard": true
-    },
-    {
-      "s": 1936,
-      "side": 1,
-      "offset": 0.85,
-      "bollard": true
-    },
-    {
-      "s": 5029,
-      "side": -1,
-      "offset": 0.85,
-      "bollard": true
-    },
-    {
-      "s": 5056,
-      "side": 1,
-      "offset": 0.85,
-      "bollard": true
     }
   ],
   "runoff": {
@@ -93,25 +67,25 @@
   "runoffZones": [
     [
       95,
-      195,
+      191,
       1,
       20
     ],
     [
-      1390,
-      1455,
+      1386,
+      1449,
       -1,
       18
     ],
     [
-      2815,
-      3095,
+      2784,
+      3075,
       1,
       18
     ],
     [
-      5005,
-      5075,
+      4985,
+      5054,
       1,
       22
     ]
@@ -119,20 +93,20 @@
   "shoulderBase": 1.15,
   "wallMargins": [
     {
-      "s0": 600,
-      "s1": 1360,
+      "s0": 597,
+      "s1": 1357,
       "side": 0,
       "margin": -1.2
     },
     {
-      "s0": 3140,
-      "s1": 4960,
+      "s0": 3119,
+      "s1": 4940,
       "side": 0,
       "margin": -1.3
     },
     {
-      "s0": 5220,
-      "s1": 5580,
+      "s0": 5199,
+      "s1": 5559,
       "side": 0,
       "margin": -1.2
     }
@@ -140,71 +114,71 @@
   "tecproZones": [
     [
       95,
-      310
+      307
     ],
     [
-      1390,
-      1460
+      1386,
+      1454
     ],
     [
-      1655,
-      2165
+      1648,
+      2141
     ],
     [
-      2815,
-      3100
+      2784,
+      3080
     ],
     [
-      5005,
-      5195
+      4985,
+      5174
     ]
   ],
   "barrierZones": [
     {
       "s0": 95,
-      "s1": 200,
+      "s1": 196,
       "side": 1,
       "type": "tecpro"
     },
     {
-      "s0": 1390,
-      "s1": 1460,
+      "s0": 1386,
+      "s1": 1454,
       "side": -1,
       "type": "tecpro"
     },
     {
-      "s0": 1655,
-      "s1": 2165,
+      "s0": 1648,
+      "s1": 2141,
       "side": 0,
       "type": "tecpro"
     },
     {
-      "s0": 2815,
-      "s1": 3100,
+      "s0": 2784,
+      "s1": 3080,
       "side": 1,
       "type": "tecpro"
     },
     {
-      "s0": 5005,
-      "s1": 5195,
+      "s0": 4985,
+      "s1": 5174,
       "side": 0,
       "type": "tecpro"
     },
     {
-      "s0": 600,
-      "s1": 1360,
+      "s0": 597,
+      "s1": 1357,
       "side": 0,
       "type": "concrete"
     },
     {
-      "s0": 3140,
-      "s1": 4960,
+      "s0": 3119,
+      "s1": 4940,
       "side": 0,
       "type": "concrete"
     },
     {
-      "s0": 5220,
-      "s1": 5580,
+      "s0": 5199,
+      "s1": 5559,
       "side": 0,
       "type": "concrete"
     }
@@ -230,18 +204,124 @@
   ],
   "bridges": [
     {
-      "s": 4480,
-      "brand": 4
+      "s": 6087,
+      "brand": 0,
+      "right": 9.7,
+      "left": 9.2,
+      "angle": 0,
+      "cantilever": -1
     },
     {
-      "s": 5505,
-      "brand": 10
+      "s": 62,
+      "brand": 0,
+      "right": 9.9,
+      "left": 9.2,
+      "angle": 0,
+      "cantilever": -1
+    },
+    {
+      "s": 553,
+      "brand": 4,
+      "right": 9.2,
+      "left": 9.3,
+      "angle": 0
+    },
+    {
+      "s": 816,
+      "brand": 10,
+      "right": 9,
+      "left": 9,
+      "angle": 0
+    },
+    {
+      "s": 1488,
+      "brand": 12,
+      "right": 9,
+      "left": 9,
+      "angle": 0
+    },
+    {
+      "s": 1692,
+      "brand": 7,
+      "right": 9,
+      "left": 9.3,
+      "angle": 0
+    },
+    {
+      "s": 2014,
+      "brand": 11,
+      "right": 9,
+      "left": 9.3,
+      "angle": 0
+    },
+    {
+      "s": 2733,
+      "brand": 1,
+      "right": 9,
+      "left": 9,
+      "angle": 0
+    },
+    {
+      "s": 2966,
+      "brand": 14,
+      "right": 9,
+      "left": 9,
+      "angle": 0
+    },
+    {
+      "s": 3364,
+      "brand": 3,
+      "right": 9,
+      "left": 9,
+      "angle": 0
+    },
+    {
+      "s": 4369,
+      "brand": 9,
+      "right": 9.2,
+      "left": 9.3,
+      "angle": 0
+    },
+    {
+      "s": 4939,
+      "brand": 6,
+      "right": 9,
+      "left": 9,
+      "angle": 0
+    },
+    {
+      "s": 5095,
+      "brand": 2,
+      "right": 9,
+      "left": 9,
+      "angle": 0
+    },
+    {
+      "s": 5263,
+      "brand": 5,
+      "right": 9,
+      "left": 9,
+      "angle": 0
+    },
+    {
+      "s": 5498,
+      "brand": 5,
+      "right": 9,
+      "left": 9,
+      "angle": 0
+    },
+    {
+      "s": 5713,
+      "brand": 8,
+      "right": 9,
+      "left": 9,
+      "angle": 0
     }
   ],
   "urban": "neones",
   "floodlights": true,
   "pitBoxRange": [
-    5985,
+    5963,
     78
   ],
   "pitRampIn": 55,
@@ -257,28 +337,51 @@
       "main": true
     },
     {
-      "s0": 340,
-      "s1": 470,
+      "s0": 157,
+      "s1": 211,
+      "side": 1,
+      "offset": 31,
+      "depth": 12,
+      "height": 9,
+      "colorIdx": 2
+    },
+    {
+      "s0": 402,
+      "s1": 466,
       "side": -1,
-      "depth": 13,
-      "height": 10,
+      "offset": 30,
+      "depth": 12,
+      "height": 9.5,
       "colorIdx": 0
     },
     {
-      "s0": 1640,
-      "s1": 1920,
+      "s0": 1683,
+      "s1": 1850,
       "side": 1,
-      "depth": 13,
-      "height": 10,
+      "offset": 4,
+      "depth": 12,
+      "height": 9,
       "colorIdx": 5
     },
     {
-      "s0": 4980,
-      "s1": 5120,
+      "s0": 4419,
+      "s1": 4669,
       "side": 1,
-      "depth": 13,
-      "height": 10,
-      "colorIdx": 2
+      "offset": 4,
+      "depth": 10,
+      "height": 8,
+      "colorIdx": 1
+    },
+    {
+      "s0": 5108,
+      "s1": 5208,
+      "side": 1,
+      "offset": 4,
+      "depth": 10,
+      "height": 8,
+      "colorIdx": 4
     }
-  ]
+  ],
+  "pitEntryLead": 30,
+  "pitExitExtend": 40
 }

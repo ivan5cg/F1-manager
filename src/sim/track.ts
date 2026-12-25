@@ -291,12 +291,12 @@ export interface LapSimResult {
 }
 
 /** Simulación cuasiestática de vuelta. gripScale: array opcional de multiplicadores locales de mu. */
-export function lapSim(curv: Float64Array, ds: number, car: CarParams, gripScale?: (i: number) => number, dragScale?: (i: number) => number): LapSimResult {
+export function lapSim(curv: Float64Array, ds: number, car: CarParams, gripScale?: (i: number) => number): LapSimResult {
   const n = curv.length;
   const g = 9.81;
   const vmaxLat = new Float64Array(n);
   const mu = (i: number) => car.mu * (gripScale ? gripScale(i) : 1);
-  const cd = (i: number) => car.cdA * (dragScale ? dragScale(i) : 1);
+  const cd = car.cdA;
   for (let i = 0; i < n; i++) {
     const R = 1 / Math.max(Math.abs(curv[i]), 1e-5);
     const m = mu(i);
@@ -315,14 +315,13 @@ export function lapSim(curv: Float64Array, ds: number, car: CarParams, gripScale
     for (let i = 0; i < n; i++) {
       v = Math.min(v, vmaxLat[i]);
       vf[i] = v;
-      const { ayMax, r } = latUse(i, v);
+      const { r } = latUse(i, v);
       const fric = Math.sqrt(Math.max(0, 1 - r * r));
       const df = 0.5 * car.rho * car.clA * v * v;
       const traction = mu(i) * 0.6 * (car.mass * g + df) * fric; // eje trasero ~ 60 % de la carga tracción
       const drive = Math.min(car.power / Math.max(v, 5), traction);
-      const drag = 0.5 * car.rho * cd(i) * v * v + 0.012 * car.mass * g;
+      const drag = 0.5 * car.rho * cd * v * v + 0.012 * car.mass * g;
       const a = (drive - drag) / car.mass;
-      void ayMax;
       v = Math.sqrt(Math.max(1, v * v + 2 * a * ds));
     }
   }
@@ -337,7 +336,7 @@ export function lapSim(curv: Float64Array, ds: number, car: CarParams, gripScale
       const fric = Math.sqrt(Math.max(0, 1 - r * r));
       const df = 0.5 * car.rho * car.clA * v * v;
       const brake = mu(i) * (car.mass * g + df) * fric * 0.97;
-      const drag = 0.5 * car.rho * cd(i) * v * v;
+      const drag = 0.5 * car.rho * cd * v * v;
       const a = (brake + drag) / car.mass;
       v = Math.sqrt(v * v + 2 * a * ds);
     }
@@ -470,6 +469,7 @@ export function buildTrack(def: any): Track {
       y: ys[mid],
     });
   }
+  const curvas = curvasDe(base.v, curv, ds, length);
   // Zonas de adelantamiento: minisector con frenada fuerte desde alta velocidad.
   for (let k = 0; k < N; k++) {
     let vmax = 0, vmin = 999;
@@ -482,6 +482,26 @@ export function buildTrack(def: any): Track {
     const straight = (prev.throttle + prev2.throttle) / 2;
     const drop = (vmax - vmin) * 3.6;
     if (drop > 80 && straight > 0.55) ms[k].overtake = Math.min(1, (drop - 60) / 180) * straight;
+  }
+  // Recuperar frenadas fuertes de `curvas` que caen a caballo entre dos minisectores de 150 m
+  // (p. ej. Les Combes y Bus Stop en Spa, T3 en Spielberg, T1/T15 en Sepang, T1/T12 en Austin)
+  const straightWin = Math.max(1, Math.round(300 / ds));
+  for (const c of curvas) {
+    const drop = (c.vMax - c.vMin) * 3.6;
+    if (drop <= 100) continue;
+    const iFrena = Math.floor(c.frena / ds) % n;
+    let thrT = 0, totT = 0;
+    for (let j = 1; j <= straightWin; j++) {
+      const idx = (iFrena - j + n) % n;
+      totT += base.dt[idx];
+      if (base.ax[idx] > -0.5 && Math.abs(base.ay[idx]) < 8) thrT += base.dt[idx];
+    }
+    const straight = totT > 0 ? thrT / totT : 0;
+    if (straight > 0.55) {
+      const score = Math.min(1, (drop - 60) / 180) * straight;
+      const mi = msOfPoint[Math.floor(c.vertice / ds) % n];
+      if (score > ms[mi].overtake) ms[mi].overtake = score;
+    }
   }
   // DRS: los dos tramos más largos a fondo
   const runs: { start: number; len: number }[] = [];
@@ -550,7 +570,7 @@ export function buildTrack(def: any): Track {
     inside: insideSide(curv, ds),
     runoff: runoffProfile(curv, ds, urban),
     t1Dist,
-    curvas: curvasDe(base.v, curv, ds, length),
+    curvas,
   };
 }
 

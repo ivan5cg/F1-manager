@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { esEdificioPropio } from "../src/paddock/edificios3d";
 import { agruparPiezas } from "../scripts/paquetes3d";
 import { generaManifiestoPesados, type ManifiestoPesados } from "../scripts/pesados";
 import type { Manifiesto } from "../src/ui/kit3d";
@@ -23,7 +24,7 @@ test("los lotes de producción conservan cada GLB y el hash de la caché de la P
     let fin = 0;
     for (const [clave, pieza] of Object.entries(man.piezas)) {
       const comun = grupo === "kit" ? /^(pista|boxes|gradas)\//.test(clave)
-        : clave.startsWith("exterior/") && clave !== "exterior/macetero";
+        : clave.startsWith("exterior/") && clave !== "exterior/macetero" && clave !== "exterior/garaje_modulo" && !esEdificioPropio(clave);
       assert.equal(!!pieza.intervalo, comun, clave);
       if (!pieza.intervalo) continue;
       assert.equal(pieza.intervalo[0], fin);

@@ -8,18 +8,18 @@
 // resistencia ≈ 0,39 % (más resistencia, más lento). No toca la simulación.
 import type { TeamDef } from "../sim/session";
 import type { SeasonState } from "../sim/season";
+import { carLevel as simCarLevel } from "../sim/development";
 import { calendarOf, gridOf } from "./data";
 import { esc } from "./common";
 import { reducedMotion, teamCrest } from "./visual";
 
 const LAP_S = 90;
-const K_AGARRE = 1.09, K_POTENCIA = 0.24, K_RESIST = 0.39; // % de la vuelta por unidad
+// Factor de escala para expresar el nivel unificado en segundos de referencia por vuelta
+const K_NIVEL_A_PCT = 1.09;
 
-/** Nivel del coche en s por vuelta (más es más rápido; solo vale para comparar). */
+/** Nivel del coche en s por vuelta (más es más rápido; delega en la fórmula unificada de `development.ts`). */
 export function carLevel(t: TeamDef): number {
-  const cv = t.curvas ?? [0, 0, 0];
-  const grip = t.agarre + (cv[0] + cv[1] + cv[2]) / 3;
-  return ((K_AGARRE * grip + K_POTENCIA * t.potencia - K_RESIST * t.resistencia) / 100) * LAP_S;
+  return ((K_NIVEL_A_PCT * simCarLevel(t)) / 100) * LAP_S;
 }
 
 export interface PerfSeries {
@@ -52,8 +52,8 @@ const fmt = (x: number, d = 2) => x.toFixed(d).replace(".", ",");
 const delta = (x: number) => (Math.abs(x) < 0.005 ? `<span class="dim">=</span>` : `<span class="${x < 0 ? "green" : "redt"}">${x < 0 ? "▲" : "▼"}${fmt(Math.abs(x))}</span>`);
 
 /** Panel «Rendimiento de los coches»: la gráfica ronda a ronda y la tabla con la ronda actual. */
-export function perfPanel(s: SeasonState): string {
-  const p = perfSeries(s);
+export function perfPanel(s: SeasonState, pre?: ReturnType<typeof perfSeries>): string {
+  const p = pre ?? perfSeries(s);
   const r = p.rounds[p.rounds.length - 1];
   const rows = p.teams.slice().sort((a, b) => a.gap[r] - b.gap[r]);
   const chart = p.rounds.length > 1;
@@ -69,8 +69,8 @@ export function perfPanel(s: SeasonState): string {
 }
 
 /** La gráfica: hueco al mejor (s, abajo es más lento) en cada ronda; tu equipo con línea gruesa. */
-export function drawPerfChart(cv: HTMLCanvasElement, s: SeasonState) {
-  const p = perfSeries(s);
+export function drawPerfChart(cv: HTMLCanvasElement, s: SeasonState, pre?: ReturnType<typeof perfSeries>) {
+  const p = pre ?? perfSeries(s);
   const cal = calendarOf(s).length;
   const last = p.rounds[p.rounds.length - 1];
   const dpr = window.devicePixelRatio || 1;

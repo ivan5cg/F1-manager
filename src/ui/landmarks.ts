@@ -71,7 +71,7 @@ export const LANDMARKS: Record<string, readonly LandmarkSpec[]> = {
     { id: "torre_sakhir", nombre: "Torre VIP de Sakhir", sFrac: 0.03, side: 1, dist: 64, closeTrack: true, height: 48, shape: "sail_tower", color: 0xf0eee8, accent: 0xc81d25, glow: 0xffe2a8, prompt: "Stylized low-poly Bahrain Sakhir VIP curved sail tower in white and crimson red, desert motorsport architecture" },
   ],
   miami: [
-    { id: "hard_rock_stadium", nombre: "Hard Rock Stadium", sFrac: 0.42, side: 1, dist: 92, closeTrack: true, height: 48, shape: "stadium", color: 0xeef2f5, accent: 0x1ea3c8, glow: 0x4de6ff, prompt: "Stylized low-poly Hard Rock Stadium Miami with open white roof canopy and four corner white cable-stayed spires" },
+    { id: "hard_rock_stadium", nombre: "Hard Rock Stadium", sFrac: 0.1615, side: 1, dist: 168, gameXY: [-114.9, 42.1], height: 48, shape: "stadium", color: 0xeef2f5, accent: 0x1ea3c8, glow: 0x4de6ff, prompt: "Stylized low-poly Hard Rock Stadium Miami with open white roof canopy and four corner white cable-stayed spires" },
   ],
   montreal: [
     { id: "biosfera", nombre: "Biosphère de Montreal", sFrac: 0.26, side: -1, dist: 64, closeTrack: true, height: 64, shape: "geodesic", color: 0xc2ccd6, accent: 0x5d7082, glow: 0x99d6ff, prompt: "Stylized low-poly Montreal Biosphere geodesic dome steel lattice sphere on concrete base" },
@@ -118,21 +118,21 @@ export const LANDMARKS: Record<string, readonly LandmarkSpec[]> = {
     { id: "anfiteatro_cota", nombre: "Anfiteatro COTA", sFrac: 0.38, side: -1, dist: 130, height: 22, shape: "canopy", color: 0xedf0f4, accent: 0x1b4ca0, prompt: "Stylized low-poly COTA Austin white tensile amphitheatre pavilion with blue accents" },
   ],
   mexico: [
-    { id: "foro_sol", nombre: "Estadio Foro Sol", sFrac: 0.855, side: 1, dist: 64, closeTrack: true, height: 32, shape: "stadium", color: 0xdcd8d0, accent: 0x197d3a, glow: 0xffd26a, prompt: "Stylized low-poly Mexico City Foro Sol stadium bowl with concrete tiers and green red banners" },
+    { id: "foro_sol", nombre: "Estadio Alfredo Harp Helú", sFrac: 0.195, side: 1, dist: 157, gameXY: [799.7, -261.7], height: 32, shape: "stadium", color: 0xdcd8d0, accent: 0x197d3a, glow: 0xffd26a, prompt: "Stylized low-poly Mexico City Foro Sol stadium bowl with concrete tiers and green red banners" },
   ],
   interlagos: [
     { id: "torre_interlagos", nombre: "Torre de Interlagos", sFrac: 0.04, side: 1, dist: 62, closeTrack: true, height: 32, shape: "tower", color: 0xeceae2, accent: 0x1a8f46, glow: 0xffd22b, prompt: "Stylized low-poly Interlagos Sao Paulo race control tower in white, green and yellow" },
     { id: "skyline_saopaulo", nombre: "Skyline de São Paulo", sFrac: 0.52, side: -1, dist: 190, height: 112, shape: "sands", color: 0x768494, accent: 0xd0d6dc, glow: 0xffe09c, prompt: "Stylized low-poly Sao Paulo distant residential and office high-rise skyline behind Interlagos" },
   ],
   lasvegas: [
-    { id: "esfera", nombre: "The Sphere", sFrac: 0.34, side: 1, dist: 118, closeTrack: true, height: 96, shape: "sphere", color: 0x22d8ff, accent: 0xff2ea8, glow: 0xffd028, prompt: "Stylized low-poly Las Vegas MSG Sphere giant glowing LED exosphere arena with vibrant cyan and magenta patterns" },
-    { id: "torre_paris", nombre: "Torre París Strip", sFrac: 0.68, side: -1, dist: 118, height: 118, shape: "lattice_tower", color: 0xd4a44a, accent: 0xffd24c, glow: 0xffc438, prompt: "Stylized low-poly Paris Las Vegas illuminated golden Eiffel lattice tower replica at night" },
+    { id: "esfera", nombre: "The Sphere", sFrac: 0.3152, side: -1, dist: 118, gameXY: [324.2, 480.3], plaza: true, height: 96, shape: "sphere", color: 0x22d8ff, accent: 0xff2ea8, glow: 0xffd028, prompt: "Stylized low-poly Las Vegas MSG Sphere giant glowing LED exosphere arena with vibrant cyan and magenta patterns" },
+    { id: "torre_paris", nombre: "Torre París Strip", sFrac: 0.7386, side: -1, dist: 88, gameXY: [-567.5, -444.9], plaza: true, height: 118, shape: "lattice_tower", color: 0xd4a44a, accent: 0xffd24c, glow: 0xffc438, prompt: "Stylized low-poly Paris Las Vegas illuminated golden Eiffel lattice tower replica at night" },
   ],
   lusail: [
     { id: "pabellon_lusail", nombre: "Torre VIP de Lusail", sFrac: 0.04, side: 1, dist: 68, closeTrack: true, height: 46, shape: "sail_tower", color: 0xf0ece6, accent: 0x7a123e, glow: 0xffe2a8, prompt: "Stylized low-poly Lusail International Circuit Qatar VIP hospitality tower in white and maroon illuminated at night" },
   ],
   yasmarina: [
-    { id: "hotel_w_yas", nombre: "Hotel W Abu Dhabi", sFrac: 0.72, side: 1, dist: 58, closeTrack: true, height: 36, shape: "arch_hotel", color: 0xdce4ee, accent: 0x2084cc, glow: 0x6c5cff, prompt: "Stylized low-poly W Abu Dhabi Yas Marina hotel with illuminated LED grid shell canopy at night" },
+    { id: "hotel_w_yas", nombre: "Hotel W Abu Dhabi", sFrac: 0.838, side: -1, dist: 90, closeTrack: true, height: 36, shape: "arch_hotel", color: 0xdce4ee, accent: 0x2084cc, glow: 0x6c5cff, prompt: "Stylized low-poly W Abu Dhabi Yas Marina hotel with illuminated LED grid shell canopy at night" },
     { id: "torre_yas", nombre: "Torre del Puerto Yas", sFrac: 0.05, side: 1, dist: 76, height: 52, shape: "spire", color: 0xe4ebf2, accent: 0x1284cf, glow: 0x38c8ff, prompt: "Stylized low-poly Yas Marina Shams observation spire illuminated in cyan blue at night" },
   ],
   sepang: [

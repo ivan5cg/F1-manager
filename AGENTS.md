@@ -6,7 +6,7 @@ Juego de gestión y simulación de F1 en el navegador (PWA, TypeScript, Vite y T
 
 - **Fusionar en `main` publica la web del juego** (GitHub Pages), con jugadores reales. Trabaja en una rama y abre una PR; fusiona solo si Iván lo pide.
 - **La simulación es determinista**: misma semilla, mismo resultado. Las partidas guardadas y los bancos de realismo dependen de ello. Si un cambio mueve resultados a propósito, dilo en el commit y recalibra con `scripts/calibra.ts`.
-- **Los circuitos reconstruidos están ocultos**: solo se ven con `?tramos=ID` en la URL. Lo que toques en `data/visuales/`, `data/circuitos/` o el motor sí lo ven todos.
+- **Los circuitos reconstruidos de `ACTIVADOS` (`src/ui/map3d/reconstruidos.ts`) ya los ven los jugadores.** Los demás están ocultos y solo se ven con `?tramos=ID` en la URL. `?tramos=ninguno` enseña el normal. Lo que toques en `data/visuales/`, `data/circuitos/` o el motor sí lo ven todos.
 - **Se juega sobre todo en el móvil.** Un cambio en 3D tiene que caber en su presupuesto de triángulos y memoria.
 - **Todo en español**: textos del juego, comentarios, commits y documentación.
 - **Activos**: los `.glb` van con Draco y las texturas en WebP o KTX2, porque el juego se descarga en el móvil. Cada activo de terceros lleva su licencia en `public/assets/LICENCIA-*.txt` o `data/circuitos/LICENCIA-*.txt`.

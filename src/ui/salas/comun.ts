@@ -48,6 +48,8 @@ export interface SalaOpciones {
   seccion?: string;
   /** Aviso al contenedor cuando cambia algo dentro de la sala (refresca tarjetas y barra rápida). */
   onChange?: () => void;
+  /** Aviso al contenedor cuando se cierra la hoja de la sala. */
+  onClose?: () => void;
 }
 
 export interface SalaHandle {
@@ -95,11 +97,12 @@ export function abrirSalaHoja(
   icono: string,
   renderBody: () => string,
   wire: (root: HTMLElement, redraw: () => void, close: () => void) => void,
-  opts: { seccion?: string; onChange?: () => void; subtitulo?: string } = {},
+  opts: { seccion?: string; onChange?: () => void; onClose?: () => void; subtitulo?: string } = {},
 ): SalaHandle {
   const { el, close } = sheet(
     `<div class="sala-hd row"><div class="grow" style="min-width:0"><b class="up">${icono} ${esc(titulo)}</b>${opts.subtitulo ? `<div class="small dim">${esc(opts.subtitulo)}</div>` : ""}</div><button data-close>Cerrar</button></div>
     <div class="sala-body"></div>`,
+    opts.onClose,
   );
   const panel = el.querySelector<HTMLElement>(".sheet")!;
   const body = el.querySelector<HTMLElement>(".sala-body")!;
@@ -212,7 +215,7 @@ export function resultsSheet(kind: SessionKind, rows: ResultRow[], playerTeam: s
 export function roundSheet(r: RoundResult, playerTeam: string, hitosOf?: SeasonState["hitos"]) {
   const c = CIRCUITS[r.circuitId];
   const block = (kind: SessionKind, rows: ResultRow[] | undefined, table?: number[], sum?: RaceSummary) => !rows ? "" :
-    `<h2 style="margin-top:14px">${SESSION_NAMES[kind]}</h2>${resultsTable(kind, rows, playerTeam, table)}${sum ? `<div class="sumwrap" data-sumwrap="${kind}">${sum.photos?.length ? photosHtml(sum.photos) : ""}${raceSummaryHtml(sum)}</div>` : ""}`;
+    `<h2 style="margin-top:14px">${SESSION_NAMES[kind]}</h2>${resultsTable(kind, rows, playerTeam, table)}${sum ? `<div class="sumwrap" data-sumwrap="${kind}">${sum.photos?.length ? photosHtml(sum.photos) : sum.photoCount ? `<div data-photos="${kind}"></div>` : ""}${raceSummaryHtml(sum)}</div>` : ""}`;
   const { el } = sheet(`<div class="row"><h1 class="grow" style="font-size:18px">${flagHtml(c.bandera)} ${esc(c.gp)}</h1><button data-close>Cerrar</button></div>
     ${hitosHtml((hitosOf ?? []).filter((h) => h.round === r.round && h.circuitId === r.circuitId))}
     ${r.summary ? portadaHtml(headlines(r.summary, r.race, c.gp, playerTeam, r.raceTable), "Edición del lunes") : ""}
@@ -223,6 +226,12 @@ export function roundSheet(r: RoundResult, playerTeam: string, hitosOf?: SeasonS
     for (const [kind, sum] of [["RACE", r.summary], ["SPRINT", r.sprintSummary]] as const) {
       const root = el.querySelector<HTMLElement>(`[data-sumwrap="${kind}"]`);
       if (root && sum) drawRaceSummary(sum, root);
+      const ph = el.querySelector<HTMLElement>(`[data-photos="${kind}"]`);
+      if (ph && sum?.photoCount) {
+        void import("../store").then((m) => m.loadRoundPhotos(r.round, kind)).then((pics) => {
+          if (ph.isConnected && pics.length) ph.innerHTML = photosHtml(pics);
+        });
+      }
     }
   });
 }

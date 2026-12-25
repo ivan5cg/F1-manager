@@ -3,16 +3,21 @@
 // ropa_hombre.glb y ropa_mujer.glb traen las piezas (cabeza, torso, piernas y pies) y los 13 clips del juego; cada
 // persona funde las 3 prendas y añade una cabeza propia. Las prendas se combinan (atuendos.ts) en 1 SkinnedMesh pintado con una paleta de 128x1 (1 llamada de dibujo),
 // con accesorios por rol, colores de equipo, recorte por frustum y LOD de animación por distancia.
+import type { TonoPartida } from "./partida";
+import { semblante } from "./reacciones";
 import { animarRetrato } from "./primerosPlanos3d";
 import { CacheRostrosPaddock, cercaDelRostro, modeloRostro, type RostroVisible } from "./rostrosPaddock";
-import { materialCara, prepararManos, decorarMono, apoyoSentado, modelarCuerpo, perfilCuerpo, rostro, sinBoca } from "./figura3d";
+import { materialCara, prepararManos, decorarMono, apoyoSentado, apoyoSentadoV2, modelarCuerpo, perfilCuerpo, rostro, sinBoca } from "./figura3d";
+import { cabezaAlHablar, lineaDe, lineaDeCharla, type Linea } from "./hablaV2";
 import { aperturaBoca, asentirEscucha, destelloFlash, giroCabeza, giroOjos, golpeHabla, ojeada, turnoCorrillo, varianteClip, type ClipGesto } from "./gestos";
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { getSharedDracoGltfLoader } from "../ui/car3d";
+import type { AccesorioV2 } from "./animacionesV2";
 import {
   cargarRecursosV2,
+  recursosV2Listos,
   construirPersonajeV2,
   elegirLodPersonajeV2,
   type LodPersonajeV2,
@@ -76,7 +81,21 @@ export type AnimacionPersonaje =
   | "mecanico"
   | "agachado"
   | "interactuar"
-  | "celebrar";
+  | "celebrar"
+  // solo los personajes v2 (podio); los demás se quedan en «parado» (ver tieneClip)
+  | "trofeo"
+  | "champan"
+  | "festeja"
+  | "festeja_puno"
+  | "trofeo_una"
+  | "trofeo_pecho"
+  | "puno"
+  | "saluda_publico"
+  // reacciones a tu resultado (reacciones.ts)
+  | "abrazo"
+  | "abatido"
+  | "manos_cabeza"
+  | "brazos_cruzados";
 
 export const TODOS_LOS_ROLES: readonly RolPersonaje[] = [
   "jefe",
@@ -117,6 +136,8 @@ export interface OpcionesPersonaje {
   gafas?: GafasJefe;
   complexion?: ComplexionJefe;
   ropaJefe?: RopaJefe;
+  /** Fuera del circuito: traje, camisa o chaqueta en vez del mono o la ropa del equipo. */
+  deCalle?: boolean;
   /** P3: acompaña al NPC anterior del reparto (el fisio que va con su piloto). */
   acompana?: boolean;
   genero?: GeneroPersonaje;
@@ -188,6 +209,12 @@ export interface PersonajeInstancia {
   clip?: AnimacionPersonaje | ClipGesto;
   /** Hasta cuándo (reloj de la escena) dice su frase en un encuentro. */
   hablaHasta?: number;
+  /** Lo que está diciendo y desde cuándo; `n`, cuántas frases de relleno lleva. */
+  voz?: { linea: Linea; desde: number; n: number; propia?: boolean };
+  /** A quién atiende en una conversación de escena (hacia él giran la cabeza y los ojos). */
+  atiende?: PersonajeInstancia;
+  /** Postura a la que vuelve cuando acaba su frase. */
+  trasHablar?: AnimacionPersonaje;
   /** Apertura actual de la boca (0-1), suavizada. */
   boca?: number;
   /** En un corrillo de la plaza, ya en su sitio: si tiene el turno de palabra y a quién mira (se calcula cada fotograma). */
@@ -204,6 +231,8 @@ export interface PersonajeInstancia {
   lodV2?: LodPersonajeV2;
   /** Emoción facial activa en personajes v2 HI (Fase 6: neutra, sonrisa, seriedad, enfado). */
   emocionV2?: EmocionFacialV2;
+  /** Cuánto lleva la cabeza agachada (rad): el ánimo tras un mal resultado. */
+  cabizbajo?: number;
   /** Texto actual del diálogo para sincronizar visemas básicos A/E/O/M/F en personajes v2 HI. */
   textoHablaV2?: string;
   /** Si este NPC tiene un encuentro pendiente asignado (Bloque 5). */
@@ -390,6 +419,13 @@ interface RecursosPersonajes {
 
 /** Huesos del esqueleto modular de los que cuelgan los accesorios. */
 const HUESO_CABEZA = "Head";
+/** Orientación del hueso de la cabeza de un personaje v2 respecto a su cuerpo, en la postura de reposo. */
+function ejesCabezaV2(modelo: THREE.Object3D): THREE.Quaternion | null {
+  let malla: any = null;
+  modelo.traverse((m: any) => { if (m.isSkinnedMesh && !malla) malla = m; });
+  const k = malla?.skeleton.bones.findIndex((b: any) => b.name === "head") ?? -1;
+  return k < 0 ? null : new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().extractRotation(malla.skeleton.boneInverses[k].clone().invert()));
+}
 const HUESO_PECHO = "Chest";
 const HUESO_MANO_D = THREE.PropertyBinding.sanitizeNodeName("Wrist.R"); // GLTFLoader quita el punto: «WristR»
 /** Las mujeres del paquete miden lo mismo que los hombres; se encogen un poco para que no sean igual de altas. */
@@ -714,6 +750,16 @@ function geoMicroMano(color: string): THREE.BufferGeometry {
   ]);
 }
 
+/** Pistola de ruedas: empuñadura en el origen, cuerpo encima y boca hacia +Z. */
+function geoPistola(): THREE.BufferGeometry {
+  return combinarPartes([
+    { geo: new THREE.BoxGeometry(0.036, 0.13, 0.045), color: "#17191e" },
+    { geo: new THREE.CylinderGeometry(0.05, 0.055, 0.2, 12), y: 0.1, z: 0.045, rx: Math.PI / 2, color: "#c9ccd2" },
+    { geo: new THREE.CylinderGeometry(0.036, 0.05, 0.05, 12), y: 0.1, z: 0.165, rx: Math.PI / 2, color: "#2b2f37" },
+    { geo: new THREE.CylinderGeometry(0.03, 0.03, 0.07, 12), y: 0.1, z: 0.215, rx: Math.PI / 2, color: "#e3261c" },
+  ]);
+}
+
 /** Réflex con teleobjetivo corto: el centro del cuerpo en el origen y el objetivo hacia +Z. */
 function geoCamaraFoto(): THREE.BufferGeometry {
   return combinarPartes([
@@ -912,6 +958,8 @@ export class GestorPersonajes {
   private camisetas = new Map<string, THREE.Texture>();
   private cambiarPrenda = new WeakMap<THREE.Object3D, () => void>();
   private relojCara = { value: 0 };
+  /** Sala con mucha gente (gala, prensa, presentación): el detalle alto, solo de cerca. */
+  private multitud = false;
   private cacheRostros = new CacheRostrosPaddock();
   private retratos = new WeakMap<THREE.Object3D, RostroVisible & { cerca: boolean }>();
   private rostrosVisibles: RostroVisible[] = [];
@@ -934,7 +982,7 @@ export class GestorPersonajes {
   /** Malla de la cara procedural de cada modelo (su morph 0 abre la boca). */
   private caras = new WeakMap<THREE.Object3D, THREE.Mesh>();
   private matParaguas = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.05, side: THREE.DoubleSide });
-  private miradas = new WeakMap<THREE.Object3D, { cabeza?: THREE.Object3D; giro: number; ojos: number; gesto: THREE.Quaternion }>();
+  private miradas = new WeakMap<THREE.Object3D, { cabeza?: THREE.Object3D; giro: number; ojos: number; gesto: THREE.Quaternion; ejes?: THREE.Quaternion | null }>();
   private ejeMirada = new THREE.Euler();
   /** Micro de mano de cada periodista y su sitio en el puño según el clip de referencia. */
   private micros = new WeakMap<THREE.Object3D, { malla: THREE.Object3D; base: THREE.Matrix4; desvio?: [number, number] }>();
@@ -959,7 +1007,7 @@ export class GestorPersonajes {
       const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
       return t * t * (3 - 2 * t);
     };
-    const peso = foco && a ? suave(f, 30 / 144, 44 / 144) * (1 - suave(f, 126 / 144, 140 / 144)) * Math.min(1, a.getEffectiveWeight()) : 0;
+    const peso = foco && a && p.lodV2 ? Math.min(1, a.getEffectiveWeight()) : foco && a ? suave(f, 30 / 144, 44 / 144) * (1 - suave(f, 126 / 144, 140 / 144)) * Math.min(1, a.getEffectiveWeight()) : 0;
     mic.malla.matrix.copy(mic.base);
     mic.desvio = undefined;
     if (peso <= 0.001 || !foco || !mic.malla.parent) return;
@@ -1000,7 +1048,7 @@ export class GestorPersonajes {
     if (p.esJugador) return this.interlocutorAvatar?.pos ?? null;
     if (p.corrillo) return p.corrillo.foco;
     if (p.charlando || (p.persigue && p.camino.length === 0)) return this.avatar.pos;
-    return null;
+    return p.atiende?.pos ?? null;
   }
 
   /**
@@ -1086,7 +1134,7 @@ export class GestorPersonajes {
   private animarCerca(p: PersonajeInstancia, dt: number, gestos: boolean) {
     let m = this.miradas.get(p.modelo);
     if (!m && gestos) {
-      m = { cabeza: p.modelo.getObjectByName(HUESO_CABEZA), giro: 0, ojos: 0, gesto: new THREE.Quaternion() };
+      m = { cabeza: p.modelo.getObjectByName(HUESO_CABEZA) ?? p.modelo.getObjectByName("head"), giro: 0, ojos: 0, gesto: new THREE.Quaternion(), ejes: p.lodV2 ? ejesCabezaV2(p.modelo) : null };
       this.miradas.set(p.modelo, m);
     }
     const cabeza = m?.cabeza;
@@ -1130,15 +1178,23 @@ export class GestorPersonajes {
     m.ojos += (ojos - m.ojos) * (1 - Math.exp(-dt * 22));
     if (cara?.morphTargetInfluences && cara.morphTargetInfluences.length > 1) cara.morphTargetInfluences[1] = m.ojos;
     const semilla = p.opciones.semilla ?? p.id;
-    let asentir = p.saludoRestante > 0 && p.estado === "parado" ? .105 * Math.sin(p.saludoRestante * 8) : 0;
+    const pesar = p.cabizbajo ?? (this.animo && p.equipoId === this.animo.equipoId ? this.animo.cabizbajo : 0);
+    let asentir = pesar * (p.boca ? 0.7 : 1) + (p.saludoRestante > 0 && p.estado === "parado" ? .105 * Math.sin(p.saludoRestante * 8) : 0);
     // Quien habla marca las sílabas fuertes con la cabeza; quien escucha en una charla asiente de vez en cuando
-    if ((p.boca ?? 0) > 0.02) asentir += golpeHabla(this.tiempo, semilla);
-    else if (p.charlando || p.corrillo || p.estado === "hablar") asentir += asentirEscucha(this.tiempo, semilla);
-    m.gesto.setFromEuler(this.ejeMirada.set(asentir, m.giro, 0));
+    let vaiven = 0, ladeo = 0;
+    if (p.voz && this.hablaAhora(p)) {
+      const c = cabezaAlHablar(this.tiempo, semilla);
+      asentir += c.cabeceo + golpeHabla(this.tiempo, semilla); vaiven = c.giro; ladeo = c.ladeo;
+    } else if ((p.boca ?? 0) > 0.02) asentir += golpeHabla(this.tiempo, semilla);
+    else if (p.atiende || p.charlando || p.corrillo || p.estado === "hablar") asentir += asentirEscucha(this.tiempo, semilla);
+    m.gesto.setFromEuler(this.ejeMirada.set(asentir, m.giro + vaiven, ladeo));
+    // el hueso de los personajes v2 no está alineado con el cuerpo: se pasa el giro a sus ejes
+    if (m.ejes) m.gesto.premultiply(this.tmpEjes.copy(m.ejes).invert()).multiply(m.ejes);
     cabeza.quaternion.multiply(m.gesto);
     this.apuntarMicro(p, foco);
   }
   private tmpPos = new THREE.Vector3();
+  private tmpEjes = new THREE.Quaternion();
   private tmpSphere = new THREE.Sphere(new THREE.Vector3(), 1.5);
   private marcasExtra: THREE.Group | null = null;
   private vivo = true;
@@ -1148,7 +1204,7 @@ export class GestorPersonajes {
 
   constructor(
     rejilla: RejillaNav,
-    avatarOpts: OpcionesPersonaje,
+    private avatarOpts: OpcionesPersonaje,
     paletas: (Partial<OpcionesPersonaje> & { color: string; color2: string; rol: RolPersonaje; equipoId?: string })[],
     semilla = 2026,
     inicioAvatar: Punto2D = { x: 0, z: -11 },
@@ -1165,6 +1221,7 @@ export class GestorPersonajes {
       metalness: 0.08,
     });
     this.raiz.name = "paddock_personajes";
+    this.recursosV2 = recursosV2Listos(); // si ya están, nadie pasa por el muñeco de respaldo
     this.avatar = this.crearInstancia(0, { ...avatarOpts, esJugador: true, rol: avatarOpts.rol ?? "jefe" }, inicioAvatar);
     this.todos.push(this.avatar);
     this.raiz.add(this.avatar.grupo);
@@ -1390,6 +1447,59 @@ export class GestorPersonajes {
     }
   }
 
+  /** Cada accesorio se ve solo con los clips que lo sujetan; con el paraguas abierto, la mano ya está ocupada. */
+  private muestraEnMano(p: PersonajeInstancia) {
+    const clip = p.clip ?? p.estado;
+    for (const m of (p.modelo.userData.enMano ?? []) as THREE.Mesh[]) m.visible = (m.userData.clips as RegExp).test(clip);
+    if (p.paraguas) p.paraguas.visible = p.llevaParaguas && clip.startsWith("paraguas");
+  }
+
+  /** Accesorios de los personajes v2: en la mano o en el pecho, según el oficio. Cada uno dice con qué clips se ve. */
+  private equiparV2(modelo: THREE.Object3D, o: OpcionesPersonaje, pal: PaletaCuerpo) {
+    const sitios = this.recursosV2!.accesorios[o.genero === "mujer" ? "mujer" : "hombre"], rol = o.rol ?? "piloto";
+    const pon = (acc: AccesorioV2, geo: () => THREE.BufferGeometry, clave: string, clips: RegExp) => {
+      const s = sitios.get(acc), hueso = s && modelo.getObjectByName(s.hueso);
+      if (!s || !hueso) return null;
+      const m = new THREE.Mesh(this.geoAccesorio(clave, geo), this.matVertexColor);
+      m.name = clave;
+      m.castShadow = this.sombras;
+      m.matrixAutoUpdate = false;
+      m.matrix.copy(s.matriz);
+      m.userData.clips = clips;
+      hueso.add(m);
+      (modelo.userData.enMano ??= []).push(m);
+      return m;
+    };
+    if (rol === "periodista" && esCamarografo(o)) pon("camara_tv", geoCamaraTv, "camara_tv", /^camara_tv/);
+    else if (rol === "periodista") {
+      const k = (o.semilla ?? 0) % 4, malla = pon("micro", () => geoMicroMano(["#e3261c", "#1f6fd1", "#f2b705", "#13a36b"][k]), `acc_micro_${k}`, /^micro/);
+      if (malla) this.micros.set(modelo, { malla, base: malla.matrix.clone() });
+    } else if (rol === "fotografo") {
+      const camara = pon("camara_foto", geoCamaraFoto, "acc_camara_foto", /^foto/);
+      if (camara) {
+        const flash = new THREE.Sprite(materialFlash());
+        flash.name = "flash";
+        flash.position.set(0, 0.112, 0.06);
+        flash.visible = false;
+        camara.add(flash);
+        this.flashes.set(modelo, flash);
+      }
+    }
+    if (rol === "mecanico") pon("pistola", geoPistola, "acc_pistola", /^agachado/);
+    const obj = objetoEnMano(o);
+    if (obj === "movil") pon("movil", geoMovilMano, "acc_movil", /movil/);
+    else if (obj === "tableta" || obj === "carpeta") pon("plano", () => geoObjetoMano(obj), `mano|${obj}`, /^(parado|andar|escuchar|hablar$)/);
+    if (rol === "periodista" || rol === "vip" || rol === "fia" || rol === "aficionado" || rol === "fotografo") {
+      const cordon = rol === "periodista" || rol === "fotografo" ? "#ffd84a" : rol === "fia" ? "#1c56b8" : rol === "aficionado" ? "#2fbf71" : pal.equipo2;
+      pon("pase", () => geoPase(cordon, "#ffffff"), `pase|${cordon}|#ffffff`, /./);
+    }
+  }
+
+  /** El equipo que lleva escrito en la ropa. En las salas los figurantes no traen equipo: son del tuyo si visten tu color. */
+  private nombreEnRopa(o: OpcionesPersonaje): string | undefined {
+    return this.nombresEquipo.get(o.equipoId ?? (o.color === this.avatarOpts.color ? this.avatarOpts.equipoId ?? "" : ""));
+  }
+
   /** Construye el modelo 3D (MPFB2 v2 con LOD HI/LO, Quaternius CC0 o respaldo procedural) y sus acciones. */
   private construirModelo(o: OpcionesPersonaje, lodDeseado?: LodPersonajeV2): {
     modelo: THREE.Object3D;
@@ -1402,9 +1512,10 @@ export class GestorPersonajes {
     const escComp = o.complexion ? ESCALA_COMPLEXION[o.complexion] : null;
 
     if (this.recursosV2) {
-      const lod: LodPersonajeV2 = lodDeseado ?? (this.calidadBaja ? "lo" : "hi");
-      const { modelo, mixer, acciones } = construirPersonajeV2(o, lod, this.recursosV2, this.sombras);
-      if (escComp) modelo.scale.set(escComp[0], escComp[1], escComp[2]);
+      const lod: LodPersonajeV2 = lodDeseado ?? (this.calidadBaja || (this.multitud && !o.esJugador) ? "lo" : "hi");
+      const { modelo, mixer, acciones } = construirPersonajeV2(o, lod, this.recursosV2, this.sombras, this.nombreEnRopa(o));
+      if (escComp) modelo.scale.multiply(new THREE.Vector3(...escComp));
+      this.equiparV2(modelo, o, pal);
       return { modelo, mixer, acciones: acciones as Partial<Record<AnimacionPersonaje, THREE.AnimationAction>>, usaGlb: true, lodV2: lod };
     }
 
@@ -1501,7 +1612,7 @@ export class GestorPersonajes {
     const prevTime = prevAcc ? prevAcc.time : this.rng() * 2.0;
     p.mixer.stopAllAction();
     p.grupo.remove(p.modelo);
-    const lodIni = lodForzado ?? (this.calidadBaja ? "lo" : (p.fijo || p.esJugador ? "hi" : "lo"));
+    const lodIni = lodForzado ?? (this.calidadBaja || (this.multitud && !p.esJugador) ? "lo" : (p.fijo || p.esJugador ? "hi" : "lo"));
     const { modelo, mixer, acciones, usaGlb, lodV2 } = this.construirModelo(p.opciones, lodIni);
     p.grupo.add(modelo);
     p.modelo = modelo;
@@ -1510,7 +1621,7 @@ export class GestorPersonajes {
     p.usaGlb = usaGlb;
     p.lodV2 = lodV2;
     p.clip = undefined;
-    if (!lodV2) this.recolgarParaguas(p);
+    this.recolgarParaguas(p);
     const animObjetivo = p.fijo ? p.animDestino : p.estado;
     const accion = p.acciones[prevClip] ?? p.acciones[animObjetivo] ?? p.acciones.parado;
     if (accion) {
@@ -1543,7 +1654,8 @@ export class GestorPersonajes {
       grupo.scale.set(ex, ey, ez);
     }
 
-    const { modelo, mixer, acciones, usaGlb } = this.construirModelo(optsCompletas);
+    // lodV2 dice si es de los nuevos: sin él no cambian de detalle, ni gesticulan con la cara, ni esconden lo de las manos
+    const { modelo, mixer, acciones, usaGlb, lodV2 } = this.construirModelo(optsCompletas);
     grupo.add(modelo);
 
     if (optsCompletas.esJugador) {
@@ -1581,6 +1693,7 @@ export class GestorPersonajes {
       visible: true,
       modelo,
       usaGlb,
+      lodV2,
     };
   }
 
@@ -1735,6 +1848,8 @@ export class GestorPersonajes {
 
   /** Cambia la animación activa de un personaje concreto (con transición suave crossFadeTo). */
   reproducirAnimacion(p: PersonajeInstancia, anim: AnimacionPersonaje, escalaTiempo = 1) {
+    // Trabajar en el coche solo tiene sentido en un puesto fijo del garaje: por el paddock sería hacerlo en el aire
+    if (p.lodV2 && !p.fijo && p.rol === "mecanico" && (anim === "mecanico" || anim === "agachado")) anim = "parado";
     if (!p.acciones[anim]) anim = "parado";
     // Variante con gestos: paraguas, cámaras, micro, brazos cruzados, gesticular al hablar…
     const real = p.usaGlb ? varianteClip(anim, this.contextoGesto(p), (c) => !!p.acciones[c]) as AnimacionPersonaje | ClipGesto : anim;
@@ -1802,7 +1917,7 @@ export class GestorPersonajes {
     // El cámara de TV lleva las dos manos en la cámara (y la funda de lluvia): sin paraguas
     if (p.rol === "periodista" && esCamarografo(p.opciones)) activo = false;
     p.llevaParaguas = activo;
-    const sitio = p.usaGlb ? this.recursos?.ropa[p.opciones.genero === "mujer" ? "mujer" : "hombre"].accesorios.get("paraguas") : undefined;
+    const sitio = p.lodV2 ? this.recursosV2?.accesorios[p.opciones.genero === "mujer" ? "mujer" : "hombre"].get("paraguas") : p.usaGlb ? this.recursos?.ropa[p.opciones.genero === "mujer" ? "mujer" : "hombre"].accesorios.get("paraguas") : undefined;
     const mano = sitio && p.modelo.getObjectByName(sitio.hueso);
     if (activo && !p.paraguas && mano) {
       // Con los gestos de Blender: paraguas de golf del equipo en el puño izquierdo (clips paraguas_*)
@@ -1847,8 +1962,11 @@ export class GestorPersonajes {
       micro: periodista && !esCamarografo(o),
       camarografo: periodista && esCamarografo(o),
       objeto: objetoEnMano(o),
+      // el avatar no: lo llevas tú, y se ponía a celebrar solo
+      animo: this.animo && !p.fijo && !p.esJugador && p.equipoId === this.animo.equipoId ? this.animo.tono : undefined,
       // El periodista también tiende el micro cuando escucha en un corrillo
-      charlando: !!p.charlando || (periodista && !!p.corrillo),
+      // y en las escenas fijas (zona mixta), donde siempre hay alguien delante
+      charlando: !!p.charlando || (periodista && (!!p.corrillo || (!!p.fijo && p.animDestino === "hablar"))),
     };
   }
 
@@ -1876,6 +1994,42 @@ export class GestorPersonajes {
       }
       const dest = agenda.siguienteDestino(p.id, p.rol, p.equipoId);
       this.aplicarDestino(p, dest, true);
+    }
+  }
+
+  private proximoPaseo = 0;
+  private rngPaseo = mulberry32(7331);
+  /**
+   * 40 personas en 250 × 120 m dejan casi vacío lo que tienes delante. A los figurantes que están lejos y fuera de
+   * cámara se les trae, uno cada segundo, a cruzar por tu zona: aparecen también fuera de cámara y luego siguen su rutina.
+   */
+  private traePaseantes(step: number, frustum: THREE.Frustum) {
+    this.proximoPaseo -= step;
+    if (this.proximoPaseo > 0 || !this.agenda) return;
+    this.proximoPaseo = 1;
+    const av = this.avatar.pos, lejos: PersonajeInstancia[] = [];
+    let cerca = 0;
+    for (let i = 1; i < this.activos; i++) {
+      const p = this.todos[i], d = Math.hypot(p.pos.x - av.x, p.pos.z - av.z);
+      if (d < 26) { cerca++; continue; }
+      if (d < 45 || p.visible || p.fijo || p.asiento || p.corrillo || p.charlando || p.persigue || p.opciones.nombre || p.opciones.acompana) continue;
+      if (p.rol === "jefe" || p.rol === "piloto" || p.rol === "mecanico") continue;
+      lejos.push(p);
+    }
+    if (cerca >= 9 || !lejos.length) return;
+    const p = lejos[Math.floor(this.rngPaseo() * lejos.length) % lejos.length];
+    for (let k = 0; k < 6; k++) {
+      const a = this.rngPaseo() * Math.PI * 2, r = 17 + this.rngPaseo() * 12;
+      const x = av.x + Math.cos(a) * r, z = av.z + Math.sin(a) * r;
+      if (!esTransitable(this.rejilla, x, z)) continue;
+      this.tmpSphere.center.set(x, 0.95, z);
+      if (frustum.intersectsSphere(this.tmpSphere)) continue;
+      const b = a + Math.PI + (this.rngPaseo() - 0.5) * 1.5, r2 = 10 + this.rngPaseo() * 14;
+      const pos = { x: av.x + Math.cos(b) * r2, z: av.z + Math.sin(b) * r2 };
+      if (!esTransitable(this.rejilla, pos.x, pos.z)) continue;
+      p.pos.x = x; p.pos.z = z;
+      this.aplicarDestino(p, { estado: "ir_a", pos, animacion: "parado", duracion: 1.5 + this.rngPaseo() * 4, zona: "paseo", llevaParaguas: this.agenda.ctx.lluvia });
+      return;
     }
   }
 
@@ -1956,6 +2110,7 @@ export class GestorPersonajes {
       this.raiz.remove(this.todos[i].grupo);
     }
     this.todos.length = 1;
+    this.multitud = sitios.length > 18;
 
     sitios.forEach((s, idx) => {
       const id = idx + 1;
@@ -2042,12 +2197,58 @@ export class GestorPersonajes {
     this.fijarEn(p, sitio);
   }
 
+  /** Si el NPC del sitio tiene ese clip (los antiguos no tienen los del podio). */
+  tieneClip(indiceSitio: number, clip: AnimacionPersonaje): boolean {
+    return !!this.todos[indiceSitio + 1]?.acciones[clip];
+  }
+
+  /** Expresión de la cara del NPC de un sitio y cuánto agacha la cabeza. */
+  expresionDeSitio(indiceSitio: number, emocion: EmocionFacialV2, cabizbajo?: number) {
+    const p = this.todos[indiceSitio + 1];
+    if (p) { p.emocionV2 = emocion; p.cabizbajo = cabizbajo; }
+  }
+
+  private animo: { equipoId: string; tono: TonoPartida; emocion: EmocionFacialV2; cabizbajo: number } | null = null;
+  /** Ánimo de la gente de un equipo: se nota en la cara y en lo que hace mientras espera. */
+  fijarAnimo(equipoId: string, tono: TonoPartida) {
+    this.animo = tono === "normal" ? null : { equipoId, tono, ...semblante(tono) };
+  }
+
+  /** El modelo del NPC de un sitio, para colgarle algo (el trofeo en la mano). */
+  modeloDeSitio(indiceSitio: number): THREE.Object3D | undefined {
+    return this.todos[indiceSitio + 1]?.modelo;
+  }
+
   /** Cambia la animación de un NPC fijo (aplausos de una mesa, el presentador que habla). */
   animarNpc(indiceSitio: number, animacion: AnimacionPersonaje) {
     const p = this.todos[indiceSitio + 1];
     if (!p || !p.fijo) return;
     p.animDestino = animacion;
     this.reproducirAnimacion(p, animacion, 1);
+  }
+
+  /**
+   * El NPC de un sitio dice `texto`: mueve los labios lo que dura la frase y luego vuelve a `reposo`. Los demás le miran,
+   * y él, a quien habló antes. Sin texto, habla hasta que se le calle con `callaSitios`.
+   */
+  diceSitio(indiceSitio: number, texto: string | undefined, charla: AnimacionPersonaje, reposo: AnimacionPersonaje) {
+    const p = this.todos[indiceSitio + 1];
+    if (!p) return;
+    const antes = this.todos.find((q) => q !== p && q.trasHablar !== undefined) ?? p.atiende;
+    this.callaSitios();
+    if (texto) p.voz = { linea: lineaDe(texto), desde: this.tiempo + 0.15, n: 0, propia: true };
+    p.trasHablar = reposo;
+    p.atiende = antes === p ? undefined : antes;
+    for (const q of this.todos) if (q !== p && !q.esJugador) q.atiende = p;
+    this.animarNpc(indiceSitio, charla);
+  }
+
+  /** Quien estuviera hablando en una escena se calla y vuelve a su postura. */
+  callaSitios() {
+    for (const q of this.todos) {
+      if (q.voz?.propia) q.voz = undefined;
+      if (q.trasHablar !== undefined) { const r = q.trasHablar; q.trasHablar = undefined; if (q.fijo && q.animDestino !== r) { q.animDestino = r; this.reproducirAnimacion(q, r, 1); } }
+    }
   }
 
   /**
@@ -2228,6 +2429,7 @@ export class GestorPersonajes {
    * cuando lo tiene en la boca (al principio del clip micro_entrevista); en un corrillo, a turnos.
    */
   private hablaAhora(p: PersonajeInstancia): boolean {
+    if (p.voz?.propia) return true;
     if (p.esJugador) return false;
     if (p.charlando) return this.tiempo < (p.hablaHasta ?? 0);
     if (p.corrillo) return p.corrillo.habla;
@@ -2242,7 +2444,9 @@ export class GestorPersonajes {
   /** El NPC de un encuentro dice `texto` (la boca se mueve lo que tarda en decirlo, ~14 letras por segundo). */
   decirEncuentro(encId: string, texto: string) {
     const p = this.todos.find((x) => x.encuentroId === encId);
-    if (p) p.hablaHasta = this.tiempo + Math.min(9, Math.max(1.4, texto.length / 14));
+    if (!p) return;
+    p.voz = { linea: lineaDe(texto), desde: this.tiempo + 0.12, n: 0, propia: true };
+    p.hablaHasta = this.tiempo + p.voz.linea.dur;
   }
 
   /** Gira el NPC de un encuentro hacia el avatar y activa la animación de hablar. */
@@ -2375,7 +2579,9 @@ export class GestorPersonajes {
     const trote = v > (p.estado === "trotar" ? 2.25 : 2.65);
     const clipAndar = trote && p.acciones.trotar ? "trotar"
       : formal && p.acciones.andar_formal ? "andar_formal" : "andar";
-    const scale = Math.max(.32, Math.min(1.4, v / (clipAndar === "trotar" ? 3.45 : clipAndar === "andar_formal" ? 1.48 : 1.65)));
+    const scale = Math.max(.32, Math.min(1.6, v / (!p.lodV2 ? (clipAndar === "trotar" ? 3.45 : clipAndar === "andar_formal" ? 1.48 : 1.65)
+      // a lo que avanza de verdad cada clip (medido en el pie de apoyo), para que no patine
+      : clipAndar === "trotar" ? 3.1 : 1.26)));
     this.reproducirAnimacion(p, clipAndar, scale);
   }
 
@@ -2385,6 +2591,7 @@ export class GestorPersonajes {
     this.tiempo += step;
     let swapsLodFrame = 0;
 
+    if (!modoMuestra) this.traePaseantes(step, frustum);
     const sinMovimiento = reducedMotion();
     this.relojCara.value = sinMovimiento ? 0 : this.tiempo;
     const posiciones = this.posiciones;
@@ -2603,9 +2810,13 @@ export class GestorPersonajes {
 
       this.tmpPos.set(p.pos.x, 0.95, p.pos.z);
       const dCam = camPos.distanceTo(this.tmpPos);
+      if (p.lodV2) this.muestraEnMano(p);
+      // las puntas finas del pelo solo se aprecian de cerca (con teleobjetivo, desde más lejos)
+      const fleco = p.modelo.userData.fleco;
+      if (fleco) fleco.visible = dCam * Math.tan(((camara as any).fov ?? 45) * Math.PI / 360) < 2.2;
       // Conmutación automática de LOD HI/LO en personajes v2 (máximo 1 cambio por fotograma para no rascar en móvil)
       if (this.recursosV2 && p.lodV2 && swapsLodFrame < 1) {
-        const lodDeseado = elegirLodPersonajeV2(dCam, !!p.fijo || p.esJugador || modoMuestra, this.calidadBaja || !this.sombras, p.lodV2);
+        const lodDeseado = elegirLodPersonajeV2(this.multitud ? dCam * 0.65 : dCam, (!!p.fijo && !this.multitud) || p.esJugador || modoMuestra, this.calidadBaja || !this.sombras, p.lodV2);
         if (lodDeseado !== p.lodV2) {
           this.actualizarAModeloReal(p, lodDeseado);
           swapsLodFrame++;
@@ -2613,7 +2824,17 @@ export class GestorPersonajes {
       }
       // Boca: sílabas mientras habla (de cerca; de lejos no se ve y se queda cerrada)
       const habla = !sinMovimiento && dCam < 22 && this.hablaAhora(p);
-      const abre = habla ? aperturaBoca(this.tiempo, (p.opciones.semilla ?? p.id) + p.id) : 0;
+      if (p.voz?.propia && this.tiempo - p.voz.desde > p.voz.linea.dur + 0.1) {
+        p.voz = undefined;
+        // acabó su frase: baja las manos y se queda escuchando
+        if (p.trasHablar !== undefined && p.fijo) { p.animDestino = p.trasHablar; this.reproducirAnimacion(p, p.trasHablar, 1); }
+      }
+      if (habla && (!p.voz || this.tiempo - p.voz.desde > p.voz.linea.dur + 0.35)) {
+        const n = (p.voz?.n ?? 0) + 1;
+        p.voz = { linea: lineaDeCharla((p.opciones.semilla ?? 0) + p.id, n), desde: this.tiempo, n };
+      }
+      const boca = habla && p.voz ? p.voz.linea.en(this.tiempo - p.voz.desde) : undefined;
+      const abre = !habla ? 0 : p.lodV2 && boca ? Math.min(1, boca.A * 1.4) : aperturaBoca(this.tiempo, (p.opciones.semilla ?? p.id) + p.id);
       p.boca = (p.boca ?? 0) + (abre - (p.boca ?? 0)) * Math.min(1, step * 24);
       if (p.boca < 0.003) p.boca = 0;
       const cara = this.caras.get(p.modelo);
@@ -2632,9 +2853,12 @@ export class GestorPersonajes {
             habla,
             apertura: p.boca ?? 0,
             texto: p.textoHablaV2,
-            emocion: p.emocionV2 ?? (p.estado === "celebrar" ? "sonrisa" : "neutra"),
+            boca,
+            emocion: p.emocionV2 ?? (this.animo && p.equipoId === this.animo.equipoId && !p.esJugador ? this.animo.emocion : undefined) ?? (p.estado === "celebrar" ? "sonrisa" : "neutra"),
           });
-          aplicarExpresionMPFB2(cabV2, estadoFacial, Math.min(1, step * 18));
+          aplicarExpresionMPFB2(cabV2, estadoFacial, Math.min(1, step * 30));
+          const w = (k: string) => cabV2!.morphTargetInfluences![cabV2!.morphTargetDictionary![k]] ?? 0;
+          p.modelo.userData.mueveBoca?.(w("visema_A"), w("visema_A") + w("visema_E") * 0.4 + w("visema_O") * 0.4 + w("visema_F") * 0.4 > 0.05);
         }
       }
       const retrato = this.retratos.get(p.modelo);
@@ -2655,7 +2879,7 @@ export class GestorPersonajes {
           this.animarCerca(p, p.acumDt, !sinMovimiento && !modoMuestra && !this.cabezaAvatarOculta);
           this.aplicarCabezaOculta(p);
         } else {
-          this.animarCerca(p, p.acumDt, !sinMovimiento && !modoMuestra && !p.fijo && !p.asiento && dCam < 16);
+          this.animarCerca(p, p.acumDt, !sinMovimiento && !modoMuestra && ((!p.fijo && !p.asiento) || !!p.cabizbajo || !!p.atiende || !!p.voz) && dCam < 16);
         }
         const flash = this.flashes.get(p.modelo);
         if (flash) {
@@ -2663,6 +2887,12 @@ export class GestorPersonajes {
           const v = a && !sinMovimiento && dCam < 45 ? destelloFlash(a.time, a.getClip().duration) : 0;
           flash.visible = v > 0;
           if (v > 0) flash.scale.setScalar(0.25 + 0.55 * v);
+        }
+        if (p.lodV2 && !p.esJugador && (p.fijo || p.asiento || p.modelo.position.y)) {
+          const peso = (a?: THREE.AnimationAction) => a?.isRunning() ? a.getEffectiveWeight() : 0;
+          const mezcla = Math.min(1, peso(p.acciones.sentado) + peso(p.acciones.sentado_hablar)), escala = p.grupo.scale.y;
+          const apoyo = apoyoSentadoV2(p.opciones.genero === "mujer", escala, p.alturaAsiento ?? (p.asiento ? .5 : .47), mezcla);
+          p.modelo.position.set(0, mezcla ? apoyo.y / escala : 0, mezcla ? apoyo.z / escala : 0);
         }
         if (p.usaGlb && !p.lodV2 && !p.esJugador && (p.fijo || p.asiento || p.modelo.position.z)) {
           const peso = (a?: THREE.AnimationAction) => a?.isRunning() ? a.getEffectiveWeight() : 0;

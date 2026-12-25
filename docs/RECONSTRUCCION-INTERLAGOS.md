@@ -147,7 +147,7 @@ Los puentes y el bosque los ven todos los jugadores. Las gradas no se han tocado
 Los dos pórticos se dibujan con y sin la reconstrucción, desde que la PR #272 cambió cómo los coloca el motor.
 
 - **Bosque**: se han quitado los dos corredores (620–1460 y 2420–3160 m). En la foto hay hierba junto a la valla. A la izquierda de la Reta Oposta sí hay árboles, pero detrás de un camino. **El efecto es pequeño**: entre 620 y 1460 m quedan 42 árboles a menos de 25 m del eje, cuando había 35, aunque más bajos. Los que quedan los siembra el motor con la máscara de bosque de OpenStreetMap, y no se pueden quitar desde los datos.
-- **Gradas**: vistas en planta, coinciden las de la recta y la larga de la subida. Falta la descubierta de fuera de la curva 3 (580–690 m).
+- **Gradas**: vistas en planta, coinciden las de la recta y la larga de la subida. La descubierta de fuera de la curva 3 está puesta desde el 24-12-2026 (522–662 m, a 25 m del asfalto).
 
 ## Comprobaciones
 

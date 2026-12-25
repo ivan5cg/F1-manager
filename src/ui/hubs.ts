@@ -1,9 +1,10 @@
 import { cargarPaddock3d } from "./precarga3d";
+import { reaccionDe, type ResultadoPropio } from "../paddock/reacciones";
 import type { SessionSnapshot } from "../sim/snapshot";
-import { abrirReunion, necesitaReunion } from "./reunion";
-import { abrirFabrica } from "./fabrica";
-import { TEAMS, BASE_TEAMS, CIRCUITS, ROUNDS, DRIVERS, getTrack, calendarOf, ensureAeroPkgs, CALENDARS, person, useSeason, circuitOf } from "./data";
-import { $, esc, fmtDate, sheet, flagHtml, setBack } from "./common";
+const necesitaReunion = (s: SeasonState | null | undefined) => { const st = s?.weekend; return !!s && !!st && !st.preseason && !st.reunion && new Weekend(st, getTrack(st.circuitId), TEAMS, s.playerTeam).nextKind() === "RACE"; };
+import { TEAMS, BASE_TEAMS, BASE_TEAMS_2027, ATR_2026, CIRCUITS, ROUNDS, DRIVERS, getTrack, calendarOf, ensureAeroPkgs, CALENDARS, CALENDARIO_2027, person, useSeason, circuitOf } from "./data";
+import { $, esc, fmtDate, sheet, flagHtml, setBack, confirmSheet, alertSheet, hayWebGL2 } from "./common";
+import { abrirAjustes } from "./ajustes";
 import { isClassified, SeasonState, driverStandings, teamStandings, personId } from "../sim/season";
 import { construirContextoPartida, type ContextoPartida } from "../paddock/partida";
 import { Weekend, sprintLapsOf } from "../sim/weekend";
@@ -13,7 +14,6 @@ import {
   encuentrosDe,
   aplicarEncuentro,
   aplicarSetupTecnicoPaddock,
-  verificarFaltaPrensaJueves,
   asomarseGarajeRival,
   charlarConIngeniero,
   animarMecanicos,
@@ -33,7 +33,6 @@ import { GP_SLOT, hasSession, saveSeason, loadSeason, slotList, getActiveSlot, d
 import { syncMood } from "./vestuario";
 import { galaHtml, galaOf } from "./ritual";
 import { settlePkg } from "./tunel";
-import { abrirRuedaPrensa } from "./ruedaPrensa";
 import { tocaRuedaPrensa } from "../sim/ruedaPrensa";
 import {
   type Nav,
@@ -49,12 +48,12 @@ import {
   weekendLongRuns,
   longRunsPanel,
   nextSteps,
+  resumenSalas,
   tarjetasSalasHtml,
   wireTarjetasSalas,
   barraRapidaHtml,
   wireBarraRapida,
   abrirSala,
-  resumenSalas,
   type SalaId,
 } from "./salas";
 import { empezarFueraDeTemporada, fueraDeTemporada3d, abrirTestBarcelona } from "./finTemporada";
@@ -81,9 +80,9 @@ function chooseSlot(what: string, onPick: (slot: number) => void) {
   const { el, close } = sheet(`<div class="row"><b class="up grow">${esc(what)}</b><button data-close>Cancelar</button></div>
     <div class="small dim" style="margin:4px 0 8px">Las ${SLOTS} partidas están ocupadas. ¿Cuál sustituyes? Se borra entera (si la quieres guardar, expórtala antes).</div>
     ${list.map(({ slot, season }) => { const t = seasonTeam(season!); return `<div class="slotrow"><span class="slotn">${slot}</span>${seasonMark(season!, 28)}<div class="grow"><b>${esc(t.name)}</b><br><span class="small dim">${slotWhere(season!)}</span></div><button data-over="${slot}">Sustituir</button></div>`; }).join("")}`);
-  el.querySelectorAll<HTMLButtonElement>("[data-over]").forEach((b) => (b.onclick = () => {
+  el.querySelectorAll<HTMLButtonElement>("[data-over]").forEach((b) => (b.onclick = async () => {
     const n = Number(b.dataset.over);
-    if (!confirm(`¿Borrar la partida ${n} (${seasonTeam(list[n - 1].season!).name})?`)) return;
+    if (!(await confirmSheet(`¿Borrar la partida ${n} (${seasonTeam(list[n - 1].season!).name})?`, "Sustituir"))) return;
     close();
     onPick(n);
   }));
@@ -106,7 +105,7 @@ export function startScreen(nav: Nav, notice = "") {
   <div style="padding-bottom:16px">
     <div class="hero"><canvas id="herocv" aria-hidden="true"></canvas>
       <div class="herolive" id="herolive"></div>
-      <div class="herotxt"><span class="kick">Temporada 2026</span><h1>Muro de Boxes</h1><div>${ROUNDS.length} o ${CALENDARS.completa.ids.length} grandes premios. Tú decides en el muro.</div></div>
+      <div class="herotxt"><span class="kick">Temporada 2027</span><h1>Muro de Boxes</h1><div>${ROUNDS.length} o ${CALENDARIO_2027.ids.length} grandes premios. Tú decides en el muro.</div></div>
     </div>
     <div id="instslot"></div>
     ${any && isSafariLike() && !installed() && !loadPrefs().sinAvisoSafari ? `<div class="notice" id="safari"><div class="grow small">Instala el juego en la pantalla de inicio (Compartir → «Añadir a pantalla de inicio») o exporta la partida: Safari borra los datos de las webs que no se usan en 7 días.</div><button id="safarix" aria-label="No volver a mostrar">✕</button></div>` : ""}
@@ -122,10 +121,10 @@ export function startScreen(nav: Nav, notice = "") {
       <div class="small dim" style="padding:6px 10px">Las partidas se guardan en este navegador. Para no perderlas o llevarlas a otro dispositivo, expórtalas (⋯) e impórtalas allí.<span id="stuse"></span></div>
     </div></div>` : ""}
     <div class="panel"><div class="hd"><span class="t">Nueva temporada</span></div><div class="bd">
-      <div class="row small" style="gap:6px;margin-bottom:4px"><span class="dim">Calendario</span><div class="seg grow" id="calseg" style="margin:0">${(["corta", "completa"] as const).map((k) => `<button data-cal="${k}" class="${(loadPrefs().calendario ?? "corta") === k ? "on" : ""}">${k === "corta" ? `Corto · ${ROUNDS.length} GP` : `Completo · ${CALENDARS.completa.ids.length} GP`}</button>`).join("")}</div></div>
-      <div class="small dim" style="margin-bottom:8px">El corto es una minitemporada de ${ROUNDS.length} carreras; el completo, el calendario real de 2026, con seis sprints.</div>
+      <div class="row small" style="gap:6px;margin-bottom:4px"><span class="dim">Calendario</span><div class="seg grow" id="calseg" style="margin:0">${(["corta", "completa"] as const).map((k) => `<button data-cal="${k}" class="${(loadPrefs().calendario ?? "corta") === k ? "on" : ""}">${k === "corta" ? `Corto · ${ROUNDS.length} GP` : `Completo · ${CALENDARIO_2027.ids.length} GP`}</button>`).join("")}</div></div>
+      <div class="small dim" style="margin-bottom:8px">El corto es una minitemporada de ${ROUNDS.length} carreras; el completo, el calendario oficial de 2027 (${CALENDARIO_2027.ids.length} GP, 10 sprints). Arrancas en el invierno post-Abu Dabi 2026.</div>
       <div class="newcards">
-        <button class="newcard" id="real"><b>Equipo real</b><span>Uno de los 11 equipos de 2026, tal cual: desde los que aspiran a ganar hasta el farolillo rojo.</span></button>
+        <button class="newcard" id="real"><b>Equipo real</b><span>Uno de los 11 equipos de 2027, partiendo de su rendimiento real al cierre de 2026 y su cuota ATR.</span></button>
         <button class="newcard" id="build"><b>Crea tu equipo</b><span>Ficha pilotos, jefe, técnico y motor con 100 M de techo de gasto, y gestiona las unidades de potencia.</span></button>
       </div>
     </div></div>
@@ -158,7 +157,7 @@ export function startScreen(nav: Nav, notice = "") {
   const offInstall = onInstallChange(() => { if (!renderInstall()) offInstall(); });
   $("#build").onclick = () => chooseSlot("Nueva temporada", (slot) => nav.build(slot));
   $("#scen").onclick = () => nav.scenarios();
-  $("#gpnew").onclick = () => { if (gpSave && !gpSave.rounds.length && !confirm("¿Empezar otro gran premio? El que tienes a medias se borra.")) return; nav.gp(); };
+  $("#gpnew").onclick = async () => { if (gpSave && !gpSave.rounds.length && !(await confirmSheet("¿Empezar otro gran premio? El que tienes a medias se borra.", "Empezar otro"))) return; nav.gp(); };
   const gpo = document.getElementById("gpopen");
   if (gpo) gpo.onclick = () => nav.openGp();
   document.querySelectorAll<HTMLElement>("[data-open]").forEach((b) => (b.onclick = () => nav.open(Number(b.dataset.open))));
@@ -170,10 +169,10 @@ export function startScreen(nav: Nav, notice = "") {
     inp.value = "";
     if (!f) return;
     const chk = checkImport(await f.text());
-    if (!chk.ok) { alert(chk.why); return; }
+    if (!chk.ok) { void alertSheet(chk.why); return; }
     const t = seasonTeam(chk.season);
     chooseSlot("Importar partida", (slot) => {
-      if (!importInto(slot, chk.file)) { alert("No se ha podido guardar: el navegador no deja más espacio."); return; }
+      if (!importInto(slot, chk.file)) { void alertSheet("No se ha podido guardar: el navegador no deja más espacio."); return; }
       startScreen(nav, `Importada en la partida ${slot}: ${esc(t.name)}, ${slotWhere(chk.season)}.`);
     });
   };
@@ -202,38 +201,39 @@ function slotSheet(nav: Nav, slot: number) {
       <button data-m="delete"><b>Borrar partida</b><span>No se puede deshacer</span></button>
     </div>`);
   el.querySelector<HTMLButtonElement>('[data-m="export"]')!.onclick = () => { exportarPartida(slot); close(); };
-  el.querySelector<HTMLButtonElement>('[data-m="delete"]')!.onclick = () => {
-    if (!confirm(`¿Borrar la partida ${slot} (${t.name})? No se puede deshacer.`)) return;
+  el.querySelector<HTMLButtonElement>('[data-m="delete"]')!.onclick = async () => {
+    if (!(await confirmSheet(`¿Borrar la partida ${slot} (${t.name})? No se puede deshacer.`, "Borrar"))) return;
     deleteSlot(slot);
     close();
     nav.home();
   };
 }
 
-/** Elegir equipo real para una temporada nueva: ninguno marcado de antemano. */
+/** Elegir equipo real para una temporada nueva (arranque post-Abu Dhabi 2026 → 2027). */
 export function teamPickerScreen(nav: Nav, slot: number) {
   let pick: string | null = null;
-  const BT = BASE_TEAMS;
+  const BT = BASE_TEAMS_2027;
   const rank = (key: "agarre" | "potencia", t: TeamDef) => 1 + BT.filter((o) => o[key] > t[key]).length;
   const gMin = Math.min(...BT.map((t) => t.agarre)), gMax = Math.max(...BT.map((t) => t.agarre));
+  const atrOf = (id: string) => Math.round(70 + (50 * Math.max(0, ATR_2026.indexOf(id))) / Math.max(1, ATR_2026.length - 1));
   const level = (t: TeamDef) => { const r = rank("agarre", t); return r <= 2 ? "Aspira a ganar" : r <= 4 ? "Podios a tiro" : r <= 7 ? "Zona de puntos" : r <= 9 ? "Puntuar es un premio" : "Farolillo rojo"; };
   const render = () => {
     const y = window.scrollY;
     const chosen = BT.find((t) => t.id === pick);
     app().innerHTML = `
     <div style="padding-bottom:8px">
-      <div class="panel"><div class="hd"><span class="t">Elige equipo</span><button id="back">Volver</button></div><div class="bd small">
-        Llevas a sus dos pilotos todo el año con el coche que tiene. Cuanto más abajo, más difícil: puntuar con los últimos ya es un éxito.
+      <div class="panel"><div class="hd"><span class="t">Elige equipo · Post-Abu Dabi 2026</span><button id="back">Volver</button></div><div class="bd small">
+        Partes con el rendimiento real de cierre de 2026 y la cuota FIA ATR que obtuvo el equipo en Constructores 2026 para diseñar el coche de 2027 en invierno.
       </div></div>
       <div class="panel"><div class="bd" style="padding:0">
-        ${BT.map((t) => `<div class="list-item" data-team="${t.id}" style="cursor:pointer;${pick === t.id ? "background:rgba(225,6,0,.22)" : ""}">
+        ${BT.map((t) => `<div class="list-item${pick === t.id ? " sel" : ""}" data-team="${t.id}" style="cursor:pointer">
           <span class="teamdot" style="background:${t.color};height:40px;width:6px"></span>
           <span class="hpair">${t.pilotos.map((p) => helmetSvg(t.color, p.numero, p.abrev, 30, p.nombre)).join("")}</span>
-          <div class="grow"><b class="up">${esc(t.nombre)}</b> <span class="dim small">· motor ${esc(t.motor)}</span><br><span class="small">${t.pilotos.map((p) => `#${p.numero} ${esc(p.nombre)}`).join(" · ")}</span>
-            <div class="row small" style="gap:6px;margin-top:3px"><span class="lvl"><i style="width:${Math.round(12 + (88 * (t.agarre - gMin)) / (gMax - gMin))}%"></i></span><span class="dim">coche ${ord(rank("agarre", t))} · motor ${ord(rank("potencia", t))} · <span class="${rank("agarre", t) <= 4 ? "green" : rank("agarre", t) >= 8 ? "yellow" : ""}">${level(t)}</span></span></div></div>
+          <div class="grow"><b class="up">${esc(t.nombre)}</b> <span class="dim small">· motor ${esc(t.motor)} · ATR ${atrOf(t.id)} %</span><br><span class="small">${t.pilotos.map((p) => `#${p.numero} ${esc(p.nombre)}`).join(" · ")}</span>
+            <div class="row small" style="gap:6px;margin-top:3px"><span class="lvl"><i style="width:${Math.round(12 + (88 * (t.agarre - gMin)) / (gMax - gMin))}%"></i></span><span class="dim">coche ${ord(rank("agarre", t))} · ICE ${ord(rank("potencia", t))} · <span class="${rank("agarre", t) <= 4 ? "green" : rank("agarre", t) >= 8 ? "yellow" : ""}">${level(t)}</span></span></div></div>
           <span class="small" style="width:14px">${pick === t.id ? "✔" : ""}</span></div>`).join("")}
       </div></div>
-      <div class="sticky-cta"><button class="red big-cta" id="go" ${chosen ? "" : "disabled"}>${chosen ? `Empezar con ${esc(chosen.nombre)}` : "Elige un equipo"}</button></div>
+      <div class="sticky-cta"><button class="red big-cta" id="go" ${chosen ? "" : "disabled"}>${chosen ? `Planificar invierno 2027 con ${esc(chosen.nombre)}` : "Elige un equipo"}</button></div>
     </div>`;
     window.scrollTo(0, y);
     document.querySelectorAll<HTMLElement>("[data-team]").forEach((el) => (el.onclick = () => { pick = el.dataset.team!; render(); }));
@@ -261,11 +261,11 @@ export function seasonScreen(nav: Nav, s: SeasonState) {
 
   app().innerHTML = `
   <div class="has-qbar">
-    <div class="panel"><div class="hd"><span class="t">${s.equipo ? teamCrest(s.equipo, 18) + " " : ""}Temporada ${yearOf(s)} · ${esc(myTeam.nombre)}</span><button id="home">Inicio</button></div><div class="bd">
+    <div class="panel"><div class="hd"><span class="t">${s.equipo ? teamCrest(s.equipo, 18) + " " : ""}Temporada ${yearOf(s)} · ${esc(myTeam.nombre)}</span><button id="sea-aj" title="Ajustes">⚙️</button><button id="home" style="margin-left:4px">Inicio</button></div><div class="bd">
       ${done ? `<div class="champ">${helmetSvg(champ!.team.color, champ!.d.numero, champ!.d.abrev, 72, champ!.d.nombre)}<div><span class="kick">Campeón del mundo</span><h1>🏆 ${esc(champ!.d.nombre)}</h1><div class="dim">${esc(champ!.team.nombre)} · ${ds[0].points} puntos</div></div></div>` : `<div style="display:grid;gap:8px"><button class="red big-cta" id="go">${flagOf(ROUNDS_S[s.round])} ${s.weekend && s.weekend.round === s.round + 1 && s.weekend.next > 0 ? "Seguir en el" : "Ir al"} ${esc(CIRCUITS[ROUNDS_S[s.round]].gp)}</button>${!s.gp ? `<button id="fab-go">🏭 Ir a la fábrica (túnel, motor y taller)</button>` : ""}</div>`}
       ${s.rounds.length ? `<div class="small" style="margin-top:8px">${esc(myTeam.nombre)}: <b>${ord(myPos)}</b> de constructores con ${ts[myPos - 1].points} pts · ${mine.map(({ x, i }) => `${esc(DRIVERS[x.id].d.abrev)} ${ord(i + 1)} (${x.points})`).join(" · ")}</div>` : `<div class="small dim" style="margin-top:6px">Ronda ${Math.min(s.round + 1, ROUNDS_S.length)} de ${ROUNDS_S.length} · ${esc(myTeam.nombre)}</div>`}
     </div></div>
-    ${preReady ? `<div class="notice" id="prenote"><div class="grow small">${flagHtml("🇪🇸")} <b>Test de Pretemporada · Barcelona (8 h)</b> listo en la Oficina técnica antes del GP 1.</div>${fueraDeTemporada3d() ? `<button id="pre3d" title="Ir al paddock de Barcelona">Paddock 3D</button>` : ""}<button class="yellow" id="preopen">Abrir</button></div>` : ""}
+    ${preReady ? `<div class="notice" id="prenote"><div class="grow small">${flagHtml(yearOf(s) >= 2027 ? "🇧🇭" : "🇪🇸")} <b>Test de Pretemporada · ${yearOf(s) >= 2027 ? "Baréin (9 h)" : "Barcelona (8 h)"}</b> listo en la Oficina técnica antes del GP 1.</div>${fueraDeTemporada3d() ? `<button id="pre3d" title="Ir al paddock del test">Paddock 3D</button>` : ""}<button class="yellow" id="preopen">Abrir</button></div>` : ""}
     ${exportDue(getActiveSlot(), s.rounds.length) ? `<div class="notice" id="expnote"><div class="grow small">Llevas ${s.rounds.length} carreras sin copia de seguridad. Como el juego no está instalado, el navegador podría borrar la partida: expórtala a un archivo.</div><button id="expnow">Exportar</button><button id="expx" title="No volver a recordarlo" aria-label="No volver a recordarlo">✕</button></div>` : ""}
     <div id="salas-host"></div>
     ${done ? `${galaHtml(galaOf(s), yearOf(s))}<div style="padding:0 10px 8px;display:grid;gap:8px"><button class="red big-cta" id="nextyear">Empezar la temporada ${yearOf(s) + 1}</button><button id="again">Otra partida</button></div>` : ""}
@@ -278,21 +278,23 @@ export function seasonScreen(nav: Nav, s: SeasonState) {
     if (!host || !qhost) return;
     if (s.preseason?.done) document.getElementById("prenote")?.remove();
     if (!exportDue(getActiveSlot(), s.rounds.length)) document.getElementById("expnote")?.remove();
-    host.innerHTML = tarjetasSalasHtml(s, "temporada");
+    const res = resumenSalas(s, "temporada");
+    host.innerHTML = tarjetasSalasHtml(s, "temporada", null, res);
     wireTarjetasSalas(host, nav, s, null, refreshHub);
-    qhost.innerHTML = barraRapidaHtml(s, "temporada");
+    qhost.innerHTML = barraRapidaHtml(s, "temporada", null, res);
     wireBarraRapida(qhost, nav, s, "temporada", null, refreshHub);
   };
   refreshHub();
 
   setBack(() => nav.home());
   $("#home").onclick = () => nav.home();
+  const sa = document.getElementById("sea-aj"); if (sa) sa.onclick = () => abrirAjustes();
   if (!done) {
     prepararEntradaPaddock($("#go"));
     $("#go").onclick = () => empezarFinDeSemana(nav, s);
   }
   const fg = document.getElementById("fab-go");
-  if (fg) fg.onclick = () => abrirFabrica(nav, s, () => nav.season());
+  if (fg) fg.onclick = () => void import("./fabrica").then((m) => m.abrirFabrica(nav, s, () => nav.season()));
   else {
     $("#again").onclick = () => nav.home();
     const ny = document.getElementById("nextyear");
@@ -305,7 +307,7 @@ export function seasonScreen(nav: Nav, s: SeasonState) {
   const en = document.getElementById("expnow");
   if (en) en.onclick = () => { exportarPartida(getActiveSlot()); document.getElementById("expnote")?.remove(); refreshHub(); };
   const ex = document.getElementById("expx");
-  if (ex) ex.onclick = () => { if (!confirm("¿No volver a recordar que exportes las partidas?")) return; const p = loadPrefs(); p.sinRecordatorio = true; savePrefs(p); document.getElementById("expnote")?.remove(); refreshHub(); };
+  if (ex) ex.onclick = async () => { if (!(await confirmSheet("¿No volver a recordar que exportes las partidas?", "Ocultar aviso"))) return; const p = loadPrefs(); p.sinRecordatorio = true; savePrefs(p); document.getElementById("expnote")?.remove(); refreshHub(); };
 }
 
 // -------------------------------------------------------------- fin de semana (paddock 3D o respaldo 2D por salas)
@@ -356,7 +358,19 @@ function contextoPartidaDe(s: SeasonState): ContextoPartida {
     nombre: d.d.nombre,
     moral: s.weekend?.moral?.[d.id] ?? 60,
   }));
-  return construirContextoPartida({ rondas: s.rounds.length, pilotos, constructores, equipoJugador: s.playerTeam, ultimaCarrera, moral });
+  const partida = construirContextoPartida({ rondas: s.rounds.length, pilotos, constructores, equipoJugador: s.playerTeam, ultimaCarrera, moral });
+  // lo último que ha pasado en pista: la clasificación o la sprint de este fin de semana o, recién llegados, la carrera anterior
+  const st = s.weekend;
+  const mios = (rows: ResultRow[] | undefined, nombre: (id: number) => string): ResultadoPropio[] => (rows ?? [])
+    .filter((r) => DRIVERS[r.id]?.team.id === s.playerTeam)
+    .map((r) => ({ nombre: nombre(r.id), pos: isClassified(r) || r.status === "ok" ? r.pos : null }));
+  partida.reaccion = reaccionDe({
+    posicionPropia: partida.posicionPropia,
+    clasificacion: mios(st?.results.Q, (id) => DRIVERS[id].d.nombre),
+    sprint: mios(st?.results.SPRINT, (id) => DRIVERS[id].d.nombre),
+    carrera: ultima?.race?.length && !st?.next ? { gp: (CIRCUITS[ultima.circuitId]?.gp ?? "").replace("Gran Premio de ", ""), pilotos: mios(ultima.race, (id) => person(personId(s, ri, id)).d.nombre) } : undefined,
+  });
+  return partida;
 }
 
 export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot | null = null, forzar2d = false) {
@@ -367,7 +381,7 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
     asegurarEstadoPaddock(s);
     if (tocaRuedaPrensa(s)) {
       const modo = forzar2d || (loadPrefs().paddock ?? "3d") !== "3d" || !soportaWebGL2Rapido() ? "2d" as const : undefined;
-      abrirRuedaPrensa(s, () => weekendScreen(nav, s, pending, forzar2d), { modo });
+      void import("./ruedaPrensa").then((m) => m.abrirRuedaPrensa(s, () => weekendScreen(nav, s, pending, forzar2d), { modo }));
       return;
     }
   }
@@ -405,10 +419,6 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
       : 0;
     const lluvia = aguaPista >= 0.35 || (nextOl?.rain ?? 0) >= 0.45;
     const gpCorto = def.gp.replace("Gran Premio de ", "GP de ");
-    const ganadorRow = st.results.RACE?.[0];
-    const equipoGanador = ganadorRow ? DRIVERS[ganadorRow.id]?.team.id : undefined;
-    const faltaPrensa = verificarFaltaPrensaJueves(s, momento);
-    if (faltaPrensa.aplicada) saveSeason(s);
     const encuentros = encuentrosDe(s, momento, st.seed, TEAMS, st, { def });
     const dialogosUsados = new Set<string>(pdk.dialogosUsados);
     const jefeJugador = jefeDelJugador(s);
@@ -420,11 +430,16 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
         const texto = quedan.length === 1
           ? `${nombres} quiere hablar contigo. Si lanzas la sesión ahora, esa charla se pierde. ¿Lanzar igualmente?`
           : `${nombres} quieren hablar contigo. Si lanzas la sesión ahora, esas charlas se pierden. ¿Lanzar igualmente?`;
-        if (!confirm(texto)) return;
-        for (const e of quedan) aplicarEncuentro(s, e, -1, st.seed);
-        pdk.dialogosUsados = [...dialogosUsados];
-        syncMood(s);
-        saveSeason(s);
+        void confirmSheet(texto, "Lanzar sesión").then((ok) => {
+          if (!ok) return;
+          for (const e of quedan) aplicarEncuentro(s, e, -1, st.seed);
+          pdk.dialogosUsados = [...dialogosUsados];
+          syncMood(s);
+          saveSeason(s);
+          fijarGuardaSesion(null);
+          lanzar();
+        });
+        return;
       }
       fijarGuardaSesion(null);
       lanzar();
@@ -442,7 +457,7 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
         equipoPropio: s.equipo,
         ordenConstructores,
         partida: contextoPartidaDe(s),
-        titulo: `Paddock 3D · ${gpCorto}`,
+        titulo: gpCorto,
         circuitoId: st.circuitId,
         circuitoNombre: gpCorto,
         hora,
@@ -453,7 +468,6 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
         weather: cond.weather,
         aguaPista,
         calidadInicial,
-        equipoGanador,
         semilla: st.seed,
         encuentros,
         dialogosUsados,
@@ -464,12 +478,10 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
           pr.camaraPaddock = vista;
           savePrefs(pr);
         },
-        avisoInicial: faltaPrensa.aplicada
-          ? `Faltaste a la rueda de prensa del jueves · Prensa ${faltaPrensa.deltaRep}`
-          : necesitaReunion(s) ? "Antes de la carrera: el equipo te espera en el hospitality para la reunión de estrategia" : undefined,
+        avisoInicial: necesitaReunion(s) ? "Antes de la carrera: el equipo te espera en el hospitality para la reunión de estrategia" : undefined,
         // la reunión de estrategia empieza al entrar en el hospitality (o al pulsar «Carrera»)
         alEntrarInterior: (id) => (id === "hospitality_baja" && necesitaReunion(s)
-          ? () => { fijarGuardaSesion(null); abrirReunion(s, () => nav.session("RACE"), () => weekendScreen(nav, s, pending)); }
+          ? () => { fijarGuardaSesion(null); void import("./reunion").then((m) => m.abrirReunion(s, () => nav.session("RACE"), () => weekendScreen(nav, s, pending))); }
           : null),
         onResolverEncuentro: (enc, opcionIdx) => {
           const res = aplicarEncuentro(s, enc, opcionIdx, st.seed);
@@ -516,6 +528,7 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
         onCitar: (nombre, equipoId) => {
           const rival = TEAMS.find((t) => t.id === equipoId);
           if (!rival) return "No encuentras a nadie con ese nombre.";
+          if (s.gp) return "Los tanteos de mercado solo están disponibles en el modo temporada.";
           const res = citarParaTantear(s, team, rival, nombre, st.seed, momento);
           syncMood(s);
           saveSeason(s);
@@ -555,20 +568,12 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
           return out;
         },
         onAbrirSala: (sala, seccion, onClose) => {
-          const handle = abrirSala(sala, nav, s, {
+          abrirSala(sala, nav, s, {
             pending,
             seccion,
             onChange: () => { refrescarBarra(); },
+            onClose: () => { refrescarBarra(); onClose?.(); },
           });
-          // Detectar cuando la hoja se cierra (botón Cerrar, fondo o tecla atrás)
-          const obs = new MutationObserver(() => {
-            if (!handle.el.isConnected) {
-              obs.disconnect();
-              refrescarBarra();
-              onClose?.();
-            }
-          });
-          obs.observe(document.body, { childList: true });
         },
       });
       })
@@ -586,14 +591,14 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
   };
 
   // Respetar el ajuste «Paddock 3D o salas 2D» al entrar al fin de semana
-  if (!forzar2d && (loadPrefs().paddock ?? "3d") === "3d" && soportaWebGL2Rapido()) {
+  if (!forzar2d && (loadPrefs().paddock ?? "3d") === "3d" && hayWebGL2()) {
     abrirPaddock3d();
     return;
   }
 
   app().innerHTML = `
   <div class="has-qbar">
-    <div class="panel"><div class="hd"><span class="t">${s.gp ? "Gran premio" : `Ronda ${st.round}`} · ${flagHtml(def.bandera)} ${esc(def.pais)}</span><button id="wk-pdk3d" title="Abrir el paddock 3D">Paddock 3D</button><button id="back" style="margin-left:4px">${s.gp ? "Inicio" : "Temporada"}</button></div><div class="bd gphero${lightAt(heroClock) === "noche" ? " night" : ""}" style="background:${skyGradient(heroClock, heroGloom)}">
+    <div class="panel"><div class="hd"><span class="t">${s.gp ? "Gran premio" : `Ronda ${st.round}`} · ${flagHtml(def.bandera)} ${esc(def.pais)}</span><button id="wk-aj" title="Ajustes">⚙️</button><button id="wk-pdk3d" title="Abrir el paddock 3D" style="margin-left:4px">Paddock 3D</button><button id="back" style="margin-left:4px">${s.gp ? "Inicio" : "Temporada"}</button></div><div class="bd gphero${lightAt(heroClock) === "noche" ? " night" : ""}" style="background:${skyGradient(heroClock, heroGloom)}">
       <canvas id="mini"></canvas>
       <div class="gpt"><h1>${esc(def.gp)}</h1>
       <div>${esc(def.nombre)} · ${(track.length / 1000).toFixed(3)} km · ${def.vueltas} vueltas${st.sprint ? ` · <span class="yellow">sprint (${sprintLapsOf(def, track.length)} v)</span>` : ""} · ${fmtDate(circuitOf(s, st.circuitId).fecha)}</div></div>
@@ -613,6 +618,7 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
       </div>
     </div></div>` : ""}
     <div id="wk-tips-host"></div>
+    <div id="wk-pdk2d-host"></div>
     <div id="salas-host"></div>
   </div>
   <div id="qbar-host"></div>`;
@@ -629,6 +635,33 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
       const tips = nextSteps(wkNow, team, wkNow.entrants().filter((e) => e.player), wkNow.outlook(team.meteo));
       tipsHost.innerHTML = tips.length ? `<div class="panel"><div class="hd"><span class="t">¿Y ahora qué?</span></div><div class="bd small">${tips.map((t) => `<div class="tip">${t}</div>`).join("")}</div></div>` : "";
     }
+    const p2dHost = document.getElementById("wk-pdk2d-host");
+    if (p2dHost) {
+      const mom = momentoDe(st);
+      const encs = encuentrosDe(s, mom, st.seed, TEAMS, st, { def }).filter((e) => e.resuelto === undefined && !(s.gp && e.tipo === "jefe_rival"));
+      p2dHost.innerHTML = `<div class="panel"><div class="hd"><span class="t">🏁 Paddock (2D)</span><span class="small dim">${encs.length ? `${encs.length} charla${encs.length > 1 ? "s" : ""}` : "al día"}</span></div><div class="bd">
+        <div class="row" style="gap:6px;flex-wrap:wrap">
+          <button type="button" class="small" data-p2d="ing">📐 Ingeniero</button>
+          <button type="button" class="small" data-p2d="mec">🔧 Mecánicos</button>
+          <button type="button" class="small" data-p2d="p0">🧢 ${esc(team.pilotos[0]?.abrev ?? "P1")}</button>
+          ${team.pilotos[1] ? `<button type="button" class="small" data-p2d="p1">🧢 ${esc(team.pilotos[1].abrev)}</button>` : ""}
+          ${!s.gp ? `<button type="button" class="small" data-p2d="tan">🤝 Tantear rival</button>` : ""}
+        </div>
+        <div id="p2d-msg" class="small dim" style="margin-top:6px"></div>
+      </div></div>`;
+      const say2d = (m: string) => { const el = document.getElementById("p2d-msg"); if (el) el.textContent = m; };
+      p2dHost.querySelectorAll<HTMLButtonElement>("[data-p2d]").forEach((b) => (b.onclick = () => {
+        const k = b.dataset.p2d!;
+        if (k === "ing") { const r = charlarConIngeniero(s, team, s.weekend, mom); saveSeason(s); say2d(r.mensaje); }
+        else if (k === "mec") { const r = animarMecanicos(s, team); syncMood(s); saveSeason(s); say2d(r.mensaje); }
+        else if (k === "p0" || k === "p1") { const r = charlarConPiloto(s, team, k === "p1" ? 1 : 0); syncMood(s); saveSeason(s); say2d(r.mensaje); }
+        else if (k === "tan" && !s.gp) {
+          const rv = TEAMS.find((t) => t.id !== team.id);
+          const pil = rv?.pilotos[0];
+          if (rv && pil) { const r = citarParaTantear(s, team, rv, pil.nombre, st.seed, mom); saveSeason(s); say2d(r.mensaje); }
+        }
+      }));
+    }
     host.innerHTML = tarjetasSalasHtml(s, "finde", pending);
     wireTarjetasSalas(host, nav, s, pending, refreshHub);
     qhost.innerHTML = barraRapidaHtml(s, "finde", pending);
@@ -639,6 +672,7 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
   setBack(() => (s.gp ? nav.home() : nav.season()));
   $("#back").onclick = () => (s.gp ? nav.home() : nav.season());
   $("#wk-pdk3d").onclick = abrirPaddock3d;
+  const wkAj = document.getElementById("wk-aj"); if (wkAj) wkAj.onclick = () => abrirAjustes(() => { if ((loadPrefs().paddock ?? "3d") === "3d" && hayWebGL2()) abrirPaddock3d(); else refreshHub(); });
   if (next && pending) $("#resume").onclick = () => nav.session(pending.kind, pending);
   else if (next) {
     $("#play").onclick = () => nav.session(next);
@@ -646,7 +680,7 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
       const what = isRaceKind(next)
         ? `¿Simular ${SESSION_NAMES[next].toLowerCase()} sin entrar? El equipo elige la estrategia y lleva a tus pilotos (paradas, neumáticos y lluvia).`
         : `¿Simular ${SESSION_NAMES[next].toLowerCase()} sin entrar? El equipo lleva el programa de tus pilotos.`;
-      if (confirm(what)) nav.simulate(next);
+      void confirmSheet(what, "Simular").then((ok) => { if (ok) nav.simulate(next); });
     };
   }
 }

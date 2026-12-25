@@ -37,9 +37,7 @@ export interface CocheEsc {
   paradas?: number; // si no, una por tanda anterior
   fuera?: string; // ya ha abandonado: por qué
   fueraV?: number; // en qué vuelta
-  parar?: Compound; // su equipo le llama a boxes nada más empezar (lo que hizo en la carrera real)
   fondo?: number; // daño en el fondo (fracción de agarre)
-  aleron?: number; // alerón dañado (fracción de agarre)
 }
 
 /** Un rival al que su equipo llama a boxes con el coche de seguridad, salvo que `salvo` (tu piloto) pare antes: entonces
@@ -52,7 +50,6 @@ export interface LluviaEsc { en: number; mmh: number; dura: number }
 export type ObjetivoEsc = { txt: string } & (
   | { tipo: "pos"; k: string; max: number } // terminar en ese puesto o mejor
   | { tipo: "margen"; k: string; s: number } // ganar con al menos esos segundos
-  | { tipo: "delante"; k: string; de: string } // terminar por delante de otro (o que él no termine)
   | { tipo: "campeon"; k: string; puntos: Record<string, number>; victorias: Record<string, number> }
   | { tipo: "todos"; de: ObjetivoEsc[] }
 );
@@ -269,7 +266,6 @@ function warp(sess: Session, def: EscenarioDef, idOf: Map<string, number>, agua:
     c.fuel = sess.fuelLap(c) * Math.max(0, def.vueltas - done) * (c.player ? 1 : rng.range(0.99, 1.01)) + (c.player ? 0.5 : 0.8);
     c.soc = c.socAvg = SOC_MAX * 0.7;
     c.floor = cs.fondo ?? 0;
-    c.wing = cs.aleron ?? 0;
     c.conf = 0;
     c.launch = undefined;
     c.drs = false; c.drsEligible = false;
@@ -285,7 +281,6 @@ function warp(sess: Session, def: EscenarioDef, idOf: Map<string, number>, agua:
     c.v = standing ? 0 : sess.track.vref[pi];
     if (standing) { c.gridS = s; sess.rollLaunch(c); sess.formationLap(c); }
     c.plan = planStrategy(sess, c, c.e.knowledge, done, comp, edad, rng.fork());
-    if (cs.parar) c.pitRequest = c.e.sets.find((z) => z.c === cs.parar && z.laps === 0)?.id ?? null;
   }
   const order = runners.map((x) => idOf.get(x.k)!);
   sess.lapOrder = Array.from({ length: (standing ? N - 1 : N) + 1 }, () => [...order]);
@@ -338,7 +333,6 @@ function check(o: ObjetivoEsc, rows: ResultRow[], idOf: Map<string, number>): bo
   switch (o.tipo) {
     case "pos": { const r = fin(o.k); return !!r && r.pos <= o.max; }
     case "margen": { const r = fin(o.k); const b = rows[1]; return !!r && r.pos === 1 && (!b || b.status !== "fin" || b.laps < r.laps || b.time - r.time >= o.s); }
-    case "delante": { const a = fin(o.k), b = fin(o.de); return !!a && (!b || a.pos < b.pos); }
     case "todos": return o.de.every((x) => check(x, rows, idOf));
     case "campeon": return championAfter(o.puntos, o.victorias, rows, idOf) === o.k;
   }

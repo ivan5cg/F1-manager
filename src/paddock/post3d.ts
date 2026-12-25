@@ -10,6 +10,7 @@ import { TexturePass } from "three/addons/postprocessing/TexturePass.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { compilaEfectos } from "../ui/precompila";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 
 const GRADO_SHADER = {
@@ -61,6 +62,8 @@ export interface PostPaddock {
   infoEscena(): { llamadas: number; triangulos: number };
   /** Dibuja la escena con efectos; si no hay efectos, directo a pantalla. */
   render(scene: THREE.Scene, camera: THREE.Camera): void;
+  /** Pide los shaders de la escena para el destino en que se va a dibujar, sin esperarlos (ver precompila.ts). */
+  compila(scene: THREE.Scene, camera: THREE.Camera): void;
   dispose(): void;
 }
 
@@ -70,7 +73,6 @@ export function crearPostPaddock(renderer: THREE.WebGLRenderer, escritorio: bool
   let q = 0;
   let ancho = 2;
   let alto = 2;
-  let primerFrame = true;
   let p: null | {
     rt: THREE.WebGLRenderTarget; composer: EffectComposer; ao: GTAOPass; bloom: UnrealBloomPass; grado: ShaderPass; comprobado: boolean;
   } = null;
@@ -149,9 +151,7 @@ export function crearPostPaddock(renderer: THREE.WebGLRenderer, escritorio: bool
       Object.assign(ambiente, a);
     },
     render(scene, camera) {
-      // En el primer fotograma pintamos directo y escalonamos GTAO/Bloom al siguiente para suavizar la entrada al paddock
-      if (!puede || q < 2 || !p || primerFrame) {
-        primerFrame = false;
+      if (!puede || q < 2 || !p) {
         renderer.render(scene, camera);
         anotar();
         return;
@@ -182,6 +182,18 @@ export function crearPostPaddock(renderer: THREE.WebGLRenderer, escritorio: bool
       u.uNoche.value = ambiente.noche;
       p.bloom.strength = 0.26 + 0.1 * ambiente.noche;
       p.composer.render();
+    },
+    compila(scene, camera) {
+      try {
+        const efectos = puede && q >= 2 ? p : null;
+        renderer.setRenderTarget(efectos ? efectos.rt : null);
+        renderer.compile(scene, camera);
+        if (efectos) compilaEfectos(renderer, efectos.composer, [
+          efectos.composer.passes[0].material, efectos.bloom.materialHighPassFilter, ...efectos.bloom.separableBlurMaterials,
+          efectos.bloom.compositeMaterial, efectos.bloom.blendMaterial,
+          ...(q >= 3 ? [efectos.ao.gtaoMaterial, efectos.ao.pdMaterial, efectos.ao.copyMaterial, efectos.ao.blendMaterial] : []),
+        ], efectos.grado.material, camera);
+      } finally { renderer.setRenderTarget(null); }
     },
     infoEscena: () => info,
     dispose: liberar,

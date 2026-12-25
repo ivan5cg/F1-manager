@@ -339,5 +339,6 @@
       "height": 10.5,
       "colorIdx": 0
     }
-  ]
+  ],
+  "noTreeZones": [[4000, 170, 1, 45]]
 }

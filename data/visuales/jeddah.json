@@ -290,18 +290,15 @@
     9
   ],
   "bridges": [
-    {
-      "s": 2120,
-      "brand": 0
-    },
-    {
-      "s": 3455,
-      "brand": 5
-    },
-    {
-      "s": 5190,
-      "brand": 1
-    }
+    { "s": 1236, "brand": 0, "right": 13.3, "left": 101.2, "angle": 12.6 },
+    { "s": 1955, "brand": 5, "right": 20, "left": 98.5, "angle": -17.7 },
+    { "s": 3325, "brand": 14, "right": 8.5, "left": 9.6 },
+    { "s": 3922, "brand": 6, "right": 10.7, "left": 7.8 },
+    { "s": 4687, "brand": 3, "right": 9.2, "left": 9.1 },
+    { "s": 5315, "brand": 1, "right": 11, "left": 12 },
+    { "s": 5738, "brand": 1, "right": 8.3, "left": 10.7 },
+    { "s": 5849, "right": 17, "left": 16, "cantilever": -1, "width": 12 },
+    { "s": 5973, "right": 17, "left": 16, "cantilever": -1, "width": 14 }
   ],
   "bankings": [
     {
@@ -318,7 +315,7 @@
     5890,
     150
   ],
-  "pitEntryLead": 50,
+  "pitEntryLead": 0,
   "pitExitExtend": 65,
   "pitRampIn": 55,
   "pitRampOut": 65,
@@ -333,10 +330,10 @@
       "main": true
     },
     {
-      "s0": 400,
-      "s1": 530,
+      "s0": 262,
+      "s1": 388,
       "side": 1,
-      "depth": 13,
+      "depth": 16,
       "height": 10,
       "colorIdx": 0
     },
@@ -349,12 +346,13 @@
       "colorIdx": 3
     },
     {
-      "s0": 5490,
-      "s1": 5640,
+      "s0": 5585,
+      "s1": 5735,
       "side": 1,
       "depth": 13,
       "height": 10,
       "colorIdx": 1
     }
-  ]
+  ],
+  "adWalls": true
 }

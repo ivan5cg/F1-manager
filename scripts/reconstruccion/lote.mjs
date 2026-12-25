@@ -3,7 +3,7 @@ import { readFileSync,writeFileSync,existsSync,copyFileSync,mkdirSync } from "no
 import { execFileSync } from "node:child_process";
 import { chromium } from "playwright";
 const cargar=createRequire(import.meta.url);
-const { monza }=cargar("../../src/ui/editor/monza.ts");
+const { monza }=cargar("../../src/ui/map3d/monza.ts");
 const { medirAnchuras,revisarAnchuras }=cargar("./anchura.ts");
 const { evaluar,proyectarCaras }=cargar("./evaluar.ts");
 const raiz="comparativas-locales/",destino=raiz+"monza-ajuste/";

@@ -122,17 +122,32 @@ export const BARCELONA_MARCH_CLIMA: Climate = {
   vientoDispersion: 50,
 };
 
-/** Definición del circuito de Barcelona adaptada al test de pretemporada (marzo; 8 h en 2026, 9 h desde 2027). */
-export function preseasonDef(barcelonaDef: any, year: number): any {
+/** Clima típico de febrero en Sakhir (Baréin) para los test de pretemporada 2027+. */
+export const BAHREIN_FEB_CLIMA: Climate = {
+  latitud: 26.03,
+  maxima: 23.0,
+  minima: 15.0,
+  dispersion: 2.2,
+  sol: 19,
+  viento: 18,
+  pequenas: 0.25,
+  pesos: { seco: 94, chubascos: 3, frente: 1, llovizna: 2 },
+  tardeConvectiva: 0.05,
+  vientoDominante: 320,
+  vientoDispersion: 45,
+};
+
+/** Definición del circuito adaptada al test de pretemporada (Baréin en febrero 9 h para 2027+, Barcelona en marzo 8 h para 2026). */
+export function preseasonDef(trackDef: any, year: number): any {
+  const bahrein = trackDef.id === "bahrein";
   return {
-    ...barcelonaDef,
-    gp: `Test de Pretemporada ${year} · Barcelona`,
-    fecha: `${year}-03-04`,
+    ...trackDef,
+    gp: `Test de Pretemporada ${year} · ${bahrein ? "Baréin" : "Barcelona"}`,
+    fecha: bahrein ? `${year}-02-24` : `${year}-03-04`,
     formato: "normal",
-    clima: {
-      ...BARCELONA_MARCH_CLIMA,
-      fuente: "Marzo en Montmeló: máxima ~16,5 °C, mínima ~8,5 °C, mañanas frescas y algún chubasco o llovizna primaveral",
-    },
+    clima: bahrein
+      ? { ...BAHREIN_FEB_CLIMA, fuente: "Febrero en Sakhir: máxima ~23 °C, mínima ~15 °C, seco y viento del desierto" }
+      : { ...BARCELONA_MARCH_CLIMA, fuente: "Marzo en Montmeló: máxima ~16,5 °C, mínima ~8,5 °C, mañanas frescas y algún chubasco o llovizna primaveral" },
     horario: { test: "V 09:00", fp1: "V 09:00", fp2: "V 13:00", fp3: "S 09:00", q: "S 14:00", carrera: "D 14:00" },
   };
 }
@@ -304,7 +319,7 @@ export class Weekend {
    */
   conditions(day: number, clock: number): { weather: WeatherState; water: number[]; waterOff?: number[]; rubberLoss: number } {
     const d = this.st.days[day];
-    const clima: Climate = this.st.preseason ? BARCELONA_MARCH_CLIMA : this.def.clima;
+    const clima: Climate = this.st.preseason ? (this.def.id === "bahrein" ? BAHREIN_FEB_CLIMA : BARCELONA_MARCH_CLIMA) : this.def.clima;
     const w = createDayWeather(new Rng(d.seed), clima, d.scenario, this.st.anomaly + day * 0.3, 9 * 60);
     const ms = this.track.ms;
     let water = new Array(ms.length).fill(0);
@@ -455,6 +470,7 @@ export class Weekend {
     return {
       cars: Object.fromEntries(ru.pilotos.map((p) => [p.carId, { compromiso: p.compromiso, planB: p.planB }])),
       regla: ru.regla,
+      prioridad: ru.prioridad,
     };
   }
 
@@ -583,7 +599,12 @@ export class Weekend {
       if (this.st.setup) for (const c of sess.cars) { const k = this.st.setup.teams[c.team.id]; if (k) k.laps += c.sessionLaps; }
       // y el jugador vuelve a lo que propone el ingeniero con lo aprendido: el centro de la nueva horquilla, al paso
       // más cercano (`proposedSetup`). Lo que cambie a mano dura hasta el siguiente libre.
-      if (this.st.setup && !this.st.setup.locked) this.st.setup.cars = {};
+      if (this.st.setup && !this.st.setup.locked) {
+        for (const key of Object.keys(this.st.setup.cars)) {
+          const cid = Number(key);
+          if (!this.st.setup.manual?.[cid]) delete this.st.setup.cars[cid];
+        }
+      }
       // reglamento FIA: en fin de semana normal se devuelven 2 juegos de seco tras cada libre (6 en total → 7 para Q+carrera);
       // en sprint, 1 tras FP1 (quedan 11). Si FP1+FP2 fueron en mojado (2027+, Art. B6.3.8a.iv), se devuelve 1 tras FP2 y 3 tras FP3.
       const fp12Wet = y2027 && !this.st.sprint && wetSet.has("FP1") && wetSet.has("FP2");
@@ -685,6 +706,7 @@ export class Weekend {
   outlook(quality: number): { kind: SessionKind; rain: number; air: [number, number]; track: number }[] {
     const rng = new Rng(this.st.seed ^ 0xf0ca);
     const miss = (1 - quality / 100) * 0.6;
+    const msSample = this.track.ms.filter((_, j) => j % 5 === 0);
     return this.sessions().slice(this.st.next).map((kind) => {
       const { day, clock } = this.when(kind);
       const truth = this.st.days[day].scenario;
@@ -696,13 +718,13 @@ export class Weekend {
       for (let i = 0; i < N; i++) {
         const sc: Scenario = rng.chance(miss) ? pickScenario(rng, this.def.clima) : truth;
         const w = createDayWeather(new Rng(rng.int(1, 1e9)), this.def.clima, sc, this.st.anomaly + rng.gauss(0, 1.5 * (1.3 - quality / 100)), 9 * 60);
-        while (w.clock < clock) stepWeather(w, 3);
+        while (w.clock < clock) stepWeather(w, 3, false);
         temps.push(w.airT);
         tracks.push(w.trackT);
         let wet = false;
         for (let t = 0; t < dur && !wet; t += 3) {
-          stepWeather(w, 3);
-          for (const m of this.track.ms.filter((_, j) => j % 5 === 0)) if (rainAt(w, m.x / 1000, m.y / 1000) > 0.5) { wet = true; break; }
+          stepWeather(w, 3, false);
+          for (const m of msSample) if (rainAt(w, m.x / 1000, m.y / 1000) > 0.5) { wet = true; break; }
         }
         if (wet) rainy++;
       }

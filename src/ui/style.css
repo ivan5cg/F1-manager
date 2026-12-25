@@ -422,25 +422,6 @@ canvas.gapchart { width: 100%; height: 150px; display: block; margin: 2px 0 4px;
 html[data-tema] {
   --sl: 7px;
 }
-html[data-tema="grafito"] {
-  --bg: #151a21;
-  --page: radial-gradient(130% 70% at 50% -10%, #263040 0%, #171c24 55%, #12161c 100%);
-  --chrome: rgba(10, 13, 18, .55);
-  --text: #f4f6f9; --dim: #9aa5b4; --line: #2c3440;
-  --gl: linear-gradient(180deg, #2f3742 0%, #262d36 100%);
-  --gl-pos: linear-gradient(180deg, #46505d 0%, #39424e 100%);
-  --gl-red: linear-gradient(180deg, #f2463a 0%, #cf271c 100%);
-  --gl-gold: linear-gradient(180deg, #ffdc5a 0%, #f6bf22 100%);
-  --gl-white: linear-gradient(180deg, #ffffff 0%, #e7eaee 100%);
-  --gl-me: linear-gradient(180deg, #574c2b 0%, #463d22 100%);
-  --row-hi: inset 0 1px 0 rgba(255, 255, 255, .07);
-  --panel: #1e242d; --sheet: #1b2129;
-  --btn: linear-gradient(180deg, #343d49 0%, #2a313b 100%); --btn-line: #3d4755;
-  --map-bg: radial-gradient(120% 90% at 50% 40%, #222a35 0%, #1a2029 70%, #161b23 100%);
-  --map-track: #8b95a3; --map-label: #ffffff;
-  --gauge-bg: rgba(14, 18, 24, .92);
-  --yellow-ink: #ffd84a; --green-ink: #3ee36a; --purple-ink: #c27dff;
-}
 /* --- aplicación de las fichas --- */
 html[data-tema], html[data-tema] body { background: var(--bg); color: var(--text); }
 html[data-tema] #sess { background: var(--page); }
@@ -797,6 +778,17 @@ td.hcell svg.helmet { margin-right: 6px; }
 .confetti { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 2; }
 .confetti i { position: absolute; top: -12px; width: 7px; height: 11px; opacity: 0; animation: confFall linear 2 both; }
 @keyframes confFall { 0% { transform: translateY(-10px) rotate(0); opacity: 1; } 85% { opacity: 1; } 100% { transform: translateY(260px) rotate(var(--rx)) translateX(18px); opacity: 0; } }
+/* podio en 3D: ocupa el recuadro del dibujado y deja abajo los nombres */
+.podio3d { position: absolute; inset: 0; opacity: 0; }
+.podio3d canvas { display: block; width: 100%; height: 100%; }
+.podium.en3d { min-height: min(96vw, 440px); padding-bottom: 8px !important; }
+.podium.en3d .podio3d { opacity: 1; transition: opacity .5s; }
+.podium.en3d .confetti, .podium.en3d .phelm, .podium.en3d .pstep { display: none; }
+.podium.en3d .pcol { background: rgba(8, 9, 11, .72); border-radius: 6px; padding: 3px 4px; pointer-events: none; animation: none; }
+.podium.en3d .pteam { color: #cfd3da; }
+.podium.en3d.grande { position: fixed; inset: 0; z-index: 60; background: #0b0e13 !important; }
+.podio-grande { position: absolute; right: 6px; top: 6px; z-index: 3; width: 38px; height: 34px; min-height: 0; padding: 0; background: rgba(8, 9, 11, .7); border: 1px solid rgba(255, 255, 255, .18); color: #fff; }
+@media (prefers-reduced-motion: reduce) { .podium.en3d .podio3d { transition: none; } }
 /* mundial tras la carrera */
 .standings .srow { padding: 2px 0; gap: 6px; }
 .standings .gain { color: var(--green); font-weight: 900; }
@@ -880,7 +872,14 @@ canvas.champchart { display: block; width: 100%; height: 200px; margin: 6px 0 2p
 /* ===================================================================================
    MAPA 3D: mismo recuadro que el 2D, con su botón para cambiar, la cámara y ampliar
    =================================================================================== */
-#map3d { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: pointer; touch-action: none; }
+#map3d { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: pointer; touch-action: none; transition: opacity .4s; }
+#map3d.preparando { opacity: 0; pointer-events: none; }
+/* Aviso de carga. La barra solo anima transform: sigue moviéndose aunque la página esté parada montando el circuito. */
+.carga3d { position: absolute; left: 50%; bottom: 10px; z-index: 3; transform: translateX(-50%); padding: 6px 12px 9px; overflow: hidden; border-radius: 6px; background: rgba(8, 9, 11, .82); color: #fff; font-size: 11px; font-weight: 800; letter-spacing: .04em; white-space: nowrap; pointer-events: none; }
+.carga3d[hidden] { display: none; }
+.carga3d i { position: absolute; left: 0; bottom: 0; width: 40%; height: 3px; background: var(--gold1); animation: carga3d 1.1s ease-in-out infinite alternate; will-change: transform; }
+@keyframes carga3d { from { transform: translateX(-30%); } to { transform: translateX(180%); } }
+@media (prefers-reduced-motion: reduce) { #map3d { transition: none; } .carga3d i { animation: none; width: 100%; } }
 .lbl3d { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 2; }
 .lbl3 { position: absolute; left: 0; top: 0; display: flex; align-items: stretch; height: 13px; font-size: 9.5px; font-weight: 900; letter-spacing: .04em; line-height: 13px; white-space: nowrap; will-change: transform; color: #fff; }
 .lbl3 i { width: 2px; }
@@ -936,16 +935,6 @@ canvas.champchart { display: block; width: 100%; height: 200px; margin: 6px 0 2p
    arriba más clara, corte nítido a media altura), caja del número oscura con cifra
    blanca, barra secundaria plateada con texto oscuro y extremos inclinados
    =================================================================================== */
-html[data-tema="grafito"] {
-  --gl: linear-gradient(180deg, #3d4148 0%, #2a2d32 46%, #17181b 54%, #202226 100%);
-  --gl-pos: linear-gradient(180deg, #5f646d 0%, #474b53 46%, #2f3237 54%, #3a3e44 100%);
-  --gl-white: linear-gradient(180deg, #eef0f2 0%, #d3d6da 46%, #b9bdc2 54%, #c5c8cd 100%);
-  --gl-red: linear-gradient(180deg, #f25a4e 0%, #df3a2e 46%, #c1241a 54%, #cd2c21 100%);
-  --gl-gold: linear-gradient(180deg, #ffe684 0%, #fbd348 46%, #eeb821 54%, #f4c536 100%);
-  --gl-me: linear-gradient(180deg, #65582a 0%, #4f4420 46%, #362e15 54%, #40371a 100%);
-  --row-hi: inset 0 1px 0 rgba(255, 255, 255, .16), inset 0 -1px 0 rgba(0, 0, 0, .45);
-  --btn: linear-gradient(180deg, #454a52 0%, #32353b 46%, #202226 54%, #292b30 100%); --btn-line: #4c515a;
-}
 /* texto blanco con sombra sobre las barras oscuras, como en la tele */
 html[data-tema] .bar, html[data-tema] .tr .body, html[data-tema] .tr .p, html[data-tema] .dcard .h .nm { text-shadow: 0 1px 1px rgba(0, 0, 0, .9); }
 html[data-tema] .tab, html[data-tema] .gold, html[data-tema] .dcard .cl.gold, html[data-tema] .dcard .cl.gain, html[data-tema] button.on, html[data-tema] button.yellow { text-shadow: none; }
@@ -1180,7 +1169,6 @@ html[data-tema] .dcard .cl i { color: #aab0ba; }
 .paper-b li { padding: 2px 0 2px 12px; position: relative; }
 .paper-b li::before { content: "■"; position: absolute; left: 0; font-size: 8px; top: 6px; color: #8c2a1c; }
 .paper-f { margin-top: 6px; font-size: 10px; color: #8a8474; text-align: right; font-style: italic; }
-.board .board-m { font-style: italic; line-height: 1.4; }
 
 /* ---------------------------------------------------------------- vestuario: moral (8.2) */
 .moralbar { display: inline-block; width: 70px; height: 6px; background: #2a313b; border-radius: 3px; overflow: hidden; flex: none; }

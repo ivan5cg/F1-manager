@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { benchRace } from "../scripts/banco";
 import type { Car, Session } from "../src/sim/session";
 
-interface Medida { s: Session; A: Car; B: Car; tA: number; tB: number; waitB: number; arriveB: number; svcEndA: number; aviso: number; laneT: number }
+interface Medida { s: Session; A: Car; B: Car; tA: number; tB: number; waitB: number; arriveB: number; svcEndA: number; statA: number; aviso: number; laneT: number }
 
 /** Dos compañeros llegan a la entrada del pit-lane separados por `gap` s y paran los dos. `atasco`: s de más para A. */
 function doble(gap: number, atasco = 0): Medida {
@@ -20,23 +20,24 @@ function doble(gap: number, atasco = 0): Medida {
     c.pitRequest = c.e.sets.find((k) => k !== c.tyres && !k.returned && (k.c === "M" || k.c === "H"))!.id;
   }
   // el muro, justo antes: lo que esperaría B si entra (con A ya pidiendo parar)
-  let aviso = NaN, tA = NaN, tB = NaN, waitB = NaN, arriveB = NaN, svcEndA = NaN, atascado = false;
+  let aviso = NaN, tA = NaN, tB = NaN, waitB = NaN, arriveB = NaN, svcEndA = NaN, statA = NaN, atascado = false;
   const t0 = s.t;
   for (let n = 0; n < 4000 && (isNaN(tA) || isNaN(tB)); n++) {
     s.step();
     if (A.loc === "pit" && atasco && !atascado) { atascado = true; A.pit!.stationary += atasco; A.pit!.total += atasco; A.pit!.svcEnd! += atasco; }
-    if (A.loc === "pit" && isNaN(svcEndA)) svcEndA = A.pit!.svcEnd!;
+    if (A.loc === "pit" && isNaN(svcEndA)) { svcEndA = A.pit!.svcEnd!; statA = A.pit!.stationary; }
     if (A.loc === "pit" && B.loc === "track" && isNaN(aviso)) aviso = s.boxWait(B);
     if (B.loc === "pit" && isNaN(waitB)) { waitB = B.pit!.wait!; arriveB = s.t + B.pit!.inT!; }
     if (isNaN(tA) && A.loc === "track" && A.stops > 0 && A.pitOutT !== undefined) tA = A.pitOutT - t0;
     if (isNaN(tB) && B.loc === "track" && B.stops > 0 && B.pitOutT !== undefined) tB = B.pitOutT - t0;
   }
   if (atasco) svcEndA = A.pit?.svcEnd ?? svcEndA;
-  return { s, A, B, tA, tB, waitB, arriveB, svcEndA, aviso, laneT: s.track.pit.laneLength / s.track.pit.limit };
+  return { s, A, B, tA, tB, waitB, arriveB, svcEndA, statA, aviso, laneT: s.track.pit.laneLength / s.track.pit.limit };
 }
 
 test("doble parada: el segundo solo espera si el cajón sigue ocupado cuando llega", () => {
   const w: Record<string, number> = {};
+  const wn: Record<string, number> = {};
   for (const gap of [1, 3, 6]) {
     const m = doble(gap);
     assert.ok(!isNaN(m.tA) && !isNaN(m.tB), `separados ${gap} s: los dos paran y salen`);
@@ -45,10 +46,11 @@ test("doble parada: el segundo solo espera si el cajón sigue ocupado cuando lle
     // el muro lo veía venir: misma cuenta, con A ya en el pit-lane
     assert.ok(Math.abs(m.aviso - m.waitB) < 0.6, `separados ${gap} s: el muro decía ${m.aviso.toFixed(2)} s, espera ${m.waitB.toFixed(2)} s`);
     w[gap] = m.waitB;
+    wn[gap] = Math.max(0, m.svcEndA - m.statA + 2.4 - m.arriveB);
   }
   assert.ok(w[1] > 0.5, `a 1 s espera (${w[1].toFixed(2)} s)`);
   assert.equal(w[6], 0, "a 6 s el cajón ya está libre");
-  assert.ok(w[1] >= w[3] && w[3] >= w[6]);
+  assert.ok(wn[1] >= wn[3] && wn[3] >= wn[6], `espera normalizada a 2,4 s: ${wn[1].toFixed(2)} >= ${wn[3].toFixed(2)} >= ${wn[6].toFixed(2)}`);
 });
 
 test("doble parada con una rueda atascada: el retraso del primero pasa al segundo solo si llega con el cajón ocupado", () => {

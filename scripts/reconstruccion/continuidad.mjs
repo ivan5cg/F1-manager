@@ -3,8 +3,8 @@ import {readFileSync,writeFileSync,mkdirSync,copyFileSync,existsSync,statSync} f
 import {execFileSync} from "node:child_process";
 import {chromium} from "playwright";
 const cargar=createRequire(import.meta.url);
-const {monza}=cargar("../../src/ui/editor/monza.ts");
-const {proyeccion}=cargar("../../src/ui/editor/proyeccion.ts");
+const {monza}=cargar("../../src/ui/map3d/monza.ts");
+const {proyeccion}=cargar("../../src/ui/map3d/proyeccion.ts");
 const {medirAnchuras,revisarAnchuras}=cargar("./anchura.ts");
 const {evaluar,proyectarCaras}=cargar("./evaluar.ts");
 const raiz="comparativas-locales/",destino=raiz+"continuidad/",scripts="scripts/reconstruccion/";

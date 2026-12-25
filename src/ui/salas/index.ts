@@ -27,7 +27,6 @@ export {
   type HubModo,
   type SalaResumen,
   abrirSala,
-  abrirUso,
   resumenSalas,
   ordenSalas2D,
   tarjetasSalasHtml,

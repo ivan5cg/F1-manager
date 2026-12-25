@@ -4,16 +4,14 @@ import "./salas/salas.css";
 import "../paddock/paddock.css";
 import { actualizarCronica, hechosDelFinde } from "../sim/cronica";
 import { contextoCronica } from "./cronica";
-import { abrirRuedaPrensa } from "./ruedaPrensa";
-import { abrirTrasCarrera } from "./despuesCarrera";
-import { prepararTrasCarrera, tocaTrasCarrera, trasCarreraDePrueba } from "../sim/despuesCarrera";
-import { cronicaDePrueba } from "../sim/anclas";
-import { abrirReunion, necesitaReunion } from "./reunion";
-import { abrirFabrica } from "./fabrica";
+import { prepararTrasCarrera, tocaTrasCarrera } from "../sim/despuesCarrera";
+const necesitaReunion = (s: SeasonState | null | undefined) => { const st = s?.weekend; return !!s && !!st && !st.preseason && !st.reunion && new Weekend(st, getTrack(st.circuitId), TEAMS, s.playerTeam).nextKind() === "RACE"; };
 import "./tema-limpio.css";
 
 // tema visual (las fichas de color están en style.css y tema-limpio.css); se elige en Ajustes
 aplicaTema(loadPrefs().tema);
+usaReconstruidos(loadPrefs().reconstruidos !== false);
+recuerdaGente();
 
 // Si hay un despliegue nuevo y un chunk dinámico antiguo ya no existe en el servidor, recargar una vez
 window.addEventListener("vite:preloadError", (ev) => {
@@ -25,19 +23,17 @@ window.addEventListener("vite:preloadError", (ev) => {
   } catch { /* sin sessionStorage */ }
 });
 import { TEAMS, CIRCUITS, ROUNDS, DRIVERS, getTrack, useSeason, devContext, CALENDARS, circuitOf, calendarOf, gridOf } from "./data";
-import { applyMidSeason, yearOf, ajustaCalendario2027 } from "./nextSeason";
+import { applyMidSeason, yearOf, ajustaCalendario2027, initialWinter2027Screen, buildInitial2027CustomSeason } from "./nextSeason";
 import { newDev, newAeroPlan } from "../sim/development";
 import { builderScreen, PLAYER_TEAM_ID } from "./teamBuilder";
-import { GP_SLOT, loadSeason, saveSeason, loadSession, clearSession, isParked, setActiveSlot, deleteSlot, initStore, roomyStorage, askPersist, slotList, loadPrefs, getActiveSlot, aplicaTema } from "./store";
+import { GP_SLOT, loadSeason, saveSeason, saveRoundPhotos, loadSession, clearSession, isParked, setActiveSlot, deleteSlot, initStore, roomyStorage, askPersist, slotList, loadPrefs, getActiveSlot, aplicaTema } from "./store";
 import type { SessionSnapshot } from "../sim/snapshot";
 import { startScreen, seasonScreen, weekendScreen, resultsScreen, longRunsPanel, teamPickerScreen, Nav } from "./hubs";
 import { settlePkg } from "./tunel";
-import { sessionView } from "./sessionView";
 import { claimTab } from "./pestanas";
-import { scenariosScreen } from "./scenarios";
 import { gpSetupScreen, gpSeason, gpWeekend, gpDoneScreen, gpPickOf, type GpPick } from "./grandPrix";
 import { SeasonState, driverStandings, teamStandings, pointsFor, RACE_POINTS, SPRINT_POINTS } from "../sim/season";
-import { podiumHtml, standingsHtml, animateCounts, shareSheet } from "./podium";
+import { podiumHtml, montaPodio3d, standingsHtml, animateCounts, shareSheet } from "./podium";
 import { Weekend, newPreseasonWeekend } from "../sim/weekend";
 import { Session, SessionKind, SESSION_NAMES, isRaceKind } from "../sim/session";
 import { raceSummaryHtml, drawRaceSummary, buildSummary, photosHtml } from "./summary";
@@ -52,6 +48,8 @@ import { runToEnd } from "./simulate";
 import { esc, setBack } from "./common";
 import { initPwa } from "./pwa";
 import { jefeDeEquipo } from "../paddock/jefes";
+import { usaReconstruidos } from "./map3d/reconstruidos";
+import { recuerdaGente } from "../paddock/gente";
 
 // las partidas se cargan de IndexedDB antes de pintar nada (ver initStore, al final)
 let season: SeasonState | null = null;
@@ -77,14 +75,18 @@ function finishSession(wk: Weekend, kind: SessionKind, sess: Session, simulada =
   }
   // tras el último libre: lo medido del paquete aerodinámico nuevo y, si no lo has decidido, si se monta
   if (!s.gp) settlePkg(s, wk);
-  const gp = kind === "TEST" ? `Test de Pretemporada ${yearOf(s)} · Barcelona` : CIRCUITS[st.circuitId].gp;
+  const preVenue = yearOf(s) >= 2027 ? "Baréin" : "Barcelona";
+  const gp = kind === "TEST" ? `Test de Pretemporada ${yearOf(s)} · ${preVenue}` : CIRCUITS[st.circuitId].gp;
   const sum = isRaceKind(kind) ? buildSummary(sess) : null;
-  // lo que dio que hablar en el paddock ese fin de semana sale en la portada del lunes (y se guarda con ella)
+  const rows0 = sess.results();
+  const promPre = kind === "RACE" && !s.gp
+    ? evaluarPromesasTrasCarrera(s, rows0, sess.cars.filter((c) => c.player).map((c) => ({ id: c.id, nombre: c.d.nombre })))
+    : { cumplidas: [], incumplidas: [], moralDelta: {} };
+  // lo que dio que hablar en el paddock ese fin de semana (incluidas promesas rotas) sale en la portada del lunes
   if (sum && kind === "RACE" && !s.gp && s.paddock?.titulares.length) {
     sum.paddock = s.paddock.titulares.slice(-2);
     s.paddock.titulares = [];
   }
-  const rows0 = sess.results();
   if (sum) st.summaries = { ...st.summaries, [kind]: sum };
   let extra = "", hitos = "";
   if (kind === "TEST") {
@@ -94,8 +96,8 @@ function finishSession(wk: Weekend, kind: SessionKind, sess: Session, simulada =
     s.weekend = null;
     useSeason(s);
     const testH = yearOf(s) >= 2027 ? 9 : 8;
-    extra = `<div class="panel"><div class="hd"><span class="t">Balance del test (${testH} h · Barcelona)</span></div><div class="bd small">
-      Tus pilotos han completado <b>${myLaps} vueltas</b> en la jornada de marzo en Montmeló.${fiabBonus > 0 ? ` El rodaje ha permitido pulir detalles de fiabilidad: <b class="green">−${(fiabBonus * 100).toFixed(1).replace(".", ",")} % averías</b> para toda la temporada ${yearOf(s)}.` : ""}
+    extra = `<div class="panel"><div class="hd"><span class="t">Balance del test (${testH} h · ${preVenue})</span></div><div class="bd small">
+      Tus pilotos han completado <b>${myLaps} vueltas</b> en la jornada de ${yearOf(s) >= 2027 ? "febrero en Baréin" : "marzo en Montmeló"}.${fiabBonus > 0 ? ` El rodaje ha permitido pulir detalles de fiabilidad: <b class="green">−${(fiabBonus * 100).toFixed(1).replace(".", ",")} % averías</b> para toda la temporada ${yearOf(s)}.` : ""}
     </div></div>` + (sess.longRuns.length ? longRunsPanel(sess.longRuns.map((r) => ({ kind, r })), s.playerTeam) : "");
   } else if (kind === "RACE" && s.gp) {
     // gran premio suelto: sin mundial ni cambios de pilotos
@@ -130,7 +132,7 @@ function finishSession(wk: Weekend, kind: SessionKind, sess: Session, simulada =
     const myCars = sess.cars.filter((c) => c.player).map((c) => ({ id: c.id, nombre: c.d.nombre }));
     // lo que se espera según lo bueno que era tu coche frente a la parrilla al empezar el año
     const changes = moraleAfterRace(s, rows0, myCars, sess.orders, expectedPos(carRank(gridOf(s, 0).teams, s.playerTeam)));
-    const promRes = evaluarPromesasTrasCarrera(s, rows0, myCars);
+    const promRes = promPre;
     const born = rivalsAfterRace(s, Object.entries(sess.duels).map(([k, v]) => { const [a, b] = k.split("-").map(Number); return { a: sess.carById(a).d.nombre, b: sess.carById(b).d.nombre, ...v }; }));
     if (promRes.cumplidas.length || promRes.incumplidas.length) {
       const lineas = [
@@ -154,7 +156,10 @@ function finishSession(wk: Weekend, kind: SessionKind, sess: Session, simulada =
   const pics = sum ? takeLastPhotos().slice(0, 10) : [];
   if (pics.length) {
     extra = photosHtml(pics) + extra;
-    if (roomyStorage() && sum) sum.photos = pics;
+    if (roomyStorage() && sum) {
+      saveRoundPhotos(st.round, pics, kind);
+      sum.photoCount = pics.length;
+    }
   }
   if (sum) extra = raceSummaryHtml(sum) + extra;
   // la portada del periódico del lunes
@@ -170,6 +175,7 @@ function finishSession(wk: Weekend, kind: SessionKind, sess: Session, simulada =
   }
   resultsScreen(kind, rows, s, gp, extra, () => (kind === "RACE" || kind === "TEST" ? nav.season() : nav.weekend()), top);
   if (sum) requestAnimationFrame(() => drawRaceSummary(sum));
+  if (kind === "RACE" || kind === "SPRINT") montaPodio3d(rows, kind === "SPRINT" ? `Sprint · ${gp.replace("Gran Premio", "GP")}` : gp.replace("Gran Premio", "GP"), s.playerTeam, st.circuitId, s.seed + st.round);
   animateCounts();
   const sb = document.getElementById("sharebtn");
   if (sb && (kind === "RACE" || kind === "SPRINT")) sb.onclick = () => {
@@ -205,12 +211,6 @@ function enter() {
   }
 }
 
-/** Calendario elegido en el inicio para las temporadas nuevas (el corto si no se ha tocado). */
-function chosenCalendar(): { calendar: string[]; formatos?: Record<string, "normal" | "sprint"> } {
-  const c = CALENDARS[loadPrefs().calendario ?? "corta"];
-  return Object.keys(c.formatos).length ? { calendar: [...c.ids], formatos: { ...c.formatos } } : { calendar: [...c.ids] };
-}
-
 /** Gran premio nuevo: sustituye al que hubiera guardado (las partidas no se tocan). */
 function startGp(p: GpPick) {
   deleteSlot(GP_SLOT);
@@ -243,11 +243,16 @@ const nav: Nav = {
   open(slot: number) { activate(slot); enter(); },
   pickTeam(slot: number) { teamPickerScreen(nav, slot); },
   startReal(slot: number, team: string) {
-    newSeason(slot, { v: 1, playerTeam: team, seed: Math.floor(Math.random() * 1e6), round: 0, weekend: null, rounds: [], ...chosenCalendar() });
+    const seed = Math.floor(Math.random() * 1e6);
+    const calPref = loadPrefs().calendario ?? "corta";
+    initialWinter2027Screen(team, seed, calPref, (next) => newSeason(slot, next), () => nav.pickTeam(slot));
+    window.scrollTo(0, 0);
   },
   build(slot: number) {
     builderScreen(() => nav.home(), (spec) => {
-      newSeason(slot, { v: 1, playerTeam: PLAYER_TEAM_ID, seed: Math.floor(Math.random() * 1e6), round: 0, weekend: null, rounds: [], ...chosenCalendar(), equipo: spec });
+      const seed = Math.floor(Math.random() * 1e6);
+      const calPref = loadPrefs().calendario ?? "corta";
+      newSeason(slot, buildInitial2027CustomSeason(spec, seed, calPref));
     });
     window.scrollTo(0, 0);
   },
@@ -268,7 +273,7 @@ const nav: Nav = {
       return;
     }
     // después de la carrera: la zona mixta y, si se corrió, el debrief (PLAN-PADDOCK-GP.md, fase 5)
-    if (s && tocaTrasCarrera(s)) { abrirTrasCarrera(s, () => nav.season()); return; }
+    if (s && tocaTrasCarrera(s)) { void import("./despuesCarrera").then((m) => m.abrirTrasCarrera(s, () => nav.season())); return; }
     if (s) seasonScreen(nav, s); else nav.home();
     window.scrollTo(0, 0);
   },
@@ -279,7 +284,9 @@ const nav: Nav = {
     const s = season!;
     const pend = pendingSnap();
     if (!s.weekend || !s.weekend.preseason) {
-      s.weekend = newPreseasonWeekend(CIRCUITS.barcelona, TEAMS, s.seed * 1000 + 7, yearOf(s));
+      const y = yearOf(s);
+      const testCirc = y >= 2027 ? CIRCUITS.bahrein : CIRCUITS.barcelona;
+      s.weekend = newPreseasonWeekend(testCirc, TEAMS, s.seed * 1000 + 7, y);
       saveSeason(s);
     }
     if (sim) nav.simulate("TEST");
@@ -304,21 +311,21 @@ const nav: Nav = {
   session(kind: SessionKind, snap?: SessionSnapshot) {
     const s = season!;
     // antes de la carrera, la reunión de estrategia en el hospitality (PLAN-PADDOCK-GP.md, fase 1)
-    if (!snap && kind === "RACE" && necesitaReunion(s)) { abrirReunion(s, () => nav.session(kind), () => nav.weekend()); return; }
+    if (!snap && kind === "RACE" && !s.gp && !loadPrefs().modoRapido && necesitaReunion(s)) { void import("./reunion").then((m) => m.abrirReunion(s, () => nav.session(kind), () => nav.weekend())); return; }
     // al retomar una sesión a medias, el fin de semana es el de la instantánea (neumáticos ya usados, etc.)
     if (snap) s.weekend = snap.weekend;
     const st = s.weekend!;
     const wk = new Weekend(st, getTrack(st.circuitId), TEAMS, s.playerTeam);
     // salir a medias: la sesión queda guardada y se retoma con «Reanudar»
-    sessionView(wk, kind, (sess) => finishSession(wk, kind, sess), snap, () => (kind === "TEST" ? nav.season() : nav.weekend()));
+    void import("./sessionView").then((m) => m.sessionView(wk, kind, (sess) => finishSession(wk, kind, sess), snap, () => (kind === "TEST" ? nav.season() : nav.weekend())));
   },
   scenarios() {
     // al volver, la parrilla vuelve a ser la de la partida activa
-    scenariosScreen({ home: () => { useSeason(season); nav.home(); } });
+    void import("./scenarios").then((m) => m.scenariosScreen({ home: () => { useSeason(season); nav.home(); } }));
   },
   simulate(kind: SessionKind) {
     const s = season!;
-    if (kind === "RACE" && necesitaReunion(s)) { abrirReunion(s, () => nav.simulate(kind), () => nav.weekend(), { simulada: true }); return; }
+    // en simulación directa el estratega elige automáticamente sin forzar la reunión
     const st = s.weekend!;
     const wk = new Weekend(st, getTrack(st.circuitId), TEAMS, s.playerTeam);
     const sess = wk.build(kind);
@@ -343,7 +350,20 @@ void claimTab().then(initStore).then(() => {
   season = loadSeason();
   if (ajustaCalendario2027(season, !!loadSession())) saveSeason(season!);
   useSeason(season);
+  if (import.meta.env.DEV) {
   const params = new URLSearchParams(location.search);
+  // Prueba del podio 3D: ?podio=prueba (&equipo=<id> del ganador, &circuito=<id>)
+  if (params.get("podio") === "prueba") {
+    const cid = CIRCUITS[params.get("circuito") ?? ""] ? params.get("circuito")! : "monza";
+    const eqP = TEAMS.find((x) => x.id === params.get("equipo")) ?? TEAMS[1];
+    const gana = DRIVERS.findIndex((d) => d.team.id === eqP.id);
+    const ids = [gana, ...DRIVERS.map((_, i) => i).filter((i) => i !== gana && i % 4 === 1)].slice(0, 3);
+    const rows = ids.map((id) => ({ id, status: "fin", laps: 50 })) as unknown as Parameters<typeof podiumHtml>[0];
+    const gp = String(CIRCUITS[cid].gp);
+    document.getElementById("app")!.innerHTML = podiumHtml(rows, `Podio · ${gp}`, eqP.id);
+    montaPodio3d(rows, gp.replace("Gran Premio", "GP"), eqP.id, cid);
+    return;
+  }
   // Prueba de la presentación del coche 3D (bloque 8c): ?presentacion=prueba (&q=0|1|2, &equipo=<id>)
   if (params.get("presentacion") === "prueba") {
     const qp = params.get("q");
@@ -376,7 +396,7 @@ void claimTab().then(initStore).then(() => {
     sp.weekend = gpWeekend(sp, CIRCUITS[cid], TEAMS);
     sp.weekend.next = new Weekend(sp.weekend, getTrack(cid), TEAMS, t.id).sessions().indexOf("RACE");
     const otra = () => location.reload();
-    abrirReunion(sp, otra, otra, { prueba: true, modo: params.get("modo") === "2d" ? "2d" : undefined });
+    void import("./reunion").then((rm) => rm.abrirReunion(sp, otra, otra, { prueba: true, modo: params.get("modo") === "2d" ? "2d" : undefined }));
     return;
   }
   // Prueba de la rueda de prensa del jueves (PLAN-PADDOCK-GP.md, fase 4): ?rueda=prueba (&equipo=<id>, &circuito=<id>,
@@ -391,9 +411,11 @@ void claimTab().then(initStore).then(() => {
     sp.weekend = gpWeekend(sp, CIRCUITS[cid], TEAMS);
     sp.weekend.next = 0;
     sp.weekend.preseason = false;
-    sp.cronica = cronicaDePrueba(t, TEAMS);
-    const otra = () => location.reload();
-    abrirRuedaPrensa(sp, otra, { prueba: true, modo: params.get("modo") === "2d" ? "2d" : undefined });
+    void import("../sim/anclas").then((an) => {
+      sp.cronica = an.cronicaDePrueba(t, TEAMS);
+      const otra = () => location.reload();
+      void import("./ruedaPrensa").then((rm) => rm.abrirRuedaPrensa(sp, otra, { prueba: true, modo: params.get("modo") === "2d" ? "2d" : undefined }));
+    });
     return;
   }
   // Prueba de después de la carrera (PLAN-PADDOCK-GP.md, fase 5): ?trascarrera=prueba (&equipo=<id>, &circuito=<id>,
@@ -406,9 +428,11 @@ void claimTab().then(initStore).then(() => {
     sp.round = 3;
     sp.seed = Number(params.get("semilla") ?? 7);
     sp.weekend = null;
-    sp.cronica = cronicaDePrueba(t, TEAMS);
-    sp.trasCarrera = trasCarreraDePrueba(t, TEAMS, 2, cid, params.get("simulada") === "1");
-    abrirTrasCarrera(sp, () => location.reload(), { prueba: true, modo: params.get("modo") === "2d" ? "2d" : undefined });
+    void Promise.all([import("../sim/anclas"), import("../sim/despuesCarrera")]).then(([an, dc]) => {
+      sp.cronica = an.cronicaDePrueba(t, TEAMS);
+      sp.trasCarrera = dc.trasCarreraDePrueba(t, TEAMS, 2, cid, params.get("simulada") === "1");
+      void import("./despuesCarrera").then((dc2) => dc2.abrirTrasCarrera(sp, () => location.reload(), { prueba: true, modo: params.get("modo") === "2d" ? "2d" : undefined }));
+    });
     return;
   }
   // Prueba de la fábrica 3D (PLAN-PADDOCK-GP.md, fase 6): ?fabrica=prueba (&equipo=<id>, &modo=2d)
@@ -417,9 +441,11 @@ void claimTab().then(initStore).then(() => {
     const sp = gpSeason({ team: t.id, circuit: "monza", sprint: false, tiempo: "seco" });
     sp.gp = undefined;
     sp.dev = { budget: 35, parts: [] };
-    sp.cronica = cronicaDePrueba(t, TEAMS);
-    const otra = () => location.reload();
-    abrirFabrica(nav, sp, otra, { prueba: true, modo: params.get("modo") === "2d" ? "2d" : undefined });
+    void import("../sim/anclas").then((an) => {
+      sp.cronica = an.cronicaDePrueba(t, TEAMS);
+      const otra = () => location.reload();
+      void import("./fabrica").then((fb) => fb.abrirFabrica(nav, sp, otra, { prueba: true, modo: params.get("modo") === "2d" ? "2d" : undefined }));
+    });
     return;
   }
   // Visor interactivo de Personajes v2 MPFB2 (PLAN-PERSONAJES-V2.md, fase 1): ?personajes=v2
@@ -583,6 +609,11 @@ void claimTab().then(initStore).then(() => {
             ultimaCarrera: { gp: gpCorto, ganador: DRIVERS[0].d.nombre, ganadorEquipoId: DRIVERS[0].team.id, mejorPropio: mejor },
             moral: [{ nombre: "Piloto", moral: tono === "crisis" ? 20 : 65 }],
             tono: tono as "euforia" | "bien" | "normal" | "mal" | "crisis",
+            reaccion: tono === "normal" ? null : {
+              tono: tono as "euforia" | "bien" | "mal" | "crisis",
+              piloto: DRIVERS.find((d) => d.team.id === equipoPrueba)?.d.nombre,
+              aviso: tono === "euforia" ? "Tu equipo sigue celebrando la victoria" : tono === "bien" ? "Buen ambiente en el garaje" : "Caras largas en el garaje",
+            },
             liderEquipoId: orden[0].id,
             rivalEquipoId: orden[1].id,
           };
@@ -622,6 +653,7 @@ void claimTab().then(initStore).then(() => {
       }),
     );
     return;
+  }
   }
   enter();
 });

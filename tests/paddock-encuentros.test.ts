@@ -287,7 +287,6 @@ describe("Bloque 5 · Encuentros del paddock (reglas puras, límites y diálogos
       for (const b of Object.values(T.REPLICAS)) out.push(...b);
       for (const b of Object.values(T.REPLICAS_CARACTER)) out.push(...Object.values(b));
       for (const b of Object.values(T.REPLICAS_IGNORAR)) out.push(...b);
-      for (const b of Object.values(T.CODAS_MOMENTO)) out.push(...b);
       for (const b of Object.values(T.CODAS_CLASI)) out.push(...b);
       for (const v of Object.values(VOCES)) {
         for (const k of Object.keys(TEMA_VOZ)) out.push(...v[TEMA_VOZ[k]]);
@@ -467,10 +466,6 @@ describe("Bloque 5 · Encuentros del paddock (reglas puras, límites y diálogos
       const esperadas: Record<string, string[]> = {
         expectativas: ["jueves_exp_ambicioso", "jueves_exp_esquivo", "jueves_exp_prudente"],
         duelo: ["jueves_duelo_igualdad", "jueves_duelo_pista", "jueves_duelo_respaldo"],
-        rivales: ["jueves_riv_picante", "jueves_riv_respeto"],
-        postCarrera: ["per_sin_comentarios", "per_templado", "per_titular"],
-        clasi: ["per_sin_comentarios", "per_templado", "per_titular"],
-        rumor: ["per_sin_comentarios", "per_templado", "per_titular"],
       };
       assert.deepEqual([...PERIODISTAS].sort(), Object.keys(VOCES_PERIODISTAS).sort(), "Periodistas sin voz (o voces sin periodista)");
       for (const nombre of PERIODISTAS) {

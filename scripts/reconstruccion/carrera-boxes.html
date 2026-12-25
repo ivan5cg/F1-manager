@@ -8,8 +8,9 @@ import {CIRCUITS,TEAMS} from "/src/ui/data";
 import {buildTrack} from "/src/sim/track";
 import {Weekend,newWeekend} from "/src/sim/weekend";
 import {createMap3d,loadTrackEnv} from "/src/ui/map3d";
-import {crearTramo} from "/src/ui/editor/tramoLocal";
+import {crearTramo} from "/src/ui/map3d/tramoLocal";
 import {getTrackVisual} from "/src/ui/trackVisuals";
+import {buildTrackData} from "/src/ui/map3d/trazado";
 import * as THREE from "three";
 import {crearMedidor,objetosEnCalle,segmentosDeEscena} from "./medir-boxes.js";
 const q=new URLSearchParams(location.search),id=q.get("circuito")??q.get("tramos"),conTramos=!!q.get("tramos"),tipo=q.get("sesion")??"RACE",carrera=tipo==="RACE";
@@ -23,14 +24,16 @@ const mapa=createMap3d({canvas:document.querySelector("canvas"),labels:document.
 let tramos=[],perfiles={};
 if(conTramos){
  const planes=import.meta.glob("/data/tramos/vueltas/*.json",{import:"default"}),datos=import.meta.glob("/data/tramos/*.json",{import:"default"});
- if(id==="monza")perfiles=(await import("/src/ui/editor/monza")).monza;
+ if(id==="monza")perfiles=(await import("/src/ui/map3d/monza")).monza;
  else perfiles=Object.fromEntries(await Promise.all(Object.keys(await planes["/data/tramos/vueltas/"+id+".json"]()).map(async n=>[n,await datos["/data/tramos/"+n+".json"]()])));
  tramos=Object.entries(perfiles).map(([n,d])=>({n,t:crearTramo(d)}));
 }
 const cruce=getTrackVisual(id).overpass,junto=(a,b)=>Math.abs(((a-b+L*1.5)%L)-L/2)<60;
 // En un paso superior cada coche solo puede tocar las defensas de su nivel.
 const elevados=new Set(cruce?Object.entries(perfiles).filter(([,d])=>d.desde<cruce.sOver+60&&d.hasta>cruce.sOver-60).map(([n])=>n):[]);
-const otroNivel=(n,m)=>cruce&&(junto(m,cruce.sUnder)&&elevados.has(n.split("/")[0])||junto(m,cruce.sOver)&&!elevados.has(n.split("/")[0]));
+const tunel=getTrackVisual(id).pitTunnel; // dentro del túnel de boxes, las defensas quedan encima
+const cotas=tunel&&buildTrackData(tr,id,null),altura=m=>cotas.H[Math.round(m/cotas.ds)%cotas.n];
+const otroNivel=(n,m,p)=>tunel&&p.py<altura(m)-1.6||cruce&&(junto(m,cruce.sUnder)&&elevados.has(n.split("/")[0])||junto(m,cruce.sOver)&&!elevados.has(n.split("/")[0]));
 const muros=[...tramos.flatMap(({n,t})=>t.vallado.flatMap((l,k)=>l.slice(1).map((p,i)=>({n:n+"/"+k,x0:l[i][0],z0:-l[i][1],x1:p[0],z1:-p[1]})))),...segmentosDeEscena(debug.scene,conTramos,tr.wReal)];
 const fines=Object.values(perfiles).map(p=>p.hasta);
 const enCalzada=conTramos?(p,m)=>fines.some(f=>Math.abs(((m-f+L/2)%L+L)%L-L/2)<14)||tramos.some(({t})=>t.enCalzada(p.px,p.pz,.3)):null;

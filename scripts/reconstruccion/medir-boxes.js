@@ -9,7 +9,7 @@ const mod=(a,n)=>((a%n)+n)%n;
 export function segmentosDeEscena(escena,soloBoxes,W){
  const r=[];
  escena.traverse(o=>{
-  const capa=o.userData?.editorLayer;if(!o.isMesh||!(capa==="boxes"||(capa==="barreras"&&!soloBoxes)))return;
+  const capa=o.userData?.editorLayer;if(!o.isMesh||o.userData.suelo||!(capa==="boxes"||(capa==="barreras"&&!soloBoxes)))return;
   const a=o.geometry?.attributes,ix=o.geometry?.index;if(!a?.aGeo||!a.aSide||!a.aWr||!ix)return;
   const punto=v=>{const l=W*a.aGeo.getX(v)*a.aWr.getX(v)+a.aGeo.getY(v);return [a.position.getX(v)+a.aSide.getX(v)*l,a.position.getY(v),a.position.getZ(v)+a.aSide.getZ(v)*l]};
   const visto=new Set(),cual=capa+"#"+(o.userData.muro??o.id);
@@ -34,7 +34,7 @@ export function crearMedidor({sess,pista,muros,otroNivel,enCalzada,zona}){
  function solapan(A,B){let min=9;for(const e of [...A.ejes,...B.ejes]){let a0=1e9,a1=-1e9,b0=1e9,b1=-1e9;for(const q of A.r){const d=q[0]*e[0]+q[1]*e[1];a0=Math.min(a0,d);a1=Math.max(a1,d)}for(const q of B.r){const d=q[0]*e[0]+q[1]*e[1];b0=Math.min(b0,d);b1=Math.max(b1,d)}min=Math.min(min,a1-b0,b1-a0);if(min<=.05)return 0}return min}
  function distanciaMuro(p,m){let d=99,cual=null;const cx=Math.floor(p.px/celda),cz=Math.floor(p.pz/celda);
   for(let x=cx-1;x<=cx+1;x++)for(let z=cz-1;z<=cz+1;z++)for(const s of rejilla.get(x+","+z)??[]){
-   if(s.y!==undefined&&Math.abs(s.y-p.py)>2.4||s.y===undefined&&otroNivel(s.n,m))continue;
+   if(s.y!==undefined&&Math.abs(s.y-p.py)>2.4||s.y===undefined&&otroNivel(s.n,m,p))continue;
    const e=s.x1-s.x0,f=s.z1-s.z0,t=Math.max(0,Math.min(1,((p.px-s.x0)*e+(p.pz-s.z0)*f)/(e*e+f*f||1))),r=Math.hypot(p.px-s.x0-t*e,p.pz-s.z0-t*f);if(r<d){d=r;cual=s.n}}
   return [d,cual]}
  const salio=new Map(),[A,B]=zona;

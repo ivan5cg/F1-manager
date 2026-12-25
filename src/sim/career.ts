@@ -12,11 +12,10 @@
 import { Rng, clamp } from "./rng";
 import type { TeamDef, DriverDef } from "./session";
 import type { SeatSwap } from "./season";
-import { carLevel, catchUpMult, aduoMult, atrMult, isWorks, DRAG_PER_GRIP } from "./development";
+import { carLevel, catchUpMult, aduoMult, atrMult, isWorks, DRAG_PER_GRIP, DRAG_CLAMP } from "./development";
 
 export const FIRST_YEAR = 2026;
 /** @deprecated Mantenido solo por compatibilidad: la evolución entre años ahora ocurre 100 % vía desarrollo de invierno. */
-export const CAR_CARRY = 0.65;
 /**
  * El coche nuevo del invierno, como múltiplo del paso medio (WINTER_STEP): es cuando más cambian los coches (conceptos
  * nuevos). Casi siempre un paso grande (a veces un gran acierto); 1 de cada 10, apenas nada; 1 de cada 12, algo peor
@@ -34,6 +33,10 @@ export function winterConcept(rng: Rng): number {
 export const WINTER_STEP = 0.8;
 /** Probabilidad de que el coche nuevo sea algo peor que el del año pasado. */
 export const WINTER_WORSE = 0.08;
+/** Recorte aerodinámico reglamentario de 2027 (borde de ataque del suelo 5→3 elementos, tablón 900→600 mm y alerón
+ *  trasero ~20 mm más estrecho): pérdida base de carga en [lenta, media, rápida] y ligero alivio en aire sucio. */
+export const REG_2027_AERO_CUT: [number, number, number] = [-0.08, -0.14, -0.24];
+export const REG_2027_DIRTY_RELIEF = 0.02;
 /** La cuota ATR y los rendimientos decrecientes pesan algo menos en el paso del invierno que en las evoluciones del año
  *  (×0,7 de su efecto): con un paso tan grande, a pleno efecto la parrilla se igualaría en pocos inviernos, y con muy
  *  poco el azar del coche nuevo la iría separando año tras año. Así el hueco del mejor al peor se queda en 2-4 a lo
@@ -62,7 +65,6 @@ export interface SeasonRecord {
   /** Tu equipo: puesto en constructores y tus pilotos (puesto en el mundial). */
   mine: { equipo: string; pos: number; puntos: number; pilotos: { nombre: string; pos: number; puntos: number }[] };
   /** Objetivos de la directiva (solo las temporadas jugadas antes de quitarla, en noviembre de 2026). */
-  objetivos?: { text: string; done: boolean }[];
   carreras: number;
   /** Tus podios de la temporada (sala de trofeos), quién ganó en cada circuito (previa) y la gala (ver hitos.ts). */
   trofeos?: { year: number; round: number; circuitId: string; gp: string; nombre: string; pos: number }[];
@@ -88,9 +90,10 @@ export function ageStep(age: number): number {
 }
 
 /** Un año más: los jóvenes ganan ritmo y oficio; los mayores pierden ritmo pero no la cabeza. */
-export function ageDriver(d: DriverDef, year: number, rng: Rng): DriverDef {
+export function ageDriver(d: DriverDef, year: number, rng: Rng, growthScale = 1): DriverDef {
   const age = ageOf(d, year);
-  const g = ageStep(age) + rng.gauss(0, 0.9);
+  const step = ageStep(age);
+  const g = (step > 0 ? step * growthScale : step) + rng.gauss(0, 0.9 * (growthScale < 1 ? 0.7 : 1));
   const exp = age <= 30 ? 0.4 : 0.1; // los años en la F1 enseñan a cuidar gomas y a ser regular
   const r = (x: number) => Math.round(clamp(x, 55, 99));
   return {
@@ -200,6 +203,8 @@ export interface OffSeasonInput {
   /** Tus pilotos y lo que decides con cada uno: seguir (renovar si acaba) o cambiarlo por otro: uno libre o de otro
    *  equipo (si tiene contrato, pagando su cláusula). Romper el contrato del tuyo también se paga. */
   mine: { d: DriverDef; keep: boolean; sign?: string }[];
+  /** Factor de descuento en cláusulas por tanteo en el paddock (por nombre del piloto). */
+  clauseFactor?: Record<string, number>;
 }
 
 export interface OffSeasonOutput {
@@ -229,17 +234,18 @@ export function offSeason(inp: OffSeasonInput): OffSeasonOutput {
   // dorsales ocupados: los de la parrilla y también los de los libres (pueden volver a la parrilla con el suyo)
   const numbers = new Set<number>([...inp.base.flatMap((t) => t.pilotos.map((d) => d.numero)), ...inp.mine.map((m) => m.d.numero), ...inp.pool.map((d) => d.numero)]);
   const age = (d: DriverDef) => ageDriver(d, y, rng);
+  const agePool = (d: DriverDef) => ageDriver(d, y, rng, 0.45);
 
-  // 1. un año más para todos
+  // 1. un año más para todos (los pilotos sin asiento progresan al 45 %)
   const teams = inp.base.map((t) => ({ t, seats: t.pilotos.map(age) as (DriverDef | null)[] }));
-  let pool = inp.pool.map(age);
+  let pool = inp.pool.map(agePool);
   const mineAged = inp.mine.map((m) => ({ ...m, d: age(m.d) }));
 
   // 1b. tus fichajes van primero: de los libres, o de otro equipo pagando la cláusula si tiene contrato
   const mine: DriverDef[] = [];
   for (const m of mineAged) {
-    // con más de MAX_AGE años no sigue (la pantalla de fin de temporada ya obliga a cambiarlo; esto es por si acaso)
-    if (m.keep && ageOf(m.d, y) > MAX_AGE) {
+    // retirada también para tus pilotos (si superan MAX_AGE o por probabilidad desde los 35 años)
+    if (m.keep && (ageOf(m.d, y) > MAX_AGE || (ageOf(m.d, y) >= 35 && rng.chance(retireChance(m.d, y))))) {
       const pick = pool.slice().sort((a, b) => rating(b) - rating(a))[0];
       if (pick) {
         news.push(`🏁 ${m.d.nombre} se retira a los ${ageOf(m.d, y)} años; en su lugar llega ${pick.nombre}.`);
@@ -265,9 +271,10 @@ export function offSeason(inp: OffSeasonInput): OffSeasonOutput {
         pick = d;
         x.seats[j] = null;
         from = x.t.nombre;
-        const c = clauseFor(salaries[d.abrev] ?? salaryFor(d), contracts[d.abrev] ?? y - 1, y);
+        const mult = inp.clauseFactor?.[d.nombre] ?? 1;
+        const c = Math.round(clauseFor(salaries[d.abrev] ?? salaryFor(d), contracts[d.abrev] ?? y - 1, y) * mult * 10) / 10;
         cost += c;
-        if (c) from += ` (cláusula de ${c} M)`;
+        if (c) from += ` (cláusula de ${c} M${mult < 1 ? ", rebajada" : ""})`;
       });
     }
     pick ??= pool.slice().sort((a, b) => rating(b) - rating(a)).find((d) => d !== m.d)!;
@@ -324,7 +331,8 @@ export function offSeason(inp: OffSeasonInput): OffSeasonOutput {
   for (const x of order) {
     x.seats = x.seats.map((d) => {
       if (d) return d;
-      pool.sort((a, b) => rating(b) - rating(a) + rng.gauss(0, 0.6));
+      const poolScore = new Map(pool.map((p) => [p.abrev, rating(p) + rng.gauss(0, 0.6)]));
+      pool.sort((a, b) => poolScore.get(b.abrev)! - poolScore.get(a.abrev)!);
       let pick = pool.find((p) => released.get(p.abrev) !== x.t.id);
       if (!pick) {
         const r = rookie(y, rng, used, numbers);
@@ -347,14 +355,16 @@ export function offSeason(inp: OffSeasonInput): OffSeasonOutput {
   const topLevel = Math.max(...inp.final.map(carLevel));
   const topPot = Math.max(...inp.final.map((t) => t.potencia));
 
-  // Evolución invernal de unidad de potencia compartida por motorista (con concesiones FIA ADUO)
+  // Evolución invernal de unidad de potencia compartida por motorista (con concesiones FIA ADUO Nivel 1 y 2)
   const puWinter = new Map<string, number>();
   const motors = [...new Set(inp.final.map((t) => t.motor))];
   for (const m of motors) {
     const mPow = Math.max(...inp.final.filter((t) => t.motor === m).map((t) => t.potencia));
     const aduoK = aduoMult(mPow, topPot, true);
     const roll = clamp(rng.gauss(1.0, 0.22), 0.55, 1.45);
-    puWinter.set(m, 0.16 * aduoK * roll);
+    // Recuperación extra de banco/arquitectura cuando el déficit de motor es severo (> 1,5 puntos)
+    const catchUpPu = Math.max(0, topPot - mPow - 1.5) * 0.14;
+    puWinter.set(m, (0.16 * aduoK + catchUpPu) * roll);
   }
 
   const base = teams.map(({ t, seats }) => {
@@ -363,22 +373,27 @@ export function offSeason(inp: OffSeasonInput): OffSeasonOutput {
     const atr = inp.atrByTeam?.[t.id] ?? 95;
     const atrK = atrMult(atr);
     const cuK = catchUpMult(carLevel(f), topLevel);
-    const concept = winterConcept(rng);
+    const rawConcept = winterConcept(rng);
+    // 2027 es una corrección técnica del reglamento 2026 (evolución, no reset): varianza de concepto moderada
+    const concept = y === 2027 ? 1 + (rawConcept - 1) * 0.55 : rawConcept;
     const winterAero = WINTER_STEP * winterTilt(atrK, cuK) * concept;
     if (concept >= 1.6) news.push(`📈 ${t.nombre} acierta de lleno con el coche nuevo.`);
     else if (concept < 0) news.push(`📉 El coche nuevo de ${t.nombre} no funciona: va algo peor que el del año pasado.`);
+
+    // Recorte base del reglamento aerodinámico 2027 (suelo/bib y alerón trasero) antes de aplicar el desarrollo invernal
+    const regCut: [number, number, number] = y === 2027 ? REG_2027_AERO_CUT : [0, 0, 0];
 
     // La IA concentra sus horas de túnel invernal parcialmente en sus debilidades de curva/recta
     const w0 = clamp(0.25 - cv0[0] * 0.25, 0.10, 0.45);
     const w1 = clamp(0.25 - cv0[1] * 0.25, 0.10, 0.45);
     const w2 = clamp(0.25 - cv0[2] * 0.25, 0.10, 0.45);
-    const w3 = clamp(0.25 + f.resistencia * 0.25, 0.10, 0.40);
+    const w3 = clamp(0.25 + f.resistencia * 0.12, 0.10, 0.40);
     const ws = w0 + w1 + w2 + w3;
     const sp = [w0 / ws, w1 / ws, w2 / ws, w3 / ws];
     const cvNew: [number, number, number] = [
-      cv0[0] + 3 * winterAero * sp[0],
-      cv0[1] + 3 * winterAero * sp[1],
-      cv0[2] + 3 * winterAero * sp[2],
+      cv0[0] + regCut[0] + 3 * winterAero * sp[0],
+      cv0[1] + regCut[1] + 3 * winterAero * sp[1],
+      cv0[2] + regCut[2] + 3 * winterAero * sp[2],
     ];
     // Re-centrar media de curvas dentro de agarre (conservación exacta: agarre + curvas[i] idéntico)
     const cMean = (cvNew[0] + cvNew[1] + cvNew[2]) / 3;
@@ -388,11 +403,12 @@ export function offSeason(inp: OffSeasonInput): OffSeasonOutput {
       Math.round((cvNew[1] - cMean) * 100) / 100,
       Math.round((cvNew[2] - cMean) * 100) / 100,
     ];
-    const resistencia = Math.round(clamp(f.resistencia - winterAero * sp[3] * DRAG_PER_GRIP, -0.55, 0.55) * 100) / 100;
+    const resistencia = Math.round(clamp(f.resistencia - winterAero * sp[3] * DRAG_PER_GRIP, -DRAG_CLAMP, DRAG_CLAMP) * 100) / 100;
 
-    // Motor invernal (100 % oficial, 75 % cliente)
+    // Motor invernal (100 % oficial, 75 % cliente); en 2027 la parte ICE y la ERS evolucionan en paralelo
     const puGain = (puWinter.get(f.motor) ?? 0) * (isWorks(f) ? 1 : 0.75);
     const potencia = f.potencia + puGain;
+    const potenciaErs = f.potenciaErs !== undefined ? Math.round((f.potenciaErs + puGain * 0.9) * 100) / 100 : undefined;
 
     // Fiabilidad invernal: conserva mejoras del año + maduración en fábrica (sin resetear nunca)
     const fiabCut = Math.max(0, f.fiabilidad - 0.88) * clamp(rng.gauss(0.28, 0.08), 0.10, 0.48);
@@ -404,9 +420,9 @@ export function offSeason(inp: OffSeasonInput): OffSeasonOutput {
     const energia = Math.round(Math.max(0.94, en0 - enCut) * 1000) / 1000;
 
     // Estabilidad aerodinámica en aire sucio y desgaste de neumáticos (mejoran con desarrollo de chasis)
-    const da0 = f.aireSucio ?? 1;
-    const daCut = da0 > 0.93 ? Math.min(da0 - 0.93, winterAero * 0.08 * clamp(rng.gauss(1.0, 0.2), 0.5, 1.5)) : 0;
-    const aireSucio = Math.round(Math.max(0.93, da0 - daCut) * 1000) / 1000;
+    const da0 = (f.aireSucio ?? 1) - (y === 2027 ? REG_2027_DIRTY_RELIEF : 0);
+    const daCut = da0 > 0.92 ? Math.min(da0 - 0.92, winterAero * 0.08 * clamp(rng.gauss(1.0, 0.2), 0.5, 1.5)) : 0;
+    const aireSucio = Math.round(Math.max(0.92, da0 - daCut) * 1000) / 1000;
     const dgCut = f.desgaste > 0.95 ? Math.min(f.desgaste - 0.95, winterAero * 0.03 * clamp(rng.gauss(1.0, 0.2), 0.5, 1.5)) : 0;
     const desgaste = Math.round(Math.max(0.95, f.desgaste - dgCut) * 1000) / 1000;
 
@@ -416,6 +432,7 @@ export function offSeason(inp: OffSeasonInput): OffSeasonOutput {
       pilotos: seats as DriverDef[],
       agarre: Math.round(agarre * 100) / 100,
       potencia: Math.round(potencia * 100) / 100,
+      ...(potenciaErs !== undefined ? { potenciaErs } : {}),
       resistencia,
       fiabilidad,
       desgaste,
@@ -447,19 +464,23 @@ export function developPlayerWinter(
   const topPot = Math.max(...allFinals.map((t) => t.potencia));
   const atrK = atrMult(atr);
   const cuK = catchUpMult(carLevel(myFin), topLevel);
-  const [fChassis, fMotor, fFiab] = plan.factoryFocus;
+  const rawFocus = plan.factoryFocus.map((x) => Math.pow(Math.max(0, x), 0.85));
+  const fSum = rawFocus.reduce((a, b) => a + b, 0) || 1;
+  const [fChassis, fMotor, fFiab] = rawFocus.map((x) => x / fSum);
   const spSum = plan.aeroSplit.reduce((a, b) => a + b, 0) || 1;
   const sp = plan.aeroSplit.map((x) => x / spSum);
 
   // 1. Aero invernal (túnel de viento + enfoque de chasis en fábrica)
-  const concept = winterConcept(rng);
+  const rawConcept = winterConcept(rng);
+  const concept = year === 2027 ? 1 + (rawConcept - 1) * 0.55 : rawConcept;
+  const regCut: [number, number, number] = year === 2027 ? REG_2027_AERO_CUT : [0, 0, 0];
   const chassisMult = 0.80 + 0.45 * fChassis;
   const winterAero = WINTER_STEP * winterTilt(atrK, cuK) * devK * chassisMult * concept;
   const cv0: [number, number, number] = myFin.curvas ? [myFin.curvas[0], myFin.curvas[1], myFin.curvas[2]] : [0, 0, 0];
   const cvNew: [number, number, number] = [
-    cv0[0] + 3 * winterAero * sp[0],
-    cv0[1] + 3 * winterAero * sp[1],
-    cv0[2] + 3 * winterAero * sp[2],
+    cv0[0] + regCut[0] + 3 * winterAero * sp[0],
+    cv0[1] + regCut[1] + 3 * winterAero * sp[1],
+    cv0[2] + regCut[2] + 3 * winterAero * sp[2],
   ];
   const cMean = (cvNew[0] + cvNew[1] + cvNew[2]) / 3;
   const agarre = Math.round((myFin.agarre + cMean) * 100) / 100;
@@ -468,15 +489,17 @@ export function developPlayerWinter(
     Math.round((cvNew[1] - cMean) * 100) / 100,
     Math.round((cvNew[2] - cMean) * 100) / 100,
   ];
-  const resistencia = Math.round(clamp(myFin.resistencia - winterAero * sp[3] * DRAG_PER_GRIP, -0.55, 0.55) * 100) / 100;
+  const resistencia = Math.round(clamp(myFin.resistencia - winterAero * sp[3] * DRAG_PER_GRIP, -DRAG_CLAMP, DRAG_CLAMP) * 100) / 100;
 
-  // 2. Unidad de potencia invernal (con concesiones ADUO si el motor va rezagado) + gestión energética ERS en carrera
+  // 2. Unidad de potencia invernal (con concesiones ADUO Nivel 1/2 si el motor va rezagado) + gestión energética ERS en carrera
   const works = isWorks(myFin);
   const aduoK = aduoMult(myFin.potencia, topPot, works);
   const motorRoll = clamp(rng.gauss(1.0, 0.12), 0.75, 1.28);
   const motorBase = works ? 0.18 : 0.11;
-  const motorGain = motorBase * aduoK * (0.50 + 1.45 * fMotor) * devK * motorRoll;
+  const catchUpPu = Math.max(0, topPot - myFin.potencia - 1.5) * (works ? 0.14 : 0.09);
+  const motorGain = (motorBase * aduoK + catchUpPu) * (0.50 + 1.45 * fMotor) * devK * motorRoll;
   const potencia = Math.round((myFin.potencia + motorGain) * 100) / 100;
+  const potenciaErs = myFin.potenciaErs !== undefined ? Math.round((myFin.potenciaErs + motorGain * 0.9) * 100) / 100 : undefined;
 
   const en0 = myFin.energia ?? 1;
   const energiaCut = en0 > 0.94 ? Math.min(en0 - 0.94, (motorGain * 0.16 + winterAero * 0.04) * (0.7 + 0.7 * fMotor)) : 0;
@@ -488,15 +511,15 @@ export function developPlayerWinter(
   const fiabilidad = Math.round(Math.max(0.88, myFin.fiabilidad - fiabCut) * 100) / 100;
 
   // 4. Estabilidad en aire sucio y desgaste de neumáticos (mejoran con el trabajo de chasis en tandas largas)
-  const da0 = myFin.aireSucio ?? 1;
-  const aireSucioCut = da0 > 0.93 ? Math.min(da0 - 0.93, winterAero * (0.06 + 0.12 * fChassis)) : 0;
-  const aireSucio = Math.round(Math.max(0.93, da0 - aireSucioCut) * 1000) / 1000;
+  const da0 = (myFin.aireSucio ?? 1) - (year === 2027 ? REG_2027_DIRTY_RELIEF : 0);
+  const aireSucioCut = da0 > 0.92 ? Math.min(da0 - 0.92, winterAero * (0.06 + 0.12 * fChassis)) : 0;
+  const aireSucio = Math.round(Math.max(0.92, da0 - aireSucioCut) * 1000) / 1000;
   const dgCut = myFin.desgaste > 0.95 ? Math.min(myFin.desgaste - 0.95, winterAero * (0.02 + 0.05 * fChassis)) : 0;
   const desgaste = Math.round(Math.max(0.95, myFin.desgaste - dgCut) * 1000) / 1000;
 
   const { ritmoCarrera: _oldRc, ...rest } = myFin;
   return {
-    team: { ...rest, agarre, potencia, resistencia, fiabilidad, desgaste, energia, aireSucio, curvas },
+    team: { ...rest, agarre, potencia, ...(potenciaErs !== undefined ? { potenciaErs } : {}), resistencia, fiabilidad, desgaste, energia, aireSucio, curvas },
     summary: { aero: winterAero, motor: motorGain, fiabCut, energiaCut, aireSucioCut, concept },
   };
 }
@@ -518,6 +541,7 @@ export function normalizeGridScale(teams: TeamDef[], refMeanAgarre: number, refM
     ...t,
     agarre: Math.round((t.agarre - dAg) * 100) / 100,
     potencia: Math.round((t.potencia - dPot) * 100) / 100,
+    ...(t.potenciaErs !== undefined ? { potenciaErs: Math.round((t.potenciaErs - dPot) * 100) / 100 } : {}),
   }));
 }
 

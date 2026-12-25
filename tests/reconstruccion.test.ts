@@ -1,22 +1,23 @@
 import { test } from "node:test";
 import { cotaPeralte } from "../src/ui/geometriaVisual";
 import assert from "node:assert/strict";
-import { proyeccion } from "../src/ui/editor/proyeccion";
-import { crearTramo, validarPerfil } from "../src/ui/editor/tramoLocal";
+import { proyeccion } from "../src/ui/map3d/proyeccion";
+import { crearTramo, validarPerfil } from "../src/ui/map3d/tramoLocal";
 import { evaluar } from "../scripts/reconstruccion/evaluar";
 import rettifilo from "../data/tramos/rettifilo.json";
 import roggia from "../data/tramos/roggia.json";
 import controles from "../scripts/reconstruccion/controles/roggia.json";
 import base from "../scripts/reconstruccion/ascari-base.json";
 import reserva from "../scripts/reconstruccion/ascari-reserva.json";
-import { intervalos, medirCalzada, relieveComun, repartirPuente, sitioProtegido } from "../src/ui/editor/conjunto";
+import { abrirHuecos, intervalos, medirCalzada, relieveComun, repartirPuente, sitioProtegido } from "../src/ui/map3d/conjunto";
 import { buildTrack } from "../src/sim/track";
 import { arrAt, buildTrackData, lateralDe, sampleTrack, sitioCoche } from "../src/ui/map3d/trazado";
 import barcelona from "../data/circuitos/barcelona.json";
-import { monza, tramosMonza } from "../src/ui/editor/monza";
+import { monza, tramosMonza } from "../src/ui/map3d/monza";
 import { medirAnchuras, revisarAnchuras } from "../scripts/reconstruccion/anchura";
 import { getTrackVisual } from "../src/ui/trackVisuals";
 import { leer, registro } from "../scripts/reconstruccion/registro";
+import { ACTIVADOS, pideTramos, usaReconstruidos } from "../src/ui/map3d/reconstruidos";
 
 test("Barcelona cubre la vuelta sin saltos de anchura ni huecos",()=>{
   const perfiles=registro("barcelona");
@@ -229,6 +230,18 @@ test("el relieve suave conserva la cota junto a la pista y no salta entre tramos
   for(const y of [0,8,64,72])assert.ok(Math.abs(b.altura(240,y)-a.altura(240,y))<.05);
 });
 
+test("en la horquilla de Mónaco cada brazo conserva su altura y el terreno no invade el otro",()=>{
+  // Los dos brazos pasan a 14 m con varios metros de desnivel: la malla de 12 m desviaba la calzada hasta 4 m.
+  const t=buildTrackData(buildTrack(leer("data/circuitos/monaco.json")),"monaco",null);
+  const peor=(r:ReturnType<typeof relieveComun>)=>{
+    let m=0;
+    for(let i=0;i<t.n;i++)for(const lat of [-4,0,4]){const q=sampleTrack(t,i*t.ds,{});m=Math.max(m,Math.abs(r.altura(q.x+lat*q.rx,-q.z-lat*q.rz)-q.y))}
+    return m;
+  };
+  assert.ok(peor(relieveComun(t,true))>3);
+  assert.ok(peor(relieveComun(t,true,undefined,undefined,undefined,true))<.5);
+});
+
 test("en el cruce de Suzuka cada pista conserva su altura y el terreno queda por debajo del tablero",()=>{
   const t=buildTrackData(buildTrack(leer("data/circuitos/suzuka.json")),"suzuka",null);
   const {sOver,sUnder}=getTrackVisual("suzuka").overpass!;
@@ -307,4 +320,35 @@ test("un coche por dentro de una horquilla no cambia de rumbo ni de velocidad a 
     if(antes)assert.ok(Math.abs(d-antes)<.5,`metro ${s}: ${antes.toFixed(2)} → ${d.toFixed(2)}`);
     antes=d;
   }
+});
+
+test("los circuitos activados se ven sin pedirlos, salvo que se apaguen o la URL diga otra cosa",()=>{
+  for(const id of ACTIVADOS)assert.ok(Object.keys(registro(id)).length>5,`${id} no está reconstruido`);
+  const g=globalThis as any,antes=g.location;
+  try{
+    assert.equal(pideTramos("spa"),false,"fuera del juego, apagado");
+    usaReconstruidos(true);
+    assert.equal(pideTramos("spa"),true);assert.equal(pideTramos("otro"),false);
+    g.location={search:"?tramos=otro"};
+    assert.equal(pideTramos("otro"),true);assert.equal(pideTramos("spa"),false);
+    g.location={search:"?tramos=ninguno"};assert.equal(pideTramos("spa"),false);
+    g.location={search:""};usaReconstruidos(false);assert.equal(pideTramos("spa"),false);
+  }finally{usaReconstruidos(false);if(antes===undefined)delete g.location;else g.location=antes}
+});
+
+test("el césped de los tramos se abre sobre la zanja del túnel de boxes",()=>{
+  type P=[number,number];
+  const celda=(i:number,j:number):P[]=>[[i,j],[i+12,j],[i+12,j+12],[i,j+12]];
+  const area=(p:P[])=>Math.abs(p.reduce((s,a,i)=>{const b=p[(i+1)%p.length];return s+a[0]*b[1]-b[0]*a[1]},0))/2;
+  const dentro=(p:P[],[x,y]:P)=>{let r=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const [a,b]=p[i],[c,d]=p[j];if((b>y)!==(d>y)&&x<(c-a)*(y-b)/(d-b)+a)r=!r}return r};
+  const celdas=[celda(0,0),celda(12,0),celda(24,0)];
+  // Una zanja oblicua de 4 m de ancho, en dos trozos y con las esquinas en los dos sentidos.
+  const zanja:P[][]=[[[2,3],[10,5],[10,9],[2,7]],[[10,9],[20,11],[20,7],[10,5]]];
+  const r=abrirHuecos(celdas,zanja);
+  assert.deepEqual(r.at(-1),celdas[2],"la celda que no toca la zanja no cambia");
+  assert.ok(r.every(p=>p.length===4),"todas las piezas son cuadriláteros");
+  assert.ok(Math.abs(r.reduce((s,p)=>s+area(p),0)-(432-32-40))<1e-6,"solo falta el área de la zanja");
+  for(const q of [[4,5],[9,7],[11,7],[19,9]] as P[])assert.ok(!r.some(p=>dentro(p,q)),`sigue tapada en ${q}`);
+  for(const q of [[1,1],[6,11],[15,3],[23,9]] as P[])assert.equal(r.filter(p=>dentro(p,q)).length,1,`césped en ${q}`);
+  assert.deepEqual(abrirHuecos(celdas,[]),celdas);
 });

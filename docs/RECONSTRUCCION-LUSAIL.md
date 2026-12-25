@@ -86,9 +86,9 @@ El muro de boxes no se ha calcado, porque el motor ya dibuja el suyo. Las superf
 - **En el juego normal** el motor los descarta todos, así que los jugadores no ven ningún cambio. Con la reconstrucción se dibujan cuatro: 972, 1335, 2097 y 3842 m.
 - Hay otro sobre la recta, en 23 m. No se ha puesto porque está junto al semáforo del juego.
 - **Gradas**: coinciden la principal y la de fuera de la curva 16. No se han movido. Diferencias:
-  - La principal de la foto acaba en unos 125 m. El juego sigue con gradas hasta 357 m, donde en la foto hay una explanada pavimentada.
-  - En 1185–1284 m, por dentro, el juego pone una grada donde en la foto hay un edificio de techo oscuro.
-  - Faltan las de techo azul de fuera de las curvas 2 y 3 y la de estructura oscura de la frenada de la curva 1.
+  - La principal de la foto acaba en unos 125 m. El juego seguía con gradas hasta 357 m, donde en la foto hay una explanada pavimentada: quitadas el 24-12-2026.
+  - En 1185–1284 m, por dentro, el juego ponía una grada donde en la foto hay un edificio de techo oscuro: quitada.
+  - Las de techo azul de las curvas 2 y 3 y la de estructura oscura de la frenada de la curva 1 están puestas (`straightStands`).
 
 ## Focos
 

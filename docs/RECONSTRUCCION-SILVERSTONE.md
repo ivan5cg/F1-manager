@@ -67,7 +67,7 @@ Medido en la foto, en metros de vuelta del juego. No se ha tocado el carril del 
 - **Muro**: de unos 5830 a 380 m, a entre 0,5 y 2 m de la línea derecha.
 - **Garajes**: el edificio (The Wing) no es paralelo a la pista. El techo empieza a unos 37 m del eje en la meta y a unos 25 m en 300 m. Bajo el techo no se ven los cajones, así que el primero y el último no se han podido medir.
 - **Salida**: otro muro separa el carril de la pista de 385 a 480 m. Dos líneas cruzan el carril hacia 500 m, el carril toca la pista entre 563 y 593 m y la línea interior acaba en unos 621 m.
-- **En el juego**: la entrada está en 5469 m y la salida en 260 m. El carril dibujado ocupa de 5264 a 686 m.
+- **En el juego**: la entrada está en 5379 m (5469 hasta diciembre de 2026) y la salida en 260 m. El carril dibujado ocupa de 5264 a 686 m.
 - **Meta**: la línea de la foto está en 5871 m, unos 15 m antes del metro 0.
 
 El muro de boxes no se ha calcado, porque el motor ya dibuja el suyo. Tampoco el muro de la salida (385–480 m) ni el principio de la valla exterior (414–492 m): por ahí pasa el carril del juego.
@@ -86,7 +86,7 @@ Esto lo ven todos los jugadores, salvo lo de las gradas, que no se han tocado.
 
 - El de 2863 m no se ha puesto porque solo consta en Clarity.
 - **Bosque**: los corredores de 2950–3850 y 4500–5150 m ponían árboles pegados a la valla. En la foto no hay ninguno: hay casas, hierba, aparcamientos y gradas. Se han quitado. Los árboles que quedan son los de la máscara de bosque de OpenStreetMap.
-- **Gradas**: vistas en planta, coinciden las de Abbey, Village, The Loop, Luffield, Woodcote, Copse, Becketts y Chapel. Falta la grande de fuera de Club y las bajas del interior del Hangar no se han comprobado. Vienen de OpenStreetMap y no se han movido.
+- **Gradas**: vistas en planta, coinciden las de Abbey, Village, The Loop, Luffield, Woodcote, Copse, Becketts y Chapel. La grande de fuera de Club, que faltaba, está puesta a mano desde el 24-12-2026 (5635–5825 m, a la izquierda). Las bajas del interior del Hangar no se han comprobado. Vienen de OpenStreetMap y no se han movido.
 
 ## Comprobaciones
 

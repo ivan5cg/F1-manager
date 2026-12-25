@@ -1,0 +1,104 @@
+{
+  "madrid-01": {
+    "fin": 165,
+    "zoom": 19,
+    "titulo": "Recta de meta",
+    "camara": 81
+  },
+  "madrid-02": {
+    "fin": 474,
+    "zoom": 19,
+    "titulo": "Curvas 1 a 3, Hortaleza",
+    "camara": 318
+  },
+  "madrid-03": {
+    "fin": 774,
+    "zoom": 19,
+    "titulo": "Ribera del Sena, primera parte",
+    "camara": 624
+  },
+  "madrid-04": {
+    "fin": 894,
+    "zoom": 19,
+    "titulo": "Curva 4",
+    "camara": 834
+  },
+  "madrid-05": {
+    "fin": 1488,
+    "zoom": 19,
+    "titulo": "Curvas 5 y 6, y primer túnel",
+    "camara": 1326
+  },
+  "madrid-06": {
+    "fin": 1638,
+    "zoom": 19,
+    "titulo": "Subida de las Cárcavas",
+    "camara": 1563
+  },
+  "madrid-07": {
+    "fin": 1950,
+    "zoom": 19,
+    "titulo": "Curvas 7, 8 y 9, El Búnker",
+    "camara": 1794
+  },
+  "madrid-08": {
+    "fin": 2241,
+    "zoom": 19,
+    "titulo": "Curvas 10 y 11",
+    "camara": 2088
+  },
+  "madrid-09": {
+    "fin": 2796,
+    "zoom": 19,
+    "titulo": "Curva 12, La Monumental",
+    "camara": 2514
+  },
+  "madrid-10": {
+    "fin": 3180,
+    "zoom": 19,
+    "titulo": "Curva 13",
+    "camara": 2991
+  },
+  "madrid-11": {
+    "fin": 3480,
+    "zoom": 19,
+    "titulo": "Curvas 14 y 15",
+    "camara": 3333
+  },
+  "madrid-12": {
+    "fin": 3843,
+    "zoom": 19,
+    "titulo": "Curvas 16 y 17",
+    "camara": 3663
+  },
+  "madrid-13": {
+    "fin": 4020,
+    "zoom": 19,
+    "titulo": "Segundo túnel",
+    "camara": 3933
+  },
+  "madrid-14": {
+    "fin": 4347,
+    "zoom": 19,
+    "titulo": "Curvas 18 y 19",
+    "camara": 4185
+  },
+  "madrid-15": {
+    "fin": 4689,
+    "zoom": 19,
+    "titulo": "Curvas 20 y 20A",
+    "camara": 4518
+  },
+  "madrid-16": {
+    "fin": 4944,
+    "zoom": 19,
+    "titulo": "Curva 21",
+    "camara": 4815
+  },
+  "madrid-17": {
+    "fin": 5481,
+    "zoom": 19,
+    "titulo": "Curva 22 y recta de meta",
+    "camara": 5211
+  }
+}

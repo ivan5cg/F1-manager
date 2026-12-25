@@ -50,8 +50,10 @@ export const AERO_SEASON = 0.48;
 export const AERO_RESERVE = 0.4;
 /** Paquetes que salen mal: rinden poco o incluso hacen el coche más lento. */
 export const AERO_BAD = 0.12;
-/** Eficiencia en recta: unidades de resistencia por unidad de agarre (iguales en un circuito medio; ver rendimiento.ts). */
-export const DRAG_PER_GRIP = 2.8;
+/** Eficiencia en recta: unidades de resistencia por unidad de agarre (recalibrado para que invertir en recta se note en Monza, Bakú y Las Vegas). */
+export const DRAG_PER_GRIP = 11.0;
+/** Tope máximo de cambio acumulado en resistencia aerodinámica. */
+export const DRAG_CLAMP = 8.0;
 
 export type TestProgram = "validar" | "equilibrado" | "neumaticos";
 export const TEST_PROGRAMS: Record<TestProgram, { name: string; what: string }> = {
@@ -103,22 +105,29 @@ export function splitAt(a: AeroPlan, period: number): number[] {
 export function newAeroPlan(budget: number): AeroPlan {
   return { reserva: Math.round(budget * AERO_RESERVE), reparto: {}, pkgs: [] };
 }
-/** Nivel medio del coche (agarre, curvas, potencia, resistencia, eficiencia energética ERS y desgaste de goma). */
+/** Potencia combinada de un equipo (58/42 ICE/ERS cuando lleva `potenciaErs`, o `potencia` tal cual si no). */
+export const teamPowerVal = (t: TeamDef) => (t.potenciaErs === undefined ? t.potencia : 0.58 * t.potencia + 0.42 * t.potenciaErs);
+
+/** Nivel medio del coche (agarre, curvas, potencia ICE/ERS, resistencia, eficiencia energética ERS y desgaste de goma). */
 export function carLevel(t: TeamDef): number {
   const cv = t.curvas ?? [0, 0, 0];
   const grip = t.agarre + (cv[0] + cv[1] + cv[2]) / 3;
   const en = t.energia ?? 1;
-  return grip + 0.4 * t.potencia - 0.3 * t.resistencia - 2.0 * (en - 1) - 0.8 * (t.desgaste - 1);
+  return grip + 0.4 * teamPowerVal(t) - 0.3 * t.resistencia - 2.0 * (en - 1) - 0.8 * (t.desgaste - 1);
 }
 
 /**
- * Concesiones FIA 2026 (ADUO) para motoristas rezagados: si la unidad de potencia está claramente por debajo del mejor
- * motor de la parrilla (> 0,6 puntos), dispone de más margen de banco y mejoras más efectivas (hasta ×1,45 oficial).
+ * Concesiones FIA (ADUO) para motoristas rezagados:
+ *  - Nivel 1 (déficit > 0,6 puntos): más margen de banco y mejoras más efectivas (hasta ×1,45 oficial).
+ *  - Nivel 2 (déficit severo > 1,8 puntos, p. ej. Honda al cierre de 2026): concesiones ampliadas de homologación y
+ *    banco (hasta ×2,20 oficial) para permitir convergencia en 2-3 temporadas.
  */
 export function aduoMult(potencia: number, topPotencia: number, works = true): number {
   const gap = topPotencia - potencia;
   if (gap <= 0.6) return 1;
-  const bonus = clamp((gap - 0.6) * 0.22, 0, 0.45);
+  const tier1 = clamp((gap - 0.6) * 0.22, 0, 0.45);
+  const tier2 = gap > 1.8 ? clamp((gap - 1.8) * 0.45, 0, 0.60) : 0;
+  const bonus = tier1 + tier2;
   return 1 + (works ? bonus : bonus * 0.5);
 }
 
@@ -194,13 +203,6 @@ export function aeroPosterior(p: AeroPkg): { mean: number; probPos: number } {
   if (wSum <= 0) return { mean: p.medido, probPos: p.medido > 0 ? 1 : 0 };
   return { mean: xSum / wSum, probPos: pPos / wSum };
 }
-/**
- * Las horas del último periodo (que ya no dan paquete en la temporada) van al coche del año siguiente: lo que se
- * espera de un paquete con la cuota ATR de ese periodo y el ritmo del director técnico (agarre en un circuito medio).
- */
-export function nextYearAero(cal: number, atr: number, devK = 1, catchUpK = 1): number {
-  return aeroExpect(cal, atr, devK, catchUpK);
-}
 /** Ronda (índice) con la que empieza el último periodo de túnel (el que trabaja para el año siguiente). */
 export const lastAeroPeriodRound = (cal: number) => (Math.ceil(cal / aeroPeriodLen(cal)) - 1) * aeroPeriodLen(cal);
 
@@ -252,17 +254,25 @@ export const newDev = (leftOfCap: number | null): DevState => ({ budget: devBudg
 export const devSpent = (d: DevState) => d.parts.reduce((a, p) => a + p.cost, 0);
 export const devLeft = (d: DevState) => Math.round((d.budget - devSpent(d) - (d.aero?.reserva ?? 0)) * 10) / 10;
 
+/** Máximo de piezas en fabricación simultánea en la fábrica. */
+export const MAX_CONCURRENT_PARTS = 2;
+
 /** Lo que se espera de una pieza (con el ritmo de desarrollo del equipo, 1 = medio). aeroK: multiplicador ATR en
- *  aerodinámica; motorK: multiplicador ADUO FIA 2026 si el motor está rezagado. */
+ *  aerodinámica; motorK: multiplicador ADUO FIA 2026 si el motor está rezagado. Las piezas grandes rinden +12 % por M. */
 export const devExpect = (area: DevArea, size: DevSize, devK: number, aeroK = 1, motorK = 1) =>
-  DEV_RATE[area] * DEV_SIZES[size].cost * devK * (area === "aero" ? aeroK : area === "motor" ? motorK : 1);
+  DEV_RATE[area] * DEV_SIZES[size].cost * (size === 3 ? 1.12 : 1) * devK * (area === "aero" ? aeroK : area === "motor" ? motorK : 1);
 
 /** Pide una pieza en la ronda `round`. Lo que rinde de verdad sale de la semilla.
  *  devK: ritmo de desarrollo del equipo según el informe (1 = medio); realK: el de verdad; aeroK: multiplicador ATR;
- *  motorK: multiplicador ADUO FIA 2026 para motores rezagados. */
-export function orderPart(d: DevState, area: DevArea, size: DevSize, round: number, seed: number, devK = 1, realK = devK, aeroK = 1, motorK = 1): DevPart | null {
+ *  motorK: multiplicador ADUO FIA 2026 para motores rezagados; motorCap: tope de mejora de motor para bloquear pedidos excedentes. */
+export function orderPart(d: DevState, area: DevArea, size: DevSize, round: number, seed: number, devK = 1, realK = devK, aeroK = 1, motorK = 1, motorCap?: number): DevPart | null {
   const sz = DEV_SIZES[size];
   if (devLeft(d) < sz.cost - 1e-9) return null;
+  if (d.parts.filter((p) => p.ready > round).length >= MAX_CONCURRENT_PARTS) return null;
+  if (area === "motor" && motorCap !== undefined) {
+    const motorAll = d.parts.filter((p) => p.area === "motor").reduce((x, p) => x + p.real, 0);
+    if (motorAll >= motorCap - 1e-9) return null;
+  }
   const id = d.parts.length ? Math.max(...d.parts.map((p) => p.id)) + 1 : 1;
   const r = new Rng(((seed * 2654435761) ^ (id * 40503 + 0x9e37)) >>> 0);
   const expect = devExpect(area, size, devK, aeroK, motorK);
@@ -300,6 +310,7 @@ export function applyDev(t: TeamDef, d: DevState | undefined, round: number, top
     ...t,
     agarre: t.agarre + g.aero,
     potencia: t.potencia + g.motor,
+    ...(t.potenciaErs !== undefined ? { potenciaErs: Math.round((t.potenciaErs + g.motor * 0.9) * 100) / 100 } : {}),
     consumo: (t.consumo ?? 1) * (1 - g.fuel),
     fiabilidad: t.fiabilidad * (1 - g.fiab),
     desgaste: Math.round((t.desgaste - dgCut) * 1000) / 1000,
@@ -428,8 +439,8 @@ export function rivalDevAt(base: TeamDef[], seed: number, round: number, totalRo
     const anchors = maxR >= 6 ? [0.35, 0.72] : [0.5];
     for (const a of anchors) {
       const wr = clamp(Math.round(a * maxR + rng.range(-0.08, 0.08) * maxR), 1, maxR);
-      // ~0,15 de potencia en la temporada (repartida entre sus olas), escalado por ADUO si el motor está rezagado
-      const expect = (0.15 * seasonScale * aduoK) / anchors.length;
+      // ~0,22 de potencia en la temporada (repartida entre sus olas), escalado por ADUO si el motor está rezagado
+      const expect = (0.22 * seasonScale * aduoK) / anchors.length;
       const f = rng.chance(0.2) ? rng.range(0.35, 0.65) : clamp(rng.gauss(1.0, 0.2), 0.7, 1.4);
       const gain = expect * f;
       waves.push({ round: wr, gain, expect, verdict: f < 0.7 ? "fallo" : f > 1.2 ? "salto" : "ok" });
@@ -520,6 +531,7 @@ export function applyGridDev(base: TeamDef[], seed: number, round: number, total
       ...t,
       agarre: t.agarre + g.aero,
       potencia: t.potencia + g.motor,
+      ...(t.potenciaErs !== undefined ? { potenciaErs: Math.round((t.potenciaErs + g.motor * 0.9) * 100) / 100 } : {}),
       consumo: (t.consumo ?? 1) * (1 - g.fuel),
       fiabilidad: t.fiabilidad * (1 - g.fiab),
       desgaste: Math.round((t.desgaste - dgCut) * 1000) / 1000,

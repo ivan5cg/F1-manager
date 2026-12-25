@@ -228,7 +228,6 @@ export interface PaddockState {
   acciones?: string[];
   /** J5: lo que has sacado espiando en la ronda (se ve en el garaje con las pistas de los garajes rivales). */
   notasEspionaje?: string[];
-  ropaAvatar?: { chaqueta?: string; gafas?: boolean };
   /** Directivas técnicas de la FIA que frenan temporalmente a un rival tras una denuncia. */
   directivasFia?: DirectivaFia[];
   /** Alianzas políticas activas con jefes de equipos rivales. */
@@ -606,6 +605,7 @@ export function encuentrosDe(
     if (ancla) {
       const pieza = ancla.tema === "tecnico_paquete" && piezaLista ? AREA_PIEZA[piezaLista.area] : String(ancla.datos.area ?? "paquete aerodinámico");
       const quien = s.equipo?.tecnico ?? `Director técnico de ${miEquipo.nombre}`;
+      const prevAjuste = s.paddock?.ajusteTecnico?.ronda === (s.round ?? 0) ? s.paddock.ajusteTecnico.modo : undefined;
       add({
         id: `aviso_tecnico_${momento}`,
         tipo: "aviso_tecnico",
@@ -621,7 +621,7 @@ export function encuentrosDe(
         momento,
         ancla,
         contexto: {
-          pieza,
+          pieza: prevAjuste ? `${pieza} (sustituye ajuste: ${prevAjuste})` : pieza,
           pilotoPropio: ancla.piloto ?? pA.nombre,
           companero: pB.nombre !== pA.nombre ? (ancla.piloto === pB.nombre ? pA.nombre : pB.nombre) : undefined,
           circuitoId,
@@ -1173,7 +1173,12 @@ export function aplicarEncuentro(
     ).length;
     const bonusPrensa = ((pdk.repPrensa - 50) / 50) * 0.14;
     const bonusAlianza = Math.min(2, alianzasActivas) * 0.05;
-    const roll = clamp(rng.next() + bonusPrensa + bonusAlianza, 0, 0.9999);
+    const eqNom = encuentro.equipoNombre ?? "";
+    const tieneEspionaje =
+      (pdk.notasEspionaje ?? []).some((n) => eqNom && n.includes(eqNom)) ||
+      (pdk.pistasGaraje ?? []).some((p) => p.equipoId === encuentro.equipoId && p.ronda === ronda);
+    const bonusEspionaje = tieneEspionaje ? 0.15 : 0;
+    const roll = clamp(rng.next() + bonusPrensa + bonusAlianza + bonusEspionaje, 0, 0.9999);
     const resultado: DenunciaFia["resultado"] =
       roll < 0.45 ? "desestimada" : roll < 0.8 ? "advertencia" : "aclaracion_tecnica";
     const extraRep = resultado === "aclaracion_tecnica" ? 4 : resultado === "advertencia" ? 1 : -2;
@@ -1382,15 +1387,16 @@ export function evaluarPromesasTrasCarrera(
     if (prom.tipo === "podio") ok = mejorPos <= 3;
     else if (prom.tipo === "puntos") ok = mejorPos <= 10;
     else if (prom.tipo === "mejora") {
-      const huboPieza = !!s.dev?.parts?.some((pt) => pt.ready === prom.ronda);
-      ok = huboPieza || mejorPos <= 10;
+      const huboPieza = !!s.dev?.parts?.some((pt) => pt.ready > prom.ronda && pt.ready <= rondaActual);
+      ok = huboPieza || mejorPos <= 8;
+      if (!ok && rondaActual - prom.ronda < 3) continue;
     } else if (prom.tipo === "prioridad") {
       const mio = myCars.find((c) => c.nombre === prom.piloto);
       const otro = myCars.find((c) => c.nombre !== prom.piloto);
       if (mio && finDe(mio.id)) {
         const pMio = posDe(mio.id);
         const pOtro = otro && finDe(otro.id) ? posDe(otro.id) : 99;
-        ok = pMio <= 10 || pMio < pOtro;
+        ok = pMio < pOtro;
       }
     }
 
@@ -1558,8 +1564,8 @@ export interface ResultadoAccionPaddock {
 /** Vueltas de libres que «vale» repasar datos con tu ingeniero de pista (afina la estimación del reglaje). */
 export const VUELTAS_CHARLA_INGENIERO = 3;
 /** Moral que da hablar con un piloto (una vez por ronda) y animar a los mecánicos (a los dos pilotos). */
-export const MORAL_CHARLA_PILOTO = 2;
-export const MORAL_ANIMAR_MECANICOS = 1;
+export const MORAL_CHARLA_PILOTO = 1;
+export const MORAL_ANIMAR_MECANICOS = 0.5;
 /** Probabilidad de que te pillen escuchando un corrillo o haciendo una foto a un coche rival. */
 export const RIESGO_CORRILLO = 0.3;
 export const RIESGO_FOTO = 0.4;
@@ -1610,9 +1616,10 @@ export function animarMecanicos(s: SeasonState, miEquipo: TeamDef): ResultadoAcc
     return { hecha: false, mensaje: "Tus mecánicos: «¡Que sí, jefe, que vamos a por todas!» (ya los animaste este fin de semana)." };
   }
   const moral: Record<string, number> = {};
-  for (const p of miEquipo.pilotos.slice(0, 2)) moral[p.nombre] = MORAL_ANIMAR_MECANICOS;
-  applyPress(s, { moral });
-  return { hecha: true, mensaje: `Tus mecánicos: «¡Vamos, equipo!» · Buen ambiente en el garaje: moral +${MORAL_ANIMAR_MECANICOS} a tus pilotos` };
+  for (const p of miEquipo.pilotos.slice(0, 2)) if (moralOf(s, p.nombre) < 75) moral[p.nombre] = MORAL_ANIMAR_MECANICOS;
+  if (Object.keys(moral).length) applyPress(s, { moral });
+  const nota = Object.keys(moral).length ? `moral +${String(MORAL_ANIMAR_MECANICOS).replace(".", ",")}` : "tus pilotos ya están a tope";
+  return { hecha: true, mensaje: `Tus mecánicos: «¡Vamos, equipo!» · Buen ambiente en el garaje: ${nota}` };
 }
 
 /** Hablar con uno de tus pilotos (una vez por ronda y piloto): moral +2; lo que dice depende de su moral y carácter. */
@@ -1646,8 +1653,9 @@ export function charlarConPiloto(s: SeasonState, miEquipo: TeamDef, indicePiloto
           : idx === 0
             ? "Necesitaba oírte. No me como el marrón solo otro domingo más."
             : "Estoy quemado, no te voy a mentir, pero agradezco que me escuches sin cámaras.";
-  applyPress(s, { moral: { [piloto.nombre]: MORAL_CHARLA_PILOTO } });
-  return { hecha: true, mensaje: `${corto}: «${frase}» · Moral de ${corto} +${MORAL_CHARLA_PILOTO}` };
+  const sube = m < 75;
+  if (sube) applyPress(s, { moral: { [piloto.nombre]: MORAL_CHARLA_PILOTO } });
+  return { hecha: true, mensaje: sube ? `${corto}: «${frase}» · Moral de ${corto} +${MORAL_CHARLA_PILOTO}` : `${corto}: «Ya estoy a tope, jefe, vamos a por todas.» · Moral sin cambios (≥ 75)` };
 }
 
 function ajustarRepRival(s: SeasonState, equipoId: string, delta: number): number {
@@ -1680,7 +1688,13 @@ export function escucharCorrillo(
   pista.ronda = s.round ?? 0;
   const nota = `👂 Oído en un corrillo · ${pista.nota}`;
   (asegurarEstadoPaddock(s).notasEspionaje ??= []).push(nota);
-  return { hecha: true, mensaje: `${nota} Anotado para tus ingenieros.` };
+  let extraSetup = "";
+  const stSetup = s.weekend?.setup;
+  if (stSetup && !stSetup.locked && stSetup.teams[miEquipo.id]) {
+    stSetup.teams[miEquipo.id].laps += 2;
+    extraSetup = " (+2 vueltas de datos de reglaje)";
+  }
+  return { hecha: true, mensaje: `${nota} Anotado para tus ingenieros.${extraSetup}` };
 }
 
 /**
@@ -1715,7 +1729,13 @@ export function fotografiarCocheRival(
   pista.nota = `📷 ${pista.nota}`;
   pdk.pistasGaraje = pdk.pistasGaraje.filter((p) => p.equipoId !== rival.id);
   pdk.pistasGaraje.push(pista);
-  return { hecha: true, mensaje: `Foto hecha sin que nadie se dé cuenta · ${pista.nota}` };
+  let extraSetup = "";
+  const stSetup = s.weekend?.setup;
+  if (stSetup && !stSetup.locked && stSetup.teams[miEquipo.id]) {
+    stSetup.teams[miEquipo.id].laps += 2;
+    extraSetup = " (+2 vueltas de datos de reglaje)";
+  }
+  return { hecha: true, mensaje: `Foto hecha sin que nadie se dé cuenta · ${pista.nota}${extraSetup}` };
 }
 
 // ------------------------------------------------------------------ J6 · Mercado desde el paddock
