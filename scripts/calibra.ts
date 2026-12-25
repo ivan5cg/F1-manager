@@ -14,7 +14,7 @@
 import { execFileSync } from "child_process";
 import { readFileSync, writeFileSync, readdirSync } from "fs";
 
-const OBJ_K = 2.4;
+const OBJ_K = 1.25;
 const args = process.argv.slice(2);
 const n = Number(args.find((a) => a.startsWith("--carreras="))?.split("=")[1] ?? 6);
 const write = args.includes("--escribe");
