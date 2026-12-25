@@ -116,13 +116,20 @@ function vinilosItalia(g: G, top: boolean, lado: number) {
   if (top) {
     poner(1.48, 0, 0.19, nimbo, -Math.PI / 2);
     poner(2.23, 0, 0.135, lumen);
-    poner(-2.305, 0, 0.087, rotulo("VELTRA", 7.8), Math.PI / 2);
     sym(s => {
       const giro = s > 0 ? 0 : Math.PI;
       poner(0.22, s * 0.54, 0.105, rotulo("TAIGA", 3.8), giro);
-      poner(2.59, s * 0.46, 0.087, rotulo("KORU", 3.4), -Math.PI / 2);
     });
   } else {
+    // Reservar el espacio vacío por encima del morro para dos vinilos de ala.
+    // El material los proyecta sobre cada plano sin repetirlos en las derivas.
+    g.save();
+    g.fillStyle = lado > 0 ? "#da0e23" : "#12141a";
+    g.fillRect(0.65, 1.06, 2.45, 0.24);
+    g.translate(1.875, 1.18); g.scale(0.16, lado > 0 ? -0.134 : -0.148);
+    if (lado > 0) rotulo("VELTRA", 11.6)();
+    else rotulo("KORU", 10)();
+    g.restore();
     poner(-0.25, 0.899, 0.245, nimbo);
     poner(-0.56, 0.846, 0.057, rotulo("NIMBO", 4, tinta));
     poner(-0.68, 0.485, 0.129, rotulo("VELTRA", 5.15));
@@ -181,7 +188,11 @@ export const REAL_LIVERIES: Record<string, RealLivery> = {
         });
         g.fillStyle = carbono; g.fillRect(-2.8, -0.65, 0.92, 1.3);
         g.fillStyle = rojo; g.fillRect(-2.55, -0.56, 0.37, 1.12);
-        carbonFrontWing(g, top, rojo, rojo);
+        carbonFrontWing(g, top, rojo);
+        sym(s => {
+          line(g, mir([[2.59, 0.18], [2.4, 0.44], [2.33, 0.71]], s), 0.023, rojo);
+          line(g, mir([[2.99, 0.19], [2.88, 0.45], [2.79, 0.72]], s), 0.012, blanco);
+        });
         // Tricolore transversal en la nariz.
         ["#008555", blanco, rojo].forEach((color, i) => {
           g.fillStyle = color; g.fillRect(2.48, (i - 1.5) * 0.056, 0.055, 0.056);
@@ -200,7 +211,10 @@ export const REAL_LIVERIES: Record<string, RealLivery> = {
         line(g, [[-1.26, 0.294], [-0.46, 0.305], [0.42, 0.357]], 0.018, blanco);
         floorEdge(g, false);
         g.fillStyle = carbono; g.fillRect(-2.8, 0.42, 0.9, 0.8);
-        g.fillStyle = rojo; g.fillRect(-2.8, 0.91, 0.9, 0.18);
+        g.fillStyle = rojo; g.fillRect(-2.8, 0.89, 0.9, 0.2);
+        line(g, [[-2.45, 0.68], [-2.16, 0.69], [-1.87, 0.76]], 0.024, rojo);
+        shape(g, [[2.08, 0.03], [2.32, 0.365], [2.74, 0.25], [3.1, 0.15], [3.1, 0.03]], carbono, true);
+        line(g, [[2.34, 0.29], [2.62, 0.215], [2.99, 0.143]], 0.029, rojo);
         // El dorsal se lee desde fuera en los dos costados.
         g.save(); g.translate(-0.845, 0.806); g.scale(side, 1); g.translate(1.26, -0.87);
         raceNumber(g, false, dorsal, rojo);

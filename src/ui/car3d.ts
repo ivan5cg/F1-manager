@@ -17,8 +17,38 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 // color de vértice: r = cuánto color del equipo, g = gris fijo, b = luz roja trasera
 // color de vértice: r = cuánto color del equipo, g = gris fijo (−1 = luz roja trasera), b = cuánto del segundo color del equipo
 const TEAM = [1, 0, 0], TEAM2 = [0.94, 0.01, 0], BLACK = [0, 0.04, 0], WHITE = [0, 0.85, 0], RED = [0, -1, 0];
-// casco del piloto: g = 2, su color (aHelm); g = 3, la franja (aHelm2); g = 4, visera espejo; g = 5, cámara en T (negra o amarilla flúor).
-const HELM = [0, 2, 0], HELM2 = [0, 3, 0], VISOR = [0, 4, 0], TCAM = [0, 5, 0];
+// En el casco se guardan las coordenadas locales en el atributo de color. La
+// componente verde queda entre 1,6 y 2,4. El valor 5 identifica la cámara en T.
+const HELM = [0, 2, 0], TCAM = [0, 5, 0];
+function prepararCasco(g, recuperarVisera) {
+  // El exportador del GLB guarda la visera en la malla de carbono. Reconocer
+  // solo triángulos completos sobre el elipsoide del casco para girarlos con él.
+  const p = g.attributes.position, color = g.attributes.color;
+  const caja = new THREE.Box3(), local = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    if (color.getY(i) === HELM[1]) caja.expandByPoint(local.fromBufferAttribute(p, i));
+  }
+  if (caja.isEmpty()) return g;
+  const centro = caja.getCenter(new THREE.Vector3()), radios = caja.getSize(new THREE.Vector3()).multiplyScalar(0.5);
+  if (Math.min(radios.x, radios.y, radios.z) <= 0) return g;
+  const coord = i => local.fromBufferAttribute(p, i).sub(centro).divide(radios);
+  const enVisera = i => coord(i).x > 0 && Math.abs(local.lengthSq() - 1) < 0.02;
+  for (let i = 0; i < p.count; i += 3) {
+    if (color.getY(i) !== HELM[1] &&
+        !(recuperarVisera && color.getY(i) === Math.fround(BLACK[1]) && enVisera(i) && enVisera(i + 1) && enVisera(i + 2))) continue;
+    for (let j = i; j < i + 3; j++) {
+      coord(j);
+      color.setXYZ(j, 0.5 + 0.5 * local.x, 2 + 0.4 * local.y, 0.5 + 0.5 * local.z);
+      // Perfilar la mentonera sin añadir vértices ni mover el centro de giro.
+      const menton = Math.max(0, local.x) * Math.max(0, 1 - Math.abs(local.y + 0.52) * 2.4);
+      p.setX(j, p.getX(j) + radios.x * 0.22 * menton);
+      local.divide(radios).normalize();
+      g.attributes.normal.setXYZ(j, local.x, local.y, local.z);
+    }
+  }
+  g.userData.helmPivot = centro.toArray();
+  return g;
+}
 // equipos con pintura satinada/mate (el resto usa acabado metálico brillante)
 export const MATTE_TEAMS = new Set(["redbull", "haas", "audi", "cadillac"]);
 // segundo color de cada equipo (para la línea del costado y un plano del alerón); el resto usa un gris claro
@@ -175,9 +205,10 @@ export function carGeometry(hi, piloto = true) {
   c.keep(new THREE.CylinderGeometry(0.05, 0.05, 0.22, hi ? 16 : 6, 1, true).rotateZ(Math.PI / 2).translate(-2.3, 0.5, 0), [0, 0.3, 0]);
   part(0.05, 0.11, 0.13, -2.67, 0.36, 0, RED);
   // habitáculo: casco del piloto con su visera espejo, halo y retrovisores
-  if (piloto) { const g = new THREE.SphereGeometry(0.135, hi ? 28 : 12, hi ? 20 : 8).toNonIndexed(), p = g.attributes.position, cl = new Float32Array(p.count * 3);
-    for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); cl.set(x > 0.035 && y > -0.03 && y < 0.06 ? VISOR : Math.abs(z) < 0.035 && y > 0 ? HELM2 : HELM, i * 3); }
-    g.setAttribute("color", new THREE.BufferAttribute(cl, 3)); c.raw(g.translate(0.5, 0.79, 0)); }
+  if (piloto) {
+    const casco = new THREE.SphereGeometry(0.135, hi ? 28 : 12, hi ? 20 : 8).toNonIndexed();
+    c.keep(casco.translate(0.5, 0.79, 0), HELM);
+  }
   tube([[-0.46, 0.62, 0.275], [-0.3, 0.77, 0.295], [-0.12, 0.875, 0.305], [0.2, 0.925, 0.305], [0.45, 0.93, 0.3], [0.68, 0.915, 0.265], [0.85, 0.88, 0.2], [0.98, 0.845, 0.1], [1.05, 0.82, 0], [0.98, 0.845, -0.1], [0.85, 0.88, -0.2], [0.68, 0.915, -0.265], [0.45, 0.93, -0.3], [0.2, 0.925, -0.305], [-0.12, 0.875, -0.305], [-0.3, 0.77, -0.295], [-0.46, 0.62, -0.275]], 0.04, TEAM2);
   tube([[1.05, 0.82, 0], [1.14, 0.75, 0], [1.24, 0.64, 0], [1.3, 0.57, 0]], 0.03, TEAM2);
   for (const s of [1, -1]) {
@@ -223,7 +254,8 @@ export function carGeometry(hi, piloto = true) {
     strut([-1.7, 0.36, 0.16 * s], rw, 0.045, BLACK);
     for (const w of [fw, rw]) c.keep(new THREE.CylinderGeometry(0.2, 0.2, 0.12, hi ? 24 : 8).rotateX(Math.PI / 2).translate(w[0], 0.36, w[2] - 0.05 * s), [0, 0.03, 0]);
   }
-  return c.done();
+  const geo = c.done();
+  return piloto ? prepararCasco(geo, false) : geo;
 }
 /**
  * Coche mínimo (unos 300 triángulos, ruedas incluidas) para la vista general, donde cada coche ocupa unos pocos
@@ -254,23 +286,43 @@ export function carMinGeometry() {
 }
 /** Rueda: neumático de flanco abombado, llanta de radios (de cerca) con disco de freno y banda del compuesto. */
 export function wheelGeometry(hi) {
-  const c = collect(), SEG = hi ? 48 : 16; // r = color del compuesto, g = gris fijo (−1 = disco de freno), b = metal
+  const c = collect(), SEG = hi ? 40 : 16; // r = color del compuesto, g = gris fijo (−1 = disco de freno), b = metal
   const prof = (hi ? [[0.205, -0.165], [0.24, -0.172], [0.285, -0.176], [0.315, -0.172], [0.337, -0.16], [0.351, -0.14], [0.358, -0.115], [0.36, -0.07], [0.36, 0.07], [0.358, 0.115], [0.351, 0.14], [0.337, 0.16], [0.315, 0.172], [0.285, 0.176], [0.24, 0.172], [0.205, 0.165]]
     : [[0.2, -0.168], [0.295, -0.172], [0.34, -0.155], [0.36, -0.1], [0.36, 0.1], [0.34, 0.155], [0.295, 0.172], [0.2, 0.168]]).map(([r, a]) => new THREE.Vector2(r, a));
   c.keep(new THREE.LatheGeometry(prof, SEG).rotateX(Math.PI / 2), [0, 0.05, 0]);
   for (const sz of [1, -1]) {
     const face = (g) => (sz < 0 ? g.rotateY(Math.PI) : g);
-    c.keep(face(new THREE.RingGeometry(0.248, 0.286, SEG)).translate(0, 0, sz * 0.1765), [1, 0, 0]);   // banda del compuesto
-    c.keep(face(new THREE.RingGeometry(0.194, 0.226, SEG)).translate(0, 0, sz * 0.17), [0, 0.55, 1]);  // aro de la llanta
+    const aro = (r0, r1, z, color) => c.keep(face(new THREE.RingGeometry(r0, r1, SEG)).translate(0, 0, sz * z), color);
+    aro(0.246, 0.302, 0.1765, [1, 0, 0]);
     if (hi) {
-      // disco de freno detrás de los radios (al frenar fuerte se pone al rojo) y buje con tuerca central
-      c.keep(face(new THREE.RingGeometry(0.095, 0.176, SEG)).translate(0, 0, sz * 0.146), [0, -1, 0]);
-      c.keep(face(new THREE.ConeGeometry(0.088, 0.02, SEG, 1, true).rotateX(Math.PI / 2)).translate(0, 0, sz * 0.168), [0, 0.085, 0]);
-      for (let k = 0; k < 8; k++) c.add(new THREE.BoxGeometry(0.125, 0.015, 0.008).translate(0.135, 0, sz * 0.164).rotateZ((k * Math.PI) / 4), [0, 0.14, 0.45]);
+      // Labio mecanizado, garganta oscura y disco visible entre los radios.
+      aro(0.19, 0.218, 0.171, [0, 0.32, 0.72]);
+      aro(0.218, 0.226, 0.172, [0, 0.71, 0.68]);
+      aro(0.072, 0.192, 0.14, [0, -1, 0]);
+      const metal = [0, 0.46, 0.62];
+      // Seis pares de radios que nacen juntos en el buje y se abren al llegar al aro.
+      for (let k = 0; k < 6; k++) for (const lado of [-1, 1]) {
+        const radio = new THREE.BoxGeometry(1, 1, 1), p = radio.attributes.position;
+        for (let i = 0; i < p.count; i++) {
+          const fuera = p.getX(i) > 0, cara = p.getZ(i) > 0;
+          p.setXYZ(i, fuera ? 0.19 : 0.055,
+            lado * (fuera ? 0.046 : 0.009) + p.getY(i) * (cara ? 0.014 : 0.024),
+            (fuera ? 0.165 : 0.177) + (cara ? 0.006 : -0.012));
+        }
+        c.add(face(radio.rotateZ(k * Math.PI / 3)), metal);
+      }
+      const cilindro = (r, fondo, z, segmentos, tono) => {
+        const pieza = new THREE.CylinderGeometry(r, r, fondo, segmentos).rotateX(Math.PI / 2);
+        c.keep(face(pieza).translate(0, 0, sz * z), [0, tono, 0.65]);
+      };
+      cilindro(0.074, 0.026, 0.161, 16, 0.25);
+      cilindro(0.052, 0.018, 0.182, 6, 0.75);
+      cilindro(0.029, 0.006, 0.193, 12, 0.17);
     } else {
+      aro(0.194, 0.226, 0.17, [0, 0.55, 1]);
       c.keep(face(new THREE.ConeGeometry(0.2, 0.022, SEG, 1, true).rotateX(Math.PI / 2)).translate(0, 0, sz * 0.166), [0, 0.085, 0]);
+      c.keep(face(new THREE.CylinderGeometry(0.045, 0.055, 0.03, 6).rotateX(Math.PI / 2)).translate(0, 0, sz * 0.178), [0, 0.45, 1]);
     }
-    c.keep(face(new THREE.CylinderGeometry(0.045, 0.055, 0.03, hi ? 12 : 6).rotateX(Math.PI / 2)).translate(0, 0, sz * 0.178), [0, 0.45, 1]);
   }
   const g = c.done();
   g.setAttribute("aBrake", new THREE.BufferAttribute(new Float32Array(g.attributes.position.count), 1));
@@ -537,6 +589,20 @@ vec3 liveryAt(vec3 p, vec3 n, float indice){
     escala = uAtlas.zw;
     origen = vec2(0.0, uAtlas.y) + segundo * (escala.x > 0.5 ? vec2(0.0, escala.y) : vec2(escala.x, 0.0));
   }
+  // Los vinilos del Ferrari se leen en la dirección del espectador. Combinar
+  // altura y profundidad sigue la inclinación del flap incluso con DRS abierto.
+  float z = abs(p.z);
+  bool trasero = detalle && p.x < -2.17 && p.y > 0.82 && z < 0.47;
+  bool delantero = detalle && p.x > 2.23 && p.x < 2.76 && z > 0.18 && z < 0.74 && p.y < 0.4;
+  if (trasero || delantero) {
+    float rotuloX = trasero ? p.z * 2.6 : (0.45 - z) * 5.65 * sign(p.z);
+    float rotuloY = trasero ? (p.y - 0.886 - (p.x + 2.306)) * 1.8
+                            : (p.y - 0.234 - (p.x - 2.46) - 0.38 * (z - 0.45)) * 1.25;
+    if (abs(rotuloY) < 0.108 && abs(rotuloX) < 1.13) {
+      vec2 vinilo = vec2((4.675 + rotuloX) / 5.95, ((0.12 - rotuloY) / 1.3 + (trasero ? 0.0 : 1.0)) * 0.375);
+      return texture2D(uLiv, vec2(origen.x, 1.0 - origen.y) + vinilo * vec2(escala.x, -escala.y)).rgb;
+    }
+  }
   vec2 uv = vec2(origen.x + u * escala.x, 1.0 - origen.y);
   vec3 side = texture2D(uLiv, uv - vec2(0.0, ys * escala.y / 512.0)).rgb;
   vec3 topc = texture2D(uLiv, uv - vec2(0.0, yt * escala.y / 512.0)).rgb;
@@ -544,10 +610,15 @@ vec3 liveryAt(vec3 p, vec3 n, float indice){
   if (detalle) {
     // La aleta y los flancos curvos llevan vinilos laterales. El lomo del
     // pontón y la nariz se leen desde arriba, incluso en los bordes redondeados.
-    float z = abs(p.z);
     if (p.x < 0.0 && p.x > -1.32 && p.y > 0.71) peso = smoothstep(0.73, 0.93, abs(n.y));
     if (p.x > -1.2 && p.x < 0.62 && z > 0.32) peso = smoothstep(0.55, 0.61, p.y);
     if (p.x > 1.25 && z < 0.13) peso = 1.0;
+    if (p.x > 2.16 && p.y < 0.4 && (z > 0.155 || p.y < 0.19)) {
+      // Separar los soportes del morro de las láminas y sus derivas.
+      peso = 1.0 - smoothstep(0.71, 0.75, z);
+      if (z > 0.155 && z < 0.71 && p.y < 0.27 && p.x < 2.76) return vec3(0.009);
+    }
+    if (p.x < -1.85 && z > 0.47 && p.y > 0.45 && n.z * p.z * (gl_FrontFacing ? 1.0 : -1.0) < -0.18) return vec3(0.009);
     if (p.x < -2.05 && z < 0.48 && p.y > 0.76) peso = 1.0;
     // Evitar que la pintura del morro y de la aleta tiña los brazos de suspensión.
     if (z > (p.x > 0.0 ? 0.215 : 0.19) && p.y > 0.18 && p.y < 0.55 &&
@@ -611,7 +682,7 @@ CAR_MAT.onBeforeCompile = (sh) => {
     uHeadYaw: U.uHeadYaw || { value: 0 },
     uHelmPivot: U.uHelmPivot || { value: new THREE.Vector3(0.5, 0.79, 0) },
   });
-  sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\n" + INST_COL_DEF + "uniform float uLight, uOnboard, uHeadYaw; uniform vec3 uHelmPivot; attribute vec3 aCol2, aHelm, aHelm2; attribute vec4 aCarData; attribute float aPart; varying float vPaint, vGlow, vShade, vLiv, vHelm, vMatte, vNearCar; varying vec3 vLP, vLN;")
+  sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\n" + INST_COL_DEF + "uniform float uLight, uOnboard, uHeadYaw; uniform vec3 uHelmPivot; attribute vec3 aCol2, aHelm, aHelm2; attribute vec4 aCarData; attribute float aPart; varying float vPaint, vGlow, vShade, vLiv, vHelm, vMatte, vNearCar; varying vec3 vLP, vLN, vFranja;")
     .replace("#include <beginnormal_vertex>", `#include <beginnormal_vertex>
       if (isHelmV > 0.5 && nearCarV > 0.01 && abs(uHeadYaw) > 0.001) {
         float hy = uHeadYaw * nearCarV, hc = cos(hy), hs = sin(hy);
@@ -638,7 +709,8 @@ CAR_MAT.onBeforeCompile = (sh) => {
       // alerón trasero móvil (aPart = 2): el plano superior se abre alrededor del borde de salida con DRS / MO (aCarData.z)
       if (aPart > 1.5 && aCarData.z > 0.001) {
         float da = 0.50 * aCarData.z, dc = cos(da), ds = sin(da);
-        vec2 piv = vec2(-2.60, 0.99);
+        // El borde de salida del GLB está más adelantado que el del modelo integrado.
+        vec2 piv = aPart > 2.5 ? vec2(-2.345, 0.924) : vec2(-2.60, 0.99);
         vec2 rp = transformed.xy - piv;
         transformed.xy = piv + vec2(rp.x * dc - rp.y * ds, rp.x * ds + rp.y * dc);
       }`)
@@ -650,22 +722,56 @@ CAR_MAT.onBeforeCompile = (sh) => {
       float nearCarV = uOnboard * (1.0 - smoothstep(2.2, 4.4, distance(carOrigW, cameraPosition)));
       float isHelmV = step(1.5, color.g) * (1.0 - step(4.5, color.g));
       float kr = pow(color.r, 2.2), kb = pow(color.b, 2.2), red = step(color.g, -0.5);
-      float tcam = step(4.5, color.g), vis = step(3.5, color.g) - tcam, h2 = step(2.5, color.g) - tcam - vis, h1 = step(1.5, color.g) - tcam - vis - h2;
+      float tcam = step(4.5, color.g);
       float livFrac = aCarData.x - floor(aCarData.x);
       float isCar2 = step(0.20, livFrac);
       vMatte = step(0.08, mod(livFrac, 0.25));
-      vHelm = h1 + h2 + vis * 2.0; // 1 = casco lacado, 2 = visera espejo
+      vHelm = isHelmV;
       vec3 tcamCol = mix(vec3(0.014, 0.016, 0.02), vec3(0.85, 0.98, 0.03), isCar2);
-      float isSpecial = h1 + h2 + vis + tcam;
-      vColor = vec4(INST_COL * kr + aCol2 * kb + vec3(pow(clamp(color.g, 0.0, 1.0), 2.2)) * (1.0 - isSpecial) + aHelm * h1 + aHelm2 * h2 + vec3(0.015, 0.022, 0.038) * vis + tcamCol * tcam + vec3(0.25, 0.0, 0.0) * red, 1.0);
-      vPaint = step(0.25, color.r + color.b); vGlow = red * max(uLight, aCarData.w); vShade = max(kr, kb); vLiv = floor(aCarData.x) + 0.25 * isCar2; vLP = position; vLN = normal; vNearCar = nearCarV;`);
-  sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uFlood, uDrops; varying float vPaint, vGlow, vShade, vLiv, vHelm, vMatte, vNearCar; varying vec3 vLP, vLN;" + LIV_GLSL + DROPS_GLSL + CARBON_GLSL)
+      vColor = vec4(INST_COL * kr + aCol2 * kb + vec3(pow(clamp(color.g, 0.0, 1.0), 2.2)) * (1.0 - tcam) + tcamCol * tcam + vec3(0.25, 0.0, 0.0) * red, 1.0);
+      if (isHelmV > 0.5) vColor.rgb = aHelm;
+      vFranja = aHelm2;
+      vPaint = step(0.25, color.r + color.b) * (1.0 - isHelmV); vGlow = red * max(uLight, aCarData.w); vShade = max(kr, kb); vLiv = floor(aCarData.x) + 0.25 * isCar2; vLP = position;
+      vLN = isHelmV > 0.5 ? (color - vec3(0.5, 2.0, 0.5)) * vec3(2.0, 2.5, 2.0) : normal; vNearCar = nearCarV;`);
+  sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uFlood, uDrops; varying float vPaint, vGlow, vShade, vLiv, vHelm, vMatte, vNearCar; varying vec3 vLP, vLN, vFranja;" + LIV_GLSL + DROPS_GLSL + CARBON_GLSL)
     .replace("#include <color_fragment>", `#include <color_fragment>
 vec3 nL = normalize(vLN);
+float visor = 0.0;
+if (vHelm > 0.5) {
+  // Filetes, ceja y pantalla envolvente en coordenadas del casco. La decoración
+  // acompaña al giro de la cabeza y no depende de la densidad de triángulos.
+  float x = nL.x, y = nL.y, z = abs(nL.z);
+  float aa = clamp(fwidth(y) + 0.4 * fwidth(x), 0.008, 0.12);
+  float banda = min(abs(z - 0.38 + 0.15 * x), abs(y - 0.50 + 0.21 * x));
+  banda = min(banda, abs(y + 0.53 - 0.13 * x));
+  float filete = 1.0 - smoothstep(0.124 - aa, 0.124 + aa, banda);
+  float franja = 1.0 - smoothstep(0.086 - aa, 0.086 + aa, banda);
+  vec3 esmalte = mix(diffuseColor.rgb, vec3(0.018), filete);
+  esmalte = mix(esmalte, vFranja, franja);
+  float borde = max(abs(y - 0.085 - 0.07 * x) - 0.235, 0.03 - x);
+  // Tomas de aire en el mentón y cierre lateral de la pantalla.
+  float rejilla = max(z - 0.25, abs(y + 0.26) - 0.052);
+  if (x > 0.75) esmalte = mix(esmalte, vec3(0.012), 1.0 - smoothstep(-aa, aa, rejilla));
+  float anclaje = length(vec2(x + 0.075, y - 0.07));
+  esmalte = mix(esmalte, vec3(0.018), 1.0 - smoothstep(0.088 - aa, 0.088 + aa, anclaje));
+  esmalte = mix(esmalte, vec3(0.32), 1.0 - smoothstep(0.045 - aa, 0.045 + aa, anclaje));
+  float marco = 1.0 - smoothstep(0.05 - aa, 0.05 + aa, borde);
+  visor = 1.0 - smoothstep(-aa, aa, borde);
+  vec3 cristal = mix(vec3(0.012, 0.026, 0.055), vec3(0.16, 0.32, 0.43), smoothstep(-0.09, 0.41, y));
+  diffuseColor.rgb = mix(mix(esmalte, vec3(0.008), marco), cristal, visor);
+}
 if (vPaint > 0.5) diffuseColor.rgb = liveryAt(vLP, nL, vLiv) * vShade;
 isCarb = (1.0 - vPaint) * (1.0 - step(0.5, vHelm)) * (1.0 - step(0.06, diffuseColor.r + diffuseColor.g + diffuseColor.b));
 float isHaloZone = step(0.76, vLP.y) * step(-0.45, vLP.x) * step(vLP.x, 1.32) * (1.0 - step(0.36, abs(vLP.z))) * (1.0 - step(0.5, vHelm));
 float isPodCarb = step(-0.35, vLP.x) * step(vLP.x, 0.92) * step(0.32, abs(vLP.z)) * step(0.50, vLP.y) * (1.0 - step(0.5, vHelm));
+// En el GLB la separación de carbono y pintura se hizo por triángulos. Cerrar
+// las puntas sueltas alrededor del casco y dar acabado mate a las alas oscuras.
+if (vPaint > 0.5 && abs(vLiv - uAtlas.x) < 0.5) {
+  bool cabina = vLP.x > -0.035 && vLP.x < 0.875 && abs(vLP.z) < 0.277 && vLP.y > 0.51 && vLP.y < 0.81;
+  bool ala = (vLP.x > 2.15 || vLP.x < -1.85) && max(max(diffuseColor.r, diffuseColor.g), diffuseColor.b) < 0.023;
+  if (cabina || ala) isCarb = 1.0;
+}
+float pintura = vPaint * (1.0 - isCarb);
 if (isCarb > 0.5) {
   cw = carbonWeave(vLP, nL, vNearCar);
   diffuseColor.rgb = mix(vec3(0.005), vec3(0.018 + 0.008 * vNearCar), cw);
@@ -683,9 +789,9 @@ if (vPaint > 0.5) {
   diffuseColor.rgb *= lowAO * underCut;
 }
 drop = uDrops > 0.01 ? dropsAt(vLP, nL) * uDrops : vec2(0.0); diffuseColor.rgb *= 1.0 - 0.3 * drop.x;`)
-    .replace("#include <roughnessmap_fragment>", "float pRough = mix(abs(vLiv - uAtlas.x) < 0.5 ? 0.24 : 0.14, 0.42, vMatte); float baseR = mix(mix(0.64, 0.50 + 0.16 * (1.0 - cw), isCarb), pRough, vPaint); baseR = mix(baseR, mix(0.12, 0.06, step(1.5, vHelm)), step(0.5, vHelm)); float roughnessFactor = mix(baseR, 0.04, drop.x);")
-    .replace("#include <metalnessmap_fragment>", "float pMetal = mix(0.20, 0.10, vMatte); float metalnessFactor = mix(max(pMetal * vPaint, 0.08 * isCarb), 0.85, step(1.5, vHelm));")
-    .replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>\nfloat pCoat = mix(abs(vLiv - uAtlas.x) < 0.5 ? 0.62 : 1.0, 0.22, vMatte); material.clearcoat *= max(mix((0.10 + 0.12 * vNearCar) * isCarb, pCoat, vPaint), step(0.5, vHelm));")
+    .replace("#include <roughnessmap_fragment>", "float pRough = mix(abs(vLiv - uAtlas.x) < 0.5 ? 0.24 : 0.14, 0.42, vMatte); float baseR = mix(mix(0.64, 0.50 + 0.16 * (1.0 - cw), isCarb), pRough, pintura); baseR = mix(baseR, mix(0.12, 0.06, visor), step(0.5, vHelm)); float roughnessFactor = mix(baseR, 0.04, drop.x);")
+    .replace("#include <metalnessmap_fragment>", "float pMetal = mix(0.20, 0.10, vMatte); float metalnessFactor = mix(max(pMetal * pintura, 0.08 * isCarb), 0.85, visor);")
+    .replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>\nfloat pCoat = mix(abs(vLiv - uAtlas.x) < 0.5 ? 0.62 : 1.0, 0.22, vMatte); material.clearcoat *= max(mix((0.10 + 0.12 * vNearCar) * isCarb, pCoat, pintura), step(0.5, vHelm));")
     .replace("vec3 totalEmissiveRadiance = emissive;", "vec2 drop = vec2(0.0); float isCarb = 0.0, cw = 0.5;\nvec3 totalEmissiveRadiance = emissive + vColor.rgb * uFlood * 0.28 + vec3(3.2, 0.16, 0.06) * vGlow;")
     .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(0.9, 0.95, 1.0) * drop.y * (0.15 + 0.6 * uFlood);");
 };
@@ -707,10 +813,20 @@ WHEEL_MAT.onBeforeCompile = (sh) => {
       float blurK = smoothstep(0.12, 0.62, vSpd);
       float isSide = step(0.145, abs(vLP.z)) * step(0.22, rad) * (1.0 - vDisc);
       float isTread = (1.0 - step(0.145, abs(vLP.z))) * step(0.32, rad);
-      if (isSide > 0.5 && rad > 0.24 && rad < 0.295) {
-        // a alta velocidad la banda de color se funde en un aro continuo sin efecto estroboscópico
-        float arc = smoothstep(0.22, 0.34, abs(sin(ang * 2.0)));
-        diffuseColor.rgb = mix(vec3(0.015), diffuseColor.rgb, mix(arc, 0.80, blurK));
+      if (isSide > 0.5 && rad > 0.245 && rad < 0.303) {
+        // Dos filetes y marcas inclinadas. Al girar o alejarse se funden para evitar parpadeos.
+        float d = abs(rad - 0.274);
+        float aa = clamp(fwidth(rad), 0.0007, 0.01);
+        float lejos = max(blurK, smoothstep(0.005, 0.01, aa));
+        float a = abs(sin(ang * 2.0));
+        float trazo = 1.0 - smoothstep(0.005 - aa, 0.005 + aa, abs(d - 0.018));
+        float marca = smoothstep(-0.2, 0.2, cos(48.0 * ang + rad * 113.0)) * (1.0 - smoothstep(0.21, 0.27, a));
+        float tinta = mix(marca, trazo, smoothstep(0.28, 0.34, a));
+        diffuseColor.rgb = mix(vec3(0.006), diffuseColor.rgb, mix(tinta, 0.52 * (1.0 - smoothstep(0.011, 0.024, d)), lejos));
+      }
+      if (vDisc > 0.5) {
+        float ranura = smoothstep(0.54, 0.95, sin(ang * 32.0 + rad * 34.0));
+        diffuseColor.rgb *= 0.52 + 0.18 * cos(rad * 230.0) - 0.25 * ranura * (1.0 - blurK);
       }
       if (isTread > 0.5) {
         float gr = fract(sin(floor(ang * 48.0) * 12.989 + floor(vLP.z * 90.0) * 78.233) * 43758.545);
@@ -941,59 +1057,34 @@ export function extractCarFromGltf(root, separateWheel = false) {
       return;
     }
     carC.part = tag.part;
-    if (tag.col === HELM) {
-      // el casco con su visera espejo frontal y franja superior, como en el integrado
-      ni.computeBoundingBox();
-      const bb = ni.boundingBox, p = ni.attributes.position, cl = new Float32Array(p.count * 3);
-      const xc = (bb.min.x + bb.max.x) / 2, yc = (bb.min.y + bb.max.y) / 2, zc = (bb.min.z + bb.max.z) / 2;
-      const rx = (bb.max.x - bb.min.x) * 0.5, ry = (bb.max.y - bb.min.y) * 0.5, w = (bb.max.z - bb.min.z) * 0.13;
-      for (let i = 0; i < p.count; i++) {
-        const px = p.getX(i), py = p.getY(i), pz = p.getZ(i);
-        const isVis = px > xc + rx * 0.24 && py > yc - ry * 0.22 && py < yc + ry * 0.42;
-        cl.set(isVis ? VISOR : Math.abs(pz - zc) < w && py > yc ? HELM2 : HELM, i * 3);
-      }
-      ni.setAttribute("color", new THREE.BufferAttribute(cl, 3));
-      carC.raw(ni);
-    } else carC.keep(ni, tag.col);
+    carC.keep(ni, tag.col);
     hasCar = true;
   });
   let carBase = null, wheelBase = null;
   if (hasCar) {
     carBase = carC.done();
     normalizeCarBounds(carBase);
+    prepararCasco(carBase, true);
     // etiquetar la cámara en T (parte superior de la toma de aire) y el plano superior del alerón trasero (DRS/MO)
     const pos = carBase.attributes.position, prt = carBase.attributes.aPart, colAttr = carBase.attributes.color;
     if (pos && colAttr) {
-      let hx = 0, hy = 0, hz = 0, hn = 0;
       let mx = 0, my = 0, mz = 0, mn = 0;
       for (let i = 0; i < pos.count; i++) {
-        const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), cg = colAttr.getY(i);
+        const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
         if (y > 1.07 && x > -0.68 && x < 0.18 && Math.abs(z) < 0.26) colAttr.setXYZ(i, TCAM[0], TCAM[1], TCAM[2]);
-        if (cg >= 1.5 && cg < 4.5) { hx += x; hy += y; hz += z; hn++; }
         if (x > 0.62 && x < 1.15 && y > 0.66 && y < 0.86 && z > 0.48 && z < 0.84) { mx += x; my += y; mz += z; mn++; }
       }
       colAttr.needsUpdate = true;
-      if (hn > 0) carBase.userData.helmPivot = [hx / hn, hy / hn, hz / hn];
       if (mn > 4) carBase.userData.mirrorPos = [mx / mn - 0.055, my / mn + 0.032, mz / mn];
     }
     if (pos && prt) {
       let hasFlap = false;
       for (let i = 0; i < prt.count; i++) if (prt.getX(i) > 1.5) { hasFlap = true; break; }
       if (!hasFlap) {
-        for (let t = 0; t + 2 < pos.count; t += 3) {
-          if (prt.getX(t) > 0.5) continue;
-          const x0 = pos.getX(t), y0 = pos.getY(t), z0 = pos.getZ(t);
-          const x1 = pos.getX(t + 1), y1 = pos.getY(t + 1), z1 = pos.getZ(t + 1);
-          const x2 = pos.getX(t + 2), y2 = pos.getY(t + 2), z2 = pos.getZ(t + 2);
-          const cy = (y0 + y1 + y2) / 3;
-          if (
-            cy > 0.855
-            && x0 < -1.82 && x1 < -1.82 && x2 < -1.82
-            && y0 > 0.82 && y1 > 0.82 && y2 > 0.82
-            && Math.abs(z0) < 0.51 && Math.abs(z1) < 0.51 && Math.abs(z2) < 0.51
-          ) {
-            prt.setX(t, 2); prt.setX(t + 1, 2); prt.setX(t + 2, 2);
-          }
+        // Los vértices repetidos de una misma junta deben girar juntos para
+        // evitar grietas. El labio del plano fijo también supera los 85 cm.
+        for (let i = 0; i < pos.count; i++) {
+          if (pos.getX(i) < -2.18 && pos.getY(i) > 0.82 && Math.abs(pos.getZ(i)) < 0.51) prt.setX(i, 3);
         }
         prt.needsUpdate = true;
       }
