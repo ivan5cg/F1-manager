@@ -41,12 +41,13 @@ export function moraleAfterRace(s: SeasonState, rows: ResultRow[], mine: { id: n
     const before = moralOf(s, d.nombre), why: string[] = [];
     let delta = 0;
     const p = pos(d.id);
-    if (!fin(d.id)) { delta -= 3; why.push("abandono"); }
-    else if (p === 1) { delta += expect > 1 ? 14 : 8; why.push("victoria"); }
-    else if (p <= 3) { delta += expect > 3 ? 9 : 5; why.push("podio"); }
-    else if (p <= expect) { delta += 4; why.push("buen resultado"); }
-    else if (p <= 10) { delta += 1; }
-    else { delta -= 3; why.push("sin puntos"); }
+    if (!fin(d.id)) { delta -= 4; why.push("abandono"); }
+    else if (p === 1) { delta += expect > 1 ? 10 : 6; why.push("victoria"); }
+    else if (p <= 3) { delta += expect > 3 ? 6 : 3; why.push("podio"); }
+    else if (p <= expect) { delta += 2; why.push("buen resultado"); }
+    else if (p > expect + 3) { delta -= 4; why.push("por debajo de lo esperado"); }
+    else if (p <= 10) { delta += 0.5; }
+    else { delta -= 4; why.push("sin puntos"); }
     const mate = mine.find((x) => x.id !== d.id);
     if (mate && (fin(d.id) || fin(mate.id))) {
       const beat = fin(d.id) && (!fin(mate.id) || p < pos(mate.id));
@@ -58,7 +59,7 @@ export function moraleAfterRace(s: SeasonState, rows: ResultRow[], mine: { id: n
       if (o.mate === d.id && o.obeyed) { delta += 3; why.push("el equipo le dio paso"); }
       if (o.mate === d.id && !o.obeyed) { delta -= 3; why.push("su compañero no le dejó pasar"); }
     }
-    const after = clamp(before + (MORAL0 - before) * 0.08 + delta, 5, 100);
+    const after = clamp(before + (MORAL0 - before) * 0.15 + delta, 5, 100);
     moral[d.nombre] = Math.round(after * 10) / 10;
     out.push({ nombre: d.nombre, before, after: moral[d.nombre], why });
   }

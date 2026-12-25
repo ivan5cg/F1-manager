@@ -529,18 +529,22 @@ export function developPlayerWinter(
  * para mantener los tiempos por vuelta realistas a lo largo de 5-10 temporadas SIN alterar ni una milésima
  * las diferencias entre equipos.
  */
-export function normalizeGridScale(teams: TeamDef[], refMeanAgarre: number, refMeanPotencia: number): TeamDef[] {
+export function normalizeGridScale(teams: TeamDef[], refMeanAgarre: number, refMeanPotencia: number, refMeanResistencia = 0): TeamDef[] {
   if (!teams.length) return teams;
   const mAg = teams.reduce((a, t) => a + t.agarre, 0) / teams.length;
   const mPot = teams.reduce((a, t) => a + t.potencia, 0) / teams.length;
+  const mRes = teams.reduce((a, t) => a + t.resistencia, 0) / teams.length;
   // Solo recortar si la media global sube por encima de la referencia + 0,25 (los coches pueden evolucionar algo, sin dispararse)
   const dAg = mAg > refMeanAgarre + 0.25 ? mAg - (refMeanAgarre + 0.15) : 0;
   const dPot = mPot > refMeanPotencia + 0.25 ? mPot - (refMeanPotencia + 0.15) : 0;
-  if (!dAg && !dPot) return teams;
+  // Re-centrar también la resistencia (drag) si la media se hunde por debajo de referencia - 1,5
+  const dRes = mRes < refMeanResistencia - 1.5 ? (refMeanResistencia - 0.5) - mRes : 0;
+  if (!dAg && !dPot && !dRes) return teams;
   return teams.map((t) => ({
     ...t,
     agarre: Math.round((t.agarre - dAg) * 100) / 100,
     potencia: Math.round((t.potencia - dPot) * 100) / 100,
+    resistencia: dRes ? Math.round(clamp(t.resistencia + dRes, -DRAG_CLAMP, DRAG_CLAMP) * 100) / 100 : t.resistencia,
     ...(t.potenciaErs !== undefined ? { potenciaErs: Math.round((t.potenciaErs - dPot) * 100) / 100 } : {}),
   }));
 }
