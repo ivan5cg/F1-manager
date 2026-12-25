@@ -161,7 +161,7 @@ export function makeAeroPkg(a: AeroPlan, period: number, cal: number, seed: numb
   if (ready === null) return null;
   const r = new Rng(((seed * 2654435761) ^ (period * 7919 + 0xa3c5)) >>> 0);
   const expect = aeroExpect(cal, atr, devK, catchUpK);
-  const f = r.chance(AERO_BAD) ? r.range(-0.65, 0.25) : clamp(r.gauss(1.02, 0.15), 0.75, 1.35);
+  const f = r.chance(AERO_BAD) ? r.range(-0.95, 0.05) : clamp(r.gauss(1.02, 0.15), 0.75, 1.35);
   return { period, ready, split: [...splitAt(a, period)], atr, expect, real: expect * f * (realK / Math.max(0.01, devK)) };
 }
 /** Error de la medida en libres (agarre): sin vueltas de prueba de piezas, ±0,11 s (lo que se intuye del resto de
@@ -169,7 +169,7 @@ export function makeAeroPkg(a: AeroPlan, period: number, cal: number, seed: numb
  *  los rastrillos aero en FP1 compensan parcialmente la falta de FP2/FP3. */
 export function aeroSigma(laps: number, otherLaps = 0, sprint = false): number {
   const eff = sprint ? laps * 1.35 : laps;
-  return 0.16 / Math.sqrt(1 + (eff + 0.02 * otherLaps) / 2) / 0.98;
+  return 0.13 / Math.sqrt(1 + (eff + 0.02 * otherLaps) / 2) / 0.98;
 }
 /** Lo medido en libres (siempre lo mismo para el mismo paquete y las mismas vueltas). */
 export function measurePkg(p: AeroPkg, seed: number, sprint = false): void {
@@ -188,8 +188,8 @@ export function aeroPosterior(p: AeroPkg): { mean: number; probPos: number } {
     return { mean: v, probPos: v > 0 ? 1 : 0 };
   }
   const mu = p.expect * 1.02, sd = Math.max(1e-4, p.expect * 0.15);
-  const lo = -0.5 * p.expect, hi = 1.45 * p.expect, N = 60, dx = (hi - lo) / N;
-  const badLo = -0.5 * p.expect, badHi = 0.4 * p.expect, badDens = 1 / Math.max(1e-6, badHi - badLo);
+  const lo = -1.0 * p.expect, hi = 1.45 * p.expect, N = 60, dx = (hi - lo) / N;
+  const badLo = -0.95 * p.expect, badHi = 0.05 * p.expect, badDens = 1 / Math.max(1e-6, badHi - badLo);
   const norm = (x: number, m: number, s: number) => Math.exp(-0.5 * ((x - m) / s) ** 2) / (s * 2.5066282746);
   let wSum = 0, xSum = 0, pPos = 0;
   for (let i = 0; i <= N; i++) {
