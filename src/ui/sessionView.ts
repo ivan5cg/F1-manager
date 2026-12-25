@@ -1,5 +1,5 @@
 import { precargarPiezas } from "./precarga3d";
-import { $, esc, fmtLap, fmtStep, fmtStepRange, fmtClock, tyreHtml, setLabel, sheet, dirName, lifeLeft, wearColor, groupSets, keepAwake, setBack, closeTopSheet, closeAllSheets, anySheetOpen, haptic, HAPTIC, confirmSheet } from "./common";
+import { $, esc, fmtLap, fmtStep, fmtStepRange, fmtClock, tyreHtml, setLabel, sheet, dirName, flagHtml, lifeLeft, wearColor, groupSets, keepAwake, setBack, closeTopSheet, closeAllSheets, anySheetOpen, haptic, HAPTIC, confirmSheet } from "./common";
 import { setLastPhotos, type Photo } from "./photos";
 import { CIRCUITS } from "./data";
 import { puLife, puPowerLife } from "../sim/powerunit";
@@ -135,7 +135,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     <div class="main"><div class="bigban" id="bigban" aria-live="polite"></div>
       <div class="leftcol"><div class="tower" id="tower"></div></div>
       <div class="side">
-        <div class="mapbox"><canvas id="map" title="Toca un coche para seguirlo.${sess.aidShort ? ` Línea discontinua: zona de ${sess.aidShort === "DRS" ? "DRS" : "modo adelantamiento"} ·` : ""} naranja: frenada donde se adelanta${race ? " · círculo discontinuo: dónde estaría tu piloto si parase ahora" : ""}"></canvas><canvas id="map3d" hidden aria-label="Mapa 3D"></canvas><div class="carga3d" id="carga3d" role="status" hidden>Preparando el 3D<i></i></div><div class="lbl3d" id="lbl3d" hidden></div><div class="drvchips" id="drvchips"></div><div class="selchip" id="selchip"></div><div class="hudflag" id="hudflag" hidden></div><button class="perf3" id="perf3" hidden title="Rendimiento del mapa 3D. Toca para cambiar la calidad (automática, 0, 1, 2, 3)"></button>${race ? `<div class="flyov" id="flyov"></div>` : ""}<div class="hudbl"><div class="tvg" id="tvg" hidden></div><div class="tvmsg" id="tvmsg" hidden></div>${race ? "" : `<div class="lanz" id="flyov"></div>`}</div><div class="hudial" id="hudial" hidden></div><div class="bighud" id="bighud" hidden><div class="minitower" id="minitower"></div><div class="bigbar" id="bigbar"></div></div><div class="obmini" id="obmini" hidden aria-hidden="true"></div><button class="camb" id="camb" title="Cámara: en 2D sigue al coche; en 3D abre el menú de cámaras" aria-label="Cámara" aria-expanded="false"><svg viewBox="0 0 20 16" width="20" height="16" aria-hidden="true"><rect x="1" y="3" width="13" height="10" rx="2" fill="currentColor"/><path d="M14.5 7 19 4.5v7L14.5 9z" fill="currentColor"/></svg><span id="camn"></span></button><div class="campop" id="campop" hidden role="menu" aria-label="Cámaras 3D"></div><button class="repb" id="repb" hidden title="Volver a ver el último percance a cámara lenta" aria-label="Repetición del último percance">↺</button><button class="m3b" id="m3b" title="Cambia entre el mapa 2D y el 3D" aria-label="Mapa en 3D" aria-pressed="false">3D</button><button class="bigb" id="bigb" title="Amplía el mapa sobre la clasificación" aria-label="Ampliar el mapa" aria-pressed="false"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="2"/></svg></button></div>
+        <div class="mapbox"><canvas id="map" title="Toca un coche para seguirlo.${sess.aidShort ? ` Línea discontinua: zona de ${sess.aidShort === "DRS" ? "DRS" : "modo adelantamiento"} ·` : ""} naranja: frenada donde se adelanta${race ? " · círculo discontinuo: dónde estaría tu piloto si parase ahora" : ""}"></canvas><canvas id="map3d" hidden aria-label="Mapa 3D"></canvas><div class="carga3d" id="carga3d" role="status" hidden>Preparando el 3D<i></i></div><div class="lbl3d" id="lbl3d" hidden></div><div class="drvchips" id="drvchips"></div><div class="selchip" id="selchip"></div><div class="hudflag" id="hudflag" hidden></div><button class="perf3" id="perf3" hidden title="Rendimiento del mapa 3D. Toca para cambiar la calidad (automática, 0, 1, 2, 3)"></button>${race ? `<div class="flyov" id="flyov"></div>` : ""}<div class="hudbl"><div class="tvg" id="tvg" hidden></div><div class="tvmsg" id="tvmsg" hidden></div>${race ? "" : `<div class="flyov lanz" id="flyov"></div>`}</div><div class="hudial" id="hudial" hidden></div><div class="bighud" id="bighud" hidden><div class="minitower" id="minitower"></div><div class="bigbar" id="bigbar"></div></div><div class="obmini" id="obmini" hidden aria-hidden="true"></div><button class="camb" id="camb" title="Cámara: en 2D sigue al coche; en 3D abre el menú de cámaras" aria-label="Cámara" aria-expanded="false"><svg viewBox="0 0 20 16" width="20" height="16" aria-hidden="true"><rect x="1" y="3" width="13" height="10" rx="2" fill="currentColor"/><path d="M14.5 7 19 4.5v7L14.5 9z" fill="currentColor"/></svg><span id="camn"></span></button><div class="campop" id="campop" hidden role="menu" aria-label="Cámaras 3D"></div><button class="repb" id="repb" hidden title="Volver a ver el último percance a cámara lenta" aria-label="Repetición del último percance">↺</button><button class="m3b" id="m3b" title="Cambia entre el mapa 2D y el 3D" aria-label="Mapa en 3D" aria-pressed="false">3D</button><button class="bigb" id="bigb" title="Amplía el mapa sobre la clasificación" aria-label="Ampliar el mapa" aria-pressed="false"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="2"/></svg></button></div>
         <canvas id="gapline" class="gapline" title="${race ? "Toda la parrilla en una vuelta: el líder a la izquierda; los tuyos, en blanco. El círculo es dónde saldría tu piloto si parase ahora. Toca un coche para seguirlo." : "Coches en pista alrededor de tu piloto (en el centro), o de la salida de boxes si los tuyos están en el garaje: los de delante a la derecha. Vivos, los que van lanzados; apagados, los lentos. Toca un coche para seguirlo."}"></canvas>
         <div class="wxbox" id="wx"></div>
       </div>
@@ -2786,11 +2786,15 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
   // S1, del S2 y meta) aparece el parcial de la vuelta más rápida hasta el momento (al día si alguien mejora);
   // al pasarlo, la diferencia (verde mejor, amarillo peor), y en meta el tiempo, la posición y la diferencia.
   type FlyRef = { car: Car; pos: number; time: number; splits: number[] } | null;
-  type FlyState = { lapStart: number; laps: number; active: boolean; ref: FlyRef; splitN: number; delta: number | null; result?: { time: number; pos: number; d: number | null; valid: boolean; real: number; t: number; part: number } };
+  type FlyState = { lapStart: number; laps: number; active: boolean; ref: FlyRef; splitN: number; splitReal: number; splitT: number; splitRef?: FlyRef; result?: { time: number; pos: number; ref: FlyRef; valid: boolean; real: number; t: number; part: number } };
   const fly = new Map<number, FlyState>();
   const bestOf = (c: Car) => (sess.parts.length ? c.bestByPart[sess.part] : c.best);
   const splitsOf = (c: Car) => (sess.parts.length ? c.bestSecsByPart[sess.part] : c.bestSecs) ?? [];
   const cum = (a: number[], j: number) => { let x = 0; for (let i = 0; i <= j; i++) x += a[i]; return x; };
+  const fmtRun = (t: number) => fmtMinSec(t, 1);
+  const fmtSplit = (t: number) => (Math.round(t * 1000) >= 60000 ? fmtMinSec(t) : t.toFixed(3));
+  const refBox = (r: FlyRef) => (r ? `<span class="fp">${r.pos}</span>` : "");
+  const deltaBox = (d: number, best = false) => `<span class="fd mono ${best ? "best" : d <= 0 ? "fast" : "slow"}">${d <= 0 ? "−" : "+"}${Math.abs(d).toFixed(3)}</span>`;
   /** La referencia: la vuelta más rápida hasta el momento (P1), con sus parciales. */
   function flyRef(orden: Car[]): FlyRef {
     const ref = orden.find((x) => Number.isFinite(bestOf(x) ?? Infinity));
@@ -2827,28 +2831,24 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     const visibles = new Set<number>();
     for (const c of quali ? orden : sc && !sc.player ? [sc, ...mine()] : mine()) {
       let st = fly.get(c.id);
-      if (!st) { st = { lapStart: -1, laps: c.lapTimes.length, active: false, ref: null, splitN: 0, delta: null }; fly.set(c.id, st); }
+      if (!st) { st = { lapStart: -1, laps: c.lapTimes.length, active: false, ref: null, splitN: 0, splitReal: 0, splitT: 0 }; fly.set(c.id, st); }
       // vuelta terminada: contra la referencia que tenía al cruzar la meta; si nadie tenía tiempo, contra el primero de ahora
       if (c.lapTimes.length > st.laps) {
         if (st.active) {
-          const time = c.lapTimes[c.lapTimes.length - 1], ref = st.ref ?? p1;
-          st.result = { time, pos: orden.indexOf(c) + 1, d: c.lastLapValid && ref && ref.car !== c ? time - ref.time : null, valid: c.lastLapValid, real: now, t: sess.t, part: sess.part };
+          const ref = st.ref ?? p1;
+          st.result = { time: c.lapTimes[c.lapTimes.length - 1], pos: orden.indexOf(c) + 1, ref: ref && ref.car !== c ? ref : null, valid: c.lastLapValid, real: now, t: sess.t, part: sess.part };
         }
         st.laps = c.lapTimes.length;
         st.active = false;
       }
       const done = c.secCur.filter((x) => !Number.isNaN(x)).length;
       const pushing = c.run?.phase === "push" && c.loc === "track" && c.lapStart > 0;
-      if (pushing && st.lapStart !== c.lapStart) Object.assign(st, { lapStart: c.lapStart, active: true, ref: p1, splitN: 0, delta: null, result: undefined });
+      if (pushing && st.lapStart !== c.lapStart) Object.assign(st, { lapStart: c.lapStart, active: true, ref: p1, splitN: 0, splitRef: undefined, result: undefined });
       if (!pushing) st.active = false;
       if (st.active) {
         st.ref = p1 ?? st.ref; // siempre contra la referencia del momento: alguien puede marcar tiempo durante la vuelta
-        // al pasar por un punto de control, la diferencia acumulada se queda fija hasta el siguiente
-        if (done > st.splitN) {
-          st.splitN = done;
-          const ref = st.ref;
-          st.delta = done < 3 && ref && ref.splits.length === 3 && ref.splits.every((x) => Number.isFinite(x)) ? cum(c.secCur, done - 1) - cum(ref.splits, done - 1) : null;
-        }
+        // al pasar el punto de control la referencia se queda fija: la diferencia no cambia aunque luego alguien mejore
+        if (done > st.splitN) { st.splitN = done; st.splitReal = now; st.splitT = sess.t; st.splitRef = st.ref && { ...st.ref, splits: st.ref.splits.slice() }; }
       }
       if (st.active || (st.result && st.result.part === sess.part && (now - st.result.real < 4000 || sess.t - st.result.t < 10))) visibles.add(c.id);
     }
@@ -2856,13 +2856,31 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     const fila = [...new Set([...mios, ...(sc ? [sc.id] : []), ...[...lanzadas].filter((id) => directos.includes(id)), ...directos])].filter((id) => visibles.has(id)).slice(0, 3);
     lanzadas.clear();
     fila.forEach((id) => lanzadas.add(id));
+    // El rótulo de tele de siempre (nombre, tiempo y diferencia con la referencia); carrera.css lo reduce entero
     const html = fila.map((id) => {
-      const c = sess.carById(id), st = fly.get(id)!, res = st.active ? undefined : st.result;
-      const dif = (d: number, mejor = false) => `<em class="${mejor ? "best" : d <= 0 ? "fast" : "slow"}">${d <= 0 ? "−" : "+"}${Math.abs(d).toFixed(3)}</em>`;
-      const secs = `<span class="lzs">${[0, 1, 2].map((j) => { const v = res ? c.secLast[j] : c.secCur[j]; return `<i class="${isNaN(v) ? "" : tcls(v, c.secBest[j], sess.secBest[j])}"></i>`; }).join("")}</span>`;
-      const pie = res ? (!res.valid ? `<em class="bad">anulada</em>` : `<b class="lzp${res.pos === 1 ? " p1" : ""}">P${res.pos}</b>${res.d !== null ? dif(res.d, res.pos === 1 && res.d < 0) : ""}`)
-        : `${secs}${!c.lapValid ? `<em class="bad">anulada</em>` : st.delta !== null ? dif(st.delta) : ""}`;
-      return `<div class="lz${c.player ? " me" : ""}"><div class="lz1"><i style="background:${c.team.color}"></i><b>${esc(c.d.abrev)}</b><span>${res ? fmtLap(res.time) : fmtMinSec(Math.max(0, sess.t - c.lapStart), 1)}</span></div><div class="lz2">${pie}</div></div>`;
+      const c = sess.carById(id), st = fly.get(id)!, f = driverFlag(c.d.nombre);
+      const name = `<div class="fn">${esc(c.d.abrev)}${f ? `<span class="nfl">${flagHtml(f)}</span>` : ""}</div>`;
+      // meta: tiempo, posición y la diferencia con la referencia que tenía durante la vuelta (en morado si mejora la P1)
+      if (!st.active && st.result) {
+        const x = st.result, d = x.valid && x.ref ? x.time - x.ref.time : null;
+        return `<div class="fly">${name}<div class="ft"><span class="mono">${fmtLap(x.time)}</span>${x.valid ? `<span class="fpos">${x.pos}</span>` : ""}</div><div class="fr">${!x.valid ? `<span class="fd bad">Vuelta anulada</span>` : x.ref && d !== null ? `${refBox(x.ref)}${deltaBox(d, x.pos === 1 && d < 0)}` : ""}</div></div>`;
+      }
+      const ref = st.ref, sr = st.splitRef;
+      const okSplits = (x: FlyRef) => !!x && x.splits.length === 3 && x.splits.every((y) => Number.isFinite(y));
+      let time = fmtRun(Math.max(0, sess.t - c.lapStart)), row = "";
+      if (!c.lapValid) row = `<span class="fd bad">Vuelta anulada</span>`;
+      else if (st.splitN > 0 && st.splitN < 3 && (now - st.splitReal < 1500 || sess.t - st.splitT < 6)) {
+        // acaba de pasar por el punto de control: su parcial y la diferencia (verde mejor, amarillo peor)
+        const k = st.splitN - 1, suyo = cum(c.secCur, k);
+        time = fmtSplit(suyo);
+        if (sr && okSplits(sr)) row = `${refBox(sr)}${deltaBox(suyo - cum(sr.splits, k))}`;
+      } else if (ref) {
+        // llegando al siguiente punto de control: aparece el parcial de la referencia (al día si alguien mejora)
+        const k = Math.min(2, st.splitN), LL = sess.L, pos = ((c.s % LL) + LL) % LL;
+        const left = ((k < 2 ? sess.track.ms[sess.secStart[k + 1]].s0 : LL) - pos) / Math.max(20, c.v);
+        if (left >= 0 && left < Math.max(5, Math.min(25, speed * 1.5)) && (k === 2 || okSplits(ref))) row = `${refBox(ref)}<span class="fd mono">${k < 2 ? fmtSplit(cum(ref.splits, k)) : fmtLap(ref.time)}</span>`;
+      }
+      return `<div class="fly">${name}<div class="ft"><span class="mono">${time}</span></div><div class="fr">${row}</div></div>`;
     }).join("");
     setHtml(box, html);
   }
