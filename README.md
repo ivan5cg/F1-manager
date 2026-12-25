@@ -621,7 +621,7 @@ la malla ligera cuando ocupa pocos píxeles. Las vallas y las sombras de los mur
 `src/ui/map3d/hd.ts` se carga aparte y monta encima de la escena, a ratos y con su propio azar, bosques hasta el horizonte,
 público en las gradas y tras las vallas, acampadas, balcones, toldos y terrazas. No descarga modelos: los árboles lejanos son
 fotos de los `.glb` del juego hechas al arrancar. Solo pone algo donde `sitioLibre` y lo ya construido dejan hueco, y nunca
-entre una cámara de televisión y su trozo de pista. El asfalto HD (`HD_PISTA` en `shaders.ts`) añade juntas, grietas y otro reflejo en mojado.
+entre una cámara de televisión y su trozo de pista. El asfalto HD (`HD_PISTA` en `shaders.ts`) añade juntas, grietas y, en mojado, la silueta del horizonte reflejada.
 
 **Medir el 3D**: con el medidor encendido antes de abrir el 3D, las opciones de la sesión guardan en un JSON lo medido (fotogramas,
 percentiles, pausas y memoria de GPU por cámara, clima y calidad). «Prueba de rendimiento 3D», en Ajustes, abre `banco.html`: repite la misma carrera con las
