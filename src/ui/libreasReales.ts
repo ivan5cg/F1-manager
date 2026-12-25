@@ -163,7 +163,8 @@ export const VINILOS = {
 export interface RealLivery {
   paint(g: G, top: boolean, side: number): void;
   numeros?: [number, number];
-  haloBlanco?: boolean;
+  /** Halo del color del centro del morro. Sin esto queda en carbono. */
+  haloPintado?: boolean;
   vinilos?: {
     /** Los colores grises, blancos y negros los ajusta el sombreador al fondo. Los demás salen tal cual. */
     numero: string;
@@ -400,6 +401,7 @@ export const REAL_LIVERIES: Record<string, RealLivery> = {
   // Alpine A526. Azul metalizado que cae a negro, zaga y derivas rosas y morro rosa por dentro.
   alpine: {
     numeros: [10, 43],
+    haloPintado: true,
     vinilos: {
       numero: "#fffefa", acento: "#ff5fae",
       marcas: ["LYMA", "ARVEN", "OSMO", "CIRRUS", "VELIA", "MARE"],
@@ -593,7 +595,7 @@ export const REAL_LIVERIES: Record<string, RealLivery> = {
   // en el pontón y lamas negras que cierran la tapa.
   cadillac: {
     numeros: [11, 77],
-    haloBlanco: true,
+    haloPintado: true,
     vinilos: {
       numero: "#fffefa", acento: "#fffefa",
       marcas: ["TRIGON", "HUDSON", "SIERRA", "COREVA", "IVERS", "LARKIN"],

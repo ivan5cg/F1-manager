@@ -350,7 +350,7 @@ export function planLibreas(teams, size) {
     if (!numeros || t.librea?.estilo || t.librea?.marcas?.length) return;
     equipos.push(i);
     mascara |= 1 << i;
-    if (REAL_LIVERIES[t.id].haloBlanco) halos |= 1 << i;
+    if (REAL_LIVERIES[t.id].haloPintado) halos |= 1 << i;
     dorsales.push(numeros.map((n, j) => String(t.pilotos?.[j]?.numero ?? n)));
   });
   const indice = id => lista.findIndex((t, i) => t.id === id && equipos.includes(i));
@@ -686,6 +686,12 @@ bool enHalo(vec3 p) {
   if (p.x < 0.35) return z > 0.255 && z < 0.37 && p.y > 0.735 + 0.3 * max(0.0, p.x - 0.2);
   return p.x < 0.8 && z < 0.34 && p.y > min(0.78 + 0.16 * (p.x - 0.35), 0.82);
 }
+// El halo continúa el color del centro del morro, delante del habitáculo.
+vec3 colorHalo(float celda) {
+  vec2 origen = vec2(mod(celda, uRejilla.x), floor(celda / uRejilla.x)) * uRejilla.yz;
+  vec2 punto = vec2(${((1.1 - LIV_X0) / (LIV_X1 - LIV_X0)).toFixed(4)}, 448.0 / 512.0);
+  return textureLod(uLiv, vec2(origen.x + punto.x * uAtlas.z, 1.0 - origen.y - punto.y * uAtlas.w), 0.0).rgb;
+}
 vec3 liveryAt(vec3 p, vec3 n, float indice, out float vinilo){
   vinilo = 0.0;
   float cell = floor(indice + 0.1);
@@ -964,8 +970,10 @@ if (vPaint > 0.5 && detallado) {
   if (cabina || ala) isCarb = 1.0;
 }
 float pintura = vPaint * (1.0 - isCarb);
-if (vPaint < 0.5 && vHelm < 0.5 && enMascara(uHalos, floor(vLiv + 0.1)) && enHalo(vLP)) {
-  diffuseColor.rgb = vec3(0.76, 0.77, 0.79);
+// El pie del pilar es chapa en el GLB y también lleva el color del halo.
+bool pilar = vLP.x > 0.72 && abs(vLP.z) < 0.05;
+if ((vPaint < 0.5 || pilar) && vHelm < 0.5 && enMascara(uHalos, floor(vLiv + 0.1)) && enHalo(vLP)) {
+  diffuseColor.rgb = colorHalo(floor(vLiv + 0.1));
   isCarb = 0.0;
   isHaloZone = 0.0;
   pintura = 1.0;

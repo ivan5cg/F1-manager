@@ -24,7 +24,7 @@ test("toda la parrilla de 2026 lleva librea detallada con los dorsales de sus pi
   const atlas = planLibreas(equipos, 1024);
   assert.equal(atlas.equipos.length, equipos.length);
   assert.deepEqual([atlas.ancho, atlas.alto], [2048, 1536]);
-  assert.equal(atlas.halos, 1 << equipos.findIndex(e => e.id === "cadillac"));
+  assert.deepEqual(equipos.filter((_, i) => atlas.halos & (1 << i)).map(e => e.id).sort(), ["alpine", "cadillac"]);
   for (const e of equipos) {
     assert.deepEqual(REAL_LIVERIES[e.id].numeros, e.pilotos.map(p => p.numero), e.id);
   }
