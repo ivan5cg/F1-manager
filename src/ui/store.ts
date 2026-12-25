@@ -293,7 +293,7 @@ export interface Prefs {
   modoRapido?: boolean;
   /** Medidor de rendimiento del mapa 3D (fps, calidad, triángulos). */
   rendimiento3d?: boolean;
-  /** Gráficos HD experimentales en Spa, Mónaco y Monza (por defecto, no). */
+  /** Gráficos HD experimentales en algunos circuitos (por defecto, no). */
   hd3d?: boolean;
   /** Calidad del mapa 3D fijada a mano (0 a 3); sin ella, automática. */
   calidad3d?: number;

@@ -619,7 +619,7 @@ yates se reparten por celdas de 220 m (`src/ui/map3d/sectores.ts`): solo se dibu
 la malla ligera cuando ocupa pocos píxeles. Las vallas y las sombras de los muros se quitan cuando ya no se distinguen.
 
 **Gráficos HD (experimental)**: apagados de serie, se encienden en Ajustes y solo existen en los circuitos de
-`src/ui/map3d/hd/circuitos.ts` (Spa, Mónaco y Monza) con calidad 2 o 3.
+`src/ui/map3d/hd/circuitos.ts` (Spa, Mónaco, Monza y Spielberg) con calidad 2 o 3.
 `src/ui/map3d/hd.ts` se carga aparte y monta encima de la escena, a ratos y con su propio azar, bosques hasta el horizonte,
 público en las gradas y tras las vallas, acampadas, balcones, toldos y terrazas. No descarga modelos: los árboles lejanos son
 fotos de los `.glb` del juego hechas al arrancar. Solo pone algo donde `sitioLibre` y lo ya construido dejan hueco, y nunca
