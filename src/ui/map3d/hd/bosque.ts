@@ -181,9 +181,9 @@ export function materialFoto(foto, especie: number | null, ralea = especie === n
  * Los árboles enteros del juego, con la misma luz barata que las fotos: de cerca ocupan media pantalla y sus hojas se
  * pintan en varias capas. Pierden la sombra que reciben, que entre ramas apenas se nota. Conservan color y brisa.
  */
-export function ramasBaratas(partes) {
+export function ramasBaratas(partes, brillo = 1) {
   return partes.map((p) => {
-    const o = p.mat, m = new THREE.MeshBasicMaterial({ map: o.map, color: o.color, alphaTest: o.alphaTest, side: o.side });
+    const o = p.mat, m = new THREE.MeshBasicMaterial({ map: o.map, color: o.color.clone().multiplyScalar(p.tintable ? brillo : 1), alphaTest: o.alphaTest, side: o.side });
     m.onBeforeCompile = (sh, r) => {
       o.onBeforeCompile?.(sh, r); // la brisa
       Object.assign(sh.uniforms, LUZ);

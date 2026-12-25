@@ -62,12 +62,8 @@ function materialGente(uTime) {
   return m;
 }
 
-const CAMISETAS = {
-  spa: [[0xff6a00, 24], [0xc8102e, 14], [0xf5f5f2, 14], [0x15203c, 11], [0x101114, 9], [0xff8000, 5], [0x00a19b, 4], [0xe8c52a, 5], [0x4f6d8c, 4]],
-  monaco: [[0xc8102e, 17], [0xf5f5f2, 27], [0x15203c, 13], [0x9cc4dc, 8], [0x101114, 6], [0xe7d7b8, 8], [0xff8000, 4], [0xe39aa6, 4], [0x00a19b, 3]],
-};
 function ropa(c) {
-  const lista = CAMISETAS[c.id] ?? CAMISETAS.monaco, suma = lista.reduce((a, [, p]) => a + p, 0), col = new THREE.Color();
+  const lista = c.ajuste.ropa, suma = lista.reduce((a, [, p]) => a + p, 0), col = new THREE.Color();
   return (x, z) => {
     // la afición de un equipo se sienta junta
     let r = (c.rnd() < 0.45 ? c.vnoise(x / 11 + 40, z / 11 + 4) : c.rnd()) * suma, k = lista[0][0];
@@ -116,7 +112,7 @@ async function valla(c, color, tope) {
       if (!await c.respira()) return [];
       const corro = vnoise(s / 38 + (lado > 0 ? 50 : 0), 3.3);
       if (corro < 0.53) continue;
-      const hondo = 1 + Math.floor((corro - 0.5) * (c.id === "spa" ? 26 : 12));
+      const hondo = 1 + Math.floor((corro - 0.5) * c.ajuste.filas);
       for (let f = 0; f < hondo; f++) {
         if (rnd() > 0.62) continue;
         const b = c.borde(s, lado); if (!b) break;
@@ -197,8 +193,8 @@ async function campas(c, gente, color, maximo) {
 }
 
 export async function puebla(c) {
-  const color = ropa(c), usar = [], sectores = [], g = gradas(c, color, c.id === "spa" ? 15000 : 13000), depie = [...g.depie];
-  const z = c.id === "spa" ? await campas(c, depie, color, 24) : null;
+  const color = ropa(c), usar = [], sectores = [], g = gradas(c, color, c.ajuste.asientos), depie = [...g.depie];
+  const z = c.ajuste.campas ? await campas(c, depie, color, c.ajuste.campas) : null;
   if (!await c.respira()) return null;
   const v = await valla(c, color, 4200); depie.push(...v, ...(c.paseantes ?? []).map(([x, y, zz, a]) => yo(x, y, zz, a, 0.92 + 0.16 * c.rnd(), color(x, zz))));
   for (const [lista, sentada] of [[g.sentados, true], [depie, false]]) {

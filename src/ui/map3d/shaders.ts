@@ -63,8 +63,8 @@ float cloudS = texture2D(uCloud, vXZ / (2.0 * uTexR) + 0.5).g;
     }
     float junta = min(abs(vU + 0.30 + 0.006 * sin(vV * 0.21)), abs(vU - 0.36 + 0.005 * sin(vV * 0.17))) * vWidth;
     float bet = (1.0 - smoothstep(0.012, 0.03 + px, junta)) * 0.6, zonaG = smoothstep(0.56, 0.74, big) * hdMedio;
-    // el ruido se calcula solo donde puede haber una grieta
-    if (zonaG > 0.01) bet = max(bet, (1.0 - smoothstep(0.02, 0.045 + px, abs(vn(vXZ * vec2(0.17, 0.15) + 11.0) + 0.05 * (d1.r + d2.r) - 0.60) * 5.0)) * zonaG);
+    // el ruido se calcula solo donde puede haber una grieta, y va estirado a lo largo: si no, salen anillos como trompos
+    if (zonaG > 0.01) bet = max(bet, (1.0 - smoothstep(0.02, 0.045 + px, abs(vn(vec2(vV * 0.035, vU * vWidth * 0.24) + 11.0) + 0.05 * (d1.r + d2.r) - 0.60) * 4.0)) * zonaG);
     bet *= hdMedio;
     col *= 1.0 - 0.42 * bet; rough -= 0.22 * bet;
   #endif

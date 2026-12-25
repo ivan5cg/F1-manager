@@ -66,3 +66,13 @@ test("capa HD: repasar las celdas a ratos no deja huecos con el coche en marcha,
   }
   assert.ok(cambiosA < cambiosB / 3, `${cambiosA} frente a ${cambiosB}`);
 });
+
+test("capa HD: los circuitos de la tabla existen, se ven reconstruidos y tienen máscara de bosque o ciudad", async () => {
+  const { HD } = await import("../src/ui/map3d/hd/circuitos"), { ACTIVADOS } = await import("../src/ui/map3d/reconstruidos"), { readFileSync } = await import("node:fs");
+  for (const [id, c] of Object.entries(HD)) {
+    assert.ok(ACTIVADOS.includes(id), `${id} no está activado`);
+    const env = JSON.parse(readFileSync(`public/assets/env-tracks/${id}.json`, "utf8"));
+    assert.ok(c.ciudad ? env.edificios?.length : env.bosque, `${id} no tiene con qué montar la capa`);
+    assert.ok(c.ropa.length > 3 && c.asientos > 0);
+  }
+});
