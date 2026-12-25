@@ -80,6 +80,8 @@ El límite del teléfono son los píxeles, no los triángulos: Mónaco HD con 3 
 
 En Spa, el ordenador señalaba a los árboles cercanos con todas sus ramas. Aligerarlos (PR 374) bajó su sobrecoste de 1,5 a 0,4 ms en el ordenador, pero **no mejoró el teléfono**: 47,8 FPS, y 36,6 en Seguir. La gráfica del ordenador no sirve para saber qué cuesta en el móvil. La prueba «Qué cuesta cada parte del HD» lo mide allí, quitando una pieza cada vez.
 
+Resultado en el teléfono (Spa con lluvia, Seguir): normal 60,1 FPS; HD 41,5; sin bosque lejano 55,3; sin árboles cercanos 44; sin público ni campas 40,9; sin asfalto HD 42,3; HD con la mitad de píxeles 59,6. El freno era pintar unas fotos de árbol sobre otras: 10,8 capas por píxel de media y hasta 542 en el horizonte, cada una con la luz del entorno calculada por píxel. Ahora son 3,2, con la luz por vértice, el rectángulo ceñido al árbol y menos árboles lejanos a ras de suelo. Falta volver a medirlo.
+
 La GPU sube 23 MB. Montar la capa tarda unos 6 s en Spa y 2 s en Mónaco en el ordenador, repartidos entre fotogramas con la carrera en marcha. Quedan fuera del piloto los carros, los mecánicos fuera de boxes y los caminos.
 
 ## 4. Extender lo que funcione

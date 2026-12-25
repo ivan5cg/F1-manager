@@ -56,22 +56,62 @@ export function fotografia(renderer, especies) {
     const b = new THREE.Box3();
     for (const p of e.partes) { p.geo.computeBoundingBox(); b.union(p.geo.boundingBox); }
     e.r = Math.max(b.max.x, -b.min.x, b.max.z, -b.min.z);
-    e.cy = (b.max.y + b.min.y) / 2; e.h = Math.hypot((b.max.y - b.min.y) / 2, e.r) * 1.01;
+    e.alto = b.max.y - b.min.y; e.cy = (b.max.y + b.min.y) / 2; e.h = Math.hypot((b.max.y - b.min.y) / 2, e.r) * 1.01;
   }
   const color = nuevo(), relieve = nuevo(), renueva = () => { hornea("color", color); hornea("relieve", relieve); };
   renueva();
   return { color, relieve, especies, renueva, dispose() { color.dispose(); relieve.dispose(); } };
 }
 
-/** Material de los árboles de 2 triángulos. especie: columna fija con InstancedMesh; sin ella, sale de cada dato (aPie, aTono). */
+/** Luz de las fotos, compartida por todas: el sol y lo que llega del cielo por cada lado (uCielo: arriba, abajo y los cuatro lados). */
+const LUZ = { uSolCol: { value: new THREE.Color() }, uSolDir: { value: new THREE.Vector3(0, 1, 0) }, uCielo: { value: null } };
+
+/**
+ * La luz del entorno es lo más caro de calcular por píxel. Aquí se calcula para seis direcciones en una textura de 6 × 1,
+ * con el material de siempre, y cada foto la lee en sus vértices. pon() hay que llamarlo cuando cambie la luz.
+ */
+export function luzDeFotos(renderer, escena, sol) {
+  const rt = new THREE.WebGLRenderTarget(6, 1, { type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
+  const geo = new THREE.BufferGeometry(), P = [], N = [], I = [];
+  [[0, 1, 0], [0, -1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]].forEach((n, k) => {
+    for (const [x, y] of [[0, -1], [1, -1], [1, 1], [0, 1]]) { P.push((k + x) / 3 - 1, y, 0); N.push(...n); }
+    I.push(...[0, 1, 2, 0, 2, 3].map((v) => k * 4 + v));
+  });
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); geo.setIndex(I);
+  const mat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, side: THREE.DoubleSide, fog: false });
+  // la normal manda, mire hacia donde mire la cara
+  mat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;"); };
+  const mini = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 2); cam.position.z = 1;
+  const malla = new THREE.Mesh(geo, mat); malla.frustumCulled = false; mini.add(malla);
+  LUZ.uCielo.value = rt.texture;
+  return {
+    pon() {
+      LUZ.uSolCol.value.copy(sol.color).multiplyScalar(sol.visible ? sol.intensity / Math.PI : 0);
+      LUZ.uSolDir.value.copy(sol.position).sub(sol.target.position).normalize();
+      mini.environment = escena.environment; mini.environmentIntensity = escena.environmentIntensity; mini.environmentRotation.copy(escena.environmentRotation);
+      const antes = renderer.getRenderTarget(), auto = renderer.autoClear, sombras = renderer.shadowMap.autoUpdate;
+      renderer.shadowMap.autoUpdate = false; renderer.autoClear = true;
+      renderer.setRenderTarget(rt); renderer.render(mini, cam); renderer.setRenderTarget(antes);
+      renderer.autoClear = auto; renderer.shadowMap.autoUpdate = sombras;
+    },
+    dispose() { rt.dispose(); geo.dispose(); mat.dispose(); },
+  };
+}
+
+/**
+ * Material de los árboles de 2 triángulos. especie: columna fija con InstancedMesh; sin ella, sale de cada dato (aPie, aTono).
+ * En el móvil lo que cuesta es pintar unas capas sobre otras, así que la luz va casi toda por vértice, el rectángulo se
+ * ciñe al árbol y, a ras de suelo, se dejan de dibujar los árboles lejanos que otros tapan.
+ */
 export function materialFoto(foto, especie: number | null) {
-  const ns = foto.especies.length, m = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, alphaTest: 0.42 });
-  const caja = Array.from({ length: 4 }, (_, i) => { const e = foto.especies[i % ns]; return new THREE.Vector2(e.cy, e.h); });
+  const ns = foto.especies.length, m = new THREE.MeshBasicMaterial({ alphaTest: 0.42 });
+  const caja = Array.from({ length: 4 }, (_, i) => { const e = foto.especies[i % ns]; return new THREE.Vector4(e.cy, e.h, e.r, e.alto / 2); });
   if (especie === null) m.defines = { ...m.defines, HD_SUELTO: 1 };
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uFoto: { value: foto.color.texture }, uRelieve: { value: foto.relieve.texture }, uCaja: { value: caja }, uAerea });
+    Object.assign(sh.uniforms, LUZ, { uFoto: { value: foto.color.texture }, uRelieve: { value: foto.relieve.texture }, uCaja: { value: caja }, uAerea });
     sh.vertexShader = sh.vertexShader.replace("#include <common>", `#include <common>
-      uniform vec2 uCaja[4]; uniform float uAerea; varying vec2 vF; varying vec3 vTono; varying vec3 vFR, vFU, vFD;
+      uniform vec4 uCaja[4]; uniform float uAerea; uniform sampler2D uCielo; uniform vec3 uSolDir;
+      varying vec2 vF; varying vec3 vTono, vSol, vArriba, vLado;
       #ifdef HD_SUELTO
       attribute vec4 aPie; attribute vec4 aTono;
       #endif`)
@@ -84,23 +124,41 @@ export function materialFoto(foto, especie: number | null) {
       esc *= mix(1.0, 0.6, uAerea);
       float sem = fract(sin(dot(pie.xz, vec2(12.9898, 78.233))) * 43758.5453);
       float gir = step(0.5, fract(sem * 17.0)) * ${Math.floor(COLS / ns) > 1 ? ns.toFixed(1) : "0.0"};
-      vec2 cj = uCaja[int(esp)];
-      vec3 cen = pie + vec3(0.0, cj.x * esc, 0.0), D = normalize(cameraPosition - cen);
+      vec4 cj = uCaja[int(esp)];
+      vec3 cen = pie + vec3(0.0, cj.x * esc, 0.0), hacia = cameraPosition - cen; float lejos = length(hacia); vec3 D = hacia / lejos;
+      #ifdef HD_SUELTO
+        // a ras de suelo, de lejos solo se ven las primeras filas y las puntas: quedan menos árboles, algo más anchos
+        float quedan = max(mix(1.0, 0.18, smoothstep(120.0, 700.0, lejos)), max(uAerea, smoothstep(0.10, 0.40, D.y)));
+        float sigue = smoothstep(0.0, 0.06, quedan - fract(sem * 53.0) * 0.94);
+        esc *= sigue; float ancho = mix(1.35, 1.0, quedan);
+      #else
+        const float ancho = 1.0;
+      #endif
       vec3 R = normalize(vec3(D.z, 0.0, -D.x) + vec3(1e-4, 0.0, 0.0)), Up = cross(D, R);
       float el = degrees(asin(clamp(D.y, 0.0, 1.0))) + (sem - 0.5) * 9.0;
       float fila = el < 13.0 ? 0.0 : el < 36.0 ? 1.0 : el < 64.0 ? 2.0 : 3.0;
+      float ef = fila < 0.5 ? ${ELEV[0].toFixed(4)} : fila < 1.5 ? ${ELEV[1].toFixed(4)} : fila < 2.5 ? ${ELEV[2].toFixed(4)} : ${ELEV[3].toFixed(4)};
+      vec2 cine = min(vec2(cj.z, cj.w * cos(ef) + cj.z * sin(ef)) * 1.03 / cj.y, vec2(1.0)); // lo que ocupa el árbol en su foto
+      vec2 q = position.xy * cine;
       float esp2 = fract(sem * 7.0) < 0.5 ? -1.0 : 1.0; // la mitad, en espejo
-      vF = (vec2(esp + gir, fila) + vec2(position.x * esp2 + 0.5, position.y + 0.5) * 0.984 + 0.008) / 4.0;
-      vFR = mat3(viewMatrix) * R * esp2; vFU = mat3(viewMatrix) * Up; vFD = mat3(viewMatrix) * D;
-      vec3 transformed = cen + (R * position.x + Up * position.y) * 2.0 * cj.y * esc;`)
+      vF = (vec2(esp + gir, fila) + vec2(q.x * esp2 + 0.5, q.y + 0.5) * 0.984 + 0.008) / 4.0;
+      vec3 Rm = R * esp2;
+      vSol = vec3(dot(Rm, uSolDir), dot(Up, uSolDir), dot(D, uSolDir));
+      vec3 lados = max(vec3(D.x, 0.0, D.z), 0.0), menos = max(vec3(-D.x, 0.0, -D.z), 0.0); float suma = lados.x + lados.z + menos.x + menos.z + 1e-4;
+      vArriba = texture2D(uCielo, vec2(0.5 / 6.0, 0.5)).rgb;
+      vLado = (texture2D(uCielo, vec2(2.5 / 6.0, 0.5)).rgb * lados.x + texture2D(uCielo, vec2(3.5 / 6.0, 0.5)).rgb * menos.x
+        + texture2D(uCielo, vec2(4.5 / 6.0, 0.5)).rgb * lados.z + texture2D(uCielo, vec2(5.5 / 6.0, 0.5)).rgb * menos.z) / suma;
+      vec3 transformed = cen + (R * q.x * ancho + Up * q.y) * 2.0 * cj.y * esc;`)
       .replace("#include <project_vertex>", "vec4 mvPosition = viewMatrix * vec4(transformed, 1.0); gl_Position = projectionMatrix * mvPosition;")
-      .replace("#include <worldpos_vertex>", "vec4 worldPosition = vec4(transformed, 1.0);");
-    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D uFoto, uRelieve; varying vec2 vF; varying vec3 vTono; varying vec3 vFR, vFU, vFD;")
+      .replace("#include <worldpos_vertex>", "");
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D uFoto, uRelieve; uniform vec3 uSolCol; varying vec2 vF; varying vec3 vTono, vSol, vArriba, vLado;")
       .replace("#include <map_fragment>", `vec4 foto = texture2D(uFoto, vF);
         float nivel = max(0.0, log2(max(length(dFdx(vF)), length(dFdy(vF))) * ${(COLS * LADO).toFixed(1)}));
-        diffuseColor.a = foto.a * (1.0 + 0.26 * nivel); vec3 fc = foto.rgb / max(foto.a, 0.05); diffuseColor.rgb *= fc * fc * vTono;`)
-      .replace("#include <normal_fragment_maps>", `vec4 rl = texture2D(uRelieve, vF); vec3 rn = rl.rgb / max(rl.a, 0.05) * 2.0 - 1.0;
-        normal = normalize(vFR * rn.x + vFU * (rn.y + 0.25) + vFD * rn.z);`);
+        diffuseColor.a = foto.a * (1.0 + 0.26 * nivel);
+        if (diffuseColor.a < 0.42) discard;
+        vec3 fc = foto.rgb / max(foto.a, 0.05); vec4 rl = texture2D(uRelieve, vF); vec3 rn = rl.rgb / max(rl.a, 0.05) * 2.0 - 1.0; rn.y += 0.25; rn = normalize(rn);
+        vec3 cielo = mix(vLado, vArriba, clamp(rn.y, 0.0, 1.0));
+        diffuseColor.rgb = fc * fc * vTono * (uSolCol * max(0.0, dot(rn, vSol)) + cielo) + 0.03 * cielo; // lo último, el brillo mate de las hojas`);
   };
   m.customProgramCacheKey = () => "hd-foto" + (especie ?? "x") + ns;
   return m;

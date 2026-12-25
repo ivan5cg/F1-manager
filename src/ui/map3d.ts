@@ -5449,7 +5449,7 @@ function buildWorld() {
     const muros = new Float32Array(T.n * 2).fill(-1);
     const muro = (i, lado) => { const k = i * 2 + (lado > 0 ? 1 : 0); return muros[k] >= 0 ? muros[k] : (muros[k] = Math.max(0, distanciaDefensa(tramos, sample(i * T.ds, mkS()), lado))); };
     hdPend = import("./map3d/hd").then(({ montaHd }) => viva() ? montaHd({
-      id: track.id, T, E, U, W_REAL, bio, renderer, vnoise, trackDist, cercano: () => tdNear, props, kit: scene.getObjectByName("track_kit"),
+      id: track.id, T, E, U, W_REAL, bio, renderer, escena: scene, sol: sun, vnoise, trackDist, cercano: () => tdNear, props, kit: scene.getObjectByName("track_kit"),
       ...entornoHd, texturaContacto, celdasLocales: celdasHd, manzanas: track.id === "monaco" ? manzanasHd : [], zocalo: CITY_ZOC, add, sectores: curWorld.sectores, viva, arbolesListos, quita: (m) => { scene.remove(m); const i = all.indexOf(m); if (i >= 0) all.splice(i, 1); m.dispose?.(); }, escalaEspecie: ESCALA_ARBOL,
       camaras: dObj.tv.map(([s, sg]) => { const q = sample(s, mkS()), l = sg * (W_REAL + 6); return [q.x + q.rx * l, q.z + q.rz * l, s]; }),
       borde: (s, lado) => { const q = sample(mod(s, T.L), mkS()), lat = muro(Math.floor(mod(s, T.L) / T.ds) % T.n, lado); return lat > 80 || lat < 1 ? null : { ...q, lat }; },
