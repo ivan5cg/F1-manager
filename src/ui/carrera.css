@@ -1,0 +1,289 @@
+/* ===================================================================================
+   Pantalla de carrera (#sess.carrera): cabecera con la línea de vueltas, 3D con el grafismo
+   de tele, tiempo y pista en una franja, torre comprimida, tarjetas de tus pilotos y pestañas
+   abajo. Libres y clasificación siguen con style.css y tema-limpio.css.
+   Regla de la casa: nada de rebordes de color en botones ni tarjetas; el color va en el fondo.
+   =================================================================================== */
+html[data-tema] #sess.carrera { padding: 0 6px; gap: 6px; font-family: var(--font); }
+
+/* --- cabecera --- */
+html[data-tema] #sess.carrera .ctrl { flex: none; height: 50px; padding: 6px 0 0; gap: 6px; }
+html[data-tema] #sess.carrera .ctrl button { border: 0; }
+html[data-tema] #sess.carrera .ctrl .menu { flex: 0 0 46px; height: 44px; border-radius: 8px; background: var(--srf2); }
+html[data-tema] #sess.carrera .ctrl .gp { flex: 1 1 0; min-width: 0; height: 44px; padding: 0 4px 0 2px; }
+html[data-tema] #sess.carrera .ctrl .gpn { flex: 1 1 0; min-width: 0; justify-content: center; gap: 1px; }
+html[data-tema] #sess.carrera .ctrl #gpnom { font-size: 16px; line-height: 19px; font-weight: 600; text-overflow: clip; }
+html[data-tema] #sess.carrera .ctrl #gpv { font-size: 12.5px; line-height: 15px; }
+html[data-tema] #sess.carrera #gpv b { font-size: inherit; color: var(--text); }
+html[data-tema] #sess.carrera #gpv b.fy { color: var(--acc); }
+html[data-tema] #sess.carrera #gpv b.fr { color: #ff5a50; }
+.vlin { position: relative; display: block; flex: none; height: 3px; margin-top: 4px; overflow: hidden; border-radius: 2px; background: var(--srf3); }
+.vlin i { position: absolute; inset: 0 auto 0 0; background: #33e05f; }
+.vlin .sc { background: #f5c518; }
+.vlin .vsc { background: repeating-linear-gradient(90deg, #f5c518 0 3px, #6b5a16 3px 5px); }
+.vlin .red { background: #ff3b30; }
+html[data-tema] #sess.carrera .speed { position: relative; flex: none; gap: 6px; padding: 0; margin: 0; background: none; }
+html[data-tema] #sess.carrera .speed > button { width: 46px; min-width: 0; height: 44px; padding: 0; border-radius: 8px; background: var(--srf2); }
+html[data-tema] #sess.carrera .speed > .svb { width: 62px; gap: 4px; font-size: 16px; font-weight: 700; color: var(--text); }
+html[data-tema] #sess.carrera .speed > .svb small { font-size: 12px; }
+html[data-tema] #sess.carrera .speed > .on { background: var(--acc); color: #000; }
+html[data-tema] #sess.carrera .speed > .pp.go { background: var(--gl-red); }
+.svpop { position: absolute; right: 52px; top: 50px; z-index: 20; display: grid; grid-template-columns: repeat(3, 56px); gap: 4px; padding: 6px; border-radius: 12px; background: var(--srf); box-shadow: 0 8px 24px rgba(0, 0, 0, .6); }
+.svpop[hidden] { display: none; }
+html[data-tema] #sess.carrera .svpop .sv { width: auto; height: 44px; border-radius: 8px; background: var(--srf2); color: var(--text); font-size: 15px; }
+html[data-tema] #sess.carrera .svpop .sv.on { background: var(--acc); color: #000; }
+html[data-tema] #sess.carrera #lapc { display: none; }
+
+/* --- cuerpo: 3D, tiempo y torre, uno debajo de otro --- */
+html[data-tema] #sess.carrera .main { display: flex; flex-direction: column; gap: 6px; padding: 0; }
+html[data-tema] #sess.carrera .main:not(.wide) > :is(.side, .leftcol) { display: contents; }
+html[data-tema] #sess.carrera .main:not(.wide) .mapbox { order: 1; flex: 1 1 0; min-height: 120px; }
+html[data-tema] #sess.carrera .main:not(.wide) .wxbox { order: 2; }
+html[data-tema] #sess.carrera .main:not(.wide) #tower { order: 3; }
+html[data-tema] #sess.carrera .main:not(.wide) #tower { flex: none; overflow: visible; }
+html[data-tema] #sess.carrera .main.wide .leftcol { flex: 1 1 0; }
+html[data-tema] #sess.carrera :is(#toast, #ticker, #lapban)[hidden] { display: none; }
+html[data-tema] #sess.carrera .main.mapbig .mapbox { inset: 0; }
+
+/* --- HUD de tele sobre el mapa: plata, carbón, carmesí y oro, en diagonal --- */
+#sess.carrera .mapbox { --hs: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%); font-family: var(--font-tv); }
+#sess.carrera .mapbox :is(.hp, .hc, .hn, .hudflag span, .camb, .m3b, .bigb, .repb, .dchip, .tvm-t, .tvm-s, .tvm-b, .tvm .tvwave) { clip-path: var(--hs); }
+html[data-tema] #sess.carrera .selchip { left: 6px; top: 6px; height: 21px; font-size: 12px; letter-spacing: .03em; max-width: calc(100% - 180px); }
+.hp, .hn { display: flex; align-items: center; gap: 6px; white-space: nowrap; font-weight: 900; }
+.hp { padding: 0 11px; background: var(--fom-silver); color: var(--fom-ink); }
+.hp.p1 { background: var(--fom-crimson); color: #fff; }
+.hc { flex: none; width: 11px; margin-left: -6px; }
+.hn { margin-left: -6px; padding: 0 13px 0 11px; background: var(--fom-body); box-shadow: var(--fom-hi); color: #fff; text-shadow: 0 1px 1px #000; }
+.hn .tyre { width: 14px; height: 14px; border-width: 2px; font-size: 7.5px; text-shadow: none; }
+html[data-tema] #sess.carrera .drvchips { left: 6px; top: 6px; gap: 0; }
+html[data-tema] #sess.carrera .dchip { height: 21px; padding: 0 12px 0 0; margin-right: -5px; border: 0; border-radius: 0; background: var(--fom-body); box-shadow: var(--fom-hi); font-size: 11.5px; }
+html[data-tema] #sess.carrera .dchip i { width: 12px; }
+.hudflag { position: absolute; left: 6px; top: 30px; z-index: 3; pointer-events: none; font: 900 12px/20px var(--font-tv); letter-spacing: .03em; text-transform: uppercase; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .7)); }
+.hudflag[hidden] { display: none; }
+.hudflag span { display: block; padding: 0 13px; background: var(--fom-silver); color: var(--fom-ink); }
+.hudflag .sc { background: var(--fom-amber); }
+.hudflag .red { background: var(--fom-crimson); color: #fff; }
+/* cámara, 3D y ampliar, en una fila */
+html[data-tema] #sess.carrera .mapbox :is(.camb, .m3b, .bigb, .repb) { top: 6px; bottom: auto; height: 30px; min-width: 0; padding: 0; border: 0; border-radius: 0; background: var(--fom-body); color: #fff; font: 900 12.5px var(--font-tv); letter-spacing: .03em; }
+html[data-tema] #sess.carrera .mapbox .bigb { right: 6px; width: 44px; }
+html[data-tema] #sess.carrera .mapbox .m3b { right: 44px; width: 48px; }
+html[data-tema] #sess.carrera .mapbox .camb { right: 86px; padding: 0 14px 0 12px; }
+html[data-tema] #sess.carrera .mapbox .repb { top: 104px; right: 6px; width: 44px; font-size: 16px; }
+html[data-tema] #sess.carrera .mapbox :is(.m3b, .bigb, .repb).on { background: var(--fom-gold); color: #000; }
+html[data-tema] #sess.carrera .mapbox .camb.on { background: var(--fom-body); color: #ffd84a; }
+html[data-tema] #sess.carrera .mapbox .campop { top: 40px; right: 6px; max-height: calc(100% - 46px); border-radius: 0; }
+html[data-tema] #sess.carrera .mapbox .obmini { right: 6px; top: 40px; bottom: auto; width: 66px; height: 50px; border: 0; border-radius: 0; }
+html[data-tema] #sess.carrera .mapbox .perf3 { left: 6px; top: 54px; max-width: calc(100% - 90px); }
+/* rótulo de los coches */
+html[data-tema] #sess.carrera .lbl3 { height: 16px; line-height: 16px; border-radius: 0; box-shadow: none; clip-path: var(--hs); font-family: var(--font-tv); font-size: 10px; }
+html[data-tema] #sess.carrera .lbl3 i { width: 10px; }
+html[data-tema] #sess.carrera .lbl3 em.lp { padding: 0 6px 0 5px; background: var(--fom-silver); color: var(--fom-ink); font-size: 10px; }
+html[data-tema] #sess.carrera .lbl3 span { padding: 0 6px; background: var(--fom-body); }
+html[data-tema] #sess.carrera .lbl3 b.lc { width: 20px; padding-right: 5px; }
+html[data-tema] #sess.carrera .lbl3.sel span { background: var(--fom-gold); color: #000; }
+/* parada de tu piloto: arriba, para no pisar la radio */
+html[data-tema] #sess.carrera .mapbox .flyov { left: 6px; top: 54px; bottom: auto; }
+/* avisos y radio, pequeños, abajo a la izquierda */
+.hudbl { position: absolute; left: 6px; bottom: 6px; z-index: 5; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; max-width: min(270px, calc(100% - 104px)); pointer-events: none; }
+html[data-tema] #sess.carrera .hudbl .tvg { position: static; max-width: 100%; }
+#sess.carrera .main.mapbig .hudbl { max-width: calc(100% - 180px); }
+.tvmsg { filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .7)); }
+.tvmsg[hidden] { display: none; }
+.tvm-h { display: flex; height: 17px; font: 900 10.5px/17px var(--font-tv); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
+.tvm-t { padding: 0 13px 0 11px; background: var(--fom-silver); color: var(--fom-ink); }
+.tvm.red .tvm-t { background: var(--fom-crimson); color: #fff; }
+.tvm.ctl .tvm-t { background: var(--fom-amber); }
+.tvm.mit .tvm-t { background: var(--fom-gold); }
+.tvm .tvwave { display: flex; align-items: center; gap: 2px; margin-left: -6px; padding: 0 13px; background: var(--fom-body); }
+.tvm .tvwave i { width: 2.5px; height: 10px; background: #3cc461; }
+.tvm .tvwave i:nth-child(odd) { height: 6px; }
+.tvm-s { margin-left: -6px; padding: 0 13px; background: var(--fom-gold); color: #000; }
+.tvm-b { width: fit-content; margin-top: 1px; padding: 3px 15px 4px 12px; background: var(--fom-body); box-shadow: var(--fom-hi); color: #fff; font: 700 11.5px/1.28 var(--font-tv); text-shadow: 0 1px 1px #000; }
+.tvm-b .dim { color: #b6bdc7; }
+.tvm-b .progress { width: 160px; }
+.tvm.pend { pointer-events: auto; cursor: pointer; }
+.tvm.pend .tvm-b { font-size: 12.5px; padding-block: 5px 7px; }
+.tvm.pend .tvm-h { height: 22px; line-height: 22px; font-size: 12px; }
+.main.mapbig .mapbox.hudclean :is(.hudflag, .hudial, .hudbl:not(:has(.pend))) { opacity: 0; pointer-events: none; }
+/* velocímetro */
+.hudial { position: absolute; right: 6px; bottom: 4px; z-index: 3; line-height: 0; pointer-events: none; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .7)); }
+.hudial[hidden] { display: none; }
+.main.mapbig .hudial { bottom: 46px; }
+.hudial text { font-family: var(--font-tv); font-weight: 900; text-anchor: middle; fill: #fff; }
+.hudial .f { fill: rgba(16, 18, 22, .92); }
+.hudial .p { stroke: #4b525c; }
+.hudial .v { stroke: #f4f6f8; }
+.hudial .n { font-size: 5.5px; font-weight: 700; fill: #aeb5bf; }
+.hudial .k { font-size: 18px; }
+.hudial .m { font-size: 13px; fill: #ffd84a; }
+.hudial .b { fill: #252a31; }
+.hudial .gas { fill: #3cc461; }
+.hudial .fre { fill: #e53a2e; }
+
+/* --- tiempo y pista, en una franja --- */
+html[data-tema] #sess.carrera .wxbox { flex: none; display: grid; grid-template-columns: 65px 65px 92px minmax(0, 1fr); gap: 4px; height: 36px; }
+html[data-tema] #sess.carrera .wxbox .wxc { position: relative; justify-content: center; flex-direction: column; align-items: stretch; gap: 0; padding: 3px 7px; border-radius: 7px; }
+html[data-tema] #sess.carrera .wxbox .wxp { grid-column: auto; }
+html[data-tema] #sess.carrera .wxbox .wxc > i { font-size: 9.5px; line-height: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+html[data-tema] #sess.carrera .wxbox .wxc > b { flex: none; height: 17px; font-size: 13px; }
+html[data-tema] #sess.carrera .wxbox .wxr > i { color: #6fb0ff; }
+html[data-tema] #sess.carrera .wxbox .wxs3 { flex: 1; }
+html[data-tema] #sess.carrera .wxbox .wxs3 > span { flex: 1; height: 14px; }
+html[data-tema] #sess.carrera .wxbox .wxr small { position: absolute; right: 7px; top: 3px; font-size: 9.5px; line-height: 12px; }
+html[data-tema] #sess.carrera .wxbox .wxsec div { height: 14px; border-radius: 3px; font-size: 9.5px; }
+html[data-tema] #sess.carrera .wxbox .wxg { position: absolute; right: 7px; top: 3px; font-size: 9.5px; line-height: 12px; font-weight: 700; }
+html[data-tema] #sess.carrera .wxbox .wxg .wxw { display: none; }
+html[data-tema] #sess.carrera .wxbox .wxg::before { content: "Agarre "; font-weight: 600; color: var(--dim); }
+html[data-tema] #sess.carrera .wxbox .tyre { width: 15px; height: 15px; border-width: 2px; font-size: 7.5px; }
+
+/* --- torre comprimida --- */
+.tc { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.tc > div { display: flex; flex-direction: column; justify-content: space-between; gap: 1.5px; min-width: 0; }
+.fila { display: flex; align-items: center; gap: 6px; height: 19px; padding-right: 5px; overflow: hidden; border-radius: 4px; background: var(--srf); font-size: 12.5px; font-weight: 600; line-height: 19px; white-space: nowrap; cursor: pointer; }
+.fila > i { flex: 0 0 23px; align-self: stretch; background: var(--srf3); font-size: 11px; font-style: normal; text-align: center; }
+.fila.p1 > i { background: var(--gl-red); color: #fff; }
+.fila > u { flex: 0 0 3px; height: 11px; border-radius: 2px; }
+.fila > b { flex: 0 0 31px; font-weight: 600; }
+.fila .dl { flex: none; width: auto; margin: 0; font-size: 9.5px; }
+.fila .dl.upp { color: var(--green-ink); }
+.fila .dl.dn { color: #ff6a5f; }
+.fila .flag { flex: none; margin: 0; padding: 0 4px; border-radius: 3px; clip-path: none; font-size: 9px; line-height: 13px; }
+.fila .g { flex: 1; min-width: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.fila.pelea .g { color: #ffa94d; }
+.fila .tyre { width: 15px; height: 15px; border-width: 2px; font-size: 7.5px; }
+.fila.me { background: var(--gl-me); color: var(--acc); }
+.fila.sel { background: #4a3f12; }
+.fila.out { opacity: .5; }
+.fila.gain { animation: filaSube .9s ease-out; }
+.fila.loss { animation: filaBaja .9s ease-out; }
+@keyframes filaSube { from { background: rgba(62, 227, 106, .38); } }
+@keyframes filaBaja { from { background: rgba(255, 90, 80, .38); } }
+@media (prefers-reduced-motion: reduce) { .fila.gain, .fila.loss { animation: none; } }
+.salto { display: flex; align-items: center; gap: 6px; height: 10px; color: var(--dim); font-size: 9px; line-height: 10px; }
+.salto::before, .salto::after { content: ""; flex: 1; border-top: 1px dashed #48525f; }
+.tc-pie { display: flex; gap: 4px; height: 19px; }
+/* pequeños a la vista, pero responden también un poco alrededor */
+html[data-tema] #sess.carrera .tc-pie button { position: relative; flex: 1; height: 19px; min-height: 0; padding: 0; border: 0; border-radius: 4px; background: var(--srf); color: var(--dim); font-size: 11px; font-weight: 600; line-height: 19px; text-transform: none; letter-spacing: 0; }
+html[data-tema] #sess.carrera .tc-pie button[data-w] { flex: 0 0 36px; display: grid; place-items: center; background: var(--srf3); color: var(--text); }
+.tc-pie button::after { content: ""; position: absolute; inset: -9px -2px -7px; }
+
+/* --- tarjetas de tus pilotos --- */
+html[data-tema] #sess.carrera .drivers { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 0; }
+.kcard { overflow: hidden; border-radius: 10px; background: var(--srf); }
+html[data-tema] .kcard button { min-width: 0; border: 0; text-transform: none; letter-spacing: 0; text-shadow: none; box-shadow: none; }
+.kh { display: flex; align-items: center; gap: 7px; height: 26px; padding-right: 8px; background: color-mix(in srgb, var(--tc) 26%, var(--srf)); white-space: nowrap; }
+.kpos { flex: 0 0 34px; background: var(--tc); color: var(--tci); font-size: 16px; font-weight: 900; line-height: 26px; text-align: center; }
+html[data-tema] .kcard .knom { flex: none; height: 26px; min-height: 0; padding: 0; background: none; color: var(--text); font-weight: 900; line-height: 26px; }
+.kh .tyre { width: 16px; height: 16px; border-width: 2.5px; font-size: 8px; }
+.kvida { flex: none; font-size: 12.5px; }
+.kult { flex: none; font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.kfin { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: right; font-size: 13px; }
+.kpl { position: relative; flex: 1 1 0; min-width: 48px; height: 14px; display: flex; gap: 2px; color: #000; font-size: 9.5px; font-weight: 700; line-height: 14px; }
+.kpl i { min-width: 0; padding-left: 4px; overflow: hidden; border-radius: 3px; font-style: normal; }
+.kpl em { position: absolute; top: -2px; bottom: -2px; width: 3px; margin-left: -1.5px; background: var(--acc); box-shadow: 0 0 0 1px #000; }
+.ki { display: grid; grid-template-columns: minmax(0, 86fr) minmax(0, 86fr) minmax(0, 64fr) minmax(0, 76fr) minmax(0, 60fr); gap: 4px; padding: 5px 6px 0; }
+.ki.sinbat { grid-template-columns: 1fr 1fr 68px 1fr; }
+.kd, html[data-tema] .kcard .ko { display: flex; flex-direction: column; justify-content: center; align-items: stretch; height: 39px; min-height: 0; min-width: 0; padding: 3px 6px; overflow: hidden; border-radius: 7px; background: var(--srf2); color: var(--text); line-height: 1.2; text-align: left; white-space: nowrap; }
+.kd > i, .ko > i { display: flex; align-items: center; gap: 4px; min-height: 14px; font-size: 11px; font-style: normal; font-weight: 600; color: #c3cad4; }
+.kd .tyre { width: 13px; height: 13px; border-width: 2px; font-size: 7px; }
+.kd > i em { margin-left: auto; padding: 0 3px; border-radius: 3px; background: #1d7f3b; color: #fff; font-size: 8.5px; font-style: normal; font-weight: 700; line-height: 12px; }
+.kd > b, .ko > b { display: flex; align-items: baseline; justify-content: space-between; gap: 2px; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.kd > b small { font-size: 10.5px; font-weight: 600; }
+.kr > b { font-size: 11px; }
+.kr .tcar { width: 42px; height: 15px; }
+html[data-tema] .kcard .ko { background: #303a46; cursor: pointer; }
+.ko > i { justify-content: space-between; gap: 2px; font-size: 10px; }
+.ko > b { font-size: 12.5px; }
+html[data-tema] .kcard .ko.urge { background: #a3261c; }
+.ko.urge > i { color: #fff; }
+.kgas { display: inline-flex; align-items: center; gap: 2px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.kgas svg { color: #a3acb8; }
+.kc { display: flex; gap: 8px; padding: 5px 6px 6px; }
+.kpads { flex: 1; display: flex; gap: 3px; min-width: 0; }
+.kc button { height: 36px; min-height: 0; padding: 0; border-radius: 7px; font-family: var(--font); }
+html[data-tema] .kcard .kp { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: color-mix(in srgb, var(--pc) 17%, var(--srf2)); color: #dfe4ea; font-size: 12.5px; font-weight: 600; line-height: 1.05; }
+html[data-tema] .kcard .kp.on { background: var(--pc); color: #000; font-weight: 900; }
+.kp small { font-size: 9px; font-weight: 700; }
+html[data-tema] .kcard .kbox { flex: 0 0 62px; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #6b211c; color: #fff; font-size: 13px; font-weight: 900; line-height: 1.15; white-space: nowrap; }
+.kbox small { color: #ffc9c3; font-size: 9.5px; font-weight: 700; }
+html[data-tema] .kcard .kbox.toca { background: var(--danger); }
+.kbox.toca small { color: #fff; }
+html[data-tema] .kcard .kbox.on { background: var(--acc); color: #000; }
+.kbox.on small { color: #000; }
+.kcard .kbox:disabled { opacity: .45; }
+html[data-tema] .kcard .kancho { flex: 1; background: var(--srf2); color: var(--dim); font-size: 15px; font-weight: 700; }
+html[data-tema] .kcard .kancho:disabled { opacity: 1; }
+html[data-tema] .kcard .kancho.go { background: var(--acc); color: #000; opacity: 1; }
+
+/* --- pestañas de abajo --- */
+html[data-tema] #sess.carrera .cnav { flex: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; margin: 0 -6px; padding: 0 0 var(--safe-b); border-radius: 0; background: var(--srf); }
+html[data-tema] #sess.carrera .cnav button { height: 44px; padding: 0; border-radius: 0; font-size: 14px; font-weight: 600; }
+html[data-tema] #sess.carrera .cnav .on { background: transparent; color: var(--acc); }
+
+html[data-tema] #sess.carrera .cnav .sbadge { top: 5px; right: 12px; }
+
+/* --- muro: el color en el fondo, sin rebordes --- */
+html[data-tema] .mw-verdict { border: 0; border-radius: 10px; }
+html[data-tema] .mw-opt { border: 0; border-radius: 10px; }
+html[data-tema] .mw-opt.plan { box-shadow: none; outline: 0; background: #2b2716; }
+html[data-tema] .mw-duel { border: 0; border-radius: 10px; }
+html[data-tema] .mw-duel.ok { background: #14281d; }
+html[data-tema] .mw-duel.bad { background: #331a1a; }
+
+/* --- menú de parada --- */
+.bx { display: flex; flex-direction: column; gap: 12px; }
+.bx-h { display: flex; align-items: baseline; justify-content: space-between; font-size: 13px; }
+.bx-h b { font-size: 18px; }
+.bx-res { padding: 11px 12px; border-radius: 10px; background: var(--srf); font-size: 14.5px; line-height: 1.5; }
+.bx-res .tyre { width: 16px; height: 16px; border-width: 2.5px; font-size: 8px; }
+.bx-ty { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+html[data-tema] .bx button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; min-height: 50px; padding: 6px 4px; border: 0; border-radius: 9px; background: var(--srf2); color: var(--text); text-transform: none; letter-spacing: 0; text-shadow: none; box-shadow: none; }
+html[data-tema] .bx .bx-ty button { min-height: 104px; gap: 5px; }
+.bx button b { font-size: 15px; font-weight: 700; }
+.bx button small { color: var(--dim); font-size: 11.5px; font-weight: 600; }
+html[data-tema] .bx button.on { background: var(--acc); color: #000; }
+.bx button.on small { color: #3a3000; }
+.bx button.on .tyre { box-shadow: 0 0 0 2px #000; }
+.bx-mas { display: flex; flex-wrap: wrap; gap: 8px 24px; color: var(--dim); font-size: 13.5px; }
+.bx-mas:empty { display: none; }
+.bx-mas details[open] { flex: 1 0 100%; }
+.bx-mas summary { padding: 6px 0; cursor: pointer; }
+.bx-modo { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.bx-fin { display: flex; gap: 8px; }
+html[data-tema] .bx .bx-fin button { min-height: 54px; padding: 0 14px; font-size: 15px; font-weight: 700; }
+html[data-tema] .bx .bx-ok { flex: 1; background: var(--danger); color: #fff; font-size: 17px !important; font-weight: 900 !important; }
+html[data-tema] .bx .bx-ok:disabled { background: var(--srf2); color: var(--dim); }
+html[data-tema] .bx .bx-pen { width: 100%; background: #a3261c; color: #fff; font-size: 15px; font-weight: 700; }
+.bx .bx-pen small { color: #ffd5d0; }
+
+/* --- móviles estrechos --- */
+@media (max-width: 385px) {
+  html[data-tema] #sess.carrera .ctrl .menu { flex-basis: 42px; }
+  html[data-tema] #sess.carrera .speed > button { width: 42px; }
+  html[data-tema] #sess.carrera .speed > .svb { width: 54px; }
+  html[data-tema] #sess.carrera .wxbox { grid-template-columns: 58px 58px 80px minmax(0, 1fr); }
+  html[data-tema] #sess.carrera .wxbox .wxc { padding: 3px 5px; }
+  html[data-tema] #sess.carrera .wxbox .wxc > b { font-size: 12px; }
+  .kh { gap: 5px; }
+  .kd, html[data-tema] .kcard .ko { padding: 3px 4px; }
+  .kd > b { font-size: 12.5px; }
+  .kd > b small { font-size: 9px; }
+  .kr > b { font-size: 10px; }
+  .ko > i { font-size: 9px; letter-spacing: -.02em; }
+  .ko > b { font-size: 11.5px; }
+  html[data-tema] .kcard .kp { font-size: 11.5px; }
+  html[data-tema] .kcard .kbox { flex-basis: 56px; font-size: 11.5px; }
+  .kbox small { font-size: 9px; }
+  html[data-tema] #sess.carrera .wxbox .sky svg:not(.wind) { width: 13px; }
+  .hudial svg { width: 66px; height: 63px; }
+}
+
+/* mapa ampliado: la pausa y BOX ya están arriba y en las tarjetas */
+#sess.carrera .bigbar { display: none; }
+#sess.carrera .main.mapbig .hudial { bottom: 4px; }
+html[data-tema] #sess.carrera .minitower { left: 6px; top: 54px; }
+html[data-tema] #sess.carrera .minitower .mtr { border: 0; box-shadow: var(--fom-hi); }
+html[data-tema] #sess.carrera .minitower .mtr.sel { background: var(--fom-gold); color: #000; text-shadow: none; }
+html[data-tema] #sess.carrera .minitower .mtr.sel .mt-g { color: #000; }
+html[data-tema] #sess.carrera .main.mapbig .mapbox .perf3 { top: auto; bottom: 60px; }
+#sess.carrera .bb { border: 0; }

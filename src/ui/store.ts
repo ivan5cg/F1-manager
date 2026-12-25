@@ -337,10 +337,12 @@ export function aplicaTema(_t?: Tema) {
 /** Velocidades de la sesión (× tiempo real). */
 export const SPEEDS = [1, 2, 4, 8, 16, 64];
 const PKEY = "muro-preferencias";
-const DEFAULT_PREFS: Prefs = { pausas: { control: true, partes: true, estratega: true, radio: true, garaje: true }, velCarrera: 4, velSesion: 16, sonido: DEFAULT_SOUND };
+const DEFAULT_PREFS: Prefs = { pausas: { control: true, partes: true, estratega: true, radio: true, garaje: true }, velCarrera: 4, velSesion: 16, sonido: DEFAULT_SOUND, mapa3d: true };
 
 export function loadPrefs(): Prefs {
   const p: Prefs = { ...DEFAULT_PREFS, pausas: { ...DEFAULT_PREFS.pausas }, sonido: { ...DEFAULT_SOUND } };
+  // con el ahorro de datos del navegador y sin haberlo elegido, el 3D no se descarga solo
+  if ((globalThis.navigator as { connection?: { saveData?: boolean } } | undefined)?.connection?.saveData) p.mapa3d = false;
   try {
     const raw = localStorage.getItem(PKEY);
     if (raw) {
@@ -348,7 +350,7 @@ export function loadPrefs(): Prefs {
       Object.assign(p.pausas, o.pausas ?? {});
       if (SPEEDS.includes(o.velCarrera as number)) p.velCarrera = o.velCarrera as number;
       if (SPEEDS.includes(o.velSesion as number)) p.velSesion = o.velSesion as number;
-      if (o.mapa3d === true) p.mapa3d = true;
+      if (typeof o.mapa3d === "boolean") p.mapa3d = o.mapa3d;
       if (o.lobato === false) p.lobato = false;
       if (o.experta === false) p.experta = false;
       if (o.rendimiento3d === true) p.rendimiento3d = true;

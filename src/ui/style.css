@@ -391,7 +391,6 @@ button.yellow { background: var(--gl-gold); text-shadow: none; }
 .mw-leg { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; margin: 2px 0 4px; }
 .mw-leg i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
 canvas.gapchart { width: 100%; height: 150px; display: block; margin: 2px 0 4px; }
-.mw-exit { font-size: 13px; margin: 2px 0 4px; line-height: 1.35; }
 .mw-row { grid-template-columns: 96px 1fr auto; }
 
 /* vuelta lanzada: rótulo como en la tele, sobre el mapa */

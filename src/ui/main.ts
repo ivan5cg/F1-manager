@@ -7,6 +7,7 @@ import { contextoCronica } from "./cronica";
 import { prepararTrasCarrera, tocaTrasCarrera } from "../sim/despuesCarrera";
 const necesitaReunion = (s: SeasonState | null | undefined) => { const st = s?.weekend; return !!s && !!st && !st.preseason && !st.reunion && new Weekend(st, getTrack(st.circuitId), TEAMS, s.playerTeam).nextKind() === "RACE"; };
 import "./tema-limpio.css";
+import "./carrera.css";
 
 // tema visual (las fichas de color están en style.css y tema-limpio.css); se elige en Ajustes
 aplicaTema(loadPrefs().tema);

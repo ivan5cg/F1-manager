@@ -38,10 +38,12 @@ try{
  }
  await p.locator("button:visible",{hasText:"🚦"}).first().click();
  const vuelta=async()=>Number((await p.locator("body").innerText()).match(/vuelta\s*(\d+)\s*\//i)?.[1]??0);
- await p.click("[data-v='64']");let pedida=false,quieto=0,ultima=0;
+ await p.click(".svb");await p.click(".svpop [data-v='64']");let pedida=false,quieto=0,ultima=0;
  while(ultima<Number(vueltas)&&quieto<60){
   await p.waitForTimeout(2000);const v=await vuelta();quieto=v>ultima?0:quieto+1;ultima=Math.max(v,ultima);
-  if(!pedida&&v>=2){await p.locator("[data-a=box]:visible,[data-a=boxplan]:visible").first().click({timeout:2000}).then(()=>{pedida=true;console.log("pide parada en la vuelta",v)}).catch(()=>{})}
+  if(!pedida&&v>=2){await p.locator("[data-a=box]:visible:enabled").first().click({timeout:2000}).then(async()=>{
+   if(await p.locator("#boxok").isDisabled())await p.locator(".bx-ty button").first().click({timeout:2000});
+   await p.click("#boxok",{timeout:2000});pedida=true;console.log("pide parada en la vuelta",v)}).catch(()=>{})}
  }
  await foto("carrera");console.log(id,"· llega a la vuelta",ultima,"de",vueltas,"· errores de página",errores.length,errores.slice(0,3).join(" | "));
  if(errores.length||ultima<Number(vueltas))process.exitCode=1;

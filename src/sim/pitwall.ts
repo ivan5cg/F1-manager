@@ -159,6 +159,17 @@ export interface UndercutCase {
   myTyre: Compound;
 }
 
+/**
+ * ¿Tiene sentido hablar de undercut con este rival? «parado»: está en boxes o cambió gomas hace dos vueltas o menos.
+ * «pronto»: aún lleva las de la salida casi nuevas, así que nadie gana nada parando. No basta con mirar las vueltas
+ * del juego: en la vuelta 1 todos lo llevan nuevo sin haber parado.
+ */
+export function undercutFase(sess: Session, rival: Car): "parado" | "pronto" | "abierto" {
+  if (rival.loc === "pit") return "parado";
+  if (rival.stops > 0 && sess.lapsDone(rival) - rival.lastPitLap <= 2) return "parado";
+  return (rival.tyres?.laps ?? 99) <= 2 ? "pronto" : "abierto";
+}
+
 /** El de detrás para ahora y tú respondes en la vuelta siguiente: ¿te pasa? (y lo mismo al revés con el de delante). */
 export function undercut(sess: Session, me: Car): { defend?: UndercutCase; attack?: UndercutCase } {
   if (sess.avgWater() > WET.si * 0.6 || !me.tyres) return {};
