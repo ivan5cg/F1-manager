@@ -541,9 +541,18 @@ vec3 liveryAt(vec3 p, vec3 n, float indice){
   vec3 side = texture2D(uLiv, uv - vec2(0.0, ys * escala.y / 512.0)).rgb;
   vec3 topc = texture2D(uLiv, uv - vec2(0.0, yt * escala.y / 512.0)).rgb;
   float peso = detalle ? smoothstep(0.54, 0.67, abs(n.y)) : smoothstep(0.5, 0.8, abs(n.y));
-  // El dorsal cruza la unión de la aleta y la toma de aire. Conservar su
-  // proyección lateral en la zona curva evita cortar los números por la mitad.
-  if (detalle) peso *= 1.0 - smoothstep(0.71, 0.78, p.y) * (1.0 - smoothstep(0.16, 0.32, abs(p.x + 1.19)));
+  if (detalle) {
+    // La aleta y los flancos curvos llevan vinilos laterales. El lomo del
+    // pontón y la nariz se leen desde arriba, incluso en los bordes redondeados.
+    float z = abs(p.z);
+    if (p.x < 0.0 && p.x > -1.32 && p.y > 0.71) peso = smoothstep(0.73, 0.93, abs(n.y));
+    if (p.x > -1.2 && p.x < 0.62 && z > 0.32) peso = smoothstep(0.55, 0.61, p.y);
+    if (p.x > 1.25 && z < 0.13) peso = 1.0;
+    if (p.x < -2.05 && z < 0.48 && p.y > 0.76) peso = 1.0;
+    // Evitar que la pintura del morro y de la aleta tiña los brazos de suspensión.
+    if (z > (p.x > 0.0 ? 0.215 : 0.19) && p.y > 0.18 && p.y < 0.55 &&
+        ((p.x > 1.32 && p.x < 2.13) || (p.x < -1.42 && p.x > -2.04))) return vec3(0.008);
+  }
   return mix(side, topc, peso);
 }`;
 // Carrocería: pintura con barniz (dos capas de brillo) que refleja el cielo. La geometría mezcla pintura, fibra de
@@ -674,9 +683,9 @@ if (vPaint > 0.5) {
   diffuseColor.rgb *= lowAO * underCut;
 }
 drop = uDrops > 0.01 ? dropsAt(vLP, nL) * uDrops : vec2(0.0); diffuseColor.rgb *= 1.0 - 0.3 * drop.x;`)
-    .replace("#include <roughnessmap_fragment>", "float pRough = mix(0.14, 0.42, vMatte); float baseR = mix(mix(0.64, 0.50 + 0.16 * (1.0 - cw), isCarb), pRough, vPaint); baseR = mix(baseR, mix(0.12, 0.06, step(1.5, vHelm)), step(0.5, vHelm)); float roughnessFactor = mix(baseR, 0.04, drop.x);")
+    .replace("#include <roughnessmap_fragment>", "float pRough = mix(abs(vLiv - uAtlas.x) < 0.5 ? 0.24 : 0.14, 0.42, vMatte); float baseR = mix(mix(0.64, 0.50 + 0.16 * (1.0 - cw), isCarb), pRough, vPaint); baseR = mix(baseR, mix(0.12, 0.06, step(1.5, vHelm)), step(0.5, vHelm)); float roughnessFactor = mix(baseR, 0.04, drop.x);")
     .replace("#include <metalnessmap_fragment>", "float pMetal = mix(0.20, 0.10, vMatte); float metalnessFactor = mix(max(pMetal * vPaint, 0.08 * isCarb), 0.85, step(1.5, vHelm));")
-    .replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>\nfloat pCoat = mix(1.0, 0.22, vMatte); material.clearcoat *= max(mix((0.10 + 0.12 * vNearCar) * isCarb, pCoat, vPaint), step(0.5, vHelm));")
+    .replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>\nfloat pCoat = mix(abs(vLiv - uAtlas.x) < 0.5 ? 0.62 : 1.0, 0.22, vMatte); material.clearcoat *= max(mix((0.10 + 0.12 * vNearCar) * isCarb, pCoat, vPaint), step(0.5, vHelm));")
     .replace("vec3 totalEmissiveRadiance = emissive;", "vec2 drop = vec2(0.0); float isCarb = 0.0, cw = 0.5;\nvec3 totalEmissiveRadiance = emissive + vColor.rgb * uFlood * 0.28 + vec3(3.2, 0.16, 0.06) * vGlow;")
     .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(0.9, 0.95, 1.0) * drop.y * (0.15 + 0.6 * uFlood);");
 };
@@ -1046,7 +1055,8 @@ export function loadCarAssets(onReady) {
           } catch { carLoBase = null; }
         }
         return carBase || wheelBase || carLoBase ? { carBase, wheelBase, carLoBase, steer, cam } : null;
-      } catch {
+      } catch (error) {
+        console.warn("No se pudo cargar el monoplaza GLB. Se usa el modelo de respaldo.", error);
         return null;
       }
     })();

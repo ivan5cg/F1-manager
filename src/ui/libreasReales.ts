@@ -43,10 +43,10 @@ function carbonFrontWing(g: G, top: boolean, accent?: string, tipCol?: string) {
 }
 
 /** Dorsal de competición sobre el morro (arriba) o la aleta dorsal (costado). */
-function raceNumber(g: G, top: boolean, num: string, col: string, outlineCol?: string) {
+function raceNumber(g: G, top: boolean, num: string, col: string, outlineCol?: string, frontal = false) {
   g.save();
   if (top) {
-    g.translate(1.9, 0); g.rotate(Math.PI / 2); g.scale(0.0016, 0.0016);
+    g.translate(1.9, 0); g.rotate(frontal ? -Math.PI / 2 : Math.PI / 2); g.scale(0.0016, 0.0016);
   } else {
     g.translate(-1.26, 0.87); g.scale(0.0018, -0.0018);
   }
@@ -80,6 +80,59 @@ function drawBull(g: G, cx: number, cy: number, sc: number, dir: number, col: st
   g.restore();
 }
 
+/** Vinilos propios para las marcas del juego. Cada dibujo ocupa una unidad de alto. */
+function vinilosItalia(g: G, top: boolean, lado: number) {
+  const blanco = "#fffefa", azul = "#0063b1", tinta = "#131821";
+  function nimbo() {
+    g.fillStyle = azul; g.beginPath(); g.arc(0, 0, 0.5, 0, 2 * Math.PI); g.fill();
+    // Tres estelas horizontales recortadas en forma de ala.
+    for (let i = 0; i < 3; i++) {
+      const y = i * 0.155 - 0.205, x = i * 0.09 - 0.36;
+      shape(g, [[x, y], [0.35 - i * 0.09, y], [0.25 - i * 0.09, y + 0.1], [x + 0.06, y + 0.1]], blanco, true);
+    }
+  }
+  function lumen() {
+    // Sol de ocho facetas con centro rojo.
+    for (let i = 0; i < 8; i++) {
+      shape(g, [[0.08, 0.16], [0.19, 0.42], [-0.08, 0.5], [-0.05, 0.21]], "#ffdc35", true);
+      g.rotate(Math.PI / 4);
+    }
+  }
+  function rotulo(nombre: string, ancho: number, color = blanco) {
+    return () => {
+      g.fillStyle = color;
+      g.font = (nombre === "VELTRA" ? "italic 900 " : "bold ") + "100px Arial, sans-serif";
+      g.textBaseline = "middle"; g.textAlign = "center";
+      g.scale(ancho / g.measureText(nombre).width, 0.013);
+      g.fillText(nombre, 0, 4);
+    };
+  }
+  function poner(x: number, v: number, alto: number, dibujar: () => void, giro = 0) {
+    g.save(); g.translate(x, v);
+    if (top) g.rotate(giro);
+    else g.scale(lado, -1);
+    g.scale(alto, alto); dibujar(); g.restore();
+  }
+  if (top) {
+    poner(1.48, 0, 0.19, nimbo, -Math.PI / 2);
+    poner(2.23, 0, 0.135, lumen);
+    poner(-2.305, 0, 0.087, rotulo("VELTRA", 7.8), Math.PI / 2);
+    sym(s => {
+      const giro = s > 0 ? 0 : Math.PI;
+      poner(0.22, s * 0.54, 0.105, rotulo("TAIGA", 3.8), giro);
+      poner(2.59, s * 0.46, 0.087, rotulo("KORU", 3.4), -Math.PI / 2);
+    });
+  } else {
+    poner(-0.25, 0.899, 0.245, nimbo);
+    poner(-0.56, 0.846, 0.057, rotulo("NIMBO", 4, tinta));
+    poner(-0.68, 0.485, 0.129, rotulo("VELTRA", 5.15));
+    poner(-0.12, 0.462, 0.218, lumen);
+    poner(0.295, 0.49, 0.085, rotulo("KORU", 3.65));
+    poner(-2.17, 0.82, 0.088, rotulo("ORVANE", 4.65));
+    poner(1.37, 0.51, 0.073, rotulo("SELNA", 4.1));
+  }
+}
+
 export interface RealLivery {
   paint(g: G, top: boolean, side: number, dorsal?: string): void;
   noPod?: boolean;
@@ -111,7 +164,7 @@ export const REAL_LIVERIES: Record<string, RealLivery> = {
     },
   },
 
-  // SF-26 de presentación. Diseño propio sin escudos ni publicidad.
+  // SF-26 de presentación. Decoración propia con patrocinadores ficticios.
   ferrari: {
     paint(g, top, side, dorsal = "16") {
       const rojo = "#ed1024", blanco = "#fffdf7", carbono = "#141519";
@@ -133,7 +186,8 @@ export const REAL_LIVERIES: Record<string, RealLivery> = {
         ["#008555", blanco, rojo].forEach((color, i) => {
           g.fillStyle = color; g.fillRect(2.48, (i - 1.5) * 0.056, 0.055, 0.056);
         });
-        raceNumber(g, true, dorsal, blanco, carbono);
+        // Se lee desde delante del coche, con la punta del morro hacia abajo.
+        raceNumber(g, true, dorsal, blanco, carbono, true);
       } else {
         const borde: Pt[] = [[-1.88, 0.61], [-1.22, 0.705], [-0.32, 0.76], [0.13, 0.635],
           [0.64, 0.56], [1.03, 0.58], [1.24, 0.67]];
@@ -143,18 +197,16 @@ export const REAL_LIVERIES: Record<string, RealLivery> = {
         const bajos: Pt[] = [[-1.84, 0.27], [-1.1, 0.22], [-0.5, 0.225], [0.23, 0.31], [0.68, 0.44]];
         shape(g, [...bajos, [0.68, 0], [-1.84, 0]], carbono, true);
         line(g, bajos, 0.016, "#ff5860");
-        // Pincelada tricolor sobre el flanco del pontón, sin marcas comerciales.
-        shape(g, [[-1.11, 0.295], [-0.12, 0.415], [0.55, 0.54], [0.46, 0.47], [-0.18, 0.37]], blanco, true);
-        shape(g, [[-1.11, 0.295], [-0.32, 0.365], [-0.25, 0.349]], "#009464", true);
-        shape(g, [[0.55, 0.54], [0.46, 0.47], [0.32, 0.444], [0.4, 0.51]], "#bc0b20", true);
+        line(g, [[-1.26, 0.294], [-0.46, 0.305], [0.42, 0.357]], 0.018, blanco);
         floorEdge(g, false);
         g.fillStyle = carbono; g.fillRect(-2.8, 0.42, 0.9, 0.8);
         g.fillStyle = rojo; g.fillRect(-2.8, 0.91, 0.9, 0.18);
         // El dorsal se lee desde fuera en los dos costados.
-        g.save(); g.translate(-1.19, 0.855); g.scale(side, 1); g.translate(1.26, -0.87);
+        g.save(); g.translate(-0.845, 0.806); g.scale(side, 1); g.translate(1.26, -0.87);
         raceNumber(g, false, dorsal, rojo);
         g.restore();
       }
+      vinilosItalia(g, top, side);
     },
   },
 
