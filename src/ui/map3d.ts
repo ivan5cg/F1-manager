@@ -8001,9 +8001,12 @@ return {
   },
   /** Prueba de rendimiento (banco.html): texturas altas sí o no, y la memoria de GPU de texturas y geometría. */
   setTexAlta,
-  /** banco.html: sectores: false dibuja como antes de recortar por sectores; sombra (lado del mapa), ao y dof aíslan su coste. */
+  /** banco.html: sectores: false dibuja como antes de recortar por sectores; sombra (lado del mapa), ao, dof, sin (nombres de mallas) y asfaltoHd aíslan su coste. */
   setPrueba(p = {}) {
     sinSectores = p.sectores === false; prueba = p; applyQuality();
+    // quita piezas de la capa HD para saber cuánto cuesta cada una; llamar con la capa ya montada. No tiene vuelta atrás
+    if (p.sin) scene.traverse((o) => { if (o.isMesh && p.sin.includes(o.name)) o.layers.mask = 0; });
+    if (p.asfaltoHd === false) scene.traverse((o) => { if (o.material?.defines?.HD_PISTA) { delete o.material.defines.HD_PISTA; o.material.needsUpdate = true; } });
     if (!lastre && p.lastre) {
       // rejilla de bolas de 2.000 triángulos con luz, siempre a la vista, que añade carga conocida para buscar el límite
       const geo = new THREE.SphereGeometry(0.5, 40, 26), n = Math.round(p.lastre / (geo.index.count / 3)), lado = Math.ceil(Math.sqrt(n * 2)), m4 = new THREE.Matrix4();

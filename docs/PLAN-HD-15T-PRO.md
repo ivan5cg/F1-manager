@@ -78,7 +78,7 @@ Memoria de GPU estimada: 446 MB en Spa y 358 MB en Mónaco, de ellos 212 de somb
 
 El límite del teléfono son los píxeles, no los triángulos: Mónaco HD con 3 millones de triángulos añadidos da 56,8 FPS y con 6 millones, 51,6; con un 25 % más de resolución por lado, 40,1. Hay sitio para más objetos, no para más capas de hojas ni efectos por píxel.
 
-En Spa casi todo el sobrecoste eran los árboles cercanos con todas sus ramas. Ahora solo los lleva la primera fila de la orilla (`ORILLA` en `hd/bosque.ts`) y las celdas se repasan a ratos (`aRatos` en `sectores.ts`). En el ordenador el sobrecoste baja de 1,5 a 0,4 ms siguiendo al coche. Falta volver a medir Spa con lluvia en el teléfono.
+En Spa, el ordenador señalaba a los árboles cercanos con todas sus ramas. Aligerarlos (PR 374) bajó su sobrecoste de 1,5 a 0,4 ms en el ordenador, pero **no mejoró el teléfono**: 47,8 FPS, y 36,6 en Seguir. La gráfica del ordenador no sirve para saber qué cuesta en el móvil. La prueba «Qué cuesta cada parte del HD» lo mide allí, quitando una pieza cada vez.
 
 La GPU sube 23 MB. Montar la capa tarda unos 6 s en Spa y 2 s en Mónaco en el ordenador, repartidos entre fotogramas con la carrera en marcha. Quedan fuera del piloto los carros, los mecánicos fuera de boxes y los caminos.
 
