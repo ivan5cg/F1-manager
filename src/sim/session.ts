@@ -4555,7 +4555,22 @@ export class Session {
   boxWait(c: Car, arrive?: number): number {
     if (!isRaceKind(this.kind)) return 0;
     const tr = this.track, L = this.L, inT = this.tiempoCajon(c);
-    const toEntry = (x: Car) => ((((tr.pit.entry - x.s) % L) + L) % L) / Math.max(30, x.v || 30);
+    const paceK = this.lapRefRace / Math.max(1, tr.refLap || this.lapRefRace);
+    const toEntry = (x: Car) => {
+      let d = (((tr.pit.entry - x.s) % L) + L) % L;
+      if (d <= 0) return 0;
+      const n = tr.vref.length;
+      if (!n) return d / Math.max(30, x.v || 30);
+      let pos = ((x.s % L) + L) % L, t = 0;
+      while (d > 0) {
+        const pi = Math.min(n - 1, Math.floor(pos / tr.ds));
+        const step = Math.min(d, tr.ds);
+        t += step / Math.max(30, tr.vref[pi]);
+        pos = (pos + step) % L;
+        d -= step;
+      }
+      return t * paceK;
+    };
     const mine = arrive ?? this.t + toEntry(c) + inT;
     let free = -Infinity;
     for (const o of this.cars) {
