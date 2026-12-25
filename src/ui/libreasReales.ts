@@ -630,26 +630,38 @@ export const REAL_LIVERIES: Record<string, RealLivery> = {
     },
   },
 
-  // 11. Cadillac: partido en blanco y negro (blanco izquierda, negro derecha), con franja blanca en el morro/alerón y
-  // galón cromado para que se distinga al instante desde cualquier ángulo.
+  // Cadillac. Un costado blanco y otro negro: cada lado se funde hacia la zaga con el color del contrario.
   cadillac: {
+    numeros: [11, 77],
+    vinilos: {
+      numero: "#fffefa", acento: "#c6a765",
+      marcas: ["TRIGON", "HUDSON", "SIERRA", "COREVA", "IVERS", "LARKIN"],
+      emblema(g) {
+        // Galones apilados.
+        for (let i = 0; i < 3; i++) shape(g, [[-0.4, -0.38 + i * 0.26], [0, -0.14 + i * 0.26], [0.4, -0.38 + i * 0.26], [0.4, -0.24 + i * 0.26], [0, i * 0.26], [-0.4, -0.24 + i * 0.26]], "#c6a765", true);
+      },
+    },
     paint(g, top, side) {
-      const WHT = "#f3f4f6", BLK = "#0f1013", CHR = "#a8aeb6";
-      if (!top) {
-        const base = side < 0 ? WHT : BLK, opp = side < 0 ? BLK : WHT;
-        g.fillStyle = base; g.fillRect(-4, -2, 8, 4);
-        // galón/franja del color opuesto en el costado para que incluso el lado negro tenga contraste blanco
-        line(g, [[3.15, 0.17], [2.0, 0.25], [1.0, 0.34], [0.0, 0.43], [-1.0, 0.52], [-1.88, 0.62]], 0.024, CHR);
-        shape(g, [[0.3, 1.6], [-0.45, 1.6], [-1.1, 0.95], [-0.55, 0.95]], opp, true);
-        g.fillStyle = opp; g.fillRect(-2.8, 0.88, 0.92, 0.34);
-        if (side < 0) floorEdge(g, top);
-        raceNumber(g, false, "11", opp);
+      const blanco = "#e2e4e7", negro = "#111215", cromo = "#a5abb2";
+      if (top) {
+        g.fillStyle = negro; g.fillRect(-4, 0, 8, 2);
+        g.fillStyle = blanco; g.fillRect(-4, -2, 8, 2);
+        alas(g, negro, cromo, negro);
+        line(g, [[3.4, 0], [2.06, 0]], 0.02, cromo);
       } else {
-        g.fillStyle = BLK; g.fillRect(-4, 0, 8, 2);
-        g.fillStyle = WHT; g.fillRect(-4, -2, 8, 2);
-        line(g, [[3.4, 0], [-3, 0]], 0.024, CHR);
-        carbonFrontWing(g, top, WHT);
-        raceNumber(g, true, "11", CHR, BLK);
+        const base = side < 0 ? blanco : negro, contra = side < 0 ? negro : blanco;
+        g.fillStyle = base; g.fillRect(-4, -2, 8, 4);
+        // Lamas que se ensanchan hasta cubrir la zaga.
+        for (let i = 0; i < 9; i++) {
+          const x = -0.98 - i * 0.1, w = 0.012 + i * 0.011;
+          shape(g, [[x, 0.05], [x - w, 0.05], [x - w - 0.14, 0.67], [x - 0.14, 0.67]], contra, true);
+        }
+        line(g, [[2.1, 0.33], [1.2, 0.49], [0.7, 0.55]], 0.016, cromo);
+        shape(g, [[2.16, 0.05], [2.16, 0.24], [1.3, 0.35], [0.68, 0.36], [0.4, 0.28], [-0.5, 0.24], [-1.95, 0.3], [-1.95, 0.05]], "#111215", true);
+        line(g, [[0.68, 0.375], [0.4, 0.295], [-0.5, 0.255], [-1.95, 0.315]], 0.012, cromo);
+        cola(g);
+        floorEdge(g, false);
+        g.fillStyle = base; g.fillRect(-2.8, 0.42, 0.92, 0.8);
       }
     },
   },
