@@ -518,28 +518,37 @@ export const REAL_LIVERIES: Record<string, RealLivery> = {
     },
   },
 
-  // 8. Audi R26: titanio claro metalizado delante, negro carbono detrás, corte rojo lava y los cuatro aros en la tapa.
+  // Audi R26. Titanio satinado delante, corte rojo lava en el pontón y zaga en carbono.
   audi: {
+    numeros: [27, 5],
+    vinilos: {
+      numero: "#ff3a12", acento: "#ff3a12",
+      marcas: ["REVANT", "KINO", "QUARZ", "OLMEC", "FERRUM", "NEXIA"],
+      alas: { trasera: ["#121316", "#ff3a12"], delantera: ["#aaa9a4", "#141820"] },
+      emblema(g) {
+        // Tres barras escalonadas.
+        for (let i = 0; i < 3; i++) g.fillRect(-0.44 + i * 0.3, 0.38 - 0.28 * (i + 1), 0.22, 0.28 * (i + 1));
+      },
+    },
     paint(g, top) {
-      const TI = "#cfd3d8", TI2 = "#9da2a8", BLK = "#111215", RED = "#ff0838";
-      g.fillStyle = BLK; g.fillRect(-4, -2, 8, 4);
-      if (!top) {
-        const edge: Pt[] = [[0.85, -0.4], [0.58, 0.32], [0.18, 0.8], [-0.04, 1.6]];
-        shape(g, [[3.4, -0.4], ...edge, [3.4, 1.6]], gradV(g, 1.0, TI, 0.15, TI2));
-        line(g, edge.map(([x, v]) => [x - 0.04, v]), 0.08, RED);
-        g.fillStyle = RED; g.fillRect(-0.52, 0.96, 0.58, 0.4);
-        // cuatro aros de Audi en la cubierta del motor
-        g.strokeStyle = "#e6e8eb"; g.lineWidth = 0.016;
-        for (let k = 0; k < 4; k++) { g.beginPath(); g.arc(-0.95 - k * 0.07, 0.85, 0.045, 0, Math.PI * 2); g.stroke(); }
-        floorEdge(g, top);
-        g.fillStyle = RED; g.fillRect(-2.8, 0.95, 0.92, 0.12);
-        raceNumber(g, false, "27", RED);
+      const titanio = "#b4b3ae", humo = "#85847f", negro = "#121316", lava = "#ff3a12", ambar = "#ff8a1c";
+      g.fillStyle = titanio; g.fillRect(-4, -2, 8, 4);
+      if (top) {
+        g.fillStyle = negro; g.fillRect(-4, -2, 2.95, 4);
+        sym(s => shape(g, mir([[-0.62, 0.3], [-0.72, 0.8], [-1.15, 0.8], [-1.15, 0.3]], s), gradX(g, -0.65, lava, -1.1, ambar), true));
+        alas(g, "#aaa9a4", humo, negro);
       } else {
-        const edge: Pt[] = [[0.18, 0], [0.38, 0.6], [0.64, 1.3]];
-        sym((s) => { shape(g, mir([...edge, [3.4, 1.3], [3.4, 0]], s), gradX(g, 2.5, TI, 0.2, TI2)); line(g, mir(edge.map(([x, v]) => [x - 0.04, v]), s), 0.08, RED); });
-        g.fillStyle = RED; g.fillRect(-0.52, -0.13, 0.58, 0.26);
-        carbonFrontWing(g, top, RED, RED);
-        raceNumber(g, true, "27", RED);
+        g.fillStyle = gradV(g, 0.66, titanio, 0.24, humo); g.fillRect(-2, 0, 4.2, 0.66);
+        // La tapa cambia a negro detrás de la toma. El corte baja en diagonal hasta el suelo.
+        shape(g, [[-0.4, 1.3], [-0.34, 0.9], [-0.42, 0.7], [-0.62, 0.62], [-0.78, 0.4], [-0.66, 0.05], [-2, 0.05], [-2, 1.3]], negro, true);
+        shape(g, [[-0.62, 0.62], [-0.78, 0.4], [-0.66, 0.05], [-1.0, 0.05], [-1.16, 0.42], [-1.02, 0.66]], gradX(g, -0.66, lava, -1.1, ambar), true);
+        g.fillStyle = lava; g.fillRect(-0.09, 0.92, 0.3, 0.3);
+        shape(g, [[2.16, 0.05], [2.16, 0.24], [1.3, 0.35], [0.68, 0.36], [0.4, 0.28], [-0.5, 0.24], [-0.7, 0.05]], negro, true);
+        cola(g);
+        floorEdge(g, false);
+        g.fillStyle = humo; g.fillRect(2.16, 0, 1.2, 0.42);
+        g.fillStyle = negro; g.fillRect(-2.8, 0.3, 0.92, 0.9);
+        g.fillStyle = lava; g.fillRect(-2.8, 1.0, 0.92, 0.025);
       }
     },
   },
