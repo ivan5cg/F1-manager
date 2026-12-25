@@ -7,9 +7,9 @@ concurrency:
   group: pruebas-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  pruebas:
+  comprobaciones:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -24,5 +24,28 @@ jobs:
       - run: npm ci
       - run: pip install -r scripts/reconstruccion/requirements-circuitos.txt
       - run: bash scripts/check.sh
-      - run: node scripts/tests.mjs
       - run: npm run build
+  # Todos los tests, repartidos por ficheros en varias máquinas. El reparto es por orden alfabético y en rueda, así que los
+  # más largos (banco-1 a 4 y temporada-real-1 y 2) caen en máquinas distintas.
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node scripts/tests.mjs --test-shard=${{ matrix.parte }}/4
+  # Un solo resultado para la PR: verde solo si todo lo anterior ha pasado (ni fallos, ni cancelaciones, ni saltos).
+  pruebas:
+    needs: [comprobaciones, tests]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.comprobaciones.result }}" = success && test "${{ needs.tests.result }}" = success
