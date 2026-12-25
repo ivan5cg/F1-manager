@@ -2,8 +2,42 @@ import assert from "node:assert/strict";
 import test from "node:test";
 // @ts-ignore El proyecto usa Three sin declaraciones de tipos.
 import * as THREE from "three";
-import { carGeometry, extractCarFromGltf, wheelGeometry } from "../src/ui/car3d";
+import { carGeometry, extractCarFromGltf, llantasEstaticas, planLibreas, wheelGeometry } from "../src/ui/car3d";
 import { VINILOS } from "../src/ui/libreasReales";
+
+test("Ferrari y McLaren comparten textura móvil y respetan el orden de los pilotos", () => {
+  const equipos = Array.from({ length: 11 }, (_, i) => ({ id: String(i) }));
+  equipos[3] = { id: "ferrari" };
+  const mclaren = { id: "mclaren", pilotos: [{ numero: 81 }, { numero: 1 }] };
+  equipos[0] = mclaren;
+  const atlas = planLibreas(equipos, 1024);
+  assert.deepEqual(atlas.equipos, [3, 0]);
+  assert.deepEqual(atlas.dorsales, [["16", "44"], ["81", "1"]]);
+  assert.equal(atlas.columnas * atlas.tile, atlas.ancho);
+  assert.ok(atlas.base * atlas.columnas >= equipos.length * atlas.tile);
+  assert.deepEqual([atlas.ancho, atlas.alto], [2048, 1536]);
+});
+
+test("el McLaren de exposición tiene dorsales propios y admite libreas personalizadas", () => {
+  const equipo = { id: "mclaren" };
+  const solo = planLibreas([equipo], 2048);
+  assert.deepEqual(solo.dorsales, [["1", "81"]]);
+  assert.deepEqual([solo.base, solo.ancho, solo.alto], [0, 1024, 1024]);
+  for (const librea of [{ estilo: "franja" }, { marcas: ["Propia"] }]) {
+    const propio = planLibreas([{ ...equipo, librea }], 1024);
+    assert.equal(propio.mclaren, -1);
+    assert.equal(propio.alto, propio.base);
+  }
+});
+
+test("el aro multicolor solo se aplica a las cuatro ruedas del McLaren", () => {
+  const geo = wheelGeometry(true);
+  llantasEstaticas(geo, [{ id: "ferrari" }, { id: "mclaren" }, { id: "mercedes" }]);
+  const fx = geo.attributes.aWheelFx;
+  assert.equal(fx.meshPerAttribute, 4);
+  assert.deepEqual([0, 1, 2].map(i => fx.getZ(i)), [0, 1, 0]);
+  geo.dispose();
+});
 
 test("los vinilos y los cuatro dorsales caben en la segunda lámina sin solaparse", () => {
   const rects = Object.entries(VINILOS);

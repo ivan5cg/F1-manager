@@ -727,7 +727,7 @@ const DECAL_GEO = (() => {
   return g;
 })();
 // Los dorsales siguen el mismo orden que el indicador de segundo coche de livSrc.
-const equiposLibrea = TEAMS.map(t => t.id === "ferrari"
+const equiposLibrea = TEAMS.map(t => t.id === "ferrari" || t.id === "mclaren"
   ? { ...t, pilotos: sess.cars.filter(c => c.team.id === t.id).map(c => c.d) }
   : t);
 const LIV_TEX = liveryTexture(equiposLibrea, (!isDesktop || q <= 2) ? 1024 : 2048);
@@ -5153,8 +5153,8 @@ function buildWorld() {
   const loose = inst(WHEEL_GEO.clone(), WHEEL_MAT, NC * 8, 10);
   const brakeH = new THREE.InstancedBufferAttribute(new Float32Array(NC * 4), 1).setUsage(THREE.DynamicDrawUsage);
   const brakeL = new THREE.InstancedBufferAttribute(new Float32Array(NC * 4), 1).setUsage(THREE.DynamicDrawUsage);
-  const wheelFxH = new THREE.InstancedBufferAttribute(new Float32Array(NC * 4 * 2), 2).setUsage(THREE.DynamicDrawUsage);
-  const wheelFxL = new THREE.InstancedBufferAttribute(new Float32Array(NC * 4 * 2), 2).setUsage(THREE.DynamicDrawUsage);
+  const wheelFxH = new THREE.InstancedBufferAttribute(new Float32Array(NC * 4 * 3), 3).setUsage(THREE.DynamicDrawUsage);
+  const wheelFxL = new THREE.InstancedBufferAttribute(new Float32Array(NC * 4 * 3), 3).setUsage(THREE.DynamicDrawUsage);
   WHEEL_GEO.setAttribute("aBrake", brakeH); WHEEL_GEO.setAttribute("aWheelFx", wheelFxH);
   WHEEL_LO.setAttribute("aBrake", brakeL); WHEEL_LO.setAttribute("aWheelFx", wheelFxL);
   const steer = inst(STEER_GEO, STEER_MAT, NC, 10);
@@ -7400,13 +7400,11 @@ function draw3d(dt, now) {
       if (hi >= 0) {
         wheelsHi.setMatrixAt(hi * 4 + w, mW); wheelsHi.setColorAt(hi * 4 + w, _col);
         world.brakeH.array[hi * 4 + w] = brkGlow;
-        world.wheelFxH.array[(hi * 4 + w) * 2] = spd01;
-        world.wheelFxH.array[(hi * 4 + w) * 2 + 1] = wear01;
+        world.wheelFxH.setXYZ(hi * 4 + w, spd01, wear01, c.team.id === "mclaren" ? 1 : 0);
       } else {
         wheels.setMatrixAt(lo * 4 + w, mW); wheels.setColorAt(lo * 4 + w, _col);
         world.brakeL.array[lo * 4 + w] = brkGlow;
-        world.wheelFxL.array[(lo * 4 + w) * 2] = spd01;
-        world.wheelFxL.array[(lo * 4 + w) * 2 + 1] = wear01;
+        world.wheelFxL.setXYZ(lo * 4 + w, spd01, wear01, c.team.id === "mclaren" ? 1 : 0);
       }
       if (p.gar >= 0.999) { blank.setMatrixAt(nB, mW); blank.setColorAt(nB++, _c3.set(c.team.color)); } // en el garaje, con las mantas puestas
     }

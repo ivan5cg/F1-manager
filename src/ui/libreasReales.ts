@@ -91,7 +91,7 @@ function rotulo(g: G, nombre: string, ancho: number, color = "#fffefa") {
 }
 
 /** Vinilos propios para las marcas del juego. Cada dibujo ocupa una unidad de alto. */
-export function pintarVinilosItalia(g: G, dorsales: string[]) {
+export function pintarVinilos(g: G, dorsales: string[], papaya: boolean) {
   const blanco = "#fffefa", azul = "#0063b1", tinta = "#131821";
   function nimbo() {
     g.fillStyle = azul; g.beginPath(); g.arc(0, 0, 0.5, 0, 2 * Math.PI); g.fill();
@@ -121,17 +121,39 @@ export function pintarVinilosItalia(g: G, dorsales: string[]) {
     g.font = "italic 900 144px 'Titillium Web', 'Arial Narrow', sans-serif";
     g.textAlign = "center"; g.textBaseline = "middle";
     g.scale(Math.min(1, 202 / g.measureText(num).width), 1);
-    if (frontal) {
+    if (frontal && !papaya) {
       g.lineWidth = 18; g.lineJoin = "round"; g.strokeStyle = tinta;
       g.strokeText(num, 0, 7);
     }
-    g.fillStyle = frontal ? blanco : "#e50920";
+    g.fillStyle = papaya ? tinta : frontal ? blanco : "#e50920";
     g.fillText(num, 0, 7);
   }
   dorsales.forEach((num, i) => {
     sello(i ? "frente2" : "frente1", () => numero(num, true), 1);
     sello(i ? "lado2" : "lado1", () => numero(num, false), 1);
   });
+  if (papaya) {
+    // Mosaico y aspas de color originales para los patrocinios del MCL40.
+    sello("azul", () => {
+      for (let i = 0; i < 3; i++) {
+        g.fillStyle = tinta;
+        g.fillRect(-0.45 + i * 0.32, -0.34 + i * 0.13, 0.25, 0.56);
+      }
+    }, 170);
+    sello("sol", () => {
+      for (const color of ["#ff4157", "#ffd428", "#00caab", "#318bff"]) {
+        shape(g, [[-0.1, -0.48], [0.23, -0.36], [0.04, -0.04], [-0.16, -0.14]], color, true);
+        g.rotate(Math.PI / 2);
+      }
+    }, 176);
+    sello("veltra", rotulo(g, "ZEFIR", 4.65), 92);
+    sello("nimbo", rotulo(g, "KAIVO", 4.2), 53);
+    sello("koru", rotulo(g, "QORA", 3.65, tinta), 60);
+    sello("taiga", rotulo(g, "OSTRA", 3.8), 72);
+    sello("orvane", rotulo(g, "TRUMEO", 4.65, tinta), 64);
+    sello("selna", rotulo(g, "BRISKA", 4.1, tinta), 66);
+    return;
+  }
   sello("azul", nimbo, 176);
   sello("sol", lumen, 176);
   sello("veltra", rotulo(g, "VELTRA", 5.15), 88);
@@ -260,26 +282,44 @@ export const REAL_LIVERIES: Record<string, RealLivery> = {
     },
   },
 
-  // 4. McLaren MCL40: naranja papaya vibrante arriba con morro, halo y zaga en negro carbono, más acento azul celeste.
+  // MCL40 de presentación. La banda antracita cruza la tapa y cae sobre el pontón.
   mclaren: {
-    paint(g, top) {
-      const PAP = "#ff8000", ANT = "#141518", CYAN = "#00b8f0";
-      g.fillStyle = PAP; g.fillRect(-4, -2, 8, 4);
-      if (!top) {
-        const edge: Pt[] = [[3.4, 0.13], [2.4, 0.21], [1.4, 0.34], [0.7, 0.44], [0.0, 0.48], [-0.8, 0.56], [-1.45, 0.68], [-1.88, 0.76]];
-        shape(g, below(edge), ANT);
-        line(g, edge.slice(1, 6).map(([x, v]) => [x, v + 0.015]), 0.014, CYAN);
-        shape(g, [[2.88, -1], [2.88, 1], [3.4, 1], [3.4, -1]], ANT, true); // punta del morro negra
-        g.fillStyle = ANT; g.fillRect(-2.8, -1, 0.92, 1.88);
-        g.fillStyle = PAP; g.fillRect(-2.8, 0.88, 0.92, 0.25);
-        raceNumber(g, false, "4", ANT);
+    paint(g, top, side) {
+      const papaya = "#ff8009", antracita = "#212329", carbono = "#101217", verde = "#006569";
+      g.fillStyle = papaya; g.fillRect(-4, -2, 8, 4);
+      if (top) {
+        sym(s => {
+          shape(g, mir([[-1.9, 0.42], [-1.4, 0.29], [-0.97, 0.24], [-0.55, 0.34],
+            [0.18, 0.42], [0.7, 0.46], [0.73, 0.66], [0.24, 0.78], [-0.64, 0.68], [-1.9, 0.5]], s), antracita);
+          shape(g, mir([[-1.48, 0], [-1.29, 0.16], [-0.46, 0.28], [0.12, 0.1], [0.16, 0]], s), antracita, true);
+          shape(g, mir([[-0.74, 0], [-0.54, 0.14], [-0.04, 0.15], [0.06, 0]], s), verde, true);
+          line(g, mir([[0.65, 0.69], [0.34, 0.8], [-0.18, 0.79], [-1.13, 0.5]], s), 0.036, papaya);
+          line(g, mir([[1.05, 0.254], [1.71, 0.19], [2.78, 0.1]], s), 0.019, antracita);
+        });
+        carbonFrontWing(g, true, papaya);
+        sym(s => shape(g, mir([[2.29, 0.69], [2.57, 0.19], [2.83, 0.2], [2.66, 0.69]], s), papaya, true));
+        g.fillStyle = carbono; g.fillRect(-2.8, -0.63, 0.93, 1.26);
+        g.fillStyle = papaya; g.fillRect(-2.35, -0.5, 0.46, 1.0);
       } else {
-        shape(g, [[2.88, -0.14], [3.4, -0.14], [3.4, 0.14], [2.88, 0.14]], ANT, true);
-        sym((s) => shape(g, mir([[-0.65, 1.3], [-0.65, 0.4], [-1.3, 0.26], [-1.9, 0.2], [-3, 0.18], [-3, 1.3]], s), ANT));
-        g.fillStyle = ANT; g.fillRect(-3, -0.62, 1.1, 1.24);
-        carbonFrontWing(g, top, PAP, PAP);
-        raceNumber(g, true, "4", ANT, PAP);
+        shape(g, [[-1.6, 1.22], [-0.54, 1.22], [0.17, 0.66], [0.54, 0.55],
+          [-0.39, 0.29], [-0.98, 0.69]], antracita, true);
+        shape(g, [[-1.4, 0.18], [-0.45, 0.36], [0.5, 0.47], [0.68, 0.55],
+          [0.62, 0.26], [-0.36, 0.15]], antracita, true);
+        shape(g, [[-0.84, 1.19], [0.06, 1.19], [0.06, 0.94], [-0.42, 0.95]], verde, true);
+        shape(g, [[-1.9, 0.27], [-0.58, 0.18], [0.55, 0.35], [1.14, 0.46],
+          [2.84, 0.16], [3.15, 0.1], [3.15, 0], [-1.9, 0]], carbono, true);
+        floorEdge(g, false);
+        g.fillStyle = carbono; g.fillRect(-2.8, 0.25, 0.95, 0.42);
+        g.fillStyle = carbono; g.fillRect(2.07, 0.01, 1.08, 0.38);
+        shape(g, [[2.3, 0.34], [2.86, 0.185], [2.94, 0.12], [2.62, 0.12]], papaya, true);
+        // Reserva superior para leer los rótulos en el sentido de cada ala.
+        g.save();
+        g.fillStyle = papaya; g.fillRect(0.65, 1.06, 2.45, 0.24);
+        g.translate(1.875, 1.18); g.scale(0.16, -0.14);
+        rotulo(g, side > 0 ? "KAIVO" : "OSTRA", side > 0 ? 11 : 9.5, carbono)();
+        g.restore();
       }
+      g.fillStyle = antracita; g.fillRect(2.79, top ? -0.15 : 0, 0.45, 0.3);
     },
   },
 

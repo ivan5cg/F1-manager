@@ -1,6 +1,6 @@
 // @ts-nocheck (three no incluye declaraciones .d.ts en este proyecto; los tipos exportados sí se comprueban)
 // Coches estacionados sin piloto y mecánicos de los equipos rivales.
-import { loadCarAssets, carGeometry, wheelGeometry, makeCarMaterial, makeWheelMaterial, liveryTexture, SECOND, MATTE_TEAMS } from "../ui/car3d";
+import { llantasEstaticas, loadCarAssets, carGeometry, wheelGeometry, makeCarMaterial, makeWheelMaterial, liveryTexture, SECOND, MATTE_TEAMS } from "../ui/car3d";
 import type { EquipoPaddock } from "./escena";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -40,6 +40,7 @@ export function monoplazasEstaticos(coches: CocheGaraje[], detalle = false) {
   }
   const carrocerias = new THREE.InstancedMesh(geo, makeCarMaterial(tex, { uFlood: { value: 0 }, uLight: { value: 0 } }), n);
   const ruedas = new THREE.InstancedMesh(wheelGeometry(detalle), makeWheelMaterial(), n * 4);
+  llantasEstaticas(ruedas.geometry, equipos);
   carrocerias.name = "monoplazas_garaje";
   ruedas.name = "ruedas_garaje";
   const anclajes = [[1.8, .83, .92], [1.8, -.83, .92], [-1.7, .82, 1.18], [-1.7, -.82, 1.18]];
@@ -78,7 +79,7 @@ export function monoplazasEstaticos(coches: CocheGaraje[], detalle = false) {
       carrocerias.geometry = carGeo;
       geo.dispose();
     }
-    if (wheelGeo) { ruedas.geometry.dispose(); ruedas.geometry = wheelGeo; }
+    if (wheelGeo) { llantasEstaticas(wheelGeo, equipos); ruedas.geometry.dispose(); ruedas.geometry = wheelGeo; }
   });
   return { mallas, dispose() {
     vivo = false;
