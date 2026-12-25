@@ -1619,7 +1619,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     const cv = document.getElementById(id) as HTMLCanvasElement | null, fina = id === "gapline";
     if (!cv) return;
     const dpr = window.devicePixelRatio || 1;
-    const W = cv.clientWidth, H = fina ? 10 : 34;
+    const W = cv.clientWidth, H = fina ? 18 : 34;
     if (W < 20) return; // oculta (torre o mapa ampliados)
     if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = H * dpr; }
     const g = cv.getContext("2d")!;
@@ -1633,7 +1633,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     const ref = sess.lapRefRace || 90;
     let lap = ref;
     if (lead) for (let i = lead.lapTimes.length - 1; i >= 0; i--) { const t = lead.lapTimes[i]; if (t > 0.85 * ref && t < 1.6 * ref) { lap = t; break; } }
-    const pad = 6, y0 = fina ? 3 : 11, y1 = fina ? 7 : 23;
+    const pad = 6, y0 = fina ? 4 : 11, y1 = fina ? 14 : 23;
     const X = (t: number) => pad + ((((t % lap) + lap) % lap) / lap) * (W - 2 * pad);
     g.fillStyle = "#15171b"; g.fillRect(0, y0 - 2, W, y1 - y0 + 4);
     g.strokeStyle = "#2c3038"; g.lineWidth = 1;
@@ -1669,7 +1669,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       if (!gh) continue;
       const x = X(gh.at);
       g.save(); g.setLineDash([2, 2]); g.strokeStyle = c.team.color; g.lineWidth = 1.6;
-      g.beginPath(); g.arc(x, (y0 + y1) / 2, fina ? 3.5 : 4.5, 0, 7); g.stroke(); g.restore();
+      g.beginPath(); g.arc(x, (y0 + y1) / 2, fina ? 5 : 4.5, 0, 7); g.stroke(); g.restore();
       if (fina) continue;
       g.fillStyle = "#fff"; g.font = `900 8.5px "Titillium Web", sans-serif`;
       g.fillText(`${c.d.abrev} P${gh.pos}`, place(top, x, 40), 8);
