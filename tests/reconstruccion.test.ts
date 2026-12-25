@@ -352,3 +352,25 @@ test("el césped de los tramos se abre sobre la zanja del túnel de boxes",()=>{
   for(const q of [[1,1],[6,11],[15,3],[23,9]] as P[])assert.equal(r.filter(p=>dentro(p,q)).length,1,`césped en ${q}`);
   assert.deepEqual(abrirHuecos(celdas,[]),celdas);
 });
+
+test("el índice por franjas dice lo mismo que recorrer el contorno entero de la calzada",()=>{
+  const d=Object.values(registro("barcelona"))[0] as any;
+  const tramo=crearTramo(d),geo=proyeccion(d),p=[...d.izq,...d.der.slice().reverse()] as [number,number][];
+  const aMano=(u:number,v:number,r:number)=>{
+    let dentro=false;
+    for(let i=0,j=p.length-1;i<p.length;j=i++){
+      const [a,b]=p[j],[c,e]=p[i],dx=c-a,dy=e-b,f=Math.max(0,Math.min(1,((u-a)*dx+(v-b)*dy)/(dx*dx+dy*dy||1)));
+      if(r>0&&(u-a-f*dx)**2+(v-b-f*dy)**2<r*r)return true;
+      if((b>v)!==(e>v)&&u<a+(c-a)*(v-b)/(e-b))dentro=!dentro;
+    }
+    return dentro;
+  };
+  let s=7,si=0;const azar=()=>(s=(s*16807)%2147483647)/2147483647;
+  for(let k=0;k<4000;k++){
+    const [x,y]=p[Math.floor(azar()*p.length)],[mx,my]=geo.metros([x,y]),px=mx+(azar()-.5)*40,py=my+(azar()-.5)*40,r=k%3*1.5;
+    const [u,v]=geo.pixel([px,py]),bien=aMano(u,v,r/geo.m);
+    assert.equal(tramo.enCalzada(px,-py,r),bien,`punto ${px},${py} margen ${r}`);
+    if(bien)si++;
+  }
+  assert.ok(si>800&&si<3600,"puntos dentro y fuera: "+si);
+});
