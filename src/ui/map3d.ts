@@ -727,9 +727,7 @@ const DECAL_GEO = (() => {
   return g;
 })();
 // Los dorsales siguen el mismo orden que el indicador de segundo coche de livSrc.
-const equiposLibrea = TEAMS.map(t => t.id === "ferrari" || t.id === "mclaren"
-  ? { ...t, pilotos: sess.cars.filter(c => c.team.id === t.id).map(c => c.d) }
-  : t);
+const equiposLibrea = TEAMS.map(t => ({ ...t, pilotos: sess.cars.filter(c => c.team.id === t.id).map(c => c.d) }));
 const LIV_TEX = liveryTexture(equiposLibrea, (!isDesktop || q <= 2) ? 1024 : 2048);
 const CAR_MAT = makeCarMaterial(LIV_TEX, U), WHEEL_MAT = makeWheelMaterial();
 /** Datos de cada coche que comparten sus mallas (la fina, la ligera y la mínima): segundo color, estado empaquetado (librea/daños/DRS/luz) y casco. */

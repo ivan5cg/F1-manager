@@ -11,10 +11,10 @@ test("Ferrari y McLaren comparten textura móvil y respetan el orden de los pilo
   const mclaren = { id: "mclaren", pilotos: [{ numero: 81 }, { numero: 1 }] };
   equipos[0] = mclaren;
   const atlas = planLibreas(equipos, 1024);
-  assert.deepEqual(atlas.equipos, [3, 0]);
-  assert.deepEqual(atlas.dorsales, [["16", "44"], ["81", "1"]]);
+  assert.deepEqual(atlas.equipos, [0, 3]);
+  assert.deepEqual(atlas.dorsales, [["81", "1"], ["16", "44"]]);
   assert.equal(atlas.columnas * atlas.tile, atlas.ancho);
-  assert.ok(atlas.base * atlas.columnas >= equipos.length * atlas.tile);
+  assert.equal(atlas.mascara, 9);
   assert.deepEqual([atlas.ancho, atlas.alto], [2048, 1536]);
 });
 
@@ -22,11 +22,11 @@ test("el McLaren de exposición tiene dorsales propios y admite libreas personal
   const equipo = { id: "mclaren" };
   const solo = planLibreas([equipo], 2048);
   assert.deepEqual(solo.dorsales, [["1", "81"]]);
-  assert.deepEqual([solo.base, solo.ancho, solo.alto], [0, 1024, 1024]);
+  assert.deepEqual([solo.mascara, solo.ancho, solo.alto], [1, 1024, 1024]);
   for (const librea of [{ estilo: "franja" }, { marcas: ["Propia"] }]) {
     const propio = planLibreas([{ ...equipo, librea }], 1024);
     assert.equal(propio.mclaren, -1);
-    assert.equal(propio.alto, propio.base);
+    assert.equal(propio.mascara, 0);
   }
 });
 

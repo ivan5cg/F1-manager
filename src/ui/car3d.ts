@@ -7,7 +7,7 @@ import * as THREE from "three";
 import { toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import { BRANDS, FONT, LIV_STYLES } from "./livery";
-import { REAL_LIVERIES, VINILOS, pintarVinilos } from "./libreasReales";
+import { REAL_LIVERIES, VINILOS, pintarAlas, pintarVinilos } from "./libreasReales";
 export { BRANDS, FONT, LIV_STYLES, LIV_NAMES } from "./livery";
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -337,29 +337,32 @@ const LIV_X0 = -2.8, LIV_X1 = 3.15, LIV_Y1 = 1.3, LIV_Z = 1.1;
 const LIV_STYLE = { mercedes: "degradado", ferrari: "bandas", redbull: "rayo", mclaren: "aguja", racingbulls: "ondas", alpine: "partido", haas: "bloques", audi: "chevron", williams: "rayas", astonmartin: "puntos", cadillac: "llama" };
 const THIRD = { mercedes: "#c9ced6", ferrari: "#ffd400", redbull: "#d8242c", mclaren: "#3a7be8", racingbulls: "#d8242c", alpine: "#ffffff", haas: "#16181c", audi: "#16181c", williams: "#0a2342", astonmartin: "#16181c", cadillac: "#c8a24a" };
 const liveryCanvasCache = new Map();
-// Cada librea detallada ocupa un bloque de 1024 × 1024 (pintura y vinilos).
-// Repartir las casillas normales en ocho columnas si coinciden ambos equipos
-// en móvil mantiene los dos lados de la textura dentro de 2048 píxeles.
+// Una celda por equipo. Pintura arriba y vinilos debajo en las libreas detalladas.
+// En móvil la parrilla completa cabe en 2048 × 1536. El visor usa la resolución original.
 export function planLibreas(teams, size) {
-  const indice = id => teams.slice(0, 16).findIndex(t => t.id === id && !t.librea?.estilo && !t.librea?.marcas?.length);
-  const ferrari = indice("ferrari"), mclaren = indice("mclaren");
-  const equipos = [ferrari, mclaren].filter(i => i >= 0);
-  const tile = size / 4;
-  const ancho = Math.max(teams.length === equipos.length ? 0 : size, equipos.length * 1024, tile);
-  const columnas = ancho / tile;
-  const base = teams.length === equipos.length ? 0 : Math.ceil(Math.min(teams.length, 16) / columnas) * tile;
-  const alto = Math.max(base + (equipos.length ? 1024 : 0), tile);
-  const dorsales = equipos.map(i => [0, 1].map(j =>
-    String(teams[i].pilotos?.[j]?.numero ?? (i === ferrari ? [16, 44] : [1, 81])[j])));
-  return { ferrari, mclaren, equipos, dorsales, tile, ancho, columnas, base, alto };
+  const lista = teams.slice(0, 16);
+  const equipos = [], dorsales = [];
+  let mascara = 0;
+  lista.forEach((t, i) => {
+    const numeros = REAL_LIVERIES[t.id]?.numeros;
+    if (!numeros || t.librea?.estilo || t.librea?.marcas?.length) return;
+    equipos.push(i);
+    mascara |= 1 << i;
+    dorsales.push(numeros.map((n, j) => String(t.pilotos?.[j]?.numero ?? n)));
+  });
+  const indice = id => lista.findIndex((t, i) => t.id === id && equipos.includes(i));
+  const columnas = Math.max(1, Math.min(4, lista.length));
+  const tile = !equipos.length ? size / 4 : lista.length <= 2 ? 1024 : size > 1024 ? 768 : 512;
+  const ancho = columnas * tile, alto = Math.max(1, Math.ceil(lista.length / columnas)) * tile;
+  return { ferrari: indice("ferrari"), mclaren: indice("mclaren"), equipos, dorsales, tile, ancho, columnas, mascara, alto };
 }
 export function liveryTexture(teams, size = 2048) {
-  const { ferrari, mclaren, equipos, dorsales, tile, ancho, columnas, base, alto } = planLibreas(teams, size);
+  const { ferrari, mclaren, equipos, dorsales, tile, ancho, columnas, mascara, alto } = planLibreas(teams, size);
   function textura(canvas) {
     const t = new THREE.CanvasTexture(canvas);
     t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-    t.userData.atlas = new THREE.Vector4(ferrari, mclaren, 1024 / ancho, 512 / alto);
-    t.userData.rejilla = new THREE.Vector4(columnas, tile / ancho, tile / alto, base / alto);
+    t.userData.atlas = new THREE.Vector4(ferrari, mclaren, tile / ancho, tile / (2 * alto));
+    t.userData.rejilla = new THREE.Vector4(columnas, tile / ancho, tile / alto, mascara);
     return t;
   }
   const sig = size + "|" + dorsales.join(",") + "|" + teams.slice(0, 16).map((tm) => `${tm.id}:${tm.color}:${tm.librea?.estilo || ""}:${tm.librea?.color2 || ""}:${(tm.librea?.marcas || []).join(",")}`).join(";");
@@ -373,7 +376,7 @@ export function liveryTexture(teams, size = 2048) {
     if (ti >= 16) return;
     const bloque = equipos.indexOf(ti);
     if (bloque >= 0) {
-      g.save(); g.translate(bloque * 1024, base);
+      g.save(); g.translate((ti % columnas) * tile, Math.floor(ti / columnas) * tile); g.scale(tile / 1024, tile / 1024);
       for (let reg = 0; reg < 3; reg++) {
         const top = reg === 2, h = top ? 128 : 192;
         const sx = 1024 / (LIV_X1 - LIV_X0), sy = top ? h / (2 * LIV_Z) : h / LIV_Y1;
@@ -382,10 +385,11 @@ export function liveryTexture(teams, size = 2048) {
         g.transform(sx, 0, 0, top ? sy : -sy, -LIV_X0 * sx, fila + (top ? h / 2 : h));
         REAL_LIVERIES[tm.id].paint(g, top, reg === 1 ? -1 : 1);
         paintCarDetails(g, top);
+        if (!top) pintarAlas(g, tm.id, reg === 0);
         g.restore();
       }
       g.translate(0, 512);
-      pintarVinilos(g, dorsales[bloque], tm.id === "mclaren");
+      pintarVinilos(g, dorsales[bloque], tm.id);
       g.restore();
       return;
     }
@@ -447,7 +451,7 @@ export function liveryTexture(teams, size = 2048) {
       }
     }
   });
-  if (liveryCanvasCache.size >= 4) liveryCanvasCache.clear();
+  if (liveryCanvasCache.size >= 4 || ancho * alto > 2048 * 1024) liveryCanvasCache.clear();
   liveryCanvasCache.set(sig, cv);
   return textura(cv);
 }
@@ -590,7 +594,7 @@ vec2 sello(vec2 local, vec2 tam, vec4 rect) {
   if (any(greaterThan(abs(q - 0.5), vec2(0.48)))) return vec2(-1.0);
   return rect.xy + q * rect.zw;
 }
-vec4 viniloDetalle(vec3 p, vec3 n, float lado, bool segundo, vec2 origen, vec2 escala, bool papaya) {
+vec4 viniloDetalle(vec3 p, vec3 n, float lado, bool segundo, vec2 origen, vec2 escala, bool lateralLargo) {
   // El nivel de detalle depende de la superficie, no del salto de coordenadas
   // al cambiar de recuadro. Así no se mezclan las tintas de vinilos vecinos.
   float huella = max(length(dFdx(p)), length(dFdy(p)));
@@ -598,7 +602,7 @@ vec4 viniloDetalle(vec3 p, vec3 n, float lado, bool segundo, vec2 origen, vec2 e
   vec2 px;
   float z = abs(p.z);
   float cobertura = 1.0;
-  if (papaya) {
+  if (lateralLargo) {
     // Evita que la proyección lateral se estire sobre la parte superior de la carrocería.
     float lateral = smoothstep(0.32, 0.62, abs(n.z));
     if (p.x > 1.28 && p.x < 3.06 && z < 0.14 && p.y > 0.12) {
@@ -652,6 +656,9 @@ vec4 viniloDetalle(vec3 p, vec3 n, float lado, bool segundo, vec2 origen, vec2 e
   tinta.a *= cobertura * (1.0 - smoothstep(0.035, 0.095, huella));
   return tinta;
 }
+bool tieneVinilos(float celda) {
+  return mod(floor(uRejilla.w / exp2(celda)), 2.0) > 0.5;
+}
 vec3 liveryAt(vec3 p, vec3 n, float indice, out float vinilo){
   vinilo = 0.0;
   float cell = floor(indice + 0.1);
@@ -661,12 +668,12 @@ vec3 liveryAt(vec3 p, vec3 n, float indice, out float vinilo){
   float ys = clamp(1.0 - p.y / ${LIV_Y1.toFixed(2)}, 0.004, 0.996) * 192.0 + left * 192.0;
   float yt = 384.0 + clamp(0.5 + p.z / ${(2 * LIV_Z).toFixed(2)}, 0.008, 0.992) * 128.0;
   bool papaya = abs(cell - uAtlas.y) < 0.5;
-  bool detalle = papaya || abs(cell - uAtlas.x) < 0.5;
+  bool detalle = tieneVinilos(cell);
   vec2 escala = uRejilla.yz;
   vec2 origen = c * escala;
   if (detalle) {
     escala = uAtlas.zw;
-    origen = vec2(papaya && uAtlas.x >= 0.0 ? escala.x : 0.0, uRejilla.w);
+
   }
   // Los vinilos de las alas se leen en la dirección del espectador. Combinar
   // altura y profundidad sigue la inclinación del flap incluso con DRS abierto.
@@ -729,7 +736,7 @@ vec3 liveryAt(vec3 p, vec3 n, float indice, out float vinilo){
       side = mix(side, gris, lomo * (1.0 - smoothstep(0.68, 0.75, z)));
       peso = 0.0;
     }
-  } else {
+  } else if (abs(cell - uAtlas.x) < 0.5) {
     vec3 blanco = vec3(0.956, 0.947, 0.913);
     vec3 rojo = vec3(0.761, 0.0024, 0.0116);
     if (p.x > 0.98 && p.x < 1.33 && z < 0.29) {
@@ -753,7 +760,7 @@ vec3 liveryAt(vec3 p, vec3 n, float indice, out float vinilo){
     }
   }
   vec3 base = mix(side, topc, peso);
-  vec4 tinta = viniloDetalle(p, n, 1.0 - 2.0 * left, indice - cell > 0.2, origen, escala, papaya);
+  vec4 tinta = viniloDetalle(p, n, 1.0 - 2.0 * left, indice - cell > 0.2, origen, escala, abs(cell - uAtlas.x) > 0.5);
   vinilo = tinta.a;
   return mix(base, tinta.rgb, tinta.a);
 }`;
@@ -900,7 +907,7 @@ float isPodCarb = step(-0.35, vLP.x) * step(vLP.x, 0.92) * step(0.32, abs(vLP.z)
 // En el GLB la separación de carbono y pintura se hizo por triángulos. Cerrar
 // las puntas sueltas alrededor del casco y dar acabado mate a las alas oscuras.
 bool papaya = abs(vLiv - uAtlas.y) < 0.5;
-bool detallado = papaya || abs(vLiv - uAtlas.x) < 0.5;
+bool detallado = tieneVinilos(floor(vLiv + 0.1));
 if (vPaint > 0.5 && detallado) {
   bool cabina = vLP.x > -0.035 && vLP.x < 0.875 && abs(vLP.z) < 0.277 && vLP.y > 0.51 && vLP.y < 0.81;
   bool ala = (vLP.x > 2.15 || vLP.x < -1.85) && max(max(diffuseColor.r, diffuseColor.g), diffuseColor.b) < 0.023;

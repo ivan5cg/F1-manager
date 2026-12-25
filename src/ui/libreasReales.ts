@@ -80,18 +80,20 @@ function drawBull(g: G, cx: number, cy: number, sc: number, dir: number, col: st
   g.restore();
 }
 
-function rotulo(g: G, nombre: string, ancho: number, color = "#fffefa") {
+function rotulo(g: G, nombre: string, ancho: number, color = "#fffefa", borde = false) {
   return () => {
     g.fillStyle = color;
     g.font = (nombre === "VELTRA" ? "italic 900 " : "bold ") + "100px Arial, sans-serif";
     g.textBaseline = "middle"; g.textAlign = "center";
     g.scale(ancho / g.measureText(nombre).width, 0.013);
+    if (borde) g.strokeText(nombre, 0, 4);
     g.fillText(nombre, 0, 4);
   };
 }
 
 /** Vinilos propios para las marcas del juego. Cada dibujo ocupa una unidad de alto. */
-export function pintarVinilos(g: G, dorsales: string[], papaya: boolean) {
+export function pintarVinilos(g: G, dorsales: string[], equipo: string) {
+  const papaya = equipo === "mclaren", ficha = REAL_LIVERIES[equipo].vinilos;
   const blanco = "#fffefa", azul = "#0063b1", tinta = "#131821";
   function nimbo() {
     g.fillStyle = azul; g.beginPath(); g.arc(0, 0, 0.5, 0, 2 * Math.PI); g.fill();
@@ -121,17 +123,34 @@ export function pintarVinilos(g: G, dorsales: string[], papaya: boolean) {
     g.font = "italic 900 144px 'Titillium Web', 'Arial Narrow', sans-serif";
     g.textAlign = "center"; g.textBaseline = "middle";
     g.scale(Math.min(1, 202 / g.measureText(num).width), 1);
-    if (frontal && !papaya) {
-      g.lineWidth = 18; g.lineJoin = "round"; g.strokeStyle = tinta;
+    if (ficha || (frontal && !papaya)) {
+      g.lineWidth = 18; g.lineJoin = "round"; g.strokeStyle = ficha && ficha.numero === "#141820" ? blanco : tinta;
       g.strokeText(num, 0, 7);
     }
-    g.fillStyle = papaya ? tinta : frontal ? blanco : "#e50920";
+    g.fillStyle = ficha ? ficha.numero : papaya ? tinta : frontal ? blanco : "#e50920";
     g.fillText(num, 0, 7);
   }
   dorsales.forEach((num, i) => {
     sello(i ? "frente2" : "frente1", () => numero(num, true), 1);
     sello(i ? "lado2" : "lado1", () => numero(num, false), 1);
   });
+  if (ficha) {
+    const { marcas, acento, oscuro } = ficha;
+    const campos = ["veltra", "nimbo", "koru", "taiga", "orvane", "selna"] as const;
+    campos.forEach((campo, i) => {
+      const color = oscuro.includes(i) ? "#141820" : blanco;
+      sello(campo, () => {
+        g.strokeStyle = color === blanco ? "#081021" : blanco;
+        g.lineWidth = 6; g.lineJoin = "round";
+        rotulo(g, marcas[i], [4.9, 4.1, 3.8, 3.9, 4.75, 4.3][i], color, true)();
+      }, [92, 54, 60, 72, 64, 66][i]);
+    });
+    for (const id of ["sol", "azul"] as const) sello(id, () => {
+      g.fillStyle = acento;
+      ficha.emblema(g);
+    }, 166);
+    return;
+  }
   if (papaya) {
     // Mosaico y aspas de color originales para los patrocinios del MCL40.
     sello("azul", () => {
@@ -176,12 +195,40 @@ export const VINILOS = {
 export interface RealLivery {
   paint(g: G, top: boolean, side: number): void;
   noPod?: boolean;
+  numeros?: [number, number];
+  vinilos?: {
+    numero: string;
+    acento: string;
+    marcas: [string, string, string, string, string, string];
+    oscuro: number[];
+    emblema(g: G): void;
+  };
+}
+
+// Espacio reservado en las dos vistas laterales para los rótulos de las alas.
+export function pintarAlas(g: G, equipo: string, trasera: boolean) {
+  const ficha = REAL_LIVERIES[equipo].vinilos;
+  if (!ficha) return;
+  g.save();
+  g.fillStyle = "#14161b"; g.fillRect(0.65, 1.06, 2.45, 0.24);
+  g.translate(1.875, 1.18); g.scale(0.16, -0.145);
+  rotulo(g, ficha.marcas[trasera ? 0 : 4], trasera ? 11.6 : 9.6)();
+  g.restore();
 }
 
 export const REAL_LIVERIES: Record<string, RealLivery> = {
   // 1. Mercedes W17: plata brillante delante que funde a negro carbono, gran banda turquesa Petronas, detalle rojo
   // INEOS en la toma de aire y estrellas plateadas en la tapa del motor.
   mercedes: {
+    numeros: [63, 12],
+    vinilos: {
+      numero: "#00e4ce", acento: "#00cdb8", oscuro: [0, 5],
+      marcas: ["AEROLIQ", "VANTA", "EONIX", "AEROLIQ", "NORDEN", "VANTA"],
+      emblema(g) {
+        g.beginPath(); g.moveTo(0.34, -0.49); g.quadraticCurveTo(-0.74, 0.04, -0.17, 0.42);
+        g.lineTo(0.24, -0.16); g.lineTo(0, 0.46); g.quadraticCurveTo(0.53, 0.39, 0.34, -0.49); g.fill();
+      },
+    },
     paint(g, top) {
       const SIL = "#dfe4ea", BLK = "#0e1013", TEAL = "#00e5cc", RED = "#d81920";
       g.fillStyle = BLK; g.fillRect(-4, -2, 8, 4);
@@ -193,19 +240,21 @@ export const REAL_LIVERIES: Record<string, RealLivery> = {
         for (const [sx, sy] of [[-0.95, 0.78], [-1.2, 0.68], [-1.45, 0.76], [-1.32, 0.58]]) drawStar(g, sx, sy, 0.042, "#9ea6b0");
         floorEdge(g, top);
         g.fillStyle = TEAL; g.fillRect(-2.65, 0.58, 0.07, 0.48);
-        raceNumber(g, false, "63", TEAL);
+        // El filete separa la plata del carbono bajo los pontones.
+        line(g, [[1.94, 0.22], [0.6, 0.28], [-0.48, 0.34], [-1.76, 0.49]], 0.019, "#008f89");
       } else {
         sym((s) => shape(g, mir([[3.4, 0], [3.4, 0.15], [2.0, 0.19], [0.9, 0.35], [0.2, 0.44], [-0.6, 0.3], [-1.4, 0.1], [-1.7, 0]], s), gradX(g, 0.4, SIL, -1.3, "#1c1f24")));
         g.fillStyle = RED; g.fillRect(-0.55, -0.12, 0.58, 0.24);
         sym((s) => line(g, mir([[0.65, 0.48], [-0.3, 0.45], [-1.4, 0.28]], s), 0.036, TEAL));
         carbonFrontWing(g, top, TEAL);
-        raceNumber(g, true, "63", "#101214");
+        sym(s => line(g, mir([[1.1, 0.157], [1.84, 0.117], [2.83, 0.065]], s), 0.017, TEAL));
       }
     },
   },
 
   // SF-26 de presentación. Decoración propia con patrocinadores ficticios.
   ferrari: {
+    numeros: [16, 44],
     paint(g, top, side) {
       const rojo = "#e2081c", blanco = "#faf9f5", carbono = "#141519";
       g.fillStyle = rojo; g.fillRect(-4, -2, 8, 4);
@@ -284,6 +333,7 @@ export const REAL_LIVERIES: Record<string, RealLivery> = {
 
   // MCL40 de presentación. La banda antracita cruza la tapa y cae sobre el pontón.
   mclaren: {
+    numeros: [1, 81],
     paint(g, top, side) {
       const papaya = "#ff8009", antracita = "#212329", carbono = "#101217", verde = "#006569";
       g.fillStyle = papaya; g.fillRect(-4, -2, 8, 4);
