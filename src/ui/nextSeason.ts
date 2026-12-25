@@ -317,6 +317,13 @@ export function buildNextSeason(s: SeasonState, choices: { keep: boolean; sign?:
     }
   }
 
+  const standPrev = teamStandings(s, fin);
+  const myRankPrev = Math.max(0, standPrev.findIndex((x) => x.team.id === s.playerTeam));
+  const prizeM = Math.round(8 * (1 - myRankPrev / Math.max(1, standPrev.length - 1)));
+  const rpPrev = s.paddock?.repPrensa ?? 50;
+  const sponsorM = rpPrev >= 88 ? 3 : rpPrev >= 75 ? 2 : rpPrev >= 60 ? 1 : 0;
+  if (prizeM > 0 || sponsorM > 0) winterNews.push(`💰 Ingresos de cierre ${y - 1}: +${prizeM} M por constructores (${myRankPrev + 1}.º)${sponsorM ? ` y +${sponsorM} M de patrocinadores por imagen en prensa` : ""}.`);
+
   const next: SeasonState = {
     v: 1, playerTeam: s.playerTeam, seed, round: 0, weekend: null, rounds: [],
     calendar: cal,
@@ -326,8 +333,8 @@ export function buildNextSeason(s: SeasonState, choices: { keep: boolean; sign?:
     history: [...(s.history ?? []), rec],
     // el reparto ATR del año que viene sale de la clasificación de constructores de este
     atrOrder: teamStandings(s, fin).map((x) => x.team.id),
-    // las cláusulas que has pagado (y posibles multas FIA) salen del presupuesto de desarrollo
-    devBonus: -out.cost - rookieFine,
+    // premios de constructores (+8..0 M) y patrocinadores por imagen de prensa (+1..+3 M), menos cláusulas y multas
+    devBonus: prizeM + sponsorM - out.cost - rookieFine,
     // la moral vuelve a medias hacia lo normal en invierno; las rivalidades se enfrían, pero no se olvidan
     ...(s.moral ? { moral: Object.fromEntries(Object.entries(s.moral).map(([n, m]) => [n, Math.round((MORAL0 + (m - MORAL0) * 0.5) * 10) / 10])) } : {}),
     ...(s.hitos ? { hitos: s.hitos } : {}),
@@ -525,6 +532,22 @@ export function offSeasonScreen(s: SeasonState, onDone: (next: SeasonState) => v
     </div></div>`;
   };
   const render = () => {
+    const clausesTotal = choices.reduce((acc, c, i) => acc + (c.keep ? 0 : swapCost(s, mine[i], c.sign, contracts, sal, ai)), 0) + (staff ? staffCost(s, staff) : 0);
+    const overDev = s.dev ? (s.dev.budget - clausesTotal) < 10 : clausesTotal > 35;
+    const mkNow = marketOf(s);
+    const customOverCap = (() => {
+      if (!s.equipo || !staff) return false;
+      const engCost = mkNow.motores.find((e) => e.id === staff.motor)?.precio ?? 0;
+      const jefeCost = mkNow.jefes.find((j) => j.nombre === staff.jefe)?.salario ?? 0;
+      const tecCost = mkNow.tecnicos.find((t) => t.nombre === staff.tecnico)?.salario ?? 0;
+      const drvCost = mine.reduce((acc, d, i) => {
+        const ch = choices[i];
+        const picked = ch.keep ? d : ([...pool, ...others].find((x) => x.abrev === ch.sign) ?? d);
+        return acc + (sal[picked.abrev] ?? salaryFor(picked));
+      }, 0);
+      return engCost + jefeCost + tecCost + drvCost > mkNow.techo;
+    })();
+    const blocked = overDev || customOverCap;
     app().innerHTML = `<div style="padding-bottom:16px">
       <div class="panel"><div class="hd"><span class="t">Fin de la temporada ${y}</span><button id="back">${esc(etiquetaVolver)}</button></div><div class="bd">
         <div>🏆 Campeón: <b>${esc(rec.champion.nombre)}</b> (${esc(rec.champion.equipo)}, ${rec.champion.puntos} pts) · constructores: <b>${esc(rec.constructores.equipo)}</b></div>
@@ -535,7 +558,8 @@ export function offSeasonScreen(s: SeasonState, onDone: (next: SeasonState) => v
       </div></div>
       ${staffPanel()}
       ${winterPanel()}
-      <div class="sticky-cta"><button class="red big-cta" id="go">Empezar la temporada ${y + 1}</button></div>
+      ${blocked ? `<div class="notice" style="margin:6px 10px"><div class="small redt">${customOverCap ? `⚠️ Superas el techo de gasto (${mkNow.techo} M) con salarios y motor.` : `⚠️ Las cláusulas (${clausesTotal.toFixed(1)} M) dejan el presupuesto de desarrollo por debajo del mínimo operativo (10 M).`}</div></div>` : ""}
+      <div class="sticky-cta"><button class="red big-cta" id="go"${blocked ? " disabled" : ""}>Empezar la temporada ${y + 1}</button></div>
     </div>`;
     setBack(onBack);
     $("#back").onclick = onBack;

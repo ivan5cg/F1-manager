@@ -32,6 +32,8 @@ export interface SetupState {
   teams: Record<string, { za: number; zr: number; laps: number }>;
   /** Reglaje elegido por el jugador para cada uno de sus coches (si no, el que propone el ingeniero). */
   cars: Record<number, Setup>;
+  /** Coches cuyo reglaje cambió el jugador manualmente en el garaje (se conservan entre libres). */
+  manual?: Record<number, boolean>;
   /** Parque cerrado: el reglaje de cada coche queda fijo desde la primera clasificación. */
   locked?: Record<number, Setup>;
 }

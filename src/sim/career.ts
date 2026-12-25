@@ -12,7 +12,7 @@
 import { Rng, clamp } from "./rng";
 import type { TeamDef, DriverDef } from "./session";
 import type { SeatSwap } from "./season";
-import { carLevel, catchUpMult, aduoMult, atrMult, isWorks, DRAG_PER_GRIP } from "./development";
+import { carLevel, catchUpMult, aduoMult, atrMult, isWorks, DRAG_PER_GRIP, DRAG_CLAMP } from "./development";
 
 export const FIRST_YEAR = 2026;
 /** @deprecated Mantenido solo por compatibilidad: la evolución entre años ahora ocurre 100 % vía desarrollo de invierno. */
@@ -37,8 +37,6 @@ export const WINTER_WORSE = 0.08;
  *  trasero ~20 mm más estrecho): pérdida base de carga en [lenta, media, rápida] y ligero alivio en aire sucio. */
 export const REG_2027_AERO_CUT: [number, number, number] = [-0.08, -0.14, -0.24];
 export const REG_2027_DIRTY_RELIEF = 0.02;
-/** Rango físico de resistencia (drag en % de cdA) tras el desarrollo invernal. */
-const DRAG_CLAMP = 2.2;
 /** La cuota ATR y los rendimientos decrecientes pesan algo menos en el paso del invierno que en las evoluciones del año
  *  (×0,7 de su efecto): con un paso tan grande, a pleno efecto la parrilla se igualaría en pocos inviernos, y con muy
  *  poco el azar del coche nuevo la iría separando año tras año. Así el hueco del mejor al peor se queda en 2-4 a lo
@@ -92,9 +90,10 @@ export function ageStep(age: number): number {
 }
 
 /** Un año más: los jóvenes ganan ritmo y oficio; los mayores pierden ritmo pero no la cabeza. */
-export function ageDriver(d: DriverDef, year: number, rng: Rng): DriverDef {
+export function ageDriver(d: DriverDef, year: number, rng: Rng, growthScale = 1): DriverDef {
   const age = ageOf(d, year);
-  const g = ageStep(age) + rng.gauss(0, 0.9);
+  const step = ageStep(age);
+  const g = (step > 0 ? step * growthScale : step) + rng.gauss(0, 0.9 * (growthScale < 1 ? 0.7 : 1));
   const exp = age <= 30 ? 0.4 : 0.1; // los años en la F1 enseñan a cuidar gomas y a ser regular
   const r = (x: number) => Math.round(clamp(x, 55, 99));
   return {
@@ -235,17 +234,18 @@ export function offSeason(inp: OffSeasonInput): OffSeasonOutput {
   // dorsales ocupados: los de la parrilla y también los de los libres (pueden volver a la parrilla con el suyo)
   const numbers = new Set<number>([...inp.base.flatMap((t) => t.pilotos.map((d) => d.numero)), ...inp.mine.map((m) => m.d.numero), ...inp.pool.map((d) => d.numero)]);
   const age = (d: DriverDef) => ageDriver(d, y, rng);
+  const agePool = (d: DriverDef) => ageDriver(d, y, rng, 0.45);
 
-  // 1. un año más para todos
+  // 1. un año más para todos (los pilotos sin asiento progresan al 45 %)
   const teams = inp.base.map((t) => ({ t, seats: t.pilotos.map(age) as (DriverDef | null)[] }));
-  let pool = inp.pool.map(age);
+  let pool = inp.pool.map(agePool);
   const mineAged = inp.mine.map((m) => ({ ...m, d: age(m.d) }));
 
   // 1b. tus fichajes van primero: de los libres, o de otro equipo pagando la cláusula si tiene contrato
   const mine: DriverDef[] = [];
   for (const m of mineAged) {
-    // con más de MAX_AGE años no sigue (la pantalla de fin de temporada ya obliga a cambiarlo; esto es por si acaso)
-    if (m.keep && ageOf(m.d, y) > MAX_AGE) {
+    // retirada también para tus pilotos (si superan MAX_AGE o por probabilidad desde los 35 años)
+    if (m.keep && (ageOf(m.d, y) > MAX_AGE || (ageOf(m.d, y) >= 35 && rng.chance(retireChance(m.d, y))))) {
       const pick = pool.slice().sort((a, b) => rating(b) - rating(a))[0];
       if (pick) {
         news.push(`🏁 ${m.d.nombre} se retira a los ${ageOf(m.d, y)} años; en su lugar llega ${pick.nombre}.`);
@@ -331,7 +331,8 @@ export function offSeason(inp: OffSeasonInput): OffSeasonOutput {
   for (const x of order) {
     x.seats = x.seats.map((d) => {
       if (d) return d;
-      pool.sort((a, b) => rating(b) - rating(a) + rng.gauss(0, 0.6));
+      const poolScore = new Map(pool.map((p) => [p.abrev, rating(p) + rng.gauss(0, 0.6)]));
+      pool.sort((a, b) => poolScore.get(b.abrev)! - poolScore.get(a.abrev)!);
       let pick = pool.find((p) => released.get(p.abrev) !== x.t.id);
       if (!pick) {
         const r = rookie(y, rng, used, numbers);
@@ -463,7 +464,9 @@ export function developPlayerWinter(
   const topPot = Math.max(...allFinals.map((t) => t.potencia));
   const atrK = atrMult(atr);
   const cuK = catchUpMult(carLevel(myFin), topLevel);
-  const [fChassis, fMotor, fFiab] = plan.factoryFocus;
+  const rawFocus = plan.factoryFocus.map((x) => Math.pow(Math.max(0, x), 0.85));
+  const fSum = rawFocus.reduce((a, b) => a + b, 0) || 1;
+  const [fChassis, fMotor, fFiab] = rawFocus.map((x) => x / fSum);
   const spSum = plan.aeroSplit.reduce((a, b) => a + b, 0) || 1;
   const sp = plan.aeroSplit.map((x) => x / spSum);
 

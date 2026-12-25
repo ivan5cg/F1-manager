@@ -13,7 +13,6 @@ import { ALIAS_REPLICA_GALA, TEMA_VOZ_GALA, VOCES_GALA } from "./dialogosPilotos
 import { APERTURAS, LINEAS_CONTEXTO, RECUERDOS } from "./dialogosContexto";
 import { LINEAS_RUEDA } from "./dialogosRueda";
 import {
-  CODAS_CIRCUITO,
   CODAS_CLASI,
   LINEAS_CARACTER,
   LINEAS_TEMA,
@@ -271,11 +270,6 @@ export function resolverDialogo(enc: Encuentro, usados?: Set<string>): DialogoRe
   } else if (enc.tipo === "prensa_jueves" || enc.tipo === "periodista") {
     if (enc.contexto.promesaRota && enc.tema === "jueves_expectativas") {
       linea = `${linea} (Y ojo: todavía colea lo que prometisteis en la última ronda y no salió.)`;
-    } else if (enc.contexto.circuitoId && CODAS_CIRCUITO[enc.contexto.circuitoId] && enc.variante % 4 === 0) {
-      const circId = enc.contexto.circuitoId;
-      const codasCirc = CODAS_CIRCUITO[circId];
-      const { idx } = elegirLibre(codasCirc.length, enc.variante >> 3, (i) => `coda:circ_${circId}:${i}`, usados);
-      linea = `${linea} ${codasCirc[idx]}`;
     }
   } else if (enc.tipo === "jefe_rival") {
     if (enc.contexto.directivaActiva && ancla?.tema !== "ctx_jefe_denuncia") {

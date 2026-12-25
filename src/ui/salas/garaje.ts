@@ -1,5 +1,5 @@
 import { CIRCUITS, TEAMS, DRIVERS, getTrack, calendarOf, marketOf, baseTeamsOf } from "../data";
-import { esc, fmtLap, tyreHtml, setLabel, groupSets, fmtStep, fmtStepRange } from "../common";
+import { esc, fmtLap, tyreHtml, setLabel, groupSets, fmtStep, fmtStepRange, confirmSheet } from "../common";
 import type { SeasonState } from "../../sim/season";
 import { Weekend, WeekendState, raceLapsOf } from "../../sim/weekend";
 import { puPenalty } from "../../sim/powerunit";
@@ -178,17 +178,18 @@ function wireSetup(root: HTMLElement, wk: Weekend, team: TeamDef, redraw: () => 
     const cur = { ...carSetup(ss, id, team, true) };
     cur[k] = Number(b.dataset.v);
     ss.cars[id] = cur;
+    (ss.manual ??= {})[id] = true;
     redraw();
   }));
-  root.querySelectorAll<HTMLButtonElement>("[data-bpf]").forEach((b) => (b.onclick = () => {
+  root.querySelectorAll<HTMLButtonElement>("[data-bpf]").forEach((b) => (b.onclick = async () => {
     const id = Number(b.dataset.bpf);
-    if (confirm("¿Romper el parque cerrado de este coche? Desbloqueará su reglaje y sus elementos de UP, pero obligará a salir desde el Pit Lane.")) {
+    if (await confirmSheet("¿Romper el parque cerrado de este coche? Desbloqueará su reglaje y sus elementos de UP, pero obligará a salir desde el Pit Lane.", "Romper parque cerrado")) {
       wk.breakParcFerme(id);
       redraw();
     }
   }));
   const rp = root.querySelector<HTMLButtonElement>("#suprop");
-  if (rp) rp.onclick = () => { ss.cars = {}; redraw(); };
+  if (rp) rp.onclick = () => { ss.cars = {}; ss.manual = {}; redraw(); };
 }
 
 // ------------------------------------------------------------ sala: garaje y pit lane
@@ -344,7 +345,7 @@ export function abrir(nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaHa
       const what = isRaceKind(next)
         ? `¿Simular ${SESSION_NAMES[next].toLowerCase()} sin entrar? El equipo elige la estrategia y lleva a tus pilotos (paradas, neumáticos y lluvia).`
         : `¿Simular ${SESSION_NAMES[next].toLowerCase()} sin entrar? El equipo lleva el programa de tus pilotos.`;
-      if (confirm(what)) lanzarConGuarda(() => { close(); nav.simulate(next); });
+      void confirmSheet(what, "Simular").then((ok) => { if (ok) lanzarConGuarda(() => { close(); nav.simulate(next); }); });
     };
     root.querySelectorAll<HTMLElement>("[data-res]").forEach((b) => (b.onclick = () => {
       const kind = b.dataset.res as SessionKind;
@@ -355,6 +356,7 @@ export function abrir(nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaHa
   return abrirSalaHoja("Garaje y pit lane", "🔧", render, wire, {
     seccion: opts.seccion,
     onChange: opts.onChange,
+    onClose: opts.onClose,
     subtitulo: st ? CIRCUITS[st.circuitId].gp : "Preparación entre carreras",
   });
 }

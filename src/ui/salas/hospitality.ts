@@ -64,6 +64,7 @@ export function abrir(nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaHa
   return abrirSalaHoja("Hospitality", s.equipo ? teamCrest(s.equipo, 18) : "🥂", render, wire, {
     seccion: opts.seccion,
     onChange: opts.onChange,
+    onClose: opts.onClose,
     subtitulo: `${team.nombre} · Vestuario y trofeos`,
   });
 }

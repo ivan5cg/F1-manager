@@ -153,6 +153,7 @@ export function abrir(nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaHa
   return abrirSalaHoja("Salida y ajustes", "🚪", render, wire, {
     seccion: opts.seccion,
     onChange: opts.onChange,
+    onClose: opts.onClose,
     subtitulo: "Inicio, copia de seguridad y preferencias",
   });
 }

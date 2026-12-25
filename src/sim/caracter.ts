@@ -18,5 +18,6 @@ const CARACTER: Record<string, Caracter> = {
   "Marcus Ericsson": "calmado", "Rubens Barrichello": "calmado", "Jaime Alguersuari": "novato", "Pedro de la Rosa": "cerebral",
 };
 export const hash = (s: string) => { let h = 7; for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h; };
-export const caracterOf = (nombre: string): Caracter => CARACTER[nombre] ?? (["calmado", "cerebral", "novato"] as Caracter[])[hash(nombre) % 3];
+const TODOS_CARACTERES: Caracter[] = ["calmado", "quejica", "volcanico", "cerebral", "socarron", "novato", "autocritico"];
+export const caracterOf = (nombre: string): Caracter => CARACTER[nombre] ?? TODOS_CARACTERES[hash(nombre) % TODOS_CARACTERES.length];
 

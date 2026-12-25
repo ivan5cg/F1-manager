@@ -106,6 +106,7 @@ export function abrir(_nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaH
   return abrirSalaHoja("Dirección de carrera", "🏁", render, () => {}, {
     seccion: opts.seccion,
     onChange: opts.onChange,
+    onClose: opts.onClose,
     subtitulo: "Comisarios, sanciones y parrilla",
   });
 }

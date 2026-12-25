@@ -1,4 +1,4 @@
-import { $, esc, fmtLap, fmtStep, fmtStepRange, fmtClock, tyreHtml, setLabel, sheet, dirName, flagHtml, lifeLeft, wearColor, groupSets, keepAwake, setBack, closeTopSheet, closeAllSheets, anySheetOpen, haptic, HAPTIC } from "./common";
+import { $, esc, fmtLap, fmtStep, fmtStepRange, fmtClock, tyreHtml, setLabel, sheet, dirName, flagHtml, lifeLeft, wearColor, groupSets, keepAwake, setBack, closeTopSheet, closeAllSheets, anySheetOpen, haptic, HAPTIC, confirmSheet } from "./common";
 import { setLastPhotos, type Photo } from "./photos";
 import { CIRCUITS } from "./data";
 import { puLife, puPowerLife } from "../sim/powerunit";
@@ -3430,6 +3430,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     const comp0 = new Map(me.map((c) => [c.id, c.compromiso]));
     const grid = sess.order();
     let cur = 0;
+    let showManual = !reu;
 
     // ---- condiciones: lo mismo que ve el meteorólogo en el radar, resumido
     const w = sess.weather;
@@ -3538,8 +3539,8 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       ${wxHtml}
       <div class="small dim" style="margin:6px 0 4px">${kind === "RACE" ? "En seco hay que usar dos compuestos distintos. " : "Sin parada obligatoria. "}Sin repostaje: el combustible que cargues es el que hay.</div>
       ${sess.flag === "sc" ? `<div class="small yellow" style="margin-top:4px">🟨 Salida detrás del coche de seguridad: hay demasiada agua (${water.toFixed(1)} mm).${sess.mandatoryWetStart ? " <b>Neumáticos de lluvia extrema (W) obligatorios.</b>" : ""} Sigue en pista hasta que se pueda correr.</div>` : ""}
-      ${me.length > 1 ? `<div class="pr-tabs">${me.map(tabHtml).join("")}</div>` : `<div class="pr-tabs one">${tabHtml(me[0], 0)}</div>`}
-      ${driverHtml(me[cur], cur)}
+      ${reu ? `<div class="panel" style="margin:6px 0"><div class="bd small"><div class="row"><b class="grow">📋 Plan acordado en la reunión</b><button type="button" class="small" id="pr-toggle-man">${showManual ? "Ocultar ajustes" : "Ajustar manualmente"}</button></div><div class="dim" style="margin-top:4px">${me.map((c) => `<div><b>${esc(c.d.abrev)}</b>: salida ${tyreHtml(c.tyres?.c ?? "M")}${reuOf(c)?.planB ? " · Plan B armado" : ""}</div>`).join("")}</div></div></div>` : ""}
+      ${showManual ? `${me.length > 1 ? `<div class="pr-tabs">${me.map(tabHtml).join("")}</div>` : `<div class="pr-tabs one">${tabHtml(me[0], 0)}</div>`}${driverHtml(me[cur], cur)}` : ""}
       <details class="fold"><summary>Parrilla completa · ${grid.length} coches</summary>
         <table class="tv">${grid.map((c, i) => `<tr class="${c.player ? "me" : ""}"><td><span class="pos">${c.pitStart ? "PIT" : i + 1}</span></td><td><span class="teamdot" style="background:${c.team.color}"></span>${esc(c.d.nombre)}</td><td>${c.player && c.tyres ? tyreHtml(c.tyres.c) : ""}</td></tr>`).join("")}</table>
         <div class="small dim" style="padding:4px 2px">Con qué neumático sale cada rival no se sabe hasta que se apagan los semáforos.</div>
@@ -3599,6 +3600,8 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     const reopen = () => { sheetOpen = true; };
     const wire = () => {
       const c = me[cur];
+      const tmb = el.querySelector<HTMLButtonElement>("#pr-toggle-man");
+      if (tmb) tmb.onclick = () => { showManual = !showManual; rerender(); };
       el.querySelectorAll<HTMLButtonElement>("[data-drv]").forEach((b) => (b.onclick = () => { cur = Number(b.dataset.drv); buzz(HAPTIC.tap); rerender(); }));
       el.querySelectorAll<HTMLButtonElement>("[data-plan]").forEach((b) => (b.onclick = () => {
         const o = plansOf.get(c.id)![Number(b.dataset.plan)];
@@ -3735,7 +3738,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     window.removeEventListener("pagehide", persist);
     document.removeEventListener("keydown", onKey);
     cancelAnimationFrame(raf);
-    window.onresize = null;
+    window.removeEventListener("resize", sizeMap);
     mapObs.disconnect();
     if (m3 && race) setLastPhotos(m3.photos() as Photo[]);
     m3?.dispose(); m3 = null;
@@ -3757,9 +3760,9 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     closeAllSheets();
     onExit();
   }
-  function skipToEnd() {
+  async function skipToEnd() {
     if (skipping || ended) return;
-    if (!confirm(race ? "¿Simular hasta el final? El equipo llevará a tus pilotos con la estrategia elegida (paradas, neumáticos y lluvia)." : "¿Simular hasta el final de la sesión? El equipo se hace cargo del programa de tus dos pilotos (la tanda que estén haciendo sigue).")) return;
+    if (!(await confirmSheet(race ? "¿Simular hasta el final? El equipo llevará a tus pilotos con la estrategia elegida (paradas, neumáticos y lluvia)." : "¿Simular hasta el final de la sesión? El equipo se hace cargo del programa de tus dos pilotos (la tanda que estén haciendo sigue).", "Simular"))) return;
     skipping = true;
     paused = true;
     updSpeed();
@@ -3800,7 +3803,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
   }
 
   sizeMap();
-  window.onresize = sizeMap;
+  window.addEventListener("resize", sizeMap);
   renderTower(); renderTop(); renderDrivers(); renderDrvChips(); renderBigHud(); updateSideBadges();
   const mapObs = new ResizeObserver(() => { sizeMap(); m3?.resize(); });
   mapObs.observe(document.querySelector(".mapbox")!);

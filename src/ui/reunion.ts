@@ -5,7 +5,7 @@
 // Es una parada obligatoria: se abre sola antes de la carrera, se empiece o se simule (main.ts, nav.session y
 // nav.simulate). «Que decida el equipo» la salta: el estratega elige en la parrilla, como antes, sin compromiso ni plan B.
 import { CIRCUITS, TEAMS, getTrack } from "./data";
-import { esc, setBack } from "./common";
+import { esc, setBack, confirmSheet } from "./common";
 import { saveSeason, loadPrefs } from "./store";
 import { syncMood } from "./vestuario";
 import type { SeasonState } from "../sim/season";
@@ -120,8 +120,8 @@ export function abrirReunion(s: SeasonState, onHecho: () => void, onVolver: () =
   const volver = () => { if (!vivo) return; cerrar(); onVolver(); };
   root.querySelector<HTMLButtonElement>("#reu-back")!.onclick = volver;
   setBack(volver);
-  root.querySelector<HTMLButtonElement>("#reu-skip")!.onclick = () => {
-    if (!vivo || !confirm("¿Saltar la reunión? El estratega elegirá la estrategia en la parrilla y no habrá plan B.")) return;
+  root.querySelector<HTMLButtonElement>("#reu-skip")!.onclick = async () => {
+    if (!vivo || !(await confirmSheet("¿Saltar la reunión? El estratega elegirá la estrategia en la parrilla y no habrá plan B.", "Saltar"))) return;
     st.reunion = reunionAutomatica();
     guardar();
     cerrar();

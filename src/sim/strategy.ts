@@ -783,11 +783,16 @@ export function aiDecide(sess: Session, car: Car, adviceOnly = false): string | 
         if (!adviceOnly) car.plan = { stints: [...car.plan.stints.slice(0, car.stops), ...stay.stints] };
       }
     }
+    // prioridad de estrategia fijada en la reunión previa (doble parada / undercut)
+    const priId = car.player ? sess.reunionPrioridad : undefined;
+    const priMate = priId !== undefined && priId !== car.id ? sess.cars.find((o) => o.id === priId && o.team === car.team && o.loc === "track") : undefined;
+    const priSoon = !!priMate && (!!priMate.pitRequest || (priMate.plan.stints[priMate.stops]?.endLap ?? 999) <= done + 1);
+    const isPriority = priId !== undefined && priId === car.id;
     // la ventana está abierta, pero saldría en mitad de un grupo o tendría que esperar al compañero: si las gomas
     // aguantan, una vuelta más (los muros buenos lo ven; no se alarga más de tres vueltas)
     const hold = car.plan.hold ?? 0;
     const tr = traffic(lossGreen);
-    if (!adviceOnly && hold < 3 && roomLaps >= 1 && (tr > 2 || stack > 1.5) && sess.flag === "green" && left > 6 && sess.rng.chance(sharp)) {
+    if (!adviceOnly && hold < 3 && roomLaps >= 1 && (tr > 2 || (stack > 1.5 && !isPriority) || (priSoon && stack > 0.5)) && sess.flag === "green" && left > 6 && sess.rng.chance(sharp)) {
       box = false; why = "";
       car.plan.hold = hold + 1;
     }
@@ -839,9 +844,12 @@ export function aiDecide(sess: Session, car: Car, adviceOnly = false): string | 
         break;
       }
     }
+    const priId2 = car.player ? sess.reunionPrioridad : undefined;
+    const priMate2 = priId2 !== undefined && priId2 !== car.id ? sess.cars.find((o) => o.id === priId2 && o.team === car.team && o.loc === "track") : undefined;
+    const yieldPri = !!priMate2 && (!!priMate2.pitRequest || (priMate2.plan.stints[priMate2.stops]?.endLap ?? 999) <= done + 1);
     // ataque: atascado detrás de un rival al que no se pasa en pista y con la parada cerca: se adelanta en boxes
     // (sin hacer undercut deliberado al compañero de equipo que va delante con la misma estrategia)
-    if (!box && early >= 1 && early <= 5 && car.aheadId >= 0 && nextLasts()) {
+    if (!box && !yieldPri && early >= 1 && early <= 5 && car.aheadId >= 0 && nextLasts()) {
       const a = sess.carById(car.aheadId);
       const g = sess.gapBetween(a, car);
       const fg = freshGain();
@@ -849,7 +857,7 @@ export function aiDecide(sess: Session, car: Car, adviceOnly = false): string | 
     }
     // prioridad del de delante: con un rival de su vuelta a tiro de undercut detrás, con gomas de la misma edad (le
     // toca parar como a él) y la ventana abierta, el muro no espera a que pare el otro: para primero.
-    if (!box && early >= 1 && early <= 4 && nextLasts() && traffic(lossGreen) < 1.6 && stack < 0.5) {
+    if (!box && !yieldPri && early >= 1 && early <= 4 && nextLasts() && traffic(lossGreen) < 1.6 && stack < 0.5) {
       const b = ord[me + 1];
       const threat = clamp(2 * freshGain() + 0.6, 1.2, 4.2);
       const coverP = me < 3 ? 0.85 * sharp : 0.65 * sharp;
