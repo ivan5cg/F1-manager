@@ -4,10 +4,7 @@
 // cada coche y la pérdida en boxes del circuito; no saben qué harán los rivales.
 import type { Session, Car } from "./session";
 import { Compound, DRY, WET, TyreSet, setWear } from "./tyres";
-import { stintProfile, availableSets, NOSE_TIME, pitLossUnder } from "./strategy";
-
-/** Calentar el juego nuevo en la vuelta de salida (s): los duros tardan más. */
-const OUT_LAP: Record<Compound, number> = { S: 0.6, M: 0.9, H: 1.3, I: 0.5, W: 0.4 };
+import { stintProfile, availableSets, NOSE_TIME, pitLossUnder, WARM_UP } from "./strategy";
 
 /** Pérdida total de una parada ahora mismo (calle de boxes + parada), según la bandera. */
 export function pitLoss(sess: Session, c: Car): number {
@@ -53,7 +50,8 @@ function lapModel(sess: Session, me: Car) {
   if (!mine) { mine = new Map(); cache.set(sess, mine); }
   const store = mine;
   const prof = (c: Car, comp: Compound) => {
-    const key = `${c.id}${comp}${Math.round(sess.weather.trackT / 3)}`;
+    const hw = Math.round((k.hidden.wearMult[comp] ?? 1) * 100);
+    const key = `${c.id}:${comp}:${Math.round(sess.weather.trackT / 3)}:${Math.round(sess.weather.airT / 3)}:${Math.round(sess.rubber * 5)}:${hw}`;
     let p = store.get(key);
     if (!p) {
       const sp = stintProfile(sess, c, { ...k, profile: {} }, comp);
@@ -118,6 +116,9 @@ export function stopOptions(sess: Session, me: Car): StopOption[] {
   const loss = pitLoss(sess, me);
   const at = mine.gap + loss;
   const others = rows.filter((r) => r.car !== me).sort((a, b) => a.gap - b.gap);
+  const ahead = [...others].reverse().find((r) => r.gap < at);
+  const behind = others.find((r) => r.gap >= at);
+  const pos = others.filter((r) => r.gap < at).length + 1;
   const m = lapModel(sess, me);
   const wet = sess.avgWater() > WET.si * 0.6;
   const keep = m.next(me);
@@ -126,15 +127,12 @@ export function stopOptions(sess: Session, me: Car): StopOption[] {
   for (const comp of ["S", "M", "H", "I", "W"] as Compound[]) {
     const set = avail[comp][0];
     if (!set) continue;
-    const ahead = [...others].reverse().find((r) => r.gap < at);
-    const behind = others.find((r) => r.gap >= at);
-    const pos = others.filter((r) => r.gap < at).length + 1;
     const a0 = m.setAge(me, set);
     const myLap = m.lap(me, comp, a0);
     let catchLaps: number | null = null;
     if (ahead && !wet) {
       // hueco al salir + calentar el neumático; luego se recorta lo que va más rápido
-      let gap = at - ahead.gap + OUT_LAP[comp];
+      let gap = at - ahead.gap + WARM_UP[comp];
       const rival = ahead.car;
       for (let l = 1; l <= 15; l++) {
         gap -= m.lap(rival, rival.tyres?.c ?? "M", m.age(rival) + l) - m.lap(me, comp, a0 + l);
@@ -168,31 +166,33 @@ export function undercut(sess: Session, me: Car): { defend?: UndercutCase; attac
   const i = ord.findIndex((r) => r.car === me);
   if (i < 0) return {};
   const m = lapModel(sess, me);
-  const nextComp = (c: Car): Compound => {
-    const planned = c.plan.stints[c.stops + 1]?.c;
+  const nextComp = (c: Car, isMine: boolean): Compound => {
     const avail = availableSets(c);
-    if (planned && avail[planned].length) return planned;
-    return (["M", "H", "S"] as Compound[]).find((x) => avail[x].length && x !== c.tyres?.c) ?? "M";
+    if (isMine) {
+      const planned = c.plan.stints[c.stops + 1]?.c;
+      if (planned && avail[planned].length) return planned;
+    }
+    // sin espiar el plan secreto del rival: inferir por compuestos disponibles y regla de dos compuestos
+    return (["M", "H", "S"] as Compound[]).find((x) => avail[x].length && x !== c.tyres?.c)
+      ?? (["M", "H", "S"] as Compound[]).find((x) => avail[x].length) ?? "M";
   };
   const res: { defend?: UndercutCase; attack?: UndercutCase } = {};
   const behind = ord[i + 1];
   if (behind && behind.lapsDown === ord[i].lapsDown && behind.car.tyres) {
     const b = behind.car, gapNow = behind.gap - ord[i].gap;
-    const xb = nextComp(b), xm = nextComp(me);
-    // vuelta n+1: él sale de boxes con nuevos (calentándolos) y tú das otra con los viejos;
-    // vuelta n+2: tú sales con los tuyos fríos y él ya los lleva a temperatura
+    const xb = nextComp(b, false), xm = nextComp(me, true);
     const after = gapNow + pitLoss(sess, b) - pitLoss(sess, me)
-      + (m.lap(b, xb, 0) + OUT_LAP[xb]) - m.next(me)
-      + m.lap(b, xb, 1) - (m.lap(me, xm, 0) + OUT_LAP[xm]);
+      + m.lap(b, xb, 0) - m.next(me)
+      + m.lap(b, xb, 1) - m.lap(me, xm, 0);
     res.defend = { rival: b, gapNow, after, rivalTyre: xb, myTyre: xm };
   }
   const ahead = ord[i - 1];
   if (ahead && ahead.lapsDown === ord[i].lapsDown && ahead.car.tyres) {
     const a = ahead.car, gapNow = ord[i].gap - ahead.gap;
-    const xa = nextComp(a), xm = nextComp(me);
+    const xa = nextComp(a, false), xm = nextComp(me, true);
     const after = gapNow + pitLoss(sess, me) - pitLoss(sess, a)
-      + (m.lap(me, xm, 0) + OUT_LAP[xm]) - m.next(a)
-      + m.lap(me, xm, 1) - (m.lap(a, xa, 0) + OUT_LAP[xa]);
+      + m.lap(me, xm, 0) - m.next(a)
+      + m.lap(me, xm, 1) - m.lap(a, xa, 0);
     res.attack = { rival: a, gapNow, after, rivalTyre: xa, myTyre: xm };
   }
   return res;

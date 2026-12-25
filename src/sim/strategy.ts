@@ -34,7 +34,7 @@ export interface TeamKnowledge {
 
 const MAX_AGE = 70;
 /** Calentar el juego nuevo en la vuelta de salida (s): los duros tardan más. */
-const WARM_UP: Record<Compound, number> = { S: 0.6, M: 0.9, H: 1.3, I: 0.5, W: 0.4 };
+export const WARM_UP: Record<Compound, number> = { S: 0.6, M: 0.9, H: 1.3, I: 0.5, W: 0.4 };
 
 export function buildKnowledge(truth: HiddenTyre, team: TeamDef, rng: Rng): TeamKnowledge {
   const n0 = 0.06 + ((100 - team.estrategia) / 100) * 0.3;
@@ -188,7 +188,7 @@ export function stintProfile(sess: Session, car: Car, k: TeamKnowledge, c: Compo
     let gripSum = 0, tSum = 0;
     for (const m of tr.ms) {
       const tm = msTimeAtGrip(m, 1);
-      const steps = Math.max(1, Math.round(tm / 2.0));
+      const steps = Math.max(1, Math.ceil(tm / 1.25));
       const h = tm / steps;
       for (let s = 0; s < steps; s++) {
         updateSet(set, {
@@ -381,7 +381,8 @@ function enumeratePlans(sess: Session, car: Car, k: TeamKnowledge, fromLap = 0, 
     const c0 = st.c, a0 = st.age;
     const id0 = st.own ? avail[c0][0]?.id : undefined;
     // salida: con el duro se tracciona peor y, frío, se pierden puestos en la primera vuelta; el bono de tracción del blando solo aplica a juegos frescos
-    const gridPos = Math.max(0, sess.lapOrder[0]?.indexOf(car.id) ?? 10);
+    const rawPos = sess.lapOrder[0]?.indexOf(car.id);
+    const gridPos = rawPos !== undefined && rawPos >= 0 ? rawPos : 10;
     const scBase = c0 === "S" && a0 > 2 ? 0 : (START_COST[c0] ?? 0);
     const scFront = c0 === "S" && a0 > 2 ? 0 : (START_FRONT[c0] ?? 0);
     const startCost = st.own && fromLap === 0 && (isRace || sess.kind === "SPRINT") ? (scBase + scFront * Math.max(0, 1 - gridPos / 10)) * (isRace ? 1 : SPRINT_START_K) : 0;
@@ -401,9 +402,19 @@ function enumeratePlans(sess: Session, car: Car, k: TeamKnowledge, fromLap = 0, 
       const i3 = idx(c3, c3 === c2 ? 1 : 0);
       if (!avail[c2][i2] || !avail[c3][i3] || !ruleOk([c0, c2, c3])) continue;
       const a2 = ageOf(c2, i2), a3 = ageOf(c3, i3), id2 = avail[c2][i2].id, id3 = avail[c3][i3].id;
-      for (let l1 = 4; l1 <= remain - 8; l1++) {
+      let bestL1 = 4, bestL2 = 4, bestPair = Infinity;
+      for (let l1 = 4; l1 <= remain - 8; l1 += 2) {
         const t01 = startCost + costOf(c0, a0, l1) + 2 * loss;
-        for (let l2 = 4; l1 + l2 <= remain - 4; l2++) {
+        for (let l2 = 4; l1 + l2 <= remain - 4; l2 += 2) {
+          const t = t01 + costOf(c2, a2, l2) + costOf(c3, a3, remain - l1 - l2);
+          if (t < bestPair) { bestPair = t; bestL1 = l1; bestL2 = l2; }
+          if (keep(t)) options.push({ stints: [{ c: c0, endLap: fromLap + l1, setId: id0 }, { c: c2, endLap: fromLap + l1 + l2, setId: id2 }, { c: c3, endLap: total, setId: id3 }], total: t });
+        }
+      }
+      for (let l1 = Math.max(4, bestL1 - 1); l1 <= Math.min(remain - 8, bestL1 + 1); l1++) {
+        const t01 = startCost + costOf(c0, a0, l1) + 2 * loss;
+        for (let l2 = Math.max(4, bestL2 - 1); l2 <= Math.min(remain - 4 - l1, bestL2 + 1); l2++) {
+          if (l1 % 2 === 0 && l2 % 2 === 0) continue;
           const t = t01 + costOf(c2, a2, l2) + costOf(c3, a3, remain - l1 - l2);
           if (keep(t)) options.push({ stints: [{ c: c0, endLap: fromLap + l1, setId: id0 }, { c: c2, endLap: fromLap + l1 + l2, setId: id2 }, { c: c3, endLap: total, setId: id3 }], total: t });
         }
@@ -696,9 +707,11 @@ export function aiDecide(sess: Session, car: Car, adviceOnly = false): string | 
   const needRule = sess.kind === "RACE" && !ruleSatisfied(car);
   const fresh = car.tyres.laps < 10 || car.lastPitLap >= done - 8;
 
-  // aprende en carrera: compara el desgaste de ESTE stint con el que esperaba y replanifica
+  // aprende en carrera: compara el desgaste de ESTE stint (solo vueltas en verde) con el esperado
   const n = car.tyres.laps - car.stintL0;
-  if (n >= 4 && done - car.learnedLap >= 3 && !adviceOnly) {
+  if (!adviceOnly && sess.flag === "green") car.stintGreenLaps = (car.stintGreenLaps ?? 0) + 1;
+  const nGreen = car.stintGreenLaps ?? n;
+  if (n >= 4 && nGreen >= Math.max(3, n * 0.75) && done - car.learnedLap >= 3 && !adviceOnly) {
     const p = stintProfile(sess, car, k, cur);
     let a0 = 0;
     while (a0 < MAX_AGE - 1 && p.wear[a0] < car.stintW0) a0++;
@@ -822,7 +835,7 @@ export function aiDecide(sess: Session, car: Car, adviceOnly = false): string | 
       // más o menos la mitad de los de detrás se quedará fuera; recuperar cada puesto cuesta según el circuito
       const posCost = 0.5 * behind * 0.7 * sess.passHard;
       const gain = stay.total! - (pit.total! + lossNow + posCost) + sess.rng.gauss(0, (1 - sharp) * 5);
-      if (gain > 1.5 && sess.rng.chance(0.55 + 0.45 * sharp)) { box = true; why = `${sess.flag === "sc" ? "SC" : "VSC"} (+${gain.toFixed(0)} s)`; say = `con el coche de seguridad${sess.flag === "vsc" ? " virtual" : ""} la parada sale barata`; }
+      if (gain > 1.5 && (done >= 10 || wear > 0.18 || needRule) && sess.rng.chance(0.55 + 0.45 * sharp)) { box = true; why = `${sess.flag === "sc" ? "SC" : "VSC"} (+${gain.toFixed(0)} s)`; say = `con el coche de seguridad${sess.flag === "vsc" ? " virtual" : ""} la parada sale barata`; }
     }
     if (!box && needRule && left < 25) { box = true; why = "SC regla"; say = "falta el segundo compuesto y ahora la parada sale barata"; }
   }
@@ -836,7 +849,7 @@ export function aiDecide(sess: Session, car: Car, adviceOnly = false): string | 
         const eff = sess.gapBetween(car, o) - lossGreen; // lo que le quedaría de ventaja si para ahora
         if (eff < -1.5 || eff > 3.5) continue;
         if (!sess.rng.chance(sharp)) break;
-        if (eff > 0.4 + freshGain()) { box = true; why = "cubrir undercut"; say = `${o.d.abrev} acaba de parar y nos puede pasar en boxes: hay que cubrirle`; }
+        if (eff > 0.4) { box = true; why = "cubrir undercut"; say = `${o.d.abrev} acaba de parar y nos puede pasar en boxes: hay que cubrirle`; }
         else if (!adviceOnly && roomLaps >= 3 && plannedEnd - done < Math.min(4, roomLaps) && plannedEnd + 3 < total - 4) {
           // ya está perdida: tres o cuatro vueltas más (las que aguanten las gomas) para tenerlas mejores que él al final
           car.plan.stints[car.stops] = { ...car.plan.stints[car.stops], endLap: done + Math.min(4, roomLaps) };
@@ -919,7 +932,6 @@ const PUSH_WEAR = [0.74, 0.87, 1, 1.12, 1.25].map((x) => Math.pow(x, 1.6));
  */
 export function aiModes(sess: Session, car: Car, left: number) {
   if (!car.tyres) return;
-  const fuelLaps = car.fuel / sess.fuelLap(car);
   const sp = COMPOUNDS[car.tyres.c];
   const wear = setWear(car.tyres);
   const stint = car.plan.stints[car.stops];
@@ -955,8 +967,11 @@ export function aiModes(sess: Session, car: Car, left: number) {
   // --- lo que se puede permitir: el ritmo más alto con el que las gomas llegan al final de la tanda
   let cap = 4;
   const n = car.tyres.laps - car.stintL0;
+  car.stintPushSum = (car.stintPushSum ?? 0) + PUSH_WEAR[car.push];
+  car.stintPushLaps = (car.stintPushLaps ?? 0) + 1;
+  const avgPush = car.stintPushSum / Math.max(1, car.stintPushLaps);
   if (toEnd > 0 && DRY.includes(car.tyres.c)) {
-    const rate = n >= 3 ? ((wear - car.stintW0) / n) / PUSH_WEAR[car.push] : baseWear(car.tyres.c) * 0.9;
+    const rate = n >= 3 ? ((wear - car.stintW0) / n) / avgPush : baseWear(car.tyres.c) * 0.9;
     const limit = sp.cliff - (toEnd > 8 ? 0.03 : 0);
     while (cap > 0 && wear + rate * PUSH_WEAR[cap] * toEnd > limit) cap--;
     // a un par de vueltas de parar, lo que quede se puede gastar
@@ -968,15 +983,18 @@ export function aiModes(sess: Session, car: Car, left: number) {
   let push = Math.min(want, cap);
   // con las gomas justas y nadie cerca no se regala nada; pero defendiendo posición se aguanta el ritmo normal
   if (cap < 2 && (gapB < 0.8 || gapA < 0.8) && toEnd <= 10) push = Math.max(push, Math.min(2, cap + 1));
-  if (fuelLaps < left + 0.3) push = Math.min(push, 1);
-  if (fuelLaps < left - 0.5) push = 0;
+  // la IA reserva 0,35 kg para superar la muestra FIA post-carrera (>= 0,25 kg) y mide las vueltas exactas restantes
+  const remLaps = Math.max(0, sess.laps - car.s / sess.L);
+  const fuelSafe = Math.max(0, car.fuel - 0.35) / sess.fuelLap(car);
+  if (fuelSafe < remLaps + 0.3) push = Math.min(push, 1);
+  if (fuelSafe < remLaps - 0.1) push = 0;
   // una avería que avisa: a cuidarla para llegar (motor en Ahorro y levantando)
   if (car.fault) push = Math.min(push, car.fault.lvl > 0.7 ? 0 : 1);
   if (!car.player || car.autoPush || sess.autoPlayers) car.push = push;
   if (!car.player || sess.autoPlayers) {
     // motor: a tope solo en plena pelea y con combustible de sobra (castiga la fiabilidad)
     const fight = (gapA < 0.7 && !cooling) || gapB < 0.7;
-    car.engine = fuelLaps < left - 0.3 ? 0 : fight && fuelLaps > left + 0.8 && sess.flag === "green" ? 2 : 1;
+    car.engine = fuelSafe < remLaps + 0.1 ? 0 : fight && fuelSafe > remLaps + 0.8 && sess.flag === "green" ? 2 : 1;
     if (car.fault) car.engine = 0;
   }
   // órdenes de equipo: si el compañero viene pegado y es claramente más rápido (otra estrategia, gomas mucho más

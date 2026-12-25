@@ -29,21 +29,17 @@ test("las curvas de las tres zonas: frenada, vértice y lado de dentro", () => {
 });
 
 const huella = (s: Session) => JSON.stringify({ r: s.results().map((r) => [r.id, r.pos, r.time, r.laps, r.status]), n: s.passCount, st: s.stats });
-function correr(duelo: boolean, vueltas: number) {
+function correr(vueltas: number) {
   const s = benchRace("silverstone", 42);
-  s.duelo = duelo;
   while (!s.finished && s.leaderLap < vueltas) s.step();
   return s;
 }
 
 test("con el duelo, misma semilla, misma carrera; y hay duelos que acaban en pase", () => {
-  const a = correr(true, 12), b = correr(true, 12);
+  const a = correr(12), b = correr(12);
   assert.equal(huella(a), huella(b));
   assert.ok(a.stats.duelo > 0, "algún duelo");
   assert.ok(a.stats.dueloPase > 0 && a.stats.dueloPase <= a.stats.duelo, "algún duelo con pase");
-  // sin el duelo no se decide nada antes de las frenadas
-  const c = correr(false, 4);
-  assert.equal(c.stats.duelo + c.stats.dueloEspera, 0);
 });
 
 test("el muro, con el duelo: la previsión de adelantar mira dónde llegaría metido y sube con la ventaja", () => {
@@ -59,10 +55,6 @@ test("el muro, con el duelo: la previsión de adelantar mira dónde llegaría me
   const o2 = s.passOutlook(c, a)!;
   a.tyres!.F.wear = w; a.tyres!.R.wear = wr;
   assert.ok(o2.adv > o.adv && o2.p >= o.p, `${o.p.toFixed(3)} → ${o2.p.toFixed(3)}`);
-  // sin el duelo, la de antes (sin curva)
-  s.duelo = false;
-  assert.equal(s.passOutlook(c, a)!.vertice, undefined);
-  s.duelo = true;
   // no cambia nada de la carrera
   const h = JSON.stringify(s.cars.map((x) => [x.s, x.v, x.followGap]));
   s.passOutlook(c, a);

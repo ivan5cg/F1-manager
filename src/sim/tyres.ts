@@ -137,6 +137,7 @@ export function applyNomination(cs?: readonly string[] | null, inter?: string | 
   const key = `${cs?.join(",") ?? ""}|${it}`;
   if (key === nominated) return;
   nominated = key;
+  gripRef = 0;
   Object.assign(COMPOUNDS.I, GENERIC.I, INTERMEDIOS[it]);
   for (const c of DRY) Object.assign(COMPOUNDS[c], GENERIC[c], { pirelli: undefined });
   // tres compuestos distintos de la gama; se ordenan de duro a blando por si el JSON los trae en otro orden
