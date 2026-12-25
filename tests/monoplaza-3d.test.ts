@@ -3,6 +3,17 @@ import test from "node:test";
 // @ts-ignore El proyecto usa Three sin declaraciones de tipos.
 import * as THREE from "three";
 import { carGeometry, extractCarFromGltf, wheelGeometry } from "../src/ui/car3d";
+import { VINILOS } from "../src/ui/libreasReales";
+
+test("los vinilos y los cuatro dorsales caben en la segunda lámina sin solaparse", () => {
+  const rects = Object.entries(VINILOS);
+  for (const [i, [nombre, [x, y, w, h]]] of rects.entries()) {
+    assert.ok(x >= 0 && y >= 0 && w > 0 && h > 0 && x + w <= 1024 && y + h <= 512, nombre);
+    for (const [otro, [u, v, ancho, alto]] of rects.slice(i + 1)) {
+      assert.ok(x + w <= u || u + ancho <= x || y + h <= v || v + alto <= y, nombre + " y " + otro);
+    }
+  }
+});
 
 test("las ruedas conservan el presupuesto de triángulos y los atributos de carrera", () => {
   for (const hi of [false, true]) {

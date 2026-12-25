@@ -43,10 +43,10 @@ function carbonFrontWing(g: G, top: boolean, accent?: string, tipCol?: string) {
 }
 
 /** Dorsal de competición sobre el morro (arriba) o la aleta dorsal (costado). */
-function raceNumber(g: G, top: boolean, num: string, col: string, outlineCol?: string, frontal = false) {
+function raceNumber(g: G, top: boolean, num: string, col: string, outlineCol?: string) {
   g.save();
   if (top) {
-    g.translate(1.9, 0); g.rotate(frontal ? -Math.PI / 2 : Math.PI / 2); g.scale(0.0016, 0.0016);
+    g.translate(1.9, 0); g.rotate(Math.PI / 2); g.scale(0.0016, 0.0016);
   } else {
     g.translate(-1.26, 0.87); g.scale(0.0018, -0.0018);
   }
@@ -80,8 +80,18 @@ function drawBull(g: G, cx: number, cy: number, sc: number, dir: number, col: st
   g.restore();
 }
 
+function rotulo(g: G, nombre: string, ancho: number, color = "#fffefa") {
+  return () => {
+    g.fillStyle = color;
+    g.font = (nombre === "VELTRA" ? "italic 900 " : "bold ") + "100px Arial, sans-serif";
+    g.textBaseline = "middle"; g.textAlign = "center";
+    g.scale(ancho / g.measureText(nombre).width, 0.013);
+    g.fillText(nombre, 0, 4);
+  };
+}
+
 /** Vinilos propios para las marcas del juego. Cada dibujo ocupa una unidad de alto. */
-function vinilosItalia(g: G, top: boolean, lado: number) {
+export function pintarVinilosItalia(g: G, dorsales: string[]) {
   const blanco = "#fffefa", azul = "#0063b1", tinta = "#131821";
   function nimbo() {
     g.fillStyle = azul; g.beginPath(); g.arc(0, 0, 0.5, 0, 2 * Math.PI); g.fill();
@@ -98,50 +108,51 @@ function vinilosItalia(g: G, top: boolean, lado: number) {
       g.rotate(Math.PI / 4);
     }
   }
-  function rotulo(nombre: string, ancho: number, color = blanco) {
-    return () => {
-      g.fillStyle = color;
-      g.font = (nombre === "VELTRA" ? "italic 900 " : "bold ") + "100px Arial, sans-serif";
-      g.textBaseline = "middle"; g.textAlign = "center";
-      g.scale(ancho / g.measureText(nombre).width, 0.013);
-      g.fillText(nombre, 0, 4);
-    };
-  }
-  function poner(x: number, v: number, alto: number, dibujar: () => void, giro = 0) {
-    g.save(); g.translate(x, v);
-    if (top) g.rotate(giro);
-    else g.scale(lado, -1);
-    g.scale(alto, alto); dibujar(); g.restore();
-  }
-  if (top) {
-    poner(1.48, 0, 0.19, nimbo, -Math.PI / 2);
-    poner(2.23, 0, 0.135, lumen);
-    sym(s => {
-      const giro = s > 0 ? 0 : Math.PI;
-      poner(0.22, s * 0.54, 0.105, rotulo("TAIGA", 3.8), giro);
-    });
-  } else {
-    // Reservar el espacio vacío por encima del morro para dos vinilos de ala.
-    // El material los proyecta sobre cada plano sin repetirlos en las derivas.
+  // Segunda mitad del atlas. Dejar un margen transparente en cada recuadro
+  // para el filtrado entre niveles. Los dos pilotos comparten todos los rótulos.
+  function sello(id: keyof typeof VINILOS, dibujar: () => void, alto: number) {
+    const [x, y, w, h] = VINILOS[id];
     g.save();
-    g.fillStyle = lado > 0 ? "#da0e23" : "#12141a";
-    g.fillRect(0.65, 1.06, 2.45, 0.24);
-    g.translate(1.875, 1.18); g.scale(0.16, lado > 0 ? -0.134 : -0.148);
-    if (lado > 0) rotulo("VELTRA", 11.6)();
-    else rotulo("KORU", 10)();
-    g.restore();
-    poner(-0.25, 0.899, 0.245, nimbo);
-    poner(-0.56, 0.846, 0.057, rotulo("NIMBO", 4, tinta));
-    poner(-0.68, 0.485, 0.129, rotulo("VELTRA", 5.15));
-    poner(-0.12, 0.462, 0.218, lumen);
-    poner(0.295, 0.49, 0.085, rotulo("KORU", 3.65));
-    poner(-2.17, 0.82, 0.088, rotulo("ORVANE", 4.65));
-    poner(1.37, 0.51, 0.073, rotulo("SELNA", 4.1));
+    g.beginPath(); g.rect(x, y, w, h); g.clip();
+    g.translate(x + w / 2, y + h / 2); g.scale(alto, alto);
+    dibujar(); g.restore();
   }
+  function numero(num: string, frontal: boolean) {
+    g.font = "italic 900 144px 'Titillium Web', 'Arial Narrow', sans-serif";
+    g.textAlign = "center"; g.textBaseline = "middle";
+    g.scale(Math.min(1, 202 / g.measureText(num).width), 1);
+    if (frontal) {
+      g.lineWidth = 18; g.lineJoin = "round"; g.strokeStyle = tinta;
+      g.strokeText(num, 0, 7);
+    }
+    g.fillStyle = frontal ? blanco : "#e50920";
+    g.fillText(num, 0, 7);
+  }
+  dorsales.forEach((num, i) => {
+    sello(i ? "frente2" : "frente1", () => numero(num, true), 1);
+    sello(i ? "lado2" : "lado1", () => numero(num, false), 1);
+  });
+  sello("azul", nimbo, 176);
+  sello("sol", lumen, 176);
+  sello("veltra", rotulo(g, "VELTRA", 5.15), 88);
+  sello("nimbo", rotulo(g, "NIMBO", 4, tinta), 54);
+  sello("koru", rotulo(g, "KORU", 3.65), 60);
+  sello("taiga", rotulo(g, "TAIGA", 3.8), 72);
+  sello("orvane", rotulo(g, "ORVANE", 4.65), 64);
+  sello("selna", rotulo(g, "SELNA", 4.1), 66);
 }
 
+// Píxeles dentro de la lámina de 1024 × 512. La misma tabla alimenta Canvas y GLSL.
+export const VINILOS = {
+  frente1: [0, 0, 256, 192], frente2: [256, 0, 256, 192],
+  lado1: [512, 0, 256, 192], lado2: [768, 0, 256, 192],
+  azul: [0, 192, 192, 192], sol: [192, 192, 192, 192],
+  veltra: [384, 192, 512, 128], nimbo: [384, 320, 256, 96], koru: [640, 320, 256, 96],
+  taiga: [0, 384, 320, 128], orvane: [320, 416, 352, 96], selna: [672, 416, 320, 96],
+} as const;
+
 export interface RealLivery {
-  paint(g: G, top: boolean, side: number, dorsal?: string): void;
+  paint(g: G, top: boolean, side: number): void;
   noPod?: boolean;
 }
 
@@ -173,8 +184,8 @@ export const REAL_LIVERIES: Record<string, RealLivery> = {
 
   // SF-26 de presentación. Decoración propia con patrocinadores ficticios.
   ferrari: {
-    paint(g, top, side, dorsal = "16") {
-      const rojo = "#ed1024", blanco = "#fffdf7", carbono = "#141519";
+    paint(g, top, side) {
+      const rojo = "#e2081c", blanco = "#faf9f5", carbono = "#141519";
       g.fillStyle = rojo; g.fillRect(-4, -2, 8, 4);
       if (top) {
         sym((s) => {
@@ -193,12 +204,6 @@ export const REAL_LIVERIES: Record<string, RealLivery> = {
           line(g, mir([[2.59, 0.18], [2.4, 0.44], [2.33, 0.71]], s), 0.023, rojo);
           line(g, mir([[2.99, 0.19], [2.88, 0.45], [2.79, 0.72]], s), 0.012, blanco);
         });
-        // Tricolore transversal en la nariz.
-        ["#008555", blanco, rojo].forEach((color, i) => {
-          g.fillStyle = color; g.fillRect(2.48, (i - 1.5) * 0.056, 0.055, 0.056);
-        });
-        // Se lee desde delante del coche, con la punta del morro hacia abajo.
-        raceNumber(g, true, dorsal, blanco, carbono, true);
       } else {
         const borde: Pt[] = [[-1.88, 0.61], [-1.22, 0.705], [-0.32, 0.76], [0.13, 0.635],
           [0.64, 0.56], [1.03, 0.58], [1.24, 0.67]];
@@ -208,19 +213,20 @@ export const REAL_LIVERIES: Record<string, RealLivery> = {
         const bajos: Pt[] = [[-1.84, 0.27], [-1.1, 0.22], [-0.5, 0.225], [0.23, 0.31], [0.68, 0.44]];
         shape(g, [...bajos, [0.68, 0], [-1.84, 0]], carbono, true);
         line(g, bajos, 0.016, "#ff5860");
-        line(g, [[-1.26, 0.294], [-0.46, 0.305], [0.42, 0.357]], 0.018, blanco);
         floorEdge(g, false);
         g.fillStyle = carbono; g.fillRect(-2.8, 0.42, 0.9, 0.8);
         g.fillStyle = rojo; g.fillRect(-2.8, 0.89, 0.9, 0.2);
         line(g, [[-2.45, 0.68], [-2.16, 0.69], [-1.87, 0.76]], 0.024, rojo);
         shape(g, [[2.08, 0.03], [2.32, 0.365], [2.74, 0.25], [3.1, 0.15], [3.1, 0.03]], carbono, true);
         line(g, [[2.34, 0.29], [2.62, 0.215], [2.99, 0.143]], 0.029, rojo);
-        // El dorsal se lee desde fuera en los dos costados.
-        g.save(); g.translate(-0.845, 0.806); g.scale(side, 1); g.translate(1.26, -0.87);
-        raceNumber(g, false, dorsal, rojo);
+        // Vinilos de los alerones en el espacio libre sobre el morro.
+        g.save();
+        g.fillStyle = side > 0 ? "#da0e23" : "#12141a";
+        g.fillRect(0.65, 1.06, 2.45, 0.24);
+        g.translate(1.875, 1.18); g.scale(0.16, side > 0 ? -0.134 : -0.148);
+        rotulo(g, side > 0 ? "VELTRA" : "KORU", side > 0 ? 11.6 : 10)();
         g.restore();
       }
-      vinilosItalia(g, top, side);
     },
   },
 

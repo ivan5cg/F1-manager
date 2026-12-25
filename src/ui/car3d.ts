@@ -7,7 +7,7 @@ import * as THREE from "three";
 import { toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import { BRANDS, FONT, LIV_STYLES } from "./livery";
-import { REAL_LIVERIES } from "./libreasReales";
+import { REAL_LIVERIES, VINILOS, pintarVinilosItalia } from "./libreasReales";
 export { BRANDS, FONT, LIV_STYLES, LIV_NAMES } from "./livery";
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -338,7 +338,7 @@ const LIV_STYLE = { mercedes: "degradado", ferrari: "bandas", redbull: "rayo", m
 const THIRD = { mercedes: "#c9ced6", ferrari: "#ffd400", redbull: "#d8242c", mclaren: "#3a7be8", racingbulls: "#d8242c", alpine: "#ffffff", haas: "#16181c", audi: "#16181c", williams: "#0a2342", astonmartin: "#16181c", cadillac: "#c8a24a" };
 const liveryCanvasCache = new Map();
 export function liveryTexture(teams, size = 2048) {
-  // Dos franjas de 1024 × 512 para los dorsales. En móvil se apilan y en PC
+  // Una franja de pintura y otra de vinilos de 1024 × 512. En móvil se apilan y en PC
   // van en paralelo. Se conserva un solo muestreador y el mismo número de mallas.
   const especial = teams.slice(0, 16).findIndex(tm => tm.id === "ferrari" && !tm.librea?.estilo && !tm.librea?.marcas?.length);
   const dorsales = [0, 1].map(i => String(teams[especial]?.pilotos?.[i]?.numero ?? [16, 44][i]));
@@ -365,19 +365,20 @@ export function liveryTexture(teams, size = 2048) {
   teams.forEach((tm, ti) => {
     if (ti >= 16) return;
     if (ti === especial) {
-      dorsales.forEach((dorsal, i) => {
-        const x = (i % columnas) * 1024, y = base + Math.floor(i / columnas) * 512;
-        for (let reg = 0; reg < 3; reg++) {
-          const top = reg === 2, h = top ? 128 : 192;
-          const sx = 1024 / (LIV_X1 - LIV_X0), sy = top ? h / (2 * LIV_Z) : h / LIV_Y1;
-          const fila = y + reg * 192;
-          g.save(); g.beginPath(); g.rect(x, fila, 1024, h); g.clip();
-          g.setTransform(sx, 0, 0, top ? sy : -sy, x - LIV_X0 * sx, fila + (top ? h / 2 : h));
-          REAL_LIVERIES.ferrari.paint(g, top, reg === 1 ? -1 : 1, dorsal);
-          paintCarDetails(g, top);
-          g.restore();
-        }
-      });
+      for (let reg = 0; reg < 3; reg++) {
+        const top = reg === 2, h = top ? 128 : 192;
+        const sx = 1024 / (LIV_X1 - LIV_X0), sy = top ? h / (2 * LIV_Z) : h / LIV_Y1;
+        const fila = base + reg * 192;
+        g.save(); g.beginPath(); g.rect(0, fila, 1024, h); g.clip();
+        g.setTransform(sx, 0, 0, top ? sy : -sy, -LIV_X0 * sx, fila + (top ? h / 2 : h));
+        REAL_LIVERIES.ferrari.paint(g, top, reg === 1 ? -1 : 1);
+        paintCarDetails(g, top);
+        g.restore();
+      }
+      g.save();
+      g.translate(columnas === 2 ? 1024 : 0, base + (columnas === 2 ? 0 : 512));
+      pintarVinilosItalia(g, dorsales);
+      g.restore();
       return;
     }
     const ox = (ti % 4) * tile, oy = Math.floor(ti / 4) * tile;
@@ -571,10 +572,52 @@ export function paintDesign(g, st, top, c1, c2, c3) {
       break;
   }
 }
+const rectVinilo = id => "vec4(" + VINILOS[id].map(v => v.toFixed(1)).join(",") + ")";
 export const LIV_GLSL = `
 uniform sampler2D uLiv;
 uniform vec4 uAtlas;
-vec3 liveryAt(vec3 p, vec3 n, float indice){
+// Cada vinilo se proyecta en su propio plano. El ancho y el alto están en metros.
+vec2 sello(vec2 local, vec2 tam, vec4 rect) {
+  vec2 q = local / tam + 0.5;
+  if (any(greaterThan(abs(q - 0.5), vec2(0.48)))) return vec2(-1.0);
+  return rect.xy + q * rect.zw;
+}
+vec4 viniloItalia(vec3 p, float lado, bool segundo, vec2 origen, vec2 escala) {
+  // El nivel de detalle depende de la superficie, no del salto de coordenadas
+  // al cambiar de recuadro. Así no se mezclan las tintas de vinilos vecinos.
+  float huella = max(length(dFdx(p)), length(dFdy(p)));
+  if (huella > 0.095) return vec4(0.0);
+  vec2 px;
+  float z = abs(p.z);
+  if (p.x > 1.32 && p.x < 2.37 && z < 0.132 && p.y > 0.18) {
+    vec2 frente = vec2(-p.z, p.x);
+    if (p.x < 1.68) px = sello(frente - vec2(0, 1.48), vec2(0.207), ${rectVinilo("azul")});
+    else if (p.x > 2.08) px = sello(frente - vec2(0, 2.23), vec2(0.147), ${rectVinilo("sol")});
+    else px = sello(frente - vec2(0, 1.9), vec2(0.274, 0.211), segundo ? ${rectVinilo("frente2")} : ${rectVinilo("frente1")});
+  } else if (p.y > 0.715 && p.x > -1.05 && p.x < -0.07 && z < 0.25) {
+    if (p.x < -0.69) px = sello(vec2(lado * (p.x + 0.845), 0.805 - p.y), vec2(0.283, 0.196), segundo ? ${rectVinilo("lado2")} : ${rectVinilo("lado1")});
+    else if (p.x < -0.414) px = sello(vec2(lado * (p.x + 0.56), 0.846 - p.y), vec2(0.27, 0.101), ${rectVinilo("nimbo")});
+    else px = sello(vec2(lado * (p.x + 0.25), 0.895 - p.y), vec2(0.239), ${rectVinilo("azul")});
+  } else if (p.x > -1.1 && p.x < 0.56 && p.y > 0.32 && p.y < 0.7 && z > 0.24) {
+    if (p.y > 0.568 && p.x > -0.02) px = sello(vec2(lado * (p.x - 0.22), z - 0.54), vec2(0.467, 0.187), ${rectVinilo("taiga")});
+    else if (p.x < -0.302) px = sello(vec2(lado * (p.x + 0.68), 0.485 - p.y), vec2(0.75, 0.188), ${rectVinilo("veltra")});
+    else if (p.x < 0.093) px = sello(vec2(lado * (p.x + 0.12), 0.462 - p.y), vec2(0.238, 0.20), ${rectVinilo("sol")});
+    else px = sello(vec2(lado * (p.x - 0.295), 0.49 - p.y), vec2(0.363, 0.136), ${rectVinilo("koru")});
+  } else if (p.x < -1.88 && p.y > 0.72 && z > 0.47) {
+    px = sello(vec2(lado * (p.x + 2.17), 0.82 - p.y), vec2(0.484, 0.132), ${rectVinilo("orvane")});
+  } else if (p.x > 1.12 && p.x < 1.61 && p.y > 0.43 && z > 0.13) {
+    px = sello(vec2(lado * (p.x - 1.37), 0.51 - p.y), vec2(0.354, 0.106), ${rectVinilo("selna")});
+  } else return vec4(0.0);
+  if (px.x < 0.0) return vec4(0.0);
+  vec2 inicio = origen + (escala.x > 0.5 ? vec2(0.0, escala.y) : vec2(escala.x, 0.0));
+  vec2 uv = inicio + (px / vec2(1024, 512)) * escala;
+  float nivel = clamp(log2(max(1.0, huella * 600.0)), 0.0, 3.0);
+  vec4 tinta = textureLod(uLiv, vec2(uv.x, 1.0 - uv.y), nivel);
+  tinta.a *= 1.0 - smoothstep(0.035, 0.095, huella);
+  return tinta;
+}
+vec3 liveryAt(vec3 p, vec3 n, float indice, out float vinilo){
+  vinilo = 0.0;
   float cell = floor(indice + 0.1);
   float cy = floor((cell + 0.5) / 4.0); vec2 c = vec2(floor(cell + 0.5) - 4.0 * cy, cy);
   float u = clamp((p.x - ${LIV_X0.toFixed(2)}) / ${(LIV_X1 - LIV_X0).toFixed(2)}, 0.002, 0.998);
@@ -585,9 +628,8 @@ vec3 liveryAt(vec3 p, vec3 n, float indice){
   vec2 escala = vec2(0.25, 0.25 * uAtlas.y);
   vec2 origen = c * escala;
   if (detalle) {
-    float segundo = step(0.2, indice - cell);
     escala = uAtlas.zw;
-    origen = vec2(0.0, uAtlas.y) + segundo * (escala.x > 0.5 ? vec2(0.0, escala.y) : vec2(escala.x, 0.0));
+    origen = vec2(0.0, uAtlas.y);
   }
   // Los vinilos del Ferrari se leen en la dirección del espectador. Combinar
   // altura y profundidad sigue la inclinación del flap incluso con DRS abierto.
@@ -624,7 +666,34 @@ vec3 liveryAt(vec3 p, vec3 n, float indice){
     if (z > (p.x > 0.0 ? 0.215 : 0.19) && p.y > 0.18 && p.y < 0.55 &&
         ((p.x > 1.32 && p.x < 2.13) || (p.x < -1.42 && p.x > -2.04))) return vec3(0.008);
   }
-  return mix(side, topc, peso);
+  if (!detalle) return mix(side, topc, peso);
+  // Los perfiles finos se trazan sobre la chapa en metros. Suavizar el borde
+  // según el tamaño de un píxel evita escalones en el morro y el pontón.
+  vec3 blanco = vec3(0.956, 0.947, 0.913);
+  vec3 rojo = vec3(0.761, 0.0024, 0.0116);
+  if (p.x > 0.98 && p.x < 1.33 && z < 0.29) {
+    float borde = p.x - 1.24 + 2.95 * z * z;
+    float aa = max(fwidth(borde), 0.0005);
+    vec3 arco = mix(blanco, rojo, smoothstep(-aa, aa, borde));
+    arco = mix(arco, vec3(0.008), 1.0 - smoothstep(0.007 - aa, 0.007 + aa, abs(borde)));
+    topc = mix(topc, arco, smoothstep(0.98, 1.1, p.x) * (1.0 - smoothstep(1.27, 1.33, p.x)));
+  }
+  if (p.x > 2.4 && p.x < 2.62 && z < 0.115) {
+    float aa = max(0.0005, max(fwidth(p.x), fwidth(p.z)));
+    float caja = max(abs(p.x - 2.5075) - 0.0275, z - 0.084);
+    vec3 bandera = mix(vec3(0.0, 0.235, 0.091), blanco, smoothstep(-0.028 - aa, -0.028 + aa, p.z));
+    bandera = mix(bandera, rojo, smoothstep(0.028 - aa, 0.028 + aa, p.z));
+    topc = mix(topc, bandera, 1.0 - smoothstep(-aa, aa, caja));
+  }
+  if (p.x > -1.26 && p.x < 0.42 && p.y < 0.4) {
+    float trazo = abs(p.y - 0.294 - 0.023 * (p.x + 1.26) * (p.x + 1.26));
+    float aa = max(fwidth(trazo), 0.0005);
+    side = mix(side, blanco, 1.0 - smoothstep(0.008 - aa, 0.008 + aa, trazo));
+  }
+  vec3 base = mix(side, topc, peso);
+  vec4 tinta = viniloItalia(p, 1.0 - 2.0 * left, indice - cell > 0.2, origen, escala);
+  vinilo = tinta.a;
+  return mix(base, tinta.rgb, tinta.a);
 }`;
 // Carrocería: pintura con barniz (dos capas de brillo) que refleja el cielo. La geometría mezcla pintura, fibra de
 // carbono, casco y luz trasera: vPaint dice cuánto de pintura tiene cada punto y el resto sale mate y sin barniz.
@@ -760,7 +829,8 @@ if (vHelm > 0.5) {
   vec3 cristal = mix(vec3(0.012, 0.026, 0.055), vec3(0.16, 0.32, 0.43), smoothstep(-0.09, 0.41, y));
   diffuseColor.rgb = mix(mix(esmalte, vec3(0.008), marco), cristal, visor);
 }
-if (vPaint > 0.5) diffuseColor.rgb = liveryAt(vLP, nL, vLiv) * vShade;
+float vinilo = 0.0;
+if (vPaint > 0.5) diffuseColor.rgb = liveryAt(vLP, nL, vLiv, vinilo) * vShade;
 isCarb = (1.0 - vPaint) * (1.0 - step(0.5, vHelm)) * (1.0 - step(0.06, diffuseColor.r + diffuseColor.g + diffuseColor.b));
 float isHaloZone = step(0.76, vLP.y) * step(-0.45, vLP.x) * step(vLP.x, 1.32) * (1.0 - step(0.36, abs(vLP.z))) * (1.0 - step(0.5, vHelm));
 float isPodCarb = step(-0.35, vLP.x) * step(vLP.x, 0.92) * step(0.32, abs(vLP.z)) * step(0.50, vLP.y) * (1.0 - step(0.5, vHelm));
@@ -789,9 +859,30 @@ if (vPaint > 0.5) {
   diffuseColor.rgb *= lowAO * underCut;
 }
 drop = uDrops > 0.01 ? dropsAt(vLP, nL) * uDrops : vec2(0.0); diffuseColor.rgb *= 1.0 - 0.3 * drop.x;`)
-    .replace("#include <roughnessmap_fragment>", "float pRough = mix(abs(vLiv - uAtlas.x) < 0.5 ? 0.24 : 0.14, 0.42, vMatte); float baseR = mix(mix(0.64, 0.50 + 0.16 * (1.0 - cw), isCarb), pRough, pintura); baseR = mix(baseR, mix(0.12, 0.06, visor), step(0.5, vHelm)); float roughnessFactor = mix(baseR, 0.04, drop.x);")
-    .replace("#include <metalnessmap_fragment>", "float pMetal = mix(0.20, 0.10, vMatte); float metalnessFactor = mix(max(pMetal * pintura, 0.08 * isCarb), 0.85, visor);")
-    .replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>\nfloat pCoat = mix(abs(vLiv - uAtlas.x) < 0.5 ? 0.62 : 1.0, 0.22, vMatte); material.clearcoat *= max(mix((0.10 + 0.12 * vNearCar) * isCarb, pCoat, pintura), step(0.5, vHelm));")
+    .replace("#include <roughnessmap_fragment>", `
+      // Pigmento, vinilo satinado y barniz transparente. El grano va fijado
+      // al coche y se desvanece en cuanto la cámara deja de resolverlo.
+      bool lacado = abs(vLiv - uAtlas.x) < 0.5 && pintura > 0.5;
+      float grano = 0.0;
+      if (lacado) {
+        float cerca = 1.0 - smoothstep(0.0015, 0.005, length(fwidth(vLP)));
+        if (cerca > 0.0) {
+          vec3 celda = floor(vLP * 480.0);
+          grano = (dH(celda.xy + celda.z * vec2(0.37, 0.73)) - 0.5) * cerca * (1.0 - vinilo);
+        }
+        diffuseColor.rgb *= 1.0 + 0.055 * grano;
+      }
+      float pRough = lacado ? mix(0.32 + 0.055 * grano, 0.42, vinilo) : mix(0.14, 0.42, vMatte);
+      float baseR = mix(mix(0.64, 0.50 + 0.16 * (1.0 - cw), isCarb), pRough, pintura);
+      baseR = mix(baseR, mix(0.12, 0.06, visor), step(0.5, vHelm));
+      float roughnessFactor = mix(baseR, 0.04, drop.x);`)
+    .replace("#include <metalnessmap_fragment>", `
+      float pMetal = lacado ? mix(0.085, 0.01, vinilo) : mix(0.20, 0.10, vMatte);
+      float metalnessFactor = mix(max(pMetal * pintura, 0.08 * isCarb), 0.85, visor);`)
+    .replace("#include <lights_physical_fragment>", `#include <lights_physical_fragment>
+      float pCoat = lacado ? mix(0.45, 0.21, vinilo) : mix(1.0, 0.22, vMatte);
+      if (lacado) material.clearcoatRoughness = mix(mix(0.19 + 0.032 * grano, 0.24, vinilo), 0.04, drop.x);
+      material.clearcoat *= max(mix((0.10 + 0.12 * vNearCar) * isCarb, pCoat, pintura), step(0.5, vHelm));`)
     .replace("vec3 totalEmissiveRadiance = emissive;", "vec2 drop = vec2(0.0); float isCarb = 0.0, cw = 0.5;\nvec3 totalEmissiveRadiance = emissive + vColor.rgb * uFlood * 0.28 + vec3(3.2, 0.16, 0.06) * vGlow;")
     .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(0.9, 0.95, 1.0) * drop.y * (0.15 + 0.6 * uFlood);");
 };
