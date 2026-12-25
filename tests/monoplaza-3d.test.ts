@@ -24,6 +24,7 @@ test("toda la parrilla de 2026 lleva librea detallada con los dorsales de sus pi
   const atlas = planLibreas(equipos, 1024);
   assert.equal(atlas.equipos.length, equipos.length);
   assert.deepEqual([atlas.ancho, atlas.alto], [2048, 1536]);
+  assert.equal(atlas.halos, 1 << equipos.findIndex(e => e.id === "cadillac"));
   for (const e of equipos) {
     assert.deepEqual(REAL_LIVERIES[e.id].numeros, e.pilotos.map(p => p.numero), e.id);
   }
@@ -41,12 +42,12 @@ test("el McLaren de exposición tiene dorsales propios y admite libreas personal
   }
 });
 
-test("el aro multicolor solo se aplica a las cuatro ruedas del McLaren", () => {
+test("cada equipo lleva su aro en las cuatro ruedas: multicolor el McLaren y blanco el Cadillac", () => {
   const geo = wheelGeometry(true);
-  llantasEstaticas(geo, [{ id: "ferrari" }, { id: "mclaren" }, { id: "mercedes" }]);
+  llantasEstaticas(geo, [{ id: "ferrari" }, { id: "mclaren" }, { id: "mercedes" }, { id: "cadillac" }]);
   const fx = geo.attributes.aWheelFx;
   assert.equal(fx.meshPerAttribute, 4);
-  assert.deepEqual([0, 1, 2].map(i => fx.getZ(i)), [0, 1, 0]);
+  assert.deepEqual([0, 1, 2, 3].map(i => fx.getZ(i)), [0, 1, 0, 2]);
   geo.dispose();
 });
 

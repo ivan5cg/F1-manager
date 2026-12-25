@@ -344,27 +344,29 @@ const liveryCanvasCache = new Map();
 export function planLibreas(teams, size) {
   const lista = teams.slice(0, 16);
   const equipos = [], dorsales = [];
-  let mascara = 0;
+  let mascara = 0, halos = 0;
   lista.forEach((t, i) => {
     const numeros = REAL_LIVERIES[t.id]?.numeros;
     if (!numeros || t.librea?.estilo || t.librea?.marcas?.length) return;
     equipos.push(i);
     mascara |= 1 << i;
+    if (REAL_LIVERIES[t.id].haloBlanco) halos |= 1 << i;
     dorsales.push(numeros.map((n, j) => String(t.pilotos?.[j]?.numero ?? n)));
   });
   const indice = id => lista.findIndex((t, i) => t.id === id && equipos.includes(i));
   const columnas = Math.max(1, Math.min(4, lista.length));
   const tile = !equipos.length ? size / 4 : lista.length <= 2 ? 1024 : size > 1024 ? 768 : 512;
   const ancho = columnas * tile, alto = Math.max(1, Math.ceil(lista.length / columnas)) * tile;
-  return { ferrari: indice("ferrari"), mclaren: indice("mclaren"), equipos, dorsales, tile, ancho, columnas, mascara, alto };
+  return { ferrari: indice("ferrari"), mclaren: indice("mclaren"), equipos, dorsales, tile, ancho, columnas, mascara, halos, alto };
 }
 export function liveryTexture(teams, size = 2048) {
-  const { ferrari, mclaren, equipos, dorsales, tile, ancho, columnas, mascara, alto } = planLibreas(teams, size);
+  const { ferrari, mclaren, equipos, dorsales, tile, ancho, columnas, mascara, halos, alto } = planLibreas(teams, size);
   function textura(canvas) {
     const t = new THREE.CanvasTexture(canvas);
     t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
     t.userData.atlas = new THREE.Vector4(ferrari, mclaren, tile / ancho, tile / (2 * alto));
     t.userData.rejilla = new THREE.Vector4(columnas, tile / ancho, tile / alto, mascara);
+    t.userData.halos = halos;
     return t;
   }
   const sig = size + "|" + dorsales.join(",") + "|" + teams.slice(0, 16).map((tm) => `${tm.id}:${tm.color}:${tm.librea?.estilo || ""}:${tm.librea?.color2 || ""}:${(tm.librea?.marcas || []).join(",")}`).join(";");
@@ -594,6 +596,7 @@ const rectVinilo = id => "vec4(" + VINILOS[id].map(v => v.toFixed(1)).join(",") 
 export const LIV_GLSL = `
 uniform sampler2D uLiv;
 uniform vec4 uAtlas, uRejilla;
+uniform float uHalos; // un bit por equipo, como la máscara de libreas detalladas
 // Cada vinilo se proyecta en su propio plano. El ancho y el alto están en metros.
 vec2 sello(vec2 local, vec2 tam, vec4 rect) {
   vec2 q = local / tam + 0.5;
@@ -669,8 +672,19 @@ vec4 viniloDetalle(vec3 p, vec3 n, float lado, bool segundo, vec2 origen, vec2 e
   tinta.a *= cobertura * (1.0 - smoothstep(0.035, 0.095, huella));
   return tinta;
 }
+bool enMascara(float mascara, float celda) {
+  return mod(floor(mascara / exp2(celda) + 0.001), 2.0) > 0.5;
+}
 bool tieneVinilos(float celda) {
-  return mod(floor(uRejilla.w / exp2(celda)), 2.0) > 0.5;
+  return enMascara(uRejilla.w, celda);
+}
+// El halo está soldado a la carrocería del GLB: se reconoce por su perfil, sin coger el habitáculo.
+bool enHalo(vec3 p) {
+  float z = abs(p.z);
+  if (p.x < -0.17 || p.x > 1.07 || p.y > 0.915) return false;
+  if (p.x > 0.72 && z < 0.09) return p.y > 0.76 - 0.6 * (p.x - 0.8);
+  if (p.x < 0.35) return z > 0.255 && z < 0.37 && p.y > 0.735 + 0.3 * max(0.0, p.x - 0.2);
+  return p.x < 0.8 && z < 0.34 && p.y > min(0.78 + 0.16 * (p.x - 0.35), 0.82);
 }
 vec3 liveryAt(vec3 p, vec3 n, float indice, out float vinilo){
   vinilo = 0.0;
@@ -851,6 +865,7 @@ CAR_MAT.onBeforeCompile = (sh) => {
     uLiv,
     uAtlas: { get value() { return uLiv.value.userData.atlas; } },
     uRejilla: { get value() { return uLiv.value.userData.rejilla; } },
+    uHalos: { get value() { return uLiv.value.userData.halos; } },
     uDrops: U.uDrops || { value: 0 },
     uOnboard: U.uOnboard || { value: 0 },
     uHeadYaw: U.uHeadYaw || { value: 0 },
@@ -949,6 +964,12 @@ if (vPaint > 0.5 && detallado) {
   if (cabina || ala) isCarb = 1.0;
 }
 float pintura = vPaint * (1.0 - isCarb);
+if (vPaint < 0.5 && vHelm < 0.5 && enMascara(uHalos, floor(vLiv + 0.1)) && enHalo(vLP)) {
+  diffuseColor.rgb = vec3(0.76, 0.77, 0.79);
+  isCarb = 0.0;
+  isHaloZone = 0.0;
+  pintura = 1.0;
+}
 if (isCarb > 0.5) {
   cw = carbonWeave(vLP, nL, vNearCar);
   diffuseColor.rgb = mix(vec3(0.005), vec3(0.018 + 0.008 * vNearCar), cw);
@@ -998,9 +1019,11 @@ return CAR_MAT;
 }
 // En los visores cada cuatro ruedas comparten un acabado. En carrera el tercer
 // componente viaja junto a la velocidad y el desgaste en cada cambio de lote.
+/** Dibujo del aro de la llanta: 1, los cuatro colores del McLaren; 2, el blanco del Cadillac; 0, metal. */
+export const aroEquipo = equipo => equipo.id === "mclaren" ? 1 : equipo.id === "cadillac" ? 2 : 0;
 export function llantasEstaticas(geo, equipos) {
   const datos = new Float32Array(equipos.length * 3);
-  equipos.forEach((equipo, i) => { datos[i * 3 + 2] = equipo.id === "mclaren" ? 1 : 0; });
+  equipos.forEach((equipo, i) => { datos[i * 3 + 2] = aroEquipo(equipo); });
   geo.setAttribute("aWheelFx", new THREE.InstancedBufferAttribute(datos, 3, false, 4));
 }
 export function makeWheelMaterial() {
@@ -1038,7 +1061,7 @@ WHEEL_MAT.onBeforeCompile = (sh) => {
         vec3 verde = vec3(0.034, 0.381, 0.080);
         vec3 sector = vLP.x >= 0.0 ? azul : abs(vLP.y) < 0.5 * rad ? amarillo : vLP.y > 0.0 ? rojo : verde;
         vec3 promedio = (3.0 * azul + rojo + amarillo + verde) / 6.0;
-        diffuseColor.rgb = mix(sector, promedio, blurK) * 1.65;
+        diffuseColor.rgb = vAro > 1.5 ? vec3(0.86) : mix(sector, promedio, blurK) * 1.65;
       }
       if (vDisc > 0.5) {
         float ranura = smoothstep(0.54, 0.95, sin(ang * 32.0 + rad * 34.0));
@@ -1055,7 +1078,7 @@ WHEEL_MAT.onBeforeCompile = (sh) => {
         }
       }`)
     .replace("#include <roughnessmap_fragment>", "float tyreR = vWetTyre > 0.5 ? mix(0.46, 0.72, vWear) : mix(0.56, 0.88, vWear); float roughnessFactor = mix(mix(tyreR + 0.1 * groove, 0.3, vMetal), 0.45, vDisc);")
-    .replace("#include <metalnessmap_fragment>", "float metalnessFactor = mix(vMetal * (1.0 - 0.78 * vAro * step(0.188, rad)), 0.7, vDisc);")
+    .replace("#include <metalnessmap_fragment>", "float metalnessFactor = mix(vMetal * (1.0 - 0.78 * min(vAro, 1.0) * step(0.188, rad)), 0.7, vDisc);")
     .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(6.8, 1.35, 0.14) * vDisc * pow(max(vBrake, 0.0), 1.6);");
 };
 return WHEEL_MAT;
@@ -1468,7 +1491,7 @@ export function createCarPreview(canvas, team) {
     canvas,
     update(t) {
       const old = tex; tex = liveryTexture([t]); mat.userData.uLiv.value = tex; old.dispose();
-      wgeo.attributes.aWheelFx.setZ(0, t.id === "mclaren" ? 1 : 0); wgeo.attributes.aWheelFx.needsUpdate = true;
+      wgeo.attributes.aWheelFx.setZ(0, aroEquipo(t)); wgeo.attributes.aWheelFx.needsUpdate = true;
       car.setColorAt(0, col.set(t.color)); car.instanceColor.needsUpdate = true;
       const h2 = car.geometry.attributes.aHelm2; h2.array.set(col.toArray()); h2.needsUpdate = true;
     },

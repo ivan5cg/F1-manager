@@ -163,6 +163,7 @@ export const VINILOS = {
 export interface RealLivery {
   paint(g: G, top: boolean, side: number): void;
   numeros?: [number, number];
+  haloBlanco?: boolean;
   vinilos?: {
     /** Los colores grises, blancos y negros los ajusta el sombreador al fondo. Los demás salen tal cual. */
     numero: string;
@@ -592,6 +593,7 @@ export const REAL_LIVERIES: Record<string, RealLivery> = {
   // en el pontón y lamas negras que cierran la tapa.
   cadillac: {
     numeros: [11, 77],
+    haloBlanco: true,
     vinilos: {
       numero: "#fffefa", acento: "#fffefa",
       marcas: ["TRIGON", "HUDSON", "SIERRA", "COREVA", "IVERS", "LARKIN"],
