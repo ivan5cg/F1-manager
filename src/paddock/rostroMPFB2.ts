@@ -1,13 +1,12 @@
 // @ts-nocheck (three no incluye declaraciones .d.ts en este proyecto; los tipos exportados sí se comprueban)
-// Fase 2 de PLAN-PERSONAJES-V2.md:
-//  - Proyección facial por 4 hitos (ojos, nariz, labios y mentón) de cualquier piloto, jefe o periodista
+//  - Proyección facial según los centros y anchuras medidos en los retratos de pilotos, jefes o periodistas
 //    (`FichaCabeza` de rostrosPaddock.ts) sobre la cabeza y cuello continuos de MPFB2, sin efecto careta.
 //  - Tinte vivo del color del equipo sobre las prendas PBR desaturadas de MakeHuman usando `COLOR_0`
 //    (solo la prenda superior lleva color de equipo; pantalones/vaqueros y cinturón se quedan oscuros
 //    conservando todas las costuras, botones y normal maps).
 import * as THREE from "three";
 import { PATRON_ID, PRENDA_ID, type PatronEquipacion, type TipoPrendaV2 } from "./equipaciones";
-import { moldeaCabeza } from "./rasgosV2";
+import { medidasDe, moldeaCabeza } from "./rasgosV2";
 import { cabezaDe, detallePiel, normalesUnidas, sombraRaiz } from "./carasV2";
 import { lineaDeFoto, type Aspecto } from "./aspectosV2";
 import type { TintePelo } from "./peloV2";
@@ -31,8 +30,8 @@ const FICHAS_PRIMEROS_PLANOS: FichaCabeza[] = [
 /** Hitos faciales medidos sobre la cabeza MPFB2 (metros desde la coronilla yMax). */
 export const HITOS_MPFB2 = {
   menton: 0.238,
-  labios: 0.186,
-  nariz: 0.158,
+  labios: 0.191, // centro del hueco visible entre los bordes de los labios (189 y 193 mm)
+  nariz: 0.166, // base, no punta
   ojos: 0.116,
   frente: 0.052,
   dxIris: 0.0312,
@@ -147,16 +146,18 @@ export function proyectarRostroMPFB2(
   const yLabios = yMax - HITOS_MPFB2.labios * k;
   const yNariz = yMax - HITOS_MPFB2.nariz * k;
   const yOjos = yMax - HITOS_MPFB2.ojos * k;
-    const hitosY = [yMenton, yLabios, yNariz, yOjos];
+  const medidas = medidasDe(ficha, HITOS_MPFB2.dxIris);
+  const foto = medidas?.ficha ?? ficha;
+  const hitosY = [yMenton, yLabios, yNariz, yOjos];
   const hitosV = [
-    1 - ficha.menton / 768,
-    1 - ficha.labios / 768,
-    1 - ficha.nariz / 768,
-    1 - ficha.iris[1] / 768,
+    1 - foto.menton / 768,
+    1 - foto.labios / 768,
+    1 - foto.nariz / 768,
+    1 - foto.iris[1] / 768,
   ];
 
-  const eje = ficha.eje / 768;
-  const dxIris = Math.abs(ficha.iris[0] - ficha.eje) / 768;
+  const eje = foto.eje / 768;
+  const dxIris = Math.abs(foto.iris[0] - foto.eje) / 768;
   const escalaX = dxIris / (HITOS_MPFB2.dxIris * k);
 
   const mapV = (y: number) => {
@@ -176,21 +177,36 @@ export function proyectarRostroMPFB2(
   const cols = new Float32Array(pos.count * 3);
   const nor = geo.attributes.normal;
   // la foto llega hasta poco antes de donde empieza el pelo en ella: el pelo pintado no se queda en la frente
-  const finFoto = THREE.MathUtils.clamp(lineaDeFoto(ficha, HITOS_MPFB2.dxIris) - 0.014, 0.0205, aspecto.corte.flequillo > 0.3 ? 0.0205 : ficha.rol === "piloto" ? 0.0235 : 0.044) * k, yFinCejas = yOjos + finFoto;
+  const limiteFrente = aspecto.corte.flequillo > 0.3 ? 0.023 : ficha.rol === "piloto" ? 0.026 : 0.046;
+  const yFinCejas = yOjos + THREE.MathUtils.clamp(lineaDeFoto(foto, HITOS_MPFB2.dxIris) - 0.016, 0.022, limiteFrente) * k;
+  const suave = THREE.MathUtils.smoothstep;
 
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-    uvs[i * 2] = THREE.MathUtils.clamp(eje + x * escalaX, 0.02, 0.98);
-    uvs[i * 2 + 1] = THREE.MathUtils.clamp(mapV(y), 0.02, 0.98);
+    // Enderezar los dos iris y seguir el centro real de nariz, boca y mentón.
+    // La anchura se mide sobre la malla neutra, antes de esculpirla.
+    let u = eje + x * escalaX, v = mapV(y);
+    if (medidas) {
+      const nariz = 1 - suave(y, yNariz, yOjos - 0.008 * k);
+      const boca = 1 - suave(y, yLabios, yNariz);
+      const menton = 1 - suave(y, yMenton, yLabios);
+      const centro = (medidas.xn - foto.eje) * nariz + (medidas.xb - medidas.xn) * boca + (medidas.xm - medidas.xb) * menton;
+      const labios = (1 - suave(Math.abs(y - yLabios) / k, 0.006, 0.026)) * (1 - suave(Math.abs(x) / k, 0.022, 0.047));
+      u += centro / 768 + x * escalaX * labios * THREE.MathUtils.clamp(medidas.aBoca / 0.049 - 1, -0.15, 0.18);
+      v -= x * escalaX * medidas.inclinacion * (1 - nariz);
+    }
+    uvs[i * 2] = THREE.MathUtils.clamp(u, 0.02, 0.98);
+    uvs[i * 2 + 1] = THREE.MathUtils.clamp(v, 0.02, 0.98);
     const front = THREE.MathUtils.smoothstep(z, 0.018 * k, k < 1 ? 0.05 : 0.068);
     const ancho = 1 - THREE.MathUtils.smoothstep(Math.abs(x), 0.045 * k, 0.070 * k);
     // con flequillo, la foto acaba antes entre las cejas: ahí caía pintado un mechón
     const finAqui = yFinCejas - (aspecto.corte.flequillo > 0.3 ? 0.0085 * k * (1 - THREE.MathUtils.smoothstep(Math.abs(x), 0.009 * k, 0.017 * k)) : 0);
     const alto =
-      THREE.MathUtils.smoothstep(y, yMenton - 0.005, yMenton + 0.025) *
-      (1 - THREE.MathUtils.smoothstep(y, finAqui, finAqui + 0.009));
+      THREE.MathUtils.smoothstep(y, yMenton - 0.009, yMenton + 0.016) *
+      (1 - THREE.MathUtils.smoothstep(y, finAqui - 0.008, finAqui + 0.012));
     // donde la cara gira hacia el lado, la foto se estiraba en rayas: ahí manda la piel
-    const deFrente = nor ? THREE.MathUtils.smoothstep(nor.getZ(i), 0.18, 0.55) : 1;
+    const bordeCara = Math.max(suave(Math.abs(x) / k, 0.033, 0.067), 1 - suave(y, yMenton, yMenton + 0.026 * k));
+    const deFrente = nor ? 1 - bordeCara * (1 - suave(nor.getZ(i), 0.08, 0.54)) : 1;
     const m = THREE.MathUtils.clamp(front * ancho * alto * deFrente, 0, 1);
     cols[i * 3] = m;
     cols[i * 3 + 1] = m;
@@ -211,11 +227,11 @@ export function proyectarRostroMPFB2(
 
   const esPrimerPlano = primerosPlanos.has(ficha.nombre as any);
   const urlTex = urlTextura(esPrimerPlano ? { id: ficha.id } : { id: ficha.id, ficha }, true);
-  const ceja = { uFoto: { value: 0 }, uCeja: { value: new THREE.Vector4(eje, 1 - ficha.iris[1] / 768, dxIris, 0) }, uAltoCeja: { value: 0.52 }, uColorCeja: { value: new THREE.Color(aspecto.cejas) } };
+  const ceja = { uFoto: { value: 0 }, uCeja: { value: new THREE.Vector4(eje, hitosV[3], dxIris, 0) }, uAltoCeja: { value: 0.52 }, uColorCeja: { value: new THREE.Color(aspecto.cejas) } };
   // donde la foto casi no enseña las cejas (canosas, tapadas, quemadas) se completan, a su altura
   const tex = texLoader.load(urlTex, (t: any) => {
     ceja.uFoto.value = 1;
-    const m = mideCejas(t.image, ficha);
+    const m = mideCejas(t.image, foto);
     ceja.uAltoCeja.value = m.cuerpo > 0.3 ? m.alto : 0.50;
     ceja.uCeja.value.w = THREE.MathUtils.clamp((aspecto.cuerpoCejas - m.cuerpo) * 1.9, 0, 0.9);
   });
@@ -241,10 +257,11 @@ export function proyectarRostroMPFB2(
     sh.fragmentShader = sh.fragmentShader
       .replace("#include <common>", `#include <common>\nvarying float vMask; varying vec3 vReposo;\nuniform vec3 uSkin; uniform vec4 uCeja, uBarba; uniform float uAltoCeja, uFoto; uniform vec3 uColorCeja, uCab;${detalle ? "\nuniform sampler2D uPiel; uniform vec3 uTonoPiel; varying vec2 vUvPiel;" : ""}`)
       .replace("#include <map_fragment>", `#include <map_fragment>
-        vec3 pielBase = uSkin${detalle ? " * clamp(texture2D(uPiel, vUvPiel).rgb / uTonoPiel, 0.25, 1.35)" : ""};
+        vec3 pielBase = uSkin${detalle ? " * mix(vec3(1.0), clamp(texture2D(uPiel, vUvPiel).rgb / uTonoPiel, 0.25, 1.35), 0.62)" : ""};
         // la foto trae su propia luz: se le quita buena parte (lo que cambia despacio) y se lleva al tono de la piel
         vec3 luzFoto = max(textureLod(map, vMapUv, 5.2).rgb, vec3(0.02));
-        diffuseColor.rgb = mix(diffuseColor.rgb, clamp(diffuseColor.rgb / luzFoto, 0.0, 1.5) * uSkin, 0.5);
+        vec3 detalleFoto = clamp(diffuseColor.rgb / luzFoto, 0.0, 1.7);
+        diffuseColor.rgb = mix(detalleFoto * uSkin, diffuseColor.rgb, 0.50 * smoothstep(0.1, 0.95, vMask));
         diffuseColor.rgb = mix(pielBase, diffuseColor.rgb, vMask * uFoto); // hasta que llega la foto, piel lisa
         {
           // cejas: arco con pelillos inclinados hacia fuera
@@ -260,6 +277,10 @@ export function proyectarRostroMPFB2(
           float zona = (1.0 - smoothstep(borde - 0.016, borde + 0.006, b.y)) * smoothstep(-0.140, -0.108, b.y) * (1.0 - smoothstep(84.0, 97.0, az)) * smoothstep(18.0, 40.0, az);
           float puntos = 0.90 + 0.10 * sin(vReposo.y * 1100.0 + sin(vReposo.z * 800.0) * 2.0) * sin(vReposo.z * 950.0 + vReposo.x * 700.0);
           diffuseColor.rgb = mix(diffuseColor.rgb, uBarba.rgb, zona * puntos * uBarba.w * (1.0 - 0.75 * vMask));
+          // La mandíbula da sombra al cuello. El hélix de la oreja deja pasar más luz roja.
+          float cuello = (1.0 - smoothstep(-0.15, -0.09, b.y)) * smoothstep(-0.055, 0.06, b.z);
+          float oreja = smoothstep(0.069, 0.081, b.x) * (1.0 - smoothstep(0.025, 0.046, abs(b.y + 0.017))) * (1.0 - smoothstep(0.014, 0.036, abs(b.z - 0.01)));
+          diffuseColor.rgb *= (1.0 - 0.32 * cuello) * mix(vec3(1.0), vec3(1.18, 0.91, 0.88), oreja);
         }`);
     sombraRaiz(sh, aspecto.corte, tinte, cab);
   };
@@ -546,10 +567,10 @@ let geoCuello: THREE.BufferGeometry | null = null;
  * Cuello alto y cerrado del mono de piloto, en coordenadas del cuerpo del hombre en reposo. Va fijo al hueso del pecho,
  * tapa el pico de la camisa (que el shader del mono recorta) y dibuja el ribete superior y la solapa de velcro frontal.
  */
-export function cuelloMono(color: string, acento?: string): THREE.Mesh {
+export function cuelloMono(color: string, acento?: string, mono?: { patron: PatronEquipacion; base: string; panel: string }): THREE.Mesh {
   if (!geoCuello) {
     // anillos: altura, semieje lateral, semieje de fondo y adelanto (el cuello se inclina hacia delante)
-    const anillos = [[1.462, 0.176, 0.106, -0.012], [1.500, 0.166, 0.110, -0.006], [1.528, 0.137, 0.102, 0.003], [1.548, 0.0900, 0.0845, 0.014], [1.568, 0.0770, 0.0800, 0.021],
+    const anillos = [[1.462, 0.130, 0.104, 0.004], [1.500, 0.142, 0.113, 0.008], [1.534, 0.129, 0.102, 0.010], [1.556, 0.105, 0.086, 0.014], [1.568, 0.0770, 0.0800, 0.021],
       [1.590, 0.0745, 0.0785, 0.026], [1.595, 0.0720, 0.0760, 0.0265], [1.590, 0.0695, 0.0735, 0.026], [1.545, 0.0695, 0.0735, 0.016]];
     const N = 40, pos: number[] = [], idx: number[] = [], uv: number[] = [];
     anillos.forEach(([y, a, b, dz], j) => {
@@ -571,25 +592,35 @@ export function cuelloMono(color: string, acento?: string): THREE.Mesh {
     geoCuello.computeVertexNormals();
   }
   const cBase = new THREE.Color(color);
+  // El borde inferior se solapa con el canesú. Usar su color hasta que empieza el cuello.
+  const canesu = mono && ["yugo", "flancos", "partido"].includes(mono.patron) ? mono.panel : mono?.base;
   const cVivo = new THREE.Color(acento ?? "#f4f4f4");
   const mat = new THREE.MeshStandardMaterial({ color: cBase, roughness: 0.85, side: THREE.DoubleSide, normalMap: tramaTejido() });
   if (mat.normalMap) mat.normalScale.set(0.7, 0.7);
   mat.onBeforeCompile = (sh: any) => {
     sh.uniforms.uVivoCuello = { value: cVivo };
+    sh.uniforms.uCanesu = { value: new THREE.Color(canesu ?? color) };
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vCuelloPos;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvCuelloPos = position;");
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vCuelloPos; uniform vec3 uVivoCuello;")
+      .replace("#include <common>", "#include <common>\nvarying vec3 vCuelloPos; uniform vec3 uVivoCuello, uCanesu;")
       .replace("#include <map_fragment>", `#include <map_fragment>
         {
           // Ribete fino en el borde superior del cuello ignífugo y lengüeta de velcro frontal
-          float bordeSup = smoothstep(1.576, 1.584, vCuelloPos.y) * (1.0 - smoothstep(1.592, 1.596, vCuelloPos.y));
-          diffuseColor.rgb = mix(diffuseColor.rgb, uVivoCuello, bordeSup * 0.85);
-          if (vCuelloPos.z > 0.088 && abs(vCuelloPos.x) < 0.036 && vCuelloPos.y > 1.535 && vCuelloPos.y < 1.572) {
-            float marco = step(0.032, abs(vCuelloPos.x)) + step(0.015, abs(vCuelloPos.y - 1.5535));
-            diffuseColor.rgb = mix(diffuseColor.rgb * 0.78, uVivoCuello, min(1.0, marco) * 0.75);
-          }
+          float angulo = atan(vCuelloPos.x, vCuelloPos.z - 0.026);
+          float altura = vCuelloPos.y + 0.014 * pow(max(0.0, cos(angulo)), 2.0);
+          float aa = clamp(fwidth(altura), 0.0004, 0.003);
+          float vivo = 1.0 - smoothstep(0.002, 0.002 + aa, abs(altura - 1.589));
+          float hilo = 1.0 - smoothstep(0.0005, 0.0005 + aa, abs(altura - 1.582));
+          float puntada = 0.5 + 0.5 * sin(angulo * 132.0) * (1.0 - smoothstep(0.006, 0.024, fwidth(angulo)));
+          diffuseColor.rgb = mix(uCanesu * 0.87, diffuseColor.rgb, smoothstep(1.542, 1.557, altura));
+          diffuseColor.rgb = mix(diffuseColor.rgb, uVivoCuello, vivo * 0.9 + hilo * puntada * 0.45);
+          // Lengüeta redondeada y pespunte interior.
+          vec2 solapa = abs(vec2(angulo * 0.076 - 0.011, altura - 1.562)) - vec2(0.037, 0.009);
+          float d = length(max(solapa, 0.0)) + min(max(solapa.x, solapa.y), 0.0) - 0.006;
+          diffuseColor.rgb *= 0.78 + 0.22 * smoothstep(-aa, aa, d);
+          diffuseColor.rgb = mix(diffuseColor.rgb, uVivoCuello, 0.58 * (1.0 - smoothstep(0.0006, 0.0006 + aa, abs(d + 0.002))));
         }`);
   };
   mat.customProgramCacheKey = () => "cuello_mono_v2";
@@ -716,8 +747,8 @@ export function aplicarTinteEquipoPBR(
           if (uPrenda < 0.5) {
             // ======================== MONO DE PILOTO IGNÍFUGO ========================
             // El cuello abierto de la camisa base se recorta para dejar limpio el cuello ignífugo cerrado (cuelloMono)
-            if (r.y > 1.546 && rx < 0.105) discard;
-            if (r.y > 1.522 && rx < 0.118 && r.z > 0.015) discard;
+            if (r.y > 1.548 && rx < 0.092) discard;
+            if (r.y > 1.526 && rx < 0.098 && r.z > 0.015) discard;
             tela = mix(0.78, 1.0, smoothstep(0.22, 0.95, tela));
             vec3 c = uTintEq;
             float enPierna = step(r.y, beltY - 0.025);
@@ -992,6 +1023,13 @@ export function aplicarTinteEquipoPBR(
             diffuseColor.rgb = mix(cPant, cTop * tTop, esArriba);
           }
 
+          // Pliegues de compresión que se abren desde el costado hacia el centro del talle
+          // y desde la corva hacia la rodilla. Las zonas de sombra siguen a la tela.
+          float talle = (1.0 - smoothstep(0.025, 0.125, abs(r.y - 1.088))) * smoothstep(0.04, 0.15, rx) * (1.0 - brazo);
+          float rodilla = (1.0 - smoothstep(0.018, 0.105, abs(r.y - 0.51))) * smoothstep(0.015, 0.067, abs(rx - ejeP));
+          float fase = 148.0 * r.y + sin(46.0 * r.y + 9.0 * r.x) * 1.8 + 30.0 * rx + 26.0 * r.z;
+          float pliegue = sin(fase) - 0.42 * cos(2.0 * fase);
+          diffuseColor.rgb *= 1.0 + (0.105 * talle + 0.14 * rodilla) * pliegue * nitido;
           // ======================== ATLAS RGBA DE ESCUDOS Y PATROCINADORES ========================
           if (uConMarcas > 0.5) {
             vec4 sello = vec4(0.0);

@@ -291,7 +291,15 @@ export function sombraRaiz(sh: any, corte: CortePelo | null, tinte: TintePelo, c
   sh.fragmentShader = sh.fragmentShader
     .replace("#include <common>", `#include <common>\n${sh.fragmentShader.includes("vReposo") ? "" : "varying vec3 vReposo;"} uniform vec3 uTinteRaiz; uniform float uFuerzaRaiz;${GLSL_LINEA}`)
     .replace("#include <color_fragment>", `#include <color_fragment>
-      diffuseColor.rgb = mix(diffuseColor.rgb, uTinteRaiz * 0.8, raizPelo(vReposo) * uFuerzaRaiz);`);
+      {
+        vec3 p = vec3(abs(vReposo.x), vReposo.y - uCabezaPelo.x, vReposo.z - uCabezaPelo.y) / uCabezaPelo.z;
+        // Degradado de pelillos en patillas y nuca. La frecuencia se atenúa a distancia.
+        float hebra = (p.y - 0.42 * p.z + 0.3 * p.x) * 2800.0 + 2.0 * sin(p.z * 170.0);
+        float fino = 1.0 - smoothstep(1.0, 4.0, fwidth(hebra));
+        float grano = sin(hebra) * sin(hebra * 0.55 + p.x * 970.0) * fino;
+        float raiz = raizPelo(vReposo);
+        diffuseColor.rgb = mix(diffuseColor.rgb, uTinteRaiz * (0.58 + 0.26 * grano), raiz * min(1.0, uFuerzaRaiz * 1.075));
+      }`);
 }
 
 /** Viste `Cabeza_base` con la cara elegida. Las cejas y las pestañas, solo en la malla de cerca. */
