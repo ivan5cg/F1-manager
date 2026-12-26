@@ -262,7 +262,7 @@ export function ponPelo(modelo: THREE.Object3D, geoCabeza: THREE.BufferGeometry,
   if (!geo) return;
   const techo = { value: 99 };
   for (const fleco of cerca && corte.estilo !== "trenzas" ? [false, true] : [false]) {
-    const m = new THREE.Mesh(geo, materialMechones(tinte, fleco, cerca, techo));
+    const m = new THREE.Mesh(geo, materialMechones(tinte, fleco, cerca, techo, !!corte.ondas));
     m.name = fleco ? "Fleco" : "Cabello";
     m.matrixAutoUpdate = false; m.matrix.copy(sitio.inversa);
     m.castShadow = sombras && !fleco; m.receiveShadow = true;
@@ -291,7 +291,21 @@ export function sombraRaiz(sh: any, corte: CortePelo | null, tinte: TintePelo, c
   sh.fragmentShader = sh.fragmentShader
     .replace("#include <common>", `#include <common>\n${sh.fragmentShader.includes("vReposo") ? "" : "varying vec3 vReposo;"} uniform vec3 uTinteRaiz; uniform float uFuerzaRaiz;${GLSL_LINEA}`)
     .replace("#include <color_fragment>", `#include <color_fragment>
-      diffuseColor.rgb = mix(diffuseColor.rgb, uTinteRaiz * 0.8, raizPelo(vReposo) * uFuerzaRaiz);`);
+      float raiz = raizPelo(vReposo);
+      {
+        vec3 p = vec3(abs(vReposo.x), vReposo.y - uCabezaPelo.x, vReposo.z - uCabezaPelo.y) / uCabezaPelo.z;
+        // Degradado de pelillos en patillas y nuca. La frecuencia se atenúa a distancia.
+        float hebra = (p.y - 0.42 * p.z + 0.3 * p.x) * 2800.0 + 2.0 * sin(p.z * 170.0);
+        float fino = 1.0 - smoothstep(1.0, 4.0, fwidth(hebra));
+        float grano = sin(hebra) * sin(hebra * 0.55 + p.x * 970.0) * fino;
+        raiz *= 1.0 - uCabezaPelo.w * smoothstep(0.04, 0.095, p.y);
+        diffuseColor.rgb = mix(diffuseColor.rgb, uTinteRaiz * (0.58 + 0.26 * grano), raiz * min(1.0, uFuerzaRaiz * 1.075));
+      }`)
+    // El reflejo de la piel entre dos mechones parecía una calva a contraluz.
+    .replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
+      float brilloRaiz = 1.0 - 0.91 * raiz * uFuerzaRaiz;
+      reflectedLight.directSpecular *= brilloRaiz;
+      reflectedLight.indirectSpecular *= brilloRaiz;`);
 }
 
 /** Viste `Cabeza_base` con la cara elegida. Las cejas y las pestañas, solo en la malla de cerca. */

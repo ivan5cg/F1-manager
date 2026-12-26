@@ -5,6 +5,7 @@
 // con accesorios por rol, colores de equipo, recorte por frustum y LOD de animación por distancia.
 import type { TonoPartida } from "./partida";
 import { semblante } from "./reacciones";
+import { constitucionDe } from "./constitucionV2";
 import { animarRetrato } from "./primerosPlanos3d";
 import { CacheRostrosPaddock, cercaDelRostro, modeloRostro, type RostroVisible } from "./rostrosPaddock";
 import { materialCara, prepararManos, decorarMono, apoyoSentado, apoyoSentadoV2, modelarCuerpo, perfilCuerpo, rostro, sinBoca } from "./figura3d";
@@ -264,6 +265,13 @@ export function escalaFigurante(id: number): [number, number, number] {
   const alto = 0.96 + h1 * 0.08;
   const complexion = 0.95 + h2 * 0.1;
   return [alto * complexion, alto, alto * complexion];
+}
+
+function escalaPersonaje(o: OpcionesPersonaje, id: number, v2: boolean): [number, number, number] {
+  const perfil = v2 && o.genero !== "mujer" && constitucionDe(o.nombre);
+  if (!perfil) return escalaFigurante(o.nombre ? hashNombre(o.nombre) : id);
+  const ancho = 1 + (perfil.talla - 1) * 0.46;
+  return [ancho, perfil.talla, ancho];
 }
 
 /** J2: velocidad del avatar andando (m/s) y corriendo con el joystick al borde. */
@@ -1514,7 +1522,7 @@ export class GestorPersonajes {
     if (this.recursosV2) {
       const lod: LodPersonajeV2 = lodDeseado ?? (this.calidadBaja || (this.multitud && !o.esJugador) ? "lo" : "hi");
       const { modelo, mixer, acciones } = construirPersonajeV2(o, lod, this.recursosV2, this.sombras, this.nombreEnRopa(o), this.prenda);
-      if (escComp) modelo.scale.multiply(new THREE.Vector3(...escComp));
+      if (escComp && (o.genero === "mujer" || !constitucionDe(o.nombre))) modelo.scale.multiply(new THREE.Vector3(...escComp));
       this.equiparV2(modelo, o, pal);
       return { modelo, mixer, acciones: acciones as Partial<Record<AnimacionPersonaje, THREE.AnimationAction>>, usaGlb: true, lodV2: lod };
     }
@@ -1614,6 +1622,7 @@ export class GestorPersonajes {
     p.grupo.remove(p.modelo);
     const lodIni = lodForzado ?? (this.calidadBaja || (this.multitud && !p.esJugador) ? "lo" : (p.fijo || p.esJugador ? "hi" : "lo"));
     const { modelo, mixer, acciones, usaGlb, lodV2 } = this.construirModelo(p.opciones, lodIni);
+    if (!p.esJugador) p.grupo.scale.set(...escalaPersonaje(p.opciones, p.id, !!lodV2));
     p.grupo.add(modelo);
     p.modelo = modelo;
     p.mixer = mixer;
@@ -1649,13 +1658,10 @@ export class GestorPersonajes {
     const grupo = new THREE.Group();
     grupo.name = optsCompletas.esJugador ? "avatar_jugador" : `npc_${id}_${rol}`;
     grupo.position.set(inicio.x, 0, inicio.z);
-    if (!optsCompletas.esJugador) {
-      const [ex, ey, ez] = escalaFigurante(o.nombre ? hashNombre(o.nombre) : id);
-      grupo.scale.set(ex, ey, ez);
-    }
 
     // lodV2 dice si es de los nuevos: sin él no cambian de detalle, ni gesticulan con la cara, ni esconden lo de las manos
     const { modelo, mixer, acciones, usaGlb, lodV2 } = this.construirModelo(optsCompletas);
+    if (!optsCompletas.esJugador) grupo.scale.set(...escalaPersonaje(optsCompletas, id, !!lodV2));
     grupo.add(modelo);
 
     if (optsCompletas.esJugador) {
@@ -2499,10 +2505,11 @@ export class GestorPersonajes {
 
   private reconstruirModelo(p: PersonajeInstancia, opciones: OpcionesPersonaje) {
     p.opciones = opciones;
-    if (!p.esJugador) p.grupo.scale.set(...escalaFigurante(opciones.nombre ? hashNombre(opciones.nombre) : p.id));
     p.mixer.stopAllAction();
     p.grupo.remove(p.modelo);
-    const { modelo, mixer, acciones, usaGlb } = this.construirModelo(opciones);
+    const { modelo, mixer, acciones, usaGlb, lodV2 } = this.construirModelo(opciones);
+    if (!p.esJugador) p.grupo.scale.set(...escalaPersonaje(opciones, p.id, !!lodV2));
+    p.lodV2 = lodV2;
     p.grupo.add(modelo);
     p.modelo = modelo;
     p.mixer = mixer;

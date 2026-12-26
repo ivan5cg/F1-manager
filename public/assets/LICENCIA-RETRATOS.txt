@@ -2,6 +2,9 @@ paddock/max.webp, paddock/alonso.webp, paddock/hamilton.webp y paddock/rostros/*
 Texturas generadas con OpenAI para Muro de Boxes a partir de las fotografías
 de referencia aportadas por el usuario. Incluyen los retratos de los 22 pilotos
 de 2026, los 11 jefes de equipo y los seis periodistas, con sus versiones de distancia.
+El retrato de Rafael Câmara (rafael-camara.webp y rafael-camara-distancia.webp)
+se generó con OpenAI para la parrilla de 2027 tomando como referencia la ficha
+oficial de Fórmula 2, https://www.fiaformula2.com/en/drivers/rafael-camara.
 Las fotografías originales se conservan fuera del repositorio. Las texturas
 no acreditan una licencia de terceros sobre las fotos ni autorización comercial
 sobre la imagen de las personas retratadas.

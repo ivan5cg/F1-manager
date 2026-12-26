@@ -348,7 +348,7 @@ export function abrirVisorPersonajesV2(onVolver: () => void) {
       if (n === "Cabeza_base") {
         if (!obj.userData.origGeo) obj.userData.origGeo = obj.geometry.clone();
         obj.geometry = obj.userData.origGeo.clone();
-        if (esMono) obj.geometry = sinTrapecios(obj.geometry, esMujer ? 1.266 : 1.566);
+        if (esMono) obj.geometry = sinTrapecios(obj.geometry, esMujer ? 1.246 : 1.542);
         if (usarFoto && rostroSel) {
           const asp = aspectoDe(rostroSel.ficha, HITOS_MPFB2.dxIris);
           proyectarRostroMPFB2(obj, rostroSel.ficha, texLoader, asp, { value: new THREE.Color(asp.pelo) });
@@ -428,7 +428,7 @@ export function abrirVisorPersonajesV2(onVolver: () => void) {
       grupo.traverse((m: any) => { if (m.isSkinnedMesh && !malla) malla = m; });
       const k = malla?.skeleton.bones.findIndex((b: any) => b.name === "spine_03") ?? -1;
       if (k >= 0) {
-        const cuello = cuelloMono(eq.mono.cuello, eq.mono.acento), s = esMujer ? 0.808 : 1;
+        const cuello = cuelloMono(eq.mono.cuello, eq.mono.acento, eq.mono), s = esMujer ? 0.808 : 1;
         cuello.matrixAutoUpdate = false;
         cuello.matrix.copy(malla.skeleton.boneInverses[k]).multiply(new THREE.Matrix4().makeScale(s, s, s));
         malla.skeleton.bones[k].add(cuello);

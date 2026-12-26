@@ -3,10 +3,11 @@
 // Adaptador de personajes v2 (MPFB2 + 2 LODs HI/LO + 21 clips mocap/IK + proyección facial + props en palma)
 // para `GestorPersonajes` (`src/paddock/personajes.ts`) y todas las escenas fijas del paddock.
 import { aspectoDe } from "./aspectosV2";
+import { ajustarPrenda, constitucionDe, type Constitucion } from "./constitucionV2";
 import { montaBoca } from "./bocaV2";
 import { hazCascos, hazGafas } from "./gafasV2";
 import { corteDe, type CortePelo, type TintePelo } from "./peloV2";
-import { caraAMedida, irisDe, materialOjos, medidasOjos } from "./rasgosV2";
+import { irisDe, materialOjos, medidasOjos } from "./rasgosV2";
 import { retratoDe } from "./retratos";
 import { carasListas, cargaCaras, eligeCara, cuelgaDeCabeza, eligeCorte, ponCara, ponPelo, tonoManos } from "./carasV2";
 import * as THREE from "three";
@@ -329,6 +330,49 @@ const ALIAS_CLIPS_V2: Partial<Record<AnimacionPersonaje | ClipGesto, string>> = 
   paraguas_andar_formal: "paraguas_andar",
 };
 
+// Compartir índices, UV y pesos de piel con la prenda original y modelar solo una vez por persona, prenda y LOD.
+const prendas = new WeakMap<THREE.BufferGeometry, Map<Constitucion, THREE.BufferGeometry>>();
+function prendaAjustada(base: THREE.BufferGeometry, cuerpo: Constitucion) {
+  let tallas = prendas.get(base);
+  if (!tallas) prendas.set(base, tallas = new Map());
+  if (tallas.has(cuerpo)) return tallas.get(cuerpo);
+  const g = new THREE.BufferGeometry(), p = base.attributes.position.clone();
+  for (const [nombre, atributo] of Object.entries(base.attributes)) g.setAttribute(nombre, atributo);
+  g.setIndex(base.index);
+  g.groups = base.groups;
+  for (let i = 0; i < p.count; i++) p.setXYZ(i, ...ajustarPrenda(p.getX(i), p.getY(i), p.getZ(i), cuerpo));
+  g.setAttribute("position", p);
+  g.setAttribute("normal", base.attributes.normal.clone());
+  g.computeVertexNormals();
+  tallas.set(cuerpo, g);
+  return g;
+}
+
+// Cuerpo_base contiene las dos manos. Oscurecer los pliegues y el espacio entre los dedos
+// según cuánto sobresalen los vecinos en la dirección de la normal. Una vez por plantilla.
+function relieveManos(g: THREE.BufferGeometry) {
+  if (g.attributes.color || !g.index) return;
+  const { position: p, normal: n } = g.attributes;
+  const oclusion = new Float32Array(p.count), rgb = new Uint8Array(p.count * 3);
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), normal = new THREE.Vector3();
+  for (let t = 0; t < g.index.count; t += 3) {
+    for (let j = 0; j < 3; j++) {
+      const i = g.index.getX(t + j);
+      a.fromBufferAttribute(p, i);
+      normal.fromBufferAttribute(n, i);
+      for (const k of [1, 2]) {
+        b.fromBufferAttribute(p, g.index.getX(t + (j + k) % 3)).sub(a).normalize();
+        oclusion[i] = Math.max(oclusion[i], normal.dot(b));
+      }
+    }
+  }
+  for (let i = 0; i < p.count; i++) {
+    const sombra = THREE.MathUtils.smoothstep(oclusion[i], 0.02, 0.65);
+    rgb.set([255 - 74 * sombra, 248 - 96 * sombra, 245 - 99 * sombra], i * 3);
+  }
+  g.setAttribute("color", new THREE.BufferAttribute(rgb, 3, true));
+}
+
 /** Construye una instancia completa de personaje v2 (malla HI o LO, rostro real o genérico y 21+ acciones). */
 export function construirPersonajeV2(
   o: OpcionesPersonaje,
@@ -348,6 +392,7 @@ export function construirPersonajeV2(
   const sexo: GeneroPersonaje = o.genero ?? "hombre";
   const plantilla = rec.mallas[sexo][lod];
   const clon = cloneSkinned(plantilla) as THREE.Group;
+  const cuerpo = sexo === "hombre" ? constitucionDe(o.nombre) : undefined;
 
   const rostroReal = o.nombre ? ROSTROS_POR_NOMBRE.get(o.nombre.trim().toLowerCase()) : undefined;
   const usarFoto = !!rostroReal;
@@ -385,17 +430,12 @@ export function construirPersonajeV2(
   // sin foto: una de las caras de carasV2, con las manos de su mismo tono
   const caras = rostroReal ? null : carasListas();
   const cara = caras && eligeCara(caras.indice, { genero: sexo, piel: o.piel, barba: o.barba, semilla: o.semilla ?? 0 });
-  const medida = cara ? caraAMedida(o.nombre) : undefined;
-  if (cara && medida) {
-    Object.assign(cara, { piel: medida.piel, tono: caras.indice.pieles[medida.piel].tono, forma: caras.indice.formas.indexOf(medida.forma), fuerza: medida.fuerza, cejas: medida.cejas });
-    tintePelo = medida.pelo;
-  }
   // el rubio y el pelirrojo, solo con las pieles claras
   if (cara && !/_claro|_barba/.test(cara.piel) && new THREE.Color(tintePelo).getHSL({ h: 0, s: 0, l: 0 }).l > 0.03) tintePelo = "#1a1412";
   const tonoPiel = (rostroReal ? pielNatural(rostroReal.ficha.tono) : null) ?? (cara ? tonoManos(cara) : null) ?? pielV2(o.piel ?? "#e3b28b");
   // corte de pelo: con foto, el suyo; sin foto, uno por persona. Sustituyen a los de MakeHuman y al casquete
   const aspecto = rostroReal ? aspectoDe(rostroReal.ficha, HITOS_MPFB2.dxIris) : null;
-  const corte: CortePelo | null = !carasListas() ? null : aspecto ? aspecto.corte : medida ? medida.corte
+  const corte: CortePelo | null = !carasListas() ? null : aspecto ? aspecto.corte
     : cara && o.pelo === "ninguno" ? corteDe("calvo") : cara && o.pelo === "rapado" ? corteDe("rapado")
       : cara ? eligeCorte(sexo, cara.piel, o.semilla ?? 0, o.pelo === "largo") : null;
   const tinte: TintePelo = { value: new THREE.Color(aspecto?.pelo ?? tintePelo) };
@@ -484,13 +524,14 @@ export function construirPersonajeV2(
 
     obj.visible = vis;
     if (!vis) return;
+    if (cuerpo && n === cfg.traje) obj.geometry = prendaAjustada(obj.geometry, cuerpo);
 
     // el .glb guarda todas las formas de la cara al máximo: ojos cerrados y todos los visemas a la vez
     obj.morphTargetInfluences?.fill(0);
 
     if (n === "Ojos_base" && carasListas()) {
-      const iris = medida?.iris ?? (rostroReal ? retratoDe(rostroReal.ficha.rol, rostroReal.ficha.nombre)?.iris : undefined) ?? irisDe(cara?.piel ?? "_claro", o.semilla ?? 0);
-      obj.material = materialOjos(obj.geometry, iris);
+      const iris = (rostroReal ? retratoDe(rostroReal.ficha.rol, rostroReal.ficha.nombre)?.iris : undefined) ?? irisDe(cara?.piel ?? "_claro", o.semilla ?? 0);
+      obj.material = materialOjos(obj.geometry, iris, aspecto?.parpado);
       ojos = obj.geometry;
       return;
     }
@@ -520,6 +561,10 @@ export function construirPersonajeV2(
       if (!m?.name) continue;
       if (m.name.startsWith("Piel")) {
         m.color.set(tonoPiel);
+        if (n === "Cuerpo_base") {
+          relieveManos(obj.geometry);
+          m.vertexColors = true;
+        }
         m.roughness = 0.74;
         m.transparent = false;
         m.depthWrite = true;
@@ -590,13 +635,14 @@ export function construirPersonajeV2(
     if (aspecto.cascos) cuelgaDeCabeza(clon, hazCascos(centro.y, k, lod === "hi"));
   }
 
-  if (cfg.todoMono) clon.traverse((m: any) => { if (m.isMesh && (m.name.startsWith("Cabeza_base") || m.parent?.name === "Cabeza_base")) m.geometry = sinTrapecios(m.geometry, sexo === "mujer" ? 1.266 : 1.566); });
+  // Dejar el borde del cuello por debajo del ribete incluso en la malla de lejos, con triángulos mayores.
+  if (cfg.todoMono && cabeza) cabeza.geometry = sinTrapecios(cabeza.geometry, sexo === "mujer" ? 1.246 : 1.542);
   if (cfg.todoMono) {
     let malla: any = null;
     clon.traverse((m: any) => { if (m.isSkinnedMesh && !malla) malla = m; });
     const k = malla?.skeleton.bones.findIndex((b: any) => b.name === "spine_03") ?? -1;
     if (k >= 0) {
-      const cuello = cuelloMono(eq?.mono.cuello ?? o.color2 ?? "#f4f4f4", eq?.mono.acento), s = sexo === "mujer" ? 0.808 : 1;
+      const cuello = cuelloMono(eq?.mono.cuello ?? o.color2 ?? "#f4f4f4", eq?.mono.acento, eq?.mono), s = sexo === "mujer" ? 0.808 : 1;
       cuello.castShadow = sombras; cuello.receiveShadow = true;
       cuello.matrixAutoUpdate = false;
       cuello.matrix.copy(malla.skeleton.boneInverses[k]).multiply(new THREE.Matrix4().makeScale(s, s, s));
