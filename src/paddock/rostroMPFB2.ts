@@ -220,7 +220,7 @@ export function proyectarRostroMPFB2(
   if (rasgos) {
     const H = HITOS_MPFB2;
     geo.setAttribute("position", pos.clone());
-    moldeaCabeza(geo.attributes.position, ficha, rasgos, { nariz: H.nariz - H.ojos, labios: H.labios - H.ojos, menton: H.menton - H.ojos, dxIris: H.dxIris }, yOjos, k);
+    moldeaCabeza(geo.attributes.position, ficha, rasgos, { nariz: H.nariz - H.ojos, labios: H.labios - H.ojos, menton: H.menton - H.ojos, dxIris: H.dxIris }, yOjos, k, aspecto.parpado);
     geo.setAttribute("normal", geo.attributes.normal.clone());
     normalesUnidas(geo);
   }

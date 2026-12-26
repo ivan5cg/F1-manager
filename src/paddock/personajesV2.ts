@@ -7,7 +7,7 @@ import { ajustarPrenda, constitucionDe, type Constitucion } from "./constitucion
 import { montaBoca } from "./bocaV2";
 import { hazCascos, hazGafas } from "./gafasV2";
 import { corteDe, type CortePelo, type TintePelo } from "./peloV2";
-import { caraAMedida, irisDe, materialOjos, medidasOjos } from "./rasgosV2";
+import { irisDe, materialOjos, medidasOjos } from "./rasgosV2";
 import { retratoDe } from "./retratos";
 import { carasListas, cargaCaras, eligeCara, cuelgaDeCabeza, eligeCorte, ponCara, ponPelo, tonoManos } from "./carasV2";
 import * as THREE from "three";
@@ -430,17 +430,12 @@ export function construirPersonajeV2(
   // sin foto: una de las caras de carasV2, con las manos de su mismo tono
   const caras = rostroReal ? null : carasListas();
   const cara = caras && eligeCara(caras.indice, { genero: sexo, piel: o.piel, barba: o.barba, semilla: o.semilla ?? 0 });
-  const medida = cara ? caraAMedida(o.nombre) : undefined;
-  if (cara && medida) {
-    Object.assign(cara, { piel: medida.piel, tono: caras.indice.pieles[medida.piel].tono, forma: caras.indice.formas.indexOf(medida.forma), fuerza: medida.fuerza, cejas: medida.cejas });
-    tintePelo = medida.pelo;
-  }
   // el rubio y el pelirrojo, solo con las pieles claras
   if (cara && !/_claro|_barba/.test(cara.piel) && new THREE.Color(tintePelo).getHSL({ h: 0, s: 0, l: 0 }).l > 0.03) tintePelo = "#1a1412";
   const tonoPiel = (rostroReal ? pielNatural(rostroReal.ficha.tono) : null) ?? (cara ? tonoManos(cara) : null) ?? pielV2(o.piel ?? "#e3b28b");
   // corte de pelo: con foto, el suyo; sin foto, uno por persona. Sustituyen a los de MakeHuman y al casquete
   const aspecto = rostroReal ? aspectoDe(rostroReal.ficha, HITOS_MPFB2.dxIris) : null;
-  const corte: CortePelo | null = !carasListas() ? null : aspecto ? aspecto.corte : medida ? medida.corte
+  const corte: CortePelo | null = !carasListas() ? null : aspecto ? aspecto.corte
     : cara && o.pelo === "ninguno" ? corteDe("calvo") : cara && o.pelo === "rapado" ? corteDe("rapado")
       : cara ? eligeCorte(sexo, cara.piel, o.semilla ?? 0, o.pelo === "largo") : null;
   const tinte: TintePelo = { value: new THREE.Color(aspecto?.pelo ?? tintePelo) };
@@ -535,8 +530,8 @@ export function construirPersonajeV2(
     obj.morphTargetInfluences?.fill(0);
 
     if (n === "Ojos_base" && carasListas()) {
-      const iris = medida?.iris ?? (rostroReal ? retratoDe(rostroReal.ficha.rol, rostroReal.ficha.nombre)?.iris : undefined) ?? irisDe(cara?.piel ?? "_claro", o.semilla ?? 0);
-      obj.material = materialOjos(obj.geometry, iris);
+      const iris = (rostroReal ? retratoDe(rostroReal.ficha.rol, rostroReal.ficha.nombre)?.iris : undefined) ?? irisDe(cara?.piel ?? "_claro", o.semilla ?? 0);
+      obj.material = materialOjos(obj.geometry, iris, aspecto?.parpado);
       ojos = obj.geometry;
       return;
     }

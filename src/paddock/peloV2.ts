@@ -17,6 +17,11 @@ export interface CortePelo {
   volumen: number; rizo: number; sentido: number;
   /** Cuánto cae sobre la frente (0-1). */
   flequillo: number;
+  /** Guías sobre la frente y las sienes. Raya en radianes desde el centro, caída y radio en metros. */
+  ondas?: { raya: number; caida: number; radio: number; vueltas: number };
+  /** Proporciones de canas en las sienes y de pelo conservado en la coronilla. */
+  canas?: number;
+  densidad?: number;
 }
 
 const limita = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
@@ -58,7 +63,7 @@ export const GLSL_LINEA = `
     return smoothstep(-0.007 * uFiloPelo, 0.010 * uFiloPelo, u - h + grano) * (1.0 - smoothstep(uTechoPelo - 0.014, uTechoPelo + 0.012, u));
   }`;
 export const uniformesLinea = (c: CortePelo, cab: MedidasCabeza) => ({
-  uLinea: { value: lineaPelo(c) }, uCabezaPelo: { value: new THREE.Vector4(cab.yOjos, cab.centro.z, cab.k, 0) }, uFiloPelo: { value: c.estilo === "rapado" ? 2 : 1 }, uTechoPelo: { value: c.estilo === "corona" ? TECHO_CORONA : 9 },
+  uLinea: { value: lineaPelo(c) }, uCabezaPelo: { value: new THREE.Vector4(cab.yOjos, cab.centro.z, cab.k, 1 - (c.densidad ?? 1)) }, uFiloPelo: { value: c.estilo === "rapado" ? 2 : 1 }, uTechoPelo: { value: c.estilo === "corona" ? TECHO_CORONA : 9 },
 });
 
 // ------------------------------------------------------------------ cráneo
@@ -187,6 +192,57 @@ function trenzas(t: Tiras, c: CortePelo, cab: MedidasCabeza, filas: number, cara
   }
 }
 
+/** Mechones que comparten una curva de la raya hacia la sien. En el pelo rizado
+ * giran alrededor de la guía y en el liso se abren en dos ondas a cada lado.
+ * La silueta se conserva al alejarse reduciendo las tiras de cada mechón. */
+function ondular(t: Tiras, c: CortePelo, cab: MedidasCabeza, cerca: boolean, semilla: number) {
+  const { raya, caida, radio, vueltas } = c.ondas!;
+  const rizos = c.estilo === "rizos", k = cab.k;
+  const grupos = 40, tiras = cerca ? 3 : 1, pasos = cerca ? (rizos ? 10 : 9) : 6;
+  const d = new THREE.Vector3(), lateral = new THREE.Vector3(), tangente = new THREE.Vector3();
+  for (let i = 0; i < grupos; i++) {
+    const rnd = azar(semilla * 3571 + i * 983);
+    const lado = i % 2 ? 1 : -1;
+    const u = (Math.floor(i / 2) + rnd()) / (grupos / 2);
+    const sien = suave(u, 0.46, 0.95), capa = rnd();
+    const inicio = raya + lado * u * (rizos ? 1.56 : 0.62);
+    const fin = raya * (1 - sien) + lado * (rizos ? 1.64 * u : 0.47 + 1.19 * u);
+    const elevacion = 0.59 + capa * 0.68 - 0.23 * sien;
+    const angulo = rnd() * Math.PI * 2;
+    const caidaFinal = caida * (0.74 + 0.42 * rnd()) + (c.estilo === "atras" ? 0.012 : 0.035) * sien;
+    const altura = c.linea - caidaFinal - (cab.centro.y - cab.yOjos) / k;
+    const relieve = (0.012 + c.volumen * 0.028) * (0.65 + 0.40 * capa) * (1 - 0.60 * sien);
+    for (let j = 0; j < tiras; j++) {
+      const pts = [], nor = [], lados = [];
+      const offset = (rnd() - 0.5) * 0.12, fase = angulo + (rnd() - 0.5) * 0.52;
+      const amplitud = radio * (0.8 + rnd() * 0.4);
+      for (let s = 0; s <= pasos; s++) {
+        const f = s / pasos, arco = Math.sin(Math.PI * f), giro = fase + lado * f * vueltas * Math.PI * 2;
+        const avance = 1 - (1 - f) ** (rizos ? 1.14 : 1.36);
+        const curva = amplitud * suave(f, 0, 0.36);
+        // El flequillo liso se abre hacia fuera y vuelve a subir sobre la sien.
+        const barrido = rizos || c.estilo === "atras" ? f : f * f;
+        const vuelta = rizos ? 0 : caida * 4 * suave(f, 0.74, 1);
+        const az = inicio + (fin - inicio) * barrido + offset + curva * Math.cos(giro) * (rizos ? 11 : 4);
+        const el = elevacion + (altura / 0.113 - elevacion) * avance + curva * Math.sin(giro) * 8 + vuelta;
+        d.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
+        const alza = relieve * (arco + 0.24 * f) * (cerca ? 1 : 0.82) + curva * Math.cos(giro) * 0.52 - 0.003 * (1 - f);
+        const r = radioEn(cab, d) + k * alza;
+        pts.push(d.clone().multiplyScalar(r).add(cab.centro));
+        nor.push(d.clone());
+      }
+      for (let s = 0; s <= pasos; s++) {
+        tangente.subVectors(pts[Math.min(pasos, s + 1)], pts[Math.max(0, s - 1)]);
+        lateral.crossVectors(tangente, nor[s]).normalize();
+        // Evitar que las dos orillas de la tira se crucen al volver el rizo.
+        if (s && lateral.dot(lados[s - 1]) < 0) lateral.negate();
+        lados.push(lateral.clone());
+      }
+      tira(t, pts, lados, nor, (cerca ? 0.021 : 0.037) * k, 0.71 + rnd() * 0.43, i % 4);
+    }
+  }
+}
+
 /** Malla del pelo en coordenadas de la cabeza en reposo (null si el corte no lleva mechones). */
 export function generaPelo(c: CortePelo, cab: MedidasCabeza, cerca: boolean, semilla: number): THREE.BufferGeometry | null {
   // con los lados casi al cero, los mechones quedaban en puntitos sueltos: ahí basta la raíz pintada
@@ -195,7 +251,11 @@ export function generaPelo(c: CortePelo, cab: MedidasCabeza, cerca: boolean, sem
   const normal = () => (rnd() + rnd() + rnd() + rnd() - 2) * 1.0;
   if (c.estilo === "trenzas") trenzas(t, c, cab, cerca ? 11 : 8, cerca ? 5 : 3);
   else {
-    const h = lineaPelo(c), corta = c.largo < 0.03 && c.estilo !== "corona", total = cerca ? (corta ? 2400 : 1500) : 380, segs = cerca ? (!corta && (c.rizo || c.largo > 0.05) ? 5 : 3) : 2, ancho0 = (cerca ? 0.011 : 0.021) * k;
+    const h = lineaPelo(c), corta = c.largo < 0.03 && c.estilo !== "corona";
+    // Reservar parte del presupuesto de la base para la capa ondulada.
+    const total = c.ondas ? (cerca ? 1110 : 320) : cerca ? (corta ? 2400 : 1500) : 380;
+    const segs = cerca ? (!corta && (c.rizo || c.largo > 0.05) ? 5 : 3) : c.ondas ? 3 : 2;
+    const ancho0 = (cerca ? 0.011 : c.ondas ? 0.028 : 0.021) * k;
     const d = new THREE.Vector3(), q = new THREE.Vector3(), dir = new THREE.Vector3(), tan = new THREE.Vector3(), n = new THREE.Vector3(), ruido = new THREE.Vector3(), lado = new THREE.Vector3(), rel = new THREE.Vector3();
     for (let i = 0; i < total; i++) {
       // reparto uniforme de direcciones (espiral de Fibonacci), con algo de desorden
@@ -205,6 +265,7 @@ export function generaPelo(c: CortePelo, cab: MedidasCabeza, cerca: boolean, sem
       const u = (q.y - cab.yOjos) / k, az = (Math.atan2(Math.abs(q.x), q.z - cab.centro.z) * 180) / Math.PI, borde = u - alturaLinea(h, az);
       if (borde < rnd() * 0.004 - 0.001 || (c.estilo === "corona" && u > TECHO_CORONA - rnd() * 0.008)) continue;
       const arriba = suave(d.y, 0.18, 0.62), detras = suave(az, 112, 150) * (1 - arriba), frente = suave(d.z, 0.35, 0.75) * suave(d.y, 0.2, 0.5);
+      if (c.densidad && rnd() < arriba * (1 - c.densidad)) continue;
       let largo = c.lados + (c.largo - c.lados) * arriba;
       largo += (c.nuca - largo) * detras;
       // en el borde nacen mechones más cortos y finos: la línea no queda a tijera
@@ -213,6 +274,9 @@ export function generaPelo(c: CortePelo, cab: MedidasCabeza, cerca: boolean, sem
       // vecinas evitando que las patillas se vean como escamas aisladas.
       if (!cerca) largo = Math.max(largo, 0.024 * fino);
       largo *= k * (c.flequillo && frente > 0.3 ? 0.5 + rnd() * 0.75 : 0.84 + rnd() * 0.3) * (c.flequillo && frente > 0.3 ? 1 : 0.6 + 0.4 * suave(borde, 0, 0.012));
+      // De lejos la guía conserva el volumen. Las tiras cortas cierran la base
+      // sin sobresalir en picos cuando hay pocos segmentos para seguir un rizo.
+      if (!cerca && c.ondas) largo = Math.min(largo, 0.035 * k);
       const alza = c.volumen * (c.estilo === "tupe" ? 0.55 + 0.52 * frente : 1) * (1 - 0.55 * (1 - arriba));
       ruido.set(normal(), normal(), normal()).multiplyScalar(c.estilo === "recogido" ? 0.03 : 0.10);
       const pts = [], lados = [], nor = [], fase = rnd() * 6.283, ancho = Math.min(ancho0, cerca ? largo * 0.62 + 0.002 * k : 9) * (0.8 + rnd() * 0.4) * fino;
@@ -238,12 +302,14 @@ export function generaPelo(c: CortePelo, cab: MedidasCabeza, cerca: boolean, sem
         n.copy(q).sub(cab.centro); const lejos = n.length(); n.divideScalar(lejos);
         const minimo = radioEn(cab, n) + (0.0008 + 0.0055 * alza + 0.0022 * ((i * 0.618) % 1)) * k;
         // ni por encima de lo que da su volumen: el pelo peinado hacia atrás no se queda de punta
-        const maximo = minimo + 0.003 * k + alza * largo * 0.95;
+        const maximo = minimo + 0.003 * k + alza * largo * (c.ondas && c.estilo === "rizos" ? 0.51 : 0.95);
         if (lejos < minimo) q.copy(cab.centro).addScaledVector(n, minimo);
         else if (lejos > maximo) q.copy(cab.centro).addScaledVector(n, maximo);
       }
-      tira(t, pts, lados, nor, ancho, 0.84 + rnd() * 0.16, Math.floor(rnd() * 4));
+      const cana = c.canas && rnd() < c.canas * (1 - arriba * 0.65) ? 1.85 : 1;
+      tira(t, pts, lados, nor, ancho, cana * (0.84 + rnd() * 0.16), Math.floor(rnd() * 4));
     }
+    if (c.ondas) ondular(t, c, cab, cerca, semilla);
     if (c.estilo === "recogido") {
       const C = new THREE.Vector3(0, 0.040, -0.128).multiplyScalar(k).add(cab.centro), R = 0.034 * k, U = new THREE.Vector3(), W = new THREE.Vector3(), E = new THREE.Vector3();
       for (let i = 0; i < (cerca ? 70 : 20); i++) {
@@ -292,7 +358,7 @@ function texturaMechones(): THREE.CanvasTexture {
 /** Color del pelo de una cabeza: lo comparten los mechones y la sombra de la raíz. */
 export type TintePelo = { value: THREE.Color };
 /** Material de los mechones. `fleco`: la segunda pasada, solo las puntas finas, fundidas con lo de detrás. */
-export function materialMechones(tinte: TintePelo, fleco: boolean, cerca: boolean, techo: { value: number }): THREE.MeshStandardMaterial {
+export function materialMechones(tinte: TintePelo, fleco: boolean, cerca: boolean, techo: { value: number }, ondas = false): THREE.MeshStandardMaterial {
   // De lejos hay una sola pasada. Fundir también la raíz en ella: un recorte duro
   // separaba las puntas del cuero cabelludo en los mechones de dos segmentos.
   const fundir = fleco || !cerca;
@@ -303,6 +369,8 @@ export function materialMechones(tinte: TintePelo, fleco: boolean, cerca: boolea
   mat.forceSinglePass = true;
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uTinte = tinte;
+    // De lejos una sola tira representa tres superpuestas.
+    sh.uniforms.uCapas = { value: !cerca && ondas ? 3 : 1 };
     // con gorra, solo asoma el pelo de los lados y la nuca
     sh.uniforms.uTechoGorra = techo;
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying float vAlto;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvAlto = position.y;");
@@ -310,9 +378,13 @@ export function materialMechones(tinte: TintePelo, fleco: boolean, cerca: boolea
     // producía rectángulos negros entre las mechas iluminadas.
     sh.fragmentShader = sh.fragmentShader
       .replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\nnormal *= faceDirection;")
-      .replace("#include <common>", "#include <common>\nuniform vec3 uTinte; uniform float uTechoGorra; varying float vAlto;")
+      .replace("#include <common>", "#include <common>\nuniform vec3 uTinte; uniform float uTechoGorra, uCapas; varying float vAlto;")
       .replace("#include <color_fragment>", `
         if (vAlto > uTechoGorra) discard;
+        if (uCapas > 1.0) {
+          float hueco = 1.0 - diffuseColor.a;
+          diffuseColor.a = 1.0 - hueco * hueco * hueco;
+        }
         float hebra = diffuseColor.r;
         diffuseColor.rgb = uTinte * mix(0.66, 1.32, smoothstep(0.22, 0.80, hebra)) * mix(0.52, 1.0, vColor.r);`)
       .replace("#include <lights_fragment_end>", `#include <lights_fragment_end>

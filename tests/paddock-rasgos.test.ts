@@ -1,8 +1,7 @@
-// Rasgos propios de las caras v2 (rasgosV2.ts): proporciones de la foto, color de ojos y caras a medida.
+// Rasgos propios de las caras v2 (rasgosV2.ts): proporciones de la foto, ojos y pelo.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import { alturasPropias, caraAMedida, irisDe, medidasDe, moldeaCabeza } from "../src/paddock/rasgosV2";
+import { alturasPropias, irisDe, medidasDe, moldeaCabeza } from "../src/paddock/rasgosV2";
 import { ajustarPrenda, constitucionDe } from "../src/paddock/constitucionV2";
 import { HITOS_MPFB2 as H, listarRostrosV2 } from "../src/paddock/rostroMPFB2";
 import { aspectoDe, tieneAspecto } from "../src/paddock/aspectosV2";
@@ -12,7 +11,6 @@ import * as THREE from "three";
 import { retratoDe } from "../src/paddock/retratos";
 
 const comun = { nariz: H.nariz - H.ojos, labios: H.labios - H.ojos, menton: H.menton - H.ojos, dxIris: H.dxIris };
-const caras = JSON.parse(fs.readFileSync("public/assets/paddock/personajes/v2/caras.json", "utf8"));
 
 describe("Rasgos de las caras v2", () => {
   it("encaja las medidas de los dos iris y del perfil en cada retrato sin mover la base del cuello", () => {
@@ -28,7 +26,7 @@ describe("Rasgos de las caras v2", () => {
       assert.ok(a.nariz + 0.01 < a.labios && a.labios + 0.02 < a.menton);
       const p = new THREE.Float32BufferAttribute([0, 0.04, -0.05, 0.083, -0.015, 0.048, 0, -0.04, 0.175, 0.05, -0.2, 0.03], 3);
       const base = p.array.slice(-3);
-      moldeaCabeza(p, ficha, retratoDe(ficha.rol, ficha.nombre)!, comun, 0, 1);
+      moldeaCabeza(p, ficha, retratoDe(ficha.rol, ficha.nombre)!, comun, 0, 1, aspectoDe(ficha, H.dxIris).parpado);
       assert.ok(p.array.every(Number.isFinite));
       assert.deepEqual(p.array.slice(-3), base);
       perfiles.add(p.array.slice(0, 9).join(","));
@@ -37,7 +35,7 @@ describe("Rasgos de las caras v2", () => {
   });
 
   it("ajusta las prendas de todos los protagonistas conservando puños, tobillos y cuello", () => {
-    const nombres = [...listarRostrosV2().map(r => r.ficha.nombre), "Rafael Câmara"];
+    const nombres = listarRostrosV2().map(r => r.ficha.nombre);
     for (const nombre of nombres) {
       const c = constitucionDe(nombre);
       assert.ok(c, nombre);
@@ -68,13 +66,6 @@ describe("Rasgos de las caras v2", () => {
     assert.ok(largos.size > 8, "las cabezas no son todas iguales");
   });
 
-  it("Rafael Câmara tiene su cara, hecha con piezas que existen", () => {
-    const c = caraAMedida("Rafael Câmara")!;
-    assert.ok(caras.pieles[c.piel]);
-    assert.ok(caras.formas.includes(c.forma));
-    assert.equal(caraAMedida("Otro Piloto"), undefined);
-  });
-
   it("los ojos de quien no tiene foto son fijos por persona", () => {
     assert.equal(irisDe("h_claro_1", 9), irisDe("h_claro_1", 9));
     assert.ok(new Set(Array.from({ length: 40 }, (_, i) => irisDe("h_claro_1", i))).size > 3);
@@ -88,6 +79,30 @@ describe("Rasgos de las caras v2", () => {
     }
     // sus fotos casi no las enseñan
     for (const n of ["Fred Vasseur", "Adrian Newey", "Alan Permane"]) assert.ok(aspectoDe(listarRostrosV2().find((r) => r.ficha.nombre === n)!.ficha, H.dxIris).cuerpoCejas >= 0.5, n);
+  });
+
+  it("conserva los ocho peinados propios en ambos niveles de detalle dentro del presupuesto", () => {
+    const cab = mideCabeza(new THREE.SphereGeometry(0.105, 40, 40), 0.116, 1);
+    const nombres = ["James Vowles", "Pedro de la Rosa", "Marc Gené", "Oscar Piastri", "Rafael Câmara", "Gabriel Bortoleto", "Kimi Antonelli", "Sergio Pérez"];
+    const fichas = listarRostrosV2().map(r => r.ficha);
+    for (const cerca of [true, false]) {
+      const peinados = new Set<string>();
+      for (const nombre of nombres) {
+        const ficha = fichas.find(f => f.nombre === nombre);
+        assert.ok(ficha, nombre);
+        const { corte, parpado } = aspectoDe(ficha, H.dxIris);
+        assert.ok(parpado && parpado < 0.5, nombre);
+        const g = generaPelo(corte, cab, cerca, 3)!;
+        const p = g.attributes.position.array;
+        assert.ok(g.index.count / 3 < (cerca ? 16000 : 1700), nombre);
+        assert.ok(p.every((v: number) => Math.abs(v) < 0.3), nombre);
+        assert.equal(g.attributes.normal.count, g.attributes.position.count, nombre);
+        assert.ok(g.attributes.normal.array.every(Number.isFinite), nombre);
+        assert.deepEqual(p, generaPelo(corte, cab, cerca, 3)!.attributes.position.array);
+        peinados.add(p.slice(-30).join(","));
+      }
+      assert.equal(peinados.size, nombres.length);
+    }
   });
 
   it("el pelo nace en su línea, es ligero de lejos y siempre igual", () => {
