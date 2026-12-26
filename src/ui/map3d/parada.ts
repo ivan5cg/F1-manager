@@ -213,3 +213,53 @@ export function empujadores(t: number, espera: number, lado: number, mueve: bool
   });
   return r;
 }
+
+/**
+ * Mecánicos e ingeniero trabajando alrededor de un coche aparcado dentro del garaje (en ejes del coche).
+ * `t`: reloj continuo para animaciones suaves; `semilla`: id del coche para variar ligeramente las posiciones.
+ */
+export function mecanicosGaraje(t: number, lado: number, semilla: number, completo = true): Mecanico[] {
+  const s = (semilla % 2 ? 1 : -1);
+  const pulso = 0.5 + 0.5 * Math.sin(t * 1.4 + semilla * 1.7);
+  const r: Mecanico[] = [
+    // Mecánico agachado revisando suspensión / alerón delantero
+    {
+      x: 1.65,
+      z: s * 1.38,
+      giro: (s * Math.PI) / 2,
+      agachado: true,
+      corre: false,
+      rol: "pistola",
+      accion: pulso > 0.72 ? 0.6 : 0,
+      fase: t * 2.2 + semilla,
+      v: 0,
+    },
+    // Mecánico junto al pontón / tapa motor revisando refrigeración y reglaje
+    {
+      x: -0.35,
+      z: -s * 1.36,
+      giro: (-s * Math.PI) / 2,
+      agachado: false,
+      corre: false,
+      rol: "estabilizador",
+      accion: 0.45 + 0.35 * pulso,
+      fase: t * 1.6 + semilla * 2,
+      v: 0,
+    },
+  ];
+  if (completo) {
+    // Ingeniero de pista junto a la pantalla de telemetría frente al morro
+    r.push({
+      x: 2.35,
+      z: -lado * 1.18,
+      giro: Math.PI * 0.78 * -lado,
+      agachado: false,
+      corre: false,
+      rol: "spotter",
+      accion: 0,
+      fase: t * 1.2 + semilla * 3,
+      v: 0,
+    });
+  }
+  return r;
+}

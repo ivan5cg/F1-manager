@@ -497,3 +497,77 @@ export function crearCartelParcFerme(pos: 1 | 2 | 3): { group: THREE.Group; disp
     dispose: () => { baseGeo.dispose(); bodyGeo.dispose(); faceGeo.dispose(); darkMat.dispose(); faceMat.dispose(); tex.dispose(); },
   };
 }
+
+/**
+ * Equipamiento de garaje alrededor de un coche aparcado (en ejes del coche, x hacia el morro):
+ * caballetes delantero y trasero, sopladores de pontones y frenos, soporte de telemetría y carro de herramientas.
+ * Usa el mismo esquema de color por vértice que CREW_MAT (r = color del equipo, g = gris/negro fijo).
+ */
+export function crearGeometriaEquipoGaraje(): THREE.BufferGeometry {
+  const p: Parte[] = [];
+  const T1: [number, number, number] = [1, 0, 0];
+  const D: [number, number, number] = [0, 0.14, 0];
+  const K: [number, number, number] = [0, 0.05, 0];
+  const OR: [number, number, number] = [0, 0.42, 0];
+
+  // Caballete delantero (bajo el splitter) y trasero (bajo la estructura de impacto)
+  for (const x of [1.85, -2.05]) {
+    p.push({ g: new THREE.BoxGeometry(0.14, 0.06, 0.92).translate(x, 0.03, 0), col: D, hueso: 0 });
+    for (const z of [-0.34, 0.34]) p.push({ g: new THREE.BoxGeometry(0.08, 0.2, 0.08).translate(x, 0.12, z), col: T1, hueso: 0 });
+    p.push({ g: new THREE.BoxGeometry(0.16, 0.05, 0.78).translate(x, 0.21, 0), col: T1, hueso: 0 });
+  }
+
+  // Sopladores de refrigeración apuntando a los pontones (izquierda y derecha)
+  for (const s of [1, -1]) {
+    // Carcasa del soplador + tobera inclinada hacia la toma del pontón
+    p.push({ g: new THREE.CylinderGeometry(0.14, 0.16, 0.38, 8).rotateX(Math.PI / 2).translate(0.55, 0.56, s * 1.18), col: T1, hueso: 0 });
+    p.push({ g: new THREE.CylinderGeometry(0.075, 0.12, 0.36, 8).rotateX(Math.PI / 2).translate(0.55, 0.56, s * 0.88), col: K, hueso: 0 });
+    p.push({ g: new THREE.BoxGeometry(0.1, 0.54, 0.1).translate(0.55, 0.27, s * 1.24), col: D, hueso: 0 });
+    p.push({ g: new THREE.BoxGeometry(0.32, 0.04, 0.32).translate(0.55, 0.02, s * 1.24), col: D, hueso: 0 });
+    // Sopladores bajos de frenos delanteros
+    p.push({ g: new THREE.CylinderGeometry(0.08, 0.1, 0.32, 7).rotateX(Math.PI / 2).translate(1.82, 0.34, s * 1.22), col: OR, hueso: 0 });
+    p.push({ g: new THREE.BoxGeometry(0.24, 0.08, 0.24).translate(1.82, 0.04, s * 1.32), col: K, hueso: 0 });
+  }
+
+  // Soporte de pantallas de telemetría delante/lateral del morro
+  p.push({ g: new THREE.BoxGeometry(0.45, 0.05, 0.45).translate(2.9, 0.025, -1.15), col: D, hueso: 0 });
+  p.push({ g: new THREE.CylinderGeometry(0.04, 0.045, 1.55, 6).translate(2.9, 0.8, -1.15), col: D, hueso: 0 });
+  p.push({ g: new THREE.BoxGeometry(0.08, 0.56, 0.92).rotateY(0.45).translate(2.86, 1.48, -1.12), col: K, hueso: 0 });
+
+  // Carro de herramientas del equipo en el lateral trasero
+  p.push({ g: new THREE.BoxGeometry(0.86, 0.88, 0.5).translate(-1.35, 0.46, 1.72), col: T1, hueso: 0 });
+  p.push({ g: new THREE.BoxGeometry(0.88, 0.05, 0.52).translate(-1.35, 0.92, 1.72), col: K, hueso: 0 });
+
+  return juntarPartes(p);
+}
+
+/** Textura emisiva de pantalla de telemetría F1 (trazas de velocidad/acelerador, sectores y temperaturas). */
+export function crearPantallaTelemetriaGaraje(): { geo: THREE.BufferGeometry; mat: THREE.MeshBasicMaterial; dispose: () => void } {
+  const cv = document.createElement("canvas");
+  cv.width = 128; cv.height = 80;
+  const g = cv.getContext("2d")!;
+  g.fillStyle = "#08121c";
+  g.fillRect(0, 0, 128, 80);
+  // Cuadrícula sutil
+  g.strokeStyle = "rgba(60, 180, 230, 0.22)";
+  g.lineWidth = 1;
+  for (let y = 16; y < 80; y += 16) { g.beginPath(); g.moveTo(0, y); g.lineTo(128, y); g.stroke(); }
+  // Traza de telemetría (cian y verde)
+  g.strokeStyle = "#36e3ff"; g.lineWidth = 2.5;
+  g.beginPath();
+  g.moveTo(4, 48); g.lineTo(24, 24); g.lineTo(42, 22); g.lineTo(54, 58); g.lineTo(76, 18); g.lineTo(96, 36); g.lineTo(124, 20);
+  g.stroke();
+  g.strokeStyle = "#42f578"; g.lineWidth = 2;
+  g.beginPath();
+  g.moveTo(4, 62); g.lineTo(28, 56); g.lineTo(50, 68); g.lineTo(74, 46); g.lineTo(100, 52); g.lineTo(124, 42);
+  g.stroke();
+  // Bloques de temperatura de neumáticos y sectores
+  const cols = ["#33e05f", "#ffd84a", "#33e05f", "#ff5a50"];
+  cols.forEach((c, i) => { g.fillStyle = c; g.fillRect(6 + i * 16, 4, 12, 7); });
+  g.fillStyle = "#b74cff"; g.fillRect(78, 4, 44, 7);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const geo = new THREE.PlaneGeometry(0.84, 0.48).rotateY(Math.PI / 2 + 0.45).translate(2.81, 1.48, -1.08);
+  const mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide });
+  return { geo, mat, dispose: () => { geo.dispose(); mat.dispose(); tex.dispose(); } };
+}
