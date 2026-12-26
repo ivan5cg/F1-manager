@@ -44,9 +44,9 @@ import { creaContacto } from "./map3d/contacto";
 import { HD } from "./map3d/hd/circuitos";
 import { BIOMES, F1_TRACK_ADS, drawF1AdPanel, hash2, vnoise, detailTex, blur } from "./map3d/biomas";
 import { GLSL_NOISE, createRibbonMatFactory, DOF_SHADER, GRADE_SHADER } from "./map3d/shaders";
-import { T_SALEN, T_VUELVEN, avanceSonido, empujadores, enGatos, estadoGato, mecanicos, ruedaEn, semaforo, sinMorro, tiemposParada } from "./map3d/parada";
+import { T_SALEN, T_VUELVEN, avanceSonido, empujadores, enGatos, estadoGato, mecanicos, mecanicosGaraje, ruedaEn, semaforo, sinMorro, tiemposParada } from "./map3d/parada";
 import { PasoBoxes, T_ESPERA, alzaCalle, calleReal, calleSintetica, crearRecorrido, distanciaCalle, estadoSemaforoSalida, parcFermeActivo, plazasParcFerme, puntoDe, top3ParcFerme } from "./map3d/boxes";
-import { crearCartelParcFerme, crearGeometriaCarrito, crearGeometriaLucesSalida, crearGeometriaMecanico, crearGeometriaPistola, crearGeometriaPizarra, crearGeometriaSemaforoSalida, crearMaterialLucesSalida, crearMaterialMecanico, crearSenalPit, poseDeMecanico } from "./map3d/mecanico3d";
+import { crearCartelParcFerme, crearGeometriaCarrito, crearGeometriaEquipoGaraje, crearGeometriaLucesSalida, crearGeometriaMecanico, crearGeometriaPistola, crearGeometriaPizarra, crearGeometriaSemaforoSalida, crearMaterialLucesSalida, crearMaterialMecanico, crearPantallaTelemetriaGaraje, crearSenalPit, poseDeMecanico } from "./map3d/mecanico3d";
 import { Paralelos } from "./map3d/paralelos";
 import { chispasFondo, puntoDeToque, ruedaPinchada } from "./map3d/danos";
 import { buildTrackData, sampleTrack, lateralDe, pitCorridoOf, sitioCoche, arrAt as arrAtTrack, pitRampOf, pitBoxRampOf, pitLaneOffOf, pitCocheOf, pitDesnivelOf, pitTunnelYOf, pitCruceOf, pitLadoOf } from "./map3d/trazado";
@@ -933,6 +933,7 @@ const PIT_EXIT_GANTRY_GEO = crearGeometriaSemaforoSalida();
 const PIT_EXIT_LIT_GEO = crearGeometriaLucesSalida();
 const PIT_TROLLEY_GEO = crearGeometriaCarrito();
 const PIT_BOARD_GEO = crearGeometriaPizarra();
+const GARAGE_RIG_GEO = crearGeometriaEquipoGaraje();
 /** El segundo color de cada mecánico (casco y franjas) y su pose articulada: atributos por instancia. */
 function crewAttr(geo, n, hex, conPose = false) {
   const a = new Float32Array(n * 3), c = new THREE.Color(hex);
@@ -5214,6 +5215,14 @@ function buildWorld() {
   const parcFermeGroup = add(new THREE.Group());
   for (const b of parcFermeBoards) parcFermeGroup.add(b.group);
   parcFermeGroup.visible = false;
+  // Equipamiento vivo de garaje (caballetes, sopladores de frenos/pontones, carro de herramientas y pantallas de telemetría)
+  const garageRigs = inst(crewAttr(GARAGE_RIG_GEO.clone(), NC, 0xe2e4e8), CREW_MAT, NC, 10);
+  garageRigs.castShadow = true; garageRigs.count = 0;
+  for (let i = 0; i < NC; i++) garageRigs.setColorAt(i, col.set(0xffffff));
+  const garScrRes = crearPantallaTelemetriaGaraje();
+  const garageScreens = inst(garScrRes.geo, garScrRes.mat, NC, 11);
+  garageScreens.userData.sharedGeo = garageScreens.userData.sharedMat = true;
+  garageScreens.count = 0;
   // Marcas pintadas de cada cajón de boxes en el asfalto (tope delantero amarillo y guías blancas laterales)
   const pitBoxMarkGeo = (() => {
     const c = collect();
@@ -5225,7 +5234,7 @@ function buildWorld() {
   const pitBoxMarkMat = new THREE.MeshBasicMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -3 });
   const pitBoxMarks = inst(pitBoxMarkGeo, pitBoxMarkMat, Math.max(12, sess.cars.length), 6);
   pitBoxMarks.count = 0;
-  envResDispose.push(pitExitLitMat, pitExitLineGeo, pitExitLineMat, pitBoxMarkGeo, pitBoxMarkMat, senalLim, senalFinLim, ...parcFermeBoards);
+  envResDispose.push(pitExitLitMat, pitExitLineGeo, pitExitLineMat, pitBoxMarkGeo, pitBoxMarkMat, senalLim, senalFinLim, garScrRes, ...parcFermeBoards);
   steer.userData.sharedGeo = torso.userData.sharedGeo = jacks.userData.sharedGeo = true;
   carLoCur = CAR_LO; // hasta que llegue la del .glb (con los datos de este circuito), la integrada
   loadCarAssets(({ carGeo, wheelGeo, carLoGeo, steer, cam, helmPivot, mirrorPos: mp }) => {
@@ -5386,7 +5395,7 @@ function buildWorld() {
   }
   dObj.kit = trackKit.sitios; dObj.casetas = casetas;
   if (ferrisWheel) trackKit.setFerrisTarget(ferrisWheel);
-  const curWorld = { texturaContacto, all, trackKit, realPit, cityRoofs, brakeBoards, props, propsList, updateSausages, trees: treeMesh, treeMeshes: treeMesh ? [treeMesh] : [], sectores: [], townLights, sparkMesh, fists, chk, beams, towers, night, lampPos, debris, marsh, crane, blank, gant, glit, pitExitGroup, pitExitLitMat, pitExitGantry, pitEntryGroup, pitTrolleys, pitBoard, parcFermeGroup, parcFermeBoards, pitBoxMarks, pitBoxMarksW: -1, markMesh, posts, flags, scCar, scBar, road, cars, wheels, crewS, crewC, crewGuns, jacks, loose, puffs, blobs, spray, discs, rings, ghostRings, lamps, poles, halos, decals, steer, torso, carIdx, c2src: c2a.slice(), hlsA: hla, hlsB: hlb, hlA: CAR_LO.attributes.aHelm, hlB: CAR_LO.attributes.aHelm2, hlAH: CAR_GEO.attributes.aHelm, hlBH: CAR_GEO.attributes.aHelm2, carsHi, wheelsHi, col2: CAR_LO.attributes.aCol2, livSrc, carData: CAR_LO.attributes.aCarData, col2H: CAR_GEO.attributes.aCol2, carDataH: CAR_GEO.attributes.aCarData, brakeH, brakeL, wheelFxH, wheelFxL, cell: dg.attributes.aCell };
+  const curWorld = { texturaContacto, all, trackKit, realPit, cityRoofs, brakeBoards, props, propsList, updateSausages, trees: treeMesh, treeMeshes: treeMesh ? [treeMesh] : [], sectores: [], townLights, sparkMesh, fists, chk, beams, towers, night, lampPos, debris, marsh, crane, blank, gant, glit, pitExitGroup, pitExitLitMat, pitExitGantry, pitEntryGroup, pitTrolleys, pitBoard, parcFermeGroup, parcFermeBoards, garageRigs, garageScreens, pitBoxMarks, pitBoxMarksW: -1, markMesh, posts, flags, scCar, scBar, road, cars, wheels, crewS, crewC, crewGuns, jacks, loose, puffs, blobs, spray, discs, rings, ghostRings, lamps, poles, halos, decals, steer, torso, carIdx, c2src: c2a.slice(), hlsA: hla, hlsB: hlb, hlA: CAR_LO.attributes.aHelm, hlB: CAR_LO.attributes.aHelm2, hlAH: CAR_GEO.attributes.aHelm, hlBH: CAR_GEO.attributes.aHelm2, carsHi, wheelsHi, col2: CAR_LO.attributes.aCol2, livSrc, carData: CAR_LO.attributes.aCarData, col2H: CAR_GEO.attributes.aCol2, carDataH: CAR_GEO.attributes.aCarData, brakeH, brakeL, wheelFxH, wheelFxL, cell: dg.attributes.aCell };
   curWorld.finos = all.filter((o) => o.userData?.tramoLocal && o.castShadow);
   world = curWorld;
   applyEditorLayers();
@@ -7714,10 +7723,10 @@ function draw3d(dt, now) {
     for (let j = 0; j < Math.min(hiCap, cand.length); j++) hiMap.set(cand[j].p, nH++);
   }
   const dr = W * 0.6 * far;
-  let i = 0, nLo = 0, nSt = 0, nTo = 0, ns = 0, nS = 0, nC = 0, nGun = 0, nTr = 0, nJ = 0, nL = 0, nG = 0, nB = 0, nF = 0;
+  let i = 0, nLo = 0, nSt = 0, nTo = 0, ns = 0, nS = 0, nC = 0, nGun = 0, nTr = 0, nGar = 0, nJ = 0, nL = 0, nG = 0, nB = 0, nF = 0;
   const { fists } = world, podium = sess.chequered ? sess.cars.filter((o) => o.loc === "fin" && isFinite(o.finishT)).sort((a, b) => a.finishT - b.finishT).slice(0, 3).map((o) => o.id) : [];
   cs.d = cs.m = cs.c = cs.b = 0;
-  const { crewS, crewC, crewGuns, pitTrolleys, jacks, loose, gant, glit, blank } = world;
+  const { crewS, crewC, crewGuns, pitTrolleys, garageRigs, garageScreens, jacks, loose, gant, glit, blank } = world;
   dashMesh.visible = false;
   mirrorL.visible = false;
   mirrorR.visible = false;
@@ -7877,6 +7886,25 @@ function draw3d(dt, now) {
         crewS.geometry.attributes.aCrew2?.array.set(c2, idx * 3);
         crewS.geometry.attributes.aPose?.array.set(poseDeMecanico(m), idx * 4);
       }
+    } else if (p.gar >= 0.999 && !crewLejos(p, k)) {
+      // Interior vivo del garaje: caballetes, sopladores de pontones/frenos, pantalla de telemetría y mecánicos trabajando
+      const tc = _col.set(c.team.color);
+      mG.set(f2x * k, u2x * k, rx * k, p.px, f2y * k, u2y * k, ry * k, p.py + 0.01 * k, f2z * k, u2z * k, rz * k, p.pz, 0, 0, 0, 1);
+      if (garageRigs && nGar < NC) {
+        garageRigs.setMatrixAt(nGar, mG); garageRigs.setColorAt(nGar, tc);
+        if (garageScreens) garageScreens.setMatrixAt(nGar, mG);
+        nGar++;
+      }
+      const lado = boxes().o.R.lado, ci2 = world.carIdx.get(c.id) * 3, c2 = world.c2src.subarray(ci2, ci2 + 3);
+      const completo = c.player || d2Cam < 65 * 65;
+      for (const m of mecanicosGaraje(now * 0.001, lado, c.id, completo)) {
+        if (nS >= NC * 20) break;
+        const idx = nS++;
+        mL.makeRotationY(m.giro).setPosition(m.x, 0, m.z); mW.multiplyMatrices(mG, mL);
+        crewS.setMatrixAt(idx, mW); crewS.setColorAt(idx, tc);
+        crewS.geometry.attributes.aCrew2?.array.set(c2, idx * 3);
+        crewS.geometry.attributes.aPose?.array.set(poseDeMecanico(m), idx * 4);
+      }
     }
     if (p.fxK && p.simDt > 0) emitFx(p, c, m4, k, fx, fz);
     if (pinchada >= 0 && c.loc === "track" && !p.enBoxes && p.simDt > 0 && (p.vDib ?? c.v ?? 0) > 4) {
@@ -8012,8 +8040,8 @@ function draw3d(dt, now) {
   const tNow = list[0]?.tn ?? sess.t;
   const nChispas = pintarToques(tNow, W, k);
   pintarRestosPista(tNow, W, k);
-  crewS.count = nS; crewC.count = nC; crewGuns.count = nGun; if (pitTrolleys) pitTrolleys.count = nTr; jacks.count = nJ; loose.count = nL; gant.count = glit.count = nG; blank.count = nB; fists.count = nF; world.debris.count = cs.d; world.marsh.count = cs.m; world.crane.count = cs.c; world.beams.count = cs.b;
-  for (const m of [crewS, crewC, crewGuns, pitTrolleys, jacks, loose, gant, glit, blank, fists, world.debris, world.marsh, world.crane, world.beams]) { if (m && m.count > 0) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } }
+  crewS.count = nS; crewC.count = nC; crewGuns.count = nGun; if (pitTrolleys) pitTrolleys.count = nTr; if (garageRigs) garageRigs.count = nGar; if (garageScreens) garageScreens.count = nGar; jacks.count = nJ; loose.count = nL; gant.count = glit.count = nG; blank.count = nB; fists.count = nF; world.debris.count = cs.d; world.marsh.count = cs.m; world.crane.count = cs.c; world.beams.count = cs.b;
+  for (const m of [crewS, crewC, crewGuns, pitTrolleys, garageRigs, garageScreens, jacks, loose, gant, glit, blank, fists, world.debris, world.marsh, world.crane, world.beams]) { if (m && m.count > 0) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } }
   if (crewS.count > 0) {
     crewS.geometry.attributes.aCrew2.needsUpdate = true;
     crewS.geometry.attributes.aPose.needsUpdate = true;
@@ -8812,7 +8840,7 @@ return {
       if (o.material && !o.userData?.sharedMat) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m.dispose());
     });
     cloudTex.dispose(); wxTex.dispose(); ruidoNubes.dispose(); dashTex.dispose(); mirTex.dispose(); blobTex.dispose(); adsTex.dispose(); signTex.dispose(); LIV_TEX.dispose(); FAN_U.tex.value?.dispose(); if (sun.shadow.map) sun.shadow.map.dispose();
-    for (const g of [CAR_GEO, WHEEL_GEO, CAR_LO, WHEEL_LO, CAR_MIN, STEER_GEO, TORSO_GEO, CREW_STAND, CREW_CROUCH, CREW_BODY_GEO, CREW_GUN_GEO, PIT_EXIT_GANTRY_GEO, PIT_EXIT_LIT_GEO, PIT_TROLLEY_GEO, PIT_BOARD_GEO, BOAT_GEO, CITY_GABLE, CITY_TOP, SC_GEO, SC_BAR, extCarLoGeo, extCarGeo, extWheelGeo]) g?.dispose();
+    for (const g of [CAR_GEO, WHEEL_GEO, CAR_LO, WHEEL_LO, CAR_MIN, STEER_GEO, TORSO_GEO, CREW_STAND, CREW_CROUCH, CREW_BODY_GEO, CREW_GUN_GEO, PIT_EXIT_GANTRY_GEO, PIT_EXIT_LIT_GEO, PIT_TROLLEY_GEO, PIT_BOARD_GEO, GARAGE_RIG_GEO, BOAT_GEO, CITY_GABLE, CITY_TOP, SC_GEO, SC_BAR, extCarLoGeo, extCarGeo, extWheelGeo]) g?.dispose();
     for (const r of envResDispose) r?.dispose();
     envResDispose.length = 0;
     for (const t of Object.values(DET)) t.dispose();
