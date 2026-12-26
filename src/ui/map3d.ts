@@ -5525,7 +5525,7 @@ function updateCloud(dt, now) {
   _cloudOnce = true;
   const w = sess.weather, TR = U.uTexR.value;
   // Reloj continuo: el clima de la simulación avanza cada 5 s, aquí interpolamos suavemente entre pasos
-  const simDt = isPaused() ? 0 : dt * (replay ? REPLAY_SPEED : curSpeed());
+  const simDt = isPaused() ? 0 : dt * (replay ? replay.speed : curSpeed());
   if (!isFinite(smoothClock) || Math.abs(w.clock - smoothClock) > 1.5) {
     smoothClock = w.clock;
   } else {
@@ -6133,7 +6133,7 @@ function fxGround(p, W, l0) {
 // Durante una carrera en 3D se hacen fotos (cámara de tele, de cerca) de los adelantamientos, las paradas de tus pilotos
 // y los percances, para el resumen. Cada foto es un fotograma aparte: se dibuja desde su cámara, se copia y se vuelve a
 // dibujar la vista normal en el mismo fotograma, así que no se nota.
-const MAX_PHOTOS = 10, photos = [], photoQ = [], toques = [];
+const MAX_PHOTOS = 10, photos = [], photoQ = [], toques = [], incidentes = [];
 let evSeen = 0, photoNow = null;
 function scanEvents() {
   if (!(sess.kind === "RACE" || sess.kind === "SPRINT")) return;
@@ -6143,11 +6143,25 @@ function scanEvents() {
     if (e.carId === undefined || sess.t - e.t > 3) continue;
     const c = sess.cars.find((x) => x.id === e.carId);
     if (!c) continue;
-    if (e.code === "toque" && e.other !== undefined && sess.t - e.t < 0.5) {
+    const otro = e.other !== undefined ? sess.cars.find((x) => x.id === e.other) : null;
+    if ((e.code === "toque" || e.code === "carambola") && e.other !== undefined && sess.t - e.t < 0.5) {
       toques.push({ t: e.t, id: c.id, otro: e.other, color: c.team.color });
     }
+    const esInc = e.code === "toque" || e.code === "carambola" || e.code === "pinchazo" || e.code === "pinchazoRestos"
+      || e.code === "trompo" || e.code === "salida" || e.code === "abandono";
+    if (esInc && e.kind === "incident") {
+      const tag = e.code === "toque" ? `Toque ${c.d.abrev}${otro ? `–${otro.d.abrev}` : ""}`
+        : e.code === "carambola" ? `Carambola ${c.d.abrev}`
+        : e.code === "pinchazoRestos" ? `Pinchazo restos ${c.d.abrev}`
+        : e.code === "pinchazo" ? `Pinchazo ${c.d.abrev}`
+        : e.code === "trompo" ? `Trompo ${c.d.abrev}`
+        : e.code === "salida" ? `Salida ${c.d.abrev}`
+        : `Accidente ${c.d.abrev}`;
+      incidentes.push({ id: c.id, otro: otro?.id ?? null, t: e.t, code: e.code, label: `${tag} · V${e.lap}` });
+      while (incidentes.length > 16) incidentes.shift();
+    }
     const clean = e.text.replace(/^[^\p{L}\p{N}]+/u, "");
-    if (e.kind === "incident" && /trompo|se sale|toque|tocan|abandona|pinchazo/i.test(e.text)) photoQ.push({ id: c.id, due: e.t + 0.7, text: clean, lap: e.lap, until: e.t + 6 });
+    if (e.kind === "incident" && (esInc || /trompo|se sale|toque|tocan|carambola|abandona|pinchazo|restos/i.test(e.text))) photoQ.push({ id: c.id, due: e.t + 0.7, text: clean, lap: e.lap, until: e.t + 6 });
     else if (e.kind === "info" && /adelanta a/.test(e.text) && (c.player || /P[1-3]\b/.test(e.text))) photoQ.push({ id: c.id, due: e.t + 0.3, text: clean, lap: e.lap, until: e.t + 4 });
     else if (e.kind === "pit" && /entra a boxes/.test(e.text) && c.player) photoQ.push({ id: c.id, pit: true, due: e.t, text: clean, lap: e.lap, until: e.t + 60 });
   }
@@ -6175,12 +6189,14 @@ function grabPhoto(r) {
 }
 
 // ------------------------------------------------------------------ repetición
-// Se guardan los últimos 15 s de sesión (posición en la pista, lado, giro y percance de cada coche) y, a petición, se
-// vuelven a ver a cámara lenta desde una cámara baja al otro lado de la pista. Mientras dura, la sesión está en pausa.
-const REC_T = 15, REPLAY_SPEED = 0.35, rec = [];
+// Se guardan los últimos 30 s de sesión (posición real en pista, lado, rumbo, velocidad y daños de cada coche) y, a
+// petición, se vuelven a ver a cámara lenta con tres ángulos intercambiables (Seguir, Tele elevada y A bordo), barra
+// de tiempo clicable y selector de velocidad. Mientras dura, la sesión está en pausa.
+const REC_T = 30, REPLAY_SPEEDS = [0.5, 0.25, 1], REPLAY_CAMS = ["seguir", "tele", "abordo"], rec = [];
+const REPLAY_CAM_LBL = { seguir: "Seguir", tele: "Tele", abordo: "A bordo" };
 let replay = null;
 const isPaused = () => (replay ? false : opt.paused());
-const curSpeed = () => (replay ? REPLAY_SPEED : opt.speed());
+const curSpeed = () => (replay ? replay.speed : opt.speed());
 const FX_CODE = { spin: 1, off: 2, lock: 3, crash: 4 }, FX_NAME = [null, "spin", "off", "lock", "crash"];
 function record(list, W) {
   if (replay || opt.paused() || !list.length) return;
@@ -6188,27 +6204,66 @@ function record(list, W) {
   if (rec.length && t - rec[rec.length - 1].t < 0.05) return;
   const cars = new Map();
   for (const p of list) cars.set(p.c.id, [p.s, p.l0 / (W * arrAt(T.wr, p.s)), p.yaw || 0, FX_CODE[p.fxK] || 0, p.fxTau || 0, p.gnd || 0, p.fxSide || 1, p.fxW || 0, p.fxH || 0, p.yUp ? p.yUp / Math.max(1, W / W_REAL) : 0,
-    p.enBoxes ? { d: p.b.d, lat: p.b.lat, giro: p.b.giro, curva: p.b.curva, gar: p.b.gar } : null, p.pinchada, p.fondo]);
+    p.enBoxes ? { d: p.b.d, lat: p.b.lat, giro: p.b.giro, curva: p.b.curva, gar: p.b.gar } : null, p.pinchada, p.fondo, p.vDib ?? p.c.v ?? 0, p.sGolpe ?? p.s]);
   rec.push({ t, cars });
   while (rec.length && t - rec[0].t > REC_T) rec.shift();
 }
-/** El percance más reciente que se puede repetir (trompo, salida o accidente con su grabación completa). */
+/** El percance más reciente que se puede repetir (toque, carambola, pinchazo, trompo, salida o accidente grabado). */
 function lastIncident() {
+  if (!rec.length) return null;
+  const tMin = rec[0].t, tMax = rec[rec.length - 1].t;
   let best = null;
-  for (const p of pose.values()) if ((p.fxK === "spin" || p.fxK === "off" || p.fxK === "crash") && p.fxTau < 12 && (!best || p.fxTau < best.fxTau)) best = p;
-  if (!best || !rec.length || rec[0].t > best.tn - best.fxTau - 1) return null;
-  return { id: best.c.id, abrev: best.c.d.abrev };
+  // 1. Eventos registrados por la simulación (incluye toques, carambolas y pinchazos por restos)
+  for (let i = incidentes.length - 1; i >= 0; i--) {
+    const ev = incidentes[i];
+    if (ev.t >= tMin + 0.6 && tMax - ev.t < REC_T - 1 && pose.has(ev.id)) {
+      best = { id: ev.id, otro: ev.otro, tInc: ev.t, label: ev.label, abrev: pose.get(ev.id).c.d.abrev };
+      break;
+    }
+  }
+  // 2. Respaldo por efecto visual (por si ocurrió sin evento de texto o en pruebas)
+  for (const p of pose.values()) {
+    if (!(p.fxK === "spin" || p.fxK === "off" || p.fxK === "crash")) continue;
+    const tInc = p.tn - p.fxTau;
+    if (tInc < tMin + 0.6 || p.fxTau >= REC_T - 2) continue;
+    if (!best || tInc > best.tInc) {
+      const tag = p.fxK === "crash" ? "Accidente" : p.fxK === "spin" ? "Trompo" : "Salida";
+      best = { id: p.c.id, otro: null, tInc, label: `${tag} ${p.c.d.abrev}`, abrev: p.c.d.abrev };
+    }
+  }
+  return best;
+}
+function updRepUi() {
+  if (!replay) return;
+  repUi.lbl.textContent = replay.label;
+  repUi.cam.textContent = REPLAY_CAM_LBL[replay.camMode];
+  repUi.spd.textContent = `${String(replay.speed).replace(".", ",")}×`;
+  const dur = Math.max(0.1, replay.t1 - replay.t0);
+  repUi.bar.value = String(Math.round(clamp((replay.t - replay.t0) / dur, 0, 1) * 1000));
 }
 function startReplay(id, onEnd) {
+  if (!rec.length) return false;
+  const inc = lastIncident();
   const p = pose.get(id);
-  if (!p || !p.fxK || !rec.length) return false;
-  const tInc = p.tn - p.fxTau, t0 = Math.max(rec[0].t, tInc - 2.2), t1 = Math.min(rec[rec.length - 1].t, tInc + (p.fxK === "crash" ? 5 : 6.5));
-  // cámara baja al otro lado de la pista, un poco antes de donde empezó el percance
+  if (!p) return false;
+  const useInc = inc && inc.id === id ? inc : null;
+  const tInc = useInc ? useInc.tInc : (p.fxK ? p.tn - p.fxTau : rec[rec.length - 1].t - 2.5);
+  const t0 = Math.max(rec[0].t, tInc - 2.6), t1 = Math.min(rec[rec.length - 1].t, tInc + 5.6);
+  if (t1 - t0 < 0.8) return false;
+  // cámara tele fija elevada POR DELANTE del incidente, en el lado contrario a los boxes (sin cruzarla ni quedar tapada)
   const f = rec.find((r) => r.t >= tInc) || rec[rec.length - 1], d = f.cars.get(id);
   if (!d) return false;
-  const sInc = d[0], side = -(d[6] || 1), q = sample(sInc - 32, mkS()), lat = side * (T.street ? 0.75 : 1.2) * W_REAL * arrAt(T.wr, sInc - 32);
-  replay = { id, t0, t1, t: t0, onEnd, cam: new THREE.Vector3(q.x + q.rx * lat, q.y + (T.street ? 4.5 : 2.0), q.z + q.rz * lat) };
-  repEl.hidden = false; camSnap = true;
+  const sInc = d[0], sCam = mod(sInc + 38, T.L), ci = Math.min(T.n - 1, Math.floor(sCam / T.ds));
+  const q = sample(sCam, mkS()), out = -T.PS * tvLat(ci);
+  const alt = (T.street ? 9.5 : 7.5) + cotaPeralte(out, W_REAL * T.wr[ci], T.bank[ci]);
+  replay = {
+    id, otro: useInc?.otro ?? null, t0, t1, t: t0, tInc, onEnd,
+    label: useInc?.label ?? `Repetición ${p.c.d.abrev}`,
+    camMode: "seguir", speed: REPLAY_SPEEDS[0],
+    teleCam: new THREE.Vector3(q.x + q.rx * out, q.y + alt, q.z + q.rz * out),
+    followPos: null,
+  };
+  repEl.hidden = false; camSnap = true; updRepUi();
   return true;
 }
 function stopReplay() {
@@ -6216,9 +6271,9 @@ function stopReplay() {
   const cb = replay.onEnd; replay = null; repEl.hidden = true; camSnap = true;
   cb && cb();
 }
-/** Poses de la repetición: interpoladas entre las dos tomas de la grabación que rodean el instante que se ve. */
+/** Poses de la repetición: interpoladas (con envoltura en meta) entre las dos tomas de la grabación. */
 function replayPoses(dtReal) {
-  replay.t += dtReal * REPLAY_SPEED;
+  replay.t += dtReal * replay.speed;
   if (replay.t >= replay.t1) { stopReplay(); return null; }
   let i = rec.findIndex((r) => r.t > replay.t); if (i <= 0) i = 1;
   const a = rec[i - 1], b = rec[i] || a, w = b.t > a.t ? clamp((replay.t - a.t) / (b.t - a.t), 0, 1) : 0, list = [];
@@ -6226,15 +6281,22 @@ function replayPoses(dtReal) {
     const Bv = b.cars.get(id) || A, p = pose.get(id);
     if (!p) continue;
     const lerp = (x, y) => x + (y - x) * w, dy = Math.atan2(Math.sin(Bv[2] - A[2]), Math.cos(Bv[2] - A[2]));
+    let ds = Bv[0] - A[0];
+    if (ds > T.L / 2) ds -= T.L; else if (ds < -T.L / 2) ds += T.L;
     const bA = A[10], bB = Bv[10];
     p.enBoxes = !!(bA || bB); p.b = p.enBoxes ? { ...(bA ?? bB) } : null;
     if (bA && bB) for (const k of ["d", "lat", "giro", "curva", "gar"]) p.b[k] = lerp(bA[k], bB[k]);
-    p.s = lerp(A[0], Bv[0]); p.rp = p.enBoxes ? null : { l: lerp(A[1], Bv[1]), yaw: A[2] + dy * w, gnd: A[5], yUp: lerp(A[9], Bv[9]) };
+    p.s = mod(A[0] + ds * w, T.L);
+    p.rp = p.enBoxes ? null : { l: lerp(A[1], Bv[1]), yaw: A[2] + dy * w, gnd: A[5], yUp: lerp(A[9], Bv[9]) };
     p.fxK = FX_NAME[A[3]]; p.fxTau = lerp(A[4], Bv[4]); p.fxSide = A[6]; p.fxW = A[7]; p.fxH = A[8]; p.pf = -1; p.gar = p.b?.gar ?? 0; p.cool = -1;
     p.pinchada = A[11]; p.fondo = A[12];
-    p.tn = replay.t; p.simDt = dtReal * REPLAY_SPEED;
+    p.vDib = lerp(A[13] ?? p.c.v ?? 0, Bv[13] ?? p.c.v ?? 0);
+    p.sGolpe = A[14] ?? p.s;
+    p.tn = replay.t; p.simDt = dtReal * replay.speed;
+    p.spin = (p.spin || 0) + (p.vDib / 0.36) * p.simDt;
     list.push(p);
   }
+  updRepUi();
   return list;
 }
 
@@ -6570,6 +6632,10 @@ function resolveTvShot(now) {
       if (p.fxTau < (p.fxK === "crash" ? 8 : 5) && (p.fxTau < bt || (p.fxTau === bt && p.c.player))) { inc = p; bt = p.fxTau; }
     }
     if (inc) cand = { carId: inc.c.id, shot: "tele", reason: "incident", prio: 4, holdMs: 6500 };
+    else if (incidentes.length) {
+      const ev = incidentes[incidentes.length - 1];
+      if (sess.t - ev.t < 5 && pose.has(ev.id)) cand = { carId: ev.id, shot: "tele", reason: "incident", prio: 4, holdMs: 6500 };
+    }
   }
   if (!cand) {
     for (const c of opt.mine()) {
@@ -6855,9 +6921,40 @@ function updateCamera(dt, now) {
     }
   }
   if (replay) {
-    // repetición: cámara fija y baja, que sigue al coche con el zoom
+    // repetición: tres ángulos limpios (Seguir tres cuartos, Tele elevada por delante o A bordo)
     const rp = pose.get(replay.id);
-    if (rp) { want.pos.copy(replay.cam); want.look.set(rp.px, rp.py + 0.8, rp.pz); want.fov = clamp(2 * Math.atan(8 / want.pos.distanceTo(want.look)) * 180 / Math.PI, 8, 50); onboard = false; }
+    const op = replay.otro !== null ? pose.get(replay.otro) : null;
+    if (rp) {
+      const tieneOtro = !!op && Math.hypot(op.px - rp.px, op.pz - rp.pz) < 35;
+      const mx = tieneOtro ? (rp.px + op.px) * 0.5 : rp.px;
+      const my = tieneOtro ? (rp.py + op.py) * 0.5 : rp.py;
+      const mz = tieneOtro ? (rp.pz + op.pz) * 0.5 : rp.pz;
+      if (replay.camMode === "abordo") {
+        const k = carK(W_REAL);
+        const ux = -rp.sz * rp.fy, uy = rp.sz * rp.fx - rp.sx * rp.fz, uz = rp.sx * rp.fy;
+        want.pos.set(rp.px + rp.fx * 0.1 * k + ux * 1.15 * k, rp.py + rp.fy * 0.1 * k + uy * 1.15 * k, rp.pz + rp.fz * 0.1 * k + uz * 1.15 * k);
+        want.look.set(rp.px + rp.fx * 22 * k + ux * 0.7 * k, rp.py + rp.fy * 22 * k + uy * 0.7 * k, rp.pz + rp.fz * 22 * k + uz * 0.7 * k);
+        want.fov = 60; onboard = true;
+      } else if (replay.camMode === "tele") {
+        want.pos.copy(replay.teleCam);
+        want.look.set(mx, my + 0.9, mz);
+        const dist = want.pos.distanceTo(want.look);
+        want.fov = clamp(2 * Math.atan((tieneOtro ? 11 : 8) / Math.max(4, dist)) * 180 / Math.PI, 8, 46);
+        onboard = false;
+      } else {
+        // Seguir tres cuartos elevado: siempre despejado, encuadrando ambos coches si es un toque
+        const hl = Math.hypot(rp.fx, rp.fz) || 1, ax = rp.fx / hl, az = rp.fz / hl;
+        const side = rp.l0 > 0 ? -1 : 1;
+        const back = tieneOtro ? 15.5 : 13.0, latOff = side * (tieneOtro ? 5.8 : 4.6), alt = tieneOtro ? 5.2 : 4.4;
+        _hv.set(mx - ax * back + rp.sx * latOff, my + alt, mz - az * back + rp.sz * latOff);
+        if (!replay.followPos || camSnap) replay.followPos = _hv.clone();
+        else replay.followPos.lerp(_hv, 1 - Math.exp(-dt / 0.18));
+        want.pos.copy(replay.followPos);
+        want.look.set(mx + ax * 2.0, my + 0.85, mz + az * 2.0);
+        want.fov = tieneOtro ? 42 : 38;
+        onboard = false;
+      }
+    }
     cur.pos.copy(want.pos); cur.look.copy(want.look); cur.fov = want.fov; camFrom = null; camT = 1;
   }
   if (opt.debug?.view) { // solo para pruebas: cámara puesta a mano, relativa al coche seguido
@@ -7085,6 +7182,30 @@ function pintarToques(t, W, k) {
     }
   }
   return n;
+}
+/** Restos persistentes de la simulación (sess.debris): piezas de fibra de carbono en el asfalto hasta que se limpian. */
+function pintarRestosPista(t, W, k) {
+  const activos = sess.debris;
+  if (!activos?.length) return;
+  const { debris } = world;
+  for (const d of activos) {
+    if (t >= d.until || (replay && t < d.t0)) continue;
+    const m = track.ms[d.ms];
+    if (!m) continue;
+    const s0 = m.s0, len = Math.max(15, m.s1 - m.s0);
+    for (let j = 0; j < 8 && cs.d < debris.instanceMatrix.count; j++) {
+      const h1 = hash2(d.ms * 3.7 + d.t0, j), h2 = hash2(j * 2.3 + d.ms, d.t0 + 0.5);
+      const s = mod(s0 + h1 * len, T.L), wr = arrAt(T.wr, s);
+      const lReal = (h2 - 0.5) * 1.5 * W_REAL * wr;
+      sample(s, _cq);
+      sitioCoche(T, s, lReal * W / W_REAL, _sit);
+      const suelo = _cq.y + cotaPeralte(lReal, W_REAL * wr, arrAt(T.bank, s));
+      const a = h1 * 6.28, tam = (0.45 + 0.55 * h2) * k;
+      m4.makeRotationY(a).scale(_ws.set(tam, tam * 0.45, tam * 0.7)).setPosition(_sit.x, suelo + 0.04, _sit.z);
+      debris.setMatrixAt(cs.d, m4);
+      debris.setColorAt(cs.d++, _c3.set(j % 4 ? 0x1b1c20 : 0x3a3d45));
+    }
+  }
 }
 
 /** Después de un accidente: trozos de coche en la pista, comisarios que llegan andando y la grúa que se lo lleva. */
@@ -7387,7 +7508,7 @@ function draw3d(dt, now) {
   world.updateSausages?.(W);
   U.uDetail.value = clamp((T.Wov * 0.8 - curVisualW) / Math.max(1, T.Wov * 0.8 - W_REAL), 0, 1);
   updateWet(now); updateCloud(dt, now); updateLight(dt, now);
-  if (!isPaused()) U.uTime.value = (U.uTime.value + dt * (replay ? REPLAY_SPEED : 1)) % 1000;
+  if (!isPaused()) U.uTime.value = (U.uTime.value + dt * (replay ? replay.speed : 1)) % 1000;
   // gotas en la carrocería: aparecen enseguida con la lluvia y tardan en irse cuando para (al ritmo de la sesión)
   { const tgt = clamp(rainHere / 1.5, 0, 1), d = U.uDrops;
     if (d.value < 0) d.value = tgt;
@@ -7454,7 +7575,8 @@ function draw3d(dt, now) {
     // Con la rueda deshinchada cae esa esquina del chasis. Los gatos lo nivelan y la rueda nueva sale sana.
     const pinchada = p.pinchada >= 0 && P && tp >= P.T.ruedas[p.pinchada][1] ? -1 : p.pinchada;
     const caida = pinchada >= 0 ? 1 - lift : 0;
-    const cabeceo = (pinchada < 2 ? -1 : 1) * 0.013 * caida, balanceo = (pinchada & 1 ? -1 : 1) * 0.046 * caida;
+    const cojeo = caida > 0 && (p.vDib ?? c.v ?? 0) > 2 ? Math.sin(p.spin) * 0.014 * caida : 0;
+    const cabeceo = (pinchada < 2 ? -1 : 1) * 0.013 * caida, balanceo = (pinchada & 1 ? -1 : 1) * 0.046 * caida + cojeo;
     const th = clamp(p.acc / 55, -1, .4) * .012 + cabeceo;
     const bAng = p.roll * .016 - (p.bank || 0) * (1 - p.gar) + balanceo;
     const cb = Math.cos(bAng), sb = Math.sin(bAng);
@@ -7540,6 +7662,14 @@ function draw3d(dt, now) {
       }
     }
     if (p.fxK && p.simDt > 0) emitFx(p, c, m4, k, fx, fz);
+    if (pinchada >= 0 && c.loc === "track" && !p.enBoxes && p.simDt > 0 && (p.vDib ?? c.v ?? 0) > 4) {
+      // humo gris oscuro de goma deshilachada en la rueda pinchada para distinguirlo también desde lejos
+      const wd = WHEELS[pinchada], xP = 22 * p.simDt, nnP = Math.min(4, Math.floor(xP) + (Math.random() < xP % 1 ? 1 : 0));
+      for (let j = 0; j < nnP; j++) {
+        _e.set(wd[0], 0.14, wd[1]).applyMatrix4(m4);
+        emit(_e.x, _e.y, _e.z, -fx * 1.5 + (Math.random() - 0.5) * 0.9, 0.45 + Math.random() * 0.65, -fz * 1.5 + (Math.random() - 0.5) * 0.9, 0.35 * k, 1.9 * k, 1.15, 0.32, 0.33, 0.36, 0.48, 0.4);
+      }
+    }
     if (!replay) trackMarks(p, c, m4, k);
     const fondo = p.fondo > 0 ? chispasFondo(p.fondo, c.v, p.kap) : 0;
     if (c.loc === "track" && !p.enBoxes && p.simDt > 0 && ((q > 0 && c.v > 62) || fondo > 0)) {
@@ -7662,7 +7792,9 @@ function draw3d(dt, now) {
   blobs.count = discs.count = world.decals.count = i;
   world.steer.count = nSt; world.torso.count = nTo; spray.geometry.instanceCount = ns;
   stepSparks(dt * (isPaused() ? 0 : Math.min(8, curSpeed())));
-  const nChispas = pintarToques(list[0]?.tn ?? sess.t, W, k);
+  const tNow = list[0]?.tn ?? sess.t;
+  const nChispas = pintarToques(tNow, W, k);
+  pintarRestosPista(tNow, W, k);
   crewS.count = nS; crewC.count = nC; jacks.count = nJ; loose.count = nL; gant.count = glit.count = nG; blank.count = nB; fists.count = nF; world.debris.count = cs.d; world.marsh.count = cs.m; world.crane.count = cs.c; world.beams.count = cs.b;
   for (const m of [crewS, crewC, jacks, loose, gant, glit, blank, fists, world.debris, world.marsh, world.crane, world.beams]) { if (m.count > 0) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } }
   if (crewS.count > 0) crewS.geometry.attributes.aCrew2.needsUpdate = true;
@@ -7727,7 +7859,7 @@ function draw3d(dt, now) {
   // lluvia: cae alrededor de lo que se mira, solo donde la textura dice que llueve
   rain.visible = q > 0 && rainHere > 0.15 && !reduced;
   if (rain.visible) {
-    if (!isPaused()) rainClock += dt * 1.6 * (replay ? REPLAY_SPEED : 1);
+    if (!isPaused()) rainClock += dt * 1.6 * (replay ? replay.speed : 1);
     const u = rain.material.uniforms, sz = clamp(halfH * 3.2, 60, 4000);
     u.uTime.value = rainClock; u.uLum.value = 0.28 + 0.65 * dayK + 0.25 * U.uFlood.value; u.uCenter.value.copy(cur.look); u.uSize.value.set(sz, sz * 0.75, sz);
     u.uWind.value.set(Math.cos(sess.weather.windDir), -Math.sin(sess.weather.windDir));
@@ -7866,7 +7998,36 @@ for (const c of sess.cars) {
   opt.labels.appendChild(el);
   labels.set(c.id, { el, lp: el.querySelector(".lp"), lc: el.querySelector(".lc"), key: "" });
 }
-const repEl = document.createElement("div"); repEl.className = "rep3"; repEl.hidden = true; repEl.textContent = "Repetición"; opt.labels.appendChild(repEl);
+const repEl = document.createElement("div"); repEl.className = "rep3"; repEl.hidden = true;
+repEl.innerHTML = `<span class="rep-dot"></span><span class="rep-lbl">Repetición</span><input class="rep-bar" type="range" min="0" max="1000" value="0" aria-label="Progreso de repetición"><button type="button" class="rep-btn rep-cam" title="Cambiar ángulo">Seguir</button><button type="button" class="rep-btn rep-spd" title="Cambiar velocidad">0,5×</button><button type="button" class="rep-btn rep-rst" title="Volver al principio">↺</button><button type="button" class="rep-btn rep-cls" title="Salir de la repetición">✕</button>`;
+const repUi = {
+  lbl: repEl.querySelector(".rep-lbl"),
+  bar: repEl.querySelector(".rep-bar"),
+  cam: repEl.querySelector(".rep-cam"),
+  spd: repEl.querySelector(".rep-spd"),
+};
+repEl.addEventListener("pointerdown", (e) => e.stopPropagation());
+repEl.querySelector(".rep-cam").onclick = () => {
+  if (!replay) return;
+  replay.camMode = REPLAY_CAMS[(REPLAY_CAMS.indexOf(replay.camMode) + 1) % REPLAY_CAMS.length];
+  replay.followPos = null; camSnap = true; updRepUi();
+};
+repEl.querySelector(".rep-spd").onclick = () => {
+  if (!replay) return;
+  replay.speed = REPLAY_SPEEDS[(REPLAY_SPEEDS.indexOf(replay.speed) + 1) % REPLAY_SPEEDS.length];
+  updRepUi();
+};
+repEl.querySelector(".rep-rst").onclick = () => {
+  if (!replay) return;
+  replay.t = replay.t0; replay.followPos = null; camSnap = true; updRepUi();
+};
+repEl.querySelector(".rep-cls").onclick = () => stopReplay();
+repUi.bar.oninput = () => {
+  if (!replay) return;
+  replay.t = replay.t0 + (Number(repUi.bar.value) / 1000) * (replay.t1 - replay.t0);
+  replay.followPos = null;
+};
+opt.labels.appendChild(repEl);
 const ghostEls = [0, 1].map(() => { const el = document.createElement("div"); el.className = "gh3"; el.hidden = true; opt.labels.appendChild(el); return el; });
 function resize() {
   const w = _boxW = opt.box.clientWidth, h = _boxH = opt.box.clientHeight;
@@ -7886,7 +8047,7 @@ function audioView(now) {
   auCam.copy(cp); auT = now;
   camera.getWorldDirection(auDir);
   const hr = Math.hypot(auDir.x, auDir.z) || 1, rx = -auDir.z / hr, rz = auDir.x / hr; // derecha de la cámara
-  const sp = replay ? REPLAY_SPEED : opt.paused() ? 0 : opt.speed();
+  const sp = replay ? replay.speed : opt.paused() ? 0 : opt.speed();
   const tgt = (camMode === "abordo" || camMode === "piloto") && !replay ? camTarget() : null;
   // en la vista general la cámara está muy alta: se oye desde el coche seguido (como en el 2D), no desde el cielo
   const fc = camMode === "circuito" && !replay ? followCar() : null, fp = fc && pose.get(fc.id);

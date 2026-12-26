@@ -738,12 +738,14 @@ La carrera se lee como en la tele:
   salen por el pit-lane. Los que abandonan por avería vuelven al garaje.
 - Tras un accidente quedan restos en la pista, llegan los comisarios y una grúa levanta el coche y lo deja detrás de la
   barrera.
-- Cuando dos coches se tocan, saltan chispas y pequeños fragmentos en el punto de contacto. Los fragmentos
-  desaparecen a los pocos segundos y no afectan a los coches que vienen detrás.
+- Cuando dos coches se tocan o hay una carambola, saltan chispas y pequeños fragmentos en el punto de contacto. Si el
+  incidente deja restos en la pista (`Session.debris`), permanecen visibles sobre el asfalto hasta que los comisarios
+  los limpian o sale bandera roja.
 - En la parrilla, las cinco luces del pórtico se encienden de una en una y se apagan al darse la salida.
 - En las gradas los aficionados agitan banderas. De lejos el público es un tono apagado.
-- Con el botón ↺ (en 3D, tras un trompo, una salida o un accidente) se vuelve a ver a cámara lenta desde el borde de la
-  pista; la sesión se para mientras tanto.
+- Con el botón ↺ (en 3D, tras un toque, carambola, pinchazo, trompo, salida o accidente en los últimos 30 s) se abre
+  la repetición a cámara lenta con barra de progreso, selector de velocidad (`0,5×`, `0,25×`, `1×`) y tres ángulos
+  intercambiables (*Seguir* tres cuartos, *Tele* elevada por delante y *A bordo*); la sesión se para mientras tanto.
 - Al terminar, un comisario agita la bandera a cuadros sobre el muro, los coches dan la vuelta de honor despacio (los tres
   primeros con el puño en alto) y entran a su garaje.
 - Saltan chispas de debajo de los coches en las rectas rápidas y en los cambios de rasante, sobre todo de noche.
@@ -753,8 +755,9 @@ La carrera se lee como en la tele:
 - A bordo y desde el alerón trasero hay una ligera micro-vibración según velocidad, frenada y paso por pianos (se desactiva con movimiento reducido del sistema); con lluvia, las gotas se quedan en la cámara y se escurren, y con las vueltas y cada salida se ensucia.
 - El flap superior del alerón trasero se abre al activar DRS o Modo Adelantamiento, y la luz trasera distingue el parpadeo rápido de recarga ERS de la luz de lluvia. Las barandillas y celosías proyectan sombras caladas y los charcos del asfalto mojado reflejan el cielo y el sol.
 - Un alerón tocado se ve descolgado, y en el cambio de morro se quita y se pone.
-- Con un pinchazo se aplasta el neumático contra el asfalto y el coche cae hacia ese lado hasta que cambian la
-  rueda. Como la simulación no indica cuál se ha pinchado, el mapa elige siempre la misma para cada coche.
+- Con un pinchazo se aplasta el neumático contra el asfalto, el coche cae y cojea hacia ese lado con una estela de humo
+  oscuro hasta que cambian la rueda. Como la simulación no indica cuál se ha pinchado, el mapa elige siempre la misma
+  para cada coche.
 - Si la carrera se ve en 3D, se hacen fotos (cámara de tele) de los adelantamientos, tus paradas y los percances, y salen
   en el resumen («La carrera en imágenes»). Se guardan con la partida (hasta 10 por carrera) y se vuelven a ver al abrir
   esa carrera desde el calendario; sin IndexedDB no caben y solo duran hasta esa pantalla.

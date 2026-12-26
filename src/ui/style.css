@@ -906,7 +906,14 @@ html[data-tema] .posbox, html[data-tema] .pos { background: var(--gl-pos); color
 .carprev canvas { width: 100%; height: 100%; display: block; touch-action: pan-y; cursor: grab; }
 .repb { position: absolute; right: 50px; bottom: 4px; z-index: 3; height: 30px; min-height: 0; min-width: 36px; padding: 0 8px; background: rgba(8, 9, 11, .7); border: 1px solid rgba(255, 255, 255, .18); color: #cfd3da; font-size: 16px; font-weight: 900; }
 .repb.on { background: var(--gl-gold); color: #000; border-color: transparent; }
-.rep3 { position: absolute; left: 8px; top: 8px; z-index: 4; padding: 3px 10px; background: rgba(8, 9, 11, .8); color: #fff; font-size: 11px; font-weight: 900; letter-spacing: .12em; text-transform: uppercase; border-left: 4px solid var(--gl-gold); }
+.rep3 { position: absolute; left: 8px; bottom: 8px; z-index: 6; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-width: calc(100% - 16px); padding: 5px 8px; background: rgba(8, 9, 11, .86); backdrop-filter: blur(6px); color: #fff; font-size: 11px; font-weight: 800; letter-spacing: .04em; border-left: 4px solid var(--gl-gold); border-radius: 4px; pointer-events: auto; }
+.rep3[hidden] { display: none; }
+.rep3 .rep-dot { width: 7px; height: 7px; border-radius: 50%; background: #e10600; flex: none; box-shadow: 0 0 6px #e10600; }
+.rep3 .rep-lbl { text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 170px; }
+.rep3 .rep-bar { width: 88px; min-width: 60px; flex: 1 1 70px; height: 14px; accent-color: var(--gl-gold); cursor: pointer; margin: 0 2px; }
+.rep3 .rep-btn { height: 24px; min-height: 0; padding: 0 7px; border-radius: 3px; border: 1px solid rgba(255, 255, 255, .22); background: rgba(255, 255, 255, .1); color: #fff; font: 800 11px/1 inherit; cursor: pointer; white-space: nowrap; }
+.rep3 .rep-btn:hover { background: rgba(255, 255, 255, .22); }
+.rep3 .rep-cls { color: #ff9c9c; border-color: rgba(255, 120, 120, .35); }
 .photostrip { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 4px; }
 .photostrip figure { margin: 0; flex: 0 0 78%; max-width: 320px; scroll-snap-align: start; }
 .photostrip img { width: 100%; aspect-ratio: 16 / 9; display: block; border-radius: 6px; background: #111; }
