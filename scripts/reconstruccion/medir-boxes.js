@@ -32,6 +32,28 @@ export function crearMedidor({sess,pista,muros,otroNivel,enCalzada,zona}){
   const e=[quien,m,loc,+valor.toFixed(1),Math.round(sess.wall)];R[tipo].push(e);reciente.set(k,{t:sess.wall,e})}
  function esquinas(p,l=LARGO,w=ANCHO){const n=Math.hypot(p.hx,p.hz)||1,a=p.hx/n,b=p.hz/n,r=[];for(const [i,j] of [[1,1],[1,-1],[-1,-1],[-1,1]])r.push([p.px+a*i*l/2-b*j*w/2,p.pz+b*i*l/2+a*j*w/2]);return {r,ejes:[[a,b],[-b,a]]}}
  function solapan(A,B){let min=9;for(const e of [...A.ejes,...B.ejes]){let a0=1e9,a1=-1e9,b0=1e9,b1=-1e9;for(const q of A.r){const d=q[0]*e[0]+q[1]*e[1];a0=Math.min(a0,d);a1=Math.max(a1,d)}for(const q of B.r){const d=q[0]*e[0]+q[1]*e[1];b0=Math.min(b0,d);b1=Math.max(b1,d)}min=Math.min(min,a1-b0,b1-a0);if(min<=.05)return 0}return min}
+ // Las mismas huellas orientadas que en boxes, con el rumbo y la posición finales del mapa, incluso en la meta.
+ // Se suman segundos por pareja. Los trompos y salidas se cuentan también, pero se desglosan.
+ function muestraPista(coches){
+  const r=R.pista??={pasos:0,pares:0,minimo:null,solapes:0,percances:0};
+  r.pasos++;
+  const enPista=coches.filter(p=>p.c.loc==="track"&&!p.enBoxes);
+  for(let i=0;i<enPista.length;i++)for(let j=0;j<i;j++){
+   const a=enPista[i],b=enPista[j],dx=a.px-b.px,dz=a.pz-b.pz;
+   if(Math.abs(a.py-b.py)>2)continue;
+   const d2=dx*dx+dz*dz;
+   if(r.minimo===null||d2<r.minimo**2){
+    r.minimo=Math.sqrt(d2);r.donde=[a.c.d.abrev,b.c.d.abrev,Math.round(mod(a.s,L)),+sess.wall.toFixed(2)]}
+   if(d2>8*8)continue;
+   r.pares++;
+   const caja=p=>{const c=Math.cos(p.yaw),s=Math.sin(p.yaw);
+    return esquinas({px:p.px,pz:p.pz,hx:p.fx*c+p.sx*s,hz:p.fz*c+p.sz*s})};
+   if(solapan(caja(a),caja(b))>0){
+    r.solapes+=sess.dt;
+    if(a.fxK||b.fxK)r.percances+=sess.dt;
+   }
+  }
+ }
  function distanciaMuro(p,m){let d=99,cual=null;const cx=Math.floor(p.px/celda),cz=Math.floor(p.pz/celda);
   for(let x=cx-1;x<=cx+1;x++)for(let z=cz-1;z<=cz+1;z++)for(const s of rejilla.get(x+","+z)??[]){
    if(s.y!==undefined&&Math.abs(s.y-p.py)>2.4||s.y===undefined&&otroNivel(s.n,m,p))continue;
@@ -79,8 +101,10 @@ export function crearMedidor({sess,pista,muros,otroNivel,enCalzada,zona}){
    const g=v.c.pit;if(g?.inT!==undefined&&v.v<.3){const f=g.t-g.inT-(g.wait??0);if(f>.2&&f<g.stationary-.1&&u.v>1){const s=solapan(cajas[i],esquinas(v,9.2,4.9));if(s>0)anota("mecanicos",u.c.d.abrev+">"+v.c.d.abrev,u.m,u.c.loc,s)}}}
  }
  function informe(){const v=R.vZona.slice().sort((a,b)=>a-b),pc=f=>v.length?v[Math.min(v.length-1,Math.floor(f*v.length))]:null;
-  return {...R,vZona:{limite:Math.round(lim*36)/10,mediana:pc(.5),p95:pc(.95),max:Math.round(R.vMax*36)/10}}}
- return {R,muestra,informe}}
+  const r=R.pista;
+  return {...R,pista:r&&{...r,minimo:r.minimo===null?null:+r.minimo.toFixed(3),solapes:+r.solapes.toFixed(3),percances:+r.percances.toFixed(3)},
+   vZona:{limite:Math.round(lim*36)/10,mediana:pc(.5),p95:pc(.95),max:Math.round(R.vMax*36)/10}}}
+ return {R,muestra,muestraPista,informe}}
 
 /** Objetos sueltos del decorado (coche médico, señales, grúas) a menos de `margen` m del eje de la calle. */
 export function objetosEnCalle(escena,puntos,margen=2.2){

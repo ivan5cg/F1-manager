@@ -64,6 +64,20 @@ export function validarPerfil(datos: Perfil) {
   }
 }
 
+const entre = (p: Punto, q: Punto, t: number): Punto => [p[0] + t*(q[0]-p[0]), p[1] + t*(q[1]-p[1])];
+function redondear(linea: Punto[]): Punto[] {
+  const salida = [linea[0]];
+  for (let i=1;i<linea.length;i++) {
+    salida.push(entre(linea[i-1],linea[i],.2),entre(linea[i-1],linea[i],.8));
+  }
+  return [...salida,linea[linea.length-1]];
+}
+// Los índices fraccionarios permiten terminar el piano entre dos secciones.
+function recortar(linea: Punto[], desde: number, hasta: number) {
+  const punto = (i: number) => entre(linea[Math.floor(i)],linea[Math.ceil(i)],i%1);
+  return [punto(desde), ...linea.slice(Math.floor(desde)+1, Math.ceil(hasta)), punto(hasta)];
+}
+
 export function crearTramo(datos: Perfil) {
   validarPerfil(datos);
   const geo=proyeccion(datos);
@@ -76,23 +90,42 @@ export function crearTramo(datos: Perfil) {
   };
   const limites=superficies.map(caja);
   const zonas=datos.zonaSegura??[],limitesZona=zonas.map(caja);
-  const pianos=datos.pianos.flatMap(k=>k.p?.slice(1).map(([x,y],i)=>{
-    const [a,b]=k.p![i];
-    return {a,b,dx:x-a,dy:y-b,radio:k.ancho/(2*geo.m)};
-  })??[]);
+  const pianos=datos.pianos.flatMap(k=>{
+    let linea=k.p;
+    if(!linea){
+      // En Rettifilo se indica un intervalo del borde, no el centro del piano. Al medir aún
+      // faltan las costuras de los dos extremos (dos secciones por extremo al redondear).
+      const borde=redondear((k.lado===1?datos.der:datos.izq) as Punto[]);
+      const desde=Math.max(0,k.desde!-2), hasta=Math.min(borde.length-1,k.hasta!-2);
+      if(hasta<=desde)return [];
+      linea=recortar(borde,desde,hasta);
+    }
+    const radio=k.ancho/((k.p?2:1)*geo.m);
+    return linea.slice(1).map(([x,y],i)=>{
+      const [a,b]=linea[i];
+      return {a,b,dx:x-a,dy:y-b,radio};
+    });
+  });
   // Caja de todo lo anterior: casi siempre se pregunta por puntos que están lejos de este tramo.
   const alcance=[...limites,...pianos.map(({a,b,dx,dy,radio})=>
     [Math.min(a,a+dx)-radio,Math.max(a,a+dx)+radio,Math.min(b,b+dy)-radio,Math.max(b,b+dy)+radio])]
     .reduce((t,c)=>[Math.min(t[0],c[0]),Math.max(t[1],c[1]),Math.min(t[2],c[2]),Math.max(t[3],c[3])],[Infinity,-Infinity,Infinity,-Infinity]);
-  function sinArboles(x:number,z:number,margen=0) {
-    const [u,v]=geo.pixel([x,-z]);
-    const r=margen/geo.m;
-    if(u<alcance[0]-r||u>alcance[1]+r||v<alcance[2]-r||v>alcance[3]+r)return false;
+  function enPiano(u:number,v:number,r:number) {
     for(const {a,b,dx,dy,radio} of pianos){
       const f=Math.max(0,Math.min(1,((u-a)*dx+(v-b)*dy)/(dx*dx+dy*dy||1)));
       if((u-a-f*dx)**2+(v-b-f*dy)**2<(radio+r)**2)return true;
     }
-    return dentroDe(superficies,limites,u,v,r);
+    return false;
+  }
+  function hayPiano(x:number,z:number) {
+    const [u,v]=geo.pixel([x,-z]);
+    return enPiano(u,v,0);
+  }
+  function sinArboles(x:number,z:number,margen=0) {
+    const [u,v]=geo.pixel([x,-z]);
+    const r=margen/geo.m;
+    if(u<alcance[0]-r||u>alcance[1]+r||v<alcance[2]-r||v>alcance[3]+r)return false;
+    return enPiano(u,v,r)||dentroDe(superficies,limites,u,v,r);
   }
   // Zona entre la pista y la barrera, aunque sea césped.
   function protegido(x:number,z:number,margen=0) {
@@ -141,7 +174,7 @@ export function crearTramo(datos: Perfil) {
   }
   const vallado=datos.defensas.map(d=>d.p.map(([x,y])=>geo.metros([x,y])));
   const lineas=[datos.izq,datos.der].map(l=>l.map(([x,y])=>geo.metros([x,y])));
-  return { ...datos, vallado, lineas, sinArboles, protegido, enCalzada, montar: montar.bind(null, datos) };
+  return { ...datos, vallado, lineas, sinArboles, protegido, enCalzada, hayPiano, montar: montar.bind(null, datos) };
 }
 
 /** Cuánta luz de los focos recoge cada capa de noche: lo mismo que su equivalente del circuito normal (`shaders.ts`). */
@@ -165,7 +198,6 @@ function montar(datos: Perfil, THREE: any, agregar: (objeto: any) => void, cx: n
   const altura = (p: Punto) => cota ? cota(...p) : a.y + (b.y - a.y) *
     ((p[0]-inicio[0])*dx+(p[1]-inicio[1])*dy)/(dx*dx+dy*dy || 1);
   const distancia = (p: Punto, q: Punto) => Math.hypot(q[0] - p[0], q[1] - p[1]);
-  const entre = (p: Punto, q: Punto, t: number): Punto => [p[0] + t*(q[0]-p[0]), p[1] + t*(q[1]-p[1])];
   const blanco = 0xf4f3e8, rojo = 0xd4222a, verde = 0x00875c;
 
   // Una geometría por capa, incluidos los bloques y los postes.
@@ -258,14 +290,6 @@ function montar(datos: Perfil, THREE: any, agregar: (objeto: any) => void, cx: n
       s += largo;
     }
   }
-  function redondear(linea: Punto[]): Punto[] {
-    const salida = [linea[0]];
-    for (let i=1;i<linea.length;i++) {
-      salida.push(entre(linea[i-1],linea[i],.2),entre(linea[i-1],linea[i],.8));
-    }
-    return [...salida,linea[linea.length-1]];
-  }
-
   // Distancias laterales a las dos líneas en metros. Las dos mallas vecinas
   // comparten la misma sección, aunque el eje de simulación esté descentrado.
   const uniones: Record<number,Punto> = datos.id==="monza" ? {
@@ -345,9 +369,7 @@ function montar(datos: Perfil, THREE: any, agregar: (objeto: any) => void, cx: n
       const [dx,dy] = normal(linea[Math.max(0,i-1)],linea[Math.min(i+1,linea.length-1)],ancho);
       return [p[0]+lado*dx,p[1]+lado*dy];
     });
-    // Los índices fraccionarios permiten terminar el piano entre dos secciones.
-    const punto = (i: number) => entre(centros[Math.floor(i)],centros[Math.ceil(i)],i%1);
-    piano([punto(desde), ...centros.slice(Math.floor(desde)+1, Math.ceil(hasta)), punto(hasta)],ancho,paso,rampa);
+    piano(recortar(centros,desde,hasta),ancho,paso,rampa);
   }
 
   for (const k of datos.pianos) {

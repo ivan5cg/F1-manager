@@ -1038,9 +1038,20 @@ export function makeWheelMaterial() {
 const WHEEL_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 });
 WHEEL_MAT.onBeforeCompile = (sh) => {
   sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\n" + INST_COL_DEF + "attribute float aBrake; attribute vec3 aWheelFx; varying vec3 vLP; varying float vMetal, vDisc, vBrake, vWetTyre, vSpd, vWear, vAro;")
+    // Desgaste negativo en la instancia de la rueda pinchada. Aplanar la goma por abajo en el
+    // sistema del suelo, aunque esté girando. El disco y el aro (hasta 0,226 m) siguen redondos.
+    .replace("#include <begin_vertex>", `#include <begin_vertex>
+      #ifdef USE_INSTANCING
+      if (aWheelFx.y < 0.0) {
+        vec2 arriba = normalize(vec2(instanceMatrix[0].y, instanceMatrix[1].y));
+        float abajo = -dot(arriba, position.xy);
+        transformed.xy += arriba * max(0.0, abajo - 0.24);
+        transformed.z *= 1.0 + 0.26 * smoothstep(0.14, 0.29, abajo) * smoothstep(0.226, 0.28, length(position.xy));
+      }
+      #endif`)
     .replace("#include <color_vertex>", `float disc = step(color.g, -0.5);
       vColor = vec4(INST_COL * color.r + vec3(pow(max(color.g, 0.0), 2.2)) + vec3(0.05) * disc, 1.0);
-      vMetal = color.b; vDisc = disc; vBrake = aBrake; vSpd = aWheelFx.x; vWear = aWheelFx.y; vAro = aWheelFx.z; vLP = position;
+      vMetal = color.b; vDisc = disc; vBrake = aBrake; vSpd = aWheelFx.x; vWear = abs(aWheelFx.y); vAro = aWheelFx.z; vLP = position;
       vWetTyre = max(step(0.55, INST_COL.g) * (1.0 - step(0.65, INST_COL.r)), step(0.6, INST_COL.b));`);
   sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vLP; varying float vMetal, vDisc, vBrake, vWetTyre, vSpd, vWear, vAro;")
     .replace("vec3 totalEmissiveRadiance = emissive;", "float groove = 0.0;\nvec3 totalEmissiveRadiance = emissive;")

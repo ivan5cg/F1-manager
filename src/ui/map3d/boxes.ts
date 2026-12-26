@@ -553,7 +553,8 @@ export class PasoBoxes {
   private esquiva(e: Estado, sR: number, dt: number): void {
     const { T } = this.o, L = this.o.R.L, m = this.o.R.W * nodo(this.o.R, this.o.R.wr, clamp(e.d, 0, this.o.R.largo));
     let quiere = 0;
-    for (const o of this.e.values()) {
+    // Una vez incorporado se separa como los demás coches en pista.
+    if (e.d < this.o.R.largo) for (const o of this.e.values()) {
       if (o === e || Math.abs(o.w - e.w) > 0.3 || o.gar > 0) continue;
       const falta = mod(o.sR - sR + L / 2, L) - L / 2;
       if (falta < 10 + 0.9 * Math.max(0, e.v - o.v) && falta > -9 && !(o.esq > 0.3 && e.esq < 0.05)) { quiere = 0.6; break; }
@@ -645,6 +646,7 @@ export class PasoBoxes {
       const inT = P.inT ?? total * 0.4, espera = P.wait ?? 0, servicio = P.inT === undefined ? total * 0.2 : P.stationary, A = inT + espera, B = A + servicio;
       if (e.pit !== P || corte) {
         const l = this.llegadaDe(e, antes, corte, dC, inT);
+        e.enPistaS = false;
         e.pit = P; e.llegada = l; e.k = clamp(l.k, 0.75, 1.1); e.salida = undefined; e.de = "cajon"; e.tSale = 0;
         // si el compañero acaba de salir (o no ha salido) del cajón, no puede llegar rodando hasta él: para antes y avanza
         const otro = sess.cars.find((o: any) => o !== c && o.team === c.team && o.loc === "pit" && o.pit?.svcEnd !== undefined);
@@ -766,8 +768,10 @@ export class PasoBoxes {
       return this.porPista(e, sR, s, c.v, dt);
     }
     // el que salió de una parada puede no haber alcanzado aún a la simulación al volver a la entrada: ya no sale, entra
-    const vuelveAEntrar = antes === "sale" && !e.enPistaS && e.d <= 0;
+    const vuelveAEntrar = antes === "sale" && (e.enPistaS || e.d <= 0);
     if (yendo && dSim < R.dEntrada && dSim > inicioAprox(R) && (antes !== "sale" || vuelveAEntrar) && antes !== "roja") {
+      // Si aún seguía a la simulación por la pista, pasar también su posición a metros de la calle.
+      if (e.enPistaS) e.d = recorridoDe(R, e.d);
       const k = clamp(c.v / Math.max(8, this.M.vPista(s)), 0.3, 1.15), dFin = race ? this.cajon(c.team.id) : this.ramal(c).d;
       // si el ritmo cambia por el camino (tráfico, coche de seguridad), se rehace desde donde va
       const nuevo = antes !== "aprox", rehace = !nuevo && Math.abs(k / e.k - 1) > 0.08 && dSim < R.dEntrada - 12 && w - e.w0 > 0.3;
@@ -799,7 +803,10 @@ export class PasoBoxes {
     if (antes === "sale" && !e.enPistaS && e.d <= 0 && e.d > -PREVIO && dSim > 0 && dSim - e.d < 150) { e.enPistaS = true; e.d = pistaDe(R, e.d); }
     if (e.enPistaS) return this.porPista(e, sR, s, c.v, dt);
     this.sigue(e, dSim, c.v, dt);
-    if (e.d > R.largo - R.posterior) { e.sR = pistaDe(R, e.d); this.esquiva(e, e.sR, dt); }
+    if (e.d > R.largo - R.posterior) {
+      e.sR = pistaDe(R, e.d);
+      if (e.d < R.largo || e.esq > 0) this.esquiva(e, e.sR, dt);
+    }
     if (e.d >= R.largo || e.d < 0) {
       if (Math.abs(e.d - dSim) < 0.05 && e.esq < 0.01) { e.modo = "pista"; return null; }
       if (Math.abs(e.d - dSim) > 600) { e.modo = "pista"; return null; }
@@ -831,9 +838,13 @@ export class PasoBoxes {
   }
   private sigue(e: Estado, d: number, v: number, dt: number) {
     const R = this.o.R;
-    if (e.d > d + R.L / 2) e.d -= R.L; else if (e.d < d - R.L / 2) e.d += R.L;
+    // d sigue en metros del recorrido de boxes hasta alcanzar a la simulación. Si cambia la vuelta de
+    // referencia, restar la longitud de la pista daría un salto de todo lo que ataja la calle.
+    const vuelta = R.largo + R.L - (R.sFin - R.sIni);
+    if (e.d > d + vuelta / 2) e.d -= vuelta; else if (e.d < d - vuelta / 2) e.d += vuelta;
     if (dt <= 0) return;
-    seguir(e, { d, v: v * escalaDe(R, d) }, dt, Math.min(e.d > 0 && e.d < R.largo ? nodo(R, R.tope, e.d) : 200, e.modo === "roja" ? 200 : this.enFila(e)));
+    const tope = e.d > 0 && e.d < R.largo ? Math.min(nodo(R, R.tope, e.d), e.modo === "roja" ? 200 : this.enFila(e)) : 200;
+    seguir(e, { d, v: v * escalaDe(R, d) }, dt, tope);
   }
 
   /** En el garaje, de vuelta a él sin que la simulación lo lleve (bandera a cuadros, roja o abandono) o averiado. */
