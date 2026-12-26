@@ -350,3 +350,16 @@ test("3D: roles articulados de parada, gatos y cinco empujadores sincronizados",
   assert.equal(emp.length, 5, "cuatro empujadores + guía delantero");
   assert.ok(emp.every((m) => m.accion === 1 && m.v > 1.5), "empujan activamente caminando al ritmo del coche");
 });
+
+test("3D: geometrías de mecánico articulado, carrito de doble parada, pizarra y brillo de lluvia", async () => {
+  const { crearGeometriaMecanico, crearGeometriaPistola, crearGeometriaCarrito, crearGeometriaPizarra, crearMaterialMecanico } = await import("../src/ui/map3d/mecanico3d");
+  const gMec = crearGeometriaMecanico();
+  assert.ok(gMec.attributes.position.count > 900 && gMec.attributes.aBone.count === gMec.attributes.position.count, "mecánico anatómico con huesos");
+  assert.ok(crearGeometriaPistola().attributes.position.count > 60);
+  assert.ok(crearGeometriaCarrito().attributes.position.count > 100);
+  assert.ok(crearGeometriaPizarra().attributes.position.count > 40);
+  const mat = crearMaterialMecanico();
+  assert.equal(mat.userData.uWet.value, 0, "uniforme de lluvia en mecánicos");
+  gMec.dispose();
+  mat.dispose();
+});

@@ -568,10 +568,11 @@ export class PasoBoxes {
     }
     e.lado = e.esq * e.signo;
   }
-  /** Cuándo sueltan al coche del cajón: si pasa otro por delante, espera hasta 1,8 s a que haya hueco. */
-  private soltar(e: Estado, dC: number, sale: number, ahora: number): number {
+  /** Cuándo sueltan al coche del cajón: si pasa otro por delante, espera hasta 1,8 s a que haya hueco (en modo rápido apura más). */
+  private soltar(e: Estado, dC: number, sale: number, ahora: number, rapida = false): number {
     const lim = this.M.limite, tL = lim / 11;
-    return sale + this.hueco(e, ahora - sale, 1.8, (x) => { const d = dC + (x < tL ? 5.5 * x * x : 5.5 * tL * tL + lim * (x - tL)); return x > 3.2 || d < dC + 3.5 ? null : d; });
+    const margenMax = rapida ? 0.6 : 1.8;
+    return sale + this.hueco(e, ahora - sale, margenMax, (x) => { const d = dC + (x < tL ? 5.5 * x * x : 5.5 * tL * tL + lim * (x - tL)); return x > 3.2 || d < dC + 3.5 ? null : d; });
   }
   /** Lo que hay que esperar (hasta `max` s) para no salir encima de otro. `sitio(x)`: dónde estaría x s después de arrancar. */
   private hueco(e: Estado, ahora: number, max: number, sitio: (x: number) => number | null, tope = 3.2): number {
@@ -658,7 +659,7 @@ export class PasoBoxes {
       }
       const t = P.t - falta, tIni = Math.max(e.libre, e.corta ? e.llegada!.t0 + duracion(e.corta) : 0), llega = e.llegada!.t0 + duracion(e.llegada!.plan), para = e.avance ? tIni + duracion(e.avance) : Math.max(A, llega);
       // si ha tenido que avanzar desde la cola, los mecánicos necesitan un mínimo: sale hasta 1 s más tarde
-      if (!e.tSale && t >= Math.min(para, B - 0.5)) e.tSale = this.soltar(e, dC, B + (e.avance ? clamp(para + 1.4 - B, 0, 1) : 0), t);
+      if (!e.tSale && t >= Math.min(para, B - 0.5)) e.tSale = this.soltar(e, dC, B + (e.avance ? clamp(para + 1.4 - B, 0, 1) : 0), t, P.mode === 2);
       const sale = e.tSale || B;
       e.modo = "pit"; e.pf = clamp(t / total, 0, 1); e.pA = para / total; e.pB = sale / total;
       if (t < sale) {
