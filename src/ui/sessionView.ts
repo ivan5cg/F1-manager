@@ -47,6 +47,8 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
   const def = CIRCUITS[wk.st.circuitId];
   const track = wk.track;
   const sess = scn ? scn.session : snap ? wk.restore(snap) : wk.build(kind);
+  // Sesiones no de carrera nuevas: 90 s de semáforo rojo en el pit-lane para poder hacer cola si viene lluvia o quieres salir el primero
+  if (!scn && !snap && !isRaceKind(kind) && sess.preOpen === 0 && sess.t === 0) sess.preOpen = 90;
   // en desarrollo, la sesión a mano desde la consola (para revisar avisos como el del plan B)
   if (import.meta.env?.DEV) (window as unknown as { __sesion?: typeof sess }).__sesion = sess;
   const race = isRaceKind(kind);
@@ -1911,18 +1913,26 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     if (gpk.textContent !== tag) gpk.textContent = tag;
     let st = "", cls = "";
     const names: Record<string, string> = { vsc: "Coche de seguridad virtual", sc: "Coche de seguridad", sc_in: "El coche de seguridad entra", red: "Bandera roja" };
-    if (sess.inBreak > 0) { st = `Empieza en ${fmtClock(sess.inBreak)}`; }
+    if (sess.preOpen > 0) { st = `🔴 Semáforo rojo · ${fmtClock(sess.preOpen)} (toca para abrir)`; cls = "red"; }
+    else if (sess.inBreak > 0) { st = `🔴 Semáforo rojo · ${sess.parts[sess.part]?.name ?? ""} en ${fmtClock(sess.inBreak)}`; cls = "red"; }
     else if (sess.flag !== "green") { st = names[sess.flag]; cls = sess.flag === "red" ? "red" : "sc"; }
     else if (sess.chequered) { st = "Bandera a cuadros"; cls = "chq"; }
     // el contador se tiñe con la bandera: roja, o amarilla (coche de seguridad, VSC o amarilla en alguna zona)
-    const fl = sess.flag === "red" ? " fr" : sess.flag !== "green" || sess.yellows.some((y) => y.until > sess.t) ? " fy" : "";
+    const fl = sess.flag === "red" || sess.preOpen > 0 || sess.inBreak > 0 ? " fr" : sess.flag !== "green" || sess.yellows.some((y) => y.until > sess.t) ? " fy" : "";
     const parte = quali ? sess.parts[sess.part]?.name ?? "" : "", cl = fl.trim();
     setHtml($("#gpv"), race ? `Vuelta <b class="${cl}">${Math.min(sess.laps, sess.leaderLap + 1)}</b> / ${sess.laps}`
-      : sess.inBreak > 0 ? `${parte} · empieza en <b>${fmtClock(sess.inBreak)}</b>` : `${parte ? `${parte} · quedan` : "Quedan"} <b class="${cl}">${fmtClock(sess.remaining())}</b>`);
+      : sess.preOpen > 0 ? `${parte ? `${parte} · ` : ""}abre en <b class="fr">${fmtClock(sess.preOpen)}</b>`
+      : sess.inBreak > 0 ? `${parte} · abre en <b class="fr">${fmtClock(sess.inBreak)}</b>` : `${parte ? `${parte} · quedan` : "Quedan"} <b class="${cl}">${fmtClock(sess.remaining())}</b>`);
     if (quali) { const nv = $("#navses"); if (nv.textContent !== parte) nv.textContent = parte; }
     const hf = $("#hudflag"), amarilla = !st && !!fl, txt = amarilla ? "Bandera amarilla" : st;
     if (hf.hidden === !!txt) hf.hidden = !txt;
-    if (txt) setHtml(hf, `<span class="${amarilla ? "sc" : cls}">${sess.flag === "vsc" && !sess.inBreak ? "Seguridad virtual" : txt}</span>`);
+    hf.style.cursor = sess.preOpen > 0 ? "pointer" : "";
+    hf.style.pointerEvents = sess.preOpen > 0 ? "auto" : "";
+    if (!hf.dataset.bound) {
+      hf.dataset.bound = "1";
+      hf.addEventListener("click", () => { if (sess.preOpen > 0) { buzz(HAPTIC.tap); sess.openPitNow(); renderTop(); renderDrivers(); } });
+    }
+    if (txt) setHtml(hf, `<span class="${amarilla ? "sc" : cls}">${sess.flag === "vsc" && !sess.inBreak && sess.preOpen <= 0 ? "Seguridad virtual" : txt}</span>`);
     renderVueltas();
     const w = sess.weather;
     // noche, tarde o día según la hora local de la sesión (Singapur y Baréin, de noche)
@@ -1967,7 +1977,13 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
   const drvEl = $("#drivers");
   function phaseName(c: Car) {
     if (c.loc === "garage") return c.eliminated ? "Eliminado" : !quali && !c.auto && c.queue.length ? `Garaje · sale ya` : "Garaje";
-    if (c.loc === "lane_out") return "Saliendo";
+    if (c.loc === "lane_out") {
+      if (c.lane?.waitLight) {
+        const pos = sess.pitExitQueue().indexOf(c) + 1;
+        return pos > 0 ? `En cola P${pos}` : "En cola";
+      }
+      return "Saliendo";
+    }
     if (c.loc === "lane_in") return "Entrando";
     if (c.loc === "out") return "Fuera";
     if (c.loc === "fin") return "Meta";
@@ -2248,7 +2264,9 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     const cel = (k: string, v: string, tip = "", extra = "") => `<div class="kd"${tip ? ` title="${esc(tip)}"` : ""}><i>${k}${extra}</i><b>${v}</b></div>`;
     const mejor = cel("Mejor", hay ? `<span class="${best! <= sess.bestLap + 1e-6 ? "purple" : ""}">${fmtLap(best!)}</span>` : `<span class="dim">—</span>`);
     const ruedas = t ? `<div class="kd kr" title="Temperatura: traseras ${t.R.tBulk.toFixed(0)}°, delanteras ${t.F.tBulk.toFixed(0)}°"><i>${tyreCar(t)}</i><b><span>${t.R.tBulk.toFixed(0)}°</span><span>${t.F.tBulk.toFixed(0)}°</span></b></div>` : cel("Ruedas", `<span class="dim">—</span>`);
-    const puede = sess.remaining() > 0 && sess.flag !== "red" && (c.loc === "garage" || !quali);
+    const cerrado = sess.canQueueAtPitExit();
+    const enColaLuz = c.loc === "lane_out" && !!c.lane?.waitLight;
+    const puede = sess.remaining() > 0 && ((sess.flag !== "red" && !cerrado && (c.loc === "garage" || !quali)) || (cerrado && c.loc === "garage"));
     const boton = (a: string, txt: string, cls = "", on = true, tip = "") => `<button class="ks ${cls}" data-a="${a}" data-i="${i}" ${on ? "" : "disabled"}${tip ? ` title="${esc(tip)}"` : ""}>${txt}</button>`;
     const quien = `<div class="kq" role="group" aria-label="Quién lleva el programa"><button data-a="auto" data-v="1" data-i="${i}" class="${c.auto ? "on" : ""}" aria-pressed="${c.auto}" title="El equipo decide cuándo sale y con qué">Equipo</button><button data-a="auto" data-v="0" data-i="${i}" class="${c.auto ? "" : "on"}" aria-pressed="${!c.auto}" title="Tú decides cuándo sale y con qué">Yo</button></div>`;
     let datos: string, mandos: string;
@@ -2259,7 +2277,8 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       const comp = sess.parts[sess.part]?.compound ?? "S", nuevos = c.e.sets.filter((x) => x.c === comp && !x.returned && x.laps === 0).length;
       const n = attempts(c), enPista = c.loc === "track" && !!r;
       datos = `<div class="ki">${mejor}${corte}${ruedas}${cel(`${COMPOUNDS[comp].name}s`, `<span class="${nuevos ? "" : "redt"}">${nuevos}</span>${w("dim", nuevos === 1 ? "nuevo" : "nuevos")}`)}${enPista ? cel("Lanzada", `${Math.min(r!.done + 1, r!.pushLaps)} / ${r!.pushLaps}`) : cel("Intentos", `<span class="${n === 0 ? "redt" : n === 1 ? "yellow" : ""}">${n}</span>`)}</div>`;
-      mandos = c.loc === "garage" ? boton("go", sess.flag === "red" ? "Bandera roja" : n === 0 ? "Salir" : n === 1 ? "Salir · último intento" : `Salir · ${n} intentos`, c.auto ? "" : "go", puede)
+      mandos = c.loc === "garage" ? boton("go", cerrado ? "🔴 A la cola del semáforo" : n === 0 ? "Salir" : n === 1 ? "Salir · último intento" : `Salir · ${n} intentos`, cerrado || !c.auto ? "go" : "", puede, cerrado ? "Saca el coche hasta el semáforo rojo del pit-lane para salir en cuanto se ponga verde" : "")
+        : enColaLuz ? boton("unq", "Volver al garaje", "eq", true, "Retira el coche de la cola del semáforo rojo")
         : boton("in", lanzado ? "Abortar y entrar" : "Entrar", "", c.loc === "track" && r?.phase !== "in");
     } else {
       // libres: lo que sabe el equipo de cada compuesto es para lo que sirven
@@ -2270,7 +2289,8 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       datos = `<div class="ki">${cel("Última", lt ? `<span class="${c.lastLapValid ? "" : "dim"}">${fmtLap(lt)}</span>` : `<span class="dim">—</span>`, `Gasolina: ${c.fuel.toFixed(0)} kg`, `<span class="kgas">${SURTIDOR}${c.fuel.toFixed(0)}</span>`)}${mejor}${ruedas}${sabe}${regl}</div>`;
       const cola = c.auto ? 0 : c.queue.length;
       const preg = kind !== "TEST" ? boton("preg", `❓ ${c.pregunta ? PREG_CORTA[c.pregunta] : "Pregunta"}`, "eq", true, `Lo que quieres que respondan los libres${c.pregunta ? `: ${PREGUNTAS[c.pregunta]}` : ""}. Toca para cambiarla`) : "";
-      mandos = (c.loc === "garage" ? boton("go", sess.flag === "red" ? "Bandera roja" : "Salir a pista", c.auto ? "" : "go", puede)
+      mandos = (c.loc === "garage" ? boton("go", cerrado ? "🔴 A la cola del semáforo" : "Salir a pista", cerrado || !c.auto ? "go" : "", puede, cerrado ? "Lleva el coche hasta el semáforo rojo del pit-lane para salir en cuanto se ponga verde" : "")
+        : enColaLuz ? boton("unq", "Volver al garaje", "eq", true, "Retira el coche de la cola del semáforo rojo")
         : boton("go", cola ? `En cola: ${cola}` : "Programar otra", "", puede, "Programar la siguiente tanda: sale en cuanto vuelva al garaje") + boton("in", "Entrar", "eq", c.loc === "track", "Cortar la tanda y volver al garaje")) + preg;
     }
     return `${cabeza}${datos}<div class="kc">${mandos}${quien}</div>`;
@@ -2303,6 +2323,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     if (a === "planb" || a === "averia" || a === "cuidar" || a === "defender" || a === "box") alertMemo.delete(c.id);
     if (a === "red") redSheet(c);
     if (a === "go") quali ? qualiSheet(c) : practiceSheet(c);
+    if (a === "unq") { if (sess.cancelPitQueue(c)) showToast(`📻 ${c.d.abrev} vuelve al garaje.`, 2200); }
     if (a === "in") { sess.abortRun(c); showToast(`📻 ${c.d.abrev}: "Entendido, entro a boxes."`, 2500); }
     if (a === "preg") {
       const order: (Car["pregunta"])[] = [undefined, "medio", "duro", "trafico"];
@@ -2493,16 +2514,18 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
         marcaOpcion(el, "[data-n]", (b) => Number(b.dataset.n) === laps);
         el.querySelector("#cabe")!.innerHTML = tiempo(laps);
         const x = sets.find((y) => y.id === sel);
+        const enCola = sess.canQueueAtPitExit();
         ok.disabled = !x;
-        ok.textContent = x ? `Salir con ${COMPOUNDS[x.c].name.toLowerCase()} ${x.laps ? "usado" : "nuevo"}` : "Elige neumáticos";
+        ok.textContent = x ? `${enCola ? "🔴 A la cola del semáforo" : "Salir"} con ${COMPOUNDS[x.c].name.toLowerCase()} ${x.laps ? "usado" : "nuevo"}` : "Elige neumáticos";
       };
       pinta();
       el.querySelectorAll<HTMLButtonElement>("[data-set]").forEach((b) => (b.onclick = () => { buzz(HAPTIC.tap); sel = b.dataset.set; pinta(); }));
       el.querySelectorAll<HTMLButtonElement>("[data-n]").forEach((b) => (b.onclick = () => { buzz(HAPTIC.tap); laps = Number(b.dataset.n); pinta(); }));
       ok.onclick = () => {
         c.auto = false;
+        const enCola = sess.canQueueAtPitExit();
         const va = sess.startRun(c, { kind: "quali", setId: sel!, pushLaps: laps, fuel: 10 + laps * 2 * sess.fuelPerLap, cool: true });
-        showToast(va ? `📻 ${c.d.abrev} sale a pista.` : "No puede salir ahora.", 2500);
+        showToast(va ? (enCola ? `🔴 ${c.d.abrev} sale a hacer cola ante el semáforo rojo.` : `📻 ${c.d.abrev} sale a pista.`) : "No puede salir ahora.", 2500);
         close();
       };
     });
@@ -2537,8 +2560,9 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
         const conVueltas = type === "long" || type === "test";
         el.querySelector<HTMLElement>("#vueltas")!.hidden = !conVueltas;
         const x = sets.find((y) => y.id === sel);
+        const enCola = inGarage && sess.canQueueAtPitExit();
         ok.disabled = !x;
-        ok.textContent = x ? `${inGarage ? "Salir" : "Programar"}: ${conVueltas ? `${laps} vueltas` : type === "qsim" ? "clasificación" : "instalación"} con ${COMPOUNDS[x.c].name.toLowerCase()}` : "Elige neumáticos";
+        ok.textContent = x ? `${enCola ? "🔴 Al semáforo rojo" : inGarage ? "Salir" : "Programar"}: ${conVueltas ? `${laps} vueltas` : type === "qsim" ? "clasificación" : "instalación"} con ${COMPOUNDS[x.c].name.toLowerCase()}` : "Elige neumáticos";
       };
       const cola = () => el.querySelectorAll<HTMLButtonElement>("[data-unq]").forEach((b) => (b.onclick = () => { c.queue.splice(Number(b.dataset.unq), 1); el.querySelector("#qbox")!.innerHTML = colaHtml(); cola(); }));
       pinta(); cola();
@@ -2550,8 +2574,9 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
         const run = makeRun(sess, c, type, set.c, type === "long" || type === "test" ? laps : type === "qsim" ? 2 : 1, 0, set.id);
         // al coger tú el programa se descarta el que tenía preparado el equipo
         if (c.auto) { c.auto = false; c.queue = []; }
+        const enCola = inGarage && sess.canQueueAtPitExit();
         if (!run) showToast("No puede salir ahora.", 2500);
-        else if (c.loc === "garage" && !c.queue.length) showToast(sess.startRun(c, run) ? `📻 ${c.d.abrev} sale a pista.` : "No puede salir ahora.", 2500);
+        else if (c.loc === "garage" && !c.queue.length) showToast(sess.startRun(c, run) ? (enCola ? `🔴 ${c.d.abrev} sale a hacer cola ante el semáforo rojo.` : `📻 ${c.d.abrev} sale a pista.`) : "No puede salir ahora.", 2500);
         else { c.queue.push(run); showToast(`📋 ${c.d.abrev}: ${nombre(run)} programada para cuando vuelva.`, 3000); }
         close();
       };
