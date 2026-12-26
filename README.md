@@ -597,10 +597,18 @@ En la sesión, el botón **3D** del mapa cambia el mapa de siempre por una vista
 
 En 3D, tocar el botón **Cámara** abre un menú rápido con las ocho vistas —*Circuito*, *Seguir*, *Tele*, *A bordo*, *Helicóptero* (alto, detrás y a un lado del coche seguido, con zoom suave y deriva lenta), *Pit-lane* (fija en el muro frente a su garaje mientras está en boxes; si no, le sigue de cerca), *Alerón trasero* (a bordo mirando hacia atrás) y *Grúa de meta* (de lado y en alto sobre la recta de meta)—, el interruptor **Auto-TV** (activo por defecto, con el que la cámara *Tele* realiza automáticamente la salida desde la grúa, corta al *Pit-lane* en las paradas de tus pilotos y busca incidentes y batallas cercanas respetando varios segundos cada plano) y las **Capas tácticas** opcionales sobre la pista (zonas de DRS o Modo Adelantamiento con frenadas, contraste reforzado de carril seco frente a mojado y anillos del fantasma de parada en carrera). En *Circuito* y *Seguir* puedes orbitar arrastrando el dedo (o el ratón), acercar o alejar con pellizco (o rueda) y volver al encuadre automático con doble toque. En móvil, las hojas inferiores se animan al abrir/cerrar y se descartan deslizando hacia abajo desde la cabecera, los botones inferiores muestran avisos discretos (lluvia inminente en *Radar*, recomendación de parada en *Muro* y mensajes clave sin leer en *Radio*) y Ajustes permite activar o desactivar una vibración háptica suave en semáforos, coche de seguridad y paradas.
 
-**Cada coche va donde la simulación dice también a lo ancho:** por la trazada (por fuera antes de la curva, por
-dentro en el vértice) y, cuando se le echa encima a otro, se aparta a un lado y el de delante cede un poco hacia el
-otro. Lo decide la simulación (`Car.lat`, ver `docs/PLAN-LATERAL.md`) y el 3D solo lo dibuja. Por ahora no cambia
-nada de la carrera.
+**La trazada del mapa 3D** se calcula al cargar el circuito. Busca la vuelta de menor curvatura entre los bordes
+medidos de la calzada o, donde faltan, con la anchura del trazado normal. Reserva sitio para los 1,90 m de ancho
+del coche y deja que las ruedas de un lado pisen el piano en el vértice y a la salida. La goma del asfalto sigue
+esa misma línea. En mojado, los pilotos se apartan de ella según el agua de cada zona.
+
+El mapa aplica las maniobras laterales de la simulación (`Car.latOff`) y deja espacio entre los coches que van
+en paralelo. Si llegan demasiados juntos a una frenada, los escalona y recupera la distancia al despejarse la pista.
+Estos ajustes solo afectan al dibujo. La simulación conserva su propia trazada, los tiempos y los resultados.
+
+Para comprobar la separación, `node scripts/reconstruccion/carrera-boxes.mjs todos 42 --pista` mide las posiciones
+dibujadas a escala real en cada paso de las carreras. Da la distancia mínima entre centros y suma los segundos
+por pareja en que se solapan más de 5 cm dos huellas orientadas de 5,40 × 1,90 m. El paso por boxes se mide aparte.
 
 El botón de ampliar abre el 3D sobre la clasificación junto a una mini-torre flotante (Top 3 y tus dos pilotos) y botones rápidos de pausa y box; en ese modo, un toque en el fondo oculta o recupera toda la interfaz flotante sobre la pista.
 
@@ -725,6 +733,8 @@ La carrera se lee como en la tele:
   salen por el pit-lane. Los que abandonan por avería vuelven al garaje.
 - Tras un accidente quedan restos en la pista, llegan los comisarios y una grúa levanta el coche y lo deja detrás de la
   barrera.
+- Cuando dos coches se tocan, saltan chispas y pequeños fragmentos en el punto de contacto. Los fragmentos
+  desaparecen a los pocos segundos y no afectan a los coches que vienen detrás.
 - En la parrilla, las cinco luces del pórtico se encienden de una en una y se apagan al darse la salida.
 - En las gradas los aficionados agitan banderas. De lejos el público es un tono apagado.
 - Con el botón ↺ (en 3D, tras un trompo, una salida o un accidente) se vuelve a ver a cámara lenta desde el borde de la
@@ -732,11 +742,14 @@ La carrera se lee como en la tele:
 - Al terminar, un comisario agita la bandera a cuadros sobre el muro, los coches dan la vuelta de honor despacio (los tres
   primeros con el puño en alto) y entran a su garaje.
 - Saltan chispas de debajo de los coches en las rectas rápidas y en los cambios de rasante, sobre todo de noche.
+  Con el fondo dañado se ve una estela más intensa en recta.
 - **Hitos icónicos por circuito (`src/ui/landmarks.ts`):** los 24 circuitos muestran dos elementos reconocibles (Noria de Suzuka, Torre COTA, The Sphere en Las Vegas, Marina Bay Sands y Singapore Flyer, Flame Towers y Torre de la Doncella en Bakú, Hard Rock Stadium en Miami, Foro Sol en México, Biosphère en Montreal, Toro de Spielberg, Casino de Montecarlo, Hotel W en Yas Marina, etc.) con siluetas procedurales ligeras que se sustituyen automáticamente bajo demanda por modelos `.glb` (Draco + WebP 512 px, <300 KB) registrados en `public/assets/landmarks/manifest.json` (pipeline listo para GPU en `scripts/colab_genera_hitos.ipynb` y `scripts/optimiza_hito_glb.py`).
 - **Estructuras singulares del trazado:** Mónaco cuenta con su túnel cubierto tras Portier (pared maciza hacia la ladera, columnata abierta hacia el mar, doble fila de luces interiores y ensanchado automático en la vista general); Madrid pasa dos veces en túnel bajo la M-11; Suzuka tiene su puente del cruce en «8» con tablero de hormigón, pilares a los lados del paso inferior y barandillas; y Zandvoort (Hugenholtzbocht y Arie Luyendykbocht) y Madrid (*La Monumental*) inclinan la pista, escapatorias, barreras, coches y cámara a bordo con peralte real.
 - A bordo y desde el alerón trasero hay una ligera micro-vibración según velocidad, frenada y paso por pianos (se desactiva con movimiento reducido del sistema); con lluvia, las gotas se quedan en la cámara y se escurren, y con las vueltas y cada salida se ensucia.
 - El flap superior del alerón trasero se abre al activar DRS o Modo Adelantamiento, y la luz trasera distingue el parpadeo rápido de recarga ERS de la luz de lluvia. Las barandillas y celosías proyectan sombras caladas y los charcos del asfalto mojado reflejan el cielo y el sol.
 - Un alerón tocado se ve descolgado, y en el cambio de morro se quita y se pone.
+- Con un pinchazo se aplasta el neumático contra el asfalto y el coche cae hacia ese lado hasta que cambian la
+  rueda. Como la simulación no indica cuál se ha pinchado, el mapa elige siempre la misma para cada coche.
 - Si la carrera se ve en 3D, se hacen fotos (cámara de tele) de los adelantamientos, tus paradas y los percances, y salen
   en el resumen («La carrera en imágenes»). Se guardan con la partida (hasta 10 por carrera) y se vuelven a ver al abrir
   esa carrera desde el calendario; sin IndexedDB no caben y solo duran hasta esa pantalla.

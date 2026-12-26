@@ -3,7 +3,7 @@
 <main><canvas></canvas><div id="etiquetas"></div></main>
 <script type="module">
 // Una sesión completa con la simulación y el mapa 3D del juego. La mueve carrera-boxes.mjs.
-// Parámetros: circuito=ID, tramos=ID (circuito reconstruido), semilla, sesion=RACE|FP1|Q, roja=1, cola=1.
+// Parámetros: circuito=ID, tramos=ID (circuito reconstruido), semilla, sesion=RACE|FP1|Q, roja=1, cola=1, pista=1.
 import {CIRCUITS,TEAMS} from "/src/ui/data";
 import {buildTrack} from "/src/sim/track";
 import {Weekend,newWeekend} from "/src/sim/weekend";
@@ -54,9 +54,14 @@ function apunta(){if(!S[0]||sess.wall<S[1]||sess.wall>S[2])return;const p=[...de
 function paso(){
  guion();mapa.beforeStep();sess.step();
  for(const c of sess.cars){if(c.loc==="pit"&&locs.get(c.id)!=="pit")M.R.paradas++;if(c.loc==="lane_out"&&locs.get(c.id)!=="lane_out")M.R.salidas++;locs.set(c.id,c.loc)}
- // Solo se mide con alguien en boxes, a punto de entrar o recién salido: el resto de la carrera no aporta nada.
- if(cerca())ultimo=sess.wall;if(sess.wall-ultimo<16){debug.colocar(sess.dt);M.muestra(debug.pose);apunta()}
+ // Para la prueba de pista se colocan los coches durante toda la sesión, también lejos de las paradas.
+ if(cerca())ultimo=sess.wall;
+ if(medirPista||sess.wall-ultimo<16){
+  const coches=debug.colocar(sess.dt);
+  if(medirPista)M.muestraPista(coches);
+  if(sess.wall-ultimo<16){M.muestra(debug.pose);apunta()}}
 }
+const medirPista=q.has("pista");
 let ultimo=0;
 const cerca=()=>sess.cars.some(c=>c.loc==="pit"||c.loc==="lane_in"||c.loc==="lane_out"||c.loc==="fin"||c.redQ&&!c.redQ.held||c.loc==="track"&&(c.pitRequest||c.run?.phase==="in")&&(tr.pit.entry-c.s%L+L)%L<600);
 const momento={

@@ -4,12 +4,14 @@ import * as THREE from "three";
 import { espacioLateral, suavizarMuro } from "../geometriaVisual";
 import { getTrackVisual } from "../trackVisuals";
 import { blur } from "./biomas";
+import { medirCalzada, type intervalos } from "./conjunto";
+import { trazadaVisual } from "./trazada";
 
 const mod = (a, n) => ((a % n) + n) % n;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
-export function buildTrackData(tr, id, envData, pitOffDef = 2.15) {
+export function buildTrackData(tr, id, envData, pitOffDef = 2.15, tramos: ReturnType<typeof intervalos>["lista"] = []) {
   const n = tr.xs.length, ds = tr.ds, L = tr.length;
   let minx = 1e9, maxx = -1e9, miny = 1e9, maxy = -1e9;
   for (let i = 0; i < n; i++) { minx = Math.min(minx, tr.xs[i]); maxx = Math.max(maxx, tr.xs[i]); miny = Math.min(miny, tr.ys[i]); maxy = Math.max(maxy, tr.ys[i]); }
@@ -105,7 +107,6 @@ export function buildTrackData(tr, id, envData, pitOffDef = 2.15) {
   const nk = new Float32Array(n);
   for (let i = 0; i < n; i++) nk[i] = Math.tanh(tr.curv[i] / 0.011);
   const wide = blur(blur(nk, Math.round(110 / ds), n), Math.round(110 / ds), n);
-  const line = tr.line;
   const street = tr.def.urbano !== undefined ? tr.def.urbano === true : en?.tipo === "urbano";
   const wr = tr.wr;
   const wReal = tr.wReal;
@@ -319,8 +320,8 @@ export function buildTrackData(tr, id, envData, pitOffDef = 2.15) {
   }
   const pitRampIn = vis0.pitRampIn ?? 72;
   const pitRampOut = vis0.pitRampOut ?? 80;
-  return {
-    dip, env, bank, SH: shBase, n, ds, L, E, Ex: maxx - minx, Ez: maxy - miny, cx, cy, X, Z, H, hmean, axis, line,
+  const T = {
+    dip, env, bank, SH: shBase, n, ds, L, E, Ex: maxx - minx, Ez: maxy - miny, cx, cy, X, Z, H, hmean, axis,
     rP, rO, wOffP, wOffO,
     kWP, kWO, kHP, kHO, kAstroP, kAstroO, kStyleP, kStyleO, kBlkP, kBlkO, kColP, kColO, kHasColP, kHasColO,
     PS, pitInv, pitOff, pitTunnel, pitCruce, pitBoxA, pitBoxB, pitRampIn, pitRampOut,
@@ -329,6 +330,9 @@ export function buildTrackData(tr, id, envData, pitOffDef = 2.15) {
     hasRealPit: hasRealPit0,
     wr, street, W_REAL: wReal, Wov: Math.max(16, E * 0.0115),
   };
+  if (tramos.length) Object.assign(T, medirCalzada(tramos, T, tr.curv));
+  perpendiculares(T);
+  return Object.assign(T, trazadaVisual(T, tramos));
 }
 
 const _cr = { v: 0, d: 0 };
@@ -438,13 +442,14 @@ export function pitCocheOf(T, track, s) {
  * cada punto cambia a tirones en las horquillas y al coche, que va por dentro, lo frenaría y lo giraría de golpe.
  */
 const _ct: any = {};
+function perpendiculares(T) {
+  const { n } = T, V = Math.max(1, Math.round(SUAVE_PERP / T.ds)), a = new Float32Array(n), b = new Float32Array(n);
+  for (let i = 0; i < n; i++) { sampleTrack(T, i * T.ds, _ct); a[i] = _ct.rx; b[i] = _ct.rz; }
+  const media = (v: Float32Array) => v.map((_, i) => { let t = 0; for (let k = -V; k <= V; k++) t += v[(i + k + n) % n] * (V + 1 - Math.abs(k)); return t; });
+  T.perpX = media(a); T.perpZ = media(b);
+}
 export function sitioCoche(T: any, s: number, l: number, o: { x: number; z: number }): void {
-  if (!T.perpX) {
-    const { n } = T, V = Math.max(1, Math.round(SUAVE_PERP / T.ds)), a = new Float32Array(n), b = new Float32Array(n);
-    for (let i = 0; i < n; i++) { sampleTrack(T, i * T.ds, _ct); a[i] = _ct.rx; b[i] = _ct.rz; }
-    const media = (v: Float32Array) => v.map((_, i) => { let t = 0; for (let k = -V; k <= V; k++) t += v[(i + k + n) % n] * (V + 1 - Math.abs(k)); return t; });
-    T.perpX = media(a); T.perpZ = media(b);
-  }
+  if (!T.perpX) perpendiculares(T);
   sampleTrack(T, s, _ct);
   const x = arrAt(T, T.perpX, s), z = arrAt(T, T.perpZ, s), h = Math.hypot(x, z) || 1;
   o.x = _ct.x + (x / h) * l; o.z = _ct.z + (z / h) * l;

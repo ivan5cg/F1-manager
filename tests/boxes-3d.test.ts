@@ -200,24 +200,37 @@ test("clasificación: en la simulación los coches no van uno encima de otro por
   assert.ok(solape < 3, `${solape.toFixed(1)} s solapados`); // eran decenas
 });
 
-test("el que vuelve a la entrada sin haber alcanzado aún a la simulación entra por el carril, no pegado a los garajes", () => {
+for (const enPistaS of [false, true]) test(`segunda parada desde metros de ${enPistaS ? "pista" : "calle"}: entra por el carril sin saltar a los garajes`, () => {
   const { R, T, sess, paso } = monta("estambul"), c = sess.cars[0], dt = 0.05, v = 40;
   Object.assign(c, { loc: "track", pitRequest: true, pitHold: false, v });
   let s = R.sIni - 150, w = 100;
   paso.coche(c, s, w, 0);
   // como queda tras una parada: aún «sale» y va 8 m por detrás
   const e = (paso as any).e.get(c.id);
-  Object.assign(e, { modo: "sale", enPistaS: false, d: recorridoDe(R, s) - 8, v, dSale: (R.dA + R.dB) / 2, de: "cajon", esq: 0 });
-  let antes = e.d, dentro = 0;
+  Object.assign(e, { modo: "sale", enPistaS, d: (enPistaS ? s : recorridoDe(R, s)) - 8, v, dSale: (R.dA + R.dB) / 2, de: "cajon", esq: 0 });
+  let antes = recorridoDe(R, s) - 8, dentro = 0;
   while (recorridoDe(R, s) < R.dEntrada - 2) {
     s += v * dt; w += dt;
     const p = paso.coche(c, s, w, 0)!;
     assert.ok(p, "se sigue dibujando desde aquí");
+    assert.equal(e.enPistaS, false);
     assert.ok(p.d - antes > 0 && p.d - antes < v * dt * 1.5, `avanza ${(p.d - antes).toFixed(2)} m`);
     antes = p.d;
     if (p.d > 0) { dentro++; assert.ok(Math.abs(p.lat) < 0.3, `a ${p.d.toFixed(0)} m va a ${p.lat.toFixed(2)} del centro del carril`); }
   }
   assert.ok(dentro > 5 && T.L > 0);
+});
+
+test("al cambiar de vuelta de referencia tras salir de boxes no se pierde el atajo de la calle", () => {
+  const { R, sess, paso } = monta("spa"), c = sess.cars[0], v = 50;
+  const s = R.sIni + R.L / 2 - 1;
+  Object.assign(c, { loc: "track", pitRequest: null, s, v });
+  paso.coche(c, s, 100, 0);
+  const e = (paso as any).e.get(c.id);
+  Object.assign(e, { modo: "sale", enPistaS: false, d: recorridoDe(R, s) - 12, v, de: "cajon" });
+  c.s += v * 0.05;
+  const p = paso.coche(c, c.s, 100.05, 0)!;
+  assert.ok(p?.pista && Math.abs(p.s - (c.s - 12)) < 0.3);
 });
 
 test("bandera roja: el que ya había dejado la calle de su parada entra por el carril, no pegado a los garajes", () => {

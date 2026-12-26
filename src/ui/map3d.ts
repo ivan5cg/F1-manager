@@ -34,7 +34,6 @@ import { tuneles } from "./trackVisualsSchema";
 import { LANDMARKS, buildLandmarkPlaceholder } from "./landmarks";
 import { createTrackKit } from "./trackKit";
 import { equipo2 } from "./kit3d";
-import { medirCalzada } from "./map3d/conjunto";
 import {
   ASSET, loadTrackEnv as cargaEntorno, KIT_TPL, CITY_TPL, CITY_FAR, HITO_TPL, esferaMat, llamasMat, kitGeo,
   modLoadLandmarkGlb, modLoadKitGlb, modLoadSafetyCar, modLoadEnvTree, modLoadCrewModels,
@@ -47,6 +46,8 @@ import { BIOMES, F1_TRACK_ADS, drawF1AdPanel, hash2, vnoise, detailTex, blur } f
 import { GLSL_NOISE, createRibbonMatFactory, DOF_SHADER, GRADE_SHADER } from "./map3d/shaders";
 import { T_SALEN, T_VUELVEN, avanceSonido, empujadores, enGatos, mecanicos, ruedaEn, semaforo, sinMorro, tiemposParada } from "./map3d/parada";
 import { PasoBoxes, T_ESPERA, alzaCalle, calleReal, calleSintetica, crearRecorrido, distanciaCalle, puntoDe } from "./map3d/boxes";
+import { Paralelos } from "./map3d/paralelos";
+import { chispasFondo, puntoDeToque, ruedaPinchada } from "./map3d/danos";
 import { buildTrackData, sampleTrack, lateralDe, pitCorridoOf, sitioCoche, arrAt as arrAtTrack, pitRampOf, pitBoxRampOf, pitLaneOffOf, pitCocheOf, pitDesnivelOf, pitTunnelYOf, pitCruceOf, pitLadoOf } from "./map3d/trazado";
 import { cargaTramos, tramosCargados } from "./map3d/tramosCircuito";
 import { pideTramos } from "./map3d/reconstruidos";
@@ -115,6 +116,7 @@ const activar=pideTramos(track.id);
 const plan=activar&&track.id!=="monza"&&!!tramosCargados(track.id);
 const perfilesLocales = tramosCargados(track.id) ??
   opt.tramosLocales ?? (opt.tramoLocal ? [opt.tramoLocal] : []);
+const { lista: tramos, ocupados } = intervalos(perfilesLocales, track.id, track.xs.length, track.ds);
 // Mantener en el mismo sistema el carril, los cajones y el recorrido visual.
 const pitCalibrado = activar ? perfilesLocales.find(p=>p.desplazamientoBoxes)?.desplazamientoBoxes : undefined;
 // Los tramos van siempre a su tamaño. Jugando, de lejos se les pone encima un trazado que engorda con la distancia, como
@@ -1899,8 +1901,6 @@ function buildWorld() {
     return Math.max(1 - sstep(0, rIn, dBefore), 1 - sstep(0, rOut, dAfter));
   };
   /** Cinta a lo largo de la pista. cols(i, s) devuelve, por columna, [lado en anchuras, lado en metros, altura, u]. */
-  const {lista:tramos,ocupados} = intervalos(perfilesLocales,track.id,n,T.ds);
-  Object.assign(T, tramos.length ? medirCalzada(tramos, T, track.curv) : { centro: undefined, medio: undefined, calzada: undefined });
   const sustituido = i => !!ocupados[Math.floor(i)];
   const despejar = (s,lat,radio,maximo=65) => sustituido(s/T.ds)
     ? lateralLibre(tramos,sample(s,mkS()),lat,radio,maximo) : lat;
@@ -6133,7 +6133,7 @@ function fxGround(p, W, l0) {
 // Durante una carrera en 3D se hacen fotos (cámara de tele, de cerca) de los adelantamientos, las paradas de tus pilotos
 // y los percances, para el resumen. Cada foto es un fotograma aparte: se dibuja desde su cámara, se copia y se vuelve a
 // dibujar la vista normal en el mismo fotograma, así que no se nota.
-const MAX_PHOTOS = 10, photos = [], photoQ = [];
+const MAX_PHOTOS = 10, photos = [], photoQ = [], toques = [];
 let evSeen = 0, photoNow = null;
 function scanEvents() {
   if (!(sess.kind === "RACE" || sess.kind === "SPRINT")) return;
@@ -6143,6 +6143,9 @@ function scanEvents() {
     if (e.carId === undefined || sess.t - e.t > 3) continue;
     const c = sess.cars.find((x) => x.id === e.carId);
     if (!c) continue;
+    if (e.code === "toque" && e.other !== undefined && sess.t - e.t < 0.5) {
+      toques.push({ t: e.t, id: c.id, otro: e.other, color: c.team.color });
+    }
     const clean = e.text.replace(/^[^\p{L}\p{N}]+/u, "");
     if (e.kind === "incident" && /trompo|se sale|toque|tocan|abandona|pinchazo/i.test(e.text)) photoQ.push({ id: c.id, due: e.t + 0.7, text: clean, lap: e.lap, until: e.t + 6 });
     else if (e.kind === "info" && /adelanta a/.test(e.text) && (c.player || /P[1-3]\b/.test(e.text))) photoQ.push({ id: c.id, due: e.t + 0.3, text: clean, lap: e.lap, until: e.t + 4 });
@@ -6185,7 +6188,7 @@ function record(list, W) {
   if (rec.length && t - rec[rec.length - 1].t < 0.05) return;
   const cars = new Map();
   for (const p of list) cars.set(p.c.id, [p.s, p.l0 / (W * arrAt(T.wr, p.s)), p.yaw || 0, FX_CODE[p.fxK] || 0, p.fxTau || 0, p.gnd || 0, p.fxSide || 1, p.fxW || 0, p.fxH || 0, p.yUp ? p.yUp / Math.max(1, W / W_REAL) : 0,
-    p.enBoxes ? { d: p.b.d, lat: p.b.lat, giro: p.b.giro, curva: p.b.curva, gar: p.b.gar } : null]);
+    p.enBoxes ? { d: p.b.d, lat: p.b.lat, giro: p.b.giro, curva: p.b.curva, gar: p.b.gar } : null, p.pinchada, p.fondo]);
   rec.push({ t, cars });
   while (rec.length && t - rec[0].t > REC_T) rec.shift();
 }
@@ -6228,6 +6231,7 @@ function replayPoses(dtReal) {
     if (bA && bB) for (const k of ["d", "lat", "giro", "curva", "gar"]) p.b[k] = lerp(bA[k], bB[k]);
     p.s = lerp(A[0], Bv[0]); p.rp = p.enBoxes ? null : { l: lerp(A[1], Bv[1]), yaw: A[2] + dy * w, gnd: A[5], yUp: lerp(A[9], Bv[9]) };
     p.fxK = FX_NAME[A[3]]; p.fxTau = lerp(A[4], Bv[4]); p.fxSide = A[6]; p.fxW = A[7]; p.fxH = A[8]; p.pf = -1; p.gar = p.b?.gar ?? 0; p.cool = -1;
+    p.pinchada = A[11]; p.fondo = A[12];
     p.tn = replay.t; p.simDt = dtReal * REPLAY_SPEED;
     list.push(p);
   }
@@ -6236,6 +6240,7 @@ function replayPoses(dtReal) {
 
 // posición dibujada de cada coche: interpolada entre los dos últimos pasos de la simulación y llevada a la trazada
 const pose = new Map(), _a = mkS(), _b = mkS(); DBG.pose = pose;
+const paralelos = new Paralelos();
 // paso por boxes: recorrido y fases en map3d/boxes.ts (se rehace con el mundo, porque el carril sale de él)
 let paso = null, recorrido = null;
 const trazaBoxes = (rp) => (recorrido ??= crearRecorrido(T, track, rp ? calleReal(T, rp.sample, rp.totL) : calleSintetica(T, track), defensasLocales));
@@ -6253,10 +6258,14 @@ function apartaMuro(i, o, g = 1) {
   while (recorrido && m > 0 && cerca()) m = Math.max(0, m - 0.25);
   return m;
 }
+function metroDibujado(p, s) {
+  return s + arrAt(T.avance, s) * (sess.lineFactor ? sess.lineFactor(s) : 1) * p.pesoLinea;
+}
 function latAt(p, s, W, far) {
   // (la trazada de ahora: en mojado, la simulación la aparta del vértice)
-  const line = arrAt(T.line, s) * (sess.lineFactor ? sess.lineFactor(s) : 1) * (1 - 0.45 * far) * (1 - Math.min(1, Math.abs(p.lat) / 0.3) * 0.65);
-  return clamp(line + p.lat, -0.82, 0.82);
+  const line = arrAt(T.line, s) * (sess.lineFactor ? sess.lineFactor(s) : 1) * (1 - 0.45 * far);
+  const u = line * p.pesoLinea + p.lat;
+  return u < 0 ? Math.max(u, arrAt(T.limiteIzq, s)) : Math.min(u, arrAt(T.limiteDer, s));
 }
 function updatePoses(dtReal) {
   if (replay) { const l = replayPoses(dtReal); if (l) return l; }
@@ -6272,6 +6281,7 @@ function updatePoses(dtReal) {
     if (!visible(c) && !wreck && !inGarage && !lane && !fin) { pose.delete(c.id); continue; }
     let p = pose.get(c.id);
     if (!p) { p = mkS(); p.c = c; p.lat = 0; p.acc = 0; p.roll = 0; p.vAnt = c.v; pose.set(c.id, p); }
+    const sAnterior = p.s, vAnterior = p.vDib;
     const p0 = prevS.get(c.id), jump = p0 === undefined || Math.abs(c.s - p0) > 40;
     p.s = jump ? c.s : p0 + (c.s - p0) * alpha;
     // lo que se aparta de la trazada: de la simulación (Car.latOff), interpolado como la distancia
@@ -6282,6 +6292,15 @@ function updatePoses(dtReal) {
     if (wreck) boxes().olvida(c.id);
     p.b = bx; p.enBoxes = !!bx && !bx.pista; p.pf = bx ? bx.pf : -1; p.gar = bx ? bx.gar : 0; p.vDib = bx ? bx.v : c.v;
     if (bx) { p.s = bx.s; p.lat += bx.lado; p.pA = bx.pA; p.pB = bx.pB; }
+    // Los cambios de lado que decide el motor pueden coincidir en un solo paso en la primera frenada.
+    const dtLat = sess.wall - falta - p.w;
+    if (!jump && dtLat >= 0 && dtLat < 0.5) {
+      p.lat = clamp(p.lat, p.latAnterior - dtLat * 0.8, p.latAnterior + dtLat * 0.8);
+    }
+    p.latAnterior = p.lat;
+    p.pinchada = ruedaPinchada(c); p.fondo = c.floor;
+    // En la parrilla manda la casilla de salida, aunque la trazada de la recta pase por un borde.
+    p.pesoLinea = (1 - Math.min(1, Math.abs(p.lat))) * (c.gridSide ? sstep(0, 120, p.s - c.gridS) : 1);
     // el compuesto que traía: la simulación cambia el juego al acabar el servicio
     if (c.loc === "pit" && c.pit) {
       if (!c.pit.changed && c.tyres) p.oldC = c.tyres.c;
@@ -6294,19 +6313,25 @@ function updatePoses(dtReal) {
     if (fx && tau >= 0 && tau < fxDur(fx)) {
       if (p.fxRef !== fx) {
         p.fxRef = fx;
+        // Si aún se estaba incorporando, el golpe parte del coche que se veía, no de la posición
+        // que ya había alcanzado en la simulación. También los restos se quedan en ese punto.
+        if (fx.k === "crash") p.sGolpe = !jump && dtLat >= 0 && dtLat < 0.5 && tau <= dtLat + 0.001
+          ? sAnterior + vAnterior * Math.max(0, dtLat - tau) : c.s;
         const kap = arrAt(track.curv, c.s);
         p.fxSide = Math.abs(kap) > 0.002 ? (kap > 0 ? 1 : -1) : (c.id & 1 ? 1 : -1);
         p.fxW = hash2(c.id * 3.7, fx.t) > 0.5 ? 0 : 1; p.fxH = hash2(fx.t, c.id);
       }
       p.fxK = fx.k; p.fxTau = tau; p.fxDur = fxDur(fx);
-      if (fx.k === "crash") p.b = null, p.enBoxes = false, p.gar = 0, p.s = c.s + 24 * (1 - Math.exp(-tau / 0.45));
+      if (fx.k === "crash") p.b = null, p.enBoxes = false, p.gar = 0, p.s = p.sGolpe + 24 * (1 - Math.exp(-tau / 0.45));
     }
     p.tn = tNow; p.w = sess.wall - falta;
     list.push(p);
   }
+  paralelos.escalonar(T, list);
   const simDt = dtReal * (isPaused() ? 0 : Math.min(8, curSpeed())), k2 = 1 - Math.exp(-simDt / 0.2);
   for (const p of list) {
     const c = p.c;
+    if (!p.enBoxes && p.fxK !== "crash") p.s = metroDibujado(p, p.s);
     const v0 = prevV.get(c.id), dW = sess.wall - (p.wDib ?? 0);
     // en boxes, la aceleración de lo que se ve; en la pista, la de la simulación
     const acc = p.b ? (dW > 0 && dW < 1 ? (p.vDib - p.vAnt) / dW : p.accB || 0) : v0 === undefined || c.loc !== "track" ? 0 : (c.v - v0) / sess.dt;
@@ -6330,6 +6355,11 @@ function baseBoxes(p, d, W, far, o) {
     puntoDe(R, d, W, o); o.s = d < 0 ? R.sIni + d : R.sFin + d - R.largo; o.wr = arrAt(T.wr, o.s); o.mezcla = 1;
   } else puntoDe(R, d, W, o);
   if (o.mezcla > 0) {
+    // Los metros de la calle no siempre avanzan al mismo ritmo que los del eje. Al fundirse con
+    // la pista hay que recuperar también su escala, sobre todo si la salida termina en una curva.
+    const enPista = d < R.largo / 2 ? R.sIni + d : R.sFin + d - R.largo;
+    o.s += (enPista - o.s) * o.mezcla;
+    o.s = metroDibujado(p, o.s);
     sample(o.s, _bT);
     const l = lateralDe(T, o.s, latAt(p, o.s, W, far), W), m = o.mezcla;
     const y = _bT.y + cotaPeralte(l * W_REAL / W, W_REAL * o.wr, arrAt(T.bank, o.s));
@@ -6345,6 +6375,7 @@ function ponEnBoxes(p, W, far) {
   if (W < W_REAL * 1.3) { const m = q.mezcla; dx = dx / h * m + q.tx * (1 - m); dz = dz / h * m + q.tz * (1 - m); const g = 5 / (Math.hypot(dx, dz) || 1); dx *= g; dz *= g; h = 5; }
   const l = Math.hypot(h, dy);
   const lat = b.lat * lado * W * q.wr;
+  p.mezcla = q.mezcla;
   p.fx = dx / l; p.fy = dy / l; p.fz = dz / l; p.sx = -dz / h; p.sz = dx / h;
   p.x = q.x; p.y = q.y; p.z = q.z; p.tx = p.fx; p.ty = p.fy; p.tz = p.fz; p.rx = p.sx; p.rz = p.sz;
   p.px = q.x + p.sx * lat; p.py = q.y + 0.02; p.pz = q.z + p.sz * lat;
@@ -6390,7 +6421,7 @@ function coser(p) {
 function placeCars(list, W, kScale = carK(W)) {
   const far = clamp((W - 10) / Math.max(1, T.Wov * 0.8 - 10), 0, 1);
   for (const p of list) {
-    if (p.enBoxes && !p.rp) { ponEnBoxes(p, W, far); if (!replay) coser(p); continue; }
+    if (p.enBoxes && !p.rp) { ponEnBoxes(p, W, far); continue; }
     sample(p.s, p);
     let l0 = lateralDe(T, p.s, latAt(p, p.s, W, far), W);
     p.yaw = 0; p.gnd = 0;
@@ -6420,7 +6451,10 @@ function placeCars(list, W, kScale = carK(W)) {
     const fl = Math.hypot(fx, fy, fz) || 1; fx /= fl; fy /= fl; fz /= fl;
     const hl = Math.hypot(fx, fz) || 1;
     p.fx = fx; p.fy = fy; p.fz = fz; p.sx = -fz / hl; p.sz = fx / hl;
-    if (!replay) coser(p);
+  }
+  if (!replay) {
+    for (const p of list) coser(p);
+    paralelos.colocar(T, list, W, kScale);
   }
   return far;
 }
@@ -7010,10 +7044,53 @@ function emitFx(p, c, m, k, fx, fz) {
     else if (t < 30) burst(3, () => { const q = at(-1.6, 0.6, 0); emit(q.x, q.y, q.z, R() - 0.5, 0.6, R() - 0.5, 0.8 * k, 5 * k, 4, 0.38, 0.38, 0.4, 0.35, 0.7); });
   }
 }
+/** Un toque queda anclado al asfalto. Calcular el vuelo a partir del instante del golpe permite
+ * pausarlo, fotografiarlo y repetirlo sin volver a generar chispas. Usa los huecos libres de los
+ * mismos lotes que el patín y los accidentes, que tienen prioridad. */
+function pintarToques(t, W, k) {
+  const { debris, sparkMesh } = world, { aP, aV } = sparkMesh.geometry.attributes;
+  let n = sparks.n;
+  while (toques.length && toques[0].t < sess.t - REC_T - 4) toques.shift();
+  for (const r of toques) {
+    const edad = Math.max(0, t - r.t);
+    if (edad >= 4 || (replay && t < r.t)) continue;
+    if (!r.punto) {
+      const a = pose.get(r.id), b = pose.get(r.otro);
+      if (!a || !b || edad > 0.5) continue;
+      r.punto = puntoDeToque(a, b, T.L, W / W_REAL, edad);
+    }
+    const { s, lado, v } = r.punto;
+    for (let j = 0; j < 5 && cs.d < debris.instanceMatrix.count; j++) {
+      const u = hash2(r.t, j), h = hash2(j, r.id + 0.3);
+      const f = Math.min(1, edad / (0.45 + 0.36 * u)), avance = 1 - (1 - f) ** 2;
+      const m = s + avance * (2 + v * (0.05 + h * 0.16)), l = lado + (u - 0.5) * 5 * avance;
+      const y = 0.28 * (1 - f) + (2 + h) * f * (1 - f), tam = (0.4 + 0.5 * u) * k * (1 - sstep(3.5, 4, edad));
+      sample(m, _cq); sitioCoche(T, m, l * W / W_REAL, _sit);
+      const suelo = _cq.y + cotaPeralte(l, W_REAL * arrAt(T.wr, m), arrAt(T.bank, m));
+      m4.makeRotationY(6.28 * (h + avance * u)).multiply(mS.makeRotationZ(6.28 * f))
+        .scale(_ws.set(tam, tam * 0.6, tam)).setPosition(_sit.x, suelo + 0.04 + y * k, _sit.z);
+      debris.setMatrixAt(cs.d, m4); debris.setColorAt(cs.d++, _c3.set(j % 3 ? 0x1b1c20 : r.color));
+    }
+    if (edad >= 0.46) continue;
+    sample(s, _cq); sitioCoche(T, s, lado * W / W_REAL, _sit);
+    const y = _cq.y + cotaPeralte(lado, W_REAL * arrAt(T.wr, s), arrAt(T.bank, s)) + 0.26 * k;
+    const d = (1 - Math.exp(-2.5 * edad)) / 2.5;
+    for (let j = 0; j < (q > 0 ? 24 : 12) && n < SPN; j++) {
+      const u = hash2(r.t + 1, j), h = hash2(j, r.otro + 0.7), vida = 0.2 + u * 0.26;
+      if (edad >= vida) continue;
+      const vl = (u - 0.5) * 15, vf = v * (0.12 + h * 0.58), vy = 1.5 + 5 * hash2(u, h);
+      const vx = _cq.tx * vf + _cq.rx * vl, vz = _cq.tz * vf + _cq.rz * vl;
+      aP.setXYZW(n, _sit.x + vx * d, y + edad * (vy - 4.9 * edad), _sit.z + vz * d, (0.06 + h * 0.06) * k);
+      aV.setXYZW(n++, vx, vy - 9.8 * edad, vz, 1 - edad / vida);
+    }
+  }
+  return n;
+}
+
 /** Después de un accidente: trozos de coche en la pista, comisarios que llegan andando y la grúa que se lo lleva. */
 const cs = { d: 0, m: 0, c: 0, b: 0 }, _cq = mkS(), _bA = new THREE.Vector3(), _bB = new THREE.Vector3(), _bD = new THREE.Vector3(), _bQ = new THREE.Quaternion(), _bZ = new THREE.Vector3(0, 0, 1);
 function crashScene(p, c, k, W) {
-  const t = p.fxTau, us = Math.max(1, W / W_REAL), sg = p.fxSide, s0 = c.s, wr = arrAt(T.wr, s0);
+  const t = p.fxTau, us = Math.max(1, W / W_REAL), sg = p.fxSide, s0 = p.sGolpe, wr = arrAt(T.wr, s0);
   const { debris, marsh, crane } = world;
   // restos: siete trozos donde golpeó, repartidos por la pista
   if (t > 0.3) for (let j = 0; j < 7; j++) {
@@ -7374,15 +7451,19 @@ function draw3d(dt, now) {
     const crewOn = P && tp > T_SALEN && tp < P.T.dura + T_VUELVEN && !crewLejos(p, k);
     let ux = -rz * fy, uy = rz * fx - rx * fz, uz = rx * fy;
     const bx = rx, bz = rz;
-    const th = clamp(p.acc / 55, -1, .4) * .012;
-    const bAng = p.roll * .016 - (p.bank || 0) * (1 - p.gar);
+    // Con la rueda deshinchada cae esa esquina del chasis. Los gatos lo nivelan y la rueda nueva sale sana.
+    const pinchada = p.pinchada >= 0 && P && tp >= P.T.ruedas[p.pinchada][1] ? -1 : p.pinchada;
+    const caida = pinchada >= 0 ? 1 - lift : 0;
+    const cabeceo = (pinchada < 2 ? -1 : 1) * 0.013 * caida, balanceo = (pinchada & 1 ? -1 : 1) * 0.046 * caida;
+    const th = clamp(p.acc / 55, -1, .4) * .012 + cabeceo;
+    const bAng = p.roll * .016 - (p.bank || 0) * (1 - p.gar) + balanceo;
     const cb = Math.cos(bAng), sb = Math.sin(bAng);
     const f2x = fx + ux * th, f2y = fy + uy * th, f2z = fz + uz * th;
     const u2x = ux * cb + rx * sb - fx * th, u2y = uy * cb + ry * sb - fy * th, u2z = uz * cb + rz * sb - fz * th;
     const r2x = rx * cb - ux * sb, r2y = ry * cb - uy * sb, r2z = rz * cb - uz * sb;
     rx = r2x; ry = r2y; rz = r2z;
     m4.set(f2x * k, u2x * k, rx * k, p.px,
-      f2y * k, u2y * k, ry * k, p.py + (0.03 + 0.09 * lift + (p.gar >= 0.999 ? 0.08 : 0)) * k + (p.yUp || 0),
+      f2y * k, u2y * k, ry * k, p.py + (0.03 - 0.035 * caida + 0.09 * lift + (p.gar >= 0.999 ? 0.08 : 0)) * k + (p.yUp || 0),
       f2z * k, u2z * k, rz * k, p.pz,
       0, 0, 0, 1);
     const d2Cam = camera.position.distanceToSquared(_ws.set(p.px, p.py, p.pz));
@@ -7400,17 +7481,20 @@ function draw3d(dt, now) {
     const brkBoost = 1 + 0.35 * (1 - dayK);
     for (let w = 0; w < 4; w++) {
       const wd = WHEELS[w];
-      mL.makeRotationY(wd[2] ? steer : 0).multiply(mS.makeRotationZ(-p.spin)).scale(_ws.set(1, 1, wd[3])).setPosition(wd[0], 0.36, wd[1]);
+      // Compensar la inclinación para que las otras tres sigan apoyadas.
+      const radio = w === pinchada ? 0.24 : 0.36, desgaste = w === pinchada ? -1 : wear01;
+      const buje = radio + 0.035 * caida + wd[1] * balanceo - wd[0] * cabeceo;
+      mL.makeRotationY(wd[2] ? steer : 0).multiply(mS.makeRotationZ(-p.spin)).scale(_ws.set(1, 1, wd[3])).setPosition(wd[0], buje, wd[1]);
       if (tp > 0 && P && !ruedaEn(P.T, w, tp, 1).puesta) mW.makeScale(0, 0, 0); else mW.multiplyMatrices(m4, mL);
       const brkGlow = (w < 2 ? p.brk : p.brk * 0.55) * brkBoost;
       if (hi >= 0) {
         wheelsHi.setMatrixAt(hi * 4 + w, mW); wheelsHi.setColorAt(hi * 4 + w, _col);
         world.brakeH.array[hi * 4 + w] = brkGlow;
-        world.wheelFxH.setXYZ(hi * 4 + w, spd01, wear01, aroEquipo(c.team));
+        world.wheelFxH.setXYZ(hi * 4 + w, spd01, desgaste, aroEquipo(c.team));
       } else {
         wheels.setMatrixAt(lo * 4 + w, mW); wheels.setColorAt(lo * 4 + w, _col);
         world.brakeL.array[lo * 4 + w] = brkGlow;
-        world.wheelFxL.setXYZ(lo * 4 + w, spd01, wear01, aroEquipo(c.team));
+        world.wheelFxL.setXYZ(lo * 4 + w, spd01, desgaste, aroEquipo(c.team));
       }
       if (p.gar >= 0.999) { blank.setMatrixAt(nB, mW); blank.setColorAt(nB++, _c3.set(c.team.color)); } // en el garaje, con las mantas puestas
     }
@@ -7457,17 +7541,21 @@ function draw3d(dt, now) {
     }
     if (p.fxK && p.simDt > 0) emitFx(p, c, m4, k, fx, fz);
     if (!replay) trackMarks(p, c, m4, k);
-    if (q > 0 && c.loc === "track" && p.simDt > 0 && c.v > 62) {
+    const fondo = p.fondo > 0 ? chispasFondo(p.fondo, c.v, p.kap) : 0;
+    if (c.loc === "track" && !p.enBoxes && p.simDt > 0 && ((q > 0 && c.v > 62) || fondo > 0)) {
       // más en las rectas rápidas y donde toca abajo; menos con la pista mojada (el agua las apaga)
       const i2 = Math.min(T.n - 1, Math.floor(mod(p.s, T.L) / T.ds)), wetK = 1 - Math.min(1, (sess.water[track.msOfPoint[i2]] || 0) * 2);
       // el reglaje: un coche bajo toca más el suelo (el doble con dos pasos por debajo de 0) y uno alto, casi nada
       const ride = c.setup ? clamp(1 - 0.45 * c.setup.r, 0.2, 2) : 1;
-      const rate = (sstep(62, 88, c.v) * 18 + Math.min(60, T.dip[i2] * 9000)) * wetK * ride, x = rate * p.simDt;
+      const patin = q > 0 && c.v > 62 ? (sstep(62, 88, c.v) * 18 + Math.min(60, T.dip[i2] * 9000)) * ride : 0;
+      const rate = (patin + fondo * (q > 0 ? 1 : 0.5)) * wetK, x = rate * p.simDt;
+      // En una pantalla pequeña se distingue mejor la estela del fondo con chispas algo más anchas.
+      const tam = k * (1 + Math.min(0.4, fondo / 120));
       const nn = Math.min(10, Math.floor(x) + (Math.random() < x % 1 ? 1 : 0));
       for (let j = 0; j < nn; j++) {
         _mw.set(-0.9 - Math.random() * 1.1, 0.03, (Math.random() - 0.5) * 0.8).applyMatrix4(m4);
         const sp = c.v * (0.45 + Math.random() * 0.25);
-        emitSpark(_mw.x, _mw.y, _mw.z, fx * sp + (Math.random() - 0.5) * 6, 1 + Math.random() * 3, fz * sp + (Math.random() - 0.5) * 6, (0.05 + Math.random() * 0.05) * k, 0.15 + Math.random() * 0.25);
+        emitSpark(_mw.x, _mw.y, _mw.z, fx * sp + (Math.random() - 0.5) * 6, 1 + Math.random() * 3, fz * sp + (Math.random() - 0.5) * 6, (0.05 + Math.random() * 0.05) * tam, 0.15 + Math.random() * 0.25);
       }
     }
     if (p.fxK === "crash") crashScene(p, c, k, W);
@@ -7573,6 +7661,8 @@ function draw3d(dt, now) {
   cars.count = nLo; wheels.count = nLo * 4;
   blobs.count = discs.count = world.decals.count = i;
   world.steer.count = nSt; world.torso.count = nTo; spray.geometry.instanceCount = ns;
+  stepSparks(dt * (isPaused() ? 0 : Math.min(8, curSpeed())));
+  const nChispas = pintarToques(list[0]?.tn ?? sess.t, W, k);
   crewS.count = nS; crewC.count = nC; jacks.count = nJ; loose.count = nL; gant.count = glit.count = nG; blank.count = nB; fists.count = nF; world.debris.count = cs.d; world.marsh.count = cs.m; world.crane.count = cs.c; world.beams.count = cs.b;
   for (const m of [crewS, crewC, jacks, loose, gant, glit, blank, fists, world.debris, world.marsh, world.crane, world.beams]) { if (m.count > 0) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } }
   if (crewS.count > 0) crewS.geometry.attributes.aCrew2.needsUpdate = true;
@@ -7587,10 +7677,9 @@ function draw3d(dt, now) {
     }
     world.puffs.geometry.instanceCount = P.n; if (P.n > 0) { pa.needsUpdate = pc.needsUpdate = true; }
     PUFF_MAT.uniforms.uLum.value = 0.18 + 0.82 * dayK + 0.3 * U.uFlood.value; }
-  stepSparks(dt * (isPaused() ? 0 : Math.min(8, curSpeed())));
   { const g = world.sparkMesh.geometry, pa = g.attributes.aP, aa = g.attributes.aV, P = sparks;
     for (let j = 0; j < P.n; j++) { pa.array.set([P.x[j * 3], P.x[j * 3 + 1], P.x[j * 3 + 2], P.sz[j]], j * 4); aa.array.set([P.v[j * 3], P.v[j * 3 + 1], P.v[j * 3 + 2], 1 - P.age[j] / P.life[j]], j * 4); }
-    g.instanceCount = P.n; if (P.n > 0) { pa.needsUpdate = aa.needsUpdate = true; } SPARK_MAT.uniforms.uNight.value = 1 - dayK; }
+    g.instanceCount = nChispas; if (nChispas > 0) { pa.needsUpdate = aa.needsUpdate = true; } SPARK_MAT.uniforms.uNight.value = 1 - dayK; }
   if (ns > 0) for (const a of Object.values(spray.geometry.attributes)) if (a.isInstancedBufferAttribute) a.needsUpdate = true;
   discs.visible = far > 0.02;
   if (nLo > 0) { world.cell.needsUpdate = world.col2.needsUpdate = world.carData.needsUpdate = world.hlA.needsUpdate = world.hlB.needsUpdate = world.brakeL.needsUpdate = world.wheelFxL.needsUpdate = true; }
@@ -7763,7 +7852,7 @@ function applyLayers(l) {
   U.uTacWet.value = layers.agua ? 1 : 0;
 }
 applyLayers(opt.layers);
-T = buildTrackData(track, track.id, opt.env, pitCalibrado ?? PIT_OFF);
+T = buildTrackData(track, track.id, opt.env, pitCalibrado ?? PIT_OFF, tramos);
 W_REAL = T.W_REAL;
 const remember = () => { for (const c of sess.cars) { prevS.set(c.id, c.s); prevV.set(c.id, c.v); prevL.set(c.id, c.latOff ?? 0); } };
 remember();
@@ -8116,7 +8205,7 @@ return {
   },
   /** Reconstruye la geometría visual del circuito actual leyendo `getTrackVisual(track.id)` sin perder el contexto WebGL. */
   rebuildVisuals() {
-    T = buildTrackData(track, track.id, opt.env, pitCalibrado ?? PIT_OFF);
+    T = buildTrackData(track, track.id, opt.env, pitCalibrado ?? PIT_OFF, tramos);
     W_REAL = T.W_REAL;
     tGrid = null;
     wetMap = null;
