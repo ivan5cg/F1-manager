@@ -29,7 +29,7 @@ function fusion(partes: THREE.BufferGeometry[]): THREE.BufferGeometry {
 
 const B = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
 
-/** Dos lotes para todo el pit lane. El coche de exposición usa la malla fina. */
+/** Dos lotes (carrocerías y ruedas). Con `detalle`, el monoplaza fino (f1.glb); si no, su versión ligera (f1_lo.glb). */
 export function monoplazasEstaticos(coches: CocheGaraje[], detalle = false) {
   const equipos = coches.map(c => c.equipo ?? { id: c.color, color: c.color });
   const unicos = [...new Map(equipos.map(e => [e.id, e])).values()];
@@ -61,11 +61,13 @@ export function monoplazasEstaticos(coches: CocheGaraje[], detalle = false) {
   });
   const mallas = [carrocerias, ruedas];
   for (const m of mallas) m.receiveShadow = true;
-  // El coche de exposición y los del podio se ven de cerca. En el pit lane
-  // se conserva la malla ligera para el conjunto de coches estacionados.
+  // La malla generada por código solo se ve mientras llega el .glb, o si falla.
   let vivo = true;
-  if (detalle && typeof document !== "undefined") loadCarAssets(({ carGeo, wheelGeo, carLoGeo }) => {
-    carLoGeo?.dispose();
+  if (typeof document !== "undefined") loadCarAssets((piezas) => {
+    const carGeo = detalle ? piezas.carGeo : piezas.carLoGeo;
+    // Las ruedas del .glb son las finas: en los coches ligeros se quedan las integradas.
+    const wheelGeo = detalle ? piezas.wheelGeo : null;
+    for (const g of [piezas.carGeo, piezas.carLoGeo, piezas.wheelGeo]) if (g !== carGeo && g !== wheelGeo) g?.dispose();
     if (!vivo) { carGeo?.dispose(); wheelGeo?.dispose(); return; }
     if (carGeo) {
       // La geometría extraída del GLB es una lista de triángulos sin índices.
@@ -210,8 +212,14 @@ export function construirGarajesVivos(coches: CocheGaraje[], semilla: number, so
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.25 });
   mats.push(mat);
 
-  const parque = coches.length ? monoplazasEstaticos(coches.map(c => ({ ...c, pos: { ...c.pos, y: c.pos.y + .032 } }))) : null;
-  if (parque) {
+  // Los del jugador, con el modelo fino: es el garaje que más se mira de cerca.
+  const elevados = coches.map(c => ({ ...c, pos: { ...c.pos, y: c.pos.y + .032 } }));
+  const parques = [];
+  for (const propio of [false, true]) {
+    const lista = elevados.filter(c => !!c.esJugador === propio);
+    if (!lista.length) continue;
+    const parque = monoplazasEstaticos(lista, propio);
+    parques.push(parque);
     grupo.add(...parque.mallas);
     conSombra.push(...parque.mallas);
   }
@@ -293,7 +301,7 @@ export function construirGarajesVivos(coches: CocheGaraje[], semilla: number, so
       for (const m of grupo.children) if (m.name.startsWith("mecanicos_")) m.dispose();
       for (const g of geos) g.dispose();
       for (const m of mats) m.dispose();
-      parque?.dispose();
+      for (const p of parques) p.dispose();
       contacto?.dispose();
     },
   };
