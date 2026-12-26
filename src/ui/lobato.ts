@@ -225,6 +225,11 @@ export function createLobato(sess: Session, gp: string, memo?: WeekendState["mem
         return say(spanish(c)
           ? pick([`¡NO, NO, NO! ¡Carambola en la salida y se llevan puesto a ${nm(c)}! ¡Qué mala suerte!`, `¡Ay, qué golpe en la vuelta uno! ${nm(c)} no ha podido esquivarlo.`])
           : pick([`¡Carambola en la primera vuelta! ¡${sur(c)} se ve atrapado en el toque!`, `¡Efecto dominó en la salida! ${sur(c)} no tiene dónde ir y se lleva el golpe.`, `¡Lío en la vuelta uno! ¡${sur(c)} queda enganchado en el incidente!`]), true);
+      case "negraNaranja":
+        if (!c) return null;
+        return say(spanish(c)
+          ? pick([`¡Bandera negra y naranja para ${nm(c)}! Tiene que entrar a cambiar el morro, qué faena.`, `¡La albóndiga para ${nm(c)}! Dirección de carrera le obliga a pasar por boxes.`])
+          : pick([`¡Bandera negra y naranja para ${sur(c)}! Ese alerón va colgando y dirección de carrera le obliga a parar.`, `¡Le sacan la bandera negra y naranja a ${sur(c)}! Tiene tres vueltas para cambiar el morro.`]), true);
       case "trompo":
         if (c && (c.player || spanish(c) || Math.random() < 0.4)) return say(pick([`¡Trompo de ${sur(c)}! Ha hecho un trescientos sesenta... y sigue, pero cuánto tiempo ha perdido.`, `¡Se le ha ido el coche a ${sur(c)}! Vuelta completa, ¡qué susto!`]));
         return null;

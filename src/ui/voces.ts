@@ -29,7 +29,7 @@ type Situ = "gomas" | "plano" | "adelanta" | "adelantado" | "toque" | "trompo" |
   | "limites" | "pinchazo" | "companero" | "rivalGana" | "noDejo" | "unaMas" | "rivalPasa" | "rivalMePasa"
   // posición lateral (plan lateral, fase 6)
   | "adelantaFuera" | "paralelo" | "cierro" | "meCierra" | "toqueCierro" | "toqueMeCierra" | "meMuevo" | "seMueve"
-  | "carambola" | "pinchazoRestos";
+  | "carambola" | "pinchazoRestos" | "negraNaranja";
 
 // {r}: el rival (apellido); {p}: la posición; {s}: los segundos.
 const FRASES: Record<Situ, Partial<Record<Caracter, string[]>> & { _: string[] }> = {
@@ -349,6 +349,15 @@ const FRASES: Record<Situ, Partial<Record<Caracter, string[]>> & { _: string[] }
     socarron: ["Qué bonito recibimiento en la vuelta uno. No tenía escapatoria."],
     novato: ["¡No podía esquivarlo! ¡Estaban parados delante!"],
     autocritico: ["Me he quedado encerrado en el lío de la salida. Qué faena."],
+  },
+  negraNaranja: {
+    _: ["Bandera negra y naranja... toca parar a cambiar el morro."],
+    calmado: ["Recibido, bandera negra y naranja. Preparad el morro."],
+    quejica: ["¡¿Negra y naranja?! ¡Si el alerón aguanta perfectamente!"],
+    volcanico: ["¡QUÉ TONTERÍA! ¡Nos arruinan la carrera por un rasguño en el morro!"],
+    cerebral: ["Bandera negra y naranja. Cuadrad la parada para perder lo mínimo y cambiar morro."],
+    socarron: ["Parece que a dirección de carrera no le gusta mi alerón nuevo. Entro."],
+    novato: ["Me sacan bandera negra y naranja, ¿entro ya en esta vuelta?"],
   },
   companero: {
     _: ["Soy más rápido que {r}. ¿Me dejáis pasar?"],
@@ -753,6 +762,9 @@ export function createVoces(sess: Session) {
         break;
       case "carambola":
         if (c?.player) push(line(c, "carambola", {}, true));
+        break;
+      case "negraNaranja":
+        if (c?.player) push(line(c, "negraNaranja", {}, true));
         break;
       case "meta": {
         if (!c?.player || !race || e.n === undefined) break;

@@ -10,6 +10,9 @@ type Priv = {
   contact: (c: Car, a: Car, sev?: number, byDef?: boolean) => void;
   incident: (c: Car, why: string, severity: number, kind?: "crash" | "failure" | "debris") => void;
   onMsEnter: (c: Car, k: number) => void;
+  meatballCheck: (c: Car, lap: number) => void;
+  changeNose: (c: Car) => boolean;
+  applySlowPuncture: (c: Car) => boolean;
   onTrack: Car[];
 };
 const priv = (s: Session) => s as unknown as Priv;
@@ -143,4 +146,64 @@ test("instantáneas antiguas sin campo debris cargan con valor por defecto vací
   assert.deepEqual(s2.debris, []);
   for (let i = 0; i < 50; i++) { s1.step(); s2.step(); }
   assert.equal(Math.round(s2.cars[0].s * 100), Math.round(s1.cars[0].s * 100), "la simulación restaurada sigue el mismo paso");
+});
+
+test("bandera negra y naranja: obliga a cambiar el morro y descalifica si se ignora 3 vueltas", () => {
+  const s = benchRace("silverstone", 9, true, false);
+  const c = s.cars[0];
+  c.player = true; s.autoPlayers = false;
+  c.loc = "track"; c.wing = 0.035; c.nose = "no"; c.meatball = undefined;
+  let lap = 5;
+  while (!c.meatball && lap < 20) priv(s).meatballCheck(c, lap++);
+  const mb = c.meatball as { dueLap: number } | undefined;
+  assert.ok(mb, "saca bandera negra y naranja con alerón muy dañado");
+  assert.ok(s.events.some((e) => e.code === "negraNaranja" && e.carId === c.id), "emite evento negraNaranja");
+  assert.equal(priv(s).changeNose(c), true, "con bandera negra y naranja es obligatorio cambiar el morro aunque el jugador eligiera 'no'");
+  // si llega a la vuelta límite sin entrar a boxes, descalifica
+  priv(s).meatballCheck(c, mb.dueLap);
+  assert.equal(c.loc, "out", "descalificado al ignorar la bandera negra y naranja");
+  assert.ok(s.events.some((e) => e.code === "descalificado" && e.carId === c.id));
+});
+
+test("restos en pista: avisar al jugador y conservar ritmo reduce el riesgo frente a apretar", () => {
+  const s = carreraEnVuelta(2, 11);
+  const p = s.cars[0];
+  p.player = true; s.autoPlayers = false; p.loc = "track";
+  const ms = s.msIndexAt(p.s);
+  const k = s.N * 2 + ms;
+  priv(s).incident(p, "restos de prueba", 0.2, "debris");
+  assert.ok(s.events.some((e) => e.code === "restosAviso" && e.carId === p.id), "avisa por radio al jugador de restos en pista");
+
+  s.t += 3;
+  let con = 0, apr = 0;
+  for (let i = 0; i < 1500; i++) {
+    p.loc = "track"; p.slowPuncture = false; p.push = 0;
+    if (p.tyres) p.tyres.punctured = false;
+    priv(s).onMsEnter(p, k);
+    if (p.slowPuncture) con++;
+
+    p.loc = "track"; p.slowPuncture = false; p.push = 2;
+    if (p.tyres) p.tyres.punctured = false;
+    priv(s).onMsEnter(p, k);
+    if (p.slowPuncture) apr++;
+  }
+  assert.ok(apr > con, `apretar pincha más con restos (${apr}) que conservar (${con})`);
+});
+
+test("pinchazo lento en la última vuelta no pide parada automática", () => {
+  const s = benchRace("silverstone", 5, true, false);
+  const c = s.cars[0];
+  c.loc = "track"; c.slowPuncture = false; c.pitRequest = null;
+  c.s = (s.laps - 1) * s.L + 1000; // última vuelta
+  priv(s).applySlowPuncture(c);
+  assert.equal(c.slowPuncture, true);
+  assert.equal(c.pitRequest, null, "en la última vuelta cruza cojeando sin pedir boxes");
+
+  // en una vuelta anterior sí pide boxes
+  const c2 = s.cars[1];
+  c2.loc = "track"; c2.slowPuncture = false; c2.pitRequest = null;
+  c2.s = 2 * s.L + 1000;
+  priv(s).applySlowPuncture(c2);
+  assert.equal(c2.slowPuncture, true);
+  assert.ok(c2.pitRequest !== null, "en vueltas anteriores sí pide parada");
 });

@@ -178,6 +178,15 @@ export function hechosDeSesion(sess: Session, playerTeam: string): Hecho[] {
       const yo = a ? e.carId : e.other, el = a ? e.other : e.carId;
       add({ tipo: "toque", piloto: nom(yo), otro: nom(el), n: e.lap, mio: true, peso: a && b ? 0.95 : 0.6, texto: `Toque de ${apellido(nom(yo))} con ${apellido(nom(el))} en la vuelta ${e.lap}.` });
     }
+    for (const e of ev("carambola")) if (isMine(e.carId)) {
+      add({ tipo: "toque", piloto: nom(e.carId), otro: e.other !== undefined ? nom(e.other) : undefined, n: e.lap, mio: true, peso: 0.75, texto: `${apellido(nom(e.carId))} se vio arrastrado en una carambola en la vuelta 1.` });
+    }
+    for (const e of ev("pinchazoRestos")) if (isMine(e.carId) && e.kind === "incident") {
+      add({ tipo: "toque", piloto: nom(e.carId), n: e.lap, mio: true, peso: 0.65, texto: `${apellido(nom(e.carId))} sufrió un pinchazo al pisar restos en la vuelta ${e.lap}.` });
+    }
+    for (const e of ev("negraNaranja")) if (isMine(e.carId)) {
+      add({ tipo: "sancion", piloto: nom(e.carId), n: e.lap, causa: "por bandera negra y naranja (alerón peligroso)", mio: true, peso: 0.7, texto: `Bandera negra y naranja para ${apellido(nom(e.carId))} en la vuelta ${e.lap}: obligado a cambiar el morro.` });
+    }
     // el duelo entre compañeros: quién acaba delante
     const [x, y] = mine.map((c) => res.find((r) => r.id === c.id)).filter((r): r is ResultRow => !!r && r.status === "fin").sort((p, q) => p.pos - q.pos);
     if (x && y) add({ tipo: "companero", piloto: nom(x.id), otro: nom(y.id), n: y.pos - x.pos, mio: true, peso: y.pos - x.pos <= 1 ? 0.5 : 0.3, texto: `${apellido(nom(x.id))} acaba delante de ${apellido(nom(y.id))} en ${SES[k]} (${x.pos}.º y ${y.pos}.º).` });
