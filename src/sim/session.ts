@@ -303,10 +303,11 @@ const RIVAL_DEF = 0.18, RIVAL_CONTACT = 0.8;
 const BLUE_IGNORE_P = 0.02;
 
 type IncidentKind = "crash" | "failure" | "debris";
-// Daños al defensor en toques de alerón, carambolas en vuelta 1 y pinchazos por restos en pista.
+// Daños al defensor en toques de alerón, carambolas en vuelta 1, pinchazos por restos y bandera negra y naranja.
 const DEF_FLOOR_P = 0.25, DEF_PUNC_P = 0.15;
 const CARAMBOLA_P = 0.25, CARAMBOLA_BACK = CAR_LEN * 2.2, CARAMBOLA_AHEAD = CAR_LEN * 0.8, CARAMBOLA_LAT = CAR_W * 2.0;
 const DEBRIS_PUNCTURE_P = 0.008;
+const MEATBALL_WING = 0.025, MEATBALL_P = 0.35, MEATBALL_P_SEV = 0.65, MEATBALL_LAPS = 3, WING_DETACH_P = 0.12;
 /**
  * Dirección de carrera (bloque 8 de PLAN-REALISMO-EN-PISTA.md). Cada incidente deja tareas: retirar el coche
  * (RM_T0 + RM_TA s según lo difícil que sea llegar a él, más RM_BLOCK si se ha quedado en la trazada), limpiar restos y,
@@ -583,6 +584,8 @@ export interface Car {
   /** Dónde empezó a desdoblarse (s absoluta). */
   unlapFrom?: number;
   wing: number;
+  /** Bandera negra y naranja por alerón peligroso: vuelta límite para entrar a cambiar el morro. */
+  meatball?: { dueLap: number };
   floor: number;
   delay: number;
   /** Solo para dibujar (mapa 3D): el último percance y cuándo fue (segundos de sesión). No cambia nada de la carrera. */
@@ -808,7 +811,9 @@ export type EventCode = "fondo" | "limites" | "abandono" | "pinchazo" | "tarde" 
   // el estratega propone (o hace) pasar al plan B de la reunión de estrategia
   | "planB"
   // un toque en la vuelta 1 arrastra a un tercer coche pegado, o un coche pincha al pisar restos en pista
-  | "carambola" | "pinchazoRestos";
+  | "carambola" | "pinchazoRestos"
+  // bandera negra y naranja por alerón muy dañado, y aviso de restos en pista para el muro
+  | "negraNaranja" | "restosAviso";
 
 export interface SessionOptions {
   kind: SessionKind;
@@ -1822,6 +1827,7 @@ export class Session {
   /** ¿Se cambia el morro en esta parada? En automático, si lo que queda de carrera con el alerón cuesta más que el cambio. */
   private changeNose(c: Car): boolean {
     if (c.wing <= 0) return false;
+    if (c.meatball) return true;
     const ch = c.player && !this.autoPlayers ? c.nose ?? "auto" : "auto";
     if (ch === "yes") return true;
     if (ch === "no") return false;
@@ -2014,7 +2020,7 @@ export class Session {
         // la parada en curso se completa y el coche se queda en el pit-lane (en DT/SG sin tocar neumáticos ni sumar parada)
         if (!c.pit.serve) {
           const set = c.e.sets.find((x) => x.id === c.pit!.setId);
-          if (set && !c.pit.changed) { this.mount(c, set); c.stops++; c.lastPitLap = this.lapsDone(c); if (c.pit.noseChange) c.wing = 0; }
+          if (set && !c.pit.changed) { this.mount(c, set); c.stops++; c.lastPitLap = this.lapsDone(c); if (c.pit.noseChange) { c.wing = 0; c.meatball = undefined; } }
         }
         const entry = c.pit.entryS;
         c.pit = undefined;
@@ -2098,6 +2104,7 @@ export class Session {
   redFlagNose(c: Car) {
     if (!this.redHeld(c) || c.wing <= 0) return false;
     c.wing = 0;
+    c.meatball = undefined;
     c.nose = undefined;
     this.log({ kind: "pit", carId: c.id, text: `🔧 ${c.d.abrev} cambia el morro durante la bandera roja`, important: c.player });
     return true;
@@ -2312,7 +2319,7 @@ export class Session {
     // un accidente fuerte (barreras dañadas o pista bloqueada) puede parar la carrera; más en vuelta 1 y entre muros
     // (como siempre: con lo urbano que es el circuito)
     const lap1Red = this.leaderLap === 0 ? 1.45 : 1;
-    if (kind === "crash" && severity >= 0.68 && this.rng.chance((0.12 + 0.11 * this.track.urban) * severity * lap1Red)) {
+    if (kind === "crash" && severity >= 0.68 && this.rng.chance((0.09 + 0.08 * this.track.urban) * severity * lap1Red)) {
       this.redFlag(`accidente de ${c.d.abrev}, reparación de barreras`);
       this.flagNote("red", `accidente de ${c.d.abrev}`, site, ms);
       return;
@@ -2335,6 +2342,10 @@ export class Session {
     const total2 = site.tasks.reduce((a, x) => a + x.secs, 0);
     if (kind === "debris" || (kind === "crash" && severity > 0.4)) {
       this.debris.push({ ms, until: this.t + Math.max(40, total2), t0: this.t });
+      const sec = this.track.ms[ms].sector + 1;
+      for (const pc of this.cars) if (pc.player && pc.loc === "track" && !this.autoPlayers) {
+        this.log({ kind: "radio", carId: pc.id, text: `📻 Ingeniero: ${pc.d.abrev}, restos en el sector ${sec}. Conservar ritmo en esa zona reduce el riesgo de pinchazo.`, code: "restosAviso" });
+      }
     }
     this.clearAt = Math.max(this.clearAt, this.t + total2);
     if (pick === "yellow") {
@@ -2911,7 +2922,8 @@ export class Session {
     aiErs(this, c);
     if (isRaceKind(this.kind) && this.debris.length && c.loc === "track" && this.flag !== "red" && !c.slowPuncture && !c.tyres?.punctured) {
       const d = this.debrisAt(ms);
-      const p = this.flag === "green" ? DEBRIS_PUNCTURE_P : DEBRIS_PUNCTURE_P * 0.5;
+      const pushK = c.push === 0 ? 0.45 : c.push >= 2 ? 1.45 : 1;
+      const p = (this.flag === "green" ? DEBRIS_PUNCTURE_P : DEBRIS_PUNCTURE_P * 0.5) * pushK;
       if (d && this.rng.chance(p) && this.applySlowPuncture(c)) {
         this.log({ kind: "incident", text: `💥 Pinchazo lento para ${c.d.abrev}: ha pisado restos en el sector ${m.sector + 1}`, carId: c.id, important: true, pause: c.player, code: "pinchazoRestos" });
         if (c.player) this.log({ kind: "radio", carId: c.id, text: `📻 Ingeniero: ${c.d.abrev}, hemos pisado restos en el sector ${m.sector + 1}: pinchazo lento. Ven a boxes.`, important: true, code: "pinchazoRestos" });
@@ -2973,6 +2985,7 @@ export class Session {
       if (ah && ah.loc === "track" && Math.abs(ah.s - c.s) < 200) c.stuck = { id: ah.id, n: c.stuck?.id === ah.id ? c.stuck.n + 1 : 1 };
       else c.stuck = undefined;
       if (c.servePen && this.flag === "green") c.servePen.lapsLeft = Math.max(0, c.servePen.lapsLeft - 1);
+      this.meatballCheck(c, lap);
     }
     if (lap > this.leaderLap) {
       this.leaderLap = lap;
@@ -4085,15 +4098,45 @@ export class Session {
     return clamp(TOUCH_KL * Math.abs((c.latV ?? 0) - (a.latV ?? 0)) + TOUCH_KS * Math.abs(c.v - a.v), 0, 1);
   }
 
-  /** Aplica un pinchazo lento y pide parada con un compuesto adecuado (en seco, mejor otro para cumplir los dos). */
-  private applySlowPuncture(c: Car): boolean {
-    if (c.slowPuncture || c.tyres?.punctured) return false;
-    c.slowPuncture = true;
+  /** Pide parada con un compuesto adecuado (en seco, mejor otro para cumplir los dos). */
+  private requestDamagePit(c: Car) {
     const w = this.avgWater();
     const dry = (["M", "H", "S"] as Compound[]).sort((x, y) => Number(x === c.tyres?.c) - Number(y === c.tyres?.c));
     const comps: Compound[] = w > WET.iw ? ["W", "I"] : w > WET.si ? ["I", "W"] : dry;
     c.pitRequest = c.pitRequest ?? comps.map((k) => this.bestSetFor(c, k)).find(Boolean)?.id ?? null;
+  }
+
+  /** Aplica un pinchazo lento y pide parada (salvo en la última vuelta, donde conviene cruzar la meta cojeando). */
+  private applySlowPuncture(c: Car): boolean {
+    if (c.slowPuncture || c.tyres?.punctured) return false;
+    c.slowPuncture = true;
+    if (this.lapsDone(c) + 1 < this.laps) this.requestDamagePit(c);
     return true;
+  }
+
+  /** Bandera negra y naranja por alerón muy dañado: obliga a cambiar el morro en 3 vueltas o descalifica; puede soltar restos. */
+  private meatballCheck(c: Car, lap: number) {
+    if (!isRaceKind(this.kind) || c.loc !== "track" || c.wing < MEATBALL_WING) return;
+    if (c.meatball) {
+      if (lap >= c.meatball.dueLap) {
+        c.meatball = undefined;
+        this.log({ kind: "control", carId: c.id, text: `⛔ ${c.d.abrev} descalificado: ha ignorado la bandera negra y naranja`, important: true, pause: c.player, code: "descalificado" });
+        this.retire(c, "descalificado (bandera negra y naranja)", 0, "garage");
+        return;
+      }
+      if (this.rng.chance(WING_DETACH_P)) {
+        c.wing = Math.min(0.05, c.wing + 0.015);
+        this.incident(c, `alerón desprendido de ${c.d.abrev} en la pista`, 0.25, "debris");
+      }
+      return;
+    }
+    if (lap + 1 >= this.laps) return; // en la última vuelta no tiene sentido obligar a parar
+    const p = c.wing >= 0.032 ? MEATBALL_P_SEV : MEATBALL_P;
+    if (!this.rng.chance(p)) return;
+    const dueLap = Math.min(this.laps, lap + MEATBALL_LAPS);
+    c.meatball = { dueLap };
+    this.log({ kind: "control", carId: c.id, text: `🟠 Bandera negra y naranja para ${c.d.abrev}: alerón peligroso, debe cambiar el morro antes de la vuelta ${dueLap}`, important: true, pause: c.player, code: "negraNaranja", n: dueLap });
+    if (!c.player || this.autoPlayers) this.requestDamagePit(c);
   }
 
   /** Carambola en la vuelta 1: un toque puede arrastrar a un tercer coche que vaya pegado (a lo largo y a lo ancho). */
@@ -4793,7 +4836,7 @@ export class Session {
         if (this.chequered) {
           if (!p.changed && !p.serve) {
             const set = c.e.sets.find((x) => x.id === p.setId);
-            if (set) { this.mount(c, set); if (p.noseChange) { c.wing = 0; c.nose = undefined; } c.slowPuncture = false; c.stops++; c.lastPitLap = this.lapsDone(c); }
+            if (set) { this.mount(c, set); if (p.noseChange) { c.wing = 0; c.meatball = undefined; c.nose = undefined; } c.slowPuncture = false; c.stops++; c.lastPitLap = this.lapsDone(c); }
             p.changed = true;
           }
           this.finishCar(c, this.t); return;

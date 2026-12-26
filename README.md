@@ -384,14 +384,17 @@ más coches de seguridad).
 
 **Daños.** El alerón delantero se rompe en toques y salidas de pista; el **fondo**, en la grava, en toques (incluidos
 parte de los de alerón para el coche que defiende) y en los bordillos si el coche va más bajo de lo que pide el
-circuito (ver «Reglajes»). Mientras quedan restos en la pista sin limpiar tras un toque o accidente, los coches que
-pasan por esa zona tienen una pequeña probabilidad de sufrir un pinchazo lento hasta que los comisarios la despejan
-(o se suspende con bandera roja). Los dos daños aerodinámicos
-quitan carga: la tarjeta del piloto dice cuánto cuesta cada uno por vuelta. El fondo no se arregla en una parada y
-sube algo el riesgo de avería. El morro sí, pero cuesta 7,5 s más: en automático el equipo lo cambia si lo que queda
-de carrera con el alerón dañado cuesta más que eso, y tú puedes elegir «Cambiar» o «Dejar» en la tarjeta o en el
-menú de la parada (▾ junto a BOX). Con el
-alerón muy tocado la IA adelanta la parada, o hace una de más si le sale a cuenta.
+circuito (ver «Reglajes»). Mientras quedan restos en la pista sin limpiar tras un toque o accidente, el ingeniero avisa
+por radio y los coches que pasan por esa zona tienen una pequeña probabilidad de sufrir un pinchazo lento hasta que los
+comisarios la despejan (o se suspende con bandera roja): conservar ritmo reduce ese riesgo a menos de la mitad, y
+apretar lo sube. Si el pinchazo llega en la última vuelta, el coche cruza la meta cojeando en lugar de entrar a boxes.
+Los dos daños aerodinámicos quitan carga: la tarjeta del piloto dice cuánto cuesta cada uno por vuelta. El fondo no se
+arregla en una parada y sube algo el riesgo de avería. El morro sí, pero cuesta 7,5 s más: en automático el equipo lo
+cambia si lo que queda de carrera con el alerón dañado cuesta más que eso, y tú puedes elegir «Cambiar» o «Dejar» en la
+tarjeta o en el menú de la parada (▾ junto a BOX). Si el alerón queda muy roto y sigues fuera, dirección de carrera
+puede sacar la **bandera negra y naranja** (obligación de cambiar el morro en 3 vueltas bajo pena de descalificación,
+con riesgo de que el alerón acabe desprendiéndose). Con el alerón muy tocado la IA adelanta la parada, o hace una de
+más si le sale a cuenta.
 
 **Pelear o no.** En la tarjeta de cada piloto, «Pelea»: **Defender** cierra la puerta (el que ataca necesita
 ~0,35 s/vuelta más de ventaja para pasar), pero cada frenada defendida cuesta unas centésimas, calienta y gasta el
