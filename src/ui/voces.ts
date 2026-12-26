@@ -28,7 +28,8 @@ type Situ = "gomas" | "plano" | "adelanta" | "adelantado" | "toque" | "trompo" |
   | "paradaLenta" | "paradaBuena" | "salePeor" | "estratega" | "aguaSi" | "aguaNo" | "abandono" | "gana" | "podio" | "puntos" | "sinPuntos"
   | "limites" | "pinchazo" | "companero" | "rivalGana" | "noDejo" | "unaMas" | "rivalPasa" | "rivalMePasa"
   // posición lateral (plan lateral, fase 6)
-  | "adelantaFuera" | "paralelo" | "cierro" | "meCierra" | "toqueCierro" | "toqueMeCierra" | "meMuevo" | "seMueve";
+  | "adelantaFuera" | "paralelo" | "cierro" | "meCierra" | "toqueCierro" | "toqueMeCierra" | "meMuevo" | "seMueve"
+  | "carambola" | "pinchazoRestos";
 
 // {r}: el rival (apellido); {p}: la posición; {s}: los segundos.
 const FRASES: Record<Situ, Partial<Record<Caracter, string[]>> & { _: string[] }> = {
@@ -329,6 +330,25 @@ const FRASES: Record<Situ, Partial<Record<Caracter, string[]>> & { _: string[] }
     volcanico: ["¡PINCHAZO! ¡NO, NO, NO!"],
     calmado: ["Pinchazo. Entro, preparad las gomas."],
     socarron: ["Tengo una rueda menos de las que me gustaría. Entro."],
+  },
+  pinchazoRestos: {
+    _: ["¡Pinchazo! He pisado restos en la pista, entro."],
+    calmado: ["Pinchazo por restos. Entro a boxes, preparad el juego."],
+    quejica: ["¡Había restos por todas partes y he pinchado! ¿Por qué no limpian la pista?"],
+    volcanico: ["¡PINCHAZO! ¡Los malditos restos en la trazada! ¡No me lo puedo creer!"],
+    cerebral: ["He pisado fibra de carbono y pierdo presión. Entro en esta vuelta."],
+    socarron: ["Me he llevado de recuerdo un trozo de alerón ajeno en la rueda. Entro."],
+    novato: ["¡He pinchado con los restos! ¿Llego a boxes?"],
+  },
+  carambola: {
+    _: ["¡Me han arrastrado en la carambola! No tenía dónde ir."],
+    calmado: ["Me he visto metido en el toque de delante. Revisad los daños."],
+    quejica: ["¡Me han dado sin comerlo ni beberlo! ¡Qué caos en la salida!"],
+    volcanico: ["¡PERO QUÉ LOCURA! ¡Se tocan delante y me llevan puesto!"],
+    cerebral: ["Carambola delante, no había hueco para esquivarlo. Mirad las temperaturas y la carga."],
+    socarron: ["Qué bonito recibimiento en la vuelta uno. No tenía escapatoria."],
+    novato: ["¡No podía esquivarlo! ¡Estaban parados delante!"],
+    autocritico: ["Me he quedado encerrado en el lío de la salida. Qué faena."],
   },
   companero: {
     _: ["Soy más rápido que {r}. ¿Me dejáis pasar?"],
@@ -727,6 +747,12 @@ export function createVoces(sess: Session) {
         break;
       case "pinchazo":
         if (c?.player && Math.random() < 0.8) push(line(c, "pinchazo", {}, true));
+        break;
+      case "pinchazoRestos":
+        if (c?.player && e.kind === "incident") push(line(c, "pinchazoRestos", {}, true));
+        break;
+      case "carambola":
+        if (c?.player) push(line(c, "carambola", {}, true));
         break;
       case "meta": {
         if (!c?.player || !race || e.n === undefined) break;

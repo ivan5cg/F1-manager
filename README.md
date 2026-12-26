@@ -365,15 +365,20 @@ carrera siguiente, y fuerza una bandera roja por lluvia para ver la salida parad
 
 **Toques en la pista.** Un toque pasa de verdad: el que se mete en el sitio del otro va hacia él hasta que se juntan, y
 lo fuerte que es (un roce, el alerón, un pinchazo, los dos largos o el accidente) depende de lo deprisa que se cierran
-a lo ancho y a lo largo.
+a lo ancho y a lo largo. En parte de los toques de alerón, además del morro del que ataca, el que defiende también
+puede sufrir daño en el fondo o un pinchazo lento. En la primera vuelta, un toque puede arrastrar en carambola a un
+tercer coche que vaya pegado a lo largo y a lo ancho.
 
 **Salirse de pista.** El que se equivoca en una curva se va largo por fuera y vuelve. En qué acaba depende de lo que
 haya: sin escapatoria (los urbanos) termina contra las barreras bastante más a menudo; con mucha grava, casi nunca,
 pero se rompe más el fondo. En total hay los mismos accidentes que antes, repartidos según el circuito (en los urbanos,
 más coches de seguridad).
 
-**Daños.** El alerón delantero se rompe en toques y salidas de pista; el **fondo**, en la grava, en toques en los que
-los dos se van largos y en los bordillos si el coche va más bajo de lo que pide el circuito (ver «Reglajes»). Los dos
+**Daños.** El alerón delantero se rompe en toques y salidas de pista; el **fondo**, en la grava, en toques (incluidos
+parte de los de alerón para el coche que defiende) y en los bordillos si el coche va más bajo de lo que pide el
+circuito (ver «Reglajes»). Mientras quedan restos en la pista sin limpiar tras un toque o accidente, los coches que
+pasan por esa zona tienen una pequeña probabilidad de sufrir un pinchazo lento hasta que los comisarios la despejan
+(o se suspende con bandera roja). Los dos daños aerodinámicos
 quitan carga: la tarjeta del piloto dice cuánto cuesta cada uno por vuelta. El fondo no se arregla en una parada y
 sube algo el riesgo de avería. El morro sí, pero cuesta 7,5 s más: en automático el equipo lo cambia si lo que queda
 de carrera con el alerón dañado cuesta más que eso, y tú puedes elegir «Cambiar» o «Dejar» en la tarjeta o en el

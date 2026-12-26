@@ -303,6 +303,10 @@ const RIVAL_DEF = 0.18, RIVAL_CONTACT = 0.8;
 const BLUE_IGNORE_P = 0.02;
 
 type IncidentKind = "crash" | "failure" | "debris";
+// Daños al defensor en toques de alerón, carambolas en vuelta 1 y pinchazos por restos en pista.
+const DEF_FLOOR_P = 0.25, DEF_PUNC_P = 0.15;
+const CARAMBOLA_P = 0.25, CARAMBOLA_BACK = CAR_LEN * 2.2, CARAMBOLA_AHEAD = CAR_LEN * 0.8, CARAMBOLA_LAT = CAR_W * 2.0;
+const DEBRIS_PUNCTURE_P = 0.008;
 /**
  * Dirección de carrera (bloque 8 de PLAN-REALISMO-EN-PISTA.md). Cada incidente deja tareas: retirar el coche
  * (RM_T0 + RM_TA s según lo difícil que sea llegar a él, más RM_BLOCK si se ha quedado en la trazada), limpiar restos y,
@@ -798,7 +802,9 @@ export type EventCode = "fondo" | "limites" | "abandono" | "pinchazo" | "tarde" 
   // tu piloto no llega a la bandera con la gasolina que le queda
   | "gasolina"
   // el estratega propone (o hace) pasar al plan B de la reunión de estrategia
-  | "planB";
+  | "planB"
+  // un toque en la vuelta 1 arrastra a un tercer coche pegado, o un coche pincha al pisar restos en pista
+  | "carambola" | "pinchazoRestos";
 
 export interface SessionOptions {
   kind: SessionKind;
@@ -898,6 +904,8 @@ export class Session {
   probes: { at: number; c: number; a: number; sev: number; lap1: boolean; byDef?: boolean; move?: boolean }[] = [];
   /** Banderas amarillas por zona: minisector, hasta cuándo (s de sesión) y si es doble. */
   yellows: { ms: number; until: number; double: boolean }[] = [];
+  /** Restos en pista sin limpiar: minisector, hasta cuándo siguen (s de sesión) y cuándo cayeron. */
+  debris: { ms: number; until: number; t0: number }[] = [];
   /** Salida parada tras una bandera roja: la parrilla espera los semáforos, y cuándo se apagaron (s de sesión). */
   restartHold = false;
   launchT = 0;
@@ -1048,6 +1056,7 @@ export class Session {
   private teamCount = 1;
   private _tyreEnv: Parameters<typeof updateSet>[1] = { trackT: 0, airT: 0, water: 0, eF: 0, eR: 0, push: 1, carWear: 1, abrasiveness: 1, rubber: 1, slideF: 0, slideR: 0, rough: 1 };
   private _yellowsPrunedAt = -1;
+  private _debrisPrunedAt = -1;
   /** Reglajes: lo que no cambia en la sesión (ver setup.ts y setupAt). */
   private setupK: { opt: Setup; dragPerA: number; aeroMean: number; lapRef: number; mean: { wk: number; v: number }[] } | null = null;
 
@@ -1926,6 +1935,19 @@ export class Session {
     this.log({ kind: "control", text: `⚠️ Bandera amarilla${double ? " doble" : ""} en el sector ${this.track.ms[ms].sector + 1}: ${why}`, code: "banderaAmarilla" });
   }
 
+  /** Restos sin limpiar en ese minisector (pasado un margen tras caer para no pinchar al coche del propio incidente). */
+  debrisAt(ms: number) {
+    if (this._debrisPrunedAt !== this.t && this.debris.length) {
+      this._debrisPrunedAt = this.t;
+      if (this.debris.some((d) => d.until <= this.t)) this.debris = this.debris.filter((d) => d.until > this.t);
+    }
+    for (let i = 0; i < this.debris.length; i++) {
+      const d = this.debris[i];
+      if (d.ms === ms && this.t - d.t0 >= 1.5) return d;
+    }
+    return undefined;
+  }
+
   /** Lleva un coche hacia delante sin recorrer la pista (pit-lane y vuelta de formación tras una bandera roja). */
   private jumpTo(c: Car, sNew: number) {
     if (sNew > c.s) {
@@ -1946,6 +1968,7 @@ export class Session {
     if (this.flag === "red" || this.chequered) return;
     if (!isRaceKind(this.kind) && this.remaining() <= 0) return;
     this.flag = "red";
+    this.debris = [];
     this.stats.red++;
     this.redReason = rain ? "rain" : "crash";
     this.redWall = this.wall;
@@ -2306,6 +2329,9 @@ export class Session {
     // (las barreras, con el coche de seguridad o el virtual, se arreglan después)
     site.tasks = site.tasks.filter((x) => !/barreras/.test(x.what));
     const total2 = site.tasks.reduce((a, x) => a + x.secs, 0);
+    if (kind === "debris" || (kind === "crash" && severity > 0.4)) {
+      this.debris.push({ ms, until: this.t + Math.max(40, total2), t0: this.t });
+    }
     this.clearAt = Math.max(this.clearAt, this.t + total2);
     if (pick === "yellow") {
       this.yellow(ms, kind !== "debris", Math.max(40, total2), why);
@@ -2879,6 +2905,14 @@ export class Session {
       if (c.player && !this.autoPlayers) this.playerFight(c);
     }
     aiErs(this, c);
+    if (isRaceKind(this.kind) && this.debris.length && c.loc === "track" && this.flag !== "red" && !c.slowPuncture && !c.tyres?.punctured) {
+      const d = this.debrisAt(ms);
+      const p = this.flag === "green" ? DEBRIS_PUNCTURE_P : DEBRIS_PUNCTURE_P * 0.5;
+      if (d && this.rng.chance(p) && this.applySlowPuncture(c)) {
+        this.log({ kind: "incident", text: `💥 Pinchazo lento para ${c.d.abrev}: ha pisado restos en el sector ${m.sector + 1}`, carId: c.id, important: true, pause: c.player, code: "pinchazoRestos" });
+        if (c.player) this.log({ kind: "radio", carId: c.id, text: `📻 Ingeniero: ${c.d.abrev}, hemos pisado restos en el sector ${m.sector + 1}: pinchazo lento. Ven a boxes.`, important: true, code: "pinchazoRestos" });
+      }
+    }
     if (this.flag !== "green") return;
     const pushing = !c.run || c.run.phase === "push" || c.run.phase === "long";
     // libres y clasificación: quien pasa en vuelta lanzada por una amarilla levanta y la vuelta se estropea; con doble amarilla se anula (Art. B1.8.4b)
@@ -4047,6 +4081,62 @@ export class Session {
     return clamp(TOUCH_KL * Math.abs((c.latV ?? 0) - (a.latV ?? 0)) + TOUCH_KS * Math.abs(c.v - a.v), 0, 1);
   }
 
+  /** Aplica un pinchazo lento y pide parada con un compuesto adecuado (en seco, mejor otro para cumplir los dos). */
+  private applySlowPuncture(c: Car): boolean {
+    if (c.slowPuncture || c.tyres?.punctured) return false;
+    c.slowPuncture = true;
+    const w = this.avgWater();
+    const dry = (["M", "H", "S"] as Compound[]).sort((x, y) => Number(x === c.tyres?.c) - Number(y === c.tyres?.c));
+    const comps: Compound[] = w > WET.iw ? ["W", "I"] : w > WET.si ? ["I", "W"] : dry;
+    c.pitRequest = c.pitRequest ?? comps.map((k) => this.bestSetFor(c, k)).find(Boolean)?.id ?? null;
+    return true;
+  }
+
+  /** Carambola en la vuelta 1: un toque puede arrastrar a un tercer coche que vaya pegado (a lo largo y a lo ancho). */
+  private carambolaLap1(c: Car, a: Car) {
+    if (!isRaceKind(this.kind) || this.lapsDone(c) !== 0 || this.flag !== "green") return;
+    const L = this.L;
+    let victim: Car | null = null, bestD = Infinity;
+    for (const x of this.onTrack) {
+      if (x === c || x === a || x.loc !== "track") continue;
+      for (const ref of [c, a]) {
+        let ds = (((x.s - ref.s) % L) + L) % L;
+        if (ds > L / 2) ds -= L;
+        if (ds < -CARAMBOLA_BACK || ds > CARAMBOLA_AHEAD) continue;
+        const dlat = Math.abs((x.lat ?? 0) - (ref.lat ?? 0));
+        if (dlat >= CARAMBOLA_LAT) continue;
+        const d = Math.hypot(ds, dlat);
+        if (d < bestD) { bestD = d; victim = x; }
+      }
+    }
+    if (!victim || !this.rng.chance(CARAMBOLA_P)) return;
+    const r3 = this.rng.next();
+    let desc: string;
+    if (r3 < 0.45) {
+      victim.wing += this.rng.range(0.01, 0.03);
+      victim.delay += this.rng.range(1.5, 4);
+      victim.fx = { k: "off", t: this.t, loss: victim.delay };
+      desc = "alerón delantero dañado";
+      if (victim.player) this.log({ kind: "radio", carId: victim.id, text: `📻 Ingeniero: ${victim.d.abrev}, nos ha alcanzado la carambola: alerón dañado (~${this.wingLoss(victim).toFixed(1)} s/vuelta).`, important: true, code: "alerón" });
+    } else if (r3 < 0.7) {
+      this.applySlowPuncture(victim);
+      victim.delay += this.rng.range(1, 3);
+      desc = "pinchazo lento";
+      if (victim.player) this.log({ kind: "radio", carId: victim.id, text: `📻 Ingeniero: ${victim.d.abrev}, pinchazo lento en la carambola de la salida. Ven a boxes.`, important: true, code: "pinchazo" });
+    } else if (r3 < 0.9) {
+      victim.delay += this.rng.range(2, 5);
+      victim.fx = { k: "off", t: this.t, loss: victim.delay };
+      const fl = this.rng.chance(0.5);
+      if (fl) this.damageFloor(victim, this.rng.range(0.003, 0.01), "en la carambola");
+      desc = fl ? "se va largo y daña el fondo" : "se va largo para esquivarlo";
+    } else {
+      victim.fx = { k: "crash", t: this.t };
+      desc = "accidente y abandono";
+      this.retire(victim, "arrastrado en la carambola de la vuelta 1", 0.75);
+    }
+    this.log({ kind: "incident", text: `💥 Carambola en la vuelta 1: ${victim.d.abrev} se ve arrastrado por el toque ${c.d.abrev}–${a.d.abrev} (${desc})`, carId: victim.id, other: c.id, important: true, pause: victim.player || c.player || a.player, code: "carambola" });
+  }
+
   private contact(c: Car, a: Car, sev = TOUCH_MEAN, byDef = false) {
     this.stats.contacts++;
     this.stats.touchSev += sev;
@@ -4058,20 +4148,20 @@ export class Session {
     if (r < 0.4) {
       c.wing += this.rng.range(0.01, 0.035);
       c.delay += this.rng.range(0.5, 2);
-      this.log({ kind: "incident", text: `💢 Toque entre ${c.d.abrev} y ${a.d.abrev}: ${c.d.abrev} daña el alerón delantero${byDef ? ` (${a.d.abrev} le cierra la puerta)` : ""}`, carId: c.id, important: c.player || a.player, pause: c.player || a.player, code: "toque", other: a.id, cierra: byDef ? a.id : undefined });
+      const defRoll = this.rng.next();
+      const defFloor = defRoll < DEF_FLOOR_P;
+      const defPunc = !defFloor && defRoll < DEF_FLOOR_P + DEF_PUNC_P && this.applySlowPuncture(a);
+      const defTxt = defFloor ? ` y ${a.d.abrev} daña el fondo` : defPunc ? ` y ${a.d.abrev} sufre un pinchazo lento` : "";
+      this.log({ kind: "incident", text: `💢 Toque entre ${c.d.abrev} y ${a.d.abrev}: ${c.d.abrev} daña el alerón delantero${defTxt}${byDef ? ` (${a.d.abrev} le cierra la puerta)` : ""}`, carId: c.id, important: c.player || a.player, pause: c.player || a.player, code: "toque", other: a.id, cierra: byDef ? a.id : undefined });
       if (c.player) this.log({ kind: "radio", carId: c.id, text: `📻 Ingeniero: ${c.d.abrev}, alerón dañado: perdemos ~${this.wingLoss(c).toFixed(1)} s por vuelta. Cambiar el morro suma ${NOSE_TIME} s a la parada.`, important: true, code: "alerón" });
+      if (defFloor) this.damageFloor(a, this.rng.range(0.003, 0.01), "en el toque");
+      else if (defPunc && a.player) this.log({ kind: "radio", carId: a.id, text: `📻 Ingeniero: ${a.d.abrev}, el toque nos ha dejado un pinchazo lento. Ven a boxes.`, important: true, code: "pinchazo" });
       if (this.rng.chance(0.3)) this.incident(c, `restos del alerón de ${c.d.abrev} en la pista`, 0.2, "debris");
       // a veces el golpe ha tocado algo más (suspensión, radiador): llega a boxes y se retira
       if (this.rng.chance(0.18)) this.retire(c, "daños tras el toque", 0, "garage");
     } else if (r < 0.62) {
       const victim = this.rng.chance(0.5) ? a : c;
-      victim.slowPuncture = true;
-      // a boxes con el juego que haya: en seco, mejor otro compuesto que el que llevaba (cumple la regla de los dos). Antes
-      // solo se pedía un medio y, sin ninguno libre, el coche seguía con el pinchazo hasta el final (y descalificado)
-      const w = this.avgWater();
-      const dry = (["M", "H", "S"] as Compound[]).sort((x, y) => Number(x === victim.tyres?.c) - Number(y === victim.tyres?.c));
-      const comps: Compound[] = w > WET.iw ? ["W", "I"] : w > WET.si ? ["I", "W"] : dry;
-      victim.pitRequest = victim.pitRequest ?? comps.map((k) => this.bestSetFor(victim, k)).find(Boolean)?.id ?? null;
+      this.applySlowPuncture(victim);
       this.log({ kind: "incident", text: `💥 Toque ${c.d.abrev}–${a.d.abrev}: pinchazo para ${victim.d.abrev}${byDef ? ` (${a.d.abrev} cierra la puerta)` : ""}`, carId: victim.id, important: true, pause: victim.player, code: "toque", other: victim === c ? a.id : c.id, cierra: byDef ? a.id : undefined });
     } else if (r < 0.93) {
       c.delay += this.rng.range(2, 5);
@@ -4084,6 +4174,7 @@ export class Session {
       victim.fx = { k: "crash", t: this.t };
       this.retire(victim, `accidente con ${victim === a ? c.d.abrev : a.d.abrev}`, 0.8);
     }
+    this.carambolaLap1(c, a);
   }
 
   /**

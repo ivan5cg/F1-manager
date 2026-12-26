@@ -215,6 +215,16 @@ export function createLobato(sess: Session, gp: string, memo?: WeekendState["mem
           : pick([`${sur(c)} cierra la puerta. ${sur(o)} tendrá que buscarlo por fuera.`, `¡Defensa de ${sur(c)}! Le tapa el interior a ${sur(o)}.`, `${sur(c)} se pone por dentro. No se lo va a poner fácil a ${sur(o)}.`]));
       }
       case "pinchazo": return c ? say(`¡Pinchazo para ${sur(c)}! Vuelta entera con la goma destrozada. ¡Qué drama!`, true) : null;
+      case "pinchazoRestos":
+        if (!c || e.kind !== "incident") return null;
+        return say(spanish(c)
+          ? pick([`¡Pinchazo para ${nm(c)}! Ha pisado restos en la pista, ¡qué faena!`, `¡Ay, ${nm(c)}! Había fibra de carbono en el asfalto y le ha pinchado la rueda.`])
+          : pick([`¡Pinchazo por restos en pista para ${sur(c)}! Qué mala fortuna.`, `¡Ha pisado restos ${sur(c)}! Se le va la rueda, tiene que volver a boxes.`, `¡Otro drama! ${sur(c)} pincha al pasar por encima de los restos.`]), true);
+      case "carambola":
+        if (!c) return null;
+        return say(spanish(c)
+          ? pick([`¡NO, NO, NO! ¡Carambola en la salida y se llevan puesto a ${nm(c)}! ¡Qué mala suerte!`, `¡Ay, qué golpe en la vuelta uno! ${nm(c)} no ha podido esquivarlo.`])
+          : pick([`¡Carambola en la primera vuelta! ¡${sur(c)} se ve atrapado en el toque!`, `¡Efecto dominó en la salida! ${sur(c)} no tiene dónde ir y se lleva el golpe.`, `¡Lío en la vuelta uno! ¡${sur(c)} queda enganchado en el incidente!`]), true);
       case "trompo":
         if (c && (c.player || spanish(c) || Math.random() < 0.4)) return say(pick([`¡Trompo de ${sur(c)}! Ha hecho un trescientos sesenta... y sigue, pero cuánto tiempo ha perdido.`, `¡Se le ha ido el coche a ${sur(c)}! Vuelta completa, ¡qué susto!`]));
         return null;
