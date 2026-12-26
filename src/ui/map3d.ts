@@ -45,8 +45,8 @@ import { HD } from "./map3d/hd/circuitos";
 import { BIOMES, F1_TRACK_ADS, drawF1AdPanel, hash2, vnoise, detailTex, blur } from "./map3d/biomas";
 import { GLSL_NOISE, createRibbonMatFactory, DOF_SHADER, GRADE_SHADER } from "./map3d/shaders";
 import { T_SALEN, T_VUELVEN, avanceSonido, empujadores, enGatos, estadoGato, mecanicos, ruedaEn, semaforo, sinMorro, tiemposParada } from "./map3d/parada";
-import { PasoBoxes, T_ESPERA, alzaCalle, calleReal, calleSintetica, crearRecorrido, distanciaCalle, estadoSemaforoSalida, puntoDe } from "./map3d/boxes";
-import { crearGeometriaCarrito, crearGeometriaLucesSalida, crearGeometriaMecanico, crearGeometriaPistola, crearGeometriaPizarra, crearGeometriaSemaforoSalida, crearMaterialLucesSalida, crearMaterialMecanico, crearSenalPit, poseDeMecanico } from "./map3d/mecanico3d";
+import { PasoBoxes, T_ESPERA, alzaCalle, calleReal, calleSintetica, crearRecorrido, distanciaCalle, estadoSemaforoSalida, parcFermeActivo, plazasParcFerme, puntoDe, top3ParcFerme } from "./map3d/boxes";
+import { crearCartelParcFerme, crearGeometriaCarrito, crearGeometriaLucesSalida, crearGeometriaMecanico, crearGeometriaPistola, crearGeometriaPizarra, crearGeometriaSemaforoSalida, crearMaterialLucesSalida, crearMaterialMecanico, crearSenalPit, poseDeMecanico } from "./map3d/mecanico3d";
 import { Paralelos } from "./map3d/paralelos";
 import { chispasFondo, puntoDeToque, ruedaPinchada } from "./map3d/danos";
 import { buildTrackData, sampleTrack, lateralDe, pitCorridoOf, sitioCoche, arrAt as arrAtTrack, pitRampOf, pitBoxRampOf, pitLaneOffOf, pitCocheOf, pitDesnivelOf, pitTunnelYOf, pitCruceOf, pitLadoOf } from "./map3d/trazado";
@@ -5209,6 +5209,11 @@ function buildWorld() {
   for (let i = 0; i < NC; i++) pitTrolleys.setColorAt(i, col.set(0xffffff));
   const pitBoard = add(new THREE.Mesh(PIT_BOARD_GEO, JACK_MAT));
   pitBoard.userData.sharedGeo = true; pitBoard.castShadow = true; pitBoard.frustumCulled = false; pitBoard.visible = false;
+  // Carteles 3D de Parc Fermé (1, 2 y 3) al acabar carrera/sprint o clasificación final (Q3/SQ3)
+  const parcFermeBoards = ([1, 2, 3] as const).map((pos) => crearCartelParcFerme(pos));
+  const parcFermeGroup = add(new THREE.Group());
+  for (const b of parcFermeBoards) parcFermeGroup.add(b.group);
+  parcFermeGroup.visible = false;
   // Marcas pintadas de cada cajón de boxes en el asfalto (tope delantero amarillo y guías blancas laterales)
   const pitBoxMarkGeo = (() => {
     const c = collect();
@@ -5220,7 +5225,7 @@ function buildWorld() {
   const pitBoxMarkMat = new THREE.MeshBasicMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -3 });
   const pitBoxMarks = inst(pitBoxMarkGeo, pitBoxMarkMat, Math.max(12, sess.cars.length), 6);
   pitBoxMarks.count = 0;
-  envResDispose.push(pitExitLitMat, pitExitLineGeo, pitExitLineMat, pitBoxMarkGeo, pitBoxMarkMat, senalLim, senalFinLim);
+  envResDispose.push(pitExitLitMat, pitExitLineGeo, pitExitLineMat, pitBoxMarkGeo, pitBoxMarkMat, senalLim, senalFinLim, ...parcFermeBoards);
   steer.userData.sharedGeo = torso.userData.sharedGeo = jacks.userData.sharedGeo = true;
   carLoCur = CAR_LO; // hasta que llegue la del .glb (con los datos de este circuito), la integrada
   loadCarAssets(({ carGeo, wheelGeo, carLoGeo, steer, cam, helmPivot, mirrorPos: mp }) => {
@@ -5381,7 +5386,7 @@ function buildWorld() {
   }
   dObj.kit = trackKit.sitios; dObj.casetas = casetas;
   if (ferrisWheel) trackKit.setFerrisTarget(ferrisWheel);
-  const curWorld = { texturaContacto, all, trackKit, realPit, cityRoofs, brakeBoards, props, propsList, updateSausages, trees: treeMesh, treeMeshes: treeMesh ? [treeMesh] : [], sectores: [], townLights, sparkMesh, fists, chk, beams, towers, night, lampPos, debris, marsh, crane, blank, gant, glit, pitExitGroup, pitExitLitMat, pitExitGantry, pitEntryGroup, pitTrolleys, pitBoard, pitBoxMarks, pitBoxMarksW: -1, markMesh, posts, flags, scCar, scBar, road, cars, wheels, crewS, crewC, crewGuns, jacks, loose, puffs, blobs, spray, discs, rings, ghostRings, lamps, poles, halos, decals, steer, torso, carIdx, c2src: c2a.slice(), hlsA: hla, hlsB: hlb, hlA: CAR_LO.attributes.aHelm, hlB: CAR_LO.attributes.aHelm2, hlAH: CAR_GEO.attributes.aHelm, hlBH: CAR_GEO.attributes.aHelm2, carsHi, wheelsHi, col2: CAR_LO.attributes.aCol2, livSrc, carData: CAR_LO.attributes.aCarData, col2H: CAR_GEO.attributes.aCol2, carDataH: CAR_GEO.attributes.aCarData, brakeH, brakeL, wheelFxH, wheelFxL, cell: dg.attributes.aCell };
+  const curWorld = { texturaContacto, all, trackKit, realPit, cityRoofs, brakeBoards, props, propsList, updateSausages, trees: treeMesh, treeMeshes: treeMesh ? [treeMesh] : [], sectores: [], townLights, sparkMesh, fists, chk, beams, towers, night, lampPos, debris, marsh, crane, blank, gant, glit, pitExitGroup, pitExitLitMat, pitExitGantry, pitEntryGroup, pitTrolleys, pitBoard, parcFermeGroup, parcFermeBoards, pitBoxMarks, pitBoxMarksW: -1, markMesh, posts, flags, scCar, scBar, road, cars, wheels, crewS, crewC, crewGuns, jacks, loose, puffs, blobs, spray, discs, rings, ghostRings, lamps, poles, halos, decals, steer, torso, carIdx, c2src: c2a.slice(), hlsA: hla, hlsB: hlb, hlA: CAR_LO.attributes.aHelm, hlB: CAR_LO.attributes.aHelm2, hlAH: CAR_GEO.attributes.aHelm, hlBH: CAR_GEO.attributes.aHelm2, carsHi, wheelsHi, col2: CAR_LO.attributes.aCol2, livSrc, carData: CAR_LO.attributes.aCarData, col2H: CAR_GEO.attributes.aCol2, carDataH: CAR_GEO.attributes.aCarData, brakeH, brakeL, wheelFxH, wheelFxL, cell: dg.attributes.aCell };
   curWorld.finos = all.filter((o) => o.userData?.tramoLocal && o.castShadow);
   world = curWorld;
   applyEditorLayers();
@@ -6879,11 +6884,21 @@ function updateCamera(dt, now) {
     want.pos.copy(heliPos); want.look.set(p.px + ax * 6, p.py, p.pz + az * 6);
     want.fov = clamp(2 * Math.atan(22 * fast / want.pos.distanceTo(want.look)) * 180 / Math.PI, 6, 30);
   } else if (mode === "boxes") {
-    // pit-lane inteligente: cola del semáforo rojo → coche en boxes → cajón de tu equipo
+    // pit-lane inteligente: Parc Fermé P1/P2/P3 → cola del semáforo rojo → coche en boxes → cajón de tu equipo
     const pb = boxes(), R = pb.o.R, boxW = Math.min(curW, W_REAL * 1.25);
     const colaLuz = sess.pitExitQueue ? sess.pitExitQueue() : [];
+    const pfOn = parcFermeActivo(sess) && top3ParcFerme(sess).length > 0;
     const verSemaforo = !!sess.pitExitClosed?.() || colaLuz.length > 0;
-    if (verSemaforo && (!inPits || p?.c?.lane?.waitLight)) {
+    if (pfOn) {
+      const plazas = plazasParcFerme(R);
+      const qCam = puntoDe(R, plazas[0].dCartel + 11, boxW, _xA);
+      const qLook = puntoDe(R, plazas[1].dCoche + 1.5, boxW, _xB);
+      const wl = -R.lado * Math.max(4.6, 0.56 * boxW * qCam.wr);
+      const latLook = plazas[1].lat * R.lado * boxW * qLook.wr;
+      want.pos.set(qCam.x + qCam.rx * wl, qCam.y + 2.7, qCam.z + qCam.rz * wl);
+      want.look.set(qLook.x + qLook.rx * latLook, qLook.y + 0.75, qLook.z + qLook.rz * latLook);
+      want.fov = 36;
+    } else if (verSemaforo && (!inPits || p?.c?.lane?.waitLight)) {
       const qCam = puntoDe(R, R.dSalida + 14, boxW, _xA);
       const qLook = puntoDe(R, Math.max(R.dB, R.dSalida - 6 - Math.min(4, colaLuz.length) * 3.5), boxW, _xB);
       const wl = -R.lado * Math.max(4.4, 0.55 * boxW * qCam.wr);
@@ -7380,6 +7395,27 @@ function updatePitExitLight(W, k, now) {
       const wallLat = -lado * Math.max(3.6, 0.48 * W * qp.wr);
       world.pitBoard.matrixAutoUpdate = false;
       world.pitBoard.matrix.set(pfx * k, 0, prx * k * lado, qp.x + prx * wallLat, 0, k, 0, qp.y + 0.3, pfz * k, 0, prz * k * lado, qp.z + prz * wallLat, 0, 0, 0, 1);
+    }
+  }
+  // Carteles 3D de Parc Fermé (1, 2, 3): visibles al terminar carrera/sprint o Q3/SQ3
+  if (world.parcFermeGroup && world.parcFermeBoards) {
+    const pfOn = parcFermeActivo(sess);
+    world.parcFermeGroup.visible = pfOn;
+    if (pfOn) {
+      const plazas = plazasParcFerme(R);
+      plazas.forEach((pl, idx) => {
+        const b = world.parcFermeBoards[idx]?.group;
+        if (!b) return;
+        const qp = puntoDe(R, pl.dCartel, W, _xA), up = puntoDe(R, pl.dCartel + 2, W, _xB), vp = puntoDe(R, pl.dCartel - 2, W, _xC);
+        const hp = Math.hypot(up.x - vp.x, up.z - vp.z) || 1;
+        const pfx = (up.x - vp.x) / hp, pfz = (up.z - vp.z) / hp, prx = -pfz, prz = pfx;
+        const latM = pl.lat * lado * W * qp.wr;
+        const ang = lado * 0.14, ca = Math.cos(ang), sa = Math.sin(ang);
+        const rfx = pfx * ca + prx * sa, rfz = pfz * ca + prz * sa;
+        const rrx = prx * ca - pfx * sa, rrz = prz * ca - pfz * sa;
+        b.matrixAutoUpdate = false;
+        b.matrix.set(rfx * k, 0, rrx * k, qp.x + prx * latM, 0, k, 0, qp.y + 0.01, rfz * k, 0, rrz * k, qp.z + prz * latM, 0, 0, 0, 1);
+      });
     }
   }
   if (world.pitBoxMarks && Math.abs(W - world.pitBoxMarksW) > 0.02) {
