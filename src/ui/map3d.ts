@@ -7693,6 +7693,7 @@ function draw3d(dt, now) {
   U.uLight.value = 0;
   const rainPulse = Math.floor(now / 340) % 2 ? 1.0 : 0.42;
   const hasErs = !sess.era || sess.era.ers > 0;
+  const NC = sess.cars.length;
   const { cars, wheels, blobs, spray, discs } = world;
   // malla fina solo de cerca y con calidad alta; de muy lejos (vista general), la mínima con las ruedas dentro
   const tiny = far > (cars.geometry === CAR_MIN ? 0.6 : 0.7);
@@ -7982,13 +7983,14 @@ function draw3d(dt, now) {
     const bigDash = fcDash && c === fcDash;
     const wantSteer = bigDash || (d2Cam < 35 * 35 && nSt < 4);
     const wantTorso = bigDash || (d2Cam < 65 * 65 && nTo < 6);
+    // el color del mono sirve para las manos y para el torso, que se ve desde más lejos
+    const colMonoCabina = wantSteer || wantTorso ? equipacionDe(c.team.id, c.team.color, c.team.librea?.color2, c.team.nombre).mono.base : null;
     if (wantSteer || bigDash) {
       const rVibY = bigDash ? obRumbleY * 0.35 : 0;
       const rVibZ = bigDash ? obRumbleS * 0.35 : 0;
       mL.makeRotationX(-steer * 2.4 + (bigDash ? obRumbleS * 0.6 : 0)).multiply(mTilt);
       if (bigDash) mL.scale(_ws.set(DASH_K, DASH_K, DASH_K));
       mL.setPosition(steerPos[0], steerPos[1] + rVibY, steerPos[2] + rVibZ); mW.multiplyMatrices(m4, mL);
-      const colMonoCabina = equipacionDe(c.team.id, c.team.color, c.team.librea?.color2, c.team.nombre).mono.base;
       if (wantSteer) { const si = nSt++; world.steer.setMatrixAt(si, mW); world.steer.setColorAt(si, _col.set(colMonoCabina)); }
       if (bigDash) {
         dashMesh.matrix.copy(mW); dashMesh.visible = true;
