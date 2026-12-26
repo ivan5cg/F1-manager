@@ -8,8 +8,8 @@ import { Weekend, newWeekend } from "../src/sim/weekend";
 import type { SessionKind } from "../src/sim/session";
 import { buildTrackData } from "../src/ui/map3d/trazado";
 import { getTrackVisual } from "../src/ui/trackVisuals";
-import { avanceSonido, empujadores, enGatos, estadoGato, mecanicos, ruedaEn, semaforo, sinMorro, tiemposParada } from "../src/ui/map3d/parada";
-import { PasoBoxes, T_ESPERA, alzaCalle, calleSintetica, crearRecorrido, distanciaCalle, duracion, enPlan, esperaLibre, estadoSemaforoSalida, planLlegada, planSalida, puntoDe, recorridoDe, seguir } from "../src/ui/map3d/boxes";
+import { avanceSonido, empujadores, enGatos, estadoGato, mecanicos, mecanicosGaraje, ruedaEn, semaforo, sinMorro, tiemposParada } from "../src/ui/map3d/parada";
+import { PasoBoxes, T_ESPERA, alzaCalle, calleSintetica, crearRecorrido, distanciaCalle, duracion, enPlan, esperaLibre, estadoSemaforoSalida, parcFermeActivo, planLlegada, planSalida, plazasParcFerme, puntoDe, recorridoDe, seguir, top3ParcFerme } from "../src/ui/map3d/boxes";
 
 const IDS = Object.keys(CIRCUITS), N = TEAMS.length;
 /** Circuito con la calle paralela a la recta (sin el carril de OSM, que se descarga con el juego). */
@@ -349,4 +349,75 @@ test("3D: roles articulados de parada, gatos y cinco empujadores sincronizados",
   const emp = empujadores(T_ESPERA + 1.0, T_ESPERA, 1, true);
   assert.equal(emp.length, 5, "cuatro empujadores + guía delantero");
   assert.ok(emp.every((m) => m.accion === 1 && m.v > 1.5), "empujan activamente caminando al ritmo del coche");
+});
+
+test("3D: geometrías de mecánico articulado, carrito de doble parada, pizarra y brillo de lluvia", async () => {
+  const { crearGeometriaMecanico, crearGeometriaPistola, crearGeometriaCarrito, crearGeometriaPizarra, crearMaterialMecanico } = await import("../src/ui/map3d/mecanico3d");
+  const gMec = crearGeometriaMecanico();
+  assert.ok(gMec.attributes.position.count > 900 && gMec.attributes.aBone.count === gMec.attributes.position.count, "mecánico anatómico con huesos");
+  assert.ok(crearGeometriaPistola().attributes.position.count > 60);
+  assert.ok(crearGeometriaCarrito().attributes.position.count > 100);
+  assert.ok(crearGeometriaPizarra().attributes.position.count > 40);
+  const mat = crearMaterialMecanico();
+  assert.equal(mat.userData.uWet.value, 0, "uniforme de lluvia en mecánicos");
+  gMec.dispose();
+  mat.dispose();
+});
+
+test("3D: Parc Fermé al acabar carrera y Q3: los tres primeros aparcan delante de los carteles 1, 2 y 3", () => {
+  // Las tres plazas caben antes de la salida del pit-lane en todos los circuitos
+  for (const id of ["monaco", "silverstone", "monza", "interlagos", "spa"]) {
+    const { R } = monta(id, "RACE");
+    const plazas = plazasParcFerme(R);
+    assert.equal(plazas.length, 3);
+    assert.ok(plazas[0].dCoche > plazas[1].dCoche && plazas[1].dCoche > plazas[2].dCoche, `${id}: P1 delante de P2 y P3`);
+    assert.ok(plazas[0].dCartel < R.dSalida, `${id}: cartel 1 antes de la salida del pit-lane`);
+  }
+  // En carrera terminada, los tres primeros aparcan en su plaza sin meterse al garaje; el 4.º va al garaje
+  const { sess, paso, R } = monta("silverstone", "RACE");
+  sess.chequered = true;
+  sess.t = 5400;
+  for (let i = 0; i < 4; i++) {
+    sess.cars[i].loc = "fin";
+    sess.cars[i].finishT = 5000 + i * 2;
+  }
+  assert.equal(parcFermeActivo(sess), true);
+  assert.deepEqual(top3ParcFerme(sess), [sess.cars[0].id, sess.cars[1].id, sess.cars[2].id]);
+  const plazas = plazasParcFerme(R);
+  // Al llegar al final de su vuelta de honor (w muy avanzado), los 3 primeros quedan parados en su plaza de Parc Fermé
+  for (let i = 0; i < 3; i++) {
+    const p = paso.coche(sess.cars[i], sess.cars[i].s, 5400, 0)!;
+    assert.ok(Math.abs(p.d - plazas[i].dCoche) < 0.05, `P${i + 1} aparca delante del cartel ${i + 1}`);
+    assert.equal(p.gar, 0, `P${i + 1} no se mete en el garaje`);
+    assert.equal(p.empuja, -1, `P${i + 1} no es empujado al garaje`);
+  }
+  const p4 = paso.coche(sess.cars[3], sess.cars[3].s, 5400, 0)!;
+  assert.ok(p4.gar > 0.9, "P4 sí entra en su garaje");
+  // En Q3 terminada, los 3 mejores tiempos también aparcan en Parc Fermé
+  const q = monta("silverstone", "Q");
+  q.sess.part = q.sess.parts.length - 1;
+  q.sess.chequered = true;
+  q.sess.cars[0].bestByPart[q.sess.part] = 86.1;
+  q.sess.cars[1].bestByPart[q.sess.part] = 86.3;
+  q.sess.cars[2].bestByPart[q.sess.part] = 86.5;
+  q.sess.cars[3].bestByPart[q.sess.part] = 86.8;
+  assert.equal(parcFermeActivo(q.sess), true);
+  assert.deepEqual(top3ParcFerme(q.sess), [q.sess.cars[0].id, q.sess.cars[1].id, q.sess.cars[2].id]);
+  const qPlazas = plazasParcFerme(q.R);
+  const qp1 = q.paso.coche(q.sess.cars[0], 0, 1000, 0)!;
+  assert.ok(Math.abs(qp1.d - qPlazas[0].dCoche) < 0.05 && qp1.gar === 0, "poleman aparca delante del cartel 1 en Q3");
+  const qp4 = q.paso.coche(q.sess.cars[3], 0, 1000, 0)!;
+  assert.ok(qp4.gar > 0.9, "P4 en Q3 se queda en su garaje");
+});
+
+test("3D: interior de garaje vivo (caballetes, sopladores, carro y mecánicos trabajando)", async () => {
+  const { crearGeometriaEquipoGaraje } = await import("../src/ui/map3d/mecanico3d");
+  const gRig = crearGeometriaEquipoGaraje();
+  assert.ok(gRig.attributes.position.count > 400, "equipo completo de garaje");
+  gRig.dispose();
+  const full = mecanicosGaraje(12.5, 1, 3, true);
+  const lite = mecanicosGaraje(12.5, 1, 3, false);
+  assert.equal(full.length, 3, "dos mecánicos y el ingeniero en la pantalla de telemetría");
+  assert.equal(lite.length, 2, "dos mecánicos para garajes lejanos");
+  assert.ok(full.some((m) => m.rol === "pistola" && m.agachado) && full.some((m) => m.rol === "spotter"));
 });

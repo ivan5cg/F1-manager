@@ -743,6 +743,8 @@ export interface Car {
   risk?: "limpio" | "duro";
   /** Parada: 0 segura, 1 normal, 2 rápida (más corta, pero con más riesgo de que salga mal o de salida insegura). */
   pitMode?: number;
+  /** Solo dibujo 3D: instante (s de sesión) en que ocurrió una salida insegura del box. No afecta a la simulación. */
+  unsafeReleaseT?: number;
   /** Cuándo se pidió la parada que tiene pendiente (s de sesión): el piloto necesita unos segundos para reaccionar. */
   pitCallT?: number;
   /** Confianza del piloto en esta sesión (−1 a 1): sube con las vueltas limpias y los adelantamientos, cae tras un error. */
@@ -5004,6 +5006,7 @@ export class Session {
         const x = new Rng(this.pitOutS).next();
         this.pitOutS = ((this.pitOutS >>> 0 || 1) + 0x6d2b79f5) >>> 0;
         if (x < UNSAFE_P[mode]) {
+          c.unsafeReleaseT = this.t;
           // Art. B1.6.2b.ii: desde 2027, salida insegura en carrera lleva Stop-and-Go de 10 s
           if ((this.opt.year ?? 2026) >= 2027) this.imposePitPenalty(c, "sg", "salida insegura del box", "insegura");
           else this.penalize(c, 5, "salida insegura del box", "insegura");

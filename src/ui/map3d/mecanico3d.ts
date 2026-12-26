@@ -105,7 +105,9 @@ export function crearGeometriaPistola(): THREE.BufferGeometry {
  */
 export function crearMaterialMecanico(): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.68, metalness: 0.06 });
+  mat.userData.uWet = { value: 0 };
   mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uWet = mat.userData.uWet;
     sh.vertexShader = sh.vertexShader
       .replace(
         "#include <common>",
@@ -256,8 +258,11 @@ vec3 rotYAt(vec3 p, vec3 piv, float a) {
   transformed.y += hipY;
 }`
       );
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform float uWet;")
+      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.26, clamp(uWet, 0.0, 1.0));");
   };
-  mat.customProgramCacheKey = () => "crew-articulado-v1";
+  mat.customProgramCacheKey = () => "crew-articulado-v2";
   return mat;
 }
 
@@ -356,4 +361,213 @@ export function crearMaterialLucesSalida(): THREE.ShaderMaterial {
         gl_FragColor = vec4(col, 1.0);
       }`,
   });
+}
+
+/** Textura circular de señal FIA de límite de velocidad («60» / «80») o fin de límite (barras diagonales). */
+function texturaSenalPit(kmh: number | null): THREE.CanvasTexture {
+  const cv = document.createElement("canvas");
+  cv.width = cv.height = 128;
+  const g = cv.getContext("2d")!;
+  g.clearRect(0, 0, 128, 128);
+  g.beginPath(); g.arc(64, 64, 60, 0, Math.PI * 2);
+  g.fillStyle = "#f4f6f8"; g.fill();
+  if (kmh !== null) {
+    g.lineWidth = 14; g.strokeStyle = "#d92222"; g.stroke();
+    g.fillStyle = "#111318";
+    g.font = "900 58px sans-serif";
+    g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText(String(kmh), 64, 68);
+  } else {
+    g.lineWidth = 8; g.strokeStyle = "#22262e"; g.stroke();
+    g.save();
+    g.beginPath(); g.arc(64, 64, 54, 0, Math.PI * 2); g.clip();
+    g.strokeStyle = "#15181e"; g.lineWidth = 9;
+    for (const off of [-14, 0, 14]) {
+      g.beginPath(); g.moveTo(12 + off, 116 + off); g.lineTo(116 + off, 12 + off); g.stroke();
+    }
+    g.restore();
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** Señal física de límite de velocidad de boxes (entrada: `kmh`, salida: `null` = fin de límite), mirando hacia -x. */
+export function crearSenalPit(kmh: number | null): { group: THREE.Group; dispose: () => void } {
+  const group = new THREE.Group();
+  const postGeo = new THREE.CylinderGeometry(0.055, 0.065, 2.35, 7).translate(0, 1.175, 0);
+  const postMat = new THREE.MeshStandardMaterial({ color: 0x3a3f48, roughness: 0.55, metalness: 0.45 });
+  const discGeo = new THREE.CylinderGeometry(0.46, 0.46, 0.04, 18).rotateZ(Math.PI / 2).translate(0, 2.25, 0);
+  const faceGeo = new THREE.CircleGeometry(0.45, 20).rotateY(-Math.PI / 2).translate(-0.025, 2.25, 0);
+  const tex = texturaSenalPit(kmh);
+  const faceMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45, metalness: 0.05 });
+  const post = new THREE.Mesh(postGeo, postMat);
+  const disc = new THREE.Mesh(discGeo, postMat);
+  const face = new THREE.Mesh(faceGeo, faceMat);
+  post.castShadow = disc.castShadow = true;
+  post.frustumCulled = disc.frustumCulled = face.frustumCulled = false;
+  group.add(post, disc, face);
+  return {
+    group,
+    dispose: () => { postGeo.dispose(); postMat.dispose(); discGeo.dispose(); faceGeo.dispose(); faceMat.dispose(); tex.dispose(); },
+  };
+}
+
+/** Carrito de neumáticos con mantas térmicas para las dobles paradas (double stack), en ejes del cajón. */
+export function crearGeometriaCarrito(): THREE.BufferGeometry {
+  const p: Parte[] = [];
+  const D: [number, number, number] = [0.14, 0.15, 0.17];
+  const K: [number, number, number] = [0.05, 0.05, 0.06];
+  const T1: [number, number, number] = [1, 0, 0];
+  // Base tubular + barras laterales + asa
+  p.push({ g: new THREE.BoxGeometry(1.55, 0.06, 0.72).translate(0, 0.14, 0), col: D, hueso: 0 });
+  for (const x of [-0.74, 0.74]) p.push({ g: new THREE.BoxGeometry(0.05, 0.92, 0.05).translate(x, 0.6, 0.34), col: D, hueso: 0 });
+  p.push({ g: new THREE.BoxGeometry(1.55, 0.05, 0.05).translate(0, 1.05, 0.34), col: D, hueso: 0 });
+  // Cuatro ruedas con manta térmica negra y franja de color de equipo
+  for (const x of [-0.48, -0.16, 0.16, 0.48]) {
+    p.push({ g: new THREE.CylinderGeometry(0.35, 0.35, 0.28, 12).rotateZ(Math.PI / 2).translate(x, 0.52, 0), col: K, hueso: 0 });
+    p.push({ g: new THREE.CylinderGeometry(0.355, 0.355, 0.08, 12).rotateZ(Math.PI / 2).translate(x, 0.52, 0), col: T1, hueso: 0 });
+  }
+  return juntarPartes(p);
+}
+
+/** Pizarra luminosa del muro de boxes que se saca al paso del coche por meta (en ejes del muro). */
+export function crearGeometriaPizarra(): THREE.BufferGeometry {
+  const p: Parte[] = [];
+  const K: [number, number, number] = [0.04, 0.04, 0.05];
+  const Y: [number, number, number] = [0.92, 0.95, 0.18];
+  const G: [number, number, number] = [0.22, 0.92, 0.38];
+  // Marco y brazo extensible
+  p.push({ g: new THREE.BoxGeometry(0.06, 0.92, 1.12).translate(0, 1.55, 0), col: K, hueso: 0 });
+  p.push({ g: new THREE.CylinderGeometry(0.025, 0.025, 0.75, 6).rotateX(Math.PI / 2).translate(0, 1.55, 0.85), col: K, hueso: 0 });
+  // Tres filas de dígitos/datos de alto contraste mirando hacia los coches (-x)
+  p.push({ g: new THREE.BoxGeometry(0.02, 0.18, 0.88).translate(-0.04, 1.82, 0), col: Y, hueso: 0 });
+  p.push({ g: new THREE.BoxGeometry(0.02, 0.16, 0.76).translate(-0.04, 1.55, 0), col: G, hueso: 0 });
+  p.push({ g: new THREE.BoxGeometry(0.02, 0.16, 0.64).translate(-0.04, 1.28, 0), col: Y, hueso: 0 });
+  return juntarPartes(p);
+}
+
+/** Textura FIA de cartel de Parc Fermé (1, 2 o 3) con franja superior oro/plata/bronce y dorsal grande blanco. */
+function texturaParcFerme(pos: 1 | 2 | 3): THREE.CanvasTexture {
+  const cv = document.createElement("canvas");
+  cv.width = 128; cv.height = 192;
+  const g = cv.getContext("2d")!;
+  g.fillStyle = "#101318";
+  g.fillRect(0, 0, 128, 192);
+  // Franja superior de podio (oro, plata, bronce) y borde rojo FIA
+  const acento = pos === 1 ? "#f2c12e" : pos === 2 ? "#cfd6df" : "#d4844a";
+  g.fillStyle = acento;
+  g.fillRect(0, 0, 128, 22);
+  g.fillStyle = "#d92222";
+  g.fillRect(0, 174, 128, 18);
+  g.strokeStyle = "#f4f6f8";
+  g.lineWidth = 5;
+  g.strokeRect(4, 4, 120, 184);
+  g.fillStyle = "#101318";
+  g.font = "900 14px sans-serif";
+  g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillText(`P${pos} · PARC FERMÉ`, 64, 12);
+  g.fillStyle = "#ffffff";
+  g.font = "900 116px sans-serif";
+  g.fillText(String(pos), 64, 108);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** Cartel 3D de Parc Fermé (1, 2 o 3) que se coloca delante del morro de los tres primeros al acabar qualy o carrera. */
+export function crearCartelParcFerme(pos: 1 | 2 | 3): { group: THREE.Group; dispose: () => void } {
+  const group = new THREE.Group();
+  const baseGeo = new THREE.BoxGeometry(0.46, 0.08, 0.86).translate(0, 0.04, 0);
+  const bodyGeo = new THREE.BoxGeometry(0.08, 1.08, 0.78).translate(0, 0.62, 0);
+  const faceGeo = new THREE.PlaneGeometry(0.76, 1.04);
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x16191f, roughness: 0.55, metalness: 0.35 });
+  const tex = texturaParcFerme(pos);
+  const faceMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.4, metalness: 0.05 });
+  const base = new THREE.Mesh(baseGeo, darkMat);
+  const body = new THREE.Mesh(bodyGeo, darkMat);
+  const front = new THREE.Mesh(faceGeo, faceMat);
+  front.rotation.y = Math.PI / 2; front.position.set(0.044, 0.62, 0);
+  const back = new THREE.Mesh(faceGeo, faceMat);
+  back.rotation.y = -Math.PI / 2; back.position.set(-0.044, 0.62, 0);
+  for (const m of [base, body, front, back]) { m.castShadow = true; m.frustumCulled = false; }
+  group.add(base, body, front, back);
+  return {
+    group,
+    dispose: () => { baseGeo.dispose(); bodyGeo.dispose(); faceGeo.dispose(); darkMat.dispose(); faceMat.dispose(); tex.dispose(); },
+  };
+}
+
+/**
+ * Equipamiento de garaje alrededor de un coche aparcado (en ejes del coche, x hacia el morro):
+ * caballetes delantero y trasero, sopladores de pontones y frenos, soporte de telemetría y carro de herramientas.
+ * Usa el mismo esquema de color por vértice que CREW_MAT (r = color del equipo, g = gris/negro fijo).
+ */
+export function crearGeometriaEquipoGaraje(): THREE.BufferGeometry {
+  const p: Parte[] = [];
+  const T1: [number, number, number] = [1, 0, 0];
+  const D: [number, number, number] = [0, 0.14, 0];
+  const K: [number, number, number] = [0, 0.05, 0];
+  const OR: [number, number, number] = [0, 0.42, 0];
+
+  // Caballete delantero (bajo el splitter) y trasero (bajo la estructura de impacto)
+  for (const x of [1.85, -2.05]) {
+    p.push({ g: new THREE.BoxGeometry(0.14, 0.06, 0.92).translate(x, 0.03, 0), col: D, hueso: 0 });
+    for (const z of [-0.34, 0.34]) p.push({ g: new THREE.BoxGeometry(0.08, 0.2, 0.08).translate(x, 0.12, z), col: T1, hueso: 0 });
+    p.push({ g: new THREE.BoxGeometry(0.16, 0.05, 0.78).translate(x, 0.21, 0), col: T1, hueso: 0 });
+  }
+
+  // Sopladores de refrigeración apuntando a los pontones (izquierda y derecha)
+  for (const s of [1, -1]) {
+    // Carcasa del soplador + tobera inclinada hacia la toma del pontón
+    p.push({ g: new THREE.CylinderGeometry(0.14, 0.16, 0.38, 8).rotateX(Math.PI / 2).translate(0.55, 0.56, s * 1.18), col: T1, hueso: 0 });
+    p.push({ g: new THREE.CylinderGeometry(0.075, 0.12, 0.36, 8).rotateX(Math.PI / 2).translate(0.55, 0.56, s * 0.88), col: K, hueso: 0 });
+    p.push({ g: new THREE.BoxGeometry(0.1, 0.54, 0.1).translate(0.55, 0.27, s * 1.24), col: D, hueso: 0 });
+    p.push({ g: new THREE.BoxGeometry(0.32, 0.04, 0.32).translate(0.55, 0.02, s * 1.24), col: D, hueso: 0 });
+    // Sopladores bajos de frenos delanteros
+    p.push({ g: new THREE.CylinderGeometry(0.08, 0.1, 0.32, 7).rotateX(Math.PI / 2).translate(1.82, 0.34, s * 1.22), col: OR, hueso: 0 });
+    p.push({ g: new THREE.BoxGeometry(0.24, 0.08, 0.24).translate(1.82, 0.04, s * 1.32), col: K, hueso: 0 });
+  }
+
+  // Soporte de pantallas de telemetría delante/lateral del morro
+  p.push({ g: new THREE.BoxGeometry(0.45, 0.05, 0.45).translate(2.9, 0.025, -1.15), col: D, hueso: 0 });
+  p.push({ g: new THREE.CylinderGeometry(0.04, 0.045, 1.55, 6).translate(2.9, 0.8, -1.15), col: D, hueso: 0 });
+  p.push({ g: new THREE.BoxGeometry(0.08, 0.56, 0.92).rotateY(0.45).translate(2.86, 1.48, -1.12), col: K, hueso: 0 });
+
+  // Carro de herramientas del equipo en el lateral trasero
+  p.push({ g: new THREE.BoxGeometry(0.86, 0.88, 0.5).translate(-1.35, 0.46, 1.72), col: T1, hueso: 0 });
+  p.push({ g: new THREE.BoxGeometry(0.88, 0.05, 0.52).translate(-1.35, 0.92, 1.72), col: K, hueso: 0 });
+
+  return juntarPartes(p);
+}
+
+/** Textura emisiva de pantalla de telemetría F1 (trazas de velocidad/acelerador, sectores y temperaturas). */
+export function crearPantallaTelemetriaGaraje(): { geo: THREE.BufferGeometry; mat: THREE.MeshBasicMaterial; dispose: () => void } {
+  const cv = document.createElement("canvas");
+  cv.width = 128; cv.height = 80;
+  const g = cv.getContext("2d")!;
+  g.fillStyle = "#08121c";
+  g.fillRect(0, 0, 128, 80);
+  // Cuadrícula sutil
+  g.strokeStyle = "rgba(60, 180, 230, 0.22)";
+  g.lineWidth = 1;
+  for (let y = 16; y < 80; y += 16) { g.beginPath(); g.moveTo(0, y); g.lineTo(128, y); g.stroke(); }
+  // Traza de telemetría (cian y verde)
+  g.strokeStyle = "#36e3ff"; g.lineWidth = 2.5;
+  g.beginPath();
+  g.moveTo(4, 48); g.lineTo(24, 24); g.lineTo(42, 22); g.lineTo(54, 58); g.lineTo(76, 18); g.lineTo(96, 36); g.lineTo(124, 20);
+  g.stroke();
+  g.strokeStyle = "#42f578"; g.lineWidth = 2;
+  g.beginPath();
+  g.moveTo(4, 62); g.lineTo(28, 56); g.lineTo(50, 68); g.lineTo(74, 46); g.lineTo(100, 52); g.lineTo(124, 42);
+  g.stroke();
+  // Bloques de temperatura de neumáticos y sectores
+  const cols = ["#33e05f", "#ffd84a", "#33e05f", "#ff5a50"];
+  cols.forEach((c, i) => { g.fillStyle = c; g.fillRect(6 + i * 16, 4, 12, 7); });
+  g.fillStyle = "#b74cff"; g.fillRect(78, 4, 44, 7);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const geo = new THREE.PlaneGeometry(0.84, 0.48).rotateY(Math.PI / 2 + 0.45).translate(2.81, 1.48, -1.08);
+  const mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide });
+  return { geo, mat, dispose: () => { geo.dispose(); mat.dispose(); tex.dispose(); } };
 }
