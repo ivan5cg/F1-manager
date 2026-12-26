@@ -8,8 +8,8 @@ import { Weekend, newWeekend } from "../src/sim/weekend";
 import type { SessionKind } from "../src/sim/session";
 import { buildTrackData } from "../src/ui/map3d/trazado";
 import { getTrackVisual } from "../src/ui/trackVisuals";
-import { avanceSonido, enGatos, mecanicos, ruedaEn, semaforo, sinMorro, tiemposParada } from "../src/ui/map3d/parada";
-import { PasoBoxes, alzaCalle, calleSintetica, crearRecorrido, distanciaCalle, duracion, enPlan, esperaLibre, planLlegada, planSalida, puntoDe, recorridoDe, seguir } from "../src/ui/map3d/boxes";
+import { avanceSonido, empujadores, enGatos, estadoGato, mecanicos, ruedaEn, semaforo, sinMorro, tiemposParada } from "../src/ui/map3d/parada";
+import { PasoBoxes, T_ESPERA, alzaCalle, calleSintetica, crearRecorrido, distanciaCalle, duracion, enPlan, esperaLibre, estadoSemaforoSalida, planLlegada, planSalida, puntoDe, recorridoDe, seguir } from "../src/ui/map3d/boxes";
 
 const IDS = Object.keys(CIRCUITS), N = TEAMS.length;
 /** Circuito con la calle paralela a la recta (sin el carril de OSM, que se descarga con el juego). */
@@ -156,7 +156,7 @@ test("parada: nadie en el camino del coche cuando entra ni cuando sale", () => {
       for (const m of mecanicos(T, t, lado, lado * 7)) assert.ok(!cruza(t, m.x, m.z), `lado ${lado} t=${t.toFixed(2)}: (${m.x.toFixed(1)}, ${m.z.toFixed(1)})`);
     }
     assert.equal(mecanicos(T, -7, lado, lado * 7).length, 0);
-    assert.equal(mecanicos(T, 1, lado, lado * 7).length, 14);
+    assert.equal(mecanicos(T, 1, lado, lado * 7).length, 17);
   }
 });
 
@@ -303,4 +303,50 @@ test("la salida de Yas Marina cruza por debajo de la pista y acaba al otro lado"
     if (Math.abs(l) < T.W_REAL * T.wr[k] + 1.9) { debajo++; assert.ok(R.ay[i] - T.H[k] < -1.9, `a ${s.toFixed(0)} m va a ${(R.ay[i] - T.H[k]).toFixed(1)} m de la pista`); }
   }
   assert.ok(debajo > 5, "pasa por debajo de la calzada");
+});
+
+test("3D: cola ante el semáforo rojo del pit-lane sin solapes y arranque en orden al ponerse verde", () => {
+  const { sess, paso, R } = monta("silverstone", "Q");
+  sess.preOpen = 75;
+  assert.equal(estadoSemaforoSalida(sess).rojo, true);
+  const elegidos = [sess.cars[0], sess.cars[2], sess.cars[4], sess.cars[6]];
+  for (const c of sess.cars) c.auto = false;
+  const runDe = (c: any) => ({ kind: "quali", setId: c.e.sets.find((x: any) => x.c === "S" && !x.returned)!.id, pushLaps: 1, fuel: 15 });
+  for (let idx = 0; idx < elegidos.length; idx++) {
+    assert.equal(sess.startRun(elegidos[idx], runDe(elegidos[idx])), true);
+    for (let k = 0; k < 40; k++) { sess.step(); for (const c of elegidos) paso.coche(c, c.s, sess.wall, 0); }
+  }
+  // Avanzar hasta que los 4 estén parados en la cola antes de abrirse el semáforo
+  while (sess.preOpen > 5) {
+    sess.step();
+    for (const c of elegidos) paso.coche(c, c.s, sess.wall, 0);
+  }
+  const poses = elegidos.map((c) => paso.coche(c, c.s, sess.wall, 0)!).sort((a, b) => b.d - a.d);
+  for (let i = 0; i < poses.length; i++) {
+    assert.ok(poses[i].d < R.dSalida, `coche ${i} parado antes de la línea de salida`);
+    assert.ok(poses[i].v < 0.2, `coche ${i} detenido en el semáforo rojo (${poses[i].v.toFixed(2)} m/s)`);
+    if (i > 0) assert.ok(poses[i - 1].d - poses[i].d >= 6.0, `separación limpia entre ${i - 1} y ${i}: ${(poses[i - 1].d - poses[i].d).toFixed(1)} m`);
+  }
+  // Abrir el semáforo y comprobar que se pone verde y salen todos
+  sess.openPitNow();
+  assert.equal(estadoSemaforoSalida(sess).verde, true);
+  for (let k = 0; k < 300; k++) {
+    sess.step();
+    for (const c of elegidos) paso.coche(c, c.s, sess.wall, 0);
+  }
+  assert.ok(elegidos.every((c) => c.loc === "track"), "todos los coches de la cola salen a pista tras el verde");
+});
+
+test("3D: roles articulados de parada, gatos y cinco empujadores sincronizados", () => {
+  const T = tiemposParada(2.4);
+  const crew = mecanicos(T, 1.0, 1, 7);
+  const roles = new Set(crew.map((m) => m.rol));
+  for (const r of ["pistola", "vieja", "nueva", "gato_del", "gato_tras", "estabilizador", "spotter"]) {
+    assert.ok(roles.has(r as any), `falta rol ${r}`);
+  }
+  const egSubido = estadoGato(T, 1.0, 1), egRetiro = estadoGato(T, T.dura + 0.1, 1);
+  assert.ok(egSubido.palanca > 0.9 && egRetiro.retiroDel > 0.8 && Math.abs(egRetiro.giroDel) > 0.8);
+  const emp = empujadores(T_ESPERA + 1.0, T_ESPERA, 1, true);
+  assert.equal(emp.length, 5, "cuatro empujadores + guía delantero");
+  assert.ok(emp.every((m) => m.accion === 1 && m.v > 1.5), "empujan activamente caminando al ritmo del coche");
 });

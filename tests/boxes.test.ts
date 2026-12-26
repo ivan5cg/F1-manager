@@ -91,3 +91,44 @@ test("una parada empezada en una partida antigua (sin fases) termina con los tie
   assert.ok(Math.abs(c.pitOutT! - t0 - total) < 0.06, `sale a los ${(c.pitOutT! - t0).toFixed(2)} s de ${total.toFixed(2)}`);
   assert.equal(c.stops, 1);
 });
+
+test("cola ante el semáforo rojo del pit-lane: salen al ponerse verde por orden de llegada", async () => {
+  const { CIRCUITS, TEAMS } = await import("../src/ui/data");
+  const { buildTrack } = await import("../src/sim/track");
+  const { Weekend, newWeekend } = await import("../src/sim/weekend");
+  const def = JSON.parse(JSON.stringify(CIRCUITS["silverstone"]));
+  const track = buildTrack(def);
+  const st = newWeekend(1, def, TEAMS, 42);
+  const wk = new Weekend(st, track, TEAMS, "-");
+  st.next = wk.sessions().indexOf("Q");
+  const s = wk.build("Q");
+  s.preOpen = 60;
+  assert.equal(s.pitExitClosed(), true, "semáforo rojo antes de abrir la sesión");
+  assert.equal(s.canQueueAtPitExit(), true, "se puede hacer cola en el semáforo rojo");
+  const c1 = s.cars[0], c2 = s.cars[2], c3 = s.cars[4];
+  for (const c of s.cars) c.auto = false;
+  const runDe = (c: Car) => ({ kind: "quali" as const, setId: c.e.sets.find((x) => x.c === "S" && !x.returned)!.id, pushLaps: 1, fuel: 15 });
+  assert.equal(s.startRun(c1, runDe(c1)), true);
+  for (let i = 0; i < 60; i++) s.step(); // 3 s
+  assert.equal(s.startRun(c2, runDe(c2)), true);
+  for (let i = 0; i < 60; i++) s.step();
+  assert.equal(s.startRun(c3, runDe(c3)), true);
+  // Avanzar hasta que los 3 lleguen al semáforo rojo (aún cerrado)
+  while (s.preOpen > 5) s.step();
+  const ordenCola = s.pitExitQueue().map((c) => c.id);
+  assert.equal(ordenCola.length, 3, "los 3 coches están en la cola del semáforo rojo");
+  const primero = s.carById(ordenCola[0]);
+  assert.equal(primero.loc, "lane_out");
+  assert.equal(primero.v, 0, "el primero espera parado ante el semáforo rojo");
+  const tAntes = primero.tyres!.F.tBulk;
+  for (let i = 0; i < 60; i++) s.step(); // 3 s más parado
+  assert.ok(primero.tyres!.F.tBulk < tAntes, "los neumáticos se enfrían ligeramente esperando en el semáforo");
+  // Se abre el semáforo (verde)
+  const salidaOrden: number[] = [];
+  for (let i = 0; i < 400 && salidaOrden.length < 3; i++) {
+    s.step();
+    for (const c of [c1, c2, c3]) if (c.loc === "track" && !salidaOrden.includes(c.id)) salidaOrden.push(c.id);
+  }
+  assert.equal(s.pitExitClosed(), false, "semáforo verde");
+  assert.deepEqual(salidaOrden, ordenCola, "salen a pista en el orden exacto de llegada a la cola");
+});

@@ -570,7 +570,7 @@ export interface Car {
    * empezada en una partida antigua), el coche cruza el pit-lane a velocidad constante con los tiempos que tenía.
    */
   pit?: { noseChange: boolean; t: number; total: number; entryS: number; dist: number; stationary: number; setId: string; changed: boolean; pen?: number; inT?: number; wait?: number; svcEnd?: number; box?: number; mode?: number; serve?: "dt" | "sg" };
-  lane?: { t: number; total: number }; // calle de boxes en libres/clasificación
+  lane?: { t: number; total: number; waitLight?: boolean; queueOrder?: number }; // calle de boxes en libres/clasificación (waitLight: haciendo cola ante el semáforo rojo)
   /**
    * Bandera roja en carrera: dónde entra al pit-lane (`entry`, s absoluta), su sitio en la fila del fast lane (`at`) y
    * si ya ha llegado y está parado (`held`). Se borra al salir del pit-lane detrás del coche de seguridad.
@@ -841,6 +841,8 @@ export interface SessionOptions {
   pkgTest?: TestProgram;
   /** Carrera con reunión de estrategia antes (PLAN-PADDOCK-GP.md, fase 1): compromiso, plan B y regla de equipo. */
   reunion?: ReunionSesion;
+  /** Segundos con el semáforo del pit-lane en rojo antes de abrir una sesión no de carrera (cola en salida de boxes). */
+  preOpen?: number;
   /** Alerta de calor declarada (> 31 °C, Art. B1.5.10) y elección del chaleco refrigerante por coche. */
   heatHazard?: boolean;
   coolingVest?: Record<number, boolean>;
@@ -953,6 +955,12 @@ export class Session {
   part = 0;
   partT = 0; // tiempo transcurrido en la parte
   inBreak = 0; // segundos de descanso entre partes
+  /** Segundos antes de que se ponga verde el semáforo del pit-lane al inicio de una sesión no de carrera. */
+  preOpen = 0;
+  /** Orden correlativo de llegada a la cola del semáforo de salida del pit-lane. */
+  pitQueueSeq = 0;
+  /** Azar propio de la cola ante el semáforo rojo (no desplaza el azar principal de la sesión). */
+  pitQueueS = 1;
   sprintWeekend: boolean;
   pkgTest?: TestProgram;
   leaderId = -1;
@@ -1205,6 +1213,7 @@ export class Session {
     if (this.kind === "Q") { this.parts = partsFor(y2027 ? Q_PARTS_2027 : Q_PARTS, opt.entrants.length); this.breaks = y2027 ? Q_BREAKS_2027 : Q_BREAKS; }
     if (this.kind === "SQ") { this.parts = partsFor(SQ_PARTS, opt.entrants.length); this.breaks = y2027 ? SQ_BREAKS_2027 : SQ_BREAKS; }
     if (this.parts.length) this.durationS = this.parts[0].minutes * 60;
+    if (!isRaceKind(this.kind) && !opt.restore && opt.preOpen && opt.preOpen > 0) this.preOpen = opt.preOpen;
 
     this.topTeam = { agarre: Math.max(...opt.entrants.map((e) => e.team.agarre)), potencia: Math.max(...opt.entrants.map((e) => this.teamPower(e.team))) };
     {
@@ -1516,6 +1525,54 @@ export class Session {
     return Math.max(0, this.durationS - this.partT);
   }
 
+  /** ¿Está cerrado (rojo) el semáforo de salida del pit-lane? */
+  pitExitClosed(): boolean {
+    if (isRaceKind(this.kind)) return this.flag === "red" || ((this.t === 0 || this.restartHold) && this.startHold < this.startHoldMax());
+    return this.preOpen > 0 || this.inBreak > 0 || this.flag === "red" || this.chequered;
+  }
+
+  /** Segundos aproximados hasta que se ponga verde el semáforo de salida del pit-lane (0 si ya está abierto). */
+  pitExitCountdown(): number {
+    if (isRaceKind(this.kind)) return 0;
+    if (this.preOpen > 0) return this.preOpen;
+    if (this.inBreak > 0) return this.inBreak;
+    if (this.flag === "red") return Math.max(0, this.flagTimer);
+    return 0;
+  }
+
+  /** ¿Se puede sacar ahora un coche del garaje para hacer cola ante el semáforo rojo del pit-lane? */
+  canQueueAtPitExit(): boolean {
+    if (isRaceKind(this.kind) || this.chequered || this.remaining() <= 0) return false;
+    return this.preOpen > 0 || this.inBreak > 0 || this.flag === "red";
+  }
+
+  /** Coches en cola (o rodando hacia ella) ante el semáforo de salida del pit-lane, por orden de llegada al semáforo. */
+  pitExitQueue(): Car[] {
+    return this.cars
+      .filter((c) => c.loc === "lane_out" && c.lane?.waitLight)
+      .sort((a, b) => {
+        const qa = a.lane!.queueOrder, qb = b.lane!.queueOrder;
+        if (qa !== undefined && qb !== undefined) return qa - qb;
+        if (qa !== undefined) return -1;
+        if (qb !== undefined) return 1;
+        return (a.lane!.total - a.lane!.t) - (b.lane!.total - b.lane!.t);
+      });
+  }
+
+  /** Abre ya el pit-lane (salta la cuenta atrás previa de la sesión). */
+  openPitNow() {
+    if (this.preOpen <= 0) return;
+    this.preOpen = 0;
+    this.log({ kind: "control", text: `🟢 Semáforo verde en el pit-lane · se abre ${this.parts.length ? this.parts[this.part].name : SESSION_NAMES[this.kind]}`, important: true, code: "empieza" });
+  }
+
+  /** Devuelve al garaje un coche que estaba haciendo cola ante el semáforo rojo. */
+  cancelPitQueue(c: Car): boolean {
+    if (c.loc !== "lane_out" || !c.lane?.waitLight) return false;
+    this.toGarage(c);
+    return true;
+  }
+
   // ------------------------------------------------------------------ paso
   step() {
     if (this.finished) return;
@@ -1543,14 +1600,24 @@ export class Session {
       this.weatherRadio();
       this.torrentialCheck();
     }
+    if (this.preOpen > 0) {
+      this.preOpen = Math.max(0, this.preOpen - dt);
+      this.stepPitQueue(dt);
+      if (this.preOpen <= 0) {
+        this.log({ kind: "control", text: `🟢 Semáforo verde en el pit-lane · se abre ${this.parts.length ? this.parts[this.part].name : SESSION_NAMES[this.kind]}`, important: true, code: "empieza" });
+      }
+      return;
+    }
     if (this.inBreak > 0) {
       this.inBreak -= dt;
+      this.stepPitQueue(dt);
       if (this.inBreak <= 0) this.startPart();
       return;
     }
     if (this.flag === "red") {
       const race = isRaceKind(this.kind);
       if (race) { this.suspended += dt; this.redDrive(dt); }
+      else this.stepPitQueue(dt);
       this.flagTimer -= dt;
       // no se reanuda hasta que estén todos parados en la fila del pit-lane
       if (this.flagTimer <= 0 && race && this.cars.some((c) => c.loc === "track" && c.redQ && !c.redQ.held)) this.flagTimer = 5;
@@ -3443,7 +3510,9 @@ export class Session {
   }
 
   startRun(c: Car, run: Run) {
-    if (c.loc !== "garage" || this.flag === "red" || this.remaining() <= 0) return false;
+    if (c.loc !== "garage" || c.eliminated || this.remaining() <= 0) return false;
+    const cerrado = this.pitExitClosed();
+    if (cerrado && !this.canQueueAtPitExit()) return false;
     const set = c.e.sets.find((s) => s.id === run.setId && !s.returned);
     if (!set || set.reservedQ3 || set.conditionalWet) return false;
     const part = this.parts[this.part];
@@ -3455,12 +3524,72 @@ export class Session {
     c.lapTraffic = 0;
     c.wetWarned = false;
     c.loc = "lane_out";
-    c.lane = { t: 0, total: this.huecoSalida(SALE_GARAJE + this.track.pit.laneLength / this.track.pit.limit - this.tiempoCajon(c), c) };
+    const baseTotal = SALE_GARAJE + this.track.pit.laneLength / this.track.pit.limit - this.tiempoCajon(c);
+    c.lane = cerrado
+      ? { t: 0, total: this.huecoSalida(baseTotal, c), waitLight: true }
+      : { t: 0, total: this.huecoSalida(baseTotal, c) };
     c.gapWant = this.rng.chance(0.15) ? 0 : this.towTrack ? this.outLapGap + this.rng.range(-0.15, 0.4) : this.outLapGap * this.rng.range(0.7, 1.5);
     c.push = 2;
     c.wing = 0;
     c.slowPuncture = false;
+    if (cerrado && c.player) {
+      const pos = this.pitExitQueue().indexOf(c) + 1;
+      this.log({ kind: "pit", carId: c.id, text: `🔴 ${c.d.abrev} sale a hacer cola ante el semáforo rojo del pit-lane (P${pos})`, important: true });
+    }
     return true;
+  }
+
+  /** Avanza los coches que están formando cola ante el semáforo rojo del pit-lane (pre-apertura, descanso o bandera roja). */
+  private stepPitQueue(dt: number) {
+    for (const c of this.cars) {
+      if (c.loc === "lane_out" && c.lane?.waitLight) this.laneStep(c, dt);
+      else if (c.loc === "lane_in" && c.lane) this.laneStep(c, dt);
+    }
+    // La IA solo forma cola automática en pre-apertura (sesión interactiva) para no mover el determinismo de los bancos
+    if (this.preOpen > 0) this.aiPitQueueTick(dt);
+  }
+
+  private pitQueueRand(): number {
+    this.pitQueueS = (Math.imul(this.pitQueueS, 1664525) + 1013904223) >>> 0;
+    return this.pitQueueS / 0x100000000;
+  }
+
+  /** En los últimos 65 s antes de abrir el pit-lane, la IA saca coches a hacer cola si se prevé lluvia o quiere pista libre. */
+  private aiPitQueueTick(dt: number) {
+    const falta = this.pitExitCountdown();
+    if (falta > 65 || falta < 16) return;
+    // Evaluar aproximadamente cada 2 s
+    if (Math.floor((falta + dt) / 2) === Math.floor(falta / 2)) return;
+    // ¿Se acerca lluvia a la pista en los próximos minutos? (sin tocar el RNG principal)
+    const lluviaPronto = this.avgWater() < WET.si && (
+      this.rainOnTrack() > 0.15 ||
+      this.weather.cells.some((cl) => {
+        for (const m of [2, 5, 8]) {
+          const d = Math.hypot(cl.x + cl.vx * m, cl.y + cl.vy * m);
+          if (d < cl.sigma * 2.2 && cl.peak > 0.4) return true;
+        }
+        return false;
+      })
+    );
+    const quali = this.parts.length > 0;
+    const metaCola = lluviaPronto ? (quali ? 12 : 8) : quali ? 4 : 2;
+    const enCola = this.pitExitQueue().length;
+    if (enCola >= metaCola) return;
+    // Elegir un rival disponible en garaje
+    const candidatos = this.cars.filter((c) => c.loc === "garage" && !c.eliminated && c.auto && (!c.player || this.autoPlayers));
+    if (!candidatos.length) return;
+    // Más probabilidad si viene lluvia pronto
+    const prob = lluviaPronto ? 0.55 : 0.25;
+    if (this.pitQueueRand() > prob) return;
+    const c = candidatos[Math.floor(this.pitQueueRand() * candidatos.length)];
+    const part = this.parts[this.part];
+    const comp = this.avgWater() >= WET.si ? (this.avgWater() > WET.iw ? "W" : "I") : (part?.compound ?? (quali ? "S" : "M"));
+    const set = pickSet(c, comp, !quali) ?? c.e.sets.find((s) => !s.returned && !s.reservedQ3 && !s.conditionalWet);
+    if (!set) return;
+    const run: Run = quali
+      ? { kind: "quali", setId: set.id, pushLaps: 1, fuel: 10 + 2 * this.fuelPerLap }
+      : { kind: "long", setId: set.id, pushLaps: 6, fuel: 12 + 7 * this.fuelPerLap };
+    this.startRun(c, run);
   }
 
   private laneStep(c: Car, dt: number) {
@@ -3490,14 +3619,34 @@ export class Session {
       return;
     }
     c.v = this.track.pit.limit;
+    if (c.loc === "lane_out" && this.pitExitClosed()) {
+      // Sigue rodando por el pit-lane hasta la cola del semáforo rojo; al llegar, fija su sitio en la cola y espera
+      if (l.t >= l.total) {
+        if (l.queueOrder === undefined) l.queueOrder = this.pitQueueSeq++;
+        c.v = 0;
+        // Esperando parado en el semáforo, los neumáticos pierden algo de temperatura poco a poco
+        if (c.tyres) {
+          const amb = this.weather.airT + 18;
+          for (const ax of [c.tyres.F, c.tyres.R]) if (ax.tBulk > amb) ax.tBulk = Math.max(amb, ax.tBulk - 0.06 * dt);
+        }
+      }
+      return;
+    }
     if (l.t < l.total) return;
     if (c.loc === "lane_out") {
-      // al final del pit-lane se sale de uno en uno, por orden de llegada
+      // al final del pit-lane se sale de uno en uno, por orden de llegada (prioridad a la cola del semáforo)
       if (this.t - this.lastPitExit < SALIDA_CADA) return;
-      if (this.cars.some((o) => o !== c && o.loc === "lane_out" && o.lane && o.lane.t - o.lane.total > l.t - l.total + 1e-6)) return;
+      if (l.waitLight) {
+        const myQ = l.queueOrder ?? 0;
+        if (this.cars.some((o) => o !== c && o.loc === "lane_out" && o.lane?.waitLight && (o.lane.queueOrder ?? 0) < myQ)) return;
+      } else {
+        if (this.cars.some((o) => o !== c && o.loc === "lane_out" && o.lane?.waitLight)) return;
+        if (this.cars.some((o) => o !== c && o.loc === "lane_out" && o.lane && o.lane.t - o.lane.total > l.t - l.total + 1e-6)) return;
+      }
       if (!isRaceKind(this.kind) && l.t < l.total + SALE_ESPERA && this.pasaPorLaSalida()) return;
       this.lastPitExit = this.t;
       c.loc = "track";
+      c.lane = undefined;
       const base = (Math.floor(Math.max(0, c.s) / this.L) + 1) * this.L;
       c.s = base + this.track.pit.exit;
       c.msK = Math.floor(c.s / this.L) * this.N + this.msIndexAt(c.s);
@@ -3514,7 +3663,7 @@ export class Session {
   }
 
   /** Hay un coche en la pista a la altura de la salida de boxes, o a punto de llegar. */
-  private pasaPorLaSalida(): boolean {
+  pasaPorLaSalida(): boolean {
     return this.cars.some((o) => {
       if (o.loc !== "track") return false;
       const d = (((o.s - this.track.pit.exit) % this.L) + this.L) % this.L;

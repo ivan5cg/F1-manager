@@ -1,0 +1,359 @@
+// @ts-nocheck
+// Geometría anatómica y articulación en GPU de los mecánicos de boxes, pistola neumática y semáforo de salida del pit-lane.
+// Todo instanciado en una sola llamada de dibujo para mantener el rendimiento en móvil.
+import * as THREE from "three";
+import type { Mecanico } from "./parada";
+
+// Índices de hueso (aBone):
+// 0: torso/pelvis, 1: cabeza/casco, 2: brazo izq, 3: antebrazo izq, 4: brazo der, 5: antebrazo der,
+// 6: muslo izq, 7: pierna izq, 8: muslo der, 9: pierna der.
+interface Parte { g: THREE.BufferGeometry; col: [number, number, number]; hueso: number }
+
+function juntarPartes(partes: Parte[]): THREE.BufferGeometry {
+  const pos: number[] = [], nor: number[] = [], col: number[] = [], bon: number[] = [];
+  for (const p of partes) {
+    const g = p.g.index ? p.g.toNonIndexed() : p.g;
+    if (!g.attributes.normal) g.computeVertexNormals();
+    const P = g.attributes.position, N = g.attributes.normal;
+    for (let i = 0; i < P.count; i++) {
+      pos.push(P.getX(i), P.getY(i), P.getZ(i));
+      nor.push(N.getX(i), N.getY(i), N.getZ(i));
+      col.push(p.col[0], p.col[1], p.col[2]);
+      bon.push(p.hueso);
+    }
+    p.g.dispose();
+    if (g !== p.g) g.dispose();
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  out.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+  out.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  out.setAttribute("aBone", new THREE.Float32BufferAttribute(bon, 1));
+  return out;
+}
+
+/**
+ * Mecánico de F1 esculpido con proporciones humanas (~540 triángulos), mirando hacia +x:
+ * r = color principal del equipo (mono ignífugo), b = segundo color (casco, hombreras, franjas), g = gris oscuro fijo (visera, botas, guantes, cinturón).
+ */
+export function crearGeometriaMecanico(): THREE.BufferGeometry {
+  const T1: [number, number, number] = [1, 0, 0];
+  const T2: [number, number, number] = [0, 0, 1];
+  const BLK: [number, number, number] = [0, 0.06, 0];
+  const VIS: [number, number, number] = [0, 0.025, 0];
+  const GRY: [number, number, number] = [0, 0.16, 0];
+  const p: Parte[] = [];
+  const add = (g: THREE.BufferGeometry, col: [number, number, number], hueso: number) => p.push({ g, col, hueso });
+
+  // Pelvis y cintura
+  add(new THREE.CylinderGeometry(0.145, 0.155, 0.2, 8).scale(0.85, 1, 1.18).translate(0, 0.94, 0), T1, 0);
+  add(new THREE.CylinderGeometry(0.152, 0.152, 0.055, 8).scale(0.88, 1, 1.2).translate(0, 1.03, 0), BLK, 0); // cinturón
+  // Torso atlético (pecho más ancho que cintura)
+  add(new THREE.CylinderGeometry(0.185, 0.142, 0.44, 8).scale(0.78, 1, 1.18).translate(0.01, 1.25, 0), T1, 0);
+  // Hombreras y cuello ignífugo (segundo color)
+  add(new THREE.CylinderGeometry(0.165, 0.19, 0.1, 8).scale(0.76, 1, 1.24).translate(0.01, 1.47, 0), T2, 0);
+  add(new THREE.CylinderGeometry(0.068, 0.085, 0.09, 8).translate(0.01, 1.54, 0), BLK, 0);
+  // Protector dorsal / petaca de radio en la espalda
+  add(new THREE.BoxGeometry(0.06, 0.2, 0.16).translate(-0.13, 1.32, 0), GRY, 0);
+
+  // Cabeza: casco integral de mecánico F1 + mentonera + visera curva oscura + auriculares
+  add(new THREE.SphereGeometry(0.138, 10, 8).scale(1.08, 1.04, 0.96).translate(0.02, 1.69, 0), T2, 1);
+  add(new THREE.CylinderGeometry(0.115, 0.125, 0.09, 8).scale(1.12, 1, 0.94).translate(0.045, 1.63, 0), T2, 1); // mentonera
+  add(new THREE.CylinderGeometry(0.136, 0.136, 0.075, 10, 1, false, -Math.PI * 0.34, Math.PI * 0.68).rotateY(Math.PI / 2).translate(0.032, 1.7, 0), VIS, 1);
+  for (const s of [1, -1]) add(new THREE.CylinderGeometry(0.042, 0.042, 0.035, 6).rotateX(Math.PI / 2).translate(0.01, 1.67, s * 0.135), BLK, 1);
+
+  // Brazos: hombro en y=1.44, codo en y=1.16, mano en y=0.90
+  for (const [s, hUp, hLo] of [[1, 2, 3], [-1, 4, 5]] as const) {
+    const z = s * 0.245;
+    add(new THREE.SphereGeometry(0.068, 6, 5).translate(0.01, 1.44, z), T2, hUp);
+    add(new THREE.CylinderGeometry(0.06, 0.052, 0.28, 7).translate(0.02, 1.3, z), T1, hUp);
+    add(new THREE.CylinderGeometry(0.05, 0.042, 0.25, 7).translate(0.03, 1.04, z), T1, hLo);
+    // Guante ignífugo
+    add(new THREE.SphereGeometry(0.048, 6, 5).scale(1.25, 0.95, 0.85).translate(0.04, 0.89, z), BLK, hLo);
+  }
+
+  // Piernas: cadera en y=0.90, rodilla en y=0.49, tobillo en y=0.10
+  for (const [s, hUp, hLo] of [[1, 6, 7], [-1, 8, 9]] as const) {
+    const z = s * 0.105;
+    add(new THREE.CylinderGeometry(0.088, 0.072, 0.42, 7).translate(0, 0.7, z), T1, hUp);
+    add(new THREE.BoxGeometry(0.04, 0.34, 0.025).translate(0, 0.7, z + s * 0.075), T2, hUp); // franja lateral
+    add(new THREE.SphereGeometry(0.066, 6, 5).translate(0.01, 0.49, z), GRY, hLo); // rodillera
+    add(new THREE.CylinderGeometry(0.066, 0.052, 0.39, 7).translate(0, 0.29, z), T1, hLo);
+    // Bota de competición
+    add(new THREE.BoxGeometry(0.24, 0.095, 0.115).translate(0.055, 0.048, z), BLK, hLo);
+  }
+
+  return juntarPartes(p);
+}
+
+/** Pistola neumática de F1 (en ejes del mecánico agachado): cuerpo, empuñadura, boquilla y toma de aire. */
+export function crearGeometriaPistola(): THREE.BufferGeometry {
+  const p: Parte[] = [];
+  const K: [number, number, number] = [0.08, 0.08, 0.09];
+  const M: [number, number, number] = [0.55, 0.58, 0.62];
+  const R: [number, number, number] = [0.85, 0.14, 0.1];
+  p.push({ g: new THREE.CylinderGeometry(0.055, 0.062, 0.34, 8).rotateZ(Math.PI / 2).translate(0.46, 0.66, 0), col: K, hueso: 0 });
+  p.push({ g: new THREE.CylinderGeometry(0.032, 0.042, 0.14, 8).rotateZ(Math.PI / 2).translate(0.68, 0.66, 0), col: M, hueso: 0 });
+  p.push({ g: new THREE.BoxGeometry(0.08, 0.16, 0.06).rotateZ(0.25).translate(0.38, 0.55, 0), col: R, hueso: 0 });
+  p.push({ g: new THREE.BoxGeometry(0.14, 0.04, 0.16).translate(0.42, 0.72, 0), col: R, hueso: 0 });
+  return juntarPartes(p);
+}
+
+/**
+ * Material PBR de los mecánicos con articulación esquelética en el vertex shader (10 huesos) y doble color de equipo.
+ * Atributos por instancia: `instanceColor` (color 1), `aCrew2` (color 2), `aPose` = (poseId, fase, accion, lean).
+ */
+export function crearMaterialMecanico(): THREE.MeshStandardMaterial {
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.68, metalness: 0.06 });
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace(
+        "#include <common>",
+        `#include <common>
+attribute float aBone;
+attribute vec3 aCrew2;
+attribute vec4 aPose;
+vec3 rotZAt(vec3 p, vec3 piv, float a) {
+  float c = cos(a), s = sin(a);
+  vec2 d = p.xy - piv.xy;
+  return vec3(piv.x + d.x * c - d.y * s, piv.y + d.x * s + d.y * c, p.z);
+}
+vec3 rotXAt(vec3 p, vec3 piv, float a) {
+  float c = cos(a), s = sin(a);
+  vec2 d = p.yz - piv.yz;
+  return vec3(p.x, piv.y + d.x * c - d.y * s, piv.z + d.x * s + d.y * c);
+}
+vec3 rotYAt(vec3 p, vec3 piv, float a) {
+  float c = cos(a), s = sin(a);
+  vec2 d = p.xz - piv.xz;
+  return vec3(piv.x + d.x * c + d.y * s, p.y, piv.z - d.x * s + d.y * c);
+}`
+      )
+      .replace(
+        "#include <color_vertex>",
+        `vColor = vec4(instanceColor.rgb * pow(color.r, 2.2) + aCrew2 * pow(color.b, 2.2) + vec3(pow(color.g, 2.2)), 1.0);`
+      )
+      .replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>
+{
+  float pose = aPose.x;
+  float ph = aPose.y;
+  float act = aPose.z;
+  float lean = aPose.w;
+  float b = aBone;
+  float hipY = 0.0;
+  float torsoPitch = 0.0;
+  float headPitch = 0.0;
+  float lArm = 0.0, lFore = 0.0, lArmOut = 0.0;
+  float rArm = 0.0, rFore = 0.0, rArmOut = 0.0;
+  float lThigh = 0.0, lKnee = 0.0;
+  float rThigh = 0.0, rKnee = 0.0;
+  float vib = 0.0;
+
+  if (pose < 0.5) {
+    // 0: Parado / spotter (al dar paso, levanta el brazo derecho)
+    torsoPitch = -0.04;
+    if (act > 0.5) { rArm = 2.1; rFore = 0.3; }
+    else { lArm = 0.12; rArm = 0.12; }
+  } else if (pose < 1.5) {
+    // 1: Corriendo / trotando con zancada real
+    float st = sin(ph), ct = cos(ph);
+    float k = clamp(lean, 0.35, 1.0);
+    hipY = abs(ct) * 0.07 * k - 0.02 * k;
+    torsoPitch = -0.22 * k;
+    headPitch = 0.15 * k;
+    lThigh = st * 0.62 * k;
+    lKnee = -max(0.0, -ct) * 0.75 * k;
+    rThigh = -st * 0.62 * k;
+    rKnee = -max(0.0, ct) * 0.75 * k;
+    lArm = -st * 0.58 * k;
+    lFore = 0.55 * k;
+    rArm = st * 0.58 * k;
+    rFore = 0.55 * k;
+  } else if (pose < 2.5) {
+    // 2: Pistola agachado (rodilla flexionada, torso inclinado, brazos al frente con vibración de impacto)
+    hipY = -0.44;
+    torsoPitch = -0.44;
+    headPitch = 0.36;
+    lThigh = 1.05; lKnee = -1.35;
+    rThigh = 0.55; rKnee = -1.45;
+    if (act < -0.5) {
+      // rueda lista: levanta el brazo derecho para señalizar
+      lArm = 1.15; lFore = 0.4;
+      rArm = 2.45; rFore = 0.15;
+    } else {
+      lArm = 1.28; lFore = 0.22; lArmOut = -0.22;
+      rArm = 1.28; rFore = 0.22; rArmOut = 0.22;
+      if (act > 0.5) vib = sin(ph * 6.0) * 0.018;
+    }
+  } else if (pose < 3.5) {
+    // 3: Portador de rueda (brazos curvados sujetando el neumático)
+    hipY = -0.10 - 0.06 * act;
+    torsoPitch = -0.16 - 0.14 * act;
+    headPitch = 0.12;
+    lThigh = 0.28 + 0.12 * act; lKnee = -0.45 - 0.15 * act;
+    rThigh = 0.20 + 0.10 * act; rKnee = -0.35 - 0.15 * act;
+    lArm = 0.25 + 0.85 * act; lFore = 0.25 + 0.65 * act; lArmOut = -0.14 * act;
+    rArm = 0.25 + 0.85 * act; rFore = 0.25 + 0.65 * act; rArmOut = 0.14 * act;
+  } else if (pose < 4.5) {
+    // 4: Operador de gato (baja el cuerpo y brazos al hacer palanca)
+    hipY = -0.06 - 0.18 * act;
+    torsoPitch = -0.18 - 0.32 * act;
+    headPitch = 0.18 + 0.2 * act;
+    lThigh = 0.22 + 0.32 * act; lKnee = -0.35 - 0.45 * act;
+    rThigh = -0.12; rKnee = -0.25 - 0.25 * act;
+    lArm = 0.95 - 0.35 * act; lFore = 0.3; lArmOut = -0.18;
+    rArm = 0.95 - 0.35 * act; rFore = 0.3; rArmOut = 0.18;
+  } else if (pose < 5.5) {
+    // 5: Estabilizador lateral / cambio de morro (brazos extendidos sujetando el coche)
+    hipY = -0.12 * act;
+    torsoPitch = -0.22 - 0.24 * act;
+    headPitch = 0.18;
+    lThigh = 0.25 * act; lKnee = -0.42 * act;
+    rThigh = 0.15 * act; rKnee = -0.30 * act;
+    lArm = 0.45 + 0.95 * act; lFore = 0.18;
+    rArm = 0.45 + 0.95 * act; rFore = 0.18;
+  } else {
+    // 6: Empujador de garaje (inclinado hacia delante, manos sobre el coche, paso sincronizado)
+    float st = sin(ph) * act;
+    float ct = cos(ph) * act;
+    hipY = -0.08 + abs(ct) * 0.03;
+    torsoPitch = -0.34 - 0.12 * act;
+    headPitch = 0.26;
+    lThigh = st * 0.46 + 0.12; lKnee = -max(0.0, -ct) * 0.55 - 0.15;
+    rThigh = -st * 0.46 + 0.12; rKnee = -max(0.0, ct) * 0.55 - 0.15;
+    lArm = 1.38; lFore = 0.18; lArmOut = -0.08;
+    rArm = 1.38; rFore = 0.18; rArmOut = 0.08;
+  }
+
+  // Articulación jerárquica de extremidades y torso
+  if (b > 5.5 && b < 7.5) {
+    // Pierna izquierda
+    if (b > 6.5) transformed = rotZAt(transformed, vec3(0.0, 0.49, 0.105), lKnee);
+    transformed = rotZAt(transformed, vec3(0.0, 0.90, 0.105), lThigh);
+  } else if (b > 7.5) {
+    // Pierna derecha
+    if (b > 8.5) transformed = rotZAt(transformed, vec3(0.0, 0.49, -0.105), rKnee);
+    transformed = rotZAt(transformed, vec3(0.0, 0.90, -0.105), rThigh);
+  } else {
+    // Brazos y cabeza respecto a hombros/cuello, luego torso desde la pelvis
+    if (b > 1.5 && b < 3.5) {
+      if (b > 2.5) transformed = rotZAt(transformed, vec3(0.02, 1.16, 0.245), lFore);
+      transformed = rotZAt(transformed, vec3(0.01, 1.44, 0.245), lArm);
+      transformed = rotYAt(transformed, vec3(0.01, 1.44, 0.245), lArmOut);
+      transformed.x += vib;
+    } else if (b > 3.5 && b < 5.5) {
+      if (b > 4.5) transformed = rotZAt(transformed, vec3(0.02, 1.16, -0.245), rFore);
+      transformed = rotZAt(transformed, vec3(0.01, 1.44, -0.245), rArm);
+      transformed = rotYAt(transformed, vec3(0.01, 1.44, -0.245), rArmOut);
+      transformed.x += vib;
+    } else if (b > 0.5 && b < 1.5) {
+      transformed = rotZAt(transformed, vec3(0.01, 1.56, 0.0), headPitch);
+    }
+    transformed = rotZAt(transformed, vec3(0.0, 0.94, 0.0), torsoPitch);
+  }
+  transformed.y += hipY;
+}`
+      );
+  };
+  mat.customProgramCacheKey = () => "crew-articulado-v1";
+  return mat;
+}
+
+/** Convierte un Mecanico de parada.ts en los 4 parámetros de `aPose` del shader: [poseId, fase, accion, lean]. */
+export function poseDeMecanico(m: Mecanico): [number, number, number, number] {
+  if (m.corre) return [1, m.fase, 1, Math.min(1, m.v / 3.8)];
+  switch (m.rol) {
+    case "pistola": return m.agachado ? [2, m.fase, m.accion, 0] : [0, m.fase, 0, 0];
+    case "vieja":
+    case "nueva": return [3, m.fase, m.accion, 0];
+    case "gato_del":
+    case "gato_tras": return [4, m.fase, m.accion, 0];
+    case "estabilizador":
+    case "morro": return [5, m.fase, m.accion, 0];
+    case "empujador":
+    case "guia": return [6, m.fase, m.accion, 0];
+    case "spotter":
+    default: return [0, m.fase, m.accion, 0];
+  }
+}
+
+/**
+ * Pórtico en voladizo del semáforo de salida del pit-lane (en x = 0, el coche viene desde x < 0 hacia x > 0).
+ * Poste en el lado interior (z = 2.6), brazo sobre el carril y carcasa con 3 ópticas (roja, verde, azul) + viseras.
+ */
+export function crearGeometriaSemaforoSalida(): THREE.BufferGeometry {
+  const p: Parte[] = [];
+  const D: [number, number, number] = [0.16, 0.17, 0.19];
+  const K: [number, number, number] = [0.04, 0.04, 0.05];
+  const Y: [number, number, number] = [0.82, 0.64, 0.08];
+  // Base y mástil
+  p.push({ g: new THREE.BoxGeometry(0.55, 0.14, 0.55).translate(0, 0.07, 2.7), col: Y, hueso: 0 });
+  p.push({ g: new THREE.CylinderGeometry(0.11, 0.13, 4.4, 8).translate(0, 2.2, 2.7), col: D, hueso: 0 });
+  // Brazo en voladizo + tirante diagonal
+  p.push({ g: new THREE.BoxGeometry(0.18, 0.18, 3.1).translate(0, 4.3, 1.25), col: D, hueso: 0 });
+  p.push({ g: new THREE.BoxGeometry(0.1, 0.1, 1.55).rotateX(0.65).translate(0, 3.85, 2.15), col: D, hueso: 0 });
+  // Carcasa vertical del semáforo (3 ópticas mirando hacia -x, de donde llegan los coches)
+  p.push({ g: new THREE.BoxGeometry(0.32, 1.28, 0.46).translate(0, 3.56, 0), col: K, hueso: 0 });
+  p.push({ g: new THREE.BoxGeometry(0.08, 0.14, 0.08).translate(0, 4.22, 0), col: D, hueso: 0 });
+  // Tres viseras inclinadas hacia los pilotos que esperan en la cola
+  for (const y of [3.94, 3.56, 3.18]) {
+    p.push({ g: new THREE.BoxGeometry(0.26, 0.035, 0.42).rotateZ(-0.28).translate(-0.26, y + 0.16, 0), col: K, hueso: 0 });
+  }
+  return juntarPartes(p);
+}
+
+/** Las tres lentes del semáforo de salida del pit-lane (0 = roja, 1 = verde, 2 = azul), mirando hacia -x. */
+export function crearGeometriaLucesSalida(): THREE.BufferGeometry {
+  const P: number[] = [], UV: number[] = [], L: number[] = [];
+  [3.94, 3.56, 3.18].forEach((y, k) => {
+    const r = 0.24;
+    for (const [z, yy, u, v] of [
+      [-r, y - r, 0, 0], [r, y - r, 1, 0], [r, y + r, 1, 1],
+      [-r, y - r, 0, 0], [r, y + r, 1, 1], [-r, y + r, 0, 1],
+    ]) {
+      P.push(-0.17, yy, z); UV.push(u, v); L.push(k);
+    }
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(UV, 2));
+  g.setAttribute("aLens", new THREE.Float32BufferAttribute(L, 1));
+  return g;
+}
+
+/** Material aditivo con halo luminoso para el semáforo de salida del pit-lane: uEstado = (rojo, verde, azul). */
+export function crearMaterialLucesSalida(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: { uEstado: { value: new THREE.Vector3(0, 1, 0) } },
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    fog: false,
+    side: THREE.DoubleSide,
+    vertexShader: `
+      attribute float aLens;
+      varying float vLens;
+      varying vec2 vQ;
+      void main() {
+        vLens = aLens;
+        vQ = uv * 2.0 - 1.0;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `
+      uniform vec3 uEstado;
+      varying float vLens;
+      varying vec2 vQ;
+      void main() {
+        float d = length(vQ);
+        if (d > 1.0) discard;
+        vec3 hue = vLens < 0.5 ? vec3(1.0, 0.06, 0.02) : vLens < 1.5 ? vec3(0.08, 1.0, 0.28) : vec3(0.12, 0.55, 1.0);
+        float on = vLens < 0.5 ? uEstado.x : vLens < 1.5 ? uEstado.y : uEstado.z;
+        float core = 1.0 - smoothstep(0.32, 0.42, d);
+        float halo = exp(-d * d * 5.2) * (1.0 - core);
+        vec3 col = hue * (core * (0.07 + on * 3.4) + halo * 1.05 * on);
+        gl_FragColor = vec4(col, 1.0);
+      }`,
+  });
+}

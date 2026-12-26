@@ -695,6 +695,7 @@ export class PasoBoxes {
     }
     if (c.loc === "lane_out" && c.lane) {
       const r = this.ramal(c), t = c.lane.t - falta;
+      const cerrado = !!c.lane.waitLight && !!sess.pitExitClosed?.();
       if (antes !== "saleGaraje") {
         // si aún lo estaban metiendo (o no habían empezado), sale desde donde está
         const enCalle = antes === "vuelve" && e.gar === 0, x = antes === "vuelve" ? e.gar * r.largo : r.largo, ini = enCalle ? e.d : r.d - x;
@@ -703,25 +704,63 @@ export class PasoBoxes {
         e.fuera = w + c.lane.total - t;
         const total = e.fuera - w + t, plan = planSalida(this.M, ini, 0, 1, rampa).plan;
         // si sobra tiempo, espera dentro; y sale cuando no pasa nadie por delante
-        const h0 = corte ? 0 : Math.max(0, total - cuandoPasa(plan, R.dSalida) - 0.2);
+        const h0 = corte || cerrado ? 0 : Math.max(0, total - cuandoPasa(plan, R.dSalida) - 0.2);
         // (cada uno sabe por dónde irán los demás: se compara cuándo pasan todos por el trozo que comparten)
         const choques: number[][] = [];
         if (!corte) for (const o of this.e.values()) {
           if (o === e || !o.act || !["pit", "aprox", "vuelve", "saleGaraje", "sale"].includes(o.modo) || Math.abs(o.w - w) > 0.3) continue;
           const op = o.act.plan, fin = finDe(op), a = Math.max(e.dSale, o.modo === "saleGaraje" ? o.dSale : op.d0), b = Math.min(R.dSalida, fin - 1);
           if (b <= a || o.d > b) continue;
-          const falta = (d: number) => cuandoPasa(op, d) - o.act!.t + t - cuandoPasa(plan, d);
+          const faltaD = (d: number) => cuandoPasa(op, d) - o.act!.t + t - cuandoPasa(plan, d);
           // el que se incorpora va despacio: se mira antes, al entrar y cuando ya ha cogido velocidad
-          choques.push([a - 6, a, Math.min(a + 30, b), b].map(falta));
+          choques.push([a - 6, a, Math.min(a + 30, b), b].map(faltaD));
         }
         const h = corte ? 0 : esperaLibre(h0, choques, 0.8);
-        e.salida = planSalida(this.M, ini, total - h, 1, rampa); e.tSale = h; e.k = 1; e.d = ini; e.persigue = false;
+        e.salida = planSalida(this.M, ini, Math.max(0, total - h), 1, rampa); e.tSale = h; e.k = 1; e.d = ini; e.v = 0; e.persigue = cerrado;
       }
       e.modo = "saleGaraje"; e.de = "garaje";
       e.act = { plan: e.salida!.plan, t: t - e.tSale };
-      let q = this.enPlanDe(e);
-      // al final de la calle se sale de uno en uno: si le hacen esperar, frena
-      if (w > e.fuera + 0.1 && t > c.lane.total && e.d >= e.dSale) { q = { d: e.d, v: e.v }; seguir(q, { d: Math.max(R.dSalida, q.d), v: 0 }, dt); }
+      let q: { d: number; v: number };
+      if (cerrado) {
+        // Cola ante el semáforo rojo del pit-lane: rueda al límite y frena suave hasta detenerse detrás del coche de delante
+        const dStop = Math.max(e.dSale + 1.5, R.dSalida - 4.5);
+        const faltaStop = Math.max(0, dStop - e.d);
+        const vMaxRampa = e.d < e.dSale - 1.5 ? 5.5 : this.M.limite;
+        const vFreno = faltaStop < 0.08 ? 0 : Math.sqrt(2 * 8.5 * faltaStop);
+        const tope = Math.min(vMaxRampa, vFreno, e.d >= e.dSale - 2 ? this.enFila(e) : 200);
+        q = { d: e.d, v: e.v };
+        if (dt > 0) {
+          const n = Math.max(1, Math.min(60, Math.ceil(dt / 0.05))), h = dt / n;
+          for (let i = 0; i < n; i++) {
+            q.v = clamp(tope, Math.max(0, q.v - frena(q.v) * h), q.v + acelera(q.v) * h);
+            q.d += q.v * h;
+          }
+        }
+        if (q.d >= dStop) { q.d = dStop; q.v = 0; }
+        e.persigue = true;
+      } else if (c.lane.waitLight) {
+        // El semáforo acaba de ponerse verde: acelera desde su sitio en la cola respetando al de delante
+        const vMaxRampa = e.d < e.dSale - 1.5 ? 5.5 : this.M.limite;
+        const tope = Math.min(vMaxRampa, e.d >= e.dSale - 2 ? this.enFila(e) : 200);
+        q = { d: e.d, v: e.v };
+        if (dt > 0) {
+          const n = Math.max(1, Math.min(60, Math.ceil(dt / 0.05))), h = dt / n;
+          for (let i = 0; i < n; i++) {
+            q.v = clamp(tope, Math.max(0, q.v - frena(q.v) * h), q.v + acelera(q.v) * h);
+            q.d += q.v * h;
+          }
+        }
+        e.persigue = true;
+      } else {
+        q = this.enPlanDe(e);
+        // al final de la calle se sale de uno en uno: si le hacen esperar, frena antes de la línea de salida
+        if (w > e.fuera + 0.1 && t > c.lane.total && e.d >= e.dSale) {
+          const dTope = Math.max(e.d, R.dSalida - 3.5);
+          const tope = Math.min(this.M.limite, Math.sqrt(2 * 9 * Math.max(0, dTope - e.d)), this.enFila(e));
+          q = { d: e.d, v: e.v };
+          if (dt > 0) seguir(q, { d: dTope, v: 0 }, dt, tope);
+        }
+      }
       const desde = e.dSale;
       if (q.d < desde) this.enRamal(e, r, r.d - q.d, q.v); else this.enCarril(e, q.d, q.v, (d) => this.latSalida(d, desde, "garaje"));
       return conS();
@@ -832,7 +871,11 @@ export class PasoBoxes {
     if (e.esq < 0.45) for (const o of this.e.values()) {
       if (o === e || Math.abs(o.w - e.w) > 0.3 || o.gar > 0 || o.enPistaS || !modos.includes(o.modo) || o.lat > LAT_INTERIOR + 0.2) continue;
       const falta = o.d - e.d;
-      if ((falta > 0 || (falta === 0 && o.id < e.id)) && falta < 40) v = Math.min(v, Math.max(0, o.v + (falta - 9) * 0.9));
+      if ((falta > 0 || (falta === 0 && o.id < e.id)) && falta < 45) {
+        const libre = Math.max(0, falta - 7.6);
+        const vParo = o.v < 0.2 && falta < 8.3 ? 0 : Math.sqrt(o.v * o.v + 2 * 8.5 * libre);
+        v = Math.min(v, Math.max(0, Math.min(vParo, o.v + (falta - 8.0) * 1.1)));
+      }
     }
     return v;
   }
@@ -938,4 +981,12 @@ export class PasoBoxes {
 /** La misma llegada, pero parando antes (en la cola del cajón). */
 function llegadaHasta(M: Marcha, l: Llegada, dFin: number): Plan {
   return crearPlan(l.plan.d0, l.plan.v[0], dFin, 0, (d) => (d < l.linea ? enCalle(M, d, l.k) : Math.min(l.crucero, enCalle(M, d, l.k))), (x) => (x < l.crucero - 0.01 ? FRENADA_CAJON : frena(x)));
+}
+
+/** Estado del semáforo 3D de salida del pit-lane: rojo (cerrado), verde (abierto) y azul (coche pasando por pista). */
+export function estadoSemaforoSalida(sess: any): { rojo: boolean; verde: boolean; azul: boolean } {
+  const rojo = !!sess?.pitExitClosed?.();
+  const verde = !rojo;
+  const azul = verde && !!sess?.pasaPorLaSalida?.();
+  return { rojo, verde, azul };
 }

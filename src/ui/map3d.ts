@@ -44,8 +44,9 @@ import { creaContacto } from "./map3d/contacto";
 import { HD } from "./map3d/hd/circuitos";
 import { BIOMES, F1_TRACK_ADS, drawF1AdPanel, hash2, vnoise, detailTex, blur } from "./map3d/biomas";
 import { GLSL_NOISE, createRibbonMatFactory, DOF_SHADER, GRADE_SHADER } from "./map3d/shaders";
-import { T_SALEN, T_VUELVEN, avanceSonido, empujadores, enGatos, mecanicos, ruedaEn, semaforo, sinMorro, tiemposParada } from "./map3d/parada";
-import { PasoBoxes, T_ESPERA, alzaCalle, calleReal, calleSintetica, crearRecorrido, distanciaCalle, puntoDe } from "./map3d/boxes";
+import { T_SALEN, T_VUELVEN, avanceSonido, empujadores, enGatos, estadoGato, mecanicos, ruedaEn, semaforo, sinMorro, tiemposParada } from "./map3d/parada";
+import { PasoBoxes, T_ESPERA, alzaCalle, calleReal, calleSintetica, crearRecorrido, distanciaCalle, estadoSemaforoSalida, puntoDe } from "./map3d/boxes";
+import { crearGeometriaLucesSalida, crearGeometriaMecanico, crearGeometriaPistola, crearGeometriaSemaforoSalida, crearMaterialLucesSalida, crearMaterialMecanico, poseDeMecanico } from "./map3d/mecanico3d";
 import { Paralelos } from "./map3d/paralelos";
 import { chispasFondo, puntoDeToque, ruedaPinchada } from "./map3d/danos";
 import { buildTrackData, sampleTrack, lateralDe, pitCorridoOf, sitioCoche, arrAt as arrAtTrack, pitRampOf, pitBoxRampOf, pitLaneOffOf, pitCocheOf, pitDesnivelOf, pitTunnelYOf, pitCruceOf, pitLadoOf } from "./map3d/trazado";
@@ -925,11 +926,17 @@ const CREW_CROUCH = (() => {
   c.add(new THREE.BoxGeometry(0.05, 0.07, 0.2).translate(0.33, 1.27, 0), BLK); // visera
   return c.done();
 })();
-/** El segundo color de cada mecánico (casco y franjas): un atributo por instancia, con un color de partida. */
-function crewAttr(geo, n, hex) {
+const CREW_BODY_GEO = crearGeometriaMecanico();
+const CREW_GUN_GEO = crearGeometriaPistola();
+const CREW_ANIM_MAT = crearMaterialMecanico();
+const PIT_EXIT_GANTRY_GEO = crearGeometriaSemaforoSalida();
+const PIT_EXIT_LIT_GEO = crearGeometriaLucesSalida();
+/** El segundo color de cada mecánico (casco y franjas) y su pose articulada: atributos por instancia. */
+function crewAttr(geo, n, hex, conPose = false) {
   const a = new Float32Array(n * 3), c = new THREE.Color(hex);
   for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3);
   geo.setAttribute("aCrew2", new THREE.InstancedBufferAttribute(a, 3).setUsage(THREE.DynamicDrawUsage));
+  if (conPose) geo.setAttribute("aPose", new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage));
   return geo;
 }
 // gato: la barra con sus ruedecillas, desde el coche (x = 0) hasta las manos del mecánico
@@ -5168,7 +5175,34 @@ function buildWorld() {
   WHEEL_LO.setAttribute("aBrake", brakeL); WHEEL_LO.setAttribute("aWheelFx", wheelFxL);
   const steer = inst(STEER_GEO, STEER_MAT, NC, 10);
   const torso = inst(TORSO_GEO, STEER_MAT, NC, 10);
-  const crewS = inst(crewAttr(CREW_STAND.clone(), NC * 12, 0xe2e4e8), CREW_MAT, NC * 12, 10), crewC = inst(crewAttr(CREW_CROUCH.clone(), NC * 4, 0xe2e4e8), CREW_MAT, NC * 4, 10), jacks = inst(JACK_GEO, JACK_MAT, NC * 2, 10);
+  const crewS = inst(crewAttr(CREW_BODY_GEO.clone(), NC * 20, 0xe2e4e8, true), CREW_ANIM_MAT, NC * 20, 10), crewC = inst(crewAttr(CREW_CROUCH.clone(), NC * 4, 0xe2e4e8), CREW_MAT, NC * 4, 10), jacks = inst(JACK_GEO, JACK_MAT, NC * 2, 10);
+  const crewGuns = inst(CREW_GUN_GEO, JACK_MAT, NC * 4, 10);
+  crewGuns.userData.sharedGeo = true; crewGuns.castShadow = true; crewGuns.count = 0;
+  // Semáforo 3D de salida del pit-lane (pórtico con ópticas roja/verde/azul y línea blanca de salida)
+  const pitExitGroup = add(new THREE.Group());
+  const pitExitGantry = new THREE.Mesh(PIT_EXIT_GANTRY_GEO, JACK_MAT);
+  pitExitGantry.userData.sharedGeo = true; pitExitGantry.castShadow = true; pitExitGantry.frustumCulled = false;
+  const pitExitLitMat = crearMaterialLucesSalida();
+  const pitExitLit = new THREE.Mesh(PIT_EXIT_LIT_GEO, pitExitLitMat);
+  pitExitLit.userData.sharedGeo = true; pitExitLit.renderOrder = 16; pitExitLit.frustumCulled = false;
+  const pitExitLineGeo = new THREE.PlaneGeometry(0.45, 4.4).rotateX(-Math.PI / 2).translate(0, 0.045, 0);
+  const pitExitLineMat = new THREE.MeshBasicMaterial({ color: 0xf4f6f8, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
+  const pitExitLine = new THREE.Mesh(pitExitLineGeo, pitExitLineMat);
+  pitExitLine.frustumCulled = false;
+  pitExitGroup.add(pitExitGantry, pitExitLit, pitExitLine);
+  pitExitGroup.visible = false;
+  // Marcas pintadas de cada cajón de boxes en el asfalto (tope delantero amarillo y guías blancas laterales)
+  const pitBoxMarkGeo = (() => {
+    const c = collect();
+    c.add(new THREE.BoxGeometry(0.18, 0.02, 2.3).translate(2.55, 0.025, 0), [0.95, 0.82, 0.12]); // línea de parada
+    for (const z of [1.18, -1.18]) c.add(new THREE.BoxGeometry(5.2, 0.02, 0.12).translate(0, 0.025, z), [0.92, 0.94, 0.96]);
+    c.add(new THREE.BoxGeometry(0.12, 0.02, 2.3).translate(-2.55, 0.025, 0), [0.92, 0.94, 0.96]);
+    return c.done();
+  })();
+  const pitBoxMarkMat = new THREE.MeshBasicMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -3 });
+  const pitBoxMarks = inst(pitBoxMarkGeo, pitBoxMarkMat, Math.max(12, sess.cars.length), 6);
+  pitBoxMarks.count = 0;
+  envResDispose.push(pitExitLitMat, pitExitLineGeo, pitExitLineMat, pitBoxMarkGeo, pitBoxMarkMat);
   steer.userData.sharedGeo = torso.userData.sharedGeo = jacks.userData.sharedGeo = true;
   carLoCur = CAR_LO; // hasta que llegue la del .glb (con los datos de este circuito), la integrada
   loadCarAssets(({ carGeo, wheelGeo, carLoGeo, steer, cam, helmPivot, mirrorPos: mp }) => {
@@ -5239,7 +5273,7 @@ function buildWorld() {
   for (let i = 0; i < NC; i++) glit.setColorAt(i, col.set(0xff0000));
   gant.count = glit.count = 0; gant.castShadow = true;
   crewS.castShadow = crewC.castShadow = jacks.castShadow = loose.castShadow = true;
-  for (let i = 0; i < NC * 12; i++) crewS.setColorAt(i, col.set(0xffffff));
+  for (let i = 0; i < NC * 20; i++) crewS.setColorAt(i, col.set(0xffffff));
   for (let i = 0; i < NC * 4; i++) crewC.setColorAt(i, col);
   for (let i = 0; i < NC * 8; i++) loose.setColorAt(i, col);
   crewS.count = crewC.count = jacks.count = loose.count = 0;
@@ -5329,7 +5363,7 @@ function buildWorld() {
   }
   dObj.kit = trackKit.sitios; dObj.casetas = casetas;
   if (ferrisWheel) trackKit.setFerrisTarget(ferrisWheel);
-  const curWorld = { texturaContacto, all, trackKit, realPit, cityRoofs, brakeBoards, props, propsList, updateSausages, trees: treeMesh, treeMeshes: treeMesh ? [treeMesh] : [], sectores: [], townLights, sparkMesh, fists, chk, beams, towers, night, lampPos, debris, marsh, crane, blank, gant, glit, markMesh, posts, flags, scCar, scBar, road, cars, wheels, crewS, crewC, jacks, loose, puffs, blobs, spray, discs, rings, ghostRings, lamps, poles, halos, decals, steer, torso, carIdx, c2src: c2a.slice(), hlsA: hla, hlsB: hlb, hlA: CAR_LO.attributes.aHelm, hlB: CAR_LO.attributes.aHelm2, hlAH: CAR_GEO.attributes.aHelm, hlBH: CAR_GEO.attributes.aHelm2, carsHi, wheelsHi, col2: CAR_LO.attributes.aCol2, livSrc, carData: CAR_LO.attributes.aCarData, col2H: CAR_GEO.attributes.aCol2, carDataH: CAR_GEO.attributes.aCarData, brakeH, brakeL, wheelFxH, wheelFxL, cell: dg.attributes.aCell };
+  const curWorld = { texturaContacto, all, trackKit, realPit, cityRoofs, brakeBoards, props, propsList, updateSausages, trees: treeMesh, treeMeshes: treeMesh ? [treeMesh] : [], sectores: [], townLights, sparkMesh, fists, chk, beams, towers, night, lampPos, debris, marsh, crane, blank, gant, glit, pitExitGroup, pitExitLitMat, pitExitGantry, pitBoxMarks, pitBoxMarksW: -1, markMesh, posts, flags, scCar, scBar, road, cars, wheels, crewS, crewC, crewGuns, jacks, loose, puffs, blobs, spray, discs, rings, ghostRings, lamps, poles, halos, decals, steer, torso, carIdx, c2src: c2a.slice(), hlsA: hla, hlsB: hlb, hlA: CAR_LO.attributes.aHelm, hlB: CAR_LO.attributes.aHelm2, hlAH: CAR_GEO.attributes.aHelm, hlBH: CAR_GEO.attributes.aHelm2, carsHi, wheelsHi, col2: CAR_LO.attributes.aCol2, livSrc, carData: CAR_LO.attributes.aCarData, col2H: CAR_GEO.attributes.aCol2, carDataH: CAR_GEO.attributes.aCarData, brakeH, brakeL, wheelFxH, wheelFxL, cell: dg.attributes.aCell };
   curWorld.finos = all.filter((o) => o.userData?.tramoLocal && o.castShadow);
   world = curWorld;
   applyEditorLayers();
@@ -5430,8 +5464,7 @@ function buildWorld() {
       mesh.geometry.dispose();
       mesh.geometry = g;
     };
-    swapCrew(crewS, cr.stand);
-    swapCrew(crewC, cr.crouch);
+    // Los mecánicos de boxes (crewS) usan la malla anatómica articulada en GPU; los comisarios de pista sí cargan el .glb
     swapCrew(marsh, cr.stand);
     if (chkMan) { chkMan.geometry = cr.stand; chkMan.userData.sharedGeo = true; }
   });
@@ -7268,6 +7301,36 @@ function updateStartLights() {
   for (let j = 0; j < 10; j++) startL.setColorAt(j, _c3.setRGB(...(Math.floor(j / 2) < lit ? [1.8, 0, 0] : [0.03, 0.01, 0.01])));
   startL.instanceColor.needsUpdate = true;
 }
+/** Semáforo 3D de salida del pit-lane: colocado en dSalida, con luz roja (cerrado), verde (abierto) y azul intermitente (tráfico en pista). */
+function updatePitExitLight(W, k, now) {
+  if (!world?.pitExitGroup) return;
+  const pb = boxes(), R = pb.o.R;
+  const q = puntoDe(R, R.dSalida, W, _xA), u1 = puntoDe(R, R.dSalida + 2.5, W, _xB), v1 = puntoDe(R, R.dSalida - 2.5, W, _xC);
+  const bh = Math.hypot(u1.x - v1.x, u1.z - v1.z) || 1;
+  const bfx = (u1.x - v1.x) / bh, bfz = (u1.z - v1.z) / bh, brx = -bfz, brz = bfx;
+  const g = world.pitExitGroup;
+  g.visible = true;
+  g.matrixAutoUpdate = false;
+  const lado = R.lado || 1;
+  g.matrix.set(bfx * k, 0, brx * k * lado, q.x, 0, k, 0, q.y, bfz * k, 0, brz * k * lado, q.z, 0, 0, 0, 1);
+  const est = estadoSemaforoSalida(sess);
+  const parpadeoAzul = est.azul && (Math.floor(now / 180) % 2 === 0) ? 1 : 0;
+  world.pitExitLitMat.uniforms.uEstado.value.set(est.rojo ? 1 : 0, est.verde ? 1 : 0, parpadeoAzul);
+  // Marcas pintadas de los cajones de boxes en el asfalto (se recolocan solo si cambia W)
+  if (world.pitBoxMarks && Math.abs(W - world.pitBoxMarksW) > 0.02) {
+    world.pitBoxMarksW = W;
+    let nb = 0;
+    for (const eq of pb.o.fracciones.keys()) {
+      const dC = pb.cajon(eq), qb = puntoDe(R, dC, W, _xA), ub = puntoDe(R, dC + 2.5, W, _xB), vb = puntoDe(R, dC - 2.5, W, _xC);
+      const h = Math.hypot(ub.x - vb.x, ub.z - vb.z) || 1, fx = (ub.x - vb.x) / h, fz = (ub.z - vb.z) / h, rx = -fz, rz = fx;
+      const lat = R.cajon * R.lado * W * qb.wr;
+      mG.set(fx * k, 0, rx * k, qb.x + rx * lat, 0, k, 0, qb.y + 0.015, fz * k, 0, rz * k, qb.z + rz * lat, 0, 0, 0, 1);
+      world.pitBoxMarks.setMatrixAt(nb++, mG);
+    }
+    world.pitBoxMarks.count = nb;
+    world.pitBoxMarks.instanceMatrix.needsUpdate = true;
+  }
+}
 /** Huellas que deja cada rueda: goma al bloquear o trompear, tierra en la hierba y grava al volver al asfalto. */
 const _mw = new THREE.Vector3();
 function trackMarks(p, c, m, k) {
@@ -7548,10 +7611,10 @@ function draw3d(dt, now) {
     for (let j = 0; j < Math.min(hiCap, cand.length); j++) hiMap.set(cand[j].p, nH++);
   }
   const dr = W * 0.6 * far;
-  let i = 0, nLo = 0, nSt = 0, nTo = 0, ns = 0, nS = 0, nC = 0, nJ = 0, nL = 0, nG = 0, nB = 0, nF = 0;
+  let i = 0, nLo = 0, nSt = 0, nTo = 0, ns = 0, nS = 0, nC = 0, nGun = 0, nJ = 0, nL = 0, nG = 0, nB = 0, nF = 0;
   const { fists } = world, podium = sess.chequered ? sess.cars.filter((o) => o.loc === "fin" && isFinite(o.finishT)).sort((a, b) => a.finishT - b.finishT).slice(0, 3).map((o) => o.id) : [];
   cs.d = cs.m = cs.c = cs.b = 0;
-  const { crewS, crewC, jacks, loose, gant, glit, blank } = world;
+  const { crewS, crewC, crewGuns, jacks, loose, gant, glit, blank } = world;
   dashMesh.visible = false;
   mirrorL.visible = false;
   mirrorR.visible = false;
@@ -7632,19 +7695,39 @@ function draw3d(dt, now) {
       const ci2 = world.carIdx.get(c.id) * 3, c2 = world.c2src.subarray(ci2, ci2 + 3); // segundo color del equipo
       const lado = Math.sign(gs), T2 = P.T;
       const pon = (m) => {
-        const mesh = m.agachado ? crewC : crewS, idx = m.agachado ? nC++ : nS++;
-        const bob = m.corre ? Math.abs(Math.sin(tp * 11 + m.x * 3)) * 0.1 : 0;
-        mL.makeRotationY(m.giro).setPosition(m.x, bob, m.z); mW.multiplyMatrices(mG, mL); mesh.setMatrixAt(idx, mW); mesh.setColorAt(idx, tc);
-        mesh.geometry.attributes.aCrew2?.array.set(c2, idx * 3);
+        if (nS >= NC * 20) return;
+        const idx = nS++;
+        mL.makeRotationY(m.giro).setPosition(m.x, 0, m.z); mW.multiplyMatrices(mG, mL);
+        crewS.setMatrixAt(idx, mW); crewS.setColorAt(idx, tc);
+        crewS.geometry.attributes.aCrew2?.array.set(c2, idx * 3);
+        crewS.geometry.attributes.aPose?.array.set(poseDeMecanico(m), idx * 4);
+        if (m.rol === "pistola" && m.agachado && nGun < NC * 4) {
+          crewGuns.setMatrixAt(nGun++, mW);
+          // Soplo sutil de aire comprimido de la pistola neumática al aflojar o apretar la tuerca
+          if (m.accion > 0.5 && p.simDt > 0 && Math.random() < p.simDt * 18) {
+            _e.set(m.x + Math.cos(m.giro) * 0.65, 0.52, m.z - Math.sin(m.giro) * 0.65).applyMatrix4(mG);
+            emit(_e.x, _e.y, _e.z, (Math.random() - 0.5) * 0.6, 0.65 + Math.random() * 0.5, (Math.random() - 0.5) * 0.6, 0.14 * k, 0.55 * k, 0.35, 0.92, 0.94, 0.97, 0.32, 0.35);
+          }
+        }
       };
       const { otro, espera } = P;
       if (!otro) for (const m of mecanicos(T2, tp, lado, gz, espera, P.estaban)) pon(m);
-      // gatos, mientras el coche está en el cajón
-      if (tp > 0 && tp < T2.dura) for (const [x, yw] of [[3.0, 0], [-2.7, Math.PI]]) { mL.makeRotationY(yw).setPosition(x, 0, 0); mW.multiplyMatrices(mG, mL); jacks.setMatrixAt(nJ, mW); jacks.setColorAt(nJ++, tc); }
+      // gatos articulados: la palanca baja al levantar el coche y el delantero gira al apartarse (swivel jack)
+      if (tp > -0.25 && tp < T2.dura + 0.25) {
+        const eg = estadoGato(T2, tp, lado);
+        // gato delantero
+        mL.makeRotationY(eg.giroDel).multiply(mS.makeRotationZ(-eg.palanca * 0.3)).setPosition(3.0, 0, lado * 2.1 * eg.retiroDel);
+        mW.multiplyMatrices(mG, mL); jacks.setMatrixAt(nJ, mW); jacks.setColorAt(nJ++, tc);
+        // gato trasero
+        if (tp > -0.1) {
+          mL.makeRotationY(Math.PI).multiply(mS.makeRotationZ(-eg.palanca * 0.28)).setPosition(-2.7, 0, 0);
+          mW.multiplyMatrices(mG, mL); jacks.setMatrixAt(nJ, mW); jacks.setColorAt(nJ++, tc);
+        }
+      }
       if (!otro) WHEELS.forEach((wd, i) => {
         const r = ruedaEn(T2, i, tp, lado, gz, espera, P.estaban);
-        const pinta = (a, cmp) => { if (!a) return; mL.makeScale(1, 1, wd[3]).setPosition(a[0], 0.36, a[1]); mW.multiplyMatrices(mG, mL); loose.setMatrixAt(nL, mW); loose.setColorAt(nL++, _c3.set(COMPOUND[cmp] || "#888888")); };
-        pinta(r.vieja, p.oldC); pinta(r.nueva, p.newC);
+        const pinta = (a, yy, cmp) => { if (!a) return; mL.makeScale(1, 1, wd[3]).setPosition(a[0], yy, a[1]); mW.multiplyMatrices(mG, mL); loose.setMatrixAt(nL, mW); loose.setColorAt(nL++, _c3.set(COMPOUND[cmp] || "#888888")); };
+        pinta(r.vieja, r.yVieja, p.oldC); pinta(r.nueva, r.yNueva, p.newC);
       });
       if (!otro) {
         mL.makeScale(1, 1, gs).setPosition(2.7, 0, 0); mW.multiplyMatrices(mG, mL); gant.setMatrixAt(nG, mW);
@@ -7654,11 +7737,15 @@ function draw3d(dt, now) {
       }
     }
     if (p.b?.empuja >= 0 && p.gar < 0.999 && !crewLejos(p, k)) {
-      // de vuelta en el garaje: cuatro mecánicos lo empujan marcha atrás
-      const lado = boxes().o.R.lado, ci2 = world.carIdx.get(c.id) * 3, tc = _col.set(c.team.color);
+      // de vuelta en el garaje: cuatro empujadores inclinados + guía delantero caminando al paso del coche
+      const lado = boxes().o.R.lado, ci2 = world.carIdx.get(c.id) * 3, c2 = world.c2src.subarray(ci2, ci2 + 3), tc = _col.set(c.team.color);
       for (const m of empujadores(p.b.empuja, T_ESPERA, lado, p.gar > 0)) {
-        mL.makeRotationY(m.giro).setPosition(m.x, m.corre ? Math.abs(Math.sin(p.b.empuja * 8 + m.x)) * 0.06 : 0, m.z); mW.multiplyMatrices(m4, mL);
-        crewS.setMatrixAt(nS, mW); crewS.setColorAt(nS, tc); crewS.geometry.attributes.aCrew2?.array.set(world.c2src.subarray(ci2, ci2 + 3), nS++ * 3);
+        if (nS >= NC * 20) break;
+        const idx = nS++;
+        mL.makeRotationY(m.giro).setPosition(m.x, 0, m.z); mW.multiplyMatrices(m4, mL);
+        crewS.setMatrixAt(idx, mW); crewS.setColorAt(idx, tc);
+        crewS.geometry.attributes.aCrew2?.array.set(c2, idx * 3);
+        crewS.geometry.attributes.aPose?.array.set(poseDeMecanico(m), idx * 4);
       }
     }
     if (p.fxK && p.simDt > 0) emitFx(p, c, m4, k, fx, fz);
@@ -7795,9 +7882,12 @@ function draw3d(dt, now) {
   const tNow = list[0]?.tn ?? sess.t;
   const nChispas = pintarToques(tNow, W, k);
   pintarRestosPista(tNow, W, k);
-  crewS.count = nS; crewC.count = nC; jacks.count = nJ; loose.count = nL; gant.count = glit.count = nG; blank.count = nB; fists.count = nF; world.debris.count = cs.d; world.marsh.count = cs.m; world.crane.count = cs.c; world.beams.count = cs.b;
-  for (const m of [crewS, crewC, jacks, loose, gant, glit, blank, fists, world.debris, world.marsh, world.crane, world.beams]) { if (m.count > 0) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } }
-  if (crewS.count > 0) crewS.geometry.attributes.aCrew2.needsUpdate = true;
+  crewS.count = nS; crewC.count = nC; crewGuns.count = nGun; jacks.count = nJ; loose.count = nL; gant.count = glit.count = nG; blank.count = nB; fists.count = nF; world.debris.count = cs.d; world.marsh.count = cs.m; world.crane.count = cs.c; world.beams.count = cs.b;
+  for (const m of [crewS, crewC, crewGuns, jacks, loose, gant, glit, blank, fists, world.debris, world.marsh, world.crane, world.beams]) { if (m.count > 0) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } }
+  if (crewS.count > 0) {
+    crewS.geometry.attributes.aCrew2.needsUpdate = true;
+    crewS.geometry.attributes.aPose.needsUpdate = true;
+  }
   if (crewC.count > 0) crewC.geometry.attributes.aCrew2.needsUpdate = true;
   // humo y polvo: avanzan con el reloj de la sesión (en pausa se quedan quietos)
   stepParts(dt * (isPaused() ? 0 : Math.min(8, curSpeed())));
@@ -7825,7 +7915,7 @@ function draw3d(dt, now) {
     r.visible = !!p && far > 0.25;
     if (p) { r.position.set(p.px, p.py + 0.4, p.pz); r.scale.setScalar(k * 3.9); }
   });
-  drawFlags(now, W, k); updateStartLights(); updateTailRefl(list, k, updateLampRefl(W));
+  drawFlags(now, W, k); updateStartLights(); updatePitExitLight(W, k, now); updateTailRefl(list, k, updateLampRefl(W));
   if (world.trackKit) {
     const top5 = sess.order ? sess.order().slice(0, 5).map((c) => ({ abrev: c.d.abrev, color: c.team.color }))
       : sess.cars.slice(0, 5).map((c) => ({ abrev: c.d.abrev, color: c.team.color }));
@@ -8592,7 +8682,7 @@ return {
       if (o.material && !o.userData?.sharedMat) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m.dispose());
     });
     cloudTex.dispose(); wxTex.dispose(); ruidoNubes.dispose(); dashTex.dispose(); mirTex.dispose(); blobTex.dispose(); adsTex.dispose(); signTex.dispose(); LIV_TEX.dispose(); FAN_U.tex.value?.dispose(); if (sun.shadow.map) sun.shadow.map.dispose();
-    for (const g of [CAR_GEO, WHEEL_GEO, CAR_LO, WHEEL_LO, CAR_MIN, STEER_GEO, TORSO_GEO, CREW_STAND, CREW_CROUCH, BOAT_GEO, CITY_GABLE, CITY_TOP, SC_GEO, SC_BAR, extCarLoGeo, extCarGeo, extWheelGeo]) g?.dispose();
+    for (const g of [CAR_GEO, WHEEL_GEO, CAR_LO, WHEEL_LO, CAR_MIN, STEER_GEO, TORSO_GEO, CREW_STAND, CREW_CROUCH, CREW_BODY_GEO, CREW_GUN_GEO, PIT_EXIT_GANTRY_GEO, PIT_EXIT_LIT_GEO, BOAT_GEO, CITY_GABLE, CITY_TOP, SC_GEO, SC_BAR, extCarLoGeo, extCarGeo, extWheelGeo]) g?.dispose();
     for (const r of envResDispose) r?.dispose();
     envResDispose.length = 0;
     for (const t of Object.values(DET)) t.dispose();
