@@ -446,3 +446,54 @@ export function crearGeometriaPizarra(): THREE.BufferGeometry {
   p.push({ g: new THREE.BoxGeometry(0.02, 0.16, 0.64).translate(-0.04, 1.28, 0), col: Y, hueso: 0 });
   return juntarPartes(p);
 }
+
+/** Textura FIA de cartel de Parc Fermé (1, 2 o 3) con franja superior oro/plata/bronce y dorsal grande blanco. */
+function texturaParcFerme(pos: 1 | 2 | 3): THREE.CanvasTexture {
+  const cv = document.createElement("canvas");
+  cv.width = 128; cv.height = 192;
+  const g = cv.getContext("2d")!;
+  g.fillStyle = "#101318";
+  g.fillRect(0, 0, 128, 192);
+  // Franja superior de podio (oro, plata, bronce) y borde rojo FIA
+  const acento = pos === 1 ? "#f2c12e" : pos === 2 ? "#cfd6df" : "#d4844a";
+  g.fillStyle = acento;
+  g.fillRect(0, 0, 128, 22);
+  g.fillStyle = "#d92222";
+  g.fillRect(0, 174, 128, 18);
+  g.strokeStyle = "#f4f6f8";
+  g.lineWidth = 5;
+  g.strokeRect(4, 4, 120, 184);
+  g.fillStyle = "#101318";
+  g.font = "900 14px sans-serif";
+  g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillText(`P${pos} · PARC FERMÉ`, 64, 12);
+  g.fillStyle = "#ffffff";
+  g.font = "900 116px sans-serif";
+  g.fillText(String(pos), 64, 108);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** Cartel 3D de Parc Fermé (1, 2 o 3) que se coloca delante del morro de los tres primeros al acabar qualy o carrera. */
+export function crearCartelParcFerme(pos: 1 | 2 | 3): { group: THREE.Group; dispose: () => void } {
+  const group = new THREE.Group();
+  const baseGeo = new THREE.BoxGeometry(0.46, 0.08, 0.86).translate(0, 0.04, 0);
+  const bodyGeo = new THREE.BoxGeometry(0.08, 1.08, 0.78).translate(0, 0.62, 0);
+  const faceGeo = new THREE.PlaneGeometry(0.76, 1.04);
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x16191f, roughness: 0.55, metalness: 0.35 });
+  const tex = texturaParcFerme(pos);
+  const faceMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.4, metalness: 0.05 });
+  const base = new THREE.Mesh(baseGeo, darkMat);
+  const body = new THREE.Mesh(bodyGeo, darkMat);
+  const front = new THREE.Mesh(faceGeo, faceMat);
+  front.rotation.y = Math.PI / 2; front.position.set(0.044, 0.62, 0);
+  const back = new THREE.Mesh(faceGeo, faceMat);
+  back.rotation.y = -Math.PI / 2; back.position.set(-0.044, 0.62, 0);
+  for (const m of [base, body, front, back]) { m.castShadow = true; m.frustumCulled = false; }
+  group.add(base, body, front, back);
+  return {
+    group,
+    dispose: () => { baseGeo.dispose(); bodyGeo.dispose(); faceGeo.dispose(); darkMat.dispose(); faceMat.dispose(); tex.dispose(); },
+  };
+}
