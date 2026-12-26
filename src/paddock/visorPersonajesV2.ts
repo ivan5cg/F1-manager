@@ -8,12 +8,18 @@ import { getSharedDracoGltfLoader } from "../ui/car3d";
 import { TEAMS } from "../ui/data";
 import { esc } from "../ui/common";
 import {
+  HITOS_MPFB2,
   aplicarTinteEquipoPBR,
+  cuelloMono,
   estiloPeloMPFB2,
   listarRostrosV2,
+  pielNatural,
   proyectarRostroGenericoMPFB2,
   proyectarRostroMPFB2,
+  sinTrapecios,
 } from "./rostroMPFB2";
+import { aspectoDe } from "./aspectosV2";
+import { equipacionDe, type TipoPrendaV2 } from "./equipaciones";
 import { marcasEquipo } from "./marcasV2";
 import { ESCALA_V2 } from "./personajesV2";
 import { cargarAnimacionesV2, prepararClipsV2, CLIPS_V2 } from "./animacionesV2";
@@ -46,6 +52,14 @@ export function abrirVisorPersonajesV2(onVolver: () => void) {
           <select id="pv2-sexo"><option value="hombre">Hombre</option><option value="mujer">Mujer</option></select>
           <select id="pv2-lod"><option value="hi">HI (~11k tris)</option><option value="lo">LO (~2,8k tris)</option></select>
           <select id="pv2-equipo">${TEAMS.map((t) => `<option value="${t.id}">${esc(t.nombre)}</option>`).join("")}</select>
+          <select id="pv2-prenda">
+            <option value="mono">Mono de piloto</option>
+            <option value="polo">Polo de equipo</option>
+            <option value="chaqueta">Chaqueta softshell</option>
+            <option value="chaleco">Chaleco acolchado</option>
+            <option value="camisa">Camisa ejecutiva</option>
+            <option value="mecanico">Mecánico boxes</option>
+          </select>
           <select id="pv2-traje"></select>
           <select id="pv2-calzado">${CALZADOS.map((c) => `<option value="${c}">${c.replace("Calzado_", "")}</option>`).join("")}</select>
           <select id="pv2-cabeza"></select>
@@ -288,7 +302,10 @@ export function abrirVisorPersonajesV2(onVolver: () => void) {
   };
 
   const pintar = (grupo: THREE.Group) => {
-    const eq = TEAMS.find((t) => t.id === sel("pv2-equipo")) ?? TEAMS[0];
+    const eqTeam = TEAMS.find((t) => t.id === sel("pv2-equipo")) ?? TEAMS[0];
+    const eq = equipacionDe(eqTeam.id, eqTeam.color, eqTeam.librea?.color2, eqTeam.nombre);
+    const prenda = sel("pv2-prenda") as TipoPrendaV2;
+    const esMono = prenda === "mono";
     const traje = sel("pv2-traje"), calzado = sel("pv2-calzado"), cabeza = sel("pv2-cabeza");
     const rostroSel = ROSTROS_V2.find((r) => r.clave === cabeza);
     const usarFoto = !!rostroSel;
@@ -299,11 +316,14 @@ export function abrirVisorPersonajesV2(onVolver: () => void) {
     let tris = 0;
 
     if (cabezaFoto) { cabezaFoto.removeFromParent(); cabezaFoto = null; }
+    // Limpiar cuello de mono previo antes de re-evaluar
+    const cuelloPrev = grupo.getObjectByName("Cuello_mono");
+    if (cuelloPrev) cuelloPrev.removeFromParent();
 
-    const tonoPiel = rostroSel?.ficha.tono ?? "#d8a888";
+    const tonoPiel = rostroSel ? pielNatural(rostroSel.ficha.tono) : "#c89578";
     const esMujer = sel("pv2-sexo") === "mujer";
     const mangaCorta = false;
-    const cinturaY = traje === "Traje_chaqueta" ? (esMujer ? 0.68 : 0.84) : (esMujer ? 0.96 : 1.045);
+    const cinturaY = traje === "Traje_chaqueta" ? (esMujer ? 0.68 : 0.84) : (esMujer ? 0.845 : 1.045);
 
     grupo.traverse((obj: any) => {
       if (!obj.isMesh) return;
@@ -326,9 +346,12 @@ export function abrirVisorPersonajesV2(onVolver: () => void) {
       tris += idx ? idx.count / 3 : obj.geometry.attributes.position.count / 3;
 
       if (n === "Cabeza_base") {
-        if (!obj.userData.origMat) obj.userData.origMat = obj.material;
+        if (!obj.userData.origGeo) obj.userData.origGeo = obj.geometry.clone();
+        obj.geometry = obj.userData.origGeo.clone();
+        if (esMono) obj.geometry = sinTrapecios(obj.geometry, esMujer ? 1.266 : 1.566);
         if (usarFoto && rostroSel) {
-          proyectarRostroMPFB2(obj, rostroSel.ficha, texLoader);
+          const asp = aspectoDe(rostroSel.ficha, HITOS_MPFB2.dxIris);
+          proyectarRostroMPFB2(obj, rostroSel.ficha, texLoader, asp, { value: new THREE.Color(asp.pelo) });
         } else {
           proyectarRostroGenericoMPFB2(obj, {
             tonoPiel,
@@ -349,14 +372,33 @@ export function abrirVisorPersonajesV2(onVolver: () => void) {
           m.depthWrite = true;
           m.depthTest = true;
           m.opacity = 1;
+          if (m.name === "Mat_Calzado_zapato") { m.color.setScalar(0.18); m.roughness = 0.44; }
+          else if (m.name === "Mat_Calzado_zapatilla") { m.color.setScalar(0.24); m.roughness = 0.78; }
+          else if (m.name === "Mat_Calzado_bota") { m.color.set(esMono ? eq.mono.bota : "#1d2028"); m.roughness = 0.76; }
           if (m.name.startsWith("Mat_Traje_") && m.name !== "Mat_Traje_elegante") {
-            aplicarTinteEquipoPBR(m, eq.color, {
-              todoMono: rostroSel?.ficha.rol === "piloto" && m.name === "Mat_Traje_casual",
-              cinturaY,
-              escala: esMujer ? 0.808 : 1,
-              color2Hex: eq.librea?.color2,
-              marcas: marcasEquipo(eq.nombre, rostroSel?.ficha.rol === "piloto"),
-            });
+            aplicarTinteEquipoPBR(
+              m,
+              esMono ? eq.mono.base : (prenda === "camisa" ? eq.ropa.camisa : eq.ropa.base),
+              {
+                todoMono: esMono,
+                prenda,
+                patron: esMono ? eq.mono.patron : eq.ropa.patron,
+                colorPantalonHex: esMono ? eq.mono.base : eq.ropa.pantalon,
+                cinturaY,
+                escala: esMujer ? 0.808 : 1,
+                color2Hex: esMono ? eq.mono.panel : eq.ropa.panel,
+                acentoHex: esMono ? eq.mono.acento : eq.ropa.acento,
+                cinturonHex: eq.mono.cinturon,
+                punoHex: eq.mono.puno,
+                marcas: marcasEquipo(eq.nombre, {
+                  equipoId: eq.id,
+                  color: eqTeam.color,
+                  color2: eqTeam.librea?.color2,
+                  prenda,
+                  piloto: esMono ? (rostroSel?.ficha.nombre ?? eqTeam.pilotos?.[0]?.nombre) : undefined,
+                }),
+              },
+            );
           } else {
             m.needsUpdate = true;
           }
@@ -380,6 +422,18 @@ export function abrirVisorPersonajesV2(onVolver: () => void) {
         }
       }
     });
+
+    if (esMono) {
+      let malla: any = null;
+      grupo.traverse((m: any) => { if (m.isSkinnedMesh && !malla) malla = m; });
+      const k = malla?.skeleton.bones.findIndex((b: any) => b.name === "spine_03") ?? -1;
+      if (k >= 0) {
+        const cuello = cuelloMono(eq.mono.cuello, eq.mono.acento), s = esMujer ? 0.808 : 1;
+        cuello.matrixAutoUpdate = false;
+        cuello.matrix.copy(malla.skeleton.boneInverses[k]).multiply(new THREE.Matrix4().makeScale(s, s, s));
+        malla.skeleton.bones[k].add(cuello);
+      }
+    }
 
     stats.textContent = `${Math.round(tris)} tris · ${sel("pv2-lod").toUpperCase()}`;
   };
@@ -416,8 +470,17 @@ export function abrirVisorPersonajesV2(onVolver: () => void) {
   root.querySelector<HTMLSelectElement>("#pv2-sexo")!.onchange = () => { rellenarSelects(); void cargar(); };
   root.querySelector<HTMLSelectElement>("#pv2-lod")!.onchange = () => void cargar();
   root.querySelector<HTMLSelectElement>("#pv2-anim")!.onchange = () => aplicarAnimacion();
-  for (const id of ["pv2-equipo", "pv2-traje", "pv2-calzado", "pv2-cabeza"]) {
-    root.querySelector<HTMLSelectElement>(`#${id}`)!.onchange = () => { if (actual) pintar(actual); };
+  for (const id of ["pv2-equipo", "pv2-prenda", "pv2-traje", "pv2-calzado", "pv2-cabeza"]) {
+    root.querySelector<HTMLSelectElement>(`#${id}`)!.onchange = () => {
+      if (id === "pv2-prenda") {
+        const p = sel("pv2-prenda");
+        const sTraje = root.querySelector<HTMLSelectElement>("#pv2-traje")!;
+        const sCalz = root.querySelector<HTMLSelectElement>("#pv2-calzado")!;
+        sTraje.value = p === "chaqueta" || p === "chaleco" ? "Traje_chaqueta" : "Traje_casual";
+        sCalz.value = p === "mono" ? "Calzado_bota" : (p === "camisa" || p === "chaqueta" || p === "chaleco" ? "Calzado_zapato" : "Calzado_zapatilla");
+      }
+      if (actual) pintar(actual);
+    };
   }
 
   const reloj = new THREE.Clock();

@@ -15,6 +15,7 @@ import { crearRejilla } from "./navegacion";
 import { GestorPersonajes, type AnimacionPersonaje } from "./personajes";
 import { cargarRecursosV2 } from "./personajesV2";
 import { ponComplemento } from "./carasV2";
+import { equipacionDe, luminanciaHex } from "./equipaciones";
 import { opcionesDePiloto } from "./pilotos";
 import { crearPostPaddock } from "./post3d";
 
@@ -338,14 +339,16 @@ export async function montarPodio3D(o: OpcionesPodio3D): Promise<{ dispose(): vo
   }
   /** Gorra del equipo, con el número del puesto (pilotos) o lisa (gente del equipo). */
   const gorra = (modelo: THREE.Object3D, sexo: "hombre" | "mujer", e: EquipoPodio, puesto = 0) => {
+    const eq = equipacionDe(e.id, e.color, e.color2, e.nombre);
+    const colGorra = eq.ropa.gorra;
     const m = ponComplemento(modelo, "Gorra", sexo, (x) => {
-      x.material = guarda(new THREE.MeshStandardMaterial({ color: colorVivo(e), roughness: 0.82, side: THREE.DoubleSide }));
+      x.material = guarda(new THREE.MeshStandardMaterial({ color: color(colGorra), roughness: 0.82, side: THREE.DoubleSide }));
       x.castShadow = sombras; x.receiveShadow = sombras;
     });
     if (m) modelo.userData.bajoGorra?.();
     if (!m || !puesto) return !!m;
     // el número del puesto, bordado en el frontal
-    const c = color(e.color), claro = c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722 > 0.42;
+    const claro = luminanciaHex(colGorra) > 0.42;
     const mapa = guarda(lienzo(128, 128, (x) => { x.fillStyle = "#fff"; x.textAlign = "center"; x.textBaseline = "middle"; x.font = `italic 900 118px ${FONT}`; x.fillText(String(puesto), 60, 70); }));
     // se pega al frontal lanzando rayos desde delante, sea como sea la gorra
     const geo = guarda(new THREE.PlaneGeometry(0.052, 0.052, 8, 8)), p = geo.attributes.position, rayo = new THREE.Raycaster();

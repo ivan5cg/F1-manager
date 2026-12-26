@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { rngDe } from "./calle";
 import { crearSombrasContacto } from "./calle3d";
+import { equipacionDe } from "./equipaciones";
 
 /** Pieza con color de vértice, sin UV, para fusionar. */
 function pieza(g: THREE.BufferGeometry, color: number, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0): THREE.BufferGeometry {
@@ -181,7 +182,7 @@ export function colocarMecanicos(coches: CocheGaraje[], semilla: number): Mecani
         z: c.pos.z - h.lx * sn + h.lz * cs,
         rotY: c.rotY + h.ry + (rnd() - 0.5) * 0.3,
         postura: h.p,
-        color: c.color,
+        color: equipacionDe(c.equipo?.id, c.color, c.equipo?.color2, c.equipo?.nombre).ropa.base,
         fase: rnd() * Math.PI * 2,
         ritmo: 0.7 + rnd() * 0.7,
       });

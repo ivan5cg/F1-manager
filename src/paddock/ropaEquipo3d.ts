@@ -12,20 +12,20 @@ export function insignias(nombre: string) {
   ctx.fillStyle = "#fff";
   ctx.textAlign = "center";
   const texto = nombre.replace(/[_-]/g, " ").trim().toUpperCase();
-  function rotulo(txt, x, y, tam, ancho) {
-    ctx.font = "italic 900 " + tam + "px sans-serif";
+  function rotulo(txt, x, y, tam, ancho, peso = 700) {
+    ctx.font = `${peso} ${tam}px 'Titillium Web', 'Roboto Condensed', system-ui, sans-serif`;
     ctx.fillText(txt, x, y, ancho);
   }
-  rotulo(texto, 376, 68, 31, 172);
-  rotulo("RACING", 376, 91, 18, 126);
+  rotulo(texto, 376, 68, 28, 172, 700);
+  rotulo("RACING", 376, 91, 15, 126, 400);
   ctx.save();
   ctx.translate(95, 40);
   ctx.transform(1, 0, -0.4, 1, 0, 0);
   for (let i = 0; i < 3; i++) ctx.fillRect(i * 24, 0, 17, 38);
   ctx.restore();
-  rotulo("TEAM", 116, 102, 19, 104);
-  rotulo(texto, 256, 213, 74, 466);
-  rotulo("M O T O R S P O R T", 256, 244, 22, 360);
+  rotulo("TEAM", 116, 102, 16, 104, 600);
+  rotulo(texto, 256, 213, 66, 466, 700);
+  rotulo("M O T O R S P O R T", 256, 244, 19, 360, 400);
   ctx.fillRect(32, 231, 96, 3);
   ctx.fillRect(384, 231, 96, 3);
   const tex = new T.CanvasTexture(c);
