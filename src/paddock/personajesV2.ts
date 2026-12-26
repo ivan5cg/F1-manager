@@ -13,7 +13,8 @@ import * as THREE from "three";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import { getSharedDracoGltfLoader } from "../ui/car3d";
 import type { AnimacionPersonaje, GeneroPersonaje, OpcionesPersonaje, RolPersonaje } from "./personajes";
-import { visteEquipo } from "./atuendos";
+import { visteEquipo, type PrendaEquipo } from "./atuendos";
+import { equipacionDe, type TipoPrendaV2 } from "./equipaciones";
 import { genteNueva } from "./gente";
 import { marcasEquipo } from "./marcasV2";
 import { paletaParaRol } from "./personajes";
@@ -80,6 +81,7 @@ export interface ConfigTrajeV2 {
   usarColorEquipo: boolean;
   mangaCorta: boolean;
   cinturaY: number;
+  prendaV2: TipoPrendaV2;
 }
 
 /** Prensa: tonos de calle, para que una sala llena no parezca de uniforme. */
@@ -98,15 +100,49 @@ function pielV2(hex: string): string {
   return `#${c.getHexString()}`;
 }
 
-/** La caña del calzado asomaba a través del pantalón: por encima del bajo no se dibuja. */
-function recortaCana(m: any) {
+/** La caña del calzado asomaba a través del pantalón: por encima del bajo no se dibuja.
+ * Si se indica color de bota de piloto, tiñe la piel en acabado ignífugo oscuro con ribete del equipo. */
+function prepararCalzado(m: any, recortar: boolean, bota?: { base: string; acento: string }) {
+  const cBase = bota ? new THREE.Color(bota.base) : null;
+  const cAcento = bota ? new THREE.Color(bota.acento) : null;
   m.onBeforeCompile = (sh: any) => {
-    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying float vAltura;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvAltura = position.y;");
-    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vAltura;")
-      .replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\nif (vAltura > 0.115) discard;");
+    if (cBase && cAcento) {
+      sh.uniforms.uBotaBase = { value: cBase };
+      sh.uniforms.uBotaAcento = { value: cAcento };
+    }
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vCalzPos;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvCalzPos = position;");
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        "#include <common>",
+        `#include <common>\nvarying vec3 vCalzPos;${cBase ? "\nuniform vec3 uBotaBase, uBotaAcento;" : ""}`,
+      );
+    if (recortar) {
+      sh.fragmentShader = sh.fragmentShader.replace(
+        "#include <clipping_planes_fragment>",
+        "#include <clipping_planes_fragment>\nif (vCalzPos.y > 0.115) discard;",
+      );
+    }
+    if (cBase) {
+      sh.fragmentShader = sh.fragmentShader.replace(
+        "#include <map_fragment>",
+        `#include <map_fragment>
+        {
+          float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+          float tex = clamp(pow(max(lum, 0.001), 0.5) * 1.1, 0.25, 1.0);
+          vec3 cb = uBotaBase * tex;
+          // Suela oscura fina y banda de acento en el talón / tobillo de la bota ignífuga
+          float suela = 1.0 - smoothstep(0.012, 0.020, vCalzPos.y);
+          float banda = smoothstep(0.048, 0.056, vCalzPos.y) * (1.0 - smoothstep(0.072, 0.080, vCalzPos.y));
+          cb = mix(cb, uBotaAcento, banda * 0.88);
+          cb = mix(cb, vec3(0.03, 0.032, 0.038), suela);
+          diffuseColor.rgb = cb;
+        }`,
+      );
+    }
   };
-  m.customProgramCacheKey = () => "calzado_recortado";
+  m.customProgramCacheKey = () => `calzado_${recortar ? 1 : 0}_${cBase ? 1 : 0}`;
 }
 
 const mediosPelo = new Map<string, THREE.Color>();
@@ -146,17 +182,20 @@ export function colorPrendaV2(o: OpcionesPersonaje): string {
   }
 }
 
-/** Asigna prenda, calzado y reglas de tinte de MPFB2 según rol, sexo y estilo de jefe. */
+/** Asigna prenda, calzado y reglas de tinte de MPFB2 según rol, sexo, estilo de jefe y tiempo del paddock. */
 export function trajeParaRolV2(
   rol: RolPersonaje,
   sexo: GeneroPersonaje,
-  ropaJefe?: RopaJefe,
+  ropaJefe?: RopaJefe | "traje",
+  prendaClima?: PrendaEquipo,
 ): ConfigTrajeV2 {
   const esMujer = sexo === "mujer";
+  const abrigo = prendaClima === "chaqueta";
   let traje = esMujer ? "Traje_chaqueta" : "Traje_casual";
   let calzado = "Calzado_zapatilla";
   let todoMono = false;
   let usarColorEquipo = true;
+  let prendaV2: TipoPrendaV2 = "civil";
 
   switch (rol) {
     case "piloto":
@@ -164,45 +203,71 @@ export function trajeParaRolV2(
       traje = "Traje_casual";
       calzado = "Calzado_bota";
       todoMono = true;
+      prendaV2 = "mono";
       break;
     case "jefe":
       if (ropaJefe === "traje") {
         traje = esMujer ? "Traje_chaqueta" : "Traje_elegante";
         calzado = "Calzado_zapato";
         usarColorEquipo = esMujer;
-      } else if (ropaJefe === "chaqueta") {
+        prendaV2 = "civil";
+      } else if (ropaJefe === "chaqueta" || abrigo) {
         traje = "Traje_chaqueta";
         calzado = "Calzado_zapato";
+        prendaV2 = "chaqueta";
+      } else if (ropaJefe === "chaleco") {
+        traje = "Traje_chaqueta";
+        calzado = "Calzado_zapato";
+        prendaV2 = "chaleco";
+      } else if (ropaJefe === "camisa") {
+        traje = esMujer ? "Traje_chaqueta" : "Traje_casual";
+        calzado = "Calzado_zapato";
+        prendaV2 = "camisa";
       } else {
         traje = esMujer ? "Traje_chaqueta" : "Traje_casual";
         calzado = "Calzado_zapato";
+        prendaV2 = "polo";
       }
       break;
     case "ingeniero":
+      traje = esMujer || abrigo ? "Traje_chaqueta" : "Traje_casual";
+      calzado = "Calzado_zapatilla";
+      prendaV2 = abrigo ? "chaqueta" : "polo";
+      break;
     case "mecanico":
+      traje = esMujer || abrigo ? "Traje_chaqueta" : "Traje_casual";
+      calzado = "Calzado_zapatilla";
+      prendaV2 = abrigo ? "chaqueta" : "mecanico";
+      break;
+    case "aficionado":
       traje = esMujer ? "Traje_chaqueta" : "Traje_casual";
       calzado = "Calzado_zapatilla";
+      prendaV2 = "polo";
       break;
     case "periodista":
     case "fotografo":
       traje = "Traje_chaqueta";
       calzado = "Calzado_zapatilla";
+      prendaV2 = "civil";
       break;
     case "vip":
     case "fia":
       traje = esMujer ? "Traje_chaqueta" : "Traje_elegante";
       calzado = "Calzado_zapato";
       usarColorEquipo = esMujer;
+      prendaV2 = "civil";
       break;
     default:
       traje = esMujer ? "Traje_chaqueta" : "Traje_casual";
       calzado = "Calzado_zapatilla";
+      prendaV2 = "civil";
       break;
   }
 
   const mangaCorta = false;
-  const cinturaY = traje === "Traje_chaqueta" ? (esMujer ? 0.68 : 0.84) : (esMujer ? 0.96 : 1.045);
-  return { traje, calzado, todoMono, usarColorEquipo, mangaCorta, cinturaY };
+  // En mujer, la cintura anatómica de Traje_casual está en ~0,845 m (0,845 / 0,808 ≈ 1,045 m del hombre).
+  const cinturaY = traje === "Traje_chaqueta" ? (esMujer ? 0.68 : 0.84) : (esMujer ? 0.845 : 1.045);
+  return { traje, calzado, todoMono, usarColorEquipo, mangaCorta, cinturaY, prendaV2 };
 }
 
 function baseV2(): string {
@@ -272,6 +337,8 @@ export function construirPersonajeV2(
   sombras: boolean,
   /** Nombre del equipo que lleva en la ropa, si lo lleva. */
   nombreEquipo?: string,
+  /** Prenda exterior según el tiempo del paddock (calor/fresco/lluvia). */
+  prendaClima?: PrendaEquipo,
 ): {
   modelo: THREE.Group;
   mixer: THREE.AnimationMixer;
@@ -284,7 +351,12 @@ export function construirPersonajeV2(
 
   const rostroReal = o.nombre ? ROSTROS_POR_NOMBRE.get(o.nombre.trim().toLowerCase()) : undefined;
   const usarFoto = !!rostroReal;
-  const cfg = o.deCalle ? trajeParaRolV2("jefe", sexo, ([undefined, "traje", "chaqueta"] as const)[Math.abs(o.semilla ?? 0) % 3]) : trajeParaRolV2(rol, sexo, o.ropaJefe);
+  const cfg = o.deCalle
+    ? trajeParaRolV2("jefe", sexo, ([undefined, "traje", "chaqueta"] as const)[Math.abs(o.semilla ?? 0) % 3])
+    : trajeParaRolV2(rol, sexo, o.ropaJefe, prendaClima);
+  const esDeEquipo = !o.deCalle && (visteEquipo(rol) || rol === "aficionado");
+  const eq = esDeEquipo ? equipacionDe(o.equipoId, o.color, o.color2, nombreEquipo) : null;
+  const prendaInicial: TipoPrendaV2 = o.deCalle ? "civil" : cfg.prendaV2;
 
   let peloActivo = "Pelo_corto";
   let mostrarCasquete = true;
@@ -331,8 +403,53 @@ export function construirPersonajeV2(
   const deMakeHuman = !!cara && !corte && peloActivo !== "Pelo_calvo";
   if (deMakeHuman) mostrarCasquete = false;
   if (corte) { peloActivo = "Pelo_calvo"; mostrarCasquete = false; }
-  const colorEquipo = colorPrendaV2(o);
-  const colorPant = o.pantalon ?? "#23272f";
+  const colorCivil = colorPrendaV2(o);
+  const colorPant = eq ? eq.ropa.pantalon : (o.pantalon ?? "#23272f");
+  const nombreParaMarcas = nombreEquipo || (eq && visteEquipo(rol) ? eq.nombre : undefined);
+
+  const aplicarVestuarioMat = (m: any, tipo: TipoPrendaV2) => {
+    if (eq && tipo === "mono") {
+      aplicarTinteEquipoPBR(m, eq.mono.base, {
+        todoMono: true,
+        prenda: "mono",
+        patron: eq.mono.patron,
+        colorPantalonHex: eq.mono.base,
+        cinturaY: cfg.cinturaY,
+        escala: sexo === "mujer" ? 0.808 : 1,
+        color2Hex: eq.mono.panel,
+        acentoHex: eq.mono.acento,
+        cinturonHex: eq.mono.cinturon,
+        punoHex: eq.mono.puno,
+        marcas: nombreParaMarcas
+          ? marcasEquipo(nombreParaMarcas, { equipoId: eq.id, color: o.color, color2: o.color2, prenda: "mono", piloto: o.nombre })
+          : null,
+      });
+    } else if (eq && tipo !== "civil") {
+      aplicarTinteEquipoPBR(m, tipo === "camisa" ? eq.ropa.camisa : eq.ropa.base, {
+        todoMono: false,
+        prenda: tipo,
+        patron: eq.ropa.patron,
+        colorPantalonHex: eq.ropa.pantalon,
+        cinturaY: cfg.cinturaY,
+        escala: sexo === "mujer" ? 0.808 : 1,
+        color2Hex: eq.ropa.panel,
+        acentoHex: eq.ropa.acento,
+        marcas: nombreParaMarcas && visteEquipo(rol)
+          ? marcasEquipo(nombreParaMarcas, { equipoId: eq.id, color: o.color, color2: o.color2, prenda: tipo })
+          : null,
+      });
+    } else {
+      aplicarTinteEquipoPBR(m, colorCivil, {
+        todoMono: false,
+        prenda: "civil",
+        colorPantalonHex: colorPant,
+        cinturaY: cfg.cinturaY,
+        escala: sexo === "mujer" ? 0.808 : 1,
+        color2Hex: o.color2,
+        marcas: null,
+      });
+    }
+  };
 
   // Clonar materiales por instancia para permitir tintes distintos por equipo/personaje
   const matsClon = new Map<any, any>();
@@ -342,6 +459,7 @@ export function construirPersonajeV2(
     return matsClon.get(m);
   };
 
+  const matsTraje: any[] = [];
   let cabeza: any = null, cabezaComun: any = null, ojos: any = null;
   clon.traverse((obj: any) => {
     if (!obj.isMesh) return;
@@ -411,19 +529,26 @@ export function construirPersonajeV2(
         m.depthWrite = true;
         m.depthTest = true;
         m.opacity = 1;
-        // las texturas del calzado son muy claras: cuero naranja y zapatilla casi blanca
-        if (m.name === "Mat_Calzado_zapato") m.color.setScalar(0.22);
-        else if (m.name === "Mat_Calzado_zapatilla") m.color.setScalar(0.3);
-        if (m.name.startsWith("Mat_Calzado_") && cfg.traje === "Traje_casual") recortaCana(m);
+        // Las texturas originales del calzado son muy claras: cuero oscuro para zapatos, técnico oscuro para zapatillas y bota ignífuga en pilotos
+        if (m.name === "Mat_Calzado_zapato") {
+          m.color.setScalar(0.18);
+          m.roughness = 0.44;
+        } else if (m.name === "Mat_Calzado_zapatilla") {
+          m.color.setScalar(0.24);
+          m.roughness = 0.78;
+        } else if (m.name === "Mat_Calzado_bota" && eq && cfg.todoMono) {
+          m.color.set(0xffffff);
+          m.roughness = 0.76;
+        }
+        const recortar = m.name.startsWith("Mat_Calzado_") && cfg.traje === "Traje_casual";
+        const botaPiloto = m.name === "Mat_Calzado_bota" && eq && cfg.todoMono
+          ? { base: eq.mono.bota, acento: eq.mono.botaAcento }
+          : undefined;
+        if (recortar || botaPiloto) prepararCalzado(m, recortar, botaPiloto);
+
         if (m.name.startsWith("Mat_Traje_") && cfg.usarColorEquipo && m.name !== "Mat_Traje_elegante") {
-          aplicarTinteEquipoPBR(m, colorEquipo, {
-            todoMono: cfg.todoMono,
-            colorPantalonHex: colorPant,
-            cinturaY: cfg.cinturaY,
-            escala: sexo === "mujer" ? 0.808 : 1,
-            color2Hex: o.color2,
-            marcas: nombreEquipo && !o.deCalle && visteEquipo(rol) ? marcasEquipo(nombreEquipo, cfg.todoMono) : null,
-          });
+          aplicarVestuarioMat(m, prendaInicial);
+          matsTraje.push(m);
         } else {
           m.needsUpdate = true;
         }
@@ -449,6 +574,14 @@ export function construirPersonajeV2(
     }
   });
 
+  // Cambio dinámico de ropa del paddock al cambiar el tiempo (p. ej. lluvia -> chaqueta softshell) sin reconstruir mallas
+  if (eq && !cfg.todoMono && !o.deCalle && visteEquipo(rol) && matsTraje.length) {
+    clon.userData.actualizaPrendaV2 = (nuevaPrenda: PrendaEquipo) => {
+      const next = trajeParaRolV2(rol, sexo, o.ropaJefe, nuevaPrenda).prendaV2;
+      for (const m of matsTraje) aplicarVestuarioMat(m, next);
+    };
+  }
+
   if (cabeza && cara) ponCara(clon, cabeza, baseV2(), sexo, cara, tinte, lod === "hi", corte ?? (deMakeHuman ? corteDe("melena", { linea: 0.064, entradas: 0 }) : null));
   if (cabeza && corte) ponPelo(clon, cabeza.geometry, corte, sexo, tinte, sombras, lod === "hi", rostroReal ? rostroReal.ficha.id : `${cara!.forma}:${cara!.fuerza}`);
   if (cabeza && ojos && (aspecto?.gafas || aspecto?.cascos)) {
@@ -463,7 +596,7 @@ export function construirPersonajeV2(
     clon.traverse((m: any) => { if (m.isSkinnedMesh && !malla) malla = m; });
     const k = malla?.skeleton.bones.findIndex((b: any) => b.name === "spine_03") ?? -1;
     if (k >= 0) {
-      const cuello = cuelloMono(o.color2 ?? "#f4f4f4"), s = sexo === "mujer" ? 0.808 : 1;
+      const cuello = cuelloMono(eq?.mono.cuello ?? o.color2 ?? "#f4f4f4", eq?.mono.acento), s = sexo === "mujer" ? 0.808 : 1;
       cuello.castShadow = sombras; cuello.receiveShadow = true;
       cuello.matrixAutoUpdate = false;
       cuello.matrix.copy(malla.skeleton.boneInverses[k]).multiply(new THREE.Matrix4().makeScale(s, s, s));

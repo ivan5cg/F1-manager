@@ -47,6 +47,7 @@ import { GLSL_NOISE, createRibbonMatFactory, DOF_SHADER, GRADE_SHADER } from "./
 import { T_SALEN, T_VUELVEN, avanceSonido, empujadores, enGatos, estadoGato, mecanicos, mecanicosGaraje, ruedaEn, semaforo, sinMorro, tiemposParada } from "./map3d/parada";
 import { PasoBoxes, T_ESPERA, alzaCalle, calleReal, calleSintetica, crearRecorrido, distanciaCalle, estadoSemaforoSalida, parcFermeActivo, plazasParcFerme, puntoDe, top3ParcFerme } from "./map3d/boxes";
 import { crearCartelParcFerme, crearGeometriaCarrito, crearGeometriaEquipoGaraje, crearGeometriaLucesSalida, crearGeometriaMecanico, crearGeometriaPistola, crearGeometriaPizarra, crearGeometriaSemaforoSalida, crearMaterialLucesSalida, crearMaterialMecanico, crearPantallaTelemetriaGaraje, crearSenalPit, poseDeMecanico } from "./map3d/mecanico3d";
+import { equipacionDe } from "../paddock/equipaciones";
 import { Paralelos } from "./map3d/paralelos";
 import { chispasFondo, puntoDeToque, ruedaPinchada } from "./map3d/danos";
 import { buildTrackData, sampleTrack, lateralDe, pitCorridoOf, sitioCoche, arrAt as arrAtTrack, pitRampOf, pitBoxRampOf, pitLaneOffOf, pitCocheOf, pitDesnivelOf, pitTunnelYOf, pitCruceOf, pitLadoOf } from "./map3d/trazado";
@@ -7801,10 +7802,12 @@ function draw3d(dt, now) {
       const bfx = (u1.x - v1.x) / bh, bfz = (u1.z - v1.z) / bh, brx = -bfz, brz = bfx, bWr = q.wr;
       const bx0 = q.x + brx * bLat, by0 = q.y + 0.02, bz0 = q.z + brz * bLat;
       mG.set(bfx * k, 0, brx * k, bx0, 0, k, 0, by0, bfz * k, 0, brz * k, bz0, 0, 0, 0, 1);
-      const tc = _col.set(c.team.color);
+      const eqCrew = equipacionDe(c.team.id, c.team.color, c.team.librea?.color2, c.team.nombre);
+      const tc = _col.set(eqCrew.mono.base);
       const gs = T.pitInv ? -T.PS : T.PS;
       const gz = (gs * (0.83 * W * bWr + 3.2)) / k;
-      const ci2 = world.carIdx.get(c.id) * 3, c2 = world.c2src.subarray(ci2, ci2 + 3); // segundo color del equipo
+      _c3.set(eqCrew.mono.acento);
+      const c2 = [_c3.r, _c3.g, _c3.b]; // acento del mono de boxes del equipo
       const lado = Math.sign(gs), T2 = P.T;
       const pon = (m) => {
         if (nS >= NC * 20) return;
@@ -7877,7 +7880,10 @@ function draw3d(dt, now) {
     }
     if (p.b?.empuja >= 0 && p.gar < 0.999 && !crewLejos(p, k)) {
       // de vuelta en el garaje: cuatro empujadores inclinados + guía delantero caminando al paso del coche
-      const lado = boxes().o.R.lado, ci2 = world.carIdx.get(c.id) * 3, c2 = world.c2src.subarray(ci2, ci2 + 3), tc = _col.set(c.team.color);
+      const lado = boxes().o.R.lado, eqCrew = equipacionDe(c.team.id, c.team.color, c.team.librea?.color2, c.team.nombre);
+      const tc = _col.set(eqCrew.mono.base);
+      _c3.set(eqCrew.mono.acento);
+      const c2 = [_c3.r, _c3.g, _c3.b];
       for (const m of empujadores(p.b.empuja, T_ESPERA, lado, p.gar > 0)) {
         if (nS >= NC * 20) break;
         const idx = nS++;
@@ -7982,7 +7988,8 @@ function draw3d(dt, now) {
       mL.makeRotationX(-steer * 2.4 + (bigDash ? obRumbleS * 0.6 : 0)).multiply(mTilt);
       if (bigDash) mL.scale(_ws.set(DASH_K, DASH_K, DASH_K));
       mL.setPosition(steerPos[0], steerPos[1] + rVibY, steerPos[2] + rVibZ); mW.multiplyMatrices(m4, mL);
-      if (wantSteer) { const si = nSt++; world.steer.setMatrixAt(si, mW); world.steer.setColorAt(si, _col.set(c.team.color)); }
+      const colMonoCabina = equipacionDe(c.team.id, c.team.color, c.team.librea?.color2, c.team.nombre).mono.base;
+      if (wantSteer) { const si = nSt++; world.steer.setMatrixAt(si, mW); world.steer.setColorAt(si, _col.set(colMonoCabina)); }
       if (bigDash) {
         dashMesh.matrix.copy(mW); dashMesh.visible = true;
         if (now - dashT > 65) { dashT = now; drawDash(c, now); }
@@ -7999,7 +8006,7 @@ function draw3d(dt, now) {
       mL.copy(mTilt);
       mL.setPosition(steerPos[0], steerPos[1], steerPos[2]); mW.multiplyMatrices(m4, mL);
       const ti = nTo++;
-      world.torso.setMatrixAt(ti, mW); world.torso.setColorAt(ti, _col.set(c.team.color));
+      world.torso.setMatrixAt(ti, mW); world.torso.setColorAt(ti, _col.set(colMonoCabina));
     }
     mL.makeScale(dr, dr, dr).setPosition(p.px, p.py + 0.3, p.pz); discs.setMatrixAt(i, mL); discs.setColorAt(i, _col.set(c.team.color));
     // spray: estela de agua detrás de cada coche sobre asfalto mojado

@@ -6,6 +6,7 @@
 //    (solo la prenda superior lleva color de equipo; pantalones/vaqueros y cinturón se quedan oscuros
 //    conservando todas las costuras, botones y normal maps).
 import * as THREE from "three";
+import { PATRON_ID, PRENDA_ID, type PatronEquipacion, type TipoPrendaV2 } from "./equipaciones";
 import { moldeaCabeza } from "./rasgosV2";
 import { cabezaDe, detallePiel, normalesUnidas, sombraRaiz } from "./carasV2";
 import { lineaDeFoto, type Aspecto } from "./aspectosV2";
@@ -501,12 +502,11 @@ export function proyectarRostroGenericoMPFB2(
   if (tex) {
     mat.onBeforeCompile = (sh: any) => {
       sh.uniforms.uSkin = { value: baseCol };
-    Object.assign(sh.uniforms, ceja, { uBarba: { value: new THREE.Vector4(...new THREE.Color(aspecto.colorBarba).toArray(), aspecto.barba) }, uCab: { value: new THREE.Vector3(cab.yOjos, cab.centro.z, cab.k) } });
       sh.vertexShader = sh.vertexShader
-        .replace("#include <common>", "#include <common>\nattribute vec3 color;\nvarying float vMask; varying vec3 vReposo;")
-        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvMask = color.r; vReposo = position;");
+        .replace("#include <common>", "#include <common>\nattribute vec3 color;\nvarying float vMask;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvMask = color.r;");
       sh.fragmentShader = sh.fragmentShader
-        .replace("#include <common>", `#include <common>\nvarying float vMask; varying vec3 vReposo;\nuniform vec3 uSkin; uniform vec4 uCeja, uBarba; uniform float uAltoCeja, uFoto; uniform vec3 uColorCeja, uCab;`)
+        .replace("#include <common>", "#include <common>\nvarying float vMask;\nuniform vec3 uSkin;")
         .replace("#include <map_fragment>", "#include <map_fragment>\ndiffuseColor.rgb = mix(uSkin, diffuseColor.rgb, vMask);");
     };
     mat.customProgramCacheKey = () => "mpfb2_cara";
@@ -543,10 +543,10 @@ export function sinTrapecios(geo: THREE.BufferGeometry, altura: number): THREE.B
 
 let geoCuello: THREE.BufferGeometry | null = null;
 /**
- * Cuello alto y cerrado del mono de piloto, en coordenadas del cuerpo del hombre en reposo. Va fijo al hueso del pecho
- * y tapa el pico de la camisa, que el shader del mono recorta.
+ * Cuello alto y cerrado del mono de piloto, en coordenadas del cuerpo del hombre en reposo. Va fijo al hueso del pecho,
+ * tapa el pico de la camisa (que el shader del mono recorta) y dibuja el ribete superior y la solapa de velcro frontal.
  */
-export function cuelloMono(color: string): THREE.Mesh {
+export function cuelloMono(color: string, acento?: string): THREE.Mesh {
   if (!geoCuello) {
     // anillos: altura, semieje lateral, semieje de fondo y adelanto (el cuello se inclina hacia delante)
     const anillos = [[1.462, 0.176, 0.106, -0.012], [1.500, 0.166, 0.110, -0.006], [1.528, 0.137, 0.102, 0.003], [1.548, 0.0900, 0.0845, 0.014], [1.568, 0.0770, 0.0800, 0.021],
@@ -570,29 +570,66 @@ export function cuelloMono(color: string): THREE.Mesh {
     geoCuello.setIndex(idx);
     geoCuello.computeVertexNormals();
   }
-  const m = new THREE.Mesh(geoCuello, new THREE.MeshStandardMaterial({ color, roughness: 0.85, side: THREE.DoubleSide, normalMap: tramaTejido() }));
-  if (m.material.normalMap) m.material.normalScale.set(0.7, 0.7);
+  const cBase = new THREE.Color(color);
+  const cVivo = new THREE.Color(acento ?? "#f4f4f4");
+  const mat = new THREE.MeshStandardMaterial({ color: cBase, roughness: 0.85, side: THREE.DoubleSide, normalMap: tramaTejido() });
+  if (mat.normalMap) mat.normalScale.set(0.7, 0.7);
+  mat.onBeforeCompile = (sh: any) => {
+    sh.uniforms.uVivoCuello = { value: cVivo };
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vCuelloPos;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvCuelloPos = position;");
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vCuelloPos; uniform vec3 uVivoCuello;")
+      .replace("#include <map_fragment>", `#include <map_fragment>
+        {
+          // Ribete fino en el borde superior del cuello ignífugo y lengüeta de velcro frontal
+          float bordeSup = smoothstep(1.576, 1.584, vCuelloPos.y) * (1.0 - smoothstep(1.592, 1.596, vCuelloPos.y));
+          diffuseColor.rgb = mix(diffuseColor.rgb, uVivoCuello, bordeSup * 0.85);
+          if (vCuelloPos.z > 0.088 && abs(vCuelloPos.x) < 0.036 && vCuelloPos.y > 1.535 && vCuelloPos.y < 1.572) {
+            float marco = step(0.032, abs(vCuelloPos.x)) + step(0.015, abs(vCuelloPos.y - 1.5535));
+            diffuseColor.rgb = mix(diffuseColor.rgb * 0.78, uVivoCuello, min(1.0, marco) * 0.75);
+          }
+        }`);
+  };
+  mat.customProgramCacheKey = () => "cuello_mono_v2";
+  const m = new THREE.Mesh(geoCuello, mat);
   m.name = "Cuello_mono";
   return m;
 }
 
+export interface OpcionesTinteEquipoPBR {
+  todoMono?: boolean;
+  /** Prenda técnica a dibujar: mono, polo, chaqueta, chaleco, camisa o mecanico. */
+  prenda?: TipoPrendaV2;
+  /** Corte geométrico de equipo (6 patrones realistas). */
+  patron?: PatronEquipacion;
+  colorPantalonHex?: string;
+  cinturaY?: number;
+  /** Tamaño del cuerpo respecto al del hombre, para colocar vivos y escudos. */
+  escala?: number;
+  /** Color de panel secundario del mono o de la ropa de equipo. */
+  color2Hex?: string;
+  /** Color de acento vivo (ribetes, cremalleras, filetes). */
+  acentoHex?: string;
+  /** Color del cinturón y puños en el mono ignífugo. */
+  cinturonHex?: string;
+  punoHex?: string;
+  /** Atlas RGBA de escudos, patrocinadores y cinturón (marcasV2.ts). */
+  marcas?: THREE.Texture | null;
+}
+
 /**
- * Aplica un tinte de color de equipo vivo sobre la prenda PBR (camisa/chaqueta por encima de la cintura
- * en color de equipo; pantalón/vaquero por debajo en gris oscuro), desaturando y realzando la luminancia
- * en el shader para que cualquier color de equipo brille natural conservando botones, pliegues y normal maps.
+ * Aplica la equipación PBR realista de un equipo sobre la malla vestida de MPFB2:
+ * - Monos de piloto con 6 cortes diferenciados por equipo, charreteras de extracción en hombros, acolchado Nomex,
+ *   paneles elásticos acanalados en codos/rodillas/lumbares, cinturón bordado y patrocinadores en pecho/espalda/mangas/muslos.
+ * - Ropa de equipo (polo 1/4-zip, chaqueta softshell con cremallera sellada y bolsillos, chaleco acolchado sobre manga larga,
+ *   camisa ejecutiva de botones y equipación de mecánico) + pantalones técnicos con cinturón.
  */
 export function aplicarTinteEquipoPBR(
   mat: any,
   colorHex: string,
-  opts: {
-    todoMono?: boolean; colorPantalonHex?: string; cinturaY?: number;
-    /** Tamaño del cuerpo respecto al del hombre, para colocar vivos y escudos. */
-    escala?: number;
-    /** Color secundario: vivos del mono. */
-    color2Hex?: string;
-    /** Escudos y patrocinadores (marcasV2.ts). */
-    marcas?: THREE.Texture | null;
-  } = {},
+  opts: OpcionesTinteEquipoPBR = {},
 ): void {
   if (!mat) return;
   mat.vertexColors = false;
@@ -601,15 +638,27 @@ export function aplicarTinteEquipoPBR(
   mat.depthTest = true;
   mat.opacity = 1;
   mat.color.set(0xffffff);
-  const cEq = new THREE.Color(colorHex), cVivo = new THREE.Color(opts.color2Hex ?? "#f4f4f4");
+
+  const prenda: TipoPrendaV2 = opts.prenda ?? (opts.todoMono ? "mono" : "polo");
+  const patron: PatronEquipacion = opts.patron ?? "flancos";
+  mat.roughness = prenda === "chaqueta" || prenda === "chaleco" ? 0.56 : prenda === "mono" ? 0.85 : 0.82;
+  mat.metalness = 0.0;
+
+  const cEq = new THREE.Color(colorHex);
+  const cPanel = new THREE.Color(opts.color2Hex ?? "#1a1e26");
   const claro = cEq.r * 0.2126 + cEq.g * 0.7152 + cEq.b * 0.0722 > 0.42;
   const cTinta = new THREE.Color(claro ? 0x10151c : 0xf9fbff);
-  // un secundario casi igual que el principal no se vería
-  if (Math.abs(cEq.r - cVivo.r) + Math.abs(cEq.g - cVivo.g) + Math.abs(cEq.b - cVivo.b) < 0.24) cVivo.copy(cTinta);
+  const cVivo = new THREE.Color(opts.acentoHex ?? opts.color2Hex ?? "#f4f4f4");
+  if (Math.abs(cEq.r - cVivo.r) + Math.abs(cEq.g - cVivo.g) + Math.abs(cEq.b - cVivo.b) < 0.18) cVivo.copy(cTinta);
+
   const valores: Record<string, unknown> = {
     uTintEq: cEq,
-    uTintPant: new THREE.Color(opts.colorPantalonHex ?? "#23272f"),
-    uTodoMono: opts.todoMono ? 1 : 0,
+    uPanel: cPanel,
+    uTintPant: new THREE.Color(opts.colorPantalonHex ?? "#1d2129"),
+    uCinturon: new THREE.Color(opts.cinturonHex ?? "#14171d"),
+    uPuno: new THREE.Color(opts.punoHex ?? "#14171d"),
+    uPrenda: PRENDA_ID[prenda],
+    uPatron: PATRON_ID[patron],
     uCintura: opts.cinturaY ?? 1.045,
     uEscala: opts.escala ?? 1,
     uVivo: cVivo,
@@ -618,7 +667,10 @@ export function aplicarTinteEquipoPBR(
     uConMarcas: opts.marcas ? 1 : 0,
   };
   if (mat.userData.tinte) {
-    for (const [k, v] of Object.entries(valores)) mat.userData.tinte[k].value = v;
+    for (const [k, v] of Object.entries(valores)) {
+      if (mat.userData.tinte[k]) mat.userData.tinte[k].value = v;
+    }
+    mat.needsUpdate = true;
     return;
   }
   const u = mat.userData.tinte = Object.fromEntries(Object.entries(valores).map(([k, value]) => [k, { value }]));
@@ -631,7 +683,7 @@ export function aplicarTinteEquipoPBR(
       .replace("#include <common>", "#include <common>\nuniform sampler2D uTrama;")
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
         #ifdef USE_NORMALMAP_TANGENTSPACE
-        { vec3 h = texture2D(uTrama, vNormalMapUv * 26.0).xyz * 2.0 - 1.0; normal = normalize(normal + tbn * vec3(h.xy * 0.75, 0.0)); }
+        { vec3 h = texture2D(uTrama, vNormalMapUv * 28.0).xyz * 2.0 - 1.0; normal = normalize(normal + tbn * vec3(h.xy * 0.72, 0.0)); }
         #endif`);
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vReposo; varying vec3 vNReposo;")
@@ -639,76 +691,360 @@ export function aplicarTinteEquipoPBR(
     sh.fragmentShader = sh.fragmentShader
       .replace("#include <common>", `#include <common>
         varying vec3 vReposo; varying vec3 vNReposo;
-        uniform vec3 uTintEq, uTintPant, uVivo, uTinta; uniform float uTodoMono, uCintura, uConMarcas, uEscala; uniform sampler2D uMarcas;`)
+        uniform vec3 uTintEq, uPanel, uTintPant, uCinturon, uPuno, uVivo, uTinta;
+        uniform float uPrenda, uPatron, uCintura, uConMarcas, uEscala;
+        uniform sampler2D uMarcas;`)
       .replace(
         "#include <map_fragment>",
         `#include <map_fragment>
         {
           float lumPbr = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
-          float tela = clamp(pow(max(lumPbr, 0.001), 0.55) * 1.15, 0.15, 1.0);
-          vec3 q = vReposo; float x = abs(q.x), aa = clamp(fwidth(q.y), 0.001, 0.01);
+          float tela = clamp(pow(max(lumPbr, 0.001), 0.55) * 1.15, 0.16, 1.0);
+          vec3 q = vReposo;
+          vec3 r = q / uEscala;
+          float rx = abs(r.x);
+          float aa = clamp(fwidth(r.y), 0.001, 0.01);
+          float nitido = 1.0 - smoothstep(0.0018, 0.006, fwidth(r.y));
           bool frente = vNReposo.z > 0.0;
-          if (uTodoMono > 0.5) {
-            // mono de piloto: la camisa, la camiseta y el pantalón vaquero de debajo pasan a ser una sola prenda técnica.
-            // Medidas del cuerpo del hombre en reposo (brazos caídos hacia fuera); uEscala las lleva a la mujer.
-            vec3 r = q / uEscala; float rx = abs(r.x);
-            // el pico del cuello de la camisa se quita: lo cierra el cuello del mono (cuelloMono)
-            if (r.y > 1.548 && rx < 0.098) discard;
-            tela = mix(0.80, 1.0, smoothstep(0.25, 0.95, tela));
+          float brazo = step(0.222 + max(0.0, 1.47 - r.y) * 0.24, rx) * step(0.95, r.y);
+          vec2 mArm = vec2(rx - 0.19, r.y - 1.453);
+          float armT = dot(mArm, vec2(0.667, -0.745));
+          float armS = dot(mArm, vec2(0.745, 0.667));
+          float ejeP = r.y > 0.52 ? mix(0.154, 0.111, (r.y - 0.52) / 0.455) : mix(0.203, 0.154, (r.y - 0.075) / 0.445);
+          float beltY = 1.015;
+
+          if (uPrenda < 0.5) {
+            // ======================== MONO DE PILOTO IGNÍFUGO ========================
+            // El cuello abierto de la camisa base se recorta para dejar limpio el cuello ignífugo cerrado (cuelloMono)
+            if (r.y > 1.546 && rx < 0.105) discard;
+            if (r.y > 1.522 && rx < 0.118 && r.z > 0.015) discard;
+            tela = mix(0.78, 1.0, smoothstep(0.22, 0.95, tela));
             vec3 c = uTintEq;
-            float brazo = step(0.225 + max(0.0, 1.47 - r.y) * 0.24, rx) * step(0.95, r.y);
-            float borde;
-            if (brazo > 0.5) {
-              // manga: banda por fuera, del hombro al puño
-              vec2 m = vec2(rx - 0.19, r.y - 1.453);
-              // el canesú remata en la cabeza de la manga y de él baja la banda
-              borde = max(dot(m, vec2(0.745, 0.667)) - 0.012, 0.075 - dot(m, vec2(0.667, -0.745)));
-            } else if (r.y < uCintura / uEscala - 0.03) {
-              // pierna: franja lateral que se ensancha hacia el muslo
-              float eje = r.y > 0.52 ? mix(0.154, 0.111, (r.y - 0.52) / 0.455) : mix(0.203, 0.154, (r.y - 0.075) / 0.445);
-              borde = rx - eje - mix(0.030, 0.056, smoothstep(0.10, 0.85, r.y));
+            float enPierna = step(r.y, beltY - 0.025);
+            float panelMask = 0.0;
+            float ribete = 0.0;
+            float costura = 0.0;
+
+            if (uPatron < 0.5) {
+              // 0 · YUGO (Ferrari, Haas): canesú estilizado en hombros altos + fina banda lateral en costado, manga y pierna
+              float yugo = r.y - (1.418 + 0.032 * smoothstep(0.0, 0.16, rx));
+              float flanco = rx - mix(0.146, 0.172, smoothstep(1.03, 1.38, r.y));
+              float pierna = rx - ejeP - mix(0.048, 0.068, smoothstep(0.12, 0.88, r.y));
+              float manga = max(armS - 0.038, 0.055 - armT);
+              float b = brazo > 0.5 ? manga : (enPierna > 0.5 ? pierna : max(yugo, flanco));
+              float af = clamp(fwidth(b), 0.0008, 0.01);
+              panelMask = smoothstep(-af, af, b);
+              ribete = 1.0 - smoothstep(0.0028, 0.0028 + af * 1.4, abs(b + 0.003));
+              costura = 1.0 - smoothstep(0.0012, 0.0012 + af * 1.4, abs(b + 0.011));
+            } else if (uPatron < 1.5) {
+              // 1 · HOMBRO RAYAS (Mercedes): tres cortes plateados en hombros + filete vivo continuo de costado y pierna
+              float enHombro = smoothstep(1.30, 1.32, r.y) * (1.0 - smoothstep(1.48, 1.50, r.y)) * smoothstep(0.085, 0.10, rx) * (1.0 - smoothstep(0.245, 0.265, rx));
+              float diag = (r.y - 1.335) * 0.72 + (rx - 0.115) * 0.69;
+              float r1 = 1.0 - smoothstep(0.009, 0.011 + aa, abs(diag - 0.025));
+              float r2 = 1.0 - smoothstep(0.009, 0.011 + aa, abs(diag - 0.064));
+              float r3 = 1.0 - smoothstep(0.009, 0.011 + aa, abs(diag - 0.103));
+              panelMask = enHombro * max(r1, max(r2, r3));
+              float linea = brazo > 0.5
+                ? (armS - 0.024)
+                : (enPierna > 0.5 ? (rx - ejeP - mix(0.042, 0.062, smoothstep(0.12, 0.88, r.y))) : (rx - mix(0.132, 0.160, smoothstep(1.03, 1.38, r.y))));
+              float af = clamp(fwidth(linea), 0.0008, 0.01);
+              ribete = 1.0 - smoothstep(0.0052, 0.0052 + af * 1.4, abs(linea));
+              costura = 1.0 - smoothstep(0.0012, 0.0012 + af * 1.4, abs(linea + 0.012));
+            } else if (uPatron < 2.5) {
+              // 2 · FLANCOS (Red Bull, Aston Martin): costados estilizados en curva (mangas y hombros en color base) + franja en pierna
+              float flanco = rx - mix(0.132, 0.164, smoothstep(1.04, 1.36, r.y));
+              float canesu = r.y - 1.462 + 0.14 * max(0.0, 0.10 - rx);
+              float pierna = rx - ejeP - mix(0.040, 0.062, smoothstep(0.10, 0.86, r.y));
+              float manga = armS - 0.036;
+              float b = brazo > 0.5 ? manga : (enPierna > 0.5 ? pierna : max(flanco, canesu));
+              float af = clamp(fwidth(b), 0.0008, 0.01);
+              panelMask = smoothstep(-af, af, b);
+              ribete = 1.0 - smoothstep(0.0036, 0.0036 + af * 1.4, abs(b + 0.003));
+              costura = 1.0 - smoothstep(0.0012, 0.0012 + af * 1.4, abs(b + 0.012));
+            } else if (uPatron < 3.5) {
+              // 3 · DIAGONAL (McLaren, Audi, Alpine): corte diagonal en pecho/espalda, mangas y piernas en panel oscuro
+              float corte = (1.175 + 0.44 * (frente ? -r.x : r.x)) - r.y;
+              float b = brazo > 0.5 ? (armT - 0.085) : (enPierna > 0.5 ? 0.1 : corte);
+              float af = clamp(fwidth(b), 0.0008, 0.01);
+              panelMask = smoothstep(-af, af, b);
+              float ribPierna = enPierna * (1.0 - smoothstep(0.0055, 0.0055 + aa * 1.4, abs(rx - ejeP - mix(0.040, 0.060, smoothstep(0.12, 0.88, r.y)))));
+              float ribManga = brazo * (1.0 - smoothstep(0.0045, 0.0045 + aa * 1.4, abs(armS - 0.024)));
+              ribete = max(1.0 - smoothstep(0.0055, 0.0055 + af * 1.5, abs(b)), max(ribPierna, ribManga));
+              costura = 1.0 - smoothstep(0.0012, 0.0012 + af * 1.4, abs(b + 0.014));
+            } else if (uPatron < 4.5) {
+              // 4 · OLA (Williams, Racing Bulls): transición curva en cadera/flancos hacia panel inferior
+              float ola = (1.085 + 0.065 * sin(rx * 15.0)) - r.y;
+              float flanco = rx - mix(0.130, 0.162, smoothstep(1.03, 1.38, r.y));
+              float pierna = enPierna > 0.5 ? max(0.54 - r.y, rx - ejeP - mix(0.036, 0.058, smoothstep(0.12, 0.86, r.y))) : -1.0;
+              float manga = armS - 0.032;
+              float b = brazo > 0.5 ? manga : (enPierna > 0.5 ? pierna : max(ola, flanco));
+              float af = clamp(fwidth(b), 0.0008, 0.01);
+              panelMask = smoothstep(-af, af, b);
+              ribete = 1.0 - smoothstep(0.0038, 0.0038 + af * 1.4, abs(b + 0.003));
+              costura = 1.0 - smoothstep(0.0012, 0.0012 + af * 1.4, abs(b + 0.013));
             } else {
-              // costado que sube en curva y se une al canesú
-              float lateral = rx - mix(0.118, 0.152, smoothstep(1.04, 1.36, r.y));
-              float canesu = r.y - 1.415 + 0.30 * max(0.0, 0.12 - rx) - 0.05 * rx;
-              borde = max(lateral, canesu);
+              // 5 · PARTIDO (Cadillac): canesú simétrico en galón V arquitectónico + bandas laterales perladas con ribete champán
+              float galon = r.y - (1.422 + 0.14 * rx);
+              float flanco = rx - mix(0.140, 0.168, smoothstep(1.03, 1.38, r.y));
+              float pierna = rx - ejeP - mix(0.044, 0.066, smoothstep(0.12, 0.88, r.y));
+              float manga = max(armS - 0.036, 0.056 - armT);
+              float b = brazo > 0.5 ? manga : (enPierna > 0.5 ? pierna : max(galon, flanco));
+              float af = clamp(fwidth(b), 0.0008, 0.01);
+              panelMask = smoothstep(-af, af, b);
+              float rib1 = 1.0 - smoothstep(0.0030, 0.0030 + af * 1.4, abs(b + 0.003));
+              float rib2 = (1.0 - brazo) * (1.0 - enPierna) * (1.0 - smoothstep(0.0020, 0.0020 + af * 1.4, abs(galon + 0.015)));
+              ribete = max(rib1, rib2 * 0.78);
+              costura = 1.0 - smoothstep(0.0012, 0.0012 + af * 1.4, abs(b + 0.011));
             }
-            float af = clamp(fwidth(borde), 0.0006, 0.01);
-            c = mix(c, uVivo, smoothstep(-af, af, borde));
-            // ribete fino a lo largo de la unión y su pespunte
-            c = mix(c, uTinta, (1.0 - smoothstep(0.0022, 0.0022 + af * 1.5, abs(borde + 0.004))) * 0.9);
-            tela *= 1.0 - 0.22 * (1.0 - smoothstep(0.001, 0.001 + af * 1.5, abs(borde + 0.013)));
-            // paneles elásticos acanalados: codos, rodillas y riñones
-            float panel = brazo > 0.5 ? smoothstep(0.055, 0.045, abs(r.y - 1.255)) : max(smoothstep(0.075, 0.065, abs(r.y - 0.52)), smoothstep(0.045, 0.035, abs(r.y - 1.105)) * (frente ? 0.0 : 1.0));
-            float canal = sin(r.y * 6.28318 / 0.011), nitido = 1.0 - smoothstep(0.0015, 0.005, fwidth(r.y));
-            tela *= 1.0 - panel * (0.06 + 0.16 * nitido * (0.5 + 0.5 * canal));
-            // puños y bajos
-            if ((brazo > 0.5 && r.y < 1.135) || r.y < 0.115) c = mix(c, uVivo, 0.0) * 0.72;
-            // cinturón con su hebilla
-            float cinto = abs(r.y - uCintura / uEscala + 0.03);
-            c = mix(c, vec3(0.035, 0.038, 0.046), (1.0 - smoothstep(0.021, 0.021 + aa, cinto)) * (1.0 - brazo));
-            if (frente && cinto < 0.016 && rx < 0.026) c = vec3(0.42, 0.43, 0.45) * (rx < 0.017 && cinto < 0.009 ? 0.35 : 1.0);
-            // solapa y cremallera
-            if (frente && brazo < 0.5 && r.y > uCintura / uEscala - 0.005) {
-              tela *= 1.0 - 0.28 * (1.0 - smoothstep(0.0008, 0.0025 + aa, abs(rx - 0.017)));
-              if (rx < 0.0035) c = mix(vec3(0.05), vec3(0.45), step(0.5, fract(r.y / 0.006)) * nitido);
+
+            c = mix(c, uPanel, panelMask);
+            c = mix(c, uVivo, ribete * 0.94);
+            tela *= 1.0 - 0.20 * costura;
+
+            // Charreteras de extracción en hombros (obligatorias en monos reales de F1)
+            float enCharretera = smoothstep(1.462, 1.472, r.y) * smoothstep(0.092, 0.100, rx) * (1.0 - smoothstep(0.205, 0.215, rx)) * (1.0 - smoothstep(0.036, 0.044, abs(r.z - 0.012)));
+            if (enCharretera > 0.01) {
+              float bordeCh = max(smoothstep(0.030, 0.037, abs(r.z - 0.012)), max(smoothstep(0.198, 0.206, rx), 1.0 - smoothstep(0.094, 0.102, rx)));
+              c = mix(c, mix(uPanel, uVivo, bordeCh * 0.88), enCharretera * 0.92);
+              tela *= 1.0 - 0.12 * enCharretera * bordeCh;
+            }
+
+            // Acolchado horizontal sutil de Nomex (desaparece suave con la distancia para evitar moiré)
+            float zonaNomex = (1.0 - brazo) * smoothstep(0.14, 0.18, r.y) * (1.0 - smoothstep(1.44, 1.47, r.y));
+            float canalNomex = 1.0 - smoothstep(0.0016, 0.0035, abs(fract(r.y / 0.052) - 0.5) * 0.052);
+            tela *= 1.0 - zonaNomex * canalNomex * 0.095 * nitido;
+
+            // Paneles elásticos acanalados en codos, rodillas y zona lumbar
+            float panelElastico = brazo > 0.5
+              ? smoothstep(0.054, 0.044, abs(r.y - 1.255))
+              : max(smoothstep(0.074, 0.062, abs(r.y - 0.52)), smoothstep(0.048, 0.036, abs(r.y - 1.105)) * (frente ? 0.0 : 1.0));
+            float canal = sin(r.y * 6.28318 / 0.010);
+            tela *= 1.0 - panelElastico * (0.08 + 0.16 * nitido * (0.5 + 0.5 * canal));
+
+            // Puños y bajos elásticos acanalados
+            if ((brazo > 0.5 && armT > 0.368) || r.y < 0.118) {
+              float ribPuno = 0.92 + 0.08 * sin((brazo > 0.5 ? rx : r.x) * 420.0) * nitido;
+              c = uPuno * ribPuno;
+            }
+
+            // Cinturón ignífugo con cierre de velcro y doble pespunte
+            float dCinto = abs(r.y - beltY);
+            float enCinto = (1.0 - smoothstep(0.021, 0.021 + aa, dCinto)) * (1.0 - brazo);
+            if (enCinto > 0.01) {
+              vec3 cCinto = uCinturon;
+              float pespunte = 1.0 - smoothstep(0.0012, 0.0012 + aa, abs(dCinto - 0.016));
+              cCinto = mix(cCinto, uVivo, pespunte * 0.35);
+              // Solapa de velcro en el lado izquierdo del piloto
+              if (frente && r.x > 0.072 && r.x < 0.105 && dCinto < 0.018) cCinto *= 0.72;
+              c = mix(c, cCinto, enCinto);
+            }
+
+            // Tapeta frontal oculta de cremallera
+            if (frente && brazo < 0.5 && r.y > beltY + 0.022 && r.y < 1.535) {
+              tela *= 1.0 - 0.24 * (1.0 - smoothstep(0.0008, 0.0024 + aa, abs(rx - 0.016)));
+              if (rx < 0.0032) c = mix(vec3(0.04), vec3(0.32), step(0.5, fract(r.y / 0.006)) * nitido);
             }
             diffuseColor.rgb = c * tela;
           } else {
+            // ======================== ROPA DE EQUIPO DE PADDOCK ========================
             float esArriba = smoothstep(uCintura - 0.015, uCintura + 0.025, q.y);
-            diffuseColor.rgb = mix(uTintPant * (0.45 + 0.75 * tela), uTintEq * tela, esArriba);
+            // Pantalón técnico de paddock (costura lateral, bolsillo y cinturón si la prenda va por dentro)
+            vec3 cPant = uTintPant * (0.48 + 0.68 * tela);
+            float cosPant = 1.0 - smoothstep(0.0014, 0.0032 + aa, abs(rx - ejeP - mix(0.046, 0.068, smoothstep(0.12, 0.90, r.y))));
+            cPant *= 1.0 - 0.14 * cosPant * nitido;
+            if (uPrenda > 4.5 && uPrenda < 5.5) {
+              // Mecánico: refuerzo más oscuro en rodillas y bolsillo cargo lateral
+              float rod = smoothstep(0.085, 0.068, abs(r.y - 0.52));
+              float cargo = smoothstep(0.08, 0.065, abs(r.y - 0.74)) * smoothstep(0.045, 0.062, rx - ejeP);
+              cPant *= 1.0 - 0.24 * max(rod, cargo);
+            }
+            // Cinturón de vestir/técnico cuando la prenda superior acaba en la cintura (polo, camisa, mecánico)
+            if (uPrenda < 1.5 || (uPrenda > 3.5 && uPrenda < 5.5)) {
+              float dC = abs(q.y - uCintura + 0.018 * uEscala);
+              float cintoP = (1.0 - smoothstep(0.015 * uEscala, 0.018 * uEscala, dC)) * (1.0 - brazo);
+              cPant = mix(cPant, vec3(0.03, 0.032, 0.038), cintoP);
+              if (frente && cintoP > 0.5 && rx < 0.024) {
+                cPant = vec3(0.45, 0.47, 0.50) * (rx < 0.015 && dC < 0.008 * uEscala ? 0.30 : 1.0);
+              }
+            }
+
+            // Prenda superior según tipo: 1=polo, 2=chaqueta, 3=chaleco, 4=camisa, 5=mecanico, 6=civil
+            vec3 cTop = uTintEq;
+            float tTop = mix(0.68, 1.0, smoothstep(0.18, 0.95, tela));
+
+            if (uPrenda > 5.5) {
+              // 6 · CIVIL (prensa, VIP, FIA, ropa de calle): prenda lisa y natural sin cortes de equipo
+              tTop = tela;
+            } else if (uPrenda > 3.5 && uPrenda < 4.5) {
+              // 4 · CAMISA EJECUTIVA DE PADDOCK (Toto Wolff, Adrian Newey, Flavio Briatore…)
+              // Interior del cuello con fino ribete del equipo + tapeta con botones discretos
+              if (r.y > 1.495 && rx < 0.115) {
+                float bordeC = 1.0 - smoothstep(0.003, 0.007 + aa, abs(r.y - 1.505));
+                cTop = mix(cTop, uVivo, bordeC * 0.55);
+              }
+              if (frente && brazo < 0.5 && r.y > 1.04 && r.y < 1.495) {
+                float tapeta = 1.0 - smoothstep(0.011, 0.014 + aa, rx);
+                tTop *= 1.0 - 0.10 * tapeta;
+                float boton = 1.0 - smoothstep(0.0032, 0.0045, length(vec2(r.x, mod(r.y - 1.07, 0.075) - 0.0375)));
+                cTop = mix(cTop, uTintPant * 0.65, boton * 0.78 * nitido);
+              }
+              if (brazo > 0.5 && armT > 0.375) {
+                tTop *= 0.90;
+                float bordeP = 1.0 - smoothstep(0.002, 0.004 + aa, abs(armT - 0.375));
+                cTop = mix(cTop, uVivo, bordeP * 0.45);
+              }
+            } else if (uPrenda > 2.5 && uPrenda < 3.5) {
+              // 3 · CHALECO ACOLCHADO SOBRE PRENDA DE MANGA LARGA (Komatsu, Permane, Lowdon…)
+              if (brazo > 0.5) {
+                // Mangas de la camiseta/polo interior oscura
+                cTop = mix(uTintPant, vec3(0.07, 0.08, 0.10), 0.45);
+                float ribP = 1.0 - smoothstep(0.003, 0.006 + aa, abs(armT - 0.372));
+                cTop = mix(cTop, uVivo, ribP * 0.85);
+              } else {
+                // Cuerpo acolchado horizontal del chaleco + canesú superior en panel secundario
+                float yugoCh = smoothstep(1.385 - aa, 1.385 + aa, r.y);
+                cTop = mix(cTop, uPanel, yugoCh * 0.85);
+                float ribY = 1.0 - smoothstep(0.003, 0.003 + aa * 1.4, abs(r.y - 1.385));
+                cTop = mix(cTop, uVivo, ribY * 0.90);
+                // Costuras horizontales acolchadas (cada 5,8 cm)
+                float acolch = sin((r.y - 0.88) * 6.28318 / 0.058);
+                tTop *= 0.86 + 0.16 * (0.5 + 0.5 * acolch) * (1.0 - yugoCh * 0.6);
+                float surco = 1.0 - smoothstep(0.0018, 0.0042, abs(fract((r.y - 0.88) / 0.058) - 0.5) * 0.058);
+                tTop *= 1.0 - surco * 0.24 * nitido * (1.0 - yugoCh);
+                // Ribete en sisas y bajo del chaleco
+                float sisa = 1.0 - smoothstep(0.005, 0.011, abs(rx - (0.205 + max(0.0, 1.45 - r.y) * 0.16)));
+                cTop = mix(cTop, vec3(0.04, 0.045, 0.055), sisa * 0.85);
+                // Cremallera central completa con cinta viva + bolsillos laterales
+                if (frente) {
+                  if (rx < 0.011) cTop = mix(vec3(0.035, 0.04, 0.05), uVivo, step(0.0055, rx) * 0.75);
+                  if (rx < 0.0028) cTop = vec3(0.36);
+                  float bols = smoothstep(0.92, 0.94, r.y) * (1.0 - smoothstep(1.09, 1.11, r.y)) * (1.0 - smoothstep(0.003, 0.006 + aa, abs(rx - 0.108 - (1.04 - r.y) * 0.22)));
+                  cTop = mix(cTop, vec3(0.04), bols * 0.85);
+                }
+              }
+            } else {
+              // 1 · POLO TÉCNICO  |  2 · CHAQUETA SOFTSHELL  |  5 · MECÁNICO DE BOXES
+              bool esChaq = uPrenda > 1.5 && uPrenda < 2.5;
+              bool esMec = uPrenda > 4.5;
+
+              // Paneles de hombro y costados según el patrón del equipo (mangas limpias en color principal)
+              float flanco = rx - mix(0.142, 0.172, smoothstep(0.96, 1.38, r.y));
+              float hombro = r.y - 1.448 - 0.08 * rx;
+              float diag = (1.16 + 0.42 * (frente ? -r.x : r.x)) - r.y;
+              float bPanel = 0.0;
+              if (uPatron < 0.5) bPanel = brazo > 0.5 ? (armS - 0.042) : max(r.y - 1.425, flanco);
+              else if (uPatron < 1.5) bPanel = brazo > 0.5 ? (armS - 0.042) : hombro;
+              else if (uPatron < 2.5) bPanel = brazo > 0.5 ? (armS - 0.042) : max(flanco, hombro);
+              else if (uPatron < 3.5) bPanel = brazo > 0.5 ? (armS - 0.026) : max(flanco, -diag - 0.22);
+              else bPanel = brazo > 0.5 ? (armS - 0.042) : max(flanco, r.y - 1.445);
+
+              float af = clamp(fwidth(bPanel), 0.001, 0.012);
+              float mPanel = smoothstep(-af, af, bPanel);
+              float mRib = 1.0 - smoothstep(0.0030, 0.0030 + af * 1.4, abs(bPanel));
+              cTop = mix(cTop, uPanel, mPanel * (esChaq ? 0.86 : 0.92));
+              cTop = mix(cTop, uVivo, mRib * 0.90);
+
+              // Tres barras diagonales de hombro en Mercedes también en ropa de equipo
+              if (uPatron > 0.5 && uPatron < 1.5) {
+                float zH = smoothstep(1.33, 1.35, r.y) * (1.0 - smoothstep(1.48, 1.50, r.y)) * smoothstep(0.09, 0.11, rx) * (1.0 - smoothstep(0.24, 0.26, rx));
+                float dH = (r.y - 1.35) * 0.72 + (rx - 0.12) * 0.69;
+                float rayas = max(1.0 - smoothstep(0.007, 0.009 + aa, abs(dH - 0.025)), max(1.0 - smoothstep(0.007, 0.009 + aa, abs(dH - 0.060)), 1.0 - smoothstep(0.007, 0.009 + aa, abs(dH - 0.095))));
+                cTop = mix(cTop, uVivo, zH * rayas * 0.85);
+              }
+
+              // Puños con banda técnica y ribete del equipo
+              if (brazo > 0.5 && armT > 0.365) {
+                cTop = mix(uTintPant, vec3(0.05, 0.055, 0.07), 0.5);
+                float lineaP = 1.0 - smoothstep(0.0025, 0.005 + aa, abs(armT - 0.368));
+                cTop = mix(cTop, uVivo, lineaP);
+              }
+              // Mecánico: refuerzos oscuros en codos
+              if (esMec && brazo > 0.5 && abs(r.y - 1.255) < 0.048) {
+                cTop = mix(cTop, vec3(0.045, 0.05, 0.062), 0.90);
+              }
+              // Cuello de polo / cuello alzado de softshell con ribete vivo
+              if (r.y > 1.492 && rx < 0.125) {
+                cTop = mix(cTop, mix(uPanel, vec3(0.04, 0.045, 0.055), 0.45), 0.85);
+                float bordeC = 1.0 - smoothstep(0.0025, 0.0055 + aa, abs(r.y - 1.502));
+                cTop = mix(cTop, uVivo, bordeC * 0.90);
+              }
+
+              if (esChaq) {
+                // Chaqueta softshell: cremallera frontal sellada, bolsillo pecho y bolsillos de cadera + bajo oscuro
+                if (q.y < uCintura + 0.032 * uEscala) cTop = mix(cTop, vec3(0.04, 0.045, 0.055), 0.85);
+                if (frente && brazo < 0.5) {
+                  if (rx < 0.0115) cTop = mix(vec3(0.035, 0.04, 0.05), uVivo, step(0.006, rx) * 0.82);
+                  if (rx < 0.0025) cTop = vec3(0.38);
+                  if (rx < 0.006 && r.y > 1.43 && r.y < 1.475) cTop = uVivo;
+                  // Bolsillo de pecho sellado (costado derecho) y bolsillos de mano
+                  float bPecho = smoothstep(1.25, 1.26, r.y) * (1.0 - smoothstep(1.36, 1.37, r.y)) * (1.0 - smoothstep(0.0025, 0.005 + aa, abs(r.x + 0.095)));
+                  float bCad = smoothstep(0.91, 0.93, r.y) * (1.0 - smoothstep(1.07, 1.09, r.y)) * (1.0 - smoothstep(0.003, 0.006 + aa, abs(rx - 0.112 - (1.03 - r.y) * 0.24)));
+                  cTop = mix(cTop, vec3(0.04, 0.045, 0.055), max(bPecho, bCad) * 0.88);
+                }
+              } else if (frente && brazo < 0.5 && r.y > 1.32 && r.y < 1.505) {
+                // Polo / Mecánico: cremallera 1/4-zip en pecho superior con tirador
+                if (rx < 0.0085) cTop = mix(vec3(0.04, 0.045, 0.055), uVivo, step(0.0042, rx) * 0.85);
+                if (rx < 0.0022) cTop = vec3(0.42);
+                if (rx < 0.0055 && r.y > 1.445 && r.y < 1.475) cTop = vec3(0.62);
+              }
+            }
+
+            diffuseColor.rgb = mix(cPant, cTop * tTop, esArriba);
           }
+
+          // ======================== ATLAS RGBA DE ESCUDOS Y PATROCINADORES ========================
           if (uConMarcas > 0.5) {
-            // 34 cm de ancho a la altura del pecho; el texto se lee desde fuera por los dos lados
-            vec2 uv = vec2((frente ? q.x : -q.x) / (0.34 * uEscala) + 0.5, (q.y / uEscala - 1.17) / 0.255);
-            if (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0 && abs(vNReposo.z) > 0.25) {
-              float m = texture2D(uMarcas, vec2(uv.x, uv.y * 0.5 + (frente ? 0.5 : 0.0))).a;
-              diffuseColor.rgb = mix(diffuseColor.rgb, uTinta * mix(0.8, 1.0, tela), m);
+            vec4 sello = vec4(0.0);
+            bool arribaOk = uPrenda < 0.5 || q.y > uCintura + 0.015;
+            if (arribaOk && brazo < 0.5 && abs(vNReposo.z) > 0.24) {
+              if (frente) {
+                // Q1: pecho y abdomen (u ∈ [0, 0.5], v ∈ [0.5, 1.0])
+                vec2 uvP = vec2(r.x / 0.31 + 0.5, (r.y - 1.10) / 0.34);
+                if (uvP.x > 0.01 && uvP.x < 0.99 && uvP.y > 0.01 && uvP.y < 0.99) {
+                  sello = texture2D(uMarcas, vec2(uvP.x * 0.5, 0.5 + uvP.y * 0.5));
+                }
+              } else {
+                // Q2: espalda (u ∈ [0.5, 1.0], v ∈ [0.5, 1.0])
+                vec2 uvE = vec2(-r.x / 0.34 + 0.5, (r.y - 1.10) / 0.35);
+                if (uvE.x > 0.01 && uvE.x < 0.99 && uvE.y > 0.01 && uvE.y < 0.99) {
+                  sello = texture2D(uMarcas, vec2(0.5 + uvE.x * 0.5, 0.5 + uvE.y * 0.5));
+                }
+              }
+            } else if (arribaOk && brazo > 0.5 && abs(vNReposo.x) > 0.34) {
+              // Q3: mangas por fuera (u ∈ [0, 0.5], v ∈ [0, 0.5])
+              float su = (r.x > 0.0 ? -(r.z - 0.03) : (r.z - 0.03)) / 0.13 + 0.5;
+              float sv = 1.0 - (armT - 0.05) / 0.29;
+              if (su > 0.02 && su < 0.98 && sv > 0.02 && sv < 0.98) {
+                sello = texture2D(uMarcas, vec2(su * 0.5, sv * 0.5));
+              }
+            }
+
+            if (uPrenda < 0.5 && sello.a < 0.02) {
+              // Q4a: muslos frontales del mono (u ∈ [0.5, 1.0], v ∈ [0.16, 0.48])
+              if (frente && vNReposo.z > 0.38 && r.y > 0.64 && r.y < 0.86) {
+                float lu = (r.x - sign(r.x) * ejeP) / 0.13 + 0.5;
+                float lv = (r.y - 0.64) / 0.22;
+                if (lu > 0.03 && lu < 0.97 && lv > 0.02 && lv < 0.98) {
+                  sello = texture2D(uMarcas, vec2(0.5 + lu * 0.5, 0.16 + lv * 0.32));
+                }
+              }
+              // Q4b: bordado del cinturón con el apellido del piloto (u ∈ [0.5, 1.0], v ∈ [0.01, 0.133])
+              if (frente && brazo < 0.5 && vNReposo.z > 0.35 && abs(r.y - beltY) < 0.020 && rx < 0.125) {
+                float bu = r.x / 0.25 + 0.5;
+                float bv = (r.y - (beltY - 0.020)) / 0.040;
+                if (bu > 0.01 && bu < 0.99 && bv > 0.01 && bv < 0.99) {
+                  sello = texture2D(uMarcas, vec2(0.5 + bu * 0.5, 0.01 + bv * 0.123));
+                }
+              }
+            }
+
+            if (sello.a > 0.01) {
+              diffuseColor.rgb = mix(diffuseColor.rgb, sello.rgb * mix(0.84, 1.0, tela), sello.a);
             }
           }
         }`,
       );
   };
-  mat.customProgramCacheKey = () => `mpfb2_team_tint_v5_${mat.userData.tejido ? 1 : 0}`;
+  mat.customProgramCacheKey = () => `mpfb2_team_tint_v6_${mat.userData.tejido ? 1 : 0}`;
   mat.needsUpdate = true;
 }

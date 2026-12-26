@@ -1513,7 +1513,7 @@ export class GestorPersonajes {
 
     if (this.recursosV2) {
       const lod: LodPersonajeV2 = lodDeseado ?? (this.calidadBaja || (this.multitud && !o.esJugador) ? "lo" : "hi");
-      const { modelo, mixer, acciones } = construirPersonajeV2(o, lod, this.recursosV2, this.sombras, this.nombreEnRopa(o));
+      const { modelo, mixer, acciones } = construirPersonajeV2(o, lod, this.recursosV2, this.sombras, this.nombreEnRopa(o), this.prenda);
       if (escComp) modelo.scale.multiply(new THREE.Vector3(...escComp));
       this.equiparV2(modelo, o, pal);
       return { modelo, mixer, acciones: acciones as Partial<Record<AnimacionPersonaje, THREE.AnimationAction>>, usaGlb: true, lodV2: lod };
@@ -1886,7 +1886,10 @@ export class GestorPersonajes {
   fijarPrenda(prenda: PrendaEquipo) {
     if (this.prenda === prenda) return;
     this.prenda = prenda;
-    for (const p of this.todos) this.cambiarPrenda.get(p.modelo)?.();
+    for (const p of this.todos) {
+      this.cambiarPrenda.get(p.modelo)?.();
+      p.modelo.userData?.actualizaPrendaV2?.(prenda);
+    }
   }
 
   /** Ajusta cuántos personajes (avatar incluido) están activos en escena (entre 1 y 40). */
