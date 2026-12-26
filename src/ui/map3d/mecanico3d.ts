@@ -105,7 +105,9 @@ export function crearGeometriaPistola(): THREE.BufferGeometry {
  */
 export function crearMaterialMecanico(): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.68, metalness: 0.06 });
+  mat.userData.uWet = { value: 0 };
   mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uWet = mat.userData.uWet;
     sh.vertexShader = sh.vertexShader
       .replace(
         "#include <common>",
@@ -256,8 +258,11 @@ vec3 rotYAt(vec3 p, vec3 piv, float a) {
   transformed.y += hipY;
 }`
       );
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform float uWet;")
+      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.26, clamp(uWet, 0.0, 1.0));");
   };
-  mat.customProgramCacheKey = () => "crew-articulado-v1";
+  mat.customProgramCacheKey = () => "crew-articulado-v2";
   return mat;
 }
 
@@ -356,4 +361,88 @@ export function crearMaterialLucesSalida(): THREE.ShaderMaterial {
         gl_FragColor = vec4(col, 1.0);
       }`,
   });
+}
+
+/** Textura circular de señal FIA de límite de velocidad («60» / «80») o fin de límite (barras diagonales). */
+function texturaSenalPit(kmh: number | null): THREE.CanvasTexture {
+  const cv = document.createElement("canvas");
+  cv.width = cv.height = 128;
+  const g = cv.getContext("2d")!;
+  g.clearRect(0, 0, 128, 128);
+  g.beginPath(); g.arc(64, 64, 60, 0, Math.PI * 2);
+  g.fillStyle = "#f4f6f8"; g.fill();
+  if (kmh !== null) {
+    g.lineWidth = 14; g.strokeStyle = "#d92222"; g.stroke();
+    g.fillStyle = "#111318";
+    g.font = "900 58px sans-serif";
+    g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText(String(kmh), 64, 68);
+  } else {
+    g.lineWidth = 8; g.strokeStyle = "#22262e"; g.stroke();
+    g.save();
+    g.beginPath(); g.arc(64, 64, 54, 0, Math.PI * 2); g.clip();
+    g.strokeStyle = "#15181e"; g.lineWidth = 9;
+    for (const off of [-14, 0, 14]) {
+      g.beginPath(); g.moveTo(12 + off, 116 + off); g.lineTo(116 + off, 12 + off); g.stroke();
+    }
+    g.restore();
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** Señal física de límite de velocidad de boxes (entrada: `kmh`, salida: `null` = fin de límite), mirando hacia -x. */
+export function crearSenalPit(kmh: number | null): { group: THREE.Group; dispose: () => void } {
+  const group = new THREE.Group();
+  const postGeo = new THREE.CylinderGeometry(0.055, 0.065, 2.35, 7).translate(0, 1.175, 0);
+  const postMat = new THREE.MeshStandardMaterial({ color: 0x3a3f48, roughness: 0.55, metalness: 0.45 });
+  const discGeo = new THREE.CylinderGeometry(0.46, 0.46, 0.04, 18).rotateZ(Math.PI / 2).translate(0, 2.25, 0);
+  const faceGeo = new THREE.CircleGeometry(0.45, 20).rotateY(-Math.PI / 2).translate(-0.025, 2.25, 0);
+  const tex = texturaSenalPit(kmh);
+  const faceMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45, metalness: 0.05 });
+  const post = new THREE.Mesh(postGeo, postMat);
+  const disc = new THREE.Mesh(discGeo, postMat);
+  const face = new THREE.Mesh(faceGeo, faceMat);
+  post.castShadow = disc.castShadow = true;
+  post.frustumCulled = disc.frustumCulled = face.frustumCulled = false;
+  group.add(post, disc, face);
+  return {
+    group,
+    dispose: () => { postGeo.dispose(); postMat.dispose(); discGeo.dispose(); faceGeo.dispose(); faceMat.dispose(); tex.dispose(); },
+  };
+}
+
+/** Carrito de neumáticos con mantas térmicas para las dobles paradas (double stack), en ejes del cajón. */
+export function crearGeometriaCarrito(): THREE.BufferGeometry {
+  const p: Parte[] = [];
+  const D: [number, number, number] = [0.14, 0.15, 0.17];
+  const K: [number, number, number] = [0.05, 0.05, 0.06];
+  const T1: [number, number, number] = [1, 0, 0];
+  // Base tubular + barras laterales + asa
+  p.push({ g: new THREE.BoxGeometry(1.55, 0.06, 0.72).translate(0, 0.14, 0), col: D, hueso: 0 });
+  for (const x of [-0.74, 0.74]) p.push({ g: new THREE.BoxGeometry(0.05, 0.92, 0.05).translate(x, 0.6, 0.34), col: D, hueso: 0 });
+  p.push({ g: new THREE.BoxGeometry(1.55, 0.05, 0.05).translate(0, 1.05, 0.34), col: D, hueso: 0 });
+  // Cuatro ruedas con manta térmica negra y franja de color de equipo
+  for (const x of [-0.48, -0.16, 0.16, 0.48]) {
+    p.push({ g: new THREE.CylinderGeometry(0.35, 0.35, 0.28, 12).rotateZ(Math.PI / 2).translate(x, 0.52, 0), col: K, hueso: 0 });
+    p.push({ g: new THREE.CylinderGeometry(0.355, 0.355, 0.08, 12).rotateZ(Math.PI / 2).translate(x, 0.52, 0), col: T1, hueso: 0 });
+  }
+  return juntarPartes(p);
+}
+
+/** Pizarra luminosa del muro de boxes que se saca al paso del coche por meta (en ejes del muro). */
+export function crearGeometriaPizarra(): THREE.BufferGeometry {
+  const p: Parte[] = [];
+  const K: [number, number, number] = [0.04, 0.04, 0.05];
+  const Y: [number, number, number] = [0.92, 0.95, 0.18];
+  const G: [number, number, number] = [0.22, 0.92, 0.38];
+  // Marco y brazo extensible
+  p.push({ g: new THREE.BoxGeometry(0.06, 0.92, 1.12).translate(0, 1.55, 0), col: K, hueso: 0 });
+  p.push({ g: new THREE.CylinderGeometry(0.025, 0.025, 0.75, 6).rotateX(Math.PI / 2).translate(0, 1.55, 0.85), col: K, hueso: 0 });
+  // Tres filas de dígitos/datos de alto contraste mirando hacia los coches (-x)
+  p.push({ g: new THREE.BoxGeometry(0.02, 0.18, 0.88).translate(-0.04, 1.82, 0), col: Y, hueso: 0 });
+  p.push({ g: new THREE.BoxGeometry(0.02, 0.16, 0.76).translate(-0.04, 1.55, 0), col: G, hueso: 0 });
+  p.push({ g: new THREE.BoxGeometry(0.02, 0.16, 0.64).translate(-0.04, 1.28, 0), col: Y, hueso: 0 });
+  return juntarPartes(p);
 }
