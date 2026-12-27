@@ -17,6 +17,7 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 // color de vértice: r = cuánto color del equipo, g = gris fijo, b = luz roja trasera
 // color de vértice: r = cuánto color del equipo, g = gris fijo (−1 = luz roja trasera), b = cuánto del segundo color del equipo
 const TEAM = [1, 0, 0], TEAM2 = [0.94, 0.01, 0], BLACK = [0, 0.04, 0], WHITE = [0, 0.85, 0], RED = [0, -1, 0];
+const ACC = [0, 0, 1]; // línea de la decoración: el segundo color del equipo
 // En el casco se guardan las coordenadas locales en el atributo de color. La
 // componente verde queda entre 1,6 y 2,4. El valor 5 identifica la cámara en T.
 const HELM = [0, 2, 0], TCAM = [0, 5, 0];
@@ -114,7 +115,6 @@ export function skin(c, rings, col, crease = 0.75) {
 // triangular y alerón trasero de tres planos. hi = malla fina (de cerca); si no, una ligera para verlo de lejos.
 export function carGeometry(hi, piloto = true) {
   const c = collect(), DEG = Math.PI / 180;
-  const ACC = [0, 0, 1]; // línea de la decoración: el segundo color del equipo
   const NA = hi ? 36 : 14, PER = hi ? 4 : 1; // puntos alrededor de cada sección y secciones intermedias por tramo
   /** Caja que se estrecha hacia delante (f) o hacia atrás (r): [escala alto, escala ancho, desplazamiento en alto]. */
   const part = (lx, ly, lz, x, y, z, colr, f, r) => {
