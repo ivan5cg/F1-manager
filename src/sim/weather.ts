@@ -177,6 +177,66 @@ export function rainAt(w: WeatherState, x: number, y: number): number {
   return r;
 }
 
+/** Lluvia (mm/h) en un lote de puntos (km), precalculando constantes por célula una sola vez. */
+export function rainAtBatch(w: WeatherState, xsKm: Float64Array, ysKm: Float64Array, out: Float64Array): { avg: number; max: number } {
+  const n = xsKm.length;
+  const cells = w.cells;
+  const driz = w.drizzle;
+  if (driz <= 0 && cells.length === 0) {
+    out.fill(0);
+    return { avg: 0, max: 0 };
+  }
+  if (driz > 0) {
+    const ox = w.dz ? w.dz[0] : 0;
+    const oy = w.dz ? w.dz[1] : 0;
+    for (let i = 0; i < n; i++) {
+      out[i] = driz * (0.4 + 1.2 * fbm((xsKm[i] - ox) * 0.15, (ysKm[i] - oy) * 0.15, 7));
+    }
+  } else {
+    out.fill(0);
+  }
+  for (let j = 0; j < cells.length; j++) {
+    const c = cells[j];
+    const e = envelope(c);
+    if (e <= 0) continue;
+    const reach = 3.5 * 1.3 * c.sigma * c.ax;
+    const reach2 = reach * reach;
+    const cx = c.x, cy = c.y;
+    const ca = Math.cos(c.ang), sa = Math.sin(c.ang);
+    const sg = c.sigma * sizeFactor(c);
+    const sgAx = sg * c.ax;
+    const s1 = (c.seed * 1000) | 0;
+    const s2 = ((c.seed * 777) | 0) + 3;
+    const a1 = c.age * 0.025;
+    const a2 = c.age * 0.04;
+    const seed = c.seed;
+    const seed31 = seed * 3.1;
+    const peakE = c.peak * e;
+    const isStrat = c.conv === 0;
+    for (let i = 0; i < n; i++) {
+      const dx = xsKm[i] - cx, dy = ysKm[i] - cy;
+      if (dx * dx + dy * dy > reach2) continue;
+      const u = (dx * ca + dy * sa) / sgAx;
+      const v = (-dx * sa + dy * ca) / sg;
+      const r2 = u * u + v * v;
+      if (r2 > 12) continue;
+      const edge = r2 > 9 ? smooth((12 - r2) / 3) : 1;
+      const n1 = fbm(u * 1.6 + seed, v * 1.6 + a1, s1);
+      const rr = r2 * (0.5 + 0.95 * n1);
+      const n2 = fbm(dx * 0.9 + seed31, dy * 0.9 + a2, s2);
+      const tex = isStrat ? (0.75 + 0.5 * n1) * (0.8 + 0.4 * n2) : (0.4 + 1.7 * n1 * n1) * (0.45 + 1.1 * n2);
+      out[i] += peakE * edge * Math.exp(-rr / 2) * tex;
+    }
+  }
+  let sum = 0, mx = 0;
+  for (let i = 0; i < n; i++) {
+    const r = out[i];
+    sum += r;
+    if (r > mx) mx = r;
+  }
+  return { avg: sum / n, max: mx };
+}
+
 /** Lluvia en un fotograma guardado del radar. */
 export function frameRainAt(f: RadarFrame, x: number, y: number): number {
   let r = drizzleAt(f, x, y);
