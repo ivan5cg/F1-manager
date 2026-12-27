@@ -34,6 +34,7 @@ import { aroEquipo, BRANDS, FONT, SECOND, MATTE_TEAMS, collect, skin, carGeometr
 import { gearFor, rpmFor } from "./audio";
 import { helmetDesign } from "./visual";
 import { getTrackVisual } from "./trackVisuals";
+import { calorDisco, pesoFoco, residuos } from "./map3d/acabadoAbordo";
 import { avisoCoche, cargaRueda, estadoGoma, pulsacionLeva } from "./map3d/detalleAbordo";
 import { aficiones, animacionGrada, avanceComisario, exposicion, puestoAsistencia, sombraEn } from "./map3d/ambienteCircuito";
 import { tuneles } from "./trackVisualsSchema";
@@ -423,6 +424,7 @@ const U = {
   uKerbA: { value: new THREE.Color(0xc21f24) }, uKerbB: { value: new THREE.Color(0xdeddd8) }, uKerbC: { value: new THREE.Color(0xc21f24) }, uKerbN: { value: 2 },
   uBarA: { value: new THREE.Color(0xc21f24) }, uBarB: { value: new THREE.Color(0xdeddd8) },
   uRunAcc: { value: new THREE.Color(0x125a8c) }, uRunPat: { value: 0 },
+  uAcabado: { value: new THREE.Vector4(0, 0, 0, 0) }, // suciedad, intensidad, lateral y avance del reflejo
   uOnboard: { value: 0 }, uHeadYaw: { value: 0 }, uHelmPivot: { value: new THREE.Vector3(0.5, 0.79, 0) },
 };
 const CN = 48, cloudData = new Uint8Array(CN * CN * 4);
@@ -6273,6 +6275,14 @@ const LENS_MAT = new THREE.ShaderMaterial({
       float e = smoothstep(0.15, 0.55, length(p * vec2(0.8, 1.2)));
       vec2 du = vUv * vec2(110.0 * uAsp, 110.0);
       float dt = step(1.0 - 0.07 * uDirt * (0.3 + e), h21(floor(du))) * (1.0 - smoothstep(0.2, 0.5, length(fract(du) - 0.5))) * (0.5 + 0.5 * vn(vUv * 9.0));
+      // Restos de goma alargados en los bordes, sin tapar la trazada.
+      if (uDirt > 0.02 && e > 0.05) {
+        vec2 celda = vUv * vec2(uAsp * 46.0, 33.0);
+        vec2 trazo = fract(celda) - 0.5;
+        trazo.x += 0.36 * trazo.y;
+        float mancha = smoothstep(0.96, 1.0, h21(floor(celda))) * e * uDirt;
+        dt = max(dt, mancha * (1.0 - smoothstep(0.09, 0.24, length(trazo * vec2(2.6, 0.8)))));
+      }
       col = mix(col, vec3(0.16, 0.12, 0.08), dt * (1.0 - a)); a = max(a, dt * 0.32);
       gl_FragColor = vec4(col * uLum, a * (.42 + .48 * e));
       #include <colorspace_fragment>
@@ -8112,7 +8122,10 @@ function updateMarks(now, W, k) {
 }
 /** Los 16 focos más cerca de lo que se mira, para sus reflejos en el asfalto mojado (de noche o con lluvia en urbanos). */
 const focosCerca = new ReflejosCercanos(16), pilotosCerca = new ReflejosCercanos(6);
-function updateLampRefl(W) {
+function updateLampRefl(W, piloto) {
+  const acabado = U.uAcabado.value;
+  acabado.set(piloto?.residuos ?? 0, 0, 0, 0);
+  const reflejar = piloto && q > 0 && !reduced && U.uFlood.value > 0.05 && (world.night || world.lamps.visible);
   const u = U.uLamps.value;
   const wetMax = maxAgua;
   const lampK = T.street && wetMax > 0.03 ? clamp((1 - dayK) * 0.9 + clamp(rainHere / 4, 0, 0.35), 0, 0.45) : 0;
@@ -8120,7 +8133,7 @@ function updateLampRefl(W) {
   // halo húmedo: con lluvia de noche (o al anochecer) y focos encendidos
   const wetGlow = q >= 2 && !reduced ? clamp(rainHere / 1.2, 0, 1) * sstep(0.3, 0.8, 1 - dayK) * (world.night || world.lamps.visible ? 1 : 0) : 0;
   if (world.halos) world.halos.material.size = 26 * (1 + 0.9 * wetGlow);
-  if ((q < 2 || U.uLampK.value < 0.05 || wetMax < 0.03) && wetGlow < 0.01) { U.uNL.value = 0; shafts.visible = false; return wetMax; } // en calidad baja, sin reflejos de los focos
+  if ((q < 2 || U.uLampK.value < 0.05 || wetMax < 0.03) && wetGlow < 0.01 && !reflejar) { U.uNL.value = 0; shafts.visible = false; return wetMax; } // en calidad baja, sin reflejos de los focos
   const us = Math.max(1, W / W_REAL);
   focosCerca.cantidad = 0;
   if (world.night) for (const t of world.towers) {
@@ -8129,6 +8142,20 @@ function updateLampRefl(W) {
     focosCerca.incluir(cur.look, b.x + b.rx * L, b.y + t.y * us, b.z + b.rz * L, t.y * us);
   } else for (const l of world.lampPos) focosCerca.incluir(cur.look, l.x, l.y, l.z, 16);
   const nL = focosCerca.cantidad, list = focosCerca.luces;
+  // Se aprovecha la selección de focos del asfalto. Una sola dirección media
+  // evita saltos al cambiar el foco más próximo y no requiere luces de Three.
+  if (reflejar) {
+    let suma = 0, lateral = 0, avance = 0;
+    for (let j = 0; j < nL; j++) {
+      const l = list[j], x = l.x - piloto.px, z = l.z - piloto.pz;
+      const peso = pesoFoco(x * x + z * z);
+      suma += peso;
+      lateral += peso * (x * piloto.sx + z * piloto.sz);
+      avance += peso * (x * piloto.fx + z * piloto.fz);
+    }
+    const divisor = 20 * (0.25 + suma);
+    acabado.set(acabado.x, U.uFlood.value * suma / (1 + suma), lateral / divisor, avance / divisor);
+  }
   if (q >= 2 && U.uLampK.value >= 0.05 && wetMax >= 0.03) { for (let j = 0; j < nL; j++) u[j].set(list[j].x, list[j].y, list[j].z, 1); U.uNL.value = nL; }
   else U.uNL.value = 0;
   shafts.visible = wetGlow > 0.01;
@@ -8297,6 +8324,11 @@ function proyectaSombra(vista) {
   for (const f of vista.sombras) if (f.intersectsSphere(volumenCoche)) return true;
   return false;
 }
+function copiaColor(destino, indice, datos, coche) {
+  const offset = coche * 3;
+  destino.setXYZ(indice, datos[offset], datos[offset + 1], datos[offset + 2]);
+}
+
 function draw3d(dt, now) {
   const list = updatePoses(dt);
   U.uGrada.value.z = replay || reduced ? 0 : animacionGrada(sess.t - ultimaGrada, gradaMeta);
@@ -8438,11 +8470,13 @@ function draw3d(dt, now) {
       if (p.juegoGoma !== c.tyres) { p.juegoGoma = c.tyres; p.barro = 0; }
       p.barro = suciedad(p.barro || 0, p.gnd, wet, vCar, p.simDt);
     }
+    // Se separan el calor residual y la presión instantánea sobre la rueda.
+    const calor = replay ? p.brk : (p.calor = calorDisco(p.calor ?? 0, brkT, vCar, wet, p.simDt));
     const brkBoost = 1 + 0.35 * (1 - dayK);
     for (let w = 0; p.dibujarChasis && w < 4; w++) {
       const wd = WHEELS[w];
       // Cada neumático conserva el contacto aunque se mueva la carrocería.
-      const brkGlow = (w < 2 ? p.brk : p.brk * 0.55) * brkBoost;
+      const brkGlow = (w < 2 ? calor : calor * 0.72) * brkBoost;
       const eje = wd[2] ? c.tyres?.F : c.tyres?.R;
       const carga = (1 - lift) * cargaRueda(wd[2] ? p.brk : p.brk * 0.55, p.roll, wd[1], spd01);
       const goma = estadoGoma(carga, eje?.grain ?? 0, p.barro || 0);
@@ -8652,16 +8686,20 @@ function draw3d(dt, now) {
     p.tail = tailVal;
     // Cada coche conserva sus gotas al cambiar de cámara. La librea usa múltiplos de 1/8.
     p.humedad = humedadCarroceria(p.humedad, p.gar > 0.9 ? 0 : lluviaCoche, p.simDt);
+    if (!replay) p.residuos = p.gar > 0.9 ? 0 : residuos(p.residuos ?? 0, p.gnd, vCar, lluviaCoche, p.simDt);
     const livVal = world.livSrc[ci] + p.humedad / 16;
+    // Escribir sobre los atributos existentes evita arrays y vistas por coche y fotograma.
     if (lo >= 0) {
-      world.carData.array.set([livVal, dmgVal, p.drs, tailVal], lo * 4);
-      world.col2.array[lo * 3] = world.c2src[ci * 3]; world.col2.array[lo * 3 + 1] = world.c2src[ci * 3 + 1]; world.col2.array[lo * 3 + 2] = world.c2src[ci * 3 + 2];
-      world.hlA.array.set(world.hlsA.subarray(ci * 3, ci * 3 + 3), lo * 3); world.hlB.array.set(world.hlsB.subarray(ci * 3, ci * 3 + 3), lo * 3);
+      world.carData.setXYZW(lo, livVal, dmgVal, p.drs, tailVal);
+      copiaColor(world.col2, lo, world.c2src, ci);
+      copiaColor(world.hlA, lo, world.hlsA, ci);
+      copiaColor(world.hlB, lo, world.hlsB, ci);
     }
     if (hi >= 0) {
-      world.carDataH.array.set([livVal, dmgVal, p.drs, tailVal], hi * 4);
-      world.col2H.array.set(world.c2src.subarray(ci * 3, ci * 3 + 3), hi * 3);
-      world.hlAH.array.set(world.hlsA.subarray(ci * 3, ci * 3 + 3), hi * 3); world.hlBH.array.set(world.hlsB.subarray(ci * 3, ci * 3 + 3), hi * 3);
+      world.carDataH.setXYZW(hi, livVal, dmgVal, p.drs, tailVal);
+      copiaColor(world.col2H, hi, world.c2src, ci);
+      copiaColor(world.hlAH, hi, world.hlsA, ci);
+      copiaColor(world.hlBH, hi, world.hlsB, ci);
     }
     const bigDash = fcDash && c === fcDash;
     const wantSteer = bigDash || (p.enPlano && d2Cam < rangoVolante2 && nSt < 4);
@@ -8792,7 +8830,7 @@ function draw3d(dt, now) {
     r.visible = !!p && far > 0.25;
     if (p) { r.position.set(p.px, p.py + 0.4, p.pz); r.scale.setScalar(k * 3.9); }
   });
-  drawFlags(now, W, k); updateStartLights(); updatePitExitLight(W, k, now); updateTailRefl(list, k, updateLampRefl(W));
+  drawFlags(now, W, k); updateStartLights(); updatePitExitLight(W, k, now); updateTailRefl(list, k, updateLampRefl(W, fcDash ? pose.get(fcDash.id) : null));
   if (world.trackKit) {
     const top5 = sess.order ? sess.order().slice(0, 5).map((c) => ({ abrev: c.d.abrev, color: c.team.color }))
       : sess.cars.slice(0, 5).map((c) => ({ abrev: c.d.abrev, color: c.team.color }));
@@ -8820,8 +8858,8 @@ function draw3d(dt, now) {
           nube = Math.max(nube, rocio(dx * pp.fx + dz * pp.fz, dx * pp.sx + dz * pp.sz, o.caudal));
         }
         const objetivo = clamp(rainHere / 2.5 + nube * 0.72, 0, 0.92);
-        gotas = pp.gotas = nivelLente(pp.gotas ?? objetivo, objetivo, fc2.v, pp.simDt);
-        dirt = clamp(prev + pp.simDt * (0.16 * pp.gnd + fc2.v / 245000 - gotas * prev * 0.18), 0, 1);
+        gotas = pp.gotas = nivelLente(pp.gotas ?? objetivo, objetivo, pp.vDib, pp.simDt);
+        dirt = residuos(prev, pp.gnd, pp.vDib, gotas * 2 + nube, pp.simDt);
       } else if (pp) {
         pp.gotas = 0;
         dirt = pp.gar > 0.9 ? 0 : prev;

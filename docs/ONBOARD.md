@@ -136,3 +136,15 @@ Rama `mejora/onboard-fase4`, sobre la PR 420. Recuperación desde las ediciones 
 ### Verificación
 
 En la versión local del banco 3D de Chromium se forzaron situaciones temporales. En Monza, cámara Piloto y calidad 1, se comprobó el paso de 0 km/h en N a 234 km/h en sexta, el aviso ALA, la leva derecha y un perseguidor por espejo. En Spa, cámara A bordo y calidad mínima, forzar una caída de 252 a 76 km/h reveló que el margen de reducción de `gearFor` podía dejar retenida la séptima. Se limitó la retención a una marcha y se añadió una prueba. Al repetir la captura se observan segunda, 6970 RPM, leva izquierda accionada y GOM por desgaste trasero del 87 %. Los efectos de audio recibieron 21 m/s. Queda revisar en movimiento el contacto de los dedos con las levas, la fractura desde otro coche y la lectura del volante con la interfaz de carrera en móvil. El resultado final de la suite local completa no se pudo recuperar.
+
+## Fase 4 · acabados y rendimiento, puntos 6 a 10
+
+6. **Materiales.** Los bordes de carbono del habitáculo reciben anclajes con aro metálico filtrados por tamaño en pantalla. El barniz de la pintura, la humedad y el polvo modulan el brillo bajo los focos.
+7. **Frenos.** El calor visual de cada coche aumenta según la intensidad de frenado y la velocidad. Los discos pasan del rojo al naranja y se enfrían más rápido con aire o agua. Se separa la presión que comprime el neumático del calor residual. En repetición se usa la frenada registrada como aproximación.
+8. **Suciedad.** Los residuos se acumulan al rodar y aumentan al salirse de la pista. Se representan sobre la carrocería cercana y en los bordes de la lente. La lluvia limpia ambas superficies gradualmente y el garaje las restablece. La carrocería se actualiza aunque se siga a otro piloto.
+9. **Noche.** A bordo se calcula una dirección media con los focos próximos ya seleccionados para la pista. Cada contribución se atenúa hasta desaparecer a 40 m. Se omite la variación con movimiento reducido y en calidad mínima. En seco la selección adicional solo se activa si se necesitan reflejos en el coche.
+10. **Rendimiento.** La escritura de datos de librea y casco usa directamente los atributos de las instancias. Por cada coche visible se evita crear un array y dos o tres vistas temporales por fotograma. Los nuevos acabados no requieren mallas, texturas ni luces de Three adicionales.
+
+### Verificación y límites
+
+`tests/acabado-abordo.test.ts` cubre el calentamiento, la refrigeración, la limpieza, el paso del tiempo y la atenuación. Las cuatro comprobaciones se ejecutaron también en V8 sobre las funciones sin anotaciones de tipos. Pendiente comprobar la compilación WebGL en dispositivo, revisar en movimiento las transiciones nocturnas y comparar tiempos de fotograma y memoria con tráfico en seco y lluvia. No se han medido ganancias de FPS.
