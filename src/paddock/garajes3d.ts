@@ -51,7 +51,7 @@ export function monoplazasEstaticos(coches: CocheGaraje[], detalle = false) {
     const color2 = new THREE.Color(eq.librea?.color2 ?? eq.color2 ?? SECOND[eq.id] ?? "#eff2f5");
     geo.attributes.aCol2.setXYZ(i, color2.r, color2.g, color2.b);
     const indice = unicos.findIndex(e => e.id === eq.id);
-    geo.attributes.aCarData.setX(i, indice + (MATTE_TEAMS.has(eq.id) ? .1 : 0) + (i % 2) * .25);
+    geo.attributes.aCarData.setX(i, indice + (MATTE_TEAMS.has(eq.id) ? .125 : 0) + (i % 2) * .25);
     carrocerias.setMatrixAt(i, m);
     carrocerias.setColorAt(i, new THREE.Color(eq.color));
     anclajes.forEach(([x, z, w], j) => {
