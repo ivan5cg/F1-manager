@@ -55,6 +55,7 @@ import { crearCartelParcFerme, crearGeometriaCarrito, crearGeometriaEquipoGaraje
 import { equipacionDe } from "../paddock/equipaciones";
 import { Paralelos } from "./map3d/paralelos";
 import { chispasFondo, esIncidenteVisual, puntoDeToque, ruedaPinchada, sacudidaToque } from "./map3d/danos";
+import { contenerEnMuro, limiteMuro, margenCocheMuro, objetivoPercance, perfilSalida, rumboSalida, suavizarLateral } from "./map3d/percances";
 import { CLIP_POST, MAX_CLIPS, REC_T, interpolarFrame, recortarClip, resolverPuntoDesdeRec, ventanaReplay } from "./map3d/repeticion";
 import { buildTrackData, sampleTrack, lateralDe, pitCorridoOf, sitioCoche, arrAt as arrAtTrack, pitRampOf, pitBoxRampOf, pitLaneOffOf, pitCocheOf, pitDesnivelOf, pitTunnelYOf, pitCruceOf, pitLadoOf } from "./map3d/trazado";
 import { cargaTramos, tramosCargados } from "./map3d/tramosCircuito";
@@ -2005,6 +2006,19 @@ function buildWorld() {
     const k = i * 2 + (lado > 0 ? 1 : 0);
     if (Number.isNaN(muros[k])) muros[k] = distanciaDefensa(tramos, sample(i * T.ds, mkS()), lado);
     return muros[k];
+  };
+  // Coordenada lateral real con signo de la primera defensa medida desde el centro del asfalto (T.centro).
+  const murosPista = new Float64Array(n * 2).fill(NaN);
+  const barreraTramo = (i, lado) => {
+    if (!tramos.length) return NaN;
+    const idx = ((i % n) + n) % n, k = idx * 2 + (lado > 0 ? 1 : 0);
+    if (Number.isNaN(murosPista[k])) {
+      const q = sample(idx * T.ds, mkS()), c = T.centro ? T.centro[idx] : 0;
+      q.x += c * q.rx; q.z += c * q.rz;
+      const d = distanciaDefensa(tramos, q, lado);
+      murosPista[k] = d < 80 ? c + lado * d : Infinity;
+    }
+    return Number.isFinite(murosPista[k]) ? murosPista[k] : NaN;
   };
   /** Si el punto queda detrás de la defensa de la pista más cercana, que puede ser otro tramo que pasa al lado. sinMuro: qué decir donde no hay. */
   const trasMuro = (x,z,sinMuro=true) => {
@@ -5494,7 +5508,7 @@ function buildWorld() {
     const largo = mod(tun.s1 - tun.s0, T.L);
     cubiertas.push({ centro: mod(tun.s0 + largo / 2, T.L), radio: largo / 2, margen: Math.min(9, Math.max(1, largo / 3)), sombra: 1 });
   }
-  const curWorld = { cubiertas, tirantes, pianosVisibles, texturaContacto, all, trackKit, realPit, cityRoofs, brakeBoards, props, propsList, updateSausages, trees: treeMesh, treeMeshes: treeMesh ? [treeMesh] : [], sectores: [], townLights, sparkMesh, fists, chk, beams, towers, night, lampPos, debris, marsh, crane, blank, gant, glit, pitExitGroup, pitExitLitMat, pitExitGantry, pitEntryGroup, pitTrolleys, pitBoard, parcFermeGroup, parcFermeBoards, garageRigs, garageScreens, pitBoxMarks, pitBoxMarksW: -1, markMesh, posts, flags, scCar, scBar, road, cars, wheels, crewS, crewC, crewGuns, jacks, loose, puffs, blobs, spray, discs, rings, ghostRings, lamps, poles, halos, decals, steer, torso, carIdx, c2src: c2a.slice(), hlsA: hla, hlsB: hlb, hlA: CAR_LO.attributes.aHelm, hlB: CAR_LO.attributes.aHelm2, hlAH: CAR_GEO.attributes.aHelm, hlBH: CAR_GEO.attributes.aHelm2, carsHi, wheelsHi, col2: CAR_LO.attributes.aCol2, livSrc, carData: CAR_LO.attributes.aCarData, col2H: CAR_GEO.attributes.aCol2, carDataH: CAR_GEO.attributes.aCarData, brakeH, brakeL, wheelFxH, wheelFxL, cell: dg.attributes.aCell };
+  const curWorld = { cubiertas, tirantes, pianosVisibles, texturaContacto, barreraTramo, all, trackKit, realPit, cityRoofs, brakeBoards, props, propsList, updateSausages, trees: treeMesh, treeMeshes: treeMesh ? [treeMesh] : [], sectores: [], townLights, sparkMesh, fists, chk, beams, towers, night, lampPos, debris, marsh, crane, blank, gant, glit, pitExitGroup, pitExitLitMat, pitExitGantry, pitEntryGroup, pitTrolleys, pitBoard, parcFermeGroup, parcFermeBoards, garageRigs, garageScreens, pitBoxMarks, pitBoxMarksW: -1, markMesh, posts, flags, scCar, scBar, road, cars, wheels, crewS, crewC, crewGuns, jacks, loose, puffs, blobs, spray, discs, rings, ghostRings, lamps, poles, halos, decals, steer, torso, carIdx, c2src: c2a.slice(), hlsA: hla, hlsB: hlb, hlA: CAR_LO.attributes.aHelm, hlB: CAR_LO.attributes.aHelm2, hlAH: CAR_GEO.attributes.aHelm, hlBH: CAR_GEO.attributes.aHelm2, carsHi, wheelsHi, col2: CAR_LO.attributes.aCol2, livSrc, carData: CAR_LO.attributes.aCarData, col2H: CAR_GEO.attributes.aCol2, carDataH: CAR_GEO.attributes.aCarData, brakeH, brakeL, wheelFxH, wheelFxL, cell: dg.attributes.aCell };
   curWorld.finos = all.filter((o) => o.userData?.tramoLocal && o.castShadow);
   world = curWorld;
   applyEditorLayers();
@@ -6263,20 +6277,45 @@ const fxDur = (fx) => (fx.k === "crash" ? WRECK_T : fx.k === "lock" ? 0.9 : clam
 function fxShape(p) {
   const t = p.fxTau, D = p.fxDur, back = 1 - sstep(D - 2.4, D, t);
   switch (p.fxK) {
-    case "off": return [sstep(0, 1.1, t) * back, 0.2 * Math.sin(t * 2.6) * sstep(0, 0.6, t) * back];
+    case "off": return [perfilSalida(t, D), 0];
     case "spin": { const e = 1 - (1 - Math.min(1, t / 2.0)) ** 2.2; return [sstep(0.1, 1.5, t) * back * 0.85, -p.fxSide * Math.PI * 2 * e]; }
     case "lock": return [0.12 * Math.sin(Math.PI * Math.min(1, t / D)), 0.04 * Math.sin(t * 9)];
-    case "crash": return [sstep(0, 0.9, t), -p.fxSide * (0.7 + 1.1 * p.fxH) * sstep(0, 0.9, t)];
+    case "crash": return [sstep(0, 0.9, t), -p.fxSide * (0.55 + 0.85 * p.fxH) * sstep(0, 0.9, t)];
   }
   return [0, 0];
 }
-/** Hasta dónde se va: escapatoria de grava si la hay, si no la hierba; en los urbanos, rozando el muro. */
-function fxLat(p, W) {
-  const i = Math.min(T.n - 1, Math.floor(mod(p.s, T.L) / T.ds)), sg = p.fxSide, r = (sg === T.PS ? T.rP : T.rO)[i], c = lateralDe(T, p.s, 0, W), wr = (lateralDe(T, p.s, 1, W) - c) / W, k = carK(W);
-  if (p.fxK === "crash") return c + sg * ((T.SH - 0.08) * W * wr + r - 1.3 * k);
-  if (T.street) return c + sg * 0.84 * W * wr;
-  if (r > 3) return c + sg * (1.3 * W * wr + Math.min(r, 18) * 0.45 + 0.6 * k);
-  return c + sg * 1.18 * W * wr;
+/** Coordenada lateral con signo de la barrera más cercana en el lado `sg` (unidades `W`), usando defensas reales si existen. */
+function barreraEn(s, sg, W) {
+  const i = Math.min(T.n - 1, Math.floor(mod(s, T.L) / T.ds));
+  const c = lateralDe(T, s, 0, W), wr = (lateralDe(T, s, 1, W) - c) / W;
+  const r = (sg === T.PS ? T.rP : T.rO)[i];
+  let muroReal = NaN;
+  if (world?.barreraTramo) {
+    for (let d = -1; d <= 1; d++) {
+      const m = world.barreraTramo(i + d, sg);
+      if (Number.isFinite(m)) {
+        if (!Number.isFinite(muroReal) || (sg > 0 ? m < muroReal : m > muroReal)) muroReal = m;
+      }
+    }
+  }
+  return limiteMuro(c, wr, T.SH, r, muroReal, sg, W_REAL, W);
+}
+/** Hasta dónde se va: escapatoria real sin atravesar la barrera; en los urbanos, rozando el muro. */
+function fxLat(p, W, tipoOverride) {
+  const i = Math.min(T.n - 1, Math.floor(mod(p.s, T.L) / T.ds)), sg = p.fxSide, r = (sg === T.PS ? T.rP : T.rO)[i];
+  const c = lateralDe(T, p.s, 0, W), wr = (lateralDe(T, p.s, 1, W) - c) / W, k = carK(W);
+  const tipo = tipoOverride ?? p.fxK ?? "off";
+  return objetivoPercance({
+    tipo,
+    cCentro: c,
+    medioW: W * wr,
+    rProc: r,
+    limLado: barreraEn(p.s, sg, W),
+    sg,
+    street: T.street,
+    k,
+    yawObjetivo: tipo === "crash" ? 0.55 + 0.85 * (p.fxH ?? 0.5) : undefined,
+  });
 }
 /** ¿Pisa grava (1), hierba (0,5), escapatoria pintada (0,3) o nada? */
 function fxGround(p, W, l0) {
@@ -6511,6 +6550,7 @@ function resetReplayFx() {
   parts.n = 0;
   sparks.n = 0;
   for (const r of toques) r.humoT = -1;
+  for (const p of pose.values()) { p.fxLatCur = undefined; p.fxVLat = 0; }
 }
 /** Lista de incidentes reproducibles, del más reciente al más antiguo (clips congelados o cubiertos por rec). */
 function listIncidents() {
@@ -6778,16 +6818,28 @@ function updatePoses(dtReal) {
     if (fx && tau >= 0 && tau < fxDur(fx)) {
       if (p.fxRef !== fx) {
         p.fxRef = fx;
+        p.fxLatCur = undefined; p.fxVLat = 0;
         // Si aún se estaba incorporando, el golpe parte del coche que se veía, no de la posición
         // que ya había alcanzado en la simulación. También los restos se quedan en ese punto.
         if (fx.k === "crash") p.sGolpe = !jump && dtLat >= 0 && dtLat < 0.5 && tau <= dtLat + 0.001
           ? sAnterior + vAnterior * Math.max(0, dtLat - tau) : c.s;
         const kap = arrAt(track.curv, c.s);
-        p.fxSide = Math.abs(kap) > 0.002 ? (kap > 0 ? 1 : -1) : (c.id & 1 ? 1 : -1);
+        if (fx.k === "off" && (c.offWide?.side === 1 || c.offWide?.side === -1)) {
+          p.fxSide = c.offWide.side;
+        } else if (Math.abs(kap) > 0.002) {
+          p.fxSide = kap > 0 ? 1 : -1;
+        } else {
+          const cPista = lateralDe(T, p.s, 0, W_REAL);
+          const espDer = barreraEn(p.s, 1, W_REAL) - cPista;
+          const espIzq = cPista - barreraEn(p.s, -1, W_REAL);
+          p.fxSide = Math.abs(espDer - espIzq) > 1.5 ? (espDer > espIzq ? 1 : -1) : (c.id & 1 ? 1 : -1);
+        }
         p.fxW = hash2(c.id * 3.7, fx.t) > 0.5 ? 0 : 1; p.fxH = hash2(fx.t, c.id);
       }
       p.fxK = fx.k; p.fxTau = tau; p.fxDur = fxDur(fx);
       if (fx.k === "crash") p.b = null, p.enBoxes = false, p.gar = 0, p.s = p.sGolpe + 24 * (1 - Math.exp(-tau / 0.45));
+    } else {
+      p.fxLatCur = undefined; p.fxVLat = 0;
     }
     p.tn = tNow; p.w = sess.wall - falta;
     list.push(p);
@@ -6904,9 +6956,32 @@ function placeCars(list, W, kScale = carK(W)) {
     if (p.enBoxes && !p.rp) { ponEnBoxes(p, W, far); continue; }
     sample(p.s, p);
     let l0 = lateralDe(T, p.s, latAt(p, p.s, W, far), W);
+    const lBase = l0;
     p.yaw = 0; p.gnd = 0;
     p.yUp = 0;
-    if (p.fxK) { const [o, yw] = fxShape(p); l0 += (fxLat(p, W) - l0) * o; p.yaw = yw; p.gnd = fxGround(p, W, l0); }
+    if (p.fxK) {
+      const [o, yw] = fxShape(p);
+      const lObj = lBase + (fxLat(p, W) - lBase) * o;
+      if (p.fxK === "off" && !p.rp) {
+        const limDer = barreraEn(p.s, 1, W), limIzq = barreraEn(p.s, -1, W);
+        const lPrev = Number.isFinite(p.fxLatCur) ? p.fxLatCur : lBase;
+        const dtPaso = p.simDt ?? 0;
+        const maxVel = 6.2 * (W / W_REAL);
+        l0 = suavizarLateral(lPrev, lObj, dtPaso, maxVel);
+        l0 = contenerEnMuro(l0, limDer, limIzq, margenCocheMuro(0.25, kScale));
+        if (dtPaso > 0.001 && dtPaso < 0.5) {
+          const vInst = ((l0 - lPrev) / dtPaso) * (W_REAL / W);
+          const alphaV = 1 - Math.exp(-dtPaso / 0.14);
+          p.fxVLat = (p.fxVLat ?? 0) + (vInst - (p.fxVLat ?? 0)) * alphaV;
+        }
+        p.gnd = fxGround(p, W, l0);
+        p.yaw = rumboSalida(p.fxVLat ?? 0, p.vDib ?? p.c?.v ?? 25, p.gnd, p.fxSide, p.fxTau, p.fxDur);
+        l0 = contenerEnMuro(l0, limDer, limIzq, margenCocheMuro(p.yaw, kScale));
+        p.fxLatCur = l0;
+      } else {
+        l0 = lObj; p.yaw = yw; p.gnd = fxGround(p, W, l0);
+      }
+    }
     if (p.fxK === "crash") {
       // la grúa lo levanta, lo pasa por encima de la barrera y lo deja detrás
       const t = p.fxTau, us = Math.max(1, W / W_REAL);
@@ -6914,10 +6989,11 @@ function placeCars(list, W, kScale = carK(W)) {
       l0 += p.fxSide * sstep(74, 94, t) * 7 * us;
     }
     // averiado: apartado fuera de la pista, al otro lado de los boxes
-    if (p.b?.arcen) { p.fxSide = -T.PS; l0 += (fxLat(p, W) - l0) * p.b.arcen; }
+    if (p.b?.arcen) { p.fxSide = -T.PS; l0 += (fxLat(p, W, "arcen") - l0) * p.b.arcen; }
     if (p.rp) { l0 = p.rp.l * W * arrAt(T.wr, p.s); p.yaw = p.rp.yaw; p.gnd = p.rp.gnd; p.yUp = p.rp.yUp * Math.max(1, W / W_REAL); }
     // sacudida física amortiguada en toques y choques (en directo y en repetición)
     p.impactPitch = 0;
+    let huboToque = false;
     const tRef = replay ? replay.t : p.tn;
     for (let j = toques.length - 1; j >= 0; j--) {
       const r = toques[j];
@@ -6935,7 +7011,12 @@ function placeCars(list, W, kScale = carK(W)) {
       l0 += sac.dLat * (W / W_REAL);
       p.yaw += sac.yaw;
       p.impactPitch += sac.cabeceo;
+      huboToque = true;
       break;
+    }
+    if (!p.rp && !p.enBoxes && !(p.yUp > 0.05) && !(p.fxK === "crash" && p.fxTau >= 60) && (p.fxK || p.b?.arcen || huboToque)) {
+      l0 = contenerEnMuro(l0, barreraEn(p.s, 1, W), barreraEn(p.s, -1, W), margenCocheMuro(p.yaw, kScale));
+      if (p.fxK === "off") p.fxLatCur = l0;
     }
     p.l0 = l0;
     const bk = arrAt(T.bank, p.s);
@@ -7765,7 +7846,7 @@ function crashScene(p, c, k, W) {
   }
   sample(p.s, _cq);
   const h = Math.hypot(_cq.tx, _cq.tz) || 1, tx = _cq.tx / h, tz = _cq.tz / h, rx = _cq.rx * sg, rz = _cq.rz * sg;
-  const barrier = (T.SH - 0.08) * W * wr + (sg === T.PS ? T.rP : T.rO)[Math.min(T.n - 1, Math.floor(mod(p.s, T.L) / T.ds))];
+  const barrier = Math.max(W * wr, sg * barreraEn(p.s, sg, W));
   const at = (lat, along, y, yaw, mesh, idx, scl) => {
     const L = sg * lat, cy = Math.cos(yaw), sy = Math.sin(yaw);
     // ejes: x a lo largo de la pista, z hacia fuera (lado del accidente)
