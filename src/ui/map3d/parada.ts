@@ -82,6 +82,8 @@ export interface Mecanico {
   fase: number;
   /** Velocidad de desplazamiento (m/s) para que la zancada acompañe al movimiento sin deslizar. */
   v: number;
+  /** Flexión al arrodillarse o al acercar el neumático al buje. */
+  flexion?: number;
 }
 const NADA = -99;
 /**
@@ -98,23 +100,31 @@ export function mecanicos(T: TiemposParada, t: number, lado: number, boca: numbe
     turno: number,
     rol: RolMecanico,
     accion: number,
-    faseExtra = 0
+    faseExtra = 0,
+    flexion = 0
   ) => {
     const en = (tt: number): [number, number] => {
       const [x, z] = sitio(tt);
       return [x, boca + (z - boca) * fuera(T, tt, turno, quedan, estaban)];
     };
-    const [x, z] = en(t), [x0, z0] = en(t - 0.05), v = Math.hypot(x - x0, z - z0) / 0.05, corre = v > 0.65;
+    const [x, z] = en(t), [x0, z0] = en(t - 0.05), v = Math.hypot(x - x0, z - z0) / 0.05;
+    // Un paso lateral en el puesto no debe interrumpir el trabajo de las manos.
+    const viaje = fuera(T, t, turno, quedan, estaban);
+    const corre = viaje < 1 && v > 0.65;
+    const carga = (rol === "vieja" || rol === "nueva") && accion > 0;
+    const recorrido = Math.abs(z - boca);
+    const rodilla = agachado ? sstep(-0.32, 0.12, t) * (1 - sstep(T.baja, T.baja + 0.4, t)) : 0;
     const dentro = Math.abs(z - boca) < 0.05;
     r.push({
       x: dentro ? NADA : x,
       z,
-      giro: corre ? Math.atan2(-(z - z0), x - x0) : mira,
-      agachado: agachado && !corre && t > -0.15 && t < T.baja + 0.15,
+      giro: corre && !carga ? Math.atan2(-(z - z0), x - x0) : mira,
+      agachado: rodilla > 0,
+      flexion: agachado ? rodilla : flexion,
       corre,
       rol,
-      accion: corre ? 0 : accion,
-      fase: t * (corre ? Math.max(6, v * 3.4) : 10) + turno * 11 + faseExtra,
+      accion: corre && !carga ? 0 : accion,
+      fase: (corre || carga ? recorrido * 3.8 : t * 10) + turno * 11 + faseExtra,
       v,
     });
   };
@@ -132,7 +142,7 @@ export function mecanicos(T: TiemposParada, t: number, lado: number, boca: numbe
     }, (s * Math.PI) / 2, false, s === lado ? 0.14 : 0.18, "estabilizador", acer, s + 3);
   }
   // jefe de parada / spotter junto al pórtico: vigila la calle y levanta la mano al dar verde
-  pon(() => [2.55, lado * 2.25], Math.PI * 0.72 * lado, false, 0.05, "spotter", t >= T.dura - 0.12 && t < T.dura + 1.5 ? 1 : 0, 5);
+  pon(() => [2.55, lado * 2.25], Math.PI * 0.72 * lado, false, 0.05, "spotter", sstep(T.dura - 0.26, T.dura - 0.08, t) * (1 - sstep(T.dura + 0.65, T.dura + 1, t)), 5);
   // cambio de morro (solo si hay alerón dañado)
   if (T.morro) {
     const enMorro = sstep(T.morro[0] - 0.25, T.morro[0] + 0.1, t) * (1 - sstep(T.morro[1] - 0.1, T.morro[1] + 0.25, t));
@@ -144,20 +154,20 @@ export function mecanicos(T: TiemposParada, t: number, lado: number, boca: numbe
     const [r0, r1, r2, r3, r4] = T.ruedas[i];
     // pistola: vibra al aflojar [r0..r1] y al apretar [r3..r4]; al terminar [r4..T.dura] levanta la mano
     const dispara = (t >= r0 && t <= r1 + 0.08) || (t >= r3 - 0.04 && t <= r4 + 0.06) ? 1 : 0;
-    const listo = t > r4 + 0.06 && t < T.dura + 0.3 ? -1 : 0;
+    const listo = -sstep(r4 + 0.06, r4 + 0.22, t) * (1 - sstep(T.baja, T.baja + 0.25, t));
     pon((tt) => [x, z + sg * (0.62 + atras(T, tt, sg, lado))], mira, true, turno, "pistola", dispara || listo, i * 2.3);
     // se lleva la vieja: sujeta la rueda desde que se desacopla (r1) y se aparta hacia atrás
-    const llevaVieja = t >= r1 - 0.05 ? 1 : 0;
+    const llevaVieja = sstep(r1 - 0.22, r1, t);
     pon((tt) => {
       const pasoIn = sstep(r1 - 0.15, r1 + 0.15, tt) * (1 - sstep(r2, r2 + 0.3, tt));
       return [x - 0.82 + 0.32 * pasoIn, z + sg * (1.36 - 0.28 * pasoIn + atras(T, tt, sg, lado))];
-    }, mira, false, turno + 0.1, "vieja", llevaVieja, i * 3.1);
+    }, mira, false, turno + 0.1, "vieja", llevaVieja, i * 3.1, llevaVieja * (1 - sstep(r2, r2 + 0.35, t)));
     // trae la nueva: la lleva en brazos hasta que queda asentada (r3) y da un paso hacia el buje al montarla
-    const llevaNueva = t < r3 + 0.04 ? 1 : 0;
+    const llevaNueva = 1 - sstep(r3, r3 + 0.24, t);
     pon((tt) => {
       const pasoIn = sstep(r2 - 0.1, r2 + 0.18, tt) * (1 - sstep(r3, r3 + 0.28, tt));
       return [x + 0.82 - 0.32 * pasoIn, z + sg * (1.36 - 0.28 * pasoIn + atras(T, tt, sg, lado))];
-    }, mira, false, turno + 0.2, "nueva", llevaNueva, i * 4.7);
+    }, mira, false, turno + 0.2, "nueva", llevaNueva, i * 4.7, sstep(r2, r3, t) * llevaNueva);
   });
   return r.filter((m) => m.x !== NADA);
 }

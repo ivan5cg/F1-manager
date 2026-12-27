@@ -100,12 +100,15 @@ test("gestos: en un corrillo habla uno a la vez, se turnan y quien habla mira a 
 
 test("gestos: la cabeza busca al interlocutor sin pasarse ni mirar hacia atrás", () => {
   assert.equal(giroCabeza(0), 0);
-  assert.ok(Math.abs(giroCabeza(0.5) - 0.45) < 1e-9);
-  assert.equal(giroCabeza(2), 1.15);
-  assert.equal(giroCabeza(-2), -1.15);
+  assert.ok(giroCabeza(0.5) > 0.25 && giroCabeza(0.5) < 0.35);
+  for (let a = 0; a <= Math.PI; a += 0.01) {
+    assert.ok(Math.abs(giroCabeza(a)) <= 0.61);
+    assert.ok(Math.abs(giroCabeza(a) + giroCabeza(-a)) < 1e-9);
+    assert.ok(Math.abs(giroCabeza(a) - giroCabeza(a + 0.01)) < 0.012);
+  }
   assert.equal(giroCabeza(Math.PI), 0);
   // Ángulos fuera de ±π se normalizan
-  assert.ok(Math.abs(giroCabeza(0.5 + Math.PI * 2) - 0.45) < 1e-9);
+  assert.ok(Math.abs(giroCabeza(0.5 + Math.PI * 2) - giroCabeza(0.5)) < 1e-9);
 });
 
 test("gestos: el flash salta unas pocas veces por disparo y muy poco tiempo", () => {

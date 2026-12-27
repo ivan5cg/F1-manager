@@ -165,3 +165,26 @@ describe("Personajes v2 · Base humana MPFB2 y 2 LODs (PLAN-PERSONAJES-V2.md, fa
     assert.equal(inf[dict.sonrisa], eSonrisa.sonrisa);
   });
 });
+
+it("los ciclos de marcha, conversación y taller vuelven a la postura inicial sin saltos", async () => {
+  // @ts-expect-error Three no distribuye tipos para este cargador en la versión del juego.
+  const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+  const { prepararClipsV2 } = await import("../src/paddock/animacionesV2");
+  const archivo = fs.readFileSync("public/assets/paddock/personajes/v2/animaciones.glb");
+  const modelo = await new GLTFLoader().parseAsync(Uint8Array.from(archivo).buffer, "");
+  const fuentes = new Map<string, any>();
+  for (const clip of modelo.animations) fuentes.set(clip.name, clip);
+  fuentes.set("andar_formal", fuentes.get("andar"));
+  const clips = prepararClipsV2(fuentes, modelo.scene);
+  for (const nombre of ["andar", "andar_formal", "hablar_explica", "hablar_enfatico", "mecanico", "agachado"]) {
+    const clip = clips.get(nombre);
+    assert.ok(clip);
+    for (const pista of clip.tracks) {
+      const v = pista.values, n = pista.getValueSize();
+      assert.ok(v.every(Number.isFinite), nombre + " " + pista.name);
+      for (let i = 0; i < n; i++) {
+        assert.ok(Math.abs(v[i] - v[v.length - n + i]) < 1e-5, nombre + " " + pista.name);
+      }
+    }
+  }
+});
