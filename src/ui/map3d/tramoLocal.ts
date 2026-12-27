@@ -179,6 +179,10 @@ export function crearTramo(datos: Perfil) {
 
 /** Cuánta luz de los focos recoge cada capa de noche: lo mismo que su equivalente del circuito normal (`shaders.ts`). */
 const LUZ_FOCOS: Record<string, number> = { pista: .55, parrilla: .55, escapatorias: .42, pintura: .42, pianos: .32 };
+// Mantener un programa compartido para las capas con la misma iluminación.
+const ACABADO_LOCAL: Record<string, number> = {
+  pianos: 1, grava: 2, hierba: 3, terreno: 3, tierra: 4, barreras: 5, vallas: 6,
+};
 const luzFocos = (capa: string) => (LUZ_FOCOS[capa] ?? .2).toFixed(2);
 
 function montar(datos: Perfil, THREE: any, agregar: (objeto: any) => void, cx: number, cy: number,
@@ -229,17 +233,39 @@ function montar(datos: Perfil, THREE: any, agregar: (objeto: any) => void, cx: n
     // Los mapas de detalle del juego empaquetan la luminosidad en el canal rojo.
     m.onBeforeCompile = (shader: any) => {
       shader.uniforms.detalle = texturas[textura];
+      shader.uniforms.tipoLocal = { value: ACABADO_LOCAL[capa] ?? 0 };
       shader.uniforms.uFlood = focos;
       shader.uniforms.grano = { value: new THREE.Vector2(escala, intensidad) };
-      shader.vertexShader = "varying vec2 plano;\n" + shader.vertexShader.replace(
-        "#include <begin_vertex>", "#include <begin_vertex>\n plano = position.xz;");
-      shader.fragmentShader = "varying vec2 plano; uniform sampler2D detalle; uniform vec2 grano; uniform float uFlood;\n" +
+      shader.vertexShader = "varying vec2 plano; uniform float tipoLocal;\n" + shader.vertexShader.replace(
+        "#include <begin_vertex>", "#include <begin_vertex>\n plano = position.xz; if (tipoLocal >= 5.0 && abs(normal.y) < 0.6) plano = vec2(dot(position.xz, vec2(-normal.z, normal.x)), position.y);");
+      shader.fragmentShader = "varying vec2 plano; uniform sampler2D detalle; uniform float tipoLocal; uniform vec2 grano; uniform float uFlood;\n" +
         shader.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>
           vec2 uvLocal = plano / grano.x;
-          float fino = texture2D(detalle, uvLocal).r;
+          vec3 muestraLocal = texture2D(detalle, uvLocal).rgb;
+          float fino = muestraLocal.r;
+          float cercaLocal = 1.0 - smoothstep(.028, .22, length(fwidth(plano)));
           float medio = texture2D(detalle, mat2(.8,.6,-.6,.8)*uvLocal*.24).r;
           float amplio = texture2D(detalle, uvLocal*.067).r;
           diffuseColor.rgb *= max(.35, 1. + grano.y * (fino + .75*medio + .55*amplio - 1.15));
+          if (tipoLocal == 1.0) {
+            float desgaste = smoothstep(.57, .78, fino + .35 * (medio - .5)) * cercaLocal;
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.19, .17, .15), .76 * desgaste);
+          } else if (tipoLocal == 2.0) {
+            diffuseColor.rgb *= 1. + cercaLocal * (.32 * (smoothstep(.54,.78,fino) - .25) + .065 * sin(plano.x * 17. + plano.y * 12. + medio));
+          } else if (tipoLocal == 3.0) {
+            float ralo = smoothstep(.54, .78, medio + .32 * (fino - .5));
+            diffuseColor.rgb *= mix(vec3(1.), vec3(1.38,.92,.72), cercaLocal * ralo);
+          } else if (tipoLocal == 4.0) {
+            diffuseColor.rgb *= 1. + .09 * cercaLocal * sin(dot(plano, vec2(3.1,11.6)) + 6. * medio);
+          } else if (tipoLocal >= 5.0) {
+            float roce = smoothstep(.58,.8, medio + .32 * (fino - .5));
+            diffuseColor.rgb *= 1. - cercaLocal * roce * (tipoLocal == 5.0 ? .31 : .16);
+          }
+        `).replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+          if (tipoLocal > 0. && tipoLocal < 5.) {
+            vec2 relieveLocal = (muestraLocal.gb - .5) * cercaLocal * (tipoLocal == 1. ? .62 : .95);
+            normal = normalize(normal + mat3(viewMatrix) * vec3(relieveLocal.x, 0., relieveLocal.y));
+          }
         `).replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * uFlood * ${luzFocos(capa)};`);
     };
     m.customProgramCacheKey = () => "tramo" + luzFocos(capa);

@@ -70,3 +70,27 @@ Tras el ajuste de tamaño se verificaron los reflejos en ambas orientaciones. En
 La suite general terminó con 89 pruebas superadas y ninguna omitida. Se inició en f4093e3, antes del ajuste de legibilidad y humedad de 7c4cd8a. Las comprobaciones específicas y las capturas finales se realizaron con ese ajuste incluido.
 
 Al integrar la PR 414 con la optimización de audio de la PR 411 se conservó la creación diferida de los efectos. Chromium verificó la transición a bordo y la posición estéreo de tres motores y un piano. Pasaron de nuevo los tipos, los cinco archivos de pruebas específicas y la compilación.
+
+## Fase 3 · superficies del circuito, puntos 1 a 5
+
+Rama `mejora/superficies-circuito`. El trabajo afecta a los materiales compartidos de `src/ui/map3d/shaders.ts` y la selección de arena en `src/ui/map3d.ts`. Se conservan las mallas, las texturas existentes, las alturas de contacto y la simulación.
+
+1. **Asfalto.** Las juntas coinciden con el cambio de lote. Hay reparaciones localizadas de bordes irregulares con distinta rugosidad y sellado. Las calidades normales incorporan fisuras. El material HD conserva su propia red de grietas.
+2. **Goma y frenadas.** Las marcas de bloqueo siguen la anchura del eje delantero, con 83 cm a cada lado de la línea. La densidad y el contraste de los restos de goma fuera de ella dependen de la goma de la sesión. Se atenúan al perder resolución.
+3. **Pianos.** Las crestas y juntas reciben relieve mediante normales de iluminación. La pintura desgastada deja ver hormigón de acabado más rugoso, también en mojado. Se conserva el perfil de contacto de las ruedas.
+4. **Escapatorias.** Las franjas de césped varían en densidad. La grava combina surcos y piedras claras. Las ondulaciones de arena se reservan para arcenes áridos fuera de zonas urbanas. La humedad modifica color y brillo.
+5. **Protecciones.** Se diferencian tornillos del guardarraíl, anclajes del hormigón, cinchas de neumáticos y nervios de bloques Tecpro. Hay roces cerca de las ruedas y grapas en el vallado. El filtrado de la malla considera la proyección horizontal y vertical.
+
+No se añaden llamadas de dibujo ni texturas. El cálculo adicional por píxel requiere medir la fluidez en móviles físicos.
+
+### Comprobación de las superficies
+
+La intensidad de frenada y el indicador de curva comparten un atributo de la pista. Se separan por vértice para que la interpolación entre una recta y una curva no invente zonas de frenada. Las marcas dinámicas de los incidentes siguen a cargo del sistema existente.
+
+El banco de pruebas usa la cámara a bordo en seco, a las 14 h y con goma 0,82. Revisar Spa, Baréin y Monza. Para comprobar los bordes, situar una cámara de prueba a 1,08 m de altura, dos metros antes de un piano ancho y mirando hacia su borde. Las modificaciones del banco solo se aplican en memoria.
+
+En las capturas cercanas de Monza se detectó una cuadrícula demasiado regular en los restos de goma. Se ajustaron la agrupación, el tamaño y el alargamiento de cada fragmento. Los tramos reconstruidos usan materiales propios de `src/ui/map3d/tramoLocal.ts` fuera de la calzada. Se reutilizan sus tres lecturas de textura para el desgaste de los pianos, la grava, la hierba, la tierra y las defensas. En las caras verticales la proyección incorpora la altura para que el detalle no se estire desde el suelo.
+
+Chromium completó las vistas a bordo de Spa, Monza y Baréin en calidad 0, 1 y 2 respectivamente. Se revisó aparte el primer piano reconstruido de Monza y de Baréin mediante `?tramos=monza` y `?tramos=bahrein`, con una cámara próxima a la superficie. Se aprecia el hormigón bajo las zonas desconchadas. Estas pruebas estáticas en software no miden FPS ni cubren todas las curvas.
+
+Pasaron las 89 pruebas generales. La suite empezó antes de los ajustes finales de interpolación, goma y tramos. Con el código final se comprobaron tipos, compilación y cinco archivos de pruebas (reconstrucción, dinámica visual, trazada 3D, contacto con el terreno y clima visual). Vite mantiene el aviso de paquetes de más de 500 kB.

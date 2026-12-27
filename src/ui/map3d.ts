@@ -408,7 +408,7 @@ const U = {
   uTails: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) }, uNT: { value: 0 }, // luz trasera en mojado
   uAgua: { value: aguaTex }, // agua de la pista a lo largo de la vuelta: R en la trazada, G fuera, B acumulación en badenes
   uLampK: { value: 0 }, // brillo de farolas y focos en mojado
-  uSlopeCol: { value: new THREE.Color(0x575247) }, uDry: { value: 0.35 }, uMow: { value: 1 }, // bioma del circuito
+  uSlopeCol: { value: new THREE.Color(0x575247) }, uArena: { value: 0 }, uDry: { value: 0.35 }, uMow: { value: 1 }, // bioma del circuito
   uHiQ: { value: 0 }, // 1 con calidad 2 o 3: interiores detrás de los cristales
   uDay: { value: 1 }, // luz de día que entra por las ventanas (0 de noche, menos con nubes)
   uCloudShade: { value: 0.32 }, // fuerza de la sombra de nubes en suelo y pista (baja de noche o con nublado cerrado)
@@ -2082,6 +2082,7 @@ function buildWorld() {
   paintTrackAds(vis.adBrands);
   const bio = BIOMES[vis.biome] || BIOMES.bosque;
   U.uSlopeCol.value.setHex(bio.slope);
+  U.uArena.value = bio.arid && !street ? 1 : 0;
   U.uDry.value = bio.dry;
   U.uMow.value = bio.mow;
   U.uKerbA.value.setHex(vis.kerbs[0]);

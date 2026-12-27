@@ -17,22 +17,27 @@ uniform float uW, uS;
 #ifdef AGUA_TEXTURA
 uniform sampler2D uAgua; uniform float uL;
 #endif
-varying float vU, vV, vWet, vWetOff, vAcum, vKerb, vDash, vLine, vWY, vWidth; varying vec3 vEdge; varying vec2 vXZ, vSide;
+varying float vU, vV, vWet, vWetOff, vAcum, vFrenada, vKerb, vDash, vLine, vWY, vWidth; varying vec3 vEdge; varying vec2 vXZ, vSide;
 `;
 
 export const RIB_VB = `
 vec3 transformed = position + aSide * (uW * aGeo.x * aWr + aGeo.y);
 transformed.y += aGeo.z * (aGeo.z > 0.0 ? uS : 1.0);
 vWidth = uW * aWr; vU = aU; vV = aV; vAcum = 0.0; vWet = 0.0; vWetOff = 0.0; vKerb = aKerb; vDash = aDash; vLine = aLine; vEdge = aEdge; vXZ = transformed.xz; vWY = transformed.y; vSide = aSide.xz;
+#if RMODE == 1
+// El entero señala la curva. Separar la frenada antes de interpolar evita bandas falsas.
+vKerb = step(0.5, aKerb);
+vFrenada = clamp((aKerb - vKerb) / 0.45, 0.0, 1.0);
+#endif
 #ifdef AGUA_TEXTURA
 vec3 agua = texture2D(uAgua, vec2(aV / uL, 0.5)).rgb; vAcum = agua.b; vWet = agua.x; vWetOff = agua.y;
 #endif
 `;
 
 export const RIB_FH = `` + GLSL_NOISE + `
-uniform float uGoma;
+uniform float uGoma, uArena;
 uniform float uW, uDetail, uL, uFlood, uTexR, uTime, uNL, uNT, uLampK, uDry, uMow, uTacDrs, uTacWet, uSkyNight, uKerbN, uRunPat, uCloudShade, uCajon; uniform vec3 uBoxes, uYel, uSlopeCol, uSkyZen, uSkyHor, uSkySun, uSkySunCol, uSkyCloud, uKerbA, uKerbB, uKerbC, uBarA, uBarB, uRunAcc; uniform vec4 uLamps[16], uTails[6]; uniform sampler2D uCloud, uAds, uDet, uRock;
-varying float vU, vV, vWet, vWetOff, vAcum, vKerb, vDash, vLine, vWY, vWidth; varying vec3 vEdge; varying vec2 vXZ, vSide;
+varying float vU, vV, vWet, vWetOff, vAcum, vFrenada, vKerb, vDash, vLine, vWY, vWidth; varying vec3 vEdge; varying vec2 vXZ, vSide;
 `;
 
 export const RIB_FB = `
@@ -70,38 +75,73 @@ float cloudS = climaPista.g;
     col *= 1.0 - 0.42 * bet; rough -= 0.22 * bet;
   #endif
   #if RMODE == 1
+    // Juntas al cambiar de lote y reparaciones locales con bordes sellados.
     float patchCoord = vV / 115.0 + 0.35 * sin(vV * 0.009);
     float patchT = h21(vec2(floor(patchCoord), 19.3));
-    float patchSeam = (1.0 - smoothstep(0.0, 0.010, abs(fract(patchCoord) - 0.5) * 2.0)) * detFade * uDetail;
+    float patchSeam = (1.0 - smoothstep(0.0, 0.010, min(fract(patchCoord), 1.0 - fract(patchCoord)) * 4.0)) * detFade * uDetail;
     col *= (0.95 + 0.10 * patchT) * mix(vec3(1.0), vec3(0.96, 0.98, 1.03), step(0.55, patchT) * 0.45);
     col *= 1.0 - 0.14 * patchSeam;
     rough += (patchT - 0.5) * 0.05;
+    float cerca = detFade * uDetail;
+    if (cerca > 0.01) {
+      // Una zona candidata por tramo. Los límites se miden en metros.
+      float tramo = floor(vV / 47.0);
+      float semilla = h21(vec2(tramo, floor(uL)));
+      float ladoM = vU * vWidth;
+      if (semilla > 0.57) {
+        float eje = (h21(vec2(tramo, 7.3)) - 0.5) * vWidth * 1.36;
+        float borde = max(abs(ladoM - eje) - 0.92, abs(mod(vV, 47.0) - 22.0) - 2.0 - 4.0 * semilla);
+        borde += (d2.r - 0.5) * 0.13 + (d1r - 0.5) * 0.045;
+        float parche = (1.0 - smoothstep(-0.02 - px, 0.02 + px, borde)) * cerca;
+        float sello = (1.0 - smoothstep(0.012, 0.035 + px, abs(borde))) * cerca;
+        col *= 1.0 - 0.13 * parche - 0.24 * sello;
+        rough -= 0.085 * parche + 0.16 * sello;
+        dn *= 1.0 - 0.30 * parche;
+      }
+      #ifndef HD_PISTA
+        // Los materiales HD ya tienen su propia red de fisuras.
+        float fisura = abs(ladoM - (big - 0.5) * 2.3 - (d2.r - 0.5) * 0.34 + 0.54 * vWidth);
+        float brea = (1.0 - smoothstep(0.009, 0.024 + px, fisura)) * smoothstep(0.48, 0.69, dmix) * cerca;
+        col *= 1.0 - 0.35 * brea;
+        rough -= 0.21 * brea;
+      #endif
+    }
     float dl = (vU - vLine + .045 * (vn(vec2(vV * .047, 2.)) - .5)) / .37;
     float rub = exp(-dl * dl) * (0.35 + 0.65 * uDetail) * (0.8 + 0.4 * vn(vec2(vV * 0.15, vU * 4.0)));
-    float brkZone = clamp((vKerb - step(0.5, vKerb)) / 0.45, 0.0, 1.0) * uDetail;
+    float brkZone = vFrenada * uDetail;
     // Las rodadas miden lo mismo en una recta ancha que en una calle estrecha.
     float metrosLinea = (vU - vLine) * vWidth;
     float t1 = (metrosLinea - 0.83) / 0.44, t2 = (metrosLinea + 0.83) / 0.44;
-    float t3 = (vU - vLine - 0.20) / 0.055, t4 = (vU - vLine + 0.20) / 0.055;
+    float desv = (d2.r - 0.5) * 0.28;
+    float t3 = (metrosLinea - desv - 0.83) / 0.17, t4 = (metrosLinea - desv + 0.83) / 0.17;
     float tyreTracks = max(exp(-t1 * t1), exp(-t2 * t2));
     float lockStreaks = max(exp(-t3 * t3), exp(-t4 * t4)) * smoothstep(0.42, 0.85, vn(vec2(vV * 0.055, vU * 8.0)));
     float brkTex = 0.50 + 0.50 * vn(vec2(vV * 0.14, vU * 22.0));
-    float brkMark = clamp(brkZone * (tyreTracks * 1.15 + lockStreaks * 0.65) * brkTex, 0.0, 1.0);
+    float brkMark = clamp(brkZone * (tyreTracks * 0.76 + lockStreaks * 0.94) * brkTex * mix(0.44, 1.25, uGoma), 0.0, 1.0);
     // La trazada se oscurece y se pule con las vueltas. El lavado lo calcula la sesión.
     float carga = mix(0.70, 1.38, uGoma);
     col *= (1.0 - .235 * carga * rub) * (1.0 - .105 * tyreTracks * rub - .31 * brkMark);
     rough -= 0.2 * carga * rub + 0.14 * brkMark;
     dn *= 1.0 - 0.5 * clamp(rub + 0.45 * brkMark, 0.0, 1.0);
-    float offLine = smoothstep(0.32, 0.58, abs(vU - vLine)) * (1.0 - smoothstep(0.84, 0.90, a)) * detFade * uDetail;
+    float offLine = smoothstep(1.72, 3.45, abs(metrosLinea)) * (1.0 - smoothstep(0.87, 0.97, a)) * detFade * uDetail;
     if (offLine > 0.01) {
       vec2 mc = floor(vXZ * 7.5), mf = fract(vXZ * 7.5) - 0.5;
       float mh = h21(mc + 4.2);
-      float marbleSpot = step(0.66, mh) * (1.0 - smoothstep(0.09, 0.23, length(mf - (vec2(h21(mc + 1.3), h21(mc + 8.1)) - 0.5) * 0.45)));
-      float clagBand = smoothstep(0.36, 0.78, vn(vXZ * 1.8 + 2.7)) * 0.35 + marbleSpot * 0.65;
-      float marbles = clamp(offLine * clagBand * (0.58 + 0.42 * brkZone + 0.35 * step(0.5, vKerb)), 0.0, 1.0);
+      // Los restos más pequeños se funden con la mancha al alejarse.
+      float resuelve = 1.0 - smoothstep(0.024, 0.095, px);
+      // Fragmentos alargados de tamaños distintos, agrupados en vez de ocupar toda la franja.
+      float grupo = smoothstep(0.31, 0.76, vn(vXZ * 1.8 + 2.7));
+      vec2 forma = vec2(h21(mc + 2.1), h21(mc + 5.7));
+      vec2 localGoma = mf - (vec2(h21(mc + 1.3), h21(mc + 8.1)) - 0.5) * 0.59;
+      float radioGoma = 0.065 + 0.125 * forma.x;
+      float dGoma = length(vec2(dot(localGoma, vTan), dot(localGoma, vS) * (1.15 + 1.45 * forma.y)));
+      float aparece = step(0.99 - uGoma * (0.09 + 0.48 * grupo), mh);
+      float marbleSpot = resuelve * aparece * (1.0 - smoothstep(radioGoma * 0.42, radioGoma, dGoma));
+      float clagBand = grupo * (0.25 + 0.24 * uGoma) + marbleSpot * 0.82;
+      float marbles = clamp(offLine * clagBand * (0.58 + 0.42 * brkZone + 0.35 * vKerb), 0.0, 1.0);
       col *= 1.0 - 0.36 * carga * marbles;
       rough = clamp(rough + 0.10 * marbles, 0.04, 1.0);
-      dn += (vec2(h21(mc + 2.1), h21(mc + 5.7)) - 0.5) * 0.45 * marbleSpot * offLine;
+      dn += (forma - 0.5) * 0.45 * marbleSpot * offLine;
     }
     col *= 0.9 + 0.1 * smoothstep(0.0, 0.7, a);
     // Al secarse primero aparecen dos huellas y después se unen en un carril.
@@ -251,6 +291,12 @@ float cloudS = climaPista.g;
   col *= (0.58 + 0.84 * d1.r) * (0.74 + 0.52 * d2.r) * (0.84 + 0.32 * vn(vXZ * 0.13)) * (0.88 + 0.24 * vn(vXZ * 0.014));
   col = mix(col, col * vec3(1.42, 1.12, 0.58), smoothstep(0.5, 0.88, vn(vXZ * 0.031 + 4.0)) * uDry);
   dn = (d1.gb - 0.5) * 1.8 + (d2.gb - 0.5) * 0.7; rough = 0.93;
+  // Zonas pisadas y humedad entre las franjas de siega.
+  float brizna = (1.0 - smoothstep(0.035, 0.24, px)) * outerFade;
+  float ralo = smoothstep(0.54, 0.78, d2.r + (d1.r - 0.5) * 0.32) * brizna;
+  col = mix(col, uSlopeCol * (0.66 + 0.42 * d1.r), ralo * (0.22 + 0.40 * uDry));
+  col *= 1.0 - 0.20 * climaPista.r;
+  rough -= 0.21 * climaPista.r;
   float slope = smoothstep(0.42, 0.88, abs(vU) + (vn(vec2(vV * 0.14, vWY * 0.3)) - 0.5) * 0.08);
   if (slope > 0.01) {
     vec4 rk = texture2D(uRock, vec2(vV, vWY) / 3.8);
@@ -278,7 +324,14 @@ float cloudS = climaPista.g;
   float banda = sin(rastrillo * 3.8) * ancho;
   col *= 1. + .085 * surco + .05 * banda;
   dn = (d1.gb - .5) * 1.75 + (d2.gb - .5) * .75 + vS * (.22 * surco + .09 * banda);
-  rough = .96;
+  // Los arcenes urbanos comparten material con la grava, pero sin arena ni rastrillado.
+  float arena = uArena * (1.0 - trampa);
+  float sueloCerca = (1.0 - smoothstep(0.035, 0.25, px)) * uDetail;
+  float cresta = sin(dot(vXZ, vec2(3.1, 11.6)) + 6.0 * d2.r) * sueloCerca * arena;
+  float piedra = (smoothstep(0.54, 0.78, d1.r) - 0.25) * trampa * sueloCerca;
+  col *= 1.0 + 0.09 * cresta + 0.32 * piedra - 0.22 * climaPista.r * max(arena, trampa);
+  dn += vec2(0.05, 0.21) * cresta + (d1.gb - 0.5) * piedra;
+  rough = .96 - 0.18 * climaPista.r;
   float slope = (1. - trampa) * smoothstep(.008,.095,abs(vU));
   if (slope > 0.01) {
     vec4 rk = texture2D(uRock, vec2(vV, vWY) / 3.8);
@@ -294,6 +347,8 @@ float cloudS = climaPista.g;
   float baseAO = isTop > 0.5 ? 0.94 : (0.64 + 0.36 * smoothstep(0.0, 0.28, uFace));
   vec3 barA = vLine > 0.5 ? vEdge : uBarA;
   vec3 barB = vLine > 0.5 ? SR(vec3(0.88, 0.89, 0.90)) : uBarB;
+  float paredPx = max(px, fwidth(vU));
+  float paredCerca = (1.0 - smoothstep(0.04, 0.22, paredPx)) * (1.0 - isTop);
   if (vKerb > 2.5) {
     float mc = fract(vV / 4.0);
     float mj = 1.0 - smoothstep(0.006, 0.018, min(mc, 1.0 - mc) * 4.0 / max(1.0, px * 25.0));
@@ -303,6 +358,11 @@ float cloudS = climaPista.g;
     col = SR(vec3(0.68, 0.70, 0.73)) * tone * (1.0 - 0.42 * mj) * (1.0 - 0.32 * grime) * (1.0 + topStripe * 0.06) * baseAO;
     col *= (0.88 + 0.24 * vn(vec2(vV * 1.4, uFace * 4.0)));
     dn = vTan * (step(mc, 0.5) - 0.5) * mj * 0.8;
+    // Huellas de los tirantes del encofrado.
+    vec2 hueco = vec2((fract(vV / 2.0) - 0.5) * 2.0, abs(uFace - 0.5) - 0.27);
+    float anclaje = (1.0 - smoothstep(0.018, 0.034 + paredPx, length(hueco))) * paredCerca;
+    col *= 1.0 - 0.46 * anclaje;
+    dnY += 0.28 * anclaje;
     rough = 0.86;
   } else if (vKerb > 1.5) {
     vec3 blkCol = mix(barA, barB, step(0.5, fract(vV / 2.4)));
@@ -312,6 +372,10 @@ float cloudS = climaPista.g;
     float capHole = isTop > 0.5 ? (1.0 - 0.35 * (1.0 - smoothstep(0.08, 0.22, abs(uFace - 0.5))) * (1.0 - smoothstep(0.08, 0.22, abs(modF - 0.5)))) : 1.0;
     col = blkCol * (1.0 - 0.34 * joint) * rib * capHole * baseAO;
     dn = vTan * (step(modF, 0.5) - 0.5) * joint * 0.7;
+    float pliegue = abs(abs(uFace - 0.50) - 0.28);
+    float nervio = (1.0 - smoothstep(0.012, 0.032 + paredPx, pliegue)) * paredCerca;
+    col *= 1.0 - 0.19 * nervio;
+    dnY += 0.38 * nervio * sign(uFace - 0.50);
     rough = 0.58;
   } else if (vKerb > 0.5) {
     vec3 bCol = mix(barA, barB, step(0.5, fract(vV / 2.4)));
@@ -320,6 +384,8 @@ float cloudS = climaPista.g;
     vec3 tireCol = mix(SR(vec3(0.11, 0.12, 0.13)), bCol * 0.92, belt * 0.90 + isTop * 0.65);
     col = tireCol * (0.72 + 0.28 * sin(rowF * 3.14159)) * (0.84 + 0.16 * sin(colF * 3.14159)) * baseAO;
     dnY = isTop > 0.5 ? 0.0 : (0.5 - rowF) * 1.1; dn = vTan * (0.5 - colF) * 0.75;
+    float cincha = (1.0 - smoothstep(0.024, 0.04 + paredPx, abs(colF - 0.5))) * paredCerca;
+    col *= 1.0 - 0.43 * cincha;
     rough = 0.76;
   } else {
     if (isTop > 0.5) {
@@ -333,8 +399,17 @@ float cloudS = climaPista.g;
       col = mix(SR(vec3(0.20, 0.21, 0.24)), SR(vec3(0.70, 0.72, 0.76)) * (0.86 + 0.24 * vn(vec2(vV * 0.7, uFace * 6.0)) + 0.08 * wWave), rail);
       col *= (1.0 - 0.38 * step(fract(vV / 3.8), 0.035)) * baseAO;
       dnY = cos(((uFace - 0.16) / 0.30) * 6.28318) * 0.65 * r1 + cos(((uFace - 0.60) / 0.30) * 6.28318) * 0.65 * r2;
+      vec2 tornillo = vec2((fract(vV / 1.9) - 0.5) * 1.9, abs(uFace - 0.52) - 0.22);
+      float perno = (1.0 - smoothstep(0.018, 0.032 + paredPx, length(tornillo))) * paredCerca;
+      col *= 1.0 - 0.37 * perno;
+      dnY += perno * 0.52;
       rough = mix(0.82, 0.38, rail); metal = 0.78 * rail;
     }
+  }
+  // Roce discontinuo a la altura de los neumáticos.
+  if (paredCerca > 0.01) {
+    float gomaMuro = smoothstep(0.58, 0.81, vn(vec2(vV * 0.34, uFace * 19.0)));
+    col *= 1.0 - 0.31 * gomaMuro * paredCerca * (1.0 - smoothstep(0.03, 0.18, abs(uFace - 0.34)));
   }
 #elif RMODE == 6
   float pf = fract(vV / 4.2);
@@ -342,7 +417,10 @@ float cloudS = climaPista.g;
   float post = 1.0 - smoothstep(postW * 0.45, postW, min(pf, 1.0 - pf) * 4.2);
   float topBar = max(smoothstep(.978, .992, vU), 1. - smoothstep(.003,.009,abs(vU - .84)));
   float cable = max(topBar, max(1.0 - smoothstep(0.009, 0.022, abs(vU - 0.62)), 1.0 - smoothstep(0.009, 0.022, abs(vU - 0.30)))) * 0.88;
-  float wireFade = 1.0 - smoothstep(0.04, 0.44, px);
+  // Filtrar los alambres según su tamaño proyectado en ambas direcciones.
+  float mallaPx = max(fwidth(vV) * 5.0, fwidth(vU) * 14.0);
+  float wireFade = 1.0 - smoothstep(0.12, 0.85, mallaPx);
+  float grapa = post * wireFade * (1.0 - smoothstep(0.009, 0.021, min(abs(vU - 0.62), abs(vU - 0.30))));
   float gx = abs(fract(vV * 5.0) - 0.5) * 2.0, gy = abs(fract(vU * 14.0) - 0.5) * 2.0;
   float wire = max(1.0 - smoothstep(0.0, 0.16 + px * 0.65, 1.0 - gx), 1.0 - smoothstep(0.0, 0.16 + px * 0.65, 1.0 - gy));
   float meshA = mix(0.095, 0.32 * wire + 0.065, wireFade) * (1.0 - smoothstep(0.65, 1.75, px));
@@ -350,6 +428,7 @@ float cloudS = climaPista.g;
   if (alpha < 0.02) discard;
   col = mix(SR(vec3(0.46, 0.50, 0.55)), SR(vec3(0.32, 0.36, 0.41)), max(post, topBar));
   dn = vTan * ((pf < 0.5 ? pf : pf - 1.0) * 4.2 / max(postW, 0.01)) * 0.7 * post;
+  col *= 1.0 + 0.48 * grapa;
   rough = mix(0.48, 0.36, post); metal = 0.68;
 #elif RMODE == 7
   float f = fract(vV / 7.0);
@@ -457,7 +536,13 @@ float cloudS = climaPista.g;
     float kerbSeam = smoothstep(0.86, 0.99, vU) * detFadeK;
     col = mix(col, mix(col * 0.56, uSlopeCol * 0.55, 0.42), kerbSeam * (0.45 + 0.55 * vn(vec2(vV * 1.1, vU * 18.0))));
     dn = (d1.gb - 0.5) * (0.45 * detFadeK) + vTan * kRib * (0.65 + 0.25 * step(1.5, vKerb));
-    rough = mix(0.54, 0.16, wetK);
+    // Hormigón expuesto en las crestas y bajo la pintura mordida junto a la pista.
+    float crestaK = (1.0 - smoothstep(0.0, 0.24, abs(vU - mix(0.16, 0.56, step(1.5, vKerb))))) * detFadeK;
+    float desconchon = smoothstep(0.60, 0.79, d1.r + 0.14 * kScuff + 0.09 * crestaK) * detFadeK;
+    col = mix(col, SR(vec3(0.48, 0.46, 0.42)) * (0.78 + 0.44 * d1.r), desconchon * 0.76);
+    dn += vS * (d1.g - 0.5) * crestaK * 0.85;
+    dnY -= 0.26 * (1.0 - kJoint);
+    rough = mix(0.54 + 0.28 * desconchon, 0.16 + 0.16 * desconchon, wetK);
     col *= 1.0 - 0.22 * wetK;
   } else {
     float au = clamp(vU - 1.0, 0.0, 1.0);
