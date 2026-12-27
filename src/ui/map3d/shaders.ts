@@ -277,7 +277,9 @@ float cloudS = climaPista.g;
       }
     }
   #else
-    float pEdge = smoothstep(0.88, 0.92, a) * (1.0 - smoothstep(0.96, 0.99, a) * uDetail);
+    // De cerca, una línea de 12 cm a 10 cm del borde (el carril mide 1,1 medias pistas). De lejos, más gorda para que se vea.
+    float aaBorde = clamp(.5 * px, .012, .15);
+    float pEdge = mix(smoothstep(0.88, 0.92, a), 1. - smoothstep(.06, .06 + aaBorde, abs((1. - a) * .55 * vWidth - .16)), uDetail);
     col = mix(col, SR(vec3(0.88)), pEdge * (0.3 + 0.55 * uDetail));
   #endif
 #elif RMODE == 3
@@ -466,20 +468,12 @@ float cloudS = climaPista.g;
     float tramo = mod(vV - uBoxes.x, uL);
     float x = mod(tramo, uBoxes.z) - .5 * uBoxes.z;
     float aa = clamp(.5 * px, .012, .15);
-    float guia = 1. - smoothstep(.055, .055 + aa, abs(vU * 1.1 * vWidth - .18));
+    float guia = (1. - smoothstep(.055, .055 + aa, abs(vU * 1.1 * vWidth - .18))) * uDetail; // el recuadro de cada plaza lo pone map3d.ts, donde para el coche
     float zona = step(tramo, uBoxes.y);
-    float lado = abs(abs(z) - 1.18);
-    float frente = abs(abs(x) - 3.1);
-    float cajon = max((1.-smoothstep(.04,.04+aa,lado)) * step(abs(x),3.12),
-                      (1.-smoothstep(.05,.05+aa,frente)) * step(abs(z),1.2));
-    float rueda = min(abs(x-1.8),abs(x+1.7));
-    float tope = (1.-smoothstep(.055,.055+aa,rueda)) * step(abs(z),1.47);
-    float marcas = max(guia, zona * cajon) * uDetail;
     float rodadas = exp(-pow(abs(abs(z)-.83)*3.2,2.)) * (1.-smoothstep(2.,5.,abs(x)));
     col *= 1. - zona * (.36 + .23*d1.r) * rodadas;
-    col = mix(col,SR(vec3(.94)),marcas);
-    col = mix(col,SR(vec3(1.,.76,.08)),tope * zona * uDetail);
-    rough = mix(rough,mix(.55,.14,damp),max(marcas,tope*zona));
+    col = mix(col,SR(vec3(.94)),guia);
+    rough = mix(rough,mix(.55,.14,damp),guia);
   }
 #elif RMODE == 9
   const mat2 ASF_R = mat2(0.8, 0.6, -0.6, 0.8);
