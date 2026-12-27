@@ -38,3 +38,35 @@ Pasaron el control de tipos y la compilación. Vite mantiene el aviso de paquete
 ## Resultado de la revisión
 
 Las 88 pruebas de npm test terminaron sin fallos ni omisiones. La suite arrancó antes del ajuste final de encuadre de f866121. Tras ese ajuste se repitieron el control de tipos, la compilación y las capturas indicadas arriba. Los cinco puntos quedan implementados. El siguiente paso es la prueba en dispositivos físicos con el protocolo anterior.
+
+## Segunda fase · entorno y rivales
+
+Rama `mejora/onboard-entorno`. La revisión inicial detectó un único perseguidor compartido por los espejos, gotas dependientes solo de la lluvia local y una mezcla a bordo que silenciaba los rivales. Se trabajará sobre los sistemas existentes de espejos, lente, ruedas, suspensión y Web Audio. Mantener el presupuesto móvil y no modificar la simulación.
+
+### Punto de control de la segunda fase
+
+Implementados espejos independientes, lente, ruedas, tirantes y mezcla estéreo. La primera prueba de Monza se hizo con dos perseguidores y un rival delante, sobre asfalto mojado sin lluvia. Se detectaron ambos perseguidores. En vertical aparecieron dos reflejos distintos. En horizontal los espejos del monoplaza eran demasiado pequeños para leerlos bien. Pendiente ajustar ese caso y verificar la compilación.
+
+El ensayo de Web Audio en Chromium creó tres voces de motor, con posiciones estéreo 0, −0,64 y +0,56. El piano izquierdo quedó en −0,60. Se ejercitaron cambio de marcha y pausa. Se midieron parámetros del mezclador, sin audición en auriculares.
+
+### Cambios del entorno
+
+1. **Retrovisores.** Cada lado elige al perseguidor más próximo dentro de su campo de visión hasta 42 m. La escala y la posición dependen de la distancia y el desplazamiento lateral. Se dibujan la curva que queda atrás, el color del cielo, el asfalto mojado y la silueta del equipo. Si el espejo queda fuera del cuadro o mide menos de 48 píxeles de ancho y hay un rival a menos de 22 m, aparece una ampliación en ese lado. Ambos espejos comparten una textura de 256 × 64 actualizada cada 90 ms. Es una representación simplificada que evita renderizar dos vistas adicionales del circuito.
+2. **Lente.** Sobre pista mojada se usa el caudal de agua de los coches que preceden al piloto. Hasta 40 m se calcula la exposición según distancia y alineación. Las gotas crecen, se evacúan antes con la velocidad y limpian parcialmente la suciedad. Se congela la animación con movimiento reducido y en pausa.
+3. **Neumáticos.** El desgaste modifica la textura de la banda y el contraste de los surcos. El bloqueo interrumpe el desenfoque y destaca la abrasión. La rueda se aplana ligeramente al frenar y conserva el comportamiento específico de los pinchazos. La suciedad por salida de pista disminuye al rodar, más rápido con agua, y se reinicia al cambiar de juego. Son efectos visuales que no alteran la adherencia.
+4. **Rivales.** Los coches de alta definición a menos de 24 m incorporan tirantes que siguen el recorrido de los bujes. Se agrupan hasta 16 en una llamada de dibujo y se excluyen las ruedas pinchadas y los coches en boxes. El extremo del alerón delantero dañado se retuerce y muestra fibra oscura según el daño registrado.
+5. **Sonido.** El motor propio se mantiene centrado y se oyen hasta dos rivales a menos de 42 m. La distancia atenúa el motor y los cambios, la posición determina el canal y la velocidad relativa modifica el tono. El piano se oye del lado de contacto, cesa en parado y el viento aerodinámico baja en túneles.
+
+### Verificación y continuidad
+
+La lógica común está en `src/ui/map3d/entornoAbordo.ts`, la escena en `src/ui/map3d.ts`, los materiales en `src/ui/car3d.ts` y la mezcla en `src/ui/audio.ts`. Ejecutar `node --import tsx --test tests/entorno-abordo.test.ts` para comprobar los límites de los espejos, la estela, el secado, la suciedad y la atenuación.
+
+Para repetir la prueba visual, colocar en el banco de Monza un rival a 12 m delante sobre la misma línea y dos a 9 y 14 m por detrás con desplazamientos de −2,2 y +2 m. Usar agua 0,52 en la trazada y 0,70 fuera, sin lluvia. Se forzaron las posiciones solo en memoria. Comprobar la T-Cam en horizontal a 640 × 360 con calidad 0 y la cámara de piloto en vertical a 360 × 640 con calidad 2. La ampliación lateral debe desaparecer al alejarse el perseguidor.
+
+Pendiente en teléfonos físicos comprobar la legibilidad junto a la interfaz de carrera, la transición al adelantar, la fluidez durante 15 minutos con lluvia y la mezcla con auriculares y altavoz mono. El banco de Chromium usa renderizado por software.
+
+Tras el ajuste de tamaño se verificaron los reflejos en ambas orientaciones. En calidad 2 hubo ocho tirantes activos para dos coches. En calidad 0 hubo cero. Pasaron los tipos, los cinco archivos de pruebas específicas (entorno, a bordo, monoplaza, clima visual y contacto con el terreno) y la compilación. Vite mantiene el aviso sobre paquetes grandes.
+
+La suite general terminó con 89 pruebas superadas y ninguna omitida. Se inició en f4093e3, antes del ajuste de legibilidad y humedad de 7c4cd8a. Las comprobaciones específicas y las capturas finales se realizaron con ese ajuste incluido.
+
+Al integrar la PR 414 con la optimización de audio de la PR 411 se conservó la creación diferida de los efectos. Chromium verificó la transición a bordo y la posición estéreo de tres motores y un piano. Pasaron de nuevo los tipos, los cinco archivos de pruebas específicas y la compilación.

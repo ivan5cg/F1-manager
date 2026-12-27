@@ -3,6 +3,8 @@
 // Math.random(). El AudioContext solo se puede crear tras tocar la pantalla: se crea con unlock() desde un toque
 // (botón de velocidad o de 3D) y se suspende en pausa, al salir de la sesión y con la página oculta.
 
+import { volumenRival } from "./map3d/entornoAbordo";
+
 export interface SoundPrefs {
   sonido: boolean;
   volumen: number; // 0..1, general
@@ -28,6 +30,7 @@ export interface PitStopHeard { id: number; u: number; dist: number; pan: number
 /** Efectos táctiles y acústicos de la cámara a bordo (pianos, viento aerodinámico, túnel y cañón urbano). */
 export interface OnboardAudioFx {
   v: number; // m/s del coche a bordo
+  ladoPiano?: number; // negativo a la izquierda
   kerb: number; // 0..1 pisando piano
   offTrk: number; // 0..1 fuera de pista (hierba/grava)
   tunnel: number; // 0..1 dentro de túnel (p. ej. Mónaco)
@@ -95,6 +98,7 @@ export function createAudio(initial: SoundPrefs) {
   let kerbG!: GainNode, kerbOsc!: OscillatorNode, kerbOsc2!: OscillatorNode;
   let gravelG!: GainNode, gravelF!: BiquadFilterNode;
   let echoSend!: GainNode, echoFb!: GainNode, echoLp!: BiquadFilterNode;
+  let panPiano!: StereoPannerNode;
   const voices: Voice[] = [];
   let lastParam = 0, cheerUntil = 0, cheerK = 0, silenceUntil = 0, lastBump = 0;
   const stopSeen = new Map<number, { off: boolean; on: boolean }>();
@@ -130,7 +134,8 @@ export function createAudio(initial: SoundPrefs) {
     loop(noiseBuf).connect(aeroHp).connect(aeroBp).connect(aeroG);
     // retumbo táctil al pisar pianos (oscilación grave modulada + paso-bajo) y baches/grava fuera de pista
     const kerbLp = filt("lowpass", 210, 0.9);
-    kerbG = gainN(0, sfxBus); kerbLp.connect(kerbG);
+    panPiano = c.createStereoPanner(); panPiano.connect(sfxBus);
+    kerbG = gainN(0, panPiano); kerbLp.connect(kerbG);
     kerbOsc = c.createOscillator(); kerbOsc.type = "sawtooth"; kerbOsc.frequency.value = 46;
     const ko1 = gainN(0.55, kerbLp); kerbOsc.connect(ko1); kerbOsc.start();
     kerbOsc2 = c.createOscillator(); kerbOsc2.type = "triangle"; kerbOsc2.frequency.value = 23;
@@ -300,11 +305,14 @@ export function createAudio(initial: SoundPrefs) {
 
   function updateVoice(vo: Voice, h: CarHeard, f: AudioFrame, t: number, nVoices: number) {
     const v = h.v;
+    const rival = !h.onboard && !!f.onboardFx;
     const prevGear = vo.gear;
     const g = gearFor(v, prevGear);
     if (g > prevGear) {
       vo.dip = t + (h.onboard ? 0.085 : 0.07); // corte de encendido al subir marcha
-      if (h.onboard && f.speed <= 4 && v > 15) {
+      if (rival && f.speed <= 4 && v > 15) {
+        burst(engBus, t, 0.04, 0.24 * volumenRival(h.dist), "bandpass", 680 + g * 80, 1.3, h.pan);
+      } else if (h.onboard && f.speed <= 4 && v > 15) {
         burst(engBus, t + 0.014, 0.055, 0.28, "bandpass", 720 + g * 85, 1.4, 0);
       }
     } else if (g < prevGear) {
@@ -322,7 +330,7 @@ export function createAudio(initial: SoundPrefs) {
     if (vo.thr > 0.8 && thrWant === 0 && t - vo.lastPop > 0.5 && h.dist < 120) {
       // al soltar el acelerador, petardeo en el escape
       vo.lastPop = t;
-      const near = Math.min(1, 25 / Math.max(8, h.dist));
+      const near = rival ? volumenRival(h.dist) : Math.min(1, 25 / Math.max(8, h.dist));
       for (let i = 0; i < 3 + Math.floor(Math.random() * 3); i++) burst(engBus, t + 0.04 + i * (0.04 + Math.random() * 0.05), 0.05, 0.35 * near, "bandpass", 500 + Math.random() * 500, 1.5, h.pan);
     }
     vo.thr += (thrWant - vo.thr) * 0.35;
@@ -345,7 +353,7 @@ export function createAudio(initial: SoundPrefs) {
     vo.g3.gain.setTargetAtTime(0.06 + 0.16 * vo.thr, t, k);
     vo.nz.gain.setTargetAtTime(0.08 + 0.18 * vo.thr, t, k);
     // ganancia por distancia (a 15 m, entera) y menos densidad a velocidades altas
-    const dg = h.onboard ? 1.25 : Math.min(1, Math.pow(15 / Math.max(15, h.dist), 1.0));
+    const dg = h.onboard ? 1.25 : rival ? volumenRival(h.dist) : Math.min(1, Math.pow(15 / Math.max(15, h.dist), 1.0));
     const dense = f.speed >= 4 ? 0.6 : 1;
     const shiftDip = h.onboard && t < vo.dip ? 0.58 : 1;
     vo.out.gain.setTargetAtTime(dg * (0.55 + 0.45 * vo.thr) * dense * shiftDip / Math.sqrt(Math.max(1, nVoices * 0.6)), t, h.onboard && t < vo.dip ? 0.018 : 0.06);
@@ -365,7 +373,7 @@ export function createAudio(initial: SoundPrefs) {
     const maxV = f.speed > 8 ? 0 : f.speed >= 4 ? 3 : MAX_VOICES;
     const heard = f.cars.slice().sort((a, b) => (b.onboard ? 1 : 0) - (a.onboard ? 1 : 0) || a.dist - b.dist).filter((h) => h.dist < 600).slice(0, maxV);
     const onboard = heard.find((h) => h.onboard);
-    const list = onboard ? [onboard] : heard;
+    const list = onboard ? heard.filter(h => h.onboard || h.dist < 42).slice(0, 3) : heard;
     const ids = new Set(list.map((h) => h.id));
     for (const vo of voices) if (!vo.free && !ids.has(vo.id)) { vo.out.gain.setTargetAtTime(0, t, 0.08); vo.free = true; vo.id = -1; }
     for (const h of list) {
@@ -375,7 +383,7 @@ export function createAudio(initial: SoundPrefs) {
         if (!vo) continue;
         vo.free = false; vo.id = h.id; vo.prevV = h.v; vo.gear = gearFor(h.v); vo.thr = 0.6;
       }
-      updateVoice(vo, h, f, t, list.length);
+      updateVoice(vo, h, f, t, onboard ? 1 : list.length);
     }
     engBus.gain.setTargetAtTime(quiet ? 0.02 : prefs.motores * 0.75, t, quiet ? 0.03 : 0.25);
     // ---- ambiente
@@ -394,13 +402,14 @@ export function createAudio(initial: SoundPrefs) {
       const vNorm = Math.max(0, Math.min(1, fx.v / 85));
       // viento aerodinámico proporcional a v² por encima de ~180 km/h (50 m/s)
       const aeroU = Math.max(0, Math.min(1, (fx.v - 50) / 42));
-      aeroG.gain.setTargetAtTime(aeroU * aeroU * 0.24 * spDamp, t, 0.09);
+      aeroG.gain.setTargetAtTime(aeroU * aeroU * (0.24 - 0.075 * fx.tunnel) * spDamp, t, 0.09);
       aeroBp.frequency.setTargetAtTime(1050 + 1650 * aeroU, t, 0.09);
       // retumbo táctil al pisar pianos (frecuencia ligada a la velocidad sobre las estrías del piano)
       const kFreq = 36 + 34 * vNorm;
       kerbOsc.frequency.setTargetAtTime(kFreq, t, 0.03);
       kerbOsc2.frequency.setTargetAtTime(kFreq * 0.5, t, 0.03);
-      kerbG.gain.setTargetAtTime(fx.kerb * (0.28 + 0.72 * vNorm) * 0.24 * spDamp, t, 0.03);
+      panPiano.pan.setTargetAtTime(fx.ladoPiano ?? 0, t, 0.025);
+      kerbG.gain.setTargetAtTime(Math.min(1, fx.v / 8) * fx.kerb * (0.28 + 0.72 * vNorm) * 0.24 * spDamp, t, 0.03);
       // baches y grava fuera de pista
       gravelG.gain.setTargetAtTime(fx.offTrk * (0.25 + 0.75 * vNorm) * 0.28 * spDamp, t, 0.04);
       gravelF.frequency.setTargetAtTime(300 + 380 * vNorm, t, 0.06);

@@ -898,7 +898,9 @@ CAR_MAT.onBeforeCompile = (sh) => {
         if (aCarData.y < 0.0) transformed = vec3(2.6, 0.2, 0.0);
         else { float k = smoothstep(0.05, 0.95, transformed.z) * aCarData.y;
           transformed.y = max(0.012, transformed.y - 0.3 * k - 0.05 * k * (transformed.x - 2.4));
-          transformed.x -= 0.1 * k; }
+          // El extremo suelto se retuerce y deja expuesta la fibra.
+          transformed.x -= (0.1 + 0.05 * smoothstep(0.55, 0.9, transformed.z)) * k;
+          vColor.rgb = mix(vColor.rgb, vec3(0.042, 0.044, 0.048), k * 0.85); }
       }
       // alerón trasero móvil (aPart = 2): el plano superior se abre alrededor del borde de salida con DRS / MO (aCarData.z)
       if (aPart > 1.5 && aCarData.z > 0.001) {
@@ -1041,11 +1043,20 @@ export function llantasEstaticas(geo, equipos) {
 export function makeWheelMaterial() {
 const WHEEL_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 });
 WHEEL_MAT.onBeforeCompile = (sh) => {
-  sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\n" + INST_COL_DEF + "attribute float aBrake; attribute vec3 aWheelFx; varying vec3 vLP; varying float vMetal, vDisc, vBrake, vWetTyre, vSpd, vWear, vAro;")
+  sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\n" + INST_COL_DEF + "attribute float aBrake; attribute vec4 aWheelFx; varying vec3 vLP; varying float vMetal, vDisc, vBrake, vWetTyre, vSpd, vWear, vAro, vBarro;")
     // Desgaste negativo en la instancia de la rueda pinchada. Aplanar la goma por abajo en el
     // sistema del suelo, aunque esté girando. El disco y el aro (hasta 0,226 m) siguen redondos.
     .replace("#include <begin_vertex>", `#include <begin_vertex>
       #ifdef USE_INSTANCING
+      // Los componentes ausentes en las vistas estáticas llegan con w = 1.
+      if (aWheelFx.y >= 0.0 && aWheelFx.w <= 0.0 && aBrake > 0.0) {
+        vec2 eje = vec2(instanceMatrix[0].y, instanceMatrix[1].y);
+        vec2 arriba = eje / max(0.001, length(eje));
+        float abajo = -dot(arriba, position.xy);
+        float carga = min(1.0, aBrake);
+        transformed.xy += arriba * max(0.0, abajo - (0.36 - 0.009 * carga));
+        transformed.z *= 1.0 + 0.038 * carga * smoothstep(0.28, 0.36, abajo);
+      }
       if (aWheelFx.y < 0.0) {
         vec2 arriba = normalize(vec2(instanceMatrix[0].y, instanceMatrix[1].y));
         float abajo = -dot(arriba, position.xy);
@@ -1055,9 +1066,9 @@ WHEEL_MAT.onBeforeCompile = (sh) => {
       #endif`)
     .replace("#include <color_vertex>", `float disc = step(color.g, -0.5);
       vColor = vec4(INST_COL * color.r + vec3(pow(max(color.g, 0.0), 2.2)) + vec3(0.05) * disc, 1.0);
-      vMetal = color.b; vDisc = disc; vBrake = aBrake; vSpd = aWheelFx.x; vWear = abs(aWheelFx.y); vAro = aWheelFx.z; vLP = position;
+      vMetal = color.b; vDisc = disc; vBrake = aBrake; vBarro = max(0.0, -aWheelFx.w); vSpd = aWheelFx.x; vWear = abs(aWheelFx.y); vAro = aWheelFx.z; vLP = position;
       vWetTyre = max(step(0.55, INST_COL.g) * (1.0 - step(0.65, INST_COL.r)), step(0.6, INST_COL.b));`);
-  sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vLP; varying float vMetal, vDisc, vBrake, vWetTyre, vSpd, vWear, vAro;")
+  sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vLP; varying float vMetal, vDisc, vBrake, vWetTyre, vSpd, vWear, vAro, vBarro;")
     .replace("vec3 totalEmissiveRadiance = emissive;", "float groove = 0.0;\nvec3 totalEmissiveRadiance = emissive;")
     .replace("#include <color_fragment>", `#include <color_fragment>
       float rad = length(vLP.xy), ang = atan(vLP.y, vLP.x);
@@ -1093,11 +1104,17 @@ WHEEL_MAT.onBeforeCompile = (sh) => {
       if (isTread > 0.5) {
         float gr = fract(sin(floor(ang * 48.0) * 12.989 + floor(vLP.z * 90.0) * 78.233) * 43758.545);
         diffuseColor.rgb *= mix(0.85 + 0.3 * gr, 0.96, blurK);
+        // Pulido longitudinal, goma arrancada y tierra que se desprende al rodar.
+        float bandas = 0.5 + 0.5 * sin(vLP.z * 235.0 + sin(vLP.z * 86.0));
+        diffuseColor.rgb *= 1.0 + vWear * (0.12 + 0.32 * bandas);
+        float restos = mix(gr, 0.5, blurK);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.12, 0.072, 0.033), vBarro * (0.25 + 0.7 * restos));
+        if (vSpd < 0.0) diffuseColor.rgb += vec3(0.055) * smoothstep(0.4, 0.9, gr);
         if (vWetTyre > 0.5) {
           float vpat = abs(fract((ang / 6.28318) * 18.0 + abs(vLP.z) * 4.5) - 0.5);
           float ch = smoothstep(0.06, 0.14, abs(abs(vLP.z) - 0.045));
           groove = (1.0 - min(smoothstep(0.08, 0.18, vpat), ch)) * (1.0 - 0.65 * blurK);
-          diffuseColor.rgb *= 1.0 - 0.45 * groove;
+          diffuseColor.rgb *= 1.0 - (0.45 - 0.22 * vWear) * groove;
         }
       }`)
     .replace("#include <roughnessmap_fragment>", "float tyreR = vWetTyre > 0.5 ? mix(0.46, 0.72, vWear) : mix(0.56, 0.88, vWear); float roughnessFactor = mix(mix(tyreR + 0.1 * groove, 0.3, vMetal), 0.45, vDisc);")
