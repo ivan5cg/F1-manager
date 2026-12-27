@@ -21,6 +21,7 @@ export const ENGINE_NAMES = ["Ahorro", "Normal", "Potencia"];
 export const ERS_NAMES = ["Recargar", "Equilibrado", "Ataque", "Adelantar"];
 const PUSH_GRIP = [0.983, 0.992, 1, 1.006, 1.011];
 const PUSH_ENERGY = [0.74, 0.87, 1, 1.12, 1.25];
+const PUSH_POW = PUSH_ENERGY.map((p) => Math.pow(p, 1.6));
 const PUSH_ERR = [0.45, 0.7, 1, 1.7, 2.8];
 const PUSH_FUEL = [0.96, 0.98, 1, 1.015, 1.03];
 const ENGINE_POWER = [-1.6, 0, 0.9];
@@ -207,7 +208,7 @@ const LAT_LOOK = 1.4, LAT_TAU_QUICK = 0.18;
  * rebufo (WAKE_TOW, que es más ancho). Justo detrás se lleva todo; a un coche de lado, bastante menos.
  */
 const WAKE_DIRTY = 3.5, WAKE_TOW = 4.5;
-const wake = (dl: number, w: number) => Math.exp(-((dl / w) ** 2));
+const wake = (dl: number, w: number) => (dl === 0 ? 1 : Math.exp(-((dl / w) ** 2)));
 /**
  * Fuera de la trazada: fracción de agarre que se pierde en una curva (con su sensibilidad al agarre) yendo por el borde
  * de la pista, en lugar de por la trazada; crece con el cuadrado de lo que se aparta. Con la pista engomada pesa más
@@ -1015,8 +1016,7 @@ export class Session {
   get passT(): number { return passTOverride ?? this.track.def.adelantamientos?.umbral ?? PASS_T0; }
   /** Lo difícil que es adelantar aquí: la ventaja (s/vuelta) que hace falta en la mejor frenada que tenga el circuito. */
   get passHard(): number {
-    let z = 0;
-    for (const m of this.track.ms) z = Math.max(z, m.overtake);
+    const z = this._maxOvertake;
     return this.passT + (z > 0 ? (1 - z) * PASS_ZONE : PASS_ANY);
   }
   /** Lo que cuesta, en segundos, volver de una parada entre coches más lentos: más donde no se puede pasar. */
@@ -1078,6 +1078,34 @@ export class Session {
   private _tyreEnv: Parameters<typeof updateSet>[1] = { trackT: 0, airT: 0, water: 0, eF: 0, eR: 0, push: 1, carWear: 1, abrasiveness: 1, rubber: 1, slideF: 0, slideR: 0, rough: 1 };
   private _yellowsPrunedAt = -1;
   private _debrisPrunedAt = -1;
+  private _isRace = false;
+  private _isY2027 = false;
+  private _maxOvertake = 0;
+  private _partsTotalS = 0;
+  private _partsPrefixS: number[] = [];
+  private _qualiEvoPart = -1;
+  private _qualiEvoT = -1;
+  private _qualiEvoVal = 0;
+  private _carPower: Float64Array = new Float64Array(0);
+  private _carEnergy: Float64Array = new Float64Array(0);
+  private _carFuelLap: Float64Array = new Float64Array(0);
+  private _carRough: Float64Array = new Float64Array(0);
+  private _carSqrtRough: Float64Array = new Float64Array(0);
+  private _carErsEff: Float64Array = new Float64Array(0);
+  private _rainClock = -1;
+  private _rainAvg = 0;
+  private _rainMax = 0;
+  private _suEa = 0;
+  private _suEr = 0;
+  private _suPen = 0;
+  private _msT = 0;
+  private _msGrip = 0;
+  private _msHasSu = false;
+  private _msTrim = 0;
+  private _onPos: Float64Array = new Float64Array(0);
+  private _latDt = -1;
+  private _latK = 0;
+  private _latKq = 0;
   /** Reglajes: lo que no cambia en la sesión (ver setup.ts y setupAt). */
   private setupK: { opt: Setup; dragPerA: number; aeroMean: number; lapRef: number; mean: { wk: number; v: number }[] } | null = null;
 
@@ -1257,7 +1285,41 @@ export class Session {
       if (!this.teamIdx.has(team.id)) this.teamIdx.set(team.id, this.teamIdx.size);
     }
     this.teamCount = Math.max(1, this.teamIdx.size);
-    for (const m of this.track.ms) this.sectorMs[m.sector].push(m.i);
+    this._isRace = isRaceKind(this.kind);
+    this._isY2027 = y2027;
+    let maxOv = 0;
+    for (const m of this.track.ms) {
+      this.sectorMs[m.sector].push(m.i);
+      if (m.overtake > maxOv) maxOv = m.overtake;
+    }
+    this._maxOvertake = maxOv;
+    let pref = 0;
+    this._partsPrefixS = new Array(this.parts.length);
+    for (let i = 0; i < this.parts.length; i++) {
+      this._partsPrefixS[i] = pref;
+      pref += this.parts[i].minutes * 60;
+    }
+    this._partsTotalS = pref;
+    const maxId = this.carsById.length;
+    this._carPower = new Float64Array(maxId);
+    this._carEnergy = new Float64Array(maxId);
+    this._carFuelLap = new Float64Array(maxId);
+    this._carRough = new Float64Array(maxId);
+    this._carSqrtRough = new Float64Array(maxId);
+    this._carErsEff = new Float64Array(maxId);
+    this._onPos = new Float64Array(this.cars.length);
+    for (const c of this.cars) {
+      const id = c.id;
+      const energy = this.teamEnergy(c.team);
+      const rough = driverRough(c.d.neumaticos);
+      this._carPower[id] = this.teamPower(c.team);
+      this._carEnergy[id] = energy;
+      this._carFuelLap[id] = this.fuelPerLap * (c.team.consumo ?? 1);
+      this._carRough[id] = rough;
+      this._carSqrtRough[id] = Math.sqrt(rough);
+      const ersPot = c.team.potenciaErs ?? c.team.potencia;
+      this._carErsEff[id] = this.era.ers >= 0.8 ? clamp(1 + (ersPot - 0.3) * 0.035 - (energy - 1) * 0.18, 0.88, 1.06) : 1;
+    }
     if (opt.restore) { /* el estado llega de una instantánea */ }
     else if (isRaceKind(this.kind)) this.setupRace(opt.grid ?? opt.entrants.map((e) => e.id));
     else if (isPracticeKind(this.kind)) for (const c of this.cars) c.queue = practiceProgram(this, c);
@@ -1265,7 +1327,10 @@ export class Session {
 
   get L() { return this.track.length; }
   /** Combustible por vuelta de un coche (kg): el de referencia del circuito por el consumo de su equipo. */
-  fuelLap(c: Car) { return this.fuelPerLap * (c.team.consumo ?? 1); }
+  fuelLap(c: Car) {
+    const v = this._carFuelLap[c.id];
+    return v > 0 ? v : this.fuelPerLap * (c.team.consumo ?? 1);
+  }
   carById(id: number) { return this.carsById[id]; }
 
   /** Avisa a la sonda de adelantamientos, si la hay (solo lee: ver SondaEvento). */
@@ -1286,15 +1351,27 @@ export class Session {
     this.onEvent?.(ev);
   }
 
+  private _syncRain() {
+    if (this._rainClock === this.weather.clock) return;
+    const ms = this.track.ms;
+    let sum = 0, mx = 0;
+    for (let i = 0; i < this.N; i++) {
+      const m = ms[i];
+      const r = rainAt(this.weather, m.x / 1000, m.y / 1000);
+      sum += r;
+      if (r > mx) mx = r;
+    }
+    this._rainAvg = sum / this.N;
+    this._rainMax = mx;
+    this._rainClock = this.weather.clock;
+  }
   rainOnTrack(): number {
-    let r = 0;
-    for (const m of this.track.ms) r += rainAt(this.weather, m.x / 1000, m.y / 1000);
-    return r / this.N;
+    this._syncRain();
+    return this._rainAvg;
   }
   maxRainOnTrack(): number {
-    let r = 0;
-    for (const m of this.track.ms) r = Math.max(r, rainAt(this.weather, m.x / 1000, m.y / 1000));
-    return r;
+    this._syncRain();
+    return this._rainMax;
   }
   avgWater(): number {
     let w = 0;
@@ -1646,19 +1723,28 @@ export class Session {
     }
     this.t += dt;
     if (!isRaceKind(this.kind)) this.partT += dt;
-    if (this.timers.length && this.timers.some((x) => x.t <= this.t)) {
-      const due = this.timers.filter((x) => x.t <= this.t);
-      this.timers = this.timers.filter((x) => x.t > this.t);
-      for (const x of due) x.fn();
+    if (this.timers.length) {
+      let hasDue = false;
+      for (let i = 0; i < this.timers.length; i++) if (this.timers[i].t <= this.t) { hasDue = true; break; }
+      if (hasDue) {
+        const due = this.timers.filter((x) => x.t <= this.t);
+        this.timers = this.timers.filter((x) => x.t > this.t);
+        for (const x of due) x.fn();
+      }
     }
     this.updateFlags(dt);
     this.flagWatch();
 
     let leader: Car | null = null;
-    for (const c of this.cars) if ((c.loc === "track" || c.loc === "pit") && (!leader || c.s > leader.s)) leader = c;
+    const cars = this.cars;
+    for (let i = 0; i < cars.length; i++) {
+      const c = cars[i];
+      if ((c.loc === "track" || c.loc === "pit") && (!leader || c.s > leader.s)) leader = c;
+    }
     this.leaderId = leader ? leader.id : -1;
 
-    for (const c of this.cars) {
+    for (let i = 0; i < cars.length; i++) {
+      const c = cars[i];
       const s0 = c.s;
       if (c.loc === "track") this.moveCar(c, dt);
       else if (c.loc === "pit") this.pitStep(c, dt);
@@ -1668,17 +1754,24 @@ export class Session {
     this.interactions(dt);
     this.lateral(dt);
     this.flagWatch();
-    if (!isRaceKind(this.kind)) this.sessionTick();
+    if (!this._isRace) this.sessionTick();
     if (this.trainHold && this.flag === "sc") this.trainCheck();
     if (this.gridForm && this.flag === "sc") this.gridCheck();
 
-    if (isRaceKind(this.kind) && this.cars.every((c) => c.loc === "fin" || c.loc === "out")) {
-      this.finished = true;
-      for (const id of this.ruleBreakers()) {
-        const c = this.carById(id);
-        this.log({ kind: "control", carId: c.id, text: !ruleSatisfied(c) ? `⛔ ${c.d.abrev} descalificado: no ha usado dos compuestos de seco` : `⛔ ${c.d.abrev} descalificado: muestra de combustible insuficiente (< 0,25 kg)`, important: true, code: "descalificado" });
+    if (this._isRace) {
+      let allDone = true;
+      for (let i = 0; i < cars.length; i++) {
+        const loc = cars[i].loc;
+        if (loc !== "fin" && loc !== "out") { allDone = false; break; }
       }
-      this.log({ kind: "control", text: `🏁 ${SESSION_NAMES[this.kind]} terminada`, important: true, pause: true });
+      if (allDone) {
+        this.finished = true;
+        for (const id of this.ruleBreakers()) {
+          const c = this.carById(id);
+          this.log({ kind: "control", carId: c.id, text: !ruleSatisfied(c) ? `⛔ ${c.d.abrev} descalificado: no ha usado dos compuestos de seco` : `⛔ ${c.d.abrev} descalificado: muestra de combustible insuficiente (< 0,25 kg)`, important: true, code: "descalificado" });
+        }
+        this.log({ kind: "control", text: `🏁 ${SESSION_NAMES[this.kind]} terminada`, important: true, pause: true });
+      }
     }
   }
 
@@ -1698,15 +1791,20 @@ export class Session {
   private updateWater(dtS: number) {
     const w = this.weather;
     const evap = evaporation(w);
-    let raining = 0;
+    let raining = 0, maxR = 0;
+    const ms = this.track.ms;
     for (let i = 0; i < this.N; i++) {
-      const m = this.track.ms[i];
+      const m = ms[i];
       const r = rainAt(w, m.x / 1000, m.y / 1000);
       raining += r;
+      if (r > maxR) maxR = r;
       this.water[i] = waterStep(this.water[i], r, dtS, evap);
       this.waterOff[i] = Math.max(this.water[i], waterStep(this.waterOff[i], r, dtS, evap));
     }
     raining /= this.N;
+    this._rainAvg = raining;
+    this._rainMax = maxR;
+    this._rainClock = w.clock;
     if (raining > 0.5) this.rubber = Math.max(0, this.rubber - 0.0004 * raining * dtS);
     if (!this.sessionWet && this.avgWater() >= WET.si) this.sessionWet = true;
   }
@@ -2535,31 +2633,34 @@ export class Session {
     if (kind !== "garage") this.incident(c, `${c.d.abrev} (${reason})`, severity, kind);
   }
 
-  /** Tiempo objetivo del coche en un minisector, con su estado actual. */
-  msTime(c: Car, m: Minisector, water: number): { t: number; grip: number; su?: { ea: number; er: number; pen: number } | null } {
+  private _msTimeInto(c: Car, m: Minisector, water: number): void {
     const tyres = c.tyres!;
     const wetSkill = water > 0.05 ? 1 + (c.d.lluvia - 80) * 0.0012 * Math.min(1, water / 0.6) : 1;
+    const id = c.id;
     let grip = setGrip(tyres, water) * (c.paceBand[0] * m.band[0] + c.paceBand[1] * m.band[1] + c.paceBand[2] * m.band[2]) * (1 + CONF_PACE * (c.conf ?? 0)) * (c.moral === undefined ? 1 : 1 + MORAL_PACE * clamp((c.moral - 60) / 40, -1.5, 1)) * wetSkill * PUSH_GRIP[c.push] * rubberGrip(this.rubber) * (1 - c.wing - c.floor);
-    const su = this.setupAt(c, m, water);
-    if (su) grip *= 1 + SETUP_GRIP.a * su.ea * m.aero - SETUP_GRIP.r * su.er * (m.aero - this.setupK!.aeroMean);
+    const hasSu = this._setupAtInto(c, m, water);
+    if (hasSu) grip *= 1 + SETUP_GRIP.a * this._suEa * m.aero - SETUP_GRIP.r * this._suEr * (m.aero - this.setupK!.aeroMean);
     // fuera de la trazada se agarra menos (sin goma y con gravilla de neumático)
     const off = c.offLine ?? 0;
     if (off > 0) grip *= 1 - OFFLINE_GRIP * m.cornerSens * off * off * (0.6 + 0.4 * this.rubber);
     // en paralelo (adelantando) ya no va en la estela; apartado a un lado, solo en parte
-    if (c.aheadId >= 0 && c.grant !== c.aheadId) grip *= 1 - DIRTY_AIR * (c.team.aireSucio ?? 1) * m.aero * m.cornerSens * dirtyAir(c.followGap) * wake(c.aheadDl ?? 0, WAKE_DIRTY) * (su ? 1 + 0.06 * su.ea : 1);
+    if (c.aheadId >= 0 && c.grant !== c.aheadId) grip *= 1 - DIRTY_AIR * (c.team.aireSucio ?? 1) * m.aero * m.cornerSens * dirtyAir(c.followGap) * wake(c.aheadDl ?? 0, WAKE_DIRTY) * (hasSu ? 1 + 0.06 * this._suEa : 1);
     // viento: de cara frena en recta pero da carga en curva; de cola, al revés
     const air = this.windAir[m.i];
     grip *= 1 + 0.5 * m.aero * m.cornerSens * air;
     let t = msTimeAtGrip(m, grip);
     const scale = t / this.tRef[m.i];
-    const teamPot = this.teamPower(c.team);
+    const teamPot = this._carPower[id];
     let ersP = c.soc > 0.05 || c.ers === 0 ? ERS_POWER[c.ers] : -3.5;
     // Art. B7.2.1g.i: en baja adherencia (2027+), Boost solo inhibe la reducción de potencia y no añade potencia extra
-    if ((this.opt.year ?? 2026) >= 2027 && this.lowGrip && c.ers >= 2) ersP = Math.min(0, ersP);
+    if (this._isY2027 && this.lowGrip && c.ers >= 2) ersP = Math.min(0, ersP);
     let power = (this.topTeam.potencia + (teamPot - this.topTeam.potencia) * TEAM_SPREAD) * 0.6 + ENGINE_POWER[c.engine] + this.era.ers * ersP;
     if (c.e.pu) power -= puPowerLoss(c.e.pu.elems ? puPowerLife(c.e.pu.elems, c.puKm) : puLife(c.e.pu.km0 + c.puKm));
     // un motor o una batería tocados no dan todo
-    if (c.fault && (c.fault.what === "motor" || c.fault.what === "unidad de potencia" || c.fault.what === "turbo (TC)" || c.fault.what === "escape (EXH)" || c.fault.what === "MGU-K" || c.fault.what === "batería" || c.fault.what === "electrónica (PU-CE)")) power -= 1.2 * c.fault.lvl;
+    if (c.fault) {
+      const fw = c.fault.what;
+      if (fw === "motor" || fw === "unidad de potencia" || fw === "turbo (TC)" || fw === "escape (EXH)" || fw === "MGU-K" || fw === "batería" || fw === "electrónica (PU-CE)") power -= 1.2 * c.fault.lvl;
+    }
     const moZone = this.era.ayuda === "mo" ? m.xZone : m.drs;
     if (c.drs && moZone && (this.era.ayuda !== "mo" || c.soc > 0.05)) {
       // en 2026 el modo adelantamiento mantiene los 350 kW hasta ~337 km/h cuando el modo normal recorta desde ~280 km/h;
@@ -2570,19 +2671,29 @@ export class Session {
     let dragCut = -c.team.resistencia - WATER_DRAG * Math.min(3, water);
     // aero activa: en baja adherencia 2027+ se permite activación parcial (delantero Straight Mode, trasero Corner Mode)
     if (this.era.activeAero && m.xZone && !this.xModeAllowed(c)) {
-      const partial = (this.opt.year ?? 2026) >= 2027 && this.lowGrip && this.flag === "green" && c.wing <= 0.014;
+      const partial = this._isY2027 && this.lowGrip && this.flag === "green" && c.wing <= 0.014;
       dragCut -= XMODE_DRAG * (partial ? 0.55 : 1) * m.throttle;
     }
     if (c.aheadId >= 0) dragCut += tow(c.followGap) * wake(c.aheadDl ?? 0, WAKE_TOW) * m.throttle;
     dragCut -= 100 * air;
-    if (su) dragCut -= this.setupK!.dragPerA * su.ea;
+    if (hasSu) dragCut -= this.setupK!.dragPerA * this._suEa;
     t -= scale * (m.dPower * power + m.dDrag * dragCut);
-    const ballast = this.opt.heatHazard && isRaceKind(this.kind) && this.opt.coolingVest?.[c.id] === false ? 0.5 : 0;
+    const ballast = this.opt.heatHazard && this._isRace && this.opt.coolingVest?.[id] === false ? 0.5 : 0;
     t += m.dMass * (MIN_MASS + c.fuel + ballast - REF_CAR.mass);
-    if (su) t *= 1 + su.pen;
-    t *= 1 + this.deployTrim(c) * this.trimW[m.i] + this.qualiEvo() * this.cornerW[m.i];
+    if (hasSu) t *= 1 + this._suPen;
+    const trim = this.deployTrim(c);
+    this._msTrim = trim;
+    t *= 1 + trim * this.trimW[m.i] + this.qualiEvo() * this.cornerW[m.i];
     t *= 1 + c.noise;
-    return { t, grip, su };
+    this._msT = t;
+    this._msGrip = grip;
+    this._msHasSu = hasSu;
+  }
+
+  /** Tiempo objetivo del coche en un minisector, con su estado actual. */
+  msTime(c: Car, m: Minisector, water: number): { t: number; grip: number; su?: { ea: number; er: number; pen: number } | null } {
+    this._msTimeInto(c, m, water);
+    return { t: this._msT, grip: this._msGrip, su: this._msHasSu ? { ea: this._suEa, er: this._suEr, pen: this._suPen } : null };
   }
 
   /**
@@ -2598,15 +2709,22 @@ export class Session {
   }
 
   /** Lo que le falta a la pista (y a los pilotos) en este momento de la clasificación (ver QUALI_EVO). */
-  private qualiEvo(partT = this.partT): number {
+  private qualiEvo(partT?: number): number {
     const D = QUALI_EVO[this.kind];
     if (!D || !this.parts.length) return 0;
-    let total = 0, done = 0;
-    this.parts.forEach((p, i) => { total += p.minutes * 60; if (i < this.part) done += p.minutes * 60; });
-    done += Math.min(partT, this.durationS);
+    const pt = partT === undefined ? this.partT : partT;
+    if (partT === undefined && this._qualiEvoPart === this.part && this._qualiEvoT === pt) return this._qualiEvoVal;
+    const total = this._partsTotalS;
+    const done = (this._partsPrefixS[this.part] ?? 0) + Math.min(pt, this.durationS);
     // llega a cero al empezar la última salida (unos 3 min antes del final), no con la bandera: si no, la vuelta de la
     // pole aún arrastraría un poco y la pole saldría más lenta que la real
-    return D * Math.max(0, 1 - done / (total - QUALI_EVO_END));
+    const val = D * Math.max(0, 1 - done / (total - QUALI_EVO_END));
+    if (partT === undefined) {
+      this._qualiEvoPart = this.part;
+      this._qualiEvoT = pt;
+      this._qualiEvoVal = val;
+    }
+    return val;
   }
 
   /**
@@ -2636,9 +2754,35 @@ export class Session {
   /** Lo que se pierde por no ir en modo de clasificación (gestión energética ERS y refrigeración en carrera/tandas largas). */
   private deployTrim(c: Car): number {
     // en libres y clasificación, la vuelta estimada («Posible») es la de una vuelta lanzada
-    if (c.run?.phase === "push" || (this.estimating && !isRaceKind(this.kind))) return isQualiKind(this.kind) ? 0 : PRACTICE_PUSH_TRIM[this.kind] ?? DEPLOY_TRIM[this.kind];
-    const raceTrim = isRaceKind(this.kind) || c.run?.kind === "long";
-    return DEPLOY_TRIM[this.kind] * (raceTrim ? this.teamEnergy(c.team) : 1);
+    if (c.run?.phase === "push" || (this.estimating && !this._isRace)) return isQualiKind(this.kind) ? 0 : PRACTICE_PUSH_TRIM[this.kind] ?? DEPLOY_TRIM[this.kind];
+    const raceTrim = this._isRace || c.run?.kind === "long";
+    return DEPLOY_TRIM[this.kind] * (raceTrim ? this._carEnergy[c.id] : 1);
+  }
+
+  private _setupAtInto(c: Car, m: Minisector, water: number): boolean {
+    const K = this.setupK;
+    if (!K || !c.setup) return false;
+    const wk = water < 0.8 ? water / 0.8 : 1;
+    const oa = K.opt.a + WET_SHIFT.a * wk, or = K.opt.r + WET_SHIFT.r * wk;
+    let mean = K.mean[m.i];
+    if (!mean || mean.wk !== wk) {
+      let sum = 0, n = 0;
+      const cars = this.cars;
+      for (let i = 0; i < cars.length; i++) {
+        const s = cars[i].setup;
+        if (s) {
+          const ea0 = s.a - oa, er0 = s.r - or;
+          sum += SETUP_Q.a * ea0 * ea0 + SETUP_Q.r * er0 * er0 * (er0 < 0 ? 1.3 : 1);
+          n++;
+        }
+      }
+      mean = K.mean[m.i] = { wk, v: n ? sum / n : 0 };
+    }
+    const ea = c.setup.a - oa, er = c.setup.r - or;
+    this._suEa = ea;
+    this._suEr = er;
+    this._suPen = (SETUP_Q.a * ea * ea + SETUP_Q.r * er * er * (er < 0 ? 1.3 : 1) - mean.v) / K.lapRef;
+    return true;
   }
 
   /**
@@ -2646,18 +2790,8 @@ export class Session {
    * que cuesta en tiempo (fracción), medido contra la media de la parrilla para que el ritmo medio no cambie.
    */
   setupAt(c: Car, m: Minisector, water: number): { ea: number; er: number; pen: number } | null {
-    const K = this.setupK;
-    if (!K || !c.setup) return null;
-    const wk = Math.min(1, water / 0.8);
-    const oa = K.opt.a + WET_SHIFT.a * wk, or = K.opt.r + WET_SHIFT.r * wk;
-    const cost = (s: Setup) => { const ea = s.a - oa, er = s.r - or; return SETUP_Q.a * ea * ea + SETUP_Q.r * er * er * (er < 0 ? 1.3 : 1); };
-    let mean = K.mean[m.i];
-    if (!mean || mean.wk !== wk) {
-      let sum = 0, n = 0;
-      for (const o of this.cars) if (o.setup) { sum += cost(o.setup); n++; }
-      mean = K.mean[m.i] = { wk, v: n ? sum / n : 0 };
-    }
-    return { ea: c.setup.a - oa, er: c.setup.r - or, pen: (cost(c.setup) - mean.v) / K.lapRef };
+    if (!this._setupAtInto(c, m, water)) return null;
+    return { ea: this._suEa, er: this._suEr, pen: this._suPen };
   }
 
   /** Factor de ritmo según la fase de la tanda (libres/clasificación). */
@@ -2671,58 +2805,76 @@ export class Session {
 
   private moveCar(c: Car, dt: number) {
     const L = this.L;
+    const tr = this.track;
     const pos = ((c.s % L) + L) % L;
-    const msI = this.msIndexAt(c.s);
-    const m = this.track.ms[msI];
+    const msOfPt = tr.msOfPoint;
+    const piRaw = Math.floor(pos / tr.ds);
+    const piMs = piRaw < msOfPt.length ? piRaw : msOfPt.length - 1;
+    const msI = msOfPt[piMs];
+    const m = tr.ms[msI];
     // fuera de la trazada se pisa el agua que no han apartado los demás (con la línea seca abierta, bastante más)
-    const water = this.water[m.i] + Math.min(1, c.offLine ?? 0) * Math.max(0, this.waterOff[m.i] - this.water[m.i]);
-    const { t, su: _su } = this.msTime(c, m, water);
-    const pi = Math.min(this.track.vref.length - 1, Math.floor(pos / this.track.ds));
-    const ph = this.phaseScale(c);
-    let v = this.track.vref[pi] * (this.tRef[m.i] / t) * ph.speed;
+    const wLine = this.water[msI];
+    const wOff = this.waterOff[msI];
+    const water = wOff > wLine ? wLine + Math.min(1, c.offLine ?? 0) * (wOff - wLine) : wLine;
+    this._msTimeInto(c, m, water);
+    const t = this._msT;
+    const hasSu = this._msHasSu;
+    const vrefLen = tr.vref.length;
+    const pi = piRaw < vrefLen ? piRaw : vrefLen - 1;
+    const phName = c.run?.phase;
+    let phSpeed = 1, phEnergy = 1;
+    if (phName === "out") { phSpeed = 0.86; }
+    else if (phName === "cool") { phSpeed = 0.8; phEnergy = 0.55; }
+    else if (phName === "in") { phSpeed = 0.84; phEnergy = 0.6; }
+    const vRefPi = tr.vref[pi];
+    let v = vRefPi * (this.tRef[msI] / t) * phSpeed;
     // libres/clasificación: en la vuelta de salida se levanta para abrir hueco con el de delante
     // (o para quedarse a rebufo en Monza), sin arriesgarse a no llegar a la bandera
     // (solo en la parte final de la vuelta y no todos con el mismo cuidado: los huecos no salen perfectos)
-    if (!isRaceKind(this.kind) && c.run && (c.run.phase === "out" || c.run.phase === "cool") && pos > this.L * 0.5 && c.aheadId >= 0 && c.followGap < c.gapWant) {
+    const isRace = this._isRace;
+    if (!isRace && c.run && (phName === "out" || phName === "cool") && pos > L * 0.5 && c.aheadId >= 0 && c.followGap < c.gapWant) {
       const a = this.carById(c.aheadId);
       if (a.loc === "track" && !this.isFlying(a) && a.run?.phase !== "in") {
-        const toLine = (this.L - pos) / Math.max(30, this.track.vref[pi] * 0.8);
+        const toLine = (L - pos) / Math.max(30, vRefPi * 0.8);
         if (this.remaining() - toLine > 12) v *= 0.86;
       }
     }
 
-    if (isRaceKind(this.kind) && this.launching(c)) {
+    if (isRace && this.launching(c)) {
       // salida parada: cada uno reacciona y tracciona distinto (piloto, compuesto y agua)
       const la = c.launch ?? { react: 0, k: 1 };
       if (this.flag === "green" && this.t - this.launchT < la.react) v = 0;
       else v = Math.min(v, Math.sqrt(2 * 11 * la.k * this.launchGrip(c) * Math.max(0.3, c.s - c.gridS + 0.3)));
     }
     // neutralizaciones: por encima del tope del circuito, a su velocidad (en la escala del ritmo de cada uno)
-    const neutral = (cap: number) => (this.track.vref[pi] > cap ? v * cap / this.track.vref[pi] : v);
-    if (this.flag === "vsc") v = neutral(this.neutralCap.vsc);
-    if (this.flag === "sc" || this.flag === "sc_in") {
-      if (c.unlap) v = Math.min(v, this.track.vref[pi] * 0.8); // desdoblándose: a buen ritmo hasta la cola del grupo
+    const flag = this.flag;
+    if (flag === "vsc") {
+      const cap = this.neutralCap.vsc;
+      if (vRefPi > cap) v = (v * cap) / vRefPi;
+    } else if (flag === "sc" || flag === "sc_in") {
+      if (c.unlap) v = Math.min(v, vRefPi * 0.8); // desdoblándose: a buen ritmo hasta la cola del grupo
       else if (this.scGo?.t != null && this.t >= (c.scGoT ?? Infinity)) { /* relanzada: ya acelera */ }
       else {
         // el líder, al ritmo del coche de seguridad; detrás, el que va lejos del de delante va a por el grupo
         const lead = c.id === this.leaderId;
-        v = neutral(lead || (c.followGap <= 1.0 && c.aheadId >= 0) ? this.neutralCap.sc : this.neutralCap.chase);
+        const cap = lead || (c.followGap <= 1.0 && c.aheadId >= 0) ? this.neutralCap.sc : this.neutralCap.chase;
+        if (vRefPi > cap) v = (v * cap) / vRefPi;
         if (lead) {
           // última vuelta del coche de seguridad: el líder agrupa a todos y acelera donde quiere antes de la meta
-          if (this.flag === "sc_in" && this.scGo && this.scGo.t === null) {
-            if (pos >= this.L - this.scGo.at) { this.restartGo(); v = this.track.vref[pi] * (this.tRef[m.i] / t) * ph.speed; }
-            else if (pos >= this.L - this.scGo.at - 500) v = Math.min(v, this.track.vref[pi] * 0.42, 40);
+          if (flag === "sc_in" && this.scGo && this.scGo.t === null) {
+            if (pos >= L - this.scGo.at) { this.restartGo(); v = vRefPi * (this.tRef[msI] / t) * phSpeed; }
+            else if (pos >= L - this.scGo.at - 500) v = Math.min(v, vRefPi * 0.42, 40);
           }
         }
       }
-    } else if (this.flag === "green" && this.yellows.length) {
-      const yw = this.yellowAt(m.i);
-      if (yw) v = Math.min(v, this.track.vref[pi] * (yw.double ? 0.82 : 0.93));
+    } else if (flag === "green" && this.yellows.length) {
+      const yw = this.yellowAt(msI);
+      if (yw) v = Math.min(v, vRefPi * (yw.double ? 0.82 : 0.93));
     }
     if (c.slowPuncture || c.tyres!.punctured) v = Math.min(v, 28);
     // tras la bandera roja: por el pit-lane, a su límite; y yendo a la parrilla, frena hasta pararse en su casilla
     if (c.redQ) {
-      if (c.s < c.redQ.entry + L - this.track.pit.entry + this.track.pit.exit) v = Math.min(v, this.track.pit.limit);
+      if (c.s < c.redQ.entry + L - tr.pit.entry + tr.pit.exit) v = Math.min(v, tr.pit.limit);
       else c.redQ = undefined;
       // la fila espera mientras los doblados salen a desdoblarse
       if (c.redQ && this.trainHold && !c.unlap) v = 0;
@@ -2751,43 +2903,44 @@ export class Session {
     // en carrera, con el depósito medio vacío los neumáticos trabajan menos (hasta un ~6 % menos de energía al
     // final). Con el depósito lleno no se penaliza: las estrategias de la IA están calculadas sin este efecto y,
     // si las primeras tandas gastaran más de lo previsto, todo el mundo acababa parando una vez de más.
-    const fuelK = isRaceKind(this.kind) ? Math.min(1, (MIN_MASS + c.fuel) / (MIN_MASS + 0.5 * this.fuelPerLap * this.laps)) : 1;
+    const fuelK = isRace ? Math.min(1, (MIN_MASS + c.fuel) / (MIN_MASS + 0.5 * this.fuelPerLap * this.laps)) : 1;
     // la energía va por segundo: con el recorte del modo de clasificación se tarda más en el tramo, pero lo que se
     // pierde es gestión de la energía del coche, no más trabajo del neumático (ni más recarga de la batería)
-    const trimK = 1 + this.deployTrim(c) * this.trimW[m.i];
-    const relE = (e: number) => (e / (this.tRef[m.i] * trimK)) * this.lapRefRace * fuelK;
-    const slow = this.flag !== "green" ? 0.35 : ph.energy;
+    const tRefMs = this.tRef[msI];
+    const trimK = 1 + this._msTrim * this.trimW[msI];
+    const denom = tRefMs * trimK;
+    const slow = flag !== "green" ? 0.35 : phEnergy;
     // en aire sucio el morro pierde carga: el tren delantero desliza (subviraje), se recalienta y se rasga
     const wk = c.aheadId >= 0 ? wake(c.aheadDl ?? 0, WAKE_DIRTY) : 0;
     const dirty = c.aheadId >= 0 ? dirtyAir(c.followGap) * wk * (c.team.aireSucio ?? 1) * m.aero * m.cornerSens * slow : 0;
     const tyres = c.tyres!;
-    const suWear = _su ? clamp(1 - 0.025 * _su.ea - 0.02 * _su.er, 0.9, 1.1) : 1;
+    const suWear = hasSu ? clamp(1 - 0.025 * this._suEa - 0.02 * this._suEr, 0.9, 1.1) : 1;
     const env = this._tyreEnv;
+    const cid = c.id;
     env.trackT = this.weather.trackT; env.airT = this.weather.airT; env.water = water;
-    env.eF = relE(m.energyF) * slow * (c.followGap < 1.2 ? 1 + 0.12 * (1 - c.followGap / 1.2) * m.cornerSens * wk : 1);
-    env.eR = relE(m.energyR) * slow;
-    env.push = PUSH_ENERGY[c.push]; env.carWear = c.wearMult * suWear; env.abrasiveness = this.track.abrasiveness;
-    env.rubber = this.rubber; env.slideF = 2 * dirty; env.slideR = 0.5 * dirty; env.rough = driverRough(c.d.neumaticos);
+    env.eF = (m.energyF / denom) * this.lapRefRace * fuelK * slow * (c.followGap < 1.2 ? 1 + 0.12 * (1 - c.followGap / 1.2) * m.cornerSens * wk : 1);
+    env.eR = (m.energyR / denom) * this.lapRefRace * fuelK * slow;
+    env.push = PUSH_ENERGY[c.push]; env.pushPow = PUSH_POW[c.push]; env.carWear = c.wearMult * suWear; env.abrasiveness = tr.abrasiveness;
+    env.rubber = this.rubber; env.slideF = 2 * dirty; env.slideR = 0.5 * dirty; env.rough = this._carRough[cid]; env.sqrtRough = this._carSqrtRough[cid];
     updateSet(tyres, env, dt, this.lapRefRace, this.hidden);
     // la telemetría mide la temperatura de la banda: cuánto rato pasa por encima del límite
     const heat = (c.tyreHeat ??= [0, 0]);
     const lim = blisterT(tyres.c);
     if (treadT(tyres.F) > lim) heat[0] += dt;
     if (treadT(tyres.R) > lim) heat[1] += dt;
-    const underFlag = this.flag !== "green" || ph.speed < 1;
-    c.fuel -= (this.fuelLap(c) * ENGINE_FUEL[c.engine] * PUSH_FUEL[c.push] * (underFlag ? 0.5 : 1) * move) / L;
+    const underFlag = flag !== "green" || phSpeed < 1;
+    c.fuel -= (this._carFuelLap[cid] * ENGINE_FUEL[c.engine] * PUSH_FUEL[c.push] * (underFlag ? 0.5 : 1) * move) / L;
     if (!underFlag) {
       // eficiencia de cosecha eléctrica (2026/2027): depende de la parte eléctrica de la UP y de la gestión energética (`energia`)
-      const ersPot = c.team.potenciaErs ?? c.team.potencia;
-      const ersEff = this.era.ers >= 0.8 ? clamp(1 + (ersPot - 0.3) * 0.035 - (this.teamEnergy(c.team) - 1) * 0.18, 0.88, 1.06) : 1;
+      const ersEff = this._carErsEff[cid];
       // MJ por segundo en este minisector: lo recuperado (repartido por la vuelta según la energía de cada frenada) y
       // lo entregado según el modo; en 2027+ con Modo Adelantamiento activo se permite +0,5 MJ extra (Art. B7.2.1b.v)
-      const moRec = (this.opt.year ?? 2026) >= 2027 && this.era.ayuda === "mo" && c.drsEligible ? 0.5 : 0;
-      const rec = ((this.ersLap + moRec) * ersEff * this.ersIn[m.i]) / (this.tRef[m.i] * trimK);
+      const moRec = this._isY2027 && this.era.ayuda === "mo" && c.drsEligible ? 0.5 : 0;
+      const rec = ((this.ersLap + moRec) * ersEff * this.ersIn[msI]) / denom;
       // en 2026 el modo adelantamiento tira de la batería (~0,35 MJ por vuelta de uso en rectas X)
       const moDrain = this.era.ayuda === "mo" && c.drs && m.xZone && c.soc > 0.05 ? 0.35 / this.moTime : 0;
-      const effErs = (this.opt.year ?? 2026) >= 2027 && this.lowGrip && c.ers >= 2 ? 1 : c.ers;
-      const dep = ((this.ersLap - ERS_NET[effErs]) * this.ersOut[m.i]) / (this.tRef[m.i] * trimK) + moDrain;
+      const effErs = this._isY2027 && this.lowGrip && c.ers >= 2 ? 1 : c.ers;
+      const dep = ((this.ersLap - ERS_NET[effErs]) * this.ersOut[msI]) / denom + moDrain;
       this.ersStep(c, rec * dt, dep * dt);
       if (this.era.ayuda === "mo" && c.drs && c.soc <= 0.05) c.drs = false;
     } else this.ersStep(c, (1.5 / this.lapRefRace) * dt, 0);
@@ -2795,12 +2948,12 @@ export class Session {
     c.socAvg = (c.socAvg ?? c.soc) + ((c.soc - (c.socAvg ?? c.soc)) * dt) / (this.lapRefRace * 0.6);
     if (c.fuel <= 0) { c.fuel = 0; this.retire(c, "sin combustible", 0.2, "failure"); return; }
 
-    const wmax = setWear(c.tyres!);
-    if (!c.tyres!.punctured && wmax > 0.96 && this.rng.chance(dt * 0.02 * (wmax - 0.95) * 20)) {
-      c.tyres!.punctured = true;
-      if (isRaceKind(this.kind) && !c.pitRequest) c.pitRequest = this.bestSetFor(c, this.avgWater() > WET.iw ? "W" : this.avgWater() > WET.si ? "I" : "M")?.id ?? null;
+    const wmax = setWear(tyres);
+    if (!tyres.punctured && wmax > 0.96 && this.rng.chance(dt * 0.02 * (wmax - 0.95) * 20)) {
+      tyres.punctured = true;
+      if (isRace && !c.pitRequest) c.pitRequest = this.bestSetFor(c, this.avgWater() > WET.iw ? "W" : this.avgWater() > WET.si ? "I" : "M")?.id ?? null;
       if (c.run) c.run.phase = "in";
-      this.log({ kind: "incident", text: `💥 ¡Pinchazo de ${c.d.abrev}! Vuelve a boxes.`, carId: c.id, important: true, pause: c.player, code: "pinchazo" });
+      this.log({ kind: "incident", text: `💥 ¡Pinchazo de ${c.d.abrev}! Vuelve a boxes.`, carId: cid, important: true, pause: c.player, code: "pinchazo" });
     }
 
     const newK = Math.floor(c.s / L) * this.N + this.msIndexAt(c.s);
@@ -4385,20 +4538,32 @@ export class Session {
    */
   private lateral(dt: number) {
     const L = this.L, tr = this.track;
-    const posOf = (c: Car) => ((c.s % L) + L) % L;
     // los coches en pista, ya ordenados por interactions() (los de detrás de la línea en la parrilla, aparte)
     const on = this.onTrack;
-    for (const c of this.cars) c.latWant = 0;
+    const onPos = this._onPos;
+    const cars = this.cars;
+    for (let i = 0; i < cars.length; i++) {
+      const c = cars[i];
+      c.latWant = 0;
+      c.inMv = false;
+      c.passedIn = false;
+    }
     const n = on.length;
+    const isRace = this._isRace;
     // el que sigue de cerca se abre en las curvas rápidas para respirar aire limpio
-    for (const c of this.cars) { c.inMv = false; c.passedIn = false; }
-    for (const c of on) if (c.aheadId >= 0) c.latWant = this.breatheWant(c);
+    for (let i = 0; i < n; i++) {
+      const c = on[i];
+      if (c.aheadId >= 0) c.latWant = this.breatheWant(c);
+    }
     // adelantamientos en marcha: cada uno a su lado, deprisa
-    for (const c of on) {
+    for (let i = 0; i < n; i++) {
+      const c = on[i];
       const mv = c.maneuver;
       if (!mv) continue;
       const a = this.carById(mv.a);
-      let rel = posOf(c) - posOf(a);
+      const posC = onPos[i];
+      const posA = ((a.s % L) + L) % L;
+      let rel = posC - posA;
       if (rel > L / 2) rel -= L; else if (rel < -L / 2) rel += L;
       const age = this.t - mv.t0;
       if (mv.touch) {
@@ -4455,7 +4620,7 @@ export class Session {
         this.stats.sideBySide += dt;
         // rueda con rueda un buen rato: se cuenta (tus pilotos o los de cabeza)
         mv.sbs = (mv.sbs ?? 0) + dt;
-        if (!mv.said && !mv.blue && mv.sbs > PARALLEL_T && isRaceKind(this.kind)) {
+        if (!mv.said && !mv.blue && mv.sbs > PARALLEL_T && isRace) {
           mv.said = true;
           const pos = this.order().indexOf(a) + 1;
           if (c.player || a.player || pos <= 6) this.log({ kind: "info", text: `↔️ ${c.d.abrev} y ${a.d.abrev}, rueda con rueda por la P${pos}`, carId: c.id, other: a.id, n: pos, code: "paralelo" });
@@ -4463,28 +4628,37 @@ export class Session {
       }
     }
     // salida: hasta la primera frenada cada uno sigue por su lado de la parrilla
-    if (isRaceKind(this.kind)) for (const c of on) if (c.gridSide && this.launching(c, this.launchClear)) c.latWant = c.gridSide * GRID_SIDE;
+    if (isRace) for (let i = 0; i < n; i++) {
+      const c = on[i];
+      if (c.gridSide && this.launching(c, this.launchClear)) c.latWant = c.gridSide * GRID_SIDE;
+    }
     // boxes: el que va a parar se pone del lado de boxes antes de la entrada
-    const ps = this.track.def.boxes.lado === "izquierda" ? -1 : 1;
+    const ps = tr.def.boxes.lado === "izquierda" ? -1 : 1;
     // en Yas Marina la salida va en túnel bajo la pista y vuelve a ella por el otro lado
-    const ps1 = (this.track.def.boxes.ladoSalida ?? this.track.def.boxes.lado) === "izquierda" ? -1 : 1;
-    for (const c of on) {
+    const ps1 = (tr.def.boxes.ladoSalida ?? tr.def.boxes.lado) === "izquierda" ? -1 : 1;
+    for (let i = 0; i < n; i++) {
+      const c = on[i];
       if (c.inMv) continue;
-      const goingIn = isRaceKind(this.kind) ? !!c.pitRequest && !c.pitHold : c.run?.phase === "in";
+      const goingIn = isRace ? !!c.pitRequest && !c.pitHold : c.run?.phase === "in";
       if (!goingIn) continue;
-      let d = this.track.pit.entry - posOf(c);
+      let d = tr.pit.entry - onPos[i];
       if (d < 0) d += L;
       if (d < PIT_APPROACH) { c.latWant = ps * PIT_SIDE * Math.min(1, (PIT_APPROACH - d) / 120); c.inMv = true; }
     }
-    if (!isRaceKind(this.kind)) for (const c of on) if (this.reciensalido(c)) { c.latWant = ps1 * SALE_APARTADO; c.inMv = true; }
+    if (!isRace) for (let i = 0; i < n; i++) {
+      const c = on[i];
+      if (this.reciensalido(c)) { c.latWant = ps1 * SALE_APARTADO; c.inMv = true; }
+    }
     // coche de seguridad: en fila haciendo eses; los que se desdoblan pasan por un lado
-    if (this.flag === "sc") for (const c of on) {
+    if (this.flag === "sc") for (let i = 0; i < n; i++) {
+      const c = on[i];
       if (c.inMv) continue;
       if (c.unlap) { c.latWant = (c.id & 1 ? 1 : -1) * UNLAP_SIDE; c.inMv = true; continue; }
       c.latWant = SC_WEAVE * Math.sin((2 * Math.PI * this.t) / SC_WEAVE_T + c.id * 1.7);
     }
     // salidas de pista: se va largo por fuera y vuelve
-    for (const c of on) {
+    for (let i = 0; i < n; i++) {
+      const c = on[i];
       if (!c.offWide) continue;
       if (this.t > c.offWide.until || c.delay <= 0.05) { c.offWide = undefined; continue; }
       c.latWant = c.offWide.side * OFF_WIDE; c.latQuick = true; c.inMv = true;
@@ -4492,14 +4666,16 @@ export class Session {
     for (let i = 0; i < n; i++) {
       const me = on[i];
       if (me.maneuver?.touch) continue;
-      const checkMax = Math.min(2, n - 1);
+      const checkMax = n - 1 < 2 ? n - 1 : 2;
+      const posMe = onPos[i];
       for (let k = 1; k <= checkMax; k++) {
-        const front = on[(i - k + n) % n];
+        const fi = (i - k + n) % n;
+        const front = on[fi];
         if (me === front) continue;
         if (me.inMv && (!me.maneuver || front.id === me.maneuver.a)) continue;
-        let gap = posOf(front) - posOf(me);
+        let gap = onPos[fi] - posMe;
         if (gap < 0) gap += L;
-        const dv = Math.max(0, me.v - front.v);
+        const dv = me.v > front.v ? me.v - front.v : 0;
         const granted = me.grant === front.id && this.t < me.grantUntil;
         // se aparta antes cuanto más deprisa se le echa encima (ej. intermedios alcanzando slicks en transición)
         const lookDist = (granted ? 20 : LAT_CLOSE) + dv * LAT_LOOK;
@@ -4520,31 +4696,51 @@ export class Session {
     }
     // libres y clasificación: mientras van uno al lado del otro, cada uno sigue por su lado (el que acaba de ser pasado
     // no se cruza por detrás)
-    if (!isRaceKind(this.kind)) for (let i = 0; i < n; i++) for (let k = 1; k <= Math.min(2, n - 1); k++) {
-      const me = on[i], front = on[(i - k + n) % n], gap = (((posOf(front) - posOf(me)) % L) + L) % L, dl = (me.lat ?? 0) - (front.lat ?? 0);
-      if (gap > LADO_A_LADO || Math.abs(dl) < 0.8 || (me.inMv && front.inMv)) continue;
-      const sg = Math.sign(dl);
-      if (!me.inMv) { me.latWant = sg * Math.max(0.5, sg * me.latWant!); me.latQuick = true; }
-      if (!front.inMv) { front.latWant = -sg * Math.max(0.38, -sg * front.latWant!); front.latQuick = true; }
+    if (!isRace) for (let i = 0; i < n; i++) {
+      const me = on[i], posMe = onPos[i];
+      const checkMax = n - 1 < 2 ? n - 1 : 2;
+      for (let k = 1; k <= checkMax; k++) {
+        const fi = (i - k + n) % n;
+        const front = on[fi];
+        let gap = onPos[fi] - posMe;
+        if (gap < 0) gap += L;
+        const dl = (me.lat ?? 0) - (front.lat ?? 0);
+        if (gap > LADO_A_LADO || Math.abs(dl) < 0.8 || (me.inMv && front.inMv)) continue;
+        const sg = Math.sign(dl);
+        if (!me.inMv) { me.latWant = sg * Math.max(0.5, sg * me.latWant!); me.latQuick = true; }
+        if (!front.inMv) { front.latWant = -sg * Math.max(0.38, -sg * front.latWant!); front.latQuick = true; }
+      }
     }
-    const k = 1 - Math.exp(-dt / LAT_TAU), kq = 1 - Math.exp(-dt / LAT_TAU_QUICK);
-    for (const c of this.cars) {
-      let off = (c.latOff ?? 0) + (c.latWant! - (c.latOff ?? 0)) * (c.latQuick ? kq : k);
+    if (dt !== this._latDt) {
+      this._latDt = dt;
+      this._latK = 1 - Math.exp(-dt / LAT_TAU);
+      this._latKq = 1 - Math.exp(-dt / LAT_TAU_QUICK);
+    }
+    const k = this._latK, kq = this._latKq;
+    const lineArr = tr.line, lineLen = lineArr.length, msOfPt = tr.msOfPoint, wrArr = tr.wr;
+    const wReal = tr.wReal, ds = tr.ds;
+    for (let i = 0; i < cars.length; i++) {
+      const c = cars[i];
+      const prevOff = c.latOff ?? 0;
+      let off = prevOff + (c.latWant! - prevOff) * (c.latQuick ? kq : k);
       // libres y clasificación: se aparta girando, no de lado (si no llega a tiempo, el de detrás espera)
-      if (!isRaceKind(this.kind)) { const paso = (GIRO_LADO * c.v * dt) / tr.wReal; off = clamp(off, (c.latOff ?? 0) - paso, (c.latOff ?? 0) + paso); }
+      if (!isRace) { const paso = (GIRO_LADO * c.v * dt) / wReal; off = clamp(off, prevOff - paso, prevOff + paso); }
       c.latQuick = false;
       c.latOff = off;
       if (c.loc !== "track") continue;
-      const pi = Math.min(tr.line.length - 1, Math.floor(posOf(c) / tr.ds));
+      const posC = ((c.s % L) + L) % L;
+      const piRaw = Math.floor(posC / ds);
+      const pi = piRaw < lineLen ? piRaw : lineLen - 1;
       // la trazada de ahora (en mojado, apartada del vértice)
-      const ln = tr.line[pi] * this.lineFactorMs(tr.msOfPoint[pi]);
+      const ln = lineArr[pi] * this.lineFactorMs(msOfPt[pi]);
       // apartado de la trazada, ya no la sigue del todo
       // (fuera de pista, más allá del borde)
       const lim = c.offWide ? OFF_WIDE : LAT_MAX;
-      const nrm = clamp(ln * (1 - Math.min(1, Math.abs(off) / 0.3) * 0.65) + off, -lim, lim);
+      const absOff = off < 0 ? -off : off;
+      const nrm = clamp(ln * (1 - (absOff < 0.3 ? absOff / 0.3 : 1) * 0.65) + off, -lim, lim);
       // velocidad lateral (m/s): de ella sale lo fuerte que es un toque
       const latPrev = c.lat ?? 0;
-      c.lat = nrm * tr.wReal * tr.wr[pi];
+      c.lat = nrm * wReal * wrArr[pi];
       c.latV = (c.lat - latPrev) / dt;
       // (el que se ha salido ya paga su salida con el tiempo perdido)
       c.offLine = c.offWide ? 0 : Math.abs(nrm - ln);
@@ -4552,10 +4748,11 @@ export class Session {
     // lo que se sale cada uno de la estela del de delante (el mismo que `aheadId`)
     const count = this.flag === "green" && this.t - this.launchT > 20;
     for (let i = 0; i < n; i++) {
-      const me = on[i], front = on[(i - 1 + n) % n];
+      const fi = (i - 1 + n) % n;
+      const me = on[i], front = on[fi];
       me.aheadDl = me === front ? 99 : Math.abs((me.lat ?? 0) - (front.lat ?? 0));
       // dos coches metidos uno en otro (a lo largo y a lo ancho): no debería pasar
-      if (count && me !== front && me.aheadDl < 1.8) { let g = posOf(front) - posOf(me); if (g < 0) g += L; if (g < 4.5) this.stats.overlap += dt; }
+      if (count && me !== front && me.aheadDl < 1.8) { let g = onPos[fi] - onPos[i]; if (g < 0) g += L; if (g < 4.5) this.stats.overlap += dt; }
     }
   }
 
@@ -4690,25 +4887,42 @@ export class Session {
   private interactions(dt: number) {
     const L = this.L;
     const on = this.onTrack;
+    const cars = this.cars;
+    if (this._onPos.length < cars.length) this._onPos = new Float64Array(cars.length);
+    const onPos = this._onPos;
     on.length = 0;
-    for (let i = 0; i < this.cars.length; i++) { const c = this.cars[i]; if (c.loc === "track" && c.s > -200) on.push(c); }
-    const posOf = (c: Car) => ((c.s % L) + L) % L;
-    for (let i = 1; i < on.length; i++) {
-      const x = on[i], px = posOf(x);
-      let j = i - 1;
-      while (j >= 0 && posOf(on[j]) < px) { on[j + 1] = on[j]; j--; }
-      on[j + 1] = x;
+    for (let i = 0; i < cars.length; i++) {
+      const c = cars[i];
+      if (c.loc === "track" && c.s > -200) {
+        onPos[on.length] = ((c.s % L) + L) % L;
+        on.push(c);
+      }
     }
     const n = on.length;
-    const race = isRaceKind(this.kind);
-    for (const c of on) c.chased = 99;
+    for (let i = 1; i < n; i++) {
+      const x = on[i], px = onPos[i];
+      let j = i - 1;
+      while (j >= 0 && onPos[j] < px) {
+        on[j + 1] = on[j];
+        onPos[j + 1] = onPos[j];
+        j--;
+      }
+      on[j + 1] = x;
+      onPos[j + 1] = px;
+    }
+    const race = this._isRace;
+    const vref = this.track.vref;
+    const vrefLast = vref.length - 1;
+    const ds = this.track.ds;
+    for (let i = 0; i < n; i++) on[i].chased = 99;
     for (let i = 0; i < n; i++) {
       const b = on[i];
       const a = n > 1 ? on[(i - 1 + n) % n] : null;
       if (!a || a === b) { b.followGap = 99; b.aheadId = -1; continue; }
-      let gapM = posOf(a) - posOf(b);
+      const ai = (i - 1 + n) % n;
+      let gapM = onPos[ai] - onPos[i];
       if (gapM < 0) gapM += L;
-      b.followGap = gapM / Math.max(20, b.v);
+      b.followGap = gapM / (b.v > 20 ? b.v : 20);
       b.aheadId = a.id;
       a.chased = b.followGap;
       // salida: la parrilla va en dos filas y hay sitio a los lados; hasta la primera frenada cada uno avanza con su
@@ -4718,38 +4932,59 @@ export class Session {
       // coche de seguridad: el doblado que se desdobla pasa a todos hasta llegar a la vuelta del líder
       if (b.unlap && race && (this.flag === "sc" || this.flag === "sc_in")) {
         const lead = this.carById(this.leaderId);
-        if (lead.s - b.s >= this.L - 60) { this.grantPass(b, a, 0); continue; }
+        if (lead.s - b.s >= L - 60) { this.grantPass(b, a, 0); continue; }
         if (b.followGap < 1.2 && !a.unlap) b.unlap = undefined;
       }
       // libres/clasificación: el que no va lanzado se aparta del que sí
       if (!race && b.followGap < 1.2 && this.isFlying(b) && !this.isFlying(a)) {
         if (b.lastImpede !== a.id) {
           b.lastImpede = a.id;
-          if (!this.rng.chance(0.1)) { b.delay += this.rng.range(0.02, 0.15); if (gapM < 25) this.grantPass(b, a, 0.15); this.sinSitio(b, a, gapM, dt, on[(i - 2 + n) % n]); continue; }
+          if (!this.rng.chance(0.1)) { b.delay += this.rng.range(0.02, 0.15); if (gapM < 25) this.grantPass(b, a, 0.15); this.sinSitio(b, a, gapM, dt, on[(i - 2 + n) % n]); onPos[i] = ((b.s % L) + L) % L; continue; }
           b.delay += this.rng.range(0.3, 1.2);
           if (b.player || a.player) this.log({ kind: "incident", text: `🚧 ${a.d.abrev} estorba a ${b.d.abrev} en su vuelta rápida`, carId: b.id, important: b.player, code: "trafico", other: a.id });
         }
         if (gapM < 25) this.grantPass(b, a, 0.15);
         this.sinSitio(b, a, gapM, dt, on[(i - 2 + n) % n]);
+        onPos[i] = ((b.s % L) + L) % L;
         continue;
       }
       const minGap = 7;
       if (!race) {
         // (los dos lanzados, o ninguno: pasa el que va claramente más deprisa)
         if (gapM < minGap + 8 && !(b.grant === a.id && this.t < b.grantUntil) && this.puedePasar(b, a)) this.grantPass(b, a, 0.1);
-        if (b.grant === a.id && this.t < b.grantUntil) this.sinSitio(b, a, gapM, dt, on[(i - 2 + n) % n]); else if (gapM < 40) this.retiene(b, a, gapM, minGap, 1.5, dt);
+        if (b.grant === a.id && this.t < b.grantUntil) { this.sinSitio(b, a, gapM, dt, on[(i - 2 + n) % n]); onPos[i] = ((b.s % L) + L) % L; }
+        else if (gapM < 40) { this.retiene(b, a, gapM, minGap, 1.5, dt); onPos[i] = ((b.s % L) + L) % L; }
         continue;
       }
       // lento de verdad (avería, daños, salida de pista): se compara cada uno con la velocidad de
       // referencia de SU punto, no en bruto (en una frenada el de delante siempre va más despacio)
-      const rel = (c: Car) => c.v / Math.max(15, this.track.vref[Math.min(this.track.vref.length - 1, Math.floor(posOf(c) / this.track.ds))]);
-      const slowAhead = race && this.flag === "green" && (a.delay > 0.8 || a.slowPuncture || !!a.tyres?.punctured || (this.lapsDone(b) > 0 && rel(a) < rel(b) * 0.8));
+      let slowAhead = false;
+      if (this.flag === "green") {
+        if (a.delay > 0.8 || a.slowPuncture || !!a.tyres?.punctured) slowAhead = true;
+        else if (this.lapsDone(b) > 0) {
+          const ia = Math.floor(onPos[ai] / ds);
+          const ib = Math.floor(onPos[i] / ds);
+          const vaRef = vref[ia < vrefLast ? ia : vrefLast];
+          const vbRef = vref[ib < vrefLast ? ib : vrefLast];
+          const relA = a.v / (vaRef > 15 ? vaRef : 15);
+          const relB = b.v / (vbRef > 15 ? vbRef : 15);
+          if (relA < relB * 0.8) slowAhead = true;
+        }
+      }
       if (gapM < minGap + 25 && slowAhead) {
         // pasar a uno que sale de boxes o que vuelve con un pinchazo no es un adelantamiento
         const limping = a.slowPuncture || !!a.tyres?.punctured || this.t - (a.pitOutT ?? -99) < 8;
         const fresh = !(b.grant === a.id && this.t < b.grantUntil);
         if (!limping && fresh && this.lapsDone(b) === this.lapsDone(a)) b.passLog = { a: a.id, until: this.t + 10 };
-        if (fresh && this.sonda) this.sondear("lento", b, a, { demora: a.delay, efecto: a.fx?.k, efectoT: a.fx?.t, pinchazo: a.slowPuncture || !!a.tyres?.punctured, deBoxes: this.t - (a.pitOutT ?? -99) < 8, ritmo: rel(a) / rel(b), cuenta: !limping && this.lapsDone(b) === this.lapsDone(a) });
+        if (fresh && this.sonda) {
+          const ia = Math.floor(onPos[ai] / ds);
+          const ib = Math.floor(onPos[i] / ds);
+          const vaRef = vref[ia < vrefLast ? ia : vrefLast];
+          const vbRef = vref[ib < vrefLast ? ib : vrefLast];
+          const relA = a.v / (vaRef > 15 ? vaRef : 15);
+          const relB = b.v / (vbRef > 15 ? vbRef : 15);
+          this.sondear("lento", b, a, { demora: a.delay, efecto: a.fx?.k, efectoT: a.fx?.t, pinchazo: a.slowPuncture || !!a.tyres?.punctured, deBoxes: this.t - (a.pitOutT ?? -99) < 8, ritmo: relA / relB, cuenta: !limping && this.lapsDone(b) === this.lapsDone(a) });
+        }
         this.grantPass(b, a, 0);
         continue;
       }
@@ -4757,22 +4992,29 @@ export class Session {
       if (gapM < minGap && !(b.grant === a.id && this.t < b.grantUntil) && !(b.maneuver?.touch && b.maneuver.a === a.id && gapM > 0.5) && !this.alongside(b, a)) {
         const back = minGap - gapM;
         b.s -= back;
+        onPos[i] = ((b.s % L) + L) % L;
         // esa distancia se volverá a recorrer: no debe gastar combustible dos veces
-        b.fuel += (this.fuelLap(b) * ENGINE_FUEL[b.engine] * PUSH_FUEL[b.push] * back) / L;
-        b.followGap = minGap / Math.max(20, b.v);
+        b.fuel += (this._carFuelLap[b.id] * ENGINE_FUEL[b.engine] * PUSH_FUEL[b.push] * back) / L;
+        b.followGap = minGap / (b.v > 20 ? b.v : 20);
       }
     }
     // (y con los que van un puesto o dos más allá, si otro se ha metido en medio al pasar)
     if (!race) for (let i = 0; i < n; i++) for (let k = 2; k <= Math.min(3, n - 1); k++) {
       const b = on[i], a = on[(i - k + n) % n], gapM = (((a.s - b.s) % L) + L) % L;
       this.sinSitio(b, a, gapM, dt);
+      onPos[i] = ((b.s % L) + L) % L;
     }
-    for (const c of this.cars) if (c.grant >= 0 && this.t > c.grantUntil) c.grant = -1;
+    for (let i = 0; i < cars.length; i++) {
+      const c = cars[i];
+      if (c.grant >= 0 && this.t > c.grantUntil) c.grant = -1;
+    }
     // anuncia los adelantamientos que ya se han completado
-    for (const c of on) {
+    for (let i = 0; i < n; i++) {
+      const c = on[i];
       if (!c.passLog) continue;
       const a = this.carById(c.passLog.a);
-      let ahead = posOf(c) - posOf(a);
+      const posA = ((a.s % L) + L) % L;
+      let ahead = onPos[i] - posA;
       if (ahead < 0) ahead += L;
       if (a.loc === "track" && ahead > 0 && ahead < 150) {
         this.passCount++;

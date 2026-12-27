@@ -290,68 +290,108 @@ export interface LapSimResult {
   dt: Float64Array; // tiempo en cada tramo ds
 }
 
-/** Simulación cuasiestática de vuelta. gripScale: array opcional de multiplicadores locales de mu. */
-export function lapSim(curv: Float64Array, ds: number, car: CarParams, gripScale?: (i: number) => number): LapSimResult {
+interface LapSimBuffers { vmaxLat: Float64Array; vf: Float64Array; vb: Float64Array; dt: Float64Array }
+
+function lapSimRun(
+  curv: Float64Array,
+  ds: number,
+  car: CarParams,
+  buf: LapSimBuffers,
+  gripScale?: ((i: number) => number) | number,
+  needAccel = false,
+): { time: number; dt: Float64Array; v: Float64Array; ax?: Float64Array; ay?: Float64Array } {
   const n = curv.length;
   const g = 9.81;
-  const vmaxLat = new Float64Array(n);
-  const mu = (i: number) => car.mu * (gripScale ? gripScale(i) : 1);
-  const cd = car.cdA;
+  const mass = car.mass, mg = mass * g, rho = car.rho, clA = car.clA, cdA = car.cdA;
+  const rr = 0.012 * mg, power = car.power, baseMu = car.mu;
+  const fixedScale = typeof gripScale === "number" ? gripScale : gripScale ? 0 : 1;
+  const fnScale = typeof gripScale === "function" ? gripScale : null;
+  const vmaxLat = buf.vmaxLat, vf = buf.vf, vb = buf.vb, dt = buf.dt;
+
   for (let i = 0; i < n; i++) {
-    const R = 1 / Math.max(Math.abs(curv[i]), 1e-5);
-    const m = mu(i);
-    const den = 1 - (m * car.rho * car.clA * R) / (2 * car.mass);
+    const kAbs = Math.abs(curv[i]);
+    const R = 1 / (kAbs > 1e-5 ? kAbs : 1e-5);
+    const m = baseMu * (fnScale ? fnScale(i) : fixedScale);
+    const den = 1 - (m * rho * clA * R) / (2 * mass);
     vmaxLat[i] = den <= 0.02 ? 110 : Math.min(110, Math.sqrt((m * g * R) / den));
   }
-  const latUse = (i: number, v: number) => {
-    const ayMax = (mu(i) * (car.mass * g + 0.5 * car.rho * car.clA * v * v)) / car.mass;
-    const ay = v * v * Math.abs(curv[i]);
-    return { ayMax, ay, r: Math.min(1, ay / ayMax) };
-  };
+
   // pasada hacia delante (aceleración), dos vueltas para cerrar el ciclo
-  const vf = new Float64Array(n);
   let v = 30;
   for (let lap = 0; lap < 2; lap++) {
     for (let i = 0; i < n; i++) {
-      v = Math.min(v, vmaxLat[i]);
+      const vm = vmaxLat[i];
+      if (v > vm) v = vm;
       vf[i] = v;
-      const { r } = latUse(i, v);
-      const fric = Math.sqrt(Math.max(0, 1 - r * r));
-      const df = 0.5 * car.rho * car.clA * v * v;
-      const traction = mu(i) * 0.6 * (car.mass * g + df) * fric; // eje trasero ~ 60 % de la carga tracción
-      const drive = Math.min(car.power / Math.max(v, 5), traction);
-      const drag = 0.5 * car.rho * cd * v * v + 0.012 * car.mass * g;
-      const a = (drive - drag) / car.mass;
-      v = Math.sqrt(Math.max(1, v * v + 2 * a * ds));
+      const m = baseMu * (fnScale ? fnScale(i) : fixedScale);
+      const df = 0.5 * rho * clA * v * v;
+      const ayMax = (m * (mg + df)) / mass;
+      const ay = v * v * Math.abs(curv[i]);
+      const r = ay < ayMax ? ay / ayMax : 1;
+      const fric = r < 1 ? Math.sqrt(1 - r * r) : 0;
+      const traction = m * 0.6 * (mg + df) * fric; // eje trasero ~ 60 % de la carga tracción
+      const pDrive = power / (v > 5 ? v : 5);
+      const drive = pDrive < traction ? pDrive : traction;
+      const drag = 0.5 * rho * cdA * v * v + rr;
+      const a = (drive - drag) / mass;
+      const vn2 = v * v + 2 * a * ds;
+      v = Math.sqrt(vn2 > 1 ? vn2 : 1);
     }
   }
   // pasada hacia atrás (frenada)
-  const vb = new Float64Array(n);
   v = vf[0];
   for (let lap = 0; lap < 2; lap++) {
     for (let i = n - 1; i >= 0; i--) {
-      v = Math.min(v, vf[i]);
+      const vi = vf[i];
+      if (v > vi) v = vi;
       vb[i] = v;
-      const { r } = latUse(i, v);
-      const fric = Math.sqrt(Math.max(0, 1 - r * r));
-      const df = 0.5 * car.rho * car.clA * v * v;
-      const brake = mu(i) * (car.mass * g + df) * fric * 0.97;
-      const drag = 0.5 * car.rho * cd * v * v;
-      const a = (brake + drag) / car.mass;
+      const m = baseMu * (fnScale ? fnScale(i) : fixedScale);
+      const df = 0.5 * rho * clA * v * v;
+      const ayMax = (m * (mg + df)) / mass;
+      const ay = v * v * Math.abs(curv[i]);
+      const r = ay < ayMax ? ay / ayMax : 1;
+      const fric = r < 1 ? Math.sqrt(1 - r * r) : 0;
+      const brake = m * (mg + df) * fric * 0.97;
+      const drag = 0.5 * rho * cdA * v * v;
+      const a = (brake + drag) / mass;
       v = Math.sqrt(v * v + 2 * a * ds);
     }
   }
-  const ax = new Float64Array(n), ay = new Float64Array(n), dt = new Float64Array(n);
   let time = 0;
-  for (let i = 0; i < n; i++) {
-    const v0 = vb[i], v1 = vb[(i + 1) % n];
-    const vm = Math.max(1, (v0 + v1) / 2);
-    dt[i] = ds / vm;
-    time += dt[i];
-    ax[i] = (v1 * v1 - v0 * v0) / (2 * ds);
-    ay[i] = v0 * v0 * curv[i];
+  if (needAccel) {
+    const ax = new Float64Array(n), ay = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      const v0 = vb[i], v1 = vb[i + 1 === n ? 0 : i + 1];
+      const vm = (v0 + v1) * 0.5;
+      const dti = ds / (vm > 1 ? vm : 1);
+      dt[i] = dti;
+      time += dti;
+      ax[i] = (v1 * v1 - v0 * v0) / (2 * ds);
+      ay[i] = v0 * v0 * curv[i];
+    }
+    return { v: vb, ax, ay, time, dt };
   }
-  return { v: vb, ax, ay, time, dt };
+  for (let i = 0; i < n; i++) {
+    const v0 = vb[i], v1 = vb[i + 1 === n ? 0 : i + 1];
+    const vm = (v0 + v1) * 0.5;
+    const dti = ds / (vm > 1 ? vm : 1);
+    dt[i] = dti;
+    time += dti;
+  }
+  return { v: vb, time, dt };
+}
+
+/** Simulación cuasiestática de vuelta. gripScale: array opcional de multiplicadores locales de mu. */
+export function lapSim(curv: Float64Array, ds: number, car: CarParams, gripScale?: (i: number) => number): LapSimResult {
+  const n = curv.length;
+  const buf: LapSimBuffers = {
+    vmaxLat: new Float64Array(n),
+    vf: new Float64Array(n),
+    vb: new Float64Array(n),
+    dt: new Float64Array(n),
+  };
+  const res = lapSimRun(curv, ds, car, buf, gripScale, true);
+  return { v: res.v, ax: res.ax!, ay: res.ay!, time: res.time, dt: res.dt };
 }
 
 /**
@@ -384,13 +424,25 @@ export function buildTrack(def: any): Track {
   const target = (def.poleObjetivo ?? 80) + 0.8 + (def.poleAjuste ?? 0);
   let lo = 1.0, hi = 3.0;
   let car: CarParams = { ...REF_CAR, clA: REF_CAR.clA * aero.cl, cdA: REF_CAR.cdA * aero.cd };
+  const buf: LapSimBuffers = {
+    vmaxLat: new Float64Array(n),
+    vf: new Float64Array(n),
+    vb: new Float64Array(n),
+    dt: new Float64Array(n),
+  };
   for (let it = 0; it < 22; it++) {
     const mid = (lo + hi) / 2;
-    const t = lapSim(curv, ds, { ...car, mu: mid }).time;
+    const t = lapSimRun(curv, ds, { ...car, mu: mid }, buf).time;
     if (t > target) lo = mid; else hi = mid;
   }
   car = { ...car, mu: (lo + hi) / 2 };
-  const base = lapSim(curv, ds, car);
+  const baseBuf: LapSimBuffers = {
+    vmaxLat: buf.vmaxLat,
+    vf: buf.vf,
+    vb: new Float64Array(n),
+    dt: new Float64Array(n),
+  };
+  const base = lapSimRun(curv, ds, car, baseBuf, undefined, true) as LapSimResult;
   def.minisectores = Math.max(18, Math.round(length / 150));
   const N = def.minisectores as number;
   const msOfPoint = new Int32Array(n);
@@ -403,12 +455,12 @@ export function buildTrack(def: any): Track {
     for (let i = 0; i < n; i++) out[msOfPoint[i]] += dt[i];
     return out;
   };
-  const tGrid = GRIP_GRID.map((gs) => sumMs(lapSim(curv, ds, car, () => gs).dt));
+  const tGrid = GRIP_GRID.map((gs) => sumMs(lapSimRun(curv, ds, car, buf, gs).dt));
   const t0 = tGrid[GRIP_GRID.indexOf(1.0)];
-  const tPow = sumMs(lapSim(curv, ds, { ...car, power: car.power * 1.01 }).dt);
-  const tDrag = sumMs(lapSim(curv, ds, { ...car, cdA: car.cdA * 0.99 }).dt);
-  const tMass = sumMs(lapSim(curv, ds, { ...car, mass: car.mass + 10 }).dt);
-  const tG = sumMs(lapSim(curv, ds, car, () => 1.01).dt);
+  const tPow = sumMs(lapSimRun(curv, ds, { ...car, power: car.power * 1.01 }, buf).dt);
+  const tDrag = sumMs(lapSimRun(curv, ds, { ...car, cdA: car.cdA * 0.99 }, buf).dt);
+  const tMass = sumMs(lapSimRun(curv, ds, { ...car, mass: car.mass + 10 }, buf).dt);
+  const tG = sumMs(lapSimRun(curv, ds, car, buf, 1.01).dt);
 
   // energía de neumáticos: delantero ~ lateral + frenada, trasero ~ lateral + tracción
   const eF = new Array(N).fill(0), eR = new Array(N).fill(0), thr = new Array(N).fill(0);
