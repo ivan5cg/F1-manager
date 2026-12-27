@@ -47,7 +47,7 @@ html[data-tema] #sess.pista .main.mapbig .mapbox { inset: 0; }
 
 /* --- HUD de tele sobre el mapa: plata, carbón, carmesí y oro, en diagonal --- */
 #sess.pista .mapbox { --hs: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%); font-family: var(--font-tv); }
-#sess.pista .mapbox :is(.hp, .hc, .hn, .hudflag span, .camb, .m3b, .bigb, .repb, .dchip, .tvm-t, .tvm-s, .tvm-b, .tvm .tvwave) { clip-path: var(--hs); }
+#sess.pista .mapbox :is(.hp, .hc, .hn, .hudflag span, .camb, .m3b, .bigb, .repb, .replistb, .dchip, .tvm-t, .tvm-s, .tvm-rep, .tvm-b, .tvm .tvwave) { clip-path: var(--hs); }
 html[data-tema] #sess.pista .selchip { left: 6px; top: 6px; height: 21px; font-size: 12px; letter-spacing: .03em; max-width: calc(100% - 180px); }
 .hp, .hn { display: flex; align-items: center; gap: 6px; white-space: nowrap; font-weight: 900; }
 .hp { padding: 0 11px; background: var(--fom-silver); color: var(--fom-ink); }
@@ -64,11 +64,25 @@ html[data-tema] #sess.pista .dchip i { width: 12px; }
 .hudflag .sc { background: var(--fom-amber); }
 .hudflag .red { background: var(--fom-crimson); color: #fff; }
 /* cámara, 3D y ampliar, en una fila */
-html[data-tema] #sess.pista .mapbox :is(.camb, .m3b, .bigb, .repb) { top: 6px; bottom: auto; height: 30px; min-width: 0; padding: 0; border: 0; border-radius: 0; background: var(--fom-body); color: #fff; font: 900 12.5px var(--font-tv); letter-spacing: .03em; }
+html[data-tema] #sess.pista .mapbox :is(.camb, .m3b, .bigb) { top: 6px; bottom: auto; height: 30px; min-width: 0; padding: 0; border: 0; border-radius: 0; background: var(--fom-body); color: #fff; font: 900 12.5px var(--font-tv); letter-spacing: .03em; }
 html[data-tema] #sess.pista .mapbox .bigb { right: 6px; width: 44px; }
 html[data-tema] #sess.pista .mapbox .m3b { right: 44px; width: 48px; }
 html[data-tema] #sess.pista .mapbox .camb { right: 86px; padding: 0 14px 0 12px; }
-html[data-tema] #sess.pista .mapbox .repb { top: 104px; right: 6px; width: 44px; font-size: 16px; }
+html[data-tema] #sess.pista .mapbox .repwrap { position: absolute; top: 42px; right: 6px; bottom: auto; z-index: 4; display: flex; align-items: stretch; gap: 0; filter: drop-shadow(0 2px 7px rgba(0, 0, 0, .65)); }
+html[data-tema] #sess.pista .mapbox .repwrap[hidden] { display: none; }
+html[data-tema] #sess.pista .mapbox .obmini:not([hidden]) ~ .repwrap { right: 78px; }
+html[data-tema] #sess.pista .mapbox .repb { position: static; height: 34px; min-width: 0; padding: 0 14px 0 11px; border: 0; border-radius: 0; background: var(--fom-crimson); color: #fff; display: flex; align-items: center; gap: 5px; font: 900 12px/1 var(--font-tv); letter-spacing: .04em; text-transform: uppercase; cursor: pointer; }
+html[data-tema] #sess.pista .mapbox .repb-dot { width: 7px; height: 7px; border-radius: 50%; background: #fff; box-shadow: 0 0 6px #fff; flex: none; }
+html[data-tema] #sess.pista .mapbox .repb-ico { font-size: 15px; line-height: 1; }
+html[data-tema] #sess.pista .mapbox .repb-tag { padding: 2px 5px; background: rgba(0, 0, 0, .28); color: #ffe484; font-size: 10.5px; letter-spacing: .03em; white-space: nowrap; }
+html[data-tema] #sess.pista .mapbox .replistb { height: 34px; min-height: 0; min-width: 0; margin-left: -6px; padding: 0 11px 0 11px; border: 0; border-radius: 0; background: var(--fom-body); color: var(--fom-gold); font: 900 11.5px/1 var(--font-tv); cursor: pointer; display: flex; align-items: center; gap: 2px; }
+html[data-tema] #sess.pista .mapbox .replistb[hidden] { display: none; }
+html[data-tema] #sess.pista .mapbox .repwrap.fresh .repb { animation: repPulse 1.4s ease-in-out 3; }
+@keyframes repPulse {
+  0%, 100% { background: var(--fom-crimson); filter: brightness(1); }
+  50% { background: #ff2214; filter: brightness(1.18); }
+}
+html[data-tema] #sess.pista .mapbox .reppop { top: 80px; right: 6px; border-radius: 0; }
 html[data-tema] #sess.pista .mapbox :is(.m3b, .bigb, .repb).on { background: var(--fom-gold); color: #000; }
 html[data-tema] #sess.pista .mapbox .camb.on { background: var(--fom-body); color: #ffd84a; }
 html[data-tema] #sess.pista .mapbox .campop { top: 40px; right: 6px; max-height: calc(100% - 46px); border-radius: 0; }
@@ -97,6 +111,7 @@ html[data-tema] #sess.pista .hudbl .tvg { position: static; }
 .tvm .tvwave { display: flex; align-items: center; gap: 2px; margin-left: -6px; padding: 0 13px; background: var(--fom-body); }
 .tvm .tvwave i { width: 2.5px; height: 10px; background: #3cc461; }
 .tvm .tvwave i:nth-child(odd) { height: 6px; }
+.tvm-rep { margin-left: -6px; padding: 0 12px 0 11px; border: 0; min-height: 0; background: var(--fom-crimson); color: #fff; font: 900 10.5px/17px var(--font-tv); letter-spacing: .04em; text-transform: uppercase; cursor: pointer; pointer-events: auto; }
 .tvm-s { margin-left: -6px; padding: 0 13px; background: var(--fom-gold); color: #000; }
 .tvm-b { width: fit-content; margin-top: 1px; padding: 3px 15px 4px 12px; background: var(--fom-body); box-shadow: var(--fom-hi); color: #fff; font: 700 11.5px/1.28 var(--font-tv); text-shadow: 0 1px 1px #000; }
 .tvm-b .dim { color: #b6bdc7; }
@@ -104,6 +119,7 @@ html[data-tema] #sess.pista .hudbl .tvg { position: static; }
 .tvm.pend { pointer-events: auto; cursor: pointer; }
 .tvm.pend .tvm-b { font-size: 12.5px; padding-block: 5px 7px; }
 .tvm.pend .tvm-h { height: 22px; line-height: 22px; font-size: 12px; }
+.tvm.pend .tvm-rep { line-height: 22px; font-size: 11px; }
 .main.mapbig .mapbox.hudclean :is(.hudflag, .hudial, .hudbl:not(:has(.pend))) { opacity: 0; pointer-events: none; }
 /* vueltas lanzadas: el rótulo de tele, hasta cuatro en paralelo a todo el ancho del mapa */
 html[data-tema] #sess.pista .mapbox .lanz { position: static; flex-direction: row; align-items: flex-end; gap: 3px; width: 100%; }

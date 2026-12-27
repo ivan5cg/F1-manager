@@ -28,3 +28,32 @@ export function puntoDeToque(a: Posicion, b: Posicion, largo: number, escala: nu
   const lado = a.l0 / escala + Math.max(-1, Math.min(1, dl / 2));
   return { s, lado, v };
 }
+
+/** Reacción visual amortiguada de carrocería y suspensión tras un toque o choque. */
+export function sacudidaToque(edad: number, lado: number, fuerza = 1): { dLat: number; yaw: number; cabeceo: number } {
+  if (edad < 0 || edad >= 1.15) return { dLat: 0, yaw: 0, cabeceo: 0 };
+  const env = Math.sin(Math.min(1, edad / 0.14) * (Math.PI / 2)) * Math.exp(-edad * 3.1);
+  return {
+    dLat: lado * 0.48 * fuerza * env,
+    yaw: lado * 0.16 * fuerza * Math.sin(edad * 13.5) * Math.exp(-edad * 3.4),
+    cabeceo: -0.024 * fuerza * Math.exp(-edad * 5.5),
+  };
+}
+
+/** Filtra los sucesos que merecen repetición visual (excluye averías mecánicas, sin combustible, DSQ y garaje). */
+export function esIncidenteVisual(ev: { kind: string; code?: string; choque?: boolean }, fxK?: string | null): boolean {
+  if (ev.kind !== "incident") return false;
+  switch (ev.code) {
+    case "toque":
+    case "carambola":
+    case "pinchazo":
+    case "pinchazoRestos":
+    case "trompo":
+    case "salida":
+      return true;
+    case "abandono":
+      return ev.choque === true || fxK === "crash";
+    default:
+      return false;
+  }
+}
