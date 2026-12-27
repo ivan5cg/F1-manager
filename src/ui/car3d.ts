@@ -1143,7 +1143,7 @@ export function steerGeometry() {
   }
   c.part = 0;
   // brazos: manga ignífuga Nomex que se afina hacia la muñeca, puño acanalado, guante cosido con nudillos y velcro
-  const blob = (r, x, y, z, col) => c.keep(new THREE.SphereGeometry(1, 14, 10).scale(r[0], r[1], r[2]).translate(x, y, z), col);
+  const blob = (r, x, y, z, col) => c.keep(new THREE.SphereGeometry(1, 10, 8).scale(r[0], r[1], r[2]).translate(x, y, z), col);
   /** Tubo de sección elíptica a lo largo de una curva suave; rad = [radio, achatamiento] en cada punto dado. */
   const loft = (pts, rad, col, n = 10, sides = 12) => {
     const cur = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)), false, "catmullrom", 0.5);
@@ -1186,6 +1186,9 @@ export function steerGeometry() {
       blob([0.013, 0.012, 0.012], -0.028, y, hz + 0.004 * sg, GLOVE2); // nudillo reforzado
       loft([[-0.032, y, 0.12 * sg], [-0.03, y, 0.152 * sg], [-0.002, y, 0.162 * sg], [0.026, y, 0.152 * sg], [0.032, y, 0.126 * sg]], [[rr, 1], [rr, 1], [rr * 0.9, 1], [rr * 0.82, 1]], GLOVE, 8, 8);
     }
+    // Ribete claro del guante y banda de agarre sobre la correa.
+    loft([[-0.054, -0.010, 0.142 * sg], [-0.050, -0.008, 0.141 * sg]], [[0.036, 0.94], [0.036, 0.94]], SEAM, 1, 12);
+    loft([[-0.061, 0.006, hz], [-0.059, 0.018, hz], [-0.053, 0.027, hz]], [[0.003, 0.8], [0.003, 0.8]], GRIP, 3, 6);
     // pulgar en dos falanges apoyado en la cara trasera del volante
     loft([[-0.04, 0.055, 0.13 * sg], [-0.03, 0.062, 0.108 * sg], [-0.016, 0.07, 0.092 * sg]], [[0.013, 1], [0.0115, 1], [0.0095, 1]], GLOVE, 5, 8);
   }
