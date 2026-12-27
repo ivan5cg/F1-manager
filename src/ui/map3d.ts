@@ -1944,6 +1944,24 @@ function applyEditorLayers() {
     if (l && editorLayers[l] !== undefined) o.visible = !!editorLayers[l];
   }
 }
+// La misma ráfaga recorre las copas próximas. El pie del tronco permanece inmóvil.
+function vientoCopa(mat) {
+  if (reduced) return;
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, { uBrisa: U.uBrisa, uTime: U.uTime });
+    sh.vertexShader = "uniform vec2 uBrisa; uniform float uTime;\n" + sh.vertexShader.replace(
+      "#include <begin_vertex>", `#include <begin_vertex>
+        vec2 raiz = instanceMatrix[3].xz;
+        float zona = dot(raiz, vec2(0.067, 0.043));
+        float rafaga = 0.64 + 0.36 * sin(zona - uTime * 0.81);
+        float fase = zona + instanceMatrix[0].x * 1.7 + uTime * 2.26;
+        float altura = max(0.0, position.y);
+        vec2 viento = uBrisa * rafaga * (0.32 + 0.68 * sin(fase)) * altura * smoothstep(0.2, 0.88, altura);
+        transformed.xz += viento * mat2(instanceMatrix[0].xz, instanceMatrix[2].xz)
+          / max(0.001, dot(instanceMatrix[0].xz, instanceMatrix[0].xz));`);
+  };
+  mat.customProgramCacheKey = () => "copas-rafagas";
+}
 function buildWorld() {
   paso = recorrido = huecoCalle = null;
   standS = [];
@@ -3392,24 +3410,6 @@ function buildWorld() {
   }
   const inRealBld = (x, z) => bldCells.size > 0 && bldCells.has((Math.floor(x / BC) + 16384) * 32768 + (Math.floor(z / BC) + 16384));
 
-  // La misma ráfaga recorre las copas próximas. El pie del tronco permanece inmóvil.
-  function vientoCopa(mat) {
-    if (reduced) return;
-    mat.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, { uBrisa: U.uBrisa, uTime: U.uTime });
-      sh.vertexShader = "uniform vec2 uBrisa; uniform float uTime;\n" + sh.vertexShader.replace(
-        "#include <begin_vertex>", `#include <begin_vertex>
-          vec2 raiz = instanceMatrix[3].xz;
-          float zona = dot(raiz, vec2(0.067, 0.043));
-          float rafaga = 0.64 + 0.36 * sin(zona - uTime * 0.81);
-          float fase = zona + instanceMatrix[0].x * 1.7 + uTime * 2.26;
-          float altura = max(0.0, position.y);
-          vec2 viento = uBrisa * rafaga * (0.32 + 0.68 * sin(fase)) * altura * smoothstep(0.2, 0.88, altura);
-          transformed.xz += viento * mat2(instanceMatrix[0].xz, instanceMatrix[2].xz)
-            / max(0.001, dot(instanceMatrix[0].xz, instanceMatrix[0].xz));`);
-    };
-    mat.customProgramCacheKey = () => "copas-rafagas";
-  }
   // ---- arbolado (malla integrada al instante; los .glb por bioma la sustituyen en cuanto llegan)
   const rnd = (() => { let s = 12345 + T.n; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); })();
   const denseForest = !street && !bio.arid && q >= 2;
