@@ -49,7 +49,7 @@ import { creaContacto } from "./map3d/contacto";
 import { HD } from "./map3d/hd/circuitos";
 import { BIOMES, F1_TRACK_ADS, drawF1AdPanel, hash2, vnoise, detailTex, blur } from "./map3d/biomas";
 import { GLSL_NOISE, createRibbonMatFactory, DOF_SHADER, GRADE_SHADER } from "./map3d/shaders";
-import { T_SALEN, T_VUELVEN, avanceSonido, empujadores, enGatos, estadoGato, mecanicos, mecanicosGaraje, ruedaEn, semaforo, sinMorro, tiemposParada } from "./map3d/parada";
+import { RUEDAS, T_SALEN, T_VUELVEN, avanceSonido, empujadores, enGatos, estadoGato, mecanicos, mecanicosGaraje, ruedaEn, semaforo, sinMorro, tiemposParada } from "./map3d/parada";
 import { PasoBoxes, T_ESPERA, alzaCalle, calleReal, calleSintetica, crearRecorrido, distanciaCalle, estadoSemaforoSalida, parcFermeActivo, plazasParcFerme, puntoDe, top3ParcFerme } from "./map3d/boxes";
 import { crearCartelParcFerme, crearGeometriaCarrito, crearGeometriaEquipoGaraje, crearGeometriaLucesSalida, crearGeometriaMecanico, crearGeometriaPistola, crearGeometriaPizarra, crearGeometriaSemaforoSalida, crearMaterialLucesSalida, crearMaterialMecanico, crearPantallaTelemetriaGaraje, crearSenalPit, poseDeMecanico } from "./map3d/mecanico3d";
 import { equipacionDe } from "../paddock/equipaciones";
@@ -5313,12 +5313,12 @@ function buildWorld() {
   const garageScreens = inst(garScrRes.geo, garScrRes.mat, NC, 11);
   garageScreens.userData.sharedGeo = garageScreens.userData.sharedMat = true;
   garageScreens.count = 0;
-  // Marcas pintadas de cada cajón de boxes en el asfalto (tope delantero amarillo y guías blancas laterales)
+  // Marcas pintadas de cada cajón de boxes en el asfalto: el recuadro blanco y una marca amarilla corta donde para cada rueda
   const pitBoxMarkGeo = (() => {
-    const c = collect();
-    c.add(new THREE.BoxGeometry(0.18, 0.02, 2.3).translate(2.55, 0.025, 0), [0.95, 0.82, 0.12]); // línea de parada
-    for (const z of [1.18, -1.18]) c.add(new THREE.BoxGeometry(5.2, 0.02, 0.12).translate(0, 0.025, z), [0.92, 0.94, 0.96]);
-    c.add(new THREE.BoxGeometry(0.12, 0.02, 2.3).translate(-2.55, 0.025, 0), [0.92, 0.94, 0.96]);
+    const c = collect(), raya = (largo, ancho, x, z, color) => c.add(new THREE.PlaneGeometry(largo, ancho).rotateX(-Math.PI / 2).translate(x, 0.03, z), color);
+    const blanco = [0.92, 0.94, 0.96], amarillo = [0.95, 0.76, 0.1];
+    for (const l of [1, -1]) { raya(6.28, 0.08, 0, 1.18 * l, blanco); raya(0.08, 2.28, 3.1 * l, 0, blanco); }
+    for (const [x, z] of RUEDAS) raya(0.11, 0.5, x, z, amarillo);
     return c.done();
   })();
   const pitBoxMarkMat = new THREE.MeshBasicMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -3 });
@@ -7898,7 +7898,13 @@ function updatePitExitLight(W, k, now) {
       const dC = pb.cajon(eq), qb = puntoDe(R, dC, W, _xA), ub = puntoDe(R, dC + 2.5, W, _xB), vb = puntoDe(R, dC - 2.5, W, _xC);
       const h = Math.hypot(ub.x - vb.x, ub.z - vb.z) || 1, fx = (ub.x - vb.x) / h, fz = (ub.z - vb.z) / h, rx = -fz, rz = fx;
       const lat = R.cajon * R.lado * W * qb.wr;
-      mG.set(fx * k, 0, rx * k, qb.x + rx * lat, 0, k, 0, qb.y + 0.015, fz * k, 0, rz * k, qb.z + rz * lat, 0, 0, 0, 1);
+      // Se apoya en el firme de los garajes, que sigue la cota y el peralte de la pista y no los del carril (Interlagos, Austin)
+      const cx = qb.x + rx * lat, cz = qb.z + rz * lat, firme = (dx, dz) => {
+        const q = sample(qb.s + dx, _xB), x = cx + fx * dx + rx * dz, z = cz + fz * dx + rz * dz;
+        return q.y + cotaPeralte((x - q.x) * q.rx + (z - q.z) * q.rz, W * arrAt(T.wr, qb.s + dx), arrAt(T.bank, qb.s + dx));
+      };
+      const del = firme(3, 0), tras = firme(-3, 0), dy = (del - tras) / 6, dl = (firme(0, 1) - firme(0, -1)) / 2;
+      mG.set(fx * k, 0, rx * k, cx, dy * k, k, dl * k, (del + tras) / 2 + 0.01, fz * k, 0, rz * k, cz, 0, 0, 0, 1);
       world.pitBoxMarks.setMatrixAt(nb++, mG);
     }
     world.pitBoxMarks.count = nb;
