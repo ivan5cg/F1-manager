@@ -625,6 +625,7 @@ function drawMirrors(p, list) {
   }
   mirTex.needsUpdate = true;
 }
+let ultimoTablero = null;
 let dashT = -1e9, dashGear = 1, extCarGeo = null, extWheelGeo = null, steerPos = [0.92, 0.76, 0], camPos = [-0.36, 1.34];
 // malla ligera en uso (la integrada o la del .glb) y la del .glb, para liberarla al cerrar
 let carLoCur = CAR_LO, extCarLoGeo = null;
@@ -6188,11 +6189,13 @@ function followCar() {
  * teleobjetivo en el que el coche lo llena todo y la pista parece estrechísima. Se abre el vertical hasta recuperar el
  * horizontal que tendría en una pantalla 16:10 (con tope, para no deformar demasiado arriba y abajo).
  */
-function onboardFov(v) {
+function onboardFov(v, frontal) {
   const a = camera.aspect, R = Math.PI / 180;
   if (!(a > 0) || a >= 1.48) return v;
   const h = 2 * Math.atan(Math.tan(v * R / 2) * 1.48);
-  return clamp(2 * Math.atan(Math.tan(h / 2) / a) / R, v, 82);
+  // En vertical el límite fijo absorbía todo el aumento de perspectiva al acelerar.
+  const limite = frontal ? 79 + Math.min(3, fovBoost * 0.65) : 82;
+  return clamp(2 * Math.atan(Math.tan(h / 2) / a) / R, v, limite);
 }
 /** 0 en apaisado (16:10 o más ancho), 1 en un móvil en vertical: cuánto hay que adaptar el a bordo. */
 const portraitK = () => clamp((1.6 - camera.aspect) / 1.1, 0, 1);
@@ -7177,8 +7180,8 @@ function updateCamera(dt, now) {
     const hx = ux - p.fx * th + p.sx * ph, hy = uy - p.fy * th, hz = uz - p.fz * th + p.sz * ph;
     const pk = portraitK();
     // en vertical la imagen es más alta y estrecha: se ajusta levemente avance e inclinación sin deformar el horizonte
-    const cfBase = isHalo ? 0.18 + 0.12 * pk : camPos[0] + 0.42 * pk;
-    const chBase = isHalo ? 1.08 - 0.02 * pk : camPos[1] - 0.06 * pk;
+    const cfBase = isHalo ? U.uHelmPivot.value.x + 0.045 + 0.015 * pk : camPos[0] + 0.42 * pk;
+    const chBase = isHalo ? 1.01 - 0.02 * pk : camPos[1] - 0.06 * pk;
     const cf = cfBase - obPitch * 0.42;
     const ch = chBase + obLift;
     const lookY = (isHalo ? 0.60 - 0.85 * pk : 0.54 - 1.15 * pk) + obPitch * 2.2 + compTgt * 0.45;
@@ -7330,7 +7333,6 @@ function updateCamera(dt, now) {
         const jS = (Math.sin(tS * 37.7 + 1.3) * 0.55 + Math.sin(tS * 67.9) * 0.30 + Math.sin(tS * 109.2) * 0.15) * amp * 0.8 + kRumble * 0.32;
         want.pos.x += p.sx * jS; want.pos.y += jY; want.pos.z += p.sz * jS;
         want.look.x += p.sx * jS * 0.38; want.look.y += jY * 0.38; want.look.z += p.sz * jS * 0.38;
-
       }
     } else {
       fovBoost += (0 - fovBoost) * (cut || camSnap ? 1 : 1 - Math.exp(-dt / 0.3));
@@ -7470,7 +7472,7 @@ function updateCamera(dt, now) {
     cur.look.lerp(want.look, 1 - Math.exp(-dt / seguimiento));
     cur.fov += (want.fov - cur.fov) * (1 - Math.exp(-dt / zoom));
   } else { cur.pos.copy(want.pos); cur.look.copy(want.look); cur.fov = want.fov; }
-  camera.position.copy(cur.pos); camera.fov = onboard ? onboardFov(cur.fov) : cur.fov;
+  camera.position.copy(cur.pos); camera.fov = onboard ? onboardFov(cur.fov, frontal && !replay && !editorCam && !opt.debug?.view) : cur.fov;
   const obTilt = (mode === "abordo" || mode === "piloto") ? obRoll : 0;
   const totalTilt = (onboard && p ? (p.bank || 0) * 0.55 : 0) + obTilt;
   if (onboard && p && Math.abs(totalTilt) > 0.003 && !opt.debug?.view) {
@@ -8406,18 +8408,19 @@ function draw3d(dt, now) {
       const angulo = -steer * 2.4;
       STEER_GEO.attributes.aDireccion.setX(nSt, angulo);
       mL.copy(mTilt).multiply(mS.makeRotationX(angulo));
-      if (bigDash) mL.scale(_ws.set(DASH_K, DASH_K, DASH_K));
+      if (bigDash && camMode !== "piloto") mL.scale(_ws.set(DASH_K, DASH_K, DASH_K));
       mL.setPosition(steerPos[0], steerPos[1] + rVibY, steerPos[2] + rVibZ); mW.multiplyMatrices(m4, mL);
       if (wantSteer) { const si = nSt++; world.steer.setMatrixAt(si, mW); world.steer.setColorAt(si, _col.set(colMonoCabina)); }
       if (bigDash) {
         dashMesh.matrix.copy(mW); dashMesh.visible = true;
-        if (now - dashT > 65) { dashT = now; drawDash(c, now); }
+        if (c !== ultimoTablero || (!opt.paused() && now - dashT > 65)) { dashT = now; drawDash(c, now); }
         // retrovisores dinámicos en el coche seguido
         mMirL.makeTranslation(mirrorPos[0], mirrorPos[1] + rVibY * 0.5, -mirrorPos[2]);
         mirrorL.matrix.multiplyMatrices(m4, mMirL); mirrorL.visible = true;
         mMirR.makeTranslation(mirrorPos[0], mirrorPos[1] + rVibY * 0.5, mirrorPos[2]);
         mirrorR.matrix.multiplyMatrices(m4, mMirR); mirrorR.visible = true;
-        if (now - mirT > 90) { mirT = now; drawMirrors(p, list); }
+        if (c !== ultimoTablero || (!opt.paused() && now - mirT > 90)) { mirT = now; drawMirrors(p, list); }
+        ultimoTablero = c;
       }
     }
     // torso del piloto (hombros, HANS y arneses): solo cerca de cámara para ahorrar triángulos
