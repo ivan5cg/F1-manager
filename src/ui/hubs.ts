@@ -22,13 +22,11 @@ import {
   fotografiarCocheRival,
   citarParaTantear,
 } from "../sim/encuentros";
-import { yearOf } from "./nextSeason";
-import { startAttract } from "./attract";
+import { yearOf, gpWhere, fueraDeTemporada3d } from "./temporadaMeta";
 import { canInstall, onInstallChange, promptInstall } from "./pwa";
 import { helmetSvg, skyGradient, lightAt, reducedMotion, forecastIcon, teamCrest } from "./visual";
 import { jefeDelJugador } from "../paddock/jefes";
 import { SESSION_NAMES, SessionKind, ResultRow, isRaceKind, TeamDef } from "../sim/session";
-import { gpWhere } from "./grandPrix";
 import { GP_SLOT, hasSession, saveSeason, loadSeason, slotList, getActiveSlot, deleteSlot, checkImport, importInto, SLOTS, storageUse, installed, isSafariLike, exportDue, loadPrefs, savePrefs } from "./store";
 import { syncMood } from "./vestuario";
 import { galaHtml, galaOf } from "./ritual";
@@ -56,7 +54,6 @@ import {
   abrirSala,
   type SalaId,
 } from "./salas";
-import { empezarFueraDeTemporada, fueraDeTemporada3d, abrirTestBarcelona } from "./finTemporada";
 
 export type { Nav };
 export { setPills, knowledgeTable, weekendLongRuns, longRunsPanel, resultsTable, mineHeadline, resultsSheet };
@@ -186,7 +183,10 @@ export function startScreen(nav: Nav, notice = "") {
   const cur = active === GP_SLOT ? gpSave : list[active - 1]?.season;
   setBack(cur ? () => nav.open(active) : null);
   // la carrera de fondo se monta después de pintar la pantalla (tarda unas décimas)
-  setTimeout(() => { const cv = document.getElementById("herocv") as HTMLCanvasElement | null; if (cv) startAttract(cv, $("#herolive")); }, 80);
+  setTimeout(() => {
+    const cv = document.getElementById("herocv") as HTMLCanvasElement | null;
+    if (cv) void import("./attract").then((m) => { if (document.getElementById("herocv") === cv) m.startAttract(cv, $("#herolive")); });
+  }, 80);
 }
 
 /** Opciones de una partida guardada: exportarla a un archivo o borrarla. */
@@ -298,10 +298,10 @@ export function seasonScreen(nav: Nav, s: SeasonState) {
   else {
     $("#again").onclick = () => nav.home();
     const ny = document.getElementById("nextyear");
-    if (ny) ny.onclick = () => empezarFueraDeTemporada(nav, s);
+    if (ny) ny.onclick = () => void import("./finTemporada").then((m) => m.empezarFueraDeTemporada(nav, s));
   }
   const p3 = document.getElementById("pre3d");
-  if (p3) p3.onclick = () => abrirTestBarcelona(nav, s);
+  if (p3) p3.onclick = () => void import("./finTemporada").then((m) => m.abrirTestBarcelona(nav, s));
   const po = document.getElementById("preopen");
   if (po) po.onclick = () => abrirSala("oficina", nav, s, { seccion: "pretemporada", onChange: refreshHub });
   const en = document.getElementById("expnow");

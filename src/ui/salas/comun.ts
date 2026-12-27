@@ -5,7 +5,7 @@ import { isClassified, SeasonState, RoundResult, RaceSummary, RACE_POINTS, SPRIN
 import { newWeekend, preparePu } from "../../sim/weekend";
 import { quotaFor } from "../../sim/powerunit";
 import { SESSION_NAMES, SessionKind, ResultRow, isRaceKind, isQualiKind } from "../../sim/session";
-import { yearOf } from "../nextSeason";
+import { yearOf } from "../temporadaMeta";
 import { saveSeason, loadSeason, exportSlot, markExported } from "../store";
 import { saveFile, helmetSvg, reducedMotion } from "../visual";
 import { raceSummaryHtml, drawRaceSummary, photosHtml } from "../summary";

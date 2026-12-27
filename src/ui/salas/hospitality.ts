@@ -3,7 +3,7 @@ import { closeAllSheets, esc } from "../common";
 import { necesitaReunion } from "../reunion";
 import { SeasonState, driverStandings } from "../../sim/season";
 import { myTeamPanel } from "../teamBuilder";
-import { yearOf, swapSheet } from "../nextSeason";
+import { yearOf } from "../temporadaMeta";
 import { saveSeason } from "../store";
 import { helmetSvg, teamCrest } from "../visual";
 import { moodPanel } from "../vestuario";
@@ -58,7 +58,7 @@ export function abrir(nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaHa
     const rb = root.querySelector<HTMLButtonElement>("#h-reunion");
     if (rb) rb.onclick = () => { closeAllSheets(); lanzarConGuarda(() => nav.session("RACE")); };
     const sb = root.querySelector<HTMLButtonElement>("#h-swapbtn");
-    if (sb) sb.onclick = () => swapSheet(s, () => { saveSeason(s); useSeason(s); redraw(); });
+    if (sb) sb.onclick = () => { void import("../nextSeason").then((m) => m.swapSheet(s, () => { saveSeason(s); useSeason(s); redraw(); })); };
   };
 
   return abrirSalaHoja("Hospitality", s.equipo ? teamCrest(s.equipo, 18) : "🥂", render, wire, {

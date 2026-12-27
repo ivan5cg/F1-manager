@@ -8,14 +8,15 @@ import { devLeft, atrAt, atrPercent, lastAeroPeriodRound, AERO_BANDS, splitAt, a
 import { MORAL0, moralOf, moralLabel, wantsRenew, expectedPos, carRank } from "../sim/morale";
 import { recordExtras } from "../sim/hitos";
 import { seatAt, gpOf, galaOf } from "./ritual";
-import { offSeason, initialContracts, rating, ageOf, FIRST_YEAR, SeasonRecord, MAX_AGE, salaryFor, clauseFor, midSeason, SeatNow, WinterPlan, DEFAULT_WINTER, developPlayerWinter, normalizeGridScale, academyAffinity, driverWillingness, signingCost, projectionLabel } from "../sim/career";
+import { offSeason, initialContracts, rating, ageOf, SeasonRecord, MAX_AGE, salaryFor, clauseFor, midSeason, SeatNow, WinterPlan, DEFAULT_WINTER, developPlayerWinter, normalizeGridScale, academyAffinity, driverWillingness, signingCost, projectionLabel } from "../sim/career";
 import { clamp, Rng } from "../sim/rng";
 import { publicDriver, trueTech, NEW_TEAM, PLAYER_TEAM_ID, clauseOf, buildGrid, carryCocheDe, type CustomTeam } from "../sim/market";
 import { saveSeason } from "./store";
 import type { DriverDef, TeamDef } from "../sim/session";
 import { tanteosVivos, ordenarCandidatos, factorClausulaTanteo, type CandidatoMercado } from "../paddock/mercado";
+import { yearOf, ajustaCalendario2027, historyPanel, newsPanel, swapsPanel } from "./temporadaMeta";
 
-export const yearOf = (s: SeasonState) => s.year ?? FIRST_YEAR;
+export { yearOf, ajustaCalendario2027, historyPanel, newsPanel, swapsPanel };
 const app = () => document.getElementById("app")!;
 
 /** Lo que se guarda de la temporada que acaba. */
@@ -231,33 +232,6 @@ export function calendarForSeason(prevCal: string[], year: number, seed: number)
   const added = ids.filter((id) => !prevSet.has(id));
   const dropped = prevCal.filter((id) => !nextSet.has(id));
   return { ids, added, dropped };
-}
-
-/**
- * Partidas ya empezadas: si una temporada 2027 de calendario completo no lleva el calendario oficial (se generó con
- * la rotación de antes), lo cambia. Se quedan como estaban las carreras ya corridas y el fin de semana en curso si
- * ya ha empezado; el resto pasa a ser el oficial, en su orden, sin repetir circuito. Devuelve true si ha cambiado algo (hay que guardar).
- */
-export function ajustaCalendario2027(s: SeasonState | null, sesionEnCurso = false): boolean {
-  if (!s || s.gp || yearOf(s) !== 2027) return false;
-  const cal = calendarOf(s);
-  if (cal.length < 12) return false;
-  const oficial = CALENDARIO_2027.ids;
-  if (cal.length === oficial.length && cal.every((id, i) => id === oficial[i]) && s.fechas) return false;
-  // el fin de semana en curso se queda si ya tiene alguna sesión (hecha o a medias); si no, se tira y se empieza el nuevo
-  const empezado = !!s.weekend && (sesionEnCurso || Object.keys(s.weekend.results ?? {}).length > 0);
-  const hechas = cal.slice(0, s.round + (empezado ? 1 : 0));
-  const resto = oficial.filter((id) => !hechas.includes(id));
-  const nuevo = [...hechas, ...resto];
-  const formatos: Record<string, "normal" | "sprint"> = {};
-  const fechas: Record<string, string> = {};
-  for (const id of hechas) { const f = s.formatos?.[id]; if (f) formatos[id] = f; const d = s.fechas?.[id]; if (d) fechas[id] = d; }
-  for (const id of resto) { formatos[id] = CALENDARIO_2027.formatos[id]; fechas[id] = CALENDARIO_2027.fechas[id]; }
-  if (s.weekend && !empezado && nuevo[s.round] !== cal[s.round]) s.weekend = null;
-  s.calendar = nuevo;
-  s.formatos = formatos;
-  s.fechas = fechas;
-  return true;
 }
 
 /** Sortea los fines de semana sprint de una temporada desde 2027 (10 al azar en calendario completo; proporcional en corto). */
@@ -743,22 +717,6 @@ export function offSeasonScreen(s: SeasonState, onDone: (next: SeasonState) => v
   render();
 }
 
-/** Las temporadas anteriores, para la pantalla de temporada. */
-export function historyPanel(s: SeasonState): string {
-  const h = s.history ?? [];
-  if (!h.length) return "";
-  return `<div class="panel"><div class="hd"><span class="t">Temporadas anteriores</span></div><div class="bd" style="padding:0">
-    <table class="tv"><tr><th>Año</th><th>Campeón</th><th>Constructores</th><th>Tú</th></tr>
-    ${h.slice().reverse().map((r) => `<tr><td class="mono">${r.year}</td><td>${esc(r.champion.nombre)}</td><td>${esc(r.constructores.equipo)}</td><td class="mono">${r.mine.pos}.º</td></tr>`).join("")}
-    </table></div></div>`;
-}
-
-/** Lo que pasó en el invierno antes de esta temporada (desarrollo y mercado). */
-export function newsPanel(s: SeasonState): string {
-  if (!s.news?.length || s.rounds.length) return "";
-  return `<div class="panel"><div class="hd"><span class="t">Invierno y pretemporada ${yearOf(s)}</span></div><div class="bd small">${s.news.map((n) => `<div>${esc(n)}</div>`).join("")}</div></div>`;
-}
-
 /** Calendario de 2027 según la preferencia del jugador (corto: 9 GP; completo: 24 GP oficiales con 10 sprints). */
 function calendar2027For(calPref: "corta" | "completa", seed: number): { calendar: string[]; formatos: Record<string, "normal" | "sprint">; fechas?: Record<string, string>; sprintIds: string[]; oficial: boolean } {
   if (calPref === "completa") {
@@ -1131,10 +1089,3 @@ export function swapSheet(s: SeasonState, onDone: (news: string) => void) {
   wire();
 }
 
-/** Los cambios de piloto de esta temporada, para la pantalla de temporada. */
-export function swapsPanel(s: SeasonState): string {
-  const sw = s.swaps ?? [];
-  if (!sw.length) return "";
-  const cal = calendarOf(s);
-  return `<div class="panel"><div class="hd"><span class="t">Cambios de pilotos</span></div><div class="bd small">${sw.map((x) => `<div>R${x.round + 1} · ${esc(x.in.nombre)} por ${esc(x.out.nombre)} <span class="dim">(${esc(x.why)}${x.round >= s.round && x.round < cal.length ? ", próxima" : ""})</span></div>`).join("")}</div></div>`;
-}

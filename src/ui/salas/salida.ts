@@ -1,11 +1,10 @@
 import { calendarOf } from "../data";
 import { esc, haptic, HAPTIC } from "../common";
 import type { SeasonState } from "../../sim/season";
-import { yearOf } from "../nextSeason";
+import { yearOf } from "../temporadaMeta";
 import { getActiveSlot, exportDue, loadPrefs, savePrefs, type PausePrefs } from "../store";
 import { EXPERTA } from "../experta";
 import { Nav, SalaHandle, SalaOpciones, abrirSalaHoja, exportarPartida } from "./comun";
-import { empezarFueraDeTemporada } from "../finTemporada";
 import { usaReconstruidos } from "../map3d/reconstruidos";
 
 const PAUSE_ITEMS: [keyof PausePrefs, string, string][] = [
@@ -86,7 +85,7 @@ export function abrir(nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaHa
 
   const wire = (root: HTMLElement, redraw: () => void, close: () => void) => {
     const ny = root.querySelector<HTMLButtonElement>("#s-nextyear");
-    if (ny) ny.onclick = () => { close(); empezarFueraDeTemporada(nav, s); };
+    if (ny) ny.onclick = () => { close(); void import("../finTemporada").then((m) => m.empezarFueraDeTemporada(nav, s)); };
     const sea = root.querySelector<HTMLButtonElement>("#s-season");
     if (sea) sea.onclick = () => { close(); nav.season(); };
     const home = root.querySelector<HTMLButtonElement>("#s-home");
