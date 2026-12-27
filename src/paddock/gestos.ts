@@ -48,7 +48,7 @@ export function asentirEscucha(t: number, semilla: number): number {
   const i = Math.floor(x);
   const f = (x - i) * 3.1;
   if (hash(i * 3 + semilla) < 0.45 || f > 0.9) return 0;
-  return 0.09 * Math.sin((f / 0.9) * Math.PI * 2) * Math.sin((f / 0.9) * Math.PI);
+  return (0.045 + 0.024 * hash(i + semilla)) * Math.sin(Math.PI * (f / 0.9) ** 0.75) ** 2;
 }
 
 // ---------------------------------------------------------------- clips de gestos (scripts/blender/gestos.py)
@@ -183,14 +183,17 @@ export function turnoCorrillo(t: number, corrillo: number, n: number): { habla: 
   return { habla, mira: (habla + salto) % n };
 }
 
-/**
- * Giro de cabeza (rad) para mirar algo que está `angulo` rad a un lado del frente del cuerpo. La cabeza
- * llega hasta ±1,15 rad; lo que esté casi detrás no lo busca con la cabeza (se gira el cuerpo).
- */
+/** Al perder de vista al interlocutor, tanto ojos como cabeza vuelven al frente. */
+export function atencionLateral(angulo: number): number {
+  const a = Math.abs(Math.atan2(Math.sin(angulo), Math.cos(angulo)));
+  const t = Math.max(0, Math.min(1, (a - 1.35) / 0.85));
+  return 1 - t * t * (3 - 2 * t);
+}
+
+/** Los ojos cubren los primeros grados y el cuello se acerca suavemente a su límite de 35°. */
 export function giroCabeza(angulo: number): number {
   const a = Math.atan2(Math.sin(angulo), Math.cos(angulo));
-  if (Math.abs(a) > 2.3) return 0;
-  return Math.max(-1.15, Math.min(1.15, a * 0.9));
+  return 0.61 * Math.tanh(1.15 * a) * atencionLateral(a);
 }
 
 /** Momentos del clip foto_disparar (fracción de su duración) en que salta el flash. */

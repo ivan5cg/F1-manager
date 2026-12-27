@@ -185,17 +185,23 @@ export function prepararClipsV2(
       gira(o, new THREE.Quaternion().setFromAxisAngle(eje, angulo * parte * k).multiply(giro(o)));
     }
   };
+  const ventana = (f: number, inicio: number, sube: number, baja: number, fin: number) =>
+    THREE.MathUtils.smoothstep(f, inicio, sube) * (1 - THREE.MathUtils.smoothstep(f, baja, fin));
+
   /**
    * Gestos de charla, que la captura casi no trae: el antebrazo sube, marca el ritmo y vuelve a caer. `f` es el avance
    * del clip (0-1); empieza y acaba con los brazos abajo. «explica» usa la derecha y «enfatico», las dos.
    */
   const gesticula = (b: (typeof brazos)[number], f: number, enfatico: boolean) => {
     if (!enfatico && b.l === "l") return;
-    const sube = THREE.MathUtils.smoothstep(f, 0.04, 0.2) * (1 - THREE.MathUtils.smoothstep(f, 0.78, 0.96));
-    const fase = f * Math.PI * 2 * (enfatico ? 5 : 3) + (b.l === "l" ? 0.5 : 0), ritmo = Math.sin(fase), vaiven = Math.sin(fase * 0.5);
+    // La izquierda entra después. Entre las dos ideas el brazo descansa sin caer del todo.
+    const u = f - (b.l === "l" ? 0.055 : 0);
+    const sube = ventana(u, 0.03, 0.18, 0.74, 0.94) * (1 - 0.38 * ventana(u, 0.32, 0.43, 0.48, 0.61));
+    const fase = u * Math.PI * 2 * (enfatico ? 3 : 2);
+    const ritmo = Math.sin(fase), vaiven = Math.sin(fase * 0.5);
     apunta(b.brazo, b.antebrazo, new THREE.Vector3(b.signo * (0.24 + 0.05 * vaiven), -1, 0.22), sube);
     apunta(b.antebrazo, b.mano, new THREE.Vector3(b.signo * (enfatico ? -0.12 : 0.12 + 0.28 * vaiven), 0.12 + 0.16 * ritmo, 1), sube);
-    apunta(b.mano, b.medio, new THREE.Vector3(b.signo * (enfatico ? -0.2 : 0.1 + 0.2 * vaiven), 0.2 + 0.25 * ritmo, 1), sube);
+    apunta(b.mano, b.medio, new THREE.Vector3(b.signo * (enfatico ? -0.2 : 0.1 + 0.2 * vaiven), 0.14 + 0.19 * Math.sin(fase - 0.38), 1), sube);
     // palma hacia dentro y algo hacia arriba
     const eje = pos(b.medio).sub(pos(b.mano)).normalize();
     const n = b.palmaLocal.clone().applyQuaternion(giro(b.mano)).projectOnPlane(eje).normalize();
@@ -223,15 +229,18 @@ export function prepararClipsV2(
    */
   const trabaja = (f: number, agachado: boolean) => {
     const e = yPelvis / PELVIS_REF, w = f * Math.PI * 2, [izq, der] = lados[0].muslo && pos(lados[0].pie).x > 0 ? [0, 1] : [1, 0];
+    // Acerca la herramienta, aprieta dos veces y retírala para comprobar el ajuste.
+    const contacto = ventana(f, 0.06, 0.23, 0.72, 0.9);
+    const fuerza = ventana(f, 0.24, 0.33, 0.36, 0.46) + 0.75 * ventana(f, 0.49, 0.58, 0.63, 0.72);
     const p = agachado ? new THREE.Vector3(0, 0.51 * e, -0.02) : new THREE.Vector3(0.015 * Math.sin(w), 0.9 * e, -0.1);
     p.applyMatrix4(alPadre);
     pelvis.position.copy(p);
     g.updateMatrixWorld(true);
     inclina(pelvis, agachado ? 0.34 : 0.42);
-    tronco.slice(1).forEach((o) => inclina(o, (agachado ? 0.17 : 0.13) + 0.012 * Math.sin(w * 2)));
+    tronco.slice(1).forEach((o) => inclina(o, (agachado ? 0.17 : 0.13) + 0.011 * contacto + 0.006 * fuerza));
     // la cabeza mira a las manos
     gira(cabeza, new THREE.Quaternion().setFromAxisAngle(EJE_X, agachado ? 0.45 : 0.55).multiply(cabezaRecta));
-    inclina(cabeza, 0.04 * Math.sin(w * 3));
+    inclina(cabeza, 0.035 * ventana(f, 0, 0.14, 0.75, 0.96));
     const delante = new THREE.Vector3(0, 0.1, 1);
     lados.forEach((x, k) => {
       const s = Math.sign(pos(x.muslo).x) || 1;
@@ -246,12 +255,16 @@ export function prepararClipsV2(
       gira(x.pie, giroPie[k]);
     });
     brazos.forEach((b) => {
-      const s = b.signo, esDer = b.l === "r", fase = w * (agachado ? 2 : 3) + (esDer ? 0 : 1.8);
+      const s = b.signo, esDer = b.l === "r";
+      // La izquierda sostiene la pieza mientras la derecha trabaja.
       const meta = agachado
-        ? new THREE.Vector3(s * (esDer ? 0.05 : 0.17), esDer ? 0.45 : 0.5, 0.54 + (esDer ? 0.035 * Math.max(0, Math.sin(fase)) : 0))
-        : new THREE.Vector3(s * (0.15 + 0.03 * Math.cos(fase)), 0.86 + 0.035 * Math.sin(fase), 0.5 + 0.03 * Math.cos(fase * 0.5));
+        ? new THREE.Vector3(s * (esDer ? 0.05 : 0.17), esDer ? 0.42 + 0.03 * contacto : 0.5,
+            esDer ? 0.49 + 0.08 * contacto - 0.009 * fuerza : 0.54)
+        : new THREE.Vector3(s * (esDer ? 0.16 - 0.045 * fuerza : 0.15),
+            esDer ? 0.89 - 0.034 * contacto - 0.018 * fuerza : 0.86,
+            esDer ? 0.46 + 0.055 * contacto : 0.5);
       alcanza(b.brazo, b.antebrazo, b.mano, meta.multiplyScalar(e), new THREE.Vector3(s * 0.9, -0.7, -0.4));
-      apunta(b.mano, b.medio, new THREE.Vector3(-s * 0.12, agachado ? -0.05 : -0.45, 1), 1);
+      apunta(b.mano, b.medio, new THREE.Vector3(-s * 0.12, agachado ? -0.05 : -0.45 + (esDer ? 0.18 * fuerza : 0), 1), 1);
     });
   };
   /** Altura de los hombros respecto a la del hombre: con ella se miden los gestos de brazos (la cadera de ella queda más baja). */
@@ -392,6 +405,18 @@ export function prepararClipsV2(
         tr.values = vals;
       }
       if (!sentado) acortaPaso(c, mx, clip.duration);
+      // Conserva la oposición brazo-pierna de la captura, con menos vuelo en la marcha formal.
+      if (nombre === "andar" || nombre === "andar_formal") {
+        for (const b of brazos) {
+          const pista = c.tracks.find((t: any) => t.name === `${b.brazo.name}.quaternion`);
+          if (!pista) continue;
+          const v = pista.values, centro = new THREE.Quaternion().fromArray(v), q = new THREE.Quaternion();
+          for (let i = 4; i < v.length - 4; i += 4) centro.slerp(q.fromArray(v, i), 4 / (i + 4));
+          for (let i = 0; i < v.length; i += 4) {
+            q.fromArray(v, i).slerp(centro, nombre === "andar_formal" ? 0.32 : 0.12).toArray(v, i);
+          }
+        }
+      }
     } else {
       const tiempos = new Float32Array(n), pistas = new Map<any, number[]>(), sitio: number[] = [];
       const guarda = (o: any) => { const q = o.quaternion, l = pistas.get(o) ?? pistas.set(o, []).get(o); l.push(q.x, q.y, q.z, q.w); };

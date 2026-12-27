@@ -10,7 +10,7 @@ import { animarRetrato } from "./primerosPlanos3d";
 import { CacheRostrosPaddock, cercaDelRostro, modeloRostro, type RostroVisible } from "./rostrosPaddock";
 import { materialCara, prepararManos, decorarMono, apoyoSentado, apoyoSentadoV2, modelarCuerpo, perfilCuerpo, rostro, sinBoca } from "./figura3d";
 import { cabezaAlHablar, lineaDe, lineaDeCharla, type Linea } from "./hablaV2";
-import { aperturaBoca, asentirEscucha, destelloFlash, giroCabeza, giroOjos, golpeHabla, ojeada, turnoCorrillo, varianteClip, type ClipGesto } from "./gestos";
+import { aperturaBoca, asentirEscucha, atencionLateral, destelloFlash, giroCabeza, giroOjos, golpeHabla, ojeada, turnoCorrillo, varianteClip, type ClipGesto } from "./gestos";
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -990,7 +990,7 @@ export class GestorPersonajes {
   /** Malla de la cara procedural de cada modelo (su morph 0 abre la boca). */
   private caras = new WeakMap<THREE.Object3D, THREE.Mesh>();
   private matParaguas = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.05, side: THREE.DoubleSide });
-  private miradas = new WeakMap<THREE.Object3D, { cabeza?: THREE.Object3D; giro: number; ojos: number; gesto: THREE.Quaternion; ejes?: THREE.Quaternion | null }>();
+  private miradas = new WeakMap<THREE.Object3D, { cabeza?: THREE.Object3D; giro: number; destino: number; ojos: number; gesto: THREE.Quaternion; ejes?: THREE.Quaternion | null }>();
   private ejeMirada = new THREE.Euler();
   /** Micro de mano de cada periodista y su sitio en el puño según el clip de referencia. */
   private micros = new WeakMap<THREE.Object3D, { malla: THREE.Object3D; base: THREE.Matrix4; desvio?: [number, number] }>();
@@ -1142,7 +1142,7 @@ export class GestorPersonajes {
   private animarCerca(p: PersonajeInstancia, dt: number, gestos: boolean) {
     let m = this.miradas.get(p.modelo);
     if (!m && gestos) {
-      m = { cabeza: p.modelo.getObjectByName(HUESO_CABEZA) ?? p.modelo.getObjectByName("head"), giro: 0, ojos: 0, gesto: new THREE.Quaternion(), ejes: p.lodV2 ? ejesCabezaV2(p.modelo) : null };
+      m = { cabeza: p.modelo.getObjectByName(HUESO_CABEZA) ?? p.modelo.getObjectByName("head"), giro: 0, destino: 0, ojos: 0, gesto: new THREE.Quaternion(), ejes: p.lodV2 ? ejesCabezaV2(p.modelo) : null };
       this.miradas.set(p.modelo, m);
     }
     const cabeza = m?.cabeza;
@@ -1153,7 +1153,7 @@ export class GestorPersonajes {
     if (!cabeza) return;
     const cara = this.caras.get(p.modelo);
     if (!gestos) {
-      m.giro = 0;
+      m.destino = m.giro = 0;
       m.ojos = 0;
       m.gesto.identity();
       if (cara?.morphTargetInfluences && cara.morphTargetInfluences.length > 1) cara.morphTargetInfluences[1] = 0;
@@ -1168,7 +1168,7 @@ export class GestorPersonajes {
       // En una conversación: la cabeza busca al interlocutor (el cuerpo ya está girado hacia él en parte)
       angulo = Math.atan2(foco.x - p.pos.x, foco.z - p.pos.z) - p.grupo.rotation.y;
       objetivo = giroCabeza(angulo);
-    } else if (!p.esJugador) {
+    } else if (!p.esJugador && p.estado !== "agachado" && p.estado !== "mecanico") {
       const dx = this.avatar.pos.x - p.pos.x;
       const dz = this.avatar.pos.z - p.pos.z;
       if (p.saludoRestante <= 0 && dx * dx + dz * dz < 9) {
@@ -1180,9 +1180,12 @@ export class GestorPersonajes {
         }
       }
     }
-    m.giro += (objetivo - m.giro) * (1 - Math.exp(-dt * (foco ? 4.5 : 6)));
+    // Dos etapas para que el cuello arranque y frene sin tirones al cambiar de hablante.
+    const mezcla = 1 - Math.exp(-dt * 7);
+    m.destino += (objetivo - m.destino) * mezcla;
+    m.giro += (m.destino - m.giro) * mezcla;
     // Ojos: van por delante de la cabeza hacia lo que mira; si no mira a nada, vistazos sueltos
-    const ojos = angulo !== null ? giroOjos(angulo - m.giro) : ojeada(this.tiempo, (p.opciones.semilla ?? p.id) + p.id);
+    const ojos = angulo !== null ? atencionLateral(angulo) * giroOjos(angulo - m.giro) : ojeada(this.tiempo, (p.opciones.semilla ?? p.id) + p.id);
     m.ojos += (ojos - m.ojos) * (1 - Math.exp(-dt * 22));
     if (cara?.morphTargetInfluences && cara.morphTargetInfluences.length > 1) cara.morphTargetInfluences[1] = m.ojos;
     const semilla = p.opciones.semilla ?? p.id;
@@ -1874,7 +1877,11 @@ export class GestorPersonajes {
       // Mantener el pie de apoyo cuando la marcha pasa a trote.
       if (paso(p.estado) && paso(anim)) next.time = prev.time / prev.getClip().duration * next.getClip().duration;
       if (reducedMotion()) prev.stop();
-      else prev.crossFadeTo(next, paso(anim) && paso(p.estado) ? .14 : .32, false);
+      else {
+        // El apoyo debe acompañar la aceleración desde el primer paso.
+        const duracion = paso(anim) ? (paso(p.estado) ? .14 : .18) : paso(p.estado) ? .22 : .32;
+        prev.crossFadeTo(next, duracion, false);
+      }
     }
     p.estado = anim;
     p.clip = real;
