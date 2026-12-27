@@ -1,26 +1,18 @@
 import type { SessionSnapshot } from "../../sim/snapshot";
-import { CIRCUITS, TEAMS, DRIVERS, getTrack, calendarOf } from "../data";
+import { CIRCUITS, TEAMS, DRIVERS, calendarOf } from "../data";
 import { esc, sheet } from "../common";
 import { SeasonState, teamStandings } from "../../sim/season";
-import { Weekend } from "../../sim/weekend";
-import { SESSION_NAMES, SessionKind } from "../../sim/session";
+import { nextKindOf, setupLockedOf } from "../../sim/weekendInfo";
+import { SESSION_NAMES, type SessionKind } from "../../sim/sessionMeta";
 import { devLeft } from "../../sim/development";
 import { moralOf, moralLabel } from "../../sim/morale";
 import { puPenalty } from "../../sim/powerunit";
-import { yearOf } from "../temporadaMeta";
+import { yearOf, necesitaReunion } from "../temporadaMeta";
 import { getActiveSlot, exportDue } from "../store";
 import { weekendPkg } from "../tunel";
 import { allTrofeos } from "../../sim/hitos";
 import { seatAt, gpOf } from "../ritual";
-import { necesitaReunion } from "../reunion";
-import { Nav, SalaHandle, SalaId, SalaOpciones, USO_A_SALA, empezarFinDeSemana, lanzarConGuarda, ord, seasonTeam } from "./comun";
-import * as garaje from "./garaje";
-import * as oficina from "./oficina";
-import * as hospitality from "./hospitality";
-import * as prensa from "./prensa";
-import * as tablon from "./tablon";
-import * as direccion from "./direccion";
-import * as salida from "./salida";
+import { Nav, SalaHandle, SalaId, SalaOpciones, USO_A_SALA, empezarFinDeSemana, lanzarConGuarda, ord, sancionesPendientes, seasonTeam } from "./comun";
 
 export type HubModo = "temporada" | "finde";
 
@@ -35,19 +27,38 @@ export interface SalaResumen {
   acento: string;
 }
 
-const SALAS: Record<SalaId, { abrir(nav: Nav, s: SeasonState, opts?: SalaOpciones): SalaHandle }> = {
-  garaje,
-  oficina,
-  hospitality,
-  prensa,
-  tablon,
-  direccion,
-  salida,
-};
+function loadSala(id: SalaId): Promise<{ abrir(nav: Nav, s: SeasonState, opts?: SalaOpciones): SalaHandle }> {
+  switch (id) {
+    case "garaje": return import("./garaje");
+    case "oficina": return import("./oficina");
+    case "hospitality": return import("./hospitality");
+    case "prensa": return import("./prensa");
+    case "tablon": return import("./tablon");
+    case "direccion": return import("./direccion");
+    case "salida": return import("./salida");
+  }
+}
 
-/** Abre cualquiera de las 7 salas como hoja independiente. */
+/** Abre cualquiera de las 7 salas como hoja independiente (carga el módulo bajo demanda). */
 export function abrirSala(id: SalaId, nav: Nav, s: SeasonState, opts?: SalaOpciones): SalaHandle {
-  return SALAS[id].abrir(nav, s, opts);
+  const placeholder = document.createElement("div");
+  let real: SalaHandle | null = null;
+  let closed = false;
+  const proxy: SalaHandle = {
+    get el() { return real ? real.el : placeholder; },
+    close() {
+      closed = true;
+      real?.close();
+    },
+    redraw() {
+      real?.redraw();
+    },
+  };
+  void loadSala(id).then((m) => {
+    if (closed) return;
+    real = m.abrir(nav, s, opts);
+  });
+  return proxy;
 }
 
 const SHORT_SESSION: Record<SessionKind, string> = {
@@ -80,15 +91,14 @@ export function resumenSalas(
   let garAviso: string | undefined;
   let garUrgente = false;
   if (st) {
-    const wk = new Weekend(st, getTrack(st.circuitId), TEAMS, s.playerTeam);
-    const next = wk.nextKind();
+    const next = nextKindOf(st);
     const hasPuPen = st.pu && st.next === 0 && DRIVERS.filter((d) => d.team.id === s.playerTeam).some((d) => st.pu![d.id] && puPenalty(st.pu![d.id]) > 0);
     if (pending) {
       garResumen = `${SESSION_NAMES[pending.kind]} a medias · reglajes y neumáticos`;
       garAviso = "A medias";
       garUrgente = true;
     } else if (next) {
-      garResumen = `Siguiente: ${SESSION_NAMES[next]}${wk.setupLocked() ? " · parque cerrado" : " · reglajes abiertos"}`;
+      garResumen = `Siguiente: ${SESSION_NAMES[next]}${setupLockedOf(st) ? " · parque cerrado" : " · reglajes abiertos"}`;
       if (hasPuPen) { garAviso = "Sanción UP"; garUrgente = true; }
     } else {
       garResumen = "Fin de semana completado · resultados y datos";
@@ -114,7 +124,7 @@ export function resumenSalas(
       if (pkg.medido === undefined && st && st.next === 0) {
         ofiResumen = `Paquete nuevo del periodo ${pkg.period + 1} · elige programa de libres`;
         ofiAviso = "Paquete";
-      } else if (pkg.medido !== undefined && st && !new Weekend(st, getTrack(st.circuitId), TEAMS, s.playerTeam).setupLocked()) {
+      } else if (pkg.medido !== undefined && st && !setupLockedOf(st)) {
         ofiResumen = `Paquete medido en libres · decide si se monta`;
         ofiAviso = "Decidir";
         ofiUrgente = true;
@@ -181,7 +191,7 @@ export function resumenSalas(
   }
 
   // Dirección de carrera
-  const pens = direccion.sancionesPendientes(s);
+  const pens = sancionesPendientes(s);
   const myPens = pens.filter((p) => p.mine);
   let dirResumen = "Parrilla y comisarios sin sanciones";
   let dirAviso: string | undefined;
@@ -274,8 +284,7 @@ function ctaInfo(s: SeasonState, modo: HubModo, pending: SessionSnapshot | null)
   const st = s.weekend;
   if (pending) return { icono: "▶", texto: "Reanudar", kind: "resume" };
   if (st) {
-    const wk = new Weekend(st, getTrack(st.circuitId), TEAMS, s.playerTeam);
-    const next = wk.nextKind();
+    const next = nextKindOf(st);
     if (next) return { icono: "▶", texto: SHORT_SESSION[next], kind: "session" };
   }
   return { icono: "🏁", texto: s.gp ? "Inicio" : "Temporada", kind: "back" };
@@ -318,8 +327,7 @@ export function wireBarraRapida(
       else if (k === "nextyear") void import("../finTemporada").then((m) => m.empezarFueraDeTemporada(nav, s));
       else if (k === "resume" && pending) nav.session(pending.kind, pending);
       else if (k === "session" && s.weekend) {
-        const wk = new Weekend(s.weekend, getTrack(s.weekend.circuitId), TEAMS, s.playerTeam);
-        const next = wk.nextKind();
+        const next = nextKindOf(s.weekend);
         if (next) lanzarConGuarda(() => nav.session(next));
       } else if (k === "back") {
         if (s.gp) nav.home(); else nav.season();

@@ -5,9 +5,7 @@ import "../paddock/paddock.css";
 import { actualizarCronica, hechosDelFinde } from "../sim/cronica";
 import { contextoCronica } from "./cronica";
 import { prepararTrasCarrera, tocaTrasCarrera } from "../sim/despuesCarrera";
-const necesitaReunion = (s: SeasonState | null | undefined) => { const st = s?.weekend; return !!s && !!st && !st.preseason && !st.reunion && new Weekend(st, getTrack(st.circuitId), TEAMS, s.playerTeam).nextKind() === "RACE"; };
 import "./tema-limpio.css";
-import "./carrera.css";
 
 // tema visual (las fichas de color están en style.css y tema-limpio.css); se elige en Ajustes
 aplicaTema(loadPrefs().tema);
@@ -24,17 +22,19 @@ window.addEventListener("vite:preloadError", (ev) => {
   } catch { /* sin sessionStorage */ }
 });
 import { TEAMS, CIRCUITS, ROUNDS, DRIVERS, getTrack, useSeason, devContext, CALENDARS, circuitOf, calendarOf, gridOf } from "./data";
-import { yearOf, ajustaCalendario2027 } from "./temporadaMeta";
+import { yearOf, ajustaCalendario2027, necesitaReunion } from "./temporadaMeta";
 import { newDev, newAeroPlan } from "../sim/development";
 import { GP_SLOT, loadSeason, saveSeason, saveRoundPhotos, loadSession, clearSession, isParked, setActiveSlot, deleteSlot, initStore, roomyStorage, askPersist, slotList, loadPrefs, getActiveSlot, aplicaTema } from "./store";
 import type { SessionSnapshot } from "../sim/snapshot";
-import { startScreen, seasonScreen, weekendScreen, resultsScreen, longRunsPanel, teamPickerScreen, Nav } from "./hubs";
+import { startScreen, seasonScreen, weekendScreen, resultsScreen, teamPickerScreen, Nav } from "./hubs";
 import { settlePkg } from "./tunel";
 import { claimTab } from "./pestanas";
 import type { GpPick } from "./grandPrix";
 import { SeasonState, driverStandings, teamStandings, pointsFor, RACE_POINTS, SPRINT_POINTS } from "../sim/season";
-import { Weekend, newPreseasonWeekend } from "../sim/weekend";
-import { Session, SessionKind, SESSION_NAMES, isRaceKind } from "../sim/session";
+import { newPreseasonWeekend, sessionsOf } from "../sim/weekendInfo";
+import type { Weekend } from "../sim/weekend";
+import { SESSION_NAMES, isRaceKind, type SessionKind } from "../sim/sessionMeta";
+import type { Session } from "../sim/session";
 import { takeLastPhotos } from "./photos";
 import { moraleAfterRace, rivalsAfterRace, expectedPos, carRank } from "../sim/morale";
 import { evaluarPromesasTrasCarrera } from "../sim/encuentros";
@@ -72,12 +72,14 @@ async function finishSession(wk: Weekend, kind: SessionKind, sess: Session, simu
   if (!s.gp) settlePkg(s, wk);
   const raceKind = isRaceKind(kind);
   const fullRace = kind === "RACE" && !s.gp;
-  const [podiumMod, summaryMod, prensaMod, nextMod, vestMod] = await Promise.all([
+  const needRuns = (kind === "TEST" || kind.startsWith("FP")) && sess.longRuns.length > 0;
+  const [podiumMod, summaryMod, prensaMod, nextMod, vestMod, garMod] = await Promise.all([
     import("./podium"),
     raceKind ? import("./summary") : Promise.resolve(null),
     raceKind && kind === "RACE" ? import("./prensa") : Promise.resolve(null),
     fullRace ? import("./nextSeason") : Promise.resolve(null),
     fullRace ? import("./vestuario") : Promise.resolve(null),
+    needRuns ? import("./salas/garaje") : Promise.resolve(null),
   ]);
   const preVenue = yearOf(s) >= 2027 ? "Baréin" : "Barcelona";
   const gp = kind === "TEST" ? `Test de Pretemporada ${yearOf(s)} · ${preVenue}` : CIRCUITS[st.circuitId].gp;
@@ -102,7 +104,7 @@ async function finishSession(wk: Weekend, kind: SessionKind, sess: Session, simu
     const testH = yearOf(s) >= 2027 ? 9 : 8;
     extra = `<div class="panel"><div class="hd"><span class="t">Balance del test (${testH} h · ${preVenue})</span></div><div class="bd small">
       Tus pilotos han completado <b>${myLaps} vueltas</b> en la jornada de ${yearOf(s) >= 2027 ? "febrero en Baréin" : "marzo en Montmeló"}.${fiabBonus > 0 ? ` El rodaje ha permitido pulir detalles de fiabilidad: <b class="green">−${(fiabBonus * 100).toFixed(1).replace(".", ",")} % averías</b> para toda la temporada ${yearOf(s)}.` : ""}
-    </div></div>` + (sess.longRuns.length ? longRunsPanel(sess.longRuns.map((r) => ({ kind, r })), s.playerTeam) : "");
+    </div></div>` + (garMod ? garMod.longRunsPanel(sess.longRuns.map((r) => ({ kind, r })), s.playerTeam) : "");
   } else if (kind === "RACE" && s.gp) {
     // gran premio suelto: sin mundial ni cambios de pilotos
     s.rounds.push({ round: st.round, circuitId: st.circuitId, q: st.results.Q, sprint: st.results.SPRINT, race: st.results.RACE, raceTable: st.scoring?.RACE, sprintTable: st.scoring?.SPRINT, summary: st.summaries?.RACE, sprintSummary: st.summaries?.SPRINT });
@@ -151,7 +153,7 @@ async function finishSession(wk: Weekend, kind: SessionKind, sess: Session, simu
     // la parrilla de la siguiente ronda (con lo que ha desarrollado cada equipo)
     useSeason(s);
   }
-  if (kind.startsWith("FP") && sess.longRuns.length) extra = longRunsPanel(sess.longRuns.map((r) => ({ kind, r })), s.playerTeam) + extra;
+  if (kind.startsWith("FP") && garMod) extra = garMod.longRunsPanel(sess.longRuns.map((r) => ({ kind, r })), s.playerTeam) + extra;
   if (sess.shortened) {
     const t = sess.pointsTable();
     extra = `<div class="panel"><div class="hd"><span class="t">Carrera acortada</span></div><div class="bd small">Suspendida y no reanudada: cuenta la clasificación al final de la vuelta ${sess.shortened.laps} de ${sess.laps} (${Math.round((100 * sess.shortened.laps) / sess.laps)} %). ${!t ? "Puntos completos." : t.length ? `Puntos reducidos: ${t.join("-")}.` : "Sin puntos según la distancia y las vueltas en verde."}</div></div>` + extra;
@@ -328,9 +330,11 @@ const nav: Nav = {
     // al retomar una sesión a medias, el fin de semana es el de la instantánea (neumáticos ya usados, etc.)
     if (snap) s.weekend = snap.weekend;
     const st = s.weekend!;
-    const wk = new Weekend(st, getTrack(st.circuitId), TEAMS, s.playerTeam);
     // salir a medias: la sesión queda guardada y se retoma con «Reanudar»
-    void import("./sessionView").then((m) => m.sessionView(wk, kind, (sess) => { void finishSession(wk, kind, sess); }, snap, () => (kind === "TEST" ? nav.season() : nav.weekend())));
+    void Promise.all([import("../sim/weekend"), import("./sessionView")]).then(([wm, sv]) => {
+      const wk = new wm.Weekend(st, getTrack(st.circuitId), TEAMS, s.playerTeam);
+      sv.sessionView(wk, kind, (sess) => { void finishSession(wk, kind, sess); }, snap, () => (kind === "TEST" ? nav.season() : nav.weekend()));
+    });
   },
   scenarios() {
     // al volver, la parrilla vuelve a ser la de la partida activa
@@ -340,20 +344,22 @@ const nav: Nav = {
     const s = season!;
     // en simulación directa el estratega elige automáticamente sin forzar la reunión
     const st = s.weekend!;
-    const wk = new Weekend(st, getTrack(st.circuitId), TEAMS, s.playerTeam);
-    const sess = wk.build(kind);
-    if (isRaceKind(kind)) sess.autoPlayers = true; // en libres y clasificación todos salen ya en automático
     setBack(() => {});
     const ov = document.createElement("div");
     ov.className = "simov";
     ov.innerHTML = `<div class="simbox"><span class="tab">Simulando</span><div class="bar"><b class="up">${esc(SESSION_NAMES[kind])}</b> · <span id="simp">0 %</span><div class="progress"><i id="simb" style="width:0"></i></div></div></div>`;
     document.body.appendChild(ov);
-    void import("./simulate").then((m) => m.runToEnd(sess, wk, (p) => {
-      const pct = Math.round(Math.min(1, p) * 100);
-      const a = ov.querySelector<HTMLElement>("#simp"), b = ov.querySelector<HTMLElement>("#simb");
-      if (a) a.textContent = `${pct} %`;
-      if (b) b.style.width = `${pct}%`;
-    }, () => { ov.remove(); void finishSession(wk, kind, sess, true); }));
+    void Promise.all([import("../sim/weekend"), import("./simulate")]).then(([wm, sm]) => {
+      const wk = new wm.Weekend(st, getTrack(st.circuitId), TEAMS, s.playerTeam);
+      const sess = wk.build(kind);
+      if (isRaceKind(kind)) sess.autoPlayers = true; // en libres y clasificación todos salen ya en automático
+      sm.runToEnd(sess, wk, (p) => {
+        const pct = Math.round(Math.min(1, p) * 100);
+        const a = ov.querySelector<HTMLElement>("#simp"), b = ov.querySelector<HTMLElement>("#simb");
+        if (a) a.textContent = `${pct} %`;
+        if (b) b.style.width = `${pct}%`;
+      }, () => { ov.remove(); void finishSession(wk, kind, sess, true); });
+    });
   },
 };
 
@@ -410,7 +416,7 @@ void claimTab().then(initStore).then(() => {
       const sp = gp.gpSeason({ team: t.id, circuit: cid, sprint: false, tiempo: "seco" });
       sp.seed = Number(params.get("semilla") ?? 7);
       sp.weekend = gp.gpWeekend(sp, CIRCUITS[cid], TEAMS);
-      sp.weekend.next = new Weekend(sp.weekend, getTrack(cid), TEAMS, t.id).sessions().indexOf("RACE");
+      sp.weekend.next = sessionsOf(sp.weekend).indexOf("RACE");
       const otra = () => location.reload();
       rm.abrirReunion(sp, otra, otra, { prueba: true, modo: params.get("modo") === "2d" ? "2d" : undefined });
     });

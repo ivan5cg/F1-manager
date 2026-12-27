@@ -3,7 +3,8 @@ import { $, esc, fmtLap, fmtStep, fmtStepRange, fmtClock, tyreHtml, setLabel, sh
 import { setLastPhotos, type Photo } from "./photos";
 import { CIRCUITS } from "./data";
 import { puLife, puPowerLife } from "../sim/powerunit";
-import { knowledgeTable, longRunsPanel, weekendLongRuns, setPills } from "./hubs";
+import "./carrera.css";
+import { knowledgeTable, longRunsPanel, weekendLongRuns, setPills } from "./salas/garaje";
 import { runToEnd } from "./simulate";
 import { Weekend } from "../sim/weekend";
 import { setupEstimate, setupHalfRange } from "../sim/setup";

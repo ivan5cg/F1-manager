@@ -11,7 +11,7 @@ import type { FabricaEscena3D } from "../paddock/fabrica3d";
 import { jefeDelJugador } from "../paddock/jefes";
 import { tunnelHtml, wireTunnel } from "./tunel";
 import { devPlanoHtml } from "./planos";
-import { abrirSala } from "./salas";
+import { abrirSala } from "./salas/barra";
 import type { Nav } from "./salas/comun";
 
 const AERO_S = 0.98;

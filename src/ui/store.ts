@@ -1,5 +1,5 @@
 import type { SeasonState } from "../sim/season";
-import { stripForSave } from "../sim/weekend";
+import { stripForSave } from "../sim/weekendInfo";
 import { parseSnapshot, SessionSnapshot, replacer, reviver } from "../sim/snapshot";
 import * as db from "./db";
 import { DEFAULT_SOUND, type SoundPrefs } from "./audio";

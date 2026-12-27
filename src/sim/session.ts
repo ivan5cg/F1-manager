@@ -13,6 +13,70 @@ import { Compound, COMPOUNDS, DRY, HiddenTyre, TyreSet, Q3_SET, newSet, applyNom
 import { WeatherState, stepWeather, rainAt, evaporation, waterStep, windNow } from "./weather";
 import { PU_WEAR, PU_ELEMENTS, type PuElemKey, puLife, puPowerLife, puPowerLoss, puHazard, puElemHazards, FAIL_LAPS } from "./powerunit";
 import { Plan, type Stint, planStrategy, planWithStops, stintProfile, aiDecide, aiModes, aiErs, TeamKnowledge, practiceProgram, qualiTick, pickSet, learnFromRun, aiRedFlagTyres, practiceWeather, wrongTyresForWater, teamForecast, ruleSatisfied, NOSE_TIME, qualiCanImprove } from "./strategy";
+import {
+  ERA_2026,
+  ERA_2027,
+  eraOf,
+  SESSION_NAMES,
+  isRaceKind,
+  isQualiKind,
+  isPracticeKind,
+  fmtMinSec,
+  fmt,
+  type Era,
+  type SessionKind,
+  type QPart,
+  type TeamDef,
+  type Librea,
+  type DriverDef,
+  type Entrant,
+  type Loc,
+  type RunPhase,
+  type Pregunta,
+  type LapInfo,
+  type Respuesta,
+  type Run,
+  type FlagState,
+  type EventCode,
+  type DisparadorPlanB,
+  type ReglaEquipo,
+  type PlanBCoche,
+  type ReunionSesion,
+  type LongRun,
+  type ResultRow,
+} from "./sessionMeta";
+export {
+  ERA_2026,
+  ERA_2027,
+  eraOf,
+  SESSION_NAMES,
+  isRaceKind,
+  isQualiKind,
+  isPracticeKind,
+  fmtMinSec,
+  fmt,
+  type Era,
+  type SessionKind,
+  type QPart,
+  type TeamDef,
+  type Librea,
+  type DriverDef,
+  type Entrant,
+  type Loc,
+  type RunPhase,
+  type Pregunta,
+  type LapInfo,
+  type Respuesta,
+  type Run,
+  type FlagState,
+  type EventCode,
+  type DisparadorPlanB,
+  type ReglaEquipo,
+  type PlanBCoche,
+  type ReunionSesion,
+  type LongRun,
+  type ResultRow,
+};
 
 export const PIT_DT = "__DT__";
 export const PIT_SG = "__SG__";
@@ -348,48 +412,6 @@ const XMODE_WET_OFF = 0.22, XMODE_WET_ON = 0.15;
  *  - vsc: hay coche de seguridad virtual (desde 2015);
  *  - activeAero: aerodinámica activa Modo X / Modo Z en rectas (desde 2026; desactivada por la FIA en mojado).
  */
-export interface Era {
-  ayuda: "mo" | "drs" | "ninguna";
-  ers: number;
-  vsc: boolean;
-  activeAero: boolean;
-  /** Reparto ICE / eléctrico (MGU-K) en potencia: 0,53/0,47 en 2026; 0,58/0,42 en 2027. */
-  iceShare?: number;
-  ersShare?: number;
-  /** Tope de cosecha eléctrica en frenada (kW): 350 en 2026, 375 en 2027. */
-  harvestKw?: number;
-  /** Multiplicador del salto de Modo Adelantamiento: 1 en 2026, 1,18 en 2027 (300→350 kW). */
-  moBonus?: number;
-  /** En lluvia/baja visibilidad (2027): se desactiva Modo Adelantamiento y se restringe Boost. */
-  wetNoMo?: boolean;
-  /** Distancia estándar de GP (km): 305 hasta 2026, 290 en 2027. */
-  raceKm?: number;
-  /** Multiplicador de flujo de combustible (+5 % en 2027 por ICE 400→420 kW). */
-  fuelFlowK?: number;
-  /** Alivio del recorte eléctrico en carrera (`energia`) al subir cosecha a 375 kW y bajar despliegue normal a 300 kW. */
-  trimRelief?: number;
-}
-export const ERA_2026: Era = { ayuda: "mo", ers: 1, vsc: true, activeAero: true, iceShare: 0.53, ersShare: 0.47, harvestKw: 350, moBonus: 1, wetNoMo: false, raceKm: 305, fuelFlowK: 1, trimRelief: 1 };
-/** Reglamento técnico y deportivo de 2027: 58/42 ICE/ERS (420/300 kW), cosecha 375 kW, MO 350 kW, 290 km y restricción en mojado. */
-export const ERA_2027: Era = { ayuda: "mo", ers: 0.89, vsc: true, activeAero: true, iceShare: 0.58, ersShare: 0.42, harvestKw: 375, moBonus: 1.18, wetNoMo: true, raceKm: 290, fuelFlowK: 1.05, trimRelief: 0.88 };
-/** Reglamento de una temporada (de 2010 en adelante). */
-export function eraOf(year: number): Era {
-  if (year >= 2027) return ERA_2027;
-  if (year >= 2026) return ERA_2026;
-  if (year >= 2014) return { ayuda: "drs", ers: 0.45, vsc: year >= 2015, activeAero: false };
-  if (year >= 2011) return { ayuda: "drs", ers: 0.12, vsc: false, activeAero: false };
-  return { ayuda: "ninguna", ers: 0, vsc: false, activeAero: false };
-}
-
-export type SessionKind = "TEST" | "FP1" | "FP2" | "FP3" | "SQ" | "Q" | "SPRINT" | "RACE";
-export const SESSION_NAMES: Record<SessionKind, string> = {
-  TEST: "Test de pretemporada", FP1: "Libres 1", FP2: "Libres 2", FP3: "Libres 3", SQ: "Clasificación sprint", Q: "Clasificación", SPRINT: "Sprint", RACE: "Carrera",
-};
-export const isRaceKind = (k: SessionKind) => k === "RACE" || k === "SPRINT";
-export const isQualiKind = (k: SessionKind) => k === "Q" || k === "SQ";
-export const isPracticeKind = (k: SessionKind) => k === "TEST" || k.startsWith("FP");
-
-export interface QPart { name: string; minutes: number; advance: number | null; compound?: Compound }
 export const Q_PARTS: QPart[] = [
   { name: "Q1", minutes: 18, advance: 16 },
   { name: "Q2", minutes: 15, advance: 10 },
@@ -453,44 +475,6 @@ export interface SondaEvento {
   datos?: Record<string, number | string | boolean | undefined>;
 }
 
-export interface TeamDef {
-  id: string; nombre: string; motor: string; color: string;
-  agarre: number; potencia: number; resistencia: number; desgaste: number;
-  /** Potencia/eficiencia eléctrica (MGU-K + despliegue) en las mismas unidades % que `potencia` (ICE). Sin ella, igual a `potencia`. */
-  potenciaErs?: number;
-  /** Lo que gana (+) o pierde (−) el coche sobre su agarre en curva lenta, media y rápida (mismas unidades). */
-  curvas?: [number, number, number];
-  /**
-   * Eficiencia energética y de refrigeración en carrera / tandas largas (1 = referencia; < 1 despliega mejor la
-   * energía ERS y necesita menos recorte en zonas a fondo; > 1 sufre más clipping/refrigeración respecto a Q).
-   */
-  energia?: number;
-  /** Sensibilidad aerodinámica en aire sucio (< 1 sigue mejor en estela y sobrecalienta menos las delanteras; 1 = ref). */
-  aireSucio?: number;
-  /** @deprecated Solo compatibilidad con partidas guardadas antiguas (se traduce a `energia` si falta). */
-  ritmoCarrera?: number;
-  boxes: number; fiabilidad: number; estrategia: number; meteo: number;
-  pilotos: DriverDef[];
-  /** Consumo de combustible frente al de referencia (1); lo baja el desarrollo del motor (development.ts). */
-  consumo?: number;
-  /** Decoración del coche (solo dibujo, equipo propio): dibujo, segundo color y tres patrocinadores (índices de marca). */
-  librea?: Librea;
-}
-export interface Librea { estilo: string; color2: string; marcas: number[] }
-export interface DriverDef {
-  nombre: string; abrev: string; numero: number;
-  ritmo: number; regularidad: number; neumaticos: number; lluvia: number;
-  ataque: number; defensa: number; agresividad: number; salida: number;
-  /** Año de nacimiento y de su primera carrera de F1 (sin él, nunca ha corrido un gran premio: novato). */
-  nacimiento?: number; debut?: number;
-  /** Categoría en la que corre si no está en la F1 (p. ej. «F2»). */
-  serie?: string;
-  /** Techo de desarrollo estimado del piloto (55–99). Si no existe (partidas antiguas), se deduce por edad y nivel. */
-  potencial?: number;
-  /** Id de la escudería cuya academia representa (p. ej. «redbull», «ferrari», «mercedes»). */
-  academia?: string;
-}
-
 /**
  * Estado de los neumáticos según el piloto y los ingenieros (por eje, delantero y trasero).
  * grain: graining que nota el piloto (0 nada, 1 leve, 2 moderado, 3 fuerte).
@@ -499,39 +483,6 @@ export interface DriverDef {
  */
 export interface TyreFeel { set: string; grain: [number, number]; blister: [number, number]; risk: [boolean, boolean]; hotLaps?: [number, number]; warned?: [boolean, boolean]; grainSaid?: [number, number]; grainCleanSaid?: [boolean, boolean] }
 export const GRAIN_WORDS = ["", "leve", "moderado", "fuerte"];
-
-/** Lo que dura todo el fin de semana: juegos de neumáticos y lo que sabe el equipo. */
-export interface Entrant {
-  id: number;
-  d: DriverDef;
-  team: TeamDef;
-  player: boolean;
-  sets: TyreSet[];
-  knowledge: TeamKnowledge;
-  /** Modo «crear equipo»: kilómetros que lleva la unidad de potencia montada al empezar la sesión (y por elemento en 2027+). */
-  pu?: { km0: number; elems?: Record<PuElemKey, number> };
-  /** Forma del piloto este fin de semana (fracción de agarre, ver FORM en weekend.ts); sin ella, 0. */
-  form?: number;
-}
-
-export type Loc = "garage" | "lane_out" | "track" | "lane_in" | "pit" | "out" | "fin";
-export type RunPhase = "out" | "push" | "cool" | "in" | "long";
-/** Las preguntas de los libres (bloque 9 de PLAN-REALISMO-EN-PISTA.md). */
-export type Pregunta = "medio" | "duro" | "trafico";
-/** Una vuelta lanzada de libres: tiempo y lo que la puede estropear para medir el neumático. */
-export interface LapInfo { t: number; traffic: boolean; error: boolean; wet: boolean; fuel: number; rubber: number; tBulk: number }
-/** La respuesta de una tanda (bloque 9): con datos (`ok`) o sin ellos, y por qué. */
-export interface Respuesta { carId: number; kind: SessionKind; pregunta?: Pregunta; c: Compound; ok: boolean; text: string; n: number; valid: number; life?: number; lo?: number; hi?: number; deg?: number }
-
-export interface Run {
-  kind: "inst" | "qsim" | "long" | "quali" | "test"; // test: prueba de piezas (vueltas a ritmo constante, sin datos de neumáticos)
-  setId: string;
-  pushLaps: number; // vueltas lanzadas (qsim/quali) o de tanda (long)
-  fuel: number; // kg
-  at?: number; // segundos de sesión a los que sale (programa)
-  /** Clasificación elegida a mano: en seco, siempre una vuelta de enfriamiento entre lanzadas. */
-  cool?: boolean;
-}
 
 export interface Car {
   id: number;
@@ -765,8 +716,6 @@ export interface Car {
   fault?: { what: string; lvl: number; pu: boolean; warned: number; puElem?: PuElemKey };
 }
 
-export type FlagState = "green" | "vsc" | "sc" | "sc_in" | "red";
-
 export interface RaceEvent {
   t: number;
   lap: number;
@@ -794,31 +743,6 @@ export interface RaceEvent {
   /** true cuando un abandono es por accidente/choque en pista, no por avería ni retirada en garaje. */
   choque?: boolean;
 }
-
-/** Sucesos con código (ver RaceEvent.code). */
-export type EventCode = "fondo" | "limites" | "abandono" | "pinchazo" | "tarde" | "amarilla" | "meta" | "gomas" | "estratega"
-  | "agua" | "aguaPregunta" | "vuelta" | "eliminado" | "trompo" | "salida" | "plano" | "toque" | "alerón" | "trafico" | "adelanta"
-  | "parada" | "cola" | "sale" | "pole"
-  // dirección de carrera y meteo (para Lobato)
-  | "vsc" | "sc" | "roja" | "verde" | "cuadros" | "empieza" | "eliminados" | "sancion" | "sinSancion" | "blancaNegra"
-  | "desdoblar" | "liderAcelera" | "salidaParada" | "banderaAmarilla" | "descalificado" | "anulada" | "lluvia" | "seca" | "boxes"
-  // el piloto no obedece al muro (n: 0 no deja pasar, 1 retrasa la parada)
-  | "desobedece"
-  // un doblado no hace caso a las banderas azules (other: el que le dobla)
-  | "azules"
-  // posición lateral (plan lateral, fase 6): dos coches rueda con rueda (carId el que ataca, other el otro, n la
-  // posición en juego) y el de delante que tapa el interior (carId el que defiende, other el que ataca)
-  | "paralelo" | "cierra"
-  // se mueve otra vez en la frenada (carId el que defiende, other el que ataca)
-  | "frenada"
-  // tu piloto no llega a la bandera con la gasolina que le queda
-  | "gasolina"
-  // el estratega propone (o hace) pasar al plan B de la reunión de estrategia
-  | "planB"
-  // un toque en la vuelta 1 arrastra a un tercer coche pegado, o un coche pincha al pisar restos en pista
-  | "carambola" | "pinchazoRestos"
-  // bandera negra y naranja por alerón muy dañado, y aviso de restos en pista para el muro
-  | "negraNaranja" | "restosAviso";
 
 export interface SessionOptions {
   kind: SessionKind;
@@ -855,38 +779,10 @@ export interface SessionOptions {
   pitLaneStart?: Record<number, { why: string }>;
 }
 
-/** Qué hace saltar el plan B de la reunión de estrategia. */
-export type DisparadorPlanB = "desgaste" | "coche_seguridad" | "posiciones";
-/** Reglas entre tus pilotos que se fijan en la reunión: libres, sin riesgos entre ellos o posiciones congeladas. */
-export type ReglaEquipo = "libres" | "sin_riesgo" | "congeladas";
-export interface PlanBCoche { stints: Stint[]; stops: number; disparador: DisparadorPlanB; estado: "armado" | "ofrecido" | "activo" | "descartado"; motivo?: string }
-export interface ReunionSesion {
-  cars: Record<number, { compromiso: number; planB?: { stints: Stint[]; stops: number; disparador: DisparadorPlanB } }>;
-  regla?: ReglaEquipo;
-  prioridad?: number;
-}
 /** Puntos de moral que vale el compromiso entero con el plan a la hora de obedecer (ver `disobeys`). */
 const COMPROMISO_MORAL = 20;
 /** Con las posiciones congeladas, desde cuántas vueltas al final se puede volver a pelear con el compañero. */
 const CONGELADAS_FIN = 10;
-
-/** Una tanda larga de libres, resumida: ritmo medio sin combustible y caída por vuelta. */
-export interface LongRun { id: number; c: Compound; n: number; avg: number; deg: number; wet: boolean }
-
-export interface ResultRow {
-  id: number;
-  pos: number;
-  best: number;
-  time: number; // carreras: tiempo total
-  laps: number;
-  status: "fin" | "out" | "dns" | "dsq" | "ok";
-  reason?: string;
-  classified?: boolean; // resultado deportivo; ausente en resultados anteriores
-  stops: number;
-  part?: string; // clasificación: en qué parte quedó
-  grid?: number; // carreras: posición de salida
-  pen?: number; // carreras: segundos de sanción sumados al tiempo final
-}
 
 export class Session {
   kind: SessionKind;
@@ -5434,18 +5330,3 @@ export class Session {
   }
 }
 
-/**
- * Minutos y segundos con `dec` decimales. Se redondea antes de separar los minutos: si no,
- * 119,9996 s salía como «1:60.000» en vez de «2:00.000».
- */
-export function fmtMinSec(t: number, dec = 3): string {
-  const k = 10 ** dec;
-  const u = Math.round(t * k);
-  const m = Math.floor(u / (60 * k));
-  const s = (u - m * 60 * k) / k;
-  return `${m}:${s.toFixed(dec).padStart(dec ? dec + 3 : 2, "0")}`;
-}
-
-export function fmt(t: number) {
-  return isFinite(t) && t > 0 ? fmtMinSec(t) : "—";
-}
