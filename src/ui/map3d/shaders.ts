@@ -547,15 +547,14 @@ export const GRADE_SHADER = {
       }
       vec4 tex = texture2D(tDiffuse, uv);
       vec3 c = clamp(tex.rgb, 0.0, 1.0);
-      float edgeW = smoothstep(0.32, 1.02, abs(p.x)) * (0.45 + 0.55 * smoothstep(0.28, 1.0, length(p))) * (1.0 - 0.58 * smoothstep(-0.28, -0.92, p.y));
+      // Dos muestras laterales. El centro y la parte baja del volante conservan nitidez.
+      float edgeW = smoothstep(0.40, 1.0, abs(p.x)) * (0.25 + 0.75 * smoothstep(-0.88, -0.25, p.y));
       float sb = uSpeedBlur * edgeW;
       if (sb > 0.005) {
-        vec2 dir = normalize(p + vec2(1e-4, 0.0)) * (0.015 * sb);
-        vec3 b = c * 0.36;
-        b += clamp(texture2D(tDiffuse, clamp(vUv + dir * 0.35, 0.001, 0.999)).rgb, 0.0, 1.0) * 0.24;
-        b += clamp(texture2D(tDiffuse, clamp(vUv + dir * 0.72, 0.001, 0.999)).rgb, 0.0, 1.0) * 0.18;
-        b += clamp(texture2D(tDiffuse, clamp(vUv + dir * 1.10, 0.001, 0.999)).rgb, 0.0, 1.0) * 0.13;
-        b += clamp(texture2D(tDiffuse, clamp(vUv + dir * 1.48, 0.001, 0.999)).rgb, 0.0, 1.0) * 0.09;
+        vec2 dir = p * (0.014 * sb);
+        vec3 b = c * 0.46;
+        b += clamp(texture2D(tDiffuse, clamp(vUv + dir * 0.45, 0.001, 0.999)).rgb, 0.0, 1.0) * 0.33;
+        b += clamp(texture2D(tDiffuse, clamp(vUv + dir * 1.12, 0.001, 0.999)).rgb, 0.0, 1.0) * 0.21;
         c = b;
       }
       float ct = 0.105 + 0.052 * uPlano + 0.06 * uNight;

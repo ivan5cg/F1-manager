@@ -14,6 +14,7 @@
 //    percance (humo, polvo, giro), escapatorias, árboles, edificios, gradas, libreas y patrocinadores de los coches
 //    (marcas inventadas, BRANDS de livery.ts). La publicidad de pista, puentes y fachadas lleva NOMBRES DE MARCAS REALES
 //    (F1_TRACK_ADS, más abajo), por decisión del proyecto.
+import { Amortiguador, Vibracion, velocidadVisual, alcanceCabina } from "./map3d/abordo";
 import { ReflejosCercanos, aguaBajoCoche, caudalVisual, humedadCarroceria, particulasEstela } from "./map3d/climaVisual";
 import { apoyoPiano, avanzaRueda, giroGrabado, planoDuelo, recorridoBuje } from "./map3d/dinamicaVisual";
 import { escalaMonoplaza, cotaPeralte, perfilPiano, fraccionBoxes, esGradaOsmValida, alturaMuroPitSintetico } from "./geometriaVisual";
@@ -485,7 +486,15 @@ const STEER_GEO = steerGeometry(), TORSO_GEO = driverTorsoGeometry();
 const STEER_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.15 });
 STEER_MAT.onBeforeCompile = (sh) => {
   sh.vertexShader = sh.vertexShader
-    .replace("#include <common>", "#include <common>\nattribute float aPart; varying float vPart; varying vec3 vLP;")
+    .replace("#include <common>", "#include <common>\nattribute float aPart; attribute float aDireccion; varying float vPart; varying vec3 vLP;")
+    .replace("#include <beginnormal_vertex>", `#include <beginnormal_vertex>
+      // El puño sigue al aro. El hombro queda anclado al asiento.
+      float correccion = -aDireccion * smoothstep(0.09, 0.54, -position.x);
+      float csBrazo = cos(correccion), snBrazo = sin(correccion);
+      mat2 brazo = mat2(csBrazo, snBrazo, -snBrazo, csBrazo);
+      objectNormal.yz = brazo * objectNormal.yz;`)
+    .replace("#include <begin_vertex>", `#include <begin_vertex>
+      transformed.yz = brazo * transformed.yz;`)
     .replace("#include <color_vertex>", `#include <color_vertex>
       vPart = aPart; vLP = position;
       float isSuit = step(0.5, aPart) * (1.0 - step(1.5, aPart));
@@ -616,6 +625,7 @@ function drawMirrors(p, list) {
   }
   mirTex.needsUpdate = true;
 }
+let ultimoTablero = null;
 let dashT = -1e9, dashGear = 1, extCarGeo = null, extWheelGeo = null, steerPos = [0.92, 0.76, 0], camPos = [-0.36, 1.34];
 // malla ligera en uso (la integrada o la del .glb) y la del .glb, para liberarla al cerrar
 let carLoCur = CAR_LO, extCarLoGeo = null;
@@ -5187,6 +5197,8 @@ function buildWorld() {
   const wheelFxL = new THREE.InstancedBufferAttribute(new Float32Array(NC * 4 * 3), 3).setUsage(THREE.DynamicDrawUsage);
   WHEEL_GEO.setAttribute("aBrake", brakeH); WHEEL_GEO.setAttribute("aWheelFx", wheelFxH);
   WHEEL_LO.setAttribute("aBrake", brakeL); WHEEL_LO.setAttribute("aWheelFx", wheelFxL);
+  STEER_GEO.setAttribute("aDireccion", new THREE.InstancedBufferAttribute(new Float32Array(NC), 1));
+  TORSO_GEO.setAttribute("aDireccion", new THREE.InstancedBufferAttribute(new Float32Array(NC), 1));
   const steer = inst(STEER_GEO, STEER_MAT, NC, 10);
   const torso = inst(TORSO_GEO, STEER_MAT, NC, 10);
   const crewS = inst(crewAttr(CREW_BODY_GEO.clone(), NC * 20, 0xe2e4e8, true), CREW_ANIM_MAT, NC * 20, 10), crewC = inst(crewAttr(CREW_CROUCH.clone(), NC * 4, 0xe2e4e8), CREW_MAT, NC * 4, 10), jacks = inst(JACK_GEO, JACK_MAT, NC * 2, 10);
@@ -6177,11 +6189,13 @@ function followCar() {
  * teleobjetivo en el que el coche lo llena todo y la pista parece estrechísima. Se abre el vertical hasta recuperar el
  * horizontal que tendría en una pantalla 16:10 (con tope, para no deformar demasiado arriba y abajo).
  */
-function onboardFov(v) {
+function onboardFov(v, frontal) {
   const a = camera.aspect, R = Math.PI / 180;
   if (!(a > 0) || a >= 1.48) return v;
   const h = 2 * Math.atan(Math.tan(v * R / 2) * 1.48);
-  return clamp(2 * Math.atan(Math.tan(h / 2) / a) / R, v, 82);
+  // En vertical el límite fijo absorbía todo el aumento de perspectiva al acelerar.
+  const limite = frontal ? 79 + Math.min(3, fovBoost * 0.65) : 82;
+  return clamp(2 * Math.atan(Math.tan(h / 2) / a) / R, v, limite);
 }
 /** 0 en apaisado (16:10 o más ancho), 1 en un móvil en vertical: cuánto hay que adaptar el a bordo. */
 const portraitK = () => clamp((1.6 - camera.aspect) / 1.1, 0, 1);
@@ -7062,6 +7076,8 @@ function camTarget() {
   }
   return followCar();
 }
+const cuello = new Amortiguador(), apoyo = new Amortiguador(), vibracion = new Vibracion();
+let ultimoPiloto = null;
 let obLookLat = 0, obPitch = 0, obLift = 0, obRoll = 0, obLatShift = 0, obRumbleY = 0, obRumbleS = 0, obOnKerb = 0, obOffTrk = 0;
 function updateCamera(dt, now) {
   let tgt = followCar(), mode = camMode, cut = false, onboard = false;
@@ -7079,6 +7095,9 @@ function updateCamera(dt, now) {
   }
   let p = tgt && pose.get(tgt.id);
   if (!p && mode !== "circuito") mode = "circuito";
+  const frontal = mode === "abordo" || mode === "piloto";
+  const cambioPiloto = frontal && ultimoPiloto !== p;
+  ultimoPiloto = frontal ? p : null;
   camFocusCar = p ? p.c : null;
   rivalEnPlano = null;
   // pit-lane: siempre disponible; prioriza cola del semáforo rojo, parada activa o cajón de tu equipo
@@ -7143,25 +7162,26 @@ function updateCamera(dt, now) {
     const curvNow = arrAt(track.curv, p.s);
     // mirada anticipada al vértice combinando curvatura a 22..46 m
     const kAhead = arrAt(track.curv, p.s + 22) * 0.45 + arrAt(track.curv, p.s + 34) * 0.35 + arrAt(track.curv, p.s + 46) * 0.20;
-    const snapOb = cut || camSnap || reduced;
-    const sm = (curV, tgtV, tau) => (snapOb ? tgtV : curV + (tgtV - curV) * (1 - Math.exp(-dt / tau)));
-    const lookLatTgt = reduced ? 0 : clamp(-kAhead * 115, -1, 1) * clamp(vNow / 45, 0.22, 1.0) * (isHalo ? 3.2 : 2.5);
+    const snapOb = cut || camSnap || reduced || cambioPiloto;
+    const paso = opt.paused() ? 0 : dt;
+    const sm = (curV, tgtV, tau) => (snapOb ? tgtV : curV + (tgtV - curV) * (1 - Math.exp(-paso / tau)));
+    const lookLatTgt = reduced ? 0 : clamp(-kAhead * 115, -1, 1) * velocidadVisual(vNow, 2, 38) * (isHalo ? 2.25 : 1.45);
     obLookLat = sm(obLookLat, lookLatTgt, 0.22);
     // cabeceo longitudinal por frenada/aceleración, compresión vertical en badenes (Eau Rouge) y balanceo lateral en curva
     const pitchTgt = reduced ? 0 : clamp(p.acc / 48, -1, 0.45) * 0.085;
     const compTgt = reduced ? 0 : clamp(dipHere * vNow * vNow * 0.018, 0, 1);
     const latG = reduced ? 0 : clamp((vNow * vNow * curvNow) / 42, -1, 1);
-    obPitch = sm(obPitch, pitchTgt, 0.14);
-    obLift = sm(obLift, -0.058 * compTgt + clamp(p.acc / 55, -1, 0.4) * 0.018, 0.12);
-    obRoll = sm(obRoll, latG * (isHalo ? 0.042 : 0.032), 0.18);
+    obPitch = cuello.mover(pitchTgt * (isHalo ? 1 : 0.52), paso, 16, snapOb);
+    obLift = sm(obLift, -0.042 * compTgt + obPitch * 0.21, 0.12);
+    obRoll = apoyo.mover(latG * (isHalo ? 0.036 : 0.018), paso, 13, snapOb);
     obLatShift = sm(obLatShift, -latG * (isHalo ? 0.042 : 0.030), 0.18);
-    const th = clamp(p.acc / 55, -1, 0.4) * 0.05 + obPitch * 0.55 - compTgt * 0.035;
-    const ph = p.roll * 0.04;
+    const th = obPitch * 0.86 - compTgt * 0.026;
+    const ph = reduced ? 0 : p.roll * 0.025;
     const hx = ux - p.fx * th + p.sx * ph, hy = uy - p.fy * th, hz = uz - p.fz * th + p.sz * ph;
     const pk = portraitK();
     // en vertical la imagen es más alta y estrecha: se ajusta levemente avance e inclinación sin deformar el horizonte
-    const cfBase = isHalo ? 0.18 + 0.12 * pk : camPos[0] + 0.42 * pk;
-    const chBase = isHalo ? 1.08 - 0.02 * pk : camPos[1] - 0.06 * pk;
+    const cfBase = isHalo ? U.uHelmPivot.value.x + 0.045 + 0.015 * pk : camPos[0] + 0.42 * pk;
+    const chBase = isHalo ? 1.01 - 0.02 * pk : camPos[1] - 0.06 * pk;
     const cf = cfBase - obPitch * 0.42;
     const ch = chBase + obLift;
     const lookY = (isHalo ? 0.60 - 0.85 * pk : 0.54 - 1.15 * pk) + obPitch * 2.2 + compTgt * 0.45;
@@ -7288,25 +7308,31 @@ function updateCamera(dt, now) {
     const onKerbNow = Math.min(1, Math.max(Math.abs(p.apoyoDel), Math.abs(p.apoyoTras)) / 0.075);
     const offTrkNow = p.gnd > 0 ? clamp(p.gnd, 0, 1) : 0;
     if (mode === "abordo" || mode === "piloto") { obOnKerb = onKerbNow; obOffTrk = offTrkNow; }
-    if (!reduced && !opt.paused() && !opt.debug?.view && !photoNow && !replay && opt.speed() <= 4) {
+    if (!reduced && (frontal || !opt.paused()) && !opt.debug?.view && !photoNow && !replay && opt.speed() <= 4) {
       const spDamp = 1 / Math.sqrt(Math.max(1, opt.speed()));
       const vNorm = clamp((p.c.v || 0) / 88, 0, 1.15);
       const spdV = vNorm * vNorm;
       const brkV = clamp((-p.acc - 11) / 30, 0, 1);
-      const fovWant = mode === "abordo" || mode === "piloto" ? 4.2 * spdV : mode === "trasera" ? 3.8 * spdV : mode === "seguir" && !orb.active ? 2.8 * spdV : 0;
-      fovBoost += (fovWant - fovBoost) * (cut || camSnap ? 1 : 1 - Math.exp(-dt / 0.35));
+      const fovWant = frontal ? (mode === "piloto" ? 4.6 : 5.2) * velocidadVisual(p.c.v || 0) : mode === "trasera" ? 3.8 * spdV : mode === "seguir" && !orb.active ? 2.8 * spdV : 0;
+      fovBoost += (fovWant - fovBoost) * (cut || camSnap || cambioPiloto ? 1 : opt.paused() ? 0 : 1 - Math.exp(-dt / 0.35));
       want.fov += fovBoost;
       const tS = now * 0.001, kc = carK(curW);
       const shakeScale = (onboard ? 1.0 : mode === "seguir" && !orb.active ? 0.28 : 0) * spDamp;
       const amp = shakeScale * (0.0055 * spdV + 0.011 * brkV + 0.022 * onKerbNow + 0.032 * offTrkNow) * kc;
-      if (amp > 0.0004) {
+      if (frontal) {
+        const reinicio = cut || camSnap || cambioPiloto;
+        vibracion.actualizar(p.c.v || 0, p.apoyoDel, p.apoyoTras, offTrkNow, opt.paused() ? 0 : Math.min(dt, 0.05), reinicio);
+        const escala = kc * spDamp * (mode === "piloto" ? 0.78 : 1);
+        obRumbleY = vibracion.vertical * escala;
+        obRumbleS = vibracion.lateral * escala;
+        want.pos.x += p.sx * obRumbleS; want.pos.y += obRumbleY; want.pos.z += p.sz * obRumbleS;
+      } else if (amp > 0.0004) {
         const kWave = Math.sin(p.s * 14.5) * 0.65 + Math.sin(p.s * 29.0 + 0.7) * 0.35;
         const kRumble = onKerbNow + offTrkNow > 0.01 ? kWave * (0.018 * onKerbNow + 0.026 * offTrkNow) * kc * shakeScale : 0;
         const jY = (Math.sin(tS * 47.3) * 0.45 + Math.sin(tS * 83.1) * 0.35 + Math.sin(tS * 127.4) * 0.20) * amp + kRumble;
         const jS = (Math.sin(tS * 37.7 + 1.3) * 0.55 + Math.sin(tS * 67.9) * 0.30 + Math.sin(tS * 109.2) * 0.15) * amp * 0.8 + kRumble * 0.32;
         want.pos.x += p.sx * jS; want.pos.y += jY; want.pos.z += p.sz * jS;
         want.look.x += p.sx * jS * 0.38; want.look.y += jY * 0.38; want.look.z += p.sz * jS * 0.38;
-        if (mode === "abordo" || mode === "piloto") { obRumbleY = jY; obRumbleS = jS; }
       }
     } else {
       fovBoost += (0 - fovBoost) * (cut || camSnap ? 1 : 1 - Math.exp(-dt / 0.3));
@@ -7446,7 +7472,7 @@ function updateCamera(dt, now) {
     cur.look.lerp(want.look, 1 - Math.exp(-dt / seguimiento));
     cur.fov += (want.fov - cur.fov) * (1 - Math.exp(-dt / zoom));
   } else { cur.pos.copy(want.pos); cur.look.copy(want.look); cur.fov = want.fov; }
-  camera.position.copy(cur.pos); camera.fov = onboard ? onboardFov(cur.fov) : cur.fov;
+  camera.position.copy(cur.pos); camera.fov = onboard ? onboardFov(cur.fov, frontal && !replay && !editorCam && !opt.debug?.view) : cur.fov;
   const obTilt = (mode === "abordo" || mode === "piloto") ? obRoll : 0;
   const totalTilt = (onboard && p ? (p.bank || 0) * 0.55 : 0) + obTilt;
   if (onboard && p && Math.abs(totalTilt) > 0.003 && !opt.debug?.view) {
@@ -7505,7 +7531,7 @@ function updateCamera(dt, now) {
   dofFocus = dist; dofK += ((mode === "tele" ? 1 : 0) - dofK) * (cut || camSnap ? 1 : 1 - Math.exp(-dt / 0.4));
   const vigTgt = mode === "tele" || mode === "abordo" || mode === "piloto" || mode === "trasera" ? 0.24 : mode === "circuito" ? 0.0 : 0.10;
   vigK += (vigTgt - vigK) * (cut || camSnap ? 1 : 1 - Math.exp(-dt / 0.4));
-  const sbTgt = (mode === "abordo" || mode === "piloto") && p && !reduced && !opt.debug?.view && !replay ? clamp(((p.c.v || 0) - 50) / 42, 0, 1) : 0;
+  const sbTgt = (mode === "abordo" || mode === "piloto") && p && !reduced && !opt.debug?.view && !replay ? velocidadVisual(p.c.v || 0, 42, 94) : 0;
   speedBlurK += (sbTgt - speedBlurK) * (cut || camSnap ? 1 : 1 - Math.exp(-dt / 0.25));
   if (post?.grade) {
     post.grade.uniforms.uVig.value = vigK;
@@ -8067,6 +8093,8 @@ function draw3d(dt, now) {
   const fine = q >= 2 && far < 0.5, { carsHi, wheelsHi } = world;
   const isOnboardMode = (camMode === "abordo" || camMode === "piloto") && !replay;
   const fcDash = isOnboardMode ? followCar() : null;
+  const rangoVolante2 = fcDash ? (alcanceCabina(q, true) * k) ** 2 : 35 ** 2;
+  const rangoTorso2 = fcDash ? (alcanceCabina(q, false) * k) ** 2 : 65 ** 2;
   const fcMain = camFocusCar ?? followCar();
   const vista = DBG.noLod ? null : vistaActual();
   // El coche puede quedar fuera de plano y seguir proyectando sombra o dejando spray a la vista.
@@ -8148,7 +8176,10 @@ function draw3d(dt, now) {
     const colC = _col.set(c.team.color);
     if (hi >= 0) { carsHi.setMatrixAt(hi, m4); carsHi.setColorAt(hi, colC); }
     else if (lo >= 0) { cars.setMatrixAt(lo, m4); cars.setColorAt(lo, colC); }
-    const steer = clamp(Math.atan(3.5 * p.kap) * 1.6, -0.55, 0.55);
+    const giroObjetivo = clamp(Math.atan(3.5 * p.kap) * 1.6, -0.55, 0.55);
+    // Las manos y las ruedas delanteras comparten el ángulo incluso al cambiar de cámara.
+    const steer = p.direccion = replay || p.direccion === undefined ? giroObjetivo
+      : p.direccion + (giroObjetivo - p.direccion) * (1 - Math.exp(-Math.max(0, p.simDt) / 0.055));
     const brkT = onTrack ? clamp((-p.acc - 10) / 26, 0, 1) : 0;
     p.brk = p.brk === undefined ? brkT : p.brk + (brkT - p.brk) * (1 - Math.exp(-dt / 0.18));
     _col.set(COMPOUND[c.tyres?.c] || "#888888");
@@ -8367,26 +8398,29 @@ function draw3d(dt, now) {
       world.hlAH.array.set(world.hlsA.subarray(ci * 3, ci * 3 + 3), hi * 3); world.hlBH.array.set(world.hlsB.subarray(ci * 3, ci * 3 + 3), hi * 3);
     }
     const bigDash = fcDash && c === fcDash;
-    const wantSteer = bigDash || (p.enPlano && d2Cam < 35 * 35 && nSt < 4);
-    const wantTorso = bigDash || (p.enPlano && d2Cam < 65 * 65 && nTo < 6);
+    const wantSteer = bigDash || (p.enPlano && d2Cam < rangoVolante2 && nSt < 4);
+    const wantTorso = bigDash || (p.enPlano && d2Cam < rangoTorso2 && nTo < 6);
     // el color del mono sirve para las manos y para el torso, que se ve desde más lejos
     const colMonoCabina = wantSteer || wantTorso ? equipacionDe(c.team.id, c.team.color, c.team.librea?.color2, c.team.nombre).mono.base : null;
     if (wantSteer || bigDash) {
       const rVibY = bigDash ? obRumbleY * 0.35 : 0;
       const rVibZ = bigDash ? obRumbleS * 0.35 : 0;
-      mL.makeRotationX(-steer * 2.4 + (bigDash ? obRumbleS * 0.6 : 0)).multiply(mTilt);
-      if (bigDash) mL.scale(_ws.set(DASH_K, DASH_K, DASH_K));
+      const angulo = -steer * 2.4;
+      STEER_GEO.attributes.aDireccion.setX(nSt, angulo);
+      mL.copy(mTilt).multiply(mS.makeRotationX(angulo));
+      if (bigDash && camMode !== "piloto") mL.scale(_ws.set(DASH_K, DASH_K, DASH_K));
       mL.setPosition(steerPos[0], steerPos[1] + rVibY, steerPos[2] + rVibZ); mW.multiplyMatrices(m4, mL);
       if (wantSteer) { const si = nSt++; world.steer.setMatrixAt(si, mW); world.steer.setColorAt(si, _col.set(colMonoCabina)); }
       if (bigDash) {
         dashMesh.matrix.copy(mW); dashMesh.visible = true;
-        if (now - dashT > 65) { dashT = now; drawDash(c, now); }
+        if (c !== ultimoTablero || (!opt.paused() && now - dashT > 65)) { dashT = now; drawDash(c, now); }
         // retrovisores dinámicos en el coche seguido
         mMirL.makeTranslation(mirrorPos[0], mirrorPos[1] + rVibY * 0.5, -mirrorPos[2]);
         mirrorL.matrix.multiplyMatrices(m4, mMirL); mirrorL.visible = true;
         mMirR.makeTranslation(mirrorPos[0], mirrorPos[1] + rVibY * 0.5, mirrorPos[2]);
         mirrorR.matrix.multiplyMatrices(m4, mMirR); mirrorR.visible = true;
-        if (now - mirT > 90) { mirT = now; drawMirrors(p, list); }
+        if (c !== ultimoTablero || (!opt.paused() && now - mirT > 90)) { mirT = now; drawMirrors(p, list); }
+        ultimoTablero = c;
       }
     }
     // torso del piloto (hombros, HANS y arneses): solo cerca de cámara para ahorrar triángulos
@@ -8433,6 +8467,7 @@ function draw3d(dt, now) {
   }
   cars.count = nLo; wheels.count = nLo * 4;
   blobs.count = discs.count = world.decals.count = i;
+  if (nSt) STEER_GEO.attributes.aDireccion.needsUpdate = true;
   world.steer.count = nSt; world.torso.count = nTo; spray.geometry.instanceCount = ns;
   stepSparks(dt * (isPaused() ? 0 : Math.min(8, curSpeed())));
   const tNow = list[0]?.tn ?? sess.t;
