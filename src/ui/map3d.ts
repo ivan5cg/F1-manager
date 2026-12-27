@@ -7818,10 +7818,14 @@ function draw3d(dt, now) {
         crewS.geometry.attributes.aCrew2?.array.set(c2, idx * 3);
         crewS.geometry.attributes.aPose?.array.set(poseDeMecanico(m), idx * 4);
         if (m.rol === "pistola" && m.agachado && nGun < NC * 4) {
+          // La boquilla acompaña al buje y sube con las manos al incorporarse.
+          const altura = 0.36 + 0.09 * lift + 0.48 * (1 - m.flexion);
+          mL.setPosition(m.x - 0.13 * Math.cos(m.giro), altura - 0.66, m.z + 0.13 * Math.sin(m.giro));
+          mW.multiplyMatrices(mG, mL);
           crewGuns.setMatrixAt(nGun++, mW);
           // Soplo sutil de aire comprimido de la pistola neumática al aflojar o apretar la tuerca
           if (m.accion > 0.5 && p.simDt > 0 && Math.random() < p.simDt * 18) {
-            _e.set(m.x + Math.cos(m.giro) * 0.65, 0.52, m.z - Math.sin(m.giro) * 0.65).applyMatrix4(mG);
+            _e.set(m.x + Math.cos(m.giro) * 0.62, altura, m.z - Math.sin(m.giro) * 0.62).applyMatrix4(mG);
             emit(_e.x, _e.y, _e.z, (Math.random() - 0.5) * 0.6, 0.65 + Math.random() * 0.5, (Math.random() - 0.5) * 0.6, 0.14 * k, 0.55 * k, 0.35, 0.92, 0.94, 0.97, 0.32, 0.35);
           }
         }

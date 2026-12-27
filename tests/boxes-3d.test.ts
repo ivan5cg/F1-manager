@@ -421,3 +421,24 @@ test("3D: interior de garaje vivo (caballetes, sopladores, carro y mecánicos tr
   assert.equal(lite.length, 2, "dos mecánicos para garajes lejanos");
   assert.ok(full.some((m) => m.rol === "pistola" && m.agachado) && full.some((m) => m.rol === "spotter"));
 });
+
+test("3D: el equipo conserva el agarre y señala progresivamente en ambos lados del pit", async () => {
+  const { poseDeMecanico } = await import("../src/ui/map3d/mecanico3d");
+  const T = tiemposParada(2.4);
+  for (const lado of [-1, 1]) {
+    const equipo = (t: number) => mecanicos(T, t, lado, lado * 7);
+    for (const m of equipo(-4.8).filter(m => m.rol === "nueva")) {
+      assert.ok(m.corre && m.accion === 1);
+      assert.equal(poseDeMecanico(m)[0], 3);
+    }
+    const pistola = (t: number) => equipo(t).find(m => m.rol === "pistola")!;
+    const flexion = poseDeMecanico(pistola(-0.1))[3];
+    assert.ok(flexion > 0 && flexion < 1);
+    const fin = T.ruedas[0][4];
+    assert.equal(pistola(fin).accion, 1);
+    assert.ok(Math.abs(pistola(fin + 0.14).accion + 0.5) < 1e-6);
+    assert.equal(pistola(fin + 0.3).accion, -1);
+    const jefe = equipo(T.dura - 0.17).find(m => m.rol === "spotter")!;
+    assert.ok(Math.abs(jefe.accion - 0.5) < 1e-6);
+  }
+});

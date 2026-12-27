@@ -6,7 +6,7 @@ import type { Mecanico } from "./parada";
 
 // Índices de hueso (aBone):
 // 0: torso/pelvis, 1: cabeza/casco, 2: brazo izq, 3: antebrazo izq, 4: brazo der, 5: antebrazo der,
-// 6: muslo izq, 7: pierna izq, 8: muslo der, 9: pierna der.
+// 6: muslo izq, 7: pierna izq, 8: muslo der, 9: pierna der., 10 y 11: botas.
 interface Parte { g: THREE.BufferGeometry; col: [number, number, number]; hueso: number }
 
 function juntarPartes(partes: Parte[]): THREE.BufferGeometry {
@@ -33,7 +33,7 @@ function juntarPartes(partes: Parte[]): THREE.BufferGeometry {
 }
 
 /**
- * Mecánico de F1 esculpido con proporciones humanas (~540 triángulos), mirando hacia +x:
+ * Mecánico de F1 esculpido con proporciones humanas de bajo coste, mirando hacia +x:
  * r = color principal del equipo (mono ignífugo), b = segundo color (casco, hombreras, franjas), g = gris oscuro fijo (visera, botas, guantes, cinturón).
  */
 export function crearGeometriaMecanico(): THREE.BufferGeometry {
@@ -59,8 +59,12 @@ export function crearGeometriaMecanico(): THREE.BufferGeometry {
   // Cabeza: casco integral de mecánico F1 + mentonera + visera curva oscura + auriculares
   add(new THREE.SphereGeometry(0.138, 10, 8).scale(1.08, 1.04, 0.96).translate(0.02, 1.69, 0), T2, 1);
   add(new THREE.CylinderGeometry(0.115, 0.125, 0.09, 8).scale(1.12, 1, 0.94).translate(0.045, 1.63, 0), T2, 1); // mentonera
-  add(new THREE.CylinderGeometry(0.136, 0.136, 0.075, 10, 1, false, -Math.PI * 0.34, Math.PI * 0.68).rotateY(Math.PI / 2).translate(0.032, 1.7, 0), VIS, 1);
+  add(new THREE.CylinderGeometry(0.142, 0.142, 0.075, 10, 1, false, -Math.PI * 0.34, Math.PI * 0.68).rotateY(Math.PI / 2).translate(0.032, 1.7, 0), VIS, 1);
   for (const s of [1, -1]) add(new THREE.CylinderGeometry(0.042, 0.042, 0.035, 6).rotateX(Math.PI / 2).translate(0.01, 1.67, s * 0.135), BLK, 1);
+
+  // Banda superior del visor y cierre del mono
+  add(new THREE.CylinderGeometry(0.14, 0.14, 0.018, 10, 1, true, -1.08, 2.16).rotateY(Math.PI / 2).translate(0.032, 1.744, 0), T1, 1);
+  add(new THREE.BoxGeometry(0.014, 0.36, 0.016).rotateZ(-0.075).translate(0.137, 1.25, 0), BLK, 0);
 
   // Brazos: hombro en y=1.44, codo en y=1.16, mano en y=0.90
   for (const [s, hUp, hLo] of [[1, 2, 3], [-1, 4, 5]] as const) {
@@ -68,7 +72,8 @@ export function crearGeometriaMecanico(): THREE.BufferGeometry {
     add(new THREE.SphereGeometry(0.068, 6, 5).translate(0.01, 1.44, z), T2, hUp);
     add(new THREE.CylinderGeometry(0.06, 0.052, 0.28, 7).translate(0.02, 1.3, z), T1, hUp);
     add(new THREE.CylinderGeometry(0.05, 0.042, 0.25, 7).translate(0.03, 1.04, z), T1, hLo);
-    // Guante ignífugo
+    // Puño de contraste y guante ignífugo
+    add(new THREE.CylinderGeometry(0.048, 0.047, 0.045, 7).translate(0.03, 0.95, z), T2, hLo);
     add(new THREE.SphereGeometry(0.048, 6, 5).scale(1.25, 0.95, 0.85).translate(0.04, 0.89, z), BLK, hLo);
   }
 
@@ -80,7 +85,7 @@ export function crearGeometriaMecanico(): THREE.BufferGeometry {
     add(new THREE.SphereGeometry(0.066, 6, 5).translate(0.01, 0.49, z), GRY, hLo); // rodillera
     add(new THREE.CylinderGeometry(0.066, 0.052, 0.39, 7).translate(0, 0.29, z), T1, hLo);
     // Bota de competición
-    add(new THREE.BoxGeometry(0.24, 0.095, 0.115).translate(0.055, 0.048, z), BLK, hLo);
+    add(new THREE.BoxGeometry(0.24, 0.095, 0.115).translate(0.055, 0.048, z), BLK, s > 0 ? 10 : 11);
   }
 
   return juntarPartes(p);
@@ -100,7 +105,7 @@ export function crearGeometriaPistola(): THREE.BufferGeometry {
 }
 
 /**
- * Material PBR de los mecánicos con articulación esquelética en el vertex shader (10 huesos) y doble color de equipo.
+ * Material PBR de los mecánicos con articulación esquelética en el vertex shader (12 huesos) y doble color de equipo.
  * Atributos por instancia: `instanceColor` (color 1), `aCrew2` (color 2), `aPose` = (poseId, fase, accion, lean).
  */
 export function crearMaterialMecanico(): THREE.MeshStandardMaterial {
@@ -144,7 +149,7 @@ vec3 rotYAt(vec3 p, vec3 piv, float a) {
   float act = aPose.z;
   float lean = aPose.w;
   float b = aBone;
-  float hipY = 0.0;
+
   float torsoPitch = 0.0;
   float headPitch = 0.0;
   float lArm = 0.0, lFore = 0.0, lArmOut = 0.0;
@@ -155,61 +160,62 @@ vec3 rotYAt(vec3 p, vec3 piv, float a) {
 
   if (pose < 0.5) {
     // 0: Parado / spotter (al dar paso, levanta el brazo derecho)
-    torsoPitch = -0.04;
-    if (act > 0.5) { rArm = 2.1; rFore = 0.3; }
-    else { lArm = 0.12; rArm = 0.12; }
+    torsoPitch = -0.04 + 0.012 * sin(ph * 0.21);
+    headPitch = -0.08 * act;
+    lArm = 0.12;
+    rArm = mix(0.12, 2.35, act);
+    rFore = 0.12 + 0.35 * sin(act * 3.14159);
   } else if (pose < 1.5) {
     // 1: Corriendo / trotando con zancada real
     float st = sin(ph), ct = cos(ph);
     float k = clamp(lean, 0.35, 1.0);
-    hipY = abs(ct) * 0.07 * k - 0.02 * k;
     torsoPitch = -0.22 * k;
     headPitch = 0.15 * k;
     lThigh = st * 0.62 * k;
-    lKnee = -max(0.0, -ct) * 0.75 * k;
+    lKnee = -max(0.0, ct) * 0.75 * k;
     rThigh = -st * 0.62 * k;
-    rKnee = -max(0.0, ct) * 0.75 * k;
+    rKnee = -max(0.0, -ct) * 0.75 * k;
     lArm = -st * 0.58 * k;
     lFore = 0.55 * k;
     rArm = st * 0.58 * k;
     rFore = 0.55 * k;
   } else if (pose < 2.5) {
     // 2: Pistola agachado (rodilla flexionada, torso inclinado, brazos al frente con vibración de impacto)
-    hipY = -0.44;
-    torsoPitch = -0.44;
-    headPitch = 0.36;
-    lThigh = 1.05; lKnee = -1.35;
-    rThigh = 0.55; rKnee = -1.45;
-    if (act < -0.5) {
-      // rueda lista: levanta el brazo derecho para señalizar
-      lArm = 1.15; lFore = 0.4;
-      rArm = 2.45; rFore = 0.15;
-    } else {
-      lArm = 1.28; lFore = 0.22; lArmOut = -0.22;
-      rArm = 1.28; rFore = 0.22; rArmOut = 0.22;
-      if (act > 0.5) vib = sin(ph * 6.0) * 0.018;
-    }
+    float listo = max(0.0, -act);
+    torsoPitch = -0.81 * lean;
+    headPitch = 0.37 * lean + 0.24 * listo;
+    lThigh = 1.545 * lean; lKnee = -1.60 * lean;
+    rThigh = 0.39 * lean; rKnee = -1.93 * lean;
+    // Ambas manos convergen en la herramienta. La izquierda sostiene al dar el visto bueno.
+    lArm = 0.35 * lean; lFore = 1.015 * lean; lArmOut = 0.595 * lean;
+    rArm = mix(0.49 * lean, 3.04, listo);
+    rFore = mix(0.28 * lean, 0.18, listo);
+    rArmOut = mix(-0.66 * lean, 0.35, listo);
+    vib = sin(ph * 6.0) * 0.006 * max(0.0, act);
   } else if (pose < 3.5) {
-    // 3: Portador de rueda (brazos curvados sujetando el neumático)
-    hipY = -0.10 - 0.06 * act;
-    torsoPitch = -0.16 - 0.14 * act;
-    headPitch = 0.12;
-    lThigh = 0.28 + 0.12 * act; lKnee = -0.45 - 0.15 * act;
-    rThigh = 0.20 + 0.10 * act; rKnee = -0.35 - 0.15 * act;
-    lArm = 0.25 + 0.85 * act; lFore = 0.25 + 0.65 * act; lArmOut = -0.14 * act;
-    rArm = 0.25 + 0.85 * act; rFore = 0.25 + 0.65 * act; rArmOut = 0.14 * act;
+    // 3: el peso pasa a la pierna adelantada al bajar el neumático.
+    float paso = sin(ph) * max(0.0, lean) * 0.42;
+    float baja = max(0.0, -lean);
+    torsoPitch = -0.12 - 0.24 * act - 0.28 * baja;
+    headPitch = 0.13 + 0.19 * baja;
+    lThigh = 0.23 + 0.36 * act + 0.49 * baja + paso;
+    rThigh = 0.17 + 0.28 * act + 0.36 * baja - paso;
+    lKnee = -0.42 - 0.62 * act - 0.53 * baja;
+    rKnee = -0.38 - 0.61 * act - 0.59 * baja;
+    lArm = 0.16 + 0.24 * act + 0.38 * baja;
+    rArm = lArm;
+    lFore = 0.2 + 0.29 * act; rFore = lFore;
+    lArmOut = -0.17 * act; rArmOut = -lArmOut;
   } else if (pose < 4.5) {
     // 4: Operador de gato (baja el cuerpo y brazos al hacer palanca)
-    hipY = -0.06 - 0.18 * act;
     torsoPitch = -0.18 - 0.32 * act;
     headPitch = 0.18 + 0.2 * act;
     lThigh = 0.22 + 0.32 * act; lKnee = -0.35 - 0.45 * act;
     rThigh = -0.12; rKnee = -0.25 - 0.25 * act;
-    lArm = 0.95 - 0.35 * act; lFore = 0.3; lArmOut = -0.18;
-    rArm = 0.95 - 0.35 * act; rFore = 0.3; rArmOut = 0.18;
+    lArm = 0.95 - 0.35 * act; lFore = 0.3; lArmOut = 0.32;
+    rArm = 0.95 - 0.35 * act; rFore = 0.3; rArmOut = -0.32;
   } else if (pose < 5.5) {
     // 5: Estabilizador lateral / cambio de morro (brazos extendidos sujetando el coche)
-    hipY = -0.12 * act;
     torsoPitch = -0.22 - 0.24 * act;
     headPitch = 0.18;
     lThigh = 0.25 * act; lKnee = -0.42 * act;
@@ -220,15 +226,24 @@ vec3 rotYAt(vec3 p, vec3 piv, float a) {
     // 6: Empujador de garaje (inclinado hacia delante, manos sobre el coche, paso sincronizado)
     float st = sin(ph) * act;
     float ct = cos(ph) * act;
-    hipY = -0.08 + abs(ct) * 0.03;
     torsoPitch = -0.34 - 0.12 * act;
     headPitch = 0.26;
-    lThigh = st * 0.46 + 0.12; lKnee = -max(0.0, -ct) * 0.55 - 0.15;
-    rThigh = -st * 0.46 + 0.12; rKnee = -max(0.0, ct) * 0.55 - 0.15;
+    lThigh = st * 0.46 + 0.12; lKnee = -max(0.0, ct) * 0.55 - 0.15;
+    rThigh = -st * 0.46 + 0.12; rKnee = -max(0.0, -ct) * 0.55 - 0.15;
     lArm = 1.38; lFore = 0.18; lArmOut = -0.08;
     rArm = 1.38; rFore = 0.18; rArmOut = 0.08;
   }
 
+  // Altura de la cadera según la pierna de apoyo. Las botas compensan el ángulo de la tibia.
+  float apoyoL = 0.41 * cos(lThigh) + 0.39 * cos(lThigh + lKnee);
+  float apoyoR = 0.41 * cos(rThigh) + 0.39 * cos(rThigh + rKnee);
+  float hipY = max(apoyoL, apoyoR) - 0.8;
+  if (b > 9.5) {
+    bool izq = b < 10.5;
+    float tobillo = izq ? lThigh + lKnee : rThigh + rKnee;
+    transformed = rotZAt(transformed, vec3(0.0, 0.10, 0.0), -tobillo);
+    b = izq ? 7.0 : 9.0;
+  }
   // Articulación jerárquica de extremidades y torso
   if (b > 5.5 && b < 7.5) {
     // Pierna izquierda
@@ -262,17 +277,20 @@ vec3 rotYAt(vec3 p, vec3 piv, float a) {
       .replace("#include <common>", "#include <common>\nuniform float uWet;")
       .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.26, clamp(uWet, 0.0, 1.0));");
   };
-  mat.customProgramCacheKey = () => "crew-articulado-v2";
+  mat.customProgramCacheKey = () => "crew-articulado-v3";
   return mat;
 }
 
 /** Convierte un Mecanico de parada.ts en los 4 parámetros de `aPose` del shader: [poseId, fase, accion, lean]. */
 export function poseDeMecanico(m: Mecanico): [number, number, number, number] {
-  if (m.corre) return [1, m.fase, 1, Math.min(1, m.v / 3.8)];
+  const portador = m.rol === "vieja" || m.rol === "nueva";
+  if (m.corre && (!portador || !m.accion)) return [1, m.fase, 1, Math.min(1, m.v / 3.8)];
+  if (portador) {
+    // El cuarto canal distingue transporte (positivo) de flexión junto al buje (negativo).
+    return [3, m.fase, m.accion, m.flexion ? -m.flexion : Math.min(1, m.v / 3.5)];
+  }
   switch (m.rol) {
-    case "pistola": return m.agachado ? [2, m.fase, m.accion, 0] : [0, m.fase, 0, 0];
-    case "vieja":
-    case "nueva": return [3, m.fase, m.accion, 0];
+    case "pistola": return m.agachado ? [2, m.fase, m.accion, m.flexion ?? 1] : [0, m.fase, 0, 0];
     case "gato_del":
     case "gato_tras": return [4, m.fase, m.accion, 0];
     case "estabilizador":
