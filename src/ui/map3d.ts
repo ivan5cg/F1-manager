@@ -34,6 +34,7 @@ import { aroEquipo, BRANDS, FONT, SECOND, MATTE_TEAMS, collect, skin, carGeometr
 import { gearFor, rpmFor } from "./audio";
 import { helmetDesign } from "./visual";
 import { getTrackVisual } from "./trackVisuals";
+import { alturaResto, cargaAero, latigazo, muelle } from "./map3d/movimientoAbordo";
 import { calorDisco, pesoFoco, residuos } from "./map3d/acabadoAbordo";
 import { avisoCoche, cargaRueda, estadoGoma, pulsacionLeva } from "./map3d/detalleAbordo";
 import { aficiones, animacionGrada, avanceComisario, exposicion, puestoAsistencia, sombraEn } from "./map3d/ambienteCircuito";
@@ -424,6 +425,7 @@ const U = {
   uKerbA: { value: new THREE.Color(0xc21f24) }, uKerbB: { value: new THREE.Color(0xdeddd8) }, uKerbC: { value: new THREE.Color(0xc21f24) }, uKerbN: { value: 2 },
   uBarA: { value: new THREE.Color(0xc21f24) }, uBarB: { value: new THREE.Color(0xdeddd8) },
   uRunAcc: { value: new THREE.Color(0x125a8c) }, uRunPat: { value: 0 },
+  uFlexion: { value: new THREE.Vector4(0, 0, 0, 0) },
   uAcabado: { value: new THREE.Vector4(0, 0, 0, 0) }, // suciedad, intensidad, lateral y avance del reflejo
   uOnboard: { value: 0 }, uHeadYaw: { value: 0 }, uHelmPivot: { value: new THREE.Vector3(0.5, 0.79, 0) },
 };
@@ -5283,7 +5285,7 @@ function buildWorld() {
   cars.castShadow = carsHi.castShadow = true; wheels.castShadow = wheelsHi.castShadow = false; cars.receiveShadow = carsHi.receiveShadow = true;
   // Un tirante por buje, hasta cuatro cabinas próximas. Una sola llamada de dibujo.
   const tirantes = inst(new THREE.CylinderGeometry(0.014, 0.012, 1, 5, 1, true),
-    new THREE.MeshStandardMaterial({ color: 0x484c52, roughness: 0.42, metalness: 0.68 }), 16, 10);
+    new THREE.MeshStandardMaterial({ color: 0x484c52, roughness: 0.42, metalness: 0.68 }), NC * 4 + 16, 10);
   tirantes.count = 0;
   const blobs = inst(BLOB_GEO, BLOB_MAT, NC, 6);
   blobs.userData.sharedGeo = true;
@@ -6259,15 +6261,30 @@ const LENS_MAT = new THREE.ShaderMaterial({
         float sc = 7.0 + float(L) * 5.0;
         vec2 g = p * sc + float(L) * 17.0, c = floor(g);
         float h = h21(c), life = 2.0 + 3.0 * h21(c + 5.0), ph = fract((uTime + h * 9.0) / life);
-        // la gota se escurre hacia abajo y, con velocidad, hacia los lados
-        vec2 drift = vec2(sign(p.x + 1e-3) * uSpeed * 0.9, -0.25 - uSpeed * 0.5) * ph * ph;
-        vec2 ctr = c + 0.5 + (vec2(h21(c + 1.3), h21(c + 2.7)) - 0.5) * 0.6 + drift;
         if (h21(c + 4.4) < 1.0 - uRain) continue;
-        float r = (0.04 + 0.105 * h21(c + 8.1)) * (0.72 + 0.28 * smoothstep(0.0, 0.28, ph));
-        float d = length((g - ctr) * vec2(1.0, 1.0 + uSpeed));
-        float m = (1.0 - smoothstep(r * 0.6, r, d)) * (1.0 - smoothstep(0.75, 1.0, ph));
+        // La gota pequeña se acerca y cede su área a la principal.
+        float fusion = smoothstep(0.12, 0.52, ph);
+        float pareja = step(0.62, h) * smoothstep(0.15, 0.65, uRain);
+        float salida = smoothstep(0.38, 1.0, ph);
+        vec2 dirGota = normalize(vec2(sign(c.x + 0.5) * uSpeed * 1.4, -0.7));
+        vec2 centro = c + 0.5 + (vec2(h21(c + 1.3), h21(c + 2.7)) - 0.5) * 0.22;
+        vec2 delta = g - centro - dirGota * salida * (0.19 + 0.16 * uSpeed);
+        float base = (0.035 + 0.078 * h21(c + 8.1)) * smoothstep(0.0, 0.18, ph);
+        float r = max(0.001, base * sqrt(1.0 + 0.36 * pareja * fusion));
+        float longitudinal = dot(delta, dirGota);
+        vec2 localGota = delta - dirGota * longitudinal * salida * (0.16 + 0.28 * uSpeed);
+        float d = length(localGota);
+        if (pareja > 0.0 && fusion < 1.0) {
+          vec2 secundaria = delta + vec2(dirGota.y, -dirGota.x) * (0.21 * (1.0 - fusion));
+          float radio2 = base * 0.6 * sqrt(pareja * (1.0 - fusion));
+          float d2 = length(secundaria) + r - radio2;
+          float puente = max(0.0, 0.34 * r - abs(d - d2));
+          d = min(d, d2) - puente * puente / (1.36 * r);
+        }
+        float m = (1.0 - smoothstep(r * 0.6, r, d)) * smoothstep(0.0, 0.12, ph)
+          * (1.0 - smoothstep(0.78 - 0.16 * uSpeed, 1.0, ph));
         // el borde oscuro y un brillo arriba a la izquierda: lo que hace que se lea como una gota
-        float rim = smoothstep(r * 0.55, r, d), hi = 1.0 - smoothstep(0.0, r * 0.35, length(g - ctr + vec2(r * 0.35, -r * 0.35)));
+        float rim = smoothstep(r * 0.55, r, d), hi = 1.0 - smoothstep(0.0, r * 0.35, length(localGota + vec2(r * 0.35, -r * 0.35)));
         col += m * (vec3(0.05) * rim + vec3(0.9) * hi);
         a = max(a, m * (0.25 + 0.4 * rim + 0.6 * hi));
       }
@@ -7829,9 +7846,10 @@ function pintarToques(t, W, k) {
     }
     for (let j = 0; j < 10 && cs.d < debris.instanceMatrix.count; j++) {
       const u = hash2(r.t, j), h = hash2(j, r.id + 0.3);
-      const f = Math.min(1, edad / (0.45 + 0.38 * u)), avance = 1 - (1 - f) ** 2;
+      const vuelo = 0.45 + 0.38 * u;
+      const f = Math.min(1, edad / (1.6 * vuelo)), avance = 1 - (1 - f) ** 2;
       const m = s + avance * (2.2 + v * (0.05 + h * 0.17)), l = lado + (u - 0.5) * 5.6 * avance;
-      const y = 0.28 * (1 - f) + (2.3 + h * 1.2) * f * (1 - f), tam = (0.46 + 0.52 * u) * k * (1 - sstep(3.6, 4.2, edad));
+      const y = reduced ? 0 : alturaResto(edad, vuelo), tam = (0.46 + 0.52 * u) * k * (1 - sstep(3.6, 4.2, edad));
       sample(m, _cq); sitioCoche(T, m, l * W / W_REAL, _sit);
       const suelo = _cq.y + cotaPeralte(l, W_REAL * arrAt(T.wr, m), arrAt(T.bank, m));
       m4.makeRotationY(6.28 * (h + avance * u)).multiply(mS.makeRotationZ(6.28 * f))
@@ -7902,10 +7920,14 @@ function crashScene(p, c, k, W) {
   }
   // restos: siete trozos donde golpeó, repartidos por la pista
   if (t > 0.3) for (let j = 0; j < 7 && cs.d < debris.instanceMatrix.count; j++) {
-    const h1 = hash2(c.id * 7.1 + j, j * 3.3), h2 = hash2(j * 1.7, c.id + 0.5), ss = s0 + 2 + h1 * 30, la = (sg * 0.3 + (h2 - 0.5) * 1.1) * W * arrAt(T.wr, ss);
+    const h1 = hash2(c.id * 7.1 + j, j * 3.3), h2 = hash2(j * 1.7, c.id + 0.5), vuelo = 0.45 + h2 * 0.42;
+    const edad = t - 0.3, f = reduced ? 1 : Math.min(1, edad / (1.6 * vuelo));
+    const avance = f * (2 - f), ss = s0 + avance * (2 + h1 * 30);
+    const la = (sg * (0.98 - 0.68 * avance) + (h2 - 0.5) * 1.1 * avance) * W * arrAt(T.wr, ss);
+    const altura = reduced ? 0 : alturaResto(edad, vuelo);
     sample(ss, _cq);
-    const a = h1 * 6.28, ca = Math.cos(a) * k, sa = Math.sin(a) * k, sc = 0.6 + h2;
-    m4.set(ca * sc, 0, -sa * sc, _cq.x + _cq.rx * la, 0, k, 0, _cq.y + 0.05, sa * sc, 0, ca * sc, _cq.z + _cq.rz * la, 0, 0, 0, 1);
+    const a = h1 * 6.28 + (1 - f) * (8 + 14 * h2), ca = Math.cos(a) * k, sa = Math.sin(a) * k, sc = 0.6 + h2;
+    m4.set(ca * sc, 0, -sa * sc, _cq.x + _cq.rx * la, 0, k, 0, _cq.y + (0.05 + altura) * k + cotaPeralte(la, W * arrAt(T.wr, ss), arrAt(T.bank, ss)), sa * sc, 0, ca * sc, _cq.z + _cq.rz * la, 0, 0, 0, 1);
     debris.setMatrixAt(cs.d, m4); debris.setColorAt(cs.d++, _c3.set(j % 3 ? 0x1b1c20 : c.team.color));
   }
   sample(p.s, _cq);
@@ -8407,6 +8429,12 @@ function draw3d(dt, now) {
   mirrorL.visible = false;
   mirrorR.visible = false;
   U.uOnboard.value = isOnboardMode && !!fcDash ? 1 : 0;
+  const seguido = fcDash ? pose.get(fcDash.id) : null;
+  const cargaAire = seguido && !reduced && !seguido.enBoxes ? cargaAero(seguido.vDib) : 0;
+  const faseAire = U.uTime.value * 2 * Math.PI;
+  const vibracionAire = cargaAire * (0.65 * Math.sin(7.3 * faseAire) + 0.35 * Math.sin(11.1 * faseAire));
+  const golpe = seguido && !reduced && seguido.fxK === "crash" ? latigazo(seguido.fxTau - 0.3) : 0;
+  U.uFlexion.value.set(cargaAire, vibracionAire, golpe, golpe * (seguido?.fxSide || 0));
   U.uHeadYaw.value = isOnboardMode && !!fcDash ? clamp(-obLookLat * 0.09, -0.26, 0.26) : 0;
   for (const p of list) {
     const c = p.c;
@@ -8432,11 +8460,22 @@ function draw3d(dt, now) {
     const cojeo = caida > 0 && vCar > 2 ? Math.sin(p.spin) * 0.014 * caida : 0;
     const cabeceo = (pinchada < 2 ? -1 : 1) * 0.013 * caida, balanceo = (pinchada & 1 ? -1 : 1) * 0.046 * caida + cojeo;
     // La suspensión absorbe parte del desnivel. Solo el chasis cabecea y balancea con la carga.
-    const del = Math.abs(p.apoyoDel), tras = Math.abs(p.apoyoTras);
+    // El buje sigue el suelo sin retardo. Solo se filtra la respuesta de la masa suspendida.
+    let del = Math.abs(p.apoyoDel), tras = Math.abs(p.apoyoTras);
+    let apoyo = p.apoyoDel + p.apoyoTras;
+    if (!reduced && !replay && !p.enBoxes && (del || tras || p.muelles)) {
+      const ms = p.muelles ??= new Float32Array(8);
+      const derD = muelle(ms, 0, Math.max(0, p.apoyoDel), p.simDt);
+      const izqD = muelle(ms, 1, Math.max(0, -p.apoyoDel), p.simDt);
+      const derT = muelle(ms, 2, Math.max(0, p.apoyoTras), p.simDt);
+      const izqT = muelle(ms, 3, Math.max(0, -p.apoyoTras), p.simDt);
+      del = derD + izqD; tras = derT + izqT;
+      apoyo = derD - izqD + derT - izqT;
+    } else if (p.enBoxes && !replay && p.muelles) p.muelles.fill(0);
     const respuesta = reduced ? 0 : 1;
     const subida = (del + tras) * 0.16 * respuesta;
     const th = clamp(p.acc / 55, -1, .4) * .012 + cabeceo + (del - tras) * 0.08 * respuesta + (p.impactPitch || 0);
-    const inclinacion = p.roll * .016 + balanceo - (p.apoyoDel + p.apoyoTras) * 0.13 * respuesta;
+    const inclinacion = p.roll * .016 + balanceo - apoyo * 0.13 * respuesta;
     const bAng = inclinacion - (p.bank || 0) * (1 - p.gar);
     const cb = Math.cos(bAng), sb = Math.sin(bAng);
     const f2x = fx + ux * th, f2y = fy + uy * th, f2z = fz + uz * th;
@@ -8498,13 +8537,19 @@ function draw3d(dt, now) {
       }
       if (fcDash && hi >= 0 && d2Cam < 24 ** 2 && !p.enBoxes && w !== pinchada) {
         const lado = Math.sign(wd[1]);
-        _bA.set(wd[0] * 0.91, 0.54, 0.21 * lado);
-        _bB.set(wd[0], buje - 0.085, 0.65 * lado);
-        _bD.subVectors(_bB, _bA);
-        const largo = _bD.length();
-        _bQ.setFromUnitVectors(_up, _bD.divideScalar(largo));
-        mL.compose(_bA.lerp(_bB, 0.5), _bQ, _ws.set(1, largo, 1));
-        world.tirantes.setMatrixAt(nTirantes++, mW.multiplyMatrices(m4, mL));
+        // Dos triángulos articulados en el coche seguido. Un tirante en los rivales.
+        const brazos = c === fcDash && q > 0 ? 4 : 1;
+        for (let brazo = 0; brazo < brazos; brazo++) {
+          const alto = brazo < 2;
+          const anclaje = brazos === 1 ? wd[0] * 0.91 : wd[0] + (brazo % 2 ? 0.21 : -0.31);
+          _bA.set(anclaje, alto ? 0.49 : 0.23, 0.21 * lado);
+          _bB.set(wd[0], buje + (alto ? 0.075 : -0.085), 0.65 * lado);
+          _bD.subVectors(_bB, _bA);
+          const largo = _bD.length();
+          _bQ.setFromUnitVectors(_up, _bD.divideScalar(largo));
+          mL.compose(_bA.lerp(_bB, 0.5), _bQ, _ws.set(1, largo, 1));
+          world.tirantes.setMatrixAt(nTirantes++, mW.multiplyMatrices(m4, mL));
+        }
       }
       if (p.gar >= 0.999) { blank.setMatrixAt(nB, mW); blank.setColorAt(nB++, _c3.set(c.team.color)); } // en el garaje, con las mantas puestas
     }
@@ -8733,9 +8778,9 @@ function draw3d(dt, now) {
           drawDash(c, now, vCar, avisoCoche(wingDmg, pinchada >= 0, desgasteMax));
         }
         // retrovisores dinámicos en el coche seguido
-        mMirL.makeTranslation(mirrorPos[0], mirrorPos[1] + rVibY * 0.5, -mirrorPos[2]);
+        mMirL.makeTranslation(mirrorPos[0], mirrorPos[1] + rVibY * 0.5 + 0.0016 * vibracionAire, -mirrorPos[2]);
         mirrorL.matrix.multiplyMatrices(m4, mMirL); mirrorL.visible = true;
-        mMirR.makeTranslation(mirrorPos[0], mirrorPos[1] + rVibY * 0.5, mirrorPos[2]);
+        mMirR.makeTranslation(mirrorPos[0], mirrorPos[1] + rVibY * 0.5 - 0.0016 * vibracionAire, mirrorPos[2]);
         mirrorR.matrix.multiplyMatrices(m4, mMirR); mirrorR.visible = true;
         const intervalo = q > 0 && (avisosEspejo[0] || avisosEspejo[1]) ? 48 : 90;
         if (c !== ultimoTablero || (!isPaused() && now - mirT > intervalo)) { mirT = now; drawMirrors(p, list); }
@@ -8872,8 +8917,8 @@ function draw3d(dt, now) {
     if (lens.visible) {
       const u2 = LENS_MAT.uniforms;
       u2.uRain.value = tv ? clamp(rainHere / 12, 0, 0.16) : gotas; u2.uDirt.value = tv ? 0 : dirt; u2.uAsp.value = (_boxW || opt.box.clientWidth) / Math.max(1, _boxH || opt.box.clientHeight);
-      u2.uSpeed.value = tv || !fc2 ? 0 : clamp((fc2.v || 0) / 80, 0, 1); u2.uLum.value = 0.25 + 0.75 * dayK + 0.3 * U.uFlood.value;
-      if (!isPaused() && !reduced) u2.uTime.value += dt;
+      u2.uSpeed.value = tv || !fc2 || reduced ? 0 : clamp((pose.get(fc2.id)?.vDib ?? 0) / 80, 0, 1); u2.uLum.value = 0.25 + 0.75 * dayK + 0.3 * U.uFlood.value;
+      if (!isPaused() && !reduced) u2.uTime.value += dt * (1 + 1.65 * u2.uSpeed.value);
     }
   }
   updateMarks(now, W, k);
