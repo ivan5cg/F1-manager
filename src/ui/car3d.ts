@@ -875,9 +875,10 @@ CAR_MAT.onBeforeCompile = (sh) => {
     uHalos: { get value() { return uLiv.value.userData.halos; } },
     uOnboard: U.uOnboard || { value: 0 },
     uHeadYaw: U.uHeadYaw || { value: 0 },
+    uFlexion: U.uFlexion || { value: new THREE.Vector4(0, 0, 0, 0) },
     uHelmPivot: U.uHelmPivot || { value: new THREE.Vector3(0.5, 0.79, 0) },
   });
-  sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\n" + INST_COL_DEF + "uniform float uLight, uOnboard, uHeadYaw; uniform vec3 uHelmPivot; attribute vec3 aCol2, aHelm, aHelm2; attribute vec4 aCarData; attribute float aPart; varying float vPaint, vGlow, vShade, vLiv, vHelm, vMatte, vNearCar, vHumedad, vRotura; varying vec3 vLP, vLN, vFranja;")
+  sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\n" + INST_COL_DEF + "uniform float uLight, uOnboard, uHeadYaw; uniform vec4 uFlexion; uniform vec3 uHelmPivot; attribute vec3 aCol2, aHelm, aHelm2; attribute vec4 aCarData; attribute float aPart; varying float vPaint, vGlow, vShade, vLiv, vHelm, vMatte, vNearCar, vHumedad, vRotura; varying vec3 vLP, vLN, vFranja;")
     .replace("#include <beginnormal_vertex>", `#include <beginnormal_vertex>
       if (isHelmV > 0.5 && nearCarV > 0.01 && abs(uHeadYaw) > 0.001) {
         float hy = uHeadYaw * nearCarV, hc = cos(hy), hs = sin(hy);
@@ -893,6 +894,20 @@ CAR_MAT.onBeforeCompile = (sh) => {
         float hy = uHeadYaw * nearCarV, hc = cos(hy), hs = sin(hy);
         vec2 hp = transformed.xz - uHelmPivot.xz;
         transformed.xz = uHelmPivot.xz + vec2(hp.x * hc - hp.y * hs, hp.x * hs + hp.y * hc);
+      }
+      if (nearCarV > 0.01) {
+        if (isHelmV > 0.5) {
+          // Inercia breve del casco, con el cuello como referencia.
+          float cuello = smoothstep(-0.15, 0.06, position.y - uHelmPivot.y);
+          transformed.x += 0.032 * uFlexion.z * cuello * nearCarV;
+          transformed.z += 0.018 * uFlexion.w * cuello * nearCarV;
+        } else if (aPart > 0.5 && aPart < 2.5) {
+          float punta = smoothstep(0.18, 0.94, abs(position.z));
+          float ala = aPart < 1.5 ? 1.0 : 0.56;
+          transformed.y -= nearCarV * punta * ala * (0.009 * uFlexion.x + 0.0018 * uFlexion.y);
+        } else if (abs(position.z) > 0.5 && position.y > 0.65 && abs(position.x - 0.91) < 0.24) {
+          transformed.y -= sign(position.z) * nearCarV * 0.0016 * uFlexion.y;
+        }
       }
       // alerón delantero (aPart = 1): con daño (aCarData.y), el lado derecho se descuelga; sin él (cambio de morro), no se dibuja
       if (aPart > 0.5 && aPart < 1.5 && aCarData.y != 0.0) {

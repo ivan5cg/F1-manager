@@ -148,3 +148,16 @@ En la versión local del banco 3D de Chromium se forzaron situaciones temporales
 ### Verificación y límites
 
 `tests/acabado-abordo.test.ts` cubre el calentamiento, la refrigeración, la limpieza, el paso del tiempo y la atenuación. Las cuatro comprobaciones se ejecutaron también en V8 sobre las funciones sin anotaciones de tipos. Pendiente comprobar la compilación WebGL en dispositivo, revisar en movimiento las transiciones nocturnas y comparar tiempos de fotograma y memoria con tráfico en seco y lluvia. No se han medido ganancias de FPS.
+
+## Fase 5 · puntos 1, 2, 6 y 9
+
+Sobre la PR 422. Se mantiene la simulación y la grabación de carrera. Los efectos se calculan al dibujar.
+
+1. **Suspensión.** Se divide el apoyo de cada eje por lado y se resuelve un muelle amortiguado por rueda con tiempo de simulación. El chasis absorbe el desnivel. Los bujes conservan el contacto inmediato con el suelo. En calidad superior a la mínima el coche seguido usa dos trapecios por rueda en la malla cercana. En repetición se usa el apoyo directo para evitar arrastrar estados al saltar de instante.
+2. **Flexión.** El desplazamiento en la punta del alerón delantero alcanza 9 mm a 90 m/s más una vibración de hasta 1,8 mm. El trasero flexa menos. Los espejos y sus superficies se mueven en sentidos opuestos hasta 1,6 mm. Son valores visuales, sin efecto en el agarre. La carga desaparece en boxes.
+6. **Lluvia.** Una gota secundaria se aproxima a otra en la misma celda de la lente y transfiere su área al juntarse. Se alargan en la dirección del flujo al deslizarse. El ciclo se acelera con la velocidad visual. Se conserva la textura procedural de tres capas. No se simulan colisiones entre celdas. La pausa congela la fase y el movimiento reducido elimina la deriva por velocidad.
+9. **Accidentes.** Los siete fragmentos de una salida con choque parten cerca del impacto y se frenan hasta sus posiciones finales. Las piezas de los contactos y los choques describen un vuelo y dos rebotes cada vez menores. El casco del piloto tiene una reacción amortiguada de hasta 1,1 s en caso de choque. Se suprimen los rebotes y el gesto con movimiento reducido.
+
+### Pruebas y revisión visual pendiente
+
+`tests/movimiento-abordo.test.ts` cubre independencia de ruedas, pausa, respuesta a 30, 60 y 120 Hz, carga aerodinámica, movimiento del casco y rebotes. Las cuatro comprobaciones numéricas pasaron en V8. El entorno gráfico no arrancó. Pendiente comprobar WebGL, la unión de los trapecios con las ruedas al girar y la flexión en recta con ambas cámaras. Probar lluvia intensa en Spa y revisar un accidente a cada lado de la pista, incluida la repetición. Verificar el coste en móvil antes de aumentar el detalle.
