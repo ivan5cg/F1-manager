@@ -129,12 +129,19 @@ float cloudS = climaPista.g;
       float mh = h21(mc + 4.2);
       // Los restos más pequeños se funden con la mancha al alejarse.
       float resuelve = 1.0 - smoothstep(0.024, 0.095, px);
-      float marbleSpot = resuelve * step(mix(0.95, 0.55, uGoma), mh) * (1.0 - smoothstep(0.09, 0.23, length(mf - (vec2(h21(mc + 1.3), h21(mc + 8.1)) - 0.5) * 0.45)));
-      float clagBand = smoothstep(0.36, 0.78, vn(vXZ * 1.8 + 2.7)) * (0.25 + 0.24 * uGoma) + marbleSpot * 0.82;
+      // Fragmentos alargados de tamaños distintos, agrupados en vez de ocupar toda la franja.
+      float grupo = smoothstep(0.31, 0.76, vn(vXZ * 1.8 + 2.7));
+      vec2 forma = vec2(h21(mc + 2.1), h21(mc + 5.7));
+      vec2 localGoma = mf - (vec2(h21(mc + 1.3), h21(mc + 8.1)) - 0.5) * 0.59;
+      float radioGoma = 0.065 + 0.125 * forma.x;
+      float dGoma = length(vec2(dot(localGoma, vTan), dot(localGoma, vS) * (1.15 + 1.45 * forma.y)));
+      float aparece = step(0.99 - uGoma * (0.09 + 0.48 * grupo), mh);
+      float marbleSpot = resuelve * aparece * (1.0 - smoothstep(radioGoma * 0.42, radioGoma, dGoma));
+      float clagBand = grupo * (0.25 + 0.24 * uGoma) + marbleSpot * 0.82;
       float marbles = clamp(offLine * clagBand * (0.58 + 0.42 * brkZone + 0.35 * vKerb), 0.0, 1.0);
       col *= 1.0 - 0.36 * carga * marbles;
       rough = clamp(rough + 0.10 * marbles, 0.04, 1.0);
-      dn += (vec2(h21(mc + 2.1), h21(mc + 5.7)) - 0.5) * 0.45 * marbleSpot * offLine;
+      dn += (forma - 0.5) * 0.45 * marbleSpot * offLine;
     }
     col *= 0.9 + 0.1 * smoothstep(0.0, 0.7, a);
     // Al secarse primero aparecen dos huellas y después se unen en un carril.

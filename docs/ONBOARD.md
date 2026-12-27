@@ -88,3 +88,7 @@ No se añaden llamadas de dibujo ni texturas. El cálculo adicional por píxel r
 La intensidad de frenada y el indicador de curva comparten un atributo de la pista. Se separan por vértice para que la interpolación entre una recta y una curva no invente zonas de frenada. Las marcas dinámicas de los incidentes siguen a cargo del sistema existente.
 
 El banco de pruebas usa la cámara a bordo en seco, a las 14 h y con goma 0,82. Revisar Spa, Baréin y Monza. Para comprobar los bordes, situar una cámara de prueba a 1,08 m de altura, dos metros antes de un piano ancho y mirando hacia su borde. Las modificaciones del banco solo se aplican en memoria.
+
+En las capturas cercanas de Monza se detectó una cuadrícula demasiado regular en los restos de goma. Se ajustaron la agrupación, el tamaño y el alargamiento de cada fragmento. Los tramos reconstruidos usan materiales propios de `src/ui/map3d/tramoLocal.ts` fuera de la calzada. Se reutilizan sus tres lecturas de textura para el desgaste de los pianos, la grava, la hierba, la tierra y las defensas. En las caras verticales la proyección incorpora la altura para que el detalle no se estire desde el suelo.
+
+Chromium completó las vistas a bordo de Spa, Monza y Baréin en calidad 0, 1 y 2 respectivamente. Se revisó aparte el primer piano reconstruido de Monza y de Baréin mediante `?tramos=monza` y `?tramos=bahrein`, con una cámara próxima a la superficie. Se aprecia el hormigón bajo las zonas desconchadas. Estas pruebas estáticas en software no miden FPS ni cubren todas las curvas.
