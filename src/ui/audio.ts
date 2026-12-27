@@ -57,8 +57,8 @@ export function gearFor(v: number, prev = 1): number {
   const kmh = v * 3.6;
   let g = 1;
   while (g < 8 && kmh > GEAR_TOP[g - 1] * 0.96) g++;
-  // no reduce hasta bajar bastante de la marcha inferior (como en la realidad, reducciones tardías)
-  if (g < prev && kmh > GEAR_TOP[g - 1] * 0.78) g = prev;
+  // El margen de reducción solo puede retener una marcha, incluso tras un salto de velocidad.
+  if (g < prev && kmh > GEAR_TOP[g - 1] * 0.78) g++;
   return g;
 }
 export function rpmFor(v: number, gear: number): number {
