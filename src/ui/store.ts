@@ -341,12 +341,30 @@ export const SPEEDS = [1, 2, 4, 8, 16, 64];
 const PKEY = "muro-preferencias";
 const DEFAULT_PREFS: Prefs = { pausas: { control: true, partes: true, estratega: true, radio: true, garaje: true }, velCarrera: 4, velSesion: 16, sonido: DEFAULT_SOUND, mapa3d: true };
 
+let prefsCache: { raw: string | null; saveData: boolean; legacyAuto: string | null; val: Prefs } | null = null;
+function clonePrefs(p: Prefs): Prefs {
+  const out: Prefs = { ...p, pausas: { ...p.pausas }, sonido: { ...p.sonido } };
+  if (p.capas3d) out.capas3d = { ...p.capas3d };
+  if (p.exportadas) out.exportadas = { ...p.exportadas };
+  if (p.escenarios) out.escenarios = { ...p.escenarios };
+  return out;
+}
+
 export function loadPrefs(): Prefs {
-  const p: Prefs = { ...DEFAULT_PREFS, pausas: { ...DEFAULT_PREFS.pausas }, sonido: { ...DEFAULT_SOUND } };
   // con el ahorro de datos del navegador y sin haberlo elegido, el 3D no se descarga solo
-  if ((globalThis.navigator as { connection?: { saveData?: boolean } } | undefined)?.connection?.saveData) p.mapa3d = false;
+  const saveData = !!(globalThis.navigator as { connection?: { saveData?: boolean } } | undefined)?.connection?.saveData;
+  let raw: string | null = null;
+  let legacyAuto: string | null = null;
   try {
-    const raw = localStorage.getItem(PKEY);
+    raw = localStorage.getItem(PKEY);
+    if (raw === null) legacyAuto = localStorage.getItem("autopausa");
+  } catch { /* por defecto */ }
+  if (prefsCache && prefsCache.raw === raw && prefsCache.saveData === saveData && prefsCache.legacyAuto === legacyAuto) {
+    return clonePrefs(prefsCache.val);
+  }
+  const p: Prefs = { ...DEFAULT_PREFS, pausas: { ...DEFAULT_PREFS.pausas }, sonido: { ...DEFAULT_SOUND } };
+  if (saveData) p.mapa3d = false;
+  try {
     if (raw) {
       const o = JSON.parse(raw) as Partial<Prefs>;
       Object.assign(p.pausas, o.pausas ?? {});
@@ -389,14 +407,16 @@ export function loadPrefs(): Prefs {
         if (typeof so.voz === "boolean") p.sonido.voz = so.voz;
         if (typeof so.vozLobato === "boolean") p.sonido.vozLobato = so.vozLobato;
       }
-    } else if (localStorage.getItem("autopausa") === "0") {
+    } else if (legacyAuto === "0") {
       // ajuste antiguo (todo o nada)
       for (const k of Object.keys(p.pausas) as (keyof PausePrefs)[]) p.pausas[k] = false;
     }
   } catch { /* por defecto */ }
-  return p;
+  prefsCache = { raw, saveData, legacyAuto, val: p };
+  return clonePrefs(p);
 }
 export function savePrefs(p: Prefs) {
   if (tabBlocked()) return;
+  prefsCache = null;
   try { localStorage.setItem(PKEY, JSON.stringify(p)); } catch { /* nada */ }
 }

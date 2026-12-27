@@ -15,7 +15,16 @@ export interface SessionSnapshot {
 }
 
 // campos de la sesión que se reconstruyen al crearla (o son referencias)
-const SKIP_SESS = new Set(["opt", "track", "onEvent", "onLap", "timers", "sonda", "cars", "carsById", "sectorMs", "teamIdx", "teamCount", "_tyreEnv", "_yellowsPrunedAt", "_debrisPrunedAt", "rng", "weather", "water", "waterOff", "hidden", "parts", "breaks", "tRef", "secStart", "windAir", "setupK", "onTrack", "breatheMap", "drsTime", "moTime", "launchClear", "ersIn", "ersOut", "trimW", "cornerW", "neutralCap", "topTeam", "bandShare", "_cvDec", "_cvReact", "_meanAccess"]);
+const SKIP_SESS = new Set([
+  "opt", "track", "onEvent", "onLap", "timers", "sonda", "cars", "carsById", "sectorMs", "teamIdx", "teamCount",
+  "_tyreEnv", "_yellowsPrunedAt", "_debrisPrunedAt",
+  "_isRace", "_isY2027", "_maxOvertake", "_partsTotalS", "_partsPrefixS", "_qualiEvoPart", "_qualiEvoT", "_qualiEvoVal",
+  "_carPower", "_carEnergy", "_carFuelLap", "_carRough", "_carSqrtRough", "_carErsEff",
+  "_rainClock", "_rainAvg", "_rainMax",
+  "_suEa", "_suEr", "_suPen", "_msT", "_msGrip", "_msHasSu", "_msTrim",
+  "_onPos", "_latDt", "_latK", "_latKq",
+  "rng", "weather", "water", "waterOff", "hidden", "parts", "breaks", "tRef", "secStart", "windAir", "setupK", "onTrack", "breatheMap", "drsTime", "moTime", "launchClear", "ersIn", "ersOut", "trimW", "cornerW", "neutralCap", "topTeam", "bandShare", "_cvDec", "_cvReact", "_meanAccess",
+]);
 // campos de cada coche que son referencias a otros objetos
 const SKIP_CAR = new Set(["e", "d", "team", "tyres", "usedCompounds", "cross"]);
 const CROSS_KEEP_LAPS = 6;
@@ -30,12 +39,25 @@ export const reviver = (_k: string, v: unknown) => (v === "__NaN" ? NaN : v === 
 // el historial del radar solo se dibuja: se guarda compacto (redondeado y sin lo que cae fuera de la vista)
 // (conv al final: las partidas de antes no lo tienen y sus células salen convectivas, como eran)
 const CELL_KEYS = ["x", "y", "vx", "vy", "sigma", "ax", "ang", "peak", "age", "life", "seed", "conv"] as const;
+const r3 = (x: number) => Math.round(x * 1000) / 1000;
 function weatherOut(w: WeatherState) {
   const { rng, history, ...rest } = w;
-  const hist = history.map((f) => ({
-    clock: f.clock, drizzle: f.drizzle, dz: f.dz,
-    c: f.cells.filter((c) => Math.hypot(c.x, c.y) < 75).map((c) => CELL_KEYS.map((k) => Math.round((c[k] ?? 1) * 1000) / 1000)),
-  }));
+  const hist = new Array(history.length);
+  for (let i = 0; i < history.length; i++) {
+    const f = history[i];
+    const cells = f.cells;
+    const outCells: number[][] = [];
+    for (let j = 0; j < cells.length; j++) {
+      const c = cells[j];
+      if (Math.hypot(c.x, c.y) < 75) {
+        outCells.push([
+          r3(c.x), r3(c.y), r3(c.vx), r3(c.vy), r3(c.sigma), r3(c.ax),
+          r3(c.ang), r3(c.peak), r3(c.age), r3(c.life), r3(c.seed), r3(c.conv ?? 1),
+        ]);
+      }
+    }
+    hist[i] = { clock: f.clock, drizzle: f.drizzle, dz: f.dz, c: outCells };
+  }
   return { ...rest, hist, rngS: rngState(rng) };
 }
 
@@ -47,11 +69,23 @@ function carOut(c: Car, N: number) {
   // de los pasos por minisector solo hacen falta enteros los de las últimas vueltas (huecos e
   // intervalos); de las anteriores, el paso por meta, que usan la gráfica de huecos del muro y la
   // clasificación de una carrera suspendida
-  const from = Math.max(0, c.cross.length - N * CROSS_KEEP_LAPS);
-  const r3 = (x: number | undefined) => (x === undefined ? null : Math.round(x * 1000) / 1000);
+  const cross = c.cross;
+  const from = Math.max(0, cross.length - N * CROSS_KEEP_LAPS);
+  const arrLen = cross.length - from;
+  const crossArr = new Array<number | null>(arrLen);
+  for (let i = 0; i < arrLen; i++) {
+    const x = cross[from + i];
+    crossArr[i] = x === undefined ? null : r3(x);
+  }
+  const lineCount = Math.ceil(from / N);
+  const crossLines = new Array<number | null>(lineCount);
+  for (let L = 0; L < lineCount; L++) {
+    const x = cross[L * N];
+    crossLines[L] = x === undefined ? null : r3(x);
+  }
   o.crossFrom = from;
-  o.crossArr = c.cross.slice(from).map(r3);
-  o.crossLines = Array.from({ length: Math.ceil(from / N) }, (_, L) => r3(c.cross[L * N]));
+  o.crossArr = crossArr;
+  o.crossLines = crossLines;
   return o;
 }
 

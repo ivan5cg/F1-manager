@@ -3,7 +3,7 @@ import { esc } from "../common";
 import type { SeasonState } from "../../sim/season";
 import { Weekend } from "../../sim/weekend";
 import { puPenalty, puPenaltyDetails, PU_ELEM_SHORT } from "../../sim/powerunit";
-import { swapsPanel } from "../nextSeason";
+import { swapsPanel } from "../temporadaMeta";
 import { helmetSvg } from "../visual";
 import { Nav, SalaHandle, SalaOpciones, abrirSalaHoja } from "./comun";
 
