@@ -12,11 +12,15 @@ export type RecBox = { d: number; lat: number; giro: number; curva: number; gar:
 /**
  * Tupla compacta por coche en un fotograma grabado:
  * [0:s, 1:lNorm, 2:yaw, 3:fxCode, 4:fxTau, 5:gnd, 6:fxSide, 7:fxW, 8:fxH, 9:yUpNorm,
- *  10:box, 11:pinchada, 12:fondo, 13:vDib, 14:sGolpe, 15:wing, 16:enPista]
+ *  10:box, 11:pinchada, 12:fondo, 13:vDib, 14:sGolpe,
+ *  15:acc, 16:roll, 17:kap, 18:spin, 19:spinD, 20:spinI,
+ *  21:wing, 22:enPista]
  */
 export type RecCar = [
   number, number, number, number, number, number, number, number, number, number,
-  RecBox, number, number, number, number, number, number,
+  RecBox, number, number, number, number,
+  number, number, number, number, number, number,
+  number, number,
 ];
 
 export interface RecFrame {

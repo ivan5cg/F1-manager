@@ -14,7 +14,7 @@ import {
 import { Paralelos } from "../src/ui/map3d/paralelos";
 
 function recCar(s: number, lNorm: number, v = 60, wing = 0, enPista = 1): RecCar {
-  return [s, lNorm, 0, 0, 0, 0, 1, 0, 0, 0, null, -1, 0, v, s, wing, enPista];
+  return [s, lNorm, 0, 0, 0, 0, 1, 0, 0, 0, null, -1, 0, v, s, 0, 0, 0, 0, 0, 0, wing, enPista];
 }
 
 function frame(t: number, entries: [number, RecCar][]): RecFrame {
