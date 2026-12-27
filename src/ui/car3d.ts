@@ -826,7 +826,7 @@ vec3 liveryAt(vec3 p, vec3 n, float indice, out float vinilo){
 // ruedas sueltas antes de la primera parada) se compilan sin él: así no falla el sombreador
 const INST_COL_DEF = "\n#ifdef USE_INSTANCING_COLOR\n#define INST_COL instanceColor.rgb\n#else\n#define INST_COL vec3(1.0)\n#endif\n";
 // Gotas de lluvia sobre la carrocería: una rejilla de casillas de 5 cm en el plano al que más mira cada punto, con
-// una gota redonda en algunas (más cuanto más moja, uDrops). Devuelve (cuánto es gota, brillo de su reflejo). Solo de
+// una gota redonda en algunas (más cuanto más moja, vHumedad). Devuelve (cuánto es gota, brillo de su reflejo). Solo de
 // cerca: de lejos no se distinguen y se apagan.
 const DROPS_GLSL = `
 float dH(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -836,7 +836,7 @@ vec2 dropsAt(vec3 p, vec3 n){
   float px = length(fwidth(uv));
   if (px > 0.8) return vec2(0.0);
   vec2 c = floor(uv), f = fract(uv) - 0.5;
-  float h = dH(c), on = step(h, 0.25 + 0.45 * uDrops);
+  float h = dH(c), on = step(h, 0.25 + 0.45 * vHumedad);
   vec2 o = vec2(dH(c + 3.1), dH(c + 7.7)) - 0.5;
   float r = 0.12 + 0.2 * dH(c + 1.3), d = length(f - o * (0.9 - 2.0 * r));
   float drop = on * smoothstep(r, r * 0.7, d);
@@ -872,12 +872,11 @@ CAR_MAT.onBeforeCompile = (sh) => {
     uAtlas: { get value() { return uLiv.value.userData.atlas; } },
     uRejilla: { get value() { return uLiv.value.userData.rejilla; } },
     uHalos: { get value() { return uLiv.value.userData.halos; } },
-    uDrops: U.uDrops || { value: 0 },
     uOnboard: U.uOnboard || { value: 0 },
     uHeadYaw: U.uHeadYaw || { value: 0 },
     uHelmPivot: U.uHelmPivot || { value: new THREE.Vector3(0.5, 0.79, 0) },
   });
-  sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\n" + INST_COL_DEF + "uniform float uLight, uOnboard, uHeadYaw; uniform vec3 uHelmPivot; attribute vec3 aCol2, aHelm, aHelm2; attribute vec4 aCarData; attribute float aPart; varying float vPaint, vGlow, vShade, vLiv, vHelm, vMatte, vNearCar; varying vec3 vLP, vLN, vFranja;")
+  sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\n" + INST_COL_DEF + "uniform float uLight, uOnboard, uHeadYaw; uniform vec3 uHelmPivot; attribute vec3 aCol2, aHelm, aHelm2; attribute vec4 aCarData; attribute float aPart; varying float vPaint, vGlow, vShade, vLiv, vHelm, vMatte, vNearCar, vHumedad; varying vec3 vLP, vLN, vFranja;")
     .replace("#include <beginnormal_vertex>", `#include <beginnormal_vertex>
       if (isHelmV > 0.5 && nearCarV > 0.01 && abs(uHeadYaw) > 0.001) {
         float hy = uHeadYaw * nearCarV, hc = cos(hy), hs = sin(hy);
@@ -919,6 +918,8 @@ CAR_MAT.onBeforeCompile = (sh) => {
       float kr = pow(color.r, 2.2), kb = pow(color.b, 2.2), red = step(color.g, -0.5);
       float tcam = step(4.5, color.g);
       float livFrac = aCarData.x - floor(aCarData.x);
+      // Los múltiplos de 1/8 identifican el acabado y el piloto. El resto guarda el agua de este coche.
+      vHumedad = clamp(mod(livFrac, 0.125) * 16.0, 0.0, 1.0);
       float isCar2 = step(0.20, livFrac);
       vMatte = step(0.08, mod(livFrac, 0.25));
       vHelm = isHelmV;
@@ -928,7 +929,7 @@ CAR_MAT.onBeforeCompile = (sh) => {
       vFranja = aHelm2;
       vPaint = step(0.25, color.r + color.b) * (1.0 - isHelmV); vGlow = red * max(uLight, aCarData.w); vShade = max(kr, kb); vLiv = floor(aCarData.x) + 0.25 * isCar2; vLP = position;
       vLN = isHelmV > 0.5 ? (color - vec3(0.5, 2.0, 0.5)) * vec3(2.0, 2.5, 2.0) : normal; vNearCar = nearCarV;`);
-  sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uFlood, uDrops; varying float vPaint, vGlow, vShade, vLiv, vHelm, vMatte, vNearCar; varying vec3 vLP, vLN, vFranja;" + LIV_GLSL + DROPS_GLSL + CARBON_GLSL)
+  sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uFlood; varying float vPaint, vGlow, vShade, vLiv, vHelm, vMatte, vNearCar, vHumedad; varying vec3 vLP, vLN, vFranja;" + LIV_GLSL + DROPS_GLSL + CARBON_GLSL)
     .replace("#include <color_fragment>", `#include <color_fragment>
 vec3 nL = normalize(vLN);
 float visor = 0.0;
@@ -994,7 +995,7 @@ if (vPaint > 0.5) {
   float underCut = 1.0 - 0.16 * (1.0 - smoothstep(0.18, 0.38, vLP.y)) * step(0.30, abs(vLP.z)) * smoothstep(0.15, -0.35, nL.y);
   diffuseColor.rgb *= lowAO * underCut;
 }
-drop = uDrops > 0.01 ? dropsAt(vLP, nL) * uDrops : vec2(0.0); diffuseColor.rgb *= 1.0 - 0.3 * drop.x;`)
+drop = vHumedad > 0.01 ? dropsAt(vLP, nL) * vHumedad : vec2(0.0); diffuseColor.rgb *= 1.0 - 0.3 * drop.x;`)
     .replace("#include <roughnessmap_fragment>", `
       // Pigmento, vinilo satinado y barniz transparente. El grano va fijado
       // al coche y se desvanece en cuanto la cámara deja de resolverlo.
@@ -1011,13 +1012,16 @@ drop = uDrops > 0.01 ? dropsAt(vLP, nL) * uDrops : vec2(0.0); diffuseColor.rgb *
       float pRough = lacado ? mix((papaya ? 0.39 : 0.32) + 0.055 * grano, 0.42, vinilo) : mix(0.14, 0.42, vMatte);
       float baseR = mix(mix(0.64, 0.50 + 0.16 * (1.0 - cw), isCarb), pRough, pintura);
       baseR = mix(baseR, mix(0.12, 0.06, visor), step(0.5, vHelm));
-      float roughnessFactor = mix(baseR, 0.04, drop.x);`)
+      // Barniz húmedo continuo en las superficies superiores, además de las gotas individuales.
+      float pelicula = vHumedad * pintura * smoothstep(-0.2, 0.8, nL.y);
+      float roughnessFactor = mix(baseR * (1.0 - 0.18 * pelicula), 0.04, drop.x);`)
     .replace("#include <metalnessmap_fragment>", `
       float pMetal = lacado ? mix(0.085, 0.01, vinilo) : mix(0.20, 0.10, vMatte);
       float metalnessFactor = mix(max(pMetal * pintura, 0.08 * isCarb), 0.85, visor);`)
     .replace("#include <lights_physical_fragment>", `#include <lights_physical_fragment>
       float pCoat = lacado ? mix(papaya ? 0.29 : 0.45, 0.21, vinilo) : mix(1.0, 0.22, vMatte);
       if (lacado) material.clearcoatRoughness = mix(mix(0.19 + 0.032 * grano, 0.24, vinilo), 0.04, drop.x);
+      material.clearcoatRoughness = mix(material.clearcoatRoughness, 0.075, 0.65 * pelicula);
       material.clearcoat *= max(mix((0.10 + 0.12 * vNearCar) * isCarb, pCoat, pintura), step(0.5, vHelm));`)
     .replace("vec3 totalEmissiveRadiance = emissive;", "vec2 drop = vec2(0.0); float isCarb = 0.0, cw = 0.5;\nvec3 totalEmissiveRadiance = emissive + vColor.rgb * uFlood * 0.28 + vec3(3.2, 0.16, 0.06) * vGlow;")
     .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(0.9, 0.95, 1.0) * drop.y * (0.15 + 0.6 * uFlood);");

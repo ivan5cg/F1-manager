@@ -12,34 +12,35 @@ vec3 SR(vec3 c){ return pow(max(c, vec3(0.0)), vec3(2.2)); }
 `;
 
 export const RIB_VH = `
-attribute vec3 aSide; attribute vec4 aGeo; attribute float aU, aV, aWet, aWetOff, aKerb, aDash, aLine, aWr; attribute vec3 aEdge;
+attribute vec3 aSide; attribute vec4 aGeo; attribute float aU, aV, aKerb, aDash, aLine, aWr; attribute vec3 aEdge;
 uniform float uW, uS;
 #ifdef AGUA_TEXTURA
 uniform sampler2D uAgua; uniform float uL;
 #endif
-varying float vU, vV, vWet, vWetOff, vKerb, vDash, vLine, vWY, vWidth; varying vec3 vEdge; varying vec2 vXZ, vSide;
+varying float vU, vV, vWet, vWetOff, vAcum, vKerb, vDash, vLine, vWY, vWidth; varying vec3 vEdge; varying vec2 vXZ, vSide;
 `;
 
 export const RIB_VB = `
 vec3 transformed = position + aSide * (uW * aGeo.x * aWr + aGeo.y);
 transformed.y += aGeo.z * (aGeo.z > 0.0 ? uS : 1.0);
-vWidth = uW * aWr; vU = aU; vV = aV; vWet = aWet; vWetOff = aWetOff; vKerb = aKerb; vDash = aDash; vLine = aLine; vEdge = aEdge; vXZ = transformed.xz; vWY = transformed.y; vSide = aSide.xz;
+vWidth = uW * aWr; vU = aU; vV = aV; vAcum = 0.0; vWet = 0.0; vWetOff = 0.0; vKerb = aKerb; vDash = aDash; vLine = aLine; vEdge = aEdge; vXZ = transformed.xz; vWY = transformed.y; vSide = aSide.xz;
 #ifdef AGUA_TEXTURA
-vec2 agua = texture2D(uAgua, vec2(aV / uL, 0.5)).rg; vWet = agua.x; vWetOff = agua.y;
+vec3 agua = texture2D(uAgua, vec2(aV / uL, 0.5)).rgb; vAcum = agua.b; vWet = agua.x; vWetOff = agua.y;
 #endif
 `;
 
 export const RIB_FH = `` + GLSL_NOISE + `
 uniform float uGoma;
 uniform float uW, uDetail, uL, uFlood, uTexR, uTime, uNL, uNT, uLampK, uDry, uMow, uTacDrs, uTacWet, uSkyNight, uKerbN, uRunPat, uCloudShade, uCajon; uniform vec3 uBoxes, uYel, uSlopeCol, uSkyZen, uSkyHor, uSkySun, uSkySunCol, uSkyCloud, uKerbA, uKerbB, uKerbC, uBarA, uBarB, uRunAcc; uniform vec4 uLamps[16], uTails[6]; uniform sampler2D uCloud, uAds, uDet, uRock;
-varying float vU, vV, vWet, vWetOff, vKerb, vDash, vLine, vWY, vWidth; varying vec3 vEdge; varying vec2 vXZ, vSide;
+varying float vU, vV, vWet, vWetOff, vAcum, vKerb, vDash, vLine, vWY, vWidth; varying vec3 vEdge; varying vec2 vXZ, vSide;
 `;
 
 export const RIB_FB = `
 float px = fwidth(vXZ.x) + fwidth(vXZ.y); // metros por píxel
 vec3 col = diffuse; float rough = 0.9, metal = 0.0, glow = 0.0, dnY = 0.0, alpha = opacity; vec2 dn = vec2(0.0); vec3 refC = vec3(0.0);
 vec2 vS = normalize(vSide + vec2(1e-5, 0.0)), vTan = vec2(-vS.y, vS.x);
-float cloudS = texture2D(uCloud, vXZ / (2.0 * uTexR) + 0.5).g;
+vec2 climaPista = texture2D(uCloud, vXZ / (2.0 * uTexR) + 0.5).rg;
+float cloudS = climaPista.g;
 #if RMODE == 1 || RMODE == 2
   float a = abs(vU);
   const mat2 ASF_R = mat2(0.8, 0.6, -0.6, 0.8);
@@ -78,7 +79,9 @@ float cloudS = texture2D(uCloud, vXZ / (2.0 * uTexR) + 0.5).g;
     float dl = (vU - vLine + .045 * (vn(vec2(vV * .047, 2.)) - .5)) / .37;
     float rub = exp(-dl * dl) * (0.35 + 0.65 * uDetail) * (0.8 + 0.4 * vn(vec2(vV * 0.15, vU * 4.0)));
     float brkZone = clamp((vKerb - step(0.5, vKerb)) / 0.45, 0.0, 1.0) * uDetail;
-    float t1 = (vU - vLine - 0.115) / 0.068, t2 = (vU - vLine + 0.115) / 0.068;
+    // Las rodadas miden lo mismo en una recta ancha que en una calle estrecha.
+    float metrosLinea = (vU - vLine) * vWidth;
+    float t1 = (metrosLinea - 0.83) / 0.44, t2 = (metrosLinea + 0.83) / 0.44;
     float t3 = (vU - vLine - 0.20) / 0.055, t4 = (vU - vLine + 0.20) / 0.055;
     float tyreTracks = max(exp(-t1 * t1), exp(-t2 * t2));
     float lockStreaks = max(exp(-t3 * t3), exp(-t4 * t4)) * smoothstep(0.42, 0.85, vn(vec2(vV * 0.055, vU * 8.0)));
@@ -101,16 +104,21 @@ float cloudS = texture2D(uCloud, vXZ / (2.0 * uTexR) + 0.5).g;
       dn += (vec2(h21(mc + 2.1), h21(mc + 5.7)) - 0.5) * 0.45 * marbleSpot * offLine;
     }
     col *= 0.9 + 0.1 * smoothstep(0.0, 0.7, a);
-    float lineK = max(tyreTracks, 0.6 * exp(-dl * dl * 0.6));
+    // Al secarse primero aparecen dos huellas y después se unen en un carril.
+    float secado = smoothstep(0.01, 0.32, vWetOff - vWet);
+    float banda = 1.0 - smoothstep(0.65, 1.65 + 0.8 * secado, abs(metrosLinea));
+    float lineK = max(tyreTracks, banda * mix(0.45, 0.95, secado));
     float wet = mix(vWetOff, vWet, lineK) * uDetail;
     float low = vn(vXZ * 0.19 + 7.0), thr = 0.5 * d2.r + 0.3 * big + 0.2 * low;
+    float embalsado = vAcum * smoothstep(0.45, 0.85, wet) * (1.0 - 0.6 * lineK * secado);
+    wet = min(1.0, wet + 0.17 * embalsado);
     float damp = smoothstep(0.03 + 0.5 * thr, 0.2 + 0.5 * thr, wet);
     float film = smoothstep(0.36 + 0.4 * thr, 0.66 + 0.4 * thr, wet);
-    float pud = smoothstep(0.62, 0.9, wet * 1.1 + (0.5 - low) * 0.7 + (0.5 - d2.r) * 0.35 + 0.22 * smoothstep(0.45, 0.8, a)) * film;
+    float pud = smoothstep(0.62, 0.9, wet * 1.1 + 0.25 * embalsado + (0.5 - low) * 0.7 + (0.5 - d2.r) * 0.35 + 0.22 * smoothstep(0.45, 0.8, a)) * film;
     col *= mix(vec3(1.0), vec3(0.4, 0.44, 0.5), max(damp * 0.85, film));
     rough = mix(rough, 0.6, damp); rough = mix(rough, 0.17, film); rough = mix(rough, 0.03, pud);
     dn *= (1.0 - 0.65 * film) * (1.0 - pud);
-    float rainK = texture2D(uCloud, vXZ / (2.0 * uTexR) + 0.5).r * clamp(1.0 - px * 9.0, 0.0, 1.0) * max(pud, film * 0.4);
+    float rainK = climaPista.r * clamp(1.0 - px * 9.0, 0.0, 1.0) * max(pud, film * 0.4);
     if (rainK > 0.01) {
       vec2 cell = floor(vXZ * 2.6), f = fract(vXZ * 2.6) - 0.5;
       float hh = h21(cell), ph = fract(uTime * (0.9 + hh) + hh * 7.0);
@@ -145,24 +153,24 @@ float cloudS = texture2D(uCloud, vXZ / (2.0 * uTexR) + 0.5).g;
     rough = max(rough, mix(0.46, 0.60, smoothstep(0.02, 0.2, px)) * film * (1.0 - uSkyNight)); // el cielo ya va en refC: que no lo sume otra vez el entorno
     if (uNL > 0.5 && film > 0.02) {
       vec3 F = vec3(vXZ.x, vWY, vXZ.y), d1 = normalize(F - cameraPosition);
-      float sgm = mix(0.03, 0.006, pud), acc = 0.0;
+      float sgm = mix(0.03, 0.008, pud) + 0.009 * rainK, acc = 0.0;
       for (int i = 0; i < 16; i++) {
         if (float(i) >= uNL) break;
         vec4 Lp = uLamps[i];
         vec3 d2 = normalize(vec3(Lp.x, 2.0 * vWY - Lp.y, Lp.z) - cameraPosition), dd = d1 - d2, hx = normalize(cross(d2, vec3(0.0, 1.0, 0.0)));
-        float h = dot(dd, hx), v = length(dd - hx * h);
+        float h = dot(dd, hx) + (low - 0.5) * 0.006 * film, v = length(dd - hx * h);
         acc += Lp.w * exp(-(h * h) / (sgm * sgm * 0.25) - (v * v) / (sgm * sgm * 14.0));
       }
       refC += vec3(1.0, 0.88, 0.68) * acc * max(film * 0.5, pud) * uLampK * 2.5;
     }
     if (uNT > 0.5 && film > 0.02) {
       vec3 F = vec3(vXZ.x, vWY, vXZ.y), d1 = normalize(F - cameraPosition);
-      float sgm = mix(0.026, 0.009, pud), accT = 0.0;
+      float sgm = mix(0.026, 0.009, pud) + 0.006 * rainK, accT = 0.0;
       for (int i = 0; i < 6; i++) {
         if (float(i) >= uNT) break;
         vec4 Tp = uTails[i];
         vec3 d2 = normalize(vec3(Tp.x, 2.0 * vWY - Tp.y, Tp.z) - cameraPosition), dd = d1 - d2, hx = normalize(cross(d2, vec3(0.0, 1.0, 0.0)));
-        float h = dot(dd, hx), v = length(dd - hx * h);
+        float h = dot(dd, hx) + (low - 0.5) * 0.006 * film, v = length(dd - hx * h);
         accT += Tp.w * exp(-(h * h) / (sgm * sgm * 0.35) - (v * v) / (sgm * sgm * 10.0));
       }
       refC += vec3(1.4, 0.10, 0.05) * accT * max(film * 0.65, pud) * 0.65;
@@ -371,7 +379,7 @@ float cloudS = texture2D(uCloud, vXZ / (2.0 * uTexR) + 0.5).g;
   col *= (1.0 - 0.55 * joint) * (1.0 - 0.4 * oil);
   dn = (d1.gb - 0.5) * 1.2 + vTan * (step(sfx, 0.5) - 0.5) * jx * 0.8 * jk;
   rough = clamp(0.82 + (d1.a - 0.5) * 0.2 - 0.3 * oil, 0.3, 1.0);
-  float wetP = texture2D(uCloud, vXZ / (2.0 * uTexR) + 0.5).r;
+  float wetP = climaPista.r;
   float damp = clamp(wetP * 1.5, 0.0, 1.0);
   col *= 1.0 - 0.35 * damp; rough = mix(rough, 0.2, damp * (0.5 + 0.5 * joint)); dn *= 1.0 - 0.6 * damp;
   if (vDash > .5) {
@@ -425,11 +433,11 @@ float cloudS = texture2D(uCloud, vXZ / (2.0 * uTexR) + 0.5).g;
   col = pcol * wear;
   dn = (d1.gb - 0.5) * (0.85 * detFadeR) + (d2.gb - 0.5) * (0.22 * (0.35 + 0.65 * detFadeR));
   rough = clamp(0.82 + (mix(0.5, d1.a, detFadeR) - 0.5) * 0.14, 0.42, 0.96);
-  float wetR = texture2D(uCloud, vXZ / (2.0 * uTexR) + 0.5).r;
+  float wetR = climaPista.r;
   float dampR = clamp(wetR * 1.4, 0.0, 1.0);
   col *= 1.0 - 0.32 * dampR; rough = mix(rough, 0.18, dampR); dn *= 1.0 - 0.55 * dampR;
 #elif RMODE == 10
-  float wetK = clamp(texture2D(uCloud, vXZ / (2.0 * uTexR) + 0.5).r * 1.4, 0.0, 1.0);
+  float wetK = clamp(climaPista.r * 1.4, 0.0, 1.0);
   if (vU <= 1.0005) {
     float detFadeK = 1.0 - smoothstep(0.03, 0.28, px);
     vec4 d1 = texture2D(uDet, vXZ / 2.2);
