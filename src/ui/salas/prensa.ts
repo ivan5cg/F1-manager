@@ -2,7 +2,7 @@ import { CIRCUITS, TEAMS, getTrack } from "../data";
 import { esc, flagHtml } from "../common";
 import type { SeasonState } from "../../sim/season";
 import { Weekend } from "../../sim/weekend";
-import { newsPanel, yearOf } from "../nextSeason";
+import { newsPanel, yearOf } from "../temporadaMeta";
 import { headlines, portadaHtml } from "../prensa";
 import { previaHtml } from "../ritual";
 import { Nav, SalaHandle, SalaOpciones, abrirSalaHoja } from "./comun";

@@ -2,7 +2,7 @@ import { TEAMS, DRIVERS, calendarOf, circuitOf, person, whoAt } from "../data";
 import { esc, fmtDate, flagHtml } from "../common";
 import { isClassified, SeasonState, driverStandings, teamStandings } from "../../sim/season";
 import { SESSION_NAMES, SessionKind } from "../../sim/session";
-import { historyPanel, yearOf } from "../nextSeason";
+import { historyPanel, yearOf } from "../temporadaMeta";
 import { helmetSvg, circuitSvg, reducedMotion, teamCrest } from "../visual";
 import { perfPanel, drawPerfChart, perfSeries } from "../rendimiento";
 import { Nav, SalaHandle, SalaOpciones, abrirSalaHoja, resultsSheet, roundSheet } from "./comun";

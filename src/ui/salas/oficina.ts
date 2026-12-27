@@ -6,7 +6,7 @@ import { esc, fmtLap, flagHtml, sheet, confirmSheet } from "../common";
 import type { SeasonState } from "../../sim/season";
 import { Weekend } from "../../sim/weekend";
 import type { SessionKind, TeamDef } from "../../sim/session";
-import { yearOf } from "../nextSeason";
+import { yearOf } from "../temporadaMeta";
 import { saveSeason, hasSession, getActiveSlot } from "../store";
 import { devPlanoHtml } from "../planos";
 import { tunnelHtml, tunnelFacts, tunnelHelp, wireTunnel, pkgWeekendHtml, wirePkgWeekend, settlePkg, weekendPkg } from "../tunel";

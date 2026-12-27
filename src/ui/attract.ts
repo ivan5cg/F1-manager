@@ -53,22 +53,54 @@ export function startAttract(cv: HTMLCanvasElement, label: HTMLElement) {
   let startLap = 0;
   let last = performance.now(), lastDraw = 0, lastLabel = 0, acc = 0;
   const still = reducedMotion();
-  const fit = { sc: 1, ox: 0, oy: 0, w: 0, h: 0 };
+  const fit = { sc: 1, ox: 0, oy: 0, w: 0, h: 0, minx: 0, maxx: 1, miny: 0, maxy: 1, trackId: "", bgNight: false, bgW: 0, bgH: 0 };
+  const bgCv = document.createElement("canvas");
+  const computeBounds = () => {
+    let minx = Infinity, maxx = -Infinity, miny = Infinity, maxy = -Infinity;
+    const xs = track.xs, ys = track.ys;
+    for (let i = 0; i < xs.length; i++) {
+      const x = xs[i], y = ys[i];
+      if (x < minx) minx = x; if (x > maxx) maxx = x;
+      if (y < miny) miny = y; if (y > maxy) maxy = y;
+    }
+    fit.minx = minx; fit.maxx = maxx; fit.miny = miny; fit.maxy = maxy;
+    fit.trackId = id;
+  };
+  computeBounds();
   const sizeFit = () => {
     const dpr = window.devicePixelRatio || 1;
     const w = cv.clientWidth, h = cv.clientHeight;
     if (w < 10 || h < 10) return false;
-    if (fit.w !== w || fit.h !== h) { cv.width = w * dpr; cv.height = h * dpr; fit.w = w; fit.h = h; }
-    let minx = Infinity, maxx = -Infinity, miny = Infinity, maxy = -Infinity;
-    for (let i = 0; i < track.xs.length; i++) { minx = Math.min(minx, track.xs[i]); maxx = Math.max(maxx, track.xs[i]); miny = Math.min(miny, track.ys[i]); maxy = Math.max(maxy, track.ys[i]); }
+    if (fit.w === w && fit.h === h && fit.trackId === id) return true;
+    if (fit.trackId !== id) computeBounds();
+    const cw = Math.round(w * dpr), ch = Math.round(h * dpr);
+    if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
+    fit.w = w; fit.h = h;
     // el circuito, a la derecha y algo grande: el título va abajo a la izquierda
     const pad = 14 * dpr;
-    fit.sc = Math.min((cv.width - 2 * pad) / (maxx - minx), (cv.height - 2 * pad) / (maxy - miny));
-    fit.ox = cv.width - pad - (maxx - minx) * fit.sc - minx * fit.sc;
-    fit.oy = (cv.height - (maxy - miny) * fit.sc) / 2 + maxy * fit.sc;
+    const spanX = fit.maxx - fit.minx, spanY = fit.maxy - fit.miny;
+    fit.sc = Math.min((cw - 2 * pad) / spanX, (ch - 2 * pad) / spanY);
+    fit.ox = cw - pad - spanX * fit.sc - fit.minx * fit.sc;
+    fit.oy = (ch - spanY * fit.sc) / 2 + fit.maxy * fit.sc;
+    fit.bgW = 0;
     return true;
   };
   const X = (x: number) => fit.ox + x * fit.sc, Y = (y: number) => fit.oy - y * fit.sc;
+  const ensureBg = (dpr: number, night: boolean) => {
+    if (fit.bgW === cv.width && fit.bgH === cv.height && fit.bgNight === night && fit.trackId === id) return;
+    bgCv.width = cv.width; bgCv.height = cv.height;
+    const bg = bgCv.getContext("2d")!;
+    bg.clearRect(0, 0, bgCv.width, bgCv.height);
+    bg.lineJoin = "round"; bg.lineCap = "round";
+    bg.strokeStyle = night ? "rgba(255,236,190,.18)" : "rgba(255,255,255,.10)";
+    bg.lineWidth = 10 * dpr;
+    bg.beginPath();
+    for (let i = 0; i < track.xs.length; i += 2) { const x = X(track.xs[i]), y = Y(track.ys[i]); if (i) bg.lineTo(x, y); else bg.moveTo(x, y); }
+    bg.closePath(); bg.stroke();
+    bg.strokeStyle = "#7b818c"; bg.lineWidth = 3.2 * dpr;
+    bg.stroke();
+    fit.bgW = cv.width; fit.bgH = cv.height; fit.bgNight = night;
+  };
   const at = (s: number) => {
     const L = track.length, n = track.xs.length;
     const i = Math.min(n - 1, Math.floor((((s % L) + L) % L) / track.ds));
@@ -78,16 +110,10 @@ export function startAttract(cv: HTMLCanvasElement, label: HTMLElement) {
     if (!sizeFit()) return;
     const g = cv.getContext("2d")!;
     const dpr = window.devicePixelRatio || 1;
-    g.clearRect(0, 0, cv.width, cv.height);
     const night = lightAt(sess.weather.clock) === "noche";
-    g.lineJoin = "round"; g.lineCap = "round";
-    g.strokeStyle = night ? "rgba(255,236,190,.18)" : "rgba(255,255,255,.10)";
-    g.lineWidth = 10 * dpr;
-    g.beginPath();
-    for (let i = 0; i < track.xs.length; i += 2) { const x = X(track.xs[i]), y = Y(track.ys[i]); if (i) g.lineTo(x, y); else g.moveTo(x, y); }
-    g.closePath(); g.stroke();
-    g.strokeStyle = "#7b818c"; g.lineWidth = 3.2 * dpr;
-    g.stroke();
+    ensureBg(dpr, night);
+    g.clearRect(0, 0, cv.width, cv.height);
+    g.drawImage(bgCv, 0, 0);
     const order = sess.order();
     for (const c of [...sess.cars].reverse()) {
       if (c.loc !== "track" && c.loc !== "pit") continue;
@@ -124,7 +150,8 @@ export function startAttract(cv: HTMLCanvasElement, label: HTMLElement) {
     ({ sess, track } = buildRace(id, seed));
     for (let i = 0; i < 120; i++) sess.step();
     startLap = sess.leaderLap;
-    fit.w = 0;
+    computeBounds();
+    fit.w = 0; fit.bgW = 0;
   }
   updLabel();
   draw();

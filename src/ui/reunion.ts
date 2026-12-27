@@ -5,7 +5,7 @@
 // Es una parada obligatoria: se abre sola antes de la carrera, se empiece o se simule (main.ts, nav.session y
 // nav.simulate). «Que decida el equipo» la salta: el estratega elige en la parrilla, como antes, sin compromiso ni plan B.
 import { CIRCUITS, TEAMS, getTrack } from "./data";
-import { esc, setBack, confirmSheet } from "./common";
+import { esc, setBack, confirmSheet, hayWebGL2 } from "./common";
 import { saveSeason, loadPrefs } from "./store";
 import { syncMood } from "./vestuario";
 import type { SeasonState } from "../sim/season";
@@ -46,10 +46,6 @@ export function necesitaReunion(s: SeasonState | null | undefined): boolean {
 
 const apellido = (n: string) => n.split(" ").slice(1).join(" ") || n;
 const idDe = (q: Quien) => (q.rol === "piloto" ? `p${q.carId}` : q.rol === "ingeniero" ? `i${q.carId}` : q.rol);
-
-function hayWebGL2(): boolean {
-  try { return !!document.createElement("canvas").getContext("webgl2"); } catch { return false; }
-}
 
 /** Una estrategia como barra de tandas a escala (los mismos colores que la parrilla). */
 function barra(o: OpcionReunion, vueltas: number): string {

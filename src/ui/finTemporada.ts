@@ -9,7 +9,8 @@ import type { SeasonState } from "../sim/season";
 import { driverStandings, teamStandings } from "../sim/season";
 import { TEAMS, DRIVERS, who, useSeason } from "./data";
 import { galaOf } from "./ritual";
-import { offSeasonScreen, yearOf, mercadoDeInvierno } from "./nextSeason";
+import { offSeasonScreen, mercadoDeInvierno } from "./nextSeason";
+import { yearOf, fueraDeTemporada3d } from "./temporadaMeta";
 import { loadPrefs, saveSeason } from "./store";
 import { abrirSala } from "./salas/barra";
 import { PLAYER_TEAM_ID } from "../sim/market";
@@ -19,18 +20,7 @@ import { jefeDeEquipo, jefeDelJugador } from "../paddock/jefes";
 import type { PremioGala, EquipoGala } from "../paddock/gala";
 import type { Nav } from "./salas/comun";
 
-function hayWebGL2(): boolean {
-  try {
-    return !!document.createElement("canvas").getContext("webgl2");
-  } catch {
-    return false;
-  }
-}
-
-/** Si el paso de temporada se hace por las escenas 3D (el ajuste «Paddock 3D o salas 2D» y WebGL2). */
-export function fueraDeTemporada3d(): boolean {
-  return (loadPrefs().paddock ?? "3d") === "3d" && hayWebGL2();
-}
+export { fueraDeTemporada3d };
 
 const equipoGala = (t: (typeof TEAMS)[number], s?: SeasonState): EquipoGala => ({
   id: t.id,

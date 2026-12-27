@@ -4,7 +4,7 @@ import type { ResultRow } from "../sim/session";
 import { isClassified, type RaceSummary, type Standing } from "../sim/season";
 import { DRIVERS, CIRCUITS, person } from "./data";
 import { esc, sheet } from "./common";
-import { fueraDeTemporada3d } from "./finTemporada";
+import { fueraDeTemporada3d } from "./temporadaMeta";
 import { loadPrefs } from "./store";
 import { helmetSvg, circuitPoints, driverFlag, reducedMotion, saveFile, shade } from "./visual";
 

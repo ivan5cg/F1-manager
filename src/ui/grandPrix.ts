@@ -207,11 +207,4 @@ export function gpDoneScreen(nav: Nav, s: SeasonState, again: () => void, other:
   window.scrollTo(0, 0);
 }
 
-/** Por dónde va un gran premio guardado (para la pantalla de inicio). */
-export function gpWhere(s: SeasonState, midSession: boolean): string {
-  const id = s.calendar![0], c = CIRCUITS[id];
-  const team = teamsForYear(s.year === 2026 ? 2026 : 2027).find((t) => t.id === s.playerTeam);
-  const st = s.weekend;
-  const state = s.rounds.length ? "terminado" : st && st.next > 0 ? `${st.next} ${st.next === 1 ? "sesión hecha" : "sesiones hechas"}` : "sin empezar";
-  return `${flagHtml(c.bandera)} ${esc(short(c.gp))} · ${esc(team?.nombre ?? s.playerTeam)} · ${state}${midSession ? ` · <span class="yellow">sesión a medias</span>` : ""}`;
-}
+export { gpWhere } from "./temporadaMeta";

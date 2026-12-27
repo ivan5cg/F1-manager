@@ -24,28 +24,22 @@ window.addEventListener("vite:preloadError", (ev) => {
   } catch { /* sin sessionStorage */ }
 });
 import { TEAMS, CIRCUITS, ROUNDS, DRIVERS, getTrack, useSeason, devContext, CALENDARS, circuitOf, calendarOf, gridOf } from "./data";
-import { applyMidSeason, yearOf, ajustaCalendario2027, initialWinter2027Screen, buildInitial2027CustomSeason } from "./nextSeason";
+import { yearOf, ajustaCalendario2027 } from "./temporadaMeta";
 import { newDev, newAeroPlan } from "../sim/development";
-import { builderScreen, PLAYER_TEAM_ID } from "./teamBuilder";
 import { GP_SLOT, loadSeason, saveSeason, saveRoundPhotos, loadSession, clearSession, isParked, setActiveSlot, deleteSlot, initStore, roomyStorage, askPersist, slotList, loadPrefs, getActiveSlot, aplicaTema } from "./store";
 import type { SessionSnapshot } from "../sim/snapshot";
 import { startScreen, seasonScreen, weekendScreen, resultsScreen, longRunsPanel, teamPickerScreen, Nav } from "./hubs";
 import { settlePkg } from "./tunel";
 import { claimTab } from "./pestanas";
-import { gpSetupScreen, gpSeason, gpWeekend, gpDoneScreen, gpPickOf, type GpPick } from "./grandPrix";
+import type { GpPick } from "./grandPrix";
 import { SeasonState, driverStandings, teamStandings, pointsFor, RACE_POINTS, SPRINT_POINTS } from "../sim/season";
-import { podiumHtml, montaPodio3d, standingsHtml, animateCounts, shareSheet } from "./podium";
 import { Weekend, newPreseasonWeekend } from "../sim/weekend";
 import { Session, SessionKind, SESSION_NAMES, isRaceKind } from "../sim/session";
-import { raceSummaryHtml, drawRaceSummary, buildSummary, photosHtml } from "./summary";
 import { takeLastPhotos } from "./photos";
-import { headlines, portadaHtml } from "./prensa";
 import { moraleAfterRace, rivalsAfterRace, expectedPos, carRank } from "../sim/morale";
 import { evaluarPromesasTrasCarrera } from "../sim/encuentros";
-import { vestuarioHtml } from "./vestuario";
 import { hitosAfterRace } from "../sim/hitos";
 import { hitosHtml, seatAt, gpOf } from "./ritual";
-import { runToEnd } from "./simulate";
 import { esc, setBack } from "./common";
 import { initPwa } from "./pwa";
 import { jefeDeEquipo } from "../paddock/jefes";
@@ -64,7 +58,7 @@ function pendingSnap(): SessionSnapshot | null {
 }
 
 /** Cierra una sesión terminada (jugada o simulada): guarda resultados y enseña la pantalla de resultados. */
-function finishSession(wk: Weekend, kind: SessionKind, sess: Session, simulada = false) {
+async function finishSession(wk: Weekend, kind: SessionKind, sess: Session, simulada = false) {
   const s = season!;
   const st = wk.st;
   clearSession();
@@ -76,15 +70,24 @@ function finishSession(wk: Weekend, kind: SessionKind, sess: Session, simulada =
   }
   // tras el último libre: lo medido del paquete aerodinámico nuevo y, si no lo has decidido, si se monta
   if (!s.gp) settlePkg(s, wk);
+  const raceKind = isRaceKind(kind);
+  const fullRace = kind === "RACE" && !s.gp;
+  const [podiumMod, summaryMod, prensaMod, nextMod, vestMod] = await Promise.all([
+    import("./podium"),
+    raceKind ? import("./summary") : Promise.resolve(null),
+    raceKind && kind === "RACE" ? import("./prensa") : Promise.resolve(null),
+    fullRace ? import("./nextSeason") : Promise.resolve(null),
+    fullRace ? import("./vestuario") : Promise.resolve(null),
+  ]);
   const preVenue = yearOf(s) >= 2027 ? "Baréin" : "Barcelona";
   const gp = kind === "TEST" ? `Test de Pretemporada ${yearOf(s)} · ${preVenue}` : CIRCUITS[st.circuitId].gp;
-  const sum = isRaceKind(kind) ? buildSummary(sess) : null;
+  const sum = summaryMod ? summaryMod.buildSummary(sess) : null;
   const rows0 = sess.results();
-  const promPre = kind === "RACE" && !s.gp
+  const promPre = fullRace
     ? evaluarPromesasTrasCarrera(s, rows0, sess.cars.filter((c) => c.player).map((c) => ({ id: c.id, nombre: c.d.nombre })))
     : { cumplidas: [], incumplidas: [], moralDelta: {} };
   // lo que dio que hablar en el paddock ese fin de semana (incluidas promesas rotas) sale en la portada del lunes
-  if (sum && kind === "RACE" && !s.gp && s.paddock?.titulares.length) {
+  if (sum && fullRace && s.paddock?.titulares.length) {
     sum.paddock = s.paddock.titulares.slice(-2);
     s.paddock.titulares = [];
   }
@@ -113,7 +116,7 @@ function finishSession(wk: Weekend, kind: SessionKind, sess: Session, simulada =
     s.round++;
     s.weekend = null;
     // cambios de piloto para la próxima carrera: lesiones tras un accidente y destituciones
-    const mid = applyMidSeason(s);
+    const mid = nextMod!.applyMidSeason(s);
     if (mid.length) extra += `<div class="panel"><div class="hd"><span class="t">Cambios de pilotos</span></div><div class="bd small">${mid.map((t) => `<div>${esc(t)}</div>`).join("")}</div></div>`;
     // el mundial tras la carrera: los cinco primeros, y tus pilotos y tu equipo estén donde estén
     const all = driverStandings(s, DRIVERS.length);
@@ -121,7 +124,7 @@ function finishSession(wk: Weekend, kind: SessionKind, sess: Session, simulada =
     const ts = teamStandings(s, TEAMS);
     const tp = ts.findIndex((x) => x.team.id === s.playerTeam);
     // (los cambios de pilotos van después del mundial; antes se perdían al pintar el mundial)
-    extra = standingsHtml(gp, before, all, s.playerTeam, `<div class="small dim" style="margin-top:6px">Constructores: ${esc(ts[tp].team.nombre)}, ${tp + 1}.º con ${ts[tp].points} pts.</div>`) + extra;
+    extra = podiumMod.standingsHtml(gp, before, all, s.playerTeam, `<div class="small dim" style="margin-top:6px">Constructores: ${esc(ts[tp].team.nombre)}, ${tp + 1}.º con ${ts[tp].points} pts.</div>`) + extra;
     // sanciones sin cumplir: pasan a la parrilla de la carrera siguiente (también las de los rivales)
     s.gridPens = sess.gridPenaltiesNext().map((g) => ({ nombre: sess.carById(g.carId).d.nombre, places: g.places, why: g.why }));
     if (s.gridPens.length) extra += `<div class="panel"><div class="hd"><span class="t">⚖️ Sanciones para la próxima carrera</span></div><div class="bd small">${s.gridPens.map((g) => `<div>${esc(g.nombre)}: <b>${g.places} puestos</b> en la parrilla (${esc(g.why)}).</div>`).join("")}</div></div>`;
@@ -142,7 +145,7 @@ function finishSession(wk: Weekend, kind: SessionKind, sess: Session, simulada =
       ].join("");
       extra = `<div class="panel"><div class="hd"><span class="t">Palabra en el paddock</span></div><div class="bd small">${lineas}</div></div>` + extra;
     }
-    extra = vestuarioHtml(changes, born, s) + extra;
+    extra = vestMod!.vestuarioHtml(changes, born, s) + extra;
     // la crónica: lo destacado del gran premio y los hilos de la temporada al día (PLAN-PADDOCK-GP.md, fase 2)
     actualizarCronica(s, hechosDelFinde(st.hechos), contextoCronica(s));
     // la parrilla de la siguiente ronda (con lo que ha desarrollado cada equipo)
@@ -156,34 +159,34 @@ function finishSession(wk: Weekend, kind: SessionKind, sess: Session, simulada =
   // fotos de la carrera (si se vio en 3D): se guardan con su resumen (si hay sitio) para verlas desde el calendario
   const pics = sum ? takeLastPhotos().slice(0, 10) : [];
   if (pics.length) {
-    extra = photosHtml(pics) + extra;
+    extra = summaryMod!.photosHtml(pics) + extra;
     if (roomyStorage() && sum) {
       saveRoundPhotos(st.round, pics, kind);
       sum.photoCount = pics.length;
     }
   }
-  if (sum) extra = raceSummaryHtml(sum) + extra;
+  if (sum) extra = summaryMod!.raceSummaryHtml(sum) + extra;
   // la portada del periódico del lunes
-  if (sum && kind === "RACE") extra = portadaHtml(headlines(sum, sess.results(), gp, s.playerTeam, sess.pointsTable() ?? undefined), "Edición del lunes") + extra;
+  if (sum && prensaMod) extra = prensaMod.portadaHtml(prensaMod.headlines(sum, sess.results(), gp, s.playerTeam, sess.pointsTable() ?? undefined), "Edición del lunes") + extra;
   saveSeason(s);
   const rows = sess.results();
   // carrera o sprint: podio con confeti y la tarjeta para compartir
   let top = "";
   if (kind === "RACE" || kind === "SPRINT") {
-    top = podiumHtml(rows, kind === "SPRINT" ? `Podio · Sprint de ${gp.replace("Gran Premio de ", "")}` : `Podio · ${gp}`, s.playerTeam)
+    top = podiumMod.podiumHtml(rows, kind === "SPRINT" ? `Podio · Sprint de ${gp.replace("Gran Premio de ", "")}` : `Podio · ${gp}`, s.playerTeam)
       + hitos // los hitos de tu equipo, como rótulo justo bajo el podio
       + `<div style="padding:0 10px"><button class="big-cta" id="sharebtn">Compartir resultado</button></div>`;
   }
   resultsScreen(kind, rows, s, gp, extra, () => (kind === "RACE" || kind === "TEST" ? nav.season() : nav.weekend()), top);
-  if (sum) requestAnimationFrame(() => drawRaceSummary(sum));
-  if (kind === "RACE" || kind === "SPRINT") montaPodio3d(rows, kind === "SPRINT" ? `Sprint · ${gp.replace("Gran Premio", "GP")}` : gp.replace("Gran Premio", "GP"), s.playerTeam, st.circuitId, s.seed + st.round);
-  animateCounts();
+  if (sum) requestAnimationFrame(() => summaryMod!.drawRaceSummary(sum));
+  if (kind === "RACE" || kind === "SPRINT") podiumMod.montaPodio3d(rows, kind === "SPRINT" ? `Sprint · ${gp.replace("Gran Premio", "GP")}` : gp.replace("Gran Premio", "GP"), s.playerTeam, st.circuitId, s.seed + st.round);
+  podiumMod.animateCounts();
   const sb = document.getElementById("sharebtn");
   if (sb && (kind === "RACE" || kind === "SPRINT")) sb.onclick = () => {
     const table = kind === "RACE" ? s.rounds[s.rounds.length - 1]?.raceTable ?? RACE_POINTS : st.scoring?.SPRINT ?? SPRINT_POINTS;
     const ds = driverStandings(s, DRIVERS.length);
     const myTeam = TEAMS.find((t) => t.id === s.playerTeam)!;
-    void shareSheet({
+    void podiumMod.shareSheet({
       kind, year: s.year ?? 2026, circuitId: st.circuitId, rows, points: pointsFor(rows, table), sum, playerTeam: s.playerTeam, teamName: myTeam.nombre, teamColor: myTeam.color,
       standing: ds.map((x, i) => ({ id: x.id, pos: i + 1, points: x.points })).filter((x) => x.id < 1000 && DRIVERS[x.id].team.id === s.playerTeam),
     });
@@ -214,12 +217,14 @@ function enter() {
 
 /** Gran premio nuevo: sustituye al que hubiera guardado (las partidas no se tocan). */
 function startGp(p: GpPick) {
-  deleteSlot(GP_SLOT);
-  setActiveSlot(GP_SLOT);
-  season = gpSeason(p);
-  useSeason(season);
-  saveSeason(season);
-  nav.season();
+  void import("./grandPrix").then((m) => {
+    deleteSlot(GP_SLOT);
+    setActiveSlot(GP_SLOT);
+    season = m.gpSeason(p);
+    useSeason(season);
+    saveSeason(season);
+    nav.season();
+  });
 }
 
 /** Temporada nueva en una partida: lo que hubiera en ella se borra. */
@@ -246,31 +251,38 @@ const nav: Nav = {
   startReal(slot: number, team: string) {
     const seed = Math.floor(Math.random() * 1e6);
     const calPref = loadPrefs().calendario ?? "corta";
-    initialWinter2027Screen(team, seed, calPref, (next) => newSeason(slot, next), () => nav.pickTeam(slot));
-    window.scrollTo(0, 0);
+    void import("./nextSeason").then((m) => {
+      m.initialWinter2027Screen(team, seed, calPref, (next) => newSeason(slot, next), () => nav.pickTeam(slot));
+      window.scrollTo(0, 0);
+    });
   },
   build(slot: number) {
-    builderScreen(() => nav.home(), (spec) => {
-      const seed = Math.floor(Math.random() * 1e6);
-      const calPref = loadPrefs().calendario ?? "corta";
-      newSeason(slot, buildInitial2027CustomSeason(spec, seed, calPref));
+    void import("./teamBuilder").then((m) => {
+      m.builderScreen(() => nav.home(), (spec) => {
+        const seed = Math.floor(Math.random() * 1e6);
+        const calPref = loadPrefs().calendario ?? "corta";
+        void import("./nextSeason").then((ns) => newSeason(slot, ns.buildInitial2027CustomSeason(spec, seed, calPref)));
+      });
+      window.scrollTo(0, 0);
     });
-    window.scrollTo(0, 0);
   },
   season() {
     const s = season;
     if (s?.gp) {
-      // gran premio suelto: el fin de semana, o el resultado si ya se corrió
-      if (s.rounds.length) {
-        const pick = gpPickOf(s);
-        gpDoneScreen(nav, s, () => startGp(pick), () => gpSetupScreen(nav, startGp, pick));
-        return;
-      }
-      if (!s.weekend) {
-        s.weekend = gpWeekend(s, circuitOf(s, s.calendar![0]), TEAMS);
-        saveSeason(s);
-      }
-      nav.weekend();
+      void import("./grandPrix").then((m) => {
+        if (season !== s) return;
+        // gran premio suelto: el fin de semana, o el resultado si ya se corrió
+        if (s.rounds.length) {
+          const pick = m.gpPickOf(s);
+          m.gpDoneScreen(nav, s, () => startGp(pick), () => m.gpSetupScreen(nav, startGp, pick));
+          return;
+        }
+        if (!s.weekend) {
+          s.weekend = m.gpWeekend(s, circuitOf(s, s.calendar![0]), TEAMS);
+          saveSeason(s);
+        }
+        nav.weekend();
+      });
       return;
     }
     // después de la carrera: la zona mixta y, si se corrió, el debrief (PLAN-PADDOCK-GP.md, fase 5)
@@ -278,7 +290,7 @@ const nav: Nav = {
     if (s) seasonScreen(nav, s); else nav.home();
     window.scrollTo(0, 0);
   },
-  gp() { gpSetupScreen(nav, startGp); },
+  gp() { void import("./grandPrix").then((m) => m.gpSetupScreen(nav, startGp)); },
   openGp() { nav.open(GP_SLOT); },
   nextSeason(next: SeasonState) { newSeason(getActiveSlot(), next); },
   preseason(sim = false) {
@@ -318,7 +330,7 @@ const nav: Nav = {
     const st = s.weekend!;
     const wk = new Weekend(st, getTrack(st.circuitId), TEAMS, s.playerTeam);
     // salir a medias: la sesión queda guardada y se retoma con «Reanudar»
-    void import("./sessionView").then((m) => m.sessionView(wk, kind, (sess) => finishSession(wk, kind, sess), snap, () => (kind === "TEST" ? nav.season() : nav.weekend())));
+    void import("./sessionView").then((m) => m.sessionView(wk, kind, (sess) => { void finishSession(wk, kind, sess); }, snap, () => (kind === "TEST" ? nav.season() : nav.weekend())));
   },
   scenarios() {
     // al volver, la parrilla vuelve a ser la de la partida activa
@@ -336,12 +348,12 @@ const nav: Nav = {
     ov.className = "simov";
     ov.innerHTML = `<div class="simbox"><span class="tab">Simulando</span><div class="bar"><b class="up">${esc(SESSION_NAMES[kind])}</b> · <span id="simp">0 %</span><div class="progress"><i id="simb" style="width:0"></i></div></div></div>`;
     document.body.appendChild(ov);
-    runToEnd(sess, wk, (p) => {
+    void import("./simulate").then((m) => m.runToEnd(sess, wk, (p) => {
       const pct = Math.round(Math.min(1, p) * 100);
       const a = ov.querySelector<HTMLElement>("#simp"), b = ov.querySelector<HTMLElement>("#simb");
       if (a) a.textContent = `${pct} %`;
       if (b) b.style.width = `${pct}%`;
-    }, () => { ov.remove(); finishSession(wk, kind, sess, true); });
+    }, () => { ov.remove(); void finishSession(wk, kind, sess, true); }));
   },
 };
 
@@ -359,10 +371,12 @@ void claimTab().then(initStore).then(() => {
     const eqP = TEAMS.find((x) => x.id === params.get("equipo")) ?? TEAMS[1];
     const gana = DRIVERS.findIndex((d) => d.team.id === eqP.id);
     const ids = [gana, ...DRIVERS.map((_, i) => i).filter((i) => i !== gana && i % 4 === 1)].slice(0, 3);
-    const rows = ids.map((id) => ({ id, status: "fin", laps: 50 })) as unknown as Parameters<typeof podiumHtml>[0];
     const gp = String(CIRCUITS[cid].gp);
-    document.getElementById("app")!.innerHTML = podiumHtml(rows, `Podio · ${gp}`, eqP.id);
-    montaPodio3d(rows, gp.replace("Gran Premio", "GP"), eqP.id, cid);
+    void import("./podium").then((m) => {
+      const rows = ids.map((id) => ({ id, status: "fin", laps: 50 })) as unknown as Parameters<typeof m.podiumHtml>[0];
+      document.getElementById("app")!.innerHTML = m.podiumHtml(rows, `Podio · ${gp}`, eqP.id);
+      m.montaPodio3d(rows, gp.replace("Gran Premio", "GP"), eqP.id, cid);
+    });
     return;
   }
   // Prueba de la presentación del coche 3D (bloque 8c): ?presentacion=prueba (&q=0|1|2, &equipo=<id>)
@@ -392,12 +406,14 @@ void claimTab().then(initStore).then(() => {
   if (params.get("reunion") === "prueba") {
     const t = TEAMS.find((x) => x.id === params.get("equipo")) ?? TEAMS[1];
     const cid = CIRCUITS[params.get("circuito") ?? ""] ? params.get("circuito")! : "bahrein";
-    const sp = gpSeason({ team: t.id, circuit: cid, sprint: false, tiempo: "seco" });
-    sp.seed = Number(params.get("semilla") ?? 7);
-    sp.weekend = gpWeekend(sp, CIRCUITS[cid], TEAMS);
-    sp.weekend.next = new Weekend(sp.weekend, getTrack(cid), TEAMS, t.id).sessions().indexOf("RACE");
-    const otra = () => location.reload();
-    void import("./reunion").then((rm) => rm.abrirReunion(sp, otra, otra, { prueba: true, modo: params.get("modo") === "2d" ? "2d" : undefined }));
+    void Promise.all([import("./grandPrix"), import("./reunion")]).then(([gp, rm]) => {
+      const sp = gp.gpSeason({ team: t.id, circuit: cid, sprint: false, tiempo: "seco" });
+      sp.seed = Number(params.get("semilla") ?? 7);
+      sp.weekend = gp.gpWeekend(sp, CIRCUITS[cid], TEAMS);
+      sp.weekend.next = new Weekend(sp.weekend, getTrack(cid), TEAMS, t.id).sessions().indexOf("RACE");
+      const otra = () => location.reload();
+      rm.abrirReunion(sp, otra, otra, { prueba: true, modo: params.get("modo") === "2d" ? "2d" : undefined });
+    });
     return;
   }
   // Prueba de la rueda de prensa del jueves (PLAN-PADDOCK-GP.md, fase 4): ?rueda=prueba (&equipo=<id>, &circuito=<id>,
@@ -405,17 +421,17 @@ void claimTab().then(initStore).then(() => {
   if (params.get("rueda") === "prueba") {
     const t = TEAMS.find((x) => x.id === params.get("equipo")) ?? TEAMS[1];
     const cid = CIRCUITS[params.get("circuito") ?? ""] ? params.get("circuito")! : "monza";
-    const sp = gpSeason({ team: t.id, circuit: cid, sprint: false, tiempo: "seco" });
-    sp.gp = undefined;
-    sp.round = 2;
-    sp.seed = Number(params.get("semilla") ?? 7);
-    sp.weekend = gpWeekend(sp, CIRCUITS[cid], TEAMS);
-    sp.weekend.next = 0;
-    sp.weekend.preseason = false;
-    void import("../sim/anclas").then((an) => {
+    void Promise.all([import("./grandPrix"), import("../sim/anclas"), import("./ruedaPrensa")]).then(([gp, an, rm]) => {
+      const sp = gp.gpSeason({ team: t.id, circuit: cid, sprint: false, tiempo: "seco" });
+      sp.gp = undefined;
+      sp.round = 2;
+      sp.seed = Number(params.get("semilla") ?? 7);
+      sp.weekend = gp.gpWeekend(sp, CIRCUITS[cid], TEAMS);
+      sp.weekend.next = 0;
+      sp.weekend.preseason = false;
       sp.cronica = an.cronicaDePrueba(t, TEAMS);
       const otra = () => location.reload();
-      void import("./ruedaPrensa").then((rm) => rm.abrirRuedaPrensa(sp, otra, { prueba: true, modo: params.get("modo") === "2d" ? "2d" : undefined }));
+      rm.abrirRuedaPrensa(sp, otra, { prueba: true, modo: params.get("modo") === "2d" ? "2d" : undefined });
     });
     return;
   }
@@ -424,28 +440,28 @@ void claimTab().then(initStore).then(() => {
   if (params.get("trascarrera") === "prueba") {
     const t = TEAMS.find((x) => x.id === params.get("equipo")) ?? TEAMS[1];
     const cid = CIRCUITS[params.get("circuito") ?? ""] ? params.get("circuito")! : "monza";
-    const sp = gpSeason({ team: t.id, circuit: cid, sprint: false, tiempo: "seco" });
-    sp.gp = undefined;
-    sp.round = 3;
-    sp.seed = Number(params.get("semilla") ?? 7);
-    sp.weekend = null;
-    void Promise.all([import("../sim/anclas"), import("../sim/despuesCarrera")]).then(([an, dc]) => {
+    void Promise.all([import("./grandPrix"), import("../sim/anclas"), import("../sim/despuesCarrera"), import("./despuesCarrera")]).then(([gp, an, dc, dc2]) => {
+      const sp = gp.gpSeason({ team: t.id, circuit: cid, sprint: false, tiempo: "seco" });
+      sp.gp = undefined;
+      sp.round = 3;
+      sp.seed = Number(params.get("semilla") ?? 7);
+      sp.weekend = null;
       sp.cronica = an.cronicaDePrueba(t, TEAMS);
       sp.trasCarrera = dc.trasCarreraDePrueba(t, TEAMS, 2, cid, params.get("simulada") === "1");
-      void import("./despuesCarrera").then((dc2) => dc2.abrirTrasCarrera(sp, () => location.reload(), { prueba: true, modo: params.get("modo") === "2d" ? "2d" : undefined }));
+      dc2.abrirTrasCarrera(sp, () => location.reload(), { prueba: true, modo: params.get("modo") === "2d" ? "2d" : undefined });
     });
     return;
   }
   // Prueba de la fábrica 3D (PLAN-PADDOCK-GP.md, fase 6): ?fabrica=prueba (&equipo=<id>, &modo=2d)
   if (params.get("fabrica") === "prueba") {
     const t = TEAMS.find((x) => x.id === params.get("equipo")) ?? TEAMS[1];
-    const sp = gpSeason({ team: t.id, circuit: "monza", sprint: false, tiempo: "seco" });
-    sp.gp = undefined;
-    sp.dev = { budget: 35, parts: [] };
-    void import("../sim/anclas").then((an) => {
+    void Promise.all([import("./grandPrix"), import("../sim/anclas"), import("./fabrica")]).then(([gp, an, fb]) => {
+      const sp = gp.gpSeason({ team: t.id, circuit: "monza", sprint: false, tiempo: "seco" });
+      sp.gp = undefined;
+      sp.dev = { budget: 35, parts: [] };
       sp.cronica = an.cronicaDePrueba(t, TEAMS);
       const otra = () => location.reload();
-      void import("./fabrica").then((fb) => fb.abrirFabrica(nav, sp, otra, { prueba: true, modo: params.get("modo") === "2d" ? "2d" : undefined }));
+      fb.abrirFabrica(nav, sp, otra, { prueba: true, modo: params.get("modo") === "2d" ? "2d" : undefined });
     });
     return;
   }

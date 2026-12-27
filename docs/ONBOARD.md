@@ -68,3 +68,5 @@ Pendiente en teléfonos físicos comprobar la legibilidad junto a la interfaz de
 Tras el ajuste de tamaño se verificaron los reflejos en ambas orientaciones. En calidad 2 hubo ocho tirantes activos para dos coches. En calidad 0 hubo cero. Pasaron los tipos, los cinco archivos de pruebas específicas (entorno, a bordo, monoplaza, clima visual y contacto con el terreno) y la compilación. Vite mantiene el aviso sobre paquetes grandes.
 
 La suite general terminó con 89 pruebas superadas y ninguna omitida. Se inició en f4093e3, antes del ajuste de legibilidad y humedad de 7c4cd8a. Las comprobaciones específicas y las capturas finales se realizaron con ese ajuste incluido.
+
+Al integrar la PR 414 con la optimización de audio de la PR 411 se conservó la creación diferida de los efectos. Chromium verificó la transición a bordo y la posición estéreo de tres motores y un piano. Pasaron de nuevo los tipos, los cinco archivos de pruebas específicas y la compilación.

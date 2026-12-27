@@ -174,7 +174,7 @@ export function applyNomination(cs?: readonly string[] | null, inter?: string | 
  */
 export const DESGASTE_2027 = 1.4;
 /** Desgaste por vuelta de referencia de un compuesto (el de la ficha, con el de 2027 en los de seco). */
-export const baseWear = (c: Compound) => COMPOUNDS[c].wear * (DRY.includes(c) ? DESGASTE_2027 : 1);
+export const baseWear = (c: Compound) => COMPOUNDS[c].wear * (c === "S" || c === "M" || c === "H" ? DESGASTE_2027 : 1);
 
 /** Lo que se enseña junto al nombre: el compuesto de Pirelli de un slick (C1 … C6) o la especificación del intermedio. */
 export const compoundTag = (c: Compound): string | undefined => COMPOUNDS[c].pirelli ?? COMPOUNDS[c].variante;
@@ -266,20 +266,29 @@ export function axleGrip(c: Compound, a: Axle): number {
   const dc = Math.min(0, d + sp.window * 0.5);
   // por debajo, hasta un 11 % con la carcasa 60 °C fría; con 0,075 en vez de 0,05 el duro casi no se usaba en
   // Shanghái, Suzuka, Spa ni Las Vegas (el tren delantero va en casi todas las pistas 20-30 °C por debajo de su ventana)
-  const fT = d < 0 ? 1 - COLD_LOSS * Math.min(2.2, Math.pow(-dc / 30, 2)) : 1 - 0.05 * Math.min(2.5, Math.pow(dh / 30, 2));
+  let fT: number;
+  if (d < 0) {
+    const x = -dc / 30;
+    fT = 1 - COLD_LOSS * Math.min(2.2, x * x);
+  } else {
+    const x = dh / 30;
+    fT = 1 - 0.05 * Math.min(2.5, x * x);
+  }
   const ds = a.tSurf - (sp.opt + 25);
   const fS = ds > 0 ? 1 - Math.min(0.03, ds * 0.0012) : 1;
   return sp.base * fT * fS * wearGrip(c, a.wear) * (1 - 0.03 * a.grain) * (1 - 0.045 * a.blister);
 }
 
 export function waterGrip(c: Compound, water: number): number {
-  return interp(COMPOUNDS[c].water, water);
+  const table = COMPOUNDS[c].water;
+  if (water <= 0) return table[0][1];
+  return interp(table, water);
 }
 
 /** Adherencia del coche: manda el eje peor, pero no del todo. */
 export function setGrip(t: TyreSet, water: number): number {
   const f = axleGrip(t.c, t.F), r = axleGrip(t.c, t.R);
-  const g = 0.5 * Math.min(f, r) + 0.25 * (f + r);
+  const g = 0.5 * (f < r ? f : r) + 0.25 * (f + r);
   const punct = t.punctured ? 0.55 : 1;
   return g * waterGrip(t.c, water) * (1 - 0.006 * t.flatSpot) * punct;
 }
@@ -297,10 +306,13 @@ export function waterWear(c: Compound, water: number): number {
 export function wearGrip(c: Compound, wear: number): number {
   const sp = COMPOUNDS[c];
   // las primeras vueltas apenas cuestan (la goma de la superficie se rueda): un juego poco usado vale casi como nuevo
-  let f = 1 - sp.slope * Math.max(0, wear - SCRUB);
+  let f = 1 - sp.slope * (wear > SCRUB ? wear - SCRUB : 0);
   // pasado el precipicio la goma se va deprisa, pero sin desplomarse de golpe: hasta un 12 % más con la lona a la vista
-  if (wear > sp.cliff) f -= CLIFF_LOSS * Math.pow((Math.min(1, wear) - sp.cliff) / (1 - sp.cliff), 2);
-  return Math.max(0.6, f);
+  if (wear > sp.cliff) {
+    const u = (wear < 1 ? wear - sp.cliff : 1 - sp.cliff) / (1 - sp.cliff);
+    f -= CLIFF_LOSS * u * u;
+  }
+  return f > 0.6 ? f : 0.6;
 }
 const CLIFF_LOSS = 0.12;
 /** Desgaste que no cuesta agarre: ~2 vueltas de un medio. */
@@ -385,6 +397,10 @@ export interface TyreEnv {
   slideR?: number;
   /** Cómo trata el piloto los neumáticos: 1 = media; menos, más fino; más, más brusco. */
   rough?: number;
+  /** Raíz precalculada de rough (si la pasa el motor). */
+  sqrtRough?: number;
+  /** Factor de ritmo precalculado (Math.pow(push, 1.3), si lo pasa el motor). */
+  pushPow?: number;
 }
 
 /** Cómo trata los neumáticos un piloto (atributo «neumáticos»): 1 = media; uno fino (95) desliza un ~20 % menos. */
@@ -416,19 +432,20 @@ const BLISTER_GEN = 0.0009;
 export function updateSet(t: TyreSet, env: TyreEnv, dt: number, lapRef: number, hidden: HiddenTyre): void {
   const sp = COMPOUNDS[t.c];
   const isDry = t.c === "S" || t.c === "M" || t.c === "H";
-  const wet = Math.min(1, env.water / 0.8);
+  const water = env.water;
+  const wet = water > 0 ? (water < 0.8 ? water / 0.8 : 1) : 0;
   // en pista verde la goma no "engancha" en el asfalto: el neumático desliza más y se rasga más
   const green = 1 + 1.6 * (1 - clamp(env.rubber ?? 1, 0, 1));
   // con agua la banda desliza sobre una película que la lubrica: no se rasga
-  const dry = Math.max(0, 1 - env.water / 0.25);
+  const dry = water < 0.25 ? (water > 0 ? 1 - water / 0.25 : 1) : 0;
   const rough = env.rough ?? 1;
-  const sqrtRough = Math.sqrt(rough);
+  const sqrtRough = env.sqrtRough ?? Math.sqrt(rough);
   const trackHeatW = isDry ? clamp(1 + (env.trackT - 34) * 0.013, 0.74, 1.35) : 1;
-  const waterW = waterWear(t.c, env.water);
-  const bWear = baseWear(t.c);
-  const gT = grainT(t.c);
-  const bT = blisterT(t.c);
-  const pushPow = Math.pow(env.push, 1.6);
+  const waterW = isDry && water <= 0 ? 1 : waterWear(t.c, water);
+  const bWear = sp.wear * (isDry ? DESGASTE_2027 : 1);
+  const gT = (isDry ? COMPOUNDS.M.opt : sp.opt) - 12;
+  const bT = sp.opt + sp.window + 22;
+  const pushPow = env.pushPow ?? Math.pow(env.push, 1.6);
   const commonRate = (bWear * hidden.wearMult[t.c] * env.abrasiveness * env.carWear * pushPow * trackHeatW * waterW) / lapRef;
   const pushWarm = 0.45 * (env.push - 1);
   const pushSurf = 35 * (env.push - 1);
