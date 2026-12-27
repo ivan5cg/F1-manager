@@ -1,6 +1,6 @@
 # Plan de optimización · Motor, bucle de UI, persistencia y arranque
 
-> **Estado:** Completado en la rama `mejora/optimizacion-motor-y-ui` (PR abierta, sin fusionar en `main`).
+> **Estado:** Ronda 1 fusionada en `main` (PR #411). Ronda 2 completada en la rama `mejora/optimizacion-ronda-2` (PR abierta, sin fusionar en `main`).
 > **Fecha:** 27 de diciembre de 2026.
 
 ## Objetivo y ámbito
@@ -159,4 +159,59 @@ Chunks asíncronos extraídos del arranque inicial (**65,72 KB** minificados):
 - `bash scripts/check.sh`: **OK** (`tipos`, `tests-rapidos`, `herramientas`, `circuitos`; tests de Python omitidos por no estar instalados los paquetes de reconstrucción).
 - `npm test` (completo en dos tramos por límite de 10 min del entorno): **420/420 OK** (`337/337` en `banco-1..4` hasta `sonda-adelantamientos` + `83/83` en `temporada-real-1..2`, `temporada`, `toques-danos`, `trazada-3d`, `unidad`, `visuales-json`).
 - `npm run build`: **OK** (37,02 s).
+- `git diff --stat main`: **0 archivos tocados** de 3D, `src/paddock/`, `data/visuales/`, `data/tramos/`, `data/pilotos-aspecto.json`, `public/assets/` o `vite.config.ts`.
+
+---
+
+## Ronda 2 · Desacoplo de arranque, motor y HUD
+
+> **Rama:** `mejora/optimizacion-ronda-2` (creada desde `main` tras la fusión de la PR #411 en `afcca4c`).
+
+### Resumen de cambios
+
+- **Fase 1 · Desacoplo del motor, las 7 salas y `carrera.css` del arranque (`21669a3`):**
+  - Módulos ligeros extraídos: `src/sim/sessionMeta.ts`, `src/sim/knowledge.ts` y `src/sim/weekendInfo.ts` (`Weekend` extiende `WeekendInfo`; `strategy.ts` y `session.ts` reexportan para compatibilidad).
+  - `necesitaReunion` movido a `src/ui/temporadaMeta.ts`; `sancionesPendientes` y `nextSteps` movidos a `src/ui/salas/comun.ts` con importaciones dinámicas de `summary` y `prensa`.
+  - `src/ui/salas/barra.ts` elimina las 7 importaciones estáticas de salas y carga cada sala bajo demanda devolviendo un `SalaHandle`.
+  - `carrera.css` movido de `src/ui/main.ts` a `src/ui/sessionView.ts` (se descarga solo al abrir una sesión).
+  - `src/ui/main.ts` carga dinámicamente `weekend`, `longRunsPanel` y `sessionsOf` (ruta de prueba).
+- **Fase 2 · Motor de simulación (`9aae0b8`):**
+  - `src/sim/tyres.ts`: tabla `BLISTER_T` actualizada en `applyNomination()`, helpers `wearGripSp`/`axleGripSp`, una sola consulta a `COMPOUNDS[t.c]` en `setGrip()` y desenrollado del bucle delantero/trasero en `updateSet()` manteniendo el orden exacto en coma flotante.
+  - `src/sim/weather.ts`: nueva `rainAtBatch()` con ruta rápida en seco y constantes precalculadas por célula.
+  - `src/sim/session.ts` y `src/sim/snapshot.ts`: tablas planas precalculadas en el constructor (`_isMo`, `_activeAero`, `_msMoScale`, `_msXKm`, `_msYKm`, `_msRain`, `_carMsPace`, `_carBasePower`, `_carMoralK`, `_carBallast`, `_carAireSucio`, `_fuelHalfMass`, caché de goma `_rubCached`/`_rubGrip`, caché de reglaje en seco `_carHasSu`/`_carSu*0` y caché plano de 2 ranuras sin asignaciones en mojado `_suWk0`/`_suV0`/`_suWk1`/`_suV1`), todos añadidos a `SKIP_SESS`. Uso de `_isRace` en `step()`, `rainAtBatch` en `_syncRain()`/`updateWater()`, `BLISTER_T` y `msIndexAt` inlineado en `moveCar()`.
+- **Fase 3 · HUD en directo (`e54139c`):**
+  - `src/ui/sessionView.ts`: referencias DOM cacheadas al montar la vista (`mainEl`, `gpkEl`, `gpvEl`, `navsesEl`, `hudflagEl`, `vlinEl`, `tvmsgEl`, `drvchipsEl`, `bighudEl`, `minitowerEl`, `bigbarEl`) y `cardEls` (`Map<number, HTMLElement>`) para las tarjetas de piloto.
+  - Reutilización del orden `ord = rows.map((r) => r.car)` calculado una sola vez por tick de UI entre `renderTop(ord)`, `renderVueltas(ord)`, `renderBigHud(ord)` (sin crear `Set` ni llamar a `ord.indexOf`) y `renderDrivers(ord)`.
+  - En `renderTop()`: ángulo de la flecha del viento cuantizado a grados enteros, `tRub` izado fuera de `gripOf`, ruta rápida en seco (`wMax === 0` llama una sola vez a `gripOf(0)`) y pasada única por sectores en mojado.
+
+### Simulación y serialización — Ronda 2 (`seed = 42`, `year = 2027`, determinismo 5/5 `OK`)
+
+| Escenario | Base R2 | Final R2 | Mejora R2 | µs/paso (antes → después) | `buildTrack` (antes → después) | `snapshot` (antes → después) | Huella SHA-256 |
+|---|---:|---:|---:|---:|---:|---:|---|
+| `spa-race-dry` | 11 257,2 ms | **10 698,8 ms** | **−5,0 %** | 115,59 → 109,85 | 87,68 → 93,92 ms | 12,54 → 14,42 ms | `afd4f92148c2` (OK) |
+| `monaco-race-dry` | 12 814,5 ms | **11 793,8 ms** | **−8,0 %** | 100,04 → 92,07 | 63,90 → 74,00 ms | 9,82 → 9,85 ms | `7599ef272cfd` (OK) |
+| `spa-race-wet` | 13 037,6 ms | **9 315,0 ms** | **−28,6 %** | 131,09 → 93,66 | 21,48 → 20,93 ms | 19,50 → 13,37 ms | `a37fdb964fc9` (OK) |
+| `spa-quali` | 4 299,5 ms | **3 531,9 ms** | **−17,9 %** | 49,78 → 40,89 | 29,51 → 28,25 ms | 8,24 → 8,16 ms | `61ef21d56e60` (OK) |
+| `spa-fp1` | 7 018,9 ms | **6 670,7 ms** | **−5,0 %** | 90,55 → 86,06 | 19,76 → 19,40 ms | 14,06 → 14,03 ms | `22fe032083f3` (OK) |
+| **Total 5 escenarios** | **48 427,7 ms** | **42 010,2 ms** | **−13,3 %** | — | — | — | **5/5 bit-exact** |
+
+> `steps`, `rAvg`, `rMax` y `snapKB` coincidieron bit a bit con la base de la ronda 2 (`afcca4c`) en los 5 escenarios.
+
+### Carga inicial de `dist/index.html` — Ronda 2 (`npm run build`, KiB)
+
+| Recurso | Después R1 | Después R2 | Diferencia vs R1 |
+|---|---:|---:|---:|
+| `assets/main-*.js` | 243,82 KB | **122,29 KB** | **−121,53 KB (−49,8 %)** |
+| `assets/reconstruidos-*.js` | 851,63 KB | **682,05 KB** | **−169,58 KB (−19,9 %)** |
+| `assets/store-*.js` | 17,97 KB | 17,97 KB | 0 KB |
+| `assets/gente-*.js` | 3,39 KB | 3,39 KB | 0 KB |
+| **Total JS inicial** | **1 116,81 KB** | **825,71 KB** | **−291,10 KB (−26,1 %)** |
+| `assets/main-*.css` | 181,50 KB | **156,97 KB** | **−24,53 KB (−13,5 %)** |
+
+> Frente a la línea base original antes de la ronda 1 (`1 171,41 KB` JS y `181,50 KB` CSS), el paquete inicial acumula **−345,70 KB (−29,5 %)** de JS y **−24,53 KB (−13,5 %)** de CSS (`sessionView-sf6b6fVL.css`, `24,53 KB`, se descarga bajo demanda al entrar en una sesión).
+
+### Comprobaciones y pruebas — Ronda 2
+- `bash scripts/check.sh`: **OK** (`tipos`, `tests-rapidos`, `herramientas`, `circuitos`; tests de Python omitidos por no estar instalados los paquetes de reconstrucción).
+- `npm test` (ejecución completa única): **628/628 OK** (48 suites, 0 fallos, `410,8 s`).
+- `npm run build`: **OK** (`27,01 s`).
 - `git diff --stat main`: **0 archivos tocados** de 3D, `src/paddock/`, `data/visuales/`, `data/tramos/`, `data/pilotos-aspecto.json`, `public/assets/` o `vite.config.ts`.
