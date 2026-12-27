@@ -34,6 +34,7 @@ import { aroEquipo, BRANDS, FONT, SECOND, MATTE_TEAMS, collect, skin, carGeometr
 import { gearFor, rpmFor } from "./audio";
 import { helmetDesign } from "./visual";
 import { getTrackVisual } from "./trackVisuals";
+import { avisoCoche, cargaRueda, estadoGoma, pulsacionLeva } from "./map3d/detalleAbordo";
 import { aficiones, animacionGrada, avanceComisario, exposicion, puestoAsistencia, sombraEn } from "./map3d/ambienteCircuito";
 import { tuneles } from "./trackVisualsSchema";
 import { LANDMARKS, buildLandmarkPlaceholder } from "./landmarks";
@@ -492,17 +493,26 @@ const STEER_GEO = steerGeometry(), TORSO_GEO = driverTorsoGeometry();
 const STEER_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.15 });
 STEER_MAT.onBeforeCompile = (sh) => {
   sh.vertexShader = sh.vertexShader
-    .replace("#include <common>", "#include <common>\nattribute float aPart; attribute float aDireccion; varying float vPart; varying vec3 vLP;")
+    .replace("#include <common>", "#include <common>\nattribute float aPart; attribute vec2 aDireccion; varying float vPart; varying vec3 vLP;")
     .replace("#include <beginnormal_vertex>", `#include <beginnormal_vertex>
       // El puño sigue al aro. El hombro queda anclado al asiento.
-      float correccion = -aDireccion * smoothstep(0.09, 0.54, -position.x);
+      float correccion = -aDireccion.x * smoothstep(0.09, 0.54, -position.x);
       float csBrazo = cos(correccion), snBrazo = sin(correccion);
       mat2 brazo = mat2(csBrazo, snBrazo, -snBrazo, csBrazo);
       objectNormal.yz = brazo * objectNormal.yz;`)
     .replace("#include <begin_vertex>", `#include <begin_vertex>
-      transformed.yz = brazo * transformed.yz;`)
+      transformed.yz = brazo * transformed.yz;
+      float tiro = max(0.0, sign(position.z) * aDireccion.y);
+      if (aPart > 4.5) {
+        float flexion = smoothstep(-0.02, 0.032, position.x) * tiro;
+        transformed.x -= flexion * (aPart < 5.5 ? 0.010 : 0.007);
+        transformed.z -= sign(position.z) * flexion * 0.014;
+        transformed.y -= flexion * 0.006;
+      } else if (aPart > 3.5 && position.y > -0.01) {
+        transformed.x -= 0.008 * tiro * smoothstep(0.05, 0.104, abs(position.z));
+      }`)
     .replace("#include <color_vertex>", `#include <color_vertex>
-      vPart = aPart; vLP = position;
+      vPart = aPart > 4.5 ? 0.0 : aPart; vLP = position;
       float isSuit = step(0.5, aPart) * (1.0 - step(1.5, aPart));
       #ifdef USE_INSTANCING_COLOR
         vColor.rgb = mix(color.rgb, color.rgb * instanceColor.rgb, isSuit);
@@ -591,13 +601,14 @@ function drawMirrors(p, list) {
   const curva = clamp(((_tp.x - p.px) * p.sx + (_tp.z - p.pz) * p.sz + p.l0) * 1.45, -26, 26);
   for (const side of [0, 1]) {
     const ox = side * 128, isR = side === 1;
-    let closeCar = null, closeD = 42, closeLat = 0;
+    let closeCar = null, closeD = 42, closeLat = 0, rumbo = 0;
     for (const o of list) {
       if (o === p || o.c.loc !== "track" || o.enBoxes !== p.enBoxes || mod(p.s - o.s, T.L) > 48) continue;
       const dx = o.px - p.px, dz = o.pz - p.pz;
       const atras = -(dx * p.fx + dz * p.fz), lado = dx * p.sx + dz * p.sz;
       if (atras < closeD && enEspejo(atras, lado, isR)) {
         closeCar = o.c; closeD = atras; closeLat = lado;
+        rumbo = clamp(o.fx * p.sx + o.fz * p.sz, -0.5, 0.5);
       }
     }
     // fondo: cielo arriba + asfalto en perspectiva con líneas blancas de borde y brillo suave de espejo
@@ -623,6 +634,12 @@ function drawMirrors(p, list) {
       const rel = clamp((closeLat - (isR ? 1 : -1)) / (3 + closeD * 0.24), -1, 1);
       const cx = ox + 64 + rel * 31, cy = H * (0.58 + 0.18 * prox);
       const bw = 5 + 48 * prox, bh = 2 + 19 * prox;
+      g.save();
+      g.beginPath(); g.rect(ox + 2, 2, 124, H - 4); g.clip();
+      g.fillStyle = "rgba(0,0,0,0.42)";
+      g.beginPath(); g.ellipse(cx, cy + bh * 0.38, bw * 0.62, bh * 0.19, 0, 0, Math.PI * 2); g.fill();
+      // En curva el morro se desplaza respecto al alerón trasero.
+      g.transform(1, 0, rumbo, 1, -rumbo * cy, 0);
       // alerón delantero y morro del rival con su color de escudería
       g.fillStyle = "#14161a";
       g.fillRect(cx - bw * 0.56, cy + bh * 0.15, bw * 1.12, Math.max(2, bh * 0.28));
@@ -643,6 +660,19 @@ function drawMirrors(p, list) {
       g.fillStyle = "#0e1014";
       g.fillRect(cx - bw * 0.48, cy - bh * 0.25, Math.max(3, bw * 0.16), bh * 0.6);
       g.fillRect(cx + bw * 0.32, cy - bh * 0.25, Math.max(3, bw * 0.16), bh * 0.6);
+      if (bw > 13) {
+        g.fillStyle = closeCar.team?.librea?.color2 || "#ededed";
+        g.fillRect(cx - bw * 0.4, cy - bh * 0.56, bw * 0.8, 1);
+        g.fillRect(cx - bw * 0.05, cy - bh * 0.18, bw * 0.1, bh * 0.47);
+        g.fillStyle = "#7b98ac";
+        g.fillRect(cx - bw * 0.08, cy - bh * 0.42, bw * 0.16, 1);
+        g.strokeStyle = "#26282b"; g.lineWidth = 1;
+        for (const lado of [-1, 1]) {
+          g.beginPath(); g.moveTo(cx + lado * bw * 0.1, cy);
+          g.lineTo(cx + lado * bw * 0.38, cy - bh * 0.16); g.stroke();
+        }
+      }
+      g.restore();
       // destello rojo/alerta cuando rueda muy pegado (< 10 m)
       if (closeD < 10) {
         const glowA = clamp((10 - closeD) / 8, 0.25, 0.85);
@@ -667,10 +697,9 @@ let carLoCur = CAR_LO, extCarLoGeo = null;
 // a bordo, el volante del coche seguido algo más grande que el real: en móvil la pantalla se lee mejor
 const DASH_K = 1.25;
 const mTilt = new THREE.Matrix4().makeRotationZ(-0.24);
-function drawDash(c, nowMs) {
-  const g = dashCtx, W = 384, H = 216;
-  dashGear = c.v < 1 ? 1 : gearFor(c.v, dashGear);
-  const rpm = c.v < 1 ? 4200 : rpmFor(c.v, dashGear);
+let saltoMarcha = 0, edadMarcha = 1;
+function drawDash(c, nowMs, velocidad, aviso) {
+  const rpm = velocidad < 1 ? 4200 : rpmFor(velocidad, dashGear);
   const rpmFrac = clamp((rpm - 7400) / 4800, 0, 1);
   const leds = Math.round(rpmFrac * 15);
   const shiftBlink = rpmFrac > 0.94 && (Math.floor(nowMs / 90) % 2 === 0);
@@ -728,26 +757,34 @@ function drawDash(c, nowMs) {
   }
   // marcha central grande y nítida
   g.fillStyle = "#ffffff"; g.font = `900 96px ${FONT}`; g.textAlign = "center";
-  g.fillText(c.v < 1 ? "N" : String(dashGear), W * 0.5, 86);
+  g.fillText(velocidad < 1 ? "N" : String(dashGear), W * 0.5, 86);
   // velocidad abajo izquierda
   g.textAlign = "left"; g.font = `700 17px ${FONT}`; g.fillStyle = "#8a94a6";
   g.fillText("KM/H", 30, 154);
   g.fillStyle = "#ffffff"; g.font = `900 44px ${FONT}`;
-  g.fillText(String(Math.round((c.v || 0) * 3.6)), 28, 186);
-  // ERS y barra de despliegue abajo derecha
-  const soc = Math.round(clamp((c.soc ?? 0) / 4, 0, 1) * 100);
-  const ersM = c.ers ?? 1;
-  const ersCol = ersM === 0 ? "#ffd426" : ersM >= 2 ? "#35d4ff" : soc < 20 ? "#ffd84a" : "#2ce862";
-  const ersLbl = ersM === 0 ? "CARGA" : ersM >= 3 ? "ATAQ" : ersM === 2 ? "DESP" : "ERS";
-  g.textAlign = "right"; g.font = `700 16px ${FONT}`; g.fillStyle = ersCol;
-  g.fillText(ersLbl, W - 110, 154);
-  g.font = `900 32px ${FONT}`; g.fillStyle = ersCol;
-  g.fillText(`${soc}%`, W - 28, 156);
-  // barra segmentada de 10 celdas de batería ERS
-  const bx0 = W - 154, bw = 126, segs = 10, filled = Math.round((soc / 100) * segs);
-  for (let s = 0; s < segs; s++) {
-    g.fillStyle = s < filled ? ersCol : "#1b2330";
-    g.fillRect(bx0 + s * (bw / segs), 178, bw / segs - 3, 18);
+  g.fillText(String(Math.round((velocidad || 0) * 3.6)), 28, 186);
+  // Régimen estimado con la misma curva que usa el motor de sonido.
+  g.textAlign = "center"; g.font = `900 23px ${FONT}`; g.fillStyle = "#ebf2ff";
+  g.fillText(String(Math.round(rpm / 10) * 10), 176, 157);
+  g.font = `700 15px ${FONT}`; g.fillStyle = "#96a6bc"; g.fillText("RPM", 176, 184);
+  if (!sess.era || sess.era.ers > 0) {
+    const soc = Math.round(clamp((c.soc ?? 0) / 4, 0, 1) * 100);
+    const ersM = c.ers ?? 1;
+    const ersCol = ersM === 0 ? "#ffd426" : ersM >= 2 ? "#35d4ff" : soc < 20 ? "#ffd84a" : "#2ce862";
+    const ersLbl = ersM === 0 ? "CARGA" : ersM >= 3 ? "ATAQ" : ersM === 2 ? "DESP" : "ERS";
+    g.textAlign = "right"; g.font = `700 16px ${FONT}`; g.fillStyle = ersCol;
+    g.fillText(ersLbl, W - 110, 154);
+    g.font = `900 32px ${FONT}`; g.fillStyle = ersCol;
+    g.fillText(`${soc}%`, W - 28, 156);
+    // barra segmentada de 10 celdas de batería ERS
+    const bx0 = W - 154, bw = 126, segs = 10, filled = Math.round((soc / 100) * segs);
+    for (let s = 0; s < segs; s++) {
+      g.fillStyle = s < filled ? ersCol : "#1b2330";
+      g.fillRect(bx0 + s * (bw / segs), 178, bw / segs - 3, 18);
+    }
+  } else {
+    g.textAlign = "right"; g.font = `900 23px ${FONT}`; g.fillStyle = "#ebf2ff";
+    g.fillText("V" + lapN, W - 30, 170);
   }
   // badge superior derecho: bandera, boxes o modo aero (MO / X / Z / DRS)
   const aeroBadge = sess.era?.activeAero
@@ -757,7 +794,7 @@ function drawDash(c, nowMs) {
     : fl === "sc" || fl === "sc_in" ? ["SC", "#ffd84a", "#000"]
     : fl === "vsc" ? ["VSC", "#ffd84a", "#000"]
     : c.loc === "pit" || c.loc === "lane_in" || c.loc === "lane_out" ? ["PIT", "#eef0f2", "#000"]
-    : aeroBadge;
+    : aviso ? [aviso, "#ffad38", "#16100a"] : aeroBadge;
   if (badge) {
     g.fillStyle = badge[1];
     g.beginPath(); g.roundRect(W - 94, 44, 66, 34, 5); g.fill();
@@ -5284,8 +5321,8 @@ function buildWorld() {
   const wheelFxL = new THREE.InstancedBufferAttribute(new Float32Array(NC * 4 * 4), 4).setUsage(THREE.DynamicDrawUsage);
   WHEEL_GEO.setAttribute("aBrake", brakeH); WHEEL_GEO.setAttribute("aWheelFx", wheelFxH);
   WHEEL_LO.setAttribute("aBrake", brakeL); WHEEL_LO.setAttribute("aWheelFx", wheelFxL);
-  STEER_GEO.setAttribute("aDireccion", new THREE.InstancedBufferAttribute(new Float32Array(NC), 1));
-  TORSO_GEO.setAttribute("aDireccion", new THREE.InstancedBufferAttribute(new Float32Array(NC), 1));
+  STEER_GEO.setAttribute("aDireccion", new THREE.InstancedBufferAttribute(new Float32Array(NC * 2), 2));
+  TORSO_GEO.setAttribute("aDireccion", new THREE.InstancedBufferAttribute(new Float32Array(NC * 2), 2));
   const steer = inst(STEER_GEO, STEER_MAT, NC, 10);
   const torso = inst(TORSO_GEO, STEER_MAT, NC, 10);
   const crewS = inst(crewAttr(CREW_BODY_GEO.clone(), NC * 20, 0xe2e4e8, true), CREW_ANIM_MAT, NC * 20, 10), crewC = inst(crewAttr(CREW_CROUCH.clone(), NC * 4, 0xe2e4e8), CREW_MAT, NC * 4, 10), jacks = inst(JACK_GEO, JACK_MAT, NC * 2, 10);
@@ -6375,6 +6412,7 @@ function scanEvents() {
         id: c.id,
         otro: e.other,
         color: c.team.color,
+        ala: clamp(Math.max(c.wing || 0, otro?.wing || 0) / 0.025, 0, 1),
         fuerza: e.choque ? 1.35 : e.code === "carambola" ? 1.15 : 1.0,
         humoT: -1,
       });
@@ -7787,7 +7825,7 @@ function pintarToques(t, W, k) {
       sample(m, _cq); sitioCoche(T, m, l * W / W_REAL, _sit);
       const suelo = _cq.y + cotaPeralte(l, W_REAL * arrAt(T.wr, m), arrAt(T.bank, m));
       m4.makeRotationY(6.28 * (h + avance * u)).multiply(mS.makeRotationZ(6.28 * f))
-        .scale(_ws.set(tam, tam * 0.6, tam)).setPosition(_sit.x, suelo + 0.04 + y * k, _sit.z);
+        .scale(_ws.set(tam * (j === 0 ? 1 + 1.8 * r.ala : 1), tam * 0.6, tam)).setPosition(_sit.x, suelo + 0.04 + y * k, _sit.z);
       debris.setMatrixAt(cs.d, m4); debris.setColorAt(cs.d++, _c3.set(j % 3 ? 0x1b1c20 : r.color));
     }
     if (edad >= 0.85) continue;
@@ -8340,7 +8378,7 @@ function draw3d(dt, now) {
   U.uHeadYaw.value = isOnboardMode && !!fcDash ? clamp(-obLookLat * 0.09, -0.26, 0.26) : 0;
   for (const p of list) {
     const c = p.c;
-    const vCar = replay ? (p.vDib ?? 0) : (c.v ?? 0);
+    const vCar = p.vDib ?? 0;
     const onTrack = replay ? (p.enPista ?? (p.enBoxes ? 0 : 1)) : (c.loc === "track" ? 1 : 0);
     const wingDmg = replay ? (p.wing ?? 0) : c.wing;
     // base del coche: delante, lado y arriba, con cabeceo al frenar o acelerar y balanceo en curva
@@ -8391,7 +8429,7 @@ function draw3d(dt, now) {
     p.brk = p.brk === undefined ? brkT : p.brk + (brkT - p.brk) * (1 - Math.exp(-dt / 0.18));
     _col.set(COMPOUND[c.tyres?.c] || "#888888");
     const spd01 = clamp(vCar / 85, 0, 1);
-    const wear01 = clamp(c.tyres?.wear ?? 0, 0, 1);
+    const desgasteMax = Math.max(c.tyres?.F?.wear ?? 0, c.tyres?.R?.wear ?? 0);
     const i3 = Math.min(T.n - 1, Math.floor(mod(p.s, T.L) / T.ds)), miL = track.msOfPoint[i3];
     const desvio = p.rp ? p.rp.l - T.line[i3] : p.lat;
     const wet = onTrack ? aguaBajoCoche(sess.water[miL], sess.waterOff[miL], desvio) : 0;
@@ -8405,7 +8443,11 @@ function draw3d(dt, now) {
       const wd = WHEELS[w];
       // Cada neumático conserva el contacto aunque se mueva la carrocería.
       const brkGlow = (w < 2 ? p.brk : p.brk * 0.55) * brkBoost;
-      const radio = w === pinchada ? 0.24 : 0.36 - 0.009 * Math.min(1, brkGlow), desgaste = w === pinchada ? -1 : wear01;
+      const eje = wd[2] ? c.tyres?.F : c.tyres?.R;
+      const carga = (1 - lift) * cargaRueda(wd[2] ? p.brk : p.brk * 0.55, p.roll, wd[1], spd01);
+      const goma = estadoGoma(carga, eje?.grain ?? 0, p.barro || 0);
+      const radio = w === pinchada ? 0.24 : 0.36 - 0.009 * carga;
+      const desgaste = w === pinchada ? -1 : clamp(eje?.wear ?? 0, 0, 1);
       const buje = radio + 0.035 * caida + recorridoBuje(wd[0], wd[1], wd[2] ? p.apoyoDel : p.apoyoTras, subida, th, inclinacion);
       const giro = w === 0 ? p.spinD : w === 1 ? p.spinI : p.spin;
       const velocidadRueda = p.fxK === "lock" && p.fxTau < 0.7 && p.fxW === w ? -1 : spd01;
@@ -8414,11 +8456,11 @@ function draw3d(dt, now) {
       if (hi >= 0) {
         wheelsHi.setMatrixAt(hi * 4 + w, mW); wheelsHi.setColorAt(hi * 4 + w, _col);
         world.brakeH.array[hi * 4 + w] = brkGlow;
-        world.wheelFxH.setXYZW(hi * 4 + w, velocidadRueda, desgaste, aroEquipo(c.team), -(p.barro || 0));
+        world.wheelFxH.setXYZW(hi * 4 + w, velocidadRueda, desgaste, aroEquipo(c.team), goma);
       } else {
         wheels.setMatrixAt(lo * 4 + w, mW); wheels.setColorAt(lo * 4 + w, _col);
         world.brakeL.array[lo * 4 + w] = brkGlow;
-        world.wheelFxL.setXYZW(lo * 4 + w, velocidadRueda, desgaste, aroEquipo(c.team), -(p.barro || 0));
+        world.wheelFxL.setXYZW(lo * 4 + w, velocidadRueda, desgaste, aroEquipo(c.team), goma);
       }
       if (fcDash && hi >= 0 && d2Cam < 24 ** 2 && !p.enBoxes && w !== pinchada) {
         const lado = Math.sign(wd[1]);
@@ -8630,20 +8672,35 @@ function draw3d(dt, now) {
       const rVibY = bigDash ? obRumbleY * 0.35 : 0;
       const rVibZ = bigDash ? obRumbleS * 0.35 : 0;
       const angulo = -steer * 2.4;
-      STEER_GEO.attributes.aDireccion.setX(nSt, angulo);
+      if (bigDash) {
+        const cambioPiloto = c !== ultimoTablero;
+        const marcha = vCar < 1 ? 1 : gearFor(vCar, cambioPiloto ? 1 : dashGear);
+        if (cambioPiloto || reduced || vCar < 1) { saltoMarcha = 0; edadMarcha = 1; }
+        else if (!isPaused() && marcha !== dashGear) {
+          saltoMarcha = marcha - dashGear;
+          edadMarcha = 0;
+        }
+        if (!isPaused()) edadMarcha += Math.min(dt, 0.04);
+        dashGear = marcha;
+      }
+      STEER_GEO.attributes.aDireccion.setXY(nSt, angulo, bigDash ? pulsacionLeva(saltoMarcha, edadMarcha) : 0);
       mL.copy(mTilt).multiply(mS.makeRotationX(angulo));
       if (bigDash && camMode !== "piloto") mL.scale(_ws.set(DASH_K, DASH_K, DASH_K));
       mL.setPosition(steerPos[0], steerPos[1] + rVibY, steerPos[2] + rVibZ); mW.multiplyMatrices(m4, mL);
       if (wantSteer) { const si = nSt++; world.steer.setMatrixAt(si, mW); world.steer.setColorAt(si, _col.set(colMonoCabina)); }
       if (bigDash) {
         dashMesh.matrix.copy(mW); dashMesh.visible = true;
-        if (c !== ultimoTablero || (!opt.paused() && now - dashT > 65)) { dashT = now; drawDash(c, now); }
+        if (c !== ultimoTablero || (!isPaused() && (now - dashT > 65 || edadMarcha <= 0.04))) {
+          dashT = now;
+          drawDash(c, now, vCar, avisoCoche(wingDmg, pinchada >= 0, desgasteMax));
+        }
         // retrovisores dinámicos en el coche seguido
         mMirL.makeTranslation(mirrorPos[0], mirrorPos[1] + rVibY * 0.5, -mirrorPos[2]);
         mirrorL.matrix.multiplyMatrices(m4, mMirL); mirrorL.visible = true;
         mMirR.makeTranslation(mirrorPos[0], mirrorPos[1] + rVibY * 0.5, mirrorPos[2]);
         mirrorR.matrix.multiplyMatrices(m4, mMirR); mirrorR.visible = true;
-        if (c !== ultimoTablero || (!opt.paused() && now - mirT > 90)) { mirT = now; drawMirrors(p, list); }
+        const intervalo = q > 0 && (avisosEspejo[0] || avisosEspejo[1]) ? 48 : 90;
+        if (c !== ultimoTablero || (!isPaused() && now - mirT > intervalo)) { mirT = now; drawMirrors(p, list); }
         encuadrarEspejos();
         ultimoTablero = c;
       }
@@ -9025,7 +9082,7 @@ function audioView(now) {
       const sm = mod(tp.s, T.L);
       const tunnel = Math.max(0, ...tuneles(getTrackVisual(track.id)).map((tun) => sstep(tun.s0 - 6, tun.s0 + 12, sm) * (1 - sstep(tun.s1 - 12, tun.s1 + 6, sm))));
       const canyon = T.street ? clamp(0.45 + 0.35 * clamp(Math.abs(arrAt(track.curv, tp.s)) * 55, 0, 1), 0, 1) : 0;
-      onboardFx = { ladoPiano: clamp((tp.apoyoDel + tp.apoyoTras) * 8, -0.8, 0.8), v: tp.c.v || 0, kerb: obOnKerb, offTrk: obOffTrk, tunnel, canyon };
+      onboardFx = { ladoPiano: clamp((tp.apoyoDel + tp.apoyoTras) * 8, -0.8, 0.8), v: tp.vDib || 0, kerb: obOnKerb, offTrk: obOffTrk, tunnel, canyon };
     }
   }
   return { cars, stops, crowd: clamp(crowd, 0, 1), rain: clamp(rainHere / 2.5, 0, 1), onboard: !!tgt, onboardFx, thunders: thunders.splice(0) };

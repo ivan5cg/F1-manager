@@ -876,7 +876,7 @@ CAR_MAT.onBeforeCompile = (sh) => {
     uHeadYaw: U.uHeadYaw || { value: 0 },
     uHelmPivot: U.uHelmPivot || { value: new THREE.Vector3(0.5, 0.79, 0) },
   });
-  sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\n" + INST_COL_DEF + "uniform float uLight, uOnboard, uHeadYaw; uniform vec3 uHelmPivot; attribute vec3 aCol2, aHelm, aHelm2; attribute vec4 aCarData; attribute float aPart; varying float vPaint, vGlow, vShade, vLiv, vHelm, vMatte, vNearCar, vHumedad; varying vec3 vLP, vLN, vFranja;")
+  sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\n" + INST_COL_DEF + "uniform float uLight, uOnboard, uHeadYaw; uniform vec3 uHelmPivot; attribute vec3 aCol2, aHelm, aHelm2; attribute vec4 aCarData; attribute float aPart; varying float vPaint, vGlow, vShade, vLiv, vHelm, vMatte, vNearCar, vHumedad, vRotura; varying vec3 vLP, vLN, vFranja;")
     .replace("#include <beginnormal_vertex>", `#include <beginnormal_vertex>
       if (isHelmV > 0.5 && nearCarV > 0.01 && abs(uHeadYaw) > 0.001) {
         float hy = uHeadYaw * nearCarV, hc = cos(hy), hs = sin(hy);
@@ -930,8 +930,8 @@ CAR_MAT.onBeforeCompile = (sh) => {
       if (isHelmV > 0.5) vColor.rgb = aHelm;
       vFranja = aHelm2;
       vPaint = step(0.25, color.r + color.b) * (1.0 - isHelmV); vGlow = red * max(uLight, aCarData.w); vShade = max(kr, kb); vLiv = floor(aCarData.x) + 0.25 * isCar2; vLP = position;
-      vLN = isHelmV > 0.5 ? (color - vec3(0.5, 2.0, 0.5)) * vec3(2.0, 2.5, 2.0) : normal; vNearCar = nearCarV;`);
-  sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uFlood; varying float vPaint, vGlow, vShade, vLiv, vHelm, vMatte, vNearCar, vHumedad; varying vec3 vLP, vLN, vFranja;" + LIV_GLSL + DROPS_GLSL + CARBON_GLSL)
+      vLN = isHelmV > 0.5 ? (color - vec3(0.5, 2.0, 0.5)) * vec3(2.0, 2.5, 2.0) : normal; vNearCar = nearCarV; vRotura = aPart > 0.5 && aPart < 1.5 ? max(0.0, aCarData.y) : 0.0;`);
+  sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uFlood; varying float vPaint, vGlow, vShade, vLiv, vHelm, vMatte, vNearCar, vHumedad, vRotura; varying vec3 vLP, vLN, vFranja;" + LIV_GLSL + DROPS_GLSL + CARBON_GLSL)
     .replace("#include <color_fragment>", `#include <color_fragment>
 vec3 nL = normalize(vLN);
 float visor = 0.0;
@@ -960,6 +960,14 @@ if (vHelm > 0.5) {
 }
 float vinilo = 0.0;
 if (vPaint > 0.5) diffuseColor.rgb = liveryAt(vLP, nL, vLiv, vinilo) * vShade;
+if (vRotura > 0.0 && vLP.z > 0.32) {
+  // La fractura avanza desde el extremo del ala. Marcas fijas en coordenadas locales.
+  float corte = 1.04 - 0.37 * smoothstep(0.48, 1.0, vRotura)
+    + 0.026 * sin(vLP.x * 91.0 + vLP.y * 55.0) + 0.013 * sin(vLP.x * 176.0);
+  if (vLP.z > corte) discard;
+  float roce = smoothstep(0.31, 0.76, vLP.z) * smoothstep(0.5, 0.94, sin(vLP.y * 310.0 + vLP.z * 82.0 + sin(vLP.x * 24.0)));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.19, 0.18, 0.16), max(roce * vRotura, smoothstep(corte - 0.016, corte, vLP.z)));
+}
 isCarb = (1.0 - vPaint) * (1.0 - step(0.5, vHelm)) * (1.0 - step(0.06, diffuseColor.r + diffuseColor.g + diffuseColor.b));
 float isHaloZone = step(0.76, vLP.y) * step(-0.45, vLP.x) * step(vLP.x, 1.32) * (1.0 - step(0.36, abs(vLP.z))) * (1.0 - step(0.5, vHelm));
 float isPodCarb = step(-0.35, vLP.x) * step(vLP.x, 0.92) * step(0.32, abs(vLP.z)) * step(0.50, vLP.y) * (1.0 - step(0.5, vHelm));
@@ -1043,17 +1051,18 @@ export function llantasEstaticas(geo, equipos) {
 export function makeWheelMaterial() {
 const WHEEL_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 });
 WHEEL_MAT.onBeforeCompile = (sh) => {
-  sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\n" + INST_COL_DEF + "attribute float aBrake; attribute vec4 aWheelFx; varying vec3 vLP; varying float vMetal, vDisc, vBrake, vWetTyre, vSpd, vWear, vAro, vBarro;")
+  sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\n" + INST_COL_DEF + "attribute float aBrake; attribute vec4 aWheelFx; varying vec3 vLP; varying float vMetal, vDisc, vBrake, vWetTyre, vSpd, vWear, vAro, vBarro, vGrain;")
     // Desgaste negativo en la instancia de la rueda pinchada. Aplanar la goma por abajo en el
     // sistema del suelo, aunque esté girando. El disco y el aro (hasta 0,226 m) siguen redondos.
     .replace("#include <begin_vertex>", `#include <begin_vertex>
       #ifdef USE_INSTANCING
       // Los componentes ausentes en las vistas estáticas llegan con w = 1.
-      if (aWheelFx.y >= 0.0 && aWheelFx.w <= 0.0 && aBrake > 0.0) {
+      float estado = max(0.0, -aWheelFx.w);
+      if (aWheelFx.y >= 0.0 && estado >= 64.0) {
         vec2 eje = vec2(instanceMatrix[0].y, instanceMatrix[1].y);
         vec2 arriba = eje / max(0.001, length(eje));
         float abajo = -dot(arriba, position.xy);
-        float carga = min(1.0, aBrake);
+        float carga = floor(estado / 64.0) / 63.0;
         transformed.xy += arriba * max(0.0, abajo - (0.36 - 0.009 * carga));
         transformed.z *= 1.0 + 0.038 * carga * smoothstep(0.28, 0.36, abajo);
       }
@@ -1066,9 +1075,9 @@ WHEEL_MAT.onBeforeCompile = (sh) => {
       #endif`)
     .replace("#include <color_vertex>", `float disc = step(color.g, -0.5);
       vColor = vec4(INST_COL * color.r + vec3(pow(max(color.g, 0.0), 2.2)) + vec3(0.05) * disc, 1.0);
-      vMetal = color.b; vDisc = disc; vBrake = aBrake; vBarro = max(0.0, -aWheelFx.w); vSpd = aWheelFx.x; vWear = abs(aWheelFx.y); vAro = aWheelFx.z; vLP = position;
+      vMetal = color.b; vDisc = disc; vBrake = aBrake; vBarro = fract(max(0.0, -aWheelFx.w)) * 2.0; vGrain = mod(floor(max(0.0, -aWheelFx.w)), 64.0) / 63.0; vSpd = aWheelFx.x; vWear = abs(aWheelFx.y); vAro = aWheelFx.z; vLP = position;
       vWetTyre = max(step(0.55, INST_COL.g) * (1.0 - step(0.65, INST_COL.r)), step(0.6, INST_COL.b));`);
-  sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vLP; varying float vMetal, vDisc, vBrake, vWetTyre, vSpd, vWear, vAro, vBarro;")
+  sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vLP; varying float vMetal, vDisc, vBrake, vWetTyre, vSpd, vWear, vAro, vBarro, vGrain;")
     .replace("vec3 totalEmissiveRadiance = emissive;", "float groove = 0.0;\nvec3 totalEmissiveRadiance = emissive;")
     .replace("#include <color_fragment>", `#include <color_fragment>
       float rad = length(vLP.xy), ang = atan(vLP.y, vLP.x);
@@ -1108,6 +1117,8 @@ WHEEL_MAT.onBeforeCompile = (sh) => {
         float bandas = 0.5 + 0.5 * sin(vLP.z * 235.0 + sin(vLP.z * 86.0));
         diffuseColor.rgb *= 1.0 + vWear * (0.12 + 0.32 * bandas);
         float restos = mix(gr, 0.5, blurK);
+        float grumos = smoothstep(0.52, 0.88, restos + 0.24 * bandas);
+        diffuseColor.rgb *= 1.0 + vGrain * (0.46 * bandas - 0.83 * grumos);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.12, 0.072, 0.033), vBarro * (0.25 + 0.7 * restos));
         if (vSpd < 0.0) diffuseColor.rgb += vec3(0.055) * smoothstep(0.4, 0.9, gr);
         if (vWetTyre > 0.5) {
@@ -1137,6 +1148,7 @@ export function steerGeometry() {
   const body = new THREE.ExtrudeGeometry(s, { depth: 0.022, bevelEnabled: true, bevelThickness: 0.0045, bevelSize: 0.0045, bevelSegments: 2 });
   body.rotateY(Math.PI / 2).translate(-0.011, 0, 0);
   c.add(body, [0.10, 0.105, 0.115]);
+  c.part = 4;
   // levas de cambio en carbono detrás del volante
   for (const sg of [1, -1]) {
     c.add(new THREE.BoxGeometry(0.006, 0.028, 0.052).translate(0.018, 0.006, 0.078 * sg), [0.09, 0.095, 0.105]);
@@ -1201,6 +1213,7 @@ export function steerGeometry() {
     for (let i = 0; i < 4; i++) {
       const y = 0.036 - i * 0.021, rr = 0.0108 - i * 0.0004;
       blob([0.013, 0.012, 0.012], -0.028, y, hz + 0.004 * sg, GLOVE2); // nudillo reforzado
+      c.part = i < 2 ? 5 + i : 0; // índice y corazón
       loft([[-0.032, y, 0.12 * sg], [-0.03, y, 0.152 * sg], [-0.002, y, 0.162 * sg], [0.026, y, 0.152 * sg], [0.032, y, 0.126 * sg]], [[rr, 1], [rr, 1], [rr * 0.9, 1], [rr * 0.82, 1]], GLOVE, 8, 8);
     }
     // Ribete claro del guante y banda de agarre sobre la correa.

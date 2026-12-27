@@ -122,3 +122,17 @@ Corregido:
 - **Camiones del paddock.** Flotaban donde el terreno cae respecto a la pista, como en Spa. Se apoyan en el terreno.
 
 Sigue pendiente la prueba en teléfonos físicos: FPS, legibilidad junto a la interfaz, mareo y sonido.
+
+## Fase 4 · habitáculo y coche, puntos 1 a 5
+
+Rama `mejora/onboard-fase4`, sobre la PR 420. Recuperación desde las ediciones registradas tras perder el acceso al entorno local. Los cambios se limitan a la presentación y al sonido.
+
+1. **Manos y levas.** El índice y el corazón de cada guante se flexionan por separado. Se sube con la derecha y se reduce con la izquierda. El recorrido llega al máximo en 45 ms y vuelve en 135 ms. La pausa congela el gesto. Se desactiva con movimiento reducido y se reinicia al cambiar de piloto.
+2. **Volante.** Las RPM y la marcha se estiman con las funciones de sonido. Cámara, velocímetro y efectos de audio usan la velocidad visual, incluida la calle de boxes. La pantalla conserva los LED y muestra el ERS en las épocas que lo tienen. Tras las indicaciones de seguridad y boxes, los avisos se ordenan por pinchazo (PIN), daño delantero (ALA) y desgaste de cualquiera de los dos ejes desde el 85 % (GOM).
+3. **Espejos.** El rival se orienta según el rumbo relativo. Se distinguen sombra, color secundario, suspensión y visor. Con tráfico a menos de 22 m en un espejo, el intervalo de actualización baja de 90 a 48 ms salvo en calidad mínima. Sigue siendo una proyección simplificada en una textura compartida.
+4. **Ruedas.** La compresión visual depende del apoyo lateral, la frenada, la velocidad y los gatos. El buje baja hasta 9 mm y el flanco se ensancha en el contacto. Desgaste y graining proceden del eje correspondiente. El cuarto canal de la instancia combina carga y graining en dos valores de seis bits y reserva la fracción para la suciedad.
+5. **Daños.** El alerón delantero se descuelga, muestra roces y pierde parte del extremo con daños graves. El primer fragmento de un contacto se alarga con el daño de ala. La simulación proporciona la gravedad del daño delantero, sin localizar el impacto. La fractura se representa en el lado derecho, como la deformación previa.
+
+### Verificación
+
+En la versión local del banco 3D de Chromium se forzaron situaciones temporales. En Monza, cámara Piloto y calidad 1, se comprobó el paso de 0 km/h en N a 234 km/h en sexta, el aviso ALA, la leva derecha y un perseguidor por espejo. En Spa, cámara A bordo y calidad mínima, forzar una caída de 252 a 76 km/h reveló que el margen de reducción de `gearFor` podía dejar retenida la séptima. Se limitó la retención a una marcha y se añadió una prueba. Al repetir la captura se observan segunda, 6970 RPM, leva izquierda accionada y GOM por desgaste trasero del 87 %. Los efectos de audio recibieron 21 m/s. Queda revisar en movimiento el contacto de los dedos con las levas, la fractura desde otro coche y la lectura del volante con la interfaz de carrera en móvil. El resultado final de la suite local completa no se pudo recuperar.
