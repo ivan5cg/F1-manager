@@ -108,3 +108,5 @@ Los puntos 1 a 5 se integraron en la PR 415. Rama de continuación `mejora/ambie
 ### Validación y seguimiento
 
 `tests/ambiente-circuito.test.ts` cubre el catálogo, las sombras solapadas y sobre meta, la recuperación de luz, los tiempos de celebración y las llegadas escalonadas. En Chromium se revisaron dos capturas a bordo de 480 × 270 con situaciones forzadas en memoria. En Monza (calidad 2) se registraron viento, reacción de meta y tres instancias de comisarios tras un accidente simulado. En Mónaco (calidad 0) se comprobó la exposición dentro del túnel y la ausencia de balanceo. Falta medir FPS en móvil físico y revisar los gestos de cerca en movimiento a ambos lados de la pista.
+
+Pasaron los 90 archivos de pruebas con `npm test`, incluida la comprobación de tipos. La compilación de producción terminó correctamente con el aviso de Vite sobre paquetes de más de 500 kB.
