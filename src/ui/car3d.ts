@@ -867,6 +867,7 @@ const CAR_MAT = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 
 CAR_MAT.onBeforeCompile = (sh) => {
   Object.assign(sh.uniforms, {
     uFlood: U.uFlood,
+    uAcabado: U.uAcabado || { value: new THREE.Vector4(0, 0, 0, 0) },
     uLight: U.uLight,
     uLiv,
     uAtlas: { get value() { return uLiv.value.userData.atlas; } },
@@ -931,7 +932,7 @@ CAR_MAT.onBeforeCompile = (sh) => {
       vFranja = aHelm2;
       vPaint = step(0.25, color.r + color.b) * (1.0 - isHelmV); vGlow = red * max(uLight, aCarData.w); vShade = max(kr, kb); vLiv = floor(aCarData.x) + 0.25 * isCar2; vLP = position;
       vLN = isHelmV > 0.5 ? (color - vec3(0.5, 2.0, 0.5)) * vec3(2.0, 2.5, 2.0) : normal; vNearCar = nearCarV; vRotura = aPart > 0.5 && aPart < 1.5 ? max(0.0, aCarData.y) : 0.0;`);
-  sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uFlood; varying float vPaint, vGlow, vShade, vLiv, vHelm, vMatte, vNearCar, vHumedad, vRotura; varying vec3 vLP, vLN, vFranja;" + LIV_GLSL + DROPS_GLSL + CARBON_GLSL)
+  sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uFlood; uniform vec4 uAcabado; varying float vPaint, vGlow, vShade, vLiv, vHelm, vMatte, vNearCar, vHumedad, vRotura; varying vec3 vLP, vLN, vFranja;" + LIV_GLSL + DROPS_GLSL + CARBON_GLSL)
     .replace("#include <color_fragment>", `#include <color_fragment>
 vec3 nL = normalize(vLN);
 float visor = 0.0;
@@ -1005,6 +1006,32 @@ if (vPaint > 0.5) {
   float underCut = 1.0 - 0.16 * (1.0 - smoothstep(0.18, 0.38, vLP.y)) * step(0.30, abs(vLP.z)) * smoothstep(0.15, -0.35, nL.y);
   diffuseColor.rgb *= lowAO * underCut;
 }
+// Acabado local a bordo. Las manchas se fijan al coche y se filtran a distancia.
+float polvo = 0.0, tornillo = 0.0;
+if (vNearCar > 0.01 && vHelm < 0.5) {
+  float detalle = 1.0 - smoothstep(0.004, 0.016, length(fwidth(vLP)));
+  if (isCarb > 0.5 && abs(vLP.z) > 0.16 && abs(vLP.z) < 0.35 && vLP.y > 0.52 && vLP.y < 0.79) {
+    // Anclajes empotrados del borde del habitáculo.
+    vec2 local = vec2(abs(vLP.x - 0.43) - 0.27, abs(vLP.z) - 0.252);
+    float radio = length(local);
+    tornillo = (1.0 - smoothstep(0.006, 0.009, radio)) * detalle * vNearCar * abs(nL.y);
+    float aro = smoothstep(0.002, 0.004, radio) * (1.0 - smoothstep(0.005, 0.007, radio));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.014 + aro * 0.29), tornillo);
+  }
+  if (uAcabado.x > 0.001) {
+    vec2 zona = vec2(vLP.x + 0.7 * vLP.y, vLP.z + 0.4 * vLP.y);
+    float motas = smoothstep(0.72, 0.99, dH(floor(zona * vec2(76.0, 140.0))));
+    polvo = uAcabado.x * vNearCar * (0.12 + 0.55 * motas * detalle) * (0.45 + 0.55 * abs(nL.y));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.106, 0.083, 0.058), polvo);
+  }
+  if (uAcabado.y > 0.001) {
+    vec3 dirFoco = normalize(vec3(uAcabado.w, 1.0, uAcabado.z));
+    float brillo = pow(max(0.0, dot(nL, dirFoco)), 9.0);
+    float barniz = 0.35 + 0.35 * pintura + 0.3 * vHumedad;
+    diffuseColor.rgb *= 1.0 + 0.18 * brillo * uAcabado.y * vNearCar;
+    diffuseColor.rgb += vec3(0.075, 0.086, 0.1) * brillo * barniz * uAcabado.y * vNearCar * (1.0 - polvo);
+  }
+}
 drop = vHumedad > 0.01 ? dropsAt(vLP, nL) * vHumedad : vec2(0.0); diffuseColor.rgb *= 1.0 - 0.3 * drop.x;`)
     .replace("#include <roughnessmap_fragment>", `
       // Pigmento, vinilo satinado y barniz transparente. El grano va fijado
@@ -1021,13 +1048,15 @@ drop = vHumedad > 0.01 ? dropsAt(vLP, nL) * vHumedad : vec2(0.0); diffuseColor.r
       }
       float pRough = lacado ? mix((papaya ? 0.39 : 0.32) + 0.055 * grano, 0.42, vinilo) : mix(0.14, 0.42, vMatte);
       float baseR = mix(mix(0.64, 0.50 + 0.16 * (1.0 - cw), isCarb), pRough, pintura);
+      baseR = mix(baseR, 0.23, tornillo);
+      baseR = mix(baseR, 0.84, polvo);
       baseR = mix(baseR, mix(0.12, 0.06, visor), step(0.5, vHelm));
       // Barniz húmedo continuo en las superficies superiores, además de las gotas individuales.
       float pelicula = vHumedad * pintura * smoothstep(-0.2, 0.8, nL.y);
       float roughnessFactor = mix(baseR * (1.0 - 0.18 * pelicula), 0.04, drop.x);`)
     .replace("#include <metalnessmap_fragment>", `
       float pMetal = lacado ? mix(0.085, 0.01, vinilo) : mix(0.20, 0.10, vMatte);
-      float metalnessFactor = mix(max(pMetal * pintura, 0.08 * isCarb), 0.85, visor);`)
+      float metalnessFactor = mix(max(max(pMetal * pintura, 0.08 * isCarb), 0.74 * tornillo), 0.85, visor);`)
     .replace("#include <lights_physical_fragment>", `#include <lights_physical_fragment>
       float pCoat = lacado ? mix(papaya ? 0.29 : 0.45, 0.21, vinilo) : mix(1.0, 0.22, vMatte);
       if (lacado) material.clearcoatRoughness = mix(mix(0.19 + 0.032 * grano, 0.24, vinilo), 0.04, drop.x);
@@ -1130,7 +1159,12 @@ WHEEL_MAT.onBeforeCompile = (sh) => {
       }`)
     .replace("#include <roughnessmap_fragment>", "float tyreR = vWetTyre > 0.5 ? mix(0.46, 0.72, vWear) : mix(0.56, 0.88, vWear); float roughnessFactor = mix(mix(tyreR + 0.1 * groove, 0.3, vMetal), 0.45, vDisc);")
     .replace("#include <metalnessmap_fragment>", "float metalnessFactor = mix(vMetal * (1.0 - 0.78 * min(vAro, 1.0) * step(0.188, rad)), 0.7, vDisc);")
-    .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(6.8, 1.35, 0.14) * vDisc * pow(max(vBrake, 0.0), 1.6);");
+    .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+      if (vDisc > 0.0 && vBrake > 0.02) {
+        float calor = smoothstep(0.02, 1.25, vBrake);
+        vec3 incandescencia = mix(vec3(2.6, 0.1, 0.01), vec3(7.5, 1.95, 0.22), calor);
+        totalEmissiveRadiance += incandescencia * vDisc * calor * (0.76 + 0.24 * smoothstep(0.08, 0.17, rad));
+      }`);
 };
 return WHEEL_MAT;
 }
