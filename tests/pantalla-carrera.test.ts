@@ -1,7 +1,7 @@
 // Pantalla de carrera: qué enseña la torre comprimida y los tramos de color de la línea de vueltas.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { filasTorre, filasQueCaben, tramosBandera, rivalesDirectos } from "../src/ui/pantallaCarrera";
+import { filasTorre, filasQueCaben, tramosBandera, rivalesDirectos, puestoReferencia } from "../src/ui/pantallaCarrera";
 
 test("la torre enseña al líder, a tus pilotos y a sus vecinos, y abre alrededor con lo que sobra", () => {
   assert.deepEqual(filasTorre([11, 14], 22, 13), [1, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
@@ -47,4 +47,16 @@ test("rivales directos en clasificación: los de alrededor y los del corte, nunc
   assert.ok(!r.includes(106) && !r.includes(100));
   assert.ok(r.indexOf(111) < r.indexOf(102), "el del corte pesa más que uno a cuatro puestos");
   assert.deepEqual(rivalesDirectos(orden, [999], 10), [], "sin pilotos tuyos en liza no hay rivales");
+});
+
+test("vuelta lanzada: fuera del corte se compara con el último que pasa, y dentro con el primero", () => {
+  const t = [80.4, 80.9, 81.4, 81.7, 82.1];
+  assert.equal(puestoReferencia(4, t, 3), 2);
+  assert.equal(puestoReferencia(3, t, 3), 2);
+  assert.equal(puestoReferencia(2, t, 3), 0); // el último que pasa está dentro
+  assert.equal(puestoReferencia(0, t, 3), 0);
+  assert.equal(puestoReferencia(4, t, 0), 0); // Q3 y libres: sin corte
+  // sin bastantes tiempos para llenar el corte, contra el primero; sin ninguno, contra nadie
+  assert.equal(puestoReferencia(4, [80.4, 80.9, Infinity, Infinity, Infinity], 3), 0);
+  assert.equal(puestoReferencia(1, [Infinity, Infinity], 1), -1);
 });

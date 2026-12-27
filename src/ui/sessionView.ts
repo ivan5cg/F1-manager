@@ -19,7 +19,7 @@ import { makeRun, planOptions, teamTakesOver, NOSE_TIME, ruleSatisfied, PREGUNTA
 import { Rng } from "../sim/rng";
 import { snapshotSession, SessionSnapshot } from "../sim/snapshot";
 import { stopOptions, undercut, undercutFase, gapHistory, pitLoss, StopOption } from "../sim/pitwall";
-import { filasTorre, filasQueCaben, tramosBandera, rivalesDirectos } from "./pantallaCarrera";
+import { filasTorre, filasQueCaben, tramosBandera, puestoReferencia, rivalesDirectos } from "./pantallaCarrera";
 import { gearFor } from "./audio";
 import { createLobato } from "./lobato";
 import { createExperta, EXPERTA } from "./experta";
@@ -3033,7 +3033,8 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
   }
   // ----------------------------------------- vuelta lanzada (como en la tele)
   // Durante la vuelta, solo el nombre y el tiempo corriendo. Al acercarse a cada punto de control (fin del
-  // S1, del S2 y meta) aparece el parcial de la vuelta más rápida hasta el momento (al día si alguien mejora);
+  // S1, del S2 y meta) aparece el parcial de la referencia (al día si alguien mejora): la vuelta más rápida
+  // o, para el que está fuera del corte en Q1 y Q2, la del último que pasa;
   // al pasarlo, la diferencia (verde mejor, amarillo peor), y en meta el tiempo, la posición y la diferencia.
   type FlyRef = { car: Car; pos: number; time: number; splits: number[] } | null;
   type FlyState = { lapStart: number; laps: number; active: boolean; ref: FlyRef; splitN: number; splitReal: number; splitT: number; splitRef?: FlyRef; result?: { time: number; pos: number; ref: FlyRef; valid: boolean; real: number; t: number; part: number; secs: number[] }; secs?: number[] };
@@ -3045,11 +3046,10 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
   const fmtSplit = (t: number) => (Math.round(t * 1000) >= 60000 ? fmtMinSec(t) : t.toFixed(3));
   const refBox = (r: FlyRef) => (r ? `<span class="fp">${r.pos}</span>` : "");
   const deltaBox = (d: number, best = false) => `<span class="fd mono ${best ? "best" : d <= 0 ? "fast" : "slow"}">${d <= 0 ? "−" : "+"}${Math.abs(d).toFixed(3)}</span>`;
-  /** La referencia: la vuelta más rápida hasta el momento (P1), con sus parciales. */
-  function flyRef(orden: Car[]): FlyRef {
-    const ref = orden.find((x) => Number.isFinite(bestOf(x) ?? Infinity));
-    if (!ref) return null;
-    return { car: ref, pos: 1, time: bestOf(ref)!, splits: splitsOf(ref).slice() };
+  /** La referencia de un coche, con sus parciales: la vuelta más rápida (P1) o, si está fuera del corte, la del último que pasa. */
+  function flyRef(c: Car, orden: Car[], tiempos: number[]): FlyRef {
+    const i = puestoReferencia(orden.indexOf(c), tiempos, sess.parts[sess.part]?.advance ?? 0);
+    return i < 0 ? null : { car: orden[i], pos: i + 1, time: tiempos[i], splits: splitsOf(orden[i]).slice() };
   }
   // Parada en carrera, como el «Pit Lane / Pit Stop» de la tele: tiempo en el pit-lane corriendo, tiempo
   // parado (cuando ya ha cambiado las ruedas), la posición y, al salir, unos segundos más a la vista.
@@ -3077,15 +3077,16 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     // Vueltas lanzadas, en pequeño y en paralelo: las de tus pilotos, la del que sigues y, en clasificación, las de tus
     // rivales directos. Como mucho cuatro; la que ya está en pantalla se queda hasta que acaba, salvo que salga uno tuyo.
     const now = performance.now(), sc = selCar(), orden = sess.timingOrder().filter((x) => !x.eliminated);
-    const p1 = flyRef(orden);
+    const tiempos = orden.map((x) => bestOf(x) ?? Infinity);
     const visibles = new Set<number>();
     for (const c of quali ? orden : sc && !sc.player ? [sc, ...mine()] : mine()) {
+      const refAhora = flyRef(c, orden, tiempos);
       let st = fly.get(c.id);
       if (!st) { st = { lapStart: -1, laps: c.lapTimes.length, active: false, ref: null, splitN: 0, splitReal: 0, splitT: 0 }; fly.set(c.id, st); }
-      // vuelta terminada: contra la referencia que tenía al cruzar la meta; si nadie tenía tiempo, contra el primero de ahora
+      // vuelta terminada: contra la referencia que tenía al cruzar la meta; si nadie tenía tiempo, contra la de ahora
       if (c.lapTimes.length > st.laps) {
         if (st.active) {
-          const ref = st.ref ?? p1;
+          const ref = st.ref ?? refAhora;
           st.result = { time: c.lapTimes[c.lapTimes.length - 1], pos: orden.indexOf(c) + 1, ref: ref && ref.car !== c ? ref : null, valid: c.lastLapValid, real: now, t: sess.t, part: sess.part, secs: (c.lastLapValid ? c.secLast : st.secs ?? c.secCur).slice() };
         }
         st.laps = c.lapTimes.length;
@@ -3093,11 +3094,11 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       }
       const done = c.secCur.filter((x) => !Number.isNaN(x)).length;
       const pushing = c.run?.phase === "push" && c.loc === "track" && c.lapStart > 0;
-      if (pushing && st.lapStart !== c.lapStart) Object.assign(st, { lapStart: c.lapStart, active: true, ref: p1, splitN: 0, splitRef: undefined });
+      if (pushing && st.lapStart !== c.lapStart) Object.assign(st, { lapStart: c.lapStart, active: true, ref: refAhora, splitN: 0, splitRef: undefined });
       if (!pushing) st.active = false;
       if (st.active) {
         st.secs = c.secCur; // si la vuelta se anula, la sesión no guarda sus sectores
-        st.ref = p1 ?? st.ref; // siempre contra la referencia del momento: alguien puede marcar tiempo durante la vuelta
+        st.ref = refAhora ?? st.ref; // siempre contra la referencia del momento: alguien puede marcar tiempo durante la vuelta
         // al pasar el punto de control la referencia se queda fija: la diferencia no cambia aunque luego alguien mejore
         if (done > st.splitN) { st.splitN = done; st.splitReal = now; st.splitT = sess.t; st.splitRef = st.ref && { ...st.ref, splits: st.ref.splits.slice() }; }
       }

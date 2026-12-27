@@ -61,3 +61,14 @@ export function rivalesDirectos(orden: number[], mias: number[], corte: number, 
     return { id, d: enCorte && Math.abs(p - corte - 0.5) < 2 ? Math.min(d, 2) : d };
   }).filter((x) => !mias.includes(x.id) && x.d <= cerca).sort((a, b) => a.d - b.d).map((x) => x.id);
 }
+
+/**
+ * Vuelta lanzada: contra qué puesto (índice en `tiempos`) se compara el que está en `puesto`. Dentro del corte, sin corte
+ * o en Q3, contra el primero; fuera, contra el último que pasa, que es a quien tiene que quitarle el sitio.
+ * `tiempos`: mejor vuelta de cada uno, por orden (sin tiempo, Infinity). `corte`: cuántos pasan (0 si pasan todos).
+ * Devuelve -1 si nadie tiene tiempo.
+ */
+export function puestoReferencia(puesto: number, tiempos: number[], corte: number): number {
+  if (corte > 0 && puesto >= corte && Number.isFinite(tiempos[corte - 1])) return corte - 1;
+  return tiempos.findIndex((t) => Number.isFinite(t));
+}
