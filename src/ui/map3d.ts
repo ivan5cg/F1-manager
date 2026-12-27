@@ -547,7 +547,7 @@ const makeMirrorMesh = (isRight) => {
   return m;
 };
 const mirrorL = makeMirrorMesh(false), mirrorR = makeMirrorMesh(true);
-// Si el espejo queda fuera del encuadre, mostrar solo el lado ocupado.
+// Ampliar solo el lado ocupado cuando el espejo queda fuera del plano o resulta ilegible.
 const avisosEspejo = [false, false];
 const reflejos = [false, true].map(derecha => {
   const geo = new THREE.PlaneGeometry(1, 1);
@@ -563,8 +563,10 @@ function encuadrarEspejos() {
   const tam = Math.min(0.42 * ancho, 0.30 * alto);
   for (let i = 0; i < 2; i++) {
     const m = reflejos[i], fisico = i ? mirrorR : mirrorL;
-    _ws.setFromMatrixPosition(fisico.matrix).project(camera);
-    m.visible = avisosEspejo[i] && (Math.abs(_ws.x) > 0.96 || Math.abs(_ws.y) > 0.96 || Math.abs(_ws.z) > 1);
+    _ws.setFromMatrixPosition(fisico.matrix).applyMatrix4(camera.matrixWorldInverse);
+    const anchoPx = (_boxW || opt.box.clientWidth) * 0.135 * carK(curW) / (2 * ancho * Math.max(0.01, -_ws.z));
+    _ws.applyMatrix4(camera.projectionMatrix);
+    m.visible = avisosEspejo[i] && (anchoPx < 48 || Math.abs(_ws.x) > 0.96 || Math.abs(_ws.y) > 0.96 || Math.abs(_ws.z) > 1);
     if (!m.visible) continue;
     m.position.set((i ? 1 : -1) * (ancho * 0.96 - tam / 2), 0.38 * alto, -1).applyQuaternion(camera.quaternion).add(camera.position);
     m.quaternion.copy(camera.quaternion);
@@ -576,8 +578,8 @@ const mMirL = new THREE.Matrix4(), mMirR = new THREE.Matrix4();
 const _mirSkyA = new THREE.Color(), _mirSkyB = new THREE.Color();
 function drawMirrors(p, list) {
   const g = mirCtx, W = 256, H = 64;
-  _mirSkyA.copy(skyU.uZen.value).convertLinearToSRGB();
-  _mirSkyB.copy(skyU.uHor.value).convertLinearToSRGB();
+  _mirSkyA.copy(skyU.uZen.value);
+  _mirSkyB.copy(skyU.uHor.value);
   const skyTop = "#" + _mirSkyA.getHexString(), skyHor = "#" + _mirSkyB.getHexString();
   // Proyectar el tramo a espaldas del piloto sobre el eje del coche.
   sample(p.s - 34, _tp);
@@ -598,7 +600,8 @@ function drawMirrors(p, list) {
     gr.addColorStop(0, skyTop); gr.addColorStop(1, skyHor);
     g.fillStyle = gr; g.fillRect(ox + 2, 2, 124, H * 0.54);
     const grA = g.createLinearGradient(0, H * 0.55, 0, H);
-    grA.addColorStop(0, "#3a414c"); grA.addColorStop(1, "#1e2229");
+    grA.addColorStop(0, p.aguaRueda > 0.12 ? skyHor : dayK > 0.3 ? "#525761" : "#292d36");
+    grA.addColorStop(1, dayK > 0.3 ? "#292d33" : "#14171c");
     g.fillStyle = grA; g.fillRect(ox + 2, H * 0.56, 124, H * 0.42);
     g.fillStyle = "rgba(255,255,255,0.28)"; g.fillRect(ox + 2, H * 0.55, 124, 1.5);
     g.strokeStyle = "rgba(235,238,244,0.42)"; g.lineWidth = 1.4;
@@ -626,6 +629,11 @@ function drawMirrors(p, list) {
       g.lineTo(cx + bw * 0.34, cy + bh * 0.2);
       g.closePath();
       g.fill();
+      // Toma de aire, alerón trasero y contraste del casco en el espejo.
+      g.fillRect(cx - bw * 0.09, cy - bh * 0.82, bw * 0.18, bh * 0.45);
+      g.fillRect(cx - bw * 0.42, cy - bh * 0.55, bw * 0.84, bh * 0.13);
+      g.fillStyle = "#171b20";
+      g.fillRect(cx - bw * 0.12, cy - bh * 0.49, bw * 0.24, bh * 0.32);
       // neumáticos delanteros
       g.fillStyle = "#0e1014";
       g.fillRect(cx - bw * 0.48, cy - bh * 0.25, Math.max(3, bw * 0.16), bh * 0.6);
@@ -8213,21 +8221,25 @@ function draw3d(dt, now) {
     _col.set(COMPOUND[c.tyres?.c] || "#888888");
     const spd01 = clamp(vCar / 85, 0, 1);
     const wear01 = clamp(c.tyres?.wear ?? 0, 0, 1);
+    const i3 = Math.min(T.n - 1, Math.floor(mod(p.s, T.L) / T.ds)), miL = track.msOfPoint[i3];
+    const desvio = p.rp ? p.rp.l - T.line[i3] : p.lat;
+    const wet = onTrack ? aguaBajoCoche(sess.water[miL], sess.waterOff[miL], desvio) : 0;
+    p.aguaRueda = wet;
     if (!replay) {
       if (p.juegoGoma !== c.tyres) { p.juegoGoma = c.tyres; p.barro = 0; }
-      p.barro = suciedad(p.barro || 0, p.gnd, p.humedad || 0, vCar, p.simDt);
+      p.barro = suciedad(p.barro || 0, p.gnd, wet, vCar, p.simDt);
     }
     const brkBoost = 1 + 0.35 * (1 - dayK);
     for (let w = 0; p.dibujarChasis && w < 4; w++) {
       const wd = WHEELS[w];
       // Cada neumático conserva el contacto aunque se mueva la carrocería.
-      const radio = w === pinchada ? 0.24 : 0.36 - 0.009 * p.brk * (w < 2 ? 1 : 0.35), desgaste = w === pinchada ? -1 : wear01;
+      const brkGlow = (w < 2 ? p.brk : p.brk * 0.55) * brkBoost;
+      const radio = w === pinchada ? 0.24 : 0.36 - 0.009 * Math.min(1, brkGlow), desgaste = w === pinchada ? -1 : wear01;
       const buje = radio + 0.035 * caida + recorridoBuje(wd[0], wd[1], wd[2] ? p.apoyoDel : p.apoyoTras, subida, th, inclinacion);
       const giro = w === 0 ? p.spinD : w === 1 ? p.spinI : p.spin;
       const velocidadRueda = p.fxK === "lock" && p.fxTau < 0.7 && p.fxW === w ? -1 : spd01;
       mL.makeRotationY(wd[2] ? steer : 0).multiply(mS.makeRotationZ(-giro)).scale(_ws.set(1, 1, wd[3])).setPosition(wd[0], buje, wd[1]);
       if (tp > 0 && P && !ruedaEn(P.T, w, tp, 1).puesta) mW.makeScale(0, 0, 0); else mW.multiplyMatrices(m4, mL);
-      const brkGlow = (w < 2 ? p.brk : p.brk * 0.55) * brkBoost;
       if (hi >= 0) {
         wheelsHi.setMatrixAt(hi * 4 + w, mW); wheelsHi.setColorAt(hi * 4 + w, _col);
         world.brakeH.array[hi * 4 + w] = brkGlow;
@@ -8415,7 +8427,6 @@ function draw3d(dt, now) {
     const drsT = onTrack && (sess.era.activeAero ? !!c.xMode : !!c.drs) ? 1 : 0;
     p.drs = p.drs === undefined || dt <= 0 ? drsT : p.drs + (drsT - p.drs) * (1 - Math.exp(-dt / 0.12));
     // luz trasera: parpadeo rápido de recarga ERS (~4,5 Hz) distinto de la luz de lluvia (~1,5 Hz con base fija)
-    const i3 = Math.min(T.n - 1, Math.floor(mod(p.s, T.L) / T.ds)), miL = track.msOfPoint[i3];
     const wetL = onTrack ? Math.max(sess.water[miL] || 0, sess.waterOff[miL] || 0) : 0;
     const lluviaCoche = lluviaMapa > 0 ? lluviaEn(p.px, p.pz) : 0;
     const wetRain = lluviaCoche > 0.25 || wetL > 0.06;
@@ -8475,8 +8486,6 @@ function draw3d(dt, now) {
     }
     mL.makeScale(dr, dr, dr).setPosition(p.px, p.py + 0.3, p.pz); discs.setMatrixAt(i, mL); discs.setColorAt(i, _col.set(c.team.color));
     // spray: estela de agua detrás de cada coche sobre asfalto mojado
-    const desvio = p.rp ? p.rp.l - T.line[i3] : p.lat;
-    const wet = onTrack ? aguaBajoCoche(sess.water[miL], sess.waterOff[miL], desvio) : 0;
     p.caudal = caudalVisual(c.tyres?.c, wet, vCar);
     const velocidad = vCar;
     const pud = wet > 0.04 ? sstep(0.45, 0.85, wetVis(wet)) * Math.max(sstep(0.64, 0.8, vnoise(mod(p.s, T.L) / 22, 3.7)), sstep(0.002, 0.006, T.dip[i3])) : 0;
@@ -8569,7 +8578,10 @@ function draw3d(dt, now) {
   // a bordo: gotas y suciedad del coche que se sigue
   { const fc2 = followCar(), on = (camMode === "abordo" || camMode === "piloto") && !!fc2;
     let dirt = 0, gotas = 0;
-    if (on && !replay) {
+    if (on && replay) {
+      gotas = clamp(rainHere / 2.5, 0, 0.85);
+      dirt = dirtOf.get(fc2.id) || 0;
+    } else if (on) {
       const pp = pose.get(fc2.id), prev = dirtOf.get(fc2.id) || 0;
       if (pp && !pp.enBoxes) {
         let nube = 0;
