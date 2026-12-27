@@ -66,3 +66,5 @@ Para repetir la prueba visual, colocar en el banco de Monza un rival a 12 m dela
 Pendiente en teléfonos físicos comprobar la legibilidad junto a la interfaz de carrera, la transición al adelantar, la fluidez durante 15 minutos con lluvia y la mezcla con auriculares y altavoz mono. El banco de Chromium usa renderizado por software.
 
 Tras el ajuste de tamaño se verificaron los reflejos en ambas orientaciones. En calidad 2 hubo ocho tirantes activos para dos coches. En calidad 0 hubo cero. Pasaron los tipos, los cinco archivos de pruebas específicas (entorno, a bordo, monoplaza, clima visual y contacto con el terreno) y la compilación. Vite mantiene el aviso sobre paquetes grandes.
+
+La suite general terminó con 89 pruebas superadas y ninguna omitida. Se inició en f4093e3, antes del ajuste de legibilidad y humedad de 7c4cd8a. Las comprobaciones específicas y las capturas finales se realizaron con ese ajuste incluido.
