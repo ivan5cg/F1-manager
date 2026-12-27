@@ -38,3 +38,13 @@ Pasaron el control de tipos y la compilación. Vite mantiene el aviso de paquete
 ## Resultado de la revisión
 
 Las 88 pruebas de npm test terminaron sin fallos ni omisiones. La suite arrancó antes del ajuste final de encuadre de f866121. Tras ese ajuste se repitieron el control de tipos, la compilación y las capturas indicadas arriba. Los cinco puntos quedan implementados. El siguiente paso es la prueba en dispositivos físicos con el protocolo anterior.
+
+## Segunda fase · entorno y rivales
+
+Rama `mejora/onboard-entorno`. La revisión inicial detectó un único perseguidor compartido por los espejos, gotas dependientes solo de la lluvia local y una mezcla a bordo que silenciaba los rivales. Se trabajará sobre los sistemas existentes de espejos, lente, ruedas, suspensión y Web Audio. Mantener el presupuesto móvil y no modificar la simulación.
+
+### Punto de control de la segunda fase
+
+Implementados espejos independientes, lente, ruedas, tirantes y mezcla estéreo. La primera prueba de Monza se hizo con dos perseguidores y un rival delante, sobre asfalto mojado sin lluvia. Se detectaron ambos perseguidores. En vertical aparecieron dos reflejos distintos. En horizontal los espejos del monoplaza eran demasiado pequeños para leerlos bien. Pendiente ajustar ese caso y verificar la compilación.
+
+El ensayo de Web Audio en Chromium creó tres voces de motor, con posiciones estéreo 0, −0,64 y +0,56. El piano izquierdo quedó en −0,60. Se ejercitaron cambio de marcha y pausa. Se midieron parámetros del mezclador, sin audición en auriculares.

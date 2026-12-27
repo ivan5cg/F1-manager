@@ -14,6 +14,7 @@
 //    percance (humo, polvo, giro), escapatorias, árboles, edificios, gradas, libreas y patrocinadores de los coches
 //    (marcas inventadas, BRANDS de livery.ts). La publicidad de pista, puentes y fachadas lleva NOMBRES DE MARCAS REALES
 //    (F1_TRACK_ADS, más abajo), por decisión del proyecto.
+import { enEspejo, rocio, nivelLente, suciedad } from "./map3d/entornoAbordo";
 import { Amortiguador, Vibracion, velocidadVisual, alcanceCabina } from "./map3d/abordo";
 import { ReflejosCercanos, aguaBajoCoche, caudalVisual, humedadCarroceria, particulasEstela } from "./map3d/climaVisual";
 import { apoyoPiano, avanzaRueda, giroGrabado, planoDuelo, recorridoBuje } from "./map3d/dinamicaVisual";
@@ -530,7 +531,7 @@ const dashMesh = new THREE.Mesh(
 );
 dashMesh.matrixAutoUpdate = false; dashMesh.visible = false; dashMesh.renderOrder = 11;
 scene.add(dashMesh);
-// retrovisores dinámicos del coche seguido a bordo (cielo + silueta/destello de rival a menos de 18 m)
+// retrovisores dinámicos del coche seguido a bordo (proyección simplificada del tramo y rival por lado)
 const mirCv = document.createElement("canvas"); mirCv.width = 256; mirCv.height = 64;
 const mirCtx = mirCv.getContext("2d"), mirTex = srgb(new THREE.CanvasTexture(mirCv));
 const makeMirrorMesh = (isRight) => {
@@ -546,6 +547,30 @@ const makeMirrorMesh = (isRight) => {
   return m;
 };
 const mirrorL = makeMirrorMesh(false), mirrorR = makeMirrorMesh(true);
+// Si el espejo queda fuera del encuadre, mostrar solo el lado ocupado.
+const avisosEspejo = [false, false];
+const reflejos = [false, true].map(derecha => {
+  const geo = new THREE.PlaneGeometry(1, 1);
+  const uv = geo.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * 0.5 + (derecha ? 0.5 : 0));
+  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: mirTex, depthTest: false, depthWrite: false, transparent: true, toneMapped: false }));
+  m.visible = false; m.renderOrder = 998;
+  scene.add(m);
+  return m;
+});
+function encuadrarEspejos() {
+  const alto = Math.tan(camera.fov * Math.PI / 360), ancho = alto * camera.aspect;
+  const tam = Math.min(0.42 * ancho, 0.30 * alto);
+  for (let i = 0; i < 2; i++) {
+    const m = reflejos[i], fisico = i ? mirrorR : mirrorL;
+    _ws.setFromMatrixPosition(fisico.matrix).project(camera);
+    m.visible = avisosEspejo[i] && (Math.abs(_ws.x) > 0.96 || Math.abs(_ws.y) > 0.96 || Math.abs(_ws.z) > 1);
+    if (!m.visible) continue;
+    m.position.set((i ? 1 : -1) * (ancho * 0.96 - tam / 2), 0.38 * alto, -1).applyQuaternion(camera.quaternion).add(camera.position);
+    m.quaternion.copy(camera.quaternion);
+    m.scale.set(tam, tam * 0.5, 1);
+  }
+}
 let mirT = -1e9, mirrorPos = [0.91, 0.74, 0.65];
 const mMirL = new THREE.Matrix4(), mMirR = new THREE.Matrix4();
 const _mirSkyA = new THREE.Color(), _mirSkyB = new THREE.Color();
@@ -554,21 +579,20 @@ function drawMirrors(p, list) {
   _mirSkyA.copy(skyU.uZen.value).convertLinearToSRGB();
   _mirSkyB.copy(skyU.uHor.value).convertLinearToSRGB();
   const skyTop = "#" + _mirSkyA.getHexString(), skyHor = "#" + _mirSkyB.getHexString();
-  // buscar el rival más cercano a menos de 18 m por detrás en pista
-  let closeCar = null, closeD = 18.5, closeLat = 0;
-  if (p.c.loc === "track") {
-    for (const o of list) {
-      if (o === p || o.c.loc !== "track") continue;
-      const db = mod(p.s - o.s, T.L);
-      if (db > 0.6 && db < closeD) {
-        closeD = db;
-        closeCar = o.c;
-        closeLat = (o.l0 - p.l0) / Math.max(1.5, curW);
-      }
-    }
-  }
+  // Proyectar el tramo a espaldas del piloto sobre el eje del coche.
+  sample(p.s - 34, _tp);
+  const curva = clamp(((_tp.x - p.px) * p.sx + (_tp.z - p.pz) * p.sz + p.l0) * 1.45, -26, 26);
   for (const side of [0, 1]) {
     const ox = side * 128, isR = side === 1;
+    let closeCar = null, closeD = 42, closeLat = 0;
+    for (const o of list) {
+      if (o === p || o.c.loc !== "track" || o.enBoxes !== p.enBoxes || mod(p.s - o.s, T.L) > 48) continue;
+      const dx = o.px - p.px, dz = o.pz - p.pz;
+      const atras = -(dx * p.fx + dz * p.fz), lado = dx * p.sx + dz * p.sz;
+      if (atras < closeD && enEspejo(atras, lado, isR)) {
+        closeCar = o.c; closeD = atras; closeLat = lado;
+      }
+    }
     // fondo: cielo arriba + asfalto en perspectiva con líneas blancas de borde y brillo suave de espejo
     const gr = g.createLinearGradient(0, 4, 0, H * 0.56);
     gr.addColorStop(0, skyTop); gr.addColorStop(1, skyHor);
@@ -579,43 +603,41 @@ function drawMirrors(p, list) {
     g.fillStyle = "rgba(255,255,255,0.28)"; g.fillRect(ox + 2, H * 0.55, 124, 1.5);
     g.strokeStyle = "rgba(235,238,244,0.42)"; g.lineWidth = 1.4;
     g.beginPath();
-    g.moveTo(ox + 50, H * 0.56); g.lineTo(ox + 14, H - 2);
-    g.moveTo(ox + 78, H * 0.56); g.lineTo(ox + 114, H - 2);
+    g.moveTo(ox + 50 + curva, H * 0.56); g.quadraticCurveTo(ox + 38, H * 0.7, ox + 14, H - 2);
+    g.moveTo(ox + 78 + curva, H * 0.56); g.quadraticCurveTo(ox + 90, H * 0.7, ox + 114, H - 2);
     g.stroke();
     // ligero reflejo de cristal y marco oscuro
     g.strokeStyle = "rgba(12,15,20,0.85)"; g.lineWidth = 2; g.strokeRect(ox + 2, 2, 124, H - 4);
-    // silueta del coche perseguidor si está en el cono del retrovisor (< 18 m)
+    // El rival ocupa más superficie al acercarse.
+    avisosEspejo[side] = !!closeCar && closeD < 22;
     if (closeCar) {
-      const sideMatch = isR ? closeLat > -0.35 : closeLat < 0.35;
-      if (sideMatch) {
-        const prox = clamp(1 - closeD / 18, 0.08, 1);
-        const rel = clamp((isR ? closeLat - 0.15 : closeLat + 0.15) * 0.85, -0.45, 0.45);
-        const cx = ox + 64 + rel * 72, cy = H * (0.64 - 0.04 * prox);
-        const bw = 14 + 34 * prox, bh = 5 + 13 * prox;
-        // alerón delantero y morro del rival con su color de escudería
-        g.fillStyle = "#14161a";
-        g.fillRect(cx - bw * 0.56, cy + bh * 0.15, bw * 1.12, Math.max(2, bh * 0.28));
-        g.fillStyle = closeCar.team?.color || "#e02020";
-        g.beginPath();
-        g.moveTo(cx - bw * 0.34, cy + bh * 0.2);
-        g.lineTo(cx - bw * 0.16, cy - bh * 0.55);
-        g.lineTo(cx + bw * 0.16, cy - bh * 0.55);
-        g.lineTo(cx + bw * 0.34, cy + bh * 0.2);
-        g.closePath();
-        g.fill();
-        // neumáticos delanteros
-        g.fillStyle = "#0e1014";
-        g.fillRect(cx - bw * 0.48, cy - bh * 0.25, Math.max(3, bw * 0.16), bh * 0.6);
-        g.fillRect(cx + bw * 0.32, cy - bh * 0.25, Math.max(3, bw * 0.16), bh * 0.6);
-        // destello rojo/alerta cuando rueda muy pegado (< 10 m)
-        if (closeD < 10) {
-          const glowA = clamp((10 - closeD) / 8, 0.25, 0.85);
-          const rg = g.createRadialGradient(cx, cy - bh * 0.15, 1, cx, cy - bh * 0.15, bw * 0.55);
-          rg.addColorStop(0, `rgba(255,48,36,${glowA.toFixed(2)})`);
-          rg.addColorStop(1, "rgba(255,48,36,0)");
-          g.fillStyle = rg;
-          g.fillRect(ox + 2, 2, 124, H - 4);
-        }
+      const prox = 1 / (1 + closeD / 9);
+      const rel = clamp((closeLat - (isR ? 1 : -1)) / (3 + closeD * 0.24), -1, 1);
+      const cx = ox + 64 + rel * 31, cy = H * (0.58 + 0.18 * prox);
+      const bw = 5 + 48 * prox, bh = 2 + 19 * prox;
+      // alerón delantero y morro del rival con su color de escudería
+      g.fillStyle = "#14161a";
+      g.fillRect(cx - bw * 0.56, cy + bh * 0.15, bw * 1.12, Math.max(2, bh * 0.28));
+      g.fillStyle = closeCar.team?.color || "#e02020";
+      g.beginPath();
+      g.moveTo(cx - bw * 0.34, cy + bh * 0.2);
+      g.lineTo(cx - bw * 0.16, cy - bh * 0.55);
+      g.lineTo(cx + bw * 0.16, cy - bh * 0.55);
+      g.lineTo(cx + bw * 0.34, cy + bh * 0.2);
+      g.closePath();
+      g.fill();
+      // neumáticos delanteros
+      g.fillStyle = "#0e1014";
+      g.fillRect(cx - bw * 0.48, cy - bh * 0.25, Math.max(3, bw * 0.16), bh * 0.6);
+      g.fillRect(cx + bw * 0.32, cy - bh * 0.25, Math.max(3, bw * 0.16), bh * 0.6);
+      // destello rojo/alerta cuando rueda muy pegado (< 10 m)
+      if (closeD < 10) {
+        const glowA = clamp((10 - closeD) / 8, 0.25, 0.85);
+        const rg = g.createRadialGradient(cx, cy - bh * 0.15, 1, cx, cy - bh * 0.15, bw * 0.55);
+        rg.addColorStop(0, `rgba(255,48,36,${glowA.toFixed(2)})`);
+        rg.addColorStop(1, "rgba(255,48,36,0)");
+        g.fillStyle = rg;
+        g.fillRect(ox + 2, 2, 124, H - 4);
       }
     }
     // brillo sutil de cristal y marco oscuro del retrovisor
@@ -5159,6 +5181,10 @@ function buildWorld() {
   cars.userData.sharedGeo = wheels.userData.sharedGeo = true;
   carsHi.userData.sharedGeo = wheelsHi.userData.sharedGeo = true;
   cars.castShadow = carsHi.castShadow = true; wheels.castShadow = wheelsHi.castShadow = false; cars.receiveShadow = carsHi.receiveShadow = true;
+  // Un tirante por buje, hasta cuatro cabinas próximas. Una sola llamada de dibujo.
+  const tirantes = inst(new THREE.CylinderGeometry(0.014, 0.012, 1, 5, 1, true),
+    new THREE.MeshStandardMaterial({ color: 0x484c52, roughness: 0.42, metalness: 0.68 }), 16, 10);
+  tirantes.count = 0;
   const blobs = inst(BLOB_GEO, BLOB_MAT, NC, 6);
   blobs.userData.sharedGeo = true;
   const sg = new THREE.InstancedBufferGeometry();
@@ -5193,8 +5219,8 @@ function buildWorld() {
   const loose = inst(WHEEL_GEO.clone(), WHEEL_MAT, NC * 8, 10);
   const brakeH = new THREE.InstancedBufferAttribute(new Float32Array(NC * 4), 1).setUsage(THREE.DynamicDrawUsage);
   const brakeL = new THREE.InstancedBufferAttribute(new Float32Array(NC * 4), 1).setUsage(THREE.DynamicDrawUsage);
-  const wheelFxH = new THREE.InstancedBufferAttribute(new Float32Array(NC * 4 * 3), 3).setUsage(THREE.DynamicDrawUsage);
-  const wheelFxL = new THREE.InstancedBufferAttribute(new Float32Array(NC * 4 * 3), 3).setUsage(THREE.DynamicDrawUsage);
+  const wheelFxH = new THREE.InstancedBufferAttribute(new Float32Array(NC * 4 * 4), 4).setUsage(THREE.DynamicDrawUsage);
+  const wheelFxL = new THREE.InstancedBufferAttribute(new Float32Array(NC * 4 * 4), 4).setUsage(THREE.DynamicDrawUsage);
   WHEEL_GEO.setAttribute("aBrake", brakeH); WHEEL_GEO.setAttribute("aWheelFx", wheelFxH);
   WHEEL_LO.setAttribute("aBrake", brakeL); WHEEL_LO.setAttribute("aWheelFx", wheelFxL);
   STEER_GEO.setAttribute("aDireccion", new THREE.InstancedBufferAttribute(new Float32Array(NC), 1));
@@ -5420,7 +5446,7 @@ function buildWorld() {
   }
   dObj.kit = trackKit.sitios; dObj.casetas = casetas;
   if (ferrisWheel) trackKit.setFerrisTarget(ferrisWheel);
-  const curWorld = { pianosVisibles, texturaContacto, all, trackKit, realPit, cityRoofs, brakeBoards, props, propsList, updateSausages, trees: treeMesh, treeMeshes: treeMesh ? [treeMesh] : [], sectores: [], townLights, sparkMesh, fists, chk, beams, towers, night, lampPos, debris, marsh, crane, blank, gant, glit, pitExitGroup, pitExitLitMat, pitExitGantry, pitEntryGroup, pitTrolleys, pitBoard, parcFermeGroup, parcFermeBoards, garageRigs, garageScreens, pitBoxMarks, pitBoxMarksW: -1, markMesh, posts, flags, scCar, scBar, road, cars, wheels, crewS, crewC, crewGuns, jacks, loose, puffs, blobs, spray, discs, rings, ghostRings, lamps, poles, halos, decals, steer, torso, carIdx, c2src: c2a.slice(), hlsA: hla, hlsB: hlb, hlA: CAR_LO.attributes.aHelm, hlB: CAR_LO.attributes.aHelm2, hlAH: CAR_GEO.attributes.aHelm, hlBH: CAR_GEO.attributes.aHelm2, carsHi, wheelsHi, col2: CAR_LO.attributes.aCol2, livSrc, carData: CAR_LO.attributes.aCarData, col2H: CAR_GEO.attributes.aCol2, carDataH: CAR_GEO.attributes.aCarData, brakeH, brakeL, wheelFxH, wheelFxL, cell: dg.attributes.aCell };
+  const curWorld = { tirantes, pianosVisibles, texturaContacto, all, trackKit, realPit, cityRoofs, brakeBoards, props, propsList, updateSausages, trees: treeMesh, treeMeshes: treeMesh ? [treeMesh] : [], sectores: [], townLights, sparkMesh, fists, chk, beams, towers, night, lampPos, debris, marsh, crane, blank, gant, glit, pitExitGroup, pitExitLitMat, pitExitGantry, pitEntryGroup, pitTrolleys, pitBoard, parcFermeGroup, parcFermeBoards, garageRigs, garageScreens, pitBoxMarks, pitBoxMarksW: -1, markMesh, posts, flags, scCar, scBar, road, cars, wheels, crewS, crewC, crewGuns, jacks, loose, puffs, blobs, spray, discs, rings, ghostRings, lamps, poles, halos, decals, steer, torso, carIdx, c2src: c2a.slice(), hlsA: hla, hlsB: hlb, hlA: CAR_LO.attributes.aHelm, hlB: CAR_LO.attributes.aHelm2, hlAH: CAR_GEO.attributes.aHelm, hlBH: CAR_GEO.attributes.aHelm2, carsHi, wheelsHi, col2: CAR_LO.attributes.aCol2, livSrc, carData: CAR_LO.attributes.aCarData, col2H: CAR_GEO.attributes.aCol2, carDataH: CAR_GEO.attributes.aCarData, brakeH, brakeL, wheelFxH, wheelFxL, cell: dg.attributes.aCell };
   curWorld.finos = all.filter((o) => o.userData?.tramoLocal && o.castShadow);
   world = curWorld;
   applyEditorLayers();
@@ -6149,7 +6175,7 @@ const LENS_MAT = new THREE.ShaderMaterial({
         vec2 drift = vec2(sign(p.x + 1e-3) * uSpeed * 0.9, -0.25 - uSpeed * 0.5) * ph * ph;
         vec2 ctr = c + 0.5 + (vec2(h21(c + 1.3), h21(c + 2.7)) - 0.5) * 0.6 + drift;
         if (h21(c + 4.4) < 1.0 - uRain) continue;
-        float r = 0.04 + 0.105 * h21(c + 8.1);
+        float r = (0.04 + 0.105 * h21(c + 8.1)) * (0.72 + 0.28 * smoothstep(0.0, 0.28, ph));
         float d = length((g - ctr) * vec2(1.0, 1.0 + uSpeed));
         float m = (1.0 - smoothstep(r * 0.6, r, d)) * (1.0 - smoothstep(0.75, 1.0, ph));
         // el borde oscuro y un brillo arriba a la izquierda: lo que hace que se lea como una gota
@@ -8092,6 +8118,7 @@ function draw3d(dt, now) {
   }
   const fine = q >= 2 && far < 0.5, { carsHi, wheelsHi } = world;
   const isOnboardMode = (camMode === "abordo" || camMode === "piloto") && !replay;
+  reflejos[0].visible = reflejos[1].visible = false;
   const fcDash = isOnboardMode ? followCar() : null;
   const rangoVolante2 = fcDash ? (alcanceCabina(q, true) * k) ** 2 : 35 ** 2;
   const rangoTorso2 = fcDash ? (alcanceCabina(q, false) * k) ** 2 : 65 ** 2;
@@ -8104,6 +8131,7 @@ function draw3d(dt, now) {
     p.enPlano = !vista || DBG.noCull || vista.camara.intersectsSphere(volumenCoche);
     p.dibujarChasis = p.enPlano || proyectaSombra(vista);
   }
+  let nTirantes = 0;
   const hiCap = isOnboardMode ? 4 : 5;
   cercanos.length = 0;
   if (fine) {
@@ -8185,25 +8213,39 @@ function draw3d(dt, now) {
     _col.set(COMPOUND[c.tyres?.c] || "#888888");
     const spd01 = clamp(vCar / 85, 0, 1);
     const wear01 = clamp(c.tyres?.wear ?? 0, 0, 1);
+    if (!replay) {
+      if (p.juegoGoma !== c.tyres) { p.juegoGoma = c.tyres; p.barro = 0; }
+      p.barro = suciedad(p.barro || 0, p.gnd, p.humedad || 0, vCar, p.simDt);
+    }
     const brkBoost = 1 + 0.35 * (1 - dayK);
     for (let w = 0; p.dibujarChasis && w < 4; w++) {
       const wd = WHEELS[w];
       // Cada neumático conserva el contacto aunque se mueva la carrocería.
-      const radio = w === pinchada ? 0.24 : 0.36, desgaste = w === pinchada ? -1 : wear01;
+      const radio = w === pinchada ? 0.24 : 0.36 - 0.009 * p.brk * (w < 2 ? 1 : 0.35), desgaste = w === pinchada ? -1 : wear01;
       const buje = radio + 0.035 * caida + recorridoBuje(wd[0], wd[1], wd[2] ? p.apoyoDel : p.apoyoTras, subida, th, inclinacion);
       const giro = w === 0 ? p.spinD : w === 1 ? p.spinI : p.spin;
-      const velocidadRueda = p.fxK === "lock" && p.fxTau < 0.7 && p.fxW === w ? 0 : spd01;
+      const velocidadRueda = p.fxK === "lock" && p.fxTau < 0.7 && p.fxW === w ? -1 : spd01;
       mL.makeRotationY(wd[2] ? steer : 0).multiply(mS.makeRotationZ(-giro)).scale(_ws.set(1, 1, wd[3])).setPosition(wd[0], buje, wd[1]);
       if (tp > 0 && P && !ruedaEn(P.T, w, tp, 1).puesta) mW.makeScale(0, 0, 0); else mW.multiplyMatrices(m4, mL);
       const brkGlow = (w < 2 ? p.brk : p.brk * 0.55) * brkBoost;
       if (hi >= 0) {
         wheelsHi.setMatrixAt(hi * 4 + w, mW); wheelsHi.setColorAt(hi * 4 + w, _col);
         world.brakeH.array[hi * 4 + w] = brkGlow;
-        world.wheelFxH.setXYZ(hi * 4 + w, velocidadRueda, desgaste, aroEquipo(c.team));
+        world.wheelFxH.setXYZW(hi * 4 + w, velocidadRueda, desgaste, aroEquipo(c.team), -(p.barro || 0));
       } else {
         wheels.setMatrixAt(lo * 4 + w, mW); wheels.setColorAt(lo * 4 + w, _col);
         world.brakeL.array[lo * 4 + w] = brkGlow;
-        world.wheelFxL.setXYZ(lo * 4 + w, velocidadRueda, desgaste, aroEquipo(c.team));
+        world.wheelFxL.setXYZW(lo * 4 + w, velocidadRueda, desgaste, aroEquipo(c.team), -(p.barro || 0));
+      }
+      if (fcDash && hi >= 0 && d2Cam < 24 ** 2 && !p.enBoxes && w !== pinchada) {
+        const lado = Math.sign(wd[1]);
+        _bA.set(wd[0] * 0.91, 0.54, 0.21 * lado);
+        _bB.set(wd[0], buje - 0.085, 0.65 * lado);
+        _bD.subVectors(_bB, _bA);
+        const largo = _bD.length();
+        _bQ.setFromUnitVectors(_up, _bD.divideScalar(largo));
+        mL.compose(_bA.lerp(_bB, 0.5), _bQ, _ws.set(1, largo, 1));
+        world.tirantes.setMatrixAt(nTirantes++, mW.multiplyMatrices(m4, mL));
       }
       if (p.gar >= 0.999) { blank.setMatrixAt(nB, mW); blank.setColorAt(nB++, _c3.set(c.team.color)); } // en el garaje, con las mantas puestas
     }
@@ -8420,6 +8462,7 @@ function draw3d(dt, now) {
         mMirR.makeTranslation(mirrorPos[0], mirrorPos[1] + rVibY * 0.5, mirrorPos[2]);
         mirrorR.matrix.multiplyMatrices(m4, mMirR); mirrorR.visible = true;
         if (c !== ultimoTablero || (!opt.paused() && now - mirT > 90)) { mirT = now; drawMirrors(p, list); }
+        encuadrarEspejos();
         ultimoTablero = c;
       }
     }
@@ -8434,6 +8477,7 @@ function draw3d(dt, now) {
     // spray: estela de agua detrás de cada coche sobre asfalto mojado
     const desvio = p.rp ? p.rp.l - T.line[i3] : p.lat;
     const wet = onTrack ? aguaBajoCoche(sess.water[miL], sess.waterOff[miL], desvio) : 0;
+    p.caudal = caudalVisual(c.tyres?.c, wet, vCar);
     const velocidad = vCar;
     const pud = wet > 0.04 ? sstep(0.45, 0.85, wetVis(wet)) * Math.max(sstep(0.64, 0.8, vnoise(mod(p.s, T.L) / 22, 3.7)), sstep(0.002, 0.006, T.dip[i3])) : 0;
     const pudV = DBG.splash ?? pud;
@@ -8444,7 +8488,7 @@ function draw3d(dt, now) {
       volumenCoche.radius = L * 0.5 + 13 * k;
       const visible = p.enPlano || vista.camara.intersectsSphere(volumenCoche);
       const n = visible ? particulasEstela(q, d2Cam / (k * k)) : 0;
-      const str = n ? caudalVisual(c.tyres?.c, wet, velocidad) * Math.sqrt(SPRAY_P / n) : 0;
+      const str = n ? p.caudal * Math.sqrt(SPRAY_P / n) : 0;
       const sa = spray.geometry.attributes, spl = p.spl * clamp((velocidad - 12) / 36, 0, 1);
       for (let j = 0; j < n; j++, ns++) {
         sa.aCar.setXYZ(ns, p.px, p.py, p.pz); sa.aDir.setXYZ(ns, fx, fy, fz);
@@ -8467,6 +8511,8 @@ function draw3d(dt, now) {
   }
   cars.count = nLo; wheels.count = nLo * 4;
   blobs.count = discs.count = world.decals.count = i;
+  world.tirantes.count = nTirantes;
+  if (nTirantes) world.tirantes.instanceMatrix.needsUpdate = true;
   if (nSt) STEER_GEO.attributes.aDireccion.needsUpdate = true;
   world.steer.count = nSt; world.torso.count = nTo; spray.geometry.instanceCount = ns;
   stepSparks(dt * (isPaused() ? 0 : Math.min(8, curSpeed())));
@@ -8522,20 +8568,33 @@ function draw3d(dt, now) {
   }
   // a bordo: gotas y suciedad del coche que se sigue
   { const fc2 = followCar(), on = (camMode === "abordo" || camMode === "piloto") && !!fc2;
-    let dirt = 0;
-    if (fc2) {
+    let dirt = 0, gotas = 0;
+    if (on && !replay) {
       const pp = pose.get(fc2.id), prev = dirtOf.get(fc2.id) || 0;
-      dirt = Math.min(1, Math.max(prev, (fc2.lapTimes?.length || 0) / 45) + (pp && pp.gnd > 0 ? 0.02 * (pp.simDt || 0) * 10 : 0));
+      if (pp && !pp.enBoxes) {
+        let nube = 0;
+        for (const o of list) {
+          if (o === pp || !o.caudal || o.enBoxes || mod(o.s - pp.s, T.L) > 44) continue;
+          const dx = o.px - pp.px, dz = o.pz - pp.pz;
+          nube = Math.max(nube, rocio(dx * pp.fx + dz * pp.fz, dx * pp.sx + dz * pp.sz, o.caudal));
+        }
+        const objetivo = clamp(rainHere / 2.5 + nube * 0.72, 0, 0.92);
+        gotas = pp.gotas = nivelLente(pp.gotas ?? objetivo, objetivo, fc2.v, pp.simDt);
+        dirt = clamp(prev + pp.simDt * (0.16 * pp.gnd + fc2.v / 245000 - gotas * prev * 0.18), 0, 1);
+      } else if (pp) {
+        pp.gotas = 0;
+        dirt = pp.gar > 0.9 ? 0 : prev;
+      }
       dirtOf.set(fc2.id, dirt);
     }
     // con calidad 2 o 3, también al objetivo de las cámaras de tele le caen gotas (menos y sin que el aire las arrastre)
     const tv = !on && q >= 2 && !reduced && rainHere > 0.25 && TV_CAMS.includes(camMode);
-    lens.visible = (on && (rainHere > 0.1 || dirt > 0.02)) || tv;
+    lens.visible = (on && (gotas > 0.015 || dirt > 0.02)) || tv;
     if (lens.visible) {
       const u2 = LENS_MAT.uniforms;
-      u2.uRain.value = tv ? clamp(rainHere / 12, 0, 0.16) : clamp(rainHere / 2.5, 0, 0.85); u2.uDirt.value = tv ? 0 : dirt; u2.uAsp.value = (_boxW || opt.box.clientWidth) / Math.max(1, _boxH || opt.box.clientHeight);
+      u2.uRain.value = tv ? clamp(rainHere / 12, 0, 0.16) : gotas; u2.uDirt.value = tv ? 0 : dirt; u2.uAsp.value = (_boxW || opt.box.clientWidth) / Math.max(1, _boxH || opt.box.clientHeight);
       u2.uSpeed.value = tv || !fc2 ? 0 : clamp((fc2.v || 0) / 80, 0, 1); u2.uLum.value = 0.25 + 0.75 * dayK + 0.3 * U.uFlood.value;
-      if (!isPaused()) u2.uTime.value += dt;
+      if (!isPaused() && !reduced) u2.uTime.value += dt;
     }
   }
   updateMarks(now, W, k);
@@ -8782,7 +8841,7 @@ function audioView(now) {
       const sm = mod(tp.s, T.L);
       const tunnel = Math.max(0, ...tuneles(getTrackVisual(track.id)).map((tun) => sstep(tun.s0 - 6, tun.s0 + 12, sm) * (1 - sstep(tun.s1 - 12, tun.s1 + 6, sm))));
       const canyon = T.street ? clamp(0.45 + 0.35 * clamp(Math.abs(arrAt(track.curv, tp.s)) * 55, 0, 1), 0, 1) : 0;
-      onboardFx = { v: tp.c.v || 0, kerb: obOnKerb, offTrk: obOffTrk, tunnel, canyon };
+      onboardFx = { ladoPiano: clamp((tp.apoyoDel + tp.apoyoTras) * 8, -0.8, 0.8), v: tp.c.v || 0, kerb: obOnKerb, offTrk: obOffTrk, tunnel, canyon };
     }
   }
   return { cars, stops, crowd: clamp(crowd, 0, 1), rain: clamp(rainHere / 2.5, 0, 1), onboard: !!tgt, onboardFx, thunders: thunders.splice(0) };
