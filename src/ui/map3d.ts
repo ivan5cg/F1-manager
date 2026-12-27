@@ -34,7 +34,7 @@ import { aroEquipo, BRANDS, FONT, SECOND, MATTE_TEAMS, collect, skin, carGeometr
 import { gearFor, rpmFor } from "./audio";
 import { helmetDesign } from "./visual";
 import { getTrackVisual } from "./trackVisuals";
-import { aficiones, animacionGrada, avanceComisario, exposicion, sombraEn } from "./map3d/ambienteCircuito";
+import { aficiones, animacionGrada, avanceComisario, exposicion, puestoAsistencia, sombraEn } from "./map3d/ambienteCircuito";
 import { tuneles } from "./trackVisualsSchema";
 import { LANDMARKS, buildLandmarkPlaceholder } from "./landmarks";
 import { createTrackKit } from "./trackKit";
@@ -1735,6 +1735,12 @@ function propBuilder() {
       const rx = f.rx * sg, rz = f.rz * sg;
       AN.push(f.x + rx * lm, f.y, f.z + rz * lm); SD.push(f.rx, 0, f.rz); LW.push(lw * sg * wr);
       P.push(tx * x + rx * z, y + slopeY * x, tz * x + rz * z); CO.push(c.r, c.g, c.b); PA.push(pat, cell, u, v); CH.push(ch); LV.push(lv);
+    },
+    /** Tras `at`, apoya lo que se ponga a z metros en el terreno, con su pendiente en ±span m a lo largo de la pista. */
+    enSuelo(suelo, lw, z, span) {
+      const l = (lw * wr * T.W_REAL + z) * sg, x = f.x + f.rx * l, k = f.z + f.rz * l;
+      const a = suelo(x - tx * span, k - tz * span), b = suelo(x + tx * span, k + tz * span);
+      f.y = (a + b) / 2; slopeY = (b - a) / (2 * span); return B;
     },
     /** Lo que se añade en fn solo se ve de cerca. */
     near(fn) { const o = lv; lv = Math.max(lv, 1); try { fn(); } finally { lv = o; } },
@@ -4193,7 +4199,7 @@ function buildWorld() {
         });
         const k = Math.min(1, slot * 0.9 / kCam.L);
         if (!street && kCam) for (const zo of [40, 44.6]) tryAdd(() => {
-          B.at(tc, PS);
+          B.at(tc, PS).enSuelo(terrYFn, lw, zo, kCam.L * k * 0.4);
           kitPut(kCam, 0, kCam.L * k, kCam.D, kCam.H, 2.5, lw, 0, pitAccent, 0, SIGN_TEAM0 + ti, 0, PS > 0, tm.color, zo);
         });
       } else if (open && Math.abs(sc - tc) < segL * 0.55) {
@@ -7225,7 +7231,7 @@ function camTarget() {
 }
 const cuello = new Amortiguador(), apoyo = new Amortiguador(), vibracion = new Vibracion();
 let ultimoPiloto = null;
-let obLookLat = 0, obPitch = 0, obLift = 0, obRoll = 0, obLatShift = 0, obRumbleY = 0, obRumbleS = 0, obOnKerb = 0, obOffTrk = 0;
+let obCalle = 0, obLookLat = 0, obPitch = 0, obLift = 0, obRoll = 0, obLatShift = 0, obRumbleY = 0, obRumbleS = 0, obOnKerb = 0, obOffTrk = 0;
 function updateCamera(dt, now) {
   let tgt = followCar(), mode = camMode, cut = false, onboard = false;
   if (mode === "tele") {
@@ -7304,11 +7310,13 @@ function updateCamera(dt, now) {
     const isHalo = mode === "piloto";
     const k = carK(curW);
     const ux = -p.sz * p.fy, uy = p.sz * p.fx - p.sx * p.fz, uz = p.sx * p.fy;
-    const vNow = p.c.v || 0;
-    const dipHere = arrAt(T.dip, p.s);
-    const curvNow = arrAt(track.curv, p.s);
+    // en boxes, la velocidad y la curva de lo que se ve: las de la simulación son las de la pista de al lado
+    const enCalle = p.enBoxes && !!p.b;
+    const vNow = p.vDib || 0;
+    const dipHere = enCalle ? 0 : arrAt(T.dip, p.s);
+    const curvNow = enCalle ? p.kap : arrAt(track.curv, p.s);
     // mirada anticipada al vértice combinando curvatura a 22..46 m
-    const kAhead = arrAt(track.curv, p.s + 22) * 0.45 + arrAt(track.curv, p.s + 34) * 0.35 + arrAt(track.curv, p.s + 46) * 0.20;
+    const kAhead = enCalle ? p.kap : arrAt(track.curv, p.s + 22) * 0.45 + arrAt(track.curv, p.s + 34) * 0.35 + arrAt(track.curv, p.s + 46) * 0.20;
     const snapOb = cut || camSnap || reduced || cambioPiloto;
     const paso = opt.paused() ? 0 : dt;
     const sm = (curV, tgtV, tau) => (snapOb ? tgtV : curV + (tgtV - curV) * (1 - Math.exp(-paso / tau)));
@@ -7339,13 +7347,21 @@ function updateCamera(dt, now) {
     );
     sample(p.s + 24, _tp);
     const la = lateralDe(T, p.s + 24, latAt(p, p.s + 24, curW, 0), curW);
+    let gx = _tp.x + _tp.rx * la, gy = _tp.y, gz = _tp.z + _tp.rz * la;
+    // dentro de boxes se mira a la calle, no a la pista; al entrar, la vista pasa de una a otra poco a poco
+    obCalle = sm(obCalle, enCalle ? 1 : 0, 0.3);
+    if (enCalle) {
+      const q = baseBoxes(p, p.b.d + 24, curW, 0, _xA), l = p.b.lat * boxes().o.R.lado * curW * q.wr;
+      gx += (q.x + q.rx * l - gx) * obCalle; gy += (q.y - gy) * obCalle; gz += (q.z + q.rz * l - gz) * obCalle;
+    }
+    const guia = enCalle ? 1 - clamp(p.gar || 0, 0, 1) : 1; // al salir del garaje, de frente
     const lx = p.px + p.fx * 18 * k + hx * lookY * k + p.sx * obLookLat * k;
     const ly = p.py + p.fy * 18 * k + hy * lookY * k;
     const lz = p.pz + p.fz * 18 * k + hz * lookY * k + p.sz * obLookLat * k;
     want.look.set(
-      lx + (_tp.x + _tp.rx * la - lx) * 0.26,
-      ly + (_tp.y + (isHalo ? 0.65 : 0.55) - ly) * 0.34,
-      lz + (_tp.z + _tp.rz * la - lz) * 0.26
+      lx + (gx - lx) * 0.26 * guia,
+      ly + (gy + (isHalo ? 0.65 : 0.55) - ly) * 0.34 * guia,
+      lz + (gz - lz) * 0.26 * guia
     );
     want.fov = isHalo ? 62 : 60;
     onboard = true;
@@ -7460,7 +7476,7 @@ function updateCamera(dt, now) {
       const vNorm = clamp((p.c.v || 0) / 88, 0, 1.15);
       const spdV = vNorm * vNorm;
       const brkV = clamp((-p.acc - 11) / 30, 0, 1);
-      const fovWant = frontal ? (mode === "piloto" ? 4.6 : 5.2) * velocidadVisual(p.c.v || 0) : mode === "trasera" ? 3.8 * spdV : mode === "seguir" && !orb.active ? 2.8 * spdV : 0;
+      const fovWant = frontal ? (mode === "piloto" ? 4.6 : 5.2) * velocidadVisual(p.vDib || 0) : mode === "trasera" ? 3.8 * spdV : mode === "seguir" && !orb.active ? 2.8 * spdV : 0;
       fovBoost += (fovWant - fovBoost) * (cut || camSnap || cambioPiloto ? 1 : opt.paused() ? 0 : 1 - Math.exp(-dt / 0.35));
       want.fov += fovBoost;
       const tS = now * 0.001, kc = carK(curW);
@@ -7468,7 +7484,7 @@ function updateCamera(dt, now) {
       const amp = shakeScale * (0.0055 * spdV + 0.011 * brkV + 0.022 * onKerbNow + 0.032 * offTrkNow) * kc;
       if (frontal) {
         const reinicio = cut || camSnap || cambioPiloto;
-        vibracion.actualizar(p.c.v || 0, p.apoyoDel, p.apoyoTras, offTrkNow, opt.paused() ? 0 : Math.min(dt, 0.05), reinicio);
+        vibracion.actualizar(p.vDib || 0, p.apoyoDel, p.apoyoTras, offTrkNow, opt.paused() ? 0 : Math.min(dt, 0.05), reinicio);
         const escala = kc * spDamp * (mode === "piloto" ? 0.78 : 1);
         obRumbleY = vibracion.vertical * escala;
         obRumbleS = vibracion.lateral * escala;
@@ -7816,7 +7832,7 @@ function pintarRestosPista(t, W, k) {
 }
 
 /** Después de un accidente: trozos de coche en la pista, comisarios que llegan andando y la grúa que se lo lleva. */
-const cs = { d: 0, m: 0, c: 0, b: 0 }, _cq = mkS(), _bA = new THREE.Vector3(), _bB = new THREE.Vector3(), _bD = new THREE.Vector3(), _bQ = new THREE.Quaternion(), _bZ = new THREE.Vector3(0, 0, 1);
+const cs = { d: 0, m: 0, c: 0, b: 0 }, _cq = mkS(), _cm = mkS(), _bA = new THREE.Vector3(), _bB = new THREE.Vector3(), _bD = new THREE.Vector3(), _bQ = new THREE.Quaternion(), _bZ = new THREE.Vector3(0, 0, 1);
 function crashScene(p, c, k, W) {
   const t = p.fxTau, us = Math.max(1, W / W_REAL), sg = p.fxSide, s0 = p.sGolpe, wr = arrAt(T.wr, s0);
   const { debris, marsh, crane } = world;
@@ -7852,24 +7868,39 @@ function crashScene(p, c, k, W) {
     // ejes: x a lo largo de la pista, z hacia fuera (lado del accidente)
     const ax = tx * cy - rx * sy, az = tz * cy - rz * sy, bx = rx * cy + tx * sy, bz = rz * cy + tz * sy;
     m4.set(ax * scl, 0, bx * scl, _cq.x + _cq.rx * L + tx * along, 0, scl, 0, _cq.y + y, az * scl, 0, bz * scl, _cq.z + _cq.rz * L + tz * along, 0, 0, 0, 1);
-    // Las instancias con determinante negativo invierten las caras de la persona.
-    if (mesh === marsh && sg < 0) m4.scale(_ws.set(1, 1, -1));
     mesh.setMatrixAt(idx, m4);
   };
+  // La defensa no siempre es paralela a la pista: cada comisario anda junto a la del metro en el que está.
+  const defensa = (s) => {
+    const i = Math.floor(s / T.ds), f = s / T.ds - i, b = (j) => Math.max(W * arrAt(T.wr, j * T.ds), sg * barreraEn((j + 0.5) * T.ds, sg, W));
+    return b(i) * (1 - f) + b(i + 1) * f;
+  };
+  const ponComisario = (lat, along, yaw, idx) => {
+    sample(p.s + along, _cm);
+    const n = Math.hypot(_cm.tx, _cm.tz) || 1, ux = _cm.tx / n, uz = _cm.tz / n, vx = _cm.rx * sg, vz = _cm.rz * sg, cy = Math.cos(yaw), sy = Math.sin(yaw);
+    m4.set((ux * cy - vx * sy) * k, 0, (vx * cy + ux * sy) * k, _cm.x + vx * lat, 0, k, 0, _cm.y, (uz * cy - vz * sy) * k, 0, (vz * cy + uz * sy) * k, _cm.z + vz * lat, 0, 0, 0, 1);
+    // Las instancias con determinante negativo invierten las caras de la persona.
+    if (sg < 0) m4.scale(_ws.set(1, 1, -1));
+    marsh.setMatrixAt(idx, m4);
+  };
+  const dx = p.px - _cq.x, dz = p.pz - _cq.z;
+  const puesto = puestoAsistencia(Math.atan2(p.fx * rx + p.fz * rz, p.fx * tx + p.fz * tz), dx * tx + dz * tz, dx * rx + dz * rz, k);
   // Llegan por el margen, sin atravesar la barrera. Se retiran antes del izado.
   if (t > 6 && t < 60) for (let j = 0; j < 3; j++) {
     const entrada = avanceComisario(t, j);
     const salida = sstep(52 + j * 0.6, 58 + j * 0.6, t);
     if (!entrada || salida >= 1) continue;
     const cerca = entrada - salida, lado = j === 2 ? 1 : -1;
-    const lat = barrier - (0.65 + cerca * (j === 1 ? 2.45 : 1.0)) * k;
-    const along = ((j - 1) * 3.45 + lado * (1 - cerca) * (6.6 + j * 0.45)) * k;
+    const along = (j === 1 ? puesto.largo : (j - 1) * 3.45 * k) + lado * (1 - cerca) * (6.6 + j * 0.45) * k;
+    const muro = defensa(p.s + along) - 0.65 * k;
+    // el que atiende al piloto se abre antes de llegar, para rodear el coche
+    const lat = j === 1 ? muro + (Math.min(muro, puesto.lado) - muro) * sstep(0, 0.65, cerca) : muro - cerca * k;
     const frente = lado > 0 ? Math.PI : 0;
-    const alCoche = j === 1 ? -Math.PI / 2 : frente - lado * 0.12;
+    const alCoche = j === 1 ? puesto.rumbo : frente - lado * 0.12;
     const giro = sstep(0.82, 1, entrada);
     const vuelta = sstep(51 + j * 0.6, 52.5 + j * 0.6, t);
     const yaw = frente + (alCoche - frente) * giro + (frente + Math.PI - alCoche) * vuelta;
-    at(lat, along, 0, yaw, marsh, cs.m, k);
+    ponComisario(lat, along, yaw, cs.m);
     const paso = reduced ? 0 : (entrada + salida) * (6.6 + j * 0.45) * 5.4;
     const andar = reduced ? 0 : Math.sqrt(Math.max(0, 4 * cerca * (1 - cerca)));
     const accion = giro * (1 - vuelta);

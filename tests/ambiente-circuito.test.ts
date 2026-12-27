@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
-import { aficiones, avanceComisario, animacionGrada, exposicion, sombraEn } from "../src/ui/map3d/ambienteCircuito";
+import { aficiones, avanceComisario, puestoAsistencia, animacionGrada, exposicion, sombraEn } from "../src/ui/map3d/ambienteCircuito";
 
 test("cada circuito tiene sus colores de grada", () => {
   for (const archivo of readdirSync("data/circuitos").filter(f => f.endsWith(".json"))) {
@@ -32,4 +32,15 @@ test("los comisarios salen escalonados y se detienen", () => {
   assert.equal(avanceComisario(6, 0), 0);
   assert.ok(avanceComisario(9, 0) > avanceComisario(9, 2));
   assert.equal(avanceComisario(15, 2), 1);
+});
+
+test("el que atiende al piloto queda fuera del coche, del lado de la pista y mirándolo", () => {
+  for (const giro of [-2.4, -1.4, -0.6, 0, 0.6, 1.4, 2.4]) {
+    const q = puestoAsistencia(giro, 3, 9), x = q.largo - 3, y = q.lado - 9;
+    const separacion = Math.abs(-Math.sin(giro) * x + Math.cos(giro) * y);
+    assert.ok(separacion > 1.3 && separacion < 1.6, `giro ${giro}: ${separacion}`);
+    assert.ok(y < 0.21);
+    // el frente de la figura apunta al eje del coche
+    assert.ok(x * Math.cos(q.rumbo) - y * Math.sin(q.rumbo) < -1.3);
+  }
 });
