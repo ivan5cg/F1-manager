@@ -70,3 +70,21 @@ Tras el ajuste de tamaño se verificaron los reflejos en ambas orientaciones. En
 La suite general terminó con 89 pruebas superadas y ninguna omitida. Se inició en f4093e3, antes del ajuste de legibilidad y humedad de 7c4cd8a. Las comprobaciones específicas y las capturas finales se realizaron con ese ajuste incluido.
 
 Al integrar la PR 414 con la optimización de audio de la PR 411 se conservó la creación diferida de los efectos. Chromium verificó la transición a bordo y la posición estéreo de tres motores y un piano. Pasaron de nuevo los tipos, los cinco archivos de pruebas específicas y la compilación.
+
+## Fase 3 · superficies del circuito, puntos 1 a 5
+
+Rama `mejora/superficies-circuito`. El trabajo afecta a los materiales compartidos de `src/ui/map3d/shaders.ts` y la selección de arena en `src/ui/map3d.ts`. Se conservan las mallas, las texturas existentes, las alturas de contacto y la simulación.
+
+1. **Asfalto.** Las juntas coinciden con el cambio de lote. Hay reparaciones localizadas de bordes irregulares con distinta rugosidad y sellado. Las calidades normales incorporan fisuras. El material HD conserva su propia red de grietas.
+2. **Goma y frenadas.** Las marcas de bloqueo siguen la anchura del eje delantero, con 83 cm a cada lado de la línea. La densidad y el contraste de los restos de goma fuera de ella dependen de la goma de la sesión. Se atenúan al perder resolución.
+3. **Pianos.** Las crestas y juntas reciben relieve mediante normales de iluminación. La pintura desgastada deja ver hormigón de acabado más rugoso, también en mojado. Se conserva el perfil de contacto de las ruedas.
+4. **Escapatorias.** Las franjas de césped varían en densidad. La grava combina surcos y piedras claras. Las ondulaciones de arena se reservan para arcenes áridos fuera de zonas urbanas. La humedad modifica color y brillo.
+5. **Protecciones.** Se diferencian tornillos del guardarraíl, anclajes del hormigón, cinchas de neumáticos y nervios de bloques Tecpro. Hay roces cerca de las ruedas y grapas en el vallado. El filtrado de la malla considera la proyección horizontal y vertical.
+
+No se añaden llamadas de dibujo ni texturas. El cálculo adicional por píxel requiere medir la fluidez en móviles físicos.
+
+### Comprobación de las superficies
+
+La intensidad de frenada y el indicador de curva comparten un atributo de la pista. Se separan por vértice para que la interpolación entre una recta y una curva no invente zonas de frenada. Las marcas dinámicas de los incidentes siguen a cargo del sistema existente.
+
+El banco de pruebas usa la cámara a bordo en seco, a las 14 h y con goma 0,82. Revisar Spa, Baréin y Monza. Para comprobar los bordes, situar una cámara de prueba a 1,08 m de altura, dos metros antes de un piano ancho y mirando hacia su borde. Las modificaciones del banco solo se aplican en memoria.
