@@ -34,3 +34,7 @@ La geometría generada por `steerGeometry()` pasó de 8.212 a 6.612 triángulos 
 ## Comprobaciones del encuadre final
 
 Pasaron el control de tipos y la compilación. Vite mantiene el aviso de paquetes de más de 500 kB. Chromium con renderizado por software completó las muestras de piloto sin errores de sombreadores. En Monza, 360 × 640 y calidad 0, se ve el tablero completo. En Spa, 640 × 360 y calidad 2, se probó un giro de 0,528 radianes del volante forzado en memoria sobre una recta. La parte baja del volante queda fuera del encuadre y la pista está despejada. La prueba forzada no modifica el juego. Estas capturas no validan por sí solas la fluidez de una vuelta.
+
+## Resultado de la revisión
+
+Las 88 pruebas de npm test terminaron sin fallos ni omisiones. La suite arrancó antes del ajuste final de encuadre de f866121. Tras ese ajuste se repitieron el control de tipos, la compilación y las capturas indicadas arriba. Los cinco puntos quedan implementados. El siguiente paso es la prueba en dispositivos físicos con el protocolo anterior.
