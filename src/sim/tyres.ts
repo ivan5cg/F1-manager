@@ -153,7 +153,21 @@ export function applyNomination(cs?: readonly string[] | null, inter?: string | 
   }
   WET.si = crossover("M", "I");
   WET.iw = crossover("I", "W");
+  BLISTER_T.S = COMPOUNDS.S.opt + COMPOUNDS.S.window + 22;
+  BLISTER_T.M = COMPOUNDS.M.opt + COMPOUNDS.M.window + 22;
+  BLISTER_T.H = COMPOUNDS.H.opt + COMPOUNDS.H.window + 22;
+  BLISTER_T.I = COMPOUNDS.I.opt + COMPOUNDS.I.window + 22;
+  BLISTER_T.W = COMPOUNDS.W.opt + COMPOUNDS.W.window + 22;
 }
+
+/** Temperatura de banda crítica de ampollas precalculada (actualizada por applyNomination). */
+export const BLISTER_T: Record<Compound, number> = {
+  S: COMPOUNDS.S.opt + COMPOUNDS.S.window + 22,
+  M: COMPOUNDS.M.opt + COMPOUNDS.M.window + 22,
+  H: COMPOUNDS.H.opt + COMPOUNDS.H.window + 22,
+  I: COMPOUNDS.I.opt + COMPOUNDS.I.window + 22,
+  W: COMPOUNDS.W.opt + COMPOUNDS.W.window + 22,
+};
 
 /**
  * Más desgaste en seco con la gama de 2027. Pirelli la ha pensado para que haya más degradación y más estrategia: con la
@@ -255,17 +269,19 @@ export function warmBlankets(t: TyreSet) {
   for (const a of [t.F, t.R]) { a.tBulk = 70; a.tSurf = 70; a.grain *= 0.6; }
 }
 
-/** Factor de adherencia de un eje (sin agua). */
-export function axleGrip(c: Compound, a: Axle): number {
-  const sp = COMPOUNDS[c];
+function wearGripSp(sp: CompoundSpec, wear: number): number {
+  let f = 1 - sp.slope * (wear > SCRUB ? wear - SCRUB : 0);
+  if (wear > sp.cliff) {
+    const u = (wear < 1 ? wear - sp.cliff : 1 - sp.cliff) / (1 - sp.cliff);
+    f -= CLIFF_LOSS * u * u;
+  }
+  return f > 0.6 ? f : 0.6;
+}
+
+function axleGripSp(sp: CompoundSpec, a: Axle): number {
   const d = a.tBulk - sp.opt;
-  // media ventana a cada lado de la óptima no cuesta agarre: por encima, si no, en un asfalto exigente apretar con
-  // blandos los calentaba tanto que iban más lentos que a ritmo normal; por debajo, un duro en una pista fría perdía
-  // tanto que nadie lo usaba (en Las Vegas, Shanghái o Suzuka el duro es el de carrera)
   const dh = Math.max(0, d - sp.window * 0.5);
   const dc = Math.min(0, d + sp.window * 0.5);
-  // por debajo, hasta un 11 % con la carcasa 60 °C fría; con 0,075 en vez de 0,05 el duro casi no se usaba en
-  // Shanghái, Suzuka, Spa ni Las Vegas (el tren delantero va en casi todas las pistas 20-30 °C por debajo de su ventana)
   let fT: number;
   if (d < 0) {
     const x = -dc / 30;
@@ -276,7 +292,12 @@ export function axleGrip(c: Compound, a: Axle): number {
   }
   const ds = a.tSurf - (sp.opt + 25);
   const fS = ds > 0 ? 1 - Math.min(0.03, ds * 0.0012) : 1;
-  return sp.base * fT * fS * wearGrip(c, a.wear) * (1 - 0.03 * a.grain) * (1 - 0.045 * a.blister);
+  return sp.base * fT * fS * wearGripSp(sp, a.wear) * (1 - 0.03 * a.grain) * (1 - 0.045 * a.blister);
+}
+
+/** Factor de adherencia de un eje (sin agua). */
+export function axleGrip(c: Compound, a: Axle): number {
+  return axleGripSp(COMPOUNDS[c], a);
 }
 
 export function waterGrip(c: Compound, water: number): number {
@@ -287,10 +308,12 @@ export function waterGrip(c: Compound, water: number): number {
 
 /** Adherencia del coche: manda el eje peor, pero no del todo. */
 export function setGrip(t: TyreSet, water: number): number {
-  const f = axleGrip(t.c, t.F), r = axleGrip(t.c, t.R);
+  const sp = COMPOUNDS[t.c];
+  const f = axleGripSp(sp, t.F), r = axleGripSp(sp, t.R);
   const g = 0.5 * (f < r ? f : r) + 0.25 * (f + r);
   const punct = t.punctured ? 0.55 : 1;
-  return g * waterGrip(t.c, water) * (1 - 0.006 * t.flatSpot) * punct;
+  const wg = water <= 0 ? sp.water[0][1] : interp(sp.water, water);
+  return g * wg * (1 - 0.006 * t.flatSpot) * punct;
 }
 
 /** Cuánto se gasta la banda según el agua: el agua la enfría y la lubrica, pero los de agua sin agua bastante se
@@ -304,15 +327,7 @@ export function waterWear(c: Compound, water: number): number {
 
 /** Agarre que queda por el desgaste (1 = nuevo), con el precipicio: el mismo término que en axleGrip. */
 export function wearGrip(c: Compound, wear: number): number {
-  const sp = COMPOUNDS[c];
-  // las primeras vueltas apenas cuestan (la goma de la superficie se rueda): un juego poco usado vale casi como nuevo
-  let f = 1 - sp.slope * (wear > SCRUB ? wear - SCRUB : 0);
-  // pasado el precipicio la goma se va deprisa, pero sin desplomarse de golpe: hasta un 12 % más con la lona a la vista
-  if (wear > sp.cliff) {
-    const u = (wear < 1 ? wear - sp.cliff : 1 - sp.cliff) / (1 - sp.cliff);
-    f -= CLIFF_LOSS * u * u;
-  }
-  return f > 0.6 ? f : 0.6;
+  return wearGripSp(COMPOUNDS[c], wear);
 }
 const CLIFF_LOSS = 0.12;
 /** Desgaste que no cuesta agarre: ~2 vueltas de un medio. */
@@ -452,49 +467,78 @@ export function updateSet(t: TyreSet, env: TyreEnv, dt: number, lapRef: number, 
   const wetCool = wet * sp.cooling;
   const optHalf = sp.opt + sp.window * 0.5;
   const eqBase = 14.4 + 0.30 * (env.trackT - 32) + 0.15 * env.airT + hidden.thermalOffset - 34 * wetCool;
-  for (let k = 0; k < 2; k++) {
-    const front = k === 0;
-    const a = front ? t.F : t.R;
-    const eLoc = front ? env.eF : env.eR;
-    const slideX = (front ? env.slideF : env.slideR) ?? 0;
-    // apretar calienta, pero menos que proporcional (el piloto gestiona la temperatura); la carcasa acopla al asfalto
-    // de forma moderada (14,4 + 0,30×(trackT−32), igual a 32 °C: evita congelar a 15 °C y sobrecalentar en Q a 52 °C)
-    const e = eLoc * (1 + pushWarm);
-    const eq = eqBase + 79 * Math.min(e, 2.2) + (front ? 11 : -2);
-    a.tBulk += ((eq - a.tBulk) * dt) / 32;
-    // deslizar calienta la superficie (el aire sucio hace patinar el delantero y lo recalienta)
-    const surfEq = a.tBulk + 30 * (eLoc - 1) + pushSurf + 12 * slideX - 12 * wetCool;
-    a.tSurf += ((surfEq - a.tSurf) * dt) / 2.5;
-    const tTread = treadT(a);
+  // Desenrollado delantero/trasero para evitar ramas en el bucle más caliente de la simulación
+  const aF = t.F;
+  const eLocF = env.eF;
+  const slideXF = env.slideF ?? 0;
+  // apretar calienta, pero menos que proporcional (el piloto gestiona la temperatura); la carcasa acopla al asfalto
+  // de forma moderada (14,4 + 0,30×(trackT−32), igual a 32 °C: evita congelar a 15 °C y sobrecalentar en Q a 52 °C)
+  const eF = eLocF * (1 + pushWarm);
+  const eqF = eqBase + 79 * Math.min(eF, 2.2) + 11;
+  aF.tBulk += ((eqF - aF.tBulk) * dt) / 32;
+  // deslizar calienta la superficie (el aire sucio hace patinar el delantero y lo recalienta)
+  const surfEqF = aF.tBulk + 30 * (eLocF - 1) + pushSurf + 12 * slideXF - 12 * wetCool;
+  aF.tSurf += ((surfEqF - aF.tSurf) * dt) / 2.5;
+  const tTreadF = treadT(aF);
 
-    const over = a.tBulk - optHalf;
-    // el calor gasta más goma, pero sin dispararse; el desgaste en frío ya lo aporta el graining (GRAIN_TEAR)
-    const wMult = over > 0 ? Math.exp(over / 30) : 1;
-    const rate = commonRate * eLoc * wMult;
-    // con ampollas se arrancan trozos; con graining la banda patina sobre los rollitos y se gasta más
-    a.wear = clamp(a.wear + rate * dt * (1 + 0.8 * a.blister + 0.3 * a.grain), 0, 1);
+  const overF = aF.tBulk - optHalf;
+  // el calor gasta más goma, pero sin dispararse; el desgaste en frío ya lo aporta el graining (GRAIN_TEAR)
+  const wMultF = overF > 0 ? Math.exp(overF / 30) : 1;
+  const rateF = commonRate * eLocF * wMultF;
+  // con ampollas se arrancan trozos; con graining la banda patina sobre los rollitos y se gasta más
+  aF.wear = clamp(aF.wear + rateF * dt * (1 + 0.8 * aF.blister + 0.3 * aF.grain), 0, 1);
 
-    // --- graining: frío × deslizamiento. El deslizamiento crece con la energía de la curva y, mucho,
-    // con apretar (al cuadrado: atacar con el neumático frío es lo que más lo rasga)
-    // por debajo de ~15 °C del umbral ya no rasga más: lo que limita entonces es cuánto desliza
-    const cold = Math.min(1.5, (gT - tTread) / 10);
-    let gen = 0;
-    if (cold > 0 && dry > 0) {
-      const slip = Math.max(0, eLoc - 0.7) * env.push * env.push + 1.5 * slideX;
-      gen = GRAIN_GEN * sp.grainK * hidden.grainProne * green * rough * dry * Math.pow(cold, 1.4) * slip * (front ? 1.15 : 0.9);
-      a.wear = Math.min(1, a.wear + gen * dt * GRAIN_TEAR);
-    }
-    // limpieza: hace falta banda caliente (goma blanda que se deja arrastrar) y carga; el asfalto
-    // abrasivo la limpia antes. Es proporcional a lo que hay (los rollitos se van arrancando)
-    const warm = clamp((tTread - (gT - 6)) / 15, 0, 1.5);
-    const clean = a.grain * GRAIN_CLEAN * warm * env.abrasiveness * Math.min(1.6, Math.max(0.2, eLoc));
-    a.grain = clamp(a.grain + (gen - clean) * dt, 0, 1);
-
-    // --- ampollas: banda por encima de su temperatura crítica (pico de energía en curva, bloqueos)
-    // con la carcasa ya caliente, que no deja salir ese calor hacia dentro
-    const hot = tTread - bT;
-    const soak = clamp((a.tBulk - optHalf) / sp.window, 0, 2);
-    if (hot > 0 && soak > 0)
-      a.blister = Math.min(1, a.blister + dt * BLISTER_GEN * sp.blisterK * Math.pow(hot / 8, 1.5) * soak * sqrtRough);
+  // --- graining: frío × deslizamiento. El deslizamiento crece con la energía de la curva y, mucho,
+  // con apretar (al cuadrado: atacar con el neumático frío es lo que más lo rasga)
+  // por debajo de ~15 °C del umbral ya no rasga más: lo que limita entonces es cuánto desliza
+  const coldF = Math.min(1.5, (gT - tTreadF) / 10);
+  let genF = 0;
+  if (coldF > 0 && dry > 0) {
+    const slipF = Math.max(0, eLocF - 0.7) * env.push * env.push + 1.5 * slideXF;
+    genF = GRAIN_GEN * sp.grainK * hidden.grainProne * green * rough * dry * Math.pow(coldF, 1.4) * slipF * 1.15;
+    aF.wear = Math.min(1, aF.wear + genF * dt * GRAIN_TEAR);
   }
+  // limpieza: hace falta banda caliente (goma blanda que se deja arrastrar) y carga; el asfalto
+  // abrasivo la limpia antes. Es proporcional a lo que hay (los rollitos se van arrancando)
+  const warmF = clamp((tTreadF - (gT - 6)) / 15, 0, 1.5);
+  const cleanF = aF.grain * GRAIN_CLEAN * warmF * env.abrasiveness * Math.min(1.6, Math.max(0.2, eLocF));
+  aF.grain = clamp(aF.grain + (genF - cleanF) * dt, 0, 1);
+
+  // --- ampollas: banda por encima de su temperatura crítica (pico de energía en curva, bloqueos)
+  // con la carcasa ya caliente, que no deja salir ese calor hacia dentro
+  const hotF = tTreadF - bT;
+  const soakF = clamp((aF.tBulk - optHalf) / sp.window, 0, 2);
+  if (hotF > 0 && soakF > 0)
+    aF.blister = Math.min(1, aF.blister + dt * BLISTER_GEN * sp.blisterK * Math.pow(hotF / 8, 1.5) * soakF * sqrtRough);
+
+  const aR = t.R;
+  const eLocR = env.eR;
+  const slideXR = env.slideR ?? 0;
+  const eR = eLocR * (1 + pushWarm);
+  const eqR = eqBase + 79 * Math.min(eR, 2.2) - 2;
+  aR.tBulk += ((eqR - aR.tBulk) * dt) / 32;
+  const surfEqR = aR.tBulk + 30 * (eLocR - 1) + pushSurf + 12 * slideXR - 12 * wetCool;
+  aR.tSurf += ((surfEqR - aR.tSurf) * dt) / 2.5;
+  const tTreadR = treadT(aR);
+
+  const overR = aR.tBulk - optHalf;
+  const wMultR = overR > 0 ? Math.exp(overR / 30) : 1;
+  const rateR = commonRate * eLocR * wMultR;
+  aR.wear = clamp(aR.wear + rateR * dt * (1 + 0.8 * aR.blister + 0.3 * aR.grain), 0, 1);
+
+  const coldR = Math.min(1.5, (gT - tTreadR) / 10);
+  let genR = 0;
+  if (coldR > 0 && dry > 0) {
+    const slipR = Math.max(0, eLocR - 0.7) * env.push * env.push + 1.5 * slideXR;
+    genR = GRAIN_GEN * sp.grainK * hidden.grainProne * green * rough * dry * Math.pow(coldR, 1.4) * slipR * 0.9;
+    aR.wear = Math.min(1, aR.wear + genR * dt * GRAIN_TEAR);
+  }
+  const warmR = clamp((tTreadR - (gT - 6)) / 15, 0, 1.5);
+  const cleanR = aR.grain * GRAIN_CLEAN * warmR * env.abrasiveness * Math.min(1.6, Math.max(0.2, eLocR));
+  aR.grain = clamp(aR.grain + (genR - cleanR) * dt, 0, 1);
+
+  const hotR = tTreadR - bT;
+  const soakR = clamp((aR.tBulk - optHalf) / sp.window, 0, 2);
+  if (hotR > 0 && soakR > 0)
+    aR.blister = Math.min(1, aR.blister + dt * BLISTER_GEN * sp.blisterK * Math.pow(hotR / 8, 1.5) * soakR * sqrtRough);
 }

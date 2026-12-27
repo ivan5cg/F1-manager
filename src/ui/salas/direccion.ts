@@ -1,54 +1,13 @@
 import { TEAMS, DRIVERS, GRID_CHANGES, getTrack } from "../data";
 import { esc } from "../common";
 import type { SeasonState } from "../../sim/season";
-import { Weekend } from "../../sim/weekend";
+import { WeekendInfo } from "../../sim/weekendInfo";
 import { puPenalty, puPenaltyDetails, PU_ELEM_SHORT } from "../../sim/powerunit";
 import { swapsPanel } from "../temporadaMeta";
 import { helmetSvg } from "../visual";
-import { Nav, SalaHandle, SalaOpciones, abrirSalaHoja } from "./comun";
+import { Nav, SalaHandle, SalaOpciones, abrirSalaHoja, sancionesPendientes } from "./comun";
 
-interface PendingPen {
-  nombre: string;
-  teamColor: string;
-  mine: boolean;
-  places: number;
-  why: string;
-  pitLane?: boolean;
-}
-
-/** Recoge todas las sanciones pendientes de parrilla (arrastradas, unidad de potencia y pit-lane). */
-export function sancionesPendientes(s: SeasonState): PendingPen[] {
-  const out: PendingPen[] = [];
-  const st = s.weekend && !s.weekend.preseason ? s.weekend : null;
-  if (st) {
-    for (const [idStr, pls] of Object.entries(st.pitLaneStart ?? {})) {
-      const d = DRIVERS[Number(idStr)];
-      if (!d) continue;
-      out.push({ nombre: d.d.nombre, teamColor: d.team.color, mine: d.team.id === s.playerTeam, places: 0, why: pls.why, pitLane: true });
-    }
-    for (const [idStr, g] of Object.entries(st.gridPens ?? {})) {
-      const d = DRIVERS[Number(idStr)];
-      if (!d) continue;
-      out.push({ nombre: d.d.nombre, teamColor: d.team.color, mine: d.team.id === s.playerTeam, places: g.places, why: `${g.why} (carrera anterior)` });
-    }
-    if (st.pu) {
-      for (const d of DRIVERS) {
-        const p = st.pu[d.id];
-        const pen = p ? puPenalty(p) : 0;
-        if (pen > 0) {
-          const det = p.elements ? puPenaltyDetails(p).map((x) => `${PU_ELEM_SHORT[x.key]} +${x.places}`).join(", ") : "";
-          out.push({ nombre: d.d.nombre, teamColor: d.team.color, mine: d.team.id === s.playerTeam, places: pen, why: det ? `unidad de potencia (${det})` : "unidad de potencia fuera del cupo" });
-        }
-      }
-    }
-  } else {
-    for (const g of s.gridPens ?? []) {
-      const d = DRIVERS.find((x) => x.d.nombre === g.nombre);
-      out.push({ nombre: g.nombre, teamColor: d?.team.color ?? "#888", mine: d?.team.id === s.playerTeam, places: g.places, why: g.why });
-    }
-  }
-  return out;
-}
+export { sancionesPendientes };
 
 // ------------------------------------------------------------ sala: dirección de carrera
 export function abrir(_nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaHandle {
@@ -64,7 +23,7 @@ export function abrir(_nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaH
 
     let startingGridHtml = "";
     if (st) {
-      const wk = new Weekend(st, getTrack(st.circuitId), TEAMS, s.playerTeam);
+      const wk = new WeekendInfo(st, getTrack(st.circuitId), TEAMS, s.playerTeam);
       const hasRaceGrid = !!st.results.Q?.length;
       const hasSprintGrid = !hasRaceGrid && !!st.results.SQ?.length;
       if (hasRaceGrid || hasSprintGrid) {

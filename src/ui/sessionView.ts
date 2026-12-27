@@ -3,7 +3,8 @@ import { $, esc, fmtLap, fmtStep, fmtStepRange, fmtClock, tyreHtml, setLabel, sh
 import { setLastPhotos, type Photo } from "./photos";
 import { CIRCUITS } from "./data";
 import { puLife, puPowerLife } from "../sim/powerunit";
-import { knowledgeTable, longRunsPanel, weekendLongRuns, setPills } from "./hubs";
+import "./carrera.css";
+import { knowledgeTable, longRunsPanel, weekendLongRuns, setPills } from "./salas/garaje";
 import { runToEnd } from "./simulate";
 import { Weekend } from "../sim/weekend";
 import { setupEstimate, setupHalfRange } from "../sim/setup";
@@ -175,6 +176,17 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
 
   // ------------------------------------------------------------- controles
   const spEl = $("#speed");
+  const mainEl = document.querySelector<HTMLElement>(".main");
+  const gpkEl = $("#gpk");
+  const gpvEl = $("#gpv");
+  const navsesEl = document.getElementById("navses");
+  const hudflagEl = $("#hudflag");
+  const vlinEl = $("#vlin");
+  const tvmsgEl = $("#tvmsg");
+  const drvchipsEl = document.getElementById("drvchips");
+  const bighudEl = document.getElementById("bighud");
+  const minitowerEl = document.getElementById("minitower");
+  const bigbarEl = document.getElementById("bigbar");
   spEl.addEventListener("pointerdown", unlockAudio);
   // Controles compactos: pausa/seguir, velocidad con − y +, y «hasta lo siguiente». (⏭ simular hasta
   // el final vive en el menú ☰, donde no se pulsa sin querer.) Iconos en SVG: el emoji ⏸ no sale
@@ -266,7 +278,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
   }));
   // tocar un aviso pendiente reanuda la sesión (salvo el botón directo de repetición)
   const resume = () => { hideToast(); paused = false; ff = false; started = true; updSpeed(); renderMessages(); };
-  $("#tvmsg").onclick = (e) => {
+  tvmsgEl.onclick = (e) => {
     const rb = (e.target as HTMLElement | null)?.closest("[data-replay]") as HTMLElement | null;
     if (rb) { e.stopPropagation(); launchReplay(Number(rb.dataset.replay)); return; }
     e.stopPropagation();
@@ -377,9 +389,8 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     const html = a ? msgTv(a.tab, a.html, a.cls, a === p, repUid) : dicho ? msgTv(dicho.tab, dicho.text, dicho.cls, false, repUid) : "";
     if (html === tvMsgHtml) return;
     tvMsgHtml = html;
-    const el = $("#tvmsg");
-    el.hidden = !html;
-    el.innerHTML = html;
+    tvmsgEl.hidden = !html;
+    tvmsgEl.innerHTML = html;
   }
 
   // ----------------------------------------------------- avisos grandes (como en la tele)
@@ -609,7 +620,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     const best = m3.pick(e.clientX - r.left, e.clientY - r.top) as number | null;
     if (best !== null) { select(best); return; }
-    if (document.querySelector(".main")!.classList.contains("mapbig")) {
+    if (mainEl?.classList.contains("mapbig")) {
       box.classList.add("hudclean");
     } else if (selId !== null) {
       select(null);
@@ -993,13 +1004,12 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     openRepPop();
   };
   function renderDrvChips() {
-    const el = document.getElementById("drvchips");
-    if (!el) return;
+    if (!drvchipsEl) return;
     // con un coche seguido manda su rótulo (al tocarlo se pasa al siguiente de tus pilotos)
     const html = selCar() ? "" : mine().map((c) => `<button type="button" class="dchip${selId === c.id ? " on" : ""}${c.loc === "out" ? " out" : ""}" data-drv="${c.id}" aria-pressed="${selId === c.id}" title="Seguir a ${esc(c.d.abrev)}"><i style="background:${c.team.color}"></i><span>${esc(c.d.abrev)}</span></button>`).join("");
-    setHtml(el, html);
+    setHtml(drvchipsEl, html);
   }
-  $("#drvchips").addEventListener("click", (e) => {
+  drvchipsEl?.addEventListener("click", (e) => {
     const b = (e.target as HTMLElement | null)?.closest("[data-drv]") as HTMLElement | null;
     if (!b) return;
     e.stopPropagation();
@@ -1007,15 +1017,12 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     buzz(HAPTIC.tap);
     select(Number(b.dataset.drv));
   });
-  function renderBigHud() {
-    const hud = document.getElementById("bighud");
-    if (!hud) return;
-    const isBig = !!document.querySelector(".main")?.classList.contains("mapbig");
-    if (!isBig) { if (!hud.hidden) hud.hidden = true; return; }
-    if (hud.hidden) hud.hidden = false;
-    const ord = sess.order();
-    const mySet = new Set(mine().map((c) => c.id));
-    const extras = ord.filter((c, i) => i >= 3 && mySet.has(c.id));
+  function renderBigHud(ordIn?: Car[]) {
+    if (!bighudEl) return;
+    const isBig = !!mainEl?.classList.contains("mapbig");
+    if (!isBig) { if (!bighudEl.hidden) bighudEl.hidden = true; return; }
+    if (bighudEl.hidden) bighudEl.hidden = false;
+    const ord = ordIn ?? sess.order();
     const gapTxt = (c: Car, pos: number) => {
       if (c.loc === "out") return "OUT";
       if (!race) { const b = bestOf(c); return b !== undefined && isFinite(b) ? fmtLap(b) : "—"; }
@@ -1023,15 +1030,24 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       const g = sess.gapBetween(ord[0], c);
       return isFinite(g) && g > 0 ? `+${g.toFixed(1)}` : "—";
     };
-    const rowHtml = (c: Car) => {
-      const pos = ord.indexOf(c) + 1;
+    const rowHtml = (c: Car, pos: number) => {
       const badge = c.loc === "out" ? `<span class="mt-st">OUT</span>` : c.loc === "pit" || c.loc === "lane_in" || c.loc === "lane_out" ? `<span class="mt-st pit">PIT</span>` : c.tyres && tyreSeen(c) ? tyreHtml(c.tyres.c) : "";
       return `<button type="button" class="mtr${pos === 1 ? " lead" : ""}${c.player ? " me" : ""}${selId === c.id ? " sel" : ""}" data-id="${c.id}"><b class="mt-p">${pos}</b><i class="mt-c" style="background:${c.team.color}"></i><span class="mt-n">${esc(c.d.abrev)}</span>${badge}<span class="mt-g mono">${gapTxt(c, pos)}</span></button>`;
     };
-    const needSep = extras.some((c) => ord.indexOf(c) > 3);
-    const mtHtml = ord.slice(0, 3).map(rowHtml).join("") + (needSep ? `<div class="mt-sep"></div>` : "") + extras.map(rowHtml).join("");
-    const mt = $("#minitower");
-    setHtml(mt, mtHtml);
+    let mtHtml = "";
+    const topN = Math.min(3, ord.length);
+    for (let i = 0; i < topN; i++) mtHtml += rowHtml(ord[i], i + 1);
+    let extrasHtml = "";
+    let needSep = false;
+    for (let i = 3; i < ord.length; i++) {
+      const c = ord[i];
+      if (!c.player) continue;
+      if (i > 3) needSep = true;
+      extrasHtml += rowHtml(c, i + 1);
+    }
+    if (needSep) mtHtml += `<div class="mt-sep"></div>`;
+    mtHtml += extrasHtml;
+    if (minitowerEl) setHtml(minitowerEl, mtHtml);
 
     const myCars = mine();
     const sel = selCar();
@@ -1042,17 +1058,16 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     const boxLabel = race ? (tgt?.pitRequest ? "BOX ✓" : `BOX · ${tgt?.d.abrev ?? ""}`) : "Pilotos";
     const barHtml = `<button type="button" id="bigpp" class="pp${paused ? " go" : ""}" aria-label="Pausa o seguir" ${skipping ? "disabled" : ""}>${paused ? ICON.play : ICON.pause}</button>`
       + `<button type="button" id="bigbox" class="bigbox${boxCls}" ${boxDis ? "disabled" : ""}>${esc(boxLabel)}</button>`;
-    const bar = $("#bigbar");
-    setHtml(bar, barHtml);
+    if (bigbarEl) setHtml(bigbarEl, barHtml);
   }
-  $("#minitower").addEventListener("click", (e) => {
+  minitowerEl?.addEventListener("click", (e) => {
     const row = (e.target as HTMLElement | null)?.closest(".mtr[data-id]") as HTMLElement | null;
     if (!row) return;
     e.stopPropagation();
     closeCamPop();
     select(Number(row.dataset.id));
   });
-  $("#bigbar").addEventListener("click", (e) => {
+  bigbarEl?.addEventListener("click", (e) => {
     const b = (e.target as HTMLElement | null)?.closest("button") as HTMLButtonElement | null;
     if (!b || b.disabled) return;
     e.stopPropagation();
@@ -1071,7 +1086,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     e.stopPropagation();
     closeCamPop();
     document.querySelector(".mapbox")?.classList.remove("hudclean");
-    const on = document.querySelector(".main")!.classList.toggle("mapbig");
+    const on = mainEl!.classList.toggle("mapbig");
     $("#bigb").classList.toggle("on", on); $("#bigb").setAttribute("aria-pressed", String(on));
     renderBigHud();
     sizeMap(); m3?.resize();
@@ -1769,7 +1784,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       if (row) select(Number(row.dataset.id));
       return;
     }
-    if (b.dataset.w) { towerTops = new Map(); wide = !wide; document.querySelector(".main")!.classList.toggle("wide", wide); if (!wide) requestAnimationFrame(() => sizeMap()); }
+    if (b.dataset.w) { towerTops = new Map(); wide = !wide; mainEl!.classList.toggle("wide", wide); if (!wide) requestAnimationFrame(() => sizeMap()); }
     else { const order: TowerMode[] = ["int", "gap", "last", "tyre"]; mode = order[(order.indexOf(mode) + 1) % order.length]; }
     renderTower();
   });
@@ -2073,24 +2088,24 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
   /** Libres y clasificación: la línea de arriba es el tiempo corrido; en clasificación, un trozo por parte, a escala. */
   function renderReloj() {
     const f = sess.inBreak > 0 ? 0 : 1 - sess.remaining() / Math.max(1, sess.durationS);
-    if (quali) { setHtml($("#vlin"), sess.parts.map((p, i) => `<span style="flex:${p.minutes}"><i style="width:${(100 * (i < sess.part ? 1 : i > sess.part ? 0 : f)).toFixed(1)}%"></i></span>`).join("")); return; }
+    if (quali) { setHtml(vlinEl, sess.parts.map((p, i) => `<span style="flex:${p.minutes}"><i style="width:${(100 * (i < sess.part ? 1 : i > sess.part ? 0 : f)).toFixed(1)}%"></i></span>`).join("")); return; }
     const pc = (t: number) => (100 * Math.max(0, Math.min(f, t / sess.durationS))).toFixed(1);
-    setHtml($("#vlin"), `<i style="width:${(100 * f).toFixed(1)}%"></i>${sess.flagLog.filter((x) => x.flag === "red").map((x) => `<i class="red" style="left:${pc(x.t0)}%;width:max(2px, ${(+pc(x.t1 ?? sess.t) - +pc(x.t0)).toFixed(1)}%)"></i>`).join("")}`);
+    setHtml(vlinEl, `<i style="width:${(100 * f).toFixed(1)}%"></i>${sess.flagLog.filter((x) => x.flag === "red").map((x) => `<i class="red" style="left:${pc(x.t0)}%;width:max(2px, ${(+pc(x.t1 ?? sess.t) - +pc(x.t0)).toFixed(1)}%)"></i>`).join("")}`);
   }
   /** Línea fina bajo «Vuelta»: verde lo corrido y, encima, los tramos con coche de seguridad, virtual o bandera roja. */
-  function renderVueltas() {
-    const lead = sess.order()[0], N = sess.N;
+  function renderVueltas(ordIn?: Car[]) {
     if (!race) { renderReloj(); return; }
-    if (!lead || !started) { setHtml($("#vlin"), ""); return; }
+    const lead = (ordIn ?? sess.order())[0], N = sess.N;
+    if (!lead || !started) { setHtml(vlinEl, ""); return; }
     const cruces: number[] = [0];
     for (let k = 1; lead.cross[k * N] !== undefined; k++) cruces.push(lead.cross[k * N]);
     const ahora = Math.min(sess.laps, Math.max(0, lead.msK) / N);
     const pc = (x: number) => (100 * x / sess.laps).toFixed(2);
-    setHtml($("#vlin"), `<i style="width:${pc(ahora)}%"></i>${tramosBandera(sess.flagLog, cruces, sess.t, ahora).map((x) => `<i class="${x.bandera}" style="left:${pc(x.desde)}%;width:${pc(x.hasta - x.desde)}%"></i>`).join("")}`);
+    setHtml(vlinEl, `<i style="width:${pc(ahora)}%"></i>${tramosBandera(sess.flagLog, cruces, sess.t, ahora).map((x) => `<i class="${x.bandera}" style="left:${pc(x.desde)}%;width:${pc(x.hasta - x.desde)}%"></i>`).join("")}`);
   }
-  function renderTop() {
-    const tag = sessTag(), gpk = $("#gpk");
-    if (gpk.textContent !== tag) gpk.textContent = tag;
+  function renderTop(ordIn?: Car[]) {
+    const tag = sessTag();
+    if (gpkEl.textContent !== tag) gpkEl.textContent = tag;
     let st = "", cls = "";
     const names: Record<string, string> = { vsc: "Coche de seguridad virtual", sc: "Coche de seguridad", sc_in: "El coche de seguridad entra", red: "Bandera roja" };
     if (sess.preOpen > 0) { st = `🔴 Semáforo rojo · ${fmtClock(sess.preOpen)} (toca para abrir)`; cls = "red"; }
@@ -2100,11 +2115,11 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     // el contador se tiñe con la bandera: roja, o amarilla (coche de seguridad, VSC o amarilla en alguna zona)
     const fl = sess.flag === "red" || sess.preOpen > 0 || sess.inBreak > 0 ? " fr" : sess.flag !== "green" || sess.yellows.some((y) => y.until > sess.t) ? " fy" : "";
     const parte = quali ? sess.parts[sess.part]?.name ?? "" : "", cl = fl.trim();
-    setHtml($("#gpv"), race ? `Vuelta <b class="${cl}">${Math.min(sess.laps, sess.leaderLap + 1)}</b> / ${sess.laps}`
+    setHtml(gpvEl, race ? `Vuelta <b class="${cl}">${Math.min(sess.laps, sess.leaderLap + 1)}</b> / ${sess.laps}`
       : sess.preOpen > 0 ? `${parte ? `${parte} · ` : ""}abre en <b class="fr">${fmtClock(sess.preOpen)}</b>`
       : sess.inBreak > 0 ? `${parte} · abre en <b class="fr">${fmtClock(sess.inBreak)}</b>` : `${parte ? `${parte} · quedan` : "Quedan"} <b class="${cl}">${fmtClock(sess.remaining())}</b>`);
-    if (quali) { const nv = $("#navses"); if (nv.textContent !== parte) nv.textContent = parte; }
-    const hf = $("#hudflag"), amarilla = !st && !!fl, txt = amarilla ? "Bandera amarilla" : st;
+    if (quali && navsesEl && navsesEl.textContent !== parte) navsesEl.textContent = parte;
+    const hf = hudflagEl, amarilla = !st && !!fl, txt = amarilla ? "Bandera amarilla" : st;
     if (hf.hidden === !!txt) hf.hidden = !txt;
     hf.style.cursor = sess.preOpen > 0 ? "pointer" : "";
     hf.style.pointerEvents = sess.preOpen > 0 ? "auto" : "";
@@ -2113,28 +2128,52 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       hf.addEventListener("click", () => { if (sess.preOpen > 0) { buzz(HAPTIC.tap); sess.openPitNow(); renderTop(); renderDrivers(); } });
     }
     if (txt) setHtml(hf, `<span class="${amarilla ? "sc" : cls}">${sess.flag === "vsc" && !sess.inBreak && sess.preOpen <= 0 ? "Seguridad virtual" : txt}</span>`);
-    renderVueltas();
+    renderVueltas(ordIn);
     const w = sess.weather;
     // noche, tarde o día según la hora local de la sesión (Singapur y Baréin, de noche)
-    const luz = lightAt(w.clock), sessEl = document.getElementById("sess");
+    const luz = lightAt(w.clock);
     if (sessEl && sessEl.dataset.luz !== luz) sessEl.dataset.luz = luz;
     const rMax = sess.maxRainOnTrack();
     const rAvg = sess.rainOnTrack();
     const sw = sess.sectorWater();
     const f1 = (x: number) => x.toFixed(x < 10 ? 1 : 0);
     const wn = windNow(w);
-    // flecha: hacia dónde sopla, en el mismo sentido que el mapa (norte arriba)
-    const arrow = `<svg class="wind" viewBox="0 0 16 16" style="transform:rotate(${(-wn.dir * 180) / Math.PI}deg)"><path d="M2 8h10M8.5 4.5 12 8l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    // flecha: hacia dónde sopla, en el mismo sentido que el mapa (norte arriba), cuantizada a grados enteros
+    const arrow = `<svg class="wind" viewBox="0 0 16 16" style="transform:rotate(${Math.round((-wn.dir * 180) / Math.PI)}deg)"><path d="M2 8h10M8.5 4.5 12 8l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
     // agarre de la pista con el modelo de la simulación (trackGrip): agua de cada minisector, temperatura del asfalto
     // con el compuesto que mejor va y goma depositada; la media de la vuelta se pasa a segundos con secPerGrip
     const rub = Math.max(0, Math.min(1, sess.rubber));
     const T = Math.round(w.trackT);
-    const gripOf = (x: number) => { const k = `${x.toFixed(2)}|${T}|${rub.toFixed(2)}`; let r = gripMemo.get(k); if (!r) { r = trackGrip(x, T, rub); if (gripMemo.size > 4000) gripMemo.clear(); gripMemo.set(k, r); } return r; };
-    const secPct = [0, 1, 2].map((j) => { const ms = secMs[j]; return ms.length ? ms.reduce((a, m) => a + gripOf(sess.water[m.i]).pct, 0) / ms.length : 1; });
-    const lapPct = track.ms.reduce((a, m) => a + gripOf(sess.water[m.i]).pct, 0) / track.ms.length;
-    const lossS = Math.max(0, (1 - lapPct) * 100 * sess.secPerGrip);
+    const tRub = `|${T}|${rub.toFixed(2)}`;
+    const gripOf = (x: number) => { const k = `${x.toFixed(2)}${tRub}`; let r = gripMemo.get(k); if (!r) { r = trackGrip(x, T, rub); if (gripMemo.size > 4000) gripMemo.clear(); gripMemo.set(k, r); } return r; };
     const wMax = Math.max(...sw);
-    const best = gripOf(wMax).best;
+    let secPct: number[];
+    let lapPct: number;
+    let best: Compound;
+    if (wMax === 0) {
+      const g0 = gripOf(0);
+      secPct = [g0.pct, g0.pct, g0.pct];
+      lapPct = g0.pct;
+      best = g0.best;
+    } else {
+      secPct = [1, 1, 1];
+      let allSum = 0;
+      let allN = 0;
+      const water = sess.water;
+      for (let j = 0; j < 3; j++) {
+        const ms = secMs[j];
+        const n = ms.length;
+        if (!n) continue;
+        let s = 0;
+        for (let i = 0; i < n; i++) s += gripOf(water[ms[i].i]).pct;
+        secPct[j] = s / n;
+        allSum += s;
+        allN += n;
+      }
+      lapPct = allN ? allSum / allN : 1;
+      best = gripOf(wMax).best;
+    }
+    const lossS = Math.max(0, (1 - lapPct) * 100 * sess.secPerGrip);
     const wState = wMax > 1 ? "Encharcada" : wMax > 0.3 ? "Mojada" : wMax > 0.05 ? "Húmeda" : rub < 0.3 ? "Verde" : rub < 0.7 ? "Seca" : "Engomada";
     const pctTxt = (x: number) => `${(x * 100).toFixed(1).replace(".", ",")} %`;
     // color de cada sector por agarre: verde (≥ 98,5 %), amarillo, naranja y azul cuando ya manda el agua
@@ -2155,6 +2194,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
 
   // --------------------------------------------------------- tarjetas
   const drvEl = $("#drivers");
+  const cardEls = new Map<number, HTMLElement>();
   function phaseName(c: Car) {
     if (c.loc === "garage") return c.eliminated ? "Eliminado" : !quali && !c.auto && c.queue.length ? `Garaje · sale ya` : "Garaje";
     if (c.loc === "lane_out") {
@@ -2475,13 +2515,15 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     }
     return `${cabeza}${datos}<div class="kc">${mandos}${quien}</div>`;
   }
-  function renderDrivers() {
-    const ord = race ? sess.order() : sess.timingOrder(), cars = mine();
+  function renderDrivers(ordIn?: Car[]) {
+    const ord = ordIn ?? (race ? sess.order() : sess.timingOrder()), cars = mine();
     if (!drvEl.dataset.built) {
       drvEl.dataset.built = "1";
       drvEl.innerHTML = cars.map((c) => `<section class="kcard" data-card="${c.id}" aria-label="${esc(c.d.nombre)}" style="--tc:${c.team.color};--tci:${luminance(c.team.color) > 0.5 ? "#0d1015" : "#ffffff"}"></section>`).join("");
+      cardEls.clear();
+      drvEl.querySelectorAll<HTMLElement>("[data-card]").forEach((el) => cardEls.set(Number(el.dataset.card), el));
     }
-    cars.forEach((c, i) => { if (race) anotaTanda(c); setHtml(drvEl.querySelector(`[data-card="${c.id}"]`)!, race ? tarjetaCarrera(c, i, ord) : tarjetaSesion(c, i, ord)); });
+    cars.forEach((c, i) => { if (race) anotaTanda(c); const el = cardEls.get(c.id); if (el) setHtml(el, race ? tarjetaCarrera(c, i, ord) : tarjetaSesion(c, i, ord)); });
   }
   drvEl.addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest("button") as HTMLButtonElement | null;
@@ -4064,6 +4106,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       if (now - lastUi > (busy ? 250 : 500) && !skipping) {
         lastUi = now;
         const rows = sess.intervals();
+        const ord = rows.map((r) => r.car);
         updateGhosts(rows); updateRainAlert(); fastestLapCheck();
         if (started && !paused && prefs.lobato !== false) lob.tick();
         if (started && !paused && prefs.experta !== false) exp.tick();
@@ -4071,11 +4114,11 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
         if (now >= towerAnimUntil) renderTower(rows);
         drawStrip("gapline", rows);
         if (race) renderFly();
-        renderTop(); renderMessages(); renderSel(); renderDrvChips(); renderBigHud(); updateSideBadges();
+        renderTop(ord); renderMessages(); renderSel(); renderDrvChips(); renderBigHud(ord); updateSideBadges();
         renderReplayBtn();
         renderPerf();
         tvTick(now);
-        if (!sheetOpen) renderDrivers();
+        if (!sheetOpen) renderDrivers(ord);
         else if (sheetTick && now - lastSheet > 1000) { lastSheet = now; sheetTick(); }
         offerRed();
       }

@@ -1,9 +1,8 @@
 import { TEAMS, DRIVERS, calendarOf, useSeason } from "../data";
 import { closeAllSheets, esc } from "../common";
-import { necesitaReunion } from "../reunion";
+import { necesitaReunion, yearOf } from "../temporadaMeta";
 import { SeasonState, driverStandings } from "../../sim/season";
 import { myTeamPanel } from "../teamBuilder";
-import { yearOf } from "../temporadaMeta";
 import { saveSeason } from "../store";
 import { helmetSvg, teamCrest } from "../visual";
 import { moodPanel } from "../vestuario";

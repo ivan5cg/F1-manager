@@ -37,12 +37,7 @@ import type { ReunionEscena3D } from "../paddock/reunion3d";
 import { hilosAbiertos } from "../sim/cronica";
 import { jefeDelJugador } from "../paddock/jefes";
 
-/** ¿Toca la reunión? Antes de la carrera de un fin de semana (no en la pretemporada), si aún no se ha hecho. */
-export function necesitaReunion(s: SeasonState | null | undefined): boolean {
-  const st = s?.weekend;
-  if (!s || !st || st.preseason || st.reunion) return false;
-  return new Weekend(st, getTrack(st.circuitId), TEAMS, s.playerTeam).nextKind() === "RACE";
-}
+export { necesitaReunion } from "./temporadaMeta";
 
 const apellido = (n: string) => n.split(" ").slice(1).join(" ") || n;
 const idDe = (q: Quien) => (q.rol === "piloto" ? `p${q.carId}` : q.rol === "ingeniero" ? `i${q.carId}` : q.rol);

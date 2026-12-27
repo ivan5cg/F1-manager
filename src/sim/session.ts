@@ -9,10 +9,74 @@ import { Rng, clamp } from "./rng";
 import { caracterOf, type Caracter } from "./caracter";
 import { Track, Minisector, msTimeAtGrip, MIN_MASS, REF_CAR } from "./track";
 import { type Setup, type SessionSetup, WET_SHIFT, SETUP_Q, SETUP_GRIP } from "./setup";
-import { Compound, COMPOUNDS, DRY, HiddenTyre, TyreSet, Q3_SET, newSet, applyNomination, setGrip, waterGrip, updateSet, rubberGrip, axleGrip, warmBlankets, setWear, bestWaterGrip, WET, treadT, blisterT, grainT, driverRough } from "./tyres";
-import { WeatherState, stepWeather, rainAt, evaporation, waterStep, windNow } from "./weather";
+import { Compound, COMPOUNDS, DRY, HiddenTyre, TyreSet, Q3_SET, newSet, applyNomination, setGrip, waterGrip, updateSet, rubberGrip, axleGrip, warmBlankets, setWear, bestWaterGrip, WET, treadT, BLISTER_T, grainT, driverRough } from "./tyres";
+import { WeatherState, stepWeather, rainAt, rainAtBatch, evaporation, waterStep, windNow } from "./weather";
 import { PU_WEAR, PU_ELEMENTS, type PuElemKey, puLife, puPowerLife, puPowerLoss, puHazard, puElemHazards, FAIL_LAPS } from "./powerunit";
 import { Plan, type Stint, planStrategy, planWithStops, stintProfile, aiDecide, aiModes, aiErs, TeamKnowledge, practiceProgram, qualiTick, pickSet, learnFromRun, aiRedFlagTyres, practiceWeather, wrongTyresForWater, teamForecast, ruleSatisfied, NOSE_TIME, qualiCanImprove } from "./strategy";
+import {
+  ERA_2026,
+  ERA_2027,
+  eraOf,
+  SESSION_NAMES,
+  isRaceKind,
+  isQualiKind,
+  isPracticeKind,
+  fmtMinSec,
+  fmt,
+  type Era,
+  type SessionKind,
+  type QPart,
+  type TeamDef,
+  type Librea,
+  type DriverDef,
+  type Entrant,
+  type Loc,
+  type RunPhase,
+  type Pregunta,
+  type LapInfo,
+  type Respuesta,
+  type Run,
+  type FlagState,
+  type EventCode,
+  type DisparadorPlanB,
+  type ReglaEquipo,
+  type PlanBCoche,
+  type ReunionSesion,
+  type LongRun,
+  type ResultRow,
+} from "./sessionMeta";
+export {
+  ERA_2026,
+  ERA_2027,
+  eraOf,
+  SESSION_NAMES,
+  isRaceKind,
+  isQualiKind,
+  isPracticeKind,
+  fmtMinSec,
+  fmt,
+  type Era,
+  type SessionKind,
+  type QPart,
+  type TeamDef,
+  type Librea,
+  type DriverDef,
+  type Entrant,
+  type Loc,
+  type RunPhase,
+  type Pregunta,
+  type LapInfo,
+  type Respuesta,
+  type Run,
+  type FlagState,
+  type EventCode,
+  type DisparadorPlanB,
+  type ReglaEquipo,
+  type PlanBCoche,
+  type ReunionSesion,
+  type LongRun,
+  type ResultRow,
+};
 
 export const PIT_DT = "__DT__";
 export const PIT_SG = "__SG__";
@@ -348,48 +412,6 @@ const XMODE_WET_OFF = 0.22, XMODE_WET_ON = 0.15;
  *  - vsc: hay coche de seguridad virtual (desde 2015);
  *  - activeAero: aerodinámica activa Modo X / Modo Z en rectas (desde 2026; desactivada por la FIA en mojado).
  */
-export interface Era {
-  ayuda: "mo" | "drs" | "ninguna";
-  ers: number;
-  vsc: boolean;
-  activeAero: boolean;
-  /** Reparto ICE / eléctrico (MGU-K) en potencia: 0,53/0,47 en 2026; 0,58/0,42 en 2027. */
-  iceShare?: number;
-  ersShare?: number;
-  /** Tope de cosecha eléctrica en frenada (kW): 350 en 2026, 375 en 2027. */
-  harvestKw?: number;
-  /** Multiplicador del salto de Modo Adelantamiento: 1 en 2026, 1,18 en 2027 (300→350 kW). */
-  moBonus?: number;
-  /** En lluvia/baja visibilidad (2027): se desactiva Modo Adelantamiento y se restringe Boost. */
-  wetNoMo?: boolean;
-  /** Distancia estándar de GP (km): 305 hasta 2026, 290 en 2027. */
-  raceKm?: number;
-  /** Multiplicador de flujo de combustible (+5 % en 2027 por ICE 400→420 kW). */
-  fuelFlowK?: number;
-  /** Alivio del recorte eléctrico en carrera (`energia`) al subir cosecha a 375 kW y bajar despliegue normal a 300 kW. */
-  trimRelief?: number;
-}
-export const ERA_2026: Era = { ayuda: "mo", ers: 1, vsc: true, activeAero: true, iceShare: 0.53, ersShare: 0.47, harvestKw: 350, moBonus: 1, wetNoMo: false, raceKm: 305, fuelFlowK: 1, trimRelief: 1 };
-/** Reglamento técnico y deportivo de 2027: 58/42 ICE/ERS (420/300 kW), cosecha 375 kW, MO 350 kW, 290 km y restricción en mojado. */
-export const ERA_2027: Era = { ayuda: "mo", ers: 0.89, vsc: true, activeAero: true, iceShare: 0.58, ersShare: 0.42, harvestKw: 375, moBonus: 1.18, wetNoMo: true, raceKm: 290, fuelFlowK: 1.05, trimRelief: 0.88 };
-/** Reglamento de una temporada (de 2010 en adelante). */
-export function eraOf(year: number): Era {
-  if (year >= 2027) return ERA_2027;
-  if (year >= 2026) return ERA_2026;
-  if (year >= 2014) return { ayuda: "drs", ers: 0.45, vsc: year >= 2015, activeAero: false };
-  if (year >= 2011) return { ayuda: "drs", ers: 0.12, vsc: false, activeAero: false };
-  return { ayuda: "ninguna", ers: 0, vsc: false, activeAero: false };
-}
-
-export type SessionKind = "TEST" | "FP1" | "FP2" | "FP3" | "SQ" | "Q" | "SPRINT" | "RACE";
-export const SESSION_NAMES: Record<SessionKind, string> = {
-  TEST: "Test de pretemporada", FP1: "Libres 1", FP2: "Libres 2", FP3: "Libres 3", SQ: "Clasificación sprint", Q: "Clasificación", SPRINT: "Sprint", RACE: "Carrera",
-};
-export const isRaceKind = (k: SessionKind) => k === "RACE" || k === "SPRINT";
-export const isQualiKind = (k: SessionKind) => k === "Q" || k === "SQ";
-export const isPracticeKind = (k: SessionKind) => k === "TEST" || k.startsWith("FP");
-
-export interface QPart { name: string; minutes: number; advance: number | null; compound?: Compound }
 export const Q_PARTS: QPart[] = [
   { name: "Q1", minutes: 18, advance: 16 },
   { name: "Q2", minutes: 15, advance: 10 },
@@ -453,44 +475,6 @@ export interface SondaEvento {
   datos?: Record<string, number | string | boolean | undefined>;
 }
 
-export interface TeamDef {
-  id: string; nombre: string; motor: string; color: string;
-  agarre: number; potencia: number; resistencia: number; desgaste: number;
-  /** Potencia/eficiencia eléctrica (MGU-K + despliegue) en las mismas unidades % que `potencia` (ICE). Sin ella, igual a `potencia`. */
-  potenciaErs?: number;
-  /** Lo que gana (+) o pierde (−) el coche sobre su agarre en curva lenta, media y rápida (mismas unidades). */
-  curvas?: [number, number, number];
-  /**
-   * Eficiencia energética y de refrigeración en carrera / tandas largas (1 = referencia; < 1 despliega mejor la
-   * energía ERS y necesita menos recorte en zonas a fondo; > 1 sufre más clipping/refrigeración respecto a Q).
-   */
-  energia?: number;
-  /** Sensibilidad aerodinámica en aire sucio (< 1 sigue mejor en estela y sobrecalienta menos las delanteras; 1 = ref). */
-  aireSucio?: number;
-  /** @deprecated Solo compatibilidad con partidas guardadas antiguas (se traduce a `energia` si falta). */
-  ritmoCarrera?: number;
-  boxes: number; fiabilidad: number; estrategia: number; meteo: number;
-  pilotos: DriverDef[];
-  /** Consumo de combustible frente al de referencia (1); lo baja el desarrollo del motor (development.ts). */
-  consumo?: number;
-  /** Decoración del coche (solo dibujo, equipo propio): dibujo, segundo color y tres patrocinadores (índices de marca). */
-  librea?: Librea;
-}
-export interface Librea { estilo: string; color2: string; marcas: number[] }
-export interface DriverDef {
-  nombre: string; abrev: string; numero: number;
-  ritmo: number; regularidad: number; neumaticos: number; lluvia: number;
-  ataque: number; defensa: number; agresividad: number; salida: number;
-  /** Año de nacimiento y de su primera carrera de F1 (sin él, nunca ha corrido un gran premio: novato). */
-  nacimiento?: number; debut?: number;
-  /** Categoría en la que corre si no está en la F1 (p. ej. «F2»). */
-  serie?: string;
-  /** Techo de desarrollo estimado del piloto (55–99). Si no existe (partidas antiguas), se deduce por edad y nivel. */
-  potencial?: number;
-  /** Id de la escudería cuya academia representa (p. ej. «redbull», «ferrari», «mercedes»). */
-  academia?: string;
-}
-
 /**
  * Estado de los neumáticos según el piloto y los ingenieros (por eje, delantero y trasero).
  * grain: graining que nota el piloto (0 nada, 1 leve, 2 moderado, 3 fuerte).
@@ -499,39 +483,6 @@ export interface DriverDef {
  */
 export interface TyreFeel { set: string; grain: [number, number]; blister: [number, number]; risk: [boolean, boolean]; hotLaps?: [number, number]; warned?: [boolean, boolean]; grainSaid?: [number, number]; grainCleanSaid?: [boolean, boolean] }
 export const GRAIN_WORDS = ["", "leve", "moderado", "fuerte"];
-
-/** Lo que dura todo el fin de semana: juegos de neumáticos y lo que sabe el equipo. */
-export interface Entrant {
-  id: number;
-  d: DriverDef;
-  team: TeamDef;
-  player: boolean;
-  sets: TyreSet[];
-  knowledge: TeamKnowledge;
-  /** Modo «crear equipo»: kilómetros que lleva la unidad de potencia montada al empezar la sesión (y por elemento en 2027+). */
-  pu?: { km0: number; elems?: Record<PuElemKey, number> };
-  /** Forma del piloto este fin de semana (fracción de agarre, ver FORM en weekend.ts); sin ella, 0. */
-  form?: number;
-}
-
-export type Loc = "garage" | "lane_out" | "track" | "lane_in" | "pit" | "out" | "fin";
-export type RunPhase = "out" | "push" | "cool" | "in" | "long";
-/** Las preguntas de los libres (bloque 9 de PLAN-REALISMO-EN-PISTA.md). */
-export type Pregunta = "medio" | "duro" | "trafico";
-/** Una vuelta lanzada de libres: tiempo y lo que la puede estropear para medir el neumático. */
-export interface LapInfo { t: number; traffic: boolean; error: boolean; wet: boolean; fuel: number; rubber: number; tBulk: number }
-/** La respuesta de una tanda (bloque 9): con datos (`ok`) o sin ellos, y por qué. */
-export interface Respuesta { carId: number; kind: SessionKind; pregunta?: Pregunta; c: Compound; ok: boolean; text: string; n: number; valid: number; life?: number; lo?: number; hi?: number; deg?: number }
-
-export interface Run {
-  kind: "inst" | "qsim" | "long" | "quali" | "test"; // test: prueba de piezas (vueltas a ritmo constante, sin datos de neumáticos)
-  setId: string;
-  pushLaps: number; // vueltas lanzadas (qsim/quali) o de tanda (long)
-  fuel: number; // kg
-  at?: number; // segundos de sesión a los que sale (programa)
-  /** Clasificación elegida a mano: en seco, siempre una vuelta de enfriamiento entre lanzadas. */
-  cool?: boolean;
-}
 
 export interface Car {
   id: number;
@@ -765,8 +716,6 @@ export interface Car {
   fault?: { what: string; lvl: number; pu: boolean; warned: number; puElem?: PuElemKey };
 }
 
-export type FlagState = "green" | "vsc" | "sc" | "sc_in" | "red";
-
 export interface RaceEvent {
   t: number;
   lap: number;
@@ -794,31 +743,6 @@ export interface RaceEvent {
   /** true cuando un abandono es por accidente/choque en pista, no por avería ni retirada en garaje. */
   choque?: boolean;
 }
-
-/** Sucesos con código (ver RaceEvent.code). */
-export type EventCode = "fondo" | "limites" | "abandono" | "pinchazo" | "tarde" | "amarilla" | "meta" | "gomas" | "estratega"
-  | "agua" | "aguaPregunta" | "vuelta" | "eliminado" | "trompo" | "salida" | "plano" | "toque" | "alerón" | "trafico" | "adelanta"
-  | "parada" | "cola" | "sale" | "pole"
-  // dirección de carrera y meteo (para Lobato)
-  | "vsc" | "sc" | "roja" | "verde" | "cuadros" | "empieza" | "eliminados" | "sancion" | "sinSancion" | "blancaNegra"
-  | "desdoblar" | "liderAcelera" | "salidaParada" | "banderaAmarilla" | "descalificado" | "anulada" | "lluvia" | "seca" | "boxes"
-  // el piloto no obedece al muro (n: 0 no deja pasar, 1 retrasa la parada)
-  | "desobedece"
-  // un doblado no hace caso a las banderas azules (other: el que le dobla)
-  | "azules"
-  // posición lateral (plan lateral, fase 6): dos coches rueda con rueda (carId el que ataca, other el otro, n la
-  // posición en juego) y el de delante que tapa el interior (carId el que defiende, other el que ataca)
-  | "paralelo" | "cierra"
-  // se mueve otra vez en la frenada (carId el que defiende, other el que ataca)
-  | "frenada"
-  // tu piloto no llega a la bandera con la gasolina que le queda
-  | "gasolina"
-  // el estratega propone (o hace) pasar al plan B de la reunión de estrategia
-  | "planB"
-  // un toque en la vuelta 1 arrastra a un tercer coche pegado, o un coche pincha al pisar restos en pista
-  | "carambola" | "pinchazoRestos"
-  // bandera negra y naranja por alerón muy dañado, y aviso de restos en pista para el muro
-  | "negraNaranja" | "restosAviso";
 
 export interface SessionOptions {
   kind: SessionKind;
@@ -855,38 +779,10 @@ export interface SessionOptions {
   pitLaneStart?: Record<number, { why: string }>;
 }
 
-/** Qué hace saltar el plan B de la reunión de estrategia. */
-export type DisparadorPlanB = "desgaste" | "coche_seguridad" | "posiciones";
-/** Reglas entre tus pilotos que se fijan en la reunión: libres, sin riesgos entre ellos o posiciones congeladas. */
-export type ReglaEquipo = "libres" | "sin_riesgo" | "congeladas";
-export interface PlanBCoche { stints: Stint[]; stops: number; disparador: DisparadorPlanB; estado: "armado" | "ofrecido" | "activo" | "descartado"; motivo?: string }
-export interface ReunionSesion {
-  cars: Record<number, { compromiso: number; planB?: { stints: Stint[]; stops: number; disparador: DisparadorPlanB } }>;
-  regla?: ReglaEquipo;
-  prioridad?: number;
-}
 /** Puntos de moral que vale el compromiso entero con el plan a la hora de obedecer (ver `disobeys`). */
 const COMPROMISO_MORAL = 20;
 /** Con las posiciones congeladas, desde cuántas vueltas al final se puede volver a pelear con el compañero. */
 const CONGELADAS_FIN = 10;
-
-/** Una tanda larga de libres, resumida: ritmo medio sin combustible y caída por vuelta. */
-export interface LongRun { id: number; c: Compound; n: number; avg: number; deg: number; wet: boolean }
-
-export interface ResultRow {
-  id: number;
-  pos: number;
-  best: number;
-  time: number; // carreras: tiempo total
-  laps: number;
-  status: "fin" | "out" | "dns" | "dsq" | "ok";
-  reason?: string;
-  classified?: boolean; // resultado deportivo; ausente en resultados anteriores
-  stops: number;
-  part?: string; // clasificación: en qué parte quedó
-  grid?: number; // carreras: posición de salida
-  pen?: number; // carreras: segundos de sanción sumados al tiempo final
-}
 
 export class Session {
   kind: SessionKind;
@@ -1080,18 +976,40 @@ export class Session {
   private _debrisPrunedAt = -1;
   private _isRace = false;
   private _isY2027 = false;
+  private _isMo = false;
+  private _activeAero = false;
   private _maxOvertake = 0;
   private _partsTotalS = 0;
   private _partsPrefixS: number[] = [];
   private _qualiEvoPart = -1;
   private _qualiEvoT = -1;
   private _qualiEvoVal = 0;
+  private _msMoScale: Float64Array = new Float64Array(0);
+  private _msXKm: Float64Array = new Float64Array(0);
+  private _msYKm: Float64Array = new Float64Array(0);
+  private _msRain: Float64Array = new Float64Array(0);
   private _carPower: Float64Array = new Float64Array(0);
   private _carEnergy: Float64Array = new Float64Array(0);
   private _carFuelLap: Float64Array = new Float64Array(0);
   private _carRough: Float64Array = new Float64Array(0);
   private _carSqrtRough: Float64Array = new Float64Array(0);
   private _carErsEff: Float64Array = new Float64Array(0);
+  private _carMsPace: Float64Array = new Float64Array(0);
+  private _carBasePower: Float64Array = new Float64Array(0);
+  private _carMoralK: Float64Array = new Float64Array(0);
+  private _carBallast: Float64Array = new Float64Array(0);
+  private _carAireSucio: Float64Array = new Float64Array(0);
+  private _fuelHalfMass = 0;
+  private _rubCached = -1;
+  private _rubGrip = 1;
+  private _carHasSu: Uint8Array = new Uint8Array(0);
+  private _carSuEa0: Float64Array = new Float64Array(0);
+  private _carSuEr0: Float64Array = new Float64Array(0);
+  private _carSuPen0: Float64Array = new Float64Array(0);
+  private _suWk0: Float64Array = new Float64Array(0);
+  private _suV0: Float64Array = new Float64Array(0);
+  private _suWk1: Float64Array = new Float64Array(0);
+  private _suV1: Float64Array = new Float64Array(0);
   private _rainClock = -1;
   private _rainAvg = 0;
   private _rainMax = 0;
@@ -1287,10 +1205,28 @@ export class Session {
     this.teamCount = Math.max(1, this.teamIdx.size);
     this._isRace = isRaceKind(this.kind);
     this._isY2027 = y2027;
+    this._isMo = this.era.ayuda === "mo";
+    this._activeAero = this.era.activeAero;
+    const moBonus = this.era.moBonus ?? 1;
+    this._msMoScale = new Float64Array(this.N);
+    this._msXKm = new Float64Array(this.N);
+    this._msYKm = new Float64Array(this.N);
+    this._msRain = new Float64Array(this.N);
+    this._suWk0 = new Float64Array(this.N);
+    this._suV0 = new Float64Array(this.N);
+    this._suWk1 = new Float64Array(this.N);
+    this._suV1 = new Float64Array(this.N);
+    this._suWk0.fill(-1);
+    this._suWk1.fill(-1);
+    this._fuelHalfMass = MIN_MASS + 0.5 * this.fuelPerLap * this.laps;
     let maxOv = 0;
     for (const m of this.track.ms) {
-      this.sectorMs[m.sector].push(m.i);
+      const mi = m.i;
+      this.sectorMs[m.sector].push(mi);
       if (m.overtake > maxOv) maxOv = m.overtake;
+      this._msMoScale[mi] = this._isMo ? clamp((m.vAvg - 190) / 85, 0.35, 1.15) * moBonus : 1;
+      this._msXKm[mi] = m.x / 1000;
+      this._msYKm[mi] = m.y / 1000;
     }
     this._maxOvertake = maxOv;
     let pref = 0;
@@ -1307,18 +1243,64 @@ export class Session {
     this._carRough = new Float64Array(maxId);
     this._carSqrtRough = new Float64Array(maxId);
     this._carErsEff = new Float64Array(maxId);
+    this._carMsPace = new Float64Array(maxId * this.N);
+    this._carBasePower = new Float64Array(maxId);
+    this._carMoralK = new Float64Array(maxId);
+    this._carBallast = new Float64Array(maxId);
+    this._carAireSucio = new Float64Array(maxId);
+    this._carHasSu = new Uint8Array(maxId);
+    this._carSuEa0 = new Float64Array(maxId);
+    this._carSuEr0 = new Float64Array(maxId);
+    this._carSuPen0 = new Float64Array(maxId);
     this._onPos = new Float64Array(this.cars.length);
+    const msArr = this.track.ms;
+    const topPot = this.topTeam.potencia;
     for (const c of this.cars) {
       const id = c.id;
       const energy = this.teamEnergy(c.team);
       const rough = driverRough(c.d.neumaticos);
-      this._carPower[id] = this.teamPower(c.team);
+      const teamPot = this.teamPower(c.team);
+      this._carPower[id] = teamPot;
+      this._carBasePower[id] = (topPot + (teamPot - topPot) * TEAM_SPREAD) * 0.6;
       this._carEnergy[id] = energy;
       this._carFuelLap[id] = this.fuelPerLap * (c.team.consumo ?? 1);
       this._carRough[id] = rough;
       this._carSqrtRough[id] = Math.sqrt(rough);
       const ersPot = c.team.potenciaErs ?? c.team.potencia;
       this._carErsEff[id] = this.era.ers >= 0.8 ? clamp(1 + (ersPot - 0.3) * 0.035 - (energy - 1) * 0.18, 0.88, 1.06) : 1;
+      this._carMoralK[id] = c.moral === undefined ? 1 : 1 + MORAL_PACE * clamp((c.moral - 60) / 40, -1.5, 1);
+      this._carBallast[id] = opt.heatHazard && this._isRace && opt.coolingVest?.[id] === false ? 0.5 : 0;
+      this._carAireSucio[id] = c.team.aireSucio ?? 1;
+      const pb0 = c.paceBand[0], pb1 = c.paceBand[1], pb2 = c.paceBand[2];
+      const base = id * this.N;
+      for (let i = 0; i < this.N; i++) {
+        const mb = msArr[i].band;
+        this._carMsPace[base + i] = pb0 * mb[0] + pb1 * mb[1] + pb2 * mb[2];
+      }
+    }
+    if (this.setupK) {
+      const K = this.setupK;
+      let sum0 = 0, n0 = 0;
+      for (let i = 0; i < this.cars.length; i++) {
+        const s = this.cars[i].setup;
+        if (s) {
+          const ea0 = s.a - K.opt.a, er0 = s.r - K.opt.r;
+          sum0 += SETUP_Q.a * ea0 * ea0 + SETUP_Q.r * er0 * er0 * (er0 < 0 ? 1.3 : 1);
+          n0++;
+        }
+      }
+      const mean0 = n0 ? sum0 / n0 : 0;
+      for (let i = 0; i < this.cars.length; i++) {
+        const c = this.cars[i];
+        const s = c.setup;
+        if (!s) continue;
+        const id = c.id;
+        const ea = s.a - K.opt.a, er = s.r - K.opt.r;
+        this._carHasSu[id] = 1;
+        this._carSuEa0[id] = ea;
+        this._carSuEr0[id] = er;
+        this._carSuPen0[id] = (SETUP_Q.a * ea * ea + SETUP_Q.r * er * er * (er < 0 ? 1.3 : 1) - mean0) / K.lapRef;
+      }
     }
     if (opt.restore) { /* el estado llega de una instantánea */ }
     else if (isRaceKind(this.kind)) this.setupRace(opt.grid ?? opt.entrants.map((e) => e.id));
@@ -1353,16 +1335,9 @@ export class Session {
 
   private _syncRain() {
     if (this._rainClock === this.weather.clock) return;
-    const ms = this.track.ms;
-    let sum = 0, mx = 0;
-    for (let i = 0; i < this.N; i++) {
-      const m = ms[i];
-      const r = rainAt(this.weather, m.x / 1000, m.y / 1000);
-      sum += r;
-      if (r > mx) mx = r;
-    }
-    this._rainAvg = sum / this.N;
-    this._rainMax = mx;
+    const { avg, max } = rainAtBatch(this.weather, this._msXKm, this._msYKm, this._msRain);
+    this._rainAvg = avg;
+    this._rainMax = max;
     this._rainClock = this.weather.clock;
   }
   rainOnTrack(): number {
@@ -1660,7 +1635,7 @@ export class Session {
     const dt = this.dt;
     // salida parada: los cinco semáforos se encienden de uno en uno (1 s cada uno) y se apagan tras una espera.
     // Mientras tanto no corre nada (ni el reloj, ni el tiempo, ni los coches): los resultados no cambian.
-    if (isRaceKind(this.kind) && (this.t === 0 || this.restartHold) && this.flag === "green" && (this.startHold ?? 0) < this.startHoldMax()) {
+    if (this._isRace && (this.t === 0 || this.restartHold) && this.flag === "green" && (this.startHold ?? 0) < this.startHoldMax()) {
       this.startHold = (this.startHold ?? 0) + dt;
       if (this.startHold >= this.startHoldMax()) {
         if (this.restartHold) {
@@ -1696,7 +1671,7 @@ export class Session {
       return;
     }
     if (this.flag === "red") {
-      const race = isRaceKind(this.kind);
+      const race = this._isRace;
       if (race) { this.suspended += dt; this.redDrive(dt); }
       else this.stepPitQueue(dt);
       this.flagTimer -= dt;
@@ -1722,7 +1697,7 @@ export class Session {
       return;
     }
     this.t += dt;
-    if (!isRaceKind(this.kind)) this.partT += dt;
+    if (!this._isRace) this.partT += dt;
     if (this.timers.length) {
       let hasDue = false;
       for (let i = 0; i < this.timers.length; i++) if (this.timers[i].t <= this.t) { hasDue = true; break; }
@@ -1791,17 +1766,15 @@ export class Session {
   private updateWater(dtS: number) {
     const w = this.weather;
     const evap = evaporation(w);
-    let raining = 0, maxR = 0;
-    const ms = this.track.ms;
+    const rain = this._msRain;
+    const { avg: raining, max: maxR } = rainAtBatch(w, this._msXKm, this._msYKm, rain);
+    const water = this.water;
+    const waterOff = this.waterOff;
     for (let i = 0; i < this.N; i++) {
-      const m = ms[i];
-      const r = rainAt(w, m.x / 1000, m.y / 1000);
-      raining += r;
-      if (r > maxR) maxR = r;
-      this.water[i] = waterStep(this.water[i], r, dtS, evap);
-      this.waterOff[i] = Math.max(this.water[i], waterStep(this.waterOff[i], r, dtS, evap));
+      const r = rain[i];
+      water[i] = waterStep(water[i], r, dtS, evap);
+      waterOff[i] = Math.max(water[i], waterStep(waterOff[i], r, dtS, evap));
     }
-    raining /= this.N;
     this._rainAvg = raining;
     this._rainMax = maxR;
     this._rainClock = w.clock;
@@ -2637,40 +2610,45 @@ export class Session {
     const tyres = c.tyres!;
     const wetSkill = water > 0.05 ? 1 + (c.d.lluvia - 80) * 0.0012 * Math.min(1, water / 0.6) : 1;
     const id = c.id;
-    let grip = setGrip(tyres, water) * (c.paceBand[0] * m.band[0] + c.paceBand[1] * m.band[1] + c.paceBand[2] * m.band[2]) * (1 + CONF_PACE * (c.conf ?? 0)) * (c.moral === undefined ? 1 : 1 + MORAL_PACE * clamp((c.moral - 60) / 40, -1.5, 1)) * wetSkill * PUSH_GRIP[c.push] * rubberGrip(this.rubber) * (1 - c.wing - c.floor);
+    const mi = m.i;
+    const rub = this.rubber;
+    if (rub !== this._rubCached) {
+      this._rubCached = rub;
+      this._rubGrip = rubberGrip(rub);
+    }
+    let grip = setGrip(tyres, water) * this._carMsPace[id * this.N + mi] * (1 + CONF_PACE * (c.conf ?? 0)) * this._carMoralK[id] * wetSkill * PUSH_GRIP[c.push] * this._rubGrip * (1 - c.wing - c.floor);
     const hasSu = this._setupAtInto(c, m, water);
     if (hasSu) grip *= 1 + SETUP_GRIP.a * this._suEa * m.aero - SETUP_GRIP.r * this._suEr * (m.aero - this.setupK!.aeroMean);
     // fuera de la trazada se agarra menos (sin goma y con gravilla de neumático)
     const off = c.offLine ?? 0;
-    if (off > 0) grip *= 1 - OFFLINE_GRIP * m.cornerSens * off * off * (0.6 + 0.4 * this.rubber);
+    if (off > 0) grip *= 1 - OFFLINE_GRIP * m.cornerSens * off * off * (0.6 + 0.4 * rub);
     // en paralelo (adelantando) ya no va en la estela; apartado a un lado, solo en parte
-    if (c.aheadId >= 0 && c.grant !== c.aheadId) grip *= 1 - DIRTY_AIR * (c.team.aireSucio ?? 1) * m.aero * m.cornerSens * dirtyAir(c.followGap) * wake(c.aheadDl ?? 0, WAKE_DIRTY) * (hasSu ? 1 + 0.06 * this._suEa : 1);
+    if (c.aheadId >= 0 && c.grant !== c.aheadId) grip *= 1 - DIRTY_AIR * this._carAireSucio[id] * m.aero * m.cornerSens * dirtyAir(c.followGap) * wake(c.aheadDl ?? 0, WAKE_DIRTY) * (hasSu ? 1 + 0.06 * this._suEa : 1);
     // viento: de cara frena en recta pero da carga en curva; de cola, al revés
-    const air = this.windAir[m.i];
+    const air = this.windAir[mi];
     grip *= 1 + 0.5 * m.aero * m.cornerSens * air;
     let t = msTimeAtGrip(m, grip);
-    const scale = t / this.tRef[m.i];
-    const teamPot = this._carPower[id];
+    const scale = t / this.tRef[mi];
     let ersP = c.soc > 0.05 || c.ers === 0 ? ERS_POWER[c.ers] : -3.5;
     // Art. B7.2.1g.i: en baja adherencia (2027+), Boost solo inhibe la reducción de potencia y no añade potencia extra
     if (this._isY2027 && this.lowGrip && c.ers >= 2) ersP = Math.min(0, ersP);
-    let power = (this.topTeam.potencia + (teamPot - this.topTeam.potencia) * TEAM_SPREAD) * 0.6 + ENGINE_POWER[c.engine] + this.era.ers * ersP;
+    let power = this._carBasePower[id] + ENGINE_POWER[c.engine] + this.era.ers * ersP;
     if (c.e.pu) power -= puPowerLoss(c.e.pu.elems ? puPowerLife(c.e.pu.elems, c.puKm) : puLife(c.e.pu.km0 + c.puKm));
     // un motor o una batería tocados no dan todo
     if (c.fault) {
       const fw = c.fault.what;
       if (fw === "motor" || fw === "unidad de potencia" || fw === "turbo (TC)" || fw === "escape (EXH)" || fw === "MGU-K" || fw === "batería" || fw === "electrónica (PU-CE)") power -= 1.2 * c.fault.lvl;
     }
-    const moZone = this.era.ayuda === "mo" ? m.xZone : m.drs;
-    if (c.drs && moZone && (this.era.ayuda !== "mo" || c.soc > 0.05)) {
+    const isMo = this._isMo;
+    const moZone = isMo ? m.xZone : m.drs;
+    if (c.drs && moZone && (!isMo || c.soc > 0.05)) {
       // en 2026 el modo adelantamiento mantiene los 350 kW hasta ~337 km/h cuando el modo normal recorta desde ~280 km/h;
       // en 2027 el modo normal baja a 300 kW pero MO mantiene 350 kW (moBonus = 1,18)
-      const moScale = this.era.ayuda === "mo" ? clamp((m.vAvg - 190) / 85, 0.35, 1.15) * (this.era.moBonus ?? 1) : 1;
-      power += MO_POWER * moScale;
+      power += MO_POWER * this._msMoScale[mi];
     }
     let dragCut = -c.team.resistencia - WATER_DRAG * Math.min(3, water);
     // aero activa: en baja adherencia 2027+ se permite activación parcial (delantero Straight Mode, trasero Corner Mode)
-    if (this.era.activeAero && m.xZone && !this.xModeAllowed(c)) {
+    if (this._activeAero && m.xZone && !this.xModeAllowed(c)) {
       const partial = this._isY2027 && this.lowGrip && this.flag === "green" && c.wing <= 0.014;
       dragCut -= XMODE_DRAG * (partial ? 0.55 : 1) * m.throttle;
     }
@@ -2678,12 +2656,11 @@ export class Session {
     dragCut -= 100 * air;
     if (hasSu) dragCut -= this.setupK!.dragPerA * this._suEa;
     t -= scale * (m.dPower * power + m.dDrag * dragCut);
-    const ballast = this.opt.heatHazard && this._isRace && this.opt.coolingVest?.[id] === false ? 0.5 : 0;
-    t += m.dMass * (MIN_MASS + c.fuel + ballast - REF_CAR.mass);
+    t += m.dMass * (MIN_MASS + c.fuel + this._carBallast[id] - REF_CAR.mass);
     if (hasSu) t *= 1 + this._suPen;
     const trim = this.deployTrim(c);
     this._msTrim = trim;
-    t *= 1 + trim * this.trimW[m.i] + this.qualiEvo() * this.cornerW[m.i];
+    t *= 1 + trim * this.trimW[mi] + this.qualiEvo() * this.cornerW[mi];
     t *= 1 + c.noise;
     this._msT = t;
     this._msGrip = grip;
@@ -2761,11 +2738,24 @@ export class Session {
 
   private _setupAtInto(c: Car, m: Minisector, water: number): boolean {
     const K = this.setupK;
-    if (!K || !c.setup) return false;
+    if (!K) return false;
+    const id = c.id;
+    if (!this._carHasSu[id]) return false;
+    if (water <= 0) {
+      this._suEa = this._carSuEa0[id];
+      this._suEr = this._carSuEr0[id];
+      this._suPen = this._carSuPen0[id];
+      return true;
+    }
     const wk = water < 0.8 ? water / 0.8 : 1;
     const oa = K.opt.a + WET_SHIFT.a * wk, or = K.opt.r + WET_SHIFT.r * wk;
-    let mean = K.mean[m.i];
-    if (!mean || mean.wk !== wk) {
+    const mi = m.i;
+    let meanV: number;
+    if (this._suWk0[mi] === wk) {
+      meanV = this._suV0[mi];
+    } else if (this._suWk1[mi] === wk) {
+      meanV = this._suV1[mi];
+    } else {
       let sum = 0, n = 0;
       const cars = this.cars;
       for (let i = 0; i < cars.length; i++) {
@@ -2776,12 +2766,17 @@ export class Session {
           n++;
         }
       }
-      mean = K.mean[m.i] = { wk, v: n ? sum / n : 0 };
+      meanV = n ? sum / n : 0;
+      this._suWk1[mi] = this._suWk0[mi];
+      this._suV1[mi] = this._suV0[mi];
+      this._suWk0[mi] = wk;
+      this._suV0[mi] = meanV;
     }
-    const ea = c.setup.a - oa, er = c.setup.r - or;
+    const su = c.setup!;
+    const ea = su.a - oa, er = su.r - or;
     this._suEa = ea;
     this._suEr = er;
-    this._suPen = (SETUP_Q.a * ea * ea + SETUP_Q.r * er * er * (er < 0 ? 1.3 : 1) - mean.v) / K.lapRef;
+    this._suPen = (SETUP_Q.a * ea * ea + SETUP_Q.r * er * er * (er < 0 ? 1.3 : 1) - meanV) / K.lapRef;
     return true;
   }
 
@@ -2903,20 +2898,20 @@ export class Session {
     // en carrera, con el depósito medio vacío los neumáticos trabajan menos (hasta un ~6 % menos de energía al
     // final). Con el depósito lleno no se penaliza: las estrategias de la IA están calculadas sin este efecto y,
     // si las primeras tandas gastaran más de lo previsto, todo el mundo acababa parando una vez de más.
-    const fuelK = isRace ? Math.min(1, (MIN_MASS + c.fuel) / (MIN_MASS + 0.5 * this.fuelPerLap * this.laps)) : 1;
+    const fuelK = isRace ? Math.min(1, (MIN_MASS + c.fuel) / this._fuelHalfMass) : 1;
     // la energía va por segundo: con el recorte del modo de clasificación se tarda más en el tramo, pero lo que se
     // pierde es gestión de la energía del coche, no más trabajo del neumático (ni más recarga de la batería)
     const tRefMs = this.tRef[msI];
     const trimK = 1 + this._msTrim * this.trimW[msI];
     const denom = tRefMs * trimK;
     const slow = flag !== "green" ? 0.35 : phEnergy;
+    const cid = c.id;
     // en aire sucio el morro pierde carga: el tren delantero desliza (subviraje), se recalienta y se rasga
     const wk = c.aheadId >= 0 ? wake(c.aheadDl ?? 0, WAKE_DIRTY) : 0;
-    const dirty = c.aheadId >= 0 ? dirtyAir(c.followGap) * wk * (c.team.aireSucio ?? 1) * m.aero * m.cornerSens * slow : 0;
+    const dirty = c.aheadId >= 0 ? dirtyAir(c.followGap) * wk * this._carAireSucio[cid] * m.aero * m.cornerSens * slow : 0;
     const tyres = c.tyres!;
     const suWear = hasSu ? clamp(1 - 0.025 * this._suEa - 0.02 * this._suEr, 0.9, 1.1) : 1;
     const env = this._tyreEnv;
-    const cid = c.id;
     env.trackT = this.weather.trackT; env.airT = this.weather.airT; env.water = water;
     env.eF = (m.energyF / denom) * this.lapRefRace * fuelK * slow * (c.followGap < 1.2 ? 1 + 0.12 * (1 - c.followGap / 1.2) * m.cornerSens * wk : 1);
     env.eR = (m.energyR / denom) * this.lapRefRace * fuelK * slow;
@@ -2925,7 +2920,7 @@ export class Session {
     updateSet(tyres, env, dt, this.lapRefRace, this.hidden);
     // la telemetría mide la temperatura de la banda: cuánto rato pasa por encima del límite
     const heat = (c.tyreHeat ??= [0, 0]);
-    const lim = blisterT(tyres.c);
+    const lim = BLISTER_T[tyres.c];
     if (treadT(tyres.F) > lim) heat[0] += dt;
     if (treadT(tyres.R) > lim) heat[1] += dt;
     const underFlag = flag !== "green" || phSpeed < 1;
@@ -2933,16 +2928,17 @@ export class Session {
     if (!underFlag) {
       // eficiencia de cosecha eléctrica (2026/2027): depende de la parte eléctrica de la UP y de la gestión energética (`energia`)
       const ersEff = this._carErsEff[cid];
+      const isMo = this._isMo;
       // MJ por segundo en este minisector: lo recuperado (repartido por la vuelta según la energía de cada frenada) y
       // lo entregado según el modo; en 2027+ con Modo Adelantamiento activo se permite +0,5 MJ extra (Art. B7.2.1b.v)
-      const moRec = this._isY2027 && this.era.ayuda === "mo" && c.drsEligible ? 0.5 : 0;
+      const moRec = this._isY2027 && isMo && c.drsEligible ? 0.5 : 0;
       const rec = ((this.ersLap + moRec) * ersEff * this.ersIn[msI]) / denom;
       // en 2026 el modo adelantamiento tira de la batería (~0,35 MJ por vuelta de uso en rectas X)
-      const moDrain = this.era.ayuda === "mo" && c.drs && m.xZone && c.soc > 0.05 ? 0.35 / this.moTime : 0;
+      const moDrain = isMo && c.drs && m.xZone && c.soc > 0.05 ? 0.35 / this.moTime : 0;
       const effErs = this._isY2027 && this.lowGrip && c.ers >= 2 ? 1 : c.ers;
       const dep = ((this.ersLap - ERS_NET[effErs]) * this.ersOut[msI]) / denom + moDrain;
       this.ersStep(c, rec * dt, dep * dt);
-      if (this.era.ayuda === "mo" && c.drs && c.soc <= 0.05) c.drs = false;
+      if (isMo && c.drs && c.soc <= 0.05) c.drs = false;
     } else this.ersStep(c, (1.5 / this.lapRefRace) * dt, 0);
     // media de la última vuelta más o menos: es la que mira la IA para elegir modo, no el pico del momento
     c.socAvg = (c.socAvg ?? c.soc) + ((c.soc - (c.socAvg ?? c.soc)) * dt) / (this.lapRefRace * 0.6);
@@ -2956,7 +2952,10 @@ export class Session {
       this.log({ kind: "incident", text: `💥 ¡Pinchazo de ${c.d.abrev}! Vuelve a boxes.`, carId: cid, important: true, pause: c.player, code: "pinchazo" });
     }
 
-    const newK = Math.floor(c.s / L) * this.N + this.msIndexAt(c.s);
+    const nPos = ((c.s % L) + L) % L;
+    const nPiRaw = Math.floor(nPos / tr.ds);
+    const nMsI = msOfPt[nPiRaw < msOfPt.length ? nPiRaw : msOfPt.length - 1];
+    const newK = Math.floor(c.s / L) * this.N + nMsI;
     if (c.s >= 0 && newK > c.msK) {
       for (let k = c.msK + 1; k <= newK; k++) {
         const bS = Math.floor(k / this.N) * L + this.track.ms[k % this.N].s0;
@@ -5434,18 +5433,3 @@ export class Session {
   }
 }
 
-/**
- * Minutos y segundos con `dec` decimales. Se redondea antes de separar los minutos: si no,
- * 119,9996 s salía como «1:60.000» en vez de «2:00.000».
- */
-export function fmtMinSec(t: number, dec = 3): string {
-  const k = 10 ** dec;
-  const u = Math.round(t * k);
-  const m = Math.floor(u / (60 * k));
-  const s = (u - m * 60 * k) / k;
-  return `${m}:${s.toFixed(dec).padStart(dec ? dec + 3 : 2, "0")}`;
-}
-
-export function fmt(t: number) {
-  return isFinite(t) && t > 0 ? fmtMinSec(t) : "—";
-}

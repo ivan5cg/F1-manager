@@ -1,13 +1,12 @@
 import { cargarPaddock3d } from "./precarga3d";
 import { reaccionDe, type ResultadoPropio } from "../paddock/reacciones";
 import type { SessionSnapshot } from "../sim/snapshot";
-const necesitaReunion = (s: SeasonState | null | undefined) => { const st = s?.weekend; return !!s && !!st && !st.preseason && !st.reunion && new Weekend(st, getTrack(st.circuitId), TEAMS, s.playerTeam).nextKind() === "RACE"; };
 import { TEAMS, BASE_TEAMS, BASE_TEAMS_2027, ATR_2026, CIRCUITS, ROUNDS, DRIVERS, getTrack, calendarOf, ensureAeroPkgs, CALENDARS, CALENDARIO_2027, person, useSeason, circuitOf } from "./data";
 import { $, esc, fmtDate, sheet, flagHtml, setBack, confirmSheet, alertSheet, hayWebGL2 } from "./common";
 import { abrirAjustes } from "./ajustes";
 import { isClassified, SeasonState, driverStandings, teamStandings, personId } from "../sim/season";
 import { construirContextoPartida, type ContextoPartida } from "../paddock/partida";
-import { Weekend, sprintLapsOf } from "../sim/weekend";
+import { WeekendInfo, sprintLapsOf } from "../sim/weekendInfo";
 import {
   asegurarEstadoPaddock,
   momentoDe,
@@ -22,11 +21,11 @@ import {
   fotografiarCocheRival,
   citarParaTantear,
 } from "../sim/encuentros";
-import { yearOf, gpWhere, fueraDeTemporada3d } from "./temporadaMeta";
+import { yearOf, gpWhere, fueraDeTemporada3d, necesitaReunion } from "./temporadaMeta";
 import { canInstall, onInstallChange, promptInstall } from "./pwa";
 import { helmetSvg, skyGradient, lightAt, reducedMotion, forecastIcon, teamCrest } from "./visual";
 import { jefeDelJugador } from "../paddock/jefes";
-import { SESSION_NAMES, SessionKind, ResultRow, isRaceKind, TeamDef } from "../sim/session";
+import { SESSION_NAMES, isRaceKind, type SessionKind, type ResultRow, type TeamDef } from "../sim/sessionMeta";
 import { GP_SLOT, hasSession, saveSeason, loadSeason, slotList, getActiveSlot, deleteSlot, checkImport, importInto, SLOTS, storageUse, installed, isSafariLike, exportDue, loadPrefs, savePrefs } from "./store";
 import { syncMood } from "./vestuario";
 import { galaHtml, galaOf } from "./ritual";
@@ -34,6 +33,7 @@ import { settlePkg } from "./tunel";
 import { tocaRuedaPrensa } from "../sim/ruedaPrensa";
 import {
   type Nav,
+  type SalaId,
   empezarFinDeSemana,
   fijarGuardaSesion,
   exportarPartida,
@@ -41,22 +41,19 @@ import {
   resultsTable,
   mineHeadline,
   resultsSheet,
-  setPills,
-  knowledgeTable,
-  weekendLongRuns,
-  longRunsPanel,
   nextSteps,
+} from "./salas/comun";
+import {
   resumenSalas,
   tarjetasSalasHtml,
   wireTarjetasSalas,
   barraRapidaHtml,
   wireBarraRapida,
   abrirSala,
-  type SalaId,
-} from "./salas";
+} from "./salas/barra";
 
 export type { Nav };
-export { setPills, knowledgeTable, weekendLongRuns, longRunsPanel, resultsTable, mineHeadline, resultsSheet };
+export { resultsTable, mineHeadline, resultsSheet };
 
 const app = () => document.getElementById("app")!;
 const flagOf = (id: string) => flagHtml(CIRCUITS[id].bandera);
@@ -388,8 +385,8 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
   const def = CIRCUITS[st.circuitId];
   const track = getTrack(st.circuitId);
   // tras los libres: lo medido del paquete aerodinámico nuevo (y la parrilla con o sin él)
-  if (!s.gp && settlePkg(s, new Weekend(st, track, TEAMS, s.playerTeam))) saveSeason(s);
-  const wk = new Weekend(st, track, TEAMS, s.playerTeam);
+  if (!s.gp && settlePkg(s, new WeekendInfo(st, track, TEAMS, s.playerTeam))) saveSeason(s);
+  const wk = new WeekendInfo(st, track, TEAMS, s.playerTeam);
   const team = TEAMS.find((t) => t.id === s.playerTeam)!;
   const next = wk.nextKind();
   const outlook = wk.outlook(team.meteo);
@@ -631,7 +628,7 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
     const qhost = document.getElementById("qbar-host");
     if (!host || !qhost) return;
     if (tipsHost) {
-      const wkNow = new Weekend(st, track, TEAMS, s.playerTeam);
+      const wkNow = new WeekendInfo(st, track, TEAMS, s.playerTeam);
       const tips = nextSteps(wkNow, team, wkNow.entrants().filter((e) => e.player), wkNow.outlook(team.meteo));
       tipsHost.innerHTML = tips.length ? `<div class="panel"><div class="hd"><span class="t">¿Y ahora qué?</span></div><div class="bd small">${tips.map((t) => `<div class="tip">${t}</div>`).join("")}</div></div>` : "";
     }

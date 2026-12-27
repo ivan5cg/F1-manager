@@ -1,11 +1,12 @@
 import { CIRCUITS, TEAMS, DRIVERS, getTrack, calendarOf, marketOf, baseTeamsOf } from "../data";
 import { esc, fmtLap, tyreHtml, setLabel, groupSets, fmtStep, fmtStepRange, confirmSheet } from "../common";
 import type { SeasonState } from "../../sim/season";
-import { Weekend, WeekendState, raceLapsOf } from "../../sim/weekend";
+import { WeekendInfo, WeekendState, raceLapsOf } from "../../sim/weekendInfo";
 import { puPenalty } from "../../sim/powerunit";
 import { publicDriver } from "../../sim/market";
 import { academyAffinity, rating } from "../../sim/career";
-import { SESSION_NAMES, SessionKind, isRaceKind, isQualiKind, Car, Session, LongRun, TeamDef, DriverDef } from "../../sim/session";
+import { SESSION_NAMES, SessionKind, isRaceKind, isQualiKind, LongRun, TeamDef, DriverDef } from "../../sim/sessionMeta";
+import type { Car, Session } from "../../sim/session";
 import { COMPOUNDS, DRY, ALL, setWear, Compound, TyreSet, compoundTag } from "../../sim/tyres";
 import { stintProfile } from "../../sim/strategy";
 import { setupEstimate, setupHalfRange, carSetup, proposedSetup, WET_SHIFT, SETUP_MIN, SETUP_MAX, type Setup } from "../../sim/setup";
@@ -15,7 +16,9 @@ import { forecastIcon } from "../visual";
 import { puSummary, puPanel, wirePu, PLAYER_TEAM_ID } from "../teamBuilder";
 import { setupPlanoHtml } from "../planos";
 import { saveSeason } from "../store";
-import { Nav, SalaHandle, SalaOpciones, abrirSalaHoja, empezarFinDeSemana, flagOf, lanzarConGuarda, resultsSheet } from "./comun";
+import { Nav, SalaHandle, SalaOpciones, abrirSalaHoja, empezarFinDeSemana, flagOf, lanzarConGuarda, nextSteps, resultsSheet } from "./comun";
+
+export { nextSteps };
 
 /** Novatos elegibles (≤ 2 GPs) con respaldo en el mercado si `s.pool` aún no existe; prioriza academia propia y socia. */
 function eligibleRookiesOf(s: SeasonState, year: number): DriverDef[] {
@@ -88,60 +91,6 @@ export function longRunsPanel(runs: { kind: SessionKind; r: LongRun }[], playerT
   </div></div>`;
 }
 
-// ------------------------------------------------------------ consejos del fin de semana
-/**
- * «¿Y ahora qué?»: hasta tres consejos para la próxima sesión, con lo que ya sabe el juego (lo que
- * han medido tus ingenieros, los juegos que quedan, la previsión, la parrilla y las unidades de
- * potencia). Lo primero, lo que cuesta caro si se pasa por alto.
- */
-export function nextSteps(wk: Weekend, team: TeamDef, mine: { id: number; d: DriverDef; sets: TyreSet[] }[], outlook: { kind: SessionKind; rain: number }[], rookieWarn?: string): string[] {
-  const st = wk.st;
-  const next = wk.nextKind();
-  if (!next) return [];
-  const nameLow = SESSION_NAMES[next];
-  const out: string[] = [];
-  if (rookieWarn) out.push(rookieWarn);
-  // unidad de potencia fuera del cupo (antes de Libres 1 o tras romper parque cerrado)
-  if (st.pu) for (const e of mine) {
-    if (st.next !== 0 && !st.parcFermeBroken?.[e.id]) continue;
-    const p = st.pu[e.id];
-    if (p && puPenalty(p)) out.push(`<b>${esc(e.d.abrev)}</b> estrena una unidad de potencia fuera del cupo: <span class="redt">${puPenalty(p)} puestos de sanción</span> en la carrera. Puedes cambiarla abajo, en «Unidades de potencia».`);
-  }
-  // sanción de la carrera anterior sin cumplir: puestos en la parrilla de esta
-  for (const e of mine) { const g = st.gridPens?.[e.id]; if (g) out.push(`<b>${esc(e.d.abrev)}</b> arrastra <span class="redt">${g.places} puestos de sanción</span> en la parrilla de la carrera: ${esc(g.why)} en la carrera anterior.`); }
-  const ol = outlook.find((o) => o.kind === next);
-  if (ol && ol.rain >= 0.4) {
-    const pct = Math.round(ol.rain * 100);
-    const what = next.startsWith("FP") ? "las tandas en seco pueden quedarse sin hacer: aprovecha los ratos secos" : isQualiKind(next) ? "conviene marcar tiempo pronto, por si empeora" : "en la parrilla verás con qué neumático recomienda salir el equipo";
-    // el intermedio que ha traído Pirelli: el cálido dura más, pero con mucha agua agarra menos (el de lluvia compensa antes)
-    const inter = COMPOUNDS.I.variante === "cálido" ? " Pirelli ha traído el <b>intermedio cálido</b>: dura más y aguanta mejor una pista que se seca, pero con mucha agua agarra menos." : "";
-    out.push(`Tu meteorólogo da un <b>${pct} %</b> de lluvia en ${nameLow}: ${what}.${inter}`);
-  }
-  const k = st.knowledge[team.id];
-  const fresh = (c: Compound) => Math.min(...mine.map((e) => e.sets.filter((x) => x.c === c && x.laps === 0 && !x.returned && !x.reservedQ3 && !x.conditionalWet).length));
-  const pctErr = (c: Compound) => `±${Math.round(k.noise[c] * 100)} %`;
-  const cname = (c: Compound) => COMPOUNDS[c].name.toLowerCase();
-  if (next.startsWith("FP")) {
-    const unknown = DRY.filter((c) => !k.measured[c] && k.noise[c] > 0.08).sort((a, b) => k.noise[b] - k.noise[a]);
-    if (unknown.length) out.push(`Tus ingenieros aún no han medido el desgaste del ${unknown.map(cname).join(" ni del ")} (error ${pctErr(unknown[0])}). Una <b>tanda larga</b> de 8 vueltas o más en ${nameLow} lo reduce y afina la estrategia de la carrera.`);
-    else out.push(`Ya tenéis medidos los compuestos de seco: en ${nameLow} puedes centrarte en <b>simular la clasificación</b> con blandos.`);
-    const reserve = st.sprint ? 3 : 4;
-    const s = fresh("S");
-    if (s <= reserve) out.push(`Quedan <b>${s} blandos nuevos</b> por piloto: guárdalos para la clasificación (cada salida buena gasta uno).`);
-  } else if (isQualiKind(next)) {
-    const medTxt = (st.year ?? 2026) >= 2027 ? "medios nuevos" : "medios";
-    if (next === "SQ") out.push(`Clasificación sprint: <b>${medTxt}</b> en SQ1 y SQ2 y <b>blandos</b> en SQ3. Te quedan ${fresh("M")} medios y ${fresh("S")} blandos nuevos por piloto.`);
-    else out.push(`Te quedan <b>${fresh("S")} blandos nuevos</b> por piloto para Q1, Q2 y Q3: cada salida gasta uno. En Q1 y Q2 mira el corte, no el primer puesto.`);
-  } else {
-    const grid = wk.grid(next);
-    const pen = next === "RACE" ? wk.penalties() : {};
-    out.push(`Salís <b>${mine.map((e) => `${esc(e.d.abrev)} ${st.pitLaneStart?.[e.id] ? "PIT" : `P${grid.indexOf(e.id) + 1}`}${pen[e.id] ? ` (sanción de ${pen[e.id]} puestos)` : ""}`).join(" y ")}</b>. En la parrilla eliges estrategia, neumático de salida y gasolina: con «Exacto» no sobra nada si atacas; «Con margen» es más seguro.`);
-    const worst = DRY.filter((c) => k.noise[c] > 0.1).sort((a, b) => k.noise[b] - k.noise[a])[0];
-    if (next === "RACE" && worst) out.push(`Con el ${cname(worst)} tus ingenieros aún tienen un error de ${pctErr(worst)}: si lo usas, vigila cuánto cae en las primeras vueltas y replanifica en el Muro.`);
-  }
-  return out.slice(0, 3);
-}
-
 // ------------------------------------------------------------ reglajes
 const SETUP_ROWS: { k: keyof Setup; name: string; lo: string; hi: string }[] = [
   { k: "a", name: "Carga aerodinámica", lo: "Menos", hi: "Más" },
@@ -149,7 +98,7 @@ const SETUP_ROWS: { k: keyof Setup; name: string; lo: string; hi: string }[] = [
 ];
 
 /** Carga y altura de tus coches, con lo que cree el ingeniero. Desde la primera clasificación, parque cerrado. */
-function setupPanel(wk: Weekend, team: TeamDef, mine: { id: number; name: string }[], pending: boolean): string {
+function setupPanel(wk: WeekendInfo, team: TeamDef, mine: { id: number; name: string }[], pending: boolean): string {
   const ss = wk.st.setup;
   if (!ss) return "";
   const locked = wk.setupLocked(), est = setupEstimate(ss, team), prop = proposedSetup(ss, team);
@@ -175,7 +124,7 @@ function setupPanel(wk: Weekend, team: TeamDef, mine: { id: number; name: string
   </div></div>`;
 }
 
-function wireSetup(root: HTMLElement, wk: Weekend, team: TeamDef, redraw: () => void) {
+function wireSetup(root: HTMLElement, wk: WeekendInfo, team: TeamDef, redraw: () => void) {
   const ss = wk.st.setup;
   if (!ss) return;
   root.querySelectorAll<HTMLButtonElement>("[data-su]").forEach((b) => (b.onclick = () => {
@@ -223,7 +172,7 @@ export function abrir(nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaHa
 
     const def = CIRCUITS[st.circuitId];
     const track = getTrack(st.circuitId);
-    const wk = new Weekend(st, track, TEAMS, s.playerTeam);
+    const wk = new WeekendInfo(st, track, TEAMS, s.playerTeam);
     const next = wk.nextKind();
     const outlook = wk.outlook(team.meteo);
     const mine = wk.entrants().filter((e) => e.player);
@@ -323,7 +272,7 @@ export function abrir(nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaHa
     }
     const team = TEAMS.find((t) => t.id === s.playerTeam)!;
     const track = getTrack(st.circuitId);
-    const wk = new Weekend(st, track, TEAMS, s.playerTeam);
+    const wk = new WeekendInfo(st, track, TEAMS, s.playerTeam);
     const next = wk.nextKind();
     const saveAndRedraw = () => { saveSeason(s); redraw(); };
 

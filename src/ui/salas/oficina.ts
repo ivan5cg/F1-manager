@@ -4,8 +4,8 @@ import { motorCapFor, DevArea, devLeft, isWorks, devGains, rivalDevAt, atrMult, 
 import { AERO_S, POWER_S, fmtDevS as fmtS, devGainText, devOrderHtml, wireDevOrder } from "../devPanel";
 import { esc, fmtLap, flagHtml, sheet, confirmSheet } from "../common";
 import type { SeasonState } from "../../sim/season";
-import { Weekend } from "../../sim/weekend";
-import type { SessionKind, TeamDef } from "../../sim/session";
+import { WeekendInfo } from "../../sim/weekendInfo";
+import type { SessionKind, TeamDef } from "../../sim/sessionMeta";
 import { yearOf } from "../temporadaMeta";
 import { saveSeason, hasSession, getActiveSlot } from "../store";
 import { devPlanoHtml } from "../planos";
@@ -167,7 +167,7 @@ export function abrir(nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaHa
   const makeWk = () => {
     const st = s.weekend && !s.weekend.preseason ? s.weekend : null;
     if (!st) return null;
-    const wk = new Weekend(st, getTrack(st.circuitId), TEAMS, s.playerTeam);
+    const wk = new WeekendInfo(st, getTrack(st.circuitId), TEAMS, s.playerTeam);
     if (!s.gp && settlePkg(s, wk)) saveSeason(s);
     return wk;
   };

@@ -167,11 +167,7 @@ export function abrirTestBarcelona(nav: Nav, s: SeasonState) {
         onAbrirSala: (sala, seccion, onClose) => {
           // el coche del garaje (y la oficina técnica) llevan al test de pretemporada de siempre
           const alTest = (sala === "garaje" && seccion === "coche") || sala === "oficina";
-          const handle = abrirSala(alTest ? "oficina" : sala, nav, s, { seccion: alTest ? "pretemporada" : seccion });
-          const obs = new MutationObserver(() => {
-            if (!handle.el.isConnected) { obs.disconnect(); onClose?.(); }
-          });
-          obs.observe(document.body, { childList: true });
+          abrirSala(alTest ? "oficina" : sala, nav, s, { seccion: alTest ? "pretemporada" : seccion, onClose });
         },
       }),
     )

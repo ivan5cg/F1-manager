@@ -2,9 +2,9 @@
 // año y sala de trofeos. Las cuentas están en src/sim/hitos.ts.
 import type { SeasonState } from "../sim/season";
 import { driverStandings } from "../sim/season";
-import type { WeekendState } from "../sim/weekend";
+import type { WeekendState } from "../sim/weekendInfo";
 import { SeatAt, Hito, Award, allTrofeos, gala, lobatoMemo } from "../sim/hitos";
-import { fmt } from "../sim/session";
+import { fmt } from "../sim/sessionMeta";
 import { CIRCUITS, DRIVERS, whoAt, who, calendarOf } from "./data";
 import { esc, flagHtml } from "./common";
 

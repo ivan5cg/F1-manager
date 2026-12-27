@@ -1,7 +1,7 @@
 import { TEAMS, DRIVERS, calendarOf, circuitOf, person, whoAt } from "../data";
 import { esc, fmtDate, flagHtml } from "../common";
 import { isClassified, SeasonState, driverStandings, teamStandings } from "../../sim/season";
-import { SESSION_NAMES, SessionKind } from "../../sim/session";
+import { SESSION_NAMES, type SessionKind } from "../../sim/sessionMeta";
 import { historyPanel, yearOf } from "../temporadaMeta";
 import { helmetSvg, circuitSvg, reducedMotion, teamCrest } from "../visual";
 import { perfPanel, drawPerfChart, perfSeries } from "../rendimiento";

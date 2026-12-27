@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import { COMPOUNDS, Compound, TyreSet, setWear } from "../sim/tyres";
-import { fmtMinSec } from "../sim/session";
+import { fmtMinSec } from "../sim/sessionMeta";
 
 export const $ = <T extends HTMLElement = HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector(sel) as T;
 export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);

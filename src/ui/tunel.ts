@@ -4,7 +4,7 @@ import {
   AERO_BANDS, TEST_PROGRAMS, TestProgram, AeroPkg, aeroPeriodLen, aeroPeriodOf, aeroPkgRound, aeroExpect, splitAt, measurePkg, aeroPosterior, atrMult, atrMidRound, carLevel, catchUpMult,
 } from "../sim/development";
 import type { SeasonState } from "../sim/season";
-import type { Weekend } from "../sim/weekend";
+import type { WeekendInfo } from "../sim/weekendInfo";
 import { BASE_TEAMS, CIRCUITS, calendarOf, devBonuses, devContext, myAtr, myTeamId, useSeason } from "./data";
 import { esc } from "./common";
 import { saveSeason } from "./store";
@@ -27,13 +27,13 @@ export function weekendPkg(s: SeasonState): AeroPkg | undefined {
 }
 
 /** Índice de la primera clasificación del fin de semana (desde ahí, parque cerrado). */
-const firstQuali = (wk: Weekend) => wk.sessions().findIndex((k) => k === "Q" || k === "SQ");
+const firstQuali = (wk: WeekendInfo) => wk.sessions().findIndex((k) => k === "Q" || k === "SQ");
 
 /**
  * Tras los libres: mide el paquete con las vueltas que se le han dedicado y, si nadie ha decidido, el equipo lo monta
  * cuando lo medido es positivo. Devuelve true si ha cambiado algo (la parrilla ya está al día).
  */
-export function settlePkg(s: SeasonState, wk: Weekend): boolean {
+export function settlePkg(s: SeasonState, wk: WeekendInfo): boolean {
   const p = weekendPkg(s);
   if (!p || p.medido !== undefined || wk.st.next < firstQuali(wk)) return false;
   p.programa ??= wk.st.pkgTest ?? "equilibrado";
@@ -47,7 +47,7 @@ export function settlePkg(s: SeasonState, wk: Weekend): boolean {
 }
 
 /** Panel del fin de semana: el programa de libres para el paquete y, después, si se monta. */
-export function pkgWeekendHtml(s: SeasonState, wk: Weekend, pending: boolean): string {
+export function pkgWeekendHtml(s: SeasonState, wk: WeekendInfo, pending: boolean): string {
   const p = weekendPkg(s);
   if (!p) return "";
   const q = firstQuali(wk), st = wk.st;
@@ -75,7 +75,7 @@ export function pkgWeekendHtml(s: SeasonState, wk: Weekend, pending: boolean): s
   return `<div class="panel"><div class="hd"><span class="t">Paquete aerodinámico nuevo</span></div><div class="bd">${head}${body}</div></div>`;
 }
 
-export function wirePkgWeekend(s: SeasonState, wk: Weekend, redraw: () => void) {
+export function wirePkgWeekend(s: SeasonState, wk: WeekendInfo, redraw: () => void) {
   const p = weekendPkg(s);
   if (!p) return;
   document.querySelectorAll<HTMLButtonElement>("[data-pkgprog]").forEach((b) => (b.onclick = () => {

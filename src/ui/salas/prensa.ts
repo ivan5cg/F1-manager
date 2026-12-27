@@ -1,7 +1,7 @@
 import { CIRCUITS, TEAMS, getTrack } from "../data";
 import { esc, flagHtml } from "../common";
 import type { SeasonState } from "../../sim/season";
-import { Weekend } from "../../sim/weekend";
+import { WeekendInfo } from "../../sim/weekendInfo";
 import { newsPanel, yearOf } from "../temporadaMeta";
 import { headlines, portadaHtml } from "../prensa";
 import { previaHtml } from "../ritual";
@@ -16,7 +16,7 @@ export function abrir(_nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaH
     if (st) {
       const track = getTrack(st.circuitId);
       const team = TEAMS.find((t) => t.id === s.playerTeam)!;
-      const wk = new Weekend(st, track, TEAMS, s.playerTeam);
+      const wk = new WeekendInfo(st, track, TEAMS, s.playerTeam);
       const raceRain = wk.outlook(team.meteo).find((o) => o.kind === "RACE")?.rain;
       const prev = previaHtml(s, st, raceRain);
       // (la prensa de antes de la carrera pasó a la zona mixta, después de la carrera: PLAN-PADDOCK-GP.md, fase 5)

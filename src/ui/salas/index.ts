@@ -21,6 +21,8 @@ export {
   mineHeadline,
   resultsSheet,
   roundSheet,
+  sancionesPendientes,
+  nextSteps,
 } from "./comun";
 
 export {
@@ -35,6 +37,5 @@ export {
   wireBarraRapida,
 } from "./barra";
 
-export { setPills, knowledgeTable, weekendLongRuns, longRunsPanel, nextSteps } from "./garaje";
+export { setPills, knowledgeTable, weekendLongRuns, longRunsPanel } from "./garaje";
 export { preseasonPanel, wirePreseason } from "./oficina";
-export { sancionesPendientes } from "./direccion";

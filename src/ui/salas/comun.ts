@@ -2,14 +2,13 @@ import type { SessionSnapshot } from "../../sim/snapshot";
 import { CIRCUITS, BASE_TEAMS, TEAMS, DRIVERS, calendarOf, circuitOf } from "../data";
 import { esc, fmtLap, fmtRace, flagHtml, sheet } from "../common";
 import { isClassified, SeasonState, RoundResult, RaceSummary, RACE_POINTS, SPRINT_POINTS } from "../../sim/season";
-import { newWeekend, preparePu } from "../../sim/weekend";
-import { quotaFor } from "../../sim/powerunit";
-import { SESSION_NAMES, SessionKind, ResultRow, isRaceKind, isQualiKind } from "../../sim/session";
+import { newWeekend, preparePu, WeekendInfo } from "../../sim/weekendInfo";
+import { quotaFor, puPenalty, puPenaltyDetails, PU_ELEM_SHORT } from "../../sim/powerunit";
+import { SESSION_NAMES, SessionKind, ResultRow, isRaceKind, isQualiKind, type TeamDef, type DriverDef } from "../../sim/sessionMeta";
+import { COMPOUNDS, DRY, type Compound, type TyreSet } from "../../sim/tyres";
 import { yearOf } from "../temporadaMeta";
 import { saveSeason, loadSeason, exportSlot, markExported } from "../store";
 import { saveFile, helmetSvg, reducedMotion } from "../visual";
-import { raceSummaryHtml, drawRaceSummary, photosHtml } from "../summary";
-import { headlines, portadaHtml } from "../prensa";
 import { syncMood } from "../vestuario";
 import { hitosHtml } from "../ritual";
 import { aplicarSetupTecnicoPaddock } from "../../sim/encuentros";
@@ -209,33 +208,145 @@ export function mineHeadline(kind: SessionKind, rows: ResultRow[], playerTeam: s
 }
 
 export function resultsSheet(kind: SessionKind, rows: ResultRow[], playerTeam: string, table?: number[], sum?: RaceSummary) {
-  const { el } = sheet(`<div class="row"><h1 class="grow" style="font-size:18px">${SESSION_NAMES[kind]}</h1><button data-close>Cerrar</button></div>${resultsTable(kind, rows, playerTeam, table)}${sum ? `<div class="sumwrap">${raceSummaryHtml(sum)}</div>` : ""}<button data-close style="width:100%;margin-top:10px">Cerrar</button>`);
-  if (sum) requestAnimationFrame(() => drawRaceSummary(sum, el));
+  const { el } = sheet(`<div class="row"><h1 class="grow" style="font-size:18px">${SESSION_NAMES[kind]}</h1><button data-close>Cerrar</button></div>${resultsTable(kind, rows, playerTeam, table)}${sum ? `<div class="sumwrap" data-sumwrap="1"></div>` : ""}<button data-close style="width:100%;margin-top:10px">Cerrar</button>`);
+  if (sum) {
+    void import("../summary").then((sm) => {
+      if (!el.isConnected) return;
+      const root = el.querySelector<HTMLElement>(`[data-sumwrap="1"]`);
+      if (!root) return;
+      root.innerHTML = sm.raceSummaryHtml(sum);
+      requestAnimationFrame(() => { if (root.isConnected) sm.drawRaceSummary(sum, root); });
+    });
+  }
 }
 
 /** Un gran premio ya corrido: carrera (con su resumen si se guardó), sprint y clasificación. */
 export function roundSheet(r: RoundResult, playerTeam: string, hitosOf?: SeasonState["hitos"]) {
   const c = CIRCUITS[r.circuitId];
   const block = (kind: SessionKind, rows: ResultRow[] | undefined, table?: number[], sum?: RaceSummary) => !rows ? "" :
-    `<h2 style="margin-top:14px">${SESSION_NAMES[kind]}</h2>${resultsTable(kind, rows, playerTeam, table)}${sum ? `<div class="sumwrap" data-sumwrap="${kind}">${sum.photos?.length ? photosHtml(sum.photos) : sum.photoCount ? `<div data-photos="${kind}"></div>` : ""}${raceSummaryHtml(sum)}</div>` : ""}`;
+    `<h2 style="margin-top:14px">${SESSION_NAMES[kind]}</h2>${resultsTable(kind, rows, playerTeam, table)}${sum ? `<div class="sumwrap" data-sumwrap="${kind}">${sum.photoCount ? `<div data-photos="${kind}"></div>` : ""}</div>` : ""}`;
   const { el } = sheet(`<div class="row"><h1 class="grow" style="font-size:18px">${flagHtml(c.bandera)} ${esc(c.gp)}</h1><button data-close>Cerrar</button></div>
     ${hitosHtml((hitosOf ?? []).filter((h) => h.round === r.round && h.circuitId === r.circuitId))}
-    ${r.summary ? portadaHtml(headlines(r.summary, r.race, c.gp, playerTeam, r.raceTable), "Edición del lunes") : ""}
+    ${r.summary ? `<div data-portada="1"></div>` : ""}
     ${block("RACE", r.race, r.raceTable, r.summary)}${block("SPRINT", r.sprint, r.sprintTable, r.sprintSummary)}${block("Q", r.q)}
     ${!r.summary ? `<div class="small dim" style="margin-top:8px">De esta carrera no se guardaron las gráficas (se corrió con una versión anterior).</div>` : ""}
     <button data-close style="width:100%;margin-top:10px">Cerrar</button>`);
-  requestAnimationFrame(() => {
-    for (const [kind, sum] of [["RACE", r.summary], ["SPRINT", r.sprintSummary]] as const) {
-      const root = el.querySelector<HTMLElement>(`[data-sumwrap="${kind}"]`);
-      if (root && sum) drawRaceSummary(sum, root);
-      const ph = el.querySelector<HTMLElement>(`[data-photos="${kind}"]`);
-      if (ph && sum?.photoCount) {
-        void import("../store").then((m) => m.loadRoundPhotos(r.round, kind)).then((pics) => {
-          if (ph.isConnected && pics.length) ph.innerHTML = photosHtml(pics);
-        });
+  if (r.summary || r.sprintSummary) {
+    void Promise.all([
+      import("../summary"),
+      r.summary ? import("../prensa") : Promise.resolve(null),
+    ]).then(([sm, pr]) => {
+      if (!el.isConnected) return;
+      if (r.summary && pr) {
+        const port = el.querySelector<HTMLElement>(`[data-portada="1"]`);
+        if (port) port.innerHTML = pr.portadaHtml(pr.headlines(r.summary, r.race, c.gp, playerTeam, r.raceTable), "Edición del lunes");
+      }
+      for (const [kind, sum] of [["RACE", r.summary], ["SPRINT", r.sprintSummary]] as const) {
+        const root = el.querySelector<HTMLElement>(`[data-sumwrap="${kind}"]`);
+        if (!root || !sum) continue;
+        root.innerHTML = `${sum.photos?.length ? sm.photosHtml(sum.photos) : sum.photoCount ? `<div data-photos="${kind}"></div>` : ""}${sm.raceSummaryHtml(sum)}`;
+        requestAnimationFrame(() => { if (root.isConnected) sm.drawRaceSummary(sum, root); });
+        const ph = root.querySelector<HTMLElement>(`[data-photos="${kind}"]`);
+        if (ph && sum.photoCount) {
+          void import("../store").then((m) => m.loadRoundPhotos(r.round, kind)).then((pics) => {
+            if (ph.isConnected && pics.length) ph.innerHTML = sm.photosHtml(pics);
+          });
+        }
+      }
+    });
+  }
+}
+
+export interface PendingPen {
+  nombre: string;
+  teamColor: string;
+  mine: boolean;
+  places: number;
+  why: string;
+  pitLane?: boolean;
+}
+
+/** Recoge todas las sanciones pendientes de parrilla (arrastradas, unidad de potencia y pit-lane). */
+export function sancionesPendientes(s: SeasonState): PendingPen[] {
+  const out: PendingPen[] = [];
+  const st = s.weekend && !s.weekend.preseason ? s.weekend : null;
+  if (st) {
+    for (const [idStr, pls] of Object.entries(st.pitLaneStart ?? {})) {
+      const d = DRIVERS[Number(idStr)];
+      if (!d) continue;
+      out.push({ nombre: d.d.nombre, teamColor: d.team.color, mine: d.team.id === s.playerTeam, places: 0, why: pls.why, pitLane: true });
+    }
+    for (const [idStr, g] of Object.entries(st.gridPens ?? {})) {
+      const d = DRIVERS[Number(idStr)];
+      if (!d) continue;
+      out.push({ nombre: d.d.nombre, teamColor: d.team.color, mine: d.team.id === s.playerTeam, places: g.places, why: `${g.why} (carrera anterior)` });
+    }
+    if (st.pu) {
+      for (const d of DRIVERS) {
+        const p = st.pu[d.id];
+        const pen = p ? puPenalty(p) : 0;
+        if (pen > 0) {
+          const det = p.elements ? puPenaltyDetails(p).map((x) => `${PU_ELEM_SHORT[x.key]} +${x.places}`).join(", ") : "";
+          out.push({ nombre: d.d.nombre, teamColor: d.team.color, mine: d.team.id === s.playerTeam, places: pen, why: det ? `unidad de potencia (${det})` : "unidad de potencia fuera del cupo" });
+        }
       }
     }
-  });
+  } else {
+    for (const g of s.gridPens ?? []) {
+      const d = DRIVERS.find((x) => x.d.nombre === g.nombre);
+      out.push({ nombre: g.nombre, teamColor: d?.team.color ?? "#888", mine: d?.team.id === s.playerTeam, places: g.places, why: g.why });
+    }
+  }
+  return out;
+}
+
+/**
+ * Qué hacer en la siguiente sesión (máx. 3 líneas cortas: lluvia, desgaste desconocido, blandos, unidad de
+ * potencia). Lo primero, lo que cuesta caro si se pasa por alto.
+ */
+export function nextSteps(wk: WeekendInfo, team: TeamDef, mine: { id: number; d: DriverDef; sets: TyreSet[] }[], outlook: { kind: SessionKind; rain: number }[], rookieWarn?: string): string[] {
+  const st = wk.st;
+  const next = wk.nextKind();
+  if (!next) return [];
+  const nameLow = SESSION_NAMES[next];
+  const out: string[] = [];
+  if (rookieWarn) out.push(rookieWarn);
+  if (st.pu) for (const e of mine) {
+    if (st.next !== 0 && !st.parcFermeBroken?.[e.id]) continue;
+    const p = st.pu[e.id];
+    if (p && puPenalty(p)) out.push(`<b>${esc(e.d.abrev)}</b> estrena una unidad de potencia fuera del cupo: <span class="redt">${puPenalty(p)} puestos de sanción</span> en la carrera. Puedes cambiarla abajo, en «Unidades de potencia».`);
+  }
+  for (const e of mine) { const g = st.gridPens?.[e.id]; if (g) out.push(`<b>${esc(e.d.abrev)}</b> arrastra <span class="redt">${g.places} puestos de sanción</span> en la parrilla de la carrera: ${esc(g.why)} en la carrera anterior.`); }
+  const ol = outlook.find((o) => o.kind === next);
+  if (ol && ol.rain >= 0.4) {
+    const pct = Math.round(ol.rain * 100);
+    const what = next.startsWith("FP") ? "las tandas en seco pueden quedarse sin hacer: aprovecha los ratos secos" : isQualiKind(next) ? "conviene marcar tiempo pronto, por si empeora" : "en la parrilla verás con qué neumático recomienda salir el equipo";
+    const inter = COMPOUNDS.I.variante === "cálido" ? " Pirelli ha traído el <b>intermedio cálido</b>: dura más y aguanta mejor una pista que se seca, pero con mucha agua agarra menos." : "";
+    out.push(`Tu meteorólogo da un <b>${pct} %</b> de lluvia en ${nameLow}: ${what}.${inter}`);
+  }
+  const k = st.knowledge[team.id];
+  const fresh = (c: Compound) => Math.min(...mine.map((e) => e.sets.filter((x) => x.c === c && x.laps === 0 && !x.returned && !x.reservedQ3 && !x.conditionalWet).length));
+  const pctErr = (c: Compound) => `±${Math.round(k.noise[c] * 100)} %`;
+  const cname = (c: Compound) => COMPOUNDS[c].name.toLowerCase();
+  if (next.startsWith("FP")) {
+    const unknown = DRY.filter((c) => !k.measured[c] && k.noise[c] > 0.08).sort((a, b) => k.noise[b] - k.noise[a]);
+    if (unknown.length) out.push(`Tus ingenieros aún no han medido el desgaste del ${unknown.map(cname).join(" ni del ")} (error ${pctErr(unknown[0])}). Una <b>tanda larga</b> de 8 vueltas o más en ${nameLow} lo reduce y afina la estrategia de la carrera.`);
+    else out.push(`Ya tenéis medidos los compuestos de seco: en ${nameLow} puedes centrarte en <b>simular la clasificación</b> con blandos.`);
+    const reserve = st.sprint ? 3 : 4;
+    const s = fresh("S");
+    if (s <= reserve) out.push(`Quedan <b>${s} blandos nuevos</b> por piloto: guárdalos para la clasificación (cada salida buena gasta uno).`);
+  } else if (isQualiKind(next)) {
+    const medTxt = (st.year ?? 2026) >= 2027 ? "medios nuevos" : "medios";
+    if (next === "SQ") out.push(`Clasificación sprint: <b>${medTxt}</b> en SQ1 y SQ2 y <b>blandos</b> en SQ3. Te quedan ${fresh("M")} medios y ${fresh("S")} blandos nuevos por piloto.`);
+    else out.push(`Te quedan <b>${fresh("S")} blandos nuevos</b> por piloto para Q1, Q2 y Q3: cada salida gasta uno. En Q1 y Q2 mira el corte, no el primer puesto.`);
+  } else {
+    const grid = wk.grid(next);
+    const pen = next === "RACE" ? wk.penalties() : {};
+    out.push(`Salís <b>${mine.map((e) => `${esc(e.d.abrev)} ${st.pitLaneStart?.[e.id] ? "PIT" : `P${grid.indexOf(e.id) + 1}`}${pen[e.id] ? ` (sanción de ${pen[e.id]} puestos)` : ""}`).join(" y ")}</b>. En la parrilla eliges estrategia, neumático de salida y gasolina: con «Exacto» no sobra nada si atacas; «Con margen» es más seguro.`);
+    const worst = DRY.filter((c) => k.noise[c] > 0.1).sort((a, b) => k.noise[b] - k.noise[a])[0];
+    if (next === "RACE" && worst) out.push(`Con el ${cname(worst)} tus ingenieros aún tienen un error de ${pctErr(worst)}: si lo usas, vigila cuánto cae en las primeras vueltas y replanifica en el Muro.`);
+  }
+  return out.slice(0, 3);
 }
 
 // ------------------------------------------------------- guarda al lanzar una sesión (paddock · J1)
