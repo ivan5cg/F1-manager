@@ -107,6 +107,18 @@ Los puntos 1 a 5 se integraron en la PR 415. Rama de continuación `mejora/ambie
 
 ### Validación y seguimiento
 
-`tests/ambiente-circuito.test.ts` cubre el catálogo, las sombras solapadas y sobre meta, la recuperación de luz, los tiempos de celebración y las llegadas escalonadas. En Chromium se revisaron dos capturas a bordo de 480 × 270 con situaciones forzadas en memoria. En Monza (calidad 2) se registraron viento, reacción de meta y tres instancias de comisarios tras un accidente simulado. En Mónaco (calidad 0) se comprobó la exposición dentro del túnel y la ausencia de balanceo. Falta medir FPS en móvil físico y revisar los gestos de cerca en movimiento a ambos lados de la pista.
+`tests/ambiente-circuito.test.ts` cubre el catálogo, las sombras solapadas y sobre meta, la recuperación de luz, los tiempos de celebración y las llegadas escalonadas. En Chromium se revisaron dos capturas a bordo de 480 × 270 con situaciones forzadas en memoria. En Monza (calidad 2) se registraron viento, reacción de meta y tres instancias de comisarios tras un accidente simulado. En Mónaco (calidad 0) se comprobó la exposición dentro del túnel y la ausencia de balanceo. Falta medir FPS en móvil físico. Los gestos se revisaron después, en la última sección.
 
 Pasaron los 90 archivos de pruebas con `npm test`, incluida la comprobación de tipos. La compilación de producción terminó correctamente con el aviso de Vite sobre paquetes de más de 500 kB.
+
+## Revisión en movimiento en el PC (27-12-2026)
+
+Rama `mejora/revision-onboard`. Vueltas completas en «A bordo» y «Piloto» (Monza, Mónaco, Spa y Suzuka, en vertical y en horizontal), paradas en boxes (Monza, Spa, Mónaco y Yas Marina) y un accidente a cada lado de la pista en Silverstone, con Chrome y GPU. Se midió la cámara a 60 Hz: sobre la pista no hay saltos de posición, giro ni perspectiva. Los FPS del PC no sirven para el móvil.
+
+Corregido:
+
+- **Mirada en boxes.** La cámara apuntaba a la pista principal: unos 12° de desvío fijo en Spa, también en la parada, y 40° en la entrada. Ahora apunta 24 m por delante en la calle, y la velocidad y la curva son las del coche dibujado. En el cajón y en la recta de garajes queda en 0°; el máximo en Spa baja a 16°, en las curvas.
+- **Comisarios.** El que atiende al piloto quedaba dentro del pontón y otro podía andar por detrás de la barrera. Ahora el primero se coloca junto a la cabina según el giro del coche y todos siguen la barrera del metro en el que están.
+- **Camiones del paddock.** Flotaban donde el terreno cae respecto a la pista, como en Spa. Se apoyan en el terreno.
+
+Sigue pendiente la prueba en teléfonos físicos: FPS, legibilidad junto a la interfaz, mareo y sonido.

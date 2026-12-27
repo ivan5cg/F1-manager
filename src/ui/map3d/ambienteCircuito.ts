@@ -44,3 +44,13 @@ export function animacionGrada(edad: number, meta: boolean) {
 export function avanceComisario(t: number, puesto: number) {
   return suave((t - 6 - puesto * 0.55) / (5.9 + puesto * 0.32));
 }
+
+/**
+ * Dónde se pone el que atiende al piloto: junto a la cabina, del lado de la pista y mirando al coche. `giro` es el rumbo del
+ * coche respecto a la pista (positivo hacia la defensa); largo y lado, su centro en metros a lo largo de la pista y hacia fuera.
+ */
+export function puestoAsistencia(giro: number, largo: number, lado: number, escala = 1) {
+  const c = Math.cos(giro), n = Math.sin(giro), s = c >= 0 ? 1 : -1;
+  const a = n * s, o = -c * s; // perpendicular al coche, hacia la pista
+  return { largo: largo + (c * 0.2 + a * 1.4) * escala, lado: lado + (n * 0.2 + o * 1.4) * escala, rumbo: Math.atan2(o, -a) };
+}
