@@ -17,7 +17,7 @@ uniform float uW, uS;
 #ifdef AGUA_TEXTURA
 uniform sampler2D uAgua; uniform float uL;
 #endif
-varying float vU, vV, vWet, vWetOff, vAcum, vFrenada, vKerb, vDash, vLine, vWY, vWidth; varying vec3 vEdge; varying vec2 vXZ, vSide;
+varying float vU, vV, vWet, vWetOff, vAcum, vCubierta, vFrenada, vKerb, vDash, vLine, vWY, vWidth; varying vec3 vEdge; varying vec2 vXZ, vSide;
 `;
 
 export const RIB_VB = `
@@ -30,14 +30,14 @@ vKerb = step(0.5, aKerb);
 vFrenada = clamp((aKerb - vKerb) / 0.45, 0.0, 1.0);
 #endif
 #ifdef AGUA_TEXTURA
-vec3 agua = texture2D(uAgua, vec2(aV / uL, 0.5)).rgb; vAcum = agua.b; vWet = agua.x; vWetOff = agua.y;
+vec4 agua = texture2D(uAgua, vec2(aV / uL, 0.5)); vCubierta = agua.a; vAcum = agua.b; vWet = agua.x; vWetOff = agua.y;
 #endif
 `;
 
 export const RIB_FH = `` + GLSL_NOISE + `
 uniform float uGoma, uArena;
 uniform float uW, uDetail, uL, uFlood, uTexR, uTime, uNL, uNT, uLampK, uDry, uMow, uTacDrs, uTacWet, uSkyNight, uKerbN, uRunPat, uCloudShade, uCajon; uniform vec3 uBoxes, uYel, uSlopeCol, uSkyZen, uSkyHor, uSkySun, uSkySunCol, uSkyCloud, uKerbA, uKerbB, uKerbC, uBarA, uBarB, uRunAcc; uniform vec4 uLamps[16], uTails[6]; uniform sampler2D uCloud, uAds, uDet, uRock;
-varying float vU, vV, vWet, vWetOff, vAcum, vFrenada, vKerb, vDash, vLine, vWY, vWidth; varying vec3 vEdge; varying vec2 vXZ, vSide;
+varying float vU, vV, vWet, vWetOff, vAcum, vCubierta, vFrenada, vKerb, vDash, vLine, vWY, vWidth; varying vec3 vEdge; varying vec2 vXZ, vSide;
 `;
 
 export const RIB_FB = `
@@ -567,6 +567,11 @@ float cloudS = climaPista.g;
   float pc = fract(vV / 6.0), pj = 1.0 - smoothstep(0.004, 0.012, min(pc, 1.0 - pc) * 6.0 / max(1.0, px * 30.0));
   col *= (0.9 + 0.16 * h21(vec2(floor(vV / 6.0), 3.0))) * (1.0 - 0.45 * pj) * (1.0 - 0.3 * (1.0 - smoothstep(0.0, 0.3, vU)) * vn(vec2(vV * 0.8, 1.0)));
   dn += vTan * (step(pc, 0.5) - 0.5) * pj * 0.9;
+#endif
+#if RMODE == 1 && defined(AGUA_TEXTURA)
+  float techo = vCubierta * uDetail;
+  col *= 1.0 - techo * (0.18 + 0.38 * uCloudShade);
+  refC *= 1.0 - 0.66 * techo;
 #endif
 col *= 1.0 - uCloudShade * cloudS;
 vec4 diffuseColor = vec4(col, alpha);

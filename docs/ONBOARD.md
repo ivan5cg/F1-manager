@@ -94,3 +94,17 @@ En las capturas cercanas de Monza se detectó una cuadrícula demasiado regular 
 Chromium completó las vistas a bordo de Spa, Monza y Baréin en calidad 0, 1 y 2 respectivamente. Se revisó aparte el primer piano reconstruido de Monza y de Baréin mediante `?tramos=monza` y `?tramos=bahrein`, con una cámara próxima a la superficie. Se aprecia el hormigón bajo las zonas desconchadas. Estas pruebas estáticas en software no miden FPS ni cubren todas las curvas.
 
 Pasaron las 89 pruebas generales. La suite empezó antes de los ajustes finales de interpolación, goma y tramos. Con el código final se comprobaron tipos, compilación y cinco archivos de pruebas (reconstrucción, dinámica visual, trazada 3D, contacto con el terreno y clima visual). Vite mantiene el aviso de paquetes de más de 500 kB.
+
+## Fase 3 · ambiente del circuito, puntos 6 a 10
+
+Los puntos 1 a 5 se integraron en la PR 415. Rama de continuación `mejora/ambiente-circuitos`. Se revisaron las copas instanciadas, el canal libre de la textura de pista, los sucesos de carrera, la malla articulada y los colores locales. Objetivo de esta rama: vegetación, transiciones de luz, reacciones de gradas, comisarios e identidad de cada trazado. Mantener intacta la simulación.
+
+6. **Vegetación.** Las copas varían en altura y se balancean según la dirección y fuerza del viento. Los árboles cercanos comparten ráfagas con pequeñas diferencias de fase. El tronco permanece anclado. La calidad mínima y el movimiento reducido anulan el balanceo.
+7. **Puentes y túneles.** La textura de humedad guarda la sombra en su canal alfa. Los pórticos, pasos elevados y túneles atenúan el brillo del asfalto y sus reflejos. La cámara frontal ajusta la exposición al entrar y recupera la luz al salir según la velocidad. Con movimiento reducido se conserva la sombra y se omite la adaptación.
+8. **Gradas.** En carrera y sprint, el público próximo al último adelantamiento registrado levanta los brazos durante 3,4 s, con un alcance de 135 m. Al registrarse una llegada a meta, la celebración dura 6 s y alcanza 220 m. Depende de los eventos que publica la simulación, que solo anuncia la llegada de los pilotos del jugador. Las repeticiones y el movimiento reducido omiten la reacción.
+9. **Comisarios.** Los tres intervinientes se acercan por el margen con pasos escalonados, giran hacia el accidente y se retiran antes del izado. Uno se inclina y otro hace señales. Se animan las banderas de aviso y el brazo de la bandera a cuadros. Se reutiliza el cuerpo articulado de los mecánicos.
+10. **Identidad local.** Los 31 trazados tienen parejas de colores propias para asientos y camisetas por sectores. Las paletas son decisiones artísticas y se pueden ajustar en `src/ui/map3d/ambienteCircuito.ts`.
+
+### Validación y seguimiento
+
+`tests/ambiente-circuito.test.ts` cubre el catálogo, las sombras solapadas y sobre meta, la recuperación de luz, los tiempos de celebración y las llegadas escalonadas. En Chromium se revisaron dos capturas a bordo de 480 × 270 con situaciones forzadas en memoria. En Monza (calidad 2) se registraron viento, reacción de meta y tres instancias de comisarios tras un accidente simulado. En Mónaco (calidad 0) se comprobó la exposición dentro del túnel y la ausencia de balanceo. Falta medir FPS en móvil físico y revisar los gestos de cerca en movimiento a ambos lados de la pista.

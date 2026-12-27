@@ -222,7 +222,7 @@ vec3 rotYAt(vec3 p, vec3 piv, float a) {
     rThigh = 0.15 * act; rKnee = -0.30 * act;
     lArm = 0.45 + 0.95 * act; lFore = 0.18;
     rArm = 0.45 + 0.95 * act; rFore = 0.18;
-  } else {
+  } else if (pose < 6.5) {
     // 6: Empujador de garaje (inclinado hacia delante, manos sobre el coche, paso sincronizado)
     float st = sin(ph) * act;
     float ct = cos(ph) * act;
@@ -232,6 +232,22 @@ vec3 rotYAt(vec3 p, vec3 piv, float a) {
     rThigh = -st * 0.46 + 0.12; rKnee = -max(0.0, -ct) * 0.55 - 0.15;
     lArm = 1.38; lFore = 0.18; lArmOut = -0.08;
     rArm = 1.38; rFore = 0.18; rArmOut = 0.08;
+  } else {
+    // 7: intervención en pista. El paso depende del camino recorrido y se apaga al llegar.
+    float paso = 0.39 * sin(ph) * act;
+    float revisar = max(0.0, lean);
+    float avisar = max(0.0, -lean);
+    lThigh = paso + 0.34 * revisar;
+    rThigh = -paso + 0.12 * revisar;
+    lKnee = -0.46 * max(0.0, cos(ph)) * act - 0.56 * revisar;
+    rKnee = -0.46 * max(0.0, -cos(ph)) * act - 0.28 * revisar;
+    torsoPitch = -0.04 - 0.10 * act - 0.42 * revisar;
+    headPitch = 0.07 * act + 0.16 * revisar;
+    lArm = 0.09 - 0.84 * paso + 0.35 * revisar;
+    rArm = 0.09 + 0.84 * paso + 0.28 * revisar + 2.20 * avisar;
+    lFore = 0.20 + 0.30 * revisar;
+    rFore = 0.19 + 0.44 * revisar + 0.27 * avisar;
+    rArmOut = -0.26 * avisar;
   }
 
   // Altura de la cadera según la pierna de apoyo. Las botas compensan el ángulo de la tibia.
