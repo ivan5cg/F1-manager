@@ -397,6 +397,10 @@ export interface TyreEnv {
   slideR?: number;
   /** Cómo trata el piloto los neumáticos: 1 = media; menos, más fino; más, más brusco. */
   rough?: number;
+  /** Raíz precalculada de rough (si la pasa el motor). */
+  sqrtRough?: number;
+  /** Factor de ritmo precalculado (Math.pow(push, 1.3), si lo pasa el motor). */
+  pushPow?: number;
 }
 
 /** Cómo trata los neumáticos un piloto (atributo «neumáticos»): 1 = media; uno fino (95) desliza un ~20 % menos. */
