@@ -111,14 +111,23 @@ export function closeAllSheets() {
 /** Apellido o nombre corto de un piloto/persona. */
 export const apellido = (nombre?: string) => (nombre ? nombre.split(" ").slice(1).join(" ") || nombre : "");
 
-/** Comprueba si el navegador soporta WebGL2. */
+let webgl2Cache: boolean | null = null;
+/** Comprueba si el navegador soporta WebGL2 (cacheado, liberando el contexto de prueba). */
 export function hayWebGL2(): boolean {
+  if (webgl2Cache !== null) return webgl2Cache;
   try {
     const c = document.createElement("canvas");
-    return !!c.getContext("webgl2");
+    const gl = c.getContext("webgl2");
+    if (gl) {
+      gl.getExtension("WEBGL_lose_context")?.loseContext();
+      webgl2Cache = true;
+    } else {
+      webgl2Cache = false;
+    }
   } catch {
-    return false;
+    webgl2Cache = false;
   }
+  return webgl2Cache;
 }
 
 /** Diálogo de confirmación no bloqueante basado en `sheet()`. */

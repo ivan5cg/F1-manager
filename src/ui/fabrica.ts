@@ -1,7 +1,7 @@
 // La fábrica entre carreras (PLAN-PADDOCK-GP.md, fase 6): nave 3D con vistas fijas por zona
 // (túnel y CFD, banco de motor, taller y dirección técnica). En modo 2D o sin WebGL2, abre la oficina de hoy.
 import { CIRCUITS, TEAMS, calendarOf, devBonuses, devContext, ensureAeroPkgs, myAtr, useSeason } from "./data";
-import { esc, setBack } from "./common";
+import { esc, setBack, hayWebGL2 } from "./common";
 import { loadPrefs, saveSeason } from "./store";
 import type { SeasonState } from "../sim/season";
 import { DEV_AREAS, DEV_SIZES, atrMult, devLeft, type DevArea } from "../sim/development";
@@ -13,10 +13,6 @@ import { tunnelHtml, wireTunnel } from "./tunel";
 import { devPlanoHtml } from "./planos";
 import { abrirSala } from "./salas";
 import type { Nav } from "./salas/comun";
-
-function hayWebGL2(): boolean {
-  try { return !!document.createElement("canvas").getContext("webgl2"); } catch { return false; }
-}
 
 const AERO_S = 0.98;
 const POWER_S = 0.22;

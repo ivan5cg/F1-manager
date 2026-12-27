@@ -17,15 +17,8 @@ import { aplicarEncuentro } from "../sim/encuentros";
 import { moralOf, rivalryOf } from "../sim/morale";
 import { jefeDeEquipo, jefeDelJugador } from "../paddock/jefes";
 import type { PremioGala, EquipoGala } from "../paddock/gala";
+import { hayWebGL2 } from "./common";
 import type { Nav } from "./salas/comun";
-
-function hayWebGL2(): boolean {
-  try {
-    return !!document.createElement("canvas").getContext("webgl2");
-  } catch {
-    return false;
-  }
-}
 
 /** Si el paso de temporada se hace por las escenas 3D (el ajuste «Paddock 3D o salas 2D» y WebGL2). */
 export function fueraDeTemporada3d(): boolean {

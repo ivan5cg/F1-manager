@@ -89,10 +89,12 @@ export function createAudio(initial: SoundPrefs) {
   let noiseBuf: AudioBuffer, pinkBuf: AudioBuffer;
   let crowdG: GainNode, crowdF: BiquadFilterNode, rainG: GainNode, windG: GainNode, windF: BiquadFilterNode;
   // capas inmersivas a bordo: viento aerodinámico, retumbo de pianos, grava/baches y eco de túnel/cañón urbano
-  let aeroG: GainNode, aeroBp: BiquadFilterNode;
-  let kerbG: GainNode, kerbOsc: OscillatorNode, kerbOsc2: OscillatorNode;
-  let gravelG: GainNode, gravelF: BiquadFilterNode;
-  let echoSend: GainNode, echoFb: GainNode, echoLp: BiquadFilterNode;
+  // se crean perezosamente la primera vez que llega un onboardFx, para no procesar silencio en 2D ni cámara TV
+  let fxReady = false;
+  let aeroG!: GainNode, aeroBp!: BiquadFilterNode;
+  let kerbG!: GainNode, kerbOsc!: OscillatorNode, kerbOsc2!: OscillatorNode;
+  let gravelG!: GainNode, gravelF!: BiquadFilterNode;
+  let echoSend!: GainNode, echoFb!: GainNode, echoLp!: BiquadFilterNode;
   const voices: Voice[] = [];
   let lastParam = 0, cheerUntil = 0, cheerK = 0, silenceUntil = 0, lastBump = 0;
   const stopSeen = new Map<number, { off: boolean; on: boolean }>();
@@ -117,24 +119,10 @@ export function createAudio(initial: SoundPrefs) {
   const gainN = (v: number, to: AudioNode) => { const g = ctx!.createGain(); g.gain.value = v; g.connect(to); return g; };
   const filt = (type: BiquadFilterType, f: number, q = 0.7) => { const b = ctx!.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; return b; };
 
-  function build() {
-    const c = ctx!;
-    // un compresor a la salida: que un choque con el público rugiendo no sature
-    const comp = c.createDynamicsCompressor();
-    comp.threshold.value = -12; comp.knee.value = 10; comp.ratio.value = 4; comp.attack.value = 0.005; comp.release.value = 0.2;
-    comp.connect(c.destination);
-    master = gainN(0, comp);
-    duckG = gainN(1, master); // baja todo menos la radio mientras habla alguien
-    engBus = gainN(1, duckG); ambBus = gainN(1, duckG); sfxBus = gainN(1, duckG);
-    // la radio suena también con la sesión en pausa (muchos mensajes la paran): va por su lado, sin la puerta de master
-    radioOut = gainN(prefs.sonido ? prefs.volumen : 0, comp); radioBus = gainN(1, radioOut);
-    noiseBuf = makeNoise(c, false); pinkBuf = makeNoise(c, true);
-    // público: ruido rosa por un paso banda de voces
-    crowdF = filt("bandpass", 900, 0.6); crowdG = gainN(0, ambBus); crowdF.connect(crowdG); loop(pinkBuf).connect(crowdF);
-    // lluvia: ruido blanco agudo
-    const rf = filt("highpass", 1800), rf2 = filt("lowpass", 9000); rainG = gainN(0, ambBus); rf.connect(rf2).connect(rainG); loop(noiseBuf).connect(rf);
-    // viento: rosa muy grave, que va y viene
-    windF = filt("lowpass", 380); windG = gainN(0, ambBus); windF.connect(windG); loop(pinkBuf).connect(windF);
+  function ensureOnboardFx() {
+    if (fxReady || !ctx) return;
+    fxReady = true;
+    const c = ctx;
     // viento aerodinámico en cámara a bordo (> 180 km/h): flujo de aire filtrado en paso-alto + paso-banda
     const aeroHp = filt("highpass", 620, 0.7);
     aeroBp = filt("bandpass", 1250, 0.85);
@@ -161,6 +149,26 @@ export function createAudio(initial: SoundPrefs) {
     echoLp.connect(echoFb).connect(echoD1);
     echoLp.connect(echoOut);
     echoLp.connect(echoD2).connect(echoOut2);
+  }
+
+  function build() {
+    const c = ctx!;
+    // un compresor a la salida: que un choque con el público rugiendo no sature
+    const comp = c.createDynamicsCompressor();
+    comp.threshold.value = -12; comp.knee.value = 10; comp.ratio.value = 4; comp.attack.value = 0.005; comp.release.value = 0.2;
+    comp.connect(c.destination);
+    master = gainN(0, comp);
+    duckG = gainN(1, master); // baja todo menos la radio mientras habla alguien
+    engBus = gainN(1, duckG); ambBus = gainN(1, duckG); sfxBus = gainN(1, duckG);
+    // la radio suena también con la sesión en pausa (muchos mensajes la paran): va por su lado, sin la puerta de master
+    radioOut = gainN(prefs.sonido ? prefs.volumen : 0, comp); radioBus = gainN(1, radioOut);
+    noiseBuf = makeNoise(c, false); pinkBuf = makeNoise(c, true);
+    // público: ruido rosa por un paso banda de voces
+    crowdF = filt("bandpass", 900, 0.6); crowdG = gainN(0, ambBus); crowdF.connect(crowdG); loop(pinkBuf).connect(crowdF);
+    // lluvia: ruido blanco agudo
+    const rf = filt("highpass", 1800), rf2 = filt("lowpass", 9000); rainG = gainN(0, ambBus); rf.connect(rf2).connect(rainG); loop(noiseBuf).connect(rf);
+    // viento: rosa muy grave, que va y viene
+    windF = filt("lowpass", 380); windG = gainN(0, ambBus); windF.connect(windG); loop(pinkBuf).connect(windF);
     applyPrefs();
   }
 
@@ -381,6 +389,7 @@ export function createAudio(initial: SoundPrefs) {
     // ---- capas inmersivas a bordo: viento aerodinámico (> 180 km/h), pianos, grava y eco en túnel/cañón urbano
     const fx = !quiet && f.speed <= 4 ? f.onboardFx : undefined;
     if (fx) {
+      ensureOnboardFx();
       const spDamp = f.speed >= 4 ? 0.6 : 1;
       const vNorm = Math.max(0, Math.min(1, fx.v / 85));
       // viento aerodinámico proporcional a v² por encima de ~180 km/h (50 m/s)
@@ -404,7 +413,7 @@ export function createAudio(initial: SoundPrefs) {
       echoSend.gain.setTargetAtTime(echoWet, t, 0.08);
       echoFb.gain.setTargetAtTime(0.24 + 0.22 * fx.tunnel, t, 0.1);
       echoLp.frequency.setTargetAtTime(1500 + 700 * fx.tunnel, t, 0.1);
-    } else {
+    } else if (fxReady) {
       aeroG.gain.setTargetAtTime(0, t, 0.12);
       kerbG.gain.setTargetAtTime(0, t, 0.06);
       gravelG.gain.setTargetAtTime(0, t, 0.08);
@@ -433,6 +442,11 @@ export function createAudio(initial: SoundPrefs) {
       } catch { ctx = null; }
     },
     ready: () => !!ctx,
+    needsFrame: (now: number, running: boolean) => {
+      if (!ctx) return false;
+      const on = running && prefs.sonido;
+      return on !== want || (on && now - lastParam >= 33);
+    },
     frame,
     setPrefs(p: SoundPrefs) { prefs = { ...p }; applyPrefs(); },
     /** Subida del público: adelantamiento (k ≈ 0,5), salida o bandera a cuadros (k = 1). */

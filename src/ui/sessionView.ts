@@ -65,6 +65,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
   let lastUi = 0;
   let lastSheet = 0;
   let lastDraw = 0;
+  let lastFly = 0;
   let sheetOpen = false;
   let skipping = false;
   let ended = false;
@@ -73,14 +74,35 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
   const FF_SPEED = 240;
   let toastTimer = 0;
   let lastSave = performance.now();
+  let idleSave: { id: number; isRic: boolean } | null = null;
   let started = !!snap; // la carrera no cuenta hasta la salida
   /** En carrera, el neumático de salida de los rivales no se sabe hasta que se apagan los semáforos. */
   const tyreSeen = (c: Car) => !race || started || c.player;
+  const cancelIdleSave = () => {
+    if (!idleSave) return;
+    const w = window as unknown as { cancelIdleCallback?: (id: number) => void };
+    if (idleSave.isRic && w.cancelIdleCallback) w.cancelIdleCallback(idleSave.id);
+    else clearTimeout(idleSave.id);
+    idleSave = null;
+  };
   /** Guarda la sesión a medias para poder retomarla si se cierra la app (un escenario no se guarda). */
   const persist = () => {
+    cancelIdleSave();
     if (scn || ended || skipping || !started || sess.finished) return;
     lastSave = performance.now();
     saveSession(snapshotSession(sess, wk.st));
+  };
+  const schedulePersist = () => {
+    if (idleSave || scn || ended || skipping || !started || sess.finished) return;
+    lastSave = performance.now();
+    const run = () => {
+      idleSave = null;
+      if (scn || ended || skipping || !started || sess.finished) return;
+      saveSession(snapshotSession(sess, wk.st));
+    };
+    const w = window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
+    if (w.requestIdleCallback) idleSave = { id: w.requestIdleCallback(run, { timeout: 3000 }), isRic: true };
+    else idleSave = { id: window.setTimeout(run, 0), isRic: false };
   };
   if (!scn) setParked(false); // está dentro de la sesión: si se cierra la app, al volver se retoma sola
   let ctxLost3d = false, ctxLostTimer = 0;
@@ -1075,9 +1097,20 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
 
   // ---------------------------------------------------------------- mapa
   // vista base (todo el circuito) y vista actual (con la cámara puede ir más cerca)
+  const sessEl = document.getElementById("sess")!;
+  const wxEl = document.getElementById("wx")!;
+  const hudialEl = document.getElementById("hudial")!;
+  const flyovEl = document.getElementById("flyov");
+  const gaplineCv = document.getElementById("gapline") as HTMLCanvasElement | null;
+  let gaplineW = 0, sessH = sessEl.clientHeight;
+  const mapBgCv = document.createElement("canvas");
+  let mapBgKey = "";
   let mapScale = 1, mapOx = 0, mapOy = 0;
   let bScale = 1, bOx = 0, bOy = 0;
+  let trackBounds: { minx: number; maxx: number; miny: number; maxy: number } | null = null;
   function sizeMap() {
+    sessH = sessEl.clientHeight;
+    if (gaplineCv) gaplineW = gaplineCv.clientWidth;
     const cv = $<HTMLCanvasElement>("#map");
     if (!cv) return;
     const box = cv.parentElement!;
@@ -1086,8 +1119,12 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     const dpr = window.devicePixelRatio || 1;
     cv.width = w * dpr; cv.height = h * dpr;
     cv.style.height = h + "px";
-    let minx = 1e9, maxx = -1e9, miny = 1e9, maxy = -1e9;
-    for (let i = 0; i < track.xs.length; i++) { minx = Math.min(minx, track.xs[i]); maxx = Math.max(maxx, track.xs[i]); miny = Math.min(miny, track.ys[i]); maxy = Math.max(maxy, track.ys[i]); }
+    if (!trackBounds) {
+      let minx = 1e9, maxx = -1e9, miny = 1e9, maxy = -1e9;
+      for (let i = 0; i < track.xs.length; i++) { minx = Math.min(minx, track.xs[i]); maxx = Math.max(maxx, track.xs[i]); miny = Math.min(miny, track.ys[i]); maxy = Math.max(maxy, track.ys[i]); }
+      trackBounds = { minx, maxx, miny, maxy };
+    }
+    const { minx, maxx, miny, maxy } = trackBounds;
     const pad = 10 * dpr, alto = 32 * dpr; // la fila de arriba es de los rótulos y los botones
     bScale = Math.min((cv.width - 2 * pad) / (maxx - minx), (cv.height - alto - 2 * pad) / (maxy - miny));
     bOx = (cv.width - (maxx - minx) * bScale) / 2 - minx * bScale;
@@ -1095,6 +1132,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     mapScale = bScale; mapOx = bOx; mapOy = bOy;
     camK = 1; camX = NaN;
     rainLayerT = -1;
+    mapBgKey = "";
   }
   const mx = (x: number) => mapOx + x * mapScale;
   const my = (y: number) => mapOy - y * mapScale;
@@ -1165,11 +1203,17 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     obMiniRing = obMiniEl.querySelector("#obmini-ring");
   }
   /** Velocímetro de tele en las cámaras a bordo: velocidad, marcha y, por lo que acelera el coche, gas y freno. */
-  const dial = { id: -1, v: 0, t: 0, gas: 0, freno: 0, marcha: 1, html: "" };
+  const dial = {
+    id: -1, v: 0, t: 0, gas: 0, freno: 0, marcha: 1, html: "",
+    vEl: null as Element | null, kEl: null as Element | null, mEl: null as Element | null,
+    gasEl: null as Element | null, freEl: null as Element | null,
+    lastPon: "", lastKmh: "", lastM: "", lastGas: "", lastFre: "",
+  };
+  let obMiniLastX = "", obMiniLastY = "";
   function renderDial(in3d: boolean) {
-    const el = $("#hudial"), cam = in3d && m3 ? m3.cam() : "";
+    const cam = in3d && m3 ? m3.cam() : "";
     const c = cam === "abordo" || cam === "piloto" || cam === "trasera" ? camTarget() : null;
-    if (el.hidden === !!c) el.hidden = !c;
+    if (hudialEl.hidden === !!c) hudialEl.hidden = !c;
     if (!c) return;
     if (dial.id !== c.id || sess.t < dial.t) Object.assign(dial, { id: c.id, v: c.v, t: sess.t, gas: 0, freno: 0, marcha: gearFor(c.v) });
     const dt = sess.t - dial.t;
@@ -1185,13 +1229,23 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       const cifras = [0, 1, 2, 3, 4, 5, 6].map((i) => { const g = ((i * 40 - 210) * Math.PI) / 180; return `<text class="n" x="${(42 + 25 * Math.cos(g)).toFixed(1)}" y="${(45 + 25 * Math.sin(g)).toFixed(1)}">${i * 60}</text>`; }).join("");
       const arco = `cx="42" cy="43" r="${R}" fill="none" stroke-width="5" transform="rotate(150 42 43)"`;
       dial.html = `<svg viewBox="0 0 84 80" width="84" height="80" role="img" aria-label="Velocímetro"><circle cx="42" cy="43" r="36" class="f"/><circle ${arco} class="p" stroke-dasharray="${LARGO} ${vuelta}"/><circle ${arco} class="v" stroke-dasharray="0 ${vuelta}"/>${cifras}<text class="k" x="42" y="48"></text><text class="n" x="42" y="54">km/h</text><text class="m" x="42" y="67"></text><path class="b" d="M14 70h26v5H14zM44 70h26v5H44z"/><rect class="gas" x="14" y="70" width="0" height="5"/><rect class="fre" x="44" y="70" width="0" height="5"/></svg>`;
-      el.innerHTML = dial.html;
+      hudialEl.innerHTML = dial.html;
+      dial.vEl = hudialEl.querySelector(".v");
+      dial.kEl = hudialEl.querySelector(".k");
+      dial.mEl = hudialEl.querySelector(".m");
+      dial.gasEl = hudialEl.querySelector(".gas");
+      dial.freEl = hudialEl.querySelector(".fre");
     }
-    el.querySelector(".v")!.setAttribute("stroke-dasharray", `${pon.toFixed(1)} ${vuelta}`);
-    el.querySelector(".k")!.textContent = String(kmh);
-    el.querySelector(".m")!.textContent = c.v < 1 ? "N" : String(dial.marcha);
-    el.querySelector(".gas")!.setAttribute("width", (26 * dial.gas).toFixed(1));
-    el.querySelector(".fre")!.setAttribute("width", (26 * dial.freno).toFixed(1));
+    const ponStr = `${pon.toFixed(1)} ${vuelta}`;
+    if (dial.lastPon !== ponStr) { dial.lastPon = ponStr; dial.vEl!.setAttribute("stroke-dasharray", ponStr); }
+    const kmhStr = String(kmh);
+    if (dial.lastKmh !== kmhStr) { dial.lastKmh = kmhStr; dial.kEl!.textContent = kmhStr; }
+    const mStr = c.v < 1 ? "N" : String(dial.marcha);
+    if (dial.lastM !== mStr) { dial.lastM = mStr; dial.mEl!.textContent = mStr; }
+    const gasStr = (26 * dial.gas).toFixed(1);
+    if (dial.lastGas !== gasStr) { dial.lastGas = gasStr; dial.gasEl!.setAttribute("width", gasStr); }
+    const freStr = (26 * dial.freno).toFixed(1);
+    if (dial.lastFre !== freStr) { dial.lastFre = freStr; dial.freEl!.setAttribute("width", freStr); }
   }
   const updateObMini = (in3d: boolean) => {
     if (!obMiniEl || !obMiniDot || !obMiniRing) return;
@@ -1206,10 +1260,16 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     const i0 = Math.floor(f), i1 = (i0 + 1) % track.xs.length, t = f - i0;
     const x = (track.xs[i0] + (track.xs[i1] - track.xs[i0]) * t).toFixed(1);
     const y = (-(track.ys[i0] + (track.ys[i1] - track.ys[i0]) * t)).toFixed(1);
-    obMiniDot.setAttribute("cx", x);
-    obMiniDot.setAttribute("cy", y);
-    obMiniRing.setAttribute("cx", x);
-    obMiniRing.setAttribute("cy", y);
+    if (x !== obMiniLastX) {
+      obMiniLastX = x;
+      obMiniDot.setAttribute("cx", x);
+      obMiniRing.setAttribute("cx", x);
+    }
+    if (y !== obMiniLastY) {
+      obMiniLastY = y;
+      obMiniDot.setAttribute("cy", y);
+      obMiniRing.setAttribute("cy", y);
+    }
     const col = tgt.team.color || "#ffd43b";
     if (obMiniCol !== col) {
       obMiniCol = col;
@@ -1241,11 +1301,12 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
    * misma cuenta que «Si para ahora» en el Muro).
    */
   type Ghost = { loss: number; pos: number; at: number };
+  type IntervalRows = ReturnType<Session["intervals"]>;
   const ghosts = new Map<number, Ghost>();
-  function updateGhosts() {
+  function updateGhosts(allRows?: IntervalRows) {
     ghosts.clear();
     if (!race || !started || sess.flag === "red" || sess.gridForm || sess.chequered) return;
-    const rows = sess.intervals().filter((r) => r.car.loc !== "out" && r.car.loc !== "fin");
+    const rows = (allRows ?? sess.intervals()).filter((r) => r.car.loc !== "out" && r.car.loc !== "fin");
     for (const c of mine()) {
       if (c.loc !== "track" || !c.tyres) continue;
       const me = rows.find((r) => r.car === c);
@@ -1437,62 +1498,78 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       g.imageSmoothingEnabled = true; g.drawImage(rainLayer, 0, 0, cv.width, cv.height);
       g.restore();
     }
-    g.lineCap = "round"; g.lineJoin = "round";
-    drawPitLane(g, dpr);
-    // zonas de modo adelantamiento: línea discontinua por fuera del trazado
-    g.save();
-    g.strokeStyle = "rgba(255,255,255,.75)"; g.lineWidth = 1.3 * dpr; g.setLineDash([3 * dpr, 3 * dpr]);
-    for (const m of track.ms) {
-      if (!m.drs || !sess.aidShort) continue;
-      const i0 = Math.floor(m.s0 / track.ds), i1 = Math.min(track.xs.length - 2, Math.floor(m.s1 / track.ds));
-      g.beginPath();
-      for (let i = i0; i <= i1; i++) {
-        const x = mx(track.xs[i]), y = my(track.ys[i]);
-        const dx = mx(track.xs[i + 1]) - x, dy = my(track.ys[i + 1]) - y, n = Math.hypot(dx, dy) || 1;
-        const ox = x - (dy / n) * 6 * dpr, oy = y + (dx / n) * 6 * dpr;
-        if (i === i0) g.moveTo(ox, oy); else g.lineTo(ox, oy);
-      }
-      g.stroke();
-    }
-    g.restore();
-    // de noche, el circuito iluminado por los focos: un halo cálido alrededor del asfalto
-    if (night) {
-      g.save();
-      g.strokeStyle = "rgba(255, 236, 190, .16)"; g.lineWidth = 13 * dpr * zw;
-      g.shadowColor = "rgba(255, 230, 170, .55)"; g.shadowBlur = 14 * dpr;
-      g.beginPath(); for (const m of track.ms) msPath(g, m); g.stroke();
-      g.restore();
-    }
-    for (const m of track.ms) {
-      const w = sess.water[m.i];
-      g.strokeStyle = w > 0.05 ? `rgba(70,150,240,${Math.min(1, 0.55 + w * 0.45)})` : night ? "#8c919b" : MAP.track;
-      g.lineWidth = 5 * dpr * zw;
-      g.beginPath(); msPath(g, m); g.stroke();
-      // asfalto mojado: un brillo fino encima
-      if (w > 0.2) { g.strokeStyle = `rgba(220,235,255,${Math.min(0.45, 0.12 + w * 0.15)})`; g.lineWidth = 1.3 * dpr * zw; g.beginPath(); msPath(g, m); g.stroke(); }
-    }
-    // frenadas donde se adelanta (cuanto más fácil, más intenso)
-    for (const m of track.ms) {
-      if (m.overtake < 0.15) continue;
-      g.strokeStyle = `rgba(255,150,40,${Math.min(1, 0.45 + m.overtake)})`; g.lineWidth = 5 * dpr * zw;
-      g.beginPath(); msPath(g, m); g.stroke();
-    }
-    // sectores del coche que sigues (o de tu piloto): morado, verde o amarillo, como los parciales
     const sc = sectorCar();
-    if (sc) {
-      for (const m of track.ms) {
-        const col = sectorColor(sc, m.sector);
-        if (!col?.col) continue;
-        g.globalAlpha = col.live ? 1 : 0.55;
-        g.strokeStyle = col.col; g.lineWidth = 1.8 * dpr * zw;
-        g.beginPath(); msPath(g, m); g.stroke();
-      }
-      g.globalAlpha = 1;
+    const secCols = sc ? [0, 1, 2].map((j) => { const c = sectorColor(sc, j); return c?.col ? `${c.col}${c.live ? "1" : "0"}` : ""; }).join("|") : "";
+    let waterHash = 0;
+    for (let i = 0; i < sess.water.length; i++) {
+      const wb = sess.water[i] > 0.05 ? Math.min(20, Math.round(sess.water[i] * 10)) : 0;
+      waterHash = (Math.imul(waterHash, 31) + wb) | 0;
     }
-    g.strokeStyle = MAP.label; g.lineWidth = 2 * dpr;
-    tick(g, 0, 6 * dpr);
-    g.lineWidth = 1.2 * dpr;
-    for (const j of [1, 2]) tick(g, track.ms[sess.secStart[j]]?.s0 ?? 0, 5 * dpr);
+    const bgKey = `${cv.width}x${cv.height}|${mapScale.toFixed(3)}|${mapOx.toFixed(1)}|${mapOy.toFixed(1)}|${night ? 1 : 0}|${sess.aidShort ?? ""}|${secCols}|${waterHash}`;
+    if (mapBgKey !== bgKey) {
+      mapBgKey = bgKey;
+      if (mapBgCv.width !== cv.width || mapBgCv.height !== cv.height) {
+        mapBgCv.width = cv.width; mapBgCv.height = cv.height;
+      }
+      const bg = mapBgCv.getContext("2d")!;
+      bg.clearRect(0, 0, mapBgCv.width, mapBgCv.height);
+      bg.lineCap = "round"; bg.lineJoin = "round";
+      drawPitLane(bg, dpr);
+      // zonas de modo adelantamiento: línea discontinua por fuera del trazado
+      bg.save();
+      bg.strokeStyle = "rgba(255,255,255,.75)"; bg.lineWidth = 1.3 * dpr; bg.setLineDash([3 * dpr, 3 * dpr]);
+      for (const m of track.ms) {
+        if (!m.drs || !sess.aidShort) continue;
+        const i0 = Math.floor(m.s0 / track.ds), i1 = Math.min(track.xs.length - 2, Math.floor(m.s1 / track.ds));
+        bg.beginPath();
+        for (let i = i0; i <= i1; i++) {
+          const x = mx(track.xs[i]), y = my(track.ys[i]);
+          const dx = mx(track.xs[i + 1]) - x, dy = my(track.ys[i + 1]) - y, n = Math.hypot(dx, dy) || 1;
+          const ox = x - (dy / n) * 6 * dpr, oy = y + (dx / n) * 6 * dpr;
+          if (i === i0) bg.moveTo(ox, oy); else bg.lineTo(ox, oy);
+        }
+        bg.stroke();
+      }
+      bg.restore();
+      // de noche, el circuito iluminado por los focos: un halo cálido alrededor del asfalto
+      if (night) {
+        bg.save();
+        bg.strokeStyle = "rgba(255, 236, 190, .16)"; bg.lineWidth = 13 * dpr * zw;
+        bg.shadowColor = "rgba(255, 230, 170, .55)"; bg.shadowBlur = 14 * dpr;
+        bg.beginPath(); for (const m of track.ms) msPath(bg, m); bg.stroke();
+        bg.restore();
+      }
+      for (const m of track.ms) {
+        const w = sess.water[m.i];
+        bg.strokeStyle = w > 0.05 ? `rgba(70,150,240,${Math.min(1, 0.55 + w * 0.45)})` : night ? "#8c919b" : MAP.track;
+        bg.lineWidth = 5 * dpr * zw;
+        bg.beginPath(); msPath(bg, m); bg.stroke();
+        // asfalto mojado: un brillo fino encima
+        if (w > 0.2) { bg.strokeStyle = `rgba(220,235,255,${Math.min(0.45, 0.12 + w * 0.15)})`; bg.lineWidth = 1.3 * dpr * zw; bg.beginPath(); msPath(bg, m); bg.stroke(); }
+      }
+      // frenadas donde se adelanta (cuanto más fácil, más intenso)
+      for (const m of track.ms) {
+        if (m.overtake < 0.15) continue;
+        bg.strokeStyle = `rgba(255,150,40,${Math.min(1, 0.45 + m.overtake)})`; bg.lineWidth = 5 * dpr * zw;
+        bg.beginPath(); msPath(bg, m); bg.stroke();
+      }
+      // sectores del coche que sigues (o de tu piloto): morado, verde o amarillo, como los parciales
+      if (sc) {
+        for (const m of track.ms) {
+          const col = sectorColor(sc, m.sector);
+          if (!col?.col) continue;
+          bg.globalAlpha = col.live ? 1 : 0.55;
+          bg.strokeStyle = col.col; bg.lineWidth = 1.8 * dpr * zw;
+          bg.beginPath(); msPath(bg, m); bg.stroke();
+        }
+        bg.globalAlpha = 1;
+      }
+      bg.strokeStyle = MAP.label; bg.lineWidth = 2 * dpr;
+      tick(bg, 0, 6 * dpr);
+      bg.lineWidth = 1.2 * dpr;
+      for (const j of [1, 2]) tick(bg, track.ms[sess.secStart[j]]?.s0 ?? 0, 5 * dpr);
+    }
+    g.drawImage(mapBgCv, 0, 0);
     const traffic = trafficIds();
     const sel = selCar();
     // orden de dibujo: los que no van lanzados debajo, luego el resto, tus pilotos y el seguido encima
@@ -1593,18 +1670,19 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     else { g.save(); g.setLineDash([2, 2]); g.strokeStyle = "#ffd84a"; g.lineWidth = 1.5; g.beginPath(); g.moveTo(cx, 0); g.lineTo(cx, H); g.stroke(); g.restore(); }
     return pts;
   }
-  function drawStrip(id: "gapstrip" | "gapline" = "gapstrip") {
-    const cv = document.getElementById(id) as HTMLCanvasElement | null, fina = id === "gapline";
+  function drawStrip(id: "gapstrip" | "gapline" = "gapstrip", allRows?: IntervalRows) {
+    const fina = id === "gapline";
+    const cv = fina ? gaplineCv : (document.getElementById(id) as HTMLCanvasElement | null);
     if (!cv) return;
     const dpr = window.devicePixelRatio || 1;
-    const W = cv.clientWidth, H = fina ? 18 : 34;
+    const W = fina ? gaplineW : cv.clientWidth, H = fina ? 18 : 34;
     if (W < 20) return; // oculta (torre o mapa ampliados)
     if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = H * dpr; }
     const g = cv.getContext("2d")!;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, W, H);
     if (!race) { stripPts.set(cv, drawPosStrip(g, W, H)); return; }
-    const rows = sess.intervals().filter((r) => r.car.loc !== "out" && r.car.loc !== "fin");
+    const rows = (allRows ?? sess.intervals()).filter((r) => r.car.loc !== "out" && r.car.loc !== "fin");
     const lead = rows[0]?.car;
     // la vuelta de referencia: la última normal del líder (tras una bandera roja, la que acaba nada más salir de la
     // parrilla dura unos segundos y repartía a toda la parrilla, que va junta, por toda la franja)
@@ -1764,8 +1842,8 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     }
     return st.cls || "flat";
   }
-  function renderTower() {
-    const rows = sess.intervals();
+  function renderTower(allRows?: IntervalRows) {
+    const rows = allRows ?? sess.intervals();
     const part = sess.parts[sess.part];
     const sessBest = Math.min(...sess.cars.map((c) => (quali ? c.bestByPart[sess.part] ?? Infinity : c.best)));
     const names = race ? { int: "Intervalo", gap: "Líder", last: "Última", tyre: "Neumático" } : { int: "Tiempo", gap: "Dif.", last: "Última", tyre: "Neumático" };
@@ -1845,7 +1923,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
   }
   /** Torre comprimida: dos columnas con las filas elegidas, una línea fina donde se salta puestos y los botones en el último hueco. */
   function torreCorta(cars: Car[], filas: string[], modo: string, corte: number): string {
-    const n = filasQueCaben(document.getElementById("sess")!.clientHeight, mine().filter((c) => c.loc !== "out" && c.loc !== "fin" && !c.eliminated).length);
+    const n = filasQueCaben(sessH || sessEl.clientHeight, mine().filter((c) => c.loc !== "out" && c.loc !== "fin" && !c.eliminated).length);
     const vivos = cars.filter((c) => c.loc !== "out").length;
     const clave = cars.flatMap((c, k) => ((c.player && c.loc !== "out") || c.id === selId ? [k + 1] : []));
     // en Q1 y Q2, siempre los dos que están a cada lado del corte
@@ -1865,8 +1943,20 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
   // cambiado de puesto, se coloca donde estaba y se desliza a su sitio, con un destello verde si
   // gana posiciones y rojo si las pierde. Mientras se desliza no se redibuja (medio segundo).
   let towerTops = new Map<number, { x: number; y: number; p: number }>();
+  let towerKey = "";
   let towerAnimUntil = 0;
   function animateTower() {
+    const nodes = towerEl.querySelectorAll<HTMLElement>("[data-id],.salto,.corte,.cut");
+    const parts: string[] = [wide ? "W" : "C"];
+    nodes.forEach((el) => {
+      if (el.dataset.id) parts.push(`${el.dataset.id}:${el.firstElementChild?.textContent ?? ""}`);
+      else parts.push(`|${el.className}:${el.textContent ?? ""}`);
+    });
+    const cols = towerEl.querySelectorAll<HTMLElement>(".tc > div");
+    cols.forEach((col) => parts.push(`#${col.children.length}`));
+    const key = parts.join(",");
+    if (key === towerKey && towerTops.size > 0) return;
+    towerKey = key;
     const rows = towerEl.querySelectorAll<HTMLElement>("[data-id]");
     const tops = new Map<number, { x: number; y: number; p: number }>();
     rows.forEach((el) => tops.set(Number(el.dataset.id), { x: el.offsetLeft, y: el.offsetTop, p: Number(el.firstElementChild?.textContent) }));
@@ -2057,10 +2147,10 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     const pistaHtml = `<span class="mono" title="Temperatura del asfalto">${T}°</span><span class="wxsec grow">${sw.map((x, k) => `<div title="S${k + 1}: ${x.toFixed(2)} mm · agarre ${pctTxt(secPct[k])}" style="background:${segCol(x, secPct[k])}">${x >= 0.005 ? x.toFixed(2) : ""}</div>`).join("")}</span><span class="mono small wxg${wMax > 0.05 ? " wet" : rub < 0.3 ? " verde" : ""}"><span class="wxw">${wState} </span>${pctTxt(lapPct)}${lossS >= 0.05 ? `<span class="wxw dim"> +${lossS.toFixed(1).replace(".", ",")}s</span>` : ""}</span>${wMax > 0.05 ? tyreHtml(best) : ""}`;
     const pistaTitle = `Agarre de la pista frente a la mejor posible (seca, a su temperatura y con toda la goma), con el compuesto que mejor va: ${COMPOUNDS[best].name.toLowerCase()}. ${wState}: ${lossS >= 0.05 ? `+${lossS.toFixed(1)} s por vuelta` : "lo mejor posible"}. Goma en la trazada: ${Math.round(rub * 100)} %. Asfalto a ${T} °C.`;
     // tema limpio: hora, aire y cielo en tres celdas con su rótulo encima, y la pista debajo a lo ancho
-    $("#wx").innerHTML = `<div class="wxc"><i>Hora</i><b class="sky">${fmtHour(w.clock)}${skyIcon(w.cloud, rAvg, w.clock)}</b></div>
+    setHtml(wxEl, `<div class="wxc"><i>Hora</i><b class="sky">${fmtHour(w.clock)}${skyIcon(w.cloud, rAvg, w.clock)}</b></div>
       <div class="wxc"><i>Aire</i><b class="sky" title="Temperatura del aire y viento">${w.airT.toFixed(0)}°<span class="dim">${arrow}${Math.round(wn.speed)}</span></b></div>
       ${cieloLimpio(rMax, rAvg, sw, skyTxt)}
-      <div class="wxc wxp" title="${pistaTitle}"><i>Pista</i><b>${pistaHtml}</b></div>`;
+      <div class="wxc wxp" title="${pistaTitle}"><i>Pista</i><b>${pistaHtml}</b></div>`);
   }
 
   // --------------------------------------------------------- tarjetas
@@ -3788,34 +3878,36 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
   function soundFrame(now: number, simDt: number) {
     if (!audio.ready()) return;
     const running = !paused && !skipping && !ended && document.visibilityState === "visible";
-    const w = sess.weather, wind = windNow(w).speed;
-    let cars: CarHeard[] = [], stops: PitStopHeard[] = [], crowd = 0.25, rain = Math.min(1, sess.rainOnTrack() / 4), onboardFx: OnboardAudioFx | undefined;
-    if (view3d && m3 && !wide) {
-      const av = m3.audioView(now) as { cars: CarHeard[]; stops: PitStopHeard[]; crowd: number; rain: number; onboardFx?: OnboardAudioFx; thunders: { dist: number }[] };
-      cars = av.cars; stops = av.stops; onboardFx = av.onboardFx;
-      for (const th of av.thunders) audio.thunder(th.dist); crowd = 0.1 + 0.9 * av.crowd; rain = Math.max(rain * 0.5, av.rain);
-    } else {
-      // el coche seguido o tu primer piloto en pista; si no hay ninguno fuera, el primero que esté rodando
-      const live = (c: Car | null | undefined) => !!c && (c.loc === "track" || c.loc === "pit" || c.loc === "lane_out" || c.loc === "lane_in");
-      const me = [selCar(), ...mine()].find(live) ?? sess.order().find((c) => c.loc === "track");
-      const L = track.length, sp = paused ? 0 : ff ? FF_SPEED : speed;
-      if (me) {
-        for (const c of sess.cars) {
-          if (c.loc === "garage" || c.loc === "out" || c.loc === "fin") continue;
-          let ds = ((c.s - me.s) % L + L) % L; if (ds > L / 2) ds -= L; // >0: va delante
-          if (Math.abs(ds) > 250) continue;
-          const dist = c === me ? 6 : Math.abs(ds) + 4;
-          // se acerca si el de detrás va más rápido que el de delante
-          const closing = c === me ? 0 : (ds > 0 ? me.v - c.v : c.v - me.v) * sp;
-          cars.push({ id: c.id, dist, closing, pan: c === me ? 0 : Math.sign(ds) * Math.min(0.5, Math.abs(ds) / 80), v: c.v });
+    if (audio.needsFrame(now, running)) {
+      const w = sess.weather, wind = windNow(w).speed;
+      let cars: CarHeard[] = [], stops: PitStopHeard[] = [], crowd = 0.25, rain = Math.min(1, sess.rainOnTrack() / 4), onboardFx: OnboardAudioFx | undefined;
+      if (view3d && m3 && !wide) {
+        const av = m3.audioView(now) as { cars: CarHeard[]; stops: PitStopHeard[]; crowd: number; rain: number; onboardFx?: OnboardAudioFx; thunders: { dist: number }[] };
+        cars = av.cars; stops = av.stops; onboardFx = av.onboardFx;
+        for (const th of av.thunders) audio.thunder(th.dist); crowd = 0.1 + 0.9 * av.crowd; rain = Math.max(rain * 0.5, av.rain);
+      } else {
+        // el coche seguido o tu primer piloto en pista; si no hay ninguno fuera, el primero que esté rodando
+        const live = (c: Car | null | undefined) => !!c && (c.loc === "track" || c.loc === "pit" || c.loc === "lane_out" || c.loc === "lane_in");
+        const me = [selCar(), ...mine()].find(live) ?? sess.order().find((c) => c.loc === "track");
+        const L = track.length, sp = paused ? 0 : ff ? FF_SPEED : speed;
+        if (me) {
+          for (const c of sess.cars) {
+            if (c.loc === "garage" || c.loc === "out" || c.loc === "fin") continue;
+            let ds = ((c.s - me.s) % L + L) % L; if (ds > L / 2) ds -= L; // >0: va delante
+            if (Math.abs(ds) > 250) continue;
+            const dist = c === me ? 6 : Math.abs(ds) + 4;
+            // se acerca si el de detrás va más rápido que el de delante
+            const closing = c === me ? 0 : (ds > 0 ? me.v - c.v : c.v - me.v) * sp;
+            cars.push({ id: c.id, dist, closing, pan: c === me ? 0 : Math.sign(ds) * Math.min(0.5, Math.abs(ds) / 80), v: c.v });
+          }
         }
       }
+      heardNow = cars;
+      audio.frame({ running, speed: ff ? FF_SPEED : speed, simDt, cars, crowd, rain, wind, stops, onboardFx }, now);
     }
-    heardNow = cars;
     // Lobato en voz alta (si está activado): su último comentario
     if (lob.list.length > lobSeen) { lobSeen = lob.list.length; if (prefs.lobato !== false) audio.lobato(plain(lob.list[lob.list.length - 1].text)); }
     if (exp.list.length > expSeen) { expSeen = exp.list.length; if (prefs.experta !== false) audio.experta(plain(exp.list[exp.list.length - 1].text)); }
-    audio.frame({ running, speed: ff ? FF_SPEED : speed, simDt, cars, crowd, rain, wind, stops, onboardFx }, now);
     if (!running) return;
     // semáforos: un pitido por cada luz que se enciende; al apagarse, silencio y rugido
     const lights = sess.startLights();
@@ -3849,6 +3941,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
   /** Suelta todo lo que la pantalla tiene enganchado (al terminar o al salir). */
   function cleanup() {
     ended = true;
+    cancelIdleSave();
     clearTimeout(ctxLostTimer);
     document.removeEventListener("visibilitychange", onHide);
     document.removeEventListener("pointerdown", onDocDown);
@@ -3966,14 +4059,18 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
         if (prefs.rendimiento3d && busy) { const st = m3!.stats(); registro3d.fotograma(now, m3!.escena(), st.tris, st.calls); } else registro3d.corta();
         last3d = now;
       }
-      if (!skipping && due) { lastDraw = now; if (!in3d) drawMap(); drawStrip("gapline"); renderFly(); updateObMini(in3d); renderDial(in3d); }
+      if (!skipping && due) { lastDraw = now; if (!in3d) drawMap(); updateObMini(in3d); renderDial(in3d); }
+      if (!race && !skipping && due && now - lastFly > 100) { lastFly = now; renderFly(); }
       if (now - lastUi > (busy ? 250 : 500) && !skipping) {
         lastUi = now;
-        updateGhosts(); updateRainAlert(); fastestLapCheck();
+        const rows = sess.intervals();
+        updateGhosts(rows); updateRainAlert(); fastestLapCheck();
         if (started && !paused && prefs.lobato !== false) lob.tick();
         if (started && !paused && prefs.experta !== false) exp.tick();
         if (started && !paused) for (const l of voces.tick()) sess.log({ kind: "radio", carId: l.carId, text: l.text, important: l.important, voz: true, mitica: l.mitica });
-        if (now >= towerAnimUntil) renderTower();
+        if (now >= towerAnimUntil) renderTower(rows);
+        drawStrip("gapline", rows);
+        if (race) renderFly();
         renderTop(); renderMessages(); renderSel(); renderDrvChips(); renderBigHud(); updateSideBadges();
         renderReplayBtn();
         renderPerf();
@@ -3993,7 +4090,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     } catch (err) {
       console.error(err); // un fallo de dibujo no puede parar la sesión
     }
-    if (!paused && now - lastSave > 20000) persist();
+    if (!paused && now - lastSave > 30000) schedulePersist();
     if (sess.finished) return finish();
     raf = requestAnimationFrame(loop);
   };
