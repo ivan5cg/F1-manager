@@ -790,6 +790,8 @@ export interface RaceEvent {
   lado?: "dentro" | "fuera";
   /** Toque o sanción por toque: id del coche que cerró la puerta tarde (si no está, se metió el que atacaba). */
   cierra?: number;
+  /** true cuando un abandono es por accidente/choque en pista, no por avería ni retirada en garaje. */
+  choque?: boolean;
 }
 
 /** Sucesos con código (ver RaceEvent.code). */
@@ -2522,14 +2524,14 @@ export class Session {
     else this.retire(c, `avería (${what})`, sev, "failure");
   }
 
-  retire(c: Car, reason: string, severity: number, kind: IncidentKind | "garage" = "crash") {
+  retire(c: Car, reason: string, severity: number, kind: IncidentKind | "garage" = "crash", other?: number) {
     c.loc = "out";
     this.stats.retire++;
     c.retireReason = reason;
     c.v = 0;
     c.run = undefined;
     c.queue = [];
-    this.log({ kind: "incident", text: `❌ ${c.d.abrev} ${isRaceKind(this.kind) ? "abandona" : "se queda fuera"}: ${reason}`, carId: c.id, important: true, pause: c.player, code: "abandono" });
+    this.log({ kind: "incident", text: `❌ ${c.d.abrev} ${isRaceKind(this.kind) ? "abandona" : "se queda fuera"}: ${reason}`, carId: c.id, other, important: true, pause: c.player, code: "abandono", choque: kind === "crash" ? true : undefined });
     if (kind !== "garage") this.incident(c, `${c.d.abrev} (${reason})`, severity, kind);
   }
 
@@ -4330,7 +4332,7 @@ export class Session {
     } else {
       victim.fx = { k: "crash", t: this.t };
       desc = "accidente y abandono";
-      this.retire(victim, "arrastrado en la carambola de la vuelta 1", 0.75);
+      this.retire(victim, "arrastrado en la carambola de la vuelta 1", 0.75, "crash", c.id);
     }
     this.log({ kind: "incident", text: `💥 Carambola en la vuelta 1: ${victim.d.abrev} se ve arrastrado por el toque ${c.d.abrev}–${a.d.abrev} (${desc})`, carId: victim.id, other: c.id, important: true, pause: victim.player || c.player || a.player, code: "carambola" });
   }
@@ -4370,7 +4372,7 @@ export class Session {
     } else {
       const victim = this.rng.chance(0.5) ? a : c;
       victim.fx = { k: "crash", t: this.t };
-      this.retire(victim, `accidente con ${victim === a ? c.d.abrev : a.d.abrev}`, 0.8);
+      this.retire(victim, `accidente con ${victim === a ? c.d.abrev : a.d.abrev}`, 0.8, "crash", victim === a ? c.id : a.id);
     }
     this.carambolaLap1(c, a);
   }

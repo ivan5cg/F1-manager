@@ -904,15 +904,38 @@ html[data-tema] .posbox, html[data-tema] .pos { background: var(--gl-pos); color
 /* vista previa del coche en el creador de equipo */
 .carprev { height: 170px; margin: 4px 0 6px; border-radius: 8px; background: radial-gradient(ellipse at 50% 70%, rgba(255,255,255,.10), rgba(0,0,0,0) 70%); }
 .carprev canvas { width: 100%; height: 100%; display: block; touch-action: pan-y; cursor: grab; }
-.repb { position: absolute; right: 50px; bottom: 4px; z-index: 3; height: 30px; min-height: 0; min-width: 36px; padding: 0 8px; background: rgba(8, 9, 11, .7); border: 1px solid rgba(255, 255, 255, .18); color: #cfd3da; font-size: 16px; font-weight: 900; }
+.repwrap { position: absolute; right: 50px; bottom: 4px; z-index: 4; display: flex; align-items: stretch; gap: 2px; }
+.repwrap[hidden] { display: none; }
+.repb { height: 34px; min-height: 0; padding: 0 10px; background: #c20a00; border: 1px solid rgba(255, 255, 255, .25); color: #fff; font-size: 12px; font-weight: 900; display: flex; align-items: center; gap: 5px; letter-spacing: .04em; text-transform: uppercase; cursor: pointer; }
+.repb-dot { width: 7px; height: 7px; border-radius: 50%; background: #fff; flex: none; }
+.repb-ico { font-size: 15px; line-height: 1; }
+.repb-tag { padding: 1px 5px; background: rgba(0, 0, 0, .28); color: #ffe484; font-size: 10.5px; }
 .repb.on { background: var(--gl-gold); color: #000; border-color: transparent; }
-.rep3 { position: absolute; left: 8px; bottom: 8px; z-index: 6; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-width: calc(100% - 16px); padding: 5px 8px; background: rgba(8, 9, 11, .86); backdrop-filter: blur(6px); color: #fff; font-size: 11px; font-weight: 800; letter-spacing: .04em; border-left: 4px solid var(--gl-gold); border-radius: 4px; pointer-events: auto; }
+.replistb { height: 34px; min-height: 0; padding: 0 8px; background: rgba(8, 9, 11, .86); border: 1px solid rgba(255, 255, 255, .22); color: var(--gl-gold); font-size: 11px; font-weight: 900; cursor: pointer; }
+.replistb[hidden] { display: none; }
+.reppop { position: absolute; top: 80px; right: 6px; z-index: 7; min-width: 215px; max-width: min(295px, calc(100% - 12px)); max-height: 230px; overflow-y: auto; padding: 6px; background: rgba(10, 12, 16, .94); backdrop-filter: blur(8px); border: 1px solid rgba(255, 255, 255, .18); border-radius: 6px; box-shadow: 0 8px 24px rgba(0, 0, 0, .55); display: flex; flex-direction: column; gap: 3px; }
+.reppop[hidden] { display: none; }
+.reppop-hd { font-size: 10px; font-weight: 900; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); padding: 2px 5px 4px; }
+.repitem { display: flex; align-items: center; gap: 7px; width: 100%; min-height: 36px; padding: 5px 7px; text-align: left; border: 1px solid rgba(255, 255, 255, .08); background: rgba(255, 255, 255, .05); color: #fff; cursor: pointer; border-radius: 4px; }
+.repitem:hover { background: rgba(255, 255, 255, .14); }
+.repitem.choque { border-left: 3px solid #e10600; }
+.repitem.mine { background: rgba(242, 194, 48, .12); }
+.repitem .ri-lap { font-size: 10px; font-weight: 900; color: var(--gl-gold); min-width: 24px; }
+.repitem .ri-main { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; line-height: 1.15; }
+.repitem .ri-main b { font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.repitem .ri-main small { font-size: 10px; color: #b6bdc7; }
+.repitem .ri-ico { font-size: 14px; color: #ffd84a; flex: none; }
+.rep3 { position: absolute; left: 8px; bottom: 8px; z-index: 6; display: flex; flex-wrap: wrap; align-items: center; gap: 5px; max-width: calc(100% - 16px); padding: 6px 8px; background: rgba(8, 9, 11, .9); backdrop-filter: blur(6px); color: #fff; font-size: 11px; font-weight: 800; letter-spacing: .04em; border-left: 4px solid #e10600; border-radius: 4px; pointer-events: auto; }
 .rep3[hidden] { display: none; }
 .rep3 .rep-dot { width: 7px; height: 7px; border-radius: 50%; background: #e10600; flex: none; box-shadow: 0 0 6px #e10600; }
-.rep3 .rep-lbl { text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 170px; }
-.rep3 .rep-bar { width: 88px; min-width: 60px; flex: 1 1 70px; height: 14px; accent-color: var(--gl-gold); cursor: pointer; margin: 0 2px; }
-.rep3 .rep-btn { height: 24px; min-height: 0; padding: 0 7px; border-radius: 3px; border: 1px solid rgba(255, 255, 255, .22); background: rgba(255, 255, 255, .1); color: #fff; font: 800 11px/1 inherit; cursor: pointer; white-space: nowrap; }
-.rep3 .rep-btn:hover { background: rgba(255, 255, 255, .22); }
+.rep3 .rep-lbl { text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 175px; }
+.rep3 .rep-track { position: relative; display: flex; align-items: center; width: 110px; min-width: 68px; flex: 1 1 82px; margin: 0 2px; }
+.rep3 .rep-bar { width: 100%; height: 18px; accent-color: var(--gl-gold); cursor: pointer; margin: 0; position: relative; z-index: 1; }
+.rep3 .rep-mark { position: absolute; top: 2px; bottom: 2px; width: 3px; background: #ff2b20; border-radius: 2px; transform: translateX(-50%); pointer-events: none; z-index: 2; box-shadow: 0 0 5px #ff2b20; }
+.rep3 .rep-btn { height: 28px; min-height: 0; min-width: 28px; padding: 0 7px; border-radius: 3px; border: 1px solid rgba(255, 255, 255, .22); background: rgba(255, 255, 255, .1); color: #fff; font: 800 11px/1 inherit; cursor: pointer; white-space: nowrap; }
+.rep3 .rep-btn[hidden] { display: none; }
+.rep3 .rep-btn:disabled { opacity: .35; cursor: default; }
+.rep3 .rep-btn:hover:not(:disabled) { background: rgba(255, 255, 255, .22); }
 .rep3 .rep-cls { color: #ff9c9c; border-color: rgba(255, 120, 120, .35); }
 .photostrip { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 4px; }
 .photostrip figure { margin: 0; flex: 0 0 78%; max-width: 320px; scroll-snap-align: start; }
@@ -1158,7 +1181,7 @@ html[data-tema] .camb.on, html[data-tema] .m3b.on, html[data-tema] .bigb.on { ba
 .bigbar { position: absolute; right: 4px; bottom: 4px; display: flex; gap: 4px; pointer-events: auto; }
 .bigbar button { height: 36px; min-height: 0; min-width: 38px; padding: 0 10px; display: flex; align-items: center; justify-content: center; font-size: 11.5px; font-weight: 900; }
 .bigbar .pp.go, html[data-tema] .bigbar .pp.go { background: var(--gl-red); color: #fff; border-color: transparent; }
-.main.mapbig .repb { top: 108px; right: 4px; bottom: auto; }
+.main.mapbig .repwrap { top: 108px; right: 4px; bottom: auto; }
 .main.mapbig .flyov, .main.mapbig .tvg { top: auto; bottom: 46px; }
 .main.mapbig .perf3 { top: auto; bottom: 4px; left: 4px; max-width: calc(100% - 175px); }
 
@@ -1171,7 +1194,7 @@ html[data-tema] .camb.on, html[data-tema] .m3b.on, html[data-tema] .bigb.on { ba
 
 /* toque limpio en el modo ampliado: oculta todo el HUD flotante sin estorbar la imagen */
 .mapbox .drvchips, .mapbox .selchip, .mapbox .perf3, .mapbox .camb, .mapbox .m3b, .mapbox .bigb,
-.mapbox .repb, .mapbox .campop, .mapbox .flyov, .mapbox .tvg, .mapbox .lbl3d, .mapbox .bighud, .mapbox .obmini {
+.mapbox .repwrap, .mapbox .reppop, .mapbox .campop, .mapbox .flyov, .mapbox .tvg, .mapbox .lbl3d, .mapbox .bighud, .mapbox .obmini {
   transition: opacity .18s ease;
 }
 .main.mapbig .mapbox.hudclean .drvchips,
@@ -1180,7 +1203,8 @@ html[data-tema] .camb.on, html[data-tema] .m3b.on, html[data-tema] .bigb.on { ba
 .main.mapbig .mapbox.hudclean .camb,
 .main.mapbig .mapbox.hudclean .m3b,
 .main.mapbig .mapbox.hudclean .bigb,
-.main.mapbig .mapbox.hudclean .repb,
+.main.mapbig .mapbox.hudclean .repwrap,
+.main.mapbig .mapbox.hudclean .reppop,
 .main.mapbig .mapbox.hudclean .campop,
 .main.mapbig .mapbox.hudclean .flyov,
 .main.mapbig .mapbox.hudclean .tvg,

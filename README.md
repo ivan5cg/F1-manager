@@ -741,14 +741,17 @@ La carrera se lee como en la tele:
   salen por el pit-lane. Los que abandonan por avería vuelven al garaje.
 - Tras un accidente quedan restos en la pista, llegan los comisarios y una grúa levanta el coche y lo deja detrás de la
   barrera.
-- Cuando dos coches se tocan o hay una carambola, saltan chispas y pequeños fragmentos en el punto de contacto. Si el
-  incidente deja restos en la pista (`Session.debris`), permanecen visibles sobre el asfalto hasta que los comisarios
-  los limpian o sale bandera roja.
+- Cuando dos coches se tocan o hay una carambola, se pegan carrocería contra carrocería con sacudida física amortiguada,
+  chispas, humo de impacto y fragmentos en el punto de contacto. Si el incidente deja restos en la pista (`Session.debris`),
+  permanecen visibles sobre el asfalto hasta que los comisarios los limpian o sale bandera roja.
 - En la parrilla, las cinco luces del pórtico se encienden de una en una y se apagan al darse la salida.
 - En las gradas los aficionados agitan banderas. De lejos el público es un tono apagado.
-- Con el botón ↺ (en 3D, tras un toque, carambola, pinchazo, trompo, salida o accidente en los últimos 30 s) se abre
-  la repetición a cámara lenta con barra de progreso, selector de velocidad (`0,5×`, `0,25×`, `1×`) y tres ángulos
-  intercambiables (*Seguir* tres cuartos, *Tele* elevada por delante y *A bordo*); la sesión se para mientras tanto.
+- En 3D, tras un toque, carambola, pinchazo, trompo, salida o choque real (sin incluir averías ni retiradas en garaje),
+  aparece la píldora destacada **Repetición** (con acceso al desplegable de hasta 8 clips recientes congelados y botón
+  directo en los avisos de incidente). La repetición graba los últimos 45 s con estado fiel de velocidad, alerón y pista
+  (con extrapolación si salta la auto-pausa justo al chocar) e incluye pausa, marcador de impacto en la barra de progreso,
+  salto entre incidentes, selector de velocidad (`0,5×`, `0,25×`, `1×`) y tres ángulos (*Seguir* tres cuartos, *Tele*
+  elevada por delante y *A bordo*); la sesión se para mientras tanto.
 - Al terminar, un comisario agita la bandera a cuadros sobre el muro, los coches dan la vuelta de honor despacio (los tres
   primeros con el puño en alto) y entran a su garaje.
 - Saltan chispas de debajo de los coches en las rectas rápidas y en los cambios de rasante, sobre todo de noche.

@@ -8,7 +8,7 @@ interface Pista {
   limiteIzq: Float32Array; limiteDer: Float32Array;
 }
 interface Pose {
-  c: { id: number; loc: string }; s: number; w: number; vDib: number; lat: number;
+  c: { id: number; loc: string; maneuver?: { a: number; touch?: object } }; s: number; w: number; vDib: number; lat: number;
   px: number; py: number; pz: number; l0: number; bank: number;
   rx: number; rz: number; sx: number; sz: number;
   enBoxes: boolean; mezcla?: number; fxK: string | null; yaw: number; b?: { arcen: number };
@@ -158,7 +158,10 @@ export class Paralelos {
       const anticipar = 1.6 + acotar(cierre * 0.45, 0, 16);
       if (hueco >= anticipar + 4) continue;
       const f = acotar(hueco / anticipar, 0, 1);
-      const ancho = (w * cos + l * sen + HOLGURA_LATERAL) * anchoVisual;
+      const enToque = (!!p.c.maneuver?.touch && p.c.maneuver.a === q.c.id)
+        || (!!q.c.maneuver?.touch && q.c.maneuver.a === p.c.id);
+      const holguraLat = enToque ? 0 : HOLGURA_LATERAL;
+      const ancho = (w * cos + l * sen + holguraLat) * anchoVisual;
       // El sentido viene de la posición anterior. Incluso si el motor intercambia los lados en plena
       // maniobra, los coches mantienen el suyo hasta que uno ha rebasado al otro.
       const antes = (b.x - a.x) * (a.sx + b.sx) + (b.z - a.z) * (a.sz + b.sz);

@@ -23,6 +23,7 @@ import { gearFor } from "./audio";
 import { createLobato } from "./lobato";
 import { createExperta, EXPERTA } from "./experta";
 import { createVoces, voiceOf, Orden } from "./voces";
+import { esIncidenteVisual } from "./map3d/danos";
 import { moralLabel } from "../sim/morale";
 declare const __BUILD__: string;
 import { usaReconstruidos } from "./map3d/reconstruidos";
@@ -137,7 +138,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     <div class="main"><div class="bigban" id="bigban" aria-live="polite"></div>
       <div class="leftcol"><div class="tower" id="tower"></div></div>
       <div class="side">
-        <div class="mapbox"><canvas id="map" title="Toca un coche para seguirlo.${sess.aidShort ? ` Línea discontinua: zona de ${sess.aidShort === "DRS" ? "DRS" : "modo adelantamiento"} ·` : ""} naranja: frenada donde se adelanta${race ? " · círculo discontinuo: dónde estaría tu piloto si parase ahora" : ""}"></canvas><canvas id="map3d" hidden aria-label="Mapa 3D"></canvas><div class="carga3d" id="carga3d" role="status" hidden>Preparando el 3D<i></i></div><div class="lbl3d" id="lbl3d" hidden></div><div class="drvchips" id="drvchips"></div><div class="selchip" id="selchip"></div><div class="hudflag" id="hudflag" hidden></div><button class="perf3" id="perf3" hidden title="Rendimiento del mapa 3D. Toca para cambiar la calidad (automática, 0, 1, 2, 3)"></button>${race ? `<div class="flyov" id="flyov"></div>` : ""}<div class="hudbl"><div class="tvg" id="tvg" hidden></div><div class="tvmsg" id="tvmsg" hidden></div>${race ? "" : `<div class="flyov lanz" id="flyov"></div>`}</div><div class="hudial" id="hudial" hidden></div><div class="bighud" id="bighud" hidden><div class="minitower" id="minitower"></div><div class="bigbar" id="bigbar"></div></div><div class="obmini" id="obmini" hidden aria-hidden="true"></div><button class="camb" id="camb" title="Cámara: en 2D sigue al coche; en 3D abre el menú de cámaras" aria-label="Cámara" aria-expanded="false"><svg viewBox="0 0 20 16" width="20" height="16" aria-hidden="true"><rect x="1" y="3" width="13" height="10" rx="2" fill="currentColor"/><path d="M14.5 7 19 4.5v7L14.5 9z" fill="currentColor"/></svg><span id="camn"></span></button><div class="campop" id="campop" hidden role="menu" aria-label="Cámaras 3D"></div><button class="repb" id="repb" hidden title="Volver a ver el último percance a cámara lenta" aria-label="Repetición del último percance">↺</button><button class="m3b" id="m3b" title="Cambia entre el mapa 2D y el 3D" aria-label="Mapa en 3D" aria-pressed="false">3D</button><button class="bigb" id="bigb" title="Amplía el mapa sobre la clasificación" aria-label="Ampliar el mapa" aria-pressed="false"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="2"/></svg></button></div>
+        <div class="mapbox"><canvas id="map" title="Toca un coche para seguirlo.${sess.aidShort ? ` Línea discontinua: zona de ${sess.aidShort === "DRS" ? "DRS" : "modo adelantamiento"} ·` : ""} naranja: frenada donde se adelanta${race ? " · círculo discontinuo: dónde estaría tu piloto si parase ahora" : ""}"></canvas><canvas id="map3d" hidden aria-label="Mapa 3D"></canvas><div class="carga3d" id="carga3d" role="status" hidden>Preparando el 3D<i></i></div><div class="lbl3d" id="lbl3d" hidden></div><div class="drvchips" id="drvchips"></div><div class="selchip" id="selchip"></div><div class="hudflag" id="hudflag" hidden></div><button class="perf3" id="perf3" hidden title="Rendimiento del mapa 3D. Toca para cambiar la calidad (automática, 0, 1, 2, 3)"></button>${race ? `<div class="flyov" id="flyov"></div>` : ""}<div class="hudbl"><div class="tvg" id="tvg" hidden></div><div class="tvmsg" id="tvmsg" hidden></div>${race ? "" : `<div class="flyov lanz" id="flyov"></div>`}</div><div class="hudial" id="hudial" hidden></div><div class="bighud" id="bighud" hidden><div class="minitower" id="minitower"></div><div class="bigbar" id="bigbar"></div></div><div class="obmini" id="obmini" hidden aria-hidden="true"></div><button class="camb" id="camb" title="Cámara: en 2D sigue al coche; en 3D abre el menú de cámaras" aria-label="Cámara" aria-expanded="false"><svg viewBox="0 0 20 16" width="20" height="16" aria-hidden="true"><rect x="1" y="3" width="13" height="10" rx="2" fill="currentColor"/><path d="M14.5 7 19 4.5v7L14.5 9z" fill="currentColor"/></svg><span id="camn"></span></button><div class="campop" id="campop" hidden role="menu" aria-label="Cámaras 3D"></div><div class="repwrap" id="repwrap" hidden><button type="button" class="repb" id="repb" title="Ver repetición a cámara lenta del último incidente" aria-label="Ver repetición"><span class="repb-dot" aria-hidden="true"></span><span class="repb-ico" aria-hidden="true">↺</span><span class="repb-txt">Repetición</span><span class="repb-tag" id="reptag"></span></button><button type="button" class="replistb" id="replistb" hidden title="Elegir entre los incidentes recientes" aria-label="Lista de repeticiones" aria-expanded="false"><span id="repcnt"></span>▾</button></div><div class="reppop" id="reppop" hidden role="menu" aria-label="Repeticiones recientes"></div><button class="m3b" id="m3b" title="Cambia entre el mapa 2D y el 3D" aria-label="Mapa en 3D" aria-pressed="false">3D</button><button class="bigb" id="bigb" title="Amplía el mapa sobre la clasificación" aria-label="Ampliar el mapa" aria-pressed="false"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="2"/></svg></button></div>
         <canvas id="gapline" class="gapline" title="${race ? "Toda la parrilla en una vuelta: el líder a la izquierda; los tuyos, en blanco. El círculo es dónde saldría tu piloto si parase ahora. Toca un coche para seguirlo." : "Coches en pista alrededor de tu piloto (en el centro), o de la salida de boxes si los tuyos están en el garaje: los de delante a la derecha. Vivos, los que van lanzados; apagados, los lentos. Toca un coche para seguirlo."}"></canvas>
         <div class="wxbox" id="wx"></div>
       </div>
@@ -241,9 +242,14 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     if (w === "tiempo") weatherSheet();
     if (w === "radio") radioSheet();
   }));
-  // tocar un aviso pendiente reanuda la sesión
+  // tocar un aviso pendiente reanuda la sesión (salvo el botón directo de repetición)
   const resume = () => { hideToast(); paused = false; ff = false; started = true; updSpeed(); renderMessages(); };
-  $("#tvmsg").onclick = (e) => { e.stopPropagation(); if (pend.left || pend.right) resume(); };
+  $("#tvmsg").onclick = (e) => {
+    const rb = (e.target as HTMLElement | null)?.closest("[data-replay]") as HTMLElement | null;
+    if (rb) { e.stopPropagation(); launchReplay(Number(rb.dataset.replay)); return; }
+    e.stopPropagation();
+    if (pend.left || pend.right) resume();
+  };
   function updSpeed() {
     spEl.querySelectorAll<HTMLButtonElement>("button").forEach((b) => (b.disabled = skipping));
     const pp = spEl.querySelector<HTMLButtonElement>(".pp")!;
@@ -290,7 +296,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
   document.addEventListener("keydown", onKey);
   // Avisos. Izquierda: dirección de carrera y meteo. Derecha: lo de tus pilotos.
   // Un aviso «pendiente» ha parado la sesión y se reanuda al tocarlo; uno «temporal» se va solo.
-  type Note = { html: string; tab: string; cls: string; until: number };
+  type Note = { html: string; tab: string; cls: string; until: number; inc?: boolean };
   const pend: { left: Note | null; right: Note | null } = { left: null, right: null };
   const temp: { left: Note | null; right: Note | null } = { left: null, right: null };
   const clsFor = (text: string, kind?: RaceEvent["kind"]) => (/BANDERA ROJA/.test(text) ? "red" : kind === "control" || kind === "weather" || /SEGURIDAD/.test(text) ? "ctl" : "");
@@ -313,35 +319,40 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
    * carrera por delante de los comentaristas. Se va solo a los pocos segundos; todo queda en «Radio».
    */
   const lanzadas = new Set<number>(); // coches con su vuelta lanzada en el rótulo de tele (renderFly)
-  let dicho: { html: string; hasta: number; desde: number; peso: number } | null = null;
+  let dicho: { tab: string; text: string; cls: string; hasta: number; desde: number; peso: number; inc?: boolean } | null = null;
   let vistoEv: RaceEvent | undefined = sess.events[sess.events.length - 1], vistoCom: object | undefined, tvMsgHtml = "";
-  const msgTv = (tab: string, text: string, cls: string, sigue = false) => `<div class="tvm ${cls}${sigue ? " pend" : ""}"><div class="tvm-h"><span class="tvm-t">${tab}</span>${/^Radio/.test(tab) ? `<span class="tvwave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>` : ""}${sigue ? `<span class="tvm-s">▶ Seguir</span>` : ""}</div><div class="tvm-b">${clean(text)}</div></div>`;
+  const msgTv = (tab: string, text: string, cls: string, sigue = false, repUid?: number) => `<div class="tvm ${cls}${sigue ? " pend" : ""}"><div class="tvm-h"><span class="tvm-t">${tab}</span>${/^Radio/.test(tab) ? `<span class="tvwave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>` : ""}${repUid !== undefined ? `<button type="button" class="tvm-rep" data-replay="${repUid}">↺ Repetición</button>` : ""}${sigue ? `<span class="tvm-s">▶ Seguir</span>` : ""}</div><div class="tvm-b">${clean(text)}</div></div>`;
   function renderMessages() {
     const now = performance.now();
     for (const k of ["left", "right"] as const) if (temp[k] && temp[k]!.until < now) temp[k] = null;
-    const di = (html: string, peso: number) => {
+    const di = (tab: string, text: string, cls: string, peso: number, inc = false) => {
       // un comentario no tapa lo de tus pilotos hasta que lleva unos segundos a la vista
       if (dicho && peso < dicho.peso && now - dicho.desde < 5000 && now < dicho.hasta) return;
-      dicho = { html, desde: now, hasta: now + 7000, peso };
+      dicho = { tab, text, cls, desde: now, hasta: now + 7000, peso, inc };
     };
     const cl = prefs.lobato !== false ? lob.list[lob.list.length - 1] : undefined;
     const ce = prefs.experta !== false ? exp.list[exp.list.length - 1] : undefined;
     const com = cl && ce ? (ce.t > cl.t ? ce : cl) : cl ?? ce;
     // con una vuelta lanzada en pantalla, los comentaristas esperan
-    if (com && com !== vistoCom) { vistoCom = com; if (!lanzadas.size) di(msgTv(com === ce ? EXP_TAB : LOB_TAB, com.text, "com"), 0); }
+    if (com && com !== vistoCom) { vistoCom = com; if (!lanzadas.size) di(com === ce ? EXP_TAB : LOB_TAB, com.text, "com", 0); }
     const ult = sess.events[sess.events.length - 1];
     if (ult && ult !== vistoEv) {
       for (let i = sess.events.length - 1; i >= 0 && sess.events[i] !== vistoEv; i--) {
         const e = sess.events[i], dc = e.kind === "control" || e.kind === "weather";
-        if (!dc && !isMineEv(e)) continue;
-        di(msgTv(tabOf(e), withOrig(e), e.mitica ? "mit" : clsFor(e.text, e.kind)), 1);
+        const esInc = esIncidenteVisual(e, e.carId !== undefined ? sess.carById(e.carId).fx?.k : undefined);
+        if (!dc && !isMineEv(e) && !esInc) continue;
+        di(tabOf(e), withOrig(e), e.mitica ? "mit" : clsFor(e.text, e.kind), esInc ? 2 : 1, esInc);
         break;
       }
       vistoEv = ult;
     }
     if (dicho && now > dicho.hasta && !paused) dicho = null;
     const p = pend.left ?? pend.right, a = p ?? temp.right ?? temp.left;
-    const html = a ? msgTv(a.tab, a.html, a.cls, a === p) : dicho?.html ?? "";
+    const esIncVis = !!(a ? a.inc : dicho?.inc);
+    const repUid = esIncVis && view3d && m3 && !m3.replaying()
+      ? (m3.lastIncident() as { uid: number } | null)?.uid
+      : undefined;
+    const html = a ? msgTv(a.tab, a.html, a.cls, a === p, repUid) : dicho ? msgTv(dicho.tab, dicho.text, dicho.cls, false, repUid) : "";
     if (html === tvMsgHtml) return;
     tvMsgHtml = html;
     const el = $("#tvmsg");
@@ -545,7 +556,8 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     if (e.pause && (always || prefs.pausas[cat]) && e.kind !== "weather" && (mineEv || e.kind === "control")) {
       paused = true;
       leftover = 0;
-      const n: Note = { html: e.text, tab: tabOf(e), cls: clsFor(e.text, e.kind), until: Infinity };
+      const esInc = esIncidenteVisual(e, e.carId !== undefined ? sess.carById(e.carId).fx?.k : undefined);
+      const n: Note = { html: e.text, tab: tabOf(e), cls: clsFor(e.text, e.kind), until: Infinity, inc: esInc };
       if (e.kind === "control") pend.left = n; else pend.right = n;
       updSpeed();
     }
@@ -568,6 +580,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
   function onMap3dClick(e: MouseEvent) {
     if (performance.now() < suppressClickUntil) return;
     if (!$("#campop").hidden) { closeCamPop(); return; }
+    if (!$("#reppop").hidden) { closeRepPop(); return; }
     const box = document.querySelector<HTMLElement>(".mapbox")!;
     if (box.classList.contains("hudclean")) { box.classList.remove("hudclean"); return; }
     if (!m3) return;
@@ -715,6 +728,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
   });
   function openCamPop() {
     if (!view3d || !m3) return;
+    closeRepPop();
     const pop = $("#campop");
     const list = m3.camList() as { id: string; name: string; more: boolean }[], cur = m3.cam() as string;
     const lay = layers3d();
@@ -754,17 +768,19 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     cam3d(cur);
   }
   const onDocDown = (e: PointerEvent) => {
-    if (!spEl.contains(e.target as Node | null)) abreVel(false);
+    const t = e.target as Node | null;
+    if (!spEl.contains(t)) abreVel(false);
+    const rpop = document.getElementById("reppop");
+    if (rpop && !rpop.hidden && !(t && (rpop.contains(t) || document.getElementById("replistb")?.contains(t)))) closeRepPop();
     const pop = document.getElementById("campop");
     if (!pop || pop.hidden) return;
-    const t = e.target as Node | null;
     if (t && (pop.contains(t) || document.getElementById("camb")?.contains(t))) return;
     closeCamPop();
   };
   document.addEventListener("pointerdown", onDocDown);
   async function set3d(on: boolean, save = true) {
     if (m3busy) return;
-    if (!on) closeCamPop();
+    if (!on) { closeCamPop(); closeRepPop(); }
     if (on && !m3) {
       m3busy = true;
       $("#m3b").classList.add("busy");
@@ -868,17 +884,91 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     showToast(`Mapa 3D: calidad ${prefs.calidad3d === undefined ? "automática" : `${prefs.calidad3d} (${QNAME[prefs.calidad3d]})`}.`, 2000, "Mapa");
   };
   // repetición del último percance (solo en 3D): la sesión se para mientras se ve y luego sigue como estaba
-  let repWasPaused = true;
+  type RepInc = { uid: number; id: number; lap: number; label: string; short: string; detail: string; choque?: boolean; player?: boolean };
+  let repWasPaused = true, lastRepUid = 0, repFreshTimer = 0;
+  function closeRepPop() {
+    const pop = document.getElementById("reppop");
+    if (!pop || pop.hidden) return;
+    pop.hidden = true;
+    document.getElementById("replistb")?.setAttribute("aria-expanded", "false");
+  }
+  function launchReplay(uid?: number) {
+    closeCamPop();
+    closeRepPop();
+    if (!m3 || !view3d) return;
+    if (m3.replaying() && uid === undefined) { m3.stopReplay(); return; }
+    const incs = m3.incidents() as RepInc[];
+    const tgt = uid !== undefined ? uid : incs[0]?.uid;
+    if (tgt === undefined) return;
+    if (!m3.replaying()) { repWasPaused = paused; paused = true; updSpeed(); }
+    const ok = m3.replay(tgt, () => {
+      paused = repWasPaused;
+      updSpeed();
+      $("#repb").classList.remove("on");
+      renderReplayBtn();
+      renderMessages();
+    });
+    if (!ok) {
+      if (!m3.replaying()) { paused = repWasPaused; updSpeed(); }
+      return;
+    }
+    $("#repb").classList.add("on");
+    renderReplayBtn();
+    renderMessages();
+  }
+  function renderReplayBtn() {
+    const wrap = document.getElementById("repwrap");
+    if (!wrap) return;
+    const incs = view3d && m3 ? (m3.incidents() as RepInc[]) : [];
+    const show = !!incs.length && !!m3 && !m3.replaying();
+    if (wrap.hidden === show) wrap.hidden = !show;
+    if (!show) { closeRepPop(); return; }
+    const top = incs[0];
+    const rb = document.getElementById("repb");
+    const tag = document.getElementById("reptag");
+    if (tag && tag.textContent !== top.short) tag.textContent = top.short;
+    if (rb) rb.title = `Ver repetición: ${top.label}`;
+    const lb = document.getElementById("replistb");
+    const cnt = document.getElementById("repcnt");
+    if (lb && cnt) {
+      const multi = incs.length > 1;
+      lb.hidden = !multi;
+      if (multi) cnt.textContent = String(incs.length);
+    }
+    if (top.uid !== lastRepUid) {
+      lastRepUid = top.uid;
+      wrap.classList.remove("fresh");
+      void wrap.offsetWidth;
+      wrap.classList.add("fresh");
+      clearTimeout(repFreshTimer);
+      repFreshTimer = window.setTimeout(() => wrap.classList.remove("fresh"), 6000);
+    }
+  }
+  function openRepPop() {
+    if (!view3d || !m3) return;
+    closeCamPop();
+    const pop = $("#reppop");
+    if (!pop.hidden) { closeRepPop(); return; }
+    const incs = m3.incidents() as RepInc[];
+    if (!incs.length) return;
+    pop.innerHTML = `<div class="reppop-hd">Repeticiones recientes</div>${incs.map((ev) => `<button type="button" class="repitem${ev.choque ? " choque" : ""}${ev.player ? " mine" : ""}" data-rep-uid="${ev.uid}"><span class="ri-lap">V${ev.lap}</span><span class="ri-main"><b>${esc(ev.label)}</b><small>${esc(ev.detail)}</small></span><span class="ri-ico" aria-hidden="true">↺</span></button>`).join("")}`;
+    pop.hidden = false;
+    $("#replistb").setAttribute("aria-expanded", "true");
+    pop.querySelectorAll<HTMLButtonElement>("[data-rep-uid]").forEach((b) => (b.onclick = (e) => {
+      e.stopPropagation();
+      buzz(HAPTIC.tap);
+      launchReplay(Number(b.dataset.repUid));
+    }));
+  }
   $("#repb").onclick = (e) => {
     e.stopPropagation();
-    closeCamPop();
-    if (!m3 || !view3d) return;
-    if (m3.replaying()) { m3.stopReplay(); return; }
-    const inc = m3.lastIncident() as { id: number } | null;
-    if (!inc) return;
-    repWasPaused = paused; paused = true; updSpeed();
-    if (!m3.replay(inc.id, () => { paused = repWasPaused; updSpeed(); $("#repb").classList.remove("on"); })) { paused = repWasPaused; updSpeed(); return; }
-    $("#repb").classList.add("on");
+    buzz(HAPTIC.tap);
+    launchReplay();
+  };
+  $("#replistb").onclick = (e) => {
+    e.stopPropagation();
+    buzz(HAPTIC.tap);
+    openRepPop();
   };
   function renderDrvChips() {
     const el = document.getElementById("drvchips");
@@ -3885,7 +3975,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
         if (started && !paused) for (const l of voces.tick()) sess.log({ kind: "radio", carId: l.carId, text: l.text, important: l.important, voz: true, mitica: l.mitica });
         if (now >= towerAnimUntil) renderTower();
         renderTop(); renderMessages(); renderSel(); renderDrvChips(); renderBigHud(); updateSideBadges();
-        { const rb = $("#repb"), can = view3d && !!m3 && (m3.replaying() || !!m3.lastIncident()); if (rb.hidden === can) rb.hidden = !can; }
+        renderReplayBtn();
         renderPerf();
         tvTick(now);
         if (!sheetOpen) renderDrivers();
