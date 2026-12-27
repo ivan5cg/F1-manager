@@ -703,6 +703,7 @@ const DASH_K = 1.25;
 const mTilt = new THREE.Matrix4().makeRotationZ(-0.24);
 let saltoMarcha = 0, edadMarcha = 1;
 function drawDash(c, nowMs, velocidad, aviso) {
+  const g = dashCtx, W = 384, H = 216;
   const rpm = velocidad < 1 ? 4200 : rpmFor(velocidad, dashGear);
   const rpmFrac = clamp((rpm - 7400) / 4800, 0, 1);
   const leds = Math.round(rpmFrac * 15);
