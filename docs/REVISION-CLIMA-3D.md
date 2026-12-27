@@ -37,3 +37,7 @@ Son muestras breves con renderizado por software. Las diferencias de plano y cal
 3. **Probar transiciones largas.** Seguir un coche al entrar y salir de un chaparrón, pasar de la trazada seca al exterior y entrar en boxes. Revisar continuidad de gotas, estela, reflejos y secado, también durante repeticiones.
 4. **Medir memoria y carga inicial.** Alternar circuitos en banco.html hasta estabilizar la caché. Separar descarga, compilación de sombreadores y primer fotograma. Medir el coste de sombras y posprocesado antes de cambiar los niveles de calidad.
 5. **Revisar animaciones de cerca.** Grabar paradas consecutivas y conversaciones a cámara lenta para detectar pies que resbalen, manos separadas de herramientas y movimientos repetidos entre mecánicos.
+
+## Integración de la PR 410
+
+Al incorporar la [PR 408](https://github.com/ivan5cg/F1-manager/pull/408), se conservaron la velocidad y el estado en pista de la repetición para las estelas y las luces. La lluvia se calcula en la posición del coche. Tras resolver el conflicto pasaron de nuevo los tipos, la compilación y cuatro archivos de pruebas (repetición, clima visual, trazada 3D y contacto con el terreno). Las 86 pruebas completas corresponden a la rama previa a esta integración.
