@@ -197,6 +197,12 @@ const NEUTRAL_LAP = { vsc: 1.26, sc: 1.35, chase: 1.06 };
 const SC_JOIN = 1, SC_JOIN_EASE = 1.5;
 /** Con el coche de seguridad, lo que se frena y se acelera como mucho al cambiar de tope (m/s²). */
 const SC_BRAKE = 30, SC_ACCEL = 15;
+/**
+ * Gomas detrás del coche de seguridad: la energía que se les mete rodando (frente a la de carrera) y, si se calientan con
+ * eses, frenazos y acelerones, los grados de más, cuánto más se gastan y la gasolina frente a la vuelta de carrera. La
+ * carcasa tarda ~1 minuto en coger el calor: calentar pronto no da más agarre al relanzar, solo gasta más goma.
+ */
+const SC_CARE_E = 0.35, SC_WARM_T = 28, SC_WARM_WEAR = 2.2, SC_CARE_FUEL = 0.5, SC_WARM_FUEL = 0.6;
 /** De los errores en curva, cuántos acaban contra las barreras (en seco). */
 const CRASH_P = 0.11;
 /**
@@ -687,6 +693,12 @@ export interface Car {
   unlap?: boolean;
   /** Coche de seguridad: el tope de velocidad con el que rueda (m/s, en la escala de vref); el de detrás se adapta a él. */
   scCap?: number;
+  /** Coche de seguridad: calentar las gomas o cuidarlas. Sin él (auto), el equipo las calienta en la última vuelta. */
+  scTyres?: "warm" | "care";
+  /** Parada programada por el jugador: vuelta al final de la que entra y juego que monta. */
+  pitAt?: { lap: number; setId: string };
+  /** Orden de retirar el coche: abandona al llegar a la entrada de boxes. */
+  retiring?: boolean;
   /** Relanzada: cuándo (s de sesión) puede acelerar, al ver acelerar a los de delante. */
   scGoT?: number;
   /** Sanción de tiempo pendiente (s): se cumple parado en la próxima parada o se suma al tiempo final. */
@@ -2152,6 +2164,7 @@ export class Session {
     // los doblados se ponen delante de la fila (junto a la salida): al reanudarse salen los primeros para desdoblarse
     const leadS = ord0[0]?.s ?? 0;
     for (const c of ord0) c.redLapped = leadS - c.s > L;
+    for (const c of this.cars) { c.pitAt = undefined; c.scTyres = undefined; } // con la roja se cambian gomas y planes
     const ord = [...ord0.filter((c) => c.redLapped), ...ord0.filter((c) => !c.redLapped)];
     const gap = (this.redGap = Math.max(7.5, Math.min(RED_Q_GAP, (laneDist - RED_Q_HEAD - 20) / Math.max(1, ord.length))));
     this.trainHold = false;
@@ -2808,6 +2821,18 @@ export class Session {
     return { speed: 1, energy: 1 };
   }
 
+  /**
+   * Detrás del coche de seguridad, ¿está calentando las gomas? Manda la orden del jugador; en automático (y la IA), en la
+   * última vuelta, si a las gomas les queda vida. Sin azar.
+   */
+  scWarming(c: Car): boolean {
+    if (!this._isRace || (this.flag !== "sc" && this.flag !== "sc_in") || c.loc !== "track" || c.redQ || c.v < 15 || !c.tyres || c.tyres.punctured || c.slowPuncture) return false;
+    const order = c.player && !this.autoPlayers ? c.scTyres : undefined;
+    if (order) return order === "warm";
+    if (this.flag === "sc" && this.scLapsLeft > 1) return false;
+    return setWear(c.tyres) < COMPOUNDS[c.tyres.c].cliff;
+  }
+
   private moveCar(c: Car, dt: number) {
     const L = this.L;
     const tr = this.track;
@@ -2926,7 +2951,8 @@ export class Session {
     const tRefMs = this.tRef[msI];
     const trimK = 1 + this._msTrim * this.trimW[msI];
     const denom = tRefMs * trimK;
-    const slow = flag !== "green" ? 0.35 : phEnergy;
+    const warming = flag !== "green" && this.scWarming(c);
+    const slow = flag !== "green" ? SC_CARE_E : phEnergy;
     const cid = c.id;
     // en aire sucio el morro pierde carga: el tren delantero desliza (subviraje), se recalienta y se rasga
     const wk = c.aheadId >= 0 ? wake(c.aheadDl ?? 0, WAKE_DIRTY) : 0;
@@ -2937,7 +2963,7 @@ export class Session {
     env.trackT = this.weather.trackT; env.airT = this.weather.airT; env.water = water;
     env.eF = (m.energyF / denom) * this.lapRefRace * fuelK * slow * (c.followGap < 1.2 ? 1 + 0.12 * (1 - c.followGap / 1.2) * m.cornerSens * wk : 1);
     env.eR = (m.energyR / denom) * this.lapRefRace * fuelK * slow;
-    env.push = PUSH_ENERGY[c.push]; env.pushPow = PUSH_POW[c.push]; env.carWear = c.wearMult * suWear; env.abrasiveness = tr.abrasiveness;
+    env.push = PUSH_ENERGY[c.push]; env.pushPow = PUSH_POW[c.push]; env.carWear = c.wearMult * suWear * (warming ? SC_WARM_WEAR : 1); env.heat = warming ? SC_WARM_T : 0; env.abrasiveness = tr.abrasiveness;
     env.rubber = this.rubber; env.slideF = 2 * dirty; env.slideR = 0.5 * dirty; env.rough = this._carRough[cid]; env.sqrtRough = this._carSqrtRough[cid];
     updateSet(tyres, env, dt, this.lapRefRace, this.hidden);
     // la telemetría mide la temperatura de la banda: cuánto rato pasa por encima del límite
@@ -2946,7 +2972,7 @@ export class Session {
     if (treadT(tyres.F) > lim) heat[0] += dt;
     if (treadT(tyres.R) > lim) heat[1] += dt;
     const underFlag = flag !== "green" || phSpeed < 1;
-    c.fuel -= (this._carFuelLap[cid] * ENGINE_FUEL[c.engine] * PUSH_FUEL[c.push] * (underFlag ? 0.5 : 1) * move) / L;
+    c.fuel -= (this._carFuelLap[cid] * ENGINE_FUEL[c.engine] * PUSH_FUEL[c.push] * (warming ? SC_WARM_FUEL : underFlag ? SC_CARE_FUEL : 1) * move) / L;
     if (!underFlag) {
       // eficiencia de cosecha eléctrica (2026/2027): depende de la parte eléctrica de la UP y de la gestión energética (`energia`)
       const ersEff = this._carErsEff[cid];
@@ -3005,6 +3031,10 @@ export class Session {
     else if (c.pitCallT === undefined) c.pitCallT = this.t;
     if (passedEntry && oldS > 0) {
       if (isRaceKind(this.kind)) {
+        if (c.retiring && this.flag !== "red" && !this.chequered && !this.gridForm) {
+          this.retire(c, "se retira en boxes por decisión del equipo", 0, "garage");
+          return;
+        }
         // Art. B1.9.6c.ii: si vence el plazo en verde, entra automáticamente a cumplir DT/SG
         if (c.servePen && c.servePen.lapsLeft <= 0 && this.flag === "green" && !c.pitRequest && !this.chequered && !this.gridForm) {
           c.pitRequest = c.servePen.kind === "dt" ? PIT_DT : PIT_SG;
@@ -3159,7 +3189,10 @@ export class Session {
     if (isRaceKind(this.kind)) {
       // al simular hasta el final, el equipo también lleva a tus pilotos (con la estrategia elegida)
       if (ms === this.msParada && !this.gridForm && (!c.player || this.autoPlayers)) { aiDecide(this, c); aiModes(this, c, this.laps - this.lapsDone(c) - 1); }
-      if (ms === this.msParada && c.player && !this.autoPlayers) this.playerAdvice(c);
+      if (ms === this.msParada && c.player && !this.autoPlayers) {
+        if (c.pitAt && !this.gridForm && this.lapsDone(c) + 1 >= c.pitAt.lap) this.runProgrammedStop(c);
+        this.playerAdvice(c);
+      }
       // ritmo en «Auto»: lo decide el ingeniero con las mismas cuentas que la IA (el motor sigue siendo tuyo)
       if (ms === this.msParada && c.player && !this.autoPlayers && c.autoPush && !this.gridForm) aiModes(this, c, this.laps - this.lapsDone(c) - 1);
       if (c.player && !this.autoPlayers) this.playerFight(c);
@@ -3305,6 +3338,7 @@ export class Session {
     }
     c.plan = { stints: [...c.plan.stints.slice(0, c.stops), ...np.stints] };
     b.estado = "activo";
+    c.pitAt = undefined;
     const next = np.stints[0];
     this.log({ kind: "radio", carId: c.id, text: `🧠 Estratega: ${c.d.abrev}, pasamos al plan B${b.motivo ? ` (${b.motivo})` : ""}. ${np.stints.length > 1 ? `Parada hacia la vuelta ${next.endLap} para montar ${COMPOUNDS[np.stints[1].c].name.toLowerCase()}s.` : "Sin más paradas hasta la meta."}`, important: true, code: "planB" });
     return true;
@@ -3371,7 +3405,7 @@ export class Session {
       this.scGo = null;
       this.unlapCalled = false;
       this.unlapWait = 0;
-      for (const c of this.cars) { c.scGoT = undefined; c.unlap = undefined; }
+      for (const c of this.cars) { c.scGoT = undefined; c.unlap = undefined; c.scTyres = undefined; }
       this.drsEnabledFromLap = lap + 3;
       if ((this.opt.year ?? 2026) >= 2027) { this.scRestartLap = lap; this.overtakeEnabled = false; }
       this.log({ kind: "control", text: "🟢 ¡Relanzada! Bandera verde.", important: true, pause: true, code: "verde" });
@@ -3534,8 +3568,39 @@ export class Session {
     }
   }
 
+  /**
+   * Programa la próxima parada para el final de la vuelta `lap` con ese juego y mueve el plan a esa vuelta (el ritmo en
+   * «Auto» y el muro cuentan con ella). Devuelve la vuelta que queda, dentro de lo que se puede.
+   */
+  programStop(c: Car, lap: number, set: TyreSet): number {
+    const now = this.lapsDone(c) + 1;
+    lap = clamp(Math.round(lap), now, Math.max(now, this.laps - 1));
+    const st = c.plan.stints, next = st[c.stops + 1];
+    const rest = st.slice(c.stops + 2).filter((x) => x.endLap > lap + 1);
+    const end = next && rest.length && next.endLap > lap ? next.endLap : rest.length ? lap + 1 : this.laps;
+    c.plan = { stints: [...st.slice(0, c.stops), { c: c.tyres!.c, endLap: lap }, { c: set.c, endLap: end }, ...rest] };
+    c.pitAt = { lap, setId: set.id };
+    return lap;
+  }
+
+  /** Llega la vuelta programada: pide la parada, salvo que la pista ya no esté para esas gomas (entonces decides tú). */
+  private runProgrammedStop(c: Car) {
+    const at = c.pitAt!, set = c.e.sets.find((x) => x.id === at.setId);
+    c.pitAt = undefined;
+    if (c.pitRequest || c.retiring || this.chequered || this.laps - this.lapsDone(c) < 2) return;
+    const w = this.avgWater();
+    const bad = !set || set.returned || set.punctured || set === c.tyres || (DRY.includes(set.c) ? w > WET.si : w < WET.si * 0.5);
+    if (bad) {
+      this.log({ kind: "radio", carId: c.id, text: `📻 Ingeniero: ${c.d.abrev}, no hacemos la parada programada: ${set && !set.returned && !set.punctured && set !== c.tyres ? "la pista ya no está para esas gomas" : "ese juego ya no se puede montar"}. Dinos qué hacemos.`, pause: true, important: true });
+      return;
+    }
+    c.pitRequest = set!.id;
+    c.pitCallT = this.t - PIT_REACT; // lo sabía de antes: no necesita tiempo para reaccionar
+    this.log({ kind: "radio", carId: c.id, text: `📻 Ingeniero: ${c.d.abrev}, box esta vuelta, como estaba previsto: ${COMPOUNDS[set!.c].name.toLowerCase()}.`, important: true });
+  }
+
   private playerAdvice(c: Car) {
-    if (c.pitRequest) return;
+    if (c.pitRequest || c.retiring) return;
     const sugg = aiDecide(this, c, true);
     const lap = this.lapsDone(c);
     if (sugg === PIT_DT || sugg === PIT_SG) {
@@ -4675,7 +4740,7 @@ export class Session {
       const c = on[i];
       if (c.inMv) continue;
       if (c.unlap) { c.latWant = (c.id & 1 ? 1 : -1) * UNLAP_SIDE; c.inMv = true; continue; }
-      c.latWant = SC_WEAVE * Math.sin((2 * Math.PI * this.t) / SC_WEAVE_T + c.id * 1.7);
+      c.latWant = SC_WEAVE * (this.scWarming(c) ? 1 : 0.45) * Math.sin((2 * Math.PI * this.t) / SC_WEAVE_T + c.id * 1.7);
     }
     // salidas de pista: se va largo por fuera y vuelve
     for (let i = 0; i < n; i++) {
@@ -5220,6 +5285,7 @@ export class Session {
         c.stops++;
         c.lastPitLap = this.lapsDone(c);
         c.pitRequest = null;
+        c.pitAt = undefined;
         // El jugador puede parar fuera del plan (otra vuelta u otro compuesto). El plan se rehace
         // desde aquí para que lo que enseña la tarjeta y lo que aconseja el estratega cuadre con lo
         // que lleva montado. La IA ya actualiza el suyo al decidir la parada.

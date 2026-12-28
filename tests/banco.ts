@@ -7,6 +7,8 @@ export interface CircuitRef {
   id: string;
   /** Adelantamientos por carrera sin la primera vuelta (rapida.ts, semillas 1-2, diciembre de 2026, con la gama de 2027 y el duelo en tres zonas). */
   pass: number;
+  /** Cuántas semillas (1 a n) si con dos no basta: una carrera suelta saca la media del margen. `pass`, medido con las mismas. */
+  seeds?: number;
 }
 
 const SEEDS = [1, 2];
@@ -17,7 +19,7 @@ const PASS_K = 0.35;
 export function benchCircuits(refs: CircuitRef[]) {
   for (const ref of refs) {
     test(`banco: ${ref.id}`, async (t) => {
-      const st = circuitStats(ref.id, SEEDS);
+      const st = circuitStats(ref.id, ref.seeds ? Array.from({ length: ref.seeds }, (_, i) => i + 1) : SEEDS);
       await t.test("adelantamientos dentro de su calibración", () => {
         const [lo, hi] = around(ref.pass, PASS_K);
         assert.ok(st.pass >= lo && st.pass <= hi, `${st.pass.toFixed(1)} adelantamientos por carrera; se esperaban entre ${lo.toFixed(1)} y ${hi.toFixed(1)}`);

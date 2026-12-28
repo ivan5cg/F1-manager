@@ -414,6 +414,8 @@ export interface TyreEnv {
   rough?: number;
   /** Raíz precalculada de rough (si la pasa el motor). */
   sqrtRough?: number;
+  /** Grados de más que coge la carcasa sin deslizar: frenazos y eses detrás del coche de seguridad. */
+  heat?: number;
   /** Factor de ritmo precalculado (Math.pow(push, 1.3), si lo pasa el motor). */
   pushPow?: number;
 }
@@ -466,7 +468,7 @@ export function updateSet(t: TyreSet, env: TyreEnv, dt: number, lapRef: number, 
   const pushSurf = 35 * (env.push - 1);
   const wetCool = wet * sp.cooling;
   const optHalf = sp.opt + sp.window * 0.5;
-  const eqBase = 14.4 + 0.30 * (env.trackT - 32) + 0.15 * env.airT + hidden.thermalOffset - 34 * wetCool;
+  const eqBase = 14.4 + 0.30 * (env.trackT - 32) + 0.15 * env.airT + hidden.thermalOffset - 34 * wetCool + (env.heat ?? 0);
   // Desenrollado delantero/trasero para evitar ramas en el bucle más caliente de la simulación
   const aF = t.F;
   const eLocF = env.eF;
