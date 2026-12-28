@@ -89,3 +89,30 @@ test("dos incidentes con el coche de seguridad: no se retira mientras haga falta
   while (s.t - t0 < 900 && s.flag === "sc") { s.step(); if (s.flag === "sc_in" as string) entra = true; }
   assert.equal(entra, false, "no se retira con tareas para más de una vuelta");
 });
+
+test("con el coche de seguridad y pista libre se va a por el grupo, salvo en la doble amarilla del incidente", () => {
+  const s = lista();
+  while (s.leaderLap < 12 || s.flag !== "green") s.step();
+  s.deploy("sc", "accidente", 0.8, 500);
+  const N = s.N, vref = s.track.vref;
+  const zona = s.msIndexAt(vref.indexOf(Math.max(...vref)) * s.track.ds);
+  s.yellows = [{ ms: zona, until: s.t + 900, double: true }];
+  const t0 = s.t;
+  const libre = [0, 0], grupo = [0, 0]; // metros y segundos
+  let enZona = 0, muestras = 0, juntos = -1;
+  while (s.t - t0 < 700 && (s.flag as string) === "sc" && juntos < 0) {
+    s.step();
+    const pista = s.cars.filter((c) => c.loc === "track");
+    const solos = pista.filter((c) => c.id !== s.leaderId && !c.unlap && !c.slowPuncture && !c.tyres?.punctured && c.followGap > 3);
+    for (const c of solos) {
+      const d = Math.abs(((s.msIndexAt(c.s) - zona + N * 1.5) % N) - N / 2);
+      if (d === 0) { enZona = Math.max(enZona, c.v); muestras++; } else if (d > 1) { libre[0] += c.v; libre[1]++; }
+    }
+    grupo[0] += s.carById(s.leaderId).v; grupo[1]++;
+    if (s.t - t0 > 60 && !solos.length && pista.length === s.cars.filter((c) => c.loc !== "out").length) juntos = s.t - t0;
+  }
+  const vl = libre[0] / libre[1], vg = grupo[0] / grupo[1];
+  assert.ok(vl > vg * 1.12, `con pista libre van bastante más deprisa que el líder (${(vl * 3.6).toFixed(0)} frente a ${(vg * 3.6).toFixed(0)} km/h)`);
+  assert.ok(muestras > 0 && enZona <= s.neutralCap.sc * 1.05, `en la doble amarilla, sin pasar del ritmo del grupo (${(enZona * 3.6).toFixed(0)} km/h)`);
+  assert.ok(juntos > 0, "todos alcanzan al grupo");
+});
