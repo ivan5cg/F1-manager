@@ -5517,14 +5517,15 @@ function buildWorld() {
     }
   }
   // el coche médico, pasado el último garaje, en la zona de trabajo
+  const calleKit = trazaBoxes(realPit);
   const sitioMedico = (() => {
-    const c = trazaBoxes(realPit), q = puntoDe(c, c.dB + 14, W_REAL, {}), l = c.lado * (0.55 * W_REAL * q.wr + 2.3);
+    const c = calleKit, q = puntoDe(c, c.dB + 14, W_REAL, {}), l = c.lado * (0.55 * W_REAL * q.wr + 2.3);
     return { x: q.x - q.tz * l, y: q.y, z: q.z + q.tx * l, tx: q.tx, tz: q.tz };
   })();
   const trackKit = createTrackKit(THREE, {
     sitioMedico,
-    desvioBoxes: realPit?.sEntry ?? pitVisEntry,
-    lineaSalida: puntoDe(calle, calle.lineaSalida, W_REAL, {}).s,
+    desvioBoxes: realPit?.sEntry ?? mod(track.pit.entry - (T.pitLead ?? 0), T.L),
+    lineaSalida: puntoDe(calleKit, calleKit.lineaSalida, W_REAL, {}).s,
     estorba:(x,z,r)=>!!huecoCalle?.cerca(x,z,r),
     despejar:tramos.length?despejar:undefined,
     fueraDeZona:tramos.length?fueraDeZona:undefined,
