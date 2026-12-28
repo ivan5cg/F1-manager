@@ -3,7 +3,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { benchRace } from "../scripts/banco";
-import type { Car, Session } from "../src/sim/session";
+import { pitLoss } from "../src/sim/pitwall";
+import { type Car, type Session, esperaTrafico, riesgoParada, velocidadEntrada } from "../src/sim/session";
 
 interface Medida { s: Session; A: Car; B: Car; tA: number; tB: number; waitB: number; arriveB: number; svcEndA: number; statA: number; aviso: number; laneT: number }
 
@@ -131,4 +132,91 @@ test("cola ante el semáforo rojo del pit-lane: salen al ponerse verde por orden
   }
   assert.equal(s.pitExitClosed(), false, "semáforo verde");
   assert.deepEqual(salidaOrden, ordenCola, "salen a pista en el orden exacto de llegada a la cola");
+});
+
+test("el margen de salida cubre trenes de coches y depende del modo", () => {
+  assert.equal(esperaTrafico([], 1), 0);
+  assert.equal(esperaTrafico([-2, 1.2], 2), 0);
+  assert.ok(esperaTrafico([1.2], 0) > 1.7);
+  assert.equal(esperaTrafico([1.5, 0, 4], 1), 1.95);
+  assert.ok(riesgoParada(2.2, 1, false) < riesgoParada(2.5, 1, false));
+  assert.ok(riesgoParada(2.4, 2, true) > riesgoParada(2.4, 2, false));
+  assert.ok(riesgoParada(2.4, 0, false) < riesgoParada(2.4, 1, false));
+});
+
+function conTrafico(modo: number, year = 2026) {
+  const s = benchRace("suzuka", 42, true, false, year);
+  const c = s.cars.slice().sort((a, b) => s.tiempoCajon(a) - s.tiempoCajon(b))[0];
+  const rival = s.cars.find(o => o.team !== c.team && s.tiempoCajon(o) > s.tiempoCajon(c) + 2)!;
+  const mate = s.cars.find(o => o !== c && o.team === c.team)!;
+  c.loc = "track";
+  c.pitRequest = c.e.sets.find(k => k !== c.tyres && !k.returned && k.c === "H")!.id;
+  (s as any).enterPit(c, s.track.pit.entry);
+  const p = c.pit!;
+  p.mode = modo;
+  p.t = p.inT! + p.stationary - .01;
+  s.t = p.svcEnd!;
+  s.pitOutS = 7; // la primera tirada es menor que el riesgo de una parada rápida
+  const tramo = s.tiempoCajon(rival) - p.inT!;
+  rival.loc = "pit";
+  rival.pit = { ...p, inT: p.inT! + tramo, t: p.inT!, svcEnd: s.t + tramo + p.stationary };
+  const avanza = (dt: number) => (s as any).pitStep(c, dt);
+  return { s, c, p, mate, rival, avanza };
+}
+
+test("el tráfico retiene al coche ya atendido y retrasa solo la parte solapada del segundo servicio", () => {
+  const { c, p, mate, avanza } = conTrafico(0);
+  const fin = p.svcEnd!, total = p.total, servicio = p.stationary;
+  mate.loc = "pit";
+  mate.pit = { ...p, svcEnd: fin + .2 + servicio };
+  avanza(.02);
+  assert.equal(p.releaseWait, .55);
+  assert.equal(p.stationary, servicio);
+  assert.equal(c.v, 0);
+  assert.ok(p.changed && c.stops === 1);
+  assert.equal(p.total, total + .55);
+  assert.equal(p.svcEnd, fin + .55);
+  assert.ok(Math.abs(mate.pit.wait! - .35) < 1e-6);
+  avanza(.3);
+  assert.equal(c.v, 0);
+  avanza(.3);
+  assert.ok(c.v > 0);
+  assert.equal(p.total, total + .55);
+  assert.equal(c.stops, 1);
+});
+
+test("la salida insegura se sanciona en el cajón y solo una vez según la temporada", () => {
+  for (const year of [2026, 2027]) {
+    const { c, s, p, avanza } = conTrafico(2, year);
+    const antes = s.stats.pens;
+    avanza(.02);
+    assert.equal(p.releaseWait, 0);
+    assert.equal(c.unsafeReleaseT, s.t);
+    if (year === 2026) assert.equal(c.penS, 5);
+    else assert.equal(c.servePen?.kind, "sg");
+    avanza(p.total);
+    assert.equal(s.stats.pens, antes + 1);
+  }
+  const { c, rival, avanza } = conTrafico(2);
+  rival.loc = "track";
+  avanza(.02);
+  assert.equal(c.unsafeReleaseT, undefined);
+});
+
+test("el límite se controla con la regularidad y el ritmo de entrada, independientemente del equipo", () => {
+  assert.equal(velocidadEntrada(80, 95, 0, .003), 80);
+  assert.ok(velocidadEntrada(80, 70, 4, .003) > 80);
+  const s = benchRace("monaco", 42), c = s.cars[0];
+  c.player = true;
+  c.loc = "track";
+  c.pitMode = 0;
+  const segura = pitLoss(s, c);
+  c.pitMode = 2;
+  assert.ok(Math.abs(segura - pitLoss(s, c) - .65) < 1e-6);
+  c.pitRequest = c.e.sets.find(k => k !== c.tyres && !k.returned)!.id;
+  s.rng.next = () => .0001;
+  (s as any).enterPit(c, s.track.pit.entry);
+  assert.ok(c.pit!.entryKmh! > s.track.pit.limit * 3.6);
+  assert.equal(c.penS, 5);
+  assert.equal(c.pit!.pen, 0);
 });

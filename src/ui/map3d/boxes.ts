@@ -726,7 +726,7 @@ export class PasoBoxes {
     if (c.loc === "pit" && c.pit) {
       const P = c.pit, dC = this.cajon(c.team.id), total = P.total;
       // una parada empezada en una partida antigua no lleva las fases
-      const inT = P.inT ?? total * 0.4, espera = P.wait ?? 0, servicio = P.inT === undefined ? total * 0.2 : P.stationary, A = inT + espera, B = A + servicio;
+      const inT = P.inT ?? total * 0.4, espera = P.wait ?? 0, servicio = P.inT === undefined ? total * 0.2 : P.stationary, A = inT + espera, B = A + servicio + (P.releaseWait ?? 0);
       if (e.pit !== P || corte) {
         const l = this.llegadaDe(e, antes, corte, dC, inT);
         e.enPistaS = false;
@@ -739,10 +739,13 @@ export class PasoBoxes {
         e.corta = cola ? llegadaHasta(this.M, l, dC - HUECO_COLA) : undefined;
         e.avance = cola ? crearPlan(dC - HUECO_COLA, 0, dC, 0, () => 8, () => 9, 0.25) : undefined;
       }
+      if (e.avance && espera > 0) e.libre = Math.max(e.libre, A + .3);
       const t = P.t - falta, tIni = Math.max(e.libre, e.corta ? e.llegada!.t0 + duracion(e.corta) : 0), llega = e.llegada!.t0 + duracion(e.llegada!.plan), para = e.avance ? tIni + duracion(e.avance) : Math.max(A, llega);
       // Con cola o llegada tardía, reservar tiempo para los mecánicos antes de buscar hueco.
       const listo = Math.max(B, para + Math.min(servicio, 1.4));
-      if (!e.tSale && t >= Math.min(para, listo - 0.5)) e.tSale = this.soltar(e, dC, listo, t, P.mode === 2);
+      // Solo las partidas anteriores deciden la espera en el visor.
+      if (P.releaseWait !== undefined) e.tSale = listo;
+      else if (!e.tSale && t >= Math.min(para, listo - 0.5)) e.tSale = this.soltar(e, dC, listo, t, P.mode === 2);
       const sale = e.tSale || listo;
       e.modo = "pit"; e.pf = clamp(t / total, 0, 1); e.pA = para / total; e.pB = sale / total;
       if (t < sale) {

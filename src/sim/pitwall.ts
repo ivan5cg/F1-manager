@@ -16,7 +16,7 @@ export function pitLoss(sess: Session, c: Car): number {
   else if (sess.flag === "vsc") loss *= pitLossUnder(sess, "vsc");
   // el cambio de morro, la sanción y la cola en el cajón (si para también el compañero) se cumplen parados: la
   // neutralización no los acorta
-  return loss + (nose ? NOSE_TIME : 0) + (c.penS ?? 0) + sess.boxWait(c);
+  return loss + sess.ajusteParada(c) + (nose ? NOSE_TIME : 0) + (c.penS ?? 0) + sess.boxWait(c);
 }
 
 /**
