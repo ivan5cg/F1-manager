@@ -145,44 +145,6 @@
       24
     ]
   ],
-  "gravelZones": [
-    {
-      "s0": 225,
-      "s1": 298,
-      "side": 1,
-      "startOffset": 6
-    },
-    {
-      "s0": 1113,
-      "s1": 1190,
-      "side": -1,
-      "startOffset": 5
-    },
-    {
-      "s0": 1851,
-      "s1": 2036,
-      "side": -1,
-      "startOffset": 5
-    },
-    {
-      "s0": 2286,
-      "s1": 2746,
-      "side": 1,
-      "startOffset": 8
-    },
-    {
-      "s0": 3256,
-      "s1": 3343,
-      "side": 1,
-      "startOffset": 5
-    },
-    {
-      "s0": 4635,
-      "s1": 4747,
-      "side": 1,
-      "startOffset": 8
-    }
-  ],
   "shoulderBase": 1.7,
   "barrierZones": [
     {
@@ -288,7 +250,10 @@
       "brand": 4
     }
   ],
-  "pitLimites": [46, 24],
+  "pitLimites": [
+    45,
+    25
+  ],
   "pitBoxRange": [
     5047,
     165
@@ -298,7 +263,24 @@
   "pitRampOut": 100,
   "pitEntryLead": 25,
   "straightStands": [
-    { "s": 1225, "side": 1, "offset": 137, "length": 91, "depth": 18, "angle": 27 }
+    {
+      "s": 1225,
+      "side": 1,
+      "offset": 137,
+      "length": 91,
+      "depth": 18,
+      "angle": 27
+    }
   ],
-  "noStandZones": [[3890, 3990, 0]]
+  "noStandZones": [
+    [
+      3890,
+      3990,
+      0
+    ]
+  ],
+  "pitBoxVisual": [
+    5060,
+    180
+  ]
 }

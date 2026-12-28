@@ -1,7 +1,10 @@
 {
   "gradas": "temporal",
   "biome": "tropical",
-  "kerbs": [4173402, 14722618],
+  "kerbs": [
+    4173402,
+    14722618
+  ],
   "kerbWidth": 1.25,
   "kerbAstroturf": false,
   "kerbZones": [
@@ -105,12 +108,6 @@
       "s1": 1131,
       "side": -1,
       "startOffset": 0
-    },
-    {
-      "s0": 1806,
-      "s1": 1938,
-      "side": -1,
-      "startOffset": 0.6
     },
     {
       "s0": 4006,
@@ -258,8 +255,14 @@
       "type": "tecpro"
     }
   ],
-  "pitLimites": [15, 12],
-  "pitBoxVisual": [5008, 40],
+  "pitLimites": [
+    20,
+    15
+  ],
+  "pitBoxVisual": [
+    4985,
+    45
+  ],
   "pitBoxRange": [
     4967,
     165
@@ -269,15 +272,79 @@
   "pitRampIn": 48,
   "pitRampOut": 58,
   "grandstands": [
-    { "s0": -197, "s1": 13, "side": -1, "depth": 18, "height": 13, "colorIdx": 0, "main": true },
-    { "s0": 4946, "s1": 5056, "side": -1, "depth": 14, "height": 10.5, "colorIdx": 1 },
-    { "s0": 184, "s1": 338, "side": -1, "depth": 14, "height": 10.5, "colorIdx": 2 },
-    { "s0": 386, "s1": 437, "side": 1, "depth": 14, "height": 10.5, "colorIdx": 1 },
-    { "s0": 478, "s1": 540, "side": 1, "depth": 13, "height": 9, "colorIdx": 3 },
-    { "s0": 1092, "s1": 1165, "side": 1, "depth": 11, "height": 9, "colorIdx": 4 },
-    { "s0": 1455, "s1": 1515, "side": -1, "depth": 10, "height": 9, "colorIdx": 2 },
-    { "s0": 2431, "s1": 2715, "side": -1, "depth": 12, "height": 9.5, "colorIdx": 3 },
-    { "s0": 3226, "s1": 3397, "side": -1, "depth": 12, "height": 9.5, "colorIdx": 4 }
+    {
+      "s0": -197,
+      "s1": 13,
+      "side": -1,
+      "depth": 18,
+      "height": 13,
+      "colorIdx": 0,
+      "main": true
+    },
+    {
+      "s0": 4946,
+      "s1": 5056,
+      "side": -1,
+      "depth": 14,
+      "height": 10.5,
+      "colorIdx": 1
+    },
+    {
+      "s0": 184,
+      "s1": 338,
+      "side": -1,
+      "depth": 14,
+      "height": 10.5,
+      "colorIdx": 2
+    },
+    {
+      "s0": 386,
+      "s1": 437,
+      "side": 1,
+      "depth": 14,
+      "height": 10.5,
+      "colorIdx": 1
+    },
+    {
+      "s0": 478,
+      "s1": 540,
+      "side": 1,
+      "depth": 13,
+      "height": 9,
+      "colorIdx": 3
+    },
+    {
+      "s0": 1092,
+      "s1": 1165,
+      "side": 1,
+      "depth": 11,
+      "height": 9,
+      "colorIdx": 4
+    },
+    {
+      "s0": 1455,
+      "s1": 1515,
+      "side": -1,
+      "depth": 10,
+      "height": 9,
+      "colorIdx": 2
+    },
+    {
+      "s0": 2431,
+      "s1": 2715,
+      "side": -1,
+      "depth": 12,
+      "height": 9.5,
+      "colorIdx": 3
+    },
+    {
+      "s0": 3226,
+      "s1": 3397,
+      "side": -1,
+      "depth": 12,
+      "height": 9.5,
+      "colorIdx": 4
+    }
   ],
   "asphaltColor": 5199456,
   "adBrands": [
@@ -299,15 +366,60 @@
     4
   ],
   "bridges": [
-    { "s": 177, "brand": 4, "right": 27, "left": 16 },
-    { "s": 816, "brand": 4, "right": 20, "left": 21 },
-    { "s": 1622, "brand": 10, "right": 9.0, "left": 9.3 },
-    { "s": 2133, "brand": 6, "right": 10.1, "left": 10.3 },
-    { "s": 2715, "brand": 2, "right": 9.9, "left": 10.1 },
-    { "s": 2878, "brand": 4, "right": 10.2, "left": 9.8 },
-    { "s": 3778, "brand": 11, "right": 9.8, "left": 9.7 },
-    { "s": 4235, "brand": 3, "right": 10.5, "left": 10.6 },
-    { "s": 4501, "brand": 5, "right": 17, "left": 30 }
+    {
+      "s": 177,
+      "brand": 4,
+      "right": 27,
+      "left": 16
+    },
+    {
+      "s": 816,
+      "brand": 4,
+      "right": 20,
+      "left": 21
+    },
+    {
+      "s": 1622,
+      "brand": 10,
+      "right": 9.0,
+      "left": 9.3
+    },
+    {
+      "s": 2133,
+      "brand": 6,
+      "right": 10.1,
+      "left": 10.3
+    },
+    {
+      "s": 2715,
+      "brand": 2,
+      "right": 9.9,
+      "left": 10.1
+    },
+    {
+      "s": 2878,
+      "brand": 4,
+      "right": 10.2,
+      "left": 9.8
+    },
+    {
+      "s": 3778,
+      "brand": 11,
+      "right": 9.8,
+      "left": 9.7
+    },
+    {
+      "s": 4235,
+      "brand": 3,
+      "right": 10.5,
+      "left": 10.6
+    },
+    {
+      "s": 4501,
+      "brand": 5,
+      "right": 17,
+      "left": 30
+    }
   ],
   "forestCorridors": [
     [
@@ -325,7 +437,20 @@
   ],
   "adWalls": true,
   "straightStands": [
-    { "s": 4692, "side": -1, "offset": 14, "length": 100, "depth": 18, "angle": 14 },
-    { "s": 4655, "side": 1, "offset": 11, "length": 60, "depth": 14 }
+    {
+      "s": 4692,
+      "side": -1,
+      "offset": 14,
+      "length": 100,
+      "depth": 18,
+      "angle": 14
+    },
+    {
+      "s": 4655,
+      "side": 1,
+      "offset": 11,
+      "length": 60,
+      "depth": 14
+    }
   ]
 }

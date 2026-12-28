@@ -2764,8 +2764,10 @@ function* buildWorld() {
     const addPitWall = (sideLat, hFn, mat) => {
       const WP = new Float32Array(V * 3), WNO = new Float32Array(V * 3), WS = new Float32Array(V * 3), WED = new Float32Array(V * 3), WGEO = new Float32Array(V * 4);
       const WUU = f1(), WVV = f1(), WKE = f1(), WDA = f1(), WLI = f1(), WWR = f1();
+      const hs = new Float32Array(M + 1);
       for (let k = 0; k <= M; k++) {
         const pw = pushW[k] * T.PS, h = hFn(k);
+        hs[k] = h;
         const cols = [[pw + sideLat, -pw * W_REAL, 0, 0], [pw + sideLat, -pw * W_REAL, h, 1]];
         for (let j = 0; j < 2; j++) {
           const v = k * 2 + j, c = cols[j];
@@ -2775,11 +2777,18 @@ function* buildWorld() {
           WUU[v] = c[3]; WVV[v] = ps[k]; WWR[v] = 1;
         }
       }
+      const wIdx = [];
+      for (let k = 0; k < M; k++) {
+        if (hs[k] > 0.01 && hs[k + 1] > 0.01) {
+          const a = k * 2, b = a + 2;
+          wIdx.push(a, a + 1, b, a + 1, b + 1, b);
+        }
+      }
       const wg = new THREE.BufferGeometry();
       const wset = (nm, arr, sz) => wg.setAttribute(nm, new THREE.BufferAttribute(arr, sz));
       wset("position", WP, 3); wset("normal", WNO, 3); wset("aSide", WS, 3); wset("aEdge", WED, 3); wset("aGeo", WGEO, 4);
       wset("aU", WUU, 1); wset("aV", WVV, 1); wset("aWr", WWR, 1); wset("aKerb", WKE, 1); wset("aDash", WDA, 1); wset("aLine", WLI, 1);
-      wg.setIndex(idxMuro);
+      wg.setIndex(wIdx);
       const wm = tagLayer(add(new THREE.Mesh(wg, mat)), "boxes");
       wm.frustumCulled = false; wm.renderOrder = 5; wm.receiveShadow = true;
     };
@@ -2807,18 +2816,23 @@ function* buildWorld() {
     realPit = { firme: relieve ? pg : null, sample: samplePit, uOfS, sEntry: nearS[0], sExit: nearS[M], totL, pitNear, dist: pitDist };
     // (ninguno por donde pasan los coches)
     yield;
-    const lejos = (k, lat) => distanciaCalle(trazaBoxes(realPit), px[k] + prx[k] * lat * W_REAL, pz[k] + prz[k] * lat * W_REAL) > 2.2;
+    const lejos = (k, lat) => distanciaCalle(trazaBoxes(realPit), px[k] + prx[k] * lat * W_REAL, pz[k] + prz[k] * lat * W_REAL) > Math.min(2.8, Math.abs(lat) * W_REAL - 0.35);
+    const bordePista = (k) => {
+      const idx = Math.round(mod(nearS[k], T.L) / T.ds) % n;
+      const wLoc = W_REAL * T.wr[idx];
+      if (!T.calzada) return wLoc;
+      return Math.max(wLoc, T.PS > 0 ? T.calzada.der[idx] : -T.calzada.izq[idx]);
+    };
     // Muro divisor interior del carril de entrada y del carril de salida (cuando se separa de la pista)
     addPitWall(-0.62 * T.PS, (k) => {
       if (rawMix[k] > 0.80) return 0;
-      const wLoc = W_REAL * arrAt(T.wr, nearS[k]);
-      return ps[k] > 18 && ps[k] < totL - 22 && distTr[k] > wLoc + 5.6 && lejos(k, -0.62 * T.PS) ? 0.92 : 0;
+      const trasSim = mod(nearS[k] - track.pit.entry + T.L / 2, T.L) - T.L / 2;
+      return trasSim >= 22 && ps[k] > 18 && ps[k] < totL - 22 && distTr[k] > bordePista(k) + Math.max(5.6, 0.62 * W_REAL + 1.6) && lejos(k, -0.62 * T.PS) ? 0.92 : 0;
     }, ribbonMat(0xcfd4db, 0, 0));
     // Guardarraíl exterior protegiendo entrada y salida de boxes fuera de la zona de garajes
     addPitWall(0.62 * T.PS, (k) => {
       if (rawMix[k] > 0.04) return 0;
-      const wLoc = W_REAL * arrAt(T.wr, nearS[k]);
-      return ps[k] > 12 && ps[k] < totL - 15 && distTr[k] > wLoc + 3.5 && lejos(k, 0.62 * T.PS) ? 1.0 : 0;
+      return ps[k] > 12 && ps[k] < totL - 15 && distTr[k] > bordePista(k) + 3.5 && lejos(k, 0.62 * T.PS) ? 1.0 : 0;
     }, ribbonMat(0xcfd4db, 5, 0));
     yield;
     // Zona de trabajo delante de garajes y plataforma de paddock solo en el tramo recto
@@ -2831,15 +2845,21 @@ function* buildWorld() {
         return [[1,0,.006,0],[1+r*(o-1.42),0,.006,1]];
       },ribbonMat(0x50565f,8,-2),2).userData.editorLayer="boxes";
     }
-    ribbon(apI0, apN, (i, s) => { const r = pitApronRamp(s), o = T.pitOff; return [[o + 0.55, 0, 0.016, 0], [o + 0.55 + r * 1.10, 0, 0.016, r]]; }, ribbonMat(0x9a9fa6, 8, -2), 3, false, () => [0, 1]).userData.editorLayer = "boxes";
-    ribbon(apI0, apN, (i, s) => {
-      const r = pitApronRamp(s), o = T.pitOff;
-      const padOuterM = Math.max(0, smPadMax[i] - (o + 1.65) * W_REAL * T.wr[i]);
-      const padFrac = clamp(padOuterM / Math.max(1, 2.8 * W_REAL * T.wr[i] + 10), 0, 1);
-      return [[o + 1.65 * r + 0.55 * (1 - r), 0, 0.005, 0], [o + (1.65 + 2.8 * padFrac) * r + 0.55 * (1 - r), 10 * r * padFrac, 0.005, 1]];
-    }, ribbonMat(0x8a9097, 8, -1), 2).userData.editorLayer = "boxes";
-    if (vis.biome === "desierto") {
-      ribbon(apI0, apN, (i, s) => { const r = pitApronRamp(s), o = T.pitOff; return [[1.0, 0, 0.009, 0], [Math.max(1.05, o - 0.48) * r + 1.0 * (1 - r), 0, 0.009, r]]; }, ribbonMat(0x50565f, 8, -2), 3).userData.editorLayer = "boxes";
+    if (T.pitInv) {
+      ribbon(apI0, apN, (i, s) => { const o = T.pitOff, r = pitApronRamp(s); return [[o - 0.55 - r * 1.10, 0, 0.016, r], [o - 0.55, 0, 0.016, 0]]; }, ribbonMat(0x9a9fa6, 8, -2), 3, false, () => [0, 1]).userData.editorLayer = "boxes";
+      ribbon(apI0, apN, (i, s) => { const o = T.pitOff, r = pitApronRamp(s), a1 = o - 0.55 - r * 1.10, a0 = a1 - r * Math.max(0, a1 - 1.22); return [[a0, 0, 0.008, 1], [a1, 0, 0.008, 0]]; }, ribbonMat(0x8a9097, 8, -1), 2).userData.editorLayer = "boxes";
+      ribbon(apI0, apN, (i, s) => { const o = T.pitOff, r = pitApronRamp(s); return [[o + 0.60, 0, 0.012, 0], [o + 0.60 + r * 1.35, 0, 0.012, r]]; }, ribbonMat(0x9a9fa6, 8, -2), 3).userData.editorLayer = "boxes";
+    } else {
+      ribbon(apI0, apN, (i, s) => { const r = pitApronRamp(s), o = T.pitOff; return [[o + 0.55, 0, 0.016, 0], [o + 0.55 + r * 1.10, 0, 0.016, r]]; }, ribbonMat(0x9a9fa6, 8, -2), 3, false, () => [0, 1]).userData.editorLayer = "boxes";
+      ribbon(apI0, apN, (i, s) => {
+        const r = pitApronRamp(s), o = T.pitOff;
+        const padOuterM = Math.max(0, smPadMax[i] - (o + 1.65) * W_REAL * T.wr[i]);
+        const padFrac = clamp(padOuterM / Math.max(1, 2.8 * W_REAL * T.wr[i] + 10), 0, 1);
+        return [[o + 1.65 * r + 0.55 * (1 - r), 0, 0.005, 0], [o + (1.65 + 2.8 * padFrac) * r + 0.55 * (1 - r), 10 * r * padFrac, 0.005, 1]];
+      }, ribbonMat(0x8a9097, 8, -1), 2).userData.editorLayer = "boxes";
+      if (vis.biome === "desierto") {
+        ribbon(apI0, apN, (i, s) => { const r = pitApronRamp(s), o = T.pitOff; return [[1.0, 0, 0.009, 0], [Math.max(1.05, o - 0.48) * r + 1.0 * (1 - r), 0, 0.009, r]]; }, ribbonMat(0x50565f, 8, -2), 3).userData.editorLayer = "boxes";
+      }
     }
   } else {
     // La hierba de los tramos va en celdas de 12 m y no se amolda a la calle. En Estambul la tapaba en dos sitios: donde
@@ -2937,7 +2957,9 @@ function* buildWorld() {
     const sm = mod(s, T.L);
     const idx = Math.min(n - 1, Math.floor(sm / T.ds));
     // Abrir huecos limpios donde el pit-lane real discurre pegado a la pista, en la entrada/salida real y en la recta de boxes (conservando barreras en islas anchas)
-    const inEntry = mod(sm - (realPit.sEntry - 10), T.L) <= 38;
+    const preEntry = mod(track.pit.entry - realPit.sEntry + T.L / 2, T.L) - T.L / 2;
+    const entrySpan = Math.max(38, Math.min(260, preEntry + 38));
+    const inEntry = mod(sm - (realPit.sEntry - 10), T.L) <= entrySpan;
     const inExit = mod(sm - (realPit.sExit - 30), T.L) <= 42;
     return !!realPit.pitNear[idx] || inEntry || inExit || pitApronRamp(s) > 0.05;
   };
@@ -3011,18 +3033,38 @@ function* buildWorld() {
   const pliega = (i, o, min = 2.2) => { // o, con su signo
     const q = sample(i * T.ds, tmp), l = T.PS * o * W_REAL * T.wr[i]; return distanciaCalle(calle, q.x + q.rx * l, q.z + q.rz * l) < min; };
   if (T.pitInv) {
-    ribbon(pitI0, pitN, (i, s) => { const o = pitLaneOff(s), h = o > 1.72 && !pliega(i, o) ? 0.96 : 0; return [[wl, 0.36, 0, 3], [wl, 0.36, h, 2], [wl, 0, h, 1], [wl, 0, 0, 0]]; }, wallMat, 5, false, () => [3, 0]).userData.editorLayer = "boxes";
-    ribbon(pitI0, pitN, (i, s) => { const r = pitVisRamp(s), o = pitCoche(s) + 0.60, h = r > 0.35 && !pliega(i, o) ? 0.92 : 0; return [[o, 0.36, 0, 3], [o, 0.36, h, 2], [o, 0, h, 1], [o, 0, 0, 0]]; }, wallMat, 5, false, () => [3, 0]).userData.editorLayer = "boxes";
+    if (hasRealPit) {
+      ribbon(pitI0, pitN, (i, s) => {
+        const r = pitApronRamp(s), w = W_REAL * T.wr[i], m = apartaMuro(i, wl, 1);
+        const borde = T.calzada ? (T.PS > 0 ? T.calzada.der[i] : -T.calzada.izq[i]) : w;
+        const mostrar = r > 0.68 && wl * w + m >= borde + 0.15 && !pliega(i, T.pitOff - 0.55, 2.8);
+        const sec = [[wl, m + 0.36, 0, 3], [wl, m + 0.36, 0.96, 2], [wl, m, 0.96, 1], [wl, m, 0, 0]];
+        if (!mostrar) sec.salta = () => true;
+        return sec;
+      }, wallMat, 5, false, () => [3, 0]).userData.editorLayer = "boxes";
+      ribbon(pitI0, pitN, (i, s) => {
+        const r = pitApronRamp(s), o = T.pitOff + 0.60, mostrar = r > 0.55 && !pliega(i, o, 2.8);
+        const sec = [[o, 0.36, 0, 3], [o, 0.36, 0.92, 2], [o, 0, 0.92, 1], [o, 0, 0, 0]];
+        if (!mostrar) sec.salta = () => true;
+        return sec;
+      }, wallMat, 5, false, () => [3, 0]).userData.editorLayer = "boxes";
+    } else {
+      ribbon(pitI0, pitN, (i, s) => { const o = pitLaneOff(s), h = o > 1.72 && !pliega(i, o) ? 0.96 : 0; return [[wl, 0.36, 0, 3], [wl, 0.36, h, 2], [wl, 0, h, 1], [wl, 0, 0, 0]]; }, wallMat, 5, false, () => [3, 0]).userData.editorLayer = "boxes";
+      ribbon(pitI0, pitN, (i, s) => { const r = pitVisRamp(s), o = pitCoche(s) + 0.60, h = r > 0.35 && !pliega(i, o) ? 0.92 : 0; return [[o, 0.36, 0, 3], [o, 0.36, h, 2], [o, 0, h, 1], [o, 0, 0, 0]]; }, wallMat, 5, false, () => [3, 0]).userData.editorLayer = "boxes";
+    }
   } else {
     ribbon(pitI0, pitN, (i, s) => {
       const r = hasRealPit ? pitApronRamp(s) : pitVisRamp(s), o = 1.0 + (T.pitOff - 0.55 - 1.0) * 0.5;
       const sm = mod(s, T.L);
       const enTun = !!(T.pitTunnel && sm >= T.pitTunnel.s0 - 6 && sm <= T.pitTunnel.s1 + 6);
       const w = W_REAL * T.wr[i], g = pitLado(s), m = apartaMuro(i, o, g);
-      // el muro se abre donde lo cruza la calle
-      const libre = r > 0.68 && hasRealPit && (sample(s, tmp), distanciaCalle(calle, tmp.x + tmp.rx * T.PS * (o * w + m), tmp.z + tmp.rz * T.PS * (o * w + m)) > 2.6);
-      const h = hasRealPit ? (libre ? 0.96 : tramos.length ? -0.45 : 0) : alturaMuroPitSintetico(r, T.pitOff, W_REAL * T.wr[i], enTun);
-      return deLado(g, [[o, m + 0.18, 0, 3], [o, m + 0.18, h, 2], [o, m - 0.18, h, 1], [o, m - 0.18, 0, 0]], enTun && !!T.pitCruce);
+      const borde = T.calzada ? (T.PS * g > 0 ? T.calzada.der[i] : -T.calzada.izq[i]) : w;
+      // el muro se abre donde lo cruza la calle o si invade el asfalto medido
+      const libre = r > 0.68 && hasRealPit && (o * w + m >= borde + 0.15) && (sample(s, tmp), distanciaCalle(calle, tmp.x + tmp.rx * T.PS * (o * w + m), tmp.z + tmp.rz * T.PS * (o * w + m)) > 3.6);
+      const h = hasRealPit ? 0.96 : alturaMuroPitSintetico(r, T.pitOff, W_REAL * T.wr[i], enTun);
+      const sec = deLado(g, [[o, m + 0.18, 0, 3], [o, m + 0.18, h, 2], [o, m - 0.18, h, 1], [o, m - 0.18, 0, 0]], enTun && !!T.pitCruce);
+      if (hasRealPit && !libre) sec.salta = () => true;
+      return sec;
     }, wallMat, 5, false, () => [3, 0]).userData.editorLayer = "boxes";
     if (!hasRealPit) {
       ribbon(pitI0, pitN, (i, s) => {

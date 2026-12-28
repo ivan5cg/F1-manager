@@ -42,14 +42,14 @@
       "s0": 2306,
       "s1": 2540,
       "side": 0,
-      "style": "high",
+      "style": "sawtooth",
       "width": 1.35
     },
     {
       "s0": 2715,
       "s1": 2807,
       "side": 0,
-      "style": "high",
+      "style": "sawtooth",
       "width": 1.35
     },
     {
@@ -68,24 +68,8 @@
       "bollard": true
     },
     {
-      "s": 469,
-      "side": 1,
-      "offset": 0.9
-    },
-    {
       "s": 1421,
       "side": -1,
-      "offset": 0.9,
-      "bollard": true
-    },
-    {
-      "s": 2323,
-      "side": 1,
-      "offset": 0.9
-    },
-    {
-      "s": 2779,
-      "side": 1,
       "offset": 0.9,
       "bollard": true
     },
@@ -371,7 +355,10 @@
       "angle": -5
     }
   ],
-  "pitLimites": [68, 14],
+  "pitLimites": [
+    68,
+    14
+  ],
   "pitBoxRange": [
     4198,
     250
@@ -429,6 +416,13 @@
     ]
   ],
   "grandstands": [
-    { "s0": 522, "s1": 662, "side": 1, "offset": 25, "depth": 10, "height": 7 }
+    {
+      "s0": 522,
+      "s1": 662,
+      "side": 1,
+      "offset": 25,
+      "depth": 10,
+      "height": 7
+    }
   ]
 }

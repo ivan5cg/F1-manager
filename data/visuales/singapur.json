@@ -12,7 +12,7 @@
       "s0": 128,
       "s1": 330,
       "side": 0,
-      "style": "high",
+      "style": "flat",
       "width": 0.95
     },
     {
@@ -61,7 +61,7 @@
       "s0": 4011,
       "s1": 4144,
       "side": 0,
-      "style": "high",
+      "style": "flat",
       "width": 0.95
     },
     {
@@ -334,7 +334,10 @@
   "floodlights": true,
   "yachts": true,
   "useOsmPit": true,
-  "pitLimites": [58, 22],
+  "pitLimites": [
+    58,
+    22
+  ],
   "pitBoxRange": [
     4533,
     115

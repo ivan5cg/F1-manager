@@ -187,15 +187,21 @@
     },
     {
       "s0": 3490,
-      "s1": 3980,
+      "s1": 4030,
       "side": -1,
       "startOffset": 6
     },
     {
       "s0": 4650,
-      "s1": 4745,
+      "s1": 4810,
       "side": -1,
       "startOffset": 5
+    },
+    {
+      "s0": 1935,
+      "s1": 2045,
+      "side": 1,
+      "startOffset": 4
     }
   ],
   "gravelStrips": [
@@ -339,7 +345,10 @@
     }
   ],
   "floodlights": true,
-  "pitLimites": [19, 18],
+  "pitLimites": [
+    60,
+    25
+  ],
   "pitBoxRange": [
     5065,
     255
@@ -348,10 +357,49 @@
   "pitRampIn": 60,
   "pitRampOut": 55,
   "straightStands": [
-    { "s": 925, "side": -1, "offset": 26, "length": 74, "depth": 18 },
-    { "s": 1010, "side": -1, "offset": 36, "length": 60, "depth": 18 },
-    { "s": 772, "side": -1, "offset": 33, "length": 62, "depth": 20 },
-    { "s": 410, "side": -1, "offset": 21, "length": 82, "depth": 28 }
+    {
+      "s": 925,
+      "side": -1,
+      "offset": 26,
+      "length": 74,
+      "depth": 18
+    },
+    {
+      "s": 1010,
+      "side": -1,
+      "offset": 36,
+      "length": 60,
+      "depth": 18
+    },
+    {
+      "s": 772,
+      "side": -1,
+      "offset": 33,
+      "length": 62,
+      "depth": 20
+    },
+    {
+      "s": 410,
+      "side": -1,
+      "offset": 21,
+      "length": 82,
+      "depth": 28
+    }
   ],
-  "noStandZones": [[128, 362, -1], [1150, 1300, 0]]
+  "noStandZones": [
+    [
+      128,
+      362,
+      -1
+    ],
+    [
+      1150,
+      1300,
+      0
+    ]
+  ],
+  "pitBoxVisual": [
+    5095,
+    183
+  ]
 }
