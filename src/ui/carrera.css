@@ -318,6 +318,14 @@ html[data-tema] .bx .bx-op.bajo button { min-height: 42px; }
 .bx-cola { display: flex; flex-wrap: wrap; gap: 6px; }
 html[data-tema] .bx .bx-cola button { flex-direction: row; min-height: 32px; padding: 0 10px; font-size: 12.5px; }
 .bx-modo { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.bx-cuando { display: grid; grid-template-columns: 56px 1fr 56px; gap: 8px; align-items: stretch; }
+html[data-tema] .bx .bx-cuando [data-cp] { background: var(--srf); }
+html[data-tema] .bx .bx-cuando [data-cv] { font-size: 22px; font-weight: 700; }
+html[data-tema] .bx .bx-cuando button:disabled { opacity: .35; }
+.mw-verdict:has(.mw-mv) { flex-wrap: wrap; }
+.mw-mv { display: flex; flex: 1 0 100%; gap: 6px; }
+.mw-mv button { flex: 1; }
+.mw-mv button:last-child { flex: 2; }
 .bx-fin { display: flex; gap: 8px; }
 html[data-tema] .bx .bx-fin button { min-height: 54px; padding: 0 14px; font-size: 15px; font-weight: 700; }
 html[data-tema] .bx .bx-ok { flex: 1; background: var(--danger); color: #fff; font-size: 17px !important; font-weight: 900 !important; }

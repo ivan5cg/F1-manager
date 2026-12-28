@@ -2290,9 +2290,17 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
   }
   function requestBox(c: Car, set: TyreSet) {
     c.pitRequest = set.id;
+    c.pitAt = undefined;
     buzz(HAPTIC.pit);
     showToast(`📻 "${c.d.abrev}, box, box. ${COMPOUNDS[set.c].name}${set.laps ? " usados" : ""}."`, 3000);
     ordenRadio(c, "box");
+  }
+  /** Deja la próxima parada programada para el final de una vuelta. */
+  function programa(c: Car, lap: number, set: TyreSet) {
+    c.pitRequest = null;
+    const v = sess.programStop(c, lap, set);
+    buzz(HAPTIC.tap);
+    showToast(`📻 "${c.d.abrev}, paramos en la vuelta ${v} con ${COMPOUNDS[set.c].name.toLowerCase()}."`, 2500);
   }
   /** Orden de dejar pasar al compañero: puede negarse (moral); si obedece, lo dice por radio. */
   function letPass(c: Car) {
@@ -2423,6 +2431,10 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       : mate ? `<button class="ko" data-a="let" data-i="${i}" title="Dejar pasar a ${esc(mate.d.abrev)}"><i>▼ ${esc(mate.d.abrev)} ${f(gb)}</i><b>Ceder</b></button>`
       : rival("▼", behind, "Último", gb, false);
     const ruedas = t ? `<div class="kd kr" title="Temperatura: traseras ${t.R.tBulk.toFixed(0)}°, delanteras ${t.F.tBulk.toFixed(0)}°"><i>${tyreCar(t)}</i><b><span>${t.R.tBulk.toFixed(0)}°</span><span>${t.F.tBulk.toFixed(0)}°</span></b></div>` : `<div class="kd kr"></div>`;
+    // detrás del coche de seguridad, las ruedas son la orden de calentarlas o cuidarlas
+    const calienta = sess.scWarming(c);
+    const gomas = t && c.loc === "track" && (sess.flag === "sc" || sess.flag === "sc_in") && !sess.gridForm && !c.redQ && !sess.autoPlayers
+      ? `<button class="ko" data-a="gomas" data-i="${i}" title="Gomas detrás del coche de seguridad: ${c.scTyres === "warm" ? "calentar (más agarre al relanzar, más desgaste y gasolina)" : c.scTyres === "care" ? "cuidar (duran más, pero se relanza con ellas frías)" : `automático: se calientan en la última vuelta${calienta ? " (ahora)" : ""}`}. Traseras ${t.R.tBulk.toFixed(0)}°, delanteras ${t.F.tBulk.toFixed(0)}°. Toca para cambiar"><i>Gomas<span>${Math.min(t.F.tBulk, t.R.tBulk).toFixed(0)}°</span></i><b>${c.scTyres === "warm" ? "Calentar" : c.scTyres === "care" ? "Cuidar" : "Auto"}</b></button>` : ruedas;
     // el motor, con la gasolina que cuesta: las vueltas de margen (o de déficit) en la meta con el ritmo de ahora
     const d = sess.fuelProjection(c), dv = `${d >= 0 ? "+" : "−"}${Math.abs(d).toFixed(1)}`;
     const falta = sess.fuelAlert(c) && !(c.push === 0 && c.engine === 0);
@@ -2430,7 +2442,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       : `<button class="ko" data-a="eng" data-i="${i}" title="Motor: ${ENGINE_NAMES[c.engine]}. Gasolina: ${dv} vueltas en la meta. Toca para cambiarlo"><i>Motor<span class="kgas ${d < 0 ? "redt" : d < 0.4 ? "yellow" : "green"}">${SURTIDOR}${dv}</span></i><b>${ENGINE_NAMES[c.engine]}</b></button>`;
     const soc = c.soc / SOC_MAX, ersN = c.autoErs ? "Auto" : ERS_CORTO[c.ers];
     const bat = sess.ersLabel ? `<button class="ko" data-a="ers" data-i="${i}" title="Batería al ${Math.round(soc * 100)} %, en ${c.autoErs ? "Auto" : ERS_NAMES[c.ers]}. Toca para cambiar: Auto, Ataque, Recargar"><i>${pila(soc)}<span>${Math.round(soc * 100)}%</span></i><b>${ersN}</b></button>` : "";
-    const datos = `<div class="ki${bat ? "" : " sinbat"}">${rival("▲", ahead, "Líder", ga, true)}${detras}${ruedas}${motor}${bat}</div>`;
+    const datos = `<div class="ki${bat ? "" : " sinbat"}">${rival("▲", ahead, "Líder", ga, true)}${detras}${gomas}${motor}${bat}</div>`;
     let mandos: string;
     if (roja) mandos = c.loc !== "track" ? `<button class="kancho" disabled>Bandera roja</button>` : sess.redHeld(c) ? `<button class="kancho go" data-a="red" data-i="${i}">Cambiar neumáticos${c.wing > 0 ? " y morro" : ""}</button>` : `<button class="kancho" disabled>Hacia el pit-lane…</button>`;
     else {
@@ -2439,7 +2451,9 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       const toca = c.loc === "track" && !c.pitRequest && ((c.advice && sess.lapsDone(c) - c.advice.lap <= 1) || (c.plan.stints[c.stops + 1] && c.plan.stints[c.stops].endLap - sess.lapsDone(c) <= 1));
       const [b1, b2, cls] = c.loc !== "track" ? ["EN BOX", "", ""]
         : c.pitRequest === PIT_DT || c.pitRequest === PIT_SG ? ["BOX ✓", "sanción", " on"]
+        : c.retiring ? ["BOX ✓", "se retira", " on"]
         : set ? ["BOX ✓", COMPOUNDS[set.c].name.toLowerCase(), " on"]
+        : c.pitAt && !c.servePen ? [`BOX v${c.pitAt.lap}`, COMPOUNDS[c.e.sets.find((x) => x.id === c.pitAt!.setId)?.c ?? "M"].name.toLowerCase(), " on"]
         : c.servePen ? ["CUMPLIR", `sanción · ${c.servePen.lapsLeft} v`, " on"]
         : [`BOX`, toca ? "toca parar" : gh ? `sales P${gh.pos}` : "", toca ? " toca" : ""];
       mandos = `<div class="kpads" role="group" aria-label="Ritmo">${pads}</div><button class="kbox${cls}" data-a="box" data-i="${i}" ${c.loc === "track" ? "" : "disabled"} title="Parada: elegir neumáticos">${b1}${b2 ? `<small>${b2}</small>` : ""}</button>`;
@@ -2533,7 +2547,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     const a = b.dataset.a;
     if (a === "push") { buzz(HAPTIC.tap); ritmoOrden(c, () => { c.autoPush = false; c.push = Number(b.dataset.v); }); }
     if (a === "pil") pilotsSheet();
-    if (a === "box") boxSheet(c);
+    if (a === "box") c.retiring ? pilotsSheet() : boxSheet(c);
     if (a === "let") letPass(c);
     if (a === "ahorro") { buzz(HAPTIC.tap); ritmoOrden(c, () => { c.autoPush = false; c.push = 0; c.engine = 0; }); }
     if (a === "averia" && c.fault) { buzz(HAPTIC.tap); const lim = c.fault.lvl > 0.7 ? 0 : 1; ritmoOrden(c, () => { c.autoPush = false; c.engine = 0; c.push = Math.min(c.push, lim); }); }
@@ -2543,6 +2557,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     if (a === "eng") { buzz(HAPTIC.tap); c.engine = (c.engine + 1) % 3; }
     if (a === "ers") { buzz(HAPTIC.tap); if (c.autoErs) { c.autoErs = false; c.ers = 2; c.ersHasta = undefined; } else if (c.ers === 2) { c.ers = 0; } else { c.autoErs = true; c.ersHasta = undefined; } }
     if (a === "planb" || a === "averia" || a === "cuidar" || a === "defender" || a === "box") alertMemo.delete(c.id);
+    if (a === "gomas") { buzz(HAPTIC.tap); c.scTyres = c.scTyres === undefined ? "warm" : c.scTyres === "warm" ? "care" : undefined; }
     if (a === "red") redSheet(c);
     if (a === "go") quali ? qualiSheet(c) : practiceSheet(c);
     if (a === "unq") { if (sess.cancelPitQueue(c)) showToast(`📻 ${c.d.abrev} vuelve al garaje.`, 2200); }
@@ -2623,7 +2638,12 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     const { vale, html: gomas } = eligeGoma(sets);
     const adv = c.advice && sess.lapsDone(c) - c.advice.lap <= 1 ? c.advice.setId : undefined;
     const pide = sets.find((x) => x.id === c.pitRequest)?.id ?? sets.find((x) => x.id === adv)?.id ?? planBox(c)?.set.id;
-    let sel = pide && sets.some((x) => x.id === pide && (vale(x.c) || x.id === c.pitRequest)) ? pide : undefined;
+    // cuándo: esta vuelta o una de más adelante (sale la programada, si la hay)
+    const estaVuelta = () => sess.lapsDone(c) + 1, ultima = Math.max(estaVuelta(), sess.laps - 1);
+    let cuando = c.pitAt && !c.pitRequest ? Math.max(estaVuelta(), c.pitAt.lap) : estaVuelta(), ahora = cuando <= estaVuelta();
+    const vueltaPlan = () => (c.plan.stints[c.stops + 1] ? c.plan.stints[c.stops].endLap : 0);
+    const previo = sets.find((x) => x.id === c.pitAt?.setId)?.id;
+    let sel = previo && !c.pitRequest ? previo : pide && sets.some((x) => x.id === pide && (vale(x.c) || x.id === c.pitRequest)) ? pide : undefined;
     // qué pasa si para
     const o = stopOptions(sess, c)[0], pierde = `${n1(pitLoss(sess, c))} s`;
     const falta = kind === "RACE" && sess.avgWater() < WET.si && !ruleSatisfied(c);
@@ -2640,28 +2660,47 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     open(`<div class="bx"><div class="bx-h"><b>Parada de ${esc(c.d.abrev)}</b><span class="dim">quedan ${left} v</span></div>
       ${cumplir}${quePasa}
       ${gomas(sel)}
+      <div class="bx-cuando"><button data-cv="-1" aria-label="Una vuelta antes">−</button><button data-cp title="Cambia entre esta vuelta y la del plan"><b id="bxv"></b><small id="bxs"></small></button><button data-cv="1" aria-label="Una vuelta después">+</button></div>
       ${modos}
       ${c.wing > 0 ? noseRow(c, left) : ""}
-      <div class="bx-fin">${c.pitRequest ? `<button id="cancel">Anular parada</button>` : ""}<button class="bx-ok" id="boxok"></button></div></div>`, (el, close) => {
+      <div class="bx-fin">${c.pitRequest || c.pitAt ? `<button id="cancel">Anular parada</button>` : ""}<button class="bx-ok" id="boxok"></button></div></div>`, (el, close) => {
       const ok = el.querySelector<HTMLButtonElement>("#boxok")!;
       const pinta = () => {
         el.querySelectorAll<HTMLElement>("[data-set]").forEach((b) => { const on = b.dataset.set === sel; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
         const x = sets.find((y) => y.id === sel);
         ok.disabled = !x;
-        ok.textContent = x ? `${c.pitRequest === x.id ? "Mantener la parada con" : "Parar esta vuelta con"} ${COMPOUNDS[x.c].name.toLowerCase()}` : "Elige neumáticos";
+        if (ahora || cuando <= estaVuelta()) { cuando = estaVuelta(); ahora = true; }
+        el.querySelector("#bxv")!.textContent = ahora ? "Esta vuelta" : `Vuelta ${cuando}`;
+        const enPlan = vueltaPlan(), faltan = cuando - estaVuelta();
+        el.querySelector("#bxs")!.textContent = ahora ? (enPlan > cuando ? `toca para la del plan: v${enPlan}` : "entra al final de la vuelta") : `dentro de ${faltan} ${faltan === 1 ? "vuelta" : "vueltas"}${enPlan === cuando ? " · la del plan" : ""}`;
+        el.querySelectorAll<HTMLButtonElement>("[data-cv]").forEach((b) => (b.disabled = b.dataset.cv === "-1" ? ahora : cuando >= ultima));
+        ok.textContent = !x ? "Elige neumáticos" : ahora ? `${c.pitRequest === x.id ? "Mantener la parada con" : "Parar esta vuelta con"} ${COMPOUNDS[x.c].name.toLowerCase()}` : `Parar en la v${cuando} con ${COMPOUNDS[x.c].name.toLowerCase()}`;
+      };
+      el.querySelectorAll<HTMLButtonElement>("[data-cv]").forEach((b) => (b.onclick = () => {
+        buzz(HAPTIC.tap);
+        cuando = Math.min(ultima, Math.max(estaVuelta(), cuando + Number(b.dataset.cv)));
+        ahora = cuando <= estaVuelta();
+        pinta();
+      }));
+      el.querySelector<HTMLButtonElement>("[data-cp]")!.onclick = () => {
+        buzz(HAPTIC.tap);
+        cuando = ahora ? Math.min(ultima, Math.max(estaVuelta(), vueltaPlan())) : estaVuelta();
+        ahora = cuando <= estaVuelta();
+        pinta();
       };
       pinta();
       el.querySelectorAll<HTMLButtonElement>("[data-set]").forEach((b) => (b.onclick = () => { buzz(HAPTIC.tap); sel = b.dataset.set; pinta(); }));
       ok.onclick = () => {
         const x = sets.find((y) => y.id === sel);
         // mientras se elegía ha podido entrar a boxes o quedarse fuera
-        if (x && c.loc === "track" && c.pitRequest !== x.id) requestBox(c, x);
+        if (x && c.loc === "track" && !ahora && cuando > estaVuelta()) programa(c, cuando, x);
+        else if (x && c.loc === "track" && c.pitRequest !== x.id) requestBox(c, x);
         close();
       };
       const spb = el.querySelector<HTMLButtonElement>("#servepen");
       if (spb && sp) spb.onclick = () => { buzz(HAPTIC.tap); c.pitRequest = sp.kind === "dt" ? PIT_DT : PIT_SG; close(); };
       const cb = el.querySelector<HTMLButtonElement>("#cancel");
-      if (cb) cb.onclick = () => { buzz(HAPTIC.tap); c.pitRequest = null; ordenRadio(c, "anula"); close(); };
+      if (cb) cb.onclick = () => { buzz(HAPTIC.tap); c.pitRequest = null; c.pitAt = undefined; ordenRadio(c, "anula"); close(); };
       el.querySelectorAll<HTMLButtonElement>("[data-pm]").forEach((b) => (b.onclick = () => { buzz(HAPTIC.tap); c.pitMode = Number(b.dataset.pm); el.querySelectorAll<HTMLElement>("[data-pm]").forEach((x) => x.classList.toggle("on", x === b)); }));
       el.querySelectorAll<HTMLButtonElement>("[data-nose]").forEach((b) => (b.onclick = () => { buzz(HAPTIC.tap); c.nose = b.dataset.nose as Car["nose"]; el.querySelectorAll<HTMLElement>("[data-nose]").forEach((x) => x.classList.toggle("on", x === b)); }));
     });
@@ -2911,6 +2950,8 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     return `<div class="pc-plan"><div class="pp-h"><span class="lc-t">Estrategia</span><span class="pp-s">${paradas > 0 ? `${paradas} ${paradas === 1 ? "parada" : "paradas"} más` : "sin más paradas"} · quedan ${total - now} v</span></div>
       <div class="pp-bar">${html}<em style="left:${pct(now)}%" title="Vuelta ${now}"></em></div><div class="pp-ax">${marks}</div></div>`;
   }
+  /** Retirar el coche: hasta cuándo (ms) vale el segundo toque. */
+  const retiroArmado = new Map<number, number>();
   function ctlLimpio(c: Car, idx: number): string {
     const autoSw = (k: string, on: boolean, tip: string) => `<button class="lc-auto${on ? " on" : ""}" data-k="${k}" data-i="${idx}" data-v="auto" title="${tip}">Auto</button>`;
     const bar = (k: string, names: string[], inks: string[], cur: number, auto: boolean) => `<div class="lc-bar" data-k="${k}" data-i="${idx}">${names.map((n, i) => `<button data-v="${i}" class="${i === cur ? (auto ? "cur" : "on") : ""}" style="--oc:${inks[i]}" title="${n}">${n}</button>`).join("")}</div>`;
@@ -2946,6 +2987,12 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     if (c.wing > 0) {
       const na = (c.nose ?? "auto") === "auto";
       out += row("nose", "Morro", autoSw("nose", na, "Lo decide el equipo en la próxima parada"), bar("nose", ["Cambiar", "Dejar"], ["#c9ced6", "#c9ced6"], c.nose === "no" ? 1 : 0, na));
+    }
+    // retirar el coche: dos toques, que no tiene vuelta atrás una vez en boxes
+    if (c.loc === "track" && !sess.chequered && !sess.autoPlayers) {
+      const armado = (retiroArmado.get(c.id) ?? 0) > performance.now();
+      const pu = c.fault?.pu ? " Con esta avería, salvas la unidad de potencia." : "";
+      out += row("nose", "Retirar", "", `<div class="lc-chips"><button class="lc-chip${c.retiring ? " on" : armado ? " risk on" : ""}" data-k="retiro" data-i="${idx}" data-v="1" title="Entra a boxes al final de la vuelta y abandona. Ahorra kilómetros de motor.${pu}">${c.retiring ? "Se retira al final de la vuelta · Anular" : armado ? "¿Seguro? Toca otra vez para abandonar" : "Retirar el coche"}</button></div>`);
     }
     return `<div class="pmandos">${out}</div>`;
   }
@@ -3016,6 +3063,12 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
           const was = c.risk ?? "limpio";
           c.risk = b.dataset.v === "1" ? "duro" : "limpio";
           if (c.risk !== was) ordenRadio(c, c.risk);
+        }
+        if (k === "retiro") {
+          buzz(HAPTIC.tap);
+          if (c.retiring) c.retiring = undefined;
+          else if ((retiroArmado.get(c.id) ?? 0) > performance.now()) { retiroArmado.delete(c.id); c.retiring = true; c.pitRequest = null; c.pitAt = undefined; showToast(`📻 "${c.d.abrev}, box, box. Retiramos el coche."`, 3000); }
+          else retiroArmado.set(c.id, performance.now() + 5000);
         }
         if (k === "ersman") { const i = Number(sg.dataset.i); if (ersManual.has(i)) ersManual.delete(i); else ersManual.add(i); }
         if (k === "nose") c.nose = b.dataset.v === "auto" ? "auto" : b.dataset.v === "0" ? "yes" : "no";
@@ -3178,6 +3231,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     // el plan B de la reunión de estrategia ha saltado: el estratega espera tu respuesta
     if (c.planB?.estado === "ofrecido" && !req && !isServeReq) return card("stop", "🅱️", `Salta el plan B: ${c.planB.stops} ${c.planB.stops === 1 ? "parada" : "paradas"}`, `${c.planB.motivo ? `${esc(c.planB.motivo.charAt(0).toUpperCase() + c.planB.motivo.slice(1))}. ` : ""}Lo hablado en la reunión.`, `<button class="red" data-planb="${idx}">Plan B</button><button data-plana="${idx}">Seguir el A</button>`);
     if (isServeReq) return card("pend", "⚖️", `${c.pitRequest === PIT_DT ? "Drive-Through" : "Stop-and-Go (10 s)"} pedido`, "Entra al final de esta vuelta (sin cambio de neumáticos).", `<button data-cancel="${idx}">Anular</button>`);
+    if (c.retiring) return card("pend", "🔧", "Se retira", "Entra a boxes al final de esta vuelta y abandona.");
     if (req) return card("pend", "🟡", `Parada pedida: ${COMPOUNDS[req.c].name.toLowerCase()} ${req.laps ? "usados" : "nuevos"}`, "Entra al final de esta vuelta.", `<button data-cancel="${idx}">Anular</button>`);
     if (c.loc !== "track") return card("pend", "🔧", c.loc === "pit" ? "En boxes" : "En el pit-lane", "");
     if (c.servePen && sess.flag === "green") {
@@ -3186,6 +3240,10 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     }
     const adv = c.advice && done - c.advice.lap <= 1 ? c.e.sets.find((x) => x.id === c.advice!.setId && x !== c.tyres && !x.returned) : undefined;
     if (adv) return card("stop", "🔴", `Parar ya con ${COMPOUNDS[adv.c].name.toLowerCase()} ${adv.laps ? "usados" : "nuevos"}`, `El estratega lo recomienda${c.adviceWhy ? `: ${esc(c.adviceWhy)}` : "."}`, `<button class="red" data-stop="${adv.id}">Parar</button>`);
+    // la parada programada: moverla una vuelta o anularla
+    const mover = (v: number, d: number, ok: boolean) => `<button data-mover="${v + d}" ${ok ? "" : "disabled"} aria-label="Una vuelta ${d < 0 ? "antes" : "después"}">${d < 0 ? "−1" : "+1"}</button>`;
+    const prog = c.pitAt && c.e.sets.find((x) => x.id === c.pitAt!.setId);
+    if (prog) return card("pend", "🟡", `Parada programada: vuelta ${c.pitAt!.lap}`, `${tyreHtml(prog.c)} ${COMPOUNDS[prog.c].name} ${prog.laps ? "usados" : "nuevos"}, dentro de ${Math.max(0, c.pitAt!.lap - done)} v. Para solo.`, `<div class="mw-mv">${mover(c.pitAt!.lap, -1, c.pitAt!.lap - 1 > done + 1)}${mover(c.pitAt!.lap, 1, c.pitAt!.lap + 1 < sess.laps)}<button data-cancel="${idx}">Anular</button></div>`);
     const curSt = c.plan.stints[c.stops], next = c.plan.stints[c.stops + 1];
     if (!next) {
       if (kind === "RACE" && sess.avgWater() < WET.si && !ruleSatisfied(c)) return card("stop", "⛔", "Falta usar otro compuesto de seco", `Hay que parar antes de la meta o te descalifican. Quedan ${left} v.`);
@@ -3194,7 +3252,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     const inLaps = (curSt?.endLap ?? done) - done;
     const pb = planBox(c);
     if (inLaps <= 0) return card("stop", "🔴", `Toca parar: ${COMPOUNDS[next.c].name.toLowerCase()}`, "Es la vuelta del plan.", pb ? `<button class="red" data-stop="${pb.set.id}">Parar</button>` : "");
-    return card("go", "🟢", "Seguir", `El plan es parar en la V${curSt.endLap} (dentro de ${inLaps} ${inLaps === 1 ? "vuelta" : "vueltas"}) a ${tyreHtml(next.c)} ${COMPOUNDS[next.c].name.toLowerCase()}.`);
+    return card("go", "🟢", "Seguir", `El plan es parar en la V${curSt.endLap} (dentro de ${inLaps} ${inLaps === 1 ? "vuelta" : "vueltas"}) a ${tyreHtml(next.c)} ${COMPOUNDS[next.c].name.toLowerCase()}.`, pb && inLaps > 1 ? `<div class="mw-mv">${mover(curSt.endLap, -1, inLaps > 2)}${mover(curSt.endLap, 1, curSt.endLap + 1 < sess.laps)}<button data-mover="${curSt.endLap}">Programar</button></div>` : "");
   }
   let muroCur = 0;
   function muroBody() {
@@ -3344,6 +3402,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
           const c = mine()[muroCur];
           if (!c || c.loc !== "track") return;
           c.pitRequest = b.dataset.stop!;
+          c.pitAt = undefined;
           buzz(HAPTIC.pit);
           if (c.pitRequest === PIT_DT || c.pitRequest === PIT_SG) {
             showToast(`⚖️ "${c.d.abrev}, entra para cumplir ${c.pitRequest === PIT_DT ? "Drive-Through" : "Stop-and-Go (10 s)"}."`, 3000);
@@ -3354,7 +3413,12 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
           }
           close();
         }));
-        el.querySelectorAll<HTMLButtonElement>("[data-cancel]").forEach((b) => (b.onclick = () => { buzz(HAPTIC.tap); const c = mine()[Number(b.dataset.cancel)]; c.pitRequest = null; ordenRadio(c, "anula"); draw(); updateSideBadges(); }));
+        el.querySelectorAll<HTMLButtonElement>("[data-cancel]").forEach((b) => (b.onclick = () => { buzz(HAPTIC.tap); const c = mine()[Number(b.dataset.cancel)]; c.pitRequest = null; c.pitAt = undefined; ordenRadio(c, "anula"); draw(); updateSideBadges(); }));
+        el.querySelectorAll<HTMLButtonElement>("[data-mover]").forEach((b) => (b.onclick = () => {
+          const c = mine()[muroCur], set = c.pitAt ? c.e.sets.find((x) => x.id === c.pitAt!.setId) : planBox(c)?.set;
+          if (set && c.loc === "track" && !c.pitRequest) programa(c, Number(b.dataset.mover), set);
+          draw(); updateSideBadges();
+        }));
         el.querySelectorAll<HTMLButtonElement>("[data-planb]").forEach((b) => (b.onclick = () => { buzz(HAPTIC.tap); const c = mine()[Number(b.dataset.planb)]; if (sess.activatePlanB(c)) showToast(`🅱️ ${c.d.abrev} pasa al plan B`, 2500); draw(); updateSideBadges(); }));
         el.querySelectorAll<HTMLButtonElement>("[data-plana]").forEach((b) => (b.onclick = () => { buzz(HAPTIC.tap); const c = mine()[Number(b.dataset.plana)]; sess.dismissPlanB(c); draw(); updateSideBadges(); }));
         el.querySelectorAll<HTMLElement>("[data-close]").forEach((b) => (b.onclick = () => close()));

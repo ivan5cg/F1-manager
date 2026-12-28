@@ -11,6 +11,7 @@ Cuando algo se termine, quítalo de aquí y anótalo en el plan correspondiente.
 - [ ] **Banco de circuitos más estable** (`tests/banco-*.test.ts`): con 2 semillas, cualquier cambio que mueva el azar de una
       carrera (una parada en otro sitio) saca el resultado del margen de ±35 % aunque la media no cambie. Baréin, tras el bloque 5:
       145 de media en las semillas 1-3 y 103 en las 1-6. Más semillas, o referencias de 6 y un margen acorde.
+      Hungaroring y Baréin ya van con 6 (28-12-2026, `seeds` en su ficha); faltan los demás.
 
 ## 3D · Calidad HD en móvil
 

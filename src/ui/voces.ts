@@ -747,7 +747,8 @@ export function createVoces(sess: Session) {
         if (!out.length && Math.random() < 0.6) push(line(c, /mojada/.test(e.text) && Math.random() < 0.7 ? "aguaSi" : "aguaNo"));
         break;
       case "abandono":
-        if (c?.player) push(line(c, "abandono", {}, true));
+        // (si lo ha retirado el equipo, no se disculpa ni se queja de la suerte)
+        if (c?.player && !c.retiring) push(line(c, "abandono", {}, true));
         break;
       case "limites":
         if (!c) break;
