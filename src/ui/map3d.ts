@@ -130,11 +130,12 @@ export function createMap3d(opt) {
 }
 
 export function crearMapaPorTandas(opt, cancelada = () => false) {
-  return porTandas(montarMapa(opt), cancelada);
+  return porTandas(montarMapa(opt), cancelada, opt.enPaddock);
 }
 
 function* montarMapa(opt) {
-const sess = opt.sess, track = sess.track;
+let sess = opt.sess;
+const track = sess.track;
 const aficion = aficiones[track.id] ?? [0x2f5fb0, 0xc8102e];
 const activar=pideTramos(track.id);
 const plan=activar&&track.id!=="monza"&&!!tramosCargados(track.id);
@@ -9360,6 +9361,26 @@ function prepSegOrbit() {
 
 terminado = true;
 return {
+  /** Pasar la escena del paddock a la sesión real. Las poses apuntan a coches
+   * concretos y las etiquetas tienen sus propios manejadores de repetición. */
+  conectarSesion(actual) {
+    if (!alive3d || ctxLost || renderer.getContext().isContextLost() || actual.sess.track !== track) return null;
+    const coches = actual.sess.cars;
+    if (coches.length !== sess.cars.length || sess.cars.some((c, i) => {
+      const otro = coches[i];
+      return c.id !== otro.id || c.player !== otro.player || c.team.id !== otro.team.id ||
+        c.d.nombre !== otro.d.nombre || c.d.abrev !== otro.d.abrev;
+    })) return null;
+    actual.labels.replaceChildren(...opt.labels.childNodes);
+    opt = { ...actual, canvas: glc, scale1a1: opt.scale1a1, env: opt.env };
+    sess = actual.sess;
+    pose.clear();
+    camFocusCar = rivalEnPlano = null;
+    remember();
+    applyLayers(opt.layers);
+    resize();
+    return glc;
+  },
   /** Antes de cada paso de la simulación: guarda dónde estaba cada coche, para interpolar y grabar a ≥10 Hz. */
   beforeStep() { remember(); recForce = true; recordFromSim(); },
   draw(dt, now) {

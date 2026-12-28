@@ -1,4 +1,5 @@
 import { cargarPaddock3d, precargarPiezas } from "./precarga3d";
+import { cancelarPrecargaSesion } from "./map3d/precargaSesion";
 import "./style.css";
 import "./salas/salas.css";
 import "../paddock/paddock.css";
@@ -247,7 +248,7 @@ function newSeason(slot: number, s: SeasonState) {
 }
 
 const nav: Nav = {
-  home() { startScreen(nav); window.scrollTo(0, 0); },
+  home() { cancelarPrecargaSesion(); startScreen(nav); window.scrollTo(0, 0); },
   open(slot: number) { activate(slot); enter(); },
   pickTeam(slot: number) { teamPickerScreen(nav, slot); },
   startReal(slot: number, team: string) {
@@ -269,6 +270,7 @@ const nav: Nav = {
     });
   },
   season() {
+    cancelarPrecargaSesion();
     const s = season;
     if (s?.gp) {
       void import("./grandPrix").then((m) => {
@@ -341,6 +343,7 @@ const nav: Nav = {
     void import("./scenarios").then((m) => m.scenariosScreen({ home: () => { useSeason(season); nav.home(); } }));
   },
   simulate(kind: SessionKind) {
+    cancelarPrecargaSesion();
     const s = season!;
     // en simulación directa el estratega elige automáticamente sin forzar la reunión
     const st = s.weekend!;

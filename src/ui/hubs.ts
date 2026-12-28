@@ -1,4 +1,5 @@
 import { cargarPaddock3d } from "./precarga3d";
+import { prepararSesion3d } from "./map3d/precargaSesion";
 import { reaccionDe, type ResultadoPropio } from "../paddock/reacciones";
 import type { SessionSnapshot } from "../sim/snapshot";
 import { TEAMS, BASE_TEAMS, BASE_TEAMS_2027, ATR_2026, CIRCUITS, ROUNDS, DRIVERS, getTrack, calendarOf, ensureAeroPkgs, CALENDARS, CALENDARIO_2027, person, useSeason, circuitOf } from "./data";
@@ -394,6 +395,9 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
   const heroClock = next ? wk.when(next).clock : 14 * 60;
   const heroGloom = Math.min(1, (outlook.find((o) => o.kind === next)?.rain ?? 0) * 1.2);
   const nextOl = next ? outlook.find((o) => o.kind === next) : undefined;
+  const preparar = () => {
+    if (next && !pending && s.weekend === st && wk.nextKind() === next) prepararSesion3d(wk, next, loadPrefs());
+  };
 
   const abrirPaddock3d = () => {
     const luz = lightAt(heroClock);
@@ -448,6 +452,7 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
       .then((m) => {
         try { sessionStorage.removeItem("pdk_chunk_reload"); } catch { /* noop */ }
         return m.abrirPruebaPaddock({
+        onPaddockListo: preparar,
         equipos: TEAMS.map((t) => ({ id: t.id, nombre: t.nombre, color: t.color, librea: t.librea, color2: t.librea?.color2 })),
         equipoJugador: s.playerTeam,
         jefeJugador: jefeJugador.nombre,
@@ -667,9 +672,14 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
   refreshHub();
 
   setBack(() => (s.gp ? nav.home() : nav.season()));
+  preparar();
   $("#back").onclick = () => (s.gp ? nav.home() : nav.season());
   $("#wk-pdk3d").onclick = abrirPaddock3d;
-  const wkAj = document.getElementById("wk-aj"); if (wkAj) wkAj.onclick = () => abrirAjustes(() => { if ((loadPrefs().paddock ?? "3d") === "3d" && hayWebGL2()) abrirPaddock3d(); else refreshHub(); });
+  const wkAj = document.getElementById("wk-aj");
+  if (wkAj) wkAj.onclick = () => abrirAjustes(() => {
+    if ((loadPrefs().paddock ?? "3d") === "3d" && hayWebGL2()) abrirPaddock3d();
+    else { refreshHub(); preparar(); }
+  });
   if (next && pending) $("#resume").onclick = () => nav.session(pending.kind, pending);
   else if (next) {
     $("#play").onclick = () => nav.session(next);

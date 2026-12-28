@@ -1,4 +1,5 @@
 import { precargarPiezas } from "./precarga3d";
+import { cancelarPrecargaSesion, tomarPrecargaSesion } from "./map3d/precargaSesion";
 import { $, esc, fmtLap, fmtStep, fmtStepRange, fmtClock, tyreHtml, setLabel, sheet, dirName, lifeLeft, wearColor, groupSets, keepAwake, setBack, closeTopSheet, closeAllSheets, anySheetOpen, haptic, HAPTIC, confirmSheet } from "./common";
 import { setLastPhotos, type Photo } from "./photos";
 import { CIRCUITS } from "./data";
@@ -60,6 +61,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
   const race = isRaceKind(kind);
   const quali = isQualiKind(kind);
   const prefs = loadPrefs();
+  if (!prefs.mapa3d || snap || scn) cancelarPrecargaSesion();
   sess.autoFight = prefs.pelea !== false;
   let speed = race ? prefs.velCarrera : prefs.velSesion;
   let paused = true;
@@ -827,22 +829,10 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       aviso.hidden = false;
       try {
         abre3d = performance.now();
-        void precargarPiezas("kit");
-        const mod = await import("./map3d");
-        if (ended) return;
-        const env = await mod.loadTrackEnv(track.id);
-        if (ended) return;
-        // El lienzo ocupa ya su sitio, para coger su tamaño, pero transparente: debajo se sigue viendo el 2D.
-        $("#map3d").classList.add("preparando");
-        $("#map3d").hidden = false;
-        drawMap();
-        // Pintar el 2D antes de pedir el contexto WebGL.
-        await new Promise<void>(r => requestAnimationFrame(() => setTimeout(r, 0)));
-        if (ended) return;
         ctxLost3d = false;
-        const mapa = await mod.crearMapaPorTandas({
+        const opciones = {
           fase,
-          canvas: $<HTMLCanvasElement>("#map3d"), labels: $("#lbl3d"), box: document.querySelector<HTMLElement>(".mapbox")!, sess, env,
+          canvas: $<HTMLCanvasElement>("#map3d"), labels: $("#lbl3d"), box: document.querySelector<HTMLElement>(".mapbox")!, sess,
           mine, selId: () => selId,
           alpha: () => (paused ? 1 : Math.min(1, leftover / sess.dt)),
           paused: () => paused, speed: () => (ff ? FF_SPEED : speed), quality: prefs.calidad3d, hd: !!prefs.hd3d,
@@ -860,13 +850,40 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
             clearTimeout(ctxLostTimer);
           },
           ghosts: () => mine().flatMap((c) => { const gh = ghosts.get(c.id); const sNow = c.s + (paused ? 0 : c.v * leftover); return gh ? [{ s: sNow - metersBack(sNow, gh.loss), text: `${c.d.abrev} P${gh.pos}`, color: c.team.color }] : []; }),
-        }, () => ended);
-        if (!mapa) return;
-        if (ended) { mapa.dispose(); return; }
-        m3 = mapa;
-        fase("Ajustando la iluminación");
-        await mapa.warmUp();
-        if (ended || m3 !== mapa) return;
+        };
+        const preparado = await tomarPrecargaSesion(wk.st, kind, prefs, fase);
+        if (ended) { preparado?.dispose(); return; }
+        const lienzo = preparado?.conectarSesion(opciones);
+        if (preparado && lienzo) {
+          // Conservar el contexto WebGL. Copiar solo los píxeles obligaría
+          // a volver a compilar los materiales al mover la cámara.
+          lienzo.id = "map3d";
+          lienzo.setAttribute("aria-label", "Mapa 3D");
+          bindMap3dInput(lienzo);
+          opciones.canvas.replaceWith(lienzo);
+          m3 = preparado;
+          preparado.draw(0, performance.now());
+        } else {
+          preparado?.dispose();
+          void precargarPiezas("kit");
+          const mod = await import("./map3d");
+          if (ended) return;
+          const env = await mod.loadTrackEnv(track.id);
+          if (ended) return;
+          opciones.canvas.classList.add("preparando");
+          opciones.canvas.hidden = false;
+          drawMap();
+          // Pintar el 2D antes de pedir el contexto WebGL.
+          await new Promise<void>(r => requestAnimationFrame(() => setTimeout(r, 0)));
+          if (ended) return;
+          const mapa = await mod.crearMapaPorTandas({ ...opciones, env }, () => ended);
+          if (!mapa) return;
+          if (ended) { mapa.dispose(); return; }
+          m3 = mapa;
+          fase("Ajustando la iluminación");
+          await mapa.warmUp();
+          if (ended || m3 !== mapa) return;
+        }
       } catch (err) {
         if (ended) return;
         console.error(err);
@@ -3881,6 +3898,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
   /** Suelta todo lo que la pantalla tiene enganchado (al terminar o al salir). */
   function cleanup() {
     ended = true;
+    cancelarPrecargaSesion();
     cancelIdleSave();
     clearTimeout(ctxLostTimer);
     document.removeEventListener("visibilitychange", onHide);
