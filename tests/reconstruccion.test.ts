@@ -1,3 +1,4 @@
+import { ejeInterior } from "../src/ui/map3d/boxes";
 import { test } from "node:test";
 import { cotaPeralte } from "../src/ui/geometriaVisual";
 import assert from "node:assert/strict";
@@ -373,4 +374,32 @@ test("el índice por franjas dice lo mismo que recorrer el contorno entero de la
     if(bien)si++;
   }
   assert.ok(si>800&&si<3600,"puntos dentro y fuera: "+si);
+});
+
+test("Miami y Yeda salen por dentro de T1 sin atravesar las defensas medidas", () => {
+  for (const [id, vertice] of [["miami", 260], ["jeddah", 452]] as const) {
+    const pista = buildTrack(leer(`data/circuitos/${id}.json`));
+    const tramos = Object.values(registro(id)).map(crearTramo);
+    const off = tramos.find(t => t.desplazamientoBoxes)?.desplazamientoBoxes;
+    const T = buildTrackData(pista, id, leer(`public/assets/env-tracks/${id}.json`), off,
+      intervalos(tramos, id, pista.xs.length, pista.ds).lista);
+    assert.ok(T.hasRealPit && T.pitInterior);
+    const eje = ejeInterior(T, pista);
+    const fin = pista.pit.exit + T.pitExitExt;
+    assert.ok(fin > vertice + 25);
+    const q = sampleTrack(T, fin, {}), [x, z] = eje.at(-1)!;
+    assert.ok(Math.hypot(x - q.x, z - q.z) < .01, id);
+    const p = sampleTrack(T, vertice, {});
+    const dist = eje.map(([x, z]) => Math.hypot(x - p.x, z - p.z));
+    const [u, v] = eje[dist.indexOf(Math.min(...dist))];
+    assert.ok(((u - p.x) * p.rx + (v - p.z) * p.rz) * T.PS > 12, id);
+    const defensas = tramos.flatMap(t => t.vallado);
+    for (const [x, z] of eje.slice(-120)) for (const linea of defensas) {
+      for (let k = 1; k < linea.length; k++) {
+        const [a, b] = linea[k - 1], dx = linea[k][0] - a, dy = linea[k][1] - b;
+        const f = Math.max(0, Math.min(1, ((x - a) * dx + (-z - b) * dy) / (dx * dx + dy * dy || 1)));
+        assert.ok(Math.hypot(x - a - f * dx, -z - b - f * dy) > 3.5, id);
+      }
+    }
+  }
 });

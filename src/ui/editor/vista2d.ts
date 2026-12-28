@@ -1,3 +1,4 @@
+import { salidaInterior } from "../salidaBoxes";
 import type { Track } from "../../sim/track";
 import type { TrackVisualGeoref, TrackVisualProfile } from "../trackVisualsSchema";
 import { detectarCurvas, fuentesFondoPara, GEOREF_BASE, type CurvaEditor, type FuenteFondo2D } from "./datosCircuitosEditor";
@@ -814,9 +815,33 @@ export class Vista2DEditor {
       const ps = this.track.def.boxes.lado === "izquierda" ? -1 : 1;
       const sEnt = mod(this.track.pit.entry - (this.perfil.pitEntryLead ?? 0), L);
       const sSal = mod(this.track.pit.exit + (this.perfil.pitExitExtend ?? 0), L);
-      this.trazarBanda(sEnt, sSal, ps, 2.2, 7.5, "rgba(244,114,182,0.28)", "#f472b6");
+      const curva = this.perfil.pitInterior;
+      const sep = this.track.def.id === "jeddah" ? 2.9 : 2.15;
+      if (curva) {
+        const ctx = this.ctx;
+        ctx.save();
+        ctx.beginPath();
+        const largo = mod(curva[0] - sEnt, L);
+        for (let d = 0; d < largo; d += 3) {
+          const p = this.muestrear(sEnt + d), f = Math.min(1, d / (this.perfil.pitRampIn ?? 72));
+          const lat = ps * sep * p.hw * f * f * (3 - 2 * f);
+          ctx.lineTo(...this.worldToScreen(p.x + p.rx * lat, p.y + p.ry * lat));
+        }
+        for (const [x, y] of salidaInterior(curva, sSal, ps, sep, s => this.muestrear(s))) ctx.lineTo(...this.worldToScreen(x, y));
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = "#f472b6";
+        ctx.stroke();
+        ctx.restore();
+      } else this.trazarBanda(sEnt, sSal, ps, 2.2, 7.5, "rgba(244,114,182,0.28)", "#f472b6");
       const pbr = this.perfil.pitBoxRange;
       if (pbr) {
+        if (this.capaActiva === "boxes") {
+          const [a, b] = this.perfil.pitLimites ?? [32, 32];
+          for (const s of [pbr[0] - a, pbr[1] + b]) {
+            const lat = this.muestrear(s).hw * ((this.track.def.boxes.invertido ? 4.75 : sep) - 1);
+            this.trazarBanda(s - 1, s + 1, ps, lat - 4, lat + 4, "#fde047", "#fef9c3");
+          }
+        }
         this.trazarBanda(mod(pbr[0], L), mod(pbr[1], L), ps, 8.5, 19, "rgba(244,114,182,0.45)", "#f9a8d4");
       }
     }

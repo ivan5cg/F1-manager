@@ -9,7 +9,7 @@ import type { SessionKind } from "../src/sim/session";
 import { buildTrackData } from "../src/ui/map3d/trazado";
 import { getTrackVisual } from "../src/ui/trackVisuals";
 import { avanceSonido, empujadores, enGatos, estadoGato, mecanicos, mecanicosGaraje, ruedaEn, semaforo, sinMorro, tiemposParada } from "../src/ui/map3d/parada";
-import { PasoBoxes, T_ESPERA, alzaCalle, calleSintetica, crearRecorrido, distanciaCalle, duracion, enPlan, esperaLibre, estadoSemaforoSalida, parcFermeActivo, planLlegada, planSalida, plazasParcFerme, puntoDe, recorridoDe, seguir, top3ParcFerme } from "../src/ui/map3d/boxes";
+import { PasoBoxes, T_ESPERA, alzaCalle, calleSintetica, crearRecorrido, cuandoPasa, distanciaCalle, duracion, enPlan, esperaLibre, estadoSemaforoSalida, parcFermeActivo, planLlegada, planSalida, plazasParcFerme, puntoDe, recorridoDe, seguir, top3ParcFerme } from "../src/ui/map3d/boxes";
 
 const IDS = Object.keys(CIRCUITS), N = TEAMS.length;
 /** Circuito con la calle paralela a la recta (sin el carril de OSM, que se descarga con el juego). */
@@ -68,6 +68,11 @@ test("los planes cumplen los tiempos sin aceleraciones imposibles", () => {
     const { paso, sess, R, track } = monta(id), total = track.pit.laneLength / track.pit.limit;
     for (const c of [sess.cars[0], sess.cars.at(-1)]) {
       const dC = paso.cajon(c.team.id), T = sess.tiempoCajon(c), l = planLlegada(paso.M, dC, T, 1, Math.min(R.dEntrada - 300, -10)), s = planSalida(paso.M, dC, total - T, 1);
+      assert.ok(l.linea <= R.lineaEntrada && s.linea >= R.lineaSalida, id);
+      for (const [plan, linea] of [[l.plan, R.lineaEntrada], [s.plan, R.lineaSalida]] as const) {
+        const v = enPlan(plan, cuandoPasa(plan, linea)).v;
+        assert.ok(v <= track.pit.limit + .01, `${id} cruza a ${v * 3.6} km/h`);
+      }
       assert.ok(Math.abs(enPlan(l.plan, 1e9).d - dC) < 1e-3 && l.plan.v.at(-1) === 0, `${id}: para en su cajón`);
       assert.ok(l.desvio < 1.6 && l.desvio > -0.05, `${id} ${c.team.id}: llega ${l.desvio.toFixed(2)} s tarde`);
       assert.ok(Math.abs(s.desvio) < 2.2, `${id} ${c.team.id}: vuelve a la pista con ${s.desvio.toFixed(2)} s`);

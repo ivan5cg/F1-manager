@@ -279,6 +279,11 @@ float cloudS = climaPista.g;
   #else
     // De cerca, una línea de 12 cm a 10 cm del borde (el carril mide 1,1 medias pistas). De lejos, más gorda para que se vea.
     float aaBorde = clamp(.5 * px, .012, .15);
+    // Dos bandas de goma en la calle rápida. La textura del asfalto rompe la uniformidad.
+    float transversal = a * .55 * vWidth;
+    float goma = 1. - smoothstep(.08, .32 + aaBorde, abs(transversal - .82));
+    col *= 1. - goma * detFade * (.08 + .13 * d1r);
+    rough -= .06 * goma * detFade;
     float pEdge = mix(smoothstep(0.88, 0.92, a), 1. - smoothstep(.06, .06 + aaBorde, abs((1. - a) * .55 * vWidth - .16)), uDetail);
     col = mix(col, SR(vec3(0.88)), pEdge * (0.3 + 0.55 * uDetail));
   #endif

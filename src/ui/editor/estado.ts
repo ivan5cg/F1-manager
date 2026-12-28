@@ -521,6 +521,8 @@ export function resumenCambios(base: TrackVisualProfile, actual: TrackVisualProf
     { clave: "pitExitExtend", nombre: "Prolongación salida pit-lane" },
     { clave: "pitRampIn", nombre: "Rampa entrada boxes" },
     { clave: "pitRampOut", nombre: "Rampa salida boxes" },
+    { clave: "pitLimites", nombre: "Líneas de limitación" },
+    { clave: "pitInterior", nombre: "Salida por el interior" },
     { clave: "pitBoxRange", nombre: "Tramo edificio de boxes" },
     { clave: "useOsmPit", nombre: "Polilínea OSM de boxes" },
     { clave: "ignoreOsmGradas", nombre: "Ignorar gradas OSM" },

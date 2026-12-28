@@ -1,6 +1,7 @@
 // Paso por boxes en 3D: por dónde va el coche (recorrido), a qué velocidad (planes) y en qué fase está (PasoBoxes).
 // Solo dibujo: la simulación marca los instantes y aquí se decide cómo se ve. No usa three.js ni la escena, así que
 // se prueba entero en Node (tests/boxes-3d.test.ts). El formato del recorrido, en docs/RECORRIDO-BOXES.md.
+import { salidaInterior } from "../salidaBoxes";
 import { repartoBoxes } from "../../sim/cajones";
 import { cotaPeralte } from "../geometriaVisual";
 import { LADO_PISTA, arrAt, lateralDe, pitCocheOf, pitCorridoOf, pitDesnivelOf, pitLadoOf, sampleTrack } from "./trazado";
@@ -51,7 +52,22 @@ export interface Recorrido {
   anclas: [number, number][];
 }
 
-/** Calle paralela a la recta, para los circuitos sin carril de OSM. */
+/** Carril hasta los garajes y arco independiente hasta la reincorporación. */
+export function ejeInterior(T: any, track: any): number[][] {
+  const inicio = T.pitInterior[0], fin = track.pit.exit + T.pitExitExt;
+  const muestra = (s: number) => {
+    const o = sampleTrack(T, s, {});
+    return { x: o.x, y: -o.z, tx: o.tx, ty: -o.tz, rx: o.rx, ry: -o.rz, hw: T.W_REAL * arrAt(T, T.wr, s) };
+  };
+  const pts: number[][] = [];
+  for (let s = track.pit.entry - T.pitLead; s < T.L + inicio; s += PASO) {
+    const p = muestra(s), lat = T.PS * T.pitOff * p.hw * sstep(0, T.pitRampIn, s - track.pit.entry + T.pitLead);
+    pts.push([p.x + p.rx * lat, -p.y - p.ry * lat]);
+  }
+  for (const [x, y] of salidaInterior(T.pitInterior, fin, T.PS, T.pitOff, muestra)) pts.push([x, -y]);
+  return pts;
+}
+
 export function calleSintetica(T: any, track: any): PuntoCalle[] {
   const o: any = {}, ini = track.pit.entry - (T.pitLead ?? 0);
   const fin = T.pitTunnel ? T.pitTunnel.sMerge : track.pit.exit + (T.pitExitExt ?? 0);
@@ -209,10 +225,10 @@ export function crearRecorrido(T: any, track: any, calle: PuntoCalle[], defensas
   const base = R.sIni, abs = (s: number) => base + mod(s - base, T.L);
   const sA = abs(track.pit.entry + T.pitBoxA), sB = abs(track.pit.entry + T.pitBoxB);
   R.dA = dDeNodo(sA); R.dB = dDeNodo(sB);
-  // El ensanche de los garajes (pitBoxRampOf) se prolonga 32 m por cada extremo.
-  // Las líneas van ahí, dentro del carril, aunque la incorporación a pista quede mucho más lejos.
-  R.lineaEntrada = dDeNodo(Math.max(s0, sA - 32));
-  R.lineaSalida = dDeNodo(Math.min(s1, sB + 32));
+  // Sin referencias propias usamos los extremos del ensanche de los garajes.
+  const [antes, despues] = T.pitLimites ?? [32, 32];
+  R.lineaEntrada = dDeNodo(Math.max(s0, sA - antes));
+  R.lineaSalida = dDeNodo(Math.min(s1, sB + despues));
   R.cajon = Math.max(LAT_CAJON, 4.6 / (W * nodo(R, R.wr, (R.dA + R.dB) / 2)));
   // metro de pista → recorrido: exacto en los extremos y en los garajes, y proporcional en medio (el carril puede
   // rodear una horquilla y proyectar cada metro lo dejaría parado)
@@ -357,11 +373,14 @@ function raiz(f: (x: number) => number, a: number, b: number): number {
 }
 
 /** Lo que hay que saber del circuito para resolver las velocidades: v(s) de la simulación y el límite de la calle. */
-export interface Marcha { R: Recorrido; vPista: (s: number) => number; limite: number }
+export interface Marcha { R: Recorrido; vPista: (s: number) => number; limite: number; limiteSenal: number }
 const enCalle = (M: Marcha, d: number, k: number) => {
   // en la pista, lo que hace la simulación; en la calle, lo que dejen las curvas
   const { R } = M, pista = d <= Math.max(R.dEntrada, PREVIO) || d >= R.largo - R.posterior / 2;
-  return Math.min(pista ? k * M.vPista(pistaDe(R, d)) : 95, d > 0 && d < R.largo ? nodo(R, R.tope, d) : 200);
+  // Los dos nodos que encierran cada línea respetan el valor de la señal, incluso cuando
+  // el reparto de tiempos de la simulación necesita otro crucero delante de los garajes.
+  const enLinea = Math.abs(d - R.lineaEntrada) <= PASO || Math.abs(d - R.lineaSalida) <= PASO;
+  return Math.min(enLinea ? M.limiteSenal : 200, pista ? k * M.vPista(pistaDe(R, d)) : 95, d > 0 && d < R.largo ? nodo(R, R.tope, d) : 200);
 };
 /** Velocidad de la simulación, medida sobre el recorrido. */
 const vSim = (M: Marcha, d: number, k: number) => Math.max(8, k * M.vPista(simuladoDe(M.R, d))) * escalaDe(M.R, d);
@@ -381,7 +400,7 @@ export function planLlegada(M: Marcha, dFin: number, T: number, k: number, d0: n
   const t0 = ts[0], v = v0 ?? k * M.vPista(pistaDe(R, d0));
   const haz = (linea: number, crucero: number) => crearPlan(d0, v, dFin, 0,
     (d) => (d < linea ? enCalle(M, d, k) : Math.min(crucero, enCalle(M, d, k))), (x) => (x < crucero - 0.01 ? FRENADA_CAJON : frena(x)));
-  const objetivo = T - t0, tarde = Math.max(R.dEntrada + 5, Math.min(R.dA - 12, dFin - 30)), pronto = Math.max(d0 + 5, R.dEntrada - 40);
+  const objetivo = T - t0, tarde = Math.max(d0 + 5, Math.min(R.lineaEntrada, R.dA - 12, dFin - 30)), pronto = Math.max(d0 + 5, R.dEntrada - 40);
   let linea = raiz((x) => objetivo - duracion(haz(x, M.limite)), pronto, tarde), crucero = M.limite;
   let plan = haz(linea, crucero);
   if (Math.abs(duracion(plan) - objetivo) > 0.03) {
@@ -407,7 +426,7 @@ export function planSalida(M: Marcha, d0: number, T: number, k: number, rampa?: 
   let tSim = T;
   for (let d = R.dSalida; d < fin; d += PASO) tSim += PASO / vSim(M, d + PASO / 2, k);
   const haz = (linea: number, crucero: number) => crearPlan(d0, 0, fin, 200, (d) => Math.min(rampa && d < rampa.d ? rampa.v : 200, d < linea ? crucero : 200, enCalle(M, d, k)));
-  const pronto = Math.max(d0 + 5, R.dB + 6), tarde = Math.max(pronto + 1, R.dSalida + 20);
+  const pronto = Math.max(d0 + 5, R.lineaSalida), tarde = Math.max(pronto + 1, R.dSalida + 20);
   let linea = raiz((x) => duracion(haz(x, M.limite)) - tSim, pronto, tarde), crucero = M.limite, plan = haz(linea, crucero);
   if (duracion(plan) < tSim - 0.03) {
     crucero = raiz((c) => tSim - duracion(haz(linea, c)), M.limite * 0.35, M.limite);
@@ -482,7 +501,7 @@ export class PasoBoxes {
     const { track, T } = o;
     const { pit } = track, len = T.L - pit.entry + pit.exit;
     // delante de los garajes, la velocidad con la que la simulación reparte el tiempo (el límite, en casi todos)
-    this.M = { R: o.R, limite: pit.zona ? repartoBoxes(pit.zona, len, pit.laneLength / pit.limit, pit.limit).v : pit.limit, vPista: (s) => arrAt(T, track.vref, s) };
+    this.M = { R: o.R, limiteSenal: pit.limit, limite: pit.zona ? repartoBoxes(pit.zona, len, pit.laneLength / pit.limit, pit.limit).v : pit.limit, vPista: (s) => arrAt(T, track.vref, s) };
     this.largoCajon = clamp(o.hueco * 0.85, 15, 24);
   }
   /** Metro del recorrido del cajón de un equipo. */
@@ -1010,7 +1029,7 @@ export class PasoBoxes {
   }
   /** Vuelta lenta hasta el garaje o la plaza de Parc Fermé. Los que llegarían pegados a otro van un poco más despacio. */
   private planRegreso(id: number, d0: number, v0: number, dFin: number, w0: number): Marchada {
-    const { R } = this.o, linea = (R.dEntrada + R.dA) / 2, paso = 4;
+    const { R } = this.o, linea = R.lineaEntrada, paso = 4;
     // levanta el pie poco a poco, pero en las curvas va como un coche de calle rápido
     const ritmo = (d: number, f: number) => Math.min(Math.max(46 * f, v0 - 0.06 * (d - d0)), Math.max(0.62 * f, 1 - (d - d0) / 700) * this.M.vPista(pistaDe(R, d)));
     const vuelta = R.largo + R.L - (R.sFin - R.sIni);
