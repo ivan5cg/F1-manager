@@ -326,7 +326,7 @@ const nav: Nav = {
   session(kind: SessionKind, snap?: SessionSnapshot) {
     const s = season!;
     // antes de la carrera, la reunión de estrategia en el hospitality (PLAN-PADDOCK-GP.md, fase 1)
-    if (!snap && kind === "RACE" && !s.gp && !loadPrefs().modoRapido && necesitaReunion(s)) { void import("./reunion").then((m) => m.abrirReunion(s, () => nav.session(kind), () => nav.weekend())); return; }
+    if (!snap && kind === "RACE" && !loadPrefs().modoRapido && necesitaReunion(s)) { void import("./reunion").then((m) => m.abrirReunion(s, () => nav.session(kind), () => nav.weekend())); return; }
     // al retomar una sesión a medias, el fin de semana es el de la instantánea (neumáticos ya usados, etc.)
     if (snap) s.weekend = snap.weekend;
     const st = s.weekend!;

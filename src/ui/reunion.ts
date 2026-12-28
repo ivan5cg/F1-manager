@@ -4,8 +4,8 @@
 //   Tiempo: la previsión para la carrera por tramos y el radar.
 // Sale ya con lo que recomienda el estratega: si te vale, es un toque. La lógica está en src/sim/reunion.ts.
 //
-// Se abre sola antes de la carrera, se empiece o se simule (main.ts, nav.session y nav.simulate). «Que decida el equipo»
-// la salta: el equipo elige en la parrilla, sin compromiso, plan B ni órdenes.
+// Se abre sola al ir a la carrera, también en el gran premio suelto (main.ts, nav.session). Al simularla sin correrla, no,
+// ni con el modo rápido. «Saltar» deja que elija el equipo en la parrilla, sin compromiso, plan B ni órdenes.
 import { CIRCUITS, DRIVERS, TEAMS, getTrack } from "./data";
 import { esc, setBack, confirmSheet, sheet, tyreHtml, haptic, HAPTIC } from "./common";
 import { saveSeason, loadPrefs } from "./store";
