@@ -278,6 +278,7 @@
       3450
     ]
   ],
+  "pitLimites": [58, 40],
   "pitBoxRange": [
     4665,
     200

@@ -17,8 +17,9 @@ El juego los tenía a la izquierda de la recta. En la foto están a la derecha, 
 | Entrada | Por la derecha: una línea separa el carril en 4925 m y la isla empieza en 4977 m | Por la derecha. El carril se separa en 4921 m; la simulación sigue entrando en 4865 m |
 | Garajes | Desde unos 5135 m hasta el final de la recta | De 5065 a 195 m, sin cambios |
 | Túnel | Baja por la derecha pasada la recta, cruza bajo la curva 1 y reaparece a la izquierda | Baja en 226–249 m, cruza bajo la pista y sale en 329–352 m |
-| Unión con la pista | Por la izquierda, en 620 m | Por la izquierda, en 445 m |
+| Unión con la pista | Por la izquierda, en 620 m | Por la izquierda, en 620 m |
 
+- Tras el túnel, el carril se abre 6,5 m para pasar por detrás de la defensa y vuelve a pista en los últimos 57 m. La simulación conserva los tiempos anteriores.
 - **El túnel cruza de verdad.** Es `pitTunnel.cruce` en `data/visuales/yasmarina.json`: los metros entre los que el carril pasa de un lado al otro. Bajo la calzada va siempre a más de 1,9 m de profundidad, y lo comprueba un test.
 - **Simulación**: `boxes.lado` es «derecha» y hay un campo nuevo, `boxes.ladoSalida`, «izquierda». Los coches se colocan a la derecha antes de entrar y salen por la izquierda.
 - **Los resultados de Yas Marina cambian con la misma semilla**, pero la media casi no se mueve:

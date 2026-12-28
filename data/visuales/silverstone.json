@@ -286,6 +286,7 @@
       "type": "tyres"
     }
   ],
+  "pitLimites": [86, 14],
   "pitBoxRange": [
     5880,
     218

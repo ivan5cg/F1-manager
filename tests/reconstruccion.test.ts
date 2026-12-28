@@ -1,4 +1,4 @@
-import { ejeInterior } from "../src/ui/map3d/boxes";
+import { ejeInterior, calleSintetica, crearRecorrido, puntoDe } from "../src/ui/map3d/boxes";
 import { test } from "node:test";
 import { cotaPeralte } from "../src/ui/geometriaVisual";
 import assert from "node:assert/strict";
@@ -400,6 +400,25 @@ test("Miami y Yeda salen por dentro de T1 sin atravesar las defensas medidas", (
         const f = Math.max(0, Math.min(1, ((x - a) * dx + (-z - b) * dy) / (dx * dx + dy * dy || 1)));
         assert.ok(Math.hypot(x - a - f * dx, -z - b - f * dy) > 3.5, id);
       }
+    }
+  }
+});
+
+test("Yas Marina pasa por detrás de la defensa tras el túnel hasta la incorporación", () => {
+  const id = "yasmarina", pista = buildTrack(leer(`data/circuitos/${id}.json`));
+  const tramos = Object.values(registro(id)).map(crearTramo);
+  const T = buildTrackData(pista, id, leer(`public/assets/env-tracks/${id}.json`),
+    tramos.find(t => t.desplazamientoBoxes)?.desplazamientoBoxes, intervalos(tramos, id, pista.xs.length, pista.ds).lista);
+  const defensas = tramos.flatMap(t => t.vallado.flatMap(l => l.slice(1).map(([x, y], i) => [l[i][0], -l[i][1], x, -y])));
+  const R = crearRecorrido(T, pista, calleSintetica(T, pista), defensas);
+  assert.ok(Math.abs(R.sFin - R.posterior - T.L - 620) < 1);
+  for (let d = R.dB; d < R.largo; d++) {
+    const q = puntoDe(R, d, R.W, {}), s = q.s - T.L;
+    if (s < 400 || s > 620) continue;
+    for (const [x, z, u, v] of defensas) {
+      const dx = u - x, dz = v - z;
+      const f = Math.max(0, Math.min(1, ((q.x - x) * dx + (q.z - z) * dz) / (dx * dx + dz * dz || 1)));
+      assert.ok(Math.hypot(q.x - x - f * dx, q.z - z - f * dz) > 3.2, `defensa en el metro ${s}`);
     }
   }
 });

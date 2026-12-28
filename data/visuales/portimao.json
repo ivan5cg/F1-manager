@@ -276,6 +276,7 @@
       "angle": -5
     }
   ],
+  "pitLimites": [52, 24],
   "pitBoxRange": [
     4355,
     195

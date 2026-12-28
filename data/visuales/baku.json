@@ -264,6 +264,7 @@
       "type": "tecpro"
     }
   ],
+  "pitLimites": [48, 15],
   "pitBoxRange": [
     5725,
     115

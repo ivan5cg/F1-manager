@@ -53,7 +53,7 @@ import { HD } from "./map3d/hd/circuitos";
 import { BIOMES, F1_TRACK_ADS, drawF1AdPanel, hash2, vnoise, detailTex, blur } from "./map3d/biomas";
 import { GLSL_NOISE, createRibbonMatFactory, DOF_SHADER, GRADE_SHADER } from "./map3d/shaders";
 import { RUEDAS, T_SALEN, T_VUELVEN, avanceSonido, empujadores, enGatos, estadoGato, mecanicos, mecanicosGaraje, ruedaEn, semaforo, sinMorro, tiemposParada } from "./map3d/parada";
-import { PasoBoxes, T_ESPERA, alzaCalle, ejeInterior, calleReal, calleSintetica, crearRecorrido, distanciaCalle, estadoSemaforoSalida, parcFermeActivo, plazasParcFerme, proyectado, puntoDe, top3ParcFerme } from "./map3d/boxes";
+import { PasoBoxes, T_ESPERA, alzaCalle, ejeInterior, calleReal, calleSintetica, crearRecorrido, distanciaCalle, estadoSemaforoSalida, parcFermeActivo, plazasParcFerme, planoBoxes, proyectado, puntoDe, top3ParcFerme } from "./map3d/boxes";
 import { crearCartelParcFerme, crearGeometriaCarrito, crearGeometriaEquipoGaraje, crearGeometriaLucesSalida, crearGeometriaMecanico, crearGeometriaPistola, crearGeometriaPizarra, crearGeometriaSemaforoSalida, crearMaterialLucesSalida, crearMaterialMecanico, crearPantallaTelemetriaGaraje, crearSenalPit, poseDeMecanico } from "./map3d/mecanico3d";
 import { equipacionDe } from "../paddock/equipaciones";
 import { Paralelos } from "./map3d/paralelos";
@@ -7687,7 +7687,7 @@ function updateCamera(dt, now) {
       camSnap = true;
     } else if (editorCam.mode === "boxes") {
       const visNow = getTrackVisual(track.id);
-      const pbr = visNow.pitBoxRange;
+      const pbr = visNow.pitBoxVisual ?? visNow.pitBoxRange;
       const sMid = pbr ? (pbr[0] <= pbr[1] ? (pbr[0] + pbr[1]) * 0.5 : mod(pbr[0] + mod(pbr[1] - pbr[0], T.L) * 0.5, T.L)) : mod(track.pit.entry + (T.pitBoxA + T.pitBoxB) * 0.5, T.L);
       const q = sample(sMid, _tq);
       const sideSign = T.PS * (T.pitInv ? -1 : 1);
@@ -9487,6 +9487,9 @@ return {
     if (opt.scale1a1) { curW = W_REAL; curVisualW = W_REAL; }
     camSnap = true;
     busyUntil = performance.now() + 300;
+  },
+  getEditorPit() {
+    return planoBoxes(trazaBoxes(world.realPit), T.cx, T.cy);
   },
   setEditorLayerVisibility(visMap) {
     editorLayers = { ...(visMap || {}) };

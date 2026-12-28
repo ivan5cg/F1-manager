@@ -138,6 +138,8 @@ export interface TrackPitTunnel {
   s1: number;
   /** Distancia s (m) en la que el carril de salida termina de reincorporarse a la pista. */
   sMerge: number;
+  /** Desde qué metro, hasta cuál y cuánto se abre el carril tras el túnel (m). */
+  apertura?: [number, number, number];
   /** Entre qué metros pasa por debajo de la pista, de los boxes al lado contrario. Sin él, el carril no cambia de lado. */
   cruce?: [number, number];
   /** Profundidad subterránea del túnel bajo la cota de pista en metros (por defecto 3,8). */
@@ -312,7 +314,7 @@ export interface TrackVisualProfile {
   barrierZones?: readonly TrackBarrierZone[];
   /** Metros extra de carril visual de entrada al pit-lane antes de boxes.entrada (solo 3D, sin tocar la simulación). */
   pitEntryLead?: number;
-  /** Metros extra de carril visual de salida de boxes tras boxes.salida (solo 3D, sin tocar la simulación). */
+  /** Ajuste de la incorporación respecto de boxes.salida, negativo si se adelanta (solo 3D, sin tocar la simulación). */
   pitExitExtend?: number;
   pitInterior?: import("./salidaBoxes").SalidaInterior;
   /** Distancias desde los extremos de la fila de garajes hasta las líneas de limitación. */
@@ -329,6 +331,8 @@ export interface TrackVisualProfile {
   ignoreOsmGradas?: boolean;
   /** Tramo [sStart, sEnd] en metros (puede cruzar meta) donde se ubica el edificio de boxes en la recta principal. */
   pitBoxRange?: readonly [number, number];
+  /** Fila dibujada cuando la posición real difiere de los tiempos de la simulación. */
+  pitBoxVisual?: readonly [number, number];
   /** Longitud en metros de las rampas de apertura y cierre de la calle de boxes (por defecto 72 y 80 m). */
   pitRampIn?: number;
   pitRampOut?: number;
@@ -357,7 +361,7 @@ const CLAVES_PERFIL = new Set<string>([
   "gravelStrips", "paintZones", "runoffZones", "kerbWidth",
   "kerbAstroturf", "kerbZones", "sausageKerbs", "shoulderBase",
   "wallMargins", "barrierZones", "pitEntryLead", "pitExitExtend",
-  "useOsmPit", "grandstands", "straightStands", "noStandZones", "adWalls", "ignoreOsmGradas", "pitBoxRange",
+  "useOsmPit", "grandstands", "straightStands", "noStandZones", "adWalls", "ignoreOsmGradas", "pitBoxRange", "pitBoxVisual",
   "pitRampIn", "pitRampOut", "pitInterior", "pitLimites", "georef",
 ]);
 
@@ -468,11 +472,16 @@ export function validarTrackVisualProfile(raw: unknown, id?: string): ResultadoV
   if (raw.pitTunnel !== undefined) {
     if (!esObj(raw.pitTunnel)) errores.push(`${pref}pitTunnel debe ser un objeto.`);
     else {
-      compruebaClaves(raw.pitTunnel, new Set(["s0", "s1", "sMerge", "cruce", "depth"]), `${pref}pitTunnel`, errores);
+      compruebaClaves(raw.pitTunnel, new Set(["s0", "s1", "sMerge", "cruce", "depth", "apertura"]), `${pref}pitTunnel`, errores);
       if (!esNum(raw.pitTunnel.s0) || !esNum(raw.pitTunnel.s1) || !esNum(raw.pitTunnel.sMerge)) {
         errores.push(`${pref}pitTunnel requiere s0, s1 y sMerge numéricos.`);
       }
       const { cruce } = raw.pitTunnel, s0 = raw.pitTunnel.s0 as number, s1 = raw.pitTunnel.s1 as number;
+      const apertura = raw.pitTunnel.apertura;
+      if (apertura !== undefined && !(Array.isArray(apertura) && apertura.length === 3 && apertura.every(esNum)
+        && s1 <= apertura[0] && apertura[0] < apertura[1] && apertura[1] < (raw.pitTunnel.sMerge as number) && apertura[2] > 0)) {
+        errores.push(`${pref}pitTunnel.apertura requiere [inicio, fin, metros] entre el túnel y la incorporación.`);
+      }
       if (cruce !== undefined && !(Array.isArray(cruce) && cruce.length === 2 && cruce.every(esNum) && s0 < cruce[0] && cruce[0] < cruce[1] && cruce[1] < s1)) {
         errores.push(`${pref}pitTunnel.cruce debe ser [desde, hasta], entre s0 y s1.`);
       }
@@ -699,8 +708,8 @@ export function validarTrackVisualProfile(raw: unknown, id?: string): ResultadoV
   if (raw.pitEntryLead !== undefined && (!esNum(raw.pitEntryLead) || raw.pitEntryLead < -80)) {
     errores.push(`${pref}pitEntryLead debe ser >= -80.`);
   }
-  if (raw.pitExitExtend !== undefined && (!esNum(raw.pitExitExtend) || raw.pitExitExtend < 0)) {
-    errores.push(`${pref}pitExitExtend debe ser >= 0.`);
+  if (raw.pitExitExtend !== undefined && !esNum(raw.pitExitExtend)) {
+    errores.push(`${pref}pitExitExtend debe ser numérico.`);
   }
   if (raw.useOsmPit !== undefined && typeof raw.useOsmPit !== "boolean") {
     errores.push(`${pref}useOsmPit debe ser boolean.`);
@@ -757,6 +766,7 @@ export function validarTrackVisualProfile(raw: unknown, id?: string): ResultadoV
       errores.push(`${pref}${clave} requiere ${n} distancias positivas.`);
     }
   }
+  if (raw.pitBoxVisual !== undefined) validaRango2(raw.pitBoxVisual, `${pref}pitBoxVisual`, errores);
   if (raw.pitBoxRange !== undefined) {
     validaRango2(raw.pitBoxRange, `${pref}pitBoxRange`, errores);
   }

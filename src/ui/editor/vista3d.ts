@@ -34,6 +34,7 @@ export interface OpcionesVista3D {
   canvas: HTMLCanvasElement;
   labels: HTMLElement;
   box: HTMLElement;
+  onBoxes?: (plano: ReturnType<typeof import("../map3d/boxes").planoBoxes>) => void;
   onPickTrack: (s: number, side: -1 | 1) => void;
   onDragTrack?: (s: number, definitivo: boolean, altLibre: boolean) => void;
   onEstadoCamara?: (modo: ModoCamara3D) => void;
@@ -109,6 +110,7 @@ export class Vista3DEditor {
       tramoLocal: this.opts.tramoLocal ?? (new URLSearchParams(location.search).get("rettifilo") === "1" ? rettifilo : undefined),
     });
 
+    this.opts.onBoxes?.(this.m3d.getEditorPit());
     this.m3d.setEditorLayerVisibility(this.capasVisibles);
     this.m3d.setEditorEnv({ hour: this.hora, clouds: this.nubes });
     this.aplicarCamara();
@@ -130,6 +132,7 @@ export class Vista3DEditor {
       this.rebuildTimer = null;
       if (!this.m3d || this.curId !== id) return;
       this.m3d.rebuildVisuals();
+      this.opts.onBoxes?.(this.m3d.getEditorPit());
       this.m3d.setEditorLayerVisibility(this.capasVisibles);
       if (this.ultimoHighlight) this.m3d.setEditorHighlight(this.ultimoHighlight);
       this.m3d.draw(0, performance.now());

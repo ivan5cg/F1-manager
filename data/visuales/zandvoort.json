@@ -305,6 +305,7 @@
       "ramp": 140
     }
   ],
+  "pitLimites": [22, 38],
   "pitBoxRange": [
     4025,
     165

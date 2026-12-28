@@ -293,8 +293,9 @@ export function buildTrackData(tr, id, envData, pitOffDef = 2.15, tramos: Return
   const laneLenPit = L - tr.pit.entry + tr.pit.exit;
   const gMDef = Math.min(100, laneLenPit * 0.25);
   let pitBoxA = gMDef, pitBoxB = Math.max(gMDef + 140, laneLenPit - gMDef);
-  if (vis0.pitBoxRange) {
-    const [r0, r1] = vis0.pitBoxRange;
+  const fila = vis0.pitBoxVisual ?? vis0.pitBoxRange;
+  if (fila) {
+    const [r0, r1] = fila;
     // (la fila puede empezar antes de la entrada, como en Singapur)
     const aOff = mod(r0 - tr.pit.entry + L / 2, L) - L / 2;
     const spanR = mod(r1 - r0, L);
@@ -326,7 +327,8 @@ export function buildTrackData(tr, id, envData, pitOffDef = 2.15, tramos: Return
     kWP, kWO, kHP, kHO, kAstroP, kAstroO, kStyleP, kStyleO, kBlkP, kBlkO, kColP, kColO, kHasColP, kHasColO,
     PS, pitInv, pitOff, pitTunnel, pitCruce, pitBoxA, pitBoxB, pitRampIn, pitRampOut,
     pitLead: hasRealPit0 ? 0 : pitLead,
-    pitExitExt: hasRealPit0 ? 0 : pitExitExt,
+    // Reservar espacio de incorporación después del último garaje si se acorta la calle.
+    pitExitExt: hasRealPit0 ? 0 : Math.max(pitExitExt, Math.min(0, pitBoxB + 42 - laneLenPit)),
     pitInterior: vis0.pitInterior, pitLimites: vis0.pitLimites,
     hasRealPit: hasRealPit0 || !!vis0.pitInterior,
     wr, street, W_REAL: wReal, Wov: Math.max(16, E * 0.0115),
@@ -411,7 +413,12 @@ export function pitBoxRampOf(T, track, s) {
 
 export function pitLaneOffOf(T, track, s) {
   const r = pitRampOf(T, track, s);
-  if (!T.pitInv) return r * T.pitOff * pitCruceOf(T, s);
+  if (!T.pitInv) {
+    // Tras el túnel de Yas Marina, pasar por detrás del muro hasta que termine.
+    const a = T.pitTunnel?.apertura;
+    const extra = a ? a[2] * sstep(a[0], a[1], mod(s, T.L)) / (T.W_REAL * arrAt(T, T.wr, s)) : 0;
+    return r * (T.pitOff + extra) * pitCruceOf(T, s);
+  }
   // boxes invertidos: la calle rodea el edificio, y se separa antes de llegar a él
   const p = mod(s - (track.pit.entry + T.pitBoxA - 78) + 200, T.L) - 200, f = T.pitBoxB - T.pitBoxA + 156;
   const off = 1.85 + (T.pitOff - 1.85) * sstep(0, 56, p) * (1 - sstep(f - 56, f, p));

@@ -507,7 +507,8 @@ export function renderInspector(
   box.className = "insp-grupo";
   if (capaActiva === "boxes") {
     box.innerHTML = `<div class="insp-tit">Pit-lane y edificio de boxes</div>`;
-    const pbr = perfil.pitBoxRange ?? [track.pit.entry + 40, track.pit.exit - 40];
+    const fila = perfil.pitBoxVisual ? "pitBoxVisual" : "pitBoxRange";
+    const pbr = perfil[fila] ?? [track.pit.entry + 40, track.pit.exit - 40];
     const limites = perfil.pitLimites ?? [32, 32];
     for (const i of [0, 1] as const) {
       const texto = i ? "Fin del límite tras los garajes (m)" : "Inicio del límite antes de los garajes (m)";
@@ -527,11 +528,11 @@ export function renderInspector(
     });
     box.append(
       crearFilaInput("Avance entrada (pitEntryLead, m)", "Metros extra de carril visual antes de boxes.entrada", inputNum(perfil.pitEntryLead ?? 0, 2, "pitEntryLead (m)", (v) => cb.alCambiarPerfil({ ...clonarPerfil(perfil), pitEntryLead: Math.max(0, v) }), 0, 300)),
-      crearFilaInput("Prolongación salida (pitExitExtend, m)", "Metros extra de carril visual tras boxes.salida", inputNum(perfil.pitExitExtend ?? 0, 2, "pitExitExtend (m)", (v) => cb.alCambiarPerfil({ ...clonarPerfil(perfil), pitExitExtend: Math.max(0, v) }), 0, 300)),
+      crearFilaInput("Ajuste de salida (m)", "Respecto a la salida simulada. Negativo para adelantarla.", inputNum(perfil.pitExitExtend ?? 0, 2, "pitExitExtend (m)", (v) => cb.alCambiarPerfil({ ...clonarPerfil(perfil), pitExitExtend: v }), -track.pit.exit, 300)),
       crearFilaInput("Rampa apertura (pitRampIn, m)", "Longitud de la rampa de entrada al pit-lane", inputNum(perfil.pitRampIn ?? 72, 2, "pitRampIn (m)", (v) => cb.alCambiarPerfil({ ...clonarPerfil(perfil), pitRampIn: Math.max(10, v) }), 10, 250)),
       crearFilaInput("Rampa cierre (pitRampOut, m)", "Longitud de la rampa de salida del pit-lane", inputNum(perfil.pitRampOut ?? 80, 2, "pitRampOut (m)", (v) => cb.alCambiarPerfil({ ...clonarPerfil(perfil), pitRampOut: Math.max(10, v) }), 10, 250)),
-      crearFilaInput("Inicio edificio boxes (m)", "Estación sStart del edificio de boxes", inputNum(pbr[0], 2, "pitBoxRange[0]", (v) => cb.alCambiarPerfil({ ...clonarPerfil(perfil), pitBoxRange: [v, pbr[1]] }))),
-      crearFilaInput("Fin edificio boxes (m)", "Estación sEnd del edificio de boxes", inputNum(pbr[1], 2, "pitBoxRange[1]", (v) => cb.alCambiarPerfil({ ...clonarPerfil(perfil), pitBoxRange: [pbr[0], v] }))),
+      crearFilaInput("Inicio edificio boxes (m)", "Estación sStart del edificio de boxes", inputNum(pbr[0], 2, "pitBoxRange[0]", (v) => cb.alCambiarPerfil({ ...clonarPerfil(perfil), [fila]: [v, pbr[1]] }))),
+      crearFilaInput("Fin edificio boxes (m)", "Estación sEnd del edificio de boxes", inputNum(pbr[1], 2, "pitBoxRange[1]", (v) => cb.alCambiarPerfil({ ...clonarPerfil(perfil), [fila]: [pbr[0], v] }))),
       crearFilaInput(
         "Estilo boxes",
         "Aspecto arquitectónico del edificio de boxes",
