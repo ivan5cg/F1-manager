@@ -385,6 +385,7 @@ test("3D: roles articulados de parada, gatos y cinco empujadores sincronizados",
 test("3D: geometrías de mecánico articulado, carrito de doble parada, pizarra y brillo de lluvia", async () => {
   const { crearGeometriaMecanico, crearGeometriaPistola, crearGeometriaCarrito, crearGeometriaPizarra, crearMaterialMecanico } = await import("../src/ui/map3d/mecanico3d");
   const gMec = crearGeometriaMecanico();
+  assert.ok(gMec.attributes.position.count / 3 <= 1080, "presupuesto de triángulos por mecánico");
   assert.ok(gMec.attributes.position.count > 900 && gMec.attributes.aBone.count === gMec.attributes.position.count, "mecánico anatómico con huesos");
   assert.ok(crearGeometriaPistola().attributes.position.count > 60);
   assert.ok(crearGeometriaCarrito().attributes.position.count > 100);
@@ -471,5 +472,17 @@ test("3D: el equipo conserva el agarre y señala progresivamente en ambos lados 
     assert.equal(pistola(fin + 0.3).accion, -1);
     const jefe = equipo(T.dura - 0.17).find(m => m.rol === "spotter")!;
     assert.ok(Math.abs(jefe.accion - 0.5) < 1e-6);
+  }
+});
+
+test("3D: el guía señala al piloto al colocarse delante del morro", async () => {
+  const { poseDeMecanico } = await import("../src/ui/map3d/mecanico3d");
+  for (const lado of [-1, 1]) {
+    const equipo = empujadores(T_ESPERA + 1, T_ESPERA, lado, true);
+    for (const m of equipo) {
+      const [pose, , , guia] = poseDeMecanico(m);
+      assert.equal(pose, 6);
+      assert.equal(guia, m.rol === "guia" ? 1 : 0);
+    }
   }
 });

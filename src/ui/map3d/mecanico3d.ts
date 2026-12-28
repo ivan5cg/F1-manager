@@ -57,24 +57,35 @@ export function crearGeometriaMecanico(): THREE.BufferGeometry {
   add(new THREE.BoxGeometry(0.06, 0.2, 0.16).translate(-0.13, 1.32, 0), GRY, 0);
 
   // Cabeza: casco integral de mecánico F1 + mentonera + visera curva oscura + auriculares
-  add(new THREE.SphereGeometry(0.138, 10, 8).scale(1.08, 1.04, 0.96).translate(0.02, 1.69, 0), T2, 1);
+  add(new THREE.SphereGeometry(0.135, 10, 6).scale(1.08, 1.04, 0.96).translate(0.02, 1.69, 0), T2, 1);
   add(new THREE.CylinderGeometry(0.115, 0.125, 0.09, 8).scale(1.12, 1, 0.94).translate(0.045, 1.63, 0), T2, 1); // mentonera
-  add(new THREE.CylinderGeometry(0.142, 0.142, 0.075, 10, 1, false, -Math.PI * 0.34, Math.PI * 0.68).rotateY(Math.PI / 2).translate(0.032, 1.7, 0), VIS, 1);
+  add(new THREE.CylinderGeometry(0.146, 0.146, 0.066, 10, 1, false, -Math.PI * 0.34, Math.PI * 0.68).rotateY(Math.PI / 2).translate(0.032, 1.7, 0), VIS, 1);
   for (const s of [1, -1]) add(new THREE.CylinderGeometry(0.042, 0.042, 0.035, 6).rotateX(Math.PI / 2).translate(0.01, 1.67, s * 0.135), BLK, 1);
 
+  // Reflejo en la visera y ventilación de la mentonera.
+  add(new THREE.CylinderGeometry(0.148, 0.148, 0.008, 6, 1, true, -0.85, 1.26).rotateY(Math.PI / 2).translate(0.032, 1.722, 0), [0, 0.45, 0], 1);
+  add(new THREE.BoxGeometry(0.018, 0.023, 0.086).translate(0.176, 1.621, 0), BLK, 1);
+
   // Banda superior del visor y cierre del mono
-  add(new THREE.CylinderGeometry(0.14, 0.14, 0.018, 10, 1, true, -1.08, 2.16).rotateY(Math.PI / 2).translate(0.032, 1.744, 0), T1, 1);
+  add(new THREE.CylinderGeometry(0.147, 0.147, 0.014, 10, 1, true, -1.08, 2.16).rotateY(Math.PI / 2).translate(0.032, 1.74, 0), T1, 1);
   add(new THREE.BoxGeometry(0.014, 0.36, 0.016).rotateZ(-0.075).translate(0.137, 1.25, 0), BLK, 0);
+
+  // Ribetes en V sobre el pecho, siguiendo la curvatura del mono.
+  for (const s of [-1, 1]) {
+    add(new THREE.BoxGeometry(0.009, 0.026, 0.195).rotateX(-s * 0.21).rotateY(-s * 0.27).translate(0.127, 1.365, s * 0.094), T2, 0);
+  }
 
   // Brazos: hombro en y=1.44, codo en y=1.16, mano en y=0.90
   for (const [s, hUp, hLo] of [[1, 2, 3], [-1, 4, 5]] as const) {
     const z = s * 0.245;
-    add(new THREE.SphereGeometry(0.068, 6, 5).translate(0.01, 1.44, z), T2, hUp);
-    add(new THREE.CylinderGeometry(0.06, 0.052, 0.28, 7).translate(0.02, 1.3, z), T1, hUp);
-    add(new THREE.CylinderGeometry(0.05, 0.042, 0.25, 7).translate(0.03, 1.04, z), T1, hLo);
+    add(new THREE.SphereGeometry(0.076, 6, 4).translate(0.01, 1.44, z), T2, hUp);
+    add(new THREE.CylinderGeometry(0.071, 0.054, 0.28, 7, 1, true).translate(0.02, 1.3, z), T1, hUp);
+    // Las mangas abiertas terminan dentro del hombro, la codera y el puño.
+    add(new THREE.SphereGeometry(0.057, 6, 4).translate(0.02, 1.16, z), T1, hLo);
+    add(new THREE.CylinderGeometry(0.056, 0.042, 0.25, 7, 1, true).translate(0.03, 1.04, z), T1, hLo);
     // Puño de contraste y guante ignífugo
     add(new THREE.CylinderGeometry(0.048, 0.047, 0.045, 7).translate(0.03, 0.95, z), T2, hLo);
-    add(new THREE.SphereGeometry(0.048, 6, 5).scale(1.25, 0.95, 0.85).translate(0.04, 0.89, z), BLK, hLo);
+    add(new THREE.SphereGeometry(0.048, 6, 5).scale(1.12, 1.42, 0.88).translate(0.04, 0.89, z), BLK, hLo);
   }
 
   // Piernas: cadera en y=0.90, rodilla en y=0.49, tobillo en y=0.10
@@ -82,7 +93,7 @@ export function crearGeometriaMecanico(): THREE.BufferGeometry {
     const z = s * 0.105;
     add(new THREE.CylinderGeometry(0.088, 0.072, 0.42, 7).translate(0, 0.7, z), T1, hUp);
     add(new THREE.BoxGeometry(0.04, 0.34, 0.025).translate(0, 0.7, z + s * 0.075), T2, hUp); // franja lateral
-    add(new THREE.SphereGeometry(0.066, 6, 5).translate(0.01, 0.49, z), GRY, hLo); // rodillera
+    add(new THREE.SphereGeometry(0.074, 6, 4).translate(0.01, 0.49, z), GRY, hLo); // rodillera
     add(new THREE.CylinderGeometry(0.066, 0.052, 0.39, 7).translate(0, 0.29, z), T1, hLo);
     // Bota de competición
     add(new THREE.BoxGeometry(0.24, 0.095, 0.115).translate(0.055, 0.048, z), BLK, s > 0 ? 10 : 11);
@@ -162,7 +173,8 @@ vec3 rotYAt(vec3 p, vec3 piv, float a) {
     // 0: Parado / spotter (al dar paso, levanta el brazo derecho)
     torsoPitch = -0.04 + 0.012 * sin(ph * 0.21);
     headPitch = -0.08 * act;
-    lArm = 0.12;
+    lArm = -0.12;
+    lFore = 0.36 + 0.06 * sin(ph * 0.4);
     rArm = mix(0.12, 2.35, act);
     rFore = 0.12 + 0.35 * sin(act * 3.14159);
   } else if (pose < 1.5) {
@@ -176,9 +188,9 @@ vec3 rotYAt(vec3 p, vec3 piv, float a) {
     rThigh = -st * 0.62 * k;
     rKnee = -max(0.0, -ct) * 0.75 * k;
     lArm = -st * 0.58 * k;
-    lFore = 0.55 * k;
+    lFore = 0.44 + 0.51 * k + 0.12 * st;
     rArm = st * 0.58 * k;
-    rFore = 0.55 * k;
+    rFore = 0.44 + 0.51 * k - 0.12 * st;
   } else if (pose < 2.5) {
     // 2: Pistola agachado (rodilla flexionada, torso inclinado, brazos al frente con vibración de impacto)
     float listo = max(0.0, -act);
@@ -232,6 +244,16 @@ vec3 rotYAt(vec3 p, vec3 piv, float a) {
     rThigh = -st * 0.46 + 0.12; rKnee = -max(0.0, -ct) * 0.55 - 0.15;
     lArm = 1.38; lFore = 0.18; lArmOut = -0.08;
     rArm = 1.38; rFore = 0.18; rArmOut = 0.08;
+    // El guía mira al piloto y marca el retroceso con la mano derecha.
+    if (lean > 0.5) {
+      torsoPitch = -0.09;
+      headPitch = -0.07;
+      lArm = 0.05;
+      lFore = 0.42;
+      rArm = 1.12;
+      rFore = 1.25 + 0.42 * sin(ph) * act;
+      rArmOut = -0.32;
+    }
   } else {
     // 7: intervención en pista. El paso depende del camino recorrido y se apaga al llegar.
     float paso = 0.39 * sin(ph) * act;
@@ -293,7 +315,7 @@ vec3 rotYAt(vec3 p, vec3 piv, float a) {
       .replace("#include <common>", "#include <common>\nuniform float uWet;")
       .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.26, clamp(uWet, 0.0, 1.0));");
   };
-  mat.customProgramCacheKey = () => "crew-articulado-v3";
+  mat.customProgramCacheKey = () => "crew-articulado-v4";
   return mat;
 }
 
@@ -311,8 +333,8 @@ export function poseDeMecanico(m: Mecanico): [number, number, number, number] {
     case "gato_tras": return [4, m.fase, m.accion, 0];
     case "estabilizador":
     case "morro": return [5, m.fase, m.accion, 0];
-    case "empujador":
-    case "guia": return [6, m.fase, m.accion, 0];
+    case "empujador": return [6, m.fase, m.accion, 0];
+    case "guia": return [6, m.fase, m.accion, 1];
     case "spotter":
     default: return [0, m.fase, m.accion, 0];
   }
