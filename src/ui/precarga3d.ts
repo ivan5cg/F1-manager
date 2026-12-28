@@ -1,5 +1,6 @@
 // Sin importar Three.js en el menú: la red puede avanzar mientras se carga el módulo 3D.
 import { getSharedDracoGltfLoader } from "./draco";
+import { jsonConReintentos } from "./reintentos";
 import type { GrupoPiezas, Manifiesto } from "./kit3d";
 
 export const base = (g: GrupoPiezas) => `${import.meta.env.BASE_URL}assets/${g}/`;
@@ -20,9 +21,7 @@ export function descargarPaquete(url: string) {
 export function cargaManifiesto(grupo: GrupoPiezas): Promise<Manifiesto | null> {
   let p = manCache.get(grupo);
   if (!p) {
-    p = fetch(`${base(grupo)}manifest.json`, { cache: "no-cache" })
-      .then((r) => (r.ok ? r.json() : null))
-      .catch(() => null);
+    p = jsonConReintentos<Manifiesto>(`${base(grupo)}manifest.json`, { cache: "no-cache" });
     manCache.set(grupo, p);
     p.then(man => { if (!man) manCache.delete(grupo); });
   }

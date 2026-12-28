@@ -1,7 +1,7 @@
 import { defineConfig, type Plugin } from "vite";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
-import { generaManifiestoPesados } from "./scripts/pesados";
+import { anadeCargadores, generaManifiestoPesados } from "./scripts/pesados";
 import { agruparPiezas } from "./scripts/paquetes3d";
 import { validarTrackVisualProfile } from "./src/ui/trackVisualsSchema";
 import { esOrigenPermitido } from "./src/ui/editor/origenDev";
@@ -16,6 +16,7 @@ function manifiestoPesados(): Plugin {
     writeBundle() {
       const man = generaManifiestoPesados(publicDir);
       agruparPiezas(publicDir, outDir, man);
+      anadeCargadores(outDir, man);
       writeFileSync(join(outDir, "pesados.json"), JSON.stringify(man));
     },
   };

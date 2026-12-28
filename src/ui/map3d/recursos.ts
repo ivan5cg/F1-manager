@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import { collect, getSharedDracoGltfLoader } from "../car3d";
+import { jsonConReintentos } from "../reintentos";
 import { getTrackVisual, ENV_TRACK_IDS } from "../trackVisuals";
 import { LANDMARKS } from "../landmarks";
 import { cargaManifiesto, cargaPieza } from "../kit3d";
@@ -69,9 +70,7 @@ export async function loadTrackEnv(id) {
   if (!envTrackCache.has(id)) {
     envTrackCache.set(
       id,
-      fetch(ASSET(`env-tracks/${id}.json`))
-        .then((r) => (r.ok ? r.json() : null))
-        .catch(() => null),
+      jsonConReintentos(ASSET(`env-tracks/${id}.json`)).then((env) => { if (!env) envTrackCache.delete(id); return env; }),
     );
   }
   const [env] = await Promise.all([envTrackCache.get(id), kit]);
@@ -86,10 +85,14 @@ export function loadKitTemplates() {
     try {
       const man = await cargaManifiesto("kit");
       const claves = Object.keys(man?.piezas ?? {}).filter((k) => k.startsWith("gradas/") || k.startsWith("boxes/") || k.startsWith("pista/"));
+      let faltan = !man;
       await Promise.all(claves.map(async (k) => {
+        if (KIT_TPL.has(k)) return;
         const pz = await cargaPieza("kit", k);
         if (pz) KIT_TPL.set(k, kitTemplate(pz.plantilla, pz.entrada));
+        else faltan = true;
       }));
+      if (faltan) kitTplP = null; // la próxima vez se piden las que faltan
     } catch (e) { console.warn("piezas de Blender:", e); }
     return KIT_TPL;
   })();
@@ -139,9 +142,12 @@ export function loadHitoTemplates(id) {
     try {
       const man = await cargaManifiesto("kit");
       await Promise.all(Object.keys(man?.piezas ?? {}).filter((k) => k.startsWith(`hitos/${id}_`)).map(async (k) => {
+        if (HITO_TPL.has(k.slice(6))) return;
         const pz = await cargaPieza("kit", k);
         if (pz) HITO_TPL.set(k.slice(6), kitTemplate(pz.plantilla, pz.entrada));
+        else hitoTplP.delete(id);
       }));
+      if (!man) hitoTplP.delete(id);
     } catch (e) { console.warn("monumentos de Blender:", e); }
   })());
   return hitoTplP.get(id);
@@ -307,12 +313,12 @@ const modHdriRawCache = new Map();
 const modHdrLoader = new HDRLoader();
 
 export function modLoadManifest() {
-  if (!modManifestCache) modManifestCache = fetch(`${ASSET("models/")}manifest.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  if (!modManifestCache) modManifestCache = jsonConReintentos(`${ASSET("models/")}manifest.json`).then((m) => { if (!m) modManifestCache = null; return m; });
   return modManifestCache;
 }
 
 export function modLoadLandmarkManifest() {
-  if (!modLandmarkManCache) modLandmarkManCache = fetch(`${ASSET("landmarks/")}manifest.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  if (!modLandmarkManCache) modLandmarkManCache = jsonConReintentos(`${ASSET("landmarks/")}manifest.json`).then((m) => { if (!m) modLandmarkManCache = null; return m; });
   return modLandmarkManCache;
 }
 
@@ -345,7 +351,7 @@ export function modLoadKitGlb(key) {
       gltf.scene.position.set(-ctr.x * sc, -bb.min.y * sc, -ctr.z * sc);
       grp.add(gltf.scene);
       return grp;
-    } catch (e) { console.warn("kit .glb:", key, e); return null; }
+    } catch (e) { console.warn("kit .glb:", key, e); modKitCache.delete(key); return null; }
   })());
   return modKitCache.get(key);
 }
@@ -382,7 +388,7 @@ export function modLoadLandmarkGlb(trackId, lmId) {
       const norm = new THREE.Matrix4().makeScale(invH, invH, invH).multiply(new THREE.Matrix4().makeTranslation(-ctr.x, -bb.min.y, -ctr.z));
       for (const p of raw) { p.geo.applyMatrix4(norm); p.geo.computeBoundingSphere(); }
       return { parts: raw };
-    } catch (e) { console.warn("hito .glb:", key, e); return null; }
+    } catch (e) { console.warn("hito .glb:", key, e); modLandmarkCache.delete(key); return null; }
   })());
   return modLandmarkCache.get(key);
 }
@@ -426,7 +432,7 @@ export function modLoadSafetyCar() {
       };
       const [hi, lo] = await Promise.all([build(man.safety), man.safetyLo ? build(man.safetyLo) : null]);
       return { hi, lo: lo ?? hi };
-    } catch (e) { console.warn("coche de seguridad .glb:", e); return null; }
+    } catch (e) { console.warn("coche de seguridad .glb:", e); modScCache = null; return null; }
   })();
   return modScCache;
 }
@@ -483,7 +489,7 @@ export function modLoadEnvTree(key) {
         lo = [{ geo: trGeo, mat: trMat, tintable: false }, { geo: fGeo, mat: fMat, tintable: true }];
       }
       return { hi, lo };
-    } catch (e) { console.warn("árbol .glb:", key, e); return null; }
+    } catch (e) { console.warn("árbol .glb:", key, e); modEnvTreeCache.delete(key); return null; }
   })());
   return modEnvTreeCache.get(key);
 }
@@ -514,7 +520,7 @@ export function modLoadCrewModels() {
       };
       const [stand, crouch] = await Promise.all([parse(man.crew.stand), parse(man.crew.crouch)]);
       return stand && crouch ? { stand, crouch } : null;
-    } catch (e) { console.warn("mecánicos .glb:", e); return null; }
+    } catch (e) { console.warn("mecánicos .glb:", e); modCrewCache = null; return null; }
   })();
   return modCrewCache;
 }
@@ -537,7 +543,7 @@ export function modLoadYachtModel() {
         res = { geo, mat };
       });
       return res;
-    } catch (e) { console.warn("yate .glb:", e); return null; }
+    } catch (e) { console.warn("yate .glb:", e); modYachtCache = null; return null; }
   })();
   return modYachtCache;
 }

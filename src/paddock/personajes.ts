@@ -15,6 +15,7 @@ import * as THREE from "three";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { getSharedDracoGltfLoader } from "../ui/car3d";
+import { jsonConReintentos } from "../ui/reintentos";
 import type { AccesorioV2 } from "./animacionesV2";
 import {
   cargarRecursosV2,
@@ -457,9 +458,8 @@ export function cargarRecursosPersonajes(): Promise<RecursosPersonajes | null> {
       try {
         if (typeof fetch !== "function") return null;
         const base = basePersonajes();
-        const r = await fetch(`${base}ropa.json`, { cache: "no-cache" });
-        if (!r.ok) return null;
-        const ropa: RopaJson = await r.json();
+        const ropa = await jsonConReintentos<RopaJson>(`${base}ropa.json`, { cache: "no-cache" });
+        if (!ropa) { recursosPromise = null; return null; }
         const loader = await getSharedDracoGltfLoader();
 
         // Descargar modelos base y gestos en paralelo (si fallan los gestos, se juega con los 13 clips básicos)
@@ -492,6 +492,7 @@ export function cargarRecursosPersonajes(): Promise<RecursosPersonajes | null> {
         return recursosCacheados;
       } catch (err) {
         console.warn("personajes .glb (se usa respaldo procedural):", err);
+        recursosPromise = null; // la próxima vez que se entre se vuelve a intentar
         return null;
       }
     })();

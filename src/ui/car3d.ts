@@ -2,6 +2,7 @@
 // El monoplaza en 3D y su librea: geometría, textura de la decoración (dibujo y patrocinadores de cada equipo) y
 // materiales. Lo usan el mapa 3D de la sesión (map3d.ts) y la vista previa del creador de equipo.
 import { getSharedDracoGltfLoader } from "./draco";
+import { jsonConReintentos } from "./reintentos";
 export { createDracoGltfLoader, getSharedDracoGltfLoader } from "./draco";
 import * as THREE from "three";
 import { toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
@@ -1449,9 +1450,7 @@ export function loadCarAssets(onReady) {
     glbCache = (async () => {
       try {
         const base = `${import.meta.env.BASE_URL}assets/models/`;
-        const res = await fetch(`${base}manifest.json`);
-        if (!res.ok) return null;
-        const man = await res.json();
+        const man = await jsonConReintentos(`${base}manifest.json`);
         if (!man?.car && !man?.wheel) return null;
         const loader = await getSharedDracoGltfLoader();
         const resolveUrl = (p) => (/^(https?:)?\//.test(p) ? p : p.startsWith("assets/") ? `${import.meta.env.BASE_URL}${p}` : `${base}${p}`);
@@ -1496,8 +1495,10 @@ export function loadCarAssets(onReady) {
       }
     })();
   }
-  glbCache.then((res) => {
-    if (!res) return;
+  const pedido = glbCache;
+  pedido.then((res) => {
+    // si no ha llegado, la próxima pantalla lo vuelve a pedir
+    if (!res) { if (glbCache === pedido) glbCache = null; return; }
     onReady({
       carGeo: res.carBase ? res.carBase.clone() : null,
       wheelGeo: res.wheelBase ? res.wheelBase.clone() : null,

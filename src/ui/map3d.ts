@@ -3422,6 +3422,21 @@ function buildWorld() {
     for (let i = 0; i < 7 && !libre(sc, lx, lz); i++) sc *= 0.9;
     return { lx, lz, sc, rad: rad(sc) };
   };
+  /** ¿Algún punto de esta geometría, puesta ahí y girada, cae entre los muros de la pista? */
+  const pisaPista = (geo, ox, oz, rot) => {
+    const p = geo.attributes.position, c = Math.cos(rot), s = Math.sin(rot);
+    geo.computeBoundingBox();
+    const b = geo.boundingBox;
+    // las vigas y los lados también cuentan: la caja de la planta, a cuadros de 6 m
+    const nx = Math.max(1, Math.ceil((b.max.x - b.min.x) / 6)), nz = Math.max(1, Math.ceil((b.max.z - b.min.z) / 6));
+    if (!p.count) return false;
+    for (let i = 0; i <= nx; i++) for (let j = 0; j <= nz; j++) {
+      const x = b.min.x + ((b.max.x - b.min.x) * i) / nx, z = b.min.z + ((b.max.z - b.min.z) * j) / nz;
+      const td = trackDist(ox + x * c + z * s, oz - x * s + z * c);
+      if (td < T.SH * W_REAL * T.wr[tdNear] + Math.max(wallOutP(tdNear), wallOutO(tdNear))) return true;
+    }
+    return false;
+  };
   if (lmSpecs.length) {
     const lmTmp = mkS(), safeTrack = T.SH * T.Wov + 24;
     for (const spec of lmSpecs) {
@@ -4893,6 +4908,10 @@ function buildWorld() {
         }
       }
       const phGeo = buildLandmarkPlaceholder(THREE, spec);
+      // la silueta sale mientras no llega el monumento, y su sitio está pensado para el centro, no para la huella: en
+      // Shanghái el pabellón de repuesto tapaba la curva 1. Si pisa la pista o la escapatoria, mejor nada
+      // (el hotel de Yas Marina sí va por encima de la pista)
+      if (spec.shape !== "arch_hotel" && pisaPista(phGeo, lx, lz, yaw)) { phGeo.dispose(); continue; }
       const phMesh = add(new THREE.Mesh(phGeo, lmMat));
       phMesh.position.set(lx, gy, lz);
       phMesh.rotation.y = yaw;
