@@ -309,6 +309,7 @@ export function cargarRecursosV2(): Promise<RecursosV2 | null> {
         return cacheRecursosV2;
       } catch (err) {
         console.warn("personajes v2 (fallback):", err);
+        promesaRecursosV2 = null; // la próxima vez que se entre se vuelve a intentar
         return null;
       }
     })();

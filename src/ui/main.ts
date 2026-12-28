@@ -12,11 +12,12 @@ aplicaTema(loadPrefs().tema);
 usaReconstruidos(loadPrefs().reconstruidos !== false);
 recuerdaGente();
 
-// Si hay un despliegue nuevo y un chunk dinámico antiguo ya no existe en el servidor, recargar una vez
+// Si hay un despliegue nuevo y un chunk dinámico antiguo ya no existe en el servidor, recargar una vez por versión: con
+// varias publicaciones en la misma sesión hace falta más de una
 window.addEventListener("vite:preloadError", (ev) => {
   try {
-    if (sessionStorage.getItem("pdk_chunk_reload") === "1") return;
-    sessionStorage.setItem("pdk_chunk_reload", "1");
+    if (sessionStorage.getItem("pdk_chunk_reload") === __BUILD__) return;
+    sessionStorage.setItem("pdk_chunk_reload", __BUILD__);
     ev.preventDefault();
     location.reload();
   } catch { /* sin sessionStorage */ }
