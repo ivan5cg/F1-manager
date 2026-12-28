@@ -1179,19 +1179,31 @@ WHEEL_MAT.onBeforeCompile = (sh) => {
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.12, 0.072, 0.033), vBarro * (0.25 + 0.7 * restos));
         if (vSpd < 0.0) diffuseColor.rgb += vec3(0.055) * smoothstep(0.4, 0.9, gr);
         if (vWetTyre > 0.5) {
-          // I: nervio central continuo y dos canales. W: cuatro colectores y tacos más cortos.
-          float lluvia = step(1.5, vWetTyre);
-          float ancho = mix(0.0045, 0.0065, lluvia) * (1.0 - 0.32 * pulido);
-          float canal = mix(abs(z - 0.055), min(abs(z - 0.026), abs(z - 0.089)), lluvia);
           float aaGoma = min(0.016, pixelGoma * 0.42);
-          float longitudinal = 1.0 - smoothstep(ancho - aaGoma, ancho + aaGoma, canal);
-          // Ramales curvos escalonados que desembocan en el hombro.
-          float paso = mix(32.0, 44.0, lluvia);
-          float fase = vueltas * paso + z * (10.0 - 31.0 * z) + step(0.0, vLP.z) * 0.5;
-          float distancia = abs(fract(fase) - 0.5) * (2.26 / paso);
-          float inicio = mix(0.021, 0.005, lluvia);
-          float corte = smoothstep(inicio, inicio + 0.009, z) * (1.0 - smoothstep(ancho - aaGoma, ancho + aaGoma, distancia));
-          float ramal = mix(0.10 + 0.11 * lluvia, corte, detalleGoma);
+          float desfase = step(0.0, vLP.z) * 0.5;
+          float longitudinal = 0.0;
+          float ramal;
+          if (vWetTyre > 1.5) {
+            // Lluvia extrema: cuatro colectores y tacos cortos.
+            float ancho = 0.0065 * (1.0 - 0.32 * pulido);
+            float canal = min(abs(z - 0.026), abs(z - 0.089));
+            longitudinal = 1.0 - smoothstep(ancho - aaGoma, ancho + aaGoma, canal);
+            float fase = vueltas * 44.0 + z * (10.0 - 31.0 * z) + desfase;
+            float distancia = abs(fract(fase) - 0.5) * (2.26 / 44.0);
+            float corte = smoothstep(0.005, 0.014, z) * (1.0 - smoothstep(ancho - aaGoma, ancho + aaGoma, distancia));
+            ramal = mix(0.21, corte, detalleGoma);
+          } else {
+            // Intermedio: arcos alternos que salen casi longitudinales y se abren al hombro.
+            // La pendiente local mantiene el ancho perpendicular al surco.
+            float u = z / 0.145;
+            float arco = u * (2.35 - u * (1.85 - 0.55 * u));
+            float pendienteArco = 2.35 - u * (3.70 - 1.65 * u);
+            float fase = vueltas * 28.0 + arco * (0.145 * 28.0 / 2.26) + desfase;
+            float distancia = abs(fract(fase) - 0.5) * (2.26 / 28.0) * inversesqrt(1.0 + pendienteArco * pendienteArco);
+            float ancho = (0.0038 + 0.0016 * u) * (1.0 - 0.32 * pulido);
+            float corte = smoothstep(0.002, 0.012, z) * (1.0 - smoothstep(ancho - aaGoma, ancho + aaGoma, distancia));
+            ramal = mix(0.10, corte, detalleGoma);
+          }
           groove = max(longitudinal, ramal) * (1.0 - 0.74 * smoothstep(0.1, 1.0, vWear));
           diffuseColor.rgb *= 1.0 - 0.86 * groove;
         }
