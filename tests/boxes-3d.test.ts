@@ -9,7 +9,7 @@ import type { SessionKind } from "../src/sim/session";
 import { buildTrackData } from "../src/ui/map3d/trazado";
 import { getTrackVisual } from "../src/ui/trackVisuals";
 import { avanceSonido, empujadores, enGatos, estadoGato, mecanicos, mecanicosGaraje, ruedaEn, semaforo, sinMorro, tiemposParada } from "../src/ui/map3d/parada";
-import { PasoBoxes, T_ESPERA, alzaCalle, calleSintetica, crearRecorrido, planoBoxes, cuandoPasa, distanciaCalle, duracion, enPlan, esperaLibre, estadoSemaforoSalida, parcFermeActivo, planLlegada, planSalida, plazasParcFerme, puntoDe, recorridoDe, seguir, top3ParcFerme } from "../src/ui/map3d/boxes";
+import { PasoBoxes, T_ESPERA, alzaCalle, calleSintetica, crearRecorrido, crearPlan, pistaDe, planoBoxes, cuandoPasa, distanciaCalle, duracion, enPlan, esperaLibre, estadoSemaforoSalida, parcFermeActivo, planLlegada, planSalida, plazasParcFerme, puntoDe, recorridoDe, seguir, top3ParcFerme } from "../src/ui/map3d/boxes";
 
 const IDS = Object.keys(CIRCUITS), N = TEAMS.length;
 /** Circuito con la calle paralela a la recta (sin el carril de OSM, que se descarga con el juego). */
@@ -89,6 +89,9 @@ test("los planes cumplen los tiempos sin aceleraciones imposibles", () => {
     const { paso, sess, R, track } = monta(id), total = track.pit.laneLength / track.pit.limit;
     for (const c of [sess.cars[0], sess.cars.at(-1)]) {
       const dC = paso.cajon(c.team.id), T = sess.tiempoCajon(c), l = planLlegada(paso.M, dC, T, 1, Math.min(R.dEntrada - 300, -10)), s = planSalida(paso.M, dC, total - T, 1);
+      // Se permite compensar la longitud visual únicamente si ya se agotó el margen del reloj.
+      if (l.crucero > track.pit.limit + .01) assert.ok(l.desvio >= 1.49, id);
+      if (s.crucero > track.pit.limit + .01) assert.ok(s.desvio >= 2.09, id);
       assert.ok(l.linea <= R.lineaEntrada && s.linea >= R.lineaSalida, id);
       for (const [plan, linea] of [[l.plan, R.lineaEntrada], [s.plan, R.lineaSalida]] as const) {
         const v = enPlan(plan, cuandoPasa(plan, linea)).v;
@@ -472,4 +475,40 @@ test("3D: el equipo conserva el agarre y señala progresivamente en ambos lados 
     const jefe = equipo(T.dura - 0.17).find(m => m.rol === "spotter")!;
     assert.ok(Math.abs(jefe.accion - 0.5) < 1e-6);
   }
+});
+
+test("la salida anticipa al coche rápido en la pista sin abandonar el carril antes de la unión", () => {
+  for (const id of ["miami", "jeddah", "suzuka", "yasmarina"]) {
+    const { R, sess, paso } = monta(id);
+    const [sale, rival] = sess.cars, union = R.largo - R.posterior;
+    const d = union - 12, v = 36, encuentro = pistaDe(R, union + 35);
+    const prueba = (distancia: number) => {
+      Object.assign(sale, { loc: "track", pitRequest: null, v });
+      Object.assign(rival, { loc: "track", pitRequest: null, v: 65 });
+      const s = R.sFin - R.posterior + 15;
+      paso.coche(sale, s, 100, 0);
+      Object.assign((paso as any).e.get(sale.id), { modo: "sale", d, v, dSale: R.dB, de: "cajon", esq: 0 });
+      paso.coche(rival, (encuentro - distancia) % R.L, 100.1, 0);
+      const b = paso.coche(sale, s, 100.1, 0)!;
+      assert.ok(b.d < union && puntoDe(R, b.d, R.W, {}).mezcla === 0, id);
+      paso.olvida(sale.id); paso.olvida(rival.id);
+      return b;
+    };
+    const libre = prueba(260), cede = prueba(65 * 47 / v);
+    assert.ok(cede.v < libre.v && Math.abs(cede.lado) > 0 && libre.lado === 0, id);
+  }
+});
+
+test("sin hueco libre se agota la espera y se guarda distancia en la fila de carrera", () => {
+  const { paso, R, sess } = monta("suzuka"), [a, b] = sess.cars;
+  for (const c of [a, b]) paso.coche(c, 0, 10, 0);
+  const motor = paso as any, e = motor.e.get(a.id), otro = motor.e.get(b.id);
+  const d = R.dB + 5, plan = crearPlan(d, 10, d + 100, 10, () => 10);
+  Object.assign(otro, { modo: "pit", pista: false, d: d + 8, v: 0, act: { plan, t: 0 } });
+  assert.equal(motor.hueco(e, 0, 1.8, () => d + 20), 1.8);
+  assert.equal(motor.hueco(e, 0, 1.8, () => d - 15), 0);
+  Object.assign(e, { modo: "pit", pista: false, d, v: 0, dt: 0.1, salida: { plan }, act: { plan, t: 1 } });
+  assert.deepEqual(motor.enPlanDe(e), { d, v: 0 });
+  otro.v = 10;
+  assert.ok(motor.enPlanDe(e).d > d);
 });

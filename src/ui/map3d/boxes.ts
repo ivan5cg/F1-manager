@@ -398,8 +398,7 @@ export interface Marcha { R: Recorrido; vPista: (s: number) => number; limite: n
 const enCalle = (M: Marcha, d: number, k: number) => {
   // en la pista, lo que hace la simulación; en la calle, lo que dejen las curvas
   const { R } = M, pista = d <= Math.max(R.dEntrada, PREVIO) || d >= R.largo - R.posterior / 2;
-  // Los dos nodos que encierran cada línea respetan el valor de la señal, incluso cuando
-  // el reparto de tiempos de la simulación necesita otro crucero delante de los garajes.
+  // Los dos nodos que encierran cada línea respetan el valor de la señal.
   const enLinea = Math.abs(d - R.lineaEntrada) <= PASO || Math.abs(d - R.lineaSalida) <= PASO;
   return Math.min(enLinea ? M.limiteSenal : 200, pista ? k * M.vPista(pistaDe(R, d)) : 95, d > 0 && d < R.largo ? nodo(R, R.tope, d) : 200);
 };
@@ -422,10 +421,16 @@ export function planLlegada(M: Marcha, dFin: number, T: number, k: number, d0: n
   const haz = (linea: number, crucero: number) => crearPlan(d0, v, dFin, 0,
     (d) => (d < linea ? enCalle(M, d, k) : Math.min(crucero, enCalle(M, d, k))), (x) => (x < crucero - 0.01 ? FRENADA_CAJON : frena(x)));
   const objetivo = T - t0, tarde = Math.max(d0 + 5, Math.min(R.lineaEntrada, R.dA - 12, dFin - 30)), pronto = Math.max(d0 + 5, R.dEntrada - 40);
-  let linea = raiz((x) => objetivo - duracion(haz(x, M.limite)), pronto, tarde), crucero = M.limite;
+  // Primero se intenta cuadrar el tiempo sin superar la señal en ningún punto.
+  let crucero = Math.min(M.limite, M.limiteSenal);
+  const linea = raiz((x) => objetivo - duracion(haz(x, crucero)), pronto, tarde);
   let plan = haz(linea, crucero);
   if (Math.abs(duracion(plan) - objetivo) > 0.03) {
-    crucero = raiz((c) => objetivo - duracion(haz(linea, c)), M.limite * 0.35, M.limite * 1.2);
+    // Si la calle dibujada es más larga de lo que permite el reloj, agotar primero
+    // el desfase que admite la animación antes de aumentar el crucero interior.
+    const max = duracion(haz(linea, M.limiteSenal)) > objetivo + 1.5 ? M.limite * 1.2 : M.limiteSenal;
+    const margen = max > M.limiteSenal ? 1.5 : 0;
+    crucero = raiz((c) => objetivo + margen - duracion(haz(linea, c)), M.limite * 0.35, max);
     plan = haz(linea, crucero);
   }
   return { plan, T, dSim, linea, crucero, k, t0, desvio: duracion(plan) - objetivo, ts };
@@ -448,9 +453,14 @@ export function planSalida(M: Marcha, d0: number, T: number, k: number, rampa?: 
   for (let d = R.dSalida; d < fin; d += PASO) tSim += PASO / vSim(M, d + PASO / 2, k);
   const haz = (linea: number, crucero: number) => crearPlan(d0, 0, fin, 200, (d) => Math.min(rampa && d < rampa.d ? rampa.v : 200, d < linea ? crucero : 200, enCalle(M, d, k)));
   const pronto = Math.max(d0 + 5, R.lineaSalida), tarde = Math.max(pronto + 1, R.dSalida + 20);
-  let linea = raiz((x) => duracion(haz(x, M.limite)) - tSim, pronto, tarde), crucero = M.limite, plan = haz(linea, crucero);
+  let crucero = Math.min(M.limite, M.limiteSenal);
+  if (!rampa && M.limite > crucero && duracion(haz(pronto, crucero)) > tSim + 2.1) {
+    crucero = raiz(c => tSim + 2.1 - duracion(haz(pronto, c)), crucero, M.limite);
+  }
+  const linea = raiz((x) => duracion(haz(x, crucero)) - tSim, pronto, tarde);
+  let plan = haz(linea, crucero);
   if (duracion(plan) < tSim - 0.03) {
-    crucero = raiz((c) => tSim - duracion(haz(linea, c)), M.limite * 0.35, M.limite);
+    crucero = raiz((c) => tSim - duracion(haz(linea, c)), M.limite * 0.35, crucero);
     plan = haz(linea, crucero);
   }
   return { plan, linea, crucero, desvio: duracion(plan) - tSim };
@@ -566,11 +576,14 @@ export class PasoBoxes {
   private enPlanDe(e: Estado): { d: number; v: number } {
     const q = enPlan(e.act!.plan, e.act!.t);
     // y si lleva a otro justo delante en el carril de salida, detrás de él
-    const tope = e.modo === "saleGaraje" && e.d > this.o.R.dB ? this.enFila(e) : e.modo === "vuelve" ? this.enFila(e, ENTRAN) : 200;
+    const sale = e.modo === "saleGaraje" || (e.modo === "pit" && e.act!.plan === e.salida?.plan);
+    const tope = sale && e.d > this.o.R.dB ? this.enFila(e) : e.modo === "vuelve" ? this.enFila(e, ENTRAN) : 200;
     if (tope < q.v) e.persigue = true;
     if (!e.persigue) return q;
     const p = { d: e.d, v: e.v };
-    seguir(p, q, e.dt, tope, 3);
+    const { R } = this.o;
+    const limitado = e.d >= R.lineaEntrada && e.d <= R.lineaSalida;
+    seguir(p, q, e.dt, limitado ? Math.min(tope, Math.max(q.v, this.M.limiteSenal)) : tope, 3);
     if (Math.abs(p.d - q.d) < 0.06 && Math.abs(p.v - q.v) < 0.6) { e.persigue = false; return q; }
     return p;
   }
@@ -595,13 +608,29 @@ export class PasoBoxes {
     return [...this.e.values()].find((o) => o !== e && o.modo === "vuelve" && e.w - o.w < 0.3 && o.gar < 0.8 && o.dFin > d - 25 && o.dFin < d + 9
       && (llega < 0 ? !o.corta || o.dFin < d : o.fuera > llega));
   }
+  /** Proyectar los dos coches al primer tramo compartido. El interior de una curva
+   * y el túnel pueden ahorrar cientos de metros respecto al eje de la pista. */
+  private alcanzaPorPista(e: Estado): boolean {
+    const { R } = this.o, union = R.largo - R.posterior;
+    if (e.d < R.lineaSalida || e.d >= union + 35 || e.v < 5) return false;
+    const hasta = union + 35 - e.d, t = hasta / e.v;
+    if (t > 1.8) return false;
+    const destino = pistaDe(R, union + 35);
+    for (const o of this.e.values()) {
+      const edad = e.w - o.w;
+      if (o === e || o.modo !== "pista" || Math.abs(edad) > 0.3 || o.v <= e.v + 2) continue;
+      const falta = mod(destino - o.sR + R.L / 2, R.L) - R.L / 2 - edad * o.v;
+      if (falta > hasta && Math.abs(falta - o.v * t) < 10 + 0.25 * o.v) return true;
+    }
+    return false;
+  }
   /** En la pista, recién salido o a punto de entrar: se abre hacia los boxes para no ir encima de otro. */
-  private esquiva(e: Estado, sR: number, dt: number): void {
+  private esquiva(e: Estado, sR: number, dt: number, cede: boolean): void {
     const { T } = this.o, L = this.o.R.L, m = this.o.R.W * nodo(this.o.R, this.o.R.wr, clamp(e.d, 0, this.o.R.largo));
-    let quiere = 0;
+    let quiere = cede ? 0.6 : 0;
     // Una vez incorporado se separa como los demás coches en pista.
     if (e.d < this.o.R.largo) for (const o of this.e.values()) {
-      if (o === e || Math.abs(o.w - e.w) > 0.3 || o.gar > 0) continue;
+      if (o === e || Math.abs(o.w - e.w) > 0.3 || o.gar > 0 || (!o.pista && o.modo !== "sale")) continue;
       const falta = mod(o.sR - sR + L / 2, L) - L / 2;
       if (falta < 10 + 0.9 * Math.max(0, e.v - o.v) && falta > -9 && !(o.esq > 0.3 && e.esq < 0.05)) { quiere = 0.6; break; }
     }
@@ -616,7 +645,7 @@ export class PasoBoxes {
   }
   /** Cuándo sueltan al coche del cajón: si pasa otro por delante, espera hasta 1,8 s a que haya hueco (en modo rápido apura más). */
   private soltar(e: Estado, dC: number, sale: number, ahora: number, rapida = false): number {
-    const lim = this.M.limite, tL = lim / 11;
+    const lim = Math.min(this.M.limite, this.M.limiteSenal), tL = lim / 11;
     const margenMax = rapida ? 0.6 : 1.8;
     return sale + this.hueco(e, ahora - sale, margenMax, (x) => { const d = dC + (x < tL ? 5.5 * x * x : 5.5 * tL * tL + lim * (x - tL)); return x > 3.2 || d < dC + 3.5 ? null : d; });
   }
@@ -634,8 +663,9 @@ export class PasoBoxes {
       }
       return true;
     };
-    for (let h = 0; h <= max; h += 0.2) if (libre(h)) return h;
-    return 0;
+    for (let i = 0; i * 0.2 < max; i++) if (libre(i * 0.2)) return i * 0.2;
+    // Si no apareció un hueco, aprovechar toda la espera y salir detrás de la cola.
+    return max;
   }
   /** Hueco lateral para no ir encima del que rueda justo delante (dos que entran o salen casi a la vez). */
   private aparta(e: Estado, d: number, lat: number): void {
@@ -704,9 +734,10 @@ export class PasoBoxes {
         e.avance = cola ? crearPlan(dC - HUECO_COLA, 0, dC, 0, () => 8, () => 9, 0.25) : undefined;
       }
       const t = P.t - falta, tIni = Math.max(e.libre, e.corta ? e.llegada!.t0 + duracion(e.corta) : 0), llega = e.llegada!.t0 + duracion(e.llegada!.plan), para = e.avance ? tIni + duracion(e.avance) : Math.max(A, llega);
-      // si ha tenido que avanzar desde la cola, los mecánicos necesitan un mínimo: sale hasta 1 s más tarde
-      if (!e.tSale && t >= Math.min(para, B - 0.5)) e.tSale = this.soltar(e, dC, B + (e.avance ? clamp(para + 1.4 - B, 0, 1) : 0), t, P.mode === 2);
-      const sale = e.tSale || B;
+      // Con cola o llegada tardía, reservar tiempo para los mecánicos antes de buscar hueco.
+      const listo = Math.max(B, para + Math.min(servicio, 1.4));
+      if (!e.tSale && t >= Math.min(para, listo - 0.5)) e.tSale = this.soltar(e, dC, listo, t, P.mode === 2);
+      const sale = e.tSale || listo;
       e.modo = "pit"; e.pf = clamp(t / total, 0, 1); e.pA = para / total; e.pB = sale / total;
       if (t < sale) {
         e.act = e.avance && t >= tIni ? { plan: e.avance, t: t - tIni } : { plan: e.corta ?? e.llegada!.plan, t: t - e.llegada!.t0 };
@@ -714,9 +745,12 @@ export class PasoBoxes {
         // en la cola se mete del todo hacia los garajes, para no estorbar a los que pasan
         this.enCarril(e, q.d, q.v, (d) => this.latLlegada(d, e.corta ? dC - HUECO_COLA + 1 : dC, false));
       } else {
-        e.salida ??= planSalida(this.M, dC, total - sale, e.k);
+        if (!e.salida) {
+          e.salida = planSalida(this.M, dC, total - sale, e.k);
+          e.persigue = false;
+        }
         e.act = { plan: e.salida.plan, t: t - sale };
-        const q = enPlan(e.act.plan, e.act.t);
+        const q = this.enPlanDe(e);
         this.enCarril(e, q.d, q.v, (d) => this.latSalida(d, dC, "cajon"));
       }
       e.dSale = dC;
@@ -774,7 +808,7 @@ export class PasoBoxes {
         // Cola ante el semáforo rojo del pit-lane: rueda al límite y frena suave hasta detenerse detrás del coche de delante
         const dStop = Math.max(e.dSale + 1.5, R.lineaSalida - 4.5);
         const faltaStop = Math.max(0, dStop - e.d);
-        const vMaxRampa = e.d < e.dSale - 1.5 ? 5.5 : this.M.limite;
+        const vMaxRampa = e.d < e.dSale - 1.5 ? 5.5 : Math.min(this.M.limite, this.M.limiteSenal);
         const vFreno = faltaStop < 0.08 ? 0 : Math.sqrt(2 * 8.5 * faltaStop);
         const tope = Math.min(vMaxRampa, vFreno, e.d >= e.dSale - 2 ? this.enFila(e) : 200);
         q = { d: e.d, v: e.v };
@@ -789,7 +823,7 @@ export class PasoBoxes {
         e.persigue = true;
       } else if (c.lane.waitLight) {
         // El semáforo acaba de ponerse verde: acelera desde su sitio en la cola respetando al de delante
-        const vMaxRampa = e.d < e.dSale - 1.5 ? 5.5 : this.M.limite;
+        const vMaxRampa = e.d < e.dSale - 1.5 ? 5.5 : Math.min(this.M.limite, this.M.limiteSenal);
         const tope = Math.min(vMaxRampa, e.d >= e.dSale - 2 ? this.enFila(e) : 200);
         q = { d: e.d, v: e.v };
         if (dt > 0) {
@@ -805,7 +839,7 @@ export class PasoBoxes {
         // al final de la calle se sale de uno en uno: si le hacen esperar, frena antes de la línea de salida
         if (w > e.fuera + 0.1 && t > c.lane.total && e.d >= e.dSale) {
           const dTope = Math.max(e.d, R.lineaSalida - 3.5);
-          const tope = Math.min(this.M.limite, Math.sqrt(2 * 9 * Math.max(0, dTope - e.d)), this.enFila(e));
+          const tope = Math.min(this.M.limiteSenal, this.M.limite, Math.sqrt(2 * 9 * Math.max(0, dTope - e.d)), this.enFila(e));
           q = { d: e.d, v: e.v };
           if (dt > 0) seguir(q, { d: dTope, v: 0 }, dt, tope);
         }
@@ -890,10 +924,13 @@ export class PasoBoxes {
     // Una vuelta después de su parada aún no ha alcanzado a la simulación, que ya ha pasado la entrada: sigue por la pista
     if (antes === "sale" && !e.enPistaS && e.d <= 0 && e.d > -PREVIO && dSim > 0 && dSim - e.d < 150) { e.enPistaS = true; e.d = pistaDe(R, e.d); }
     if (e.enPistaS) return this.porPista(e, sR, s, c.v, dt);
-    this.sigue(e, dSim, c.v, dt);
-    if (e.d > R.largo - R.posterior) {
+    const cede = this.alcanzaPorPista(e);
+    this.sigue(e, dSim, c.v, dt, cede);
+    // Preparar el lado de salida sin cruzar la línea. El visor aplica el desplazamiento
+    // solo donde la calle ya se funde con la pista.
+    if (cede || e.esq > 0 || e.d > R.largo - R.posterior) {
       e.sR = pistaDe(R, e.d);
-      if (e.d < R.largo || e.esq > 0) this.esquiva(e, e.sR, dt);
+      if (e.d < R.largo || e.esq > 0) this.esquiva(e, e.sR, dt, cede);
     }
     if (e.d >= R.largo || e.d < 0) {
       if (Math.abs(e.d - dSim) < 0.05 && e.esq < 0.01) { e.modo = "pista"; return null; }
@@ -917,7 +954,7 @@ export class PasoBoxes {
   /** En el carril de salida no caben dos: va detrás del que lleva delante hasta que en la pista se abre para pasarlo. */
   private enFila(e: Estado, modos: Modo[] = ["sale", "saleGaraje", "pit"]): number {
     let v = 200;
-    if (e.esq < 0.45) for (const o of this.e.values()) {
+    if (e.d < this.o.R.largo - this.o.R.posterior || e.esq < 0.45) for (const o of this.e.values()) {
       if (o === e || Math.abs(o.w - e.w) > 0.3 || o.gar > 0 || o.enPistaS || !modos.includes(o.modo) || o.lat > LAT_INTERIOR + 0.2) continue;
       const falta = o.d - e.d;
       if ((falta > 0 || (falta === 0 && o.id < e.id)) && falta < 45) {
@@ -928,14 +965,16 @@ export class PasoBoxes {
     }
     return v;
   }
-  private sigue(e: Estado, d: number, v: number, dt: number) {
+  private sigue(e: Estado, d: number, v: number, dt: number, cede = false) {
     const R = this.o.R;
     // d sigue en metros del recorrido de boxes hasta alcanzar a la simulación. Si cambia la vuelta de
     // referencia, restar la longitud de la pista daría un salto de todo lo que ataja la calle.
     const vuelta = R.largo + R.L - (R.sFin - R.sIni);
     if (e.d > d + vuelta / 2) e.d -= vuelta; else if (e.d < d - vuelta / 2) e.d += vuelta;
     if (dt <= 0) return;
-    const tope = e.d > 0 && e.d < R.largo ? Math.min(nodo(R, R.tope, e.d), e.modo === "roja" ? 200 : this.enFila(e)) : 200;
+    // La simulación puede haberlo devuelto a pista antes de que el dibujo cruce la señal.
+    const limite = e.d >= R.lineaEntrada && e.d <= R.lineaSalida ? this.M.limiteSenal : 200;
+    const tope = e.d > 0 && e.d < R.largo ? Math.min(cede ? Math.max(5, e.v - 3 * dt) : 200, limite, nodo(R, R.tope, e.d), e.modo === "roja" ? 200 : this.enFila(e)) : 200;
     seguir(e, { d, v: v * escalaDe(R, d) }, dt, tope);
   }
 
