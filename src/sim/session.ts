@@ -190,7 +190,13 @@ const RUBBER_FP_LAP = 0.00054;
  */
 // (lo que se pide es algo menos que lo que sale: con el acordeón del grupo y las frenadas, la vuelta medida en el banco
 // queda ~0,07 por encima; así sale ~1,33 con el virtual y ~1,42 con el coche de seguridad)
-const NEUTRAL_LAP = { vsc: 1.26, sc: 1.35, chase: 1.2 };
+// (el que va a por el grupo con pista libre va cerca del ritmo de carrera, sin las puntas de recta; con 1,2 salía a casi
+// el mismo ritmo que el grupo y no lo alcanzaba en todo el periodo. Donde está el incidente se levanta: ver `moveCar`)
+const NEUTRAL_LAP = { vsc: 1.26, sc: 1.35, chase: 1.06 };
+/** Con el coche de seguridad, a qué hueco (s) del de delante se le copia el ritmo y en cuántos segundos antes se va levantando. */
+const SC_JOIN = 1, SC_JOIN_EASE = 1.5;
+/** Con el coche de seguridad, lo que se frena y se acelera como mucho al cambiar de tope (m/s²). */
+const SC_BRAKE = 30, SC_ACCEL = 15;
 /** De los errores en curva, cuántos acaban contra las barreras (en seco). */
 const CRASH_P = 0.11;
 /**
@@ -679,6 +685,8 @@ export interface Car {
   fightBoost?: { engine: number; push: number; setEngine: number; setPush: number };
   /** Coche de seguridad: doblado que tiene permiso para desdoblarse (adelanta al grupo y da la vuelta hasta la cola). */
   unlap?: boolean;
+  /** Coche de seguridad: el tope de velocidad con el que rueda (m/s, en la escala de vref); el de detrás se adapta a él. */
+  scCap?: number;
   /** Relanzada: cuándo (s de sesión) puede acelerar, al ver acelerar a los de delante. */
   scGoT?: number;
   /** Sanción de tiempo pendiente (s): se cumple parado en la próxima parada o se suma al tiempo final. */
@@ -2495,6 +2503,8 @@ export class Session {
       this.flagNote("yellow", why, site, ms);
       return;
     }
+    // en el sitio, doble amarilla mientras trabajan: con el coche de seguridad, ahí no se recupera terreno
+    this.yellows.push({ ms, until: this.t + total2, double: true });
     // ya neutralizada: no se quita una protección que sigue haciendo falta, y se escala si hace falta más
     this.deploy(pick, why, severity + (pick === "sc" ? 0.2 * u : 0), total2);
     this.flagNote(this.flag === "sc" || this.flag === "sc_in" ? "sc" : "vsc", why, site, ms);
@@ -2847,13 +2857,25 @@ export class Session {
       const cap = this.neutralCap.vsc;
       if (vRefPi > cap) v = (v * cap) / vRefPi;
     } else if (flag === "sc" || flag === "sc_in") {
-      if (c.unlap) v = Math.min(v, vRefPi * 0.8); // desdoblándose: a buen ritmo hasta la cola del grupo
-      else if (this.scGo?.t != null && this.t >= (c.scGoT ?? Infinity)) { /* relanzada: ya acelera */ }
+      if (this.scGo?.t != null && this.t >= (c.scGoT ?? Infinity) && !c.unlap) { /* relanzada: ya acelera */ }
       else {
-        // el líder, al ritmo del coche de seguridad; detrás, el que va lejos del de delante va a por el grupo
-        const lead = c.id === this.leaderId;
-        const cap = lead || (c.followGap <= 1.0 && c.aheadId >= 0) ? this.neutralCap.sc : this.neutralCap.chase;
+        // el líder, al ritmo del coche de seguridad; los demás van a por el grupo (y los que se desdoblan, a por la cola)
+        // y al llegar al de delante se quedan a su ritmo, sea el del grupo o el de otro que también va a por él
+        const lead = c.id === this.leaderId && !c.unlap, nc = this.neutralCap;
+        let cap = lead ? nc.sc : nc.chase;
+        if (!lead && !c.unlap && c.aheadId >= 0) {
+          const ahead = this.carById(c.aheadId).scCap ?? nc.sc;
+          cap = ahead + (nc.chase - ahead) * clamp((c.followGap - SC_JOIN) / SC_JOIN_EASE, 0, 1);
+        }
+        c.scCap = cap;
+        // donde está el incidente (doble amarilla) nadie va a por nadie: al ritmo del grupo y levantando también en curva
+        const yw = this.yellows.length ? this.yellowAt(msI) : undefined;
+        if (yw) cap = Math.min(cap, nc.sc);
+        const vFree = v;
         if (vRefPi > cap) v = (v * cap) / vRefPi;
+        if (yw) v = Math.min(v, vRefPi * (yw.double ? 0.82 : 0.93));
+        // sin saltos de velocidad: se frena al ver la amarilla (o al salir el coche de seguridad) y se acelera al pasarla
+        v = Math.min(vFree, clamp(v, c.v - SC_BRAKE * dt, c.v + SC_ACCEL * dt));
         if (lead) {
           // última vuelta del coche de seguridad: el líder agrupa a todos y acelera donde quiere antes de la meta
           if (flag === "sc_in" && this.scGo && this.scGo.t === null) {

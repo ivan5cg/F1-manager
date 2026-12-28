@@ -348,7 +348,9 @@ Apartar agua frena también en recta: con pista empapada se pierde velocidad pun
 Lo que no merece neutralizar se queda en **bandera amarilla** (doble si hay un coche parado) en esa zona: se levanta al
 pasar y no se adelanta. En libres y clasificación, quien pasa por una amarilla en vuelta lanzada pierde unas décimas
 (doble: la vuelta estropeada), y un trompo o una salida de pista dejan su amarilla un rato. El coche de seguridad dura
-según lo que haya que limpiar (de 2 a 6 vueltas; el virtual, de 1 a 4 minutos). Detrás de él van en fila haciendo eses
+según lo que haya que limpiar (de 2 a 6 vueltas; el virtual, de 1 a 4 minutos). Quien va descolgado, con pista libre,
+rueda cerca del ritmo de carrera hasta alcanzar al grupo, salvo en la zona del incidente, con doble amarilla mientras
+trabajan los comisarios. Detrás del coche de seguridad van en fila haciendo eses
 para calentar las gomas. Antes de retirarse, los doblados pueden desdoblarse: adelantan al grupo por un lado, dan la
 vuelta y se ponen a la cola, y se les espera una vuelta. En la última
 vuelta el líder agrupa a todos y acelera donde quiere antes de la meta; los demás arrancan al verle, uno detrás de
