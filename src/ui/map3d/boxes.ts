@@ -10,6 +10,12 @@ const mod = (a: number, n: number) => ((a % n) + n) % n;
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 const sstep = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
+/** Curva de quinto grado: dirección recta y curvatura nula al empezar y terminar la maniobra. */
+function maniobra(a: number, b: number, d: number): number {
+  const t = clamp((d - a) / (b - a), 0, 1);
+  return t * t * t * (10 + t * (6 * t - 15));
+}
+
 // ------------------------------------------------------------------ recorrido
 /** Punto de la calle antes de remuestrear. Posición = ancla + derecha · (latU · W + latM), con W la media anchura
  *  dibujada de la pista: así la calle se abre con ella al alejar la cámara. */
@@ -596,12 +602,12 @@ export class PasoBoxes {
   }
   private latLlegada(d: number, dFin: number, garaje: boolean): number {
     const l = this.carril(d, LAT_RAPIDO);
-    return garaje ? l + (LAT_RAMAL - l) * sstep(dFin - 21, dFin - 6, d) : l + (this.o.R.cajon - l) * sstep(dFin - this.largoCajon, dFin - 0.4, d);
+    return garaje ? l + (LAT_RAMAL - l) * sstep(dFin - 21, dFin - 6, d) : l + (this.o.R.cajon - l) * maniobra(dFin - this.largoCajon, dFin - 0.4, d);
   }
   private latSalida(d: number, dIni: number, de: Estado["de"]): number {
     const l = this.carril(d, de ? LAT_INTERIOR : LAT_RAPIDO);
     if (de === "garaje") return LAT_RAMAL + (this.carril(d, LAT_RAPIDO) - LAT_RAMAL) * sstep(dIni + 1, dIni + 30, d);
-    return de === "cajon" ? this.o.R.cajon + (l - this.o.R.cajon) * sstep(dIni + 0.4, dIni + this.largoCajon, d) : l;
+    return de === "cajon" ? this.o.R.cajon + (l - this.o.R.cajon) * maniobra(dIni + 0.4, dIni + this.largoCajon, d) : l;
   }
   /** Otro que se para a la vez a la altura de `d` para que lo metan en su garaje (con `llega`, si aún estará entonces). */
   private estorba(e: Estado, d: number, llega: number): Estado | undefined {

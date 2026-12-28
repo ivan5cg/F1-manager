@@ -2734,7 +2734,7 @@ function buildWorld() {
         if ((T.X[i] - px[k]) ** 2 + (T.Z[i] - pz[k]) ** 2 < thr * thr) pitNear[i] = 1;
       }
     }
-    realPit = { sample: samplePit, uOfS, sEntry: nearS[0], sExit: nearS[M], totL, pitNear, dist: pitDist };
+    realPit = { firme: relieve ? pg : null, sample: samplePit, uOfS, sEntry: nearS[0], sExit: nearS[M], totL, pitNear, dist: pitDist };
     // (ninguno por donde pasan los coches)
     const lejos = (k, lat) => distanciaCalle(trazaBoxes(realPit), px[k] + prx[k] * lat * W_REAL, pz[k] + prz[k] * lat * W_REAL) > 2.2;
     // Muro divisor interior del carril de entrada y del carril de salida (cuando se separa de la pista)
@@ -4197,6 +4197,11 @@ function buildWorld() {
           B.box(x0, x1, -3, 0, 0, Dg, lw, 0, 0x9aa0a8, { front: [9, 0] }, uo);
         } else B.box(x0, x1, -3, 5.2, 0, D, lw, 0, 0xd9dde2, { front: [9, 0], back: [9, 0], top: [8, 0] }, uo);
         B.near(() => B.box(x0 - 0.15, x0 + 0.3, -3, 5.2, -0.35, 0.05, lw, 0, 0xc9ced4, { front: [9, 0] }, uo));
+        // Funda de protección en la base de las jambas, retranqueada respecto al carril.
+        if (open) B.near(() => {
+          B.box(x0 - .18, x0 + .33, .02, 1.05, -.42, -.34, lw, 0, 0x23262b);
+          for (const y of [.24, .69]) B.box(x0 - .18, x0 + .33, y, y + .14, -.43, -.42, lw, 0, 0xffc635);
+        });
         // cartel sobre la puerta: el equipo o una marca
         B.box(x0, x1, 5.2, 6.7, -0.5, 1.2, lw, 0, 0xd0d4d9, { front: [9, 0], top: [9, 0] }, uo);
         B.near(() => B.panel(x0, x1, 5.35, 6.55, -0.52, lw, 0, open ? SIGN_TEAM0 + ti : (Math.floor(uo / 30) * 5) % 16, (uo + x0) / 5.4, (uo + x1) / 5.4));
@@ -5358,19 +5363,52 @@ function buildWorld() {
   const pitExitLitMat = crearMaterialLucesSalida();
   const pitExitLit = new THREE.Mesh(PIT_EXIT_LIT_GEO, pitExitLitMat);
   pitExitLit.userData.sharedGeo = true; pitExitLit.renderOrder = 16; pitExitLit.frustumCulled = false;
-  const pitExitLineGeo = new THREE.PlaneGeometry(0.45, 4.4).rotateX(-Math.PI / 2).translate(0, 0.045, 0);
+  // En las calles con relieve la sección puede inclinarse a ambos lados (Interlagos).
+  // Proyectar una sola vez cada vértice sobre los mismos triángulos del asfalto.
+  const trazadoPit = trazaBoxes(realPit);
+  const lineaPit = (d) => {
+    const geo = new THREE.PlaneGeometry(.45, 4.4, 1, 8).rotateX(-Math.PI / 2).translate(0, .045, 0);
+    const firme = realPit?.firme;
+    if (!firme) return geo;
+    const { position: base, aGeo, aSide } = firme.attributes, idx = firme.index.array;
+    const q = puntoDe(trazadoPit, d, W_REAL, {}), a = puntoDe(trazadoPit, d - 2.5, W_REAL, {}), b = puntoDe(trazadoPit, d + 2.5, W_REAL, {});
+    const h = Math.hypot(b.x - a.x, b.z - a.z) || 1, fx = (b.x - a.x) / h, fz = (b.z - a.z) / h;
+    const pos = geo.attributes.position, rayo = new THREE.Ray(new THREE.Vector3(), new THREE.Vector3(0, -1, 0));
+    const vert = (v, i) => {
+      const l = aGeo.getX(i) * W_REAL + aGeo.getY(i);
+      return v.set(base.getX(i) + aSide.getX(i) * l, base.getY(i) + aGeo.getZ(i), base.getZ(i) + aSide.getZ(i) * l);
+    };
+    const u = new THREE.Vector3(), v = new THREE.Vector3(), w = new THREE.Vector3(), corte = new THREE.Vector3();
+    for (let j = 0; j < idx.length; j += 3) {
+      vert(u, idx[j]);
+      if (Math.abs(u.x - q.x) > 15 || Math.abs(u.z - q.z) > 15) continue;
+      vert(v, idx[j + 1]); vert(w, idx[j + 2]);
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i), z = pos.getZ(i) * trazadoPit.lado;
+        rayo.origin.set(q.x + fx * x - fz * z, q.y + 1, q.z + fz * x + fx * z);
+        if (rayo.intersectTriangle(u, v, w, false, corte) && Math.abs(corte.y - q.y) < .6)
+          pos.setY(i, corte.y - q.y + .018);
+      }
+    }
+    return geo;
+  };
+  const pitExitLineGeo = lineaPit(trazadoPit.lineaSalida), pitEntryLineGeo = lineaPit(trazadoPit.lineaEntrada);
   const pitExitLineMat = new THREE.MeshBasicMaterial({ color: 0xf4f6f8, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
   const pitExitLine = new THREE.Mesh(pitExitLineGeo, pitExitLineMat);
   pitExitLine.frustumCulled = false;
+  // El grupo padre refleja la posición lateral. Compensarlo en los discos para leer
+  // las cifras y las barras de fin de límite desde el coche en ambos lados.
   const senalFinLim = crearSenalPit(null);
+  senalFinLim.group.scale.z = trazadoPit.lado;
   senalFinLim.group.position.set(0, 0, -2.55);
   pitExitGroup.add(pitExitGantry, pitExitLit, pitExitLine, senalFinLim.group);
   pitExitGroup.visible = false;
   // Entrada del pit-lane: línea blanca y señal física del límite de velocidad (60 / 80 km/h)
   const pitEntryGroup = add(new THREE.Group());
-  const pitEntryLine = new THREE.Mesh(pitExitLineGeo, pitExitLineMat);
+  const pitEntryLine = new THREE.Mesh(pitEntryLineGeo, pitExitLineMat);
   pitEntryLine.frustumCulled = false;
   const senalLim = crearSenalPit(Math.round(track.pit.limit * 3.6));
+  senalLim.group.scale.z = trazadoPit.lado;
   senalLim.group.position.set(0, 0, 2.55);
   pitEntryGroup.add(pitEntryLine, senalLim.group);
   pitEntryGroup.visible = false;
@@ -5398,13 +5436,20 @@ function buildWorld() {
     const c = collect(), raya = (largo, ancho, x, z, color) => c.add(new THREE.PlaneGeometry(largo, ancho).rotateX(-Math.PI / 2).translate(x, 0.03, z), color);
     const blanco = [0.92, 0.94, 0.96], amarillo = [0.95, 0.76, 0.1];
     for (const l of [1, -1]) { raya(6.28, 0.08, 0, 1.18 * l, blanco); raya(0.08, 2.28, 3.1 * l, 0, blanco); }
-    for (const [x, z] of RUEDAS) raya(0.11, 0.5, x, z, amarillo);
+    // Topes en T en los cuatro bujes y guía longitudinal para centrar el morro.
+    for (const [x, z] of RUEDAS) {
+      raya(.12, .48, x, z, amarillo);
+      raya(.54, .09, x, z + Math.sign(z) * .25, amarillo);
+    }
+    raya(1.32, .1, 2.32, 0, amarillo);
+    raya(.12, .72, 1.8, 0, amarillo);
+    for (const x of [-2.7, -2.05]) raya(.43, .09, x, 0, blanco);
     return c.done();
   })();
   const pitBoxMarkMat = new THREE.MeshBasicMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -3 });
   const pitBoxMarks = inst(pitBoxMarkGeo, pitBoxMarkMat, Math.max(12, sess.cars.length), 6);
   pitBoxMarks.count = 0;
-  envResDispose.push(pitExitLitMat, pitExitLineGeo, pitExitLineMat, pitBoxMarkGeo, pitBoxMarkMat, senalLim, senalFinLim, garScrRes, ...parcFermeBoards);
+  envResDispose.push(pitExitLitMat, pitEntryLineGeo, pitExitLineGeo, pitExitLineMat, pitBoxMarkGeo, pitBoxMarkMat, senalLim, senalFinLim, garScrRes, ...parcFermeBoards);
   steer.userData.sharedGeo = torso.userData.sharedGeo = jacks.userData.sharedGeo = true;
   carLoCur = CAR_LO; // hasta que llegue la del .glb (con los datos de este circuito), la integrada
   loadCarAssets(({ carGeo, wheelGeo, carLoGeo, steer, cam, helmPivot, mirrorPos: mp }) => {
@@ -5577,7 +5622,7 @@ function buildWorld() {
     const largo = mod(tun.s1 - tun.s0, T.L);
     cubiertas.push({ centro: mod(tun.s0 + largo / 2, T.L), radio: largo / 2, margen: Math.min(9, Math.max(1, largo / 3)), sombra: 1 });
   }
-  const curWorld = { cubiertas, tirantes, pianosVisibles, texturaContacto, barreraTramo, all, trackKit, realPit, cityRoofs, brakeBoards, props, propsList, updateSausages, trees: treeMesh, treeMeshes: treeMesh ? [treeMesh] : [], sectores: [], townLights, sparkMesh, fists, chk, beams, towers, night, lampPos, debris, marsh, crane, blank, gant, glit, pitExitGroup, pitExitLitMat, pitExitGantry, pitEntryGroup, pitTrolleys, pitBoard, parcFermeGroup, parcFermeBoards, garageRigs, garageScreens, pitBoxMarks, pitBoxMarksW: -1, markMesh, posts, flags, scCar, scBar, road, cars, wheels, crewS, crewC, crewGuns, jacks, loose, puffs, blobs, spray, discs, rings, ghostRings, lamps, poles, halos, decals, steer, torso, carIdx, c2src: c2a.slice(), hlsA: hla, hlsB: hlb, hlA: CAR_LO.attributes.aHelm, hlB: CAR_LO.attributes.aHelm2, hlAH: CAR_GEO.attributes.aHelm, hlBH: CAR_GEO.attributes.aHelm2, carsHi, wheelsHi, col2: CAR_LO.attributes.aCol2, livSrc, carData: CAR_LO.attributes.aCarData, col2H: CAR_GEO.attributes.aCol2, carDataH: CAR_GEO.attributes.aCarData, brakeH, brakeL, wheelFxH, wheelFxL, cell: dg.attributes.aCell };
+  const curWorld = { cubiertas, tirantes, pianosVisibles, texturaContacto, barreraTramo, all, trackKit, realPit, cityRoofs, brakeBoards, props, propsList, updateSausages, trees: treeMesh, treeMeshes: treeMesh ? [treeMesh] : [], sectores: [], townLights, sparkMesh, fists, chk, beams, towers, night, lampPos, debris, marsh, crane, blank, gant, glit, pitExitGroup, pitExitLitMat, pitExitGantry, pitEntryGroup, pitExitLine, pitEntryLine, pitTrolleys, pitBoard, parcFermeGroup, parcFermeBoards, garageRigs, garageScreens, pitBoxMarks, pitBoxMarksW: -1, markMesh, posts, flags, scCar, scBar, road, cars, wheels, crewS, crewC, crewGuns, jacks, loose, puffs, blobs, spray, discs, rings, ghostRings, lamps, poles, halos, decals, steer, torso, carIdx, c2src: c2a.slice(), hlsA: hla, hlsB: hlb, hlA: CAR_LO.attributes.aHelm, hlB: CAR_LO.attributes.aHelm2, hlAH: CAR_GEO.attributes.aHelm, hlBH: CAR_GEO.attributes.aHelm2, carsHi, wheelsHi, col2: CAR_LO.attributes.aCol2, livSrc, carData: CAR_LO.attributes.aCarData, col2H: CAR_GEO.attributes.aCol2, carDataH: CAR_GEO.attributes.aCarData, brakeH, brakeL, wheelFxH, wheelFxL, cell: dg.attributes.aCell };
   curWorld.finos = all.filter((o) => o.userData?.tramoLocal && o.castShadow);
   world = curWorld;
   applyEditorLayers();
@@ -8041,6 +8086,8 @@ function updatePitExitLight(W, k, now) {
   g.matrixAutoUpdate = false;
   const lado = R.lado || 1;
   g.matrix.set(bfx * k, 0, brx * k * lado, q.x, 0, k, 0, q.y, bfz * k, 0, brz * k * lado, q.z, 0, 0, 0, 1);
+  // Las líneas siguen la pendiente local. Los postes deben permanecer verticales.
+  if (!world.realPit?.firme) world.pitExitLine.rotation.z = Math.atan2(u1.y - v1.y, bh);
   const est = estadoSemaforoSalida(sess);
   const parpadeoAzul = est.azul && (Math.floor(now / 180) % 2 === 0) ? 1 : 0;
   world.pitExitLitMat.uniforms.uEstado.value.set(est.rojo ? 1 : 0, est.verde ? 1 : 0, parpadeoAzul);
@@ -8052,6 +8099,7 @@ function updatePitExitLight(W, k, now) {
     const qe = puntoDe(R, R.lineaEntrada, W, _xA), ue = puntoDe(R, R.lineaEntrada + 2.5, W, _xB), ve = puntoDe(R, R.lineaEntrada - 2.5, W, _xC);
     const he = Math.hypot(ue.x - ve.x, ue.z - ve.z) || 1;
     const efx = (ue.x - ve.x) / he, efz = (ue.z - ve.z) / he, erx = -efz, erz = efx;
+    if (!world.realPit?.firme) world.pitEntryLine.rotation.z = Math.atan2(ue.y - ve.y, he);
     world.pitEntryGroup.visible = true;
     world.pitEntryGroup.matrixAutoUpdate = false;
     world.pitEntryGroup.matrix.set(efx * k, 0, erx * k * lado, qe.x, 0, k, 0, qe.y, efz * k, 0, erz * k * lado, qe.z, 0, 0, 0, 1);
