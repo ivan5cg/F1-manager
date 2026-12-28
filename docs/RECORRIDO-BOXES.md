@@ -111,7 +111,7 @@ En [Melbourne](RECONSTRUCCION-MELBOURNE.md#boxes) se ha separado la fila dibujad
 ## Velocidad
 
 La simulación marca cuándo entra, cuándo llega al cajón, cuánto dura el servicio y cuándo vuelve a la pista. El dibujo
-adelanta la frenada si hace falta y solo libera el crucero a partir de la línea de salida. Los planes de entrada y salida respetan la velocidad señalizada al cruzar ambas líneas. Entre ellas pueden ajustar el crucero para conservar los tiempos.
+adelanta la frenada si hace falta y solo libera el crucero a partir de la línea de salida. Los planes de entrada y salida respetan la velocidad señalizada al cruzar ambas líneas. Entre ellas se intenta mantener el límite. Cuando el recorrido visual resulta demasiado largo para los tiempos de la simulación, se admite primero un retraso visual de 1,5 s en la llegada o 2,1 s en la salida de carrera. Solo entonces se puede aumentar el crucero interior. En las salidas desde el garaje se conserva el límite.
 
 El tiempo total de la calle sale de la pérdida real del circuito (`boxes.perdida`), no de su longitud. `repartoBoxes()`
 (`src/sim/cajones.ts`) lo reparte: delante de los garajes, al límite, y el resto entre la entrada y la salida. Donde el
@@ -119,6 +119,12 @@ total no cuadra con la distancia, la velocidad delante de los garajes sube hasta
 
 La simulación usa la fila de garajes de `src/sim/cajones.ts`, que tiene que coincidir con `pitBoxRange`
 (`data/visuales/`). **Cambiarla mueve los resultados con la misma semilla**: un test avisa si no coinciden.
+
+## Tráfico y reincorporación
+
+Si pasa un coche por el carril rápido, el equipo busca un hueco hasta 1,8 s después de terminar el servicio (0,6 s en modo rápido). Si no encuentra ninguno, agota esa espera. Pasado el último garaje se regula la velocidad según la distancia y velocidad del coche precedente, también durante una parada de carrera.
+
+Al acercarse a la unión, el coche compara su llegada con la de los rivales en pista en un punto 35 m después de la incorporación. Calcula por separado los metros de cada trayecto para incluir atajos y túneles. Si un rival más rápido va a alcanzarlo en los próximos 1,8 s, reduce suavemente la velocidad y prepara el desplazamiento lateral. El visor empieza a aplicar ese desplazamiento al terminar el carril. Estas maniobras solo afectan a la representación 3D y no modifican el cronometraje.
 
 ## Parada y garaje
 
