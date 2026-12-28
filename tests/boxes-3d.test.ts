@@ -283,8 +283,11 @@ test("al salir de boxes, la trazada no se recupera en plena horquilla si hay sit
   for (const id of Object.keys(CIRCUITS)) {
     const { R, track } = monta(id), s1 = R.sFin - R.posterior;
     const curva = (d: number) => Math.abs(track.curv[Math.floor(((s1 + d) % track.length) / track.ds) % track.curv.length]);
-    assert.ok(R.posterior > 80 && R.posterior <= 141, `${id}: ${R.posterior} m`);
-    if (R.posterior < 138) assert.ok(curva(R.posterior) < 0.015 && curva(140) > 0.025, `${id}: solo se acorta para no acabar en la curva`);
+    // Si la incorporación visual se adelanta, medir la recuperación desde la salida simulada.
+    const hastaSalida = Math.max(0, track.length + track.pit.exit - s1);
+    const recuperacion = R.posterior - hastaSalida;
+    assert.ok(recuperacion > 80 && recuperacion <= (hastaSalida > 0 ? 142 : 141), `${id}: ${recuperacion} m`);
+    if (recuperacion < 138) assert.ok(curva(R.posterior) < 0.015 && curva(hastaSalida + 140) > 0.025, `${id}: solo se acorta para no acabar en la curva`);
   }
 });
 
