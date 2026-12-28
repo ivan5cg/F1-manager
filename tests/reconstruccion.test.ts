@@ -10,7 +10,7 @@ import roggia from "../data/tramos/roggia.json";
 import controles from "../scripts/reconstruccion/controles/roggia.json";
 import base from "../scripts/reconstruccion/ascari-base.json";
 import reserva from "../scripts/reconstruccion/ascari-reserva.json";
-import { abrirHuecos, intervalos, medirCalzada, relieveComun, repartirPuente, sitioProtegido } from "../src/ui/map3d/conjunto";
+import { abrirHuecos, intervalos, medirCalzada, relieveComun, apoyosSalida, repartirPuente, sitioProtegido } from "../src/ui/map3d/conjunto";
 import { buildTrack } from "../src/sim/track";
 import { arrAt, buildTrackData, lateralDe, sampleTrack, sitioCoche } from "../src/ui/map3d/trazado";
 import barcelona from "../data/circuitos/barcelona.json";
@@ -421,4 +421,11 @@ test("Yas Marina pasa por detrás de la defensa tras el túnel hasta la incorpor
       assert.ok(Math.hypot(q.x - x - f * dx, q.z - z - f * dz) > 3.2, `defensa en el metro ${s}`);
     }
   }
+});
+
+test("el pórtico de salida no recupera un pilar bloqueado por la calle de boxes", () => {
+  assert.deepEqual(apoyosSalida(10, d => d < 0 || d >= 14), [14, -14]);
+  assert.deepEqual(apoyosSalida(10, d => d < 0), [-10]);
+  assert.deepEqual(apoyosSalida(10, d => d > 0), [10]);
+  assert.deepEqual(apoyosSalida(10, () => false), []);
 });
