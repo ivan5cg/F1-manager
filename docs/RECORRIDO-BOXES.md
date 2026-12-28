@@ -122,7 +122,21 @@ La simulación usa la fila de garajes de `src/sim/cajones.ts`, que tiene que coi
 
 ## Tráfico y reincorporación
 
-Si pasa un coche por el carril rápido, el equipo busca un hueco hasta 1,8 s después de terminar el servicio (0,6 s en modo rápido). Si no encuentra ninguno, agota esa espera. Pasado el último garaje se regula la velocidad según la distancia y velocidad del coche precedente, también durante una parada de carrera.
+En carrera y sprint, al terminar el servicio, el simulador calcula cuándo pasa cada rival por delante del cajón. Usa el tiempo de llegada a cada garaje y las paradas ya previstas en la calle. Los coches que siguen en pista quedan fuera de este cálculo. La espera se prolonga hasta encontrar un hueco en la fila.
+
+El jugador elige el modo en el menú de parada. La previsión del muro incluye el ajuste de tiempo y la cola prevista del compañero. El tráfico real al acabar el servicio puede añadir más tiempo.
+
+| Modo | Ajuste de servicio | Fallo base | Margen antes y después del paso de un rival | Salida insegura si hay conflicto |
+| --- | ---: | ---: | ---: | ---: |
+| Segura | +0,40 s | 2 % | 1,35 y 0,55 s | 0 % |
+| Normal | 0 s | 5 % | 1,15 y 0,45 s | 2,5 % |
+| Rápida | −0,25 s | 9 % | 1,00 y 0,40 s | 8 % |
+
+Son parámetros del juego. El tiempo base del equipo representa la destreza de los mecánicos. La doble parada multiplica el riesgo de fallo por 2,2 y el modo normal del jugador pasa a seguro cuando el compañero ya está en boxes.
+
+El cronómetro distingue la cola del compañero (`wait`), el servicio (`stationary`) y la retención por tráfico (`releaseWait`). La tarjeta muestra juntas ambas esperas. Si el primer coche sigue retenido, el segundo pierde solo el tiempo que coincida con la ocupación de su cajón. El visor respeta esa decisión y conserva el cálculo visual anterior para las paradas guardadas sin `releaseWait`.
+
+La salida insegura conlleva 5 s en 2026 y un Stop-and-Go de 10 s desde 2027, con la conversión habitual al final de carrera. Al entrar, la regularidad y el ritmo del piloto determinan la probabilidad de activar tarde el limitador. El simulador genera la velocidad de paso por la línea independientemente del dibujo y sanciona los excesos con 5 s.
 
 Al acercarse a la unión, el coche compara su llegada con la de los rivales en pista en un punto 35 m después de la incorporación. Calcula por separado los metros de cada trayecto para incluir atajos y túneles. Si un rival más rápido va a alcanzarlo en los próximos 1,8 s, reduce suavemente la velocidad y prepara el desplazamiento lateral. El visor empieza a aplicar ese desplazamiento al terminar el carril. Estas maniobras solo afectan a la representación 3D y no modifican el cronometraje.
 

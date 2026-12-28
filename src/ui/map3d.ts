@@ -7270,16 +7270,20 @@ function tvLat(i) {
 function paradaDe(p) {
   const P = p.c.pit;
   if (!(p.pf >= 0) || !P) return (p.par = null);
-  const dura = (p.pB - p.pA) * P.total, r = p.par ??= { T: null, dura: -1 };
+  // Una retención por tráfico ocurre con las ruedas ya puestas. Mantener el coche
+  // abajo y la luz en ámbar sin volver a animar la última rueda como si se atascara.
+  const parada = (p.pB - p.pA) * P.total, espera = Math.min(P.releaseWait ?? 0, Math.max(0, parada - 1.4));
+  const dura = parada - espera, r = p.par ??= { T: null, dura: -1 };
   if (Math.abs(r.dura - dura) > 0.02) { r.dura = dura; r.T = tiemposParada(dura, P.pen ?? 0, !!P.noseChange, hash2(p.c.id, P.entryS)); }
-  r.t = (p.pf - p.pA) * P.total;
+  const t = (p.pf - p.pA) * P.total;
+  r.t = t - clamp(t - (dura - .12), 0, espera);
   // doble parada: los mecánicos son los mismos, así que solo se dibujan con uno de los dos coches
   let mate = null;
   for (const o of pose.values()) if (o !== p && o.c.team === p.c.team && o.pf >= 0 && o.c.pit) mate = o;
   const tm = mate ? (mate.pf - mate.pA) * mate.c.pit.total : NaN, dm = mate ? (mate.pB - mate.pA) * mate.c.pit.total : 0;
   r.espera = false; r.estaban = false; r.otro = false;
   if (mate && r.t < tm) { r.otro = tm < dm; r.estaban = !r.otro; } // detrás del compañero: trabajan en el de delante y se quedan
-  else if (mate && tm > T_SALEN) { r.espera = true; r.otro = r.t >= dura; }
+  else if (mate && tm > T_SALEN) { r.espera = true; r.otro = t >= parada; }
   return r;
 }
 /** Demasiado lejos para distinguir a un mecánico. */
