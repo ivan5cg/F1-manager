@@ -76,7 +76,8 @@ html[data-tema] table.tv tr:first-child td:first-child .pos { background: var(--
 html[data-tema] .pr-wx { border-radius: var(--r); background: var(--srf2); border-color: var(--line); }
 html[data-tema] .pr-mini { border-radius: var(--r2); overflow: hidden; border-color: var(--line); }
 html[data-tema] .pr-plan { border-radius: var(--r2); }
-html[data-tema] .pr-plan.on { box-shadow: inset 0 0 0 1.5px var(--acc); background: rgba(245, 197, 24, .08); }
+html[data-tema] .pr-plan.on { box-shadow: none; border-color: transparent; background: #46401f; }
+html[data-tema] .pr-plan.on, html[data-tema] .pr-plan.on .pr-ph > b { color: var(--text); }
 html[data-tema] .pr-wet { border-radius: var(--r2); }
 
 /* --- sesión: sin diagonales en los paneles (los rótulos de tele del mapa no se tocan) --- */

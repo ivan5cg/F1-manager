@@ -143,8 +143,7 @@ J1 a J7 hechos (encuentros que te abordan, primera persona, viaje rápido, paddo
 ## Paddock · el gran premio en el paddock (`PLAN-PADDOCK-GP.md`)
 
 Decidido el 17 de diciembre de 2026: escenas fijas del fin de semana y encuentros con contexto.
-Fase 1 hecha el 17-12-2026 (reunión de estrategia en el hospitality; ver el plan).
-- [ ] **Fase 1 · Fluidez en el móvil** de la reunión en 3D (`?reunion=prueba`).
+Fase 1 hecha el 17-12-2026 (reunión de estrategia) y rehecha el 28-12-2026 como una sola pantalla, sin escena 3D.
 Fase 2 hecha el 17-12-2026 (crónica: hechos de sesión, hilos de temporada, circuito y mundo de fuera; ver el plan).
 Fase 3 hecha el 17-12-2026 (encuentros con contexto: cada charla anclada a un hecho o a un hilo; ver el plan).
 - [ ] **Fase 3 · Probar en una temporada de verdad** cuántas charlas salen por momento y si el periodista repite preguntas en hilos largos (`npx tsx scripts/encuentros.ts`).

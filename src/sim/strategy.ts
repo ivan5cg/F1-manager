@@ -185,21 +185,6 @@ export function stintProfile(sess: Session, car: Car, k: TeamKnowledge, c: Compo
   return p;
 }
 
-function stintCost(sess: Session, car: Car, k: TeamKnowledge, c: Compound, from: number, laps: number): number {
-  if (laps <= 0) return 0;
-  const p = stintProfile(sess, car, k, c);
-  if (from + laps > MAX_AGE) return 1e9;
-  let t: number;
-  if (p.cum) t = p.cum[from + laps] - p.cum[from];
-  else { t = 0; for (let a = from; a < from + laps; a++) t += p.dt[a]; }
-  const w = p.wear[from + laps - 1];
-  const cliff = COMPOUNDS[c].cliff;
-  // si la tanda se pasa del precipicio, en carrera aiModes obliga a bajar a Conservar/Gestionar (cuesta ritmo real)
-  if (w > cliff - 0.02) t += (w - (cliff - 0.02)) * 85;
-  if (w > 0.93) t += (w - 0.93) * 400;
-  return t;
-}
-
 const _pitLossCache = new WeakMap<Session, number>();
 export function pitLoss(sess: Session): number {
   const hit = _pitLossCache.get(sess);
@@ -298,7 +283,7 @@ const START_FRONT: Partial<Record<Compound, number>> = { H: 4.5, S: -0.6 };
 const SPRINT_START_K = 2.5;
 
 /** Todas las estrategias posibles en seco (0, 1 o 2 paradas) con los juegos que quedan, de mejor a peor. */
-function enumeratePlans(sess: Session, car: Car, k: TeamKnowledge, fromLap = 0, curC: Compound | null = null, curAge = 0, margin = Infinity, keepUsed = false): Plan[] {
+export function enumeratePlans(sess: Session, car: Car, k: TeamKnowledge, fromLap = 0, curC: Compound | null = null, curAge = 0, margin = Infinity, keepUsed = false): Plan[] {
   const total = sess.laps;
   // se descartan sobre la marcha las que ya están peor que la mejor + margen (sin crear objetos)
   let bestT = Infinity;
@@ -397,67 +382,6 @@ function enumeratePlans(sess: Session, car: Car, k: TeamKnowledge, fromLap = 0, 
   out.sort((a, b) => a.total! - b.total!);
   return out;
 }
-
-export interface PlanOption {
-  plan: Plan;
-  stops: number;
-  delta: number; // s respecto a la mejor
-  /** s que perdería este mismo plan si los neumáticos se gastan un 15 % más de lo que cree el equipo */
-  ifWorse: number;
-}
-
-/** Las mejores estrategias distintas (por compuestos y número de paradas) para elegir antes de la salida. */
-export function planOptions(sess: Session, car: Car, k: TeamKnowledge, n = 3): PlanOption[] {
-  const all = enumeratePlans(sess, car, k, 0, null, 0);
-  // «Distintas» de verdad: mismo número de paradas y mismos compuestos en otro orden es la misma
-  // estrategia (S-S-M, S-M-S y M-S-S cuestan casi igual). De cada familia, solo la mejor.
-  const seen = new Set<string>();
-  const families: Plan[] = [];
-  for (const o of all) {
-    const sig = `${o.stints.length}:${o.stints.map((x) => x.c).sort().join("")}`;
-    if (seen.has(sig)) continue;
-    seen.add(sig);
-    families.push(o);
-  }
-  if (!families.length) return [];
-  const best = families[0].total!;
-  // la más rápida, la mejor con otro número de paradas (aunque cueste: es la alternativa que uno
-  // quiere poder comparar, con su precio a la vista) y el resto por tiempo si no son un disparate
-  const LIMIT = 45;
-  const picked: Plan[] = [families[0]];
-  const otherStops = families.find((o) => o.stints.length !== families[0].stints.length && o.total! - best <= 120);
-  if (otherStops) picked.push(otherStops);
-  for (const o of families) {
-    if (picked.length >= n) break;
-    if (picked.includes(o)) continue;
-    if (o.total! - best > LIMIT && picked.length >= 2) break;
-    picked.push(o);
-  }
-  picked.sort((a, b) => a.total! - b.total!);
-  // el mismo plan con un desgaste un 15 % mayor (el error típico de lo que sabe un equipo)
-  const worse: TeamKnowledge = { ...k, profile: {}, hidden: { ...k.hidden, wearMult: Object.fromEntries(Object.entries(k.hidden.wearMult).map(([c, v]) => [c, (v as number) * 1.15])) as TeamKnowledge["hidden"]["wearMult"] } };
-  const avail = availableSets(car);
-  const ageFor = (kk: TeamKnowledge, c: Compound, setId?: string) => {
-    const set = setId ? car.e.sets.find((x) => x.id === setId) : avail[c][0];
-    const w = set ? setWear(set) : 0;
-    if (w <= 0) return 0;
-    const p = stintProfile(sess, car, kk, c);
-    let a = 0;
-    while (a < MAX_AGE - 1 && p.wear[a] < w) a++;
-    return a;
-  };
-  const cost = (kk: TeamKnowledge, plan: Plan) => {
-    let t = 0, from = 0;
-    plan.stints.forEach((st, i) => {
-      t += stintCost(sess, car, kk, st.c, ageFor(kk, st.c, st.setId), st.endLap - from);
-      if (i > 0) t += pitLoss(sess) + car.team.boxes + sess.trafficCost;
-      from = st.endLap;
-    });
-    return t;
-  };
-  return picked.map((p) => ({ plan: p, stops: p.stints.length - 1, delta: p.total! - best, ifWorse: cost(worse, p) - cost(k, p) }));
-}
-
 
 /**
  * Lluvia media sobre el circuito que espera el equipo dentro de m minutos (mm/h). La previsión da el máximo sobre el

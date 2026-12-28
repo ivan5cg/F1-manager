@@ -1,226 +1,176 @@
-// Reunión de estrategia antes de la carrera (PLAN-PADDOCK-GP.md, fase 1): el guion, el panel de diálogo y las
-// decisiones. La escena es 3D (src/paddock/reunion3d.ts, en la sala de reuniones del hospitality) si el fin de semana
-// va en 3D y hay WebGL2; si no, la misma reunión con el reparto en fichas (2D). La lógica está en src/sim/reunion.ts.
+// Reunión de estrategia, una hora y media antes de la carrera: una sola pantalla con lo que hace falta para decidir.
+//   Estrategia: por piloto, el plan (propuesto o montado en el editor), el plan B y las órdenes que se cumplen solas.
+//   Ritmo: ritmo y caída de las tandas largas de los libres, tuyas y de los rivales, y lo que dura cada goma.
+//   Tiempo: la previsión para la carrera por tramos y el radar.
+// Sale ya con lo que recomienda el estratega: si te vale, es un toque. La lógica está en src/sim/reunion.ts.
 //
-// Es una parada obligatoria: se abre sola antes de la carrera, se empiece o se simule (main.ts, nav.session y
-// nav.simulate). «Que decida el equipo» la salta: el estratega elige en la parrilla, como antes, sin compromiso ni plan B.
-import { CIRCUITS, TEAMS, getTrack } from "./data";
-import { esc, setBack, confirmSheet, hayWebGL2 } from "./common";
+// Se abre sola antes de la carrera, se empiece o se simule (main.ts, nav.session y nav.simulate). «Que decida el equipo»
+// la salta: el equipo elige en la parrilla, sin compromiso, plan B ni órdenes.
+import { CIRCUITS, DRIVERS, TEAMS, getTrack } from "./data";
+import { esc, setBack, confirmSheet, sheet, tyreHtml, haptic, HAPTIC } from "./common";
 import { saveSeason, loadPrefs } from "./store";
 import { syncMood } from "./vestuario";
+import { crearEditor, barraPlan, ordenesHtml, resumenPlan } from "./editorPlan";
+import { hojaRadar, miniRadar } from "./hojaRadar";
+import { fmtHour } from "./radar";
+import { knowledgeTable, weekendLongRuns } from "./salas/garaje";
 import type { SeasonState } from "../sim/season";
 import { Weekend } from "../sim/weekend";
-import { COMPOUNDS } from "../sim/tyres";
+import { COMPOUNDS, type Compound } from "../sim/tyres";
+import type { Stint } from "../sim/strategy";
 import { clamp } from "../sim/rng";
 import {
+  ANTES,
   DISPARADORES,
   REGLAS,
   decidirReunion,
-  describirPlan,
-  lineasApertura,
-  lineasCierre,
-  lineasPiloto,
   moralDeReunion,
-  prepararReunion,
+  montarReunion,
+  opcionDe,
   reunionAutomatica,
   sugerirPlanB,
-  type DatosReunion,
   type DisparadorPlanB,
   type EleccionPiloto,
-  type LineaReunion,
   type OpcionReunion,
+  type Ordenes,
   type PilotoReunion,
-  type Quien,
   type ReglaEquipo,
 } from "../sim/reunion";
-import type { ReunionEscena3D } from "../paddock/reunion3d";
 import { hilosAbiertos } from "../sim/cronica";
-import { jefeDelJugador } from "../paddock/jefes";
+import "./carrera.css";
 
 export { necesitaReunion } from "./temporadaMeta";
 
 const apellido = (n: string) => n.split(" ").slice(1).join(" ") || n;
-const idDe = (q: Quien) => (q.rol === "piloto" ? `p${q.carId}` : q.rol === "ingeniero" ? `i${q.carId}` : q.rol);
-
-/** Una estrategia como barra de tandas a escala (los mismos colores que la parrilla). */
-function barra(o: OpcionReunion, vueltas: number): string {
-  let from = 0;
-  const segs = o.stints.map((x) => {
-    const n = x.endLap - from;
-    from = x.endLap;
-    return `<i style="flex:${n};--tc:${COMPOUNDS[x.c].color}"><b>${x.c}</b><span>${n} v</span></i>`;
-  }).join("");
-  const marcas = o.stints.slice(0, -1).map((x) => `<span style="left:${(x.endLap / vueltas) * 100}%">v${x.endLap}</span>`).join("");
-  return `<div class="pr-bar">${segs}</div><div class="pr-ax">${marcas}</div>`;
-}
-
-const RIESGO: Record<OpcionReunion["riesgo"], string> = { bajo: "verde", medio: "ambar", alto: "rojo" };
+const sig = (s: { c: string; endLap: number }[]) => s.map((x) => `${x.c}${x.endLap}`).join("-");
+const seq = (s: { c: string }[]) => s.map((x) => x.c).join("");
+type Pestana = "plan" | "ritmo" | "tiempo";
 
 /**
  * Abre la reunión. `onHecho` sigue a la parrilla (o a simular); `onVolver`, al fin de semana sin decidir nada.
  * `simulada`: la carrera se va a simular (el botón final lo dice).
  */
-export function abrirReunion(s: SeasonState, onHecho: () => void, onVolver: () => void, opts: { simulada?: boolean; prueba?: boolean; modo?: "2d" } = {}) {
+export function abrirReunion(s: SeasonState, onHecho: () => void, onVolver: () => void, opts: { simulada?: boolean; prueba?: boolean } = {}) {
   // (en la prueba, ?reunion=prueba, no se guarda nada)
   const guardar = () => { if (!opts.prueba) saveSeason(s); };
-  const st = s.weekend!;
-  const track = getTrack(st.circuitId);
-  const datos = prepararReunion(st, track, TEAMS, s.playerTeam, { hilos: s.gp ? [] : hilosAbiertos(s), def: CIRCUITS[st.circuitId] });
-  if (!datos || !datos.pilotos.length) { onHecho(); return; }
-  const d: DatosReunion = datos;
+  const st = s.weekend!, track = getTrack(st.circuitId), def = CIRCUITS[st.circuitId];
+  const mesa = montarReunion(st, track, TEAMS, s.playerTeam, { hilos: s.gp ? [] : hilosAbiertos(s), def });
+  if (!mesa || !mesa.datos.pilotos.length) { onHecho(); return; }
+  const d = mesa.datos;
   const team = TEAMS.find((t) => t.id === s.playerTeam)!;
-  const def = CIRCUITS[st.circuitId];
+  const wk = new Weekend(st, track, TEAMS, s.playerTeam);
   const gp = String(def?.gp ?? "el gran premio").replace("Gran Premio de ", "GP de ");
-  const jefe = jefeDelJugador(s);
+  const minutos = (d.vueltas * track.refLap * 1.06) / 60;
+  const prev = wk.previsionReunion(team.meteo, ANTES, minutos);
+  const toca = () => haptic(HAPTIC.tap, loadPrefs().haptica !== false);
 
-  // ---------------------------------------------------------------- reparto
-  interface Actor { nombre: string; corto: string; papel: string; tag: string; icono: string }
-  const actores = new Map<string, Actor>();
-  actores.set("estratega", { nombre: "Estratega jefe", corto: "Estratega", papel: "Estrategia", tag: "tecnico", icono: "🧠" });
-  actores.set("jefe", { nombre: jefe.nombre, corto: "Tú", papel: "Tú · jefe de equipo", tag: "vip", icono: "👔" });
-  for (const p of d.pilotos) {
-    actores.set(`p${p.carId}`, { nombre: p.nombre, corto: apellido(p.nombre), papel: `Piloto · sale ${p.salida}.º`, tag: "piloto", icono: "🏎️" });
-    actores.set(`i${p.carId}`, { nombre: `Ingeniero de ${apellido(p.nombre)}`, corto: `Ing. ${apellido(p.nombre)}`, papel: "Ingeniero de pista", tag: "tecnico", icono: "🎧" });
-  }
+  const eleccion = new Map<number, EleccionPiloto>(d.pilotos.map((p) => [p.carId, { carId: p.carId, planA: p.opciones[0]?.stints ?? [], planB: null, disparador: "desgaste" as DisparadorPlanB, ordenes: {} }]));
+  let regla: ReglaEquipo = "libres", prioridad: number | undefined;
+  let pestana: Pestana = "plan", cur = 0;
 
   const root = document.getElementById("app")!;
-  root.innerHTML = `
-  <div class="pdk-screen reu-screen">
-    <div class="pdk-stage reu-stage" id="reu-stage"><div class="pdk-fade on" id="reu-fade"></div></div>
-    <div class="reu-cast" id="reu-cast" hidden></div>
-    <div class="pdk-top">
-      <button id="reu-back" title="Volver al fin de semana sin decidir">← Volver</button>
-      <div class="pdk-title"><span class="pdk-title-main">Reunión de estrategia</span><span class="pdk-title-sub">${esc(gp)}</span></div>
-      <button id="reu-skip" title="El estratega elige en la parrilla, como siempre">Que decida el equipo</button>
-    </div>
-    <div class="pdk-dlg-wrap" id="reu-dlg" hidden></div>
-  </div>`;
-  const stage = root.querySelector<HTMLElement>("#reu-stage")!;
-  const fade = root.querySelector<HTMLElement>("#reu-fade")!;
-  const cast = root.querySelector<HTMLElement>("#reu-cast")!;
-  const dlg = root.querySelector<HTMLElement>("#reu-dlg")!;
-
   let vivo = true;
-  let escena: ReunionEscena3D | null = null;
-  const cerrar = () => {
-    vivo = false;
-    escena?.dispose();
-    escena = null;
-    setBack(null);
-  };
+  const cerrar = () => { vivo = false; setBack(null); };
   const volver = () => { if (!vivo) return; cerrar(); onVolver(); };
-  root.querySelector<HTMLButtonElement>("#reu-back")!.onclick = volver;
   setBack(volver);
-  root.querySelector<HTMLButtonElement>("#reu-skip")!.onclick = async () => {
-    if (!vivo || !(await confirmSheet("¿Saltar la reunión? El estratega elegirá la estrategia en la parrilla y no habrá plan B.", "Saltar"))) return;
-    st.reunion = reunionAutomatica();
-    guardar();
-    cerrar();
-    onHecho();
+
+  // ---------------------------------------------------------------- estrategia
+  const mejorDe = (p: PilotoReunion) => {
+    const totales = p.opciones.map((o) => mesa.estima(p.carId, o.stints).total);
+    return Math.min(...totales);
+  };
+  const mejores = new Map(d.pilotos.map((p) => [p.carId, mejorDe(p)]));
+  const calcula = (id: number, stints: Stint[]) => opcionDe(mesa.estima(id, stints), mejores.get(id)!);
+
+  const tarjetas = (p: PilotoReunion, e: EleccionPiloto) => p.opciones.map((o: OpcionReunion, i) => `
+    <button type="button" class="reu-op${sig(o.stints) === sig(e.planA) ? " on" : ""}" data-op="${i}">
+      <span class="reu-oph"><b>${o.stops} ${o.stops === 1 ? "parada" : "paradas"}</b>${i === p.recomendada ? `<em>Estratega</em>` : ""}${i === p.prefPiloto ? `<em class="p">${esc(apellido(p.nombre))}</em>` : ""}</span>
+      ${barraPlan(o.stints, d.vueltas)}
+      <span class="reu-opr">${resumenPlan(o)}</span>
+    </button>`).join("");
+
+  const planB = (p: PilotoReunion, e: EleccionPiloto) => {
+    const otras = p.opciones.filter((o) => seq(o.stints) !== seq(e.planA));
+    if (!otras.length) return "";
+    const sug = sugerirPlanB(p, e.planA);
+    return `<h2>Plan B</h2>
+      <div class="reu-seg">${[`<button type="button" data-b="" class="${e.planB ? "" : "on"}"><b>Sin plan B</b></button>`,
+        ...otras.map((o) => `<button type="button" data-b="${p.opciones.indexOf(o)}" class="${e.planB && sig(e.planB) === sig(o.stints) ? "on" : ""}"><b>${o.stints.map((x) => tyreHtml(x.c)).join("")}</b><small>${o.stops} ${o.stops === 1 ? "parada" : "paradas"}${sug && sig(sug) === sig(o.stints) ? " · el que propone" : ""}</small></button>`)].join("")}</div>
+      ${e.planB ? `<div class="reu-seg">${(Object.keys(DISPARADORES) as DisparadorPlanB[]).map((k) => `<button type="button" data-dis="${k}" class="${e.disparador === k ? "on" : ""}" title="${esc(DISPARADORES[k].detalle)}"><b>${esc(DISPARADORES[k].nombre)}</b></button>`).join("")}</div>
+      <div class="small dim">${esc(DISPARADORES[e.disparador].detalle)} El estratega te lo propone por radio y tú dices.</div>` : ""}`;
   };
 
-  // ---------------------------------------------------------------- 2D: el reparto en fichas
-  const fichas = () => {
-    cast.hidden = false;
-    cast.innerHTML = [...actores.entries()].map(([id, a]) => `<div class="reu-ficha" data-actor="${id}"><span class="ico">${a.icono}</span><b>${esc(a.corto)}</b></div>`).join("");
-  };
-  const resaltar = (id: string | null, texto?: string) => {
-    cast.querySelectorAll<HTMLElement>("[data-actor]").forEach((el) => el.classList.toggle("on", el.dataset.actor === id));
-    escena?.enfocar(id);
-    escena?.hablar(id, texto);
+  const htmlPlan = () => {
+    const p = d.pilotos[cur], e = eleccion.get(p.carId)!;
+    const tabs = `<div class="pr-tabs${d.pilotos.length > 1 ? "" : " one"}">${d.pilotos.map((x, i) => { const y = eleccion.get(x.carId)!; return `<button type="button" data-pil="${i}" class="${i === cur ? "on" : ""}"><span class="pr-tp">P${x.salida}</span><b>${esc(x.abrev)}</b>${y.planA.map((z) => tyreHtml(z.c)).join("")}</button>`; }).join("")}</div>`;
+    if (!p.opciones.length) return `${tabs}<div class="panel"><div class="bd small">${esc(p.motivoEstratega)}</div></div>`;
+    const pide = p.opciones[p.prefPiloto], caso = seq(pide.stints) === seq(e.planA);
+    return `${tabs}
+      ${d.salidaMojada ? `<div class="small yellow reu-nota">Se sale en mojado: estos planes son para cuando se seque la pista.</div>` : ""}
+      <div class="reu-dice"><b>Estratega</b> ${esc(p.motivoEstratega)}</div>
+      ${p.prefPiloto !== p.recomendada || !caso ? `<div class="reu-dice"><b>${esc(apellido(p.nombre))}</b> ${esc(p.motivoPiloto)}${caso ? "" : ` <span class="yellow">Con otro plan sale menos comprometido.</span>`}</div>` : ""}
+      <div class="reu-ops">${tarjetas(p, e)}</div>
+      <h2>Tu plan para ${esc(apellido(p.nombre))}</h2>
+      <div id="reu-ed"></div>
+      ${planB(p, e)}
+      <h2>Órdenes <span class="dim small">· se cumplen solas, y en carrera las cambias en el muro</span></h2>
+      <div class="ord-l">${ordenesHtml(e.ordenes)}</div>
+      ${d.pilotos.length > 1 ? `<h2>Entre tus pilotos</h2>
+        ${d.tension ? `<div class="small yellow reu-nota">${esc(d.tension)}</div>` : ""}
+        <div class="reu-seg">${(Object.keys(REGLAS) as ReglaEquipo[]).map((k) => `<button type="button" data-regla="${k}" class="${regla === k ? "on" : ""}"><b>${esc(REGLAS[k].nombre)}</b></button>`).join("")}</div>
+        <div class="small dim reu-nota">${esc(REGLAS[regla].detalle)}</div>
+        <div class="reu-seg"><button type="button" data-pri="" class="${prioridad === undefined ? "on" : ""}"><b>Sin prioridad</b></button>${d.pilotos.map((x) => `<button type="button" data-pri="${x.carId}" class="${prioridad === x.carId ? "on" : ""}"><b>Primero ${esc(x.abrev)}</b></button>`).join("")}</div>
+        <div class="small dim reu-nota">Quién para antes si los dos quieren lo mismo.</div>` : ""}`;
   };
 
-  // ---------------------------------------------------------------- panel: una frase o una elección
-  const cabecera = (id: string | null, titulo?: string, sub?: string) => {
-    const a = id ? actores.get(id) : undefined;
-    return `<div class="pdk-dlg-hd"><div>
-      ${a ? `<span class="pdk-dlg-tag ${a.tag}">${esc(a.papel)}</span>` : ""}
-      <div class="pdk-dlg-title">${esc(titulo ?? a?.nombre ?? "")}</div>
-      ${sub ? `<div class="pdk-dlg-sub">${esc(sub)}</div>` : ""}
-    </div></div>`;
+  // ---------------------------------------------------------------- ritmo y degradación
+  const n2 = (x: number) => x.toFixed(2).replace(".", ",");
+  const htmlRitmo = () => {
+    const tandas = weekendLongRuns(st).filter((x) => !x.r.wet);
+    const mios = new Set(d.pilotos.map((p) => p.carId));
+    const tabla = (c: Compound) => {
+      // de cada piloto, la tanda más larga con esas gomas
+      const por = new Map<number, (typeof tandas)[number]>();
+      for (const x of tandas) if (x.r.c === c && (por.get(x.r.id)?.r.n ?? 0) < x.r.n) por.set(x.r.id, x);
+      const l = [...por.values()].sort((a, b) => a.r.avg - b.r.avg);
+      if (!l.length) return "";
+      const mejor = l[0].r.avg, media = l.reduce((a, x) => a + x.r.deg, 0) / l.length, tope = Math.max(0.05, ...l.map((x) => x.r.deg));
+      return `<div class="panel reu-lr"><div class="hd"><span class="t">${tyreHtml(c)} ${COMPOUNDS[c].name}</span><span class="small dim">caída media ${n2(media)} s/v</span></div><div class="bd">
+        <div class="reu-lrh"><span></span><span>Piloto</span><span>Vueltas</span><span>Ritmo</span><span>Pierde por vuelta</span></div>
+        ${l.map((x, i) => { const dd = DRIVERS[x.r.id], deg = Math.max(0, x.r.deg); return `<div class="reu-lrf${mios.has(x.r.id) ? " me" : ""}"><span class="dim">${i + 1}</span><span><i class="teamdot" style="background:${dd.team.color}"></i>${esc(dd.d.abrev)}</span><span>${x.r.n}</span><span>${i ? `+${n2(x.r.avg - mejor)}` : "mejor"}</span><span class="reu-deg"><i style="width:${Math.min(100, (deg / tope) * 100).toFixed(0)}%" class="${x.r.deg > media * 1.25 ? "mal" : x.r.deg < media * 0.8 ? "bien" : ""}"></i><b>${n2(x.r.deg)}</b></span></div>`; }).join("")}
+      </div></div>`;
+    };
+    const tablas = (["S", "M", "H"] as Compound[]).map(tabla).join("");
+    const datos = d.pilotos.map((p) => (p.dato ? `<div class="reu-dice"><b>${esc(p.abrev)}</b> ${esc(p.dato)}</div>` : "")).join("");
+    const mine = wk.entrants().filter((x) => x.player), clima = wk.outlook(team.meteo)[0];
+    return `${d.circuito ? `<div class="reu-dice"><b>Estratega</b> ${esc(d.circuito)}</div>` : ""}${datos}
+      ${tablas || `<div class="panel"><div class="bd small">Nadie ha hecho tandas largas en seco en los libres: el desgaste es el que dicen los datos de la fábrica (±${d.errorDesgaste} %).</div></div>`}
+      ${tablas ? `<div class="small dim reu-nota">Tandas largas de los libres, la más larga de cada uno, corregidas a depósito vacío. En verde, los que cuidan las gomas; en rojo, los que más pierden.</div>` : ""}
+      ${mine.length ? `<div class="panel"><div class="hd"><span class="t">Lo que creen tus ingenieros</span></div><div class="bd" style="padding:0">${knowledgeTable(st, track, team, mine[0].d, clima?.track ?? 30, clima?.air[1] ?? 20)}</div></div>` : ""}
+      <div class="small dim reu-nota">Parar cuesta ${d.perdidaBoxes.toFixed(1).replace(".", ",")} s, pit-lane incluido.</div>`;
   };
-  const decir = (l: LineaReunion) => new Promise<void>((ok) => {
+
+  // ---------------------------------------------------------------- tiempo
+  const lapAt = (m: number) => Math.min(d.vueltas, Math.max(1, Math.round((m / minutos) * d.vueltas) + 1));
+  const htmlTiempo = () => {
+    const w = prev.weather, peor = prev.tramos.reduce((a, x) => (x.prob > a.prob ? x : a)), pc = (x: number) => Math.round(x * 100);
+    const frase = peor.prob < 0.12 ? "Carrera en seco, casi seguro." : peor.prob < 0.35 ? `Poca lluvia a la vista: como mucho un ${pc(peor.prob)} %, hacia la vuelta ${lapAt(peor.desde)}.` : `Puede llover: un ${pc(peor.prob)} % hacia la vuelta ${lapAt(peor.desde)}. Si llega, estos planes no valen.`;
+    return `<div class="pr-wx"><button type="button" class="pr-mini" id="reu-radar" title="Abrir el radar meteorológico"><canvas></canvas><span>Radar ›</span></button>
+        <div class="pr-wxd"><div class="pr-st"><b class="pr-pill ${prev.agua > 0.15 ? "wet1" : prev.agua > 0.03 ? "damp" : "dry"}">${prev.agua > 0.15 ? "Mojada" : prev.agua > 0.03 ? "Húmeda" : "Seca"}</b><span>son las ${fmtHour(prev.hora)}, salida a las ${fmtHour(prev.salida)}</span></div>
+          <div class="pr-nums"><span><small>Asfalto</small>${w.trackT.toFixed(0)}°</span><span><small>Aire</small>${w.airT.toFixed(0)}°</span><span><small>Viento</small>${w.surfaceWind.toFixed(0)} km/h</span></div>
+          <div class="pr-out">${frase}</div></div></div>
+      <h2>Lluvia durante la carrera</h2>
+      <div class="reu-fc">${prev.tramos.map((x) => `<div><b>${pc(x.prob)}%</b><i><i style="height:${Math.max(3, x.prob * 100).toFixed(0)}%"></i></i><span>v${lapAt(x.desde)}</span><small>${fmtHour(prev.salida + x.desde)}</small></div>`).join("")}</div>
+      <div class="small dim reu-nota">A hora y media, el radar solo adelanta una parte: los chubascos que caerán aún no han nacido. En la parrilla tendrás una previsión más fina y podrás cambiar el plan.</div>
+      <button type="button" id="reu-radar2" style="width:100%">Abrir el radar</button>`;
+  };
+  const cache = new Map<string, Uint8Array>();
+  const radar = () => hojaRadar({ w: prev.weather, track, meteo: team.meteo, semilla: () => st.seed + 7, cache, abrir: (html, wire) => { const { el, close } = sheet(html); wire(el); el.querySelectorAll<HTMLElement>("[data-close]").forEach((b) => (b.onclick = () => close())); } });
+
+  // ---------------------------------------------------------------- terminar
+  const terminar = () => {
     if (!vivo) return;
-    const id = idDe(l.quien);
-    resaltar(id, l.texto);
-    dlg.hidden = false;
-    dlg.innerHTML = `<div class="pdk-dlg pdk-dlg-enc reu-dlg">${cabecera(id)}<div class="pdk-dlg-line">«${esc(l.texto)}»</div><button type="button" class="reu-seguir" id="reu-seguir">Seguir ›</button></div>`;
-    const seguir = () => { dlg.onclick = null; ok(); };
-    dlg.querySelector<HTMLButtonElement>("#reu-seguir")!.onclick = (ev) => { ev.stopPropagation(); seguir(); };
-    dlg.onclick = (ev) => { if (ev.target === dlg) seguir(); };
-  });
-  const decirTodo = async (ls: LineaReunion[]) => { for (const l of ls) { if (!vivo) return; await decir(l); } };
-
-  interface Opcion<T> { valor: T; html: string }
-  const elegir = <T>(id: string | null, titulo: string, sub: string, ops: Opcion<T>[]) => new Promise<T>((ok) => {
-    if (!vivo) return;
-    resaltar(id, titulo);
-    if (!id) escena?.enfocar(null);
-    dlg.hidden = false;
-    dlg.onclick = null;
-    dlg.innerHTML = `<div class="pdk-dlg pdk-dlg-enc reu-dlg">${cabecera(id, titulo, sub)}<div class="pdk-dlg-opts">${ops.map((o, i) => `<button type="button" class="pdk-dlg-opt" data-op="${i}">${o.html}</button>`).join("")}</div></div>`;
-    dlg.querySelectorAll<HTMLButtonElement>("[data-op]").forEach((b) => (b.onclick = () => ok(ops[Number(b.dataset.op)].valor)));
-  });
-
-  const quienes = (p: PilotoReunion, i: number) => {
-    const out: string[] = [];
-    if (i === p.recomendada) out.push(`<small class="pdk-pill azul">Estratega</small>`);
-    if (i === p.prefPiloto) out.push(`<small class="pdk-pill verde">${esc(apellido(p.nombre))}</small>`);
-    if (i === p.prefIngeniero) out.push(`<small class="pdk-pill">Su ingeniero</small>`);
-    return out.join("");
-  };
-  const opcionHtml = (p: PilotoReunion, o: OpcionReunion, i: number) => `
-    <span class="opt-txt"><b>${esc(o.nombre)}</b> · ${o.delta < 0.05 ? "la más rápida" : `+${o.delta.toFixed(1).replace(".", ",")} s`}</span>
-    ${barra(o, d.vueltas)}
-    <span class="reu-pills"><small class="pdk-pill ${RIESGO[o.riesgo]}">Riesgo ${o.riesgo} · +${o.ifWorse.toFixed(1).replace(".", ",")} s si gastan más</small>${quienes(p, i)}</span>`;
-
-  // ---------------------------------------------------------------- la reunión
-  const reunion = async () => {
-    await decirTodo(lineasApertura(d, gp));
-    const elecciones: EleccionPiloto[] = [];
-    for (const p of d.pilotos) {
-      await decirTodo(lineasPiloto(p));
-      if (!vivo) return;
-      if (!p.opciones.length) { continue; }
-      const planA = await elegir(null, `Plan A de ${apellido(p.nombre)}`, `Sale ${p.salida}.º · ${d.vueltas} vueltas`, p.opciones.map((o, i) => ({ valor: i, html: opcionHtml(p, o, i) })));
-      if (!vivo) return;
-      const sug = sugerirPlanB(p, planA);
-      const otras = p.opciones.map((o, i) => ({ o, i })).filter((x) => x.i !== planA);
-      const planB = otras.length
-        ? await elegir<number | null>("estratega", `Plan B de ${apellido(p.nombre)}`, "Por si la carrera no sale como pensamos", [
-          ...otras.map(({ o, i }) => ({ valor: i as number | null, html: `${opcionHtml(p, o, i)}${i === sug.planB ? `<small class="pdk-pill azul">El que propone el estratega</small>` : ""}` })),
-          { valor: null, html: `<span class="opt-txt"><b>Sin plan B</b></span><small>Se sigue con el plan A pase lo que pase (el muro avisará igualmente)</small>` },
-        ])
-        : null;
-      if (!vivo) return;
-      let disparador: DisparadorPlanB = sug.disparador;
-      if (planB !== null) {
-        const orden: DisparadorPlanB[] = [sug.disparador, ...(Object.keys(DISPARADORES) as DisparadorPlanB[]).filter((x) => x !== sug.disparador)];
-        disparador = await elegir("estratega", "¿Cuándo pasamos al plan B?", `${apellido(p.nombre)}: ${describirPlan(p.opciones[planB])}`, orden.map((k, i) => ({
-          valor: k,
-          html: `<span class="opt-txt"><b>${esc(DISPARADORES[k].nombre)}</b></span><small>${esc(DISPARADORES[k].detalle)}${i === 0 ? " · lo que propone el estratega" : ""}</small>`,
-        })));
-      }
-      elecciones.push({ carId: p.carId, planA, planB, disparador });
-    }
-    if (!vivo) return;
-    let regla: ReglaEquipo = "libres";
-    let prioridad: number | undefined;
-    if (d.pilotos.length > 1) {
-      const [a, b] = d.pilotos;
-      if (d.tension) await decir({ quien: { rol: "estratega" }, texto: d.tension });
-      regla = await elegir<ReglaEquipo>("estratega", "Entre vuestros pilotos", "La regla de equipo para la carrera", (Object.keys(REGLAS) as ReglaEquipo[]).map((k) => ({
-        valor: k,
-        html: `<span class="opt-txt"><b>${esc(REGLAS[k].nombre)}</b></span><small>${esc(REGLAS[k].detalle)}${k === "congeladas" ? ` · le gusta a quien va delante (${esc(apellido(a.salida < b.salida ? a.nombre : b.nombre))})` : ""}</small>`,
-      })));
-      if (!vivo) return;
-      prioridad = await elegir<number | undefined>("estratega", "¿Quién tiene prioridad?", "Si los dos quieren lo mismo (parar a la vez, el mejor juego)", [
-        { valor: undefined, html: `<span class="opt-txt"><b>Ninguno</b></span><small>Se decide en carrera, según vayan</small>` },
-        ...d.pilotos.map((p) => ({ valor: p.carId as number | undefined, html: `<span class="opt-txt"><b>${esc(p.nombre)}</b></span><small>Sale ${p.salida}.º · al otro no le hará gracia</small>` })),
-      ]);
-    }
-    if (!vivo) return;
-    const r = decidirReunion(d, elecciones, regla, prioridad);
+    const r = decidirReunion(d, [...eleccion.values()], regla, prioridad);
     st.reunion = r;
     // la moral de la temporada (en el GP suelto no hay)
     if (!s.gp) {
@@ -232,56 +182,51 @@ export function abrirReunion(s: SeasonState, onHecho: () => void, onVolver: () =
       }
     }
     guardar();
-    await decirTodo(lineasCierre(d, r));
-    if (!vivo) return;
-    // resumen y a la parrilla
-    resaltar(null);
-    const compLabel = (k: number) => (k >= 0.4 ? ["alto", "verde"] : k >= -0.1 ? ["normal", "azul"] : ["bajo", "rojo"]);
-    dlg.hidden = false;
-    dlg.onclick = null;
-    dlg.innerHTML = `<div class="pdk-dlg reu-dlg">
-      ${cabecera(null, "Plan para la carrera", `${gp} · ${d.vueltas} vueltas`)}
-      <div class="pdk-dlg-opts">${r.pilotos.map((rp) => {
-        const p = d.pilotos.find((x) => x.carId === rp.carId)!;
-        const [cl, cc] = compLabel(rp.compromiso);
-        return `<div class="reu-res"><b>${esc(p.nombre)}</b> <small class="pdk-pill ${cc}">Compromiso ${cl}</small>
-          <div class="small">A: ${esc(describirPlan({ stints: rp.planA, stops: rp.planA.length - 1 }))}</div>
-          ${rp.planB ? `<div class="small dim">B (${esc(DISPARADORES[rp.planB.disparador].nombre.toLowerCase())}): ${esc(describirPlan(rp.planB))}</div>` : `<div class="small dim">Sin plan B</div>`}
-        </div>`;
-      }).join("")}
-      ${r.pilotos.length > 1 ? `<div class="small dim">${esc(REGLAS[r.regla].nombre)}${r.prioridad !== undefined ? ` · prioridad para ${esc(d.pilotos.find((p) => p.carId === r.prioridad)!.nombre)}` : ""}</div>` : ""}
-      </div>
-      <button type="button" class="red reu-seguir" id="reu-fin">${opts.simulada ? "Simular la carrera ▶" : "A la parrilla ▶"}</button>
-    </div>`;
-    dlg.querySelector<HTMLButtonElement>("#reu-fin")!.onclick = () => { if (!vivo) return; cerrar(); onHecho(); };
+    cerrar();
+    onHecho();
   };
 
-  // ---------------------------------------------------------------- 3D si se puede; si no, 2D
-  const empezar = () => { fade.classList.remove("on"); void reunion(); };
-  if (opts.modo !== "2d" && (loadPrefs().paddock ?? "3d") === "3d" && hayWebGL2()) {
-    const q = loadPrefs().calidad3d;
-    const calidad = q === 0 || q === 1 || q === 2 ? q : 1;
-    void import("../paddock/reunion3d")
-      .then((m) => m.montarReunion3D({
-        contenedor: stage,
-        equipo: { id: team.id, nombre: team.nombre, color: team.color, color2: team.librea?.color2, librea: team.librea },
-        fichaJefe: jefe.ficha,
-        pilotos: d.pilotos.map((p) => ({ id: `p${p.carId}`, nombre: p.nombre, ingeniero: `i${p.carId}` })),
-        calidad,
-        semilla: st.seed,
-        gp: String(CIRCUITS[st.circuitId]?.gp ?? "").replace("Gran Premio de ", "GP de ") || undefined,
-        trazado: CIRCUITS[st.circuitId]?.puntos,
-      }))
-      .then((e) => {
-        if (!vivo) { e?.dispose(); return; }
-        escena = e;
-        if (!e) fichas();
-        empezar();
-      })
-      .catch(() => { if (!vivo) return; fichas(); empezar(); });
-  } else {
-    stage.classList.add("reu-2d");
-    fichas();
-    empezar();
-  }
+  const pinta = (arriba = false) => {
+    const y = arriba ? 0 : root.querySelector("#reu-body")?.scrollTop ?? 0;
+    const pes = (k: Pestana, t: string) => `<button type="button" role="tab" data-pes="${k}" aria-selected="${pestana === k}" class="${pestana === k ? "on" : ""}">${t}</button>`;
+    root.innerHTML = `<div class="reu">
+      <div class="reu-top"><button type="button" id="reu-back" title="Volver al fin de semana sin decidir">← Volver</button><div class="grow"><b>Reunión de estrategia</b><small>${esc(gp)} · ${d.vueltas} v · salida en 1 h 30</small></div><button type="button" id="reu-skip" title="Que decida el equipo en la parrilla">Saltar</button></div>
+      <div class="reu-tabs" role="tablist">${pes("plan", "Estrategia")}${pes("ritmo", "Ritmo")}${pes("tiempo", `Tiempo · ${Math.round(Math.max(...prev.tramos.map((x) => x.prob)) * 100)} %`)}</div>
+      <div class="reu-body" id="reu-body">${pestana === "plan" ? htmlPlan() : pestana === "ritmo" ? htmlRitmo() : htmlTiempo()}</div>
+      <div class="reu-foot"><button type="button" class="red big-cta" id="reu-fin">${opts.simulada ? "Simular la carrera" : "A la parrilla"}</button></div>
+    </div>`;
+    const body = root.querySelector<HTMLElement>("#reu-body")!;
+    body.scrollTop = y;
+    const on = (q: string, f: (b: HTMLButtonElement) => void) => root.querySelectorAll<HTMLButtonElement>(q).forEach((b) => (b.onclick = () => { if (vivo) { toca(); f(b); } }));
+    on("#reu-back", volver);
+    on("#reu-skip", () => { void confirmSheet("¿Saltar la reunión? El equipo elegirá la estrategia en la parrilla, sin plan B ni órdenes.", "Saltar").then((si) => {
+      if (!si || !vivo) return;
+      st.reunion = reunionAutomatica();
+      guardar(); cerrar(); onHecho();
+    }); });
+    on("#reu-fin", terminar);
+    on("[data-pes]", (b) => { pestana = b.dataset.pes as Pestana; pinta(true); });
+    if (pestana === "tiempo") { miniRadar(root.querySelector<HTMLCanvasElement>("#reu-radar canvas")!, prev.weather, track); on("#reu-radar, #reu-radar2", radar); return; }
+    if (pestana !== "plan") return;
+    const p = d.pilotos[cur], e = eleccion.get(p.carId)!;
+    // el plan B tiene que ser otro que el A
+    const ponA = (x: Stint[]) => { e.planA = x; if (e.planB && seq(e.planB) === seq(x)) e.planB = null; };
+    on("[data-pil]", (b) => { cur = Number(b.dataset.pil); pinta(true); });
+    on("[data-op]", (b) => { ponA(p.opciones[Number(b.dataset.op)].stints); pinta(); });
+    on("[data-b]", (b) => { e.planB = b.dataset.b ? p.opciones[Number(b.dataset.b)].stints : null; pinta(); });
+    on("[data-dis]", (b) => { e.disparador = b.dataset.dis as DisparadorPlanB; pinta(); });
+    on("[data-orden]", (b) => { const k = b.dataset.orden as keyof Ordenes; e.ordenes = { ...e.ordenes, [k]: !e.ordenes?.[k] }; pinta(); });
+    on("[data-regla]", (b) => { regla = b.dataset.regla as ReglaEquipo; pinta(); });
+    on("[data-pri]", (b) => { prioridad = b.dataset.pri ? Number(b.dataset.pri) : undefined; pinta(); });
+    const caja = root.querySelector<HTMLElement>("#reu-ed");
+    if (caja) crearEditor(caja, {
+      vueltas: d.vueltas,
+      stints: e.planA,
+      juegos: (c) => mesa.quedan(p.carId, c) > 0,
+      invalido: (x) => mesa.invalido(p.carId, x),
+      estima: (x) => calcula(p.carId, x),
+      alCambiar: (x) => { ponA(mesa.estima(p.carId, x).stints); pinta(); },
+    });
+  };
+  pinta(true);
 }

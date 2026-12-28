@@ -408,7 +408,7 @@ void claimTab().then(initStore).then(() => {
     return;
   }
   // Prueba de la reunión de estrategia (PLAN-PADDOCK-GP.md, fase 1): ?reunion=prueba (&equipo=<id>, &circuito=<id>,
-  // &semilla=<n>, &modo=2d). Un gran premio suelto parado antes de la carrera; no se guarda nada.
+  // &semilla=<n>). Un gran premio suelto parado antes de la carrera; no se guarda nada.
   if (params.get("reunion") === "prueba") {
     const t = TEAMS.find((x) => x.id === params.get("equipo")) ?? TEAMS[1];
     const cid = CIRCUITS[params.get("circuito") ?? ""] ? params.get("circuito")! : "bahrein";
@@ -418,7 +418,7 @@ void claimTab().then(initStore).then(() => {
       sp.weekend = gp.gpWeekend(sp, CIRCUITS[cid], TEAMS);
       sp.weekend.next = sessionsOf(sp.weekend).indexOf("RACE");
       const otra = () => location.reload();
-      rm.abrirReunion(sp, otra, otra, { prueba: true, modo: params.get("modo") === "2d" ? "2d" : undefined });
+      rm.abrirReunion(sp, otra, otra, { prueba: true });
     });
     return;
   }

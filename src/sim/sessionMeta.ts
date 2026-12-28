@@ -152,8 +152,18 @@ export type DisparadorPlanB = "desgaste" | "coche_seguridad" | "posiciones";
 /** Reglas entre tus pilotos que se fijan en la reunión: libres, sin riesgos entre ellos o posiciones congeladas. */
 export type ReglaEquipo = "libres" | "sin_riesgo" | "congeladas";
 export interface PlanBCoche { stints: Stint[]; stops: number; disparador: DisparadorPlanB; estado: "armado" | "ofrecido" | "activo" | "descartado"; motivo?: string }
+/**
+ * Órdenes condicionales de un piloto: parar si sale el coche de seguridad (o el virtual) y aún le queda una parada, cubrir
+ * al de detrás si para para hacerle el undercut, y entrar en las vueltas del plan sin preguntar.
+ */
+export interface Ordenes { sc?: boolean; cubrir?: boolean; plan?: boolean }
+export const ORDENES: Record<keyof Ordenes, { nombre: string; detalle: string }> = {
+  sc: { nombre: "Parar con coche de seguridad", detalle: "También con el virtual, si le queda una parada y lleva 8 vueltas con las gomas." },
+  cubrir: { nombre: "Cubrir el undercut", detalle: "Si para el que le sigue a menos de 4 s y su parada tocaba en 10 vueltas o menos." },
+  plan: { nombre: "Parar en la vuelta del plan", detalle: "Entra en la vuelta prevista sin preguntarte." },
+};
 export interface ReunionSesion {
-  cars: Record<number, { compromiso: number; planB?: { stints: Stint[]; stops: number; disparador: DisparadorPlanB } }>;
+  cars: Record<number, { compromiso: number; ordenes?: Ordenes; planB?: { stints: Stint[]; stops: number; disparador: DisparadorPlanB } }>;
   regla?: ReglaEquipo;
   prioridad?: number;
 }
