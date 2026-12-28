@@ -53,7 +53,7 @@ import { HD } from "./map3d/hd/circuitos";
 import { BIOMES, F1_TRACK_ADS, drawF1AdPanel, hash2, vnoise, detailTex, blur } from "./map3d/biomas";
 import { GLSL_NOISE, createRibbonMatFactory, DOF_SHADER, GRADE_SHADER } from "./map3d/shaders";
 import { RUEDAS, T_SALEN, T_VUELVEN, avanceSonido, empujadores, enGatos, estadoGato, mecanicos, mecanicosGaraje, ruedaEn, semaforo, sinMorro, tiemposParada } from "./map3d/parada";
-import { PasoBoxes, T_ESPERA, alzaCalle, calleReal, calleSintetica, crearRecorrido, distanciaCalle, estadoSemaforoSalida, parcFermeActivo, plazasParcFerme, puntoDe, top3ParcFerme } from "./map3d/boxes";
+import { PasoBoxes, T_ESPERA, alzaCalle, ejeInterior, calleReal, calleSintetica, crearRecorrido, distanciaCalle, estadoSemaforoSalida, parcFermeActivo, plazasParcFerme, proyectado, puntoDe, top3ParcFerme } from "./map3d/boxes";
 import { crearCartelParcFerme, crearGeometriaCarrito, crearGeometriaEquipoGaraje, crearGeometriaLucesSalida, crearGeometriaMecanico, crearGeometriaPistola, crearGeometriaPizarra, crearGeometriaSemaforoSalida, crearMaterialLucesSalida, crearMaterialMecanico, crearPantallaTelemetriaGaraje, crearSenalPit, poseDeMecanico } from "./map3d/mecanico3d";
 import { equipacionDe } from "../paddock/equipaciones";
 import { Paralelos } from "./map3d/paralelos";
@@ -2527,7 +2527,7 @@ function buildWorld() {
     return cols;
   };
   if (hasRealPit) {
-    const rawPts = T.env.pitPts.map(([gx, gy]) => [gx - T.cx, -(gy - T.cy)]);
+    const rawPts = T.pitInterior ? ejeInterior(T, track) : T.env.pitPts.map(([gx, gy]) => [gx - T.cx, -(gy - T.cy)]);
     // Remuestreo suave cada ~3 m a lo largo de la polilínea real de OSM
     const cum = [0];
     for (let k = 1; k < rawPts.length; k++) cum.push(cum[k - 1] + Math.hypot(rawPts[k][0] - rawPts[k - 1][0], rawPts[k][1] - rawPts[k - 1][1]));
@@ -2639,7 +2639,11 @@ function buildWorld() {
     const f1 = () => new Float32Array(V), UU = f1(), VV = f1(), KE = f1(), DA = f1(), LI = f1(), WR = f1();
     const idx = [], idxMuro = [];
     for (let k = 0; k <= M; k++) {
-      const pw = pushW[k] * T.PS, wrK = arrAt(T.wr, nearS[k]), dyPit = 0.010 * sstep(6, 15, distTr[k]) + (relieve ? 0.03 * sstep(12, 20, distTr[k]) * (1 - sstep(0, 0.05, rawMix[k])) : 0);
+      const pw = pushW[k] * T.PS, wrK = arrAt(T.wr, nearS[k]);
+      // En las salidas interiores el recorte ya evita la calzada. Mantener el firme por
+      // encima de la pintura de la escapatoria hasta el final de la incorporación.
+      const sobrePintura = T.pitInterior && relieve && ps[k] > totL - 90;
+      const dyPit = sobrePintura ? .045 : 0.010 * sstep(6, 15, distTr[k]) + (relieve ? 0.03 * sstep(12, 20, distTr[k]) * (1 - sstep(0, 0.05, rawMix[k])) : 0);
       // Donde coincide con la pista (distTr < 6 m) queda en y = 0 bajo la calzada (0,03); sobre el césped sube a 0,010 m (por debajo del hormigón 0,016)
       const cols = [[pw - 0.56 * wrK, -pw * W_REAL, dyPit, -1], [pw + 0.64 * wrK, -pw * W_REAL, dyPit, 1]];
       recortaCarril(cols, T.PS, (l) => [px[k] + prx[k] * (l - pw) * W_REAL, pz[k] + prz[k] * (l - pw) * W_REAL]);
@@ -2899,6 +2903,20 @@ function buildWorld() {
   conservarBoxes = true;
   // ningún muro puede quedar por donde pasan los coches
   const calle = trazaBoxes(realPit);
+  if (T.pitInterior) {
+    // Al solaparse los asfaltos la pista tapa el borde de la calle. Prolongar la línea sobre
+    // el peralte de la pista, por el lado interior del coche que sale, hasta la incorporación.
+    const fin = Math.floor(realPit.sExit / T.ds), inicio = Math.max(0, fin - Math.ceil(55 / T.ds));
+    ribbon(inicio, fin - inicio, (i, s) => {
+      const q = puntoDe(calle, proyectado(calle, T.L + s), W_REAL, {});
+      const eje = ((q.x - tmp.x) * tmp.rx + (q.z - tmp.z) * tmp.rz) * T.PS;
+      const borde = lateralDe(T, s, T.PS, W_REAL) * T.PS;
+      const lat = Math.min(eje - 2.25, borde - .12) / (W_REAL * T.wr[i]);
+      const sec = [[lat, -.08, .055, 0], [lat, .08, .055, 1]];
+      sec.salta = () => eje > borde + 2.6;
+      return sec;
+    }, ribbonMat(0xf4f6f8, 0, -6), 6).userData.editorLayer = "boxes";
+  }
   huecoCalle = creaHueco(calle);
   U.uCajon.value = calle.cajon;
   // La misma sección al otro lado de la pista, con las caras hacia fuera (hundida: encima del túnel que cruza no hay muro, y su base se vería en el suelo)

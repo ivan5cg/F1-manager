@@ -43,22 +43,69 @@ de la pista (positivos a la derecha): `latU = m / W_REAL`, `latM = 0` y ancla = 
 - **`calleSintetica()`**: paralela a la recta, a `pitOff` medias anchuras, en los demás. Incluye el túnel de Yas Marina
   y los boxes invertidos de Mónaco.
 
-Para usar un carril medido, basta con pasar sus puntos a `crearRecorrido()` en `trazaBoxes()` (`map3d.ts`). El asfalto
-se dibuja aparte, con `entorno.pit`: hay que cambiar los dos.
+En Miami y Yeda el asfalto y los coches comparten un eje calculado por `ejeInterior()`. El parámetro
+`pitInterior` guarda el metro de pista donde empieza el giro y las dos longitudes de las tangentes de una
+Bézier cúbica. Termina en `boxes.salida + pitExitExtend`. La prueba de reconstrucción contrasta el último
+tramo con las defensas medidas. La curva se estima a partir de esas defensas y de los planos esquemáticos.
 
-Qué conviene medir sobre la foto, en metros `este`, `norte`:
+Capturas del visor 3D con el campo de visión ampliado a 40° para ver el giro completo.
 
-1. El **eje del carril rápido**, del punto en que se separa de la calzada al punto en que vuelve a ella. Un punto cada
-   10 m en recta y cada 3 m en curva.
-2. La **línea de límite de velocidad** de entrada y la de salida.
-3. El **primer y el último cajón**, y a cuántos metros del eje están.
+![Salida de boxes por el interior de la primera curva de Miami](boxes/miami.webp)
 
-Hoy 2 no se usa: la línea en la que se frena sale de cuadrar los tiempos. Y 3 sale de `pitBoxRange`.
+![Salida de boxes por el interior de la primera curva de Yeda](boxes/jeddah.webp)
+
+## Inspección en el editor
+
+En la capa Boxes, las marcas amarillas sitúan el inicio y fin del límite sobre el esquema 2D.
+`pitLimites` expresa metros de pista antes del primer garaje y después del último. El dibujo 3D proyecta
+ambos puntos sobre la calle y los acota a sus extremos. La cámara y la cola usan la segunda línea.
+En los dos circuitos con arco interior se pueden editar sus tangentes y el inicio del giro.
+La vista 2D es orientativa, especialmente con calles OSM, túneles y garajes invertidos.
+
+## Referencias por circuito
+
+Distancias en metros. Las notas de la FIA de 2025 (página 3) muestran la disposición relativa de los hitos.
+Los valores son estimaciones visuales, sin medición topográfica. El ajuste por tiempo evita que el coche
+quede rezagado respecto a la simulación. El valor general procede del ensanche de la zona de trabajo.
+
+| Circuito | Antes | Después | Referencia para las líneas |
+|---|---:|---:|---|
+| Circuito de las Américas | 32 | 32 | Valor general |
+| Sakhir | 32 | 32 | Valor general |
+| Bakú | 32 | 32 | Valor general |
+| Barcelona-Catalunya | 32 | 32 | Valor general |
+| Istanbul Park | 32 | 32 | Valor general |
+| Fuji Speedway | 32 | 9 | Ajuste por tiempo |
+| Hungaroring | 32 | 32 | Valor general |
+| Imola | 32 | 32 | Valor general |
+| Interlagos | 32 | 32 | Valor general |
+| Jeddah Corniche | 12 | 20 | [Plano FIA](https://www.fia.com/system/files/decision-document/2025_saudi_arabian_grand_prix_-_event_notes_-_circuit_map_pit_lane_and_quarantine_zone.pdf) |
+| Las Vegas | 32 | 32 | Valor general |
+| Lusail | 32 | 32 | Valor general |
+| Madring | 32 | 16 | Ajuste por tiempo |
+| Albert Park | 32 | 32 | Valor general |
+| Hermanos Rodríguez | 32 | 16 | Ajuste por tiempo |
+| Miami | 70 | 18 | [Plano FIA](https://www.fia.com/system/files/decision-document/2025_miami_grand_prix_-_event_notes_-_circuit_map_pit_lane_quarantine_zone_emergency_exits_and_red_zones_.pdf) |
+| Mónaco | 36 | 40 | [Plano FIA](https://www.fia.com/system/files/decision-document/2025_monaco_grand_prix_-_race_directors_event_notes_-_circuit_map_pit_lane_map_ers_battery_containment_area_red_zones.pdf) |
+| Gilles Villeneuve | 32 | 32 | Valor general |
+| Monza | 46 | 42 | [Plano FIA](https://www.fia.com/system/files/decision-document/2025_italian_grand_prix_-_event_notes_-_circuit_map_pit_lane_emergency_exit_map_quarantine_zone_and_red_zones.pdf) |
+| Mugello | 32 | 32 | Valor general |
+| Nürburgring | 32 | 32 | Valor general |
+| Portimão | 32 | 32 | Valor general |
+| Sepang | 32 | 32 | Valor general |
+| Shanghái | 32 | 32 | Valor general |
+| Silverstone | 32 | 32 | Valor general |
+| Marina Bay | 32 | 32 | Valor general |
+| Spa-Francorchamps | 94 | 22 | [Plano FIA](https://www.fia.com/system/files/decision-document/2025_belgian_grand_prix_-_event_notes_-_circuit_map_pit_lane_emergency_exits_quarantine_zone_and_red_zones.pdf) |
+| Red Bull Ring | 32 | 32 | Valor general |
+| Suzuka | 60 | 14 | [Plano FIA](https://www.fia.com/system/files/decision-document/2025_japanese_grand_prix_-_event_notes_-_circuit_map_pit_lane_quarantine_and_red_zone.pdf) |
+| Yas Marina | 26 | 24 | [Plano FIA](https://www.fia.com/system/files/decision-document/2025_abu_dhabi_grand_prix_-_event_notes_-_circuit_map_pit_lane_drawing_emergency_exits_map_quarantine_zone_and_red_zones.pdf) |
+| Zandvoort | 32 | 32 | Valor general |
 
 ## Velocidad
 
 La simulación marca cuándo entra, cuándo llega al cajón, cuánto dura el servicio y cuándo vuelve a la pista. El dibujo
-elige dónde frena y dónde acelera para cumplirlo yendo al límite delante de los garajes.
+adelanta la frenada si hace falta y solo libera el crucero a partir de la línea de salida. Los planes de entrada y salida respetan la velocidad señalizada al cruzar ambas líneas. Entre ellas pueden ajustar el crucero para conservar los tiempos.
 
 El tiempo total de la calle sale de la pérdida real del circuito (`boxes.perdida`), no de su longitud. `repartoBoxes()`
 (`src/sim/cajones.ts`) lo reparte: delante de los garajes, al límite, y el resto entre la entrada y la salida. Donde el

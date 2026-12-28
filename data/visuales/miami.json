@@ -264,12 +264,14 @@
     1735880,
     15461872
   ],
+  "pitLimites": [70, 18],
   "pitBoxRange": [
     5245,
     145
   ],
   "pitEntryLead": 60,
-  "pitExitExtend": 105,
+  "pitInterior": [178, 51, 36],
+  "pitExitExtend": 115,
   "pitRampIn": 65,
   "pitRampOut": 75,
   "grandstands": [

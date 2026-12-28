@@ -508,6 +508,23 @@ export function renderInspector(
   if (capaActiva === "boxes") {
     box.innerHTML = `<div class="insp-tit">Pit-lane y edificio de boxes</div>`;
     const pbr = perfil.pitBoxRange ?? [track.pit.entry + 40, track.pit.exit - 40];
+    const limites = perfil.pitLimites ?? [32, 32];
+    for (const i of [0, 1] as const) {
+      const texto = i ? "Fin del límite tras los garajes (m)" : "Inicio del límite antes de los garajes (m)";
+      box.append(crearFilaInput(texto, texto, inputNum(limites[i], 1, texto, v => {
+        const pitLimites: [number, number] = [...limites];
+        pitLimites[i] = Math.max(1, v);
+        cb.alCambiarPerfil({ ...clonarPerfil(perfil), pitLimites });
+      }, 1, 300)));
+    }
+    const interior = perfil.pitInterior;
+    if (interior) ["Inicio del giro (m de pista)", "Tangente inicial (m)", "Tangente final (m)"].forEach((texto, i) => {
+      box.append(crearFilaInput(texto, texto, inputNum(interior[i], 1, texto, v => {
+        const pitInterior: [number, number, number] = [...interior];
+        pitInterior[i] = Math.max(1, v);
+        cb.alCambiarPerfil({ ...clonarPerfil(perfil), pitInterior });
+      }, 1, 600)));
+    });
     box.append(
       crearFilaInput("Avance entrada (pitEntryLead, m)", "Metros extra de carril visual antes de boxes.entrada", inputNum(perfil.pitEntryLead ?? 0, 2, "pitEntryLead (m)", (v) => cb.alCambiarPerfil({ ...clonarPerfil(perfil), pitEntryLead: Math.max(0, v) }), 0, 300)),
       crearFilaInput("Prolongación salida (pitExitExtend, m)", "Metros extra de carril visual tras boxes.salida", inputNum(perfil.pitExitExtend ?? 0, 2, "pitExitExtend (m)", (v) => cb.alCambiarPerfil({ ...clonarPerfil(perfil), pitExitExtend: Math.max(0, v) }), 0, 300)),

@@ -327,7 +327,8 @@ export function buildTrackData(tr, id, envData, pitOffDef = 2.15, tramos: Return
     PS, pitInv, pitOff, pitTunnel, pitCruce, pitBoxA, pitBoxB, pitRampIn, pitRampOut,
     pitLead: hasRealPit0 ? 0 : pitLead,
     pitExitExt: hasRealPit0 ? 0 : pitExitExt,
-    hasRealPit: hasRealPit0,
+    pitInterior: vis0.pitInterior, pitLimites: vis0.pitLimites,
+    hasRealPit: hasRealPit0 || !!vis0.pitInterior,
     wr, street, W_REAL: wReal, Wov: Math.max(16, E * 0.0115),
   };
   if (tramos.length) Object.assign(T, medirCalzada(tramos, T, tr.curv));

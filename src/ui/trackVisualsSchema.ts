@@ -314,6 +314,9 @@ export interface TrackVisualProfile {
   pitEntryLead?: number;
   /** Metros extra de carril visual de salida de boxes tras boxes.salida (solo 3D, sin tocar la simulación). */
   pitExitExtend?: number;
+  pitInterior?: import("./salidaBoxes").SalidaInterior;
+  /** Distancias desde los extremos de la fila de garajes hasta las líneas de limitación. */
+  pitLimites?: readonly [number, number];
   /** Activa la polilínea real de boxes (OSM) incluso en circuitos urbanos si está limpia. */
   useOsmPit?: boolean;
   /** Gradas declarativas reales en metros (complementan a OSM o sustituyen a las genéricas). */
@@ -355,7 +358,7 @@ const CLAVES_PERFIL = new Set<string>([
   "kerbAstroturf", "kerbZones", "sausageKerbs", "shoulderBase",
   "wallMargins", "barrierZones", "pitEntryLead", "pitExitExtend",
   "useOsmPit", "grandstands", "straightStands", "noStandZones", "adWalls", "ignoreOsmGradas", "pitBoxRange",
-  "pitRampIn", "pitRampOut", "georef",
+  "pitRampIn", "pitRampOut", "pitInterior", "pitLimites", "georef",
 ]);
 
 const esObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -747,6 +750,12 @@ export function validarTrackVisualProfile(raw: unknown, id?: string): ResultadoV
 
   if (raw.ignoreOsmGradas !== undefined && typeof raw.ignoreOsmGradas !== "boolean") {
     errores.push(`${pref}ignoreOsmGradas debe ser boolean.`);
+  }
+  for (const [clave, n] of [["pitInterior", 3], ["pitLimites", 2]] as const) {
+    const v = raw[clave];
+    if (v !== undefined && (!Array.isArray(v) || v.length !== n || !v.every(x => esNum(x) && x > 0))) {
+      errores.push(`${pref}${clave} requiere ${n} distancias positivas.`);
+    }
   }
   if (raw.pitBoxRange !== undefined) {
     validaRango2(raw.pitBoxRange, `${pref}pitBoxRange`, errores);

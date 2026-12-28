@@ -290,6 +290,7 @@
   ],
   "floodlights": true,
   "yachts": true,
+  "pitLimites": [26, 24],
   "pitBoxRange": [
     5065,
     195

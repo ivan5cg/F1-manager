@@ -311,12 +311,14 @@
   "urban": "bahia",
   "floodlights": true,
   "yachts": true,
+  "pitLimites": [12, 20],
   "pitBoxRange": [
     5890,
     150
   ],
   "pitEntryLead": 0,
-  "pitExitExtend": 65,
+  "pitInterior": [340, 66, 29],
+  "pitExitExtend": 224,
   "pitRampIn": 55,
   "pitRampOut": 65,
   "grandstands": [

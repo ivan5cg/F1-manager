@@ -70,7 +70,7 @@ Los vídeos: una vuelta entera a bordo, de meta a meta y a velocidad normal, gra
 
 De uno en uno y en una PR aparte. Después de cada uno: `pole.ts` con varias semillas, `carrera.ts` y las carreras en 3D.
 - [ ] **Líneas de meta**: la real está antes que la del juego en México (unos 200 m), Bakú (165), Miami (130), Melbourne (75) y Mónaco (60). Son medidas del cronómetro del vídeo, aproximadas. Mover una obliga a mover todos los metros del circuito: tramos, pianos, defensas, boxes, garajes, puentes, gradas y nombres de curvas. No hay herramienta; `recentrar.ts` ya recoloca casi todo eso y es el punto de partida. En Yeda falta confirmar cuál es la buena.
-- [ ] **Salidas de boxes**: Melbourne (real hacia 100 m, juego 260) y Yas Marina (620 y 445). En Yeda y Miami la real rodea la primera curva por dentro: el motor tiene que admitir antes un carril que no vaya paralelo a la pista.
+- [ ] **Salidas de boxes**: Melbourne (real hacia 100 m, juego 260) y Yas Marina (620 y 445).
 - [ ] **Entrada a boxes de Bakú**: el carril del juego sale unos 170 m antes que el real.
 - [ ] **Garajes que no están donde los reales**: Shanghái y Yeda (empiezan unos 200 m antes), México (110), Austin (100), Yas Marina (70) y Melbourne (40).
 - [ ] **Adelantamientos sin recalibrar tras corregir el circuito**: Melbourne, Shanghái, México y Bakú. Por carrera (18 carreras los dos primeros, 6 los otros): 27, 87, 54 y 62. `calibra.ts` busca el dato del circuito por 2,4: 62, 115, 72 y 91. La calibración del 24-12-2026 (#352) solo cubrió Austin, Sepang, Spa, Spielberg, Portimão y Baréin.
