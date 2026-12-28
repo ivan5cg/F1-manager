@@ -36,7 +36,9 @@ export async function esperaShaders(renderer: THREE.WebGLRenderer, pide: () => v
     for (const p of [...renderer.info.programs]) {
       if (vistos.has(p)) continue;
       vistos.add(p); nuevos = true;
-      while (vivo() && !p.isReady() && performance.now() < limite) { await respira(8); t = performance.now(); }
+      // Al sustituir un modelo provisional, Three puede retirar su programa
+      // durante una espera. Un programa eliminado ya no llegará a estar listo.
+      while (vivo() && renderer.info.programs.includes(p) && !p.isReady() && performance.now() < limite) { await respira(8); t = performance.now(); }
       if (!vivo()) return false;
       // Leer los uniformes obliga a acabar el shader. Sin KHR_parallel_shader_compile es aquí donde se espera: de uno en
       // uno, dejando respirar a la página entre medias, en vez de todos de golpe en el primer fotograma.

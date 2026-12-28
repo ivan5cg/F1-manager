@@ -1,3 +1,4 @@
+import { completar } from "./tandas";
 import { proyeccion, type Mapa, type Punto } from "./proyeccion";
 import type { relieveComun } from "./conjunto";
 type Linea = number[][];
@@ -174,7 +175,12 @@ export function crearTramo(datos: Perfil) {
   }
   const vallado=datos.defensas.map(d=>d.p.map(([x,y])=>geo.metros([x,y])));
   const lineas=[datos.izq,datos.der].map(l=>l.map(([x,y])=>geo.metros([x,y])));
-  return { ...datos, vallado, lineas, sinArboles, protegido, enCalzada, hayPiano, montar: montar.bind(null, datos) };
+  const porPasos = montar.bind(null, datos);
+  return {
+    ...datos, vallado, lineas, sinArboles, protegido, enCalzada, hayPiano,
+    montar: (...args: Parameters<typeof porPasos>) => completar(porPasos(...args)),
+    montarPorPasos: porPasos,
+  };
 }
 
 /** Cuánta luz de los focos recoge cada capa de noche: lo mismo que su equivalente del circuito normal (`shaders.ts`). */
@@ -185,7 +191,7 @@ const ACABADO_LOCAL: Record<string, number> = {
 };
 const luzFocos = (capa: string) => (LUZ_FOCOS[capa] ?? .2).toFixed(2);
 
-function montar(datos: Perfil, THREE: any, agregar: (objeto: any) => void, cx: number, cy: number,
+function* montar(datos: Perfil, THREE: any, agregar: (objeto: any) => void, cx: number, cy: number,
   a: Extremo, b: Extremo, texturas: Record<string, {value: unknown}>,
   // terreno: cota del césped si es otra, por debajo de un tramo en paso superior.
   relieve?: ReturnType<typeof relieveComun>&{terreno?:(x:number,y:number)=>number}, suelo?: Punto[][],
@@ -339,12 +345,16 @@ function montar(datos: Perfil, THREE: any, agregar: (objeto: any) => void, cx: n
   const terreno = base.length ? [borde(a,-32),base[0],borde(b,-28),borde(b,40),...base.slice(1),borde(a,38)]
     : [borde(a,-60),borde(b,-60),borde(b,80),borde(a,80)];
   if(suelo){
-    for(const celda of suelo)for(const i of [0,1,2,0,2,3]) vertice(celda[i],-.035,0x3e7133);
+    for (let k = 0; k < suelo.length; k++) {
+      if (k % 128 === 0) yield;
+      for (const i of [0,1,2,0,2,3]) vertice(suelo[k][i],-.035,0x3e7133);
+    }
   } else {
     superficie(terreno,0x3e7133,0);
     for (let i=0;i<terreno.length;i++) lateral(terreno[i],terreno[(i+1)%terreno.length],-4,0,0x596c35);
   }
   cerrar("terreno","hierba",3.5,1.15);
+  yield;
   cota=relieve?.altura;
   rx.fill(NaN); // las cotas guardadas eran del terreno
 
@@ -364,10 +374,13 @@ function montar(datos: Perfil, THREE: any, agregar: (objeto: any) => void, cx: n
   for (const p of datos.materiales?.verde??[]) superficie(convertir(p),0x277c63,.024);
   for (const e of datos.extras ?? []) superficie(convertir(e.p),e.color,e.h);
   cerrar("escapatorias");
+  yield;
   superficie([...izq,...der.slice().reverse()],0x41444a,.03);
   cerrar("pista","asfalto",2.7,.32);
+  yield;
   for (const linea of [izq,der]) recorrer(linea,relieve?1.5:1000,(p,q)=>banda(p,q,.17,.047,blanco));
   cerrar("pintura");
+  yield;
 
   // Compartir la sección de cada unión evita que queden cuñas entre bloques.
   function piano(linea: Punto[], ancho: number, paso: number, rampa: number) {
@@ -403,6 +416,7 @@ function montar(datos: Perfil, THREE: any, agregar: (objeto: any) => void, cx: n
     else pianoDeBorde(k.lado===1?der:izq,k.desde!,k.hasta!,k.lado===1?-1:1,k.ancho,k.paso??2,k.rampa);
   }
   cerrar("pianos");
+  yield;
 
   for (const [indice,linea] of defensas.entries()) {
     const d = datos.defensas[indice];
@@ -422,6 +436,7 @@ function montar(datos: Perfil, THREE: any, agregar: (objeto: any) => void, cx: n
     for (let i=0;i<5;i++) banda([x+lado*i*1.1,y],[x+lado*(i+1)*1.1,y],.65,.78,i%2?rojo:blanco,.018);
   }
   cerrar("barreras");
+  yield;
   for (const linea of defensas) {
     recorrer(linea,4,(p,q)=>{
       banda(p,[p[0]+.1,p[1]],.1,3.55,0x525b60,.9);
@@ -429,6 +444,7 @@ function montar(datos: Perfil, THREE: any, agregar: (objeto: any) => void, cx: n
     });
   }
   cerrar("vallas");
+  yield;
   if(acabado){
     // Marcas de la misma parrilla escalonada que usa el asfalto procedural.
     const punto=(s:number,l:number)=>{const e=acabado.muestra(s);return borde(e,e.centro+l)};
