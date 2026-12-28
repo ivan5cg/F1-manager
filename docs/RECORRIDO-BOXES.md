@@ -133,6 +133,20 @@ servicio (sanción, gatos, cada rueda, morro) y las demás funciones dicen dónd
 el semáforo. Las ruedas se cambian siempre al mismo ritmo; si la parada es más larga, una se atasca. En una doble parada
 los mecánicos se dibujan una sola vez. A más de 260 m de la cámara no se dibujan.
 
+## Detalles de la vista cercana
+
+Los bordes de la calle y la separación de la zona de trabajo se pintan en los materiales del firme. En calles con relieve, al cargar el circuito se proyectan las líneas transversales sobre los triángulos del carril. El poste queda detrás del disco y las cifras conservan su orientación a ambos lados de la pista.
+
+El cajón tiene cuatro marcas en T en los centros de las ruedas y una guía para el morro. El coche entra y sale con una curva de quinto grado que deja la dirección recta en los extremos. El jefe de parada mira el carril antes de dar paso y retrocede al levantar la mano.
+
+Capturas del visor con la cámara situada en el carril para comprobar la pintura y las señales.
+
+| Entrada por la derecha en Suzuka | Entrada por la izquierda en Interlagos |
+| --- | --- |
+| ![Límite en Suzuka](boxes/suzuka-senal.webp) | ![Línea adaptada al relieve en Interlagos](boxes/interlagos-senal.webp) |
+| **Salida en Miami** | **Cajón en Yeda** |
+| ![Semáforo y fin de límite en Miami](boxes/miami-senal.webp) | ![Marcas de las ruedas y del morro en Yeda](boxes/jeddah-cajon.webp) |
+
 ## Comprobar
 
 ```bash

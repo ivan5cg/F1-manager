@@ -512,3 +512,31 @@ test("sin hueco libre se agota la espera y se guarda distancia en la fila de car
   otro.v = 10;
   assert.ok(motor.enPlanDe(e).d > d);
 });
+
+test("el jefe mira la calle y se aparta al dar paso en ambos lados del coche", () => {
+  const T = tiemposParada(2.6);
+  for (const lado of [-1, 1]) {
+    const jefe = (t: number) => mecanicos(T, t, lado, lado * 7).find(m => m.rol === "spotter")!;
+    const espera = jefe(1), mira = jefe(T.baja), paso = jefe(T.dura + .25);
+    assert.ok(lado * (mira.giro - espera.giro) > .4);
+    assert.ok(lado * (paso.z - espera.z) > .4);
+    assert.equal(mira.accion, 0);
+    assert.equal(paso.accion, 1);
+  }
+});
+
+test("el coche entra y sale alineado con la pintura de cada cajón de los 31 circuitos", () => {
+  for (const id of IDS) {
+    const { paso, R } = monta(id);
+    for (const equipo of TEAMS) {
+      const d = paso.cajon(equipo.id);
+      assert.ok(d - 3.14 > R.lineaEntrada && d + 3.14 < R.lineaSalida, id);
+      for (const signo of [-1, 1]) {
+        const lat = (m: number) => signo < 0 ? (paso as any).latLlegada(d - m, d, false) : (paso as any).latSalida(d + m, d, "cajon");
+        assert.ok(Math.abs(lat(0) - R.cajon) < 1e-6, id);
+        assert.ok(Math.abs(lat(.6) - R.cajon) < .0001, id);
+        assert.ok(lat(8) < lat(.6) && lat(25) < lat(8), id);
+      }
+    }
+  }
+});

@@ -330,6 +330,9 @@ export function crearGeometriaSemaforoSalida(): THREE.BufferGeometry {
   // Base y mástil
   p.push({ g: new THREE.BoxGeometry(0.55, 0.14, 0.55).translate(0, 0.07, 2.7), col: Y, hueso: 0 });
   p.push({ g: new THREE.CylinderGeometry(0.11, 0.13, 4.4, 8).translate(0, 2.2, 2.7), col: D, hueso: 0 });
+  // Protector de impacto y dos bandas reflectantes a la altura de los pilotos.
+  p.push({ g: new THREE.CylinderGeometry(.19, .19, 1, 8).translate(0, .64, 2.7), col: K, hueso: 0 });
+  for (const y of [.38, .92]) p.push({ g: new THREE.CylinderGeometry(.195, .195, .16, 8).translate(0, y, 2.7), col: Y, hueso: 0 });
   // Brazo en voladizo + tirante diagonal
   p.push({ g: new THREE.BoxGeometry(0.18, 0.18, 3.1).translate(0, 4.3, 1.25), col: D, hueso: 0 });
   p.push({ g: new THREE.BoxGeometry(0.1, 0.1, 1.55).rotateX(0.65).translate(0, 3.85, 2.15), col: D, hueso: 0 });
@@ -338,6 +341,7 @@ export function crearGeometriaSemaforoSalida(): THREE.BufferGeometry {
   p.push({ g: new THREE.BoxGeometry(0.08, 0.14, 0.08).translate(0, 4.22, 0), col: D, hueso: 0 });
   // Tres viseras inclinadas hacia los pilotos que esperan en la cola
   for (const y of [3.94, 3.56, 3.18]) {
+    p.push({ g: new THREE.CylinderGeometry(.168, .18, .04, 12).rotateZ(Math.PI / 2).translate(-.18, y, 0), col: D, hueso: 0 });
     p.push({ g: new THREE.BoxGeometry(0.26, 0.035, 0.42).rotateZ(-0.28).translate(-0.26, y + 0.16, 0), col: K, hueso: 0 });
   }
   return juntarPartes(p);
@@ -352,7 +356,7 @@ export function crearGeometriaLucesSalida(): THREE.BufferGeometry {
       [-r, y - r, 0, 0], [r, y - r, 1, 0], [r, y + r, 1, 1],
       [-r, y - r, 0, 0], [r, y + r, 1, 1], [-r, y + r, 0, 1],
     ]) {
-      P.push(-0.17, yy, z); UV.push(u, v); L.push(k);
+      P.push(-0.205, yy, z); UV.push(u, v); L.push(k);
     }
   });
   const g = new THREE.BufferGeometry();
@@ -387,9 +391,12 @@ export function crearMaterialLucesSalida(): THREE.ShaderMaterial {
       void main() {
         float d = length(vQ);
         if (d > 1.0) discard;
-        vec3 hue = vLens < 0.5 ? vec3(1.0, 0.06, 0.02) : vLens < 1.5 ? vec3(0.08, 1.0, 0.28) : vec3(0.12, 0.55, 1.0);
+        vec3 hue = vLens < 0.5 ? vec3(1.0, 0.06, 0.02) : vLens < 1.5 ? vec3(0.025, 1.0, 0.065) : vec3(0.12, 0.55, 1.0);
         float on = vLens < 0.5 ? uEstado.x : vLens < 1.5 ? uEstado.y : uEstado.z;
-        float core = 1.0 - smoothstep(0.32, 0.42, d);
+        float core = 1.0 - smoothstep(0.51, 0.58, d);
+        float detalle = 1.0 - smoothstep(.014,.055,fwidth(d));
+        vec2 celda = fract(vQ * 6.5 + .5) - .5;
+        core *= mix(1.,1. - .43 * smoothstep(.28,.49,length(celda)),detalle);
         float halo = exp(-d * d * 5.2) * (1.0 - core);
         vec3 col = hue * (core * (0.07 + on * 3.4) + halo * 1.05 * on);
         gl_FragColor = vec4(col, 1.0);
@@ -403,12 +410,12 @@ function texturaSenalPit(kmh: number | null): THREE.CanvasTexture {
   cv.width = cv.height = 128;
   const g = cv.getContext("2d")!;
   g.clearRect(0, 0, 128, 128);
-  g.beginPath(); g.arc(64, 64, 60, 0, Math.PI * 2);
+  g.beginPath(); g.arc(64, 64, 56, 0, Math.PI * 2);
   g.fillStyle = "#f4f6f8"; g.fill();
   if (kmh !== null) {
     g.lineWidth = 14; g.strokeStyle = "#d92222"; g.stroke();
     g.fillStyle = "#111318";
-    g.font = "900 58px sans-serif";
+    g.font = "900 61px sans-serif";
     g.textAlign = "center"; g.textBaseline = "middle";
     g.fillText(String(kmh), 64, 68);
   } else {
@@ -429,12 +436,12 @@ function texturaSenalPit(kmh: number | null): THREE.CanvasTexture {
 /** Señal física de límite de velocidad de boxes (entrada: `kmh`, salida: `null` = fin de límite), mirando hacia -x. */
 export function crearSenalPit(kmh: number | null): { group: THREE.Group; dispose: () => void } {
   const group = new THREE.Group();
-  const postGeo = new THREE.CylinderGeometry(0.055, 0.065, 2.35, 7).translate(0, 1.175, 0);
+  const postGeo = new THREE.CylinderGeometry(0.055, 0.065, 2.28, 7).translate(.068, 1.14, 0);
   const postMat = new THREE.MeshStandardMaterial({ color: 0x3a3f48, roughness: 0.55, metalness: 0.45 });
   const discGeo = new THREE.CylinderGeometry(0.46, 0.46, 0.04, 18).rotateZ(Math.PI / 2).translate(0, 2.25, 0);
   const faceGeo = new THREE.CircleGeometry(0.45, 20).rotateY(-Math.PI / 2).translate(-0.025, 2.25, 0);
   const tex = texturaSenalPit(kmh);
-  const faceMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45, metalness: 0.05 });
+  const faceMat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0x929292, roughness: 0.45, metalness: 0.05 });
   const post = new THREE.Mesh(postGeo, postMat);
   const disc = new THREE.Mesh(discGeo, postMat);
   const face = new THREE.Mesh(faceGeo, faceMat);
