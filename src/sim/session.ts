@@ -42,6 +42,7 @@ import {
   type ReglaEquipo,
   type PlanBCoche,
   type ReunionSesion,
+  type Ordenes,
   type LongRun,
   type ResultRow,
 } from "./sessionMeta";
@@ -73,6 +74,7 @@ export {
   type DisparadorPlanB,
   type ReglaEquipo,
   type PlanBCoche,
+  type Ordenes,
   type ReunionSesion,
   type LongRun,
   type ResultRow,
@@ -203,6 +205,11 @@ const SC_BRAKE = 30, SC_ACCEL = 15;
  * carcasa tarda ~1 minuto en coger el calor: calentar pronto no da más agarre al relanzar, solo gasta más goma.
  */
 const SC_CARE_E = 0.35, SC_WARM_T = 28, SC_WARM_WEAR = 2.2, SC_CARE_FUEL = 0.5, SC_WARM_FUEL = 0.6;
+/**
+ * Órdenes condicionales: vueltas que tienen que llevar las gomas para adelantar la parada, a cuánto tiene que seguirle
+ * el que para para cubrirle (s) y cuántas vueltas se adelanta la parada como mucho por cubrir.
+ */
+const ORDEN_MIN_SC = 8, ORDEN_HUECO = 4, ORDEN_ADELANTA = 10;
 /** De los errores en curva, cuántos acaban contra las barreras (en seco). */
 const CRASH_P = 0.11;
 /**
@@ -697,6 +704,8 @@ export interface Car {
   scTyres?: "warm" | "care";
   /** Parada programada por el jugador: vuelta al final de la que entra y juego que monta. */
   pitAt?: { lap: number; setId: string };
+  /** Órdenes condicionales (de la reunión o del muro): se cumplen solas, sin preguntar. */
+  ordenes?: Ordenes;
   /** Orden de retirar el coche: abandona al llegar a la entrada de boxes. */
   retiring?: boolean;
   /** Relanzada: cuándo (s de sesión) puede acelerar, al ver acelerar a los de delante. */
@@ -1216,6 +1225,7 @@ export class Session {
       const ru = e.player ? opt.reunion?.cars[e.id] : undefined;
       if (ru) {
         car.compromiso = clamp(ru.compromiso, -1, 1);
+        if (ru.ordenes) car.ordenes = { ...ru.ordenes };
         if (ru.planB) car.planB = { stints: ru.planB.stints.map((x) => ({ ...x })), stops: ru.planB.stops, disparador: ru.planB.disparador, estado: "armado" };
       }
       this.cars.push(car);
@@ -1897,6 +1907,7 @@ export class Session {
       this.log({ kind: "control", text: `🟨 COCHE DE SEGURIDAD — ${why}`, pause: true, important: true, code: "sc" });
     }
     this.planBFlag(kind);
+    this.ordenNeutral(kind);
   }
 
   /** Lo nuevo que es en la F1: 1 novato, 0,5 en su segundo año, 0 a partir del tercero. */
@@ -3190,6 +3201,7 @@ export class Session {
       // al simular hasta el final, el equipo también lleva a tus pilotos (con la estrategia elegida)
       if (ms === this.msParada && !this.gridForm && (!c.player || this.autoPlayers)) { aiDecide(this, c); aiModes(this, c, this.laps - this.lapsDone(c) - 1); }
       if (ms === this.msParada && c.player && !this.autoPlayers) {
+        this.ordenPlan(c);
         if (c.pitAt && !this.gridForm && this.lapsDone(c) + 1 >= c.pitAt.lap) this.runProgrammedStop(c);
         this.playerAdvice(c);
       }
@@ -3597,6 +3609,47 @@ export class Session {
     c.pitRequest = set!.id;
     c.pitCallT = this.t - PIT_REACT; // lo sabía de antes: no necesita tiempo para reaccionar
     this.log({ kind: "radio", carId: c.id, text: `📻 Ingeniero: ${c.d.abrev}, box esta vuelta, como estaba previsto: ${COMPOUNDS[set!.c].name.toLowerCase()}.`, important: true });
+  }
+
+  /** ¿Tiene sentido adelantar ahora su próxima parada? Le queda una en el plan, las gomas llevan `min` vueltas y la pista está seca. */
+  private paradaPendiente(c: Car, min: number): TyreSet | undefined {
+    if (!c.player || this.autoPlayers || !c.ordenes || c.loc !== "track" || c.pitRequest || c.retiring || this.chequered || this.gridForm || !c.tyres || !DRY.includes(c.tyres.c)) return undefined;
+    const next = c.plan.stints[c.stops + 1];
+    if (!next || c.tyres.laps < min || this.laps - this.lapsDone(c) < 5 || this.avgWater() > WET.si) return undefined;
+    const pedido = c.e.sets.find((x) => x.id === (c.pitAt?.setId ?? next.setId));
+    return pedido && !pedido.returned && !pedido.punctured && pedido !== c.tyres && (c.pitAt || pedido.c === next.c) ? pedido : this.bestSetFor(c, next.c);
+  }
+
+  private cumpleOrden(c: Car, set: TyreSet, why: string) {
+    c.pitRequest = set.id;
+    this.log({ kind: "radio", carId: c.id, text: `📻 Ingeniero: ${c.d.abrev}, box esta vuelta: ${why}, como hablamos. Ponemos ${COMPOUNDS[set.c].name.toLowerCase()}.`, important: true });
+  }
+
+  /** Orden «parar con el coche de seguridad»: al salir, si aún le queda una parada. */
+  private ordenNeutral(kind: "vsc" | "sc") {
+    for (const c of this.cars) {
+      const set = c.ordenes?.sc ? this.paradaPendiente(c, ORDEN_MIN_SC) : undefined;
+      if (set) this.cumpleOrden(c, set, kind === "sc" ? "sale el coche de seguridad" : "sale el coche de seguridad virtual");
+    }
+  }
+
+  /** Orden «cubrir el undercut»: `r` acaba de entrar a boxes; si le seguía de cerca y su parada tocaba pronto, responde. */
+  private ordenCubrir(r: Car) {
+    if (this.flag !== "green") return;
+    for (const c of this.cars) {
+      if (c === r || c.team === r.team || !c.ordenes?.cubrir || r.stops !== c.stops || this.lapsDone(r) !== this.lapsDone(c)) continue;
+      const gap = this.gapBetween(c, r);
+      if (!(gap > 0 && gap < ORDEN_HUECO) || c.plan.stints[c.stops]?.endLap - this.lapsDone(c) > ORDEN_ADELANTA) continue;
+      const set = this.paradaPendiente(c, ORDEN_MIN_SC);
+      if (set) this.cumpleOrden(c, set, `${r.d.abrev} ha parado y nos quiere hacer el undercut`);
+    }
+  }
+
+  /** Orden «parar según el plan»: en la vuelta prevista entra sin preguntar. */
+  private ordenPlan(c: Car) {
+    if (!c.ordenes?.plan || c.pitAt || c.pitRequest || !c.plan.stints[c.stops + 1] || this.lapsDone(c) + 1 < c.plan.stints[c.stops].endLap) return;
+    const set = this.paradaPendiente(c, 1);
+    if (set) c.pitAt = { lap: this.lapsDone(c) + 1, setId: set.id };
   }
 
   private playerAdvice(c: Car) {
@@ -5247,6 +5300,7 @@ export class Session {
     if (wait > 0) this.log({ kind: "pit", carId: c.id, text: `⏳ ${c.d.abrev} espera ${wait.toFixed(1)} s a que su compañero deje libre el cajón`, important: c.player, code: "cola", n: wait });
     c.loc = "pit";
     c.s = entryAbs;
+    this.ordenCubrir(c);
     if (this.rng.chance(0.004)) this.penalize(c, 5, "exceso de velocidad en el pit-lane", "pitlane");
     const set = c.e.sets.find((s) => s.id === setId)!;
     if (typeof process !== "undefined" && process.env?.DEPURAR) console.log("   PIT", c.d.abrev, c.pitWhy ?? "?");

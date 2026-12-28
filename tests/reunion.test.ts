@@ -1,24 +1,12 @@
-// Reunión de estrategia antes de la carrera (PLAN-PADDOCK-GP.md, fase 1): datos deterministas, la decisión llega a la
-// carrera (plan A, plan B y compromiso) y sin reunión la carrera es la de siempre.
+// Reunión de estrategia antes de la carrera: propuestas con sentido y deterministas, la decisión llega a la carrera (plan
+// A, plan B, órdenes y compromiso) y sin reunión la carrera es la de siempre.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildTrack } from "../src/sim/track";
 import { Weekend, newWeekend, type WeekendState } from "../src/sim/weekend";
-import type { Session, TeamDef } from "../src/sim/session";
-import {
-  compromisoDe,
-  decidirReunion,
-  lineasApertura,
-  lineasCierre,
-  lineasPiloto,
-  prepararReunion,
-  reunionAutomatica,
-  sugerirPlanB,
-  MAX_DELTA,
-  type EleccionPiloto,
-  type ReunionState,
-} from "../src/sim/reunion";
+import type { Car, Session, TeamDef } from "../src/sim/session";
+import { compromisoDe, decidirReunion, montarReunion, prepararReunion, reunionAutomatica, sugerirPlanB, ANTES, type EleccionPiloto, type Ordenes } from "../src/sim/reunion";
 
 const def = JSON.parse(readFileSync("data/circuitos/silverstone.json", "utf8"));
 const teams = JSON.parse(readFileSync("data/equipos-2026.json", "utf8")).equipos as TeamDef[];
@@ -35,23 +23,59 @@ function antesDeCarrera(seed = 7): WeekendState {
 
 const seq = (s: { c: string }[]) => s.map((x) => x.c).join("");
 
+const elige = (carId: number, planA: EleccionPiloto["planA"], mas: Partial<EleccionPiloto> = {}): EleccionPiloto => ({ carId, planA, planB: null, disparador: "desgaste", ...mas });
+
 test("la reunión da opciones y preferencias deterministas y no toca el fin de semana", () => {
   const st = antesDeCarrera();
   const antes = JSON.stringify(st);
   const d1 = prepararReunion(st, track, teams, EQUIPO)!;
   assert.equal(JSON.stringify(st), antes, "preparar la reunión no cambia el estado");
-  const d2 = prepararReunion(st, track, teams, EQUIPO)!;
-  assert.deepEqual(d1, d2);
+  assert.deepEqual(prepararReunion(st, track, teams, EQUIPO)!, d1);
   assert.equal(d1.pilotos.length, 2);
   for (const p of d1.pilotos) {
-    assert.ok(p.opciones.length >= 1, `${p.abrev}: al menos una estrategia`);
-    assert.ok(p.opciones.every((o) => o.delta <= MAX_DELTA), `${p.abrev}: ninguna estrategia absurda`);
-    assert.ok(p.recomendada < p.opciones.length && p.prefPiloto < p.opciones.length && p.prefIngeniero < p.opciones.length);
-    assert.ok(p.motivoPiloto && p.motivoIngeniero && p.motivoEstratega);
-    assert.equal(p.opciones[0].delta, 0);
+    assert.ok(p.opciones.length >= 2, `${p.abrev}: hay con qué comparar`);
+    assert.ok(p.recomendada < p.opciones.length && p.prefPiloto < p.opciones.length);
+    assert.ok(p.motivoPiloto && p.motivoEstratega && !/undefined|NaN/.test(p.motivoPiloto + p.motivoEstratega));
+    assert.ok(Math.abs(Math.min(...p.opciones.map((o) => o.delta))) < 1e-9, "la diferencia es con la más rápida");
   }
-  const lineas = [...lineasApertura(d1, "GP de Gran Bretaña"), ...d1.pilotos.flatMap(lineasPiloto)];
-  assert.ok(lineas.every((l) => l.texto.length > 5 && !l.texto.includes("undefined") && !l.texto.includes("NaN")));
+});
+
+test("las propuestas son estrategias de verdad: sin tandas ridículas, con la regla cumplida y una alternativa con otras paradas", () => {
+  for (const id of ["silverstone", "imola", "singapur", "miami", "monza", "austin"]) {
+    const df = JSON.parse(readFileSync(`data/circuitos/${id}.json`, "utf8")), tr = buildTrack(df);
+    const st = newWeekend(df.ronda, df, teams, 5);
+    st.next = new Weekend(st, tr, teams, EQUIPO).sessions().indexOf("RACE");
+    const mesa = montarReunion(st, tr, teams, EQUIPO)!;
+    for (const p of mesa.datos.pilotos) {
+      for (const o of p.opciones) {
+        assert.equal(mesa.invalido(p.carId, o.stints), null, `${id}: ${o.nombre}`);
+        const cortas = o.stints.map((x, i) => x.endLap - (i ? o.stints[i - 1].endLap : 0));
+        assert.ok(Math.min(...cortas) >= 8, `${id}: ninguna tanda de ${Math.min(...cortas)} vueltas (${o.nombre})`);
+        assert.equal(o.salidas.length, o.stops);
+      }
+      assert.ok(new Set(p.opciones.map((o) => o.stops)).size > 1, `${id}: se puede comparar con otro número de paradas`);
+    }
+  }
+});
+
+test("el editor calcula cualquier plan y dice por qué uno no vale", () => {
+  const m = montarReunion(antesDeCarrera(), track, teams, EQUIPO)!, id = m.datos.pilotos[0].carId, L = m.datos.vueltas;
+  assert.match(m.invalido(id, [{ c: "M", endLap: 20 }, { c: "M", endLap: L }])!, /dos compuestos/);
+  assert.match(m.invalido(id, [{ c: "M", endLap: 20 }])!, /meta/);
+  assert.match(m.invalido(id, [{ c: "M", endLap: 20 }, { c: "H", endLap: 20 }, { c: "H", endLap: L }])!, /sin vueltas/);
+  assert.match(m.invalido(id, [10, 20, 30, L].map((endLap, i) => ({ c: i ? "H" as const : "M" as const, endLap })))!, /juego/);
+  const bien = m.estima(id, [{ c: "M", endLap: 22 }, { c: "H", endLap: L }]), mal = m.estima(id, [{ c: "M", endLap: 4 }, { c: "H", endLap: L }]);
+  assert.ok(bien.total < mal.total && bien.stints.every((s) => s.setId), "parar en la vuelta 4 sale peor");
+});
+
+test("la previsión de la reunión es de hora y media antes y cubre la carrera", () => {
+  const st = antesDeCarrera(), wk = new Weekend(st, track, teams, EQUIPO);
+  const a = wk.previsionReunion(80, ANTES, 92);
+  assert.equal(a.salida - a.hora, 90);
+  assert.ok(Math.abs(a.weather.clock - a.hora) < 1.01);
+  assert.equal(a.tramos.length, 7);
+  assert.ok(a.tramos.every((x) => x.prob >= 0 && x.prob <= 1));
+  assert.deepEqual(wk.previsionReunion(80, ANTES, 92).tramos, a.tramos);
 });
 
 test("no prepara reunión si lo siguiente no es la carrera", () => {
@@ -59,35 +83,31 @@ test("no prepara reunión si lo siguiente no es la carrera", () => {
   assert.equal(prepararReunion(st, track, teams, EQUIPO), null);
 });
 
-test("el plan A, el plan B y el compromiso llegan a la carrera", () => {
+test("el plan (también uno del editor), el plan B, las órdenes y el compromiso llegan a la carrera", () => {
   const st = antesDeCarrera();
-  const d = prepararReunion(st, track, teams, EQUIPO)!;
-  const el: EleccionPiloto[] = d.pilotos.map((p) => {
-    const planA = p.opciones.length - 1; // la última: no la de por defecto
-    const b = sugerirPlanB(p, planA);
-    return { carId: p.carId, planA, planB: b.planB, disparador: b.disparador };
+  const m = montarReunion(st, track, teams, EQUIPO)!, d = m.datos;
+  const el = d.pilotos.map((p, i) => {
+    const planA = i ? p.opciones[p.opciones.length - 1].stints : m.estima(p.carId, [{ c: "H", endLap: 31 }, { c: "M", endLap: d.vueltas }]).stints;
+    return elige(p.carId, planA, { planB: sugerirPlanB(p, planA), ordenes: i ? undefined : { sc: true } });
   });
   st.reunion = decidirReunion(d, el, "congeladas", d.pilotos[0].carId);
   const sess = new Weekend(st, track, teams, EQUIPO).build("RACE");
-  for (const p of d.pilotos) {
-    const c = sess.carById(p.carId);
-    const reu: ReunionState = st.reunion!;
-    const r = reu.pilotos.find((x) => x.carId === p.carId)!;
-    assert.equal(seq(c.plan.stints), seq(r.planA), `${p.abrev}: sale con el plan A (sus compuestos)`);
-    if (sess.startWater(c) <= 0.1) assert.equal(c.tyres?.c, r.planA[0].c, `${p.abrev}: con el neumático del plan A`);
+  for (const r of st.reunion.pilotos) {
+    const c = sess.carById(r.carId);
+    assert.deepEqual(c.plan.stints, r.planA, `${c.d.abrev}: sale con el plan tal cual`);
+    if (sess.startWater(c) <= 0.1) assert.equal(c.tyres?.c, r.planA[0].c);
     assert.equal(c.compromiso, r.compromiso);
     if (r.planB) assert.equal(c.planB?.estado, "armado");
   }
+  assert.deepEqual(sess.carById(d.pilotos[0].carId).ordenes, { sc: true });
 });
 
 test("pasar al plan B rehace el plan con sus paradas", () => {
   const st = antesDeCarrera();
   const d = prepararReunion(st, track, teams, EQUIPO)!;
   const p = d.pilotos[0];
-  const a = p.opciones.findIndex((o) => o.stops === 1);
-  const b = p.opciones.findIndex((o) => o.stops === 2);
-  if (a < 0 || b < 0) return; // (sin una de 1 y otra de 2 paradas no hay nada que probar)
-  st.reunion = decidirReunion(d, [{ carId: p.carId, planA: a, planB: b, disparador: "desgaste" }], "libres");
+  const a = p.opciones.find((o) => o.stops === 1)!, b = p.opciones.find((o) => o.stops === 2)!;
+  st.reunion = decidirReunion(d, [elige(p.carId, a.stints, { planB: b.stints })], "libres");
   const sess = new Weekend(st, track, teams, EQUIPO).build("RACE");
   sess.autoPlayers = true;
   const c = sess.carById(p.carId);
@@ -98,18 +118,14 @@ test("pasar al plan B rehace el plan con sus paradas", () => {
 });
 
 test("el compromiso sigue al piloto: hacerle caso sube, contradecir a un volcánico baja", () => {
-  const st = antesDeCarrera();
-  const d = prepararReunion(st, track, teams, EQUIPO)!;
-  const lec = d.pilotos.find((p) => p.nombre === "Charles Leclerc")!;
-  const otra = lec.opciones.findIndex((_, i) => i !== lec.prefPiloto && i !== lec.prefIngeniero);
-  const si = compromisoDe(lec, { carId: lec.carId, planA: lec.prefPiloto, planB: null, disparador: "desgaste" }, "libres", undefined, d.pilotos);
-  assert.ok(si >= 0.5);
-  if (otra >= 0) {
-    const no = compromisoDe(lec, { carId: lec.carId, planA: otra, planB: null, disparador: "desgaste" }, "libres", undefined, d.pilotos);
-    assert.ok(no < 0, `contradecir a Leclerc baja su compromiso (${no})`);
-  }
-  const r = decidirReunion(d, d.pilotos.map((p) => ({ carId: p.carId, planA: p.prefPiloto, planB: null, disparador: "desgaste" })), "libres");
-  assert.ok(lineasCierre(d, r).length >= 3);
+  const d = prepararReunion(antesDeCarrera(), track, teams, EQUIPO)!;
+  const lec = d.pilotos.find((p) => p.nombre === "Charles Leclerc")!, pide = lec.opciones[lec.prefPiloto];
+  const k = (s: EleccionPiloto["planA"]) => compromisoDe(lec, elige(lec.carId, s), "libres", undefined, d.pilotos);
+  assert.ok(k(pide.stints) >= 0.5);
+  // moverle una parada un par de vueltas no es llevarle la contraria
+  assert.equal(k(pide.stints.map((x, i, l) => (i < l.length - 1 ? { ...x, endLap: x.endLap + 2 } : x))), k(pide.stints));
+  const otra = lec.opciones.find((o) => o.stops !== pide.stops)!;
+  assert.ok(k(otra.stints) < 0);
 });
 
 test("sin reunión (o saltándola) la carrera es la de siempre", () => {
@@ -128,10 +144,8 @@ test("sin reunión (o saltándola) la carrera es la de siempre", () => {
 test("el coche de seguridad hace saltar el plan B: el estratega lo propone y se puede descartar", () => {
   const st = antesDeCarrera();
   const d = prepararReunion(st, track, teams, EQUIPO)!;
-  const p = d.pilotos[0];
-  const b = sugerirPlanB(p, 0);
-  if (b.planB === null) return;
-  st.reunion = decidirReunion(d, [{ carId: p.carId, planA: 0, planB: b.planB, disparador: "coche_seguridad" }], "libres");
+  const p = d.pilotos[0], a = p.opciones[0].stints;
+  st.reunion = decidirReunion(d, [elige(p.carId, a, { planB: sugerirPlanB(p, a), disparador: "coche_seguridad" })], "libres");
   const sess = new Weekend(st, track, teams, EQUIPO).build("RACE");
   const avisos: string[] = [];
   sess.onEvent = (e) => { if (e.code === "planB") avisos.push(e.text); };
@@ -145,12 +159,53 @@ test("el coche de seguridad hace saltar el plan B: el estratega lo propone y se 
   assert.equal(c.planB!.estado, "descartado");
 });
 
-test("la crónica entra en la reunión: la tanda larga, la clasificación, el circuito y la tensión", () => {
+/** Carrera con una orden puesta al primer piloto, parada en la vuelta `v` con bandera verde. */
+function conOrden(ordenes: Ordenes, v: number, parada = 24): { s: Session; c: Car } {
+  const st = antesDeCarrera(9);
+  const m = montarReunion(st, track, teams, EQUIPO)!, id = m.datos.pilotos[0].carId;
+  st.reunion = decidirReunion(m.datos, [elige(id, m.estima(id, [{ c: "M", endLap: parada }, { c: "H", endLap: m.datos.vueltas }]).stints, { ordenes })], "libres");
+  const s = new Weekend(st, track, teams, EQUIPO).build("RACE"), c = s.carById(id);
+  (s as unknown as { checkReliability: () => void }).checkReliability = () => {};
+  while (s.lapsDone(c) < v || s.flag !== "green") s.step();
+  return { s, c };
+}
+
+test("orden «parar con coche de seguridad»: entra solo si las gomas ya llevan vueltas", () => {
+  const si = conOrden({ sc: true }, 12);
+  si.s.deploy("sc", "prueba", 0.8, 200);
+  assert.equal(si.c.e.sets.find((x) => x.id === si.c.pitRequest)?.c, "H", "pide el duro del plan");
+  const pronto = conOrden({ sc: true }, 3);
+  pronto.s.deploy("sc", "prueba", 0.8, 200);
+  assert.equal(pronto.c.pitRequest, null, "con tres vueltas no");
+  const sin = conOrden({}, 12);
+  sin.s.deploy("sc", "prueba", 0.8, 200);
+  assert.equal(sin.c.pitRequest, null, "sin la orden, decides tú");
+});
+
+test("orden «cubrir el undercut»: responde al que le sigue de cerca, no al que va lejos", () => {
+  for (const cerca of [true, false]) {
+    const { s, c } = conOrden({ cubrir: true }, 16);
+    while (!s.cars.some((x) => x.team !== c.team && x.loc === "track" && s.lapsDone(x) === s.lapsDone(c)) || s.track.pit.entry - (c.s % s.L) < 500) s.step();
+    const r = s.cars.find((x) => x.team !== c.team && x.loc === "track" && s.lapsDone(x) === s.lapsDone(c))!;
+    r.stops = c.stops;
+    s.gapBetween = () => (cerca ? 1.5 : 9);
+    r.pitRequest = s.bestSetFor(r, "H")!.id;
+    const stops = r.stops, t0 = s.t;
+    while (r.loc === "track" && r.stops === stops && s.t - t0 < 200) s.step();
+    assert.equal(!!c.pitRequest, cerca);
+  }
+});
+
+test("orden «parar en la vuelta del plan»: entra en la vuelta prevista", () => {
+  const { s, c } = conOrden({ plan: true }, 10, 14);
+  const t0 = s.t;
+  while (!c.stops && s.t - t0 < 900) s.step();
+  assert.ok(Math.abs(c.lastPitLap - 14) <= 1, `paró en la ${c.lastPitLap}`);
+});
+
+test("la crónica entra en la reunión: la tanda larga, el circuito y la tensión", () => {
   const st = antesDeCarrera();
-  st.hechos = {
-    FP2: [{ tipo: "tanda_larga", sesion: "FP2", piloto: "Charles Leclerc", n: 0.14, ref: 0.1, c: "M", mio: true, peso: 0.6, texto: "" }],
-    Q: [{ tipo: "molestado", sesion: "Q", piloto: "Charles Leclerc", otro: "Lando Norris", mio: true, peso: 0.6, texto: "" }],
-  };
+  st.hechos = { FP2: [{ tipo: "tanda_larga", sesion: "FP2", piloto: "Charles Leclerc", n: 0.14, ref: 0.1, c: "M", mio: true, peso: 0.6, texto: "" }] };
   const hilos = [{ id: "x", tipo: "pique_companeros" as const, desde: 2, pilotos: ["Charles Leclerc", "Lewis Hamilton"], intensidad: 0.6, datos: {}, ultimo: "Se tocaron en Monza." }];
   // (de Silverstone no hay nada especial que decir; de Baréin, el asfalto)
   assert.equal(prepararReunion(st, track, teams, EQUIPO, { def })!.circuito, undefined);
@@ -158,27 +213,14 @@ test("la crónica entra en la reunión: la tanda larga, la clasificación, el ci
   const d = prepararReunion(st, track, teams, EQUIPO, { hilos, def: bahrein })!;
   const lec = d.pilotos.find((p) => p.nombre === "Charles Leclerc")!;
   assert.match(lec.dato ?? "", /Libres 2 perdió 0,140 s por vuelta con el medio, más que la media/);
-  assert.match(lec.motivoPiloto, /^Lo de Norris en la clasificación/);
   assert.match(d.circuito ?? "", /gomas/);
   assert.match(d.tension ?? "", /Leclerc y Hamilton hay tensión de verdad/);
-  assert.match(lineasApertura(d, "GP").map((l) => l.texto).join(" "), /Sin tandas largas en los libres/);
-  assert.ok(lineasPiloto(lec)[0].texto.includes(lec.dato!));
 });
 
 test("la prioridad elegida en la reunión llega a Session.reunionPrioridad", () => {
   const st = antesDeCarrera(23);
   const d = prepararReunion(st, track, teams, EQUIPO)!;
-  const [p0, p1] = d.pilotos;
-  st.reunion = decidirReunion(
-    d,
-    [
-      { carId: p0.carId, planA: 0, planB: null, disparador: "desgaste" },
-      { carId: p1.carId, planA: 0, planB: null, disparador: "desgaste" },
-    ],
-    "libres",
-    p1.carId,
-  );
+  st.reunion = decidirReunion(d, d.pilotos.map((p) => elige(p.carId, p.opciones[0].stints)), "libres", d.pilotos[1].carId);
   const sess = new Weekend(st, track, teams, EQUIPO).build("RACE");
-  assert.equal(sess.reunionPrioridad, p1.carId, "Session debe exponer la prioridad elegida en la reunión");
+  assert.equal(sess.reunionPrioridad, d.pilotos[1].carId, "Session debe exponer la prioridad elegida en la reunión");
 });
-

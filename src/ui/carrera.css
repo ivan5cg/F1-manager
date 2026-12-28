@@ -373,3 +373,70 @@ html[data-tema] #sess.pista .minitower .mtr.sel .mt-g { color: #000; }
 html[data-tema] #sess.pista .main.mapbig .mapbox .perf3 { top: auto; bottom: 60px; }
 #sess.pista .bb { border: 0; }
 #sess.pista .bb.pit { border: 0; box-shadow: 0 6px 24px rgba(0, 0, 0, .5); }
+
+/* --- editor de estrategia y órdenes (reunión, parrilla y muro) --- */
+.ed { padding: 10px; border-radius: 10px; background: var(--srf); }
+.ed .pr-bar { height: 24px; }
+.ed-r { margin: 6px 0 8px; font-size: 13px; line-height: 1.4; }
+.ed-f { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.ed-g, .ed-p { display: flex; gap: 4px; align-items: center; }
+.ed-p { flex: 1; justify-content: center; }
+html[data-tema] .ed button { min-width: 42px; min-height: 42px; padding: 0; border: 0; border-radius: 8px; background: var(--srf2); color: var(--text); font-size: 16px; font-weight: 700; box-shadow: none; }
+html[data-tema] .ed .ed-g button.on { background: var(--tc); color: #0d1015; }
+html[data-tema] .ed button:disabled { opacity: .3; }
+.ed-v { min-width: 44px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ed-meta { color: var(--dim); font-size: 13px; }
+html[data-tema] .ed .ed-x { min-width: 36px; color: var(--dim); font-size: 13px; }
+html[data-tema] .ed .ed-mas { width: 100%; margin-top: 8px; font-size: 13.5px; }
+.ord-l { display: grid; gap: 6px; }
+html[data-tema] .ord { display: block; width: 100%; min-height: 48px; padding: 8px 12px; border: 0; border-radius: 9px; background: var(--srf2); color: var(--text); text-align: left; text-transform: none; letter-spacing: 0; box-shadow: none; }
+.ord b { display: block; font-size: 14px; }
+.ord small { color: var(--dim); font-size: 12px; font-weight: 500; line-height: 1.3; }
+html[data-tema] .ord.on { background: var(--acc); color: #000; }
+.ord.on small { color: #3a3000; }
+
+/* --- reunión de estrategia --- */
+.reu { display: flex; flex-direction: column; height: 100dvh; max-width: 720px; margin: 0 auto; }
+.reu-top { display: flex; align-items: center; gap: 10px; padding: calc(8px + env(safe-area-inset-top)) 12px 8px; }
+.reu-top b { display: block; font-size: 16px; line-height: 1.2; }
+.reu-top small { color: var(--dim); font-size: 12px; }
+html[data-tema] .reu-top button { min-height: 40px; padding: 0 10px; font-size: 12.5px; text-transform: none; letter-spacing: 0; line-height: 1.15; }
+.reu-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 0 12px 8px; }
+html[data-tema] .reu-tabs button { min-height: 42px; padding: 0 4px; border: 0; border-radius: 9px; background: var(--srf2); color: var(--text); font-size: 14px; text-transform: none; letter-spacing: 0; box-shadow: none; }
+html[data-tema] .reu-tabs button.on { background: var(--text); color: #0d1015; }
+.reu-body { flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px 16px; }
+.reu-body h2 { margin: 16px 0 6px; }
+.reu-foot { padding: 8px 12px calc(10px + env(safe-area-inset-bottom)); }
+.reu-foot button { width: 100%; }
+.reu-dice { margin: 6px 0; font-size: 13.5px; line-height: 1.4; }
+.reu-dice > b { color: var(--dim); }
+.reu-nota { margin: 6px 0; line-height: 1.4; }
+.reu-ops { display: grid; gap: 6px; margin-top: 8px; }
+html[data-tema] .reu-op { display: block; width: 100%; padding: 9px 10px; border: 0; border-radius: 10px; background: var(--srf2); color: var(--text); text-align: left; text-transform: none; letter-spacing: 0; font-weight: 500; box-shadow: none; }
+html[data-tema] .reu-op.on, html[data-tema] .reu-op.on b:not([class]) { color: var(--text); }
+html[data-tema] .reu-op.on { background: #46401f; }
+html[data-tema] .reu-op.on .pr-bar b { color: var(--tc); }
+.reu-oph { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 14px; }
+.reu-oph em { padding: 1px 7px; border-radius: 4px; background: #24507a; color: #fff; font-size: 11px; font-style: normal; font-weight: 700; }
+.reu-oph em.p { background: #1d6a3a; }
+.reu-opr { display: block; font-size: 12.5px; line-height: 1.35; }
+.reu-seg { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+html[data-tema] .reu-seg button { flex: 1 1 30%; min-height: 44px; padding: 5px 6px; border: 0; border-radius: 9px; background: var(--srf2); color: var(--text); font-size: 13px; text-transform: none; letter-spacing: 0; box-shadow: none; }
+html[data-tema] .reu-seg button.on { background: var(--acc); color: #000; }
+.reu-seg b { display: inline-flex; align-items: center; justify-content: center; gap: 3px; }
+.reu-seg small { display: block; color: var(--dim); font-size: 11px; }
+.reu-seg .on small { color: #3a3000; }
+.reu-lr .hd .t { display: inline-flex; align-items: center; gap: 6px; }
+.reu-lrh, .reu-lrf { display: grid; grid-template-columns: 20px 62px 52px 58px 1fr; gap: 6px; align-items: center; min-height: 26px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.reu-lrh { color: var(--dim); font-size: 11px; }
+.reu-lrf.me { margin: 0 -8px; padding: 0 8px; border-radius: 6px; background: #46401f; font-weight: 700; }
+.reu-deg { display: flex; align-items: center; gap: 6px; }
+.reu-deg i { height: 8px; min-width: 2px; border-radius: 4px; background: #8a94a3; }
+.reu-deg i.mal { background: #e0533d; }
+.reu-deg i.bien { background: #33b35a; }
+.reu-deg b { font-size: 12px; }
+.reu-fc { display: flex; gap: 4px; height: 130px; }
+.reu-fc > div { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; font-size: 12px; }
+.reu-fc > div > i { flex: 1; width: 100%; display: flex; align-items: flex-end; margin: 3px 0; border-radius: 5px; background: var(--srf2); overflow: hidden; }
+.reu-fc > div > i > i { width: 100%; background: #3a7be8; }
+.reu-fc small { color: var(--dim); font-size: 10.5px; }

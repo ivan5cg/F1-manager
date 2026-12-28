@@ -3,7 +3,7 @@
 import { Rng } from "./rng";
 import type { Track } from "./track";
 import { HiddenTyre, TyreSet, allocation, testAllocation, applyNomination } from "./tyres";
-import { Climate, Scenario, WeatherState, createDayWeather, stepWeather, rainAt, pickScenario, evaporation, waterStep } from "./weather";
+import { Climate, Scenario, WeatherState, createDayWeather, stepWeather, rainAt, pickScenario, evaporation, waterStep, forecast } from "./weather";
 import { isRaceKind, type SessionKind, type Entrant, type TeamDef, type DriverDef, type ResultRow, type LongRun } from "./sessionMeta";
 import type { ReunionState } from "./reunion";
 import type { Hecho } from "./cronica";
@@ -247,6 +247,18 @@ export function newWeekend(round: number, def: any, teams: TeamDef[], seed: numb
   };
 }
 
+/** Tramos de la previsión de la reunión (min). */
+const TRAMO_PREV = 15;
+export interface PrevisionReunion {
+  /** Hora de la reunión y de la salida (min desde medianoche). */
+  hora: number; salida: number;
+  weather: WeatherState;
+  /** Agua media en pista a esa hora (mm). */
+  agua: number;
+  /** Probabilidad de que llueva en el circuito en cada tramo, desde la salida. */
+  tramos: { desde: number; prob: number }[];
+}
+
 export class WeekendInfo {
   /** opts.setups = false: todos con el coche de referencia, sin reglajes (para comparar en los scripts). */
   constructor(public st: WeekendState, public track: Track, public teams: TeamDef[], public playerTeam: string, public opts: { setups?: boolean } = {}) {
@@ -342,6 +354,33 @@ export class WeekendInfo {
     }
     if (from && !off) { water = [...from.water]; off = [...from.waterOff]; }
     return { weather: w, water, waterOff: off, rubberLoss };
+  }
+
+  /**
+   * El tiempo y la previsión en la reunión de estrategia, `antes` minutos antes de la salida: lo que se ve en el radar a
+   * esa hora y la probabilidad de lluvia en cada tramo de la carrera. A tanta distancia el radar solo dice una parte (los
+   * chubascos aún no han nacido): el resto sale del tipo de día que espera el meteorólogo.
+   */
+  previsionReunion(quality: number, antes: number, minutos: number): PrevisionReunion {
+    const { day, clock } = this.when("RACE");
+    const { weather, water } = this.conditions(day, clock - antes);
+    const desde: number[] = [];
+    for (let m = 0; m < minutos; m += TRAMO_PREV) desde.push(m);
+    const pts = this.track.ms.filter((_, i) => i % 5 === 0).map((m) => [m.x / 1000, m.y / 1000] as [number, number]);
+    const radar = forecast(weather, quality, new Rng(this.st.seed ^ 0x51f3), 40, desde.map((m) => antes + m + TRAMO_PREV / 2), pts);
+    const rng = new Rng(this.st.seed ^ 0xf0cb), truth = this.st.days[day].scenario, miss = (1 - quality / 100) * 0.6, N = 24;
+    const dia = desde.map(() => 0);
+    for (let i = 0; i < N; i++) {
+      const w = createDayWeather(new Rng(rng.int(1, 1e9)), this.def.clima, rng.chance(miss) ? pickScenario(rng, this.def.clima) : truth, this.st.anomaly, 9 * 60);
+      while (w.clock < clock) stepWeather(w, 3, false);
+      for (let t = 0; t < desde.length; t++) {
+        let wet = false;
+        for (let m = 0; m < TRAMO_PREV; m += 3) { stepWeather(w, 3, false); wet ||= pts.some(([x, y]) => rainAt(w, x, y) > 0.3); }
+        if (wet) dia[t]++;
+      }
+    }
+    const tramos = desde.map((m, i) => { const r = Math.exp(-(antes + m) / 60); return { desde: m, prob: r * radar.prob[i] + (1 - r) * (dia[i] / N) }; });
+    return { hora: clock - antes, salida: clock, weather, agua: water.reduce((a, x) => a + x, 0) / water.length, tramos };
   }
 
   /** Parrilla de una carrera: resultado de su clasificación aplicando sanciones según Art. B2.3.4b / B2.5.4b. */

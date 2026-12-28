@@ -2,7 +2,6 @@
 import { WET, DRY, Compound, TyreSet, setWear, Q3_SET } from "./tyres";
 import { Session, isRaceKind, isPracticeKind, type SessionKind, type ReunionSesion } from "./session";
 import { hechosDeSesion } from "./cronica";
-import { planOptions } from "./strategy";
 import { SessionSnapshot, snapshotConditions, applySnapshot } from "./snapshot";
 import { PU_ELEMENTS, type PuElemKey, bestSpare, bestSparePool, fitElem, fitUnit, puPenalty, syncLegacyFromElements } from "./powerunit";
 import {
@@ -64,7 +63,7 @@ export class Weekend extends WeekendInfo {
     const ru = kind === "RACE" ? this.st.reunion : undefined;
     if (!ru || ru.auto || !ru.pilotos.length) return undefined;
     return {
-      cars: Object.fromEntries(ru.pilotos.map((p) => [p.carId, { compromiso: p.compromiso, planB: p.planB }])),
+      cars: Object.fromEntries(ru.pilotos.map((p) => [p.carId, { compromiso: p.compromiso, planB: p.planB, ordenes: p.ordenes }])),
       regla: ru.regla,
       prioridad: ru.prioridad,
     };
@@ -82,9 +81,7 @@ export class Weekend extends WeekendInfo {
       if (!c || !c.player || !p.planA.length) continue;
       const first = p.planA[0];
       if (sess.startWater(c) <= WET.si && first.setId && c.tyres?.c !== first.c && c.e.sets.some((x) => x.id === first.setId && !x.returned)) sess.setStartTyre(c, first.setId);
-      const seq = (s: { c: string }[]) => s.map((x) => x.c).join("");
-      const same = planOptions(sess, c, c.e.knowledge, 3).find((o) => seq(o.plan.stints) === seq(p.planA));
-      c.plan = { stints: (same?.plan.stints ?? p.planA).map((x) => ({ ...x })), total: same?.plan.total };
+      c.plan = { stints: p.planA.map((x) => ({ ...x })) };
     }
   }
 

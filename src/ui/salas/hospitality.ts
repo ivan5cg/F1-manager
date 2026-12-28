@@ -28,7 +28,7 @@ export function abrir(nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaHa
   const team = TEAMS.find((t) => t.id === s.playerTeam)!;
   // antes de la carrera, la reunión de estrategia (PLAN-PADDOCK-GP.md, fase 1): se abre al ir a la carrera
   const reunionHtml = () => (!opts.pending && necesitaReunion(s)
-    ? `<div class="panel"><div class="hd"><span class="t">🧠 Reunión de estrategia</span></div><div class="bd small">Antes de la carrera, con el estratega, tus pilotos y sus ingenieros: el plan A y el plan B de cada piloto y las reglas entre ellos.<div style="margin-top:8px"><button class="red" id="h-reunion" style="width:100%">Empezar la reunión</button></div></div></div>`
+    ? `<div class="panel"><div class="hd"><span class="t">🧠 Reunión de estrategia</span></div><div class="bd small">Hora y media antes de la carrera: el plan de cada piloto, el ritmo de los libres, la previsión y las órdenes.<div style="margin-top:8px"><button class="red" id="h-reunion" style="width:100%">Empezar la reunión</button></div></div></div>`
     : "");
 
   const render = () => {
