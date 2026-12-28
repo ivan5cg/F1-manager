@@ -7,7 +7,7 @@ import type { TeamDef } from "../src/sim/session";
 import { buildTrack } from "../src/sim/track";
 import { Weekend, newWeekend } from "../src/sim/weekend";
 import { CIRCUITS } from "../src/ui/data";
-import { createMap3d, loadTrackEnv } from "../src/ui/map3d";
+import { crearMapaPorTandas, loadTrackEnv } from "../src/ui/map3d";
 import { usaReconstruidos } from "../src/ui/map3d/reconstruidos";
 import { Registro, dispositivo, guardaJson, resume } from "../src/ui/map3d/diagnostico";
 
@@ -126,7 +126,7 @@ async function bloque(va: Variante, id: string, q: number, lluvia: boolean, box:
   const sess = carrera(id, lluvia), t0 = performance.now(), env = await loadTrackEnv(id);
   let leftover = 0, perdidas = 0;
   canvas.addEventListener("webglcontextlost", () => { perdidas++; });
-  const m: any = createMap3d({
+  const m: any = await crearMapaPorTandas({
     canvas, labels, box, sess, env, medirGpu: true,
     mine: () => sess.cars.filter((c: any) => c.team.id === TEAMS[0].id), selId: () => (sess.leaderId >= 0 ? sess.leaderId : sess.cars[0].id),
     alpha: () => Math.min(1, leftover / sess.dt), paused: () => false, speed: () => 1, ghosts: () => [],
