@@ -5523,6 +5523,8 @@ function buildWorld() {
   })();
   const trackKit = createTrackKit(THREE, {
     sitioMedico,
+    desvioBoxes: realPit?.sEntry ?? pitVisEntry,
+    lineaSalida: puntoDe(calle, calle.lineaSalida, W_REAL, {}).s,
     estorba:(x,z,r)=>!!huecoCalle?.cerca(x,z,r),
     despejar:tramos.length?despejar:undefined,
     fueraDeZona:tramos.length?fueraDeZona:undefined,
@@ -7460,8 +7462,8 @@ function updateCamera(dt, now) {
       want.look.set(qLook.x + qLook.rx * latLook, qLook.y + 0.75, qLook.z + qLook.rz * latLook);
       want.fov = 36;
     } else if (verSemaforo && (!inPits || p?.c?.lane?.waitLight)) {
-      const qCam = puntoDe(R, R.dSalida + 14, boxW, _xA);
-      const qLook = puntoDe(R, Math.max(R.dB, R.dSalida - 6 - Math.min(4, colaLuz.length) * 3.5), boxW, _xB);
+      const qCam = puntoDe(R, R.lineaSalida + 14, boxW, _xA);
+      const qLook = puntoDe(R, Math.max(R.dB, R.lineaSalida - 6 - Math.min(4, colaLuz.length) * 3.5), boxW, _xB);
       const wl = -R.lado * Math.max(4.4, 0.55 * boxW * qCam.wr);
       want.pos.set(qCam.x + qCam.rx * wl, qCam.y + 3.4, qCam.z + qCam.rz * wl);
       want.look.set(qLook.x, qLook.y + 1.35, qLook.z);
@@ -8008,11 +8010,11 @@ function updateStartLights() {
   for (let j = 0; j < 10; j++) startL.setColorAt(j, _c3.setRGB(...(Math.floor(j / 2) < lit ? [1.8, 0, 0] : [0.03, 0.01, 0.01])));
   startL.instanceColor.needsUpdate = true;
 }
-/** Semáforo 3D de salida del pit-lane: colocado en dSalida, con luz roja (cerrado), verde (abierto) y azul intermitente (tráfico en pista). */
+/** Semáforo 3D de salida del pit-lane: colocado en lineaSalida, con luz roja (cerrado), verde (abierto) y azul intermitente (tráfico en pista). */
 function updatePitExitLight(W, k, now) {
   if (!world?.pitExitGroup) return;
   const pb = boxes(), R = pb.o.R;
-  const q = puntoDe(R, R.dSalida, W, _xA), u1 = puntoDe(R, R.dSalida + 2.5, W, _xB), v1 = puntoDe(R, R.dSalida - 2.5, W, _xC);
+  const q = puntoDe(R, R.lineaSalida, W, _xA), u1 = puntoDe(R, R.lineaSalida + 2.5, W, _xB), v1 = puntoDe(R, R.lineaSalida - 2.5, W, _xC);
   const bh = Math.hypot(u1.x - v1.x, u1.z - v1.z) || 1;
   const bfx = (u1.x - v1.x) / bh, bfz = (u1.z - v1.z) / bh, brx = -bfz, brz = bfx;
   const g = world.pitExitGroup;
@@ -8028,7 +8030,7 @@ function updatePitExitLight(W, k, now) {
   if (CREW_ANIM_MAT.userData?.uWet) CREW_ANIM_MAT.userData.uWet.value = clamp(pitW, 0, 1);
   // Entrada del pit-lane (línea blanca + señal 60/80) y marcas pintadas de cajones (se recolocan solo si cambia W)
   if (world.pitEntryGroup) {
-    const qe = puntoDe(R, R.dEntrada, W, _xA), ue = puntoDe(R, R.dEntrada + 2.5, W, _xB), ve = puntoDe(R, R.dEntrada - 2.5, W, _xC);
+    const qe = puntoDe(R, R.lineaEntrada, W, _xA), ue = puntoDe(R, R.lineaEntrada + 2.5, W, _xB), ve = puntoDe(R, R.lineaEntrada - 2.5, W, _xC);
     const he = Math.hypot(ue.x - ve.x, ue.z - ve.z) || 1;
     const efx = (ue.x - ve.x) / he, efz = (ue.z - ve.z) / he, erx = -efz, erz = efx;
     world.pitEntryGroup.visible = true;

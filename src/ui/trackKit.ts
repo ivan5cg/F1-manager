@@ -39,6 +39,9 @@ export interface TrackKitInit {
   street: boolean;
   pitEntry: number;
   pitExit: number;
+  /** Desvío y fin de limitación del carril dibujado para los carteles de pista. */
+  desvioBoxes: number;
+  lineaSalida: number;
   /** Si la salida de boxes cruza bajo la pista, metros por los que va al otro lado hasta unirse a ella. */
   salidaCruzada?: [number, number] | null;
   brakes: number[]; // índices de curva de frenada fuerte
@@ -577,7 +580,7 @@ export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
   }
   // Bolardos naranjas guiando la línea de separación de entrada y salida de pit-lane
   for (let k = 0; k < 4; k++) {
-    const sIn = mod(cfg.pitEntry - 26 + k * 8.5, cfg.L);
+    const sIn = mod(cfg.desvioBoxes - 26 + k * 8.5, cfg.L);
     if (!inTunnelOrOvp(sIn)) {
       cfg.sample(sIn, tmp);
       const base = cfg.PS * (cfg.W_REAL * wrAt(sIn) * 1.04 + 0.75);
@@ -650,8 +653,8 @@ export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
     }
     vergeGroup.add(g);
   };
-  addPitSign(cfg.PS, mod(cfg.pitEntry - 32, cfg.L), "BOXES", cfg.PS > 0 ? "ENTRADA >>>" : "<<< ENTRADA", "#ff6b1a", "#ffd040", false);
-  addPitSign(cfg.salidaCruzada ? -cfg.PS : cfg.PS, mod((cfg.salidaCruzada?.[0] ?? cfg.pitExit) + 6, cfg.L), "PIT EXIT", "ATENCIÓN", "#0e76d8", "#4fc3ff", true);
+  addPitSign(cfg.PS, mod(cfg.desvioBoxes - 32, cfg.L), "BOXES", cfg.PS > 0 ? "ENTRADA >>>" : "<<< ENTRADA", "#ff6b1a", "#ffd040", false);
+  addPitSign(cfg.salidaCruzada ? -cfg.PS : cfg.PS, mod((cfg.salidaCruzada?.[0] ?? cfg.lineaSalida) + 6, cfg.L), "PIT EXIT", "ATENCIÓN", "#0e76d8", "#4fc3ff", true);
   root.add(vergeGroup);
   if(import.meta.env?.DEV){
     towerGroup.name="Torre de clasificación";

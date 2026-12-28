@@ -39,6 +39,8 @@ export interface Recorrido {
   sIni: number; sFin: number;
   /** Metros de pista añadidos al final para recuperar la trazada. */
   posterior: number;
+  /** Líneas de limitación de velocidad en la calle dibujada. */
+  lineaEntrada: number; lineaSalida: number;
   /** Dónde quedan en el recorrido la entrada y la salida de la simulación, y el principio y el fin de los garajes. */
   dEntrada: number; dSalida: number; dA: number; dB: number;
   /** Lado de los garajes respecto a la marcha: 1 derecha, -1 izquierda. */
@@ -190,7 +192,7 @@ export function crearRecorrido(T: any, track: any, calle: PuntoCalle[], defensas
   const R = {
     n, paso: u.total / (n - 1), largo: u.total, ax: f(0), ay: f(1), az: f(2), rx: f(3), rz: f(4), latU: f(5), latM: f(6), s: f(7),
     wr: Float32Array.from(u.r, (a) => arrAt(T, T.wr, a[7])), mezcla: new Float32Array(n), tx: new Float32Array(n), tz: new Float32Array(n), curva: new Float32Array(n), tope: new Float32Array(n),
-    sIni: u.r[0][7], sFin: u.r[n - 1][7], posterior, dEntrada: 0, dSalida: 0, dA: 0, dB: 0, lado, W, L: T.L, cajon: LAT_CAJON, anclas: [],
+    sIni: u.r[0][7], sFin: u.r[n - 1][7], posterior, lineaEntrada: 0, lineaSalida: 0, dEntrada: 0, dSalida: 0, dA: 0, dB: 0, lado, W, L: T.L, cajon: LAT_CAJON, anclas: [],
   } as Recorrido;
   for (let i = 0; i < n; i++) {
     const d = i * R.paso;
@@ -207,6 +209,10 @@ export function crearRecorrido(T: any, track: any, calle: PuntoCalle[], defensas
   const base = R.sIni, abs = (s: number) => base + mod(s - base, T.L);
   const sA = abs(track.pit.entry + T.pitBoxA), sB = abs(track.pit.entry + T.pitBoxB);
   R.dA = dDeNodo(sA); R.dB = dDeNodo(sB);
+  // El ensanche de los garajes (pitBoxRampOf) se prolonga 32 m por cada extremo.
+  // Las líneas van ahí, dentro del carril, aunque la incorporación a pista quede mucho más lejos.
+  R.lineaEntrada = dDeNodo(Math.max(s0, sA - 32));
+  R.lineaSalida = dDeNodo(Math.min(s1, sB + 32));
   R.cajon = Math.max(LAT_CAJON, 4.6 / (W * nodo(R, R.wr, (R.dA + R.dB) / 2)));
   // metro de pista → recorrido: exacto en los extremos y en los garajes, y proporcional en medio (el carril puede
   // rodear una horquilla y proyectar cada metro lo dejaría parado)
@@ -726,7 +732,7 @@ export class PasoBoxes {
       let q: { d: number; v: number };
       if (cerrado) {
         // Cola ante el semáforo rojo del pit-lane: rueda al límite y frena suave hasta detenerse detrás del coche de delante
-        const dStop = Math.max(e.dSale + 1.5, R.dSalida - 4.5);
+        const dStop = Math.max(e.dSale + 1.5, R.lineaSalida - 4.5);
         const faltaStop = Math.max(0, dStop - e.d);
         const vMaxRampa = e.d < e.dSale - 1.5 ? 5.5 : this.M.limite;
         const vFreno = faltaStop < 0.08 ? 0 : Math.sqrt(2 * 8.5 * faltaStop);
@@ -758,7 +764,7 @@ export class PasoBoxes {
         q = this.enPlanDe(e);
         // al final de la calle se sale de uno en uno: si le hacen esperar, frena antes de la línea de salida
         if (w > e.fuera + 0.1 && t > c.lane.total && e.d >= e.dSale) {
-          const dTope = Math.max(e.d, R.dSalida - 3.5);
+          const dTope = Math.max(e.d, R.lineaSalida - 3.5);
           const tope = Math.min(this.M.limite, Math.sqrt(2 * 9 * Math.max(0, dTope - e.d)), this.enFila(e));
           q = { d: e.d, v: e.v };
           if (dt > 0) seguir(q, { d: dTope, v: 0 }, dt, tope);
@@ -1060,7 +1066,7 @@ export function top3ParcFerme(sess: any): number[] {
 
 /** Las tres plazas de Parc Fermé (P1 delante, P2 en medio, P3 detrás) y la posición de su cartel (3,2 m delante del morro). */
 export function plazasParcFerme(R: Recorrido): PlazaParcFerme[] {
-  const dBase = Math.max(R.dA + 12, Math.min(R.dB + 6, R.dSalida - 28));
+  const dBase = Math.max(R.dA + 12, Math.min(R.dB + 6, R.lineaSalida - 28));
   return [
     { pos: 1, dCoche: dBase + 16, dCartel: dBase + 19.2, lat: 0.28 },
     { pos: 2, dCoche: dBase + 8, dCartel: dBase + 11.2, lat: 0.28 },

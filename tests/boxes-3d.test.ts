@@ -53,6 +53,8 @@ test("el recorrido es continuo, sin quiebros, y pasa por la calle", () => {
       const p = Math.hypot(b.x - a.x, b.z - a.z);
       assert.ok(p > 0.5 && p < 1.5, `${id} d=${d}: avanza ${p.toFixed(2)} m`);
     }
+    assert.ok(R.lineaEntrada > 0 && R.lineaEntrada < R.dA && R.dB < R.lineaSalida && R.lineaSalida < R.largo, id);
+    if (id === "suzuka") assert.ok(R.dSalida - R.lineaSalida > 150, "el semáforo queda antes de la incorporación en la curva 1");
     assert.ok(R.dEntrada < R.dA && R.dA < R.dB && R.dB < R.dSalida && R.dSalida < R.largo, id);
     assert.equal(R.lado, (T.pitInv ? -1 : 1) * T.PS);
     puntoDe(R, (R.dA + R.dB) / 2, R.W, a);
@@ -323,7 +325,7 @@ test("3D: cola ante el semáforo rojo del pit-lane sin solapes y arranque en ord
   }
   const poses = elegidos.map((c) => paso.coche(c, c.s, sess.wall, 0)!).sort((a, b) => b.d - a.d);
   for (let i = 0; i < poses.length; i++) {
-    assert.ok(poses[i].d < R.dSalida, `coche ${i} parado antes de la línea de salida`);
+    assert.ok(poses[i].d < R.lineaSalida, `coche ${i} parado antes de la línea de salida`);
     assert.ok(poses[i].v < 0.2, `coche ${i} detenido en el semáforo rojo (${poses[i].v.toFixed(2)} m/s)`);
     if (i > 0) assert.ok(poses[i - 1].d - poses[i].d >= 6.0, `separación limpia entre ${i - 1} y ${i}: ${(poses[i - 1].d - poses[i].d).toFixed(1)} m`);
   }
@@ -371,7 +373,7 @@ test("3D: Parc Fermé al acabar carrera y Q3: los tres primeros aparcan delante 
     const plazas = plazasParcFerme(R);
     assert.equal(plazas.length, 3);
     assert.ok(plazas[0].dCoche > plazas[1].dCoche && plazas[1].dCoche > plazas[2].dCoche, `${id}: P1 delante de P2 y P3`);
-    assert.ok(plazas[0].dCartel < R.dSalida, `${id}: cartel 1 antes de la salida del pit-lane`);
+    assert.ok(plazas[0].dCartel < R.lineaSalida, `${id}: cartel 1 antes de la salida del pit-lane`);
   }
   // En carrera terminada, los tres primeros aparcan en su plaza sin meterse al garaje; el 4.º va al garaje
   const { sess, paso, R } = monta("silverstone", "RACE");
