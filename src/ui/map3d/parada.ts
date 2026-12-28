@@ -142,7 +142,11 @@ export function mecanicos(T: TiemposParada, t: number, lado: number, boca: numbe
     }, (s * Math.PI) / 2, false, s === lado ? 0.14 : 0.18, "estabilizador", acer, s + 3);
   }
   // jefe de parada / spotter junto al pórtico: vigila la calle y levanta la mano al dar verde
-  pon(() => [2.55, lado * 2.25], Math.PI * 0.72 * lado, false, 0.05, "spotter", sstep(T.dura - 0.26, T.dura - 0.08, t) * (1 - sstep(T.dura + 0.65, T.dura + 1, t)), 5);
+  const daPaso = sstep(T.dura - 0.26, T.dura - 0.08, t) * (1 - sstep(T.dura + 0.65, T.dura + 1, t));
+  // Mira hacia el tráfico y da un paso atrás al liberar el cajón.
+  const vigila = sstep(T.baja - .55, T.baja, t) * (1 - sstep(T.baja, T.dura, t));
+  pon(tt => [2.55, lado * (2.25 + .48 * sstep(T.baja, T.dura + .22, tt))],
+    Math.PI * lado * (.72 + .19 * vigila - .15 * daPaso), false, .05, "spotter", daPaso, 5);
   // cambio de morro (solo si hay alerón dañado)
   if (T.morro) {
     const enMorro = sstep(T.morro[0] - 0.25, T.morro[0] + 0.1, t) * (1 - sstep(T.morro[1] - 0.1, T.morro[1] + 0.25, t));

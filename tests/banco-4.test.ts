@@ -1,3 +1,3 @@
 import { benchCircuits } from "./banco";
-// Ola 3: en semillas 1-2 (sin clasif) da 89.0, pero la media en 6 carreras (semillas 101-106) con umbral 1.17 sigue en 58.7.
-benchCircuits([{ id: "lasvegas", pass: 89 }, { id: "bahrein", pass: 88.3, seeds: 6 }]);
+// Las Vegas, semillas 1–6 antes del tráfico en boxes (fe63199): 58, 64, 56, 63, 53 y 51 pases.
+benchCircuits([{ id: "lasvegas", pass: 57.5, seeds: 6 }, { id: "bahrein", pass: 88.3, seeds: 6 }]);

@@ -154,7 +154,8 @@ function pesado(req, ruta) {
 }
 
 function networkFirst(req) {
-  return fetch(req)
+  // «no-cache»: GitHub Pages deja guardar el HTML 10 minutos, y el de la versión anterior pide código que ya no existe
+  return fetch(req.mode === "navigate" ? req.url : req, { cache: "no-cache", credentials: "same-origin" })
     .then((r) => {
       if (r.ok) { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
       return r;

@@ -62,6 +62,7 @@ export function cargarAnimacionesV2(): Promise<Map<string, THREE.AnimationClip>>
       if (andar) mapa.set("andar_formal", andar);
       return mapa;
     })();
+    promesaClips.catch(() => { promesaClips = null; });
   }
   return promesaClips;
 }

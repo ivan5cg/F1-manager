@@ -45,6 +45,20 @@ function recorre(dir: string, out: string[]) {
   }
 }
 
+/** El código que abre los modelos: Three.js, sus cargadores y los descodificadores. */
+const CARGADORES = /^(?:draco_|basis_|three\.|GLTFLoader|DRACOLoader|KTX2Loader|HDRLoader|SkeletonUtils|BufferGeometryUtils)[^/]*\.(?:js|wasm)$/;
+
+/**
+ * Apunta en el manifiesto los cargadores que ha compilado Vite. Casi nunca cambian, pero iban con el shell y se bajaban
+ * enteros en cada publicación (~1 MB): hasta que llegaban, todo el 3D salía con los modelos de repuesto.
+ */
+export function anadeCargadores(outDir: string, man: ManifiestoPesados) {
+  for (const f of readdirSync(join(outDir, "assets")).filter((x) => CARGADORES.test(x)).sort()) {
+    const datos = readFileSync(join(outDir, "assets", f));
+    man.ficheros[`assets/${f}`] = { h: createHash("sha1").update(datos).digest("hex").slice(0, 12), b: datos.length, g: "comun" };
+  }
+}
+
 /** Calcula el manifiesto de public/assets (ordenado por ruta para que sea estable). */
 export function generaManifiestoPesados(dirPublic: string): ManifiestoPesados {
   const lista: string[] = [];

@@ -111,7 +111,7 @@ En [Melbourne](RECONSTRUCCION-MELBOURNE.md#boxes) se ha separado la fila dibujad
 ## Velocidad
 
 La simulación marca cuándo entra, cuándo llega al cajón, cuánto dura el servicio y cuándo vuelve a la pista. El dibujo
-adelanta la frenada si hace falta y solo libera el crucero a partir de la línea de salida. Los planes de entrada y salida respetan la velocidad señalizada al cruzar ambas líneas. Entre ellas pueden ajustar el crucero para conservar los tiempos.
+adelanta la frenada si hace falta y solo libera el crucero a partir de la línea de salida. Los planes de entrada y salida respetan la velocidad señalizada al cruzar ambas líneas. Entre ellas se intenta mantener el límite. Cuando el recorrido visual resulta demasiado largo para los tiempos de la simulación, se admite primero un retraso visual de 1,5 s en la llegada o 2,1 s en la salida de carrera. Solo entonces se puede aumentar el crucero interior. En las salidas desde el garaje se conserva el límite.
 
 El tiempo total de la calle sale de la pérdida real del circuito (`boxes.perdida`), no de su longitud. `repartoBoxes()`
 (`src/sim/cajones.ts`) lo reparte: delante de los garajes, al límite, y el resto entre la entrada y la salida. Donde el
@@ -120,12 +120,46 @@ total no cuadra con la distancia, la velocidad delante de los garajes sube hasta
 La simulación usa la fila de garajes de `src/sim/cajones.ts`, que tiene que coincidir con `pitBoxRange`
 (`data/visuales/`). **Cambiarla mueve los resultados con la misma semilla**: un test avisa si no coinciden.
 
+## Tráfico y reincorporación
+
+En carrera y sprint, al terminar el servicio, el simulador calcula cuándo pasa cada rival por delante del cajón. Usa el tiempo de llegada a cada garaje y las paradas ya previstas en la calle. Los coches que siguen en pista quedan fuera de este cálculo. La espera se prolonga hasta encontrar un hueco en la fila.
+
+El jugador elige el modo en el menú de parada. La previsión del muro incluye el ajuste de tiempo y la cola prevista del compañero. El tráfico real al acabar el servicio puede añadir más tiempo.
+
+| Modo | Ajuste de servicio | Fallo base | Margen antes y después del paso de un rival | Salida insegura si hay conflicto |
+| --- | ---: | ---: | ---: | ---: |
+| Segura | +0,40 s | 2 % | 1,35 y 0,55 s | 0 % |
+| Normal | 0 s | 5 % | 1,15 y 0,45 s | 2,5 % |
+| Rápida | −0,25 s | 9 % | 1,00 y 0,40 s | 8 % |
+
+Son parámetros del juego. El tiempo base del equipo representa la destreza de los mecánicos. La doble parada multiplica el riesgo de fallo por 2,2 y el modo normal del jugador pasa a seguro cuando el compañero ya está en boxes.
+
+El cronómetro distingue la cola del compañero (`wait`), el servicio (`stationary`) y la retención por tráfico (`releaseWait`). La tarjeta muestra juntas ambas esperas. Si el primer coche sigue retenido, el segundo pierde solo el tiempo que coincida con la ocupación de su cajón. El visor respeta esa decisión y conserva el cálculo visual anterior para las paradas guardadas sin `releaseWait`.
+
+La salida insegura conlleva 5 s en 2026 y un Stop-and-Go de 10 s desde 2027, con la conversión habitual al final de carrera. Al entrar, la regularidad y el ritmo del piloto determinan la probabilidad de activar tarde el limitador. El simulador genera la velocidad de paso por la línea independientemente del dibujo y sanciona los excesos con 5 s.
+
+Al acercarse a la unión, el coche compara su llegada con la de los rivales en pista en un punto 35 m después de la incorporación. Calcula por separado los metros de cada trayecto para incluir atajos y túneles. Si un rival más rápido va a alcanzarlo en los próximos 1,8 s, reduce suavemente la velocidad y prepara el desplazamiento lateral. El visor empieza a aplicar ese desplazamiento al terminar el carril. Estas maniobras solo afectan a la representación 3D y no modifican el cronometraje.
+
 ## Parada y garaje
 
 `src/ui/map3d/parada.ts` lleva la coreografía en segundos desde que el coche se detiene: `tiemposParada()` reparte el
 servicio (sanción, gatos, cada rueda, morro) y las demás funciones dicen dónde está cada mecánico, cada rueda, el gato y
 el semáforo. Las ruedas se cambian siempre al mismo ritmo; si la parada es más larga, una se atasca. En una doble parada
 los mecánicos se dibujan una sola vez. A más de 260 m de la cámara no se dibujan.
+
+## Detalles de la vista cercana
+
+Los bordes de la calle y la separación de la zona de trabajo se pintan en los materiales del firme. En calles con relieve, al cargar el circuito se proyectan las líneas transversales sobre los triángulos del carril. El poste queda detrás del disco y las cifras conservan su orientación a ambos lados de la pista.
+
+El cajón tiene cuatro marcas en T en los centros de las ruedas y una guía para el morro. El coche entra y sale con una curva de quinto grado que deja la dirección recta en los extremos. El jefe de parada mira el carril antes de dar paso y retrocede al levantar la mano.
+
+Capturas del visor con la cámara situada en el carril para comprobar la pintura y las señales.
+
+| Entrada por la derecha en Suzuka | Entrada por la izquierda en Interlagos |
+| --- | --- |
+| ![Límite en Suzuka](boxes/suzuka-senal.webp) | ![Línea adaptada al relieve en Interlagos](boxes/interlagos-senal.webp) |
+| **Salida en Miami** | **Cajón en Yeda** |
+| ![Semáforo y fin de límite en Miami](boxes/miami-senal.webp) | ![Marcas de las ruedas y del morro en Yeda](boxes/jeddah-cajon.webp) |
 
 ## Comprobar
 

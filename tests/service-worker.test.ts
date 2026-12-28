@@ -6,7 +6,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import vm from "node:vm";
-import { generaManifiestoPesados, grupoDe } from "../scripts/pesados";
+import { anadeCargadores, generaManifiestoPesados, grupoDe } from "../scripts/pesados";
+import { conReintentos, jsonConReintentos } from "../src/ui/reintentos";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 
 const ORIGEN = "https://muro.test/juego/";
 const SW = readFileSync(join(process.cwd(), "public", "sw.js"), "utf8");
@@ -248,4 +251,29 @@ test("peticiones con ?v=<hash> (kit3d y personajes) entran en muro-pesados y sob
   assert.equal(await (await v2.pide("assets/kit/grada.glb?v=hash1")).text(), "grada-v1");
   assert.equal(await (await v2.pide("assets/paddock/personajes/hombre.glb?v=hash2")).text(), "hombre-v2-nuevo");
   assert.deepEqual(srv.bajadas, ["assets/paddock/personajes/hombre.glb"]);
+});
+
+test("los cargadores del 3D van a la caché que sobrevive a las publicaciones; el código del juego, no", () => {
+  const dir = mkdtempSync(join(tmpdir(), "muro-"));
+  try {
+    mkdirSync(join(dir, "assets"));
+    for (const f of ["draco_decoder-aa.wasm", "draco_wasm_wrapper-bb.js", "GLTFLoader-cc.js", "three.core-dd.js", "main-ee.js", "map3d-ff.js"]) writeFileSync(join(dir, "assets", f), f);
+    const man = { version: 1 as const, ficheros: {} as Record<string, { h: string; b: number; g: string }> };
+    anadeCargadores(dir, man);
+    assert.deepEqual(Object.keys(man.ficheros).sort(), ["assets/GLTFLoader-cc.js", "assets/draco_decoder-aa.wasm", "assets/draco_wasm_wrapper-bb.js", "assets/three.core-dd.js"]);
+    assert.ok(Object.values(man.ficheros).every((e) => e.g === "comun" && e.h.length === 12));
+  } finally { rmSync(dir, { recursive: true }); }
+});
+
+test("una descarga que falla se repite; una que no existe, no", async () => {
+  let n = 0;
+  assert.equal(await conReintentos(async () => { if (++n < 3) throw new TypeError("Failed to fetch"); return "bien"; }, [1, 1, 1]), "bien");
+  assert.equal(n, 3);
+  n = 0;
+  await assert.rejects(conReintentos(async () => { n++; throw new TypeError("sin red"); }, [1, 1]));
+  assert.equal(n, 3, "se rinde tras los reintentos");
+  const antes = globalThis.fetch;
+  n = 0;
+  globalThis.fetch = (async () => { n++; return new Response("no", { status: 404 }); }) as typeof fetch;
+  try { assert.equal(await jsonConReintentos("x.json"), null); assert.equal(n, 1); } finally { globalThis.fetch = antes; }
 });

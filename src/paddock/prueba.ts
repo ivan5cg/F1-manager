@@ -62,6 +62,7 @@ export interface OpcionesPruebaPaddock {
   equipoGanador?: string;
   semilla?: number;
   onVolver: () => void;
+  onPaddockListo?: () => void;
   /** Barra rápida opcional en la parte inferior (cuando se abre desde un fin de semana). */
   barraHtml?: () => string;
   wireBarra?: (host: HTMLElement, onRefresh?: () => void) => void;
@@ -308,7 +309,11 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
   const stage = document.getElementById("pdk-stage");
   if (!stage) return cerrar;
 
-  const quitarCarga = () => document.getElementById("pdk-load")?.remove();
+  const quitarCarga = () => {
+    if (cerrado || !stage.isConnected) return;
+    stage.querySelector("#pdk-load")?.remove();
+    opts.onPaddockListo?.();
+  };
   if (!mod.soportaWebGL2()) {
     stage.innerHTML = `<div class="pdk-fallback">
       <b>WebGL2 no disponible</b>

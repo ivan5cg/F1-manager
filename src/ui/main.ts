@@ -1,4 +1,5 @@
 import { cargarPaddock3d, precargarPiezas } from "./precarga3d";
+import { cancelarPrecargaSesion } from "./map3d/precargaSesion";
 import "./style.css";
 import "./salas/salas.css";
 import "../paddock/paddock.css";
@@ -12,11 +13,12 @@ aplicaTema(loadPrefs().tema);
 usaReconstruidos(loadPrefs().reconstruidos !== false);
 recuerdaGente();
 
-// Si hay un despliegue nuevo y un chunk dinámico antiguo ya no existe en el servidor, recargar una vez
+// Si hay un despliegue nuevo y un chunk dinámico antiguo ya no existe en el servidor, recargar una vez por versión: con
+// varias publicaciones en la misma sesión hace falta más de una
 window.addEventListener("vite:preloadError", (ev) => {
   try {
-    if (sessionStorage.getItem("pdk_chunk_reload") === "1") return;
-    sessionStorage.setItem("pdk_chunk_reload", "1");
+    if (sessionStorage.getItem("pdk_chunk_reload") === __BUILD__) return;
+    sessionStorage.setItem("pdk_chunk_reload", __BUILD__);
     ev.preventDefault();
     location.reload();
   } catch { /* sin sessionStorage */ }
@@ -247,7 +249,7 @@ function newSeason(slot: number, s: SeasonState) {
 }
 
 const nav: Nav = {
-  home() { startScreen(nav); window.scrollTo(0, 0); },
+  home() { cancelarPrecargaSesion(); startScreen(nav); window.scrollTo(0, 0); },
   open(slot: number) { activate(slot); enter(); },
   pickTeam(slot: number) { teamPickerScreen(nav, slot); },
   startReal(slot: number, team: string) {
@@ -269,6 +271,7 @@ const nav: Nav = {
     });
   },
   season() {
+    cancelarPrecargaSesion();
     const s = season;
     if (s?.gp) {
       void import("./grandPrix").then((m) => {
@@ -341,6 +344,7 @@ const nav: Nav = {
     void import("./scenarios").then((m) => m.scenariosScreen({ home: () => { useSeason(season); nav.home(); } }));
   },
   simulate(kind: SessionKind) {
+    cancelarPrecargaSesion();
     const s = season!;
     // en simulación directa el estratega elige automáticamente sin forzar la reunión
     const st = s.weekend!;

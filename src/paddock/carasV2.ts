@@ -3,6 +3,7 @@
 // y el pelo de todos (peloV2.ts). Los datos los saca scripts/blender/caras.py. Si no se pueden cargar, queda el rostro dibujado de antes.
 import * as THREE from "three";
 import { getSharedDracoGltfLoader } from "../ui/car3d";
+import { conReintentos } from "../ui/reintentos";
 import type { GeneroPersonaje } from "./personajes";
 import { corteDe, generaPelo, GLSL_LINEA, materialMechones, mideCabeza, uniformesLinea, type CortePelo, type EstiloPelo, type MedidasCabeza, type TintePelo } from "./peloV2";
 
@@ -42,8 +43,8 @@ export async function cargaCaras(base: string): Promise<DatosCaras | null> {
   try {
     const loader = await getSharedDracoGltfLoader();
     const [indice, bin, glb] = await Promise.all([
-      fetch(`${base}caras.json`).then((r) => { if (!r.ok) throw new Error(`caras.json ${r.status}`); return r.json(); }),
-      fetch(`${base}formas.bin`).then((r) => { if (!r.ok) throw new Error(`formas.bin ${r.status}`); return r.arrayBuffer(); }),
+      conReintentos(() => fetch(`${base}caras.json`).then((r) => { if (!r.ok) throw new Error(`caras.json ${r.status}`); return r.json(); })),
+      conReintentos(() => fetch(`${base}formas.bin`).then((r) => { if (!r.ok) throw new Error(`formas.bin ${r.status}`); return r.arrayBuffer(); })),
       loader.loadAsync(`${base}complementos.glb`),
     ]);
     const complementos = new Map<string, THREE.Mesh>();

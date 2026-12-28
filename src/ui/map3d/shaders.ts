@@ -277,15 +277,17 @@ float cloudS = climaPista.g;
       }
     }
   #else
-    // De cerca, una línea de 12 cm a 10 cm del borde (el carril mide 1,1 medias pistas). De lejos, más gorda para que se vea.
+    // Borde continuo de 15 cm con contraste sobre asfalto claro y mojado.
     float aaBorde = clamp(.5 * px, .012, .15);
     // Dos bandas de goma en la calle rápida. La textura del asfalto rompe la uniformidad.
     float transversal = a * .55 * vWidth;
     float goma = 1. - smoothstep(.08, .32 + aaBorde, abs(transversal - .82));
     col *= 1. - goma * detFade * (.08 + .13 * d1r);
     rough -= .06 * goma * detFade;
-    float pEdge = mix(smoothstep(0.88, 0.92, a), 1. - smoothstep(.06, .06 + aaBorde, abs((1. - a) * .55 * vWidth - .16)), uDetail);
-    col = mix(col, SR(vec3(0.88)), pEdge * (0.3 + 0.55 * uDetail));
+    float pEdge = mix(smoothstep(0.88, 0.92, a), 1. - smoothstep(.075, .075 + aaBorde, abs((1. - a) * .55 * vWidth - .18)), uDetail);
+    float pintura = pEdge * (.48 + .5 * uDetail) * (.93 + .07 * d1r);
+    col = mix(col, SR(vec3(.97,.98,.99)), pintura);
+    rough = mix(rough, mix(.56,.19,clamp(climaPista.r,0.,1.)), pintura);
   #endif
 #elif RMODE == 3
   const mat2 GR_R = mat2(0.8, 0.6, -0.6, 0.8);
@@ -477,7 +479,15 @@ float cloudS = climaPista.g;
     float zona = step(tramo, uBoxes.y);
     float rodadas = exp(-pow(abs(abs(z)-.83)*3.2,2.)) * (1.-smoothstep(2.,5.,abs(x)));
     col *= 1. - zona * (.36 + .23*d1.r) * rodadas;
-    col = mix(col,SR(vec3(.94)),guia);
+    // Junta azul entre las dos líneas blancas y marcas de seguridad a los lados de cada puesto.
+    float fondo = vU * 1.1 * vWidth;
+    float banda = (1. - smoothstep(.11,.11 + aa,fondo)) * zona * uDetail;
+    float distancia = abs(x) - .5 * uBoxes.z;
+    float margen = (1. - smoothstep(.52,.52 + aa,abs(distancia))) * smoothstep(.45,.55,fondo)
+      * (1. - smoothstep(3.2,3.3,fondo)) * zona * jk * uDetail;
+    float franjas = smoothstep(-.25,.25,sin((distancia + fondo) * 13.));
+    col = mix(col,SR(vec3(.09,.49,.68)),banda);
+    col = mix(col,SR(vec3(.94,.95,.93)),max(guia,margen * franjas * .76));
     rough = mix(rough,mix(.55,.14,damp),guia);
   }
 #elif RMODE == 9
