@@ -117,6 +117,7 @@ const mover=(x:any)=>{if(Array.isArray(x))x.forEach(mover);else if(x&&typeof x==
 mover(vis);
 for(const k of ["runoffZones","noTreeZones","forestCorridors","tecproZones"])if(vis[k])vis[k]=vis[k].map((z:number[])=>[vuelta(z[0]),vuelta(z[1]),...z.slice(2)]);
 if(vis.pitBoxRange)vis.pitBoxRange=vis.pitBoxRange.map(vuelta);
+if(vis.pitBoxVisual)vis.pitBoxVisual=vis.pitBoxVisual.map(vuelta);
 escribe(rutaV,vis);
 // La simulación reparte los garajes con el mismo rango.
 if(vis.pitBoxRange&&aplicar){const f="src/sim/cajones.ts",t=readFileSync(f,"utf8"),q=new RegExp(`(\\b${id}: )\\[[^\\]]*\\]`);if(!q.test(t))throw Error("Faltan los garajes en "+f);writeFileSync(f,t.replace(q,`$1[${vis.pitBoxRange.join(", ")}]`))}

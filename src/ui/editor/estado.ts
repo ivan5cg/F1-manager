@@ -523,6 +523,7 @@ export function resumenCambios(base: TrackVisualProfile, actual: TrackVisualProf
     { clave: "pitRampOut", nombre: "Rampa salida boxes" },
     { clave: "pitLimites", nombre: "Líneas de limitación" },
     { clave: "pitInterior", nombre: "Salida por el interior" },
+    { clave: "pitBoxVisual", nombre: "Garajes solo visuales" },
     { clave: "pitBoxRange", nombre: "Tramo edificio de boxes" },
     { clave: "useOsmPit", nombre: "Polilínea OSM de boxes" },
     { clave: "ignoreOsmGradas", nombre: "Ignorar gradas OSM" },

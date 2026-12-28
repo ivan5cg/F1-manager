@@ -240,6 +240,7 @@ function abrirMenuContextual(clientX: number, clientY: number, ref: RefElemento 
 }
 
 const vista3d = new Vista3DEditor({
+  onBoxes: plano => vista2d.setPlanoBoxes(plano),
   canvas: $<HTMLCanvasElement>("c3d"),
   labels: $("lbl3d"),
   box: $("box3d"),
@@ -368,7 +369,7 @@ const vista2d = new Vista2DEditor({
           historial.registrar(perfilEditado);
           pitRegistrado = true;
         }
-        perfilEditado = { ...clonarPerfil(perfilEditado), pitBoxRange: cambios.pitBoxRange };
+        perfilEditado = { ...clonarPerfil(perfilEditado), [perfilEditado.pitBoxVisual ? "pitBoxVisual" : "pitBoxRange"]: cambios.pitBoxRange };
         vista2d.setPerfil(perfilEditado);
         vista3d.actualizarPerfil(curId, perfilEditado, false);
         actualizarUI();

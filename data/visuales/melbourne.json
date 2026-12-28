@@ -258,14 +258,16 @@
       "type": "tecpro"
     }
   ],
+  "pitLimites": [15, 12],
+  "pitBoxVisual": [5008, 40],
   "pitBoxRange": [
     4967,
     165
   ],
   "pitEntryLead": 32,
-  "pitExitExtend": 35,
+  "pitExitExtend": -145,
   "pitRampIn": 48,
-  "pitRampOut": 80,
+  "pitRampOut": 58,
   "grandstands": [
     { "s0": -197, "s1": 13, "side": -1, "depth": 18, "height": 13, "colorIdx": 0, "main": true },
     { "s0": 4946, "s1": 5056, "side": -1, "depth": 14, "height": 10.5, "colorIdx": 1 },

@@ -9,7 +9,7 @@ import type { SessionKind } from "../src/sim/session";
 import { buildTrackData } from "../src/ui/map3d/trazado";
 import { getTrackVisual } from "../src/ui/trackVisuals";
 import { avanceSonido, empujadores, enGatos, estadoGato, mecanicos, mecanicosGaraje, ruedaEn, semaforo, sinMorro, tiemposParada } from "../src/ui/map3d/parada";
-import { PasoBoxes, T_ESPERA, alzaCalle, calleSintetica, crearRecorrido, cuandoPasa, distanciaCalle, duracion, enPlan, esperaLibre, estadoSemaforoSalida, parcFermeActivo, planLlegada, planSalida, plazasParcFerme, puntoDe, recorridoDe, seguir, top3ParcFerme } from "../src/ui/map3d/boxes";
+import { PasoBoxes, T_ESPERA, alzaCalle, calleSintetica, crearRecorrido, planoBoxes, cuandoPasa, distanciaCalle, duracion, enPlan, esperaLibre, estadoSemaforoSalida, parcFermeActivo, planLlegada, planSalida, plazasParcFerme, puntoDe, recorridoDe, seguir, top3ParcFerme } from "../src/ui/map3d/boxes";
 
 const IDS = Object.keys(CIRCUITS), N = TEAMS.length;
 /** Circuito con la calle paralela a la recta (sin el carril de OSM, que se descarga con el juego). */
@@ -25,11 +25,16 @@ function monta(id: string, sesion: SessionKind = "RACE", semilla = 42) {
   return { track, T, R, sess, hueco, fracciones, paso: new PasoBoxes({ T, track, sess, R, fracciones, hueco }) };
 }
 
-test("los garajes de la simulación son los que se dibujan", () => {
+test("la fila visual conserva los garajes de la simulación salvo ajuste explícito", () => {
   for (const id of IDS) {
+    assert.ok(getTrackVisual(id).pitLimites, id + ": faltan las líneas de limitación");
     assert.deepEqual(FILA_GARAJES[id], getTrackVisual(id).pitBoxRange, `${id}: si cambias pitBoxRange, copia el valor en src/sim/cajones.ts (mueve los resultados)`);
     const track = buildTrack(CIRCUITS[id]) as any, T = buildTrackData(track, id, null) as any;
-    assert.ok(Math.abs(track.pit.zona.boxA - T.pitBoxA) < 0.01 && Math.abs(track.pit.zona.boxB - T.pitBoxB) < 0.01, id);
+    const visual = getTrackVisual(id).pitBoxVisual;
+    if (visual) {
+      assert.ok(Math.abs(track.pit.entry + T.pitBoxA - visual[0]) < .01, id);
+      assert.ok(Math.abs((track.pit.entry + T.pitBoxB) % T.L - visual[1]) < .01, id);
+    } else assert.ok(Math.abs(track.pit.zona.boxA - T.pitBoxA) < 0.01 && Math.abs(track.pit.zona.boxB - T.pitBoxB) < 0.01, id);
   }
 });
 
@@ -60,6 +65,22 @@ test("el recorrido es continuo, sin quiebros, y pasa por la calle", () => {
     puntoDe(R, (R.dA + R.dB) / 2, R.W, a);
     assert.ok(distanciaCalle(R, a.x, a.z) < 1.1);
     assert.ok(Math.abs(recorridoDe(R, R.sIni - 50) + 50) < 1e-6 && Math.abs(recorridoDe(R, R.sFin + 50) - R.largo - 50) < 1e-3);
+  }
+});
+
+test("el editor sitúa ambas líneas sobre el recorrido de los coches", () => {
+  for (const id of IDS) {
+    const { R, T } = monta(id);
+    const plano = planoBoxes(R, T.cx, T.cy);
+    assert.ok(plano.eje.length > 2 && R.lineaEntrada < R.dA && R.lineaSalida > R.dB, id);
+    for (const [i, d] of [R.lineaEntrada, R.lineaSalida].entries()) {
+      const [a, b] = plano.lineas[i], q = puntoDe(R, d, R.W, {});
+      assert.ok(Math.hypot((a[0] + b[0]) / 2 - T.cx - q.x, (a[1] + b[1]) / 2 - T.cy + q.z) < .001, id);
+    }
+    if (id === "melbourne") {
+      assert.ok(Math.abs(R.sFin - R.posterior - T.L - 110) < 1);
+      assert.ok(R.lineaSalida > R.dB && R.lineaSalida < R.dSalida && R.dSalida < R.largo);
+    }
   }
 });
 

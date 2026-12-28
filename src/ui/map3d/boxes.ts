@@ -173,12 +173,14 @@ export function crearRecorrido(T: any, track: any, calle: PuntoCalle[], defensas
   const s0 = calle[0].s, s1 = calle[calle.length - 1].s, pts: PuntoCalle[] = [];
   // Si acabaría en plena horquilla, se recupera antes de llegar a ella: por dentro se recorre mucho menos que por la
   // trazada, y al pasar de una a otra el coche daba un salto (Nürburgring). Si no hay sitio antes, se queda como está.
-  let posterior = POSTERIOR;
+  // Si el carril acaba antes que en la simulación, conservar recorrido hasta rebasar su salida.
+  const margen = Math.max(0, -(T.pitExitExt ?? 0));
+  let posterior = POSTERIOR + Math.ceil(margen / PASO) * PASO;
   const curva = (d: number) => Math.abs(arrAt(T, track.curv, s1 + d));
-  if (curva(POSTERIOR) > 0.03) {
-    let d = POSTERIOR;
+  if (curva(posterior) > 0.03) {
+    let d = posterior;
     while (d > 0 && curva(d) > 0.008) d -= PASO;
-    if (d > 90) posterior = d - 5;
+    if (d > margen + 90) posterior = d - 5;
   }
   for (let d = PREVIO; d > 0.5; d -= PASO) pts.push(enPista(s0 - d));
   pts.push(...calle);
@@ -283,6 +285,25 @@ export function puntoDe(R: Recorrido, d: number, W: number, o: any): any {
   o.rx = m(R.rx) / h; o.rz = m(R.rz) / h; o.x = m(R.ax) + o.rx * l; o.z = m(R.az) + o.rz * l; o.y = m(R.ay);
   o.wr = m(R.wr); o.mezcla = m(R.mezcla); o.s = m(R.s); o.tx = m(R.tx); o.tz = m(R.tz);
   return o;
+}
+
+/** Eje y líneas reglamentarias en las coordenadas del plano 2D (este, norte). */
+export function planoBoxes(R: Recorrido, cx: number, cy: number) {
+  const punto = (d: number): [number, number] => {
+    const p = puntoDe(R, d, R.W, {});
+    return [cx + p.x, cy - p.z];
+  };
+  const inicio = R.anclas[1][1], fin = R.anclas[4][1];
+  const eje: [number, number][] = [];
+  for (let d = inicio; d < fin; d += R.paso) eje.push(punto(d));
+  eje.push(punto(fin));
+  const lineas = [R.lineaEntrada, R.lineaSalida].map(d => {
+    const [x, y] = punto(d), [a, b] = punto(d - 2.5), [c, e] = punto(d + 2.5);
+    const escala = 3.5 / (Math.hypot(c - a, e - b) || 1);
+    const dx = (e - b) * escala, dy = (a - c) * escala;
+    return [[x - dx, y - dy], [x + dx, y + dy]] as const;
+  });
+  return { eje, lineas };
 }
 
 /** Distancia de un punto del suelo a la calle (con la anchura real de la pista). */

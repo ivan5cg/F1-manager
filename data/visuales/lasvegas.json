@@ -320,6 +320,7 @@
   ],
   "urban": "neones",
   "floodlights": true,
+  "pitLimites": [60, 16],
   "pitBoxRange": [
     5963,
     78

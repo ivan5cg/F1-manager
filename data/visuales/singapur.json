@@ -334,6 +334,7 @@
   "floodlights": true,
   "yachts": true,
   "useOsmPit": true,
+  "pitLimites": [58, 22],
   "pitBoxRange": [
     4533,
     115

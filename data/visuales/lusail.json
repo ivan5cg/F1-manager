@@ -339,6 +339,7 @@
     }
   ],
   "floodlights": true,
+  "pitLimites": [19, 18],
   "pitBoxRange": [
     5065,
     255

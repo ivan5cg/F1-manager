@@ -273,7 +273,8 @@
       238,
       324
     ],
-    "sMerge": 445,
+    "sMerge": 620,
+    "apertura": [440, 523, 6.5],
     "depth": 3.8
   },
   "bridges": [
@@ -297,7 +298,7 @@
   ],
   "pitEntryLead": -55,
   "pitRampIn": 55,
-  "pitRampOut": 40,
+  "pitRampOut": 57,
   "grandstands": [
     {
       "s0": -145,

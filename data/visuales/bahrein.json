@@ -216,6 +216,7 @@
     15592162
   ],
   "floodlights": true,
+  "pitLimites": [22, 38],
   "pitBoxRange": [
     5243,
     360

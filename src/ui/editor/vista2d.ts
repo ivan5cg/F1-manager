@@ -1,4 +1,4 @@
-import { salidaInterior } from "../salidaBoxes";
+import type { planoBoxes } from "../map3d/boxes";
 import type { Track } from "../../sim/track";
 import type { TrackVisualGeoref, TrackVisualProfile } from "../trackVisualsSchema";
 import { detectarCurvas, fuentesFondoPara, GEOREF_BASE, type CurvaEditor, type FuenteFondo2D } from "./datosCircuitosEditor";
@@ -71,6 +71,7 @@ export class Vista2DEditor {
   private imanActivo = true;
   private mostrarNombresCurvas = true;
   private osmGradas: GradaOsm2D[] = [];
+  private plano: ReturnType<typeof planoBoxes> | null = null;
   private obstaculos: ObstaculosEntorno2D = { gradasOsm: [], edificiosOsm: [] };
 
   // Hover y etiqueta flotante al arrastrar
@@ -116,6 +117,7 @@ export class Vista2DEditor {
 
   setCircuito(id: string, track: Track, perfil: TrackVisualProfile, encuadrar = true): void {
     this.trackId = id;
+    this.plano = null;
     this.track = track;
     this.perfil = perfil;
     this.curvas = detectarCurvas(track, id);
@@ -203,6 +205,11 @@ export class Vista2DEditor {
 
   setOsmGradas(gradas: GradaOsm2D[]): void {
     this.osmGradas = gradas;
+    this.dibujar();
+  }
+
+  setPlanoBoxes(plano: ReturnType<typeof planoBoxes>): void {
+    this.plano = plano;
     this.dibujar();
   }
 
@@ -813,35 +820,27 @@ export class Vista2DEditor {
     if (this.capasVisibles.boxes) {
       const L = this.track.length;
       const ps = this.track.def.boxes.lado === "izquierda" ? -1 : 1;
-      const sEnt = mod(this.track.pit.entry - (this.perfil.pitEntryLead ?? 0), L);
-      const sSal = mod(this.track.pit.exit + (this.perfil.pitExitExtend ?? 0), L);
-      const curva = this.perfil.pitInterior;
-      const sep = this.track.def.id === "jeddah" ? 2.9 : 2.15;
-      if (curva) {
+      if (this.plano) {
         const ctx = this.ctx;
         ctx.save();
         ctx.beginPath();
-        const largo = mod(curva[0] - sEnt, L);
-        for (let d = 0; d < largo; d += 3) {
-          const p = this.muestrear(sEnt + d), f = Math.min(1, d / (this.perfil.pitRampIn ?? 72));
-          const lat = ps * sep * p.hw * f * f * (3 - 2 * f);
-          ctx.lineTo(...this.worldToScreen(p.x + p.rx * lat, p.y + p.ry * lat));
-        }
-        for (const [x, y] of salidaInterior(curva, sSal, ps, sep, s => this.muestrear(s))) ctx.lineTo(...this.worldToScreen(x, y));
+        for (const [x, y] of this.plano.eje) ctx.lineTo(...this.worldToScreen(x, y));
         ctx.lineWidth = 3;
         ctx.strokeStyle = "#f472b6";
         ctx.stroke();
-        ctx.restore();
-      } else this.trazarBanda(sEnt, sSal, ps, 2.2, 7.5, "rgba(244,114,182,0.28)", "#f472b6");
-      const pbr = this.perfil.pitBoxRange;
-      if (pbr) {
         if (this.capaActiva === "boxes") {
-          const [a, b] = this.perfil.pitLimites ?? [32, 32];
-          for (const s of [pbr[0] - a, pbr[1] + b]) {
-            const lat = this.muestrear(s).hw * ((this.track.def.boxes.invertido ? 4.75 : sep) - 1);
-            this.trazarBanda(s - 1, s + 1, ps, lat - 4, lat + 4, "#fde047", "#fef9c3");
+          ctx.strokeStyle = "#fde047";
+          for (const [a, b] of this.plano.lineas) {
+            ctx.beginPath();
+            ctx.moveTo(...this.worldToScreen(...a));
+            ctx.lineTo(...this.worldToScreen(...b));
+            ctx.stroke();
           }
         }
+        ctx.restore();
+      }
+      const pbr = this.perfil.pitBoxVisual ?? this.perfil.pitBoxRange;
+      if (pbr) {
         this.trazarBanda(mod(pbr[0], L), mod(pbr[1], L), ps, 8.5, 19, "rgba(244,114,182,0.45)", "#f9a8d4");
       }
     }
@@ -1022,7 +1021,7 @@ export class Vista2DEditor {
     if (this.capaActiva === "boxes" && this.capasVisibles.boxes) {
       const L = this.track.length;
       const ps: -1 | 1 = this.track.def.boxes.lado === "izquierda" ? -1 : 1;
-      const pbr = this.perfil.pitBoxRange ?? [this.track.pit.entry + 40, this.track.pit.exit - 40];
+      const pbr = this.perfil.pitBoxVisual ?? this.perfil.pitBoxRange ?? [this.track.pit.entry + 40, this.track.pit.exit - 40];
       this.dibujarTiradorS(mod(pbr[0], L), ps, "#f472b6", "box0", this.hover.zona === "pit0", 11);
       this.dibujarTiradorS(mod(pbr[1], L), ps, "#f9a8d4", "box1", this.hover.zona === "pit1", 11);
     }
@@ -1214,7 +1213,7 @@ export class Vista2DEditor {
     if (this.capaActiva !== "boxes" || !this.capasVisibles.boxes) return null;
     const L = this.track.length;
     const ps: -1 | 1 = this.track.def.boxes.lado === "izquierda" ? -1 : 1;
-    const pbr = this.perfil.pitBoxRange ?? [this.track.pit.entry + 40, this.track.pit.exit - 40];
+    const pbr = this.perfil.pitBoxVisual ?? this.perfil.pitBoxRange ?? [this.track.pit.entry + 40, this.track.pit.exit - 40];
     const p0 = this.muestrear(mod(pbr[0], L));
     const [x0, y0] = this.worldToScreen(p0.x + p0.rx * ps * (p0.hw * 0.65), p0.y + p0.ry * ps * (p0.hw * 0.65));
     if (Math.hypot(sx - x0, sy - y0) <= 14) return "p0";
@@ -1441,7 +1440,7 @@ export class Vista2DEditor {
       const pitHit = this.hitPitHandle(sx, sy);
       if (pitHit) {
         const L = this.track.length;
-        const pbr = this.perfil.pitBoxRange ?? [this.track.pit.entry + 40, this.track.pit.exit - 40];
+        const pbr = this.perfil.pitBoxVisual ?? this.perfil.pitBoxRange ?? [this.track.pit.entry + 40, this.track.pit.exit - 40];
         this.drag = { kind: "pit", modo: pitHit, rangeIni: [mod(pbr[0], L), mod(pbr[1], L)] };
         this.actualizarCursor();
         return;
