@@ -1121,7 +1121,9 @@ WHEEL_MAT.onBeforeCompile = (sh) => {
     .replace("#include <color_vertex>", `float disc = step(color.g, -0.5);
       vColor = vec4(INST_COL * color.r + vec3(pow(max(color.g, 0.0), 2.2)) + vec3(0.05) * disc, 1.0);
       vMetal = color.b; vDisc = disc; vBrake = aBrake; vBarro = fract(max(0.0, -aWheelFx.w)) * 2.0; vGrain = mod(floor(max(0.0, -aWheelFx.w)), 64.0) / 63.0; vSpd = aWheelFx.x; vWear = abs(aWheelFx.y); vAro = aWheelFx.z; vLP = position;
-      vWetTyre = max(step(0.55, INST_COL.g) * (1.0 - step(0.65, INST_COL.r)), step(0.6, INST_COL.b));`);
+      // En RGB lineal solo dominan el verde en I y el azul en W. El blanco de H es neutro.
+      vWetTyre = INST_COL.b > max(INST_COL.r, INST_COL.g) + 0.15 ? 2.0 :
+                 INST_COL.g > max(INST_COL.r, INST_COL.b) + 0.15 ? 1.0 : 0.0;`);
   sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vLP; varying float vMetal, vDisc, vBrake, vWetTyre, vSpd, vWear, vAro, vBarro, vGrain;")
     .replace("vec3 totalEmissiveRadiance = emissive;", "float groove = 0.0;\nvec3 totalEmissiveRadiance = emissive;")
     .replace("#include <color_fragment>", `#include <color_fragment>
@@ -1155,25 +1157,50 @@ WHEEL_MAT.onBeforeCompile = (sh) => {
         float ranura = smoothstep(0.54, 0.95, sin(ang * 32.0 + rad * 34.0));
         diffuseColor.rgb *= 0.52 + 0.18 * cos(rad * 230.0) - 0.25 * ranura * (1.0 - blurK);
       }
+      // Filtrado por huella del píxel, también con el coche detenido lejos de la cámara.
+      float pixelGoma = max(length(fwidth(vLP)), 0.0005);
+      float detalleGoma = (1.0 - blurK) * (1.0 - smoothstep(0.005, 0.022, pixelGoma));
+      float pulido = 0.0;
       if (isTread > 0.5) {
-        float gr = fract(sin(floor(ang * 48.0) * 12.989 + floor(vLP.z * 90.0) * 78.233) * 43758.545);
-        diffuseColor.rgb *= mix(0.85 + 0.3 * gr, 0.96, blurK);
-        // Pulido longitudinal, goma arrancada y tierra que se desprende al rodar.
+        float z = abs(vLP.z);
+        float vueltas = ang / 6.2831853;
+        float gr = fract(sin(mod(floor(vueltas * 120.0), 120.0) * 12.989 + floor(vLP.z * 155.0) * 78.233) * 43758.545);
+        // Pulido longitudinal, abrasión irregular de los hombros y restos de goma.
         float bandas = 0.5 + 0.5 * sin(vLP.z * 235.0 + sin(vLP.z * 86.0));
-        diffuseColor.rgb *= 1.0 + vWear * (0.12 + 0.32 * bandas);
+        float hombro = smoothstep(0.075, 0.135, z);
+        pulido = smoothstep(0.04, 1.0, vWear) * (0.44 + 0.38 * bandas + 0.18 * hombro);
+        float marcas = smoothstep(0.42, 0.98, vWear) * smoothstep(0.66, 0.94, gr) * detalleGoma;
+        float raspado = smoothstep(0.25, 0.95, vWear) * (0.25 + 0.75 * hombro) * detalleGoma;
+        diffuseColor.rgb += vec3(0.008, 0.0075, 0.007) * raspado * smoothstep(0.52, 0.91, gr + 0.12 * bandas);
+        diffuseColor.rgb *= 1.0 + 0.16 * (gr - 0.5) * detalleGoma + 0.95 * pulido - marcas * (0.45 + 0.5 * hombro);
         float restos = mix(gr, 0.5, blurK);
         float grumos = smoothstep(0.52, 0.88, restos + 0.24 * bandas);
         diffuseColor.rgb *= 1.0 + vGrain * (0.46 * bandas - 0.83 * grumos);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.12, 0.072, 0.033), vBarro * (0.25 + 0.7 * restos));
         if (vSpd < 0.0) diffuseColor.rgb += vec3(0.055) * smoothstep(0.4, 0.9, gr);
         if (vWetTyre > 0.5) {
-          float vpat = abs(fract((ang / 6.28318) * 18.0 + abs(vLP.z) * 4.5) - 0.5);
-          float ch = smoothstep(0.06, 0.14, abs(abs(vLP.z) - 0.045));
-          groove = (1.0 - min(smoothstep(0.08, 0.18, vpat), ch)) * (1.0 - 0.65 * blurK);
-          diffuseColor.rgb *= 1.0 - (0.45 - 0.22 * vWear) * groove;
+          // I: nervio central continuo y dos canales. W: cuatro colectores y tacos más cortos.
+          float lluvia = step(1.5, vWetTyre);
+          float ancho = mix(0.0045, 0.0065, lluvia) * (1.0 - 0.32 * pulido);
+          float canal = mix(abs(z - 0.055), min(abs(z - 0.026), abs(z - 0.089)), lluvia);
+          float aaGoma = min(0.016, pixelGoma * 0.42);
+          float longitudinal = 1.0 - smoothstep(ancho - aaGoma, ancho + aaGoma, canal);
+          // Ramales curvos escalonados que desembocan en el hombro.
+          float paso = mix(32.0, 44.0, lluvia);
+          float fase = vueltas * paso + z * (10.0 - 31.0 * z) + step(0.0, vLP.z) * 0.5;
+          float distancia = abs(fract(fase) - 0.5) * (2.26 / paso);
+          float inicio = mix(0.021, 0.005, lluvia);
+          float corte = smoothstep(inicio, inicio + 0.009, z) * (1.0 - smoothstep(ancho - aaGoma, ancho + aaGoma, distancia));
+          float ramal = mix(0.10 + 0.11 * lluvia, corte, detalleGoma);
+          groove = max(longitudinal, ramal) * (1.0 - 0.74 * smoothstep(0.1, 1.0, vWear));
+          diffuseColor.rgb *= 1.0 - 0.86 * groove;
         }
       }`)
-    .replace("#include <roughnessmap_fragment>", "float tyreR = vWetTyre > 0.5 ? mix(0.46, 0.72, vWear) : mix(0.56, 0.88, vWear); float roughnessFactor = mix(mix(tyreR + 0.1 * groove, 0.3, vMetal), 0.45, vDisc);")
+    .replace("#include <roughnessmap_fragment>", "float tyreR = vWetTyre > 0.5 ? mix(0.46, 0.72, vWear) : mix(0.56, 0.88, vWear); float roughnessFactor = mix(mix(tyreR - 0.26 * pulido + 0.22 * groove, 0.3, vMetal), 0.45, vDisc);")
+    .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+      // Relieve en espacio de vista. La profundidad cae al gastarse la banda.
+      vec2 pendiente = vec2(dFdx(groove), dFdy(groove)) * (0.0022 / pixelGoma);
+      normal = normalize(normal + vec3(pendiente, 0.0));`)
     .replace("#include <metalnessmap_fragment>", "float metalnessFactor = mix(vMetal * (1.0 - 0.78 * min(vAro, 1.0) * step(0.188, rad)), 0.7, vDisc);")
     .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
       if (vDisc > 0.0 && vBrake > 0.02) {
