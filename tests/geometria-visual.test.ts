@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildTrackData } from "../src/ui/map3d/trazado";
-import { calleReal } from "../src/ui/map3d/boxes";
+import { calleReal, crearRecorrido } from "../src/ui/map3d/boxes";
 import { buildTrack } from "../src/sim/track";
 import { cotaPeralte, escalaMonoplaza, espacioLateral, fraccionBoxes, perfilPiano, suavizarMuro, esGradaOsmValida, alturaMuroPitSintetico } from "../src/ui/geometriaVisual";
 import { TRACK_VISUALS } from "../src/ui/trackVisuals";
@@ -176,7 +176,7 @@ test("todas las polilíneas OSM de boxes arrancan cerca de pista, no cruzan al o
       const margen = RECENTRADOS.has(id) ? pista.wReal * pista.wr[Math.round(pr.s / pista.ds) % n] : 1.5;
       assert.ok(pr.lat * PS >= -margen, `${id} pit[${k}] cruza al lado contrario (${(pr.lat * PS).toFixed(1)}m)`);
     });
-    if (RECENTRADOS.has(id)) {
+    {
       const T = buildTrackData(pista, id, null) as any, acum = [0];
       for (let k = 1; k < pit.length; k++) acum.push(acum[k - 1] + Math.hypot(pit[k][0] - pit[k - 1][0], pit[k][1] - pit[k - 1][1]));
       const total = acum.at(-1)!;
@@ -186,7 +186,10 @@ test("todas las polilíneas OSM de boxes arrancan cerca de pista, no cruzan al o
         const gx = pit[k - 1][0] + dx * f, gy = pit[k - 1][1] + dy * f;
         return Object.assign(o, { x: gx - T.cx, y: 0, z: -(gy - T.cy), rx: dy / h, rz: dx / h, s: proj(gx, gy).s });
       }, total);
-      for (const c of calle) assert.ok(proj(c.x + T.cx, -c.z + T.cy).lat * PS > 2, `${id}: a ${c.s.toFixed(0)} m el coche no va por el lado de boxes`);
+      const R = crearRecorrido(T, pista, calle);
+      assert.ok(R.lineaEntrada < R.dA && R.dB < R.lineaSalida, id);
+      if (id === "suzuka") assert.ok(R.dSalida - R.lineaSalida > 150, id);
+      if (RECENTRADOS.has(id)) for (const c of calle) assert.ok(proj(c.x + T.cx, -c.z + T.cy).lat * PS > 2, `${id}: a ${c.s.toFixed(0)} m el coche no va por el lado de boxes`);
     }
     if (id === "fuji") {
       // Comprobar que el tramo de garajes no se desvía > 22 m del eje
