@@ -372,6 +372,27 @@ test("3D: cola ante el semáforo rojo del pit-lane sin solapes y arranque en ord
   assert.ok(elegidos.every((c) => c.loc === "track"), "todos los coches de la cola salen a pista tras el verde");
 });
 
+test("3D: pausar en la cola del semáforo no devuelve el coche al garaje, y al abrir el mapa sale en su puesto", () => {
+  const { sess, paso, R, T, track, hueco, fracciones } = monta("miami", "FP1");
+  sess.preOpen = 60;
+  for (const c of sess.cars) c.auto = false;
+  const cola = [sess.cars[0], sess.cars[2]];
+  const pasos = (n: number) => { for (let k = 0; k < n; k++) { sess.step(); for (const c of cola) paso.coche(c, c.s, sess.wall, 0); } };
+  for (const c of cola) {
+    assert.equal(sess.startRun(c, { kind: "long", setId: c.e.sets.find((x: any) => x.c === "M").id, pushLaps: 3, fuel: 20 }), true);
+    pasos(80);
+  }
+  pasos(300);
+  const antes = cola.map((c) => paso.coche(c, c.s, sess.wall, 0)!.d);
+  // al reanudar, la interpolación empieza al principio del paso ya dibujado
+  cola.forEach((c, i) => assert.ok(Math.abs(paso.coche(c, c.s, sess.wall - sess.dt, sess.dt)!.d - antes[i]) < 0.1, "sigue en su sitio de la cola"));
+  const otro = new PasoBoxes({ T, track, sess, R, fracciones, hueco });
+  cola.forEach((c, i) => {
+    const p = otro.coche(c, c.s, sess.wall, 0)!;
+    assert.ok(Math.abs(p.d - antes[i]) < 1.5 && p.v === 0, `puesto ${i}: ${p.d.toFixed(1)} y no ${antes[i].toFixed(1)}`);
+  });
+});
+
 test("3D: roles articulados de parada, gatos y cinco empujadores sincronizados", () => {
   const T = tiemposParada(2.4);
   const crew = mecanicos(T, 1.0, 1, 7);

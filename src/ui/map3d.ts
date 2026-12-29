@@ -9915,6 +9915,7 @@ return {
     actual.labels.replaceChildren(...opt.labels.childNodes);
     opt = { ...actual, canvas: glc, scale1a1: opt.scale1a1, env: opt.env };
     sess = actual.sess;
+    paso = null; // el paso por boxes guardaba la sesión provisional: no veía ni el semáforo rojo ni al compañero
     pose.clear();
     camFocusCar = rivalEnPlano = null;
     remember();
@@ -9924,6 +9925,8 @@ return {
   },
   /** Antes de cada paso de la simulación: guarda dónde estaba cada coche, para interpolar y grabar a ≥10 Hz. */
   beforeStep() { reloj.sincroniza(sess); for (const c of sess.cars) if (c.loc === "track" && c.v > 0) vViva.set(c.id, c.v); remember(); recForce = true; recordFromSim(); },
+  /** Velocidad (m/s) del coche que se ve: en boxes, y hasta alcanzar a la simulación al salir, no es la de `c.v`. */
+  velocidad(c) { return pose.get(c.id)?.vDib ?? c.v; },
   draw(dt, now) {
     if (ctxLost) { fN = 0; fT = now; lowSecs = 0; fps = 0; return; }
     scanEvents();

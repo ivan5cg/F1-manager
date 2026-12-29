@@ -719,6 +719,8 @@ export class PasoBoxes {
     const { R, sess, track } = this.o, L = R.L;
     let e = this.e.get(c.id);
     if (!e) this.e.set(c.id, (e = { pista: true, s, v: 0, d: 0, lat: 0, giro: 0, curva: 0, gar: 0, pf: -1, pA: 0, pB: 0, lado: 0, empuja: -1, arcen: 0, modo: "pista", w: -1e9, vSim: 0, sSim: s, k: 1, de: "", w0: 0, w1: 0, libre: 0, persigue: false, par: 1, cose: 0, id: c.id, equipo: c.team.id, dt: 0, ap: 0, vAp: 0, wLat: 0, fila: 0, latFila: LAT_RAPIDO, sR: 0, esq: 0, signo: 1, tSale: 0, dSale: 0, deCalle: false, fuera: 0, wAv: 0, dFin: 1e9, enPistaS: false }));
+    // al reanudar tras una pausa, el reloj interpolado retrocede menos de un paso: no es un corte
+    if (w < e.w && w > e.w - 0.1) w = e.w;
     const wAntes = e.w, dt = w - wAntes, corte = !(dt >= 0 && dt < 2.5), antes = corte ? "pista" : e.modo;
     if (corte || w - e.wLat > 1) e.ap = e.vAp = 0;
     e.w = w; e.dt = dt; e.dFin = 1e9; e.pf = -1; e.empuja = -1; e.arcen = 0; e.lado = 0;
@@ -815,7 +817,12 @@ export class PasoBoxes {
       e.modo = "saleGaraje"; e.de = "garaje";
       e.act = { plan: e.salida!.plan, t: t - e.tSale };
       let q: { d: number; v: number };
-      if (cerrado) {
+      if (cerrado && corte) {
+        // el mapa se abre (o vuelve) con el coche ya de camino: donde toque según el tiempo que lleva y su puesto en la cola
+        const puesto = Math.max(0, sess.pitExitQueue().indexOf(c)), tope = Math.max(e.dSale + 1.5, R.lineaSalida - 4.5 - puesto * 8);
+        q = enPlan(e.salida!.plan, t - e.tSale);
+        if (q.d >= tope) q = { d: tope, v: 0 };
+      } else if (cerrado) {
         // Cola ante el semáforo rojo del pit-lane: rueda al límite y frena suave hasta detenerse detrás del coche de delante
         const dStop = Math.max(e.dSale + 1.5, R.lineaSalida - 4.5);
         const faltaStop = Math.max(0, dStop - e.d);

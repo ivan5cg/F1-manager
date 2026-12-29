@@ -1258,16 +1258,18 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     const c = cam === "abordo" || cam === "piloto" || cam === "trasera" ? camTarget() : null;
     if (hudialEl.hidden === !!c) hudialEl.hidden = !c;
     if (!c) return;
-    if (dial.id !== c.id || sess.t < dial.t) Object.assign(dial, { id: c.id, v: c.v, t: sess.t, gas: 0, freno: 0, marcha: gearFor(c.v) });
-    const dt = sess.t - dial.t;
+    // la del coche que se ve, con el reloj que también corre antes de abrir el pit-lane
+    const v = m3!.velocidad(c), t = sess.wall;
+    if (dial.id !== c.id || t < dial.t) Object.assign(dial, { id: c.id, v, t, gas: 0, freno: 0, marcha: gearFor(v) });
+    const dt = t - dial.t;
     if (dt > 0.15) {
-      const a = (c.v - dial.v) / dt;
+      const a = (v - dial.v) / dt;
       dial.freno = Math.max(0, Math.min(1, (-a - 5) / 25));
-      dial.gas = a < -4 ? 0 : c.v > 78 ? 1 : Math.max(0, Math.min(1, 0.55 + a / 9));
-      dial.marcha = gearFor(c.v, dial.marcha);
-      dial.v = c.v; dial.t = sess.t;
+      dial.gas = a < -4 ? 0 : v > 78 ? 1 : Math.max(0, Math.min(1, 0.55 + a / 9));
+      dial.marcha = gearFor(v, dial.marcha);
+      dial.v = v; dial.t = t;
     }
-    const kmh = Math.round(c.v * 3.6), R = 32, LARGO = 2 * Math.PI * R * (240 / 360), pon = Math.min(1, kmh / 360) * LARGO, vuelta = 2 * Math.PI * R;
+    const kmh = Math.round(v * 3.6), R = 32, LARGO = 2 * Math.PI * R * (240 / 360), pon = Math.min(1, kmh / 360) * LARGO, vuelta = 2 * Math.PI * R;
     if (!dial.html) {
       const cifras = [0, 1, 2, 3, 4, 5, 6].map((i) => { const g = ((i * 40 - 210) * Math.PI) / 180; return `<text class="n" x="${(42 + 25 * Math.cos(g)).toFixed(1)}" y="${(45 + 25 * Math.sin(g)).toFixed(1)}">${i * 60}</text>`; }).join("");
       const arco = `cx="42" cy="43" r="${R}" fill="none" stroke-width="5" transform="rotate(150 42 43)"`;
@@ -1283,7 +1285,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     if (dial.lastPon !== ponStr) { dial.lastPon = ponStr; dial.vEl!.setAttribute("stroke-dasharray", ponStr); }
     const kmhStr = String(kmh);
     if (dial.lastKmh !== kmhStr) { dial.lastKmh = kmhStr; dial.kEl!.textContent = kmhStr; }
-    const mStr = c.v < 1 ? "N" : String(dial.marcha);
+    const mStr = v < 1 ? "N" : String(dial.marcha);
     if (dial.lastM !== mStr) { dial.lastM = mStr; dial.mEl!.textContent = mStr; }
     const gasStr = (26 * dial.gas).toFixed(1);
     if (dial.lastGas !== gasStr) { dial.lastGas = gasStr; dial.gasEl!.setAttribute("width", gasStr); }
