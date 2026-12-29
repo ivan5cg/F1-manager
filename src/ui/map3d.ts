@@ -1345,40 +1345,69 @@ vec3 rv = vec3(0.0, 0.0, 1.0); float inK = 0.0;
     inK = 1.0 - smoothstep(0.1, 0.3, px);
   }
 }
-if (P > 0.5 && P < 1.5) {
-  // gradas: filas de asientos (0,55 × 0,8 m) con gente de todos los colores; de lejos, su color medio
-  vec2 g = uv / vec2(0.55, 0.8), c = floor(g), f = fract(g);
+if ((P > 0.5 && P < 1.5) || P > 17.5) {
+  // La pendiente y las siluetas comparten pasillos y sectores de afición.
+  bool fila = P > 17.5;
+  float ax = mod(uv.x + sd * 3.1, 14.0), aisle = step(ax, 1.3);
+  vec2 g = uv / vec2(0.55, fila ? 2.0 : 0.8);
+  if (fila) g.x += 0.5 * mod(floor(g.y), 2.0);
+  vec2 c = floor(g), f = fract(g);
   float h = h21(c + sd * 13.1);
-  vec3 shirt = SR(hsv(h21(c + 7.1), 0.1 + 0.5 * h21(c + 1.7) * h21(c + 5.9), 0.25 + 0.6 * h21(c + 3.3)));
-  // Sectores de afición local. Cada fila responde con su propia fase.
   float sector = h21(vec2(floor(c.x / 16.0), sd));
-  shirt = mix(shirt, mix(uLocalA, uLocalB, step(0.7, sector)) * (0.56 + 0.39 * h), 0.78 * step(0.54, h + 0.20 * sector));
+  vec3 local = mix(uLocalA, uLocalB, step(0.7, sector));
+  vec3 shirt = SR(hsv(h21(c + 7.1), 0.08 + 0.89 * h21(c + 1.7), 0.39 + 0.6 * h21(c + 3.3)));
+  shirt = mix(shirt, local * (0.52 + 0.46 * h), 0.92 * step(0.72, h + 0.44 * sector));
   float reaccion = uGrada.z * (1.0 - smoothstep(25.0, uGrada.w, distance(vWXZ, uGrada.xy)));
   float anima = reaccion * (1.0 - smoothstep(0.12, 0.52, px));
-  float gesto = 0.046 * anima;
-  if (uHiQ > 0.5 && px < 0.5 && ${reduced ? "false" : "true"}) {
-    gesto += (0.038 + 0.036 * anima) * sin(uTime * 2.4 + c.x * 0.29 + c.y * 0.6 + h) * (1.0 - smoothstep(0.12, 0.5, px));
-    float foto = max(0.0, 1.0 - 42.0 * abs(fract(uTime * 0.17 + h) - 0.5));
-    glowC = vec3(1.9, 2.1, 2.35) * foto * step(0.96, h21(c + sd)) * (1.0 - smoothstep(0.05, 0.18, length(f - vec2(0.58, 0.69))));
+  if (fila) {
+    if (aisle > 0.5 || h < 0.035) discard;
+    float r = h21(c + 4.4);
+    float fase = h * 6.28 + c.y * 0.52;
+    float onda = ${reduced ? "0.0" : "sin(uTime * (2.1 + r) + fase)"};
+    float alza = max(step(0.87, r), anima * step(0.28, h));
+    float y = f.y * 2.0 - 0.18 * r - alza * (0.13 + 0.06 * onda);
+    float x = (f.x - 0.5) * 0.55 - 0.06 * (h - 0.5) - 0.028 * onda * y;
+    vec3 piel = SR(vec3(1.0, 0.75, 0.57)) * (0.27 + 0.7 * h21(c + 9.8));
+    vec2 cabeza = vec2(x, (y - 0.91) * 0.81);
+    if (length(cabeza) < 0.106) {
+      vec3 pelo = h > 0.62 ? shirt : vec3(0.028, 0.018, 0.012);
+      col = y > 0.95 + 0.03 * r ? pelo : piel * (1.0 - 2.6 * abs(x));
+    } else if (alza > 0.2 && y > 0.62 && y < 0.69 + 0.56 * alza &&
+               abs(abs(x) - 0.18 - (y - 0.7) * (r - 0.5) * 0.23) < 0.039) {
+      col = y > 0.81 ? piel : shirt;
+    } else {
+      float ancho = 0.19 + 0.04 * r - 0.58 * max(0.0, y - 0.62);
+      if (abs(x) > ancho || y > 0.79) discard;
+      col = y < 0.22 ? vec3(0.036, 0.042, 0.06) : shirt * (0.59 + 0.55 * y - 1.45 * abs(x));
+    }
+    glowC = col * (0.16 * uDay); // luz indirecta bajo la cubierta
+  } else {
+    float gesto = 0.046 * anima;
+    if (uHiQ > 0.5 && px < 0.5 && ${reduced ? "false" : "true"}) {
+      gesto += (0.038 + 0.036 * anima) * sin(uTime * 2.4 + c.x * 0.29 + c.y * 0.6 + h) * (1.0 - smoothstep(0.12, 0.5, px));
+      float foto = max(0.0, 1.0 - 42.0 * abs(fract(uTime * 0.17 + h) - 0.5));
+      glowC = vec3(1.9, 2.1, 2.35) * foto * step(0.96, h21(c + sd)) * (1.0 - smoothstep(0.05, 0.18, length(f - vec2(0.58, 0.69))));
+    }
+    f.y -= gesto;
+    float body = step(0.035, h) * (1.0 - smoothstep(0.32, 0.41, length((f - vec2(0.5 + 0.12 * (h21(c + 2.2) - 0.5), 0.45)) * vec2(1.0, 0.6))));
+    body = max(body, step(0.035, h) * (1.0 - smoothstep(0.10, 0.16, length(f - vec2(0.5, 0.78)))));
+    if (anima > 0.01 && h > 0.36) {
+      float altura = 0.58 + 0.32 * anima * (0.78 + 0.22 * sin(uTime * 5.0 + c.x * 0.41 + h));
+      float brazo = abs(abs(f.x - 0.5) - 0.19 - (f.y - 0.5) * 0.36);
+      body = max(body, (1.0 - smoothstep(0.038, 0.075, brazo)) * step(0.46, f.y) * step(f.y, altura));
+    }
+    shirt = mix(shirt, SR(vec3(0.85, 0.66, 0.52)) * (0.5 + 0.5 * h21(c + 4.4)), step(0.7, f.y));
+    vec3 det = mix(col, shirt, body) * (0.55 + 0.45 * step(0.13, f.y));
+    // pasillos de acceso cada 14 m: escalones de hormigón (dos por fila), sin nadie, con un pasamanos en medio
+    float stp = fract(uv.y / 0.4);
+    det = mix(det, SR(vec3(0.6, 0.61, 0.6)) * (0.72 + 0.28 * step(0.18, stp)) * (1.0 - 0.6 * step(abs(ax - 0.65), 0.03)), aisle);
+    // Al perder detalle quedan manchas de camisetas por grupos, sin ruido de subpíxel.
+    float farK = smoothstep(0.24, 0.85, px);
+    float grupo = h21(floor(c / vec2(5.0, 3.0)) + sd);
+    vec3 masa = mix(vec3(0.24, 0.21, 0.20), local, 0.18 + 0.46 * sector) * (0.48 + 0.57 * grupo);
+    col = mix(det, mix(masa, vec3(0.27), aisle), farK);
+    pDn = vec2(0.0, (step(0.18, mix(f.y, stp, aisle)) - 0.5) * 0.55 * (1.0 - farK));
   }
-  f.y -= gesto;
-  float body = step(0.15, h) * (1.0 - smoothstep(0.22, 0.3, length((f - vec2(0.5 + 0.12 * (h21(c + 2.2) - 0.5), 0.45)) * vec2(1.0, 0.6))));
-  body = max(body, step(0.15, h) * (1.0 - smoothstep(0.10, 0.16, length(f - vec2(0.5, 0.78)))));
-  if (anima > 0.01 && h > 0.36) {
-    float altura = 0.58 + 0.32 * anima * (0.78 + 0.22 * sin(uTime * 5.0 + c.x * 0.41 + h));
-    float brazo = abs(abs(f.x - 0.5) - 0.19 - (f.y - 0.5) * 0.36);
-    body = max(body, (1.0 - smoothstep(0.038, 0.075, brazo)) * step(0.46, f.y) * step(f.y, altura));
-  }
-  shirt = mix(shirt, SR(vec3(0.85, 0.66, 0.52)) * (0.5 + 0.5 * h21(c + 4.4)), step(0.7, f.y));
-  vec3 det = mix(col, shirt, body) * (0.55 + 0.45 * step(0.13, f.y));
-  // pasillos de acceso cada 14 m: escalones de hormigón (dos por fila), sin nadie, con un pasamanos en medio
-  float ax = fract((uv.x + sd * 3.1) / 14.0) * 14.0, aisle = step(ax, 1.3);
-  float stp = fract(uv.y / 0.4);
-  det = mix(det, SR(vec3(0.6, 0.61, 0.6)) * (0.72 + 0.28 * step(0.18, stp)) * (1.0 - 0.6 * step(abs(ax - 0.65), 0.03)), aisle);
-  float farK = clamp(px * 2.2 - 0.35, 0.0, 1.0);
-  // de lejos no se distingue a nadie: un tono apagado, casi el de la ropa media
-  col = mix(det, mix(col, SR(vec3(0.36, 0.33, 0.31)), 0.82) * 0.85, farK);
-  pDn = vec2(0.0, (step(0.18, mix(f.y, stp, aisle)) - 0.5) * 0.55 * (1.0 - farK)); // relieve de los escalones
   rough = 0.95;
 } else if (P < 0.5) {
   // liso: su color tal cual (antes caía en la rama del cristal y todo lo liso salía como cristal oscuro)
@@ -1719,6 +1748,7 @@ PROP_DEPTH.onBeforeCompile = (sh) => {
     .replace("#include <common>", "#include <common>\nvarying vec4 vPat;")
     .replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>
       float dP = floor(vPat.x + 0.5);
+      if (dP > 17.5) discard; // las filas no proyectan sombras rectangulares
       if (dP > 6.5 && dP < 7.5) {
         vec2 df = fract(vPat.zw / 1.4);
         float db = max(max(step(df.x, 0.14), step(df.y, 0.14)), step(abs(df.x - df.y), 0.1));
@@ -2254,6 +2284,7 @@ function* buildWorld() {
   let dObj = (DBG.objs = { tv: [], puente: [], focos: [], comisarios: [], frenada: brakes.map((bi) => mod(bi * T.ds - 128, T.L)), viejos: 0 });
   let terrYFn = (x, z) => (T.env ? T.env.at(x, z) : T.hmean);
   const trees = [], celdasHd = [], manzanasHd = [];
+  const publicoHd = opt.hd && HD[track.id] && q >= 2 && !editorMode;
   let entornoHd = null; // lo que necesita la capa HD del terreno y de lo ya construido
   let inicioObjetos=0,finObjetos=0;
   let texturaContacto = null;
@@ -3881,6 +3912,16 @@ function* buildWorld() {
   }
   dObj = (DBG.objs = { tv: [], puente: [], focos: [], comisarios: [], frenada: brakes.map((bi) => mod(bi * T.ds - 128, T.L)), viejos: 0 }); // solo para pruebas: dónde quedó cada objeto de pista
   const kitC = new THREE.Color(), kitSeat = new THREE.Color(), kitEq = new THREE.Color(), kitEq2 = new THREE.Color();
+  // Dos triángulos por fila cercana. La v codifica la fila en intervalos de 2 m.
+  const publico = (x0, x1, y0, y1, z0, z1, lw, lm, uo, ci) => B.near(() => {
+    if (publicoHd) return; // la capa HD coloca personas individuales
+    const n = Math.max(1, Math.round(Math.hypot(y1 - y0, z1 - z0) / 0.92));
+    for (let fila = 0; fila < n; fila++) {
+      const t = (fila + 0.5) / n, y = y0 + t * (y1 - y0), z = z0 + t * (z1 - z0);
+      const punto = (x, h) => [x, y + h, z, lw, lm, uo + x, 2 * fila + h];
+      B.quad(punto(x0, 0), punto(x1, 0), punto(x1, 1.65), punto(x0, 1.65), 0xffffff, 18, ci);
+    }
+  });
   /**
    * Pone una pieza del kit en el marco actual del propBuilder, entre x0 y x1 a lo largo de la pista (x0 > x1 la
    * refleja), con fondo D y alto H (escala la de referencia) y el zócalo hasta y = -zoc. seat: color de la grada (y
@@ -3906,6 +3947,12 @@ function* buildWorld() {
           const ux = X[1] - X[0], vx = X[2] - X[0];
           const nx = ax * by - ay * bx, ny = ay * vx - ux * by, nz = ux * bx - ax * vx, nl = Math.hypot(nx, ny, nz) || 1;
           const kind = L.K[t], pat = kind === 1 ? 1 : kind === 2 ? 4 : L.A[t] || 17; // 17: liso de verdad (ver PROP_FB)
+          // Cada plano de público tiene dos triángulos. Solo uno contiene el borde inferior.
+          if (kind === 1) {
+            const bajo = Math.min(...Y);
+            if (Y.filter(y => y === bajo).length === 2)
+              publico(Math.min(...X), Math.max(...X), bajo, Math.max(...Y), Math.min(...Z), Math.max(...Z), lw, lm, uo, ci);
+          }
           const rot = L.R[t * 3], ry0 = L.R[t * 3 + 1], ry1 = L.R[t * 3 + 2];
           const cl = kind === 2 ? (rot === 1 ? cell : (cell + (rot - 1) * 5) % 16) : ci;
           for (let j = 0; j < 3; j++) {
@@ -4534,6 +4581,7 @@ function* buildWorld() {
         B.box(-L2, L2, -2.5, 2.4, 0, 0.5, lw, lm, 0xd5d9de, { front: [9, 0], top: [9, 0] }, uo);
         B.near(() => B.panel(-L2, L2, 0.55, 2.15, -0.02, lw, lm, (ci * 5 + k) % 16, 0, 1));
         const Q = (x, y, z, u, v) => [x, y, z, lw, lm, u, v];
+        publico(-L2, L2, 2.4, H, 0.5, D, lw, lm, uo, ci);
         B.quad(Q(-L2, 2.4, 0.5, uo - L2, 0), Q(L2, 2.4, 0.5, uo + L2, 0), Q(L2, H, D, uo + L2, sl), Q(-L2, H, D, uo - L2, sl), seat, 1, ci);
         B.box(-L2, L2, -2.5, H + 1.2, D, D + 0.5, lw, lm, 0xc4c9cf, { front: [9, 0], top: [9, 0] }, uo);
         const ra = [D + 0.9, H + 5.4], rb = [D * 0.28, H + 4.1];
@@ -4703,6 +4751,7 @@ function* buildWorld() {
         B.box(-L2, L2, -4.5, 2.4, 0, 0.5, lw, lm, 0xd5d9de, { front: [9, 0], top: [9, 0] }, uo);
         B.near(() => B.panel(-L2, L2, 0.55, 2.15, -0.02, lw, lm, (ci * 5 + k) % 16, 0, 1));
         const Q = (x, y, z, u, v) => [x, y, z, lw, lm, u, v];
+        publico(-L2, L2, 2.4, H, 0.5, D, lw, lm, uo, ci);
         B.quad(Q(-L2, 2.4, 0.5, uo - L2, 0), Q(L2, 2.4, 0.5, uo + L2, 0), Q(L2, H, D, uo + L2, sl), Q(-L2, H, D, uo - L2, sl), seat, 1, ci);
         B.box(-L2, L2, -4.5, H + 1.2, D, D + 0.6, lw, lm, 0xc4c9cf, { front: [9, 0], top: [9, 0] }, uo);
         if (covered) {
@@ -5944,7 +5993,7 @@ function* buildWorld() {
     });
   }
   hdPend = null;
-  if (opt.hd && HD[track.id] && q >= 2 && !editorMode) {
+  if (publicoHd) {
     const viva = () => alive3d && world === curWorld;
     hdPend = import("./map3d/hd").then(({ montaHd }) => viva() ? montaHd({
       id: track.id, T, E, U, W_REAL, bio, renderer, escena: scene, sol: sun, vnoise, trackDist, cercano: () => tdNear, props, kit: scene.getObjectByName("track_kit"),
