@@ -50,6 +50,7 @@ import {
 } from "./map3d/recursos";
 import { ejesBarrio, SUELO_URBANO } from "./map3d/barrio";
 import { creaContacto } from "./map3d/contacto";
+import { centroTela, pancartas } from "./map3d/aficion";
 import { HD } from "./map3d/hd/circuitos";
 import { BIOMES, F1_TRACK_ADS, drawF1AdPanel, hash2, vnoise, detailTex, blur } from "./map3d/biomas";
 import { GLSL_NOISE, createRibbonMatFactory, DOF_SHADER, GRADE_SHADER } from "./map3d/shaders";
@@ -481,7 +482,8 @@ adsTex.colorSpace = THREE.SRGBColorSpace;
 adsTex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 // rótulos grandes (puentes, fachadas, gradas): 4 × 8 casillas de 512 × 128; las 16 primeras son marcas reales de F1 y las siguientes,
 // el cartel de cada equipo sobre su garaje
-const SIGN_TEAM0 = 16;
+const SIGN_TEAM0 = 16, inicioTelas = SIGN_TEAM0 + TEAMS.length;
+const telas = pancartas(sess.cars, 32 - inicioTelas);
 const signScale = (!isDesktop || q <= 2) ? 0.5 : 1;
 const signCanvas = document.createElement("canvas"); signCanvas.width = 2048 * signScale; signCanvas.height = 1024 * signScale;
 const signTex = new THREE.CanvasTexture(signCanvas);
@@ -512,6 +514,18 @@ function paintTrackAds(adBrands) {
     gs.fillStyle = tm.color; gs.fillRect(x + 6, y + 6, 500, 116);
     gs.fillStyle = lum > 0.62 ? "#111317" : "#ffffff";
     gs.font = `900 64px ${FONT}`; gs.fillText(String(tm.nombre || tm.id).toUpperCase(), x + 256, y + 68, 480);
+  });
+  telas.forEach(({ texto, color, piloto }, i) => {
+    const [x, y] = cellAt(inicioTelas + i);
+    gs.save(); gs.translate(x, y);
+    const fondo = piloto ? "#fff6dc" : "#131825";
+    gs.fillStyle = fondo; gs.fillRect(0, 0, 512, 128);
+    gs.fillStyle = color; gs.fillRect(0, 5, 512, 11); gs.fillRect(0, 112, 512, 11);
+    for (let j = 0; j < 6; j++) for (const base of [6, 480])
+      gs.fillRect(base + (j % 2) * 13, 25 + j * 13, 13, 13);
+    gs.fillStyle = piloto ? "#151924" : "#ffffff";
+    gs.font = `italic 900 78px ${FONT}`; gs.fillText(texto, 256, 68, 420);
+    gs.restore();
   });
   gs.restore();
   signTex.needsUpdate = true;
@@ -1286,7 +1300,10 @@ const BOCA_TUNEL = 23;
 U.uS = { value: 1 };
 const PROP_VH = `attribute vec3 aAnc, aSd; attribute float aLw; attribute vec4 aPat; uniform float uW, uS, uTime; varying vec4 vPat; varying vec2 vWXZ; varying float vGroundY;`;
 const PROP_VB = `vec3 transformed = aAnc + aSd * (uW * aLw) + position * uS; vPat = aPat; vWXZ = transformed.xz; vGroundY = position.y;
-  if (abs(aPat.x - 11.0) < 0.5) transformed += aSd * sin(uTime * 7.0 - aPat.z * 4.0 + aPat.y) * ${reduced ? "0.0" : "0.22"} * aPat.z * uS; // banderas del público`;
+  if (abs(aPat.x - 11.0) < 0.5) {
+    float fase = ${reduced ? "0.0" : "uTime * 5.0"} - aPat.z * 8.0 + aPat.y;
+    transformed += (aSd * (0.36 * sin(fase)) + vec3(0.0, 0.16 * cos(fase) - 0.12, 0.0)) * aPat.z * uS;
+  }`;
 const PROP_FH = GLSL_NOISE + `uniform vec4 uGrada; uniform vec3 uLocalA, uLocalB; uniform float uFlood, uTexR, uCloudShade, uFanK, uHiQ, uDay, uTime; uniform sampler2D uCloud, uSigns, uFacDet, uWallDet, uFanFlag; varying vec4 vPat; varying vec2 vWXZ; varying float vGroundY;
 // al anochecer las ventanas se encienden poco a poco: cada una a partir de su propio umbral
 float winOn(vec2 c){ return smoothstep(0.0, 0.06, uFlood * 1.3 - 0.05 - h21(c + 7.31) * 0.9) * 0.8; }
@@ -1325,6 +1342,7 @@ vec3 signAt(float cell, vec2 uv){
   return textureLod(uSigns, t, lod).rgb;
 }`;
 // 0 liso · 1 público · 2 cristal · 3 garaje · 4 rótulo · 5 fachada clásica · 6 muro cortina · 7 celosía · 8 cubierta · 9 hormigón · 10 foco
+// 18 filas en tribuna · 19 espectadores de pie detrás de las defensas
 // (el 0 y el 17, lo liso de las piezas de Blender, no entran en ninguna rama y dejan su color)
 const PROP_FB = `
 float P = floor(vPat.x + 0.5), sd = floor(vPat.y + 0.5); vec2 uv = vPat.zw; // enteros: la interpolación no los mueve
@@ -1349,7 +1367,7 @@ if ((P > 0.5 && P < 1.5) || P > 17.5) {
   // La pendiente y las siluetas comparten pasillos y sectores de afición.
   bool fila = P > 17.5;
   float ax = mod(uv.x + sd * 3.1, 14.0), aisle = step(ax, 1.3);
-  vec2 g = uv / vec2(0.55, fila ? 2.0 : 0.8);
+  vec2 g = uv / vec2(0.55, fila ? (P > 18.5 ? 3.0 : 2.0) : 0.8);
   if (fila) g.x += 0.5 * mod(floor(g.y), 2.0);
   vec2 c = floor(g), f = fract(g);
   float h = h21(c + sd * 13.1);
@@ -1360,13 +1378,14 @@ if ((P > 0.5 && P < 1.5) || P > 17.5) {
   float reaccion = uGrada.z * (1.0 - smoothstep(25.0, uGrada.w, distance(vWXZ, uGrada.xy)));
   float anima = reaccion * (1.0 - smoothstep(0.12, 0.52, px));
   if (fila) {
-    if (aisle > 0.5 || h < 0.035) discard;
+    bool dePie = P > 18.5;
+    if (dePie ? h < 0.13 : (aisle > 0.5 || h < 0.035)) discard;
     float r = h21(c + 4.4);
     float fase = h * 6.28 + c.y * 0.52;
     float onda = ${reduced ? "0.0" : "sin(uTime * (2.1 + r) + fase)"};
     float alza = max(step(0.87, r), anima * step(0.28, h));
-    float y = f.y * 2.0 - 0.18 * r - alza * (0.13 + 0.06 * onda);
-    float x = (f.x - 0.5) * 0.55 - 0.06 * (h - 0.5) - 0.028 * onda * y;
+    float y = (dePie ? uv.y - 0.58 : f.y * 2.0) - 0.18 * r - alza * (0.13 + 0.06 * onda);
+    float x = (f.x - 0.5) * 0.55 - 0.06 * (h - 0.5) - 0.028 * onda * max(y, 0.0);
     vec3 piel = SR(vec3(1.0, 0.75, 0.57)) * (0.27 + 0.7 * h21(c + 9.8));
     vec2 cabeza = vec2(x, (y - 0.91) * 0.81);
     if (length(cabeza) < 0.106) {
@@ -1376,6 +1395,7 @@ if ((P > 0.5 && P < 1.5) || P > 17.5) {
                abs(abs(x) - 0.18 - (y - 0.7) * (r - 0.5) * 0.23) < 0.039) {
       col = y > 0.81 ? piel : shirt;
     } else {
+      if (dePie && y < 0.19 && abs(abs(x) - 0.093) > 0.067) discard;
       float ancho = 0.19 + 0.04 * r - 0.58 * max(0.0, y - 0.62);
       if (abs(x) > ancho || y > 0.79) discard;
       col = y < 0.22 ? vec3(0.036, 0.042, 0.06) : shirt * (0.59 + 0.55 * y - 1.45 * abs(x));
@@ -1565,10 +1585,12 @@ if ((P > 0.5 && P < 1.5) || P > 17.5) {
 } else if (P < 10.5) {
   col = vec3(1.0); glowC = vec3(1.0, 0.96, 0.88) * (0.4 + 3.4 * uFlood);
 } else if (P < 11.5) {
-  // bandera de aficionado: la del país del circuito (más o menos la mitad) o tres franjas de colores al azar
+  // Banderas nacionales y de los colores de la afición local.
   float band = floor(clamp(uv.x, 0.0, 0.999) * 3.0);
-  col = SR(hsv(h21(vec2(sd, band)), 0.75, 0.9)); if (h21(vec2(band, sd + 3.0)) > 0.7) col = SR(vec3(0.95));
-  if (h21(vec2(sd, 9.1)) < 0.55 * uFanK) col = SR(texture2D(uFanFlag, vec2(clamp(uv.x, 0.0, 1.0), 1.0 - clamp(uv.y, 0.0, 1.0))).rgb);
+  col = band == 1.0 ? vec3(0.96) : mix(uLocalA, uLocalB, step(0.5, h21(vec2(sd, band))));
+  if (h21(vec2(sd, 9.1)) < 0.55 * uFanK) col = SR(texture2D(uFanFlag, vec2(clamp(uv.x, 0.0, 1.0), clamp(uv.y, 0.0, 1.0))).rgb);
+  col *= 0.85 + 0.22 * cos(uv.x * 8.0 - ${reduced ? "0.0" : "uTime * 5.0"} - sd);
+  glowC = col * 0.18;
   rough = 0.9;
 } else if (P < 12.5) {
   // teja árabe: canales de 22 cm pendiente abajo en hileras de 30 cm, cada teja con su tono; de lejos, el color medio
@@ -3930,6 +3952,7 @@ function* buildWorld() {
    * es su tono oscuro); la z del frente de la pieza (zf en sus datos; las gradas lo tienen en 0) queda en z = zo.
    */
   const kitPut = (tpl, x0, x1, D, H, zoc, lw, lm, seat, ci, cell, uo, flipU, eq = 0xffffff, zo = 0) => {
+    const planosPublico = [];
     const sx = (x1 - x0) / tpl.L, sy = H / tpl.H, sz = D / tpl.D, sy0 = zoc / 2.5, zf = tpl.zf;
     kitSeat.set(seat); kitEq.set(eq); equipo2(eq, kitEq2);
     const X = [0, 0, 0], Y = [0, 0, 0], Z = [0, 0, 0];
@@ -3950,8 +3973,11 @@ function* buildWorld() {
           // Cada plano de público tiene dos triángulos. Solo uno contiene el borde inferior.
           if (kind === 1) {
             const bajo = Math.min(...Y);
-            if (Y.filter(y => y === bajo).length === 2)
-              publico(Math.min(...X), Math.max(...X), bajo, Math.max(...Y), Math.min(...Z), Math.max(...Z), lw, lm, uo, ci);
+            if (Y.filter(y => y === bajo).length === 2) {
+              const plano = [bajo, Math.max(...Y), Math.min(...Z), Math.max(...Z)];
+              planosPublico.push(plano);
+              publico(Math.min(...X), Math.max(...X), ...plano, lw, lm, uo, ci);
+            }
           }
           const rot = L.R[t * 3], ry0 = L.R[t * 3 + 1], ry1 = L.R[t * 3 + 2];
           const cl = kind === 2 ? (rot === 1 ? cell : (cell + (rot - 1) * 5) % 16) : ci;
@@ -3980,6 +4006,7 @@ function* buildWorld() {
       };
       if (li === 0) put(); else if (li === 1) B.near(put); else B.fine(put);
     }
+    return planosPublico.sort((a, b) => a[0] - b[0]);
   };
   /**
    * Pone una pieza que cruza la pista (el tablero del puente): su x (de 0 a L) va de la orilla izquierda a la derecha,
@@ -4545,12 +4572,34 @@ function* buildWorld() {
   const kitTramo = (st) => KIT_TPL.get(`gradas/${st}_tramo`) || null;
   B.etapa("Gradas");
   const kitExtremo = (st) => KIT_TPL.get(st === "temporal" ? "gradas/extremo_tubo" : "gradas/extremo_hormigon") || null;
-  /** Banderas de los aficionados sobre el graderío de un tramo (de cerca, ondean en el sombreador). */
-  const fanFlags = (L2, D, H, lw, lm, Q) => B.near(() => {
+  // Una tela cada tres módulos, colgada del frente de la tribuna.
+  const pancarta = (L2, lw, lm, uo, ci, k, alto) => {
+    if (!telas.length || k % 3 !== 1) return;
+    const x = centroTela(L2, uo, ci, 4.8);
+    if (x === null) return;
+    const celda = inicioTelas + (Math.floor(k / 3) + ci) % telas.length;
+    B.near(() => B.panel(x - 2.4, x + 2.4, alto + 0.08, alto + 1.28, 0.22, lw, lm, celda));
+  };
+  // Las tiras comparten los bordes. El extremo junto al asta permanece fijo.
+  const fanFlags = (L2, D, H, lw, lm, uo, ci, planos = []) => B.near(() => {
     for (let fq = 0; fq < 2; fq++) if (rnd2() < 0.55) {
-      const fx0 = (rnd2() * 2 - 1) * (L2 - 1.5), ff = 0.15 + rnd2() * 0.75, fz = 0.5 + ff * (D - 0.5), fy = 2.4 + ff * (H - 2.4), seed = Math.floor(rnd2() * 40);
-      B.box(fx0 - 0.03, fx0 + 0.03, fy, fy + 2.3, fz - 0.03, fz + 0.03, lw, lm, 0x333333);
-      B.quad(Q(fx0, fy + 1.5, fz, 0, 0), Q(fx0 + 1.3, fy + 1.5, fz, 1, 0), Q(fx0 + 1.3, fy + 2.3, fz, 1, 1), Q(fx0, fy + 2.3, fz, 0, 1), 0xffffff, 11, seed);
+      const lado = rnd2(), ff = 0.15 + rnd2() * 0.75, seed = Math.floor(rnd2() * 40);
+      const ancho = fq ? 1.65 : 2.75, alto = ancho * 0.6;
+      const centro = centroTela(L2, uo, ci, ancho);
+      if (centro === null) continue;
+      const x = centro - ancho / 2;
+      // Se apoya el asta en un plano de asientos, incluso si hay palcos entre pisos.
+      const [y0, y1, z0, z1] = planos[fq] ?? planos[0] ?? [2.4, H, 0.5, D];
+      const t = planos.length > 1 ? ff : (fq + ff) * 0.46;
+      const z = z0 + t * (z1 - z0), y = y0 + t * (y1 - y0);
+      const pie = y + 1.45 + lado * 0.35;
+      B.box(x - 0.028, x + 0.028, y, pie + alto, z - 0.028, z + 0.028, lw, lm, 0x343944);
+      const punto = (u, v) => [x + ancho * u, pie + alto * v, z, lw, lm, u, v];
+      const pasos = fq ? 3 : 6;
+      for (let i = 0; i < pasos; i++) {
+        const a = i / pasos, b = (i + 1) / pasos;
+        B.quad(punto(a, 0), punto(b, 0), punto(b, 1), punto(a, 1), 0xffffff, 11, seed);
+      }
     }
   });
   const grandstand = (s0, s1, sg, D, H, ci, isMain = ci === 0, offsetM = undefined) => {
@@ -4570,12 +4619,13 @@ function* buildWorld() {
       if (tryAdd(() => {
         B.at(sc, sg);
         const st = standStyle(isMain), tT = kitTramo(st);
+        pancarta(L2, lw, lm, uo, ci, k, tT ? 2.4 * H / tT.H : 2.4);
         if (tT) {
-          kitPut(tT, -L2, L2, D, H, 2.5, lw, lm, seat, ci, (ci * 5 + k) % 16, uo, sg > 0);
+          const planos = kitPut(tT, -L2, L2, D, H, 2.5, lw, lm, seat, ci, (ci * 5 + k) % 16, uo, sg > 0);
           const tE = kitExtremo(st);
           if (tE && k === 0) kitPut(tE, -L2 - tE.L, -L2, D, H, 2.5, lw, lm, seat, ci, 0, 0, sg > 0);
           if (tE && k === nS - 1) kitPut(tE, L2 + tE.L, L2, D, H, 2.5, lw, lm, seat, ci, 0, 0, sg > 0);
-          fanFlags(L2, D, H, lw, lm, (x, y, z, u, v) => [x, y, z, lw, lm, u, v]);
+          fanFlags(L2, D, H, lw, lm, uo, ci, planos);
           return;
         }
         B.box(-L2, L2, -2.5, 2.4, 0, 0.5, lw, lm, 0xd5d9de, { front: [9, 0], top: [9, 0] }, uo);
@@ -4612,12 +4662,7 @@ function* buildWorld() {
               B.box(-L2, L2, yy, yy + 0.1, zz - 0.06, zz + 0.06, lw, lm, 0x4a5058);
             }
           });
-          // banderas de los aficionados, que ondean
-          for (let fq = 0; fq < 2; fq++) if (rnd2() < 0.55) {
-            const fx0 = (rnd2() * 2 - 1) * (L2 - 1.5), ff = 0.15 + rnd2() * 0.75, fz = 0.5 + ff * (D - 0.5), fy = 2.4 + ff * (H - 2.4), seed = Math.floor(rnd2() * 40);
-            B.box(fx0 - 0.03, fx0 + 0.03, fy, fy + 2.3, fz - 0.03, fz + 0.03, lw, lm, 0x333333);
-            B.quad(Q(fx0, fy + 1.5, fz, 0, 0), Q(fx0 + 1.3, fy + 1.5, fz, 1, 0), Q(fx0 + 1.3, fy + 2.3, fz, 1, 1), Q(fx0, fy + 2.3, fz, 0, 1), 0xffffff, 11, seed);
-          }
+          fanFlags(L2, D, H, lw, lm, uo, ci);
         });
         for (const [kk, x] of [[0, -L2], [nS - 1, L2]]) if (k === kk) B.quad(Q(x, -2.5, 0.5, 0, 0), Q(x, 2.4, 0.5, 0, 0), Q(x, H + 1.2, D, 0, 0), Q(x, -2.5, D, 0, 0), 0xc4c9cf, 9, 0);
       })) {
@@ -4741,11 +4786,12 @@ function* buildWorld() {
         contacto.marca(sx0 + bx * D / 2, sz0 + bz * D / 2, 2 * L2, D, Math.atan2(-uz, ux), 7, 0.52);
         const wy = terrH(sx0 + bx * D * 0.35, sz0 + bz * D * 0.35);
         B.atWorld(sx0, wy, sz0, ux, uz, bx, bz, sNear);
+        pancarta(L2, lw, lm, uo, ci, k, tT ? 2.4 * H / tT.H : 2.4);
         if (tT) {
-          kitPut(tT, -L2, L2, D, H, 4.5, lw, lm, seat, ci, (ci * 5 + k) % 16, uo, true);
+          const planos = kitPut(tT, -L2, L2, D, H, 4.5, lw, lm, seat, ci, (ci * 5 + k) % 16, uo, true);
           if (tE && k === 0) kitPut(tE, -L2 - tE.L, -L2, D, H, 4.5, lw, lm, seat, ci, 0, 0, true);
           if (tE && k === nS - 1) kitPut(tE, L2 + tE.L, L2, D, H, 4.5, lw, lm, seat, ci, 0, 0, true);
-          fanFlags(L2, D, H, lw, lm, (x, y, z, u, v) => [x, y, z, lw, lm, u, v]);
+          fanFlags(L2, D, H, lw, lm, uo, ci, planos);
           continue;
         }
         B.box(-L2, L2, -4.5, 2.4, 0, 0.5, lw, lm, 0xd5d9de, { front: [9, 0], top: [9, 0] }, uo);
@@ -4766,11 +4812,7 @@ function* buildWorld() {
           });
         }
         B.near(() => {
-          for (let fq = 0; fq < 2; fq++) if (rnd2() < 0.55) {
-            const fx1 = (rnd2() * 2 - 1) * (L2 - 1.5), ff = 0.15 + rnd2() * 0.75, fz1 = 0.5 + ff * (D - 0.5), fy1 = 2.4 + ff * (H - 2.4), seed = Math.floor(rnd2() * 40);
-            B.box(fx1 - 0.03, fx1 + 0.03, fy1, fy1 + 2.3, fz1 - 0.03, fz1 + 0.03, lw, lm, 0x333333);
-            B.quad(Q(fx1, fy1 + 1.5, fz1, 0, 0), Q(fx1 + 1.3, fy1 + 1.5, fz1, 1, 0), Q(fx1 + 1.3, fy1 + 2.3, fz1, 1, 1), Q(fx1, fy1 + 2.3, fz1, 0, 1), 0xffffff, 11, seed);
-          }
+          fanFlags(L2, D, H, lw, lm, uo, ci);
         });
         for (const [kk, x] of [[0, -L2], [nS - 1, L2]]) if (k === kk) B.quad(Q(x, -4.5, 0.5, 0, 0), Q(x, 2.4, 0.5, 0, 0), Q(x, H + 1.2, D, 0, 0), Q(x, -4.5, D, 0, 0), 0xc4c9cf, 9, 0);
       }
@@ -4883,6 +4925,63 @@ function* buildWorld() {
       if (tramos.some(({tramo})=>tramo.sinArboles(trees[i][0],trees[i][2],Math.max(4,trees[i][3]*3))||tramo.protegido(trees[i][0],trees[i][2],1.5))) trees.splice(i,1);
   }
   trees.sort((a, b) => (b[7] ?? 1) - (a[7] ?? 1));
+  // Grupos a pie de pista. En HD ya los coloca gente.ts. Cada tramo de 3,3 m
+  // sigue el terreno por ambos extremos y comparte el material de las gradas.
+  if (!publicoHd) {
+    if (editorMode) B = B_GRADAS;
+    const celdaArbol = (x, z) => Math.floor(x / 2) * 65536 + Math.floor(z / 2);
+    const troncos = new Set(trees.map(([x, , z]) => celdaArbol(x, z)));
+    const bordePublico = (i, lado) => {
+      const defensa = muroEn(i, lado);
+      if (Number.isFinite(defensa)) return defensa;
+      if (tramos.length) return Infinity;
+      const wp = wallPos(i, lado === PS ? "P" : "O");
+      return wp.lw * W_REAL * T.wr[i] + wp.lm + wp.thick + 0.55;
+    };
+    const sitio = (x, z) => {
+      if (troncos.has(celdaArbol(x, z)) || trackDist(x, z) < W_REAL + 3) return false;
+      const i = tdNear, p = sample(i * T.ds, mkS()), lat = (x - p.x) * p.rx + (z - p.z) * p.rz;
+      return Math.abs(lat) > bordePublico(i, Math.sign(lat)) + 1.8 &&
+        !tramos.some(({ tramo }) => tramo.protegido(x, z, 1) || tramo.sinArboles(x, z, 1)) &&
+        !T.env?.wet(x, z) && !inRealBld(x, z) && !huecoCalle?.cerca(x, z, 2) &&
+        !(realPit && realPit.dist(x, z) < 14) &&
+        !lmClear.some(([a, b, r]) => Math.hypot(x - a, z - b) < r + 1) &&
+        !gradaClear.some(([a, b, r]) => Math.hypot(x - a, z - b) < r);
+    };
+    for (let s = 30; s < T.L; s += 58) {
+      if (enTunel(s, 18)) continue;
+      const p = sample(s, mkS()), i = iOf(s);
+      for (const lado of [-1, 1]) {
+        if (isBusy(lado, s - 14, s + 14) || pitGap(s, lado * PS) || hairpinTip(i, lado)) continue;
+        const muro = bordePublico(i, lado);
+        if (!(muro > 1 && muro < 80)) continue;
+        const rx = lado * p.rx, rz = lado * p.rz;
+        const altura = d => terrH(p.x + rx * d, p.z + rz * d);
+        const ladera = !street && altura(muro + 16) > altura(muro + 4) + 1.3;
+        const filas = ladera ? (q < 2 ? 5 : 8) : 2;
+        for (let fila = 0; fila < filas; fila++) {
+          const d = muro + 5.5 + fila * (ladera ? 1.8 : 1.15);
+          for (let j = -2; j <= 2; j++) {
+            // Bordes irregulares en los corros, sin consumir el azar del resto del circuito.
+            const grupo = Math.sin(i + lado * 3 + j * 7);
+            if (fila > 0 && fila >= filas - Math.abs(j) * (1 + grupo)) continue;
+            const u = 3.3 * j + 0.3 * (fila % 2);
+            const x = p.x + rx * d + p.tx * u, z = p.z + rz * d + p.tz * u;
+            if (!sitio(x, z)) continue;
+            const dx = p.tx * 1.65, dz = p.tz * 1.65;
+            if (!sitio(x - dx, z - dz) || !sitio(x + dx, z + dz)) continue;
+            const a = terrH(x - dx, z - dz), b = terrH(x + dx, z + dz);
+            if (Math.abs(a - b) > 0.9 || Math.abs(terrH(x, z) - (a + b) / 2) > 0.16) continue;
+            B.atWorld(x, (a + b) / 2, z, p.tx, p.tz, rx, rz, s);
+            const punto = (signo, h) => [signo * 1.65, signo * (b - a) / 2 + h, 0, 0, 0, u + signo * 1.65, h];
+            B.near(() => B.quad(punto(-1, 0), punto(1, 0), punto(1, 2.25), punto(-1, 2.25), 0xffffff, 19, i % 97 + fila));
+          }
+        }
+      }
+    }
+    if (editorMode) B = B_OTROS;
+  }
+  yield;
   const aerialTreeCount = trees.reduce((acc, t) => acc + ((t[7] ?? 1) ? 1 : 0), 0);
   {
     let tgc = collect();
