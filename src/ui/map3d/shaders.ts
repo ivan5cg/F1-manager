@@ -199,7 +199,7 @@ float cloudS = climaPista.g;
     col *= 1.0 + clamp(grano, -0.42, 0.46) * poros;
     dn += relieve * (0.66 * textura);
     rough = clamp(rough + (piedra.a - 0.5) * 0.34 * textura, 0.04, 1.0);
-    col *= mix(vec3(1.0), vec3(0.4, 0.44, 0.5), max(damp * 0.85, film));
+    col *= mix(vec3(1.0), vec3(0.39, 0.41, 0.43), max(damp * 0.85, film));
     rough = mix(rough, 0.6, damp); rough = mix(rough, 0.17, film); rough = mix(rough, 0.03, pud);
     dn *= (1.0 - 0.65 * film) * (1.0 - pud);
     float rainK = climaPista.r * clamp(1.0 - px * 9.0, 0.0, 1.0) * max(pud, film * 0.4);
@@ -210,7 +210,10 @@ float cloudS = climaPista.g;
       float dist = length(o), ring = dist - ph * 0.3;
       dn += normalize(o + 1e-4) * sin(ring * 70.0) * exp(-ring * ring * 500.0) * (1.0 - ph) * rainK * step(0.45, hh) * 0.8;
     }
-    if (film > 0.02) {
+    // Antes de encharcarse, los poros húmedos ya devuelven un reflejo rasante discontinuo.
+    // La trazada usa su humedad real y conserva las dos huellas al secarse.
+    float satinado = (1.0 - uSkyNight) * damp * smoothstep(0.16, 0.52, wet) * (1.0 - film);
+    if (film + satinado > 0.02) {
       vec3 Fw = vec3(vXZ.x, vWY, vXZ.y);
       vec3 Vw = normalize(cameraPosition - Fw);
       vec3 Nw = normalize(vec3(dn.x * 0.35, 1.0, dn.y * 0.35));
@@ -236,6 +239,7 @@ float cloudS = climaPista.g;
       // De día el agua es oscura y solo brilla al ras: reflejar medio cielo nublado dejaba la pista blanca, como nevada.
       // De noche el cielo es negro y lo que se refleja son las luces, así que se queda el espejo entero.
       float refDia = max(pud * (0.10 + 0.62 * fres), film * (0.05 + 0.45 * fres)) * 0.62;
+      refDia += satinado * fres * (0.065 + 0.11 * low) * (1.0 - 0.45 * lineK * secado);
       float refNoche = max(pud * (0.48 + 0.52 * fres), film * fres * 0.36);
       float refK = mix(refDia, refNoche, uSkyNight) * uDetail;
       refC += skyR * refK * 0.78;
@@ -796,7 +800,7 @@ export const GRADE_SHADER = {
           float margen = min(bajo, 1.0 - alto);
           float ganancia = smoothstep(0.0, 0.12, margen) * (1.0 - smoothstep(0.095, 0.32, rango));
           float detalle = luz - dot(l, vec4(0.25));
-          c += clamp(detalle * ganancia * (0.66 - 0.22 * uNight), -0.035, 0.035);
+          c += clamp(detalle * ganancia * (0.48 - 0.19 * uNight), -0.035, 0.035);
         }
       }
       // Contraste centrado en tonos medios, con extremos fijos y menos saturación en lluvia.
@@ -806,12 +810,12 @@ export const GRADE_SHADER = {
       c *= 1.0 + curva;
       float luma = dot(c, pesos);
       float medios = 4.0 * luma * (1.0 - luma);
-      float sat = 1.0 + medios * (0.065 - 0.13 * uOvercast - 0.04 * uNight);
+      float sat = 1.0 + medios * (0.012 - 0.105 * uOvercast - 0.065 * uNight);
       c = mix(vec3(luma), c, sat);
       // Los blancos de las libreas quedan neutros incluso a contraluz.
       vec3 tinte = vec3(0.042, 0.009, -0.055) * uWarm + vec3(-0.027, 0., 0.030) * uOvercast;
       c *= 1.0 + medios * tinte;
-      c += vec3(0.004, 0.007, 0.012) * (1.0 - smoothstep(0.0, 0.48, luma));
+      c += vec3(0.006, 0.007, 0.009) * (1.0 - smoothstep(0.0, 0.48, luma));
       float vig = 1.0 - uVig * smoothstep(0.45, 1.32, dot(p, p));
       gl_FragColor = vec4(clamp(c * vig, 0.0, 1.0), tex.a);
     }`,
