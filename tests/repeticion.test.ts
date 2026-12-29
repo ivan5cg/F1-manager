@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { benchRace } from "../scripts/banco";
-import { esIncidenteVisual, sacudidaToque } from "../src/ui/map3d/danos";
+import { DURA_TOQUE, esIncidenteVisual, papelToque, reaccionToque } from "../src/ui/map3d/danos";
 import {
   CLIP_POST_PAUSA,
   interpolarFrame,
@@ -33,19 +33,25 @@ test("esIncidenteVisual solo admite incidentes visuales reales y excluye avería
   assert.equal(esIncidenteVisual({ kind: "control", code: "negraNaranja" }), false);
 });
 
-test("sacudidaToque devuelve rebote lateral, guiñada y cabeceo amortiguados y simétricos", () => {
-  assert.deepEqual(sacudidaToque(-0.01, 1), { dLat: 0, yaw: 0, cabeceo: 0 });
-  assert.deepEqual(sacudidaToque(1.15, 1), { dLat: 0, yaw: 0, cabeceo: 0 });
-
-  const der = sacudidaToque(0.12, 1, 1);
-  const izq = sacudidaToque(0.12, -1, 1);
-  assert.ok(der.dLat > 0 && der.cabeceo < 0);
-  assert.equal(der.dLat, -izq.dLat);
-  assert.equal(der.yaw, -izq.yaw);
-  assert.equal(der.cabeceo, izq.cabeceo);
-
-  const fuerte = sacudidaToque(0.12, 1, 1.35);
-  assert.ok(Math.abs(fuerte.dLat) > Math.abs(der.dLat));
+test("cada coche reacciona según cómo se dan, y vuelve a su sitio sin saltos", () => {
+  assert.equal(papelToque(5.5, 0.2), "embiste");
+  assert.equal(papelToque(-5.5, 0.2), "embestido");
+  assert.equal(papelToque(3, 1.9), "monta");
+  assert.equal(papelToque(-3, 1.9), "lado");
+  assert.equal(papelToque(0.4, -2), "lado");
+  for (const papel of ["embiste", "embestido", "monta", "lado"] as const) for (const f of [0.7, 1, 1.7]) {
+    const claves = ["dS", "dLat", "yaw", "cabeceo", "alabeo", "salto"] as const, tope = { dS: 0.35, dLat: 0.3, yaw: 0.09, cabeceo: 0.05, alabeo: 0.09, salto: 0.1 };
+    let antes = reaccionToque(papel, 0, 1, f);
+    for (let t = 0; t <= DURA_TOQUE + 0.1; t += 1 / 60) {
+      const r = reaccionToque(papel, t, 1, f), espejo = reaccionToque(papel, t, -1, f);
+      for (const k of claves) assert.ok(Math.abs(r[k] - antes[k]) < tope[k], `${papel} ${k} salta en ${t.toFixed(2)}: ${r[k] - antes[k]}`);
+      assert.equal(r.dLat, -espejo.dLat || 0); assert.equal(r.dS, espejo.dS); assert.ok(r.salto >= 0);
+      antes = r;
+    }
+    for (const k of claves) assert.equal(antes[k], 0);
+  }
+  // al que embisten sale empujado hacia delante; el que embiste se queda
+  assert.ok(reaccionToque("embestido", 0.2, 1).dS > 0 && reaccionToque("embiste", 0.2, 1).dS < 0);
 });
 
 test("recortarClip clona los mapas y limita la ventana alrededor del incidente", () => {

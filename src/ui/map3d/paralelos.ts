@@ -11,7 +11,7 @@ interface Pose {
   c: { id: number; loc: string; maneuver?: { a: number; touch?: object } }; s: number; w: number; vDib: number; lat: number;
   px: number; py: number; pz: number; l0: number; bank: number;
   rx: number; rz: number; sx: number; sz: number;
-  enBoxes: boolean; mezcla?: number; fxK: string | null; yaw: number; b?: { arcen: number };
+  enBoxes: boolean; tocaCon?: number; mezcla?: number; fxK: string | null; yaw: number; b?: { arcen: number };
   metro: number; filaT?: number; filaS?: number; filaV?: number; objetivo?: number;
 }
 interface Sitio {
@@ -144,6 +144,8 @@ export class Paralelos {
     let n = 0;
     for (let i = 0; i < pista.length; i++) for (let j = 0; j < i; j++) {
       const a = pista[i], b = pista[j], metros = Math.abs(a.m - b.m);
+      // los que se están tocando no se apartan
+      if (a.p.tocaCon === b.p.c.id || b.p.tocaCon === a.p.c.id) continue;
       if (Math.min(metros, T.L - metros) > 40) continue;
       const p = a.p, q = b.p;
       // Ejes comunes y proyección de las dos huellas orientadas sobre ellos.

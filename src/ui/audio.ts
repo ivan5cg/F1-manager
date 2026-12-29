@@ -484,6 +484,13 @@ export function createAudio(initial: SoundPrefs) {
       burst(sfxBus, t, 0.25, 0.8 * g, "lowpass", 900, 0.9, pan);
       for (let i = 0; i < 6; i++) burst(sfxBus, t + 0.04 + Math.random() * 0.35, 0.05 + Math.random() * 0.08, 0.35 * g, "highpass", 2500 + Math.random() * 3000, 0.8, pan);
     },
+    /** Un toque entre dos coches: fibra que cruje, sin el golpe grave de un accidente. */
+    toque(dist = 60, pan = 0) {
+      if (!ctx || !want) return;
+      const t = ctx.currentTime, g = 0.55 * Math.min(1, 35 / Math.max(18, dist));
+      burst(sfxBus, t, 0.09, g, "bandpass", 700, 1.1, pan);
+      for (let i = 0; i < 4; i++) burst(sfxBus, t + 0.02 + Math.random() * 0.16, 0.03 + Math.random() * 0.05, 0.6 * g, "highpass", 2200 + Math.random() * 3500, 0.8, pan);
+    },
     /** Trueno de un rayo a `km` kilómetros: llega a la velocidad del sonido, más grave y más flojo cuanto más lejos. */
     thunder(km: number) {
       if (!ctx || !want) return;

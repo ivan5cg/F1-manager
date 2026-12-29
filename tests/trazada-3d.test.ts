@@ -169,7 +169,7 @@ test("el fondo dañado añade chispas solo en rectas a velocidad suficiente", ()
 test("el toque entre doblados se ancla entre sus carrocerías, también al cambiar el zoom", () => {
   const a = coche(0, 999, -2), b = coche(1, 1, 0);
   const punto = puntoDeToque(a, b, pista.L, 1, 0);
-  assert.deepEqual(punto, { s: 1000, lado: -1, v: 45 });
+  assert.deepEqual([punto.s, punto.lado, punto.v, punto.ds, punto.dl], [1000, -1, 45, 2, 2]);
   a.l0 *= 2; b.l0 *= 2;
   assert.deepEqual(puntoDeToque(a, b, pista.L, 2, 0), punto);
   assert.equal(puntoDeToque(a, b, pista.L, 2, 0.1).s, 995.5);
