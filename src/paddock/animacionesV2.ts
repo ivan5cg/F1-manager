@@ -39,28 +39,33 @@ export type NombreClipV2 = (typeof CLIPS_V2)[number];
 
 let promesaClips: Promise<Map<string, THREE.AnimationClip>> | null = null;
 
+/** Los clips de la captura por su nombre, solo con las pistas que se usan. */
+export function ordenaCaptura(animaciones: THREE.AnimationClip[]): Map<string, THREE.AnimationClip> {
+  const mapa = new Map<string, THREE.AnimationClip>();
+  for (const clip of animaciones) {
+    // Quitar pistas de escala y pistas de traslación de huesos que no sean pelvis
+    clip.tracks = clip.tracks.filter((t: any) => {
+      const n = String(t.name);
+      if (n.endsWith(".scale")) return false;
+      if (n.endsWith(".position") && n !== "pelvis.position") return false;
+      return true;
+    });
+    mapa.set(clip.name, clip);
+  }
+  // El clip que se grabó como «andar_formal» es un trote: rodillas a 76° y los dos pies en el aire
+  const trote = mapa.get("andar_formal"), andar = mapa.get("andar");
+  if (trote) mapa.set("trotar", trote);
+  if (andar) mapa.set("andar_formal", andar);
+  return mapa;
+}
+
 /** Carga y cachea los 11 clips mocap base de `/assets/paddock/personajes/v2/animaciones.glb`. */
 export function cargarAnimacionesV2(): Promise<Map<string, THREE.AnimationClip>> {
   if (!promesaClips) {
     promesaClips = (async () => {
       const loader = await getSharedDracoGltfLoader();
       const gltf = await loader.loadAsync(`${import.meta.env?.BASE_URL ?? "/"}assets/paddock/personajes/v2/animaciones.glb`);
-      const mapa = new Map<string, THREE.AnimationClip>();
-      for (const clip of gltf.animations ?? []) {
-        // Quitar pistas de escala y pistas de traslación de huesos que no sean pelvis
-        clip.tracks = clip.tracks.filter((t: any) => {
-          const n = String(t.name);
-          if (n.endsWith(".scale")) return false;
-          if (n.endsWith(".position") && n !== "pelvis.position") return false;
-          return true;
-        });
-        mapa.set(clip.name, clip);
-      }
-      // El clip que se grabó como «andar_formal» es un trote: rodillas a 76° y los dos pies en el aire
-      const trote = mapa.get("andar_formal"), andar = mapa.get("andar");
-      if (trote) mapa.set("trotar", trote);
-      if (andar) mapa.set("andar_formal", andar);
-      return mapa;
+      return ordenaCaptura(gltf.animations ?? []);
     })();
     promesaClips.catch(() => { promesaClips = null; });
   }

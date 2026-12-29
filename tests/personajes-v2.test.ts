@@ -188,3 +188,30 @@ it("los ciclos de marcha, conversación y taller vuelven a la postura inicial si
     }
   }
 });
+
+it("clips.bin guarda los mismos clips que salen de ajustar la captura", async () => {
+  const { clipsRecienAjustados, RUTA_CLIPS } = await import("../scripts/clips-paddock");
+  const { leeClips } = await import("../src/paddock/clipsListosV2");
+  const guardados = leeClips(Uint8Array.from(fs.readFileSync(RUTA_CLIPS)).buffer) as any, nuevos = await clipsRecienAjustados() as any;
+  const igual = (a: ArrayLike<number>, b: ArrayLike<number>, que: string) => {
+    assert.equal(a.length, b.length, que);
+    for (let i = 0; i < a.length; i++) assert.ok(Math.abs(a[i] - b[i]) < 1e-3, `${que}: repetir npx tsx scripts/clips-paddock.ts`);
+  };
+  for (const sexo of ["hombre", "mujer"]) {
+    assert.deepEqual([...guardados.clips[sexo].keys()], [...nuevos.clips[sexo].keys()]);
+    for (const [nombre, clip] of nuevos.clips[sexo]) {
+      const g = guardados.clips[sexo].get(nombre);
+      igual([g.duration], [clip.duration], nombre);
+      assert.deepEqual(g.tracks.map((t: any) => t.name), clip.tracks.map((t: any) => t.name));
+      clip.tracks.forEach((t: any, i: number) => {
+        igual(g.tracks[i].times, t.times, `${nombre} ${t.name}`);
+        igual(g.tracks[i].values, t.values, `${nombre} ${t.name}`);
+      });
+    }
+    assert.deepEqual([...guardados.accesorios[sexo].keys()], [...nuevos.accesorios[sexo].keys()]);
+    for (const [n, a] of nuevos.accesorios[sexo]) {
+      assert.equal(guardados.accesorios[sexo].get(n).hueso, a.hueso);
+      igual(guardados.accesorios[sexo].get(n).matriz.elements, a.matriz.elements, n);
+    }
+  }
+});

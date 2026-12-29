@@ -1,5 +1,6 @@
-import { cargarPaddock3d } from "./precarga3d";
-import { prepararSesion3d } from "./map3d/precargaSesion";
+import { cargarPaddock3d, precargarPiezas } from "./precarga3d";
+import { empiezaCarga } from "./tiemposCarga";
+import { cederAlPaddock, prepararSesion3d } from "./map3d/precargaSesion";
 import { reaccionDe, type ResultadoPropio } from "../paddock/reacciones";
 import type { SessionSnapshot } from "../sim/snapshot";
 import { TEAMS, BASE_TEAMS, BASE_TEAMS_2027, ATR_2026, CIRCUITS, ROUNDS, DRIVERS, getTrack, calendarOf, ensureAeroPkgs, CALENDARS, CALENDARIO_2027, person, useSeason, circuitOf } from "./data";
@@ -156,6 +157,7 @@ export function startScreen(nav: Nav, notice = "") {
   $("#scen").onclick = () => nav.scenarios();
   $("#gpnew").onclick = async () => { if (gpSave && !gpSave.rounds.length && !(await confirmSheet("¿Empezar otro gran premio? El que tienes a medias se borra.", "Empezar otro"))) return; nav.gp(); };
   const gpo = document.getElementById("gpopen");
+  if (gpo && !gpSave?.rounds.length) prepararEntradaPaddock(gpo);
   if (gpo) gpo.onclick = () => nav.openGp();
   document.querySelectorAll<HTMLElement>("[data-open]").forEach((b) => (b.onclick = () => nav.open(Number(b.dataset.open))));
   document.querySelectorAll<HTMLElement>("[data-more]").forEach((b) => (b.onclick = () => slotSheet(nav, Number(b.dataset.more))));
@@ -398,7 +400,17 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
   const heroClock = next ? wk.when(next).clock : 14 * 60;
   const heroGloom = Math.min(1, (outlook.find((o) => o.kind === next)?.rain ?? 0) * 1.2);
   const nextOl = next ? outlook.find((o) => o.kind === next) : undefined;
+  // El circuito se prepara cuando el paddock ya se ve: a la vez, se quitan el procesador y los descodificadores.
   const preparar = () => {
+    if (!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData) {
+      const bajar = () => {
+        if (s.weekend !== st) return;
+        precargarPiezas("kit");
+        void import("./map3d").then((m) => m.loadTrackEnv(st.circuitId)).catch(() => {});
+      };
+      if (window.requestIdleCallback) window.requestIdleCallback(bajar, { timeout: 2000 });
+      else setTimeout(bajar, 900);
+    }
     if (next && !pending && s.weekend === st && wk.nextKind() === next) prepararSesion3d(wk, next, loadPrefs());
   };
 
@@ -425,6 +437,8 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
     .filter((e) => !e.obligatorio && e.resuelto === undefined && !(s.gp && e.tipo === "jefe_rival")));
 
   const abrirPaddock3d = () => {
+    empiezaCarga();
+    cederAlPaddock();
     const luz = lightAt(heroClock);
     const hora = luz === "noche" ? "noche" : luz === "tarde" ? "tarde" : "dia";
     const ordenConstructores = s.rounds.length
@@ -773,5 +787,6 @@ export function resultsScreen(kind: SessionKind, rows: ResultRow[], s: SeasonSta
     ${extra}
     <div class="sticky-cta"><button class="red big-cta" id="cont">Continuar</button></div></div>`;
   setBack(onContinue);
+  if (kind !== "RACE" && kind !== "TEST") prepararEntradaPaddock($("#cont"));
   $("#cont").onclick = onContinue;
 }

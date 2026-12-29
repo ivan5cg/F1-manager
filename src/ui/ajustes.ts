@@ -2,6 +2,7 @@
 // Los cambios se guardan al instante y notifican a `onChange` para refrescar la pantalla activa (p. ej. Paddock 3D/2D).
 import { loadPrefs, savePrefs, type Prefs, type PausePrefs } from "./store";
 import { sheet, esc } from "./common";
+import { resumenEntrada, tiemposPaddock } from "./tiemposCarga";
 
 const PAUSA_LABELS: { k: keyof PausePrefs; label: string }[] = [
   { k: "control", label: "Dirección de carrera (SC, banderas)" },
@@ -33,6 +34,7 @@ export function abrirAjustes(onChange?: () => void) {
 
   const render = () => {
     const pdk = (p.paddock ?? "3d") === "3d";
+    const tiempos = tiemposPaddock().map(resumenEntrada);
     body.innerHTML = `
       <div class="small dim" style="margin:2px 0 4px">Flujo y vista</div>
       ${toggle("paddock3d", "Paddock 3D", "Entorno 3D entre sesiones (desactívalo en móviles modestos)", pdk)}
@@ -42,6 +44,9 @@ export function abrirAjustes(onChange?: () => void) {
       ${toggle("hd3d", "Gráficos HD (experimental)", "Bosque, público y ciudad con más detalle en Spa, Mónaco, Monza y Spielberg. Gasta más batería", !!p.hd3d)}
       ${toggle("rendimiento3d", "Medidor de rendimiento 3D", "Muestra FPS, calidad y triángulos", !!p.rendimiento3d)}
       <button type="button" data-banco style="width:100%;margin:8px 0">Prueba de rendimiento 3D</button>
+      ${tiempos.length ? `<div class="small dim" style="margin:10px 0 4px">Lo que ha tardado en abrirse el paddock (segundos)</div>
+      ${tiempos.map(([t, d]) => `<div class="small" style="padding:5px 0;border-bottom:1px solid rgba(255,255,255,.06)"><b>${esc(t)}</b><div class="dim">${esc(d)}</div></div>`).join("")}
+      <button type="button" data-copia-tiempos style="width:100%;margin:8px 0">Copiar estos tiempos</button>` : ""}
       <div class="small dim" style="margin:10px 0 4px">Retransmisión y ayudas</div>
       ${toggle("lobato", "Comentarios de Antonio Lobato", "", p.lobato !== false)}
       ${toggle("experta", "Análisis técnico (Toni Cuquerella)", "", p.experta !== false)}
@@ -63,6 +68,12 @@ export function abrirAjustes(onChange?: () => void) {
     `;
 
     body.querySelector<HTMLButtonElement>("[data-banco]")!.onclick = () => { location.href = "banco.html"; };
+    const copia = body.querySelector<HTMLButtonElement>("[data-copia-tiempos]");
+    if (copia) copia.onclick = () => {
+      const texto = tiempos.map((t) => t.join("\n")).join("\n\n");
+      Promise.resolve().then(() => navigator.clipboard.writeText(texto))
+        .then(() => { copia.textContent = "Copiado"; }, () => { copia.textContent = "No se ha podido copiar"; });
+    };
     body.querySelectorAll<HTMLInputElement>("[data-aj]").forEach((chk) => {
       chk.onchange = () => {
         const k = chk.dataset.aj!;

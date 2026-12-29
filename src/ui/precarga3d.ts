@@ -45,5 +45,7 @@ export function precargarPiezas(grupo: GrupoPiezas) {
 export function cargarPaddock3d() {
   precargarPiezas("paddock");
   void import("../paddock/escena").catch(() => {});
+  // la gente pesa 2,4 MB y la escena la espera para mostrarse
+  void import("../paddock/personajesV2").then((m) => m.cargarRecursosV2()).catch(() => {});
   return import("../paddock/prueba");
 }

@@ -82,6 +82,7 @@ import { prendaExterior } from "./atuendos";
 import { densidadPaddock } from "./rendimiento";
 import { crearPostPaddock } from "./post3d";
 import { esperaGpu, esperaShaders } from "../ui/precompila";
+import { acabaFase } from "../ui/tiemposCarga";
 import { cargarRecursosV2 } from "./personajesV2";
 import { entornoDeSala, sueltaEntornoDeSala } from "./luzSala3d";
 import { acabadoSuelo, crearTexturasSuelo } from "./suelo3d";
@@ -270,6 +271,7 @@ function cargarHdrPaddock(hdrFile: string): Promise<any> {
 
 /** Monta la escena 3D interactiva del paddock en `opts.contenedor`. */
 export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
+  acabaFase("Código");
   const { contenedor, equipos, equipoJugador } = opts;
   let calidad: CalidadPaddock = opts.calidadInicial ?? 2;
   let cantidad = opts.cantidadInicial ?? LIMITE_POR_CALIDAD[calidad];
@@ -2035,14 +2037,17 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     }
   };
   raf = requestAnimationFrame(bucle);
+  acabaFase("Escenario");
   // Con el lienzo tapado: esperar un poco al cielo y a la gente, que cambian los shaders, y compilarlos sin parar la página.
   void Promise.race([Promise.all([calidad >= 1 ? cargarHdrPaddock(ficheroHdr(entorno.luz.fase)) : null, cargarRecursosV2()]), esperarMs(4000)])
-    .then(prepararShaders)
+    .then(() => { if (vivo) acabaFase("Personajes"); return prepararShaders(); })
     .then(async () => {
       if (!vivo) return;
+      acabaFase("Shaders");
       // Un solo dibujo y esperar a que acabe. Tapado, el navegador no frena el bucle y los fotogramas se amontonarían en la GPU.
       post.render(interiorActivo ? interiorActivo.scene : scene, camera);
       await esperaGpu(renderer, () => vivo, 5000);
+      if (vivo) acabaFase("Primera imagen", calidad);
     })
     .finally(() => {
       preparando--;

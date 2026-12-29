@@ -29,6 +29,11 @@ export function cancelarPrecargaSesion() {
   anterior?.mapa?.dispose();
 }
 
+/** Deja libre el procesador para abrir el paddock: un montaje a medias se abandona y uno terminado se conserva. */
+export function cederAlPaddock() {
+  if (reserva && !reserva.mapa) cancelarPrecargaSesion();
+}
+
 export function prepararSesion3d(wk: WeekendInfo, tipo: SessionKind, p: Prefs) {
   const nav = navigator as Navigator & { connection?: { saveData?: boolean }; deviceMemory?: number };
   const clave = ajustes(wk.st, p);
