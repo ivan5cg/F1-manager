@@ -13,6 +13,7 @@ import { Compound, COMPOUNDS, DRY, HiddenTyre, TyreSet, Q3_SET, newSet, applyNom
 import { WeatherState, stepWeather, rainAt, rainAtBatch, evaporation, waterStep, windNow } from "./weather";
 import { PU_WEAR, PU_ELEMENTS, type PuElemKey, puLife, puPowerLife, puPowerLoss, puHazard, puElemHazards, FAIL_LAPS } from "./powerunit";
 import { Plan, type Stint, planStrategy, planWithStops, stintProfile, aiDecide, aiModes, aiErs, TeamKnowledge, practiceProgram, qualiTick, pickSet, learnFromRun, aiRedFlagTyres, practiceWeather, wrongTyresForWater, teamForecast, ruleSatisfied, NOSE_TIME, qualiCanImprove } from "./strategy";
+import { paradaSegunPista } from "./pitwall";
 import {
   ERA_2026,
   ERA_2027,
@@ -3329,6 +3330,8 @@ export class Session {
   /** Al cerrar cada vuelta: ¿salta el plan B por desgaste o por las posiciones perdidas en la salida? */
   private planBCheck(c: Car, lap: number) {
     const b = c.planB;
+    // propuesto y sin contestar, y ya va con agua: se guarda por si la pista vuelve a estar seca
+    if (b?.estado === "ofrecido" && paradaSegunPista(this, c)) b.estado = "armado";
     if (!b || b.estado !== "armado" || this.kind !== "RACE" || !c.player || !c.tyres || c.loc !== "track") return;
     if (this.laps - lap < 6) return;
     if (b.disparador === "desgaste") {
@@ -3360,6 +3363,7 @@ export class Session {
   /** Salta el plan B: con el equipo al mando se cambia solo; si llevas tú al piloto, el estratega lo propone. */
   private offerPlanB(c: Car, why: string) {
     const b = c.planB!;
+    if (paradaSegunPista(this, c)) return; // el plan B es para seco: con agua manda la pista
     b.motivo = why;
     if (this.autoPlayers) { this.activatePlanB(c); return; }
     b.estado = "ofrecido";
@@ -3370,6 +3374,11 @@ export class Session {
   activatePlanB(c: Car): boolean {
     const b = c.planB;
     if (!b || b.estado === "activo" || b.estado === "descartado" || !c.tyres) return false;
+    if (paradaSegunPista(this, c)) {
+      b.estado = "armado";
+      this.log({ kind: "radio", carId: c.id, text: `🧠 Estratega: ${c.d.abrev}, el plan B era para seco. Con la pista así, la parada depende del agua: te avisamos cuando toque.`, important: true, code: "planB" });
+      return false;
+    }
     const left = b.stops - c.stops;
     const want = left > 0 ? b.stints.slice(b.stints.length - left).map((x) => x.c) : [];
     const np = left >= 0 && left <= 2 ? planWithStops(this, c, c.e.knowledge, this.lapsDone(c), c.tyres.c, c.tyres.laps, left, want) : null;

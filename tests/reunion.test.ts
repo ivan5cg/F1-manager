@@ -159,6 +159,35 @@ test("el coche de seguridad hace saltar el plan B: el estratega lo propone y se 
   assert.equal(c.planB!.estado, "descartado");
 });
 
+test("con gomas de agua el plan B no salta, y el que estaba ofrecido se retira", () => {
+  const st = antesDeCarrera();
+  const d = prepararReunion(st, track, teams, EQUIPO)!;
+  const p = d.pilotos[0], a = p.opciones[0].stints;
+  st.reunion = decidirReunion(d, [elige(p.carId, a, { planB: sugerirPlanB(p, a), disparador: "coche_seguridad" })], "libres");
+  const sess = new Weekend(st, track, teams, EQUIPO).build("RACE");
+  const c = sess.carById(p.carId);
+  const pon = (k: "I" | "M") => sess.mount(c, c.e.sets.find((x) => x.c === k && x !== c.tyres && !x.returned)!);
+  const vuelta = () => { const v = sess.lapsDone(c); while (sess.lapsDone(c) === v) sess.step(); };
+  while (sess.lapsDone(c) < 8) sess.step();
+  pon("I");
+  sess.deploy("sc", "prueba");
+  assert.equal(c.planB!.estado, "armado", "con intermedios no se propone");
+  // ofrecido en seco y sin contestar cuando llega el agua: no se puede activar y al cerrar la vuelta se retira
+  const plan = structuredClone(c.plan.stints);
+  c.planB!.estado = "ofrecido";
+  assert.equal(sess.activatePlanB(c), false);
+  assert.deepEqual(c.plan.stints, plan);
+  assert.equal(c.planB!.estado, "armado");
+  c.planB!.estado = "ofrecido";
+  vuelta();
+  assert.equal(c.planB!.estado, "armado");
+  // de vuelta en seco, sigue disponible
+  pon("M");
+  while (sess.flag !== "green") sess.step();
+  sess.deploy("sc", "prueba");
+  assert.equal(c.planB!.estado, "ofrecido");
+});
+
 /** Carrera con una orden puesta al primer piloto, parada en la vuelta `v` con bandera verde. */
 function conOrden(ordenes: Ordenes, v: number, parada = 24): { s: Session; c: Car } {
   const st = antesDeCarrera(9);
