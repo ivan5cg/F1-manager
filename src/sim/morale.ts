@@ -129,15 +129,19 @@ export function wantsRenew(s: SeasonState, nombre: string): boolean {
 export const primaRenovacion = (moral: number, salario: number): number =>
   Math.round(clamp((MORAL0 - moral) / MORAL0, 0, 1) * 0.35 * salario * 10) / 10;
 
-/** El ritmo según la moral (multiplica el agarre): unas 8 centésimas por vuelta de lo normal a la moral por las nubes. */
-export const moralPaceK = (moral: number | undefined): number => (moral === undefined ? 1 : 1 + 0.002 * clamp((moral - MORAL0) / 40, -1.5, 1));
+/**
+ * El ritmo según la moral (multiplica el agarre): hundido (15) pierde unas 2,5 décimas por vuelta; con la moral por las
+ * nubes gana algo más de una. Con menos (0,002) no se distinguía del azar en 120 resultados.
+ */
+export const moralPaceK = (moral: number | undefined): number =>
+  moral === undefined ? 1 : moral < MORAL0 ? 1 - 0.006 * clamp((MORAL0 - moral) / 45, 0, 1) : 1 + 0.003 * clamp((moral - MORAL0) / 35, 0, 1);
 
 /**
- * Cuánto falla un piloto según su moral (multiplica sus errores en pista): 1 en lo normal, hasta 1,7 hundido y 0,7
+ * Cuánto falla un piloto según su moral (multiplica sus errores en pista): 1 en lo normal, hasta 2,5 hundido y 0,6
  * con la moral por las nubes. Sin moral (rivales, gran premio suelto), 1.
  */
 export const moralErrorK = (moral: number | undefined): number =>
-  moral === undefined ? 1 : moral < MORAL0 ? 1 + 0.7 * clamp((MORAL0 - moral) / 45, 0, 1) : 1 - 0.3 * clamp((moral - MORAL0) / 35, 0, 1);
+  moral === undefined ? 1 : moral < MORAL0 ? 1 + 1.5 * clamp((MORAL0 - moral) / 45, 0, 1) : 1 - 0.4 * clamp((moral - MORAL0) / 35, 0, 1);
 
 /** Lo que cambia una respuesta en la rueda de prensa: moral de tus pilotos (por nombre) y rivalidad. */
 export interface PressEffect { moral?: Record<string, number>; rival?: { a: string; b: string; k: number } }

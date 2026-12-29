@@ -133,7 +133,7 @@ describe("Pocas charlas y con motivo", () => {
 describe("Lo que cambia la moral y la imagen", () => {
   it("ritmo y errores: neutros en lo normal y sin moral; peor hundido, mejor motivado", () => {
     for (const k of [moralErrorK, moralPaceK]) assert.deepEqual([k(undefined), k(60)], [1, 1]);
-    assert.ok(moralErrorK(20) > 1.5 && moralErrorK(5) <= 1.7 && moralErrorK(95) <= 0.71);
+    assert.ok(moralErrorK(20) > 2 && moralErrorK(5) <= 2.5 && moralErrorK(95) <= 0.61);
     assert.ok(moralPaceK(20) < 1 && moralPaceK(100) > 1);
   });
   it("contratos: hundido se puede ir y pide más; si quedasteis en separaros, se va; asegurárselo le hace aguantar", () => {

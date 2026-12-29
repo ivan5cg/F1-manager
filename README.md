@@ -459,8 +459,8 @@ temporada (el gran premio suelto y los escenarios, como siempre).
   superan lo que se espera del coche según su puesto en la parrilla), con ganar al compañero y cuando el equipo le da
   paso; baja sin puntos, con un abandono, por detrás del compañero y, sobre todo, cuando le haces **dejar pasar a su
   compañero**. Con el tiempo vuelve poco a poco a lo normal; en invierno, a medias.
-- Lo que cambia (los rivales y el gran premio suelto, sin moral, corren como siempre): el **ritmo** (8 centésimas por
-  vuelta entre lo normal y la moral por las nubes), los **errores** (hasta un 70 % más hundido y un 30 % menos motivado),
+- Lo que cambia (los rivales y el gran premio suelto, sin moral, corren como siempre): el **ritmo** (hundido pierde
+  unas 2,5 décimas por vuelta; motivado gana algo más de una), los **errores** (hasta ×2,5 hundido y ×0,6 motivado),
   si **obedece** (por debajo de 50 puede negarse a dejar pasar a su compañero o **retrasar una vuelta la parada**; con 25,
   un volcánico se niega casi una de cada dos veces y uno tranquilo, una de cada 25), si **pide irse** (por debajo de 28) y
   si **quiere renovar** (por debajo de 40, puede que no; y si no está a gusto, pide una prima que sale del desarrollo).
