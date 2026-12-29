@@ -29,7 +29,6 @@ import { TexturePass } from "three/addons/postprocessing/TexturePass.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
-import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { rainAt, cellCloud } from "../sim/weather";
 import { aroEquipo, BRANDS, FONT, SECOND, MATTE_TEAMS, collect, skin, carGeometry, carMinGeometry, piezaCoche, wheelGeometry, steerGeometry, driverTorsoGeometry, liveryTexture, makeCarMaterial, makeWheelMaterial, loadCarAssets } from "./car3d";
 import { gearFor, rpmFor } from "./audio";
@@ -53,7 +52,7 @@ import { creaContacto } from "./map3d/contacto";
 import { centroTela, pancartas } from "./map3d/aficion";
 import { HD } from "./map3d/hd/circuitos";
 import { BIOMES, F1_TRACK_ADS, drawF1AdPanel, hash2, vnoise, detailTex, blur } from "./map3d/biomas";
-import { GLSL_NOISE, createRibbonMatFactory, DOF_SHADER, GRADE_SHADER } from "./map3d/shaders";
+import { GLSL_NOISE, createRibbonMatFactory, DOF_SHADER, GRADE_SHADER, salidaHDR } from "./map3d/shaders";
 import { RUEDAS, T_SALEN, T_VUELVEN, avanceSonido, empujadores, enGatos, estadoGato, mecanicos, mecanicosGaraje, ruedaEn, semaforo, sinMorro, tiemposParada } from "./map3d/parada";
 import { PasoBoxes, T_ESPERA, alzaCalle, ejeInterior, calleReal, calleSintetica, crearRecorrido, distanciaCalle, estadoSemaforoSalida, parcFermeActivo, plazasParcFerme, planoBoxes, proyectado, puntoDe, top3ParcFerme } from "./map3d/boxes";
 import { completarContactosBoxes, crearContactosBoxes, crearCartelParcFerme, crearGeometriaCarrito, crearGeometriaEquipoGaraje, crearGeometriaLucesSalida, crearGeometriaMecanico, crearGeometriaPistola, crearGeometriaPizarra, crearGeometriaSemaforoSalida, crearMaterialLucesSalida, crearMaterialMecanico, crearPantallaTelemetriaGaraje, crearSenalPit, tallaMecanico, poseDeMecanico } from "./map3d/mecanico3d";
@@ -249,7 +248,7 @@ const skyMat = (env) => new THREE.ShaderMaterial({
       // estrellas
       if (uNight > 0.01 && uEnv < 0.5 && d.y > .03) {
         vec2 sq = d.xz / (d.y + 0.35) * 150.0; float st = h21(floor(sq));
-        col += vec3(0.8, 0.86, 1.0) * step(0.9972, st) * (1.-smoothstep(0.1, 0.5, length(fract(sq) - 0.5))) * smoothstep(.64,1.,uNight) * smoothstep(0.03, 0.3, d.y) * (0.4 + 2.2 * fract(st * 91.7));
+        col += vec3(0.8, 0.86, 1.0) * step(0.9972, st) * (1.-smoothstep(0.1, 0.5, length(fract(sq) - 0.5))) * smoothstep(.64,1.,uNight) * smoothstep(0.03, 0.3, d.y) * (0.032 + 0.17 * fract(st * 91.7)) * (1.0 - 0.85 * uCity);
       }
       float c = 0.0;
       if (d.y > 0.0) {
@@ -897,7 +896,7 @@ const DECAL_GEO = (() => {
 const equiposLibrea = TEAMS.map(t => ({ ...t, pilotos: sess.cars.filter(c => c.team.id === t.id).map(c => c.d) }));
 yield;
 const LIV_TEX = liveryTexture(equiposLibrea, (!isDesktop || q <= 2) ? 1024 : 2048);
-const CAR_MAT = makeCarMaterial(LIV_TEX, U), WHEEL_MAT = makeWheelMaterial();
+const CAR_MAT = makeCarMaterial(LIV_TEX, U), WHEEL_MAT = makeWheelMaterial(U.uFlood);
 /** Datos de cada coche que comparten sus mallas (la fina, la ligera y la mínima): segundo color, estado empaquetado (librea/daños/DRS/luz) y casco. */
 const CAR_INST = ["aCol2", "aCarData", "aHelm", "aHelm2"];
 // Sombra de contacto suave bajo el fondo plano y las cuatro ruedas: ancla el coche al asfalto en todas las calidades
@@ -6412,6 +6411,8 @@ function updateLight(dt, now) {
   const arido = getTrackVisual(track.id).biome === "desierto";
   skyU.uGround.value.setHex(T.street ? 0x3a3d42 : arido ? 0x725942 : 0x26381f).multiplyScalar(0.25 + 0.9 * day * (1 - 0.5 * cloud));
   fog.color.copy(hor);
+  // Bajo la lluvia, la bruma recibe la luz de la base oscura de las nubes.
+  fog.color.lerp(zen, 0.60 * rainDim * day).multiplyScalar(1 - 0.23 * rainDim * day);
   if (!arido && !T.street) fog.color.lerp(zen, 0.16 * day * (1 - rainDim));
   if (arido) fog.color.lerp(_c3.setHex(0xe4c49e), 0.38 * day * (1 - rainDim));
   SPRAY_MAT.uniforms.uCol.value.setRGB(0.8, 0.84, 0.88).lerp(hor, 0.35).multiplyScalar(0.2 + 0.7 * day + (world.night ? 0.22 * (1 - day) : 0));
@@ -6485,7 +6486,7 @@ function makePost(pr = 1, withHi = false) {
     "vec4 texel = texture2D( tDiffuse, vUv ); texel.r = (texel.r >= 0.0 && texel.r <= 32.0) ? texel.r : 0.0; texel.g = (texel.g >= 0.0 && texel.g <= 32.0) ? texel.g : 0.0; texel.b = (texel.b >= 0.0 && texel.b <= 32.0) ? texel.b : 0.0;"
   );
   const grade = new ShaderPass(GRADE_SHADER);
-  const passes = [new TexturePass(rt.texture), ...(ao ? [ao] : []), ...(dof ? [dof] : []), bloom, new OutputPass(), grade];
+  const passes = [new TexturePass(rt.texture), ...(ao ? [ao] : []), ...(dof ? [dof] : []), bloom, salidaHDR(), grade];
   for (const p of passes) composer.addPass(p);
   return { rt, composer, ao, dof, bloom, grade, withHi };
 }
@@ -8538,7 +8539,7 @@ function updateCamera(dt, now) {
   const bioma = getTrackVisual(track.id).biome;
   const bioHaze = bioma === "alpino" ? 1.18 : bioma === "tropical" ? 1.14 : bioma === "desierto" ? 1 + 0.36 * dayK * sstep(2, 24, sess.weather.surfaceWind) : 1;
   // La humedad separa los planos del bosque. En la vista general manda la distancia.
-  const bruma = Math.min(0.00046 + 0.00022 * dayK, 0.00046 * 460 / Math.max(1, dist));
+  const bruma = Math.min(0.00070 + 0.00036 * dayK, 0.00046 * 460 / Math.max(1, dist));
   fog.density = bruma * wxHaze * bioHaze * (editorCam?.mode === "cenital" ? 0.18 : 1);
   // el sol ilumina (y da sombra) alrededor de lo que mira la cámara
   // el tamaño va a saltos y el centro se mueve de téxel en téxel: así el borde de las sombras no tiembla al mover la cámara

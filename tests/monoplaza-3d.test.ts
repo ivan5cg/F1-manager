@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 // @ts-ignore El proyecto usa Three sin declaraciones de tipos.
 import * as THREE from "three";
-import { carGeometry, extractCarFromGltf, llantasEstaticas, planLibreas, wheelGeometry } from "../src/ui/car3d";
+import { carGeometry, extractCarFromGltf, llantasEstaticas, makeWheelMaterial, planLibreas, wheelGeometry } from "../src/ui/car3d";
 import { REAL_LIVERIES, VINILOS } from "../src/ui/libreasReales";
 import datos from "../data/equipos-2026.json";
 
@@ -123,4 +123,17 @@ test("el DRS del GLB respeta el plano fijo y mueve juntos los vértices de la ju
   carBase.dispose();
   pieza.dispose();
   ala.material.dispose();
+});
+
+test("el neumático sigue los focos de la sesión y la vista estática queda neutra", () => {
+  const focos = { value: 0 };
+  for (const enPista of [true, false]) {
+    const material = makeWheelMaterial(enPista ? focos : undefined);
+    const programa = { ...THREE.ShaderLib.standard, uniforms: { uFocosGoma: { value: -1 } } };
+    material.onBeforeCompile(programa);
+    focos.value = 0.8;
+    assert.equal(programa.uniforms.uFocosGoma.value, enPista ? 0.8 : 0);
+    assert.ok(programa.fragmentShader.includes("uFocosGoma * isTread"));
+    material.dispose();
+  }
 });

@@ -1,6 +1,7 @@
 // @ts-nocheck
 // Shaders compartidos del mapa 3D: ruido GLSL, materiales de cintas (asfalto, boxes, hierba, grava, pianos, muros, vallas)
 // y pasadas de postproceso (desenfoque de teleobjetivo y gradación de color).
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import * as THREE from "three";
 
 export const GLSL_NOISE = `
@@ -198,7 +199,7 @@ float cloudS = climaPista.g;
     col *= 1.0 + clamp(grano, -0.42, 0.46) * poros;
     dn += relieve * (0.66 * textura);
     rough = clamp(rough + (piedra.a - 0.5) * 0.34 * textura, 0.04, 1.0);
-    col *= mix(vec3(1.0), vec3(0.4, 0.44, 0.5), max(damp * 0.85, film));
+    col *= mix(vec3(1.0), vec3(0.39, 0.41, 0.43), max(damp * 0.85, film));
     rough = mix(rough, 0.6, damp); rough = mix(rough, 0.17, film); rough = mix(rough, 0.03, pud);
     dn *= (1.0 - 0.65 * film) * (1.0 - pud);
     float rainK = climaPista.r * clamp(1.0 - px * 9.0, 0.0, 1.0) * max(pud, film * 0.4);
@@ -209,7 +210,10 @@ float cloudS = climaPista.g;
       float dist = length(o), ring = dist - ph * 0.3;
       dn += normalize(o + 1e-4) * sin(ring * 70.0) * exp(-ring * ring * 500.0) * (1.0 - ph) * rainK * step(0.45, hh) * 0.8;
     }
-    if (film > 0.02) {
+    // Antes de encharcarse, los poros húmedos ya devuelven un reflejo rasante discontinuo.
+    // La trazada usa su humedad real y conserva las dos huellas al secarse.
+    float satinado = (1.0 - uSkyNight) * damp * smoothstep(0.16, 0.52, wet) * (1.0 - film);
+    if (film + satinado > 0.02) {
       vec3 Fw = vec3(vXZ.x, vWY, vXZ.y);
       vec3 Vw = normalize(cameraPosition - Fw);
       vec3 Nw = normalize(vec3(dn.x * 0.35, 1.0, dn.y * 0.35));
@@ -235,6 +239,7 @@ float cloudS = climaPista.g;
       // De día el agua es oscura y solo brilla al ras: reflejar medio cielo nublado dejaba la pista blanca, como nevada.
       // De noche el cielo es negro y lo que se refleja son las luces, así que se queda el espejo entero.
       float refDia = max(pud * (0.10 + 0.62 * fres), film * (0.05 + 0.45 * fres)) * 0.62;
+      refDia += satinado * fres * (0.065 + 0.11 * low) * (1.0 - 0.45 * lineK * secado);
       float refNoche = max(pud * (0.48 + 0.52 * fres), film * fres * 0.36);
       float refK = mix(refDia, refNoche, uSkyNight) * uDetail;
       refC += skyR * refK * 0.78;
@@ -726,6 +731,21 @@ export const DOF_SHADER = {
     }`,
 };
 
+export function salidaHDR() {
+  // Ajustar el HDR lineal antes de Neutral y de la conversión sRGB en la misma pasada.
+  // Abrir los negros de la fibra de carbono y comprimir los brillos sin cambiar su matiz.
+  const salida = new OutputPass();
+  salida.material.fragmentShader = salida.material.fragmentShader.replace(
+    "gl_FragColor.rgb = NeutralToneMapping( gl_FragColor.rgb );",
+    `vec3 hdr = max(gl_FragColor.rgb, vec3(0.0));
+    float pico = max(max(hdr.r, hdr.g), hdr.b);
+    float luces = max(pico - 0.58, 0.0);
+    float escala = 1.0 + 0.20 * (1.0 - smoothstep(0.0, 0.16, pico)) - 0.24 * luces / (0.55 + luces);
+    gl_FragColor.rgb = NeutralToneMapping(hdr * escala);`
+  );
+  return salida;
+}
+
 export const GRADE_SHADER = {
   uniforms: { tDiffuse: { value: null }, uWarm: { value: 0 }, uOvercast: { value: 0 }, uNight: { value: 0 }, uVig: { value: 0 }, uSpeedBlur: { value: 0 },
     uPlano: { value: 0 }, uTiempo: { value: 0 }, uCalor: { value: 0 } },
@@ -751,33 +771,51 @@ export const GRADE_SHADER = {
         b += clamp(texture2D(tDiffuse, clamp(vUv + dir * 1.12, 0.001, 0.999)).rgb, 0.0, 1.0) * 0.21;
         c = b;
       }
-      // Filtrado en la pasada de color. En contornos diagonales se sigue la arista
-      // para suavizar escalones sin difuminar las líneas rectas ni el HUD.
-      const vec3 pesos = vec3(0.299, 0.587, 0.114);
+      // Cruz de cinco muestras compartida por el suavizado y la nitidez adaptativa.
+      const vec3 pesos = vec3(0.2126, 0.7152, 0.0722);
       float luz = dot(c, pesos);
-      vec2 grad = vec2(dFdx(luz), dFdy(luz));
-      float diagonal = min(abs(grad.x), abs(grad.y));
-      if (diagonal > 0.045 && sb < 0.1) {
-        vec2 paso = normalize(vec2(-grad.y, grad.x)) * 0.72 / vec2(textureSize(tDiffuse, 0));
-        vec3 vecinos = (textureLod(tDiffuse, uv - paso, 0.0).rgb + textureLod(tDiffuse, uv + paso, 0.0).rgb) * 0.5;
-        c = mix(c, vecinos, 0.42 * smoothstep(0.045, 0.24, diagonal));
+      // Evitar lecturas adicionales en superficies lisas y en los laterales desenfocados.
+      float variacion = fwidth(luz);
+      if (sb < 0.1 && variacion > 0.004) {
+        vec2 px = 1.0 / vec2(textureSize(tDiffuse, 0));
+        ivec2 limite = textureSize(tDiffuse, 0) - 1;
+        ivec2 punto = ivec2(uv * vec2(limite + 1));
+        vec3 iz = texelFetch(tDiffuse, clamp(punto - ivec2(1, 0), ivec2(0), limite), 0).rgb;
+        vec3 de = texelFetch(tDiffuse, clamp(punto + ivec2(1, 0), ivec2(0), limite), 0).rgb;
+        vec3 ab = texelFetch(tDiffuse, clamp(punto - ivec2(0, 1), ivec2(0), limite), 0).rgb;
+        vec3 ar = texelFetch(tDiffuse, clamp(punto + ivec2(0, 1), ivec2(0), limite), 0).rgb;
+        vec4 l = vec4(dot(iz, pesos), dot(de, pesos), dot(ab, pesos), dot(ar, pesos));
+        float bajo = min(luz, min(min(l.x, l.y), min(l.z, l.w)));
+        float alto = max(luz, max(max(l.x, l.y), max(l.z, l.w)));
+        float rango = alto - bajo;
+        vec2 grad = l.yw - l.xz;
+        float diagonal = min(abs(grad.x), abs(grad.y));
+        if (diagonal > 0.055) {
+          // Seguir la tangente solo en bordes coherentes. Las líneas finas aisladas se conservan.
+          vec2 paso = normalize(vec2(-grad.y, grad.x)) * px * 0.85;
+          vec3 par = textureLod(tDiffuse, uv - paso, 0.).rgb + textureLod(tDiffuse, uv + paso, 0.).rgb;
+          c = mix(c, par * 0.5, 0.56 * smoothstep(0.055, 0.26, diagonal));
+        } else {
+          // Ganancia limitada por contraste y margen hasta blanco/negro. Sin halos en pintura ni focos.
+          float margen = min(bajo, 1.0 - alto);
+          float ganancia = smoothstep(0.0, 0.12, margen) * (1.0 - smoothstep(0.095, 0.32, rango));
+          float detalle = luz - dot(l, vec4(0.25));
+          c += clamp(detalle * ganancia * (0.48 - 0.19 * uNight), -0.035, 0.035);
+        }
       }
-      // Curva sobre luminancia para conservar los colores de las libreas.
+      // Contraste centrado en tonos medios, con extremos fijos y menos saturación en lluvia.
       luz = dot(c, pesos);
-      float ct = 0.11 + 0.045 * uPlano;
-      float detalle = (0.17 + 0.10 * uNight) * (1.0 - smoothstep(0.03, 0.48, luz));
-      c *= 1.0 + ct * (luz * (3.0 - 2.0 * luz) - 1.0) + detalle;
-      vec3 tint = vec3(1.0);
-      tint = mix(tint, vec3(1.035, 1.005, 0.945), uWarm * 0.85);
-      tint = mix(tint, vec3(0.955, 0.985, 1.035), uOvercast * 0.75);
-      c *= tint;
-      float luma = dot(c, vec3(0.299, 0.587, 0.114));
-      // Sombras frías y luces cálidas sin teñir los blancos de los coches.
-      float sombra = (1.0 - smoothstep(0.16, 0.55, luma)) * (1.0 - 0.65 * uNight);
-      c *= mix(vec3(1.0), vec3(0.975, 0.997, 1.026), sombra);
-      c += vec3(0.013, 0.015, 0.021) * (1.0 - luma) * (0.4 + 0.6 * uNight);
-      float sat = 1.0 + 0.02 * uPlano - 0.065 * uOvercast;
+      float contraste = 0.32 + 0.07 * uPlano - 0.12 * uNight;
+      float curva = contraste * (luz - 0.43) * (1.0 - luz);
+      c *= 1.0 + curva;
+      float luma = dot(c, pesos);
+      float medios = 4.0 * luma * (1.0 - luma);
+      float sat = 1.0 + medios * (0.012 - 0.105 * uOvercast - 0.065 * uNight);
       c = mix(vec3(luma), c, sat);
+      // Los blancos de las libreas quedan neutros incluso a contraluz.
+      vec3 tinte = vec3(0.042, 0.009, -0.055) * uWarm + vec3(-0.027, 0., 0.030) * uOvercast;
+      c *= 1.0 + medios * tinte;
+      c += vec3(0.006, 0.007, 0.009) * (1.0 - smoothstep(0.0, 0.48, luma));
       float vig = 1.0 - uVig * smoothstep(0.45, 1.32, dot(p, p));
       gl_FragColor = vec4(clamp(c * vig, 0.0, 1.0), tex.a);
     }`,
