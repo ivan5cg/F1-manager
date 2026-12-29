@@ -78,7 +78,7 @@ No llega al 10 % acordado para corregirlo, así que los resultados de Miami son 
 
 - **Lo real**: la calle sale por la derecha hacia 4955–4995 m, tras la curva 18, y pasa por detrás de una zona turquesa. El muro va de unos 5165 a 205 m. A la salida rodea la curva 1 por dentro, a más de 20 m del eje, y se une a la pista entre las curvas 1 y 2, hacia 320–345 m.
 - **En el juego**: la entrada está en 5022 m, la salida en 225 m y la calle dibujada va de 4902 a 470 m. Se junta antes a la pista, pegada al interior de la curva 1. No se ha tocado.
-- **Dos arreglos por eso**: no se dibuja la defensa exterior de la calle real entre 95 y 300 m, que el carril del juego cruzaba, y la calle va en gris sobre la zona turquesa de la entrada.
+- **Arreglos de la salida**: en `miami-01` se añade la defensa exterior de la salida (`defensas[6]`, 183–300 m, unida a `miami-01/2` sin solapar el coche de seguridad), y el muro de hormigón que separa la salida de la pista lo dibuja el motor en `addPitWall()` para `T.pitInterior`. La calle va en gris sobre la zona turquesa de la entrada.
 
 ## Puentes y gradas
 

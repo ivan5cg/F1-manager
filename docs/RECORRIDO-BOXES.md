@@ -39,8 +39,8 @@ de la pista (positivos a la derecha): `latU = m / W_REAL`, `latM = 0` y ancla = 
 
 ## De dónde sale hoy
 
-- **`calleReal()`**: la polilínea real (`entorno.pit`), en los circuitos permanentes y en Singapur. Desde diciembre de 2026 se añaden ocho circuitos que antes usaban carril sintético: Portimão, Estambul, Lusail, Melbourne, Bakú (`useOsmPit: true`), Las Vegas (`useOsmPit: true`), Madrid (plano FIA 2026) y Mónaco (`useOsmPit: true`, con boxes invertidos).
-- **`calleSintetica()`**: paralela a la recta, a `pitOff` medias anchuras, en los demás (incluido Shanghái, que mantiene el carril paralelo hasta recalibrar `FILA_GARAJES` porque el inicio actual cae en la S de la curva 16; y Yeda/Miami con `ejeInterior()`).
+- **`calleReal()`**: la polilínea real (`entorno.pit`), en los circuitos permanentes y en Singapur. Desde diciembre de 2026 se añaden nueve circuitos que antes usaban carril sintético: Portimão, Estambul, Lusail, Melbourne, Bakú (`useOsmPit: true`), Las Vegas (`useOsmPit: true`), Madrid (plano FIA 2026), Mónaco (`useOsmPit: true`, con boxes invertidos) y Shanghái (con `FILA_GARAJES` movida a `[5425, 325]`).
+- **`calleSintetica()`**: paralela a la recta, a `pitOff` medias anchuras, en los demás (incluidos Yeda y Miami con `ejeInterior()`).
 
 En Miami y Yeda el asfalto y los coches comparten un eje calculado por `ejeInterior()`. El parámetro
 `pitInterior` guarda el metro de pista donde empieza el giro y las dos longitudes de las tangentes de una
@@ -90,7 +90,7 @@ Los valores de las dos primeras columnas se miden desde los garajes. Las dos sig
 | Nürburgring | 54 | 21 | -732 | 259 | [FIA 2020, pág. 13](https://www.fia.com/sites/default/files/decision-document/2020%20Eifel%20Grand%20Prix%20-%20Race%20Directors%27%20Event%20Notes%20Version%203.pdf#page=13) |
 | Portimão | 60 | 35 | -420 | 310 | [FIA 2021, pág. 8](https://www.fia.com/sites/default/files/doc_7_-_2021_portuguese_grand_prix_-_race_directors_event_notes_version_2.pdf#page=8) (`env.pit` real desde `s=4215`) |
 | Sepang | 58 | 24 | -380 | 551 | Estimación local |
-| Shanghái | 44 | 14 | -323 | 430 | [FIA 2026, pág. 3](https://www.fia.com/system/files/decision-document/2026_chinese_grand_prix_-_competition_notes_-_circuit_map_pit_lane_drawing_emergency_exits_map_battery_containment_area_and_red_zone.pdf#page=3) (carril paralelo hasta recalibrar `FILA_GARAJES`) |
+| Shanghái | 21 | 13 | -323 | 430 | [FIA 2026, pág. 3](https://www.fia.com/system/files/decision-document/2026_chinese_grand_prix_-_competition_notes_-_circuit_map_pit_lane_drawing_emergency_exits_map_battery_containment_area_and_red_zone.pdf#page=3) (`env.pit` real, `FILA_GARAJES` `[5425, 325]`) |
 | Silverstone | 86 | 14 | -623 | 686 | [FIA 2025, pág. 3](https://www.fia.com/system/files/decision-document/2025_british_grand_prix_-_event_notes_-_circuit_map_pit_lane_emergency_exits_quarantine_zone_and_red_zones_.pdf#page=3) |
 | Marina Bay | 58 | 22 | -632 | 222 | [FIA 2025, pág. 2](https://www.fia.com/system/files/decision-document/2025_singapore_grand_prix_-_event_notes_-_circuit_map_pit_lane_emergency_exits_map_and_quarantine_zone.pdf#page=2) (límite **80 km/h**, pérdida 19,5 s) |
 | Spa-Francorchamps | 94 | 22 | -225 | 551 | [FIA 2025, pág. 3](https://www.fia.com/system/files/decision-document/2025_belgian_grand_prix_-_event_notes_-_circuit_map_pit_lane_emergency_exits_quarantine_zone_and_red_zones.pdf#page=3) |

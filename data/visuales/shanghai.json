@@ -372,19 +372,19 @@
     }
   ],
   "pitLimites": [
-    44,
-    14
+    21,
+    13
   ],
   "pitBoxRange": [
-    5259,
-    290
+    5425,
+    325
   ],
   "pitRampIn": 65,
   "pitRampOut": 85,
   "grandstands": [
     {
-      "s0": -195,
-      "s1": 195,
+      "s0": -10,
+      "s1": 330,
       "side": -1,
       "depth": 26,
       "height": 16.5,

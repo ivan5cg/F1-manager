@@ -71,7 +71,7 @@ Los vídeos: una vuelta entera a bordo, de meta a meta y a velocidad normal, gra
 
 De uno en uno y en una PR aparte. Después de cada uno: `pole.ts` con varias semillas, `carrera.ts` y las carreras en 3D.
 - [ ] **Líneas de meta**: la real está antes que la del juego en México (unos 200 m), Bakú (165), Miami (130), Melbourne (75) y Mónaco (60). Son medidas del cronómetro del vídeo, aproximadas. Mover una obliga a mover todos los metros del circuito: tramos, pianos, defensas, boxes, garajes, puentes, gradas y nombres de curvas. No hay herramienta; `recentrar.ts` ya recoloca casi todo eso y es el punto de partida. En Yeda falta confirmar cuál es la buena.
-- [ ] **Garajes que no están donde los reales (`FILA_GARAJES`)**: Shanghái y Yeda (empiezan unos 200 m antes), México (110), Austin (100, aunque el dibujo visual `pitBoxVisual` ya se ha acercado en parte), Yas Marina (70) y Melbourne (40). En Shanghái, además, mantener el carril paralelo hasta mover `FILA_GARAJES` fuera de la S de la curva 16.
+- [ ] **Garajes que no están donde los reales (`FILA_GARAJES`)**: Yeda (empiezan unos 200 m antes), México (110), Austin (100, aunque el dibujo visual `pitBoxVisual` ya se ha acercado en parte), Yas Marina (70) y Melbourne (40).
 - [ ] **Adelantamientos sin recalibrar tras corregir el circuito**: Melbourne, Shanghái, México y Bakú. Por carrera (18 carreras los dos primeros, 6 los otros): 27, 87, 54 y 62. `calibra.ts` busca el dato del circuito por 2,4: 62, 115, 72 y 91. La calibración del 24-12-2026 (#352) solo cubrió Austin, Sepang, Spa, Spielberg, Portimão y Baréin.
 
 ### Por circuito y por tema
@@ -89,9 +89,9 @@ De uno en uno y en una PR aparte. Después de cada uno: `pole.ts` con varias sem
 - [ ] **Estambul**: peraltes (falta un modelo de alturas abierto de 1 m), rehacer paddock, gradas y servicios con una foto posterior a la reforma de 2027, y probar desde un navegador la ortofoto del catastro (`ortofotoapi0.tkgm.gov.tr`, corta la conexión desde la nube).
 - [ ] **Interlagos**: las obras de 2026, con una foto posterior; y el puente peatonal de 296 m, que pisaría los garajes del juego.
 - [ ] **Portimão**: peraltes y relieve. El modelo de alturas de 0,5 m (CC BY 4.0) se baja con cuenta en `cdd.dgterritorio.gov.pt`.
-- [ ] **Shanghái**: peraltes (falta un modelo de alturas abierto de 1 m); la tribuna E de 2026, con una foto posterior; polilínea real `env.pit` (revertida porque `FILA_GARAJES` empieza dentro de la S de la curva 16); y en el juego normal la tribuna principal y el pabellón del Loto que pisa la grava de la curva 1.
+- [ ] **Shanghái**: peraltes (falta un modelo de alturas abierto de 1 m); la tribuna E de 2026, con una foto posterior; y en el juego normal el pabellón del Loto que pisa la grava de la curva 1.
 - [ ] **Montreal**: las gradas de la horquilla no están en su sitio en el juego normal: en el real caerían al agua, porque el río del juego está más cerca.
-- [ ] **Miami**: la salida de boxes sintética (`miami-01`, no admite muro exterior en `latPS = 21,5 m` sin cambiar a polilínea real `env.pit`); la pasarela de 119 m; la meta, que en el vídeo está unos 130 m antes que en el juego (moverla cambia los resultados); y el sitio de las gradas.
+- [ ] **Miami**: la pasarela de 119 m; la meta, que en el vídeo está unos 130 m antes que en el juego (moverla cambia los resultados); y el sitio de las gradas.
 - [ ] **Mónaco**:
       - La meta, que en el vídeo está unos 60 m antes que en el juego. Moverla cambia los resultados.
       - Peraltes: el LIDAR de 1 m del IGN no sirve, por los muros y los edificios, y el motor no los admite con `escalones`.
@@ -99,7 +99,7 @@ De uno en uno y en una PR aparte. Después de cada uno: `pole.ts` con varias sem
       - Decorado: la grande de Tabac no cabe junto a boxes; y el agua empieza lejos de la pista, con casas en el muelle.
 - [ ] **Yeda**:
       - Confirmar con Iván si los nueve colores planos de las escapatorias convencen.
-      - Boxes: falta el muro que separa la salida sintética (230–330 m, `jeddah-01`, se solapa con el borde izquierdo real hasta pasar a polilínea real `env.pit`) y la valla de fuera de la entrada. Los garajes empiezan unos 200 m antes que los reales.
+      - Boxes: los garajes empiezan unos 200 m antes que los reales.
       - Decorado: los dos edificios que cruzan la pista (603–637 con 4130–4164 m, y 4380–4418 m), y el pórtico fino de 210 m, que cae en boxes.
       - Con una foto del gran premio montado: las gradas y muros provisionales, el sitio de la grada de 5585–5735 m, que es estimado, y los accesos que se han cerrado con un muro recto (`docs/RECONSTRUCCION-YEDA.md`, «Estimado»).
       - Confirmar la línea de meta: en la foto hay dos, en 6112 y 177 m, y en el juego está en 0 m.
@@ -108,7 +108,7 @@ De uno en uno y en una PR aparte. Después de cada uno: `pole.ts` con varias sem
       - La meta, que en el vídeo está unos 200 m antes que en el juego. Moverla cambia los resultados.
       - Decorado: el edificio de boxes empieza unos 110 m antes que el real.
 - [ ] **Yas Marina**:
-      - Boxes: el carril del juego se une a la pista en 445 m y el real, en 620; los garajes empiezan unos 70 m antes que los reales; y hay un contacto preexistente en `s=5021–5022 m` contra `yasmarina-13/4`.
+      - Boxes: el carril del juego se une a la pista en 445 m y el real, en 620; los garajes empiezan unos 70 m antes que los reales.
       - Decorado: jardines, puerto y aparcamientos fuera de las defensas; y el pórtico de 3137 m, que no cabe en el circuito normal.
 - [ ] **Melbourne**:
       - La meta, que en el vídeo está unos 75 m antes que en el juego. Moverla cambia los resultados.

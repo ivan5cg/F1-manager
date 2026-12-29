@@ -555,9 +555,9 @@ test("el coche entra y sale alineado con la pintura de cada cajón de los 31 cir
   }
 });
 
-test("los 8 pit lanes actualizados usan polilínea real (incluido Mónaco invertido) y Singapur limita a 80 km/h", () => {
+test("los 9 pit lanes actualizados usan polilínea real (incluido Mónaco invertido) y Singapur limita a 80 km/h", () => {
   const { readFileSync } = require("node:fs");
-  for (const id of ["portimao", "estambul", "lusail", "baku", "lasvegas", "madrid", "monaco", "melbourne"]) {
+  for (const id of ["shanghai", "portimao", "estambul", "lusail", "baku", "lasvegas", "madrid", "monaco", "melbourne"]) {
     const env = JSON.parse(readFileSync(`public/assets/env-tracks/${id}.json`, "utf8"));
     assert.ok(Array.isArray(env.pit) && env.pit.length >= 12, `${id}: falta polilínea real env.pit`);
     const def = CIRCUITS[id], vis = getTrackVisual(id);
