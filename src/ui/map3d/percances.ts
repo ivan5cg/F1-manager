@@ -156,3 +156,77 @@ export function rumboSalida(
   const desliz = gnd > 0 ? Math.min(1, gnd) * env * 0.08 * Math.sin(t * 3.2) * Math.sign(sg || 1) : 0;
   return clamp(rumboVia + desliz, -0.46, 0.46);
 }
+
+// ------------------------------------------------------------------ velocidad y giro de un trompo o una salida
+/** Parte de la velocidad que le deja la simulación mientras pierde tiempo. */
+const RITMO_SIM = 0.4, PASOS = 60;
+interface Frenada { ritmo: Float32Array; hueco: Float32Array }
+/** Cae entre 0 y `baja`, se queda y remonta desde `sube`. Por término medio va al ritmo de la simulación. */
+function tablaFrenada(baja: number, sube: number): Frenada {
+  const pozo = (x: number): number => sstep(0, baja, x) * (1 - sstep(sube, 1, x));
+  const ritmo = new Float32Array(PASOS + 1), hueco = new Float32Array(PASOS + 1);
+  let area = 0;
+  for (let i = 0; i < PASOS; i++) area += (pozo(i / PASOS) + pozo((i + 1) / PASOS)) / 2 / PASOS;
+  const k = (1 - RITMO_SIM) / area;
+  for (let i = 0; i <= PASOS; i++) {
+    ritmo[i] = 1 - k * pozo(i / PASOS);
+    if (i) hueco[i] = hueco[i - 1] + ((ritmo[i] + ritmo[i - 1]) / 2 - RITMO_SIM) / PASOS;
+  }
+  return { ritmo, hueco };
+}
+const FRENADAS = { spin: tablaFrenada(0.3, 0.6), off: tablaFrenada(0.18, 0.8) };
+
+/** Segundos que tarda la simulación en cobrar `perdida` segundos. */
+export const duraPerdida = (perdida: number): number => Math.max(0.5, perdida / (1 - RITMO_SIM));
+
+/**
+ * La simulación le quita de golpe el 60 % de la velocidad y se la devuelve de golpe. Aquí frena, casi se para y
+ * vuelve a acelerar. `ritmo`: parte de su velocidad que lleva; `adelanto`: metros por delante (o por detrás) de donde
+ * lo tiene la simulación. Al acabar está en su sitio.
+ */
+export function marchaPercance(tipo: "spin" | "off", v: number, t: number, dura: number): { ritmo: number; adelanto: number } {
+  if (t <= 0 || t >= dura) return { ritmo: 1, adelanto: 0 };
+  const x = (t / dura) * PASOS, i = Math.floor(x), f = x - i, { ritmo, hueco } = FRENADAS[tipo];
+  return { ritmo: ritmo[i] + (ritmo[i + 1] - ritmo[i]) * f, adelanto: v * dura * (hueco[i] + (hueco[i + 1] - hueco[i]) * f) };
+}
+
+/**
+ * Un trompo, según `h` (0 a 1, fijo para cada uno). Unos dan la vuelta entera del tirón; otros se quedan mirando hacia
+ * atrás y la completan acelerando; a mucha velocidad, alguno da dos. `giro` en radianes, `patina` si las ruedas echan
+ * humo, `fuera` de 0 a 1: cuánto se ha ido hacia la escapatoria.
+ */
+export function trompo(t: number, dura: number, h: number, v: number, lado: number): { giro: number; patina: boolean; fuera: number } {
+  const x = clamp(t / dura, 0, 1), sentido = (h * 7) % 1 < 0.7 ? -lado : lado, vuelta = Math.PI * 2 * sentido;
+  const fuera = sstep(0.02, 0.32, x) * (1 - sstep(0.62, 1, x));
+  if (h < 0.45) { // media vuelta, parado y la otra media con el gas
+    return { giro: vuelta * (0.5 * (1 - (1 - clamp(x / 0.3, 0, 1)) ** 2) + 0.5 * sstep(0.52, 0.74, x)), patina: x < 0.3 || (x > 0.52 && x < 0.76), fuera };
+  }
+  const n = v > 62 && h > 0.8 ? 2 : 1, fin = n === 2 ? 0.46 : 0.38;
+  return { giro: vuelta * n * (1 - (1 - clamp(x / fin, 0, 1)) ** 2), patina: x < fin, fuera };
+}
+
+// ------------------------------------------------------------------ pasar junto a un coche parado
+export interface Obstaculo {
+  id: number;
+  /** Metro de la vuelta, medio largo y lo que ocupa a lo ancho (m desde el eje, derecha +). */
+  s: number;
+  medio: number;
+  min: number;
+  max: number;
+  /** Por qué lado se le pasa: 1 derecha. */
+  paso: number;
+}
+/** Lo que un coche se separa del otro al pasar, de centro a borde (m). */
+export const AIRE_PASO = 1.4;
+
+/**
+ * Lateral (m) de un coche que iría por `l` y tiene un obstáculo a `ds` metros (positivo, delante). Empieza a abrirse
+ * `antes` metros antes y vuelve a su línea después de pasarlo; `izq` y `der` son hasta donde cabe.
+ */
+export function esquiva(l: number, ds: number, o: Obstaculo, izq: number, der: number, antes = 60): number {
+  const lejos = Math.abs(ds) - o.medio - 4;
+  const peso = 1 - sstep(0, ds > 0 ? antes : 32, lejos);
+  if (peso <= 0) return l;
+  const meta = o.paso > 0 ? Math.max(l, Math.min(der, o.max + AIRE_PASO)) : Math.min(l, Math.max(izq, o.min - AIRE_PASO));
+  return l + (meta - l) * peso;
+}

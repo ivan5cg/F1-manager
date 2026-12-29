@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calculaAccidente, danoAccidente, inerciaPercance, piezasAccidente, type DatosAccidente } from "../src/ui/map3d/accidente";
+import { calculaAccidente, danoAccidente, piezasAccidente, type DatosAccidente } from "../src/ui/map3d/accidente";
 import { carGeometry, piezaCoche } from "../src/ui/car3d";
 import { RelojVisual } from "../src/ui/map3d/relojVisual";
 
@@ -93,11 +93,6 @@ test("los alerones sueltos salen de la malla del coche", () => {
     const g = piezaCoche(carGeometry(false), cual), n = g.attributes.position.count;
     assert.ok(n > 60 && n % 3 === 0, `${cual}: ${n}`);
   }
-});
-
-test("la inercia de un trompo empieza y acaba en su sitio", () => {
-  assert.equal(inerciaPercance(60, 0), 0);
-  assert.ok(inerciaPercance(80, 0.45) < 6.5 && inerciaPercance(80, 4) < 0.05);
 });
 
 test("con bandera roja el reloj del dibujo sigue y conserva la hora de los sucesos", () => {
