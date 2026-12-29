@@ -186,7 +186,7 @@ export function avanceSonido(T: TiemposParada, t: number): number {
  * `espera`, lo que tarda en empezar a moverse. Cuatro empujadores apoyados en pontones y eje delantero + un guía delante
  * del morro: caminan al ritmo real de empuje sin deslizarse.
  */
-export function empujadores(t: number, espera: number, lado: number, mueve: boolean): Mecanico[] {
+export function empujadores(t: number, espera: number, lado: number, mueve: boolean, metros = Math.max(0, t - espera) * 2.1): Mecanico[] {
   const r: Mecanico[] = [];
   const puestos: [number, number, RolMecanico][] = [
     [2.35, 1, "empujador"],
@@ -212,6 +212,8 @@ export function empujadores(t: number, espera: number, lado: number, mueve: bool
     const llegando = vAprox > 0.45;
     const v = llegando ? vAprox : mueve ? 2.1 : 0;
     // al empujar miran hacia atrás del coche (Math.PI), ligeramente girados hacia la carrocería donde apoyan las manos
+    // El ciclo de dos pasos cubre 1,44 m. El guía camina hacia atrás.
+    const paso = (s === 0 ? -1 : 1) * metros * (2 * Math.PI / 1.44);
     const giroEmpuje = s === 0 ? Math.PI : Math.PI - s * 0.24;
     r.push({
       x: a,
@@ -220,8 +222,8 @@ export function empujadores(t: number, espera: number, lado: number, mueve: bool
       agachado: false,
       corre: llegando,
       rol,
-      accion: !llegando && mueve ? 1 : !llegando && t > espera - 0.25 ? 0.5 : 0,
-      fase: t * (llegando ? Math.max(6, v * 3.4) : 5.4) + i * 1.4,
+      accion: llegando ? 0 : mueve ? 0.5 + 0.5 * sstep(0, 0.18, metros) : 0.5 * sstep(espera - 0.25, espera, t),
+      fase: (llegando ? t * Math.max(6, v * 3.4) : paso + Math.min(t, espera) * 1.6) + i * 1.4,
       v,
     });
   });
@@ -244,7 +246,8 @@ export function mecanicosGaraje(t: number, lado: number, semilla: number, comple
       agachado: true,
       corre: false,
       rol: "pistola",
-      accion: pulso > 0.72 ? 0.6 : 0,
+      accion: 0.6 * sstep(0.68, 0.90, pulso),
+      flexion: 0.92 + 0.08 * pulso,
       fase: t * 2.2 + semilla,
       v: 0,
     },

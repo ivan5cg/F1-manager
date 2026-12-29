@@ -499,17 +499,56 @@ float cloudS = climaPista.g;
     float aa = clamp(.5 * px, .012, .15);
     float guia = (1. - smoothstep(.055, .055 + aa, abs(vU * 1.1 * vWidth - .18))) * uDetail; // el recuadro de cada plaza lo pone map3d.ts, donde para el coche
     float zona = step(tramo, uBoxes.y);
-    float rodadas = exp(-pow(abs(abs(z)-.83)*3.2,2.)) * (1.-smoothstep(2.,5.,abs(x)));
-    col *= 1. - zona * (.36 + .23*d1.r) * rodadas;
-    // Junta azul entre las dos líneas blancas y marcas de seguridad a los lados de cada puesto.
+    // Las huellas convergen en los bujes y se abren hacia el carril rápido.
     float fondo = vU * 1.1 * vWidth;
+    float pasoBox = max(3.5, 0.49 * uBoxes.z);
+    float giroBox = smoothstep(1.7, pasoBox, abs(x));
+    float carril = z + giroBox * (0.55 + 0.42 * x / pasoBox) * giroBox;
+    float huella = abs(abs(carril) - 0.83);
+    float rodadas = exp(-huella * huella * 13.0) * (1.0 - smoothstep(0.52 * pasoBox, pasoBox, abs(x)));
+    float detalleBox = zona * jk * uDetail;
+    float abrasivo = detalleBox * (0.32 + 0.46 * d1.r) * rodadas;
+    col *= 1.0 - abrasivo;
+    rough -= 0.12 * abrasivo * (1.0 - damp);
+    if (detalleBox > 0.01) {
+      // Losas paralelas a los garajes y gotas de aceite alrededor de la parte trasera.
+      float junta = abs(mod(fondo + 0.65, 2.8) - 1.4);
+      float corte = (1.0 - smoothstep(0.008, 0.014 + aa, junta)) * detalleBox;
+      float semilla = h21(vec2(floor(tramo / uBoxes.z), 5.2));
+      vec2 motor = vec2(x + 1.1 + semilla, z + 0.35 - semilla * 0.7);
+      float mancha = (1.0 - smoothstep(0.25, 0.88, length(motor * vec2(0.7, 1.5))))
+                   * smoothstep(0.33, 0.77, vn(vXZ * 4.7) + 0.24 * (d1.r - 0.5)) * detalleBox;
+      col *= (1.0 - 0.48 * corte) * (1.0 - 0.55 * mancha);
+      rough = max(0.18, rough - 0.36 * mancha);
+      // Canaleta segmentada junto al garaje y tapa de registro en cada puesto.
+      float borde = abs(fondo - (1.10 * vWidth - 0.36));
+      vec2 tapa = vec2(x + 0.32 * uBoxes.z, fondo - (1.10 * vWidth - 1.06));
+      float distTapa = length(tapa);
+      if (borde < 0.32 || distTapa < 0.48) {
+        float rejilla = 1.0 - smoothstep(0.115, 0.125 + aa, borde);
+        float disco = 1.0 - smoothstep(0.235, 0.245 + aa, distTapa);
+        float hierro = max(rejilla, disco) * detalleBox;
+        float fino = 1.0 - smoothstep(0.014, 0.077, px);
+        float ranura = 1.0 - smoothstep(0.012, 0.015 + aa, abs(mod(vV, 0.063) - 0.0315));
+        float interior = 1.0 - smoothstep(0.08, 0.09 + aa, borde);
+        float aro = 1.0 - smoothstep(0.007, 0.010 + aa, abs(distTapa - 0.202));
+        float relieve = 0.5 + 0.5 * sin(104.0 * tapa.x) * sin(104.0 * tapa.y);
+        float hueco = rejilla * interior * mix(0.55, ranura, fino) + disco * (0.68 * aro + 0.24 * relieve * fino);
+        vec3 acero = vec3(0.115, 0.125, 0.13) * (0.85 + 0.3 * d1.r);
+        col = mix(col, acero * (1.0 - 0.91 * hueco) * (1.0 - 0.6 * jx), hierro);
+        metal = 0.48 * hierro;
+        rough = mix(rough, 0.58 - 0.29 * damp, hierro);
+      }
+    }
+    // Junta azul entre las dos líneas blancas y marcas de seguridad a los lados de cada puesto.
     float banda = (1. - smoothstep(.11,.11 + aa,fondo)) * zona * uDetail;
     float distancia = abs(x) - .5 * uBoxes.z;
     float margen = (1. - smoothstep(.52,.52 + aa,abs(distancia))) * smoothstep(.45,.55,fondo)
       * (1. - smoothstep(3.2,3.3,fondo)) * zona * jk * uDetail;
     float franjas = smoothstep(-.25,.25,sin((distancia + fondo) * 13.));
-    col = mix(col,SR(vec3(.09,.49,.68)),banda);
-    col = mix(col,SR(vec3(.94,.95,.93)),max(guia,margen * franjas * .76));
+    float desgastePintura = 1.0 - (0.28 + 0.55 * rodadas) * detalleBox * (1.0 - smoothstep(0.28, 0.48, d1.r));
+    col = mix(col,SR(vec3(.09,.49,.68)),banda * desgastePintura);
+    col = mix(col,SR(vec3(.94,.95,.93)),max(guia,margen * franjas * .76) * desgastePintura);
     rough = mix(rough,mix(.55,.14,damp),guia);
   }
 #elif RMODE == 9

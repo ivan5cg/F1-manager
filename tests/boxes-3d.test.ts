@@ -593,3 +593,19 @@ test("los 9 pit lanes actualizados usan polilínea real (incluido Mónaco invert
   }
   assert.equal(CIRCUITS.singapur.boxes.limite, 80, "singapur debe limitar a 80 km/h (FIA 2025/2026)");
 });
+
+test("3D: el equipo mantiene su talla y ajusta la zancada al avance real al empujar", async () => {
+  const { tallaMecanico } = await import("../src/ui/map3d/mecanico3d");
+  const equipo = (t: number, metros: number) => empujadores(T_ESPERA + t, T_ESPERA, 1, true, metros);
+  const a = equipo(1, 0.6), b = equipo(2, 0.6), paso = equipo(2, 1.32);
+  const tallas = a.map((_, i) => tallaMecanico(12, i));
+  assert.equal(new Set(tallas.map(t => t.y)).size, 5);
+  for (const [i, m] of a.entries()) {
+    assert.equal(tallas[i], tallaMecanico(12, i));
+    assert.equal(m.fase, b[i].fase);
+    const sentido = m.rol === "guia" ? -1 : 1;
+    assert.ok(Math.abs(paso[i].fase - m.fase - sentido * Math.PI) < 1e-6);
+  }
+  assert.equal(equipo(0, 0)[0].accion, 0.5);
+  assert.equal(a[0].accion, 1);
+});
