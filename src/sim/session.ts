@@ -1724,6 +1724,9 @@ export class Session {
     }
     if (this.flag === "red") {
       const race = this._isRace;
+      // La vuelta tras el coche de seguridad cuenta. Si la roja cayó en la última,
+      // cerrar al inicio del paso, antes de cruzar la meta por boxes sin registrar la llegada.
+      if (race && this.redLap >= this.laps) return this.abandon("bandera roja en la última vuelta");
       if (race) { this.suspended += dt; this.redDrive(dt); }
       else this.stepPitQueue(dt);
       this.flagTimer -= dt;
@@ -2184,12 +2187,17 @@ export class Session {
       for (const c of this.cars) if (c.loc === "track" || c.loc === "lane_out" || c.loc === "lane_in") this.toGarage(c);
       return;
     }
-    this.flagTimer = rain ? this.rng.range(600, 900) : this.rng.range(900, 1800);
-    this.log({ kind: "control", text: `🟥 BANDERA ROJA — ${why}. Carrera suspendida: todos despacio al pit-lane, en fila en el fast lane. Se pueden cambiar neumáticos y el morro.`, pause: true, important: true, code: "roja" });
     // un coche de seguridad o una salida en marcha que hubiera quedan anulados
     this.scGo = null;
     this.gridForm = false;
     this.restartHold = false;
+    if (this.redLap >= this.laps) {
+      this.flagTimer = 0;
+      this.log({ kind: "control", text: `🟥 BANDERA ROJA — ${why}. Última vuelta.`, important: true, code: "roja" });
+      return;
+    }
+    this.flagTimer = rain ? this.rng.range(600, 900) : this.rng.range(900, 1800);
+    this.log({ kind: "control", text: `🟥 BANDERA ROJA — ${why}. Carrera suspendida: todos despacio al pit-lane, en fila en el fast lane. Se pueden cambiar neumáticos y el morro.`, pause: true, important: true, code: "roja" });
     // la fila del fast lane, en el orden de carrera: el líder delante, junto a la salida del pit-lane
     const tr = this.track, L = this.L;
     const laneDist = L - tr.pit.entry + tr.pit.exit;

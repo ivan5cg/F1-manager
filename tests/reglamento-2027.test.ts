@@ -657,3 +657,27 @@ test("Bloque 4 · Elementos de Unidad de Potencia por separado (cupos, sanciones
   preparePu(st26, undefined, TEAMS.length * 2, quotaFor(24, 2026), 24);
   assert.equal(st26.pu![0].elements, undefined, "en 2026 se conserva el formato legado");
 });
+
+test("Suzuka: una roja en la última vuelta cierra la sprint o carrera sin otra salida", () => {
+  for (const kind of ["SPRINT", "RACE"] as const) {
+    const { sess: s } = buildSession("suzuka", kind, 2027);
+    s.leaderLap = s.laps - 1;
+    s.greenLeaderLaps = s.leaderLap;
+    const corte = s.laps - 2;
+    for (const [i, c] of s.cars.entries()) {
+      c.loc = "track";
+      c.s = (s.leaderLap + 0.93) * s.L - i * 10;
+      c.cross[corte * s.N] = corte * 100 + i;
+      c.cross[s.leaderLap * s.N] = s.leaderLap * 100 + i;
+      c.fuel = 0.8;
+    }
+    const antes = s.cars.map(c => [c.s, c.fuel]);
+    s.redFlag("prueba de última vuelta", kind === "RACE");
+    s.step();
+    assert.ok(s.finished && s.chequered);
+    assert.equal(s.shortened?.laps, corte);
+    assert.deepEqual(s.cars.map(c => [c.s, c.fuel]), antes);
+    assert.ok(s.results().every(r => r.status === "fin" && r.laps === corte && Number.isFinite(r.time)));
+    assert.equal(s.pointsTable(), null);
+  }
+});
