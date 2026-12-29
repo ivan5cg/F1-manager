@@ -105,6 +105,7 @@ test("resumenSalas en fin de semana: antes de la carrera la sala de prensa es la
   // (PLAN-PADDOCK-GP.md, fase 5: las preguntas de antes de la carrera son ahora las de la zona mixta, después)
   assert.equal(r.prensa.aviso, undefined, "ya no hay preguntas pendientes antes de la carrera");
   assert.equal(r.prensa.urgente, false);
+  assert.ok(barraRapidaHtml(s, "finde").includes("data-qsim"), "la barra del fin de semana deja simular la sesión siguiente");
   assert.match(r.prensa.resumen, /Previa/);
   assert.match(r.garaje.resumen, /Carrera/);
 
@@ -128,6 +129,7 @@ test("tarjetasSalasHtml y barraRapidaHtml incluyen las salas, CTA y botón «⋯
     assert.ok(bar.includes(`data-qsala="${id}"`), `falta botón rápido para ${id}`);
   }
   assert.ok(bar.includes("data-qmore"), "falta el botón «⋯» en la barra rápida");
+  assert.ok(!bar.includes("data-qsim"), "fuera del fin de semana no hay sesión que simular");
 
   // Modo gran premio suelto oculta oficina en la cuadrícula 2D
   const gpS = makeSeason({ gp: { tiempo: "seco" } });

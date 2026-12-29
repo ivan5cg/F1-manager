@@ -880,8 +880,14 @@
   grid-template-columns: 1fr;
   padding-right: 104px;
 }
+.pdk-qbar-wrap.plegada .qbar:has(> .qsim) {
+  grid-template-columns: 1.7fr 1fr;
+}
 .pdk-qbar-wrap.plegada .qbar > button:not(.qcta) {
   display: none;
+}
+.pdk-qbar-wrap.plegada .qbar > button.qsim {
+  display: flex;
 }
 /* Desplegada: la pestaña sube encima de la barra para poder plegarla sin elegir nada. */
 .pdk-qbar-wrap:not(.plegada) .pdk-qbar-tab {

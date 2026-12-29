@@ -40,6 +40,7 @@ import {
   empezarFinDeSemana,
   fijarGuardaSesion,
   lanzarConGuarda,
+  simularConGuarda,
   exportarPartida,
   seasonTeam,
   resultsTable,
@@ -718,12 +719,7 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
   if (next && pending) $("#resume").onclick = () => nav.session(pending.kind, pending);
   else if (next) {
     $("#play").onclick = () => lanzarConGuarda(() => nav.session(next));
-    $("#sim").onclick = () => {
-      const what = isRaceKind(next)
-        ? `¿Simular ${SESSION_NAMES[next].toLowerCase()} sin entrar? El equipo elige la estrategia y lleva a tus pilotos (paradas, neumáticos y lluvia).`
-        : `¿Simular ${SESSION_NAMES[next].toLowerCase()} sin entrar? El equipo lleva el programa de tus pilotos.`;
-      void confirmSheet(what, "Simular").then((ok) => { if (ok) lanzarConGuarda(() => nav.simulate(next)); });
-    };
+    $("#sim").onclick = () => simularConGuarda(next, () => nav.simulate(next));
   }
 }
 

@@ -14,7 +14,7 @@ import { getActiveSlot, exportDue } from "../store";
 import { weekendPkg } from "../tunel";
 import { allTrofeos } from "../../sim/hitos";
 import { seatAt, gpOf } from "../ritual";
-import { Nav, SalaHandle, SalaId, SalaOpciones, USO_A_SALA, empezarFinDeSemana, lanzarConGuarda, ord, sancionesPendientes, seasonTeam } from "./comun";
+import { Nav, SalaHandle, SalaId, SalaOpciones, USO_A_SALA, empezarFinDeSemana, lanzarConGuarda, ord, sancionesPendientes, seasonTeam, simularConGuarda } from "./comun";
 
 export type HubModo = "temporada" | "finde";
 
@@ -306,6 +306,7 @@ export function barraRapidaHtml(s: SeasonState, modo: HubModo, pending: SessionS
   };
   return `<nav class="qbar" aria-label="Barra rápida del paddock">
     <button class="red qcta" data-qcta="${cta.kind}"><span class="qi">${cta.icono}</span><span class="ql">${esc(cta.texto)}</span></button>
+    ${cta.kind === "session" ? `<button class="qsim" data-qsim aria-label="Simular ${esc(cta.texto)}"><span class="qi">⏩</span><span class="ql">Simular</span></button>` : ""}
     ${qbtn("garaje")}
     ${qbtn("oficina")}
     ${qbtn("prensa")}
@@ -335,6 +336,13 @@ export function wireBarraRapida(
       } else if (k === "back") {
         if (s.gp) nav.home(); else nav.season();
       }
+    };
+  }
+  const simBtn = root.querySelector<HTMLButtonElement>("[data-qsim]");
+  if (simBtn) {
+    simBtn.onclick = () => {
+      const next = s.weekend && nextKindOf(s.weekend);
+      if (next) simularConGuarda(next, () => nav.simulate(next));
     };
   }
   root.querySelectorAll<HTMLElement>("[data-qsala]").forEach((b) => (b.onclick = () => {
