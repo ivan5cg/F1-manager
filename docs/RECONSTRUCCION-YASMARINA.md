@@ -85,7 +85,7 @@ No llega al 10 % acordado, así que el eje no se ha tocado y no ha hecho falta r
 
 - El terreno de los tramos se abre sobre las dos bocas del túnel (`abrirHuecos` en `src/ui/editor/conjunto.ts`, con su test). Entre las dos sigue entero, porque el carril va por debajo.
 - El suelo de boxes del juego asomaba a trozos sobre el de la foto antes de los garajes. Con tramos, ahora empieza en ellos.
-- Las superficies dejan libre el ancho del carril. No hay defensas por la derecha entre 5022 y 224 m, ni por la izquierda entre 324 y 470 m, donde van los muros del juego.
+- Las superficies dejan libre el ancho del carril. No hay defensas por la derecha entre 5022 y 224 m, ni por la izquierda entre 324 y 470 m, donde van los muros del juego. Se ha quitado además la barrera Tecpro perpendicular `yasmarina-13/4` (5021 m), que bloqueaba la entrada de boxes y causaba contactos.
 - La entrada se ha pintado como asfalto hasta 18 m del eje. En la foto es más estrecha: parte del carril del juego cae sobre el césped del interior de la curva 16.
 
 ## Pórticos, hotel y gradas

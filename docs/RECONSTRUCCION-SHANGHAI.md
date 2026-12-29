@@ -92,10 +92,8 @@ En metros de vuelta del juego. Los laterales son metros desde el eje, a la derec
 - **Garajes**: el edificio se ve de unos 30 a 340 m; el resto queda bajo la cubierta. Los cajones no se distinguen.
 - **Línea de límite de salida**: 338 m.
 - **Salida**: el carril se junta con el borde de la pista en 435–440 m, y su línea interior sigue pintada sobre la calzada hasta unos 470 m.
-- **En el juego**: la entrada está en 5120 m, la salida en 430 m y los garajes de 5270 a 290 m. El edificio empieza unos 200 m antes que el real y tapa la escapatoria de la última curva. No hay carril de OpenStreetMap.
+- **En el juego**: la polilínea real `env.pit` (22 puntos, de 5128 a 430 m), `FILA_GARAJES` movida a `[5425, 325]` (cambia resultados deterministas con la misma semilla) y `pitLimites: [21, 13]` (líneas FIA en 5404 m y 338 m). Todo el carril queda separado de las defensas medidas de `shanghai-13` y `shanghai-01` (0 contactos en carrera y clasificación).
 - **Salida de la carrera**: la parrilla real acaba en una línea gruesa en 187 m, y hay un pórtico estrecho en 219 m, que será el del semáforo. Cuadra con la distancia oficial: 305,066 km son 56 vueltas de 5,451 km menos 190 m, los que separan la meta de la salida. El juego pone la parrilla antes de 0 m. No se ha tocado.
-
-**Una barrera sin calcar entera**: los neumáticos que separan la pista de la entrada, de 5362 a 5421 m. El carril del juego los cruza y los coches los tocaban en todas las paradas.
 
 ## Pórticos
 
@@ -118,9 +116,9 @@ Los ven todos los jugadores. En la foto hay **ocho**, no seis: también en 1162 
 
 ## Gradas y árboles
 
-**Gradas**: no se han tocado. El juego declara solo la principal, y añade otras por su cuenta. En la foto:
+**Gradas**: salvo la principal, no se han tocado. El juego declara solo la principal, y añade otras por su cuenta. En la foto:
 
-- **Principal**: cubierta blanca, por la izquierda, entre las dos alas del edificio (de 5440 a 385 m). En el juego va de 5250 a 195 m: empieza unos 190 m antes y acaba 190 m antes.
+- **Principal**: cubierta blanca, por la izquierda, entre las dos alas del edificio (de 5440 a 385 m). En el juego va de -10 a 330 m (`grandstands[0]`).
 - **Curvas 1 a 3**: gradas descubiertas a la izquierda, de 430 a 750 m.
 - **Curvas 11 a 13**: tribuna descubierta con dos bloques, por la izquierda, de 3200 a 3450 m. Se reformó para 2026.
 - **Horquilla**: cubiertas blancas redondas, a la izquierda en las dos rectas (4490–4800 y 4880–5100 m).

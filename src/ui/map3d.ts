@@ -2827,7 +2827,9 @@ function* buildWorld() {
     addPitWall(-0.62 * T.PS, (k) => {
       if (rawMix[k] > 0.80) return 0;
       const trasSim = mod(nearS[k] - track.pit.entry + T.L / 2, T.L) - T.L / 2;
-      return trasSim >= 22 && ps[k] > 18 && ps[k] < totL - 22 && distTr[k] > bordePista(k) + Math.max(5.6, 0.62 * W_REAL + 1.6) && lejos(k, -0.62 * T.PS) ? 0.92 : 0;
+      const trasSalida = mod(nearS[k] - (track.pit.entry + T.pitBoxB) + T.L / 2, T.L) - T.L / 2;
+      const margen = T.pitInterior && trasSalida >= -10 ? 0.62 * W_REAL + 0.5 : Math.max(5.6, 0.62 * W_REAL + 1.6);
+      return trasSim >= 22 && ps[k] > 18 && ps[k] < totL - 22 && distTr[k] > bordePista(k) + margen && lejos(k, -0.62 * T.PS) ? 0.92 : 0;
     }, ribbonMat(0xcfd4db, 0, 0));
     // Guardarraíl exterior protegiendo entrada y salida de boxes fuera de la zona de garajes
     addPitWall(0.62 * T.PS, (k) => {
