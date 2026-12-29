@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Amortiguador, Vibracion, velocidadVisual, alcanceCabina } from "../src/ui/map3d/abordo";
+import { Amortiguador, Vibracion, velocidadVisual, alcanceCabina, recorteCabina } from "../src/ui/map3d/abordo";
 
 test("el cuello amortigua la frenada igual a 30 y 120 Hz sin rebasar el objetivo", () => {
   function frenar(hz: number) {
@@ -46,4 +46,18 @@ test("el volante de los rivales se simplifica antes que el torso", () => {
     assert.ok(alcanceCabina(q, false) < 35);
   }
   assert.ok(alcanceCabina(0, true) < alcanceCabina(2, true));
+});
+
+test("el descenso a bordo conserva la profundidad de la pista y el detalle del volante", () => {
+  for (const piloto of [true, false]) {
+    const cerca = piloto ? 0.14 : 0.22;
+    assert.equal(recorteCabina(piloto, -2), cerca);
+    assert.equal(recorteCabina(piloto, 5), cerca);
+    for (const h of [100, 800, 2000]) {
+      const plano = recorteCabina(piloto, h);
+      assert.ok(plano < h / 10);
+      // A 24 bits, una diferencia de un centímetro sigue siendo distinguible.
+      assert.ok(h * h / (plano * (2 ** 24 - 1)) < 0.01);
+    }
+  }
 });

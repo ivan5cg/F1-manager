@@ -15,7 +15,7 @@
 //    (marcas inventadas, BRANDS de livery.ts). La publicidad de pista, puentes y fachadas lleva NOMBRES DE MARCAS REALES
 //    (F1_TRACK_ADS, más abajo), por decisión del proyecto.
 import { enEspejo, rocio, nivelLente, suciedad } from "./map3d/entornoAbordo";
-import { Amortiguador, Vibracion, velocidadVisual, alcanceCabina } from "./map3d/abordo";
+import { Amortiguador, Vibracion, velocidadVisual, alcanceCabina, recorteCabina } from "./map3d/abordo";
 import { ReflejosCercanos, aguaBajoCoche, caudalVisual, humedadCarroceria, particulasEstela } from "./map3d/climaVisual";
 import { apoyoPiano, avanzaRueda, giroGrabado, planoDuelo, recorridoBuje } from "./map3d/dinamicaVisual";
 import { escalaMonoplaza, cotaPeralte, perfilPiano, fraccionBoxes, esGradaOsmValida, alturaMuroPitSintetico } from "./geometriaVisual";
@@ -8285,7 +8285,9 @@ function updateCamera(dt, now) {
     camera.up.set(0, 1, 0);
   }
   const dist = cur.pos.distanceTo(cur.look);
-  camera.near = mode === "piloto" ? 0.14 : (onboard || editorCam?.mode === "abordo") ? 0.22 : Math.max(0.35, dist * 0.04);
+  camera.near = onboard || mode === "piloto" || editorCam?.mode === "abordo"
+    ? recorteCabina(mode === "piloto", camFrom ? cur.pos.y - want.pos.y : 0)
+    : Math.max(0.35, dist * 0.04);
   camera.far = Math.max(dist * 6, Math.min(18000, T.E * 4.5));
   camera.updateProjectionMatrix(); camera.lookAt(cur.look);
   camera.updateMatrixWorld(); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
