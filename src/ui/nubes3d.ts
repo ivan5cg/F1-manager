@@ -82,36 +82,45 @@ export const VOLUMEN_NUBES = `
     float opacidad = 0.0;
     vec3 color = vec3(0.);
     float contraluz = pow(sol, 12.);
-    float calima = 1.0 - smoothstep(.015,.26,d.y);
+    float calima = 1.0 - smoothstep(.014,.22,d.y);
+    float lluvia = smoothstep(.04,.82,tiempo.r);
+    float cobertura = tiempo.g;
+    // Los bancos de lluvia tienen una base más baja y continua.
+    float base = mix(.77,.29,cobertura) - .055*lluvia;
+    float alturaBase = mix(1450.,920.,lluvia);
+    float bordeSol = pow(sol, 38.) * (1.-lluvia);
+    vec3 luzBase = mix(vec3(.64,.74,.91),vec3(.46,.56,.73),lluvia);
     // Integración de delante hacia atrás. La base está a 1,45 km y los
     // cúmulos más densos crecen hasta unos 2,65 km.
     for(int i=0; i<12; ++i) {
       if(i>=pasos || opacidad>.995) break;
       float h = (float(i)+.5)*paso;
-      vec2 mundo = uCam + avance*(1450.0+1200.0*h);
+      vec2 mundo = uCam + avance*(alturaBase+1200.0*h);
       vec3 p = coordNube(mundo,h);
       float masa = ruido(p);
       float fino = detalle(p);
-      float cobertura = tiempo.g;
-      float base = mix(.735,.28,cobertura);
       float perfil = .16*exp(-h*17.) + .31*h*h;
-      float forma = masa + .42*(fino-.5);
+      // El detalle erosiona más los bordes que el núcleo de los cúmulos.
+      float forma = masa + (.51-.25*masa)*(fino-.5);
       float densidad = smoothstep(-.075,.135,forma-base-perfil);
       if(densidad<=.001) continue;
       float sombra = ruido(p+luz);
       if(pasos>=8) sombra += .34*(detalle(p+luz)-.5);
       float espesor = smoothstep(-.07,.15,sombra-base-perfil-.065-.09*h);
-      float iluminacion = .36 + .36*h + .55*(1.-espesor);
-      vec3 tono = uCloudCol * iluminacion * mix(vec3(.8,.87,1.),vec3(1.),h);
-      tono += uSunCol * (.13 + .65*contraluz) * (1.-espesor) * (1.0-.5*densidad);
-      tono *= 1.0-.57*tiempo.r;
+      float claro = 1.-espesor;
+      float iluminacion = .41 + .49*h + .61*claro;
+      vec3 tono = uCloudCol * iluminacion * mix(luzBase,vec3(1.),smoothstep(.0,.68,h+.24*claro));
+      // La luz atraviesa los bordes finos. La masa opaca queda en sombra.
+      float ribete = claro * (1.-.7*densidad);
+      tono += uSunCol * ((.16 + .57*contraluz)*ribete + 1.35*bordeSol*ribete*ribete);
+      tono *= 1.0-.48*tiempo.r;
       tono += vec3(.68,.75,1.)*uFlash*.54;
       float alfa = 1.0-exp(-densidad*paso*5.6/max(.42,pendiente));
       float peso = (1.-opacidad)*alfa;
       color += peso*tono;
       opacidad += peso;
     }
-    color = mix(color, uHor*opacidad, calima*.76);
+    color = mix(color, uHor*opacidad, calima*.65);
     return vec4(color,opacidad)*smoothstep(0.,.068,d.y);
   }
 `;
