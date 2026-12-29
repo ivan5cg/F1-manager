@@ -1,17 +1,17 @@
 // Fin de temporada y paso a la siguiente: lo que ha pasado, tus pilotos (renovar o cambiar) y el
 // mercado de los demás (career.ts).
-import { BASE_TEAMS, BASE_TEAMS_2027, ATR_2026, MARKET, MARKET_2027, DRIVERS, TEAMS, CALENDARS, CALENDARIO_2027, CIRCUITS, calendarOf, gridOf, who, atrPlan, devContext, baseTeamsOf, marketOf } from "./data";
+import { BASE_TEAMS, BASE_TEAMS_2027, ATR_2026, MARKET, MARKET_2027, DRIVERS, TEAMS, CALENDARS, CALENDARIO_2027, CIRCUITS, calendarOf, gridOf, who, atrPlan, devContext, baseTeamsOf, marketOf, dineroDelAno } from "./data";
 import { $, esc, setBack, sheet } from "./common";
 import type { SeasonState, SeatSwap } from "../sim/season";
 import { driverStandings, teamStandings, pointsFor, RACE_POINTS, SPRINT_POINTS } from "../sim/season";
-import { devLeft, atrAt, atrPercent, lastAeroPeriodRound, AERO_BANDS, splitAt, aeroPeriodOf, aduoMult, isWorks } from "../sim/development";
+import { devLeft, gastar, atrAt, atrPercent, lastAeroPeriodRound, splitAt, aeroPeriodOf, aduoMult, isWorks } from "../sim/development";
 import { MORAL0, moralOf, moralLabel, wantsRenew, primaRenovacion, expectedPos, carRank } from "../sim/morale";
 import { recordExtras } from "../sim/hitos";
 import { seatAt, gpOf, galaOf } from "./ritual";
-import { offSeason, initialContracts, rating, ageOf, SeasonRecord, MAX_AGE, salaryFor, clauseFor, midSeason, SeatNow, WinterPlan, DEFAULT_WINTER, developPlayerWinter, normalizeGridScale, academyAffinity, driverWillingness, signingCost, projectionLabel } from "../sim/career";
+import { offSeason, initialContracts, rating, ageOf, SeasonRecord, MAX_AGE, salaryFor, clauseFor, midSeason, SeatNow, WinterPlan, DEFAULT_WINTER, ENFOQUES_INVIERNO, type EnfoqueInvierno, developPlayerWinter, normalizeGridScale, academyAffinity, driverWillingness, signingCost, projectionLabel } from "../sim/career";
 import { clamp, Rng } from "../sim/rng";
 import { publicDriver, trueTech, NEW_TEAM, PLAYER_TEAM_ID, clauseOf, buildGrid, carryCocheDe, type CustomTeam } from "../sim/market";
-import { saveSeason } from "./store";
+import { AERO_S } from "./devPanel";
 import type { DriverDef, TeamDef } from "../sim/session";
 import { tanteosVivos, ordenarCandidatos, factorClausulaTanteo, type CandidatoMercado } from "../paddock/mercado";
 import { yearOf, ajustaCalendario2027, historyPanel, newsPanel, swapsPanel } from "./temporadaMeta";
@@ -167,6 +167,11 @@ const acadNameOf = (s: SeasonState, teamId: string | undefined): string => {
 /** La temporada siguiente, con tus decisiones sobre tus pilotos. */
 /** Cambios de personal entre temporadas en «crear equipo»: jefe de equipo, director técnico y motor. */
 export interface StaffChoice { jefe: string; tecnico: string; motor: string }
+/** El invierno en una decisión: las cuatro opciones y su plan de trabajo. */
+const enfoqueHtml = (sel: EnfoqueInvierno) => `<div class="foco">${(Object.keys(ENFOQUES_INVIERNO) as EnfoqueInvierno[]).map((f) => `<button type="button" data-enfoque="${f}" class="${f === sel ? "on" : ""}"><b>${ENFOQUES_INVIERNO[f].icono} ${ENFOQUES_INVIERNO[f].nombre}</b><span>${ENFOQUES_INVIERNO[f].que}</span></button>`).join("")}</div>`;
+const wireEnfoque = (alElegir: (f: EnfoqueInvierno) => void) => document.querySelectorAll<HTMLButtonElement>("[data-enfoque]").forEach((b) => (b.onclick = () => alElegir(b.dataset.enfoque as EnfoqueInvierno)));
+const planInvierno = (f: EnfoqueInvierno): WinterPlan => ({ aeroSplit: [...DEFAULT_WINTER.aeroSplit], factoryFocus: [...ENFOQUES_INVIERNO[f].reparto] });
+
 /** Lo que pide de más un piloto tuyo al que se le acaba el contrato para renovar (M), según su moral. */
 function primaDe(s: SeasonState, d: DriverDef, contracts: Record<string, number>, sal: Record<string, number>): number {
   const y = yearOf(s);
@@ -288,6 +293,7 @@ export function buildNextSeason(s: SeasonState, choices: { keep: boolean; sign?:
   for (const [nombre, r] of vivos) { const f = factorClausulaTanteo(r); if (f < 1) clauseFactor[nombre] = f; }
   const myId = s.equipo ? PLAYER_TEAM_ID : s.playerTeam;
   const perfByDriver = s.rounds.length ? perfByDriverOf(s, fin) : undefined;
+  const dineroK = dineroDelAno(s);
   const out = offSeason({
     year: y, seed: s.seed, final: fin, base: ai, meanAgarre, meanPotencia, atrByTeam, pool: pool0, contracts, salaries,
     mine: mine.map((d, i) => ({ d, keep: choices[i]?.keep ?? true, sign: choices[i]?.sign })),
@@ -296,6 +302,7 @@ export function buildNextSeason(s: SeasonState, choices: { keep: boolean; sign?:
     perfByDriver,
     academySponsors: opts.academySponsors,
     academyDrop: opts.academyDrop,
+    dineroK,
   });
 
   // Desarrollo invernal del coche del jugador (100 % orgánico desde cómo acabó su coche + plan invernal elegido)
@@ -308,10 +315,10 @@ export function buildNextSeason(s: SeasonState, choices: { keep: boolean; sign?:
   };
   const myAtrW = atrByTeam[myId] ?? 95;
   const devK = devContext(s).realK;
-  const wRes = developPlayerWinter(myFin, fin, myAtrW, winterPlan, s.seed, y, devK);
+  const wRes = developPlayerWinter(myFin, fin, myAtrW, winterPlan, s.seed, y, devK, dineroK && { k: dineroK[myId] ?? 1, futuro: (s.dev?.aero?.pkgs ?? []).reduce((a, p) => a + (p.futuro ?? 0), 0) });
   const myNextCar: TeamDef = { ...wRes.team, pilotos: out.mine };
 
-  const sec = (x: number) => `${x >= 0 ? "−" : "+"}${Math.abs(x * 0.98).toFixed(2).replace(".", ",")} s`;
+  const sec = (x: number) => `${x >= 0 ? "−" : "+"}${Math.abs(x * AERO_S).toFixed(2).replace(".", ",")} s`;
   const winterNews: string[] = [
     `🏭 Desarrollo de invierno ${y} (ATR ${myAtrW} %): túnel ${sec(wRes.summary.aero)}/vuelta, motor −${(wRes.summary.motor * 0.22).toFixed(2).replace(".", ",")} s/vuelta${wRes.summary.energiaCut > 0.004 ? `, eficiencia ERS +${Math.round(wRes.summary.energiaCut * 100)} %` : ""}${wRes.summary.fiabCut > 0.01 ? `, fiabilidad −${Math.round(wRes.summary.fiabCut * 100)} %` : ""}${wRes.summary.aireSucioCut > 0.004 ? `, estela −${Math.round(wRes.summary.aireSucioCut * 100)} %` : ""}.`,
   ];
@@ -354,10 +361,6 @@ export function buildNextSeason(s: SeasonState, choices: { keep: boolean; sign?:
     }
   }
 
-  const standPrev = teamStandings(s, fin);
-  const myRankPrev = Math.max(0, standPrev.findIndex((x) => x.team.id === s.playerTeam));
-  const prizeM = Math.round(8 * (1 - myRankPrev / Math.max(1, standPrev.length - 1)));
-  if (prizeM > 0) winterNews.push(`💰 Ingresos de cierre ${y - 1}: +${prizeM} M por constructores (${myRankPrev + 1}.º).`);
   // renovar a un piloto que no está a gusto sale más caro; dejar en la calle a uno al que le aseguraste seguir, se paga
   const primas = mine.map((d, i) => ((choices[i]?.keep ?? true) ? primaDe(s, d, contracts, salaries) : 0));
   const primaM = Math.round(primas.reduce((a, b) => a + b, 0) * 10) / 10;
@@ -374,8 +377,8 @@ export function buildNextSeason(s: SeasonState, choices: { keep: boolean; sign?:
     history: [...(s.history ?? []), rec],
     // el reparto ATR del año que viene sale de la clasificación de constructores de este
     atrOrder: teamStandings(s, fin).map((x) => x.team.id),
-    // premios de constructores (+8..0 M), menos cláusulas, primas de renovación y multas (los patrocinadores pagan tras cada carrera)
-    devBonus: Math.round((prizeM - out.cost - primaM - rookieFine) * 10) / 10,
+    // lo que cuesta el invierno: cláusulas, primas de renovación y multas (los premios se cobran tras cada carrera)
+    devBonus: Math.round((-out.cost - primaM - rookieFine) * 10) / 10 || 0,
     // la moral vuelve a medias hacia lo normal en invierno; las rivalidades se enfrían, pero no se olvidan
     ...(s.moral ? { moral: Object.fromEntries(Object.entries(s.moral).map(([n, m]) => [n, Math.round((MORAL0 + (m - MORAL0) * 0.5 - (plantados.length && mine.some((d) => d.nombre === n) ? 6 : 0)) * 10) / 10])) } : {}),
     ...(s.hitos ? { hitos: s.hitos } : {}),
@@ -604,43 +607,17 @@ export function offSeasonScreen(s: SeasonState, onDone: (next: SeasonState) => v
   // desarrollo de invierno (entre la última carrera de este año y el test de pretemporada del siguiente)
   const myFin = fin.find((t) => t.id === myId)!;
   const races = calendarOf(s).length;
-  const lastPer = aeroPeriodOf(Math.max(0, races - 1), races);
-  const initSp = s.dev?.aero ? splitAt(s.dev.aero, lastPer) : DEFAULT_WINTER.aeroSplit;
-  const winter: WinterPlan = {
-    aeroSplit: [initSp[0], initSp[1], initSp[2], initSp[3]],
-    factoryFocus: [...DEFAULT_WINTER.factoryFocus],
-  };
+  let enfoque: EnfoqueInvierno = "equilibrado";
   const topPot = Math.max(...fin.map((t) => t.potencia));
   const aduoK = aduoMult(myFin.potencia, topPot, isWorks(myFin));
   const myAtrW = atrAt(atrPlan(s), myId, lastAeroPeriodRound(races));
-  const pctW = (x: number) => `${Math.round(x * 100)} %`;
-  const FACT_AREAS = [
-    { name: "Chasis, estela y neumáticos", what: `agarre base, estabilidad en aire sucio (×${(myFin.aireSucio ?? 1).toFixed(2).replace(".", ",")}) y desgaste (×${myFin.desgaste.toFixed(2).replace(".", ",")})` },
-    { name: "Unidad de potencia y ERS", what: `potencia y despliegue energético en carrera (×${(myFin.energia ?? 1).toFixed(2).replace(".", ",")})${aduoK > 1.01 ? ` · ADUO ×${aduoK.toFixed(2).replace(".", ",")}` : ""}` },
-    { name: "Fiabilidad", what: `reducir averías (actual ×${myFin.fiabilidad.toFixed(2).replace(".", ",")})` },
-  ];
   const winterPanel = () => {
-    const cv = myFin.curvas ?? [0, 0, 0];
-    const fmtC = (x: number) => `${x >= 0 ? "+" : "−"}${Math.abs(x).toFixed(2).replace(".", ",")}`;
-    return `<div class="panel"><div class="hd"><span class="t">Desarrollo de invierno (${y} → ${y + 1})</span><span class="small">ATR ${myAtrW} %</span></div><div class="bd">
-      <div class="small dim" style="margin-bottom:6px">Todo lo ganado este año se conserva, y el invierno es cuando más cambian los coches: el nuevo suele dar un paso grande (más que todo un año de evoluciones), a veces un acierto enorme y, alguna vez, no mejora o sale algo peor. Reparte el trabajo de fábrica entre la última carrera de ${y} y los test de pretemporada de ${y + 1} en Barcelona. Carácter actual: lenta ${fmtC(cv[0])} · media ${fmtC(cv[1])} · rápida ${fmtC(cv[2])} · resistencia ${fmtC(myFin.resistencia)}.</div>
-      <div class="small" style="font-weight:700;margin:6px 0 4px">Túnel de viento invernal</div>
-      ${AERO_BANDS.map((b, i) => `<div class="tunrow"><div><b>${b.name}</b> <span class="mono">${pctW(winter.aeroSplit[i])}</span><br><span class="small dim">${b.what}</span></div>
-        <div class="seg"><button data-wa="${i}" data-d="-1"${winter.aeroSplit[i] > 0.001 ? "" : " disabled"}>−</button><button data-wa="${i}" data-d="1"${winter.aeroSplit[i] < 0.999 ? "" : " disabled"}>+</button></div></div>`).join("")}
-      <div class="small" style="font-weight:700;margin:8px 0 4px;padding-top:6px;border-top:1px solid rgba(255,255,255,.08)">Enfoque de fábrica en invierno</div>
-      ${FACT_AREAS.map((f, i) => `<div class="tunrow"><div><b>${f.name}</b> <span class="mono">${pctW(winter.factoryFocus[i])}</span><br><span class="small dim">${f.what}</span></div>
-        <div class="seg"><button data-wf="${i}" data-d="-1"${winter.factoryFocus[i] > 0.051 ? "" : " disabled"}>−</button><button data-wf="${i}" data-d="1"${winter.factoryFocus[i] < 0.899 ? "" : " disabled"}>+</button></div></div>`).join("")}
+    const rinde = dineroDelAno(s)?.[myId] ?? 1, pct = Math.round((rinde - 1) * 100);
+    const futuro = (s.dev?.aero?.pkgs ?? []).some((p) => p.futuro);
+    return `<div class="panel"><div class="hd"><span class="t">El coche de ${y + 1}</span><span class="small">ATR ${myAtrW} %</span></div><div class="bd">
+      ${enfoqueHtml(enfoque)}
+      <div class="small dim">Lo ganado este año se conserva, y el invierno es cuando más cambian los coches: casi siempre un paso grande y, alguna vez, uno en falso.${Math.abs(pct) >= 3 ? ` Con el dinero de este año, el paso será <b class="${pct > 0 ? "green" : "redt"}">un ${Math.abs(pct)} % ${pct > 0 ? "mayor" : "menor"}</b> de lo normal.` : ""}${futuro ? " Además, llevas adelantado trabajo de esta temporada." : ""}${aduoK > 1.01 ? ` Tu motor va por detrás y la FIA le deja mejorar más (ADUO ×${aduoK.toFixed(2).replace(".", ",")}).` : ""}</div>
     </div></div>`;
-  };
-  const shiftVec = (arr: number[], i: number, delta: number, minV = 0) => {
-    const take = Math.max(minV - arr[i], Math.min(delta, 1 - minV * (arr.length - 1) - arr[i]));
-    if (Math.abs(take) < 1e-6) return;
-    arr[i] += take;
-    const others = arr.map((x, k) => (k === i ? 0 : Math.max(0, x - minV)));
-    const sum = others.reduce((x, y) => x + y, 0);
-    for (let k = 0; k < arr.length; k++) if (k !== i) arr[k] = sum > 1e-9 ? Math.max(minV, arr[k] - (take * others[k]) / sum) : (1 - arr[i]) / (arr.length - 1);
-    const tot = arr.reduce((x, y) => x + y, 0);
-    for (let k = 0; k < arr.length; k++) arr[k] = Math.round((arr[k] / tot) * 1000) / 1000;
   };
   const staffPanel = () => {
     if (!staff) return "";
@@ -675,7 +652,7 @@ export function offSeasonScreen(s: SeasonState, onDone: (next: SeasonState) => v
   };
   const render = () => {
     const clausesTotal = choices.reduce((acc, c, i) => acc + (c.keep ? primaDe(s, mine[i], contracts, sal) : swapCost(s, mine[i], c.sign, contracts, sal, ai, fullPool)), 0) + (staff ? staffCost(s, staff) : 0);
-    const overDev = s.dev ? (s.dev.budget - clausesTotal) < 10 : clausesTotal > 35;
+    const overDev = s.dev ? clausesTotal > 30 : clausesTotal > 35;
     const mkNow = marketOf(s);
     const customOverCap = (() => {
       if (!s.equipo || !staff) return false;
@@ -726,11 +703,10 @@ export function offSeasonScreen(s: SeasonState, onDone: (next: SeasonState) => v
       if (sel?.value) { academySponsors.add(sel.value); render(); }
     };
     document.querySelectorAll<HTMLSelectElement>("[data-staff]").forEach((el) => (el.onchange = () => { if (staff) { staff[el.dataset.staff as keyof StaffChoice] = el.value; render(); } }));
-    document.querySelectorAll<HTMLButtonElement>("[data-wa]").forEach((b) => (b.onclick = () => { shiftVec(winter.aeroSplit, Number(b.dataset.wa), Number(b.dataset.d) * 0.1, 0); render(); }));
-    document.querySelectorAll<HTMLButtonElement>("[data-wf]").forEach((b) => (b.onclick = () => { shiftVec(winter.factoryFocus, Number(b.dataset.wf), Number(b.dataset.d) * 0.1, 0.05); render(); }));
+    wireEnfoque((f) => { enfoque = f; render(); });
     $("#go").onclick = () => onDone(buildNextSeason(s, choices, {
       ...(staff ? { staff } : {}),
-      winter,
+      winter: planInvierno(enfoque),
       ...(academySponsors.size ? { academySponsors: [...academySponsors] } : {}),
       ...(academyDrop.size ? { academyDrop: [...academyDrop] } : {}),
     }));
@@ -790,7 +766,7 @@ export function buildInitial2027Season(playerTeam: string, seed: number, calPref
   const rawGrid = base27.map((t) => (t.id === myFin.id ? myNextCar : aiClosed.find((b) => b.id === t.id)!));
   const grid = normalizeGridScale(rawGrid, meanAgarre, meanPotencia, meanResistencia);
 
-  const sec = (x: number) => `${x >= 0 ? "−" : "+"}${Math.abs(x * 0.98).toFixed(2).replace(".", ",")} s`;
+  const sec = (x: number) => `${x >= 0 ? "−" : "+"}${Math.abs(x * AERO_S).toFixed(2).replace(".", ",")} s`;
   const winterNews: string[] = [
     `🏭 Invierno 2026 → 2027 (${myFin.nombre}, ATR ${myAtrW} %): túnel ${sec(wRes.summary.aero)}/vuelta, motor −${(wRes.summary.motor * 0.22).toFixed(2).replace(".", ",")} s/vuelta${wRes.summary.energiaCut > 0.004 ? `, eficiencia ERS +${Math.round(wRes.summary.energiaCut * 100)} %` : ""}${wRes.summary.fiabCut > 0.01 ? `, fiabilidad −${Math.round(wRes.summary.fiabCut * 100)} %` : ""}${wRes.summary.aireSucioCut > 0.004 ? `, estela −${Math.round(wRes.summary.aireSucioCut * 100)} %` : ""}.`,
     "⚖️ Reglamento 2027 en vigor: reparto 58 % ICE / 42 % ERS (420/300 kW), cosecha 375 kW, recorte de suelo/alerón trasero y carreras a 290 km.",
@@ -905,28 +881,7 @@ export function initialWinter2027Screen(
   const myAtrW = atrPercent(Math.max(0, pos26 - 1), ATR_2026.length);
   const topPot = Math.max(...base27.map((t) => t.potencia));
   const aduoK = aduoMult(myFin.potencia, topPot, isWorks(myFin));
-  const winter: WinterPlan = {
-    aeroSplit: [...DEFAULT_WINTER.aeroSplit],
-    factoryFocus: [...DEFAULT_WINTER.factoryFocus],
-  };
-  const pctW = (x: number) => `${Math.round(x * 100)} %`;
-  const fmtC = (x: number) => `${x >= 0 ? "+" : "−"}${Math.abs(x).toFixed(2).replace(".", ",")}`;
-  const shiftVec = (arr: number[], i: number, delta: number, minV = 0) => {
-    const take = Math.max(minV - arr[i], Math.min(delta, 1 - minV * (arr.length - 1) - arr[i]));
-    if (Math.abs(take) < 1e-6) return;
-    arr[i] += take;
-    const others = arr.map((x, k) => (k === i ? 0 : Math.max(0, x - minV)));
-    const sum = others.reduce((x, y) => x + y, 0);
-    for (let k = 0; k < arr.length; k++) if (k !== i) arr[k] = sum > 1e-9 ? Math.max(minV, arr[k] - (take * others[k]) / sum) : (1 - arr[i]) / (arr.length - 1);
-    const tot = arr.reduce((x, y) => x + y, 0);
-    for (let k = 0; k < arr.length; k++) arr[k] = Math.round((arr[k] / tot) * 1000) / 1000;
-  };
-  const FACT_AREAS = [
-    { name: "Chasis, estela y neumáticos", what: `agarre base, aire sucio (×${(myFin.aireSucio ?? 1).toFixed(2).replace(".", ",")}) y desgaste (×${myFin.desgaste.toFixed(2).replace(".", ",")})` },
-    { name: "Unidad de potencia y ERS", what: `ICE ${fmtC(myFin.potencia)} / ERS ${fmtC(myFin.potenciaErs ?? myFin.potencia)} y eficiencia carrera (×${(myFin.energia ?? 1).toFixed(2).replace(".", ",")})${aduoK > 1.01 ? ` · ADUO ×${aduoK.toFixed(2).replace(".", ",")}` : ""}` },
-    { name: "Fiabilidad", what: `reducir averías (actual ×${myFin.fiabilidad.toFixed(2).replace(".", ",")})` },
-  ];
-  const cv = myFin.curvas ?? [0, 0, 0];
+  let enfoque: EnfoqueInvierno = "equilibrado";
 
   const render = () => {
     app().innerHTML = `<div style="padding-bottom:16px">
@@ -936,21 +891,15 @@ export function initialWinter2027Screen(
         <div class="small dim" style="margin-top:6px">Reglamento 2027: reparto de potencia 58 % ICE / 42 % ERS (420/300 kW), cosecha 375 kW, recorte en borde del suelo y alerón trasero (más exigente en curva rápida) y carreras a 290 km.</div>
       </div></div>
       <div class="panel"><div class="hd"><span class="t">Plan de desarrollo de invierno (2026 → 2027)</span><span class="small">ATR ${myAtrW} %</span></div><div class="bd">
-        <div class="small dim" style="margin-bottom:6px">Base real al cierre de 2026: agarre ${fmtC(myFin.agarre)} (lenta ${fmtC(cv[0])} · media ${fmtC(cv[1])} · rápida ${fmtC(cv[2])}) · drag ${fmtC(myFin.resistencia)} % · ICE ${fmtC(myFin.potencia)} · ERS ${fmtC(myFin.potenciaErs ?? myFin.potencia)}.</div>
-        <div class="small" style="font-weight:700;margin:6px 0 4px">Túnel de viento invernal</div>
-        ${AERO_BANDS.map((b, i) => `<div class="tunrow"><div><b>${b.name}</b> <span class="mono">${pctW(winter.aeroSplit[i])}</span><br><span class="small dim">${b.what}</span></div>
-          <div class="seg"><button data-wa="${i}" data-d="-1"${winter.aeroSplit[i] > 0.001 ? "" : " disabled"}>−</button><button data-wa="${i}" data-d="1"${winter.aeroSplit[i] < 0.999 ? "" : " disabled"}>+</button></div></div>`).join("")}
-        <div class="small" style="font-weight:700;margin:8px 0 4px;padding-top:6px;border-top:1px solid rgba(255,255,255,.08)">Enfoque de fábrica en invierno</div>
-        ${FACT_AREAS.map((f, i) => `<div class="tunrow"><div><b>${f.name}</b> <span class="mono">${pctW(winter.factoryFocus[i])}</span><br><span class="small dim">${f.what}</span></div>
-          <div class="seg"><button data-wf="${i}" data-d="-1"${winter.factoryFocus[i] > 0.051 ? "" : " disabled"}>−</button><button data-wf="${i}" data-d="1"${winter.factoryFocus[i] < 0.899 ? "" : " disabled"}>+</button></div></div>`).join("")}
+        ${enfoqueHtml(enfoque)}
+        ${aduoK > 1.01 ? `<div class="small dim">Tu motor va por detrás y la FIA le deja mejorar más (ADUO ×${aduoK.toFixed(2).replace(".", ",")}).</div>` : ""}
       </div></div>
       <div class="sticky-cta"><button class="red big-cta" id="go">Construir coche 2027 y empezar</button></div>
     </div>`;
     setBack(onBack);
     $("#back").onclick = onBack;
-    document.querySelectorAll<HTMLButtonElement>("[data-wa]").forEach((b) => (b.onclick = () => { shiftVec(winter.aeroSplit, Number(b.dataset.wa), Number(b.dataset.d) * 0.1, 0); render(); }));
-    document.querySelectorAll<HTMLButtonElement>("[data-wf]").forEach((b) => (b.onclick = () => { shiftVec(winter.factoryFocus, Number(b.dataset.wf), Number(b.dataset.d) * 0.1, 0.05); render(); }));
-    $("#go").onclick = () => onDone(buildInitial2027Season(myFin.id, seed, calPref, winter));
+    wireEnfoque((f) => { enfoque = f; render(); });
+    $("#go").onclick = () => onDone(buildInitial2027Season(myFin.id, seed, calPref, planInvierno(enfoque)));
     window.scrollTo(0, 0);
   };
   render();
@@ -1088,7 +1037,7 @@ export function swapSheet(s: SeasonState, onDone: (news: string) => void) {
       if (!o.w.willing) return;
       const out = mine[pick];
       const cost = midSwapCost(s, out.d, o.d, o.team?.teamId ?? null);
-      if (s.dev) s.dev.budget = Math.round((s.dev.budget - cost) * 10) / 10;
+      if (s.dev) gastar(s.dev, cost);
       let rest = poolOf(s, taken).filter((d) => d.abrev !== o.d.abrev);
       const swaps: SeatSwap[] = [{ round: s.round, seat: out.seat, in: o.d, out: out.d, why: "fichaje" }];
       let txt = `✍️ Fichas a ${o.d.nombre}${o.team ? ` de ${o.team.team}` : ""} en lugar de ${out.d.nombre} (${cost} M).`;

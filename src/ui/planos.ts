@@ -156,7 +156,7 @@ function devStates(d: DevState, round: number): { st: Record<DevArea, St>; when:
   const st: Record<DevArea, St> = { aero: "", motor: "", fiab: "" };
   const when: Partial<Record<DevArea, number>> = {};
   // con el túnel de viento, los paquetes aerodinámicos montados (o el que se prueba ese fin de semana) cuentan como piezas
-  const pk = (d.aero?.pkgs ?? []).filter((p) => p.montar !== false).map((p) => ({ area: "aero" as DevArea, ready: p.ready }));
+  const pk = (d.aero?.pkgs ?? []).filter((p) => p.montar !== false).flatMap((p) => (["aero", ...(p.motor ? ["motor"] : []), ...((p.fiab ?? 0) >= 0.05 ? ["fiab"] : [])] as DevArea[]).map((area) => ({ area, ready: p.ready })));
   for (const p of [...d.parts, ...pk]) {
     if (p.ready <= round) st[p.area] = "on";
     else { if (st[p.area] !== "on") st[p.area] = "wait"; when[p.area] = Math.min(when[p.area] ?? 99, p.ready); }

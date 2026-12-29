@@ -10,7 +10,7 @@
 //
 // Va comprobando lo que no debería pasar nunca (pilotos repetidos, puntos que no cuadran, valores sin sentido...) y lo
 // apunta en `problems`; el resto se guarda en `seasons` para el informe (scripts/partidas.ts).
-import { TEAMS, DRIVERS, CIRCUITS, MARKET, BASE_TEAMS, CALENDARS, getTrack, useSeason, gridOf, devContext, devBonuses, ensureAeroPkgs, myAtr, circuitOf, calendarOf, myTeamId } from "../src/ui/data";
+import { TEAMS, DRIVERS, CIRCUITS, MARKET, BASE_TEAMS, CALENDARS, getTrack, useSeason, gridOf, devContext, ensureAeroPkgs, iniciarDesarrollo, dineroDelAno, circuitOf, calendarOf, myTeamId } from "../src/ui/data";
 import { buildNextSeason, applyMidSeason, yearOf, seasonRecord } from "../src/ui/nextSeason";
 import { settlePkg } from "../src/ui/tunel";
 import { syncMood } from "../src/ui/vestuario";
@@ -19,13 +19,14 @@ import { seatAt, gpOf } from "../src/ui/ritual";
 import { Weekend, newWeekend, newPreseasonWeekend, preparePu } from "../src/sim/weekend";
 import { isRaceKind, type ResultRow, type SessionKind, type TeamDef, type DriverDef } from "../src/sim/session";
 import { driverStandings, teamStandings, pointsFor, RACE_POINTS, SPRINT_POINTS, type SeasonState } from "../src/sim/season";
-import { newDev, newAeroPlan, devLeft, orderPart, atrMult, carLevel, type DevArea, type DevSize } from "../src/sim/development";
+import { devLeft, carLevel } from "../src/sim/development";
 import { moraleAfterRace, rivalsAfterRace, expectedPos, carRank, wantsRenew, moralOf } from "../src/sim/morale";
 import { hitosAfterRace } from "../src/sim/hitos";
 import { quotaFor } from "../src/sim/powerunit";
 import { rating, ageOf, initialContracts, MAX_AGE } from "../src/sim/career";
 import { costOf, PLAYER_TEAM_ID, priceOf, type CustomTeam } from "../src/sim/market";
 import { Rng } from "../src/sim/rng";
+import type { Foco } from "../src/sim/economia";
 
 export type RaceMode = "real" | "rapida";
 
@@ -39,8 +40,10 @@ export interface CareerOptions {
   spec?: CustomTeam;
   /** Simular el test de pretemporada de 8 h (si no, se salta, como el botón «Saltar al GP 1»). */
   preseason?: boolean;
-  /** Pedir piezas de motor y fiabilidad con el presupuesto (si no, el jugador no toca el desarrollo). */
-  develop?: boolean;
+  /** En qué se trabaja todo el año (economia.ts); si no, en el coche. */
+  foco?: Foco;
+  /** Carreras rápidas: lo que el jugador le saca de más al coche (en la escala de fastRace; 0,006 son unos cuatro puestos). */
+  mano?: number;
   calendar?: "corta" | "completa";
   /** Solo las primeras carreras del calendario (para pruebas cortas). */
   rounds?: number;
@@ -84,6 +87,8 @@ export interface SeasonLog {
   devBonus: number;
   devLeftStart: number;
   devLeftEnd: number;
+  /** Lo que rindió el dinero del año (1, lo normal). */
+  dinero: number;
   parts: { area: string; size: number; ordered: number; ready: number; expect: number; real: number }[];
   aeroPkgs: { period: number; ready: number; expect: number; real: number; medido?: number; montar?: boolean }[];
   /** Objetivos de la directiva y temporadas seguidas sin cumplirlos (solo en las partidas de antes de quitarla). */
@@ -183,9 +188,8 @@ export function runCareer(o: CareerOptions): CareerResult {
   for (let k = 0; k < o.seasons; k++) {
     const Y = yearOf(s);
     // ---- temporada nueva (main.ts: newSeason)
-    s.dev = newDev(devContext(s).left);
-    if (s.devBonus) s.dev.budget = Math.max(15, s.dev.budget + s.devBonus);
-    s.dev.aero = newAeroPlan(s.dev.budget);
+    iniciarDesarrollo(s);
+    if (o.foco) s.dev!.eco!.foco[0] = o.foco;
     useSeason(s);
     // ---- pantalla de temporada (hubs.ts: seasonScreen)
     const expect = expectedPos(carRank(gridOf(s, 0).teams, s.playerTeam));
@@ -206,7 +210,7 @@ export function runCareer(o: CareerOptions): CareerResult {
     const sl: Partial<SeasonLog> = {
       year: Y, playerTeam: s.playerTeam, teamName: TEAMS.find((t) => t.id === s.playerTeam)?.nombre ?? "?", calendar: calIds,
       sprints: calIds.filter((id) => circuitOf(s, id).formato === "sprint"),
-      budget: s.dev.budget, devBonus: s.devBonus ?? 0, devLeftStart: devLeft(s.dev), levels0: lv0, carRank0: carRank(TEAMS, s.playerTeam), spread0: spread(lv0),
+      budget: s.dev!.eco!.saldo, devBonus: s.devBonus ?? 0, devLeftStart: devLeft(s.dev!), levels0: lv0, carRank0: carRank(TEAMS, s.playerTeam), spread0: spread(lv0),
       races: [], news: s.news ?? [], expectedPos: expect,
     };
     if (custom) {
@@ -240,7 +244,6 @@ export function runCareer(o: CareerOptions): CareerResult {
       const t0 = Date.now();
       if (s.round !== r) fail(`${Y} R${r + 1}`, `la ronda en curso es ${s.round}`);
       if (ensureAeroPkgs(s)) useSeason(s);
-      if (o.develop !== false) develop(s);
       const where = `${Y} R${r + 1} ${calIds[r]}`;
       // nadie corre en dos coches (también con cambios a mitad de temporada)
       useSeason(s);
@@ -261,7 +264,7 @@ export function runCareer(o: CareerOptions): CareerResult {
         const out = realWeekend(s, r, calIds, where, fail);
         race = out.race; sprint = out.sprint; q = out.q; extra = out.extra;
       } else {
-        race = fastRace(s, r, new Rng(s.seed * 1013 + r * 71 + 5));
+        race = fastRace(s, r, new Rng(s.seed * 1013 + r * 71 + 5), o.mano);
         s.rounds.push({ round: r + 1, circuitId: calIds[r], race });
         s.round++;
         s.weekend = null;
@@ -320,9 +323,10 @@ export function runCareer(o: CareerOptions): CareerResult {
       if (p) puLog[d.d.abrev] = { units: p.units.length, broken: p.units.filter((u) => u.broken).length, penalties: Math.max(0, p.units.length - (p.quota ?? 2)) };
     }
     Object.assign(sl, {
-      devLeftEnd: devLeft(s.dev), levelsEnd: lvE, carRankEnd: rank(lvE), spreadEnd: spread(lvE),
-      parts: s.dev.parts.map((p) => ({ area: p.area, size: p.size, ordered: p.ordered, ready: p.ready, expect: r3(p.expect), real: r3(p.real) })),
-      aeroPkgs: (s.dev.aero?.pkgs ?? []).map((p) => ({ period: p.period, ready: p.ready, expect: r3(p.expect), real: r3(p.real), medido: p.medido === undefined ? undefined : r3(p.medido), montar: p.montar })),
+      devLeftEnd: devLeft(s.dev!), levelsEnd: lvE, carRankEnd: rank(lvE), spreadEnd: spread(lvE),
+      dinero: dineroDelAno(s)![myTeamId(s)],
+      parts: s.dev!.parts.map((p) => ({ area: p.area, size: p.size, ordered: p.ordered, ready: p.ready, expect: r3(p.expect), real: r3(p.real) })),
+      aeroPkgs: (s.dev!.aero?.pkgs ?? []).map((p) => ({ period: p.period, ready: p.ready, expect: r3(p.expect), real: r3(p.real), medido: p.medido === undefined ? undefined : r3(p.medido), montar: p.montar })),
       champion: rec.champion, constructors: ts.map((x) => ({ equipo: x.team.nombre, puntos: x.points })),
       myPos: tp + 1, myPoints: ts[tp].points, myDrivers, wins, winnersDistinct: Object.keys(wins).length, teamsWinning: teamsWin.size,
       poleToWin: sl.races!.filter((x) => x.pole && x.pole === x.winner).length,
@@ -372,19 +376,6 @@ function winterChoices(s: SeasonState): { keep: boolean; sign?: string }[] {
     }
   });
   return out;
-}
-
-/** El jugador pide piezas de motor y fiabilidad (la aerodinámica va por el túnel de viento) mientras le llegan a tiempo. */
-function develop(s: SeasonState) {
-  const d = s.dev!;
-  const n = calendarOf(s).length;
-  if (s.round > n - 3) return;
-  const ctx = devContext(s);
-  const { motorK } = devBonuses(s);
-  const plan: [DevArea, DevSize][] = [["motor", 2], ["fiab", 1], ["motor", 2], ["fiab", 1], ["motor", 1], ["fiab", 1]];
-  const p = plan[d.parts.length];
-  if (!p) return;
-  orderPart(d, p[0], p[1], s.round, s.seed, ctx.pubK, ctx.realK, atrMult(myAtr(s, s.round)), motorK);
 }
 
 /** Un fin de semana entero con la simulación (seasonScreen → weekendScreen → simulate → finishSession). */
@@ -453,10 +444,10 @@ function realWeekend(s: SeasonState, r: number, calIds: string[], where: string,
 }
 
 /** Carrera rápida: por ritmo del coche y del piloto, con azar y un 14 % de abandonos (como scripts/temporadas.ts). */
-function fastRace(s: SeasonState, r: number, rng: Rng): ResultRow[] {
+function fastRace(s: SeasonState, r: number, rng: Rng, mano = 0): ResultRow[] {
   const teams = gridOf(s, r).teams;
   let id = 0;
-  const rows = teams.flatMap((t) => t.pilotos.map((d) => ({ id: id++, k: t.agarre / 180 + t.potencia * 0.0012 + (d.ritmo - 85) * 0.0007 + rng.gauss(0, 0.004), fiab: t.fiabilidad })));
+  const rows = teams.flatMap((t) => t.pilotos.map((d) => ({ id: id++, k: (t.id === myTeamId(s) ? mano : 0) + t.agarre / 180 + t.potencia * 0.0012 + (d.ritmo - 85) * 0.0007 + rng.gauss(0, 0.004), fiab: t.fiabilidad })));
   rows.sort((a, b) => b.k - a.k);
   return rows.map((x, i) => (rng.chance(0.14 * Math.min(2, x.fiab))
     ? { id: x.id, pos: i + 1, best: 90, time: 0, laps: 20, status: "out", reason: rng.chance(0.5) ? "accidente" : "avería (motor)", stops: 1, grid: i + 1 }

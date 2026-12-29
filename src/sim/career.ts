@@ -33,6 +33,8 @@ export function winterConcept(rng: Rng): number {
 /** Lo que gana de media un coche en invierno (agarre, ~0,8 s/vuelta): más que en toda una temporada de evoluciones
  *  (0,48). Antes eran 0,30 y siempre parecido, así que el invierno apenas movía el orden. */
 export const WINTER_STEP = 0.8;
+/** El dinero del año agranda o encoge el paso del invierno (y no agranda un fallo). */
+const conDineroK = (paso: number, k = 1) => (paso > 0 ? paso * k : paso);
 /** Probabilidad de que el coche nuevo sea algo peor que el del año pasado. */
 export const WINTER_WORSE = 0.08;
 /** Recorte aerodinámico reglamentario de 2027 (borde de ataque del suelo 5→3 elementos, tablón 900→600 mm y alerón
@@ -55,6 +57,15 @@ export interface WinterPlan {
 export const DEFAULT_WINTER: WinterPlan = {
   aeroSplit: [0.25, 0.25, 0.25, 0.25],
   factoryFocus: [0.45, 0.35, 0.20],
+};
+
+/** El invierno en una sola decisión: en qué pone la fábrica el esfuerzo. */
+export type EnfoqueInvierno = "equilibrado" | "chasis" | "motor" | "fiab";
+export const ENFOQUES_INVIERNO: Record<EnfoqueInvierno, { nombre: string; icono: string; que: string; reparto: [number, number, number] }> = {
+  equilibrado: { nombre: "Equilibrado", icono: "⚖️", que: "Un poco de todo.", reparto: [0.45, 0.35, 0.2] },
+  chasis: { nombre: "Chasis", icono: "🏎️", que: "Más carga y mejor trato a las gomas.", reparto: [0.75, 0.15, 0.1] },
+  motor: { nombre: "Motor", icono: "⚡", que: "Más potencia y energía.", reparto: [0.2, 0.7, 0.1] },
+  fiab: { nombre: "Fiabilidad", icono: "🔧", que: "Menos averías todo el año.", reparto: [0.3, 0.15, 0.55] },
 };
 
 export { carLevel };
@@ -359,6 +370,8 @@ export interface OffSeasonInput {
   /** Medias de referencia de la parrilla 2026 (para directiva FIA uniforme que evita inflación de tiempos sin tocar huecos). */
   meanAgarre: number;
   meanPotencia?: number;
+  /** Lo que ha rendido el dinero de cada equipo en la temporada (1, lo normal): economia.ts. */
+  dineroK?: Record<string, number>;
   /** Cuota ATR (%) de cada equipo en el último periodo (para el trabajo invernal de túnel). */
   atrByTeam?: Record<string, number>;
   /** Pilotos sin equipo (libres, reservas, novatos). */
@@ -661,7 +674,7 @@ export function offSeason(inp: OffSeasonInput): OffSeasonOutput {
     const rawConcept = winterConcept(rng);
     // 2027 es una corrección técnica del reglamento 2026 (evolución, no reset): varianza de concepto moderada
     const concept = y === 2027 ? 1 + (rawConcept - 1) * 0.55 : rawConcept;
-    const winterAero = WINTER_STEP * winterTilt(atrK, cuK) * concept;
+    const winterAero = conDineroK(WINTER_STEP * winterTilt(atrK, cuK) * concept, inp.dineroK?.[t.id]);
     if (concept >= 1.6) news.push(`📈 ${t.nombre} acierta de lleno con el coche nuevo.`);
     else if (concept < 0) news.push(`📉 El coche nuevo de ${t.nombre} no funciona: va algo peor que el del año pasado.`);
 
@@ -743,6 +756,7 @@ export function developPlayerWinter(
   seed: number,
   year: number,
   devK = 1,
+  dinero?: { k: number; futuro: number },
 ): { team: TeamDef; summary: { aero: number; motor: number; fiabCut: number; energiaCut: number; aireSucioCut: number; concept: number } } {
   const rng = new Rng(((seed * 53) ^ (year * 1997) ^ 0x71e3) >>> 0);
   const topLevel = Math.max(...allFinals.map(carLevel));
@@ -760,7 +774,7 @@ export function developPlayerWinter(
   const concept = year === 2027 ? 1 + (rawConcept - 1) * 0.55 : rawConcept;
   const regCut: [number, number, number] = year === 2027 ? REG_2027_AERO_CUT : [0, 0, 0];
   const chassisMult = 0.80 + 0.45 * fChassis;
-  const winterAero = WINTER_STEP * winterTilt(atrK, cuK) * devK * chassisMult * concept;
+  const winterAero = conDineroK(WINTER_STEP * winterTilt(atrK, cuK) * devK * chassisMult * concept, dinero?.k) + (dinero?.futuro ?? 0);
   const cv0: [number, number, number] = myFin.curvas ? [myFin.curvas[0], myFin.curvas[1], myFin.curvas[2]] : [0, 0, 0];
   const cvNew: [number, number, number] = [
     cv0[0] + regCut[0] + 3 * winterAero * sp[0],

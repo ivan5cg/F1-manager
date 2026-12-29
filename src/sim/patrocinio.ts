@@ -19,6 +19,12 @@ export function patrocinioPorCarrera(imagen: number, carreras: number): number {
 /** Apunta lo de esta carrera en el presupuesto (nunca quita más de lo que queda). Devuelve lo que cambia. */
 export function aplicarPatrocinio(s: SeasonState, carreras: number): number {
   if (!s.dev || s.gp || !s.paddock) return 0;
+  if (s.dev.eco) {
+    // (se apunta en la ronda que se acaba de correr: s.round ya es la siguiente)
+    const y = patrocinioPorCarrera(s.paddock.repPrensa, carreras);
+    if (y) s.dev.eco.imagen[Math.max(0, s.round - 1)] = y;
+    return y;
+  }
   const x = Math.max(patrocinioPorCarrera(s.paddock.repPrensa, carreras), -Math.max(0, devLeft(s.dev)));
   if (x) s.dev.budget = Math.round((s.dev.budget + x) * 100) / 100;
   return x;

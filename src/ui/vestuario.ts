@@ -32,14 +32,13 @@ const moralRow = (nombre: string, m: number, extra = "") => {
 };
 
 /** Tras la carrera: cómo ha cambiado la moral de tus pilotos y las rivalidades que nacen. */
-export function vestuarioHtml(ch: MoraleChange[], born: Rivalry[], s: SeasonState, patrocinio = 0): string {
-  if (!ch.length && !born.length && !patrocinio) return "";
+export function vestuarioHtml(ch: MoraleChange[], born: Rivalry[], s: SeasonState): string {
+  if (!ch.length && !born.length) return "";
   const arrow = (c: MoraleChange) => { const d = Math.round(c.after - c.before); return d > 0 ? `<span class="green">▲${d}</span>` : d < 0 ? `<span class="redt">▼${-d}</span>` : "="; };
   const mineNames = new Set(myDrivers(s).map((d) => d.d.nombre));
   return `<div class="panel"><div class="hd"><span class="t">🧠 El vestuario</span></div><div class="bd small">
     ${ch.map((c) => moralRow(c.nombre, c.after, `${arrow(c)}${c.why.length ? ` · ${esc(c.why.join(", "))}` : ""}`)).join("")}
     ${born.map((r) => `<div style="margin-top:4px">⚔️ <b>Nace una rivalidad:</b> ${esc(r.a)} y ${esc(r.b)}${mineNames.has(r.a) || mineNames.has(r.b) ? " (uno es tuyo: defenderán con todo)" : ""}.</div>`).join("")}
-    ${patrocinio ? `<div style="margin-top:4px">💼 <b>Patrocinadores:</b> <span class="${patrocinio > 0 ? "green" : "redt"}">${millones(patrocinio)}</span> para desarrollo por la imagen del equipo (${Math.round(s.paddock?.repPrensa ?? 50)}/100).</div>` : ""}
     ${ch.some((c) => c.after < 45) ? `<div class="dim" style="margin-top:4px">Un piloto con la moral baja va más lento, falla más y puede no obedecer.</div>` : ""}
   </div></div>`;
 }

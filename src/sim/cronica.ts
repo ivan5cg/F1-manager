@@ -13,6 +13,7 @@
 //
 // Los textos son en tercera persona y neutros (para depurar y para scripts/cronica.ts): las voces de cada personaje
 // las ponen las escenas a partir de los campos de cada hecho o hilo.
+import { llegadas } from "./development";
 import circuitosJson from "../../data/cronica-circuitos.json";
 import type { ResultRow, RaceEvent, Session, SessionKind } from "./session";
 import type { SeasonState } from "./season";
@@ -387,7 +388,7 @@ export function hilosAhora(s: SeasonState, ctx: ContextoCronica): Hilo[] {
     out.push(nuevo({ id: `promesa:${p.id}`, tipo: "promesa", pilotos: p.piloto ? [p.piloto] : [], intensidad: 0.6, datos: { tipo: p.tipo, ronda: p.ronda, origen: p.origen }, ultimo: `Prometiste ${que}${p.origen === "prensa" ? " delante de la prensa" : ""}.` }));
   }
   // piezas: en camino, o que llegaron y no rinden
-  for (const p of s.dev?.parts ?? []) {
+  for (const p of llegadas(s.dev)) {
     const area = p.area === "aero" ? "paquete aerodinámico" : p.area === "motor" ? "evolución de motor" : "mejora de fiabilidad";
     if (p.ready > r - 1 && p.ready >= r) {
       const faltan = p.ready - r;

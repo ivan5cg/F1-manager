@@ -44,7 +44,7 @@ export interface WeekendState {
   prensaQs?: { id: string; text: string; answers: { text: string; e: { moral?: Record<string, number>; rival?: { a: string; b: string; k: number }; board?: number } }[] }[];
   prensa?: Record<string, number>;
   /** Lo que recuerda Lobato de la temporada (victorias, rachas de poles y de victorias), para comentarlo. */
-  memo?: { wins: Record<string, number>; myCareerWins: Record<string, number>; poles: Record<string, number>; winStreak: Record<string, number> };
+  memo?: { wins: Record<string, number>; myCareerWins: Record<string, number>; poles: Record<string, number>; winStreak: Record<string, number>; estrenos?: { equipo: string; mio: boolean; salto: boolean }[] };
   /** Puestos de sanción en la parrilla de la carrera que vienen de la anterior (una sanción sin cumplir). */
   gridPens?: Record<number, { places: number; why: string }>;
   /** Paquete aerodinámico nuevo en tu coche: el programa de libres para probarlo y las vueltas que llevan tus pilotos

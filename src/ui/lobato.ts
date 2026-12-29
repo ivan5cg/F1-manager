@@ -24,7 +24,7 @@ export function createLobato(sess: Session, gp: string, memo?: WeekendState["mem
   let lastSim = -1e9; // segundos de sesión del último comentario
   let lastText = "";
   let lastLapTick = 0;
-  let saidStart = false, saidHalf = false, saidFive = false, saidLast = false;
+  let saidStart = false, saidHalf = false, saidFive = false, saidLast = false, saidEstreno = false;
   const p1Said = new Map<number, number>(); // el mejor tiempo con el que ya se dijo que cada uno se ponía primero
 
   const ORD = ["", "primera", "segunda", "tercera", "cuarta", "quinta", "sexta", "séptima", "octava", "novena", "décima"];
@@ -277,6 +277,13 @@ export function createLobato(sess: Session, gp: string, memo?: WeekendState["mem
         ? `¡Se apagan los semáforos! ¡Arranca el ${gp}! ¡Y ${nm(lead)} manda en la primera curva!`
         : pick([`¡Se apagan los semáforos y arranca el ${gp}! ${sur(lead)} toma el mando.`, `¡Salida! ¡Arranca el ${gp}! Primera curva... ¡y ${sur(lead)} delante!`]), true);
       }
+    }
+    // quién estrena mejoras, en cuanto la carrera se asienta (solo si es noticia: tú o un paso grande)
+    if (!saidEstreno && lap === 3) {
+      saidEstreno = true;
+      const mio = memo?.estrenos?.find((e) => e.mio), otro = memo?.estrenos?.find((e) => e.salto);
+      if (mio) return say(`Ojo a ${mio.equipo}, que estrena mejoras este fin de semana${otro ? `, igual que ${otro.equipo}` : ""}. Hoy vemos si funcionan de verdad.`);
+      if (otro) return say(`${otro.equipo} ha traído mejoras importantes a este gran premio. Dicen en el paddock que es un paso grande.`);
     }
     if (lap === lastLapTick) return null;
     lastLapTick = lap;

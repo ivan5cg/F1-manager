@@ -32,6 +32,8 @@ export function informeFabrica(
   cal: string[],
   gpNombre: (ronda: number) => string,
   topPotencia = 0,
+  /** El dinero para la próxima mejora: lo que rinde (1, lo normal) y dónde se estrena (null, ya se trabaja para el año que viene). */
+  dinero: { rinde: number; llega: string | null } = { rinde: 1, llega: null },
 ): InformeFabrica {
   const d = s.dev;
   const left = d ? devLeft(d) : 0;
@@ -53,18 +55,18 @@ export function informeFabrica(
   const msgTunel = hNoRinde && hNoRinde.datos.area === "aero"
     ? `${hNoRinde.ultimo} Tenemos que revisar la correlación del túnel antes de cerrar el siguiente paquete.`
     : nextAero
-      ? `El próximo paquete aerodinámico está planificado para el ${gpNombre(nextAero.ready)}. Ajusta las horas ATR entre el coche actual y el del año que viene.`
-      : "Estamos repartiendo las horas de túnel y CFD. Cada punto de carga sin arrastrar resistencia cuenta.";
+      ? `El próximo paquete aerodinámico está planificado para el ${gpNombre(nextAero.ready)}. Nos dirá en los libres si el túnel acertaba.`
+      : "El túnel no para. Cuantas más horas de ATR, más encontramos: a los de arriba les tocan menos.";
 
   // 2 · Banco de motor
   const motorEnCurso = enCurso.find((p) => p.area === "motor" || p.area === "fiab");
   const msgMotor = motorEnCurso
     ? `Tenemos una ${DEV_AREAS[motorEnCurso.area].name.toLowerCase()} en el banco: llega para el ${gpNombre(motorEnCurso.ready)}.`
     : !isWorks(team)
-      ? `Como equipo cliente tenemos tope en potencia, pero todavía podemos arañar fiabilidad y mapas de entrega.`
+      ? "Como equipo cliente tenemos poco margen de potencia, pero sí en fiabilidad si le dedicáis el periodo."
       : gains.motor >= cap * 0.85
         ? "Estamos cerca del techo de potencia de la temporada; conviene vigilar la fiabilidad para evitar abandonos."
-        : "El banco de pruebas está libre para encargar una evolución de unidad de potencia o de fiabilidad.";
+        : "Cada mejora del coche trae también algo de potencia. Si os preocupan las averías, dedicadle el periodo a que no se rompa.";
 
   // 3 · Taller y fabricación
   const proxima = [...enCurso].sort((a, b) => a.ready - b.ready)[0];
@@ -72,16 +74,18 @@ export function informeFabrica(
     ? `El autoclave trabaja a destajo: ${DEV_AREAS[proxima.area].name.toLowerCase()} (${DEV_SIZES[proxima.size].name.toLowerCase()}) lista para el ${gpNombre(proxima.ready)}. Quedan ${String(left).replace(".", ",")} M de presupuesto.`
     : hCamino
       ? `${hCamino.ultimo} El taller está preparado para fabricar el siguiente lote en cuanto des luz verde.`
-      : `Líneas de producción despejadas y ${String(left).replace(".", ",")} M disponibles. Podemos fabricar piezas en 2 o 3 rondas.`;
+      : dinero.llega
+        ? `Preparamos la mejora para el ${dinero.llega}. ${dinero.rinde > 1.05 ? "Ha entrado más dinero del esperado: será mayor de lo normal." : dinero.rinde < 0.95 ? "Ha entrado menos dinero del esperado, y lo que se rompe en pista sale de aquí: será menor de lo normal." : "El dinero entra según lo previsto."}`
+        : "Ya montamos los moldes del coche del año que viene.";
 
   // 4 · Despacho del director técnico
   const msgDirector = hMala
-    ? `${hMala.ultimo} Necesitamos priorizar piezas con retorno seguro y no dispersar el presupuesto.`
+    ? `${hMala.ultimo} O apretamos con este coche o lo damos por perdido y pensamos en el del año que viene.`
     : hNoRinde
       ? `${hNoRinde.ultimo} Te recomiendo validar bien en libres antes de comprometer el resto de la temporada.`
       : hBuena
-        ? `${hBuena.ultimo} Buen momento para equilibrar el desarrollo de este año con las horas del próximo coche.`
-        : `Resumen de fábrica: ${enCurso.length} pieza${enCurso.length === 1 ? "" : "s"} en curso y ${String(left).replace(".", ",")} M libres de ${total} M. ¿Dónde ponemos el foco esta semana?`;
+        ? `${hBuena.ultimo} Buen momento para decidir si apretamos ahora o guardamos para el próximo coche.`
+        : "¿En qué trabajamos: en este coche, en que no se rompa o en el del año que viene?";
 
   return {
     presupuestoLibre: left,
@@ -112,7 +116,7 @@ export function informeFabrica(
         responsable: "Jefe de producción",
         cargo: "Fabricación y costes",
         mensaje: msgTaller,
-        alerta: left < 4 ? "Presupuesto justo" : undefined,
+        alerta: dinero.rinde < 0.8 ? "Falta dinero" : undefined,
       },
       director: {
         zona: "director",

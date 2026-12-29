@@ -53,12 +53,14 @@ test("la misma semilla da la misma partida", () => {
   assert.deepEqual(c.seasons.map((s) => [s.champion, s.myPoints, s.grid, s.custom]), d.seasons.map((s) => [s.champion, s.myPoints, s.grid, s.custom]));
 });
 
-test("sin directiva: ni objetivos ni aviso ni despido; presupuesto refleja premios, patrocinadores y cláusulas", () => {
+test("sin directiva: ni objetivos ni aviso ni despido; el saldo refleja las cláusulas y el dinero sale de la pista", () => {
   for (const r of allCareers()) for (const s of r.seasons) {
     assert.equal(s.objectives, undefined);
     assert.ok(!s.fired);
-    assert.ok(s.devBonus <= 11, `${r.opts.team} #${r.opts.seed} ${s.year}: devBonus ${s.devBonus}`);
-    if (r.opts.team !== "propio") assert.equal(s.budget, Math.max(15, 40 + s.devBonus));
+    // (los premios se cobran carrera a carrera: el invierno solo resta)
+    assert.ok(s.devBonus <= 0, `${r.opts.team} #${r.opts.seed} ${s.year}: devBonus ${s.devBonus}`);
+    if (r.opts.team !== "propio") assert.equal(s.budget, Math.max(-25, s.devBonus));
+    assert.ok(s.dinero >= 0.6 && s.dinero <= 2, `lo que rinde el dinero: ${s.dinero}`);
   }
 });
 

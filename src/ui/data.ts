@@ -35,9 +35,11 @@ import fuji from "../../data/circuitos/fuji.json";
 import market from "../../data/mercado-2026.json";
 import { buildTrack, Track } from "../sim/track";
 import type { TeamDef, DriverDef } from "../sim/session";
-import { buildGrid, GridChange, Market, PLAYER_TEAM_ID, costOf, trueTech } from "../sim/market";
-import { applyDev, applyGridDev, AtrPlan, atrAt, atrCarOrder, atrMidRound, atrOrderByPoints, aeroPkgCount, aeroPkgRound, aeroPeriodLen, makeAeroPkg, carLevel, catchUpMult, aduoMult, isWorks } from "../sim/development";
+import { buildGrid, GridChange, Market, PLAYER_TEAM_ID, costOf, rivalTechMult, trueTech } from "../sim/market";
+import { applyDev, applyGridDev, rivalDevAt, AtrPlan, atrAt, atrCarOrder, atrMidRound, atrOrderByPoints, aeroPkgCount, aeroPkgRound, aeroPeriodLen, aeroPeriodOf, makeAeroPkg, conDinero, newDev, devLeft, carLevel, catchUpMult, aduoMult, isWorks } from "../sim/development";
 import { type SeasonState, type SeatSwap, personId, teamStandings } from "../sim/season";
+import { DINERO_K_INVIERNO, DINERO_TEMPORADA, asientosDe, cuentas, desvioDinero, focoEn, mediaCarrera, multDinero, nuevaEco, type Apunte } from "../sim/economia";
+import { clamp } from "../sim/rng";
 import { aplicarEfectosPaddockAEquipos } from "../sim/encuentros";
 
 /** Los 11 equipos reales de 2026 (compatibilidad con partidas guardadas de 2026 y escenarios). */
@@ -206,12 +208,83 @@ export function atrPlan(s: SeasonState): AtrPlan {
   const base = s.grid ?? baseTeamsOf(s);
   const start = s.atrOrder?.length ? s.atrOrder : atrCarOrder(base, s.equipo ? [PLAYER_TEAM_ID] : []);
   const mid = atrMidRound(calendarOf(s).length);
-  const v2 = s.dev?.aero ? { v2: true } : {};
+  const v2 = { ...(s.dev?.aero ? { v2: true } : {}), ...(s.dev?.eco ? { dinero: (id: string, hasta: number) => dineroRinde(s, id, Math.max(0, hasta - aeroPeriodLen(calendarOf(s).length)), hasta) } : {}) };
   if (mid === null || s.rounds.length < mid) return { start, ...v2 };
   // los asientos van en el orden de la parrilla (en «crear equipo», el tuyo al final)
   const seats = (s.equipo ? [...base, { ...base[0], id: PLAYER_TEAM_ID, pilotos: s.equipo.pilotos.map(() => base[0].pilotos[0]) }] : base) as TeamDef[];
   const pts = new Map(teamStandings({ ...s, rounds: s.rounds.slice(0, mid) }, seats).map((x) => [x.team.id, x.points]));
   return { start, mid: { round: mid, order: atrOrderByPoints(pts, start) }, ...v2 };
+}
+
+/** Los equipos por lo que se esperaba de su coche al empezar el año (en «crear equipo», el tuyo donde acabó; el primer año, el último). */
+function ordenEsperado(s: SeasonState): string[] {
+  const o = (s.grid ?? baseTeamsOf(s)).slice().sort((a, b) => carLevel(b) - carLevel(a)).map((t) => t.id);
+  if (!s.equipo) return o;
+  const i = s.atrOrder?.indexOf(PLAYER_TEAM_ID) ?? -1;
+  o.splice(i < 0 ? o.length : i, 0, PLAYER_TEAM_ID);
+  return o;
+}
+/** Las cuentas de todos los equipos en lo que va de temporada (economia.ts). */
+export function cuentasDe(s: SeasonState): Map<string, Apunte[]> {
+  const base = s.grid ?? baseTeamsOf(s);
+  const asientos = [...asientosDe(base), ...(s.equipo ? s.equipo.pilotos.map(() => PLAYER_TEAM_ID) : [])];
+  return cuentas(s.rounds.map((r) => r.race), asientos, ordenEsperado(s), calendarOf(s).length, { equipo: myTeamId(s), porRonda: s.dev?.eco?.imagen ?? {} });
+}
+/** Lo que rinde el dinero de un equipo por lo ingresado en las rondas [desde, hasta): 1, lo normal. */
+function dineroRinde(s: SeasonState, equipo: string, desde: number, hasta: number, extra = 0, k?: number, de?: number): number {
+  const ini = Math.max(desde, s.dev?.eco?.desde ?? 0);
+  const corridas = Math.min(hasta, s.rounds.length) - ini;
+  // (`de`: las carreras que tiene el periodo; las que faltan por correr cuentan como normales)
+  return multDinero((corridas > 0 ? desvioDinero(cuentasDe(s), equipo, ini, hasta, calendarOf(s).length) * (de ? corridas / de : 1) : 0) + extra, k);
+}
+/** Lo tuyo en el periodo en curso (o en el que acaba de cerrar, con `periodo`), con la parte que toca del saldo extraordinario. */
+export function tuDinero(s: SeasonState, periodo = aeroPeriodOf(Math.min(s.round, calendarOf(s).length - 1), calendarOf(s).length)): { rinde: number; parteSaldo: number } {
+  const cal = calendarOf(s).length, L = aeroPeriodLen(cal);
+  const quedan = Math.max(1, Math.ceil(cal / L) - periodo);
+  const parteSaldo = Math.round(((s.dev?.eco?.saldo ?? 0) / quedan) * 100) / 100;
+  return { rinde: dineroRinde(s, myTeamId(s), periodo * L, (periodo + 1) * L, parteSaldo / (L * mediaCarrera(cal)), undefined, L), parteSaldo };
+}
+/** Lo que ha rendido el dinero en toda la temporada, para el coche del año que viene. */
+export function dineroDelAno(s: SeasonState): Record<string, number> | undefined {
+  if (!s.dev?.eco) return undefined;
+  const n = calendarOf(s).length;
+  const ids = [...cuentasDe(s).keys()];
+  return Object.fromEntries(ids.map((id) => [id, dineroRinde(s, id, 0, n, id === myTeamId(s) ? s.dev!.eco!.saldo / (n * mediaCarrera(n)) : 0, DINERO_K_INVIERNO)]));
+}
+
+/** Prepara el desarrollo de una temporada nueva: el saldo con el que se empieza y el túnel. */
+export function iniciarDesarrollo(s: SeasonState): void {
+  const d = newDev(devContext(s).left);
+  // (en «crear equipo», lo que sobró del techo de gasto; siempre, lo que costó el invierno)
+  d.eco = nuevaEco(Math.max(-25, d.budget - DINERO_TEMPORADA + (s.devBonus ?? 0)));
+  d.aero = { reserva: 0, reparto: {}, pkgs: [] };
+  s.dev = d;
+}
+
+/**
+ * Una temporada empezada con el presupuesto fijo pasa al dinero de la pista: lo corrido y las piezas pedidas se quedan
+ * como están, y lo que quedaba por gastar (frente a lo que tocaría a estas alturas) pasa al saldo.
+ */
+function pasarADineroDePista(s: SeasonState): void {
+  const d = s.dev;
+  if (!d || d.eco || s.gp) return;
+  const libre = d.budget - (d.aero?.reserva ?? 0), n = calendarOf(s).length;
+  d.eco = nuevaEco(clamp(devLeft(d) - libre * (1 - Math.min(1, s.round / n)), -15, 15), s.round);
+  d.aero ??= { reserva: 0, reparto: {}, pkgs: [] };
+}
+
+/** Quién estrena mejoras en esta ronda: tú (si las llevas) y los rivales, con lo bien que les ha salido. */
+export function estrenosDe(s: SeasonState): { equipo: string; mio: boolean; salto: boolean }[] {
+  const n = calendarOf(s).length;
+  if (!s.dev?.eco || n < 2 || s.round >= n) return [];
+  const mio = s.dev.aero?.pkgs.find((p) => p.ready === s.round && p.montar !== false);
+  const base = s.grid ?? baseTeamsOf(s);
+  const tecnicos = s.equipo ? rivalTechMult(base, marketOf(s), s.equipo, s.trueSeed ?? s.seed) : undefined;
+  const riv = [...rivalDevAt(base, s.equipo ? (s.trueSeed ?? s.seed) : s.seed, s.round, n, tecnicos, atrPlan(s)).values()]
+    .filter((x) => x.teamId !== s.playerTeam).flatMap((x) => x.arrivals.filter((a) => a.area === "aero" && !a.pulled))
+    .sort((a, b) => b.real - a.real);
+  const yo = TEAMS.find((t) => t.id === myTeamId(s));
+  return [...(mio && yo ? [{ equipo: yo.nombre, mio: true, salto: false }] : []), ...riv.map((a) => ({ equipo: a.team, mio: false, salto: a.verdict === "salto" }))];
 }
 
 /** Tu cuota ATR (%) en una ronda. */
@@ -256,13 +329,20 @@ export function ensureAeroPkgs(s: SeasonState): boolean {
   const a = s.dev?.aero;
   if (!a) return false;
   const cal = calendarOf(s).length, ctx = devContext(s);
-  const { catchUpK } = devBonuses(s);
+  const { catchUpK, motorK } = devBonuses(s);
   let made = false;
   for (let p = 0; p < aeroPkgCount(cal); p++) {
     const ready = aeroPkgRound(p, cal);
-    if (ready === null || ready > s.round || a.pkgs.some((x) => x.period === p)) continue;
+    if (ready === null || ready > s.round || a.pkgs.some((x) => x.period === p) || ready < (s.dev!.eco?.desde ?? 0)) continue;
     const pk = makeAeroPkg(a, p, cal, s.equipo ? (s.trueSeed ?? s.seed) : s.seed, myAtr(s, p * aeroPeriodLen(cal)), ctx.pubK, ctx.realK, catchUpK);
-    if (pk) { a.pkgs.push(pk); made = true; }
+    if (!pk) continue;
+    const eco = s.dev!.eco;
+    if (eco) {
+      const { rinde, parteSaldo } = tuDinero(s, p);
+      eco.saldo = Math.round((eco.saldo - parteSaldo) * 100) / 100;
+      a.pkgs.push(conDinero(pk, cal, focoEn(eco, p), rinde, motorK));
+    } else a.pkgs.push(pk);
+    made = true;
   }
   return made;
 }
@@ -272,6 +352,7 @@ let CUR: SeasonState | null = null;
 export const person = (id: number) => who(CUR, id);
 /** Deja como activa la parrilla de la temporada (llamar al cargarla y al pasar de ronda). */
 export function useSeason(s: SeasonState | null) {
+  if (s) pasarADineroDePista(s);
   CUR = s;
   const g = gridOf(s);
   GRID_CHANGES = g.changes;

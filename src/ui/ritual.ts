@@ -5,7 +5,7 @@ import { driverStandings } from "../sim/season";
 import type { WeekendState } from "../sim/weekendInfo";
 import { SeatAt, Hito, Award, allTrofeos, gala, lobatoMemo } from "../sim/hitos";
 import { fmt } from "../sim/sessionMeta";
-import { CIRCUITS, DRIVERS, whoAt, who, calendarOf } from "./data";
+import { CIRCUITS, DRIVERS, whoAt, who, calendarOf, estrenosDe } from "./data";
 import { esc, flagHtml } from "./common";
 
 export const gpOf = (id: string): string => CIRCUITS[id]?.gp ?? id;
@@ -18,7 +18,7 @@ export function seatAt(s: SeasonState): SeatAt {
 
 /** Lo que recuerda Lobato, al día para el fin de semana. */
 export function syncMemo(s: SeasonState) {
-  if (s.weekend && !s.gp) s.weekend.memo = lobatoMemo(s, seatAt(s), gpOf);
+  if (s.weekend && !s.gp) s.weekend.memo = { ...lobatoMemo(s, seatAt(s), gpOf), estrenos: estrenosDe(s) };
 }
 
 /** Los hitos de una carrera, como rótulo de tele. */
@@ -75,10 +75,12 @@ export function previaHtml(s: SeasonState, st: WeekendState, rain: number | unde
   const at = seatAt(s);
   const mine = allTrofeos(s, at, gpOf).filter((t) => t.circuitId === st.circuitId).sort((a, b) => a.pos - b.pos)[0];
   const rec = s.records?.[st.circuitId];
+  const estrenan = s.gp ? [] : estrenosDe(s);
   return `<div class="panel previa"><div class="hd"><span class="t">📺 La previa</span><span class="small">${s.gp ? "Gran premio" : `Ronda ${st.round} de ${n}`}</span></div><div class="bd">
     <div class="row" style="gap:10px;align-items:center"><span class="pflag">${flagHtml(def.bandera)}</span><div><b>${esc(def.gp)}</b><div class="small dim">${esc(def.nombre)} · ${def.vueltas} vueltas</div></div></div>
     <div class="small" style="margin-top:6px"><b>La clave:</b> ${keys.map(esc).join(" ")}</div>
     ${rain !== undefined ? `<div class="small" style="margin-top:4px"><b>El tiempo para la carrera:</b> ${rain >= 0.6 ? "lluvia casi segura" : rain >= 0.35 ? "puede llover" : rain >= 0.15 ? "alguna nube, poca lluvia" : "seco"} (${Math.round(rain * 100)} %).</div>` : ""}
+    ${estrenan.length ? `<div class="small" style="margin-top:4px"><b>Estrenan mejoras:</b> ${estrenan.map((e) => `${e.mio ? "<b>vosotros</b>" : esc(e.equipo)}${e.salto ? " (dicen que es un paso grande)" : ""}`).join(", ")}</div>` : ""}
     <div class="small" style="margin-top:4px"><b>La historia:</b> ${[
       past.length ? past.map((p) => `en ${p.y} ganó ${esc(p.w!.nombre)} (${esc(p.w!.equipo)})`).join("; ") : "",
       mine ? `tu mejor resultado aquí: ${mine.pos === 1 ? "victoria" : `${mine.pos}.º`} de ${esc(mine.nombre)} en ${mine.year}` : "",

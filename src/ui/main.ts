@@ -23,9 +23,8 @@ window.addEventListener("vite:preloadError", (ev) => {
     location.reload();
   } catch { /* sin sessionStorage */ }
 });
-import { TEAMS, CIRCUITS, ROUNDS, DRIVERS, getTrack, useSeason, devContext, CALENDARS, circuitOf, calendarOf, gridOf } from "./data";
+import { TEAMS, CIRCUITS, ROUNDS, DRIVERS, getTrack, useSeason, CALENDARS, circuitOf, calendarOf, gridOf, iniciarDesarrollo } from "./data";
 import { yearOf, ajustaCalendario2027, necesitaReunion } from "./temporadaMeta";
-import { newDev, newAeroPlan } from "../sim/development";
 import { GP_SLOT, loadSeason, saveSeason, saveRoundPhotos, loadSession, clearSession, isParked, setActiveSlot, deleteSlot, initStore, roomyStorage, askPersist, slotList, loadPrefs, getActiveSlot, aplicaTema } from "./store";
 import type { SessionSnapshot } from "../sim/snapshot";
 import { startScreen, seasonScreen, weekendScreen, resultsScreen, teamPickerScreen, Nav } from "./hubs";
@@ -41,6 +40,7 @@ import { takeLastPhotos } from "./photos";
 import { moraleAfterRace, rivalsAfterRace, expectedPos, carRank } from "../sim/morale";
 import { evaluarPromesasTrasCarrera } from "../sim/encuentros";
 import { aplicarPatrocinio } from "../sim/patrocinio";
+import { cajaCarreraHtml } from "./devPanel";
 import { hitosAfterRace } from "../sim/hitos";
 import { hitosHtml, seatAt, gpOf } from "./ritual";
 import { esc, setBack } from "./common";
@@ -151,12 +151,13 @@ async function finishSession(wk: Weekend, kind: SessionKind, sess: Session, simu
       extra = `<div class="panel"><div class="hd"><span class="t">Palabra en el paddock</span></div><div class="bd small">${lineas}</div></div>` + extra;
     }
     // los patrocinadores pagan (o recortan) según la imagen del equipo
-    const pat = aplicarPatrocinio(s, calendarOf(s).length);
-    extra = vestMod!.vestuarioHtml(changes, born, s, pat) + extra;
+    aplicarPatrocinio(s, calendarOf(s).length);
+    extra = vestMod!.vestuarioHtml(changes, born, s) + extra;
     // la crónica: lo destacado del gran premio y los hilos de la temporada al día (PLAN-PADDOCK-GP.md, fase 2)
     actualizarCronica(s, hechosDelFinde(st.hechos), contextoCronica(s, nextMod!.contratosDe(s)));
-    // la parrilla de la siguiente ronda (con lo que ha desarrollado cada equipo)
+    // la parrilla de la siguiente ronda (con lo que ha desarrollado cada equipo) y las cuentas de la carrera
     useSeason(s);
+    extra = cajaCarreraHtml(s) + extra;
   }
   if (kind.startsWith("FP") && garMod) extra = garMod.longRunsPanel(sess.longRuns.map((r) => ({ kind, r })), s.playerTeam) + extra;
   if (sess.shortened) {
@@ -236,11 +237,7 @@ function startGp(p: GpPick) {
 
 /** Temporada nueva en una partida: lo que hubiera en ella se borra. */
 function newSeason(slot: number, s: SeasonState) {
-  s.dev = newDev(devContext(s).left); // presupuesto de desarrollo de la temporada
-  // temporadas siguientes: las cláusulas pagadas en invierno salen del presupuesto
-  if (s.devBonus) s.dev.budget = Math.max(15, s.dev.budget + s.devBonus);
-  // la aerodinámica va por horas de túnel de viento (ATR) y paquetes que se validan en libres
-  s.dev.aero = newAeroPlan(s.dev.budget);
+  iniciarDesarrollo(s); // el dinero sale de la pista (economia.ts) y paga una mejora por periodo de túnel
   // la primera partida: se pide al navegador que no borre los datos por su cuenta
   if (!slotList().some((x) => x.season)) askPersist();
   deleteSlot(slot);

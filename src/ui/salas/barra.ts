@@ -4,7 +4,8 @@ import { esc, sheet } from "../common";
 import { SeasonState, teamStandings } from "../../sim/season";
 import { nextKindOf, setupLockedOf } from "../../sim/weekendInfo";
 import { SESSION_NAMES, type SessionKind } from "../../sim/sessionMeta";
-import { devLeft } from "../../sim/development";
+import { FOCOS } from "../../sim/economia";
+import { mejoraEnCurso } from "../devPanel";
 import { moralOf, moralLabel } from "../../sim/morale";
 import { promesasPendientes } from "../../sim/decisiones";
 import { puPenalty } from "../../sim/powerunit";
@@ -119,27 +120,26 @@ export function resumenSalas(
     ofiResumen = "Disponible en el modo temporada";
   } else {
     const prePending = !st && s.round === 0 && !s.rounds.length && !s.preseason?.done;
-    const left = s.dev ? devLeft(s.dev) : 0;
     const pkg = st ? weekendPkg(s) : undefined;
     if (pkg) {
       if (pkg.medido === undefined && st && st.next === 0) {
-        ofiResumen = `Paquete nuevo del periodo ${pkg.period + 1} · elige programa de libres`;
-        ofiAviso = "Paquete";
+        ofiResumen = `Mejora nueva: se mide en los libres`;
+        ofiAviso = "Mejora";
       } else if (pkg.medido !== undefined && st && !setupLockedOf(st)) {
-        ofiResumen = `Paquete medido en libres · decide si se monta`;
+        ofiResumen = `Mejora medida en libres · decide si se monta`;
         ofiAviso = "Decidir";
         ofiUrgente = true;
       } else {
-        ofiResumen = `Paquete del periodo ${pkg.period + 1} · quedan ${String(left).replace(".", ",")} M`;
+        ofiResumen = `Mejora nueva en el coche`;
       }
     } else if (prePending) {
       const h = yearOf(s) >= 2027 ? 9 : 8;
       const sed = yearOf(s) >= 2027 ? "Baréin" : "Barcelona";
-      ofiResumen = `Test de ${sed} (${h} h) listo · quedan ${String(left).replace(".", ",")} M`;
+      ofiResumen = `Test de ${sed} (${h} h) listo`;
       ofiAviso = `Test ${h} h`;
     } else if (s.dev) {
-      const building = s.dev.parts.filter((p) => p.ready > s.round).length;
-      ofiResumen = `Quedan ${String(left).replace(".", ",")} M${building ? ` · ${building} en fábrica` : " · túnel ATR"}`;
+      const m = mejoraEnCurso(s);
+      ofiResumen = m.gp ? `${FOCOS[m.foco].icono} ${FOCOS[m.foco].nombre} · mejora en el ${m.gp}` : "La fábrica ya trabaja en el coche del año que viene";
     }
   }
 

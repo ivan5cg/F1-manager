@@ -1,18 +1,16 @@
-// Túnel de viento y CFD (pantalla de temporada) y el paquete aerodinámico del fin de semana (programa de libres y
-// decisión de montarlo antes de la primera clasificación). El modelo está en src/sim/development.ts.
+// Las mejoras del año y la que se estrena en el fin de semana (se mide en libres y se decide si se monta antes de la
+// primera clasificación). El modelo está en src/sim/development.ts.
 import {
-  AERO_BANDS, TEST_PROGRAMS, TestProgram, AeroPkg, aeroPeriodLen, aeroPeriodOf, aeroPkgRound, aeroExpect, splitAt, measurePkg, aeroPosterior, atrMult, atrMidRound, carLevel, catchUpMult,
+  AeroPkg, aeroPeriodLen, aeroPeriodOf, aeroPkgRound, aeroExpect, measurePkg, aeroPosterior, atrMidRound,
 } from "../sim/development";
 import type { SeasonState } from "../sim/season";
 import type { WeekendInfo } from "../sim/weekendInfo";
-import { BASE_TEAMS, CIRCUITS, calendarOf, devBonuses, devContext, myAtr, myTeamId, useSeason } from "./data";
+import { CIRCUITS, calendarOf, devBonuses, devContext, myAtr, useSeason } from "./data";
 import { esc } from "./common";
-import { saveSeason } from "./store";
+import { AERO_S, fmtDevS, segundosMejora } from "./devPanel";
+import { FOCOS } from "../sim/economia";
 
-/** Agarre en un circuito medio → s por vuelta (vuelta de 1:30; ver rendimiento.ts). */
-const GRIP_S = 0.98;
-const fmtS = (x: number) => `${x >= 0 ? "−" : "+"}${Math.abs(x * GRIP_S).toFixed(2).replace(".", ",")} s`;
-const pct = (x: number) => `${Math.round(x * 100)} %`;
+const fmtS = (x: number) => fmtDevS(x * AERO_S);
 const gpName = (s: SeasonState, r: number) => {
   const cal = calendarOf(s);
   return r < cal.length ? CIRCUITS[cal[r]].gp.replace("Gran Premio de ", "GP de ").replace(/ \(.*\)$/, "") : "después de la última carrera";
@@ -51,14 +49,10 @@ export function pkgWeekendHtml(s: SeasonState, wk: WeekendInfo, pending: boolean
   const p = weekendPkg(s);
   if (!p) return "";
   const q = firstQuali(wk), st = wk.st;
-  const split = AERO_BANDS.map((b, i) => (p.split[i] >= 0.05 ? `${b.short} ${pct(p.split[i])}` : "")).filter(Boolean).join(" · ");
-  const head = `<div class="small" style="margin-bottom:6px">Llega el paquete aerodinámico del periodo ${p.period + 1} (${split}). Tus ingenieros esperan <b>${fmtS(p.expect)}/vuelta</b> en un circuito medio, pero lo que da de verdad solo se sabe probándolo.</div>`;
+  const head = `<div class="small" style="margin-bottom:6px">${p.foco ? `Se estrena la mejora en la que habéis trabajado (${FOCOS[p.foco].icono} ${FOCOS[p.foco].nombre.toLowerCase()})` : "Llega el paquete aerodinámico"}. Tus ingenieros esperan <b>${fmtDevS(segundosMejora(p))}/vuelta</b>, pero lo que da de verdad solo se sabe probándolo.</div>`;
   let body: string;
   if (p.medido === undefined) {
-    const prog = st.pkgTest ?? "equilibrado";
-    const can = st.next === 0 && !pending;
-    body = `<div class="seg" style="margin-bottom:6px">${(Object.keys(TEST_PROGRAMS) as TestProgram[]).map((k) => `<button data-pkgprog="${k}" class="${prog === k ? "on" : ""}"${can ? "" : " disabled"}>${TEST_PROGRAMS[k].name}</button>`).join("")}</div>
-      <div class="small dim">${TEST_PROGRAMS[prog].what} ${can ? "Se elige antes de los libres 1; al simularlos, el equipo lo cumple." : `Programa: ${TEST_PROGRAMS[prog].name.toLowerCase()}. ${st.pkgLaps ? `Llevan ${st.pkgLaps.test} vueltas de prueba de piezas.` : ""} Antes de la clasificación decides si se monta.`}</div>`;
+    body = `<div class="small dim">En los libres se mide lo que da de verdad${st.pkgLaps ? ` (${st.pkgLaps.test} vueltas de prueba hasta ahora)` : ""}. Si no convence, podrás dejarla fuera antes de la clasificación.</div>`;
   } else {
     const can = st.next <= q && !wk.setupLocked() && !pending;
     const lo = p.medido - 1.6 * p.sigma!, hi = p.medido + 1.6 * p.sigma!;
@@ -72,17 +66,12 @@ export function pkgWeekendHtml(s: SeasonState, wk: WeekendInfo, pending: boolean
       <div class="seg" style="margin-bottom:6px"><button data-pkgmount="1" class="${p.montar !== false ? "on" : ""}"${can ? "" : " disabled"}>Montarlo</button><button data-pkgmount="0" class="${p.montar === false ? "on" : ""}"${can ? "" : " disabled"}>Dejar la pieza vieja</button></div>
       <div class="small dim">${can ? "Se decide antes de la clasificación: desde ahí, parque cerrado. Si lo dejas, el paquete se descarta y las horas de túnel se pierden." : p.montar === false ? "Descartado: corres con la pieza vieja." : "Montado: va en el coche el resto del año."}</div>`;
   }
-  return `<div class="panel"><div class="hd"><span class="t">Paquete aerodinámico nuevo</span></div><div class="bd">${head}${body}</div></div>`;
+  return `<div class="panel"><div class="hd"><span class="t">Mejora nueva</span></div><div class="bd">${head}${body}</div></div>`;
 }
 
 export function wirePkgWeekend(s: SeasonState, wk: WeekendInfo, redraw: () => void) {
   const p = weekendPkg(s);
   if (!p) return;
-  document.querySelectorAll<HTMLButtonElement>("[data-pkgprog]").forEach((b) => (b.onclick = () => {
-    wk.st.pkgTest = b.dataset.pkgprog as TestProgram;
-    p.programa = wk.st.pkgTest;
-    redraw();
-  }));
   document.querySelectorAll<HTMLButtonElement>("[data-pkgmount]").forEach((b) => (b.onclick = () => {
     p.montar = b.dataset.pkgmount === "1";
     useSeason(s);
@@ -105,63 +94,28 @@ export function tunnelFacts(s: SeasonState) {
   return { cal, L, per, atr, nextR, exp, midR, fmtExp: fmtS(exp), nextGp: nextR === null ? null : gpName(s, nextR), reviewGp: midR !== null && s.round < midR ? gpName(s, midR - 1) : null };
 }
 
-/** Lo que se explica del túnel (va plegado en «¿Cómo funciona?»). */
+/** Lo que se explica del desarrollo (va plegado en «¿Cómo funciona?»). */
 export function tunnelHelp(s: SeasonState): string {
   const f = tunnelFacts(s);
-  return `<p>La aerodinámica no se compra: tu cuota ATR (las horas de túnel de viento y CFD) va del 70 % del primero del año anterior al 120 % del último${f.reviewGp ? `, y se revisa tras el ${esc(f.reviewGp)}` : ""}. Con el 80 % las piezas rinden ×${atrMult(80).toFixed(2).replace(".", ",")}; con la tuya, ×${atrMult(f.atr).toFixed(2).replace(".", ",")}.</p>
-    <p>Cada periodo de ${f.L} rondas repartes las horas entre los cuatro tipos de curva, y al acabar sale un paquete. Concentrar da más donde concentras (y menos en el resto).</p>
-    <p>Uno de cada ocho paquetes sale mal: en los libres del gran premio en que llega se mide y decides si se monta. En el último periodo las horas van al coche del año siguiente; todos hacen lo mismo, así que cuenta la diferencia.</p>`;
+  return `<p>Cada ${f.L} carreras llega una mejora. Tú decides en qué se trabaja; el resto lo lleva el equipo.</p>
+    <p>El tamaño depende del dinero que entra en esas carreras: se cobra por los puestos y por superar lo que se espera de tu coche, y se paga lo que rompes. Los rivales tienen las mismas reglas.</p>
+    <p>La cuota ATR (las horas de túnel de viento) frena a los de arriba: va del 70 % del primero al 120 % del último${f.reviewGp ? `, y se revisa tras el ${esc(f.reviewGp)}` : ""}.</p>
+    <p>Una de cada ocho mejoras sale mal: se mide en los libres del gran premio en que se estrena y, si no funciona, no se monta. En las últimas carreras se trabaja ya en el coche del año siguiente.</p>`;
 }
 
-/** Pantalla de temporada: reparto de horas del periodo (barra y mandos) y los paquetes del año. */
-export function tunnelHtml(s: SeasonState, done: boolean): string {
+/** Las mejoras del año: en qué se trabajó, lo que se esperaba y lo que han dado. */
+export function mejorasHtml(s: SeasonState): string {
   const a = s.dev?.aero;
-  if (!a) return "";
-  const f = tunnelFacts(s);
-  const split = splitAt(a, f.per);
-  const can = !done && f.nextR !== null;
-  const mix = `<div class="tun-mix">${AERO_BANDS.map((b, i) => split[i] >= 0.005 ? `<i style="flex:${split[i]};background:${BAND_COLORS[i]}"><span>${split[i] >= 0.12 ? `${b.short} ` : ""}${pct(split[i])}</span></i>` : "").join("")}</div>`;
-  const rows = AERO_BANDS.map((b, i) => `<div class="tun-row"><i class="sw" style="background:${BAND_COLORS[i]}"></i><div class="tun-n"><b>${b.name}</b><span>${b.what.replace(/^[^:]*: /, "")}</span></div><b class="tun-p">${pct(split[i])}</b>
-    <div class="seg"><button data-tun="${i}" data-d="-1"${can && split[i] > 0.001 ? "" : " disabled"} aria-label="Menos horas a ${b.name}">−</button><button data-tun="${i}" data-d="1"${can && split[i] < 0.999 ? "" : " disabled"} aria-label="Más horas a ${b.name}">+</button></div></div>`).join("");
-  const pkgs = a.pkgs.slice().sort((x, y) => y.period - x.period).map((p) => {
-    // con carreras corridas con él, los datos de carrera dicen lo que da de verdad
+  if (!a?.pkgs.length) return "";
+  return `<div class="tun-hd" style="margin-top:10px"><b>Mejoras del año</b></div><div class="dv-parts">${a.pkgs.slice().sort((x, y) => y.period - x.period).map((p) => {
+    // con carreras corridas con ella, los datos de carrera dicen lo que da de verdad
     const raced = p.montar !== false && p.ready < s.round;
     const bad = raced && p.real < p.expect * 0.7, good = raced && p.real > p.expect * 1.15;
-    const [icon, val, cls, note] = p.medido === undefined ? ["🧪", fmtS(p.expect), "dim", `se prueba en el ${gpName(s, p.ready)}`]
-      : p.montar === false ? ["✖", fmtS(p.medido), "dim", "descartado"]
-      : raced ? [bad ? "⚠️" : "✓", fmtS(p.real), bad ? "redt" : good ? "green" : "", bad ? "ha salido malo" : good ? "mejor de lo esperado" : "en carrera"]
-      : ["✓", fmtS(p.medido), "", "medido en libres"];
-    const bar = `<span class="pk-mix">${AERO_BANDS.map((_, i) => p.split[i] >= 0.005 ? `<i style="flex:${p.split[i]};background:${BAND_COLORS[i]}"></i>` : "").join("")}</span>`;
-    return `<div class="pk"><span class="pk-n">P${p.period + 1}</span>${bar}<span class="pk-r"><b class="${cls}">${icon} ${val}</b><small>${note} · esperado ${fmtS(p.expect)} · ATR ${p.atr} %</small></span></div>`;
-  }).join("");
-  const head = f.nextR === null
-    ? `<div class="tun-hd"><b>Túnel de viento</b><span>último periodo: para el coche del año que viene (${f.fmtExp}/vuelta)</span></div>`
-    : `<div class="tun-hd"><b>Reparto de horas</b><span>periodo ${f.per + 1} · rondas ${f.per * f.L + 1}–${Math.min(f.cal, (f.per + 1) * f.L)}</span></div>`;
-  return `<div class="devtun">
-    ${head}
-    ${f.nextR === null ? "" : mix + rows}
-    ${pkgs ? `<div class="tun-hd" style="margin-top:10px"><b>Paquetes del año</b></div><div class="pks">${pkgs}</div>` : ""}
-  </div>`;
-}
-
-export function wireTunnel(s: SeasonState, redraw: () => void) {
-  const a = s.dev?.aero;
-  if (!a) return;
-  const cal = calendarOf(s).length;
-  const per = aeroPeriodOf(Math.min(s.round, cal - 1), cal);
-  document.querySelectorAll<HTMLButtonElement>("[data-tun]").forEach((b) => (b.onclick = () => {
-    const i = Number(b.dataset.tun), d = Number(b.dataset.d) * 0.1;
-    const w = [...splitAt(a, per)];
-    const take = Math.max(-w[i], Math.min(d, 1 - w[i]));
-    if (!take) return;
-    w[i] += take;
-    // lo que se quita o se pone sale de los demás en proporción a lo que tienen
-    const others = w.map((x, k) => (k === i ? 0 : x));
-    const sum = others.reduce((x, y) => x + y, 0);
-    for (let k = 0; k < 4; k++) if (k !== i) w[k] = sum > 1e-9 ? Math.max(0, w[k] - (take * others[k]) / sum) : (1 - w[i]) / 3;
-    const tot = w.reduce((x, y) => x + y, 0);
-    a.reparto[per] = w.map((x) => Math.round((x / tot) * 1000) / 1000);
-    saveSeason(s);
-    redraw();
-  }));
+    const [val, cls, note] = p.medido === undefined ? [segundosMejora(p), "dim", "se prueba en los libres"]
+      : p.montar === false ? [p.medido * AERO_S, "dim", "no funcionaba: descartada"]
+      : raced ? [segundosMejora(p, p.real), bad ? "redt" : good ? "green" : "", bad ? "ha salido mala" : good ? "mejor de lo esperado" : "en carrera"]
+      : [segundosMejora(p, p.medido), "", "medida en libres"];
+    const extra = [(p.fiab ?? 0) >= 0.05 ? `−${Math.round(p.fiab! * 100)} % averías` : "", p.futuro ? `${fmtS(p.futuro)} para el año que viene` : ""].filter(Boolean).join(" · ");
+    return `<div class="dv-part"><span class="dv-i">${p.foco ? FOCOS[p.foco].icono : "🌀"}</span><span class="grow"><b>${esc(gpName(s, p.ready))}</b><br><small class="dim">${note}${extra ? ` · ${extra}` : ""}</small></span><b class="${cls}">${fmtDevS(val)}</b></div>`;
+  }).join("")}</div>`;
 }
