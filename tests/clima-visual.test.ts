@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ReflejosCercanos, aguaBajoCoche, caudalVisual, humedadCarroceria, particulasEstela, inclinacionLluvia } from "../src/ui/map3d/climaVisual";
+import { ReflejosCercanos, aguaBajoCoche, caudalVisual, humedadCarroceria, particulasEstela, inclinacionLluvia, sombraLocal, pasoNube } from "../src/ui/map3d/climaVisual";
 
 test("los reflejos conservan los más cercanos en orden, incluidos empates y cambios de cámara", () => {
   const focos = Array.from({ length: 240 }, (_, i) => ({ x: i % 12, z: (i * 13) % 70, id: i }));
@@ -58,4 +58,18 @@ test("la lluvia cae vertical en calma y se inclina con el viento sin volverse ho
   assert.equal(inclinacionLluvia(14.4), 0.5);
   assert.ok(inclinacionLluvia(20) > inclinacionLluvia(10));
   assert.equal(inclinacionLluvia(120), 0.85);
+});
+
+test("la sombra usa los centros y bordes de la textura sin mezclar la lluvia", () => {
+  const mapa = new Uint8Array([255,0,0,255, 0,100,0,255, 0,200,0,255, 0,240,0,255]);
+  assert.equal(sombraLocal(mapa, 2, 100, -50, -50), 0);
+  assert.equal(sombraLocal(mapa, 2, 100, 0, 0), 135 / 255);
+  assert.equal(sombraLocal(mapa, 2, 100, -500, 300), 200 / 255);
+});
+
+test("la transición es independiente de los FPS y respeta los extremos de cobertura", () => {
+  const mitad = pasoNube(0, 1, .5, .5);
+  assert.ok(mitad > 0 && mitad < 1);
+  assert.ok(Math.abs(pasoNube(mitad, 1, .5, .5) - pasoNube(0, 1, .5, 1)) < 1e-10);
+  for (const cobertura of [0, 1]) assert.equal(pasoNube(1, 1, cobertura, Infinity), 0);
 });
