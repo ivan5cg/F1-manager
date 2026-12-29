@@ -55,7 +55,7 @@ import { BIOMES, F1_TRACK_ADS, drawF1AdPanel, hash2, vnoise, detailTex, blur } f
 import { GLSL_NOISE, createRibbonMatFactory, DOF_SHADER, GRADE_SHADER } from "./map3d/shaders";
 import { RUEDAS, T_SALEN, T_VUELVEN, avanceSonido, empujadores, enGatos, estadoGato, mecanicos, mecanicosGaraje, ruedaEn, semaforo, sinMorro, tiemposParada } from "./map3d/parada";
 import { PasoBoxes, T_ESPERA, alzaCalle, ejeInterior, calleReal, calleSintetica, crearRecorrido, distanciaCalle, estadoSemaforoSalida, parcFermeActivo, plazasParcFerme, planoBoxes, proyectado, puntoDe, top3ParcFerme } from "./map3d/boxes";
-import { completarContactosBoxes, crearContactosBoxes, crearCartelParcFerme, crearGeometriaCarrito, crearGeometriaEquipoGaraje, crearGeometriaLucesSalida, crearGeometriaMecanico, crearGeometriaPistola, crearGeometriaPizarra, crearGeometriaSemaforoSalida, crearMaterialLucesSalida, crearMaterialMecanico, crearPantallaTelemetriaGaraje, crearSenalPit, poseDeMecanico } from "./map3d/mecanico3d";
+import { completarContactosBoxes, crearContactosBoxes, crearCartelParcFerme, crearGeometriaCarrito, crearGeometriaEquipoGaraje, crearGeometriaLucesSalida, crearGeometriaMecanico, crearGeometriaPistola, crearGeometriaPizarra, crearGeometriaSemaforoSalida, crearMaterialLucesSalida, crearMaterialMecanico, crearPantallaTelemetriaGaraje, crearSenalPit, tallaMecanico, poseDeMecanico } from "./map3d/mecanico3d";
 import { equipacionDe } from "../paddock/equipaciones";
 import { Paralelos } from "./map3d/paralelos";
 import { chispasFondo, esIncidenteVisual, puntoDeToque, ruedaPinchada, sacudidaToque } from "./map3d/danos";
@@ -8865,11 +8865,12 @@ function draw3d(dt, now) {
       _c3.set(eqCrew.mono.acento);
       const c2 = [_c3.r, _c3.g, _c3.b]; // acento del mono de boxes del equipo
       const lado = Math.sign(gs), T2 = P.T;
+      let puesto = 0;
       const pon = (m) => {
         if (nS >= NC * 20) return;
         const idx = nS++;
         mL.makeRotationY(m.giro).setPosition(m.x, 0, m.z); mW.multiplyMatrices(mG, mL);
-        crewS.setMatrixAt(idx, mW); crewS.setColorAt(idx, tc);
+        crewS.setMatrixAt(idx, mS.copy(mW).scale(tallaMecanico(c.id, puesto++))); crewS.setColorAt(idx, tc);
         crewS.geometry.attributes.aCrew2?.array.set(c2, idx * 3);
         crewS.geometry.attributes.aPose?.array.set(poseDeMecanico(m), idx * 4);
         if (m.rol === "pistola" && m.agachado && nGun < NC * 4) {
@@ -8949,11 +8950,12 @@ function draw3d(dt, now) {
       const tc = _col.set(eqCrew.mono.base);
       _c3.set(eqCrew.mono.acento);
       const c2 = [_c3.r, _c3.g, _c3.b];
-      for (const m of empujadores(p.b.empuja, T_ESPERA, lado, p.gar > 0)) {
+      let puesto = 0;
+      for (const m of empujadores(p.b.empuja, T_ESPERA, lado, p.gar > 0, p.b.metrosRamal)) {
         if (nS >= NC * 20) break;
         const idx = nS++;
         mL.makeRotationY(m.giro).setPosition(m.x, 0, m.z); mW.multiplyMatrices(m4, mL);
-        crewS.setMatrixAt(idx, mW); crewS.setColorAt(idx, tc);
+        crewS.setMatrixAt(idx, mS.copy(mW).scale(tallaMecanico(c.id, puesto++))); crewS.setColorAt(idx, tc);
         crewS.geometry.attributes.aCrew2?.array.set(c2, idx * 3);
         crewS.geometry.attributes.aPose?.array.set(poseDeMecanico(m), idx * 4);
       }
@@ -8968,11 +8970,12 @@ function draw3d(dt, now) {
       }
       const lado = boxes().o.R.lado, ci2 = world.carIdx.get(c.id) * 3, c2 = world.c2src.subarray(ci2, ci2 + 3);
       const completo = c.player || d2Cam < 65 * 65;
+      let puesto = 0;
       for (const m of mecanicosGaraje(now * 0.001, lado, c.id, completo)) {
         if (nS >= NC * 20) break;
         const idx = nS++;
         mL.makeRotationY(m.giro).setPosition(m.x, 0, m.z); mW.multiplyMatrices(mG, mL);
-        crewS.setMatrixAt(idx, mW); crewS.setColorAt(idx, tc);
+        crewS.setMatrixAt(idx, mS.copy(mW).scale(tallaMecanico(c.id, puesto++))); crewS.setColorAt(idx, tc);
         crewS.geometry.attributes.aCrew2?.array.set(c2, idx * 3);
         crewS.geometry.attributes.aPose?.array.set(poseDeMecanico(m), idx * 4);
       }

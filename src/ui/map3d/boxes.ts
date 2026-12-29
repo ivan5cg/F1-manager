@@ -498,6 +498,7 @@ export interface PoseBoxes {
   pf: number; pA: number; pB: number; // avance de la parada (0..1) y entre qué dos puntos está en el cajón
   lado: number;   // de más respecto a la trazada (medias anchuras), para no ir uno encima de otro
   cose: number;   // cambia cuando pasa de un sitio a otro sin maniobra: el dibujo reparte la diferencia
+  metrosRamal?: number; // distancia desde la calle para acompasar las botas al coche
   empuja: number; // s desde que paró delante del garaje para que lo metan (−1: no)
   arcen: number;  // 0..1: apartado fuera de la pista (avería)
 }
@@ -704,6 +705,7 @@ export class PasoBoxes {
   private enRamal(e: Estado, r: Ramal, x: number, v: number): Estado {
     const f = clamp(x / r.largo, 0, 1) * (r.x.length - 1), i = Math.min(r.x.length - 2, Math.floor(f)), t = f - i, m = (a: Float32Array) => a[i] + (a[i + 1] - a[i]) * t;
     const lado = this.o.R.lado;
+    e.metrosRamal = x;
     e.pista = false; e.d = r.d - m(r.x); e.lat = LAT_RAMAL + (r.lat - LAT_RAMAL) * m(r.y); e.giro = -lado * m(r.giro); e.v = v;
     e.curva = (-lado * (r.giro[i + 1] - r.giro[i])) / (r.largo / (r.x.length - 1)); e.gar = clamp(x / r.largo, 0, 1);
     return e;

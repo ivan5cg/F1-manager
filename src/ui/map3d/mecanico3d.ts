@@ -115,6 +115,16 @@ export function crearGeometriaPistola(): THREE.BufferGeometry {
   return juntarPartes(p);
 }
 
+// Variación estable por coche y puesto, independiente del orden de dibujo y de la cámara.
+// Mantener la longitud de los brazos en el eje de trabajo y la suela a ras de suelo.
+const tallas = [
+  [1, 0.96, 1.06], [1, 1.035, 0.96], [1, 0.99, 0.93],
+  [1, 1.015, 1.08], [1, 0.975, 0.98], [1, 1.045, 1.03], [1, 1, 1],
+].map(([x, y, z]) => new THREE.Vector3(x, y, z));
+export function tallaMecanico(coche: number, puesto: number) {
+  return tallas[(coche * 3 + puesto) % tallas.length];
+}
+
 // Cuerpo y sombras comparten los ángulos y la altura de apoyo de cada pierna.
 const POSE_MECANICO = `
   float pose = aPose.x;
@@ -123,7 +133,7 @@ const POSE_MECANICO = `
   float lean = aPose.w;
 
   float torsoPitch = 0.0;
-  float headPitch = 0.0;
+  float headPitch = 0.0, headYaw = 0.0;
   float lArm = 0.0, lFore = 0.0, lArmOut = 0.0;
   float rArm = 0.0, rFore = 0.0, rArmOut = 0.0;
   float lThigh = 0.0, lKnee = 0.0;
@@ -133,7 +143,12 @@ const POSE_MECANICO = `
   if (pose < 0.5) {
     // 0: Parado / spotter (al dar paso, levanta el brazo derecho)
     torsoPitch = -0.04 + 0.012 * sin(ph * 0.21);
-    headPitch = -0.08 * act;
+    // Mira hacia el carril, vuelve al coche y al dar paso fija la mirada.
+    float espera = 1.0 - act;
+    headYaw = 0.48 * espera * smoothstep(0.35, 0.92, sin(ph * 0.49));
+    headPitch = -0.08 * act - 0.10 * espera * sin(ph * 0.31);
+    lThigh = 0.09; lKnee = -0.12;
+    rThigh = -0.04; rKnee = -0.06;
     lArm = -0.12;
     lFore = 0.36 + 0.06 * sin(ph * 0.4);
     rArm = mix(0.12, 2.35, act);
@@ -197,14 +212,20 @@ const POSE_MECANICO = `
     rArm = 0.45 + 0.95 * act; rFore = 0.18;
   } else if (pose < 6.5) {
     // 6: Empujador de garaje (inclinado hacia delante, manos sobre el coche, paso sincronizado)
-    float st = sin(ph) * act;
-    float ct = cos(ph) * act;
-    torsoPitch = -0.34 - 0.12 * act;
-    headPitch = 0.26;
+    // Primero buscan el apoyo con las manos. Las piernas arrancan al moverse el coche.
+    float marcha = smoothstep(0.5, 1.0, act);
+    float st = sin(ph) * marcha;
+    float ct = cos(ph) * marcha;
+    float apoyo = smoothstep(0.0, 0.6, act);
+    torsoPitch = -0.19 - 0.26 * apoyo - 0.025 * ct * st;
+    headPitch = 0.11 + 0.12 * apoyo;
+    headYaw = 0.15 * sin(ph * 0.36) * (1.0 - marcha);
     lThigh = st * 0.46 + 0.12; lKnee = -max(0.0, ct) * 0.55 - 0.15;
     rThigh = -st * 0.46 + 0.12; rKnee = -max(0.0, -ct) * 0.55 - 0.15;
-    lArm = 1.38; lFore = 0.18; lArmOut = -0.08;
-    rArm = 1.38; rFore = 0.18; rArmOut = 0.08;
+    lArm = 0.71 + 0.67 * apoyo - 0.055 * st; lArmOut = -0.08;
+    rArm = 0.71 + 0.67 * apoyo + 0.055 * st; rArmOut = 0.08;
+    lFore = 0.54 - 0.36 * apoyo + 0.10 * st;
+    rFore = 0.54 - 0.36 * apoyo - 0.10 * st;
     // El guía mira al piloto y marca el retroceso con la mano derecha.
     if (lean > 0.5) {
       torsoPitch = -0.09;
@@ -329,6 +350,7 @@ export function crearMaterialMecanico(): THREE.MeshStandardMaterial {
         "#include <common>",
         `#include <common>
 attribute float aBone;
+varying vec4 vMono;
 attribute vec3 aCrew2;
 attribute vec4 aPose;
 vec3 rotZAt(vec3 p, vec3 piv, float a) {
@@ -356,6 +378,7 @@ vec3 rotYAt(vec3 p, vec3 piv, float a) {
         `#include <begin_vertex>
 {
   float b = aBone;
+  vMono = vec4(position, color.r * (1.0 - step(9.5, b)));
   ${POSE_MECANICO}
   if (b > 9.5) {
     bool izq = b < 10.5;
@@ -385,6 +408,7 @@ vec3 rotYAt(vec3 p, vec3 piv, float a) {
       transformed = rotYAt(transformed, vec3(0.01, 1.44, -0.245), rArmOut);
       transformed.x += vib;
     } else if (b > 0.5 && b < 1.5) {
+      transformed = rotYAt(transformed, vec3(0.01, 1.56, 0.0), headYaw);
       transformed = rotZAt(transformed, vec3(0.01, 1.56, 0.0), headPitch);
     }
     transformed = rotZAt(transformed, vec3(0.0, 0.94, 0.0), torsoPitch);
@@ -393,10 +417,22 @@ vec3 rotYAt(vec3 p, vec3 piv, float a) {
 }`
       );
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform float uWet;")
+      .replace("#include <common>", "#include <common>\nuniform float uWet; varying vec4 vMono;")
+      .replace("#include <color_fragment>", `#include <color_fragment>
+        // Pliegues en la cintura, codos y rodillas, en coordenadas del tejido sin articular.
+        float pixelMono = length(fwidth(vMono.xyz));
+        float cercaMono = vMono.w * (1.0 - smoothstep(0.007, 0.025, pixelMono));
+        if (cercaMono > 0.0) {
+          float y = vMono.y, z = abs(vMono.z);
+          float articulacion = min(abs(y - 0.49), abs(y - (z > 0.19 ? 1.16 : 1.08)));
+          float doblez = 1.0 - smoothstep(0.025, 0.135, articulacion);
+          float onda = sin(114.0 * y + 24.0 * z + 1.8 * sin(28.0 * vMono.x + y * 42.0));
+          float costura = 1.0 - smoothstep(0.002, 0.005 + pixelMono, abs(vMono.x + 0.013));
+          diffuseColor.rgb *= 1.0 + cercaMono * (doblez * (0.18 * onda - 0.08) - 0.30 * costura);
+        }`)
       .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.26, clamp(uWet, 0.0, 1.0));");
   };
-  mat.customProgramCacheKey = () => "crew-articulado-v4";
+  mat.customProgramCacheKey = () => "crew-articulado-v5";
   return mat;
 }
 
