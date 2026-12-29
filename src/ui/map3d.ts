@@ -16,7 +16,7 @@
 //    (F1_TRACK_ADS, más abajo), por decisión del proyecto.
 import { enEspejo, rocio, nivelLente, suciedad } from "./map3d/entornoAbordo";
 import { Amortiguador, Vibracion, velocidadVisual, alcanceCabina, recorteCabina } from "./map3d/abordo";
-import { ReflejosCercanos, aguaBajoCoche, caudalVisual, humedadCarroceria, particulasEstela, inclinacionLluvia } from "./map3d/climaVisual";
+import { ReflejosCercanos, aguaBajoCoche, caudalVisual, humedadCarroceria, particulasEstela, inclinacionLluvia, sombraLocal, pasoNube } from "./map3d/climaVisual";
 import { apoyoPiano, avanzaRueda, giroGrabado, planoDuelo, recorridoBuje } from "./map3d/dinamicaVisual";
 import { escalaMonoplaza, cotaPeralte, perfilPiano, fraccionBoxes, esGradaOsmValida, alturaMuroPitSintetico } from "./geometriaVisual";
 import * as THREE from "three";
@@ -959,10 +959,11 @@ const SPRAY_MAT = new THREE.ShaderMaterial({
       vec2 q = vQ * 1.6 + vSeed * 37.0;
       q += vec2(vn(q * 1.3 + 5.1), vn(q * 1.3 - 2.7)) * 1.4;
       float n = vn(q) * 0.55 + vn(q * 2.3 + 1.7) * 0.3 + vn(q * 5.1 - 4.2) * 0.15;
-      float soft = (1.0 - r2) * (1.0 - r2);
+      // Núcleo denso y velo más amplio a medida que se dispersa el agua.
+      float soft = (1.0 - r2) * (1.0 - r2 * (1.0 - 0.68 * vPh));
       float a = vA * soft * smoothstep(0.2 + 0.3 * vPh, 0.78, n + 0.4 * (1.0 - r2)) * 0.75;
       // el agua al sol se ve clara, pero sin pasar del blanco apagado: el resplandor (bloom) no la convierte en luz
-      gl_FragColor = vec4(min(uCol * 1.15, vec3(0.78)) * (0.8 + 0.35 * n), a);
+      gl_FragColor = vec4(min(uCol * 1.15, vec3(0.78)) * (0.68 + 0.42 * n + 0.18 * r2 + 0.10 * vPh), a);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`,
@@ -6246,7 +6247,7 @@ function updateCloud(dt, now) {
     for (const c of w.cells) cl += cellCloud(c, xk, yk);
     const baseCl = editorEnv.clouds !== undefined ? editorEnv.clouds : w.baseCloud;
     const nx = xk * 1.3 + windPosX * 2.6, ny = yk * 1.3 - windPosY * 2.6;
-    const cum = sstep(0.66 - 0.4 * baseCl, 0.84, 0.6 * vnoise(nx, ny) + 0.4 * vnoise(nx * 2.3 + 9, ny * 2.3 + 4)) * 0.75;
+    const cum = sstep(0, 0.18, baseCl) * sstep(0.70 - 0.54 * baseCl, 0.91 - 0.44 * baseCl, 0.6 * vnoise(nx, ny) + 0.4 * vnoise(nx * 2.3 + 9, ny * 2.3 + 4)) * 0.75;
     const shade = clamp(Math.max(cl * (0.6 + 0.6 * vnoise(nx * 0.7, ny * 0.7)), cum) + Math.min(0.5, rain / 6), 0, 1);
     const o = (iz * CN + ix) * 4;
     cloudNext[o] = clamp(rain / 3, 0, 1) * 255; cloudNext[o + 1] = shade * 255; cloudNext[o + 3] = 255;
@@ -6308,6 +6309,7 @@ function updateSkyWeather(now) {
 }
 
 // ------------------------------------------------------------------ luz según la hora
+let sombraSol = 0;
 let lightInit = false, dayK = 1, smoothEnvInt = 0.85, chosenPreset = "dia";
 const sunDir = new THREE.Vector3(0.4, 0.7, 0.4), _dayDir = new THREE.Vector3(), _moonDir = new THREE.Vector3(0.35, 0.8, 0.3).normalize();
 const C = (h) => new THREE.Color(h), _c1 = C(0), _c2 = C(0), _c3 = C(0), _c4 = C(0);
@@ -6382,7 +6384,11 @@ function updateLight(dt, now) {
   // con lluvia no hay sol directo: si no, las sombras nítidas de pórticos y tribunas se ven sobre el asfalto mojado
   // (que hace de espejo) como cortes rectos en la pista. Lo que se quita lo pone el entorno, que es luz difusa.
   const rainDim = sstep(0.05, 1.2, smoothRain);
-  const sunTotal = (3.68 * day * (1 - 0.78 * cloud) + 0.35 * (1 - sunK)) * (1 - 0.9 * rainDim);
+  // La luz compartida sigue la zona enfocada. El terreno conserva el detalle espacial del mapa.
+  const sombra = sombraLocal(cloudData, CN, U.uTexR.value, cur.look.x, cur.look.z);
+  sombraSol = pasoNube(sombraSol, sombra, cloud, primeraLuz ? Infinity : dt);
+  const solLocal = 1 - .55 * sombraSol * (1 - rainDim);
+  const sunTotal = (3.68 * day * solLocal * (1 - 0.78 * cloud) + 0.35 * (1 - sunK)) * (1 - 0.9 * rainDim);
   sunFar.color.copy(sun.color);
   if (csmActive) {
     sun.intensity = sunTotal * 0.65;
@@ -6427,7 +6433,7 @@ function updateLight(dt, now) {
   updateEnv(now, zen, hor, cloud);
   U.uFlood.value = (1 - day) * 0.8;
   U.uDay.value = day * (1 - 0.55 * cloud);
-  U.uCloudShade.value = 0.42 * day * (1 - 0.65 * cloud);
+  U.uCloudShade.value = 0.42 * day * (1 - 0.65 * cloud) * (1 - .45 * sombraSol);
   U.uGoma.value = clamp(sess.rubber ?? 0.12, 0, 1);
   const brisa = reduced || q === 0 ? 0 : clamp((sess.weather.surfaceWind ?? 0) / 320, 0, 0.065);
   U.uBrisa.value.set(Math.cos(smoothWindDir) * brisa, -Math.sin(smoothWindDir) * brisa);

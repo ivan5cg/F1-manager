@@ -50,3 +50,22 @@ export function humedadCarroceria(anterior: number | undefined, lluvia: number, 
 export function inclinacionLluvia(viento: number) {
   return Math.min(0.85, Math.max(0, viento) / (3.6 * 8));
 }
+
+/** Misma muestra bilineal que el material del suelo (canal verde, borde extendido). */
+export function sombraLocal(datos: Uint8Array, lado: number, radio: number, x: number, z: number) {
+  const u = Math.max(0, Math.min(lado - 1, (x / (2 * radio) + .5) * lado - .5));
+  const v = Math.max(0, Math.min(lado - 1, (z / (2 * radio) + .5) * lado - .5));
+  const i = Math.floor(u), j = Math.floor(v);
+  const a = 4 * (j * lado + i) + 1;
+  const b = i + 1 < lado ? a + 4 : a;
+  const paso = j + 1 < lado ? lado * 4 : 0;
+  const superior = datos[a] + (datos[b] - datos[a]) * (u - i);
+  const inferior = datos[a + paso] + (datos[b + paso] - datos[a + paso]) * (u - i);
+  return (superior + (inferior - superior) * (v - j)) / 255;
+}
+
+/** Atenúa solo la luz directa. El cielo cubierto y la lluvia ya tienen luz difusa. */
+export function pasoNube(anterior: number, sombra: number, cobertura: number, dt: number) {
+  const objetivo = Math.min(1, cobertura * 5, (1 - cobertura) * 4) * sombra;
+  return objetivo + (anterior - objetivo) * Math.exp(-dt / .42);
+}

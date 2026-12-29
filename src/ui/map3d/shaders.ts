@@ -223,7 +223,13 @@ float cloudS = climaPista.g;
       #endif
       float rSun = max(dot(Rw, uSkySun), 0.0);
       skyR += uSkySunCol * (pow(rSun, 8.0) * 0.06 + pow(rSun, 48.0) * 0.45 + smoothstep(0.997, 0.9995, rSun) * 4.2);
-      skyR = mix(skyR, uSkyCloud * 0.85, clamp(cloudS * 0.72, 0.0, 0.82));
+      // El reflejo mira hacia la nube que queda por delante, sobre todo a ras de pista.
+      float nubeReflejada = cloudS;
+      #ifdef HD_PISTA
+        vec2 puntoCielo = vXZ + Rw.xz * (320.0 / (0.32 + rUp));
+        nubeReflejada = mix(cloudS, texture2D(uCloud, puntoCielo / (2.0 * uTexR) + 0.5).g, 0.75);
+      #endif
+      skyR = mix(skyR, uSkyCloud * 0.85, nubeReflejada * 0.72);
       skyR += vec3(1.0, 0.55, 0.25) * uSkyNight * exp(-rUp * 8.0) * 0.08;
       float fres = 0.04 + 0.96 * pow(1.0 - clamp(dot(Nw, Vw), 0.0, 1.0), 4.0);
       // De día el agua es oscura y solo brilla al ras: reflejar medio cielo nublado dejaba la pista blanca, como nevada.
