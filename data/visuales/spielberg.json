@@ -61,12 +61,6 @@
       "bollard": true
     },
     {
-      "s": 1389,
-      "side": 1,
-      "offset": 0.9,
-      "color": 15120412
-    },
-    {
       "s": 2204,
       "side": 1,
       "offset": 0.9,
@@ -83,13 +77,6 @@
       "side": 1,
       "offset": 0.9,
       "color": 15120412
-    },
-    {
-      "s": 3992,
-      "side": 1,
-      "offset": 0.9,
-      "color": 15120412,
-      "bollard": true
     }
   ],
   "bankings": [
@@ -249,6 +236,18 @@
       "s1": 3175,
       "side": 1,
       "startOffset": 0
+    },
+    {
+      "s0": 3765,
+      "s1": 3845,
+      "side": -1,
+      "startOffset": 2.5
+    },
+    {
+      "s0": 3965,
+      "s1": 4050,
+      "side": -1,
+      "startOffset": 2.5
     }
   ],
   "gravelStrips": [
@@ -292,7 +291,10 @@
       "type": "tecpro"
     }
   ],
-  "pitLimites": [55, 25],
+  "pitLimites": [
+    73,
+    4
+  ],
   "pitBoxRange": [
     4140,
     175

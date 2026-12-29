@@ -290,6 +290,18 @@
   ],
   "gravelZones": [
     {
+      "s0": 580,
+      "s1": 860,
+      "side": -1,
+      "startOffset": 4
+    },
+    {
+      "s0": 890,
+      "s1": 1060,
+      "side": 1,
+      "startOffset": 4
+    },
+    {
       "s0": 1532,
       "s1": 1686,
       "side": -1,
@@ -330,12 +342,6 @@
       "s1": 4891,
       "side": -1,
       "startOffset": 10
-    },
-    {
-      "s0": 5041,
-      "s1": 5121,
-      "side": 1,
-      "startOffset": 2
     }
   ],
   "shoulderBase": 1.85,
@@ -365,17 +371,20 @@
       "type": "tecpro"
     }
   ],
-  "pitLimites": [44, 14],
+  "pitLimites": [
+    21,
+    13
+  ],
   "pitBoxRange": [
-    5259,
-    290
+    5425,
+    325
   ],
   "pitRampIn": 65,
   "pitRampOut": 85,
   "grandstands": [
     {
-      "s0": -195,
-      "s1": 195,
+      "s0": -10,
+      "s1": 330,
       "side": -1,
       "depth": 26,
       "height": 16.5,

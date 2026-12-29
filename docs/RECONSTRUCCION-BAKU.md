@@ -103,9 +103,11 @@ El modelo de satélite medía edificios. No hay LIDAR abierto. Se ha rehecho a m
 
 ## Boxes
 
+Actualizado en diciembre de 2026 con polilínea real (`public/assets/env-tracks/baku.json`, `useOsmPit: true`, `pitBoxVisual: [5795, 110]`, `pitLimites: [35, 15]`).
+
 - **En la foto**: la línea que abre la entrada empieza hacia 5670 m, a la izquierda, y el edificio llega hasta la curva 1.
-- **En el juego**: el carril sale en 5502 m y vuelve a la pista en 389 m. Garajes, de 5725 a 115 m.
-- **Lo que falta por eso**: el muro izquierdo entre la pasarela y los garajes, y entre la curva 1 y 288 m, porque el carril del juego los cruzaría.
+- **En el juego**: el carril sigue ahora la polilínea real medida sobre la ortofoto. Se ha restaurado el muro izquierdo de `baku-15` entre 5526 y 5640 m (margen mínimo de 14,58 m respecto al carril).
+- **Comprobado**: `npm run circuito -- validar baku` (15 tramos, 0 incidencias) y `carrera-boxes.mjs` con `muros: 0` en carrera y clasificación.
 - `desplazamientoBoxes` de 2,0.
 
 ## Puentes y gradas

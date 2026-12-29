@@ -32,8 +32,9 @@ test("la fila visual conserva los garajes de la simulación salvo ajuste explíc
     const track = buildTrack(CIRCUITS[id]) as any, T = buildTrackData(track, id, null) as any;
     const visual = getTrackVisual(id).pitBoxVisual;
     if (visual) {
-      assert.ok(Math.abs(track.pit.entry + T.pitBoxA - visual[0]) < .01, id);
-      assert.ok(Math.abs((track.pit.entry + T.pitBoxB) % T.L - visual[1]) < .01, id);
+      const dCirc = (a: number, b: number) => Math.min(Math.abs(((a - b) % T.L + T.L) % T.L), Math.abs(((b - a) % T.L + T.L) % T.L));
+      assert.ok(dCirc(track.pit.entry + T.pitBoxA, visual[0]) < .01, id);
+      assert.ok(dCirc(track.pit.entry + T.pitBoxB, visual[1]) < .01, id);
     } else assert.ok(Math.abs(track.pit.zona.boxA - T.pitBoxA) < 0.01 && Math.abs(track.pit.zona.boxB - T.pitBoxB) < 0.01, id);
   }
 });
@@ -579,4 +580,16 @@ test("3D: el lote de contacto conserva las herramientas y sigue solo las botas v
     m.material.dispose();
     m.dispose();
   }
+});
+
+test("los 9 pit lanes actualizados usan polilínea real (incluido Mónaco invertido) y Singapur limita a 80 km/h", () => {
+  const { readFileSync } = require("node:fs");
+  for (const id of ["shanghai", "portimao", "estambul", "lusail", "baku", "lasvegas", "madrid", "monaco", "melbourne"]) {
+    const env = JSON.parse(readFileSync(`public/assets/env-tracks/${id}.json`, "utf8"));
+    assert.ok(Array.isArray(env.pit) && env.pit.length >= 12, `${id}: falta polilínea real env.pit`);
+    const def = CIRCUITS[id], vis = getTrackVisual(id);
+    if (def.urbano === true) assert.equal(vis.useOsmPit, true, `${id}: urbano requiere useOsmPit`);
+    if (id === "monaco") assert.equal(def.boxes.invertido, true, "monaco debe seguir invertido");
+  }
+  assert.equal(CIRCUITS.singapur.boxes.limite, 80, "singapur debe limitar a 80 km/h (FIA 2025/2026)");
 });

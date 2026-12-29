@@ -299,8 +299,18 @@ export function buildTrackData(tr, id, envData, pitOffDef = 2.15, tramos: Return
     // (la fila puede empezar antes de la entrada, como en Singapur)
     const aOff = mod(r0 - tr.pit.entry + L / 2, L) - L / 2;
     const spanR = mod(r1 - r0, L);
-    pitBoxA = clamp(aOff, 42, Math.max(42, laneLenPit - 180));
-    pitBoxB = clamp(aOff + spanR, pitBoxA + 140, Math.max(pitBoxA + 140, laneLenPit - 42));
+    if (vis0.pitBoxVisual && hasRealPit0) {
+      // Con polilínea real, los garajes pueden extenderse más allá de la salida simulada (p. ej. Austin).
+      pitBoxA = Math.max(20, aOff);
+      pitBoxB = Math.max(pitBoxA + 140, aOff + spanR);
+    } else if (vis0.pitBoxVisual) {
+      const lenVis = laneLenPit + Math.max(0, pitExitExt);
+      pitBoxA = clamp(aOff, 42, Math.max(42, lenVis - 180));
+      pitBoxB = clamp(aOff + spanR, pitBoxA + 140, Math.max(pitBoxA + 140, lenVis - 42));
+    } else {
+      pitBoxA = clamp(aOff, 42, Math.max(42, laneLenPit - 180));
+      pitBoxB = clamp(aOff + spanR, pitBoxA + 140, Math.max(pitBoxA + 140, laneLenPit - 42));
+    }
   } else {
     let bestLen = 0, bestA = -1, curLen = 0, curA = 0;
     const sStart = 52, sEnd = laneLenPit - 52;

@@ -39,9 +39,8 @@ de la pista (positivos a la derecha): `latU = m / W_REAL`, `latM = 0` y ancla = 
 
 ## De dónde sale hoy
 
-- **`calleReal()`**: la polilínea de OSM (`entorno.pit`), en los circuitos permanentes y en Singapur.
-- **`calleSintetica()`**: paralela a la recta, a `pitOff` medias anchuras, en los demás. Incluye el túnel de Yas Marina
-  y los boxes invertidos de Mónaco.
+- **`calleReal()`**: la polilínea real (`entorno.pit`), en los circuitos permanentes y en Singapur. Desde diciembre de 2026 se añaden nueve circuitos que antes usaban carril sintético: Portimão, Estambul, Lusail, Melbourne, Bakú (`useOsmPit: true`), Las Vegas (`useOsmPit: true`), Madrid (plano FIA 2026), Mónaco (`useOsmPit: true`, con boxes invertidos) y Shanghái (con `FILA_GARAJES` movida a `[5425, 325]`).
+- **`calleSintetica()`**: paralela a la recta, a `pitOff` medias anchuras, en los demás (incluidos Yeda y Miami con `ejeInterior()`).
 
 En Miami y Yeda el asfalto y los coches comparten un eje calculado por `ejeInterior()`. El parámetro
 `pitInterior` guarda el metro de pista donde empieza el giro y las dos longitudes de las tangentes de una
@@ -62,42 +61,42 @@ En la capa Boxes, el editor dibuja en rosa el recorrido que genera el motor 3D y
 
 ## Referencias por circuito
 
-El plano de la FIA de cada gran premio muestra la posición relativa de las señales y los garajes. Las distancias son estimaciones ajustadas al trazado del juego y al tiempo disponible hasta cada cajón. En Imola se ha limitado la prolongación tras los garajes para respetar ese tiempo. En Fuji, Madrid y Sepang se ha usado la geometría del juego y el tiempo de paso, sin plano de boxes contrastado.
+El plano de la FIA de cada gran premio muestra la posición relativa de las señales y los garajes. Las distancias son estimaciones ajustadas al trazado del juego y al tiempo disponible hasta cada cajón (respetando la `FILA_GARAJES` determinista de `src/sim/cajones.ts`). En Imola se ha limitado la prolongación tras los garajes para respetar ese tiempo. En Fuji y Sepang se ha usado la geometría del juego y el tiempo de paso, sin plano de boxes contrastado; Madrid se ha contrastado con el plano FIA 2026 y Spielberg con el recorte de la zona limitada de FIA 2026.
 
-Los valores de las dos primeras columnas se miden desde los garajes. Las dos siguientes señalan el inicio y final del carril dibujado en metros respecto a meta, redondeados. Las cifras de OSM son aproximadas por el remuestreo de la polilínea.
+Los valores de las dos primeras columnas se miden desde los garajes. Las dos siguientes señalan el inicio y final del carril dibujado en metros respecto a meta, redondeados. Las cifras de polilínea real son aproximadas por el remuestreo.
 
 | Circuito | Antes (m) | Después (m) | Desvío (m) | Unión (m) | Referencia |
 |---|---:|---:|---:|---:|---|
-| Circuito de las Américas | 74 | 30 | -378 | 636 | [FIA 2025, pág. 3](https://www.fia.com/system/files/decision-document/2025_united_states_grand_prix_-_event_notes_-_circuit_map_pit_lane_drawing_emergency_exits_map_quarantine_zone_map_red_zones_map.pdf#page=3) |
+| Circuito de las Américas | 60 | 25 | -378 | 636 | [FIA 2025, pág. 3](https://www.fia.com/system/files/decision-document/2025_united_states_grand_prix_-_event_notes_-_circuit_map_pit_lane_drawing_emergency_exits_map_quarantine_zone_map_red_zones_map.pdf#page=3) (contraste 2026) |
 | Sakhir | 22 | 38 | -201 | 529 | [FIA 2025, pág. 3](https://www.fia.com/system/files/decision-document/2025_bahrain_grand_prix_-_event_notes_-_circuit_map_pit_lane_quarantine_zone_and_red_zones.pdf#page=3) |
-| Bakú | 48 | 15 | -410 | 249 | [FIA 2025, pág. 2](https://www.fia.com/system/files/decision-document/2025_azerbaijan_grand_prix_-_event_notes_-_circuit_map_pit_lane_quarantine_zone_and_red_zone.pdf#page=2) |
+| Bakú | 35 | 15 | -410 | 249 | [FIA 2025, pág. 2](https://www.fia.com/system/files/decision-document/2025_azerbaijan_grand_prix_-_event_notes_-_circuit_map_pit_lane_quarantine_zone_and_red_zone.pdf#page=2) (`env.pit` real, `useOsmPit`) |
 | Barcelona-Catalunya | 18 | 14 | -445 | 430 | [FIA 2025, pág. 2](https://www.fia.com/system/files/decision-document/2025_spanish_grand_prix_-_race_director_event_notes_-_circuit_map_pit_lane_quarantine_zone_and_red_zones.pdf#page=2) |
-| Istanbul Park | 46 | 24 | -425 | 371 | [FIA 2021, pág. 11](https://www.fia.com/sites/default/files/decision-document/2021%20Turkish%20Grand%20Prix%20-%20Race%20Directors%27%20Event%20Notes%20Version%202.pdf#page=11) |
+| Istanbul Park | 45 | 25 | -425 | 371 | [FIA 2021, pág. 11](https://www.fia.com/sites/default/files/decision-document/2021%20Turkish%20Grand%20Prix%20-%20Race%20Directors%27%20Event%20Notes%20Version%202.pdf#page=11) (`env.pit` real) |
 | Fuji Speedway | 32 | 9 | -489 | 802 | Estimación local |
 | Hungaroring | 76 | 40 | -513 | 558 | [FIA 2025, pág. 3](https://www.fia.com/system/files/decision-document/2025_hungarian_grand_prix_-_event_notes_-_circuit_map_pit_lane_emergency_exits_map_quarantine_zone_and_red_zones.pdf#page=3) |
 | Imola | 58 | 40 | -530 | 360 | [FIA 2025, pág. 3](https://www.fia.com/system/files/decision-document/2025_emilia_romagna_grand_prix_-_race_director_event_notes_-_circuit_map_pit_lane_emergency_exits_quarantine_zone_and_red_zones.pdf#page=3) |
 | Interlagos | 68 | 14 | -403 | 1023 | [FIA 2026, pág. 3](https://www.fia.com/system/files/decision-document/2026_sao_paulo_grand_prix_-_competition_notes_-_circuit_map_pit_lane_drawing_emergency_exits_map_and_red_zone.pdf#page=3) |
-| Jeddah Corniche | 12 | 20 | -360 | 484 | [FIA 2025, pág. 3](https://www.fia.com/system/files/decision-document/2025_saudi_arabian_grand_prix_-_event_notes_-_circuit_map_pit_lane_and_quarantine_zone.pdf#page=3) |
-| Las Vegas | 60 | 16 | -320 | 275 | [FIA 2025, pág. 3](https://www.fia.com/system/files/decision-document/2025_las_vegas_grand_prix_-_event_notes_-_circuit_map_v2_pit_lane_drawing_emergency_map_exits_quarantine_zone_and_red_zones.pdf#page=3) |
-| Lusail | 19 | 18 | -420 | 350 | [FIA 2025, pág. 3](https://www.fia.com/system/files/decision-document/2025_qatar_grand_prix_-_event_notes_-_circuit_map._pit_lane_drawing_emergency_exits_map_ers_battery_containment_area_red_zones_map.pdf#page=3) |
-| Madring | 32 | 16 | -465 | 358 | Estimación local |
-| Albert Park | 15 | 12 | -575 | 110 | [FIA 2025, pág. 3](https://www.fia.com/system/files/decision-document/2025_australian_grand_prix_-_event_notes_-_circuit_map_pit_lane_and_quarantine_zone.pdf#page=3) |
-| Hermanos Rodríguez | 70 | 16 | -465 | 339 | [FIA 2025, pág. 3](https://www.fia.com/system/files/decision-document/2025_mexico_city_grand_prix_-_event_notes_-_circuit_map_pit_lane_drawing_emergency_exits_map_and_quarantine_zone_area.pdf#page=3) |
+| Jeddah Corniche | 30 | 15 | -360 | 484 | [FIA 2025, pág. 3](https://www.fia.com/system/files/decision-document/2025_saudi_arabian_grand_prix_-_event_notes_-_circuit_map_pit_lane_and_quarantine_zone.pdf#page=3) |
+| Las Vegas | 40 | 16 | -320 | 275 | [FIA 2025, pág. 3](https://www.fia.com/system/files/decision-document/2025_las_vegas_grand_prix_-_event_notes_-_circuit_map_v2_pit_lane_drawing_emergency_map_exits_quarantine_zone_and_red_zones.pdf#page=3) (`env.pit` real, `useOsmPit`) |
+| Lusail | 60 | 25 | -420 | 350 | [FIA 2025, pág. 3](https://www.fia.com/system/files/decision-document/2025_qatar_grand_prix_-_event_notes_-_circuit_map._pit_lane_drawing_emergency_exits_map_ers_battery_containment_area_red_zones_map.pdf#page=3) (`env.pit` real) |
+| Madring | 30 | 18 | -465 | 358 | FIA 2026 (`env.pit` real) |
+| Albert Park | 20 | 15 | -575 | 110 | [FIA 2025, pág. 3](https://www.fia.com/system/files/decision-document/2025_australian_grand_prix_-_event_notes_-_circuit_map_pit_lane_and_quarantine_zone.pdf#page=3) (`env.pit` real) |
+| Hermanos Rodríguez | 45 | 16 | -465 | 339 | [FIA 2025, pág. 3](https://www.fia.com/system/files/decision-document/2025_mexico_city_grand_prix_-_event_notes_-_circuit_map_pit_lane_drawing_emergency_exits_map_and_quarantine_zone_area.pdf#page=3) |
 | Miami | 70 | 18 | -460 | 340 | [FIA 2025, pág. 3](https://www.fia.com/system/files/decision-document/2025_miami_grand_prix_-_event_notes_-_circuit_map_pit_lane_quarantine_zone_emergency_exits_and_red_zones_.pdf#page=3) |
-| Mónaco | 36 | 40 | -305 | 295 | [FIA 2025, pág. 3](https://www.fia.com/system/files/decision-document/2025_monaco_grand_prix_-_race_directors_event_notes_-_circuit_map_pit_lane_map_ers_battery_containment_area_red_zones.pdf#page=3) |
-| Gilles Villeneuve | 75 | 18 | -463 | 399 | [FIA 2025, pág. 2](https://www.fia.com/system/files/decision-document/2025_canadian_grand_prix_-_event_notes_-_circuit_map_pit_lane_emergency_exits_map_ers_battery_containment_area_red_zones.pdf#page=2) |
+| Mónaco | 30 | 20 | -305 | 295 | [FIA 2025, pág. 3](https://www.fia.com/system/files/decision-document/2025_monaco_grand_prix_-_race_directors_event_notes_-_circuit_map_pit_lane_map_ers_battery_containment_area_red_zones.pdf#page=3) (`env.pit` real, `useOsmPit`, invertido) |
+| Gilles Villeneuve | 75 | 16 | -463 | 399 | [FIA 2025, pág. 2](https://www.fia.com/system/files/decision-document/2025_canadian_grand_prix_-_event_notes_-_circuit_map_pit_lane_emergency_exits_map_ers_battery_containment_area_red_zones.pdf#page=2) |
 | Monza | 46 | 42 | -249 | 492 | [FIA 2025, pág. 3](https://www.fia.com/system/files/decision-document/2025_italian_grand_prix_-_event_notes_-_circuit_map_pit_lane_emergency_exit_map_quarantine_zone_and_red_zones.pdf#page=3) |
 | Mugello | 40 | 24 | -380 | 320 | [FIA 2020, pág. 11](https://www.fia.com/sites/default/files/decision-document/2020%20Tuscan%20Grand%20Prix%20-%20Race%20Directors%27%20Event%20Notes%20Version%203.pdf#page=11) |
 | Nürburgring | 54 | 21 | -732 | 259 | [FIA 2020, pág. 13](https://www.fia.com/sites/default/files/decision-document/2020%20Eifel%20Grand%20Prix%20-%20Race%20Directors%27%20Event%20Notes%20Version%203.pdf#page=13) |
-| Portimão | 52 | 24 | -420 | 310 | [FIA 2021, pág. 8](https://www.fia.com/sites/default/files/doc_7_-_2021_portuguese_grand_prix_-_race_directors_event_notes_version_2.pdf#page=8) |
+| Portimão | 60 | 35 | -420 | 310 | [FIA 2021, pág. 8](https://www.fia.com/sites/default/files/doc_7_-_2021_portuguese_grand_prix_-_race_directors_event_notes_version_2.pdf#page=8) (`env.pit` real desde `s=4215`) |
 | Sepang | 58 | 24 | -380 | 551 | Estimación local |
-| Shanghái | 44 | 14 | -323 | 430 | [FIA 2026, pág. 3](https://www.fia.com/system/files/decision-document/2026_chinese_grand_prix_-_competition_notes_-_circuit_map_pit_lane_drawing_emergency_exits_map_battery_containment_area_and_red_zone.pdf#page=3) |
+| Shanghái | 21 | 13 | -323 | 430 | [FIA 2026, pág. 3](https://www.fia.com/system/files/decision-document/2026_chinese_grand_prix_-_competition_notes_-_circuit_map_pit_lane_drawing_emergency_exits_map_battery_containment_area_and_red_zone.pdf#page=3) (`env.pit` real, `FILA_GARAJES` `[5425, 325]`) |
 | Silverstone | 86 | 14 | -623 | 686 | [FIA 2025, pág. 3](https://www.fia.com/system/files/decision-document/2025_british_grand_prix_-_event_notes_-_circuit_map_pit_lane_emergency_exits_quarantine_zone_and_red_zones_.pdf#page=3) |
-| Marina Bay | 58 | 22 | -632 | 222 | [FIA 2025, pág. 2](https://www.fia.com/system/files/decision-document/2025_singapore_grand_prix_-_event_notes_-_circuit_map_pit_lane_emergency_exits_map_and_quarantine_zone.pdf#page=2) |
+| Marina Bay | 58 | 22 | -632 | 222 | [FIA 2025, pág. 2](https://www.fia.com/system/files/decision-document/2025_singapore_grand_prix_-_event_notes_-_circuit_map_pit_lane_emergency_exits_map_and_quarantine_zone.pdf#page=2) (límite **80 km/h**, pérdida 19,5 s) |
 | Spa-Francorchamps | 94 | 22 | -225 | 551 | [FIA 2025, pág. 3](https://www.fia.com/system/files/decision-document/2025_belgian_grand_prix_-_event_notes_-_circuit_map_pit_lane_emergency_exits_quarantine_zone_and_red_zones.pdf#page=3) |
-| Red Bull Ring | 55 | 25 | -479 | 591 | [FIA 2024, pág. 3](https://www.fia.com/sites/default/files/decision-document/2024%20Austrian%20Grand%20Prix%20-%20Event%20Notes%20-%20Circuit%20Map%2C%20Pit%20Lane%20Drawing%20and%20Red%20Zones.pdf#page=3) |
+| Red Bull Ring | 73 | 4 | -479 | 591 | FIA 2026 (línea de entrada −18 m y de salida −23 m respecto a 2024) |
 | Suzuka | 60 | 14 | -282 | 616 | [FIA 2025, pág. 3](https://www.fia.com/system/files/decision-document/2025_japanese_grand_prix_-_event_notes_-_circuit_map_pit_lane_quarantine_and_red_zone.pdf#page=3) |
-| Yas Marina | 26 | 24 | -365 | 620 | [FIA 2025, pág. 3](https://www.fia.com/system/files/decision-document/2025_abu_dhabi_grand_prix_-_event_notes_-_circuit_map_pit_lane_drawing_emergency_exits_map_quarantine_zone_and_red_zones.pdf#page=3) |
+| Yas Marina | 26 | 20 | -365 | 620 | [FIA 2025, pág. 3](https://www.fia.com/system/files/decision-document/2025_abu_dhabi_grand_prix_-_event_notes_-_circuit_map_pit_lane_drawing_emergency_exits_map_quarantine_zone_and_red_zones.pdf#page=3) |
 | Zandvoort | 22 | 38 | -340 | 305 | [FIA 2025, pág. 2](https://www.fia.com/system/files/decision-document/2025_dutch_grand_prix_-_event_notes_-_pit_lane_drawing_v2.pdf#page=2) |
 
 ### Melbourne y Yas Marina

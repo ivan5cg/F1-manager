@@ -81,7 +81,7 @@ Vuelta a bordo de Verstappen, clasificación de **2025** (https://www.youtube.co
 - **Lo real**: el carril se separa entre 5825 y 5900 m, rodea por fuera una isla pintada que llega a 20 m del eje, y pasa a unos 14 m frente a los garajes, de unos 6095 a 210 m. Sale en paralelo, da un rodeo de hasta 33 m por dentro de la primera curva y se une a la pista entre 478 y 505 m.
 - **En el juego**: la entrada está en 5822 m, la salida en 260 m y los garajes van de 5890 a 150 m. Desde el 24-12-2026 el carril dibujado sale en 5822 m (`pitEntryLead` de 50 a 0), como el real, y no en 5772. Se junta antes que el real, hacia 325 m: con el carril paralelo a la pista, a 14,5 m, no cabe por dentro de la primera curva, que tiene 20 m de radio.
 - **`desplazamientoBoxes` de 2,9**: con la reconstrucción, el carril va a 14,5 m del eje, como el real. Con los 10,8 m de siempre pisaba la calzada medida entre 100 y 330 m.
-- **Lo que falta por eso**: el muro que separa la pista de la salida real (230–330 m) y la valla de fuera de la entrada, porque el carril del juego los cruzaría. La isla pintada se corta donde empieza el carril.
+- **Barreras añadidas**: en `jeddah-15` se añade la valla exterior izquierda de la entrada (5785–5935 m). El muro de hormigón que separa la salida de la pista lo dibuja el motor en `addPitWall()` para `T.pitInterior`, en lugar de ir en el tramo `jeddah-01`. La isla pintada se corta donde empieza el carril.
 
 ## Puentes y gradas
 
