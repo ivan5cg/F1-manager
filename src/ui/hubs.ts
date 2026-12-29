@@ -21,6 +21,7 @@ import {
   escucharCorrillo,
   fotografiarCocheRival,
   citarParaTantear,
+  type Encuentro,
 } from "../sim/encuentros";
 import { yearOf, gpWhere, fueraDeTemporada3d, necesitaReunion } from "./temporadaMeta";
 import { canInstall, onInstallChange, promptInstall } from "./pwa";
@@ -37,6 +38,7 @@ import {
   type SalaId,
   empezarFinDeSemana,
   fijarGuardaSesion,
+  lanzarConGuarda,
   exportarPartida,
   seasonTeam,
   resultsTable,
@@ -400,6 +402,28 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
     if (next && !pending && s.weekend === st && wk.nextKind() === next) prepararSesion3d(wk, next, loadPrefs());
   };
 
+  // J1: si alguien sigue queriendo hablar contigo al lanzar la sesión, se pregunta y, si sigues, se pierde.
+  const avisarCharlasPendientes = (charlas: () => Encuentro[], alPerder?: () => void) => fijarGuardaSesion((lanzar) => {
+    const seguir = () => { fijarGuardaSesion(null); lanzar(); };
+    const quedan = charlas().filter((e) => !e.obligatorio && e.resuelto === undefined);
+    if (!quedan.length) { seguir(); return; }
+    const nombres = quedan.map((e) => e.quien).join(", ");
+    const texto = quedan.length === 1
+      ? `${nombres} quiere hablar contigo. Si lanzas la sesión ahora, esa charla se pierde. ¿Lanzar igualmente?`
+      : `${nombres} quieren hablar contigo. Si lanzas la sesión ahora, esas charlas se pierden. ¿Lanzar igualmente?`;
+    void confirmSheet(texto, "Lanzar sesión").then((ok) => {
+      if (!ok) return;
+      for (const e of quedan) aplicarEncuentro(s, e, -1, st.seed);
+      alPerder?.();
+      syncMood(s);
+      saveSeason(s);
+      seguir();
+    });
+  });
+  /** Quién quiere hablar contigo ahora, en las salas 2D (con una sesión a medias, nadie). */
+  const charlas2d = () => (pending ? [] : charlasDelMomento(s, momentoDe(st, s.paddock), st.seed, TEAMS, st, { def })
+    .filter((e) => !e.obligatorio && e.resuelto === undefined && !(s.gp && e.tipo === "jefe_rival")));
+
   const abrirPaddock3d = () => {
     const luz = lightAt(heroClock);
     const hora = luz === "noche" ? "noche" : luz === "tarde" ? "tarde" : "dia";
@@ -424,28 +448,7 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
     const encuentros = charlasDelMomento(s, momento, st.seed, TEAMS, st, { def });
     const dialogosUsados = new Set<string>(pdk.dialogosUsados);
     const jefeJugador = jefeDelJugador(s);
-    // J1: si alguien sigue queriendo hablar contigo al lanzar la sesión, se pregunta y, si sigues, se pierde.
-    fijarGuardaSesion((lanzar) => {
-      const quedan = encuentros.filter((e) => !e.obligatorio && e.resuelto === undefined);
-      if (quedan.length) {
-        const nombres = quedan.map((e) => e.quien).join(", ");
-        const texto = quedan.length === 1
-          ? `${nombres} quiere hablar contigo. Si lanzas la sesión ahora, esa charla se pierde. ¿Lanzar igualmente?`
-          : `${nombres} quieren hablar contigo. Si lanzas la sesión ahora, esas charlas se pierden. ¿Lanzar igualmente?`;
-        void confirmSheet(texto, "Lanzar sesión").then((ok) => {
-          if (!ok) return;
-          for (const e of quedan) aplicarEncuentro(s, e, -1, st.seed);
-          pdk.dialogosUsados = [...dialogosUsados];
-          syncMood(s);
-          saveSeason(s);
-          fijarGuardaSesion(null);
-          lanzar();
-        });
-        return;
-      }
-      fijarGuardaSesion(null);
-      lanzar();
-    });
+    avisarCharlasPendientes(() => encuentros, () => { pdk.dialogosUsados = [...dialogosUsados]; });
     const qPref = loadPrefs().calidad3d;
     const calidadInicial = (qPref === 0 || qPref === 1 || qPref === 2 || qPref === 3 ? qPref : 2) as 0 | 1 | 2 | 3;
 
@@ -641,8 +644,9 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
     const p2dHost = document.getElementById("wk-pdk2d-host");
     if (p2dHost) {
       const mom = momentoDe(st, s.paddock);
-      const encs = charlasDelMomento(s, mom, st.seed, TEAMS, st, { def }).filter((e) => e.resuelto === undefined && !(s.gp && e.tipo === "jefe_rival"));
+      const encs = charlas2d();
       p2dHost.innerHTML = `<div class="panel"><div class="hd"><span class="t">🏁 Paddock (2D)</span><span class="small dim">${encs.length ? `${encs.length} charla${encs.length > 1 ? "s" : ""}` : "al día"}</span></div><div class="bd">
+        ${encs.map((e, i) => `<button type="button" class="p2d-charla" data-charla="${i}" style="width:100%;margin-bottom:8px;text-align:left">${e.icono} <b>${esc(e.quien)}</b> quiere hablar contigo</button>`).join("")}
         <div class="row" style="gap:6px;flex-wrap:wrap">
           <button type="button" class="small" data-p2d="ing">📐 Ingeniero</button>
           <button type="button" class="small" data-p2d="mec">🔧 Mecánicos</button>
@@ -653,6 +657,19 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
         <div class="small">${s.gp ? "" : promesasHtml(s)}</div>
         <div id="p2d-msg" class="small dim" style="margin-top:6px"></div>
       </div></div>`;
+      p2dHost.querySelectorAll<HTMLButtonElement>("[data-charla]").forEach((b) => (b.onclick = () => {
+        const enc = encs[Number(b.dataset.charla)];
+        void import("./charla2d").then((m) => m.abrirCharla2d(enc, asegurarEstadoPaddock(s).dialogosUsados, (opcion, usados) => {
+          const res = aplicarEncuentro(s, enc, opcion, st.seed);
+          asegurarEstadoPaddock(s).dialogosUsados = usados;
+          aplicarSetupTecnicoPaddock(s, st);
+          if (res.efectoAplicado.ajusteTecnico || (res.denuncia && res.denuncia.resultado !== "desestimada")) useSeason(s);
+          syncMood(s);
+          saveSeason(s);
+          refreshHub();
+          return res;
+        }));
+      }));
       const say2d = (m: string) => { const el = document.getElementById("p2d-msg"); if (el) el.textContent = m; };
       p2dHost.querySelectorAll<HTMLButtonElement>("[data-p2d]").forEach((b) => (b.onclick = () => {
         const k = b.dataset.p2d!;
@@ -673,9 +690,11 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
   };
   refreshHub();
 
-  setBack(() => (s.gp ? nav.home() : nav.season()));
+  avisarCharlasPendientes(charlas2d);
+  const volver = () => { fijarGuardaSesion(null); if (s.gp) nav.home(); else nav.season(); };
+  setBack(volver);
   preparar();
-  $("#back").onclick = () => (s.gp ? nav.home() : nav.season());
+  $("#back").onclick = volver;
   $("#wk-pdk3d").onclick = abrirPaddock3d;
   const wkAj = document.getElementById("wk-aj");
   if (wkAj) wkAj.onclick = () => abrirAjustes(() => {
@@ -684,12 +703,12 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
   });
   if (next && pending) $("#resume").onclick = () => nav.session(pending.kind, pending);
   else if (next) {
-    $("#play").onclick = () => nav.session(next);
+    $("#play").onclick = () => lanzarConGuarda(() => nav.session(next));
     $("#sim").onclick = () => {
       const what = isRaceKind(next)
         ? `¿Simular ${SESSION_NAMES[next].toLowerCase()} sin entrar? El equipo elige la estrategia y lleva a tus pilotos (paradas, neumáticos y lluvia).`
         : `¿Simular ${SESSION_NAMES[next].toLowerCase()} sin entrar? El equipo lleva el programa de tus pilotos.`;
-      void confirmSheet(what, "Simular").then((ok) => { if (ok) nav.simulate(next); });
+      void confirmSheet(what, "Simular").then((ok) => { if (ok) lanzarConGuarda(() => nav.simulate(next)); });
     };
   }
 }

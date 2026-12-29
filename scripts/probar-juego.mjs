@@ -14,6 +14,8 @@ try{
  p.on("pageerror",e=>errores.push(e.message));p.on("dialog",d=>d.accept());
  const foto=async t=>{const r=dir+id+"-"+(n++)+"-"+t+".png";await p.screenshot({path:r});console.log(r)};
  const visible=q=>p.locator(q).first().isVisible().catch(()=>false);
+ // Si alguien del paddock quería hablar, el juego avisa antes de lanzar la sesión: se lanza igualmente.
+ const lanza=async()=>{await p.waitForTimeout(500);const l=p.locator("button:visible",{hasText:/^Lanzar sesión/i});if(await l.count())await l.last().click({timeout:2500}).catch(()=>{})};
  // Las salas en 2D y sin pausas llegan antes a la carrera. Son ajustes normales del juego.
  await p.addInitScript(([d3,hd])=>localStorage.setItem("muro-preferencias",JSON.stringify({paddock:"2d",mapa3d:d3,calidad3d:hd?2:0,hd3d:hd,velCarrera:64,pausas:{control:false,partes:false,estratega:false,radio:false,garaje:false}})),[!con("--2d"),con("--hd")]);
  await p.goto(s.resolvedUrls.local[0]+(con("--tramos")?"?tramos="+id:""));
@@ -21,7 +23,7 @@ try{
  for(;;){
   await p.waitForSelector("#play");const t=await p.innerText("#play");if(/carrera/i.test(t))break;
   console.log("simula",t.replace(/empezar /i,""));await p.click("#sim");await p.waitForTimeout(400);
-  const c=p.locator("button:visible",{hasText:/^(Simular|Sí|Aceptar)/i});if(await c.count()>1)await c.last().click({timeout:2500}).catch(()=>{});
+  const c=p.locator("button:visible",{hasText:/^(Simular|Sí|Aceptar)/i});if(await c.count()>1)await c.last().click({timeout:2500}).catch(()=>{});await lanza();
   // Al acabar puede salir la pantalla de resultados antes de volver al fin de semana.
   for(let i=0;i<120;i++){
    await p.waitForTimeout(1000);
@@ -29,7 +31,7 @@ try{
    for(const q of ["Continuar","Seguir","Al fin de semana"]){const e=p.locator("button:visible",{hasText:q});if(await e.count()){await e.first().click({timeout:2500}).catch(()=>{});break}}
   }
  }
- await foto("paddock");await p.click("#play");
+ await foto("paddock");await p.click("#play");await lanza();
  // Reunión de estrategia: la primera opción de cada paso.
  for(let i=0;i<40&&!await visible("#speed");i++){
   if(await visible("#reu-fin"))await p.click("#reu-fin",{timeout:2000}).catch(()=>{});

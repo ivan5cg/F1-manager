@@ -61,11 +61,30 @@ export function flagHtml(flag: string): string {
 interface OpenSheet { close: () => void; modal: boolean }
 const sheets: OpenSheet[] = [];
 let ignorePops = 0;
+/** Entradas por añadir en cuanto llegue el «atrás» que hay en camino. */
+let porAnadir = 0;
 let backHandler: (() => void) | null = null;
 let guard = false;
 
+/**
+ * Añade una entrada al historial. `history.back()` va con retraso: si se añadiera con uno en camino (cerrar una hoja y
+ * abrir otra en el acto), se la llevaría por delante y, al cerrar la segunda, se saldría del juego. Se espera a que llegue.
+ */
+function anadirEntrada(muro: "base" | "hoja") {
+  if (ignorePops > 0) { porAnadir++; return; }
+  try { history.pushState({ muro }, ""); } catch { /* sin historial */ }
+}
+/** Quita las `n` últimas entradas: primero las que aún no se habían añadido. */
+function quitarEntradas(n: number) {
+  const sin = Math.min(n, porAnadir);
+  porAnadir -= sin;
+  if (n === sin) return;
+  ignorePops++; // (go(-n) da un solo popstate)
+  try { history.go(sin - n); } catch { ignorePops--; }
+}
 function pushGuard() {
-  try { history.pushState({ muro: "base" }, ""); guard = true; } catch { /* sin historial */ }
+  anadirEntrada("base");
+  guard = true;
 }
 /** Qué hace el botón atrás en la pantalla actual cuando no hay hojas abiertas (null = salir). */
 export function setBack(fn: (() => void) | null) {
@@ -74,11 +93,14 @@ export function setBack(fn: (() => void) | null) {
 }
 if (typeof window !== "undefined") {
   window.addEventListener("popstate", () => {
-    if (ignorePops > 0) { ignorePops--; return; }
+    if (ignorePops > 0) {
+      if (--ignorePops === 0) for (; porAnadir > 0; porAnadir--) anadirEntrada("hoja");
+      return;
+    }
     const top = sheets[sheets.length - 1];
     if (top) {
       // una hoja obligatoria (la parrilla) no se cierra con atrás: se repone su entrada
-      if (top.modal) { try { history.pushState({ muro: "hoja" }, ""); } catch { /* nada */ } return; }
+      if (top.modal) { anadirEntrada("hoja"); return; }
       sheets.pop();
       top.close();
       return;
@@ -91,9 +113,8 @@ if (typeof window !== "undefined") {
 export function closeTopSheet(): boolean {
   const top = sheets[sheets.length - 1];
   if (!top || top.modal) return false;
-  ignorePops++;
   sheets.pop();
-  try { history.back(); } catch { ignorePops--; }
+  quitarEntradas(1);
   top.close();
   return true;
 }
@@ -103,8 +124,7 @@ export function closeAllSheets() {
   const n = sheets.length;
   if (!n) return;
   const toClose = sheets.splice(0, n).reverse();
-  ignorePops += n;
-  try { history.go(-n); } catch { ignorePops -= n; }
+  quitarEntradas(n);
   for (const top of toClose) top.close();
 }
 
@@ -204,14 +224,13 @@ export function sheet(html: string, onClose?: () => void, opts: { modal?: boolea
   };
   const entry: OpenSheet = { close: doClose, modal: !!opts.modal };
   sheets.push(entry);
-  try { history.pushState({ muro: "hoja" }, ""); } catch { /* sin historial */ }
+  anadirEntrada("hoja");
   const close = () => {
     if (closed) return;
     const i = sheets.indexOf(entry);
     if (i >= 0) {
       sheets.splice(i, 1);
-      ignorePops++;
-      try { history.back(); } catch { ignorePops--; }
+      quitarEntradas(1);
     }
     doClose();
   };
