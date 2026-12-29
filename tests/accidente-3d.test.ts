@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calculaAccidente, inerciaPercance, type DatosAccidente } from "../src/ui/map3d/accidente";
+import { calculaAccidente, danoAccidente, inerciaPercance, piezasAccidente, type DatosAccidente } from "../src/ui/map3d/accidente";
+import { carGeometry, piezaCoche } from "../src/ui/car3d";
 import { RelojVisual } from "../src/ui/map3d/relojVisual";
 
 const recta = (m: number): number[][] => [[-50, m, 900, m], [-50, -m, 900, -m]];
@@ -54,6 +55,44 @@ test("sin barrera se queda parado en la escapatoria", () => {
 
 test("el mismo golpe da siempre la misma trayectoria", () => {
   assert.deepEqual(calculaAccidente(datos({})), calculaAccidente(datos({})));
+});
+
+const golpe = (a: number, b: number, fuerza: number) => ({ t: 1, x: 0, z: 0, fuerza, a, b, vx: 30, vz: 10, nx: 0, nz: -1 });
+
+test("se rompe lo que pega: el lado del golpe y según la fuerza", () => {
+  const del = danoAccidente([golpe(2.7, 0.95, 0.5)]);
+  assert.equal(del.morro?.grado, 2);
+  assert.deepEqual(del.ruedas.map((r) => r?.grado ?? 0), [2, 0, 0, 0]);
+  assert.equal(del.alaTrasera, null);
+  const tras = danoAccidente([golpe(-2.7, -0.95, 0.5)]);
+  assert.equal(tras.morro, null);
+  assert.equal(tras.alaTrasera?.grado, 2);
+  assert.deepEqual(tras.ruedas.map((r) => r?.grado ?? 0), [0, 0, 0, 2]);
+  const roce = danoAccidente([golpe(2.7, -0.95, 0.1)]);
+  assert.deepEqual([roce.morro?.grado, roce.morro?.lado, roce.ruedas.every((r) => !r)], [1, -1, true]);
+  // un segundo golpe más fuerte arranca lo que ya estaba doblado
+  assert.equal(danoAccidente([golpe(2.7, 0.95, 0.2), { ...golpe(2.7, 0.95, 0.6), t: 2 }]).ruedas[0]?.t, 2);
+});
+
+test("las piezas arrancadas no cruzan la barrera, no se hunden y acaban quietas", () => {
+  let piezas = 0;
+  for (const v of [30, 60, 97]) for (const m of [7.5, 14, 25]) for (const h of [0.1, 0.35, 0.55, 0.9]) for (const lado of [1, -1]) {
+    const d = datos({ v, m, h, h2: h, lado }), a = calculaAccidente(d);
+    for (const p of piezasAccidente(a, danoAccidente(a.golpes), d.muros, h)) {
+      piezas++;
+      for (const e of p.estados) assert.ok(Math.abs(e.z) <= m + 0.05 && e.y > 0.05, `${p.tipo} fuera de sitio`);
+      const [x, y] = p.estados.slice(-2);
+      assert.ok(Math.hypot(x.x - y.x, x.z - y.z) < 0.03, `${p.tipo} sigue rodando`);
+    }
+  }
+  assert.ok(piezas > 40, `solo ${piezas} piezas`);
+});
+
+test("los alerones sueltos salen de la malla del coche", () => {
+  for (const cual of ["morro", "ala"]) {
+    const g = piezaCoche(carGeometry(false), cual), n = g.attributes.position.count;
+    assert.ok(n > 60 && n % 3 === 0, `${cual}: ${n}`);
+  }
 });
 
 test("la inercia de un trompo empieza y acaba en su sitio", () => {
