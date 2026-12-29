@@ -29,7 +29,8 @@ import { HITOS_MPFB2, pielNatural, sinTrapecios, cuelloMono,
   proyectarRostroMPFB2,
   type OpcionRostroV2,
 } from "./rostroMPFB2";
-import { cargarAnimacionesV2, prepararClipsV2, sitiosAccesoriosV2, type SitiosAccesoriosV2 } from "./animacionesV2";
+import { type SitiosAccesoriosV2 } from "./animacionesV2";
+import { cargarClipsListos, preparaClips } from "./clipsListosV2";
 
 export type LodPersonajeV2 = "hi" | "lo";
 
@@ -288,23 +289,22 @@ export function cargarRecursosV2(): Promise<RecursosV2 | null> {
         if (typeof fetch !== "function" || typeof document === "undefined" || !genteNueva()) return null;
         const loader = await getSharedDracoGltfLoader();
         const base = baseV2();
-        const [hHi, hLo, mHi, mLo, clips] = await Promise.all([
+        const [hHi, hLo, mHi, mLo, listos] = await Promise.all([
           loader.loadAsync(`${base}hombre_hi.glb`),
           loader.loadAsync(`${base}hombre_lo.glb`),
           loader.loadAsync(`${base}mujer_hi.glb`),
           loader.loadAsync(`${base}mujer_lo.glb`),
-          cargarAnimacionesV2(),
+          cargarClipsListos(),
           cargaCaras(base),
         ]);
-        // sentada, la pelvis queda casi a la misma altura del asiento que la del hombre
-        const deHombre = prepararClipsV2(clips, hHi.scene), deMujer = prepararClipsV2(clips, mHi.scene, 0.67 / ESCALA_V2.mujer);
+        // sin el fichero de clips ya ajustados se ajustan aquí, que en un móvil tarda más de un segundo
+        const clips = listos ?? await preparaClips(hHi.scene, mHi.scene);
         cacheRecursosV2 = {
           mallas: {
             hombre: { hi: hHi.scene, lo: hLo.scene },
             mujer: { hi: mHi.scene, lo: mLo.scene },
           },
-          clips: { hombre: deHombre, mujer: deMujer },
-          accesorios: { hombre: sitiosAccesoriosV2(deHombre, hHi.scene), mujer: sitiosAccesoriosV2(deMujer, mHi.scene) },
+          ...clips,
         };
         return cacheRecursosV2;
       } catch (err) {

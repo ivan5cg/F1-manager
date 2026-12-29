@@ -313,16 +313,6 @@ const nav: Nav = {
   weekend() {
     if (season?.weekend && !season.weekend.preseason) {
       weekendScreen(nav, season, pendingSnap());
-      const cid = season.weekend.circuitId;
-      if (!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData) {
-        const preload = () => {
-          if (season?.weekend?.circuitId !== cid) return;
-          void precargarPiezas("kit");
-          import("./map3d").then(mod => mod.loadTrackEnv(cid)).catch(() => {});
-        };
-        const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
-        if (ric) ric(preload, { timeout: 2000 }); else setTimeout(preload, 900);
-      }
     } else nav.season();
     window.scrollTo(0, 0);
   },

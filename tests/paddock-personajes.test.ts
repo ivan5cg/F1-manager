@@ -66,7 +66,8 @@ describe("Bloque 2 · Personajes y animaciones CC0 del paddock", () => {
     }
     const seisMayores = altas.sort((a, b) => b - a).slice(0, ROSTROS_CERCANOS).reduce((a, b) => a + b, 0);
     // Personajes v2 (`v2/*.glb`) sustituye en carga simultánea a los GLB heredados de Quaternius en `personajes/`
-    const heredados = ["ropa_hombre.glb", "ropa_mujer.glb", "gestos_hombre.glb", "gestos_mujer.glb", "animaciones.glb"]
+    const heredados = ["ropa_hombre.glb", "ropa_mujer.glb", "gestos_hombre.glb", "gestos_mujer.glb", "animaciones.glb",
+      "v2/animaciones.glb"] // solo se baja si falta v2/clips.bin, que lo sustituye
       .map(f => path.join(DIR_PERS, f));
     const bytes = tamanoTotalBytes(DIR_PADDOCK, new Set([dirRostros, ...altasPrevias, ...heredados])) + bajas + seisMayores;
     const mb = bytes / (1024 * 1024);

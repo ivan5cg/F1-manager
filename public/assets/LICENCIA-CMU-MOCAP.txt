@@ -2,7 +2,7 @@ CMU Graphics Lab Motion Capture Database (conversión BVH de Bruce Hahne / cgspe
 ===================================================================================
 
 Uso en el proyecto:
-- Animaciones base de personajes v2 (`public/assets/paddock/personajes/v2/animaciones.glb`),
+- Animaciones base de personajes v2 (`public/assets/paddock/personajes/v2/animaciones.glb` y `clips.bin`),
   retargeteadas en Blender al esqueleto `game_engine` de MPFB2 por `scripts/blender/mocap_retarget.py`.
 
 Fuente original:
