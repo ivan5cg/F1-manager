@@ -32,6 +32,10 @@ export interface PuntoToque {
   s: number;
   lado: number;
   v: number;
+  /** Dónde estaba el segundo coche respecto al primero (m hacia delante y hacia la derecha) y a cuánto se acercaban (m/s). */
+  ds?: number;
+  dl?: number;
+  dv?: number;
 }
 
 /** Recorta una copia independiente de los fotogramas alrededor del instante del incidente. */

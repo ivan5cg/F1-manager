@@ -59,7 +59,7 @@ import { PasoBoxes, T_ESPERA, alzaCalle, ejeInterior, calleReal, calleSintetica,
 import { completarContactosBoxes, crearContactosBoxes, crearCartelParcFerme, crearGeometriaCarrito, crearGeometriaEquipoGaraje, crearGeometriaLucesSalida, crearGeometriaMecanico, crearGeometriaPistola, crearGeometriaPizarra, crearGeometriaSemaforoSalida, crearMaterialLucesSalida, crearMaterialMecanico, crearPantallaTelemetriaGaraje, crearSenalPit, tallaMecanico, poseDeMecanico } from "./map3d/mecanico3d";
 import { equipacionDe } from "../paddock/equipaciones";
 import { Paralelos } from "./map3d/paralelos";
-import { chispasFondo, esIncidenteVisual, puntoDeToque, ruedaPinchada, sacudidaToque } from "./map3d/danos";
+import { chispasFondo, esIncidenteVisual, DURA_TOQUE, papelToque, puntoDeToque, reaccionToque, ruedaPinchada } from "./map3d/danos";
 import { contenerEnMuro, limiteMuro, margenCocheMuro, objetivoPercance, perfilSalida, rumboSalida, suavizarLateral } from "./map3d/percances";
 import { HOLGURA_GOLPE, calculaAccidente, danoAccidente, inerciaPercance, piezasAccidente } from "./map3d/accidente";
 import { RelojVisual } from "./map3d/relojVisual";
@@ -6934,11 +6934,18 @@ function accidenteDe(c) {
   const u = clamp(arrAt(T.line, s0) * (sess.lineFactor ? sess.lineFactor(s0) : 1) + (c.latOff ?? 0), T.limiteIzq[i], T.limiteDer[i]);
   const l0 = lateralDe(T, s0, u, W_REAL), p0 = { x: 0, z: 0 };
   sitioCoche(T, s0, l0, p0);
-  const muros = murosCerca(s0), h = hash2(fx.t, c.id);
-  let lado = ladoPercance(c, s0);
+  const muros = murosCerca(s0);
+  let lado = ladoPercance(c, s0), h2 = hash2(c.id + 0.7, fx.t), h = hash2(fx.t, c.id);
+  // si viene de un toque, sale girando y, en recta, hacia el lado contrario al del otro coche
+  const tFx = reloj.de(fx.t), toque = toques.find((r) => (r.id === c.id || r.otro === c.id) && Math.abs(r.t - tFx) < 0.2);
+  if (toque && resuelveToque(toque, curW)) {
+    const dl = toque.punto.dl * (toque.id === c.id ? 1 : -1);
+    if (Math.abs(arrAt(track.curv, s0)) <= 0.002 && Math.abs(dl) > 0.3) lado = dl > 0 ? -1 : 1;
+    h = 0.42 + 0.56 * h; h2 = Math.min(1, h2 + 0.35);
+  }
   const calcula = (lado) => calculaAccidente({
     ...p0, rumbo: localiza(p0.x, p0.z, s0, { l: l0 }).rumbo, v: vViva.get(c.id) || ms.vAvg / 3.6, lado,
-    h, h2: hash2(c.id + 0.7, fx.t), muros,
+    h, h2, muros,
     suelo: (x, z, empieza) => {
       if (empieza) { en.s = s0; en.l = l0; }
       localiza(x, z, en.s, en);
@@ -7506,6 +7513,10 @@ function updatePoses(dtReal) {
           ? sAnterior + vAnterior * Math.max(0, dtLat - tau) : c.s;
         p.fxSide = fx.k === "off" && (c.offWide?.side === 1 || c.offWide?.side === -1) ? c.offWide.side : ladoPercance(c, c.s);
         p.fxV0 = vViva.get(c.id) ?? c.v; p.fxL0 = undefined;
+        // si se van largos dos juntos, el de dentro se queda más corto y no acaban uno encima del otro
+        const par = fx.k === "off" && sess.cars.find((x) => x !== c && x.fx?.k === "off" && x.fx.t === fx.t), pq = par && pose.get(par.id);
+        const dPar = pq ? Math.abs(mod(pq.s - p.s + T.L / 2, T.L) - T.L / 2) : 99, dentro = pq ? (p.l0 - pq.l0) * p.fxSide : 0;
+        p.fxHueco = dPar < 7 && (dentro < 0 || (dentro === 0 && c.id < par.id)) ? 2.7 : 0;
         p.fxW = hash2(c.id * 3.7, fx.t) > 0.5 ? 0 : 1; p.fxH = hash2(fx.t, c.id);
       }
       p.fxK = fx.k; p.fxTau = tau; p.fxDur = fxDur(fx);
@@ -7545,7 +7556,81 @@ function updatePoses(dtReal) {
     p.spin = avanzaRueda(p.spin ?? 0, pasoRueda, 2, bloqueada);
     p.simDt = simDt;
   }
+  juntaToques(list, curW);
   return list;
+}
+/** Punto y forma de un toque: en directo, de los coches que se ven; si no, de la grabación. */
+function resuelveToque(r, W) {
+  if (r.punto) return r.punto;
+  const a = pose.get(r.id), b = pose.get(r.otro), ahora = replay ? replay.t : reloj.ahora(sess), edad = ahora - r.t;
+  if (!replay && a && b && edad <= 0.5 && Number.isFinite(a.l0) && Number.isFinite(b.l0)) {
+    r.punto = puntoDeToque(a, b, T.L, W / W_REAL, edad);
+    // el alerón se rompe por el lado del otro coche
+    a.ladoAla = b.l0 < a.l0 ? -1 : 1; b.ladoAla = -a.ladoAla;
+  } else r.punto = resolverPuntoDesdeRec(replay ? replay.frames : rec, r.t, r.id, r.otro, T.L, W_REAL, (s) => arrAt(T.wr, s));
+  return r.punto;
+}
+/** Lo que hace ahora un coche por el último toque que ha tenido, o null. */
+function reaccionDe(p, W) {
+  const t = replay ? replay.t : p.tn;
+  for (let j = toques.length - 1; j >= 0; j--) {
+    const r = toques[j], soy = r.id === p.c.id ? 1 : r.otro === p.c.id ? -1 : 0, edad = t - r.t;
+    if (!soy || edad < 0 || edad >= DURA_TOQUE) continue;
+    const q = resuelveToque(r, W);
+    if (!q) return null;
+    const dl = q.dl * soy, lado = Math.abs(dl) > 0.05 ? -Math.sign(dl) : p.c.id & 1 ? 1 : -1;
+    return reaccionToque(papelToque(q.ds * soy, dl), edad, lado, (r.fuerza ?? 1) * (0.7 + 0.6 * clamp(q.dv / 8, 0, 1)));
+  }
+  return null;
+}
+/**
+ * Los que se van a tocar se juntan de verdad. La simulación da por hecho el toque cuando están cerca o, si no llegan, a
+ * los dos segundos y medio, y se veían chispas con los coches a 15 metros. Solo es dibujo.
+ */
+function juntaToques(list, W) {
+  for (const p of list) {
+    const antes = p.tocaCon;
+    p.tocaCon = undefined;
+    p.jS ??= 0; p.jL ??= 0;
+    const dt = p.w - (p.jT ?? -9), seguido = dt >= 0 && dt < 0.5;
+    p.jT = p.w;
+    if (!seguido || p.enBoxes || p.fxK === "crash") { p.jS = p.jL = 0; continue; }
+    const mv = p.c.maneuver;
+    let otro = mv?.touch ? mv.a : undefined;
+    // se va acercando durante lo que la simulación espera como mucho (2,5 s) y llega justo para el golpe
+    let cerca = otro === undefined ? 1 : clamp((sess.t - mv.t0) / 2.4, 0, 1) ** 2;
+    if (otro === undefined) for (let j = toques.length - 1; j >= 0; j--) {
+      const r = toques[j], edad = p.tn - r.t;
+      if (edad < 0 || edad >= 0.3 || (r.id !== p.c.id && r.otro !== p.c.id)) continue;
+      otro = r.id === p.c.id ? r.otro : r.id;
+      break;
+    }
+    // el que recibe se arrima también, si el otro está a su lado
+    if (otro === undefined) for (const q of list) if (q.c.maneuver?.touch && q.c.maneuver.a === p.c.id) { otro = q.c.id; cerca = clamp((sess.t - q.c.maneuver.t0) / 2.4, 0, 1) ** 2; }
+    // entre el último paso de la maniobra y el aviso del toque puede quedar un fotograma suelto
+    if (otro !== undefined) p.tocaHasta = p.w + 0.15; else if (antes !== undefined && p.w < p.tocaHasta) otro = antes;
+    const q = otro === undefined ? null : pose.get(otro);
+    let quiereS = 0, quiereL = 0;
+    if (q && !q.enBoxes && q.c.loc === "track" && Number.isFinite(q.l0) && Number.isFinite(p.l0)) {
+      let ds = mod(q.s - p.s + T.L / 2, T.L) - T.L / 2;
+      const dl = (q.l0 - p.l0) * W_REAL / W;
+      if (ds > 4.6 && ds < 32) {
+        quiereS = Math.min(24, Math.max(0, ds - 5.45)) * cerca; p.tocaCon = otro;
+        // si hay otro coche en medio, hasta él y no más
+        for (const x of list) if (x !== p && x !== q && !x.enBoxes) {
+          const d = mod(x.s - p.s + T.L / 2, T.L) - T.L / 2;
+          if (d > -1 && d < ds) quiereS = Math.min(quiereS, Math.max(0, d - 5.8));
+        }
+        // de atrás, además, se pone más o menos detrás
+        quiereL = p.jL + Math.sign(dl) * Math.max(0, Math.abs(dl) - 0.9) * cerca;
+      }
+      else if (Math.abs(ds) <= 4.6) { quiereL = p.jL + Math.sign(dl) * Math.max(0, Math.abs(dl) - 1.98) / 2 * cerca; p.tocaCon = otro; }
+    }
+    if (p.tocaCon !== undefined) {
+      p.jS += clamp(quiereS - p.jS, -3 * dt, 13 * dt); p.jL += clamp(quiereL - p.jL, -5 * dt, 5 * dt);
+    } else { const f = Math.exp(-dt / 0.9); p.jS *= f; p.jL *= f; }
+    p.s += p.jS;
+  }
 }
 /** Punto del recorrido de boxes: en sus extremos se funde con la trazada del coche. */
 const _xA = {}, _xB = {}, _xC = {}, _bT = mkS(), _sit = { x: 0, z: 0 }, _sitA = { x: 0, z: 0 }, _sitB = { x: 0, z: 0 };
@@ -7634,8 +7719,11 @@ function placeCars(list, W, kScale = carK(W)) {
   const far = clamp((W - 10) / Math.max(1, T.Wov * 0.8 - 10), 0, 1);
   for (const p of list) {
     if (p.enBoxes && !p.rp) { ponEnBoxes(p, W, far); continue; }
+    const golpe = reaccionDe(p, W);
+    if (golpe && !p.rp && p.fxK !== "crash") p.s += golpe.dS;
     sample(p.s, p);
     let l0 = lateralDe(T, p.s, latAt(p, p.s, W, far), W);
+    if (!p.rp && !p.fxK) l0 += (p.jL ?? 0) * W / W_REAL;
     const lBase = l0;
     p.yaw = 0; p.gnd = 0;
     p.yUp = 0;
@@ -7651,10 +7739,10 @@ function placeCars(list, W, kScale = carK(W)) {
       }
     } else if (p.fxK) {
       const [o, yw] = fxShape(p);
-      const lObj = lBase + (fxLat(p, W) - lBase) * o;
+      const lObj = lBase + (fxLat(p, W) - p.fxSide * (p.fxHueco ?? 0) * W / W_REAL - lBase) * o;
       if (p.fxK === "off" && !p.rp) {
         const limDer = barreraEn(p.s, 1, W), limIzq = barreraEn(p.s, -1, W);
-        const lPrev = Number.isFinite(p.fxLatCur) ? p.fxLatCur : lBase;
+        const lPrev = Number.isFinite(p.fxLatCur) ? p.fxLatCur : p.fxTau < 0.3 && p.wL0 === W && Number.isFinite(p.l0) ? p.l0 : lBase;
         const dtPaso = p.simDt ?? 0;
         const maxVel = 6.2 * (W / W_REAL);
         l0 = suavizarLateral(lPrev, lObj, dtPaso, maxVel);
@@ -7682,27 +7770,12 @@ function placeCars(list, W, kScale = carK(W)) {
     if (p.b?.arcen) { p.fxSide = -T.PS; l0 += (fxLat(p, W, "arcen") - l0) * p.b.arcen; }
     if (p.rp) { l0 = p.rp.l * W * arrAt(T.wr, p.s); p.yaw = p.rp.yaw; p.gnd = p.rp.gnd; p.yUp = p.rp.yUp * Math.max(1, W / W_REAL); }
     // sacudida física amortiguada en toques y choques (en directo y en repetición)
-    p.impactPitch = 0;
-    let huboToque = false;
-    const tRef = replay ? replay.t : p.tn;
-    for (let j = toques.length - 1; j >= 0; j--) {
-      const r = toques[j];
-      if (r.id !== p.c.id && r.otro !== p.c.id) continue;
-      const edadT = tRef - r.t;
-      if (edadT < 0 || edadT >= 1.15) continue;
-      const otroId = r.id === p.c.id ? r.otro : r.id;
-      const otroP = pose.get(otroId);
-      let lado = p.c.id === r.id ? -1 : 1;
-      if (otroP && Number.isFinite(otroP.l0)) {
-        const dl = l0 - otroP.l0;
-        if (Math.abs(dl) > 0.05) lado = Math.sign(dl);
-      }
-      const sac = sacudidaToque(edadT, lado, r.fuerza ?? 1);
-      l0 += sac.dLat * (W / W_REAL);
-      p.yaw += sac.yaw;
-      p.impactPitch += sac.cabeceo;
-      huboToque = true;
-      break;
+    p.impactPitch = 0; p.impactRoll = 0; p.salto = 0;
+    const huboToque = !!golpe;
+    if (golpe) {
+      // la grabación ya trae el desplazamiento y el giro
+      if (!p.rp) { l0 += golpe.dLat * (W / W_REAL); p.yaw += golpe.yaw; }
+      p.impactPitch += golpe.cabeceo; p.impactRoll = golpe.alabeo; p.salto = p.fxK === "crash" ? 0 : golpe.salto;
     }
     // (la trayectoria de un accidente ya respeta la barrera; ampliado en el mapa, el coche ocupa más)
     if (!p.rp && !p.enBoxes && !(p.yUp > 0.05) && !(p.fxK === "crash" && (p.fxTau >= 60 || kScale < 1.15)) && (p.fxK || p.b?.arcen || huboToque)) {
@@ -8463,18 +8536,7 @@ function pintarToques(t, W, k) {
   for (const r of toques) {
     const edad = t - r.t;
     if (edad < 0 || edad >= 4.2) continue;
-    if (!r.punto) {
-      const a = pose.get(r.id), b = pose.get(r.otro);
-      if (!replay && a && b && edad <= 0.5) {
-        r.punto = puntoDeToque(a, b, T.L, W / W_REAL, edad);
-        // el alerón se rompe por el lado del otro coche
-        a.ladoAla = b.l0 < a.l0 ? -1 : 1; b.ladoAla = -a.ladoAla;
-      } else {
-        const frames = replay ? replay.frames : rec;
-        r.punto = resolverPuntoDesdeRec(frames, r.t, r.id, r.otro, T.L, W_REAL, (s) => arrAt(T.wr, s));
-      }
-      if (!r.punto) continue;
-    }
+    if (!resuelveToque(r, W)) continue;
     const { s, lado, v } = r.punto;
     // Bocanada breve de humo/polvo en el instante del golpe (una sola vez por reproducción)
     if (edad < 0.22 && r.humoT !== r.t && !isPaused()) {
@@ -9184,7 +9246,7 @@ function draw3d(dt, now) {
     const respuesta = reduced ? 0 : 1;
     const subida = (del + tras) * 0.16 * respuesta;
     const th = clamp(p.acc / 55, -1, .4) * .012 + cabeceo + (del - tras) * 0.08 * respuesta + (p.impactPitch || 0) - 0.02 * clamp(sinDel, -1, 1);
-    const inclinacion = p.roll * .016 + balanceo + 0.055 * clamp(sinLado, -1, 1) - apoyo * 0.13 * respuesta;
+    const inclinacion = p.roll * .016 + balanceo + 0.055 * clamp(sinLado, -1, 1) + (p.impactRoll || 0) - apoyo * 0.13 * respuesta;
     const bAng = inclinacion - (p.bank || 0) * (1 - p.gar);
     const cb = Math.cos(bAng), sb = Math.sin(bAng);
     const f2x = fx + ux * th, f2y = fy + uy * th, f2z = fz + uz * th;
@@ -9192,7 +9254,7 @@ function draw3d(dt, now) {
     const r2x = rx * cb - ux * sb, r2y = ry * cb - uy * sb, r2z = rz * cb - uz * sb;
     rx = r2x; ry = r2y; rz = r2z;
     m4.set(f2x * k, u2x * k, rx * k, p.px,
-      f2y * k, u2y * k, ry * k, p.py + (0.03 + subida - 0.035 * caida + 0.09 * lift + (p.gar >= 0.999 ? 0.08 : 0)) * k + (p.yUp || 0),
+      f2y * k, u2y * k, ry * k, p.py + (0.03 + (p.salto || 0) + subida - 0.035 * caida + 0.09 * lift + (p.gar >= 0.999 ? 0.08 : 0)) * k + (p.yUp || 0),
       f2z * k, u2z * k, rz * k, p.pz,
       0, 0, 0, 1);
     const d2Cam = camera.position.distanceToSquared(_ws.set(p.px, p.py, p.pz));

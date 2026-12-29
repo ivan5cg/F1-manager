@@ -3830,6 +3830,10 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       const tone = e.voz ? voiceOf(c.d.nombre, /Ingeniero de/.test(e.text)) : undefined;
       audio.radio(e.voz ? plain(e.text).replace(/^[^:"]{1,40}:\s*/, "").replace(/"/g, "") : plain(e.text), !!(e.important || e.pause), tone);
     }
+    if ((e.code === "toque" || e.code === "carambola") && view3d) {
+      const h = heardNow.find((x) => x.id === e.carId || x.id === e.other);
+      if (h) audio.toque(h.dist, h.pan);
+    }
     if (e.kind === "info" && /adelanta a/.test(e.text)) {
       // el piloto de casa, con el público en pie (10.4)
       const c = e.carId !== undefined ? sess.carById(e.carId) : undefined;
