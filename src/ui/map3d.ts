@@ -29,7 +29,6 @@ import { TexturePass } from "three/addons/postprocessing/TexturePass.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
-import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { rainAt, cellCloud } from "../sim/weather";
 import { aroEquipo, BRANDS, FONT, SECOND, MATTE_TEAMS, collect, skin, carGeometry, carMinGeometry, piezaCoche, wheelGeometry, steerGeometry, driverTorsoGeometry, liveryTexture, makeCarMaterial, makeWheelMaterial, loadCarAssets } from "./car3d";
 import { gearFor, rpmFor } from "./audio";
@@ -53,7 +52,7 @@ import { creaContacto } from "./map3d/contacto";
 import { centroTela, pancartas } from "./map3d/aficion";
 import { HD } from "./map3d/hd/circuitos";
 import { BIOMES, F1_TRACK_ADS, drawF1AdPanel, hash2, vnoise, detailTex, blur } from "./map3d/biomas";
-import { GLSL_NOISE, createRibbonMatFactory, DOF_SHADER, GRADE_SHADER } from "./map3d/shaders";
+import { GLSL_NOISE, createRibbonMatFactory, DOF_SHADER, GRADE_SHADER, salidaHDR } from "./map3d/shaders";
 import { RUEDAS, T_SALEN, T_VUELVEN, avanceSonido, empujadores, enGatos, estadoGato, mecanicos, mecanicosGaraje, ruedaEn, semaforo, sinMorro, tiemposParada } from "./map3d/parada";
 import { PasoBoxes, T_ESPERA, alzaCalle, ejeInterior, calleReal, calleSintetica, crearRecorrido, distanciaCalle, estadoSemaforoSalida, parcFermeActivo, plazasParcFerme, planoBoxes, proyectado, puntoDe, top3ParcFerme } from "./map3d/boxes";
 import { completarContactosBoxes, crearContactosBoxes, crearCartelParcFerme, crearGeometriaCarrito, crearGeometriaEquipoGaraje, crearGeometriaLucesSalida, crearGeometriaMecanico, crearGeometriaPistola, crearGeometriaPizarra, crearGeometriaSemaforoSalida, crearMaterialLucesSalida, crearMaterialMecanico, crearPantallaTelemetriaGaraje, crearSenalPit, tallaMecanico, poseDeMecanico } from "./map3d/mecanico3d";
@@ -6485,7 +6484,7 @@ function makePost(pr = 1, withHi = false) {
     "vec4 texel = texture2D( tDiffuse, vUv ); texel.r = (texel.r >= 0.0 && texel.r <= 32.0) ? texel.r : 0.0; texel.g = (texel.g >= 0.0 && texel.g <= 32.0) ? texel.g : 0.0; texel.b = (texel.b >= 0.0 && texel.b <= 32.0) ? texel.b : 0.0;"
   );
   const grade = new ShaderPass(GRADE_SHADER);
-  const passes = [new TexturePass(rt.texture), ...(ao ? [ao] : []), ...(dof ? [dof] : []), bloom, new OutputPass(), grade];
+  const passes = [new TexturePass(rt.texture), ...(ao ? [ao] : []), ...(dof ? [dof] : []), bloom, salidaHDR(), grade];
   for (const p of passes) composer.addPass(p);
   return { rt, composer, ao, dof, bloom, grade, withHi };
 }
