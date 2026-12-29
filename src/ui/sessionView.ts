@@ -23,7 +23,7 @@ import { opcionDe, ritmosDelFinde } from "../sim/reunion";
 import { makeRun, teamTakesOver, NOSE_TIME, ruleSatisfied, PREGUNTAS } from "../sim/strategy";
 import { Rng } from "../sim/rng";
 import { snapshotSession, SessionSnapshot } from "../sim/snapshot";
-import { stopOptions, undercut, undercutFase, gapHistory, pitLoss, StopOption } from "../sim/pitwall";
+import { stopOptions, undercut, undercutFase, gapHistory, pitLoss, paradaSegunPista, tandasPendientes, StopOption } from "../sim/pitwall";
 import { filasTorre, filasQueCaben, tramosBandera, puestoReferencia, rivalesDirectos } from "./pantallaCarrera";
 import { gearFor } from "./audio";
 import { createLobato } from "./lobato";
@@ -2476,7 +2476,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     else {
       const pads = PUSH_SHORT.map((n, k) => `<button class="kp${k === c.push ? " on" : ""}" style="--pc:${PUSH_COL[k]}" data-a="push" data-v="${k}" data-i="${i}" aria-label="Ritmo: ${n}" aria-pressed="${k === c.push}">${n}${k === c.push && c.autoPush ? `<small>auto</small>` : ""}</button>`).join("");
       const set = c.pitRequest ? c.e.sets.find((x) => x.id === c.pitRequest) : undefined, gh = ghosts.get(c.id);
-      const toca = c.loc === "track" && !c.pitRequest && ((c.advice && sess.lapsDone(c) - c.advice.lap <= 1) || (c.plan.stints[c.stops + 1] && c.plan.stints[c.stops].endLap - sess.lapsDone(c) <= 1));
+      const toca = c.loc === "track" && !c.pitRequest && ((c.advice && sess.lapsDone(c) - c.advice.lap <= 1) || (!paradaSegunPista(sess, c) && c.plan.stints[c.stops + 1] && c.plan.stints[c.stops].endLap - sess.lapsDone(c) <= 1));
       const [b1, b2, cls] = c.loc !== "track" ? ["EN BOX", "", ""]
         : c.pitRequest === PIT_DT || c.pitRequest === PIT_SG ? ["BOX ✓", "sanción", " on"]
         : c.retiring ? ["BOX ✓", "se retira", " on"]
@@ -2669,7 +2669,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     // cuándo: esta vuelta o una de más adelante (sale la programada, si la hay)
     const estaVuelta = () => sess.lapsDone(c) + 1, ultima = Math.max(estaVuelta(), sess.laps - 1);
     let cuando = c.pitAt && !c.pitRequest ? Math.max(estaVuelta(), c.pitAt.lap) : estaVuelta(), ahora = cuando <= estaVuelta();
-    const vueltaPlan = () => (c.plan.stints[c.stops + 1] ? c.plan.stints[c.stops].endLap : 0);
+    const vueltaPlan = () => (!paradaSegunPista(sess, c) && c.plan.stints[c.stops + 1] ? c.plan.stints[c.stops].endLap : 0);
     const previo = sets.find((x) => x.id === c.pitAt?.setId)?.id;
     let sel = previo && !c.pitRequest ? previo : pide && sets.some((x) => x.id === pide && (vale(x.c) || x.id === c.pitRequest)) ? pide : undefined;
     // qué pasa si para
@@ -2955,7 +2955,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     const done = (stintsHechas.get(c.id) ?? []).slice(0, c.stops);
     for (let k = done.length; k < c.stops; k++) { const p = c.plan.stints[k]; if (p) done.push({ c: p.c, endLap: p.endLap }); }
     const curStart = c.stops > 0 ? done[done.length - 1]?.endLap ?? Math.max(0, c.lastPitLap) : 0;
-    const rest = c.plan.stints.slice(c.stops);
+    const rest = tandasPendientes(sess, c);
     const cur = { c: c.tyres?.c ?? rest[0]?.c ?? "M", endLap: Math.max(now, rest[0]?.endLap ?? total) };
     const segs: { c: Compound; from: number; to: number; st: "done" | "cur" | "next" }[] = [];
     let from = 0;
@@ -3048,7 +3048,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       // con Auto puesto, «autoCur» es la opción que está usando el automático (clase cur: el tema limpio la marca en suave)
       const seg = (key: string, label: string, names: string[], cur: number, auto?: boolean, autoCur?: number) => `<span class="sl" data-k="${key}">${label}</span><div class="seg" data-k="${key}" data-i="${idx}">${auto !== undefined ? `<button data-v="auto" class="${auto ? "on" : ""}">Auto</button>` : ""}${names.map((n, i) => `<button data-v="${i}" class="${!auto && cur === i ? "on" : auto && autoCur === i ? "cur" : ""}" title="${n}">${n}</button>`).join("")}</div>`;
       const fuelDelta = race ? sess.fuelProjection(c) : 0;
-      const plan = race ? c.plan.stints.slice(c.stops).map((s, i, arr) => `${tyreHtml(s.c)}${i < arr.length - 1 ? ` v${s.endLap}` : ""}`).join(" → ") : "";
+      const plan = race ? tandasPendientes(sess, c).map((s, i, arr) => `${tyreHtml(s.c)}${i < arr.length - 1 ? ` v${s.endLap}` : ""}`).join(" → ") : "";
       const cell = (k: string, v: string, wide = false) => `<div class="${wide ? "w2" : ""}"><i>${k}</i><b class="mono">${v}</b></div>`;
       return `<div class="pcard">
         <div class="pc-h"><span class="teamdot" style="background:${c.team.color}"></span><span class="pnum mono" style="--tc:${c.team.color};--tci:${luminance(c.team.color) > 0.5 ? "#0d1015" : "#ffffff"}">${c.d.numero}</span><b class="nm">${esc(c.d.abrev)}</b>${c.moral !== undefined ? `<span title="Moral: ${moralLabel(c.moral).text} (${Math.round(c.moral)})">${moralLabel(c.moral).icon}</span>` : ""}${confHtml(c)}${t ? `<span class="tyl">${tyreHtml(t.c)}<span class="mono">${t.laps} v</span></span>` : `<span class="dim">en el garaje</span>`}${race ? `<button data-let="${idx}" title="Dejar pasar al compañero">Dejar pasar</button>` : ""}</div>
@@ -3273,6 +3273,8 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     const mover = (v: number, d: number, ok: boolean) => `<button data-mover="${v + d}" ${ok ? "" : "disabled"} aria-label="Una vuelta ${d < 0 ? "antes" : "después"}">${d < 0 ? "−1" : "+1"}</button>`;
     const prog = c.pitAt && c.e.sets.find((x) => x.id === c.pitAt!.setId);
     if (prog) return card("pend", "🟡", `Parada programada: vuelta ${c.pitAt!.lap}`, `${tyreHtml(prog.c)} ${COMPOUNDS[prog.c].name} ${prog.laps ? "usados" : "nuevos"}, dentro de ${Math.max(0, c.pitAt!.lap - done)} v. Para solo.`, `<div class="mw-mv">${mover(c.pitAt!.lap, -1, c.pitAt!.lap - 1 > done + 1)}${mover(c.pitAt!.lap, 1, c.pitAt!.lap + 1 < sess.laps)}<button data-cancel="${idx}">Anular</button></div>`);
+    // con agua el plan de seco no vale: se sigue hasta que el estratega vea que toca otra goma
+    if (paradaSegunPista(sess, c)) return card("go", "🌧️", "La parada depende de la pista", `El plan era para seco. El estratega avisará cuando toque cambiar. Quedan ${left} v.`);
     const curSt = c.plan.stints[c.stops], next = c.plan.stints[c.stops + 1];
     if (!next) {
       if (kind === "RACE" && sess.avgWater() < WET.si && !ruleSatisfied(c)) return card("stop", "⛔", "Falta usar otro compuesto de seco", `Hay que parar antes de la meta o te descalifican. Quedan ${left} v.`);
@@ -3292,7 +3294,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     if (c.loc === "out" || c.loc === "fin") return tabs + `<div class="mw-verdict"><span class="mw-vi">🏁</span><div class="grow"><b>${esc(c.d.abrev)}</b><div class="small">${c.loc === "fin" ? "Ha terminado." : "Fuera de carrera."}</div></div></div><button data-close style="width:100%">Cerrar</button>`;
     const opts = stopOptions(sess, c);
     const uc = undercut(sess, c);
-    const planned = c.plan.stints[c.stops + 1]?.c;
+    const planned = paradaSegunPista(sess, c) ? undefined : c.plan.stints[c.stops + 1]?.c;
     // duelos: una palabra grande (bien o mal) y las cifras debajo
     const duelCard = (title: string, ok: boolean, word: string, sub: string) => `<div class="mw-duel ${ok ? "ok" : "bad"}"><i>${title}</i><b>${word}</b><span>${sub}</span></div>`;
     const duels: string[] = [];
