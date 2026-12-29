@@ -24,8 +24,8 @@ test("contención estricta en muro reconstruido para todos los percances", () =>
     const limLado = limiteMuro(cCentro, wr, sh, rProc, muroTramo, sg, wReal, W);
     assert.equal(limLado, muroTramo);
 
-    for (const tipo of ["off", "spin", "crash", "arcen"] as const) {
-      const yaw = tipo === "crash" ? 0.8 : tipo === "spin" ? Math.PI / 2 : 0.25;
+    for (const tipo of ["off", "spin", "arcen"] as const) {
+      const yaw = tipo === "spin" ? Math.PI / 2 : 0.25;
       const obj = objetivoPercance({
         tipo,
         cCentro,
@@ -35,7 +35,6 @@ test("contención estricta en muro reconstruido para todos los percances", () =>
         sg,
         street: false,
         k,
-        yawObjetivo: tipo === "crash" ? yaw : undefined,
       });
       const limDer = sg > 0 ? limLado : 25;
       const limIzq = sg < 0 ? limLado : -25;

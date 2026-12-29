@@ -12,8 +12,8 @@ const clamp = (x: number, a: number, b: number): number => Math.max(a, Math.min(
 export const MARGEN_GIRO = 3.15;
 
 /** Proyección transversal de la huella del monoplaza (5,4 m × 1,9 m) rotado `yaw` radianes más holgura de seguridad. */
-export function margenCocheMuro(yaw: number, k: number): number {
-  return (0.95 * Math.abs(Math.cos(yaw)) + 2.7 * Math.abs(Math.sin(yaw)) + 0.35) * k;
+export function margenCocheMuro(yaw: number, k: number, holgura = 0.35): number {
+  return (0.95 * Math.abs(Math.cos(yaw)) + 2.7 * Math.abs(Math.sin(yaw)) + holgura) * k;
 }
 
 /**
@@ -57,7 +57,6 @@ export interface OpcionesObjetivoPercance {
   sg: number;
   street: boolean;
   k: number;
-  yawObjetivo?: number;
 }
 
 /**
@@ -65,7 +64,7 @@ export interface OpcionesObjetivoPercance {
  * Nunca devuelve una posición más allá de `limLado - sg * margen`.
  */
 export function objetivoPercance(opts: OpcionesObjetivoPercance): number {
-  const { tipo, cCentro, medioW, limLado, sg, street, k, yawObjetivo } = opts;
+  const { tipo, cCentro, medioW, limLado, sg, street, k } = opts;
   const lado = sg >= 0 ? 1 : -1;
   const bordeAsfalto = cCentro + lado * medioW;
   const espacioLibre = Math.max(0, lado * (limLado - bordeAsfalto));
@@ -74,12 +73,6 @@ export function objetivoPercance(opts: OpcionesObjetivoPercance): number {
     const distMax = Math.max(0, lado * (maxTope - cCentro));
     return cCentro + lado * Math.min(Math.max(0, dist), distMax);
   };
-
-  if (tipo === "crash") {
-    const margen = margenCocheMuro(yawObjetivo ?? 0.65, k);
-    const maxTope = limLado - lado * margen;
-    return lado * (maxTope - cCentro) < 0 ? cCentro : maxTope;
-  }
 
   if (tipo === "spin") {
     const margen = MARGEN_GIRO * k;
