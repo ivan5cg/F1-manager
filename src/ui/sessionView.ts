@@ -3817,6 +3817,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
   const flagCode = (emoji: string) => [...emoji].map((ch) => ch.codePointAt(0)! - 0x1f1e6).filter((x) => x >= 0 && x < 26).map((x) => String.fromCharCode(97 + x)).join("");
   let lastLights = 0, wasChequered = sess.chequered;
   const fxSeen = new Map<number, unknown>(sess.cars.map((c) => [c.id, c.fx]));
+  const golpesPorSonar = new Set<number>();
   let heardNow: CarHeard[] = [];
   function soundEvent(e: RaceEvent) {
     if (!audio.ready()) return;
@@ -3889,8 +3890,13 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     for (const c of sess.cars) {
       if (fxSeen.get(c.id) === c.fx) continue;
       fxSeen.set(c.id, c.fx);
-      if (c.fx?.k !== "crash") continue;
-      const h = heardNow.find((x) => x.id === c.id);
+      if (c.fx?.k === "crash") golpesPorSonar.add(c.id);
+    }
+    // en 3D el coche tarda en llegar a la barrera: suena cuando la golpea
+    for (const id of golpesPorSonar) {
+      if (view3d && m3 && !m3.haGolpeado(id)) continue;
+      golpesPorSonar.delete(id);
+      const h = heardNow.find((x) => x.id === id);
       audio.crash(h ? h.dist : 180, h ? h.pan : 0);
     }
   }
