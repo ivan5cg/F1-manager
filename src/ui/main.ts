@@ -40,6 +40,7 @@ import type { Session } from "../sim/session";
 import { takeLastPhotos } from "./photos";
 import { moraleAfterRace, rivalsAfterRace, expectedPos, carRank } from "../sim/morale";
 import { evaluarPromesasTrasCarrera } from "../sim/encuentros";
+import { aplicarPatrocinio } from "../sim/patrocinio";
 import { hitosAfterRace } from "../sim/hitos";
 import { hitosHtml, seatAt, gpOf } from "./ritual";
 import { esc, setBack } from "./common";
@@ -88,7 +89,7 @@ async function finishSession(wk: Weekend, kind: SessionKind, sess: Session, simu
   const sum = summaryMod ? summaryMod.buildSummary(sess) : null;
   const rows0 = sess.results();
   const promPre = fullRace
-    ? evaluarPromesasTrasCarrera(s, rows0, sess.cars.filter((c) => c.player).map((c) => ({ id: c.id, nombre: c.d.nombre })))
+    ? evaluarPromesasTrasCarrera(s, rows0, sess.cars.filter((c) => c.player).map((c) => ({ id: c.id, nombre: c.d.nombre })), sess.orders)
     : { cumplidas: [], incumplidas: [], moralDelta: {} };
   // lo que dio que hablar en el paddock ese fin de semana (incluidas promesas rotas) sale en la portada del lunes
   if (sum && fullRace && s.paddock?.titulares.length) {
@@ -149,9 +150,11 @@ async function finishSession(wk: Weekend, kind: SessionKind, sess: Session, simu
       ].join("");
       extra = `<div class="panel"><div class="hd"><span class="t">Palabra en el paddock</span></div><div class="bd small">${lineas}</div></div>` + extra;
     }
-    extra = vestMod!.vestuarioHtml(changes, born, s) + extra;
+    // los patrocinadores pagan (o recortan) según la imagen del equipo
+    const pat = aplicarPatrocinio(s, calendarOf(s).length);
+    extra = vestMod!.vestuarioHtml(changes, born, s, pat) + extra;
     // la crónica: lo destacado del gran premio y los hilos de la temporada al día (PLAN-PADDOCK-GP.md, fase 2)
-    actualizarCronica(s, hechosDelFinde(st.hechos), contextoCronica(s));
+    actualizarCronica(s, hechosDelFinde(st.hechos), contextoCronica(s, nextMod!.contratosDe(s)));
     // la parrilla de la siguiente ronda (con lo que ha desarrollado cada equipo)
     useSeason(s);
   }

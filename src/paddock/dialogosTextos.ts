@@ -31,10 +31,6 @@ export const jefe = (t: string, alianza: string, denunciar: string, desmarcarse:
   t,
   o: { jefe_alianza_si: alianza, jefe_denunciar_fia: denunciar, jefe_desmarcarse: desmarcarse },
 });
-export const per = (t: string, titular: string, templado: string, sin: string): Linea => ({
-  t,
-  o: { per_titular: titular, per_templado: templado, per_sin_comentarios: sin },
-});
 
 // ------------------------------------------------------------------ 1 · lo que te dice el NPC (por tema)
 
@@ -666,21 +662,6 @@ export const OPCIONES: Record<string, string[]> = {
     "«Margen de seguridad primero. No nos regalamos un DNF absurdo.»",
     "«Mantenemos la base conocida y segura aunque sacrifiquemos algo de punta.»",
   ],
-  piloto_apoyar: [
-    "«Tienes mi respaldo total. Ajustamos prioridades contigo y te doy mi palabra de que vamos a responder.»",
-    "«Estoy en tu rincón salga como salga. Vamos a darte las herramientas que pides.»",
-    "«Confío en ti por encima del ruido de fuera. Remamos contigo desde ya.»",
-  ],
-  piloto_exigir: [
-    "«Te necesito al límite este fin de semana: menos dudas por radio y más décimas en el crono.»",
-    "«Aquí se paga por volar en pista, no por quejarse. Quiero reacción inmediata.»",
-    "«Saca el orgullo con el casco puesto y demuéstrame por qué estás en este asiento.»",
-  ],
-  piloto_calmar: [
-    "«Cabeza fría, respira hondo y olvídate de los memes. Confío en tu criterio dentro del coche.»",
-    "«Una mala racha no borra tu talento. Calma y a ejecutar vuelta a vuelta.»",
-    "«Sin dramas ni prisas: hablamos dentro del box y enderezamos el rumbo.»",
-  ],
   rival_encender: [
     "«Si no aguantas la presión de {piloto} en la frenada, el problema es tuyo.»",
     "«{piloto} no levanta el pie ante nadie; si te molesta, apártate en la curva uno.»",
@@ -719,21 +700,6 @@ export const OPCIONES: Record<string, string[]> = {
     "«Votamos por libre y fuera de guerras políticas de pasillo.»",
     "«No me metas en tus bloques ni en tus líos; me centro en mi fábrica.»",
     "«Gracias por la oferta, pero preferimos mantener las manos libres.»",
-  ],
-  per_titular: [
-    "«Apunta este titular: venimos a dar guerra arriba y nadie nos va a regalar nada.»",
-    "«Te doy frase de portada: en pista vamos a sorprender a más de un favorito.»",
-    "«Escribe que este equipo no se conforma con migajas y va a morder.»",
-  ],
-  per_templado: [
-    "«Estamos concentrados en clavar la estrategia y extraer el máximo del coche.»",
-    "«Trabajamos en silencio, analizamos datos y sumamos sin perder la calma.»",
-    "«Queda mucho campeonato y lo importante es mantener consistencia cada domingo.»",
-  ],
-  per_sin_comentarios: [
-    "«Ahora mismo sin comentarios, tengo reunión técnica urgente.»",
-    "«Hoy paso de dar titulares; nos vemos después de la sesión.»",
-    "«Con todo el respeto, eso se queda dentro del box.»",
   ],
   gala_rival_tregua: [
     "«Esta noche brindamos por los duelos y en marzo volvemos a competir limpio.»",
@@ -781,42 +747,6 @@ export const OPCIONES: Record<string, string[]> = {
     "«Un orgullo trabajar contigo este curso. ¡Salud por lo que viene!»",
   ],
 
-  "mi_piloto_motivado/piloto_apoyar": [
-    "«Así da gusto verte. Pide lo que necesites de reglaje y salimos a por todas.»",
-    "«Con esa mentalidad vamos a dar miedo este fin de semana. Cuentas conmigo.»",
-  ],
-  "mi_piloto_motivado/piloto_exigir": [
-    "«Perfecto. Pues traslada ese hambre a una vuelta limpia en Q3 sin excusas.»",
-    "«Si te sientes tan fuerte, quiero verlo reflejado en los sectores desde ya.»",
-  ],
-  "mi_piloto_motivado/piloto_calmar": [
-    "«Me encanta el empuje, pero cabeza fría en la curva uno para no tirar el fin de semana.»",
-    "«Guarda esa chispa para el domingo; hoy ejecutamos limpio y sin locuras.»",
-  ],
-  "mi_piloto_euforia/piloto_apoyar": [
-    "«Te lo has ganado a pulso. Hoy celebra todo el garaje como se merece.»",
-    "«Carrerón inolvidable. Gracias por dejarte el alma ahí fuera.»",
-  ],
-  "mi_piloto_euforia/piloto_exigir": [
-    "«Enhorabuena, pero mañana se resetea el marcador y toca volver a demostrarlo.»",
-    "«Disfrútalo esta noche, que el jueves que viene volvemos a empezar de cero.»",
-  ],
-  "mi_piloto_euforia/piloto_calmar": [
-    "«Pies en el suelo: las temporadas largas se ganan manteniendo esta calma después de ganar.»",
-    "«Respira, celebra con los chicos y guarda hambre para la siguiente.»",
-  ],
-  "mi_piloto_balance/piloto_apoyar": [
-    "«Un domingo cruzado lo tiene cualquiera. Estoy contigo y lo levantamos juntos.»",
-    "«No te castigues de más; confío plenamente en tu velocidad.»",
-  ],
-  "mi_piloto_balance/piloto_exigir": [
-    "«Hoy no estuvimos al nivel que exige este escudo. Toca reacción inmediata.»",
-    "«Dejar puntos así duele; espero un salto claro en la próxima cita.»",
-  ],
-  "mi_piloto_balance/piloto_calmar": [
-    "«Cabeza fría. Sacamos las lecciones de la telemetría y pasamos página.»",
-    "«Sin dramas innecesarios: el campeonato es largo y queda mucho por pelear.»",
-  ],
 };
 
 // ------------------------------------------------------------------ 3 · lo que contesta el NPC a tu respuesta

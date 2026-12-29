@@ -252,9 +252,11 @@ function anclasDeHilo(h: Hilo, mios: string[], equipoDe: (n: string) => TeamDef 
       const contra = teamsDe(eq) ?? eq;
       return [
         { ...base("jefe_rival", "ctx_jefe_guerra", "malo", { contra }), equipoId: eq },
-        base("periodista", "ctx_per_pique_jefe", "malo", { contra }, undefined, undefined, ":per"),
+        base("periodista", "ctx_per_pique_jefe", "malo", { contra, equipo: eq }, undefined, undefined, ":per"),
       ];
     }
+    case "quiere_irse":
+      return [base("mi_piloto", "ctx_quiere_irse", "malo", {}, a), base("periodista", "ctx_per_quiere_irse", "malo", {}, a, undefined, ":per")];
     case "primera_victoria":
       return [base("mi_piloto", "ctx_primera_victoria", "bueno", { podios: Number(h.datos.podios) || 2 }, a), base("periodista", "ctx_per_primera_victoria", "bueno", { podios: Number(h.datos.podios) || 2 }, a, undefined, ":per")];
     default:

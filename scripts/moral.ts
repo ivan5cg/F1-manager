@@ -8,7 +8,7 @@ import { buildTrack } from "../src/sim/track";
 import { Weekend, newWeekend } from "../src/sim/weekend";
 import type { TeamDef, Session } from "../src/sim/session";
 import type { SeasonState } from "../src/sim/season";
-import { rivalsAfterRace } from "../src/sim/morale";
+import { moralPaceK, rivalsAfterRace } from "../src/sim/morale";
 import type { Caracter } from "../src/sim/caracter";
 
 const id = process.argv[2] ?? "silverstone";
@@ -51,7 +51,8 @@ console.log(`\n2) Vuelta posible de tus pilotos en ${id} según la moral (frente
   const sess = race(500);
   for (const c of sess.cars.filter((x) => x.team.id === team)) {
     if (!c.tyres) continue;
-    const at = (m: number) => { c.moral = m; return sess.estLap(c); };
+    // (el ritmo por la moral va en una caché que se llena al montar la sesión: hay que rehacerla)
+    const at = (m: number) => { c.moral = m; (sess as any)._carMoralK[c.id] = moralPaceK(m); return sess.estLap(c); };
     const b0 = at(60);
     console.log(`   ${c.d.nombre.padEnd(18)} ` + [100, 80, 40, 10].map((m) => `moral ${m}: ${(at(m) - b0 >= 0 ? "+" : "")}${(at(m) - b0).toFixed(3)} s`).join(" · "));
   }

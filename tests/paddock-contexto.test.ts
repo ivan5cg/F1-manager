@@ -284,7 +284,8 @@ describe("Fase 3 · Encuentros con contexto", () => {
         const banco = APERTURAS[tema]?._ ?? LINEAS_CONTEXTO[tema] ?? LINEAS_TEMA[tema] ?? LINEAS_RUEDA[tema];
         assert.ok(banco && banco.length >= 2, `${tema} (${tipo}) sin banco de al menos dos frases`);
       }
-      const claves: Record<string, string[]> = { tec: ["tec_arriesgar", "tec_conservador", "tec_validar"], per: ["per_sin_comentarios", "per_templado", "per_titular"] };
+      // (las respuestas a la prensa son las decisiones de cada tema: dialogosDecisiones.ts)
+      const claves: Record<string, string[]> = { tec: ["tec_arriesgar", "tec_conservador", "tec_validar"], per: [] };
       for (const [tema, banco] of Object.entries(LINEAS_CONTEXTO)) {
         const esperadas = tema.startsWith("ctx_per_") || tema.startsWith("zm_") ? claves.per : claves.tec;
         for (const l of banco) assert.deepEqual(Object.keys(typeof l === "string" ? {} : l.o ?? {}).sort(), esperadas, `${tema}: respuestas a medida incompletas`);
