@@ -770,12 +770,16 @@ export const GRADE_SHADER = {
       // Cruz de cinco muestras compartida por el suavizado y la nitidez adaptativa.
       const vec3 pesos = vec3(0.2126, 0.7152, 0.0722);
       float luz = dot(c, pesos);
-      if (sb < 0.1) {
+      // Evitar lecturas adicionales en superficies lisas y en los laterales desenfocados.
+      float variacion = fwidth(luz);
+      if (sb < 0.1 && variacion > 0.004) {
         vec2 px = 1.0 / vec2(textureSize(tDiffuse, 0));
-        vec3 iz = textureLod(tDiffuse, uv - vec2(px.x, 0.), 0.).rgb;
-        vec3 de = textureLod(tDiffuse, uv + vec2(px.x, 0.), 0.).rgb;
-        vec3 ab = textureLod(tDiffuse, uv - vec2(0., px.y), 0.).rgb;
-        vec3 ar = textureLod(tDiffuse, uv + vec2(0., px.y), 0.).rgb;
+        ivec2 limite = textureSize(tDiffuse, 0) - 1;
+        ivec2 punto = ivec2(uv * vec2(limite + 1));
+        vec3 iz = texelFetch(tDiffuse, clamp(punto - ivec2(1, 0), ivec2(0), limite), 0).rgb;
+        vec3 de = texelFetch(tDiffuse, clamp(punto + ivec2(1, 0), ivec2(0), limite), 0).rgb;
+        vec3 ab = texelFetch(tDiffuse, clamp(punto - ivec2(0, 1), ivec2(0), limite), 0).rgb;
+        vec3 ar = texelFetch(tDiffuse, clamp(punto + ivec2(0, 1), ivec2(0), limite), 0).rgb;
         vec4 l = vec4(dot(iz, pesos), dot(de, pesos), dot(ab, pesos), dot(ar, pesos));
         float bajo = min(luz, min(min(l.x, l.y), min(l.z, l.w)));
         float alto = max(luz, max(max(l.x, l.y), max(l.z, l.w)));
