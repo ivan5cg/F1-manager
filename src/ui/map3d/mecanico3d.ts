@@ -115,51 +115,12 @@ export function crearGeometriaPistola(): THREE.BufferGeometry {
   return juntarPartes(p);
 }
 
-/**
- * Material PBR de los mecánicos con articulación esquelética en el vertex shader (12 huesos) y doble color de equipo.
- * Atributos por instancia: `instanceColor` (color 1), `aCrew2` (color 2), `aPose` = (poseId, fase, accion, lean).
- */
-export function crearMaterialMecanico(): THREE.MeshStandardMaterial {
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.68, metalness: 0.06 });
-  mat.userData.uWet = { value: 0 };
-  mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uWet = mat.userData.uWet;
-    sh.vertexShader = sh.vertexShader
-      .replace(
-        "#include <common>",
-        `#include <common>
-attribute float aBone;
-attribute vec3 aCrew2;
-attribute vec4 aPose;
-vec3 rotZAt(vec3 p, vec3 piv, float a) {
-  float c = cos(a), s = sin(a);
-  vec2 d = p.xy - piv.xy;
-  return vec3(piv.x + d.x * c - d.y * s, piv.y + d.x * s + d.y * c, p.z);
-}
-vec3 rotXAt(vec3 p, vec3 piv, float a) {
-  float c = cos(a), s = sin(a);
-  vec2 d = p.yz - piv.yz;
-  return vec3(p.x, piv.y + d.x * c - d.y * s, piv.z + d.x * s + d.y * c);
-}
-vec3 rotYAt(vec3 p, vec3 piv, float a) {
-  float c = cos(a), s = sin(a);
-  vec2 d = p.xz - piv.xz;
-  return vec3(piv.x + d.x * c + d.y * s, p.y, piv.z - d.x * s + d.y * c);
-}`
-      )
-      .replace(
-        "#include <color_vertex>",
-        `vColor = vec4(instanceColor.rgb * pow(color.r, 2.2) + aCrew2 * pow(color.b, 2.2) + vec3(pow(color.g, 2.2)), 1.0);`
-      )
-      .replace(
-        "#include <begin_vertex>",
-        `#include <begin_vertex>
-{
+// Cuerpo y sombras comparten los ángulos y la altura de apoyo de cada pierna.
+const POSE_MECANICO = `
   float pose = aPose.x;
   float ph = aPose.y;
   float act = aPose.z;
   float lean = aPose.w;
-  float b = aBone;
 
   float torsoPitch = 0.0;
   float headPitch = 0.0;
@@ -276,6 +237,126 @@ vec3 rotYAt(vec3 p, vec3 piv, float a) {
   float apoyoL = 0.41 * cos(lThigh) + 0.39 * cos(lThigh + lKnee);
   float apoyoR = 0.41 * cos(rThigh) + 0.39 * cos(rThigh + rKnee);
   float hipY = max(apoyoL, apoyoR) - 0.8;
+`;
+
+/** Dos manchas por instancia. En las herramientas, la segunda cubre el mango. */
+export function crearContactosBoxes(capacidad: number) {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute([
+    -1, -1, 1, 1, -1, 1, 1, 1, 1, -1, 1, 1,
+    -1, -1, -1, 1, -1, -1, 1, 1, -1, -1, 1, -1,
+  ], 3));
+  geo.setIndex([0, 2, 1, 0, 3, 2, 4, 6, 5, 4, 7, 6]);
+  const poses = new THREE.InstancedBufferAttribute(new Float32Array(capacidad * 4), 4).setUsage(THREE.DynamicDrawUsage);
+  geo.setAttribute("aPose", poses);
+  const mat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -0.26, polygonOffsetUnits: -10,
+    vertexShader: `
+      attribute vec4 aPose;
+      varying vec2 disco;
+      varying float fuerza;
+      void main() {
+        disco = position.xy;
+        float lado = position.z;
+        bool izq = lado > 0.0;
+        vec2 centro, radio;
+        if (aPose.x >= 0.0) {
+          ${POSE_MECANICO}
+          float muslo = izq ? lThigh : rThigh;
+          float rodilla = izq ? lKnee : rKnee;
+          float altura = max(apoyoL, apoyoR) - (izq ? apoyoL : apoyoR);
+          centro = vec2(0.055 + 0.41 * sin(muslo) + 0.39 * sin(muslo + rodilla), 0.105 * lado);
+          radio = vec2(0.26, 0.145) + min(altura, 0.16) * 0.55;
+          fuerza = 0.64 * (1.0 - smoothstep(0.0, 0.25, altura));
+        } else if (aPose.x == -1.0) {
+          // Pistola en el marco del operario. Se difumina al levantarla.
+          centro = vec2(izq ? 0.33 : 0.52, 0.0);
+          radio = vec2(izq ? 0.28 : 0.19, 0.15) + 0.10 * aPose.y;
+          fuerza = (izq ? 0.30 : 0.16) * (1.0 - smoothstep(0.36, 0.95, aPose.y));
+        } else {
+          centro = vec2(izq ? 0.05 : 0.59, 0.0);
+          radio = izq ? vec2(0.33, 0.41) : vec2(0.74, 0.18);
+          fuerza = izq ? 0.71 : 0.23;
+        }
+        vec2 suelo = centro + radio * disco;
+        gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(suelo.x, 0.012, suelo.y, 1.0);
+      }`,
+    fragmentShader: `
+      varying vec2 disco;
+      varying float fuerza;
+      void main() {
+        float borde = max(0.0, 1.0 - dot(disco, disco));
+        gl_FragColor = vec4(0.0, 0.0, 0.0, fuerza * borde * borde);
+      }`,
+  });
+  const malla = new THREE.InstancedMesh(geo, mat, capacidad);
+  malla.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  malla.count = 0;
+  malla.renderOrder = 6;
+  malla.frustumCulled = false;
+  return malla;
+}
+
+/** Las herramientas ocupan las primeras posiciones. A continuación van las poses visibles. */
+export function completarContactosBoxes(sombras: THREE.InstancedMesh, equipo: THREE.InstancedMesh) {
+  const poses = sombras.geometry.attributes.aPose;
+  const n = equipo.count;
+  if (n) {
+    sombras.instanceMatrix.array.set(equipo.instanceMatrix.array.subarray(0, n * 16), sombras.count * 16);
+    poses.array.set(equipo.geometry.attributes.aPose.array.subarray(0, n * 4), sombras.count * 4);
+    sombras.count += n;
+  }
+  sombras.visible = sombras.count > 0;
+  if (!sombras.visible) return;
+  for (const atributo of [sombras.instanceMatrix, poses]) {
+    atributo.clearUpdateRanges();
+    atributo.addUpdateRange(0, sombras.count * atributo.itemSize);
+    atributo.needsUpdate = true;
+  }
+}
+
+/**
+ * Material PBR de los mecánicos con articulación esquelética en el vertex shader (12 huesos) y doble color de equipo.
+ * Atributos por instancia: `instanceColor` (color 1), `aCrew2` (color 2), `aPose` = (poseId, fase, accion, lean).
+ */
+export function crearMaterialMecanico(): THREE.MeshStandardMaterial {
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.68, metalness: 0.06 });
+  mat.userData.uWet = { value: 0 };
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uWet = mat.userData.uWet;
+    sh.vertexShader = sh.vertexShader
+      .replace(
+        "#include <common>",
+        `#include <common>
+attribute float aBone;
+attribute vec3 aCrew2;
+attribute vec4 aPose;
+vec3 rotZAt(vec3 p, vec3 piv, float a) {
+  float c = cos(a), s = sin(a);
+  vec2 d = p.xy - piv.xy;
+  return vec3(piv.x + d.x * c - d.y * s, piv.y + d.x * s + d.y * c, p.z);
+}
+vec3 rotXAt(vec3 p, vec3 piv, float a) {
+  float c = cos(a), s = sin(a);
+  vec2 d = p.yz - piv.yz;
+  return vec3(p.x, piv.y + d.x * c - d.y * s, piv.z + d.x * s + d.y * c);
+}
+vec3 rotYAt(vec3 p, vec3 piv, float a) {
+  float c = cos(a), s = sin(a);
+  vec2 d = p.xz - piv.xz;
+  return vec3(piv.x + d.x * c + d.y * s, p.y, piv.z - d.x * s + d.y * c);
+}`
+      )
+      .replace(
+        "#include <color_vertex>",
+        `vColor = vec4(instanceColor.rgb * pow(color.r, 2.2) + aCrew2 * pow(color.b, 2.2) + vec3(pow(color.g, 2.2)), 1.0);`
+      )
+      .replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>
+{
+  float b = aBone;
+  ${POSE_MECANICO}
   if (b > 9.5) {
     bool izq = b < 10.5;
     float tobillo = izq ? lThigh + lKnee : rThigh + rKnee;

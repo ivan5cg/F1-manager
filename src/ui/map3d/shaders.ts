@@ -125,23 +125,45 @@ float cloudS = climaPista.g;
     dn *= 1.0 - 0.5 * clamp(rub + 0.45 * brkMark, 0.0, 1.0);
     float offLine = smoothstep(1.72, 3.45, abs(metrosLinea)) * (1.0 - smoothstep(0.87, 0.97, a)) * detFade * uDetail;
     if (offLine > 0.01) {
-      vec2 mc = floor(vXZ * 7.5), mf = fract(vXZ * 7.5) - 0.5;
-      float mh = h21(mc + 4.2);
-      // Los restos más pequeños se funden con la mancha al alejarse.
-      float resuelve = 1.0 - smoothstep(0.024, 0.095, px);
-      // Fragmentos alargados de tamaños distintos, agrupados en vez de ocupar toda la franja.
+      // La sesión aporta la goma depositada y su lavado. Al crecer la carga se suman
+      // fragmentos en posiciones fijas, sobre todo cerca de frenadas y pianos.
+      float zonaGoma = 0.48 + 0.34 * brkZone + 0.18 * vKerb;
       float grupo = smoothstep(0.31, 0.76, vn(vXZ * 1.8 + 2.7));
-      vec2 forma = vec2(h21(mc + 2.1), h21(mc + 5.7));
-      vec2 localGoma = mf - (vec2(h21(mc + 1.3), h21(mc + 8.1)) - 0.5) * 0.59;
-      float radioGoma = 0.065 + 0.125 * forma.x;
-      float dGoma = length(vec2(dot(localGoma, vTan), dot(localGoma, vS) * (1.15 + 1.45 * forma.y)));
-      float aparece = step(0.99 - uGoma * (0.09 + 0.48 * grupo), mh);
-      float marbleSpot = resuelve * aparece * (1.0 - smoothstep(radioGoma * 0.42, radioGoma, dGoma));
-      float clagBand = grupo * (0.25 + 0.24 * uGoma) + marbleSpot * 0.82;
-      float marbles = clamp(offLine * clagBand * (0.58 + 0.42 * brkZone + 0.35 * vKerb), 0.0, 1.0);
-      col *= 1.0 - 0.36 * carga * marbles;
-      rough = clamp(rough + 0.10 * marbles, 0.04, 1.0);
-      dn += (forma - 0.5) * 0.45 * marbleSpot * offLine;
+      float deposito = uGoma * zonaGoma * (0.17 + 0.83 * grupo);
+      float mancha = deposito * offLine;
+      col *= 1.0 - 0.24 * mancha;
+      rough += 0.06 * mancha;
+      // A distancia solo queda la mancha. De cerca cada celda de 16 cm contiene
+      // una viruta irregular de 2 a 8 cm con un labio iluminado y una base oscura.
+      if (px < 0.095 && deposito > 0.0) {
+        vec2 celda = vXZ * 6.25;
+        vec2 mc = floor(celda);
+        float semillaGoma = h21(mc + 4.2);
+        float densidad = 0.82 * deposito;
+        float aparece = smoothstep(semillaGoma, semillaGoma + 0.055, densidad);
+        float resuelve = 1.0 - smoothstep(0.022, 0.095, px);
+        float intensidad = aparece * resuelve * offLine;
+        if (intensidad > 0.001) {
+          vec2 forma = vec2(h21(mc + 2.1), h21(mc + 5.7));
+          vec2 localGoma = fract(celda) - 0.5 - (vec2(h21(mc + 1.3), h21(mc + 8.1)) - 0.5) * 0.4;
+          vec2 ejeGoma = normalize(vTan + (forma.y - 0.5) * 1.6 * vS);
+          vec2 cruzGoma = vec2(-ejeGoma.y, ejeGoma.x);
+          float largo = 0.075 + 0.17 * forma.x * forma.x;
+          vec2 uvGoma = vec2(dot(localGoma, ejeGoma), dot(localGoma, cruzGoma)) / largo;
+          // Un extremo se afina y el borde se rompe al desprenderse de la rueda.
+          uvGoma.y = (uvGoma.y + (forma.y - 0.5) * 0.72 * abs(uvGoma.x)) * (1.55 + forma.y);
+          float mordida = abs(fract(uvGoma.x * 2.4 + forma.x) - 0.5);
+          float dGoma = max(length(uvGoma) + 0.28 * mordida, abs(uvGoma.x) + 0.13)
+                      + 0.18 * uvGoma.x;
+          float aaGoma = clamp(px * 2.4 / largo, 0.10, 0.85);
+          float trozo = intensidad * (1.0 - smoothstep(0.9 - aaGoma, 0.9 + aaGoma, dGoma));
+          float baseGoma = intensidad * (1.0 - smoothstep(0.55, 1.45, dGoma));
+          col *= 1.0 - 0.30 * baseGoma - 0.52 * trozo;
+          rough += 0.15 * trozo;
+          dn += (ejeGoma * uvGoma.x + cruzGoma * uvGoma.y) * 0.82 * trozo;
+        }
+      }
+      rough = clamp(rough, 0.04, 1.0);
     }
     col *= 0.9 + 0.1 * smoothstep(0.0, 0.7, a);
     // Al secarse primero aparecen dos huellas y después se unen en un carril.
