@@ -40,3 +40,24 @@ test("no se espera un programa retirado al sustituir una malla provisional", asy
   assert.ok(await esperaShaders(renderer, () => {}, () => true));
   assert.equal(lecturas, 1);
 });
+
+test("los primeros shaders son los de lo visible y los de toda la gente, aunque esté fuera de cámara", async () => {
+  // @ts-expect-error Three no distribuye tipos en la versión del juego.
+  const THREE = await import("three");
+  const { recorreVisible } = await import("../src/paddock/post3d");
+  const pon = (padre: any, name: string, visible = true) => {
+    const o = new THREE.Group();
+    Object.assign(o, { name, visible });
+    padre.add(o);
+    return o;
+  };
+  const escena = new THREE.Scene();
+  pon(escena, "edificio");
+  pon(pon(escena, "lluvia", false), "gotas");
+  const gente = pon(escena, "gente");
+  gente.userData.preparaOculto = true;
+  pon(pon(gente, "fuera de cámara", false), "cara");
+  const vistos: string[] = [];
+  recorreVisible(escena, (o: any) => vistos.push(o.name));
+  assert.deepEqual(vistos, ["", "edificio", "gente", "fuera de cámara", "cara"]);
+});

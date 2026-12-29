@@ -294,6 +294,8 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
   renderer.shadowMap.type = THREE.PCFShadowMap;
+  // Buscar errores en cada shader obliga a esperar tres veces a la GPU: solo al programar.
+  renderer.debug.checkShaderErrors = import.meta.env.DEV;
   renderer.domElement.className = "pdk-canvas";
   renderer.domElement.style.touchAction = "none";
   contenedor.appendChild(renderer.domElement);
@@ -302,13 +304,17 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   renderer.domElement.style.opacity = "0"; // hasta el primer dibujo (ver el arranque del bucle)
   /** Mientras se compilan los shaders la escena avanza pero no se dibuja. */
   let preparando = 1;
-  const prepararShaders = async () => {
+  /** Se están pidiendo los shaders del paddock: lo que llegue ahora puede pedir ya los suyos. */
+  let compilando = false;
+  /** `soloVisible`: deja lo oculto para después (ver el arranque del bucle). */
+  const prepararShaders = async (soloVisible = false) => {
     preparando++;
     // un fotograma para que las luces y la cámara queden como en el dibujo de verdad
     await new Promise<void>((r) => requestAnimationFrame(() => r()));
+    compilando = soloVisible;
     try {
-      await esperaShaders(renderer, () => post.compila(interiorActivo ? interiorActivo.scene : scene, camera), () => vivo, 8000);
-    } finally { preparando--; }
+      await esperaShaders(renderer, () => post.compila(interiorActivo ? interiorActivo.scene : scene, camera, soloVisible), () => vivo, 8000);
+    } finally { preparando--; compilando = false; }
   };
 
   const scene = new THREE.Scene();
@@ -821,6 +827,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     pantallas = montarPantallasCrono(montado.grupo, infoCrono());
     montado.fijarSombras(calidad > 0);
     entorno.aplicarSobreRecinto(montado.grupo);
+    if (compilando && !interiorActivo) post.compila(scene, camera, true); // a la vez que los demás, no detrás
   });
 
   const aplicarSombrasEdificios = (on: boolean) => {
@@ -832,13 +839,13 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   destinoGrupo.visible = false;
   const destAro = new THREE.Mesh(
     new THREE.RingGeometry(0.35, 0.56, 28),
-    new THREE.MeshBasicMaterial({ color: 0xffd84a, side: THREE.DoubleSide, transparent: true, opacity: 0.92 }),
+    new THREE.MeshBasicMaterial({ color: 0xffd84a, side: THREE.DoubleSide, forceSinglePass: true, transparent: true, opacity: 0.92 }),
   );
   destAro.rotation.x = -Math.PI / 2;
   destAro.position.y = 0.06;
   const destPulso = new THREE.Mesh(
     new THREE.RingGeometry(0.58, 0.72, 28),
-    new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0.65 }),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, forceSinglePass: true, transparent: true, opacity: 0.65 }),
   );
   destPulso.rotation.x = -Math.PI / 2;
   destPulso.position.y = 0.05;
@@ -2040,7 +2047,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   acabaFase("Escenario");
   // Con el lienzo tapado: esperar un poco al cielo y a la gente, que cambian los shaders, y compilarlos sin parar la página.
   void Promise.race([Promise.all([calidad >= 1 ? cargarHdrPaddock(ficheroHdr(entorno.luz.fase)) : null, cargarRecursosV2()]), esperarMs(4000)])
-    .then(() => { if (vivo) acabaFase("Personajes"); return prepararShaders(); })
+    .then(() => { if (vivo) acabaFase("Personajes"); return prepararShaders(true); })
     .then(async () => {
       if (!vivo) return;
       acabaFase("Shaders");
@@ -2054,6 +2061,8 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
       if (!vivo) return;
       dom.style.opacity = "";
       opts.onListo?.();
+      // La lluvia, los charcos y lo demás que estaba oculto, con el paddock ya a la vista y antes de que haga falta
+      window.setTimeout(() => { if (vivo && !preparando && !interiorActivo) post.compila(scene, camera); }, 1000);
     });
 
   return {

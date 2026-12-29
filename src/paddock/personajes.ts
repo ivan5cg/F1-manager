@@ -931,7 +931,7 @@ function crearMarcaJugador(_color: string): THREE.Group {
   const g = new THREE.Group();
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(0.46, 0.60, 32),
-    new THREE.MeshBasicMaterial({ color: 0xffd84a, side: THREE.DoubleSide, transparent: true, opacity: 0.78 }),
+    new THREE.MeshBasicMaterial({ color: 0xffd84a, side: THREE.DoubleSide, forceSinglePass: true, transparent: true, opacity: 0.78 }),
   );
   ring.rotation.x = -Math.PI / 2;
   ring.position.y = 0.035;
@@ -1233,6 +1233,7 @@ export class GestorPersonajes {
       metalness: 0.08,
     });
     this.raiz.name = "paddock_personajes";
+    this.raiz.userData.preparaOculto = true; // ver compila en post3d.ts
     this.recursosV2 = recursosV2Listos(); // si ya están, nadie pasa por el muñeco de respaldo
     this.avatar = this.crearInstancia(0, { ...avatarOpts, esJugador: true, rol: avatarOpts.rol ?? "jefe" }, inicioAvatar);
     this.todos.push(this.avatar);

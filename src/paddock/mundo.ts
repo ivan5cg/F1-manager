@@ -574,7 +574,7 @@ function construirHalosPuertas(puertas: PuertaMundo[]): THREE.InstancedMesh | nu
 
   const geo = new THREE.RingGeometry(0.75, 1.05, 24);
   geo.rotateX(-Math.PI / 2);
-  const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0.72 });
+  const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, forceSinglePass: true, transparent: true, opacity: 0.72 });
   const inst = new THREE.InstancedMesh(geo, mat, activas.length);
   inst.name = "halos_puertas";
 
