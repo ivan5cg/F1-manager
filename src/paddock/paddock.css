@@ -597,8 +597,6 @@
   align-items: center;
   gap: 8px;
   background: rgba(11, 16, 26, .88);
-  border: 1px solid rgba(125, 196, 255, .45);
-  border-left: 3px solid #7dc4ff;
   border-radius: 6px;
   color: #e8f2ff;
   font-size: 11px;
