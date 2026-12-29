@@ -46,3 +46,9 @@ export class Vibracion {
 export function alcanceCabina(calidad: number, volante: boolean) {
   return volante ? (calidad < 2 ? 10 : 16) : (calidad < 2 ? 18 : 28);
 }
+
+/** En la bajada desde la vista general, conservar precisión de profundidad mientras
+ * la cámara está alta. Los últimos cinco metros usan el recorte de la cabina. */
+export function recorteCabina(piloto: boolean, alturaRestante: number) {
+  return Math.max(piloto ? 0.14 : 0.22, alturaRestante * 0.025);
+}

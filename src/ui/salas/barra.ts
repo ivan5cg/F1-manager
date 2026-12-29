@@ -255,7 +255,7 @@ export function tarjetasSalasHtml(s: SeasonState, modo: HubModo, pending: Sessio
     <div class="salas-grid">${ids.map((id) => {
       const r = res[id];
       const cls = `salacard${r.aviso ? " alert" : ""}${id === oddLast ? " wide" : ""}`;
-      return `<button class="${cls}" data-sala="${id}" style="--sc-accent:${r.acento}">
+      return `<button class="${cls}" data-sala="${id}">
         <div class="sc-top"><span class="sc-ico">${r.icono}</span><span class="sc-name">${esc(r.nombre)}</span>${r.aviso ? `<span class="sc-badge${r.urgente ? " red" : ""}">${esc(r.aviso)}</span>` : ""}</div>
         <div class="sc-sub">${esc(r.resumen)}</div>
       </button>`;
