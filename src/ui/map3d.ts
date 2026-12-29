@@ -55,7 +55,7 @@ import { BIOMES, F1_TRACK_ADS, drawF1AdPanel, hash2, vnoise, detailTex, blur } f
 import { GLSL_NOISE, createRibbonMatFactory, DOF_SHADER, GRADE_SHADER } from "./map3d/shaders";
 import { RUEDAS, T_SALEN, T_VUELVEN, avanceSonido, empujadores, enGatos, estadoGato, mecanicos, mecanicosGaraje, ruedaEn, semaforo, sinMorro, tiemposParada } from "./map3d/parada";
 import { PasoBoxes, T_ESPERA, alzaCalle, ejeInterior, calleReal, calleSintetica, crearRecorrido, distanciaCalle, estadoSemaforoSalida, parcFermeActivo, plazasParcFerme, planoBoxes, proyectado, puntoDe, top3ParcFerme } from "./map3d/boxes";
-import { crearCartelParcFerme, crearGeometriaCarrito, crearGeometriaEquipoGaraje, crearGeometriaLucesSalida, crearGeometriaMecanico, crearGeometriaPistola, crearGeometriaPizarra, crearGeometriaSemaforoSalida, crearMaterialLucesSalida, crearMaterialMecanico, crearPantallaTelemetriaGaraje, crearSenalPit, poseDeMecanico } from "./map3d/mecanico3d";
+import { completarContactosBoxes, crearContactosBoxes, crearCartelParcFerme, crearGeometriaCarrito, crearGeometriaEquipoGaraje, crearGeometriaLucesSalida, crearGeometriaMecanico, crearGeometriaPistola, crearGeometriaPizarra, crearGeometriaSemaforoSalida, crearMaterialLucesSalida, crearMaterialMecanico, crearPantallaTelemetriaGaraje, crearSenalPit, poseDeMecanico } from "./map3d/mecanico3d";
 import { equipacionDe } from "../paddock/equipaciones";
 import { Paralelos } from "./map3d/paralelos";
 import { chispasFondo, esIncidenteVisual, puntoDeToque, ruedaPinchada, sacudidaToque } from "./map3d/danos";
@@ -2060,6 +2060,8 @@ function* buildWorld() {
     world.hd?.dispose();
     world.texturaContacto?.dispose();
     world.trackKit?.dispose();
+    world.contactosBoxes.material.dispose();
+    world.contactosBoxes.dispose();
     for (const o of world.all) {
       scene.remove(o);
       if (o.userData?.tramoLocal) o.material.dispose();
@@ -5560,6 +5562,8 @@ function* buildWorld() {
   const steer = inst(STEER_GEO, STEER_MAT, NC, 10);
   const torso = inst(TORSO_GEO, STEER_MAT, NC, 10);
   const crewS = inst(crewAttr(CREW_BODY_GEO.clone(), NC * 20, 0xe2e4e8, true), CREW_ANIM_MAT, NC * 20, 10), crewC = inst(crewAttr(CREW_CROUCH.clone(), NC * 4, 0xe2e4e8), CREW_MAT, NC * 4, 10), jacks = inst(JACK_GEO, JACK_MAT, NC * 2, 10);
+  // 20 operarios, cuatro pistolas y dos gatos por coche en un solo lote.
+  const contactosBoxes = add(crearContactosBoxes(NC * 26));
   const crewGuns = inst(CREW_GUN_GEO, JACK_MAT, NC * 4, 10);
   crewGuns.userData.sharedGeo = true; crewGuns.castShadow = true; crewGuns.count = 0;
   // Semáforo 3D de salida del pit-lane (pórtico con ópticas roja/verde/azul y línea blanca de salida)
@@ -5831,7 +5835,7 @@ function* buildWorld() {
     const largo = mod(tun.s1 - tun.s0, T.L);
     cubiertas.push({ centro: mod(tun.s0 + largo / 2, T.L), radio: largo / 2, margen: Math.min(9, Math.max(1, largo / 3)), sombra: 1 });
   }
-  const curWorld = { cubiertas, tirantes, pianosVisibles, texturaContacto, barreraTramo, all, trackKit, realPit, cityRoofs, brakeBoards, props, propsList, updateSausages, trees: treeMesh, treeMeshes: treeMesh ? [treeMesh] : [], sectores: [], townLights, sparkMesh, fists, chk, beams, towers, night, lampPos, debris, marsh, crane, blank, gant, glit, pitExitGroup, pitExitLitMat, pitExitGantry, pitEntryGroup, pitExitLine, pitEntryLine, pitTrolleys, pitBoard, parcFermeGroup, parcFermeBoards, garageRigs, garageScreens, pitBoxMarks, pitBoxMarksW: -1, markMesh, posts, flags, scCar, scBar, road, cars, wheels, crewS, crewC, crewGuns, jacks, loose, puffs, blobs, spray, discs, rings, ghostRings, lamps, poles, halos, decals, steer, torso, carIdx, c2src: c2a.slice(), hlsA: hla, hlsB: hlb, hlA: CAR_LO.attributes.aHelm, hlB: CAR_LO.attributes.aHelm2, hlAH: CAR_GEO.attributes.aHelm, hlBH: CAR_GEO.attributes.aHelm2, carsHi, wheelsHi, col2: CAR_LO.attributes.aCol2, livSrc, carData: CAR_LO.attributes.aCarData, col2H: CAR_GEO.attributes.aCol2, carDataH: CAR_GEO.attributes.aCarData, brakeH, brakeL, wheelFxH, wheelFxL, cell: dg.attributes.aCell };
+  const curWorld = { contactosBoxes, cubiertas, tirantes, pianosVisibles, texturaContacto, barreraTramo, all, trackKit, realPit, cityRoofs, brakeBoards, props, propsList, updateSausages, trees: treeMesh, treeMeshes: treeMesh ? [treeMesh] : [], sectores: [], townLights, sparkMesh, fists, chk, beams, towers, night, lampPos, debris, marsh, crane, blank, gant, glit, pitExitGroup, pitExitLitMat, pitExitGantry, pitEntryGroup, pitExitLine, pitEntryLine, pitTrolleys, pitBoard, parcFermeGroup, parcFermeBoards, garageRigs, garageScreens, pitBoxMarks, pitBoxMarksW: -1, markMesh, posts, flags, scCar, scBar, road, cars, wheels, crewS, crewC, crewGuns, jacks, loose, puffs, blobs, spray, discs, rings, ghostRings, lamps, poles, halos, decals, steer, torso, carIdx, c2src: c2a.slice(), hlsA: hla, hlsB: hlb, hlA: CAR_LO.attributes.aHelm, hlB: CAR_LO.attributes.aHelm2, hlAH: CAR_GEO.attributes.aHelm, hlBH: CAR_GEO.attributes.aHelm2, carsHi, wheelsHi, col2: CAR_LO.attributes.aCol2, livSrc, carData: CAR_LO.attributes.aCarData, col2H: CAR_GEO.attributes.aCol2, carDataH: CAR_GEO.attributes.aCarData, brakeH, brakeL, wheelFxH, wheelFxL, cell: dg.attributes.aCell };
   curWorld.finos = all.filter((o) => o.userData?.tramoLocal && o.castShadow);
   world = curWorld;
   // Los modelos pueden haber llegado entre dos tandas. Aplicarlos solo con el mundo listo.
@@ -8709,6 +8713,13 @@ function draw3d(dt, now) {
   }
   const nH = cercanos.length;
   const dr = W * 0.6 * far;
+  const sombras = world.contactosBoxes;
+  const posesSombra = sombras.geometry.attributes.aPose;
+  sombras.count = 0;
+  const sombraHerramienta = (matriz, tipo, altura = 0) => {
+    sombras.setMatrixAt(sombras.count, matriz);
+    posesSombra.setXYZW(sombras.count++, tipo, altura, 0, 0);
+  };
   let i = 0, nLo = 0, nSt = 0, nTo = 0, ns = 0, nS = 0, nC = 0, nGun = 0, nTr = 0, nGar = 0, nJ = 0, nL = 0, nG = 0, nB = 0, nF = 0;
   const { fists } = world, podium = sess.chequered ? sess.cars.filter((o) => o.loc === "fin" && isFinite(o.finishT)).sort((a, b) => a.finishT - b.finishT).slice(0, 3).map((o) => o.id) : [];
   cs.d = cs.m = cs.c = cs.b = 0;
@@ -8864,6 +8875,7 @@ function draw3d(dt, now) {
         if (m.rol === "pistola" && m.agachado && nGun < NC * 4) {
           // La boquilla acompaña al buje y sube con las manos al incorporarse.
           const altura = 0.36 + 0.09 * lift + 0.48 * (1 - m.flexion);
+          sombraHerramienta(mW, -1, altura);
           mL.setPosition(m.x - 0.13 * Math.cos(m.giro), altura - 0.66, m.z + 0.13 * Math.sin(m.giro));
           mW.multiplyMatrices(mG, mL);
           crewGuns.setMatrixAt(nGun++, mW);
@@ -8880,12 +8892,16 @@ function draw3d(dt, now) {
       if (tp > -0.25 && tp < T2.dura + 0.25) {
         const eg = estadoGato(T2, tp, lado);
         // gato delantero
-        mL.makeRotationY(eg.giroDel).multiply(mS.makeRotationZ(-eg.palanca * 0.3)).setPosition(3.0, 0, lado * 2.1 * eg.retiroDel);
-        mW.multiplyMatrices(mG, mL); jacks.setMatrixAt(nJ, mW); jacks.setColorAt(nJ++, tc);
+        mL.makeRotationY(eg.giroDel).setPosition(3.0, 0, lado * 2.1 * eg.retiroDel);
+        sombraHerramienta(mW.multiplyMatrices(mG, mL), -2);
+        mW.multiply(mS.makeRotationZ(-eg.palanca * 0.3));
+        jacks.setMatrixAt(nJ, mW); jacks.setColorAt(nJ++, tc);
         // gato trasero
         if (tp > -0.1) {
-          mL.makeRotationY(Math.PI).multiply(mS.makeRotationZ(-eg.palanca * 0.28)).setPosition(-2.7, 0, 0);
-          mW.multiplyMatrices(mG, mL); jacks.setMatrixAt(nJ, mW); jacks.setColorAt(nJ++, tc);
+          mL.makeRotationY(Math.PI).setPosition(-2.7, 0, 0);
+          sombraHerramienta(mW.multiplyMatrices(mG, mL), -2);
+          mW.multiply(mS.makeRotationZ(-eg.palanca * 0.28));
+          jacks.setMatrixAt(nJ, mW); jacks.setColorAt(nJ++, tc);
         }
       }
       if (!otro) WHEELS.forEach((wd, i) => {
@@ -9128,6 +9144,7 @@ function draw3d(dt, now) {
   const nChispas = pintarToques(tNow, W, k);
   pintarRestosPista(tNow, W, k);
   crewS.count = nS; crewC.count = nC; crewGuns.count = nGun; if (pitTrolleys) pitTrolleys.count = nTr; if (garageRigs) garageRigs.count = nGar; if (garageScreens) garageScreens.count = nGar; jacks.count = nJ; loose.count = nL; gant.count = glit.count = nG; blank.count = nB; fists.count = nF; world.debris.count = cs.d; world.marsh.count = cs.m; world.crane.count = cs.c; world.beams.count = cs.b;
+  completarContactosBoxes(sombras, crewS);
   for (const m of [crewS, crewC, crewGuns, pitTrolleys, garageRigs, garageScreens, jacks, loose, gant, glit, blank, fists, world.debris, world.marsh, world.crane, world.beams]) { if (m && m.count > 0) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } }
   if (world.marsh.count > 0) world.marsh.geometry.attributes.aPose.needsUpdate = true;
   if (crewS.count > 0) {

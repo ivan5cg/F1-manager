@@ -555,6 +555,33 @@ test("el coche entra y sale alineado con la pintura de cada cajón de los 31 cir
   }
 });
 
+test("3D: el lote de contacto conserva las herramientas y sigue solo las botas visibles", async () => {
+  const { crearContactosBoxes, completarContactosBoxes } = await import("../src/ui/map3d/mecanico3d");
+  const sombras = crearContactosBoxes(4), equipo = crearContactosBoxes(2);
+  const poses = sombras.geometry.attributes.aPose;
+  sombras.count = 2;
+  poses.setXYZW(0, -1, 0.36, 0, 0);
+  poses.setXYZW(1, -2, 0, 0, 0);
+  equipo.count = 1;
+  equipo.instanceMatrix.array[12] = 3.5;
+  equipo.geometry.attributes.aPose.setXYZW(0, 1, 2.5, 1, 0.75);
+  completarContactosBoxes(sombras, equipo);
+  assert.equal(sombras.count, 3);
+  assert.equal(poses.getX(0), -1);
+  assert.equal(poses.getX(1), -2);
+  assert.deepEqual(Array.from(poses.array.slice(8, 12)), [1, 2.5, 1, 0.75]);
+  assert.equal(sombras.instanceMatrix.array[2 * 16 + 12], 3.5);
+  assert.equal(poses.updateRanges[0].count, 12);
+  sombras.count = equipo.count = 0;
+  completarContactosBoxes(sombras, equipo);
+  assert.equal(sombras.visible, false);
+  for (const m of [sombras, equipo]) {
+    m.geometry.dispose();
+    m.material.dispose();
+    m.dispose();
+  }
+});
+
 test("los 9 pit lanes actualizados usan polilínea real (incluido Mónaco invertido) y Singapur limita a 80 km/h", () => {
   const { readFileSync } = require("node:fs");
   for (const id of ["shanghai", "portimao", "estambul", "lusail", "baku", "lasvegas", "madrid", "monaco", "melbourne"]) {
