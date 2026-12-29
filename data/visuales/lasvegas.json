@@ -320,7 +320,10 @@
   ],
   "urban": "neones",
   "floodlights": true,
-  "pitLimites": [60, 16],
+  "pitLimites": [
+    40,
+    16
+  ],
   "pitBoxRange": [
     5963,
     78
@@ -384,5 +387,10 @@
     }
   ],
   "pitEntryLead": 30,
-  "pitExitExtend": 40
+  "pitExitExtend": 40,
+  "useOsmPit": true,
+  "pitBoxVisual": [
+    5985,
+    78
+  ]
 }

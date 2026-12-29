@@ -35,7 +35,7 @@
       "s0": 2545,
       "s1": 2635,
       "side": 0,
-      "style": "high",
+      "style": "sawtooth",
       "width": 1.4
     },
     {
@@ -75,18 +75,6 @@
     }
   ],
   "sausageKerbs": [
-    {
-      "s": 665,
-      "side": -1,
-      "offset": 0.95,
-      "bollard": true
-    },
-    {
-      "s": 2594,
-      "side": -1,
-      "offset": 0.95,
-      "bollard": true
-    },
     {
       "s": 3779,
       "side": -1,
@@ -344,7 +332,10 @@
       "angle": -3
     }
   ],
-  "pitLimites": [74, 30],
+  "pitLimites": [
+    60,
+    25
+  ],
   "pitBoxRange": [
     5410,
     290
@@ -372,5 +363,10 @@
       0,
       55
     ]
-  ]
+  ],
+  "pitBoxVisual": [
+    5492,
+    346
+  ],
+  "pitExitExtend": 160
 }

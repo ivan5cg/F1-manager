@@ -279,7 +279,10 @@
       "ramp": 65
     }
   ],
-  "pitLimites": [32, 16],
+  "pitLimites": [
+    30,
+    18
+  ],
   "pitBoxRange": [
     5165,
     120
@@ -376,5 +379,9 @@
       "height": 5.8,
       "openSide": 0
     }
+  ],
+  "pitBoxVisual": [
+    5165,
+    129
   ]
 }

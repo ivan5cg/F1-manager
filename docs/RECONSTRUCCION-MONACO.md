@@ -109,11 +109,11 @@ Los dos brazos pasan a 14 m uno de otro con varios metros de desnivel, y la mall
 
 ## La calle de boxes
 
-En metros de vuelta del juego. No se ha tocado.
+Actualizada en diciembre de 2026 con polilínea real (`public/assets/env-tracks/monaco.json`, `useOsmPit: true`, `pitBoxVisual: [3140, 85]`, `pitLimites: [30, 20]`) manteniendo los boxes invertidos.
 
-- **Lo real**: la entrada sale a la derecha tras la Rascasse, hacia 3000–3010 m, y pasa por detrás de la isla de Noghes. A la salida, un muro la separa de la pista desde 54 m. Pasa por dentro de Santa Devota y se une hacia 265–290 m.
-- **En el juego**: el carril va pegado a la derecha de la pista y corta la isla de Noghes y el interior de Santa Devota.
-- **Por eso faltan** el muro interior de Noghes (3026–3114 m) y los bloques de Santa Devota, que son un piano plano.
+- **Entrada y salida**: la entrada sale a la derecha tras la Rascasse por detrás de la isla de Antony Noghès (`monaco-11/4` recortada hasta `s <= 2988 m`) y la salida se incorpora en Sainte-Dévote (`s = 254 m`, con `monaco-01/3` recortada hasta `s <= 201 m`).
+- **Muro interior de Noghes**: restaurado en `monaco-11/6` (`s = 3033–3114 m`, 7,83 m de margen mínimo respecto al carril). En el motor 3D (`src/ui/map3d.ts`), los muros de `T.pitInv` con `hasRealPit` omiten sus tramos ocultos con `sec.salta` y `lejos()` adapta su umbral a la anchura real estrecha de Mónaco.
+- **Comprobado**: `npm run circuito -- validar monaco` (12 tramos, 0 incidencias) y `carrera-boxes.mjs` con `muros: 0` en carrera y clasificación.
 
 ## Pasarelas y gradas
 
@@ -127,8 +127,8 @@ Lo ven todos los jugadores.
 | 274, 3088 y 3229 | Pasarelas en la foto antigua. No se ven en el vídeo | **Sin poner** |
 
 - Las cinco se dibujan con y sin la reconstrucción.
-- **Gradas movidas**: la de Santa Devota acaba en 234 m, porque pisaba la escapatoria, y la de 2820–2975 m, a la derecha, pasa a 2788–2895 m, a la izquierda.
-- **Sin tocar**: la grada principal de la izquierda de la recta, que en la foto no existe, y la grande de Tabac (2415–2550 m), que no cabe junto al carril de boxes del juego y no se dibuja, ni antes ni ahora.
+- **Gradas movidas / quitadas**: la de Santa Devota acaba en 234 m, porque pisaba la escapatoria; la de 2820–2975 m, a la derecha, pasa a 2788–2895 m, a la izquierda; y se ha quitado la grada principal inexistente de la izquierda de la recta (`s0: -110, s1: 60`).
+- **Sin tocar**: la grande de Tabac (2415–2550 m), que no cabe junto al carril de boxes y no se dibuja.
 
 ## Comprobaciones
 

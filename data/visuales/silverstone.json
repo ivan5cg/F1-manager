@@ -81,12 +81,6 @@
       "side": 1,
       "offset": 0.95,
       "bollard": true
-    },
-    {
-      "s": 5524,
-      "side": -1,
-      "offset": 0.95,
-      "bollard": true
     }
   ],
   "runoff": {
@@ -286,12 +280,26 @@
       "type": "tyres"
     }
   ],
-  "pitLimites": [86, 14],
+  "pitLimites": [
+    86,
+    14
+  ],
   "pitBoxRange": [
     5880,
     218
   ],
   "pitRampIn": 65,
   "pitRampOut": 50,
-  "grandstands": [{ "s0": 5635, "s1": 5825, "side": -1, "offset": 35, "depth": 26, "height": 15, "colorIdx": 0, "main": true }]
+  "grandstands": [
+    {
+      "s0": 5635,
+      "s1": 5825,
+      "side": -1,
+      "offset": 35,
+      "depth": 26,
+      "height": 15,
+      "colorIdx": 0,
+      "main": true
+    }
+  ]
 }
