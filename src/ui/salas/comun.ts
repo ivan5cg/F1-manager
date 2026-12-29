@@ -1,6 +1,6 @@
 import type { SessionSnapshot } from "../../sim/snapshot";
 import { CIRCUITS, BASE_TEAMS, TEAMS, DRIVERS, calendarOf, circuitOf } from "../data";
-import { esc, fmtLap, fmtRace, flagHtml, sheet } from "../common";
+import { confirmSheet, esc, fmtLap, fmtRace, flagHtml, sheet } from "../common";
 import { isClassified, SeasonState, RoundResult, RaceSummary, RACE_POINTS, SPRINT_POINTS } from "../../sim/season";
 import { newWeekend, preparePu, WeekendInfo } from "../../sim/weekendInfo";
 import { quotaFor, puPenalty, puPenaltyDetails, PU_ELEM_SHORT } from "../../sim/powerunit";
@@ -364,4 +364,12 @@ export function lanzarConGuarda(lanzar: () => void): void {
   const g = guardaSesion;
   if (g) g(lanzar);
   else lanzar();
+}
+
+/** Pregunta antes de simular la sesión entera y, si sigues, la simula pasando por la guarda del paddock. */
+export function simularConGuarda(kind: SessionKind, simular: () => void): void {
+  const what = isRaceKind(kind)
+    ? `¿Simular ${SESSION_NAMES[kind].toLowerCase()} sin entrar? El equipo elige la estrategia y lleva a tus pilotos (paradas, neumáticos y lluvia).`
+    : `¿Simular ${SESSION_NAMES[kind].toLowerCase()} sin entrar? El equipo lleva el programa de tus pilotos.`;
+  void confirmSheet(what, "Simular").then((ok) => { if (ok) lanzarConGuarda(simular); });
 }

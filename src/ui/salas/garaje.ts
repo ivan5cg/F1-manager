@@ -16,7 +16,7 @@ import { forecastIcon } from "../visual";
 import { puSummary, puPanel, wirePu, PLAYER_TEAM_ID } from "../teamBuilder";
 import { setupPlanoHtml } from "../planos";
 import { saveSeason } from "../store";
-import { Nav, SalaHandle, SalaOpciones, abrirSalaHoja, empezarFinDeSemana, flagOf, lanzarConGuarda, nextSteps, resultsSheet } from "./comun";
+import { Nav, SalaHandle, SalaOpciones, abrirSalaHoja, empezarFinDeSemana, flagOf, lanzarConGuarda, nextSteps, resultsSheet, simularConGuarda } from "./comun";
 
 export { nextSteps };
 
@@ -300,12 +300,7 @@ export function abrir(nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaHa
     const play = root.querySelector<HTMLButtonElement>("#g-play");
     if (play && next) play.onclick = () => lanzarConGuarda(() => { close(); nav.session(next); });
     const sim = root.querySelector<HTMLButtonElement>("#g-sim");
-    if (sim && next) sim.onclick = () => {
-      const what = isRaceKind(next)
-        ? `¿Simular ${SESSION_NAMES[next].toLowerCase()} sin entrar? El equipo elige la estrategia y lleva a tus pilotos (paradas, neumáticos y lluvia).`
-        : `¿Simular ${SESSION_NAMES[next].toLowerCase()} sin entrar? El equipo lleva el programa de tus pilotos.`;
-      void confirmSheet(what, "Simular").then((ok) => { if (ok) lanzarConGuarda(() => { close(); nav.simulate(next); }); });
-    };
+    if (sim && next) sim.onclick = () => simularConGuarda(next, () => { close(); nav.simulate(next); });
     root.querySelectorAll<HTMLElement>("[data-res]").forEach((b) => (b.onclick = () => {
       const kind = b.dataset.res as SessionKind;
       resultsSheet(kind, st.results[kind]!, s.playerTeam, st.scoring?.[kind], st.summaries?.[kind]);

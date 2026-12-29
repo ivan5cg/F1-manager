@@ -15,6 +15,7 @@ export {
   empezarFinDeSemana,
   fijarGuardaSesion,
   lanzarConGuarda,
+  simularConGuarda,
   exportarPartida,
   seasonTeam,
   resultsTable,

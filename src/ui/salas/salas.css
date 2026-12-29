@@ -199,6 +199,10 @@
   font-weight: 800;
   padding: 4px 6px;
 }
+/* «Simular» solo sale con la barra plegada del paddock 3D: en 2D ya está en el panel de la sesión. */
+.qbar button.qsim {
+  display: none;
+}
 .qbar .qdot {
   position: absolute;
   top: 4px;
