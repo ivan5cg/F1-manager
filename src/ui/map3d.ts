@@ -15,7 +15,7 @@
 //    (marcas inventadas, BRANDS de livery.ts). La publicidad de pista, puentes y fachadas lleva NOMBRES DE MARCAS REALES
 //    (F1_TRACK_ADS, más abajo), por decisión del proyecto.
 import { enEspejo, rocio, nivelLente, suciedad } from "./map3d/entornoAbordo";
-import { Amortiguador, Vibracion, velocidadVisual, alcanceCabina } from "./map3d/abordo";
+import { Amortiguador, Vibracion, velocidadVisual, alcanceCabina, recorteCabina } from "./map3d/abordo";
 import { ReflejosCercanos, aguaBajoCoche, caudalVisual, humedadCarroceria, particulasEstela } from "./map3d/climaVisual";
 import { apoyoPiano, avanzaRueda, giroGrabado, planoDuelo, recorridoBuje } from "./map3d/dinamicaVisual";
 import { escalaMonoplaza, cotaPeralte, perfilPiano, fraccionBoxes, esGradaOsmValida, alturaMuroPitSintetico } from "./geometriaVisual";
@@ -3420,6 +3420,13 @@ function* buildWorld() {
              // Sotobosque más frío e irregular debajo de las copas.
              tcol *= mix(vec3(1.0), vec3(0.53, 0.72, 0.76), smoothstep(0.01, 0.42, apoyo + tMix * 0.08));`}
         ${street || bio.arid ? "" : "tcol = mix(tcol, tcol * vec3(1.42, 1.12, 0.58), smoothstep(0.5, 0.88, vn(vTX * 0.031 + 4.0)) * uDry);"}
+        ${street ? "" : bio.arid ? `
+          // Variación de color entre acumulaciones de arena.
+          float veta = smoothstep(0.32, 0.73, 0.55 * tMix + 0.45 * zona);
+          tcol *= mix(vec3(0.94, 0.91, 0.89), vec3(1.09, 1.05, 0.98), veta);` : `
+          // Prados: claros secos y hierba fría en zonas de sombra. Se aprovechan las muestras anteriores.
+          float claro = smoothstep(0.31, 0.73, tMix * 0.36 + mancha * 0.46 + t2.r * 0.18);
+          tcol *= mix(vec3(0.84, 0.93, 1.04), vec3(1.19, 1.04, 0.88), claro);`}
         vec2 tdn = (t1.gb - 0.5) * 1.9 + (t2.gb - 0.5) * 0.8;
         // laderas muy empinadas: roca/tierra con estratos en proyección vertical (mantiene verdes las colinas suaves)
         float slp = smoothstep(0.24, 0.48, vSlope + (vn(vTX * 0.025) - 0.5) * 0.06);
@@ -4974,6 +4981,7 @@ function* buildWorld() {
             if (!sitio(x - dx, z - dz) || !sitio(x + dx, z + dz)) continue;
             const a = terrH(x - dx, z - dz), b = terrH(x + dx, z + dz);
             if (Math.abs(a - b) > 0.9 || Math.abs(terrH(x, z) - (a + b) / 2) > 0.16) continue;
+            contacto.marca(x, z, 3.3, 0.8, Math.atan2(-p.tz, p.tx), 2, 0.24);
             B.atWorld(x, (a + b) / 2, z, p.tx, p.tz, rx, rz, s);
             const punto = (signo, h) => [signo * 1.65, signo * (b - a) / 2 + h, 0, 0, 0, u + signo * 1.65, h];
             B.near(() => B.quad(punto(-1, 0), punto(1, 0), punto(1, 2.25), punto(-1, 2.25), 0xffffff, 19, i % 97 + fila));
@@ -5013,8 +5021,8 @@ function* buildWorld() {
     vientoCopa(treeMesh.material);
     trees.forEach((t, i) => {
       const s = T.Wov * 1.05 * t[3];
-      if (i < aerialTreeCount) contacto.marca(t[0], t[2], 0, 0, 0, s * 0.81, 0.54);
-      m4.compose(tPos.set(t[0], t[1], t[2]), tQuat.setFromAxisAngle(yUp, t[5]), tScl.set(s, s * (0.87 + 0.26 * t[4]), s));
+      contacto.marca(t[0], t[2], 0, 0, 0, s * 0.81, i < aerialTreeCount ? 0.54 : 0.32);
+      m4.compose(tPos.set(t[0], t[1], t[2]), tQuat.setFromAxisAngle(yUp, t[5]), tScl.set(s, s * (0.81 + 0.38 * t[4]), s * (0.90 + 0.2 * t[6])));
       treeMesh.setMatrixAt(i, m4);
       treeMesh.setColorAt(i, col.setHex(bio.treeA).lerp(c2, t[4]));
     });
@@ -6006,7 +6014,11 @@ function* buildWorld() {
         if (!tpl) return;
         const wrapParts = (parts) => parts.map((pt) => {
           const mat = pt.mat.clone();
-          if (pt.tintable) vientoCopa(mat);
+          if (pt.tintable) {
+            vientoCopa(mat);
+            // Suaviza el recorte de las hojas solo cuando hay muestras múltiples.
+            mat.alphaToCoverage = mat.alphaTest > 0 && !!post?.rt.samples;
+          }
           if (pt.mat.map) mat.map = cloneTemplateTex(pt.mat.map, maxAniso, envResDispose);
           envResDispose.push(mat);
           return { geo: pt.geo, mat, tintable: pt.tintable };
@@ -6034,11 +6046,12 @@ function* buildWorld() {
           // Tono compartido por rodales y variación individual sin alterar la semilla ni las instancias.
           const tono = 0.55 * vnoise(t[0] / 65, t[2] / 65) + 0.45 * t[4];
           tc.setHex(bio.tintA).lerp(tintB, tono);
-          tc.r *= 0.39 + 0.54 * tono;
-          tc.g *= 0.57 + 0.38 * tono;
-          tc.b *= 1.45 - 0.34 * tono;
+          // Recuperar medios tonos en las hojas oscuras. El tinte base sigue siendo el del bioma.
+          tc.r *= 0.68 + 0.48 * tono;
+          tc.g *= 0.84 + 0.32 * tono;
+          tc.b *= 1.50 - 0.23 * tono;
           return {
-            matriz: tm.compose(tp.set(t[0], t[1], t[2]), tq.setFromAxisAngle(uy, t[5]), ts.set(s, s * (0.87 + 0.26 * t[4]), s)).clone(),
+            matriz: tm.compose(tp.set(t[0], t[1], t[2]), tq.setFromAxisAngle(uy, t[5]), ts.set(s, s * (0.81 + 0.38 * t[4]), s * (0.90 + 0.2 * t[6]))).clone(),
             x: t[0], y: t[1], z: t[2], radio: r, alto: r * 2.2, tam: s * 1.1, color: tc.clone(), aerea: !!(t[7] ?? 1),
           };
         });
@@ -6316,7 +6329,8 @@ function pickHdriPreset(day, warm, cloud, rain) {
 function updateLight(dt, now) {
   updateStorm(now);
   const rawCloud = editorEnv.clouds !== undefined ? clamp(editorEnv.clouds, 0, 1) : clamp(sess.weather.cloud ?? 0, 0, 1);
-  if (!lightInit) {
+  const primeraLuz = !lightInit;
+  if (primeraLuz) {
     smoothCloud = rawCloud;
     smoothRain = rainHere;
     lightInit = true;
@@ -6366,6 +6380,7 @@ function updateLight(dt, now) {
   const arido = getTrackVisual(track.id).biome === "desierto";
   skyU.uGround.value.setHex(T.street ? 0x3a3d42 : arido ? 0x725942 : 0x26381f).multiplyScalar(0.25 + 0.9 * day * (1 - 0.5 * cloud));
   fog.color.copy(hor);
+  if (!arido && !T.street) fog.color.lerp(zen, 0.16 * day * (1 - rainDim));
   if (arido) fog.color.lerp(_c3.setHex(0xe4c49e), 0.38 * day * (1 - rainDim));
   SPRAY_MAT.uniforms.uCol.value.setRGB(0.8, 0.84, 0.88).lerp(hor, 0.35).multiplyScalar(0.2 + 0.7 * day + (world.night ? 0.22 * (1 - day) : 0));
   renderer.setClearColor(hor, 1);
@@ -6374,7 +6389,9 @@ function updateLight(dt, now) {
   needHdri(preset);
   const fl = flashK(now);
   const targetEnv = (hdriEnv ? (0.78 + 0.38 * (1 - day) + 0.45 * warm) : (0.94 + 0.62 * (1 - day) + 0.6 * warm)) + 0.3 * rainDim * day;
-  const contraste = 1 - 0.13 * day * (1 - cloud) * (1 - rainDim);
+  // En cielo cubierto la luz difusa recupera el detalle de la vegetación y del coche.
+  const contraste = 1 - 0.095 * day * (1 - cloud) * (1 - rainDim) + 0.12 * day * cloud;
+  if (primeraLuz) smoothEnvInt = targetEnv * contraste;
   smoothEnvInt += (targetEnv * contraste - smoothEnvInt) * (1 - Math.exp(-dt / 0.55));
   // suaviza brevemente la exposición si acaba de cambiar el HDRI para evitar un fogonazo seco
   const swapT = clamp((now - hdriSwapAt) / 600, 0, 1);
@@ -8268,7 +8285,9 @@ function updateCamera(dt, now) {
     camera.up.set(0, 1, 0);
   }
   const dist = cur.pos.distanceTo(cur.look);
-  camera.near = mode === "piloto" ? 0.14 : (onboard || editorCam?.mode === "abordo") ? 0.22 : Math.max(0.35, dist * 0.04);
+  camera.near = onboard || mode === "piloto" || editorCam?.mode === "abordo"
+    ? recorteCabina(mode === "piloto", camFrom ? cur.pos.y - want.pos.y : 0)
+    : Math.max(0.35, dist * 0.04);
   camera.far = Math.max(dist * 6, Math.min(18000, T.E * 4.5));
   camera.updateProjectionMatrix(); camera.lookAt(cur.look);
   camera.updateMatrixWorld(); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
@@ -8287,8 +8306,9 @@ function updateCamera(dt, now) {
   // calima atmosférica exponencial: despega los planos lejanos según clima y lluvia; en vista general se abre para leer todo
   const wxHaze = 1 + 0.55 * (lightInit ? smoothCloud : clamp(sess.weather.cloud ?? 0, 0, 1)) + 0.8 * clamp((lightInit ? smoothRain : rainHere) / 2, 0, 1);
   const bioma = getTrackVisual(track.id).biome;
-  const bioHaze = bioma === "alpino" ? 1.15 : bioma === "desierto" ? 1 + 0.36 * dayK * sstep(2, 24, sess.weather.surfaceWind) : 1;
-  const bruma = Math.min(0.00046 + 0.00016 * dayK, 0.00046 * 460 / Math.max(1, dist));
+  const bioHaze = bioma === "alpino" ? 1.18 : bioma === "tropical" ? 1.14 : bioma === "desierto" ? 1 + 0.36 * dayK * sstep(2, 24, sess.weather.surfaceWind) : 1;
+  // La humedad separa los planos del bosque. En la vista general manda la distancia.
+  const bruma = Math.min(0.00046 + 0.00022 * dayK, 0.00046 * 460 / Math.max(1, dist));
   fog.density = bruma * wxHaze * bioHaze * (editorCam?.mode === "cenital" ? 0.18 : 1);
   // el sol ilumina (y da sombra) alrededor de lo que mira la cámara
   // el tamaño va a saltos y el centro se mueve de téxel en téxel: así el borde de las sombras no tiembla al mover la cámara
@@ -8316,7 +8336,7 @@ function updateCamera(dt, now) {
   // postproceso: oclusión ambiental pegada a los contactos (sin halos enormes); el desenfoque, solo en tele
   aoRadius = clamp(halfH * 0.055, 0.45, 28);
   dofFocus = dist; dofK += ((mode === "tele" ? 1 : 0) - dofK) * (cut || camSnap ? 1 : 1 - Math.exp(-dt / 0.4));
-  const vigTgt = mode === "tele" || mode === "abordo" || mode === "piloto" || mode === "trasera" ? 0.24 : mode === "circuito" ? 0.0 : 0.10;
+  const vigTgt = mode === "tele" || mode === "abordo" || mode === "piloto" || mode === "trasera" ? 0.15 : mode === "circuito" ? 0.0 : 0.10;
   vigK += (vigTgt - vigK) * (cut || camSnap ? 1 : 1 - Math.exp(-dt / 0.4));
   const sbTgt = (mode === "abordo" || mode === "piloto") && p && !reduced && !opt.debug?.view && !replay ? velocidadVisual(p.c.v || 0, 42, 94) : 0;
   speedBlurK += (sbTgt - speedBlurK) * (cut || camSnap ? 1 : 1 - Math.exp(-dt / 0.25));

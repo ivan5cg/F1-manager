@@ -58,6 +58,9 @@ float cloudS = climaPista.g;
   float d1r = mix(0.5, d1.r, detFade);
   float big = vn(vXZ * 0.06);
   col *= (0.72 + 0.56 * d1r) * (0.86 + 0.28 * d2.r) * (0.88 + 0.24 * big);
+  // Árido y variaciones del ligante a media distancia sin muestrear otra textura.
+  float lote = (dmix - 0.5) * 0.085 + (d2.r - 0.5) * 0.22;
+  col *= 1.0 + lote * (1.0 - smoothstep(0.22, 1.2, px));
   dn = (d1.gb - 0.5) * (1.15 * detFade) + (d2.gb - 0.5) * (0.35 * (0.35 + 0.65 * detFade));
   rough = 0.85 + (mix(0.5, d1.a, detFade) - 0.5) * 0.18;
   #ifdef HD_PISTA
@@ -318,7 +321,9 @@ float cloudS = climaPista.g;
   float gMix = smoothstep(0.25, 0.75, vn(vXZ * 0.09));
   vec4 d1 = mix(d1a, d1b, gMix), d2 = mix(d2a, d2b, gMix);
   float outerFade = 1.0 - smoothstep(0.25, 0.85, abs(vU));
-  col *= 1.0 + (step(0.5, fract(vV / 16.0)) - 0.5) * 0.13 * uMow * outerFade * clamp(1.0 - px * 0.13, 0.0, 1.0);
+  float siega = sin(vV * 0.392699 + 0.38 * (gMix - 0.5));
+  col *= 1.0 + (smoothstep(-0.15, 0.15, siega) - 0.5) * 0.14 * uMow * outerFade * (1.0 - smoothstep(0.3, 4.0, px));
+  col *= mix(vec3(0.90, 0.97, 1.04), vec3(1.12, 1.03, 0.91), gMix);
   col *= (0.58 + 0.84 * d1.r) * (0.74 + 0.52 * d2.r) * (0.84 + 0.32 * vn(vXZ * 0.13)) * (0.88 + 0.24 * vn(vXZ * 0.014));
   col = mix(col, col * vec3(1.42, 1.12, 0.58), smoothstep(0.5, 0.88, vn(vXZ * 0.031 + 4.0)) * uDry);
   dn = (d1.gb - 0.5) * 1.8 + (d2.gb - 0.5) * 0.7; rough = 0.93;
@@ -665,7 +670,7 @@ export function createRibbonMatFactory({ U, DET_U, skyU }) {
         .replace("#include <roughnessmap_fragment>", "float roughnessFactor = clamp(rough, 0.04, 1.0);")
         .replace("#include <metalnessmap_fragment>", "float metalnessFactor = metal;")
         .replace("#include <normal_fragment_maps>", "normal = normalize(normal + mat3(viewMatrix) * vec3(dn.x, dnY, dn.y));")
-        .replace("vec3 totalEmissiveRadiance = emissive;", "vec3 totalEmissiveRadiance = emissive + col * (uFlood * (RMODE == 1 || RMODE == 2 || RMODE == 8 ? 0.55 : RMODE == 9 ? 0.42 : RMODE == 10 ? 0.32 : 0.2) + glow) + refC;");
+        .replace("vec3 totalEmissiveRadiance = emissive;", "vec3 totalEmissiveRadiance = emissive + col * (uFlood * (RMODE == 1 || RMODE == 2 || RMODE == 8 ? 0.72 : RMODE == 9 ? 0.42 : RMODE == 10 ? 0.32 : 0.2) + glow) + refC;");
     };
     m.customProgramCacheKey = () => "cinta" + mode;
     return m;
@@ -717,8 +722,22 @@ export const GRADE_SHADER = {
         b += clamp(texture2D(tDiffuse, clamp(vUv + dir * 1.12, 0.001, 0.999)).rgb, 0.0, 1.0) * 0.21;
         c = b;
       }
-      float ct = 0.105 + 0.052 * uPlano + 0.06 * uNight;
-      c = mix(c, c * c * (3.0 - 2.0 * c), ct);
+      // Filtrado en la pasada de color. En contornos diagonales se sigue la arista
+      // para suavizar escalones sin difuminar las líneas rectas ni el HUD.
+      const vec3 pesos = vec3(0.299, 0.587, 0.114);
+      float luz = dot(c, pesos);
+      vec2 grad = vec2(dFdx(luz), dFdy(luz));
+      float diagonal = min(abs(grad.x), abs(grad.y));
+      if (diagonal > 0.045 && sb < 0.1) {
+        vec2 paso = normalize(vec2(-grad.y, grad.x)) * 0.72 / vec2(textureSize(tDiffuse, 0));
+        vec3 vecinos = (textureLod(tDiffuse, uv - paso, 0.0).rgb + textureLod(tDiffuse, uv + paso, 0.0).rgb) * 0.5;
+        c = mix(c, vecinos, 0.42 * smoothstep(0.045, 0.24, diagonal));
+      }
+      // Curva sobre luminancia para conservar los colores de las libreas.
+      luz = dot(c, pesos);
+      float ct = 0.11 + 0.045 * uPlano;
+      float detalle = (0.17 + 0.10 * uNight) * (1.0 - smoothstep(0.03, 0.48, luz));
+      c *= 1.0 + ct * (luz * (3.0 - 2.0 * luz) - 1.0) + detalle;
       vec3 tint = vec3(1.0);
       tint = mix(tint, vec3(1.035, 1.005, 0.945), uWarm * 0.85);
       tint = mix(tint, vec3(0.955, 0.985, 1.035), uOvercast * 0.75);
@@ -726,9 +745,9 @@ export const GRADE_SHADER = {
       float luma = dot(c, vec3(0.299, 0.587, 0.114));
       // Sombras frías y luces cálidas sin teñir los blancos de los coches.
       float sombra = (1.0 - smoothstep(0.16, 0.55, luma)) * (1.0 - 0.65 * uNight);
-      c *= mix(vec3(1.0), vec3(0.945, 0.988, 1.065), sombra);
+      c *= mix(vec3(1.0), vec3(0.975, 0.997, 1.026), sombra);
       c += vec3(0.013, 0.015, 0.021) * (1.0 - luma) * (0.4 + 0.6 * uNight);
-      float sat = 1.015 + 0.035 * uPlano - 0.08 * uOvercast;
+      float sat = 1.0 + 0.02 * uPlano - 0.065 * uOvercast;
       c = mix(vec3(luma), c, sat);
       float vig = 1.0 - uVig * smoothstep(0.45, 1.32, dot(p, p));
       gl_FragColor = vec4(clamp(c * vig, 0.0, 1.0), tex.a);
