@@ -68,7 +68,6 @@
   font-weight: 600;
   background: var(--srf, #161b22);
   border: 1px solid var(--line, #252c36);
-  border-left: 3px solid var(--sc-accent, #5b6270);
   border-radius: var(--r, 10px);
   box-shadow: none;
   color: var(--text, #eef1f5);
@@ -79,7 +78,6 @@
 }
 .salacard.alert {
   border-color: rgba(245, 197, 24, .45);
-  border-left-color: var(--acc, #f5c518);
 }
 .salacard .sc-top {
   display: flex;

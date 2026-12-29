@@ -57,12 +57,10 @@ html[data-tema] .sheet-bg { background: rgba(6, 8, 12, .72); }
 html[data-tema] .sheet { background: var(--sheet); border-radius: var(--r-sheet) var(--r-sheet) 0 0; border-top: 1px solid var(--line); box-shadow: 0 -10px 32px rgba(0, 0, 0, .55); scrollbar-width: thin; scrollbar-color: var(--srf3) transparent; }
 html[data-tema] .notice { border-radius: var(--r); background: rgba(245, 197, 24, .1); border: 1px solid rgba(245, 197, 24, .32); }
 html[data-tema] .newcard { border-radius: var(--r); background: var(--srf2); border: 1px solid var(--line); }
-html[data-tema] .newcard.wide { box-shadow: inset 3px 0 0 var(--blue); }
-html[data-tema] .newcard.gpcard { box-shadow: inset 3px 0 0 var(--danger); }
 html[data-tema] .slotrow { border-bottom-color: var(--line); }
 html[data-tema] .slotrow.on { background: rgba(245, 197, 24, .08); }
 html[data-tema] .list-item { border-bottom-color: var(--line); }
-html[data-tema] .list-item.sel { background: rgba(245, 197, 24, .12); box-shadow: inset 3px 0 0 var(--acc); }
+html[data-tema] .list-item.sel { background: rgba(245, 197, 24, .12); }
 html[data-tema] .pill { border-radius: 5px; background: var(--srf2); border: 1px solid var(--line); }
 html[data-tema] .pill.yellow { background: var(--acc); color: #0d1015; border: 0; }
 html[data-tema] .hero { border-bottom: 1px solid var(--line); }
